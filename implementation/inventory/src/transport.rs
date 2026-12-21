@@ -11,6 +11,20 @@ pub fn parse_bindings(raw: &[u8]) -> Result<Bindings> {
     }
     let b: Bindings =
         serde_json::from_slice(raw).map_err(|e| failure("transport.bindings", e.to_string()))?;
+    // Decode typed records first: converting to Value first would discard
+    // duplicate keys, including escaped duplicates in nested Artifact records.
+    // Derived structs also accept positional sequences and default absent
+    // Option fields; neither is part of this closed object transport.
+    let original: serde_json::Value =
+        serde_json::from_slice(raw).map_err(|e| failure("transport.bindings", e.to_string()))?;
+    let typed =
+        serde_json::to_value(&b).map_err(|e| failure("transport.serialize", e.to_string()))?;
+    if original != typed {
+        return Err(failure(
+            "transport.shape",
+            "metadata requires objects with every field present, including explicit nulls",
+        ));
+    }
     b.validate()?;
     Ok(b)
 }

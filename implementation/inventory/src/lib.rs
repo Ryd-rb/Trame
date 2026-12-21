@@ -84,6 +84,22 @@ pub struct Artifact {
     pub sha256: String,
 }
 impl Artifact {
+    pub fn validate(&self) -> Result<()> {
+        if !id(&self.name)
+            || self.bytes > i32::MAX as u32
+            || self.sha256.len() != 64
+            || !self
+                .sha256
+                .bytes()
+                .all(|b| b.is_ascii_digit() || matches!(b, b'a'..=b'f'))
+        {
+            return Err(failure(
+                "binding.shape",
+                "invalid role-local name, byte count or lowercase SHA-256",
+            ));
+        }
+        Ok(())
+    }
     pub fn of(name: &str, bytes: &[u8]) -> Result<Self> {
         if !id(name) || bytes.len() > i32::MAX as usize {
             return Err(failure("binding.shape", "invalid artifact name or length"));
@@ -95,6 +111,7 @@ impl Artifact {
         })
     }
     pub fn verify(&self, role: &str, bytes: &[u8]) -> Result<()> {
+        self.validate()?;
         if self.name != role || self != &Self::of(role, bytes)? {
             return Err(failure(
                 "binding.mismatch",
@@ -132,7 +149,18 @@ impl Bindings {
         if !id(&self.run) || self.stages.len() != 7 {
             return Err(failure("binding.inventory", "invalid run or stage count"));
         }
+        self.contract.validate()?;
+        self.independent.validate()?;
+        if self.contract.name != "contract" || self.independent.name != "independent" {
+            return Err(failure(
+                "binding.role",
+                "contract and independent references must use their exact role names",
+            ));
+        }
         for (i, s) in self.stages.iter().enumerate() {
+            if let Some(artifact) = &s.artifact {
+                artifact.validate()?;
+            }
             let expected = if i < 5 {
                 STAGES[i]
             } else if i == 5 {

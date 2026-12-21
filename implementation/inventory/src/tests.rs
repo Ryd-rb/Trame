@@ -366,3 +366,133 @@ fn distributed_order_uses_smallest_witness_and_never_credits_another_stage() {
     assert_eq!(e.missing.len(), 65536);
     assert!(e.duplicates.is_empty());
 }
+
+#[test]
+fn metadata_requires_objects_and_explicit_nullable_fields() {
+    let (b, _) = inputs();
+    let original = serde_json::to_value(&b).unwrap();
+    let positional = serde_json::json!([
+        b.format,
+        b.run,
+        b.model,
+        b.contract,
+        b.independent,
+        b.stages
+    ]);
+    let mut cases = vec![positional];
+    let mut value = original.clone();
+    value["contract"] = serde_json::json!([b.contract.name, b.contract.bytes, b.contract.sha256]);
+    cases.push(value);
+    let mut value = original.clone();
+    let stage = &b.stages[0];
+    value["stages"][0] = serde_json::json!([stage.name, stage.artifact, stage.exclusion]);
+    cases.push(value);
+    let mut value = original.clone();
+    let artifact = b.stages[0].artifact.as_ref().unwrap();
+    value["stages"][0]["artifact"] =
+        serde_json::json!([artifact.name, artifact.bytes, artifact.sha256]);
+    cases.push(value);
+    for (index, key) in [(0, "exclusion"), (5, "artifact")] {
+        let mut value = original.clone();
+        value["stages"][index].as_object_mut().unwrap().remove(key);
+        cases.push(value);
+    }
+    for value in cases {
+        assert!(
+            transport::parse_bindings(&serde_json::to_vec(&value).unwrap()).is_err(),
+            "accepted non-object or missing-null metadata: {value}"
+        );
+    }
+    let mut whitespace = b" \n\t".to_vec();
+    whitespace.extend(serde_json::to_vec_pretty(&b).unwrap());
+    assert!(transport::parse_bindings(&whitespace).is_ok());
+}
+
+#[test]
+fn metadata_validates_every_reference_before_subject_resolution() {
+    let (b, _) = inputs();
+    let original = serde_json::to_value(&b).unwrap();
+    for pointer in [
+        "/contract",
+        "/independent",
+        "/stages/0/artifact",
+        "/stages/4/artifact",
+    ] {
+        for (field, invalid_value) in [
+            ("name", serde_json::json!("../outside")),
+            ("name", serde_json::json!("other-role")),
+            ("bytes", serde_json::json!(2147483648u64)),
+            ("sha256", serde_json::json!("A".repeat(64))),
+            ("sha256", serde_json::json!("g".repeat(64))),
+            ("sha256", serde_json::json!("a".repeat(63))),
+            ("sha256", serde_json::json!("a".repeat(65))),
+        ] {
+            let mut value = original.clone();
+            value.pointer_mut(pointer).unwrap()[field] = invalid_value;
+            assert!(
+                transport::parse_bindings(&serde_json::to_vec(&value).unwrap()).is_err(),
+                "invalid {pointer}/{field} accepted"
+            );
+        }
+    }
+    for run in ["", "Upper", ".hidden", "a/b", &"a".repeat(97)] {
+        let mut value = original.clone();
+        value["run"] = run.into();
+        assert!(transport::parse_bindings(&serde_json::to_vec(&value).unwrap()).is_err());
+    }
+    for count in [0, 2147483647] {
+        let mut value = original.clone();
+        value["contract"]["bytes"] = count.into();
+        assert!(transport::parse_bindings(&serde_json::to_vec(&value).unwrap()).is_ok());
+    }
+}
+
+#[test]
+fn metadata_omitted_mandatory_null_is_not_explicit_null() {
+    let (b, _) = inputs();
+    let mut omissions = Vec::new();
+    for (index, key) in [(0, "exclusion"), (5, "artifact")] {
+        let mut value = serde_json::to_value(&b).unwrap();
+        value["stages"][index].as_object_mut().unwrap().remove(key);
+        if transport::parse_bindings(&serde_json::to_vec(&value).unwrap()).is_ok() {
+            omissions.push((index, key));
+        }
+    }
+    assert!(
+        omissions.is_empty(),
+        "accepted missing mandatory nullable keys: {omissions:?}"
+    );
+}
+
+#[test]
+fn metadata_duplicate_keys_are_rejected_before_shape_normalization() {
+    let (b, _) = inputs();
+    let valid = serde_json::to_string(&b).unwrap();
+    let cases = [
+        valid.replacen('{', r#"{"\u0066ormat":"trame.inventory-inputs/1","#, 1),
+        valid.replacen(
+            r#""contract":{"#,
+            r#""contract":{"\u006eame":"contract","#,
+            1,
+        ),
+        valid.replacen(
+            r#""independent":{"#,
+            r#""independent":{"\u006eame":"independent","#,
+            1,
+        ),
+        valid.replacen(r#""stages":[{"#, r#""stages":[{"\u006eame":"source","#, 1),
+        valid.replacen(r#""artifact":{"#, r#""artifact":{"\u006eame":"source","#, 1),
+        valid.replacen(
+            r#""name":"circuit","artifact":null"#,
+            r#""name":"circuit","artifact":null,"\u0061rtifact":null"#,
+            1,
+        ),
+    ];
+    for raw in cases {
+        assert_ne!(raw, valid);
+        assert_eq!(
+            transport::parse_bindings(raw.as_bytes()).unwrap_err().code,
+            "transport.bindings"
+        );
+    }
+}
