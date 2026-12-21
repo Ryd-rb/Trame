@@ -1,0 +1,69 @@
+{
+  "task": "inventory",
+  "owner": "sol-checker",
+  "contributors": ["sol-checker"],
+  "summary": "Implemented five independently decoded, exact-subject M1 stage inventories with per-stage completion bitmaps, concrete site/outcome/terminal/path counts, contract and stage correspondence checks, duplicate/missing stream diagnostics, bounded component coverage models and a checker-side private process CLI. No producer parser, encoder, VM or JavaScript evaluator is linked. INTERFACE.md documents the immutable library/process ports and authority limits.",
+  "base": "bae74f2",
+  "dependencies": {
+    "accepted": ["checker-core", "wire (immutable protocol/data contract only; no code dependency)"],
+    "direct": ["trame-checker-core path ../checker-core", "sha2 = 0.10.9", "serde = 1.0.230 with derive", "serde_json = 1.0.157"],
+    "policy": "Exact direct versions and Cargo.lock transitive versions/checksums. Generated lockfile offline. All Cargo validation locked/offline. Contract and executable semantics exclusively use the accepted independent checker-core."
+  },
+  "environment": "Windows x86_64-pc-windows-msvc; rustc 1.98.1 (48a229cea 2026-09-01), cargo 1.98.1 (797e8a9bc 2026-08-05). Build and synthetic process outputs confined to .trame-build/inventory.",
+  "checks": [
+    {
+      "command": "cargo test --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory",
+      "result": "Final exit 0. 11 library tests plus 2 independent-process integration tests passed; zero failures, zero main/doc tests. Library suite reported 5.44 seconds and process suite 5.34 seconds. Reproduced all five exact split StageResults, all assigned bounded coverage challenges, both A31 facts in one diagnostic, cross-stage identity/tamper/exclusion boundaries, irreversible rejected-record state and private process output behavior. These are test runner timings, not physical target performance evidence."
+    },
+    {
+      "command": "cargo test --release --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory",
+      "result": "Final exit 0. Same 13 tests passed; zero failures, zero main/doc tests. Library suite reported 0.39 seconds and process suite 0.52 seconds. Debug and optimized behavior agree."
+    },
+    {
+      "command": "cargo fmt --check --manifest-path implementation/inventory/Cargo.toml",
+      "result": "Final exit 0, formatting clean."
+    },
+    {
+      "command": "cargo clippy --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory --all-targets -- -D warnings",
+      "result": "Final exit 0, all targets passed with no lint allowances."
+    }
+  ],
+  "cases": {
+    "A07": "Closed under the stated two-independent-decisions model. Inputs 00 and 11 execute all 4/4 branch outcomes while paths 01 and 10 remain missing; assessment and closure remain unresolved. Test a07_a08_separate_branch_path_and_proof_counts.",
+    "A08": "Component passed: exhaustive path-class checks for 01 and 10 close the bounded model while the report remains exactly 2 paths executed and 2 additional paths proved. General symbolic properties/certificates and integrated closure remain symbolic-owned. Component proof evidence has no route into M1 completion.",
+    "A09": "Component passed: proving both Boolean path classes does not credit the unexecuted false outcome. Only the true outcome executes and the false concrete witness remains missing/unresolved. General mixed-evidence integration remains symbolic-owned.",
+    "A10": "Component passed: the later alignment guard reports a missing concrete false/unaligned outcome at stage binary even with both path classes proved. Per-stage bitmap isolation also shows complete source evidence cannot complete an empty preopt ledger. Actual buffer/lowering and systems-release integration remain systems-release-owned.",
+    "A11": "Closed under the stated widened-u8 healthy model. Exhaustive domain 0..255 derives the widened mathematical comparison and identifies true (>255) as impossible. The retained true edge rejects with removal/recheck required, and an empty true path cannot acquire proof credit. No fault broadens the model domain.",
+    "A30": "Closed in the integrated inventory boundary: apply both frozen reachability edits; enumerate all 65536 contract-correct executions with unchanged results/ticks and all sites hit. Two PC4 edges to destination 5 remain distinct. Nonzero count=0 rejects coverage.outcome, requiring removal and rechecking.",
+    "A31": "Closed in the integrated stream/bitmap boundary: a 65536-record stream repeats input 2047 and omits 2048. The result is reject with completion.domain, duplicates=[2047], missing=[2048], stage=source and input=2048. Duplicate records never increment a completion bit or counter."
+  },
+  "observations": {
+    "stageCount": 5,
+    "completionBitmapBytesPerStage": 8192,
+    "inputsPerStage": 65536,
+    "instructionsPerSplitStage": 8,
+    "pathsPerSplitStage": 2,
+    "splitPathCounts": [2049, 63487],
+    "maximumSplitTicks": 6,
+    "streamBytesPerSplitStage": 1249282,
+    "streamSha256PerSplitStage": "0337230edb0fd851c077027f4146cd653f7deb364a5de3a98e3608ae2bba097f",
+    "processModesTested": ["explicit private files plus expected binding descriptor", "fixed-order framed stdin with EOF"],
+    "processOutputs": ["source-stream", "preopt-stream", "postopt-stream", "target-stream", "binary-stream", "stage-results.json"],
+    "processNegativeControls": ["changed subject byte rejects before output directory creation", "existing output directory returns failure without overwriting prior stream bytes"]
+  },
+  "resolvedFailures": [
+    "Initial cargo check rejected ambiguous File::by_ref due to both Read and Write imports; explicitly selected Read::by_ref.",
+    "Initial formatting before test scaffolding existed reported missing tests module; created the task-local tests and reran formatting successfully.",
+    "Initial strict clippy flagged a large diagnostic error and constant-sized chunks_exact; used boxed bounded diagnostic input lists and as_chunks, then reran all-target strict clippy successfully."
+  ],
+  "limitations": [
+    "Independent noncontributor review, session submission/acceptance, git integration and bounded output cleanup remain lead-owned. This worker changed only implementation/inventory and performed no git/session writes or cleanup.",
+    "Expected references and run/model labels are identity data supplied by the protected caller, not authenticated provenance. Release/platform must authenticate actors and the approved immutable artifact set, bind the process/model binary and snapshots, protect directories and enforce resource limits. Inventory validates exact role, byte length/digest, dispositions, decoded identity and replay evidence only.",
+    "Only the healthy UM16 identity pipeline is supported. Nonidentity refinements, physical target claims, circuits, fault inputs, systems buffers, general symbolic certificates, live trials and actual OS/model isolation are unsupported here.",
+    "Component coverage proof accounting is confined to the installed finite toy models and proves their path membership/totality only. It cannot certify arbitrary semantic properties or waive any of the five exhaustive M1 replays.",
+    "The checker result uses status checked, has no released field and creates only caller-private evidence. It does not authorize publication, establish natural-language intent, authenticate blind review or score a trial. Release must independently enforce all remaining gates.",
+    "A file/storage failure may leave partial private outputs. A failed exit or missing/mismatched final result never permits use; existing directories/files are not overwritten. The caller must handle process loss as unresolved/internal failure and use exact verified copies.",
+    "No private objectives/answers, automated image tests, hardware measurements or external publication were used. All synthetic process files remain under .trame-build/inventory for lead-controlled bounded cleanup after review checks."
+  ],
+  "nextAction": "Lead independently reviews exact source and reproduces the locked/offline debug/release/process tests, then submits/accepts and wires the documented trame-inventory process port into protected release using authenticated expected artifact references."
+}
