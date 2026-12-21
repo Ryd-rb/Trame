@@ -1,0 +1,30 @@
+{
+  "task": "vm",
+  "reviewer": "astra-lead",
+  "submission": 25,
+  "tree": "1602293a9bb9c2130fdc597210be6b7845a08ce500bf30bcb7615a822ab52bf6",
+  "decision": "accept",
+  "summary": "Reviewed immutable validated code, complete decode, incoming operand reads, wrapping operations, step transitions, trace comparison and replay verification. Both isolated builds reproduced the 16 executions, 33 rejections, five stream identities, exhaustive arithmetic, shift, branch label and tamper controls. No checker or fixture evaluator is linked.",
+  "checks": [
+    {
+      "command": "node tools/review-copy.mjs vm astra-lead",
+      "result": "Verified submission digest and created fresh copy of the assigned component, dependencies and frozen design."
+    },
+    {
+      "command": "cargo test --locked --offline --manifest-path .trame-build/review-vm-25-astra-lead/implementation/vm/Cargo.toml --target-dir .trame-build/review-vm-25-astra-lead/build --quiet",
+      "result": "Exit 0. 13 tests passed."
+    },
+    {
+      "command": "cargo test --release --locked --offline --manifest-path .trame-build/review-vm-25-astra-lead/implementation/vm/Cargo.toml --target-dir .trame-build/review-vm-25-astra-lead/build --quiet",
+      "result": "Exit 0. 13 tests passed."
+    },
+    {
+      "command": "cargo fmt --manifest-path .trame-build/review-vm-25-astra-lead/implementation/vm/Cargo.toml -- --check && cargo clippy --locked --offline --manifest-path .trame-build/review-vm-25-astra-lead/implementation/vm/Cargo.toml --target-dir .trame-build/review-vm-25-astra-lead/build --all-targets --quiet -- -D warnings",
+      "result": "Both exited 0."
+    }
+  ],
+  "limitations": [
+    "The first differing observed step can identify a path mismatch. If only a returned word or tick differs it identifies the return PC, since intermediate register values are absent from this stream.",
+    "Physical behavior and A05 close at refinement. Contract satisfaction and coverage belong to the independent checker and inventory."
+  ]
+}
