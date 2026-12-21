@@ -426,6 +426,19 @@ impl Frozen {
     pub fn history(&self) -> impl Iterator<Item = &ParsedRecord> {
         self.history.iter().map(|h| &h.objective)
     }
+    /// Ordered, authenticated context. A non-root entry without a question is
+    /// an explicit supersession. Each question precedes its answer at this index.
+    pub fn context(&self) -> impl Iterator<Item = (&ParsedRecord, Option<&[u8]>)> {
+        self.history
+            .iter()
+            .map(|h| (&h.objective, h.question.as_deref()))
+    }
+
+    /// The caller must supply exactly this contract to check_evolution.
+    pub fn governing_contract(&self) -> Option<&Artifact> {
+        let event = &self.history.last()?.signed.event;
+        event.supersedes.as_ref().or(event.retains.as_ref())
+    }
     pub fn ensure_open(&self) -> Result<()> {
         if pending(&self.run)?.is_some() {
             return Err(Error::Stopped);
@@ -446,6 +459,10 @@ impl Frozen {
             ],
             _ => return Err(Error::Authentication),
         };
+        Ok(self.run.workspace(role, &self.context_refs()?, outputs)?)
+    }
+
+    fn context_refs(&self) -> Result<Vec<trame_platform::Artifact>> {
         let mut refs = self
             .refs
             .iter()
@@ -455,12 +472,71 @@ impl Frozen {
                 sha256: r.sha256.clone(),
             })
             .collect::<Vec<_>>();
+        for (i, entry) in self.history.iter().enumerate() {
+            if let Some(q) = &entry.question {
+                // resume already checked the parent, signature and "stop"
+                // identity. Bind those same bytes under the local role name.
+                refs.push(trame_platform::Artifact::of(
+                    &format!("clarification.{i}"),
+                    q,
+                )?);
+            }
+        }
         let history = self.run.binding("history")?;
         self.history_ref
             .verify(&self.run.read_verified(&history)?)?;
         refs.push(history);
         refs.push(self.run.binding("semantics")?);
-        Ok(self.run.workspace(role, &refs, outputs)?)
+        Ok(refs)
+    }
+
+    /// Both reply slots must be sealed before any unblinding. Each role writes
+    /// its output group first and its reply last. Empty groups allow diagnostic
+    /// replies. The service must still parse both replies and verify the full
+    /// mapping between proposed outputs and their immutable bindings.
+    pub fn alignment(&self) -> Result<Workspace> {
+        self.ensure_open()?;
+        let mut refs = self.context_refs()?;
+        refs.push(self.run.binding("author-reply")?);
+        refs.push(self.run.binding("critic-reply")?);
+        for group in [
+            &["translation", "author-clauses"][..],
+            &["independent", "critic-clauses", "challenge-log"][..],
+        ] {
+            let before = refs.len();
+            for name in group {
+                match self.run.binding(name) {
+                    Ok(r) => refs.push(r),
+                    Err(StorageError::Missing) => (),
+                    Err(e) => return Err(e.into()),
+                }
+            }
+            if refs.len() != before && refs.len() != before + group.len() {
+                return Err(Error::Evidence);
+            }
+        }
+        Ok(self
+            .run
+            .workspace(Role::Alignment, &refs, &["alignment", "contract", "review"])?)
+    }
+
+    /// Appraise a complete candidate against the same authenticated context.
+    pub fn challenger(&self) -> Result<Workspace> {
+        self.ensure_open()?;
+        let mut refs = self.context_refs()?;
+        for slot in ["contract", "source", "evidence"] {
+            refs.push(self.run.binding(slot)?);
+        }
+        Ok(self.run.workspace(
+            Role::Challenger,
+            &refs,
+            &[
+                "challenge-results",
+                "challenge-tests",
+                "challenger-reply",
+                "mutations",
+            ],
+        )?)
     }
 
     fn check_contract(&self, record: &ParsedRecord) -> Result<()> {
@@ -492,7 +568,7 @@ impl Frozen {
             Err(e) => return Err(e),
         }
         let event = &self.history.last().ok_or(Error::History)?.signed.event;
-        let governing = event.supersedes.as_ref().or(event.retains.as_ref());
+        let governing = self.governing_contract();
         let Some(prior) = prior else {
             return if governing.is_none() {
                 Ok(())

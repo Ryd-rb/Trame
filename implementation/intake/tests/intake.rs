@@ -426,3 +426,147 @@ fn model_boundaries_receive_identical_input_and_cannot_see_other_drafts() {
     assert!(critic.read_verified(&x).is_err());
     assert!(author.put_once("objective", b"replace").is_err());
 }
+
+fn semantics(run: &Run) {
+    run.workspace(Role::Coordinator, &[], &["semantics"])
+        .unwrap()
+        .put_once(
+            "semantics",
+            include_bytes!("../../../design/spec/02-um16.md"),
+        )
+        .unwrap();
+}
+
+#[test]
+fn yes_answers_keep_each_question_after_restart_and_only_in_the_right_context() {
+    let h = Harness::new();
+    let r0 = h.run("r0");
+    let root = h.accept(
+        &r0,
+        &document("q0", None, "Copy the value.").unwrap(),
+        Change::Root,
+    );
+    let q1 = Stop::ambiguity(
+        root.reference().clone(),
+        "Copy into all three fields?",
+        ["all fields", "first field only"],
+        Some((1, [[1, 1, 1], [1, 0, 0]])),
+    )
+    .unwrap();
+    q1.save(&r0).unwrap();
+    let r1 = h.run("r1");
+    let first = h.accept(
+        &r1,
+        &document("q1", Some("q0"), "yes").unwrap(),
+        Change::Clarify { prior: &root },
+    );
+    semantics(&r1);
+    let q1raw = serde_json::to_vec(&q1).unwrap();
+    for role in [Role::Author, Role::Critic] {
+        let snap = first.translator(role).unwrap().snapshot().unwrap();
+        assert_eq!(snap.get("clarification.1").unwrap(), q1raw);
+        assert_eq!(snap.get("objective.0").unwrap(), root.raw());
+        assert_eq!(snap.get("objective").unwrap(), first.raw());
+        assert_eq!(snap.references().count(), 5);
+    }
+    let q2 = Stop::ambiguity(
+        first.reference().clone(),
+        "Within 16 ticks?",
+        ["16 ticks", "20 ticks"],
+        None,
+    )
+    .unwrap();
+    q2.save(&r1).unwrap();
+    let r2 = h.run("r2");
+    let last = h.accept(
+        &r2,
+        &document("q2", Some("q1"), "yes").unwrap(),
+        Change::Clarify { prior: &first },
+    );
+    semantics(&r2);
+    let unrelated = r2
+        .workspace(Role::Intake, &[], &["clarification.3"])
+        .unwrap()
+        .put_once("clarification.3", b"unrelated question")
+        .unwrap();
+    let reopened = Broker::open(h.dir.path().join("intake"), [41; 32]).unwrap();
+    let authority = Authority::new(
+        "person",
+        h.signer.public_key().as_ref().try_into().unwrap(),
+        reopened.resume("intake").unwrap(),
+    )
+    .unwrap();
+    let frozen = authority.resume(&reopened.resume("r2").unwrap()).unwrap();
+    let q2raw = serde_json::to_vec(&q2).unwrap();
+    assert_eq!(
+        frozen.context().map(|(_, q)| q).collect::<Vec<_>>(),
+        vec![None, Some(q1raw.as_slice()), Some(q2raw.as_slice())]
+    );
+    let author = frozen.translator(Role::Author).unwrap();
+    let critic = frozen.translator(Role::Critic).unwrap();
+    for grant in [&author, &critic] {
+        let snap = grant.snapshot().unwrap();
+        assert_eq!(snap.get("objective.0").unwrap(), root.raw());
+        assert_eq!(snap.get("objective.1").unwrap(), first.raw());
+        assert_eq!(snap.get("objective").unwrap(), last.raw());
+        assert_eq!(snap.get("clarification.1").unwrap(), q1raw);
+        assert_eq!(snap.get("clarification.2").unwrap(), q2raw);
+        assert_eq!(snap.references().count(), 7);
+        assert!(grant.read_verified(&unrelated).is_err());
+        assert!(snap.get("intake-log").is_err());
+    }
+    assert!(
+        r2.workspace(
+            Role::Builder,
+            &[r2.binding("clarification.1").unwrap()],
+            &[]
+        )
+        .is_err()
+    );
+    assert!(frozen.alignment().is_err());
+    let private = author.put_once("translation", b"sealed author").unwrap();
+    author.put_once("author-clauses", b"[]").unwrap();
+    author.put_once("author-reply", b"author").unwrap();
+    assert!(critic.read_verified(&private).is_err());
+    assert!(frozen.alignment().is_err());
+    // A diagnostic response contributes no proposal group.
+    critic.put_once("critic-reply", b"question").unwrap();
+    let alignment = frozen.alignment().unwrap().snapshot().unwrap();
+    assert_eq!(alignment.get("clarification.2").unwrap(), q2raw);
+    assert_eq!(alignment.get("translation").unwrap(), b"sealed author");
+    assert!(alignment.get("clarification.3").is_err());
+    assert!(frozen.challenger().is_err());
+    for (role, name) in [
+        (Role::Alignment, "contract"),
+        (Role::Builder, "source"),
+        (Role::Coordinator, "evidence"),
+    ] {
+        r2.workspace(role, &[], &[name])
+            .unwrap()
+            .put_once(name, b"bound")
+            .unwrap();
+    }
+    let challenge = frozen.challenger().unwrap().snapshot().unwrap();
+    assert_eq!(challenge.get("clarification.1").unwrap(), q1raw);
+    assert!(challenge.get("translation").is_err());
+}
+
+#[test]
+fn a_partial_draft_cannot_be_unblinded_as_a_complete_group() {
+    let h = Harness::new();
+    let run = h.run("partial");
+    let frozen = h.root(&run);
+    semantics(&run);
+    let author = frozen.translator(Role::Author).unwrap();
+    author.put_once("translation", b"partial").unwrap();
+    author.put_once("author-reply", b"author").unwrap();
+    frozen
+        .translator(Role::Critic)
+        .unwrap()
+        .put_once("critic-reply", b"critic")
+        .unwrap();
+    assert!(matches!(frozen.alignment(), Err(Error::Evidence)));
+    ask(&run, &frozen);
+    assert!(matches!(frozen.alignment(), Err(Error::Stopped)));
+    assert!(matches!(frozen.challenger(), Err(Error::Stopped)));
+}
