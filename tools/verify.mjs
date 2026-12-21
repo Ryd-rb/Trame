@@ -54,6 +54,9 @@ if(flags.includes('--baseline')||flags.includes('--all')){
   ]);
 }
 if(flags.includes('--rust')||flags.includes('--all')){
+  if(accepted.has('inventory')&&accepted.has('vm')&&accepted.has('encode')&&existsSync('implementation/exchange/evidence.json')){
+    crates.add('exchange');
+  }
   for(const id of crates){
     console.log('Testing',id);
     const manifest=['--manifest-path','implementation/'+id+'/Cargo.toml'];
