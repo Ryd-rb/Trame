@@ -1,6 +1,6 @@
 # Producer wire interface (UM1 schema 1)
 
-Task `wire`, owner/contributor `sol-wire`, base `c39c94f`; output ownership is `implementation/wire/`. Independent reviewer: the lead or another noncontributor, assigned by the lead. This crate is producer-side code. The independent checker must retain its separate transport/parser/decoder/evaluator.
+Task `wire` belongs to `implementation/wire/`. The original implementation by `sol-wire` used base `c39c94f`. After the package reader exercise exposed a positional-record counterexample, `astra-lead` reopened and corrected this component at base `8f255fe`. Independent review requires another noncontributor. The independent checker retains its own transport, parser, decoder and evaluator.
 
 Use `parse_record(Kind, &[u8]) -> Result<ParsedRecord, Diagnostic>` at each of the six ports. A mismatched format/version is rejected before interpretation. `ParsedRecord::record()` returns the typed `Record` enum; `raw_bytes()` returns the original bytes, including whitespace, escapes and final newline. `value()` supplies an immutable JSON view for clause pointers. `artifact(name)` binds the original bytes; serializing the typed record deliberately creates a different possible identity. `read_record(kind, reference, registered_bytes)` verifies the reference before parsing.
 
@@ -28,3 +28,7 @@ cargo clippy --locked --offline --manifest-path implementation/wire/Cargo.toml -
 ```
 
 Rust/Cargo 1.98.1 on `x86_64-pc-windows-msvc`. Direct dependencies are exactly pinned (`serde 1.0.228`, `serde_json 1.0.145`, `num-bigint 0.4.6`, `sha2 0.10.9`); `Cargo.lock` pins the transitive closure. Initial dependency resolution used the registry and downloaded missing num-bigint/autocfg packages; subsequent commands run offline. No hardware/performance, autonomous-trial, publication or independent-review claim is made. Build outputs live only under `.trame-build/wire`, retained for the lead's bounded cleanup. No ledger, Git or other worker path was written by this worker.
+
+## Reopening after the package reader exercise
+
+Attachment readers reject positional arrays in place of named records. This includes a list whose next challenge has all five strings in the expected order, and nested tool or history references with all three artifact values. The enclosing challenge and history lists remain ordered arrays. See `progress/provisional/release/closure-01/checkpoint-0001.json` for the initial failure.

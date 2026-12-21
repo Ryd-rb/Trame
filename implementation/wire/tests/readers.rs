@@ -24,6 +24,43 @@ fn objective(text: &str) -> Value {
 }
 
 #[test]
+fn positional_record_coercions_are_not_protocol_objects() {
+    let fields = json!(["critic", "/input", "proof", "all", "checked"]);
+    let named = json!({"method":"proof","claim":"/input","witness":"all",
+                       "finding":"checked","actor":"critic"});
+    let bytes = |v: &Value| serde_json::to_vec(v).unwrap();
+    assert_eq!(parse_challenges(&bytes(&json!([named]))).unwrap().len(), 1);
+    for bad in [
+        json!([fields]),
+        json!([named, fields]),
+        fields.clone(),
+        named.clone(),
+        json!([{"claim":"x","witness":"","method":"replay","finding":"ok"}]),
+        json!([{"actor":"critic","claim":"x","witness":"","method":"replay","finding":"ok","extra":0}]),
+    ] {
+        assert!(parse_challenges(&bytes(&bad)).is_err(), "{bad}");
+    }
+    let tool = value(TOOLS);
+    let names = [
+        "compiler",
+        "generator",
+        "runner",
+        "checker",
+        "environment",
+        "policy",
+    ];
+    let positional = names.map(|n| tool[n].clone());
+    assert!(parse_tools(&bytes(&json!(positional))).is_err());
+    for name in names {
+        let mut bad = tool.clone();
+        let a = &tool[name];
+        bad[name] = json!([a["name"], a["bytes"], a["sha256"]]);
+        assert!(parse_tools(&bytes(&bad)).is_err());
+        assert!(parse_history_refs(&bytes(&json!([bad[name]]))).is_err());
+    }
+}
+
+#[test]
 fn six_public_records_preserve_exact_bytes_and_kind_ports() {
     for (kind, bytes) in [
         (Kind::Objective, OBJECTIVE),

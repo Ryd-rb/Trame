@@ -24,6 +24,13 @@ pub struct Challenge {
 
 pub fn parse_tools(bytes: &[u8]) -> Result<Tools, Diagnostic> {
     let v = parse_attachment(bytes)?;
+    if !v.is_object() {
+        return Err(Diagnostic::new(
+            "tools.invalid",
+            "",
+            "expected named tool sections",
+        ));
+    }
     let tools: Tools = serde_json::from_value(v.clone())
         .map_err(|e| Diagnostic::new("tools.invalid", "", e.to_string()))?;
     for role in [
@@ -39,8 +46,22 @@ pub fn parse_tools(bytes: &[u8]) -> Result<Tools, Diagnostic> {
     Ok(tools)
 }
 pub fn parse_challenges(bytes: &[u8]) -> Result<Vec<Challenge>, Diagnostic> {
-    serde_json::from_value(parse_attachment(bytes)?)
-        .map_err(|e| Diagnostic::new("review.challenge", "", e.to_string()))
+    let v = parse_attachment(bytes)?;
+    // A serde struct visitor also accepts positional arrays. Protocol records
+    // are objects, even when an array happens to have exactly five strings.
+    let items = v
+        .as_array()
+        .ok_or_else(|| Diagnostic::new("review.challenge", "", "expected a challenge list"))?;
+    for (index, item) in items.iter().enumerate() {
+        if !item.is_object() {
+            return Err(Diagnostic::new(
+                "review.challenge",
+                format!("/{index}"),
+                "expected named challenge fields",
+            ));
+        }
+    }
+    serde_json::from_value(v).map_err(|e| Diagnostic::new("review.challenge", "", e.to_string()))
 }
 pub fn parse_history_refs(bytes: &[u8]) -> Result<Vec<Artifact>, Diagnostic> {
     let v = parse_attachment(bytes)?;
