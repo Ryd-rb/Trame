@@ -228,3 +228,62 @@ fn main() -> Result<()> {
     std::io::stdout().write_all(&out)?;
     Ok(())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn data() -> std::path::PathBuf {
+        std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("development")
+    }
+
+    #[test]
+    fn both_live_development_responses_replay_without_publication() {
+        let report = compare(&data()).unwrap();
+        assert_eq!(report["inputs"], 65536);
+        assert_eq!(report["maxTicks"], 14);
+        assert_eq!(report["agreement"], true);
+        assert_eq!(report["trial"], false);
+        assert!(report["released"].is_null());
+    }
+
+    #[test]
+    fn equal_inputs_do_not_make_replies_interchangeable() {
+        let a = setup(Role::Author).unwrap();
+        let b = setup(Role::Critic).unwrap();
+        assert_eq!(a.job.record().inputs, b.job.record().inputs);
+        assert_ne!(a.job.record().job, b.job.record().job);
+        let author = std::fs::read(data().join("author/completion.json")).unwrap();
+        let critic = std::fs::read(data().join("critic/completion.json")).unwrap();
+        assert!(invoke(&a, &prompt(&a).unwrap(), &critic).is_err());
+        assert!(invoke(&b, &prompt(&b).unwrap(), &author).is_err());
+        assert!(invoke(&a, &prompt(&b).unwrap(), &author).is_err());
+        let mut stale = prompt(&b).unwrap();
+        stale.push(b' ');
+        assert!(invoke(&b, &stale, &critic).is_err());
+    }
+
+    #[test]
+    fn changed_time_and_omitted_cases_do_not_pass() {
+        let root = data();
+        let dir = tempfile::tempdir().unwrap();
+        for actor in ["author", "critic"] {
+            let d = dir.path().join(actor);
+            std::fs::create_dir(&d).unwrap();
+            for name in ["prompt.json", "completion.json"] {
+                std::fs::copy(root.join(actor).join(name), d.join(name)).unwrap();
+            }
+        }
+        let a = dir.path().join("author/completion.json");
+        let b = dir.path().join("critic/completion.json");
+        let original = std::fs::read(&a).unwrap();
+        let mut value = trame_wire::parse_attachment(&original).unwrap();
+        value["contract"]["maxTicks"] = json!(15);
+        std::fs::write(&a, serde_json::to_vec(&value).unwrap()).unwrap();
+        assert!(compare(dir.path()).is_err());
+        std::fs::write(&a, original).unwrap();
+        let mut value = trame_wire::parse_attachment(&std::fs::read(&b).unwrap()).unwrap();
+        value["challenges"] = json!([]);
+        std::fs::write(&b, serde_json::to_vec(&value).unwrap()).unwrap();
+        assert!(compare(dir.path()).is_err());
+    }
+}

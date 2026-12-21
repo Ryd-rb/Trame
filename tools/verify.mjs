@@ -57,6 +57,9 @@ if(flags.includes('--rust')||flags.includes('--all')){
   if(accepted.has('inventory')&&accepted.has('vm')&&accepted.has('encode')&&existsSync('implementation/exchange/evidence.json')){
     crates.add('exchange');
   }
+  if(accepted.has('author')&&accepted.has('critic')&&existsSync('implementation/formalizer-demo/evidence.json')){
+    crates.add('formalizer-demo');
+  }
   for(const id of crates){
     console.log('Testing',id);
     const manifest=['--manifest-path','implementation/'+id+'/Cargo.toml'];

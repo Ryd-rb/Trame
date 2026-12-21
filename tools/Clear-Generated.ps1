@@ -34,6 +34,8 @@ $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
     'jobs' = @('implementation/jobs', 'evidence.json')
     'exchange' = @('implementation/exchange', 'evidence.json')
+    'formalizer-demo' = @('implementation/formalizer-demo', 'evidence.json')
+    'direct-01' = @('progress/provisional/synthesis/direct-01', 'checkpoint-0001.json')
     'intent-01' = @('progress/provisional/alignment/intent-01', 'checkpoint-0001.json')
     'closure-01' = @('progress/provisional/release/closure-01', 'checkpoint-0002.json')
 }
@@ -131,7 +133,8 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                         '.cargo-artifact-lock','.cargo-build-lock','.cargo-lock','trame-inventory.exe',
                         'trame-inventory.d','trame_inventory.pdb','tramec.exe','tramec.pdb','tramec.d',
                         'libtrame_inventory.d','libtrame_inventory.rlib','libtrame_exchange.d','libtrame_exchange.rlib',
-                        'trame-exchange.d','trame-exchange.exe','trame_exchange.pdb')
+                        'trame-exchange.d','trame-exchange.exe','trame_exchange.pdb',
+                        'trame-formalizer-demo.d','trame-formalizer-demo.exe','trame_formalizer_demo.pdb')
                 }
             }
             $tmp = Join-Path $build 'tmp'
