@@ -1,0 +1,64 @@
+{
+  "task": "checker-core",
+  "owner": "sol-checker",
+  "contributors": ["sol-checker"],
+  "summary": "Independent checker-local raw JSON/Contract/Program parsing, full UM16 binary validation and execution, arbitrary-precision contract arithmetic, exhaustive replay/coverage/stream checks and formal contract comparison. Interface and boundaries are documented in INTERFACE.md. No generator, encoder, reference VM or fixture evaluator code is imported.",
+  "base": "c39c94f",
+  "environment": {
+    "os": "Windows x86_64",
+    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
+    "directDependencies": ["num-bigint = 0.4.8", "sha2 = 0.10.9"],
+    "dependencyPolicy": "Exact direct versions and Cargo.lock transitive versions/checksums; lockfile generated offline; all checks locked/offline.",
+    "buildDirectory": ".trame-build/checker-core",
+    "finishedUtc": "2026-12-21T22:45:08Z"
+  },
+  "checks": [
+    {
+      "command": "cargo test --locked --offline --manifest-path implementation/checker-core/Cargo.toml --target-dir .trame-build/checker-core",
+      "result": "Final exit 0: 15 unit tests passed, zero failed; zero doc tests. Unit suite reported 1.76 seconds. Includes immutable ISA corpus (16 accepted execution vectors, 33 malformed vectors rejected), all five functional mutations with specified first counterexamples, whole-code validation after return, five independently regenerated split stage streams, coverage labels, strict JSON and contract tree limits, exact arithmetic, stream tamper, timing, alignment and A04 component behavior. This is checker-model execution, not physical measurement or trial evidence."
+    },
+    {
+      "command": "cargo test --release --locked --offline --manifest-path implementation/checker-core/Cargo.toml --target-dir .trame-build/checker-core",
+      "result": "Final exit 0: same 15 unit tests passed, zero failed; zero doc tests. Unit suite reported 0.15 seconds. No debug/release arithmetic divergence."
+    },
+    {
+      "command": "cargo fmt --check --manifest-path implementation/checker-core/Cargo.toml",
+      "result": "Final exit 0; formatting clean."
+    },
+    {
+      "command": "cargo clippy --locked --offline --manifest-path implementation/checker-core/Cargo.toml --target-dir .trame-build/checker-core --all-targets -- -D warnings",
+      "result": "Final exit 0; all targets warning-free. A targeted documented chunks_exact lint allowance preserves the existing public frame iterator API."
+    }
+  ],
+  "cases": {
+    "A04": "Component passed: a fallible replay consumer interrupts at input 9 with Status::Unresolved and preserves the remaining goal (inputs 9..65535); unsupported profile also stays unresolved while malformed known code rejects. Neither status claims objective impossibility. No symbolic prover is present. Release owns integrated closure.",
+    "A30": "Component passed: all 65536 sixth-mutant executions preserve base result/ticks and visit every site. Inventory includes both labels at PC 4 with the same destination 5; Nonzero has count 0 and first=null. check_finite rejects coverage.outcome. Inventory owns integrated acceptance.",
+    "A31": "Component passed: regenerate and compare every stream byte in ascending input order. Replacing the input-2048 row with another input-2047 row rejects at input 2048 despite the same row count; truncation, forged terminal label and trailing bytes also reject. Inventory owns separate completion-bitmap integration.",
+    "A71": "Closed at checker-core component boundary: the contract tests mathematical k+1 < 2; direct wrapped addw/ult lowering agrees for inputs 0..65534 and is rejected first at input 65535. Expected observable is [0,0,0]; actual observable is [1,0,0]. This is a result mismatch, not a branch-count-only finding. Test a71_mathematical_sum_failing_observable passes in debug and release."
+  },
+  "observations": {
+    "splitStageCount": 5,
+    "inputsPerStage": 65536,
+    "pathsPerStage": 2,
+    "pathCounts": [2049, 63487],
+    "maximumTicks": 6,
+    "streamBytesPerStage": 1249282,
+    "streamSha256PerStage": "0337230edb0fd851c077027f4146cd653f7deb364a5de3a98e3608ae2bba097f",
+    "functionalMutationFirstInputs": [2048, 0, 0, 2049, 0]
+  },
+  "resolvedFailures": [
+    "Initial test compilation rejected a redundant ref mut pattern under Rust 2024 binding rules; removed the redundant modifier and reran successfully.",
+    "Initial clippy run rejected the starter chunks_exact idiom and a nested test conditional; documented the API-preserving targeted allowance, collapsed the test conditional and reran successfully."
+  ],
+  "limitations": [
+    "Independent noncontributor review and ledger submission/acceptance remain lead-owned next steps. No git or session state writes were performed by this worker.",
+    "Only UM16 Contract/Program and raw images are supported. Symbolic proof kernel, UM-S, other targets, artifact resolution, Request dispositions/exclusions, authentication, critic isolation, cross-stage refinement and publication are outside this work order.",
+    "parse_contract validates syntax and limits; evaluate/check_finite establish selected-result bounds. This crate does not infer that a formal contract captures human meaning or that each contract guard has an approved purpose.",
+    "Replay summaries are ordinary data and cannot authorize release. Exact raw subject/contract and model/checker dependencies must be bound by downstream release/inventory and independently rechecked at every stage.",
+    "Over-limit records/trees and callback budget failures are unresolved. Actual process or allocator failure supplies no positive result and must remain unresolved/internal failure in the supervising runner.",
+    "Public fixture replay is not a private trial, real OS isolation, performance measurement or release authorization. No private input/answer data or automated image tests were used.",
+    "Build products remain under .trame-build/checker-core for lead-controlled bounded cleanup after final review tests."
+  ],
+  "nextAction": "Lead assigns independent noncontributor review, reproduces locked/offline debug/release and lint checks, then submits/accepts and integrates downstream inventory/alignment through the documented immutable interfaces."
+}
