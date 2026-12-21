@@ -1,0 +1,36 @@
+# Trame development checkout
+
+This checkout started with the Trame Astra 6.3 archive at commit `c39c94f`. The archive SHA-256 is `920ae07dbbbab4fd92b44f3c331a67e99b651f12fd7fd4ff9f7c2eb6d14771dd`. The delivered README, handbook, coordination program, design, examples and browser workshop are preserved byte for byte. The shipped README describes the starting point. Use the commands below for current progress.
+
+## Resume
+
+Read [ASTRA_PROMPT.txt](ASTRA_PROMPT.txt), [AGENTS.md](AGENTS.md), [START_HERE.md](START_HERE.md), [the language guide](design/GUIDE.md) and [the session handbook](handbook/SESSION.md). Honor the owner's current permissions and testing restrictions. In the persistent checkout, run
+
+```powershell
+git status --short --branch
+node tools/verify.mjs
+node session.mjs status
+node tools/provisional.mjs list
+```
+
+The journal is the source of the current task state. Check active ownership, each recorded next action, pending review reports, dependencies and unfinished provisional reservations before editing. Inspect the requested work order with `node session.mjs brief ID`. A changed shared source pin requires reopening its consumers just as a changed submitted task does. Prior reports, failed cases, submissions and corrections remain in Git. Never reset a working ledger to the archive copy.
+
+## Reproduce
+
+The reference host uses Node 24, Rust 1.98.1, Cargo and the x86_64 Windows MSVC linker. Each Rust component has its own manifest and lock. The independent checker has its own parser and evaluator. Keep every target directory under the root `.trame-build`. On a new machine provision exact dependencies for each manifest with `cargo fetch --locked --manifest-path implementation/ID/Cargo.toml` before using offline checks. Replace ID with the actual directory name.
+
+```powershell
+node tools/verify.mjs --baseline
+node tools/verify.mjs --rust
+cargo run --locked --offline --release --manifest-path implementation/exchange/Cargo.toml --target-dir .trame-build/exchange
+```
+
+The baseline runner verifies the frozen handoff, checks restart integrity and runs the permitted reference exercises. The owner prohibits automated image and color tests. This runner omits the reference `test-web` and `test-app` suites in memory. It never writes the delivered scripts. Use this scoped runner in place of unfiltered kit startup or preflight commands. The Rust pass runs formatting checks, debug and release tests and strict Clippy for accepted components and their shared library dependencies. It also runs the public exchange regression once its dependencies are accepted. Use `--all` for both passes.
+
+The exchange program reconstructs the public fixture, runs the Rust producer and VM and sends exact subjects to the independent checker process. A successful demonstration reports `refusalVerified: true`, `status: "reject"` and `released: null`. It cannot approve or publish a program. No public sample, development signer, scoped task review or synthetic score can count as a fresh autonomous trial. The actual procedure is in [the trial handbook](handbook/TRIAL.md).
+
+## Evidence and reviews
+
+For a submitted work order use `node tools/review-copy.mjs ID REVIEWER` once as the assigned independent reviewer. Reproduce the checks using the copied manifests and a target directory under the review copy's `build` directory. Record the exact commands, limitations and decision under `progress/reviews`. Keep the lead as sole journal writer. Provisional code is private development work in the sense of release status. Use public synthetic cases there and never store a hidden trial input, answer, credential or private customer record anywhere in this repository.
+
+The repository uses byte-preserving Git attributes. Normal pushes go to `origin/main`. Retire only named, regenerable builds after the relevant reports and sources are safely upstream and no writer remains. The bounded cleanup script supports a dry run with `-WhatIf`. Retain unfamiliar paths for diagnosis.
