@@ -1,6 +1,178 @@
 //! Producer-side lexical primitives for chapter 07. They expect whole tokens.
 #![forbid(unsafe_code)]
 
+mod attachments;
+mod models;
+mod schema;
+mod semantics;
+mod transport;
+pub use attachments::*;
+pub use models::*;
+pub use semantics::*;
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
+use std::sync::Arc;
+include!(concat!(env!("OUT_DIR"), "/adapters.rs"));
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+pub struct Diagnostic {
+    pub code: String,
+    pub detail: String,
+    pub path: String,
+    pub input: Option<u16>,
+}
+impl Diagnostic {
+    pub fn new(
+        code: impl Into<String>,
+        path: impl Into<String>,
+        detail: impl Into<String>,
+    ) -> Self {
+        Self {
+            code: code.into(),
+            path: path.into(),
+            detail: detail.into(),
+            input: None,
+        }
+    }
+}
+impl std::fmt::Display for Diagnostic {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        write!(f, "{} at {}: {}", self.code, self.path, self.detail)
+    }
+}
+impl std::error::Error for Diagnostic {}
+
+pub fn valid_id(s: &str) -> bool {
+    let b = s.as_bytes();
+    !b.is_empty()
+        && b.len() <= 96
+        && (b[0].is_ascii_lowercase() || b[0].is_ascii_digit())
+        && b.iter()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || b"._-".contains(c))
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Kind {
+    Objective,
+    Contract,
+    Program,
+    Review,
+    Request,
+    Verdict,
+}
+impl Kind {
+    pub fn tag(self) -> &'static str {
+        match self {
+            Self::Objective => "um.objective/1",
+            Self::Contract => "um.contract/1",
+            Self::Program => "um.program/1",
+            Self::Review => "um.review/1",
+            Self::Request => "um.request/1",
+            Self::Verdict => "um.verdict/1",
+        }
+    }
+}
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Record {
+    Objective(Objective),
+    Contract(Contract),
+    Program(Program),
+    Review(Review),
+    Request(Request),
+    Verdict(Verdict),
+}
+/// A checked record with the exact transport bytes, including whitespace and escapes.
+#[derive(Clone, Debug)]
+pub struct ParsedRecord {
+    raw: Arc<[u8]>,
+    value: Value,
+    record: Record,
+}
+impl ParsedRecord {
+    pub fn raw_bytes(&self) -> &[u8] {
+        &self.raw
+    }
+    pub fn value(&self) -> &Value {
+        &self.value
+    }
+    pub fn record(&self) -> &Record {
+        &self.record
+    }
+    pub fn artifact(&self, name: &str) -> Result<Artifact, Diagnostic> {
+        Artifact::from_bytes(name, &self.raw)
+    }
+}
+
+pub fn parse_record(kind: Kind, bytes: &[u8]) -> Result<ParsedRecord, Diagnostic> {
+    if kind == Kind::Objective && bytes.len() > 1024 * 1024 {
+        return Err(Diagnostic::new(
+            "transport.size",
+            "",
+            "objective exceeds 1 MiB",
+        ));
+    }
+    let value = transport::json(bytes)?;
+    if value["format"].as_str() != Some(kind.tag()) {
+        return Err(Diagnostic::new(
+            "record.tag",
+            "/format",
+            format!("expected {}", kind.tag()),
+        ));
+    }
+    let record = match kind {
+        Kind::Objective => {
+            validate_objective(&value)?;
+            let o: Objective = convert(&value)?;
+            o.validate()?;
+            Record::Objective(o)
+        }
+        Kind::Contract => {
+            validate_contract(&value)?;
+            let c: Contract = convert(&value)?;
+            c.validate()?;
+            Record::Contract(c)
+        }
+        Kind::Program => {
+            validate_program(&value)?;
+            let p: Program = convert(&value)?;
+            p.validate()?;
+            Record::Program(p)
+        }
+        Kind::Review => {
+            validate_review(&value)?;
+            let r: Review = convert(&value)?;
+            r.validate()?;
+            Record::Review(r)
+        }
+        Kind::Request => {
+            validate_request(&value)?;
+            let r: Request = convert(&value)?;
+            r.validate()?;
+            Record::Request(r)
+        }
+        Kind::Verdict => {
+            validate_verdict(&value)?;
+            let v: Verdict = convert(&value)?;
+            v.validate()?;
+            Record::Verdict(v)
+        }
+    };
+    Ok(ParsedRecord {
+        raw: bytes.into(),
+        value,
+        record,
+    })
+}
+fn convert<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, Diagnostic> {
+    serde_json::from_value(v.clone())
+        .map_err(|e| Diagnostic::new("record.adapter", "", e.to_string()))
+}
+
+/// Strict attachment JSON, with the same lexical, depth and size constraints.
+pub fn parse_attachment(bytes: &[u8]) -> Result<Value, Diagnostic> {
+    transport::json(bytes)
+}
+
 #[derive(Debug, PartialEq, Eq)]
 pub enum IntegerError {
     Syntax,
