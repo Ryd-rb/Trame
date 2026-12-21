@@ -1,0 +1,64 @@
+{
+  "task": "vm",
+  "owner": "sol-vm",
+  "contributors": ["sol-vm"],
+  "summary": "Implemented immutable validated UM16 Program execution, independent producer-side executable decoding, explicit state steps and logical traces, exact complete replay generation/verification, and first differing PC diagnostics. All task tests pass; independent review and downstream certification remain pending.",
+  "base": "bae74f2",
+  "output": "implementation/vm/",
+  "designManifestSha256": "b92fb1f5a1002b2dd254485bfe762766c0de41a05731bb589e15909ed54907f4",
+  "environment": {
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
+    "host": "x86_64-pc-windows-msvc"
+  },
+  "dependencies": {
+    "trame-wire": "accepted path ../wire, exact version 0.1.0, interface read; no checker/encoder/oracle implementation imported",
+    "wireCargoTomlSha256": "86da4ee089afc0ec379c2b430b83785885bc4f598b56da6cea12c4ded048c91a",
+    "wireCargoLockSha256": "d2c26d2ac9cda7e1404a6ae4c549ef91f9231b3ef1ea694ea4bb337182b7df05",
+    "testDependencies": ["serde_json =1.0.145", "sha2 =0.10.9"],
+    "resolution": "Cargo.lock generated offline; complete dependency closure pinned"
+  },
+  "checks": [
+    {
+      "command": "cargo fmt --check --manifest-path implementation/vm/Cargo.toml",
+      "result": "Final exit 0; formatting clean."
+    },
+    {
+      "command": "cargo test --locked --offline --manifest-path implementation/vm/Cargo.toml --target-dir .trame-build/vm",
+      "result": "Final exit 0; 13 integration tests passed, zero failed/ignored; unit/doc tests zero. Final test execution 1.88s (not a benchmark claim)."
+    },
+    {
+      "command": "cargo test --release --locked --offline --manifest-path implementation/vm/Cargo.toml --target-dir .trame-build/vm",
+      "result": "Final exit 0; 13 integration tests passed, zero failed/ignored; unit/doc tests zero. Final test execution 0.41s (not a benchmark claim)."
+    },
+    {
+      "command": "cargo clippy --locked --offline --manifest-path implementation/vm/Cargo.toml --target-dir .trame-build/vm --all-targets -- -D warnings",
+      "result": "Final exit 0; all targets warning-free after replacing constant-sized chunks_exact with as_chunks."
+    }
+  ],
+  "observations": {
+    "isa_corpus": "16 positive executable vectors match ordered results/ticks; all 33 malformed executables rejected, plus explicit malformed words after ret and source operand/profile/version/length/fallthrough controls.",
+    "split_replay": "Each of the five fixture stages independently executes all 65,536 inputs: 2,049 six-tick paths and 63,487 five-tick paths, all eight sites, seven nonterminal edges and exact first witnesses. Four source fixture subjects and final raw binary fixture are used; no encoder integration claimed.",
+    "streams": "All five freshly generated streams have 1,249,282 bytes and SHA-256 0337230edb0fd851c077027f4146cd653f7deb364a5de3a98e3608ae2bba097f; every generated stream is verified from its own Program.",
+    "aliases": "Binary operators cover all 27 alias arrangements among registers 0,1,15 and six-by-six boundary operands; modular arithmetic expectations use widened integer formulas. Full u16 input domain exercised for nine binary operations over five destination/source alias arrangements, and all 16 immediate shifts over four register arrangements and both directions. Mov/ret repeat and zero initialization tested.",
+    "mutants": "All five functional mutants report exactly the frozen first incorrect input. Coverage-only mutant matches results/ticks over the whole domain while PC 4 zero count is 2,049 and nonzero count is zero.",
+    "replay_tamper": "Input order/duplicate, result, ticks, PC/tag, boundary-row substitution, partial header/step, final truncation and trailing bytes are rejected with checked input/PC diagnostics. Logical trace comparison reports first differing PC; I/O failures propagate.",
+    "lifecycle": "Validated Program owns its snapshot; subsequent caller mutation does not affect execution. Stepping halted or foreign out-of-range State rejects without mutation."
+  },
+  "cases": {
+    "A05": "VM component only: exact original PCs/outcomes and logical tick counts are preserved, including return. No physical cost fields are conflated with these observations. Two target refinements and physical energy/latency reporting remain assigned to closeBy refinement; A05 is not closed here."
+  },
+  "failedAttempts": [
+    "Initial clippy exited 1 on chunks_exact_to_as_chunks in the local decoder. Replaced with fixed-size array chunks in decoder and test fixture helper; final clippy and both test modes pass. No runtime test failure observed."
+  ],
+  "limitations": [
+    "Independent noncontributor review is pending; development worker separation alone is not blind-trial isolation.",
+    "Healthy UM16 version 1 only. No UM-S, browser, native target, physical measurement or performance superiority evidence.",
+    "Producer-side VM replay is not the independent release checker. Authentication, provenance, coverage acceptance, contract result checking and stricter contract tick bounds belong to downstream work.",
+    "Result-only/tick-only mismatch PC is the return site; traces have no intermediate register snapshots, so arithmetic error origin cannot be reconstructed from them.",
+    "Trace::write_row serializes supplied fields; caller-constructed traces require Program::verify_replay before trust.",
+    "Public example replay and mutants do not establish autonomous synthesis, isolated trial success or publication eligibility.",
+    "Build outputs retained under .trame-build/vm for lead-owned bounded cleanup; no cleanup or ledger/Git writes performed."
+  ],
+  "nextAction": "Lead reproduces tests through a noncontributor review, handles bounded build-output cleanup, submits/accepts vm and integrates with encoder/synthesis using the documented immutable Program API."
+}
