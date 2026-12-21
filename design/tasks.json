@@ -1,0 +1,1232 @@
+{
+  "version": 1,
+  "policy": "Start at the root AGENTS.md. All read paths resolve under design/. Output ownership resolves at the project root. Needs are integration prerequisites. A case may span tasks. Workstations and roles in the production trial require real isolation. Partial tests exercise interfaces. Each acceptance case closes only at its closeBy work order. Chapter 18 applies to all production publication.",
+  "tasks": [
+    {
+      "id": "platform",
+      "phase": "M1",
+      "team": "delivery",
+      "needs": [],
+      "read": [
+        "spec/07-protocol.md",
+        "spec/16-m1-exchange.md",
+        "spec/18-packages.md",
+        "examples/exchange/request.json",
+        "examples/exchange/review.json",
+        "examples/exchange/verdict.json"
+      ],
+      "owns": "implementation/platform/",
+      "cases": [
+        "A28",
+        "A29",
+        "A72",
+        "A74"
+      ],
+      "scope": "Build immutable content store and role-isolated workspaces. Define snapshot, read, write-once and publish ports.",
+      "done": "Two concurrent attempts cannot replace one frozen object or impersonate intake. Failed publication exposes no output."
+    },
+    {
+      "id": "wire",
+      "phase": "M1",
+      "team": "machine",
+      "needs": [],
+      "read": [
+        "spec/02-um16.md",
+        "spec/07-protocol.md",
+        "spec/16-m1-exchange.md",
+        "spec/18-packages.md",
+        "examples/exchange/request.json",
+        "examples/exchange/review.json",
+        "examples/exchange/verdict.json"
+      ],
+      "owns": "implementation/wire/",
+      "cases": [
+        "A04",
+        "A28"
+      ],
+      "scope": "Implement the six versioned record readers and exact UM16 tuple format. Generate adapters from the declared schema plus semantic checks.",
+      "done": "Reject duplicate keys, unknown tags, unknown opcode fields, excessive nesting and a truncated program. Roundtrip examples byte for byte where raw identity is required."
+    },
+    {
+      "id": "holdout",
+      "phase": "M1",
+      "team": "review",
+      "needs": [],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/02-um16.md",
+        "spec/16-m1-exchange.md",
+        "spec/17-generation.md",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/holdout/",
+      "cases": [
+        "A01",
+        "A03",
+        "A27",
+        "A28",
+        "A73"
+      ],
+      "scope": "Build and test an isolated scorer and intake protocol using synthetic controls. Keep every live test case and secret oracle outside builder-readable storage.",
+      "done": "The scorer detects a corrupted output, distinguishes public examples from authenticated intake and fails closed on leakage. Demonstrate the harness now. Reserve a fresh human objective and independent hidden scoring for trial."
+    },
+    {
+      "id": "intake",
+      "phase": "M1",
+      "team": "intent",
+      "needs": [
+        "platform",
+        "wire"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/07-protocol.md",
+        "spec/16-m1-exchange.md",
+        "spec/17-generation.md",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/intake/",
+      "cases": [
+        "A01",
+        "A02",
+        "A03",
+        "A40",
+        "A72"
+      ],
+      "scope": "Bind objective snapshots and clarification events to the human channel. Implement history, branching, supersession and stop reports.",
+      "done": "The human resolves every ambiguity. A weaker version is blocked without a new human objective."
+    },
+    {
+      "id": "vm",
+      "phase": "M1",
+      "team": "machine",
+      "needs": [
+        "wire"
+      ],
+      "read": [
+        "spec/02-um16.md",
+        "spec/16-m1-exchange.md"
+      ],
+      "owns": "implementation/vm/",
+      "cases": [
+        "A05"
+      ],
+      "scope": "Build the independent reference VM for explicit register steps and logical traces. Expose one-step and run functions.",
+      "done": "Pass the valid instruction vectors and all example inputs. Provide the first differing PC on mismatch and preserve the original logical tick count."
+    },
+    {
+      "id": "encode",
+      "phase": "M1",
+      "team": "lowering",
+      "needs": [
+        "wire"
+      ],
+      "read": [
+        "spec/02-um16.md",
+        "spec/05-coverage.md",
+        "spec/16-m1-exchange.md"
+      ],
+      "owns": "implementation/encode/",
+      "cases": [
+        "A06",
+        "A29"
+      ],
+      "scope": "Write the identity passes and tuple-to-byte encoder. Emit all five subjects plus two justified exclusions. Read .trame Program records. Preserve the UM16 header and wire IDs.",
+      "done": "A byte-exact public image is produced. Any nonidentity source transformation is blocked for M1."
+    },
+    {
+      "id": "checker-core",
+      "phase": "M1",
+      "team": "proof",
+      "needs": [],
+      "read": [
+        "spec/02-um16.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/07-protocol.md",
+        "spec/12-proof-kernel.md",
+        "spec/16-m1-exchange.md",
+        "examples/exchange/request.json",
+        "examples/exchange/review.json",
+        "examples/exchange/verdict.json"
+      ],
+      "owns": "implementation/checker-core/",
+      "cases": [
+        "A04",
+        "A30",
+        "A31",
+        "A71"
+      ],
+      "scope": "Independently implement strict binary decoding, contract arithmetic and exhaustive VM replay. Do not import generator, encoder, reference VM or fixture evaluator code.",
+      "done": "Independently reject malformed vectors and detect the five functional defects. Emit enough trace evidence to expose the sixth mutation's missing outcome at PC 4. Inventory owns integrated coverage rejection A30. Distinguish invalidity from unknown."
+    },
+    {
+      "id": "author",
+      "phase": "M1",
+      "team": "intent",
+      "needs": [
+        "intake"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/02-um16.md",
+        "spec/17-generation.md"
+      ],
+      "owns": "implementation/author/",
+      "cases": [
+        "A01",
+        "A02",
+        "A03",
+        "A27"
+      ],
+      "scope": "Connect an AI model through an isolated adapter. Derive a formal contract and clause map from the human words. Preserve the output before reconciliation.",
+      "done": "For an unambiguous supported objective produce a total contract. For an ambiguous one produce the question and competing readings."
+    },
+    {
+      "id": "critic",
+      "phase": "M1",
+      "team": "review",
+      "needs": [
+        "intake"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/02-um16.md",
+        "spec/17-generation.md"
+      ],
+      "owns": "implementation/critic/",
+      "cases": [
+        "A01",
+        "A03",
+        "A27",
+        "A40",
+        "A69"
+      ],
+      "scope": "Independently formalize the intake and develop a challenge set before seeing the author's output. Store blinded review evidence.",
+      "done": "Distinguish a swapped output field, changed comparison or relaxed tick bound. No shared scratchpad with the author."
+    },
+    {
+      "id": "alignment",
+      "phase": "M1",
+      "team": "proof",
+      "needs": [
+        "author",
+        "critic",
+        "checker-core"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/16-m1-exchange.md",
+        "spec/17-generation.md"
+      ],
+      "owns": "implementation/alignment/",
+      "cases": [
+        "A01",
+        "A02",
+        "A03",
+        "A40",
+        "A69"
+      ],
+      "scope": "Compare contract domain, exact arithmetic, effect set and tick semantics on every input. Detect ungrounded assumptions.",
+      "done": "Return a frozen agreement, a definite translation defect, an unresolved goal or an authorized human question. No silent tie-breaking. Run intent controls even when the requested program needs a later execution profile. Resolve genuine ambiguity before selecting any implementation."
+    },
+    {
+      "id": "inventory",
+      "phase": "M1",
+      "team": "coverage",
+      "needs": [
+        "checker-core",
+        "wire"
+      ],
+      "read": [
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/07-protocol.md",
+        "spec/12-proof-kernel.md",
+        "spec/16-m1-exchange.md"
+      ],
+      "owns": "implementation/inventory/",
+      "cases": [
+        "A07",
+        "A08",
+        "A09",
+        "A10",
+        "A11",
+        "A30",
+        "A31"
+      ],
+      "scope": "Enumerate stage-specific outcomes, sites and terminals from validated subjects. Record branch labels, path identities and duplicate-resistant replay evidence.",
+      "done": "Produce the five M1 ledgers and verify split counts. Use A07 through A11 as component challenges under their stated models. Mixed evidence and alignment checks in later profiles have separate completion owners. No M1 stage skips complete replay. Reject A30 even though both labels would have the same destination."
+    },
+    {
+      "id": "synthesis",
+      "phase": "M1",
+      "team": "lowering",
+      "needs": [
+        "alignment",
+        "vm",
+        "encode"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/02-um16.md",
+        "spec/16-m1-exchange.md",
+        "spec/17-generation.md"
+      ],
+      "owns": "implementation/synthesis/",
+      "cases": [
+        "A27",
+        "A28",
+        "A70",
+        "A71"
+      ],
+      "scope": "Generate private UM16 programs from aligned contracts. Implement direct lowering, prompt-driven alternatives, bounded repair and regressions with attempt-level evidence.",
+      "done": "Use only allowed evidence and tools. Log each attempt and stop at budget without relaxing the contract or using fixture-specific solutions."
+    },
+    {
+      "id": "adversary",
+      "phase": "M1",
+      "team": "review",
+      "needs": [
+        "synthesis",
+        "inventory"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/16-m1-exchange.md",
+        "spec/17-generation.md",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/adversary/",
+      "cases": [
+        "A29",
+        "A30",
+        "A31",
+        "A40"
+      ],
+      "scope": "Mutate the public program, proof, input set, evidence maps and objective history from an independent test worker.",
+      "done": "The negative corpus detects all seeded failures. Identify the earliest failing condition and preserve the original evidence."
+    },
+    {
+      "id": "release",
+      "phase": "M1",
+      "team": "delivery",
+      "needs": [
+        "platform",
+        "synthesis",
+        "inventory",
+        "adversary"
+      ],
+      "read": [
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/07-protocol.md",
+        "spec/16-m1-exchange.md",
+        "spec/17-generation.md",
+        "spec/18-packages.md",
+        "examples/exchange/request.json",
+        "examples/exchange/review.json",
+        "examples/exchange/verdict.json"
+      ],
+      "owns": "implementation/release/",
+      "cases": [
+        "A04",
+        "A27",
+        "A28",
+        "A29",
+        "A30",
+        "A31",
+        "A41",
+        "A70",
+        "A72",
+        "A73",
+        "A74"
+      ],
+      "scope": "Implement tramec build, replay, run and explain, deterministic replay, dependency invalidation, private builds and atomic release. Separate publisher authority from model identities. Expose the common result protocol for the later analyze command, owned by scope-report.",
+      "done": "Check admission, exact package closure, no-replace installation and crash recovery using synthetic private storage with no public release powers. An eligible trial remains private until scoring and both controls pass. The trial task separately demonstrates real human input and publication."
+    },
+    {
+      "id": "trial",
+      "phase": "M1",
+      "team": "review",
+      "needs": [
+        "holdout",
+        "release"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/07-protocol.md",
+        "spec/16-m1-exchange.md",
+        "spec/17-generation.md",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/trial/",
+      "cases": [
+        "A01",
+        "A03",
+        "A27",
+        "A28",
+        "A69",
+        "A73"
+      ],
+      "scope": "Execute public regression and fresh challenge via the authenticated intake path. Include blind alignment, generation, replay, stop controls and independent truth comparison.",
+      "done": "Score a private replay and both stop controls with intact isolation before local publication. If any part disagrees, quarantine the proposal. Archive redacted evidence and all failed attempts. Never return the withheld key to generation."
+    },
+    {
+      "id": "capture",
+      "phase": "M1+",
+      "team": "delivery",
+      "needs": [
+        "trial"
+      ],
+      "read": [
+        "spec/05-coverage.md",
+        "spec/07-protocol.md",
+        "spec/09-optimization.md",
+        "spec/10-external-inputs.md",
+        "interfaces/scope.schema.json",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/capture/",
+      "cases": [
+        "A45",
+        "A48",
+        "A49",
+        "A50"
+      ],
+      "scope": "Implement typed argument and read-only snapshot adapters, precedence, visibility, invalidation and private scope records.",
+      "done": "Prove the captured values match consumption. Reject vacuous and stale evidence. Keep credentials and private records out of public artifacts."
+    },
+    {
+      "id": "scope-report",
+      "phase": "M1+",
+      "team": "coverage",
+      "needs": [
+        "capture"
+      ],
+      "read": [
+        "spec/05-coverage.md",
+        "spec/07-protocol.md",
+        "spec/09-optimization.md",
+        "spec/10-external-inputs.md",
+        "interfaces/scope.schema.json",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/scope-report/",
+      "cases": [
+        "A45",
+        "A49",
+        "A50",
+        "A52"
+      ],
+      "scope": "Own tramec analyze RUN --scope SCOPE --out REPORT. Classify sites and outcomes on global and restricted domains. Produce scoped edits, source coordinates, witness inputs and unknowns.",
+      "done": "No sample authorizes global removal. Demonstrate distinct labels at the same successor."
+    },
+    {
+      "id": "specialize",
+      "phase": "M1+",
+      "team": "lowering",
+      "needs": [
+        "scope-report"
+      ],
+      "read": [
+        "spec/05-coverage.md",
+        "spec/07-protocol.md",
+        "spec/09-optimization.md",
+        "spec/10-external-inputs.md",
+        "interfaces/scope.schema.json",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/specialize/",
+      "cases": [
+        "A46",
+        "A47",
+        "A51",
+        "A54"
+      ],
+      "scope": "Build private residual images and guarded alternatives with exact target remapping and checked handoff of the input.",
+      "done": "Verify every routable value, its original ticks and effects. Elide an unnecessary dispatcher."
+    },
+    {
+      "id": "scope-audit",
+      "phase": "M1+",
+      "team": "review",
+      "needs": [
+        "specialize"
+      ],
+      "read": [
+        "spec/05-coverage.md",
+        "spec/07-protocol.md",
+        "spec/09-optimization.md",
+        "spec/10-external-inputs.md",
+        "interfaces/scope.schema.json",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/scope-audit/",
+      "cases": [
+        "A45",
+        "A46",
+        "A47",
+        "A48",
+        "A49",
+        "A50",
+        "A51",
+        "A52",
+        "A53",
+        "A54"
+      ],
+      "scope": "Independently verify reachability, private batch enforcement, coverage, fallback behavior and end-to-end costs. Test invalidation.",
+      "done": "Pass the entire external input suite. Reject incomplete evidence and unsupported privacy or memory claims before enabling a production profile. Exercise the real analyze CLI on a pinned read-only database and command-line inputs. Check report identity, source preservation, stale inputs, invalid scopes and refusal to publish a report as code."
+    },
+    {
+      "id": "representations",
+      "phase": "M1+",
+      "team": "experiments",
+      "needs": [
+        "trial"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/17-generation.md"
+      ],
+      "owns": "implementation/representations/",
+      "cases": [
+        "A38"
+      ],
+      "scope": "Run matched linear, tree and graph trials. Keep the representative task families isolated. Archive all raw trials, costs and errors.",
+      "done": "Produce the pilot variance study and confirmatory decision, keeping the provisional representation if superiority is inconclusive."
+    },
+    {
+      "id": "isa-models",
+      "phase": "M2",
+      "team": "hardware",
+      "needs": [
+        "trial"
+      ],
+      "read": [
+        "spec/02-um16.md",
+        "spec/06-targets.md",
+        "spec/15-lowering.md",
+        "fixtures/lowering.json"
+      ],
+      "owns": "implementation/isa-models/",
+      "cases": [
+        "A05",
+        "A06",
+        "A32",
+        "A33",
+        "A78"
+      ],
+      "scope": "Implement pinned CPU ISA subsets with entry, exit, clobber and instruction boundary checks. Start with RV64I.",
+      "done": "The independent simulator evaluates the symbolic split translation, validates known jumps and rejects unknown scratch dependencies."
+    },
+    {
+      "id": "rv64i",
+      "phase": "M2",
+      "team": "lowering",
+      "needs": [
+        "isa-models"
+      ],
+      "read": [
+        "spec/06-targets.md",
+        "spec/09-optimization.md",
+        "spec/15-lowering.md",
+        "fixtures/lowering.json"
+      ],
+      "owns": "implementation/rv64i/",
+      "cases": [
+        "A05",
+        "A10",
+        "A32",
+        "A33"
+      ],
+      "scope": "Build native RV64I instruction selection, packing and exact byte constraints. Seal target regions and produce maps.",
+      "done": "Decode and compare all test inputs in the CPU model, preserving observations and logical tick counts. No spill or hidden multiply instruction. The refinement task independently validates the native proof before any native release."
+    },
+    {
+      "id": "refinement",
+      "phase": "M2",
+      "team": "proof",
+      "needs": [
+        "rv64i",
+        "inventory"
+      ],
+      "read": [
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/06-targets.md",
+        "spec/12-proof-kernel.md",
+        "spec/15-lowering.md",
+        "spec/18-packages.md",
+        "fixtures/lowering.json"
+      ],
+      "owns": "implementation/refinement/",
+      "cases": [
+        "A05",
+        "A06",
+        "A10",
+        "A29",
+        "A32",
+        "A33",
+        "A78"
+      ],
+      "scope": "Implement target-aware proof objects, native replay, region and clobber checks plus complete mapping. Introduce a versioned target wire extension.",
+      "done": "Accept the legal branch and masked rewrites after complete checking. Reject a wrong tick map or a modified fixed byte."
+    },
+    {
+      "id": "x86",
+      "phase": "M2",
+      "team": "lowering",
+      "needs": [
+        "refinement"
+      ],
+      "read": [
+        "spec/06-targets.md",
+        "spec/15-lowering.md",
+        "fixtures/lowering.json"
+      ],
+      "owns": "implementation/x86/",
+      "cases": [
+        "A05",
+        "A06",
+        "A32",
+        "A33"
+      ],
+      "scope": "Add x86-64 lowering and a separately owned decoder under the hardware team. Account for partial registers and flags.",
+      "done": "Run the shared native corpus with all output bits and clobbers checked. No stale RV64I proof accepted."
+    },
+    {
+      "id": "arm64",
+      "phase": "M2",
+      "team": "lowering",
+      "needs": [
+        "refinement"
+      ],
+      "read": [
+        "spec/06-targets.md",
+        "spec/15-lowering.md",
+        "fixtures/lowering.json"
+      ],
+      "owns": "implementation/arm64/",
+      "cases": [
+        "A05",
+        "A06",
+        "A32",
+        "A33"
+      ],
+      "scope": "Add AArch64 lowering with separate model checks. Reuse the same portable source and observation rules.",
+      "done": "Check register width, condition flags, branch destinations and logical tick reconstruction independently."
+    },
+    {
+      "id": "bench",
+      "phase": "M2",
+      "team": "experiments",
+      "needs": [
+        "trial"
+      ],
+      "read": [
+        "spec/08-performance.md"
+      ],
+      "owns": "implementation/bench/",
+      "cases": [
+        "A36",
+        "A37",
+        "A44"
+      ],
+      "scope": "Register workload cells and tuned assembly baselines. Build an independent harness for time, energy and memory with matched boundaries.",
+      "done": "Validate measurement scope and uncertainty. Pass calculator controls. Report no data rather than estimating a missing physical reading."
+    },
+    {
+      "id": "optimizer",
+      "phase": "M2",
+      "team": "lowering",
+      "needs": [
+        "refinement",
+        "bench"
+      ],
+      "read": [
+        "spec/08-performance.md",
+        "spec/09-optimization.md",
+        "spec/15-lowering.md",
+        "spec/17-generation.md"
+      ],
+      "owns": "implementation/optimizer/",
+      "cases": [
+        "A32",
+        "A36",
+        "A44"
+      ],
+      "scope": "Implement bounded pure-region search, checked masks, register allocation and a measured frontier of legal variants.",
+      "done": "Retain counterexamples, reject altered effects and freeze contenders before confirmatory trials."
+    },
+    {
+      "id": "cpu-trials",
+      "phase": "M2",
+      "team": "experiments",
+      "needs": [
+        "x86",
+        "arm64",
+        "optimizer"
+      ],
+      "read": [
+        "spec/08-performance.md",
+        "spec/09-optimization.md",
+        "spec/15-lowering.md"
+      ],
+      "owns": "implementation/cpu-trials/",
+      "cases": [
+        "A36",
+        "A37",
+        "A44"
+      ],
+      "scope": "Measure pinned eligible CPU builds against all registered assembly baselines on matching hardware.",
+      "done": "Publish raw paired logs, scoped ratios and independent review. Unsupported cells remain visible."
+    },
+    {
+      "id": "systems-ir",
+      "phase": "M3",
+      "team": "machine",
+      "needs": [
+        "trial"
+      ],
+      "read": [
+        "spec/03-systems.md",
+        "spec/13-systems-format.md",
+        "examples/systems/put.trame",
+        "examples/systems/contract.json",
+        "examples/systems/traces.json"
+      ],
+      "owns": "implementation/systems-ir/",
+      "cases": [
+        "A06",
+        "A19",
+        "A20",
+        "A21",
+        "A76"
+      ],
+      "scope": "Build typed blocks, checked and wrapping arithmetic, ABI layouts, memory effect traces and per-thread continuations.",
+      "done": "Run the put example and reject the inclusive comparison at the end of the buffer. Distinguish split positions from valid store indices."
+    },
+    {
+      "id": "symbolic",
+      "phase": "M3",
+      "team": "proof",
+      "needs": [
+        "systems-ir",
+        "checker-core"
+      ],
+      "read": [
+        "spec/03-systems.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/12-proof-kernel.md",
+        "spec/13-systems-format.md",
+        "examples/systems/put.trame",
+        "examples/systems/contract.json",
+        "examples/systems/traces.json",
+        "fixtures/proof.json"
+      ],
+      "owns": "implementation/symbolic/",
+      "cases": [
+        "A04",
+        "A08",
+        "A09",
+        "A14",
+        "A18",
+        "A42",
+        "A75"
+      ],
+      "scope": "Implement the sequent checker, induction and progress certificates, coverage partitions, assumption checks and monitor validation.",
+      "done": "Reject circular premises and invalid ranks. Accept a checked separation derivation and expose a starvation lasso."
+    },
+    {
+      "id": "regions",
+      "phase": "M3",
+      "team": "memory",
+      "needs": [
+        "symbolic"
+      ],
+      "read": [
+        "spec/03-systems.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/12-proof-kernel.md",
+        "spec/13-systems-format.md",
+        "examples/systems/put.trame",
+        "examples/systems/contract.json",
+        "examples/systems/traces.json",
+        "fixtures/proof.json"
+      ],
+      "owns": "implementation/regions/",
+      "cases": [
+        "A15",
+        "A16",
+        "A17",
+        "A18",
+        "A19",
+        "A20",
+        "A21",
+        "A24",
+        "A25",
+        "A26",
+        "A76"
+      ],
+      "scope": "Implement region provenance, dyadic fractions, lifetime and access obligations, generated guards and runtime dependency closure.",
+      "done": "Replay all memory cases, including recovery paths. A failed automated borrower can be rescued by a checked proof."
+    },
+    {
+      "id": "tasks",
+      "phase": "M3",
+      "team": "memory",
+      "needs": [
+        "regions"
+      ],
+      "read": [
+        "spec/03-systems.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/12-proof-kernel.md",
+        "spec/13-systems-format.md",
+        "fixtures/proof.json"
+      ],
+      "owns": "implementation/tasks/",
+      "cases": [
+        "A14",
+        "A22",
+        "A23",
+        "A24",
+        "A34",
+        "A42"
+      ],
+      "scope": "Build channel transfers, atomic ordering, task group lifetimes, scheduler model and DMA tickets.",
+      "done": "Test early reuse and two-channel deadlock. Reject a stale completion signal and a pending device grant."
+    },
+    {
+      "id": "devices",
+      "phase": "M3",
+      "team": "hardware",
+      "needs": [
+        "tasks",
+        "isa-models"
+      ],
+      "read": [
+        "spec/03-systems.md",
+        "spec/06-targets.md",
+        "spec/12-proof-kernel.md",
+        "spec/13-systems-format.md",
+        "spec/15-lowering.md"
+      ],
+      "owns": "implementation/devices/",
+      "cases": [
+        "A12",
+        "A13",
+        "A23",
+        "A34",
+        "A39"
+      ],
+      "scope": "Implement device contracts, event injection, calibration domains and explicit normal and failure ledgers.",
+      "done": "Replay real modeled faults. A forced jump cannot count. Removing the only fault invalidates dependent coverage."
+    },
+    {
+      "id": "systems-release",
+      "phase": "M3",
+      "team": "delivery",
+      "needs": [
+        "devices",
+        "refinement",
+        "inventory"
+      ],
+      "read": [
+        "spec/03-systems.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/06-targets.md",
+        "spec/07-protocol.md",
+        "spec/12-proof-kernel.md",
+        "spec/13-systems-format.md",
+        "spec/15-lowering.md",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/systems-release/",
+      "cases": [
+        "A06",
+        "A08",
+        "A10",
+        "A12",
+        "A13",
+        "A14",
+        "A25",
+        "A26",
+        "A41",
+        "A42"
+      ],
+      "scope": "Integrate symbolic checking, optional memory services, target effects and coverage. Extend request and proof formats with independent review.",
+      "done": "Replay a complete bare-metal case and a service proof. Preserve previous M1 replay in a separate version."
+    },
+    {
+      "id": "gpu",
+      "phase": "M4",
+      "team": "hardware",
+      "needs": [
+        "systems-release"
+      ],
+      "read": [
+        "spec/05-coverage.md",
+        "spec/06-targets.md",
+        "spec/08-performance.md",
+        "spec/15-lowering.md"
+      ],
+      "owns": "implementation/gpu/",
+      "cases": [
+        "A35",
+        "A36",
+        "A37"
+      ],
+      "scope": "Implement explicit batched GPU wrappers, tail masks, lane independence and driver code evidence.",
+      "done": "Test empty and partial batches. Limit findings to the validated profile if final device code cannot be checked."
+    },
+    {
+      "id": "physical",
+      "phase": "M4",
+      "team": "hardware",
+      "needs": [
+        "devices",
+        "systems-release"
+      ],
+      "read": [
+        "spec/05-coverage.md",
+        "spec/06-targets.md",
+        "spec/08-performance.md",
+        "spec/15-lowering.md"
+      ],
+      "owns": "implementation/physical/",
+      "cases": [
+        "A12",
+        "A13",
+        "A33",
+        "A39"
+      ],
+      "scope": "Model synchronous circuits, microcode where exposed, switching, timing, power and thermal domains. Validate reset and handshake behavior.",
+      "done": "Record capability limits, calibration ranges and separate measured and modeled values. Reject any observable dropped event."
+    },
+    {
+      "id": "stochastic",
+      "phase": "M4",
+      "team": "proof",
+      "needs": [
+        "symbolic",
+        "systems-release"
+      ],
+      "read": [
+        "spec/04-proof-and-evidence.md",
+        "spec/06-targets.md",
+        "spec/12-proof-kernel.md",
+        "spec/15-lowering.md"
+      ],
+      "owns": "implementation/stochastic/",
+      "cases": [
+        "A43"
+      ],
+      "scope": "Add finite probability and restricted exact quantum-channel proof objects. Separate supported submodels from unknown physics.",
+      "done": "Reject distributions with equal support but unequal weights. Reject unsupported channel equality claims based on samples alone."
+    },
+    {
+      "id": "wasm",
+      "phase": "W1",
+      "team": "lowering",
+      "needs": [
+        "trial"
+      ],
+      "read": [
+        "spec/02-um16.md",
+        "spec/05-coverage.md",
+        "spec/06-targets.md",
+        "spec/07-protocol.md",
+        "spec/11-browser.md",
+        "spec/14-web-format.md",
+        "interfaces/web.schema.json"
+      ],
+      "owns": "implementation/wasm/",
+      "cases": [
+        "A55",
+        "A56",
+        "A57",
+        "A58"
+      ],
+      "scope": "Implement deterministic UM16 to WebAssembly lowering. Emit the four-result run function, explicit u16 arithmetic and logical time, stage maps and a W1 request separate from M1.",
+      "done": "Lower all 16 opcodes, exercise register aliasing and overlapping forward jumps, and compare both public programs across the complete domain. Emit only private candidates. Supply negative byte and time fixtures for the independent team."
+    },
+    {
+      "id": "wasm-check",
+      "phase": "W1",
+      "team": "proof",
+      "needs": [
+        "wasm",
+        "checker-core",
+        "inventory"
+      ],
+      "read": [
+        "spec/02-um16.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/06-targets.md",
+        "spec/07-protocol.md",
+        "spec/11-browser.md",
+        "spec/12-proof-kernel.md",
+        "spec/14-web-format.md",
+        "spec/18-packages.md",
+        "interfaces/web.schema.json"
+      ],
+      "owns": "implementation/wasm-check/",
+      "cases": [
+        "A55",
+        "A56",
+        "A57",
+        "A58"
+      ],
+      "scope": "Independently decode W1 bytes, validate the module subset and ABI, reconstruct logical steps and check all stage obligations. Use a separate evaluator with no builder code.",
+      "done": "Reject a forged tick delta, missing stage witness, forbidden feature and unreachable branch. Verify both regression programs with exact per-input results and replayable control traces. Preserve M1 rejection of foreign images."
+    },
+    {
+      "id": "web-events",
+      "phase": "W2",
+      "team": "browser",
+      "needs": [
+        "wasm-check",
+        "regions"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/03-systems.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/11-browser.md",
+        "spec/13-systems-format.md",
+        "spec/14-web-format.md",
+        "spec/17-generation.md",
+        "interfaces/web.schema.json",
+        "examples/web/palette.trame",
+        "examples/web/trace.json",
+        "examples/web/mailbox.json"
+      ],
+      "owns": "implementation/web-events/",
+      "cases": [
+        "A59",
+        "A60",
+        "A62",
+        "A63",
+        "A64",
+        "A65"
+      ],
+      "scope": "Implement the UM-S browser model and typed application contracts. Define normalized event order, transitions, effect capabilities, pending work, suspension, overflow and teardown. Generate reference traces.",
+      "done": "Run the palette model and adversarial lifecycle traces. Distinguish invalid inputs, stale callbacks, deadlock, starvation and missing proof. Resolve actual objective ambiguities through human intake."
+    },
+    {
+      "id": "web-host",
+      "phase": "W2",
+      "team": "browser",
+      "needs": [
+        "web-events"
+      ],
+      "read": [
+        "spec/03-systems.md",
+        "spec/05-coverage.md",
+        "spec/06-targets.md",
+        "spec/07-protocol.md",
+        "spec/11-browser.md",
+        "spec/13-systems-format.md",
+        "spec/14-web-format.md",
+        "interfaces/web.schema.json",
+        "examples/web/palette.trame",
+        "examples/web/trace.json",
+        "examples/web/mailbox.json"
+      ],
+      "owns": "implementation/web-host/",
+      "cases": [
+        "A59",
+        "A60",
+        "A61",
+        "A62",
+        "A63",
+        "A66",
+        "A77"
+      ],
+      "scope": "Lower application logic and views to a private web package with a generated JavaScript adapter. Bind typed effects, DOM and Canvas 2D operations to a bounded runtime and explicit browser capabilities.",
+      "done": "Demonstrate the palette app with keyboard and pointer controls, accessible output and error handling. Reject invalid data before coercion, expose exact final artifact identities and account for all generated control flow."
+    },
+    {
+      "id": "web-check",
+      "phase": "W2",
+      "team": "proof",
+      "needs": [
+        "web-host",
+        "symbolic",
+        "inventory"
+      ],
+      "read": [
+        "spec/03-systems.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/06-targets.md",
+        "spec/07-protocol.md",
+        "spec/11-browser.md",
+        "spec/12-proof-kernel.md",
+        "spec/13-systems-format.md",
+        "spec/14-web-format.md",
+        "interfaces/web.schema.json",
+        "examples/web/palette.trame",
+        "examples/web/trace.json",
+        "examples/web/mailbox.json"
+      ],
+      "owns": "implementation/web-check/",
+      "cases": [
+        "A59",
+        "A60",
+        "A61",
+        "A62",
+        "A63",
+        "A64",
+        "A65",
+        "A66",
+        "A67",
+        "A77"
+      ],
+      "scope": "Independently check application lowering, the host adapter, capability limits and event semantics. Prove prefix coverage, transfer safety and progress. Run the exact package in independent browser engines.",
+      "done": "Replay normal and adversarial traces against an independent model, checking every applicable stage. Reject unauthorized effects, post-disposal writes and a fair starvation cycle. Withhold verdicts on missing evidence."
+    },
+    {
+      "id": "web-release",
+      "phase": "W2",
+      "team": "delivery",
+      "needs": [
+        "web-check",
+        "release"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/06-targets.md",
+        "spec/07-protocol.md",
+        "spec/11-browser.md",
+        "spec/14-web-format.md",
+        "spec/18-packages.md",
+        "interfaces/web.schema.json"
+      ],
+      "owns": "implementation/web-release/",
+      "cases": [
+        "A60",
+        "A66",
+        "A67",
+        "A68"
+      ],
+      "scope": "Implement the scoped browser build, replay and publication gate. Bind the executable bundle, assets, configuration, approved contract and host model. Challenge package and loading changes independently.",
+      "done": "Reproduce a fresh authorized app from its objective and recheck the complete bundle offline. Publish locally only after a matching independent verdict. Never infer virtual-machine or hardware coverage outside the assessed scope."
+    },
+    {
+      "id": "audit",
+      "phase": "M4",
+      "team": "review",
+      "needs": [
+        "gpu",
+        "physical",
+        "stochastic",
+        "cpu-trials",
+        "representations",
+        "scope-audit",
+        "web-release"
+      ],
+      "read": [
+        "spec/01-intent-and-ai.md",
+        "spec/03-systems.md",
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/06-targets.md",
+        "spec/07-protocol.md",
+        "spec/08-performance.md",
+        "spec/09-optimization.md",
+        "spec/11-browser.md",
+        "spec/10-external-inputs.md",
+        "spec/12-proof-kernel.md",
+        "spec/13-systems-format.md",
+        "spec/14-web-format.md",
+        "spec/15-lowering.md",
+        "spec/16-m1-exchange.md",
+        "spec/17-generation.md",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/audit/",
+      "cases": [
+        "A27",
+        "A28",
+        "A29",
+        "A32",
+        "A35",
+        "A36",
+        "A37",
+        "A38",
+        "A39",
+        "A40",
+        "A41",
+        "A43",
+        "A44",
+        "A60",
+        "A64",
+        "A66",
+        "A67",
+        "A68"
+      ],
+      "scope": "Re-run every applicable gate from frozen evidence, including model limits, browser application scope and benchmark reports.",
+      "done": "Publish the support matrix per profile and all open limitations. Issue no global certificate for partially checked subsystems."
+    },
+    {
+      "id": "self-host",
+      "phase": "M5",
+      "team": "lowering",
+      "needs": [
+        "systems-release",
+        "encode"
+      ],
+      "read": [
+        "spec/02-um16.md",
+        "spec/03-systems.md",
+        "spec/06-targets.md",
+        "spec/07-protocol.md",
+        "spec/13-systems-format.md",
+        "spec/15-lowering.md",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/self-host/",
+      "cases": [
+        "A79",
+        "A80"
+      ],
+      "scope": "Implement a deterministic UM16 encoder in UM-S and compare it to the bootstrap on both accepted and invalid inputs. Extend in stages to the frozen compiler core and define an explicit host service boundary.",
+      "done": "Demonstrate the encoder and then two consecutive compiler generations built from the same frozen source. Name all remaining external services. Report partial progress if a complete self-build is unavailable."
+    },
+    {
+      "id": "bootstrap-audit",
+      "phase": "M5",
+      "team": "review",
+      "needs": [
+        "self-host",
+        "symbolic",
+        "refinement"
+      ],
+      "read": [
+        "spec/04-proof-and-evidence.md",
+        "spec/05-coverage.md",
+        "spec/07-protocol.md",
+        "spec/12-proof-kernel.md",
+        "spec/13-systems-format.md",
+        "spec/15-lowering.md",
+        "spec/18-packages.md"
+      ],
+      "owns": "implementation/bootstrap-audit/",
+      "cases": [
+        "A80"
+      ],
+      "scope": "Independently verify the bootstrap chain, including source correspondence, model versions, host dependencies, input classes and all negative cases.",
+      "done": "Reproduce two successive self-builds and a separate independent checker. Demonstrate rejection of a reproducible incorrect compiler. Limit each approval to the translations or compiler theorem actually proved."
+    }
+  ]
+}

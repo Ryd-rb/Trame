@@ -1,0 +1,130 @@
+{
+  "id": "split-u16",
+  "cases": [
+    "A19",
+    "A20",
+    "A21"
+  ],
+  "assumptions": [
+    "The caller provides a live 2048-byte buffer with exclusive access.",
+    "The packet offset k is an unsigned 16-bit integer captured in one stable snapshot.",
+    "All returned ranges use byte offsets measured from the start of the buffer. End offsets are exclusive."
+  ],
+  "observations": [
+    "result",
+    "ranges",
+    "stores_to_buffer"
+  ],
+  "expectations": [
+    {
+      "k": 0,
+      "result": "ok",
+      "ranges": [
+        [
+          0,
+          0
+        ],
+        [
+          0,
+          2048
+        ]
+      ],
+      "stores_to_buffer": 0
+    },
+    {
+      "k": 1,
+      "result": "ok",
+      "ranges": [
+        [
+          0,
+          1
+        ],
+        [
+          1,
+          2048
+        ]
+      ],
+      "stores_to_buffer": 0
+    },
+    {
+      "k": 1024,
+      "result": "ok",
+      "ranges": [
+        [
+          0,
+          1024
+        ],
+        [
+          1024,
+          2048
+        ]
+      ],
+      "stores_to_buffer": 0
+    },
+    {
+      "k": 2047,
+      "result": "ok",
+      "ranges": [
+        [
+          0,
+          2047
+        ],
+        [
+          2047,
+          2048
+        ]
+      ],
+      "stores_to_buffer": 0
+    },
+    {
+      "k": 2048,
+      "result": "ok",
+      "ranges": [
+        [
+          0,
+          2048
+        ],
+        [
+          2048,
+          2048
+        ]
+      ],
+      "stores_to_buffer": 0
+    },
+    {
+      "k": 2049,
+      "result": "InvalidSplit",
+      "ranges": [],
+      "stores_to_buffer": 0
+    },
+    {
+      "k": 4097,
+      "result": "InvalidSplit",
+      "ranges": [],
+      "stores_to_buffer": 0
+    },
+    {
+      "k": 65535,
+      "result": "InvalidSplit",
+      "ranges": [],
+      "stores_to_buffer": 0
+    }
+  ],
+  "exhaustive_oracle": {
+    "inputs": [
+      {
+        "first": 0,
+        "last": 2048,
+        "result": "ok",
+        "count": 2049
+      },
+      {
+        "first": 2049,
+        "last": 65535,
+        "result": "InvalidSplit",
+        "count": 63487
+      }
+    ],
+    "all": "For every k the split issues no store to the buffer. On success the ranges are [0,k) and [k,2048). On failure no grant escapes."
+  }
+}

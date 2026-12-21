@@ -1,0 +1,772 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:um-1:contracts:1",
+  "title": "Trame milestone 1 interchange",
+  "oneOf": [
+    {
+      "$ref": "#/$defs/Objective"
+    },
+    {
+      "$ref": "#/$defs/Contract"
+    },
+    {
+      "$ref": "#/$defs/Program"
+    },
+    {
+      "$ref": "#/$defs/Review"
+    },
+    {
+      "$ref": "#/$defs/Request"
+    },
+    {
+      "$ref": "#/$defs/Verdict"
+    }
+  ],
+  "$defs": {
+    "Objective": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "um.objective/1"
+        },
+        "id": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+        },
+        "parent": {
+          "oneOf": [
+            {
+              "const": null
+            },
+            {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+            }
+          ]
+        },
+        "origin": {
+          "enum": [
+            "human",
+            "example"
+          ]
+        },
+        "text": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "format",
+        "id",
+        "parent",
+        "origin",
+        "text"
+      ],
+      "additionalProperties": false
+    },
+    "expr": {
+      "oneOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535
+        },
+        {
+          "const": "k"
+        },
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "enum": [
+                "add",
+                "sub",
+                "mul"
+              ]
+            },
+            {
+              "$ref": "#/$defs/expr"
+            },
+            {
+              "$ref": "#/$defs/expr"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": "if"
+            },
+            {
+              "$ref": "#/$defs/predicate"
+            },
+            {
+              "$ref": "#/$defs/expr"
+            },
+            {
+              "$ref": "#/$defs/expr"
+            }
+          ],
+          "items": false,
+          "minItems": 4,
+          "maxItems": 4
+        }
+      ]
+    },
+    "predicate": {
+      "type": "array",
+      "prefixItems": [
+        {
+          "enum": [
+            "le",
+            "lt",
+            "eq"
+          ]
+        },
+        {
+          "$ref": "#/$defs/expr"
+        },
+        {
+          "$ref": "#/$defs/expr"
+        }
+      ],
+      "items": false,
+      "minItems": 3,
+      "maxItems": 3
+    },
+    "Contract": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "um.contract/1"
+        },
+        "profile": {
+          "const": "UM16"
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 2147483647
+        },
+        "objective": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+        },
+        "input": {
+          "const": "u16"
+        },
+        "outputs": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "$ref": "#/$defs/expr"
+            },
+            {
+              "$ref": "#/$defs/expr"
+            },
+            {
+              "$ref": "#/$defs/expr"
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        "maxTicks": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 64
+        },
+        "effects": {
+          "const": []
+        }
+      },
+      "required": [
+        "format",
+        "profile",
+        "revision",
+        "objective",
+        "input",
+        "outputs",
+        "maxTicks",
+        "effects"
+      ],
+      "additionalProperties": false
+    },
+    "instruction": {
+      "oneOf": [
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": "const"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 65535
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": "mov"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "enum": [
+                "addw",
+                "subw",
+                "ule",
+                "eq",
+                "and",
+                "xor",
+                "or",
+                "shr",
+                "shl",
+                "mulw",
+                "ult"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            }
+          ],
+          "items": false,
+          "minItems": 4,
+          "maxItems": 4
+        },
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": "br0"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 63
+            }
+          ],
+          "items": false,
+          "minItems": 3,
+          "maxItems": 3
+        },
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": "jmp"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 63
+            }
+          ],
+          "items": false,
+          "minItems": 2,
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "prefixItems": [
+            {
+              "const": "ret"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 15
+            }
+          ],
+          "items": false,
+          "minItems": 4,
+          "maxItems": 4
+        }
+      ]
+    },
+    "Program": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "um.program/1"
+        },
+        "profile": {
+          "const": "UM16"
+        },
+        "code": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "items": {
+            "$ref": "#/$defs/instruction"
+          }
+        }
+      },
+      "required": [
+        "format",
+        "profile",
+        "code"
+      ],
+      "additionalProperties": false
+    },
+    "Artifact": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+        },
+        "bytes": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 2147483647
+        },
+        "sha256": {
+          "type": "string",
+          "pattern": "^[a-f0-9]{64}$"
+        }
+      },
+      "required": [
+        "name",
+        "bytes",
+        "sha256"
+      ],
+      "additionalProperties": false
+    },
+    "Review": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "um.review/1"
+        },
+        "objective": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "contract": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "independent": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "clauseMap": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000000,
+          "items": {
+            "type": "object",
+            "properties": {
+              "start": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1048576
+              },
+              "end": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 1048576
+              },
+              "claims": {
+                "type": "array",
+                "minItems": 1,
+                "maxItems": 1000000,
+                "items": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              }
+            },
+            "required": [
+              "start",
+              "end",
+              "claims"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "identity": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+        },
+        "challengeLog": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "outcome": {
+          "enum": [
+            "aligned",
+            "ask_human",
+            "stop",
+            "unresolved",
+            "reject"
+          ]
+        }
+      },
+      "required": [
+        "format",
+        "objective",
+        "contract",
+        "independent",
+        "clauseMap",
+        "identity",
+        "challengeLog",
+        "outcome"
+      ],
+      "additionalProperties": false
+    },
+    "Stage": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "enum": [
+            "source",
+            "preopt",
+            "postopt",
+            "target",
+            "binary",
+            "circuit",
+            "faults"
+          ]
+        },
+        "artifact": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Artifact"
+            },
+            {
+              "const": null
+            }
+          ]
+        },
+        "exclusion": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1
+            },
+            {
+              "const": null
+            }
+          ]
+        }
+      },
+      "required": [
+        "name",
+        "artifact",
+        "exclusion"
+      ],
+      "additionalProperties": false
+    },
+    "Request": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "um.request/1"
+        },
+        "run": {
+          "type": "string",
+          "minLength": 1,
+          "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+        },
+        "objective": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "history": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "contract": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "review": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "model": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "tools": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 7,
+          "maxItems": 7,
+          "items": {
+            "$ref": "#/$defs/Stage"
+          }
+        },
+        "evidence": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 1000000,
+          "items": {
+            "$ref": "#/$defs/Artifact"
+          }
+        }
+      },
+      "required": [
+        "format",
+        "run",
+        "objective",
+        "history",
+        "contract",
+        "review",
+        "model",
+        "tools",
+        "stages",
+        "evidence"
+      ],
+      "additionalProperties": false
+    },
+    "StageResult": {
+      "type": "object",
+      "properties": {
+        "stage": {
+          "enum": [
+            "source",
+            "preopt",
+            "postopt",
+            "target",
+            "binary"
+          ]
+        },
+        "inputs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536
+        },
+        "instructions": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "paths": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65536
+        },
+        "maxTicks": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 64
+        },
+        "edges": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 128,
+          "items": {
+            "type": "object",
+            "properties": {
+              "pc": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              },
+              "to": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 63
+              },
+              "kind": {
+                "enum": [
+                  "zero",
+                  "nonzero",
+                  "next",
+                  "jump"
+                ]
+              },
+              "count": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 65536
+              },
+              "first": {
+                "oneOf": [
+                  {
+                    "const": null
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  }
+                ]
+              }
+            },
+            "required": [
+              "pc",
+              "to",
+              "kind",
+              "count",
+              "first"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "replay": {
+          "$ref": "#/$defs/Artifact"
+        }
+      },
+      "required": [
+        "stage",
+        "inputs",
+        "instructions",
+        "paths",
+        "maxTicks",
+        "edges",
+        "replay"
+      ],
+      "additionalProperties": false
+    },
+    "Verdict": {
+      "type": "object",
+      "properties": {
+        "format": {
+          "const": "um.verdict/1"
+        },
+        "request": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "checker": {
+          "$ref": "#/$defs/Artifact"
+        },
+        "status": {
+          "enum": [
+            "eligible",
+            "reject",
+            "unresolved",
+            "ask_human",
+            "stop"
+          ]
+        },
+        "diagnostics": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 1000000,
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {
+                "type": "string",
+                "minLength": 1,
+                "pattern": "^[a-z0-9][a-z0-9._-]{0,95}$"
+              },
+              "detail": {
+                "type": "string",
+                "minLength": 1
+              },
+              "input": {
+                "oneOf": [
+                  {
+                    "const": null
+                  },
+                  {
+                    "type": "integer",
+                    "minimum": 0,
+                    "maximum": 65535
+                  }
+                ]
+              }
+            },
+            "required": [
+              "code",
+              "detail",
+              "input"
+            ],
+            "additionalProperties": false
+          }
+        },
+        "stages": {
+          "type": "array",
+          "minItems": 0,
+          "maxItems": 5,
+          "items": {
+            "$ref": "#/$defs/StageResult"
+          }
+        },
+        "released": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Artifact"
+            },
+            {
+              "const": null
+            }
+          ]
+        }
+      },
+      "required": [
+        "format",
+        "request",
+        "checker",
+        "status",
+        "diagnostics",
+        "stages",
+        "released"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

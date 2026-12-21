@@ -1,0 +1,50 @@
+{
+  "format":"trame.lowering-fixture/1",
+  "purpose":"fixture-only",
+  "program":{"name":"split.trame","bytes":456,"sha256":"2978b95dcd7461035b8ed4afe75d200236798e8947f28f0f8420d71626a27581"},
+  "contract":{"name":"contract.json","bytes":517,"sha256":"4e181fb65414cf24d3ae735f85650e4035bd292b3ba67abc2ddeb68ed8e32773"},
+  "logical":[
+    {"first":0,"last":2048,"steps":[[0,0],[1,0],[2,2],[3,0],[4,0],[5,4]]},
+    {"first":2049,"last":65535,"steps":[[0,0],[1,0],[2,1],[6,0],[7,4]]}
+  ],
+  "regions":[
+    {
+      "id":"rv-split","profile":"rv64i/1",
+      "image":"930210009392b20063eaa2003386a24093050500130500006f000001130510009305000013060000",
+      "paths":[[0,4,8,12,16,20,24],[0,4,8,28,32,36]],"ticks":[6,5],
+      "pins":[[8,"63eaa200"]]
+    },
+    {
+      "id":"rv-mask","profile":"rv64i/1",
+      "image":"930210009392b20033b3a2009303f3ffb37575003386a2403376760013050300",
+      "paths":[[0,4,8,12,16,20,24,28],[0,4,8,12,16,20,24,28]],"ticks":[6,5],
+      "pins":[]
+    },
+    {
+      "id":"x86-split","profile":"x86-64/1",
+      "image":"81ff000800007710b90008000029f989fab800000000eb0fb801000000ba00000000b900000000",
+      "paths":[[0,6,8,13,15,17,22],[0,6,24,29,34]],"ticks":[6,5],
+      "pins":[[15,"89fa"]]
+    },
+    {
+      "id":"arm-split","profile":"aarch64/1",
+      "image":"030081521f00036ba80000546200004be103002a0000805204000014200080520100805202008052",
+      "paths":[[0,4,8,12,16,20,24],[0,4,8,28,32,36]],"ticks":[6,5],
+      "pins":[[8,"a8000054"]]
+    }
+  ],
+  "mutants":[
+    {"id":"source-ticks","region":"rv-mask","ticks":[6,6],"expect":"ticks 2049"},
+    {"id":"rv-clobber","region":"rv-split","patch":[0,"1302"],"expect":"clobber"},
+    {"id":"rv-order","region":"rv-split","patch":[16,"1305000093050500"],"expect":"result 1"},
+    {"id":"rv-jump","region":"rv-split","patch":[24,"6f00c000"],"expect":"path 0"},
+    {"id":"rv-no-multiply","region":"rv-mask","patch":[20,"3386a202"],"expect":"encoding"},
+    {"id":"x86-bad-edge","region":"x86-split","patch":[7,"11"],"expect":"destination"},
+    {"id":"x86-equal-move","region":"x86-split","patch":[15,"8bd7"],"expect":"pin 15"},
+    {"id":"x86-trailing","region":"x86-split","patch":[39,"c3"],"expect":"encoding"},
+    {"id":"x86-unknown","region":"x86-split","patch":[1,"fe"],"expect":"undefined read"},
+    {"id":"arm-unknown","region":"arm-split","patch":[4,"1f00046b"],"expect":"undefined read"},
+    {"id":"arm-bad-bound","region":"arm-split","patch":[0,"23008152"],"expect":"result 0"},
+    {"id":"arm-pin","region":"arm-split","patch":[8,"a2000054"],"expect":"pin 8"}
+  ]
+}

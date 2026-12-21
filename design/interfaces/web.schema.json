@@ -1,0 +1,402 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:trame:web:1",
+  "title": "Trame browser interchange",
+  "oneOf": [{"$ref":"#/$defs/Request"},{"$ref":"#/$defs/Verdict"},{"$ref":"#/$defs/Bundle"},{"$ref":"#/$defs/App"}],
+  "$defs": {
+    "Role": {"type":"string","minLength":1,"pattern":"^[a-z0-9][a-z0-9._-]{0,95}$"},
+    "Id": {"type":"string","minLength":1,"pattern":"^[a-zA-Z_][a-zA-Z0-9_]{0,63}$"},
+    "Path": {"type":"string","minLength":1,"pattern":"^[a-z0-9][a-z0-9._-]*(/[a-z0-9][a-z0-9._-]*)*$"},
+    "Artifact": {
+      "type": "object",
+      "properties": {
+        "name": {"$ref":"#/$defs/Role"},
+        "bytes": {"type":"integer","minimum":0,"maximum":2147483647},
+        "sha256": {"type":"string","pattern":"^[a-f0-9]{64}$"}
+      },
+      "required": ["name","bytes","sha256"],
+      "additionalProperties": false
+    },
+    "Expr": {
+      "oneOf": [
+        {"oneOf":[{"type":"boolean"},{"type":"integer","minimum":0,"maximum":65535},{"$ref":"#/$defs/Id"}]},
+        {"type":"array","prefixItems":[{"const":"literal"},{"type":"string","minLength":1}],"minItems":2,"maxItems":2},
+        {
+          "type": "array",
+          "prefixItems": [{"enum":["hex4","rgb565","decimal","not"]},{"$ref":"#/$defs/Expr"}],
+          "minItems": 2,
+          "maxItems": 2
+        },
+        {
+          "type": "array",
+          "prefixItems": [{"enum":["eq","lt","addw","subw","xor","and","or"]},{"$ref":"#/$defs/Expr"},{"$ref":"#/$defs/Expr"}],
+          "minItems": 3,
+          "maxItems": 3
+        }
+      ]
+    },
+    "Request": {
+      "type": "object",
+      "properties": {
+        "format": {"const":"trame.web-request/1"},
+        "profile": {"enum":["web-um16/1","web-app/1"]},
+        "run": {"$ref":"#/$defs/Role"},
+        "objective": {"$ref":"#/$defs/Artifact"},
+        "history": {"$ref":"#/$defs/Artifact"},
+        "contract": {"$ref":"#/$defs/Artifact"},
+        "review": {"$ref":"#/$defs/Artifact"},
+        "source": {"$ref":"#/$defs/Artifact"},
+        "stages": {
+          "type": "array",
+          "prefixItems": [
+            {
+              "type": "object",
+              "properties": {"name":{"const":"source"},"artifact":{"$ref":"#/$defs/Artifact"},"exclusion":{"const":null}},
+              "required": ["name","artifact","exclusion"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"name":{"const":"preopt"},"artifact":{"$ref":"#/$defs/Artifact"},"exclusion":{"const":null}},
+              "required": ["name","artifact","exclusion"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"name":{"const":"postopt"},"artifact":{"$ref":"#/$defs/Artifact"},"exclusion":{"const":null}},
+              "required": ["name","artifact","exclusion"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"name":{"const":"target"},"artifact":{"$ref":"#/$defs/Artifact"},"exclusion":{"const":null}},
+              "required": ["name","artifact","exclusion"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {"name":{"const":"binary"},"artifact":{"$ref":"#/$defs/Artifact"},"exclusion":{"const":null}},
+              "required": ["name","artifact","exclusion"],
+              "additionalProperties": false
+            },
+            {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {"name":{"const":"circuit"},"artifact":{"$ref":"#/$defs/Artifact"},"exclusion":{"const":null}},
+                  "required": ["name","artifact","exclusion"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {"name":{"const":"circuit"},"artifact":{"const":null},"exclusion":{"type":"string","minLength":1}},
+                  "required": ["name","artifact","exclusion"],
+                  "additionalProperties": false
+                }
+              ]
+            },
+            {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "properties": {"name":{"const":"faults"},"artifact":{"$ref":"#/$defs/Artifact"},"exclusion":{"const":null}},
+                  "required": ["name","artifact","exclusion"],
+                  "additionalProperties": false
+                },
+                {
+                  "type": "object",
+                  "properties": {"name":{"const":"faults"},"artifact":{"const":null},"exclusion":{"type":"string","minLength":1}},
+                  "required": ["name","artifact","exclusion"],
+                  "additionalProperties": false
+                }
+              ]
+            }
+          ],
+          "minItems": 7,
+          "maxItems": 7
+        },
+        "maps": {"$ref":"#/$defs/Artifact"},
+        "model": {"$ref":"#/$defs/Artifact"},
+        "tools": {"$ref":"#/$defs/Artifact"},
+        "evidence": {"type":"array","items":{"$ref":"#/$defs/Artifact"},"minItems":3,"maxItems":1000000},
+        "bundle": {"$ref":"#/$defs/Artifact"},
+        "environment": {"$ref":"#/$defs/Artifact"},
+        "policy": {"$ref":"#/$defs/Artifact"}
+      },
+      "required": [
+        "format",
+        "profile",
+        "run",
+        "objective",
+        "history",
+        "contract",
+        "review",
+        "source",
+        "stages",
+        "maps",
+        "model",
+        "tools",
+        "evidence",
+        "bundle",
+        "environment",
+        "policy"
+      ],
+      "additionalProperties": false
+    },
+    "Verdict": {
+      "type": "object",
+      "properties": {
+        "format": {"const":"trame.web-verdict/1"},
+        "profile": {"enum":["web-um16/1","web-app/1"]},
+        "request": {"$ref":"#/$defs/Artifact"},
+        "checker": {"$ref":"#/$defs/Artifact"},
+        "bundle": {"$ref":"#/$defs/Artifact"},
+        "status": {"enum":["eligible","reject","unresolved","ask_human","stop"]},
+        "stages": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "name": {"enum":["source","preopt","postopt","target","binary","circuit","faults"]},
+              "disposition": {"enum":["checked","excluded","failed","open"]},
+              "report": {"$ref":"#/$defs/Artifact"}
+            },
+            "required": ["name","disposition","report"],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 7
+        },
+        "engines": {"type":"array","items":{"$ref":"#/$defs/Artifact"},"minItems":0,"maxItems":1000000},
+        "scope": {"$ref":"#/$defs/Artifact"},
+        "unresolved": {"type":"array","items":{"$ref":"#/$defs/Artifact"},"minItems":0,"maxItems":1000000},
+        "diagnostics": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "code": {"$ref":"#/$defs/Role"},
+              "detail": {"type":"string","minLength":1},
+              "input": {"oneOf":[{"const":null},{"$ref":"#/$defs/Artifact"}]}
+            },
+            "required": ["code","detail","input"],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 1000000
+        },
+        "released": {"oneOf":[{"const":null},{"$ref":"#/$defs/Artifact"}]}
+      },
+      "required": [
+        "format",
+        "profile",
+        "request",
+        "checker",
+        "bundle",
+        "status",
+        "stages",
+        "engines",
+        "scope",
+        "unresolved",
+        "diagnostics",
+        "released"
+      ],
+      "additionalProperties": false
+    },
+    "Bundle": {
+      "type": "object",
+      "properties": {
+        "format": {"const":"trame.web-bundle/1"},
+        "profile": {"enum":["web-um16/1","web-app/1"]},
+        "entry": {"$ref":"#/$defs/Path"},
+        "abi": {"$ref":"#/$defs/Artifact"},
+        "files": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {"path":{"$ref":"#/$defs/Path"},"mediaType":{"type":"string","minLength":1},"artifact":{"$ref":"#/$defs/Artifact"}},
+            "required": ["path","mediaType","artifact"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 1000000
+        },
+        "loader": {"$ref":"#/$defs/Artifact"}
+      },
+      "required": ["format","profile","entry","abi","files","loader"],
+      "additionalProperties": false
+    },
+    "App": {
+      "type": "object",
+      "properties": {
+        "format": {"const":"trame.web-app/1"},
+        "profile": {"const":"web-app/1"},
+        "abi": {"const":"web-mailbox/1"},
+        "bounds": {
+          "type": "object",
+          "properties": {
+            "pages": {"type":"integer","minimum":1,"maximum":65535},
+            "queue": {"type":"integer","minimum":1,"maximum":65535},
+            "input": {"type":"integer","minimum":8,"maximum":4294967295},
+            "output": {"type":"integer","minimum":8,"maximum":4294967295},
+            "commands": {"type":"integer","minimum":1,"maximum":65535},
+            "tickets": {"type":"integer","minimum":0,"maximum":65535}
+          },
+          "required": ["pages","queue","input","output","commands","tickets"],
+          "additionalProperties": false
+        },
+        "nodes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"$ref":"#/$defs/Id"},
+              "kind": {"enum":["input","button","output","status","canvas","group","list","item","check"]},
+              "parent": {"oneOf":[{"const":null},{"$ref":"#/$defs/Id"}]},
+              "label": {"type":"string","minLength":1},
+              "width": {"type":"integer","minimum":0,"maximum":65535},
+              "height": {"type":"integer","minimum":0,"maximum":65535}
+            },
+            "required": ["id","kind","parent","label","width","height"],
+            "additionalProperties": false
+          },
+          "minItems": 1,
+          "maxItems": 1000000
+        },
+        "routes": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "from": {"$ref":"#/$defs/Id"},
+              "trigger": {"enum":["commitHex4","activate","inputU16","toggle","text","resize","focus","submit","key","pointer","composition"]},
+              "ok": {"$ref":"#/$defs/Id"},
+              "bad": {"oneOf":[{"const":null},{"$ref":"#/$defs/Id"}]}
+            },
+            "required": ["from","trigger","ok","bad"],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 1000000
+        },
+        "capabilities": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {"$ref":"#/$defs/Id"},
+              "kind": {"enum":["copy","download","fetch","store"]},
+              "scope": {"type":"string","minLength":1},
+              "result": {"$ref":"#/$defs/Id"}
+            },
+            "required": ["id","kind","scope","result"],
+            "additionalProperties": false
+          },
+          "minItems": 0,
+          "maxItems": 1000000
+        },
+        "lifecycle": {
+          "type": "object",
+          "properties": {
+            "suspend": {"const":"pause"},
+            "overflow": {"const":"reject-new"},
+            "failure": {"const":"visible-stop"},
+            "stale": {"const":"ignore"},
+            "dispose": {"const":"revoke"}
+          },
+          "required": ["suspend","overflow","failure","stale","dispose"],
+          "additionalProperties": false
+        },
+        "logic": {
+          "oneOf": [
+            {
+              "type": "object",
+              "properties": {
+                "kind": {"const":"rules"},
+                "initial": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [{"$ref":"#/$defs/Id"},{"oneOf":[{"type":"boolean"},{"type":"integer","minimum":0,"maximum":65535}]}],
+                    "minItems": 2,
+                    "maxItems": 2
+                  },
+                  "minItems": 1,
+                  "maxItems": 1000000
+                },
+                "steps": {
+                  "type": "array",
+                  "items": {
+                    "type": "object",
+                    "properties": {
+                      "on": {"$ref":"#/$defs/Id"},
+                      "guard": {"$ref":"#/$defs/Expr"},
+                      "writes": {
+                        "type": "array",
+                        "items": {"type":"array","prefixItems":[{"$ref":"#/$defs/Id"},{"$ref":"#/$defs/Expr"}],"minItems":2,"maxItems":2},
+                        "minItems": 0,
+                        "maxItems": 1000000
+                      },
+                      "emit": {
+                        "type": "array",
+                        "items": {
+                          "type": "array",
+                          "prefixItems": [{"enum":["text","invalid","value","fill","focusIf","copy","checked"]},{"$ref":"#/$defs/Id"},{"$ref":"#/$defs/Expr"}],
+                          "minItems": 3,
+                          "maxItems": 3
+                        },
+                        "minItems": 0,
+                        "maxItems": 1000000
+                      },
+                      "redraw": {"type":"boolean"}
+                    },
+                    "required": ["on","guard","writes","emit","redraw"],
+                    "additionalProperties": false
+                  },
+                  "minItems": 1,
+                  "maxItems": 1000000
+                },
+                "view": {
+                  "type": "array",
+                  "items": {
+                    "type": "array",
+                    "prefixItems": [{"enum":["text","invalid","value","fill","focusIf","copy","checked"]},{"$ref":"#/$defs/Id"},{"$ref":"#/$defs/Expr"}],
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "minItems": 0,
+                  "maxItems": 1000000
+                }
+              },
+              "required": ["kind","initial","steps","view"],
+              "additionalProperties": false
+            },
+            {
+              "type": "object",
+              "properties": {
+                "kind": {"const":"module"},
+                "module": {"$ref":"#/$defs/Artifact"},
+                "init": {"$ref":"#/$defs/Id"},
+                "step": {"$ref":"#/$defs/Id"},
+                "view": {"$ref":"#/$defs/Id"},
+                "complete": {"$ref":"#/$defs/Id"},
+                "dispose": {"$ref":"#/$defs/Id"}
+              },
+              "required": ["kind","module","init","step","view","complete","dispose"],
+              "additionalProperties": false
+            }
+          ]
+        },
+        "observables": {
+          "type": "array",
+          "items": {"enum":["state","tree","accessibility","effects","focus","commands","logicalTicks"]},
+          "minItems": 1,
+          "maxItems": 1000000
+        },
+        "progress": {"const":"fair-drain"}
+      },
+      "required": ["format","profile","abi","bounds","nodes","routes","capabilities","lifecycle","logic","observables","progress"],
+      "additionalProperties": false
+    }
+  }
+}

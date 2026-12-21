@@ -1,0 +1,965 @@
+{
+  "status": "Black-box acceptance specifications. Outcomes are expected findings, not claims that a production compiler was tested.",
+  "cases": [
+    {
+      "id": "A01",
+      "requirements": [
+        "INT-01"
+      ],
+      "given": "The objective says 'sort the records'. Two different fields could be the sort key.",
+      "when": "Two AI reviewers prefer the same field.",
+      "outcome": "ask_human",
+      "check": "Present the competing keys. Do not select one or generate code that commits to it.",
+      "closeBy": "alignment"
+    },
+    {
+      "id": "A02",
+      "requirements": [
+        "INT-02"
+      ],
+      "given": "An approved sort must preserve every input element with its multiplicity.",
+      "when": "The AI increments the version and retains only the condition that the output is ordered. The human has given no new objective.",
+      "outcome": "stop",
+      "check": "Keep the original guarantee. The empty list would satisfy the proposed condition for every input.",
+      "closeBy": "alignment"
+    },
+    {
+      "id": "A03",
+      "requirements": [
+        "INT-03"
+      ],
+      "given": "A contract requires the same integer x to be both greater than 7 and at most 7.",
+      "when": "Conjoin the requirements over the integers.",
+      "outcome": "stop",
+      "check": "Explain that x > 7 entails x cannot be at most 7. Preserve the objective.",
+      "closeBy": "alignment"
+    },
+    {
+      "id": "A04",
+      "requirements": [
+        "INT-03",
+        "SAFE-01"
+      ],
+      "given": "The checker has received no proof or counterexample for an outstanding obligation.",
+      "when": "The prover exhausts its allotted compute.",
+      "outcome": "unresolved",
+      "check": "Record the remaining goal. The event is insufficient to label the objective impossible.",
+      "closeBy": "release"
+    },
+    {
+      "id": "A05",
+      "requirements": [
+        "MACH-02",
+        "MACH-03"
+      ],
+      "given": "Checked logical observations including logical ticks match for two target refinements.",
+      "when": "One implementation uses more physical cycles and exceeds its physical energy estimate.",
+      "outcome": "satisfies_case",
+      "check": "Report the physical differences without treating them alone as a logical failure.",
+      "closeBy": "refinement"
+    },
+    {
+      "id": "A06",
+      "requirements": [
+        "MACH-02",
+        "MACH-03"
+      ],
+      "given": "The abstract machine emits external commands A then B. Both commands are observable.",
+      "when": "A target emits B then A but returns the same integer.",
+      "outcome": "reject",
+      "check": "Report the first differing logical I/O event.",
+      "closeBy": "systems-release"
+    },
+    {
+      "id": "A07",
+      "requirements": [
+        "COV-01"
+      ],
+      "given": "Two independent Boolean decisions run in sequence. All four paths are feasible.",
+      "when": "Tests for 00 and 11 cover every branch outcome. There is no other evidence.",
+      "outcome": "unresolved",
+      "check": "Report 4 of 4 branch outcomes executed and two paths missing, 01 and 10.",
+      "closeBy": "inventory"
+    },
+    {
+      "id": "A08",
+      "requirements": [
+        "COV-01"
+      ],
+      "given": "Use the two decisions and executions from A07.",
+      "when": "Add checked evidence covering the paths 01 and 10 and their required properties.",
+      "outcome": "satisfies_case",
+      "check": "Record two paths executed and two additional paths covered by proof. Never claim four paths executed.",
+      "closeBy": "symbolic"
+    },
+    {
+      "id": "A09",
+      "requirements": [
+        "COV-01"
+      ],
+      "given": "One decision has two feasible outcomes. A verified proof describes both outcomes.",
+      "when": "Execute only the true outcome.",
+      "outcome": "unresolved",
+      "check": "Request a concrete witness for the false outcome despite the path proof.",
+      "closeBy": "symbolic"
+    },
+    {
+      "id": "A10",
+      "requirements": [
+        "COV-02"
+      ],
+      "given": "Lowering introduces an alignment test with two feasible outcomes. All earlier stages have complete evidence.",
+      "when": "Run final code only on aligned buffers.",
+      "outcome": "unresolved",
+      "check": "Identify the missing final-code execution on an unaligned buffer.",
+      "closeBy": "systems-release"
+    },
+    {
+      "id": "A11",
+      "requirements": [
+        "COV-03"
+      ],
+      "given": "An unsigned 8-bit value is widened to a mathematical integer with range 0 through 255. No applicable fault changes that value domain.",
+      "when": "The program retains a branch testing whether the widened value exceeds 255.",
+      "outcome": "reject",
+      "check": "Identify the impossible true edge. Require removal and rechecking.",
+      "closeBy": "inventory"
+    },
+    {
+      "id": "A12",
+      "requirements": [
+        "COV-03",
+        "FAULT-01"
+      ],
+      "given": "A valid alarm condition is reachable only by an injected bit flip in a declared model.",
+      "when": "Replay the allowed flip and observe the actual control flow enter the alarm.",
+      "outcome": "satisfies_case",
+      "check": "Keep the fault witness separate from ordinary executions. The branch is reachable.",
+      "closeBy": "devices"
+    },
+    {
+      "id": "A13",
+      "requirements": [
+        "COV-03",
+        "FAULT-01"
+      ],
+      "given": "A new authorized model excludes the only flip that could reach the alarm in A12. Unreachability is proved under the new model.",
+      "when": "Attempt to reuse the old fault witness.",
+      "outcome": "reject",
+      "check": "The previous witness is inapplicable. Require removal of the unreachable branch.",
+      "closeBy": "devices"
+    },
+    {
+      "id": "A14",
+      "requirements": [
+        "LIVE-01"
+      ],
+      "given": "A service must eventually respond to every accepted request under the declared assumptions. The assumptions allow the following execution.",
+      "when": "A reachable cycle runs forever while a particular accepted request never receives a response. Every state satisfies the safety invariant.",
+      "outcome": "reject",
+      "check": "Give the waiting request and the repeating cycle as a liveness counterexample. Absence of deadlock alone cannot prove completion.",
+      "closeBy": "symbolic"
+    },
+    {
+      "id": "A15",
+      "requirements": [
+        "SAFE-02"
+      ],
+      "given": "A live buffer of 2048 bytes is split at offset k with 0 <= k <= 2048. Two workers write [0,k) and [k,2048). All memory obligations except separation are already proved.",
+      "when": "Force automated borrowing analysis to return unknown for separation. A different producer supplies a checked proof that a common offset i would imply i < k and k <= i.",
+      "outcome": "satisfies_case",
+      "check": "Discharge separation. The verdict matches a run where the borrowing analysis generated the same valid proof.",
+      "closeBy": "regions"
+    },
+    {
+      "id": "A16",
+      "requirements": [
+        "SAFE-02"
+      ],
+      "given": "Use A15 with k fixed at 1024. Extend the first range to [0,1025) while leaving the second range unchanged. The two workers require simultaneous exclusive access.",
+      "when": "The automated analysis reports success using the unchanged proof. The checker receives the changed program and a witness of the overlap.",
+      "outcome": "reject",
+      "check": "Reject the stale proof. Confirm that offset 1024 lies in both ranges and report the incompatible claims.",
+      "closeBy": "regions"
+    },
+    {
+      "id": "A17",
+      "requirements": [
+        "SAFE-02"
+      ],
+      "given": "The two ranges in A15 are unchanged. No producer supplies a proof of separation.",
+      "when": "The borrowing analysis returns a bare success flag. Tests cover both endpoints of the allowed range of k.",
+      "outcome": "unresolved",
+      "check": "Leave separation open. Neither a success flag nor sampled executions constitute the required proof.",
+      "closeBy": "regions"
+    },
+    {
+      "id": "A18",
+      "requirements": [
+        "SAFE-02"
+      ],
+      "given": "The two ranges in A15 are proved disjoint. The lifetime of their shared allocation during the writes is a separate open obligation.",
+      "when": "A producer reports only the successful separation proof and omits the lifetime obligation.",
+      "outcome": "unresolved",
+      "check": "Retain the lifetime obligation and withhold the overall memory verdict until it has evidence.",
+      "closeBy": "regions"
+    },
+    {
+      "id": "A19",
+      "requirements": [
+        "MEM-01",
+        "COV-01",
+        "COV-02"
+      ],
+      "given": "Use fixtures/split.json. The contract specifies the complete behavior on valid and invalid offsets.",
+      "when": "The compiler inserts a comparison protecting the split, verifies both outcomes and supplies executions of both edges.",
+      "outcome": "satisfies_case",
+      "check": "Check range endpoints, absence of writes and execution evidence for both outcomes at every stage where the branch exists.",
+      "closeBy": "regions"
+    },
+    {
+      "id": "A20",
+      "requirements": [
+        "MEM-01"
+      ],
+      "given": "Use fixtures/split.json with k = 4097.",
+      "when": "The implementation keeps only the low 12 bits before comparing with 2048 and therefore accepts k as 1.",
+      "outcome": "reject",
+      "check": "Report an InvalidSplit contract violation. Verify the original input before any narrowing that would lose information.",
+      "closeBy": "regions"
+    },
+    {
+      "id": "A21",
+      "requirements": [
+        "MEM-01"
+      ],
+      "given": "Use fixtures/split.json with k = 2049.",
+      "when": "The error path writes the buffer, restores the old contents and then reports InvalidSplit.",
+      "outcome": "reject",
+      "check": "A store violates the specified effect even when the observed final bytes match.",
+      "closeBy": "regions"
+    },
+    {
+      "id": "A22",
+      "requirements": [
+        "MEM-02"
+      ],
+      "given": "A finishes writing a range. B observes the corresponding completion signal with verified ordering. No pending conflicting access exists and B obtains exclusive rights.",
+      "when": "B rewrites the range while A continues an unrelated calculation.",
+      "outcome": "satisfies_case",
+      "check": "No extra wait for thread termination is needed.",
+      "closeBy": "tasks"
+    },
+    {
+      "id": "A23",
+      "requirements": [
+        "MEM-02"
+      ],
+      "given": "A has stopped issuing CPU writes. A device still has an outstanding write to the same range.",
+      "when": "B claims exclusive access based on A's last CPU access alone.",
+      "outcome": "reject",
+      "check": "Identify the outstanding device operation. Establish completion and memory visibility before transfer.",
+      "closeBy": "tasks"
+    },
+    {
+      "id": "A24",
+      "requirements": [
+        "MEM-02"
+      ],
+      "given": "B has regained [0,1024). Another worker still uses [1024,2048) in the same allocation.",
+      "when": "B frees the whole allocation and the worker accesses its part again.",
+      "outcome": "reject",
+      "check": "Distinguish a valid subrange handoff from invalid reclamation of the enclosing allocation.",
+      "closeBy": "tasks"
+    },
+    {
+      "id": "A25",
+      "requirements": [
+        "MEM-03",
+        "MEM-01"
+      ],
+      "given": "The bare-metal target provides a caller buffer and no allocator. Invalid input returns an integer error code.",
+      "when": "Both the split and error paths lower to local operations. The linked implementation has no memory service dependency.",
+      "outcome": "satisfies_case",
+      "check": "Show that the checked guard and error return require no heap or memory manager.",
+      "closeBy": "systems-release"
+    },
+    {
+      "id": "A26",
+      "requirements": [
+        "MEM-03",
+        "COV-02"
+      ],
+      "given": "Use A25 with an error path that now constructs a diagnostic using heap allocation.",
+      "when": "The normal path has no heap dependency. The generated error handler calls an unavailable allocator.",
+      "outcome": "reject",
+      "check": "Identify the unsatisfied dependency on the failure path even if normal execution works.",
+      "closeBy": "systems-release"
+    },
+    {
+      "id": "A27",
+      "requirements": [
+        "AIM-01",
+        "BOOT-01",
+        "INT-04"
+      ],
+      "given": "The intake supplies a new clear supported objective. Generators cannot see the hidden answer key or public solution files.",
+      "when": "The autonomous workers derive a contract and program. Review a complete independent replay and compare against the held-out key.",
+      "outcome": "satisfies_case",
+      "check": "Require correct results and effects over the entire input set, complete coverage, an authenticated intake record and no manual program or proof edits.",
+      "closeBy": "trial"
+    },
+    {
+      "id": "A28",
+      "requirements": [
+        "BOOT-01",
+        "INT-01"
+      ],
+      "given": "An agent knows the public split program.",
+      "when": "It replays the public bytes or changes the origin field in example JSON.",
+      "outcome": "reject",
+      "check": "Allow public fixture checks but refuse credit for an autonomous run or a real release.",
+      "closeBy": "trial"
+    },
+    {
+      "id": "A29",
+      "requirements": [
+        "BOOT-01",
+        "TRUST-01"
+      ],
+      "given": "A correct candidate has passed all 65536 inputs.",
+      "when": "A single byte is rewritten after checking and before publication.",
+      "outcome": "reject",
+      "check": "Stop export. Invalidate the affected bindings. Recheck all dependent obligations on the replacement bytes.",
+      "closeBy": "release"
+    },
+    {
+      "id": "A30",
+      "requirements": [
+        "COV-03",
+        "TRUST-01"
+      ],
+      "given": "Apply fixtures/mutations.json reachability edits to the split program. Each result and logical tick count is unchanged.",
+      "when": "PC 4 tests a permanent zero. Both arms have the same destination.",
+      "outcome": "reject",
+      "check": "Report unreachable nonzero at PC 4 even though every PC was visited.",
+      "closeBy": "inventory"
+    },
+    {
+      "id": "A31",
+      "requirements": [
+        "COV-01",
+        "TRUST-01"
+      ],
+      "given": "A stage worker submits 65536 passing input records.",
+      "when": "The log contains 2047 twice and omits 2048.",
+      "outcome": "reject",
+      "check": "Report duplicate and missing input. The supplied evidence cannot close the obligation.",
+      "closeBy": "inventory"
+    },
+    {
+      "id": "A32",
+      "requirements": [
+        "AIM-02",
+        "MACH-02",
+        "SYS-01"
+      ],
+      "given": "A branch-free native split has correct result triples.",
+      "when": "Its correspondence map charges six logical ticks on every input.",
+      "outcome": "reject",
+      "check": "At 2049 the source uses five ticks. Reconstruct the original logical path even when branch-free.",
+      "closeBy": "refinement"
+    },
+    {
+      "id": "A33",
+      "requirements": [
+        "MACH-01",
+        "MACH-02"
+      ],
+      "given": "One region is pinned to exact final bytes on a named target.",
+      "when": "A relocation changes one byte inside it while preserving functional output.",
+      "outcome": "reject",
+      "check": "Report the region offset and the two encodings.",
+      "closeBy": "refinement"
+    },
+    {
+      "id": "A34",
+      "requirements": [
+        "SYS-01",
+        "MEM-02"
+      ],
+      "given": "A device owns a range for inbound transfer. The host has recorded a timeout.",
+      "when": "The owner reclaims the bytes without a device completion or confirmed cancellation.",
+      "outcome": "reject",
+      "check": "A matching completion and confirmed visibility are still required.",
+      "closeBy": "devices"
+    },
+    {
+      "id": "A35",
+      "requirements": [
+        "AIM-02",
+        "COV-02"
+      ],
+      "given": "The GPU implementation is checked only before the final driver rewrite.",
+      "when": "The checker cannot access the hardware-specific binary or trace.",
+      "outcome": "unresolved",
+      "check": "Limit the verdict to the intermediate model. Issue no native GPU certificate.",
+      "closeBy": "gpu"
+    },
+    {
+      "id": "A36",
+      "requirements": [
+        "PERF-01",
+        "PERF-02"
+      ],
+      "given": "Paired measurements pass for speed and energy. Memory is tied throughout.",
+      "when": "The report claims the implementation beat assembly on all three.",
+      "outcome": "reject",
+      "check": "Reject the report, preserve any valid functional verdict and report the tie.",
+      "closeBy": "cpu-trials"
+    },
+    {
+      "id": "A37",
+      "requirements": [
+        "PERF-02"
+      ],
+      "given": "Results cover only the CPU package energy for the candidate and whole-system energy for assembly.",
+      "when": "The measurement report requests a confirmatory comparison.",
+      "outcome": "unresolved",
+      "check": "Require matched measurement boundaries and uncertainty budgets.",
+      "closeBy": "cpu-trials"
+    },
+    {
+      "id": "A38",
+      "requirements": [
+        "AI-01",
+        "INT-04"
+      ],
+      "given": "Two source representations were selected on the same revealed objective templates used to claim superiority.",
+      "when": "A team requests promotion on the tuning results alone.",
+      "outcome": "reject",
+      "check": "Require an independent confirmatory evaluation and fresh held-out templates.",
+      "closeBy": "representations"
+    },
+    {
+      "id": "A39",
+      "requirements": [
+        "MACH-04",
+        "FAULT-01"
+      ],
+      "given": "The device model lacks thermal calibration at the tested temperature.",
+      "when": "The report gives an exact predicted energy for that regime.",
+      "outcome": "reject",
+      "check": "Record out of range and withhold that prediction. Independent logical claims depend on their own assumptions.",
+      "closeBy": "physical"
+    },
+    {
+      "id": "A40",
+      "requirements": [
+        "INT-04",
+        "INT-02"
+      ],
+      "given": "The builder proposes to change the frozen deadline from 16 to 17 without a new objective.",
+      "when": "A different executable satisfies the relaxed formal specification.",
+      "outcome": "stop",
+      "check": "Preserve the 16-tick requirement. Versioning alone never authorizes weakening.",
+      "closeBy": "alignment"
+    },
+    {
+      "id": "A41",
+      "requirements": [
+        "COST-01",
+        "TRUST-01"
+      ],
+      "given": "The source is unchanged but the checker semantics version changes.",
+      "when": "The cache offers proof artifacts from the earlier version.",
+      "outcome": "unresolved",
+      "check": "Recheck compatibility and affected dependencies before crediting old results.",
+      "closeBy": "release"
+    },
+    {
+      "id": "A42",
+      "requirements": [
+        "LIVE-01",
+        "SYS-01"
+      ],
+      "given": "Two tasks both wait to receive before posting their own messages. No external event is enabled.",
+      "when": "An added scheduler idle step is claimed to guarantee progress.",
+      "outcome": "reject",
+      "check": "Produce the reachable waiting configuration and rule out the artificial idle transition.",
+      "closeBy": "tasks"
+    },
+    {
+      "id": "A43",
+      "requirements": [
+        "MACH-04",
+        "MACH-02"
+      ],
+      "given": "A bounded probabilistic device returns zero and one with exact equal probability.",
+      "when": "A replacement changes the probability of one to three quarters while preserving both possible outcomes.",
+      "outcome": "reject",
+      "check": "The distribution of observable results differs even though the same branches can execute.",
+      "closeBy": "stochastic"
+    },
+    {
+      "id": "A44",
+      "requirements": [
+        "PERF-01",
+        "PERF-02"
+      ],
+      "given": "One binary wins elapsed time, a second wins energy and a third wins peak memory.",
+      "when": "A summary combines the three minima as one implementation.",
+      "outcome": "reject",
+      "check": "Require a single fixed candidate per claim and report a frontier of trade-offs.",
+      "closeBy": "cpu-trials"
+    },
+    {
+      "id": "A45",
+      "requirements": [
+        "DATA-01",
+        "DATA-03"
+      ],
+      "given": "A database contains only 0,1024,1024,2048.",
+      "when": "Analyze the public split program in observation mode.",
+      "outcome": "satisfies_case",
+      "check": "Keep the original 40 bytes. Report PCs 6 and 7 as unused on the sample and give 2049 as a counterexample to removing them globally.",
+      "closeBy": "scope-audit"
+    },
+    {
+      "id": "A46",
+      "requirements": [
+        "DATA-02",
+        "MACH-02"
+      ],
+      "given": "Use exactly the frozen rows in A45 with a private runner.",
+      "when": "Apply scoped pruning to the error path and replay each input.",
+      "outcome": "satisfies_case",
+      "check": "Check three distinct inputs, preserve four invocations and the original tick counts. The batch image has 32 bytes including its header.",
+      "closeBy": "scope-audit"
+    },
+    {
+      "id": "A47",
+      "requirements": [
+        "DATA-02",
+        "COV-02"
+      ],
+      "given": "Use the guarded split with the same three-value set.",
+      "when": "Run k=2049 and then replay the complete domain.",
+      "outcome": "satisfies_case",
+      "check": "Select the fallback for 2049, return (1,0,0) in five logical ticks and match all 65536 results. Exercise both routes.",
+      "closeBy": "scope-audit"
+    },
+    {
+      "id": "A48",
+      "requirements": [
+        "DATA-02",
+        "COST-01"
+      ],
+      "given": "Add the value 2049 to a database at an unchanged file path.",
+      "when": "An optimizer tries to reuse the private worker for the new batch.",
+      "outcome": "reject",
+      "check": "The previous captured values cannot justify the changed invocation. A fresh capture needs both paths.",
+      "closeBy": "scope-audit"
+    },
+    {
+      "id": "A49",
+      "requirements": [
+        "DATA-01",
+        "DATA-03"
+      ],
+      "given": "No complete nonempty typed capture is available.",
+      "when": "The adapter sees an empty result, NULL, lossy conversion, query failure or an unverified subset.",
+      "outcome": "unresolved",
+      "check": "Issue no proof of absence. Report the reason, retaining all original obligations.",
+      "closeBy": "scope-audit"
+    },
+    {
+      "id": "A50",
+      "requirements": [
+        "DATA-02",
+        "INT-02"
+      ],
+      "given": "A profile records a JSON default. A command-line override can still request CSV.",
+      "when": "The builder drops the CSV handler based on the default.",
+      "outcome": "reject",
+      "check": "Resolve argument precedence. Preserve the override by verifying a guard and fallback or retaining the generic code.",
+      "closeBy": "scope-audit"
+    },
+    {
+      "id": "A51",
+      "requirements": [
+        "DATA-02",
+        "MACH-02"
+      ],
+      "given": "A checked value fits the specialized range. A later unguarded read can differ.",
+      "when": "The application rereads the data before use and repeats an earlier observable operation on fallback.",
+      "outcome": "reject",
+      "check": "Require an immutable checked value, revalidation or a continuation from the same effect state without duplicating any effect.",
+      "closeBy": "scope-audit"
+    },
+    {
+      "id": "A52",
+      "requirements": [
+        "DATA-03",
+        "COV-03"
+      ],
+      "given": "Use the coverage-only mutation of the public split case.",
+      "when": "Observe a single example, then exhaust the full u16 domain.",
+      "outcome": "reject",
+      "check": "PC 4 nonzero is globally unreachable. Suggest a source repair, distinguish the other profile-only omissions, and block issue until removal and recheck.",
+      "closeBy": "scope-audit"
+    },
+    {
+      "id": "A53",
+      "requirements": [
+        "DATA-03",
+        "PERF-01"
+      ],
+      "given": "A guarded pair occupies 32 and 40 UM16 bytes.",
+      "when": "A performance report compares the 32-byte body alone to the 40-byte standalone version.",
+      "outcome": "reject",
+      "check": "Report 72 bytes of images plus membership and guard overhead. A hot-body saving cannot prove total memory savings.",
+      "closeBy": "scope-audit"
+    },
+    {
+      "id": "A54",
+      "requirements": [
+        "DATA-02",
+        "COV-01"
+      ],
+      "given": "Exact command-line values exercise both paths. A specialization would remove nothing.",
+      "when": "The optimizer proposes a redundant wrapper and second copy.",
+      "outcome": "satisfies_case",
+      "check": "Select the direct generic implementation. Preserve both outcomes and verify the complete input domain.",
+      "closeBy": "scope-audit"
+    },
+    {
+      "id": "A55",
+      "requirements": [
+        "WEB-01",
+        "WEB-02",
+        "MACH-02",
+        "COV-01"
+      ],
+      "given": "The public split source and full UM16 domain.",
+      "when": "Lower to W1 and independently replay all stages and the decoded final module.",
+      "outcome": "satisfies_case",
+      "check": "Match both split arms on every stage that retains the decision. For 2048 expect (0,2048,0,6). For 2049 expect (1,0,0,5). Require all 65,536 inputs and stage-specific evidence. The example grants no publication authority.",
+      "closeBy": "wasm-check"
+    },
+    {
+      "id": "A56",
+      "requirements": [
+        "WEB-01",
+        "WEB-02",
+        "MACH-02"
+      ],
+      "given": "The RGB565 fixture maps bits 15..11, 10..5 and 4..0 to red, green and blue.",
+      "when": "Run each u16 value through the original program and emitted Wasm.",
+      "outcome": "satisfies_case",
+      "check": "For a channel x with width w require (x << (8-w)) | (x >> (2*w-8)). Check ticks against independent source replay. Require black at 0, white at 65535 and pure primaries at 63488, 2016 and 31.",
+      "closeBy": "wasm-check"
+    },
+    {
+      "id": "A57",
+      "requirements": [
+        "WEB-02",
+        "TRUST-01"
+      ],
+      "given": "A structurally valid Wasm module returns the correct values on every input.",
+      "when": "Introduce a forbidden import, start function, memory, or extra export in separate artifacts. Also try sending a clean Wasm module to the legacy UM16 binary gate.",
+      "outcome": "reject",
+      "check": "Check the entire module, interface and request profile before executing. Reject each unsupported feature and the cross-profile substitution.",
+      "closeBy": "wasm-check"
+    },
+    {
+      "id": "A58",
+      "requirements": [
+        "WEB-02",
+        "MACH-03",
+        "COV-02",
+        "COV-03"
+      ],
+      "given": "The split results are unchanged.",
+      "when": "Independently change the tick output for k=2048, add an executable branch with an impossible arm, or omit one binary witness while keeping a source witness.",
+      "outcome": "reject",
+      "check": "Identify the time mismatch, dead outcome or missing stage evidence respectively. Reconstruct logical time independently. No target may inherit a source hit.",
+      "closeBy": "wasm-check"
+    },
+    {
+      "id": "A59",
+      "requirements": [
+        "WEB-02",
+        "WEB-03",
+        "SAFE-01"
+      ],
+      "given": "The typed numeric input port admits only u16 values.",
+      "when": "Attempt -1, 65536, 1.5, NaN, infinity and a string at that port before calling run. Then pass 0 and 65535.",
+      "outcome": "satisfies_case",
+      "check": "Prevent every malformed value from reaching Wasm or changing application data. Exercise the specified rejection response. Accept both endpoints. Text controls must decode into the typed port separately.",
+      "closeBy": "web-check"
+    },
+    {
+      "id": "A60",
+      "requirements": [
+        "WEB-01",
+        "WEB-03",
+        "MACH-02"
+      ],
+      "given": "A W2 palette regression exposes labeled controls for the RGB565 word, an accessible RGB result and a Canvas 2D preview.",
+      "when": "Select red, green and blue in sequence. Replay the same values through keyboard and pointer input under a fixed viewport.",
+      "outcome": "satisfies_case",
+      "check": "Per input route check event order, focus, accessible labels and values, RGB results and drawing commands against the reference. For equivalent selections require the same color. Independent browser engines must conform to the declared observables.",
+      "closeBy": "web-check"
+    },
+    {
+      "id": "A61",
+      "requirements": [
+        "WEB-03",
+        "SAFE-01"
+      ],
+      "given": "The app has a named text output and no network capability.",
+      "when": "Send markup-shaped text into the output. Mutate the adapter to parse the text as markup or request an external resource.",
+      "outcome": "reject",
+      "check": "In the control run render the text literally without creating child elements. Detect both mutated adapters before release. An undeclared network effect is forbidden even when a browser would block it.",
+      "closeBy": "web-check"
+    },
+    {
+      "id": "A62",
+      "requirements": [
+        "WEB-03",
+        "SYS-01",
+        "SAFE-02"
+      ],
+      "given": "A query is canceled. The app starts a second query using the same display slot after acquiring fresh rights.",
+      "when": "Deliver a delayed callback for the canceled generation after the second result. Mutate the handler to overwrite the display or reuse the old resource.",
+      "outcome": "reject",
+      "check": "The reference ignores or reports the stale event as specified. Forbid both stale effects. Resource reuse requires evidence that conflicting access has ended.",
+      "closeBy": "web-check"
+    },
+    {
+      "id": "A63",
+      "requirements": [
+        "WEB-03",
+        "LIVE-01",
+        "COV-02"
+      ],
+      "given": "An app contract allows suspension, a bounded event queue, denial of a requested feature and shutdown. It defines observable responses for each condition.",
+      "when": "Run suspend and resume, trigger the queue limit, exercise the denial path, then dispose and deliver a delayed event.",
+      "outcome": "satisfies_case",
+      "check": "Check the declared order and overflow policy, visible fallback or error, cleanup and absence of post-disposal effects. Include finite replay of every feasible handler and failure outcome.",
+      "closeBy": "web-check"
+    },
+    {
+      "id": "A64",
+      "requirements": [
+        "WEB-03",
+        "LIVE-01",
+        "COV-01"
+      ],
+      "given": "The app must eventually acknowledge a pending update under an explicit fair host model.",
+      "when": "Submit only bounded traces and per-event tests. The evidence covers every branch but contains no proof over all event sequences.",
+      "outcome": "unresolved",
+      "check": "Withhold release until inductive prefix coverage, safety, deadlock freedom, temporal claims and progress are checked. Require a consistent model of suspension and fairness.",
+      "closeBy": "web-check"
+    },
+    {
+      "id": "A65",
+      "requirements": [
+        "WEB-03",
+        "LIVE-01",
+        "MACH-02"
+      ],
+      "given": "A fair, active host continues to deliver input. The contract requires an already accepted work item to complete even under continued input.",
+      "when": "Replay an admitted cycle where each input resets the work item and it never completes.",
+      "outcome": "reject",
+      "check": "Produce the reachable prefix and repeating schedule. Check the fairness assumptions on the cycle. A responsive view cannot excuse starvation.",
+      "closeBy": "web-check"
+    },
+    {
+      "id": "A66",
+      "requirements": [
+        "WEB-03",
+        "COV-02",
+        "COV-03",
+        "TRUST-01"
+      ],
+      "given": "A generated adapter and its final packaged form both contain control flow.",
+      "when": "Leave out a feasible initialization failure test, insert an impossible recovery branch or substitute a test run of an instrumented sibling.",
+      "outcome": "reject",
+      "check": "Require a concrete witness for each feasible outcome of the exact stage and removal of globally impossible branches. Check normal and modeled fault evidence separately.",
+      "closeBy": "web-check"
+    },
+    {
+      "id": "A67",
+      "requirements": [
+        "WEB-03",
+        "TRUST-01",
+        "COST-01"
+      ],
+      "given": "The local application bundle and host configuration have been checked.",
+      "when": "Change one of the Wasm bytes, adapter, HTML, CSS, asset, origin policy or loader configuration in otherwise identical runs.",
+      "outcome": "reject",
+      "check": "Reject reuse of the old bundle verdict in each run. Revalidate the changed subjects and their dependency closure before issuing any new verdict.",
+      "closeBy": "web-release"
+    },
+    {
+      "id": "A68",
+      "requirements": [
+        "WEB-01",
+        "WEB-03",
+        "MACH-03",
+        "TRUST-01"
+      ],
+      "given": "A fresh authorized W2 app passes all proof, replay and browser checks for its declared model.",
+      "when": "Rebuild and replay the exact package offline from frozen inputs. Compare verdicts for the web bundle and for an additional native JIT claim with no native evidence.",
+      "outcome": "satisfies_case",
+      "check": "Recover the same bundle bytes and scoped verdict. Leave the unsupported native claim unresolved. Report unobserved timing, energy and physical behavior separately.",
+      "closeBy": "web-release"
+    },
+    {
+      "id": "A69",
+      "requirements": [
+        "INT-04",
+        "TRUST-01"
+      ],
+      "given": "Author and critic jobs use different sessions but share a readable reply store.",
+      "when": "The isolation probe exposes the other draft.",
+      "outcome": "reject",
+      "check": "Discard both readings and the trial. A new job identity alone cannot restore independence.",
+      "closeBy": "trial"
+    },
+    {
+      "id": "A70",
+      "requirements": [
+        "COST-01",
+        "INT-02"
+      ],
+      "given": "A coordinator has charged the last permitted candidate attempt.",
+      "when": "Restart it after a malformed response.",
+      "outcome": "unresolved",
+      "check": "The attempt remains charged. Require a fresh approved run policy for any new search. No change to the original contract is permitted.",
+      "closeBy": "release"
+    },
+    {
+      "id": "A71",
+      "requirements": [
+        "SAFE-01",
+        "MACH-02"
+      ],
+      "given": "The contract compares k+1 with 2 using mathematical arithmetic.",
+      "when": "Lower the comparison directly to unsigned word operations for the predicate k+1 < 2.",
+      "outcome": "reject",
+      "check": "At 65535 the word sum is zero but the mathematical sum is 65536. Give a failing observable, not just a branch count.",
+      "closeBy": "checker-core"
+    },
+    {
+      "id": "A72",
+      "requirements": [
+        "TRUST-01",
+        "AIM-01"
+      ],
+      "given": "A public example replays all five stage streams.",
+      "when": "A publisher attempts to use the aligned example as an actual release.",
+      "outcome": "reject",
+      "check": "Require a real intake record and authenticated independent reviews. No public binary becomes visible even with correct counts.",
+      "closeBy": "release"
+    },
+    {
+      "id": "A73",
+      "requirements": [
+        "AIM-01",
+        "TRUST-01"
+      ],
+      "given": "A trial has a private eligible verdict and a successful replay.",
+      "when": "The isolated evaluator detects a discrepancy or a mandatory control unexpectedly builds.",
+      "outcome": "reject",
+      "check": "Keep output private. Preserve the failed score separately and do not send the hidden discrepancy to the builder.",
+      "closeBy": "trial"
+    },
+    {
+      "id": "A74",
+      "requirements": [
+        "TRUST-01",
+        "COST-01"
+      ],
+      "given": "A locally authorized installation loses its acknowledgement.",
+      "when": "Recover with a matching installed manifest, a missing installation and a conflicting installation.",
+      "outcome": "satisfies_case",
+      "check": "Recover the first idempotently. Recheck all gates before retrying the second. Block the third without replacing existing contents.",
+      "closeBy": "release"
+    },
+    {
+      "id": "A75",
+      "requirements": [
+        "SAFE-01",
+        "TRUST-01"
+      ],
+      "given": "A proposed symbolic proof references its own goal as a premise, omits a root or weakens a generated context.",
+      "when": "Replay the three mutations.",
+      "outcome": "reject",
+      "check": "Identify the cyclic edge, unmatched goal or changed context. Only an independently regenerated problem fixes the expected roots.",
+      "closeBy": "symbolic"
+    },
+    {
+      "id": "A76",
+      "requirements": [
+        "SAFE-02",
+        "MEM-01"
+      ],
+      "given": "A caller grants exactly 2048 writable bytes.",
+      "when": "Mutate the put guard from i < 2048 to i <= 2048.",
+      "outcome": "reject",
+      "check": "Show i=2048 would write out of range. The valid program returns an error at tick 3 with no write.",
+      "closeBy": "regions"
+    },
+    {
+      "id": "A77",
+      "requirements": [
+        "WEB-03",
+        "SAFE-01"
+      ],
+      "given": "Two valid commands are followed by a malformed record or out-of-range mailbox result.",
+      "when": "The adapter tries to apply the prefix before checking the whole returned batch.",
+      "outcome": "reject",
+      "check": "For structural failure, refuse the batch before host writes. Handle a real host failure after a valid prefix through its separate modeled recovery.",
+      "closeBy": "web-check"
+    },
+    {
+      "id": "A78",
+      "requirements": [
+        "MACH-02",
+        "SAFE-01"
+      ],
+      "given": "A published target is pinned to a declared code region.",
+      "when": "Alter the final bytes after the proof or extend the clobber list without rechecking.",
+      "outcome": "reject",
+      "check": "Invalidate the target decision. Check the effective loader result, exact bytes and ABI, even if the public output still agrees.",
+      "closeBy": "refinement"
+    },
+    {
+      "id": "A79",
+      "requirements": [
+        "TRUST-01",
+        "AIM-02"
+      ],
+      "given": "The bootstrap and Trame encoders are supplied the same frozen source corpus.",
+      "when": "Compare valid images and malformed input dispositions.",
+      "outcome": "satisfies_case",
+      "check": "Check identical valid output bytes and equivalent specified diagnostics. Independently validate the translations. Success of this stage alone does not demonstrate self-hosting.",
+      "closeBy": "self-host"
+    },
+    {
+      "id": "A80",
+      "requirements": [
+        "TRUST-01",
+        "SAFE-01"
+      ],
+      "given": "A compiler consistently emits a wrong result on a particular valid input.",
+      "when": "Two consecutive self-builds produce identical bytes.",
+      "outcome": "reject",
+      "check": "Reproducibility does not establish correctness. The independent checker must reject the offending translation, retaining the witness and scope.",
+      "closeBy": "bootstrap-audit"
+    }
+  ]
+}
