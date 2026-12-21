@@ -33,32 +33,33 @@ impl Restricted {
                 if let Some((a, b)) = rest
                     .strip_suffix('.')
                     .and_then(|s| s.split_once(" and x <= "))
+                    && let (Ok(a), Ok(b)) = (a.parse::<i64>(), b.parse::<i64>())
+                    && a >= b
+                    && head.text == format!("Require integer x > {a} and x <= {b}.")
                 {
-                    if let (Ok(a), Ok(b)) = (a.parse::<i64>(), b.parse::<i64>()) {
-                        if a >= b && head.text == format!("Require integer x > {a} and x <= {b}.") {
-                            c.state = State::Conflict;
-                            c.conflict = Some(IntervalConflict {
-                                exclusive_lower: a,
-                                inclusive_upper: b,
-                            });
-                            c.diagnostics[0].code = "conflict.interval".into();
-                            c.diagnostics[0].detail =
-                                "The lower and upper integer constraints are inconsistent.".into();
-                        }
-                    }
+                    c.state = State::Conflict;
+                    c.conflict = Some(IntervalConflict {
+                        exclusive_lower: a,
+                        inclusive_upper: b,
+                    });
+                    c.diagnostics[0].code = "conflict.interval".into();
+                    c.diagnostics[0].detail =
+                        "The lower and upper integer constraints are inconsistent.".into();
                 }
             } else if let Some(rest) = head.text.strip_prefix("Sort records by unspecified key: ") {
-                if let Some((a, b)) = rest.strip_suffix('.').and_then(|s| s.split_once(" or ")) {
-                    if valid_field(a) && valid_field(b) && a != b {
-                        c.state = State::Question;
-                        c.ambiguity = Some(Ambiguity {
-                            question: "Which field is the sort key?".into(),
-                            readings: [format!("Sort by {a}"), format!("Sort by {b}")],
-                        });
-                        c.diagnostics[0].code = "intent.key".into();
-                        c.diagnostics[0].detail =
-                            "Two fields are explicitly possible; no key is selected.".into();
-                    }
+                if let Some((a, b)) = rest.strip_suffix('.').and_then(|s| s.split_once(" or "))
+                    && valid_field(a)
+                    && valid_field(b)
+                    && a != b
+                {
+                    c.state = State::Question;
+                    c.ambiguity = Some(Ambiguity {
+                        question: "Which field is the sort key?".into(),
+                        readings: [format!("Sort by {a}"), format!("Sort by {b}")],
+                    });
+                    c.diagnostics[0].code = "intent.key".into();
+                    c.diagnostics[0].detail =
+                        "Two fields are explicitly possible; no key is selected.".into();
                 }
             } else if let Some((outputs, ticks)) = translate(&head.text) {
                 c.state = State::Proposed;

@@ -116,7 +116,7 @@ fn interval_conflicts_are_checked_and_bound_to_words() {
             State::Conflict
         );
         let mut v = completion(&c);
-        v["conflict"]["inclusiveUpper"] = json!(a + 1);
+        v["conflict"]["inclusiveUpper"] = json!((a + 1).to_string());
         assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
     }
 }
@@ -185,6 +185,182 @@ fn malformed_answers_are_not_repaired() {
     let mut v = completion(&c);
     v["secret"] = json!("extra");
     assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+}
+
+#[test]
+fn rejects_sequence_structs_and_missing_nullable_members() {
+    let (j, c) = fixture("Sort records by unspecified key: timestamp or name.");
+    for mode in 0..4 {
+        let mut v = completion(&c);
+        match mode {
+            0 => {
+                v["diagnostics"][0].as_object_mut().unwrap().remove("input");
+            }
+            1 => {
+                v["diagnostics"][0]
+                    .as_object_mut()
+                    .unwrap()
+                    .remove("witness");
+            }
+            2 => {
+                v["ambiguity"] = json!(["Which?", ["name", "timestamp"]]);
+            }
+            _ => {
+                v["diagnostics"][0] = json!(["code", "detail", null, null]);
+            }
+        }
+        assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+    }
+}
+
+#[test]
+fn signed_bounds_are_canonical_strings() {
+    let (j, c) = fixture("Require integer x > -1 and x <= -2.");
+    for val in [
+        json!(-1),
+        json!("-01"),
+        json!("+1"),
+        json!("-0"),
+        json!("9223372036854775808"),
+    ] {
+        let mut v = completion(&c);
+        v["conflict"]["exclusiveLower"] = val;
+        assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+    }
+}
+
+#[test]
+fn all_nondiagnostic_states_enforce_exact_disposition() {
+    let (j, c) = fixture("Sort records by unspecified key: timestamp or name.");
+    for mode in 0..4 {
+        let mut v = completion(&c);
+        match mode {
+            0 => v["ambiguity"]["readings"] = json!(["same", "same"]),
+            1 => v["diagnostics"] = json!([]),
+            2 => v["contract"] = json!({}),
+            _ => {
+                v["diagnostics"][0]["witness"] =
+                    json!({"name":"private","bytes":0,"sha256":"0".repeat(64)})
+            }
+        }
+        assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+    }
+}
+
+#[test]
+fn retention_failure_prevents_provider_call() {
+    struct Never;
+    impl CompletionPort for Never {
+        fn complete(&mut self, _: &[u8]) -> Result<Vec<u8>> {
+            panic!("retention failed first")
+        }
+    }
+    struct Fail;
+    impl Retainer for Fail {
+        fn retain(&mut self, _: RecordKind, _: &[u8]) -> Result<()> {
+            Err(Error::Supervision)
+        }
+    }
+    let (j, c) = fixture("Sort the records.");
+    let mut adapter = AuthorAdapter::new(
+        Never,
+        Fail,
+        ModelEvidence {
+            model: "test".into(),
+            version: "1".into(),
+            sampling: "none".into(),
+            lineage: "control".into(),
+        },
+    )
+    .unwrap();
+    assert!(adapter.generate(&j, &c).is_err());
+}
+
+#[test]
+fn earlier_questions_and_every_ancestor_are_retained() {
+    let (base_job, base) = fixture("For every u16 k, return (k, 0, 0) within 60 logical ticks.");
+    let mut answer = completion(&base);
+    let dir = tempfile::tempdir().unwrap();
+    let broker = Broker::create(dir.path().join("history.db"), [16; 32]).unwrap();
+    let run = broker
+        .reserve("author-dev", "history-dev", Mode::Ordinary, 1)
+        .unwrap();
+    let head_text = "Retain the timing requirement.";
+    let ancestor = base.input("objective").unwrap().to_vec();
+    let current=serde_json::to_vec(&json!({"format":"um.objective/1","id":"next","parent":"root","origin":"human","text":head_text})).unwrap();
+    let ancestors = vec![
+        Artifact::from_bytes("objective.0", &ancestor).unwrap(),
+        Artifact::from_bytes("objective", &current).unwrap(),
+    ];
+    let bytes = serde_json::to_vec(&ancestors).unwrap();
+    let mut refs = vec![];
+    for (name, data, role) in [
+        ("objective.0", ancestor, StoreRole::Intake),
+        ("objective", current, StoreRole::Intake),
+        ("history", bytes, StoreRole::Intake),
+        (
+            "semantics",
+            b"UM16 semantics".to_vec(),
+            StoreRole::Coordinator,
+        ),
+        (
+            "clarification.1",
+            br#"{"question":"Keep the prior deadline?"}"#.to_vec(),
+            StoreRole::Intake,
+        ),
+    ] {
+        refs.push(
+            run.workspace(role, &[], &[name])
+                .unwrap()
+                .put_once(name, &data)
+                .unwrap(),
+        );
+    }
+    let mut job = base_job.record().clone();
+    job.inputs = refs
+        .iter()
+        .filter(|r| ["objective", "history", "semantics"].contains(&r.name.as_str()))
+        .map(|r| Binding {
+            port: r.name.clone(),
+            value: Artifact {
+                name: r.name.clone(),
+                bytes: r.bytes,
+                sha256: r.sha256.clone(),
+            },
+        })
+        .collect();
+    let q = refs.iter().find(|r| r.name == "clarification.1").unwrap();
+    let question = Artifact {
+        name: q.name.clone(),
+        bytes: q.bytes,
+        sha256: q.sha256.clone(),
+    };
+    let ctx = SealedContext::new(&job, run.snapshot(&refs).unwrap(), &[question]).unwrap();
+    let p = prompt(
+        &job,
+        &ctx,
+        &ModelEvidence {
+            model: "test".into(),
+            version: "1".into(),
+            sampling: "none".into(),
+            lineage: "control".into(),
+        },
+    )
+    .unwrap();
+    let p = String::from_utf8(p).unwrap();
+    assert!(p.contains("Keep the prior deadline?"));
+    answer["contract"]["objective"] = json!("next");
+    answer["contract"]["revision"] = json!(2);
+    answer["clauses"][0]["objective"] = serde_json::to_value(&ancestors[0]).unwrap();
+    let mut second = answer["clauses"][0].clone();
+    second["objective"] = serde_json::to_value(&ancestors[1]).unwrap();
+    second["clauses"][0]["end"] = json!(head_text.len());
+    answer["clauses"].as_array_mut().unwrap().push(second);
+    assert!(parse_completion(&job, &ctx, &serde_json::to_vec(&answer).unwrap()).is_ok());
+    answer["clauses"].as_array_mut().unwrap().remove(0);
+    assert!(parse_completion(&job, &ctx, &serde_json::to_vec(&answer).unwrap()).is_err());
+    let control: Value = serde_json::from_slice(&Restricted::completion(&ctx).unwrap()).unwrap();
+    assert_eq!(control["state"], json!("unsupported"));
 }
 struct Port(Vec<u8>);
 impl CompletionPort for Port {
