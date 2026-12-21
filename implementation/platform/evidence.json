@@ -1,0 +1,32 @@
+{
+  "task": "platform",
+  "owner": "astra-lead",
+  "contributors": [],
+  "summary": "Implemented a persistent M1 SQLite broker with unique reservations, authenticated role bindings, exact read and write grants, coherent snapshots, private preparation, transactional visibility, cancellation and recovery. Chose a transactional store to make visibility independent of directory-rename behavior across hosts.",
+  "environment": "Rust and Cargo 1.98.1, x86_64-pc-windows-msvc, Windows NTFS, bundled SQLite. Locked dependencies in Cargo.lock. Base c39c94f.",
+  "checks": [
+    {
+      "command": "cargo test --locked --offline --manifest-path implementation/platform/Cargo.toml --target-dir .trame-build/platform",
+      "result": "Exit 0. 10 tests passed including two separate writer connections, cross-run and role controls, tamper rejection and recovery. Initial test-first build lacked the new types. Fixed the original Slot result name collision."
+    },
+    {
+      "command": "cargo test --locked --offline --manifest-path implementation/platform/Cargo.toml --target-dir .trame-build/platform --release",
+      "result": "Exit 0. All 10 tests passed with optimization."
+    },
+    {
+      "command": "cargo clippy --locked --offline --manifest-path implementation/platform/Cargo.toml --target-dir .trame-build/platform --all-targets -- -D warnings",
+      "result": "Exit 0."
+    }
+  ],
+  "cases": {
+    "A28": "An example stays in example mode after origin forgery. Human grants and publisher creation denied. Autonomous credit remains trial-owned.",
+    "A29": "Payload, checksum, role, mode, visible-state and object-selection changes break verification or recovery. Release owns rechecking dependent proofs.",
+    "A72": "Intake and publication roles cannot be obtained by the builder. Example attempts have no admission capability. Release owns the integrated authorization checks.",
+    "A74": "Synthetic opaque packages cover lost acknowledgement, rechecking after refused commit, conflicting identity and destination, cancellation, partial data and withdrawal. Release owns real manifest semantics."
+  },
+  "limitations": [
+    "Role capabilities require a trusted broker in an access-controlled service directory. The store cannot supply OS or model isolation for an actual trial.",
+    "Vault integrity relies on the host protecting its key, database and anti-rollback history. No physical power-loss experiment was performed.",
+    "The publisher port requires the release service to authenticate and validate the full closure, review and scoring evidence under the current policy. Storage tests are synthetic."
+  ]
+}

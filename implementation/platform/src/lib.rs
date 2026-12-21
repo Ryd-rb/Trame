@@ -1,14 +1,50 @@
-//! Single-process immutable slot. Persistence and role authorization belong outside this primitive.
+//! Trusted local broker. Model-facing adapters receive only a [Workspace] or
+//! copies of its approved input bytes, never the broker key or database.
 #![forbid(unsafe_code)]
+
+mod access;
+mod publication;
+mod store;
+
+pub use access::{Artifact, Mode, Role, Snapshot, Workspace};
+pub use publication::{Installation, Publisher, Ticket};
+pub use store::{Broker, Run};
 
 use std::sync::OnceLock;
 
+pub type Result<T> = std::result::Result<T, Error>;
+
+#[derive(thiserror::Error, Debug)]
+pub enum Error {
+    #[error("invalid role-local identifier")]
+    Name,
+    #[error("operation outside the granted workspace or policy")]
+    Denied,
+    #[error("immutable slot, attempt or destination already reserved")]
+    Occupied,
+    #[error("required binding missing")]
+    Missing,
+    #[error("object, identity or provenance mismatch")]
+    Mismatch,
+    #[error("resource limit exceeded")]
+    Limit,
+    #[error("attempt is no longer writable or admissible")]
+    Closed,
+    #[error("storage lock poisoned")]
+    Lock,
+    #[error("storage failure: {0}")]
+    Storage(#[from] rusqlite::Error),
+    #[error("filesystem failure: {0}")]
+    Io(#[from] std::io::Error),
+}
+
+/// A separate lightweight slot for in-process, ephemeral work only.
 #[derive(Default)]
 pub struct Slot(OnceLock<Box<[u8]>>);
 
 impl Slot {
     /// Exactly one caller wins. The losing caller receives its own candidate back.
-    pub fn publish(&self, bytes: Box<[u8]>) -> Result<(), Box<[u8]>> {
+    pub fn publish(&self, bytes: Box<[u8]>) -> std::result::Result<(), Box<[u8]>> {
         self.0.set(bytes)
     }
 
