@@ -1,0 +1,67 @@
+// Nonvisual verification entry point. The delivered kit and its frozen tools
+// remain byte-identical. Do not execute reference suites that inspect colors.
+import assert from 'node:assert/strict';
+import {execFileSync} from 'node:child_process';
+import {existsSync, readFileSync} from 'node:fs';
+import {resolve} from 'node:path';
+import {fileURLToPath,pathToFileURL} from 'node:url';
+import {checkShared} from './shared.mjs';
+
+const root=fileURLToPath(new URL('../',import.meta.url));
+process.chdir(root);
+const flags = process.argv.slice(2);
+assert(flags.every(f=>['--baseline','--rust','--all'].includes(f)),
+  'usage: node tools/verify.mjs [--baseline] [--rust] [--all]');
+const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
+  cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
+  env:{...process.env,CARGO_NET_OFFLINE:'true'}
+});
+const state=(...args)=>JSON.parse(run(process.execPath,['session.mjs',...args],true));
+const status=state('status');
+const accepted=new Set(status.accepted);
+const crates=new Set();
+for(const id of accepted){
+  const brief=state('brief',id);
+  assert.deepEqual(brief.changedSubmissions,[]);
+  const ev=JSON.parse(readFileSync(brief.owns+'evidence.json'));
+  for(const [shared] of checkShared(ev)) crates.add(shared);
+  if(existsSync(brief.owns+'Cargo.toml')) crates.add(id);
+}
+console.log('Verified accepted source and review bindings:',...accepted);
+console.log('Active',status.active.length,'in review',status.review.length,
+  'blocked',status.blocked.length,'ready',status.ready.length,'waiting',status.waiting);
+
+async function scoped(file, edits) {
+  let code=readFileSync(file,'utf8');
+  for(const [from,to] of edits){
+    assert.equal(code.split(from).length,2,'Unexpected baseline entry in '+file);
+    code=code.replace(from,to);
+  }
+  code=code.replaceAll('import.meta.url',JSON.stringify(pathToFileURL(resolve(file)).href));
+  await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+}
+
+if(flags.includes('--baseline')||flags.includes('--all')){
+  console.log('Excluding reference test-web and test-app under the owner image test rule.');
+  process.argv=[process.execPath,'tools/check-kit.mjs','--restart'];
+  await scoped('design/tools/check.mjs',[
+    ["'systems','web','lowering'","'systems','lowering'"],
+    ["from './um16.mjs'","from '"+pathToFileURL(resolve("design/tools/um16.mjs")).href+"'"]
+  ]);
+  await scoped('tools/check-kit.mjs',[
+    ["call(process.execPath,['design/tools/check.mjs']);",""],
+    ["'test-compiler','test-app','test-preview'","'test-compiler','test-preview'"]
+  ]);
+}
+if(flags.includes('--rust')||flags.includes('--all')){
+  for(const id of crates){
+    console.log('Testing',id);
+    const manifest=['--manifest-path','implementation/'+id+'/Cargo.toml'];
+    const args=[...manifest,'--locked','--offline','--target-dir','.trame-build/'+id,'--quiet'];
+    run('cargo',['fmt',...manifest,'--','--check']);
+    run('cargo',['test',...args]);
+    run('cargo',['test',...args,'--release']);
+    run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
+  }
+}
+console.log('Requested checks passed. No work-order or release status changed.');
