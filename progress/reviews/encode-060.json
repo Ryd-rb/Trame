@@ -1,0 +1,49 @@
+{
+  "task": "encode",
+  "reviewer": "sol-jobs",
+  "submission": 60,
+  "tree": "ee0331551da4df7409798bacc41ce862b7047aa42b0aa477987e352d3a03711e",
+  "decision": "accept",
+  "summary": "Independent source and test review accepts encode's scoped completion against accepted wire submission 49. In a fresh exact submission-bound copy, the public Program produces the specified 40 bytes and all five immutable subjects plus two justified exclusions. Inspected every opcode against chapter 02: operand order, little-endian immediates/count, reserved zeros, and header are correct. Program::validate checks every tuple and successor, including code after ret. Identity seams compare both typed instructions and original transport bytes, and external imports/model/request seams reject substitutions. Negative tests cover invalid operands, counts and successors, nonidentity tuple changes and reserialization, every single-bit executable substitution, truncation/trailing bytes, wrong profiles/effects, model/exclusion changes and stage reorder. No component defect found. A06 and A29 are accepted only for their encoder portions; their designated end-to-end closures remain outstanding elsewhere.",
+  "checks": [
+    {
+      "command": "node session.mjs brief encode; node tools/review-copy.mjs encode sol-jobs",
+      "result": "PASS exit 0. Review copy .trame-build/review-encode-60-sol-jobs created with exact encoder tree ee0331551da4df7409798bacc41ce862b7047aa42b0aa477987e352d3a03711e, submission 60, and accepted wire dependency plus frozen design. The copy utility checked component hashes, accepted upstream status, reviewer noncontribution and unchanged submission before/after copying."
+    },
+    {
+      "command": "Get-Content .trame-build/review-encode-60-sol-jobs/implementation/encode/src/lib.rs; Get-Content .trame-build/review-encode-60-sol-jobs/implementation/encode/tests/pipeline.rs",
+      "result": "Reviewed full production source and test source against design/spec/02-um16.md, 05-coverage.md and 16-m1-exchange.md. All sixteen opcode encodings match the normative table; no shared checker/VM/JavaScript evaluator import, filesystem writer, publishing callback or mutable subject accessor exists. Identity and digest checks are not misrepresented as replay or release authority."
+    },
+    {
+      "command": "cargo fmt --check --manifest-path implementation/encode/Cargo.toml",
+      "result": "PASS exit 0 in .trame-build/review-encode-60-sol-jobs."
+    },
+    {
+      "command": "cargo test --locked --offline --manifest-path implementation/encode/Cargo.toml --target-dir build",
+      "result": "PASS exit 0 in the exact review copy. 11 integration tests passed; 0 failed or ignored, 0 unit tests and 0 doctests. Verified positive public bytes, all opcodes and boundaries, and all relevant negative cases described in the summary. Build outputs confined to the review copy's build directory."
+    },
+    {
+      "command": "cargo test --release --locked --offline --manifest-path implementation/encode/Cargo.toml --target-dir build",
+      "result": "PASS exit 0 in the exact review copy. The same 11 integration tests passed with optimization; 0 failed or ignored, 0 unit tests and 0 doctests."
+    },
+    {
+      "command": "cargo clippy --locked --offline --manifest-path implementation/encode/Cargo.toml --target-dir build --all-targets -- -D warnings",
+      "result": "PASS exit 0 in the exact review copy; no warnings."
+    },
+    {
+      "command": "cargo test --locked --offline --manifest-path implementation/wire/Cargo.toml --target-dir build positional_record_coercions_are_not_protocol_objects -- --exact",
+      "result": "PASS exit 0 in the exact review copy. One focused regression passed with 26 integration and 3 unit tests filtered out. Inspected the production object checks and this regression: valid named Challenge records pass; positional and mixed Challenge lists, malformed/unknown fields, positional Tools and positional nested Artifact/history references are rejected. This is the corrected upstream boundary that triggered downstream revalidation."
+    },
+    {
+      "command": "Get-FileHash -Algorithm SHA256 .trame-build/review-encode-60-sol-jobs/implementation/encode/Cargo.lock; node session.mjs brief wire; node session.mjs brief encode",
+      "result": "PASS. Encoder lock SHA256 b3143beb8ccc8d1ce7de670ab8b02287728cc309ca2f5e52a5af012d39859b81 matches submitted evidence. Inspected pinned =0.1.0 local wire dependency and its Program/schema validation implementation. Wire remains accepted at submission 49, tree c487f1d31c6ef0b9179662a1a1a3248685999ccdfa090c3a9d852af07be53e1b. Encoder remains review submission 60 with the reviewed tree and no changedSubmissions."
+    }
+  ],
+  "limitations": [
+    "A06 closes at systems-release. This UM16 encoder rejects observable command tuples, extra effects and effectful profiles; it does not implement systems I/O replay or establish a first differing logical external event.",
+    "A29 closes at release. Encoder re-verification rejects substituted bytes and references, including all 320 single-bit changes in the public executable. Actual final-byte publication transaction, dependency invalidation and rechecking after replacement remain platform/release integration obligations.",
+    "This review accepts producer encoding and identity seams only. It does not certify candidate/contract agreement, per-stage replay or coverage, model installation authority, actor independence, admission, hidden trials, physical targets or performance.",
+    "The fresh source copy separates this review from active writers but is not a blind-trial or hidden-input boundary. No live model, browser/UI automation or automated media-image test was used.",
+    "No implementation, session state or Git mutation was made. Only this review report and generated review-copy/build artifacts were written; all build and copy outputs are retained without cleanup."
+  ]
+}
