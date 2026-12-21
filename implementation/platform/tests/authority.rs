@@ -5,6 +5,53 @@ use trame_platform::{Broker, Error, Mode, Role};
 const KEY: [u8; 32] = [57; 32]; // Synthetic authority only.
 
 #[test]
+fn history_questions_need_an_explicit_grant_and_are_not_drafts() {
+    let dir = tempdir().unwrap();
+    let broker = Broker::create(dir.path().join("vault"), KEY).unwrap();
+    let run = broker.reserve("answer", "out", Mode::Ordinary, 1).unwrap();
+    let names = [
+        "objective.0",
+        "clarification.1",
+        "clarification.2",
+        "clarification.0",
+        "clarification.01",
+        "objective.private",
+        "intake-log",
+        "clarification.draft",
+    ];
+    let intake = run.workspace(Role::Intake, &[], &names).unwrap();
+    let records = names.map(|name| intake.put_once(name, name.as_bytes()).unwrap());
+    for role in [
+        Role::Author,
+        Role::Critic,
+        Role::Alignment,
+        Role::Challenger,
+    ] {
+        let reader = run.workspace(role, &records[..2], &[]).unwrap();
+        assert_eq!(
+            reader.read_verified(&records[1]).unwrap(),
+            b"clarification.1"
+        );
+        assert!(reader.read_verified(&records[2]).is_err());
+        assert!(reader.put_once("clarification.1", b"edited").is_err());
+        for invalid in &records[3..] {
+            assert!(
+                run.workspace(role, std::slice::from_ref(invalid), &[])
+                    .is_err()
+            );
+        }
+    }
+    for r in &records {
+        assert!(
+            run.workspace(Role::Builder, std::slice::from_ref(r), &[])
+                .is_err()
+        );
+    }
+    assert!(run.workspace(Role::Challenger, &[], &["mutations"]).is_ok());
+    assert!(run.workspace(Role::Builder, &[], &["mutations"]).is_err());
+}
+
+#[test]
 fn two_connections_cannot_replace_the_winner() {
     let dir = tempdir().unwrap();
     let path = dir.path().join("vault");

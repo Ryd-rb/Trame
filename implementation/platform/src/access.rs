@@ -86,7 +86,9 @@ impl Role {
             "contract" | "review" | "alignment" => Alignment,
             "source" | "derivations" | "tests" | "builder-reply" => Builder,
             "preopt" | "postopt" | "target" | "binary" => Encoder,
-            "challenge-results" | "challenge-tests" | "challenger-reply" => Challenger,
+            "challenge-results" | "challenge-tests" | "challenger-reply" | "mutations" => {
+                Challenger
+            }
             "policy" | "request" | "tools" | "model" | "environment" | "compiler" | "runner"
             | "checker" | "generator" | "generation-log" | "test-plan" | "semantics"
             | "constraints" | "regressions" | "stop" | "evidence" => Coordinator,
@@ -111,37 +113,49 @@ impl Role {
 
     fn reads(self, name: &str) -> bool {
         use Role::*;
+        // History is indexed within the attempt. Never expose registry slots,
+        // raw signature logs or unrecognized names via a prefix wildcard.
+        let indexed = |prefix: &str, min: u32| {
+            name.strip_prefix(prefix).is_some_and(|s| {
+                s.parse::<u32>()
+                    .is_ok_and(|index| index >= min && index.to_string() == s)
+            })
+        };
+        let context = indexed("objective.", 0) || indexed("clarification.", 1);
         match self {
-            Author | Critic => {
-                matches!(name, "objective" | "history" | "semantics")
-                    || name.starts_with("objective.")
-            }
+            Author | Critic => matches!(name, "objective" | "history" | "semantics") || context,
             Builder => matches!(
                 name,
                 "contract" | "semantics" | "constraints" | "regressions"
             ),
             Encoder => name == "source",
-            Challenger => matches!(
-                name,
-                "objective" | "history" | "contract" | "source" | "evidence" | "semantics"
-            ),
+            Challenger => {
+                context
+                    || matches!(
+                        name,
+                        "objective" | "history" | "contract" | "source" | "evidence" | "semantics"
+                    )
+            }
             Intake | Example => {
                 matches!(name, "objective" | "history" | "intake-log")
                     || name.starts_with("objective.")
             }
-            Alignment => matches!(
-                name,
-                "objective"
-                    | "history"
-                    | "semantics"
-                    | "translation"
-                    | "author-clauses"
-                    | "independent"
-                    | "critic-clauses"
-                    | "challenge-log"
-                    | "author-reply"
-                    | "critic-reply"
-            ),
+            Alignment => {
+                context
+                    || matches!(
+                        name,
+                        "objective"
+                            | "history"
+                            | "semantics"
+                            | "translation"
+                            | "author-clauses"
+                            | "independent"
+                            | "critic-clauses"
+                            | "challenge-log"
+                            | "author-reply"
+                            | "critic-reply"
+                    )
+            }
             Scorer => matches!(
                 name,
                 "request"

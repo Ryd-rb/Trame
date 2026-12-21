@@ -12,6 +12,8 @@ This crate implements the storage portion of chapters 07, 16 and 18. The trusted
 
 ## Boundaries
 
+The history field identifies archived records. For each translator, grant the exact objective bytes at each `objective.i` and every applicable signed question body at `clarification.i` in the same snapshot. Indices are canonical unsigned decimal numbers starting at zero for objectives and one for questions. Grant only the bindings that intake has authenticated. Alignment and challenge may also receive that context. No translator, builder or challenger has a grant to inspect a sibling draft. The challenger can submit a `mutations` slot for subsequent independent verification.
+
 The host protects the vault, key, policy epoch and audit history. The broker enforces access through actual role-scoped capabilities. It does not sandbox arbitrary native code running with the broker's OS privileges, defend against whole-store rollback, authenticate human prose, inspect an AI's isolation arrangements or implement the release checker's admission logic. Live trials require separately provisioned access controls. The storage tests use disposable keys and opaque synthetic records. Their callbacks simulate a trusted service decision. No externally usable authority is created.
 
 The append-only slot table and transactional publication state avoid a check-then-rename race. The original in-memory `Slot` is retained solely for ephemeral use. No persistent operation relies on it.
