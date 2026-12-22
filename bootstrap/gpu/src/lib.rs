@@ -171,8 +171,7 @@ pub fn compile(source: &[u8]) -> Result<Module> {
     if source.len() > trame_compact::LIMIT {
         return Err("graphics source size".into());
     }
-    let body = source.strip_prefix(b"!g1 ").ok_or("expected !g1 header")?;
-    let root = trame_compact::parse(&[b"!1 ", body].concat()).map_err(|e| e.to_string())?;
+    let root = trame_source::parse(source, b'g')?;
     let record = root.as_object().ok_or("expected graphics record")?;
     if record.len() != 4
         || !["name", "bindings", "decls", "entries"]

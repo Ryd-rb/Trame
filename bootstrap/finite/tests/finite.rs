@@ -1,6 +1,9 @@
 use std::collections::BTreeMap;
 use trame_finite::verify;
-use trame_kernel::expand;
+// Historical mutation corpus is converted explicitly offline before compilation.
+fn expand(bytes: &[u8]) -> Result<trame_kernel::Expansion, String> {
+    trame_kernel::expand(trame_source::migrate(bytes)?.as_bytes())
+}
 use trame_systems_ir_provisional::machine::{Data, Effects, Machine};
 
 const PROGRAM: &str = "!k1 (name sample entry identity const () decls [

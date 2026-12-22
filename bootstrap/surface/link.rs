@@ -21,10 +21,7 @@ pub struct Application {
 }
 
 fn record(bytes: &[u8], prefix: &[u8], fields: &[&str]) -> Result<Value> {
-    let body = bytes
-        .strip_prefix(prefix)
-        .ok_or("unexpected Trame source header")?;
-    let value = trame_compact::parse(&[b"!1 ", body].concat()).map_err(|e| e.to_string())?;
+    let value = trame_source::parse(bytes, prefix[1])?;
     let map = value.as_object().ok_or("expected record")?;
     if map.len() != fields.len() || fields.iter().any(|k| !map.contains_key(*k)) {
         return Err(format!("expected exactly {}", fields.join(", ")));
@@ -102,7 +99,7 @@ impl Context {
         Ok(())
     }
     fn module(&mut self, id: &str, bytes: &[u8], out: &mut Vec<Value>) -> Result<String> {
-        let m = record(bytes, b"!k1 ", &["name", "entry", "decls", "const"])?;
+        let m = record(bytes, b"!k2 ", &["name", "entry", "decls", "const"])?;
         if name(&m["name"])? != id {
             return Err("CPU module name mismatch".into());
         }
@@ -318,7 +315,7 @@ impl Context {
 pub fn link(mut fetch: impl FnMut(&str) -> Result<Vec<u8>>) -> Result<Application> {
     let app = record(
         &fetch("main")?,
-        b"!a1 ",
+        b"!a2 ",
         &[
             "name", "title", "kernels", "graphics", "memory", "images", "labels", "init", "loop",
             "check", "bench", "proofs", "state",
@@ -384,12 +381,7 @@ pub fn link(mut fetch: impl FnMut(&str) -> Result<Vec<u8>>) -> Result<Applicatio
         "const".into(),
         Value::Object(c.consts.into_iter().collect()),
     );
-    let compact = trame_compact::encode(&Value::Object(fields)).map_err(|e| e.to_string())?;
-    let source = [
-        b"!k1 ",
-        compact.strip_prefix(b"!1 ").ok_or("compact encoding")?,
-    ]
-    .concat();
+    let source = trame_source::encode(&Value::Object(fields), b'k')?.into_bytes();
     Ok(Application {
         source,
         gpu,

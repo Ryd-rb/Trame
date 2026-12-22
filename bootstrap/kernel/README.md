@@ -1,18 +1,21 @@
 # Structured Trame kernels
 
-`!k1 ` is an opt-in development source header for the compact value grammar. It supplies structured control flow and indexed signed-word buffers. Its expansion is a complete `!s1` module, read back and validated by the current [UM-S development implementation](../../progress/provisional/systems-ir/typed-02/work/). Existing readers keep their own headers and acceptance rules. No hidden runtime or external calls are added.
+`!k2 ` is the current CPU source header for the [prefix and layout grammar](../source/README.md). Legacy `!k1` source must be migrated explicitly. It supplies structured control flow and indexed signed-word buffers. Its expansion is a complete `!s1` module, read back and validated by the current [UM-S development implementation](../../progress/provisional/systems-ir/typed-02/work/). Existing readers keep their own headers and acceptance rules. No hidden runtime or external calls are added.
 
 ```text
-!k1 (name scan entry prefix const (start 0) decls [
-  [fn prefix [a buf n i32] i32 [
-    [let sum 0]
-    [for i start n [
-      [set sum [add sum [get a i]]]
-      [put a i sum]
-    ]]
-    [ret sum]
-  ]]
-])
+!k2 (
+const (
+start 0
+)
+decls :
+  fn prefix i a:m n ::
+    let sum 0
+    for i start n ::
+      set sum add sum a.i; put a i sum
+    return sum
+entry 'prefix'
+name scan
+)
 ```
 
 From the project root, run `cargo run --offline --locked --manifest-path bootstrap/kernel/Cargo.toml --target-dir .trame-build/surface-kernel --bin tramec-kernel -- bootstrap/surface/sample/clock.trame` to print the expanded module. Use the library's `expand` to retain the module and signature table alongside its text. The [clock sample](../surface/sample/) builds this way with the checked native bootstrap.
@@ -21,14 +24,14 @@ The [independent expansion checker](../finite/src/source/correspondence.rs) read
 
 ## Semantics
 
-* Supply exactly `name`, `entry`, `const` and ordered `decls`. A constant is a nonnegative i32 literal, Boolean or fixed bit set. Identifiers are UM-S names of at most 64 bytes. Define each function before use with alternating parameter names and types, one result type and a statement list. No recursion. A call is `[function arg ...]`.
+* Supply exactly `name`, `entry`, `const` and ordered `decls`. A constant is a nonnegative i32 literal, Boolean or fixed bit set. Identifiers are UM-S names of at most 64 bytes. Define each function before use as `fn name result parameters body`. Word parameters omit their i32 type; other parameters use `name:type`. Bodies are indented `::` rows. No recursion. Calls use prefix `function arg ...` with a known local or declared `uses` width; a one-off nonlocal call can use an explicit `:N function arg ...` list.
 * Scalar values are `i32` and `bool`. `buf` is a pointer for reading and writing i32s. `view` permits reads only. A buffer may be lent as a view. No pointer binding, arithmetic, mutation of pointer parameters or return of pointers. Each indexed operation evaluates its operands in order, widens the index to i128, scales by four (always exact), uses checked `off`, then loads or stores. The host still supplies the actual region grants. Use base pointers and exact extents for standalone arrays.
-* Use `let` to declare and `set` to update scalars. No shadowing. `[if test [then ...] [else ...]]` has an optional alternative. `[while test [body ...]]` rechecks before every iteration. `[for i lo hi [body ...]]` evaluates the two limits once from left to right and counts up by one over the half-open interval. Its counter is immutable. Locals in nested lists expire at list exit. Each transfer passes the enclosing environment simultaneously. Every function requires an explicit `[ret value]` or `[ret]` for `void` on all syntactic exits.
-* `add sub mul div rem` are checked. `addw subw mulw` wrap at 32 bits. `shl lsr asr` require a count in 0..31. Literal counts are checked during expansion, computed counts by checked conversion and shift. Other operations are `neg abs min max lt le gt ge eq ne inv and or xor select get put`. Negation and absolute value fault at i32 minimum. Boolean operators and select are eager. Use `if` to guard an access. Expression arguments evaluate once, left to right. Only void expressions can be standalone statements.
-* `[hex 'ffa070']` is a word literal with one to eight hexadecimal digits, including in the constant table. Bit 31 is the sign bit. `[hex 'ffffffff']` has the value −1.
-* `[muldiv x y d]` computes a signed i64 product of i32 inputs and divides by d, truncating toward zero. It checks the divisor and the final i32 conversion. This preserves precision in fixed-point transforms.
-* `[bits 0 2 7]` gives the i32 word 133. Supply 1 to 32 positions in 0..31. Repeated positions are harmless. Position 31 sets the sign bit. In `const`, positions can also name integer literals from that same map, in any order. The expression form evaluates all operands first, then converts and shifts in order with the same checks as `shl`.
-* The expanded instructions, including calls and transfers, define all ticks and fault ordering. See [native semantics](../native/README.md). No tick waiver, implicit permission, heap, allocation or service. The 4 MiB compact input and output limits apply. The frontend bounds functions, parameters, live bindings, blocks, instructions and call depth. Translation or resource failure gives no program. Bind the original bytes separately even if two expansions coincide.
+* Use `let` to declare and `set` to update scalars. No shadowing. `if test ::` starts one indented arm; `otherwise test ::` supplies two indented arm blocks. `while test ::` rechecks before every iteration. `for i lo hi ::` evaluates the two limits once from left to right and counts up by one over the half-open interval. Its counter is immutable. Locals in nested lists expire at list exit. Each transfer passes the enclosing environment simultaneously. Every function requires an explicit `return value` or `ret` for `void` on all syntactic exits.
+* `add sub mul div rem` are checked. `++ -- **` wrap at 32 bits. `<< >>> >>` require a count in 0..31. Literal counts are checked during expansion, computed counts by checked conversion and shift. Other operations are `neg abs min max lt le gt ge eq ne inv and or xor select get put`. Negation and absolute value fault at i32 minimum. Boolean operators and select are eager. Use `if` to guard an access. Expression arguments evaluate once, left to right. Only void expressions can be standalone statements.
+* `hex 'ffa070'` is a word literal with one to eight hexadecimal digits, including in the constant table. Bit 31 is the sign bit. `hex 'ffffffff'` has the value −1.
+* `*/ x y d` computes a signed i64 product of i32 inputs and divides by d, truncating toward zero. It checks the divisor and the final i32 conversion. This preserves precision in fixed-point transforms.
+* `:4 bits 0 2 7` gives the i32 word 133. Supply 1 to 32 positions in 0..31. Repeated positions are harmless. Position 31 sets the sign bit. In `const`, positions can also name integer literals from that same map, in any order. The expression form evaluates all operands first, then converts and shifts in order with the same checks as `<<`.
+* The expanded instructions, including calls and transfers, define all ticks and fault ordering. See [native semantics](../native/README.md). No tick waiver, implicit permission, heap, allocation or service. The 4 MiB source input and compact IR output limits apply. The frontend bounds functions, parameters, live bindings, blocks, instructions and call depth. Translation or resource failure gives no program. Bind the original bytes separately even if two expansions coincide.
 
 ## Dense arrays on the CPU
 

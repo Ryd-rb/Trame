@@ -136,14 +136,13 @@ struct Signature<'a> {
 type Symbols<'a> = BTreeMap<&'a str, Signature<'a>>;
 type Locals = BTreeMap<String, Atom>;
 
-/// A single, exact !k1 source. Only earlier definitions are callable.
+/// A single, exact !k2 source. Only earlier definitions are callable.
 /// No recursion, imports, raw addresses, allocation or ambient resources.
 pub fn expand(bytes: &[u8]) -> Result<Expansion> {
     if bytes.len() > LIMIT {
         return Err("kernel input size".into());
     }
-    let body = bytes.strip_prefix(b"!k1 ").ok_or("expected !k1 header")?;
-    let root = trame_compact::parse(&[b"!1 ", body].concat()).map_err(|e| e.to_string())?;
+    let root = trame_source::parse(bytes, b'k')?;
     let fields = root.as_object().ok_or("expected kernel record")?;
     if fields.len() != 4
         || !["name", "entry", "const", "decls"]

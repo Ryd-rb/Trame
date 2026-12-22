@@ -1,33 +1,33 @@
 # Trame graphics development profile
 
-`!g1 ` uses the compact value grammar. Each source produces one SPIR-V 1.3 module with named vertex and fragment entry points. The emitter writes the binary instruction stream directly. It uses the SDK's enumerant definitions from the locked `spirv` crate, the SPIR-V extended instruction set `GLSL.std.450` for standard math operations and no external shader frontend. The Vulkan device compiles the resulting stages to its own machine code when creating graphics pipelines.
+`!g2 ` uses the [prefix and layout source grammar](../source/README.md). Legacy `!g1` source must be migrated explicitly. Each source produces one SPIR-V 1.3 module with named vertex and fragment entry points. The emitter writes the binary instruction stream directly. It uses the SDK's enumerant definitions from the locked `spirv` crate, the SPIR-V extended instruction set `GLSL.std.450` for standard math operations and no external shader frontend. The Vulkan device compiles the resulting stages to its own machine code when creating graphics pipelines.
 
 ```text
-!g1 (name demo bindings [[words data 16]]
- entries [[vertex screen] [fragment shade]]
- decls [
-  [fn screen [vertex i32 instance i32] f4 [
-   [let p [f2 [float [and [shl vertex 1] 2]] [float [and vertex 2]]]]
-   [ret [f4 [sub [mul p f2] f1] f0 f1]]
-  ]]
-  [fn shade [sv f2 instance i32] f4 [
-   [let gain [div [float [get data instance]] f255]]
-   [ret [f4 gain f0 [fract [mul sv.x f.01]] f1]]
-  ]]
- ])
+!g2 (
+bindings ::
+  words data 16
+decls :
+  fn screen f4 vertex instance ::
+    let p v2 float and << 'vertex' 1 2 float and 'vertex' 2; return vec4 sub mul p f2 one zero one
+  fn shade f4 sv:f2 instance ::
+    let gain div float get data instance f255; return v4 gain zero fract mul sv.x .01 one
+entries ::
+  vertex 'screen'; fragment 'shade'
+name demo
+)
 ```
 
 From the Trame root, use `cargo run --locked --offline --manifest-path bootstrap/gpu/Cargo.toml --target-dir .trame-build/surface-gpu --bin tramec-gpu -- bootstrap/surface/sample/dial.trame new.spv`. The output path must be new. Validate it with `spirv-val --target-env vulkan1.2 new.spv` and inspect with `spirv-dis new.spv`. The tests require the Vulkan SDK validator on PATH.
 
 * A vertex receives vertex and instance indices and returns clip coordinates. A fragment receives framebuffer coordinates in pixels from the upper left and the flat instance index, and returns RGBA at location zero.
-* Bindings in list order occupy set zero. Use `[words name count]` for a read-only storage buffer of 1..16777216 signed words, or `[image name]` for a combined floating-point 2D image and sampler. `[get name index]` guards the physical address and returns zero out of range. `[sample name uv level]` requires normalized coordinates and explicit level of detail. The compiler records transitive resource use by entry for the device linker.
-* Functions take alternating names and types. Use `i32 bool f32 f2 f3 f4`. Nonnegative bare numbers are i32. Prefix a finite floating literal with `f`, as in `f1 f-.5`. `+` and `-` denote true and false. Float vector constructors concatenate matching components or broadcast a scalar. Read components with `v.x` or `v.yzx`.
-* Local variables use `let` and `set`. Conditional branches use `if` with an optional else list. At least one path must continue to a final `ret`. The compiler constructs typed merge values. `for` unrolls a bounded literal half-open range. Counter variables are immutable. Call only previous functions. Expansion, call depth, identifiers, declaration counts and instruction IDs have hard limits.
+* Bindings in list order occupy set zero. Use `words name count` for a read-only storage buffer of 1..16777216 signed words, or `image name` for a combined floating-point 2D image and sampler. `get name index` guards the physical address and returns zero out of range. `sample name uv level` requires normalized coordinates and explicit level of detail. The compiler records transitive resource use by entry for the device linker.
+* Functions use `fn name result parameters body`, with `name:type` parameters and i32 defaults. Types are `i32 bool f32 f2 f3 f4`, with the short result aliases documented in the source guide. Nonnegative bare numbers are i32. `zero`, `one`, `f2`, `.5` and `-.5` are finite floating literals; a decimal dot distinguishes the fractional forms. `+` and `-` denote true and false. Fixed prefix constructors `v2`, `v3`, `v4` consume exactly two, three, four expressions. Row-tail constructors `vec2`, `vec3`, `vec4` concatenate mixed-width components or broadcast a scalar. Read components with `v.x` or `v.yzx`.
+* Local variables use `let` and `set`. Conditional branches use `if test ::` for one arm or `otherwise test ::` with two indented arm blocks. At least one path must continue to a final `return value`. The compiler constructs typed merge values. `for` unrolls a bounded literal half-open range. Counter variables are immutable. Call only previous functions. Expansion, call depth, identifiers, declaration counts and instruction IDs have hard limits.
 * Scalar Boolean and integer operators, comparisons and eager `select` follow [expr.rs](src/expr.rs). Integer arithmetic wraps, shifts mask to five bits and conversion from an out-of-range float gives zero. Componentwise floating-point arithmetic broadcasts scalar operands. Math follows the target's SPIR-V floating-point rules. Avoid undefined math domains and do not assume cross-device bit identity.
 
 ## Translation validation
 
-The [validating decoder](src/audit/translation.rs) consumes the original compact shader source and the actual SPIR-V words. It uses no emitter state, source map or generated reference shader. It requires the storage checks below with descriptors taken directly from the source. Every function, stage adapter and body instruction must then match, even in an unexecuted arm. It relies on the Vulkan SDK validator for binary type rules, dominance, SSA identity and instruction grammar. The frontend and checker share the compact value reader and the standard SPIR-V enumerants.
+The [validating decoder](src/audit/translation.rs) consumes the original shader source and the actual SPIR-V words. It uses no emitter state, source map or generated reference shader. It requires the storage checks below with descriptors taken directly from the source. Every function, stage adapter and body instruction must then match, even in an unexecuted arm. It relies on the Vulkan SDK validator for binary type rules, dominance, SSA identity and instruction grammar. The frontend and checker share the source grammar reader, compact scalar reader and standard SPIR-V enumerants.
 
 The correspondence invariant associates each in-scope Trame variable with the ID holding its value on the current incoming edge. Constants must have identical type and bits. The decoder reads ordinary arithmetic back as source operators and checks every operand in order. It checks vector components, broadcasts, masked shifts, guarded conversions, storage access, explicit samples and lane-wise selection by matching their constituent operations. Calls must name the already matched callee and supply its arguments. The reader visits the two conditional arms independently. It checks merge values against the ID produced on each particular predecessor, omits returning arms and restores lexical scope after each unrolled iteration. An adapter must invoke the declared function on the exact builtins or varying and direct its result to the correct output.
 

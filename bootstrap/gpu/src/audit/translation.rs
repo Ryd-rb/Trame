@@ -236,8 +236,7 @@ pub fn translation(source: &[u8], words: &[u32]) -> Result<Correspondence> {
         source.len() <= trame_compact::LIMIT,
         "graphics source bound",
     )?;
-    let body = source.strip_prefix(b"!g1 ").ok_or("graphics header")?;
-    let root = trame_compact::parse(&[b"!1 ", body].concat()).map_err(|e| e.to_string())?;
+    let root = trame_source::parse(source, b'g')?;
     let fields = root.as_object().ok_or("graphics source record")?;
     require(
         fields.len() == 4 && fields.get("name").and_then(Value::as_str).is_some(),

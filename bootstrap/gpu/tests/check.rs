@@ -2,7 +2,13 @@ use std::{
     io::Write,
     process::{Command, Stdio},
 };
-use trame_gpu::compile;
+// Keep the historical mutation corpus; only migrated revision 2 reaches the compiler.
+fn compile(bytes: &[u8]) -> Result<trame_gpu::Module, String> {
+    trame_gpu::compile(trame_source::migrate(bytes)?.as_bytes())
+}
+fn translation(bytes: &[u8], words: &[u32]) -> Result<trame_gpu::audit::Correspondence, String> {
+    trame_gpu::audit::translation(trame_source::migrate(bytes)?.as_bytes(), words)
+}
 
 const SOURCE:&str="!g1 (name sample_program bindings [[words a 512] [image b]] entries [[vertex start] [fragment use_word]]
  decls [
@@ -42,7 +48,7 @@ fn multi_entry_module_passes_independent_instruction_validation() {
 #[test]
 fn valid_but_different_operations_do_not_establish_translation() {
     use spirv::Op;
-    use trame_gpu::audit::{check_module, translation};
+    use trame_gpu::audit::check_module;
     let m = compile(SOURCE.as_bytes()).unwrap();
     let inventory = translation(SOURCE.as_bytes(), &m.words).unwrap();
     assert_eq!(
@@ -117,7 +123,7 @@ fn valid_but_different_operations_do_not_establish_translation() {
 #[test]
 fn phi_edges_and_same_set_descriptor_substitution_are_checked() {
     use spirv::Op;
-    use trame_gpu::audit::{check_module, translation};
+    use trame_gpu::audit::check_module;
     let code=SOURCE.replace("[image b]", "[image b] [image c]")
       .replace("[let p [eval position instance]]","[let earlier [f2 f1]] [let q position] [if [ne instance 0] [[set q earlier]] [[set q position]]] [let p [eval q instance]]")
       .replace("[let t [sample b p f0]]","[let t [add [sample b p f0] [sample c position f1]]]");
@@ -167,7 +173,6 @@ fn phi_edges_and_same_set_descriptor_substitution_are_checked() {
 
 #[test]
 fn incomplete_translation_cannot_pass() {
-    use trame_gpu::audit::translation;
     let m = compile(SOURCE.as_bytes()).unwrap();
     for n in 0..m.words.len() {
         assert!(

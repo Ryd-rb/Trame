@@ -146,6 +146,7 @@ if(flags.includes('--surface')){
   delete process.env.TRAME_APP;
   delete process.env.TRAME_SOURCE_ID;
   delete process.env.TRAME_VERIFY_CANDIDATE;
+  testCrate('surface-kernel','bootstrap/source');
   for(const name of ['kernel','finite','gpu']){
     testCrate('surface-'+name,'bootstrap/'+name);
   }

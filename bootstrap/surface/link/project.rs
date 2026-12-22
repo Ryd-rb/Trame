@@ -25,16 +25,12 @@ pub fn read(program: Option<&[u8]>, files: &BTreeMap<String, Vec<u8>>) -> Result
     };
     let project = record(
         bytes,
-        b"!b1 ",
+        b"!b2 ",
         &[
             "name", "target", "entry", "sources", "requires", "build", "play", "notes", "verify",
         ],
     )?;
-    let header = files
-        .get("main")
-        .and_then(|b| b.strip_prefix(b"!a1 "))
-        .ok_or("no linked surface")?;
-    let app = trame_compact::parse(&[b"!1 ", header].concat()).map_err(|e| e.to_string())?;
+    let app = trame_source::parse(files.get("main").ok_or("no linked surface")?, b'a')?;
     if name(&project["name"])? != name(&app["name"])?
         || project["target"].as_str() != Some("windows-x64-vulkan13")
         || name(&project["entry"])? != "main"

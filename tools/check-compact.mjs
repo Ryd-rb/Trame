@@ -34,8 +34,8 @@ export function checkProductFile(path,bytes){
   }else if(path.endsWith('.trc')){
     assert.match(decoder.decode(bytes),/^!1 /,'Missing compact record header: '+path);
   }else if(path.endsWith('.trame')){
-    if(/^bootstrap\/(kernel|gpu|surface)\//.test(path) && /^![kga]1 /.test(decoder.decode(bytes)))return;
-    if(path==='bootstrap/surface/sample/README.trame' && /^!b1 /.test(decoder.decode(bytes)))return;
+    if(/^bootstrap\/(kernel|gpu|surface)\//.test(path) && /^![kga]2 /.test(decoder.decode(bytes)))return;
+    if(path==='bootstrap/surface/sample/README.trame' && /^!b2 /.test(decoder.decode(bytes)))return;
     assert.match(decoder.decode(bytes),/^!(?:u1\r?\n|[sw]1 )/,'Missing compact source header: '+path);
   }
 }

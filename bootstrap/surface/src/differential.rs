@@ -159,8 +159,7 @@ fn incomplete_or_different_observations_cannot_pass() {
 fn original_source_against_installed_code() {
     use trame_finite::source::{Action as Response, Source};
     let files = std::collections::BTreeMap::from(include!(concat!(env!("OUT_DIR"), "/units.rs")));
-    let app = files["main"].strip_prefix(b"!a1 ").unwrap();
-    let manifest = trame_compact::parse(&[b"!1 ", app].concat()).unwrap();
+    let manifest = trame_source::parse(&files["main"], b'a').unwrap();
     let shader = manifest.as_object().unwrap()["graphics"].as_str().unwrap();
     let (words, trailing) = CODE.as_chunks::<4>();
     assert!(trailing.is_empty());
@@ -330,8 +329,7 @@ fn project_runs_against_installed_code() {
     // linker. A dropped row or altered constant must not pass silently.
     let files = std::collections::BTreeMap::from(include!(concat!(env!("OUT_DIR"), "/units.rs")));
     if let Some(raw) = files.get("README") {
-        let body = raw.strip_prefix(b"!b1 ").unwrap();
-        let recipe = trame_compact::parse(&[b"!1 ", body].concat()).unwrap();
+        let recipe = trame_source::parse(raw, b'b').unwrap();
         let rows = recipe["verify"].as_array().unwrap();
         assert!(!rows.is_empty());
         assert_eq!(rows.len(), TRIALS.len());

@@ -1,5 +1,5 @@
 //! Native specialization for the full-array invocation API only. Input
-//! comes exclusively from this crate's checked, freshly expanded !k1 source.
+//! comes exclusively from this crate's checked, freshly expanded !k2 source.
 //! Commands, symbols and types can never contain arbitrary host expressions.
 use super::{Expansion, Result};
 use std::collections::BTreeMap;

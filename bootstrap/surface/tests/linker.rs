@@ -1,32 +1,43 @@
 //! Application-level type and render-graph checks, independent of desktop.
 #[path = "../link.rs"]
 mod link;
-const APP: &str = include_str!("../sample/main.trame");
-const CPU: &str = include_str!("../sample/clock.trame");
-const GPU: &str = include_str!("../sample/dial.trame");
+const APP: &str = include_str!("fixtures/main.txt");
+const CPU: &str = include_str!("fixtures/clock.txt");
+const GPU: &str = include_str!("fixtures/dial.txt");
 
 fn link(app: &str, cpu: &str, gpu: &str) -> Result<link::Application, String> {
     link::link(|n| {
-        Ok(match n {
+        let source = match n {
             "main" => app,
             "clock" => cpu,
             "dial" => gpu,
             _ => panic!("invalid source request {n}"),
-        }
-        .as_bytes()
-        .to_vec())
+        };
+        Ok(trame_source::migrate(source.as_bytes())?.into_bytes())
     })
 }
 
 #[test]
 fn project_program_binds_sources_and_bounded_workloads() {
     let files = std::collections::BTreeMap::from([
-        ("main".into(), APP.as_bytes().to_vec()),
-        ("clock".into(), CPU.as_bytes().to_vec()),
-        ("dial".into(), GPU.as_bytes().to_vec()),
+        (
+            "main".into(),
+            trame_source::migrate(APP.as_bytes()).unwrap().into_bytes(),
+        ),
+        (
+            "clock".into(),
+            trame_source::migrate(CPU.as_bytes()).unwrap().into_bytes(),
+        ),
+        (
+            "dial".into(),
+            trame_source::migrate(GPU.as_bytes()).unwrap().into_bytes(),
+        ),
     ]);
-    let recipe = include_str!("../sample/README.trame");
-    let read = |s: &str| link::project::read(Some(s.as_bytes()), &files);
+    let recipe = include_str!("fixtures/project.txt");
+    let read = |s: &str| {
+        trame_source::migrate(s.as_bytes())
+            .and_then(|s| link::project::read(Some(s.as_bytes()), &files))
+    };
     assert!(link::project::read(None, &files).unwrap().is_empty());
     assert_eq!(
         read(recipe).unwrap(),

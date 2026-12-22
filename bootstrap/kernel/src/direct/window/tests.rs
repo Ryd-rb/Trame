@@ -7,7 +7,7 @@ const CODE: &str = "!k1 (name demo entry tags const () decls [
 ])";
 
 fn project(code: &str) -> Function {
-    let mut k = crate::expand(code.as_bytes()).unwrap();
+    let mut k = crate::expand(trame_source::migrate(code.as_bytes()).unwrap().as_bytes()).unwrap();
     let Decl::Function(f) = k.module.decls.remove(0) else {
         panic!()
     };

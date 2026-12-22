@@ -4,7 +4,10 @@ use trame_finite::{
     source::{Action, Source},
     verify,
 };
-use trame_kernel::expand;
+// Historical mutation corpus is converted explicitly offline before compilation.
+fn expand(bytes: &[u8]) -> Result<trame_kernel::Expansion, String> {
+    trame_kernel::expand(trame_source::migrate(bytes)?.as_bytes())
+}
 
 const MAIN: &str = "!a1 (name unit kernels [unit] labels [[yes 'YES' 16 bold]]
 memory [[words data 4] [events input]] state [data]
@@ -41,8 +44,14 @@ const UNIT: &str =
 ])";
 fn read(app: &str, unit: &str) -> Result<Source, String> {
     Source::read(&BTreeMap::from([
-        ("main".into(), app.as_bytes().to_vec()),
-        ("unit".into(), unit.as_bytes().to_vec()),
+        (
+            "main".into(),
+            trame_source::migrate(app.as_bytes())?.into_bytes(),
+        ),
+        (
+            "unit".into(),
+            trame_source::migrate(unit.as_bytes())?.into_bytes(),
+        ),
     ]))
 }
 fn report() -> Report {
@@ -55,7 +64,12 @@ fn report() -> Report {
 fn all_original_slots_calls_and_transfers_match_the_expansion() {
     let program = read(MAIN, UNIT).unwrap();
     let combined = UNIT.replace("const (mask", "const (yes 0 mask");
-    let kernel = Source::kernel(combined.as_bytes()).unwrap();
+    let kernel = Source::kernel(
+        trame_source::migrate(combined.as_bytes())
+            .unwrap()
+            .as_bytes(),
+    )
+    .unwrap();
     let emitted = expand(combined.as_bytes()).unwrap();
     let facts = program.check_expansion(emitted.source.as_bytes()).unwrap();
     assert_eq!(
@@ -85,7 +99,12 @@ fn all_original_slots_calls_and_transfers_match_the_expansion() {
         let changed = combined.replace(from, to);
         assert_ne!(combined, changed);
         let other = expand(changed.as_bytes()).unwrap();
-        let wrong = Source::kernel(changed.as_bytes()).unwrap();
+        let wrong = Source::kernel(
+            trame_source::migrate(changed.as_bytes())
+                .unwrap()
+                .as_bytes(),
+        )
+        .unwrap();
         wrong.check_expansion(other.source.as_bytes()).unwrap();
         assert!(
             program.check_expansion(other.source.as_bytes()).is_err(),

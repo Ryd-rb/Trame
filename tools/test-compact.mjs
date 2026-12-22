@@ -2,12 +2,12 @@ import assert from 'node:assert/strict';
 import {checkProductFile} from './check-compact.mjs';
 
 const path='implementation/probe/';
-checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!k1 (name demo)'));
-checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!g1 (name optics)'));
-checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!a1 (name program)'));
-checkProductFile('bootstrap/surface/sample/README.trame',Buffer.from('!b1 (name demo)'));
-assert.throws(()=>checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!b1 (name demo)')));
-assert.throws(()=>checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!k2 (name demo)')));
+checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!k2 (name demo)'));
+checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!g2 (name optics)'));
+checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!a2 (name program)'));
+checkProductFile('bootstrap/surface/sample/README.trame',Buffer.from('!b2 (name demo)'));
+assert.throws(()=>checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!b2 (name demo)')));
+assert.throws(()=>checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!k1 (name demo)')));
 const check=(file,raw)=>checkProductFile(path+file,Buffer.from(raw));
 for(const [file,text] of [
   ['Cargo.lock','name = "serde_json"'],
@@ -24,7 +24,7 @@ for(const [file,text] of [
   ['payload.trc','\uFEFF!1 ()'],
   ['payload.trc',new Uint8Array([33,49,32,255])],
   ['source.trame','!1 (format um.program/1)'],
-  ['source.trame','!k1 (name demo)'],
+  ['source.trame','!k2 (name demo)'],
   ['source.trame','!g1 (name demo)'],
   ['source.trame','!a1 (name demo)'],
   ['source.trame','!u1 ret 0 0 0']
