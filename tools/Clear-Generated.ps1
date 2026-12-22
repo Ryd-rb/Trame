@@ -24,6 +24,13 @@ function Assert-TrameStreams([string] $Path) {
     Assert-TrameChildren $Path @('source-stream','preopt-stream','postopt-stream','target-stream','binary-stream','stage-results.json')
     if (Get-ChildItem -LiteralPath $Path -Directory -Force) { throw "Unexpected nested run data $Path" }
 }
+function Assert-TrameScratchSet([string] $Path, [string[]] $Names) {
+    Assert-TrameDirectory $Path
+    Assert-TrameChildren $Path $Names
+    foreach ($n in $Names) {
+        if (-not (Test-Path -LiteralPath (Join-Path $Path $n) -PathType Leaf)) { throw "Expected file $Path / $n" }
+    }
+}
 Assert-TrameDirectory $root
 Assert-TrameDirectory $cache
 $origin = git rev-parse --verify origin/main
@@ -42,6 +49,8 @@ $standalone = @{
     'decode-01' = @('progress/provisional/wasm-check/decode-01', 'checkpoint-0001.json')
     'snapshot-01' = @('progress/provisional/capture/snapshot-01', 'checkpoint-0001.json')
     'repair-02' = @('progress/provisional/synthesis/repair-02', 'checkpoint-0001.json')
+    'typed-01' = @('progress/provisional/systems-ir/typed-01', 'checkpoint-0001.json')
+    'rvmodel-01' = @('progress/provisional/isa-models/rvmodel-01', 'checkpoint-0001.json')
     'intent-01' = @('progress/provisional/alignment/intent-01', 'checkpoint-0001.json')
     'closure-01' = @('progress/provisional/release/closure-01', 'checkpoint-0003.json')
 }
@@ -116,6 +125,39 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             }
         }
         $builds = @($target)
+        $extraOutputs = @()
+        if ($id -ceq 'decode-01') {
+            $extraOutputs = @('evidence-inputs','evidence-streams','feature-controls')
+            Assert-TrameScratchSet (Join-Path $target 'evidence-inputs') @('contract','map','module','source','target')
+            Assert-TrameScratchSet (Join-Path $target 'feature-controls') @('clean.wasm','export.wasm','import.wasm','memory.wasm','start.wasm')
+            $streams = @('source-stream','preopt-stream','postopt-stream','target-stream','binary-stream')
+            Assert-TrameScratchSet (Join-Path $target 'evidence-streams') $streams
+            $retainedReplay = (Get-Content -LiteralPath "$sourceDir/work/evidence.json" -Raw | ConvertFrom-Json).replay
+            if ($retainedReplay.Count -ne 5) { throw 'Missing retained W1 replay' }
+            foreach ($stage in $retainedReplay) {
+                $leaf = "$($stage.stage)-stream"
+                if ($leaf -cnotin $streams) { throw 'Unknown replay stage' }
+                $stream = Join-Path (Join-Path $target 'evidence-streams') $leaf
+                if ((Get-Item -LiteralPath $stream).Length -ne $stage.stream_bytes -or
+                    (Get-FileHash -LiteralPath $stream).Hash -ne $stage.stream_sha256) { throw "Retain changed $stream" }
+            }
+            foreach ($case in (Get-ChildItem -LiteralPath $target -Directory -Force -Filter 'process-*')) {
+                if ($case.Name -cnotmatch '^process-[0-9]{19}$') { throw 'Unknown checker exercise' }
+                $extraOutputs += $case.Name
+                $pathNames = @('contract','cuts','module','source')
+                $subdirs = @('out')
+                Assert-TrameScratchSet (Join-Path $case.FullName 'out') ($streams + 'replay.json')
+                if (Test-Path -LiteralPath (Join-Path $case.FullName 'bound-out')) {
+                    $subdirs += 'bound-out'
+                    $pathNames += @('bound-map','bound-module','bound-source','bound-target')
+                    Assert-TrameScratchSet (Join-Path $case.FullName 'bound-out') $streams
+                }
+                Assert-TrameChildren $case.FullName ($pathNames + $subdirs)
+                foreach ($leafName in $pathNames) {
+                    if (-not (Test-Path -LiteralPath (Join-Path $case.FullName $leafName) -PathType Leaf)) { throw 'Incomplete W1 exercise' }
+                }
+            }
+        }
         if ($id -ceq 'direct-01') {
             $fixtures = Join-Path $target 'adapter-tests'
             Assert-TrameDirectory $fixtures
@@ -148,7 +190,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         foreach ($build in $builds) {
             Assert-TrameDirectory $build
             $expected = @('debug','release','tmp','.rustc_info.json','CACHEDIR.TAG')
-            if ($build -eq $target) { $expected += $nested }
+            if ($build -eq $target) { $expected += $nested; $expected += $extraOutputs }
             if ($name -cin @('review-alignment-80-sol-alignment-review','review-alignment-84-sol-alignment-recheck') -and $build -eq $target) {
                 $probe = Join-Path $build 'review-probe.rs'
                 $archive = 'progress/reviews/alignment-080-probe.rs'
@@ -179,6 +221,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                         'process-test-child.d','process-test-child.exe','process_test_child.pdb',
                         'trame-pair.exe','trame-pair.d','trame_pair.pdb',
                         'trame-adversary.exe','trame-adversary.d','trame_adversary.pdb',
+                        'trame-wasm-check.exe','trame-wasm-check.d','trame_wasm_check.pdb',
                         'trame-formalizer-demo.d','trame-formalizer-demo.exe','trame_formalizer_demo.pdb')
                 }
             }
