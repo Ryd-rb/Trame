@@ -3,7 +3,11 @@
 //! Declaration order rules out cycles. The bound includes all nested calls.
 use super::*;
 
-pub(super) type Costs = BTreeMap<String, usize>;
+pub(super) struct Summary {
+    pub ticks: usize,
+    pub bits: u32,
+}
+pub(super) type Costs = BTreeMap<String, Summary>;
 const INLINE_TICKS: usize = 56;
 pub(super) const GROUP_TICKS: usize = 64;
 
@@ -28,15 +32,13 @@ pub(super) fn fold(s: &Step) -> Option<i32> {
     }
 }
 
-fn total(s: &Step, known: &Costs) -> Option<usize> {
+fn total(s: &Step, known: &Costs, masks: &mask::Masks) -> Option<usize> {
     let nested = match &s.op {
-        Op::Call(name) => *known.get(name)?,
+        Op::Call(name) => known.get(name)?.ticks,
+        _ if masks.bounded(s) => 0,
         Op::Simple(op) => match op.as_str() {
             "addw" | "subw" | "mulw" | "and" | "or" | "xor" | "inv" | "lt" | "le" | "eq"
             | "select" => 0,
-            "shl" | "lsr" | "asr" if matches!(&s.args[1], Value::Int(_, x) if *x >= 0.into() && *x < 32.into()) => {
-                0
-            }
             _ if fold(s).is_some() => 0,
             _ => return None,
         },
@@ -46,7 +48,7 @@ fn total(s: &Step, known: &Costs) -> Option<usize> {
     Some(nested + 1)
 }
 
-fn cost(f: &Function, known: &Costs) -> Option<usize> {
+fn cost(f: &Function, known: &Costs) -> Option<Summary> {
     let [b] = &f.blocks[..] else { return None };
     if !matches!(&b.term, Term::Ret(_))
         || b.params.iter().any(|(_, t)| *t == Type::Ptr)
@@ -55,13 +57,19 @@ fn cost(f: &Function, known: &Costs) -> Option<usize> {
         return None;
     }
     let mut ticks = 1; // this return
+    let mut masks = mask::Masks::default();
     for s in &b.steps {
-        ticks += total(s, known)?;
+        ticks += total(s, known, &masks)?;
+        masks.record(s, known);
         if ticks > INLINE_TICKS {
             return None;
         }
     }
-    Some(ticks)
+    let Term::Ret(values) = &b.term else {
+        return None;
+    };
+    let bits = values.first().map_or(u32::MAX, |v| masks.bits(v));
+    Some(Summary { ticks, bits })
 }
 
 // Track equality modulo eight for a pair of arbitrary inputs with the same
@@ -116,9 +124,10 @@ pub(super) fn emit(
     ret: &str,
     known: &mut Costs,
 ) -> Result<bool> {
-    let Some(ticks) = cost(f, known) else {
+    let Some(summary) = cost(f, known) else {
         return Ok(false);
     };
+    let ticks = summary.ticks;
     let id = &f.name;
     let body = &f.blocks[0];
     let Term::Ret(values) = &body.term else {
@@ -146,7 +155,7 @@ pub(super) fn emit(
         out.push_str(include_str!("periodic.in.rs"));
         writeln!(out, "lookup(v_{name}) }}").unwrap();
     }
-    known.insert(id.clone(), ticks);
+    known.insert(id.clone(), summary);
     Ok(true)
 }
 
@@ -196,7 +205,10 @@ mod tests {
                         *value = n.into();
                     }
                     assert_eq!(fold(s), expected, "{op} {x} {y}");
-                    assert_eq!(cost(&function, &empty), expected.map(|_| 2));
+                    assert_eq!(
+                        cost(&function, &empty).map(|v| v.ticks),
+                        expected.map(|_| 2)
+                    );
                 }
             }
         }
@@ -228,6 +240,11 @@ mod tests {
             ("wide", Some(7)),
             ("escape", Some(9)),
             ("upper", Some(8)),
+            ("lane", Some(3)),
+            ("pick", Some(8)),
+            ("packed", None),
+            ("bit", Some(7)),
+            ("stray", None),
         ];
         assert_eq!(expected.len(), kernel.module.decls.len());
         for ((name, ticks), decl) in expected.iter().zip(&kernel.module.decls) {
@@ -236,10 +253,11 @@ mod tests {
             if matches!(*name, "key" | "wide" | "escape" | "upper") {
                 assert_eq!(periodic(f).is_some(), matches!(*name, "key" | "wide"));
             }
-            assert_eq!(cost(f, &known), *ticks, "{name}");
+            let summary = cost(f, &known);
+            assert_eq!(summary.as_ref().map(|v| v.ticks), *ticks, "{name}");
             assert_eq!(native.contains(&format!("fn s_{name}(")), ticks.is_some());
-            if let Some(ticks) = *ticks {
-                known.insert(f.name.clone(), ticks);
+            if let Some(info) = summary {
+                known.insert(f.name.clone(), info);
             }
         }
         let block = native

@@ -51,6 +51,27 @@ For a one-word function that depends only on the low three input bits, the compi
 
 The [arithmetic kernel](tests/scalar.trame) and [native tests](../surface/src/scalar_test.rs) check nested calls, budget boundaries, partial stores, signed overflow, shift faults and low-bit specialization, including fallback for wide values. A separate replay compares 480 executions with the UM-S machine, including the first fault, completed ticks and stored data. The ordinary checked UM-S expansion, tracing and partial-loan paths are unchanged.
 
+## Packed words
+
+The whole-array lowering tracks a conservative mask of possibly set bits for
+each block-local value. Parameters and loads start with every bit possible.
+Constant shifts, AND, OR, XOR and conditional selection propagate masks.
+Only total straight-line helpers can supply a return mask to callers. When
+the mask fits in five bits, a conversion to an unsigned byte and the following
+word shift cannot trap. The native prefix still charges both operations.
+An unresolved count retains the checked conversion, shift and fault order.
+
+The inlining hint now counts the full transitive size at each call site.
+Repeated calls each consume the expansion allowance. This brings short
+address helpers into the caller alongside packed loads and stores. All access
+checks and effects retain their positions. The ordinary UM-S graph and
+partial-loan implementation stay unchanged.
+
+Run `node tools/verify.mjs --surface` on Windows. The sample tests include
+packed replacement and extraction at all byte offsets, failing addresses,
+partial fuel before and after the store, a five-bit union and a six-bit
+alternative that can still trap.
+
 ## Development status
 
 This temporary Rust bootstrap supplies signature checks and development execution. It does not prove contracts, optimization, exhaustive paths, progress, devices or final machine bytes. It has no publication authority. Test with `cargo test --locked --offline --manifest-path bootstrap/kernel/Cargo.toml --target-dir .trame-build/surface-kernel` and repeat with `--release`. See [the checked expansion tests](tests/expand.rs) for bounded reference replay.

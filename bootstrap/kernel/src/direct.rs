@@ -8,6 +8,7 @@ use trame_systems_ir_provisional::{Type, ir::*};
 #[rustfmt::skip]
 #[path = "../../native/lower/structure.rs"]
 mod structure;
+mod mask;
 mod scalar;
 mod window;
 
@@ -48,17 +49,47 @@ pub(super) fn emit(kernel: &Expansion) -> Result<String> {
     out.push_str(include_str!("flat.in.rs"));
     out.push('\n');
     let mut known = scalar::Costs::new();
+    let mut small = BTreeMap::new();
     for d in &kernel.module.decls {
         let Decl::Function(f) = d else {
             return Err("kernel declaration".into());
         };
-        emit_function(&mut out, f, &mut known)?;
+        let inline = inline_cost(f, &small);
+        emit_function(&mut out, f, &mut known, inline.is_some())?;
+        if let Some(size) = inline {
+            small.insert(f.name.clone(), size);
+        }
     }
     out.push_str("}\n");
     Ok(out)
 }
 
-fn emit_function(out: &mut String, f: &Function, known: &mut scalar::Costs) -> Result<()> {
+// Charge every nested call site, including repeated uses. This keeps small
+// packed reads and writes inline without duplicating an unbounded call tree.
+// This is an emission size hint only. It never affects the logical clock.
+fn inline_cost(f: &Function, small: &BTreeMap<String, usize>) -> Option<usize> {
+    if f.blocks.len() > 6 {
+        return None;
+    }
+    let mut size = f.blocks.len();
+    for step in f.blocks.iter().flat_map(|b| &b.steps) {
+        size += 1;
+        if let Op::Call(name) = &step.op {
+            size += small.get(name)?;
+        }
+        if size > 56 {
+            return None;
+        }
+    }
+    Some(size)
+}
+
+fn emit_function(
+    out: &mut String,
+    f: &Function,
+    known: &mut scalar::Costs,
+    inline: bool,
+) -> Result<()> {
     let id = &f.name;
     let ret = tuple(f.outputs.iter().map(|t| ty(t).into()));
     let mut params = String::new();
@@ -88,16 +119,8 @@ fn emit_function(out: &mut String, f: &Function, known: &mut scalar::Costs) -> R
     if scalar::emit(out, f, &params, &call, &ret, known)? {
         return Ok(());
     }
-    let size: usize = f.blocks.iter().map(|b| b.steps.len() + 1).sum();
     let guard = window::guard(f);
-    // Keep hot leaf functions close to their caller. A small function
-    // calling many wrappers can otherwise duplicate an entire call tree.
-    let leaf = !f
-        .blocks
-        .iter()
-        .flat_map(|b| &b.steps)
-        .any(|s| matches!(s.op, Op::Call(_)));
-    if guard.is_some() || (leaf && size <= 56 && f.blocks.len() <= 6) {
+    if guard.is_some() || inline {
         out.push_str("#[inline(always)]\n");
     }
     writeln!(
@@ -236,8 +259,11 @@ fn access(out: &mut String, seq: &[Step], pure: usize) -> Result<()> {
 fn steps(out: &mut String, seq: &[Step], known: &scalar::Costs) -> Result<usize> {
     let mut i = 0;
     let mut pure = 0;
+    let mut masks = mask::Masks::default();
     while i < seq.len() {
         let s = &seq[i];
+        let bounded = masks.bounded(s);
+        masks.record(s, known);
         if matches!(&s.op,Op::Cast(t) if t.width==128) {
             access(out, seq.get(i..i + 4).ok_or("short word access")?, pure)?;
             i += 4;
@@ -251,7 +277,8 @@ fn steps(out: &mut String, seq: &[Step], known: &scalar::Costs) -> Result<usize>
         let expr = match &s.op {
             Op::Call(name) => {
                 let lhs = tuple(s.out.iter().map(|(n, _)| format!("v_{n}")));
-                if let Some(cost) = known.get(name) {
+                if let Some(summary) = known.get(name) {
+                    let cost = summary.ticks;
                     // Bound speculative arithmetic across runs of calls.
                     // Never move it across a store, possible fault or edge.
                     if pure + cost + 1 > scalar::GROUP_TICKS {
@@ -282,6 +309,7 @@ fn steps(out: &mut String, seq: &[Step], known: &scalar::Costs) -> Result<usize>
                     x()
                 )
             }
+            Op::Cast(t) if t.width == 8 && bounded => format!("({} as u8)", x()),
             Op::Cast(t) if t.width == 8 => {
                 charged = true;
                 writeln!(out, "r.take({})?;", pure + 1).unwrap();
@@ -322,12 +350,11 @@ fn steps(out: &mut String, seq: &[Step], known: &scalar::Costs) -> Result<usize>
                     } else {
                         x().clone()
                     };
-                    if let Value::Int(_, n) = &s.args[1] {
-                        if *n >= 32.into() {
-                            return Err("invalid static shift".into());
-                        }
+                    if bounded {
                         let sym = if op == "shl" { "<<" } else { ">>" };
                         format!("({left} {sym} {}) as i32", y())
+                    } else if matches!(s.args[1], Value::Int(_, _)) {
+                        return Err("invalid static shift".into());
                     } else {
                         charged = true;
                         let method = if op == "shl" {

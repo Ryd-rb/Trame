@@ -143,14 +143,39 @@ fn periodic_calls_keep_low_bits_and_use_an_exact_fallback() {
     }
 }
 
+#[test]
+fn joined_bit_masks_and_an_overwide_arm() {
+    for x in INPUTS {
+        for n in (-64..128).chain(INPUTS) {
+            let shift = n & if x < 0 { 31 } else { 63 };
+            let expected = x
+                .checked_shr(shift as u32)
+                .map(|v| (v,))
+                .ok_or(Fault::Shift);
+            assert_eq!(flat::v_stray(&mut 100, x, n), expected);
+            let pos = (n & 7) | ((n >> 10) & 24);
+            assert_eq!(flat::v_bit(&mut 7, n), Ok((1 << pos,)));
+            assert_eq!(flat::v_bit(&mut 6, n), Err(Fault::Limit));
+        }
+    }
+}
+
 // Separately execute the checked expansion, one logical instruction at a
 // time. No scalar cost summary or direct emitter is used by this machine.
 #[test]
 fn short_budgets_replay_against_the_ums_machine() {
+    replay("write_then_divide", flat::v_write_then_divide, 23);
+    replay("packed", flat::v_packed, 37);
+}
+
+type Entry = fn(&mut u64, &mut [[u8; 4]], i32, i32, i32) -> Result<(i32,), Fault>;
+
+fn replay(entry: &str, run: Entry, limit: u64) {
     use std::collections::BTreeMap;
     use trame_systems_ir_provisional::{Module, machine::*};
     let expanded = trame_kernel::expand(include_bytes!("../../kernel/tests/scalar.trame")).unwrap();
-    let module = Module::decode(expanded.source.as_bytes()).unwrap();
+    let mut module = Module::decode(expanded.source.as_bytes()).unwrap();
+    module.entry = entry.into();
     let word = |x: i32| Data::integer("i32", x).unwrap();
     let ptr = Data::Ptr(Pointer {
         allocation: 1,
@@ -166,8 +191,8 @@ fn short_budgets_replay_against_the_ums_machine() {
         writes: vec![range],
     };
     for x in [i32::MIN, 0, 17, i32::MAX] {
-        for (index, divisor) in [(-1, 0), (1, 0), (0, 0), (0, -1), (0, 5)] {
-            for fuel in 0..=23 {
+        for (index, divisor) in [(-1, 0), (1, 0), (0, 0), (0, -1), (0, 5), (0, 2)] {
+            for fuel in 0..=limit {
                 let mut dst = [41i32.to_le_bytes()];
                 let regions =
                     BTreeMap::from([(1, Allocation::owned(dst[0].to_vec(), true, 4, 0).unwrap())]);
@@ -181,7 +206,7 @@ fn short_budgets_replay_against_the_ums_machine() {
                 )
                 .unwrap();
                 let mut left = fuel;
-                let direct = flat::v_write_then_divide(&mut left, &mut dst, x, index, divisor);
+                let direct = run(&mut left, &mut dst, x, index, divisor);
                 match m.run_isolated(fuel) {
                     Ok(()) => assert_eq!(m.result(0).unwrap(), [word(direct.unwrap().0)]),
                     Err(e) => {
