@@ -52,6 +52,7 @@ $standalone = @{
     'stdlib-trees' = @('stdlib/trees', 'CHECKS.md')
     'stdlib-numbers' = @('stdlib/numbers', 'CHECKS.md')
     'stdlib-hash' = @('stdlib/hash', 'CHECKS.md')
+    'hardware-lab' = @('benchmarks/hardware', 'evidence/rv64.trc')
     'native-bootstrap' = @('bootstrap/native', 'README.md')
     'compiler-rebuild' = @('bootstrap/rebuild', 'evidence/batch.trc')
     'compiler-recheck' = @('bootstrap/rebuild', 'evidence/check.trc')
@@ -142,6 +143,20 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             }
             git diff --exit-code --quiet $origin -- $cases
             if ($LASTEXITCODE -ne 0) { throw 'Numeric replay differs from retained evidence' }
+        }
+        if ($id -ceq 'hardware-lab') {
+            $requiredEvidence += @('Cargo.lock','Cargo.toml','README.md')
+            $sources = @('examples/split.trame','examples/split.contract.trc','tools/hardware-check.mjs',
+                'tools/rv-proof.mjs','tools/verify.mjs','implementation/wire','implementation/vm',
+                'progress/provisional/rv64i/select-02/work','progress/provisional/refinement/cuts-02/work')
+            foreach ($proof in $sources) {
+                git cat-file -e "${origin}:$proof"
+                if ($LASTEXITCODE -ne 0) { throw "Unretained hardware dependency $proof" }
+            }
+            git diff --exit-code --quiet $origin -- @sources
+            if ($LASTEXITCODE -ne 0) { throw 'Unretained hardware proof input' }
+            $other = git ls-files --others -- @sources
+            if ($LASTEXITCODE -ne 0 -or $other) { throw 'Untracked hardware dependency' }
         }
         if ($id -cin @('surface-kernel','surface-finite','surface-gpu','surface-player')) {
             $requiredEvidence += @('Cargo.lock','Cargo.toml')
@@ -486,6 +501,10 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 if (Test-Path -LiteralPath $folder) {
                     Assert-TrameDirectory $folder
                     $profileExtra = @()
+                    if ($id -ceq 'hardware-lab') {
+                        $profileExtra += @('libtrame_hardware_lab.d','libtrame_hardware_lab.rlib',
+                            'trame-hardware-lab.exe','trame-hardware-lab.d','trame_hardware_lab.pdb')
+                    }
                     if ($id -ceq 'compiler-portable') {
                         $profileExtra += @('libtrame_portable.d','libtrame_portable.rlib','trame-portable.exe','trame-portable.d','trame_portable.pdb')
                     }
