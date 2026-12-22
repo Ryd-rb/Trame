@@ -24,6 +24,10 @@ A typed recognizer identifies counted shifts over one or two word columns. The p
 
 Against the [direct branches run](results/structured/README.md), at size 512 the sorted-vector map comparison moved from 1,218.90 to 93.93 ns per operation, with Rust at 30.30. The corresponding set went from 629.48 to 77.98, with Rust at 24.67. Across all rows 32 Trame medians fell and 26 rose. These include unaffected algorithms. The geometric mean of old divided by new medians was 1.27. Logical ticks per round matched in all 58 rows and result digests matched across the 43 equal batch sizes. Rust had the lower paired median in every row.
 
+## Second CPU and toolchain
+
+[All 58 comparisons on the Ryzen 9 7945HX](results/7945hx/README.md) include six process runs, the original raw samples, two toolchains and cross-host replay. These rows are kept separate from the local measurements.
+
 ## What ran
 
 The collections are written in compact Trame. The [temporary native bootstrap](../../bootstrap/native/) lowers a validated subset of UM-S through checked Rust. Both sides run as native code in one optimized executable. The normal Trame path checks execution budgets, integer operations, shifts, buffer identities, alignment, access ranges and initialization. It counts logical steps. Full trace retention is off during timings. Source execution with the interpreter and step-by-step comparisons are separate tests. These figures do not isolate the cost of each guarantee.
