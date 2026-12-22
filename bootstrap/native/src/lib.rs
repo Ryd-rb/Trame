@@ -8,6 +8,10 @@ mod bytes;
 mod headers;
 #[cfg(trame_installed_frontend)]
 pub use headers::{Declaration, DeclarationKind, HeaderError, HeaderIndex, index_headers};
+#[cfg(trame_installed_frontend)]
+mod link;
+#[cfg(trame_installed_frontend)]
+pub use link::{LinkResult, LinkStorage, link_modules};
 mod shift;
 mod sift;
 mod trace;
@@ -445,6 +449,7 @@ pub enum ScanStage {
     Flow,
     Operations,
     Moves,
+    Statics,
 }
 
 #[cfg(trame_installed_frontend)]
@@ -525,6 +530,7 @@ fn run_scan<const TRACE: bool>(
         ScanStage::Flow => grammar::v_check_flow(&mut vm, source, n, work, words),
         ScanStage::Operations => grammar::v_check_ops(&mut vm, source, n, work, words),
         ScanStage::Moves => grammar::v_check_moves(&mut vm, source, n, work, words),
+        ScanStage::Statics => grammar::v_check_statics(&mut vm, source, n, work, words),
     };
     // Flush the completed prefix even if the guest stopped on a fault.
     let ticks = vm.ticks();

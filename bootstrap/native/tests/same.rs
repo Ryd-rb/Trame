@@ -369,12 +369,7 @@ fn header_reader_agrees_on_the_full_trace_and_discarded_scratch() {
 
 #[test]
 fn compact_frontend_reads_its_own_sources_and_libraries() {
-    use trame_bootstrap::{
-        BLOCKS, COMPILER, DECODE, FLOW, KEYS, LAYOUT, LEX, MOVES, OPS, SCANNER, SYMBOLS,
-    };
-    for src in [
-        COMPILER, SCANNER, LEX, DECODE, LAYOUT, KEYS, SYMBOLS, BLOCKS, FLOW, OPS, MOVES,
-    ] {
+    for &(_, src) in trame_bootstrap::CORE_MODULES {
         assert!(trame_wire::compact::parse(src).is_ok());
         compare_syntax(src);
         compare_headers(src);
@@ -477,7 +472,8 @@ fn compare_body_index(src: &[u8]) {
         }
     }
     let mut scratch = vec![0xc3; 8 * (129 + 2 * src.len()) + 1];
-    let actual = scan_module::<false>(ScanStage::Moves, src, &mut scratch, 1_000_000_000).unwrap();
+    let actual =
+        scan_module::<false>(ScanStage::Statics, src, &mut scratch, 1_000_000_000).unwrap();
     assert_eq!(scratch.last(), Some(&0xc3));
     assert_eq!(
         actual.status,
@@ -520,6 +516,7 @@ fn frontend_case(stage: ScanStage, raw: &[u8], expected: u8) {
         ScanStage::Flow => flow_model,
         ScanStage::Operations => ops_model,
         ScanStage::Moves => moves_model,
+        ScanStage::Statics => trame_bootstrap::statics_model,
         _ => unreachable!(),
     };
     let query = scan_module::<false>(stage, raw, &mut [], 250_000).unwrap();
@@ -582,7 +579,7 @@ fn frontend_case(stage: ScanStage, raw: &[u8], expected: u8) {
 fn body_stages_preserve_all_observations_and_failed_prefixes() {
     use ScanStage::*;
     let input=b"!s1 (name M entry f decls [[fn f [[task []]] [] c [[b [[x [task []]]] [[s [] [join] [x]]] [r ret []]]]]])";
-    for stage in [Blocks, Flow, Operations, Moves] {
+    for stage in [Blocks, Flow, Operations, Moves, Statics] {
         frontend_case(stage, input, 0)
     }
     frontend_case(
@@ -626,4 +623,71 @@ fn larger_spawn_join_respects_the_interpreter_bound() {
     );
     assert_eq!(work, direct);
     compare_body_index(source);
+}
+
+#[test]
+fn static_layout_trace_and_padding_failures() {
+    frontend_case(ScanStage::Statics,b"!s1 (name M entry f decls [[static g [record [[x u8] [y u16]]] '0100ff00'] [fn f [] [] c [[b [] [] [r ret []]]]]])",0);
+    frontend_case(ScanStage::Statics,b"!s1 (name M entry f decls [[static g [array '2' bool] '0102'] [fn f [] [] c [[b [] [] [r ret []]]]]])",55);
+}
+
+#[test]
+fn linker_matches_the_interpreter_even_on_partial_writes() {
+    let src = b"!s1 (name M entry f decls [[fn f [] [] c [[b [] [] [r ret []]]]]])";
+    let size = src.len() as u64;
+    let input = size.to_le_bytes();
+    for cap in [0, src.len() - 1, src.len()] {
+        let model = trame_bootstrap::linker_model(src, &[size], 512, cap, 250_000).unwrap();
+        let mut scratch = vec![0xa5; 4096 + 3];
+        let mut marks = vec![0xff; 513];
+        let mut output = vec![0xa5; cap];
+        let mut init = vec![0xff; cap.div_ceil(8)];
+        let full = link_modules::<true>(
+            src,
+            &input,
+            LinkStorage {
+                scratch: &mut scratch,
+                scratch_marks: &mut marks,
+                output: &mut output,
+                output_marks: &mut init,
+            },
+            250_000,
+        )
+        .unwrap();
+        compare_trace(full.ticks, &full.trace, &model);
+        let values = model.result(0).unwrap();
+        assert_eq!(
+            (full.status as u64, full.part, full.value),
+            (scalar(&values[0]), scalar(&values[1]), scalar(&values[2]))
+        );
+        assert_eq!(output, &model.allocation(4).unwrap().bytes()[..cap]);
+        assert_eq!(&scratch[..4096], model.allocation(3).unwrap().bytes());
+        assert_eq!(&scratch[4096..], &[0xa5; 3]);
+        for limit in [0, 1, full.ticks / 2, full.ticks - 1, full.ticks] {
+            let mut plain = vec![0xa5; cap];
+            let mut other = vec![0xa5; scratch.len()];
+            let fast = link_modules::<false>(
+                src,
+                &input,
+                LinkStorage {
+                    scratch: &mut other,
+                    scratch_marks: &mut marks,
+                    output: &mut plain,
+                    output_marks: &mut init,
+                },
+                limit,
+            );
+            if limit < full.ticks {
+                assert!(matches!(fast, Err(Fault::Limit)))
+            } else {
+                let got = fast.unwrap();
+                assert_eq!(
+                    (got.status, got.part, got.value, got.ticks),
+                    (full.status, full.part, full.value, full.ticks)
+                );
+                assert_eq!(other, scratch);
+                assert_eq!(output, plain);
+            }
+        }
+    }
 }

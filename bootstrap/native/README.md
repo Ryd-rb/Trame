@@ -96,3 +96,20 @@ store values, failed prefixes, exact and short grants, and both trace modes.
 The installed sources and library modules also run through flow and move
 checking. A larger spawn/join example exercises an explicit budget above
 the interpreter limit and fails closed at the lower limit in both machines.
+
+### Closed development linking
+
+The `Statics` stage checks the byte layout of every declared constant after
+the body passes. `link_modules` invokes the installed Trame linker on a
+batch partitioned by a separate little-endian length table. The caller
+provides distinct scratch and output loans, each with a packed readiness
+map of exactly one bit per byte rounded up. Scratch uses whole words. Both
+destinations start logically uninitialized. Successful output passes a
+readability check for exactly the reported prefix. Nonzero status and
+faults require discarding **both** destinations. The caller must still check
+the result against the complete original bytes and contracts.
+
+See the [stage definitions](../../progress/provisional/self-host/encoder-01/work/INTERFACE.md)
+for status and capacity conventions. Tests cover partial writes at fuel
+boundaries, missing and unused imports, long escaped identifiers, wrong
+contracts, services and independent parsing of the entire installed graph.
