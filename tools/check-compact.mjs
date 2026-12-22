@@ -17,6 +17,10 @@ export function checkProductFile(path,bytes){
   }else if(path.endsWith('.rs')){
     let source=decoder.decode(bytes);
     assert.doesNotMatch(source,/serde_json|json5?::|simd_json|application\/(?:[a-z0-9.+-]+\+)?json\b/i,'Legacy codec or media type: '+path);
+    if(/^implementation\/(?:author|critic|alignment|synthesis|adversary)\/(?:examples|src|tests\/support)\//.test(path)){
+      assert.doesNotMatch(source,/include_(?:bytes|str)!\(\s*"[^"]*02-um16\.md"/,
+        'The complete machine chapter contains public answers. Grant the installed compact semantics instead: '+path);
+    }
     // Historical rejection controls may read the frozen negative inputs.
     if(!/(?:\/tests\/|\/tests\.rs$)/.test(path)){
       if(path==='implementation/holdout/src/lib.rs'){

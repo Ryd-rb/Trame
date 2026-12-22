@@ -25,4 +25,11 @@ for(const [file,text] of [
   ['evidence.json','{}'],
   ['tests/negative.rs','include_bytes!("bad.json");']
 ])check(file,text);
+for(const role of ['author','critic','alignment','synthesis','adversary']){
+  for(const port of ['examples/support/mod.rs','src/agent.rs','tests/support/mod.rs']){
+    const file='implementation/'+role+'/'+port;
+    assert.throws(()=>checkProductFile(file,Buffer.from('include_bytes!("../../../design/spec/02-um16.md")')),/public answers/);
+    checkProductFile(file,Buffer.from('trame_profile::UM16'));
+  }
+}
 console.log('Compact inventory controls passed.');
