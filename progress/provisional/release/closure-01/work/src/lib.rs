@@ -4,6 +4,7 @@
 #![forbid(unsafe_code)]
 
 mod directory;
+pub mod invocation;
 pub mod result;
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use std::collections::{BTreeMap, BTreeSet};

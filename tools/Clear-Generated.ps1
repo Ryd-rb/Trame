@@ -40,7 +40,7 @@ $standalone = @{
     'corpus-01' = @('progress/provisional/adversary/corpus-01', 'checkpoint-0001.json')
     'module-01' = @('progress/provisional/wasm/module-01', 'checkpoint-0001.json')
     'intent-01' = @('progress/provisional/alignment/intent-01', 'checkpoint-0001.json')
-    'closure-01' = @('progress/provisional/release/closure-01', 'checkpoint-0002.json')
+    'closure-01' = @('progress/provisional/release/closure-01', 'checkpoint-0003.json')
 }
 foreach ($id in ($Task | Sort-Object -Unique)) {
     if ($id -cnotmatch '^[a-z0-9][a-z0-9-]{0,62}$') { throw 'Invalid task name' }
@@ -146,6 +146,14 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             Assert-TrameDirectory $build
             $expected = @('debug','release','tmp','.rustc_info.json','CACHEDIR.TAG')
             if ($build -eq $target) { $expected += $nested }
+            if ($RejectedReview -and $name -ceq 'review-alignment-80-sol-alignment-review' -and $build -eq $target) {
+                $probe = Join-Path $build 'review-probe.rs'
+                if ($report.reproduction.source_path -cne 'build/review-probe.rs' -or
+                    [IO.File]::ReadAllText($probe) -cne $report.reproduction.source) {
+                    throw "Retain unarchived review probe $probe"
+                }
+                $expected += 'review-probe.rs'
+            }
             if ($id -ceq 'direct-01') { $expected += 'adapter-tests' }
             if ($build -eq $target -and $id -ceq 'exchange') { $expected += @('checker','runs') }
             Assert-TrameChildren $build $expected
