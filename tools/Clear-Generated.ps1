@@ -39,6 +39,7 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'cuts-02' = @('progress/provisional/refinement/cuts-02', 'checkpoint-0001.json')
     'select-02' = @('progress/provisional/rv64i/select-02', 'checkpoint-0001.json')
     'lab-avl' = @('stdlib/avl', 'lab/Cargo.lock')
     'events-02' = @('progress/provisional/web-events/events-02', 'checkpoint-0001.json')
@@ -431,7 +432,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                     if ($id -cin @('select-01','select-02')) {
                         $profileExtra += @('libtrame_rv64i.d','libtrame_rv64i.rlib','trame-rv64i.exe','trame-rv64i.d','trame_rv64i.pdb')
                     }
-                    if ($id -ceq 'cuts-01') {
+                    if ($id -cin @('cuts-01','cuts-02')) {
                         $profileExtra += @('libtrame_refinement.d','libtrame_refinement.rlib','trame-refinement.exe','trame-refinement.d','trame_refinement.pdb')
                     }
                     Assert-TrameChildren $folder ($profileExtra + @('.fingerprint','build','deps','examples','incremental',
