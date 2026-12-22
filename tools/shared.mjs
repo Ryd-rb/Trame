@@ -6,7 +6,7 @@ import {lstatSync, readFileSync, readdirSync} from 'node:fs';
 import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const allowed = new Set(['jobs','process','data']);
+const allowed = new Set(['jobs','process','data','checker-data']);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const hash = data => createHash('sha256').update(data).digest('hex');
 

@@ -39,6 +39,7 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'checker-data' = @('implementation/checker-data', 'evidence.json')
     'data' = @('implementation/data', 'evidence.json')
     'transfers-01' = @('progress/provisional/tasks/transfers-01', 'checkpoint-0001.json')
     'events-01' = @('progress/provisional/web-events/events-01', 'checkpoint-0001.json')
@@ -119,7 +120,33 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         }
         $target = $path
         if ($name -eq $review) {
-            Assert-TrameChildren $path @('design','implementation','build')
+            $reviewExtras = @()
+            $extraReviewFiles = @{
+                'review-checker-core-108-sol-cc-review' = @('review-harness/Cargo.lock','review-harness/Cargo.toml','review-harness/src/lib.rs','review-identity.mjs','review-vectors.mjs')
+            }
+            if ($extraReviewFiles.ContainsKey($name)) {
+                $archive = "progress/reviews/$id-$($record.submission)-probes"
+                $probes = $extraReviewFiles[$name]
+                $reviewExtras = @($probes | ForEach-Object { $_.Split('/')[0] } | Sort-Object -Unique)
+                foreach ($probe in $probes) {
+                    $stored = "$archive/$probe"
+                    git cat-file -e "${origin}:$stored"
+                    if ($LASTEXITCODE -ne 0) { throw "No remote probe evidence $stored" }
+                    git diff --exit-code --quiet $origin -- $stored
+                    if ($LASTEXITCODE -ne 0) { throw "Probe archive not retained $stored" }
+                    if ((Get-FileHash -LiteralPath (Join-Path $path $probe)).Hash -cne (Get-FileHash -LiteralPath $stored).Hash) {
+                        throw "Unretained probe $probe"
+                    }
+                }
+                foreach ($entry in $items) {
+                    $rel = [IO.Path]::GetRelativePath($path,$entry.FullName).Replace('\','/')
+                    if ($rel.Split('/')[0] -cnotin $reviewExtras) { continue }
+                    if ($entry.PSIsContainer) {
+                        if (-not ($probes | Where-Object { $_.StartsWith("$rel/", [StringComparison]::Ordinal) })) { throw "Unknown probe directory $rel" }
+                    } elseif ($rel -cnotin $probes) { throw "Unknown probe file $rel" }
+                }
+            }
+            Assert-TrameChildren $path ($reviewExtras + @('design','implementation','build'))
             $target = Join-Path $path 'build'
             foreach ($part in @('design','implementation')) {
                 $partPath = Join-Path $path $part
@@ -229,6 +256,9 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                     if ($id -cin @('adversary','release')) { $profileExtra += @('libtrame_adversary.d','libtrame_adversary.rlib') }
                     if ($id -ceq 'select-01') {
                         $profileExtra += @('libtrame_rv64i.d','libtrame_rv64i.rlib','trame-rv64i.exe','trame-rv64i.d','trame_rv64i.pdb')
+                    }
+                    if ($id -ceq 'cuts-01') {
+                        $profileExtra += @('libtrame_refinement.d','libtrame_refinement.rlib','trame-refinement.exe','trame-refinement.d','trame_refinement.pdb')
                     }
                     Assert-TrameChildren $folder ($profileExtra + @('.fingerprint','build','deps','examples','incremental',
                         '.cargo-artifact-lock','.cargo-build-lock','.cargo-lock','trame-inventory.exe',
