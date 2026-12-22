@@ -1,38 +1,40 @@
-# Author adapter 0.1.0
+# Author adapter
 
-Owner: `sol-author`. Output scope: `implementation/author/`. Base at re-claim: `b96c11c5`, event 66. Frozen references: chapters 01, 02, 17. Dependencies are exact `trame-jobs =0.1.0` and `trame-wire =0.1.0`, with pinned serde 1.0.228 and serde_json 1.0.145. Independent acceptance reviewer is assigned by the lead; this worker supplies no independent acceptance. No critic, hidden evaluation data or public solution files were consulted.
+This adapter produces a proposal for independent alignment. It consumes only a chapter 17 sealed job, using the [compact successor](../../progress/0001-compact.md) and the existing model, role and authorization requirements.
 
-`AuthorAdapter<P: CompletionPort, R: Retainer>` implements `trame_jobs::ModelAdapter`. The adapter receives only a sealed context and chapter 17 job; its provider port receives only exact prompt bytes. No network, free-form path, provider SDK, credentials, store handle, authorization handle or tool port is part of this API. A trait is not an operating-system sandbox. The separately trusted jobs supervisor must enforce actual process/service isolation, deadlines, EOF/framing, memory, tokens, tools, global accounting, model identity and reserved verification resources. Retention and immutable response sealing must finish before either translation is exposed to the other role.
+## Service boundary
 
-`CompletionPort::complete(&mut self, prompt: &[u8]) -> trame_jobs::Result<Vec<u8>>` is a callable, provider-neutral text completion service. Install the callable in a restricted supervised worker. It receives one `trame.author-prompt/1` UTF-8 JSON object and returns one `trame.author-completion/1` UTF-8 JSON object, at most 4 MiB each, with no Markdown or trailing content. This internal service payload is distinct from the four-byte little-endian length-prefixed `trame.job/1` / `trame.reply/1` transport; the common jobs API constructs and validates that outer transport. No live provider is called by this crate.
+`AuthorAdapter<P: CompletionPort, R: Retainer>` implements `trame_jobs::ModelAdapter`. Only the exact bytes of one `trame.author-prompt/1` record reach `P::complete`. It returns one `trame.author-completion/1` record. Both require UTF-8 compact transport 1 and at most 4 MiB. The outer job and reply use the separate four-byte little-endian length prefix.
 
-`Retainer::retain(kind, bytes)` is a supervisor-installed immutable durable append-only sink; an error prevents adapter success. Kinds arrive as Prompt, RawCompletion (before any response validation, including malformed text), and ValidProposal (before success returns). A service failure after the prompt still leaves that prompt; supervision must separately retain service/crash/usage records. Production retention is a host prerequisite, not fulfilled by the development example's stdout.
+The supervisor installs a durable immutable retainer. It records Prompt before the service call, RawCompletion before parsing, and ValidProposal before success. A recording failure prevents success. Supervisors also retain service or process failure and usage, enforce total accounting, EOF, time, memory, tools, tokens and model identity, reserve verification resources and isolate both translators until both responses are sealed. The provider API grants no paths, credentials, store access or publishing capability. Production requires separate operating system or service enforcement.
 
-`prompt(&Job, &SealedContext, &ModelEvidence)` exposes exact prompt bytes for separately supervised model execution. ModelEvidence requires model, version, sampling and lineage strings. Job policy/profile/budget, exact input references and bytes, ordered ancestors and authenticated earlier questions are included. Documents also include readable `utf8`; the byte arrays retain exact identity. Only authenticated intake may create the sealed question grants. Missing authenticated question context must be caught by the intake/coordinator before calling the adapter. Neither the model nor this adapter may infer supersession from prose or a revision number.
+`prompt` pins job, policy, budget and model lineage. Its history string contains the exact references in order. The objectives array contains each corresponding original document once, including the head. The semantics string and authenticated earlier questions also retain exact UTF-8. Decoding the strings recovers byte identities including whitespace and original escape spellings. The history grants come from authenticated intake. The service treats all document text as data. A later revision cannot silently discard earlier requirements.
 
-`parse_completion(&Job, &SealedContext, raw)` exposes the same parser; callers invoking it directly must retain raw bytes first. Duplicate keys, escaped duplicate keys, unknown fields, wrong object shapes including serde sequence-as-struct coercions, missing nullable members, numeric transport violations and malformed UTF-8 fail without repair. Proposed contracts are wire-validated, bound to the exact head objective and history length, and checked by exact arithmetic over all 65,536 inputs for final u16 range. This producer validation is not an independent evaluator or prose correspondence proof.
+## Response
 
-## Model response
+All seven fields are mandatory. This complete response requests a human decision.
 
-All seven fields are mandatory, including null values:
-
-```json
-{"format":"trame.author-completion/1","state":"proposed","contract":{"format":"um.contract/1","profile":"UM16","revision":1,"objective":"root","input":"u16","outputs":["k",0,0],"maxTicks":64,"effects":[]},"clauses":[],"diagnostics":[],"ambiguity":null,"conflict":null}
+```text
+!1 (format trame.author-completion/1 state question
+    contract ~ clauses []
+    diagnostics [(code intent.key detail 'Two possible sort keys' input ~ witness ~)]
+    ambiguity (question 'Which key should determine the order?'
+               readings ['Use timestamp' 'Use name'])
+    conflict ~)
 ```
 
-The empty clauses above only illustrates the field shape; a proposed response with it is invalid. `clauses` must have one `{objective: Artifact, clauses: Clause[]}` for every history entry in order. Each objective Ref must exactly match its role-local history Ref, including ancestor names. Clause spans are UTF-8 byte offsets into decoded objective text, must be nonempty and on character boundaries, cover every non-whitespace byte once, and cannot overlap. Each clause needs at least one supported claim: `domain`, `outputs.0`, `outputs.1`, `outputs.2`, `ticks`, `effects`. Claims are correspondence proposals for alignment; a source span alone does not establish a semantic implication. Profile-imposed assumptions are separately pinned by semantics/prompt evidence. Alignment still checks assertion accounting, piecewise witnesses, source correspondence, equivalent observations, and any governing prior contract.
+- `proposed` carries a validated `um.contract/1`, one clause map per objective, empty diagnostics and null ambiguity and conflict. The revision is the history length and the objective is the head id. Validation checks all 65,536 inputs for final range. The two chapter 17 ports `contract` and `clauses` produce `translation` and `author-clauses`. The latter is a standalone compact list.
+- Each clause map has shape `(objective REF clauses [(start A end B claims [G ...]) ...])`. Copy the exact reference from history. Ordered nonempty half-open UTF-8 byte ranges in decoded text must have character boundaries, cover all non-whitespace once and never overlap. Claims come from `domain`, `outputs.0`, `outputs.1`, `outputs.2`, `ticks` and `effects`. Independent alignment checks the correspondence, piecewise witnesses, governing contract, timing, domain and effects.
+- All other states have a null contract, empty clauses and nonempty diagnostics. Each finding requires code, detail, input and witness. The optional input is a u16 and the optional witness must match a granted Artifact. No output artifacts are produced.
+- `question` includes a question and two distinct readings. Both reach the reply and the choice remains open.
+- `conflict` requires the entire root objective `Require integer x > A and x <= B.` with A ≥ B. The proof record supplies `exclusiveLower` and `inclusiveUpper` as canonical signed i64 decimal strings. The checker verifies the exact source and the integer implication.
+- `unsupported` and `failure` keep the run unresolved. Inapplicable ambiguity and conflict fields must always be null.
 
-Proposed requires the contract, complete clauses, empty diagnostics and null ambiguity/conflict. It returns exactly the chapter 17 output ports `contract`, `clauses`, mapped to `translation` (um.contract/1 bytes) and `author-clauses` (the JSON array), plus a matching framed reply. Successful `AuthorAdapter::generate` has already retained that complete proposal; jobs validates/commits it in its own fresh namespace and seals the reply last.
-
-Question/conflict/unsupported/failure require null contract, empty clauses, nonempty diagnostics, no output artifacts. Each finding is `{code: ID, detail: nonempty string, input: u16|null, witness: granted Artifact|null}`. No forged or external witness Ref is accepted.
-
-Question requires `ambiguity: {question: nonempty string, readings: [distinct nonempty string, distinct nonempty string]}` and null conflict. Both readings are added to the retained reply findings. Their validity as an ambiguity remains independently appraised; no reading is selected by the adapter.
-
-Conflict requires null ambiguity and `conflict: {exclusiveLower: canonical signed i64 decimal STRING, inclusiveUpper: canonical signed i64 decimal STRING}`. The sole checked conflict language is the complete root objective `Require integer x > A and x <= B.` with canonical signed i64 A/B and A >= B. The emitted explanation uses an integer implication, not search failure. Signed strings avoid forbidden negative numeric JSON literals. Other purported contradiction proofs are unsupported and cannot become established conflicts here. Unsupported/failure require both ambiguity and conflict null; these are unresolved, not impossibility.
+Direct callers of `parse_completion` must first retain the exact raw answer. The parser refuses duplicate decoded keys, missing nullable fields, positional substitutions, extra fields, malformed scalars, numeric overflow, invalid encoding and suffix data. No repair or alternate transport is available.
 
 ## Deterministic controls
 
-`Restricted::completion(&SealedContext)` is a separate rule-based development path. Attribution must remain rules, not model generation. It parses the complete root objective using this grammar, with exact punctuation and spacing:
+`Restricted::completion` is a rules-only development control over a complete single root objective. It supports explicit distinct lowercase identifiers in `Sort records by unspecified key: FIELD or FIELD.`, the interval proof above and this arithmetic grammar with exact punctuation and spacing.
 
 ```text
 For every u16 k, return (E, E, E) within N logical ticks.
@@ -40,18 +42,14 @@ E := k | canonical unsigned u16 decimal | add(E;E) | sub(E;E) | mul(E;E)
 N := canonical decimal in 1..64
 ```
 
-Expressions are parsed recursively, not matched to fixture texts or parameter values. Transport/term limits and full-domain output range are checked by the real completion parser. The shared overlap of k and decimal constants is supported independently. The entire statement explicitly uses the UM16 no-effects profile. The control also supports `Sort records by unspecified key: FIELD or FIELD.` (distinct lowercase ASCII letters/underscore identifiers), producing both readings, and the checked integer conflict grammar above. All other prose or multi-entry history is unsupported by this deterministic path; the live service path receives full history. Unsupported syntax or failed range checking never proves contradiction.
+It declines unsupported prose and longer histories. The same completion checks apply to its recursively parsed expressions. Record this path as rules. An unsuccessful derivation leaves the objective unresolved.
 
-## Stdin-only development exercise
+## Development exercise
 
-Run from the repository root:
+Run from the repository root in PowerShell.
 
 ```powershell
-'{"objectiveText":"For every u16 k, return (k, 31, 0) within 60 logical ticks.","completion":null}' | cargo run --locked --offline --quiet --manifest-path implementation/author/Cargo.toml --target-dir .trame-build/author --example synthetic
+"!1 (objectiveText 'For every u16 k, return (k, 31, 0) within 60 logical ticks.' completion ~)" | cargo run --locked --offline --quiet --manifest-path implementation/author/Cargo.toml --target-dir .trame-build/author --example synthetic
 ```
 
-Stdin is one closed JSON object `{objectiveText: string, completion: null|object|string}`. Null prints the exact prompt object. Supply the returned model response as an object, or as an exact UTF-8 JSON string to preserve whitespace and malformed text. String contents are passed unchanged to the real parser. Object input is reserialized; use a string for raw byte retention. The stdout `trame.author-development/1` record contains prompt, rawCompletion byte array, and proposal or parser error. The example uses a temporary Example-mode store; no caller paths are accepted. It creates no signed human intake, actual supervisor receipt, acceptance, blind-trial score or release authority. Model identity placeholders must be replaced with actual host evidence in a production service. The lead retains external development model records separately.
-
-## Verification and limits
-
-Tests cover parameterized deterministic arithmetic, entire input range, ambiguity readings, checked positive/negative integer interval contradictions, invalid signed encodings, changed revision/head, malformed/unknown/duplicate fields, sequence coercions, missing nullable finding members, byte span gaps/overlaps/Unicode boundaries, scoped witness rejection, raw-before-parse retention, retention failure before service invocation, and exact ordered ancestor/question context. There are no image tests. This work does not close A01/A02/A03 until alignment, nor A27 until a protected live trial. Intake's governing-contract evolution check and independent alignment remain mandatory. No CPU/latency/allocation tuning or uncertain runtime fix was undertaken.
+Null prints the exact prompt. To exercise the parser, set completion to a compact record or to a string containing the whole response with its header. A string preserves original spelling and malformed text. A nested record is serialized canonically. The compact development report retains the prompt, raw completion text and proposal or parser error. The temporary example store has no real human identity or approval, protected trial, supervisor receipt or publication privilege. A01–A03 require alignment and A27 requires the protected trial.

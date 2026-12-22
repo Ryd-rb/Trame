@@ -1,7 +1,7 @@
-use serde_json::{Value, json};
 use trame_author::*;
 use trame_jobs::*;
 use trame_platform::{Broker, Mode, Role as StoreRole};
+use trame_wire::compact::{Value, value};
 
 fn fixture(text: &str) -> (Parsed<Job>, SealedContext) {
     let dir = tempfile::tempdir().unwrap();
@@ -9,12 +9,12 @@ fn fixture(text: &str) -> (Parsed<Job>, SealedContext) {
     let run = broker
         .reserve("author-dev", "dev-only", Mode::Ordinary, 1)
         .unwrap();
-    let raw = serde_json::to_vec(
-        &json!({"format":"um.objective/1","id":"root","parent":null,"origin":"human","text":text}),
+    let raw = trame_wire::compact::to_vec(
+        &value!({"format":"um.objective/1","id":"root","parent":null,"origin":"human","text":text}),
     )
     .unwrap();
     let objective = Artifact::from_bytes("objective", &raw).unwrap();
-    let hist = serde_json::to_vec(&vec![objective]).unwrap();
+    let hist = trame_wire::compact::to_vec(&vec![objective]).unwrap();
     let mut refs = vec![];
     for (name, bytes, role) in [
         ("objective", raw, StoreRole::Intake),
@@ -60,11 +60,11 @@ fn fixture(text: &str) -> (Parsed<Job>, SealedContext) {
         },
     };
     let ctx = SealedContext::new(&j, run.snapshot(&refs).unwrap(), &[]).unwrap();
-    let parsed = parse_job(&frame(&serde_json::to_vec(&j).unwrap()).unwrap()).unwrap();
+    let parsed = parse_job(&frame(&trame_wire::compact::to_vec(&j).unwrap()).unwrap()).unwrap();
     (parsed, ctx)
 }
 fn completion(ctx: &SealedContext) -> Value {
-    serde_json::from_slice(&Restricted::completion(ctx).unwrap()).unwrap()
+    trame_wire::compact::from_slice(&Restricted::completion(ctx).unwrap()).unwrap()
 }
 
 #[test]
@@ -116,8 +116,10 @@ fn interval_conflicts_are_checked_and_bound_to_words() {
             State::Conflict
         );
         let mut v = completion(&c);
-        v["conflict"]["inclusiveUpper"] = json!((a + 1).to_string());
-        assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+        v["conflict"]["inclusiveUpper"] = value!((a + 1).to_string());
+        assert!(
+            parse_completion(j.record(), &c, &trame_wire::compact::to_vec(&v).unwrap()).is_err()
+        );
     }
 }
 #[test]
@@ -136,13 +138,15 @@ fn unsupported_is_unresolved_never_impossibility() {
 fn rejects_weakened_revision_range_and_wrong_identity() {
     let (j, c) = fixture("For every u16 k, return (k, 0, 0) within 60 logical ticks.");
     for (field, val) in [
-        ("revision", json!(2)),
-        ("objective", json!("other")),
-        ("outputs", json!([["add", "k", 1], 0, 0])),
+        ("revision", value!(2)),
+        ("objective", value!("other")),
+        ("outputs", value!([["add", "k", 1], 0, 0])),
     ] {
         let mut v = completion(&c);
         v["contract"][field] = val;
-        assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+        assert!(
+            parse_completion(j.record(), &c, &trame_wire::compact::to_vec(&v).unwrap()).is_err()
+        );
     }
 }
 #[test]
@@ -151,15 +155,17 @@ fn rejects_gaps_overlap_wrong_refs_unknown_claims() {
     for mode in 0..4 {
         let mut v = completion(&c);
         match mode {
-            0 => v["clauses"][0]["clauses"][0]["start"] = json!(1),
+            0 => v["clauses"][0]["clauses"][0]["start"] = value!(1),
             1 => {
                 let x = v["clauses"][0]["clauses"][0].clone();
                 v["clauses"][0]["clauses"].as_array_mut().unwrap().push(x);
             }
-            2 => v["clauses"][0]["objective"]["name"] = json!("other"),
-            _ => v["clauses"][0]["clauses"][0]["claims"] = json!(["ignore.original"]),
+            2 => v["clauses"][0]["objective"]["name"] = value!("other"),
+            _ => v["clauses"][0]["clauses"][0]["claims"] = value!(["ignore.original"]),
         }
-        assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+        assert!(
+            parse_completion(j.record(), &c, &trame_wire::compact::to_vec(&v).unwrap()).is_err()
+        );
     }
 }
 #[test]
@@ -167,24 +173,30 @@ fn rejects_utf8_split_and_uncovered_unicode() {
     let (j, c) = fixture("é behavior");
     let (_, other) = fixture("For every u16 k, return (k, 0, 0) within 60 logical ticks.");
     let mut v = completion(&other);
-    v["clauses"][0]["objective"] = serde_json::to_value(c.reference("objective").unwrap()).unwrap();
-    v["clauses"][0]["clauses"][0]["end"] = json!(1);
-    assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+    v["clauses"][0]["objective"] =
+        trame_wire::compact::to_value(c.reference("objective").unwrap()).unwrap();
+    v["clauses"][0]["clauses"][0]["end"] = value!(1);
+    assert!(parse_completion(j.record(), &c, &trame_wire::compact::to_vec(&v).unwrap()).is_err());
 }
 #[test]
 fn malformed_answers_are_not_repaired() {
     let (j, c) = fixture("Sort the records.");
     let good = Restricted::completion(&c).unwrap();
     for raw in [
-        b"{\"format\":1,\"format\":2}".to_vec(),
+        br#"{"format":"trame.author-completion/1","state":"unsupported","contract":null,"clauses":[],"diagnostics":[{"code":"x","detail":"unknown","input":null,"witness":null}],"ambiguity":null,"conflict":null}"#.to_vec(),
+        b"!1 (format 1 format 2)".to_vec(),
+        br"!1 (format 1 '\u{66}ormat' 2)".to_vec(),
+        b"!1 () ()".to_vec(),
+        b"!1 (\xff)".to_vec(),
+        b"!1 (a 18446744073709551616)".to_vec(),
         [good.as_slice(), b" trailing"].concat(),
         b"{}".to_vec(),
     ] {
         assert!(parse_completion(j.record(), &c, &raw).is_err());
     }
     let mut v = completion(&c);
-    v["secret"] = json!("extra");
-    assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+    v["secret"] = value!("extra");
+    assert!(parse_completion(j.record(), &c, &trame_wire::compact::to_vec(&v).unwrap()).is_err());
 }
 
 #[test]
@@ -203,29 +215,37 @@ fn rejects_sequence_structs_and_missing_nullable_members() {
                     .remove("witness");
             }
             2 => {
-                v["ambiguity"] = json!(["Which?", ["name", "timestamp"]]);
+                v["ambiguity"] = value!(["Which?", ["name", "timestamp"]]);
             }
             _ => {
-                v["diagnostics"][0] = json!(["code", "detail", null, null]);
+                v["diagnostics"][0] = value!(["code", "detail", null, null]);
             }
         }
-        assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+        assert!(
+            parse_completion(j.record(), &c, &trame_wire::compact::to_vec(&v).unwrap()).is_err()
+        );
     }
 }
 
 #[test]
 fn signed_bounds_are_canonical_strings() {
     let (j, c) = fixture("Require integer x > -1 and x <= -2.");
+    let good = String::from_utf8(Restricted::completion(&c).unwrap()).unwrap();
+    let bare = good.replacen("exclusiveLower '-1'", "exclusiveLower -1", 1);
+    assert_ne!(bare, good);
+    assert!(parse_completion(j.record(), &c, bare.as_bytes()).is_err());
     for val in [
-        json!(-1),
-        json!("-01"),
-        json!("+1"),
-        json!("-0"),
-        json!("9223372036854775808"),
+        value!(1),
+        value!("-01"),
+        value!("+1"),
+        value!("-0"),
+        value!("9223372036854775808"),
     ] {
         let mut v = completion(&c);
         v["conflict"]["exclusiveLower"] = val;
-        assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+        assert!(
+            parse_completion(j.record(), &c, &trame_wire::compact::to_vec(&v).unwrap()).is_err()
+        );
     }
 }
 
@@ -235,15 +255,17 @@ fn all_nondiagnostic_states_enforce_exact_disposition() {
     for mode in 0..4 {
         let mut v = completion(&c);
         match mode {
-            0 => v["ambiguity"]["readings"] = json!(["same", "same"]),
-            1 => v["diagnostics"] = json!([]),
-            2 => v["contract"] = json!({}),
+            0 => v["ambiguity"]["readings"] = value!(["same", "same"]),
+            1 => v["diagnostics"] = value!([]),
+            2 => v["contract"] = value!({}),
             _ => {
                 v["diagnostics"][0]["witness"] =
-                    json!({"name":"private","bytes":0,"sha256":"0".repeat(64)})
+                    value!({"name":"private","bytes":0,"sha256":"0".repeat(64)})
             }
         }
-        assert!(parse_completion(j.record(), &c, &serde_json::to_vec(&v).unwrap()).is_err());
+        assert!(
+            parse_completion(j.record(), &c, &trame_wire::compact::to_vec(&v).unwrap()).is_err()
+        );
     }
 }
 
@@ -287,12 +309,12 @@ fn earlier_questions_and_every_ancestor_are_retained() {
         .unwrap();
     let head_text = "Retain the timing requirement.";
     let ancestor = base.input("objective").unwrap().to_vec();
-    let current=serde_json::to_vec(&json!({"format":"um.objective/1","id":"next","parent":"root","origin":"human","text":head_text})).unwrap();
+    let current=trame_wire::compact::to_vec(&value!({"format":"um.objective/1","id":"next","parent":"root","origin":"human","text":head_text})).unwrap();
     let ancestors = vec![
         Artifact::from_bytes("objective.0", &ancestor).unwrap(),
         Artifact::from_bytes("objective", &current).unwrap(),
     ];
-    let bytes = serde_json::to_vec(&ancestors).unwrap();
+    let bytes = trame_wire::compact::to_vec(&ancestors).unwrap();
     let mut refs = vec![];
     for (name, data, role) in [
         ("objective.0", ancestor, StoreRole::Intake),
@@ -305,7 +327,7 @@ fn earlier_questions_and_every_ancestor_are_retained() {
         ),
         (
             "clarification.1",
-            br#"{"question":"Keep the prior deadline?"}"#.to_vec(),
+            b"!1 (question 'Keep the prior deadline?')".to_vec(),
             StoreRole::Intake,
         ),
     ] {
@@ -348,19 +370,43 @@ fn earlier_questions_and_every_ancestor_are_retained() {
     )
     .unwrap();
     let p = String::from_utf8(p).unwrap();
-    assert!(p.contains("Keep the prior deadline?"));
-    answer["contract"]["objective"] = json!("next");
-    answer["contract"]["revision"] = json!(2);
-    answer["clauses"][0]["objective"] = serde_json::to_value(&ancestors[0]).unwrap();
+    assert!(p.starts_with("!1 ("));
+    assert_eq!(p.matches("Keep the prior deadline?").count(), 1);
+    assert_eq!(p.matches(head_text).count(), 1);
+    let doc: Value = trame_wire::compact::from_slice(p.as_bytes()).unwrap();
+    assert_eq!(doc["format"], "trame.author-prompt/1");
+    assert_eq!(
+        doc["history"].as_str().unwrap().as_bytes(),
+        ctx.input("history").unwrap()
+    );
+    assert_eq!(
+        doc["semantics"].as_str().unwrap().as_bytes(),
+        ctx.input("semantics").unwrap()
+    );
+    assert_eq!(
+        doc["questions"][0]["utf8"].as_str().unwrap().as_bytes(),
+        ctx.related(ctx.questions().next().unwrap()).unwrap()
+    );
+    assert_eq!(doc["objectives"].as_array().unwrap().len(), ancestors.len());
+    for (i, r) in ancestors.iter().enumerate() {
+        assert_eq!(
+            doc["objectives"][i].as_str().unwrap().as_bytes(),
+            ctx.related(r).unwrap()
+        );
+    }
+    answer["contract"]["objective"] = value!("next");
+    answer["contract"]["revision"] = value!(2);
+    answer["clauses"][0]["objective"] = trame_wire::compact::to_value(&ancestors[0]).unwrap();
     let mut second = answer["clauses"][0].clone();
-    second["objective"] = serde_json::to_value(&ancestors[1]).unwrap();
-    second["clauses"][0]["end"] = json!(head_text.len());
+    second["objective"] = trame_wire::compact::to_value(&ancestors[1]).unwrap();
+    second["clauses"][0]["end"] = value!(head_text.len());
     answer["clauses"].as_array_mut().unwrap().push(second);
-    assert!(parse_completion(&job, &ctx, &serde_json::to_vec(&answer).unwrap()).is_ok());
+    assert!(parse_completion(&job, &ctx, &trame_wire::compact::to_vec(&answer).unwrap()).is_ok());
     answer["clauses"].as_array_mut().unwrap().remove(0);
-    assert!(parse_completion(&job, &ctx, &serde_json::to_vec(&answer).unwrap()).is_err());
-    let control: Value = serde_json::from_slice(&Restricted::completion(&ctx).unwrap()).unwrap();
-    assert_eq!(control["state"], json!("unsupported"));
+    assert!(parse_completion(&job, &ctx, &trame_wire::compact::to_vec(&answer).unwrap()).is_err());
+    let control: Value =
+        trame_wire::compact::from_slice(&Restricted::completion(&ctx).unwrap()).unwrap();
+    assert_eq!(control["state"], value!("unsupported"));
 }
 struct Port(Vec<u8>);
 impl CompletionPort for Port {
@@ -399,4 +445,30 @@ fn preserves_raw_before_validation_and_proposals_before_return() {
         assert_eq!(retained.0[1], (RecordKind::RawCompletion, raw));
         assert_eq!(retained.0.len(), if valid { 3 } else { 2 });
     }
+}
+
+#[test]
+fn compact_prompt_avoids_payload_expansion_and_preserves_input_spelling() {
+    let literal = "Unique words 'a' 界 \\ \n";
+    let (job, context) = fixture(&format!("{}{}", literal, "x".repeat(8192)));
+    let evidence = ModelEvidence {
+        model: "synthetic".into(),
+        version: "1".into(),
+        sampling: "control".into(),
+        lineage: "independent".into(),
+    };
+    let bytes = prompt(job.record(), &context, &evidence).unwrap();
+    let p: Value = trame_wire::compact::from_slice(&bytes).unwrap();
+    assert_eq!(trame_wire::compact::to_vec(&p).unwrap(), bytes);
+    let source = context.input("objective").unwrap();
+    assert_eq!(p["objectives"][0].as_str().unwrap().as_bytes(), source);
+    assert_eq!(p["objectives"].as_array().unwrap().len(), 1);
+    assert_eq!(p["questions"], value!([]));
+    assert!(bytes.len() < source.len() + 4096);
+    assert!(
+        p["instructions"]
+            .as_str()
+            .unwrap()
+            .contains("!1 (format trame.author-completion/1")
+    );
 }

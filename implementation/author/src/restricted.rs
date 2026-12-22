@@ -1,6 +1,6 @@
 //! Deterministic development control, explicitly attributed to rules, not AI.
 use super::*;
-use serde_json::Value;
+use trame_wire::compact::Value;
 
 /// A separate proposal path for a deliberately restricted language. It does not
 /// match fixtures or infer meanings outside its complete documented grammar.
@@ -91,7 +91,7 @@ impl Restricted {
                 }];
             }
         }
-        Ok(serde_json::to_vec(&c)?)
+        Ok(trame_wire::compact::to_vec(&c)?)
     }
 }
 fn valid_field(s: &str) -> bool {
@@ -140,7 +140,7 @@ impl ExprParser<'_> {
         }
         if self.bytes.get(self.at) == Some(&b'k') {
             self.at += 1;
-            return Some(json!("k"));
+            return Some(value!("k"));
         }
         for op in ["add", "sub", "mul"] {
             if self.bytes[self.at..].starts_with(format!("{op}(").as_bytes()) {
@@ -155,7 +155,7 @@ impl ExprParser<'_> {
                     return None;
                 }
                 self.at += 1;
-                return Some(json!([op, a, b]));
+                return Some(value!([op, a, b]));
             }
         }
         let start = self.at;
@@ -167,7 +167,7 @@ impl ExprParser<'_> {
         if s != value.to_string() {
             return None;
         }
-        Some(json!(value))
+        Some(value!(value))
     }
 }
 
@@ -181,7 +181,7 @@ mod tests {
                 format!("For every u16 k, return (k, {n}, sub(65535;k)) within 61 logical ticks.");
             let (terms, ticks) = translate(&text).unwrap();
             assert_eq!(ticks, 61);
-            assert_eq!(terms[1], json!(n));
+            assert_eq!(terms[1], value!(n));
         }
         for text in [
             "Return k",

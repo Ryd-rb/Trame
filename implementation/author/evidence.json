@@ -1,41 +1,36 @@
 {
   "task": "author",
-  "owner": "sol-author",
-  "summary": "Provider-neutral sealed author adapter, strict completion protocol, prompt/raw/proposal retention port, exact UTF-8 clause accounting across ordered objective history, typed total UM16 contract validation, checked ambiguity/conflict proposals and an independent deterministic restricted-language control. Stdin-only synthetic prompt and real parser exercise provided. No provider invoked by this worker.",
-  "shared": {
-    "jobs": "073fc4ab82221c2ae7e29bc0104b5b922ee5b018276af129e45386f0d525733d"
-  },
+  "owner": "astra-lead",
+  "contributors": [
+    "sol-author"
+  ],
+  "base": "50a25c5",
+  "claim_event": 133,
+  "summary": "Compact-only author prompt, completion, contract, clauses, proposals and development port. Prompt includes the complete authenticated history and questions as exact recoverable UTF-8 once each. No expanded byte arrays reach model input. Signed bounds remain canonical signed decimal strings. The adapter retains malformed raw attempts before checking. Explicit older transport refusals.",
   "environment": {
-    "host": "Windows PowerShell",
-    "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
-    "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
-    "dependencies": "Exact trame-wire/trame-jobs/trame-platform 0.1.0; serde 1.0.228, serde_json 1.0.145, tempfile 3.27.0; Cargo.lock retained.",
-    "reclaim": "event 66, base b96c11c5, after wire submission 49 and intake submission 56"
+    "tools": "Rust 1.98.1 x86_64-pc-windows-msvc, Cargo locked offline",
+    "lock": "4ec700508de0cf1a65f75efc63b465c8b863b9adce7e7481ab1463d01d8e1b7a"
   },
   "checks": [
     {
-      "command": "cargo fmt --manifest-path implementation/author/Cargo.toml",
-      "result": "Exit 0. All owned Rust sources formatted."
+      "command": "cargo fmt --manifest-path implementation/author/Cargo.toml -- --check",
+      "result": "Exit 0. Formatting checked."
     },
     {
-      "command": "cargo test --locked --offline --manifest-path implementation/author/Cargo.toml --target-dir .trame-build/author",
-      "result": "Final run exit 0: 2 unit tests, 14 integration tests, 0 doc tests; all passed. Entire domain compared for parameterized arithmetic outputs."
+      "command": "cargo test --manifest-path implementation/author/Cargo.toml --locked --offline --target-dir .trame-build/author",
+      "result": "Exit 0. 2 unit + 15 integration tests, including precise history spans, single occurrence and input identity, signed intervals, diagnostic shapes, ambiguity, no repair and full-domain arithmetic."
     },
     {
-      "command": "cargo test --locked --offline --release --manifest-path implementation/author/Cargo.toml --target-dir .trame-build/author",
-      "result": "Final run exit 0: 2 unit tests, 14 integration tests, 0 doc tests; all passed."
+      "command": "cargo test --manifest-path implementation/author/Cargo.toml --locked --offline --target-dir .trame-build/author --release",
+      "result": "Exit 0. 2 unit + 15 integration tests, including precise history spans, single occurrence and input identity, signed intervals, diagnostic shapes, ambiguity, no repair and full-domain arithmetic."
     },
     {
-      "command": "cargo clippy --locked --offline --all-targets --manifest-path implementation/author/Cargo.toml --target-dir .trame-build/author -- -D warnings",
-      "result": "Final run exit 0, including synthetic example. Initial strict clippy found collapsible if blocks in restricted parser; fixed with equivalent let-chains before final rerun."
+      "command": "cargo clippy --manifest-path implementation/author/Cargo.toml --locked --offline --target-dir .trame-build/author --all-targets -- -D warnings",
+      "result": "Exit 0. Strict lint clean on all targets."
     },
     {
-      "command": "PowerShell JSON stdin piped to cargo run --locked --offline --quiet --manifest-path implementation/author/Cargo.toml --target-dir .trame-build/author --example synthetic",
-      "result": "Exit 0 for null completion: actual trame.author-prompt/1 with 4 documents. Exit 0 for malformed raw string completion ' {invalid JSON preserved} ': exact raw bytes retained in stdout record, real parser error reported. The command asserted both conditions. Non-scored development only."
-    },
-    {
-      "command": "node tools/shared.mjs jobs",
-      "result": "Exit 0, exact digest 073fc4ab82221c2ae7e29bc0104b5b922ee5b018276af129e45386f0d525733d."
+      "command": "@'\nconst {spawnSync}=require('node:child_process'),assert=require('node:assert/strict');\nconst run=input=>spawnSync('.trame-build/author/debug/examples/synthetic.exe',[],{input,encoding:'utf8',windowsHide:true});\nconst msg=\"!1 (objectiveText 'For every u16 k, return (k, 31, 0) within 60 logical ticks.' completion ~)\";\nconst p=run(msg);assert.equal(p.status,0,p.stderr);assert.match(p.stdout,/^!1 \\(/);assert.match(p.stdout,/trame.author-prompt\\/1/);\nconst a=run(msg.replace('completion ~',\"completion '!1 (format trame.author-completion/1 state unsupported contract ~ clauses [] diagnostics [(code intent.unsupported detail unavailable input ~ witness ~)] ambiguity ~ conflict ~)'\"));assert.equal(a.status,0,a.stderr);assert.match(a.stdout,/proposal \\(/);assert.match(a.stdout,/rawCompletion '!1 /);\nconst f=run(msg.replace('completion ~',\"completion '{}'\"));assert.equal(f.status,0,f.stderr);assert.match(f.stdout,/error '/);assert.doesNotMatch(f.stdout,/proposal \\(/);\nassert.notEqual(run('{\"objectiveText\":\"x\",\"completion\":null}').status,0);\nconsole.log('Prompt bytes',Buffer.byteLength(p.stdout),'compact unsupported, malformed legacy completion stopped and legacy outer request refused.');\n'@ | node -\nif ($LASTEXITCODE -ne 0) {throw 'Node failed'}",
+      "result": "Exit 0. Prompt 3381 bytes. Parsed compact unsupported response, stopped malformed completion and refused historical outer request."
     }
   ],
   "cases": {
@@ -44,17 +39,24 @@
     "A03": "Complete root-language integer constraints checked for A >= B before emitting conflict and mathematical implication. Positive and negative signed bounds covered. False interval, source mismatch, malformed/noncanonical bounds and numeric negative literal rejected. Other contradiction forms remain unsupported; alignment closes the case.",
     "A27": "Actual provider-neutral callable model service, prompt/parser APIs and synthetic stdin exercise implemented. Parameterized rule-based controls independently derive typed total contracts; rule attribution preserved. No hidden data, live scored trial, physical measurement or release claim. A fresh separately supervised author model development exercise and protected trial remain lead-owned."
   },
-  "attempts": [
-    "Initial 9 integration tests included negative conflict bounds as JSON numbers; wire correctly refused transport.number. Switched signed bounds to canonical decimal strings, retaining original failed observation here. Final negative-bound tests pass.",
-    "Work paused at lead instruction after a confirmed upstream wire defect, preserving files. Reclaimed at event 66 and rebuilt against approved wire/intake plus frozen jobs.",
-    "Initial package resolution used cargo test without --locked to create the owned lockfile; subsequent verification used --locked --offline. No test assets or reference files changed."
+  "notes": [
+    "Claim 133 at 50a25c5. Earlier scoped review and attempts retained through 98.",
+    "Initial migrated test attempted to construct a forbidden negative numeric literal in the trusted value builder. Corrected the test to pass the malformed raw spelling into the untrusted parser and separately reject a numeric positive bound. No transport change.",
+    "Unscored model exercise follows component review. Independent validation remains mandatory."
   ],
+  "history": "Earlier source, evidence, retained tests, findings and prior failed attempts remain at f9daaee through event 98. Successor 1.5 requires fresh approvals.",
   "limitations": [
     "A trait is not a sandbox. Production requires separately trusted supervisor, live service implementation, hard budgets/deadlines/EOF, exact model evidence, actual OS isolation, durable Retainer and jobs coordinator. No live provider called by this worker.",
     "Model prose-to-contract correspondence remains fallible. Alignment independently checks all claims, piecewise witnesses, full observations, domain/effects/timing and governing prior contracts. Full-domain producer validation is not independent certification.",
     "Checked conflict proof supports only complete root integer interval language with signed i64 canonical strings. Deterministic grammar is deliberately bounded and declines multi-entry history; live prompts retain all ancestors/questions without implicit supersession.",
-    "Development example uses Example-mode synthetic inputs and stdout evidence, with placeholder model settings. It does not authenticate human intake, supply a real supervisor receipt, satisfy blind independence, score a trial or authorize publication.",
-    "Independent reviewer assigned by lead remains outstanding. This worker performed no git/session writes and no cleanup, as instructed; lead owns final repository completion hooks and cleanup of .trame-build/author."
+    "Development example uses Example-mode synthetic inputs and stdout evidence, with placeholder model settings. It does not authenticate human intake, supply a real supervisor receipt, satisfy blind independence, score a trial or authorize publication."
   ],
-  "next": "Lead supplies an independently generated live synthetic completion through the stdin service exercise, retains exact prompt/response, then submits for independent review and integrates with alignment; keep actual protected trial separate."
+  "next_action": "Review exact successor tree in isolation and validate downstream obligations at integration.",
+  "successor": {
+    "spec": "progress/0001-compact.md",
+    "sha256": "4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf"
+  },
+  "shared": {
+    "jobs": "2615225c3a5b04d96c036353b81a1e43dfeb98015e5694cd0e7175e42a0faaa8"
+  }
 }
