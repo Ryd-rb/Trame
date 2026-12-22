@@ -88,7 +88,7 @@ function testCrate(id,path) {
   run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
 }
 if(flags.includes('--libraries')||flags.includes('--all')){
-  const labs=['avl','robin_map'];
+  const labs=['avl','robin_map','bplus'];
   for(const id of ['collections','numbers','hash','trees','graphs','indexes','paths',...labs]){
     testCrate('stdlib-'+id,'stdlib/'+id+'/checks');
   }

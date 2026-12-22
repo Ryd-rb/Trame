@@ -50,6 +50,7 @@ fn main() {
     install!(trame_paths_checks, "weighted_csr");
     install!(trame_avl_checks, "avl");
     install!(trame_robin_map_checks, "robin_map");
+    install!(trame_bplus_checks, "bplus");
     for (name, src) in [
         ("numbers", trame_numbers_checks::SCALAR),
         ("bits", trame_numbers_checks::BITS),

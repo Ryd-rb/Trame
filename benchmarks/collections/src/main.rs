@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 mod avl_map;
 mod basic;
+#[path = "../../../stdlib/bplus/benchmark.rs"]
+mod bench_bplus;
 #[path = "../../../stdlib/robin_map/benchmark.rs"]
 mod bench_robin_map;
 mod graphs;
@@ -24,6 +26,7 @@ fn cases() -> Vec<Case> {
     list.extend(graphs::cases());
     list.extend(trees::cases());
     list.extend(bench_robin_map::cases());
+    list.extend(bench_bplus::cases());
     list
 }
 
@@ -120,6 +123,7 @@ mod tests {
             "segment_tree",
             "treap",
             "robin_map",
+            "bplus",
         ] {
             assert!(ids.contains(id), "missing comparison: {id}");
         }
