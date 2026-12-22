@@ -39,6 +39,12 @@ The current harness checks each library module against its named workloads and f
 
 The [52 comparisons across 19 structures and interfaces](results/expanded/README.md) at commit `11786a3e8c533371ce0bdd68ecee8534202eeabf` ran on the same host from 07:19:46 to 07:20:14 UTC. Rust had the lower median paired time in all 52. The [compact report](results/expanded/samples.trc) has SHA-256 `3c8b0b2b10a1ac1aa2b58b61b6c553f84e21544247d3f1160c3ebc99c5b4a2f9`. The original executable and matching symbols are retained locally under `private/collection-measurements/expanded`. The same executable passed `--replay`, rechecking all operation counts, step counts, consumed results and sample shapes. See [the stack investigation](results/stack-profile.md) for the next experiment.
 
+## Short multi-block functions
+
+[The next run](results/short/README.md) at commit `a5fd98e581d1b9570990f79e36270bd58d6f817a` used the same 52 workload pairs from 07:24:53 to 07:25:18 UTC. The [compact report](results/short/samples.trc) SHA-256 is `a2d7b01431b9a9c8ade06a768e7141adf689b6665c8b2651aab80d8e8bd9b07f`. The original executable and matching symbols are retained locally under `private/collection-measurements/short`. Replaying all rows with that executable passed. A concurrent new AVL source under development was outside this executable. The inventory test correctly flagged it for an additional comparison.
+
+Inlining through five blocks and nine combined instructions and terminators reduced the stack median at 512 from 12.14 ns to 2.92 ns. The Rust vector took 0.69 ns. The two hash maps averaged 45.48 ns and 44.70 ns per operation in the 512-entry rows versus 9.56 ns and 8.67 ns for Rust HashMap. Trame medians fell in 35 of 52 comparisons with a geometric mean of 1.12 for expanded divided by short timings. Several graph times increased, including both Dijkstra sizes and acyclic topological sorts. Rust retained lower paired medians across the board. The guest step counts per round were unchanged across all 52 rows. The 30 matching batch sizes have identical consumed digests between builds. Calibration changed the other batch sizes.
+
 ## Reproduce
 
 Run from the repository root in PowerShell with the locked dependencies available. Use a fresh output path. Replay uses the same executable and rechecks every case, pair count, operation count, logical step count and output digest before rendering the report. Timing values are historical observations. Replay checks their form and cannot establish how long the original run took.
