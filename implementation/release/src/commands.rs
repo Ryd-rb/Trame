@@ -249,3 +249,60 @@ pub fn stopped(run: &Run) -> Result<Outcome> {
         .collect();
     Ok(Outcome::failure(run.id(), status, items)?)
 }
+
+/// Finish an invocation with its trusted run identity. Persist the returned
+/// result alongside the host's private evidence. Never echo checker stderr,
+/// an evaluator's reply or unchecked model diagnostics into this channel.
+/// Other errors remain with the host for authenticated stop or failure handling.
+pub fn checked_reply(run: &str, result: Result<Outcome>) -> Result<Outcome> {
+    use crate::ledgers::Error as Ledger;
+    use trame_approval::Error as Approval;
+    use trame_challenge_port::Error as Challenge;
+    use trame_process::Error as Process;
+    let (code, detail) = match result {
+        Ok(out) => {
+            require(out.run() == run, "command run changed")?;
+            return Ok(out);
+        }
+        Err(Error::Inventory(
+            Ledger::Unresolved(_)
+            | Ledger::Process(Process::Deadline | Process::InputLimit | Process::OutputLimit(_))
+            | Ledger::Challenge(Challenge::Unresolved(_)),
+        )) => (
+            "proof.open",
+            "Independently verify all five UM16 stages over every input, including results, effects, execution paths and branch outcomes.",
+        ),
+        Err(
+            Error::Challenge(Challenge::Unresolved(_))
+            | Error::Process(Process::Deadline | Process::InputLimit | Process::OutputLimit(_)),
+        ) => (
+            "proof.open",
+            "Complete the independent semantic check and required mutation controls for the exact UM16 binary.",
+        ),
+        Err(Error::Approval(Approval::Missing(_) | Approval::Stale(_))) => (
+            "review.missing",
+            "Recheck the installed policy, checker semantics and every dependent approval against this exact subject.",
+        ),
+        Err(Error::Jobs(trame_jobs::Error::Budget)) => (
+            "proof.open",
+            "The approved job budget is exhausted. Complete the missing independent evidence under a new approved run.",
+        ),
+        Err(Error::Search(trame_synthesis::search::Error::Exhausted)) => {
+            ("proof.open", OUTSTANDING)
+        }
+        Err(
+            Error::Unresolved(detail) | Error::Package(trame_package::Error::Unresolved(detail)),
+        ) => ("command.unresolved", detail),
+        Err(e) => return Err(e),
+    };
+    Ok(Outcome::failure(
+        run,
+        Failure::Unresolved,
+        vec![Finding {
+            code: code.into(),
+            detail: detail.into(),
+            input: None,
+            witness: None,
+        }],
+    )?)
+}

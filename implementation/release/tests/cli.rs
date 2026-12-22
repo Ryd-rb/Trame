@@ -63,3 +63,42 @@ fn no_service_never_succeeds_or_downgrades() {
     assert_eq!(r.exit(), 4);
     assert_eq!(r.diagnostics()[0].code, "host.identity");
 }
+
+#[test]
+fn no_proof_retains_the_exact_open_obligation_without_a_counterexample() {
+    use trame_release::{Error, commands::checked_reply, ledgers::Error as Ledger};
+    for err in [
+        Ledger::Unresolved("private incomplete process output".into()),
+        Ledger::Process(trame_process::Error::Deadline),
+        Ledger::Process(trame_process::Error::OutputLimit("stdout")),
+    ] {
+        let out = checked_reply("trial-1", Err(Error::Inventory(err))).unwrap();
+        let raw = trame_wire::compact::to_vec(&out).unwrap();
+        let out = Outcome::parse(Command::Replay, &raw).unwrap();
+        assert_eq!(out.run(), "trial-1");
+        assert_eq!(out.exit(), 5);
+        assert!(out.value().is_none());
+        let d = &out.diagnostics()[0];
+        assert_eq!(d.code, "proof.open");
+        assert!(d.detail.contains("all five UM16 stages over every input"));
+        assert!(!d.detail.contains("private"));
+        assert!(d.input.is_none() && d.witness.is_none());
+        assert!(checked_reply("wrong", Ok(out)).is_err());
+    }
+    let stale = checked_reply(
+        "trial-1",
+        Err(Error::Approval(trame_approval::Error::Stale(
+            "old semantics",
+        ))),
+    )
+    .unwrap();
+    assert_eq!(stale.exit(), 5);
+    assert_eq!(stale.diagnostics()[0].code, "review.missing");
+    assert!(matches!(
+        checked_reply(
+            "trial-1",
+            Err(Error::Inventory(Ledger::Rejected("counterexample".into())))
+        ),
+        Err(Error::Inventory(Ledger::Rejected(_)))
+    ));
+}

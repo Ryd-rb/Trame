@@ -543,6 +543,29 @@ fn exercise(case: Case) {
     };
     assert!(prepare(&f.run, &checked, &operational).is_err());
     assert!(f.run.binding("manifest").is_err());
+    // A changed private object cannot re-enter admission under a valid
+    // old manifest, even after checking the original for all inputs.
+    let mut altered: std::collections::BTreeMap<_, _> = closure
+        .values()
+        .map(|(hash, raw)| (hash.to_owned(), raw.to_vec()))
+        .collect();
+    altered.get_mut(&closure.manifest().subject.sha256).unwrap()[5] ^= 1;
+    assert!(
+        trame_package::Closure::check(
+            closure.raw().to_vec(),
+            altered,
+            &trame_release::schema::Um16
+        )
+        .is_err()
+    );
+    let example = f
+        .broker
+        .reserve("example", "example", trame_platform::Mode::Example, 1)
+        .unwrap();
+    assert!(example.publisher().is_err());
+    assert!(prepare(&example, &checked, &auth).is_err());
+    assert!(f.broker.installed("example").unwrap().is_none());
+    assert!(f.broker.installed(f.run.destination()).unwrap().is_none());
     let ticket = prepare(&f.run, &checked, &auth).unwrap();
     let resumed = f.run.publisher().unwrap().prepared().unwrap();
     assert_eq!(resumed, ticket);
@@ -562,7 +585,11 @@ fn exercise(case: Case) {
         *closure.reference()
     );
     assert!(commit(&f.run, &ticket, &missing, &engines).is_err());
+    let mut conflicting = ticket.clone();
+    conflicting.manifest = trame_platform::Artifact::of("manifest", b"different manifest").unwrap();
+    assert!(commit(&f.run, &conflicting, &auth, &engines).is_err());
     let installed = f.broker.installed(f.run.destination()).unwrap().unwrap();
+    assert_eq!(installed.ticket, ticket);
     let copy = inspect(&installed, &auth, &engines).unwrap();
     assert_eq!(copy.raw(), closure.raw());
     if trial.is_some() {
