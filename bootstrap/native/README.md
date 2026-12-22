@@ -1,0 +1,13 @@
+# Native development bootstrap
+
+This temporary backend takes an installed, typed Trame program and lowers its instructions to checked Rust at build time. Rust handles code generation for the host CPU. It contains no collection algorithms. The installed encoder is [written in Trame](../../progress/provisional/self-host/encoder-01/work/encoder.trame). Its input is UM16 text. This backend's input is a closed UM-S graph.
+
+Each function becomes a typed block loop. Each successor receives all its parameters together. Checked arithmetic, explicit wrapping, logical shifts, narrowing, little-endian scalar loads and stores, position checks and operation budgets keep their separate semantics. A grant carries allocation identity, alignment, initialized bytes and separate read/write ranges. Grants are per invocation. The host must provide live disjoint buffers, initialize metadata correctly, keep all writes private until success, and discard the run on error. Allocation identifiers never come from the guest. The caller chooses whether to retain a trace. Both modes count completed source steps on successful executions.
+
+Scope is single-task, closed, scalar code. The backend refuses imports, static objects, calls with recursive dependencies, group types, external operations and allocation. It cannot provide authorization, guarantee physical timing or establish the safety of a whole module. Matching development runs do not prove a compiler theorem.
+
+## Checks
+
+With the locked toolchain, run `cargo test --manifest-path bootstrap/native/Cargo.toml --target-dir .trame-build/native-bootstrap --offline --locked --release`. Also run without `--release`, then use `cargo fmt --manifest-path bootstrap/native/Cargo.toml -- --check` and `cargo clippy --manifest-path bootstrap/native/Cargo.toml --target-dir .trame-build/native-bootstrap --offline --locked --all-targets -- -D warnings`.
+
+The first three checks passed in both test profiles with formatting and strict Clippy on Windows x64, Rust 1.98.1. The source machine and native candidate agreed at every visited function/site, branch, memory position, width, value, final buffer and output for 32 library operations and the tested valid, rejected and capacity-limited compiler cases. These comparisons cover the supplied cases. Separate controls rejected uninitialized reads, unauthorized writes, misalignment, one-past-end access, foreign pointers and exhausted fuel. Full derivations, formal refinement and an independent checker for the generated host machine code remain open.

@@ -1,0 +1,260 @@
+//! Development backend for closed, single-task UM-S functions.
+//! The caller lends the exact storage. Every offset, access, conversion, tick
+//! budget and service boundary remains checked. There is no guest allocator.
+#![forbid(unsafe_code)]
+use std::{
+    ops::Range,
+    sync::atomic::{AtomicU64, Ordering},
+};
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Fault {
+    Limit,
+    Identity,
+    Position,
+    Access,
+    Alignment,
+    Uninitialized,
+    Boolean,
+    Integer,
+    Shift,
+    Storage,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Ptr {
+    run: u64,
+    region: usize,
+    offset: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Observed {
+    Step,
+    Branch(bool),
+    Load(usize, u64, usize, u128),
+    Store(usize, u64, usize, u128),
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Site {
+    pub function: &'static str,
+    pub site: &'static str,
+    pub observed: Observed,
+}
+
+enum Storage<'a> {
+    Immutable(&'a [u8]),
+    Exclusive(&'a mut [u8]),
+}
+pub struct Region<'a> {
+    storage: Storage<'a>,
+    alignment: usize,
+    initialized: Option<&'a mut [bool]>,
+    read: Range<usize>,
+    write: Range<usize>,
+}
+impl<'a> Region<'a> {
+    pub fn input(bytes: &'a [u8], alignment: usize) -> Result<Self, Fault> {
+        if bytes.is_empty() || !alignment.is_power_of_two() {
+            return Err(Fault::Storage);
+        }
+        Ok(Self {
+            storage: Storage::Immutable(bytes),
+            alignment,
+            initialized: None,
+            read: 0..bytes.len(),
+            write: 0..0,
+        })
+    }
+    pub fn owned(bytes: &'a mut [u8], alignment: usize) -> Result<Self, Fault> {
+        let len = bytes.len();
+        if len == 0 || !alignment.is_power_of_two() {
+            return Err(Fault::Storage);
+        }
+        Ok(Self {
+            storage: Storage::Exclusive(bytes),
+            alignment,
+            initialized: None,
+            read: 0..len,
+            write: 0..len,
+        })
+    }
+    pub fn uninitialized(
+        bytes: &'a mut [u8],
+        marks: &'a mut [bool],
+        alignment: usize,
+    ) -> Result<Self, Fault> {
+        if marks.len() != bytes.len() {
+            return Err(Fault::Storage);
+        }
+        let mut region = Self::owned(bytes, alignment)?;
+        marks.fill(false);
+        region.initialized = Some(marks);
+        Ok(region)
+    }
+    pub fn restrict(mut self, read: Range<usize>, write: Range<usize>) -> Result<Self, Fault> {
+        for (old, new) in [(&self.read, &read), (&self.write, &write)] {
+            if new.start > new.end || new.start < old.start || new.end > old.end {
+                return Err(Fault::Access);
+            }
+        }
+        self.read = read;
+        self.write = write;
+        Ok(self)
+    }
+    pub fn bytes(&self) -> &[u8] {
+        match &self.storage {
+            Storage::Immutable(b) => b,
+            Storage::Exclusive(b) => b,
+        }
+    }
+    fn check<const N: usize>(
+        &self,
+        offset: u64,
+        rights: &Range<usize>,
+    ) -> Result<Range<usize>, Fault> {
+        let start = usize::try_from(offset).map_err(|_| Fault::Position)?;
+        let end = start.checked_add(N).ok_or(Fault::Position)?;
+        if start < rights.start || end > rights.end {
+            return Err(Fault::Access);
+        }
+        if self.alignment < N || !start.is_multiple_of(N) {
+            return Err(Fault::Alignment);
+        }
+        Ok(start..end)
+    }
+}
+static RUN: AtomicU64 = AtomicU64::new(1);
+
+/// A checked guest invocation. Use TRACE for exact site/memory/branch replay.
+/// On error the caller discards the private allocations and the entire run.
+pub struct Machine<'a, 'b, const TRACE: bool> {
+    regions: &'a mut [Region<'b>],
+    run: u64,
+    ticks: u64,
+    limit: u64,
+    trace: Vec<Site>,
+}
+impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
+    pub fn new(regions: &'a mut [Region<'b>], limit: u64) -> Result<Self, Fault> {
+        let run = RUN
+            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
+            .map_err(|_| Fault::Identity)?;
+        Ok(Self {
+            regions,
+            run,
+            ticks: 0,
+            limit,
+            trace: vec![],
+        })
+    }
+    pub fn base(&self, region: usize) -> Result<Ptr, Fault> {
+        if region >= self.regions.len() {
+            return Err(Fault::Identity);
+        }
+        Ok(Ptr {
+            run: self.run,
+            region,
+            offset: 0,
+        })
+    }
+    pub fn bytes(&self, region: usize) -> Result<&[u8], Fault> {
+        self.regions
+            .get(region)
+            .map(Region::bytes)
+            .ok_or(Fault::Identity)
+    }
+    pub fn ticks(&self) -> u64 {
+        self.ticks
+    }
+    pub fn trace(&self) -> &[Site] {
+        &self.trace
+    }
+    fn tick(&mut self, function: &'static str, site: &'static str) -> Result<(), Fault> {
+        if self.ticks >= self.limit {
+            return Err(Fault::Limit);
+        }
+        self.ticks += 1;
+        if TRACE {
+            self.trace.try_reserve(1).map_err(|_| Fault::Storage)?;
+            self.trace.push(Site {
+                function,
+                site,
+                observed: Observed::Step,
+            });
+        }
+        Ok(())
+    }
+    fn observe(&mut self, value: Observed) {
+        if TRACE {
+            self.trace.last_mut().expect("instruction tick").observed = value;
+        }
+    }
+    fn branch(&mut self, choice: bool) -> bool {
+        self.observe(Observed::Branch(choice));
+        choice
+    }
+    fn region(&self, p: Ptr) -> Result<&Region<'b>, Fault> {
+        if p.run != self.run {
+            return Err(Fault::Identity);
+        }
+        self.regions.get(p.region).ok_or(Fault::Identity)
+    }
+    pub fn position(&self, p: Ptr) -> Result<u64, Fault> {
+        if p.offset > self.region(p)?.bytes().len() as u64 {
+            return Err(Fault::Position);
+        }
+        Ok(p.offset)
+    }
+    pub fn off(&self, p: Ptr, delta: i128) -> Result<Ptr, Fault> {
+        let n = i128::from(p.offset)
+            .checked_add(delta)
+            .ok_or(Fault::Position)?;
+        let offset = u64::try_from(n).map_err(|_| Fault::Position)?;
+        if offset > self.region(p)?.bytes().len() as u64 {
+            return Err(Fault::Position);
+        }
+        Ok(Ptr { offset, ..p })
+    }
+    fn read<const N: usize>(&mut self, p: Ptr) -> Result<[u8; N], Fault> {
+        let region = self.region(p)?;
+        let range = region.check::<N>(p.offset, &region.read)?;
+        if region
+            .initialized
+            .as_ref()
+            .is_some_and(|m| m[range.clone()].contains(&false))
+        {
+            return Err(Fault::Uninitialized);
+        }
+        let bytes = region.bytes()[range]
+            .try_into()
+            .map_err(|_| Fault::Access)?;
+        if TRACE {
+            self.observe(Observed::Load(p.region, p.offset, N, bits(bytes)));
+        }
+        Ok(bytes)
+    }
+    fn write<const N: usize>(&mut self, p: Ptr, bytes: [u8; N]) -> Result<(), Fault> {
+        if p.run != self.run {
+            return Err(Fault::Identity);
+        }
+        let region = self.regions.get_mut(p.region).ok_or(Fault::Identity)?;
+        let range = region.check::<N>(p.offset, &region.write)?;
+        let Storage::Exclusive(target) = &mut region.storage else {
+            return Err(Fault::Access);
+        };
+        target[range.clone()].copy_from_slice(&bytes);
+        if let Some(m) = &mut region.initialized {
+            m[range].fill(true)
+        }
+        if TRACE {
+            self.observe(Observed::Store(p.region, p.offset, N, bits(bytes)));
+        }
+        Ok(())
+    }
+}
+fn bits<const N: usize>(bytes: [u8; N]) -> u128 {
+    let mut b = [0; 16];
+    b[..N].copy_from_slice(&bytes);
+    u128::from_le_bytes(b)
+}
+
+include!(concat!(env!("OUT_DIR"), "/installed.rs"));

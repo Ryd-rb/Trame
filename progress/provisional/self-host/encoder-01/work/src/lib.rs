@@ -125,6 +125,10 @@ impl Bootstrap {
         let (module, contracts) = link(COMPILER, SCANNER)?;
         Ok(Self { module, contracts })
     }
+    /// Only the installed, fully linked program and its explicit signature registry.
+    pub fn linked(&self) -> (&Module, &Contracts) {
+        (&self.module, &self.contracts)
+    }
     pub fn interpret(&self, input: &[u8], capacity: usize) -> Result<Translation> {
         let machine = self.execute(input, capacity, STEP_LIMIT)?;
         let Some([Data::Int(_, code), Data::Int(_, pos)]) = machine.result(0) else {
