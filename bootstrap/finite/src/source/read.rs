@@ -82,7 +82,10 @@ impl Source {
             return Err("source function".into());
         };
         let name = text(key)?;
-        if text(tag)? != "fn" || self.names.contains_key(name) || self.functions.len() >= 256 {
+        if self.functions.len() >= 512 {
+            return Err("source kernel declaration limit".into());
+        }
+        if text(tag)? != "fn" || self.names.contains_key(name) {
             return Err("invalid or duplicate source function".into());
         }
         let ret = Ty::parse(out)?;

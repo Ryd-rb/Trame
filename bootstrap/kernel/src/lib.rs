@@ -187,7 +187,9 @@ pub fn expand(bytes: &[u8]) -> Result<Expansion> {
     let mut contracts = Contracts::new();
     let mut source = format!("!s1 (name {module} entry {entry} decls [");
     let decls = list(&fields["decls"])?;
-    if decls.len() > 256 {
+    // Surface modules share this table after linking. A larger table does
+    // not expand the per-path call stack or the byte and instruction budgets.
+    if decls.len() > 512 {
         return Err("kernel declaration limit".into());
     }
     let mut depths = BTreeMap::new();

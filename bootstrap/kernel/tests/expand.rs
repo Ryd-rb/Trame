@@ -34,6 +34,45 @@ fn ptr() -> Data {
 }
 
 #[test]
+fn wide_declaration_table_resolves_high_indices_and_rejects_overflow() {
+    use std::fmt::Write;
+    use trame_finite::source::Source;
+    let mut code = String::from("!k2 (\nname batch\nentry run\nconst ()\ndecls :\n");
+    for i in 0..511 {
+        writeln!(code, "  fn part{i} i x ::\n    return add x {i}").unwrap();
+    }
+    code.push_str("  fn run i x ::\n    return add part256 x part510 x\n)\n");
+    let src = code.as_bytes();
+    let e = trame_kernel::expand(src).unwrap();
+    let checker = Source::kernel(src).unwrap();
+    let report = checker.check_expansion(e.source.as_bytes()).unwrap();
+    assert_eq!(report.functions, 512);
+    trame_kernel::compile(src).unwrap();
+    let mut m = Machine::new(
+        e.module,
+        &e.contracts,
+        vec![word(3)],
+        BTreeMap::new(),
+        Effects::default(),
+    )
+    .unwrap();
+    m.run_isolated(64).unwrap();
+    assert_eq!(m.result(0).unwrap(), [word(772)]);
+    let duplicate = code.replace("fn part510 ", "fn part256 ");
+    assert!(trame_kernel::expand(duplicate.as_bytes()).is_err());
+    assert!(Source::kernel(duplicate.as_bytes()).is_err());
+    let extra = code.replace("  fn run", "  fn extra i x ::\n    return x\n  fn run");
+    assert_eq!(
+        trame_kernel::expand(extra.as_bytes()).err().unwrap(),
+        "kernel declaration limit"
+    );
+    assert_eq!(
+        Source::kernel(extra.as_bytes()).err().unwrap(),
+        "source kernel declaration limit"
+    );
+}
+
+#[test]
 fn wide_product_then_single_division_and_checked_narrowing() {
     let src = "!k1 (name demo entry scale const () decls [
         [fn scale [a i32 b i32 c i32] i32 [[ret [muldiv a b c]]]]
