@@ -17,6 +17,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Robin Hood map](robin_map/README.md) | Open addressing with displacement tracking and backward-shift deletion | [robin_map](robin_map/robin_map.trame) |
 | [B+ tree](bplus/README.md) | Fixed pages, ordered updates and inclusive range scans | [bplus](bplus/bplus.trame) |
 | [Red-black set](red_black/README.md) | Balanced insertion, deletion and ordered search | [red_black](red_black/red_black.trame) |
+| [Indexed min-heap](indexed_heap/README.md) | Configurable arity, reusable item IDs and decrease-key | [indexed_heap](indexed_heap/indexed_heap.trame) |
 | [Device development model](../progress/provisional/devices/ports-01/work/INTERFACE.md) | GPIO, UART, timer, SPI, I²C, ADC and DMA with explicit device grants | [hardware](../progress/provisional/devices/ports-01/work/library/hardware.trame) |
 
 ## Use an operation

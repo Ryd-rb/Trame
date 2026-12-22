@@ -3,6 +3,8 @@ mod avl_map;
 mod basic;
 #[path = "../../../stdlib/bplus/benchmark.rs"]
 mod bench_bplus;
+#[path = "../../../stdlib/indexed_heap/benchmark.rs"]
+mod bench_indexed_heap;
 #[path = "../../../stdlib/red_black/benchmark.rs"]
 mod bench_red_black;
 #[path = "../../../stdlib/robin_map/benchmark.rs"]
@@ -30,6 +32,7 @@ fn cases() -> Vec<Case> {
     list.extend(bench_robin_map::cases());
     list.extend(bench_bplus::cases());
     list.extend(bench_red_black::cases());
+    list.extend(bench_indexed_heap::cases());
     list
 }
 
@@ -128,6 +131,7 @@ mod tests {
             "robin_map",
             "bplus",
             "red_black",
+            "indexed_heap",
         ] {
             assert!(ids.contains(id), "missing comparison: {id}");
         }

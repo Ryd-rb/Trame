@@ -1,0 +1,261 @@
+!s1 (name indexed_heap entry insert decls [
+  [fn shape [u64 u64 u64 u64] [bool] shape_contract [
+    [entry [[c u64] [m u64] [n u64] [d u64]] [
+      [s0 [[length bool]] [le] [n c]]
+      [s1 [[domain bool]] [le] [c m]]
+      [s2 [[fits bool]] [le] [m [u64 '2305843009213693951']]]
+      [s3 [[low bool]] [le] [[u64 '2'] d]]
+      [s4 [[high bool]] [le] [d [u64 '16']]]
+      [s5 [[sizes bool]] [and] [length domain]]
+      [s6 [[safe bool]] [and] [sizes fits]]
+      [s7 [[arity bool]] [and] [low high]]
+      [s8 [[valid bool]] [and] [safe arity]]
+    ] [s9 ret [valid]]]
+  ]]
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[bytes u64]] [mul] [i [u64 '8']]]
+      [s1 [[delta i128]] [cast i128] [bytes]]
+      [s2 [[q ptr]] [off] [p delta]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [[value u64]] [load u64] [q]]
+    ] [s2 ret [value]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [value u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [] [store u64] [q value]]
+    ] [s2 ret []]]
+  ]]
+  [fn less [u64 u64 u64 u64] [bool] less_contract [
+    [entry [[a u64] [x u64] [b u64] [y u64]] [
+      [s0 [[lower bool]] [lt] [a b]]
+      [s1 [[same bool]] [eq] [a b]]
+      [s2 [[earlier bool]] [lt] [x y]]
+      [s3 [[tie bool]] [and] [same earlier]]
+      [s4 [[before bool]] [or] [lower tie]]
+    ] [s5 ret [before]]]
+  ]]
+  [fn place [ptr ptr u64 u64] [] place_contract [
+    [entry [[h ptr] [pos ptr] [i u64] [id u64]] [
+      [s0 [[rank u64]] [add] [i [u64 '1']]]
+      [s1 [] [call write] [h i id]]
+      [s2 [] [call write] [pos id rank]]
+    ] [s3 ret []]]
+  ]]
+  [fn sift_up [ptr ptr ptr u64 u64 u64 u64] [] sift_up_contract [
+    [loop [[h ptr] [pos ptr] [keys ptr] [d u64] [i u64] [id u64] [key u64]] [
+      [s0 [[root bool]] [eq] [i [u64 '0']]]
+    ] [s1 if root [put [h pos i id]] [parent [h pos keys d i id key]]]]
+    [parent [[h ptr] [pos ptr] [keys ptr] [d u64] [i u64] [id u64] [key u64]] [
+      [s2 [[prev u64]] [sub] [i [u64 '1']]]
+      [s3 [[j u64]] [div] [prev d]]
+      [s4 [[other u64]] [call read] [h j]]
+      [s5 [[value u64]] [call read] [keys other]]
+      [s6 [[rise bool]] [call less] [key id value other]]
+    ] [s7 if rise [move [h pos keys d i id key j other]] [put [h pos i id]]]]
+    [move [[h ptr] [pos ptr] [keys ptr] [d u64] [i u64] [id u64] [key u64] [j u64] [other u64]] [
+      [s8 [] [call place] [h pos i other]]
+    ] [s9 go [loop [h pos keys d j id key]]]]
+    [put [[h ptr] [pos ptr] [i u64] [id u64]] [
+      [s10 [] [call place] [h pos i id]]
+    ] [s11 ret []]]
+  ]]
+  [fn min_child [ptr ptr u64 u64] [u64 u64 u64] min_child_contract [
+    [entry [[h ptr] [keys ptr] [first u64] [end u64]] [
+      [s0 [[id u64]] [call read] [h first]]
+      [s1 [[key u64]] [call read] [keys id]]
+      [s2 [[next u64]] [add] [first [u64 '1']]]
+    ] [s3 go [scan [h keys next end first id key]]]]
+    [scan [[h ptr] [keys ptr] [j u64] [end u64] [best u64] [id u64] [key u64]] [
+      [s4 [[more bool]] [lt] [j end]]
+    ] [s5 if more [inspect [h keys j end best id key]] [done [best id key]]]]
+    [inspect [[h ptr] [keys ptr] [j u64] [end u64] [best u64] [id u64] [key u64]] [
+      [s6 [[other u64]] [call read] [h j]]
+      [s7 [[value u64]] [call read] [keys other]]
+      [s8 [[take bool]] [call less] [value other key id]]
+      [s9 [[index u64]] [select] [take j best]]
+      [s10 [[winner u64]] [select] [take other id]]
+      [s11 [[low u64]] [select] [take value key]]
+      [s12 [[next u64]] [add] [j [u64 '1']]]
+    ] [s13 go [scan [h keys next end index winner low]]]]
+    [done [[best u64] [id u64] [key u64]] [] [s14 ret [best id key]]]
+  ]]
+  [fn sift_down [ptr ptr ptr u64 u64 u64 u64 u64] [] sift_down_contract [
+    [entry [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [i u64] [id u64] [key u64]] [
+      [s0 [[many bool]] [le] [[u64 '2'] n]]
+    ] [s1 if many [bound [h pos keys n d i id key]] [put [h pos i id]]]]
+    [bound [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [i u64] [id u64] [key u64]] [
+      [s2 [[prev u64]] [sub] [n [u64 '2']]]
+      [s3 [[last u64]] [div] [prev d]]
+    ] [s4 go [loop [h pos keys n d last i id key]]]]
+    [loop [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [last u64] [i u64] [id u64] [key u64]] [
+      [s5 [[parent bool]] [le] [i last]]
+    ] [s6 if parent [children [h pos keys n d last i id key]] [put [h pos i id]]]]
+    [children [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [last u64] [i u64] [id u64] [key u64]] [
+      [s7 [[start u64]] [mul] [d i]]
+      [s8 [[first u64]] [add] [start [u64 '1']]]
+      [s9 [[remaining u64]] [sub] [n first]]
+      [s10 [[partial bool]] [lt] [remaining d]]
+      [s11 [[count u64]] [select] [partial remaining d]]
+      [s12 [[end u64]] [add] [first count]]
+      [s13 [[j u64] [other u64] [value u64]] [call min_child] [h keys first end]]
+      [s14 [[sink bool]] [call less] [value other key id]]
+    ] [s15 if sink [move [h pos keys n d last i id key j other]] [put [h pos i id]]]]
+    [move [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [last u64] [i u64] [id u64] [key u64] [j u64] [other u64]] [
+      [s16 [] [call place] [h pos i other]]
+    ] [s17 go [loop [h pos keys n d last j id key]]]]
+    [put [[h ptr] [pos ptr] [i u64] [id u64]] [
+      [s18 [] [call place] [h pos i id]]
+    ] [s19 ret []]]
+  ]]
+  [fn erase [ptr ptr ptr u64 u64 u64 u64] [u64 u64] erase_contract [
+    [entry [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [i u64] [id u64]] [
+      [s0 [[old u64]] [call read] [keys id]]
+      [s1 [[last u64]] [sub] [n [u64 '1']]]
+      [s2 [] [call write] [pos id [u64 '0']]]
+      [s3 [[gap bool]] [lt] [i last]]
+    ] [s4 if gap [repair [h pos keys last d i id old]] [done [last old]]]]
+    [repair [[h ptr] [pos ptr] [keys ptr] [last u64] [d u64] [i u64] [id u64] [old u64]] [
+      [s5 [[x u64]] [call read] [h last]]
+      [s6 [[key u64]] [call read] [keys x]]
+      [s7 [[rise bool]] [call less] [key x old id]]
+    ] [s8 if rise [up [h pos keys last d i x key old]] [down [h pos keys last d i x key old]]]]
+    [up [[h ptr] [pos ptr] [keys ptr] [last u64] [d u64] [i u64] [x u64] [key u64] [old u64]] [
+      [s9 [] [call sift_up] [h pos keys d i x key]]
+    ] [s10 go [done [last old]]]]
+    [down [[h ptr] [pos ptr] [keys ptr] [last u64] [d u64] [i u64] [x u64] [key u64] [old u64]] [
+      [s11 [] [call sift_down] [h pos keys last d i x key]]
+    ] [s12 go [done [last old]]]]
+    [done [[last u64] [old u64]] [] [s13 ret [last old]]]
+  ]]
+  [fn init [ptr u64] [u16] init_contract [
+    [entry [[pos ptr] [m u64]] [
+      [s0 [[fits bool]] [le] [m [u64 '2305843009213693951']]]
+    ] [s1 if fits [loop [pos m [u64 '0']]] [bad []]]]
+    [loop [[pos ptr] [m u64] [i u64]] [
+      [s2 [[more bool]] [lt] [i m]]
+    ] [s3 if more [clear [pos m i]] [done []]]]
+    [clear [[pos ptr] [m u64] [i u64]] [
+      [s4 [] [call write] [pos i [u64 '0']]]
+      [s5 [[next u64]] [add] [i [u64 '1']]]
+    ] [s6 go [loop [pos m next]]]]
+    [done [] [] [s7 ret [[u16 '0']]]]
+    [bad [] [] [s8 ret [[u16 '3']]]]
+  ]]
+  [fn insert [ptr ptr ptr u64 u64 u64 u64 u64 u64] [u16 u64] insert_contract [
+    [entry [[h ptr] [pos ptr] [keys ptr] [c u64] [m u64] [n u64] [d u64] [id u64] [key u64]] [
+      [s0 [[valid bool]] [call shape] [c m n d]]
+    ] [s1 if valid [check [h pos keys c m n d id key]] [bad [n]]]]
+    [check [[h ptr] [pos ptr] [keys ptr] [c u64] [m u64] [n u64] [d u64] [id u64] [key u64]] [
+      [s2 [[inside bool]] [lt] [id m]]
+    ] [s3 if inside [lookup [h pos keys c n d id key]] [reject [n]]]]
+    [lookup [[h ptr] [pos ptr] [keys ptr] [c u64] [n u64] [d u64] [id u64] [key u64]] [
+      [s4 [[rank u64]] [call read] [pos id]]
+      [s5 [[absent bool]] [eq] [rank [u64 '0']]]
+    ] [s6 if absent [capacity [h pos keys c n d id key]] [reject [n]]]]
+    [capacity [[h ptr] [pos ptr] [keys ptr] [c u64] [n u64] [d u64] [id u64] [key u64]] [
+      [s7 [[room bool]] [lt] [n c]]
+    ] [s8 if room [append [h pos keys n d id key]] [full [n]]]]
+    [append [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [id u64] [key u64]] [
+      [s9 [] [call write] [keys id key]]
+      [s10 [] [call sift_up] [h pos keys d n id key]]
+      [s11 [[size u64]] [add] [n [u64 '1']]]
+    ] [s12 ret [[u16 '0'] size]]]
+    [reject [[n u64]] [] [s13 ret [[u16 '1'] n]]]
+    [full [[n u64]] [] [s14 ret [[u16 '2'] n]]]
+    [bad [[n u64]] [] [s15 ret [[u16 '3'] n]]]
+  ]]
+  [fn decrease [ptr ptr ptr u64 u64 u64 u64 u64 u64] [u16 u64 u64] decrease_contract [
+    [entry [[h ptr] [pos ptr] [keys ptr] [c u64] [m u64] [n u64] [d u64] [id u64] [key u64]] [
+      [s0 [[valid bool]] [call shape] [c m n d]]
+    ] [s1 if valid [check [h pos keys m n d id key]] [bad [n]]]]
+    [check [[h ptr] [pos ptr] [keys ptr] [m u64] [n u64] [d u64] [id u64] [key u64]] [
+      [s2 [[inside bool]] [lt] [id m]]
+    ] [s3 if inside [lookup [h pos keys n d id key]] [reject [n]]]]
+    [lookup [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [id u64] [key u64]] [
+      [s4 [[rank u64]] [call read] [pos id]]
+      [s5 [[found bool]] [lt] [[u64 '0'] rank]]
+    ] [s6 if found [compare [h pos keys n d id key rank]] [reject [n]]]]
+    [compare [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [id u64] [key u64] [rank u64]] [
+      [s7 [[old u64]] [call read] [keys id]]
+      [s8 [[lower bool]] [lt] [key old]]
+    ] [s9 if lower [change [h pos keys n d id key rank old]] [same [n key old]]]]
+    [change [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [id u64] [key u64] [rank u64] [old u64]] [
+      [s10 [[i u64]] [sub] [rank [u64 '1']]]
+      [s11 [] [call write] [keys id key]]
+      [s12 [] [call sift_up] [h pos keys d i id key]]
+    ] [s13 ret [[u16 '0'] n old]]]
+    [same [[n u64] [key u64] [old u64]] [
+      [s14 [[equal bool]] [eq] [key old]]
+    ] [s15 if equal [unchanged [n old]] [reject [n]]]]
+    [unchanged [[n u64] [old u64]] [] [s16 ret [[u16 '0'] n old]]]
+    [reject [[n u64]] [] [s17 ret [[u16 '1'] n [u64 '0']]]]
+    [bad [[n u64]] [] [s18 ret [[u16 '3'] n [u64 '0']]]]
+  ]]
+  [fn peek [ptr ptr ptr u64 u64 u64 u64] [u16 u64 u64] peek_contract [
+    [entry [[h ptr] [pos ptr] [keys ptr] [c u64] [m u64] [n u64] [d u64]] [
+      [s0 [[valid bool]] [call shape] [c m n d]]
+    ] [s1 if valid [check [h keys n]] [bad []]]]
+    [check [[h ptr] [keys ptr] [n u64]] [
+      [s2 [[any bool]] [lt] [[u64 '0'] n]]
+    ] [s3 if any [top [h keys]] [empty []]]]
+    [top [[h ptr] [keys ptr]] [
+      [s4 [[id u64]] [call read] [h [u64 '0']]]
+      [s5 [[key u64]] [call read] [keys id]]
+    ] [s6 ret [[u16 '0'] id key]]]
+    [empty [] [] [s7 ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+    [bad [] [] [s8 ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn pop [ptr ptr ptr u64 u64 u64 u64] [u16 u64 u64 u64] pop_contract [
+    [entry [[h ptr] [pos ptr] [keys ptr] [c u64] [m u64] [n u64] [d u64]] [
+      [s0 [[valid bool]] [call shape] [c m n d]]
+    ] [s1 if valid [check [h pos keys n d]] [bad [n]]]]
+    [check [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64]] [
+      [s2 [[any bool]] [lt] [[u64 '0'] n]]
+    ] [s3 if any [take [h pos keys n d]] [empty [n]]]]
+    [take [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64]] [
+      [s4 [[id u64]] [call read] [h [u64 '0']]]
+      [s5 [[size u64] [key u64]] [call erase] [h pos keys n d [u64 '0'] id]]
+    ] [s6 ret [[u16 '0'] size id key]]]
+    [empty [[n u64]] [] [s7 ret [[u16 '1'] n [u64 '0'] [u64 '0']]]]
+    [bad [[n u64]] [] [s8 ret [[u16 '3'] n [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn remove [ptr ptr ptr u64 u64 u64 u64 u64] [u16 u64 u64] remove_contract [
+    [entry [[h ptr] [pos ptr] [keys ptr] [c u64] [m u64] [n u64] [d u64] [id u64]] [
+      [s0 [[valid bool]] [call shape] [c m n d]]
+    ] [s1 if valid [check [h pos keys m n d id]] [bad [n]]]]
+    [check [[h ptr] [pos ptr] [keys ptr] [m u64] [n u64] [d u64] [id u64]] [
+      [s2 [[inside bool]] [lt] [id m]]
+    ] [s3 if inside [lookup [h pos keys n d id]] [reject [n]]]]
+    [lookup [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [id u64]] [
+      [s4 [[rank u64]] [call read] [pos id]]
+      [s5 [[found bool]] [lt] [[u64 '0'] rank]]
+    ] [s6 if found [take [h pos keys n d id rank]] [reject [n]]]]
+    [take [[h ptr] [pos ptr] [keys ptr] [n u64] [d u64] [id u64] [rank u64]] [
+      [s7 [[i u64]] [sub] [rank [u64 '1']]]
+      [s8 [[size u64] [key u64]] [call erase] [h pos keys n d i id]]
+    ] [s9 ret [[u16 '0'] size key]]]
+    [reject [[n u64]] [] [s10 ret [[u16 '1'] n [u64 '0']]]]
+    [bad [[n u64]] [] [s11 ret [[u16 '3'] n [u64 '0']]]]
+  ]]
+  [fn contains [ptr ptr ptr u64 u64 u64 u64 u64] [u16 u64] contains_contract [
+    [entry [[h ptr] [pos ptr] [keys ptr] [c u64] [m u64] [n u64] [d u64] [id u64]] [
+      [s0 [[valid bool]] [call shape] [c m n d]]
+    ] [s1 if valid [check [pos m id]] [bad []]]]
+    [check [[pos ptr] [m u64] [id u64]] [
+      [s2 [[inside bool]] [lt] [id m]]
+    ] [s3 if inside [lookup [pos id]] [reject []]]]
+    [lookup [[pos ptr] [id u64]] [
+      [s4 [[rank u64]] [call read] [pos id]]
+      [s5 [[found bool]] [lt] [[u64 '0'] rank]]
+    ] [s6 if found [present []] [reject []]]]
+    [present [] [] [s7 ret [[u16 '0'] [u64 '1']]]]
+    [reject [] [] [s8 ret [[u16 '1'] [u64 '0']]]]
+    [bad [] [] [s9 ret [[u16 '3'] [u64 '0']]]]
+  ]]
+])
