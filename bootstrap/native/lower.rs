@@ -14,6 +14,8 @@ mod bytes;
 mod count;
 #[path = "lower/reads.rs"]
 mod reads;
+#[path = "lower/scan.rs"]
+mod scan;
 #[path = "lower/scans.rs"]
 mod scans;
 #[path = "lower/shift.rs"]
@@ -235,6 +237,9 @@ fn emit_groups(
         if !g.body.is_empty() {
             // Probe the incoming tuple once. A declined probe leaves the
             // cursor intact. A successful one still executes the final header.
+            if matches!(mode, Mode::Scalar | Mode::Bytes) {
+                scan::emit(out, m, f, &f.blocks[h], mode);
+            }
             if mode == Mode::Scalar {
                 shift::emit(out, m, f, &f.blocks[h]);
                 bulk::emit(out, m, f, &f.blocks[h]);

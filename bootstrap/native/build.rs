@@ -21,6 +21,7 @@ fn main() {
     println!("cargo:rerun-if-changed=lower/bytes.rs");
     println!("cargo:rerun-if-changed=lower/reads.rs");
     println!("cargo:rerun-if-changed=lower/scans.rs");
+    println!("cargo:rerun-if-changed=lower/scan.rs");
     println!("cargo:rerun-if-changed=lower/output.rs");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let mut generated = output::Output::create(&out).expect("stage installed.rs");
