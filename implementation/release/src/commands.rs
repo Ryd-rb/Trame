@@ -34,6 +34,24 @@ pub struct Request<'a> {
     pub context: Build<'a>,
     pub plan: Plan,
 }
+// A durable open obligation survives the final failed job and its restart.
+// Identity includes the contract and the complete fixed search allowance.
+const OUTSTANDING: &str = "prove all UM16 results, effects and coverage for the reviewed contract. The candidate budget is exhausted. A new approved run is required.";
+const GOAL: &str = "job.unresolved";
+fn exhausted(b: &Build<'_>) -> Result<Proposal> {
+    let contract = b.agreement.contract().artifact("contract")?;
+    let data = compact::to_vec(&compact::value!({
+        "format": "trame.open-goal/1",
+        "run": b.run.id(),
+        "contract": contract,
+        "policy": b.engines.jobs,
+        "status": "unresolved",
+        "goal": OUTSTANDING
+    }))?;
+    publication::pin(b.run, GOAL, &data)?;
+    Err(Error::Unresolved(OUTSTANDING))
+}
+
 impl Request<'_> {
     /// Generate and check privately. A rejected or exhausted proposal conveys
     /// no fact of impossibility. No automatic retries after a terminal stop.
@@ -97,6 +115,11 @@ impl Request<'_> {
             Err(trame_platform::Error::Missing) => (),
             Err(e) => return Err(e.into()),
         }
+        match b.run.binding(GOAL) {
+            Ok(_) => return exhausted(b),
+            Err(trame_platform::Error::Missing) => (),
+            Err(e) => return Err(e.into()),
+        }
         let limit = b
             .engines
             .jobs
@@ -104,7 +127,11 @@ impl Request<'_> {
             .min(b.engines.jobs.max_attempts);
         for _ in 0..limit {
             let slot = provider.as_mut().map(|p| &mut **p as &mut dyn Provider);
-            match search.step(broker, supervisor, slot, fixed)? {
+            let step = match search.step(broker, supervisor, slot, fixed) {
+                Err(trame_synthesis::search::Error::Exhausted) => return exhausted(b),
+                other => other?,
+            };
+            match step {
                 Step::Failed(_) if fixed.is_some() => {
                     return Err(Error::Invalid("the pinned source failed its obligations"));
                 }
@@ -121,9 +148,7 @@ impl Request<'_> {
                 }
             }
         }
-        Err(Error::Unresolved(
-            "candidate budget exhausted with verification goals still open",
-        ))
+        exhausted(b)
     }
 }
 

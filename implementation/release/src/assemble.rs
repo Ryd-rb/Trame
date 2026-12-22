@@ -245,10 +245,13 @@ pub(super) fn issue(b: Build<'_>) -> Result<Proposal> {
 /// controls, keys and detailed audit never enter the run or a diagnostic.
 /// The durable reservation comes before the call. A lost result cannot be
 /// retried, and a lost acknowledgement is recovered by sealing the same result.
+/// The scorer service retains its detailed private audit internally. The
+/// separate write-once sink persists the redacted score even on discrepancy.
 pub fn score(
     run: &Run,
     p: &Proposal,
     evaluator: impl FnOnce(&trame_platform::Snapshot) -> Result<trame_approval::Trial>,
+    private_receipt: impl FnOnce(&[u8]) -> Result<()>,
 ) -> Result<()> {
     use trame_platform::Role;
     require(
@@ -278,14 +281,18 @@ pub fn score(
     run.workspace(Role::Coordinator, &[], &[slot])?
         .put_once(slot, &compact::to_vec(p.request())?)?;
     let result = evaluator(&view).and_then(|report| {
-        report.check_subject(p.run(), p.request(), p.verdict(), p.subject())?;
         let raw = compact::to_vec(&report)?;
+        private_receipt(&raw)?;
+        report.check_subject(p.run(), p.request(), p.verdict(), p.subject())?;
         grant.put_once("trial", &raw)?;
         Ok(())
     });
-    if result.is_err() {
+    if let Err(failure) = result {
         run.cancel()?;
-        return Err(Error::Unresolved("private trial quarantined"));
+        return match failure {
+            Error::Approval(_) => Err(Error::Invalid("private trial rejected")),
+            _ => Err(Error::Unresolved("private trial quarantined")),
+        };
     }
     Ok(())
 }

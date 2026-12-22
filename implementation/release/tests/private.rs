@@ -184,47 +184,77 @@ fn as_trial(f: &mut Fixture) {
 
 fn trial_control(f: &Fixture, p: &trame_release::Proposal, agree: bool) {
     use trame_approval::{Control, Trial};
-    let result = trame_release::score(&f.run, p, |caps| {
-        for port in [
-            "source",
-            "author-reply",
-            "job.policy",
-            "trial",
-            "contract",
-            "alignment",
-        ] {
-            assert!(caps.get(port).is_err());
-        }
-        assert_eq!(caps.references().count(), 11);
-        assert_eq!(caps.get("binary").unwrap(), p.private_binary());
-        assert_eq!(caps.get("objective").unwrap(), f.frozen.raw());
-        p.request().verify(caps.get("request").unwrap()).unwrap();
-        p.verdict().verify(caps.get("verdict").unwrap()).unwrap();
-        for name in ["source", "preopt", "postopt", "target", "binary"] {
-            assert!(!caps.get(&format!("{name}-stream")).unwrap().is_empty());
-        }
-        let control = |status: &str| Control {
-            commitment: anchor("control", status.as_bytes()).sha256,
-            disposition: status.into(),
-            synthesized: false,
-            published: false,
-        };
-        Ok(Trial {
-            format: "trame.trial/1".into(),
-            run: p.run().into(),
-            request: p.request().clone(),
-            verdict: p.verdict().clone(),
-            subject: p.subject().clone(),
-            isolated: true,
-            inputs: 65536,
-            agreed: agree,
-            score_commitment: anchor("score", b"synthetic development only").sha256,
-            ambiguity: control("ask_human"),
-            contradiction: control("stop"),
-        })
-    });
+    let private = tempfile::tempdir().unwrap();
+    let receipt = private.path().join("evaluator.trc");
+    let result = trame_release::score(
+        &f.run,
+        p,
+        |caps| {
+            for port in [
+                "source",
+                "author-reply",
+                "job.policy",
+                "trial",
+                "contract",
+                "alignment",
+            ] {
+                assert!(caps.get(port).is_err());
+            }
+            assert_eq!(caps.references().count(), 11);
+            assert_eq!(caps.get("binary").unwrap(), p.private_binary());
+            assert_eq!(caps.get("objective").unwrap(), f.frozen.raw());
+            p.request().verify(caps.get("request").unwrap()).unwrap();
+            p.verdict().verify(caps.get("verdict").unwrap()).unwrap();
+            for name in ["source", "preopt", "postopt", "target", "binary"] {
+                assert!(!caps.get(&format!("{name}-stream")).unwrap().is_empty());
+            }
+            let control = |status: &str| Control {
+                commitment: anchor("control", status.as_bytes()).sha256,
+                disposition: status.into(),
+                synthesized: false,
+                published: false,
+            };
+            Ok(Trial {
+                format: "trame.trial/1".into(),
+                run: p.run().into(),
+                request: p.request().clone(),
+                verdict: p.verdict().clone(),
+                subject: p.subject().clone(),
+                isolated: true,
+                inputs: 65536,
+                agreed: agree,
+                score_commitment: anchor("score", b"synthetic development only").sha256,
+                ambiguity: control("ask_human"),
+                contradiction: control("stop"),
+            })
+        },
+        |raw| {
+            use std::io::Write;
+            let mut file = std::fs::File::create_new(&receipt)?;
+            file.write_all(raw)?;
+            file.sync_all()?;
+            Ok(())
+        },
+    );
     assert_eq!(result.is_ok(), agree);
-    assert!(trame_release::score(&f.run, p, |_| panic!("scorer called twice")).is_err());
+    if !agree {
+        assert!(matches!(
+            result,
+            Err(trame_release::Error::Invalid("private trial rejected"))
+        ));
+    }
+    let saved: Trial = trame_package::closed(&std::fs::read(&receipt).unwrap()).unwrap();
+    assert_eq!(saved.agreed, agree);
+    assert_eq!(saved.request, *p.request());
+    assert!(
+        trame_release::score(
+            &f.run,
+            p,
+            |_| panic!("scorer called twice"),
+            |_| panic!("overwriting score")
+        )
+        .is_err()
+    );
     assert!(f.broker.installed(f.run.destination()).unwrap().is_none());
     if !agree {
         assert!(f.run.binding("trial").is_err());
@@ -239,19 +269,33 @@ fn trial_control(f: &Fixture, p: &trame_release::Proposal, agree: bool) {
 
 #[test]
 fn disagreed_trial_closes_without_repair() {
-    exercise(Some(false))
+    exercise(Case::Trial(false))
 }
 #[test]
 fn agreed_trial_still_needs_all_authorities() {
-    exercise(Some(true))
+    exercise(Case::Trial(true))
 }
 
 #[test]
 fn private_closure_requires_external_publication_authority() {
-    exercise(None)
+    exercise(Case::Private)
 }
 
-fn exercise(trial: Option<bool>) {
+#[test]
+fn malformed_last_candidate_preserves_open_goal_and_budget_on_restart() {
+    exercise(Case::Exhausted)
+}
+enum Case {
+    Private,
+    Trial(bool),
+    Exhausted,
+}
+fn exercise(case: Case) {
+    let trial = if let Case::Trial(agree) = case {
+        Some(agree)
+    } else {
+        None
+    };
     let mut f = Fixture::new(TEXT);
     if trial.is_some() {
         as_trial(&mut f);
@@ -259,8 +303,12 @@ fn exercise(trial: Option<bool>) {
     let checker = tools::inventory();
     static ADV: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();
     let adversary = tools::installed("adversary", "adversary/checker", "job.adversary", &ADV);
-    let (tools, jobs) = install(&f);
-    if trial.is_none() {
+    let (tools, mut jobs) = install(&f);
+    if matches!(case, Case::Exhausted) {
+        jobs.max_attempts = 3;
+        jobs.candidate_proposals = 1;
+    }
+    if matches!(case, Case::Private) {
         // A physically present, formally agreed transcript cannot replace
         // two supervised reservations, even in a development vault.
         let free = Fixture::new(TEXT);
@@ -333,6 +381,89 @@ fn exercise(trial: Option<bool>) {
     );
     assert!(f.run.binding("attempt.jobs.2").is_ok());
     assert!(f.run.binding("attempt.jobs.3").is_err());
+    if matches!(case, Case::Exhausted) {
+        struct BreakLast(bool);
+        impl Supervisor for BreakLast {
+            fn run(
+                &mut self,
+                policy: &Policy,
+                job: &Parsed<Job>,
+                ctx: &SealedContext,
+                worker: &mut dyn ModelAdapter,
+            ) -> jobs::Result<Receipt> {
+                assert_eq!(job.record().role, Role::Builder);
+                assert!(!self.0, "duplicate provider call");
+                self.0 = true;
+                let mut receipt = Synthetic.run(policy, job, ctx, worker)?;
+                receipt
+                    .proposal
+                    .as_mut()
+                    .unwrap()
+                    .reply_frame
+                    .pop()
+                    .unwrap();
+                Ok(receipt)
+            }
+        }
+        let mut supervisor = BreakLast(false);
+        let before = agreement.contract().raw_bytes().to_vec();
+        let err = request().propose(&invocation, &f.broker, &mut supervisor, None);
+        let Err(trame_release::Error::Unresolved(detail)) = err else {
+            panic!("no unresolved diagnosis")
+        };
+        assert!(supervisor.0);
+        assert!(detail.contains("prove all UM16 results, effects and coverage"));
+        let read = |run: &trame_platform::Run, slot: &str| {
+            run.read_verified(&run.binding(slot).unwrap()).unwrap()
+        };
+        let charge = read(&f.run, "attempt.jobs.3");
+        let attempted = read(&f.run, "attempt.builder.1");
+        let raw = read(&f.run, "job.result.3");
+        let goal = read(&f.run, "job.unresolved");
+        let record: trame_wire::compact::Value = trame_wire::compact::from_slice(&goal).unwrap();
+        assert_eq!(record["goal"].as_str(), Some(detail));
+        assert_eq!(record["status"].as_str(), Some("unresolved"));
+        assert_eq!(
+            record["contract"],
+            trame_wire::compact::to_value(anchor("contract", &before)).unwrap()
+        );
+        let broker =
+            trame_platform::Broker::open(f.dir.path().join("service.db"), [67; 32]).unwrap();
+        let run = broker.resume(f.run.id()).unwrap();
+        let mut retry = request();
+        retry.context.run = &run;
+        assert!(
+            matches!(retry.propose(&invocation,&broker,&mut supervisor,None),Err(trame_release::Error::Unresolved(x)) if x == detail)
+        );
+        let mut raised = jobs.clone();
+        raised.max_attempts = 4;
+        raised.candidate_proposals = 2;
+        assert!(Search::open(&run, &agreement, raised, Plan::autonomous(false)).is_err());
+        assert_eq!(read(&run, "contract"), before);
+        for (slot, expected) in [
+            ("attempt.jobs.3", charge),
+            ("attempt.builder.1", attempted),
+            ("job.result.3", raw),
+            ("job.unresolved", goal),
+        ] {
+            assert_eq!(read(&run, slot), expected);
+        }
+        for slot in [
+            "attempt.jobs.4",
+            "job.builder.selection",
+            "source",
+            "stop",
+            "binary",
+            "manifest",
+        ] {
+            assert!(
+                matches!(run.binding(slot), Err(trame_platform::Error::Missing)),
+                "{slot}"
+            )
+        }
+        assert!(broker.installed(run.destination()).unwrap().is_none());
+        return;
+    }
     let p = request()
         .propose(&invocation, &f.broker, &mut Synthetic, None)
         .unwrap();
@@ -358,7 +489,15 @@ fn exercise(trial: Option<bool>) {
         }
     } else {
         assert_eq!(p.mode(), trame_package::Mode::Ordinary);
-        assert!(trame_release::score(&f.run, &p, |_| panic!("ordinary scorer call")).is_err());
+        assert!(
+            trame_release::score(
+                &f.run,
+                &p,
+                |_| panic!("ordinary scorer call"),
+                |_| panic!("ordinary score")
+            )
+            .is_err()
+        );
     }
     let checked = seal(p, &f.run, &engines).unwrap();
     let closure = checked.closure();
