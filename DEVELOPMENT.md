@@ -1,5 +1,7 @@
 # Trame development checkout
 
+**Mandatory testing rule** — [Batch changes before testing](AGENTS.override.md#batch-changes-before-testing). Finish all work that can proceed before running the checks together. Group follow-up fixes the same way.
+
 **Standing owner rule** — Minimize the total tokens needed to produce a correct, independently checked result. Apply [Decision 0007](progress/0007-token-efficiency.md) to every change, including Trame code, proofs, agent inputs, responses, diagnostics and retries. Keep every guarantee and exact artifact binding.
 
 Start with [Trame 1.5 source and records](COMPACT.md) and [Decision 0001](progress/0001-compact.md). The owner replaced JSON across every live Trame format. The original delivery and coordinator records remain historical data. Accepted components and current transfer obligations are tracked by the journal. During migration, all reopened components require fresh acceptance. Never issue old JSON records to a current service, silently convert approved inputs or credit an old approval.
@@ -8,7 +10,7 @@ This checkout started with the Trame Astra 6.3 archive at commit `c39c94f`. The 
 
 ## Resume
 
-Read [ASTRA_PROMPT.txt](ASTRA_PROMPT.txt), [AGENTS.md](AGENTS.md), [START_HERE.md](START_HERE.md), [the language guide](design/GUIDE.md) and [the session handbook](handbook/SESSION.md). Honor the owner's current permissions and testing restrictions. In the persistent checkout, run
+Read [ASTRA_PROMPT.txt](ASTRA_PROMPT.txt), [the repository rules](AGENTS.override.md), [AGENTS.md](AGENTS.md), [START_HERE.md](START_HERE.md), [the language guide](design/GUIDE.md) and [the session handbook](handbook/SESSION.md). Honor the owner's current permissions and testing restrictions. In the persistent checkout, run
 
 ```powershell
 git status --short --branch
