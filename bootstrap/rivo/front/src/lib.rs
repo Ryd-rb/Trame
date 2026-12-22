@@ -9,6 +9,7 @@ mod bundle;
 mod graph;
 #[cfg(test)]
 mod installed;
+pub mod output;
 mod reader;
 pub use graph::{Graph, Origin, Site, Symbol};
 pub use reader::flow;

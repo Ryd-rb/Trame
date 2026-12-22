@@ -1,6 +1,6 @@
 # RIVO-01 | Closed UM-S frontend
 
-This is a private producer for the pinned Trame 1.4 tree. It implements the **validate** operation only. Its positive result covers static typing and exact linking within the scalar-contract profile. It does not grant execution, select a CPU, emit instructions, authorize effects on real buffers, prove chapter 15 refinement, approve a package or close a task.
+This is a private producer for the pinned Trame 1.5 tree. It implements the **validate** operation only. Its positive result covers static typing and exact linking within the scalar-contract profile. It does not grant execution, select a CPU, emit instructions, authorize effects on real buffers, prove chapter 15 refinement, approve a package or close a task.
 
 ## Build and run
 
@@ -96,3 +96,7 @@ Copy-Item stdlib/bytes/scan.trame S/scan.trame
 ```
 
 The other two manifests bind the full flow closure and the new checker with hash_map. `tests/closed.rs` assembles all three from real pinned sources. Targeted tests run with `cargo test --manifest-path $M --locked --offline --test closed -- --nocapture`. The response double exercises process-record and image-shape rejection only. With packet 07 separately installed, set RIVO_SYS to its trusted absolute binary path and RIVO_SYS_SHA256 to the externally pinned lowercase digest, then run `cargo test --manifest-path $M --locked --offline --test closed sys::installed_sys -- --ignored --exact`. This passes a real validated bundle to the peer. The test only checks framing, hashes and contiguous site coverage and never executes image bytes.
+
+## Producer file adapter
+
+The `output` module reuses the bounded single-link reader and atomic no-replace rename for other local producers. Keep source and parent directories private and immutable during publication. Validate every staged member before publishing a directory. The adapter checks regular file or directory status and the destination boundary. It cannot provide OS isolation or nested content validation. No checker should depend on this producer.

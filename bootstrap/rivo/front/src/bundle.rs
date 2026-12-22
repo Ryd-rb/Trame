@@ -129,7 +129,7 @@ fn plain(m: &fs::Metadata) -> Result<()> {
     }
     Ok(())
 }
-fn check_dir(dir: &Path) -> Result<PathBuf> {
+pub(crate) fn check_dir(dir: &Path) -> Result<PathBuf> {
     if dir.as_os_str().is_empty() {
         return Err(unsafe_path());
     }
@@ -160,7 +160,7 @@ fn check_dir(dir: &Path) -> Result<PathBuf> {
     }
     Ok(fs::canonicalize(dir)?)
 }
-fn check_component(name: &std::ffi::OsStr) -> Result<()> {
+pub(crate) fn check_component(name: &std::ffi::OsStr) -> Result<()> {
     let s = name.to_str().ok_or_else(unsafe_path)?;
     if s.is_empty() || s.ends_with(['.', ' ']) || s.contains([':', '/', '\\']) || reserved(s) {
         return Err(unsafe_path());
@@ -185,7 +185,7 @@ fn one_link(file: &File) -> Result<bool> {
     Ok(file.metadata()?.nlink() == 1)
 }
 
-fn bytes(path: &Path) -> Result<Vec<u8>> {
+pub(crate) fn bytes(path: &Path) -> Result<Vec<u8>> {
     let m = fs::symlink_metadata(path)?;
     plain(&m)?;
     if !m.is_file() {
@@ -296,12 +296,12 @@ pub(crate) fn read(dir: &Path) -> Result<Bundle> {
 }
 
 #[cfg(target_os = "linux")]
-fn commit(staged: &Path, out: &Path) -> io::Result<()> {
+pub(crate) fn commit(staged: &Path, out: &Path) -> io::Result<()> {
     use rustix::fs::{CWD, RenameFlags, renameat_with};
     renameat_with(CWD, staged, CWD, out, RenameFlags::NOREPLACE).map_err(Into::into)
 }
 #[cfg(windows)]
-fn commit(staged: &Path, out: &Path) -> io::Result<()> {
+pub(crate) fn commit(staged: &Path, out: &Path) -> io::Result<()> {
     use std::os::windows::ffi::OsStrExt;
     use windows_sys::Win32::Storage::FileSystem::MoveFileExW;
     let wide = |p: &Path| p.as_os_str().encode_wide().chain([0]).collect::<Vec<_>>();
@@ -314,7 +314,7 @@ fn commit(staged: &Path, out: &Path) -> io::Result<()> {
     }
 }
 #[cfg(not(any(windows, target_os = "linux")))]
-fn commit(_: &Path, _: &Path) -> io::Result<()> {
+pub(crate) fn commit(_: &Path, _: &Path) -> io::Result<()> {
     Err(io::Error::new(
         io::ErrorKind::Unsupported,
         "no atomic no-replace adapter",

@@ -91,8 +91,8 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
 
 #[cfg(test)]
 mod tests {
+    use super::super::Region;
     use super::*;
-    use crate::Region;
 
     #[test]
     fn preflight_never_partially_commits() {
