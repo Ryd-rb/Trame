@@ -137,9 +137,11 @@ fn edge(f: &Function, e: &Edge) -> String {
 fn function(out: &mut String, f: &Function) {
     let params = &f.blocks[0].params;
     let results = tuple(f.outputs.iter().map(ty));
-    // Expose the common slot -> checked read/write chain to the optimizer.
-    // In particular retain the guest's tick, fault and access sites in order.
-    if f.blocks.len() == 1 && f.blocks[0].steps.len() <= 5 {
+    // Include the small checked callers around a read or a write. Inlining
+    // only the straight-line access chain can make the enclosing operation
+    // too large for LLVM to inline at the call site. Count terminators too.
+    // The guest's tick, fault, branch and access sites remain in order.
+    if f.blocks.len() <= 5 && f.blocks.iter().map(|b| 1 + b.steps.len()).sum::<usize>() <= 9 {
         out.push_str("#[inline(always)]\n");
     }
     write!(
