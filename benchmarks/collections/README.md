@@ -4,6 +4,10 @@
 
 The [20-structure run](results/avl/README.md) compares 58 workloads by size and Rust counterpart, with 1,160 alternating pairs. Rust had the lower median paired time in every row. Each new collection needs real paired workloads before the inventory test will pass. The [first run](results/initial/README.md) compared 16 named structures and interfaces at two sizes. Three structures have two Rust baselines each. Rust had the lower median paired time in all 38 rows. A slow result is retained in exactly the same way as a fast one.
 
+## Checked loops and profile-guided builds
+
+The [512 comparisons and four-size controls](results/7945hx/checked.md) include complete results for regressions, timing schedules and held-out sizes. The release executable can also check an older schedule with `--schedule-check ORIGINAL_EXE FILE`. Use `--train` only for separate profile training. Build the `scans` example for the 32-row suite and run `summary --scans FILE` for its report.
+
 ## Direct branches and loops
 
 The [structured run](results/structured/README.md) measured commit `385ea6b3bb9c7b4ff11939595d0c6003ec48a6cf` on 2026-12-22 from 07:47:03 to 07:47:26 UTC. The [raw record](results/structured/samples.trc) has SHA-256 `a648eaf008bd70c738432d75644ef95fa20eb087914f6e4281e14fded4d7b22d`. All 58 rows passed replay with the original executable.
