@@ -1,0 +1,139 @@
+{
+  "task": "release",
+  "reviewer": "sol-r174",
+  "submission": 174,
+  "tree": "31a9963114be9adb5f9931861d80385fd2dc2bf72f5c4b97af3b614d5b9831ad",
+  "decision": "accept",
+  "summary": "Accept the scoped synthetic development work in submission 174. R170-01 is corrected: the inclusive 4 MiB manifest reader ceiling is unresolved in directory and memory paths, while sealed-object identity failures remain invalid. All 29 required package/approval/host tests passed in each build mode, both pinned child harnesses passed, all formatting and strict all-target lint passed, independent hostile package/status probes passed in both modes, and targeted upstream A30/A31 controls passed. No new confirmed admission bypass or blocking finding. This is no live trial or operational release authorization.",
+  "environment": {
+    "requested_base_commit": "ef6ed4e8b26b7a32f01856a7b4bbfe29bc8e20dc",
+    "review_copy": ".trame-build/review-release-174-sol-r174",
+    "command_directory": ".trame-build/review-release-174-sol-r174/build",
+    "tools": "Windows x86_64-pc-windows-msvc; rustc 1.98.1 (48a229cea 2026-09-01); cargo 1.98.1 (797e8a9bc 2026-08-05); Node v24.24.0",
+    "variables": "CARGO_BUILD_JOBS=1; CARGO_INCREMENTAL=0; RUST_TEST_THREADS=1; locked offline Cargo invocations.",
+    "isolation": "All actual builds use targets beneath the isolated copy's build/. Host harnesses build inventory, challenger and pair checker in their own nested target directories. No main-tree compiler edits, Git writes, ledger writes, cleanup, network, UI/browser activity, image tests, delegation or external publication were performed."
+  },
+  "checks": [
+    {
+      "command": "node session.mjs brief release",
+      "result": "Exit 0. Submission 174, owner astra-lead, exact requested tree; no changed submissions; required dependencies accepted. Scoped done rule requires synthetic private admission, not a live trial."
+    },
+    {
+      "command": "node tools/review-copy.mjs release sol-r174",
+      "result": "Exit 0. Created the submission-bound isolated copy with accepted prerequisites and declared shared-component digests verified. The command was run once."
+    },
+    {
+      "command": "cargo fmt --manifest-path ../implementation/release/package/Cargo.toml -- --check",
+      "result": "Exit 0."
+    },
+    {
+      "command": "cargo test --manifest-path ../implementation/release/package/Cargo.toml --target-dir package-target --locked --offline",
+      "result": "Exit 0. 12 tests passed in debug; doc tests passed."
+    },
+    {
+      "command": "cargo test --manifest-path ../implementation/release/package/Cargo.toml --target-dir package-target --locked --offline --release",
+      "result": "Exit 0. 12 tests passed in release; doc tests passed."
+    },
+    {
+      "command": "cargo clippy --manifest-path ../implementation/release/package/Cargo.toml --target-dir package-target --locked --offline --all-targets -- -D warnings",
+      "result": "Exit 0. Strict all-target lint passed."
+    },
+    {
+      "command": "cargo fmt --manifest-path ../implementation/release/approval/Cargo.toml -- --check",
+      "result": "Exit 0."
+    },
+    {
+      "command": "cargo test --manifest-path ../implementation/release/approval/Cargo.toml --target-dir approval-target --locked --offline",
+      "result": "Exit 0. 6 tests passed in debug; doc tests passed."
+    },
+    {
+      "command": "cargo test --manifest-path ../implementation/release/approval/Cargo.toml --target-dir approval-target --locked --offline --release",
+      "result": "Exit 0. 6 tests passed in release; doc tests passed."
+    },
+    {
+      "command": "cargo clippy --manifest-path ../implementation/release/approval/Cargo.toml --target-dir approval-target --locked --offline --all-targets -- -D warnings",
+      "result": "Exit 0. Strict all-target lint passed."
+    },
+    {
+      "command": "cargo fmt --manifest-path ../implementation/release/Cargo.toml -- --check",
+      "result": "Exit 0."
+    },
+    {
+      "command": "cargo test --manifest-path ../implementation/release/Cargo.toml --target-dir host-target --locked --offline",
+      "result": "Exit 0. 11 tests passed in debug; doc tests passed. Pinned child-service harness passed all five commands and rejected corrupt, trailing-record and status-mismatch responses. Private tests covered agreed/disagreed synthetic scores, external publication authority, exhausted charged restart, final-byte tampering, no-replace preparation, denied commits, matching recovery twice, conflicting identity and withdrawal."
+    },
+    {
+      "command": "cargo test --manifest-path ../implementation/release/Cargo.toml --target-dir host-target --locked --offline --release",
+      "result": "Exit 0. 11 tests passed in release; doc tests passed. Pinned child-service harness passed all five commands and rejected corrupt, trailing-record and status-mismatch responses. Private tests covered agreed/disagreed synthetic scores, external publication authority, exhausted charged restart, final-byte tampering, no-replace preparation, denied commits, matching recovery twice, conflicting identity and withdrawal."
+    },
+    {
+      "command": "cargo clippy --manifest-path ../implementation/release/Cargo.toml --target-dir host-target --locked --offline --all-targets -- -D warnings",
+      "result": "Exit 0. Strict all-target lint passed."
+    },
+    {
+      "command": "rustc --edition 2024 hostile-probe.rs --extern trame_package=package-target/debug/deps/libtrame_package-f0bad85fee413fcb.rlib --extern trame_wire=package-target/debug/deps/libtrame_wire-80c63a06ee128840.rlib -L dependency=package-target/debug/deps -o hostile-debug.exe; ./hostile-debug.exe hostile-debug-evidence",
+      "result": "Compilation and execution both exit 0. Independent synthetic schema: directory and in-memory readers accept exactly 4194303 and 4194304 bytes with exact padded manifest identity; 4194305 returns Unresolved through both paths. Binary length minus one and plus one remain Invalid through both paths; same-length changed bytes remain Invalid. Duplicate keys, suffix data and historical JSON refused. Harness and public counterexamples retained under owned build/."
+    },
+    {
+      "command": "rustc --edition 2024 host-status-probe.rs --extern trame_release=host-target/debug/deps/libtrame_release-dc302cc699e998c7.rlib --extern trame_package=host-target/debug/deps/libtrame_package-30d201556390b40e.rlib --extern trame_wire=host-target/debug/deps/libtrame_wire-50b0f18fb189a213.rlib -L dependency=host-target/debug/deps -o host-status-debug.exe; ./host-status-debug.exe",
+      "result": "Compilation and execution both exit 0. Actual oversized directory-manifest error passes through commands::checked_reply and client::serve into a closed compact service envelope carrying exit 5, null value, one command.unresolved finding and null input/witness. Actual shorter/longer sealed-object and same-length tamper errors remain Invalid and cannot produce that unresolved outcome. This exercises the service encoder directly; pinned child transport is checked by the separate required service harness."
+    },
+    {
+      "command": "rustc --edition 2024 -O hostile-probe.rs --extern trame_package=package-target/release/deps/libtrame_package-65d031480bd7c55b.rlib --extern trame_wire=package-target/release/deps/libtrame_wire-acb83b8982975b4d.rlib -L dependency=package-target/release/deps -o hostile-release.exe; ./hostile-release.exe hostile-release-evidence",
+      "result": "Compilation and execution both exit 0. Independent synthetic schema: directory and in-memory readers accept exactly 4194303 and 4194304 bytes with exact padded manifest identity; 4194305 returns Unresolved through both paths. Binary length minus one and plus one remain Invalid through both paths; same-length changed bytes remain Invalid. Duplicate keys, suffix data and historical JSON refused. Harness and public counterexamples retained under owned build/."
+    },
+    {
+      "command": "rustc --edition 2024 -O host-status-probe.rs --extern trame_release=host-target/release/deps/libtrame_release-fb8f4b4a118a0352.rlib --extern trame_package=host-target/release/deps/libtrame_package-3a12e8bf3ae8533f.rlib --extern trame_wire=host-target/release/deps/libtrame_wire-e4d9474560f5ff7e.rlib -L dependency=host-target/release/deps -o host-status-release.exe; ./host-status-release.exe",
+      "result": "Compilation and execution both exit 0. Actual oversized directory-manifest error passes through commands::checked_reply and client::serve into a closed compact service envelope carrying exit 5, null value, one command.unresolved finding and null input/witness. Actual shorter/longer sealed-object and same-length tamper errors remain Invalid and cannot produce that unresolved outcome. This exercises the service encoder directly; pinned child transport is checked by the separate required service harness."
+    },
+    {
+      "command": "cargo test --manifest-path ../implementation/adversary/checker/Cargo.toml --target-dir host-target/adversary-target --locked --offline --test corpus a3",
+      "result": "Exit 0. Both targeted A30/A31 controls passed: dead nonzero outcome at PC 4 despite all sites and equal results/ticks; duplicate 2047 and missing 2048 reported together."
+    },
+    {
+      "command": "cargo test --manifest-path ../implementation/inventory/Cargo.toml --target-dir host-target/inventory-target --locked --offline --lib a3",
+      "result": "Exit 0. Both corresponding A30/A31 inventory controls passed."
+    },
+    {
+      "command": "Independently SHA-256 every release file in sorted recursive path order, then SHA-256 JSON.stringify([relativePath,fileSha256] rows); repeat after the checks.",
+      "result": "Exit 0 on both runs. All 35 files still bind tree 31a9963114be9adb5f9931861d80385fd2dc2bf72f5c4b97af3b614d5b9831ad. No submitted source was edited."
+    }
+  ],
+  "findings": [],
+  "resolved_findings": [
+    {
+      "id": "R170-01",
+      "status": "resolved",
+      "locations": [
+        "implementation/release/package/src/directory.rs:75",
+        "implementation/release/package/src/directory.rs:96",
+        "implementation/release/package/src/lib.rs:42",
+        "implementation/release/src/commands.rs:294",
+        "implementation/release/package/tests/closure.rs:77",
+        "implementation/release/tests/cli.rs:5"
+      ],
+      "detail": "Reproduced the precise legal-padding counterexample independently in debug and optimized libraries. At 4194304 bytes the exact padded identity is retained; one additional legal separator yields Unresolved. An object exceeding its sealed declared length still yields Invalid. Also checked truncation and same-length tampering. Actual directory resource errors survive compact host-result encoding as exit 5 without a counterexample; invalid sealed data remains a verification failure."
+    }
+  ],
+  "source_review": "Read START_HERE, standing rules, handbook/SESSION.md and review template, frozen decisions/workers/implementation, the release chapter reading list and exchange examples, progress/0001-compact.md, release evidence/interfaces, all release implementation modules and package/approval modules, CLI/service/ledger/private tests, and relevant upstream process, platform transaction and A30/A31 paths. Checked closed typed closure traversal by role, cycle/conflict/surplus handling, exact immutable bytes and stage-stream comparisons, independent installed checker processes, intake registry and signed meaning reconstruction, charged formalizer and builder transcripts, fixed-source disposition, current-head/dependency invalidation, private scoring reservation and quarantine, separate authority domains, no-replace transaction and recovery, immutable VM execution, target preservation and compact result framing.",
+  "cases": {
+    "A04": "Required CLI/service tests reproduce incomplete proof, timeout/output bound and stale-authority unresolved outcomes without witnesses. Independent resource/status probes reproduce corrected manifest capacity classification. Explicit rejected proof remains a separate verification failure.",
+    "A29": "Host lifecycle tests and independent tamper probes reject post-check changes and keep immutable copies executable only after fresh gate checks. Reserved/opcode mutations are independently rerun during assembly/replay.",
+    "A30": "Targeted independent challenger and inventory controls both reject the missing nonzero PC 4 outcome despite unchanged results/ticks and all executable sites visited.",
+    "A31": "Targeted independent challenger and inventory controls both detect duplicate 2047 and missing 2048; host integration byte-compares the independent five complete streams.",
+    "A41": "Approval controls cover changed policy/model/tools/checker/environment/epoch/destination/revision/objective/history/contract/mode; host replay also rejects changed tool or intake/meaning roots and missing registry.",
+    "A70": "Malformed last-candidate lifecycle test passed in both modes: charged reservation, raw receipt, assessment, exact contract and open goal survive restart; no extra provider call, raised allowance, selection or publication.",
+    "A72": "Example-mode publication/preparation denied; closed schema requires human-origin objectives. Missing/stale/wrong-domain approvals and uncharged formalizers receive no release credit.",
+    "A74": "Private lifecycle tests passed no-replace preparation, denied commit remaining private, matching acknowledgement recovered idempotently twice, conflicting ticket/manifest rejection and withdrawal.",
+    "A27/A28/A73": "Synthetic role, public-fixture refusal, scoring agreement/disagreement and mandatory-stop gates were reviewed and tested. Fresh authenticated unseen objective, actual isolated holdout evaluation and live trial disposition remain with trial, as the scoped task brief requires."
+  },
+  "limitations": [
+    "Development review with public synthetic inputs and development-only authorities. No unseen human objective success, hidden answer, actual isolated live scorer, operational signature, deployment or release was established.",
+    "Actual grant resolution, protected immutable service installation/dependency closure, model and evaluator isolation, current authority leases, registry administration, rollback protection and publication policy remain host obligations. The process helper supervises trusted direct children and supplies no hostile-worker sandbox.",
+    "Only Windows MSVC behavior was executed. Unix filesystem/durability behavior, other machines, UM-S/browser/native profiles and physical time/energy/memory claims are outside this review.",
+    "Accepted prerequisites were copied with their declared identities; only relevant source boundaries and targeted A30/A31 controls were re-reviewed here, not every dependency suite or provisional self-hosted compiler.",
+    "Owned copy, build outputs, independent harnesses and counterexamples remain retained. No cleanup or ledger acceptance was performed by this reviewer."
+  ],
+  "next": "Lead may bind this development review to submission 174 through the normal coordinator procedure. Retain the report and bounded owned evidence before any cleanup. The separate trial must establish real roles/isolation and a fresh authenticated human objective; this report supplies no operational release authority.",
+  "completed_utc": "2026-12-22 09:58:04 UTC"
+}
