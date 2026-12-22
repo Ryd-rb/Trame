@@ -11,6 +11,7 @@ pub const CLOCKS: (u64, u64) = include!(concat!(env!("OUT_DIR"), "/clocks.rs"));
 mod image;
 mod machine;
 mod memory;
+pub mod power;
 mod scalar;
 pub use image::{Difference, Program, difference};
 pub use machine::{Event, Frame, Observation, Stop, Workspace};
@@ -199,6 +200,18 @@ impl Program<'_> {
         source: &[u8],
         output: &mut [u8],
         marks: &mut [u8],
+        stack: Workspace<'_>,
+        budget: u64,
+        observe: impl FnMut(Event<'_>),
+    ) -> Result<Run, Stop> {
+        self.compile_entry("compile", source, (output, marks), stack, budget, observe)
+    }
+
+    fn compile_entry(
+        &self,
+        entry: &str,
+        source: &[u8],
+        (output, marks): (&mut [u8], &mut [u8]),
         mut stack: Workspace<'_>,
         budget: u64,
         observe: impl FnMut(Event<'_>),
@@ -209,7 +222,7 @@ impl Program<'_> {
             Region::input(source, 1),
             Region::fresh(output, marks, 8, cap.min(8)..cap, 0..cap)?,
         ];
-        let (ticks, n) = self.run("compile", &args, &mut memory, stack.loan(), budget, observe)?;
+        let (ticks, n) = self.run(entry, &args, &mut memory, stack.loan(), budget, observe)?;
         stack.result(ticks, n, false)?.readable(&memory[1], 1)
     }
 }

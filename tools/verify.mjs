@@ -12,8 +12,8 @@ import {checkHistory} from './history.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 const flags = process.argv.slice(2);
-assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--portable','--all'].includes(f)),
-  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--portable] [--all]');
+assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--portable','--rv64','--all'].includes(f)),
+  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--portable] [--rv64] [--all]');
 console.log('Verified offline historical source archive:',checkHistory());
 const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
   cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
@@ -116,6 +116,16 @@ if(flags.includes('--portable')||flags.includes('--all')){
     '--manifest-path','bootstrap/portable/Cargo.toml','--target-dir','.trame-build/compiler-portable'],true);
   assert.equal(raw,readFileSync('bootstrap/portable/evidence/rebuild.trc','utf8'),
     'Changed portable compiler rebuild');
+}
+if(flags.includes('--rv64')||flags.includes('--all')){
+  for(const [task,id] of [['isa-models','rvmodel-02'],['rv64i','select-02'],['refinement','cuts-02']]){
+    testCrate(id,'progress/provisional/'+task+'/'+id+'/work');
+  }
+  run('cargo',['build','--quiet','--offline','--locked','--release','--example','powers',
+    '--manifest-path','bootstrap/portable/Cargo.toml','--target-dir','.trame-build/compiler-portable']);
+  const suffix=process.platform==='win32'?'.exe':'';
+  run(process.execPath,['tools/power-check.mjs','--candidates',
+    '.trame-build/compiler-portable/release/examples/powers'+suffix]);
 }
 if(flags.includes('--rust')||flags.includes('--all')){
   for(const id of crates){

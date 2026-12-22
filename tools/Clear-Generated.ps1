@@ -113,11 +113,14 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         Assert-TrameDirectory (Join-Path $root $sourceDir)
         $requiredEvidence = @($evidence)
         if ($id -ceq 'compiler-portable') {
-            $requiredEvidence = @('Cargo.toml','Cargo.lock','seed/Cargo.toml','evidence/rebuild.trc','README.md')
+            $requiredEvidence = @('Cargo.toml','Cargo.lock','seed/Cargo.toml','evidence/rebuild.trc','evidence/powers.trc','README.md')
             $emitter = 'progress/provisional/self-host/encoder-01/work/emitter.trame'
             git cat-file -e "$($origin):$emitter"
             if ($LASTEXITCODE -ne 0) { throw 'Unretained Trame emitter' }
-            git diff --exit-code --quiet $origin -- $emitter bootstrap/rebuild
+            $pass = 'progress/provisional/self-host/encoder-01/work/powers.trame'
+            git cat-file -e "$($origin):$pass"
+            if ($LASTEXITCODE -ne 0) { throw 'Unretained Trame optimizer' }
+            git diff --exit-code --quiet $origin -- $emitter $pass bootstrap/rebuild tools/power-check.mjs
             if ($LASTEXITCODE -ne 0) { throw 'Unretained portable compiler inputs' }
         }
         if ($id -cin @('compiler-rebuild','compiler-recheck')) {

@@ -1,0 +1,162 @@
+!s1 (name Strength entry optimize decls [
+  [import word_at procedure word_at_contract]
+  [import compile procedure compile_contract]
+  [fn power_targets [ptr u64] [u64] power_targets_contract [
+    [start [[dst ptr] [n u64]] [] [s0 go [scan [dst n [u64 '0'] [u64 '0']]]]]
+    [scan [[dst ptr] [n u64] [pc u64] [seen u64]] [
+      [s1 [[more bool]] [lt] [pc n]]
+    ] [s2 if more [check [dst n pc seen]] [done [seen]]]]
+    [check [[dst ptr] [n u64] [pc u64] [seen u64]] [
+      [s3 [[p ptr]] [call word_at] [dst pc]]
+      [s4 [[word u32]] [load u32] [p]]
+      [s5 [[op u32]] [and] [word [u32 '255']]]
+      [s6 [[branch bool]] [eq] [op [u32 '16']]]
+      [s7 [[jump bool]] [eq] [op [u32 '17']]]
+      [s8 [[direct bool]] [or] [branch jump]]
+      [s9 [[next u64]] [add] [pc [u64 '1']]]
+    ] [s10 if direct [target [dst n next seen word]] [scan [dst n next seen]]]]
+    [target [[dst ptr] [n u64] [next u64] [seen u64] [word u32]] [
+      [s11 [[raw u32]] [lsr] [word [u8 '16']]]
+      [s12 [[dest u8]] [cast u8] [raw]]
+      [s13 [[mark u64]] [shl] [[u64 '1'] dest]]
+      [s14 [[bits u64]] [or] [seen mark]]
+    ] [s15 go [scan [dst n next bits]]]]
+    [done [[seen u64]] [] [s16 ret [seen]]]
+  ]]
+  [fn power_fact [u32] [u32] power_fact_contract [
+    [start [[v u32]] [
+      [s0 [[zero bool]] [eq] [v [u32 '0']]]
+    ] [s1 if zero [done [[u32 '17']]] [test [v [u32 '1']]]]]
+    [test [[v u32] [e u32]] [
+      [s2 [[one bool]] [eq] [v [u32 '1']]]
+    ] [s3 if one [done [e]] [check [v e]]]]
+    [check [[v u32] [e u32]] [
+      [s4 [[bit u32]] [and] [v [u32 '1']]]
+      [s5 [[even bool]] [eq] [bit [u32 '0']]]
+      [s6 [[half u32]] [lsr] [v [u8 '1']]]
+      [s7 [[next u32]] [add] [e [u32 '1']]]
+    ] [s8 if even [test [half next]] [done [[u32 '0']]]]]
+    [done [[value u32]] [] [s9 ret [value]]]
+  ]]
+  [fn power_get [u128 u32] [u32] power_get_contract [
+    [start [[state u128] [r u32]] [
+      [s0 [[a u8]] [cast u8] [r]]
+      [s1 [[k u8]] [mul] [a [u8 '8']]]
+      [s2 [[bits u128]] [lsr] [state k]]
+      [s3 [[lane u128]] [and] [bits [u128 '255']]]
+      [s4 [[value u32]] [cast u32] [lane]]
+    ] [s5 ret [value]]]
+  ]]
+  [fn power_set [u128 u32 u32] [u128] power_set_contract [
+    [start [[state u128] [r u32] [f u32]] [
+      [s0 [[a u8]] [cast u8] [r]]
+      [s1 [[k u8]] [mul] [a [u8 '8']]]
+      [s2 [[mask u128]] [shl] [[u128 '255'] k]]
+      [s3 [[keep u128]] [inv] [mask]]
+      [s4 [[old u128]] [and] [state keep]]
+      [s5 [[bits u128]] [cast u128] [f]]
+      [s6 [[lane u128]] [shl] [bits k]]
+      [s7 [[new u128]] [or] [old lane]]
+    ] [s8 ret [new]]]
+  ]]
+  [fn power_mul [u32 u32 u32 u32 u32] [u32 u32] power_mul_contract [
+    [start [[original u32] [b u32] [c u32] [x u32] [y u32]] [
+      [s0 [[dst u32]] [and] [original [u32 '65280']]]
+      [s1 [[xz bool]] [eq] [x [u32 '17']]]
+      [s2 [[yz bool]] [eq] [y [u32 '17']]]
+      [s3 [[zero bool]] [or] [xz yz]]
+    ] [s4 if zero [clear [dst]] [known [original dst b c x y]]]]
+    [clear [[dst u32]] [
+      [s5 [[word u32]] [or] [dst [u32 '1']]]
+    ] [s6 ret [word [u32 '17']]]]
+    [known [[original u32] [dst u32] [b u32] [c u32] [x u32] [y u32]] [
+      [s7 [[left bool]] [lt] [[u32 '0'] x]]
+      [s8 [[right bool]] [lt] [[u32 '0'] y]]
+      [s9 [[either bool]] [or] [left right]]
+      [s10 [[both bool]] [and] [left right]]
+      [s11 [[k u32]] [select] [right y x]]
+      [s12 [[reg u32]] [select] [right b c]]
+    ] [s13 if either [reduce [dst reg k both x y]] [keep [original]]]]
+    [reduce [[dst u32] [reg u32] [k u32] [both bool] [x u32] [y u32]] [
+      [s14 [[distance u32]] [sub] [k [u32 '1']]]
+      [s15 [[unit bool]] [eq] [distance [u32 '0']]]
+      [s16 [[op u32]] [select] [unit [u32 '2'] [u32 '11']]]
+      [s17 [[low u32]] [or] [dst op]]
+      [s18 [[arg u32]] [shl] [reg [u8 '16']]]
+      [s19 [[high u32]] [shl] [distance [u8 '24']]]
+      [s20 [[fields u32]] [or] [arg high]]
+      [s21 [[word u32]] [or] [fields low]]
+      [s22 [[sum u32]] [add] [x y]]
+      [s23 [[factor u32]] [sub] [sum [u32 '1']]]
+      [s24 [[overflow bool]] [lt] [[u32 '16'] factor]]
+      [s25 [[value u32]] [select] [overflow [u32 '17'] factor]]
+      [s26 [[fact u32]] [select] [both value [u32 '0']]]
+    ] [s27 ret [word fact]]]
+    [keep [[original u32]] [] [s28 ret [original [u32 '0']]]]
+  ]]
+  [fn power_step [u32 u128] [u32 u128] power_step_contract [
+    [start [[word u32] [state u128]] [
+      [s0 [[op u32]] [and] [word [u32 '255']]]
+      [s1 [[control bool]] [le] [[u32 '16'] op]]
+    ] [s2 if control [branch [word state op]] [data [word state op]]]]
+    [branch [[word u32] [state u128] [op u32]] [
+      [s3 [[fall bool]] [eq] [op [u32 '16']]]
+      [s4 [[next u128]] [select] [fall state [u128 '0']]]
+    ] [s5 ret [word next]]]
+    [data [[word u32] [state u128] [op u32]] [
+      [s6 [[hi u32]] [lsr] [word [u8 '8']]]
+      [s7 [[a u32]] [and] [hi [u32 '255']]]
+      [s8 [[args u32]] [lsr] [word [u8 '16']]]
+      [s9 [[constant bool]] [eq] [op [u32 '1']]]
+    ] [s10 if constant [literal [word state a args]] [move [word state a op args]]]]
+    [literal [[word u32] [state u128] [a u32] [args u32]] [
+      [s11 [[value u32]] [call power_fact] [args]]
+    ] [s12 go [set [word state a value]]]]
+    [move [[word u32] [state u128] [a u32] [op u32] [args u32]] [
+      [s13 [[move bool]] [eq] [op [u32 '2']]]
+      [s14 [[product bool]] [eq] [op [u32 '12']]]
+      [s15 [[uses bool]] [or] [move product]]
+    ] [s16 if uses [read [word state a args product]] [set [word state a [u32 '0']]]]]
+    [read [[word u32] [state u128] [a u32] [args u32] [product bool]] [
+      [s17 [[b u32]] [and] [args [u32 '255']]]
+      [s18 [[x u32]] [call power_get] [state b]]
+    ] [s19 if product [multiply [word state a args b x]] [set [word state a x]]]]
+    [multiply [[word u32] [state u128] [a u32] [args u32] [b u32] [x u32]] [
+      [s20 [[c u32]] [lsr] [args [u8 '8']]]
+      [s21 [[y u32]] [call power_get] [state c]]
+      [s22 [[result u32] [fact u32]] [call power_mul] [word b c x y]]
+    ] [s23 go [set [result state a fact]]]]
+    [set [[word u32] [state u128] [a u32] [fact u32]] [
+      [s24 [[next u128]] [call power_set] [state a fact]]
+    ] [s25 ret [word next]]]
+  ]]
+  [fn optimize [ptr u64 ptr u64] [u8 u64] optimize_contract [
+    [start [[src ptr] [len u64] [dst ptr] [cap u64]] [
+      [s0 [[s u8] [size u64]] [call compile] [src len dst cap]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s2 if ok [find [dst size]] [done [s size]]]]
+    [find [[dst ptr] [size u64]] [
+      [s3 [[bytes u64]] [sub] [size [u64 '8']]]
+      [s4 [[count u64]] [lsr] [bytes [u8 '2']]]
+      [s5 [[incoming u64]] [call power_targets] [dst count]]
+    ] [s6 go [loop [dst size count incoming [u64 '0'] [u128 '22685491128062564230891640495451214080']]]]]
+    [loop [[dst ptr] [size u64] [count u64] [incoming u64] [pc u64] [state u128]] [
+      [s7 [[more bool]] [lt] [pc count]]
+    ] [s8 if more [visit [dst size count incoming pc state]] [done [[u8 '0'] size]]]]
+    [visit [[dst ptr] [size u64] [count u64] [incoming u64] [pc u64] [state u128]] [
+      [s9 [[bit u64]] [and] [incoming [u64 '1']]]
+      [s10 [[target bool]] [eq] [bit [u64 '1']]]
+      [s11 [[prior u128]] [select] [target [u128 '0'] state]]
+      [s12 [[p ptr]] [call word_at] [dst pc]]
+      [s13 [[word u32]] [load u32] [p]]
+      [s14 [[new u32] [after u128]] [call power_step] [word prior]]
+      [s15 [[same bool]] [eq] [word new]]
+      [s16 [[next u64]] [add] [pc [u64 '1']]]
+      [s17 [[rest u64]] [lsr] [incoming [u8 '1']]]
+    ] [s18 if same [loop [dst size count rest next after]] [write [dst size count rest next after p new]]]]
+    [write [[dst ptr] [size u64] [count u64] [rest u64] [next u64] [after u128] [p ptr] [new u32]] [
+      [s19 [] [store u32] [p new]]
+    ] [s20 go [loop [dst size count rest next after]]]]
+    [done [[s u8] [size u64]] [] [s21 ret [s size]]]
+  ]]
+])

@@ -5,6 +5,7 @@
 mod closed;
 mod corpus;
 mod input;
+mod power_input;
 mod verify;
 use std::{env, fs, path::PathBuf};
 use trame_code_seed::{StorageLoan, emit};
@@ -88,10 +89,53 @@ fn full_source(first: &[u8], candidate: &[u8]) {
     );
 }
 
+fn checked_emit(
+    linked: &[u8],
+    complete: &Module,
+    contracts: &trame_systems_ir_provisional::ir::Contracts,
+) -> (Vec<u8>, String, u64) {
+    let n = linked.len();
+    let decoded = Module::decode(linked).expect("combined source");
+    decoded.validate(contracts).expect("closed emission input");
+    let mut scratch = vec![0; 8 * (130 + 3 * n)];
+    let mut scratch_marks = vec![0; scratch.len() / 8];
+    let mut words = vec![0xa5; 8 * n];
+    let mut output_marks = vec![0; words.len() / 8];
+    let (s, value, emit_ticks, trace) = emit::<false>(
+        linked,
+        StorageLoan {
+            scratch: &mut scratch,
+            scratch_marks: &mut scratch_marks,
+            output: &mut words,
+            output_marks: &mut output_marks,
+        },
+        LIMIT,
+    )
+    .expect("emitter fault");
+    assert_eq!(s, 0, "emitter diagnostic {s} at {value}");
+    assert!(trace.is_empty() && value <= n as u64);
+    for (i, &byte) in output_marks.iter().enumerate() {
+        assert_eq!(
+            byte,
+            if i < value as usize { 255 } else { 0 },
+            "output word {i}"
+        )
+    }
+    words.truncate(8 * value as usize);
+    let names = verify::verify(complete, contracts, &words).expect("source-to-code check");
+    assert_eq!(
+        names,
+        verify::verify(&decoded, contracts, &words).expect("linked-source check")
+    );
+    (words, names, emit_ticks)
+}
+
 fn main() {
     for name in [
         "build.rs",
         "corpus.rs",
+        "power_input.rs",
+        "../../progress/provisional/self-host/encoder-01/work/powers.trame",
         "../rebuild/evidence/batch.trc",
         "../rebuild/evidence/check.trc",
         "input.rs",
@@ -112,40 +156,9 @@ fn main() {
     lengths.extend_from_slice(&(input::EMITTER.len() as u64).to_le_bytes());
     let (linked, link_ticks) = link(&source, &lengths);
     full_source(&core, &linked);
-    let n = linked.len();
-    let decoded = Module::decode(&linked).expect("combined source");
-    decoded.validate(&contracts).expect("all 15 inputs");
-    let mut scratch = vec![0; 8 * (130 + 3 * n)];
-    let mut scratch_marks = vec![0; scratch.len() / 8];
-    let mut words = vec![0xa5; 8 * n];
-    let mut output_marks = vec![0; words.len() / 8];
-    let (s, value, emit_ticks, trace) = emit::<false>(
-        &linked,
-        StorageLoan {
-            scratch: &mut scratch,
-            scratch_marks: &mut scratch_marks,
-            output: &mut words,
-            output_marks: &mut output_marks,
-        },
-        LIMIT,
-    )
-    .expect("emitter fault");
-    assert_eq!(s, 0, "emitter diagnostic {s} at {value}");
-    assert!(trace.is_empty() && value <= n as u64);
-    for (i, &byte) in output_marks.iter().enumerate() {
-        assert_eq!(
-            byte,
-            if i < value as usize { 255 } else { 0 },
-            "output word {i}"
-        )
-    }
-    words.truncate(8 * value as usize);
-    let names = verify::verify(&complete, &contracts, &words).expect("source-to-code check");
-    assert_eq!(
-        names,
-        verify::verify(&decoded, &contracts, &words).expect("linked-source check")
-    );
+    let (words, names, emit_ticks) = checked_emit(&linked, &complete, &contracts);
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    power_input::install(&out);
     fs::write(out.join("cases.rs"), corpus::fixtures()).expect("fixed public cases");
     for (name, data) in [
         ("sources", source),
