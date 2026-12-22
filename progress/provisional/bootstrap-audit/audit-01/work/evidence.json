@@ -1,0 +1,244 @@
+{
+  "task": "bootstrap-audit",
+  "owner": "sol-ba1",
+  "attempt": "audit-01",
+  "status": "provisional-development-complete",
+  "base": "cae8cce2961c82423687623ca8bcca0ef9b21856",
+  "date": "2026-12-22",
+  "summary": "Independent compact UM16 identity translation/refusal API and CLI, exact source/image digests, every-field correspondence, first byte/PC witness and exhaustive logical trace equality after exact matching.",
+  "actors": {
+    "developer": "sol-ba1",
+    "producerAccess": "no producer/self-host source or runtime code read or imported",
+    "lead": "parent persistent session",
+    "independentReviewer": "not yet assigned",
+    "actorIsolation": "shared workspace development only, no blind or security independence claim"
+  },
+  "contributors": [],
+  "checks": [
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo generate-lockfile --offline --manifest-path progress/provisional/bootstrap-audit/audit-01/work/Cargo.toml",
+      "result": "pass; pinned 15 package resolution retained in Cargo.lock"
+    },
+    {
+      "command": "cargo test --offline --locked --manifest-path progress/provisional/bootstrap-audit/audit-01/work/Cargo.toml --target-dir .trame-build/audit-01",
+      "result": "pass after final source change: 8 API + 1 CLI integration test; 0 failures"
+    },
+    {
+      "command": "cargo test --offline --locked --release --manifest-path progress/provisional/bootstrap-audit/audit-01/work/Cargo.toml --target-dir .trame-build/audit-01",
+      "result": "pass after final source change: 8 API + 1 CLI integration test; 0 failures"
+    },
+    {
+      "command": "cargo fmt --manifest-path progress/provisional/bootstrap-audit/audit-01/work/Cargo.toml -- --check",
+      "result": "pass after final source change"
+    },
+    {
+      "command": "cargo clippy --offline --locked --manifest-path progress/provisional/bootstrap-audit/audit-01/work/Cargo.toml --target-dir .trame-build/audit-01 --all-targets -- -D warnings",
+      "result": "pass after final source change"
+    },
+    {
+      "command": "cargo clippy --offline --locked --release --manifest-path progress/provisional/bootstrap-audit/audit-01/work/Cargo.toml --target-dir .trame-build/audit-01 --all-targets -- -D warnings",
+      "result": "pass after final source change"
+    },
+    {
+      "command": ".trame-build/audit-01/release/trame-bootstrap-audit.exe work/fixtures/a80.trame work/fixtures/a80-{correct,wrong-first,wrong-second}.um16 (three explicit invocations with full paths)",
+      "result": "correct exits 0 with all 65536 traces; both identical wrong images exit 4; compact reports retained under work/fixtures"
+    }
+  ],
+  "cases": [
+    {
+      "id": "A80",
+      "result": "development regression passes",
+      "scope": "Two deliberately identical wrong outputs both rejected at offset 12 PC 1; runtime witness k=2048. No actual self-builds performed."
+    }
+  ],
+  "retainedFailures": [
+    "Initial debug API suite: 7/8 passed; report-count test expected 14 fields instead of actual 13; corrected only the mistaken test assertion.",
+    "Intermediate debug and release CLI tests failed after aligning file I/O exit with chapter-07 code 6; test still expected 5 because an edit did not match line endings. Corrected test expectation, reran both complete suites and both clippy modes successfully."
+  ],
+  "environment": {
+    "targetDir": ".trame-build/audit-01",
+    "llvm": "22.1.8",
+    "host": "x86_64-pc-windows-msvc",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargoBuildJobs": 3,
+    "network": "offline only"
+  },
+  "dependencies": [
+    {
+      "path": "implementation/checker-core/Cargo.toml",
+      "sha256": "a5f26179b716322de34231aea9baeda693e2e537dcf3a28ae70cedbe950c3af6"
+    },
+    {
+      "path": "implementation/checker-core/Cargo.lock",
+      "sha256": "9511c372f78bafbdb94deb76576f5ea6f619f2662e1599d28c839436d7fde0b7"
+    },
+    {
+      "path": "progress/0001-compact.md",
+      "sha256": "4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf"
+    },
+    {
+      "path": "implementation/checker-core/src/compact.rs",
+      "sha256": "d640408dd079970dd794546d88a2b81e68ae47c063b091c574d41dcf0e81442b"
+    },
+    {
+      "path": "implementation/checker-core/src/contract.rs",
+      "sha256": "58f2e6cdc3ebc3a1e46a05a85caa9cfcfc306be4a87c858aa108cdc36c0b9fb0"
+    },
+    {
+      "path": "implementation/checker-core/src/lib.rs",
+      "sha256": "4e9d3d6512b2ec6d38fffd750b933bcfc85255dce5b13f0d64fab231b7bc3adb"
+    },
+    {
+      "path": "implementation/checker-core/src/machine.rs",
+      "sha256": "bba4666074419a9ad3b9393129ab4a04f4d54190380558e26e2cc45bcdc38baf"
+    },
+    {
+      "path": "implementation/checker-core/src/replay.rs",
+      "sha256": "fa3bf40a2c741afeb9fe019ae922421d1edf1ebc440492523c947908b215ee45"
+    },
+    {
+      "path": "implementation/checker-core/src/tests.rs",
+      "sha256": "378dbdf73c66e7211057c4d4dc8f644440b8048416d0d21694743697919dcaa2"
+    }
+  ],
+  "artifacts": [
+    {
+      "bytes": 522,
+      "file": "a80-correct.trc",
+      "sha256": "a591c47ee4cb78a45059c937e65cfd1209ffd5fd6f3031c7211ab52f98bb4116"
+    },
+    {
+      "bytes": 40,
+      "file": "a80-correct.um16",
+      "sha256": "431fea184b7db20a3a9935b4a901002a85718d95fd76f519afb0000243774d34"
+    },
+    {
+      "bytes": 370,
+      "file": "a80-functional-witness.trc",
+      "sha256": "6c8acc26b2999d52ccaa08d0d2511445b8b8460c57e1201d1f83d597928a023c"
+    },
+    {
+      "bytes": 484,
+      "file": "a80-wrong-first.trc",
+      "sha256": "e5fd14fe4ed0c4d394da7ec81a7f3433ef4e332c1e6d576883163de0b298ca84"
+    },
+    {
+      "bytes": 40,
+      "file": "a80-wrong-first.um16",
+      "sha256": "e51daba7c73741c798ba0c12744c7c39a3329355eb0683b3686068d00f9c9103"
+    },
+    {
+      "bytes": 484,
+      "file": "a80-wrong-second.trc",
+      "sha256": "e5fd14fe4ed0c4d394da7ec81a7f3433ef4e332c1e6d576883163de0b298ca84"
+    },
+    {
+      "bytes": 40,
+      "file": "a80-wrong-second.um16",
+      "sha256": "e51daba7c73741c798ba0c12744c7c39a3329355eb0683b3686068d00f9c9103"
+    },
+    {
+      "bytes": 84,
+      "file": "a80.trame",
+      "sha256": "0c7b82d7d640ce085d3dc74421703e31178bcf099cd22749159f81cb453d606f"
+    }
+  ],
+  "limits": [
+    "4 MiB inclusive each source/image; read at most ceiling+1; oversized inputs unresolved without truncated digest",
+    "1..64 instructions; 264 byte legal image ceiling",
+    "2*65536*64 modeled instruction steps maximum on a matching pair; no unbounded path inventory",
+    "No process-level allocator/OS failure recovery guarantee"
+  ],
+  "limitations": [
+    "Only compact !u1 UM16 identity encoder source class is supported; UM-S, web and future versions unresolved.",
+    "No optimizing translation support, program objective checking, five-stage release ledger, coverage certification or intent judgment.",
+    "Checker-core is the independent checker runtime, not a second independent checker implementation.",
+    "No actual compiler self-build, compiler-wide theorem, bootstrap-dependency elimination, release, trial or acceptance claim.",
+    "Actor isolation and immutable artifact-store authorization require external integration.",
+    "Debug/release scratch retained; no cleanup per assignment."
+  ],
+  "nextAction": "Lead review then normal claim/transfer when prerequisites clear, adapt checker-core manifest path and CLI scratch root ancestor count, revalidate exact transferred bytes and obtain independent review.",
+  "blockers": [
+    "self-host",
+    "symbolic",
+    "refinement"
+  ],
+  "ownedFiles": [
+    {
+      "file": "Cargo.lock",
+      "sha256": "e191a7bfdac7f68392d99b43a31e68cd86ee6a917f42e0272720d0925126a4b4",
+      "bytes": 3420
+    },
+    {
+      "file": "Cargo.toml",
+      "sha256": "dacc13f09e154e2a80f30e48cc18b3447c5429edb85c8d002e0d2137f6af5d3d",
+      "bytes": 223
+    },
+    {
+      "file": "INTERFACE.md",
+      "sha256": "e7676c8d6c72a5c35cacf76d8f2612f6465aa7a3bec8b22b6ef5306a2b345e6a",
+      "bytes": 8378
+    },
+    {
+      "file": "fixtures/a80-correct.trc",
+      "sha256": "a591c47ee4cb78a45059c937e65cfd1209ffd5fd6f3031c7211ab52f98bb4116",
+      "bytes": 522
+    },
+    {
+      "file": "fixtures/a80-correct.um16",
+      "sha256": "431fea184b7db20a3a9935b4a901002a85718d95fd76f519afb0000243774d34",
+      "bytes": 40
+    },
+    {
+      "file": "fixtures/a80-functional-witness.trc",
+      "sha256": "6c8acc26b2999d52ccaa08d0d2511445b8b8460c57e1201d1f83d597928a023c",
+      "bytes": 370
+    },
+    {
+      "file": "fixtures/a80-wrong-first.trc",
+      "sha256": "e5fd14fe4ed0c4d394da7ec81a7f3433ef4e332c1e6d576883163de0b298ca84",
+      "bytes": 484
+    },
+    {
+      "file": "fixtures/a80-wrong-first.um16",
+      "sha256": "e51daba7c73741c798ba0c12744c7c39a3329355eb0683b3686068d00f9c9103",
+      "bytes": 40
+    },
+    {
+      "file": "fixtures/a80-wrong-second.trc",
+      "sha256": "e5fd14fe4ed0c4d394da7ec81a7f3433ef4e332c1e6d576883163de0b298ca84",
+      "bytes": 484
+    },
+    {
+      "file": "fixtures/a80-wrong-second.um16",
+      "sha256": "e51daba7c73741c798ba0c12744c7c39a3329355eb0683b3686068d00f9c9103",
+      "bytes": 40
+    },
+    {
+      "file": "fixtures/a80.trame",
+      "sha256": "0c7b82d7d640ce085d3dc74421703e31178bcf099cd22749159f81cb453d606f",
+      "bytes": 84
+    },
+    {
+      "file": "src/lib.rs",
+      "sha256": "9a1ac5f25a8759288a96770aad4239530db1b9badab184d2d1e1f9a521fff6ce",
+      "bytes": 8718
+    },
+    {
+      "file": "src/main.rs",
+      "sha256": "9d6974987be5765f3de8696df7cfc7fd682af1ac669fdc04218a9f8a0913bf9e",
+      "bytes": 2119
+    },
+    {
+      "file": "src/tests.rs",
+      "sha256": "3600d296b6dfc8b19564195a0f514cc2de66f326b635d453ef4c56ce7933560b",
+      "bytes": 8194
+    },
+    {
+      "file": "tests/cli.rs",
+      "sha256": "3d6f789ef3d4484bb2817cc28749393b8ede5f6b16a84c253be10368e166d30e",
+      "bytes": 2304
+    }
+  ]
+}
