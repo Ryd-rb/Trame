@@ -12,8 +12,8 @@ import {checkHistory} from './history.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 const flags = process.argv.slice(2);
-assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--portable','--rv64','--hardware','--all','--surface'].includes(f)),
-  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--portable] [--rv64] [--hardware] [--all] [--surface]');
+assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--portable','--rv64','--hardware','--rivo','--all','--surface'].includes(f)),
+  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--portable] [--rv64] [--hardware] [--rivo] [--all] [--surface]');
 console.log('Verified offline historical source archive:',checkHistory());
 const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
   cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
@@ -146,6 +146,22 @@ if(flags.includes('--hardware')||flags.includes('--all')){
   run(process.execPath,['tools/hardware-check.mjs',
     '.trame-build/hardware-lab/release/trame-hardware-lab'+suffix,
     '.trame-build/cuts-02/release/trame-refinement'+suffix,path]);
+}
+if(flags.includes('--rivo')||flags.includes('--all')){
+  // Ordinary checks have no ambient installation or authority. The
+  // end-to-end harness builds and pins its own private development tools.
+  for(const key of Object.keys(process.env))if(/^RIVO_/i.test(key))delete process.env[key];
+  process.env.CARGO_BUILD_JOBS='1';
+  process.env.CARGO_INCREMENTAL='0';
+  process.env.RUST_TEST_THREADS='1';
+  for(const name of ['front','rv','x64','arm','verify','opt','sys','scheck','driver','audit']){
+    testCrate('rivo-'+name,'bootstrap/rivo/'+name);
+  }
+  if(!existsSync('private'))mkdirSync('private',{mode:0o700});
+  assert(lstatSync('private').isDirectory());
+  const site=mkdtempSync('private/rivo-check-')+'/site';
+  console.log('Private driver, peer and checker evidence:',site);
+  run(process.execPath,['tools/rivo.mjs','--private','--test',site]);
 }
 if(flags.includes('--rust')||flags.includes('--all')){
   for(const id of crates){

@@ -8,6 +8,7 @@ import {dirname, join, resolve} from 'node:path';
 import {fileURLToPath} from 'node:url';
 import {encode} from '../progress/provisional/wasm/module-02/work/tests/compact.mjs';
 import {testDriver} from './rivo-check.mjs';
+import {testAudit} from './rivo-audit-check.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const sha=data=>createHash('sha256').update(data).digest('hex');
@@ -37,9 +38,9 @@ function compile(role){
     '--target-dir','.trame-build/rivo-'+role,'--locked','--offline','--release','--bins'],
     {cwd:root,env,stdio:'inherit',windowsHide:true});
 }
-function install(role,name='rivo-'+role){
+function install(role,name='rivo-'+role,output='rivo-'+role){
   const filename=name+suffix;
-  const from=join(root,'.trame-build','rivo-'+role,'release',filename);
+  const from=join(root,'.trame-build',output,'release',filename);
   const target=join(bin,filename);
   const st=lstatSync(from);
   assert(st.isFile()&&!st.isSymbolicLink()&&st.size>0);
@@ -65,7 +66,16 @@ env.RIVO_DRIVER_INSTALL_SHA256=sha(spec);
 compile('driver');
 const driver=install('driver','tramec-native');
 const alias=install('driver');
-const entries=[...tools,observer,checker,driver,alias];
+// The last auditor is a consumer only. The driver is unable to choose
+// its binary, checker or policy. It is installed outside any submission.
+compile('audit');
+const auditor=install('audit');
+execFileSync('cargo',['build','--manifest-path',
+  'progress/provisional/bootstrap-audit/audit-01/work/Cargo.toml',
+  '--target-dir','.trame-build/audit-01','--locked','--offline','--release','--bins'],
+  {cwd:root,env,stdio:'inherit',windowsHide:true});
+const independent=install('um16','trame-bootstrap-audit','audit-01');
+const entries=[...tools,observer,checker,driver,alias,auditor,independent];
 function verifyInstallation(){
   for(const [,p,h] of entries) {
     const s=lstatSync(p);
@@ -81,5 +91,7 @@ console.log('Native development driver',driver[1],driver[2]);
 console.log('RIVO_DRIVER_INSTALL',policy,sha(spec));
 if(verify){
   testDriver(site);
+  verifyInstallation();
+  testAudit(site,auditor,independent,tools[roles.indexOf('sys')],observer,checker);
   verifyInstallation();
 }

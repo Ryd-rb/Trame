@@ -52,6 +52,16 @@ $standalone = @{
     'stdlib-trees' = @('stdlib/trees', 'CHECKS.md')
     'stdlib-numbers' = @('stdlib/numbers', 'CHECKS.md')
     'stdlib-hash' = @('stdlib/hash', 'CHECKS.md')
+    'rivo-front' = @('bootstrap/rivo/front', 'INTERFACE.md')
+    'rivo-rv' = @('bootstrap/rivo/rv', 'INTERFACE.md')
+    'rivo-x64' = @('bootstrap/rivo/x64', 'INTERFACE.md')
+    'rivo-arm' = @('bootstrap/rivo/arm', 'INTERFACE.md')
+    'rivo-verify' = @('bootstrap/rivo/verify', 'INTERFACE.md')
+    'rivo-opt' = @('bootstrap/rivo/opt', 'INTERFACE.md')
+    'rivo-sys' = @('bootstrap/rivo/sys', 'INTERFACE.md')
+    'rivo-scheck' = @('bootstrap/rivo/scheck', 'INTERFACE.md')
+    'rivo-driver' = @('bootstrap/rivo/driver', 'INTERFACE.md')
+    'rivo-audit' = @('bootstrap/rivo/audit', 'INTERFACE.md')
     'hardware-lab' = @('benchmarks/hardware', 'evidence/rv64.trc')
     'native-bootstrap' = @('bootstrap/native', 'README.md')
     'compiler-rebuild' = @('bootstrap/rebuild', 'evidence/batch.trc')
@@ -143,6 +153,22 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             }
             git diff --exit-code --quiet $origin -- $cases
             if ($LASTEXITCODE -ne 0) { throw 'Numeric replay differs from retained evidence' }
+        }
+        if ($id.StartsWith('rivo-', [StringComparison]::Ordinal)) {
+            $requiredEvidence += @('Cargo.lock','Cargo.toml')
+            $sources = @('bootstrap/rivo','tools/rivo.mjs','tools/rivo-check.mjs','tools/rivo-audit-check.mjs','tools/verify.mjs',
+                'bootstrap/native','examples/split.trame','stdlib','implementation/wire','implementation/vm',
+                'implementation/checker-core','implementation/data','progress/provisional/systems-ir/typed-02/work',
+                'progress/provisional/bootstrap-audit/audit-01/work','progress/provisional/self-host/encoder-01/work',
+                'progress/provisional/rv64i/select-02/work','progress/provisional/isa-models/rvmodel-02/work')
+            foreach ($proof in ($sources + 'bootstrap/rivo/driver/evidence/driver.trc' + 'bootstrap/rivo/driver/evidence/audit.trc')) {
+                git cat-file -e "${origin}:$proof"
+                if ($LASTEXITCODE -ne 0) { throw "Unretained RIVO dependency $proof" }
+            }
+            git diff --exit-code --quiet $origin -- @sources
+            if ($LASTEXITCODE -ne 0) { throw 'Unretained RIVO source' }
+            $unknown = git ls-files --others -- @sources
+            if ($LASTEXITCODE -ne 0 -or $unknown) { throw 'Untracked RIVO source' }
         }
         if ($id -ceq 'hardware-lab') {
             $requiredEvidence += @('Cargo.lock','Cargo.toml','README.md')
@@ -501,6 +527,18 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 if (Test-Path -LiteralPath $folder) {
                     Assert-TrameDirectory $folder
                     $profileExtra = @()
+                    if ($id.StartsWith('rivo-', [StringComparison]::Ordinal)) {
+                        $programs = @($id)
+                        if ($id -ceq 'rivo-sys') { $programs += 'rivo-observe' }
+                        if ($id -ceq 'rivo-scheck') { $programs += 'rivo-scheck-audit' }
+                        if ($id -ceq 'rivo-driver') { $programs += 'tramec-native' }
+                        foreach ($program in $programs) {
+                            $stem = $program.Replace('-','_')
+                            $profileExtra += @("$program.exe","$program.d","$stem.pdb")
+                        }
+                        $library = $id.Replace('-','_')
+                        if ($id -cne 'rivo-audit') { $profileExtra += @("lib$library.d","lib$library.rlib") }
+                    }
                     if ($id -ceq 'hardware-lab') {
                         $profileExtra += @('libtrame_hardware_lab.d','libtrame_hardware_lab.rlib',
                             'trame-hardware-lab.exe','trame-hardware-lab.d','trame_hardware_lab.pdb')
