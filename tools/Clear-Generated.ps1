@@ -39,6 +39,8 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'collections-bench' = @('benchmarks/collections', 'results/initial/samples.trc')
+    'collections-prof' = @('benchmarks/collections', 'results/initial/profile.md')
     'stdlib-graphs' = @('stdlib/graphs', 'CHECKS.md')
     'stdlib-trees' = @('stdlib/trees', 'CHECKS.md')
     'stdlib-numbers' = @('stdlib/numbers', 'CHECKS.md')
@@ -299,6 +301,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             }
         }
         $nested = @()
+        if ($id -ceq 'collections-prof') { $nested += 'x86_64-pc-windows-msvc' }
         if ($id -ceq 'release') { $nested += 'inventory-target' }
         if ($id -cin @('adversary','release') -and $name -cne 'adversary-checker') {
             $nested += 'adversary-target'
@@ -356,6 +359,12 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 if (Test-Path -LiteralPath $folder) {
                     Assert-TrameDirectory $folder
                     $profileExtra = @()
+                    if ($id -ceq 'native-bootstrap') { $profileExtra += @('libtrame_native_bootstrap.d','libtrame_native_bootstrap.rlib') }
+                    if ($id -ceq 'encoder-01') { $profileExtra += @('trame-bootstrap.exe','trame-bootstrap.d','trame_bootstrap.pdb') }
+                    if ($id -ceq 'audit-01') { $profileExtra += @('trame-bootstrap-audit.exe','trame-bootstrap-audit.d','trame_bootstrap_audit.pdb') }
+                    if ($id -cin @('collections-prof','collections-bench')) {
+                        $profileExtra += @('trame-collections-bench.exe','trame-collections-bench.d','trame_collections_bench.pdb')
+                    }
                     if ($id -cin @('adversary','release')) { $profileExtra += @('libtrame_adversary.d','libtrame_adversary.rlib') }
                     if ($id -ceq 'select-01') {
                         $profileExtra += @('libtrame_rv64i.d','libtrame_rv64i.rlib','trame-rv64i.exe','trame-rv64i.d','trame_rv64i.pdb')
