@@ -148,8 +148,13 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             if ($build -eq $target) { $expected += $nested }
             if ($RejectedReview -and $name -ceq 'review-alignment-80-sol-alignment-review' -and $build -eq $target) {
                 $probe = Join-Path $build 'review-probe.rs'
+                $archive = 'progress/reviews/alignment-080-probe.rs'
+                git cat-file -e "${origin}:$archive"
+                if ($LASTEXITCODE -ne 0) { throw 'No remote probe archive' }
+                git diff --exit-code --quiet $origin -- $archive
+                if ($LASTEXITCODE -ne 0) { throw 'Probe archive not retained' }
                 if ($report.reproduction.source_path -cne 'build/review-probe.rs' -or
-                    [IO.File]::ReadAllText($probe) -cne $report.reproduction.source) {
+                    (Get-FileHash -LiteralPath $probe).Hash -cne (Get-FileHash -LiteralPath $archive).Hash) {
                     throw "Retain unarchived review probe $probe"
                 }
                 $expected += 'review-probe.rs'
