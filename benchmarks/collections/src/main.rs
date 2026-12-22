@@ -11,6 +11,8 @@ mod bench_patricia;
 mod bench_red_black;
 #[path = "../../../stdlib/robin_map/benchmark.rs"]
 mod bench_robin_map;
+#[path = "../../../stdlib/rollback_dsu/benchmark.rs"]
+mod bench_rollback_dsu;
 mod graphs;
 mod indexes;
 mod maps;
@@ -36,6 +38,7 @@ fn cases() -> Vec<Case> {
     list.extend(bench_red_black::cases());
     list.extend(bench_indexed_heap::cases());
     list.extend(bench_patricia::cases());
+    list.extend(bench_rollback_dsu::cases());
     list
 }
 
@@ -136,6 +139,7 @@ mod tests {
             "red_black",
             "indexed_heap",
             "patricia",
+            "rollback_dsu",
         ] {
             assert!(ids.contains(id), "missing comparison: {id}");
         }

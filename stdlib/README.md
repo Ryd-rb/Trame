@@ -19,6 +19,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Red-black set](red_black/README.md) | Balanced insertion, deletion and ordered search | [red_black](red_black/red_black.trame) |
 | [Indexed min-heap](indexed_heap/README.md) | Configurable arity, reusable item IDs and decrease-key | [indexed_heap](indexed_heap/indexed_heap.trame) |
 | [Patricia map](patricia/README.md) | Compressed binary trie with exact lookup and minimum and maximum keys | [patricia](patricia/patricia.trame) |
+| [Rollback disjoint sets](rollback_dsu/README.md) | Connectivity with union by size, checkpoints and rollback | [rollback_dsu](rollback_dsu/rollback_dsu.trame) |
 | [Device development model](../progress/provisional/devices/ports-01/work/INTERFACE.md) | GPIO, UART, timer, SPI, I²C, ADC and DMA with explicit device grants | [hardware](../progress/provisional/devices/ports-01/work/library/hardware.trame) |
 
 ## Use an operation
