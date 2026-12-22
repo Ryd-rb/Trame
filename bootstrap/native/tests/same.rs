@@ -384,6 +384,16 @@ fn compact_frontend_reads_its_own_sources_and_libraries() {
         "indexes",
         "paths",
         "avl",
+        "robin_map",
+        "bplus",
+        "red_black",
+        "indexed_heap",
+        "patricia",
+        "rollback_dsu",
+        "adjacency",
+        "rank_select",
+        "interval_tree",
+        "monotone_queue",
     ] {
         let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
             .join("../../stdlib")

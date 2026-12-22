@@ -1,0 +1,229 @@
+!s1 (name rollback_dsu entry init decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[base ptr] [i u64]] [
+      [bytes [[b u64]] [mul] [i [u64 '8']]]
+      [delta [[d i128]] [cast i128] [b]]
+      [address [[q ptr]] [off] [base d]]
+    ] [done ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[base ptr] [i u64]] [
+      [address [[q ptr]] [call slot] [base i]]
+      [fetch [[v u64]] [load u64] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[base ptr] [i u64] [v u64]] [
+      [address [[q ptr]] [call slot] [base i]]
+      [put [] [store u64] [q v]]
+    ] [done ret []]]
+  ]]
+  [fn shape [u64 u64 u64] [bool] shape_contract [
+    [entry [[n u64] [c u64] [t u64]] [
+      [vertices [[a bool]] [le] [n [u64 '2305843009213693951']]]
+      [records [[b bool]] [le] [c [u64 '576460752303423487']]]
+      [prefix [[d bool]] [le] [t c]]
+      [extents [[e bool]] [and] [a b]]
+      [bounds [[ok bool]] [and] [e d]]
+    ] [done ret [ok]]]
+  ]]
+  [fn init [ptr ptr u64] [u16] init_contract [
+    [entry [[p ptr] [s ptr] [n u64]] [
+      [extent [[ok bool]] [le] [n [u64 '2305843009213693951']]]
+    ] [start if ok [loop [p s n [u64 '0']]] [bad []]]]
+    [loop [[p ptr] [s ptr] [n u64] [i u64]] [
+      [more [[next bool]] [lt] [i n]]
+    ] [test if next [one [p s n i]] [done []]]]
+    [one [[p ptr] [s ptr] [n u64] [i u64]] [
+      [parent [] [call write] [p i i]]
+      [size [] [call write] [s i [u64 '1']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [again go [loop [p s n j]]]]
+    [done [] [] [success ret [[u16 '0']]]]
+    [bad [] [] [invalid ret [[u16 '3']]]]
+  ]]
+  [fn root [ptr ptr u64 u64] [u16 u64 u64] root_contract [
+    [entry [[p ptr] [s ptr] [n u64] [x u64]] [
+      [extent [[ok bool]] [le] [n [u64 '2305843009213693951']]]
+    ] [start if ok [vertex [p s n x]] [bad []]]]
+    [vertex [[p ptr] [s ptr] [n u64] [x u64]] [
+      [bound [[ok bool]] [lt] [x n]]
+    ] [check if ok [walk [p s n x n]] [miss []]]]
+    [walk [[p ptr] [s ptr] [n u64] [x u64] [left u64]] [
+      [parent [[y u64]] [call read] [p x]]
+      [self [[here bool]] [eq] [x y]]
+    ] [stop if here [inspect [s n x]] [edge [p s n y left]]]]
+    [edge [[p ptr] [s ptr] [n u64] [y u64] [left u64]] [
+      [range [[inside bool]] [lt] [y n]]
+      [count [[remaining u64]] [sub] [left [u64 '1']]]
+      [budget [[more bool]] [lt] [[u64 '0'] remaining]]
+      [valid [[ok bool]] [and] [inside more]]
+    ] [follow if ok [walk [p s n y remaining]] [bad []]]]
+    [inspect [[s ptr] [n u64] [x u64]] [
+      [size [[z u64]] [call read] [s x]]
+      [positive [[a bool]] [lt] [[u64 '0'] z]]
+      [fits [[b bool]] [le] [z n]]
+      [plausible [[ok bool]] [and] [a b]]
+    ] [accept if ok [done [x z]] [bad []]]]
+    [done [[x u64] [z u64]] [] [success ret [[u16 '0'] x z]]]
+    [miss [] [] [outside ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn find [ptr ptr u64 u64] [u16 u64] find_contract [
+    [entry [[p ptr] [s ptr] [n u64] [x u64]] [
+      [search [[status u16] [r u64] [z u64]] [call root] [p s n x]]
+    ] [done ret [status r]]]
+  ]]
+  [fn component_size [ptr ptr u64 u64] [u16 u64] component_size_contract [
+    [entry [[p ptr] [s ptr] [n u64] [x u64]] [
+      [search [[status u16] [r u64] [z u64]] [call root] [p s n x]]
+    ] [done ret [status z]]]
+  ]]
+  [fn same [ptr ptr u64 u64 u64] [u16 u64] same_contract [
+    [entry [[p ptr] [s ptr] [n u64] [a u64] [b u64]] [
+      [first [[code u16] [x u64] [sx u64]] [call root] [p s n a]]
+      [valid [[ok bool]] [eq] [code [u16 '0']]]
+    ] [check if ok [other [p s n b x]] [fail [code]]]]
+    [other [[p ptr] [s ptr] [n u64] [b u64] [x u64]] [
+      [second [[code u16] [y u64] [sy u64]] [call root] [p s n b]]
+      [found [[ok bool]] [eq] [code [u16 '0']]]
+    ] [compare if ok [answer [x y]] [fail [code]]]]
+    [answer [[x u64] [y u64]] [
+      [match [[both bool]] [eq] [x y]]
+      [flag [[v u64]] [select] [both [u64 '1'] [u64 '0']]]
+    ] [done ret [[u16 '0'] v]]]
+    [fail [[code u16]] [] [error ret [code [u64 '0']]]]
+  ]]
+  [fn snapshot [u64] [u16 u64] snapshot_contract [
+    [entry [[t u64]] [
+      [possible [[ok bool]] [le] [t [u64 '576460752303423487']]]
+    ] [check if ok [save [t]] [bad []]]]
+    [save [[t u64]] [] [done ret [[u16 '0'] t]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn union [ptr ptr ptr u64 u64 u64 u64 u64] [u16 u64 u64] union_contract [
+    [entry [[p ptr] [s ptr] [h ptr] [n u64] [c u64] [t u64] [a u64] [b u64]] [
+      [metadata [[ok bool]] [call shape] [n c t]]
+    ] [start if ok [first [p s h n c t a b]] [fail [[u16 '3'] t]]]]
+    [first [[p ptr] [s ptr] [h ptr] [n u64] [c u64] [t u64] [a u64] [b u64]] [
+      [left [[code u16] [x u64] [sx u64]] [call root] [p s n a]]
+      [valid [[ok bool]] [eq] [code [u16 '0']]]
+    ] [check if ok [second [p s h n c t b x sx]] [fail [code t]]]]
+    [second [[p ptr] [s ptr] [h ptr] [n u64] [c u64] [t u64] [b u64] [x u64] [sx u64]] [
+      [right [[code u16] [y u64] [sy u64]] [call root] [p s n b]]
+      [found [[ok bool]] [eq] [code [u16 '0']]]
+    ] [compare if ok [roots [p s h n c t x sx y sy]] [fail [code t]]]]
+    [roots [[p ptr] [s ptr] [h ptr] [n u64] [c u64] [t u64] [x u64] [sx u64] [y u64] [sy u64]] [
+      [equal [[both bool]] [eq] [x y]]
+    ] [redundant if both [fail [[u16 '0'] t]] [sum [p s h n c t x sx y sy]]]]
+    [sum [[p ptr] [s ptr] [h ptr] [n u64] [c u64] [t u64] [x u64] [sx u64] [y u64] [sy u64]] [
+      [room [[room u64]] [sub] [n sx]]
+      [fits [[ok bool]] [le] [sy room]]
+    ] [sizes if ok [space [p s h c t x sx y sy]] [fail [[u16 '3'] t]]]]
+    [space [[p ptr] [s ptr] [h ptr] [c u64] [t u64] [x u64] [sx u64] [y u64] [sy u64]] [
+      [available [[free bool]] [lt] [t c]]
+    ] [capacity if free [merge [p s h t x sx y sy]] [fail [[u16 '2'] t]]]]
+    [merge [[p ptr] [s ptr] [h ptr] [t u64] [x u64] [sx u64] [y u64] [sy u64]] [
+      [smaller [[swap bool]] [lt] [sx sy]]
+      [winner [[w u64]] [select] [swap y x]]
+      [loser [[l u64]] [select] [swap x y]]
+      [before [[old u64]] [select] [swap sy sx]]
+      [combined [[total u64]] [add] [sx sy]]
+      [record [[i u64]] [mul] [t [u64 '4']]]
+      [one [[j u64]] [add] [i [u64 '1']]]
+      [two [[k u64]] [add] [i [u64 '2']]]
+      [three [[m u64]] [add] [i [u64 '3']]]
+      [depth [[next u64]] [add] [t [u64 '1']]]
+      [save_l [] [call write] [h i l]]
+      [save_w [] [call write] [h j w]]
+      [save_size [] [call write] [h k old]]
+      [save_parent [] [call write] [h m l]]
+      [link [] [call write] [p l w]]
+      [grow [] [call write] [s w total]]
+    ] [done ret [[u16 '0'] next [u64 '1']]]]
+    [fail [[code u16] [t u64]] [] [unchanged ret [code t [u64 '0']]]]
+  ]]
+  [fn record [ptr u64] [u64 u64 u64 u64] record_contract [
+    [entry [[h ptr] [r u64]] [
+      [base [[i u64]] [mul] [r [u64 '4']]]
+      [one [[j u64]] [add] [i [u64 '1']]]
+      [two [[k u64]] [add] [i [u64 '2']]]
+      [three [[m u64]] [add] [i [u64 '3']]]
+      [loser [[l u64]] [call read] [h i]]
+      [winner [[w u64]] [call read] [h j]]
+      [size [[z u64]] [call read] [h k]]
+      [parent [[a u64]] [call read] [h m]]
+    ] [done ret [l w z a]]]
+  ]]
+  [fn valid [ptr ptr u64 u64 u64 u64 u64 bool] [bool] valid_contract [
+    [entry [[p ptr] [s ptr] [n u64] [l u64] [w u64] [z u64] [a u64] [top bool]] [
+      [child [[il bool]] [lt] [l n]]
+      [winner [[iw bool]] [lt] [w n]]
+      [range [[both bool]] [and] [il iw]]
+      [self [[root bool]] [eq] [l a]]
+      [order1 [[lt bool]] [lt] [l w]]
+      [order2 [[gt bool]] [lt] [w l]]
+      [distinct [[diff bool]] [or] [lt gt]]
+      [identity [[ids bool]] [and] [root diff]]
+      [indices [[idx bool]] [and] [both ids]]
+      [oldsize [[fits bool]] [lt] [z n]]
+      [safe [[ok bool]] [and] [idx fits]]
+    ] [bounds if ok [inspect [p s n l w z top]] [bad []]]]
+    [inspect [[p ptr] [s ptr] [n u64] [l u64] [w u64] [z u64] [top bool]] [
+      [link [[parent u64]] [call read] [p l]]
+      [loser_size [[sl u64]] [call read] [s l]]
+      [winner_size [[sw u64]] [call read] [s w]]
+      [linked [[a bool]] [eq] [parent w]]
+      [positive [[b bool]] [lt] [[u64 '0'] sl]]
+      [weighted [[c bool]] [le] [sl z]]
+      [enough [[d bool]] [le] [sw n]]
+      [edge [[e bool]] [and] [a b]]
+      [sizes [[f bool]] [and] [c d]]
+      [safe_sum [[ok bool]] [and] [e f]]
+    ] [plausible if ok [check [p w sl sw z top]] [bad []]]]
+    [check [[p ptr] [w u64] [sl u64] [sw u64] [z u64] [top bool]] [
+      [merged [[after u64]] [add] [z sl]]
+    ] [recent if top [last [p w sw after]] [older [sw after]]]]
+    [last [[p ptr] [w u64] [sw u64] [after u64]] [
+      [current [[parent u64]] [call read] [p w]]
+      [survives [[root bool]] [eq] [parent w]]
+      [exact [[size bool]] [eq] [sw after]]
+      [consistent [[ok bool]] [and] [root size]]
+    ] [latest ret [ok]]]
+    [older [[sw u64] [after u64]] [
+      [monotone [[ok bool]] [le] [after sw]]
+    ] [prior ret [ok]]]
+    [bad [] [] [no ret [[bool -]]]]
+  ]]
+  [fn rollback [ptr ptr ptr u64 u64 u64 u64] [u16 u64 u64] rollback_contract [
+    [entry [[p ptr] [s ptr] [h ptr] [n u64] [c u64] [t u64] [token u64]] [
+      [metadata [[ok bool]] [call shape] [n c t]]
+    ] [start if ok [range [p s h n t token]] [bad [t]]]]
+    [range [[p ptr] [s ptr] [h ptr] [n u64] [t u64] [token u64]] [
+      [past [[ok bool]] [le] [token t]]
+    ] [target if ok [scan [p s h n t token t]] [future [t]]]]
+    [scan [[p ptr] [s ptr] [h ptr] [n u64] [t u64] [token u64] [i u64]] [
+      [pending [[more bool]] [lt] [token i]]
+    ] [preflight if more [inspect [p s h n t token i]] [apply [p s h t token t]]]]
+    [inspect [[p ptr] [s ptr] [h ptr] [n u64] [t u64] [token u64] [i u64]] [
+      [previous [[r u64]] [sub] [i [u64 '1']]]
+      [top [[last bool]] [eq] [i t]]
+      [fetch [[l u64] [w u64] [z u64] [a u64]] [call record] [h r]]
+      [validate [[ok bool]] [call valid] [p s n l w z a last]]
+    ] [accept if ok [scan [p s h n t token r]] [bad [t]]]]
+    [apply [[p ptr] [s ptr] [h ptr] [t u64] [token u64] [i u64]] [
+      [remaining [[more bool]] [lt] [token i]]
+    ] [pop if more [restore [p s h t token i]] [done [t token]]]]
+    [restore [[p ptr] [s ptr] [h ptr] [t u64] [token u64] [i u64]] [
+      [index [[r u64]] [sub] [i [u64 '1']]]
+      [reload [[l u64] [w u64] [z u64] [a u64]] [call record] [h r]]
+      [unlink [] [call write] [p l a]]
+      [shrink [] [call write] [s w z]]
+    ] [again go [apply [p s h t token r]]]]
+    [done [[t u64] [token u64]] [
+      [count [[k u64]] [sub] [t token]]
+    ] [success ret [[u16 '0'] token k]]]
+    [future [[t u64]] [] [miss ret [[u16 '1'] t [u64 '0']]]]
+    [bad [[t u64]] [] [invalid ret [[u16 '3'] t [u64 '0']]]]
+  ]]
+])

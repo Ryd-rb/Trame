@@ -1,0 +1,130 @@
+!s1 (name monotone_queue entry push decls [
+  [fn shape [u64 u64] [bool] shape_contract [
+    [entry [[c u64] [w u64]] [
+      [positive [[a bool]] [lt] [[u64 '0'] w]]
+      [fits [[b bool]] [le] [w c]]
+      [bounded [[d bool]] [le] [c [u64 '1152921504606846975']]]
+      [width [[e bool]] [and] [a b]]
+      [both [[ok bool]] [and] [e d]]
+    ] [done ret [ok]]]
+  ]]
+  [fn valid [u64 u64 u64 u64 u64] [bool] valid_contract [
+    [entry [[c u64] [w u64] [h u64] [n u64] [i u64]] [
+      [dims [[a bool]] [call shape] [c w]]
+      [head [[b bool]] [lt] [h c]]
+      [count [[d bool]] [le] [n w]]
+      [seen [[e bool]] [le] [n i]]
+      [started [[f bool]] [lt] [[u64 '0'] i]]
+      [origin [[g bool]] [eq] [h [u64 '0']]]
+      [initial [[j bool]] [or] [f g]]
+      [place [[k bool]] [and] [a b]]
+      [size [[l bool]] [and] [d e]]
+      [limits [[m bool]] [and] [k l]]
+      [combine [[ok bool]] [and] [m j]]
+    ] [done ret [ok]]]
+  ]]
+  [fn reset [u64 u64] [u16 u64 u64 u64] reset_contract [
+    [entry [[c u64] [w u64]] [
+      [check [[ok bool]] [call shape] [c w]]
+      [status [[s u16]] [select] [ok [u16 '0'] [u16 '3']]]
+    ] [done ret [s [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [j u64]] [
+      [bytes [[b u64]] [mul] [j [u64 '16']]]
+      [delta [[d i128]] [cast i128] [b]]
+      [address [[q ptr]] [off] [p d]]
+    ] [done ret [q]]]
+  ]]
+  [fn ring [u64 u64 u64] [u64] ring_contract [
+    [entry [[c u64] [h u64] [k u64]] [
+      [span [[r u64]] [sub] [c h]]
+      [cross [[wrap bool]] [le] [r k]]
+    ] [choose if wrap [wrapped [k r]] [straight [h k]]]]
+    [wrapped [[k u64] [r u64]] [
+      [reduce [[j u64]] [sub] [k r]]
+    ] [low ret [j]]]
+    [straight [[h u64] [k u64]] [
+      [advance [[j u64]] [add] [h k]]
+    ] [high ret [j]]]
+  ]]
+  [fn front [ptr u64] [u64 u64] front_contract [
+    [entry [[p ptr] [h u64]] [
+      [locate [[q ptr]] [call slot] [p h]]
+      [index [[a u64]] [load u64] [q]]
+      [second [[r ptr]] [off] [q [i128 '8']]]
+      [value [[b u64]] [load u64] [r]]
+    ] [done ret [a b]]]
+  ]]
+  [fn peek [ptr u64 u64 u64 u64 u64] [u16 u64 u64] peek_contract [
+    [entry [[p ptr] [c u64] [w u64] [h u64] [n u64] [i u64]] [
+      [check [[ok bool]] [call valid] [c w h n i]]
+    ] [accept if ok [ready [p h n]] [bad []]]]
+    [bad [] [] [reject ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [ready [[p ptr] [h u64] [n u64]] [
+      [present [[some bool]] [lt] [[u64 '0'] n]]
+    ] [test if some [read [p h]] [empty []]]]
+    [empty [] [] [absent ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+    [read [[p ptr] [h u64]] [
+      [minimum [[a u64] [b u64]] [call front] [p h]]
+    ] [done ret [[u16 '0'] a b]]]
+  ]]
+  [fn expire [ptr u64 u64 u64 u64 u64] [u64 u64] expire_contract [
+    [entry [[p ptr] [c u64] [w u64] [h u64] [n u64] [i u64]] [
+      [past [[full bool]] [le] [w i]]
+      [present [[some bool]] [lt] [[u64 '0'] n]]
+      [needed [[test bool]] [and] [full some]]
+    ] [inspect if test [read [p c w h n i]] [keep [h n]]]]
+    [read [[p ptr] [c u64] [w u64] [h u64] [n u64] [i u64]] [
+      [last [[cut u64]] [sub] [i w]]
+      [locate [[q ptr]] [call slot] [p h]]
+      [index [[a u64]] [load u64] [q]]
+      [compare [[old bool]] [le] [a cut]]
+    ] [evict if old [drop [c h n]] [keep [h n]]]]
+    [keep [[h u64] [n u64]] [] [same ret [h n]]]
+    [drop [[c u64] [h u64] [n u64]] [
+      [advance [[j u64]] [add] [h [u64 '1']]]
+      [end [[wrap bool]] [eq] [j c]]
+      [wrap_head [[k u64]] [select] [wrap [u64 '0'] j]]
+      [remove [[m u64]] [sub] [n [u64 '1']]]
+    ] [done ret [k m]]]
+  ]]
+  [fn trim [ptr u64 u64 u64 u64] [u64] trim_contract [
+    [entry [[p ptr] [c u64] [h u64] [n u64] [x u64]] [
+      [present [[some bool]] [lt] [[u64 '0'] n]]
+    ] [test if some [tail [p c h n x]] [keep [n]]]]
+    [tail [[p ptr] [c u64] [h u64] [n u64] [x u64]] [
+      [previous [[k u64]] [sub] [n [u64 '1']]]
+      [position [[j u64]] [call ring] [c h k]]
+      [locate [[q ptr]] [call slot] [p j]]
+      [second [[r ptr]] [off] [q [i128 '8']]]
+      [value [[v u64]] [load u64] [r]]
+      [strict [[remove bool]] [lt] [x v]]
+    ] [dominated if remove [entry [p c h k x]] [keep [n]]]]
+    [keep [[n u64]] [] [done ret [n]]]
+  ]]
+  [fn push [ptr u64 u64 u64 u64 u64 u64] [u16 u64 u64 u64 u64 u64] push_contract [
+    [entry [[p ptr] [c u64] [w u64] [h u64] [n u64] [i u64] [x u64]] [
+      [check [[s bool]] [call valid] [c w h n i]]
+      [available [[room bool]] [lt] [i [u64 '18446744073709551615']]]
+      [combine [[ok bool]] [and] [s room]]
+    ] [accept if ok [update [p c w h n i x]] [bad [h n i]]]]
+    [bad [[h u64] [n u64] [i u64]] [] [reject ret [[u16 '3'] h n i [u64 '0'] [u64 '0']]]]
+    [update [[p ptr] [c u64] [w u64] [h u64] [n u64] [i u64] [x u64]] [
+      [evict [[a u64] [b u64]] [call expire] [p c w h n i]]
+      [prune [[k u64]] [call trim] [p c a b x]]
+      [position [[j u64]] [call ring] [c a k]]
+      [locate [[q ptr]] [call slot] [p j]]
+      [second [[r ptr]] [off] [q [i128 '8']]]
+      [save_index [] [store u64] [q i]]
+      [save_value [] [store u64] [r x]]
+      [count [[m u64]] [add] [k [u64 '1']]]
+      [advance [[t u64]] [add] [i [u64 '1']]]
+      [first [[alone bool]] [eq] [k [u64 '0']]]
+    ] [minimum if alone [done [a m t i x]] [read [p a m t]]]]
+    [read [[p ptr] [h u64] [n u64] [t u64]] [
+      [existing [[i u64] [v u64]] [call front] [p h]]
+    ] [finish go [done [h n t i v]]]]
+    [done [[h u64] [n u64] [t u64] [i u64] [v u64]] [] [success ret [[u16 '0'] h n t i v]]]
+  ]]
+])

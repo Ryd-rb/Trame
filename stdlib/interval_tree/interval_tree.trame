@@ -1,0 +1,463 @@
+!s1 (name interval_tree entry put decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[b u64]] [mul] [i [u64 '8']]]
+      [s1 [[d i128]] [cast i128] [b]]
+      [s2 [[q ptr]] [off] [p d]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [[x u64]] [load u64] [q]]
+    ] [s2 ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [] [store u64] [q x]]
+    ] [s2 ret []]]
+  ]]
+  [fn field [u64 u64] [u64] field_contract [
+    [entry [[id u64] [f u64]] [
+      [s0 [[i u64]] [sub] [id [u64 '1']]]
+      [s1 [[base u64]] [mul] [i [u64 '8']]]
+      [s2 [[j u64]] [add] [base f]]
+    ] [s3 ret [j]]]
+  ]]
+  [fn get_field [ptr u64 u64] [u64] get_field_contract [
+    [entry [[p ptr] [id u64] [f u64]] [
+      [s0 [[i u64]] [call field] [id f]]
+      [s1 [[x u64]] [call read] [p i]]
+    ] [s2 ret [x]]]
+  ]]
+  [fn put_field [ptr u64 u64 u64] [] put_field_contract [
+    [entry [[p ptr] [id u64] [f u64] [x u64]] [
+      [s0 [[i u64]] [call field] [id f]]
+      [s1 [] [call write] [p i x]]
+    ] [s2 ret []]]
+  ]]
+  [fn shape [u64 u64 u64] [bool] shape_contract [
+    [entry [[c u64] [n u64] [root u64]] [
+      [s0 [[a bool]] [le] [c [u64 '288230376151711743']]]
+      [s1 [[b bool]] [le] [n c]]
+      [s2 [[d bool]] [le] [root n]]
+      [s3 [[e bool]] [eq] [n [u64 '0']]]
+      [s4 [[f bool]] [eq] [root [u64 '0']]]
+      [s5 [[g bool]] [eq] [e f]]
+      [s6 [[ab bool]] [and] [a b]]
+      [s7 [[dg bool]] [and] [d g]]
+      [s8 [[ok bool]] [and] [ab dg]]
+    ] [s9 ret [ok]]]
+  ]]
+  [fn seek [ptr u64 u64 u64] [u64 u64 u64] seek_contract [
+    [entry [[p ptr] [root u64] [low u64] [tag u64]] []
+      [s0 go [loop [p root low tag [u64 '0'] [u64 '3']]]]]
+    [loop [[p ptr] [x u64] [low u64] [tag u64] [parent u64] [side u64]] [
+      [s1 [[nil bool]] [eq] [x [u64 '0']]]
+    ] [s2 if nil [done [x parent side]] [compare [p x low tag parent side]]]]
+    [compare [[p ptr] [x u64] [low u64] [tag u64] [parent u64] [side u64]] [
+      [s3 [[k u64]] [call get_field] [p x [u64 '0']]]
+      [s4 [[v u64]] [call get_field] [p x [u64 '2']]]
+      [s5 [[tie bool]] [eq] [low k]]
+      [s6 [[same bool]] [eq] [tag v]]
+      [s7 [[found bool]] [and] [tie same]]
+    ] [s8 if found [done [x parent side]] [child [p x low tag k v tie]]]]
+    [child [[p ptr] [x u64] [low u64] [tag u64] [k u64] [v u64] [tie bool]] [
+      [s9 [[before bool]] [lt] [low k]]
+      [s10 [[smaller bool]] [lt] [tag v]]
+      [s11 [[left bool]] [select] [tie smaller before]]
+      [s12 [[side u64]] [select] [left [u64 '3'] [u64 '4']]]
+      [s13 [[next u64]] [call get_field] [p x side]]
+    ] [s14 go [loop [p next low tag x side]]]]
+    [done [[x u64] [parent u64] [side u64]] [] [s15 ret [x parent side]]]
+  ]]
+  [fn rotate_links [ptr u64] [] rotate_links_contract [
+    [entry [[p ptr] [x u64]] [
+      [s0 [[y u64]] [call get_field] [p x [u64 '5']]]
+      [s1 [[g u64]] [call get_field] [p y [u64 '5']]]
+      [s2 [[left u64]] [call get_field] [p y [u64 '3']]]
+      [s3 [[is_left bool]] [eq] [x left]]
+      [s4 [[side u64]] [select] [is_left [u64 '3'] [u64 '4']]]
+      [s5 [[other u64]] [select] [is_left [u64 '4'] [u64 '3']]]
+      [s6 [[beta u64]] [call get_field] [p x other]]
+      [s7 [] [call put_field] [p y side beta]]
+      [s8 [] [call put_field] [p x other y]]
+      [s9 [] [call put_field] [p x [u64 '5'] g]]
+      [s10 [] [call put_field] [p y [u64 '5'] x]]
+      [s11 [[has_beta bool]] [lt] [[u64 '0'] beta]]
+    ] [s12 if has_beta [beta_parent [p x y g beta]] [grand [p x y g]]]]
+    [beta_parent [[p ptr] [x u64] [y u64] [g u64] [beta u64]] [
+      [s13 [] [call put_field] [p beta [u64 '5'] y]]
+    ] [s14 go [grand [p x y g]]]]
+    [grand [[p ptr] [x u64] [y u64] [g u64]] [
+      [s15 [[has bool]] [lt] [[u64 '0'] g]]
+    ] [s16 if has [link [p x y g]] [done []]]]
+    [link [[p ptr] [x u64] [y u64] [g u64]] [
+      [s17 [[left u64]] [call get_field] [p g [u64 '3']]]
+      [s18 [[is_left bool]] [eq] [left y]]
+      [s19 [[side u64]] [select] [is_left [u64 '3'] [u64 '4']]]
+      [s20 [] [call put_field] [p g side x]]
+    ] [s21 ret []]]
+    [done [] [] [s22 ret []]]
+  ]]
+  [fn reparent [ptr u64 u64] [] reparent_contract [
+    [entry [[p ptr] [id u64] [parent u64]] [
+      [s0 [[has bool]] [lt] [[u64 '0'] id]]
+    ] [s1 if has [put [p id parent]] [done []]]]
+    [put [[p ptr] [id u64] [parent u64]] [
+      [s2 [] [call put_field] [p id [u64 '5'] parent]]
+    ] [s3 ret []]]
+    [done [] [] [s4 ret []]]
+  ]]
+  [fn compact [ptr u64 u64 u64] [u64] compact_contract [
+    [entry [[p ptr] [root u64] [id u64] [last u64]] [
+      [s0 [[same bool]] [eq] [id last]]
+    ] [s1 if same [done [root]] [copy [p root id last [u64 '0']]]]]
+    [copy [[p ptr] [root u64] [id u64] [last u64] [f u64]] [
+      [s2 [[x u64]] [call get_field] [p last f]]
+      [s3 [] [call put_field] [p id f x]]
+      [s4 [[next u64]] [add] [f [u64 '1']]]
+      [s5 [[more bool]] [lt] [next [u64 '8']]]
+    ] [s6 if more [copy [p root id last next]] [fix [p root id last]]]]
+    [fix [[p ptr] [root u64] [id u64] [last u64]] [
+      [s7 [[left u64]] [call get_field] [p id [u64 '3']]]
+      [s8 [[right u64]] [call get_field] [p id [u64 '4']]]
+      [s9 [] [call reparent] [p left id]]
+      [s10 [] [call reparent] [p right id]]
+      [s11 [[parent u64]] [call get_field] [p id [u64 '5']]]
+      [s12 [[has bool]] [lt] [[u64 '0'] parent]]
+    ] [s13 if has [link [p root id last parent]] [done [id]]]]
+    [link [[p ptr] [root u64] [id u64] [last u64] [parent u64]] [
+      [s14 [[left u64]] [call get_field] [p parent [u64 '3']]]
+      [s15 [[is_left bool]] [eq] [last left]]
+      [s16 [[side u64]] [select] [is_left [u64 '3'] [u64 '4']]]
+      [s17 [] [call put_field] [p parent side id]]
+    ] [s18 ret [root]]]
+    [done [[root u64]] [] [s19 ret [root]]]
+  ]]
+
+  [fn metric [ptr u64 u64] [u64] metric_contract [
+    [entry [[p ptr] [id u64] [f u64]] [
+      [s0 [[nil bool]] [eq] [id [u64 '0']]]
+    ] [s1 if nil [zero []] [read [p id f]]]]
+    [zero [] [] [s2 ret [[u64 '0']]]]
+    [read [[p ptr] [id u64] [f u64]] [
+      [s3 [[v u64]] [call get_field] [p id f]]
+    ] [s4 ret [v]]]
+  ]]
+  [fn maximum [ptr u64 u64 u64] [u64] maximum_contract [
+    [entry [[p ptr] [x u64] [l u64] [r u64]] [
+      [s0 [[a u64]] [call metric] [p l [u64 '7']]]
+      [s1 [[b u64]] [call metric] [p r [u64 '7']]]
+      [s2 [[more bool]] [lt] [a b]]
+      [s3 [[best u64]] [select] [more b a]]
+      [s4 [[high u64]] [call get_field] [p x [u64 '1']]]
+      [s5 [[larger bool]] [lt] [best high]]
+      [s6 [[result u64]] [select] [larger high best]]
+    ] [s7 ret [result]]]
+  ]]
+  [fn propagate [ptr u64] [] propagate_contract [
+    [loop [[p ptr] [x u64]] [
+      [s0 [[l u64]] [call get_field] [p x [u64 '3']]]
+      [s1 [[r u64]] [call get_field] [p x [u64 '4']]]
+      [s2 [[old u64]] [call get_field] [p x [u64 '7']]]
+      [s3 [[new u64]] [call maximum] [p x l r]]
+      [s4 [[same bool]] [eq] [old new]]
+    ] [s5 if same [done []] [update [p x new]]]]
+    [update [[p ptr] [x u64] [new u64]] [
+      [s6 [] [call put_field] [p x [u64 '7'] new]]
+      [s7 [[parent u64]] [call get_field] [p x [u64 '5']]]
+      [s8 [[nil bool]] [eq] [parent [u64 '0']]]
+    ] [s9 if nil [done []] [loop [p parent]]]]
+    [done [] [] [s10 ret []]]
+  ]]
+  [fn refresh [ptr u64] [u64 u64 u64 u64] refresh_contract [
+    [entry [[p ptr] [x u64]] [
+      [s0 [[l u64]] [call get_field] [p x [u64 '3']]]
+      [s1 [[r u64]] [call get_field] [p x [u64 '4']]]
+      [s2 [[lh u64]] [call metric] [p l [u64 '6']]]
+      [s3 [[rh u64]] [call metric] [p r [u64 '6']]]
+      [s4 [[higher bool]] [lt] [lh rh]]
+      [s5 [[h u64]] [select] [higher rh lh]]
+      [s6 [[height u64]] [add] [h [u64 '1']]]
+      [s7 [[high u64]] [call maximum] [p x l r]]
+      [s8 [] [call put_field] [p x [u64 '6'] height]]
+      [s9 [] [call put_field] [p x [u64 '7'] high]]
+    ] [s10 ret [l r lh rh]]]
+  ]]
+  [fn rotate [ptr u64] [] rotate_contract [
+    [entry [[p ptr] [x u64]] [
+      [s0 [[y u64]] [call get_field] [p x [u64 '5']]]
+      [s1 [] [call rotate_links] [p x]]
+      [s2 [[yl u64] [yr u64] [ylh u64] [yrh u64]] [call refresh] [p y]]
+      [s3 [[xl u64] [xr u64] [xlh u64] [xrh u64]] [call refresh] [p x]]
+    ] [s4 ret []]]
+  ]]
+  [fn balance [ptr u64] [u64] balance_contract [
+    [entry [[p ptr] [x u64]] [
+      [s0 [[l u64] [r u64] [lh u64] [rh u64]] [call refresh] [p x]]
+      [s1 [[r1 u64]] [add] [rh [u64 '1']]]
+      [s2 [[heavy bool]] [lt] [r1 lh]]
+    ] [s3 if heavy [heavy [p l [u64 '3'] [u64 '4']]] [right [p x r lh rh]]]]
+    [right [[p ptr] [x u64] [r u64] [lh u64] [rh u64]] [
+      [s4 [[l1 u64]] [add] [lh [u64 '1']]]
+      [s5 [[heavy bool]] [lt] [l1 rh]]
+    ] [s6 if heavy [heavy [p r [u64 '4'] [u64 '3']]] [done [x]]]]
+    [heavy [[p ptr] [child u64] [outer u64] [inner u64]] [
+      [s7 [[a u64]] [call get_field] [p child outer]]
+      [s8 [[b u64]] [call get_field] [p child inner]]
+      [s9 [[ah u64]] [call metric] [p a [u64 '6']]]
+      [s10 [[bh u64]] [call metric] [p b [u64 '6']]]
+      [s11 [[double bool]] [lt] [ah bh]]
+    ] [s12 if double [double [p b]] [single [p child]]]]
+    [double [[p ptr] [b u64]] [
+      [s13 [] [call rotate] [p b]]
+    ] [s14 go [single [p b]]]]
+    [single [[p ptr] [child u64]] [
+      [s15 [] [call rotate] [p child]]
+    ] [s16 ret [child]]]
+    [done [[x u64]] [] [s17 ret [x]]]
+  ]]
+  [fn rebalance [ptr u64 u64] [u64] rebalance_contract [
+    [loop [[p ptr] [root u64] [x u64]] [
+      [s0 [[nil bool]] [eq] [x [u64 '0']]]
+    ] [s1 if nil [done [root]] [step [p root x]]]]
+    [step [[p ptr] [root u64] [x u64]] [
+      [s2 [[top u64]] [call balance] [p x]]
+      [s3 [[parent u64]] [call get_field] [p top [u64 '5']]]
+      [s4 [[nil bool]] [eq] [parent [u64 '0']]]
+      [s5 [[new_root u64]] [select] [nil top root]]
+    ] [s6 go [loop [p new_root parent]]]]
+    [done [[root u64]] [] [s7 ret [root]]]
+  ]]
+  [fn minimum [ptr u64] [u64] minimum_contract [
+    [loop [[p ptr] [id u64]] [
+      [s0 [[left u64]] [call get_field] [p id [u64 '3']]]
+      [s1 [[has bool]] [lt] [[u64 '0'] left]]
+    ] [s2 if has [loop [p left]] [done [id]]]]
+    [done [[id u64]] [] [s3 ret [id]]]
+  ]]
+  [fn erase [ptr u64 u64] [u64] erase_contract [
+    [entry [[p ptr] [root u64] [id u64]] [
+      [s0 [[left u64]] [call get_field] [p id [u64 '3']]]
+      [s1 [[right u64]] [call get_field] [p id [u64 '4']]]
+      [s2 [[has_left bool]] [lt] [[u64 '0'] left]]
+      [s3 [[child u64]] [select] [has_left left right]]
+      [s4 [[parent u64]] [call get_field] [p id [u64 '5']]]
+      [s5 [] [call reparent] [p child parent]]
+      [s6 [[has bool]] [lt] [[u64 '0'] parent]]
+    ] [s7 if has [link [p root id parent child]] [done [child]]]]
+    [link [[p ptr] [root u64] [id u64] [parent u64] [child u64]] [
+      [s8 [[left u64]] [call get_field] [p parent [u64 '3']]]
+      [s9 [[is_left bool]] [eq] [id left]]
+      [s10 [[side u64]] [select] [is_left [u64 '3'] [u64 '4']]]
+      [s11 [] [call put_field] [p parent side child]]
+      [s12 [[new_root u64]] [call rebalance] [p root parent]]
+    ] [s13 ret [new_root]]]
+    [done [[root u64]] [] [s14 ret [root]]]
+  ]]
+  [fn get [ptr u64 u64 u64 u64 u64] [u16 u64] get_contract [
+    [entry [[p ptr] [c u64] [n u64] [root u64] [low u64] [tag u64]] [
+      [s0 [[ok bool]] [call shape] [c n root]]
+    ] [s1 if ok [search [p root low tag]] [bad []]]]
+    [search [[p ptr] [root u64] [low u64] [tag u64]] [
+      [s2 [[x u64] [parent u64] [side u64]] [call seek] [p root low tag]]
+      [s3 [[has bool]] [lt] [[u64 '0'] x]]
+    ] [s4 if has [take [p x]] [missing []]]]
+    [take [[p ptr] [x u64]] [
+      [s5 [[high u64]] [call get_field] [p x [u64 '1']]]
+    ] [s6 ret [[u16 '0'] high]]]
+    [missing [] [] [s7 ret [[u16 '1'] [u64 '0']]]]
+    [bad [] [] [s8 ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn put [ptr u64 u64 u64 u64 u64 u64] [u16 u64 u64 u64 u64] put_contract [
+    [entry [[p ptr] [c u64] [n u64] [root u64] [low u64] [high u64] [tag u64]] [
+      [s0 [[ok bool]] [call shape] [c n root]]
+    ] [s1 if ok [range [p c n root low high tag]] [fail [[u16 '3'] n root]]]]
+    [range [[p ptr] [c u64] [n u64] [root u64] [low u64] [high u64] [tag u64]] [
+      [s2 [[valid bool]] [lt] [low high]]
+    ] [s3 if valid [search [p c n root low high tag]] [fail [[u16 '1'] n root]]]]
+    [search [[p ptr] [c u64] [n u64] [root u64] [low u64] [high u64] [tag u64]] [
+      [s4 [[x u64] [parent u64] [side u64]] [call seek] [p root low tag]]
+      [s5 [[found bool]] [lt] [[u64 '0'] x]]
+    ] [s6 if found [update [p n root x high]] [room [p c n root low high tag parent side]]]]
+    [update [[p ptr] [n u64] [root u64] [x u64] [high u64]] [
+      [s7 [[old u64]] [call get_field] [p x [u64 '1']]]
+      [s8 [] [call put_field] [p x [u64 '1'] high]]
+      [s9 [] [call propagate] [p x]]
+    ] [s10 ret [[u16 '0'] n root [u64 '0'] old]]]
+    [room [[p ptr] [c u64] [n u64] [root u64] [low u64] [high u64] [tag u64] [parent u64] [side u64]] [
+      [s11 [[has bool]] [lt] [n c]]
+    ] [s12 if has [insert [p n root low high tag parent side]] [fail [[u16 '2'] n root]]]]
+    [insert [[p ptr] [n u64] [root u64] [low u64] [high u64] [tag u64] [parent u64] [side u64]] [
+      [s13 [[x u64]] [add] [n [u64 '1']]]
+      [s14 [] [call put_field] [p x [u64 '0'] low]]
+      [s15 [] [call put_field] [p x [u64 '1'] high]]
+      [s16 [] [call put_field] [p x [u64 '2'] tag]]
+      [s17 [] [call put_field] [p x [u64 '3'] [u64 '0']]]
+      [s18 [] [call put_field] [p x [u64 '4'] [u64 '0']]]
+      [s19 [] [call put_field] [p x [u64 '5'] parent]]
+      [s20 [] [call put_field] [p x [u64 '6'] [u64 '1']]]
+      [s21 [] [call put_field] [p x [u64 '7'] high]]
+      [s22 [[has bool]] [lt] [[u64 '0'] parent]]
+    ] [s23 if has [link [p x root parent side]] [done [x x]]]]
+    [link [[p ptr] [x u64] [root u64] [parent u64] [side u64]] [
+      [s24 [] [call put_field] [p parent side x]]
+      [s25 [[top u64]] [call rebalance] [p root parent]]
+    ] [s26 go [done [x top]]]]
+    [done [[x u64] [top u64]] [] [s27 ret [[u16 '0'] x top [u64 '1'] [u64 '0']]]]
+    [fail [[status u16] [n u64] [root u64]] [] [s28 ret [status n root [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn remove [ptr u64 u64 u64 u64 u64] [u16 u64 u64 u64] remove_contract [
+    [entry [[p ptr] [c u64] [n u64] [root u64] [low u64] [tag u64]] [
+      [s0 [[ok bool]] [call shape] [c n root]]
+    ] [s1 if ok [search [p n root low tag]] [bad [n root]]]]
+    [search [[p ptr] [n u64] [root u64] [low u64] [tag u64]] [
+      [s2 [[id u64] [parent u64] [side u64]] [call seek] [p root low tag]]
+      [s3 [[has bool]] [lt] [[u64 '0'] id]]
+    ] [s4 if has [found [p n root id]] [missing [n root]]]]
+    [found [[p ptr] [n u64] [root u64] [id u64]] [
+      [s5 [[value u64]] [call get_field] [p id [u64 '1']]]
+      [s6 [[left u64]] [call get_field] [p id [u64 '3']]]
+      [s7 [[right u64]] [call get_field] [p id [u64 '4']]]
+      [s8 [[a bool]] [lt] [[u64 '0'] left]]
+      [s9 [[b bool]] [lt] [[u64 '0'] right]]
+      [s10 [[both bool]] [and] [a b]]
+    ] [s11 if both [successor [p n root id right value]] [erase [p n root id value]]]]
+    [successor [[p ptr] [n u64] [root u64] [id u64] [right u64] [value u64]] [
+      [s12 [[next u64]] [call minimum] [p right]]
+      [s13 [[k u64]] [call get_field] [p next [u64 '0']]]
+      [s14 [[v u64]] [call get_field] [p next [u64 '1']]]
+      [s15 [[user u64]] [call get_field] [p next [u64 '2']]]
+      [s16 [] [call put_field] [p id [u64 '2'] user]]
+      [s17 [] [call put_field] [p id [u64 '0'] k]]
+      [s18 [] [call put_field] [p id [u64 '1'] v]]
+    ] [s19 go [erase [p n root next value]]]]
+    [erase [[p ptr] [n u64] [root u64] [id u64] [value u64]] [
+      [s20 [[r u64]] [call erase] [p root id]]
+      [s21 [[new_root u64]] [call compact] [p r id n]]
+      [s22 [[m u64]] [sub] [n [u64 '1']]]
+    ] [s23 ret [[u16 '0'] m new_root value]]]
+    [missing [[n u64] [root u64]] [] [s24 ret [[u16 '1'] n root [u64 '0']]]]
+    [bad [[n u64] [root u64]] [] [s25 ret [[u16 '3'] n root [u64 '0']]]]
+  ]]
+  [fn descend [ptr u64 u64 u64] [u64] descend_contract [
+    [loop [[p ptr] [x u64] [a u64] [b u64]] [
+      [s0 [[left u64]] [call get_field] [p x [u64 '3']]]
+      [s1 [[maximum u64]] [call metric] [p left [u64 '7']]]
+      [s2 [[viable bool]] [lt] [a maximum]]
+    ] [s3 if viable [loop [p left a b]] [check [p x a b]]]]
+    [check [[p ptr] [x u64] [a u64] [b u64]] [
+      [s4 [[low u64]] [call get_field] [p x [u64 '0']]]
+      [s5 [[before bool]] [lt] [low b]]
+    ] [s6 if before [test [p x a b]] [done [[u64 '0']]]]]
+    [test [[p ptr] [x u64] [a u64] [b u64]] [
+      [s7 [[high u64]] [call get_field] [p x [u64 '1']]]
+      [s8 [[hit bool]] [lt] [a high]]
+    ] [s9 if hit [done [x]] [right [p x a b]]]]
+    [right [[p ptr] [x u64] [a u64] [b u64]] [
+      [s10 [[r u64]] [call get_field] [p x [u64 '4']]]
+    ] [s11 go [loop [p r a b]]]]
+    [done [[x u64]] [] [s12 ret [x]]]
+  ]]
+  [fn first [ptr u64 u64 u64] [u64] first_contract [
+    [entry [[p ptr] [root u64] [a u64] [b u64]] [
+      [s0 [[maximum u64]] [call metric] [p root [u64 '7']]]
+      [s1 [[viable bool]] [lt] [a maximum]]
+    ] [s2 if viable [start [p root a b]] [empty []]]]
+    [start [[p ptr] [root u64] [a u64] [b u64]] [
+      [s3 [[x u64]] [call descend] [p root a b]]
+    ] [s4 ret [x]]]
+    [empty [] [] [s5 ret [[u64 '0']]]]
+  ]]
+  [fn next_hit [ptr u64 u64 u64] [u64] next_hit_contract [
+    [right [[p ptr] [x u64] [a u64] [b u64]] [
+      [s0 [[r u64]] [call get_field] [p x [u64 '4']]]
+      [s1 [[maximum u64]] [call metric] [p r [u64 '7']]]
+      [s2 [[viable bool]] [lt] [a maximum]]
+    ] [s3 if viable [start [p r a b]] [up [p x a b]]]]
+    [start [[p ptr] [r u64] [a u64] [b u64]] [
+      [s4 [[item u64]] [call descend] [p r a b]]
+    ] [s5 ret [item]]]
+    [up [[p ptr] [x u64] [a u64] [b u64]] [
+      [s6 [[parent u64]] [call get_field] [p x [u64 '5']]]
+      [s7 [[nil bool]] [eq] [parent [u64 '0']]]
+    ] [s8 if nil [done [[u64 '0']]] [side [p x parent a b]]]]
+    [side [[p ptr] [x u64] [parent u64] [a u64] [b u64]] [
+      [s9 [[left u64]] [call get_field] [p parent [u64 '3']]]
+      [s10 [[pending bool]] [eq] [left x]]
+    ] [s11 if pending [check [p parent a b]] [up [p parent a b]]]]
+    [check [[p ptr] [x u64] [a u64] [b u64]] [
+      [s12 [[low u64]] [call get_field] [p x [u64 '0']]]
+      [s13 [[before bool]] [lt] [low b]]
+    ] [s14 if before [test [p x a b]] [done [[u64 '0']]]]]
+    [test [[p ptr] [x u64] [a u64] [b u64]] [
+      [s15 [[high u64]] [call get_field] [p x [u64 '1']]]
+      [s16 [[hit bool]] [lt] [a high]]
+    ] [s17 if hit [done [x]] [right [p x a b]]]]
+    [done [[x u64]] [] [s18 ret [x]]]
+  ]]
+  [fn first_overlap [ptr u64 u64 u64 u64 u64] [u16 u64 u64 u64] first_overlap_contract [
+    [entry [[p ptr] [c u64] [n u64] [root u64] [a u64] [b u64]] [
+      [s0 [[ok bool]] [call shape] [c n root]]
+    ] [s1 if ok [range [p root a b]] [fail [[u16 '3']]]]]
+    [range [[p ptr] [root u64] [a u64] [b u64]] [
+      [s2 [[valid bool]] [lt] [a b]]
+    ] [s3 if valid [start [p root a b]] [fail [[u16 '1']]]]]
+    [start [[p ptr] [root u64] [a u64] [b u64]] [
+      [s4 [[x u64]] [call first] [p root a b]]
+      [s5 [[hit bool]] [lt] [[u64 '0'] x]]
+    ] [s6 if hit [take [p x]] [fail [[u16 '1']]]]]
+    [take [[p ptr] [x u64]] [
+      [s7 [[low u64]] [call get_field] [p x [u64 '0']]]
+      [s8 [[high u64]] [call get_field] [p x [u64 '1']]]
+      [s9 [[tag u64]] [call get_field] [p x [u64 '2']]]
+    ] [s10 ret [[u16 '0'] low high tag]]]
+    [fail [[status u16]] [] [s11 ret [status [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn collect [ptr u64 u64 u64 u64 u64 ptr u64] [u16 u64] collect_contract [
+    [entry [[p ptr] [c u64] [n u64] [root u64] [a u64] [b u64] [out ptr] [cap u64]] [
+      [s0 [[shape_ok bool]] [call shape] [c n root]]
+      [s1 [[fits bool]] [le] [cap [u64 '768614336404564650']]]
+      [s2 [[ok bool]] [and] [shape_ok fits]]
+    ] [s3 if ok [range [p root a b out cap]] [fail [[u16 '3']]]]]
+    [range [[p ptr] [root u64] [a u64] [b u64] [out ptr] [cap u64]] [
+      [s4 [[valid bool]] [lt] [a b]]
+    ] [s5 if valid [start [p root a b out cap]] [fail [[u16 '1']]]]]
+    [start [[p ptr] [root u64] [a u64] [b u64] [out ptr] [cap u64]] [
+      [s6 [[head u64]] [call first] [p root a b]]
+    ] [s7 go [count [p head a b out cap head [u64 '0']]]]]
+    [count [[p ptr] [head u64] [a u64] [b u64] [out ptr] [cap u64] [x u64] [k u64]] [
+      [s8 [[nil bool]] [eq] [x [u64 '0']]]
+    ] [s9 if nil [space [p head a b out cap k]] [advance [p head a b out cap x k]]]]
+    [advance [[p ptr] [head u64] [a u64] [b u64] [out ptr] [cap u64] [x u64] [k u64]] [
+      [s10 [[j u64]] [add] [k [u64 '1']]]
+      [s11 [[next u64]] [call next_hit] [p x a b]]
+    ] [s12 go [count [p head a b out cap next j]]]]
+    [space [[p ptr] [head u64] [a u64] [b u64] [out ptr] [cap u64] [k u64]] [
+      [s13 [[fits bool]] [le] [k cap]]
+    ] [s14 if fits [emit [p head a b out k [u64 '0']]] [fail [[u16 '2']]]]]
+    [emit [[p ptr] [x u64] [a u64] [b u64] [out ptr] [k u64] [i u64]] [
+      [s15 [[more bool]] [lt] [i k]]
+    ] [s16 if more [triple [p x a b out k i]] [done [k]]]]
+    [triple [[p ptr] [x u64] [a u64] [b u64] [out ptr] [k u64] [i u64]] [
+      [s17 [[low u64]] [call get_field] [p x [u64 '0']]]
+      [s18 [[high u64]] [call get_field] [p x [u64 '1']]]
+      [s19 [[tag u64]] [call get_field] [p x [u64 '2']]]
+      [s20 [[base u64]] [mul] [i [u64 '3']]]
+      [s21 [[second u64]] [add] [base [u64 '1']]]
+      [s22 [[third u64]] [add] [base [u64 '2']]]
+      [s23 [] [call write] [out base low]]
+      [s24 [] [call write] [out second high]]
+      [s25 [] [call write] [out third tag]]
+      [s26 [[j u64]] [add] [i [u64 '1']]]
+      [s27 [[another bool]] [lt] [j k]]
+    ] [s28 if another [step [p x a b out k j]] [done [k]]]]
+    [step [[p ptr] [x u64] [a u64] [b u64] [out ptr] [k u64] [j u64]] [
+      [s29 [[next u64]] [call next_hit] [p x a b]]
+    ] [s30 go [emit [p next a b out k j]]]]
+    [done [[k u64]] [] [s31 ret [[u16 '0'] k]]]
+    [fail [[status u16]] [] [s32 ret [status [u64 '0']]]]
+  ]]
+])

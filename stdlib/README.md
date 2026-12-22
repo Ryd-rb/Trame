@@ -14,6 +14,16 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Graphs](graphs/README.md) | Validated compressed sparse rows, shortest unweighted distances, transitive closure and connectivity | [CSR](graphs/csr.trame), [bit matrix](graphs/dense_graph.trame), [union-find](graphs/union_find.trame) |
 | [Indexes](indexes/README.md) | Longest-prefix match and exact retrieval, static leftmost range minima | [radix tree](indexes/radix_prefix.trame), [sparse table](indexes/sparse_min.trame) |
 | [Weighted graphs](paths/README.md) | Checked shortest distances, predecessors, deterministic topological order and cycle diagnostics | [weighted CSR](paths/weighted_csr.trame) |
+| [Robin Hood map](robin_map/README.md) | Open addressing with displacement tracking and backward-shift deletion | [robin_map](robin_map/robin_map.trame) |
+| [B+ tree](bplus/README.md) | Fixed pages, ordered updates and inclusive range scans | [bplus](bplus/bplus.trame) |
+| [Red-black set](red_black/README.md) | Balanced insertion, deletion and ordered search | [red_black](red_black/red_black.trame) |
+| [Indexed min-heap](indexed_heap/README.md) | Configurable arity, reusable item IDs and decrease-key | [indexed_heap](indexed_heap/indexed_heap.trame) |
+| [Patricia map](patricia/README.md) | Compressed binary trie with exact lookup and minimum and maximum keys | [patricia](patricia/patricia.trame) |
+| [Rollback disjoint sets](rollback_dsu/README.md) | Connectivity with union by size, checkpoints and rollback | [rollback_dsu](rollback_dsu/rollback_dsu.trame) |
+| [Directed adjacency lists](adjacency/README.md) | Dynamic edges and deterministic breadth-first traversal | [adjacency](adjacency/adjacency.trame) |
+| [Rank and select](rank_select/README.md) | Static bit-vector index with prefix counts and position queries | [rank_select](rank_select/rank_select.trame) |
+| [Interval tree](interval_tree/README.md) | Balanced half-open interval updates and overlap queries | [interval_tree](interval_tree/interval_tree.trame) |
+| [Monotone queue](monotone_queue/README.md) | Streaming sliding minimum with earliest index on ties | [monotone_queue](monotone_queue/monotone_queue.trame) |
 | [Device development model](../progress/provisional/devices/ports-01/work/INTERFACE.md) | GPIO, UART, timer, SPI, I²C, ADC and DMA with explicit device grants | [hardware](../progress/provisional/devices/ports-01/work/library/hardware.trame) |
 
 ## Use an operation

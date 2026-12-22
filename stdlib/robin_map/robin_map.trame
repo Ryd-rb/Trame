@@ -1,0 +1,202 @@
+!s1 (name robin_map entry put decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [start [[p ptr] [i u64]] [
+      [scale [[b u64]] [mul] [i [u64 '32']]]
+      [extend [[n i128]] [cast i128] [b]]
+      [locate [[q ptr]] [off] [p n]]
+    ] [done ret [q]]]
+  ]]
+  [fn next [u64 u64] [u64] next_contract [
+    [start [[i u64] [c u64]] [
+      [step [[j u64]] [add] [i [u64 '1']]]
+      [edge [[end bool]] [eq] [j c]]
+      [wrap [[n u64]] [select] [end [u64 '0'] j]]
+    ] [done ret [n]]]
+  ]]
+  [fn payload [ptr u64 u64 u64] [] payload_contract [
+    [start [[q ptr] [k u64] [v u64] [d u64]] [
+      [key_addr [[a ptr]] [off] [q [i128 '8']]]
+      [key [] [store u64] [a k]]
+      [val_addr [[b ptr]] [off] [q [i128 '16']]]
+      [val [] [store u64] [b v]]
+      [dist_addr [[e ptr]] [off] [q [i128 '24']]]
+      [dist [] [store u64] [e d]]
+    ] [done ret []]]
+  ]]
+  [fn clear [ptr u64] [u16] clear_contract [
+    [start [[p ptr] [c u64]] [
+      [bound [[ok bool]] [le] [c [u64 '576460752303423487']]]
+    ] [valid if ok [test [p c [u64 '0']]] [invalid []]]]
+    [test [[p ptr] [c u64] [i u64]] [
+      [range [[more bool]] [lt] [i c]]
+    ] [continue if more [erase [p c i]] [success []]]]
+    [erase [[p ptr] [c u64] [i u64]] [
+      [at [[q ptr]] [call slot] [p i]]
+      [reset [] [store u64] [q [u64 '0']]]
+      [step [[j u64]] [add] [i [u64 '1']]]
+    ] [repeat go [test [p c j]]]]
+    [success [] [] [done ret [[u16 '0']]]]
+    [invalid [] [] [bad ret [[u16 '3']]]]
+  ]]
+  [fn seek [ptr u64 u64] [u16 u64 u64] seek_contract [
+    [start [[p ptr] [c u64] [k u64]] [
+      [bound [[ok bool]] [le] [c [u64 '576460752303423487']]]
+    ] [valid if ok [check [p c k]] [invalid []]]]
+    [check [[p ptr] [c u64] [k u64]] [
+      [zero [[empty bool]] [eq] [c [u64 '0']]]
+    ] [capacity if empty [full []] [home [p c k]]]]
+    [home [[p ptr] [c u64] [k u64]] [
+      [bucket [[h u64]] [rem] [k c]]
+    ] [begin go [visit [p c k h [u64 '0']]]]]
+    [visit [[p ptr] [c u64] [k u64] [i u64] [d u64]] [
+      [at [[q ptr]] [call slot] [p i]]
+      [state [[tag u64]] [load u64] [q]]
+      [vacant [[gap bool]] [eq] [tag [u64 '0']]]
+    ] [occupied if gap [free [i d]] [live [p c k i d q]]]]
+    [live [[p ptr] [c u64] [k u64] [i u64] [d u64] [q ptr]] [
+      [key_addr [[a ptr]] [off] [q [i128 '8']]]
+      [resident [[x u64]] [load u64] [a]]
+      [compare [[same bool]] [eq] [x k]]
+    ] [match if same [found [i q]] [order [p c k i d q]]]]
+    [found [[i u64] [q ptr]] [
+      [val_addr [[b ptr]] [off] [q [i128 '16']]]
+      [value [[v u64]] [load u64] [b]]
+    ] [hit ret [[u16 '0'] i v]]]
+    [order [[p ptr] [c u64] [k u64] [i u64] [d u64] [q ptr]] [
+      [dist_addr [[e ptr]] [off] [q [i128 '24']]]
+      [distance [[r u64]] [load u64] [e]]
+      [shorter [[stop bool]] [lt] [r d]]
+    ] [cutoff if stop [steal [i d]] [advance [p c k i d]]]]
+    [advance [[p ptr] [c u64] [k u64] [i u64] [d u64]] [
+      [step [[n u64]] [add] [d [u64 '1']]]
+      [limit [[more bool]] [lt] [n c]]
+      [forward [[j u64]] [call next] [i c]]
+    ] [again if more [visit [p c k j n]] [full []]]]
+    [free [[i u64] [d u64]] [] [miss ret [[u16 '1'] i d]]]
+    [steal [[i u64] [d u64]] [] [early ret [[u16 '4'] i d]]]
+    [full [] [] [exhausted ret [[u16 '2'] [u64 '0'] [u64 '0']]]]
+    [invalid [] [] [bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn gap_after [ptr u64 u64 u64] [u64] gap_after_contract [
+    [start [[p ptr] [c u64] [i u64] [d u64]] [
+      [span [[n u64]] [sub] [c d]]
+    ] [begin go [test [p c i n [u64 '1']]]]]
+    [test [[p ptr] [c u64] [i u64] [n u64] [steps u64]] [
+      [limit [[more bool]] [lt] [steps n]]
+    ] [continue if more [visit [p c i n steps]] [full []]]]
+    [visit [[p ptr] [c u64] [i u64] [n u64] [steps u64]] [
+      [advance [[j u64]] [call next] [i c]]
+      [at [[q ptr]] [call slot] [p j]]
+      [state [[tag u64]] [load u64] [q]]
+      [vacant [[gap bool]] [eq] [tag [u64 '0']]]
+      [increment [[count u64]] [add] [steps [u64 '1']]]
+    ] [available if gap [found [steps]] [test [p c j n count]]]]
+    [found [[steps u64]] [] [done ret [steps]]]
+    [full [] [] [fail ret [[u64 '0']]]]
+  ]]
+  [fn place [ptr u64 u64 u64 u64 u64 u64] [] place_contract [
+    [visit [[p ptr] [c u64] [i u64] [k u64] [v u64] [d u64] [left u64]] [
+      [at [[q ptr]] [call slot] [p i]]
+      [end [[last bool]] [eq] [left [u64 '0']]]
+    ] [free if last [finish [q k v d]] [live [p c i k v d left q]]]]
+    [live [[p ptr] [c u64] [i u64] [k u64] [v u64] [d u64] [left u64] [q ptr]] [
+      [dist_addr [[e ptr]] [off] [q [i128 '24']]]
+      [distance [[r u64]] [load u64] [e]]
+      [shorter [[take bool]] [lt] [r d]]
+    ] [compare if take [swap [p c i k v d left q r]] [advance [p c i k v d left]]]]
+    [swap [[p ptr] [c u64] [i u64] [k u64] [v u64] [d u64] [left u64] [q ptr] [r u64]] [
+      [key_addr [[a ptr]] [off] [q [i128 '8']]]
+      [resident [[x u64]] [load u64] [a]]
+      [val_addr [[b ptr]] [off] [q [i128 '16']]]
+      [previous [[y u64]] [load u64] [b]]
+      [replace [] [call payload] [q k v d]]
+    ] [carry go [advance [p c i x y r left]]]]
+    [advance [[p ptr] [c u64] [i u64] [k u64] [v u64] [d u64] [left u64]] [
+      [forward [[j u64]] [call next] [i c]]
+      [increment [[n u64]] [add] [d [u64 '1']]]
+      [consume [[remaining u64]] [sub] [left [u64 '1']]]
+    ] [again go [visit [p c j k v n remaining]]]]
+    [finish [[q ptr] [k u64] [v u64] [d u64]] [
+      [fill [] [call payload] [q k v d]]
+      [publish [] [store u64] [q [u64 '1']]]
+    ] [done ret []]]
+  ]]
+  [fn put [ptr u64 u64 u64] [u16 u64 u64] put_contract [
+    [start [[p ptr] [c u64] [k u64] [v u64]] [
+      [lookup [[s u16] [i u64] [x u64]] [call seek] [p c k]]
+      [found [[hit bool]] [eq] [s [u16 '0']]]
+    ] [present if hit [update [p i v x]] [new [p c k v s i x]]]]
+    [update [[p ptr] [i u64] [v u64] [old u64]] [
+      [at [[q ptr]] [call slot] [p i]]
+      [val_addr [[b ptr]] [off] [q [i128 '16']]]
+      [replace [] [store u64] [b v]]
+    ] [updated ret [[u16 '0'] [u64 '0'] old]]]
+    [new [[p ptr] [c u64] [k u64] [v u64] [s u16] [i u64] [d u64]] [
+      [vacant [[gap bool]] [eq] [s [u16 '1']]]
+    ] [immediate if gap [insert [p c i k v d [u64 '0']]] [classify [p c k v s i d]]]]
+    [classify [[p ptr] [c u64] [k u64] [v u64] [s u16] [i u64] [d u64]] [
+      [early [[steal bool]] [eq] [s [u16 '4']]]
+    ] [candidate if steal [reserve [p c i k v d]] [error [s]]]]
+    [reserve [[p ptr] [c u64] [i u64] [k u64] [v u64] [d u64]] [
+      [scan [[steps u64]] [call gap_after] [p c i d]]
+      [space [[room bool]] [lt] [[u64 '0'] steps]]
+    ] [available if room [insert [p c i k v d steps]] [error [[u16 '2']]]]]
+    [insert [[p ptr] [c u64] [i u64] [k u64] [v u64] [d u64] [steps u64]] [
+      [place_new [] [call place] [p c i k v d steps]]
+    ] [inserted ret [[u16 '0'] [u64 '1'] [u64 '0']]]]
+    [error [[s u16]] [] [fail ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn lookup [ptr u64 u64] [u16 u64 u64] lookup_contract [
+    [start [[p ptr] [c u64] [k u64]] [
+      [search [[s u16] [i u64] [x u64]] [call seek] [p c k]]
+      [found [[hit bool]] [eq] [s [u16 '0']]]
+    ] [present if hit [success [i x]] [error [s]]]]
+    [success [[i u64] [v u64]] [] [done ret [[u16 '0'] i v]]]
+    [error [[s u16]] [
+      [invalid [[bad bool]] [eq] [s [u16 '3']]]
+      [normalize [[status u16]] [select] [bad [u16 '3'] [u16 '1']]]
+    ] [fail ret [status [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn get [ptr u64 u64] [u16 u64] get_contract [
+    [start [[p ptr] [c u64] [k u64]] [
+      [read [[s u16] [i u64] [v u64]] [call lookup] [p c k]]
+    ] [done ret [s v]]]
+  ]]
+  [fn remove [ptr u64 u64] [u16 u64] remove_contract [
+    [start [[p ptr] [c u64] [k u64]] [
+      [read [[s u16] [i u64] [v u64]] [call lookup] [p c k]]
+      [found [[hit bool]] [eq] [s [u16 '0']]]
+    ] [present if hit [begin [p c i v]] [error [s]]]]
+    [error [[s u16]] [] [fail ret [s [u64 '0']]]]
+    [begin [[p ptr] [c u64] [i u64] [v u64]] [
+      [at [[q ptr]] [call slot] [p i]]
+      [limit [[n u64]] [sub] [c [u64 '1']]]
+    ] [start_shift go [test [p c i q n v]]]]
+    [test [[p ptr] [c u64] [i u64] [hole ptr] [left u64] [v u64]] [
+      [exhausted [[end bool]] [eq] [left [u64 '0']]]
+    ] [bounded if end [finish [hole v]] [visit [p c i hole left v]]]]
+    [visit [[p ptr] [c u64] [i u64] [hole ptr] [left u64] [v u64]] [
+      [forward [[j u64]] [call next] [i c]]
+      [locate [[q ptr]] [call slot] [p j]]
+      [state [[tag u64]] [load u64] [q]]
+      [vacant [[gap bool]] [eq] [tag [u64 '0']]]
+    ] [empty if gap [finish [hole v]] [live [p c j hole left v q]]]]
+    [live [[p ptr] [c u64] [j u64] [hole ptr] [left u64] [v u64] [q ptr]] [
+      [dist_addr [[e ptr]] [off] [q [i128 '24']]]
+      [distance [[d u64]] [load u64] [e]]
+      [anchored [[home bool]] [eq] [d [u64 '0']]]
+    ] [boundary if home [finish [hole v]] [move [p c j hole left v q d]]]]
+    [move [[p ptr] [c u64] [j u64] [hole ptr] [left u64] [v u64] [q ptr] [d u64]] [
+      [key_addr [[a ptr]] [off] [q [i128 '8']]]
+      [resident [[x u64]] [load u64] [a]]
+      [val_addr [[b ptr]] [off] [q [i128 '16']]]
+      [value [[y u64]] [load u64] [b]]
+      [closer [[r u64]] [sub] [d [u64 '1']]]
+      [slide [] [call payload] [hole x y r]]
+      [consume [[n u64]] [sub] [left [u64 '1']]]
+    ] [again go [test [p c j q n v]]]]
+    [finish [[hole ptr] [v u64]] [
+      [erase [] [store u64] [hole [u64 '0']]]
+    ] [done ret [[u16 '0'] v]]]
+  ]]
+])
