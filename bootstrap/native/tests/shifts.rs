@@ -260,3 +260,45 @@ fn recognition_requires_exact_helpers_and_loop_graphs() {
         );
     }
 }
+
+#[test]
+fn reductions_require_the_exact_step_and_carries() {
+    use trame_systems_ir_provisional::{
+        Module,
+        ir::{Decl, Op, Term, Value},
+    };
+    let m = Module::decode(trame_collections_checks::source("bitset")).unwrap();
+    assert!(emitted(&m, "bitset").contains(".count_ones()"));
+    let mut changed = m.clone();
+    for d in &mut changed.decls {
+        if let Decl::Function(f) = d
+            && f.name == "count"
+        {
+            let step = f.blocks.iter_mut().find(|b| b.name == "one").unwrap();
+            step.steps[0].op = Op::Simple("subw".into());
+        }
+    }
+    assert!(!emitted(&changed, "bitset").contains(".count_ones()"));
+    let mut changed = m;
+    for d in &mut changed.decls {
+        if let Decl::Function(f) = d
+            && f.name == "count"
+        {
+            let step = f.blocks.iter_mut().find(|b| b.name == "one").unwrap();
+            let Term::Go(edge) = &mut step.term else {
+                unreachable!()
+            };
+            edge.args[3] = Value::Local("total".into());
+        }
+    }
+    assert!(!emitted(&changed, "bitset").contains(".count_ones()"));
+    let m = Module::decode(trame_indexes_checks::source("sparse_min")).unwrap();
+    let mut generated = String::new();
+    lower::module(
+        &mut generated,
+        "sparse_min",
+        &m,
+        &trame_indexes_checks::contracts("sparse_min"),
+    );
+    assert_eq!(generated.matches(".leading_zeros()").count(), 2);
+}

@@ -6,6 +6,8 @@ use std::{
     fmt::Write,
 };
 use trame_systems_ir_provisional::{Module, Type, arithmetic::Int, ir::*};
+#[path = "lower/count.rs"]
+mod count;
 #[path = "lower/shift.rs"]
 mod shift;
 #[path = "lower/structure.rs"]
@@ -207,6 +209,7 @@ fn emit_groups(
             }
         };
         let b = &f.blocks[h];
+        count::emit(out, f, b);
         shift::emit(out, m, f, b);
         steps(out, f, b);
         match &b.term {

@@ -5,22 +5,22 @@ use trame_systems_ir_provisional::{Module, Type, ir::*};
 fn local(n: &str) -> Value {
     Value::Local(n.into())
 }
-fn simple(s: &Step, op: &str, args: &[Value]) -> bool {
+pub(super) fn simple(s: &Step, op: &str, args: &[Value]) -> bool {
     matches!(&s.op, Op::Simple(v) if v == op) && s.args == args
 }
-fn result(s: &Step, ty: &Type) -> Option<Value> {
+pub(super) fn result(s: &Step, ty: &Type) -> Option<Value> {
     let [(n, t)] = s.out.as_slice() else {
         return None;
     };
     (t == ty).then(|| local(n))
 }
-fn uint(n: u64) -> Value {
+pub(super) fn uint(n: u64) -> Value {
     let Type::Int(t) = Type::integer("u64") else {
         unreachable!()
     };
     Value::Int(t, n.into())
 }
-fn params(b: &Block) -> Vec<Value> {
+pub(super) fn params(b: &Block) -> Vec<Value> {
     b.params.iter().map(|(n, _)| local(n)).collect()
 }
 fn signature(f: &Function, inputs: &[Type], outputs: &[Type]) -> bool {

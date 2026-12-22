@@ -12,6 +12,7 @@ fn main() {
     println!("cargo:rerun-if-changed=lower.rs");
     println!("cargo:rerun-if-changed=lower/structure.rs");
     println!("cargo:rerun-if-changed=lower/shift.rs");
+    println!("cargo:rerun-if-changed=lower/count.rs");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
     let mut generated = String::new();
     let encoder = Bootstrap::installed().expect("installed encoder");
