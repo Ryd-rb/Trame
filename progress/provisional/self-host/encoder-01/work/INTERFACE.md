@@ -142,3 +142,42 @@ bracket. With N serialized values, the reader reuses the first 128 words,
 then N + 1 hash slots, leaving N words for declarations. Even a minimal
 declaration includes its list and four values. An explicit capacity check
 precedes each write. No internal allocation is required.
+
+## Function body index
+
+[blocks.trame](blocks.trame) links to the declaration pass and exports
+`check_blocks(src, len, scratch, words)`. It checks every function, including
+blocks without known predecessors. Block names are unique in each function,
+sites across all steps and terminators of a function, and locals across
+parameters and results within one block. The three namespaces remain distinct.
+Decoded spellings determine equality, even when quoted or escaped. It checks
+binding types, step and terminator tuple shapes, both explicit edges, literal
+kinds and argument list syntax. This pass alone cannot resolve a name, prove
+an operation or permit execution.
+
+The header capacity query remains exact. For N serialized values, the same
+129 + 2N words suffice. The N + 1 probing slots keep declarations in scope
+zero. A function's opening bracket offset scopes its blocks. Setting bit 31
+of that offset scopes its sites. A block's opening offset scopes its locals.
+All offsets are distinct where required and below 4 MiB. Each slot still
+contains an exact name cursor and a scope. A matching hash never decides
+equality. Only entries from this invocation may be read.
+
+Header words 6 and 5 give the start and exclusive end of the body index.
+It follows the four-word declarations, with one word per block (1), parameter
+(2), step (3), result binding (4) and terminator (5) in source order. The
+high half holds the kind, the low half the exact opening bracket byte offset.
+These indexed names consume distinct serialized values beyond the four values
+already charged per declaration. Every append checks capacity. Status zero
+returns the body record count. On any failure discard the index.
+
+| Status | Failed check |
+| ---: | --- |
+| 25, 26 | Block shape or repeated label |
+| 27, 28 | Binding shape or repeated local |
+| 29, 30 | Step shape or repeated site |
+| 31, 32 | Terminator or value shape |
+| 33, 34 | Edge shape or missing operation list |
+
+Earlier codes retain their meanings. Error cursors are source byte offsets.
+Run the [body tests](tests/blocks.rs) with the locked bootstrap manifest.
