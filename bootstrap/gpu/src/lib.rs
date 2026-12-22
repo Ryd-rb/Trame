@@ -247,8 +247,7 @@ pub fn compile(source: &[u8]) -> Result<Module> {
         return Err("missing graphics entry".into());
     }
     let words = p.bin.finish();
-    let resources = bindings.iter().map(|b| b.resource).collect::<Vec<_>>();
-    audit::check_storage(&words, &resources)?;
+    audit::check_module(&words, &bindings, &entries)?;
     Ok(Module {
         name: name(&record["name"])?.into(),
         words,

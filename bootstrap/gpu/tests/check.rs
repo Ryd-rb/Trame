@@ -97,6 +97,76 @@ fn independent_bounds_checker_rejects_well_typed_unguarded_access() {
     panic!("expected word access")
 }
 #[test]
+fn binary_rejects_misdirected_resources_and_lost_numeric_guards() {
+    use spirv::Op;
+    use trame_gpu::audit::check_module;
+    let input = SOURCE
+        .replace("[image b]", "[image b] [image c]")
+        .replace("[get a i]", "[get a [lsr i 2]]")
+        .replace(
+            "[let p [eval position instance]]",
+            "[let p [eval position [int position.x]]]",
+        );
+    let module = compile(input.as_bytes()).unwrap();
+    validate(&module.bytes());
+    let check = |w: &[u32]| check_module(w, &module.bindings, &module.entries);
+    let facts = check(&module.words).unwrap();
+    assert_eq!((facts.shifts, facts.guarded_conversions), (1, 1));
+    let mut entries = module.entries.clone();
+    entries[1].reads.remove("a");
+    assert!(check_module(&module.words, &module.bindings, &entries).is_err());
+    let mut instructions = vec![];
+    let mut i = 5;
+    while i < module.words.len() {
+        instructions.push((Op::from_u32(module.words[i] & 65535).unwrap(), i));
+        i += (module.words[i] >> 16) as usize;
+    }
+    let at = |op| instructions.iter().find(|row| row.0 == op).unwrap().1;
+    let rejected = |i, value| {
+        let mut words = module.words.clone();
+        assert_ne!(words[i], value);
+        words[i] = value;
+        let bytes = words
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect::<Vec<_>>();
+        validate(&bytes);
+        assert!(check(&words).is_err(), "accepted mutation at {i}");
+    };
+    let shift = at(Op::ShiftRightLogical);
+    rejected(shift + 4, module.words[shift + 3]);
+    let conv = at(Op::ConvertFToS);
+    let guard = instructions
+        .iter()
+        .rev()
+        .find(|(op, i)| *op == Op::FOrdLessThan && *i < conv)
+        .unwrap()
+        .1;
+    assert_eq!(
+        conv - guard,
+        16,
+        "the upper bound belongs to this conversion"
+    );
+    rejected(
+        guard,
+        (module.words[guard] & 0xffff0000) | (Op::FOrdLessThanEqual as u32),
+    );
+    rejected(conv + 3, module.words[guard + 3]);
+    let sample = at(Op::ImageSampleExplicitLod);
+    let next = instructions
+        .iter()
+        .filter(|(op, i)| {
+            *op == Op::Variable
+                && module.words[*i + 3] == spirv::StorageClass::UniformConstant as u32
+        })
+        .nth(1)
+        .unwrap()
+        .1;
+    let load = sample - 4;
+    assert_eq!(module.words[load] as u16, Op::Load as u16);
+    rejected(load + 3, module.words[next + 2]);
+}
+#[test]
 fn malformed_programs_are_refused_before_code_is_available() {
     for (from, to) in [
         ("!g1 ", "!k1 "),
