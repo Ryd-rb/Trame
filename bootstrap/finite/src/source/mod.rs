@@ -4,9 +4,11 @@
 use super::{Report, Result, Spec};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod correspondence;
 mod inventory;
 mod read;
 mod run;
+pub use correspondence::Translation;
 
 type Memory = [Vec<[u8; 4]>];
 type Scope = BTreeMap<String, (usize, Ty, bool)>;
@@ -42,7 +44,7 @@ impl Ty {
 #[derive(Clone, Copy)]
 enum Token {
     Read(usize),
-    Push(i32),
+    Push(i32, Ty),
     Invoke(usize),
     Apply(Op, usize),
 }
@@ -81,15 +83,17 @@ enum Op {
     Put,
 }
 enum Statement {
-    Let(Expression),
+    Let(String, Expression),
     Set(usize, Expression),
     Eval(Expression),
     Return(Expression),
-    If(usize, Expression, Body, Body),
+    If(usize, Expression, Body, Body, bool),
     While(usize, Expression, Body),
-    For(usize, Expression, Expression, Body),
+    For(usize, String, Expression, Expression, Body),
 }
 struct Function {
+    name: String,
+    params: Vec<String>,
     args: Vec<Ty>,
     ret: Ty,
     body: Body,
@@ -97,6 +101,8 @@ struct Function {
 }
 #[derive(Default)]
 pub struct Source {
+    module: String,
+    entry: String,
     names: BTreeMap<String, usize>,
     functions: Vec<Function>,
     constants: BTreeMap<String, (i32, Ty)>,
@@ -154,7 +160,10 @@ impl Source {
     /// not a second GPU compiler or an additional release authority.
     pub fn read(files: &BTreeMap<String, Vec<u8>>) -> Result<Self> {
         let app = record(files.get("main").ok_or("no application")?, b"!a1 ")?;
-        let mut code = Self::default();
+        let mut code = Self {
+            module: text(field(&app, "name")?)?.to_owned(),
+            ..Self::default()
+        };
         let mut definitions = BTreeMap::new();
         let labels = list(field(&app, "labels")?)?;
         for (i, label) in labels.iter().enumerate() {
@@ -189,8 +198,13 @@ impl Source {
         }
         code.read_constants(&definitions)?;
         for module in &ordered {
+            code.entry = text(field(module, "entry")?)?.to_owned();
+            let first = code.functions.len();
             for f in list(field(module, "decls")?)? {
                 code.declare(f)?;
+            }
+            if !code.functions[first..].iter().any(|f| f.name == code.entry) {
+                return Err("unbound source entry".into());
             }
         }
         for item in list(field(&app, "memory")?)? {

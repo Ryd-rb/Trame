@@ -6,7 +6,7 @@ use trame_finite::{
 };
 use trame_kernel::expand;
 
-const MAIN: &str = "!a1 (kernels [unit] labels [[yes 'YES' 16 bold]]
+const MAIN: &str = "!a1 (name unit kernels [unit] labels [[yes 'YES' 16 bold]]
 memory [[words data 4] [events input]] state [data]
 init [call init data] check [call inspect data] bench [call calc 3]
 loop [[poll input] [call tick input data] [idle [data 2]] [quit [data 3]] [present]]
@@ -49,6 +49,53 @@ fn report() -> Report {
     let code = expand(UNIT.replace("const (mask", "const (yes 0 mask").as_bytes()).unwrap();
     let cases = trame_compact::parse(b"!1 [[law 8 3]]").unwrap();
     verify(code.source.as_bytes(), &code.contracts, &cases).unwrap()
+}
+
+#[test]
+fn all_original_slots_calls_and_transfers_match_the_expansion() {
+    let program = read(MAIN, UNIT).unwrap();
+    let combined = UNIT.replace("const (mask", "const (yes 0 mask");
+    let kernel = Source::kernel(combined.as_bytes()).unwrap();
+    let emitted = expand(combined.as_bytes()).unwrap();
+    let facts = program.check_expansion(emitted.source.as_bytes()).unwrap();
+    assert_eq!(
+        facts,
+        kernel.check_expansion(emitted.source.as_bytes()).unwrap()
+    );
+    assert_eq!((facts.functions, facts.loads, facts.stores), (5, 3, 4));
+    assert_eq!(
+        facts.returns + facts.transfers,
+        facts.blocks + facts.decisions
+    );
+    for (from, to) in [
+        ("[add a b]", "[sub a b]"),
+        ("[sub left 1]", "[sub 1 left]"),
+        ("[for i 0 left", "[for i 1 left"),
+        ("[while [gt n 0]", "[while [ge n 0]"),
+        ("[get input 1]", "[get input 2]"),
+        ("[set a t]", "[set a b]"),
+        ("[ret [ge [calc x] 2]]", "[ret [ge [calc y] 2]]"),
+        ("[muldiv p 65536 65536]", "[muldiv p 65537 65536]"),
+        ("[put v 0 mask]", "[put v 0 sign]"),
+        ("[ret -]", "[ret +]"),
+        ("[asr sign 31]", "[lsr sign 31]"),
+        ("[bits x y]", "[bits y x]"),
+        ("entry law", "entry calc"),
+    ] {
+        let changed = combined.replace(from, to);
+        assert_ne!(combined, changed);
+        let other = expand(changed.as_bytes()).unwrap();
+        let wrong = Source::kernel(changed.as_bytes()).unwrap();
+        wrong.check_expansion(other.source.as_bytes()).unwrap();
+        assert!(
+            program.check_expansion(other.source.as_bytes()).is_err(),
+            "accepted {to}"
+        );
+        assert!(
+            wrong.check_expansion(emitted.source.as_bytes()).is_err(),
+            "accepted {from}"
+        );
+    }
 }
 
 #[test]

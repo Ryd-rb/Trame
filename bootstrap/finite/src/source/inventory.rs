@@ -13,8 +13,8 @@ fn visit(body: &Body, pending: &mut Vec<usize>, sites: &mut BTreeSet<usize>) {
     use Statement::*;
     for step in body {
         match step {
-            Let(expr) | Set(_, expr) | Eval(expr) | Return(expr) => calls(expr, pending),
-            If(id, test, left, right) => {
+            Let(_, expr) | Set(_, expr) | Eval(expr) | Return(expr) => calls(expr, pending),
+            If(id, test, left, right, _) => {
                 sites.insert(*id);
                 calls(test, pending);
                 visit(left, pending, sites);
@@ -25,7 +25,7 @@ fn visit(body: &Body, pending: &mut Vec<usize>, sites: &mut BTreeSet<usize>) {
                 calls(test, pending);
                 visit(body, pending, sites);
             }
-            For(id, lo, hi, body) => {
+            For(id, _, lo, hi, body) => {
                 sites.insert(*id);
                 calls(lo, pending);
                 calls(hi, pending);

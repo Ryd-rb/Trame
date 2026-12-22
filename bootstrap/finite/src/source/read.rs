@@ -124,6 +124,11 @@ impl Source {
         }
         self.names.insert(name.to_string(), self.functions.len());
         self.functions.push(Function {
+            name: name.to_owned(),
+            params: pairs
+                .iter()
+                .map(|p| text(&p[0]).map(str::to_owned))
+                .collect::<Result<_>>()?,
             args,
             ret,
             body,
@@ -143,11 +148,11 @@ impl Reader<'_> {
     fn expr(&mut self, v: &Spec, env: &Scope, code: &mut Expression) -> Result<Ty> {
         match v {
             Spec::Bool(b) => {
-                code.push(Token::Push(i32::from(*b)));
+                code.push(Token::Push(i32::from(*b), Ty::Bool));
                 Ok(Ty::Bool)
             }
             Spec::Number(_) => {
-                code.push(Token::Push(natural(v)?));
+                code.push(Token::Push(natural(v)?, Ty::Word));
                 Ok(Ty::Word)
             }
             Spec::String(n) => {
@@ -160,7 +165,7 @@ impl Reader<'_> {
                         .constants
                         .get(n)
                         .ok_or_else(|| format!("unbound {n}"))?;
-                    code.push(Token::Push(x));
+                    code.push(Token::Push(x, t));
                     Ok(t)
                 }
             }
@@ -171,7 +176,7 @@ impl Reader<'_> {
                     return Err("source arity".into());
                 }
                 if name == "hex" && rest.len() == 1 {
-                    code.push(Token::Push(hex(&rest[0])?));
+                    code.push(Token::Push(hex(&rest[0])?, Ty::Word));
                     return Ok(Ty::Word);
                 }
                 let args = rest
@@ -237,7 +242,7 @@ impl Reader<'_> {
                     let mut code = vec![];
                     let ty = self.expr(v, &env, &mut code)?;
                     self.insert(&mut env, text(id)?, ty, true)?;
-                    Let(code)
+                    Let(text(id)?.to_owned(), code)
                 }
                 ("set", [id, v]) => {
                     let &(reg, ty, true) = env.get(text(id)?).ok_or("unknown assignment")? else {
@@ -254,7 +259,7 @@ impl Reader<'_> {
                     } else {
                         self.body(list(&rest[0])?, env.clone())?
                     };
-                    If(site, cond, a, b)
+                    If(site, cond, a, b, !rest.is_empty())
                 }
                 ("for", [id, start, end, child]) => {
                     let site = self.decision(label);
@@ -262,14 +267,20 @@ impl Reader<'_> {
                     let hi = self.typed(end, &env, Ty::Word)?;
                     let mut scope = env.clone();
                     self.insert(&mut scope, text(id)?, Ty::Word, false)?;
-                    For(site, lo, hi, self.body(list(child)?, scope)?)
+                    For(
+                        site,
+                        text(id)?.to_owned(),
+                        lo,
+                        hi,
+                        self.body(list(child)?, scope)?,
+                    )
                 }
                 ("while", [cond, child]) => While(
                     self.decision(label),
                     self.typed(cond, &env, Ty::Bool)?,
                     self.body(list(child)?, env.clone())?,
                 ),
-                ("ret", []) if self.ret == Ty::Void => Return(vec![Token::Push(0)]),
+                ("ret", []) if self.ret == Ty::Void => Return(vec![Token::Push(0, Ty::Void)]),
                 ("ret", [v]) if self.ret != Ty::Void => Return(self.typed(v, &env, self.ret)?),
                 _ => Eval(self.typed(row, &env, Ty::Void)?),
             });

@@ -79,11 +79,14 @@ fn main() {
         .unwrap_or_else(|e| panic!("Trame predicate check: {e}"));
     let source = trame_finite::source::Source::read(&files)
         .unwrap_or_else(|e| panic!("Trame source reader: {e}"));
+    let cpu = source
+        .check_expansion(kernel.source.as_bytes())
+        .unwrap_or_else(|e| panic!("Trame CPU expansion: {e}"));
     let proofs = source
         .prove(&claims)
         .unwrap_or_else(|e| panic!("Trame source predicate check: {e}"));
     let log = format!(
-        "{}Source replay cases={} work units={}\n",
+        "{}Source replay cases={} work units={}\nCPU expansion {cpu:?}\n",
         claims, claims.cases, proofs.steps
     );
     fs::write(out.join("claims.txt"), log).unwrap();

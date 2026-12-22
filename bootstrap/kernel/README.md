@@ -17,6 +17,8 @@
 
 From the project root, run `cargo run --offline --locked --manifest-path bootstrap/kernel/Cargo.toml --target-dir .trame-build/ember-kernel --bin tramec-kernel -- games/ember/planet.trame` to print the expanded module. Use the library's `expand` to retain the module and signature table alongside its text. [Ember](../../games/ember/) builds this way and uses the existing checked native bootstrap. No dynamic source loading is needed to play.
 
+The [independent expansion checker](../finite/src/source/correspondence.rs) reads the original source again and reconstructs its contracts. It follows every block of the serialized UM-S, checks ordered operands, branch arguments, loop backs, calls, array addressing and returns, and rejects extra operations. Both expansion and native compilation require this check. The checker has no access to the emitter's internal symbol table or control-flow builder.
+
 ## Semantics
 
 * Supply exactly `name`, `entry`, `const` and ordered `decls`. A constant is a nonnegative i32 literal, Boolean or fixed bit set. Identifiers are UM-S names of at most 64 bytes. Define each function before use with alternating parameter names and types, one result type and a statement list. No recursion. A call is `[function arg ...]`.

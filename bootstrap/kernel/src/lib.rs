@@ -244,6 +244,9 @@ pub fn expand(bytes: &[u8]) -> Result<Expansion> {
     source.push_str("])");
     let module = Module::decode(source.as_bytes()).map_err(|e| e.to_string())?;
     module.validate(&contracts).map_err(|e| e.to_string())?;
+    trame_finite::source::Source::kernel(bytes)?
+        .check_expansion(source.as_bytes())
+        .map_err(|e| format!("kernel correspondence: {e}"))?;
     Ok(Expansion {
         source,
         module,

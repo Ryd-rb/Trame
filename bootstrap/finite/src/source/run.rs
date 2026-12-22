@@ -92,7 +92,7 @@ impl Run<'_> {
         for &token in expr {
             match token {
                 Token::Read(i) => self.stack.push(self.stack[frame + i]),
-                Token::Push(x) => self.stack.push(x),
+                Token::Push(x, _) => self.stack.push(x),
                 Token::Apply(op, arity) => {
                     let base = self.stack.len() - arity;
                     let result = apply(op, &self.stack[base..], self.memory)?;
@@ -128,7 +128,7 @@ impl Run<'_> {
         for statement in items {
             use Statement::*;
             match statement {
-                Let(expr) => {
+                Let(_, expr) => {
                     let x = self.value(code, frame, expr)?;
                     self.stack.push(x);
                 }
@@ -140,7 +140,7 @@ impl Run<'_> {
                     self.value(code, frame, expr)?;
                 }
                 Return(expr) => return Ok(Some(self.value(code, frame, expr)?)),
-                If(site, test, yes, no) => {
+                If(site, test, yes, no, _) => {
                     let take = self.value(code, frame, test)? != 0;
                     let side = if self.hit(*site, take)? { yes } else { no };
                     if let Some(result) = self.block(code, frame, side)? {
@@ -156,7 +156,7 @@ impl Run<'_> {
                         return Ok(Some(result));
                     }
                 },
-                For(site, lo, hi, body) => {
+                For(site, _, lo, hi, body) => {
                     let mut i = self.value(code, frame, lo)?;
                     let end = self.value(code, frame, hi)?;
                     while self.hit(*site, i < end)? {
