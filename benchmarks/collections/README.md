@@ -20,6 +20,12 @@ Measured commit `ea7665e46ab7dee061289aa893dcba6933b53d4b` on 2026-12-22 from 07
 
 The harness uses monotonic elapsed time. No concurrent project builds were active at measurement boundaries. CPU affinity, background activity, temperature and frequency were uncontrolled. The available Windows token is unelevated, so kernel ETW was unavailable. The measurements support this implementation and workload on this host. They supply no general language comparison, production authorization or universal performance ranking.
 
+## Inlining short checked functions
+
+The [second run](results/inline/README.md) measured commit `caec7de726ad41db0eb9c70680d6f288fc7155ea` from 07:08:15 to 07:08:34 UTC on the same host with the same method. Its [raw record](results/inline/samples.trc) has SHA-256 `0598d0b3cad8bac74a59e2105ad3f9971102540954219cd7f1c0ba774ce328da`. The [instrumented workload](results/initial/profile.md) motivated inlining small straight-line functions, tick and checked memory access. Each row retained its logical ticks per round. All 29 rows with equal batch sizes also had the same result digest across executables. The remaining nine changed batch size during calibration. Every row matched its Rust implementation within each run.
+
+30 of 38 Trame medians fell. The geometric mean of initial divided by second median times across the rows was 1.30. At size 512 the open-addressed and chained maps fell from 61.53 to 54.69 and 71.33 to 55.95 nanoseconds per operation respectively. The stack regressed from 3.50 to 11.98. Small Fenwick and treap workloads, both vector sizes and both disjoint-set sizes also had higher medians. Rust still won all 38 pairs of medians. Separate run timing and variable host conditions limit the conclusions one can draw about individual compiler changes.
+
 ## Reproduce
 
 Run from the repository root in PowerShell with the locked dependencies available. The final two commands write compact data to a fresh path and render it as Markdown.
