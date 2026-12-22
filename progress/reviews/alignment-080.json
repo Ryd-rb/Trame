@@ -1,0 +1,49 @@
+{
+  "task": "alignment",
+  "reviewer": "sol-alignment-review",
+  "submission": 80,
+  "tree": "3d5055be3dfcf02d2df81cffbfc02506a1fc8579998d5c421d95502e82871649",
+  "decision": "reject",
+  "summary": "The exact submitted source builds and passes all required debug/release tests, formatting and strict Clippy checks. Independent lifecycle probing found that a later authenticated unresolved meaning decision does not invalidate an existing Agreement: it remains current and can still grant builder access. This violates the requirement to block the run on unresolved reviewer disagreement. Reopen, repair durable invalidation and obtain fresh review.",
+  "environment": "Windows x86_64-pc-windows-msvc; rustc 1.98.1 (48a229cea 2026-09-01); cargo 1.98.1 (797e8a9bc 2026-08-05); CARGO_BUILD_JOBS=4. All Cargo commands ran in the isolated review copy, using build and build/pair-target target directories.",
+  "checks": [
+    {"command":"node tools/review-copy.mjs alignment sol-alignment-review","result":"Exit 0. Created .trame-build/review-alignment-80-sol-alignment-review. Verified submission 80 tree 3d5055be3dfcf02d2df81cffbfc02506a1fc8579998d5c421d95502e82871649 and accepted dependency copies: alignment, jobs, process, author, intake, platform, wire, critic, checker-core."},
+    {"command":"cargo fmt --manifest-path implementation/alignment/Cargo.toml -- --check","result":"Exit 0, including final explicit rerun."},
+    {"command":"cargo test --manifest-path implementation/alignment/Cargo.toml --locked --offline --target-dir build","result":"Exit 0. 5 unit tests, 13 service tests passed; 0 doc tests. Nested checker built into build/pair-target."},
+    {"command":"cargo test --manifest-path implementation/alignment/Cargo.toml --locked --offline --target-dir build --release","result":"Exit 0. 5 unit tests and 13 service tests passed; 0 doc tests. Host release tests also invoke the debug independent comparator as implemented by their fixture."},
+    {"command":"cargo clippy --manifest-path implementation/alignment/Cargo.toml --locked --offline --target-dir build --all-targets -- -D warnings","result":"Exit 0."},
+    {"command":"cargo fmt --manifest-path implementation/alignment/checker/Cargo.toml -- --check","result":"Exit 0, including final explicit rerun."},
+    {"command":"cargo test --manifest-path implementation/alignment/checker/Cargo.toml --locked --offline --target-dir build/pair-target","result":"Exit 0. 1 unit and 7 independent-process tests passed."},
+    {"command":"cargo test --manifest-path implementation/alignment/checker/Cargo.toml --locked --offline --target-dir build/pair-target --release","result":"Exit 0. 1 unit and 7 independent-process tests passed."},
+    {"command":"cargo clippy --manifest-path implementation/alignment/checker/Cargo.toml --locked --offline --target-dir build/pair-target --all-targets -- -D warnings","result":"Exit 0."},
+    {"command":"Independent source review of seal.rs, lib.rs, grounding.rs, intent.rs, pair.rs, checker/src/main.rs, service/process tests and support fixtures; traced checker-core contract evaluation and intake check_evolution.","result":"Checked signed subject and transcript binding, prompt and proposal replay, source-span claim cross-matching, exact logical deadlines, immutable prior contract handling, independent full-domain mathematical evaluation, framing failures, range and earliest-input counterexamples, sort multiplicity control, contradictory conjunction controls and isolation stops. Found the durable invalidation defect recorded below."},
+    {"command":"Compile and run build/review-probe.rs using reproduction.compile_command below, then build/debug/deps/review-probe.exe","result":"Final compilation exit 0 with one dead-code warning from included test Fixture fields. Probe exit 0. Output: later_decision=Unresolved; code=intent.disputed\ndurable_stop=false; old_agreement_current=true; old_builder_granted=true. This demonstrates the defect rather than an expected passing regression."},
+    {"command":"Recompute isolated implementation/alignment tree using sorted relative path/SHA256 rows and SHA256(JSON.stringify(rows)), matching tools/review-copy.mjs","result":"Exit 0. UNCHANGED_TREE=3d5055be3dfcf02d2df81cffbfc02506a1fc8579998d5c421d95502e82871649 after tests and probe. No submitted source was edited."}
+  ],
+  "findings": [
+    {
+      "priority": "P1",
+      "title": "Persist invalidation when a later signed review leaves meaning unresolved",
+      "location": "implementation/alignment/src/seal.rs:407; implementation/alignment/src/lib.rs:224",
+      "detail": "After successful alignment, a protected reviewer can sign a fresh Report with Decision::Open describing newly discovered unresolved meaning. decide verifies the signature and both role replays but returns Issue::open without saving a Stop or other durable invalidation. The previously issued Agreement only tests the stop slot and immutable artifact bytes in ensure_current, so both ensure_current and builder still succeed. Retaining the old capability therefore permits synthesis after an authenticated unresolved disagreement. The Question and isolation paths do save durable stops, demonstrating the missing lifecycle behavior in the Open path. Chapter 01 requires reviewer disagreement without an established cause to block the run and applies that rule after synthesis begins.",
+      "expected": "After the accepted signed unresolved meaning decision, existing agreements must fail ensure_current and builder, including after vault recovery. Persist the semantic invalidation and require the appropriate resolution/review before granting further synthesis capability. Keep transient checker failures distinguishable from established meaning objections.",
+      "actual": "Unresolved/intent.disputed returned, durable_stop=false, old_agreement_current=true, old_builder_granted=true.",
+      "next_action": "Lead reopens alignment and dependents, implements persistent invalidation for authenticated meaning objections, adds an integration regression covering an already issued agreement and vault reopen, reruns scoped checks, resubmits and requests fresh independent review."
+    }
+  ],
+  "reproduction": {
+    "cwd": "C:/Users/rydda/Documents/Repos/Trame/.trame-build/review-alignment-80-sol-alignment-review",
+    "source_path": "build/review-probe.rs",
+    "source": "#[path = \"../implementation/alignment/tests/support/mod.rs\"]\nmod support;\nuse support::*;\nuse trame_alignment::Decision;\nfn main() {\n    let mut f = Fixture::new(TEXT);\n    f.ordinary();\n    let agreement = f.decide().unwrap();\n    f.report.decision = Decision::Open { goal: \"A newly discovered reviewer disagreement about meaning remains unresolved.\".into() };\n    let issue = f.decide().err().unwrap();\n    println!(\"later_decision={:?}; code={}\", issue.disposition, issue.code);\n    println!(\"durable_stop={}; old_agreement_current={}; old_builder_granted={}\", f.run.binding(\"stop\").is_ok(), agreement.ensure_current().is_ok(), agreement.builder().is_ok());\n}\n",
+    "compile_command": "$env:CARGO_BUILD_JOBS='4'; $env:CARGO_MANIFEST_DIR=(Resolve-Path implementation/alignment).Path; $env:CARGO='cargo'; $argsForRust=@('build/review-probe.rs','--edition=2024','-L','dependency=build/debug/deps','-o','build/debug/deps/review-probe.exe'); foreach($crate in @('ring','serde_json','tempfile','trame_alignment','trame_intake','trame_jobs','trame_platform','trame_process','trame_wire','trame_author','trame_critic')) { $lib=(Get-ChildItem -LiteralPath build/debug/deps -Filter \"lib${crate}-*.rlib\" | Sort-Object LastWriteTime -Descending | Select-Object -First 1).FullName; $argsForRust+=@('--extern',\"$crate=$lib\") }; rustc @argsForRust; if($LASTEXITCODE -eq 0) { & build/debug/deps/review-probe.exe }",
+    "generated_files": ["build/review-probe.rs", "build/debug/deps/review-probe.exe", "build/debug/deps/review-probe.pdb"],
+    "attempt_notes": "Two initial standalone harness compilation attempts failed before execution: the first used a missing Windows lib prefix; the second selected incompatible serde artifact variants. Selecting the newest available host rlibs produced the successful probe above. These were harness construction errors, not submission failures. The submitted implementation source and tests remained unchanged. No cleanup was performed."
+  },
+  "limitations": [
+    "Development review only. Shared workspace workers do not satisfy blind trial independence. No secret inputs, actual isolated provider trial, publication or physical measurement was performed.",
+    "A69 closes under trial. Only its synthetic signed contamination stop was checked here; real OS isolation and protected supervision remain outside alignment scope.",
+    "Human-language correspondence remains a fallible protected judgment. The small intent grammar has explicitly limited coverage; equivalence of two formalizations does not establish correctness against unrestricted prose.",
+    "The reproduction uses the submitted synthetic Fixture and its synthetic protected reviewer key. It demonstrates a valid authenticated API lifecycle within the development model, not a signature attack or production key access.",
+    "No implementation edits, Git actions, ledger writes, cleanup, browser automation, image tests, or additional workers were used. Generated build and probe files are retained for lead-managed evidence retention and bounded cleanup."
+  ]
+}
