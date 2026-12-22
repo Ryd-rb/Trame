@@ -1,0 +1,88 @@
+!s1 (name Scan entry byte_at decls [
+  [fn byte_at [ptr u64 u64] [u16] byte_at_contract [
+    [start [[s ptr] [n u64] [i u64]] [
+      [bound [[inside bool]] [lt] [i n]]
+    ] [readable if inside [read [s i]] [eof []]]]
+    [read [[s ptr] [i u64]] [
+      [widen [[d i128]] [cast i128] [i]]
+      [locate [[p ptr]] [off] [s d]]
+      [fetch [[b u8]] [load u8] [p]]
+      [extend [[v u16]] [cast u16] [b]]
+    ] [found ret [v]]]
+    [eof [] [] [end ret [[u16 '256']]]]
+  ]]
+  [fn skip_horizontal [ptr u64 u64] [u64] skip_horizontal_contract [
+    [scan [[s ptr] [n u64] [i u64]] [
+      [read [[v u16]] [call byte_at] [s n i]]
+      [space [[sp bool]] [eq] [v [u16 '32']]]
+      [tab [[ht bool]] [eq] [v [u16 '9']]]
+      [separator [[sep bool]] [or] [sp ht]]
+    ] [more if sep [advance [s n i]] [stop [i]]]]
+    [advance [[s ptr] [n u64] [i u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [again go [scan [s n j]]]]
+    [stop [[i u64]] [] [done ret [i]]]
+  ]]
+  [fn line_end [ptr u64 u64] [bool u64] line_end_contract [
+    [start [[s ptr] [n u64] [i u64]] [
+      [bound [[inside bool]] [lt] [i n]]
+    ] [check if inside [read [s n i]] [other [n i]]]]
+    [other [[n u64] [i u64]] [
+      [end [[exact bool]] [eq] [i n]]
+    ] [done ret [exact i]]]
+    [read [[s ptr] [n u64] [i u64]] [
+      [peek [[v u16]] [call byte_at] [s n i]]
+      [cr [[pair bool]] [eq] [v [u16 '13']]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [choose [[index u64]] [select] [pair j i]]
+      [get [[c u16]] [call byte_at] [s n index]]
+      [lf [[ok bool]] [eq] [c [u16 '10']]]
+    ] [valid if ok [advance [index]] [bad [i]]]]
+    [advance [[i u64]] [
+      [after [[j u64]] [add] [i [u64 '1']]]
+    ] [accepted ret [[bool +] j]]]
+    [bad [[i u64]] [] [rejected ret [[bool -] i]]]
+  ]]
+  [fn decimal16 [ptr u64 u64] [bool u64 u16] decimal16_contract [
+    [start [[s ptr] [n u64] [i u64]] [] [enter go [scan [s n i [u32 '0'] [bool -]]]]]
+    [scan [[s ptr] [n u64] [i u64] [x u32] [seen bool]] [
+      [read [[ch u16]] [call byte_at] [s n i]]
+      [diff [[d u16]] [subw] [ch [u16 '48']]]
+      [digit [[valid bool]] [lt] [d [u16 '10']]]
+    ] [classify if valid [append [s n i x seen d]] [finish [seen i x]]]]
+    [append [[s ptr] [n u64] [i u64] [x u32] [seen bool] [d u16]] [
+      [zero [[z bool]] [eq] [x [u32 '0']]]
+      [prefix [[leading bool]] [and] [z seen]]
+      [shift [[t u32]] [mul] [x [u32 '10']]]
+      [extend [[k u32]] [cast u32] [d]]
+      [sum [[v u32]] [add] [t k]]
+      [limit [[large bool]] [lt] [[u32 '65535'] v]]
+      [invalid [[bad bool]] [or] [leading large]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [continue if bad [error [i]] [scan [s n j v [bool +]]]]]
+    [finish [[seen bool] [i u64] [x u32]] [
+      [convert [[v u16]] [cast u16] [x]]
+    ] [done ret [seen i v]]]
+    [error [[i u64]] [] [fail ret [[bool -] i [u16 '0']]]]
+  ]]
+  [fn short_word [ptr u64 u64] [u64 u64] short_word_contract [
+    [start [[s ptr] [n u64] [i u64]] [] [enter go [scan [s n i [u64 '1']]]]]
+    [scan [[s ptr] [n u64] [i u64] [word u64]] [
+      [read [[v u16]] [call byte_at] [s n i]]
+      [lower [[d u16]] [subw] [v [u16 '97']]]
+      [alpha [[a bool]] [lt] [d [u16 '26']]]
+      [base [[k u16]] [subw] [v [u16 '48']]]
+      [decimal [[b bool]] [lt] [k [u16 '10']]]
+      [is_word [[token bool]] [or] [a b]]
+      [limit [[fits bool]] [lt] [word [u64 '1099511627776']]]
+      [take [[more bool]] [and] [token fits]]
+    ] [classify if more [append [s n i word v]] [finish [i word]]]]
+    [append [[s ptr] [n u64] [i u64] [word u64] [v u16]] [
+      [shift [[high u64]] [shl] [word [u8 '8']]]
+      [extend [[low u64]] [cast u64] [v]]
+      [pack [[next u64]] [or] [high low]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+    ] [again go [scan [s n j next]]]]
+    [finish [[i u64] [word u64]] [] [done ret [i word]]]
+  ]]
+])
