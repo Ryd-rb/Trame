@@ -39,6 +39,7 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'select-02' = @('progress/provisional/rv64i/select-02', 'checkpoint-0001.json')
     'lab-avl' = @('stdlib/avl', 'lab/Cargo.lock')
     'events-02' = @('progress/provisional/web-events/events-02', 'checkpoint-0001.json')
     'rvmodel-02' = @('progress/provisional/isa-models/rvmodel-02', 'checkpoint-0001.json')
@@ -337,6 +338,21 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 (Get-FileHash -LiteralPath "$sourceDir/work/replay.trc").Hash -ne
                 (Get-FileHash -LiteralPath $replay).Hash) { throw 'Retain the event replay first' }
         }
+        if ($id -ceq 'select-02') {
+            $artifacts = @('binary-cuts.trc','bundle.trc','code.bin','cuts.trc','loader.trc','package.trc',
+                'producer-replay.trc','selection.trc','source.trame','target-cuts.trc')
+            $retained = "$sourceDir/work/candidates/split"
+            Assert-TrameScratchSet $retained $artifacts
+            foreach ($case in (Get-ChildItem -LiteralPath $target -Directory -Force -Filter 'cli-*')) {
+                if ($case.Name -cnotmatch '^cli-[0-9]+-[0-9]{19}$') { throw 'Unexpected selector exercise' }
+                Assert-TrameScratchSet $case.FullName $artifacts
+                foreach ($leaf in $artifacts) {
+                    if ((Get-FileHash -LiteralPath (Join-Path $retained $leaf)).Hash -cne
+                        (Get-FileHash -LiteralPath (Join-Path $case.FullName $leaf)).Hash) { throw 'Retain unmatched selection' }
+                }
+                $extraOutputs += $case.Name
+            }
+        }
         $nested = @()
         if ($id -ceq 'collections-prof') { $nested += 'x86_64-pc-windows-msvc' }
         if ($id -ceq 'release') { $nested += @('inventory-target','package-target','approval-target') }
@@ -412,7 +428,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                         $profileExtra += @('trame-collections-bench.exe','trame-collections-bench.d','trame_collections_bench.pdb')
                     }
                     if ($id -cin @('adversary','release')) { $profileExtra += @('libtrame_adversary.d','libtrame_adversary.rlib') }
-                    if ($id -ceq 'select-01') {
+                    if ($id -cin @('select-01','select-02')) {
                         $profileExtra += @('libtrame_rv64i.d','libtrame_rv64i.rlib','trame-rv64i.exe','trame-rv64i.d','trame_rv64i.pdb')
                     }
                     if ($id -ceq 'cuts-01') {

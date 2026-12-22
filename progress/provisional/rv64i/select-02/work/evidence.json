@@ -1,0 +1,113 @@
+{
+  "task": "rv64i",
+  "owner": "sol-rv2",
+  "contributors": [
+    "sol-rvgen"
+  ],
+  "attempt": "select-02",
+  "status": "provisional compact development complete; independent integration remains open",
+  "base": "f8ce9ec5eada8d2f4af72e3d9229fe9b0145759c",
+  "design_manifest": "b92fb1f5a1002b2dd254485bfe762766c0de41a05731bb589e15909ed54907f4",
+  "summary": "Compact-only successor to select-01. Preserves complete UM16 selection, sealing, pins, all original tests and producer replay. Replaces all live JSON serialization and public fixture reads with accepted compact APIs, strict !u1 source and !1 records, .trc artifacts and compact CLI success/error results. Signed i32 enum tuple fields carry range-checked unsigned 32-bit patterns per decision 0006, then original instruction register/range/alignment checks run during deserialization. No independent checker source viewed.",
+  "environment": {
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
+    "host": "Windows PowerShell; repository host",
+    "CARGO_BUILD_JOBS": "2",
+    "target_dir": ".trame-build/select-02",
+    "dependencies": "Exact direct pins and offline-regenerated Cargo.lock; accepted trame-wire and trame-vm producer APIs 0.1.0; serde_json absent from manifest and lock"
+  },
+  "checks": [
+    {
+      "command": "cargo generate-lockfile --offline --manifest-path progress/provisional/rv64i/select-02/work/Cargo.toml",
+      "result": "Exit 0. Locked 25 packages using local cache only."
+    },
+    {
+      "command": "cargo test --locked --offline --manifest-path progress/provisional/rv64i/select-02/work/Cargo.toml --target-dir .trame-build/select-02",
+      "result": "Exit 0 on final Rust sources. 16 selection integration tests passed in 17.43s and 1 CLI integration test passed in 6.65s; zero unit/doc tests. Original 14 selection tests retained. New controls cover all 16 valid/33 invalid public ISA vectors, signed field patterns, invalid spelling/ranges, strict source format rejection and exact CLI artifact bindings, cuts, legacy rejection and collision preservation."
+    },
+    {
+      "command": "cargo test --release --locked --offline --manifest-path progress/provisional/rv64i/select-02/work/Cargo.toml --target-dir .trame-build/select-02",
+      "result": "Exit 0 on final Rust sources. Same 16 selection tests passed in 4.66s and CLI test passed in 2.70s; zero unit/doc tests. Initial release dependency compilation took 51.08s. These are host development test times only, not emitted-code or physical performance evidence."
+    },
+    {
+      "command": "cargo clippy --locked --offline --manifest-path progress/provisional/rv64i/select-02/work/Cargo.toml --target-dir .trame-build/select-02 --all-targets -- -D warnings",
+      "result": "Exit 0. All targets clean, 14.49s. No warning allowances added."
+    },
+    {
+      "command": "cargo fmt --check --manifest-path progress/provisional/rv64i/select-02/work/Cargo.toml",
+      "result": "Exit 0 on final Rust sources."
+    },
+    {
+      "command": ".trame-build/select-02/release/trame-rv64i.exe implementation/wire/vectors/split.trame progress/provisional/rv64i/select-02/work/candidates/split 0000000000010000",
+      "result": "Exit 0. Compact stdout candidate-only result; 376 bytes, 65536 inputs, 2 cut rows, zero missing native outcomes. Native code digest matches historical selector exactly: 7f7d3d2c60b2f7cfe9c101afdb0c1db4ffa6585935a1a4fddf8337cec656b7d8."
+    },
+    {
+      "command": "Manual source comparison against select-01 and live dependency inspection",
+      "result": "Producer replay source and entire native Builder/emit selection body unchanged. All original tests retained. Remaining changes are compact Value binding, signed field checked serde adaptation, compact CLI/source/fixture migration, documentation, lock and added transport/CLI controls. No JSON live dependency or fallback remains. No independent review claim."
+    }
+  ],
+  "cases": {
+    "A05": "Component evidence distinguishes public rv-split physical instruction path lengths 7/6 and source logical ticks 6/5; rv-mask has 8 native instructions on each path but still 6/5 logical ticks. Logical checks do not infer physical energy or measured latency. Physical-overrun reporting and full case closure remain with refinement.",
+    "A10": "No alignment or data-access branch is generated in this register-only selector. Missing source/native outcomes remain explicit and block any later eligibility assertion. Final-code unaligned-buffer execution and complete case closure remain with systems-release.",
+    "A32": "The public branch-free rv-mask is exhaustively checked against original source histories, preserving 6 ticks for 0..2048 and 5 for 2049..65535. A generic proposed-cut mutation extending the second logical history to 6 is rejected at 2049; gaps and changed native paths also reject. Independent refinement must reconstruct the same rows and owns full case closure.",
+    "A33": "Exact public rv-split packing and branch pin match the frozen fixture. Pins reject a changed byte with the offset and both encodings. An equivalent Add-versus-Addi copy succeeds without pins and fails an original exact encoding pin. Layout, overlap, empty/range/alignment pin negatives also reject. Independent refinement owns full case closure."
+  },
+  "negative_results": [
+    "Excluded M, SYSTEM, data-load, malformed-shift, protected-register clobber and invalid destination bytes are rejected structurally.",
+    "Reads of unknown scratch state and a join reached without initializing a required scratch register are rejected by predecessor intersection.",
+    "Changed source instruction identity rejects before replay; changed final bytes are separately decoded and tested.",
+    "Unreachable source instructions/outcomes and their generated native sites remain visible as missing coverage; there is no unreachable-edge exemption.",
+    "A zero cut-retention budget returns an explicit unresolved diagnostic and preserves the immutable sealed bytes.",
+    "Compact signed fields reject overflow, quoted values, negative spelling, suffix records, duplicates and original instruction range/alignment violations. Historical JSON source and generic !1 UM16 source reject. CLI rejects legacy source before creating output and rejects directory collision while preserving prior bytes."
+  ],
+  "development_failures_retained": [
+    "Attempted Python edit script before pause failed because Python is unavailable; no edits were made by that script. Replaced with scoped Node edits.",
+    "First debug compilation found u8-versus-u32 ticks comparison in the new vector test and an unused output path variable. Corrected both before final successful validation.",
+    "During source review before final validation, enforced original instruction register/range/alignment constraints directly in Inst deserialization through a checked remote serde representation."
+  ],
+  "source_hashes": {
+    "Cargo.toml": "f7170c3a39bfd0d7a0b31d90f39c131b919ba66da579e253cb6762678b558e9f",
+    "Cargo.lock": "7d51320876c2b329c785c8824cea0811bee0b1852706e3b0f08a849c40cb5262",
+    "src/lib.rs": "b388150bb4ab0328c67a4f55a07505515f1d524c8bc62be4bdf6c3a35300af61",
+    "src/main.rs": "5c0ee9d75bebf22515d4ae27005ebeb6c80e4eb01bf909a56e436608a4f6f3a4",
+    "src/replay.rs": "ae99dc29bb39596eeae0673e66ffb291f9d8dbc20c430a61399e65d89a86fc57",
+    "tests/selection.rs": "80bdabcaaece339cd00861f9a4c38d4f557d1fea2344782c48e1106033376a9f",
+    "tests/cli.rs": "9d524a370615d88dc399a82104125ab1079e7698c70e22d2cfca18ccf0c5c592",
+    "INTERFACE.md": "68c8c5305554c328afc13ee69f34ffe6a8be3eeea291650699ab5fdc9307125d"
+  },
+  "public_inputs": {
+    "implementation/wire/vectors/isa.trc": "7427583e32dbdc1fb99a1f145abb830f4a232768cad44f2153abeddcfd5c508c",
+    "implementation/wire/vectors/split.trame": "0c7b82d7d640ce085d3dc74421703e31178bcf099cd22749159f81cb453d606f",
+    "progress/provisional/isa-models/rvmodel-02/work/tests/lowering.trc": "08ac8c988a110d6ef9ab5a3e671a925808686ecbb1b842012d83e7a1b336e580",
+    "progress/0006-rv64i-words.md": "4a92893b94d513638a714b42d3db6cd449488e8c06b88963a27a44dff3baddb3"
+  },
+  "candidate_artifacts": {
+    "candidates/split/binary-cuts.trc": "009cee0091480aaf28e0fa9f592c869448b0ef2ab881db5515a9baed0a4efc52",
+    "candidates/split/bundle.trc": "dccb8a3def423451eacdae42d1c88fb3fa6436d418bfb256b592c519cbc58f38",
+    "candidates/split/code.bin": "7f7d3d2c60b2f7cfe9c101afdb0c1db4ffa6585935a1a4fddf8337cec656b7d8",
+    "candidates/split/cuts.trc": "4c67e44e39129c68ceb952a3698eb1b66e282c097787b84608994431aacf780c",
+    "candidates/split/loader.trc": "175a0e64907bfdff78d99c8df5c76df83aa7ee20172fe471042772727e3052a7",
+    "candidates/split/package.trc": "0ad278ccfcb9d55a7ca5e3432fbf637bbf36809bdf2e9ba140b554ebecc64cb2",
+    "candidates/split/producer-replay.trc": "614987099a8dc149c1363ea5202a8cff3f6dca82f360dc6fee462bc639cf8c89",
+    "candidates/split/selection.trc": "b3831fc6001f71c8d2b0e4e1d58ae87d5a51e1eb96010c6337c2e53b4d37e7f0",
+    "candidates/split/source.trame": "0c7b82d7d640ce085d3dc74421703e31178bcf099cd22749159f81cb453d606f",
+    "candidates/split/target-cuts.trc": "acfda45b354e11aa7bb01c55f346a09ae093613f6d9e02dea8b8564c4352abde"
+  },
+  "limitations": [
+    "Pending isa-models dependency: provisional producer development only. No official rv64i acceptance, independent review, proof certification or release authority.",
+    "No independent model source/JS oracle, hidden input, emitted-native execution, code injection, hardware evidence, browser/computer automation, automated image tests, Git/ledger mutation or cleanup.",
+    "Private selected-IR/bundle/identity-loader formats await independent protocol review and adjacent Stage/proof binding. Final-code coverage approval and isolated live trial remain open.",
+    "Evidence retention budget and unsupported profiles remain unchanged from select-01. No physical time/energy/memory superiority, OS/C wrapper, UM-S, other ISA, GPU, fault or circuit claim.",
+    "This evidence.json is development coordinator metadata only; no live interface reads it. Relative dependency and fixture paths must be rebased and all checks repeated upon normal transfer.",
+    "Lead owns retention and bounded cleanup. Compilation and CLI test scratch are confined to .trame-build/select-02, including cli-<pid>-<nonce> children; retained candidate artifacts remain under this owned work directory. All build/test processes ended before final evidence write."
+  ],
+  "evidence": [
+    "INTERFACE.md",
+    "tests/selection.rs",
+    "tests/cli.rs",
+    "Cargo.lock",
+    "candidates/split/bundle.trc"
+  ],
+  "next_action": "Lead retain and independently decode/replay candidates/split exact bytes and compact cuts with approved ISA model; check all 65536 inputs, histories/ticks/pins and adjacent cuts. Perform bounded cleanup of owned regenerable .trame-build/select-02 outputs, then normal claim/transfer/dependency revalidation and independent review once isa-models is accepted."
+}
