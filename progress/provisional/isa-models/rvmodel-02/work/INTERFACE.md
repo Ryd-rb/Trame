@@ -89,3 +89,19 @@ The model uses `sha2=0.10.9`. Tests use the independent compact decoder in `tram
 `tempfile=3.27.0`, with transitive checksums in Cargo.lock. Synthetic file tests use
 tempfile. No tests render images or invoke an assembler, candidate machine code,
 real CPU runner or browser. Build outputs remain for lead retention/cleanup.
+
+## Adjacent UM16 stages
+
+`source::Program::lockstep(other, input)` compares two decoded programs
+for one input. Each starts from its own 16-register state. Each tick
+must agree on the PC, actual decision outcome, next PC or ordered return
+registers, and all 16 post-state values. This includes overwritten and
+unused values. The first differing tick names the input, source PC and
+either the differing control decisions or the first differing register.
+Successful comparison returns the common path and triple.
+
+The caller still owes independent parsing of every stage, full enumeration,
+complete outcome coverage, exact ticks, contract evaluation and all cut
+bindings. A successful single-input comparison alone does not rule out
+dead suffixes. The RV64I decoder, installed instruction meanings and
+public model identity are unchanged.
