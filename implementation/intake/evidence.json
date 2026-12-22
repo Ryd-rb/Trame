@@ -1,32 +1,51 @@
 {
   "task": "intake",
-  "owner": "astra-lead",
-  "contributors": [],
-  "summary": "Implemented detached human-channel verification, immutable root-to-current records, replayable signed clarification and explicit supersession, separate author and critic grants, and checked stop reports. The independent platform registry prevents last-writer replacement of an objective ID. The exact governing contract survives multiple clarification rounds.",
+  "owner": "sol-ci",
+  "contributors": [
+    "astra-lead"
+  ],
+  "summary": "Migrated authenticated intake to owner-directed Trame 1.5 compact transport 1 (progress/0001-compact.md), active claim 114. Objective documents, signed event messages, event identities, registry records, root-to-head history, signed logs, questions and stops use trame_wire::compact with no JSON dependency or fallback. Preserved detached human-channel verification, immutable branching, supersession, governing contracts and all original negative controls. Original contributor astra-lead retained.",
   "environment": "Rust and Cargo 1.98.1 on x86_64-pc-windows-msvc, exact direct pins and checked-in Cargo.lock.",
   "checks": [
     {
-      "command": "cargo test --manifest-path implementation/intake/Cargo.toml --target-dir .trame-build/intake --locked --offline --quiet",
-      "result": "Exit 0. 9 tests passed. Review intake-027 exposed omitted signed questions. Two new regressions cover authenticated context, unblinding and incomplete groups."
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo test --locked --offline --manifest-path implementation/intake/Cargo.toml --target-dir .trame-build/intake",
+      "result": "Exit 0. 13 integration tests passed; 0 unit/doc tests. Includes all original 9 semantic/authentication tests and four new compact boundary/restart test groups."
     },
     {
-      "command": "cargo test --manifest-path implementation/intake/Cargo.toml --target-dir .trame-build/intake --locked --offline --quiet --release",
-      "result": "Exit 0. 9 tests passed."
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo test --release --locked --offline --manifest-path implementation/intake/Cargo.toml --target-dir .trame-build/intake",
+      "result": "Exit 0. 13 integration tests passed; 0 unit/doc tests. Final source and preserved external dependency lock verified."
     },
     {
-      "command": "cargo fmt --manifest-path implementation/intake/Cargo.toml -- --check && cargo clippy --manifest-path implementation/intake/Cargo.toml --target-dir .trame-build/intake --locked --offline --all-targets --quiet -- -D warnings",
-      "result": "Both exited 0."
+      "command": "cargo fmt --manifest-path implementation/intake/Cargo.toml -- --check",
+      "result": "Exit 0."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo clippy --locked --offline --manifest-path implementation/intake/Cargo.toml --target-dir .trame-build/intake --all-targets -- -D warnings",
+      "result": "Exit 0; no warnings."
+    },
+    {
+      "command": "cargo tree --locked --offline --manifest-path implementation/intake/Cargo.toml --prefix none",
+      "result": "Exit 0. trame-compact and trame-data present; serde_json absent. Preserved preexisting external dependency versions while updating local dependency edges."
     }
   ],
   "cases": {
-    "A01": "Recorded a question with two sort keys. Both translator grants stopped. Verified two human-signed sibling clarifications and their distinct histories after restart. Checked exact questions delivered for two consecutive yes answers after restart, denial of ungranted questions, no cross-draft reads, both seals before alignment, and candidate access only with frozen evidence.",
-    "A02": "A new version on its own cannot replace a binding. Only a new human signature over a different document and the actual prior frozen contract permits supersession. Sorting semantics close in alignment.",
+    "A01": "Recorded a question with two sort keys. Both translator grants stopped. Verified two human-signed sibling clarifications and their distinct histories after restart. Checked exact questions delivered for two consecutive yes answers after restart, denial of ungranted questions, no cross-draft reads, both seals before alignment, and candidate access only with frozen evidence. Compact questions and histories survive restart with exact context. Malformed stored histories, logs and stops fail closed.",
+    "A02": "A new version on its own cannot replace a binding. Only a new human signature over a different document and the actual prior frozen contract permits supersession. Sorting semantics close in alignment. Additional signed-consent restart controls refuse changed actor, epoch, mode or run, missing required nullable event field, extra consent field, truncated or changed signature, and noncanonical stored log.",
     "A03": "An integer interval contradiction requires incompatible bounds. A consistent interval cannot create a contradiction and a missing proof remains unresolved. Alignment must ground the constraints in the objective.",
     "A40": "A 16 to 17 tick change failed across two clarifications and prior substitution failed. A tighter compatible contract passed the full u16 comparison. A changed output solely at 65535 failed.",
-    "A72": "A forged human origin on the public split and any example attempt were denied. Admission remains release-owned."
+    "A72": "A forged human origin on the public split and any example attempt were denied. Admission remains release-owned. Public compact vector origin forgery refused; historical JSON supplied only as an explicit refusal input."
   },
   "limitations": [
     "The protected human-channel signing service, independent model contexts, OS boundary and novelty investigation are external premises. The included signers are synthetic test identities.",
     "The host must explicitly select an authorized head, recheck current stops and policy, and authenticate all approval and release records. A01, A02, A03 and A40 close in alignment, A72 at release."
-  ]
+  ],
+  "transportChecks": [
+    "Legal reordered keys, whitespace, CRLF and Unicode escapes preserve exact submitted bytes and references after restart and in author grants; semantically equal canonical reencoding cannot reuse the old signature.",
+    "Objective refusal controls cover JSON, duplicate decoded fields, suffix records, commas, unsupported versions, example origin, blank human text, undeclared consent and invalid Unicode scalar.",
+    "New restart fixtures use explicit storage roles and synthetic signatures; the signed-consent group has a valid baseline and nine controlled mutations."
+  ],
+  "successor": {
+    "spec": "progress/0001-compact.md",
+    "sha256": "4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf"
+  }
 }

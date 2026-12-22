@@ -1,5 +1,6 @@
 use crate::{Artifact, Error, Result, Role, Run, persist, read};
 use serde::{Deserialize, Serialize};
+use trame_wire::compact;
 use trame_wire::{parse_attachment, valid_id};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -185,7 +186,7 @@ impl Stop {
         if self.objective.name != "objective" {
             return Err(Error::History);
         }
-        let data = serde_json::to_vec(self)?;
+        let data = compact::to_vec(self)?;
         parse_attachment(&data)?;
         persist(run, Role::Coordinator, "stop", &data)
     }
@@ -203,7 +204,7 @@ impl Stop {
             objective,
             status,
             diagnostics,
-        } = serde_json::from_value(parse_attachment(raw)?)?;
+        } = compact::from_value(parse_attachment(raw)?)?;
         let report = Self {
             objective,
             status,
@@ -215,7 +216,7 @@ impl Stop {
                 .diagnostics
                 .iter()
                 .any(|f| !valid_id(&f.code) || f.detail.trim().is_empty())
-            || serde_json::to_vec(&report)? != raw
+            || compact::to_vec(&report)? != raw
         {
             return Err(Error::Evidence);
         }

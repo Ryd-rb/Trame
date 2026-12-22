@@ -2,6 +2,7 @@ use ring::signature::{Ed25519KeyPair, KeyPair};
 use tempfile::{TempDir, tempdir};
 use trame_intake::{Authority, Change, Conflict, Disposition, Error, Frozen, Stop, document};
 use trame_platform::{Broker, Mode, Role, Run};
+use trame_wire::compact::{self, value};
 use trame_wire::{Kind, ParsedRecord, parse_record};
 
 // All signers and messages in this suite are synthetic. Production has
@@ -58,7 +59,7 @@ impl Harness {
 
 fn contract(id: &str, rev: u32, ticks: u8, outputs: &str) -> ParsedRecord {
     let source = format!(
-        r#"{{"format":"um.contract/1","profile":"UM16","objective":"{id}","revision":{rev},"input":"u16","outputs":{outputs},"effects":[],"maxTicks":{ticks}}}"#
+        "!1 (format um.contract/1 profile UM16 objective {id} revision {rev} input u16 outputs {outputs} effects [] maxTicks {ticks})"
     );
     parse_record(Kind::Contract, source.as_bytes()).unwrap()
 }
@@ -131,8 +132,8 @@ fn signature_binds_exact_bytes_actor_run_epoch_and_mode() {
 #[test]
 fn even_an_authenticated_relabeling_cannot_promote_the_public_example() {
     let h = Harness::new();
-    let fixture = include_str!("../../../design/examples/split/objective.json");
-    let forged = fixture.replace("\"example\"", "\"human\"");
+    let fixture = include_str!("../../wire/vectors/objective.trc");
+    let forged = fixture.replace("origin example", "origin human");
     let run = h.run("first");
     assert!(
         h.authority
@@ -227,10 +228,10 @@ fn a40_clarification_retains_old_deadline_and_every_output() {
     let h = Harness::new();
     let first = h.run("first");
     let root = h.root(&first);
-    let old = contract("root", 1, 16, r#"["k","k","k"]"#);
+    let old = contract("root", 1, 16, "[k k k]");
     root.check_evolution(None, &old).unwrap();
     pin(&first, &old);
-    let replaced = contract("root", 1, 17, r#"["k","k","k"]"#);
+    let replaced = contract("root", 1, 17, "[k k k]");
     assert!(matches!(
         root.check_evolution(None, &replaced),
         Err(Error::Weakening(_))
@@ -242,20 +243,15 @@ fn a40_clarification_retains_old_deadline_and_every_output() {
         &document("response", Some("root"), "Use the original order.").unwrap(),
         Change::Clarify { prior: &root },
     );
-    let relaxed = contract("response", 2, 17, r#"["k","k","k"]"#);
+    let relaxed = contract("response", 2, 17, "[k k k]");
     assert!(matches!(
         answer.check_evolution(Some(&old), &relaxed),
         Err(Error::Weakening(_))
     ));
     assert!(answer.check_evolution(None, &relaxed).is_err());
-    let substitute = contract("root", 1, 17, r#"["k","k","k"]"#);
+    let substitute = contract("root", 1, 17, "[k k k]");
     assert!(answer.check_evolution(Some(&substitute), &relaxed).is_err());
-    let changed = contract(
-        "response",
-        2,
-        16,
-        r#"["k","k",["if",["eq","k",65535],0,"k"]]"#,
-    );
+    let changed = contract("response", 2, 16, "[k k [if [eq k 65535] 0 k]]");
     assert!(
         answer
             .check_evolution(Some(&old), &changed)
@@ -263,7 +259,7 @@ fn a40_clarification_retains_old_deadline_and_every_output() {
             .to_string()
             .contains("65535")
     );
-    let stronger = contract("response", 2, 15, r#"["k",["add","k",0],"k"]"#);
+    let stronger = contract("response", 2, 15, "[k [add k 0] k]");
     answer.check_evolution(Some(&old), &stronger).unwrap();
     ask(&next, &answer);
     let third = h.accept(
@@ -271,7 +267,7 @@ fn a40_clarification_retains_old_deadline_and_every_output() {
         &document("final", Some("response"), "Yes, keep that order.").unwrap(),
         Change::Clarify { prior: &answer },
     );
-    let late = contract("final", 3, 17, r#"["k","k","k"]"#);
+    let late = contract("final", 3, 17, "[k k k]");
     assert!(third.check_evolution(None, &late).is_err());
     assert!(matches!(
         third.check_evolution(Some(&old), &late),
@@ -284,8 +280,8 @@ fn a02_only_a_new_signed_objective_and_version_can_supersede_a_contract() {
     let h = Harness::new();
     let first = h.run("first");
     let root = h.root(&first);
-    let old = contract("root", 1, 16, r#"["k","k","k"]"#);
-    let altered = contract("root", 2, 17, "[0,0,0]");
+    let old = contract("root", 1, 16, "[k k k]");
+    let altered = contract("root", 2, 17, "[0 0 0]");
     assert!(root.check_evolution(Some(&old), &altered).is_err());
     pin(&first, &old);
     let next = h.run("next");
@@ -312,7 +308,7 @@ fn a02_only_a_new_signed_objective_and_version_can_supersede_a_contract() {
             )
             .is_err()
     );
-    let forged = contract("root", 1, 16, "[0,0,0]");
+    let forged = contract("root", 1, 16, "[0 0 0]");
     assert!(
         h.authority
             .propose(
@@ -333,12 +329,12 @@ fn a02_only_a_new_signed_objective_and_version_can_supersede_a_contract() {
             contract: &old,
         },
     );
-    let revised = contract("new", 2, 17, "[0,0,0]");
+    let revised = contract("new", 2, 17, "[0 0 0]");
     new.check_evolution(Some(&old), &revised).unwrap();
     assert!(new.check_evolution(Some(&forged), &revised).is_err());
     assert!(new.check_evolution(None, &revised).is_err());
     assert!(
-        new.check_evolution(Some(&old), &contract("new", 1, 17, "[0,0,0]"))
+        new.check_evolution(Some(&old), &contract("new", 1, 17, "[0 0 0]"))
             .is_err()
     );
 }
@@ -461,7 +457,7 @@ fn yes_answers_keep_each_question_after_restart_and_only_in_the_right_context() 
         Change::Clarify { prior: &root },
     );
     semantics(&r1);
-    let q1raw = serde_json::to_vec(&q1).unwrap();
+    let q1raw = compact::to_vec(&q1).unwrap();
     for role in [Role::Author, Role::Critic] {
         let snap = first.translator(role).unwrap().snapshot().unwrap();
         assert_eq!(snap.get("clarification.1").unwrap(), q1raw);
@@ -497,7 +493,7 @@ fn yes_answers_keep_each_question_after_restart_and_only_in_the_right_context() 
     )
     .unwrap();
     let frozen = authority.resume(&reopened.resume("r2").unwrap()).unwrap();
-    let q2raw = serde_json::to_vec(&q2).unwrap();
+    let q2raw = compact::to_vec(&q2).unwrap();
     assert_eq!(
         frozen.context().map(|(_, q)| q).collect::<Vec<_>>(),
         vec![None, Some(q1raw.as_slice()), Some(q2raw.as_slice())]
@@ -525,7 +521,7 @@ fn yes_answers_keep_each_question_after_restart_and_only_in_the_right_context() 
     );
     assert!(frozen.alignment().is_err());
     let private = author.put_once("translation", b"sealed author").unwrap();
-    author.put_once("author-clauses", b"[]").unwrap();
+    author.put_once("author-clauses", b"!1 []").unwrap();
     author.put_once("author-reply", b"author").unwrap();
     assert!(critic.read_verified(&private).is_err());
     assert!(frozen.alignment().is_err());
@@ -569,4 +565,209 @@ fn a_partial_draft_cannot_be_unblinded_as_a_complete_group() {
     ask(&run, &frozen);
     assert!(matches!(frozen.alignment(), Err(Error::Stopped)));
     assert!(matches!(frozen.challenger(), Err(Error::Stopped)));
+}
+
+#[test]
+fn alternate_compact_spelling_keeps_exact_identity_through_restart() {
+    let h = Harness::new();
+    let run = h.run("raw");
+    let raw = b"!1 \n( text 'Copy \\u{6b} exactly.' parent ~ origin human id raw format um.objective/1 )\r\n";
+    let proposal = h.authority.propose(&run, raw, Change::Root).unwrap();
+    let message = proposal.message().unwrap();
+    assert!(message.starts_with(b"!1 ("));
+    let event = compact::parse(&message).unwrap();
+    assert_eq!(event["objective"]["bytes"], value!(raw.len()));
+    assert_eq!(
+        event["objective"]["sha256"],
+        value!(
+            trame_wire::Artifact::from_bytes("objective", raw)
+                .unwrap()
+                .sha256
+        )
+    );
+    let canonical = document("raw", None, "Copy k exactly.").unwrap();
+    assert_ne!(canonical, raw);
+    let signed = h.signer.sign(&message);
+    let frozen = h.authority.accept(proposal, signed.as_ref()).unwrap();
+    semantics(&run);
+    let reopened = Broker::open(h.dir.path().join("intake"), [41; 32]).unwrap();
+    let resumed = h
+        .authority
+        .resume(&reopened.resume("raw").unwrap())
+        .unwrap();
+    assert_eq!(resumed.raw(), raw);
+    assert_eq!(resumed.reference(), frozen.reference());
+    assert_eq!(
+        resumed
+            .translator(Role::Author)
+            .unwrap()
+            .snapshot()
+            .unwrap()
+            .get("objective")
+            .unwrap(),
+        raw
+    );
+    for name in ["history", "intake-log"] {
+        let bytes = run.read_verified(&run.binding(name).unwrap()).unwrap();
+        assert!(bytes.starts_with(b"!1 "));
+        compact::parse(&bytes).unwrap();
+    }
+    let repeated = h.authority.propose(&run, &canonical, Change::Root).unwrap();
+    assert!(matches!(
+        h.authority.accept(repeated, signed.as_ref()),
+        Err(Error::Authentication)
+    ));
+}
+
+#[test]
+fn objective_has_no_json_or_malformed_compact_fallback() {
+    let h = Harness::new();
+    let run = h.run("invalid");
+    for raw in [
+        include_bytes!("../../../design/examples/split/objective.json").as_slice(),
+        br#"{"format":"um.objective/1","id":"new","parent":null,"origin":"human","text":"Copy k."}"#,
+        b"!1 (format um.objective/1 id new parent ~ origin human text yes text no)",
+        b"!1 (format um.objective/1 id new parent ~ origin human text yes) ()",
+        b"!1 (format um.objective/1 id new parent ~ origin human text yes,)",
+        b"!2 (format um.objective/1 id new parent ~ origin human text yes)",
+        b"!1 (format um.objective/1 id new parent ~ origin example text yes)",
+        b"!1 (format um.objective/1 id new parent ~ origin human text '')",
+        b"!1 (format um.objective/1 id new parent ~ origin human text yes consent +)",
+        b"!1 (format um.objective/1 id new parent ~ origin human text '\\u{d800}')",
+    ] {
+        assert!(h.authority.propose(&run, raw, Change::Root).is_err(), "{raw:?}");
+        assert!(run.binding("objective").is_err());
+    }
+}
+
+#[test]
+fn malformed_persisted_history_log_and_stops_fail_after_restart() {
+    // These records are written with the proper storage roles: decoding and
+    // authentication must still refuse them after reopening the broker.
+    for (name, role, raw) in [
+        ("history", Role::Intake, b"[]".as_slice()),
+        ("history", Role::Intake, b"!1 [() ()]"),
+        ("intake-log", Role::Intake, b"[]"),
+        ("intake-log", Role::Intake, b"!1 [(event () signature [])]"),
+        (
+            "intake-log",
+            Role::Intake,
+            b"!1 [(event ~ event ~ signature [])]",
+        ),
+        ("stop", Role::Coordinator, b"{}"),
+        (
+            "stop",
+            Role::Coordinator,
+            b"!1 (objective ~ status ask_human diagnostics [])",
+        ),
+    ] {
+        let h = Harness::new();
+        let run = h.run("broken");
+        let raw_objective = document("broken", None, "Copy the input.").unwrap();
+        let proposal = h
+            .authority
+            .propose(&run, &raw_objective, Change::Root)
+            .unwrap();
+        let event = compact::parse(&proposal.message().unwrap()).unwrap();
+        let log =
+            compact::to_vec(&value!([{"event": event, "signature": [0; 64].to_vec()}])).unwrap();
+        let history = compact::to_vec(&vec![
+            trame_wire::Artifact::from_bytes("objective", &raw_objective).unwrap(),
+        ])
+        .unwrap();
+        for (port, data) in [
+            ("objective", raw_objective.as_slice()),
+            ("history", history.as_slice()),
+            ("intake-log", log.as_slice()),
+        ] {
+            if port != name {
+                run.workspace(Role::Intake, &[], &[port])
+                    .unwrap()
+                    .put_once(port, data)
+                    .unwrap();
+            }
+        }
+        run.workspace(role, &[], &[name])
+            .unwrap()
+            .put_once(name, raw)
+            .unwrap();
+        let reopened = Broker::open(h.dir.path().join("intake"), [41; 32]).unwrap();
+        let broken = reopened.resume("broken").unwrap();
+        if name == "stop" {
+            assert!(Stop::load(&broken).is_err());
+        } else {
+            assert!(h.authority.resume(&broken).is_err());
+        }
+    }
+}
+
+#[test]
+fn signed_consent_is_closed_and_reverified_after_restart() {
+    for variant in 0..10 {
+        let h = Harness::new();
+        let run = h.run("consent");
+        let raw = document("consent", None, "Copy k.").unwrap();
+        let proposal = h.authority.propose(&run, &raw, Change::Root).unwrap();
+        let mut event = compact::parse(&proposal.message().unwrap()).unwrap();
+        match variant {
+            1 => event["actor"] = value!("someone-else"),
+            2 => event["epoch"] = value!(2),
+            3 => event["mode"] = value!("trial"),
+            4 => event["run"] = value!("other"),
+            5 => {
+                event.as_object_mut().unwrap().remove("question");
+            }
+            6 => {
+                event
+                    .as_object_mut()
+                    .unwrap()
+                    .insert("consent".into(), value!(true));
+            }
+            _ => (),
+        }
+        let message = compact::to_vec(&event).unwrap();
+        let mut signature = h.signer.sign(&message).as_ref().to_vec();
+        if variant == 7 {
+            signature.pop();
+        }
+        if variant == 8 {
+            signature[0] ^= 1;
+        }
+        let signed = value!({"event": event, "signature": signature});
+        let signed_raw = compact::to_vec(&signed).unwrap();
+        let mut log = compact::to_vec(&vec![signed]).unwrap();
+        if variant == 9 {
+            log.push(b' ');
+        }
+        let history = compact::to_vec(&vec![
+            trame_wire::Artifact::from_bytes("objective", &raw).unwrap(),
+        ])
+        .unwrap();
+        let slot = format!(
+            "objective.{}",
+            trame_wire::Artifact::from_bytes("id", b"consent")
+                .unwrap()
+                .sha256
+        );
+        h.broker
+            .resume("intake")
+            .unwrap()
+            .workspace(Role::Intake, &[], &[&slot])
+            .unwrap()
+            .put_once(&slot, &signed_raw)
+            .unwrap();
+        for (port, data) in [
+            ("objective", raw),
+            ("history", history),
+            ("intake-log", log),
+        ] {
+            run.workspace(Role::Intake, &[], &[port])
+                .unwrap()
+                .put_once(port, &data)
+                .unwrap();
+        }
+        let reopened = Broker::open(h.dir.path().join("intake"), [41; 32]).unwrap();
+        let result = h.authority.resume(&reopened.resume("consent").unwrap());
+        assert_eq!(result.is_ok(), variant == 0, "variant {variant}");
+    }
 }

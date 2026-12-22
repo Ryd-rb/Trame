@@ -6,6 +6,7 @@ use ring::signature::{ED25519, UnparsedPublicKey};
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 use trame_platform::{Mode, Workspace};
+use trame_wire::compact;
 use trame_wire::{parse_attachment, parse_history_refs, valid_id, validate_history};
 
 /// This channel is provisioned out of band by the human intake service.
@@ -70,7 +71,7 @@ pub struct Proposal {
 
 impl Proposal {
     pub fn message(&self) -> Result<Vec<u8>> {
-        Ok(serde_json::to_vec(&self.event)?)
+        Ok(compact::to_vec(&self.event)?)
     }
     pub fn document(&self) -> &[u8] {
         self.current.raw_bytes()
@@ -101,7 +102,7 @@ fn human(parsed: &ParsedRecord) -> Result<&Objective> {
         return Err(Error::Authentication);
     }
     // The distributed example is never a new objective, even reserialized.
-    const PUBLIC: &[u8] = include_bytes!("../../../design/examples/split/objective.json");
+    const PUBLIC: &[u8] = include_bytes!("../../wire/vectors/objective.trc");
     if o.text.trim()
         == objective(&parse_record(Kind::Objective, PUBLIC)?)?
             .text
@@ -113,7 +114,7 @@ fn human(parsed: &ParsedRecord) -> Result<&Objective> {
 }
 
 fn step_ref(s: &Signed) -> Result<Artifact> {
-    Ok(Artifact::from_bytes("event", &serde_json::to_vec(s)?)?)
+    Ok(Artifact::from_bytes("event", &compact::to_vec(s)?)?)
 }
 
 fn slot(id: &str) -> Result<String> {
@@ -161,7 +162,7 @@ impl Authority {
             return Err(Error::Authentication);
         }
         UnparsedPublicKey::new(&ED25519, self.public)
-            .verify(&serde_json::to_vec(event)?, signature)
+            .verify(&compact::to_vec(event)?, signature)
             .map_err(|_| Error::Authentication)
     }
 
@@ -201,7 +202,7 @@ impl Authority {
                     let stop = stop
                         .filter(|s| s.status() == Disposition::AskHuman)
                         .ok_or(Error::Question)?;
-                    (Some(serde_json::to_vec(&stop)?), None)
+                    (Some(compact::to_vec(&stop)?), None)
                 };
                 // A question can arise after a contract has already frozen.
                 // Carry its byte identity through subsequent unanswered rounds.
@@ -285,8 +286,8 @@ impl Authority {
             .enumerate()
             .map(|(i, e)| e.objective.artifact(&name(i, history.len())))
             .collect::<std::result::Result<Vec<_>, _>>()?;
-        let chain = serde_json::to_vec(&refs)?;
-        let log = serde_json::to_vec(&history.iter().map(|e| &e.signed).collect::<Vec<_>>())?;
+        let chain = compact::to_vec(&refs)?;
+        let log = compact::to_vec(&history.iter().map(|e| &e.signed).collect::<Vec<_>>())?;
         parse_history_refs(&chain)?;
         parse_attachment(&log)?;
         // Global ID reservation precedes every attempt-local write. A restart
@@ -296,7 +297,7 @@ impl Authority {
             &self.registry,
             Role::Intake,
             &slot(&id)?,
-            &serde_json::to_vec(record)?,
+            &compact::to_vec(record)?,
         )?;
         for (i, (r, entry)) in refs.iter().zip(&history).enumerate() {
             persist(&run, Role::Intake, &r.name, entry.objective.raw_bytes())?;
@@ -317,8 +318,8 @@ impl Authority {
         let log = read(run, "intake-log", Role::Intake)?;
         let chain = read(run, "history", Role::Intake)?;
         let refs = parse_history_refs(&chain)?;
-        let signed: Vec<Signed> = serde_json::from_value(parse_attachment(&log)?)?;
-        if signed.len() != refs.len() || serde_json::to_vec(&signed)? != log {
+        let signed: Vec<Signed> = compact::from_value(parse_attachment(&log)?)?;
+        if signed.len() != refs.len() || compact::to_vec(&signed)? != log {
             return Err(Error::History);
         }
         let mut history: Vec<Entry> = Vec::new();
@@ -341,7 +342,7 @@ impl Authority {
             let o = human(&record)?;
             if record.artifact("objective")? != e.objective
                 || !ids.insert(o.id.clone())
-                || read(&self.registry, &slot(&o.id)?, Role::Intake)? != serde_json::to_vec(&s)?
+                || read(&self.registry, &slot(&o.id)?, Role::Intake)? != compact::to_vec(&s)?
             {
                 return Err(Error::History);
             }

@@ -1,6 +1,8 @@
 //! Authenticated objective intake, immutable event history and stop decisions.
 #![forbid(unsafe_code)]
 
+use trame_wire::compact;
+
 mod history;
 mod stop;
 pub use history::{Authority, Change, Frozen, Proposal};
@@ -34,13 +36,13 @@ pub enum Error {
     #[error(transparent)]
     Store(#[from] StorageError),
     #[error("malformed intake record: {0}")]
-    Json(#[from] serde_json::Error),
+    Compact(#[from] compact::Error),
 }
 
 /// Prepare the exact document to show to the human channel. This creates
 /// data only. It cannot grant an authenticated identity to a document.
 pub fn document(id: &str, parent: Option<&str>, text: &str) -> Result<Vec<u8>> {
-    let raw = serde_json::to_vec(&Objective {
+    let raw = compact::to_vec(&Objective {
         format: "um.objective/1".into(),
         id: id.into(),
         parent: parent.map(str::to_owned),
