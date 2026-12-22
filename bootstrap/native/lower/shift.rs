@@ -103,6 +103,7 @@ pub fn emit(out: &mut String, m: &Module, f: &Function, b: &Block) {
     }
 
     let Some((cursor, bound, down, pointers)) = recognize(m, f, b) else {
+        super::span::emit(out, m, f, b);
         return;
     };
     let ptrs = pointers

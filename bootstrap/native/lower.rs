@@ -16,6 +16,8 @@ mod reads;
 mod scans;
 #[path = "lower/shift.rs"]
 mod shift;
+#[path = "lower/span.rs"]
+mod span;
 #[path = "lower/structure.rs"]
 mod structure;
 

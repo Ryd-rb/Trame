@@ -143,6 +143,38 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
         self.remaining -= (end - i) * BASE + set * PER_BIT;
         Some((end, total + set))
     }
+
+    #[inline]
+    #[allow(dead_code, reason = "a closed module may omit conditional word loops")]
+    pub(super) fn map_span<const BASE: u64, const EXTRA: u64>(
+        &mut self,
+        p: Ptr,
+        i: u64,
+        n: u64,
+        update: impl Fn(u64, u64) -> Option<u64>,
+    ) -> Option<()> {
+        let count = n.checked_sub(i)?;
+        // Accept only if every possible conditional store fits. The actual
+        // debit is smaller whenever a lane does not take the store edge.
+        if TRACE || count == 0 || count.checked_mul(BASE.checked_add(EXTRA)?)? > self.remaining {
+            return None;
+        }
+        let span = extent(self.region(p).ok()?, p.offset, i..n, true, true)?;
+        let Storage::Exclusive(data) = &mut self.regions[p.region].storage else {
+            return None;
+        };
+        let words = data[span].as_chunks_mut::<8>().0;
+        let mut writes = 0u64;
+        for (j, word) in words.iter_mut().enumerate() {
+            // j < n-i, writes <= n-i. These additions cannot overflow.
+            if let Some(value) = update(i.wrapping_add(j as u64), u64::from_le_bytes(*word)) {
+                *word = value.to_le_bytes();
+                writes = writes.wrapping_add(1);
+            }
+        }
+        self.remaining -= BASE * count + EXTRA * writes;
+        Some(())
+    }
 }
 
 // The caller bounds 64 * words.len() by the remaining accumulator range.

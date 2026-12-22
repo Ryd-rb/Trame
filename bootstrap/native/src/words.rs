@@ -107,22 +107,9 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
         bit: u64,
         mask: u64,
     ) -> Option<()> {
-        let count = end.checked_sub(start)?;
-        if count == 0 || count > self.remaining / 24 {
-            return None;
-        }
-        let range = usize::try_from(start).ok()?..usize::try_from(end).ok()?;
-        let words = self.write_view(p)?.get_mut(range)?;
-        let mut stores = 0u64;
-        for word in words {
-            let old = u64::from_le_bytes(*word);
-            if old & bit != 0 {
-                *word = (old | mask).to_le_bytes();
-                stores += 1;
-            }
-        }
-        self.remaining -= count * 14 + stores * 10;
-        Some(())
+        self.map_span::<14, 10>(p, start, end, |_, old| {
+            (old & bit != 0).then_some(old | mask)
+        })
     }
 
     #[inline(always)]
