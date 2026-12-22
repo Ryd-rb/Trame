@@ -179,15 +179,20 @@ pub(super) fn scan_frontier(
     let lo = start as usize;
     let hi = end as usize;
     let mut candidates = 0u64;
-    for (offset, (flag, word)) in state[lo..hi].iter().zip(&distance[lo..hi]).enumerate() {
-        if u64::from_le_bytes(*flag) == 1 {
-            candidates += 1;
-            let value = u64::from_le_bytes(*word);
-            if !found || value < dist {
-                found = true;
-                best = start + offset as u64;
-                dist = value;
-            }
+    // The guard covers both arrays for every absolute index. Test state
+    // before loading distance. Under overflow checks the previous zip
+    // materialized a pair of addresses on the stack on every iteration.
+    for i in lo..hi {
+        if u64::from_le_bytes(state[i]) != 1 {
+            continue;
+        }
+        // Every candidate consumes one of the at most fuel / 25 slots.
+        candidates += 1;
+        let value = u64::from_le_bytes(distance[i]);
+        if !found || value < dist {
+            found = true;
+            best = i as u64;
+            dist = value;
         }
     }
     *fuel -= 13 * (end - start) + 12 * candidates;
@@ -279,5 +284,39 @@ mod tests {
         assert_eq!(vm.write_word(write, 0, 0), None);
         assert_eq!(vm.ticks(), 0);
         assert_eq!(bytes, [0x55; 32]);
+    }
+}
+
+#[cfg(test)]
+#[test]
+fn frontier_preserves_absolute_cursor_carries_and_rejects_weakened_bounds() {
+    let distance = [0, u64::MAX, 4, 4, 1, 7].map(u64::to_le_bytes);
+    let state = [1, 1, 1, 1, 2, 0].map(u64::to_le_bytes);
+    let prior = (true, 17, 4);
+    let mut fuel = 125;
+    assert_eq!(
+        scan_frontier(&distance, &state, 6, 1, prior, &mut fuel),
+        (6, true, 17, 4)
+    );
+    assert_eq!(fuel, 125 - 5 * 13 - 3 * 12);
+    let mut fuel = 125;
+    assert_eq!(
+        scan_frontier(&distance, &state, 6, 1, (false, 17, 0), &mut fuel),
+        (6, true, 2, 4)
+    );
+    assert_eq!(fuel, 24);
+    for (end, start, limit) in [
+        (7, 1, u64::MAX),
+        (6, 1, 124),
+        (6, 6, 125),
+        (3, 6, 125),
+        (u64::MAX, 0, u64::MAX),
+    ] {
+        let mut fuel = limit;
+        assert_eq!(
+            scan_frontier(&distance, &state, end, start, prior, &mut fuel),
+            (start, true, 17, 4)
+        );
+        assert_eq!(fuel, limit);
     }
 }
