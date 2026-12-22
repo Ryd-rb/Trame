@@ -26,15 +26,17 @@ fn read(path: &OsStr) -> Result<Vec<u8>, String> {
 }
 fn run() -> Result<(), String> {
     let mut args = env::args_os().skip(1);
-    let path = args
-        .next()
-        .ok_or("usage focus SOURCE [--local] [--check CONTEXT] [DECL ...]")?;
+    let path = args.next().ok_or(
+        "usage focus SOURCE [--check CONTEXT] [[--local] DECL ... | --block FUNCTION LABEL]",
+    )?;
     let mut check = None;
     let mut local = false;
+    let mut block = false;
     let mut names = Vec::new();
     while let Some(arg) = args.next() {
         match arg.to_str().ok_or("non-UTF8 selection")? {
-            "--local" if !local => local = true,
+            "--local" if !local && !block => local = true,
+            "--block" if !block && !local => block = true,
             "--check" if check.is_none() => {
                 check = Some(args.next().ok_or("missing context path")?)
             }
@@ -43,7 +45,14 @@ fn run() -> Result<(), String> {
         }
     }
     let source = read(&path)?;
-    let result = context::focus(&source, &names, local, context::BUDGET)?;
+    let result = if block {
+        let [function, label] = names.as_slice() else {
+            return Err("block view needs a function and label".into());
+        };
+        context::block(&source, function, label, context::BUDGET)?
+    } else {
+        context::focus(&source, &names, local, context::BUDGET)?
+    };
     if let Some(file) = check {
         return context::verify(&read(&file)?, &result);
     }

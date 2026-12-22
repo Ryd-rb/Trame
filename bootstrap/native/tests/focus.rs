@@ -113,3 +113,98 @@ fn selected_source_value_is_intact_and_local_view_is_smaller() {
     assert_eq!(find(&view), find(&full));
     assert!(ctx.len() * 3 < BITSET.len());
 }
+
+const BRANCH: &[u8]=br"!s1 (name A entry f decls [
+ [import D device dc] [import W window wc] [import P pool pc]
+ [static g u8 'ff'] [static unused u8 '00']
+ [fn f [bool] [] c [
+  [entry [[q bool]] [] [t if q [use [[u64 '0']]] [use [[u64 '1']]]]]
+  ['u\u{73}e' [[n u64]] [[s [[p ptr]] [global g] []] [v [] [call h] [p]]] [a try_alloc P [n n] [ok []] [bad []]]]
+  [ok [[p ptr]] [] [r ret []]]
+  [bad [[e u16]] [] [x ret []]]
+  [hidden [] [] [k go [use [[u64 '9']]]]]
+ ]]
+ [fn h [ptr] [] hc [[x [[p ptr]] [] [q ret []]]]]
+])";
+
+#[test]
+fn block_context_keeps_complete_incident_transfers_and_selected_steps() {
+    let bytes = context::block(BRANCH, "f", "use", BUDGET).unwrap();
+    let ctx = parse(&bytes);
+    let full = parse(BRANCH);
+    let body = &full["decls"][5][5];
+    assert_eq!(ctx["format"], "trame.block-context/1");
+    assert!(trame_systems_ir_provisional::Module::decode(&bytes).is_err());
+    assert_eq!(ctx["block"], body[1]);
+    assert_eq!(
+        ctx["function"],
+        Value::Array(full["decls"][5].as_array().unwrap()[..5].to_vec())
+    );
+    assert_eq!(ctx["first"], "entry");
+    assert_eq!(ctx["entry"], "f");
+    assert_eq!(
+        ctx["source"],
+        parse(&compact::to_vec(&Artifact::from_bytes("source", BRANCH).unwrap()).unwrap())
+    );
+    assert_eq!(ctx["omittedBlocks"], 4);
+    assert_eq!(ctx["omittedDecls"], 3);
+    assert_eq!(ctx["incoming"].as_array().unwrap().len(), 2);
+    assert_eq!(ctx["incoming"][0][1], body[0][3]);
+    assert_eq!(ctx["incoming"][1][1], body[4][3]);
+    assert_eq!(ctx["targets"].as_array().unwrap().len(), 2);
+    assert_eq!(ctx["targets"][0][1], body[2][1]);
+    assert_eq!(ctx["targets"][1][1], body[3][1]);
+    assert_eq!(ctx["decls"].as_array().unwrap().len(), 3);
+    assert_eq!(ctx["decls"][0], full["decls"][2]);
+    assert_eq!(ctx["decls"][1][1], "g");
+    assert_eq!(ctx["decls"][1][3], Value::Null);
+    assert_eq!(ctx["decls"][2][1], "h");
+    assert_eq!(ctx["decls"][2][5], Value::Null);
+    let start = parse(&context::block(BRANCH, "f", "entry", BUDGET).unwrap());
+    assert_eq!(start["targets"].as_array().unwrap().len(), 1);
+    assert_eq!(start["block"][3], body[0][3]);
+}
+
+#[test]
+fn block_context_binds_all_bytes_and_fails_on_unresolved_transfers() {
+    let bytes = context::block(BRANCH, "f", "use", BUDGET).unwrap();
+    let source = std::str::from_utf8(BRANCH).unwrap();
+    let changed = source.replace("unused u8 '00'", "unused u8 '01'");
+    let other = context::block(changed.as_bytes(), "f", "use", BUDGET).unwrap();
+    assert_eq!(parse(&bytes)["block"], parse(&other)["block"]);
+    assert!(verify(&bytes, &other).is_err());
+    assert!(context::block(BRANCH, "f", "absent", BUDGET).is_err());
+    assert!(context::block(BRANCH, "D", "use", BUDGET).is_err());
+    assert!(context::block(BRANCH, "f", "use", 1).is_err());
+    let query = trame_native_bootstrap::scan_headers::<false>(BRANCH, &mut [], BUDGET).unwrap();
+    let flow = trame_native_bootstrap::scan_module::<false>(
+        trame_native_bootstrap::ScanStage::Flow,
+        BRANCH,
+        &mut vec![0; 8 * query.value as usize],
+        BUDGET,
+    )
+    .unwrap();
+    let limit = query.ticks + flow.ticks;
+    assert_eq!(context::block(BRANCH, "f", "use", limit).unwrap(), bytes);
+    assert!(context::block(BRANCH, "f", "use", limit - 1).is_err());
+    for bad in [
+        source.replace("go [use", "go [missing"),
+        source.replace("[bad [[e u16]]", "[bad [[e u8]]"),
+        source.replace("call h", "call nope"),
+        source.replace("[hidden []", "[ok []"),
+        source.replace("[global g]", "[global absent]"),
+    ] {
+        assert!(context::block(bad.as_bytes(), "f", "use", BUDGET).is_err())
+    }
+}
+
+#[test]
+fn block_context_handles_ticket_references_and_cycles() {
+    let src=b"!s1 (name M entry f decls [[import D device cd] [fn f [[task [[ticket D]]]] [] c [[b [[x [task [[ticket D]]]]] [] [t go [b [x]]]]]]])";
+    let ctx = parse(&context::block(src, "f", "b", BUDGET).unwrap());
+    assert_eq!(ctx["decls"][0][1], "D");
+    assert_eq!(ctx["incoming"][0][0], "b");
+    assert_eq!(ctx["targets"][0][0], "b");
+    assert_eq!(ctx["omittedDecls"], 0);
+    assert_eq!(ctx["omittedBlocks"], 0);
+}

@@ -20,6 +20,14 @@ CASES = (
     (f"{ENCODER}/symbols.trame", "check_headers"),
     (f"{ENCODER}/layout.trame", "layout"),
 )
+BLOCK_CASES = (
+    ("stdlib/collections/bitset.trame", "count", "bits"),
+    ("stdlib/paths/weighted_csr.trame", "dijkstra", "settle"),
+    (f"{ENCODER}/blocks.trame", "body_steps", "op"),
+    (f"{ENCODER}/flow.trame", "flow_term", "pool"),
+    (f"{ENCODER}/ops.trame", "invoke_op", "external"),
+    (f"{ENCODER}/moves.trame", "move_term", "first"),
+)
 BPE = "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"
 COLUMNS = ("source", "sha256", "declaration", "mode", "source_bytes", "view_bytes",
            "source_tokens", "view_tokens", "saved_tokens", "view_sha256")
@@ -50,14 +58,18 @@ def tokenizer(path):
     return lambda text: len(encoding.encode_ordinary(text.decode("utf-8")))
 
 
-def rows(exe, tokens):
+def rows(exe, tokens, blocks):
+    cases = BLOCK_CASES if blocks else [(path, name, None) for path, name in CASES]
     with tempfile.TemporaryDirectory(prefix="trame-context-") as directory:
         copy = Path(directory) / "view.trc"
-        for relative, name in CASES:
+        for relative, name, label in cases:
             source = ROOT / relative
             raw = source.read_bytes()
             baseline = tokens(raw)
-            for mode, args in (("outline", []), ("focus", [name]), ("local", ["--local", name])):
+            choices = [("outline", []), ("focus", [name]), ("local", ["--local", name])]
+            if label:
+                choices.append((f"block/{label}", ["--block", name, label]))
+            for mode, args in choices:
                 command = [exe, source, *args]
                 view = subprocess.check_output(command)
                 copy.write_bytes(view)
@@ -74,11 +86,12 @@ def main():
     parser.add_argument("vocabulary", type=Path)
     parser.add_argument("--focus", type=Path, default=ROOT / ".trame-build/native-bootstrap/release/examples/focus")
     parser.add_argument("--compare", type=Path, help="report changes from a prior TSV")
+    parser.add_argument("--blocks", action="store_true", help="compare selected blocks with their full functions")
     args = parser.parse_args()
     exe = args.focus.resolve()
     if sys.platform == "win32" and not exe.suffix:
         exe = exe.with_suffix(".exe")
-    current = list(rows(exe, tokenizer(args.vocabulary)))
+    current = list(rows(exe, tokenizer(args.vocabulary), args.blocks))
     if args.compare:
         with args.compare.open(encoding="utf-8", newline="") as file:
             table = csv.DictReader(file, delimiter="\t")

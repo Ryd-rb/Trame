@@ -11,6 +11,20 @@ use trame_wire::{
     compact::{self, Map, Value},
 };
 
+#[path = "block.rs"]
+mod scoped;
+pub use scoped::block;
+
+fn source_ref(source: &[u8]) -> Result<Value, String> {
+    let id = Artifact::from_bytes("source", source).map_err(|e| e.code)?;
+    let source = Value::Object(Map::from([
+        ("name".into(), id.name.into()),
+        ("bytes".into(), u64::from(id.bytes).into()),
+        ("sha256".into(), id.sha256.into()),
+    ]));
+    Ok(source)
+}
+
 const TAG: &str = "trame.context/1";
 pub const BUDGET: u64 = 1_000_000_000;
 
@@ -126,12 +140,7 @@ pub fn focus(
         }
         rows.push(row);
     }
-    let id = Artifact::from_bytes("source", source).map_err(|e| e.code)?;
-    let source = Value::Object(Map::from([
-        ("name".into(), id.name.into()),
-        ("bytes".into(), u64::from(id.bytes).into()),
-        ("sha256".into(), id.sha256.into()),
-    ]));
+    let source = source_ref(source)?;
     let record = Map::from([
         ("format".into(), Value::String(TAG.into())),
         ("source".into(), source),

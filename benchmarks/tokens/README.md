@@ -36,3 +36,45 @@ python tools/context-cost.py $vocabulary --compare benchmarks/tokens/context.tsv
 ```
 
 Keep these tools outside the live compiler and role protocols. [Decision 0007](../../progress/0007-token-efficiency.md) applies to each change.
+
+## One-block edits
+
+Use `--block FUNCTION LABEL` when the task is confined to a single block.
+This produces a separate `!1 trame.block-context/1` development record. It
+preserves the full selected block, its function signature and first label,
+every incoming predecessor's complete terminator, each distinct successor's
+parameters, and the directly referenced interfaces. Both outcomes of a
+conditional remain in its terminator even when both target the same block.
+The source identity covers every omitted byte. The counts give the number
+of other block bodies in this function and entirely omitted declarations
+in the module. Referenced function bodies and static values remain absent.
+
+```powershell
+& $exe stdlib/paths/weighted_csr.trame --block dijkstra settle
+```
+
+The query and all control-flow checks consume the same budget. A bad local,
+unknown edge or missing referenced interface stops the request. This view
+omits other blocks' step sequences, proofs and the full contract registry.
+Expand to the function or full module to reason about effects, invariants
+or edits with a wider scope. Use `--check` with exactly the same selection.
+
+The [six block cases](blocks.tsv) use the same offline tokenizer as the
+original study. Run `tools/context-cost.py VOCABULARY --blocks --compare
+benchmarks/tokens/blocks.tsv`. Each number includes a complete record or
+source file, with the original identity overhead in every view.
+
+| Function / block | Source | Full function and local interfaces | One block |
+| --- | ---: | ---: | ---: |
+| count / bits | 3,944 | 561 | 249 |
+| dijkstra / settle | 5,061 | 1,132 | 368 |
+| body_steps / op | 7,186 | 1,137 | 257 |
+| flow_term / pool | 10,212 | 1,736 | 321 |
+| invoke_op / external | 18,008 | 1,551 | 281 |
+| move_term / first | 6,148 | 1,169 | 358 |
+| Total | 50,559 | 7,286 | 1,834 |
+
+The six narrow tasks used 96.37% fewer input tokens than whole files and
+74.83% fewer than local function views. Two runs matched in every byte.
+These comparisons omit user instructions, tool traffic, answers, subsequent
+lookups and retries. They establish neither full-session savings nor accuracy.
