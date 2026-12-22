@@ -1,8 +1,8 @@
 # TrameVM UM16 reference execution
 
-Task `vm`; owner/contributor `sol-vm`; base `bae74f2`; exclusive output `implementation/vm/`; dependency accepted `trame-wire 0.1.0`. Independent review is pending with a noncontributor assigned by the lead. Production checker code, encoder code and the JavaScript oracle were neither read nor imported. Shared inputs are normative chapters, immutable fixtures and the accepted producer wire interface.
+Task `vm`, compact-only successor by astra-lead at event 116. Retains the earlier work by sol-vm. The accepted dependency is trame-wire 0.1.0, submission 110. Independent review is pending with a noncontributor assigned by the lead. Production checker code, encoder code and the JavaScript oracle were neither read nor imported. Shared inputs are normative chapters, immutable fixtures and the accepted producer wire interface.
 
-`Program::new(&trame_wire::Program)` validates the entire program once and owns a clone. `Program::from_source(&[u8])` uses the accepted duplicate-aware Program parser. `Program::from_image(&[u8])` locally decodes raw UM16 executable bytes, checks header/count/length/opcodes/reserved operands, then validates every tuple and successor through the producer wire validator. This decoder is separate from the independent checker. The wrapper exposes only a read-only instruction slice; mutation of the original wire value cannot invalidate its guarantees.
+`Program::new(&trame_wire::Program)` validates the entire program once and owns a clone. `Program::from_source(&[u8])` uses the accepted !u1 instruction-line reader. `Program::from_image(&[u8])` locally decodes raw UM16 executable bytes, checks header/count/length/opcodes/reserved operands, then validates every tuple and successor through the producer wire validator. This decoder is separate from the independent checker. The wrapper exposes only a read-only instruction slice; mutation of the original wire value cannot invalidate its guarantees.
 
 `State::new(k)` establishes the specified initial registers, PC and tick count. State fields are private with read-only accessors. `Program::step(&mut State) -> Result<Transition, Diagnostic>` reads incoming operands before any destination write, preserves other registers, and counts every instruction including return. `Transition` carries the original PC/outcome, optional successor, cumulative ticks and optional ordered result. On return the state's PC remains the return site and `next_pc` is null. A halted state, a PC outside this program or an exhausted tick budget returns a diagnostic without mutation. State can be stepped across programs for debugging; it is not an authenticated run identity.
 
@@ -23,4 +23,8 @@ cargo test --release --locked --offline --manifest-path implementation/vm/Cargo.
 cargo clippy --locked --offline --manifest-path implementation/vm/Cargo.toml --target-dir .trame-build/vm --all-targets -- -D warnings
 ```
 
-Rust/Cargo 1.98.1 on `x86_64-pc-windows-msvc`. The path dependency is exactly versioned; test dependencies match wire's exact pins (`serde_json 1.0.145`, `sha2 0.10.9`). The lockfile was generated offline from cached packages. All build outputs are under `.trame-build/vm`, retained for the lead's bounded cleanup. No ledger, Git, other worker resource, UI, secret data or automated visual test was changed or used.
+Rust/Cargo 1.98.1 on `x86_64-pc-windows-msvc`. The path dependency is exactly versioned; tests use wire's compact reader and sha2 0.10.9. The lockfile was generated offline from cached packages. All build outputs are under `.trame-build/vm`, retained for the lead's bounded cleanup.
+
+## Compact revision
+
+Only the !u1 program form is accepted. An ordinary compact attachment or a historical JSON program cannot substitute for source. The program and test records under implementation/wire/vectors preserve the public machine semantics. See progress/0001-compact.md.

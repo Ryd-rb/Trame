@@ -1,8 +1,8 @@
-use serde_json::Value;
 use sha2::{Digest, Sha256};
 use std::collections::{BTreeMap, BTreeSet};
 use trame_vm::{Instruction::*, *};
 use trame_wire::Program as WireProgram;
+use trame_wire::compact::Value;
 
 fn source(code: Vec<Instruction>) -> WireProgram {
     WireProgram {
@@ -15,7 +15,7 @@ fn program(code: Vec<Instruction>) -> Program {
     Program::new(&source(code)).unwrap()
 }
 fn split() -> Program {
-    Program::from_source(include_bytes!("../../../design/examples/split/split.trame")).unwrap()
+    Program::from_source(include_bytes!("../../wire/vectors/split.trame")).unwrap()
 }
 fn hex(s: &str) -> Vec<u8> {
     s.as_bytes()
@@ -29,7 +29,7 @@ fn hex(s: &str) -> Vec<u8> {
 #[test]
 fn isa_corpus() {
     let fixture: Value =
-        serde_json::from_slice(include_bytes!("../../../design/fixtures/isa.json")).unwrap();
+        trame_wire::compact::from_slice(include_bytes!("../../wire/vectors/isa.trc")).unwrap();
     let mut positive = 0;
     let mut negative = 0;
     for v in fixture["vectors"].as_array().unwrap() {
@@ -39,7 +39,12 @@ fn isa_corpus() {
             negative += 1;
         } else {
             let t = subject.unwrap().run(v["k"].as_u64().unwrap() as u16);
-            assert_eq!(serde_json::json!(t.result), v["expected"], "{}", v["id"]);
+            assert_eq!(
+                trame_wire::compact::value!(t.result),
+                v["expected"],
+                "{}",
+                v["id"]
+            );
             assert_eq!(
                 u64::from(t.ticks),
                 v["ticks"].as_u64().unwrap(),
@@ -56,13 +61,10 @@ fn isa_corpus() {
 
 #[test]
 fn split_replay() {
-    let expected: Value = serde_json::from_slice(include_bytes!(
-        "../../../design/examples/split/expected.json"
-    ))
-    .unwrap();
+    let expected: Value =
+        trame_wire::compact::from_slice(include_bytes!("../../wire/vectors/expected.trc")).unwrap();
     let summaries: Value =
-        serde_json::from_slice(include_bytes!("../../../design/examples/split/replay.json"))
-            .unwrap();
+        trame_wire::compact::from_slice(include_bytes!("../../wire/vectors/replay.trc")).unwrap();
     for stage in summaries["stages"].as_array().unwrap() {
         let p = if stage["stage"] == "binary" {
             Program::from_image(&hex(expected["binaryHex"].as_str().unwrap())).unwrap()
@@ -319,6 +321,11 @@ fn validates_unreachable_words_and_every_operand() {
     wrong.format = "um.program/2".into();
     assert!(Program::new(&wrong).is_err());
     for bytes in [
+        include_bytes!("../../../design/examples/split/split.trame").as_slice(),
+        b"!u1\nret 0 1 16\n",
+        b"!u1\nret 0 1 2\n!u1\nret 0 0 0",
+        b"!u1\nret 1 02 3",
+        b"!1 (format um.program/1 profile UM16 code [[ret 0 0 0]])",
         b"{}".as_slice(),
         b"{\"format\":\"um.program/1\",\"format\":\"um.program/1\"}".as_slice(),
     ] {
@@ -348,11 +355,12 @@ fn validated_program_owns_snapshot_and_handles_foreign_state() {
 fn mutants() {
     let base = split();
     let fixture: Value =
-        serde_json::from_slice(include_bytes!("../../../design/fixtures/mutations.json")).unwrap();
+        trame_wire::compact::from_slice(include_bytes!("../../wire/vectors/mutations.trc"))
+            .unwrap();
     for mutant in fixture["mutations"].as_array().unwrap() {
         let mut code = base.instructions().to_vec();
         code[mutant["index"].as_u64().unwrap() as usize] =
-            serde_json::from_value(mutant["replace"].clone()).unwrap();
+            trame_wire::compact::from_value(mutant["replace"].clone()).unwrap();
         let p = program(code);
         let first = (0..=u16::MAX)
             .find(|k| p.run(*k).result != base.run(*k).result)
@@ -367,7 +375,7 @@ fn mutants() {
     let mut code = base.instructions().to_vec();
     for edit in fixture["reachability"]["edits"].as_array().unwrap() {
         code[edit["index"].as_u64().unwrap() as usize] =
-            serde_json::from_value(edit["replace"].clone()).unwrap();
+            trame_wire::compact::from_value(edit["replace"].clone()).unwrap();
     }
     let p = program(code);
     let mut zero = 0;
