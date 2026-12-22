@@ -18,6 +18,7 @@ fn main() {
     println!("cargo:rerun-if-changed=lower/span.rs");
     println!("cargo:rerun-if-changed=lower/count.rs");
     println!("cargo:rerun-if-changed=lower/bulk.rs");
+    println!("cargo:rerun-if-changed=lower/bytes.rs");
     println!("cargo:rerun-if-changed=lower/reads.rs");
     println!("cargo:rerun-if-changed=lower/scans.rs");
     println!("cargo:rerun-if-changed=lower/output.rs");
