@@ -1,0 +1,117 @@
+{
+  "task": "release",
+  "reviewer": "sol-r170",
+  "submission": 170,
+  "tree": "8f58d1d779155a2aa0759c89b5ec33d7794c546ae9cb35c735de23a8e4371503",
+  "decision": "reject",
+  "summary": "Reject submission 170 for one resource-status defect: the directory package reader labels a manifest exceeding its 4 MiB host ceiling as invalid evidence instead of unresolved work. A valid padded manifest reproduces the defect with both debug and optimized package libraries; an object exceeding its sealed declared length correctly remains invalid. All required formatting, 27 tests per build mode, pinned service harnesses and strict all-target lint passed. Targeted upstream A30/A31 checks also passed. Source review otherwise found no confirmed admission bypass. This is a completed development check, not a live trial or release authorization.",
+  "environment": {
+    "git": "13390a2445996f6380e6b7700441ed3309669b32",
+    "review_copy": ".trame-build/review-release-170-sol-r170",
+    "tools": "Windows x86_64-pc-windows-msvc; rustc 1.98.1 (48a229cea 2026-09-01); cargo 1.98.1 (797e8a9bc 2026-08-05); Node v24.24.0",
+    "variables": "CARGO_BUILD_JOBS=2; CARGO_INCREMENTAL=0; RUST_TEST_THREADS=1",
+    "isolation": "All reviewed implementation sources and builds came from the submission-bound copy. Build targets and counterexamples remain under its build/ directory. No submitted source, Git state, ledger, authority, release or other worker resource was modified."
+  },
+  "checks": [
+    {
+      "command": "node session.mjs brief release",
+      "result": "Exit 0. Review state, submission 170, exact requested tree, owner astra-lead, no changed submissions; current done rule is synthetic private admission rather than a live trial."
+    },
+    {
+      "command": "node tools/review-copy.mjs release sol-r170",
+      "result": "Exit 0. Created the exact isolated copy and verified its accepted prerequisite and shared component digests. Independently rehashed all 35 release files afterward: 8f58d1d779155a2aa0759c89b5ec33d7794c546ae9cb35c735de23a8e4371503."
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/release/package/Cargo.toml -- --check",
+      "result": "Exit 0."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/package/Cargo.toml --target-dir build/package --locked --offline",
+      "result": "Exit 0. 11 tests passed."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/package/Cargo.toml --target-dir build/package --locked --offline --release",
+      "result": "Exit 0. 11 tests passed."
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/release/package/Cargo.toml --target-dir build/package --locked --offline --all-targets -- -D warnings",
+      "result": "Exit 0."
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/release/approval/Cargo.toml -- --check",
+      "result": "Exit 0."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/approval/Cargo.toml --target-dir build/approval --locked --offline",
+      "result": "Exit 0. 6 tests passed."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/approval/Cargo.toml --target-dir build/approval --locked --offline --release",
+      "result": "Exit 0. 6 tests passed."
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/release/approval/Cargo.toml --target-dir build/approval --locked --offline --all-targets -- -D warnings",
+      "result": "Exit 0."
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/release/Cargo.toml -- --check",
+      "result": "Exit 0."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/Cargo.toml --target-dir build/host --locked --offline",
+      "result": "Exit 0. All 10 tests passed: 2 library, 3 CLI, 1 independent ledger and 4 private lifecycle tests. The pinned child service harness separately passed all five commands and rejected three damaged responses; doc tests passed."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/Cargo.toml --target-dir build/host --locked --offline --release",
+      "result": "Exit 0. All 10 tests passed, including all 4 private lifecycle tests. The pinned child service harness passed all five commands and rejected three damaged responses; doc tests passed."
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/release/Cargo.toml --target-dir build/host --locked --offline --all-targets -- -D warnings",
+      "result": "Exit 0. Strict all-target lint passed. The full sequential required-check process completed with exit 0."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/adversary/checker/Cargo.toml --target-dir build/adversary-cases --locked --offline --test corpus a3",
+      "result": "Exit 0. Both A30 and A31 tests passed: reject missing nonzero at PC 4 despite all sites and equal results/ticks; report duplicate 2047 together with missing 2048."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/inventory/Cargo.toml --target-dir build/adversary-cases --locked --offline --lib a3",
+      "result": "Exit 0. Both corresponding A30 and A31 inventory controls passed."
+    },
+    {
+      "command": "rustc --edition 2024 --cap-lints allow build/resource-boundary-probe.rs --extern trame_package=build/package/debug/deps/libtrame_package-e6b99a56ecb54aa5.rlib --extern trame_wire=build/package/debug/deps/libtrame_wire-f96fae6efd1304dd.rlib --extern tempfile=build/package/debug/deps/libtempfile-3468641c0d3bd043.rlib -L dependency=build/package/debug/deps -o build/resource-boundary-probe.exe; ./build/resource-boundary-probe.exe",
+      "result": "Both compilation and execution exited 0. Valid original closure loads; valid manifest padded to exactly 4194304 bytes loads; the same valid manifest padded to 4194305 bytes returns Invalid(object over limit); sealed binary extended by one byte returns Invalid(object over limit). These are observed error variants, not an asserted operational CLI exit code. Harness, original and counterexamples retained under build/."
+    },
+    {
+      "command": "rustc --edition 2024 -O --cap-lints allow build/resource-release-probe.rs --extern trame_package=build/package/release/deps/libtrame_package-b039ee4302d08e51.rlib --extern trame_wire=build/package/release/deps/libtrame_wire-0033c5b765bdf2c8.rlib --extern tempfile=build/package/release/deps/libtempfile-545b1a07720c24f2.rlib -L dependency=build/package/release/deps -o build/resource-release-probe.exe; ./build/resource-release-probe.exe",
+      "result": "Both compilation and execution exited 0. The optimized package library reproduced the same exact resource boundary and error classification. Release counterexample directories use build/release-resource* names."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R170-01",
+      "priority": "P2",
+      "title": "Classify the manifest host resource ceiling as unresolved",
+      "path": "implementation/release/package/src/directory.rs",
+      "line": 43,
+      "detail": "copy() uses Invalid(object over limit) both when manifest.trc exceeds MANIFEST_LIMIT and when an object exceeds its sealed declared length. Those are different judgments. With an otherwise valid synthetic package, legal trailing separators yield successful loading at exactly 4 MiB, but adding one more separator returns Invalid before parsing or proof checking. The compact successor and proof/evidence rules require unsupported resources to remain unresolved. The current Package::Invalid is also not converted to unresolved by commands::checked_reply. No claim is made that an operational host was installed or that a specific operational CLI exit was observed.",
+      "required_change": "Return an unresolved resource error for exceeding the manifest reader capacity, while keeping an object whose bytes exceed its sealed declared length invalid. Add a bounded non-image regression for the inclusive manifest capacity and the distinct sealed-object case.",
+      "evidence": [
+        ".trame-build/review-release-170-sol-r170/build/resource-boundary-probe.rs",
+        ".trame-build/review-release-170-sol-r170/build/resource-valid-boundary/manifest.trc",
+        ".trame-build/review-release-170-sol-r170/build/resource-boundary-padded/manifest.trc",
+        ".trame-build/review-release-170-sol-r170/build/resource-boundary-changed-object",
+        ".trame-build/review-release-170-sol-r170/build/resource-release-probe.rs"
+      ]
+    }
+  ],
+  "source_review": "Read standing rules, handbook and review template, frozen decisions/workers/implementation and release reading list, compact successor, all release implementation modules, package and approval modules, lifecycle/CLI/service/ledger tests and relevant upstream replay/atomic-store paths. Independently checked typed closure traversal, exact-byte/stage/stream comparisons, proof exhaustion, charged job replay, intake registry and signed meaning reconstruction, fixed-source disposition, scorer reservation and quarantine, separate authority domains, current-head invalidation, no-replace transaction and recovery, reader immutable execution and CLI target/result framing. A27/A28/A73 live-origin and holdout obligations remain with trial; A30/A31 were additionally reproduced from independent checker sources.",
+  "limitations": [
+    "This is a development check with public synthetic inputs and development-only authorities. It establishes no unseen objective success, hidden score, independent live role boundary, operational credentials or actual release.",
+    "Actual grant resolution, model/service isolation, trust installation and freshness leases, rollback protection, private evaluator administration and publication policy remain protected host obligations. No operational host or CLI status path was installed for the resource counterexample.",
+    "Validation is on the current Windows MSVC host. Unix filesystem durability/link handling, other machines, UM-S/browser/native profiles and physical performance are outside this review.",
+    "Only the named package/approval/release checks and targeted upstream A30/A31 controls were rerun; this is not a complete re-review of every accepted dependency or the provisional self-hosted compiler. No image tests or UI/browser automation were used.",
+    "Owned review copy, builds and public counterexamples remain retained for the lead's evidence/cleanup procedure. No cleanup or ledger acceptance was performed by the reviewer."
+  ],
+  "next": "Lead should preserve this rejected report and counterexamples, fix R170-01 under normal ownership, then resubmit the changed tree for fresh independent review. No ledger acceptance, live-trial credit or operational release follows from the passing development checks.",
+  "completed_utc": "2026-12-22 09:23:48 UTC"
+}
