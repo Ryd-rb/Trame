@@ -1,5 +1,7 @@
 # Trame development checkout
 
+Start with [Trame 1.5 source and records](COMPACT.md) and [Decision 0001](progress/0001-compact.md). The owner replaced JSON across every live Trame format. The original delivery and coordinator records remain historical data. Accepted components and current transfer obligations are tracked by the journal. During migration, all reopened components require fresh acceptance. Never issue old JSON records to a current service, silently convert approved inputs or credit an old approval.
+
 This checkout started with the Trame Astra 6.3 archive at commit `c39c94f`. The archive SHA-256 is `920ae07dbbbab4fd92b44f3c331a67e99b651f12fd7fd4ff9f7c2eb6d14771dd`. The delivered README, handbook, coordination program, design, examples and browser workshop are preserved byte for byte. The shipped README describes the starting point. Use the commands below for current progress.
 
 ## Resume
