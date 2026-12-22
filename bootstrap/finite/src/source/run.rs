@@ -228,10 +228,37 @@ impl Source {
     /// Separately enumerate the declared rectangles. The last coordinate
     /// advances first here. UM-S uses the opposite order and mixed radix.
     pub fn prove(&self, claims: &Report) -> Result<Observations> {
-        const LIMIT: u64 = 4_000_000_000;
         if self.predicates.len() != claims.claims.len()
             || !(1..=64).contains(&self.predicates.len())
         {
+            return Err("source claim count".into());
+        }
+        for ((key, axes), claim) in self.predicates.iter().zip(&claims.claims) {
+            if key != &claim.function || axes != &claim.extents {
+                return Err(format!("{key}: inconsistent claim or signature"));
+            }
+        }
+        let (log, counts) = self.enumerate_predicates()?;
+        for (claim, &count) in claims.claims.iter().zip(&counts) {
+            if count != claim.cases {
+                return Err(format!("{}: source count", claim.function));
+            }
+        }
+        if counts.iter().sum::<u64>() != claims.cases {
+            return Err("source total".into());
+        }
+        Ok(log)
+    }
+
+    /// Gather early development observations before a UM-S report exists.
+    /// Only prove() checks agreement with the independently expanded program.
+    pub fn predicate_observations(&self) -> Result<Observations> {
+        self.enumerate_predicates().map(|(log, _)| log)
+    }
+
+    fn enumerate_predicates(&self) -> Result<(Observations, Vec<u64>)> {
+        const LIMIT: u64 = 4_000_000_000;
+        if !(1..=64).contains(&self.predicates.len()) {
             return Err("source claim count".into());
         }
         let mut log = self.observations();
@@ -243,12 +270,11 @@ impl Source {
         };
         let mut total = 0u64;
         let mut names = BTreeSet::new();
-        for ((key, axes), claim) in self.predicates.iter().zip(&claims.claims) {
+        let mut counts = Vec::with_capacity(self.predicates.len());
+        for (key, axes) in &self.predicates {
             let i = *self.names.get(key).ok_or("missing source property")?;
             let f = &self.functions[i];
-            if key != &claim.function
-                || axes != &claim.extents
-                || !(1..=8).contains(&axes.len())
+            if !(1..=8).contains(&axes.len())
                 || axes.contains(&0)
                 || f.ret != Ty::Bool
                 || f.args != vec![Ty::Word; axes.len()]
@@ -284,14 +310,9 @@ impl Source {
                     break;
                 }
             }
-            if count != claim.cases {
-                return Err(format!("{key}: source count"));
-            }
-        }
-        if total != claims.cases {
-            return Err("source total".into());
+            counts.push(count);
         }
         log.steps = LIMIT - r.left;
-        Ok(log)
+        Ok((log, counts))
     }
 }

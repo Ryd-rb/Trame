@@ -122,10 +122,20 @@ fn same_source_and_expansion_agree_and_detect_a_mismatched_true_expansion() {
     let claims = report();
     let program = read(MAIN, UNIT).unwrap();
     let proof = program.prove(&claims).unwrap();
+    let observed = program.predicate_observations().unwrap();
+    assert_eq!(observed.steps, proof.steps);
+    assert_eq!(observed.outcomes, proof.outcomes);
     assert!(proof.steps > claims.cases);
     assert!(proof.outcomes.contains(&3));
     let wrong = UNIT.replace("[ge [calc x] 2]", "[inv [and [eq x 7] [eq y 2]]]");
     let reason = read(MAIN, &wrong).unwrap().prove(&claims).unwrap_err();
+    assert_eq!(
+        read(MAIN, &wrong)
+            .unwrap()
+            .predicate_observations()
+            .unwrap_err(),
+        reason
+    );
     assert!(reason.contains("[7, 2]: source counterexample"), "{reason}");
     assert!(
         read(&MAIN.replace("law 8 3", "law 7 3"), UNIT)
@@ -133,6 +143,9 @@ fn same_source_and_expansion_agree_and_detect_a_mismatched_true_expansion() {
             .prove(&claims)
             .is_err()
     );
+    let mut stale = claims.clone();
+    stale.cases += 1;
+    assert_eq!(program.prove(&stale).unwrap_err(), "source total");
     let mut stale = claims;
     stale.claims[0].cases += 1;
     assert!(program.prove(&stale).is_err());
