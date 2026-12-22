@@ -189,6 +189,58 @@ fn incomplete_translation_cannot_pass() {
     );
 }
 
+#[test]
+fn export_capacity_is_checked_independently_for_source_and_stage_inventory() {
+    fn program(count: usize) -> String {
+        use std::fmt::Write;
+        let mut source = String::from("!g2 (\nname checks\nbindings ::\n  words data 8\ndecls :\n");
+        let mut entries = String::from("entries ::\n");
+        for i in 0..count {
+            let (stage, parameter) = if i % 2 == 0 {
+                ("vertex", "index")
+            } else {
+                ("fragment", "p:f2")
+            };
+            writeln!(
+                source,
+                "  fn pass{i} f4 {parameter} instance ::\n    return v4 float get data instance zero zero one"
+            )
+            .unwrap();
+            writeln!(entries, "  {stage} 'pass{i}'").unwrap();
+        }
+        format!("{source}{entries})\n")
+    }
+
+    let input = program(32);
+    let module = trame_gpu::compile(input.as_bytes()).unwrap();
+    validate(&module.bytes());
+    let last = &module.entries[31];
+    assert_eq!(last.name, "pass31");
+    assert_eq!(last.kind, trame_gpu::Stage::Fragment);
+    assert!(last.reads.contains("data"));
+    let checked = trame_gpu::audit::translation(input.as_bytes(), &module.words).unwrap();
+    assert_eq!(checked.entries, 32);
+
+    let too_many = program(33);
+    assert!(trame_gpu::compile(too_many.as_bytes()).is_err());
+    let error = trame_gpu::audit::translation(too_many.as_bytes(), &module.words).unwrap_err();
+    assert!(error.contains("graphics inventory bound"));
+    let mut expanded = module.entries.clone();
+    let mut extra = expanded[0].clone();
+    extra.name = "pass32".to_string();
+    expanded.push(extra);
+    let error =
+        trame_gpu::audit::check_module(&module.words, &module.bindings, &expanded).unwrap_err();
+    assert!(error.contains("stage count"));
+
+    let duplicate = input.replace("'pass31'", "'pass1'");
+    assert!(trame_gpu::compile(duplicate.as_bytes()).is_err());
+    assert!(trame_gpu::audit::translation(duplicate.as_bytes(), &module.words).is_err());
+    let mut altered = module.entries.clone();
+    altered[31].reads.clear();
+    assert!(trame_gpu::audit::check_module(&module.words, &module.bindings, &altered).is_err());
+}
+
 fn validate(bytes: &[u8]) {
     let mut child = Command::new("spirv-val")
         .args(["--target-env", "vulkan1.2", "-"])

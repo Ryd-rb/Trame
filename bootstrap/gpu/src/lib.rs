@@ -227,7 +227,7 @@ pub fn compile(source: &[u8]) -> Result<Module> {
             return Err("bad shader entry".into());
         };
         let n = name(n)?;
-        if !exported.insert(n) || entries.len() >= 16 {
+        if !exported.insert(n) || entries.len() >= 32 {
             return Err(format!("invalid entry {n}"));
         }
         let kind = match kind.as_str() {

@@ -246,7 +246,7 @@ pub fn translation(source: &[u8], words: &[u32]) -> Result<Correspondence> {
     let decls = array(fields.get("decls").ok_or("no functions")?)?;
     let entries = array(fields.get("entries").ok_or("no stages")?)?;
     require(
-        bindings.len() <= 16 && decls.len() <= 256 && (1..=16).contains(&entries.len()),
+        bindings.len() <= 16 && decls.len() <= 256 && (1..=32).contains(&entries.len()),
         "graphics inventory bound",
     )?;
     let mut names = Vec::new();
