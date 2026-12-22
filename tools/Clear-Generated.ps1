@@ -39,6 +39,8 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'events-02' = @('progress/provisional/web-events/events-02', 'checkpoint-0001.json')
+    'rvmodel-02' = @('progress/provisional/isa-models/rvmodel-02', 'checkpoint-0001.json')
     'stdlib-avl' = @('stdlib/avl', 'CHECKS.md')
     'stdlib-paths' = @('stdlib/paths', 'CHECKS.md')
     'stdlib-indexes' = @('stdlib/indexes', 'CHECKS.md')
@@ -326,6 +328,13 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                     if (-not (Test-Path -LiteralPath (Join-Path $case.FullName $leafName) -PathType Leaf)) { throw 'Incomplete W1 exercise' }
                 }
             }
+        }
+        if ($id -ceq 'events-02') {
+            $extraOutputs = @('replay.trc')
+            $replay = Join-Path $target 'replay.trc'
+            if ((Test-Path -LiteralPath $replay) -and
+                (Get-FileHash -LiteralPath "$sourceDir/work/replay.trc").Hash -ne
+                (Get-FileHash -LiteralPath $replay).Hash) { throw 'Retain the event replay first' }
         }
         $nested = @()
         if ($id -ceq 'collections-prof') { $nested += 'x86_64-pc-windows-msvc' }
