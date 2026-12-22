@@ -2,6 +2,7 @@
 use trame_native_bootstrap::{
     Fault, Machine, Region, monotone_queue, patricia, red_black, robin_map,
 };
+use trame_native_bootstrap::{indexed_heap, rank_select, rollback_dsu};
 use trame_systems_ir_provisional::Module;
 
 #[path = "../lower.rs"]
@@ -188,4 +189,154 @@ fn grant_classification_tracks_the_entire_typed_helper_closure() {
     }
     assert!(changed.contains("fn loan_v_probe("));
     assert!(changed.contains("fn loan_v_get("));
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Columns {
+    Place(u64),
+    Sift,
+    Union,
+    Rank,
+    Build,
+}
+
+fn columns<const TRACE: bool>(op: Columns, grant: Grant, len: usize, fuel: u64) -> Snapshot {
+    // Include a trailing byte in each allocation. The slot helpers can only
+    // touch complete words, even if the last offset is position-valid.
+    let mut a = [0; 65];
+    let mut b = [0; 65];
+    let mut c = [0; 65];
+    for (i, (x, y)) in a.chunks_exact_mut(8).zip(b.chunks_exact_mut(8)).enumerate() {
+        x.copy_from_slice(&(i as u64).to_le_bytes());
+        y.copy_from_slice(&1u64.to_le_bytes());
+        c[i * 8..i * 8 + 8].copy_from_slice(&(10 + i as u64).to_le_bytes());
+    }
+    let mut marks = vec![true; len];
+    let mut other = [Region::input(&[0; 8], 8).unwrap()];
+    let stale = Machine::<false>::new(&mut other, 1)
+        .unwrap()
+        .base(0)
+        .unwrap();
+    let mut regions = [
+        if matches!(op, Columns::Build | Columns::Rank) {
+            Region::input(&a, 8)
+        } else {
+            Region::owned(&mut a, 8)
+        }
+        .unwrap(),
+        match grant {
+            Grant::Immutable => Region::input(&b[..len], 8),
+            Grant::Marked => Region::uninitialized(&mut b[..len], &mut marks, 8),
+            Grant::Narrow => Region::owned(&mut b[..len], 8)
+                .unwrap()
+                .restrict(0..len, 0..8),
+            Grant::Weak => Region::owned(&mut b[..len], 4),
+            _ if matches!(op, Columns::Build | Columns::Place(_)) => {
+                Region::owned(&mut b[..len], 8)
+                    .unwrap()
+                    .restrict(0..0, 0..len)
+            }
+            _ => Region::owned(&mut b[..len], 8),
+        }
+        .unwrap(),
+        Region::owned(&mut c, 8).unwrap(),
+    ];
+    let mut m = Machine::<TRACE>::new(&mut regions, fuel).unwrap();
+    let (a, b, c) = (m.base(0).unwrap(), m.base(1).unwrap(), m.base(2).unwrap());
+    let b = match grant {
+        Grant::Offset => a, // same allocation, two arguments
+        Grant::Unaligned => m.off(b, 1).unwrap(),
+        Grant::Foreign => stale,
+        _ => b,
+    };
+    let answer = match op {
+        Columns::Place(i) => indexed_heap::v_place(&mut m, a, b, 2, i).map(|()| vec![]),
+        Columns::Sift => indexed_heap::v_sift_up(&mut m, a, b, c, 2, 7, 7, 1).map(|()| vec![]),
+        Columns::Union => rollback_dsu::v_union(&mut m, a, b, c, 8, 2, 0, 2, 5)
+            .map(|(s, x, y)| vec![s.into(), x, y]),
+        Columns::Rank => {
+            rank_select::v_rank1(&mut m, a, b, 512, 3, 452).map(|(s, x)| vec![s.into(), x])
+        }
+        Columns::Build => {
+            rank_select::v_build(&mut m, a, b, 509, 3).map(|(s, x)| vec![s.into(), x])
+        }
+    };
+    let bytes = (0..3)
+        .flat_map(|i| m.bytes(i).unwrap().iter().copied())
+        .collect();
+    (answer, m.ticks(), bytes, marks)
+}
+
+#[test]
+fn disjoint_read_write_and_write_only_grants_preserve_each_partial_result() {
+    use Columns::*;
+    use Grant::*;
+    for op in [
+        Place(4),
+        Place(8),
+        Place(9),
+        Place(u64::MAX),
+        Sift,
+        Union,
+        Rank,
+        Build,
+    ] {
+        for (grant, len) in [
+            (Whole, 65),
+            (Whole, 8),
+            (Whole, 16),
+            (Whole, 24),
+            (Whole, 63),
+            (Immutable, 65),
+            (Narrow, 65),
+            (Offset, 65),
+            (Unaligned, 65),
+            (Foreign, 65),
+            (Weak, 65),
+            (Marked, 65),
+        ] {
+            let expected = columns::<true>(op, grant, len, 4096);
+            assert_ne!(expected.0, Err(Fault::Limit));
+            if matches!(grant, Whole) && len == 65 {
+                match op {
+                    Place(8) => assert_eq!(expected.0, Err(Fault::Access)),
+                    Place(9) => assert_eq!(expected.0, Err(Fault::Position)),
+                    Place(u64::MAX) => assert_eq!(expected.0, Err(Fault::Integer)),
+                    _ => assert!(expected.0.is_ok(), "{op:?} {expected:?}"),
+                }
+            }
+            assert_eq!(columns::<false>(op, grant, len, u64::MAX), expected);
+            for fuel in 0..=expected.1 + 1 {
+                assert_eq!(
+                    columns::<false>(op, grant, len, fuel),
+                    columns::<true>(op, grant, len, fuel),
+                    "{op:?} {grant:?} len={len} fuel={fuel}"
+                )
+            }
+        }
+    }
+}
+
+#[test]
+fn column_effects_reach_the_caller_and_aliasing_transfers_decline() {
+    let src = std::str::from_utf8(trame_indexed_heap_checks::source("indexed_heap")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut out = String::new();
+        lower::module(
+            &mut out,
+            "test",
+            &m,
+            &trame_indexed_heap_checks::contracts("indexed_heap"),
+        );
+        out
+    };
+    let code = emit(src);
+    assert!(code.contains("fn column_v_sift_up(fuel:&mut loan::Fuel,v_h:&mut [[u8;8]],v_pos:&mut [[u8;8]],v_keys:&[[u8;8]]"));
+    assert!(code.contains("fn column_v_insert("));
+    let changed = emit(&src.replace("[call place] [h pos ", "[call place] [h h "));
+    assert!(!changed.contains("fn column_v_sift_up("));
+    assert!(!changed.contains("fn column_v_insert("));
+    let changed = emit(&src.replace("[mul] [i [u64 '8']]", "[mul] [i [u64 '16']]"));
+    assert!(!changed.contains("fn column_v_place("));
 }

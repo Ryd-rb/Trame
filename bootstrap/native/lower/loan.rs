@@ -148,7 +148,7 @@ pub(super) fn emit(out: &mut String, plan: &Plan, f: &Function, results: &str) {
 // Pure checked operations and authorized reads may be grouped until the
 // next effect. Each failure debits only earlier instructions. Pay the call
 // before entering its callee and the store before changing the first byte.
-pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
+pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
     let mut prior = 0;
     for s in &b.steps {
         let lhs = tuple(s.out.iter().map(|(id, _)| name(id)));
@@ -156,9 +156,13 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
         let on_error = format!("map_err(|why|fuel.fail({prior},why))?");
         match &s.op {
             Op::Call(id) => {
+                if matches!(mode, Mode::Columns(_)) && columns::access(out, m, s, id, &mut prior) {
+                    continue;
+                }
                 writeln!(out, "fuel.pay({})?;", prior + 1).unwrap();
-                write!(out, "let {lhs}=loan_{}(fuel", name(id)).unwrap();
-                if m.function(id).unwrap().inputs.contains(&Type::Ptr) {
+                let prefix = if mode == Mode::Loan { "loan" } else { "column" };
+                write!(out, "let {lhs}={prefix}_{}(fuel", name(id)).unwrap();
+                if mode == Mode::Loan && m.function(id).unwrap().inputs.contains(&Type::Ptr) {
                     out.push_str(",words");
                 }
                 for a in &s.args {

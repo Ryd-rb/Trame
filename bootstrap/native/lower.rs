@@ -10,6 +10,8 @@ use trame_systems_ir_provisional::{Module, Type, arithmetic::Int, ir::*};
 mod bulk;
 #[path = "lower/bytes.rs"]
 mod bytes;
+#[path = "lower/columns.rs"]
+mod columns;
 #[path = "lower/count.rs"]
 mod count;
 #[path = "lower/loan.rs"]
@@ -185,12 +187,13 @@ fn edge(f: &Function, e: &Edge) -> String {
     format!("Block::B{index}({args})")
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
-enum Mode {
+enum Mode<'a> {
     Scalar,
     Bytes,
     Read,
     Commit,
     Loan,
+    Columns(&'a columns::Graph),
 }
 type Layout<'a> = (Vec<structure::Group>, BTreeMap<&'a str, usize>);
 fn layout(f: &Function) -> Option<Layout<'_>> {
@@ -234,8 +237,10 @@ fn emit_groups(
 ) {
     let bind = |h: usize| tuple(f.blocks[h].params.iter().map(|(n, _)| name(n)));
     let types = |h: usize| {
-        tuple(f.blocks[h].params.iter().map(|(_, t)| {
-            if mode == Mode::Loan {
+        tuple(f.blocks[h].params.iter().enumerate().map(|(i, (_, t))| {
+            if let Mode::Columns(graph) = mode {
+                graph.ty(h, i, t)
+            } else if mode == Mode::Loan {
                 loan::ty_for(t)
             } else if mode == Mode::Bytes {
                 bytes::ty_for(t)
@@ -292,8 +297,8 @@ fn emit_groups(
             }
         };
         let b = &f.blocks[h];
-        if mode == Mode::Loan {
-            loan::steps_for(out, m, b);
+        if matches!(mode, Mode::Loan | Mode::Columns(_)) {
+            loan::steps_for(out, m, b, mode);
         } else if mode == Mode::Bytes {
             bytes::steps_for(out, b);
         } else if mode != Mode::Scalar {
@@ -334,6 +339,7 @@ fn function(
     f: &Function,
     byte_plan: &bytes::Plan,
     loans: &loan::Plan,
+    columns: &columns::Plan,
 ) {
     let params = &f.blocks[0].params;
     let results = tuple(f.outputs.iter().map(ty));
@@ -391,6 +397,7 @@ fn function(
     }
     bytes::emit(out, byte_plan, f);
     loan::emit(out, loans, f, &results);
+    columns::emit(out, columns, f, &results);
     if let [b] = f.blocks.as_slice()
         && let Term::Ret(values) = &b.term
     {
@@ -540,12 +547,13 @@ pub fn module(out: &mut impl Write, id: &str, m: &Module, contracts: &Contracts)
     }
     let byte_plan = bytes::plan(out, m);
     let loans = loan::plan(out, m);
+    let columns = columns::plan(out, m);
     // Buffer one generated item at a time, including the slice graph.
     let mut item = String::new();
     for d in &m.decls {
         let Decl::Function(f) = d else { unreachable!() };
         item.clear();
-        function(&mut item, m, f, &byte_plan, &loans);
+        function(&mut item, m, f, &byte_plan, &loans, &columns);
         out.write_str(&item).unwrap();
     }
     out.write_str("}\n").unwrap();
