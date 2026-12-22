@@ -1,6 +1,6 @@
 # Trame and Rust collection performance
 
-[Current measurements](results/structured/README.md) · [Raw nanoseconds](results/structured/samples.trc) · [Source-machine comparisons](../../bootstrap/native/tests/libraries.rs) · [Measurement decision](../../progress/0005-library-measurement.md)
+[Current measurements](results/shifts/README.md) · [Raw nanoseconds](results/shifts/samples.trc) · [Source-machine comparisons](../../bootstrap/native/tests/libraries.rs) · [Measurement decision](../../progress/0005-library-measurement.md)
 
 The [20-structure run](results/avl/README.md) compares 58 workloads by size and Rust counterpart, with 1,160 alternating pairs. Rust had the lower median paired time in every row. Each new collection needs real paired workloads before the inventory test will pass. The [first run](results/initial/README.md) compared 16 named structures and interfaces at two sizes. Three structures have two Rust baselines each. Rust had the lower median paired time in all 38 rows. A slow result is retained in exactly the same way as a fast one.
 
@@ -11,6 +11,14 @@ The [structured run](results/structured/README.md) measured commit `385ea6b3bb9c
 The [native counters and assembly](results/avl/profile.md) motivated replacing a block dispatcher with structured control flow. The installed set contains 246 functions, including 152 multi-block functions. All of these graphs fit the structured lowering. Larger or irreducible graphs retain the dispatcher. The branch and memory traces on the source cross-checks, including compiler workloads, still matched.
 
 Relative to the [AVL baseline](results/avl/README.md), 56 of 58 Trame medians fell. The geometric mean of the earlier times divided by the new times was 1.62. Both sparse-table build medians rose, by about 1% at 32 and 5% at 512. Logical ticks per round matched for every row and all 37 equal-batch pairs had the same consumed result digest. Rust still had a lower median paired time in every row.
+
+## Checked overlapping moves
+
+The [shifts run](results/shifts/README.md) measured commit `1aede7e2a9732fa8999f34ceed10c153b2ec2702` on 2026-12-22 from 07:49:57 to 07:50:16 UTC. The [raw record](results/shifts/samples.trc) has SHA-256 `9f46e245cdb3672358b545bc05a14315c0f32a30609f02c79cc7017ab59d64c5`. All 58 rows passed replay with the original executable.
+
+A typed recognizer identifies counted shifts over one or two word columns. The preflight covers all lanes before any mutation. The [native controls](../../bootstrap/native/tests/shifts.rs) covered 168,168 combinations of operation, storage mode and budget. A first strict lint pass found a redundant clone. The corrected build passed lint, both test profiles and the paired validation.
+
+Against the [direct branches run](results/structured/README.md), at size 512 the sorted-vector map comparison moved from 1,218.90 to 93.93 ns per operation, with Rust at 30.30. The corresponding set went from 629.48 to 77.98, with Rust at 24.67. Across all rows 32 Trame medians fell and 26 rose. These include unaffected algorithms. The geometric mean of old divided by new medians was 1.27. Logical ticks per round matched in all 58 rows and result digests matched across the 43 equal batch sizes. Rust had the lower paired median in every row.
 
 ## What ran
 
