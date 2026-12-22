@@ -1,11 +1,13 @@
 //! Independent UM16 finite checker. No producer or fixture evaluator code is linked.
 #![forbid(unsafe_code)]
+pub mod compact;
 mod contract;
-mod json;
 mod machine;
 mod replay;
 pub use contract::{Contract, compare_contracts, evaluate, parse_contract};
-pub use machine::{CheckedCode, Instruction, Outcome, Step, Trace, decode, parse_program, trace};
+pub use machine::{
+    CheckedCode, Instruction, Outcome, Step, Trace, decode, encode_program, parse_program, trace,
+};
 pub use replay::{Edge, Replay, check_finite, check_stream, replay, replay_with};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

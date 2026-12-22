@@ -1,34 +1,41 @@
 {
   "task": "checker-core",
-  "owner": "sol-checker",
-  "contributors": ["sol-checker"],
-  "summary": "Independent checker-local raw JSON/Contract/Program parsing, full UM16 binary validation and execution, arbitrary-precision contract arithmetic, exhaustive replay/coverage/stream checks and formal contract comparison. Interface and boundaries are documented in INTERFACE.md. No generator, encoder, reference VM or fixture evaluator code is imported.",
-  "base": "c39c94f",
+  "owner": "sol-compact-checker",
+  "contributors": [
+    "sol-checker",
+    "sol-compact-checker"
+  ],
+  "summary": "Independent compact-only transport 1 checker revision under progress/0001-compact.md (Trame 1.5): public checker-local ordinary Value/parser/deterministic writer, dedicated UM16 instruction-line reader/writer, original strict binary decoder, arbitrary-precision Contract arithmetic and exhaustive VM replay/coverage/stream checks. Historical semantics, tags, limits and exact submitted-byte identities retained; zero JSON runtime parser/dependency/fallback. No producer, encoder, reference VM, fixture evaluator or other codec code was read or imported. Generic ordinary parse and encode also fail closed on root maps impersonating any reserved source format; dedicated headers are mandatory.",
+  "base": "c380bec927b1f99f474cad9d7134ef336faf7b9b",
   "environment": {
     "os": "Windows x86_64",
     "rustc": "rustc 1.98.1 (48a229cea 2026-09-01)",
     "cargo": "cargo 1.98.1 (797e8a9bc 2026-08-05)",
-    "directDependencies": ["num-bigint = 0.4.8", "sha2 = 0.10.9"],
+    "directDependencies": [
+      "num-bigint = 0.4.8",
+      "sha2 = 0.10.9"
+    ],
     "dependencyPolicy": "Exact direct versions and Cargo.lock transitive versions/checksums; lockfile generated offline; all checks locked/offline.",
     "buildDirectory": ".trame-build/checker-core",
-    "finishedUtc": "2026-12-21T22:45:08Z"
+    "finishedUtc": "2026-12-22T05:52:28.223Z",
+    "buildJobs": 3
   },
   "checks": [
     {
-      "command": "cargo test --locked --offline --manifest-path implementation/checker-core/Cargo.toml --target-dir .trame-build/checker-core",
-      "result": "Final exit 0: 15 unit tests passed, zero failed; zero doc tests. Unit suite reported 1.76 seconds. Includes immutable ISA corpus (16 accepted execution vectors, 33 malformed vectors rejected), all five functional mutations with specified first counterexamples, whole-code validation after return, five independently regenerated split stage streams, coverage labels, strict JSON and contract tree limits, exact arithmetic, stream tamper, timing, alignment and A04 component behavior. This is checker-model execution, not physical measurement or trial evidence."
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo test --locked --offline --manifest-path implementation/checker-core/Cargo.toml --target-dir .trame-build/checker-core",
+      "result": "Final exit 0: 21 unit tests passed, zero failed; zero doc tests. Unit suite reported 1.23 seconds. Retains framing, all 16 ISA vectors/33 malformed binaries, five functional mutants with first witnesses, sixth-mutant PC4 missing-outcome findings, five exhaustive split-stage summaries, stream tamper, exact mathematical arithmetic, selected-arm semantics, timing, formal alignment and A04 behavior. Adds strict compact grammar, Unicode/duplicate decoded keys, exact deterministic writer bytes, depth/size/number boundaries, source rejection/identity, all opcode source roundtrips and maximum program rows. Checker-model execution only; no physical/trial evidence. Adds source-header impersonation controls for ordinary root maps across all three reserved source formats, quoted/escaped keys and values, both generic parse entry points and encode; nested descriptor controls remain accepted."
     },
     {
-      "command": "cargo test --release --locked --offline --manifest-path implementation/checker-core/Cargo.toml --target-dir .trame-build/checker-core",
-      "result": "Final exit 0: same 15 unit tests passed, zero failed; zero doc tests. Unit suite reported 0.15 seconds. No debug/release arithmetic divergence."
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo test --release --locked --offline --manifest-path implementation/checker-core/Cargo.toml --target-dir .trame-build/checker-core",
+      "result": "Final exit 0: same 21 unit tests passed, zero failed; zero doc tests. Unit suite reported 0.18 seconds. No debug/release arithmetic divergence."
     },
     {
       "command": "cargo fmt --check --manifest-path implementation/checker-core/Cargo.toml",
       "result": "Final exit 0; formatting clean."
     },
     {
-      "command": "cargo clippy --locked --offline --manifest-path implementation/checker-core/Cargo.toml --target-dir .trame-build/checker-core --all-targets -- -D warnings",
-      "result": "Final exit 0; all targets warning-free. A targeted documented chunks_exact lint allowance preserves the existing public frame iterator API."
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo clippy --locked --offline --manifest-path implementation/checker-core/Cargo.toml --target-dir .trame-build/checker-core --all-targets -- -D warnings",
+      "result": "Final exit 0; all targets warning-free. Existing targeted documented chunks_exact lint allowance preserves the frame iterator API."
     }
   ],
   "cases": {
@@ -41,24 +48,67 @@
     "splitStageCount": 5,
     "inputsPerStage": 65536,
     "pathsPerStage": 2,
-    "pathCounts": [2049, 63487],
+    "pathCounts": [
+      2049,
+      63487
+    ],
     "maximumTicks": 6,
     "streamBytesPerStage": 1249282,
     "streamSha256PerStage": "0337230edb0fd851c077027f4146cd653f7deb364a5de3a98e3608ae2bba097f",
-    "functionalMutationFirstInputs": [2048, 0, 0, 2049, 0]
+    "functionalMutationFirstInputs": [
+      2048,
+      0,
+      0,
+      2049,
+      0
+    ]
   },
   "resolvedFailures": [
     "Initial test compilation rejected a redundant ref mut pattern under Rust 2024 binding rules; removed the redundant modifier and reran successfully.",
-    "Initial clippy run rejected the starter chunks_exact idiom and a nested test conditional; documented the API-preserving targeted allowance, collapsed the test conditional and reran successfully."
+    "Initial clippy run rejected the starter chunks_exact idiom and a nested test conditional; documented the API-preserving targeted allowance, collapsed the test conditional and reran successfully.",
+    "The host python command was unavailable before edits; used Node only for development transcription of immutable historical JSON data into owned compact vectors and file edits. No Python or JSON runtime dependency was introduced.",
+    "An intermediate first compact test build warned about an obsolete test-only serializer; removed it before final lint and test checks."
   ],
   "limitations": [
     "Independent noncontributor review and ledger submission/acceptance remain lead-owned next steps. No git or session state writes were performed by this worker.",
-    "Only UM16 Contract/Program and raw images are supported. Symbolic proof kernel, UM-S, other targets, artifact resolution, Request dispositions/exclusions, authentication, critic isolation, cross-stage refinement and publication are outside this work order.",
+    "Generic ordinary compact values, UM16 Contract/Program and raw images are supported. Symbolic proof kernel, UM-S, other targets, artifact resolution, Request dispositions/exclusions, authentication, critic isolation, cross-stage refinement and publication are outside this work order.",
     "parse_contract validates syntax and limits; evaluate/check_finite establish selected-result bounds. This crate does not infer that a formal contract captures human meaning or that each contract guard has an approved purpose.",
     "Replay summaries are ordinary data and cannot authorize release. Exact raw subject/contract and model/checker dependencies must be bound by downstream release/inventory and independently rechecked at every stage.",
     "Over-limit records/trees and callback budget failures are unresolved. Actual process or allocator failure supplies no positive result and must remain unresolved/internal failure in the supervising runner.",
     "Public fixture replay is not a private trial, real OS isolation, performance measurement or release authorization. No private input/answer data or automated image tests were used.",
-    "Build products remain under .trame-build/checker-core for lead-controlled bounded cleanup after final review tests."
+    "Build products remain under .trame-build/checker-core for lead-controlled bounded cleanup after final review tests.",
+    "Generic compact parsing enforces syntax/resources only. Objective schema receivers must call parse_with_limit(raw,1048576); downstream role/schema/authentication and byte-bound artifact checks remain separate. UM-S/web-app source forms are unsupported by checker-core, and !1 Program objects cannot enter parse_program.",
+    "Checker-owned compact fixture transcriptions are development vectors. Their changed text identity invalidates prior signed/cached records; no historical approval or public-example authority carries forward."
   ],
-  "nextAction": "Lead assigns independent noncontributor review, reproduces locked/offline debug/release and lint checks, then submits/accepts and integrates downstream inventory/alignment through the documented immutable interfaces."
+  "nextAction": "Lead assigns independent noncontributor review, reproduces locked/offline debug/release and lint checks, then submits/accepts and integrates downstream inventory/alignment through the documented immutable interfaces.",
+  "transport": {
+    "specification": "progress/0001-compact.md",
+    "version": "compact transport 1",
+    "ordinaryHeader": "!1 ",
+    "programHeader": "!u1",
+    "jsonRuntimeSupport": false,
+    "ordinaryMaxBytes": 4194304,
+    "objectiveReceiverMaxBytes": 1048576,
+    "maxOpenContainers": 128,
+    "maxUnsignedInteger": "18446744073709551615",
+    "publicApi": [
+      "compact::Value",
+      "compact::parse",
+      "compact::parse_with_limit",
+      "compact::encode",
+      "compact::parse_program",
+      "compact::encode_program"
+    ],
+    "fixtureProvenance": "testdata/README.md",
+    "rawIdentity": "Contract.raw and CheckedCode.raw retain exact submitted bytes, including legal alternate spelling and line endings; emitted canonical bytes are a distinct identity.",
+    "ordinaryReservedSourceFormats": [
+      "um.program/1",
+      "trame.systems/1",
+      "trame.web-app/1"
+    ]
+  },
+  "successor": {
+    "spec": "progress/0001-compact.md",
+    "sha256": "4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf"
+  }
 }

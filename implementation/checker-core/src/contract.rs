@@ -1,7 +1,7 @@
 use crate::{
-    Result, invalid,
-    json::{self, Value},
-    unresolved,
+    Result,
+    compact::{self, Value},
+    invalid, unresolved,
 };
 use num_bigint::BigInt;
 
@@ -110,7 +110,7 @@ fn pred(v: &Value, n: &mut usize, d: usize) -> Result<Predicate> {
     })
 }
 pub fn parse_contract(raw: &[u8]) -> Result<Contract> {
-    let v = json::parse(raw)?;
+    let v = compact::parse(raw)?;
     let o = v.fields(&[
         "format",
         "profile",

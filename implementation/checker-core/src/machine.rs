@@ -1,4 +1,4 @@
-use crate::{Result, frame, invalid, json, unresolved};
+use crate::{Result, compact, frame, invalid};
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Instruction {
     pub(crate) op: u8,
@@ -155,16 +155,48 @@ pub fn decode(image: &[u8]) -> Result<CheckedCode> {
     validate(words, image)
 }
 pub fn parse_program(raw: &[u8]) -> Result<CheckedCode> {
-    let v = json::parse(raw)?;
-    let o = v.fields(&["format", "profile", "code"])?;
-    if o["format"].string()? != "um.program/1" || o["profile"].string()? != "UM16" {
-        return Err(unresolved(
-            "program.profile",
-            "unsupported program format or profile",
-        ));
+    if raw.len() > compact::MAX_BYTES {
+        return Err(crate::unresolved("transport.size", "program exceeds 4 MiB"));
     }
+    let text = std::str::from_utf8(raw).map_err(|_| invalid("transport.utf8", "invalid UTF-8"))?;
+    // Strip only paired CRLF. A remaining CR is always invalid.
+    let normalized = text.replace("\r\n", "\n");
+    if normalized.contains('\r') {
+        return Err(invalid("program.lines", "bare CR"));
+    }
+    let body = normalized
+        .strip_prefix("!u1\n")
+        .ok_or_else(|| invalid("program.header", "expected !u1 first line"))?;
+    let body = body.strip_suffix('\n').unwrap_or(body);
     let mut words = Vec::new();
-    for tuple in o["code"].array()? {
+    for line in body.split('\n') {
+        if line.is_empty()
+            || line
+                .bytes()
+                .any(|b| !(b.is_ascii_alphanumeric() || b == b' ' || b == b'\t'))
+        {
+            return Err(invalid("program.line", "invalid instruction line"));
+        }
+        let fields = line
+            .split([' ', '\t'])
+            .filter(|s| !s.is_empty())
+            .collect::<Vec<_>>();
+        let Some(name) = fields.first() else {
+            return Err(invalid("program.line", "blank instruction line"));
+        };
+        let mut row = vec![compact::Value::String((*name).into())];
+        for operand in &fields[1..] {
+            // Ordinary unsigned grammar with no signs, prefixes or leading zeroes.
+            if operand.is_empty()
+                || !operand.bytes().all(|b| b.is_ascii_digit())
+                || (operand.len() > 1 && operand.starts_with('0'))
+                || operand.parse::<u64>().is_err()
+            {
+                return Err(invalid("program.number", "invalid unsigned operand"));
+            }
+            row.push(compact::Value::Number((*operand).into()));
+        }
+        let tuple = compact::Value::Array(row);
         let a = tuple.array()?;
         let name = a
             .first()
@@ -215,6 +247,9 @@ pub fn parse_program(raw: &[u8]) -> Result<CheckedCode> {
             ),
         };
         words.push(Instruction { op, a: r, b, c });
+        if words.len() > 64 {
+            return Err(invalid("code.count", "instruction count outside 1..64"));
+        }
     }
     validate(words, raw)
 }
@@ -276,4 +311,39 @@ pub fn trace(code: &CheckedCode, k: u16) -> Trace {
         });
         pc = next;
     }
+}
+
+/// Checker-side deterministic source writer for already validated UM16 code.
+pub fn encode_program(code: &CheckedCode) -> Vec<u8> {
+    use std::fmt::Write;
+    let mut out = String::from("!u1\n");
+    for i in code.instructions() {
+        let name = match i.op {
+            1 => "const",
+            2 => "mov",
+            3 => "addw",
+            4 => "subw",
+            5 => "ule",
+            6 => "eq",
+            7 => "and",
+            8 => "xor",
+            9 => "or",
+            10 => "shr",
+            11 => "shl",
+            12 => "mulw",
+            13 => "ult",
+            16 => "br0",
+            17 => "jmp",
+            18 => "ret",
+            _ => unreachable!("checked opcode"),
+        };
+        match i.op {
+            1 | 16 => writeln!(out, "{name} {} {}", i.a, i.target()),
+            17 => writeln!(out, "{name} {}", i.target()),
+            2 => writeln!(out, "{name} {} {}", i.a, i.b),
+            _ => writeln!(out, "{name} {} {} {}", i.a, i.b, i.c),
+        }
+        .expect("String write");
+    }
+    out.into_bytes()
 }
