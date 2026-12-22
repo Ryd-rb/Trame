@@ -1,63 +1,107 @@
 {
   "task": "wire",
   "owner": "astra-lead",
-  "contributors": ["sol-wire"],
-  "base": "c39c94f",
-  "summary": "Implemented six schema-bound producer record readers, all sixteen UM16 tuple variants, strict duplicate-aware UTF-8/unsigned-number transport, original byte identity, bounded exact contract arithmetic and full input-domain range checking, structural program validation, local Review/Request/Verdict semantics, verified artifact helpers and explicit cross-record/history/model/exclusion bindings. No independent checker implementation is imported.",
+  "contributors": [
+    "sol-wire"
+  ],
+  "base": "c380bec",
+  "summary": "Compact-only Trame 1.5 transport, strict source and attachment headers, deterministic writer, exact original byte identity, closed typed schema adapters and all six semantic ports. No runtime or build JSON codec. All UM16 instructions, role bindings and full-domain exact evaluation retained.",
   "environment": {
     "host": "x86_64-pc-windows-msvc",
-    "rustc": "1.98.1 (48a229cea 2026-09-01)",
-    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
-    "dependencies": ["serde =1.0.228", "serde_json =1.0.145", "num-bigint =0.4.6", "sha2 =0.10.9"],
-    "lock_sha256": "d2c26d2ac9cda7e1404a6ae4c549ef91f9231b3ef1ea694ea4bb337182b7df05",
-    "dependency_resolution": "Initial registry lockfile resolution and build downloaded missing num-bigint/autocfg packages. Final checks used --locked --offline."
+    "rust": "1.98.1",
+    "policy": "Exact pin and offline lock, including the separate text component."
   },
   "checks": [
     {
-      "command": "cargo fmt --check --manifest-path implementation/wire/Cargo.toml",
-      "result": "PASS, exit 0 on final sources."
+      "command": "cargo fmt --manifest-path implementation/wire/Cargo.toml -- --check",
+      "result": "Exit 0. Formatting checked."
     },
     {
-      "command": "cargo test --locked --offline --manifest-path implementation/wire/Cargo.toml --target-dir .trame-build/wire",
-      "result": "Exit 0. All 3 unit and 27 integration tests passed on the amended producer reader. The closure-01 typed_ports regression also passed after failing under submission 13."
+      "command": "cargo test --manifest-path implementation/wire/Cargo.toml --locked --offline --target-dir .trame-build/wire",
+      "result": "Exit 0. 33 tests passed. Lexical, six semantic records, cross-record identity, all opcodes and refusal controls."
     },
     {
-      "command": "cargo test --release --locked --offline --manifest-path implementation/wire/Cargo.toml --target-dir .trame-build/wire",
-      "result": "Exit 0. All 3 unit and 27 integration tests passed with optimization."
+      "command": "cargo test --manifest-path implementation/wire/Cargo.toml --locked --offline --target-dir .trame-build/wire --release",
+      "result": "Exit 0. 33 tests passed. Lexical, six semantic records, cross-record identity, all opcodes and refusal controls."
     },
     {
-      "command": "cargo clippy --locked --offline --manifest-path implementation/wire/Cargo.toml --target-dir .trame-build/wire --all-targets -- -D warnings",
-      "result": "PASS, exit 0 on final sources with no warnings. Initial run failed only on three collapsible-if style findings in schema.rs; corrected and rerun successfully."
+      "command": "cargo clippy --manifest-path implementation/wire/Cargo.toml --locked --offline --target-dir .trame-build/wire --all-targets -- -D warnings",
+      "result": "Exit 0. Strict lint clean on all targets."
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/wire/text/Cargo.toml -- --check",
+      "result": "Exit 0. Formatting checked."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/wire/text/Cargo.toml --locked --offline --target-dir .trame-build/wire-text",
+      "result": "Exit 0. 4 syntax tests passed. Includes escaping, root format substitution, adjacent fields and deep containers."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/wire/text/Cargo.toml --locked --offline --target-dir .trame-build/wire-text --release",
+      "result": "Exit 0. 4 syntax tests passed. Includes escaping, root format substitution, adjacent fields and deep containers."
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/wire/text/Cargo.toml --locked --offline --target-dir .trame-build/wire-text --all-targets -- -D warnings",
+      "result": "Exit 0. Strict lint clean on all targets."
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/data/Cargo.toml -- --check",
+      "result": "Exit 0. Formatting checked."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/data/Cargo.toml --locked --offline --target-dir .trame-build/data",
+      "result": "Exit 0. 4 structure and numeric-boundary tests passed."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/data/Cargo.toml --locked --offline --target-dir .trame-build/data --release",
+      "result": "Exit 0. 4 structure and numeric-boundary tests passed."
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/data/Cargo.toml --locked --offline --target-dir .trame-build/data --all-targets -- -D warnings",
+      "result": "Exit 0. Strict lint clean on all targets."
     }
   ],
   "cases": {
     "A04": "Producer component covered by unresolved_remains_unresolved_and_preserves_open_goal: unresolved status, proof.open goal detail and nullable input are preserved; released is null. Transport/term resource bounds have explicit diagnostics and do not infer contradiction. Actual compute-budget handling and independent proof status close at release, not wire.",
     "A28": "Producer component covered by origin_is_preserved_and_bytes_do_not_authenticate_it and six_public_records_preserve_exact_bytes_and_kind_ports. Original example origin and raw bytes are preserved; changing origin changes artifact identity and fails the old reference. A field alone supplies no authentication. Actual autonomous-trial admission rejection remains the responsibility of authenticated platform/intake/trial/release integration and closes at trial."
   },
-  "positive_outcomes": [
-    "All six public record examples parse without design-oracle imports and retain exact original bytes; artifacts match exact SHA-256/count identity.",
-    "All sixteen instruction tuple forms roundtrip semantically for downstream VM/encoder use.",
-    "Signed intermediates wider than u64 and lazy unselected branches are handled correctly; invalid final results carry the smallest failing input.",
-    "Public independent contracts agree over all 65,536 inputs and non-result constraints; exact UTF-8 source spans and subject references bind correctly.",
-    "Exactly supported 1 MiB objective, 4 MiB ordinary attachment and 128-container limits pass."
+  "history": [
+    "Prior evidence retained at f9daaee through event 98. First migrated run exposed eight tests still using historical syntax or assuming the writer produced invalid records. Tests now exercise compact malformed bytes and encoder rejections. All former obligations retained."
   ],
-  "negative_outcomes": [
-    "The separate closure-01 typed_ports test demonstrated an array of five strings accepted in place of a Challenge record. Reopened wire and all dependents. Added explicit named-object checks and a mixed-list regression including nested tools and history references.",
-    "Escaped duplicate keys, malformed UTF-8/scalars, BOM, trailing data, truncated JSON, fractional/exponent/signed/nondecimal/overflow numbers and unknown fields/tags are rejected.",
-    "Invalid registers/shifts/immediates, wrong tuple arity, every incomplete source prefix, backward/out-of-range edges and invalid instructions after a return are rejected.",
-    "Excess contract nodes/depth are rejected before evaluation, including a contract at the transport depth boundary; the next container is rejected before recursive parsing.",
-    "Self-parent, repeated history, wrong parent, mismatched subjects, split UTF-8 spans and changed non-result constraints are rejected.",
-    "Stage swaps, invalid artifact/exclusion dispositions, duplicate/missing/empty evidence roles, forged local eligibility, malformed edge order and release on a noneligible verdict are rejected.",
-    "Substituted exclusion text and substituted installed model are rejected by Request::bind_model at the explicit trusted installed-model boundary; wrong checker is rejected by Verdict::bind_request."
+  "vectors": [
+    [
+      "um1.schema.trc",
+      "839f53fc157eb0bb0f8f748cbacbc0c1f319e244b127dbe81535f4b90a88b764"
+    ],
+    [
+      "vectors/split.trame",
+      "0c7b82d7d640ce085d3dc74421703e31178bcf099cd22749159f81cb453d606f"
+    ],
+    [
+      "vectors/contract.trc",
+      "8ac4fc2bc1e7e354ea74660193416ab63504687e42cd4b272e14b500d11705ce"
+    ],
+    [
+      "vectors/request.trc",
+      "013940d73a5b6131b6b4da4beb7e55120ae00b01d59ad1b97cf3281c60989a74"
+    ],
+    [
+      "vectors/verdict.trc",
+      "4d8c27365c4e45f930a17736f7ec0c8982c44a0ed979d2bb77c7924bd215887c"
+    ]
   ],
   "limitations": [
-    "Producer-side implementation only; independent checking, actual replay reconstruction, coverage/derivation sufficiency, authentication and isolation, model installation and admission/publication authority remain independent task responsibilities. No release or trial claim is made.",
-    "Request parsing accepts nonempty exclusion text because the schema/protocol defines no universal literal spelling. Coordinator/release callers must invoke bind_model with independently installed allowlisted model identity and approved exact disposition strings; INTERFACE.md defines this boundary.",
-    "Cross-record helpers require caller-supplied registered bytes. The coordinator/store must resolve only approved run artifacts and reverify before every independent read; this crate follows no supplied paths/URLs.",
-    "Claim strings can identify profile rules, so semantic claim resolution and challenge sufficiency belong to alignment/release checking rather than the structural wire reader.",
-    "Schema interpreter supports the complete vocabulary of frozen um1.schema.json, not arbitrary future JSON Schema; new protocol versions require new reviewed implementation.",
-    "Raw UM16 binary decoding/emission, hardware performance, independent review and end-to-end live-trial controls are not claimed. No image tests or UI automation were created or run."
+    "A04 and A28 are component checks. Neither authenticated release nor a trial follows from this approval.",
+    "The host supplies approved registry identities and exact exclusion strings. Cross-record helpers do not authenticate the bytes alone.",
+    "Only the specified schema vocabulary is supported. UM-S and web headers parse structurally and still require profile-specific validation.",
+    "Exact compact spellings can differ in whitespace. Bind every submitted byte, with no silent rewriting or transfer of historical signatures."
   ],
-  "evidence": ["INTERFACE.md", "tests/readers.rs", "src/lib.rs", "Cargo.lock"],
-  "next_action": "Obtain fresh noncontributor review, then revalidate all downstream tasks with this fixed reader before use."
+  "next_action": "Review the compact boundary in isolation, then revalidate consumers in dependency order.",
+  "successor": {
+    "spec": "progress/0001-compact.md",
+    "sha256": "4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf"
+  },
+  "shared": {
+    "data": "411dc5f0415ff4c3450d87bf61098d183c8941ecc2523d1c83d909f8ee489e69"
+  }
 }

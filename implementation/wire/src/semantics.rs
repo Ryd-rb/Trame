@@ -1,7 +1,7 @@
 use crate::*;
 use num_bigint::BigInt;
-use serde_json::Value;
 use std::collections::BTreeSet;
+use trame_compact::Value;
 
 fn bad(code: &str, path: impl Into<String>, detail: impl Into<String>) -> Diagnostic {
     Diagnostic::new(code, path, detail)
@@ -9,7 +9,7 @@ fn bad(code: &str, path: impl Into<String>, detail: impl Into<String>) -> Diagno
 fn shape<T: Serialize>(name: &str, value: &T) -> Result<(), Diagnostic> {
     crate::schema::validate(
         name,
-        &serde_json::to_value(value).map_err(|e| bad("record.adapter", "", e.to_string()))?,
+        &trame_compact::to_value(value).map_err(|e| bad("record.adapter", "", e.to_string()))?,
     )
 }
 

@@ -31,7 +31,7 @@ pub fn parse_tools(bytes: &[u8]) -> Result<Tools, Diagnostic> {
             "expected named tool sections",
         ));
     }
-    let tools: Tools = serde_json::from_value(v.clone())
+    let tools: Tools = trame_compact::from_value(v.clone())
         .map_err(|e| Diagnostic::new("tools.invalid", "", e.to_string()))?;
     for role in [
         "compiler",
@@ -61,7 +61,7 @@ pub fn parse_challenges(bytes: &[u8]) -> Result<Vec<Challenge>, Diagnostic> {
             ));
         }
     }
-    serde_json::from_value(v).map_err(|e| Diagnostic::new("review.challenge", "", e.to_string()))
+    trame_compact::from_value(v).map_err(|e| Diagnostic::new("review.challenge", "", e.to_string()))
 }
 pub fn parse_history_refs(bytes: &[u8]) -> Result<Vec<Artifact>, Diagnostic> {
     let v = parse_attachment(bytes)?;
@@ -78,7 +78,8 @@ pub fn parse_history_refs(bytes: &[u8]) -> Result<Vec<Artifact>, Diagnostic> {
     for item in a {
         crate::schema::validate("Artifact", item)?;
     }
-    serde_json::from_value(v).map_err(|e| Diagnostic::new("objective.history", "", e.to_string()))
+    trame_compact::from_value(v)
+        .map_err(|e| Diagnostic::new("objective.history", "", e.to_string()))
 }
 /// Verify bytes after an approved registry fetch and before parsing.
 pub fn read_record(

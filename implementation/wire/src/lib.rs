@@ -1,6 +1,7 @@
 //! Producer-side lexical primitives for chapter 07. They expect whole tokens.
 #![forbid(unsafe_code)]
 
+pub use trame_compact as compact;
 mod attachments;
 mod models;
 mod schema;
@@ -10,8 +11,8 @@ pub use attachments::*;
 pub use models::*;
 pub use semantics::*;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use std::sync::Arc;
+use trame_compact::Value;
 include!(concat!(env!("OUT_DIR"), "/adapters.rs"));
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -111,7 +112,7 @@ pub fn parse_record(kind: Kind, bytes: &[u8]) -> Result<ParsedRecord, Diagnostic
             "objective exceeds 1 MiB",
         ));
     }
-    let value = transport::json(bytes)?;
+    let value = transport::read(bytes)?;
     if value["format"].as_str() != Some(kind.tag()) {
         return Err(Diagnostic::new(
             "record.tag",
@@ -164,13 +165,13 @@ pub fn parse_record(kind: Kind, bytes: &[u8]) -> Result<ParsedRecord, Diagnostic
     })
 }
 fn convert<T: serde::de::DeserializeOwned>(v: &Value) -> Result<T, Diagnostic> {
-    serde_json::from_value(v.clone())
+    trame_compact::from_value(v.clone())
         .map_err(|e| Diagnostic::new("record.adapter", "", e.to_string()))
 }
 
-/// Strict attachment JSON, with the same lexical, depth and size constraints.
+/// Strict compact attachment, with the same lexical, depth and size constraints.
 pub fn parse_attachment(bytes: &[u8]) -> Result<Value, Diagnostic> {
-    transport::json(bytes)
+    transport::read(bytes)
 }
 
 #[derive(Debug, PartialEq, Eq)]

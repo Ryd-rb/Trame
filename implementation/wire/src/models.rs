@@ -1,7 +1,7 @@
 use crate::Diagnostic;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use sha2::{Digest, Sha256};
+use trame_compact::Value;
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -95,10 +95,10 @@ impl Instruction {
     pub fn tuple(&self) -> Value {
         use Instruction::*;
         match *self {
-            Const(a, w) => serde_json::json!(["const", a, w]),
-            Mov(a, b) => serde_json::json!(["mov", a, b]),
-            Br0(a, w) => serde_json::json!(["br0", a, w]),
-            Jmp(w) => serde_json::json!(["jmp", w]),
+            Const(a, w) => trame_compact::value!(["const", a, w]),
+            Mov(a, b) => trame_compact::value!(["mov", a, b]),
+            Br0(a, w) => trame_compact::value!(["br0", a, w]),
+            Jmp(w) => trame_compact::value!(["jmp", w]),
             _ => {
                 let (name, a, b, c) = match *self {
                     Addw(a, b, c) => ("addw", a, b, c),
@@ -115,7 +115,7 @@ impl Instruction {
                     Ret(a, b, c) => ("ret", a, b, c),
                     _ => unreachable!(),
                 };
-                serde_json::json!([name, a, b, c])
+                trame_compact::value!([name, a, b, c])
             }
         }
     }

@@ -1,10 +1,9 @@
-//! Interpreter for the exact JSON Schema vocabulary used by the frozen UM1 schema.
+//! Interpreter for the exact structural schema vocabulary used by the frozen UM1 schema.
 use crate::Diagnostic;
-use serde_json::Value;
 use std::sync::LazyLock;
+use trame_compact::Value;
 static SCHEMA: LazyLock<Value> = LazyLock::new(|| {
-    serde_json::from_str(include_str!("../../../design/interfaces/um1.schema.json"))
-        .expect("frozen schema")
+    trame_compact::from_str(include_str!("../um1.schema.trc")).expect("frozen schema")
 });
 pub(crate) fn validate(name: &str, value: &Value) -> Result<(), Diagnostic> {
     check(&SCHEMA["$defs"][name], value, "")
