@@ -39,6 +39,10 @@ The exchange program reconstructs the public fixture, runs the Rust producer and
 
 The default verifier also inspects accepted components, their shared dependencies and public examples for legacy codecs, runtime filenames and incorrect file headers. Run `node tools/check-compact.mjs` to scan all implementation directories, including unfinished work. During migration this broader check identifies pending components. Actual language behavior is checked separately by the Rust parsers, semantic tests and process refusals.
 
+## Native surface development
+
+See [Ember](games/EMBER.md) and the [surface compiler](bootstrap/surface/README.md) for the standalone Trame game and the reusable CPU and GPU development profiles. On Windows with the Vulkan SDK, run `node tools/verify.mjs --ember` to opt into their offline compiler tests and source replays. The SDK is separate from the dependencies of `--all`. These checks leave the release gate and work-order journal unchanged.
+
 ## Evidence and reviews
 
 For a submitted work order use `node tools/review-copy.mjs ID REVIEWER` once as the assigned independent reviewer. Reproduce the checks using the copied manifests and a target directory under the review copy's `build` directory. Record the exact commands, limitations and decision under `progress/reviews`. Keep the lead as sole journal writer. Provisional code is private development work in the sense of release status. Use public synthetic cases there and never store a hidden trial input, answer, credential or private customer record anywhere in this repository.

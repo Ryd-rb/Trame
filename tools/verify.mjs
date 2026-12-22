@@ -12,8 +12,8 @@ import {checkHistory} from './history.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 const flags = process.argv.slice(2);
-assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--portable','--rv64','--all'].includes(f)),
-  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--portable] [--rv64] [--all]');
+assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--portable','--rv64','--all','--ember'].includes(f)),
+  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--portable] [--rv64] [--all] [--ember]');
 console.log('Verified offline historical source archive:',checkHistory());
 const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
   cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
@@ -135,5 +135,22 @@ if(flags.includes('--rust')||flags.includes('--all')){
     }
     testCrate(id,'implementation/'+component);
   }
+}
+// Opt in separately on hosts with the Windows and Vulkan SDKs.
+if(flags.includes('--ember')){
+  process.env.CARGO_INCREMENTAL='0';
+  delete process.env.TRAME_APP;
+  delete process.env.TRAME_SOURCE_ID;
+  delete process.env.TRAME_VERIFY_CANDIDATE;
+  for(const name of ['kernel','finite','gpu']){
+    testCrate('ember-'+name,'bootstrap/'+name);
+  }
+  const surface=['--manifest-path','bootstrap/surface/Cargo.toml','--locked','--offline',
+    '--target-dir','.trame-build/ember-surface','--bin','trame-player'];
+  run('cargo',['test',...surface,'--quiet']);
+  process.env.TRAME_APP=resolve('games/ember');
+  testCrate('ember-surface','bootstrap/surface');
+  run('cargo',['test',...surface,'--release','--features','reference','--','--test-threads=1','--nocapture']);
+  run('cargo',['clippy',...surface,'--tests','--features','reference','--','-D','warnings']);
 }
 console.log('Requested checks passed. No work-order or release status changed.');

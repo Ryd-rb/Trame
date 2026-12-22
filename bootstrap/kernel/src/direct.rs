@@ -1,0 +1,331 @@
+//! Native specialization for the full-array invocation API only. Input
+//! comes exclusively from this crate's checked, freshly expanded !k1 source.
+//! Commands, symbols and types can never contain arbitrary host expressions.
+use super::{Expansion, Result};
+use std::collections::BTreeMap;
+use std::fmt::Write;
+use trame_systems_ir_provisional::{Type, ir::*};
+#[rustfmt::skip]
+#[path = "../../native/lower/structure.rs"]
+mod structure;
+mod window;
+
+fn val(v: &Value) -> String {
+    match v {
+        Value::Local(n) => format!("v_{n}"),
+        Value::Bool(v) => v.to_string(),
+        Value::Int(t, x) => format!("({x}{}{})", if t.signed { 'i' } else { 'u' }, t.width),
+    }
+}
+fn ty(t: &Type) -> &'static str {
+    match t {
+        Type::Ptr => "usize",
+        Type::Bool => "bool",
+        Type::Int(i) if i.signed && i.width == 32 => "i32",
+        _ => unreachable!("kernel scalar"),
+    }
+}
+fn tuple(fields: impl Iterator<Item = String>) -> String {
+    let mut t = "(".to_owned();
+    for x in fields {
+        write!(t, "{x},").unwrap();
+    }
+    t.push(')');
+    t
+}
+fn args(v: &[Value]) -> String {
+    tuple(v.iter().map(val))
+}
+fn bindings(b: &Block) -> String {
+    tuple(b.params.iter().map(|(n, _)| format!("v_{n}")))
+}
+
+pub(super) fn emit(kernel: &Expansion) -> Result<String> {
+    let mut out = String::from(
+        "#[allow(non_snake_case,unused_variables,unused_parens,dead_code,clippy::all)] pub mod flat {use super::Fault;\n",
+    );
+    out.push_str(include_str!("flat.in.rs"));
+    out.push('\n');
+    for d in &kernel.module.decls {
+        let Decl::Function(f) = d else {
+            return Err("kernel declaration".into());
+        };
+        emit_function(&mut out, f)?;
+    }
+    out.push_str("}\n");
+    Ok(out)
+}
+
+fn emit_function(out: &mut String, f: &Function) -> Result<()> {
+    let id = &f.name;
+    let ret = tuple(f.outputs.iter().map(|t| ty(t).into()));
+    let mut params = String::new();
+    let mut inputs = String::new();
+    let mut call = String::new();
+    let mut loans = String::new();
+    let mut ordinal = 0;
+    for (n, t) in &f.blocks[0].params {
+        write!(params, ",v_{n}:{}", ty(t)).unwrap();
+        if *t == Type::Ptr {
+            write!(inputs, ",v_{n}:&mut [[u8;4]]").unwrap();
+            write!(loans, "v_{n},").unwrap();
+            write!(call, ",{ordinal}").unwrap();
+            ordinal += 1;
+        } else {
+            write!(inputs, ",v_{n}:{}", ty(t)).unwrap();
+            write!(call, ",v_{n}").unwrap();
+        }
+    }
+    writeln!(
+        out,
+        "pub fn v_{id}(fuel:&mut u64{inputs})->Result<{ret},Fault>{{
+        f_{id}(&mut Run{{buffers:&mut [{loans}],fuel}}{call})
+    }}"
+    )
+    .unwrap();
+    let size: usize = f.blocks.iter().map(|b| b.steps.len() + 1).sum();
+    let guard = window::guard(f);
+    // Keep hot leaf functions close to their caller. A small function
+    // calling many wrappers can otherwise duplicate an entire call tree.
+    let leaf = !f
+        .blocks
+        .iter()
+        .flat_map(|b| &b.steps)
+        .any(|s| matches!(s.op, Op::Call(_)));
+    if guard.is_some() || (leaf && size <= 56 && f.blocks.len() <= 6) {
+        out.push_str("#[inline(always)]\n");
+    }
+    writeln!(
+        out,
+        "fn f_{id}(r:&mut Run<'_,'_>{params})->Result<{ret},Fault>{{"
+    )
+    .unwrap();
+    if let Some(check) = guard {
+        out.push_str(&check);
+    }
+    let ids = f
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.name.as_str(), i))
+        .collect::<BTreeMap<_, _>>();
+    let edges: Vec<Vec<usize>> = f
+        .blocks
+        .iter()
+        .map(|b| match &b.term {
+            Term::Go(e) => vec![ids[e.target.as_str()]],
+            Term::If(_, a, b) => vec![ids[a.target.as_str()], ids[b.target.as_str()]],
+            Term::Ret(_) => vec![],
+            _ => unreachable!("closed kernel"),
+        })
+        .collect();
+    let plan =
+        structure::layout(&edges).ok_or_else(|| format!("{id}: missing structured layout"))?;
+    groups(out, f, &ids, &plan, &mut vec![])?;
+    out.push_str("}\n");
+    Ok(())
+}
+
+fn groups(
+    out: &mut String,
+    f: &Function,
+    ids: &BTreeMap<&str, usize>,
+    plan: &[structure::Group],
+    loops: &mut Vec<usize>,
+) -> Result<()> {
+    for group in plan.iter().skip(1).rev() {
+        let index = group.head;
+        let b = &f.blocks[index];
+        writeln!(
+            out,
+            "let {}:{}='exit_{index}:{{",
+            bindings(b),
+            tuple(b.params.iter().map(|(_, t)| ty(t).into()))
+        )
+        .unwrap();
+    }
+    for (i, group) in plan.iter().enumerate() {
+        let h = group.head;
+        if i != 0 {
+            out.push_str("};\n");
+        }
+        let b = &f.blocks[h];
+        if !group.body.is_empty() {
+            let vars = bindings(b);
+            writeln!(
+                out,
+                "let mut carry_{h}={vars}; 'repeat_{h}:loop{{let {vars}=carry_{h};"
+            )
+            .unwrap();
+            loops.push(h);
+            groups(out, f, ids, &group.body, loops)?;
+            loops.pop();
+            out.push_str("}\n");
+            continue;
+        }
+        let edge = |e: &Edge| {
+            let dest = ids[e.target.as_str()];
+            let values = args(&e.args);
+            if loops.contains(&dest) {
+                format!("carry_{dest}={values};continue 'repeat_{dest};")
+            } else {
+                format!("break 'exit_{dest} {values};")
+            }
+        };
+        steps(out, &b.steps)?;
+        match &b.term {
+            Term::Ret(v) => writeln!(out, "return Ok({});", args(v)),
+            Term::Go(e) => writeln!(out, "{}", edge(e)),
+            Term::If(v, a, z) => {
+                writeln!(out, "if {}{{ {} }}else{{ {} }}", val(v), edge(a), edge(z))
+            }
+            _ => unreachable!("closed kernel"),
+        }
+        .unwrap();
+    }
+    Ok(())
+}
+
+fn access(out: &mut String, seq: &[Step], pure: usize) -> Result<()> {
+    let [cast, mul, off, access] = seq else {
+        return Err("missing word access".into());
+    };
+    let word = Type::integer("i32");
+    let wide = Type::integer("i128");
+    let local = |s: &Step| Value::Local(s.out[0].0.clone());
+    if cast.out[0].1 != wide
+        || !matches!(&mul.op,Op::Simple(n) if n=="mulw")
+        || mul.args[0] != local(cast)
+        || !matches!(&mul.args[1],Value::Int(_,x) if *x==4.into())
+        || !matches!(&off.op,Op::Simple(n) if n=="off")
+        || off.args[1] != local(mul)
+        || access.args[0] != local(off)
+    {
+        return Err("unexpected indexed word lowering".into());
+    }
+    let slot = format!(
+        "r.slot({pure},{},{})?",
+        val(&off.args[0]),
+        val(&cast.args[0])
+    );
+    match &access.op {
+        Op::Load(t) if *t == word => writeln!(
+            out,
+            "let v_{}=i32::from_le_bytes(*{slot});",
+            access.out[0].0
+        )
+        .unwrap(),
+        Op::Store(t) if *t == word => {
+            writeln!(out, "*{slot}={}.to_le_bytes();", val(&access.args[1])).unwrap()
+        }
+        _ => return Err("nonword access".into()),
+    }
+    Ok(())
+}
+
+// An infallible prefix may be computed before its charge. It cannot change
+// storage. Faulting ops reserve fuel first and spend a tick only on success.
+fn steps(out: &mut String, seq: &[Step]) -> Result<()> {
+    let mut i = 0;
+    let mut pure = 0;
+    while i < seq.len() {
+        let s = &seq[i];
+        if matches!(&s.op,Op::Cast(t) if t.width==128) {
+            access(out, seq.get(i..i + 4).ok_or("short word access")?, pure)?;
+            i += 4;
+            pure = 0;
+            continue;
+        }
+        let a = s.args.iter().map(val).collect::<Vec<_>>();
+        let x = || &a[0];
+        let y = || &a[1];
+        let mut charged = false;
+        let expr = match &s.op {
+            Op::Call(name) => {
+                let lhs = tuple(s.out.iter().map(|(n, _)| format!("v_{n}")));
+                writeln!(
+                    out,
+                    "r.take({})?;let {lhs}=f_{name}(r,{})?;",
+                    pure + 1,
+                    a.join(",")
+                )
+                .unwrap();
+                i += 1;
+                pure = 0;
+                continue;
+            }
+            Op::Cast(t) if t.width == 64 && t.signed => format!("i64::from({})", x()),
+            Op::Cast(t) if t.width == 32 && t.signed => {
+                charged = true;
+                format!(
+                    "r.checked({pure},i32::try_from({}).ok(),Fault::Integer)?",
+                    x()
+                )
+            }
+            Op::Cast(t) if t.width == 8 => {
+                charged = true;
+                writeln!(out, "r.take({})?;", pure + 1).unwrap();
+                format!(
+                    "match u8::try_from({}){{Ok(x)=>x,Err(_)=>{{*r.fuel+=1;return Err(Fault::Integer)}}}}",
+                    x()
+                )
+            }
+            Op::Simple(op) => match op.as_str() {
+                "add" | "sub" | "mul" | "rem" | "div" => {
+                    charged = true;
+                    format!(
+                        "r.checked({pure},{}.checked_{op}({}),Fault::Integer)?",
+                        x(),
+                        y()
+                    )
+                }
+                "addw" | "subw" | "mulw" => format!("{}.wrapping_{}({})", x(), &op[..3], y()),
+                "inv" => format!("!{}", x()),
+                "and" | "or" | "xor" | "lt" | "le" | "eq" => {
+                    let sym = match op.as_str() {
+                        "and" => "&",
+                        "or" => "|",
+                        "xor" => "^",
+                        "lt" => "<",
+                        "le" => "<=",
+                        _ => "==",
+                    };
+                    format!("{} {sym} {}", x(), y())
+                }
+                "shl" | "lsr" | "asr" => {
+                    let left = if op == "lsr" {
+                        format!("({} as u32)", x())
+                    } else {
+                        x().clone()
+                    };
+                    if let Value::Int(_, n) = &s.args[1] {
+                        if *n >= 32.into() {
+                            return Err("invalid static shift".into());
+                        }
+                        let sym = if op == "shl" { "<<" } else { ">>" };
+                        format!("({left} {sym} {}) as i32", y())
+                    } else {
+                        charged = true;
+                        let method = if op == "shl" {
+                            "checked_shl"
+                        } else {
+                            "checked_shr"
+                        };
+                        format!(
+                            "r.checked({pure},{left}.{method}(u32::from({})).map(|n|n as i32),Fault::Shift)?",
+                            y()
+                        )
+                    }
+                }
+                "select" => format!("if {}{{ {} }}else{{ {} }}", x(), y(), a[2]),
+                _ => return Err(format!("unsupported kernel op {op}")),
+            },
+            _ => return Err("unsupported kernel step".into()),
+        };
+        writeln!(out, "let v_{}={expr};", s.out[0].0).unwrap();
+        i += 1;
+        pure = if charged { 0 } else { pure + 1 };
+    }
+    writeln!(out, "r.take({})?;", pure + 1).unwrap();
+    Ok(())
+}

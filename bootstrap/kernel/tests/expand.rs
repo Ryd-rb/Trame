@@ -1,0 +1,229 @@
+use std::collections::BTreeMap;
+use trame_kernel::expand;
+use trame_systems_ir_provisional::{Module, machine::*};
+
+fn word(n: i32) -> Data {
+    Data::integer("i32", n).unwrap()
+}
+fn machine(code: &str, args: Vec<Data>, n: usize, write: bool) -> Machine {
+    let e = expand(code.as_bytes()).unwrap();
+    let m = Module::decode(e.source.as_bytes()).unwrap();
+    let mut store = BTreeMap::new();
+    let mut grants = Effects::default();
+    if n != 0 {
+        store.insert(1, Allocation::owned(vec![0; n * 4], true, 4, 0).unwrap());
+        grants.reads.push(Range {
+            allocation: 1,
+            start: 0,
+            end: (4 * n) as u64,
+        });
+        if write {
+            grants.writes = grants.reads.clone();
+        }
+    }
+    Machine::new(m, &e.contracts, args, store, grants).unwrap()
+}
+fn ptr() -> Data {
+    Data::Ptr(Pointer {
+        allocation: 1,
+        offset: 0,
+    })
+}
+
+#[test]
+fn wide_product_then_single_division_and_checked_narrowing() {
+    let src = "!k1 (name demo entry scale const () decls [
+        [fn scale [a i32 b i32 c i32] i32 [[ret [muldiv a b c]]]]
+    ])";
+    trame_kernel::compile(src.as_bytes()).unwrap();
+    for (a, b, c) in [
+        (65536, 65536, 65536),
+        (-5, 7, 3),
+        (5, 7, -3),
+        (i32::MIN, i32::MIN, i32::MIN),
+        (i32::MAX, i32::MAX, i32::MAX),
+        (i32::MIN, 1, -1),
+        (i32::MAX, 2, 1),
+        (0, 1, 0),
+    ] {
+        let mut m = machine(src, vec![word(a), word(b), word(c)], 0, false);
+        let result = m.run_isolated(7);
+        match (i64::from(a) * i64::from(b))
+            .checked_div(i64::from(c))
+            .and_then(|q| i32::try_from(q).ok())
+        {
+            Some(q) => {
+                result.unwrap();
+                assert_eq!(m.result(0).unwrap(), [word(q)]);
+                assert_eq!(m.tick(), 7);
+            }
+            None => {
+                assert!(result.is_err());
+                assert_eq!(m.tick(), if c == 0 { 4 } else { 5 });
+            }
+        }
+    }
+}
+
+#[test]
+fn hex_literals_preserve_all_bits() {
+    let src = "!k1 (name demo entry main const (high [hex '80000000']) decls [
+        [fn main [] i32 [[ret [or high [hex 'ff00AA']]]]]
+    ])";
+    let mut m = machine(src, vec![], 0, false);
+    m.run_isolated(2).unwrap();
+    assert_eq!(m.result(0).unwrap(), [word(i32::MIN | 0xff00aa)]);
+    for bad in ["''", "'000000000'", "'-1'", "'xyz'", "4", "'1' '2'"] {
+        for token in ["'80000000'", "'ff00AA'"] {
+            assert!(expand(src.replace(token, bad).as_bytes()).is_err());
+        }
+    }
+}
+
+#[test]
+fn nested_ranges_bounds_and_phi_values() {
+    const CODE: &str = "!k1 (name demo entry main const (stride 3) decls [
+      [fn val [x i32] i32 [[if [lt x 0] [[ret [neg x]]]] [ret x]]]
+      [fn main [z buf n i32] i32 [
+        [let s 0]
+        [for y 0 n [
+          [for x 0 stride [
+            [let i [add [mul y stride] x]]
+            [if [eq x 1] [[let k [val [sub y 4]]] [set s [sub s k]]] [[set s [add s i]]]]
+            [put z i s]
+          ]]
+          [set n 0]
+        ]]
+        [while [gt n 0] [[set n [sub n 1]]]]
+        [ret s]
+      ]]
+    ])";
+    for rows in 0..10 {
+        let mut m = machine(CODE, vec![ptr(), word(rows)], 30, true);
+        m.run_isolated(5000).unwrap();
+        let mut sum = 0;
+        for i in 0i32..rows * 3 {
+            sum += if i % 3 == 1 { -(i / 3 - 4).abs() } else { i };
+            let bytes = m.allocation(1).unwrap().bytes();
+            assert_eq!(bytes[i as usize * 4..][..4], sum.to_le_bytes());
+        }
+        assert_eq!(m.result(0).unwrap(), [word(sum)]);
+        assert_eq!(m.trace().len() as u64, m.tick());
+    }
+}
+
+#[test]
+fn signed_shifts_wrapping_and_ordered_arguments() {
+    let code = "!k1 (name demo entry run const () decls [
+      [fn blend [x i32 y i32] i32 [[ret [xor [shl x 5] [lsr y 11]]]]]
+      [fn run [z i32 a i32] i32 [
+        [while [lt a 3] [[set z [addw [blend z a] [asr z 2]]] [set a [add a 1]]]]
+        [ret [max [min z 20000] [neg 10000]]]
+      ]]
+    ])";
+    for seed in [i32::MIN, -10012, -1, 0, 1, 15, i32::MAX] {
+        let mut m = machine(code, vec![word(seed), word(-2)], 0, false);
+        m.run_isolated(1000).unwrap();
+        let mut x = seed;
+        for i in -2i32..3 {
+            x = ((x << 5) ^ ((i as u32 >> 11) as i32)).wrapping_add(x >> 2);
+        }
+        assert_eq!(m.result(0).unwrap(), [word(x.clamp(-10000, 20000))]);
+    }
+}
+
+#[test]
+fn no_implicit_grant_or_hidden_limit_escape() {
+    let code = "!k1 (name demo entry put_at const () decls [
+        [fn put_at [a buf i i32] void [[put a i 8] [ret]]]
+    ])";
+    for (i, w) in [(-1, true), (1, true), (0, false)] {
+        let mut m = machine(code, vec![ptr(), word(i)], 1, w);
+        assert!(m.run_isolated(40).is_err());
+        assert_eq!(m.allocation(1).unwrap().bytes(), [0; 4]);
+        assert_eq!(m.tick(), if i < 0 { 2 } else { 3 });
+    }
+    let mut m = machine(code, vec![ptr(), word(0)], 1, true);
+    m.run_isolated(5).unwrap();
+    assert_eq!(m.allocation(1).unwrap().bytes(), 8i32.to_le_bytes());
+    assert_eq!(m.tick(), 5);
+    let loop_code =
+        "!k1 (name demo entry run const () decls [[fn run [go bool] void [[while go []] [ret]]]])";
+    let mut m = machine(loop_code, vec![Data::Bool(true)], 0, false);
+    assert!(m.run_isolated(20).is_err());
+    assert_eq!(m.tick(), 20);
+}
+
+#[test]
+fn bitsets_use_unsigned_positions_and_a_signed_word_result() {
+    let program = "!k1 (name demo entry flags const (a 0 z 31 flags [bits z a 31]) decls [
+        [fn flags [p i32] i32 [[ret [or flags [bits p 2 2]]]]]
+    ])";
+    for p in 0..32 {
+        let mut m = machine(program, vec![word(p)], 0, false);
+        m.run_isolated(40).unwrap();
+        assert_eq!(m.result(0).unwrap(), [word(i32::MIN | 5 | (1 << p))]);
+    }
+    for p in [-1, 32, 255, 256, i32::MIN, i32::MAX] {
+        let mut m = machine(program, vec![word(p)], 0, false);
+        assert!(m.run_isolated(40).is_err());
+        assert_eq!(m.tick(), u64::from((0..256).contains(&p)));
+    }
+    for set in [
+        "[bits]",
+        "[bits 32]",
+        "[bits +]",
+        "[bits flags]",
+        "[bits unseen]",
+    ] {
+        assert!(expand(program.replace("[bits z a 31]", set).as_bytes()).is_err());
+    }
+}
+
+#[test]
+fn rejects_bad_programs_even_inside_untaken_arms() {
+    for body in [
+        "[if - [[put a 0 1]]] [ret n]",
+        "[let n 7] [ret n]",
+        "[if + [[let z 1]]] [ret z]",
+        "[if n [[ret 1]]] [ret 2]",
+        "[let z 1] [set z +] [ret n]",
+        "[ret a]",
+        "[ret n] [ret n]",
+        "[ret [main a n]]",
+        "[ret [load a]]",
+        "[ret [shl n 32]]",
+        "[ret [bits]]",
+        "[ret [bits 0 32]]",
+        "[ret [bits 1 -]]",
+        "[ret [bits a]]",
+        "[for k 0 n [[set k 0]]] [ret n]",
+        "[ret [add n +]]",
+        "[ret [muldiv n n]]",
+        "[ret [muldiv n + 4]]",
+        "[ret 2147483648]",
+        "[set a a] [ret n]",
+        "[ret [select + 1 -]]",
+        "[let t [get n 4]] [ret t]",
+        "[set n 1]",
+        "[ret [invoke a]]",
+        "[put a 0 0] [ret 0]",
+        "[ret [get a 1]] [set n 0]",
+    ] {
+        let src = format!(
+            "!k1 (name demo entry main const () decls [[fn main [a view n i32] i32 [{body}]]])"
+        );
+        assert!(expand(src.as_bytes()).is_err(), "{body}");
+    }
+    for source in [
+        "!s1 (name a entry main const () decls [[fn main [] void [[ret]]]])",
+        "!k1 (name a entry main const () decls [[fn main [] void [[ret]]]] extra +)",
+        "!k1 (name a entry main const (x 1 x 2) decls [[fn main [] void [[ret]]]])",
+        "!k1 (name a entry main const () decls [[fn main [] void [[ret]]]]) x",
+        "!k1 (name a entry main const () decls [[fn leak [p buf] void [[put p 0 1] [ret]]] [fn main [p view] void [[leak p] [ret]]]])",
+        "!k1 (name a entry main const () decls [[fn main [p buf] buf [[ret p]]]])",
+        "!k1 (name x entry bad const () decls [[fn bad [p bool] void [[if p [[ret]]]]]])",
+    ] {
+        assert!(expand(source.as_bytes()).is_err(), "{source}");
+    }
+}

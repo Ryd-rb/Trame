@@ -1,0 +1,55 @@
+# Trame surface applications
+
+`!a1` is an experimental device program for a standalone Trame application. [The sample](sample/main.trame) and [Ember](../../games/ember/main.trame) use the same compiler, platform code and device bindings. The application supplies the ordered loop, inputs, state transitions, drawing commands and every shader. There is no game API, native source import or run-time script evaluation.
+
+## Private development build
+
+Use Windows x86-64, Node 24, the Rust MSVC toolchain and a Vulkan SDK with `spirv-val` on PATH. Provision the locked dependencies once. Run from the Trame checkout and choose an unused output path outside the application's source directory.
+
+```powershell
+cargo fetch --manifest-path bootstrap/surface/Cargo.toml --locked
+node tools/tramec-surface.mjs bootstrap/surface/sample .trame-build/Clock.exe
+node tools/tramec-surface.mjs games/ember .trame-build/Ember.exe
+```
+
+Create the output directory first if needed. The compiler builds offline with native CPU features by default. Append `--portable` for the toolchain's baseline CPU. Both configurations use Windows and require Vulkan 1.3 with dynamic rendering. The text service uses the installed Segoe UI regular and semibold fonts. No game assets, SDK or Trame checkout are loaded by the player. A private development build is outside the release pipeline. It grants no publication authority.
+
+With Cargo directly, set `TRAME_APP` to an absolute directory containing `main.trame`. Omit the variable for the sample. The build script requests named sibling Trame modules and checks the linked application. Use the Node wrapper to invalidate stale timestamps by source content, run the embedded semantic checks, and compare the checked application's digest before and after the exclusive copy.
+
+## Source and device contract
+
+* Use the compact record grammar with the fields in [the sample](sample/main.trame). `kernels` names ordered [structured Trame](../kernel/) modules. Declarations may use earlier functions. Module names, constants, label IDs and signatures are checked at link time. `graphics` names one [Trame GPU](../gpu/) module. Every resource name and declared word count must match the corresponding binding.
+* `memory` allocates zeroed, nonoverlapping arrays. `[words name count]` is writable. The single `[events name]` and optional `[metrics name]` are read-only loans. Label declarations have a unique ID, text, nominal size and `regular` or `bold` weight. A label ID indexes four metric words. The atlas and text layout metrics come from the device. Draw positions and text selection belong to the application.
+* `images` declares `[screen name]` for a surface-sized intermediate, `[texture name width height levels]` for a fixed-size intermediate and `[atlas name]` for label sampling. `display` is implicit. Sampling before production, sampling an active attachment and drawing to an atlas fail linking. The linker follows calls in both vertex and fragment stages.
+* `init`, `check` and `bench` each take one `[call function arg ...]`. Initialization returns void. A check returns zero for success. A benchmark returns an application-defined count. `state` identifies the gameplay arrays used by differential replays. The [finite verifier](../finite/) requires nonempty `proofs`, checks all named predicates against the serialized UM-S program and emits native replays for those exact extents.
+* The loop begins with `[poll eventsName]`. CPU commands may call functions, `[idle [buffer index]]` or `[quit [buffer index]]`. A nonzero tested word returns to polling or exits respectively. CPU loans must be disjoint at the call boundary. The installed program uses instruction budgets of 8 billion for initialization, 4 billion per frame or benchmark call and 64 billion for the check. A fault stops execution.
+* `[draw vertex fragment target vertices instances mode key]` issues a triangle list. `instances` may be a literal or, for display overlays, `[buffer index maximum]` checked before submission. First writes use `opaque`. Later display overlays use `blend`. Use `always` or an offscreen cache key `[buffer index]`. The application must change the key whenever it needs a refresh. All draws follow the CPU calls. The loop ends with `[present]`.
+
+The Windows host owns the event pump, XInput polling, window and Vulkan resource lifetimes. Two fenced submission slots protect coherent mapped word buffers. The Trame program receives raw inputs and chooses how to use them.
+
+| Event array words | Value |
+|---|---|
+| 0–3 | Client width, height, elapsed microseconds capped at 250000, initial signed seed |
+| 4–10 | Button mask, signed LX, LY, RX, RY, unsigned left and right triggers |
+| 11–15 | App focus, record count, controller present, frame or benchmark index, case |
+| 16 onward | Up to 1024 records of six words each |
+
+A record starts with the event code, ID or value, client x and y, secondary-button flag and a reserved word. Codes 1–3 are contact begin, motion and end. ID 65536 denotes a mouse. Code 4 supplies wheel delta. Codes 5 and 6 supply a virtual key for initial press and release. Codes 7–10 mean cancel, focus change, close and mouse leave. An overflowing queue cancels the previous contacts.
+
+## Checks and measurements
+
+`node tools/verify.mjs --ember` opts into the Windows compiler tests, the separate sample and the application replays. The Vulkan SDK validates the exact SPIR-V bytes independently. The [binary storage audit](../gpu/src/audit.rs) checks the addresses of word loads. The [reference tests](src/differential.rs) compare the ordinary native UM-S machine with the dense word lowering on the same initial state and fuel, including partial executions. They observe outcomes, fuel and declared gameplay state. No image tests are involved.
+
+The private build wrapper also starts the exact candidate in a child process with a binary pipe. It checks every word of the named gameplay arrays, return values and remaining instruction budgets for initialization, the application check, four benchmark steps and six frame steps including a zero-size window and a close event. The test target interprets those same operations directly from the original application and kernel bytes. The fixed schedule uses seed 6221105. A changed or incomplete observation fails. The internal `--witness` mode only supplies these observations and does not open a window. A direct Cargo build has no independent process comparison.
+
+The [shader checker](../gpu/src/audit/translation.rs) consumes the actual SPIR-V operations against the original graphics module. The reference test repeats the check using the embedded module and requires the same byte sequence both in the candidate file and from its shader constant over the pipe. This establishes presence and agreement at the checked boundary. Execution by the driver remains a separate obligation.
+
+The [source inventory](../finite/src/source/inventory.rs) follows the initialization and frame commands through all CPU calls before observing the test runs. The reference suite requires witnesses for both outcomes of each corresponding source decision, including idle and quit. Witnesses may come from direct kernel checks, benchmarks and finite predicates as well as frames. The complete source report also lists unobserved outcomes in the test and proof functions. A source hit supplies no credit for a generated guard, the compiled binary, hardware, a shader or an unexecuted path.
+
+The player accepts `--seed N` and `--windowed`. Use one of these modes for local diagnostics.
+
+* `--check` runs initialization, every finite predicate on the installed code and the application's check routine.
+* `--profile N --case K` measures N CPU benchmark calls without a device.
+* `--probe N` submits N frames to a hidden native window. It discovers devices and supplies neutral input. Add `--validation` for SDK validation and synchronization checks, or `--isa NEW_DIRECTORY` to request the driver's compiled pipeline representations. Availability depends on driver support. GPU timestamps measure command execution. Submission times include presentation backpressure and do not measure display latency.
+
+The Rust bootstrap, LLVM, OS bindings, font service, Vulkan implementation and physical CPU/GPU remain outside an end-to-end checked target model. The probes support development on this host. They cannot establish all-path coverage, objective alignment, driver correctness, hardware fault safety or release approval. See [coverage and release](../../design/spec/05-coverage.md).
