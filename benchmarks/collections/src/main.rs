@@ -1,6 +1,8 @@
 #![forbid(unsafe_code)]
 mod avl_map;
 mod basic;
+#[path = "../../../stdlib/adjacency/benchmark.rs"]
+mod bench_adjacency;
 #[path = "../../../stdlib/bplus/benchmark.rs"]
 mod bench_bplus;
 #[path = "../../../stdlib/indexed_heap/benchmark.rs"]
@@ -39,6 +41,7 @@ fn cases() -> Vec<Case> {
     list.extend(bench_indexed_heap::cases());
     list.extend(bench_patricia::cases());
     list.extend(bench_rollback_dsu::cases());
+    list.extend(bench_adjacency::cases());
     list
 }
 
@@ -140,6 +143,7 @@ mod tests {
             "indexed_heap",
             "patricia",
             "rollback_dsu",
+            "adjacency",
         ] {
             assert!(ids.contains(id), "missing comparison: {id}");
         }
