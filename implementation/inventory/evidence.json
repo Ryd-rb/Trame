@@ -1,11 +1,12 @@
 {
   "task": "inventory",
-  "owner": "sol-checker",
+  "owner": "sol-inv",
   "contributors": [
-    "sol-checker"
+    "sol-checker",
+    "sol-inv"
   ],
-  "summary": "Implemented five independently decoded, exact-subject M1 stage inventories with per-stage completion bitmaps, concrete site/outcome/terminal/path counts, contract and stage correspondence checks, duplicate/missing stream diagnostics, bounded component coverage models and a checker-side private process CLI. No producer parser, encoder, VM or JavaScript evaluator is linked. INTERFACE.md documents the immutable library/process ports and authority limits. Reopened event 52 hardening makes raw metadata object-only with all nullable keys mandatory and validates all reference IDs, roles, digests and byte-count ranges before subject resolution.",
-  "base": "e83e29f",
+  "summary": "Migrated independent inventory to compact transport 1 under progress/0001-compact.md, claim 115. Bindings, both contracts, raw !u1 stage sources, framed inner records, stdout diagnostics and stage-results.trc are compact-only through independent checker-core/checker-data. Preserved all five full-domain inventories, stream bytes, coverage distinctions, closed metadata validation and all original tests; added compact rejection and exact-byte controls. No producer transport/parser/evaluator source imported.",
+  "base": "c1e026d",
   "dependencies": {
     "accepted": [
       "checker-core",
@@ -13,29 +14,33 @@
     ],
     "direct": [
       "trame-checker-core path ../checker-core",
+      "trame-checker-data = 0.1.0 path ../checker-data",
       "sha2 = 0.10.9",
-      "serde = 1.0.230 with derive",
-      "serde_json = 1.0.157"
+      "serde = 1.0.228 with derive"
     ],
-    "policy": "Exact direct versions and Cargo.lock transitive versions/checksums. Generated lockfile offline. All Cargo validation locked/offline. Contract and executable semantics exclusively use the accepted independent checker-core."
+    "policy": "Exact direct versions and Cargo.lock transitive versions/checksums. Regenerated lockfile offline. All Cargo validation locked/offline with CARGO_BUILD_JOBS=3. Live record syntax and semantics exclusively use independent checker-core; checker-data shares structural in-memory values/Serde adapters only, no producer parser or writer."
   },
   "environment": "Windows x86_64-pc-windows-msvc; rustc 1.98.1 (48a229cea 2026-09-01), cargo 1.98.1 (797e8a9bc 2026-08-05). Build and synthetic process outputs confined to .trame-build/inventory.",
   "checks": [
     {
-      "command": "cargo test --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory",
-      "result": "Final exit 0. 15 library tests plus 2 independent-process integration tests passed; zero failures, zero main/doc tests. Library suite reported 4.83 seconds and process suite 10.79 seconds. Includes positional root/nested object rejection, mandatory nullable key presence, exact reference field validation and escaped duplicate rejection at every object level, alongside all original replay/coverage/process checks. Test timings are not physical performance evidence."
+      "command": "cargo generate-lockfile --manifest-path implementation/inventory/Cargo.toml --offline",
+      "result": "Exit 0. Locked 24 packages; serde, serde_core and serde_derive 1.0.228; no serde_json dependency."
     },
     {
-      "command": "cargo test --release --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory",
-      "result": "Final exit 0. Same 17 tests passed; zero failures, zero main/doc tests. Library suite reported 1.31 seconds and process suite 1.49 seconds. Debug and optimized behavior agree."
+      "command": "$env:CARGO_BUILD_JOBS=3; cargo test --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory",
+      "result": "Final exit 0. 17 library tests plus 3 actual child-process integration tests passed; zero failures, zero main/doc tests. Library suite 9.80 seconds; process suite 8.92 seconds. Includes every original coverage/replay/metadata check and compact-only/malformed input/exact-byte/canonical output controls. Timings are test diagnostics, not physical performance evidence."
     },
     {
-      "command": "cargo fmt --check --manifest-path implementation/inventory/Cargo.toml",
+      "command": "$env:CARGO_BUILD_JOBS=3; cargo test --release --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory",
+      "result": "Final exit 0. Same 20 tests passed; zero failures, zero main/doc tests. Library suite 1.25 seconds, process suite 1.55 seconds. Debug and release both retain exact replay stream bytes and results."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS=3; cargo fmt --check --manifest-path implementation/inventory/Cargo.toml",
       "result": "Final exit 0, formatting clean."
     },
     {
-      "command": "cargo clippy --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory --all-targets -- -D warnings",
-      "result": "Final exit 0, all targets passed with no lint allowances."
+      "command": "$env:CARGO_BUILD_JOBS=3; cargo clippy --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory --all-targets -- -D warnings",
+      "result": "Final exit 0, all targets passed with -D warnings and no lint allowances."
     }
   ],
   "cases": {
@@ -70,7 +75,7 @@
       "postopt-stream",
       "target-stream",
       "binary-stream",
-      "stage-results.json"
+      "stage-results.trc"
     ],
     "processNegativeControls": [
       "changed subject byte rejects before output directory creation",
@@ -82,7 +87,8 @@
     "Initial formatting before test scaffolding existed reported missing tests module; created the task-local tests and reran formatting successfully.",
     "Initial strict clippy flagged a large diagnostic error and constant-sized chunks_exact; used boxed bounded diagnostic input lists and as_chunks, then reran all-target strict clippy successfully.",
     "Hardening regressions first failed: direct typed metadata decoding accepted a positional root array and invalid contract reference name. Strict typed-first decoding plus recursive original-versus-reserialized JSON shape equality and explicit Artifact/Bindings reference validation now reject them.",
-    "A separate pre-fix regression failed on both omitted mandatory nullable keys: source exclusion and circuit artifact. Both must now be explicitly present as null. New nested positional and duplicate-key tests pass."
+    "A separate pre-fix regression failed on both omitted mandatory nullable keys: source exclusion and circuit artifact. Both must now be explicitly present as null. New nested positional and duplicate-key tests pass.",
+    "Successor tests and all original checks passed after replacing JSON-specific mutation spellings with raw !u1 source-line edits and compact key/number spellings. Positive vectors use checker-local immutable data; historical JSON vectors only test rejection."
   ],
   "limitations": [
     "Independent noncontributor review, session submission/acceptance, git integration and bounded output cleanup remain lead-owned. This worker changed only implementation/inventory and performed no git/session writes or cleanup.",
@@ -93,12 +99,12 @@
     "A file/storage failure may leave partial private outputs. A failed exit or missing/mismatched final result never permits use; existing directories/files are not overwritten. The caller must handle process loss as unresolved/internal failure and use exact verified copies.",
     "No private objectives/answers, automated image tests, hardware measurements or external publication were used. All synthetic process files remain under .trame-build/inventory for lead-controlled bounded cleanup after review checks."
   ],
-  "nextAction": "Lead independently reviews exact source and reproduces the locked/offline debug/release/process tests, then submits/accepts and wires the documented trame-inventory process port into protected release using authenticated expected artifact references.",
+  "nextAction": "Lead obtains separate noncontributor review, reproduces exact final checks, retains outcomes, submits/accepts and integrates/pushes normally; bounded regenerable output cleanup remains lead-owned.",
   "previousBase": "bae74f2",
   "metadataHardening": {
-    "claimEvent": 52,
+    "claimEvent": 115,
     "base": "e83e29f",
-    "rawDecoder": "Typed Bindings decoding first preserves duplicate-key rejection at every object level; parsed original Value must equal typed reserialization before semantic validation.",
+    "rawDecoder": "Independent compact parser rejects duplicate decoded keys before constructing a value; checker-data::closed compares the original compact value to typed reserialization, rejecting positional records and omitted mandatory null fields.",
     "referenceChecks": "ASCII role-local ID and exact role; byte count 0..2147483647; exactly 64 lowercase hexadecimal SHA-256 characters; exact payload identity recomputed independently.",
     "regressions": [
       "root positional Bindings array",
@@ -113,5 +119,34 @@
       "valid whitespace and byte-count boundaries"
     ],
     "authority": "No provenance/authentication/release authority added. No producer parser or JavaScript evaluator imported."
+  },
+  "compactMigration": {
+    "decision": "progress/0001-compact.md",
+    "claimEvent": 115,
+    "ports": [
+      "transport::parse_bindings",
+      "transport::write_frame",
+      "transport::read_frame",
+      "transport::output_compact"
+    ],
+    "framing": "Unchanged TRINV1 outer framing; first inner record now exact !1 compact bytes. Four raw !u1 sources, two !1 contracts and unchanged UM16 binary.",
+    "tests": [
+      "Legacy contract/independent/all four source subjects rejected with recomputed exact references",
+      "Legal alternate source whitespace requires new digest and remains retained byte-for-byte",
+      "Canonical !1 output roundtrip without newline",
+      "Malformed metadata headers/UTF-8/BOM/separators/suffixes/duplicates/overflow/scalar escapes/depth/size rejected",
+      "Actual child process rejects historical or malformed framed metadata with compact diagnostics and no output directory"
+    ],
+    "fixtureData": "implementation/checker-core/testdata: contract.trc, independent.trc, replay.trc and split.trame; immutable vectors only"
+  },
+  "original_base": "e83e29f",
+  "successor_claim": 115,
+  "successor": {
+    "spec": "progress/0001-compact.md",
+    "sha256": "4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf"
+  },
+  "shared": {
+    "data": "411dc5f0415ff4c3450d87bf61098d183c8941ecc2523d1c83d909f8ee489e69",
+    "checker-data": "3e61e06c459bca4f260c413bc3d240cfc50f0fac59583db54dcce92e86507dfb"
   }
 }

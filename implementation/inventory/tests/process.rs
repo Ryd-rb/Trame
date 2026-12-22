@@ -6,15 +6,15 @@ use std::{
 };
 use trame_inventory::{Artifact, Bindings, CIRCUIT, Disposition, FAULTS, STAGES};
 fn fixture() -> (Bindings, [Vec<u8>; 7]) {
-    let program = include_bytes!("../../../design/examples/split/split.trame").to_vec();
+    let program = include_bytes!("../../checker-core/testdata/split.trame").to_vec();
     let hex = "554d3136010008000101000805020001100206000403010002040000120604030105010012050606";
     let binary = (0..hex.len())
         .step_by(2)
         .map(|i| u8::from_str_radix(&hex[i..i + 2], 16).unwrap())
         .collect();
     let raw = [
-        include_bytes!("../../../design/examples/split/contract.json").to_vec(),
-        include_bytes!("../../../design/examples/exchange/independent.json").to_vec(),
+        include_bytes!("../../checker-core/testdata/contract.trc").to_vec(),
+        include_bytes!("../../checker-core/testdata/independent.trc").to_vec(),
         program.clone(),
         program.clone(),
         program.clone(),
@@ -71,6 +71,9 @@ fn scratch(label: &str) -> PathBuf {
 fn stdin_run(b: &Bindings, raw: &[Vec<u8>; 7], out: &Path) -> std::process::Output {
     let mut bytes = Vec::new();
     trame_inventory::transport::write_frame(&mut bytes, b, raw).unwrap();
+    stdin_bytes(&bytes, out)
+}
+fn stdin_bytes(bytes: &[u8], out: &Path) -> std::process::Output {
     let mut child = Command::new(env!("CARGO_BIN_EXE_trame-inventory"))
         .arg("--stdin")
         .arg(out)
@@ -80,7 +83,7 @@ fn stdin_run(b: &Bindings, raw: &[Vec<u8>; 7], out: &Path) -> std::process::Outp
         .spawn()
         .unwrap();
     let mut input = child.stdin.take().unwrap();
-    input.write_all(&bytes).unwrap();
+    input.write_all(bytes).unwrap();
     drop(input);
     child.wait_with_output().unwrap()
 }
@@ -91,16 +94,17 @@ fn check_success(output: &std::process::Output, out: &Path) {
         "{}",
         String::from_utf8_lossy(&output.stdout)
     );
-    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json["format"], "trame.inventory-result/1");
-    assert_eq!(json["status"], "checked");
-    assert!(json.get("released").is_none());
-    let expected: serde_json::Value =
-        serde_json::from_slice(include_bytes!("../../../design/examples/split/replay.json"))
+    assert!(output.stdout.starts_with(b"!1 ("));
+    let record: trame_checker_data::Value = trame_checker_data::from_slice(&output.stdout).unwrap();
+    assert_eq!(record["format"], "trame.inventory-result/1");
+    assert_eq!(record["status"], "checked");
+    assert!(record.get("released").is_none());
+    let expected: trame_checker_data::Value =
+        trame_checker_data::from_slice(include_bytes!("../../checker-core/testdata/replay.trc"))
             .unwrap();
-    assert_eq!(json["stages"], expected["stages"]);
+    assert_eq!(record["stages"], expected["stages"]);
     assert_eq!(
-        std::fs::read(out.join("stage-results.json")).unwrap(),
+        std::fs::read(out.join("stage-results.trc")).unwrap(),
         output.stdout
     );
     for stage in STAGES {
@@ -128,16 +132,16 @@ fn private_process_framed_success_and_tamper_no_output() {
     let denied = root.join("denied");
     let output = stdin_run(&b, &wrong, &denied);
     assert_eq!(output.status.code(), Some(4));
-    let json: serde_json::Value = serde_json::from_slice(&output.stdout).unwrap();
-    assert_eq!(json["diagnostics"][0]["code"], "binding.mismatch");
+    let record: trame_checker_data::Value = trame_checker_data::from_slice(&output.stdout).unwrap();
+    assert_eq!(record["diagnostics"][0]["code"], "binding.mismatch");
     assert!(!denied.exists());
 }
 #[test]
 fn private_process_explicit_files_success() {
     let (b, raw) = fixture();
     let root = scratch("files");
-    let metadata = root.join("bindings.json");
-    std::fs::write(&metadata, serde_json::to_vec(&b).unwrap()).unwrap();
+    let metadata = root.join("bindings.trc");
+    std::fs::write(&metadata, trame_checker_data::to_vec(&b).unwrap()).unwrap();
     let mut paths = Vec::new();
     for (i, bytes) in raw.iter().enumerate() {
         let p = root.join(format!("subject-{i}"));
@@ -153,4 +157,37 @@ fn private_process_explicit_files_success() {
         .output()
         .unwrap();
     check_success(&output, &out);
+}
+
+#[test]
+fn private_process_rejects_legacy_and_malformed_inner_records() {
+    let (b, raw) = fixture();
+    let root = scratch("compact-negative");
+    let mut original = Vec::new();
+    trame_inventory::transport::write_frame(&mut original, &b, &raw).unwrap();
+    let n = u32::from_le_bytes(original[8..12].try_into().unwrap()) as usize;
+    for (i, metadata) in [
+        b"{}".as_slice(),
+        b"!1 (a 1 a 2)",
+        b"!1 () ()",
+        b"!1 (a \xff)",
+        b"!1 (",
+    ]
+    .iter()
+    .enumerate()
+    {
+        let mut frame = b"TRINV1\0\0".to_vec();
+        frame.extend((metadata.len() as u32).to_le_bytes());
+        frame.extend(*metadata);
+        frame.extend_from_slice(&original[12 + n..]);
+        let out = root.join(format!("denied-{i}"));
+        let result = stdin_bytes(&frame, &out);
+        assert_eq!(result.status.code(), Some(4));
+        assert!(!out.exists());
+        assert!(result.stdout.starts_with(b"!1 ("));
+        let record: trame_checker_data::Value =
+            trame_checker_data::from_slice(&result.stdout).unwrap();
+        assert_eq!(record["diagnostics"][0]["code"], "transport.bindings");
+        assert_eq!(record["stages"], trame_checker_data::value!([]));
+    }
 }

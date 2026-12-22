@@ -1,7 +1,7 @@
 use super::*;
-const SOURCE: &[u8] = include_bytes!("../../../design/examples/split/split.trame");
-const CONTRACT: &[u8] = include_bytes!("../../../design/examples/split/contract.json");
-const INDEPENDENT: &[u8] = include_bytes!("../../../design/examples/exchange/independent.json");
+const SOURCE: &[u8] = include_bytes!("../../checker-core/testdata/split.trame");
+const CONTRACT: &[u8] = include_bytes!("../../checker-core/testdata/contract.trc");
+const INDEPENDENT: &[u8] = include_bytes!("../../checker-core/testdata/independent.trc");
 fn binary() -> Vec<u8> {
     let hex = "554d3136010008000101000805020001100206000403010002040000120604030105010012050606";
     (0..hex.len())
@@ -61,10 +61,10 @@ fn generated(subject: &Subject) -> Vec<u8> {
 fn five_exact_split_ledgers() {
     let (b, raw) = inputs();
     let v = verify(&b, &raw).unwrap();
-    let expected: serde_json::Value =
-        serde_json::from_slice(include_bytes!("../../../design/examples/split/replay.json"))
+    let expected: trame_checker_data::Value =
+        trame_checker_data::from_slice(include_bytes!("../../checker-core/testdata/replay.trc"))
             .unwrap();
-    let actual = serde_json::to_value(v.stages()).unwrap();
+    let actual = trame_checker_data::to_value(v.stages()).unwrap();
     assert_eq!(actual, expected["stages"]);
     for stage in STAGES {
         let i = STAGES.iter().position(|s| *s == stage).unwrap();
@@ -102,10 +102,11 @@ fn a31_duplicate_and_missing_reported_together() {
 }
 #[test]
 fn a30_same_destination_and_all_sites_do_not_hide_missing_label() {
-    let mut source: serde_json::Value = serde_json::from_slice(SOURCE).unwrap();
-    source["code"][4] = serde_json::json!(["br0", 6, 5]);
-    source["code"][5] = serde_json::json!(["ret", 6, 0, 3]);
-    let bytes = serde_json::to_vec(&source).unwrap();
+    let bytes = std::str::from_utf8(SOURCE)
+        .unwrap()
+        .replace("mov 4 0", "br0 6 5")
+        .replace("ret 6 4 3", "ret 6 0 3")
+        .into_bytes();
     let s = Subject::read("source", &Artifact::of("source", &bytes).unwrap(), &bytes).unwrap();
     let c = core::parse_contract(CONTRACT).unwrap();
     let mut ledger = StageLedger::new("source", s.clone(), &c).unwrap();
@@ -147,9 +148,10 @@ fn bindings_identity_exclusions_and_bytes_are_enforced() {
     bad.stages[0].artifact = bad.stages[1].artifact.clone();
     assert!(verify(&bad, &raw).is_err());
     let mut differing = raw.clone();
-    let mut p: serde_json::Value = serde_json::from_slice(SOURCE).unwrap();
-    p["code"][4] = serde_json::json!(["mov", 4, 4]);
-    differing[4] = serde_json::to_vec(&p).unwrap();
+    differing[4] = std::str::from_utf8(SOURCE)
+        .unwrap()
+        .replace("mov 4 0", "mov 4 4")
+        .into_bytes();
     let mut changed = b.clone();
     changed.stages[2].artifact = Some(Artifact::of("postopt", &differing[4]).unwrap());
     assert_eq!(
@@ -298,15 +300,15 @@ fn metadata_and_framing_are_closed_and_bounded() {
             .code,
         "transport.trailing"
     );
-    let valid = serde_json::to_string(&b).unwrap();
-    let duplicate = valid.replacen('{', r#"{"\u0066ormat":"trame.inventory-inputs/1","#, 1);
+    let valid = trame_checker_data::to_string(&b).unwrap();
+    let duplicate = valid.replacen('(', r"('\u{66}ormat' trame.inventory-inputs/1 ", 1);
     assert!(transport::parse_bindings(duplicate.as_bytes()).is_err());
-    let extra = valid.replacen('{', r#"{"unknown":0,"#, 1);
+    let extra = valid.replacen('(', "(unknown 0 ", 1);
     assert!(transport::parse_bindings(extra.as_bytes()).is_err());
     for number in ["1e0", "1.0", "-1", "01", "9007199254740993"] {
         let bad = valid.replacen(
-            &format!("\"bytes\":{}", b.contract.bytes),
-            &format!("\"bytes\":{number}"),
+            &format!("bytes {}", b.contract.bytes),
+            &format!("bytes {number}"),
             1,
         );
         assert!(
@@ -370,8 +372,8 @@ fn distributed_order_uses_smallest_witness_and_never_credits_another_stage() {
 #[test]
 fn metadata_requires_objects_and_explicit_nullable_fields() {
     let (b, _) = inputs();
-    let original = serde_json::to_value(&b).unwrap();
-    let positional = serde_json::json!([
+    let original = trame_checker_data::to_value(&b).unwrap();
+    let positional = trame_checker_data::value!([
         b.format,
         b.run,
         b.model,
@@ -381,16 +383,17 @@ fn metadata_requires_objects_and_explicit_nullable_fields() {
     ]);
     let mut cases = vec![positional];
     let mut value = original.clone();
-    value["contract"] = serde_json::json!([b.contract.name, b.contract.bytes, b.contract.sha256]);
+    value["contract"] =
+        trame_checker_data::value!([b.contract.name, b.contract.bytes, b.contract.sha256]);
     cases.push(value);
     let mut value = original.clone();
     let stage = &b.stages[0];
-    value["stages"][0] = serde_json::json!([stage.name, stage.artifact, stage.exclusion]);
+    value["stages"][0] = trame_checker_data::value!([stage.name, stage.artifact, stage.exclusion]);
     cases.push(value);
     let mut value = original.clone();
     let artifact = b.stages[0].artifact.as_ref().unwrap();
     value["stages"][0]["artifact"] =
-        serde_json::json!([artifact.name, artifact.bytes, artifact.sha256]);
+        trame_checker_data::value!([artifact.name, artifact.bytes, artifact.sha256]);
     cases.push(value);
     for (index, key) in [(0, "exclusion"), (5, "artifact")] {
         let mut value = original.clone();
@@ -399,19 +402,20 @@ fn metadata_requires_objects_and_explicit_nullable_fields() {
     }
     for value in cases {
         assert!(
-            transport::parse_bindings(&serde_json::to_vec(&value).unwrap()).is_err(),
-            "accepted non-object or missing-null metadata: {value}"
+            transport::parse_bindings(&trame_checker_data::to_vec(&value).unwrap()).is_err(),
+            "accepted non-object or missing-null metadata: {value:?}"
         );
     }
-    let mut whitespace = b" \n\t".to_vec();
-    whitespace.extend(serde_json::to_vec_pretty(&b).unwrap());
+    let mut whitespace = trame_checker_data::to_vec(&b).unwrap();
+    whitespace.splice(3..3, b" \n\t".iter().copied());
+    whitespace.extend(b" \r\n");
     assert!(transport::parse_bindings(&whitespace).is_ok());
 }
 
 #[test]
 fn metadata_validates_every_reference_before_subject_resolution() {
     let (b, _) = inputs();
-    let original = serde_json::to_value(&b).unwrap();
+    let original = trame_checker_data::to_value(&b).unwrap();
     for pointer in [
         "/contract",
         "/independent",
@@ -419,18 +423,24 @@ fn metadata_validates_every_reference_before_subject_resolution() {
         "/stages/4/artifact",
     ] {
         for (field, invalid_value) in [
-            ("name", serde_json::json!("../outside")),
-            ("name", serde_json::json!("other-role")),
-            ("bytes", serde_json::json!(2147483648u64)),
-            ("sha256", serde_json::json!("A".repeat(64))),
-            ("sha256", serde_json::json!("g".repeat(64))),
-            ("sha256", serde_json::json!("a".repeat(63))),
-            ("sha256", serde_json::json!("a".repeat(65))),
+            ("name", trame_checker_data::value!("../outside")),
+            ("name", trame_checker_data::value!("other-role")),
+            ("bytes", trame_checker_data::value!(2147483648u64)),
+            ("sha256", trame_checker_data::value!("A".repeat(64))),
+            ("sha256", trame_checker_data::value!("g".repeat(64))),
+            ("sha256", trame_checker_data::value!("a".repeat(63))),
+            ("sha256", trame_checker_data::value!("a".repeat(65))),
         ] {
             let mut value = original.clone();
-            value.pointer_mut(pointer).unwrap()[field] = invalid_value;
+            let reference = match pointer {
+                "/contract" => &mut value["contract"],
+                "/independent" => &mut value["independent"],
+                "/stages/0/artifact" => &mut value["stages"][0]["artifact"],
+                _ => &mut value["stages"][4]["artifact"],
+            };
+            reference[field] = invalid_value;
             assert!(
-                transport::parse_bindings(&serde_json::to_vec(&value).unwrap()).is_err(),
+                transport::parse_bindings(&trame_checker_data::to_vec(&value).unwrap()).is_err(),
                 "invalid {pointer}/{field} accepted"
             );
         }
@@ -438,12 +448,12 @@ fn metadata_validates_every_reference_before_subject_resolution() {
     for run in ["", "Upper", ".hidden", "a/b", &"a".repeat(97)] {
         let mut value = original.clone();
         value["run"] = run.into();
-        assert!(transport::parse_bindings(&serde_json::to_vec(&value).unwrap()).is_err());
+        assert!(transport::parse_bindings(&trame_checker_data::to_vec(&value).unwrap()).is_err());
     }
     for count in [0, 2147483647] {
         let mut value = original.clone();
         value["contract"]["bytes"] = count.into();
-        assert!(transport::parse_bindings(&serde_json::to_vec(&value).unwrap()).is_ok());
+        assert!(transport::parse_bindings(&trame_checker_data::to_vec(&value).unwrap()).is_ok());
     }
 }
 
@@ -452,9 +462,9 @@ fn metadata_omitted_mandatory_null_is_not_explicit_null() {
     let (b, _) = inputs();
     let mut omissions = Vec::new();
     for (index, key) in [(0, "exclusion"), (5, "artifact")] {
-        let mut value = serde_json::to_value(&b).unwrap();
+        let mut value = trame_checker_data::to_value(&b).unwrap();
         value["stages"][index].as_object_mut().unwrap().remove(key);
-        if transport::parse_bindings(&serde_json::to_vec(&value).unwrap()).is_ok() {
+        if transport::parse_bindings(&trame_checker_data::to_vec(&value).unwrap()).is_ok() {
             omissions.push((index, key));
         }
     }
@@ -467,26 +477,14 @@ fn metadata_omitted_mandatory_null_is_not_explicit_null() {
 #[test]
 fn metadata_duplicate_keys_are_rejected_before_shape_normalization() {
     let (b, _) = inputs();
-    let valid = serde_json::to_string(&b).unwrap();
+    let valid = trame_checker_data::to_string(&b).unwrap();
     let cases = [
-        valid.replacen('{', r#"{"\u0066ormat":"trame.inventory-inputs/1","#, 1),
-        valid.replacen(
-            r#""contract":{"#,
-            r#""contract":{"\u006eame":"contract","#,
-            1,
-        ),
-        valid.replacen(
-            r#""independent":{"#,
-            r#""independent":{"\u006eame":"independent","#,
-            1,
-        ),
-        valid.replacen(r#""stages":[{"#, r#""stages":[{"\u006eame":"source","#, 1),
-        valid.replacen(r#""artifact":{"#, r#""artifact":{"\u006eame":"source","#, 1),
-        valid.replacen(
-            r#""name":"circuit","artifact":null"#,
-            r#""name":"circuit","artifact":null,"\u0061rtifact":null"#,
-            1,
-        ),
+        valid.replacen('(', r"('\u{66}ormat' trame.inventory-inputs/1 ", 1),
+        valid.replacen("contract (", r"contract ('\u{6e}ame' contract ", 1),
+        valid.replacen("independent (", r"independent ('\u{6e}ame' independent ", 1),
+        valid.replacen("stages [(", r"stages [('\u{6e}ame' source ", 1),
+        valid.replacen("artifact (", r"artifact ('\u{6e}ame' source ", 1),
+        valid.replace("artifact ~", r"artifact ~ '\u{61}rtifact' ~"),
     ];
     for raw in cases {
         assert_ne!(raw, valid);
@@ -495,4 +493,88 @@ fn metadata_duplicate_keys_are_rejected_before_shape_normalization() {
             "transport.bindings"
         );
     }
+}
+
+#[test]
+fn compact_only_subjects_bind_exact_new_bytes() {
+    let (b, raw) = inputs();
+    let legacy = [
+        include_bytes!("../../../design/examples/split/contract.json").as_slice(),
+        include_bytes!("../../../design/examples/exchange/independent.json").as_slice(),
+        include_bytes!("../../../design/examples/split/split.trame").as_slice(),
+    ];
+    for i in 0..6 {
+        let mut bad = raw.clone();
+        bad[i] = legacy[i.min(2)].to_vec();
+        let mut bound = b.clone();
+        if i == 0 {
+            bound.contract = Artifact::of("contract", &bad[i]).unwrap();
+        } else if i == 1 {
+            bound.independent = Artifact::of("independent", &bad[i]).unwrap();
+        } else {
+            bound.stages[i - 2].artifact = Some(Artifact::of(STAGES[i - 2], &bad[i]).unwrap());
+        }
+        assert!(verify(&bound, &bad).is_err(), "legacy subject {i}");
+    }
+    let mut alternate = raw.clone();
+    alternate[2] = std::str::from_utf8(SOURCE)
+        .unwrap()
+        .replace("mov 4 0", "  mov\t4 0  ")
+        .into_bytes();
+    assert_eq!(
+        verify(&b, &alternate).err().unwrap().code,
+        "binding.mismatch"
+    );
+    let mut rebound = b.clone();
+    rebound.stages[0].artifact = Some(Artifact::of("source", &alternate[2]).unwrap());
+    let result = verify(&rebound, &alternate).unwrap();
+    assert_eq!(result.subjects()[0].bytes(), alternate[2]);
+    let bytes = transport::output_compact(&result).unwrap();
+    assert!(bytes.starts_with(b"!1 ("));
+    assert!(!bytes.ends_with(b"\n"));
+    let value: trame_checker_data::Value = trame_checker_data::from_slice(&bytes).unwrap();
+    assert_eq!(trame_checker_data::to_vec(&value).unwrap(), bytes);
+}
+
+#[test]
+fn compact_metadata_syntax_and_limits_are_strict() {
+    for raw in [
+        br#"{"format":"trame.inventory-inputs/1"}"#.as_slice(),
+        b"!2 ()",
+        b"!1 () ()",
+        b"!1 (a 1,a 2)",
+        b"!1 (a 1 a 2)",
+        b"!1 (a 18446744073709551616)",
+        br"!1 (a '\u{d800}')",
+        br"!1 (a '\u{110000}')",
+        br"!1 (a '\x00')",
+        b"!1 (a \xff)",
+        b"\xef\xbb\xbf!1 ()",
+        b" !1 ()",
+        b"!u1\nret 0 0 0\n",
+    ] {
+        assert!(transport::parse_bindings(raw).is_err(), "{raw:?}");
+    }
+    let deep = format!("!1 {}0{}", "[".repeat(129), "]".repeat(129));
+    assert!(transport::parse_bindings(deep.as_bytes()).is_err());
+    let huge = vec![b' '; transport::MAX_RECORD + 1];
+    assert_eq!(
+        transport::parse_bindings(&huge).unwrap_err().status,
+        Status::Unresolved
+    );
+    let (b, raw) = inputs();
+    let mut frame = Vec::new();
+    transport::write_frame(&mut frame, &b, &raw).unwrap();
+    let n = u32::from_le_bytes(frame[8..12].try_into().unwrap()) as usize;
+    assert_eq!(&frame[12..15], b"!1 ");
+    let mut legacy = b"TRINV1\0\0".to_vec();
+    legacy.extend(2u32.to_le_bytes());
+    legacy.extend(b"{}");
+    legacy.extend_from_slice(&frame[12 + n..]);
+    assert_eq!(
+        transport::read_frame(&mut legacy.as_slice())
+            .unwrap_err()
+            .code,
+        "transport.bindings"
+    );
 }

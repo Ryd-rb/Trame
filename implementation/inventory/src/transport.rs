@@ -9,22 +9,10 @@ pub fn parse_bindings(raw: &[u8]) -> Result<Bindings> {
     if raw.len() > MAX_RECORD {
         return Err(pending("transport.size", "binding record exceeds 4 MiB"));
     }
-    let b: Bindings =
-        serde_json::from_slice(raw).map_err(|e| failure("transport.bindings", e.to_string()))?;
-    // Decode typed records first: converting to Value first would discard
-    // duplicate keys, including escaped duplicates in nested Artifact records.
-    // Derived structs also accept positional sequences and default absent
-    // Option fields; neither is part of this closed object transport.
-    let original: serde_json::Value =
-        serde_json::from_slice(raw).map_err(|e| failure("transport.bindings", e.to_string()))?;
-    let typed =
-        serde_json::to_value(&b).map_err(|e| failure("transport.serialize", e.to_string()))?;
-    if original != typed {
-        return Err(failure(
-            "transport.shape",
-            "metadata requires objects with every field present, including explicit nulls",
-        ));
-    }
+    // Independent compact parsing rejects duplicate decoded keys before typed
+    // conversion. Closed decoding rejects positional records and omitted nulls.
+    let b: Bindings = trame_checker_data::closed(raw, MAX_RECORD)
+        .map_err(|e| failure("transport.bindings", e.to_string()))?;
     b.validate()?;
     Ok(b)
 }
@@ -65,8 +53,8 @@ pub fn read_frame(r: &mut impl Read) -> Result<(Bindings, [Vec<u8>; 7])> {
     Ok((bindings, raw))
 }
 pub fn write_frame(w: &mut impl Write, bindings: &Bindings, raw: &[Vec<u8>; 7]) -> Result<()> {
-    let metadata =
-        serde_json::to_vec(bindings).map_err(|e| failure("transport.serialize", e.to_string()))?;
+    let metadata = trame_checker_data::to_vec(bindings)
+        .map_err(|e| failure("transport.serialize", e.to_string()))?;
     let write = |w: &mut dyn Write, b: &[u8]| {
         w.write_all(b)
             .map_err(|e| failure("transport.write", e.to_string()))
@@ -90,8 +78,8 @@ pub struct Output<'a> {
     pub stages: &'a [crate::StageResult],
     pub evidence: &'a [crate::StageEvidence],
 }
-pub fn output_json(v: &crate::Verified) -> Result<Vec<u8>> {
-    serde_json::to_vec(&Output {
+pub fn output_compact(v: &crate::Verified) -> Result<Vec<u8>> {
+    trame_checker_data::to_vec(&Output {
         format: "trame.inventory-result/1",
         status: "checked",
         run: &v.bindings().run,

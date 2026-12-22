@@ -23,7 +23,7 @@ fn run() -> std::result::Result<Vec<u8>, Finding> {
         ));
     };
     let checked = inv::verify(&bindings, &raw)?;
-    let output = inv::transport::output_json(&checked)?;
+    let output = inv::transport::output_compact(&checked)?;
     // All verification finishes before any output directory is created. The caller
     // supplies a protected private parent. Never overwrite an existing destination.
     let out = Path::new(&out);
@@ -41,7 +41,7 @@ fn run() -> std::result::Result<Vec<u8>, Finding> {
     let mut file = std::fs::OpenOptions::new()
         .write(true)
         .create_new(true)
-        .open(out.join("stage-results.json"))
+        .open(out.join("stage-results.trc"))
         .map_err(io)?;
     file.write_all(&output).map_err(io)?;
     file.sync_all().map_err(io)?;
@@ -62,7 +62,7 @@ fn main() {
             } else {
                 4
             };
-            let bytes=serde_json::to_vec(&serde_json::json!({"format":"trame.inventory-result/1","status":if f.status==Status::Unresolved{"unresolved"}else{"reject"},"diagnostics":[f],"stages":[]})).expect("serialize diagnostic");
+            let bytes=trame_checker_data::to_vec(&trame_checker_data::value!({"format":"trame.inventory-result/1","status":if f.status==Status::Unresolved{"unresolved"}else{"reject"},"diagnostics":[f],"stages":[]})).expect("serialize diagnostic");
             let _ = std::io::stdout().lock().write_all(&bytes);
             std::process::exit(code)
         }
