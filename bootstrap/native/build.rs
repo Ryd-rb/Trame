@@ -21,7 +21,7 @@ fn main() {
     let encoder = Bootstrap::installed().expect("installed encoder");
     let (module, signatures) = encoder.linked();
     lower::module(&mut generated, "encoder", module, signatures);
-    let (grammar, types) = trame_bootstrap::record_frontend().expect("installed compact frontend");
+    let (grammar, types) = trame_bootstrap::module_frontend().expect("installed compact frontend");
     generated.push_str("mod sealed { use super::*;\n");
     lower::module(&mut generated, "grammar", &grammar, &types);
     generated.push_str("}\n");

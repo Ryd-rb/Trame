@@ -18,6 +18,7 @@ const STEP_LIMIT: u64 = 250_000;
 
 pub const LEX: &[u8] = include_bytes!("../../../../../../stdlib/bytes/lex.trame");
 pub const DECODE: &[u8] = include_bytes!("../../../../../../stdlib/bytes/decode.trame");
+pub const SYMBOLS: &[u8] = include_bytes!("../symbols.trame");
 pub const LAYOUT: &[u8] = include_bytes!("../layout.trame");
 
 fn registry() -> Contracts {
@@ -201,6 +202,57 @@ pub fn record_frontend() -> Result<(Module, Contracts)> {
     Ok((keys, contracts))
 }
 
+/// Link the declaration indexer to the closed, validated record reader.
+/// The guest recognizes names and signature syntax. No host callback
+/// resolves or supplies missing contracts for the input module.
+pub fn module_frontend() -> Result<(Module, Contracts)> {
+    let (reader, mut contracts) = record_frontend()?;
+    contracts.extend(signatures(&[
+        ("tag_char", "u32 bool", "bool"),
+        ("punctuation", "ptr u64 u64 u8", "bool u64"),
+        ("text_span", "ptr u64 u64", "bool u64 u64 u64"),
+        ("identifier", "ptr u64 u64", "bool u128 u64 u64 u64"),
+        ("after_list", "ptr u64 u64", "bool u64"),
+        ("int_tag", "u128", "bool"),
+        ("primitive", "u128", "bool"),
+        ("types", "ptr u64 u64", "bool u64"),
+        ("hex_bytes", "ptr u64 u64", "bool u64"),
+        ("span", "u64 u64", "u64"),
+        ("root_fields", "ptr u64", "u8 u64 u64 u64 u64"),
+        ("decl_body", "ptr u64 u64 u64", "u8 u64"),
+        ("decl_header", "ptr u64 u64", "u8 u64 u64 u64 u64 u64"),
+        ("store_entry", "ptr u64 u64 u64 u64 u64", ""),
+        ("index_decls", "ptr u64 ptr u64 u64 u64 u64", "u8 u64"),
+        ("check_headers", "ptr u64 ptr u64", "u8 u64"),
+    ]));
+    let mut index = Module::decode(SYMBOLS)?;
+    if index.name != "ModuleIndex" || index.entry != "check_headers" {
+        return Err(Error("frontend.module".into()));
+    }
+    index.validate(&contracts)?;
+    let mut declarations = reader.decls;
+    import_functions(
+        &index,
+        &[
+            "check_record",
+            "next_token",
+            "content",
+            "key_scalar",
+            "key_equal",
+            "remember",
+            "get_word",
+            "set_word",
+        ],
+        &mut declarations,
+    )?;
+    if declarations.len() != contracts.len() {
+        return Err(Error("frontend.closure".into()));
+    }
+    index.decls = declarations;
+    index.validate(&contracts)?;
+    Ok((index, contracts))
+}
+
 fn link(compiler: &[u8], scanner: &[u8]) -> Result<(Module, Contracts)> {
     let contracts = registry();
     let mut m = Module::decode(compiler)?;
@@ -372,13 +424,28 @@ impl Bootstrap {
 /// Word capacity is measured in u64s. The returned status is grammatical
 /// only. Module decoding, type checking and proof are separate gates.
 pub fn record_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
+    run_reader(record_frontend, source, words, budget)
+}
+
+/// Run the Trame declaration and type-list reader. An index is valid
+/// only on status zero. Full validation still requires the source model.
+pub fn header_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
+    run_reader(module_frontend, source, words, budget)
+}
+
+fn run_reader(
+    link: fn() -> Result<(Module, Contracts)>,
+    source: &[u8],
+    words: usize,
+    budget: u64,
+) -> Result<Machine> {
     if source.len() > INTERPRETER_LIMIT
         || words > 2 * INTERPRETER_LIMIT + 129
         || budget > STEP_LIMIT
     {
         return Err(Error("unresolved.interpreter-budget".into()));
     }
-    let (module, contracts) = record_frontend()?;
+    let (module, contracts) = link()?;
     let n = source.len() as u64;
     let size = words * 8;
     let ptr = |allocation| {

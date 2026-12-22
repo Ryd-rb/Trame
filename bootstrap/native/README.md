@@ -50,3 +50,11 @@ decoding helpers stay private. A grammar result grants no typed or executable
 status. The tests compare the reference machine's entire event trace for
 accepted, malformed and short-scratch inputs. They also parse the frontend,
 encoder and library modules with both implementations.
+
+`scan_headers::<TRACE>` uses the same grants and fuel policy to build a
+[declaration index](../../progress/provisional/self-host/encoder-01/work/INTERFACE.md#declaration-index).
+The generated Trame code checks names, function signature syntax and entry
+resolution. A successful result returns the declaration count and leaves
+source offsets in caller-owned scratch. Only use them with the same source.
+Every installed module is also decoded separately by the Rust bootstrap.
+Full body validation and contract resolution remain mandatory.

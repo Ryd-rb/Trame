@@ -94,3 +94,51 @@ The host discards scratch after each call. A machine fault or exhausted
 step budget supplies no decision. The entry validates source *syntax*.
 It does not build the typed instruction graph, resolve procedure contracts,
 prove a program or authorize execution. Those remain distinct checks.
+
+## Declaration index
+
+[symbols.trame](symbols.trame) exports `check_headers(src, len, scratch, words)`.
+It first calls `check_record` with the same grants and capacity contract.
+It recognizes exactly three root fields in any order, checks decoded
+identifiers and resolves the entry to a defined function. A single table
+covers functions, imports and statics. It requires exact name equality even
+on hash collisions. Packed short tags are restricted to ASCII identifiers.
+A seventeenth character disables the short comparison. Longer names remain
+valid and retain their complete spelling.
+
+The signature reader walks nested type lists iteratively. It checks all ten
+integer widths and signs, Boolean, pointer, cell, ticket, task, transmit and
+receive syntax. The pass also checks import kinds and contract names,
+requires nonempty function bodies, and checks static data spelling.
+Compound layout and block contents are deferred. The type checker must
+still validate their contents, sizes, initializers, signatures and effects.
+The [tests](tests/headers.rs) include inputs that pass this index and fail
+the next stage.
+
+| Status | Meaning of the value |
+|---:|---|
+| 0 | Number of indexed declarations |
+| 2–18 | Same failure or capacity query as the compact reader |
+| 19 | Unknown, missing or malformed module field |
+| 20 | Malformed identifier |
+| 21 | Duplicate declaration name across any two declaration kinds |
+| 22 | Bad declaration tag, shape, import kind or static spelling |
+| 23 | Entry does not name a defined function |
+| 24 | Malformed input or output type list |
+
+Codes 19–24 return a zero-based byte cursor in the failed field. Discard
+scratch on every unsuccessful result or fault. On success the private
+index is valid only with the original immutable bytes and the same loan.
+Read five little-endian 64-bit words at offsets 0 through 4 for the name
+span, entry span, zero-based entry ordinal, first declaration word and
+declaration count. Each span packs its start in the low 32 bits and its
+exclusive end in the high 32 bits. Name spans omit quotes and retain
+escapes. Decode them before comparing.
+
+Declarations occupy four words each, in source order. The first is 1 for
+a function, 2 for an import and 3 for a static. Then come the name span,
+the offset of the opening bracket and the offset just after the closing
+bracket. With N serialized values, the reader reuses the first 128 words,
+then N + 1 hash slots, leaving N words for declarations. Even a minimal
+declaration includes its list and four values. An explicit capacity check
+precedes each write. No internal allocation is required.

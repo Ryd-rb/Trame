@@ -301,12 +301,79 @@ fn compare_syntax(s: &[u8]) {
     assert!(!matches!(actual.status, 15 | 18));
     assert_eq!(scratch.last(), Some(&0xc3));
 }
+fn compare_headers(src: &[u8]) {
+    use trame_systems_ir_provisional::{Module, ir::Decl};
+    let module = Module::decode(src).unwrap();
+    let mut scratch = vec![0xc3; 8 * (129 + 2 * src.len()) + 1];
+    let actual = scan_headers::<false>(src, &mut scratch, 400_000_000).unwrap();
+    assert_eq!(actual.status, 0, "{} at {}", module.name, actual.value);
+    assert_eq!(actual.value as usize, module.decls.len());
+    assert_eq!(scratch.last(), Some(&0xc3));
+    let packed = |i: usize| u64::from_le_bytes(scratch[8 * i..8 * i + 8].try_into().unwrap());
+    let word = |i| usize::try_from(packed(i)).unwrap();
+    let text = |i: usize| {
+        let w = packed(i);
+        std::str::from_utf8(&src[w as u32 as usize..(w >> 32) as usize]).unwrap()
+    };
+    assert_eq!(text(0), module.name);
+    assert_eq!(text(1), module.entry);
+    assert_eq!(word(4), module.decls.len());
+    let mut last = 0;
+    for (i, d) in module.decls.iter().enumerate() {
+        let k = word(3) + 4 * i;
+        let (kind, id) = match d {
+            Decl::Function(f) => (1, &f.name),
+            Decl::Import(name, ..) => (2, name),
+            Decl::Static(name, ..) => (3, name),
+        };
+        assert_eq!(word(k), kind);
+        assert_eq!(text(k + 1), id);
+        assert_eq!(i == word(2), id == &module.entry);
+        let (a, b) = (word(k + 2), word(k + 3));
+        assert!(last <= a && a < b);
+        assert_eq!((src[a], src[b - 1]), (b'[', b']'));
+        last = b;
+    }
+}
+
+#[test]
+fn header_reader_agrees_on_the_full_trace_and_discarded_scratch() {
+    for s in [
+        &b"!s1 (name m entry '\\u{66}' decls [[fn f [[task [u32 [rx []]]]] [] c [[b [] [] [r ret []]]]]])"[..],
+        b"!s1 (name m entry f decls [[import f procedure C] [fn f [] [] c [[b [] [] [r ret []]]]]])",
+        b"!s1 (name m entry f decls [[fn f [[cell bool]] [] c [[b [] [] [r ret []]]]]])",
+        b"!s1 (name m entry f decls [[static f u8 '00']])",
+        b"!s1 (name m name M)",
+        b"!s1 (name m entry f decls [[fn f [] [] c []]])",
+        b"!s1 (name m entry f decls [)",
+    ]{
+        for words in [0,256] {
+            let model=trame_bootstrap::header_model(s,words,250_000).unwrap();
+            let out=model.result(0).unwrap();
+            let mut work=vec![0xa5;words*8];
+            let checked=scan_headers::<true>(s,&mut work,250_000).unwrap();
+            assert_eq!((u64::from(checked.status),checked.value),(scalar(&out[0]),scalar(&out[1])));
+            compare_trace(checked.ticks,&checked.trace,&model);
+            assert_eq!(work,&model.allocation(2).unwrap().bytes()[..words*8]);
+            let mut untraced=vec![0xa5;words*8];
+            let direct=scan_headers::<false>(s,&mut untraced,checked.ticks).unwrap();
+            assert_eq!((direct.ticks,direct.status,direct.value),(checked.ticks,checked.status,checked.value));
+            assert_eq!(untraced,work);
+            assert!(direct.trace.is_empty());
+            for cut in [0,1,checked.ticks/2,checked.ticks-1]{
+                assert!(matches!(scan_headers::<false>(s,&mut untraced,cut), Err(Fault::Limit)));
+            }
+        }
+    }
+}
+
 #[test]
 fn compact_frontend_reads_its_own_sources_and_libraries() {
-    use trame_bootstrap::{COMPILER, DECODE, KEYS, LAYOUT, LEX, SCANNER};
-    for src in [COMPILER, SCANNER, LEX, DECODE, LAYOUT, KEYS] {
+    use trame_bootstrap::{COMPILER, DECODE, KEYS, LAYOUT, LEX, SCANNER, SYMBOLS};
+    for src in [COMPILER, SCANNER, LEX, DECODE, LAYOUT, KEYS, SYMBOLS] {
         assert!(trame_wire::compact::parse(src).is_ok());
         compare_syntax(src);
+        compare_headers(src);
     }
     for area in [
         "numbers",
@@ -332,6 +399,7 @@ fn compact_frontend_reads_its_own_sources_and_libraries() {
             let src = std::fs::read(entry.path()).unwrap();
             assert!(trame_wire::compact::parse(&src).is_ok());
             compare_syntax(&src);
+            compare_headers(&src);
             count += 1;
         }
         assert!(count > 0);

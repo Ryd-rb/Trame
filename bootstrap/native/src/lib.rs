@@ -154,7 +154,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     #[inline]
     pub fn new(regions: &'a mut [Region<'b>], limit: u64) -> Result<Self, Fault> {
         let run = RUN
-            .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
+            .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
             .map_err(|_| Fault::Identity)?;
         Ok(Self {
             words: !TRACE && regions.iter().all(Region::unrestricted_words),
@@ -313,7 +313,8 @@ fn bits<const N: usize>(bytes: [u8; N]) -> u128 {
 include!(concat!(env!("OUT_DIR"), "/installed.rs"));
 
 #[cfg(trame_installed_frontend)]
-/// Grammatical result only. Zero reports the number of serialized values.
+/// Grammatical result only. Zero reports the number of serialized values
+/// for `scan_record`, or declarations for `scan_headers`.
 /// Code 15 reports the required scratch capacity in u64 words. Other codes
 /// report source failures. An exhausted machine supplies no parse decision.
 #[derive(Debug)]
@@ -331,6 +332,27 @@ pub fn scan_record<const TRACE: bool>(
     scratch: &mut [u8],
     budget: u64,
 ) -> Result<RecordScan, Fault> {
+    scan_compact::<TRACE, false>(input, scratch, budget)
+}
+
+#[cfg(trame_installed_frontend)]
+/// Validate compact syntax and build a private top-level declaration index.
+/// Only status zero publishes the index. Its byte offsets belong to this
+/// exact source. No layout, type, body or permission proof is implied.
+pub fn scan_headers<const TRACE: bool>(
+    input: &[u8],
+    scratch: &mut [u8],
+    budget: u64,
+) -> Result<RecordScan, Fault> {
+    scan_compact::<TRACE, true>(input, scratch, budget)
+}
+
+#[cfg(trame_installed_frontend)]
+fn scan_compact<const TRACE: bool, const INDEX: bool>(
+    input: &[u8],
+    scratch: &mut [u8],
+    budget: u64,
+) -> Result<RecordScan, Fault> {
     let n = input.len() as u64;
     let words = (scratch.len() / 8) as u64;
     let mut pad = [0; 8];
@@ -342,7 +364,11 @@ pub fn scan_record<const TRACE: bool>(
     let mut regions = [input, table];
     let mut vm = Machine::<TRACE>::new(&mut regions, budget)?;
     let (source, work) = (vm.base(0)?, vm.base(1)?);
-    let (status, value) = sealed::grammar::v_check_record(&mut vm, source, n, work, words)?;
+    let (status, value) = if INDEX {
+        sealed::grammar::v_check_headers(&mut vm, source, n, work, words)?
+    } else {
+        sealed::grammar::v_check_record(&mut vm, source, n, work, words)?
+    };
     Ok(RecordScan {
         status,
         value,
