@@ -1,11 +1,11 @@
-use serde_json::{Value, json};
 use trame_synthesis::*;
+use trame_wire::compact::{self, Value, value};
 use trame_wire::{Kind, ParsedRecord, parse_record};
 fn contract(outputs: Value, ticks: u8) -> ParsedRecord {
-    parse_record(Kind::Contract,&serde_json::to_vec(&json!({"format":"um.contract/1","profile":"UM16","revision":1,"objective":"synthetic","input":"u16","outputs":outputs,"maxTicks":ticks,"effects":[]})).unwrap()).unwrap()
+    parse_record(Kind::Contract,&compact::to_vec(&value!({"format":"um.contract/1","profile":"UM16","revision":1,"objective":"synthetic","input":"u16","outputs":outputs,"maxTicks":ticks,"effects":[]})).unwrap()).unwrap()
 }
 fn piece(predicate: Value, yes: [Value; 3], no: [Value; 3]) -> Value {
-    json!([
+    value!([
         ["if", predicate, yes[0], no[0]],
         ["if", predicate, yes[1], no[1]],
         ["if", predicate, yes[2], no[2]]
@@ -15,9 +15,9 @@ fn piece(predicate: Value, yes: [Value; 3], no: [Value; 3]) -> Value {
 fn novel_piecewise_full_domain_and_dominance() {
     let c = contract(
         piece(
-            json!(["le", "k", 701]),
-            [json!(["sub", 701, "k"]), json!("k"), json!(9)],
-            [json!("k"), json!(0), json!(23)],
+            value!(["le", "k", 701]),
+            [value!(["sub", 701, "k"]), value!("k"), value!(9)],
+            [value!("k"), value!(0), value!(23)],
         ),
         64,
     );
@@ -52,9 +52,13 @@ fn novel_piecewise_full_domain_and_dominance() {
 fn normative_square_and_singleton_equality() {
     let c = contract(
         piece(
-            json!(["lt", "k", 256]),
-            [json!(["mul", "k", "k"]), json!(["sub", 255, "k"]), json!(0)],
-            [json!(65535), json!(0), json!(1)],
+            value!(["lt", "k", 256]),
+            [
+                value!(["mul", "k", "k"]),
+                value!(["sub", 255, "k"]),
+                value!(0),
+            ],
+            [value!(65535), value!(0), value!(1)],
         ),
         64,
     );
@@ -62,9 +66,9 @@ fn normative_square_and_singleton_equality() {
     assert!(a.coverage().paths.values().any(|h| h.count == 256));
     let c = contract(
         piece(
-            json!(["eq", "k", 40017]),
-            [json!(5), json!("k"), json!(11)],
-            [json!(13), json!("k"), json!(17)],
+            value!(["eq", "k", 40017]),
+            [value!(5), value!("k"), value!(11)],
+            [value!(13), value!("k"), value!(17)],
         ),
         64,
     );
@@ -80,9 +84,9 @@ fn normative_square_and_singleton_equality() {
 fn a71_has_exact_failing_observable_not_branch_count() {
     let c = contract(
         piece(
-            json!(["lt", ["add", "k", 1], 2]),
-            [json!(91), json!(0), json!(0)],
-            [json!(17), json!(0), json!(0)],
+            value!(["lt", ["add", "k", 1], 2]),
+            [value!(91), value!(0), value!(0)],
+            [value!(17), value!(0), value!(0)],
         ),
         64,
     );
@@ -105,19 +109,19 @@ fn a71_has_exact_failing_observable_not_branch_count() {
 
 #[test]
 fn maximum_register_pool_is_reused_only_across_exclusive_arms() {
-    let mut yes = json!("k");
-    let mut no = json!("k");
+    let mut yes = value!("k");
+    let mut no = value!("k");
     for n in 1..=4 {
-        yes = json!(["sub", ["add", yes, n], n]);
+        yes = value!(["sub", ["add", yes, n], n]);
     }
     for n in 5..=8 {
-        no = json!(["sub", ["add", no, n], n]);
+        no = value!(["sub", ["add", no, n], n]);
     }
     let c = contract(
         piece(
-            json!(["lt", "k", 1000]),
-            [yes, json!(0), json!(0)],
-            [no, json!(0), json!(0)],
+            value!(["lt", "k", 1000]),
+            [yes, value!(0), value!(0)],
+            [no, value!(0), value!(0)],
         ),
         64,
     );
@@ -127,54 +131,57 @@ fn maximum_register_pool_is_reused_only_across_exclusive_arms() {
 }
 #[test]
 fn wide_and_negative_cancellation_cse_and_zero() {
-    let term = json!(["sub", ["add", "k", 65535], 65535]);
-    let c = contract(json!([term, term, ["add", ["sub", 0, "k"], "k"]]), 64);
+    let term = value!(["sub", ["add", "k", 65535], 65535]);
+    let c = contract(value!([term, term, ["add", ["sub", 0, "k"], "k"]]), 64);
     let a = synthesize(&c, &[]).unwrap();
     let vm = trame_vm::Program::from_source(a.source()).unwrap();
     assert_eq!(vm.run(65535).result, [65535, 65535, 0]);
     assert!(vm.instructions().len() < 12);
-    let zero = synthesize(&contract(json!([0, 0, 0]), 1), &[]).unwrap();
+    let zero = synthesize(&contract(value!([0, 0, 0]), 1), &[]).unwrap();
     assert_eq!(zero.coverage().max_ticks, 1);
 }
 #[test]
 fn dead_arm_requires_fresh_verified_repair() {
     let c = contract(
         piece(
-            json!(["lt", "k", 0]),
-            [json!(5), json!(6), json!(7)],
-            [json!("k"), json!(0), json!(1)],
+            value!(["lt", "k", 0]),
+            [value!(5), value!(6), value!(7)],
+            [value!("k"), value!(0), value!(1)],
         ),
         64,
     );
     let failure = synthesize(&c, &[]).unwrap_err();
     assert_eq!(failure.code, "coverage.dead");
-    let repair = serde_json::to_vec(
-        &json!({"format":"um.program/1","profile":"UM16","code":[["const",1,1],["ret",0,15,1]]}),
+    let repair = compact::to_vec(
+        &value!({"format":"um.program/1","profile":"UM16","code":[["const",1,1],["ret",0,15,1]]}),
     )
     .unwrap();
     let passed = preflight(&c, &repair, &[]).unwrap();
     assert_eq!(passed.coverage().paths.len(), 1);
     assert_eq!(passed.contract(), &c.artifact("contract").unwrap());
-    let mut broken: Value = serde_json::from_slice(&repair).unwrap();
-    broken["code"][0][2] = json!(2);
-    assert!(preflight(&c, &serde_json::to_vec(&broken).unwrap(), &[]).is_err());
+    let mut broken: Value = parse_record(Kind::Program, &repair)
+        .unwrap()
+        .value()
+        .clone();
+    broken["code"][0][2] = value!(2);
+    assert!(preflight(&c, &compact::to_vec(&broken).unwrap(), &[]).is_err());
 }
 #[test]
 fn limits_ticks_unsupported_and_regression_integrity() {
-    let mut sum = json!("k");
+    let mut sum = value!("k");
     for n in 1..=15 {
-        sum = json!(["sub", ["add", sum, n], n]);
+        sum = value!(["sub", ["add", sum, n], n]);
     }
-    let c = contract(json!([sum, 0, 0]), 64);
+    let c = contract(value!([sum, 0, 0]), 64);
     assert_eq!(synthesize(&c, &[]).unwrap_err().code, "synthesis.resources");
-    let c = contract(json!(["k", 1, 2]), 1);
+    let c = contract(value!(["k", 1, 2]), 1);
     assert_eq!(synthesize(&c, &[]).unwrap_err().code, "ticks.exceeded");
-    let c = contract(json!([["if", ["eq", "k", 0], 0, 1], 0, 0]), 64);
+    let c = contract(value!([["if", ["eq", "k", 0], 0, 1], 0, 0]), 64);
     assert_eq!(
         synthesize(&c, &[]).unwrap_err().code,
         "synthesis.unsupported"
     );
-    let c = contract(json!(["k", 0, 0]), 64);
+    let c = contract(value!(["k", 0, 0]), 64);
     let control = Regression {
         input: 65535,
         expected: [0, 0, 0],
@@ -182,20 +189,20 @@ fn limits_ticks_unsupported_and_regression_integrity() {
     let f = synthesize(&c, &[control]).unwrap_err();
     assert_eq!(f.code, "regression.contract");
     assert_eq!(f.input, Some(65535));
-    assert!(parse_regressions(br#"[{"input":0,"expected":[0,0,0],"waive":true}]"#).is_err());
-    assert!(parse_regressions(br#"[{"input":65536,"expected":[0,0,0]}]"#).is_err());
-    assert!(parse_regressions(br#"[{"input":0,"input":1,"expected":[0,0,0]}]"#).is_err());
+    assert!(parse_regressions(br#"!1 [(input 0 expected [0 0 0] waive +)]"#).is_err());
+    assert!(parse_regressions(br#"!1 [(input 65536 expected [0 0 0])]"#).is_err());
+    assert!(parse_regressions(br#"!1 [(input 0 input 1 expected [0 0 0])]"#).is_err());
 }
 #[test]
 fn candidate_preflight_checks_dead_words_and_equal_destination_labels() {
-    let c = contract(json!(["k", 0, 0]), 64);
+    let c = contract(value!(["k", 0, 0]), 64);
     for code in [
-        json!([["ret", 0, 15, 15], ["const", 16, 1]]),
-        json!([["br0", 15, 1], ["ret", 0, 15, 15]]),
-        json!([["jmp", 2], ["ret", 0, 15, 15], ["ret", 0, 15, 15]]),
+        value!([["ret", 0, 15, 15], ["const", 16, 1]]),
+        value!([["br0", 15, 1], ["ret", 0, 15, 15]]),
+        value!([["jmp", 2], ["ret", 0, 15, 15], ["ret", 0, 15, 15]]),
     ] {
         let source =
-            serde_json::to_vec(&json!({"format":"um.program/1","profile":"UM16","code":code}))
+            compact::to_vec(&value!({"format":"um.program/1","profile":"UM16","code":code}))
                 .unwrap();
         assert!(preflight(&c, &source, &[]).is_err());
     }
@@ -203,9 +210,9 @@ fn candidate_preflight_checks_dead_words_and_equal_destination_labels() {
 
 #[test]
 fn ordered_regressions_preserve_first_known_witness() {
-    let c = contract(json!(["k", 0, 0]), 64);
-    let source = serde_json::to_vec(
-        &json!({"format":"um.program/1","profile":"UM16","code":[["ret",15,15,15]]}),
+    let c = contract(value!(["k", 0, 0]), 64);
+    let source = compact::to_vec(
+        &value!({"format":"um.program/1","profile":"UM16","code":[["ret",15,15,15]]}),
     )
     .unwrap();
     let controls = [
@@ -222,4 +229,27 @@ fn ordered_regressions_preserve_first_known_witness() {
     assert_eq!(f.code, "regression.result");
     assert_eq!(f.input, Some(2));
     assert!(f.subject.is_some());
+}
+
+#[test]
+fn public_compact_vector_cross_check_has_no_live_authority() {
+    let contract = parse_record(
+        Kind::Contract,
+        include_bytes!("../../wire/vectors/contract.trc"),
+    )
+    .unwrap();
+    let source = include_bytes!("../../wire/vectors/split.trame");
+    let typed = parse_record(Kind::Program, source).unwrap();
+    assert!(matches!(typed.record(), trame_wire::Record::Program(_)));
+    let candidate = preflight(&contract, source, &[]).unwrap();
+    assert_eq!(candidate.source(), source);
+    let expected: Value =
+        compact::from_slice(include_bytes!("../../wire/vectors/expected.trc")).unwrap();
+    let hex = candidate
+        .binary()
+        .iter()
+        .map(|b| format!("{b:02x}"))
+        .collect::<String>();
+    assert_eq!(hex, expected["binaryHex"].as_str().unwrap());
+    assert_eq!(candidate.coverage().inputs, 65536);
 }

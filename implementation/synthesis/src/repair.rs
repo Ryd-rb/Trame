@@ -3,6 +3,7 @@
 //! predicates on their full domains, factors active expressions within each
 //! interval, and reuses a temporary only after its last read. A proposal is
 //! never sufficient by itself. Replay the frozen contract with preflight.
+use trame_wire::compact;
 use trame_wire::{Expr, Instruction as Op, ParsedRecord, Program, Record};
 
 type Result<T> = std::result::Result<T, &'static str>;
@@ -208,5 +209,5 @@ pub fn partition(record: &ParsedRecord) -> Result<Vec<u8>> {
         profile: "UM16".into(),
         code,
     };
-    serde_json::to_vec(&program).map_err(|_| "cannot serialize program")
+    compact::to_vec(&program).map_err(|_| "cannot serialize program")
 }

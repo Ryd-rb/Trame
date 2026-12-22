@@ -1,8 +1,8 @@
 //! Synthetic supervisor observations exercise accounting, not OS supervision.
-use serde_json::json;
 use trame_jobs::*;
 use trame_platform::{Broker, Mode, Role as StoreRole};
 use trame_synthesis::PromptBuilder;
+use trame_wire::compact::{self, value};
 fn art(name: &str, bytes: &[u8]) -> Artifact {
     Artifact::from_bytes(name, bytes).unwrap()
 }
@@ -19,8 +19,8 @@ impl ModelAdapter for Provider {
                 artifacts: vec![],
             });
         }
-        let program = serde_json::to_vec(
-            &json!({"format":"um.program/1","profile":"UM16","code":[["ret",0,15,15]]}),
+        let program = compact::to_vec(
+            &value!({"format":"um.program/1","profile":"UM16","code":[["ret",0,15,15]]}),
         )
         .unwrap();
         let artifacts = vec![
@@ -30,11 +30,11 @@ impl ModelAdapter for Provider {
             },
             Output {
                 port: "derivations".into(),
-                bytes: b"[]".to_vec(),
+                bytes: b"!1 []".to_vec(),
             },
             Output {
                 port: "tests".into(),
-                bytes: b"[]".to_vec(),
+                bytes: b"!1 []".to_vec(),
             },
         ];
         let j = job.record();
@@ -55,7 +55,7 @@ impl ModelAdapter for Provider {
             diagnostics: vec![],
         };
         Ok(Proposal {
-            reply_frame: frame(&serde_json::to_vec(&reply).unwrap())?,
+            reply_frame: frame(&compact::to_vec(&reply).unwrap())?,
             artifacts,
         })
     }
@@ -103,16 +103,16 @@ fn real_jobs_charge_malformed_then_verified_alternative_and_survive_restart() {
         }
     };
     let policy_ref = put(StoreRole::Coordinator, "policy", b"synthetic finite policy");
-    let raw=serde_json::to_vec(&json!({"format":"um.contract/1","profile":"UM16","revision":1,"objective":"synthetic","input":"u16","outputs":["k",0,0],"maxTicks":64,"effects":[]})).unwrap();
+    let raw=compact::to_vec(&value!({"format":"um.contract/1","profile":"UM16","revision":1,"objective":"synthetic","input":"u16","outputs":["k",0,0],"maxTicks":64,"effects":[]})).unwrap();
     let refs = [
         put(StoreRole::Alignment, "contract", &raw),
         put(
             StoreRole::Coordinator,
             "semantics",
-            include_bytes!("../../../design/spec/02-um16.md"),
+            trame_alignment::UM16_SEMANTICS,
         ),
-        put(StoreRole::Coordinator, "constraints", b"[]"),
-        put(StoreRole::Coordinator, "regressions", b"[]"),
+        put(StoreRole::Coordinator, "constraints", b"!1 []"),
+        put(StoreRole::Coordinator, "regressions", b"!1 []"),
     ];
     let per_job = Budget {
         wall_ms: 30000,
@@ -166,7 +166,7 @@ fn real_jobs_charge_malformed_then_verified_alternative_and_survive_restart() {
                 .collect(),
             limit: per_job,
         };
-        let framed = frame(&serde_json::to_vec(&job).unwrap()).unwrap();
+        let framed = frame(&compact::to_vec(&job).unwrap()).unwrap();
         let parsed = parse_job(&framed).unwrap();
         let store_refs = refs
             .iter()

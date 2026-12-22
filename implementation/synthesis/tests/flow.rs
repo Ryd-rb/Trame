@@ -2,7 +2,6 @@
 //! trial store, training examples, public answer files or publishing key.
 #[path = "../../alignment/tests/support/mod.rs"]
 mod support;
-use serde_json::{Value, json};
 use support::*;
 use trame_alignment::Agreement;
 use trame_intake::Stop;
@@ -13,6 +12,7 @@ use trame_jobs::{
 use trame_platform::Broker;
 use trame_synthesis::proposal::{Method, Provider};
 use trame_synthesis::search::{Error, Outcome, Plan, Search, Step};
+use trame_wire::compact::{self, Value, value};
 
 #[derive(Default)]
 struct Synthetic {
@@ -104,9 +104,9 @@ fn wide(count: u32) -> (Fixture, Agreement, Policy) {
     let f = Fixture::new(
         "For each u16 k, if k + 1 is less than 2 return (91,0,0), otherwise return (17,0,0) within 16 logical ticks.",
     );
-    let p = json!(["lt", ["add", "k", 1], 2]);
-    let outputs = json!([["if", p, 91, 17], ["if", p, 0, 0], ["if", p, 0, 0]]);
-    let second = json!([["if", ["eq", "k", 0], 91, 17], 0, 0]);
+    let p = value!(["lt", ["add", "k", 1], 2]);
+    let outputs = value!([["if", p, 91, 17], ["if", p, 0, 0], ["if", p, 0, 0]]);
+    let second = value!([["if", ["eq", "k", 0], 91, 17], 0, 0]);
     f.responses(
         f.answer(Role::Author, outputs, 16),
         f.answer(Role::Critic, second, 16),
@@ -193,7 +193,7 @@ struct SyntheticProvider {
 }
 impl Provider for SyntheticProvider {
     fn complete(&mut self, prompt: &[u8]) -> jobs::Result<Vec<u8>> {
-        let v: Value = serde_json::from_slice(prompt).unwrap();
+        let v: Value = compact::from_slice(prompt).unwrap();
         assert_eq!(v["format"], "trame.builder-prompt/1");
         assert_eq!(v["job"]["role"], "builder");
         let names = v["documents"]
@@ -210,7 +210,7 @@ impl Provider for SyntheticProvider {
 }
 fn provider(answer: Value) -> SyntheticProvider {
     SyntheticProvider {
-        answer: serde_json::to_vec(&answer).unwrap(),
+        answer: compact::to_vec(&answer).unwrap(),
         calls: 0,
     }
 }
@@ -221,19 +221,14 @@ fn prompt_plan() -> Plan {
     }
 }
 fn proposed() -> Value {
-    json!({"format":"trame.builder-answer/1","state":"proposed","program":{"format":"um.program/1","profile":"UM16",
-        "code":[["br0",0,3],["const",1,17],["ret",1,15,15],["const",1,91],["ret",1,15,15]]},
+    value!({"format":"trame.builder-answer/1","state":"proposed","program":"!u1\r\n  br0 0 3\r\nconst 1 17\r\nret 1 15 15\r\nconst 1 91\r\nret 1 15 15\r\n",
         "derivations":[],"tests":[{"input":0,"expected":[91,0,0]}],"diagnostics":[]})
 }
-#[test]
-fn a70_malformed_last_proposal_is_still_charged_after_actual_vault_reopen() {
+fn malformed_last_proposal_stays_charged(answer: Vec<u8>) {
     let (f, a, p) = wide(2);
     let search = Search::open(&f.run, &a, p.clone(), prompt_plan()).unwrap();
     let mut supervisor = Synthetic::default();
-    let mut model = SyntheticProvider {
-        answer: br#"{"duplicate":true,"duplicate":false}"#.to_vec(),
-        calls: 0,
-    };
+    let mut model = SyntheticProvider { answer, calls: 0 };
     let first = failed(search.step(&f.broker, &mut supervisor, None, None).unwrap());
     let bad = failed(
         search
@@ -269,7 +264,7 @@ fn prompt_answer_is_replayed_without_model_and_incorrect_tests_cannot_change_res
     let mut supervisor = Synthetic::default();
     failed(search.step(&f.broker, &mut supervisor, None, None).unwrap());
     let mut lie = proposed();
-    lie["tests"][0]["expected"] = json!([19, 0, 0]);
+    lie["tests"][0]["expected"] = value!([19, 0, 0]);
     let bad = failed(
         search
             .step(&f.broker, &mut supervisor, Some(&mut provider(lie)), None)
@@ -291,6 +286,10 @@ fn prompt_answer_is_replayed_without_model_and_incorrect_tests_cannot_change_res
     );
     assert_eq!(raw(&f, "job.builder.3.completion"), model.answer);
     let selected = good.select().unwrap();
+    assert_eq!(
+        selected.source(),
+        proposed()["program"].as_str().unwrap().as_bytes()
+    );
     assert_eq!(search.replay().unwrap().0.source(), selected.source());
     assert_eq!(model.calls, 1);
 }
@@ -302,9 +301,9 @@ fn multiple_worker_findings_block_later_generation_without_certifying_conflict()
     let mut supervisor = Synthetic::default();
     failed(search.step(&f.broker, &mut supervisor, None, None).unwrap());
     let finding =
-        json!({"code":"issue","detail":"Review the instruction.","input":null,"witness":null});
+        value!({"code":"issue","detail":"Review the instruction.","input":null,"witness":null});
     let mut model = provider(
-        json!({"format":"trame.builder-answer/1","state":"conflict","program":null,"tests":null,
+        value!({"format":"trame.builder-answer/1","state":"conflict","program":null,"tests":null,
         "derivations":null,"diagnostics":[finding,finding]}),
     );
     let issue = failed(
@@ -325,7 +324,7 @@ fn multiple_worker_findings_block_later_generation_without_certifying_conflict()
 #[test]
 fn fixed_source_is_exact_ordinary_only_and_never_implicitly_repaired() {
     let (f, a, p) = ordinary(3);
-    let fixed = br#"{"format":"um.program/1","profile":"UM16","code":[["ret",0,15,15]]}"#;
+    let fixed = b"!u1\nret 0 15 15\n";
     let plan = Plan {
         fixed: Some(anchor("source", fixed)),
         allow_prompt: false,
@@ -414,4 +413,15 @@ fn earlier_candidate_cannot_be_selected_during_subsequent_dispatch() {
     assert!(f.run.binding("source").is_err());
     second.select().unwrap();
     assert_eq!(search.replay().unwrap().1.attempt, 2);
+}
+
+#[test]
+fn a70_malformed_last_proposal_is_still_charged_after_actual_vault_reopen() {
+    malformed_last_proposal_stays_charged(b"!1 (duplicate + duplicate -)".to_vec());
+    let mut invalid_source = proposed();
+    invalid_source["program"] = value!("!u1\nret 0 16 15");
+    malformed_last_proposal_stays_charged(compact::to_vec(&invalid_source).unwrap());
+    invalid_source["program"] =
+        value!({"format":"um.program/1","profile":"UM16","code":[["ret",0,15,15]]});
+    malformed_last_proposal_stays_charged(compact::to_vec(&invalid_source).unwrap());
 }

@@ -12,9 +12,10 @@ use trame_jobs::{
     State, Supervisor, frame, parse_job, parse_reply,
 };
 use trame_platform::{Broker, Mode, Role as StoreRole, Run, Snapshot};
+use trame_wire::compact;
 use trame_wire::{Artifact, parse_attachment};
 
-const SEMANTICS: &[u8] = include_bytes!("../../../design/spec/02-um16.md");
+const SEMANTICS: &[u8] = trame_alignment::UM16_SEMANTICS;
 
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
@@ -31,7 +32,7 @@ pub enum Error {
     #[error(transparent)]
     Wire(#[from] trame_wire::Diagnostic),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Compact(#[from] compact::Error),
     #[error(transparent)]
     Preflight(#[from] Failure),
 }
@@ -69,8 +70,8 @@ fn pin(run: &Run, slot: &str, data: &[u8]) -> Result<()> {
 }
 fn closed<T: Serialize + serde::de::DeserializeOwned>(data: &[u8]) -> Result<T> {
     let v = parse_attachment(data)?;
-    let t: T = serde_json::from_value(v.clone())?;
-    require(serde_json::to_value(&t)? == v, "evidence shape")?;
+    let t: T = compact::from_value(v.clone())?;
+    require(compact::to_value(&t)? == v, "evidence shape")?;
     Ok(t)
 }
 
@@ -140,7 +141,7 @@ impl Attempt {
         self.finding(&f.code, f.detail);
     }
     fn evidence(&self, run: &Run) -> Result<Artifact> {
-        let data = serde_json::to_vec(self)?;
+        let data = compact::to_vec(self)?;
         parse_attachment(&data)?;
         store(run, &format!("attempt.builder.{}", self.attempt), &data)
     }
@@ -185,7 +186,7 @@ impl Ready<'_> {
             &format!("job.builder.action.{}", self.attempt.attempt),
             b"select",
         )?;
-        let data = serde_json::to_vec(&self.evidence)?;
+        let data = compact::to_vec(&self.evidence)?;
         store(self.run, "job.builder.selection", &data)?;
         self.receipt.commit_to(&grant)?;
         self.agreement.ensure_current()?;
@@ -215,7 +216,7 @@ fn validate_ports(view: &Snapshot, agreement: &Agreement) -> Result<Vec<Regressi
         "unapproved machine semantics",
     )?;
     require(
-        parse_attachment(view.get("constraints")?)? == serde_json::json!([]),
+        parse_attachment(view.get("constraints")?)? == compact::value!([]),
         "unsupported additional constraints",
     )?;
     Ok(parse_regressions(view.get("regressions")?)?)
@@ -228,7 +229,7 @@ fn check_artifacts(
     regressions: &[Regression],
 ) -> Result<Candidate> {
     require(
-        parse_attachment(derivations)? == serde_json::json!([]),
+        parse_attachment(derivations)? == compact::value!([]),
         "unsupported derivation scheme",
     )?;
     let mut cases = regressions.to_vec();
@@ -284,7 +285,7 @@ impl<'a> Search<'a> {
         }
         let regressions = validate_ports(&view, agreement)?;
         let jobs = Coordinator::open(run.clone(), policy)?;
-        pin(run, "job.builder.plan", &serde_json::to_vec(&plan)?)?;
+        pin(run, "job.builder.plan", &compact::to_vec(&plan)?)?;
         Ok(Self {
             run,
             agreement,
@@ -396,7 +397,7 @@ impl<'a> Search<'a> {
             inputs,
             limit: policy.per_job,
         };
-        let job = parse_job(&frame(&serde_json::to_vec(&job)?)?)?;
+        let job = parse_job(&frame(&compact::to_vec(&job)?)?)?;
         let ctx = SealedContext::new(job.record(), view, &[])?;
         // The output namespace is permanently private. A missing result and
         // occupied reservation cannot authorize a duplicate provider call.
@@ -454,7 +455,7 @@ impl<'a> Search<'a> {
             Err(e) => {
                 if !matches!(
                     e,
-                    jobs::Error::Invalid(_) | jobs::Error::Json(_) | jobs::Error::Wire(_)
+                    jobs::Error::Invalid(_) | jobs::Error::Compact(_) | jobs::Error::Wire(_)
                 ) {
                     attempt.outcome = Outcome::Blocked;
                 }
@@ -571,10 +572,10 @@ impl<'a> Search<'a> {
         // Internal job receipts are serialized by the supervisor integration.
         // Check the exact stored bytes as well as the decoded fields.
         let original = read(self.run, &format!("job.result.{index}"))?;
-        let receipt: jobs::Receipt = serde_json::from_slice(&original)?;
+        let receipt: jobs::Receipt = compact::from_slice(&original)?;
         let approved = self.jobs.policy();
         require(
-            serde_json::to_vec(&receipt)? == original
+            compact::to_vec(&receipt)? == original
                 && receipt.model == approved.model
                 && receipt.adapter == approved.adapter
                 && receipt.complete

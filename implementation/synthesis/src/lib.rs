@@ -6,6 +6,7 @@ pub mod repair;
 pub mod search;
 use std::collections::{BTreeMap, BTreeSet};
 pub use trame_vm::{Outcome, TraceStep};
+use trame_wire::compact;
 use trame_wire::{Artifact, Contract, Expr, Instruction, ParsedRecord, Predicate, Record};
 pub type Result<T> = std::result::Result<T, Failure>;
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -42,8 +43,8 @@ impl From<trame_wire::Diagnostic> for Failure {
         }
     }
 }
-impl From<serde_json::Error> for Failure {
-    fn from(d: serde_json::Error) -> Self {
+impl From<compact::Error> for Failure {
+    fn from(d: compact::Error) -> Self {
         fail("synthesis.serialization", d.to_string())
     }
 }
@@ -230,7 +231,7 @@ fn direct_source(record: &ParsedRecord) -> Result<Vec<u8>> {
             &mut code,
         )?;
     }
-    let source = serde_json::to_vec(&trame_wire::Program {
+    let source = compact::to_vec(&trame_wire::Program {
         format: "um.program/1".into(),
         profile: "UM16".into(),
         code,
@@ -445,6 +446,15 @@ impl<A: trame_jobs::ModelAdapter> trame_jobs::ModelAdapter for PromptBuilder<A> 
                 "provider did not return a proposal",
             )),
         });
+        if j.profile != "um16"
+            || context.input("semantics") != Some(trame_alignment::UM16_SEMANTICS)
+        {
+            self.logs.last_mut().expect("reserved observation").outcome = Err(fail(
+                "proposal.semantics",
+                "requires exact installed UM16 semantics",
+            ));
+            return Err(trame_jobs::Error::Invalid("unapproved machine semantics"));
+        }
         let proposal = match self.inner.generate(job, context) {
             Ok(proposal) => proposal,
             Err(error) => {
@@ -456,19 +466,10 @@ impl<A: trame_jobs::ModelAdapter> trame_jobs::ModelAdapter for PromptBuilder<A> 
         let observation = self.logs.last_mut().expect("reserved observation");
         observation.reply = Artifact::from_bytes("builder-reply", &proposal.reply_frame).ok();
         let assessment = (|| -> Result<()> {
-            if j.profile != "um16"
-                || context.input("semantics")
-                    != Some(include_bytes!("../../../design/spec/02-um16.md").as_slice())
-            {
-                return Err(fail(
-                    "proposal.semantics",
-                    "requires exact installed UM16 semantics",
-                ));
-            }
             let constraints = context
                 .input("constraints")
                 .ok_or_else(|| fail("proposal.context", "missing constraints"))?;
-            if trame_wire::parse_attachment(constraints)? != serde_json::json!([]) {
+            if trame_wire::parse_attachment(constraints)? != compact::value!([]) {
                 return Err(fail(
                     "proposal.constraints",
                     "only empty additional constraints supported by this adapter assessment",
@@ -539,7 +540,7 @@ pub fn parse_regressions(bytes: &[u8]) -> Result<Vec<Regression>> {
             .as_u64()
             .and_then(|n| u16::try_from(n).ok())
             .ok_or_else(|| fail("regression.shape", "input outside u16"))?;
-        let expected: [u16; 3] = serde_json::from_value(entry["expected"].clone())?;
+        let expected: [u16; 3] = compact::from_value(entry["expected"].clone())?;
         regressions.push(Regression { input, expected });
     }
     Ok(regressions)
