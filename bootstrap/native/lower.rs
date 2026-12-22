@@ -400,20 +400,42 @@ fn pure(s: &Step) -> bool {
 }
 
 fn steps(out: &mut String, f: &Function, b: &Block) {
+    // Calls complete before entering the callee. All other fallible
+    // instructions reserve one unit of fuel, then commit it on success.
+    let pending = |i| {
+        b.steps
+            .get(i)
+            .is_some_and(|s: &Step| !pure(s) && !matches!(s.op, Op::Call(_)))
+    };
     let mut end = 0;
     for i in 0..=b.steps.len() {
         let site = b.steps.get(i).map_or(&b.site, |s| &s.site);
         if i == end {
             end = i + 1 + b.steps[i..].iter().take_while(|s| pure(s)).count();
-            writeln!(out, "if !TRACE {{ctx.charge({})?;}}", end - i).unwrap();
+            writeln!(
+                out,
+                "if !TRACE {{ctx.charge({},{})?;}}",
+                end - i,
+                pending(end - 1)
+            )
+            .unwrap();
         }
-        writeln!(out, "if TRACE {{ctx.tick({:?},{site:?})?;}}", f.name).unwrap();
+        writeln!(
+            out,
+            "if TRACE {{ctx.tick({:?},{site:?},{})?;}}",
+            f.name,
+            pending(i)
+        )
+        .unwrap();
         let Some(step) = b.steps.get(i) else {
             break;
         };
         let lhs = tuple(step.out.iter().map(|(n, _)| name(n)));
         let rhs = expression(step);
         writeln!(out, "let {lhs}={rhs};").unwrap();
+        if pending(i) {
+            out.push_str("ctx.ticks+=1;\n");
+        }
     }
 }
 

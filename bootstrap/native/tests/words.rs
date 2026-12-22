@@ -315,3 +315,85 @@ fn terminal_writes_preserve_every_partial_failure_and_store() {
         }
     }
 }
+
+#[test]
+fn failed_access_and_fuel_exhaustion_share_the_same_logical_prefix() {
+    for limit in [5, 6] {
+        let (r, ticks, _, _) = access::<false>(Grant::NoRead, 1, 0, false, limit);
+        assert_eq!(ticks, 5);
+        assert_eq!(
+            r,
+            Err(if limit == 5 {
+                Fault::Limit
+            } else {
+                Fault::Alignment
+            })
+        );
+    }
+}
+
+#[test]
+fn the_clock_excludes_a_failed_instruction_but_keeps_its_site() {
+    use trame_native_bootstrap::Observed;
+    for (mode, off, index, fault, done, where_) in [
+        (Grant::Full, 0, u64::MAX, Fault::Integer, 1, ("slot", "s0")),
+        (Grant::Full, 0, 3, Fault::Position, 3, ("slot", "s2")),
+        (Grant::Short, 9, 0, Fault::Access, 5, ("read", "s1")),
+        (Grant::NoRead, 1, 0, Fault::Alignment, 5, ("read", "s1")),
+        (Grant::NoRead, 0, 0, Fault::Access, 5, ("read", "s1")),
+        (Grant::Marks, 0, 0, Fault::Uninitialized, 5, ("read", "s1")),
+        (Grant::Weak, 0, 0, Fault::Alignment, 5, ("read", "s1")),
+        (Grant::Foreign, 0, 0, Fault::Identity, 3, ("slot", "s2")),
+    ] {
+        let mut bytes = [0u8; 23];
+        let mut marks = [true; 23];
+        let mut alt = [Region::input(&[0u8; 23], 8).unwrap()];
+        let other = Machine::<true>::new(&mut alt, 20).unwrap();
+        let mut regions = [match mode {
+            Grant::Short => Region::input(&bytes[..16], 8),
+            Grant::Weak => Region::input(&bytes, 4),
+            Grant::NoRead => Region::input(&bytes, 8).unwrap().restrict(8..23, 0..0),
+            Grant::Marks => Region::uninitialized(&mut bytes, &mut marks, 8)
+                .unwrap()
+                .restrict(8..23, 0..23),
+            _ => Region::input(&bytes, 8),
+        }
+        .unwrap()];
+        let mut m = Machine::<true>::new(&mut regions, 20).unwrap();
+        let base = if matches!(mode, Grant::Foreign) {
+            other.base(0).unwrap()
+        } else {
+            m.off(m.base(0).unwrap(), off).unwrap()
+        };
+        assert_eq!(vector::v_read(&mut m, base, index), Err(fault), "{mode:?}");
+        assert_eq!(m.ticks(), done);
+        assert_eq!(m.trace().len() as u64, done);
+        let s = m.failed_site().unwrap();
+        assert_eq!(
+            (s.function, s.site, s.observed),
+            (where_.0, where_.1, Observed::Step)
+        );
+        let actual = access::<false>(mode, off, index, false, 20);
+        assert_eq!((actual.0, actual.1), (Err(fault), done));
+    }
+    for limit in 0..=7 {
+        let mut regions = [Region::input(&[0u8; 8], 8).unwrap()];
+        let mut m = Machine::<true>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        let r = vector::v_read(&mut m, p, 0);
+        assert_eq!(
+            r,
+            if limit == 7 {
+                Ok((0,))
+            } else {
+                Err(Fault::Limit)
+            }
+        );
+        assert_eq!(m.ticks(), limit);
+        assert_eq!(m.trace().len() as u64, limit);
+        assert!(m.failed_site().is_none());
+    }
+    for limit in [5, 6] {
+        assert_eq!(program::<false>(limit, 0, 0).1, 5);
+    }
+}

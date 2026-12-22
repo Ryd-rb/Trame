@@ -110,20 +110,31 @@ impl<'a> Region<'a> {
         }
     }
     #[inline(always)]
-    fn check<const N: usize>(
-        &self,
-        offset: u64,
-        rights: &Range<usize>,
-    ) -> Result<Range<usize>, Fault> {
+    fn check<const N: usize>(&self, offset: u64, write: bool) -> Result<Range<usize>, Fault> {
         let start = usize::try_from(offset).map_err(|_| Fault::Position)?;
-        let end = start.checked_add(N).ok_or(Fault::Position)?;
-        if start < rights.start || end > rights.end {
+        let end = start.checked_add(N).ok_or(Fault::Access)?;
+        // Follow the reference order. The Rust borrow already provides
+        // physical ownership. Restrictions describe allowed guest effects.
+        if end > self.bytes().len() {
             return Err(Fault::Access);
         }
         if self.alignment < N || !start.is_multiple_of(N) {
             return Err(Fault::Alignment);
         }
-        Ok(start..end)
+        let range = start..end;
+        if !write
+            && self
+                .initialized
+                .as_ref()
+                .is_some_and(|m| m[range.clone()].contains(&false))
+        {
+            return Err(Fault::Uninitialized);
+        }
+        let allowed = if write { &self.write } else { &self.read };
+        if start < allowed.start || end > allowed.end {
+            return Err(Fault::Access);
+        }
+        Ok(range)
     }
 }
 static RUN: AtomicU64 = AtomicU64::new(1);
@@ -171,38 +182,61 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
             .map(Region::bytes)
             .ok_or(Fault::Identity)
     }
+    /// One tick per completed instruction. A call has completed when its
+    /// continuation is installed, even when a later callee instruction faults.
     pub fn ticks(&self) -> u64 {
         self.ticks
     }
+    /// Only completed instructions appear in the logical event stream.
     pub fn trace(&self) -> &[Site] {
-        &self.trace
+        if TRACE {
+            // Trace storage is reserved before advancing the logical clock.
+            &self.trace[..self.ticks as usize]
+        } else {
+            &[]
+        }
     }
-    // The generator may include a fallible instruction only at the end.
-    // If fuel runs out earlier, the omitted prefix is pure and infallible.
+    /// Diagnostic for an attempted but uncompleted instruction. The slot is
+    /// separate from the logical prefix. A fuel stop attempts no instruction.
+    pub fn failed_site(&self) -> Option<Site> {
+        if TRACE {
+            self.trace.get(self.ticks as usize).copied()
+        } else {
+            None
+        }
+    }
+    // A group consists of infallible operations followed by at most one
+    // fallible scalar operation. Check fuel for the whole group, but leave
+    // that final operation pending until it has successfully completed.
     #[inline(always)]
-    fn charge(&mut self, n: u64) -> Result<(), Fault> {
+    fn charge(&mut self, n: u64, pending: bool) -> Result<(), Fault> {
         debug_assert!(!TRACE && n > 0);
         if self.limit - self.ticks < n {
             self.ticks = self.limit;
             return Err(Fault::Limit);
         }
-        self.ticks += n;
+        self.ticks += n - u64::from(pending);
         Ok(())
     }
     #[inline(always)]
-    fn tick(&mut self, function: &'static str, site: &'static str) -> Result<(), Fault> {
+    fn tick(
+        &mut self,
+        function: &'static str,
+        site: &'static str,
+        pending: bool,
+    ) -> Result<(), Fault> {
+        debug_assert!(TRACE);
+        self.trace.truncate(self.ticks as usize);
         if self.ticks >= self.limit {
             return Err(Fault::Limit);
         }
-        self.ticks += 1;
-        if TRACE {
-            self.trace.try_reserve(1).map_err(|_| Fault::Storage)?;
-            self.trace.push(Site {
-                function,
-                site,
-                observed: Observed::Step,
-            });
-        }
+        self.trace.try_reserve(1).map_err(|_| Fault::Storage)?;
+        self.trace.push(Site {
+            function,
+            site,
+            observed: Observed::Step,
+        });
+        self.ticks += u64::from(!pending);
         Ok(())
     }
     fn observe(&mut self, value: Observed) {
@@ -241,14 +275,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     #[inline(always)]
     fn read<const N: usize>(&mut self, p: Ptr) -> Result<[u8; N], Fault> {
         let region = self.region(p)?;
-        let range = region.check::<N>(p.offset, &region.read)?;
-        if region
-            .initialized
-            .as_ref()
-            .is_some_and(|m| m[range.clone()].contains(&false))
-        {
-            return Err(Fault::Uninitialized);
-        }
+        let range = region.check::<N>(p.offset, false)?;
         let bytes = region.bytes()[range]
             .try_into()
             .map_err(|_| Fault::Access)?;
@@ -263,7 +290,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
             return Err(Fault::Identity);
         }
         let region = self.regions.get_mut(p.region).ok_or(Fault::Identity)?;
-        let range = region.check::<N>(p.offset, &region.write)?;
+        let range = region.check::<N>(p.offset, true)?;
         let Storage::Exclusive(target) = &mut region.storage else {
             return Err(Fault::Access);
         };
