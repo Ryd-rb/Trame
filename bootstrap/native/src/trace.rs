@@ -123,7 +123,11 @@ impl Log<'_> {
 }
 
 #[cfg(trame_installed_frontend)]
-fn stream<const INDEX: bool>(
+/// Bounded delivery through the selected frontend stage. See
+/// [stream_record] for the consumer contract and [super::RecordScan]
+/// for the meaning of the status and value.
+pub fn stream_module(
+    stage: super::ScanStage,
     input: &[u8],
     scratch: &mut [u8],
     budget: u64,
@@ -133,8 +137,13 @@ fn stream<const INDEX: bool>(
     page.sites
         .try_reserve_exact(TRACE_WINDOW)
         .map_err(|_| StreamError::Guest(Fault::Storage))?;
-    let result =
-        super::run_scan::<true, INDEX>(input, scratch, budget, Log::Window(&mut page, &mut accept));
+    let result = super::run_scan::<true>(
+        stage,
+        input,
+        scratch,
+        budget,
+        Log::Window(&mut page, &mut accept),
+    );
     if page.rejected {
         return Err(StreamError::Rejected {
             accepted: page.delivered,
@@ -160,7 +169,7 @@ pub fn stream_record(
     budget: u64,
     accept: impl FnMut(&[Site]) -> bool + Send + Sync,
 ) -> Result<ScanSummary, StreamError> {
-    stream::<false>(input, scratch, budget, accept)
+    stream_module(super::ScanStage::Record, input, scratch, budget, accept)
 }
 
 #[cfg(trame_installed_frontend)]
@@ -172,5 +181,5 @@ pub fn stream_headers(
     budget: u64,
     accept: impl FnMut(&[Site]) -> bool + Send + Sync,
 ) -> Result<ScanSummary, StreamError> {
-    stream::<true>(input, scratch, budget, accept)
+    stream_module(super::ScanStage::Headers, input, scratch, budget, accept)
 }

@@ -77,3 +77,22 @@ Full body validation and contract resolution remain mandatory.
 - `index_headers` lends the checked offsets together with immutable borrows of both input and scratch. A spelling can contain escapes. Interpret it with the original grammar. The [focus tool](../../benchmarks/tokens/README.md) emits verified, explicitly incomplete development context.
 
 [Host measurements and reproduction](../../benchmarks/native/README.md) cover the planner, scanner and word kernels. [Collection timings](../../benchmarks/collections/results/7945hx/checked.md) include all regressions.
+
+## Reading function bodies
+
+`scan_module::<TRACE>(stage, input, scratch, budget)` adds ordered stages
+`Blocks`, `Flow`, `Operations` and `Moves` after `Record` and `Headers`.
+The original record and header entry points still work. For a bounded trace
+use `stream_module(stage, input, scratch, budget, accept)`. See the
+[Trame implementations and status codes](../../progress/provisional/self-host/encoder-01/work/INTERFACE.md#operation-types-and-transfers).
+
+A successful body scan reports a count of ordered body records. The header
+and body offsets belong to this exact immutable source. Discard scratch on
+all other statuses. A call to an unbound external procedure or port leaves
+an unresolved type obligation (48). No result grants permission to execute.
+
+[Machine comparisons](tests/same.rs) check full traces, including load and
+store values, failed prefixes, exact and short grants, and both trace modes.
+The installed sources and library modules also run through flow and move
+checking. A larger spawn/join example exercises an explicit budget above
+the interpreter limit and fails closed at the lower limit in both machines.

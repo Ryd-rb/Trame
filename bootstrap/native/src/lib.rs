@@ -19,7 +19,9 @@ use std::{
 
 use trace::Log;
 #[cfg(trame_installed_frontend)]
-pub use trace::{ScanSummary, StreamError, TRACE_WINDOW, stream_headers, stream_record};
+pub use trace::{
+    ScanSummary, StreamError, TRACE_WINDOW, stream_headers, stream_module, stream_record,
+};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fault {
@@ -433,10 +435,23 @@ fn bits<const N: usize>(bytes: [u8; N]) -> u128 {
 include!(concat!(env!("OUT_DIR"), "/installed.rs"));
 
 #[cfg(trame_installed_frontend)]
-/// Grammatical result only. Zero reports the number of serialized values
-/// for `scan_record`, or declarations for `scan_headers`.
-/// Code 15 reports the required scratch capacity in u64 words. Other codes
-/// report source failures. An exhausted machine supplies no parse decision.
+/// Each stage includes its predecessors. No stage validates external
+/// contracts or grants permission to execute a source module.
+#[derive(Clone, Copy, PartialEq, Eq, Debug)]
+pub enum ScanStage {
+    Record,
+    Headers,
+    Blocks,
+    Flow,
+    Operations,
+    Moves,
+}
+
+#[cfg(trame_installed_frontend)]
+/// For status zero, value counts serialized values (Record), declarations
+/// (Headers) or ordered body records (later stages). Code 15 gives required
+/// scratch words. Code 48 leaves external typing unresolved. Discard scratch
+/// on any nonzero status or fault. Exhaustion supplies no parse decision.
 #[derive(Debug)]
 pub struct RecordScan {
     pub status: u8,
@@ -452,7 +467,7 @@ pub fn scan_record<const TRACE: bool>(
     scratch: &mut [u8],
     budget: u64,
 ) -> Result<RecordScan, Fault> {
-    scan_compact::<TRACE, false>(input, scratch, budget)
+    scan_module::<TRACE>(ScanStage::Record, input, scratch, budget)
 }
 
 #[cfg(trame_installed_frontend)]
@@ -464,20 +479,24 @@ pub fn scan_headers<const TRACE: bool>(
     scratch: &mut [u8],
     budget: u64,
 ) -> Result<RecordScan, Fault> {
-    scan_compact::<TRACE, true>(input, scratch, budget)
+    scan_module::<TRACE>(ScanStage::Headers, input, scratch, budget)
 }
 
 #[cfg(trame_installed_frontend)]
-fn scan_compact<const TRACE: bool, const INDEX: bool>(
+/// Run through a selected Trame-written frontend stage. Source and scratch
+/// must remain disjoint. Only the complete words of scratch are accessible.
+pub fn scan_module<const TRACE: bool>(
+    stage: ScanStage,
     input: &[u8],
     scratch: &mut [u8],
     budget: u64,
 ) -> Result<RecordScan, Fault> {
-    run_scan::<TRACE, INDEX>(input, scratch, budget, Log::Full(Vec::new()))
+    run_scan::<TRACE>(stage, input, scratch, budget, Log::Full(Vec::new()))
 }
 
 #[cfg(trame_installed_frontend)]
-fn run_scan<const TRACE: bool, const INDEX: bool>(
+fn run_scan<const TRACE: bool>(
+    stage: ScanStage,
     input: &[u8],
     scratch: &mut [u8],
     budget: u64,
@@ -498,10 +517,14 @@ fn run_scan<const TRACE: bool, const INDEX: bool>(
         vm.trace = Log::Window(page, accept);
     }
     let (source, work) = (vm.base(0)?, vm.base(1)?);
-    let result = if INDEX {
-        sealed::grammar::v_check_headers(&mut vm, source, n, work, words)
-    } else {
-        sealed::grammar::v_check_record(&mut vm, source, n, work, words)
+    use sealed::grammar;
+    let result = match stage {
+        ScanStage::Record => grammar::v_check_record(&mut vm, source, n, work, words),
+        ScanStage::Headers => grammar::v_check_headers(&mut vm, source, n, work, words),
+        ScanStage::Blocks => grammar::v_check_blocks(&mut vm, source, n, work, words),
+        ScanStage::Flow => grammar::v_check_flow(&mut vm, source, n, work, words),
+        ScanStage::Operations => grammar::v_check_ops(&mut vm, source, n, work, words),
+        ScanStage::Moves => grammar::v_check_moves(&mut vm, source, n, work, words),
     };
     // Flush the completed prefix even if the guest stopped on a fault.
     let ticks = vm.ticks();

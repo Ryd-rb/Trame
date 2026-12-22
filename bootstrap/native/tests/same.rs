@@ -369,11 +369,16 @@ fn header_reader_agrees_on_the_full_trace_and_discarded_scratch() {
 
 #[test]
 fn compact_frontend_reads_its_own_sources_and_libraries() {
-    use trame_bootstrap::{COMPILER, DECODE, KEYS, LAYOUT, LEX, SCANNER, SYMBOLS};
-    for src in [COMPILER, SCANNER, LEX, DECODE, LAYOUT, KEYS, SYMBOLS] {
+    use trame_bootstrap::{
+        BLOCKS, COMPILER, DECODE, FLOW, KEYS, LAYOUT, LEX, MOVES, OPS, SCANNER, SYMBOLS,
+    };
+    for src in [
+        COMPILER, SCANNER, LEX, DECODE, LAYOUT, KEYS, SYMBOLS, BLOCKS, FLOW, OPS, MOVES,
+    ] {
         assert!(trame_wire::compact::parse(src).is_ok());
         compare_syntax(src);
         compare_headers(src);
+        compare_body_index(src);
     }
     for area in [
         "numbers",
@@ -410,6 +415,7 @@ fn compact_frontend_reads_its_own_sources_and_libraries() {
             assert!(trame_wire::compact::parse(&src).is_ok());
             compare_syntax(&src);
             compare_headers(&src);
+            compare_body_index(&src);
             count += 1;
         }
         assert!(count > 0);
@@ -443,4 +449,181 @@ fn compact_frontend_matches_independent_host_parser_on_adversarial_spelling() {
         compare_syntax(format!("!s1 (k {}0{})", "[".repeat(n), "]".repeat(n)).as_bytes());
         compare_syntax(format!("!s1 (k {}0{})", "(k ".repeat(n), ")".repeat(n)).as_bytes());
     }
+}
+
+fn compare_body_index(src: &[u8]) {
+    use trame_systems_ir_provisional::{
+        Module,
+        ir::{Decl, Op},
+    };
+    let module = Module::decode(src).unwrap();
+    let mut kinds = Vec::new();
+    let mut pending = false;
+    for decl in &module.decls {
+        let Decl::Function(f) = decl else { continue };
+        for b in &f.blocks {
+            kinds.push(1);
+            kinds.extend(std::iter::repeat_n(2, b.params.len()));
+            for s in &b.steps {
+                kinds.push(3);
+                kinds.extend(std::iter::repeat_n(4, s.out.len()));
+                pending |= match &s.op {
+                    Op::Call(name) => module.function(name).is_err(),
+                    Op::IoRead(..) | Op::IoWrite(..) => true,
+                    _ => false,
+                };
+            }
+            kinds.push(5);
+        }
+    }
+    let mut scratch = vec![0xc3; 8 * (129 + 2 * src.len()) + 1];
+    let actual = scan_module::<false>(ScanStage::Moves, src, &mut scratch, 1_000_000_000).unwrap();
+    assert_eq!(scratch.last(), Some(&0xc3));
+    assert_eq!(
+        actual.status,
+        if pending { 48 } else { 0 },
+        "{} at {}",
+        module.name,
+        actual.value
+    );
+    let valid = if pending {
+        assert_eq!(src[actual.value as usize], b'[');
+        scratch.fill(0xc3);
+        scan_module::<false>(ScanStage::Flow, src, &mut scratch, 1_000_000_000).unwrap()
+    } else {
+        actual
+    };
+    assert_eq!(
+        (valid.status, valid.value),
+        (0, kinds.len() as u64),
+        "{}",
+        module.name
+    );
+    let word = |i: usize| u64::from_le_bytes(scratch[8 * i..8 * i + 8].try_into().unwrap());
+    assert_eq!(word(5) - word(6), valid.value);
+    let mut last = 0;
+    for (i, kind) in kinds.into_iter().enumerate() {
+        let packed = word(word(6) as usize + i);
+        let at = packed as u32 as usize;
+        assert_eq!(packed >> 32, kind);
+        assert!(last < at && at < src.len());
+        assert_eq!(src[at], b'[');
+        last = at;
+    }
+    assert_eq!(scratch.last(), Some(&0xc3));
+}
+
+fn frontend_case(stage: ScanStage, raw: &[u8], expected: u8) {
+    use trame_bootstrap::{block_model, flow_model, moves_model, ops_model};
+    let reader = match stage {
+        ScanStage::Blocks => block_model,
+        ScanStage::Flow => flow_model,
+        ScanStage::Operations => ops_model,
+        ScanStage::Moves => moves_model,
+        _ => unreachable!(),
+    };
+    let query = scan_module::<false>(stage, raw, &mut [], 250_000).unwrap();
+    assert_eq!(query.status, 15);
+    let words = query.value as usize;
+    for count in [words - 1, words] {
+        let model = reader(raw, count, 250_000).unwrap();
+        let out = model.result(0).unwrap();
+        let mut work = vec![0xa5; 8 * count + 7];
+        let full = scan_module::<true>(stage, raw, &mut work, 250_000).unwrap();
+        assert_eq!(full.status, if count < words { 15 } else { expected });
+        assert_eq!(
+            (full.status as u64, full.value),
+            (scalar(&out[0]), scalar(&out[1]))
+        );
+        compare_trace(full.ticks, &full.trace, &model);
+        assert_eq!(&work[..8 * count], model.allocation(2).unwrap().bytes());
+        assert_eq!(&work[8 * count..], &[0xa5; 7]);
+        let mut scratch = vec![0xa5; work.len()];
+        let fast = scan_module::<false>(stage, raw, &mut scratch, full.ticks).unwrap();
+        assert_eq!(
+            (fast.status, fast.value, fast.ticks),
+            (full.status, full.value, full.ticks)
+        );
+        assert_eq!(work, scratch);
+        assert!(fast.trace.is_empty());
+        for cut in [0, 1, full.ticks / 2, full.ticks - 1, full.ticks] {
+            let mut work = vec![0xa5; scratch.len()];
+            let mut stream_work = work.clone();
+            let plain = scan_module::<false>(stage, raw, &mut work, cut);
+            let mut index = 0;
+            let streamed = stream_module(stage, raw, &mut stream_work, cut, |batch| {
+                assert!(!batch.is_empty() && batch.len() <= TRACE_WINDOW);
+                let end = index + batch.len();
+                assert_eq!(batch, &full.trace[index..end]);
+                index = end;
+                true
+            });
+            assert_eq!(work, stream_work);
+            assert_eq!(index as u64, cut);
+            if cut < full.ticks {
+                assert!(matches!(plain, Err(Fault::Limit)));
+                assert_eq!(streamed, Err(StreamError::Guest(Fault::Limit)));
+            } else {
+                let got = plain.unwrap();
+                assert_eq!(
+                    streamed.unwrap(),
+                    ScanSummary {
+                        status: got.status,
+                        value: got.value,
+                        ticks: got.ticks
+                    }
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn body_stages_preserve_all_observations_and_failed_prefixes() {
+    use ScanStage::*;
+    let input=b"!s1 (name M entry f decls [[fn f [[task []]] [] c [[b [[x [task []]]] [[s [] [join] [x]]] [r ret []]]]]])";
+    for stage in [Blocks, Flow, Operations, Moves] {
+        frontend_case(stage, input, 0)
+    }
+    frontend_case(
+        Blocks,
+        b"!s1 (name M entry f decls [[fn f [] [] c [[b [] [] [r ret []]] [b [] [] [t ret []]]]]])",
+        26,
+    );
+    frontend_case(
+        Flow,
+        b"!s1 (name M entry f decls [[fn f [] [] c [[b [] [] [r ret [x]]]]]])",
+        40,
+    );
+    frontend_case(
+        Operations,
+        b"!s1 (name M entry f decls [[fn f [] [] c [[b [] [[s [] [inv] []]] [r ret []]]]]])",
+        45,
+    );
+    frontend_case(Moves,b"!s1 (name M entry f decls [[fn f [[rx []]] [] c [[b [[x [rx []]]] [[s [] [take] [x]] [v [] [take] [x]]] [r ret []]]]]])",49);
+    frontend_case(Moves,b"!s1 (name M entry f decls [[import g procedure api] [fn f [] [] c [[b [] [[s [] [call g] []]] [r ret []]]]]])",48);
+}
+
+#[test]
+fn larger_spawn_join_respects_the_interpreter_bound() {
+    let source=b"!s1 (name M entry f decls [[fn helper [u64 bool] [bool u64 ptr] h [[a [[v u64] [yes bool]] [[m [[p ptr]] [stack '1'] [v]]] [z ret [yes v p]]]]] [fn f [ptr u64 u8 i64 bool] [] c [[b [[p ptr] [n u64] [k u8] [m i64] [q bool]] [[s [[x [task [bool u64 ptr]]]] [spawn helper] [n q]] [t [[a bool] [b u64] [d ptr]] [join] [x]]] [r ret []]]]]])";
+    let words = 129 + 2 * source.len();
+    let outcome = trame_bootstrap::ops_model(source, words, 250_000);
+    assert!(matches!(outcome,Err(e) if e.0=="unresolved.step-budget"));
+    let mut work = vec![0xa5; 8 * words];
+    assert!(matches!(
+        scan_module::<false>(ScanStage::Operations, source, &mut work, 250_000),
+        Err(Fault::Limit)
+    ));
+    let full = scan_module::<true>(ScanStage::Moves, source, &mut work, 1_000_000).unwrap();
+    assert_eq!(full.status, 0);
+    assert!(full.ticks > 250_000);
+    let mut direct = vec![0xa5; work.len()];
+    let fast = scan_module::<false>(ScanStage::Moves, source, &mut direct, full.ticks).unwrap();
+    assert_eq!(
+        (fast.status, fast.value, fast.ticks),
+        (0, full.value, full.ticks)
+    );
+    assert_eq!(work, direct);
+    compare_body_index(source);
 }

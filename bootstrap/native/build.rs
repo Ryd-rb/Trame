@@ -31,7 +31,7 @@ fn main() {
     lower::module(&mut generated, "encoder", module, signatures);
     // Release each linked graph before decoding the next family of modules.
     drop(encoder);
-    let (grammar, types) = trame_bootstrap::module_frontend().expect("installed compact frontend");
+    let (grammar, types) = trame_bootstrap::moves_frontend().expect("installed compact frontend");
     generated.push_str("mod sealed { use super::*;\n");
     lower::module(&mut generated, "grammar", &grammar, &types);
     drop((grammar, types));
