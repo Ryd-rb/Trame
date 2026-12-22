@@ -1,6 +1,8 @@
 //! Recover single-entry loops without duplicating any guest block.
 //! The bitset bounds build-time work. Larger or irreducible graphs retain
 //! the total block dispatcher. Node 0 is the only function entry.
+const LIMIT: usize = u128::BITS as usize;
+
 #[derive(Debug, PartialEq, Eq)]
 pub struct Group {
     pub head: usize,
@@ -20,66 +22,128 @@ fn nodes(mut mask: u128) -> impl Iterator<Item = usize> {
 }
 
 pub fn layout(edges: &[Vec<usize>]) -> Option<Vec<Group>> {
-    if edges.is_empty() || edges.len() > u128::BITS as usize {
+    let n = edges.len();
+    if n == 0 || n > LIMIT {
         return None;
     }
-    let mut preds = vec![0u128; edges.len()];
-    let mut succ = vec![0u128; edges.len()];
+    let all = u128::MAX >> (LIMIT - n);
+    // Strictly forward edges already put blocks in the required order.
+    // By induction, each non-entry block needs just one earlier predecessor
+    // to prove reachability. This path allocates only the result.
+    let mut reached = 1u128;
+    if edges.iter().enumerate().all(|(i, dsts)| {
+        dsts.iter().all(|&d| {
+            if d <= i || d >= n {
+                return false;
+            }
+            reached |= 1 << d;
+            true
+        })
+    }) {
+        return (reached == all).then(|| (0..n).map(|head| Group { head, body: vec![] }).collect());
+    }
+    let mut masks = vec![0u128; 2 * n];
+    let (preds, members) = masks.split_at_mut(n);
     for (i, dsts) in edges.iter().enumerate() {
         for &d in dsts {
             *preds.get_mut(d)? |= 1 << i;
-            succ[i] |= 1 << d;
         }
     }
-    let all = u128::MAX >> (128 - edges.len());
-    let mut seen = 0u128;
-    let mut pending = 1u128;
-    while pending != 0 {
-        let i = pending.trailing_zeros() as usize;
-        seen |= 1 << i;
-        pending = (pending | succ[i]) & !seen;
-    }
-    if seen != all {
+    let mut post = Vec::with_capacity(n);
+    visit(edges, 0, &mut 0, &mut post);
+    if post.len() != n {
         return None;
     }
-    order(&succ, &preds, all)
+    Planner {
+        preds,
+        post: &post,
+        members,
+        heads: [0; LIMIT],
+    }
+    .order(all, None)
 }
 
-fn order(succ: &[u128], preds: &[u128], scope: u128) -> Option<Vec<Group>> {
-    // Transitive closure within this scope only. Back edges to surrounding
-    // loop headers become continues, never paths between siblings.
-    let mut paths = vec![0u128; succ.len()];
-    for i in nodes(scope) {
-        paths[i] = (succ[i] & scope) | (1 << i);
+// Every destination is validated before DFS. Its depth is bounded by LIMIT.
+fn visit(edges: &[Vec<usize>], i: usize, seen: &mut u128, post: &mut Vec<u8>) {
+    *seen |= 1 << i;
+    for &d in &edges[i] {
+        if *seen & (1 << d) == 0 {
+            visit(edges, d, seen, post);
+        }
     }
-    for k in nodes(scope) {
-        for i in nodes(scope) {
-            if paths[i] & (1 << k) != 0 {
-                paths[i] |= paths[k];
+    post.push(i as u8);
+}
+
+struct Planner<'a> {
+    preds: &'a [u128],
+    post: &'a [u8],
+    // Components are keyed by their lowest member, which need not be the head.
+    members: &'a mut [u128],
+    heads: [u8; LIMIT],
+}
+
+impl Planner<'_> {
+    // Kosaraju's second pass. The first DFS order remains valid at every
+    // nesting level: a single-entry component is first visited at its head.
+    // An excursion outside it can only return to that already visited head.
+    // Removing the head thus leaves a DFS forest for the induced scope.
+    fn components(&mut self, mut pending: u128) -> Option<u128> {
+        let mut keys = 0u128;
+        for &root in self.post.iter().rev() {
+            if pending & (1 << root) == 0 {
+                continue;
+            }
+            // In reverse postorder no other remaining component can reach
+            // this one. Following predecessors finds exactly its members.
+            let mut work = 1u128 << root;
+            let mut members = 0u128;
+            while work != 0 {
+                let i = work.trailing_zeros() as usize;
+                members |= 1 << i;
+                work = (work | self.preds[i]) & pending & !members;
+            }
+            let mut entries = nodes(members).filter(|&i| i == 0 || self.preds[i] & !members != 0);
+            let head = entries.next()?;
+            if entries.next().is_some() {
+                return None;
+            }
+            let key = members.trailing_zeros() as usize;
+            keys |= 1 << key;
+            self.members[key] = members;
+            self.heads[key] = head as u8;
+            pending &= !members;
+            if pending == 0 {
+                break;
             }
         }
+        Some(keys)
     }
-    let mut pending = scope;
-    let mut groups = vec![];
-    while pending != 0 {
-        // Choose a source component of the remaining condensation DAG.
-        let first = nodes(pending)
-            .find(|&i| nodes(pending & !paths[i]).all(|j| paths[j] & (1 << i) == 0))?;
-        let members = nodes(paths[first] & pending)
-            .filter(|&j| paths[j] & (1 << first) != 0)
-            .fold(0u128, |bits, j| bits | (1 << j));
-        let mut entries = nodes(members).filter(|&i| i == 0 || preds[i] & !members != 0);
-        let head = entries.next()?;
-        if entries.next().is_some() {
-            return None;
+
+    fn order(&mut self, mut scope: u128, parent: Option<usize>) -> Option<Vec<Group>> {
+        let mut keys = self.components(scope)?;
+        let mut groups =
+            Vec::with_capacity(keys.count_ones() as usize + usize::from(parent.is_some()));
+        if let Some(head) = parent {
+            groups.push(Group { head, body: vec![] });
         }
-        let mut body = Vec::new();
-        if members.count_ones() > 1 || succ[head] & members != 0 {
-            body.push(Group { head, body: vec![] });
-            body.extend(order(succ, preds, members & !(1 << head))?);
+        while keys != 0 {
+            // Only a head can have incoming edges from another component.
+            // Preserve the original smallest-member tie break among sources.
+            let key = nodes(keys)
+                .find(|&k| self.preds[self.heads[k] as usize] & scope & !self.members[k] == 0)?;
+            let head = self.heads[key] as usize;
+            let members = self.members[key];
+            // Descendants can now reuse these slots. No pending sibling
+            // has a key inside this component.
+            keys &= !(1 << key);
+            scope &= !members;
+            let body = if self.preds[head] & members != 0 {
+                self.order(members & !(1 << head), Some(head))?
+            } else {
+                vec![]
+            };
+            groups.push(Group { head, body });
         }
-        groups.push(Group { head, body });
-        pending &= !members;
+        Some(groups)
     }
-    Some(groups)
 }

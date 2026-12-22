@@ -2,7 +2,9 @@
 //! becomes a Rust expression. The input is a validated typed instruction graph.
 #![forbid(unsafe_code)]
 mod lower;
-use std::{env, fs, path::PathBuf};
+#[path = "lower/output.rs"]
+mod output;
+use std::{env, path::PathBuf};
 use trame_bootstrap::Bootstrap;
 use trame_systems_ir_provisional::Module;
 
@@ -16,14 +18,18 @@ fn main() {
     println!("cargo:rerun-if-changed=lower/count.rs");
     println!("cargo:rerun-if-changed=lower/reads.rs");
     println!("cargo:rerun-if-changed=lower/scans.rs");
+    println!("cargo:rerun-if-changed=lower/output.rs");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let mut generated = String::new();
+    let mut generated = output::Output::create(&out).expect("stage installed.rs");
     let encoder = Bootstrap::installed().expect("installed encoder");
     let (module, signatures) = encoder.linked();
     lower::module(&mut generated, "encoder", module, signatures);
+    // Release each linked graph before decoding the next family of modules.
+    drop(encoder);
     let (grammar, types) = trame_bootstrap::module_frontend().expect("installed compact frontend");
     generated.push_str("mod sealed { use super::*;\n");
     lower::module(&mut generated, "grammar", &grammar, &types);
+    drop((grammar, types));
     generated.push_str("}\n");
     macro_rules! install {
         ($checker:ident, $($name:literal),+) => {
@@ -72,5 +78,5 @@ fn main() {
             &trame_numbers_checks::contracts(),
         );
     }
-    fs::write(out.join("installed.rs"), generated).unwrap();
+    generated.finish().expect("install generated Rust");
 }

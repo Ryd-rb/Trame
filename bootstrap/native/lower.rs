@@ -471,18 +471,23 @@ fn depth(
     known.insert(f.name.clone(), max);
     max
 }
-pub fn module(out: &mut String, id: &str, m: &Module, contracts: &Contracts) {
+pub fn module(out: &mut impl Write, id: &str, m: &Module, contracts: &Contracts) {
     m.validate(contracts).expect("typed, closed module");
     assert!(id.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
     // Localized style allowances apply only to mechanical, checked output.
     writeln!(out,"#[allow(non_snake_case,unused_variables,unused_parens,clippy::all)] pub mod {id} {{ use super::*;").unwrap();
     let mut known = BTreeMap::new();
+    // Keep at most one generated function in the emitter, even when the
+    // installed source contains many modules. Tests can still use a String.
+    let mut item = String::new();
     for d in &m.decls {
         let Decl::Function(f) = d else {
             panic!("unlinked declaration")
         };
         depth(m, f, &mut BTreeSet::new(), &mut known);
-        function(out, m, f);
+        item.clear();
+        function(&mut item, m, f);
+        out.write_str(&item).unwrap();
     }
-    out.push_str("}\n");
+    out.write_str("}\n").unwrap();
 }

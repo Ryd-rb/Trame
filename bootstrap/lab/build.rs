@@ -4,6 +4,8 @@ use std::{env, fs, path::PathBuf};
 use trame_systems_ir_provisional::Module;
 #[path = "../native/lower.rs"]
 mod lower;
+#[path = "../native/lower/output.rs"]
+mod output;
 
 mod metadata {
     include!("../../benchmarks/collections/build.rs");
@@ -39,8 +41,8 @@ fn main() {
     );
     let module = Module::decode(&bytes).expect("compact Trame module");
     assert_eq!(module.name, name);
-    let mut output = String::new();
-    lower::module(&mut output, name, &module, &subject::contracts(name));
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    fs::write(out.join("installed.rs"), output).unwrap();
+    let mut output = output::Output::create(&out).expect("stage installed.rs");
+    lower::module(&mut output, name, &module, &subject::contracts(name));
+    output.finish().expect("install generated Rust");
 }
