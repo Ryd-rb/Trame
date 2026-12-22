@@ -67,7 +67,11 @@ mod tests {
                 }
                 let name = path.file_stem().unwrap().to_str().unwrap();
                 let collection = match (area.file_name().to_str().unwrap(), name) {
-                    ("bytes", "scan") | ("numbers", "bits" | "scalar") => continue, // scalar-only libraries
+                    ("bytes", "scan" | "lex") | ("numbers", "bits" | "scalar") => {
+                        // Stateless routines take scalar arguments and read
+                        // caller bytes. No container storage belongs to them.
+                        continue;
+                    }
                     ("collections", "vector") => {
                         expected.insert("stack".to_owned());
                         expected.insert("ordered_set".to_owned());
