@@ -1,5 +1,5 @@
-//! Compare only declared application state, results, typed faults and UM-S
-//! clocks. No display, graphics device, draw lists or image output involved.
+//! Compare declared application state, results, typed faults, UM-S clocks
+//! and the shader program. No display, device output or draw lists involved.
 use super::*;
 use std::{
     io::Read,
@@ -19,6 +19,7 @@ impl Candidate {
         let exe = std::env::current_exe().unwrap();
         let profile = exe.parent().unwrap().parent().unwrap();
         let path = profile.join(format!("trame-player{}", std::env::consts::EXE_SUFFIX));
+        let binary = std::fs::read(&path).unwrap();
         let child = Command::new(path)
             .arg("--witness")
             .env_remove("TRAME_VERIFY_CANDIDATE")
@@ -26,7 +27,14 @@ impl Candidate {
             .stdout(Stdio::piped())
             .spawn()
             .unwrap();
-        Self(Some(child))
+        let mut candidate = Self(Some(child));
+        let pipe = candidate.0.as_mut().unwrap().stdout.as_mut().unwrap();
+        check_payload(pipe, &binary).unwrap();
+        println!(
+            "Candidate executable contains and reports the verified {}-byte SPIR-V module",
+            CODE.len()
+        );
+        candidate
     }
     fn compare(&mut self, phase: &str, state: &Memory, result: i32, left: u64) {
         if let Some(child) = self.0.as_mut() {
@@ -46,6 +54,21 @@ impl Candidate {
             println!("Candidate executable matched all twelve gameplay observations");
         }
     }
+}
+fn check_payload(pipe: &mut impl Read, binary: &[u8]) -> std::io::Result<()> {
+    let mut size = [0; 4];
+    pipe.read_exact(&mut size)?;
+    if u32::from_le_bytes(size) as usize != CODE.len() {
+        return Err(std::io::Error::other("candidate shader size"));
+    }
+    let mut actual = vec![0; CODE.len()];
+    pipe.read_exact(&mut actual)?;
+    if actual != CODE || !binary.windows(CODE.len()).any(|s| s == CODE) {
+        return Err(std::io::Error::other(
+            "candidate shader differs or is absent",
+        ));
+    }
+    Ok(())
 }
 impl Drop for Candidate {
     fn drop(&mut self) {
@@ -86,6 +109,21 @@ fn compare_stream(
     Ok(())
 }
 #[test]
+fn shader_payload_is_bound_to_program_bytes() {
+    let mut payload = (CODE.len() as u32).to_le_bytes().to_vec();
+    payload.extend_from_slice(CODE);
+    check_payload(&mut payload.as_slice(), CODE).unwrap();
+    for bad in [0, 4, payload.len() - 1] {
+        let mut modified = payload.clone();
+        modified[bad] ^= 1;
+        assert!(check_payload(&mut modified.as_slice(), CODE).is_err());
+    }
+    assert!(check_payload(&mut payload.as_slice(), &CODE[1..]).is_err());
+    payload.pop();
+    assert!(check_payload(&mut payload.as_slice(), CODE).is_err());
+}
+
+#[test]
 fn incomplete_or_different_observations_cannot_pass() {
     let state: Memory = LENGTHS.iter().map(|_| vec![[1; 4]]).collect();
     let mut raw = vec![0; 12];
@@ -104,6 +142,20 @@ fn incomplete_or_different_observations_cannot_pass() {
 fn original_source_against_installed_code() {
     use trame_finite::source::{Action as Response, Source};
     let files = std::collections::BTreeMap::from(include!(concat!(env!("OUT_DIR"), "/units.rs")));
+    let app = files["main"].strip_prefix(b"!a1 ").unwrap();
+    let manifest = trame_compact::parse(&[b"!1 ", app].concat()).unwrap();
+    let shader = manifest.as_object().unwrap()["graphics"].as_str().unwrap();
+    let (words, trailing) = CODE.as_chunks::<4>();
+    assert!(trailing.is_empty());
+    let words = words
+        .iter()
+        .copied()
+        .map(u32::from_le_bytes)
+        .collect::<Vec<_>>();
+    println!(
+        "Embedded shader correspondence {:?}",
+        trame_gpu::audit::translation(&files[shader], &words).unwrap()
+    );
     let program = Source::read(&files).unwrap();
     let live = program.live_sites();
     assert_eq!(program.state(), STATE);

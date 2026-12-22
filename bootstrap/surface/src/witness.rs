@@ -1,6 +1,6 @@
 //! Private comparison with the actual candidate, using a fixed headless
-//! schedule and a pipe. Only declared gameplay words, outcomes and remaining
-//! fuel cross the pipe. No device or render result participates.
+//! schedule and a pipe. Also expose the exact SPIR-V module supplied to
+//! Vulkan. No device or render result participates.
 use super::plan::*;
 use std::io::{self, Write};
 
@@ -16,6 +16,9 @@ fn emit(out: &mut impl Write, m: &Memory, result: i32, left: u64) -> io::Result<
 pub fn send() -> Result<(), String> {
     let mut m = allocate(6221105, 0);
     let mut pipe = io::stdout().lock();
+    pipe.write_all(&(CODE.len() as u32).to_le_bytes())
+        .and_then(|_| pipe.write_all(CODE))
+        .map_err(|e| e.to_string())?;
     let mut left = START_FUEL;
     start(&mut m, &mut left).map_err(|e| format!("initialization: {e:?}"))?;
     emit(&mut pipe, &m, 0, left).map_err(|e| e.to_string())?;

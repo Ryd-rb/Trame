@@ -55,6 +55,7 @@ try{
 }
 console.log(proof);
 assert(proof.includes('Candidate executable matched all twelve gameplay observations'),'Missing executable comparison');
+assert(proof.includes('Candidate executable contains and reports the verified '),'Missing installed shader comparison');
 assert.equal(digest(binary),machine,'Executable changed during replay');
 assert.equal(identity(),source,'Source changed during replay');
 copyFileSync(binary,dest,constants.COPYFILE_EXCL);

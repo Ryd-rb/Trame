@@ -122,7 +122,14 @@ fn main() {
     let report =
         trame_gpu::audit::check_module(&app.gpu.words, &app.gpu.bindings, &app.gpu.entries)
             .expect("shader storage bounds and interfaces");
-    fs::write(out.join("storage.txt"), format!("{report:?}\n")).unwrap();
+    let shader = files.get(&app.gpu.name).expect("linked graphics source");
+    let correspondence =
+        trame_gpu::audit::translation(shader, &app.gpu.words).expect("shader translation");
+    fs::write(
+        out.join("storage.txt"),
+        format!("{report:?}\nShader translation {correspondence:?}\n"),
+    )
+    .unwrap();
     fs::write(out.join("program.ums.trame"), kernel.source).unwrap();
     fs::write(out.join("installed.rs"), native).unwrap();
     fs::write(out.join("plan.rs"), app.plan).unwrap();
