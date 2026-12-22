@@ -1,0 +1,466 @@
+!s1 (name Arm entry lower decls [
+ [fn slot [ptr u64 u64] [ptr] slot_contract [
+  [locate [[p ptr] [i u64] [size u64]] [
+   [s1 [[offset u64]] [mul] [i size]]
+   [s2 [[delta i128]] [cast i128] [offset]]
+   [s3 [[q ptr]] [off] [p delta]]
+  ] [s4 ret [q]]]
+ ]]
+
+ [fn push [ptr u64 u64 u64 u64 u64 u64 u64] [u64] push_contract [
+  [pack [[dst ptr] [i u64] [pc u64] [tag u64] [d u64] [n u64] [m u64] [imm u64]] [
+   [s1 [[p ptr]] [call slot] [dst i [u64 '8']]]
+   [s2 [[b8 u64]] [shl] [d [u8 '8']]]
+   [s3 [[a8 u64]] [or] [tag b8]]
+   [s4 [[b16 u64]] [shl] [n [u8 '16']]]
+   [s5 [[a16 u64]] [or] [a8 b16]]
+   [s6 [[b24 u64]] [shl] [m [u8 '24']]]
+   [s7 [[a24 u64]] [or] [a16 b24]]
+   [s8 [[b32 u64]] [shl] [imm [u8 '32']]]
+   [s9 [[a32 u64]] [or] [a24 b32]]
+   [s10 [[b48 u64]] [shl] [pc [u8 '48']]]
+   [s11 [[a48 u64]] [or] [a32 b48]]
+   [s12 [] [store u64] [p a48]]
+   [s13 [[next u64]] [add] [i [u64 '1']]]
+  ] [s14 ret [next]]]
+ ]]
+
+ [fn extract [ptr u64 u64 u64 u64] [u64] extract_contract [
+  [read [[dst ptr] [i u64] [pc u64] [d u64] [cell u64]] [
+   [s1 [[group u64]] [lsr] [cell [u8 '2']]]
+   [s2 [[pack u64]] [add] [group [u64 '3']]]
+   [s3 [[lane u64]] [and] [cell [u64 '3']]]
+   [s4 [[r u64]] [shl] [lane [u8 '4']]]
+   [s5 [[last u64]] [add] [r [u64 '15']]]
+   [s6 [[j u64]] [call push] [dst i pc [u64 '11'] d pack last r]]
+  ] [s7 ret [j]]]
+ ]]
+
+ [fn insert [ptr u64 u64 u64] [u64] insert_contract [
+  [write [[dst ptr] [i u64] [pc u64] [cell u64]] [
+   [s1 [[group u64]] [lsr] [cell [u8 '2']]]
+   [s2 [[pack u64]] [add] [group [u64 '3']]]
+   [s3 [[lane u64]] [and] [cell [u64 '3']]]
+   [s4 [[r u64]] [shl] [lane [u8 '4']]]
+   [s5 [[back u64]] [sub] [[u64 '64'] r]]
+   [s6 [[rot u64]] [and] [back [u64 '63']]]
+   [s7 [[j u64]] [call push] [dst i pc [u64 '12'] pack [u64 '9'] [u64 '15'] rot]]
+  ] [s8 ret [j]]]
+ ]]
+
+ [fn one [ptr u64 u64 u64 u64 u64 u64 u64] [u64] one_contract [
+  [is_constant [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
+   [s1 [[yes bool]] [eq] [op [u64 '1']]]
+  ] [s2 if yes [constant [dst i pc op a b c count]] [is_branch [dst i pc op a b c count]]]]
+  [is_branch [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
+   [s3 [[yes bool]] [eq] [op [u64 '16']]]
+  ] [s4 if yes [branch [dst i pc op a b c count]] [is_jump [dst i pc op a b c count]]]]
+  [is_jump [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
+   [s5 [[yes bool]] [eq] [op [u64 '17']]]
+  ] [s6 if yes [jump [dst i pc op a b c count]] [is_finish [dst i pc op a b c count]]]]
+  [is_finish [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
+   [s7 [[yes bool]] [eq] [op [u64 '18']]]
+  ] [s8 if yes [finish [dst i pc op a b c count]] [compute [dst i pc op a b c count]]]]
+  [constant [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
+   [s9 [[high u64]] [shl] [c [u8 '8']]]
+   [s10 [[imm u64]] [or] [high b]]
+   [s11 [[j u64]] [call push] [dst i pc [u64 '1'] [u64 '9'] [u64 '0'] [u64 '0'] imm]]
+  ] [s12 go [save [dst j pc a]]]]
+  [branch [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
+   [s13 [[j u64]] [call extract] [dst i pc [u64 '7'] a]]
+   [s14 [[k u64]] [call push] [dst j pc [u64 '16'] [u64 '7'] [u64 '0'] [u64 '0'] b]]
+  ] [s15 ret [k]]]
+  [jump [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
+   [s16 [[j u64]] [call push] [dst i pc [u64 '17'] [u64 '0'] [u64 '0'] [u64 '0'] b]]
+  ] [s17 ret [j]]]
+  [finish [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
+   [s18 [[j u64]] [call extract] [dst i pc [u64 '0'] a]]
+   [s19 [[k u64]] [call extract] [dst j pc [u64 '1'] b]]
+   [s20 [[l u64]] [call extract] [dst k pc [u64 '2'] c]]
+   [s21 [[next u64]] [add] [pc [u64 '1']]]
+   [s22 [[more bool]] [lt] [next count]]
+  ] [s23 if more [early [dst l pc]] [done [l]]]]
+  [early [[dst ptr] [i u64] [pc u64]] [
+   [s24 [[j u64]] [call push] [dst i pc [u64 '17'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '64']]]
+  ] [s25 ret [j]]]
+  [done [[i u64]] [
+  ] [s26 ret [i]]]
+  [compute [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
+   [s27 [[j u64]] [call extract] [dst i pc [u64 '7'] b]]
+   [s28 [[move bool]] [eq] [op [u64 '2']]]
+  ] [s29 if move [copy [dst j pc a]] [test_shift [dst j pc op a c]]]]
+  [copy [[dst ptr] [i u64] [pc u64] [a u64]] [
+   [s30 [[j u64]] [call push] [dst i pc [u64 '2'] [u64 '9'] [u64 '31'] [u64 '7'] [u64 '0']]]
+  ] [s31 go [save [dst j pc a]]]]
+  [test_shift [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [c u64]] [
+   [s32 [[lo bool]] [eq] [op [u64 '10']]]
+   [s33 [[hi bool]] [eq] [op [u64 '11']]]
+   [s34 [[either bool]] [or] [lo hi]]
+  ] [s35 if either [shift [dst i pc a c hi]] [binary [dst i pc op a c]]]]
+  [shift [[dst ptr] [i u64] [pc u64] [a u64] [c u64] [left bool]] [
+   [s36 [[back u64]] [sub] [[u64 '32'] c]]
+   [s37 [[rot u64]] [and] [back [u64 '31']]]
+   [s38 [[last u64]] [sub] [[u64 '31'] c]]
+   [s39 [[r u64]] [select] [left rot c]]
+   [s40 [[s u64]] [select] [left last [u64 '31']]]
+   [s41 [[j u64]] [call push] [dst i pc [u64 '10'] [u64 '9'] [u64 '7'] s r]]
+  ] [s42 go [project [dst j pc a]]]]
+  [binary [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [c u64]] [
+   [s43 [[j u64]] [call extract] [dst i pc [u64 '8'] c]]
+   [s44 [[ls bool]] [eq] [op [u64 '5']]]
+   [s45 [[eqv bool]] [eq] [op [u64 '6']]]
+   [s46 [[lo bool]] [eq] [op [u64 '13']]]
+   [s47 [[cmp bool]] [or] [ls eqv]]
+   [s48 [[test bool]] [or] [cmp lo]]
+   [s49 [[cc u64]] [select] [ls [u64 '8'] [u64 '1']]]
+   [s50 [[inv u64]] [select] [lo [u64 '2'] cc]]
+  ] [s51 if test [compare [dst j pc a inv]] [alu [dst j pc op a]]]]
+  [compare [[dst ptr] [i u64] [pc u64] [a u64] [inv u64]] [
+   [s52 [[j u64]] [call push] [dst i pc [u64 '5'] [u64 '31'] [u64 '7'] [u64 '8'] [u64 '0']]]
+   [s53 [[k u64]] [call push] [dst j pc [u64 '6'] [u64 '9'] [u64 '31'] [u64 '31'] inv]]
+  ] [s54 go [save [dst k pc a]]]]
+  [alu [[dst ptr] [i u64] [pc u64] [op u64] [a u64]] [
+   [s55 [[mul bool]] [eq] [op [u64 '12']]]
+   [s56 [[orr bool]] [eq] [op [u64 '9']]]
+   [s57 [[other u64]] [select] [orr [u64 '2'] op]]
+   [s58 [[tag u64]] [select] [mul [u64 '9'] other]]
+   [s59 [[j u64]] [call push] [dst i pc tag [u64 '9'] [u64 '7'] [u64 '8'] [u64 '0']]]
+  ] [s60 go [project [dst j pc a]]]]
+  [project [[dst ptr] [i u64] [pc u64] [a u64]] [
+   [s61 [[j u64]] [call push] [dst i pc [u64 '13'] [u64 '9'] [u64 '9'] [u64 '15'] [u64 '0']]]
+  ] [s62 go [save [dst j pc a]]]]
+  [save [[dst ptr] [i u64] [pc u64] [a u64]] [
+   [s63 [[j u64]] [call insert] [dst i pc a]]
+  ] [s64 ret [j]]]
+ ]]
+
+ [fn lower [ptr u64 ptr] [u64] lower_contract [
+  [init [[src ptr] [count u64] [dst ptr]] [
+   [s1 [[i u64]] [call push] [dst [u64 '0'] [u64 '64'] [u64 '2'] [u64 '3'] [u64 '31'] [u64 '0'] [u64 '0']]]
+   [s2 [[j u64]] [call push] [dst i [u64 '64'] [u64 '1'] [u64 '4'] [u64 '0'] [u64 '0'] [u64 '0']]]
+   [s3 [[k u64]] [call push] [dst j [u64 '64'] [u64 '1'] [u64 '5'] [u64 '0'] [u64 '0'] [u64 '0']]]
+   [s4 [[l u64]] [call push] [dst k [u64 '64'] [u64 '1'] [u64 '6'] [u64 '0'] [u64 '0'] [u64 '0']]]
+  ] [s5 go [body [src count dst l [u64 '0']]]]]
+  [body [[src ptr] [count u64] [dst ptr] [i u64] [pc u64]] [
+   [s6 [[p ptr]] [call slot] [src pc [u64 '4']]]
+   [s7 [[raw u32]] [load u32] [p]]
+   [s8 [[w u64]] [cast u64] [raw]]
+   [s9 [[op u64]] [and] [w [u64 '255']]]
+   [s10 [[a0 u64]] [lsr] [w [u8 '8']]]
+   [s11 [[a u64]] [and] [a0 [u64 '255']]]
+   [s12 [[b0 u64]] [lsr] [w [u8 '16']]]
+   [s13 [[b u64]] [and] [b0 [u64 '255']]]
+   [s14 [[c0 u64]] [lsr] [w [u8 '24']]]
+   [s15 [[c u64]] [and] [c0 [u64 '255']]]
+   [s16 [[j u64]] [call one] [dst i pc op a b c count]]
+   [s17 [[next u64]] [add] [pc [u64 '1']]]
+   [s18 [[more bool]] [lt] [next count]]
+  ] [s19 if more [body [src count dst j next]] [final [j]]]]
+  [final [[n u64]] [
+  ] [s20 ret [n]]]
+ ]]
+
+ [fn bits [u64 u64 u64 u64 u64 u64] [u64] bits_contract [
+  [base [[tag u64] [d u64] [n u64] [m u64] [imm u64] [pos u64]] [
+   [s1 [[is1 bool]] [eq] [tag [u64 '1']]]
+   [s2 [[base1 u64]] [select] [is1 [u64 '1384120320'] [u64 '0']]]
+   [s3 [[is2 bool]] [eq] [tag [u64 '2']]]
+   [s4 [[base2 u64]] [select] [is2 [u64 '704643072'] base1]]
+   [s5 [[is3 bool]] [eq] [tag [u64 '3']]]
+   [s6 [[base3 u64]] [select] [is3 [u64 '184549376'] base2]]
+   [s7 [[is4 bool]] [eq] [tag [u64 '4']]]
+   [s8 [[base4 u64]] [select] [is4 [u64 '1258291200'] base3]]
+   [s9 [[is5 bool]] [eq] [tag [u64 '5']]]
+   [s10 [[base5 u64]] [select] [is5 [u64 '1795162112'] base4]]
+   [s11 [[is6 bool]] [eq] [tag [u64 '6']]]
+   [s12 [[base6 u64]] [select] [is6 [u64 '444597248'] base5]]
+   [s13 [[is7 bool]] [eq] [tag [u64 '7']]]
+   [s14 [[base7 u64]] [select] [is7 [u64 '167772160'] base6]]
+   [s15 [[is8 bool]] [eq] [tag [u64 '8']]]
+   [s16 [[base8 u64]] [select] [is8 [u64 '1241513984'] base7]]
+   [s17 [[is9 bool]] [eq] [tag [u64 '9']]]
+   [s18 [[base9 u64]] [select] [is9 [u64 '453016576'] base8]]
+   [s19 [[is10 bool]] [eq] [tag [u64 '10']]]
+   [s20 [[base10 u64]] [select] [is10 [u64 '1392508928'] base9]]
+   [s21 [[is11 bool]] [eq] [tag [u64 '11']]]
+   [s22 [[base11 u64]] [select] [is11 [u64 '3544186880'] base10]]
+   [s23 [[is12 bool]] [eq] [tag [u64 '12']]]
+   [s24 [[base12 u64]] [select] [is12 [u64 '3007315968'] base11]]
+   [s25 [[is13 bool]] [eq] [tag [u64 '13']]]
+   [s26 [[base13 u64]] [select] [is13 [u64 '301989888'] base12]]
+   [s27 [[is16 bool]] [eq] [tag [u64 '16']]]
+   [s28 [[base16 u64]] [select] [is16 [u64 '872415232'] base13]]
+   [s29 [[is17 bool]] [eq] [tag [u64 '17']]]
+   [s30 [[base17 u64]] [select] [is17 [u64 '335544320'] base16]]
+   [s31 [[is18 bool]] [eq] [tag [u64 '18']]]
+   [s32 [[base18 u64]] [select] [is18 [u64 '1409286144'] base17]]
+   [s33 [[relative bool]] [le] [[u64 '16'] tag]]
+  ] [s34 if relative [transfer [base18 is17 d imm pos]] [data [base18 tag d n m imm is1]]]]
+  [transfer [[base u64] [wide bool] [low u64] [dest u64] [pc u64]] [
+   [s35 [[delta u64]] [sub] [dest pc]]
+   [s36 [[scaled u64]] [lsr] [delta [u8 '2']]]
+   [s37 [[field u64]] [shl] [scaled [u8 '5']]]
+   [s38 [[disp u64]] [select] [wide scaled field]]
+   [s39 [[fixed u64]] [or] [base low]]
+   [s40 [[branch u64]] [or] [fixed disp]]
+  ] [s41 ret [branch]]]
+  [data [[base u64] [tag u64] [d u64] [n u64] [m u64] [imm u64] [constant bool]] [
+   [s42 [[rn u64]] [shl] [n [u8 '5']]]
+   [s43 [[rm u64]] [shl] [m [u8 '16']]]
+   [s44 [[cond u64]] [shl] [imm [u8 '12']]]
+   [s45 [[s u64]] [shl] [m [u8 '10']]]
+   [s46 [[r u64]] [shl] [imm [u8 '16']]]
+   [s47 [[literal u64]] [shl] [imm [u8 '5']]]
+   [s48 [[bitfield bool]] [le] [[u64 '10'] tag]]
+   [s49 [[field u64]] [or] [s r]]
+   [s50 [[alu u64]] [or] [rm cond]]
+   [s51 [[operand u64]] [select] [bitfield field alu]]
+   [s52 [[special u64]] [select] [constant literal operand]]
+   [s53 [[high u64]] [or] [base special]]
+   [s54 [[low u64]] [or] [rn d]]
+   [s55 [[bits u64]] [or] [high low]]
+  ] [s56 ret [bits]]]
+ ]]
+
+ [fn assemble [ptr u64 ptr] [u64] assemble_contract [
+  [open [[src ptr] [count u64] [dst ptr]] [
+  ] [s1 go [write [src count dst [u64 '0']]]]]
+  [write [[src ptr] [count u64] [dst ptr] [i u64]] [
+   [s2 [[p ptr]] [call slot] [src i [u64 '8']]]
+   [s3 [[w u64]] [load u64] [p]]
+   [s4 [[tag u64]] [and] [w [u64 '255']]]
+   [s5 [[d0 u64]] [lsr] [w [u8 '8']]]
+   [s6 [[d u64]] [and] [d0 [u64 '255']]]
+   [s7 [[n0 u64]] [lsr] [w [u8 '16']]]
+   [s8 [[n u64]] [and] [n0 [u64 '255']]]
+   [s9 [[m0 u64]] [lsr] [w [u8 '24']]]
+   [s10 [[m u64]] [and] [m0 [u64 '255']]]
+   [s11 [[imm0 u64]] [lsr] [w [u8 '32']]]
+   [s12 [[imm u64]] [and] [imm0 [u64 '65535']]]
+   [s13 [[pos u64]] [shl] [i [u8 '2']]]
+   [s14 [[bin u64]] [call bits] [tag d n m imm pos]]
+   [s15 [[word u32]] [cast u32] [bin]]
+   [s16 [[q ptr]] [call slot] [dst i [u64 '4']]]
+   [s17 [] [store u32] [q word]]
+   [s18 [[j u64]] [add] [i [u64 '1']]]
+   [s19 [[more bool]] [lt] [j count]]
+  ] [s20 if more [write [src count dst j]] [close [j]]]]
+  [close [[n u64]] [
+  ] [s21 ret [n]]]
+ ]]
+
+ [fn fields [ptr u64] [u64 u64 u64 u64] fields_contract [
+  [read [[src ptr] [i u64]] [
+   [s1 [[p ptr]] [call slot] [src i [u64 '4']]]
+   [s2 [[raw u32]] [load u32] [p]]
+   [s3 [[w u64]] [cast u64] [raw]]
+   [s4 [[op u64]] [and] [w [u64 '255']]]
+   [s5 [[a0 u64]] [lsr] [w [u8 '8']]]
+   [s6 [[a u64]] [and] [a0 [u64 '255']]]
+   [s7 [[b0 u64]] [lsr] [w [u8 '16']]]
+   [s8 [[b u64]] [and] [b0 [u64 '255']]]
+   [s9 [[c0 u64]] [lsr] [w [u8 '24']]]
+   [s10 [[c u64]] [and] [c0 [u64 '255']]]
+  ] [s11 ret [op a b c]]]
+ ]]
+
+ [fn symbol [ptr u64] [u64] symbol_contract [
+  [read [[cells ptr] [i u64]] [
+   [s1 [[p ptr]] [call slot] [cells i [u64 '8']]]
+   [s2 [[x u64]] [load u64] [p]]
+  ] [s3 ret [x]]]
+ ]]
+
+ [fn bind [ptr u64 u64] [] bind_contract [
+  [write [[cells ptr] [i u64] [v u64]] [
+   [s1 [[p ptr]] [call slot] [cells i [u64 '8']]]
+   [s2 [] [store u64] [p v]]
+  ] [s3 ret []]]
+ ]]
+
+ [fn reset [ptr] [] reset_contract [
+  [input [[cells ptr]] [
+   [s1 [] [call bind] [cells [u64 '0'] [u64 '65536']]]
+  ] [s2 go [clear [cells [u64 '1']]]]]
+  [clear [[cells ptr] [i u64]] [
+   [s3 [] [call bind] [cells i [u64 '0']]]
+   [s4 [[j u64]] [add] [i [u64 '1']]]
+   [s5 [[more bool]] [lt] [j [u64 '16']]]
+  ] [s6 if more [clear [cells j]] [done []]]]
+  [done [] [
+  ] [s7 ret []]]
+ ]]
+
+ [fn walk [ptr ptr u64 u64 u64] [u64] walk_contract [
+  [test [[src ptr] [cells ptr] [i u64] [stop u64] [bound u64]] [
+   [s1 [[more bool]] [lt] [i stop]]
+  ] [s2 if more [step [src cells i stop bound]] [done [i]]]]
+  [step [[src ptr] [cells ptr] [i u64] [stop u64] [bound u64]] [
+   [s3 [[op u64] [a u64] [b u64] [c u64]] [call fields] [src i]]
+   [s4 [[literal bool]] [eq] [op [u64 '1']]]
+  ] [s5 if literal [constant [src cells i stop bound a b c]] [next [src cells i stop bound op a b c]]]]
+  [constant [[src ptr] [cells ptr] [i u64] [stop u64] [bound u64] [a u64] [b u64] [c u64]] [
+   [s6 [[hi u64]] [shl] [c [u8 '8']]]
+   [s7 [[v u64]] [or] [hi b]]
+  ] [s8 go [save [src cells i stop bound a v]]]]
+  [next [[src ptr] [cells ptr] [i u64] [stop u64] [bound u64] [op u64] [a u64] [b u64] [c u64]] [
+   [s9 [[move bool]] [eq] [op [u64 '2']]]
+   [s10 [[minus bool]] [eq] [op [u64 '4']]]
+   [s11 [[ok bool]] [or] [move minus]]
+  ] [s12 if ok [read [src cells i stop bound a b c move]] [done [i]]]]
+  [read [[src ptr] [cells ptr] [i u64] [stop u64] [bound u64] [a u64] [b u64] [c u64] [move bool]] [
+   [s13 [[v u64]] [call symbol] [cells b]]
+  ] [s14 if move [save [src cells i stop bound a v]] [subtract [src cells i stop bound a v c]]]]
+  [subtract [[src ptr] [cells ptr] [i u64] [stop u64] [bound u64] [a u64] [x u64] [c u64]] [
+   [s15 [[y u64]] [call symbol] [cells c]]
+   [s16 [[left bool]] [eq] [x bound]]
+   [s17 [[right bool]] [eq] [y [u64 '65536']]]
+   [s18 [[safe bool]] [and] [left right]]
+  ] [s19 if safe [save [src cells i stop bound a [u64 '65537']]] [done [i]]]]
+  [save [[src ptr] [cells ptr] [i u64] [stop u64] [bound u64] [a u64] [v u64]] [
+   [s20 [] [call bind] [cells a v]]
+   [s21 [[j u64]] [add] [i [u64 '1']]]
+  ] [s22 go [test [src cells j stop bound]]]]
+  [done [[i u64]] [
+  ] [s23 ret [i]]]
+ ]]
+
+ [fn materialize [ptr u64 u64 u64 u64] [u64] materialize_contract [
+  [class [[dst ptr] [i u64] [pc u64] [d u64] [v u64]] [
+   [s1 [[literal bool]] [lt] [v [u64 '65536']]]
+   [s2 [[input bool]] [eq] [v [u64 '65536']]]
+   [s3 [[operation u64]] [select] [input [u64 '2'] [u64 '4']]]
+   [s4 [[tag u64]] [select] [literal [u64 '1'] operation]]
+   [s5 [[reg u64]] [select] [input [u64 '31'] [u64 '3']]]
+   [s6 [[n u64]] [select] [literal [u64 '0'] reg]]
+   [s7 [[imm u64]] [select] [literal v [u64 '0']]]
+   [s8 [[j u64]] [call push] [dst i pc tag d n [u64 '0'] imm]]
+  ] [s9 ret [j]]]
+ ]]
+
+ [fn leaf [ptr ptr ptr u64 u64 u64 u64] [u64] leaf_contract [
+  [start [[src ptr] [cells ptr] [dst ptr] [i u64] [pc u64] [stop u64] [bound u64]] [
+   [s1 [[at u64]] [call walk] [src cells pc stop bound]]
+   [s2 [[ok bool]] [eq] [at stop]]
+  ] [s3 if ok [last [src cells dst i pc stop]] [bad []]]]
+  [last [[src ptr] [cells ptr] [dst ptr] [i u64] [pc u64] [stop u64]] [
+   [s4 [[op u64] [a u64] [b u64] [c u64]] [call fields] [src stop]]
+   [s5 [[ret_op bool]] [eq] [op [u64 '18']]]
+  ] [s6 if ret_op [results [cells dst i pc a b c]] [bad []]]]
+  [results [[cells ptr] [dst ptr] [i u64] [pc u64] [a u64] [b u64] [c u64]] [
+   [s7 [[x u64]] [call symbol] [cells a]]
+   [s8 [[y u64]] [call symbol] [cells b]]
+   [s9 [[z u64]] [call symbol] [cells c]]
+   [s10 [[xy u64]] [or] [x y]]
+   [s11 [[xyz u64]] [or] [xy z]]
+   [s12 [[forward bool]] [lt] [xyz [u64 '65536']]]
+   [s13 [[first u64]] [select] [forward [u64 '0'] [u64 '2']]]
+   [s14 [[last u64]] [select] [forward [u64 '2'] [u64 '0']]]
+   [s15 [[v u64]] [select] [forward x z]]
+   [s16 [[w u64]] [select] [forward z x]]
+   [s17 [[j u64]] [call materialize] [dst i pc first v]]
+   [s18 [[k u64]] [call materialize] [dst j pc [u64 '1'] y]]
+   [s19 [[l u64]] [call materialize] [dst k pc last w]]
+  ] [s20 ret [l]]]
+  [bad [] [
+  ] [s21 ret [[u64 '0']]]]
+ ]]
+
+ [fn fold [ptr u64 ptr] [u64] fold_contract [
+  [init [[src ptr] [count u64] [dst ptr]] [
+   [s1 [[cells ptr]] [call slot] [dst [u64 '10'] [u64 '8']]]
+   [s2 [] [call reset] [cells]]
+   [s3 [[pc u64]] [call walk] [src cells [u64 '0'] count [u64 '65538']]]
+   [s4 [[br u64]] [add] [pc [u64 '1']]]
+   [s5 [[room bool]] [lt] [br count]]
+  ] [s6 if room [match [src count dst cells pc br]] [bad []]]]
+  [match [[src ptr] [count u64] [dst ptr] [cells ptr] [pc u64] [br u64]] [
+   [s7 [[op u64] [a u64] [b u64] [c u64]] [call fields] [src pc]]
+   [s8 [[top u64] [ta u64] [tb u64] [tc u64]] [call fields] [src br]]
+   [s9 [[ls bool]] [eq] [op [u64 '5']]]
+   [s10 [[eqv bool]] [eq] [op [u64 '6']]]
+   [s11 [[lo bool]] [eq] [op [u64 '13']]]
+   [s12 [[cmp bool]] [or] [ls lo]]
+   [s13 [[pred bool]] [or] [eqv cmp]]
+   [s14 [[branch bool]] [eq] [top [u64 '16']]]
+   [s15 [[test bool]] [eq] [ta a]]
+   [s16 [[next u64]] [add] [br [u64 '1']]]
+   [s17 [[leaves bool]] [lt] [next tb]]
+   [s18 [[direct bool]] [and] [branch test]]
+   [s19 [[form bool]] [and] [pred direct]]
+   [s20 [[ok bool]] [and] [form leaves]]
+   [s21 [[other u64]] [select] [ls [u64 '8'] [u64 '1']]]
+   [s22 [[cc u64]] [select] [lo [u64 '2'] other]]
+  ] [s23 if ok [operands [src count dst cells pc br next tb a b c cc]] [bad []]]]
+  [operands [[src ptr] [count u64] [dst ptr] [cells ptr] [pc u64] [br u64] [next u64] [alt u64] [d u64] [b u64] [c u64] [cc u64]] [
+   [s24 [[x u64]] [call symbol] [cells b]]
+   [s25 [[k u64]] [call symbol] [cells c]]
+   [s26 [[input bool]] [eq] [x [u64 '65536']]]
+   [s27 [[literal bool]] [lt] [k [u64 '65536']]]
+   [s28 [[ok bool]] [and] [input literal]]
+  ] [s29 if ok [select [src count dst cells pc br next alt d k cc]] [bad []]]]
+  [select [[src ptr] [count u64] [dst ptr] [cells ptr] [pc u64] [br u64] [next u64] [alt u64] [d u64] [k u64] [cc u64]] [
+   [s30 [[i u64]] [call push] [dst [u64 '0'] [u64 '0'] [u64 '1'] [u64 '3'] [u64 '0'] [u64 '0'] k]]
+   [s31 [[j u64]] [call push] [dst i pc [u64 '5'] [u64 '31'] [u64 '0'] [u64 '3'] [u64 '0']]]
+   [s32 [[h u64]] [call push] [dst j br [u64 '18'] cc [u64 '0'] [u64 '0'] alt]]
+   [s33 [] [call bind] [cells d [u64 '1']]]
+   [s34 [[stop u64]] [sub] [alt [u64 '1']]]
+   [s35 [[l u64]] [call leaf] [src cells dst h next stop k]]
+   [s36 [[ok bool]] [eq] [l [u64 '6']]]
+  ] [s37 if ok [second [src count dst cells pc alt d stop l]] [bad []]]]
+  [second [[src ptr] [count u64] [dst ptr] [cells ptr] [pc u64] [alt u64] [d u64] [stop u64] [l u64]] [
+   [s38 [[i u64]] [call push] [dst l stop [u64 '17'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '64']]]
+   [s39 [] [call reset] [cells]]
+   [s40 [[prefix u64]] [call walk] [src cells [u64 '0'] pc [u64 '65538']]]
+   [s41 [] [call bind] [cells d [u64 '0']]]
+   [s42 [[last u64]] [sub] [count [u64 '1']]]
+   [s43 [[n u64]] [call leaf] [src cells dst i alt last [u64 '65538']]]
+  ] [s44 ret [n]]]
+  [bad [] [
+  ] [s45 ret [[u64 '0']]]]
+ ]]
+
+ [fn resolve [ptr u64 ptr] [u64] resolve_contract [
+  [start [[src ptr] [count u64] [dst ptr]] [
+   [s1 [[labels ptr]] [call slot] [dst count [u64 '8']]]
+   [s2 [[end u64]] [shl] [count [u8 '2']]]
+   [s3 [] [call bind] [labels [u64 '64'] end]]
+  ] [s4 go [index [src count dst labels [u64 '0'] [u64 '65']]]]]
+  [index [[src ptr] [count u64] [dst ptr] [labels ptr] [i u64] [last u64]] [
+   [s5 [[w u64]] [call symbol] [src i]]
+   [s6 [[pc u64]] [lsr] [w [u8 '48']]]
+   [s7 [[same bool]] [eq] [pc last]]
+   [s8 [[prologue bool]] [eq] [pc [u64 '64']]]
+   [s9 [[skip bool]] [or] [same prologue]]
+  ] [s10 if skip [next [src count dst labels i pc]] [mark [src count dst labels i pc]]]]
+  [mark [[src ptr] [count u64] [dst ptr] [labels ptr] [i u64] [pc u64]] [
+   [s11 [[pos u64]] [shl] [i [u8 '2']]]
+   [s12 [] [call bind] [labels pc pos]]
+  ] [s13 go [next [src count dst labels i pc]]]]
+  [next [[src ptr] [count u64] [dst ptr] [labels ptr] [i u64] [pc u64]] [
+   [s14 [[j u64]] [add] [i [u64 '1']]]
+   [s15 [[more bool]] [lt] [j count]]
+  ] [s16 if more [index [src count dst labels j pc]] [patch [src count dst labels [u64 '0']]]]]
+  [patch [[src ptr] [count u64] [dst ptr] [labels ptr] [i u64]] [
+   [s17 [[w u64]] [call symbol] [src i]]
+   [s18 [[tag u64]] [and] [w [u64 '255']]]
+   [s19 [[branch bool]] [le] [[u64 '16'] tag]]
+  ] [s20 if branch [reloc [src count dst labels i w]] [write [src count dst labels i w]]]]
+  [reloc [[src ptr] [count u64] [dst ptr] [labels ptr] [i u64] [w u64]] [
+   [s21 [[high u64]] [lsr] [w [u8 '32']]]
+   [s22 [[label u64]] [and] [high [u64 '65535']]]
+   [s23 [[dest u64]] [call symbol] [labels label]]
+   [s24 [[addr u64]] [shl] [dest [u8 '32']]]
+   [s25 [[clear u64]] [and] [w [u64 '18446462603027808255']]]
+   [s26 [[bits u64]] [or] [clear addr]]
+  ] [s27 go [write [src count dst labels i bits]]]]
+  [write [[src ptr] [count u64] [dst ptr] [labels ptr] [i u64] [w u64]] [
+   [s28 [] [call bind] [dst i w]]
+   [s29 [[j u64]] [add] [i [u64 '1']]]
+   [s30 [[more bool]] [lt] [j count]]
+  ] [s31 if more [patch [src count dst labels j]] [exit [count]]]]
+  [exit [[n u64]] [
+  ] [s32 ret [n]]]
+ ]]
+
+])
