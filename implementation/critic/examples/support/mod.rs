@@ -1,6 +1,6 @@
-use serde_json::json;
 use trame_jobs::{Artifact, Binding, Budget, Job, Parsed, Role, SealedContext};
 use trame_platform::{Broker, Mode, Role as StoreRole, Run};
+use trame_wire::compact::{self, value};
 
 pub struct Development {
     pub job: Parsed<Job>,
@@ -38,14 +38,14 @@ pub fn history(texts: &[&str], question: bool) -> Development {
         } else {
             format!("objective.{i}")
         };
-        let raw=serde_json::to_vec(&json!({"format":"um.objective/1","id":format!("development-{i}"),"parent":if i==0{None}else{Some(format!("development-{}",i-1))},"origin":"example","text":text})).unwrap();
+        let raw=compact::to_vec(&value!({"format":"um.objective/1","id":format!("development-{i}"),"parent":if i==0{None}else{Some(format!("development-{}",i-1))},"origin":"example","text":text})).unwrap();
         run.workspace(writer, &[], &[&name])
             .unwrap()
             .put_once(&name, &raw)
             .unwrap();
         refs.push(Artifact::from_bytes(&name, &raw).unwrap());
     }
-    let raw = serde_json::to_vec(&refs).unwrap();
+    let raw = compact::to_vec(&refs).unwrap();
     run.workspace(writer, &[], &["history"])
         .unwrap()
         .put_once("history", &raw)
@@ -71,7 +71,7 @@ pub fn history(texts: &[&str], question: bool) -> Development {
     let mut questions = vec![];
     if question {
         assert!(texts.len() > 1);
-        let raw = br#"{"question":"Which field? Retain the earlier 16-tick bound."}"#;
+        let raw = b"!1 (question 'Which field? Retain the earlier 16-tick bound.')";
         run.workspace(StoreRole::Intake, &[], &["clarification.1"])
             .unwrap()
             .put_once("clarification.1", raw)
@@ -95,9 +95,8 @@ pub fn history(texts: &[&str], question: bool) -> Development {
             memory_mi_b: 256,
         },
     };
-    let job =
-        trame_jobs::parse_job(&trame_jobs::frame(&serde_json::to_vec(&job).unwrap()).unwrap())
-            .unwrap();
+    let job = trame_jobs::parse_job(&trame_jobs::frame(&compact::to_vec(&job).unwrap()).unwrap())
+        .unwrap();
     let store_refs = ["objective", "history", "semantics"]
         .iter()
         .map(|n| run.binding(n).unwrap())
@@ -126,6 +125,6 @@ pub fn profile() -> trame_critic::ModelProfile {
         model: "externally-supplied-development-completion".into(),
         family: "record-actual-lineage-externally".into(),
         sampling: "external settings must be retained by supervisor".into(),
-        prompt_revision: "critic-prompt-1".into(),
+        prompt_revision: "critic-prompt-compact-1".into(),
     }
 }

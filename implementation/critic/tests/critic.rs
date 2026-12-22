@@ -1,8 +1,8 @@
 #[path = "../examples/support/mod.rs"]
 mod support;
-use serde_json::{Value, json};
 use trame_critic::*;
 use trame_jobs::{ModelAdapter, State};
+use trame_wire::compact::{self, Value, value};
 use trame_wire::{Clause, Contract};
 
 const TEXT: &str = "For every u16 k, if k <= 211 return (k,211-k,0); otherwise return (0,0,1). Finish within 16 logical ticks.";
@@ -12,13 +12,13 @@ fn completion(dev: &support::Development) -> Value {
         trame_wire::parse_attachment(&p.artifacts.iter().find(|a| a.port == name).unwrap().bytes)
             .unwrap()
     };
-    json!({"format":"trame.critic-response/1","state":"proposed","contract":port("contract"),"clauses":port("clauses"),"challenges":port("challenges"),"diagnostics":[]})
+    value!({"format":"trame.critic-response/1","state":"proposed","contract":port("contract"),"clauses":port("clauses"),"challenges":port("challenges"),"diagnostics":[]})
 }
 #[test]
 fn complete_independent_domain_and_mutations() {
     let dev = support::development(TEXT);
     let c = completion(&dev);
-    let a: Contract = serde_json::from_value(c["contract"].clone()).unwrap();
+    let a: Contract = compact::from_value(c["contract"].clone()).unwrap();
     let e = Expectation::from_contract(&a).unwrap();
     for k in 0..=u16::MAX {
         assert_eq!(
@@ -35,7 +35,7 @@ fn complete_independent_domain_and_mutations() {
     for op in ["eq", "lt"] {
         b = a.clone();
         for v in &mut b.outputs {
-            v[1][0] = json!(op);
+            v[1][0] = value!(op);
         }
         assert!(matches!(
             compare_contracts(&a, &b).unwrap(),
@@ -56,14 +56,14 @@ fn complete_independent_domain_and_mutations() {
 fn strict_model_shapes_and_preserved_raw() {
     let dev = support::development(TEXT);
     let valid = completion(&dev);
-    let raw = serde_json::to_vec(&valid).unwrap();
+    let raw = compact::to_vec(&valid).unwrap();
     let mut adapter = CriticAdapter::new(support::profile(), move |_: &[u8]| Ok(raw.clone()));
     let p = adapter.generate(&dev.job, &dev.context).unwrap();
     assert_eq!(p.artifacts.len(), 3);
     assert!(adapter.attempts()[0].proposal.is_some());
     let mut variants = vec![];
     let mut v = valid.clone();
-    v["contract"] = json!([
+    v["contract"] = value!([
         "um.contract/1",
         "UM16",
         1,
@@ -75,26 +75,26 @@ fn strict_model_shapes_and_preserved_raw() {
     ]);
     variants.push(v);
     let mut v = valid.clone();
-    v["clauses"][0]["objective"]["sha256"] = json!("0".repeat(64));
+    v["clauses"][0]["objective"]["sha256"] = value!("0".repeat(64));
     variants.push(v);
     let mut v = valid.clone();
-    v["challenges"][0]["witness"] = json!("{\"k\":0,\"outputs\":[99,0,0],\"maxTicks\":16}");
+    v["challenges"][0]["witness"] = value!("!1 (k 0 outputs [99 0 0] maxTicks 16)");
     variants.push(v);
     let mut v = valid.clone();
-    v["extra"] = json!(true);
+    v["extra"] = value!(true);
     variants.push(v);
     let mut v = valid.clone();
-    v["contract"]["outputs"][0] = json!(65536);
+    v["contract"]["outputs"][0] = value!(65536);
     variants.push(v);
     for v in variants {
-        assert!(
-            parse_completion(&dev.job, &dev.context, &serde_json::to_vec(&v).unwrap()).is_err()
-        );
+        assert!(parse_completion(&dev.job, &dev.context, &compact::to_vec(&v).unwrap()).is_err());
     }
     for raw in [
         b"{\"state\":0,\"st\\u0061te\":1}".to_vec(),
         b"[1,2,3]".to_vec(),
         b"{broken".to_vec(),
+        b"!1 (state 0 'st\\u{61}te' 1)".to_vec(),
+        b"!1 [1 2 3]".to_vec(),
     ] {
         let expected = raw.clone();
         let mut adapter = CriticAdapter::new(support::profile(), move |_: &[u8]| Ok(raw.clone()));
@@ -109,15 +109,14 @@ fn strict_model_shapes_and_preserved_raw() {
 fn diagnostics_require_closed_shapes_and_have_no_outputs() {
     let dev = support::development("sort records");
     for state in ["question", "conflict", "unsupported", "failure"] {
-        let v = json!({"format":"trame.critic-response/1","state":state,"contract":null,"clauses":[],"challenges":[],"diagnostics":[{"code":"proof.open","detail":"Unresolved proposal","input":null,"witness":null}]});
-        let p = parse_completion(&dev.job, &dev.context, &serde_json::to_vec(&v).unwrap()).unwrap();
+        let v = value!({"format":"trame.critic-response/1","state":state,"contract":null,"clauses":[],"challenges":[],"diagnostics":[{"code":"proof.open","detail":"Unresolved proposal","input":null,"witness":null}]});
+        let p = parse_completion(&dev.job, &dev.context, &compact::to_vec(&v).unwrap()).unwrap();
         assert!(p.artifacts.is_empty());
         for field in ["input", "witness"] {
             let mut bad = v.clone();
             bad["diagnostics"][0].as_object_mut().unwrap().remove(field);
             assert!(
-                parse_completion(&dev.job, &dev.context, &serde_json::to_vec(&bad).unwrap())
-                    .is_err()
+                parse_completion(&dev.job, &dev.context, &compact::to_vec(&bad).unwrap()).is_err()
             );
         }
     }
@@ -176,7 +175,7 @@ fn history_accounting_and_isolation() {
         false,
     );
     let prompt = prompt_bytes(&dev.job, &dev.context, &support::profile()).unwrap();
-    let v: Value = serde_json::from_slice(&prompt).unwrap();
+    let v: Value = compact::from_slice(&prompt).unwrap();
     assert_eq!(v["history"].as_array().unwrap().len(), 2);
     let p = RestrictedControl.generate(&dev.job, &dev.context).unwrap();
     assert_eq!(
@@ -202,11 +201,11 @@ fn history_accounting_and_isolation() {
 fn exact_arithmetic_and_selected_arm() {
     let dev = support::development(TEXT);
     let v = completion(&dev);
-    let mut c: Contract = serde_json::from_value(v["contract"].clone()).unwrap();
+    let mut c: Contract = compact::from_value(v["contract"].clone()).unwrap();
     c.outputs = [
-        json!(["sub", ["add", "k", 65535], 65535]),
-        json!(["if", ["eq", "k", 0], 0, ["sub", 1, 1]]),
-        json!(0),
+        value!(["sub", ["add", "k", 65535], 65535]),
+        value!(["if", ["eq", "k", 0], 0, ["sub", 1, 1]]),
+        value!(0),
     ];
     assert!(validate_total(&c).is_ok());
     assert_eq!(
@@ -216,7 +215,7 @@ fn exact_arithmetic_and_selected_arm() {
             .unwrap(),
         [65535, 0, 0]
     );
-    c.outputs[0] = json!(["add", "k", 1]);
+    c.outputs[0] = value!(["add", "k", 1]);
     assert!(validate_total(&c).is_err());
 }
 
@@ -224,7 +223,7 @@ fn exact_arithmetic_and_selected_arm() {
 fn earlier_question_and_full_history_preserved() {
     let dev = support::history(&["Keep the 16-tick deadline.", "Return (k, 2, 3)."], true);
     let prompt: Value =
-        serde_json::from_slice(&prompt_bytes(&dev.job, &dev.context, &support::profile()).unwrap())
+        compact::from_slice(&prompt_bytes(&dev.job, &dev.context, &support::profile()).unwrap())
             .unwrap();
     assert!(
         prompt["questions"][0]["content"]["question"]
@@ -232,13 +231,13 @@ fn earlier_question_and_full_history_preserved() {
             .unwrap()
             .contains("16-tick")
     );
-    let maps=prompt["history"].as_array().unwrap().iter().map(|h|json!({"objective":h["reference"],"clauses":[{"start":0,"end":h["objective"]["text"].as_str().unwrap().len(),"claims":["/outputs","/maxTicks"]}]})).collect::<Vec<_>>();
-    let mut completion = json!({"format":"trame.critic-response/1","state":"proposed","contract":{"format":"um.contract/1","profile":"UM16","revision":2,"objective":"development-1","input":"u16","outputs":["k",2,3],"maxTicks":16,"effects":[]},"clauses":maps,"challenges":[{"actor":"critic","claim":"/outputs","method":"expectation","witness":"{\"k\":0,\"outputs\":[0,2,3],\"maxTicks\":16}","finding":"Ordered boundary expectation."}],"diagnostics":[]});
+    let maps=prompt["history"].as_array().unwrap().iter().map(|h|value!({"objective":h["reference"],"clauses":[{"start":0,"end":h["objective"]["text"].as_str().unwrap().len(),"claims":["/outputs","/maxTicks"]}]})).collect::<Vec<_>>();
+    let mut completion = value!({"format":"trame.critic-response/1","state":"proposed","contract":{"format":"um.contract/1","profile":"UM16","revision":2,"objective":"development-1","input":"u16","outputs":["k",2,3],"maxTicks":16,"effects":[]},"clauses":maps,"challenges":[{"actor":"critic","claim":"/outputs","method":"expectation","witness":"!1 (k 0 outputs [0 2 3] maxTicks 16)","finding":"Ordered boundary expectation."}],"diagnostics":[]});
     assert!(
         parse_completion(
             &dev.job,
             &dev.context,
-            &serde_json::to_vec(&completion).unwrap()
+            &compact::to_vec(&completion).unwrap()
         )
         .is_ok()
     );
@@ -247,7 +246,7 @@ fn earlier_question_and_full_history_preserved() {
         parse_completion(
             &dev.job,
             &dev.context,
-            &serde_json::to_vec(&completion).unwrap()
+            &compact::to_vec(&completion).unwrap()
         )
         .is_err()
     );
@@ -269,20 +268,140 @@ fn nested_dead_arm_is_unresolved_and_witness_objects_strict() {
     let dev = support::development(TEXT);
     let mut c = completion(&dev);
     for witness in [
-        "[0,[0,211,0],16]",
-        "{\"k\":0,\"outputs\":[0,211,0],\"maxTicks\":16,\"extra\":0}",
+        "!1 [0 [0 211 0] 16]",
+        "!1 (k 0 outputs [0 211 0] maxTicks 16 extra 0)",
     ] {
-        c["challenges"][0]["witness"] = json!(witness);
-        assert!(
-            parse_completion(&dev.job, &dev.context, &serde_json::to_vec(&c).unwrap()).is_err()
-        );
+        c["challenges"][0]["witness"] = value!(witness);
+        assert!(parse_completion(&dev.job, &dev.context, &compact::to_vec(&c).unwrap()).is_err());
     }
-    let mut contract: Contract = serde_json::from_value(c["contract"].clone()).unwrap();
+    let mut contract: Contract = compact::from_value(c["contract"].clone()).unwrap();
     contract.outputs = [
-        json!(["if", ["lt", "k", 1], ["if", ["eq", "k", 1], 1, 0], 0]),
-        json!(0),
-        json!(0),
+        value!(["if", ["lt", "k", 1], ["if", ["eq", "k", 1], 1, 0], 0]),
+        value!(0),
+        value!(0),
     ];
     assert!(validate_total(&contract).is_ok());
     assert!(challenge_inputs(&contract).is_err());
+}
+
+#[test]
+fn compact_only_denials_and_exact_size_boundary() {
+    let dev = support::development("unrecognized task");
+    for (depth, accepted) in [(128, true), (129, false)] {
+        let nested = format!("!1 {}0{}", "[".repeat(depth), "]".repeat(depth));
+        assert_eq!(
+            trame_wire::parse_attachment(nested.as_bytes()).is_ok(),
+            accepted
+        );
+    }
+    let valid = b"!1 (format trame.critic-response/1 state unsupported contract ~ clauses [] challenges [] diagnostics [(code proof.open detail unresolved input ~ witness ~)])";
+    let mut exact = valid.to_vec();
+    exact.resize(trame_jobs::MAX_RECORD, b' ');
+    assert!(parse_completion(&dev.job, &dev.context, &exact).is_ok());
+    exact.push(b' ');
+    assert!(parse_completion(&dev.job, &dev.context, &exact).is_err());
+    for raw in [
+        br#"{"format":"trame.critic-response/1","state":"unsupported","contract":null,"clauses":[],"challenges":[],"diagnostics":[{"code":"proof.open","detail":"unresolved","input":null,"witness":null}]}"#.to_vec(),
+        [b"\xef\xbb\xbf".as_slice(), valid].concat(),
+        [valid.as_slice(), b" ()"].concat(),
+        [valid.as_slice(), b"\xff"].concat(),
+        b"!2 ()".to_vec(),
+        b"!1 (state unsupported 'st\\u{61}te' failure)".to_vec(),
+        b"!1 (nested (k 0 'k' 1))".to_vec(),
+        b"!1 (input 18446744073709551616)".to_vec(),
+        b"!1 (input -1)".to_vec(),
+        b"!1 (input 01)".to_vec(),
+        b"!1 (input 1.0)".to_vec(),
+        b"!1 (input 1e0)".to_vec(),
+        b"!1 (input '\\u{d800}')".to_vec(),
+        format!("!1 {}0{}", "[".repeat(129), "]".repeat(129)).into_bytes(),
+    ] {
+        assert!(parse_completion(&dev.job, &dev.context, &raw).is_err());
+    }
+    let raw = String::from_utf8(valid.to_vec())
+        .unwrap()
+        .replace("state unsupported", "'st\\u{61}te' unsupported")
+        .into_bytes();
+    let expected = raw.clone();
+    let mut adapter = CriticAdapter::new(support::profile(), move |_: &[u8]| Ok(raw.clone()));
+    adapter.generate(&dev.job, &dev.context).unwrap();
+    assert_eq!(
+        adapter.attempts()[0].raw_completion.as_ref(),
+        Some(&expected)
+    );
+}
+
+#[test]
+fn compact_witness_boundaries_and_no_legacy_or_tuple_escape() {
+    for ticks in [1, 64] {
+        let dev = support::development(&format!(
+            "For every u16 k, return (k, 65535, 0) within {ticks} logical ticks."
+        ));
+        let c = completion(&dev);
+        let contract: Contract = compact::from_value(c["contract"].clone()).unwrap();
+        let challenge = |witness: String| trame_wire::Challenge {
+            actor: "critic".into(),
+            claim: "/outputs".into(),
+            method: "expectation".into(),
+            witness,
+            finding: "Exact endpoint".into(),
+        };
+        for k in [0, 65535] {
+            assert!(
+                validate_challenge(
+                    &contract,
+                    &challenge(format!("!1 (k {k} outputs [{k} 65535 0] maxTicks {ticks})"))
+                )
+                .is_ok()
+            );
+        }
+        for witness in [
+            format!(r#"{{"k":0,"outputs":[0,65535,0],"maxTicks":{ticks}}}"#),
+            format!("!1 [0 [0 65535 0] {ticks}]"),
+            format!("!1 (k 65536 outputs [0 65535 0] maxTicks {ticks})"),
+            format!("!1 (k 0 outputs [0 65536 0] maxTicks {ticks})"),
+            "!1 (k 0 outputs [0 65535 0] maxTicks 0)".into(),
+            "!1 (k 0 outputs [0 65535 0] maxTicks 65)".into(),
+            format!("!1 (k 0 outputs [0 65535 0] maxTicks {ticks} extra ~)"),
+            format!("!1 (k 0 'k' 0 outputs [0 65535 0] maxTicks {ticks})"),
+            format!("!1 (k 0 outputs [0 65535 0] maxTicks {ticks}) ~"),
+        ] {
+            assert!(validate_challenge(&contract, &challenge(witness)).is_err());
+        }
+    }
+}
+
+#[test]
+fn compact_prompt_keeps_authority_identity_and_protocol() {
+    let dev = support::development(TEXT);
+    let profile = support::profile();
+    let raw = prompt_bytes(&dev.job, &dev.context, &profile).unwrap();
+    assert!(raw.starts_with(b"!1 ("));
+    let prompt = compact::parse(&raw).unwrap();
+    assert_eq!(prompt["job"], compact::to_value(dev.job.record()).unwrap());
+    assert_eq!(prompt["modelProfile"], compact::to_value(profile).unwrap());
+    assert_eq!(prompt["history"][0]["objective"]["text"], TEXT);
+    let instructions = prompt["instructions"].as_str().unwrap();
+    for required in [
+        "never permission",
+        "No author drafts",
+        "Preserve prior restrictions",
+        "competing reading requires question",
+        "Failed search is unsupported",
+        "UTF-8 byte offsets",
+        "!1 (k 0 outputs [0 19 3] maxTicks 16)",
+    ] {
+        assert!(instructions.contains(required), "{required}");
+    }
+    let transport = prompt["transport"].as_str().unwrap();
+    for required in [
+        "128 open containers",
+        "no BOM",
+        "no wrapping",
+        "Decoded string keys unique",
+        "No commas",
+        "255 total nodes",
+    ] {
+        assert!(transport.contains(required), "{required}");
+    }
 }

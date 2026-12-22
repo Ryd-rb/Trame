@@ -1,6 +1,6 @@
 //! Restricted-language deterministic development control. No model authorship claim.
 use super::*;
-use serde_json::{Value, json};
+use trame_wire::compact::Value;
 
 /// Exact grammar is documented in INTERFACE.md; constants are parsed, never matched to fixtures.
 #[derive(Default)]
@@ -47,7 +47,7 @@ impl ModelAdapter for RestrictedControl {
                     return parse_completion(
                         job,
                         context,
-                        &serde_json::to_vec(&finding(
+                        &compact::to_vec(&finding(
                             State::Unsupported,
                             "piecewise.unresolved",
                             "A declared piecewise arm lacks a concrete witness. Its purpose remains unresolved; terms and objective are preserved.",
@@ -60,7 +60,7 @@ impl ModelAdapter for RestrictedControl {
                     actor: "critic".into(),
                     claim: "/outputs".into(),
                     method: "expectation".into(),
-                    witness: serde_json::to_string(&ChallengeWitness {
+                    witness: compact::to_string(&ChallengeWitness {
                         k,
                         outputs: e.evaluate(k)?,
                         max_ticks: e.max_ticks(),
@@ -69,7 +69,7 @@ impl ModelAdapter for RestrictedControl {
                 });
             }
         }
-        parse_completion(job, context, &serde_json::to_vec(&completion)?)
+        parse_completion(job, context, &compact::to_vec(&completion)?)
     }
 }
 fn finding(state: State, code: &str, detail: &str) -> Completion {
@@ -207,7 +207,7 @@ fn parse_objective(text: &str) -> Result<([Value; 3], u8)> {
                 .ok_or(trame_jobs::Error::Invalid("restricted punctuation"))?,
         )?;
         Ok((
-            std::array::from_fn(|i| json!(["if", [op, "k", n], a[i], b[i]])),
+            std::array::from_fn(|i| value!(["if", [op, "k", n], a[i], b[i]])),
             ticks,
         ))
     } else {
@@ -235,24 +235,24 @@ fn triple(text: &str) -> Result<[Value; 3]> {
 }
 fn expression(text: &str) -> Result<Value> {
     if text == "k" {
-        return Ok(json!("k"));
+        return Ok(value!("k"));
     }
     if let Ok(n) = text.parse::<u16>() {
-        return Ok(json!(n));
+        return Ok(value!(n));
     }
     for (symbol, op) in [('+', "add"), ('-', "sub"), ('*', "mul")] {
         if let Some((a, b)) = text.split_once(symbol) {
             // Atom-only operands avoid undocumented precedence or associativity.
             let atom = |s: &str| -> Result<Value> {
                 if s == "k" {
-                    Ok(json!("k"))
+                    Ok(value!("k"))
                 } else {
-                    Ok(json!(s.parse::<u16>().map_err(|_| {
+                    Ok(value!(s.parse::<u16>().map_err(|_| {
                         trame_jobs::Error::Invalid("restricted atom")
                     })?))
                 }
             };
-            return Ok(json!([op, atom(a)?, atom(b)?]));
+            return Ok(value!([op, atom(a)?, atom(b)?]));
         }
     }
     Err(trame_jobs::Error::Invalid("restricted expression"))

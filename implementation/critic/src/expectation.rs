@@ -1,8 +1,8 @@
 //! Independently implemented mathematical interpretation, not the wire evaluator.
 use super::*;
 use num_bigint::BigInt;
-use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
+use trame_wire::compact::Value;
 
 #[derive(Clone, Debug)]
 enum Expr {
@@ -133,7 +133,7 @@ pub struct Expectation {
 impl Expectation {
     pub fn from_contract(contract: &Contract) -> Result<Self> {
         // Wire owns transport validation. Evaluation below does not call its semantics.
-        trame_wire::parse_record(Kind::Contract, &serde_json::to_vec(contract)?)?;
+        trame_wire::parse_record(Kind::Contract, &compact::to_vec(contract)?)?;
         Ok(Self {
             outputs: [
                 Expr::parse(&contract.outputs[0])?,
@@ -205,7 +205,7 @@ pub fn validate_challenge_set(contract: &Contract, challenges: &[Challenge]) -> 
     for c in challenges {
         validate_challenge(contract, c)?;
         let w: ChallengeWitness =
-            serde_json::from_value(trame_wire::parse_attachment(c.witness.as_bytes())?)?;
+            compact::from_value(trame_wire::parse_attachment(c.witness.as_bytes())?)?;
         seen.extend(observed(&e, w.k));
     }
     require(
@@ -230,9 +230,9 @@ pub fn validate_challenge(contract: &Contract, challenge: &Challenge) -> Result<
         "challenge method or evidence",
     )?;
     let value = trame_wire::parse_attachment(challenge.witness.as_bytes())?;
-    let w: ChallengeWitness = serde_json::from_value(value.clone())?;
+    let w: ChallengeWitness = compact::from_value(value.clone())?;
     require(
-        serde_json::to_value(&w)? == value,
+        compact::to_value(&w)? == value,
         "challenge witness object shape",
     )?;
     let e = Expectation::from_contract(contract)?;
