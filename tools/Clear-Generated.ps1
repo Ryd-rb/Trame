@@ -170,6 +170,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             $reviewExtras = @()
             $probes = @()
             $extraReviewFiles = @{
+                'review-synthesis-156-sol-sr156' = @('review-probes.rs')
                 'review-alignment-152-sol-ca152' = @('review-probes.rs')
                 'review-alignment-148-sol-ca148' = @('review-probes.rs')
                 'review-critic-139-sol-ccr-review' = @('reviewer-probes.rs')
