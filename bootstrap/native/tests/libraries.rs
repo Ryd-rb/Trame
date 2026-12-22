@@ -340,3 +340,109 @@ fn numeric_boundaries_match_source() {
         });
     }
 }
+
+fn word_buffer(words: &[u64]) -> Vec<u8> {
+    words.iter().flat_map(|x| x.to_le_bytes()).collect()
+}
+fn three((s, a, b): (u16, u64, u64)) -> Vec<u64> {
+    vec![s.into(), a, b]
+}
+
+#[test]
+fn prefix_tree_and_argmin_match_source() {
+    use trame_indexes_checks::{contracts, source};
+    use trame_native_bootstrap::{radix_prefix as rp, sparse_min as sm};
+    let mut r = Guest::new(source("radix_prefix"), contracts("radix_prefix"), &[4 * 33]);
+    r.call("init", &[P(0), U(33)], |m, p| {
+        pair(rp::v_init(m, p[0], 33).unwrap())
+    });
+    for (n, x, k, v) in [
+        (1, 0, 0, 33),
+        (1, 0xdeadbeef, 8, 7),
+        (9, 0xdeadbeef, 32, 55),
+        (33, 0xdeadbeef, 32, 0),
+        (33, 0, 32, 77),
+    ] {
+        r.call("put", &[P(0), U(33), U(n), U(x), U(k), U(v)], |m, p| {
+            three(rp::v_put(m, p[0], 33, n, x, k, v).unwrap())
+        });
+    }
+    for (x, k) in [
+        (0xdeadbeef, 32),
+        (0xdeadcafe, 8),
+        (0, 32),
+        (0, 33),
+        (1 << 32, 0),
+    ] {
+        r.call("get", &[P(0), U(33), U(33), U(x), U(k)], |m, p| {
+            three(rp::v_get(m, p[0], 33, 33, x, k).unwrap())
+        });
+        r.call("longest", &[P(0), U(33), U(33), U(x)], |m, p| {
+            three(rp::v_longest(m, p[0], 33, 33, x).unwrap())
+        });
+    }
+    let mut g = Guest::new(source("sparse_min"), contracts("sparse_min"), &[7, 21]);
+    g.storage[0] = word_buffer(&[8, 1, 1, 4, 0, u64::MAX, 0]);
+    for c in [20, 21] {
+        g.call("build", &[P(0), P(1), U(c), U(7)], |m, p| {
+            pair(sm::v_build(m, p[0], p[1], c, 7).unwrap())
+        });
+    }
+    for (a, b) in [(0, 1), (0, 3), (1, 7), (2, 5), (5, 5), (5, 8)] {
+        g.call("query", &[P(0), P(1), U(21), U(7), U(a), U(b)], |m, p| {
+            three(sm::v_query(m, p[0], p[1], 21, 7, a, b).unwrap())
+        });
+    }
+}
+
+#[test]
+fn weighted_csr_and_topological_order_match_source() {
+    use trame_native_bootstrap::weighted_csr as w;
+    use trame_paths_checks::{contracts, source};
+    let mut g = Guest::new(
+        source("weighted_csr"),
+        contracts("weighted_csr"),
+        &[5, 4, 4, 4, 4, 4],
+    );
+    g.storage[0] = word_buffer(&[0, 2, 3, 4, 4]);
+    for (edges, costs) in [
+        ([1, 2, 2, 3], [2, 5, 0, 9]),
+        ([1, 2, 1, 0], [1, 1, 1, 1]),
+        ([1, 1, 2, 3], [u64::MAX, u64::MAX, 1, 0]),
+        ([1, 4, 2, 3], [0; 4]),
+    ] {
+        g.storage[1] = word_buffer(&edges);
+        g.storage[2] = word_buffer(&costs);
+        g.call("validate", &[P(0), P(1), U(4), U(4)], |m, p| {
+            vec![w::v_validate(m, p[0], p[1], 4, 4).unwrap().0.into()]
+        });
+        for (start, c) in [(0, 4), (1, 4), (4, 4), (0, 3)] {
+            g.call(
+                "dijkstra",
+                &[
+                    P(0),
+                    P(1),
+                    P(2),
+                    U(4),
+                    U(4),
+                    U(start),
+                    P(3),
+                    P(4),
+                    P(5),
+                    U(c),
+                ],
+                |m, p| {
+                    pair(
+                        w::v_dijkstra(m, p[0], p[1], p[2], 4, 4, start, p[3], p[4], p[5], c)
+                            .unwrap(),
+                    )
+                },
+            );
+        }
+        g.call(
+            "topo",
+            &[P(0), P(1), U(4), U(4), P(3), P(4), U(4)],
+            |m, p| three(w::v_topo(m, p[0], p[1], 4, 4, p[3], p[4], 4).unwrap()),
+        );
+    }
+}

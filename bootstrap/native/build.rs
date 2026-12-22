@@ -50,6 +50,27 @@ fn main() {
             &trame_graphs_checks::contracts(name),
         );
     }
+    for name in ["sparse_min", "radix_prefix"] {
+        let module = Module::decode(trame_indexes_checks::source(name)).expect("compact indexes");
+        assert_eq!(module.name, name);
+        lower::module(
+            &mut generated,
+            name,
+            &module,
+            &trame_indexes_checks::contracts(name),
+        );
+    }
+    {
+        let name = "weighted_csr";
+        let module = Module::decode(trame_paths_checks::source(name)).expect("compact paths");
+        assert_eq!(module.name, name);
+        lower::module(
+            &mut generated,
+            name,
+            &module,
+            &trame_paths_checks::contracts(name),
+        );
+    }
     for (name, src) in [
         ("numbers", trame_numbers_checks::SCALAR),
         ("bits", trame_numbers_checks::BITS),

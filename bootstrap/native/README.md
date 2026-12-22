@@ -15,3 +15,5 @@ The first three checks passed in both test profiles with formatting and strict C
 ## Library expansion
 
 The second cross-check adds the two hash maps, Fenwick and segment trees, a treap, sparse and dense graphs, a disjoint-set forest and selected scalar boundary cases. Seven tests passed in both profiles. The separate [benchmark harness](../../benchmarks/collections/) uses the same translation and buffer checks in both the functional replay and timed runs. Only trace collection is disabled while measuring.
+
+The next extension covers the [radix prefix tree and range-minimum table](../../stdlib/indexes/) and [weighted compressed sparse rows](../../stdlib/paths/). Exact and longest lookups, insertion failures, tied minima, capacity failures, unreachable vertices, arithmetic overflow, cycles and bad endpoints are among the cases compared. All nine native development tests passed in debug and release builds with formatting and strict Clippy.
