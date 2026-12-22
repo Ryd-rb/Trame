@@ -1,11 +1,12 @@
 //! Small, temporary backend for scalar, single-threaded, closed UM-S modules.
-//! Generate checked expressions, simultaneous edge arguments and a block loop.
+//! Generate checked expressions, simultaneous edge arguments and direct jumps.
 //! Unsupported operations fail the build, including in otherwise dead code.
 use std::{
     collections::{BTreeMap, BTreeSet},
     fmt::Write,
 };
 use trame_systems_ir_provisional::{Module, Type, arithmetic::Int, ir::*};
+mod structure;
 
 fn integer(i: &Int) -> String {
     format!("{}{}", if i.signed { 'i' } else { 'u' }, i.width)
@@ -134,6 +135,90 @@ fn edge(f: &Function, e: &Edge) -> String {
     let args = e.args.iter().map(value).collect::<Vec<_>>().join(",");
     format!("Block::B{index}({args})")
 }
+fn direct(out: &mut String, f: &Function) -> bool {
+    let ids = f
+        .blocks
+        .iter()
+        .enumerate()
+        .map(|(i, b)| (b.name.as_str(), i))
+        .collect::<BTreeMap<_, _>>();
+    let edges: Vec<_> = f
+        .blocks
+        .iter()
+        .map(|b| match &b.term {
+            Term::Go(e) => vec![ids[e.target.as_str()]],
+            Term::If(_, y, n) => vec![ids[y.target.as_str()], ids[n.target.as_str()]],
+            Term::Ret(_) => vec![],
+            _ => panic!("unavailable terminator"),
+        })
+        .collect();
+    let Some(groups) = structure::layout(&edges) else {
+        return false;
+    };
+    emit_groups(out, f, &groups, &ids, &mut Vec::new());
+    true
+}
+
+fn emit_groups(
+    out: &mut String,
+    f: &Function,
+    groups: &[structure::Group],
+    ids: &BTreeMap<&str, usize>,
+    loops: &mut Vec<usize>,
+) {
+    let bind = |h: usize| tuple(f.blocks[h].params.iter().map(|(n, _)| name(n)));
+    let types = |h: usize| tuple(f.blocks[h].params.iter().map(|(_, t)| ty(t)));
+    // A forward target receives exactly the tuple supplied by its selected
+    // predecessor. A backwards edge updates all loop parameters atomically.
+    for g in groups.iter().skip(1).rev() {
+        let h = g.head;
+        writeln!(out, "let {}:{}='join_{h}: {{", bind(h), types(h)).unwrap();
+    }
+    for (pos, g) in groups.iter().enumerate() {
+        let h = g.head;
+        if pos != 0 {
+            out.push_str("};\n");
+        }
+        if !g.body.is_empty() {
+            writeln!(
+                out,
+                "let mut carry_{h}={}; 'again_{h}: loop {{ let {}=carry_{h};",
+                bind(h),
+                bind(h)
+            )
+            .unwrap();
+            loops.push(h);
+            emit_groups(out, f, &g.body, ids, loops);
+            loops.pop();
+            out.push_str("}\n");
+            continue;
+        }
+        let transfer = |e: &Edge| {
+            let d = ids[e.target.as_str()];
+            let args = arguments(&e.args);
+            if loops.contains(&d) {
+                format!("carry_{d}={args}; continue 'again_{d};")
+            } else {
+                format!("break 'join_{d} {args};")
+            }
+        };
+        let b = &f.blocks[h];
+        steps(out, f, b);
+        match &b.term {
+            Term::Ret(v) => writeln!(out, "return Ok({});", arguments(v)).unwrap(),
+            Term::Go(e) => writeln!(out, "{}", transfer(e)).unwrap(),
+            Term::If(test, yes, no) => writeln!(
+                out,
+                "if ctx.branch({}){{ {} }}else{{ {} }}",
+                value(test),
+                transfer(yes),
+                transfer(no)
+            )
+            .unwrap(),
+            _ => panic!("unavailable terminator"),
+        }
+    }
+}
 fn function(out: &mut String, f: &Function) {
     let params = &f.blocks[0].params;
     let results = tuple(f.outputs.iter().map(ty));
@@ -159,6 +244,10 @@ fn function(out: &mut String, f: &Function) {
     {
         steps(out, f, b);
         writeln!(out, "Ok({})}}", arguments(values)).unwrap();
+        return;
+    }
+    if direct(out, f) {
+        out.push_str("}\n");
         return;
     }
     out.push_str("enum Block {");
