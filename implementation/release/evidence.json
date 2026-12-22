@@ -1,7 +1,7 @@
 {
   "task": "release",
   "owner": "astra-lead",
-  "claim_event": 172,
+  "claim_event": 191,
   "contributors": [],
   "summary": "Protected compact UM16 command service boundary, deterministic admission and replay, independent inventories, charged formalizers and builder, private scoring and no-replace installation. All authority exercises are synthetic. See INTERFACE.md.",
   "environment": {
@@ -16,15 +16,15 @@
       "result": "Exit 0. Formatting passed."
     },
     {
-      "command": "cargo test --manifest-path implementation/release/package/Cargo.toml --target-dir .trame-build/release/package-target --locked --offline",
+      "command": "cargo test --manifest-path implementation/release/package/Cargo.toml --locked --offline --target-dir .trame-build/release/package-target --quiet",
       "result": "Exit 0. 12 tests passed, including the exact manifest limit and sealed-object boundary."
     },
     {
-      "command": "cargo test --manifest-path implementation/release/package/Cargo.toml --target-dir .trame-build/release/package-target --locked --offline --release",
+      "command": "cargo test --manifest-path implementation/release/package/Cargo.toml --locked --offline --target-dir .trame-build/release/package-target --quiet --release",
       "result": "Exit 0. 12 tests passed, including the exact manifest limit and sealed-object boundary."
     },
     {
-      "command": "cargo clippy --manifest-path implementation/release/package/Cargo.toml --target-dir .trame-build/release/package-target --locked --offline --all-targets -- -D warnings",
+      "command": "cargo clippy --manifest-path implementation/release/package/Cargo.toml --locked --offline --target-dir .trame-build/release/package-target --quiet --all-targets -- -D warnings",
       "result": "Exit 0. Strict lint passed."
     },
     {
@@ -32,15 +32,15 @@
       "result": "Exit 0. Formatting passed."
     },
     {
-      "command": "cargo test --manifest-path implementation/release/approval/Cargo.toml --target-dir .trame-build/release/approval-target --locked --offline",
+      "command": "cargo test --manifest-path implementation/release/approval/Cargo.toml --locked --offline --target-dir .trame-build/release/approval-target --quiet",
       "result": "Exit 0. 6 tests passed."
     },
     {
-      "command": "cargo test --manifest-path implementation/release/approval/Cargo.toml --target-dir .trame-build/release/approval-target --locked --offline --release",
+      "command": "cargo test --manifest-path implementation/release/approval/Cargo.toml --locked --offline --target-dir .trame-build/release/approval-target --quiet --release",
       "result": "Exit 0. 6 tests passed."
     },
     {
-      "command": "cargo clippy --manifest-path implementation/release/approval/Cargo.toml --target-dir .trame-build/release/approval-target --locked --offline --all-targets -- -D warnings",
+      "command": "cargo clippy --manifest-path implementation/release/approval/Cargo.toml --locked --offline --target-dir .trame-build/release/approval-target --quiet --all-targets -- -D warnings",
       "result": "Exit 0. Strict lint passed."
     },
     {
@@ -48,20 +48,28 @@
       "result": "Exit 0. Formatting passed."
     },
     {
-      "command": "cargo test --manifest-path implementation/release/Cargo.toml --target-dir .trame-build/release --locked --offline",
+      "command": "cargo test --manifest-path implementation/release/Cargo.toml --locked --offline --target-dir .trame-build/release --quiet",
       "result": "Exit 0. 11 tests passed. The pinned child harness also passed all five commands and rejected three damaged responses. A compact reply for an oversized manifest carries exit 5 and no witness. Sealed length failure cannot produce this reply."
     },
     {
-      "command": "cargo test --manifest-path implementation/release/Cargo.toml --target-dir .trame-build/release --locked --offline --release",
+      "command": "cargo test --manifest-path implementation/release/Cargo.toml --locked --offline --target-dir .trame-build/release --quiet --release",
       "result": "Exit 0. 11 tests passed. The pinned child harness also passed all five commands and rejected three damaged responses. A compact reply for an oversized manifest carries exit 5 and no witness. Sealed length failure cannot produce this reply."
     },
     {
-      "command": "cargo clippy --manifest-path implementation/release/Cargo.toml --target-dir .trame-build/release --locked --offline --all-targets -- -D warnings",
+      "command": "cargo clippy --manifest-path implementation/release/Cargo.toml --locked --offline --target-dir .trame-build/release --quiet --all-targets -- -D warnings",
       "result": "Exit 0. Strict lint passed."
     },
     {
       "command": "node tools/check-compact.mjs",
-      "result": "Implementation inventory passed. Language, service, proof and replay records use compact syntax."
+      "result": "Exit 0. Compact-only inventory passed for 536 implementation files."
+    },
+    {
+      "command": "node --input-type=module -e \"import { checkProduct } from './tools/check-compact.mjs'; console.log(checkProduct(['release']));\"",
+      "result": "Exit 0. 303 files checked for the release closure."
+    },
+    {
+      "command": "node tools/shared.mjs jobs process profile data checker-data",
+      "result": "Exit 0. All five shared pins match the recorded bytes."
     }
   ],
   "cases": {
@@ -99,5 +107,30 @@
     "data": "411dc5f0415ff4c3450d87bf61098d183c8941ecc2523d1c83d909f8ee489e69",
     "checker-data": "374d3344a95eff8b3fe7b510a6781065146993f9fbd1f56a1250fbec26a59058",
     "profile": "52ee4df4532d18fc3de36ed71ef5be8b9f1320365c1a2baa9064a8a1ea7899e5"
+  },
+  "revalidation": {
+    "reason": "VM replay buffer reuse at event 178 invalidated the earlier approval. Rebuilt and exercised the unmodified delivery code after rechecking synthesis and the adversary. Prior review 174 is historical.",
+    "sources": {
+      "vm": {
+        "submission": 181,
+        "tree": "b1a7a9f7791d44738282a68bf0afd346d22967705c9535808f1275eb5447a54a"
+      },
+      "platform": {
+        "submission": 35,
+        "tree": "1b77405458959bf1221d2be89b8e8e3d81d8d561e6a5d2e289fbfb875dd5051b"
+      },
+      "synthesis": {
+        "submission": 185,
+        "tree": "d500034591ccf2d311e5d903acb1a887896f5123080dc9eb51fc7cac9676d852"
+      },
+      "inventory": {
+        "submission": 131,
+        "tree": "b97f5c3c3b8cea9f99d36839202db881ae1d69a61a8c7a361871bf0aaf7f9160"
+      },
+      "adversary": {
+        "submission": 189,
+        "tree": "d4921d0e8bd6ac6a207063119b12727d5aecc14ce272a50d98a25fd1d2a6e5ac"
+      }
+    }
   }
 }
