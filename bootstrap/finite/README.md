@@ -10,6 +10,14 @@ The surface build also requires a [separate source evaluation](src/source/). Thi
 
 The [surface replay](../surface/src/differential.rs) also executes initialization, the application checks, benchmark calls and frame commands in that source evaluator. It compares all declared gameplay state and returned actions with native execution after each operation. Its diagnostic reports observed outcomes for syntactic `if`, `for`, `while`, `idle` and `quit` sites, including predicates and test code. Bit 0 marks a false observation and bit 1 a true observation. The development regression check requires both outcomes for the CPU commands and functions called from initialization and the frame loop. The [inventory](src/source/inventory.rs) includes both arms of conditionals and the calls in every operand. An absent observation stays unresolved. This diagnostic omits the rest of the target inventory and gives no release credit.
 
+## Checking live CPU branches before native compilation
+
+From the Trame checkout, run `cargo run --release --example surface-replay --manifest-path bootstrap/finite/Cargo.toml --target-dir .trame-build/surface-finite --locked --offline -- APP_DIRECTORY`. The directory must contain `main.trame` and the CPU kernels it names. Use `bootstrap/surface/sample` to try the command.
+
+The diagnostic reads the original source and executes the same seed, initialization, isolated check, four benchmark calls and six frame inputs used by the desktop development replay. It returns an error on a failed application check, an evaluator fault or a missing live outcome. Each gap names the function, zero-based control site and missing direction. A loop takes the true branch when it enters its body.
+
+The source evaluator enumerates all declared predicates before initialization. Their observations contribute to branch coverage. The reported work units cover the subsequent application replay. This command does not check the project recipe, generated code, shaders, device behavior or equivalence to a native build. Run the full surface compiler for those build checks.
+
 ## Checking the expansion
 
 The [source correspondence checker](src/source/correspondence.rs) consumes the source interpreter's lexical statements and decodes the UM-S bytes independently of expansion. It rebuilds the signatures and contract names, validates the graph and checks all functions. It follows actual edges without relying on the emitter's labels, temporary names or numbering. A local slot corresponds to the current immediate or block-local value. Each step must consume the exact ordered operands. The checker verifies the component steps of checked arithmetic, widened products, shifts, bit sets, four-byte pointer arithmetic, loads, stores and calls. Source reads and writes are also checked against their declared access rights.

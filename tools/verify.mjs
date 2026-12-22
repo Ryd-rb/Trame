@@ -191,6 +191,8 @@ if(flags.includes('--surface')){
   for(const name of ['kernel','finite','gpu']){
     testCrate('surface-'+name,'bootstrap/'+name);
   }
+  run('cargo',['test','--manifest-path','bootstrap/finite/Cargo.toml','--locked','--offline',
+    '--target-dir','.trame-build/surface-finite','--example','surface-replay','--release']);
   const surface=['--manifest-path','bootstrap/surface/Cargo.toml','--locked','--offline',
     '--target-dir','.trame-build/surface-player','--bin','trame-player'];
   testCrate('surface-player','bootstrap/surface');
