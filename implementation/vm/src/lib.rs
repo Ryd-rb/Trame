@@ -115,8 +115,8 @@ impl Program {
             ));
         }
         let pc = state.pc;
-        let r = state.registers;
-        let read = |i: u8| r[usize::from(i)];
+        // All reads finish before the single destination write below.
+        let read = |i: u8| state.registers[usize::from(i)];
         let mut destination = None;
         let mut outcome = Outcome::Next;
         let mut next = pc + 1;
@@ -167,8 +167,14 @@ impl Program {
     }
 
     pub fn run(&self, k: u16) -> Trace {
+        self.run_with_steps(k, Vec::with_capacity(self.source.code.len()))
+    }
+
+    // Recycle only the allocation. Each input starts with a fresh machine and
+    // an empty path, even when the previous input took a longer branch.
+    fn run_with_steps(&self, k: u16, mut steps: Vec<TraceStep>) -> Trace {
+        steps.clear();
         let mut state = State::new(k);
-        let mut steps = Vec::with_capacity(self.source.code.len());
         while state.result.is_none() {
             // Validation gives a decreasing N-PC rank and at most 64 instructions.
             steps.push(
@@ -186,8 +192,11 @@ impl Program {
 
     /// Complete ascending-domain chapter 07 stream. No certification is implied.
     pub fn write_replay(&self, output: &mut impl Write) -> std::io::Result<()> {
+        let mut steps = Vec::with_capacity(self.source.code.len());
         for k in 0..=u16::MAX {
-            self.run(k).write_row(k, output)?;
+            let trace = self.run_with_steps(k, steps);
+            trace.write_row(k, output)?;
+            steps = trace.steps;
         }
         Ok(())
     }
@@ -197,8 +206,9 @@ impl Program {
     /// the first expected original PC. `input` is always the failing row's k.
     pub fn verify_replay(&self, bytes: &[u8]) -> Result<(), Diagnostic> {
         let mut offset = 0;
+        let mut steps = Vec::with_capacity(self.source.code.len());
         for k in 0..=u16::MAX {
-            let trace = self.run(k);
+            let trace = self.run_with_steps(k, steps);
             let return_pc = trace.steps.last().expect("return step").pc;
             let fail = |code: &str, pc: u8, detail: String| {
                 let mut d = error(code, Some(pc), detail);
@@ -254,6 +264,7 @@ impl Program {
                 }
             }
             offset += 9 + 2 * usize::from(trace.ticks);
+            steps = trace.steps;
         }
         if offset != bytes.len() {
             return Err(error("replay.trailing", None, "trailing replay bytes"));

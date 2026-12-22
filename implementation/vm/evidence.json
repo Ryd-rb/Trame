@@ -2,11 +2,13 @@
   "task": "vm",
   "owner": "astra-lead",
   "contributors": [
-    "sol-vm"
+    "sol-vm",
+    "handoff-85080f8e",
+    "sol-vmbench"
   ],
-  "base": "c1e026d",
-  "claim_event": 116,
-  "summary": "Replayed compact-only source and unchanged UM16 images. Preserved all operands, exact trace rows, labels, first-difference reporting and full numerical contracts.",
+  "base": "7bdeaa7244c0983168e13c9c67186930ce5829a8",
+  "claim_event": 179,
+  "summary": "Read operands before the destination is mutated. Reuse a single private trace allocation per exhaustive replay, preserving the public run API, completed steps, exact bytes and first differing PC.",
   "environment": {
     "tools": "Rust 1.98.1 x86_64-pc-windows-msvc, Cargo locked offline",
     "lock": "c6cd937d1cbde9aafe6d1c49bc400a543f8a8ca366adaae8b9828f028c4a16ab"
@@ -18,11 +20,11 @@
     },
     {
       "command": "cargo test --manifest-path implementation/vm/Cargo.toml --locked --offline --target-dir .trame-build/vm",
-      "result": "Exit 0. 13 tests passed."
+      "result": "Exit 0. 14 tests passed."
     },
     {
       "command": "cargo test --manifest-path implementation/vm/Cargo.toml --locked --offline --target-dir .trame-build/vm --release",
-      "result": "Exit 0. 13 tests passed."
+      "result": "Exit 0. 14 tests passed."
     },
     {
       "command": "cargo clippy --manifest-path implementation/vm/Cargo.toml --locked --offline --target-dir .trame-build/vm --all-targets -- -D warnings",
@@ -34,9 +36,12 @@
   },
   "notes": [
     "All 16 ISA cases and 33 malformed images. Exhaustive split with 2049 success and 63487 error paths at six and five ticks. All five replay digests and complete mutation checks pass.",
-    "Historical JSON, ordinary attachment wrapper, noncanonical operand and extra header controls reject at the source entry."
+    "Historical JSON, ordinary attachment wrapper, noncanonical operand and extra header controls reject at the source entry.",
+    "Ported both files of patch 04-vm-replay (SHA-256 1d14ca1630de4971c8fad81e0d3cf4114a6248dde85e7643010a43a23fdb6f65) from the supplied optimization archive (85080f8e524e484023f6f53f576a767fffd4dc2464f45783bcfbd86f2bdaed59). Both initial Git blobs agreed with the historical replay at 5e282539 after applying the patch. Added a separately calculated full-stream digest assertion.",
+    "An alternating 4/64-step program covers all 65,536 inputs and both directions across a path-length boundary. The regression returns (r0,r3,r2). Its expected stream has SHA-256 6a6af248cea7693a28003020498a6d77a6847f98791d06988fc30861ec6f9861 and 5,046,272 bytes, derived independently from the ordered inputs, results, PC and branch tags. The two tag corruptions diagnose inputs 1 and 2 at /code/63.",
+    "Isolated before/after source copies under a release harness on x86_64-pc-windows-msvc, Rust 1.98.1. Native CDB breakpoints at entry to Program::verify_replay and its return address scoped the Rust allocator entry count for the complete public split stream. Observed 65,536 calls before and one after. The separate timing harness also tested a variant returning (r0,r1,r3), SHA-256 16268f158da3698f0a1331a2c6b90e3730cccbef7c18f78877c62ebe2f5a4545, with every row independently reconstructed and compared. Paired timings were exploratory on a busy host. No physical memory, release or timing guarantee follows."
   ],
-  "history": "Earlier source, evidence, retained tests, findings and prior failed attempts remain at f9daaee through event 98. Successor 1.5 requires fresh approvals.",
+  "history": "Prior compact approval at submission 119 and its evidence remain at 7bdeaa7244c0983168e13c9c67186930ce5829a8. Event 178 reopened the VM and dependent approvals for this implementation change.",
   "limitations": [
     "Independent noncontributor review is pending; development worker separation alone is not blind-trial isolation.",
     "Healthy UM16 version 1 only. No UM-S, browser, native target, physical measurement or performance superiority evidence.",

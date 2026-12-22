@@ -448,6 +448,53 @@ fn replay_tamper_and_first_differing_pc() {
 }
 
 #[test]
+fn replay_alternates_short_and_maximum_paths() {
+    let mut code = vec![Const(1, 1), And(2, 0, 1), Br0(2, 63)];
+    code.resize(63, Mov(3, 0));
+    code.push(Ret(0, 3, 2));
+    let p = program(code);
+    let mut stream = Vec::new();
+    p.write_replay(&mut stream).unwrap();
+    p.verify_replay(&stream).unwrap();
+
+    // Independent row construction: even inputs take PCs 0,1,2,63, odd
+    // inputs 0..=63. Branch labels are 1 and 2, the return label is 4.
+    assert_eq!(stream.len(), 5_046_272);
+    assert_eq!(
+        format!("{:x}", Sha256::digest(&stream)),
+        "6a6af248cea7693a28003020498a6d77a6847f98791d06988fc30861ec6f9861"
+    );
+
+    // Compare every recycled path with a fresh, independently owned trace.
+    // Odd inputs also write register 3. Even inputs must see it reset to zero.
+    let mut offset = 0;
+    let mut row = Vec::new();
+    for k in 0..=u16::MAX {
+        let trace = p.run(k);
+        if k & 1 == 0 {
+            assert_eq!((trace.result, trace.ticks), ([k, 0, 0], 4));
+        } else {
+            assert_eq!((trace.result, trace.ticks), ([k, k, 1], 64));
+        }
+        row.clear();
+        trace.write_row(k, &mut row).unwrap();
+        assert_eq!(&stream[offset..offset + row.len()], row, "input {k}");
+        offset += row.len();
+    }
+    assert_eq!(offset, stream.len());
+
+    // Last label in the first full-length path, then the short path after it.
+    for (pos, k) in [(17 + 137 - 1, 1), (17 + 137 + 17 - 1, 2)] {
+        stream[pos] ^= 1;
+        let d = p.verify_replay(&stream).unwrap_err();
+        assert_eq!(d.code, "replay.step");
+        assert_eq!(d.input, Some(k));
+        assert_eq!(d.path, "/code/63");
+        stream[pos] ^= 1;
+    }
+}
+
+#[test]
 fn io_errors_propagate() {
     struct Reject;
     impl std::io::Write for Reject {

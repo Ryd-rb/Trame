@@ -28,3 +28,9 @@ Rust/Cargo 1.98.1 on `x86_64-pc-windows-msvc`. The path dependency is exactly ve
 ## Compact revision
 
 Only the !u1 program form is accepted. An ordinary compact attachment or a historical JSON program cannot substitute for source. The program and test records under implementation/wire/vectors preserve the public machine semantics. See progress/0001-compact.md.
+
+## Bounded replay storage
+
+A transition reads every operand before writing its destination, including when a source aliases that destination. A public run owns a fresh path. The ascending-domain writer and verifier each reserve a single private path of at most 64 steps, clear its length and create a fresh register file and logical clock for each input. A writer error still aborts at the first failing row. No storage crosses calls or escapes to another trace.
+
+The alternating-path regression compares every row with an independently owned run, including reset of a register written only on long paths. It also checks the exact failing input and PC after corrupting the last tag of a 64-step row and the following four-step row. On a local optimized build, native debugger breakpoints around verification of the full public split stream observed 65,536 Rust allocation calls before the change and one after it. This count excludes program setup and caller-owned output. See the [evidence record](evidence.json) for the scope of the comparison.
