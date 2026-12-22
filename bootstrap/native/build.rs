@@ -8,6 +8,8 @@ use trame_collections_checks::{contracts, source};
 use trame_systems_ir_provisional::Module;
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(trame_installed_frontend)");
+    println!("cargo:rustc-cfg=trame_installed_frontend");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=lower.rs");
     println!("cargo:rerun-if-changed=lower/structure.rs");
