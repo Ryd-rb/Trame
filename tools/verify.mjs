@@ -2,7 +2,7 @@
 // remain byte-identical. Do not execute reference suites that inspect colors.
 import assert from 'node:assert/strict';
 import {execFileSync} from 'node:child_process';
-import {existsSync, readFileSync} from 'node:fs';
+import {existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {checkShared} from './shared.mjs';
@@ -12,8 +12,8 @@ import {checkHistory} from './history.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 const flags = process.argv.slice(2);
-assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--portable','--rv64','--all','--surface'].includes(f)),
-  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--portable] [--rv64] [--all] [--surface]');
+assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--portable','--rv64','--hardware','--all','--surface'].includes(f)),
+  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--portable] [--rv64] [--hardware] [--all] [--surface]');
 console.log('Verified offline historical source archive:',checkHistory());
 const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
   cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
@@ -130,6 +130,22 @@ if(flags.includes('--rv64')||flags.includes('--all')){
   const suffix=process.platform==='win32'?'.exe':'';
   run(process.execPath,['tools/power-check.mjs','--candidates',
     '.trame-build/compiler-portable/release/examples/powers'+suffix]);
+}
+if(flags.includes('--hardware')||flags.includes('--all')){
+  testCrate('hardware-lab','benchmarks/hardware');
+  for(const [id,path] of [['hardware-lab','benchmarks/hardware'],
+    ['cuts-02','progress/provisional/refinement/cuts-02/work']]){
+    run('cargo',['build','--quiet','--offline','--locked','--release','--bins',
+      '--manifest-path',path+'/Cargo.toml','--target-dir','.trame-build/'+id]);
+  }
+  const suffix=process.platform==='win32'?'.exe':'';
+  if(!existsSync('private'))mkdirSync('private');
+  assert(lstatSync('private').isDirectory());
+  const path=mkdtempSync('private/rv64-hardware-')+'/run';
+  console.log('Private RV64I evidence:',path);
+  run(process.execPath,['tools/hardware-check.mjs',
+    '.trame-build/hardware-lab/release/trame-hardware-lab'+suffix,
+    '.trame-build/cuts-02/release/trame-refinement'+suffix,path]);
 }
 if(flags.includes('--rust')||flags.includes('--all')){
   for(const id of crates){
