@@ -35,6 +35,37 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
         Some(data.as_chunks_mut::<8>().0)
     }
 
+    // The original loop costs two header ticks, five inspection ticks
+    // and seven per load. A taken update costs three more plus seven
+    // per store. Reserve the worst case before any observable mutation.
+    #[inline]
+    #[allow(dead_code, reason = "a closed module may omit conditional scans")]
+    pub(super) fn conditional_or(
+        &mut self,
+        p: Ptr,
+        start: u64,
+        end: u64,
+        bit: u64,
+        mask: u64,
+    ) -> Option<()> {
+        let count = end.checked_sub(start)?;
+        if count == 0 || count > (self.limit - self.ticks) / 24 {
+            return None;
+        }
+        let range = usize::try_from(start).ok()?..usize::try_from(end).ok()?;
+        let words = self.write_view(p)?.get_mut(range)?;
+        let mut stores = 0u64;
+        for word in words {
+            let old = u64::from_le_bytes(*word);
+            if old & bit != 0 {
+                *word = (old | mask).to_le_bytes();
+                stores += 1;
+            }
+        }
+        self.ticks += count * 14 + stores * 10;
+        Some(())
+    }
+
     #[inline(always)]
     fn word_index(&self, p: Ptr, i: u64) -> Option<usize> {
         // If a complete word exists, i*8 is representable, its cast to

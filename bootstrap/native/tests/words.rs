@@ -397,3 +397,100 @@ fn the_clock_excludes_a_failed_instruction_but_keeps_its_site() {
         assert_eq!(program::<false>(limit, 0, 0).1, 5);
     }
 }
+
+type ClosureResult = (Result<(u16,), Fault>, u64, [u8; 32], [bool; 32]);
+fn closure<const TRACE: bool>(
+    mode: Grant,
+    offset: i128,
+    pattern: u16,
+    n: u64,
+    limit: u64,
+) -> ClosureResult {
+    let mut bytes = [0u8; 32];
+    for (i, w) in bytes.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+        w.copy_from_slice(&(u64::from((pattern >> (4 * i)) & 15)).to_le_bytes());
+    }
+    let mut marks = [true; 32];
+    let other = [0u8; 8];
+    let mut foreign = [Region::input(&other, 8).unwrap()];
+    let other = Machine::<false>::new(&mut foreign, 1).unwrap();
+    let mut r = [match mode {
+        Grant::Input => Region::input(&bytes, 8),
+        Grant::Short => Region::owned(&mut bytes[..31], 8),
+        Grant::Weak => Region::owned(&mut bytes, 4),
+        Grant::NoWrite => Region::owned(&mut bytes, 8).unwrap().restrict(0..32, 0..16),
+        Grant::NoRead => Region::owned(&mut bytes, 8).unwrap().restrict(0..24, 0..32),
+        Grant::Marks => Region::uninitialized(&mut bytes, &mut marks, 8),
+        _ => Region::owned(&mut bytes, 8),
+    }
+    .unwrap()];
+    let mut m = Machine::<TRACE>::new(&mut r, limit).unwrap();
+    let p = if matches!(mode, Grant::Foreign) {
+        other.base(0).unwrap()
+    } else {
+        m.off(m.base(0).unwrap(), offset).unwrap()
+    };
+    let result = trame_native_bootstrap::dense_graph::v_closure(&mut m, p, n);
+    (result, m.ticks(), bytes, marks)
+}
+
+#[test]
+fn conditional_or_matches_every_four_vertex_graph() {
+    for pattern in 0..=u16::MAX {
+        let (r, ticks, bytes, _) = closure::<false>(Grant::Full, 0, pattern, 4, u64::MAX);
+        assert_eq!(r, Ok((0,)));
+        // Count charged stores separately, including writes that preserve bits.
+        let mut rows = std::array::from_fn::<_, 4, _>(|i| (pattern >> (4 * i)) & 15);
+        let mut stores = 0;
+        for k in 0..4 {
+            let mask = rows[k];
+            for v in &mut rows {
+                if *v & (1 << k) != 0 {
+                    *v |= mask;
+                    stores += 1;
+                }
+            }
+        }
+        for (i, w) in bytes.as_chunks::<8>().0.iter().enumerate() {
+            assert_eq!(*w, u64::from(rows[i]).to_le_bytes(), "{pattern:x} {i}");
+        }
+        // shape and entry, final outer guard and return, plus per-pivot
+        // outer guard, read, shift, inner exit and advance.
+        assert_eq!(ticks, 7 + 4 * (17 + 4 * 14) + 10 * stores, "{pattern:x}");
+    }
+}
+
+#[test]
+fn conditional_or_preserves_faults_and_exact_fuel_prefixes() {
+    for mode in [
+        Grant::Full,
+        Grant::Short,
+        Grant::Input,
+        Grant::Weak,
+        Grant::NoRead,
+        Grant::NoWrite,
+        Grant::Marks,
+        Grant::Foreign,
+    ] {
+        for (offset, pattern, n) in [
+            (0, 0x8421, 4),
+            (0, 0x1248, 4),
+            (0, 0xffff, 4),
+            (0, 0, 4),
+            (8, 0x7370, 3),
+            (1, 0x7777, 3),
+            (0, 0, 0),
+            (0, 1, 65),
+        ] {
+            let ticks = closure::<true>(mode, offset, pattern, n, 1000).1;
+            assert!(ticks < 1000);
+            for limit in (0..=ticks + 1).chain([u64::MAX]) {
+                assert_eq!(
+                    closure::<false>(mode, offset, pattern, n, limit),
+                    closure::<true>(mode, offset, pattern, n, limit),
+                    "{mode:?} offset {offset}, {pattern:x}, n={n}, limit {limit}"
+                );
+            }
+        }
+    }
+}

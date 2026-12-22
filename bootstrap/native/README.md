@@ -38,6 +38,12 @@ The machine can establish full reads, sufficient alignment, absence of initializ
 
 For untraced execution the generator also charges a group of pure operations together with at most one final fallible operation. An incomplete group exposes the original exhausted budget before that final instruction. A checked operation, shift, grant access or nested call can never be moved across a later budget check. Traced execution retains each individual site. The [differential checks](tests/words.rs) exercise every limit around indexed reads/writes, partial words, missing grants, marked storage, nonzero offsets, foreign pointers, arithmetic overflow and mixed calls with pure prefixes.
 
+### Conditional word updates
+
+The lowerer recognizes a scan that tests each word against a selector and ORs in a mask on a match. It checks both paths, the read and write helpers, argument order, carried values and the exact loop back edges. An untraced fast path requires the full exclusive word range and enough remaining fuel for every iteration to take the update. It then charges 14 steps per iteration plus 10 per taken update, including stores that leave a word unchanged. The final header and exit still run normally. Any declined probe leaves the original checked loop in control.
+
+[Graph tests](tests/words.rs) compare all 65,536 four-vertex adjacency matrices to scalar execution and check partial state at fuel and grant boundaries. [Lowering tests](tests/shifts.rs) reject similar loops with different semantics.
+
 ## Compiler frontend
 
 `scan_record::<TRACE>(source, scratch, budget)` runs the Trame-written

@@ -347,3 +347,47 @@ fn commit_requires_exact_storage_and_no_reads_or_edges_after_stores() {
         assert!(!variant.contains("fn read_v_put("), "{from}");
     }
 }
+
+#[test]
+fn conditional_or_requires_exact_guards_operands_and_back_edges() {
+    let original = std::str::from_utf8(trame_graphs_checks::source("dense_graph")).unwrap();
+    let compiled = |source: &str| {
+        let m = trame_systems_ir_provisional::Module::decode(source.as_bytes()).unwrap();
+        let mut text = String::new();
+        lower::module(
+            &mut text,
+            "dense_graph",
+            &m,
+            &trame_graphs_checks::contracts("dense_graph"),
+        );
+        text.matches("ctx.conditional_or(").count()
+    };
+    assert_eq!(compiled(original), 1);
+    assert_eq!(
+        compiled(
+            &original
+                .replace("inner", "header")
+                .replace("merge", "update")
+                .replace("inspect", "scan")
+        ),
+        1
+    );
+    for (a, b) in [
+        ("[and] [old bit]", "[and] [old i]"),
+        ("[eq] [b [u64 '0']]", "[eq] [b [u64 '1']]"),
+        ("[or] [old row]", "[xor] [old row]"),
+        ("[call write] [p i new]", "[call write] [p k new]"),
+        (
+            "[s14 if absent [inner [p n k row bit j]]",
+            "[s14 if absent [inner [p n k row bit i]]",
+        ),
+        (
+            "[s17 go [inner [p n k row bit j]]]",
+            "[s17 go [inner [p n k bit row j]]]",
+        ),
+        ("[mul] [i [u64 '8']]", "[mulw] [i [u64 '8']]"),
+    ] {
+        assert_eq!(original.matches(a).count(), 1, "{a}");
+        assert_eq!(compiled(&original.replace(a, b)), 0, "{a}");
+    }
+}

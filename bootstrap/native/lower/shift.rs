@@ -96,6 +96,12 @@ pub(super) fn access(m: &Module, name: &str, write: bool) -> bool {
 /// Emit a cursor shadow at a header; normal lowering still executes the final
 /// false comparison/branch. On a declined guard the original graph is intact.
 pub fn emit(out: &mut String, m: &Module, f: &Function, b: &Block) {
+    if let Some(args) = conditional_or(m, f, b) {
+        let [p, i, n, bit, mask] = args.each_ref().map(super::value);
+        writeln!(out,"let {i}=if !TRACE && ctx.conditional_or({p},{i},{n},{bit},{mask}).is_some() {{{n}}}else{{{i}}};").unwrap();
+        return;
+    }
+
     let Some((cursor, bound, down, pointers)) = recognize(m, f, b) else {
         return;
     };
@@ -197,4 +203,85 @@ fn recognize(m: &Module, f: &Function, b: &Block) -> Option<(Value, Value, bool,
         pointers.push(hp[pi].clone());
     }
     Some((cursor.clone(), bound.clone(), down, pointers))
+}
+
+// Scan a word slice and OR the carried mask into every element selected
+// by an invariant bit test. Both back edges must advance exactly one slot
+// and carry every other parameter through unchanged.
+fn conditional_or(m: &Module, f: &Function, b: &Block) -> Option<[Value; 5]> {
+    let u = Type::integer("u64");
+    let [cmp] = b.steps.as_slice() else {
+        return None;
+    };
+    let Term::If(test, yes, _) = &b.term else {
+        return None;
+    };
+    let header = params(b);
+    let [p, end, _, mask, bit, cursor] = header.as_slice() else {
+        return None;
+    };
+    if yes.args != header
+        || test != &result(cmp, &Type::Bool)?
+        || !simple(cmp, "lt", &[cursor.clone(), end.clone()])
+    {
+        return None;
+    }
+    let body = f.blocks.iter().find(|x| x.name == yes.target)?;
+    let [read, subset, zero, inc] = body.steps.as_slice() else {
+        return None;
+    };
+    let Term::If(skip, again, update) = &body.term else {
+        return None;
+    };
+    let src = params(body);
+    let [base, _, _, _, selector, i] = src.as_slice() else {
+        return None;
+    };
+    let old = result(read, &u)?;
+    let next = result(inc, &u)?;
+    if !matches!(&read.op,Op::Call(n) if access(m,n,false))
+        || read.args != [base.clone(), i.clone()]
+        || !simple(subset, "and", &[old.clone(), selector.clone()])
+        || !simple(zero, "eq", &[result(subset, &u)?, uint(0)])
+        || skip != &result(zero, &Type::Bool)?
+        || !simple(inc, "add", &[i.clone(), uint(1)])
+    {
+        return None;
+    }
+    let mut skipped = src.clone();
+    skipped[5] = next.clone();
+    let mut taken = src;
+    taken.extend([next, old]);
+    if again.target != b.name || again.args != skipped || update.args != taken {
+        return None;
+    }
+    let merge = f.blocks.iter().find(|x| x.name == update.target)?;
+    let [combine, write] = merge.steps.as_slice() else {
+        return None;
+    };
+    let Term::Go(back) = &merge.term else {
+        return None;
+    };
+    let vars = params(merge);
+    let [base, _, _, bits, _, i, j, prev] = vars.as_slice() else {
+        return None;
+    };
+    let mut expected = vars[..5].to_vec();
+    expected.push(j.clone());
+    if !simple(combine, "or", &[prev.clone(), bits.clone()])
+        || !matches!(&write.op,Op::Call(n) if access(m,n,true))
+        || !write.out.is_empty()
+        || write.args != [base.clone(), i.clone(), result(combine, &u)?]
+        || back.target != b.name
+        || back.args != expected
+    {
+        return None;
+    }
+    Some([
+        p.clone(),
+        cursor.clone(),
+        end.clone(),
+        bit.clone(),
+        mask.clone(),
+    ])
 }
