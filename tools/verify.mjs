@@ -12,8 +12,8 @@ import {checkHistory} from './history.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 const flags = process.argv.slice(2);
-assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--portable','--rv64','--hardware','--rivo','--all','--surface'].includes(f)),
-  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--portable] [--rv64] [--hardware] [--rivo] [--all] [--surface]');
+assert(flags.every(f=>['--baseline','--rust','--libraries','--native','--rebuild','--portable','--rv64','--hardware','--rivo','--all','--surface'].includes(f)),
+  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--native] [--rebuild] [--portable] [--rv64] [--hardware] [--rivo] [--all] [--surface]');
 console.log('Verified offline historical source archive:',checkHistory());
 const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
   cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
@@ -87,12 +87,15 @@ function testCrate(id,path) {
   run('cargo',['test',...args,'--release']);
   run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
 }
-if(flags.includes('--libraries')||flags.includes('--all')){
-  const labs=['avl','robin_map','bplus','red_black','indexed_heap','patricia','rollback_dsu','adjacency','rank_select','interval_tree','monotone_queue'];
+const libraries=flags.includes('--libraries')||flags.includes('--all');
+const labs=['avl','robin_map','bplus','red_black','indexed_heap','patricia','rollback_dsu','adjacency','rank_select','interval_tree','monotone_queue'];
+if(libraries){
   for(const id of ['collections','numbers','hash','trees','graphs','indexes','paths',...labs]){
     testCrate('stdlib-'+id,'stdlib/'+id+'/checks');
   }
   testCrate('encoder-01','progress/provisional/self-host/encoder-01/work');
+}
+if(libraries||flags.includes('--native')){
   testCrate('native-bootstrap','bootstrap/native');
   for(const id of labs){
     run(process.execPath,['tools/start-collection.mjs',id,'--check']);
