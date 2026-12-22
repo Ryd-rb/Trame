@@ -26,9 +26,18 @@ The [second run](results/inline/README.md) measured commit `caec7de726ad41db0eb9
 
 30 of 38 Trame medians fell. The geometric mean of initial divided by second median times across the rows was 1.30. At size 512 the open-addressed and chained maps fell from 61.53 to 54.69 and 71.33 to 55.95 nanoseconds per operation respectively. The stack regressed from 3.50 to 11.98. Small Fenwick and treap workloads, both vector sizes and both disjoint-set sizes also had higher medians. Rust still won all 38 pairs of medians. Separate run timing and variable host conditions limit the conclusions one can draw about individual compiler changes.
 
+## Index and graph workloads
+
+The current harness checks each library module against its named workloads and fails if a new collection omits a corresponding Rust comparison. It also checks the stack, queue and set interfaces implemented in other modules. Scalar and scanner modules are excluded. The initial benchmark tables above cover the first 16 interfaces.
+
+* The binary radix tree uses 32-bit addresses. Insertion includes root initialization and previous values. Resident lookup mixes exact searches and longest-prefix matches, with both stored addresses and separate probes. The Rust trie uses indices into preallocated nodes with two children. Both use a default prefix and the same maximum capacity. The Trame root ID is one and Rust uses index zero.
+* Sparse range minima use a fixed rectangular table of leftmost source indices. One build time includes consuming the table and its initially zero padding. A separate query time includes the returned value and index over half-open ranges. Setup and its logical ticks are excluded from resident-query rows for both indexes.
+* Weighted CSR uses 16 and 256 vertices. Dijkstra includes full validation, a linear scan for the next vertex with lowest-ID tie breaks, three outgoing edges per vertex, zero or positive weights, unreachable vertices and consumption of every distance, parent and state. The independent Rust version uses checked addition.
+* Two more rows per size exercise Kahn's algorithm with a fixed FIFO on an acyclic graph and one with a cycle. Both consume status, processed count, lowest blocked vertex, residual indegrees and the exact queue prefix. The empty-edge one-vertex test originally exposed an invalid zero-byte grant in the comparison harness. It now supplies one unused word with a logical edge count of zero.
+
 ## Reproduce
 
-Run from the repository root in PowerShell with the locked dependencies available. The final two commands write compact data to a fresh path and render it as Markdown.
+Run from the repository root in PowerShell with the locked dependencies available. Use a fresh output path. Replay uses the same executable and rechecks every case, pair count, operation count, logical step count and output digest before rendering the report. Timing values are historical observations. Replay checks their form and cannot establish how long the original run took.
 
 ```powershell
 $crate = 'benchmarks/collections/Cargo.toml'
@@ -37,6 +46,7 @@ cargo test --manifest-path $crate --target-dir $target --locked --offline --rele
 cargo build --manifest-path $crate --target-dir $target --locked --offline --release
 & "$target/release/trame-collections-bench.exe" --check
 node benchmarks/collections/measure.mjs new-samples.trc
+& "$target/release/trame-collections-bench.exe" --replay new-samples.trc
 cargo run --example summary --manifest-path $crate --target-dir $target --locked --offline -- new-samples.trc
 ```
 

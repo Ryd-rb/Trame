@@ -145,3 +145,44 @@ pub fn measure(c: &Case, n: usize) -> Value {
         "rounds":rounds,"operations":(c.ops)(n)*rounds,"warmups":WARMUPS,
         "digest":digest,"trameTicks":ticks,"nanoseconds":samples})
 }
+
+fn field_number(row: &Value, key: &str) -> u64 {
+    row[key].as_u64().unwrap()
+}
+
+/// Replay returned data and guest step counts. Previously observed wall
+/// times cannot be reproduced or authenticated by an output comparison.
+pub fn verify_record(cases: &[Case], report: &Value, executable: &str) {
+    assert_eq!(report["executableSha256"].as_str(), Some(executable));
+    let rows = report["rows"].as_array().unwrap();
+    let mut keys = std::collections::BTreeSet::new();
+    let mut index = 0;
+    for c in cases {
+        for n in c.sizes {
+            let row = &rows[index];
+            index += 1;
+            assert!(keys.insert((c.structure, c.rust, n)));
+            let rounds = usize::try_from(field_number(row, "rounds")).unwrap();
+            assert!(rounds.is_power_of_two() && rounds <= 16384);
+            let samples = row["nanoseconds"].as_array().unwrap();
+            assert_eq!(samples.len(), PAIRS);
+            for sample in samples {
+                let pair = sample.as_array().unwrap();
+                assert_eq!(pair.len(), 2);
+                assert!(pair.iter().all(|v| v.as_u64().is_some_and(|x| x > 0)));
+            }
+            validate(c, n);
+            let (answer, _) = pair(c, &Input::new(n), rounds, true, false);
+            let expected = value!({"structure":c.structure,"rust":c.rust,"workload":c.workload,"size":n,
+                "rounds":rounds,"operations":(c.ops)(n)*rounds,"warmups":WARMUPS,
+                "digest":answer.digest,"trameTicks":answer.ticks,"nanoseconds":samples});
+            assert_eq!(row, &expected);
+        }
+    }
+    assert_eq!(index, rows.len());
+    let expected = value!({"format":"trame.collection-timing/1","backend":"checked-native-bootstrap",
+        "executableSha256":executable,"target":env!("BENCH_TARGET"),"rustc":env!("BENCH_RUSTC"),
+        "optimization":env!("BENCH_OPT"),"pairs":PAIRS,"clock":"std.time.Instant",
+        "order":"alternate-starting-trame","columns":["trameNs","rustNs"],"rows":rows});
+    assert_eq!(report, &expected);
+}

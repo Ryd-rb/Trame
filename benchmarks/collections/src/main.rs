@@ -1,8 +1,10 @@
 #![forbid(unsafe_code)]
 mod basic;
 mod graphs;
+mod indexes;
 mod maps;
 mod measure;
+mod paths;
 mod trees;
 use measure::{Case, measure, validate};
 use sha2::{Digest, Sha256};
@@ -12,6 +14,8 @@ use trame_wire::compact::{to_vec, value};
 fn cases() -> Vec<Case> {
     let mut list = basic::cases();
     list.extend(maps::cases());
+    list.extend(paths::cases());
+    list.extend(indexes::cases());
     list.extend(graphs::cases());
     list.extend(trees::cases());
     list
@@ -19,6 +23,21 @@ fn cases() -> Vec<Case> {
 
 fn main() {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if let [option, path] = args.as_slice()
+        && option == "--replay"
+        && !cfg!(debug_assertions)
+    {
+        let bytes = std::fs::read(path).unwrap();
+        let data = trame_wire::compact::from_slice::<trame_wire::compact::Value>(&bytes).unwrap();
+        let mut canonical = to_vec(&data).unwrap();
+        canonical.push(b'\n');
+        assert_eq!(bytes, canonical);
+        let executable = std::fs::read(std::env::current_exe().unwrap()).unwrap();
+        let digest = format!("{:x}", Sha256::digest(executable));
+        measure::verify_record(&cases(), &data, &digest);
+        println!("!1 (format trame.collection-replay/1 status pass)");
+        return;
+    }
     if args == ["--check"] {
         for c in cases() {
             for n in c.sizes {
@@ -65,6 +84,53 @@ mod tests {
         }
     }
     #[test]
+    fn every_library_structure_has_a_real_paired_workload() {
+        use std::{collections::BTreeSet, fs, path::Path};
+        let all = cases();
+        let mut names = BTreeSet::new();
+        for c in &all {
+            assert!(!c.rust.is_empty() && !c.workload.is_empty());
+            assert!(0 < c.sizes[0] && c.sizes[0] < c.sizes[1]);
+            assert!(c.sizes.into_iter().all(|n| (c.ops)(n) > 0));
+            names.insert(c.structure);
+        }
+        let lib = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../stdlib");
+        let mut expected = BTreeSet::new();
+        for area in fs::read_dir(lib).unwrap() {
+            let area = area.unwrap();
+            if !area.file_type().unwrap().is_dir() {
+                continue;
+            }
+            for entry in fs::read_dir(area.path()).unwrap() {
+                let entry = entry.unwrap();
+                let path = entry.path();
+                if path.extension().and_then(|x| x.to_str()) != Some("trame") {
+                    continue;
+                }
+                let name = path.file_stem().unwrap().to_str().unwrap();
+                let collection = match (area.file_name().to_str().unwrap(), name) {
+                    ("bytes", "scan") | ("numbers", "bits" | "scalar") => continue, // scalar-only libraries
+                    ("collections", "vector") => {
+                        expected.insert("stack".to_owned());
+                        expected.insert("ordered_set".to_owned());
+                        "vector"
+                    }
+                    ("collections", "deque") => {
+                        expected.insert("fifo".to_owned());
+                        "deque"
+                    }
+                    ("collections", "heap") => "min_heap",
+                    _ => name,
+                };
+                assert!(
+                    expected.insert(collection.to_owned()),
+                    "duplicate {collection}"
+                );
+            }
+        }
+        assert_eq!(names, expected.iter().map(String::as_str).collect());
+    }
+    #[test]
     fn coverage_per_data_structure() {
         let ids: std::collections::BTreeSet<_> = cases().iter().map(|c| c.structure).collect();
         for id in [
@@ -78,6 +144,9 @@ mod tests {
             "bitset",
             "hash_map",
             "chain_map",
+            "weighted_csr",
+            "radix_prefix",
+            "sparse_min",
             "csr",
             "dense_graph",
             "union_find",

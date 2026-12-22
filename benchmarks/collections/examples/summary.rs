@@ -83,7 +83,7 @@ fn main() {
         names.len()
     );
     println!(
-        "A CSR operation includes validation and a complete breadth-first search. A dense graph operation includes building the graph, computing its transitive closure and counting edges. All other rows average the operations in the indicated workload. See the [method](../../README.md) and [raw samples](samples.trc).\n"
+        "Graph operations include validation and a complete traversal for CSR, a complete shortest-path or topological run for weighted CSR and construction, closure and edge count for dense graphs. Sparse-table builds include one complete construction and consuming the table. Other rows average the operations in the indicated workload. See the [method](../../README.md) and [raw samples](samples.trc).\n"
     );
     println!(
         "| Trame | Rust equivalent | Size | Trame ns | Rust ns | Trame / Rust | Ticks per op |"
