@@ -12,6 +12,10 @@ The [native counters and assembly](results/avl/profile.md) motivated replacing a
 
 Relative to the [AVL baseline](results/avl/README.md), 56 of 58 Trame medians fell. The geometric mean of the earlier times divided by the new times was 1.62. Both sparse-table build medians rose, by about 1% at 32 and 5% at 512. Logical ticks per round matched for every row and all 37 equal-batch pairs had the same consumed result digest. Rust still had a lower median paired time in every row.
 
+## Reproduce across machines
+
+The [single-collection lab](../../bootstrap/lab/README.md) runs one module through the native compiler and this same paired measurement code. It can exercise the existing AVL example without adding a subject to the central inventory. The release executable accepts `--probe` for deterministic, clock-independent cross-host controls, `--sample NEW.trc` for a fresh byte-exact measurement file and `--replay NEW.trc` for verification. Both the full and standalone executables use these commands.
+
 ## Checked overlapping moves
 
 The [shifts run](results/shifts/README.md) measured commit `1aede7e2a9732fa8999f34ceed10c153b2ec2702` on 2026-12-22 from 07:49:57 to 07:50:16 UTC. The [raw record](results/shifts/samples.trc) has SHA-256 `9f46e245cdb3672358b545bc05a14315c0f32a30609f02c79cc7017ab59d64c5`. All 58 rows passed replay with the original executable.

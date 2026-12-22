@@ -106,9 +106,14 @@ fn pair(c: &Case, input: &Input, rounds: usize, even: bool, verify: bool) -> (Ou
     (a, b)
 }
 pub fn validate(c: &Case, n: usize) {
+    control(c, n);
+}
+pub fn control(c: &Case, n: usize) -> (Vec<u64>, u64) {
     let input = Input::new(n);
     let (a, _) = pair(c, &input, 2, true, true);
-    assert!(!a.trace.unwrap().is_empty());
+    let output = a.trace.unwrap();
+    assert!(!output.is_empty());
+    (output, a.ticks)
 }
 
 pub fn measure(c: &Case, n: usize) -> Value {

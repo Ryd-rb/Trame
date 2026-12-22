@@ -39,6 +39,7 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'lab-avl' = @('stdlib/avl', 'lab/Cargo.lock')
     'events-02' = @('progress/provisional/web-events/events-02', 'checkpoint-0001.json')
     'rvmodel-02' = @('progress/provisional/isa-models/rvmodel-02', 'checkpoint-0001.json')
     'stdlib-avl' = @('stdlib/avl', 'CHECKS.md')
@@ -400,6 +401,11 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                     Assert-TrameDirectory $folder
                     $profileExtra = @()
                     if ($id -ceq 'native-bootstrap') { $profileExtra += @('libtrame_native_bootstrap.d','libtrame_native_bootstrap.rlib') }
+                    if ($id -ceq 'lab-avl') {
+                        $profileExtra += @('libtrame_native_bootstrap.d','libtrame_native_bootstrap.rlib',
+                            'trame-collection-lab.exe','trame-collection-lab.d','trame_collection_lab.pdb')
+                    }
+                    if ($id -ceq 'release') { $profileExtra += @('libtrame_release.d','libtrame_release.rlib') }
                     if ($id -ceq 'encoder-01') { $profileExtra += @('trame-bootstrap.exe','trame-bootstrap.d','trame_bootstrap.pdb') }
                     if ($id -ceq 'audit-01') { $profileExtra += @('trame-bootstrap-audit.exe','trame-bootstrap-audit.d','trame_bootstrap_audit.pdb') }
                     if ($id -cin @('collections-prof','collections-bench')) {

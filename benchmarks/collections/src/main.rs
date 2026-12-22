@@ -6,11 +6,12 @@ mod indexes;
 mod maps;
 mod measure;
 mod paths;
+mod probe;
+mod runner;
 mod trees;
-use measure::{Case, measure, validate};
-use sha2::{Digest, Sha256};
-use std::io::Write;
-use trame_wire::compact::{to_vec, value};
+use measure::Case;
+#[cfg(test)]
+use measure::validate;
 
 fn cases() -> Vec<Case> {
     let mut list = basic::cases();
@@ -24,52 +25,7 @@ fn cases() -> Vec<Case> {
 }
 
 fn main() {
-    let args: Vec<_> = std::env::args().skip(1).collect();
-    if let [option, path] = args.as_slice()
-        && option == "--replay"
-        && !cfg!(debug_assertions)
-    {
-        let bytes = std::fs::read(path).unwrap();
-        let data = trame_wire::compact::from_slice::<trame_wire::compact::Value>(&bytes).unwrap();
-        let mut canonical = to_vec(&data).unwrap();
-        canonical.push(b'\n');
-        assert_eq!(bytes, canonical);
-        let executable = std::fs::read(std::env::current_exe().unwrap()).unwrap();
-        let digest = format!("{:x}", Sha256::digest(executable));
-        measure::verify_record(&cases(), &data, &digest);
-        println!("!1 (format trame.collection-replay/1 status pass)");
-        return;
-    }
-    if args == ["--check"] {
-        for c in cases() {
-            for n in c.sizes {
-                validate(&c, n)
-            }
-        }
-        println!("!1 (format trame.collection-check/1 status pass)");
-        return;
-    }
-    assert!(
-        args.is_empty() && !cfg!(debug_assertions),
-        "use --check or a release build without arguments"
-    );
-    let bytes = std::fs::read(std::env::current_exe().unwrap()).unwrap();
-    let digest = format!("{:x}", Sha256::digest(&bytes));
-    drop(bytes);
-    let mut rows = vec![];
-    for case in cases() {
-        for n in case.sizes {
-            rows.push(measure(&case, n));
-        }
-    }
-    let report = value!({"format":"trame.collection-timing/1","backend":"checked-native-bootstrap",
-        "executableSha256":digest,"target":env!("BENCH_TARGET"),"rustc":env!("BENCH_RUSTC"),
-        "optimization":env!("BENCH_OPT"),"pairs":measure::PAIRS,"clock":"std.time.Instant",
-        "order":"alternate-starting-trame","columns":["trameNs","rustNs"],"rows":rows});
-    let raw = to_vec(&report).unwrap();
-    let mut stdout = std::io::stdout().lock();
-    stdout.write_all(&raw).unwrap();
-    stdout.write_all(b"\n").unwrap();
+    runner::run(cases);
 }
 
 #[cfg(test)]

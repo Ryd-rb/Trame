@@ -90,6 +90,7 @@ if(flags.includes('--libraries')||flags.includes('--all')){
     testCrate('stdlib-'+id,'stdlib/'+id+'/checks');
   }
   testCrate('native-bootstrap','bootstrap/native');
+  testCrate('lab-avl','stdlib/avl/lab');
   testCrate('collections-bench','benchmarks/collections');
 }
 if(flags.includes('--rust')||flags.includes('--all')){

@@ -4,6 +4,10 @@ use super::{Machine, Ptr, Storage};
 impl<const TRACE: bool> Machine<'_, '_, TRACE> {
     /// False leaves every guest byte and tick unchanged so the scalar graph
     /// retains its original fault order. The caller has proved the loop shape.
+    #[allow(
+        dead_code,
+        reason = "a single-module build may contain no matching shift loop"
+    )]
     #[inline]
     pub(super) fn shift_words(
         &mut self,
