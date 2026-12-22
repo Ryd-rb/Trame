@@ -10,6 +10,7 @@ mod headers;
 pub use headers::{Declaration, DeclarationKind, HeaderError, HeaderIndex, index_headers};
 #[cfg(trame_installed_frontend)]
 mod link;
+mod loan;
 #[cfg(trame_installed_frontend)]
 pub use link::{LinkResult, LinkStorage, link_modules};
 mod shift;

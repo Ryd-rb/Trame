@@ -12,6 +12,8 @@ mod bulk;
 mod bytes;
 #[path = "lower/count.rs"]
 mod count;
+#[path = "lower/loan.rs"]
+mod loan;
 #[path = "lower/reads.rs"]
 mod reads;
 #[path = "lower/scan.rs"]
@@ -72,10 +74,22 @@ fn narrow(t: &Type) -> usize {
 }
 
 fn expression(s: &Step) -> String {
+    scalar_or_machine(s, None)
+}
+
+fn scalar_or_machine(s: &Step, prefix: Option<usize>) -> String {
     // Signature and arity have already been checked by the UM-S validator.
     let a = s.args.iter().map(value).collect::<Vec<_>>();
     let x = || &a[0];
     let y = || &a[1];
+    let error = |kind: &str| match prefix {
+        Some(n) => format!("fuel.fail({n},Fault::{kind})"),
+        None => format!("Fault::{kind}"),
+    };
+    let check = |kind: &str| match prefix {
+        Some(_) => format!("ok_or_else(||{})?", error(kind)),
+        None => format!("ok_or(Fault::{kind})?"),
+    };
     let scalar = match &s.op {
         Op::Simple(op) => match op.as_str() {
             // Unsigned powers of two divide the word modulus. Keep the
@@ -85,13 +99,14 @@ fn expression(s: &Step) -> String {
                     && matches!(&s.out[0].1, Type::Int(t) if !t.signed && t.width == 64) =>
             {
                 format!(
-                    "if !TRACE && {b}.is_power_of_two() {{ {a} & ({b} - 1) }} else {{ {a}.checked_rem({b}).ok_or(Fault::Integer)? }}",
+                    "if !TRACE && {b}.is_power_of_two() {{ {a} & ({b} - 1) }} else {{ {a}.checked_rem({b}).{} }}",
+                    check("Integer"),
                     a = x(),
                     b = y()
                 )
             }
             "add" | "sub" | "mul" | "rem" | "div" => {
-                format!("{}.checked_{op}({}).ok_or(Fault::Integer)?", x(), y())
+                format!("{}.checked_{op}({}).{}", x(), y(), check("Integer"))
             }
             "addw" | "subw" | "mulw" => format!("{}.wrapping_{}({})", x(), &op[..3], y()),
             "and" | "or" | "xor" | "lt" | "le" | "eq" => {
@@ -108,20 +123,22 @@ fn expression(s: &Step) -> String {
             "inv" => format!("!{}", x()),
             "select" => format!("if {} {{ {} }} else {{ {} }}", x(), y(), a[2]),
             "shl" | "asr" => format!(
-                "{}.checked_{}(u32::from({})).ok_or(Fault::Shift)?",
+                "{}.checked_{}(u32::from({})).{}",
                 x(),
                 if op == "shl" { "shl" } else { "shr" },
-                y()
+                y(),
+                check("Shift")
             ),
             "lsr" => {
                 let Type::Int(t) = &s.out[0].1 else {
                     panic!("shift")
                 };
                 format!(
-                    "({} as u{}).checked_shr(u32::from({})).ok_or(Fault::Shift)? as {}",
+                    "({} as u{}).checked_shr(u32::from({})).{} as {}",
                     x(),
                     t.width,
                     y(),
+                    check("Shift"),
                     integer(t)
                 )
             }
@@ -130,9 +147,10 @@ fn expression(s: &Step) -> String {
             _ => panic!("unsupported operation {op}"),
         },
         Op::Cast(t) => format!(
-            "{}::try_from({}).map_err(|_|Fault::Integer)?",
+            "{}::try_from({}).map_err(|_|{})?",
             integer(t),
-            x()
+            x(),
+            error("Integer")
         ),
         Op::Bits(t) => format!("{} as {}", x(), integer(t)),
         Op::Call(f) => {
@@ -172,6 +190,7 @@ enum Mode {
     Bytes,
     Read,
     Commit,
+    Loan,
 }
 type Layout<'a> = (Vec<structure::Group>, BTreeMap<&'a str, usize>);
 fn layout(f: &Function) -> Option<Layout<'_>> {
@@ -216,7 +235,9 @@ fn emit_groups(
     let bind = |h: usize| tuple(f.blocks[h].params.iter().map(|(n, _)| name(n)));
     let types = |h: usize| {
         tuple(f.blocks[h].params.iter().map(|(_, t)| {
-            if mode == Mode::Bytes {
+            if mode == Mode::Loan {
+                loan::ty_for(t)
+            } else if mode == Mode::Bytes {
                 bytes::ty_for(t)
             } else if mode != Mode::Scalar {
                 reads::ty_for(t, mode)
@@ -271,7 +292,9 @@ fn emit_groups(
             }
         };
         let b = &f.blocks[h];
-        if mode == Mode::Bytes {
+        if mode == Mode::Loan {
+            loan::steps_for(out, m, b);
+        } else if mode == Mode::Bytes {
             bytes::steps_for(out, b);
         } else if mode != Mode::Scalar {
             reads::steps_for(out, m, b);
@@ -280,7 +303,7 @@ fn emit_groups(
             steps(out, f, b);
         }
         match &b.term {
-            Term::Ret(v) if mode != Mode::Scalar => {
+            Term::Ret(v) if matches!(mode, Mode::Read | Mode::Commit | Mode::Bytes) => {
                 writeln!(out, "return Ok(({},fuel));", arguments(v)).unwrap()
             }
             Term::Ret(v) => writeln!(out, "return Ok({});", arguments(v)).unwrap(),
@@ -305,7 +328,13 @@ fn emit_groups(
         }
     }
 }
-fn function(out: &mut String, m: &Module, f: &Function, byte_plan: &bytes::Plan) {
+fn function(
+    out: &mut String,
+    m: &Module,
+    f: &Function,
+    byte_plan: &bytes::Plan,
+    loans: &loan::Plan,
+) {
     let params = &f.blocks[0].params;
     let results = tuple(f.outputs.iter().map(ty));
     // Include the small checked callers around a read or a write. Inlining
@@ -361,6 +390,7 @@ fn function(out: &mut String, m: &Module, f: &Function, byte_plan: &bytes::Plan)
         writeln!(out, ")-> Result<{results},Fault>{{").unwrap();
     }
     bytes::emit(out, byte_plan, f);
+    loan::emit(out, loans, f, &results);
     if let [b] = f.blocks.as_slice()
         && let Term::Ret(values) = &b.term
     {
@@ -509,12 +539,13 @@ pub fn module(out: &mut impl Write, id: &str, m: &Module, contracts: &Contracts)
         depth(m, f, &mut BTreeSet::new(), &mut known);
     }
     let byte_plan = bytes::plan(out, m);
+    let loans = loan::plan(out, m);
     // Buffer one generated item at a time, including the slice graph.
     let mut item = String::new();
     for d in &m.decls {
         let Decl::Function(f) = d else { unreachable!() };
         item.clear();
-        function(&mut item, m, f, &byte_plan);
+        function(&mut item, m, f, &byte_plan, &loans);
         out.write_str(&item).unwrap();
     }
     out.write_str("}\n").unwrap();
