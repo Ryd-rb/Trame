@@ -187,22 +187,16 @@ struct Objective {
 }
 // Ensure serde's sequence support and nullable defaults cannot introduce alternate record shapes.
 fn objective(raw: &[u8]) -> Result<Objective> {
-    if raw.len() > 4 * 1024 * 1024 {
-        return Err(pending(
-            "history.limit",
-            "objective transport limit exceeded",
-        ));
-    }
-    let value: Objective =
-        serde_json::from_slice(raw).map_err(|e| failure("history.shape", e.to_string()))?;
-    let shape: serde_json::Value =
-        serde_json::from_slice(raw).map_err(|e| failure("history.shape", e.to_string()))?;
-    if serde_json::to_value(&value).map_err(|e| failure("history.shape", e.to_string()))? != shape {
-        return Err(failure(
-            "history.shape",
-            "objective requires all named fields",
-        ));
-    }
+    let value: Objective = trame_checker_data::closed(raw, 1024 * 1024).map_err(|e| {
+        if e.status == core::Status::Unresolved {
+            pending("history.limit", "objective resource limit exceeded")
+        } else {
+            failure(
+                "history.shape",
+                "objective requires one closed named compact record",
+            )
+        }
+    })?;
     Ok(value)
 }
 

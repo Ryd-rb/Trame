@@ -1,7 +1,6 @@
 //! Separate installed checker process against freshly generated private programs.
 #[path = "../../alignment/tests/support/mod.rs"]
 mod support;
-use serde_json::json;
 use std::{
     path::{Path, PathBuf},
     sync::OnceLock,
@@ -16,6 +15,7 @@ use trame_jobs::{
 use trame_process::Installed;
 use trame_synthesis::proposal::Method;
 use trame_synthesis::search::{Plan, Search, Step};
+use trame_wire::compact::value;
 
 struct Synthetic;
 impl Supervisor for Synthetic {
@@ -151,16 +151,16 @@ fn independently_replay_new_partition_after_wide_comparison_failure() {
     let f = Fixture::new(
         "For each unsigned k return (38,0,1) if k-7 is negative and (k,0,9) otherwise within 16 logical ticks.",
     );
-    let p = json!(["lt", ["sub", "k", 7], 0]);
+    let p = value!(["lt", ["sub", "k", 7], 0]);
     f.responses(
         f.answer(
             Role::Author,
-            json!([["if", p, 38, "k"], ["if", p, 0, 0], ["if", p, 1, 9]]),
+            value!([["if", p, 38, "k"], ["if", p, 0, 0], ["if", p, 1, 9]]),
             16,
         ),
         f.answer(
             Role::Critic,
-            json!([
+            value!([
                 ["if", ["lt", "k", 7], 38, "k"],
                 0,
                 ["if", ["lt", "k", 7], 1, 9]
@@ -201,10 +201,10 @@ fn exact_frozen_contract_precedes_any_challenge_or_replay() {
     f.ordinary();
     let a = f.decide().unwrap();
     let mut value = trame_wire::parse_attachment(a.contract().raw_bytes()).unwrap();
-    value["maxTicks"] = json!(17);
+    value["maxTicks"] = value!(17);
     let relaxed = trame_wire::parse_record(
         trame_wire::Kind::Contract,
-        &serde_json::to_vec(&value).unwrap(),
+        &trame_wire::compact::to_vec(&value).unwrap(),
     )
     .unwrap();
     let c = trame_synthesis::synthesize(&relaxed, &[]).unwrap();

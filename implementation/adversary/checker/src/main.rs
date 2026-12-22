@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
-use serde_json::json;
 use std::io::Write;
 use trame_adversary::{Status, challenge, transport};
+use trame_checker_data::value;
 fn main() {
     let framed = if std::env::args().skip(1).collect::<Vec<_>>() == ["--stdin"] {
         transport::read_frame(std::io::stdin().lock())
@@ -9,11 +9,12 @@ fn main() {
         Err(transport::transport_error("usage: trame-adversary --stdin"))
     };
     let (exit, result) = match framed {
-        Err(f) => {
+        Err(mut f) => {
+            f.detail = f.detail.chars().take(4096).collect();
             let exit = if f.status == Status::Reject { 4 } else { 5 };
             (
                 exit,
-                json!({"format":"trame.adversary-result/1", "status":f.status, "inputs":null, "value":null, "diagnostics":[f]}),
+                value!({"format":"trame.adversary-result/1", "status":f.status, "inputs":null, "value":null, "diagnostics":[f]}),
             )
         }
         Ok(raw) => {
@@ -21,20 +22,21 @@ fn main() {
             match challenge(&raw[0], &raw[1], &raw[2]) {
                 Ok(checked) => (
                     0,
-                    json!({"format":"trame.adversary-result/1", "status":"checked", "inputs":inputs, "value":checked.report(), "diagnostics":[]}),
+                    value!({"format":"trame.adversary-result/1", "status":"checked", "inputs":inputs, "value":checked.report(), "diagnostics":[]}),
                 ),
-                Err(f) => {
+                Err(mut f) => {
+                    f.detail = f.detail.chars().take(4096).collect();
                     let exit = if f.status == Status::Reject { 4 } else { 5 };
                     (
                         exit,
-                        json!({"format":"trame.adversary-result/1", "status":f.status, "inputs":inputs, "value":null, "diagnostics":[f]}),
+                        value!({"format":"trame.adversary-result/1", "status":f.status, "inputs":inputs, "value":null, "diagnostics":[f]}),
                     )
                 }
             }
         }
     };
     let mut out = std::io::stdout().lock();
-    if serde_json::to_writer(&mut out, &result).is_err() || out.write_all(b"\n").is_err() {
+    if trame_checker_data::to_writer(&mut out, &result).is_err() || out.write_all(b"\n").is_err() {
         std::process::exit(6);
     }
     std::process::exit(exit);

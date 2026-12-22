@@ -1,14 +1,39 @@
-use serde_json::{Value, json};
 use trame_adversary::*;
 use trame_checker_core as core;
+use trame_checker_data::{Value, value};
 const SOURCE: &[u8] = include_bytes!("../fixtures/split.trame");
-const CONTRACT: &[u8] = include_bytes!("../fixtures/contract.json");
-const OBJECTIVE: &[u8] = include_bytes!("../fixtures/objective.json");
+const CONTRACT: &[u8] = include_bytes!("../fixtures/contract.trc");
+const OBJECTIVE: &[u8] = include_bytes!("../fixtures/objective.trc");
 fn bytes(v: &Value) -> Vec<u8> {
-    serde_json::to_vec(v).unwrap()
+    if let Some(code) = v.as_object().and_then(|m| m.get("code")) {
+        let mut text = String::from("!u1\n");
+        for row in code.as_array().unwrap() {
+            let fields: Vec<_> = row
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(|x| match x {
+                    Value::String(s) => s.clone(),
+                    Value::Number(n) => n.to_string(),
+                    _ => panic!("instruction test data"),
+                })
+                .collect();
+            text.push_str(&fields.join(" "));
+            text.push('\n');
+        }
+        text.into_bytes()
+    } else {
+        trame_checker_data::to_vec(v).unwrap()
+    }
 }
 fn value(raw: &[u8]) -> Value {
-    serde_json::from_slice(raw).unwrap()
+    if raw.starts_with(b"!u1\n") {
+        // Independent, registered test rows only; production never calls this helper.
+        assert_eq!(raw, SOURCE);
+        trame_checker_data::from_slice(include_bytes!("../fixtures/program-rows.trc")).unwrap()
+    } else {
+        trame_checker_data::from_slice(raw).unwrap()
+    }
 }
 // Test-only conversion from independently checked words; never a production generator.
 fn image(source: &[u8]) -> Vec<u8> {
@@ -62,18 +87,18 @@ fn public_control_retains_originals_and_separate_evidence() {
 #[test]
 fn seeded_program_mutations_report_exact_earliest_witness() {
     let originals = SOURCE.to_vec();
-    let fixtures = value(include_bytes!("../fixtures/mutations.json"));
+    let fixtures = value(include_bytes!("../fixtures/mutations.trc"));
     for mutation in fixtures["mutations"].as_array().unwrap() {
         let mut v = value(SOURCE);
         let index = mutation["index"].as_u64().unwrap() as usize;
         v["code"][index] = mutation["replace"].clone();
         let raw = bytes(&v);
         let f = reject(challenge(CONTRACT, &raw, &image(&raw)));
-        assert_eq!(f.code, "replay.result", "{mutation}");
+        assert_eq!(f.code, "replay.result", "{mutation:?}");
         assert_eq!(
             f.input.map(u64::from),
             mutation["first"].as_u64(),
-            "{mutation}"
+            "{mutation:?}"
         );
     }
     assert_eq!(SOURCE, originals);
@@ -81,7 +106,7 @@ fn seeded_program_mutations_report_exact_earliest_witness() {
 
 #[test]
 fn a30_same_results_ticks_all_sites_still_dead_nonzero() {
-    let fixtures = value(include_bytes!("../fixtures/mutations.json"));
+    let fixtures = value(include_bytes!("../fixtures/mutations.trc"));
     let mut v = value(SOURCE);
     for e in fixtures["reachability"]["edits"].as_array().unwrap() {
         let i = e["index"].as_u64().unwrap() as usize;
@@ -118,7 +143,7 @@ fn a29_postcheck_byte_change_invalidates_cached_closure_and_rechecks() {
         "stage.identity"
     );
     let mut v = value(SOURCE);
-    v["code"][1][0] = json!("ult");
+    v["code"][1][0] = value!("ult");
     let source = bytes(&v);
     let f = reject(challenge(CONTRACT, &source, &binary));
     assert_eq!((f.code.as_str(), f.input), ("replay.result", Some(2048)));
@@ -257,7 +282,7 @@ fn maps_reconstructed_from_actual_subject_inventory() {
 #[test]
 fn objective_history_preserves_original_and_rejects_rewrites_or_forks() {
     let references: Vec<Artifact> =
-        serde_json::from_slice(include_bytes!("../fixtures/history.json")).unwrap();
+        trame_checker_data::from_slice(include_bytes!("../fixtures/history.trc")).unwrap();
     check_history(&references, &[OBJECTIVE.to_vec()]).unwrap();
     assert_eq!(
         reject(check_history(
@@ -268,14 +293,14 @@ fn objective_history_preserves_original_and_rejects_rewrites_or_forks() {
         "history.event"
     );
     let mut amended = value(OBJECTIVE);
-    amended["text"] = json!("Finish within 17 logical ticks.");
+    amended["text"] = value!("Finish within 17 logical ticks.");
     let raw = bytes(&amended);
     assert_eq!(
         reject(check_history(&references, std::slice::from_ref(&raw))).code,
         "binding.mismatch"
     );
-    amended["id"] = json!("split-v2");
-    amended["parent"] = json!("wrong-parent");
+    amended["id"] = value!("split-v2");
+    amended["parent"] = value!("wrong-parent");
     let raw = bytes(&amended);
     let reference = Artifact::of("objective", &raw).unwrap();
     assert_eq!(
@@ -286,7 +311,13 @@ fn objective_history_preserves_original_and_rejects_rewrites_or_forks() {
         .code,
         "history.parent"
     );
-    for raw in [br#"{"format":"um.objective/1","id":"a","parent":null,"origin":"human","text":"x","\u0074ext":"y"}"#.to_vec(), br#"["um.objective/1","a",null,"human","x"]"#.to_vec(), br#"{"format":"um.objective/1","id":"a","origin":"human","text":"x"}"#.to_vec()] {
+    for raw in [
+        br"!1 (format um.objective/1 id a parent ~ origin human text x '\u{74}ext' y)".to_vec(),
+        b"!1 [um.objective/1 a ~ human x]".to_vec(),
+        b"!1 (format um.objective/1 id a origin human text x)".to_vec(),
+        b"!1 (format um.objective/1 id a parent ~ origin human text x extra 1)".to_vec(),
+        br#"{"format":"um.objective/1"}"#.to_vec(),
+    ] {
         let r = Artifact::of("objective", &raw).unwrap();
         assert_eq!(reject(check_history(&[r], &[raw])).code, "history.shape");
     }
@@ -295,15 +326,15 @@ fn objective_history_preserves_original_and_rejects_rewrites_or_forks() {
 #[test]
 fn a40_revision_alone_cannot_relax_16_to_17_even_for_satisfying_executable() {
     let mut contract = value(CONTRACT);
-    contract["revision"] = json!(2);
-    contract["maxTicks"] = json!(17);
+    contract["revision"] = value!(2);
+    contract["maxTicks"] = value!(17);
     let relaxed = bytes(&contract);
     let mut source = value(SOURCE);
     let original_code = source["code"].as_array().unwrap().clone();
-    let mut code = vec![json!(["mov", 15, 15]); 11];
+    let mut code = vec![value!(["mov", 15, 15]); 11];
     code.extend(original_code);
-    code[13][2] = json!(17);
-    source["code"] = json!(code);
+    code[13][2] = value!(17);
+    source["code"] = value!(code);
     let source = bytes(&source);
     let different = challenge(&relaxed, &source, &image(&source)).unwrap();
     assert_eq!(different.report().stages[0].max_ticks, 17);
@@ -313,9 +344,9 @@ fn a40_revision_alone_cannot_relax_16_to_17_even_for_satisfying_executable() {
         reject(check_revision(CONTRACT, &relaxed)).code,
         "objective.timing"
     );
-    contract["maxTicks"] = json!(16);
+    contract["maxTicks"] = value!(16);
     check_revision(CONTRACT, &bytes(&contract)).unwrap();
-    contract["objective"] = json!("new-human-objective");
+    contract["objective"] = value!("new-human-objective");
     assert_eq!(
         check_revision(CONTRACT, &bytes(&contract))
             .unwrap_err()
@@ -327,15 +358,15 @@ fn a40_revision_alone_cannot_relax_16_to_17_even_for_satisfying_executable() {
 #[test]
 fn arbitrary_candidates_have_distinct_evidence_without_split_assumptions() {
     for (output, instruction) in [
-        (json!(["k", 0, 0]), json!(["ret", 0, 15, 15])),
-        (json!([0, 0, 0]), json!(["ret", 15, 15, 15])),
+        (value!(["k", 0, 0]), value!(["ret", 0, 15, 15])),
+        (value!([0, 0, 0]), value!(["ret", 15, 15, 15])),
     ] {
         let mut c = value(CONTRACT);
-        c["objective"] = json!("new-run");
+        c["objective"] = value!("new-run");
         c["outputs"] = output;
-        c["maxTicks"] = json!(1);
+        c["maxTicks"] = value!(1);
         let mut s = value(SOURCE);
-        s["code"] = json!([instruction]);
+        s["code"] = value!([instruction]);
         let raw = bytes(&s);
         let challenged = challenge(&bytes(&c), &raw, &image(&raw)).unwrap();
         assert_eq!(challenged.report().stages[0].paths, 1);
@@ -354,14 +385,14 @@ fn arbitrary_candidates_have_distinct_evidence_without_split_assumptions() {
 #[test]
 fn new_branching_arithmetic_candidate_and_last_input_word_wrap_discriminator() {
     let mut c = value(CONTRACT);
-    c["objective"] = json!("square-control");
-    c["outputs"] = json!([
+    c["objective"] = value!("square-control");
+    c["outputs"] = value!([
         ["if", ["lt", "k", 256], ["mul", "k", "k"], 65535],
         ["if", ["lt", "k", 256], ["sub", 255, "k"], 0],
         ["if", ["lt", "k", 256], 0, 1]
     ]);
     let mut s = value(SOURCE);
-    s["code"] = json!([
+    s["code"] = value!([
         ["const", 1, 256],
         ["ult", 2, 0, 1],
         ["br0", 2, 7],
@@ -388,8 +419,8 @@ fn new_branching_arithmetic_candidate_and_last_input_word_wrap_discriminator() {
         .unwrap();
     assert_eq!((nonzero.count, nonzero.first), (256, Some(0)));
     let mut c = value(CONTRACT);
-    c["outputs"] = json!([["if", ["lt", ["add", "k", 1], 2], 1, 0], 0, 0]);
-    s["code"] = json!([
+    c["outputs"] = value!([["if", ["lt", ["add", "k", 1], 2], 1, 0], 0, 0]);
+    s["code"] = value!([
         ["const", 1, 1],
         ["addw", 2, 0, 1],
         ["const", 3, 2],
@@ -407,19 +438,21 @@ fn new_branching_arithmetic_candidate_and_last_input_word_wrap_discriminator() {
 #[test]
 fn same_objective_behavior_change_and_nonincreasing_revisions_reject() {
     let mut c = value(CONTRACT);
+    let mut respelled = bytes(&c);
+    respelled.push(b' ');
     assert_eq!(
-        reject(check_revision(CONTRACT, &bytes(&c))).code,
+        reject(check_revision(CONTRACT, &respelled)).code,
         "objective.revision"
     );
-    c["revision"] = json!(2);
-    c["outputs"][0][1][0] = json!("lt");
+    c["revision"] = value!(2);
+    c["outputs"][0][1][0] = value!("lt");
     let f = reject(check_revision(CONTRACT, &bytes(&c)));
     assert_eq!(
         (f.code.as_str(), f.input),
         ("objective.behavior", Some(2048))
     );
     let mut o = value(OBJECTIVE);
-    o["id"] = json!("INVALID-ID");
+    o["id"] = value!("INVALID-ID");
     let raw = bytes(&o);
     assert_eq!(
         reject(check_history(
@@ -429,4 +462,31 @@ fn same_objective_behavior_change_and_nonincreasing_revisions_reject() {
         .code,
         "history.event"
     );
+}
+
+#[test]
+fn compact_spelling_retains_exact_subject_identity_and_history_limits() {
+    let checked = checked();
+    let alternate = String::from_utf8(SOURCE.to_vec())
+        .unwrap()
+        .replace('\n', "\r\n");
+    assert_eq!(
+        reject(checked.require_current([CONTRACT, alternate.as_bytes(), &image(SOURCE)])).code,
+        "binding.mismatch"
+    );
+    let fresh = challenge(CONTRACT, alternate.as_bytes(), &image(SOURCE)).unwrap();
+    assert_eq!(fresh.originals()[1], alternate.as_bytes());
+    assert_ne!(fresh.report().inputs[1], checked.report().inputs[1]);
+    assert_eq!(fresh.streams(), checked.streams());
+    for raw in [
+        vec![b' '; 1024 * 1024 + 1],
+        format!("!1 {}0{}", "[".repeat(129), "]".repeat(129)).into_bytes(),
+    ] {
+        let identity = Artifact::of("objective", &raw).unwrap();
+        let f = check_history(&[identity], &[raw]).unwrap_err();
+        assert_eq!(
+            (f.status, f.code.as_str()),
+            (Status::Unresolved, "history.limit")
+        );
+    }
 }

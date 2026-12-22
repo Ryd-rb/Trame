@@ -1,8 +1,8 @@
-use serde_json::{Value, json};
 use std::io::Write;
 use std::process::{Command, Stdio};
 use trame_adversary::{Status, transport};
-const CONTRACT: &[u8] = include_bytes!("../fixtures/contract.json");
+use trame_checker_data::{Value, value};
+const CONTRACT: &[u8] = include_bytes!("../fixtures/contract.trc");
 const SOURCE: &[u8] = include_bytes!("../fixtures/split.trame");
 fn image() -> Vec<u8> {
     let c = trame_checker_core::parse_program(SOURCE).unwrap();
@@ -26,7 +26,7 @@ fn invoke(frame: &[u8]) -> (i32, Value) {
     assert!(output.stderr.is_empty());
     (
         output.status.code().unwrap(),
-        serde_json::from_slice(&output.stdout).unwrap(),
+        trame_checker_data::from_slice(&output.stdout).unwrap(),
     )
 }
 fn framed(contract: &[u8], source: &[u8], image: &[u8]) -> Vec<u8> {
@@ -42,24 +42,27 @@ fn protected_process_positive_and_negative_arbitrary_candidates() {
     assert_eq!(result["inputs"].as_array().unwrap().len(), 3);
     assert_eq!(result["value"]["stages"].as_array().unwrap().len(), 2);
     assert_eq!(result["value"]["stages"][0]["inputs"], 65536);
-    let mut c: Value = serde_json::from_slice(CONTRACT).unwrap();
-    let mut s: Value = serde_json::from_slice(SOURCE).unwrap();
-    c["objective"] = json!("arbitrary-control");
-    c["outputs"] = json!(["k", 0, 0]);
-    c["maxTicks"] = json!(1);
-    s["code"] = json!([["ret", 0, 15, 15]]);
-    let contract = serde_json::to_vec(&c).unwrap();
-    let source = serde_json::to_vec(&s).unwrap();
+    let mut c: Value = trame_checker_data::from_slice(CONTRACT).unwrap();
+
+    c["objective"] = value!("arbitrary-control");
+    c["outputs"] = value!(["k", 0, 0]);
+    c["maxTicks"] = value!(1);
+    let contract = trame_checker_data::to_vec(&c).unwrap();
+    let source = b"!u1\nret 0 15 15\n";
     let image = b"UM16\x01\x00\x01\x00\x12\x00\x0f\x0f";
-    let (exit, other) = invoke(&framed(&contract, &source, image));
+    let (exit, other) = invoke(&framed(&contract, source, image));
     assert_eq!(exit, 0);
     assert_ne!(other["inputs"][1], result["inputs"][1]);
     assert_ne!(
         other["value"]["stages"][0]["replay"],
         result["value"]["stages"][0]["replay"]
     );
-    c["outputs"] = json!([0, 0, 0]);
-    let (exit, rejected) = invoke(&framed(&serde_json::to_vec(&c).unwrap(), &source, image));
+    c["outputs"] = value!([0, 0, 0]);
+    let (exit, rejected) = invoke(&framed(
+        &trame_checker_data::to_vec(&c).unwrap(),
+        source,
+        image,
+    ));
     assert_eq!(exit, 4);
     assert_eq!(rejected["status"], "reject");
     assert!(rejected["value"].is_null());
@@ -103,4 +106,36 @@ fn bounded_frame_rejects_bad_magic_truncation_trailing_and_oversize() {
     let (exit, result) = invoke(&huge);
     assert_eq!(exit, 5);
     assert_eq!(result["status"], "unresolved");
+}
+
+#[test]
+fn compact_only_process_binds_rejected_raw_subjects() {
+    for source in [
+        br#"{"format":"um.program/1","profile":"UM16","code":[["ret",0,0,0]]}"#.as_slice(),
+        b"!1 (format um.program/1 profile UM16 code [[ret 0 0 0]])",
+        b"!u2\nret 0 0 0\n",
+        b"!u1\nret 0, 0 0\n",
+        b"!u1\nret 0 0 0\n\n",
+    ] {
+        let (exit, result) = invoke(&framed(CONTRACT, source, &image()));
+        assert_eq!(exit, 4);
+        assert_eq!(result["status"], "reject");
+        assert!(result["value"].is_null());
+        let expected = trame_adversary::Artifact::of("source", source).unwrap();
+        assert_eq!(
+            result["inputs"][1],
+            trame_checker_data::to_value(expected).unwrap()
+        );
+        assert_eq!(result["diagnostics"].as_array().unwrap().len(), 1);
+        assert!(result["diagnostics"][0]["detail"].as_str().unwrap().len() <= 16384);
+    }
+    let (exit, result) = invoke(&framed(br#"{"format":"um.contract/1"}"#, SOURCE, &image()));
+    assert_eq!(exit, 4);
+    assert_eq!(
+        result["inputs"][0],
+        trame_checker_data::to_value(
+            trame_adversary::Artifact::of("contract", br#"{"format":"um.contract/1"}"#).unwrap()
+        )
+        .unwrap()
+    );
 }

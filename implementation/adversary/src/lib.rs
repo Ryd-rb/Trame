@@ -1,11 +1,11 @@
 //! Protected host integration with the separately built independent challenge process.
 #![forbid(unsafe_code)]
 use serde::{Deserialize, Serialize};
-use serde_json::{Value, json};
 use std::{ffi::OsStr, time::Duration};
 use trame_alignment::Agreement;
 use trame_process::{Installed, Limits};
 use trame_synthesis::{Candidate, Outcome};
+use trame_wire::compact::{Value, value};
 use trame_wire::{
     Artifact, Edge, EdgeKind, Instruction, ParsedRecord, StageName, StageResult, parse_attachment,
 };
@@ -24,7 +24,7 @@ pub enum Error {
     #[error(transparent)]
     Wire(#[from] trame_wire::Diagnostic),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Compact(#[from] trame_wire::compact::Error),
 }
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -45,6 +45,27 @@ struct Response {
     inputs: Option<[Artifact; 3]>,
     value: Option<Value>,
     diagnostics: Vec<Finding>,
+}
+
+fn response(raw: &[u8]) -> Result<Response> {
+    let record = parse_attachment(raw)?;
+    let response: Response = trame_wire::compact::from_value(record.clone())?;
+    require(
+        trame_wire::compact::to_value(&response)? == record,
+        "missing or coerced response field",
+    )?;
+    require(response.diagnostics.len() <= 1, "surplus diagnostics")?;
+    for finding in &response.diagnostics {
+        require(
+            finding.detail.len() <= 16384
+                && finding.code.len() <= 128
+                && finding.stage.as_ref().is_none_or(|s| s.len() <= 96)
+                && finding.duplicates.len() <= 65536
+                && finding.missing.len() <= 65536,
+            "diagnostic limit exceeded",
+        )?;
+    }
+    Ok(response)
 }
 
 /// This object covers the exact two execution-stage subjects. Admitting the
@@ -157,7 +178,7 @@ pub fn stage_expectation(candidate: &Candidate, name: &str) -> Result<(StageResu
             Instruction::Jmp(target) => edge(*target as u8, EdgeKind::Jump, Outcome::Jump)?,
             Instruction::Ret(..) => {
                 let h = hit(Outcome::Return)?;
-                terminals.push(json!({"pc":pc,"count":h.count,"first":h.first}));
+                terminals.push(value!({"pc":pc,"count":h.count,"first":h.first}));
             }
             _ => edge(pc + 1, EdgeKind::Next, Outcome::Next)?,
         }
@@ -166,7 +187,7 @@ pub fn stage_expectation(candidate: &Candidate, name: &str) -> Result<(StageResu
         .paths
         .iter()
         .map(|(steps, hit)| {
-            json!({
+            value!({
                 "steps":steps.iter().map(|s|[s.pc,s.outcome as u8]).collect::<Vec<_>>(),
                 "count":hit.count,"first":hit.first
             })
@@ -184,7 +205,7 @@ pub fn stage_expectation(candidate: &Candidate, name: &str) -> Result<(StageResu
     };
     Ok((
         result,
-        json!({"subject":subject,"executed_paths":executed,"sites":sites,"terminals":terminals,"bitmap_bytes":8192}),
+        value!({"subject":subject,"executed_paths":executed,"sites":sites,"terminals":terminals,"bitmap_bytes":8192}),
     ))
 }
 
@@ -223,11 +244,9 @@ fn inspect(
         )
         .map_err(|e| Error::Unresolved(e.to_string()))?;
     let raw = out.stdout;
-    let record = parse_attachment(&raw)?;
-    let response: Response = serde_json::from_value(record.clone())?;
+    let response = response(&raw)?;
     require(
-        serde_json::to_value(&response)? == record
-            && response.format == "trame.adversary-result/1"
+        response.format == "trame.adversary-result/1"
             && response.inputs.as_ref() == Some(&subjects),
         "response shape or subject substitution",
     )?;
@@ -251,7 +270,7 @@ fn inspect(
     let (source, source_ledger) = stage_expectation(candidate, "source")?;
     let (binary, binary_ledger) = stage_expectation(candidate, "binary")?;
     let stages = [source, binary];
-    let expected = json!({"format":"trame.challenge-result/1","model":"UM16/1","inputs":subjects,
+    let expected = value!({"format":"trame.challenge-result/1","model":"UM16/1","inputs":subjects,
         "stages":stages,"evidence":[source_ledger,binary_ledger]});
     require(
         response.value.as_ref() == Some(&expected),
@@ -288,4 +307,26 @@ pub fn replay(
         "challenge reply changed after checking",
     )?;
     Ok(checked)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn closed_response_refuses_hostile_shapes_and_diagnostics() {
+        let good = value!({"format":"trame.adversary-result/1","status":"reject","inputs":null,"value":null,"diagnostics":[]});
+        let raw = trame_wire::compact::to_vec(&good).unwrap();
+        assert!(response(&raw).is_ok());
+        for raw in [
+            b"!1 [trame.adversary-result/1 reject ~ ~ []]".as_slice(),
+            b"!1 (format trame.adversary-result/1 status reject value ~ diagnostics [])",
+            b"!1 (format trame.adversary-result/1 status reject inputs ~ value ~ diagnostics [] extra +)",
+            br"!1 (format trame.adversary-result/1 status reject inputs ~ value ~ diagnostics [] '\u{73}tatus' checked)",
+            br#"{"format":"trame.adversary-result/1"}"#,
+        ] { assert!(response(raw).is_err()); }
+        let finding = value!({"status":"reject","code":"test","detail":"x".repeat(16385),"stage":null,"input":null,"duplicates":[],"missing":[]});
+        let mut bad = good;
+        bad["diagnostics"] = value!([finding]);
+        assert!(response(&trame_wire::compact::to_vec(&bad).unwrap()).is_err());
+    }
 }
