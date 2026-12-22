@@ -1,9 +1,9 @@
-use serde_json::Value;
 use trame_encode::*;
+use trame_wire::compact::Value;
 use trame_wire::{Artifact, Instruction, Kind, Program, Record, StageName, parse_record};
 
-const SOURCE: &[u8] = include_bytes!("../../../design/examples/split/split.trame");
-const REQUEST: &[u8] = include_bytes!("../../../design/examples/exchange/request.json");
+const SOURCE: &[u8] = include_bytes!("../../wire/vectors/split.trame");
+const REQUEST: &[u8] = include_bytes!("../../wire/vectors/request.trc");
 fn hex(s: &str) -> Vec<u8> {
     s.as_bytes()
         .as_chunks::<2>()
@@ -20,16 +20,14 @@ fn program(code: Vec<Instruction>) -> Program {
     }
 }
 fn bytes(v: Value) -> Vec<u8> {
-    serde_json::to_vec(&v).unwrap()
+    trame_wire::compact::to_vec(&v).unwrap()
 }
 
 #[test]
 fn public_image_and_all_seven_dispositions_are_byte_exact() {
     let p = IdentityPipeline::new(SOURCE).unwrap();
-    let expected: Value = serde_json::from_slice(include_bytes!(
-        "../../../design/examples/split/expected.json"
-    ))
-    .unwrap();
+    let expected: Value =
+        trame_wire::compact::from_slice(include_bytes!("../../wire/vectors/expected.trc")).unwrap();
     assert_eq!(p.binary(), hex(expected["binaryHex"].as_str().unwrap()));
     assert_eq!(p.binary().len(), 40);
     for (i, s) in p.subjects().iter().enumerate() {
@@ -133,15 +131,14 @@ fn emission_validates_every_operand_and_successor_before_producing_bytes() {
     assert!(emit(&p).is_err());
 }
 #[test]
-fn raw_identity_retains_whitespace_key_order_and_json_escapes() {
-    let raw = br#" { "code" : [["\u0072et",0,0,0]], "profile":"UM16", "format":"um.program/1" } 
-"#;
+fn raw_identity_retains_horizontal_spacing_and_line_endings() {
+    let raw = b"!u1\r\n\tret 0  0 0\t\r\n";
     let p = IdentityPipeline::new(raw).unwrap();
     for s in &p.subjects()[..4] {
         assert_eq!(s.bytes(), raw);
     }
     assert_eq!(p.binary(), hex("554d31360100010012000000"));
-    let canonical = bytes(serde_json::from_slice(raw).unwrap());
+    let canonical = bytes(trame_wire::compact::from_slice(raw).unwrap());
     assert_eq!(
         IdentityPipeline::new(&canonical).unwrap().binary(),
         p.binary()
@@ -153,16 +150,8 @@ fn raw_identity_retains_whitespace_key_order_and_json_escapes() {
 }
 #[test]
 fn nonidentity_passes_are_blocked_even_when_results_would_match() {
-    let a = parse_record(
-        Kind::Program,
-        br#"{"format":"um.program/1","profile":"UM16","code":[["ret",0,1,2]]}"#,
-    )
-    .unwrap();
-    let changed = parse_record(
-        Kind::Program,
-        br#"{"format":"um.program/1","profile":"UM16","code":[["ret",0,2,1]]}"#,
-    )
-    .unwrap();
+    let a = parse_record(Kind::Program, b"!u1\nret 0 1 2\n").unwrap();
+    let changed = parse_record(Kind::Program, b"!u1\nret 0 2 1\n").unwrap();
     for stage in [StageName::Preopt, StageName::Postopt, StageName::Target] {
         assert_eq!(
             require_identity(&a, &changed, stage).unwrap_err().code,
@@ -178,7 +167,7 @@ fn nonidentity_passes_are_blocked_even_when_results_would_match() {
     );
     let objective = parse_record(
         Kind::Objective,
-        include_bytes!("../../../design/examples/split/objective.json"),
+        include_bytes!("../../wire/vectors/objective.trc"),
     )
     .unwrap();
     assert_eq!(
@@ -197,7 +186,7 @@ fn importing_subjects_requires_all_four_original_records_and_exact_binary() {
     )
     .unwrap();
     let mut changed = SOURCE.to_vec();
-    changed.push(b' ');
+    changed.insert(4, b' ');
     for i in 1..4 {
         let mut stages = [SOURCE, SOURCE, SOURCE, SOURCE, p.binary()];
         stages[i] = &changed;
@@ -268,17 +257,34 @@ fn model_identity_and_exclusions_are_bound_to_installed_um16_scope() {
 }
 #[test]
 fn malformed_or_wrong_profile_sources_stop_before_pipeline_creation() {
+    for raw in [
+        include_bytes!("../../../design/examples/split/split.trame").as_slice(),
+        b"!u2\nret 0 0 0\n",
+        b"!u1\nret 0 0 16\n",
+        b"!1 (format um.program/1 profile UM16 code [[ret 0 0 0]])",
+        b"!u1\nret 0 0 0\nmov 0 1\n",
+        b"!u1\nret 0 0 0\n!u1\nret 0 0 0\n",
+    ] {
+        assert!(IdentityPipeline::new(raw).is_err());
+    }
     for raw in [b"{}".as_slice(),b"{",br#"{"format":"trame.systems/1"}"#,br#"{"format":"um.program/1","profile":"UM16","code":[["ret",0,0,16]]}"#,br#"{"format":"um.program/1","profile":"UM16","code":[["ret",0,0,0]],"\u0063ode":[["ret",0,0,0]]}"#]{assert!(IdentityPipeline::new(raw).is_err());}
 }
 
 #[test]
 fn observable_commands_and_effectful_profiles_are_not_silently_lowered() {
+    for raw in [
+        b"!u1\ncommand A\ncommand B\nret 0 0 0\n".as_slice(),
+        b"!u1\neffects A B\nret 0 0 0\n",
+        b"!s1 (effects [A B])",
+    ] {
+        assert!(IdentityPipeline::new(raw).is_err());
+    }
     let commands = br#"{"format":"um.program/1","profile":"UM16","code":[["command","A"],["command","B"],["ret",0,0,0]]}"#;
     assert!(IdentityPipeline::new(commands).is_err());
     let effects =
         br#"{"format":"um.program/1","profile":"UM16","effects":["A","B"],"code":[["ret",0,0,0]]}"#;
     assert!(IdentityPipeline::new(effects).is_err());
-    let systems = include_bytes!("../../../design/examples/systems/put.trame");
+    let systems = include_bytes!("../../wire/vectors/put.trame");
     assert_eq!(
         IdentityPipeline::new(systems).unwrap_err().code,
         "record.tag"

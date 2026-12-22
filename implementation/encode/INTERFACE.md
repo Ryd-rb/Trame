@@ -1,10 +1,10 @@
 # UM16 identity encoder
 
-Task `encode`, owner/contributor `sol-wire`, claimed event 20 at base `bae74f2`. This crate writes only `implementation/encode/`. Its sole production dependency is accepted `trame-wire =0.1.0` by path. It imports no checker, VM or JavaScript evaluator. Independent review belongs to the lead or another noncontributor.
+Task `encode`, compact-only successor by astra-lead at event 117. Retains the earlier work by sol-wire. This crate writes only `implementation/encode/`. Its sole production dependency is accepted `trame-wire =0.1.0` by path. It imports no checker, VM or JavaScript evaluator. Independent review belongs to the lead or another noncontributor.
 
 `emit(&trame_wire::Program) -> Result<Vec<u8>, Diagnostic>` validates all tuple operands, instruction count and successors, then emits the exact chapter-02 header and four-byte instruction words. It handles all sixteen opcodes and explicitly emits reserved zero fields and little-endian immediates/count. Program structs constructed by synthesis receive the same complete validation as parsed sources. This API returns private candidate bytes and establishes no contract correctness or release authority.
 
-`IdentityPipeline::new(raw_program_bytes)` reads a `.trame` Program through the accepted strict wire reader and performs M1 identity passes. It preserves the exact initial bytes, including whitespace, field order, escapes and final newline, at `source`, `preopt`, `postopt` and `target`. The fifth named subject is the encoded raw UM16 `binary`. Each stage has its own role-local Artifact name, even when its bytes share storage. Circuit and faults have null artifacts and the two fixed UM16 exclusions. Other profiles and arbitrary commands/effects are rejected before lowering.
+`IdentityPipeline::new(raw_program_bytes)` reads a `.trame` Program through the accepted strict wire reader and performs M1 identity passes. It preserves the exact initial bytes, including horizontal spacing, CRLF or LF and the presence of a final newline, at `source`, `preopt`, `postopt` and `target`. The fifth named subject is the encoded raw UM16 `binary`. Each stage has its own role-local Artifact name, even when its bytes share storage. Circuit and faults have null artifacts and the two fixed UM16 exclusions. Other profiles and arbitrary commands/effects are rejected before lowering.
 
 `subjects()` returns five immutable `Subject` values with `stage()`, `reference()` and `bytes()` accessors. `stages()` returns the seven wire `Stage` dispositions suitable for `Request.stages = pipeline.stages().to_vec()`. `binary()` and `source()` provide ergonomic access to the exact final bytes and parsed original. There are no mutable accessors, filesystem operations, storage writers, replay claims or publishing callbacks.
 
@@ -27,4 +27,8 @@ cargo test --release --locked --offline --manifest-path implementation/encode/Ca
 cargo clippy --locked --offline --manifest-path implementation/encode/Cargo.toml --target-dir .trame-build/encode --all-targets -- -D warnings
 ```
 
-Tested with Rust/Cargo 1.98.1 on `x86_64-pc-windows-msvc`. Dev-only `serde_json =1.0.145` reads immutable expected data. The lockfile pins all transitive dependencies; all dependency resolution and checks for this task ran offline. Build products are bounded to `.trame-build/encode` and retained for lead cleanup. No ledger/Git/cleanup/UI automation or media-image tests were performed by this worker.
+Tested with Rust/Cargo 1.98.1 on `x86_64-pc-windows-msvc`. The accepted compact decoder reads the immutable expected data. The lockfile pins all transitive dependencies; all dependency resolution and checks for this task ran offline. Build products are bounded to `.trame-build/encode` and retained for lead cleanup.
+
+## Compact revision
+
+Only the !u1 program form is accepted. An ordinary compact attachment or a historical JSON program cannot substitute for source. The program and test records under implementation/wire/vectors preserve the public machine semantics. See progress/0001-compact.md.
