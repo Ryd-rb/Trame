@@ -363,6 +363,151 @@ pub fn flow_frontend() -> Result<(Module, Contracts)> {
     Ok((index, contracts))
 }
 
+pub const OPS: &[u8] = include_bytes!("../ops.trame");
+
+/// Check operation signatures and result bindings.
+pub fn ops_frontend() -> Result<(Module, Contracts)> {
+    let (reader, mut contracts) = flow_frontend()?;
+    contracts.extend(signatures(&[
+        ("is_linear", "u128", "bool"),
+        ("decl_kind", "ptr u64", "u64"),
+        ("op_inner", "ptr u64 u64", "u64"),
+        ("slot_type", "ptr u64 ptr u64 u64 u64 bool", "u128 u64 u64"),
+        ("type_list_eq", "ptr u64 u64 u64", "bool"),
+        ("parsed_count", "ptr u64 u64", "bool u64 u64"),
+        ("stack_qual", "ptr u64 u64", "bool"),
+        (
+            "fits",
+            "u128 u128 u128 u128 u128 u128 u128 u128 u128 u128",
+            "bool",
+        ),
+        (
+            "scalar_op",
+            "ptr u64 u128 u128 u128 u128 u128 u128 u64 u64 u64 u64",
+            "u8",
+        ),
+        (
+            "typed_op",
+            "ptr u64 u128 u64 u128 u128 u128 u128 u128 u64",
+            "u8",
+        ),
+        ("declared_service", "ptr u64 ptr u64 u128", "bool"),
+        ("ticket_name", "ptr u64 u64 u64", "bool"),
+        (
+            "device_op",
+            "ptr u64 ptr u128 u64 u128 u128 u128 u128 u128 u64 u64",
+            "u8",
+        ),
+        (
+            "memory_op",
+            "ptr u64 ptr u128 u64 u128 u128 u128 u128 u128",
+            "u8",
+        ),
+        ("invoke_op", "ptr u64 ptr u64 u64 u128 u64 u64 u64", "u8"),
+        ("channel_op", "ptr u64 ptr u64 u64 u64 u64 u64", "u8"),
+        ("payload_op", "ptr u64 ptr u64 u64 u128 u64 u64 u64", "u8"),
+        ("fixed_op", "ptr u64 ptr u64 u64 u128 u64 u64 u64", "u8"),
+        ("step_parts", "ptr u64 u64", "u64 u64 u64"),
+        ("step_op", "ptr u64 ptr u64 u64", "u8"),
+        ("root_returns", "ptr u64 ptr", "bool"),
+        ("root_result", "ptr u64 ptr", "u8 u64"),
+        ("check_ops", "ptr u64 ptr u64", "u8 u64"),
+    ]));
+    let mut index = Module::decode(OPS)?;
+    if index.name != "ModuleOps" || index.entry != "check_ops" {
+        return Err(Error("frontend.module".into()));
+    }
+    index.validate(&contracts)?;
+    let mut declarations = reader.decls;
+    import_functions(
+        &index,
+        &[
+            "get_word",
+            "punctuation",
+            "next_token",
+            "sig_field",
+            "value_ref",
+            "type_tag",
+            "same_type",
+            "type_at",
+            "text_span",
+            "decimal_in_range",
+            "key_scalar",
+            "int_tag",
+            "primitive",
+            "identifier",
+            "body_lookup",
+            "key_equal",
+            "tuple_check",
+            "types",
+            "after_group",
+            "body_parts",
+            "check_flow",
+        ],
+        &mut declarations,
+    )?;
+    if declarations.len() != contracts.len() {
+        return Err(Error("frontend.closure".into()));
+    }
+    index.decls = declarations;
+    index.validate(&contracts)?;
+    Ok((index, contracts))
+}
+
+pub const MOVES: &[u8] = include_bytes!("../moves.trame");
+
+/// Check every linear transfer and nested ticket declaration.
+pub fn moves_frontend() -> Result<(Module, Contracts)> {
+    let (reader, mut contracts) = ops_frontend()?;
+    contracts.extend(signatures(&[
+        ("check_tickets", "ptr u64 ptr u64 u64", "u8 u64"),
+        ("signature_tickets", "ptr u64 ptr", "u8 u64"),
+        ("binding_record", "ptr u64 ptr u64", "u64"),
+        ("move_list", "ptr u64 ptr u64 u64 u64 u64 u64", "u8 u64 u64"),
+        ("move_exit", "ptr u64 ptr u64 u64 u64 u64 u64", "u8 u64"),
+        ("move_edge", "ptr u64 ptr u64 u64 u64 u64 u64", "u8 u64"),
+        ("move_term", "ptr u64 ptr u64 u64 u64", "u8 u64"),
+        ("move_bind", "ptr u64 ptr u64 u64", "u8 u64 u64"),
+        ("clear_moves", "ptr u64 u64", ""),
+        ("move_blocks", "ptr u64 ptr", "u8 u64"),
+        ("check_moves", "ptr u64 ptr u64", "u8 u64"),
+    ]));
+    let mut index = Module::decode(MOVES)?;
+    if index.name != "ModuleMoves" || index.entry != "check_moves" {
+        return Err(Error("frontend.module".into()));
+    }
+    index.validate(&contracts)?;
+    let mut declarations = reader.decls;
+    import_functions(
+        &index,
+        &[
+            "next_token",
+            "identifier",
+            "declared_service",
+            "get_word",
+            "body_parts",
+            "types",
+            "punctuation",
+            "slot_type",
+            "is_linear",
+            "set_word",
+            "value_ref",
+            "after_group",
+            "type_tag",
+            "type_at",
+            "step_parts",
+            "check_ops",
+        ],
+        &mut declarations,
+    )?;
+    if declarations.len() != contracts.len() {
+        return Err(Error("frontend.closure".into()));
+    }
+    index.decls = declarations;
+    index.validate(&contracts)?;
+    Ok((index, contracts))
+}
+
 fn link(compiler: &[u8], scanner: &[u8]) -> Result<(Module, Contracts)> {
     let contracts = registry();
     let mut m = Module::decode(compiler)?;
@@ -549,6 +694,14 @@ pub fn block_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> 
 
 pub fn flow_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
     run_reader(flow_frontend, source, words, budget)
+}
+
+pub fn ops_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
+    run_reader(ops_frontend, source, words, budget)
+}
+
+pub fn moves_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
+    run_reader(moves_frontend, source, words, budget)
 }
 
 fn run_reader(

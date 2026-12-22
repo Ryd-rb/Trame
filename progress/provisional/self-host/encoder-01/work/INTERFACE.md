@@ -203,3 +203,38 @@ Both destinations are checked even for a constant condition or a shared label.
 
 A [flow result](tests/flow.rs) alone leaves operation signatures, resource
 linearity, contracts, external bindings and proofs unresolved.
+
+## Operation types and transfers
+
+Use `check_ops` in [ops.trame](ops.trame) after linking the previous passes.
+It checks each operation's exact qualifiers, arguments and ordered results.
+It also checks task signatures, messages, cell widths, device names, static
+and service kinds, and every root return. Local calls resolve even across
+forward declarations. A returning root cannot export a group handle.
+
+[Moves](moves.trame) provides `check_moves` with the same four arguments.
+It checks nested ticket device references and tracks each linear binding,
+including parameters in unreachable blocks. Two temporary bits per binding
+in the ordered index distinguish alternative arms. A normal move sets both.
+The live count must be zero on each exit. Calls consume before defining
+their results. Each successor starts with its own parameters. Success
+clears all temporary bits and preserves the earlier index exactly. Capacity
+is unchanged. An exhausted check leaves no decision.
+
+| Status | Meaning |
+| ---: | --- |
+| 43, 44 | Unknown operation or invalid static qualifier |
+| 45, 46 | Wrong operand, result or message signature, or wrong declaration kind |
+| 47 | Group handle returned by root |
+| 48 | Unresolved external procedure signature or device port |
+| 49, 50 | Repeated move or live handle left on a transfer |
+
+Only zero returns the usable body record count. Status 48 identifies the
+first unresolved site if all other checked obligations pass. A definite
+error elsewhere still fails. No source spelling can authorize a device
+access, validate an external contract or grant memory rights. These passes
+alone cannot approve static layout, behavior, coverage, effects or execution.
+
+See [operation comparisons](tests/ops.rs) and [ownership cases](tests/moves.rs).
+The tests use only synthetic development signatures and retain the interpreter
+budget. The Rust host links the installed functions by exact name and type.

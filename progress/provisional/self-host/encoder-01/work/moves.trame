@@ -1,0 +1,266 @@
+!s1 (name ModuleMoves entry check_moves decls [
+  [import next_token procedure next_token_contract]
+  [import identifier procedure identifier_contract]
+  [import declared_service procedure declared_service_contract]
+  [import get_word procedure get_word_contract]
+  [import body_parts procedure body_parts_contract]
+  [import types procedure types_contract]
+  [import punctuation procedure punctuation_contract]
+  [import slot_type procedure slot_type_contract]
+  [import is_linear procedure is_linear_contract]
+  [import set_word procedure set_word_contract]
+  [import value_ref procedure value_ref_contract]
+  [import after_group procedure after_group_contract]
+  [import type_tag procedure type_tag_contract]
+  [import type_at procedure type_at_contract]
+  [import step_parts procedure step_parts_contract]
+  [import check_ops procedure check_ops_contract]
+  [fn check_tickets [ptr u64 ptr u64 u64] [u8 u64] check_tickets_contract [
+    [start [[p ptr] [n u64] [w ptr] [i u64] [end u64]] [] [s0 go [next [p n w i end]]]]
+    [next [[p ptr] [n u64] [w ptr] [i u64] [end u64]] [
+      [s1 [[more bool]] [lt] [i end]]
+    ] [s2 if more [token [p n w i end]] [done [end]]]]
+    [token [[p ptr] [n u64] [w ptr] [i u64] [end u64]] [
+      [s3 [[s u8] [k u8] [at u64] [j u64]] [call next_token] [p n i]]
+      [s4 [[open bool]] [eq] [k [u8 '1']]]
+    ] [s5 if open [head [p n w j end]] [next [p n w j end]]]]
+    [head [[p ptr] [n u64] [w ptr] [j u64] [end u64]] [
+      [s6 [[yes bool] [tag u128] [a u64] [b u64] [i u64]] [call identifier] [p n j]]
+      [s7 [[ticket bool]] [eq] [tag [u128 '127978942196084']]]
+    ] [s8 if ticket [device [p n w i end]] [next [p n w j end]]]]
+    [device [[p ptr] [n u64] [w ptr] [i u64] [end u64]] [
+      [s9 [[ok bool]] [call declared_service] [p n w i [u128 '111477645534564']]]
+    ] [s10 if ok [next [p n w i end]] [bad [i]]]]
+    [bad [[i u64]] [] [s11 ret [[u8 '46'] i]]]
+    [done [[end u64]] [] [s12 ret [[u8 '0'] end]]]
+  ]]
+  [fn signature_tickets [ptr u64 ptr] [u8 u64] signature_tickets_contract [
+    [start [[p ptr] [n u64] [w ptr]] [
+      [s0 [[first u64]] [call get_word] [w [u64 '3']]]
+      [s1 [[end u64]] [call get_word] [w [u64 '6']]]
+    ] [s2 go [next [p n w first end]]]]
+    [next [[p ptr] [n u64] [w ptr] [i u64] [end u64]] [
+      [s3 [[more bool]] [lt] [i end]]
+    ] [s4 if more [decl [p n w i end]] [done []]]]
+    [decl [[p ptr] [n u64] [w ptr] [i u64] [end u64]] [
+      [s5 [[kind u64]] [call get_word] [w i]]
+      [s6 [[func bool]] [eq] [kind [u64 '1']]]
+      [s7 [[at u64]] [add] [i [u64 '2']]]
+      [s8 [[j u64]] [add] [i [u64 '4']]]
+    ] [s9 if func [parts [p n w j end at]] [next [p n w j end]]]]
+    [parts [[p ptr] [n u64] [w ptr] [j u64] [end u64] [at u64]] [
+      [s10 [[f u64]] [call get_word] [w at]]
+      [s11 [[ins u64] [outs u64] [body u64]] [call body_parts] [p n f]]
+      [s12 [[ok bool] [after u64]] [call types] [p n outs]]
+      [s13 [[s u8] [pos u64]] [call check_tickets] [p n w ins after]]
+      [s14 [[valid bool]] [eq] [s [u8 '0']]]
+    ] [s15 if valid [next [p n w j end]] [bad [s pos]]]]
+    [bad [[s u8] [pos u64]] [] [s16 ret [s pos]]]
+    [done [] [] [s17 ret [[u8 '0'] [u64 '0']]]]
+  ]]
+  [fn binding_record [ptr u64 ptr u64] [u64] binding_record_contract [
+    [start [[p ptr] [n u64] [w ptr] [pos u64]] [
+      [s0 [[lo u64]] [call get_word] [w [u64 '6']]]
+      [s1 [[hi u64]] [call get_word] [w [u64 '5']]]
+    ] [s2 go [next [p n w pos lo hi [u64 '0']]]]]
+    [next [[p ptr] [n u64] [w ptr] [pos u64] [lo u64] [hi u64] [best u64]] [
+      [s3 [[more bool]] [lt] [lo hi]]
+    ] [s4 if more [probe [p n w pos lo hi best]] [check [p n w pos best]]]]
+    [probe [[p ptr] [n u64] [w ptr] [pos u64] [lo u64] [hi u64] [best u64]] [
+      [s5 [[sum u64]] [add] [lo hi]]
+      [s6 [[mid u64]] [lsr] [sum [u8 '1']]]
+      [s7 [[word u64]] [call get_word] [w mid]]
+      [s8 [[at u64]] [and] [word [u64 '4294967295']]]
+      [s9 [[before bool]] [lt] [at pos]]
+      [s10 [[right u64]] [add] [mid [u64 '1']]]
+    ] [s11 if before [next [p n w pos right hi mid]] [next [p n w pos lo mid best]]]]
+    [check [[p ptr] [n u64] [w ptr] [pos u64] [best u64]] [
+      [s12 [[found bool]] [lt] [[u64 '0'] best]]
+    ] [s13 if found [match [p n w pos best]] [bad []]]]
+    [match [[p ptr] [n u64] [w ptr] [pos u64] [best u64]] [
+      [s14 [[word u64]] [call get_word] [w best]]
+      [s15 [[upper u64]] [lsr] [word [u8 '32']]]
+      [s16 [[kind u64]] [and] [upper [u64 '1073741823']]]
+      [s17 [[param bool]] [eq] [kind [u64 '2']]]
+      [s18 [[result bool]] [eq] [kind [u64 '4']]]
+      [s19 [[binding bool]] [or] [param result]]
+      [s20 [[at u64]] [and] [word [u64 '4294967295']]]
+      [s21 [[i u64]] [add] [at [u64 '1']]]
+      [s22 [[s u8] [k u8] [a u64] [end u64]] [call next_token] [p n i]]
+      [s23 [[same bool]] [eq] [end pos]]
+      [s24 [[ok bool]] [and] [same binding]]
+      [s25 [[index u64]] [select] [ok best [u64 '0']]]
+    ] [s26 ret [index]]]
+    [bad [] [] [s27 ret [[u64 '0']]]]
+  ]]
+  [fn move_list [ptr u64 ptr u64 u64 u64 u64 u64] [u8 u64 u64] move_list_contract [
+    [start [[p ptr] [n u64] [w ptr] [block u64] [site u64] [begin u64] [mask u64] [count u64]] [] [s0 go [next [p n w block site begin mask count]]]]
+    [next [[p ptr] [n u64] [w ptr] [block u64] [site u64] [i u64] [mask u64] [count u64]] [
+      [s1 [[closed bool] [end u64]] [call punctuation] [p n i [u8 '2']]]
+    ] [s2 if closed [done [end count]] [item [p n w block site i mask count]]]]
+    [item [[p ptr] [n u64] [w ptr] [block u64] [site u64] [i u64] [mask u64] [count u64]] [
+      [s3 [[t u128] [pos u64] [end u64]] [call slot_type] [p n w block site i [bool -]]]
+      [s4 [[linear bool]] [call is_linear] [t]]
+    ] [s5 if linear [find [p n w block site i mask count pos end]] [next [p n w block site end mask count]]]]
+    [find [[p ptr] [n u64] [w ptr] [block u64] [site u64] [i u64] [mask u64] [count u64] [pos u64] [end u64]] [
+      [s6 [[index u64]] [call binding_record] [p n w pos]]
+      [s7 [[found bool]] [lt] [[u64 '0'] index]]
+    ] [s8 if found [use [p n w block site i mask count index end]] [bad [[u8 '18'] i]]]]
+    [use [[p ptr] [n u64] [w ptr] [block u64] [site u64] [i u64] [mask u64] [count u64] [index u64] [end u64]] [
+      [s9 [[word u64]] [call get_word] [w index]]
+      [s10 [[seen u64]] [and] [word mask]]
+      [s11 [[fresh bool]] [eq] [seen [u64 '0']]]
+      [s12 [[live bool]] [lt] [[u64 '0'] count]]
+      [s13 [[ok bool]] [and] [fresh live]]
+    ] [s14 if ok [consume [p n w block site mask count index end word]] [bad [[u8 '49'] i]]]]
+    [consume [[p ptr] [n u64] [w ptr] [block u64] [site u64] [mask u64] [count u64] [index u64] [end u64] [word u64]] [
+      [s15 [[updated u64]] [or] [word mask]]
+      [s16 [] [call set_word] [w index updated]]
+      [s17 [[left u64]] [sub] [count [u64 '1']]]
+    ] [s18 go [next [p n w block site end mask left]]]]
+    [done [[end u64] [count u64]] [] [s19 ret [[u8 '0'] end count]]]
+    [bad [[s u8] [i u64]] [] [s20 ret [s i [u64 '0']]]]
+  ]]
+  [fn move_exit [ptr u64 ptr u64 u64 u64 u64 u64] [u8 u64] move_exit_contract [
+    [start [[p ptr] [n u64] [w ptr] [block u64] [site u64] [i u64] [mask u64] [count u64]] [
+      [s0 [[list bool] [first u64]] [call punctuation] [p n i [u8 '1']]]
+      [s1 [[s u8] [end u64] [left u64]] [call move_list] [p n w block site first mask count]]
+      [s2 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s3 if ok [check [end left]] [bad [s end]]]]
+    [check [[end u64] [left u64]] [
+      [s4 [[empty bool]] [eq] [left [u64 '0']]]
+      [s5 [[s u8]] [select] [empty [u8 '0'] [u8 '50']]]
+    ] [s6 ret [s end]]]
+    [bad [[s u8] [end u64]] [] [s7 ret [s end]]]
+  ]]
+  [fn move_edge [ptr u64 ptr u64 u64 u64 u64 u64] [u8 u64] move_edge_contract [
+    [start [[p ptr] [n u64] [w ptr] [block u64] [site u64] [i u64] [mask u64] [count u64]] [
+      [s0 [[open bool] [j u64]] [call punctuation] [p n i [u8 '1']]]
+      [s1 [[a u8] [b u8] [at u64] [args u64]] [call next_token] [p n j]]
+      [s2 [[s u8] [end u64]] [call move_exit] [p n w block site args mask count]]
+      [s3 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s4 if ok [close [p n end]] [bad [s end]]]]
+    [close [[p ptr] [n u64] [end u64]] [
+      [s5 [[yes bool] [next u64]] [call punctuation] [p n end [u8 '2']]]
+    ] [s6 ret [[u8 '0'] next]]]
+    [bad [[s u8] [end u64]] [] [s7 ret [s end]]]
+  ]]
+  [fn move_term [ptr u64 ptr u64 u64 u64] [u8 u64] move_term_contract [
+    [start [[p ptr] [n u64] [w ptr] [block u64] [site u64] [count u64]] [
+      [s0 [[i u64]] [add] [site [u64 '1']]]
+      [s1 [[s u8] [k u8] [at u64] [j u64]] [call next_token] [p n i]]
+      [s2 [[ok bool] [t u128] [a u64] [b u64] [args u64]] [call identifier] [p n j]]
+      [s3 [[returns bool]] [eq] [t [u128 '7628146']]]
+    ] [s4 if returns [value [p n w block site count args]] [transfer [p n w block site count args t]]]]
+    [value [[p ptr] [n u64] [w ptr] [block u64] [site u64] [count u64] [args u64]] [
+      [s5 [[s u8] [end u64]] [call move_exit] [p n w block site args [u64 '13835058055282163712'] count]]
+    ] [s6 ret [s end]]]
+    [transfer [[p ptr] [n u64] [w ptr] [block u64] [site u64] [count u64] [args u64] [t u128]] [
+      [s7 [[jump bool]] [eq] [t [u128 '28519']]]
+    ] [s8 if jump [last [p n w block site count args [u64 '13835058055282163712']]] [choice [p n w block site count args t]]]]
+    [choice [[p ptr] [n u64] [w ptr] [block u64] [site u64] [count u64] [args u64] [t u128]] [
+      [s9 [[condition bool]] [eq] [t [u128 '26217']]]
+    ] [s10 if condition [test [p n w block site count args]] [pool [p n w block site count args]]]]
+    [test [[p ptr] [n u64] [w ptr] [block u64] [site u64] [count u64] [args u64]] [
+      [s11 [[s u8] [edge u64] [pos u64]] [call value_ref] [p n w block site args]]
+    ] [s12 go [first [p n w block site count edge]]]]
+    [pool [[p ptr] [n u64] [w ptr] [block u64] [site u64] [count u64] [args u64]] [
+      [s13 [[s u8] [k u8] [at u64] [pair u64]] [call next_token] [p n args]]
+      [s14 [[edge u64]] [call after_group] [p n pair]]
+    ] [s15 go [first [p n w block site count edge]]]]
+    [first [[p ptr] [n u64] [w ptr] [block u64] [site u64] [count u64] [edge u64]] [
+      [s16 [[s u8] [second u64]] [call move_edge] [p n w block site edge [u64 '4611686018427387904'] count]]
+      [s17 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s18 if ok [last [p n w block site count second [u64 '9223372036854775808']]] [bad [s second]]]]
+    [last [[p ptr] [n u64] [w ptr] [block u64] [site u64] [count u64] [i u64] [mask u64]] [
+      [s19 [[s u8] [end u64]] [call move_edge] [p n w block site i mask count]]
+    ] [s20 ret [s end]]]
+    [bad [[s u8] [end u64]] [] [s21 ret [s end]]]
+  ]]
+  [fn move_bind [ptr u64 ptr u64 u64] [u8 u64 u64] move_bind_contract [
+    [start [[p ptr] [n u64] [w ptr] [at u64] [count u64]] [
+      [s0 [[i u64]] [add] [at [u64 '1']]]
+      [s1 [[s u8] [k u8] [a u64] [pos u64]] [call next_token] [p n i]]
+      [s2 [[t u128]] [call type_tag] [p n pos]]
+      [s3 [[linear bool]] [call is_linear] [t]]
+      [s4 [[increment u64]] [select] [linear [u64 '1'] [u64 '0']]]
+      [s5 [[total u64]] [add] [count increment]]
+      [s6 [[yes bool] [end u64]] [call type_at] [p n pos]]
+      [s7 [[code u8] [where u64]] [call check_tickets] [p n w pos end]]
+    ] [s8 ret [code where total]]]
+  ]]
+  [fn clear_moves [ptr u64 u64] [] clear_moves_contract [
+    [start [[w ptr] [i u64] [end u64]] [] [s0 go [next [w i end]]]]
+    [next [[w ptr] [i u64] [end u64]] [
+      [s1 [[more bool]] [lt] [i end]]
+    ] [s2 if more [item [w i end]] [done []]]]
+    [item [[w ptr] [i u64] [end u64]] [
+      [s3 [[word u64]] [call get_word] [w i]]
+      [s4 [[bits u64]] [lsr] [word [u8 '62']]]
+      [s5 [[moved bool]] [lt] [[u64 '0'] bits]]
+      [s6 [[j u64]] [add] [i [u64 '1']]]
+    ] [s7 if moved [clear [w i end word j]] [next [w j end]]]]
+    [clear [[w ptr] [i u64] [end u64] [word u64] [j u64]] [
+      [s8 [[original u64]] [and] [word [u64 '4611686018427387903']]]
+      [s9 [] [call set_word] [w i original]]
+    ] [s10 go [next [w j end]]]]
+    [done [] [] [s11 ret []]]
+  ]]
+  [fn move_blocks [ptr u64 ptr] [u8 u64] move_blocks_contract [
+    [start [[p ptr] [n u64] [w ptr]] [
+      [s0 [[begin u64]] [call get_word] [w [u64 '6']]]
+      [s1 [[limit u64]] [call get_word] [w [u64 '5']]]
+    ] [s2 go [next [p n w begin limit [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [n u64] [w ptr] [i u64] [limit u64] [block u64] [count u64]] [
+      [s3 [[more bool]] [lt] [i limit]]
+    ] [s4 if more [item [p n w i limit block count]] [done [w limit]]]]
+    [item [[p ptr] [n u64] [w ptr] [i u64] [limit u64] [block u64] [count u64]] [
+      [s5 [[word u64]] [call get_word] [w i]]
+      [s6 [[kind u64]] [lsr] [word [u8 '32']]]
+      [s7 [[at u64]] [and] [word [u64 '4294967295']]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+      [s9 [[label bool]] [eq] [kind [u64 '1']]]
+    ] [s10 if label [next [p n w j limit at [u64 '0']]] [dispatch [p n w j limit block count at kind]]]]
+    [dispatch [[p ptr] [n u64] [w ptr] [j u64] [limit u64] [block u64] [count u64] [at u64] [kind u64]] [
+      [s11 [[end bool]] [eq] [kind [u64 '5']]]
+    ] [s12 if end [term [p n w j limit block count at]] [local [p n w j limit block count at kind]]]]
+    [term [[p ptr] [n u64] [w ptr] [j u64] [limit u64] [block u64] [count u64] [at u64]] [
+      [s13 [[code u8] [pos u64]] [call move_term] [p n w block at count]]
+    ] [s14 go [result [p n w j limit block [u64 '0'] code pos]]]]
+    [local [[p ptr] [n u64] [w ptr] [j u64] [limit u64] [block u64] [count u64] [at u64] [kind u64]] [
+      [s15 [[step bool]] [eq] [kind [u64 '3']]]
+    ] [s16 if step [move [p n w j limit block count at]] [bind [p n w j limit block count at]]]]
+    [move [[p ptr] [n u64] [w ptr] [j u64] [limit u64] [block u64] [count u64] [at u64]] [
+      [s17 [[outs u64] [op u64] [args u64]] [call step_parts] [p n at]]
+      [s18 [[code u8] [pos u64] [left u64]] [call move_list] [p n w block at args [u64 '13835058055282163712'] count]]
+    ] [s19 go [result [p n w j limit block left code pos]]]]
+    [bind [[p ptr] [n u64] [w ptr] [j u64] [limit u64] [block u64] [count u64] [at u64]] [
+      [s20 [[code u8] [pos u64] [total u64]] [call move_bind] [p n w at count]]
+    ] [s21 go [result [p n w j limit block total code pos]]]]
+    [result [[p ptr] [n u64] [w ptr] [j u64] [limit u64] [block u64] [count u64] [code u8] [pos u64]] [
+      [s22 [[ok bool]] [eq] [code [u8 '0']]]
+    ] [s23 if ok [next [p n w j limit block count]] [bad [code pos]]]]
+    [done [[w ptr] [limit u64]] [
+      [s24 [[first u64]] [call get_word] [w [u64 '6']]]
+      [s25 [] [call clear_moves] [w first limit]]
+    ] [s26 ret [[u8 '0'] [u64 '0']]]]
+    [bad [[code u8] [pos u64]] [] [s27 ret [code pos]]]
+  ]]
+  [fn check_moves [ptr u64 ptr u64] [u8 u64] check_moves_contract [
+    [entry [[p ptr] [n u64] [w ptr] [capacity u64]] [
+      [s0 [[s u8] [count u64]] [call check_ops] [p n w capacity]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+      [s2 [[pending bool]] [eq] [s [u8 '48']]]
+      [s3 [[complete bool]] [or] [ok pending]]
+    ] [s4 if complete [signatures [p n w s count]] [done [s count]]]]
+    [signatures [[p ptr] [n u64] [w ptr] [s u8] [count u64]] [
+      [s5 [[code u8] [at u64]] [call signature_tickets] [p n w]]
+      [s6 [[ok bool]] [eq] [code [u8 '0']]]
+    ] [s7 if ok [blocks [p n w s count]] [done [code at]]]]
+    [blocks [[p ptr] [n u64] [w ptr] [s u8] [count u64]] [
+      [s8 [[code u8] [at u64]] [call move_blocks] [p n w]]
+      [s9 [[ok bool]] [eq] [code [u8 '0']]]
+    ] [s10 if ok [done [s count]] [done [code at]]]]
+    [done [[code u8] [value u64]] [] [s11 ret [code value]]]
+  ]]
+])
