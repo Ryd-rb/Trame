@@ -10,6 +10,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Ordered collections](collections/README.md) | Sorted set, lower bounds, ordered key/value lookup, packed bitset and set algebra | [set](collections/vector.trame), [map](collections/ordered_map.trame), [bitset](collections/bitset.trame) |
 | [Hash maps](hash/README.md) | Bounded lookup, replacement, deletion and reuse, including collisions | [linear probing](hash/hash_map.trame), [separate chaining](hash/chain_map.trame) |
 | [Trees](trees/README.md) | Range sums, point changes, ordered search, rotations and deletion | [Fenwick](trees/fenwick.trame), [segment](trees/segment_tree.trame), [treap](trees/treap.trame) |
+| [AVL ordered map](avl/README.md) | Deterministic balancing, replacement, deletion, lower bound, rank and select | [AVL tree](avl/avl.trame) |
 | [Graphs](graphs/README.md) | Validated compressed sparse rows, shortest unweighted distances, transitive closure and connectivity | [CSR](graphs/csr.trame), [bit matrix](graphs/dense_graph.trame), [union-find](graphs/union_find.trame) |
 | [Indexes](indexes/README.md) | Longest-prefix match and exact retrieval, static leftmost range minima | [radix tree](indexes/radix_prefix.trame), [sparse table](indexes/sparse_min.trame) |
 | [Weighted graphs](paths/README.md) | Checked shortest distances, predecessors, deterministic topological order and cycle diagnostics | [weighted CSR](paths/weighted_csr.trame) |

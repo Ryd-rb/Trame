@@ -1,4 +1,5 @@
 #![forbid(unsafe_code)]
+mod avl_map;
 mod basic;
 mod graphs;
 mod indexes;
@@ -14,6 +15,7 @@ use trame_wire::compact::{to_vec, value};
 fn cases() -> Vec<Case> {
     let mut list = basic::cases();
     list.extend(maps::cases());
+    list.extend(avl_map::cases());
     list.extend(paths::cases());
     list.extend(indexes::cases());
     list.extend(graphs::cases());
@@ -144,6 +146,7 @@ mod tests {
             "bitset",
             "hash_map",
             "chain_map",
+            "avl",
             "weighted_csr",
             "radix_prefix",
             "sparse_min",

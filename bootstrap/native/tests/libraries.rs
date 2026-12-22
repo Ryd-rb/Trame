@@ -446,3 +446,46 @@ fn weighted_csr_and_topological_order_match_source() {
         );
     }
 }
+
+#[test]
+fn avl_rotations_removals_and_order_statistics_match_source() {
+    use trame_avl_checks::{contracts, source};
+    use trame_native_bootstrap::avl;
+    let mut g = Guest::new(source("avl"), contracts("avl"), &[7 * 8]);
+    let (mut count, mut root) = (0, 0);
+    for k in [3, 1, 2, 6, 5, 4, 0, u64::MAX, 9, 3] {
+        let v = k ^ 0xabc;
+        g.call(
+            "put",
+            &[P(0), U(8), U(count), U(root), U(k), U(v)],
+            |m, p| {
+                let (s, n, r, old) = avl::v_put(m, p[0], 8, count, root, k, v).unwrap();
+                (count, root) = (n, r);
+                vec![s.into(), n, r, old]
+            },
+        );
+    }
+    for k in [0, 2, 4, 7, 9, u64::MAX] {
+        let args = [P(0), U(8), U(count), U(root), U(k)];
+        g.call("get", &args, |m, p| {
+            three(avl::v_get(m, p[0], 8, count, root, k).unwrap())
+        });
+        g.call("lower_bound", &args, |m, p| {
+            three(avl::v_lower_bound(m, p[0], 8, count, root, k).unwrap())
+        });
+        g.call("rank", &args, |m, p| {
+            pair(avl::v_rank(m, p[0], 8, count, root, k).unwrap())
+        });
+        g.call("select", &args, |m, p| {
+            three(avl::v_select(m, p[0], 8, count, root, k).unwrap())
+        });
+    }
+    for k in [7, 2, 0, u64::MAX, 3, 4, 5, 6, 1] {
+        g.call("remove", &[P(0), U(8), U(count), U(root), U(k)], |m, p| {
+            let (s, n, r, old) = avl::v_remove(m, p[0], 8, count, root, k).unwrap();
+            (count, root) = (n, r);
+            vec![s.into(), n, r, old]
+        });
+    }
+    assert_eq!((count, root), (0, 0));
+}

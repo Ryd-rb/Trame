@@ -71,6 +71,17 @@ fn main() {
             &trame_paths_checks::contracts(name),
         );
     }
+    {
+        let name = "avl";
+        let module = Module::decode(trame_avl_checks::source(name)).expect("compact avl");
+        assert_eq!(module.name, name);
+        lower::module(
+            &mut generated,
+            name,
+            &module,
+            &trame_avl_checks::contracts(name),
+        );
+    }
     for (name, src) in [
         ("numbers", trame_numbers_checks::SCALAR),
         ("bits", trame_numbers_checks::BITS),
