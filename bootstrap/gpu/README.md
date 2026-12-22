@@ -17,7 +17,7 @@
  ])
 ```
 
-From the Trame root, use `cargo run --locked --offline --manifest-path bootstrap/gpu/Cargo.toml --target-dir .trame-build/ember-gpu --bin tramec-gpu -- games/ember/optics.trame new.spv`. The output path must be new. Validate it with `spirv-val --target-env vulkan1.2 new.spv` and inspect with `spirv-dis new.spv`. The tests require the Vulkan SDK validator on PATH.
+From the Trame root, use `cargo run --locked --offline --manifest-path bootstrap/gpu/Cargo.toml --target-dir .trame-build/surface-gpu --bin tramec-gpu -- bootstrap/surface/sample/dial.trame new.spv`. The output path must be new. Validate it with `spirv-val --target-env vulkan1.2 new.spv` and inspect with `spirv-dis new.spv`. The tests require the Vulkan SDK validator on PATH.
 
 * A vertex receives vertex and instance indices and returns clip coordinates. A fragment receives framebuffer coordinates in pixels from the upper left and the flat instance index, and returns RGBA at location zero.
 * Bindings in list order occupy set zero. Use `[words name count]` for a read-only storage buffer of 1..16777216 signed words, or `[image name]` for a combined floating-point 2D image and sampler. `[get name index]` guards the physical address and returns zero out of range. `[sample name uv level]` requires normalized coordinates and explicit level of detail. The compiler records transitive resource use by entry for the device linker.

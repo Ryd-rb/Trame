@@ -391,21 +391,40 @@ pub fn run(opt: &Options, seed: i32) -> Result<(), String> {
     let mut wall = Vec::new();
     let mut submitted = 0;
     let mut retries = 0;
+    let mut total = 0i64;
+    let mut pending = false;
+    let mut prior_cpu = Duration::ZERO;
+    let mut prior_wall = Duration::ZERO;
     while device.poll(&window, &mut memory[EVENTS], probe) {
         let size = [0, 1].map(|i| u32::from_le_bytes(memory[EVENTS][i]));
         let begin = Instant::now();
+        if opt.workload {
+            // Advance exactly one application-defined benchmark per submitted
+            // frame. A surface retry redraws that state without a second step.
+            put(&mut memory[EVENTS], 14, &[submitted as i32]);
+            if !pending {
+                put(&mut memory[EVENTS], 2, &[8333]);
+                let result = checked(|f| bench(&mut memory, f), FRAME_FUEL)?;
+                total += i64::from(result);
+                pending = true;
+            }
+            put(&mut memory[EVENTS], 2, &[0]);
+        }
         let action = checked(|f| frame(&mut memory, f), FRAME_FUEL)?;
+        let elapsed = begin.elapsed();
         match action {
             Action::Quit => break,
             Action::Idle => std::thread::sleep(Duration::from_millis(16)),
             Action::Present if size.contains(&0) => std::thread::sleep(Duration::from_millis(16)),
             Action::Present => {
-                let elapsed = begin.elapsed();
                 if renderer.draw(&memory, size)? {
                     if let Some(n) = opt.probe {
                         submitted += 1;
-                        cpu.push(elapsed.as_micros() as u64);
-                        wall.push(begin.elapsed().as_micros() as u64);
+                        cpu.push((prior_cpu + elapsed).as_micros() as u64);
+                        wall.push((prior_wall + begin.elapsed()).as_micros() as u64);
+                        prior_cpu = Duration::ZERO;
+                        prior_wall = Duration::ZERO;
+                        pending = false;
                         if submitted == n {
                             break;
                         }
@@ -415,6 +434,8 @@ pub fn run(opt: &Options, seed: i32) -> Result<(), String> {
             }
         }
         if probe {
+            prior_cpu += elapsed;
+            prior_wall += begin.elapsed();
             retries += 1;
             if retries > 240 {
                 return Err("no surface progress".into());
@@ -427,6 +448,9 @@ pub fn run(opt: &Options, seed: i32) -> Result<(), String> {
             return Err(format!("only {submitted}/{n} submissions"));
         }
         println!("presented={submitted} controller={:?}", device.pad.slot);
+        if opt.workload {
+            println!("workload case={} sum={total} retries={retries}", opt.case);
+        }
         stats("CPU program", &mut cpu);
         stats("update through present", &mut wall);
     }

@@ -56,10 +56,10 @@ $standalone = @{
     'compiler-rebuild' = @('bootstrap/rebuild', 'evidence/batch.trc')
     'compiler-recheck' = @('bootstrap/rebuild', 'evidence/check.trc')
     'compiler-portable' = @('bootstrap/portable', 'evidence/rebuild.trc')
-    'ember-kernel' = @('bootstrap/kernel', 'README.md')
-    'ember-finite' = @('bootstrap/finite', 'README.md')
-    'ember-gpu' = @('bootstrap/gpu', 'README.md')
-    'ember-surface' = @('bootstrap/surface', 'README.md')
+    'surface-kernel' = @('bootstrap/kernel', 'README.md')
+    'surface-finite' = @('bootstrap/finite', 'README.md')
+    'surface-gpu' = @('bootstrap/gpu', 'README.md')
+    'surface-player' = @('bootstrap/surface', 'README.md')
     'ports-01' = @('progress/provisional/devices/ports-01', 'checkpoint-0001.json')
     'stdlib-collections' = @('stdlib/collections', 'CHECKS.md')
     'compact-04-approval' = @('progress/provisional/release/compact-04', 'checkpoint-0001.json')
@@ -143,21 +143,20 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             git diff --exit-code --quiet $origin -- $cases
             if ($LASTEXITCODE -ne 0) { throw 'Numeric replay differs from retained evidence' }
         }
-        if ($id -cin @('ember-kernel','ember-finite','ember-gpu','ember-surface')) {
+        if ($id -cin @('surface-kernel','surface-finite','surface-gpu','surface-player')) {
             $requiredEvidence += @('Cargo.lock','Cargo.toml')
-            foreach ($proof in @('games/EMBER.md','games/ember/main.trame','games/ember/laws.trame',
-                'games/ember/checks.trame','games/ember/planet.trame','games/ember/optics.trame',
-                'games/ember/hands.trame','games/ember/orbit.trame','games/ember/interface.trame',
+            foreach ($proof in @('bootstrap/surface/sample/main.trame','bootstrap/surface/sample/dial.trame',
+                'bootstrap/surface/sample/clock.trame',
                 'bootstrap/gpu/Cargo.lock','bootstrap/kernel/Cargo.lock','bootstrap/finite/Cargo.lock',
                 'bootstrap/surface/Cargo.lock','tools/tramec-surface.mjs','tools/verify.mjs')) {
                 git cat-file -e "${origin}:$proof"
                 if ($LASTEXITCODE -ne 0) { throw "Unretained surface dependency $proof" }
             }
             $sources = @('bootstrap/kernel','bootstrap/gpu','bootstrap/finite','bootstrap/surface',
-                'bootstrap/native','progress/provisional/systems-ir/typed-02/work',
-                'games/ember','games/EMBER.md','tools/tramec-surface.mjs','tools/verify.mjs')
+                'bootstrap/native','implementation/wire','implementation/data','progress/provisional/systems-ir/typed-02/work',
+                'tools/tramec-surface.mjs','tools/verify.mjs')
             git diff --exit-code --quiet $origin -- @sources
-            if ($LASTEXITCODE -ne 0) { throw 'Unretained surface compiler or game source' }
+            if ($LASTEXITCODE -ne 0) { throw 'Unretained surface compiler or sample source' }
             $unknown = git ls-files --others -- @sources
             if ($LASTEXITCODE -ne 0 -or $unknown) { throw 'Untracked surface source' }
         }
@@ -497,14 +496,14 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                         $profileExtra += @('trame-rebuild-check.exe','trame-rebuild-check.d','trame_rebuild_check.pdb')
                     }
                     if ($id -ceq 'native-bootstrap') { $profileExtra += @('libtrame_native_bootstrap.d','libtrame_native_bootstrap.rlib') }
-                    if ($id -ceq 'ember-kernel') {
+                    if ($id -ceq 'surface-kernel') {
                         $profileExtra += @('tramec-kernel.exe','tramec-kernel.d','tramec_kernel.pdb',
                             'libtrame_kernel.d','libtrame_kernel.rlib')
                     }
-                    if ($id -ceq 'ember-gpu') {
+                    if ($id -ceq 'surface-gpu') {
                         $profileExtra += @('tramec-gpu.exe','tramec-gpu.d','tramec_gpu.pdb','libtrame_gpu.d','libtrame_gpu.rlib')
                     }
-                    if ($id -ceq 'ember-surface') {
+                    if ($id -ceq 'surface-player') {
                         $profileExtra += @('trame-player.exe','trame-player.d','trame_player.pdb','libtrame_native.d','libtrame_native.rlib')
                     }
                     if ($id -cin $collectionLabs) {

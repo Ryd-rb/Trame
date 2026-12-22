@@ -3,6 +3,25 @@ use super::plan::*;
 #[path = "differential.rs"]
 mod differential;
 #[test]
+fn rendered_workloads_are_bounded_and_opt_in() {
+    let read = |s: &str| super::Options::read(s.split_ascii_whitespace().map(str::to_string));
+    for args in [
+        "--workload",
+        "--probe 0 --workload",
+        "--profile 60 --workload",
+        "--probe 200001",
+        "--check --probe 2",
+        "--validation",
+    ] {
+        assert!(read(args).is_err(), "{args}");
+    }
+    assert!(!read("").unwrap().workload);
+    assert!(!read("--probe 60").unwrap().workload);
+    let o = read("--probe 720 --workload --validation --case 1 --seed -2").unwrap();
+    assert_eq!((o.probe, o.case, o.seed()), (Some(720), 1, -2));
+    assert!(o.workload && o.validation);
+}
+#[test]
 fn application_self_check() {
     let mut m = allocate(6221105, 0);
     checked(|f| start(&mut m, f), START_FUEL).unwrap();

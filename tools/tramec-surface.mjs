@@ -34,7 +34,7 @@ const env={...process.env,TRAME_APP:app,TRAME_SOURCE_ID:source,CARGO_NET_OFFLINE
 delete env.CARGO_ENCODED_RUSTFLAGS;
 delete env.RUSTFLAGS;
 if(!option) env.RUSTFLAGS='-C target-cpu=native';
-const target=join(root,'.trame-build','ember-surface');
+const target=join(root,'.trame-build','surface-player');
 const binary=join(target,'release','trame-player.exe');
 const digest=path=>createHash('sha256').update(readFileSync(path)).digest('hex');
 const common=['--manifest-path','bootstrap/surface/Cargo.toml','--bin','trame-player',

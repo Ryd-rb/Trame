@@ -2,10 +2,10 @@ import assert from 'node:assert/strict';
 import {checkProductFile} from './check-compact.mjs';
 
 const path='implementation/probe/';
-checkProductFile('games/sample.trame',Buffer.from('!k1 (name demo)'));
-checkProductFile('games/sample.trame',Buffer.from('!g1 (name optics)'));
-checkProductFile('games/sample.trame',Buffer.from('!a1 (name program)'));
-assert.throws(()=>checkProductFile('games/sample.trame',Buffer.from('!k2 (name demo)')));
+checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!k1 (name demo)'));
+checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!g1 (name optics)'));
+checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!a1 (name program)'));
+assert.throws(()=>checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!k2 (name demo)')));
 const check=(file,raw)=>checkProductFile(path+file,Buffer.from(raw));
 for(const [file,text] of [
   ['Cargo.lock','name = "serde_json"'],
