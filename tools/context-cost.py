@@ -81,17 +81,55 @@ def rows(exe, tokens, blocks):
                        baseline, measured, baseline - measured, sha(view))
 
 
+def rebuild_rows(tokens):
+    """Reconstruct the discarded, redundant draft for this one fixed measurement."""
+    import re
+
+    relative = "bootstrap/rebuild/evidence/batch.trc"
+    raw = (ROOT / relative).read_bytes()
+    if sha(raw) != "df837559766cd8592ee7770fe4741e4aaf333cfd6e6eb553231d18dde1540b3f":
+        raise SystemExit("unmeasured compiler batch")
+    head, rest = raw.decode("ascii").split(" products [")
+    products, tail = rest.split("] rust [")
+
+    def atom(value):
+        return f"'{value}'" if value[0].isdigit() else value
+
+    # This pinned corpus uses only ASCII plus CR and LF escapes. No general
+    # source reader, producer, service or approval path accepts the draft.
+    cases, expanded = [], []
+    pattern = r"\['([^']+)' (\d+ \d+ \d+) ('[a-f0-9]+'|~)\]"
+    for source, result, image in re.findall(pattern, products):
+        data = source.replace(r"\n", "\n").replace(r"\r", "\r").encode("ascii")
+        product = "~" if image == "~" else atom(sha(bytes.fromhex(image.strip("'"))))
+        cases.append(f"[{atom(sha(data))} {result} {product}]")
+        expanded.append(f"[{atom(data.hex())} {result} {image}]")
+    hex_rows = " ".join(expanded)
+    tape = f"!1 (cases [{hex_rows}] format trame.compiler-observations/1)"
+    head = head.replace(" format ", f" cases [{' '.join(cases)}] format ")
+    head = head.replace(" pins ", f" observations {atom(sha(tape.encode()))} pins ")
+    draft = f"{head} products [{hex_rows}] rust [{tail}".encode("ascii")
+    if len(cases) != 18 or sha(draft) != "9e0c735a4b85228c1be54996ba1ff711d632d5025ff100fea28ca3548ace5ef8":
+        raise SystemExit("changed paired compiler workload")
+    original, measured = tokens(draft), tokens(raw)
+    yield (relative, sha(draft), "-", "rebuild", len(draft), len(raw), original,
+           measured, original - measured, sha(raw))
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("vocabulary", type=Path)
     parser.add_argument("--focus", type=Path, default=ROOT / ".trame-build/native-bootstrap/release/examples/focus")
     parser.add_argument("--compare", type=Path, help="report changes from a prior TSV")
-    parser.add_argument("--blocks", action="store_true", help="compare selected blocks with their full functions")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--rebuild", action="store_true", help="compare two representations of the same compiler batch")
+    modes.add_argument("--blocks", action="store_true", help="compare selected blocks with their full functions")
     args = parser.parse_args()
     exe = args.focus.resolve()
     if sys.platform == "win32" and not exe.suffix:
         exe = exe.with_suffix(".exe")
-    current = list(rows(exe, tokenizer(args.vocabulary), args.blocks))
+    tokens = tokenizer(args.vocabulary)
+    current = list(rebuild_rows(tokens) if args.rebuild else rows(exe, tokens, args.blocks))
     if args.compare:
         with args.compare.open(encoding="utf-8", newline="") as file:
             table = csv.DictReader(file, delimiter="\t")

@@ -53,6 +53,8 @@ $standalone = @{
     'stdlib-numbers' = @('stdlib/numbers', 'CHECKS.md')
     'stdlib-hash' = @('stdlib/hash', 'CHECKS.md')
     'native-bootstrap' = @('bootstrap/native', 'README.md')
+    'compiler-rebuild' = @('bootstrap/rebuild', 'evidence/batch.trc')
+    'compiler-recheck' = @('bootstrap/rebuild', 'evidence/check.trc')
     'ports-01' = @('progress/provisional/devices/ports-01', 'checkpoint-0001.json')
     'stdlib-collections' = @('stdlib/collections', 'CHECKS.md')
     'compact-04-approval' = @('progress/provisional/release/compact-04', 'checkpoint-0001.json')
@@ -109,6 +111,9 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         $sourceDir,$evidence = $standalone[$id]
         Assert-TrameDirectory (Join-Path $root $sourceDir)
         $requiredEvidence = @($evidence)
+        if ($id -cin @('compiler-rebuild','compiler-recheck')) {
+            $requiredEvidence = @('Cargo.toml','Cargo.lock','check/Cargo.toml','check/Cargo.lock','inputs.tsv','evidence/batch.trc','evidence/check.trc','README.md')
+        }
         if ($id -cin @('module-03','w1-verify-03')) {
             # Both builds contributed to the same public numeric replays.
             $cases = 'progress/provisional/wasm/module-03/work/results'
@@ -445,6 +450,12 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 if (Test-Path -LiteralPath $folder) {
                     Assert-TrameDirectory $folder
                     $profileExtra = @()
+                    if ($id -ceq 'compiler-rebuild') {
+                        $profileExtra += @('libtrame_rebuild.d','libtrame_rebuild.rlib','trame-rebuild.exe','trame-rebuild.d','trame_rebuild.pdb')
+                    }
+                    if ($id -ceq 'compiler-recheck') {
+                        $profileExtra += @('trame-rebuild-check.exe','trame-rebuild-check.d','trame_rebuild_check.pdb')
+                    }
                     if ($id -ceq 'native-bootstrap') { $profileExtra += @('libtrame_native_bootstrap.d','libtrame_native_bootstrap.rlib') }
                     if ($id -cin $collectionLabs) {
                         $profileExtra += @('libtrame_native_bootstrap.d','libtrame_native_bootstrap.rlib',

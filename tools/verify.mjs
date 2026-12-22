@@ -12,8 +12,8 @@ import {checkHistory} from './history.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 const flags = process.argv.slice(2);
-assert(flags.every(f=>['--baseline','--rust','--libraries','--all'].includes(f)),
-  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--all]');
+assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--all'].includes(f)),
+  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--all]');
 console.log('Verified offline historical source archive:',checkHistory());
 const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
   cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
@@ -99,6 +99,14 @@ if(flags.includes('--libraries')||flags.includes('--all')){
     testCrate('lab-'+id,'stdlib/'+id+'/lab');
   }
   testCrate('collections-bench','benchmarks/collections');
+}
+if(flags.includes('--rebuild')||flags.includes('--all')){
+  // Include files and the first-generation build driver are outside the
+  // final crate's module tree. Do not edit the staged lowering output.
+  run('rustfmt',['--edition','2024','--check','--config','skip_children=true',
+    ...['audit','corpus','export','make','seed'].map(s=>'bootstrap/rebuild/'+s+'.rs')]);
+  testCrate('compiler-rebuild','bootstrap/rebuild');
+  testCrate('compiler-recheck','bootstrap/rebuild/check');
 }
 if(flags.includes('--rust')||flags.includes('--all')){
   for(const id of crates){
