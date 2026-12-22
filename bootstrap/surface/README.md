@@ -11,9 +11,27 @@ cargo fetch --manifest-path bootstrap/surface/Cargo.toml --locked
 node tools/tramec-surface.mjs bootstrap/surface/sample .trame-build/Clock.exe
 ```
 
-Create the output directory first if needed. The compiler builds offline with native CPU features by default. Append `--portable` for the toolchain's baseline CPU. Both configurations use Windows and require Vulkan 1.3 with dynamic rendering. The text service uses the installed Segoe UI regular and semibold fonts. No game assets, SDK or Trame checkout are loaded by the player. A private development build is outside the release pipeline. It grants no publication authority.
+Create the output directory first if needed. The compiler builds offline with native CPU features by default. Append `--portable` for the toolchain's baseline CPU. Both configurations use Windows and require Vulkan 1.3 with dynamic rendering. The text service uses the installed Segoe UI regular and semibold fonts. No assets, SDK or Trame checkout are loaded by the player. A private development build is outside the release pipeline. It grants no publication authority.
 
 With Cargo directly, set `TRAME_APP` to an absolute directory containing `main.trame`. Omit the variable for the sample. The build script requests named sibling Trame modules and checks the linked application. Use the Node wrapper to invalidate stale timestamps by source content, run the embedded semantic checks, and compare the checked application's digest before and after the exclusive copy.
+
+## Project builds
+
+A sibling [README.trame](sample/README.trame) can supply a `!b1` build program. The linker requires the application name, `windows-x64-vulkan13` target, `main` entry and exact set of linked module names without extensions. The `requires`, `build`, `play` and `notes` fields are lists of 1–64 nonempty lines up to 1,024 UTF-8 bytes each. The compiler treats the guide as data and never executes its text.
+
+Each row of `verify` is `[seed case steps sum]`. Seed and case are signed 32-bit words. Write a negative integer as `[neg magnitude]`. Use 1–16 distinct workloads, 1–4,096 steps each and at most 8,192 steps combined. The sum of the signed benchmark results must equal the declared total. A new source directory without a build program still gets the fixed source, predicate, shader and executable checks.
+
+The wrapper runs the actual candidate in `--witness-runs` mode. A separate reference test decodes the original rows, compares the ordinary and dense UM-S machines after every step, then checks the executable result and remaining fuel for each call. Every declared gameplay word must agree at initialization, every 120 steps, the last step and after each of five continuation frames. This schedule checks long workloads while keeping the pipe bounded. It makes no claim about paths outside those observations. Direct Cargo builds do not run this comparison.
+
+## Optional CPU tuning
+
+With the `llvm-tools-preview` component from the active Rust MSVC toolchain, add `--tune NEW_DIRECTORY` and one or more groups of three integers. Each group gives a seed, benchmark case and step count. The profile directory must be new and outside the application. An example for the sample program is
+
+```powershell
+node tools/tramec-surface.mjs bootstrap/surface/sample ../TunedClock.exe --portable --tune ../ClockProfile 812 0 60 -124 1 245
+```
+
+The wrapper instruments one build and merges only the selected run profiles. It recompiles using the new profile and repeats those workloads to check their totals. It then runs the full candidate comparison against an independently built reference without profile guidance. The profile directory retains the raw counters, inputs, logs and merged profile. Counters measure execution frequency. Use held-out seeds and paired measurements on the target device to evaluate latency. The same 16-run, 4,096-step per run and 8,192-step aggregate limits apply to tuning. The compiler remaps source paths in diagnostics to limit developer information in the binary. Keep symbols and raw profiles private.
 
 ## Source and device contract
 

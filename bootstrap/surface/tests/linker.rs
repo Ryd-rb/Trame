@@ -19,6 +19,46 @@ fn link(app: &str, cpu: &str, gpu: &str) -> Result<link::Application, String> {
 }
 
 #[test]
+fn project_program_binds_sources_and_bounded_workloads() {
+    let files = std::collections::BTreeMap::from([
+        ("main".into(), APP.as_bytes().to_vec()),
+        ("clock".into(), CPU.as_bytes().to_vec()),
+        ("dial".into(), GPU.as_bytes().to_vec()),
+    ]);
+    let recipe = include_str!("../sample/README.trame");
+    let read = |s: &str| link::project::read(Some(s.as_bytes()), &files);
+    assert!(link::project::read(None, &files).unwrap().is_empty());
+    assert_eq!(
+        read(recipe).unwrap(),
+        [(810, 0, 241, 15794176), (-1, 1, 4, 262144)]
+    );
+    for (from, to) in [
+        ("!b1 ", "!a1 "),
+        ("name demo", "name other"),
+        ("entry main", "entry clock"),
+        ("windows-x64-vulkan13", "linux"),
+        ("main clock dial", "main dial"),
+        ("main clock dial", "main clock clock"),
+        ("sources", "inputs"),
+        ("[neg 1]", "[neg 0]"),
+        ("[neg 1]", "[neg 2147483649]"),
+        ("810 0", "2147483648 0"),
+        ("810 0", "810 2147483648"),
+        ("241 15794176", "0 0"),
+        ("241 15794176", "4097 0"),
+        ("241 15794176", "1 2147483648"),
+        ("241 15794176", "241"),
+        ("810 0 241 15794176", "[neg 1] 1 4 0"),
+        ("[[neg 1] 1 4 262144]", "[1 1 4096 1] [1 2 4096 1]"),
+        ("verify ", "execute + verify "),
+        ("requires [", "requires ['' "),
+    ] {
+        let changed = recipe.replace(from, to);
+        assert_ne!(changed, recipe);
+        assert!(read(&changed).is_err(), "accepted {to}");
+    }
+}
+#[test]
 fn links_independent_program_and_validates_cpu() {
     let app = link(APP, CPU, GPU).unwrap();
     assert_eq!(app.gpu.entries.len(), 2);

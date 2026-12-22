@@ -5,6 +5,8 @@ const path='implementation/probe/';
 checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!k1 (name demo)'));
 checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!g1 (name optics)'));
 checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!a1 (name program)'));
+checkProductFile('bootstrap/surface/sample/README.trame',Buffer.from('!b1 (name demo)'));
+assert.throws(()=>checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!b1 (name demo)')));
 assert.throws(()=>checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!k2 (name demo)')));
 const check=(file,raw)=>checkProductFile(path+file,Buffer.from(raw));
 for(const [file,text] of [
