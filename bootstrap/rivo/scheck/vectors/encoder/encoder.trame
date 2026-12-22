@@ -1,0 +1,218 @@
+!s1 (name Um16Encoder entry compile decls [
+  [import byte_at procedure byte_at_contract]
+  [import line_end procedure line_end_contract]
+  [import skip_horizontal procedure skip_horizontal_contract]
+  [import short_word procedure short_word_contract]
+  [import decimal16 procedure decimal16_contract]
+
+  [fn opcode [u64] [u8] opcode_contract [
+    [decode [[key u64]] [
+      [match_const [[is_const bool]] [eq] [key [u64 '1526582899572']]]
+      [code_const [[op1 u8]] [select] [is_const [u8 '1'] [u8 '0']]]
+      [match_mov [[is_mov bool]] [eq] [key [u64 '23949174']]]
+      [code_mov [[op2 u8]] [select] [is_mov [u8 '2'] op1]]
+      [match_addw [[is_addw bool]] [eq] [key [u64 '5928936567']]]
+      [code_addw [[op3 u8]] [select] [is_addw [u8 '3'] op2]]
+      [match_subw [[is_subw bool]] [eq] [key [u64 '6232040055']]]
+      [code_subw [[op4 u8]] [select] [is_subw [u8 '4'] op3]]
+      [match_ule [[is_ule bool]] [eq] [key [u64 '24472677']]]
+      [code_ule [[op5 u8]] [select] [is_ule [u8 '5'] op4]]
+      [match_eq [[is_eq bool]] [eq] [key [u64 '91505']]]
+      [code_eq [[op6 u8]] [select] [is_eq [u8 '6'] op5]]
+      [match_and [[is_and bool]] [eq] [key [u64 '23162468']]]
+      [code_and [[op7 u8]] [select] [is_and [u8 '7'] op6]]
+      [match_xor [[is_xor bool]] [eq] [key [u64 '24670066']]]
+      [code_xor [[op8 u8]] [select] [is_xor [u8 '8'] op7]]
+      [match_or [[is_or bool]] [eq] [key [u64 '94066']]]
+      [code_or [[op9 u8]] [select] [is_or [u8 '9'] op8]]
+      [match_shr [[is_shr bool]] [eq] [key [u64 '24340594']]]
+      [code_shr [[op10 u8]] [select] [is_shr [u8 '10'] op9]]
+      [match_shl [[is_shl bool]] [eq] [key [u64 '24340588']]]
+      [code_shl [[op11 u8]] [select] [is_shl [u8 '11'] op10]]
+      [match_mulw [[is_mulw bool]] [eq] [key [u64 '6131379319']]]
+      [code_mulw [[op12 u8]] [select] [is_mulw [u8 '12'] op11]]
+      [match_ult [[is_ult bool]] [eq] [key [u64 '24472692']]]
+      [code_ult [[op13 u8]] [select] [is_ult [u8 '13'] op12]]
+      [match_br0 [[is_br0 bool]] [eq] [key [u64 '23228976']]]
+      [code_br0 [[op16 u8]] [select] [is_br0 [u8 '16'] op13]]
+      [match_jmp [[is_jmp bool]] [eq] [key [u64 '23752048']]]
+      [code_jmp [[op17 u8]] [select] [is_jmp [u8 '17'] op16]]
+      [match_ret [[is_ret bool]] [eq] [key [u64 '24274292']]]
+      [code_ret [[op18 u8]] [select] [is_ret [u8 '18'] op17]]
+    ] [emit ret [op18]]]
+  ]]
+
+  [fn operand [ptr u64 u64] [bool u64 u16] operand_contract [
+    [read [[s ptr] [n u64] [i u64]] [
+      [space [[j u64]] [call skip_horizontal] [s n i]]
+      [separator [[separated bool]] [lt] [i j]]
+    ] [syntax if separated [number [s n j]] [missing [i]]]]
+    [number [[s ptr] [n u64] [i u64]] [
+      [decimal [[ok bool] [j u64] [v u16]] [call decimal16] [s n i]]
+    ] [value ret [ok j v]]]
+    [missing [[i u64]] [] [error ret [[bool -] i [u16 '0']]]]
+  ]]
+
+  [fn arguments [ptr u64 u64 u8] [u8 u64 u32] arguments_contract [
+    [first [[s ptr] [n u64] [i u64] [op u8]] [
+      [read_a [[ok bool] [j u64] [a u16]] [call operand] [s n i]]
+    ] [have_a if ok [form [s n j op a]] [syntax [j]]]]
+    [form [[s ptr] [n u64] [i u64] [op u8] [a u16]] [
+      [jump [[jmp bool]] [eq] [op [u8 '17']]]
+    ] [one if jmp [target [i op [u16 '0'] a]] [reg [s n i op a]]]]
+    [reg [[s ptr] [n u64] [i u64] [op u8] [a u16]] [
+      [limit_a [[good bool]] [lt] [a [u16 '16']]]
+    ] [range_a if good [second [s n i op a]] [bad_register [i]]]]
+    [second [[s ptr] [n u64] [i u64] [op u8] [a u16]] [
+      [read_b [[ok bool] [j u64] [b u16]] [call operand] [s n i]]
+    ] [have_b if ok [pair [s n j op a b]] [syntax [j]]]]
+    [pair [[s ptr] [n u64] [i u64] [op u8] [a u16] [b u16]] [
+      [constant [[literal bool]] [eq] [op [u8 '1']]]
+      [branch [[condition bool]] [eq] [op [u8 '16']]]
+      [mode [[wide bool]] [or] [literal condition]]
+    ] [two if wide [wide_pair [i op a b condition]] [narrow [s n i op a b]]]]
+    [wide_pair [[i u64] [op u8] [a u16] [b u16] [branch bool]] []
+      [address if branch [target [i op a b]] [pack [i op a b]]]]
+    [target [[i u64] [op u8] [a u16] [w u16]] [
+      [index [[fits bool]] [lt] [w [u16 '64']]]
+    ] [in_profile if fits [pack [i op a w]] [bad_target [i]]]]
+    [narrow [[s ptr] [n u64] [i u64] [op u8] [a u16] [b u16]] [
+      [limit_b [[good bool]] [lt] [b [u16 '16']]]
+    ] [range_b if good [move [s n i op a b]] [bad_register [i]]]]
+    [move [[s ptr] [n u64] [i u64] [op u8] [a u16] [b u16]] [
+      [copy [[mov bool]] [eq] [op [u8 '2']]]
+    ] [short if mov [pack [i op a b]] [third [s n i op a b]]]]
+    [third [[s ptr] [n u64] [i u64] [op u8] [a u16] [b u16]] [
+      [read_c [[ok bool] [j u64] [c u16]] [call operand] [s n i]]
+    ] [have_c if ok [triple [j op a b c]] [syntax [j]]]]
+    [triple [[i u64] [op u8] [a u16] [b u16] [c u16]] [
+      [limit_c [[good bool]] [lt] [c [u16 '16']]]
+    ] [range_c if good [merge [i op a b c]] [bad_register [i]]]]
+    [merge [[i u64] [op u8] [a u16] [b u16] [c u16]] [
+      [shift_c [[upper u16]] [shl] [c [u8 '8']]]
+      [pair_bc [[bc u16]] [or] [b upper]]
+    ] [combine go [pack [i op a bc]]]]
+    [pack [[i u64] [op u8] [a u16] [w u16]] [
+      [extend_op [[code u32]] [cast u32] [op]]
+      [extend_a [[reg u32]] [cast u32] [a]]
+      [extend_w [[arg u32]] [cast u32] [w]]
+      [shift_a [[r u32]] [shl] [reg [u8 '8']]]
+      [shift_w [[v u32]] [shl] [arg [u8 '16']]]
+      [low [[lo u32]] [or] [code r]]
+      [word [[bits u32]] [or] [lo v]]
+    ] [success ret [[u8 '0'] i bits]]]
+    [syntax [[i u64]] [] [error ret [[u8 '3'] i [u32 '0']]]]
+    [bad_register [[i u64]] [] [invalid ret [[u8 '4'] i [u32 '0']]]]
+    [bad_target [[i u64]] [] [invalid_target ret [[u8 '10'] i [u32 '0']]]]
+  ]]
+
+  [fn instruction [ptr u64 u64] [u8 u64 u32] instruction_contract [
+    [start [[s ptr] [n u64] [i u64]] [
+      [indent [[j u64]] [call skip_horizontal] [s n i]]
+      [read [[k u64] [key u64]] [call short_word] [s n j]]
+      [look_up [[op u8]] [call opcode] [key]]
+      [unknown [[bad bool]] [eq] [op [u8 '0']]]
+    ] [recognized if bad [invalid [j]] [parse [s n k op]]]]
+    [parse [[s ptr] [n u64] [i u64] [op u8]] [
+      [consume [[status u8] [j u64] [word u32]] [call arguments] [s n i op]]
+      [valid [[ok bool]] [eq] [status [u8 '0']]]
+    ] [parsed if ok [ending [s n j word]] [fail [status j]]]]
+    [ending [[s ptr] [n u64] [i u64] [word u32]] [
+      [trim [[j u64]] [call skip_horizontal] [s n i]]
+      [finish [[ok bool] [k u64]] [call line_end] [s n j]]
+    ] [complete if ok [done [k word]] [fail [[u8 '3'] j]]]]
+    [done [[i u64] [word u32]] [] [emit ret [[u8 '0'] i word]]]
+    [invalid [[i u64]] [] [unknown_op ret [[u8 '2'] i [u32 '0']]]]
+    [fail [[status u8] [i u64]] [] [error ret [status i [u32 '0']]]]
+  ]]
+
+  [fn word_at [ptr u64] [ptr] word_at_contract [
+    [start [[dst ptr] [pc u64]] [
+      [stride [[bytes u64]] [mul] [pc [u64 '4']]]
+      [header [[offset u64]] [add] [bytes [u64 '8']]]
+      [widen [[d i128]] [cast i128] [offset]]
+      [locate [[p ptr]] [off] [dst d]]
+    ] [address ret [p]]]
+  ]]
+
+  [fn check_edges [ptr u64] [u8 u64] check_edges_contract [
+    [start [[dst ptr] [count u64]] [] [first go [visit [dst count [u64 '0']]]]]
+    [visit [[dst ptr] [count u64] [pc u64]] [
+      [address [[p ptr]] [call word_at] [dst pc]]
+      [read [[word u32]] [load u32] [p]]
+      [mask [[op u32]] [and] [word [u32 '255']]]
+      [jump [[jmp bool]] [eq] [op [u32 '17']]]
+      [branch [[br0 bool]] [eq] [op [u32 '16']]]
+      [edge [[direct bool]] [or] [jmp br0]]
+    ] [transfer if direct [target [dst count pc word]] [advance [dst count pc op]]]]
+    [target [[dst ptr] [count u64] [pc u64] [word u32]] [
+      [immediate [[t u32]] [lsr] [word [u8 '16']]]
+      [extend [[index u64]] [cast u64] [t]]
+      [forward [[later bool]] [lt] [pc index]]
+      [inside [[exists bool]] [lt] [index count]]
+      [valid [[ok bool]] [and] [later exists]]
+    ] [destination if ok [next [dst count pc]] [bad_target [pc]]]]
+    [advance [[dst ptr] [count u64] [pc u64] [op u32]] [
+      [increment [[j u64]] [add] [pc [u64 '1']]]
+      [last [[end bool]] [eq] [j count]]
+    ] [more if end [terminal [pc op]] [visit [dst count j]]]]
+    [next [[dst ptr] [count u64] [pc u64]] [
+      [step [[j u64]] [add] [pc [u64 '1']]]
+    ] [scan go [visit [dst count j]]]]
+    [terminal [[pc u64] [op u32]] [
+      [returning [[ret_op bool]] [eq] [op [u32 '18']]]
+    ] [end_word if ret_op [accepted []] [bad_fallthrough [pc]]]]
+    [bad_target [[pc u64]] [] [edge_error ret [[u8 '6'] pc]]]
+    [bad_fallthrough [[pc u64]] [] [next_error ret [[u8 '7'] pc]]]
+    [accepted [] [] [success ret [[u8 '0'] [u64 '0']]]]
+  ]]
+
+  [fn compile [ptr u64 ptr u64] [u8 u64] compile_contract [
+    [start [[s ptr] [n u64] [dst ptr] [cap u64]] [
+      [limit [[fits bool]] [le] [n [u64 '4194304']]]
+    ] [bounded if fits [magic [s n dst cap]] [fail [[u8 '9'] n]]]]
+    [magic [[s ptr] [n u64] [dst ptr] [cap u64]] [
+      [first [[x u16]] [call byte_at] [s n [u64 '0']]]
+      [second [[y u16]] [call byte_at] [s n [u64 '1']]]
+      [third [[z u16]] [call byte_at] [s n [u64 '2']]]
+      [bang [[a bool]] [eq] [x [u16 '33']]]
+      [machine [[b bool]] [eq] [y [u16 '117']]]
+      [version [[c bool]] [eq] [z [u16 '49']]]
+      [prefix [[ab bool]] [and] [a b]]
+      [tag [[abc bool]] [and] [ab c]]
+      [end [[eol bool] [i u64]] [call line_end] [s n [u64 '3']]]
+      [header [[valid bool]] [and] [abc eol]]
+    ] [recognized if valid [body [s n dst cap i]] [fail [[u8 '1'] [u64 '0']]]]]
+    [body [[s ptr] [n u64] [dst ptr] [cap u64] [i u64]] [
+      [nonempty [[code bool]] [lt] [i n]]
+    ] [exists if code [parse [s n dst cap i [u64 '0']]] [fail [[u8 '5'] i]]]]
+    [parse [[s ptr] [n u64] [dst ptr] [cap u64] [i u64] [pc u64]] [
+      [length [[legal bool]] [lt] [pc [u64 '64']]]
+    ] [count if legal [decode [s n dst cap i pc]] [fail [[u8 '5'] i]]]]
+    [decode [[s ptr] [n u64] [dst ptr] [cap u64] [i u64] [pc u64]] [
+      [line [[status u8] [j u64] [word u32]] [call instruction] [s n i]]
+      [accepted [[ok bool]] [eq] [status [u8 '0']]]
+    ] [decoded if ok [reserve [s n dst cap j pc word]] [fail [status j]]]]
+    [reserve [[s ptr] [n u64] [dst ptr] [cap u64] [i u64] [pc u64] [word u32]] [
+      [stride [[offset u64]] [mul] [pc [u64 '4']]]
+      [size [[needed u64]] [add] [offset [u64 '12']]]
+      [capacity [[room bool]] [le] [needed cap]]
+    ] [enough if room [write [s n dst cap i pc word needed]] [fail [[u8 '8'] needed]]]]
+    [write [[s ptr] [n u64] [dst ptr] [cap u64] [i u64] [pc u64] [word u32] [size u64]] [
+      [address [[p ptr]] [call word_at] [dst pc]]
+      [instruction_bytes [] [store u32] [p word]]
+      [increment [[j u64]] [add] [pc [u64 '1']]]
+      [eof [[done bool]] [eq] [i n]]
+    ] [loop if done [verify [dst j size]] [parse [s n dst cap i j]]]]
+    [verify [[dst ptr] [count u64] [size u64]] [
+      [check [[status u8] [pc u64]] [call check_edges] [dst count]]
+      [verified [[ok bool]] [eq] [status [u8 '0']]]
+    ] [safe if ok [seal [dst count size]] [fail [status pc]]]]
+    [seal [[dst ptr] [count u64] [size u64]] [
+      [shift [[high u64]] [shl] [count [u8 '48']]]
+      [combine [[bits u64]] [or] [high [u64 '5204168021']]]
+      [write_header [] [store u64] [dst bits]]
+    ] [success ret [[u8 '0'] size]]]
+    [fail [[status u8] [where u64]] [] [error ret [status where]]]
+  ]]
+])
