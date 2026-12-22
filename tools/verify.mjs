@@ -26,6 +26,7 @@ for(const id of accepted){
   const brief=state('brief',id);
   assert.deepEqual(brief.changedSubmissions,[]);
   const ev=JSON.parse(readFileSync(brief.owns+'evidence.json'));
+  if(id!=='platform') assert(ev.successor,'Missing reviewed transport version for '+id);
   for(const [shared] of checkShared(ev)){
     crates.add(shared);
     products.add(shared);
@@ -38,12 +39,10 @@ for(const id of accepted){
 }
 for(const [extra,deps] of [['exchange',['inventory','vm','encode']],['formalizer-demo',['author','critic']]]){
   const file='implementation/'+extra+'/evidence.json';
-  if(deps.every(id=>accepted.has(id))&&existsSync(file)){
+  if(deps.every(id=>accepted.has(id))){
+    assert(existsSync(file),'Missing integration evidence for '+extra);
     const ev=JSON.parse(readFileSync(file));
-    if(!ev.successor){
-      console.log('Pending compact revalidation:',extra);
-      continue;
-    }
+    assert(ev.successor,'Missing compact revalidation for '+extra);
     checkShared(ev);
     products.add(extra);
     crates.add(extra);

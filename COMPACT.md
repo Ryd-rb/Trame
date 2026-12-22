@@ -51,6 +51,20 @@ The subtraction in a contract uses mathematical integers. The program instructio
 
 Two spellings can mean the same thing and still have different byte identities. Bind approvals and signatures to the submitted bytes. Reformatting a signed artifact requires revalidation.
 
+## What changed in size
+
+The public split example preserves the operation, machine image and every logical tick. These counts include the header and any final newline.
+
+| Artifact | Original UTF-8 bytes | Original minified bytes | Compact bytes |
+|---|---:|---:|---:|
+| Program | 456 | 163 | 84 |
+| Contract | 517 | 230 | 185 |
+| Objective | 308 | 286 | 270 |
+
+The minified column removes optional layout from the archived records. Most of the objective is human prose, which remains intact. Actual model token counts depend on the tokenizer and on the complete prompt. This one example establishes no statistical result about generation quality or cost.
+
+The [generation rules](implementation/profile/um16.trc) omit worked solutions. The [public model exercise](implementation/formalizer-demo/INTERFACE.md) shows two exact prompts and unedited replies, with separate clause maps and concrete critic challenges.
+
 ## Other source profiles
 
 The [UM-S example](examples/put.trame) uses `!s1` for named values, typed blocks and an explicit memory store. The [application example](examples/palette.trame) uses `!w1` for a typed event-driven program. Both need independent profile-specific proofs. All examples are public test data and confer no approval.
