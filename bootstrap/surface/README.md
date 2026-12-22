@@ -1,6 +1,6 @@
 # Trame surface applications
 
-`!a1` is an experimental device program for a standalone Trame application. [The sample](sample/main.trame) and [Ember](../../games/ember/main.trame) use the same compiler, platform code and device bindings. The application supplies the ordered loop, inputs, state transitions, drawing commands and every shader. There is no game API, native source import or run-time script evaluation.
+`!a1` is an experimental device program for a standalone Trame application. [The clock sample](sample/main.trame) exercises the CPU compiler, GPU compiler and device bindings. The application supplies the ordered loop, inputs, state transitions, drawing commands and every shader. There is no game API, native source import or run-time script evaluation.
 
 ## Private development build
 
@@ -9,7 +9,6 @@ Use Windows x86-64, Node 24, the Rust MSVC toolchain and a Vulkan SDK with `spir
 ```powershell
 cargo fetch --manifest-path bootstrap/surface/Cargo.toml --locked
 node tools/tramec-surface.mjs bootstrap/surface/sample .trame-build/Clock.exe
-node tools/tramec-surface.mjs games/ember .trame-build/Ember.exe
 ```
 
 Create the output directory first if needed. The compiler builds offline with native CPU features by default. Append `--portable` for the toolchain's baseline CPU. Both configurations use Windows and require Vulkan 1.3 with dynamic rendering. The text service uses the installed Segoe UI regular and semibold fonts. No game assets, SDK or Trame checkout are loaded by the player. A private development build is outside the release pipeline. It grants no publication authority.
@@ -38,7 +37,7 @@ A record starts with the event code, ID or value, client x and y, secondary-butt
 
 ## Checks and measurements
 
-`node tools/verify.mjs --ember` opts into the Windows compiler tests, the separate sample and the application replays. The Vulkan SDK validates the exact SPIR-V bytes independently. The [binary storage audit](../gpu/src/audit.rs) checks the addresses of word loads. The [reference tests](src/differential.rs) compare the ordinary native UM-S machine with the dense word lowering on the same initial state and fuel, including partial executions. They observe outcomes, fuel and declared gameplay state. No image tests are involved.
+`node tools/verify.mjs --surface` opts into the Windows compiler tests, the clock sample and its replays. The Vulkan SDK validates the exact SPIR-V bytes independently. The [binary storage audit](../gpu/src/audit.rs) checks the addresses of word loads. The [reference tests](src/differential.rs) compare the ordinary native UM-S machine with the dense word lowering on the same initial state and fuel, including partial executions. They observe outcomes, fuel and declared gameplay state. No image tests are involved.
 
 The private build wrapper also starts the exact candidate in a child process with a binary pipe. It checks every word of the named gameplay arrays, return values and remaining instruction budgets for initialization, the application check, four benchmark steps and six frame steps including a zero-size window and a close event. The test target interprets those same operations directly from the original application and kernel bytes. The fixed schedule uses seed 6221105. A changed or incomplete observation fails. The internal `--witness` mode only supplies these observations and does not open a window. A direct Cargo build has no independent process comparison.
 

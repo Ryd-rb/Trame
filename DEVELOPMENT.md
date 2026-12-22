@@ -38,7 +38,7 @@ The default verifier also inspects accepted components, their shared dependencie
 
 ## Native surface development
 
-See [Ember](games/EMBER.md) and the [surface compiler](bootstrap/surface/README.md) for the standalone Trame game and the reusable CPU and GPU development profiles. On Windows with the Vulkan SDK, run `node tools/verify.mjs --ember` to opt into their offline compiler tests and source replays. The SDK is separate from the dependencies of `--all`. These checks leave the release gate and work-order journal unchanged.
+See the [surface compiler](bootstrap/surface/README.md) for standalone Windows applications and the reusable CPU and GPU development profiles. With the Vulkan SDK, run `node tools/verify.mjs --surface` to opt into their offline compiler tests and the clock sample replay. The SDK is separate from the dependencies of `--all`. These checks leave the release gate and work-order journal unchanged.
 
 ## Evidence and reviews
 
