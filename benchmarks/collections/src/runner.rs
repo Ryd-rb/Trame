@@ -13,17 +13,24 @@ fn digest(path: impl AsRef<std::path::Path>) -> String {
 // Replay always binds this executable. A separately named comparison reads
 // the earlier executable as data only, then recomputes every earlier round
 // count with the current runner. No timing is inferred from this check.
-fn replay(cases: &[Case], path: &str, original: Option<&str>) {
+fn replay(cases: &[Case], path: &str, original: Option<(&str, &str)>) {
     let bytes = std::fs::read(path).unwrap();
     let data = trame_wire::compact::from_slice::<trame_wire::compact::Value>(&bytes).unwrap();
     let mut canonical = to_vec(&data).unwrap();
     canonical.push(b'\n');
-    assert_eq!(bytes, canonical);
+    assert!(bytes == canonical, "noncanonical timing record");
     let current = digest(std::env::current_exe().unwrap());
-    if let Some(original) = original {
+    if let Some((original, compiler)) = original {
+        assert!(
+            compiler.starts_with("rustc ")
+                && compiler.len() <= 128
+                && compiler.bytes().all(|b| b == b' ' || b.is_ascii_graphic()),
+            "compiler identity"
+        );
         let source = digest(original);
-        measure::verify_record(cases, &data, &source);
+        measure::verify_schedule(cases, &data, &source, compiler);
         let receipt = value!({"format":"trame.collection-schedule/1","originalSha256":source,"currentSha256":current,
+            "originalRustc":compiler,"currentRustc":env!("BENCH_RUSTC"),
             "samplesSha256":format!("{:x}",Sha256::digest(&bytes)),"rows":data["rows"].as_array().unwrap().len(),"status":"pass"});
         println!("{}", trame_wire::compact::to_string(&receipt).unwrap());
     } else {
@@ -42,7 +49,12 @@ pub fn run(cases: fn() -> Vec<Case>) {
         match args.as_slice() {
             [flag, path] if flag == "--replay" => return replay(&cases(), path, None),
             [flag, original, path] if flag == "--schedule-check" => {
-                return replay(&cases(), path, Some(original));
+                return replay(&cases(), path, Some((original, env!("BENCH_RUSTC"))));
+            }
+            [flag, original, path, version, compiler]
+                if flag == "--schedule-check" && version == "--from-rustc" =>
+            {
+                return replay(&cases(), path, Some((original, compiler)));
             }
             _ => {}
         }
@@ -64,7 +76,7 @@ pub fn run(cases: fn() -> Vec<Case>) {
             Some(path)
         }
         _ => panic!(
-            "use --check, --probe, or in release mode --replay FILE, --schedule-check ORIGINAL_EXE FILE, --sample NEW.trc or no arguments"
+            "use --check, --probe, or in release mode --replay FILE, --schedule-check ORIGINAL_EXE FILE [--from-rustc VERSION], --sample NEW.trc or no arguments"
         ),
     };
     let bytes = std::fs::read(std::env::current_exe().unwrap()).unwrap();
