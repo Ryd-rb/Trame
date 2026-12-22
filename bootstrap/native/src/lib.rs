@@ -284,3 +284,40 @@ fn bits<const N: usize>(bytes: [u8; N]) -> u128 {
 }
 
 include!(concat!(env!("OUT_DIR"), "/installed.rs"));
+
+/// Grammatical result only. Zero reports the number of serialized values.
+/// Code 15 reports the required scratch capacity in u64 words. Other codes
+/// report source failures. An exhausted machine supplies no parse decision.
+#[derive(Debug)]
+pub struct RecordScan {
+    pub status: u8,
+    pub value: u64,
+    pub ticks: u64,
+    pub trace: Vec<Site>,
+}
+/// Only expose the checked entry. Disjoint loans keep decoded-key offsets
+/// tied to immutable bytes across both passes, including on hash collisions.
+pub fn scan_record<const TRACE: bool>(
+    input: &[u8],
+    scratch: &mut [u8],
+    budget: u64,
+) -> Result<RecordScan, Fault> {
+    let n = input.len() as u64;
+    let words = (scratch.len() / 8) as u64;
+    let mut pad = [0; 8];
+    let input = Region::input(if input.is_empty() { &[0] } else { input }, 1)?
+        .restrict(0..input.len(), 0..0)?;
+    let bytes = words as usize * 8;
+    let table = Region::owned(if bytes == 0 { &mut pad } else { scratch }, 8)?
+        .restrict(0..bytes, 0..bytes)?;
+    let mut regions = [input, table];
+    let mut vm = Machine::<TRACE>::new(&mut regions, budget)?;
+    let (source, work) = (vm.base(0)?, vm.base(1)?);
+    let (status, value) = sealed::grammar::v_check_record(&mut vm, source, n, work, words)?;
+    Ok(RecordScan {
+        status,
+        value,
+        ticks: vm.ticks,
+        trace: vm.trace,
+    })
+}

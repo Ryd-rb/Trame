@@ -61,3 +61,36 @@ Positions are zero-based. The first failing phase supplies the diagnosis.
 This pass checks structure only. It deliberately exposes no permission to
 execute or type-check the input. Duplicate decoded names, reserved names,
 schema and meaning are separate checks.
+
+## Complete compact record grammar
+
+[keys.trame](keys.trame) provides
+`check_record(src, len, scratch, words) -> (status, value)`. Give it an
+immutable initialized byte region and a separate exclusive scratch region
+aligned to eight. Scratch capacity counts 64-bit words. Its bytes need no
+initial content. First call with zero words for a capacity query.
+
+After structural validation, a second token walk tracks the enclosing record
+at each depth and stores offsets into the immutable source. The root's
+`format` and `profile` are already implied by the header. Each name is hashed
+as decoded scalar values with its enclosing record as a seed. Probing uses
+the [Trame word helpers and bucket function](../../../../../stdlib/hash/hash_map.trame).
+Every candidate in the same scope undergoes exact decoded comparison. A
+hash collision cannot establish equality. Each new name consumes one slot.
+Every name has a value, so a table of twice the value count plus one always
+has spare slots. The 4 MiB limit keeps both packed offsets within 32 bits.
+Probing is explicitly bounded even when all hashes collide.
+
+| Status | Meaning of the value |
+|---:|---|
+| 0 | Compact source grammar passed, with this many serialized values |
+| 2–14 | Same as the layout pass |
+| 15 | Required scratch words, 129 plus twice the structural count |
+| 16 | Byte position of a repeated name in its record |
+| 17 | Byte position of a repeated implicit root field |
+| 18 | Internal inconsistency at this position, withhold any result |
+
+The host discards scratch after each call. A machine fault or exhausted
+step budget supplies no decision. The entry validates source *syntax*.
+It does not build the typed instruction graph, resolve procedure contracts,
+prove a program or authorize execution. Those remain distinct checks.

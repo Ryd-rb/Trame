@@ -4,7 +4,7 @@
   "attempt": "encoder-01",
   "base": "6353660",
   "status": "provisional-development",
-  "summary": "Genuine compact UM-S compiler over raw UM16 text with five linked scanner routines. Host owns bounded bootstrap execution and file I/O only. The frontend now links structural layout, lexer and decoded-key operations independently of the UM16 encoder.",
+  "summary": "Genuine compact UM-S compiler over raw UM16 text with five linked scanner routines. Host owns bounded bootstrap execution and file I/O only. The frontend now links structural layout, lexer and decoded-key operations independently of the UM16 encoder. The Trame grammar now checks decoded key identity across each record, with explicit scratch and exact collision comparison.",
   "checks": [
     {
       "command": "cargo fmt --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml -- --check",
@@ -33,6 +33,10 @@
     {
       "command": "cargo test --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml --target-dir .trame-build/encoder-01 --locked --offline",
       "result": "17 passed debug and again in release. Nine lexer and layout checks include the 128-level limit. Four CompactDecode tests cover guarded spans including escaped key equivalence, empty content and non-normalization. Formatting and strict all-target lint passed."
+    },
+    {
+      "command": "node tools/verify.mjs --libraries (equivalent targeted locked offline suites for encoder-01, native-bootstrap and collections-bench, plus the optimized harness --check and --probe)",
+      "result": "19 bootstrap, 24 native and four harness checks passed in both profiles. Strict Clippy and formatting passed. The checked Trame grammar reads its own six source modules and the other 19 library modules. Tests check all trace sites and effects on selected successes, failures and scratch limits, plus host-parser differential mutations."
     }
   ],
   "cases": {
@@ -46,7 +50,8 @@
   ],
   "limitations": [
     "Provisional typed evaluator, test ABI registry, interpreter budget and local I/O. No authenticated external registry or installed release.",
-    "Full systems support, compiler self-rebuilds and independent proof of a larger class remain open."
+    "Full systems support, compiler self-rebuilds and independent proof of a larger class remain open.",
+    "A valid compact UM-S record still requires schema decoding, types, capabilities and proofs. This is a private compiler component. No general self-rebuild or release."
   ],
   "contributors": [
     "sol-lexer"

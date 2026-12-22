@@ -91,6 +91,7 @@ if(flags.includes('--libraries')||flags.includes('--all')){
   for(const id of ['collections','numbers','hash','trees','graphs','indexes','paths','avl']){
     testCrate('stdlib-'+id,'stdlib/'+id+'/checks');
   }
+  testCrate('encoder-01','progress/provisional/self-host/encoder-01/work');
   testCrate('native-bootstrap','bootstrap/native');
   testCrate('lab-avl','stdlib/avl/lab');
   testCrate('collections-bench','benchmarks/collections');

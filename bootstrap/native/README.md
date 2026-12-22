@@ -29,3 +29,16 @@ Tests change helper arithmetic and loop-carried values to check rejection, and r
 The machine can establish full reads, sufficient alignment, absence of initialization tracking and full writes to exclusive regions for the duration of a borrow. A recognized seven-step word helper uses a checked slice of eight-byte chunks when fuel, invocation identity, a zero base offset, access kind and index all qualify. Its access implies representability of the byte address. Any declined condition runs the ordinary helper from its first tick. This includes a store with enough fuel to modify memory but too little to return.
 
 For untraced execution the generator also charges a group of pure operations together with at most one final fallible operation. An incomplete group exposes the original exhausted budget before that final instruction. A checked operation, shift, grant access or nested call can never be moved across a later budget check. Traced execution retains each individual site. The [differential checks](tests/words.rs) exercise every limit around indexed reads/writes, partial words, missing grants, marked storage, nonzero offsets, foreign pointers, arithmetic overflow and mixed calls with pure prefixes.
+
+## Compiler frontend
+
+`scan_record::<TRACE>(source, scratch, budget)` runs the Trame-written
+[compact grammar](../../progress/provisional/self-host/encoder-01/work/INTERFACE.md#complete-compact-record-grammar).
+Source is borrowed immutably, scratch exclusively. The wrapper grants only
+complete scratch words. Empty slices get no access. Query capacity with an
+empty scratch slice, check for status 15, allocate the indicated words under
+the calling policy, then retry with a fresh step allowance. The generated
+decoding helpers stay private. A grammar result grants no typed or executable
+status. The tests compare the reference machine's entire event trace for
+accepted, malformed and short-scratch inputs. They also parse the frontend,
+encoder and library modules with both implementations.

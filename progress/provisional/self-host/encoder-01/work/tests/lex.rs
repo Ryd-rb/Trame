@@ -320,3 +320,58 @@ fn layout_does_not_authorize_unchecked_key_or_module_identity() {
         assert!(trame_wire::compact::parse(s.as_bytes()).is_err());
     }
 }
+
+fn complete(s: &str, words: usize) -> [u64; 2] {
+    let m = trame_bootstrap::record_model(s.as_bytes(), words, 250_000).unwrap();
+    let result = m.result(0).unwrap();
+    assert_eq!(m.allocation(1).unwrap().bytes(), s.as_bytes());
+    assert_eq!(result.len(), 2);
+    std::array::from_fn(|i| match &result[i] {
+        Data::Int(_, v) => v.to_u64().unwrap(),
+        _ => panic!(),
+    })
+}
+#[test]
+fn complete_names_are_decoded_and_scoped_to_their_record() {
+    for s in [
+        "!s1 ()",
+        "!s1 (a 1 b 2)",
+        "!s1 (k [(k 1) (k 2) (format 3 profile 4)] next (next []))",
+        "!s1 ('' 0 'é' 1 'e\\u{301}' 2 '🦀' (k 0))",
+        "!s1 ('\\u{0}' 0 '\\n' ~ 'format\\u{0}' +)",
+        "!s1 (a () b () c () d () e () f () g () h () i () j ())",
+    ] {
+        let [status, n] = complete(s, 256);
+        assert!(trame_wire::compact::parse(s.as_bytes()).is_ok(), "{s}");
+        assert_eq!(status, 0, "{s}");
+        assert_eq!(complete(s, 0), [15, 129 + 2 * n]);
+        assert_eq!(complete(s, (129 + 2 * n) as usize), [0, n]);
+    }
+    for (s, key, code) in [
+        ("!s1 (k 1 '\\u{6b}' 2)", "'\\u", 16),
+        ("!s1 (x [(z [] 'z' 0)])", "'z'", 16),
+        ("!s1 ('é' [] '\\u{e9}' 0)", "'\\u", 16),
+        ("!s1 (a 1 b 2 c [()] a 3)", "a 3", 16),
+        ("!s1 ('' ~ '' +)", "'' +", 16),
+        ("!s1 (format um.app/1)", "format", 17),
+        ("!s1 ('\\u{70}rofile' UM-S)", "'\\u", 17),
+    ] {
+        assert!(trame_wire::compact::parse(s.as_bytes()).is_err());
+        assert_eq!(complete(s, 256), [code, s.find(key).unwrap() as u64], "{s}");
+    }
+}
+#[test]
+fn invalid_structure_and_short_scratch_do_not_touch_work() {
+    for (s, cap, status) in [("!s1 (a [] b)", 1024, 10), ("!s1 (a 0)", 132, 15)] {
+        let m = trame_bootstrap::record_model(s.as_bytes(), cap, 250_000).unwrap();
+        assert_eq!(
+            m.result(0).unwrap()[0],
+            Data::integer("u8", status).unwrap()
+        );
+        assert!(!m.trace().iter().any(|e| matches!(
+            &e.effect,
+            Effect::Store(..) | Effect::Load(Pointer { allocation: 2, .. }, _)
+        )));
+        assert!(m.allocation(2).unwrap().bytes().iter().all(|&b| b == 0xa5));
+    }
+}

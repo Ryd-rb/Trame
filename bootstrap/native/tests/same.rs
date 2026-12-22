@@ -16,9 +16,12 @@ fn bits(bytes: &[u8]) -> u128 {
 }
 
 fn match_trace(m: &Native<'_, '_, true>, other: &Reference) {
-    assert_eq!(m.ticks(), other.tick());
-    assert_eq!(m.trace().len(), other.trace().len());
-    for (i, (a, b)) in m.trace().iter().zip(other.trace()).enumerate() {
+    compare_trace(m.ticks(), m.trace(), other)
+}
+fn compare_trace(ticks: u64, trace: &[Site], other: &Reference) {
+    assert_eq!(ticks, other.tick());
+    assert_eq!(trace.len(), other.trace().len());
+    for (i, (a, b)) in trace.iter().zip(other.trace()).enumerate() {
         assert_eq!(
             (a.function, a.site),
             (b.function.as_str(), b.site.as_str()),
@@ -243,4 +246,123 @@ fn faults_do_not_turn_into_guest_success() {
         Err(Fault::Limit)
     );
     assert_eq!(bounded.ticks(), 1);
+}
+
+#[test]
+fn compact_frontend_matches_the_typed_machine_including_failure() {
+    for s in [
+        &b"!s1 (k [0 - ~ (k '\\n')])"[..],
+        b"!s1 (k 1 '\\u{6b}' 2)",
+        b"!s1 (profile ~)",
+        b"!s1 (k [0)]",
+        b"!s1 ('\\u{70}rofile' X)",
+    ] {
+        for words in [0, 256] {
+            let model = trame_bootstrap::record_model(s, words, 250_000).unwrap();
+            let out = model.result(0).unwrap();
+            let mut work = vec![0xa5; words * 8];
+            let checked = scan_record::<true>(s, &mut work, 250_000).unwrap();
+            assert_eq!(
+                (u64::from(checked.status), checked.value),
+                (scalar(&out[0]), scalar(&out[1]))
+            );
+            compare_trace(checked.ticks, &checked.trace, &model);
+            assert_eq!(work, &model.allocation(2).unwrap().bytes()[..words * 8]);
+            let mut other = vec![0xa5; words * 8];
+            let direct = scan_record::<false>(s, &mut other, checked.ticks).unwrap();
+            assert_eq!(
+                (direct.ticks, direct.status, direct.value),
+                (checked.ticks, checked.status, checked.value)
+            );
+            assert!(direct.trace.is_empty());
+            assert_eq!(work, other);
+            for cut in [0, 1, checked.ticks / 2, checked.ticks - 1] {
+                assert!(matches!(
+                    scan_record::<false>(s, &mut other, cut),
+                    Err(Fault::Limit)
+                ));
+            }
+        }
+    }
+}
+
+fn compare_syntax(s: &[u8]) {
+    let expected = s.starts_with(b"!s1 ") && trame_wire::compact::parse(s).is_ok();
+    let mut scratch = vec![0xc3; 8 * (129 + 2 * s.len()) + 1];
+    let actual = scan_record::<false>(s, &mut scratch, 200_000_000).unwrap();
+    assert_eq!(
+        actual.status == 0,
+        expected,
+        "{:?} status {} at {}",
+        String::from_utf8_lossy(&s[..s.len().min(96)]),
+        actual.status,
+        actual.value
+    );
+    assert!(!matches!(actual.status, 15 | 18));
+    assert_eq!(scratch.last(), Some(&0xc3));
+}
+#[test]
+fn compact_frontend_reads_its_own_sources_and_libraries() {
+    use trame_bootstrap::{COMPILER, DECODE, KEYS, LAYOUT, LEX, SCANNER};
+    for src in [COMPILER, SCANNER, LEX, DECODE, LAYOUT, KEYS] {
+        assert!(trame_wire::compact::parse(src).is_ok());
+        compare_syntax(src);
+    }
+    for area in [
+        "numbers",
+        "collections",
+        "hash",
+        "trees",
+        "graphs",
+        "indexes",
+        "paths",
+        "avl",
+    ] {
+        let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
+            .join("../../stdlib")
+            .join(area);
+        let mut count = 0;
+        for entry in std::fs::read_dir(dir).unwrap() {
+            let entry = entry.unwrap();
+            if !entry.file_type().unwrap().is_file()
+                || entry.path().extension().is_none_or(|e| e != "trame")
+            {
+                continue;
+            }
+            let src = std::fs::read(entry.path()).unwrap();
+            assert!(trame_wire::compact::parse(&src).is_ok());
+            compare_syntax(&src);
+            count += 1;
+        }
+        assert!(count > 0);
+    }
+    let too_large = vec![b' '; 4 * 1024 * 1024 + 1];
+    let scan = scan_record::<false>(&too_large, &mut [], 100).unwrap();
+    assert_eq!((scan.status, scan.value), (8, 0));
+}
+#[test]
+fn compact_frontend_matches_independent_host_parser_on_adversarial_spelling() {
+    for seed in [
+        "!s1 (a 1 'b' [0 () + - ~] c 'hello')",
+        "!s1 (x [(x 1) (x 2)] 'é' '\\u{0}\\n')",
+        "!s1 (k 18446744073709551615 '\\u{6b}' 0)",
+        "!s1 ('profile' X 'format' Y)",
+    ] {
+        let b = seed.as_bytes();
+        for i in 0..=b.len() {
+            compare_syntax(&b[..i]);
+            if i == b.len() {
+                continue;
+            }
+            let mut v = b.to_vec();
+            for c in b"()[]!1'.a+~-0 \t\r\n\\\x00\x7f\x80\xff" {
+                v[i] = *c;
+                compare_syntax(&v);
+            }
+        }
+    }
+    for n in [126, 127, 128, 129] {
+        compare_syntax(format!("!s1 (k {}0{})", "[".repeat(n), "]".repeat(n)).as_bytes());
+        compare_syntax(format!("!s1 (k {}0{})", "(k ".repeat(n), ")".repeat(n)).as_bytes());
+    }
 }

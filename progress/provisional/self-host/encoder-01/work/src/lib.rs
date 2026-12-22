@@ -116,21 +116,7 @@ pub fn frontend() -> Result<(Module, Contracts)> {
         (&decoder, &["byte_at"][..]),
         (&layout, &["byte_at", "next_token"][..]),
     ] {
-        let mut imports = BTreeSet::new();
-        for d in &m.decls {
-            match d {
-                Decl::Import(name, Kind::Procedure, contract)
-                    if contract == &format!("{name}_contract") && imports.insert(name.as_str()) => {
-                }
-                Decl::Function(f) if f.contract == format!("{}_contract", f.name) => {
-                    declarations.push(d.clone())
-                }
-                _ => return Err(Error("frontend.authority".into())),
-            }
-        }
-        if imports != expected.iter().copied().collect() {
-            return Err(Error("frontend.import".into()));
-        }
+        import_functions(m, expected, &mut declarations)?;
     }
     if declarations.len() != contracts.len() {
         return Err(Error("frontend.closure".into()));
@@ -138,6 +124,81 @@ pub fn frontend() -> Result<(Module, Contracts)> {
     layout.decls = declarations;
     layout.validate(&contracts)?;
     Ok((layout, contracts))
+}
+
+fn import_functions(m: &Module, expected: &[&str], declarations: &mut Vec<Decl>) -> Result<()> {
+    let mut imports = BTreeSet::new();
+    for d in &m.decls {
+        match d {
+            Decl::Import(name, Kind::Procedure, contract)
+                if contract == &format!("{name}_contract") && imports.insert(name.as_str()) => {}
+            Decl::Function(f) if f.contract == format!("{}_contract", f.name) => {
+                declarations.push(d.clone())
+            }
+            _ => return Err(Error("frontend.authority".into())),
+        }
+    }
+    if imports != expected.iter().copied().collect() {
+        return Err(Error("frontend.import".into()));
+    }
+    Ok(())
+}
+
+pub const KEYS: &[u8] = include_bytes!("../keys.trame");
+const WORD_TABLE: &[u8] = include_bytes!("../../../../../../stdlib/hash/hash_map.trame");
+
+/// Structural parser plus a private, caller-granted table of source offsets.
+/// The host must give the guest disjoint input and exclusive scratch.
+pub fn record_frontend() -> Result<(Module, Contracts)> {
+    let (layout, mut contracts) = frontend()?;
+    contracts.extend(signatures(&[
+        ("slot", "ptr u64", "ptr"),
+        ("get_word", "ptr u64", "u64"),
+        ("set_word", "ptr u64 u64", ""),
+        ("bucket", "u64 u64", "u64"),
+        ("content", "u8 u64 u64", "u64 u64"),
+        ("key_hash", "ptr u64 u64 u64", "u64"),
+        ("remember", "ptr u64 ptr u64 u64 u64 u64 u64", "u8"),
+        ("check_record", "ptr u64 ptr u64", "u8 u64"),
+    ]));
+    let helpers = Module::decode(WORD_TABLE)?;
+    let mut keys = Module::decode(KEYS)?;
+    if keys.name != "CompactKeys"
+        || keys.entry != "check_record"
+        || helpers.name != "hash_map"
+        || helpers.entry != "put"
+    {
+        return Err(Error("frontend.module".into()));
+    }
+    keys.validate(&contracts)?;
+    let mut declarations = layout.decls;
+    for name in ["slot", "get_word", "set_word", "bucket"] {
+        let f = helpers.function(name)?;
+        if f.contract != format!("{name}_contract") {
+            return Err(Error("frontend.import".into()));
+        }
+        declarations.push(Decl::Function(f.clone()));
+    }
+    import_functions(
+        &keys,
+        &[
+            "layout",
+            "next_token",
+            "key_scalar",
+            "key_equal",
+            "key_reserved",
+            "bucket",
+            "get_word",
+            "set_word",
+        ],
+        &mut declarations,
+    )?;
+    if declarations.len() != contracts.len() {
+        return Err(Error("frontend.closure".into()));
+    }
+    keys.decls = declarations;
+    keys.validate(&contracts)?;
+    Ok((keys, contracts))
 }
 
 fn link(compiler: &[u8], scanner: &[u8]) -> Result<(Module, Contracts)> {
@@ -305,6 +366,71 @@ impl Bootstrap {
         machine.run_isolated(budget)?;
         Ok(machine)
     }
+}
+
+/// Execute the complete compact UM-S record grammar with explicit scratch.
+/// Word capacity is measured in u64s. The returned status is grammatical
+/// only. Module decoding, type checking and proof are separate gates.
+pub fn record_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
+    if source.len() > INTERPRETER_LIMIT
+        || words > 2 * INTERPRETER_LIMIT + 129
+        || budget > STEP_LIMIT
+    {
+        return Err(Error("unresolved.interpreter-budget".into()));
+    }
+    let (module, contracts) = record_frontend()?;
+    let n = source.len() as u64;
+    let size = words * 8;
+    let ptr = |allocation| {
+        Data::Ptr(Pointer {
+            allocation,
+            offset: 0,
+        })
+    };
+    let scratch = Range {
+        allocation: 2,
+        start: 0,
+        end: size as u64,
+    };
+    let mut machine = Machine::new(
+        module,
+        &contracts,
+        vec![
+            ptr(1),
+            Data::integer("u64", n)?,
+            ptr(2),
+            Data::integer("u64", words as u64)?,
+        ],
+        BTreeMap::from([
+            (
+                1,
+                Allocation::owned(
+                    if source.is_empty() {
+                        vec![0]
+                    } else {
+                        source.to_vec()
+                    },
+                    true,
+                    1,
+                    0,
+                )?,
+            ),
+            (2, Allocation::owned(vec![0xa5; size.max(8)], false, 8, 0)?),
+        ]),
+        Effects {
+            reads: vec![
+                Range {
+                    allocation: 1,
+                    start: 0,
+                    end: n,
+                },
+                scratch.clone(),
+            ],
+            writes: vec![scratch],
+        },
+    )?;
+    machine.run_isolated(budget)?;
+    Ok(machine)
 }
 
 #[cfg(test)]

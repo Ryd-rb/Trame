@@ -1,0 +1,143 @@
+!s1 (name CompactKeys entry check_record decls [
+  [import layout procedure layout_contract]
+  [import next_token procedure next_token_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import key_equal procedure key_equal_contract]
+  [import key_reserved procedure key_reserved_contract]
+  [import bucket procedure bucket_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [fn content [u8 u64 u64] [u64 u64] content_contract [
+    [span [[kind u8] [at u64] [end u64]] [
+      [a0 [[quotes bool]] [eq] [kind [u8 '6']]]
+    ] [a1 if quotes [strip [at end]] [bare [at end]]]]
+    [strip [[at u64] [end u64]] [
+      [a2 [[a u64]] [add] [at [u64 '1']]]
+      [a3 [[b u64]] [sub] [end [u64 '1']]]
+    ] [a4 ret [a b]]]
+    [bare [[at u64] [end u64]] [
+    ] [a5 ret [at end]]]
+  ]]
+  [fn key_hash [ptr u64 u64 u64] [u64] key_hash_contract [
+    [scan [[p ptr] [a u64] [b u64] [h u64]] [
+      [a0 [[more bool]] [lt] [a b]]
+    ] [a1 if more [mix [p a b h]] [finish [h]]]]
+    [mix [[p ptr] [a u64] [b u64] [h u64]] [
+      [a2 [[v u32] [j u64]] [call key_scalar] [p b a]]
+      [a3 [[w u64]] [cast u64] [v]]
+      [a4 [[x u64]] [xor] [h w]]
+      [a5 [[hash u64]] [mulw] [x [u64 '1099511628211']]]
+    ] [a6 go [scan [p j b hash]]]]
+    [finish [[h u64]] [
+    ] [a7 ret [h]]]
+  ]]
+  [fn remember [ptr u64 ptr u64 u64 u64 u64 u64] [u8] remember_contract [
+    [first [[p ptr] [n u64] [work ptr] [size u64] [parent u64] [at u64] [a u64] [b u64]] [
+      [a0 [[hash u64]] [call key_hash] [p a b parent]]
+      [a1 [[start u64]] [call bucket] [hash size]]
+    ] [a2 go [test [p n work size parent at a b start size]]]]
+    [test [[p ptr] [n u64] [work ptr] [size u64] [parent u64] [at u64] [a u64] [b u64] [index u64] [remaining u64]] [
+      [a3 [[bound bool]] [lt] [[u64 '0'] remaining]]
+    ] [a4 if bound [probe [p n work size parent at a b index remaining]] [fault []]]]
+    [probe [[p ptr] [n u64] [work ptr] [size u64] [parent u64] [at u64] [a u64] [b u64] [index u64] [remaining u64]] [
+      [a5 [[slot u64]] [add] [index [u64 '128']]]
+      [a6 [[old u64]] [call get_word] [work slot]]
+      [a7 [[empty bool]] [eq] [old [u64 '0']]]
+    ] [a8 if empty [save [work slot parent at]] [inspect [p n work size parent at a b index remaining old]]]]
+    [save [[work ptr] [slot u64] [parent u64] [at u64]] [
+      [a9 [[upper u64]] [shl] [parent [u8 '32']]]
+      [a10 [[packed u64]] [or] [upper at]]
+      [a11 [] [call set_word] [work slot packed]]
+    ] [a12 ret [[u8 '0']]]]
+    [inspect [[p ptr] [n u64] [work ptr] [size u64] [parent u64] [at u64] [a u64] [b u64] [index u64] [remaining u64] [old u64]] [
+      [a13 [[owner u64]] [lsr] [old [u8 '32']]]
+      [a14 [[same bool]] [eq] [owner parent]]
+      [a15 [[cursor u64]] [and] [old [u64 '4294967295']]]
+    ] [a16 if same [read [p n work size parent at a b index remaining cursor]] [bump [p n work size parent at a b index remaining]]]]
+    [read [[p ptr] [n u64] [work ptr] [size u64] [parent u64] [at u64] [a u64] [b u64] [index u64] [remaining u64] [cursor u64]] [
+      [a17 [[status u8] [kind u8] [begin u64] [end u64]] [call next_token] [p n cursor]]
+      [a18 [[found bool]] [eq] [status [u8 '0']]]
+      [a19 [[bare bool]] [eq] [kind [u8 '5']]]
+      [a20 [[quoted bool]] [eq] [kind [u8 '6']]]
+      [a21 [[string bool]] [or] [bare quoted]]
+      [a22 [[valid bool]] [and] [found string]]
+    ] [a23 if valid [compare [p n work size parent at a b index remaining kind begin end]] [fault []]]]
+    [compare [[p ptr] [n u64] [work ptr] [size u64] [parent u64] [at u64] [a u64] [b u64] [index u64] [remaining u64] [kind u8] [begin u64] [end u64]] [
+      [a24 [[c u64] [d u64]] [call content] [kind begin end]]
+      [a25 [[equal bool]] [call key_equal] [p a b c d]]
+    ] [a26 if equal [duplicate []] [bump [p n work size parent at a b index remaining]]]]
+    [bump [[p ptr] [n u64] [work ptr] [size u64] [parent u64] [at u64] [a u64] [b u64] [index u64] [remaining u64]] [
+      [a27 [[j u64]] [add] [index [u64 '1']]]
+      [a28 [[limit bool]] [eq] [j size]]
+      [a29 [[next u64]] [select] [limit [u64 '0'] j]]
+      [a30 [[left u64]] [sub] [remaining [u64 '1']]]
+    ] [a31 go [test [p n work size parent at a b next left]]]]
+    [duplicate [] [
+    ] [a32 ret [[u8 '16']]]]
+    [fault [] [
+    ] [a33 ret [[u8 '18']]]]
+  ]]
+  [fn check_record [ptr u64 ptr u64] [u8 u64] check_record_contract [
+    [start [[p ptr] [n u64] [work ptr] [capacity u64]] [
+      [a0 [[status u8] [count u64]] [call layout] [p n]]
+      [a1 [[valid bool]] [eq] [status [u8 '0']]]
+    ] [a2 if valid [need [p n work capacity count]] [error [status count]]]]
+    [need [[p ptr] [n u64] [work ptr] [capacity u64] [count u64]] [
+      [a3 [[double u64]] [mul] [count [u64 '2']]]
+      [a4 [[size u64]] [add] [double [u64 '1']]]
+      [a5 [[required u64]] [add] [size [u64 '128']]]
+      [a6 [[enough bool]] [le] [required capacity]]
+    ] [a7 if enough [clear [p n work size count [u64 '0']]] [error [[u8 '15'] required]]]]
+    [clear [[p ptr] [n u64] [work ptr] [size u64] [count u64] [i u64]] [
+      [a8 [[more bool]] [lt] [i size]]
+    ] [a9 if more [blank [p n work size count i]] [next [p n work size count [u64 '4'] [u64 '0'] [u64 '0'] [bool -]]]]]
+    [blank [[p ptr] [n u64] [work ptr] [size u64] [count u64] [i u64]] [
+      [a10 [[slot u64]] [add] [i [u64 '128']]]
+      [a11 [] [call set_word] [work slot [u64 '0']]]
+      [a12 [[j u64]] [add] [i [u64 '1']]]
+    ] [a13 go [clear [p n work size count j]]]]
+    [next [[p ptr] [n u64] [work ptr] [size u64] [count u64] [i u64] [depth u64] [parent u64] [pending bool]] [
+      [a14 [[status u8] [kind u8] [at u64] [end u64]] [call next_token] [p n i]]
+      [a15 [[found bool]] [eq] [status [u8 '0']]]
+    ] [a16 if found [route [p n work size count depth parent pending kind at end]] [error [[u8 '18'] i]]]]
+    [route [[p ptr] [n u64] [work ptr] [size u64] [count u64] [depth u64] [parent u64] [pending bool] [kind u8] [at u64] [end u64]] [
+      [a17 [[left bool]] [eq] [kind [u8 '1']]]
+      [a18 [[map bool]] [eq] [kind [u8 '3']]]
+      [a19 [[opening bool]] [or] [left map]]
+    ] [a20 if opening [push [p n work size count depth parent map at end]] [inside [p n work size count depth parent pending kind at end]]]]
+    [push [[p ptr] [n u64] [work ptr] [size u64] [count u64] [depth u64] [parent u64] [map bool] [at u64] [end u64]] [
+      [a21 [] [call set_word] [work depth parent]]
+      [a22 [[child u64]] [select] [map at [u64 '0']]]
+      [a23 [[d u64]] [add] [depth [u64 '1']]]
+    ] [a24 go [next [p n work size count end d child [bool -]]]]]
+    [inside [[p ptr] [n u64] [work ptr] [size u64] [count u64] [depth u64] [parent u64] [pending bool] [kind u8] [at u64] [end u64]] [
+      [a25 [[closed bool]] [le] [kind [u8 '4']]]
+    ] [a26 if closed [pop [p n work size count depth end]] [scalar [p n work size count depth parent pending kind at end]]]]
+    [pop [[p ptr] [n u64] [work ptr] [size u64] [count u64] [depth u64] [end u64]] [
+      [a27 [[d u64]] [sub] [depth [u64 '1']]]
+      [a28 [[done bool]] [eq] [d [u64 '0']]]
+    ] [a29 if done [done [count]] [back [p n work size count d end]]]]
+    [back [[p ptr] [n u64] [work ptr] [size u64] [count u64] [d u64] [end u64]] [
+      [a30 [[parent u64]] [call get_word] [work d]]
+    ] [a31 go [next [p n work size count end d parent [bool -]]]]]
+    [scalar [[p ptr] [n u64] [work ptr] [size u64] [count u64] [depth u64] [parent u64] [pending bool] [kind u8] [at u64] [end u64]] [
+      [a32 [[array bool]] [eq] [parent [u64 '0']]]
+      [a33 [[value bool]] [or] [array pending]]
+    ] [a34 if value [next [p n work size count end depth parent [bool -]]] [field [p n work size count depth parent kind at end]]]]
+    [field [[p ptr] [n u64] [work ptr] [size u64] [count u64] [depth u64] [parent u64] [kind u8] [at u64] [end u64]] [
+      [a35 [[a u64] [b u64]] [call content] [kind at end]]
+      [a36 [[outer bool]] [eq] [depth [u64 '1']]]
+    ] [a37 if outer [header [p n work size count depth parent at a b end]] [index [p n work size count depth parent at a b end]]]]
+    [header [[p ptr] [n u64] [work ptr] [size u64] [count u64] [depth u64] [parent u64] [at u64] [a u64] [b u64] [end u64]] [
+      [a38 [[reserved bool]] [call key_reserved] [p a b]]
+    ] [a39 if reserved [error [[u8 '17'] at]] [index [p n work size count depth parent at a b end]]]]
+    [index [[p ptr] [n u64] [work ptr] [size u64] [count u64] [depth u64] [parent u64] [at u64] [a u64] [b u64] [end u64]] [
+      [a40 [[code u8]] [call remember] [p n work size parent at a b]]
+      [a41 [[ok bool]] [eq] [code [u8 '0']]]
+    ] [a42 if ok [next [p n work size count end depth parent [bool +]]] [error [code at]]]]
+    [done [[count u64]] [
+    ] [a43 ret [[u8 '0'] count]]]
+    [error [[code u8] [at u64]] [
+    ] [a44 ret [code at]]]
+  ]]
+])
