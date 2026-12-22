@@ -26,6 +26,7 @@ for(const id of accepted){
   const ev=JSON.parse(readFileSync(brief.owns+'evidence.json'));
   for(const [shared] of checkShared(ev)) crates.add(shared);
   if(existsSync(brief.owns+'Cargo.toml')) crates.add(id);
+  if(id==='alignment') crates.add('alignment-pair');
 }
 console.log('Verified accepted source and review bindings:',...accepted);
 console.log('Active',status.active.length,'in review',status.review.length,
@@ -62,7 +63,8 @@ if(flags.includes('--rust')||flags.includes('--all')){
   }
   for(const id of crates){
     console.log('Testing',id);
-    const manifest=['--manifest-path','implementation/'+id+'/Cargo.toml'];
+    const component=id==='alignment-pair'?'alignment/checker':id;
+    const manifest=['--manifest-path','implementation/'+component+'/Cargo.toml'];
     const args=[...manifest,'--locked','--offline','--target-dir','.trame-build/'+id,'--quiet'];
     run('cargo',['fmt',...manifest,'--','--check']);
     run('cargo',['test',...args]);

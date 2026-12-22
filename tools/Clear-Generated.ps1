@@ -33,9 +33,12 @@ if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Veri
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
     'jobs' = @('implementation/jobs', 'evidence.json')
+    'process' = @('implementation/process', 'evidence.json')
     'exchange' = @('implementation/exchange', 'evidence.json')
     'formalizer-demo' = @('implementation/formalizer-demo', 'evidence.json')
     'direct-01' = @('progress/provisional/synthesis/direct-01', 'checkpoint-0001.json')
+    'corpus-01' = @('progress/provisional/adversary/corpus-01', 'checkpoint-0001.json')
+    'module-01' = @('progress/provisional/wasm/module-01', 'checkpoint-0001.json')
     'intent-01' = @('progress/provisional/alignment/intent-01', 'checkpoint-0001.json')
     'closure-01' = @('progress/provisional/release/closure-01', 'checkpoint-0002.json')
 }
@@ -80,6 +83,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         $review = "review-$id-$($record.submission)-$($record.reviewer)"
         if ($review -cnotmatch '^[a-z0-9-]+$') { throw 'Unexpected reviewer name' }
         $allow = @($id,$review)
+        if ($id -ceq 'alignment') { $allow += 'alignment-pair' }
     }
     foreach ($name in $allow) {
         $path = [IO.Path]::GetFullPath((Join-Path $cache $name))
@@ -109,6 +113,26 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             }
         }
         $builds = @($target)
+        if ($id -ceq 'direct-01') {
+            $fixtures = Join-Path $target 'adapter-tests'
+            Assert-TrameDirectory $fixtures
+            foreach ($fixture in (Get-ChildItem -LiteralPath $fixtures -Force)) {
+                if ($fixture.Name -cnotmatch '^[0-9]+-[0-9]+$') { throw "Unknown synthetic database $($fixture.Name)" }
+                Assert-TrameDirectory $fixture.FullName
+                Assert-TrameChildren $fixture.FullName @('test.db')
+                if (-not (Test-Path -LiteralPath (Join-Path $fixture.FullName 'test.db') -PathType Leaf)) {
+                    throw "Missing test database $($fixture.FullName)"
+                }
+            }
+        }
+        $nested = @()
+        if ($id -cin @('alignment','synthesis','adversary','release') -and $name -cne 'alignment-pair') {
+            $nested += 'pair-target'
+        }
+        foreach ($childName in $nested) {
+            $childPath = Join-Path $target $childName
+            if (Test-Path -LiteralPath $childPath) { $builds += $childPath }
+        }
         if ($id -ceq 'exchange') {
             $runs = Join-Path $target 'runs'
             Assert-TrameDirectory $runs
@@ -121,6 +145,8 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         foreach ($build in $builds) {
             Assert-TrameDirectory $build
             $expected = @('debug','release','tmp','.rustc_info.json','CACHEDIR.TAG')
+            if ($build -eq $target) { $expected += $nested }
+            if ($id -ceq 'direct-01') { $expected += 'adapter-tests' }
             if ($build -eq $target -and $id -ceq 'exchange') { $expected += @('checker','runs') }
             Assert-TrameChildren $build $expected
             $marker = Get-Content -LiteralPath (Join-Path $build 'CACHEDIR.TAG') -TotalCount 1
@@ -134,6 +160,9 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                         'trame-inventory.d','trame_inventory.pdb','tramec.exe','tramec.pdb','tramec.d',
                         'libtrame_inventory.d','libtrame_inventory.rlib','libtrame_exchange.d','libtrame_exchange.rlib',
                         'trame-exchange.d','trame-exchange.exe','trame_exchange.pdb',
+                        'process-test-child.d','process-test-child.exe','process_test_child.pdb',
+                        'trame-pair.exe','trame-pair.d','trame_pair.pdb',
+                        'trame-adversary.exe','trame-adversary.d','trame_adversary.pdb',
                         'trame-formalizer-demo.d','trame-formalizer-demo.exe','trame_formalizer_demo.pdb')
                 }
             }
