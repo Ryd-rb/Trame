@@ -93,3 +93,83 @@ Each column has 58 rows. Below 1 is faster for Trame. Sizes and the Rust compara
 LLVM profiling used the counted source with a separate instrumented executable. The regular uninstrumented assembly for the stack sequence grew from 523 to 855 non-directive instruction lines and from 80 to 176 jump instructions between shifts and counted. It now contains two scalar fallback calls. For the bitset workload those counts went from 545 to 1,392 and from 86 to 328, with five scalar fallback calls. These are static counts over the complete workload functions, including both comparison paths. They motivated a test of retaining the fallback in the caller and keeping immutable slice reads local to checked loops.
 
 The 1.98.1 replay profile has SHA-256 `e73a1c043a2c588867c9e2702a5ef9a7ed6ccc7dfcc09588bb9fef101dded2d0`. The companion ordinary assembly has SHA-256 `38dcb5161052388a732d4c4f9ac56bf05477bd8aa4502b474f43f169615c5364`. Both passed the workload controls.
+
+## Round 2, read-only loops
+
+Rust had the lower paired median in all 58 comparisons in each of five processes. The ratio is paired Trame time divided by Rust time. Two local builds of the compiler stages are each repeated with the same executable under Rust 1.98.1. The middle column uses Rust 1.99.1 on the measurement machine. Its 21 native checks passed in both profiles and four optimized harness tests passed. The same 58-case answer and logical-cost digest above matched on both machines. Every raw record replayed successfully with its own executable on both machines.
+
+- The second compiler stage specializes read-only loops over validated slices. A declined specialization starts the original path with the original budget and storage. Traced code stays scalar.
+- On the 256-vertex weighted shortest path workload the ratio fell from 7.60× and 8.87× to 2.60× and 2.58×. The 512-entry hash map moved from 2.26× and 2.24× to 1.65× and 1.64×, with the same hashing caveat as in the first round.
+- Median paired ratios improved in 46 of 58 comparisons in the first pass and 48 in the repeat. This includes changes in code layout and measurement noise. The 512-entry heap remained around 7.4–7.9× slower than Rust. The 32-entry AVL against BTreeMap regressed in both comparisons. The sorted-vector ordered-set baseline varied considerably.
+- Elapsed time across runs drifted. For example, the 512-bit set took 4.12 ns then 6.93 ns with the exact same new executable. Its paired Rust times moved from 2.13 ns to 3.49 ns. Use the paired data to assess changes.
+
+[Five unmodified records](round-02.zip), 54,073 bytes. ZIP SHA-256 `19d6d1556ad493b65b22e0336049e9f4b93b7b07062c71ebf95b67379c7006a5`. Intervals below are UTC on 2026-12-22. Build flags, replay procedure, background work and limitations are as above.
+
+| Raw record | Source | Interval | Executable SHA-256 | Record SHA-256 |
+|---|---|---|---|---|
+| `inlinewords.trc` | [`ca0d817325`](https://github.com/Ryd-rb/Trame/commit/ca0d817325ffdd45630e56077b23d1a823d3aea6) | 08:45:04–08:45:22 | `324b1d56f2bd828fd3fa52cb4dafaec42c88d0c0b854514a92360335e62c6316` | `fd2ecb36e83dd42c602e093c3e21b237ca4147e3a18cf3ba05cd650d5272bc33` |
+| `reads.trc` | [`c2ce157e61`](https://github.com/Ryd-rb/Trame/commit/c2ce157e615f7a99818716f0cd61b85c0eb38922) | 08:55:15–08:55:31 | `3fc8ca74b02d552c078b1eceb852a8caffa67d9f9d1b8f1c705aa2f912b8901e` | `9c2ce06d49b318b4530d4541b4fd249ccc1121df542dee375d58a7098ea906ce` |
+| `reads199.trc` | [`c2ce157e61`](https://github.com/Ryd-rb/Trame/commit/c2ce157e615f7a99818716f0cd61b85c0eb38922) | 09:01:00–09:01:18 | `7921c6b4b33ed3fe00a998859c7af32e1b6565a5ed4dcf710419b345bddde610` | `22c3acbc1b3b671ae164072441d33c9b912368f02f7dce80088adcfd1da1237d` |
+| `inlinewords2.trc` | [`ca0d817325`](https://github.com/Ryd-rb/Trame/commit/ca0d817325ffdd45630e56077b23d1a823d3aea6) | 09:01:40–09:01:58 | `324b1d56f2bd828fd3fa52cb4dafaec42c88d0c0b854514a92360335e62c6316` | `8dd2d3dc9b13e259d1f7f61714efc1fa4cea0b8cdf214a2968037a931c437f73` |
+| `reads2.trc` | [`c2ce157e61`](https://github.com/Ryd-rb/Trame/commit/c2ce157e615f7a99818716f0cd61b85c0eb38922) | 09:02:21–09:02:36 | `3fc8ca74b02d552c078b1eceb852a8caffa67d9f9d1b8f1c705aa2f912b8901e` | `fd2d3ceea5157f316365ad917c3c108302a3a42bd513a90943d9672d7c5d6713` |
+
+| Structure | Rust baseline | Size | inlinewords | reads | reads199 | inlinewords2 | reads2 |
+|---|---|---:|---:|---:|---:|---:|---:|
+| `avl` | `BTreeMap<u64,u64>` | 32 | 23.15× | 27.09× | 26.82× | 25.12× | 28.66× |
+| `avl` | `BTreeMap<u64,u64>` | 512 | 28.14× | 20.97× | 22.70× | 28.53× | 22.89× |
+| `avl` | `indexed AVL Vec<Node>` | 32 | 12.85× | 11.09× | 11.44× | 11.34× | 11.98× |
+| `avl` | `indexed AVL Vec<Node>` | 512 | 11.60× | 10.09× | 10.45× | 10.60× | 9.55× |
+| `avl` | `resident indexed AVL` | 32 | 9.83× | 10.79× | 10.75× | 10.85× | 10.82× |
+| `avl` | `resident indexed AVL` | 512 | 8.05× | 8.04× | 7.90× | 8.37× | 8.05× |
+| `bitset` | `packed Vec<u64>` | 32 | 2.15× | 2.13× | 1.98× | 2.21× | 2.13× |
+| `bitset` | `packed Vec<u64>` | 512 | 2.05× | 1.94× | 2.08× | 1.94× | 2.03× |
+| `chain_map` | `HashMap<u64,u64>` | 32 | 3.17× | 2.37× | 2.43× | 3.10× | 2.31× |
+| `chain_map` | `HashMap<u64,u64>` | 512 | 3.06× | 2.20× | 2.28× | 3.00× | 2.23× |
+| `csr` | `validated CSR slices` | 32 | 7.36× | 6.05× | 5.93× | 7.47× | 6.12× |
+| `csr` | `validated CSR slices` | 512 | 7.46× | 6.28× | 5.72× | 7.45× | 6.11× |
+| `dense_graph` | `u64 bit rows` | 16 | 8.70× | 8.72× | 8.96× | 8.59× | 8.56× |
+| `dense_graph` | `u64 bit rows` | 64 | 10.23× | 8.44× | 9.72× | 9.31× | 8.51× |
+| `deque` | `VecDeque<u64>` | 32 | 6.11× | 5.10× | 6.09× | 5.44× | 4.81× |
+| `deque` | `VecDeque<u64>` | 512 | 6.15× | 5.99× | 6.05× | 5.53× | 4.87× |
+| `fenwick` | `Fenwick Vec<u64>` | 32 | 8.99× | 6.26× | 6.04× | 9.59× | 5.92× |
+| `fenwick` | `Fenwick Vec<u64>` | 512 | 7.60× | 5.31× | 5.45× | 7.07× | 5.32× |
+| `fifo` | `VecDeque<u64>` | 32 | 8.14× | 7.64× | 7.85× | 7.84× | 7.73× |
+| `fifo` | `VecDeque<u64>` | 512 | 8.17× | 6.44× | 7.66× | 7.71× | 7.83× |
+| `hash_map` | `HashMap<u64,u64>` | 32 | 2.53× | 1.69× | 1.56× | 2.46× | 1.57× |
+| `hash_map` | `HashMap<u64,u64>` | 512 | 2.26× | 1.65× | 1.48× | 2.24× | 1.64× |
+| `min_heap` | `BinaryHeap<Reverse<u64>>` | 32 | 6.30× | 6.27× | 6.61× | 6.34× | 6.25× |
+| `min_heap` | `BinaryHeap<Reverse<u64>>` | 512 | 7.42× | 7.83× | 7.90× | 7.82× | 7.79× |
+| `ordered_map` | `BTreeMap<u64,u64>` | 32 | 4.03× | 2.74× | 2.86× | 4.04× | 2.73× |
+| `ordered_map` | `BTreeMap<u64,u64>` | 512 | 4.62× | 2.82× | 3.04× | 4.34× | 2.96× |
+| `ordered_map` | `sorted Vec<(u64,u64)>` | 32 | 5.44× | 3.71× | 2.84× | 3.85× | 2.53× |
+| `ordered_map` | `sorted Vec<(u64,u64)>` | 512 | 2.89× | 2.05× | 1.64× | 2.55× | 1.62× |
+| `ordered_set` | `BTreeSet<u64>` | 32 | 4.63× | 3.12× | 3.00× | 4.70× | 3.10× |
+| `ordered_set` | `BTreeSet<u64>` | 512 | 4.62× | 2.65× | 2.50× | 4.27× | 2.70× |
+| `ordered_set` | `sorted Vec<u64>` | 32 | 5.42× | 4.11× | 4.04× | 5.82× | 4.09× |
+| `ordered_set` | `sorted Vec<u64>` | 512 | 3.38× | 1.61× | 2.42× | 2.75× | 2.48× |
+| `radix_prefix` | `trie insertion` | 32 | 10.61× | 11.18× | 10.62× | 10.27× | 10.08× |
+| `radix_prefix` | `trie insertion` | 512 | 9.56× | 8.86× | 8.53× | 8.47× | 8.36× |
+| `radix_prefix` | `trie lookup` | 32 | 5.72× | 5.18× | 5.95× | 5.16× | 5.21× |
+| `radix_prefix` | `trie lookup` | 512 | 5.36× | 5.11× | 5.50× | 5.26× | 4.77× |
+| `segment_tree` | `iterative segment tree Vec<u64>` | 32 | 6.17× | 4.93× | 5.18× | 6.33× | 4.94× |
+| `segment_tree` | `iterative segment tree Vec<u64>` | 512 | 5.48× | 3.67× | 3.78× | 4.82× | 3.70× |
+| `sparse_min` | `resident argmin` | 32 | 6.90× | 7.25× | 7.23× | 7.45× | 7.24× |
+| `sparse_min` | `resident argmin` | 512 | 6.80× | 7.41× | 7.54× | 7.32× | 7.18× |
+| `sparse_min` | `sparse table build` | 32 | 5.76× | 5.14× | 5.68× | 5.12× | 5.74× |
+| `sparse_min` | `sparse table build` | 512 | 6.08× | 5.31× | 6.06× | 6.29× | 5.34× |
+| `stack` | `Vec<u64>` | 32 | 1.86× | 1.87× | 1.67× | 1.97× | 1.82× |
+| `stack` | `Vec<u64>` | 512 | 1.88× | 1.81× | 1.61× | 1.96× | 1.79× |
+| `treap` | `BTreeMap<u64,u64>` | 32 | 12.56× | 15.83× | 14.54× | 13.47× | 14.48× |
+| `treap` | `BTreeMap<u64,u64>` | 512 | 12.72× | 13.37× | 13.12× | 12.60× | 12.25× |
+| `treap` | `indexed treap Vec<Node>` | 32 | 10.03× | 7.57× | 9.86× | 8.21× | 9.59× |
+| `treap` | `indexed treap Vec<Node>` | 512 | 7.37× | 6.50× | 6.15× | 6.39× | 6.60× |
+| `union_find` | `weighted disjoint-set forest` | 32 | 13.23× | 8.63× | 10.35× | 10.25× | 8.71× |
+| `union_find` | `weighted disjoint-set forest` | 512 | 13.30× | 10.39× | 10.88× | 12.07× | 10.51× |
+| `vector` | `Vec<u64>` | 32 | 1.92× | 1.96× | 1.67× | 1.94× | 1.95× |
+| `vector` | `Vec<u64>` | 512 | 1.91× | 1.93× | 1.49× | 1.93× | 1.92× |
+| `weighted_csr` | `Kahn FIFO, DAG` | 16 | 6.60× | 6.55× | 5.78× | 7.08× | 6.39× |
+| `weighted_csr` | `Kahn FIFO, DAG` | 256 | 6.70× | 6.44× | 5.62× | 6.69× | 6.39× |
+| `weighted_csr` | `Kahn FIFO, cycle` | 16 | 7.57× | 5.74× | 6.20× | 7.41× | 6.11× |
+| `weighted_csr` | `Kahn FIFO, cycle` | 256 | 8.12× | 6.06× | 6.39× | 7.94× | 5.91× |
+| `weighted_csr` | `weighted CSR slices` | 16 | 7.22× | 4.48× | 4.11× | 7.41× | 4.44× |
+| `weighted_csr` | `weighted CSR slices` | 256 | 7.60× | 2.60× | 2.62× | 8.87× | 2.58× |
