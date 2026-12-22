@@ -1,0 +1,41 @@
+{
+  "task": "vm",
+  "reviewer": "sol-port-review",
+  "submission": 119,
+  "tree": "67607ce8026d9e6c55eb4d06f4e5e4e35cb7f242d0a9413dcf2cf1bf4aa869db",
+  "decision": "accept",
+  "summary": "Independent development review accepts the scoped compact-only producer VM. Read the task brief, owner rules, session handbook, compact successor decision and assigned chapters. Reviewed all VM source/tests/interface/evidence and the migration diff; the execution implementation is unchanged from retained f9daaee. Instruction decoding, incoming-register semantics, forward control flow, logical return ticks, exact trace rows and first-difference diagnostics meet this component's obligations. No scoped defect found.",
+  "checks": [
+    {
+      "command": "node tools/review-copy.mjs vm sol-port-review",
+      "result": "Exit 0. Submission-bound isolated root .trame-build/review-vm-119-sol-port-review. Exact VM tree matched; accepted wire submission 110 tree 646a6a887a908abb20c50765204f39af0e431f710e5c03f49ceae4b6d731289c and shared data were copied and checked by the tool. Successor decision SHA256 4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf and VM lock SHA256 c6cd937d1cbde9aafe6d1c49bc400a543f8a8ca366adaae8b9828f028c4a16ab match evidence."
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/vm/Cargo.toml -- --check",
+      "result": "Passed in the isolated root. Rust/Cargo 1.98.1 x86_64-pc-windows-msvc; CARGO_BUILD_JOBS=3 for all Cargo reproduction."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/vm/Cargo.toml --locked --offline --target-dir build",
+      "result": "Passed: 13 integration tests, zero failures. Includes 16 positive ISA vectors, 33 malformed-image refusals, exhaustive split replay separately for five stage labels, 1,249,282-byte streams with expected digest, alias/shift/modular boundaries, logical ticks, all mutants, duplicate/truncated/altered replay controls, and refusal of historical JSON and generic source wrappers."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/vm/Cargo.toml --locked --offline --target-dir build --release",
+      "result": "Passed: the same 13 integration tests, zero failures. No unit or doc tests were present."
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/vm/Cargo.toml --locked --offline --target-dir build --all-targets -- -D warnings",
+      "result": "Exit 0; strict all-target lint clean."
+    },
+    {
+      "command": "Read-only migration diff/source review and SHA256 task-tree recomputation after Cargo checks",
+      "result": "Original and isolated VM trees both still equal 67607ce8026d9e6c55eb4d06f4e5e4e35cb7f242d0a9413dcf2cf1bf4aa869db. Reviewed source ownership, immutability and accepted wire validation seam. The compact expected image agrees with the frozen historical byte image. No implementation, ledger or Git mutation and no additional probe files."
+    }
+  ],
+  "limitations": [
+    "Independent development review only; the shared host does not establish a blind trial, authenticated role isolation or release authority.",
+    "A05 component portion preserves PCs/outcomes and logical ticks independently of physical costs. Two target refinements and physical energy/latency reporting remain for refinement.",
+    "Healthy virtual UM16 only. Contract correctness and stricter contract tick limits, coverage acceptance, provenance and final publication require downstream checking. Caller-constructed Trace values require verification; result/tick-only differences identify the return PC rather than an arithmetic origin.",
+    "No physical measurements, browser/UM-S certification, automated image tests or performance claims were made. Isolated build outputs remain for lead retention and bounded cleanup."
+  ],
+  "next_action": "Lead may bind this review to submission 119; revalidate VM consumers against the accepted compact-only dependency and preserve downstream proof/release gates."
+}
