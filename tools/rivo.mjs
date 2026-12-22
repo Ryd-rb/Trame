@@ -9,6 +9,7 @@ import {fileURLToPath} from 'node:url';
 import {encode} from '../progress/provisional/wasm/module-02/work/tests/compact.mjs';
 import {testDriver} from './rivo-check.mjs';
 import {testAudit} from './rivo-audit-check.mjs';
+import {testSeed} from './rivo-seed.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 const sha=data=>createHash('sha256').update(data).digest('hex');
@@ -93,5 +94,8 @@ if(verify){
   testDriver(site);
   verifyInstallation();
   testAudit(site,auditor,independent,tools[roles.indexOf('sys')],observer,checker);
+  verifyInstallation();
+  testSeed(site,{driver,policy,observer,auditor,checker,
+    ...Object.fromEntries(['front','sys','scheck'].map(role=>[role,tools[roles.indexOf(role)]]))});
   verifyInstallation();
 }

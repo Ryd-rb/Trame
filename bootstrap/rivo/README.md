@@ -41,12 +41,13 @@ compare another workload with handwritten Rust.
 
 RIVO returns 1–6, 8 and 10 supplied code. Returns 7 and 9 reported
 blockers. The systems compiler and native driver were implemented here
-against the public interfaces. The Trame instruction emitter regenerates
-its own bytes through two successors and a confirmation. Linking,
-placement, process control and checking still depend on the host. A
-full compiler must itself consume the source frame, produce each entire
-next compiler and survive independent replay. The stricter
-`bootstrap` command declines partial results.
+against the public interfaces. The [restricted scalar compiler](seed/INTERFACE.md)
+now reads its own source frame and emits its entire x64 code stream.
+All three generations pass independent replay. The final compiler also
+translates four unrelated programs. The earlier instruction-template
+experiment remains separate. The host still supplies the first compiler,
+framing, validation, site maps, execution services and checking. Full
+language support, a general translation proof and host closure remain open.
 
 This work is provisional. It changes no protected client, versioned
 language rule, accepted task, live trial or release status. A successful
