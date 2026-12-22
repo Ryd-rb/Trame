@@ -50,7 +50,7 @@ pub fn history(texts: &[&str], question: bool) -> Development {
         .unwrap()
         .put_once("history", &raw)
         .unwrap();
-    let semantics = include_bytes!("../../../../design/spec/02-um16.md");
+    let semantics = trame_profile::UM16;
     run.workspace(StoreRole::Coordinator, &[], &["semantics"])
         .unwrap()
         .put_once("semantics", semantics)

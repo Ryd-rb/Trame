@@ -46,7 +46,9 @@ Require integer x > N and x <= N.
 
 In the first two forms, E is `k`, a u16 decimal constant, or two atoms joined by `+`, `-`, `*`; atoms are `k` or u16 constants. Operators have no implicit precedence. OP is `<`, `<=`, `==`; N is any u16 constant; T is 1..64. Triple components permit surrounding whitespace. In the common third form A is only `k` or a u16 constant. Names in the ambiguity grammar must be nonempty and distinct. The integer conflict grammar parses independent lower/upper constants; lower >= upper produces a mechanically checked conflict proposal. A satisfiable interval stays unsupported, not impossible. Unknown prose and clarification history stay unsupported. No fixture lookup, author artifact or reference oracle participates.
 
-Run the stdin-only non-scored example from the repository root:
+The example pins the exact compact [UM16 semantics](../profile/um16.trc). The frozen chapter includes a worked solution and must never be supplied to a model. Production services must install the approved semantics out of band and verify the job binding before granting access.
+
+Run the stdin-only non-scored example from the repository root.
 
 ```powershell
 $request = "!1 (objectiveText 'For every u16 k, return (k, 19, 3) within 16 logical ticks.' completion ~)"

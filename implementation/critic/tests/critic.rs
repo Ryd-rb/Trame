@@ -372,6 +372,32 @@ fn compact_witness_boundaries_and_no_legacy_or_tuple_escape() {
 }
 
 #[test]
+fn example_prompt_grants_only_the_current_machine_rules() {
+    let dev = support::development(TEXT);
+    let raw = prompt_bytes(&dev.job, &dev.context, &support::profile()).unwrap();
+    let p = compact::parse(&raw).unwrap();
+    let semantics = p["semantics"].as_str().unwrap();
+    assert_eq!(semantics.as_bytes(), trame_profile::UM16);
+    let shape = trame_wire::parse_attachment(semantics.as_bytes()).unwrap();
+    assert_eq!(shape["format"], "trame.semantics/1");
+    assert_eq!(shape["instructions"].as_array().unwrap().len(), 16);
+    let text = std::str::from_utf8(&raw).unwrap();
+    for leak in [
+        "split objective",
+        "First shared test",
+        "2048 - k",
+        "01 01 00 08",
+        "JSON array",
+        "um1.schema.json",
+    ] {
+        assert!(
+            !text.contains(leak),
+            "unexpected public or historical content {leak}"
+        );
+    }
+}
+
+#[test]
 fn compact_prompt_keeps_authority_identity_and_protocol() {
     let dev = support::development(TEXT);
     let profile = support::profile();
