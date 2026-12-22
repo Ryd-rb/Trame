@@ -123,6 +123,13 @@ fn verify_run(run: &Run, frozen: &Frozen) -> Result<()> {
     for r in [frozen.reference(), frozen.history_ref(), frozen.log_ref()] {
         r.verify(&run.read_verified(&run.binding(&r.name)?)?)?;
     }
+    // Both the supplied coordinator's run and the intake capability must be
+    // open. A vault with a matching human history is not a stop override.
+    match run.binding("stop") {
+        Err(trame_platform::Error::Missing) => (),
+        Ok(_) => return Err(Issue::report(&Stop::load(run)?)),
+        Err(e) => return Err(e.into()),
+    }
     frozen.ensure_open()?;
     Ok(())
 }
@@ -250,10 +257,7 @@ fn store(run: &Run, workspace: &Workspace, name: &str, bytes: &[u8]) -> Result<A
     match workspace.put_once(name, bytes) {
         Ok(_) => (),
         Err(trame_platform::Error::Occupied)
-            if run.read_verified(&run.binding(name)?)? == bytes =>
-        {
-            ()
-        }
+            if run.read_verified(&run.binding(name)?)? == bytes => {}
         Err(e) => return Err(e.into()),
     }
     Ok(Artifact::from_bytes(name, bytes)?)

@@ -1,0 +1,17 @@
+# Matching the two formalizations
+
+The coordinator passes a protected Run and an authenticated Frozen intake from that run to screen. It does this before target selection and before sending the two jobs. The small objective grammar recognizes an unspecified record sort key and direct contradictory integer conjunctions. Call preserve_sort for same-objective refinement. A nonmatch grants no authority. The human meaning judgment still covers all prose. A Stop stays bound to its objective and new human answers create new runs under intake.
+
+## Evidence flow
+
+1. Install the protected meaning service identity and Ed25519 verification key, pinned policy, semantics and independent trame-pair binary digest out of band. The service must verify the live identities, exact images, isolation probes, histories, model settings and supervision receipts with current policy. Never use keys supplied by a proposal.
+2. Run the independent author and critic jobs with the same authenticated context. Preserve each selected exact request frame, prompt and completion with retain_transcript before commit_to seals its reply. The separately protected jobs ledger records all attempts including failures. No opening either draft to the other.
+3. Only after both seals, generate Authority::message for the protected reviewer. It binds the service, run, destination, trial flag, epoch, checker, policy, human log, all inputs, both transcripts and role attestations to the exact Report. Sign the returned bytes. The deterministic serde field order and the locked versions matter. The reviewer must explicitly decide whether each claim and every assumption follows from the actual words, profile or checked consequences. Report questions with an exact quote, competing readings and a distinguishing example when available. Contamination invalidates the run.
+4. Authority::decide rebuilds both prompts and proposal groups from the retained bytes. It checks signatures and permissions, governing-contract evolution, piecewise witnesses, matching source support, explicit logical deadlines and the independent comparison. Both services may block. The independent binary has its own lockfile and arithmetic implementation and never links the proposal crates. See checker/ for its closed framed input and response. Unknown, unsupported and exhausted checks cannot create an agreement.
+5. The final alignment slot is the last write. Only successful recomputation yields an opaque Agreement. Repeat the same operation on recovery. A stored positive flag cannot mint a capability. Agreement::builder returns the four permitted inputs and private output slots. Call ensure_current before each use, including publication. The release service must independently replay all binding and admission checks under current policy.
+
+A defect rejects the submitted translation. A disagreement without established cause rejects that pair and leaves meaning unresolved pending investigation. A reviewer question or verified contradiction stops the current run. A later challenge can invalidate any issued agreement. The coordinator must isolate all processes and arbitrate stops and final publication atomically.
+
+## Development exercise
+
+Tests use synthetic signing keys, human histories, model receipts and ordinary disposable vaults. They test the installed independent process against both readings. No development receipt establishes real isolation, an actual human signature, a hidden trial or publication authority.

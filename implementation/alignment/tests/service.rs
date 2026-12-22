@@ -1,0 +1,273 @@
+mod support;
+use serde_json::json;
+use support::*;
+use trame_alignment::{Decision, Issue, intent::SortTerms, preserve_sort, screen};
+use trame_intake::{Disposition, Stop};
+use trame_jobs::Role as Actor;
+use trame_platform::{Broker, Role};
+use trame_wire::{Kind, parse_record};
+
+fn blocked(f: &Fixture) -> Issue {
+    f.decide().err().expect("must not align")
+}
+
+#[test]
+fn different_terms_exhaustively_equal_signed_and_idempotent() {
+    let f = Fixture::new(TEXT);
+    f.ordinary();
+    let ok = f.decide().unwrap();
+    assert_eq!(ok.comparison().checked, 65536);
+    assert_eq!(ok.comparison().status, "agreement");
+    assert_ne!(ok.contract().raw_bytes(), ok.independent().raw_bytes());
+    assert_eq!(ok.alignment(), f.decide().unwrap().alignment());
+    let reopened = Broker::open(f.dir.path().join("service.db"), [67; 32]).unwrap();
+    let same = reopened.resume("test-run").unwrap();
+    assert_eq!(
+        f.authority
+            .decide(&same, &f.frozen, None, &f.report, &f.signature())
+            .unwrap()
+            .alignment(),
+        ok.alignment()
+    );
+    let builder = ok.builder().unwrap();
+    let s = builder.snapshot().unwrap();
+    assert_eq!(s.get("contract").unwrap(), ok.contract().raw_bytes());
+    assert_eq!(s.references().count(), 4);
+    for slot in [
+        "objective",
+        "history",
+        "independent",
+        "author-reply",
+        "job.critic.completion",
+        "alignment",
+    ] {
+        assert!(
+            builder
+                .read_verified(&f.run.binding(slot).unwrap())
+                .is_err()
+        );
+    }
+    assert!(builder.put_once("contract", b"new").is_err());
+    let other = f
+        .broker
+        .reserve("different", "new", trame_platform::Mode::Ordinary, 1)
+        .unwrap();
+    assert!(f.authority.message(&other, &f.frozen, &f.report).is_err());
+    let revision = Stop::unresolved(
+        f.frozen.reference().clone(),
+        "A later challenge requires adjudication.",
+    )
+    .unwrap();
+    revision.save(&f.run).unwrap();
+    assert!(ok.builder().is_err());
+    assert!(ok.ensure_current().is_err());
+}
+
+#[test]
+fn matching_intake_in_another_vault_cannot_supply_a_missing_or_stopped_run() {
+    let f = Fixture::new(TEXT);
+    f.ordinary();
+    let g = Fixture::new(TEXT);
+    assert!(g.authority.message(&g.run, &f.frozen, &f.report).is_err());
+    g.ordinary();
+    Stop::unresolved(g.frozen.reference().clone(), "A sealed trial has stopped.")
+        .unwrap()
+        .save(&g.run)
+        .unwrap();
+    assert!(g.authority.message(&g.run, &f.frozen, &f.report).is_err());
+    assert!(f.run.binding("alignment").is_err());
+    assert!(g.run.binding("alignment").is_err());
+}
+
+#[test]
+fn a01_two_plausible_fields_outweigh_matching_proposals() {
+    let f = Fixture::new("Sort the records.");
+    f.ordinary();
+    let e = screen(&f.run, &f.frozen, &["name", "date"]).unwrap_err();
+    assert_eq!(e.disposition, Disposition::AskHuman);
+    assert!(
+        e.detail.contains("name") && e.detail.contains("date") && e.detail.contains("first row")
+    );
+    assert_eq!(Stop::load(&f.run).unwrap().status(), Disposition::AskHuman);
+    assert!(f.frozen.translator(Role::Author).is_err());
+    assert!(f.run.binding("contract").is_err());
+}
+
+#[test]
+fn a02_new_number_does_not_authorize_discarding_duplicates() {
+    let old = SortTerms {
+        key: "date".into(),
+        preserve_multiplicity: true,
+        descending: false,
+    };
+    let attempt = SortTerms {
+        preserve_multiplicity: false,
+        ..old.clone()
+    };
+    let e = preserve_sort(&old, &attempt).unwrap_err();
+    assert_eq!(e.disposition, Disposition::Stop);
+    assert!(e.detail.contains("empty output"));
+    assert!(!old.holds(&[1, 2, 2], &[1, 2]));
+}
+
+#[test]
+fn a03_integer_conflict_preserves_history_before_profile_selection() {
+    let f = Fixture::new("Require integer x > 7 and x <= 7.");
+    let before = f.frozen.raw().to_vec();
+    let e = screen(&f.run, &f.frozen, &[]).unwrap_err();
+    assert_eq!(e.disposition, Disposition::Stop);
+    assert!(e.detail.contains("x > 7") && e.detail.contains("x <= 7"));
+    assert_eq!(f.frozen.raw(), before);
+    assert!(f.run.binding("contract").is_err());
+}
+
+#[test]
+fn a40_relaxed_proposals_and_version_edits_fail() {
+    let f = Fixture::new(TEXT);
+    f.ordinary();
+    let ok = f.decide().unwrap();
+    let old = ok.contract().raw_bytes().to_vec();
+    let mut new = trame_wire::parse_attachment(&old).unwrap();
+    new["maxTicks"] = json!(17);
+    new["revision"] = json!(2);
+    let revised = parse_record(Kind::Contract, &serde_json::to_vec(&new).unwrap()).unwrap();
+    assert_eq!(
+        ok.check_replacement(&revised).unwrap_err().disposition,
+        Disposition::Stop
+    );
+    assert_eq!(ok.contract().raw_bytes(), old);
+    let joint = Fixture::new(TEXT);
+    joint.responses(
+        joint.answer(Actor::Author, json!(["k", 0, "k"]), 17),
+        joint.answer(Actor::Critic, json!(["k", 0, "k"]), 17),
+    );
+    assert_eq!(blocked(&joint).code, "intent.deadline");
+    assert!(joint.run.binding("contract").is_err());
+}
+
+#[test]
+fn a69_context_leak_discards_both_even_after_new_job_identity() {
+    let mut f = Fixture::new(TEXT);
+    f.ordinary();
+    f.report.isolation.author_read_critic = true;
+    let err = blocked(&f);
+    assert_eq!(err.code, "intent.isolation");
+    assert_eq!(err.disposition, Disposition::Reject);
+    f.report.isolation.author_read_critic = false;
+    f.report.isolation.author.session = "new-job".into();
+    assert!(f.authority.message(&f.run, &f.frozen, &f.report).is_err());
+    assert!(f.frozen.translator(Role::Critic).is_err());
+    assert!(f.run.binding("contract").is_err());
+    assert_eq!(Stop::load(&f.run).unwrap().status(), Disposition::Reject);
+}
+
+#[test]
+fn identity_forgery_missing_both_seals_and_changed_prompt_block() {
+    let mut f = Fixture::new(TEXT);
+    f.respond(
+        Actor::Author,
+        f.answer(Actor::Author, json!(["k", 0, "k"]), 16),
+        false,
+    );
+    assert!(f.authority.message(&f.run, &f.frozen, &f.report).is_err());
+    f.respond(
+        Actor::Critic,
+        f.answer(Actor::Critic, json!(["k", 0, "k"]), 16),
+        true,
+    );
+    let signature = f.signature();
+    f.report.isolation.author.actor = "forged".into();
+    let e = f
+        .authority
+        .decide(&f.run, &f.frozen, None, &f.report, &signature)
+        .err()
+        .unwrap();
+    assert_eq!(e.code, "alignment.signature");
+    assert_eq!(blocked(&f).code, "alignment.prompt");
+    assert!(f.run.binding("contract").is_err());
+}
+
+#[test]
+fn earliest_end_boundary_disagreement_is_not_an_impossibility() {
+    let f = Fixture::new(TEXT);
+    f.responses(
+        f.answer(Actor::Author, json!(["k", 0, "k"]), 16),
+        f.answer(
+            Actor::Critic,
+            json!(["k", 0, ["if", ["lt", "k", 65535], "k", 0]]),
+            16,
+        ),
+    );
+    let err = blocked(&f);
+    assert_eq!(err.disposition, Disposition::Reject);
+    assert_eq!(err.input, Some(65535));
+    assert_eq!(err.code, "alignment.result");
+    assert!(f.run.binding("contract").is_err());
+}
+
+#[test]
+fn two_matching_unlinked_terms_leave_meaning_unresolved() {
+    let f = Fixture::new(TEXT);
+    let mut a = f.answer(Actor::Author, json!(["k", 0, "k"]), 16);
+    let mut b = f.answer(Actor::Critic, json!(["k", 0, "k"]), 16);
+    a["clauses"][0]["clauses"][0]["claims"] = json!(["domain", "ticks"]);
+    b["clauses"][0]["clauses"][0]["claims"] = json!(["/input", "/maxTicks"]);
+    f.responses(a, b);
+    let err = blocked(&f);
+    assert_eq!(err.disposition, Disposition::Unresolved);
+    assert_eq!(err.code, "intent.grounding");
+}
+
+#[test]
+fn failure_diagnostics_and_independently_reviewed_ambiguity_survive() {
+    let mut f = Fixture::new(TEXT);
+    let mut a = f.answer(Actor::Author, json!(["k", 0, "k"]), 16);
+    a["state"] = json!("failure");
+    a["contract"] = json!(null);
+    a["clauses"] = json!([]);
+    a["diagnostics"] =
+        json!([{"code":"author.issue","detail":"Need evidence.","witness":null,"input":null}]);
+    let b = json!({"format":"trame.critic-response/1","state":"unsupported","contract":null,"clauses":[],
+        "challenges":[],"diagnostics":[{"code":"critic.issue","detail":"Need independent support.","witness":null,"input":null}]});
+    f.responses(a, b);
+    let err = blocked(&f);
+    assert_eq!(err.disposition, Disposition::Unresolved);
+    assert_eq!(err.diagnostics.len(), 2);
+    f.report.decision = Decision::Question {
+        words: "return".into(),
+        question: "Which order?".into(),
+        alternatives: ["first".into(), "second".into()],
+        example: "Distinct outcomes at 1.".into(),
+    };
+    let err = blocked(&f);
+    assert_eq!(err.disposition, Disposition::AskHuman);
+    assert_eq!(err.diagnostics.len(), 2);
+    assert_eq!(Stop::load(&f.run).unwrap().status(), Disposition::AskHuman);
+}
+
+#[test]
+fn valid_signature_does_not_override_open_assumptions_or_unavailable_supervision() {
+    let mut f = Fixture::new(TEXT);
+    f.ordinary();
+    f.report.isolation.supervision_complete = false;
+    assert_eq!(blocked(&f).disposition, Disposition::Unresolved);
+    f.report.isolation.supervision_complete = true;
+    f.report.decision = Decision::Grounded {
+        rationale: "Scoped".into(),
+        assumptions: vec!["Exclude k=65535.".into()],
+    };
+    assert_eq!(blocked(&f).code, "intent.assumptions");
+    assert!(f.run.binding("alignment").is_err());
+}
+
+#[test]
+fn a_missing_critic_constraint_is_not_author_agreement() {
+    let f = Fixture::new(TEXT);
+    f.responses(
+        f.answer(Actor::Author, json!(["k", 0, "k"]), 16),
+        f.answer(Actor::Critic, json!(["k", 0, "k"]), 17),
+    );
+    let err = blocked(&f);
+    assert_eq!(err.disposition, Disposition::Reject);
+    assert_eq!(err.code, "alignment.constraints");
+}

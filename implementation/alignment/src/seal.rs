@@ -134,6 +134,8 @@ struct Statement<'a> {
     format: &'static str,
     service: &'a str,
     run: &'a str,
+    destination: &'a str,
+    trial: bool,
     epoch: u32,
     checker: &'a str,
     policy: &'a Artifact,
@@ -188,6 +190,20 @@ impl Authority {
             ));
         }
         self.semantics.verify(snap.get("semantics")?)?;
+        // Check the coordinator's own sealed bindings. A capability from a
+        // different vault with the same run label cannot supply a missing
+        // draft, overwrite a slot there or conceal a different reply.
+        for r in snap.references() {
+            if run.binding(&r.name)? != *r
+                || run.producer(r)? != snap.producer(&r.name)?
+                || run.read_verified(r)? != snap.get(&r.name)?
+            {
+                return Err(Issue::reject(
+                    "alignment.snapshot",
+                    "Different sealed role inputs.",
+                ));
+            }
+        }
         let inputs = snap
             .references()
             .map(|r| Artifact {
@@ -205,6 +221,8 @@ impl Authority {
             format: "trame.meaning-attestation/1",
             service: &self.service,
             run: run.id(),
+            destination: run.destination(),
+            trial: run.mode() == trame_platform::Mode::Trial,
             epoch: run.epoch(),
             checker: self.checker.digest(),
             policy: &self.policy,
@@ -334,8 +352,7 @@ impl Authority {
         signature: &[u8],
     ) -> Result<Agreement> {
         screen(run, frozen, &[])?;
-        let grant = frozen.alignment()?;
-        let snap = grant.snapshot()?;
+        let snap = frozen.alignment()?.snapshot()?;
         let message = self.statement(run, frozen, report, &snap)?;
         UnparsedPublicKey::new(&ED25519, self.public)
             .verify(&message, signature)
@@ -431,7 +448,8 @@ impl Authority {
             "review":review.artifact("review")?
         }))?;
         trame_wire::parse_attachment(&bundle)?;
-        frozen.ensure_open()?;
+        verify_run(run, frozen)?;
+        let grant = run.workspace(Role::Alignment, &[], &["contract", "review", "alignment"])?;
         store(run, &grant, "contract", raw_a)?;
         store(run, &grant, "review", review.raw_bytes())?;
         let alignment = store(run, &grant, "alignment", &bundle)?;

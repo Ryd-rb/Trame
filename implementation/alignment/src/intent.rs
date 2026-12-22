@@ -140,7 +140,13 @@ fn numeral(s: &str) -> Option<i64> {
 /// for isolated comparison fragments. No successor arithmetic is needed.
 pub fn interval_intent(text: &str) -> Control {
     fn parse(text: &str) -> Option<Control> {
-        let s = sentence(text);
+        let original = text
+            .trim()
+            .trim_end_matches('.')
+            .split_whitespace()
+            .collect::<Vec<_>>()
+            .join(" ");
+        let s = original.to_ascii_lowercase();
         if !s.is_ascii() {
             return None;
         }
@@ -152,8 +158,9 @@ pub fn interval_intent(text: &str) -> Control {
             .strip_prefix("integer ")
             .or_else(|| s.strip_prefix("the integer "))
             .unwrap_or(s);
-        let (var, rest) = s.split_once(' ')?;
-        if var.is_empty() || !var.bytes().all(|b| b.is_ascii_lowercase()) {
+        let (identifier, rest) = s.split_once(' ')?;
+        let var = &original[original.len() - s.len()..][..identifier.len()];
+        if var.is_empty() || !var.bytes().all(|b| b.is_ascii_alphabetic()) {
             return None;
         }
         let rest = [
@@ -167,7 +174,14 @@ pub fn interval_intent(text: &str) -> Control {
         .find_map(|p| rest.strip_prefix(p))
         .unwrap_or(rest);
         let (first, second) = rest.split_once(" and ")?;
-        let second = second.strip_prefix(&format!("{var} ")).unwrap_or(second);
+        let second = if let Some(after) = second.strip_prefix(&format!("{identifier} ")) {
+            if !original[original.len() - second.len()..].starts_with(&format!("{var} ")) {
+                return None;
+            }
+            after
+        } else {
+            second
+        };
         let lower = |s: &str| {
             numeral(
                 s.strip_prefix("greater than ")
@@ -307,6 +321,8 @@ mod tests {
         for text in [
             "x > 5 and x <= 6",
             "x > 7 and y <= 7",
+            "X > 7 and x <= 7",
+            "Require integer x > 7 and X <= 7.",
             "x > 7 or x <= 7",
             "if x > 7 and x <= 7",
             "not x > 7 and x <= 7",
