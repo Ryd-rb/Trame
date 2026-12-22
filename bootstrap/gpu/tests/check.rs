@@ -39,6 +39,151 @@ fn multi_entry_module_passes_independent_instruction_validation() {
     validate(&module.bytes());
 }
 
+#[test]
+fn valid_but_different_operations_do_not_establish_translation() {
+    use spirv::Op;
+    use trame_gpu::audit::{check_module, translation};
+    let m = compile(SOURCE.as_bytes()).unwrap();
+    let inventory = translation(SOURCE.as_bytes(), &m.words).unwrap();
+    assert_eq!(
+        (
+            inventory.entries,
+            inventory.functions,
+            inventory.decisions,
+            inventory.merges
+        ),
+        (2, 3, 2, 1)
+    );
+    let mut at = 5;
+    let mut offsets = Vec::new();
+    while at < m.words.len() {
+        offsets.push((Op::from_u32(m.words[at] & 65535).unwrap(), at));
+        at += (m.words[at] >> 16) as usize;
+    }
+    let first = |op| offsets.iter().find(|(code, _)| *code == op).unwrap().1;
+    let reject = |words: Vec<u32>| {
+        assert_ne!(words, m.words);
+        let bytes = words
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect::<Vec<_>>();
+        validate(&bytes);
+        check_module(&words, &m.bindings, &m.entries).unwrap();
+        assert!(translation(SOURCE.as_bytes(), &words).is_err());
+    };
+    let mut add = m.words.clone();
+    let sub = first(Op::FSub);
+    add[sub] = (add[sub] & 0xffff0000) | Op::FAdd as u32;
+    reject(add);
+    let mut swapped = m.words.clone();
+    swapped.swap(sub + 3, sub + 4);
+    reject(swapped);
+    let mut branch = m.words.clone();
+    let site = first(Op::BranchConditional);
+    branch.swap(site + 2, site + 3);
+    reject(branch);
+    let mut varying = m.words.clone();
+    let store = first(Op::Store);
+    let index = offsets
+        .iter()
+        .filter(|(op, p)| *op == Op::Load && *p < store)
+        .nth_back(1)
+        .unwrap()
+        .1;
+    varying[store + 2] = m.words[index + 2];
+    reject(varying);
+    let mut component = m.words.clone();
+    let vector = first(Op::VectorShuffle);
+    component.swap(vector + 5, vector + 6);
+    reject(component);
+    let mut constant = m.words.clone();
+    let half = offsets
+        .iter()
+        .find(|(op, i)| *op == Op::Constant && m.words[*i + 3] == 0.5f32.to_bits())
+        .unwrap()
+        .1;
+    constant[half + 3] = 0.625f32.to_bits();
+    reject(constant);
+    let mut call = m.words.clone();
+    let vertex_call = offsets
+        .iter()
+        .find(|(op, i)| *op == Op::FunctionCall && *i > store)
+        .unwrap()
+        .1;
+    call.swap(vertex_call + 4, vertex_call + 5);
+    reject(call);
+}
+
+#[test]
+fn phi_edges_and_same_set_descriptor_substitution_are_checked() {
+    use spirv::Op;
+    use trame_gpu::audit::{check_module, translation};
+    let code=SOURCE.replace("[image b]", "[image b] [image c]")
+      .replace("[let p [eval position instance]]","[let earlier [f2 f1]] [let q position] [if [ne instance 0] [[set q earlier]] [[set q position]]] [let p [eval q instance]]")
+      .replace("[let t [sample b p f0]]","[let t [add [sample b p f0] [sample c position f1]]]");
+    let m = compile(code.as_bytes()).unwrap();
+    validate(&m.bytes());
+    let with_change = |old: &str, new: &str| {
+        let other = code.replace(old, new);
+        assert_ne!(other, code);
+        let compiled = compile(other.as_bytes()).unwrap();
+        validate(&compiled.bytes());
+        check_module(&compiled.words, &m.bindings, &m.entries).unwrap();
+        assert!(translation(code.as_bytes(), &compiled.words).is_err());
+        assert!(translation(other.as_bytes(), &m.words).is_err());
+    };
+    with_change(
+        "[sample b p f0] [sample c position f1]",
+        "[sample c p f0] [sample b position f1]",
+    );
+    with_change("[get a i]", "[get a 0]");
+    with_change("[sample b p f0]", "[sample b p f1]");
+    with_change("[eval q instance]", "[eval position instance]");
+    with_change("[for j 0 3", "[for j 0 4");
+    with_change("[gt p.y f0]", "[gt p.x f0]");
+    with_change("[set q position]", "[set q [f2 f0]]");
+    let mut at = 5;
+    let mut items = Vec::new();
+    while at < m.words.len() {
+        if m.words[at] as u16 == Op::Phi as u16 {
+            items.push(at)
+        }
+        at += (m.words[at] >> 16) as usize;
+    }
+    let join = *items.last().unwrap();
+    let mut swapped = m.words.clone();
+    // Both definitions dominate this branch, so the reversed incoming
+    // values still form valid SSA and preserve storage safety.
+    swapped.swap(join + 3, join + 5);
+    validate(
+        &swapped
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect::<Vec<_>>(),
+    );
+    check_module(&swapped, &m.bindings, &m.entries).unwrap();
+    assert!(translation(code.as_bytes(), &swapped).is_err());
+}
+
+#[test]
+fn incomplete_translation_cannot_pass() {
+    use trame_gpu::audit::translation;
+    let m = compile(SOURCE.as_bytes()).unwrap();
+    for n in 0..m.words.len() {
+        assert!(
+            translation(SOURCE.as_bytes(), &m.words[..n]).is_err(),
+            "accepted {n} words"
+        );
+    }
+    assert!(
+        translation(
+            SOURCE.replace("[fragment use_word]", "").as_bytes(),
+            &m.words
+        )
+        .is_err()
+    );
+}
+
 fn validate(bytes: &[u8]) {
     let mut child = Command::new("spirv-val")
         .args(["--target-env", "vulkan1.2", "-"])

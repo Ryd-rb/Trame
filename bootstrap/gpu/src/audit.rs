@@ -7,6 +7,8 @@ use crate::{Binding, Entry, Resource, Stage};
 use spirv::{Decoration as D, GLOp, Op, StorageClass as Class};
 use std::collections::{BTreeMap as Map, BTreeSet as Set};
 mod stages;
+mod translation;
+pub use translation::{Correspondence, translation};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Report {

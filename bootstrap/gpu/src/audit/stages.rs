@@ -3,7 +3,7 @@
 //! both branch arms, including paths not taken by the development probes.
 use super::*;
 
-fn entry_name(words: &[u32]) -> Result<(String, &[u32])> {
+pub(super) fn entry_name(words: &[u32]) -> Result<(String, &[u32])> {
     let mut name = Vec::new();
     for (i, w) in words.iter().enumerate() {
         let bytes = w.to_le_bytes();

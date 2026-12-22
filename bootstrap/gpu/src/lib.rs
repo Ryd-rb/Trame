@@ -248,6 +248,7 @@ pub fn compile(source: &[u8]) -> Result<Module> {
     }
     let words = p.bin.finish();
     audit::check_module(&words, &bindings, &entries)?;
+    audit::translation(source, &words).map_err(|e| format!("shader translation: {e}"))?;
     Ok(Module {
         name: name(&record["name"])?.into(),
         words,

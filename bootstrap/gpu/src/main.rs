@@ -15,6 +15,10 @@ fn main() -> Result<(), String> {
         })
         .map_err(|e| e.to_string())?;
     let module = trame_gpu::compile(&source)?;
+    eprintln!(
+        "checked translation: {:?}",
+        trame_gpu::audit::translation(&source, &module.words)?
+    );
     let resources = module
         .bindings
         .iter()
