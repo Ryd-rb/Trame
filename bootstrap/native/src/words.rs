@@ -10,7 +10,7 @@ impl Region<'_> {
         let end = self.bytes().len() / 8 * 8;
         end != 0
             && self.alignment >= 8
-            && self.initialized.is_none()
+            && matches!(self.storage, Storage::Immutable(_) | Storage::Exclusive(_))
             && self.read.start == 0
             && self.read.end >= end
             && (matches!(self.storage, Storage::Immutable(_))

@@ -62,7 +62,7 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
             let Ok(region) = self.region(p) else {
                 return false;
             };
-            if !matches!(&region.storage, Storage::Exclusive(_)) || region.initialized.is_some() {
+            if !matches!(&region.storage, Storage::Exclusive(_)) {
                 return false;
             }
             let Some(start) = p.offset.checked_add(low_byte) else {
