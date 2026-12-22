@@ -1,0 +1,80 @@
+{
+  "task": "critic",
+  "reviewer": "sol-ccr-review",
+  "submission": 139,
+  "tree": "640b7108c2825c1d0bcd5f4995ffff13c9f95c2487791d54d4b2a7d8539e9af6",
+  "decision": "reject",
+  "summary": "Independent development review reproduced all 12 submitted tests in debug and release, formatting and strict all-target Clippy. Four additional behavioral probes passed, and a fifth positively reproduced a blocking development-prompt leak: the support module embeds the entire frozen UM16 chapter, including the public worked solution and obsolete JSON source instructions, into prompt.semantics. Correct that payload and resubmit; no blind-trial, live-model or release authority is claimed.",
+  "scope": "Trame 1.5 compact transport 1 successor, original critic semantic obligations and component portions of A01/A03/A27/A40/A69. No author, formalizer-demo, private inputs or other worker artifacts inspected. Review changes are limited to this report and the isolated review copy; no implementation, Git, ledger or coordinator changes and no cleanup.",
+  "review_copy": ".trame-build/review-critic-139-sol-ccr-review",
+  "environment": {
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
+    "CARGO_BUILD_JOBS": "3",
+    "shell": "PowerShell",
+    "target_dir": "build inside isolated copy"
+  },
+  "identities": {
+    "compact_decision_sha256": "4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf",
+    "jobs": "2615225c3a5b04d96c036353b81a1e43dfeb98015e5694cd0e7175e42a0faaa8",
+    "intake": "f08da669e1563b03c56a20919d6505cc5249461f40d540ec9b8edad6896f8dfe",
+    "platform": "1b77405458959bf1221d2be89b8e8e3d81d8d561e6a5d2e289fbfb875dd5051b",
+    "wire": "646a6a887a908abb20c50765204f39af0e431f710e5c03f49ceae4b6d731289c",
+    "data": "411dc5f0415ff4c3450d87bf61098d183c8941ecc2523d1c83d909f8ee489e69",
+    "reviewer_probes_sha256": "435519e22a8f7298fed43558ae43756270908262a17e344b523fb2013e8ae131"
+  },
+  "checks": [
+    {
+      "command": "node session.mjs brief critic; node tools/review-copy.mjs critic sol-ccr-review",
+      "result": "Exit 0. Submission 139 and tree matched. Copy tool validated submitted critic, accepted prerequisites and declared shared dependencies, without copying author or formalizer-demo. Copied critic tree independently rehashed after all checks and still equals submission tree."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo test --locked --offline --manifest-path implementation/critic/Cargo.toml --target-dir build",
+      "result": "Exit 0 in isolated copy: 12 integration tests passed; 0 unit/doc tests. Includes exact raw attempts, closed diagnostics, UTF-8 accounting, historical questions, role denial probes, all-domain ordered-output/comparison/tick mutations, mathematical arithmetic, nested dead arms and strict compact-only parsing."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo test --release --locked --offline --manifest-path implementation/critic/Cargo.toml --target-dir build",
+      "result": "Exit 0 in isolated copy: same 12 integration tests passed; 0 unit/doc tests."
+    },
+    {
+      "command": "cargo fmt --check --manifest-path implementation/critic/Cargo.toml",
+      "result": "Exit 0, repeated separately with explicit fmt_exit=0."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo clippy --locked --offline --all-targets --manifest-path implementation/critic/Cargo.toml --target-dir build -- -D warnings",
+      "result": "Exit 0 in isolated copy, strict all-target checks passed."
+    },
+    {
+      "command": "$probeArgs = @('--edition=2024','--test','reviewer-probes.rs','-L','dependency=build/debug/deps','-o','build/reviewer-probes.exe'); foreach ($crateName in @('trame_critic','trame_wire','trame_jobs','trame_platform','tempfile')) { $rlibFile = Get-ChildItem -LiteralPath build/debug/deps -Filter \"lib$crateName-*.rlib\" | Select-Object -First 1; $probeArgs += @('--extern',\"$crateName=$($rlibFile.FullName)\") }; rustc @probeArgs; if ($LASTEXITCODE -eq 0) { & build/reviewer-probes.exe --nocapture }",
+      "result": "Exit 0: 5 reviewer probes passed. Independent exhaustive nested expression check and every omitted route rejected; legal negative unselected term remains total but dead-arm purpose unresolved. Simultaneous diagnostics survive framing, forged diagnostic witness and ill-typed input rejected. Altered input digest/count, author role and altered clause reference rejected. Nested witness rejects source headers, missing fields, wrong arity/types, complete legacy JSON and suffix records; alternate compact spelling accepted. Final probe positively confirms public-solution table and historical JSON-source instructions in emitted semantics. Standalone harness emitted only an unused Development.run warning; submitted all-target Clippy remains clean."
+    },
+    {
+      "command": "Manual review of implementation/critic/{src/lib.rs,src/expectation.rs,src/controls.rs,examples/port.rs,examples/support/mod.rs,tests/critic.rs,INTERFACE.md,Cargo.toml,Cargo.lock,evidence.json}, jobs sealed-context/reply interfaces and assigned normative chapters",
+      "result": "Confirmed shared compact-only live codecs and embedded witness strings, no serde_json dependency/fallback; contract evaluation independently uses BigInt and selected arms; ordered output/domain/effect/profile grammar and exact bound preserved. SealedContext verifies exact bytes, references and grants. Provider budgets, signed intake, durable pre-unblinding commitment and OS isolation are explicitly external obligations. Found R139-1 below."
+    }
+  ],
+  "findings": [
+    {
+      "id": "R139-1",
+      "severity": "blocking",
+      "path": "implementation/critic/examples/support/mod.rs:53",
+      "related": "implementation/critic/src/lib.rs:183",
+      "description": "The development helper sets semantics to include_bytes!(../../../../design/spec/02-um16.md). prompt_bytes copies that complete chapter into its emitted semantics string. The chapter contains the public worked solution table and obsolete JSON source-tuple instructions. This contradicts the prompt's claim that public solutions are unavailable, exposes solution material to any model exercise using the advertised example, and supplies conflicting live-format instructions despite the compact override. No model invocation through this example was performed in this review.",
+      "reproduction": "Run reviewer-probes.rs test reproduce_development_prompt_semantics_leak. It constructs an unrelated synthetic development objective and asserts the resulting prompt.semantics contains the First shared test heading, concrete PC/bytes/effect solution-table header and historical JSON source-array instruction. All three are present.",
+      "required_change": "Replace the helper's full-chapter payload with a pinned compact-current UM16 semantic instruction artifact that preserves the full applicable machine/contract guarantees and excludes public solutions. Review and exercise that exact prompt; retain prior attempts as development history and obtain a fresh submission/review. Do not edit the frozen chapter."
+    }
+  ],
+  "limitations": [
+    "This is shared-workspace independent development review, not a blind review, hidden evaluation, authenticated intake exercise or live-model execution.",
+    "Actual provider identity, resource enforcement, filesystem/process isolation, signed history authenticity, durable attempt retention and pre-unblinding commitment remain trusted supervisor/intake/coordinator obligations. API denial probes alone do not prove OS/provider isolation.",
+    "Clause checks establish full byte-span coverage and resolved pointers, not natural-language semantic faithfulness. Model conflict is an untrusted proposal and still needs independent validation. A01/A03/A40 close at alignment; A27/A69 close at trial.",
+    "No physical measurements, release replay, external publishing, UI or image tests were performed. No runtime edits were made.",
+    "Review probe source and build outputs are retained within the sole isolated root; no cleanup authorized or performed. Two attempted reads of nonexistent context.rs/review-copy.mjs paths in the copy produced no data; the correct jobs/sealed.rs and root review-copy helper were then inspected."
+  ],
+  "retain": [
+    ".trame-build/review-critic-139-sol-ccr-review/reviewer-probes.rs",
+    ".trame-build/review-critic-139-sol-ccr-review/build",
+    "progress/reviews/critic-139.json"
+  ],
+  "next": "Lead preserves this rejected report and isolates the correction to the critic development semantics payload, then reopens/resubmits through the normal owner/coordinator path. A fresh exact-byte review is required."
+}

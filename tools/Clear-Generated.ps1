@@ -39,6 +39,7 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'profile' = @('implementation/profile', 'evidence.json')
     'checker-data' = @('implementation/checker-data', 'evidence.json')
     'data' = @('implementation/data', 'evidence.json')
     'transfers-01' = @('progress/provisional/tasks/transfers-01', 'checkpoint-0001.json')
@@ -153,6 +154,8 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             $reviewExtras = @()
             $probes = @()
             $extraReviewFiles = @{
+                'review-critic-139-sol-ccr-review' = @('reviewer-probes.rs')
+                'review-author-137-sol-ca-review' = @('independent-probes.cjs')
                 'review-wire-110-sol-cw-review' = @('review-equivalence.mjs','review-equivalence.py','implementation/wire/tests/review_extra.rs')
                 'review-intake-125-sol-int-review2' = @('implementation/intake/tests/independent_review.rs')
                 'review-inventory-131-sol-inv-review3' = @('identity-results.json','probe-results.json')
@@ -290,6 +293,17 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             }
             if ($id -ceq 'direct-01') { $expected += 'adapter-tests' }
             if ($build -eq $target -and $id -ceq 'exchange') { $expected += @('checker','runs') }
+            if ($name -ceq 'review-critic-139-sol-ccr-review' -and $build -eq $target) {
+                # Regenerable standalone probe from the retained and byte-checked source.
+                $outputs = @{
+                    'reviewer-probes.exe' = '80FDFE10A3C57AA4C14DB1DA5F3683D6FD45AE8E400C71E0F68D304DA822390D'
+                    'reviewer-probes.pdb' = '61E5C6E8BF4BC7906E2B516F4F8BEAD46D7022EF4467725C7EB0F1FAC2C20187'
+                }
+                foreach ($leaf in $outputs.Keys) {
+                    if ((Get-FileHash -LiteralPath (Join-Path $build $leaf)).Hash -cne $outputs[$leaf]) { throw "Unknown probe output $leaf" }
+                    $expected += $leaf
+                }
+            }
             Assert-TrameChildren $build $expected
             $marker = Get-Content -LiteralPath (Join-Path $build 'CACHEDIR.TAG') -TotalCount 1
             if ($marker -cne 'Signature: 8a477f597d28d172789f06886806bc55') { throw "Missing Cargo tag $build" }
