@@ -100,12 +100,14 @@ impl<'a> Region<'a> {
         self.write = write;
         Ok(self)
     }
+    #[inline(always)]
     pub fn bytes(&self) -> &[u8] {
         match &self.storage {
             Storage::Immutable(b) => b,
             Storage::Exclusive(b) => b,
         }
     }
+    #[inline(always)]
     fn check<const N: usize>(
         &self,
         offset: u64,
@@ -168,6 +170,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     pub fn trace(&self) -> &[Site] {
         &self.trace
     }
+    #[inline(always)]
     fn tick(&mut self, function: &'static str, site: &'static str) -> Result<(), Fault> {
         if self.ticks >= self.limit {
             return Err(Fault::Limit);
@@ -192,6 +195,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         self.observe(Observed::Branch(choice));
         choice
     }
+    #[inline(always)]
     fn region(&self, p: Ptr) -> Result<&Region<'b>, Fault> {
         if p.run != self.run {
             return Err(Fault::Identity);
@@ -204,6 +208,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         }
         Ok(p.offset)
     }
+    #[inline(always)]
     pub fn off(&self, p: Ptr, delta: i128) -> Result<Ptr, Fault> {
         let n = i128::from(p.offset)
             .checked_add(delta)
@@ -214,6 +219,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         }
         Ok(Ptr { offset, ..p })
     }
+    #[inline(always)]
     fn read<const N: usize>(&mut self, p: Ptr) -> Result<[u8; N], Fault> {
         let region = self.region(p)?;
         let range = region.check::<N>(p.offset, &region.read)?;
@@ -232,6 +238,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         }
         Ok(bytes)
     }
+    #[inline(always)]
     fn write<const N: usize>(&mut self, p: Ptr, bytes: [u8; N]) -> Result<(), Fault> {
         if p.run != self.run {
             return Err(Fault::Identity);

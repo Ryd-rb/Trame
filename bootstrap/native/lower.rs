@@ -137,6 +137,11 @@ fn edge(f: &Function, e: &Edge) -> String {
 fn function(out: &mut String, f: &Function) {
     let params = &f.blocks[0].params;
     let results = tuple(f.outputs.iter().map(ty));
+    // Expose the common slot -> checked read/write chain to the optimizer.
+    // In particular retain the guest's tick, fault and access sites in order.
+    if f.blocks.len() == 1 && f.blocks[0].steps.len() <= 5 {
+        out.push_str("#[inline(always)]\n");
+    }
     write!(
         out,
         "pub fn {}<const TRACE:bool>(ctx:&mut Machine<'_, '_, TRACE>",
