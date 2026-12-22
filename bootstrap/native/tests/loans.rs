@@ -357,7 +357,8 @@ fn circular_scan_keeps_the_first_hit_and_each_cutoff() {
         (7, 7, 0, 224),
         (7, u64::MAX, 0, 224),
         (7, 0, 8, 224),
-        (0, 0, 0, 0),
+        // Empty logical table, with a valid nonempty host allocation.
+        (0, 0, 0, 8),
     ] {
         for gap_at in [None, Some(0), Some(2), Some(6)] {
             data.fill(1);

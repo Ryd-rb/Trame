@@ -112,6 +112,22 @@ fn position_tests(out: &mut output::Output) {
             "update".into(),
             Contract {
                 inputs: vec![Type::Ptr, u.clone(), u.clone(), u.clone()],
+                outputs: vec![u.clone()],
+                ..Contract::default()
+            },
+        ),
+        (
+            "locate".into(),
+            Contract {
+                inputs: vec![Type::Ptr],
+                outputs: vec![u.clone()],
+                ..Contract::default()
+            },
+        ),
+        (
+            "traverse".into(),
+            Contract {
+                inputs: vec![Type::Ptr, u.clone()],
                 outputs: vec![u],
                 ..Contract::default()
             },

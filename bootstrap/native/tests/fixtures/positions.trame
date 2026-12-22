@@ -25,4 +25,24 @@
       [sum [[z u64]] [add] [y offset]]
     ] [done ret [z]]]
   ]]
+  [fn location [ptr] [u64] locate [
+    [start [[p ptr]] [
+      [where [[index u64]] [pos] [p]]
+    ] [done ret [index]]]
+  ]]
+  [fn walk [ptr u64] [u64] traverse [
+    [start [[p ptr] [n u64]] [] [enter go [loop [p n]]]]
+    [loop [[p ptr] [n u64]] [
+      [finish [[empty bool]] [eq] [n [u64 '0']]]
+    ] [choose if empty [end [p]] [advance [p n]]]]
+    [advance [[p ptr] [n u64]] [
+      [forward [[q ptr]] [off] [p [i128 '8']]]
+      [measure [[i u64]] [call location] [q]]
+      [save [] [store u64] [q i]]
+      [decrement [[left u64]] [sub] [n [u64 '1']]]
+    ] [back go [loop [q left]]]]
+    [end [[p ptr]] [
+      [final [[position u64]] [call location] [p]]
+    ] [done ret [position]]]
+  ]]
 ])

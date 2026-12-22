@@ -38,3 +38,32 @@ fn joined_pointers_and_faults_after_stores_preserve_the_completed_prefix() {
         }
     }
 }
+
+#[test]
+fn shifted_offsets_survive_backedges_and_repeated_calls() {
+    fn walk<const TRACE: bool>(count: u64, limit: u64) -> (Result<(u64,), Fault>, u64, [u8; 40]) {
+        let mut bytes = [0; 40];
+        let mut regions = [Region::owned(&mut bytes, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        let answer = positions::v_walk(&mut m, p, count);
+        (answer, m.ticks(), bytes)
+    }
+    for count in (0..=5).chain([u64::MAX]) {
+        let expected = walk::<true>(count, u64::MAX);
+        assert_eq!(
+            expected.0,
+            if count < 5 {
+                Ok((count * 8,))
+            } else {
+                Err(Fault::Access)
+            }
+        );
+        for i in 1..=count.min(4) as usize {
+            assert_eq!(expected.2[i * 8..i * 8 + 8], ((i * 8) as u64).to_le_bytes());
+        }
+        for limit in 0..=expected.1 + 1 {
+            assert_eq!(walk::<false>(count, limit), walk::<true>(count, limit));
+        }
+    }
+}
