@@ -16,6 +16,7 @@ enum Op {
     Clear,
     Place(u64),
     Push,
+    Front(u64),
     Tree,
     Split,
     Leaf(u64),
@@ -48,7 +49,7 @@ fn run<const TRACE: bool>(op: Op, grant: Grant, len: usize, fuel: u64) -> Snapsh
         Op::Split | Op::Find => &[0, 7, 42, 0, 0, 0, 0],
         Op::BadBit => &[1, 0, 0, 0, 0, 0, 64],
         Op::Cycle => &[1, 0, 0, 1, 1, 0, 0],
-        Op::Push => &[3, 5, 4, 8, 5, 9],
+        Op::Push | Op::Front(_) => &[3, 5, 4, 8, 5, 9],
         _ => &[1, 0, 11, 0, 1, 1, 22, 0, 1, 5, 33, 1],
     };
     for (out, x) in bytes.chunks_exact_mut(8).zip(initial) {
@@ -86,6 +87,7 @@ fn run<const TRACE: bool>(op: Op, grant: Grant, len: usize, fuel: u64) -> Snapsh
         Op::Place(i) => robin_map::v_place(&mut m, p, 4, i, 1, 77, 2, 1).map(|()| vec![]),
         Op::Push => monotone_queue::v_push(&mut m, p, 4, 3, 0, 3, 6, 6)
             .map(|(s, a, b, c, d, e)| vec![s.into(), a, b, c, d, e]),
+        Op::Front(i) => monotone_queue::v_front(&mut m, p, i).map(|(a, b)| vec![a, b]),
         Op::Tree => {
             red_black::v_insert(&mut m, p, 4, 2, 1, 1).map(|(s, a, b, c)| vec![s.into(), a, b, c])
         }
@@ -162,6 +164,10 @@ fn record_prefixes_match_scalar_including_nested_calls_and_partial_commits() {
         Place(0),
         Place(u64::MAX),
         Push,
+        Front(0),
+        Front(1),
+        Front(2),
+        Front(u64::MAX),
         Tree,
         Split,
         Leaf(0),
@@ -195,7 +201,10 @@ fn record_prefixes_match_scalar_including_nested_calls_and_partial_commits() {
             let expected = run::<true>(op, grant, len, 2048);
             assert_ne!(expected.0, Err(Fault::Limit));
             if matches!(grant, Whole) && len == 168 {
-                if matches!(op, Place(u64::MAX) | Leaf(0 | u64::MAX) | BadBit) {
+                if matches!(
+                    op,
+                    Place(u64::MAX) | Front(u64::MAX) | Leaf(0 | u64::MAX) | BadBit
+                ) {
                     assert_eq!(expected.0, Err(Fault::Integer));
                 } else {
                     assert!(expected.0.is_ok(), "{op:?} {expected:?}");
@@ -276,6 +285,7 @@ fn grant_classification_tracks_the_entire_typed_helper_closure() {
             .unwrap()
     };
     assert!(body("probe").contains("let v_p=0usize;"));
+    assert!(body("probe").contains("fuel.access_at(displacement,words.len(),3,2)"));
     assert!(!body("payload").contains("let v_q=0usize;"));
     assert!(body("payload").contains("first_chunk_mut::<4>"));
     // A shifted pointer returned to the next call site must invalidate

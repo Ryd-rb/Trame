@@ -3,7 +3,7 @@
 //! function from its first tick. Speculation cannot mutate caller state.
 use super::*;
 
-fn scalar(step: &Step) -> bool {
+pub(super) fn scalar(step: &Step) -> bool {
     if step.out.iter().any(|(_, t)| *t == Type::Ptr) {
         return false;
     }

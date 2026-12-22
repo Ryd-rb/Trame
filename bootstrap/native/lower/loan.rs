@@ -190,9 +190,13 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
             continue;
         }
         let f = m.function(id).unwrap();
-        for s in f.blocks.iter().flat_map(|b| &b.steps) {
-            if let Op::Call(callee) = &s.op {
-                pending.push(callee);
+        for b in &f.blocks {
+            for (i, s) in b.steps.iter().enumerate() {
+                if let Op::Call(callee) = &s.op
+                    && adjacent(m, &b.steps[i..]).is_none()
+                {
+                    pending.push(callee);
+                }
             }
         }
     }
@@ -269,6 +273,84 @@ pub(super) fn emit(out: &mut String, plan: &Plan, f: &Function, results: &str) {
         #[cold] #[inline(never)] fn ordinary_{id}<const TRACE:bool>(ctx:&mut Machine<'_, '_, TRACE>{signature})->Result<{results},Fault>{{").unwrap();
 }
 
+// Merge off and an immediate access. A small helper may compute a scalar
+// prefix and return exactly the address from its final off. Its call,
+// checked arithmetic and return remain distinct source instructions.
+struct Address<'a> {
+    offset: &'a Step,
+    helper: Option<(&'a Block, &'a [Step])>,
+}
+
+fn adjacent<'a>(m: &'a Module, tail: &'a [Step]) -> Option<Address<'a>> {
+    let [at, access, ..] = tail else { return None };
+    if !matches!(access.op, Op::Load(_) | Op::Store(_))
+        || access.args[0] != shift::result(at, &Type::Ptr)?
+    {
+        return None;
+    }
+    let (offset, helper) = if let Op::Call(id) = &at.op {
+        let [b] = &m.function(id).ok()?.blocks[..] else {
+            return None;
+        };
+        let (off, prefix) = b.steps.split_last()?;
+        let Term::Ret(ret) = &b.term else { return None };
+        if prefix.len() > 6
+            || !prefix.iter().all(reads::scalar)
+            || ret != &[shift::result(off, &Type::Ptr)?]
+        {
+            return None;
+        }
+        (off, Some((b, prefix)))
+    } else {
+        (at, None)
+    };
+    matches!(&offset.op, Op::Simple(op) if op=="off").then_some(Address { offset, helper })
+}
+
+impl Address<'_> {
+    fn emit(&self, out: &mut String, at: &Step, access: &Step, prior: &mut usize) {
+        let p = name(&at.out[0].0);
+        let mut before = *prior;
+        out.push_str("let displacement={\n");
+        if let Some((helper, prefix)) = self.helper {
+            let formals = tuple(helper.params.iter().map(|(n, _)| name(n)));
+            writeln!(out, "let {formals}={};", arguments(&at.args)).unwrap();
+            before += 1;
+            for s in prefix {
+                let lhs = tuple(s.out.iter().map(|(n, _)| name(n)));
+                writeln!(out, "let {lhs}={};", scalar_or_machine(s, Some(before))).unwrap();
+                before += 1;
+            }
+        }
+        let until_access = 1 + usize::from(self.helper.is_some());
+        writeln!(
+            out,
+            "loan::position({},{}) }};
+            let {p}=fuel.access_at(displacement,words.len(),{before},{until_access})?;",
+            value(&self.offset.args[0]),
+            value(&self.offset.args[1])
+        )
+        .unwrap();
+        *prior = before + until_access + 1;
+        if matches!(access.op, Op::Store(_)) {
+            writeln!(
+                out,
+                "fuel.pay({prior})?;words[{p}]={}.to_le_bytes();",
+                value(&access.args[1])
+            )
+            .unwrap();
+            *prior = 0;
+        } else {
+            writeln!(
+                out,
+                "let {}=u64::from_le_bytes(words[{p}]);",
+                name(&access.out[0].0)
+            )
+            .unwrap();
+        }
+    }
+}
+
 // Accumulate completed operations across forward edges and nested calls.
 // A failure debits only the earlier prefix. Count the call before entering
 // its callee. Check credit before each write, backedge and final return.
@@ -282,6 +364,13 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
         }
         if mode == Mode::Loan && !grouped && matches!(&b.term,Term::Ret(v) if v.is_empty()) {
             grouped = stores::fields(out, &b.steps[i..], prior).is_some();
+        }
+        if mode == Mode::Loan
+            && let Some(address) = adjacent(m, &b.steps[i..])
+        {
+            address.emit(out, s, &b.steps[i + 1], &mut prior);
+            done = i + 2;
+            continue;
         }
         if matches!(mode, Mode::Columns(_)) && s.out.is_empty() {
             done = i + stores::columns(out, m, &b.steps[i..], &mut prior);

@@ -55,6 +55,7 @@ impl Fuel {
     // On the common path a single slice check proves the entire slot
     // helper. Recover which instruction failed only when that check fails.
     #[cold]
+    #[inline(never)]
     pub(super) fn bad_slot(&mut self, prior: u64, index: u64, len: usize) -> Fault {
         if index > u64::MAX / 8 {
             self.fail(prior + 2, Fault::Integer)
@@ -69,11 +70,32 @@ impl Fuel {
     // A prior fuel stop always wins, even if a pure expression was evaluated
     // speculatively. No store can cross such a pending debit.
     #[cold]
+    #[inline(never)]
     pub(super) fn fail(&mut self, completed: u64, fault: Fault) -> Fault {
         if self.pay(completed).is_err() || (self.balance | self.reserve) == 0 {
             Fault::Limit
         } else {
             fault
+        }
+    }
+
+    // A strict in-bounds test proves both the offset and its immediately
+    // following access. Only the exact endpoint gets past off and any
+    // helper return before failing at the access. Negative offsets fail off.
+    #[inline(always)]
+    pub(super) fn access_at(
+        &mut self,
+        index: i128,
+        len: usize,
+        before: u64,
+        until_access: u64,
+    ) -> Result<usize, Fault> {
+        if (index as u128) < len as u128 {
+            Ok(index as usize)
+        } else if index == len as i128 {
+            Err(self.fail(before + until_access, Fault::Access))
+        } else {
+            Err(self.fail(before, Fault::Position))
         }
     }
 
@@ -129,6 +151,7 @@ impl Fuel {
     }
 
     #[cold]
+    #[inline(never)]
     fn settle_deficit(&mut self) -> Result<(), Fault> {
         let deficit = self.balance.wrapping_neg();
         let reserve = std::mem::take(&mut self.reserve);
@@ -251,12 +274,17 @@ impl Region<'_> {
 }
 
 #[inline(always)]
-pub(super) fn offset(words: &[[u8; 8]], base: usize, delta: i128) -> Result<usize, Fault> {
+pub(super) fn position(base: usize, delta: i128) -> i128 {
     // The generator proves divisibility for every offset in this closure.
     // Scaling first leaves room for any host index, even at i128::MIN.
-    // One-past is legal here. A later load or store checks the strict end.
     debug_assert_eq!(delta & 7, 0);
-    let next = base as i128 + (delta >> 3);
+    base as i128 + (delta >> 3)
+}
+
+#[inline(always)]
+pub(super) fn offset(words: &[[u8; 8]], base: usize, delta: i128) -> Result<usize, Fault> {
+    // One-past is legal here. A later load or store checks the strict end.
+    let next = position(base, delta);
     if next as u128 > words.len() as u128 {
         return Err(Fault::Position);
     }
@@ -279,6 +307,30 @@ mod tests {
             for delta in (-7..=7).map(|d| d * 8).chain([i128::MIN, i128::MAX - 7]) {
                 let expected = machine.off(ptr, delta).and_then(|p| machine.position(p));
                 assert_eq!(offset(words, i, delta).map(|j| (j as u64) << 3), expected);
+                for via in [1, 2] {
+                    for limit in 0..=7 {
+                        let mut fuel = Fuel::new(limit);
+                        let access = fuel.access_at(position(i, delta), words.len(), 3, via);
+                        let reached = expected.is_ok();
+                        let prefix = if reached { 3 + via } else { 3 };
+                        match expected {
+                            Ok(at) if at < bytes.len() as u64 => {
+                                assert_eq!(access, Ok((at / 8) as usize));
+                            }
+                            _ => {
+                                let fault = if limit <= prefix {
+                                    Fault::Limit
+                                } else if reached {
+                                    Fault::Access
+                                } else {
+                                    Fault::Position
+                                };
+                                assert_eq!(access, Err(fault));
+                                assert_eq!(fuel.balance, limit.saturating_sub(prefix));
+                            }
+                        }
+                    }
+                }
             }
         }
     }
