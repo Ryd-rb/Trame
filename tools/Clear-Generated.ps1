@@ -39,6 +39,7 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'stdlib-trees' = @('stdlib/trees', 'CHECKS.md')
     'stdlib-numbers' = @('stdlib/numbers', 'CHECKS.md')
     'stdlib-hash' = @('stdlib/hash', 'CHECKS.md')
     'native-bootstrap' = @('bootstrap/native', 'README.md')

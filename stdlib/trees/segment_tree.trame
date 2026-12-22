@@ -1,0 +1,113 @@
+!s1 (name segment_tree entry clear decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[b u64]] [mul] [i [u64 '8']]]
+      [s1 [[d i128]] [cast i128] [b]]
+      [s2 [[q ptr]] [off] [p d]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [[x u64]] [load u64] [q]]
+    ] [s2 ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [] [store u64] [q x]]
+    ] [s2 ret []]]
+  ]]
+  [fn shape [u64] [bool] shape_contract [
+    [entry [[n u64]] [
+      [s0 [[ok bool]] [le] [n [u64 '1152921504606846975']]]
+    ] [s1 ret [ok]]]
+  ]]
+  [fn clear [ptr u64] [u16 u64] clear_contract [
+    [entry [[p ptr] [n u64]] [
+      [s0 [[ok bool]] [call shape] [n]]
+    ] [s1 if ok [start [p n]] [bad []]]]
+    [start [[p ptr] [n u64]] [
+      [s2 [[end u64]] [mul] [n [u64 '2']]]
+    ] [s3 go [loop [p end [u64 '1']]]]]
+    [loop [[p ptr] [end u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i end]]
+    ] [s5 if more [put [p end i]] [done []]]]
+    [put [[p ptr] [end u64] [i u64]] [
+      [s6 [] [call write] [p i [u64 '0']]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 go [loop [p end j]]]]
+    [done [] [] [s9 ret [[u16 '0'] [u64 '0']]]]
+    [bad [] [] [s10 ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn set [ptr u64 u64 u64] [u16 u64] set_contract [
+    [entry [[p ptr] [n u64] [i u64] [x u64]] [
+      [s0 [[ok bool]] [call shape] [n]]
+    ] [s1 if ok [valid [p n i x]] [bad []]]]
+    [valid [[p ptr] [n u64] [i u64] [x u64]] [
+      [s2 [[inside bool]] [lt] [i n]]
+    ] [s3 if inside [leaf [p n i x]] [missing []]]]
+    [leaf [[p ptr] [n u64] [i u64] [x u64]] [
+      [s4 [[j u64]] [add] [n i]]
+      [s5 [[old u64]] [call read] [p j]]
+      [s6 [] [call write] [p j x]]
+    ] [s7 go [loop [p j old]]]]
+    [loop [[p ptr] [i u64] [old u64]] [
+      [s8 [[more bool]] [lt] [[u64 '1'] i]]
+    ] [s9 if more [parent [p i old]] [done [old]]]]
+    [parent [[p ptr] [i u64] [old u64]] [
+      [s10 [[j u64]] [div] [i [u64 '2']]]
+      [s11 [[left u64]] [mul] [j [u64 '2']]]
+      [s12 [[right u64]] [add] [left [u64 '1']]]
+      [s13 [[a u64]] [call read] [p left]]
+      [s14 [[b u64]] [call read] [p right]]
+      [s15 [[sum u64]] [addw] [a b]]
+      [s16 [] [call write] [p j sum]]
+    ] [s17 go [loop [p j old]]]]
+    [done [[old u64]] [] [s18 ret [[u16 '0'] old]]]
+    [missing [] [] [s19 ret [[u16 '1'] [u64 '0']]]]
+    [bad [] [] [s20 ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn range [ptr u64 u64 u64] [u16 u64] range_contract [
+    [entry [[p ptr] [n u64] [lo u64] [hi u64]] [
+      [s0 [[ok bool]] [call shape] [n]]
+    ] [s1 if ok [valid [p n lo hi]] [bad []]]]
+    [valid [[p ptr] [n u64] [lo u64] [hi u64]] [
+      [s2 [[a bool]] [le] [lo hi]]
+      [s3 [[b bool]] [le] [hi n]]
+      [s4 [[ok bool]] [and] [a b]]
+    ] [s5 if ok [start [p n lo hi]] [missing []]]]
+    [start [[p ptr] [n u64] [lo u64] [hi u64]] [
+      [s6 [[l u64]] [add] [n lo]]
+      [s7 [[r u64]] [add] [n hi]]
+    ] [s8 go [loop [p l r [u64 '0']]]]]
+    [loop [[p ptr] [l u64] [r u64] [sum u64]] [
+      [s9 [[more bool]] [lt] [l r]]
+    ] [s10 if more [left [p l r sum]] [done [sum]]]]
+    [left [[p ptr] [l u64] [r u64] [sum u64]] [
+      [s11 [[bit u64]] [and] [l [u64 '1']]]
+      [s12 [[odd bool]] [eq] [bit [u64 '1']]]
+    ] [s13 if odd [take_left [p l r sum]] [right [p l r sum]]]]
+    [take_left [[p ptr] [l u64] [r u64] [sum u64]] [
+      [s14 [[x u64]] [call read] [p l]]
+      [s15 [[total u64]] [addw] [sum x]]
+      [s16 [[next u64]] [add] [l [u64 '1']]]
+    ] [s17 go [right [p next r total]]]]
+    [right [[p ptr] [l u64] [r u64] [sum u64]] [
+      [s18 [[bit u64]] [and] [r [u64 '1']]]
+      [s19 [[odd bool]] [eq] [bit [u64 '1']]]
+    ] [s20 if odd [take_right [p l r sum]] [up [p l r sum]]]]
+    [take_right [[p ptr] [l u64] [r u64] [sum u64]] [
+      [s21 [[prev u64]] [sub] [r [u64 '1']]]
+      [s22 [[x u64]] [call read] [p prev]]
+      [s23 [[total u64]] [addw] [sum x]]
+    ] [s24 go [up [p l prev total]]]]
+    [up [[p ptr] [l u64] [r u64] [sum u64]] [
+      [s25 [[a u64]] [div] [l [u64 '2']]]
+      [s26 [[b u64]] [div] [r [u64 '2']]]
+    ] [s27 go [loop [p a b sum]]]]
+    [done [[sum u64]] [] [s28 ret [[u16 '0'] sum]]]
+    [missing [] [] [s29 ret [[u16 '1'] [u64 '0']]]]
+    [bad [] [] [s30 ret [[u16 '3'] [u64 '0']]]]
+  ]]
+])

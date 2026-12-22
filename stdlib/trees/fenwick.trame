@@ -1,0 +1,96 @@
+!s1 (name fenwick entry clear decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[b u64]] [mul] [i [u64 '8']]]
+      [s1 [[d i128]] [cast i128] [b]]
+      [s2 [[q ptr]] [off] [p d]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [[x u64]] [load u64] [q]]
+    ] [s2 ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [] [store u64] [q x]]
+    ] [s2 ret []]]
+  ]]
+  [fn shape [u64] [bool] shape_contract [
+    [entry [[n u64]] [
+      [s0 [[ok bool]] [le] [n [u64 '2305843009213693951']]]
+    ] [s1 ret [ok]]]
+  ]]
+  [fn clear [ptr u64] [u16 u64] clear_contract [
+    [entry [[p ptr] [n u64]] [
+      [s0 [[ok bool]] [call shape] [n]]
+    ] [s1 if ok [loop [p n [u64 '0']]] [bad []]]]
+    [loop [[p ptr] [n u64] [i u64]] [
+      [s2 [[more bool]] [lt] [i n]]
+    ] [s3 if more [put [p n i]] [done []]]]
+    [put [[p ptr] [n u64] [i u64]] [
+      [s4 [] [call write] [p i [u64 '0']]]
+      [s5 [[j u64]] [add] [i [u64 '1']]]
+    ] [s6 go [loop [p n j]]]]
+    [done [] [] [s7 ret [[u16 '0'] [u64 '0']]]]
+    [bad [] [] [s8 ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn add [ptr u64 u64 u64] [u16 u64] add_contract [
+    [entry [[p ptr] [n u64] [i u64] [x u64]] [
+      [s0 [[ok bool]] [call shape] [n]]
+    ] [s1 if ok [valid [p n i x]] [bad []]]]
+    [valid [[p ptr] [n u64] [i u64] [x u64]] [
+      [s2 [[inside bool]] [lt] [i n]]
+    ] [s3 if inside [loop [p n i x]] [missing []]]]
+    [loop [[p ptr] [n u64] [i u64] [x u64]] [
+      [s4 [[y u64]] [call read] [p i]]
+      [s5 [[z u64]] [addw] [y x]]
+      [s6 [] [call write] [p i z]]
+      [s7 [[next u64]] [add] [i [u64 '1']]]
+      [s8 [[j u64]] [or] [i next]]
+      [s9 [[more bool]] [lt] [j n]]
+    ] [s10 if more [loop [p n j x]] [done []]]]
+    [done [] [] [s11 ret [[u16 '0'] [u64 '0']]]]
+    [missing [] [] [s12 ret [[u16 '1'] [u64 '0']]]]
+    [bad [] [] [s13 ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn prefix [ptr u64 u64] [u16 u64] prefix_contract [
+    [entry [[p ptr] [n u64] [end u64]] [
+      [s0 [[ok bool]] [call shape] [n]]
+    ] [s1 if ok [valid [p n end]] [bad []]]]
+    [valid [[p ptr] [n u64] [end u64]] [
+      [s2 [[inside bool]] [le] [end n]]
+    ] [s3 if inside [loop [p end [u64 '0']]] [missing []]]]
+    [loop [[p ptr] [end u64] [sum u64]] [
+      [s4 [[more bool]] [lt] [[u64 '0'] end]]
+    ] [s5 if more [take [p end sum]] [done [sum]]]]
+    [take [[p ptr] [end u64] [sum u64]] [
+      [s6 [[i u64]] [sub] [end [u64 '1']]]
+      [s7 [[x u64]] [call read] [p i]]
+      [s8 [[total u64]] [addw] [sum x]]
+      [s9 [[next u64]] [and] [end i]]
+    ] [s10 go [loop [p next total]]]]
+    [done [[sum u64]] [] [s11 ret [[u16 '0'] sum]]]
+    [missing [] [] [s12 ret [[u16 '1'] [u64 '0']]]]
+    [bad [] [] [s13 ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn range [ptr u64 u64 u64] [u16 u64] range_contract [
+    [entry [[p ptr] [n u64] [lo u64] [hi u64]] [
+      [s0 [[ok bool]] [call shape] [n]]
+    ] [s1 if ok [valid [p n lo hi]] [bad []]]]
+    [valid [[p ptr] [n u64] [lo u64] [hi u64]] [
+      [s2 [[a bool]] [le] [lo hi]]
+      [s3 [[b bool]] [le] [hi n]]
+      [s4 [[ok bool]] [and] [a b]]
+    ] [s5 if ok [take [p n lo hi]] [missing []]]]
+    [take [[p ptr] [n u64] [lo u64] [hi u64]] [
+      [s6 [[sa u16] [a u64]] [call prefix] [p n lo]]
+      [s7 [[sb u16] [b u64]] [call prefix] [p n hi]]
+      [s8 [[x u64]] [subw] [b a]]
+    ] [s9 ret [[u16 '0'] x]]]
+    [missing [] [] [s10 ret [[u16 '1'] [u64 '0']]]]
+    [bad [] [] [s11 ret [[u16 '3'] [u64 '0']]]]
+  ]]
+])
