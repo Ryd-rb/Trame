@@ -220,7 +220,7 @@ fn two_matching_unlinked_terms_leave_meaning_unresolved() {
 
 #[test]
 fn failure_diagnostics_and_independently_reviewed_ambiguity_survive() {
-    let mut f = Fixture::new(TEXT);
+    let f = Fixture::new(TEXT);
     let mut a = f.answer(Actor::Author, json!(["k", 0, "k"]), 16);
     a["state"] = json!("failure");
     a["contract"] = json!(null);
@@ -229,10 +229,12 @@ fn failure_diagnostics_and_independently_reviewed_ambiguity_survive() {
         json!([{"code":"author.issue","detail":"Need evidence.","witness":null,"input":null}]);
     let b = json!({"format":"trame.critic-response/1","state":"unsupported","contract":null,"clauses":[],
         "challenges":[],"diagnostics":[{"code":"critic.issue","detail":"Need independent support.","witness":null,"input":null}]});
-    f.responses(a, b);
+    f.responses(a.clone(), b.clone());
     let err = blocked(&f);
     assert_eq!(err.disposition, Disposition::Unresolved);
     assert_eq!(err.diagnostics.len(), 2);
+    let mut f = Fixture::new(TEXT);
+    f.responses(a, b);
     f.report.decision = Decision::Question {
         words: "return".into(),
         question: "Which order?".into(),
@@ -251,7 +253,8 @@ fn valid_signature_does_not_override_open_assumptions_or_unavailable_supervision
     f.ordinary();
     f.report.isolation.supervision_complete = false;
     assert_eq!(blocked(&f).disposition, Disposition::Unresolved);
-    f.report.isolation.supervision_complete = true;
+    let mut f = Fixture::new(TEXT);
+    f.ordinary();
     f.report.decision = Decision::Grounded {
         rationale: "Scoped".into(),
         assumptions: vec!["Exclude k=65535.".into()],
@@ -270,4 +273,82 @@ fn a_missing_critic_constraint_is_not_author_agreement() {
     let err = blocked(&f);
     assert_eq!(err.disposition, Disposition::Reject);
     assert_eq!(err.code, "alignment.constraints");
+}
+
+#[test]
+fn subsequent_authenticated_objection_revokes_all_grants_and_survives_restart() {
+    for (decision, expected) in [
+        (
+            Decision::Open {
+                goal: "The intended return order remains disputed.".into(),
+            },
+            Disposition::Unresolved,
+        ),
+        (
+            Decision::Defect {
+                detail: "The second component is mistranslated.".into(),
+            },
+            Disposition::Reject,
+        ),
+        (
+            Decision::Question {
+                words: "return".into(),
+                question: "Which order?".into(),
+                alternatives: ["First".into(), "Second".into()],
+                example: "Different results at 2.".into(),
+            },
+            Disposition::AskHuman,
+        ),
+        (
+            Decision::Grounded {
+                rationale: "Unapproved input restriction.".into(),
+                assumptions: vec!["k < 3".into()],
+            },
+            Disposition::Unresolved,
+        ),
+    ] {
+        let mut f = Fixture::new(TEXT);
+        f.ordinary();
+        let initial = f.signature();
+        let previous = f.report.clone();
+        let agreement = f.decide().unwrap();
+        let issued = agreement.builder().unwrap();
+        f.report.decision = decision;
+        // A forged veto cannot terminate a run.
+        let forged = f
+            .authority
+            .decide(&f.run, &f.frozen, None, &f.report, &initial)
+            .err()
+            .unwrap();
+        assert_eq!(forged.code, "alignment.signature");
+        agreement.ensure_current().unwrap();
+        assert!(f.run.binding("stop").is_err());
+        let objection = f.authority.message(&f.run, &f.frozen, &f.report).unwrap();
+        let signature = f.signature();
+        assert_eq!(blocked(&f).disposition, expected);
+        assert_eq!(Stop::load(&f.run).unwrap().status(), expected);
+        assert!(agreement.ensure_current().is_err());
+        assert!(agreement.builder().is_err());
+        assert!(issued.put_once("source", b"stale").is_err());
+        let broker = Broker::open(f.dir.path().join("service.db"), [67; 32]).unwrap();
+        let reopened = broker.resume("test-run").unwrap();
+        for (name, raw) in [
+            ("job.meaning.objection", objection),
+            ("job.meaning.signature", signature),
+        ] {
+            assert_eq!(
+                reopened
+                    .read_verified(&reopened.binding(name).unwrap())
+                    .unwrap(),
+                raw
+            );
+        }
+        assert_eq!(Stop::load(&reopened).unwrap().status(), expected);
+        assert!(
+            f.authority
+                .decide(&reopened, &f.frozen, None, &previous, &initial)
+                .is_err()
+        );
+        assert!(reopened.binding("source").is_err());
+    }
 }

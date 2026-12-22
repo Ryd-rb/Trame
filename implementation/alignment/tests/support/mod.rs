@@ -16,8 +16,7 @@ use trame_wire::{Artifact, Contract};
 
 pub const TEXT: &str = "For every u16 k, return (k, 0, k) within 16 logical ticks.";
 pub const POLICY: &[u8] = b"development-only policy with no publishing credentials";
-pub const SEMANTICS: &[u8] =
-    b"UM16, total u16 domain, ordered triple, no effects, logical ticks include return.";
+pub const SEMANTICS: &[u8] = include_bytes!("../../../../design/spec/02-um16.md");
 
 pub fn installed() -> Installed {
     static FILE: OnceLock<(PathBuf, String)> = OnceLock::new();

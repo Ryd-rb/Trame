@@ -12,6 +12,8 @@ The coordinator passes a protected Run and an authenticated Frozen intake from t
 
 A defect rejects the submitted translation. A disagreement without established cause rejects that pair and leaves meaning unresolved pending investigation. A reviewer question or verified contradiction stops the current run. A later challenge can invalidate any issued agreement. The coordinator must isolate all processes and arbitrate stops and final publication atomically.
 
+After authenticating the signed decision, any failed decision seals a stop for this run, records the signed bytes in the private job.meaning.objection and job.meaning.signature slots, then cancels write access. Old Agreement objects consult the same durable stop and even a previously issued Workspace cannot write to a cancelled run. A forged veto has no such effect. A subsequent translation round needs a separate private namespace and retains all charged attempts. If the run was already prepared or installed, cancellation blocks the commit or withdraws it. The service must record late objections in its separate protected log if the finalized object store is already closed.
+
 ## Development exercise
 
 Tests use synthetic signing keys, human histories, model receipts and ordinary disposable vaults. They test the installed independent process against both readings. No development receipt establishes real isolation, an actual human signature, a hidden trial or publication authority.

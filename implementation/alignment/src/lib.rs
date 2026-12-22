@@ -168,7 +168,9 @@ pub fn screen(run: &Run, frozen: &Frozen, record_fields: &[&str]) -> Result<()> 
         },
     };
     if let Some(s) = stop {
-        s.save(run)?;
+        let saved = s.save(run);
+        run.cancel()?;
+        saved?;
         return Err(Issue::report(&s));
     }
     Ok(())

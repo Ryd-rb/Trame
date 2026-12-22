@@ -149,6 +149,51 @@ struct Outcome {
     state: State,
     diagnostics: Vec<trame_jobs::Finding>,
 }
+struct SignedReview<'a> {
+    report: &'a Report,
+    signature: &'a [u8],
+    message: &'a [u8],
+    snap: &'a Snapshot,
+}
+
+// A signed objection affects the run, including capabilities already handed
+// out before a disagreement was discovered. Keep the first stop (including
+// its exact human question) and the original signed bytes. No provider can
+// trigger this path by forging a signature. Cancel the writable store even
+// if a recording error or a late publication requires operator recovery.
+fn invalidate(run: &Run, frozen: &Frozen, error: &Issue, signed: &SignedReview<'_>) -> Result<()> {
+    let recorded = (|| -> Result<()> {
+        match run.binding("stop") {
+            Ok(_) => {
+                Stop::load(run)?;
+            }
+            Err(trame_platform::Error::Missing) => {
+                let subject = frozen.reference().clone();
+                let detail = if error.detail.trim().is_empty() {
+                    "The protected review could not resolve the submitted meaning."
+                } else {
+                    &error.detail
+                };
+                let stop = match error.disposition {
+                    Disposition::Reject => {
+                        Stop::invalid(subject, &error.code, detail, error.input)?
+                    }
+                    _ => Stop::unresolved(subject, detail)?,
+                };
+                stop.save(run)?;
+            }
+            Err(e) => return Err(e.into()),
+        }
+        let names = ["job.meaning.objection", "job.meaning.signature"];
+        let grant = run.workspace(Role::Coordinator, &[], &names)?;
+        for (name, bytes) in names.into_iter().zip([signed.message, signed.signature]) {
+            store(run, &grant, name, bytes)?;
+        }
+        Ok(())
+    })();
+    run.cancel()?;
+    recorded
+}
 
 impl Authority {
     /// All trust anchors and model identities are installed independently
@@ -359,9 +404,35 @@ impl Authority {
             .map_err(|_| {
                 Issue::reject("alignment.signature", "Untrusted or stale review evidence.")
             })?;
+        let signed = SignedReview {
+            report,
+            signature,
+            message: &message,
+            snap: &snap,
+        };
+        let result = self.decide_signed(run, frozen, prior, &signed);
+        if let Err(issue) = &result {
+            invalidate(run, frozen, issue, &signed)?;
+        }
+        result
+    }
+
+    fn decide_signed(
+        &self,
+        run: &Run,
+        frozen: &Frozen,
+        prior: Option<&ParsedRecord>,
+        signed: &SignedReview<'_>,
+    ) -> Result<Agreement> {
+        let SignedReview {
+            report,
+            signature,
+            message,
+            snap,
+        } = *signed;
         self.isolation(run, frozen, &report.isolation)?;
-        let author = self.role(run, frozen, &snap, report, Actor::Author)?;
-        let critic = self.role(run, frozen, &snap, report, Actor::Critic)?;
+        let author = self.role(run, frozen, snap, report, Actor::Author)?;
+        let critic = self.role(run, frozen, snap, report, Actor::Critic)?;
         if author.job.job == critic.job.job
             || author.job.inputs.len() != critic.job.inputs.len()
             || author
@@ -441,9 +512,9 @@ impl Authority {
         }
         frozen.check_evolution(prior, &contract)?;
         let comparison = Comparison::check(&self.checker, raw_a, raw_b)?;
-        let review = grounding::review(frozen, &snap, &contract, &independent, &self.service)?;
+        let review = grounding::review(frozen, snap, &contract, &independent, &self.service)?;
         let bundle = serde_json::to_vec(&serde_json::json!({
-            "format":"trame.alignment/1","statement":trame_wire::parse_attachment(&message)?,
+            "format":"trame.alignment/1","statement":trame_wire::parse_attachment(message)?,
             "signature":signature,"comparison":comparison,"contract":contract.artifact("contract")?,
             "review":review.artifact("review")?
         }))?;
