@@ -48,6 +48,8 @@ enum Storage<'a> {
 }
 pub struct Region<'a> {
     storage: Storage<'a>,
+    // Recomputed on every Machine borrow, after applying restrictions.
+    word_grant: bool,
     alignment: usize,
     initialized: Option<&'a mut [bool]>,
     read: Range<usize>,
@@ -61,6 +63,7 @@ impl<'a> Region<'a> {
         Ok(Self {
             storage: Storage::Immutable(bytes),
             alignment,
+            word_grant: false,
             initialized: None,
             read: 0..bytes.len(),
             write: 0..0,
@@ -74,6 +77,7 @@ impl<'a> Region<'a> {
         Ok(Self {
             storage: Storage::Exclusive(bytes),
             alignment,
+            word_grant: false,
             initialized: None,
             read: 0..len,
             write: 0..len,
@@ -143,8 +147,6 @@ static RUN: AtomicU64 = AtomicU64::new(1);
 /// On error the caller discards the private allocations and the entire run.
 pub struct Machine<'a, 'b, const TRACE: bool> {
     regions: &'a mut [Region<'b>],
-    // Region identity, storage shape and grants cannot change while borrowed.
-    words: bool,
     run: u64,
     // Remaining fuel stays in 0..=limit, including while a fallible
     // instruction is pending. Charge the last tick only on success.
@@ -158,8 +160,10 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         let run = RUN
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
             .map_err(|_| Fault::Identity)?;
+        for region in &mut *regions {
+            region.word_grant = !TRACE && region.unrestricted_words();
+        }
         Ok(Self {
-            words: !TRACE && regions.iter().all(Region::unrestricted_words),
             regions,
             run,
             remaining: limit,

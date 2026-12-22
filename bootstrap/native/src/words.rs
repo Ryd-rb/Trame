@@ -5,11 +5,16 @@ use super::{Machine, Ptr, Region, Storage};
 impl Region<'_> {
     #[inline(always)]
     pub(super) fn unrestricted_words(&self) -> bool {
-        let all = 0..self.bytes().len();
-        self.alignment >= 8
+        // Only complete chunks can be reached through these views. The
+        // scalar byte path still checks its original grant for any suffix.
+        let end = self.bytes().len() / 8 * 8;
+        end != 0
+            && self.alignment >= 8
             && self.initialized.is_none()
-            && self.read == all
-            && (matches!(self.storage, Storage::Immutable(_)) || self.write == all)
+            && self.read.start == 0
+            && self.read.end >= end
+            && (matches!(self.storage, Storage::Immutable(_))
+                || (self.write.start == 0 && self.write.end >= end))
     }
 }
 
@@ -17,19 +22,24 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
     #[inline(always)]
     #[allow(dead_code, reason = "a closed module may omit read-only word loops")]
     pub(super) fn word_view(&self, p: Ptr) -> Option<&[[u8; 8]]> {
-        if TRACE || !self.words || p.run != self.run || p.offset != 0 {
+        if TRACE || p.run != self.run || p.offset != 0 {
             return None;
         }
-        Some(self.regions.get(p.region)?.bytes().as_chunks::<8>().0)
+        let region = self.regions.get(p.region)?;
+        region.word_grant.then(|| region.bytes().as_chunks::<8>().0)
     }
 
     #[inline(always)]
     #[allow(dead_code, reason = "a closed module may omit terminal updates")]
     pub(super) fn write_view(&mut self, p: Ptr) -> Option<&mut [[u8; 8]]> {
-        if TRACE || !self.words || p.run != self.run || p.offset != 0 {
+        if TRACE || p.run != self.run || p.offset != 0 {
             return None;
         }
-        let Storage::Exclusive(data) = &mut self.regions.get_mut(p.region)?.storage else {
+        let region = self.regions.get_mut(p.region)?;
+        if !region.word_grant {
+            return None;
+        }
+        let Storage::Exclusive(data) = &mut region.storage else {
             return None;
         };
         Some(data.as_chunks_mut::<8>().0)
@@ -67,21 +77,12 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
     }
 
     #[inline(always)]
-    fn word_index(&self, p: Ptr, i: u64) -> Option<usize> {
-        // If a complete word exists, i*8 is representable, its cast to
-        // i128 is exact and the zero-based pointer addition is in range.
-        if TRACE || !self.words || p.run != self.run || p.offset != 0 || self.remaining < 7 {
-            return None;
-        }
-        usize::try_from(i).ok()
-    }
-
-    #[inline(always)]
     #[allow(dead_code, reason = "a closed module may omit word reads")]
     pub(super) fn read_word(&mut self, p: Ptr, i: u64) -> Option<u64> {
-        let i = self.word_index(p, i)?;
-        let words = self.regions.get(p.region)?.bytes().as_chunks::<8>().0;
-        let v = u64::from_le_bytes(*words.get(i)?);
+        if self.remaining < 7 {
+            return None;
+        }
+        let v = u64::from_le_bytes(*self.word_view(p)?.get(usize::try_from(i).ok()?)?);
         self.remaining -= 7;
         Some(v)
     }
@@ -89,13 +90,66 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
     #[inline(always)]
     #[allow(dead_code, reason = "a closed module may omit word writes")]
     pub(super) fn write_word(&mut self, p: Ptr, i: u64, v: u64) -> Option<()> {
-        let i = self.word_index(p, i)?;
-        let Storage::Exclusive(target) = &mut self.regions.get_mut(p.region)?.storage else {
+        if self.remaining < 7 {
             return None;
-        };
-        let word = target.as_chunks_mut::<8>().0.get_mut(i)?;
+        }
+        let word = self.write_view(p)?.get_mut(usize::try_from(i).ok()?)?;
         *word = v.to_le_bytes();
         self.remaining -= 7;
         Some(())
     }
+}
+
+// Check the decision itself as well as the externally visible fallback.
+// A region reused by a later invocation can have narrower grants.
+#[cfg(test)]
+#[test]
+fn mixed_grants_recheck_each_borrow_and_exclude_partial_words() {
+    let source = [0x55; 16];
+    let mut table = [0xa5; 23];
+    let mut regions = [
+        Region::input(&source, 1).unwrap(),
+        Region::owned(&mut table, 8)
+            .unwrap()
+            .restrict(0..16, 0..16)
+            .unwrap(),
+    ];
+    let stale = {
+        let mut m = Machine::<false>::new(&mut regions, 21).unwrap();
+        let byte_input = m.base(0).unwrap();
+        let p = m.base(1).unwrap();
+        assert!(m.word_view(byte_input).is_none());
+        assert_eq!(m.word_view(p).unwrap().len(), 2);
+        assert!(m.write_word(p, 2, 1).is_none());
+        assert!(m.read_word(p, 2).is_none());
+        assert_eq!(m.ticks(), 0);
+        assert_eq!(m.write_word(p, 1, 23), Some(()));
+        assert_eq!(m.read_word(p, 1), Some(23));
+        assert_eq!(m.ticks(), 14);
+        assert_eq!(&m.bytes(1).unwrap()[16..], &[0xa5; 7]);
+        p
+    };
+    {
+        let mut m = Machine::<true>::new(&mut regions, 21).unwrap();
+        let p = m.base(1).unwrap();
+        assert!(m.word_view(p).is_none());
+        assert!(m.write_word(p, 1, 99).is_none());
+        assert_eq!(m.ticks(), 0);
+    }
+    {
+        let mut m = Machine::<false>::new(&mut regions, 21).unwrap();
+        let p = m.base(1).unwrap();
+        assert!(m.word_view(stale).is_none());
+        assert!(m.write_word(stale, 1, 44).is_none());
+        assert_eq!(m.read_word(p, 1), Some(23));
+    }
+    let [input, table] = regions;
+    let mut restricted = [input, table.restrict(0..16, 0..15).unwrap()];
+    let mut m = Machine::<false>::new(&mut restricted, 21).unwrap();
+    let p = m.base(1).unwrap();
+    assert!(m.write_view(p).is_none());
+    assert!(m.word_view(p).is_none());
+    assert!(m.write_word(p, 1, 77).is_none());
+    assert_eq!(m.ticks(), 0);
+    assert_eq!(&m.bytes(1).unwrap()[8..16], &23u64.to_le_bytes());
 }
