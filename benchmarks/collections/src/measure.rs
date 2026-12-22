@@ -198,3 +198,14 @@ pub fn verify_schedule(cases: &[Case], report: &Value, executable: &str, compile
         "order":"alternate-starting-trame","columns":["trameNs","rustNs"],"rows":rows});
     assert!(report == &expected, "unrecognized timing envelope");
 }
+
+/// Exercise traced and plain result consumption on a separate training set.
+/// Each run starts with the same fresh state, including churn workloads.
+pub fn train(case: &Case, n: usize) {
+    let input = Input::new(n);
+    let (a, _) = pair(case, &input, 2, true, true);
+    for trame_first in [false, true] {
+        let (b, _) = pair(case, &input, 2, trame_first, false);
+        assert_eq!((b.digest, b.ticks), (a.digest, a.ticks));
+    }
+}

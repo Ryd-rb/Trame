@@ -41,6 +41,9 @@ fn replay(cases: &[Case], path: &str, original: Option<(&str, &str)>) {
 
 pub fn run(cases: fn() -> Vec<Case>) {
     let args: Vec<_> = std::env::args().skip(1).collect();
+    if args == ["--train"] {
+        return train(cases());
+    }
     if args == ["--probe"] {
         crate::probe::report(&cases());
         return;
@@ -76,7 +79,7 @@ pub fn run(cases: fn() -> Vec<Case>) {
             Some(path)
         }
         _ => panic!(
-            "use --check, --probe, or in release mode --replay FILE, --schedule-check ORIGINAL_EXE FILE [--from-rustc VERSION], --sample NEW.trc or no arguments"
+            "use --check, --probe, --train, or in release mode --replay FILE, --schedule-check ORIGINAL_EXE FILE [--from-rustc VERSION], --sample NEW.trc or no arguments"
         ),
     };
     let bytes = std::fs::read(std::env::current_exe().unwrap()).unwrap();
@@ -111,4 +114,60 @@ pub fn run(cases: fn() -> Vec<Case>) {
     let mut stdout = std::io::stdout().lock();
     stdout.write_all(&raw).unwrap();
     stdout.write_all(b"\n").unwrap();
+}
+
+/// Change both sizes (and hence the input generator's seeds). Reject any
+/// overlap with a timed size or loss of a distinct training size.
+fn training_sizes(cases: &mut [Case]) {
+    use std::collections::BTreeSet;
+    let timed: BTreeSet<_> = cases.iter().flat_map(|c| c.sizes).collect();
+    let mut trained = BTreeSet::new();
+    for case in cases {
+        for n in &mut case.sizes {
+            *n = (*n / 2 + *n / 4) | 1;
+            assert!(!timed.contains(n));
+            trained.insert(*n);
+        }
+    }
+    assert_eq!(timed.len(), trained.len());
+}
+
+fn train(mut cases: Vec<Case>) {
+    training_sizes(&mut cases);
+    for c in &cases {
+        for n in c.sizes {
+            measure::train(c, n);
+        }
+    }
+    let (rows, digest) = crate::probe::fingerprint(&cases);
+    let receipt =
+        value!({"format":"trame.collection-training/1","rows":rows,"controlsSha256":digest});
+    println!("{}", trame_wire::compact::to_string(&receipt).unwrap());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn training_is_separate_and_retains_every_comparator() {
+        let mut cases = crate::cases();
+        let original: Vec<_> = cases.iter().map(|c| c.sizes).collect();
+        training_sizes(&mut cases);
+        assert_eq!(cases.len(), original.len());
+        for (c, sizes) in cases.iter().zip(original) {
+            assert!(c.sizes[0] > 0 && c.sizes[0] < c.sizes[1]);
+            assert!(c.sizes[0] < sizes[0] && c.sizes[1] < sizes[1]);
+            assert!(c.sizes.iter().all(|n| !sizes.contains(n)));
+        }
+        let c = &cases[0];
+        measure::train(c, c.sizes[0]);
+    }
+
+    #[test]
+    #[should_panic]
+    fn a_future_timed_size_cannot_overlap_training() {
+        let mut cases = crate::cases();
+        cases[0].sizes = [7, 8];
+        training_sizes(&mut cases);
+    }
 }

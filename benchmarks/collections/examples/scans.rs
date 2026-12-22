@@ -16,7 +16,8 @@ fn main() {
 }
 
 fn queries(n: usize) -> usize {
-    if n <= 512 { 32 } else { 4 }
+    // Keys and permutations contain only n entries on small training inputs.
+    if n <= 512 { n.min(32) } else { 4 }
 }
 fn cases() -> Vec<Case> {
     let mut list = Vec::new();
