@@ -85,7 +85,10 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
             ) else {
                 return false;
             };
-            if last > region.bytes().len() || region.alignment < 8 || !start.is_multiple_of(8) {
+            if last > region.bytes().len()
+                || !region.supports_alignment::<8>()
+                || !start.is_multiple_of(8)
+            {
                 return false;
             }
             let (read, write) = if down {

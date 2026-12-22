@@ -226,9 +226,9 @@ pub(super) fn emit(out: &mut String, m: &Module, f: &Function, results: &str) {
     let mut sig = String::new();
     let mut original = String::new();
     let view = if mode == Mode::Commit {
-        "write_view"
+        "commit_span"
     } else {
-        "word_view"
+        "read_span"
     };
     out.push_str("let credit=ctx.remaining; if !TRACE");
     for (n, t) in params {

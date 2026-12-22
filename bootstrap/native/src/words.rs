@@ -1,6 +1,7 @@
 //! A word access is eligible only inside the checked, full region lifetime.
 //! A declined probe leaves ticks and all caller state untouched.
 use super::{Machine, Ptr, Region, Storage};
+use std::ops::Range;
 
 impl Region<'_> {
     #[inline(always)]
@@ -9,12 +10,60 @@ impl Region<'_> {
         // scalar byte path still checks its original grant for any suffix.
         let end = self.bytes().len() / 8 * 8;
         end != 0
-            && self.alignment >= 8
+            && self.supports_alignment::<8>()
             && matches!(self.storage, Storage::Immutable(_) | Storage::Exclusive(_))
             && self.read.start == 0
             && self.read.end >= end
             && (matches!(self.storage, Storage::Immutable(_))
                 || (self.write.start == 0 && self.write.end >= end))
+    }
+}
+
+impl Region<'_> {
+    // UM-S indices are relative to the supplied pointer, never to the start
+    // of a grant. If the base precedes the grant, do not slide it forward.
+    // Slice::get below checks both the ordering and the physical endpoint.
+    #[inline(always)]
+    fn word_range(&self, base: u64, grant: &Range<usize>) -> Option<Range<usize>> {
+        let start = usize::try_from(base).ok()?;
+        if !matches!(self.storage, Storage::Immutable(_) | Storage::Exclusive(_))
+            || !self.supports_alignment::<8>()
+            || !start.is_multiple_of(8)
+            || start < grant.start
+        {
+            return None;
+        }
+        Some(start..grant.end)
+    }
+}
+
+impl<const TRACE: bool> Machine<'_, '_, TRACE> {
+    #[inline(always)]
+    #[allow(dead_code, reason = "a closed module may omit read-only word loops")]
+    pub(super) fn read_span(&self, p: Ptr) -> Option<&[[u8; 8]]> {
+        if TRACE || p.run != self.run {
+            return None;
+        }
+        let region = self.regions.get(p.region)?;
+        let range = region.word_range(p.offset, &region.read)?;
+        Some(region.bytes().get(range)?.as_chunks::<8>().0)
+    }
+
+    // A terminal commit may read AND write via the same slice. Only
+    // grant their intersection, including for a nested read-only walk.
+    #[inline(always)]
+    #[allow(dead_code, reason = "a closed module may omit terminal updates")]
+    pub(super) fn commit_span(&mut self, p: Ptr) -> Option<&mut [[u8; 8]]> {
+        if TRACE || p.run != self.run {
+            return None;
+        }
+        let r = self.regions.get_mut(p.region)?;
+        let grant = r.read.start.max(r.write.start)..r.read.end.min(r.write.end);
+        let range = r.word_range(p.offset, &grant)?;
+        let Storage::Exclusive(data) = &mut r.storage else {
+            return None;
+        };
+        Some(data.get_mut(range)?.as_chunks_mut::<8>().0)
     }
 }
 
@@ -210,4 +259,38 @@ fn mixed_grants_recheck_each_borrow_and_exclude_partial_words() {
     assert!(m.write_word(p, 1, 77).is_none());
     assert_eq!(m.ticks(), 0);
     assert_eq!(&m.bytes(1).unwrap()[8..16], &23u64.to_le_bytes());
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn terminal_view_requires_the_intersection_of_both_permissions() {
+        let mut bytes = [0x55; 32];
+        let mut regions = [
+            Region::input(&[1], 1).unwrap(),
+            Region::owned(&mut bytes, 8)
+                .unwrap()
+                .restrict(8..31, 16..32)
+                .unwrap(),
+        ];
+        let mut vm = Machine::<false>::new(&mut regions, 21).unwrap();
+        let base = vm.base(1).unwrap();
+        let read = vm.off(base, 8).unwrap();
+        let write = vm.off(base, 16).unwrap();
+        assert!(vm.read_span(base).is_none());
+        assert_eq!(vm.read_span(read).unwrap().len(), 2);
+        assert!(vm.commit_span(read).is_none());
+        assert_eq!(vm.commit_span(write).unwrap().len(), 1);
+        assert!(
+            vm.commit_span(vm.off(base, 24).unwrap())
+                .unwrap()
+                .is_empty()
+        );
+        assert_eq!(vm.read_word(read, 0), None);
+        assert_eq!(vm.write_word(write, 0, 0), None);
+        assert_eq!(vm.ticks(), 0);
+        assert_eq!(bytes, [0x55; 32]);
+    }
 }
