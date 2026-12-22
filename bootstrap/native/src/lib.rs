@@ -2,6 +2,7 @@
 //! The caller lends the exact storage. Every offset, access, conversion, tick
 //! budget and service boundary remains checked. There is no guest allocator.
 #![forbid(unsafe_code)]
+mod shift;
 use std::{
     ops::Range,
     sync::atomic::{AtomicU64, Ordering},

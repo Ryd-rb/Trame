@@ -1,0 +1,200 @@
+//! Recognize a closed typed graph, never a library or function name.
+use std::fmt::Write;
+use trame_systems_ir_provisional::{Module, Type, ir::*};
+
+fn local(n: &str) -> Value {
+    Value::Local(n.into())
+}
+fn simple(s: &Step, op: &str, args: &[Value]) -> bool {
+    matches!(&s.op, Op::Simple(v) if v == op) && s.args == args
+}
+fn result(s: &Step, ty: &Type) -> Option<Value> {
+    let [(n, t)] = s.out.as_slice() else {
+        return None;
+    };
+    (t == ty).then(|| local(n))
+}
+fn uint(n: u64) -> Value {
+    let Type::Int(t) = Type::integer("u64") else {
+        unreachable!()
+    };
+    Value::Int(t, n.into())
+}
+fn params(b: &Block) -> Vec<Value> {
+    b.params.iter().map(|(n, _)| local(n)).collect()
+}
+fn signature(f: &Function, inputs: &[Type], outputs: &[Type]) -> bool {
+    f.inputs == inputs
+        && f.outputs == outputs
+        && f.blocks.len() == 1
+        && f.blocks[0].params.iter().map(|(_, t)| t).eq(inputs.iter())
+}
+fn slot(m: &Module, name: &str) -> bool {
+    let Ok(f) = m.function(name) else {
+        return false;
+    };
+    let u = Type::integer("u64");
+    let i = Type::integer("i128");
+    if !signature(f, &[Type::Ptr, u.clone()], &[Type::Ptr]) {
+        return false;
+    }
+    let b = &f.blocks[0];
+    let [mul, cast, off] = b.steps.as_slice() else {
+        return false;
+    };
+    let p = params(b);
+    let (Some(bytes), Some(delta), Some(ptr)) =
+        (result(mul, &u), result(cast, &i), result(off, &Type::Ptr))
+    else {
+        return false;
+    };
+    simple(mul, "mul", &[p[1].clone(), uint(8)])
+        && matches!(&cast.op, Op::Cast(t) if Type::Int(*t) == i)
+        && cast.args == [bytes]
+        && simple(off, "off", &[p[0].clone(), delta])
+        && matches!(&b.term, Term::Ret(v) if v == &[ptr])
+}
+fn access(m: &Module, name: &str, write: bool) -> bool {
+    let Ok(f) = m.function(name) else {
+        return false;
+    };
+    let u = Type::integer("u64");
+    let mut inputs = vec![Type::Ptr, u.clone()];
+    if write {
+        inputs.push(u.clone());
+    }
+    let outputs = if write { vec![] } else { vec![u.clone()] };
+    if !signature(f, &inputs, &outputs) {
+        return false;
+    }
+    let b = &f.blocks[0];
+    let [address, mem] = b.steps.as_slice() else {
+        return false;
+    };
+    let p = params(b);
+    let Some(ptr) = result(address, &Type::Ptr) else {
+        return false;
+    };
+    if !matches!(&address.op, Op::Call(n) if slot(m, n)) || address.args != p[..2] {
+        return false;
+    }
+    if write {
+        mem.out.is_empty()
+            && matches!(&mem.op, Op::Store(t) if t == &u)
+            && mem.args == [ptr, p[2].clone()]
+            && matches!(&b.term, Term::Ret(v) if v.is_empty())
+    } else {
+        let Some(v) = result(mem, &u) else {
+            return false;
+        };
+        matches!(&mem.op, Op::Load(t) if t == &u)
+            && mem.args == [ptr]
+            && matches!(&b.term, Term::Ret(vs) if vs == &[v])
+    }
+}
+
+/// Emit a cursor shadow at a header; normal lowering still executes the final
+/// false comparison/branch. On a declined guard the original graph is intact.
+pub fn emit(out: &mut String, m: &Module, f: &Function, b: &Block) {
+    let Some((cursor, bound, down, pointers)) = recognize(m, f, b) else {
+        return;
+    };
+    let ptrs = pointers
+        .iter()
+        .map(super::value)
+        .collect::<Vec<_>>()
+        .join(",");
+    let cursor = super::value(&cursor);
+    let bound = super::value(&bound);
+    writeln!(out, "let {cursor}=if !TRACE && ctx.shift_words(&[{ptrs}],{cursor},{bound},{down}) {{{bound}}} else {{{cursor}}};").unwrap();
+}
+
+fn recognize(m: &Module, f: &Function, b: &Block) -> Option<(Value, Value, bool, Vec<Value>)> {
+    let u = Type::integer("u64");
+    let [cmp] = b.steps.as_slice() else {
+        return None;
+    };
+    let condition = result(cmp, &Type::Bool)?;
+    let Term::If(test, yes, _) = &b.term else {
+        return None;
+    };
+    if test != &condition || !matches!(&cmp.op, Op::Simple(s) if s == "lt") {
+        return None;
+    }
+    let [left, right] = cmp.args.as_slice() else {
+        return None;
+    };
+    let body = f.blocks.iter().find(|x| x.name == yes.target)?;
+    // Identity transfer means body operands can be translated by parameter
+    // position even if all block-local names differ.
+    let hp = params(b);
+    let bp = params(body);
+    if yes.args != hp
+        || body.params.len() != b.params.len()
+        || !body
+            .params
+            .iter()
+            .zip(&b.params)
+            .all(|((_, a), (_, b))| a == b)
+    {
+        return None;
+    }
+    let Term::Go(back) = &body.term else {
+        return None;
+    };
+    if back.target != b.name || back.args.len() != hp.len() {
+        return None;
+    }
+    let [update, rest @ ..] = body.steps.as_slice() else {
+        return None;
+    };
+    let next = result(update, &u)?;
+    let down = match &update.op {
+        Op::Simple(s) if s == "sub" => true,
+        Op::Simple(s) if s == "add" => false,
+        _ => return None,
+    };
+    let (cursor, bound) = if down { (right, left) } else { (left, right) };
+    let index = hp.iter().position(|v| v == cursor)?;
+    let bound_index = hp.iter().position(|v| v == bound)?;
+    if index == bound_index
+        || b.params[index].1 != u
+        || b.params[bound_index].1 != u
+        || update.args != [bp[index].clone(), uint(1)]
+    {
+        return None;
+    }
+    for (i, v) in back.args.iter().enumerate() {
+        if v != if i == index { &next } else { &bp[i] } {
+            return None;
+        }
+    }
+    if rest.len() != 2 && rest.len() != 4 {
+        return None;
+    }
+    let columns = rest.len() / 2;
+    let mut pointers = vec![];
+    for i in 0..columns {
+        let read = &rest[i];
+        let write = &rest[columns + i];
+        let loaded = result(read, &u)?;
+        if !matches!(&read.op, Op::Call(n) if access(m, n, false))
+            || !matches!(&write.op, Op::Call(n) if access(m, n, true))
+            || !write.out.is_empty()
+        {
+            return None;
+        }
+        let [pointer, source] = read.args.as_slice() else {
+            return None;
+        };
+        let pi = bp.iter().position(|v| v == pointer)?;
+        if body.params[pi].1 != Type::Ptr
+            || source != &next
+            || write.args != [pointer.clone(), bp[index].clone(), loaded]
+        {
+            return None;
+        }
+        pointers.push(hp[pi].clone());
+    }
+    Some((cursor.clone(), bound.clone(), down, pointers))
+}

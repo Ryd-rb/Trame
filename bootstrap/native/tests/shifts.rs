@@ -1,0 +1,262 @@
+use trame_native_bootstrap::{Fault, Machine, Region, ordered_map, vector};
+
+#[path = "../lower.rs"]
+mod lower;
+
+#[derive(Clone, Copy, Debug)]
+enum Mode {
+    Owned,
+    Subregion,
+    Misaligned,
+    Undersized,
+    ReadOnly,
+    PartialRead,
+    PartialWrite,
+    SecondWriteDenied,
+    Marks,
+    InitializedMarks,
+    Alias,
+    WrongRun,
+    WeakAlignment,
+    HugeCount,
+}
+#[derive(Clone, Copy, Debug)]
+enum Operation {
+    VectorInsert(u64),
+    VectorRemove(u64),
+    MapInsert(u64),
+    MapRemove(u64),
+}
+type Outcome = (
+    Result<(u16, u64, u64), Fault>,
+    u64,
+    Vec<u8>,
+    Vec<u8>,
+    Vec<bool>,
+    Vec<bool>,
+);
+
+fn run<const TRACE: bool>(operation: Operation, mode: Mode, limit: u64) -> Outcome {
+    let len = if matches!(mode, Mode::Undersized) {
+        40
+    } else {
+        64
+    };
+    let mut keys = (0..len).map(|i| (i * 13 + 7) as u8).collect::<Vec<_>>();
+    let mut values = keys.clone();
+    let start = usize::from(matches!(mode, Mode::Subregion)) * 8;
+    for (i, key) in [10u64, 20, 30, 40, 50].iter().enumerate() {
+        if start + (i + 1) * 8 <= len {
+            keys[start + i * 8..start + (i + 1) * 8].copy_from_slice(&key.to_le_bytes());
+            values[start + i * 8..start + (i + 1) * 8].copy_from_slice(&(key * 2).to_le_bytes());
+        }
+    }
+    let mut km = vec![false; len];
+    let mut vm = vec![false; len];
+    let mut unrelated_storage = [0; 8];
+    let mut unrelated_regions = [Region::owned(&mut unrelated_storage, 8).unwrap()];
+    let unrelated = Machine::<false>::new(&mut unrelated_regions, 1).unwrap();
+    let stale = unrelated.base(0).unwrap();
+    let marked = matches!(mode, Mode::Marks | Mode::InitializedMarks);
+    let alignment = if matches!(mode, Mode::WeakAlignment) {
+        1
+    } else {
+        8
+    };
+    let kr = if marked {
+        Region::uninitialized(&mut keys, &mut km, 8).unwrap()
+    } else if matches!(mode, Mode::ReadOnly) {
+        Region::input(&keys, 8).unwrap()
+    } else {
+        Region::owned(&mut keys, alignment).unwrap()
+    };
+    let kr = match mode {
+        Mode::PartialRead => kr.restrict(16..len, 0..len).unwrap(),
+        Mode::PartialWrite => kr.restrict(0..len, 16..len).unwrap(),
+        Mode::Subregion => kr.restrict(8..len, 8..len).unwrap(),
+        _ => kr,
+    };
+    let vr = if marked {
+        Region::uninitialized(&mut values, &mut vm, 8).unwrap()
+    } else {
+        Region::owned(&mut values, alignment).unwrap()
+    };
+    let vr = if matches!(mode, Mode::SecondWriteDenied) {
+        vr.restrict(0..len, 0..0).unwrap()
+    } else {
+        vr
+    };
+    let mut regions = [kr, vr];
+    let mut machine = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+    let mut p = machine.base(0).unwrap();
+    let mut v = machine.base(1).unwrap();
+    if matches!(mode, Mode::Subregion | Mode::Misaligned) {
+        let delta = if matches!(mode, Mode::Subregion) {
+            8
+        } else {
+            1
+        };
+        p = machine.off(p, delta).unwrap();
+        v = machine.off(v, delta).unwrap();
+    }
+    if matches!(mode, Mode::Alias) {
+        v = p;
+    }
+    if matches!(mode, Mode::WrongRun) {
+        v = stale;
+        p = stale;
+    }
+    // Use normal guest stores to initialize marks, sharing the bounded budget
+    // with the tested operation so even interrupted initialization is compared.
+    if matches!(mode, Mode::InitializedMarks) {
+        // set's read-before-write cannot initialize a fresh element; push can.
+        for i in 0..5 {
+            vector::v_push(&mut machine, p, 7, i, 10 * (i + 1)).ok();
+            vector::v_push(&mut machine, v, 7, i, 20 * (i + 1)).ok();
+        }
+    }
+    let (capacity, count) = if matches!(mode, Mode::HugeCount) {
+        ((1u64 << 61) - 1, (1u64 << 61) - 2)
+    } else {
+        (7, 5)
+    };
+    let result = match operation {
+        Operation::VectorInsert(i) => vector::v_insert(&mut machine, p, capacity, count, i, 25),
+        Operation::VectorRemove(i) => vector::v_remove(&mut machine, p, capacity, count, i),
+        Operation::MapInsert(key) => {
+            ordered_map::v_put(&mut machine, p, v, capacity, count, key, 250)
+        }
+        Operation::MapRemove(key) => {
+            ordered_map::v_remove(&mut machine, p, v, capacity, count, key)
+        }
+    };
+    let ticks = machine.ticks();
+    (result, ticks, keys, values, km, vm)
+}
+
+#[test]
+fn guarded_shifts_preserve_each_budget_fault_partial_write_and_final_state() {
+    for operation in [
+        Operation::VectorInsert(0),
+        Operation::VectorInsert(2),
+        Operation::VectorInsert(5),
+        Operation::VectorRemove(0),
+        Operation::VectorRemove(2),
+        Operation::VectorRemove(4),
+        Operation::MapInsert(5),
+        Operation::MapInsert(25),
+        Operation::MapInsert(60),
+        Operation::MapRemove(10),
+        Operation::MapRemove(30),
+        Operation::MapRemove(50),
+    ] {
+        assert!(run::<false>(operation, Mode::Owned, 1000).0.is_ok());
+        for mode in [
+            Mode::Owned,
+            Mode::Subregion,
+            Mode::Misaligned,
+            Mode::Undersized,
+            Mode::ReadOnly,
+            Mode::PartialRead,
+            Mode::PartialWrite,
+            Mode::SecondWriteDenied,
+            Mode::Marks,
+            Mode::InitializedMarks,
+            Mode::Alias,
+            Mode::WrongRun,
+            Mode::WeakAlignment,
+            Mode::HugeCount,
+        ] {
+            // 1000 comfortably exceeds these bounded five-element operations,
+            // including mark initialization. Check every intervening limit.
+            for limit in 0..=1000 {
+                assert_eq!(
+                    run::<false>(operation, mode, limit),
+                    run::<true>(operation, mode, limit),
+                    "{operation:?} {mode:?} budget {limit}"
+                );
+            }
+        }
+    }
+}
+
+fn emitted(module: &trame_systems_ir_provisional::Module, library: &str) -> String {
+    let mut out = String::new();
+    lower::module(
+        &mut out,
+        library,
+        module,
+        &trame_collections_checks::contracts(library),
+    );
+    out
+}
+
+#[test]
+fn recognition_requires_exact_helpers_and_loop_graphs() {
+    use trame_systems_ir_provisional::{
+        Module,
+        ir::{Decl, Op, Term},
+    };
+    for library in ["vector", "ordered_map"] {
+        let module = Module::decode(trame_collections_checks::source(library)).unwrap();
+        assert_eq!(
+            emitted(&module, library).matches("ctx.shift_words").count(),
+            2
+        );
+        let mut changed = module.clone();
+        for decl in &mut changed.decls {
+            if let Decl::Function(f) = decl
+                && f.name == "slot"
+            {
+                f.blocks[0].steps[0].op = Op::Simple("mulw".into());
+            }
+        }
+        assert!(!emitted(&changed, library).contains("ctx.shift_words"));
+        let mut changed = module.clone();
+        for decl in &mut changed.decls {
+            if let Decl::Function(f) = decl {
+                for block in &mut f.blocks {
+                    if block.name == "shift"
+                        && let Term::Go(back) = &mut block.term
+                    {
+                        // Keep valid types but stop advancing the cursor.
+                        let index = if library == "vector" && f.name == "insert" {
+                            4
+                        } else if library == "ordered_map" && f.name == "put" {
+                            6
+                        } else if library == "vector" {
+                            2
+                        } else {
+                            3
+                        };
+                        back.args[index] = trame_systems_ir_provisional::ir::Value::Local(
+                            block.params[index].0.clone(),
+                        );
+                    }
+                }
+            }
+        }
+        assert!(!emitted(&changed, library).contains("ctx.shift_words"));
+        // Renaming every function and every call is semantically neutral.
+        let mut renamed = module.clone();
+        renamed.entry = format!("renamed_{}", renamed.entry);
+        for decl in &mut renamed.decls {
+            if let Decl::Function(f) = decl {
+                f.name = format!("renamed_{}", f.name);
+                for block in &mut f.blocks {
+                    for step in &mut block.steps {
+                        if let Op::Call(name) = &mut step.op {
+                            *name = format!("renamed_{name}");
+                        }
+                    }
+                }
+            }
+        }
+        assert_eq!(
+            emitted(&renamed, library)
+                .matches("ctx.shift_words")
+                .count(),
+            2
+        );
+    }
+}

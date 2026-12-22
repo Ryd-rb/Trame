@@ -6,6 +6,9 @@ use std::{
     fmt::Write,
 };
 use trame_systems_ir_provisional::{Module, Type, arithmetic::Int, ir::*};
+#[path = "lower/shift.rs"]
+mod shift;
+#[path = "lower/structure.rs"]
 mod structure;
 
 fn integer(i: &Int) -> String {
@@ -135,7 +138,7 @@ fn edge(f: &Function, e: &Edge) -> String {
     let args = e.args.iter().map(value).collect::<Vec<_>>().join(",");
     format!("Block::B{index}({args})")
 }
-fn direct(out: &mut String, f: &Function) -> bool {
+fn direct(out: &mut String, m: &Module, f: &Function) -> bool {
     let ids = f
         .blocks
         .iter()
@@ -155,12 +158,13 @@ fn direct(out: &mut String, f: &Function) -> bool {
     let Some(groups) = structure::layout(&edges) else {
         return false;
     };
-    emit_groups(out, f, &groups, &ids, &mut Vec::new());
+    emit_groups(out, m, f, &groups, &ids, &mut Vec::new());
     true
 }
 
 fn emit_groups(
     out: &mut String,
+    m: &Module,
     f: &Function,
     groups: &[structure::Group],
     ids: &BTreeMap<&str, usize>,
@@ -188,7 +192,7 @@ fn emit_groups(
             )
             .unwrap();
             loops.push(h);
-            emit_groups(out, f, &g.body, ids, loops);
+            emit_groups(out, m, f, &g.body, ids, loops);
             loops.pop();
             out.push_str("}\n");
             continue;
@@ -203,6 +207,7 @@ fn emit_groups(
             }
         };
         let b = &f.blocks[h];
+        shift::emit(out, m, f, b);
         steps(out, f, b);
         match &b.term {
             Term::Ret(v) => writeln!(out, "return Ok({});", arguments(v)).unwrap(),
@@ -219,7 +224,7 @@ fn emit_groups(
         }
     }
 }
-fn function(out: &mut String, f: &Function) {
+fn function(out: &mut String, m: &Module, f: &Function) {
     let params = &f.blocks[0].params;
     let results = tuple(f.outputs.iter().map(ty));
     // Include the small checked callers around a read or a write. Inlining
@@ -246,7 +251,7 @@ fn function(out: &mut String, f: &Function) {
         writeln!(out, "Ok({})}}", arguments(values)).unwrap();
         return;
     }
-    if direct(out, f) {
+    if direct(out, m, f) {
         out.push_str("}\n");
         return;
     }
@@ -346,7 +351,7 @@ pub fn module(out: &mut String, id: &str, m: &Module, contracts: &Contracts) {
             panic!("unlinked declaration")
         };
         depth(m, f, &mut BTreeSet::new(), &mut known);
-        function(out, f);
+        function(out, m, f);
     }
     out.push_str("}\n");
 }
