@@ -7,7 +7,7 @@ fn target<'a>(f: &'a Function, e: &Edge) -> Option<&'a Block> {
     f.blocks.iter().find(|b| b.name == e.target)
 }
 
-fn read(m: &Module, step: &Step, p: &Value, i: &Value) -> Option<Value> {
+pub(super) fn read(m: &Module, step: &Step, p: &Value, i: &Value) -> Option<Value> {
     if !matches!(&step.op, Op::Call(id) if access(m,id,false))
         || step.args != [p.clone(), i.clone()]
     {

@@ -666,3 +666,91 @@ fn scans_require_exact_access_selection_and_carry_graphs() {
         }
     }
 }
+
+#[test]
+fn heap_summaries_require_the_entire_sift_and_both_access_helpers() {
+    let source = std::str::from_utf8(trame_collections_checks::source("heap")).unwrap();
+    let code = |s: &str| {
+        let module = trame_systems_ir_provisional::Module::decode(s.as_bytes()).unwrap();
+        let mut text = String::new();
+        lower::module(
+            &mut text,
+            "subject",
+            &module,
+            &trame_collections_checks::contracts("heap"),
+        );
+        [
+            text.matches("ctx.sift_up(").count(),
+            text.matches("ctx.sift_down(").count(),
+        ]
+    };
+    assert_eq!(code(source), [1, 1]);
+    let renamed = source
+        .replace("sift_up", "lift")
+        .replace("sift_down", "lower")
+        .replace("parent", "above")
+        .replace("chosen", "picked")
+        .replace("lift_contract", "sift_up_contract")
+        .replace("lower_contract", "sift_down_contract");
+    assert_eq!(code(&renamed), [1, 1]);
+    for (from, to, expected) in [
+        ("[mul] [i [u64 '8']]", "[mulw] [i [u64 '8']]", [0, 0]),
+        ("[call slot] [p i]", "[call slot] [p [u64 '0']]", [0, 0]),
+        ("[store u64] [q x]", "[store u64] [q [u64 '0']]", [0, 0]),
+        ("[eq] [i [u64 '0']]", "[eq] [i [u64 '1']]", [0, 1]),
+        ("[sub] [i [u64 '1']]", "[subw] [i [u64 '1']]", [0, 1]),
+        (
+            "[div] [before [u64 '2']]",
+            "[div] [before [u64 '3']]",
+            [0, 1],
+        ),
+        (
+            "[s4 [[y u64]] [call read] [p j]]",
+            "[s4 [[y u64]] [call read] [p i]]",
+            [0, 1],
+        ),
+        ("[lt] [x y]", "[le] [x y]", [0, 1]),
+        (
+            "[s7 [] [call write] [p i y]]",
+            "[s7 [] [call write] [p j y]]",
+            [0, 1],
+        ),
+        ("[s8 go [loop [p j x]]]", "[s8 go [loop [p i x]]]", [0, 1]),
+        (
+            "[s9 [] [call write] [p i x]]",
+            "[s9 [] [call write] [p i i]]",
+            [0, 1],
+        ),
+        ("[mul] [i [u64 '2']]", "[mulw] [i [u64 '2']]", [1, 0]),
+        ("[lt] [left n]", "[lt] [left i]", [1, 0]),
+        ("[call read] [p left]", "[call read] [p i]", [1, 0]),
+        ("[lt] [right n]", "[le] [right n]", [1, 0]),
+        ("[call read] [p right]", "[call read] [p left]", [1, 0]),
+        ("[lt] [z y]", "[le] [z y]", [1, 0]),
+        (
+            "[select] [less right left]",
+            "[select] [less left right]",
+            [1, 0],
+        ),
+        ("[select] [less z y]", "[select] [less y z]", [1, 0]),
+        ("[lt] [y x]", "[le] [y x]", [1, 0]),
+        (
+            "[s15 [] [call write] [p i y]]",
+            "[s15 [] [call write] [p i x]]",
+            [1, 0],
+        ),
+        (
+            "[s16 go [loop [p n j x]]]",
+            "[s16 go [loop [p n j y]]]",
+            [1, 0],
+        ),
+        (
+            "[s17 [] [call write] [p i x]]",
+            "[s17 [] [call write] [p x i]]",
+            [1, 0],
+        ),
+    ] {
+        assert!(source.contains(from), "{from}");
+        assert_eq!(code(&source.replacen(from, to, 1)), expected, "{from}");
+    }
+}

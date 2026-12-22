@@ -694,3 +694,190 @@ fn first_match_and_frontier_costs() {
         }
     }
 }
+
+#[derive(Debug, Clone, Copy)]
+struct Sift {
+    // None selects sift_up. A length selects sift_down.
+    down: Option<u64>,
+    cursor: u64,
+    value: u64,
+    data: [u64; 9],
+}
+#[derive(Debug, PartialEq, Eq)]
+struct SiftReceipt {
+    status: Result<(), Fault>,
+    ticks: u64,
+    bytes: [u8; 83],
+    flags: [bool; 83],
+    packed: [u8; 11],
+}
+
+fn sift_trial<const TRACE: bool>(
+    case: Sift,
+    mode: u8,
+    limit: u64,
+) -> (SiftReceipt, Vec<trame_native_bootstrap::Site>) {
+    use trame_native_bootstrap::heap;
+    let mut bytes = [0xa5; 83];
+    let mut flags = [true; 83];
+    let mut packed = [0xaa; 11];
+    let offset = match mode {
+        1 | 5 => 8,
+        2 => 1,
+        _ => 0,
+    };
+    for (dst, v) in bytes[offset..]
+        .as_chunks_mut::<8>()
+        .0
+        .iter_mut()
+        .zip(case.data)
+    {
+        dst.copy_from_slice(&v.to_le_bytes());
+    }
+    let reg = match mode {
+        2 => Region::owned(&mut bytes, 8),
+        3 => Region::owned(&mut bytes, 4),
+        4 => Region::input(&bytes, 8),
+        5 => Region::owned(&mut bytes, 8).unwrap().restrict(8..81, 8..80),
+        6 => Region::owned(&mut bytes, 8).unwrap().restrict(0..23, 0..83),
+        7 => Region::owned(&mut bytes, 8).unwrap().restrict(0..83, 0..12),
+        8 => Region::uninitialized(&mut bytes, &mut flags, 8),
+        9 => Region::uninitialized_packed(&mut bytes, &mut packed, 8),
+        10 => Region::owned(&mut bytes[..23], 8),
+        11 => Region::owned(&mut bytes, 8).unwrap().restrict(8..83, 0..83),
+        12 => Region::owned(&mut bytes, 8).unwrap().restrict(0..83, 8..83),
+        _ => Region::owned(&mut bytes, 8),
+    }
+    .unwrap();
+    let mut regions = [reg];
+    let mut vm = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+    let p = if mode == 13 {
+        let mut other = [Region::input(&[0; 8], 8).unwrap()];
+        Machine::<false>::new(&mut other, 1)
+            .unwrap()
+            .base(0)
+            .unwrap()
+    } else {
+        vm.off(vm.base(0).unwrap(), offset as i128).unwrap()
+    };
+    let status = match case.down {
+        None => heap::v_sift_up(&mut vm, p, case.cursor, case.value),
+        Some(n) => heap::v_sift_down(&mut vm, p, n, case.cursor, case.value),
+    };
+    let ticks = vm.ticks();
+    let trace = vm.trace().to_vec();
+    if TRACE {
+        assert_eq!(trace.len() as u64, ticks);
+        assert_eq!(
+            vm.failed_site().is_some(),
+            matches!(status,Err(e) if e!=Fault::Limit)
+        );
+    } else {
+        assert!(trace.is_empty());
+        assert_eq!(vm.failed_site(), None);
+    }
+    (
+        SiftReceipt {
+            status,
+            ticks,
+            bytes,
+            flags,
+            packed,
+        },
+        trace,
+    )
+}
+
+#[test]
+fn sift_prefixes_honor_every_fuel_cut_grant_and_first_fault() {
+    let asc = [19, 18, 17, 16, 15, 14, 13, 12, 11];
+    let desc = [0, 5, 5, 6, 6, 9, 10, 7, 8];
+    let mut cases = Vec::new();
+    for cursor in [0, 1, 2, 7, 8, 10, u64::MAX] {
+        for value in [0, 18, u64::MAX] {
+            cases.push(Sift {
+                down: None,
+                cursor,
+                value,
+                data: asc,
+            });
+        }
+    }
+    for (n, cursor, value) in [
+        (0, 0, 9),
+        (1, 0, 0),
+        (2, 0, 7),
+        (3, 0, 5),
+        (3, 0, 6),
+        (4, 1, 9),
+        (8, 0, u64::MAX),
+        (9, 0, 0),
+        (9, 2, 10),
+        (9, 8, u64::MAX),
+        (9, 9, 9),
+        (11, 4, 0),
+        (u64::MAX, 0, 99),
+        (u64::MAX, u64::MAX, 1),
+    ] {
+        cases.push(Sift {
+            down: Some(n),
+            cursor,
+            value,
+            data: desc,
+        });
+    }
+    cases.push(Sift {
+        down: Some(9),
+        cursor: 0,
+        value: u64::MAX,
+        data: [5, 9, 2, 8, 7, 5, 3, 7, 6],
+    });
+    for case in cases {
+        for mode in 0..=13 {
+            let (full, all) = sift_trial::<true>(case, mode, u64::MAX);
+            for limit in (0..=full.ticks + 1).chain([u64::MAX]) {
+                let (want, trace) = sift_trial::<true>(case, mode, limit);
+                assert_eq!(trace, &all[..want.ticks as usize]);
+                let got = sift_trial::<false>(case, mode, limit).0;
+                assert_eq!(got, want, "{case:?}, mode {mode}, limit {limit}");
+            }
+        }
+    }
+}
+
+#[test]
+fn strict_heap_ties_keep_the_left_child_and_complete_the_last_store() {
+    let asc = Sift {
+        down: None,
+        cursor: 7,
+        value: 0,
+        data: [19, 18, 17, 16, 15, 14, 13, 12, 11],
+    };
+    let desc = Sift {
+        down: Some(8),
+        cursor: 0,
+        value: 10,
+        data: [0, 5, 5, 6, 6, 9, 10, 7, 8],
+    };
+    let up = sift_trial::<false>(asc, 0, u64::MAX).0;
+    let down = sift_trial::<false>(desc, 0, u64::MAX).0;
+    let words = |r: &SiftReceipt| {
+        r.bytes[..72]
+            .as_chunks::<8>()
+            .0
+            .iter()
+            .map(|w| u64::from_le_bytes(*w))
+            .collect::<Vec<_>>()
+    };
+    assert_eq!(up.status, Ok(()));
+    assert_eq!(down.status, Ok(()));
+    assert_eq!(up.ticks, 3 * 23 + 11);
+    assert_eq!(down.ticks, 2 * 38 + 26 + 13);
+    assert_eq!(words(&up), [0, 19, 17, 18, 15, 14, 13, 16, 11]);
+    assert_eq!(words(&down), [5, 6, 5, 7, 6, 9, 10, 10, 8]);
+    for (case, complete) in [(asc, up), (desc, down)] {
+        let interrupted = sift_trial::<false>(case, 0, complete.ticks - 1).0;
+        assert_eq!(interrupted.status, Err(Fault::Limit));
+        assert_eq!(interrupted.bytes, complete.bytes);
+    }
+}

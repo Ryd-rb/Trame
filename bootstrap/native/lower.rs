@@ -20,6 +20,8 @@ mod scan;
 mod scans;
 #[path = "lower/shift.rs"]
 mod shift;
+#[path = "lower/sift.rs"]
+mod sift;
 #[path = "lower/span.rs"]
 mod span;
 #[path = "lower/structure.rs"]
@@ -366,6 +368,7 @@ fn function(out: &mut String, m: &Module, f: &Function, byte_plan: &bytes::Plan)
         writeln!(out, "Ok({})}}", arguments(values)).unwrap();
         return;
     }
+    sift::emit(out, m, f);
     reads::emit(out, m, f, &results);
     if direct(out, m, f, Mode::Scalar) {
         out.push_str("}\n");

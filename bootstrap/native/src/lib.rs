@@ -9,6 +9,7 @@ mod headers;
 #[cfg(trame_installed_frontend)]
 pub use headers::{Declaration, DeclarationKind, HeaderError, HeaderIndex, index_headers};
 mod shift;
+mod sift;
 mod trace;
 mod words;
 use std::{
