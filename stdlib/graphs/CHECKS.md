@@ -46,7 +46,7 @@ size sums. Refused operations must preserve buffers; successful writes preserve
 unused capacity. No image tests or physical performance claims are included.
 
 Final integration must rerun against the exact integrated bytes. Performance
-comparison remains pending in the lead-owned benchmark tree.
+comparison is recorded in [the paired table](../../benchmarks/collections/results/avl/README.md).
 
 ## Cases and limits
 

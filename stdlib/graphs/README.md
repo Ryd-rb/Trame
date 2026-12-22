@@ -140,9 +140,7 @@ No allocated auxiliary storage. Empty init succeeds; all empty queries fail 1.
 
 ## Paired performance workloads
 
-Actual measurements are owned by `benchmarks/collections/` integration. These
-sources have **pending performance results** until the lead runs the final exact
-bytes. Do not equate evaluator ticks with elapsed time, memory, CPU or energy.
+[Measured comparisons](../../benchmarks/collections/results/avl/README.md) and [the measurement method](../../benchmarks/collections/README.md) document the actual workloads and results. The following table records the original workload proposals.
 
 | Structure | Small / larger workload | Paired Rust equivalent and setup |
 | --- | --- | --- |

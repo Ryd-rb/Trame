@@ -56,7 +56,7 @@ These concrete public cases are development evidence. They provide no independen
 checker implementation, blind trial, exhaustive path closure, symbolic proof,
 certification or release authorization. Corrupt in-range table contents and
 non-tree aliasing violate caller content invariants and are outside the API.
-Actual paired native performance results are pending the lead's benchmark work.
+[Measured comparisons](../../benchmarks/collections/results/avl/README.md) and [the measurement method](../../benchmarks/collections/README.md) document the actual workloads and results.
 
 
 Exact source SHA-256 identities for this validation:

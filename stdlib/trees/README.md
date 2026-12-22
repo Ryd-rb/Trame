@@ -119,8 +119,7 @@ Removing 2 returns its value, makes 9 root and reduces n to 1.
 
 ## Performance comparisons
 
-Actual paired measurements are owned by the lead under benchmarks/collections/.
-All three entries are **pending measurement** until that evidence is retained.
+[Measured comparisons](../../benchmarks/collections/results/avl/README.md) and [the measurement method](../../benchmarks/collections/README.md) document the actual workloads and results.
 Suggested deterministic workloads use small and larger resident working sets:
 
 | Structure | Operations | Independent Rust comparator |

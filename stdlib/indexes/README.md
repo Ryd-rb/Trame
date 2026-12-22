@@ -122,8 +122,7 @@ The temporary `checks/` Rust crate exposes `source(module)` and
 proof predicates or immutable Artifact authority. Tests decode and execute exact
 source bytes through the typed-02 Machine. See [CHECKS.md](CHECKS.md).
 
-Paired performance measurements are pending lead integration under
-`benchmarks/collections/`. Proposed practical workloads are numeric routing-table
+[Measured comparisons](../../benchmarks/collections/results/avl/README.md) and [the measurement method](../../benchmarks/collections/README.md) document the actual workloads and results. Proposed practical workloads are numeric routing-table
 prefix updates and longest-prefix probes, plus immutable sampled-series range
 minima. Use small and larger sets, mixed hit/miss probes and equal operation
 counts, with construction and resident query time separately reported.

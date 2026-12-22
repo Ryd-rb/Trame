@@ -61,7 +61,6 @@ alignment, initialization or rights. Violations cause evaluator faults outside
 the function preconditions; faulting mutations are not transactional. Internal
 helper functions require their caller to establish all associated bounds.
 
-See [CHECKS.md](CHECKS.md) for reproduction and limits. Actual paired native/Rust
-comparisons belong to the lead's collections benchmark harness. BTreeMap uses a
+See [CHECKS.md](CHECKS.md) for reproduction and limits. [Measured comparisons](../../benchmarks/collections/results/avl/README.md) and [the measurement method](../../benchmarks/collections/README.md) document the actual workloads and results. BTreeMap uses a
 different representation and allocator; these checks make no performance claim,
 physical energy claim, trial claim, proof claim or release claim.

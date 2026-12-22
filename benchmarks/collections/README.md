@@ -1,8 +1,8 @@
 # Trame and Rust collection performance
 
-[First measurements](results/initial/README.md) · [Raw nanoseconds](results/initial/samples.trc) · [Source-machine comparisons](../../bootstrap/native/tests/libraries.rs) · [Measurement decision](../../progress/0005-library-measurement.md)
+[Current measurements](results/avl/README.md) · [Raw nanoseconds](results/avl/samples.trc) · [Source-machine comparisons](../../bootstrap/native/tests/libraries.rs) · [Measurement decision](../../progress/0005-library-measurement.md)
 
-The first run compared 16 named structures and interfaces at two sizes. Three structures have two Rust baselines each. Rust had the lower median paired time in all 38 rows. A slow result is retained in exactly the same way as a fast one.
+The [20-structure run](results/avl/README.md) compares 58 workloads by size and Rust counterpart, with 1,160 alternating pairs. Rust had the lower median paired time in every row. Each new collection needs real paired workloads before the inventory test will pass. The [first run](results/initial/README.md) compared 16 named structures and interfaces at two sizes. Three structures have two Rust baselines each. Rust had the lower median paired time in all 38 rows. A slow result is retained in exactly the same way as a fast one.
 
 ## What ran
 
@@ -44,6 +44,20 @@ The [52 comparisons across 19 structures and interfaces](results/expanded/README
 [The next run](results/short/README.md) at commit `a5fd98e581d1b9570990f79e36270bd58d6f817a` used the same 52 workload pairs from 07:24:53 to 07:25:18 UTC. The [compact report](results/short/samples.trc) SHA-256 is `a2d7b01431b9a9c8ade06a768e7141adf689b6665c8b2651aab80d8e8bd9b07f`. The original executable and matching symbols are retained locally under `private/collection-measurements/short`. Replaying all rows with that executable passed. A concurrent new AVL source under development was outside this executable. The inventory test correctly flagged it for an additional comparison.
 
 Inlining through five blocks and nine combined instructions and terminators reduced the stack median at 512 from 12.14 ns to 2.92 ns. The Rust vector took 0.69 ns. The two hash maps averaged 45.48 ns and 44.70 ns per operation in the 512-entry rows versus 9.56 ns and 8.67 ns for Rust HashMap. Trame medians fell in 35 of 52 comparisons with a geometric mean of 1.12 for expanded divided by short timings. Several graph times increased, including both Dijkstra sizes and acyclic topological sorts. Rust retained lower paired medians across the board. The guest step counts per round were unchanged across all 52 rows. The 30 matching batch sizes have identical consumed digests between builds. Calibration changed the other batch sizes.
+
+## AVL comparison
+
+The [AVL run](results/avl/README.md) used commit `d1695dce1319dc29e3a41b6a78666f1ec0d03dd2` from 07:33:35 to 07:34:07 UTC on the same host. The [record](results/avl/samples.trc) has SHA-256 `9bae2bab9adaef7daf5293a4711f0319baa2e19646761b025e1b127e775fcd17`. The measured executable and matching symbols are retained locally under `private/collection-measurements/avl`. Replay passed on the exact measured executable.
+
+The new rows compare two passes of insertion and replacement, then get and remove, against Rust BTreeMap and a hand-written Rust AVL with the same parent indices, heights, subtree sizes and compacted node pool. A separate resident run compares lower bound, rank and select against the latter. Rank counts keys strictly less than the probe. Selection uses zero-based order. Setup for resident queries is excluded. The matched Rust tree reserves one extra sentinel record. BTreeMap uses its normal node allocations. The Trame tree uses seven caller-owned words per entry and no allocator.
+
+| 512-entry AVL operation mix | Trame ns | Rust ns |
+|---|---:|---:|
+| Updates and lookups vs BTreeMap | 648.03 | 21.99 |
+| Updates and lookups vs indexed AVL | 642.04 | 49.58 |
+| Resident lower bound, rank and select vs indexed AVL | 194.84 | 17.00 |
+
+Each row is a separately timed workload. Both mixed rows have the same guest step count per operation.
 
 ## Reproduce
 

@@ -139,7 +139,7 @@ n under the stated residual-graph invariant.
 
 ## Paired performance workloads
 
-Results are pending lead-owned integration in `benchmarks/collections/`.
+[Measured comparisons](../../benchmarks/collections/results/avl/README.md) and [the measurement method](../../benchmarks/collections/README.md) document the actual workloads and results. The proposals below are retained for context.
 Interpreter ticks establish no physical elapsed-time, memory or energy claim.
 
 | Operation | Small and larger workload | Paired independent Rust equivalent |
