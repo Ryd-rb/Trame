@@ -15,8 +15,8 @@ use trame_wire::{Artifact, ParsedRecord, Record, STAGES, Stage, StageResult, par
 
 pub const NAMES: [&str; 5] = ["source", "preopt", "postopt", "target", "binary"];
 const MAX: usize = trame_jobs::MAX_RECORD;
-const CIRCUIT: &str = "UM16 virtual instruction semantics only";
-const FAULTS: &str = "Healthy UM16 model without fault inputs";
+pub const CIRCUIT: &str = "UM16 virtual instruction semantics only";
+pub const FAULTS: &str = "Healthy UM16 model without fault inputs";
 #[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("independent inventory rejected: {0}")]

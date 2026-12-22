@@ -39,6 +39,10 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'select-01' = @('progress/provisional/rv64i/select-01', 'checkpoint-0001.json')
+    'sequent-01' = @('progress/provisional/symbolic/sequent-01', 'checkpoint-0001.json')
+    'ownership-01' = @('progress/provisional/regions/ownership-01', 'checkpoint-0001.json')
+    'cuts-01' = @('progress/provisional/refinement/cuts-01', 'checkpoint-0001.json')
     'jobs' = @('implementation/jobs', 'evidence.json')
     'process' = @('implementation/process', 'evidence.json')
     'exchange' = @('implementation/exchange', 'evidence.json')
@@ -217,7 +221,12 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 $folder = Join-Path $build $profile
                 if (Test-Path -LiteralPath $folder) {
                     Assert-TrameDirectory $folder
-                    Assert-TrameChildren $folder @('.fingerprint','build','deps','examples','incremental',
+                    $profileExtra = @()
+                    if ($id -cin @('adversary','release')) { $profileExtra += @('libtrame_adversary.d','libtrame_adversary.rlib') }
+                    if ($id -ceq 'select-01') {
+                        $profileExtra += @('libtrame_rv64i.d','libtrame_rv64i.rlib','trame-rv64i.exe','trame-rv64i.d','trame_rv64i.pdb')
+                    }
+                    Assert-TrameChildren $folder ($profileExtra + @('.fingerprint','build','deps','examples','incremental',
                         '.cargo-artifact-lock','.cargo-build-lock','.cargo-lock','trame-inventory.exe',
                         'trame-inventory.d','trame_inventory.pdb','tramec.exe','tramec.pdb','tramec.d',
                         'libtrame_inventory.d','libtrame_inventory.rlib','libtrame_exchange.d','libtrame_exchange.rlib',
@@ -227,7 +236,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                         'trame-pair.exe','trame-pair.d','trame_pair.pdb',
                         'trame-adversary.exe','trame-adversary.d','trame_adversary.pdb',
                         'trame-wasm-check.exe','trame-wasm-check.d','trame_wasm_check.pdb',
-                        'trame-formalizer-demo.d','trame-formalizer-demo.exe','trame_formalizer_demo.pdb')
+                        'trame-formalizer-demo.d','trame-formalizer-demo.exe','trame_formalizer_demo.pdb'))
                 }
             }
             $tmp = Join-Path $build 'tmp'
