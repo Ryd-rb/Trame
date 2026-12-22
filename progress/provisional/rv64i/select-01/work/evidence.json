@@ -1,0 +1,75 @@
+{
+  "task": "rv64i",
+  "owner": "sol-rvgen",
+  "contributors": [],
+  "attempt": "select-01",
+  "status": "provisional development complete; independent integration remains open",
+  "base": "f723f5e7dfbf2ea4d18769f60dea5f0ec55ae07c",
+  "design_manifest": "b92fb1f5a1002b2dd254485bfe762766c0de41a05731bb589e15909ed54907f4",
+  "summary": "Implemented total direct RV64I selection from validated UM16 using four packed registers, all operations and aliases, unrolled multiplication without M, fixed-width packing, forward long branch layout, final sealing, exact pins, complete source/native path maps and bounded exhaustive producer self-checks. Provided candidate-only package/artifact CLI and separate final-byte producer decoder. No independent checker source or oracle was read.",
+  "environment": {
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
+    "host": "Windows PowerShell; repository host",
+    "CARGO_BUILD_JOBS": "3",
+    "target_dir": ".trame-build/select-01",
+    "dependencies": "Exact direct version pins and offline-generated Cargo.lock; accepted producer trame-wire and trame-vm 0.1.0 via task-local relative paths"
+  },
+  "checks": [
+    {
+      "command": "cargo test --offline --locked --manifest-path progress/provisional/rv64i/select-01/work/Cargo.toml --target-dir .trame-build/select-01",
+      "result": "Exit 0. Final 14 integration tests passed in 17.26s; zero unit/doc tests. Includes exhaustive 65,536-input public rv-split, public rv-mask, emitted split, packed register-pressure multiply, identical-successor/early-return control, initial-zero and evidence-budget controls. Additional sampled tests cover all five binary alias partitions across every packed lane, all shifts/copies/return repetitions, long native branches, layouts, pins and malformed bytes. Test timing is host test execution only, not native-target timing."
+    },
+    {
+      "command": "cargo test --release --offline --locked --manifest-path progress/provisional/rv64i/select-01/work/Cargo.toml --target-dir .trame-build/select-01",
+      "result": "Exit 0. Same final 14 integration tests passed in 6.50s; zero unit/doc tests. Release dependency compilation took 37.87s before tests."
+    },
+    {
+      "command": "cargo fmt --check --manifest-path progress/provisional/rv64i/select-01/work/Cargo.toml",
+      "result": "Exit 0 on final Rust sources."
+    },
+    {
+      "command": "cargo clippy --offline --locked --manifest-path progress/provisional/rv64i/select-01/work/Cargo.toml --target-dir .trame-build/select-01 --all-targets -- -D warnings",
+      "result": "Exit 0 on final Rust sources and all tests; no warning allowances added."
+    },
+    {
+      "command": "cargo run --release --offline --locked --manifest-path progress/provisional/rv64i/select-01/work/Cargo.toml --target-dir .trame-build/select-01 -- design/examples/split/split.trame C:\\Users\\rydda\\AppData\\Local\\Temp\\trame-rv64i-select01-417726b532b74e11b4b55840898ed041 0000000000010000",
+      "result": "Exit 0. Producer CLI exported 376-byte generic split, 65,536 inputs, 2 cut rows and zero missing native outcomes. One code asset at fixed base 0x10000, exact raw source retained, all bundle subjects digest-bound. code.bin SHA256 7f7d3d2c60b2f7cfe9c101afdb0c1db4ffa6585935a1a4fddf8337cec656b7d8. This executes the producer tool only, never the emitted RV64I code on hardware. Temp output retained for the lead's independent replay."
+    }
+  ],
+  "cases": {
+    "A05": "Component evidence distinguishes public rv-split physical instruction path lengths 7/6 and source logical ticks 6/5; rv-mask has 8 native instructions on each path but still 6/5 logical ticks. Logical checks do not infer physical energy or measured latency. Physical-overrun reporting and full case closure remain with refinement.",
+    "A10": "No alignment or data-access branch is generated in this register-only selector. Missing source/native outcomes remain explicit and block any later eligibility assertion. Final-code unaligned-buffer execution and complete case closure remain with systems-release.",
+    "A32": "The public branch-free rv-mask is exhaustively checked against original source histories, preserving 6 ticks for 0..2048 and 5 for 2049..65535. A generic proposed-cut mutation extending the second logical history to 6 is rejected at 2049; gaps and changed native paths also reject. Independent refinement must reconstruct the same rows and owns full case closure.",
+    "A33": "Exact public rv-split packing and branch pin match the frozen fixture. Pins reject a changed byte with the offset and both encodings. An equivalent Add-versus-Addi copy succeeds without pins and fails an original exact encoding pin. Layout, overlap, empty/range/alignment pin negatives also reject. Independent refinement owns full case closure."
+  },
+  "negative_results": [
+    "Excluded M, SYSTEM, data-load, malformed-shift, protected-register clobber and invalid destination bytes are rejected structurally.",
+    "Reads of unknown scratch state and a join reached without initializing a required scratch register are rejected by predecessor intersection.",
+    "Changed source instruction identity rejects before replay; changed final bytes are separately decoded and tested.",
+    "Unreachable source instructions/outcomes and their generated native sites remain visible as missing coverage; there is no unreachable-edge exemption.",
+    "A zero cut-retention budget returns an explicit unresolved diagnostic and preserves the immutable sealed bytes."
+  ],
+  "development_failures_retained": [
+    "Initial test compilation exposed ambiguous glob-imported And/Or/Xor constructors; fixed with explicit typed constructors before any successful final test claim.",
+    "Initial strict Clippy exposed manual is_multiple_of, collapsible_if and clone-to-slice warnings; fixed directly and final strict check passed.",
+    "The design-linked RV64I manual URL failed browser retrieval. The base-integer manual URL was readable; normative immutable Trame subset and exact public RV64I vectors remain the producer baseline, pending independent semantics review."
+  ],
+  "source_hashes": {
+    "Cargo.lock": "48939b50e5658f4eae62f6195e53d5a0b172b996cf08fe27e5ce1b9e7a645cbd",
+    "src/lib.rs": "77973106db6a9135e31436d8986b10f13bda699a1dc0bff22715029ade7ebab9",
+    "src/replay.rs": "ae99dc29bb39596eeae0673e66ffb291f9d8dbc20c430a61399e65d89a86fc57",
+    "src/main.rs": "074fda5219f2b065da838df332feab0c86f0a1dacfbe3a9d3eac10a5293a5a78",
+    "tests/selection.rs": "1e8dbf60967aea222383587433d104e1bd1afa38d1bd496df9b079229adf13e5"
+  },
+  "limitations": [
+    "Pending isa-models dependency: this is provisional producer work, not official accepted rv64i implementation or certification.",
+    "No independent model source/JS oracle, hidden inputs, emitted-native execution, code injection, hardware evidence, browser/computer automation, image tests, Git/ledger writes or cleanup was used.",
+    "Private selection/bundle/identity-loader formats await independently approved parsers, adjacent Stage bindings and refinement proof before any target request can become eligible.",
+    "Default retained evidence budget is 1,048,576 native steps. Highly fragmented histories can exhaust it and remain unresolved; callers may choose an explicit alternative budget. Emission itself supports all validated UM16 programs.",
+    "No UM-S, other ISA, C/OS wrapper, relocatable-loader domain, circuit/fault/GPU, isolated live trial, final-code eligibility or physical superiority claim is made.",
+    "Relative producer dependency paths must be adjusted and all checks repeated when transferred from the reservation into implementation/rv64i. The lead owns retention and bounded cleanup of build/temp outputs after the last validation command."
+  ],
+  "evidence": ["INTERFACE.md", "tests/selection.rs", "Cargo.lock", "C:\\Users\\rydda\\AppData\\Local\\Temp\\trame-rv64i-select01-417726b532b74e11b4b55840898ed041\\bundle.json"],
+  "next_action": "Lead independently decodes and replays the frozen CLI output with the approved ISA model, checks all input observations/paths/ticks/pins and both adjacent cut files, retains the result, then performs normal claim/transfer/dependency revalidation and independent review once isa-models is accepted."
+}
