@@ -200,8 +200,72 @@ function answer(name,x){
     default:assert.fail('unknown input');
   }
 }
+function generate(dir,tools,{source,compiler},input){
+  const s=freeze(folder(dir,'program'),input);
+  const reference=join(dir,'host');
+  const valid=invoke(tools.front,['validate',s,join(dir,'validated')],dir,0);
+  assert.equal(valid.code,'front.validated');
+  const compiled=invoke(tools.sys,['compile',s,reference],dir,0);
+  assert.equal(compiled.code,'sys.compiled');
+  compareSource(dir,tools,input,reference);
+  const run=observe(dir,tools,source,compiler,compile(input.frame),'ok');
+  const bytes=Buffer.from(run.rec.buffers[1][1],'hex');
+  assert(bytes.length>0&&bytes.equals(readFileSync(join(reference,'code.bin'))));
+  const metadata=readFileSync(join(reference,'manifest.trc'));
+  assert.equal(sha(metadata),compiled.detail);
+  // Only the site map and manifest come from the host linker. Execute
+  // the bytes returned by gen2, never its independently compiled control.
+  const image=folder(dir,'guest');
+  save(image,'manifest.trc',metadata);
+  save(image,'code.bin',bytes);
+  return {s,image,run,bytes};
+}
+
+// The last scalar step can start at any odd address modulo 16. Use
+// exactly six steps and a penultimate lookup of the first descriptor.
+// Vary source operations, then inspect the independent map for coverage.
+function testSuffix(out,tools,boot){
+  const cases=[],offsets=[new Set(),new Set()];
+  for(const pattern of ['aaa','aac','acc','ccc','aab','abc','abb','bbc']){
+    const middle=Array.from(pattern,(k,i)=>{
+      const [type,op,args]={
+        a:['i128','cast i128','EP'],
+        b:['u128','and','EP EP'],
+        c:['u128','and',"EP [u128 '340282366920938463463374607431768211455']"]
+      }[k];
+      return '['+k+'A'+'BCD'[i]+' [['+'FGH'[i]+'P '+type+']] ['+op+'] ['+args+']]';
+    });
+    for(const literal of [0,1]){
+      const raw=Buffer.from([
+        '!s1 (name A entry f decls [[fn f [ptr ptr] [] spec [[BA [[CP ptr] [DP ptr]] [',
+        '[aAA [[EP u128]] [load u128] [CP]]',...middle,
+        '[aAE [[IP i128]] [cast i128] [EP]]',
+        literal?"[cAF___JP [] [store u16] [DP [u16 '65535']]]]":'[bAF___JP [] [store u128] [DP EP]]]',
+        '[hAG ret []]]]]])'
+      ].join('\n'));
+      const input={raw,...bundle(aligned(raw.toString()))};
+      const d=folder(out,'tail-'+pattern+literal);
+      const {s,image,run,bytes}=generate(d,tools,boot,input);
+      const sites=read(join(image,'manifest.trc')).sites;
+      assert.equal(sites.length,9);
+      assert.equal(sites[5][4]-sites[5][3],64);
+      assert.equal(sites[6][4]-sites[6][3],literal?98:92);
+      const pos=sites[6][3]%16;
+      offsets[literal].add(pos);
+      const req=job([[16,le(1n,16),16,0],[16,'',16,16]],7);
+      const result=observe(folder(d,'call'),tools,s,image,req,'ok');
+      assert.equal(result.rec.ticks,7);
+      assert.equal(result.rec.buffers[1][1],literal?'ffff':le(1n,16));
+      cases.push([pattern,literal,pos,bytes.length,run.digest,result.digest]);
+    }
+  }
+  for(const seen of offsets)assert.deepEqual(seen,new Set([1,3,5,7,9,11,13,15]));
+  assert.equal(cases[0][3],468);
+  save(out,'tails.trc',cases);
+  return [cases.length,sha(trc(cases))];
+}
+
 function exercise(out,tools,boot){
-  const {source,compiler}=boot;
   const rows=[];
   const samples={
     arithmetic:[0n,1n,39n,(1n<<125n)+15n,mask],
@@ -212,23 +276,7 @@ function exercise(out,tools,boot){
   for(const [name,inputs] of Object.entries(samples)){
     const dir=folder(out,name);
     const input=supply(name);
-    const s=freeze(folder(dir,'program'),input);
-    const reference=join(dir,'host');
-    const valid=invoke(tools.front,['validate',s,join(dir,'validated')],dir,0);
-    assert.equal(valid.code,'front.validated');
-    const compiled=invoke(tools.sys,['compile',s,reference],dir,0);
-    assert.equal(compiled.code,'sys.compiled');
-    compareSource(dir,tools,input,reference);
-    const run=observe(dir,tools,source,compiler,compile(input.frame),'ok');
-    const bytes=Buffer.from(run.rec.buffers[1][1],'hex');
-    assert(bytes.length>0&&bytes.equals(readFileSync(join(reference,'code.bin'))));
-    const metadata=readFileSync(join(reference,'manifest.trc'));
-    assert.equal(sha(metadata),compiled.detail);
-    // Only the site map and manifest come from the host linker. Execute
-    // the bytes returned by gen2, never its independently compiled control.
-    const image=folder(dir,'guest');
-    save(image,'manifest.trc',metadata);
-    save(image,'code.bin',bytes);
+    const {s,image,run,bytes}=generate(dir,tools,boot,input);
     const runs=[];
     function check(x,status,access=16,limit=200,read=16){
       const initial=job([[16,le(x,16),read,0],[16,'',16,access]],limit);
@@ -265,7 +313,8 @@ export function testSeed(site,tools){
   const short=observe(folder(out,'short'),tools,boot.source,boot.compiler,once,'fuel');
   assert.equal(short.rec.ticks,once.fuel);
   const subjects=exercise(out,tools,boot);
-  const receipt={format:'rivo.seed-tests/1',scope:'development',layout,pins:hash(pinFile),
+  const tails=testSuffix(out,tools,boot);
+  const receipt={format:'rivo.seed-tests/1',scope:'development',layout,tails,pins:hash(pinFile),
     sourceBytes:input.raw.length,alignedBytes:input.src.length,frameBytes:input.frame.length,
     generations:boot.rows,replay:'replay.match',hostClosure:'unresolved',theorem:'unresolved',
     partialBootstrap:true,short:[short.rec.ticks,short.digest],subjects};

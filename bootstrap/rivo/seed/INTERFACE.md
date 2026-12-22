@@ -120,6 +120,15 @@ preserve the original buffers on division, grant or fuel faults. A self-run
 one tick short also rolls back. The checker rejects an altered job and a
 one-bit change to an immediate on an untaken edge after the digest is
 recomputed. Fourteen invalid or unsupported source variants fail before
-execution. The [token measurements](../../../benchmarks/tokens/README.md#scalar-compiler)
+execution.
+
+Sixteen additional translations and calls exercise the scratch boundary.
+Each uses exactly six steps and a unary penultimate lookup of the first
+descriptor. The minimum output is 468 bytes. The last step begins at
+every odd offset modulo 16, once with a local u128 store and once with
+an immediate u16 store. Each call has exactly seven ticks of fuel.
+The receipt binds the full set of observations by digest.
+
+The [token measurements](../../../benchmarks/tokens/README.md#scalar-compiler)
 cover developer inputs only. No timing, physical energy or release claim
 follows from the logical costs.
