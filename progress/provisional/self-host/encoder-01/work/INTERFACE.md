@@ -238,3 +238,69 @@ alone cannot approve static layout, behavior, coverage, effects or execution.
 See [operation comparisons](tests/ops.rs) and [ownership cases](tests/moves.rs).
 The tests use only synthetic development signatures and retain the interpreter
 budget. The Rust host links the installed functions by exact name and type.
+
+## Layout and linking
+
+`statics.trame` runs after linear checks. `check_statics` has the same
+source, scratch and result convention as `check_moves`. It validates each
+static, including a declaration following a deferred external use. Return
+48 survives only if all statics pass. The layout walk rejects an unknown
+primitive, duplicate decoded field name, zero count, overflow or impossible
+length. Under the 4 MiB source bound a hex value cannot encode more than
+2 MiB. Check the bound before multiplying. The earlier header walk already
+requires lowercase hexadecimal pairs. The data walk checks each decoded
+boolean and each explicit, internal and trailing padding byte, including
+every repetition of a nested element.
+
+| Code | First detected issue |
+| --- | --- |
+| 51 | Invalid layout or field |
+| 52 | Duplicate field in one record |
+| 53 | Layout too large to have data in this record |
+| 54 | Wrong length for layout |
+| 55 | Invalid boolean or nonzero padding |
+
+The scratch requirement stays at `129 + 2*N` words for N serialized values.
+The body log ends at W[5]. Work above it is private and is reused across
+statics. Each scalar or pad takes one word. Arrays and records take two
+plus their children, charged against the compound list and tag. Fields use
+the hash table in scope `record_position | (1 << 30)`. A completed node
+contains size in bits 0–21, alignment in 22–26, kind in 27–31 and the
+first word beyond its subtree in the high half. The iterative layout and
+data walks reuse the second word of each compound node for continuation
+state. Only the original exact source gives these offsets meaning.
+
+`linker.trame` takes the following grants for `link_core` in order.
+
+| Input | Meaning |
+| --- | --- |
+| src, n | Immutable source batch and total bytes, at most 4 MiB |
+| sizes, count | Immutable positive little-endian u64 lengths partitioning src exactly |
+| w, capacity | Disjoint scratch and complete u64 words |
+| q, limit | Disjoint output and byte capacity, also limited to 4 MiB |
+
+The result is a status, a zero-based part and a value. Part equal to count
+denotes the combined output. On success the value is its exact initialized
+length. Discard output and scratch on **every** fault or nonzero status,
+even if a full candidate was written. Existing stage codes retain their
+meaning in the indicated part. Additional diagnostics follow.
+
+| Code | Meaning of value |
+| --- | --- |
+| 56 | Zero, invalid partition or aggregate bound |
+| 57 | End of next output span that did not fit |
+| 58 | Unsupported service import offset |
+| 59 | Missing procedure offset in original input |
+| 60 | Contract mismatch offset in original input |
+
+The last part supplies the root name, entry and outer bytes before and
+after its declarations. Preserve every complete function and static in
+part order, separated by one ASCII space. All input modules pass the local
+checks first, deferring external typing where necessary. Check the entire
+joined candidate again with no deferred use. Finally resolve each original
+procedure import, including unused imports, against an actual function and
+its contract identifier. Compare full decoded names across loans even when
+hashes or short prefixes match. No external service or dynamic resolution
+is installed. This is a bounded development linker for the compiler graph.
+It does not establish contract truth, resource adequacy, region safety,
+termination, task scheduling, target refinement or permission to release.

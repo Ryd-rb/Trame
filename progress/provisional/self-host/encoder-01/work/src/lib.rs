@@ -508,6 +508,129 @@ pub fn moves_frontend() -> Result<(Module, Contracts)> {
     Ok((index, contracts))
 }
 
+pub const STATICS: &[u8] = include_bytes!("../statics.trame");
+
+/// Check static initializers and their exact UM-S layouts.
+pub fn statics_frontend() -> Result<(Module, Contracts)> {
+    let (reader, mut contracts) = moves_frontend()?;
+    contracts.extend(signatures(&[
+        ("static_width", "u128", "u64"),
+        ("abi_round", "u64 u64", "u64"),
+        ("abi_pack", "u64 u64 u64 u64", "u64"),
+        ("abi_parts", "u64", "u64 u64 u64 u64"),
+        ("field_start", "ptr u64 ptr u64 u64", "u8 u64"),
+        (
+            "abi_fields",
+            "ptr u64 u64 u64 u64 u64 u64",
+            "u8 u64 u64 u64",
+        ),
+        ("static_layout", "ptr u64 ptr u64", "u8 u64"),
+        ("static_run", "ptr u64 u64 u64 u64", "u8 u64"),
+        ("static_bytes", "ptr u64 ptr u64", "u8 u64"),
+        ("validate_statics", "ptr u64 ptr", "u8 u64"),
+        ("check_statics", "ptr u64 ptr u64", "u8 u64"),
+    ]));
+    let mut index = Module::decode(STATICS)?;
+    if index.name != "ModuleStatics" || index.entry != "check_statics" {
+        return Err(Error("frontend.module".into()));
+    }
+    index.validate(&contracts)?;
+    let mut declarations = reader.decls;
+    import_functions(
+        &index,
+        &[
+            "punctuation",
+            "identifier",
+            "get_word",
+            "remember",
+            "int_tag",
+            "parsed_count",
+            "set_word",
+            "key_scalar",
+            "text_span",
+            "next_token",
+            "check_moves",
+        ],
+        &mut declarations,
+    )?;
+    if declarations.len() != contracts.len() {
+        return Err(Error("frontend.closure".into()));
+    }
+    index.decls = declarations;
+    index.validate(&contracts)?;
+    Ok((index, contracts))
+}
+
+pub const LINKER: &[u8] = include_bytes!("../linker.trame");
+
+/// Link the installed Trame compiler modules and check their service names.
+pub fn linker_frontend() -> Result<(Module, Contracts)> {
+    let (reader, mut contracts) = statics_frontend()?;
+    contracts.extend(signatures(&[
+        ("join_equal", "ptr u64 u64 ptr u64 u64", "bool"),
+        ("link_target", "ptr u64 u64 ptr u64 ptr", "u64"),
+        ("link_contract", "ptr u64 u64 ptr u64 ptr", "u8"),
+        ("link_imports", "ptr u64 ptr u64 ptr", "u8 u64"),
+        ("link_bind", "ptr ptr u64 ptr u64 ptr", "u8 u64 u64"),
+        ("batch_root", "ptr u64 u64", "u8 u64 u64"),
+        ("copy_range", "ptr u64 u64 ptr u64 u64", "u8 u64"),
+        ("emit_decls", "ptr u64 ptr u64 ptr u64 u64 u64", "u8 u64"),
+        ("link_prefix", "ptr u64 ptr u64 ptr u64", "u8 u64 u64"),
+        ("link_core", "ptr u64 ptr u64 ptr u64 ptr u64", "u8 u64 u64"),
+    ]));
+    let mut index = Module::decode(LINKER)?;
+    if index.name != "CoreLinker" || index.entry != "link_core" {
+        return Err(Error("frontend.module".into()));
+    }
+    index.validate(&contracts)?;
+    let mut declarations = reader.decls;
+    import_functions(
+        &index,
+        &[
+            "key_scalar",
+            "get_word",
+            "key_hash",
+            "bucket",
+            "text_span",
+            "decl_kind",
+            "identifier",
+            "types",
+            "root_fields",
+            "punctuation",
+            "next_token",
+            "decl_header",
+            "check_statics",
+            "check_headers",
+        ],
+        &mut declarations,
+    )?;
+    if declarations.len() != contracts.len() {
+        return Err(Error("frontend.closure".into()));
+    }
+    index.decls = declarations;
+    index.validate(&contracts)?;
+    Ok((index, contracts))
+}
+
+/// Installed development inputs in linker order. Retain every definition
+/// from every module. The linker module provides the final entry.
+pub const CORE_MODULES: &[(&str, &[u8])] = &[
+    ("Scan", SCANNER),
+    ("CompactLex", LEX),
+    ("CompactDecode", DECODE),
+    ("hash_map", WORD_TABLE),
+    ("Um16Encoder", COMPILER),
+    ("CompactLayout", LAYOUT),
+    ("CompactKeys", KEYS),
+    ("ModuleIndex", SYMBOLS),
+    ("ModuleBlocks", BLOCKS),
+    ("ModuleFlow", FLOW),
+    ("ModuleOps", OPS),
+    ("ModuleMoves", MOVES),
+    ("ModuleStatics", STATICS),
+    ("CoreLinker", LINKER),
+];
+
 fn link(compiler: &[u8], scanner: &[u8]) -> Result<(Module, Contracts)> {
     let contracts = registry();
     let mut m = Module::decode(compiler)?;
@@ -702,6 +825,89 @@ pub fn ops_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
 
 pub fn moves_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
     run_reader(moves_frontend, source, words, budget)
+}
+
+pub fn statics_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
+    run_reader(statics_frontend, source, words, budget)
+}
+
+/// Interpret one bounded batch of immutable source bytes. The separate
+/// length table is untrusted. Only a successful link publishes output.
+pub fn linker_model(
+    source: &[u8],
+    lengths: &[u64],
+    words: usize,
+    capacity: usize,
+    budget: u64,
+) -> Result<Machine> {
+    if source.len() > INTERPRETER_LIMIT
+        || lengths.len() > INTERPRETER_LIMIT
+        || words > 2 * INTERPRETER_LIMIT + 129
+        || capacity > INTERPRETER_LIMIT
+        || budget > STEP_LIMIT
+    {
+        return Err(Error("unresolved.interpreter-budget".into()));
+    }
+    let (module, contracts) = linker_frontend()?;
+    let ptr = |allocation| {
+        Data::Ptr(Pointer {
+            allocation,
+            offset: 0,
+        })
+    };
+    let number = |n: usize| Data::integer("u64", n as u64);
+    let range = |allocation, n: usize| Range {
+        allocation,
+        start: 0,
+        end: n as u64,
+    };
+    let mut input = source.to_vec();
+    if input.is_empty() {
+        input.push(0)
+    }
+    let mut sizes: Vec<_> = lengths.iter().copied().flat_map(u64::to_le_bytes).collect();
+    if sizes.is_empty() {
+        sizes.resize(8, 0)
+    }
+    let scratch = range(3, 8 * words);
+    let output = range(4, capacity);
+    let mut machine = Machine::new(
+        module,
+        &contracts,
+        vec![
+            ptr(1),
+            number(source.len())?,
+            ptr(2),
+            number(lengths.len())?,
+            ptr(3),
+            number(words)?,
+            ptr(4),
+            number(capacity)?,
+        ],
+        BTreeMap::from([
+            (1, Allocation::owned(input, true, 1, 0)?),
+            (2, Allocation::owned(sizes, true, 8, 0)?),
+            (
+                3,
+                Allocation::owned(vec![0xa5; (8 * words).max(8)], false, 8, 0)?,
+            ),
+            (
+                4,
+                Allocation::owned(vec![0xa5; capacity.max(1)], false, 1, 0)?,
+            ),
+        ]),
+        Effects {
+            reads: vec![
+                range(1, source.len()),
+                range(2, 8 * lengths.len()),
+                scratch.clone(),
+                output.clone(),
+            ],
+            writes: vec![scratch, output],
+        },
+    )?;
+    machine.run_isolated(budget)?;
+    Ok(machine)
 }
 
 fn run_reader(

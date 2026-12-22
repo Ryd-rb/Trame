@@ -1,0 +1,275 @@
+!s1 (name CoreLinker entry link_core decls [
+  [import key_scalar procedure key_scalar_contract]
+  [import get_word procedure get_word_contract]
+  [import key_hash procedure key_hash_contract]
+  [import bucket procedure bucket_contract]
+  [import text_span procedure text_span_contract]
+  [import decl_kind procedure decl_kind_contract]
+  [import identifier procedure identifier_contract]
+  [import types procedure types_contract]
+  [import root_fields procedure root_fields_contract]
+  [import punctuation procedure punctuation_contract]
+  [import next_token procedure next_token_contract]
+  [import decl_header procedure decl_header_contract]
+  [import check_statics procedure check_statics_contract]
+  [import check_headers procedure check_headers_contract]
+  [fn join_equal [ptr u64 u64 ptr u64 u64] [bool] join_equal_contract [
+    [start [[p ptr] [a u64] [b u64] [q ptr] [x u64] [y u64]] [] [s0 go [next [p a b q x y]]]]
+    [next [[p ptr] [a u64] [b u64] [q ptr] [x u64] [y u64]] [
+      [s1 [[done bool]] [eq] [a b]]
+      [s2 [[end bool]] [eq] [x y]]
+      [s3 [[any bool]] [or] [done end]]
+    ] [s4 if any [finish [done end]] [compare [p a b q x y]]]]
+    [compare [[p ptr] [a u64] [b u64] [q ptr] [x u64] [y u64]] [
+      [s5 [[l u32] [c u64]] [call key_scalar] [p b a]]
+      [s6 [[r u32] [z u64]] [call key_scalar] [q y x]]
+      [s7 [[same bool]] [eq] [l r]]
+    ] [s8 if same [next [p c b q z y]] [no []]]]
+    [finish [[done bool] [end bool]] [
+      [s9 [[both bool]] [and] [done end]]
+    ] [s10 ret [both]]]
+    [no [] [] [s11 ret [[bool -]]]]
+  ]]
+  [fn link_target [ptr u64 u64 ptr u64 ptr] [u64] link_target_contract [
+    [start [[p ptr] [a u64] [b u64] [q ptr] [n u64] [w ptr]] [
+      [s0 [[base u64]] [call get_word] [w [u64 '3']]]
+      [s1 [[size u64]] [sub] [base [u64 '128']]]
+      [s2 [[hash u64]] [call key_hash] [p a b [u64 '0']]]
+      [s3 [[j u64]] [call bucket] [hash size]]
+    ] [s4 go [probe [p a b q n w size j size]]]]
+    [probe [[p ptr] [a u64] [b u64] [q ptr] [n u64] [w ptr] [size u64] [j u64] [left u64]] [
+      [s5 [[slot u64]] [add] [j [u64 '128']]]
+      [s6 [[word u64]] [call get_word] [w slot]]
+      [s7 [[empty bool]] [eq] [word [u64 '0']]]
+    ] [s8 if empty [miss []] [test [p a b q n w size j left word]]]]
+    [test [[p ptr] [a u64] [b u64] [q ptr] [n u64] [w ptr] [size u64] [j u64] [left u64] [word u64]] [
+      [s9 [[global bool]] [le] [word [u64 '4294967295']]]
+    ] [s10 if global [compare [p a b q n w size j left word]] [advance [p a b q n w size j left]]]]
+    [compare [[p ptr] [a u64] [b u64] [q ptr] [n u64] [w ptr] [size u64] [j u64] [left u64] [word u64]] [
+      [s11 [[ok bool] [x u64] [y u64] [end u64]] [call text_span] [q n word]]
+      [s12 [[same bool]] [call join_equal] [p a b q x y]]
+    ] [s13 if same [kind [w end]] [advance [p a b q n w size j left]]]]
+    [advance [[p ptr] [a u64] [b u64] [q ptr] [n u64] [w ptr] [size u64] [j u64] [left u64]] [
+      [s14 [[k u64]] [add] [j [u64 '1']]]
+      [s15 [[wrap bool]] [eq] [k size]]
+      [s16 [[next u64]] [select] [wrap [u64 '0'] k]]
+      [s17 [[more bool]] [lt] [[u64 '1'] left]]
+      [s18 [[remain u64]] [sub] [left [u64 '1']]]
+    ] [s19 if more [probe [p a b q n w size next remain]] [miss []]]]
+    [kind [[w ptr] [end u64]] [
+      [s20 [[tag u64]] [call decl_kind] [w end]]
+      [s21 [[function bool]] [eq] [tag [u64 '1']]]
+      [s22 [[pos u64]] [select] [function end [u64 '0']]]
+    ] [s23 ret [pos]]]
+    [miss [] [] [s24 ret [[u64 '0']]]]
+  ]]
+  [fn link_contract [ptr u64 u64 ptr u64 ptr] [u8] link_contract_contract [
+    [start [[p ptr] [n u64] [i u64] [q ptr] [size u64] [w ptr]] [
+      [s0 [[name bool] [a u64] [b u64] [j u64]] [call text_span] [p n i]]
+      [s1 [[ok bool] [tag u128] [c u64] [d u64] [k u64]] [call identifier] [p n j]]
+      [s2 [[procedure bool]] [eq] [tag [u128 '1871368760123886367344']]]
+    ] [s3 if procedure [resolve [p n a b k q size w]] [unsupported []]]]
+    [resolve [[p ptr] [n u64] [a u64] [b u64] [k u64] [q ptr] [size u64] [w ptr]] [
+      [s4 [[pos u64]] [call link_target] [p a b q size w]]
+      [s5 [[known bool]] [lt] [[u64 '0'] pos]]
+    ] [s6 if known [match [p n k q size pos]] [missing []]]]
+    [match [[p ptr] [n u64] [k u64] [q ptr] [size u64] [pos u64]] [
+      [s7 [[s bool] [outs u64]] [call types] [q size pos]]
+      [s8 [[t bool] [contract u64]] [call types] [q size outs]]
+      [s9 [[x bool] [a u64] [b u64] [end u64]] [call text_span] [p n k]]
+      [s10 [[y bool] [c u64] [d u64] [last u64]] [call text_span] [q size contract]]
+      [s11 [[same bool]] [call join_equal] [p a b q c d]]
+      [s12 [[code u8]] [select] [same [u8 '0'] [u8 '60']]]
+    ] [s13 ret [code]]]
+    [missing [] [] [s14 ret [[u8 '59']]]]
+    [unsupported [] [] [s15 ret [[u8 '58']]]]
+  ]]
+  [fn link_imports [ptr u64 ptr u64 ptr] [u8 u64] link_imports_contract [
+    [start [[p ptr] [n u64] [q ptr] [size u64] [w ptr]] [
+      [s0 [[s u8] [where u64] [name u64] [entry u64] [decls u64]] [call root_fields] [p n]]
+      [s1 [[list bool] [i u64]] [call punctuation] [p n decls [u8 '1']]]
+    ] [s2 go [next [p n q size w i]]]]
+    [next [[p ptr] [n u64] [q ptr] [size u64] [w ptr] [i u64]] [
+      [s3 [[s u8] [k u8] [at u64] [j u64]] [call next_token] [p n i]]
+      [s4 [[done bool]] [eq] [k [u8 '2']]]
+    ] [s5 if done [finish []] [decl [p n q size w j]]]]
+    [decl [[p ptr] [n u64] [q ptr] [size u64] [w ptr] [j u64]] [
+      [s6 [[s u8] [end u64] [kind u64] [pos u64] [a u64] [b u64]] [call decl_header] [p n j]]
+      [s7 [[import bool]] [eq] [kind [u64 '2']]]
+    ] [s8 if import [check [p n q size w end pos]] [next [p n q size w end]]]]
+    [check [[p ptr] [n u64] [q ptr] [size u64] [w ptr] [end u64] [pos u64]] [
+      [s9 [[code u8]] [call link_contract] [p n pos q size w]]
+      [s10 [[ok bool]] [eq] [code [u8 '0']]]
+    ] [s11 if ok [next [p n q size w end]] [bad [code pos]]]]
+    [finish [] [] [s12 ret [[u8 '0'] [u64 '0']]]]
+    [bad [[code u8] [i u64]] [] [s13 ret [code i]]]
+  ]]
+  [fn link_bind [ptr ptr u64 ptr u64 ptr] [u8 u64 u64] link_bind_contract [
+    [start [[src ptr] [sizes ptr] [count u64] [q ptr] [n u64] [w ptr]] [] [s0 go [next [src sizes count q n w [u64 '0'] [u64 '0']]]]]
+    [next [[src ptr] [sizes ptr] [count u64] [q ptr] [n u64] [w ptr] [i u64] [base u64]] [
+      [s1 [[more bool]] [lt] [i count]]
+    ] [s2 if more [check [src sizes count q n w i base]] [finish [count n]]]]
+    [check [[src ptr] [sizes ptr] [count u64] [q ptr] [n u64] [w ptr] [i u64] [base u64]] [
+      [s3 [[len u64]] [call get_word] [sizes i]]
+      [s4 [[offset i128]] [cast i128] [base]]
+      [s5 [[p ptr]] [off] [src offset]]
+      [s6 [[s u8] [at u64]] [call link_imports] [p len q n w]]
+      [s7 [[ok bool]] [eq] [s [u8 '0']]]
+      [s8 [[next u64]] [add] [i [u64 '1']]]
+      [s9 [[end u64]] [add] [base len]]
+    ] [s10 if ok [next [src sizes count q n w next end]] [bad [s i at]]]]
+    [finish [[count u64] [n u64]] [] [s11 ret [[u8 '0'] count n]]]
+    [bad [[s u8] [i u64] [at u64]] [] [s12 ret [s i at]]]
+  ]]
+  [fn batch_root [ptr u64 u64] [u8 u64 u64] batch_root_contract [
+    [start [[sizes ptr] [count u64] [n u64]] [
+      [s0 [[nonempty bool]] [lt] [[u64 '0'] count]]
+      [s1 [[small bool]] [le] [n [u64 '4194304']]]
+      [s2 [[ok bool]] [and] [nonempty small]]
+    ] [s3 if ok [next [sizes count n [u64 '0'] [u64 '0']]] [bad [[u64 '0']]]]]
+    [next [[sizes ptr] [count u64] [n u64] [i u64] [offset u64]] [
+      [s4 [[len u64]] [call get_word] [sizes i]]
+      [s5 [[left u64]] [sub] [n offset]]
+      [s6 [[fits bool]] [le] [len left]]
+      [s7 [[positive bool]] [lt] [[u64 '0'] len]]
+      [s8 [[ok bool]] [and] [fits positive]]
+    ] [s9 if ok [check [sizes count n i offset len]] [bad [i]]]]
+    [check [[sizes ptr] [count u64] [n u64] [i u64] [offset u64] [len u64]] [
+      [s10 [[end u64]] [add] [offset len]]
+      [s11 [[j u64]] [add] [i [u64 '1']]]
+      [s12 [[more bool]] [lt] [j count]]
+    ] [s13 if more [next [sizes count n j end]] [finish [i n end offset len]]]]
+    [finish [[i u64] [n u64] [end u64] [offset u64] [len u64]] [
+      [s14 [[ok bool]] [eq] [end n]]
+    ] [s15 if ok [done [offset len]] [bad [i]]]]
+    [done [[offset u64] [len u64]] [] [s16 ret [[u8 '0'] offset len]]]
+    [bad [[i u64]] [] [s17 ret [[u8 '56'] i [u64 '0']]]]
+  ]]
+  [fn copy_range [ptr u64 u64 ptr u64 u64] [u8 u64] copy_range_contract [
+    [start [[p ptr] [a u64] [b u64] [q ptr] [limit u64] [start u64]] [
+      [s0 [[len u64]] [sub] [b a]]
+      [s1 [[end u64]] [add] [start len]]
+      [s2 [[ok bool]] [le] [end limit]]
+    ] [s3 if ok [next [p a b q start]] [full [end]]]]
+    [next [[p ptr] [i u64] [b u64] [q ptr] [pos u64]] [
+      [s4 [[more bool]] [lt] [i b]]
+    ] [s5 if more [byte [p i b q pos]] [done [pos]]]]
+    [byte [[p ptr] [i u64] [b u64] [q ptr] [pos u64]] [
+      [s6 [[n i128]] [cast i128] [i]]
+      [s7 [[src ptr]] [off] [p n]]
+      [s8 [[x u8]] [load u8] [src]]
+      [s9 [[k i128]] [cast i128] [pos]]
+      [s10 [[dst ptr]] [off] [q k]]
+      [s11 [] [store u8] [dst x]]
+      [s12 [[j u64]] [add] [i [u64 '1']]]
+      [s13 [[next u64]] [add] [pos [u64 '1']]]
+    ] [s14 go [next [p j b q next]]]]
+    [done [[pos u64]] [] [s15 ret [[u8 '0'] pos]]]
+    [full [[end u64]] [] [s16 ret [[u8 '57'] end]]]
+  ]]
+  [fn emit_decls [ptr u64 ptr u64 ptr u64 u64 u64] [u8 u64] emit_decls_contract [
+    [entry [[p ptr] [n u64] [w ptr] [capacity u64] [q ptr] [limit u64] [start u64] [pos u64]] [
+      [s0 [[s u8] [code u64]] [call check_statics] [p n w capacity]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+      [s2 [[pending bool]] [eq] [s [u8 '48']]]
+      [s3 [[valid bool]] [or] [ok pending]]
+    ] [s4 if valid [scan [p n w q limit start pos]] [bad [s code]]]]
+    [scan [[p ptr] [n u64] [w ptr] [q ptr] [limit u64] [start u64] [pos u64]] [
+      [s5 [[base u64]] [call get_word] [w [u64 '3']]]
+      [s6 [[end u64]] [call get_word] [w [u64 '6']]]
+    ] [s7 go [next [p n w q limit start pos base end]]]]
+    [next [[p ptr] [n u64] [w ptr] [q ptr] [limit u64] [start u64] [pos u64] [i u64] [end u64]] [
+      [s8 [[more bool]] [lt] [i end]]
+    ] [s9 if more [decl [p n w q limit start pos i end]] [done [pos]]]]
+    [decl [[p ptr] [n u64] [w ptr] [q ptr] [limit u64] [start u64] [pos u64] [i u64] [end u64]] [
+      [s10 [[tag u64]] [call get_word] [w i]]
+      [s11 [[lo u64]] [add] [i [u64 '2']]]
+      [s12 [[hi u64]] [add] [i [u64 '3']]]
+      [s13 [[a u64]] [call get_word] [w lo]]
+      [s14 [[b u64]] [call get_word] [w hi]]
+      [s15 [[j u64]] [add] [i [u64 '4']]]
+      [s16 [[import bool]] [eq] [tag [u64 '2']]]
+    ] [s17 if import [service [p n w q limit start pos j end a]] [local [p n w q limit start pos j end a b]]]]
+    [service [[p ptr] [n u64] [w ptr] [q ptr] [limit u64] [start u64] [pos u64] [j u64] [end u64] [a u64]] [
+      [s18 [[k u64]] [add] [a [u64 '1']]]
+      [s19 [[r u8] [t u8] [c u64] [name u64]] [call next_token] [p n k]]
+      [s20 [[s u8] [v u8] [d u64] [at u64]] [call next_token] [p n name]]
+      [s21 [[ok bool] [kind u128] [l u64] [h u64] [after u64]] [call identifier] [p n at]]
+      [s22 [[procedure bool]] [eq] [kind [u128 '1871368760123886367344']]]
+    ] [s23 if procedure [next [p n w q limit start pos j end]] [bad [[u8 '58'] at]]]]
+    [local [[p ptr] [n u64] [w ptr] [q ptr] [limit u64] [start u64] [pos u64] [j u64] [end u64] [a u64] [b u64]] [
+      [s24 [[first bool]] [eq] [start pos]]
+    ] [s25 if first [write [p n w q limit start pos j end a b]] [room [p n w q limit start pos j end a b]]]]
+    [room [[p ptr] [n u64] [w ptr] [q ptr] [limit u64] [start u64] [pos u64] [j u64] [end u64] [a u64] [b u64]] [
+      [s26 [[ok bool]] [lt] [pos limit]]
+      [s27 [[k u64]] [add] [pos [u64 '1']]]
+    ] [s28 if ok [separate [p n w q limit start pos j end a b k]] [bad [[u8 '57'] k]]]]
+    [separate [[p ptr] [n u64] [w ptr] [q ptr] [limit u64] [start u64] [pos u64] [j u64] [end u64] [a u64] [b u64] [k u64]] [
+      [s29 [[offset i128]] [cast i128] [pos]]
+      [s30 [[dst ptr]] [off] [q offset]]
+      [s31 [] [store u8] [dst [u8 '32']]]
+    ] [s32 go [write [p n w q limit start k j end a b]]]]
+    [write [[p ptr] [n u64] [w ptr] [q ptr] [limit u64] [start u64] [pos u64] [j u64] [end u64] [a u64] [b u64]] [
+      [s33 [[s u8] [next u64]] [call copy_range] [p a b q limit pos]]
+      [s34 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s35 if ok [next [p n w q limit start next j end]] [bad [s next]]]]
+    [done [[pos u64]] [] [s36 ret [[u8 '0'] pos]]]
+    [bad [[s u8] [value u64]] [] [s37 ret [s value]]]
+  ]]
+  [fn link_prefix [ptr u64 ptr u64 ptr u64] [u8 u64 u64] link_prefix_contract [
+    [start [[root ptr] [length u64] [w ptr] [capacity u64] [q ptr] [limit u64]] [
+      [s0 [[s u8] [count u64]] [call check_headers] [root length w capacity]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s2 if ok [bounds [root w count q limit]] [bad [s count]]]]
+    [bounds [[root ptr] [w ptr] [count u64] [q ptr] [limit u64]] [
+      [s3 [[base u64]] [call get_word] [w [u64 '3']]]
+      [s4 [[i u64]] [add] [base [u64 '2']]]
+      [s5 [[n u64]] [mul] [count [u64 '4']]]
+      [s6 [[after u64]] [add] [base n]]
+      [s7 [[j u64]] [sub] [after [u64 '1']]]
+      [s8 [[prefix u64]] [call get_word] [w i]]
+      [s9 [[tail u64]] [call get_word] [w j]]
+      [s10 [[s u8] [pos u64]] [call copy_range] [root [u64 '0'] prefix q limit [u64 '0']]]
+    ] [s11 ret [s pos tail]]]
+    [bad [[code u8] [value u64]] [] [s12 ret [code value [u64 '0']]]]
+  ]]
+  [fn link_core [ptr u64 ptr u64 ptr u64 ptr u64] [u8 u64 u64] link_core_contract [
+    [entry [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [capacity u64] [q ptr] [limit u64]] [
+      [s0 [[s u8] [start u64] [length u64]] [call batch_root] [sizes count n]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s2 if ok [root [src sizes count w capacity q limit start length]] [bad [s start [u64 '0']]]]]
+    [root [[src ptr] [sizes ptr] [count u64] [w ptr] [capacity u64] [q ptr] [limit u64] [start u64] [length u64]] [
+      [s3 [[last u64]] [sub] [count [u64 '1']]]
+      [s4 [[offset i128]] [cast i128] [start]]
+      [s5 [[root ptr]] [off] [src offset]]
+      [s6 [[fits bool]] [le] [limit [u64 '4194304']]]
+      [s7 [[cap u64]] [select] [fits limit [u64 '4194304']]]
+      [s8 [[s u8] [prefix u64] [tail u64]] [call link_prefix] [root length w capacity q cap]]
+      [s9 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s10 if ok [next [src sizes count w capacity q cap root length prefix tail [u64 '0'] [u64 '0'] prefix]] [bad [s last prefix]]]]
+    [next [[src ptr] [sizes ptr] [count u64] [w ptr] [capacity u64] [q ptr] [cap u64] [root ptr] [length u64] [prefix u64] [tail u64] [i u64] [base u64] [pos u64]] [
+      [s11 [[more bool]] [lt] [i count]]
+    ] [s12 if more [emit [src sizes count w capacity q cap root length prefix tail i base pos]] [suffix [src sizes count w capacity q cap root length tail pos]]]]
+    [emit [[src ptr] [sizes ptr] [count u64] [w ptr] [capacity u64] [q ptr] [cap u64] [root ptr] [length u64] [prefix u64] [tail u64] [i u64] [base u64] [pos u64]] [
+      [s13 [[len u64]] [call get_word] [sizes i]]
+      [s14 [[j u64]] [add] [i [u64 '1']]]
+      [s15 [[end u64]] [add] [base len]]
+      [s16 [[offset i128]] [cast i128] [base]]
+      [s17 [[p ptr]] [off] [src offset]]
+      [s18 [[s u8] [next u64]] [call emit_decls] [p len w capacity q cap prefix pos]]
+      [s19 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s20 if ok [next [src sizes count w capacity q cap root length prefix tail j end next]] [bad [s i next]]]]
+    [suffix [[src ptr] [sizes ptr] [count u64] [w ptr] [capacity u64] [q ptr] [cap u64] [root ptr] [length u64] [tail u64] [pos u64]] [
+      [s21 [[s u8] [total u64]] [call copy_range] [root tail length q cap pos]]
+      [s22 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s23 if ok [closed [src sizes count w capacity q total]] [bad [s count total]]]]
+    [closed [[src ptr] [sizes ptr] [count u64] [w ptr] [capacity u64] [q ptr] [total u64]] [
+      [s24 [[s u8] [code u64]] [call check_statics] [q total w capacity]]
+      [s25 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s26 if ok [contracts [src sizes count w q total]] [bad [s count code]]]]
+    [contracts [[src ptr] [sizes ptr] [count u64] [w ptr] [q ptr] [total u64]] [
+      [s27 [[s u8] [module u64] [value u64]] [call link_bind] [src sizes count q total w]]
+    ] [s28 ret [s module value]]]
+    [bad [[s u8] [module u64] [value u64]] [] [s29 ret [s module value]]]
+  ]]
+])

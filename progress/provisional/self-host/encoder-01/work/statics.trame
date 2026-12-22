@@ -1,0 +1,332 @@
+!s1 (name ModuleStatics entry check_statics decls [
+  [import punctuation procedure punctuation_contract]
+  [import identifier procedure identifier_contract]
+  [import get_word procedure get_word_contract]
+  [import remember procedure remember_contract]
+  [import int_tag procedure int_tag_contract]
+  [import parsed_count procedure parsed_count_contract]
+  [import set_word procedure set_word_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import text_span procedure text_span_contract]
+  [import next_token procedure next_token_contract]
+  [import check_moves procedure check_moves_contract]
+  [fn static_width [u128] [u64] static_width_contract [
+    [start [[t u128]] [
+      [s0 [[bits u128]] [lsr] [t [u8 '8']]]
+      [s1 [[eight u128]] [lsr] [[u128 '14453'] [u8 '8']]]
+      [s2 [[small u128]] [lsr] [[u128 '3551605'] [u8 '8']]]
+      [s3 [[medium u128]] [lsr] [[u128 '3289973'] [u8 '8']]]
+      [s4 [[large u128]] [lsr] [[u128 '3421813'] [u8 '8']]]
+      [s5 [[a bool]] [eq] [bits eight]]
+      [s6 [[b bool]] [eq] [bits small]]
+      [s7 [[c bool]] [eq] [bits medium]]
+      [s8 [[d bool]] [eq] [bits large]]
+      [s9 [[x u64]] [select] [d [u64 '8'] [u64 '16']]]
+      [s10 [[y u64]] [select] [c [u64 '4'] x]]
+      [s11 [[z u64]] [select] [b [u64 '2'] y]]
+      [s12 [[width u64]] [select] [a [u64 '1'] z]]
+    ] [s13 ret [width]]]
+  ]]
+  [fn abi_round [u64 u64] [u64] abi_round_contract [
+    [start [[n u64] [align u64]] [
+      [s0 [[less u64]] [sub] [align [u64 '1']]]
+      [s1 [[sum u64]] [add] [n less]]
+      [s2 [[mask u64]] [inv] [less]]
+      [s3 [[padded u64]] [and] [sum mask]]
+    ] [s4 ret [padded]]]
+  ]]
+  [fn abi_pack [u64 u64 u64 u64] [u64] abi_pack_contract [
+    [start [[size u64] [align u64] [kind u64] [after u64]] [
+      [s0 [[a u64]] [shl] [align [u8 '22']]]
+      [s1 [[b u64]] [shl] [kind [u8 '27']]]
+      [s2 [[c u64]] [shl] [after [u8 '32']]]
+      [s3 [[d u64]] [or] [size a]]
+      [s4 [[e u64]] [or] [b c]]
+      [s5 [[word u64]] [or] [d e]]
+    ] [s6 ret [word]]]
+  ]]
+  [fn abi_parts [u64] [u64 u64 u64 u64] abi_parts_contract [
+    [start [[word u64]] [
+      [s0 [[size u64]] [and] [word [u64 '4194303']]]
+      [s1 [[a u64]] [lsr] [word [u8 '22']]]
+      [s2 [[align u64]] [and] [a [u64 '31']]]
+      [s3 [[b u64]] [lsr] [word [u8 '27']]]
+      [s4 [[kind u64]] [and] [b [u64 '31']]]
+      [s5 [[after u64]] [lsr] [word [u8 '32']]]
+    ] [s6 ret [size align kind after]]]
+  ]]
+  [fn field_start [ptr u64 ptr u64 u64] [u8 u64] field_start_contract [
+    [start [[p ptr] [n u64] [w ptr] [i u64] [parent u64]] [
+      [s0 [[open bool] [j u64]] [call punctuation] [p n i [u8 '1']]]
+    ] [s1 if open [field [p n w j parent]] [bad [[u8 '51'] i]]]]
+    [field [[p ptr] [n u64] [w ptr] [j u64] [parent u64]] [
+      [s2 [[ok bool] [t u128] [a u64] [b u64] [end u64]] [call identifier] [p n j]]
+    ] [s3 if ok [unique [p n w j parent a b end]] [bad [[u8 '51'] j]]]]
+    [unique [[p ptr] [n u64] [w ptr] [j u64] [parent u64] [a u64] [b u64] [end u64]] [
+      [s4 [[base u64]] [call get_word] [w [u64 '3']]]
+      [s5 [[size u64]] [sub] [base [u64 '128']]]
+      [s6 [[scope u64]] [or] [parent [u64 '1073741824']]]
+      [s7 [[s u8]] [call remember] [p n w size scope j a b]]
+      [s8 [[dup bool]] [eq] [s [u8 '16']]]
+      [s9 [[code u8]] [select] [dup [u8 '52'] s]]
+      [s10 [[valid bool]] [eq] [code [u8 '0']]]
+      [s11 [[pos u64]] [select] [valid end j]]
+    ] [s12 ret [code pos]]]
+    [bad [[s u8] [i u64]] [] [s13 ret [s i]]]
+  ]]
+  [fn abi_fields [ptr u64 u64 u64 u64 u64 u64] [u8 u64 u64 u64] abi_fields_contract [
+    [start [[p ptr] [n u64] [i u64] [bytes u64] [align u64] [size u64] [child_align u64]] [
+      [s0 [[yes bool] [j u64]] [call punctuation] [p n i [u8 '2']]]
+    ] [s1 if yes [offset [p n j bytes align size child_align]] [bad [[u8 '51'] i]]]]
+    [offset [[p ptr] [n u64] [j u64] [bytes u64] [align u64] [size u64] [child_align u64]] [
+      [s2 [[wider bool]] [lt] [align child_align]]
+      [s3 [[max u64]] [select] [wider child_align align]]
+      [s4 [[at u64]] [call abi_round] [bytes child_align]]
+      [s5 [[end u64]] [add] [at size]]
+      [s6 [[fits bool]] [le] [end [u64 '2097152']]]
+    ] [s7 if fits [test [p n j end max]] [bad [[u8 '53'] j]]]]
+    [test [[p ptr] [n u64] [j u64] [end u64] [max u64]] [
+      [s8 [[closed bool] [k u64]] [call punctuation] [p n j [u8 '2']]]
+    ] [s9 if closed [finish [p n k end max]] [more [j end max]]]]
+    [finish [[p ptr] [n u64] [k u64] [end u64] [max u64]] [
+      [s10 [[ok bool] [after u64]] [call punctuation] [p n k [u8 '2']]]
+      [s11 [[final u64]] [call abi_round] [end max]]
+    ] [s12 if ok [done [after final max]] [bad [[u8 '51'] k]]]]
+    [more [[j u64] [end u64] [max u64]] [] [s13 ret [[u8 '0'] j end max]]]
+    [done [[after u64] [final u64] [max u64]] [] [s14 ret [[u8 '1'] after final max]]]
+    [bad [[code u8] [pos u64]] [] [s15 ret [code pos [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn static_layout [ptr u64 ptr u64] [u8 u64] static_layout_contract [
+    [start [[p ptr] [n u64] [w ptr] [i u64]] [
+      [s0 [[first u64]] [call get_word] [w [u64 '5']]]
+      [s1 [[base u64]] [call get_word] [w [u64 '3']]]
+      [s2 [[twice u64]] [mul] [base [u64 '2']]]
+      [s3 [[limit u64]] [sub] [twice [u64 '129']]]
+    ] [s4 go [node [p n w i [u64 '0'] first limit]]]]
+    [node [[p ptr] [n u64] [w ptr] [i u64] [parent u64] [index u64] [limit u64]] [
+      [s5 [[room bool]] [lt] [index limit]]
+    ] [s6 if room [token [p n w i parent index limit]] [bad [[u8 '18'] i]]]]
+    [token [[p ptr] [n u64] [w ptr] [i u64] [parent u64] [index u64] [limit u64]] [
+      [s7 [[compound bool] [j u64]] [call punctuation] [p n i [u8 '1']]]
+      [s8 [[at u64]] [select] [compound j i]]
+      [s9 [[valid bool] [t u128] [a u64] [b u64] [end u64]] [call identifier] [p n at]]
+    ] [s10 if valid [form [p n w i parent index limit compound t end]] [bad [[u8 '51'] at]]]]
+    [form [[p ptr] [n u64] [w ptr] [i u64] [parent u64] [index u64] [limit u64] [compound bool] [t u128] [end u64]] [] [s11 if compound [tag [p n w i parent index limit t end]] [basic [p n w i parent index limit t end]]]]
+    [basic [[p ptr] [n u64] [w ptr] [i u64] [parent u64] [index u64] [limit u64] [t u128] [end u64]] [
+      [s12 [[integer bool]] [call int_tag] [t]]
+      [s13 [[boolean bool]] [eq] [t [u128 '1819242338']]]
+      [s14 [[valid bool]] [or] [integer boolean]]
+      [s15 [[width u64]] [call static_width] [t]]
+      [s16 [[size u64]] [select] [boolean [u64 '1'] width]]
+      [s17 [[kind u64]] [select] [boolean [u64 '1'] [u64 '0']]]
+      [s18 [[next u64]] [add] [index [u64 '1']]]
+    ] [s19 if valid [complete [p n w end parent index next limit kind size size]] [bad [[u8 '51'] i]]]]
+    [tag [[p ptr] [n u64] [w ptr] [i u64] [parent u64] [index u64] [limit u64] [t u128] [end u64]] [
+      [s20 [[record bool]] [eq] [t [u128 '110442657834354']]]
+    ] [s21 if record [record [p n w i end parent index limit]] [array [p n w i end parent index limit t]]]]
+    [array [[p ptr] [n u64] [w ptr] [i u64] [end u64] [parent u64] [index u64] [limit u64] [t u128]] [
+      [s22 [[array bool]] [eq] [t [u128 '521325933153']]]
+      [s23 [[pad bool]] [eq] [t [u128 '6578544']]]
+      [s24 [[ok bool]] [or] [array pad]]
+    ] [s25 if ok [count [p n w i end parent index limit pad]] [bad [[u8 '51'] i]]]]
+    [count [[p ptr] [n u64] [w ptr] [i u64] [end u64] [parent u64] [index u64] [limit u64] [pad bool]] [
+      [s26 [[valid bool] [count u64] [j u64]] [call parsed_count] [p n end]]
+    ] [s27 if valid [range [p n w i j parent index limit pad count]] [bad [[u8 '51'] end]]]]
+    [range [[p ptr] [n u64] [w ptr] [i u64] [j u64] [parent u64] [index u64] [limit u64] [pad bool] [count u64]] [
+      [s28 [[fits bool]] [le] [count [u64 '2097152']]]
+    ] [s29 if fits [sized [p n w i j parent index limit pad count]] [bad [[u8 '53'] i]]]]
+    [sized [[p ptr] [n u64] [w ptr] [i u64] [j u64] [parent u64] [index u64] [limit u64] [pad bool] [count u64]] [] [s30 if pad [padding [p n w j parent index limit count]] [push [p n w i j parent index limit [u64 '3'] count]]]]
+    [padding [[p ptr] [n u64] [w ptr] [j u64] [parent u64] [index u64] [limit u64] [count u64]] [
+      [s31 [[ok bool] [end u64]] [call punctuation] [p n j [u8 '2']]]
+      [s32 [[next u64]] [add] [index [u64 '1']]]
+    ] [s33 if ok [complete [p n w end parent index next limit [u64 '2'] count [u64 '1']]] [bad [[u8 '51'] j]]]]
+    [record [[p ptr] [n u64] [w ptr] [i u64] [end u64] [parent u64] [index u64] [limit u64]] [
+      [s34 [[yes bool] [j u64]] [call punctuation] [p n end [u8 '1']]]
+    ] [s35 if yes [push [p n w i j parent index limit [u64 '4'] [u64 '0']]] [bad [[u8 '51'] end]]]]
+    [push [[p ptr] [n u64] [w ptr] [i u64] [j u64] [parent u64] [index u64] [limit u64] [kind u64] [count u64]] [
+      [s36 [[slot u64]] [add] [index [u64 '1']]]
+      [s37 [[room bool]] [lt] [slot limit]]
+    ] [s38 if room [frame [p n w i j parent index limit kind count slot]] [bad [[u8 '18'] i]]]]
+    [frame [[p ptr] [n u64] [w ptr] [i u64] [j u64] [parent u64] [index u64] [limit u64] [kind u64] [count u64] [slot u64]] [
+      [s39 [[pos u64]] [shl] [i [u8 '32']]]
+      [s40 [[link u64]] [or] [pos parent]]
+      [s41 [] [call set_word] [w index link]]
+      [s42 [[state u64]] [call abi_pack] [count [u64 '1'] kind [u64 '0']]]
+      [s43 [] [call set_word] [w slot state]]
+      [s44 [[next u64]] [add] [slot [u64 '1']]]
+      [s45 [[record bool]] [eq] [kind [u64 '4']]]
+    ] [s46 if record [field [p n w j i index next limit]] [node [p n w j index next limit]]]]
+    [field [[p ptr] [n u64] [w ptr] [j u64] [owner u64] [parent u64] [index u64] [limit u64]] [
+      [s47 [[s u8] [pos u64]] [call field_start] [p n w j owner]]
+      [s48 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s49 if ok [node [p n w pos parent index limit]] [bad [s pos]]]]
+    [complete [[p ptr] [n u64] [w ptr] [end u64] [parent u64] [index u64] [next u64] [limit u64] [kind u64] [size u64] [align u64]] [
+      [s50 [[word u64]] [call abi_pack] [size align kind next]]
+      [s51 [] [call set_word] [w index word]]
+      [s52 [[done bool]] [eq] [parent [u64 '0']]]
+    ] [s53 if done [finish [end]] [pop [p n w end parent next limit size align]]]]
+    [pop [[p ptr] [n u64] [w ptr] [end u64] [parent u64] [next u64] [limit u64] [size u64] [align u64]] [
+      [s54 [[link u64]] [call get_word] [w parent]]
+      [s55 [[up u64]] [and] [link [u64 '4294967295']]]
+      [s56 [[owner u64]] [lsr] [link [u8 '32']]]
+      [s57 [[slot u64]] [add] [parent [u64 '1']]]
+      [s58 [[state u64]] [call get_word] [w slot]]
+      [s59 [[count u64] [max u64] [kind u64] [spare u64]] [call abi_parts] [state]]
+      [s60 [[array bool]] [eq] [kind [u64 '3']]]
+    ] [s61 if array [multiply [p n w end parent next limit size align up count]] [sum [p n w end parent next limit size align up owner count max]]]]
+    [multiply [[p ptr] [n u64] [w ptr] [end u64] [parent u64] [next u64] [limit u64] [size u64] [align u64] [up u64] [count u64]] [
+      [s62 [[closed bool] [j u64]] [call punctuation] [p n end [u8 '2']]]
+    ] [s63 if closed [bound [p n w j parent next limit size align up count]] [bad [[u8 '51'] end]]]]
+    [bound [[p ptr] [n u64] [w ptr] [j u64] [parent u64] [next u64] [limit u64] [size u64] [align u64] [up u64] [count u64]] [
+      [s64 [[cap u64]] [div] [[u64 '2097152'] size]]
+      [s65 [[fits bool]] [le] [count cap]]
+    ] [s66 if fits [product [p n w j parent next limit size align up count]] [bad [[u8 '53'] j]]]]
+    [product [[p ptr] [n u64] [w ptr] [j u64] [parent u64] [next u64] [limit u64] [size u64] [align u64] [up u64] [count u64]] [
+      [s67 [[total u64]] [mul] [size count]]
+    ] [s68 go [complete [p n w j up parent next limit [u64 '3'] total align]]]]
+    [sum [[p ptr] [n u64] [w ptr] [end u64] [parent u64] [next u64] [limit u64] [size u64] [align u64] [up u64] [owner u64] [count u64] [max u64]] [
+      [s69 [[s u8] [pos u64] [bytes u64] [width u64]] [call abi_fields] [p n end count max size align]]
+      [s70 [[more bool]] [eq] [s [u8 '0']]]
+    ] [s71 if more [extend [p n w pos parent next limit owner bytes width]] [close [p n w pos parent next limit up bytes width s]]]]
+    [extend [[p ptr] [n u64] [w ptr] [pos u64] [parent u64] [next u64] [limit u64] [owner u64] [bytes u64] [width u64]] [
+      [s72 [[slot u64]] [add] [parent [u64 '1']]]
+      [s73 [[state u64]] [call abi_pack] [bytes width [u64 '4'] [u64 '0']]]
+      [s74 [] [call set_word] [w slot state]]
+    ] [s75 go [field [p n w pos owner parent next limit]]]]
+    [close [[p ptr] [n u64] [w ptr] [pos u64] [parent u64] [next u64] [limit u64] [up u64] [bytes u64] [width u64] [s u8]] [
+      [s76 [[ok bool]] [eq] [s [u8 '1']]]
+    ] [s77 if ok [complete [p n w pos up parent next limit [u64 '4'] bytes width]] [bad [s pos]]]]
+    [finish [[end u64]] [] [s78 ret [[u8 '0'] end]]]
+    [bad [[code u8] [pos u64]] [] [s79 ret [code pos]]]
+  ]]
+  [fn static_run [ptr u64 u64 u64 u64] [u8 u64] static_run_contract [
+    [start [[p ptr] [i u64] [b u64] [count u64] [kind u64]] [] [s0 go [next [p i b count kind]]]]
+    [next [[p ptr] [i u64] [b u64] [count u64] [kind u64]] [
+      [s1 [[done bool]] [eq] [count [u64 '0']]]
+    ] [s2 if done [success [i]] [pair [p i b count kind]]]]
+    [pair [[p ptr] [i u64] [b u64] [count u64] [kind u64]] [
+      [s3 [[more bool]] [lt] [i b]]
+    ] [s4 if more [high [p i b count kind]] [bad [[u8 '54'] i]]]]
+    [high [[p ptr] [i u64] [b u64] [count u64] [kind u64]] [
+      [s5 [[a u32] [j u64]] [call key_scalar] [p b i]]
+      [s6 [[more bool]] [lt] [j b]]
+    ] [s7 if more [low [p i b count kind a j]] [bad [[u8 '54'] i]]]]
+    [low [[p ptr] [i u64] [b u64] [count u64] [kind u64] [a u32] [j u64]] [
+      [s8 [[d u32] [k u64]] [call key_scalar] [p b j]]
+      [s9 [[scalar bool]] [eq] [kind [u64 '0']]]
+      [s10 [[first bool]] [eq] [a [u32 '48']]]
+      [s11 [[zero bool]] [eq] [d [u32 '48']]]
+      [s12 [[one bool]] [eq] [d [u32 '49']]]
+      [s13 [[bit bool]] [eq] [kind [u64 '1']]]
+      [s14 [[true bool]] [and] [bit one]]
+      [s15 [[permitted bool]] [or] [true zero]]
+      [s16 [[both bool]] [and] [first permitted]]
+      [s17 [[valid bool]] [or] [scalar both]]
+      [s18 [[left u64]] [sub] [count [u64 '1']]]
+    ] [s19 if valid [next [p k b left kind]] [bad [[u8 '55'] i]]]]
+    [bad [[code u8] [i u64]] [] [s20 ret [code i]]]
+    [success [[i u64]] [] [s21 ret [[u8 '0'] i]]]
+  ]]
+  [fn static_bytes [ptr u64 ptr u64] [u8 u64] static_bytes_contract [
+    [start [[p ptr] [n u64] [w ptr] [i u64]] [
+      [s0 [[ok bool] [a u64] [b u64] [end u64]] [call text_span] [p n i]]
+      [s1 [[root u64]] [call get_word] [w [u64 '5']]]
+    ] [s2 go [enter [p w a b [u64 '0'] [u64 '0'] root]]]]
+    [enter [[p ptr] [w ptr] [i u64] [b u64] [offset u64] [parent u64] [node u64]] [
+      [s3 [[word u64]] [call get_word] [w node]]
+      [s4 [[size u64] [align u64] [kind u64] [after u64]] [call abi_parts] [word]]
+      [s5 [[at u64]] [call abi_round] [offset align]]
+      [s6 [[padding u64]] [sub] [at offset]]
+      [s7 [[s u8] [j u64]] [call static_run] [p i b padding [u64 '2']]]
+      [s8 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s9 if ok [data [p w j b at parent node size kind after]] [bad [s j]]]]
+    [data [[p ptr] [w ptr] [j u64] [b u64] [at u64] [parent u64] [node u64] [size u64] [kind u64] [after u64]] [
+      [s10 [[end u64]] [add] [at size]]
+      [s11 [[leaf bool]] [lt] [kind [u64 '3']]]
+    ] [s12 if leaf [value [p w j b end parent size kind after]] [frame [p w j b at parent node end]]]]
+    [value [[p ptr] [w ptr] [j u64] [b u64] [end u64] [parent u64] [size u64] [kind u64] [after u64]] [
+      [s13 [[s u8] [i u64]] [call static_run] [p j b size kind]]
+      [s14 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s15 if ok [exit [p w i b end parent after]] [bad [s i]]]]
+    [frame [[p ptr] [w ptr] [j u64] [b u64] [at u64] [parent u64] [node u64] [end u64]] [
+      [s16 [[prev u64]] [shl] [parent [u8 '32']]]
+      [s17 [[link u64]] [or] [prev end]]
+      [s18 [[slot u64]] [add] [node [u64 '1']]]
+      [s19 [] [call set_word] [w slot link]]
+      [s20 [[child u64]] [add] [node [u64 '2']]]
+    ] [s21 go [enter [p w j b at node child]]]]
+    [exit [[p ptr] [w ptr] [i u64] [b u64] [offset u64] [parent u64] [after u64]] [
+      [s22 [[done bool]] [eq] [parent [u64 '0']]]
+    ] [s23 if done [finish [i b]] [sibling [p w i b offset parent after]]]]
+    [sibling [[p ptr] [w ptr] [i u64] [b u64] [offset u64] [parent u64] [after u64]] [
+      [s24 [[word u64]] [call get_word] [w parent]]
+      [s25 [[size u64] [align u64] [kind u64] [limit u64]] [call abi_parts] [word]]
+      [s26 [[more bool]] [lt] [after limit]]
+    ] [s27 if more [enter [p w i b offset parent after]] [resume [p w i b offset parent kind limit]]]]
+    [resume [[p ptr] [w ptr] [i u64] [b u64] [offset u64] [parent u64] [kind u64] [limit u64]] [
+      [s28 [[slot u64]] [add] [parent [u64 '1']]]
+      [s29 [[link u64]] [call get_word] [w slot]]
+      [s30 [[up u64]] [lsr] [link [u8 '32']]]
+      [s31 [[end u64]] [and] [link [u64 '4294967295']]]
+      [s32 [[array bool]] [eq] [kind [u64 '3']]]
+      [s33 [[more bool]] [lt] [offset end]]
+      [s34 [[repeat bool]] [and] [array more]]
+      [s35 [[first u64]] [add] [parent [u64 '2']]]
+    ] [s36 if repeat [enter [p w i b offset parent first]] [close [p w i b offset up end limit]]]]
+    [close [[p ptr] [w ptr] [i u64] [b u64] [offset u64] [up u64] [end u64] [limit u64]] [
+      [s37 [[fits bool]] [le] [offset end]]
+    ] [s38 if fits [tail [p w i b offset up end limit]] [bad [[u8 '18'] i]]]]
+    [tail [[p ptr] [w ptr] [i u64] [b u64] [offset u64] [up u64] [end u64] [limit u64]] [
+      [s39 [[padding u64]] [sub] [end offset]]
+      [s40 [[s u8] [j u64]] [call static_run] [p i b padding [u64 '2']]]
+      [s41 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s42 if ok [exit [p w j b end up limit]] [bad [s j]]]]
+    [finish [[i u64] [b u64]] [
+      [s43 [[same bool]] [eq] [i b]]
+      [s44 [[s u8]] [select] [same [u8 '0'] [u8 '54']]]
+    ] [s45 ret [s i]]]
+    [bad [[s u8] [i u64]] [] [s46 ret [s i]]]
+  ]]
+  [fn validate_statics [ptr u64 ptr] [u8 u64] validate_statics_contract [
+    [start [[p ptr] [n u64] [w ptr]] [
+      [s0 [[first u64]] [call get_word] [w [u64 '3']]]
+      [s1 [[limit u64]] [call get_word] [w [u64 '6']]]
+    ] [s2 go [next [p n w first limit]]]]
+    [next [[p ptr] [n u64] [w ptr] [i u64] [limit u64]] [
+      [s3 [[more bool]] [lt] [i limit]]
+    ] [s4 if more [decl [p n w i limit]] [done []]]]
+    [decl [[p ptr] [n u64] [w ptr] [i u64] [limit u64]] [
+      [s5 [[tag u64]] [call get_word] [w i]]
+      [s6 [[static bool]] [eq] [tag [u64 '3']]]
+      [s7 [[j u64]] [add] [i [u64 '4']]]
+      [s8 [[pos u64]] [add] [i [u64 '2']]]
+    ] [s9 if static [name [p n w j limit pos]] [next [p n w j limit]]]]
+    [name [[p ptr] [n u64] [w ptr] [j u64] [limit u64] [pos u64]] [
+      [s10 [[open u64]] [call get_word] [w pos]]
+      [s11 [[i u64]] [add] [open [u64 '1']]]
+      [s12 [[x u8] [a u8] [k u64] [id u64]] [call next_token] [p n i]]
+      [s13 [[y u8] [b u8] [l u64] [layout u64]] [call next_token] [p n id]]
+      [s14 [[s u8] [data u64]] [call static_layout] [p n w layout]]
+      [s15 [[valid bool]] [eq] [s [u8 '0']]]
+    ] [s16 if valid [validate [p n w j limit data]] [bad [s data]]]]
+    [validate [[p ptr] [n u64] [w ptr] [j u64] [limit u64] [data u64]] [
+      [s17 [[s u8] [at u64]] [call static_bytes] [p n w data]]
+      [s18 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s19 if ok [next [p n w j limit]] [bad [s at]]]]
+    [done [] [] [s20 ret [[u8 '0'] [u64 '0']]]]
+    [bad [[s u8] [i u64]] [] [s21 ret [s i]]]
+  ]]
+  [fn check_statics [ptr u64 ptr u64] [u8 u64] check_statics_contract [
+    [entry [[p ptr] [n u64] [w ptr] [capacity u64]] [
+      [s0 [[s u8] [count u64]] [call check_moves] [p n w capacity]]
+      [s1 [[pending bool]] [eq] [s [u8 '48']]]
+      [s2 [[complete bool]] [eq] [s [u8 '0']]]
+      [s3 [[valid bool]] [or] [complete pending]]
+    ] [s4 if valid [check [p n w s count]] [done [s count]]]]
+    [check [[p ptr] [n u64] [w ptr] [s u8] [count u64]] [
+      [s5 [[code u8] [pos u64]] [call validate_statics] [p n w]]
+      [s6 [[ok bool]] [eq] [code [u8 '0']]]
+    ] [s7 if ok [done [s count]] [done [code pos]]]]
+    [done [[s u8] [count u64]] [] [s8 ret [s count]]]
+  ]]
+])
