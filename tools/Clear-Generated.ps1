@@ -64,6 +64,7 @@ $standalone = @{
     'sequent-02' = @('progress/provisional/symbolic/sequent-02', 'checkpoint-0001.json')
     'audit-01' = @('progress/provisional/bootstrap-audit/audit-01', 'checkpoint-0001.json')
     'encoder-01' = @('progress/provisional/self-host/encoder-01', 'checkpoint-0002.json')
+    'lex-01' = @('progress/provisional/self-host/encoder-01', 'checkpoint-0003.json')
     'module-02' = @('progress/provisional/wasm/module-02', 'checkpoint-0001.json')
     'decode-02' = @('progress/provisional/wasm-check/decode-02', 'checkpoint-0001.json')
     'profile' = @('implementation/profile', 'evidence.json')
@@ -424,7 +425,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                             'trame-collection-lab.exe','trame-collection-lab.d','trame_collection_lab.pdb')
                     }
                     if ($id -ceq 'release') { $profileExtra += @('libtrame_release.d','libtrame_release.rlib') }
-                    if ($id -ceq 'encoder-01') { $profileExtra += @('trame-bootstrap.exe','trame-bootstrap.d','trame_bootstrap.pdb') }
+                    if ($id -cin @('encoder-01','lex-01')) { $profileExtra += @('trame-bootstrap.exe','trame-bootstrap.d','trame_bootstrap.pdb') }
                     if ($id -ceq 'audit-01') { $profileExtra += @('trame-bootstrap-audit.exe','trame-bootstrap-audit.d','trame_bootstrap_audit.pdb') }
                     if ($id -cin @('collections-prof','collections-bench')) {
                         $profileExtra += @('trame-collections-bench.exe','trame-collections-bench.d','trame_collections_bench.pdb')
