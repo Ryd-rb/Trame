@@ -189,11 +189,12 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             foreach ($proof in @('bootstrap/surface/sample/main.trame','bootstrap/surface/sample/dial.trame',
                 'bootstrap/surface/sample/clock.trame','bootstrap/surface/sample/README.trame',
                 'bootstrap/gpu/Cargo.lock','bootstrap/kernel/Cargo.lock','bootstrap/finite/Cargo.lock',
-                'bootstrap/surface/Cargo.lock','tools/tramec-surface.mjs','tools/verify.mjs')) {
+                'bootstrap/surface/Cargo.lock','bootstrap/source/Cargo.toml','bootstrap/source/Cargo.lock',
+                'bootstrap/source/README.md','tools/tramec-surface.mjs','tools/verify.mjs')) {
                 git cat-file -e "${origin}:$proof"
                 if ($LASTEXITCODE -ne 0) { throw "Unretained surface dependency $proof" }
             }
-            $sources = @('bootstrap/kernel','bootstrap/gpu','bootstrap/finite','bootstrap/surface',
+            $sources = @('bootstrap/source','bootstrap/kernel','bootstrap/gpu','bootstrap/finite','bootstrap/surface',
                 'bootstrap/native','implementation/wire','implementation/data','progress/provisional/systems-ir/typed-02/work',
                 'tools/tramec-surface.mjs','tools/verify.mjs')
             git diff --exit-code --quiet $origin -- @sources
@@ -555,7 +556,8 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                     if ($id -ceq 'native-bootstrap') { $profileExtra += @('libtrame_native_bootstrap.d','libtrame_native_bootstrap.rlib') }
                     if ($id -ceq 'surface-kernel') {
                         $profileExtra += @('tramec-kernel.exe','tramec-kernel.d','tramec_kernel.pdb',
-                            'libtrame_kernel.d','libtrame_kernel.rlib')
+                            'libtrame_kernel.d','libtrame_kernel.rlib',
+                            'trame-migrate.exe','trame-migrate.d','trame_migrate.pdb','libtrame_source.rlib','libtrame_source.d')
                     }
                     if ($id -ceq 'surface-gpu') {
                         $profileExtra += @('tramec-gpu.exe','tramec-gpu.d','tramec_gpu.pdb','libtrame_gpu.d','libtrame_gpu.rlib')

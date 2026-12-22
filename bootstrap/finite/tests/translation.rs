@@ -35,7 +35,7 @@ fn actual_flow_and_data_are_required_independently_of_names() {
             ..Contract::default()
         },
     )]);
-    let program = Source::kernel(SOURCE).unwrap();
+    let program = Source::kernel(trame_source::migrate(SOURCE).unwrap().as_bytes()).unwrap();
     let facts = program.check_expansion(GRAPH.as_bytes()).unwrap();
     assert_eq!(
         (
@@ -88,8 +88,8 @@ fn nested_scopes_frozen_loop_bounds_and_multiple_exits() {
        [if done [[ret +]] [[ret -]]]
       ]]
     ])";
-    let compiled = trame_kernel::expand(input).unwrap();
-    let code = Source::kernel(input).unwrap();
+    let compiled = trame_kernel::expand(trame_source::migrate(input).unwrap().as_bytes()).unwrap();
+    let code = Source::kernel(trame_source::migrate(input).unwrap().as_bytes()).unwrap();
     let stats = code.check_expansion(compiled.source.as_bytes()).unwrap();
     assert_eq!(stats.decisions, 6);
     assert_eq!(stats.returns, 3);

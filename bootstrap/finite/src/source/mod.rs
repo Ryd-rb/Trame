@@ -1,4 +1,4 @@
-//! An evaluator for original !k1 source. It uses no expansion, UM-S
+//! An evaluator for original !k2 source. It uses no expansion, UM-S
 //! instructions, native templates or generated function table. The compact
 //! reader is shared. Scope and control flow are interpreted lexically.
 use super::{Report, Result, Spec};
@@ -138,9 +138,7 @@ fn list(v: &Spec) -> Result<&[Spec]> {
         .ok_or("expected list".into())
 }
 fn record(bytes: &[u8], header: &[u8]) -> Result<trame_compact::Map> {
-    let v =
-        trame_compact::parse(&[b"!1 ", bytes.strip_prefix(header).ok_or("wrong header")?].concat())
-            .map_err(|e| e.to_string())?;
+    let v = trame_source::parse(bytes, header[1])?;
     match v {
         Spec::Object(m) => Ok(m),
         _ => Err("expected record".into()),
@@ -159,7 +157,7 @@ impl Source {
     /// are combined by the surface linker. This is a second CPU evaluation,
     /// not a second GPU compiler or an additional release authority.
     pub fn read(files: &BTreeMap<String, Vec<u8>>) -> Result<Self> {
-        let app = record(files.get("main").ok_or("no application")?, b"!a1 ")?;
+        let app = record(files.get("main").ok_or("no application")?, b"!a2 ")?;
         let mut code = Self {
             module: text(field(&app, "name")?)?.to_owned(),
             ..Self::default()
@@ -182,7 +180,7 @@ impl Source {
             if !seen.insert(key.to_ascii_lowercase()) || seen.len() > 32 {
                 return Err("duplicate or excess kernel".into());
             }
-            let module = record(files.get(key).ok_or("no kernel")?, b"!k1 ")?;
+            let module = record(files.get(key).ok_or("no kernel")?, b"!k2 ")?;
             if text(field(&module, "name")?)? != key {
                 return Err("kernel name".into());
             }

@@ -2,6 +2,9 @@ use super::plan::*;
 #[cfg(feature = "reference")]
 #[path = "differential.rs"]
 mod differential;
+#[cfg(trame_surface_sample)]
+#[path = "scalar_test.rs"]
+mod scalar_test;
 #[test]
 fn rendered_workloads_are_bounded_and_opt_in() {
     let read = |s: &str| super::Options::read(s.split_ascii_whitespace().map(str::to_string));

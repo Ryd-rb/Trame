@@ -1,18 +1,21 @@
 # Structured Trame kernels
 
-`!k1 ` is an opt-in development source header for the compact value grammar. It supplies structured control flow and indexed signed-word buffers. Its expansion is a complete `!s1` module, read back and validated by the current [UM-S development implementation](../../progress/provisional/systems-ir/typed-02/work/). Existing readers keep their own headers and acceptance rules. No hidden runtime or external calls are added.
+`!k2 ` is the current CPU source header for the [prefix and layout grammar](../source/README.md). Legacy `!k1` source must be migrated explicitly. It supplies structured control flow and indexed signed-word buffers. Its expansion is a complete `!s1` module, read back and validated by the current [UM-S development implementation](../../progress/provisional/systems-ir/typed-02/work/). Existing readers keep their own headers and acceptance rules. No hidden runtime or external calls are added.
 
 ```text
-!k1 (name scan entry prefix const (start 0) decls [
-  [fn prefix [a buf n i32] i32 [
-    [let sum 0]
-    [for i start n [
-      [set sum [add sum [get a i]]]
-      [put a i sum]
-    ]]
-    [ret sum]
-  ]]
-])
+!k2 (
+const (
+start 0
+)
+decls :
+  fn prefix i a:m n ::
+    let sum 0
+    for i start n ::
+      set sum add sum a.i; put a i sum
+    return sum
+entry 'prefix'
+name scan
+)
 ```
 
 From the project root, run `cargo run --offline --locked --manifest-path bootstrap/kernel/Cargo.toml --target-dir .trame-build/surface-kernel --bin tramec-kernel -- bootstrap/surface/sample/clock.trame` to print the expanded module. Use the library's `expand` to retain the module and signature table alongside its text. The [clock sample](../surface/sample/) builds this way with the checked native bootstrap.
@@ -21,21 +24,33 @@ The [independent expansion checker](../finite/src/source/correspondence.rs) read
 
 ## Semantics
 
-* Supply exactly `name`, `entry`, `const` and ordered `decls`. A constant is a nonnegative i32 literal, Boolean or fixed bit set. Identifiers are UM-S names of at most 64 bytes. Define each function before use with alternating parameter names and types, one result type and a statement list. No recursion. A call is `[function arg ...]`.
+* Supply exactly `name`, `entry`, `const` and ordered `decls`. A constant is a nonnegative i32 literal, Boolean or fixed bit set. Identifiers are UM-S names of at most 64 bytes. Define each function before use as `fn name result parameters body`. Word parameters omit their i32 type; other parameters use `name:type`. Bodies are indented `::` rows. No recursion. Calls use prefix `function arg ...` with a known local or declared `uses` width; a one-off nonlocal call can use an explicit `:N function arg ...` list.
 * Scalar values are `i32` and `bool`. `buf` is a pointer for reading and writing i32s. `view` permits reads only. A buffer may be lent as a view. No pointer binding, arithmetic, mutation of pointer parameters or return of pointers. Each indexed operation evaluates its operands in order, widens the index to i128, scales by four (always exact), uses checked `off`, then loads or stores. The host still supplies the actual region grants. Use base pointers and exact extents for standalone arrays.
-* Use `let` to declare and `set` to update scalars. No shadowing. `[if test [then ...] [else ...]]` has an optional alternative. `[while test [body ...]]` rechecks before every iteration. `[for i lo hi [body ...]]` evaluates the two limits once from left to right and counts up by one over the half-open interval. Its counter is immutable. Locals in nested lists expire at list exit. Each transfer passes the enclosing environment simultaneously. Every function requires an explicit `[ret value]` or `[ret]` for `void` on all syntactic exits.
-* `add sub mul div rem` are checked. `addw subw mulw` wrap at 32 bits. `shl lsr asr` require a count in 0..31. Literal counts are checked during expansion, computed counts by checked conversion and shift. Other operations are `neg abs min max lt le gt ge eq ne inv and or xor select get put`. Negation and absolute value fault at i32 minimum. Boolean operators and select are eager. Use `if` to guard an access. Expression arguments evaluate once, left to right. Only void expressions can be standalone statements.
-* `[hex 'ffa070']` is a word literal with one to eight hexadecimal digits, including in the constant table. Bit 31 is the sign bit. `[hex 'ffffffff']` has the value −1.
-* `[muldiv x y d]` computes a signed i64 product of i32 inputs and divides by d, truncating toward zero. It checks the divisor and the final i32 conversion. This preserves precision in fixed-point transforms.
-* `[bits 0 2 7]` gives the i32 word 133. Supply 1 to 32 positions in 0..31. Repeated positions are harmless. Position 31 sets the sign bit. In `const`, positions can also name integer literals from that same map, in any order. The expression form evaluates all operands first, then converts and shifts in order with the same checks as `shl`.
-* The expanded instructions, including calls and transfers, define all ticks and fault ordering. See [native semantics](../native/README.md). No tick waiver, implicit permission, heap, allocation or service. The 4 MiB compact input and output limits apply. The frontend bounds functions, parameters, live bindings, blocks, instructions and call depth. Translation or resource failure gives no program. Bind the original bytes separately even if two expansions coincide.
+* Use `let` to declare and `set` to update scalars. No shadowing. `if test ::` starts one indented arm; `otherwise test ::` supplies two indented arm blocks. `while test ::` rechecks before every iteration. `for i lo hi ::` evaluates the two limits once from left to right and counts up by one over the half-open interval. Its counter is immutable. Locals in nested lists expire at list exit. Each transfer passes the enclosing environment simultaneously. Every function requires an explicit `return value` or `ret` for `void` on all syntactic exits.
+* `add sub mul div rem` are checked. `++ -- **` wrap at 32 bits. `<< >>> >>` require a count in 0..31. Literal counts are checked during expansion, computed counts by checked conversion and shift. Other operations are `neg abs min max lt le gt ge eq ne inv and or xor select get put`. Negation and absolute value fault at i32 minimum. Boolean operators and select are eager. Use `if` to guard an access. Expression arguments evaluate once, left to right. Only void expressions can be standalone statements.
+* `hex 'ffa070'` is a word literal with one to eight hexadecimal digits, including in the constant table. Bit 31 is the sign bit. `hex 'ffffffff'` has the value −1.
+* `*/ x y d` computes a signed i64 product of i32 inputs and divides by d, truncating toward zero. It checks the divisor and the final i32 conversion. This preserves precision in fixed-point transforms.
+* `:4 bits 0 2 7` gives the i32 word 133. Supply 1 to 32 positions in 0..31. Repeated positions are harmless. Position 31 sets the sign bit. In `const`, positions can also name integer literals from that same map, in any order. The expression form evaluates all operands first, then converts and shifts in order with the same checks as `<<`.
+* The expanded instructions, including calls and transfers, define all ticks and fault ordering. See [native semantics](../native/README.md). No tick waiver, implicit permission, heap, allocation or service. The 4 MiB source input and compact IR output limits apply. The frontend bounds functions, parameters, live bindings, blocks, instructions and call depth. Translation or resource failure gives no program. Bind the original bytes separately even if two expansions coincide.
 
 ## Dense arrays on the CPU
 
 `compile(source)` returns both the same expansion and an additional native implementation for untraced calls with whole, initialized, exclusive word loans. The generated wrapper accepts a remaining instruction budget and borrowed slices of four-byte words. The wrapper supplies region ordinals in argument order. Passing the same buffer more than once inside the guest preserves that identity. No guest operation can fabricate a pointer or a loan. A caller that needs restricted views, independent initialization marks, nonzero base offsets or a trace uses the ordinary backend. Faults invalidate the private run in both modes.
 
-The lowering reads only the freshly decoded and validated expansion, including its original transfers. Direct branches and loops reuse the native layout planner. The word lookup folds four operations. Widening from i32 to i128 and multiplying by four always fit. A negative index or one past the legal pointer range faults after these two ticks. The one-past pointer itself is valid, so the subsequent access faults after three. An in-range operation with sufficient fuel spends four ticks, even on a write just before exhaustion. A fuel stop takes precedence if the failing operation could not start. All reads and writes are explicitly little endian. Unobserved infallible arithmetic can be computed early, with its charge grouped up to the next fault, transfer, effect or call. No unbounded loop can run without spending fuel.
+The lowering reads only the freshly decoded and validated expansion, including its original transfers. Direct branches and loops reuse the native layout planner. The word lookup folds four operations. Widening from i32 to i128 and multiplying by four always fit. A negative index or one past the legal pointer range faults after these two ticks. The one-past pointer itself is valid, so the subsequent access faults after three. An in-range operation with sufficient fuel spends four ticks, even on a write just before exhaustion. A fuel stop takes precedence if the failing operation could not start. All reads and writes are explicitly little endian. Unobserved infallible arithmetic can be computed early, with its charge grouped up to the next fault, transfer, effect or call without a proven scalar cost. No unbounded loop can run without spending fuel.
 
 A straight-line bit set built entirely from masked word reads can use one checked slice. The [recognizer](src/direct/window.rs) follows every edge of the expression from two parameters to the sole return. All reads must use the same array and constant displacements from one index. Each mask must bound the bit position to 0..31. On each call the guard checks the entire offset range in i64 against both the i32 domain and the loan. It must also cover all nine ticks per input, including the final return in that total. The original code handles wraparound, short loans, missing fuel and every unrecognized shape from the first instruction.
+
+## Native scalar calls
+
+The whole-array native path groups the instruction costs of short, total scalar functions. The [cost calculation](src/direct/scalar.rs) admits a single return block with no memory, dynamic shift, unchecked conversion or possible arithmetic fault. It checks literal arithmetic before folding it. Each call costs one tick in addition to the callee and its return. A function can contribute at most 56 ticks, including all of its nested calls.
+
+The generated scalar helper has no access to the run state. Computing it early cannot write memory, consume input or choose a fault. A group with insufficient fuel returns `Limit` with zero remaining. Sufficient fuel pays exactly the sum of the individual costs. The compiler charges the group before a control transfer and keeps the existing order for potentially faulting operations and memory accesses. A new call starts another group if adding it would cross 64 ticks.
+
+For a one-word function that depends only on the low three input bits, the compiler can evaluate all eight representatives at compile time. Wrapping and bitwise operations preserve congruence modulo eight. A bitwise mask in 0 through 7 establishes full equality. The compiler requires that equality at the return and declines any operation that could expose unconstrained high bits. If every result lies within 15 of the minimum, one 32-bit constant stores the eight offsets. Wider results use the original body. Both paths charge the original cost.
+
+The [arithmetic kernel](tests/scalar.trame) and [native tests](../surface/src/scalar_test.rs) check nested calls, budget boundaries, partial stores, signed overflow, shift faults and low-bit specialization, including fallback for wide values. A separate replay compares 480 executions with the UM-S machine, including the first fault, completed ticks and stored data. The ordinary checked UM-S expansion, tracing and partial-loan paths are unchanged.
+
+## Development status
 
 This temporary Rust bootstrap supplies signature checks and development execution. It does not prove contracts, optimization, exhaustive paths, progress, devices or final machine bytes. It has no publication authority. Test with `cargo test --locked --offline --manifest-path bootstrap/kernel/Cargo.toml --target-dir .trame-build/surface-kernel` and repeat with `--release`. See [the checked expansion tests](tests/expand.rs) for bounded reference replay.

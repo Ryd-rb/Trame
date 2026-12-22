@@ -1,5 +1,8 @@
 use std::collections::BTreeMap;
-use trame_kernel::expand;
+// Historical mutation corpus is converted explicitly offline before compilation.
+fn expand(bytes: &[u8]) -> Result<trame_kernel::Expansion, String> {
+    trame_kernel::expand(trame_source::migrate(bytes)?.as_bytes())
+}
 use trame_systems_ir_provisional::{Module, machine::*};
 
 fn word(n: i32) -> Data {
@@ -35,7 +38,7 @@ fn wide_product_then_single_division_and_checked_narrowing() {
     let src = "!k1 (name demo entry scale const () decls [
         [fn scale [a i32 b i32 c i32] i32 [[ret [muldiv a b c]]]]
     ])";
-    trame_kernel::compile(src.as_bytes()).unwrap();
+    trame_kernel::compile(trame_source::migrate(src.as_bytes()).unwrap().as_bytes()).unwrap();
     for (a, b, c) in [
         (65536, 65536, 65536),
         (-5, 7, 3),

@@ -44,7 +44,7 @@ impl Source {
     /// programs also check the uncombined source files through Source::read.
     pub fn kernel(bytes: &[u8]) -> Result<Self> {
         require(bytes.len() <= trame_compact::LIMIT, "kernel source bound")?;
-        let root = record(bytes, b"!k1 ")?;
+        let root = record(bytes, b"!k2 ")?;
         let mut code = Self {
             module: text(field(&root, "name")?)?.to_owned(),
             entry: text(field(&root, "entry")?)?.to_owned(),

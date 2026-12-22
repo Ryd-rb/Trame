@@ -1,5 +1,5 @@
 //! Native specialization for the full-array invocation API only. Input
-//! comes exclusively from this crate's checked, freshly expanded !k1 source.
+//! comes exclusively from this crate's checked, freshly expanded !k2 source.
 //! Commands, symbols and types can never contain arbitrary host expressions.
 use super::{Expansion, Result};
 use std::collections::BTreeMap;
@@ -8,6 +8,7 @@ use trame_systems_ir_provisional::{Type, ir::*};
 #[rustfmt::skip]
 #[path = "../../native/lower/structure.rs"]
 mod structure;
+mod scalar;
 mod window;
 
 fn val(v: &Value) -> String {
@@ -46,17 +47,18 @@ pub(super) fn emit(kernel: &Expansion) -> Result<String> {
     );
     out.push_str(include_str!("flat.in.rs"));
     out.push('\n');
+    let mut known = scalar::Costs::new();
     for d in &kernel.module.decls {
         let Decl::Function(f) = d else {
             return Err("kernel declaration".into());
         };
-        emit_function(&mut out, f)?;
+        emit_function(&mut out, f, &mut known)?;
     }
     out.push_str("}\n");
     Ok(out)
 }
 
-fn emit_function(out: &mut String, f: &Function) -> Result<()> {
+fn emit_function(out: &mut String, f: &Function, known: &mut scalar::Costs) -> Result<()> {
     let id = &f.name;
     let ret = tuple(f.outputs.iter().map(|t| ty(t).into()));
     let mut params = String::new();
@@ -83,6 +85,9 @@ fn emit_function(out: &mut String, f: &Function) -> Result<()> {
     }}"
     )
     .unwrap();
+    if scalar::emit(out, f, &params, &call, &ret, known)? {
+        return Ok(());
+    }
     let size: usize = f.blocks.iter().map(|b| b.steps.len() + 1).sum();
     let guard = window::guard(f);
     // Keep hot leaf functions close to their caller. A small function
@@ -121,7 +126,7 @@ fn emit_function(out: &mut String, f: &Function) -> Result<()> {
         .collect();
     let plan =
         structure::layout(&edges).ok_or_else(|| format!("{id}: missing structured layout"))?;
-    groups(out, f, &ids, &plan, &mut vec![])?;
+    groups(out, f, &ids, &plan, &mut vec![], known)?;
     out.push_str("}\n");
     Ok(())
 }
@@ -132,6 +137,7 @@ fn groups(
     ids: &BTreeMap<&str, usize>,
     plan: &[structure::Group],
     loops: &mut Vec<usize>,
+    known: &scalar::Costs,
 ) -> Result<()> {
     for group in plan.iter().skip(1).rev() {
         let index = group.head;
@@ -158,7 +164,7 @@ fn groups(
             )
             .unwrap();
             loops.push(h);
-            groups(out, f, ids, &group.body, loops)?;
+            groups(out, f, ids, &group.body, loops, known)?;
             loops.pop();
             out.push_str("}\n");
             continue;
@@ -172,7 +178,8 @@ fn groups(
                 format!("break 'exit_{dest} {values};")
             }
         };
-        steps(out, &b.steps)?;
+        let charge = steps(out, &b.steps, known)?;
+        writeln!(out, "r.take({charge})?;").unwrap();
         match &b.term {
             Term::Ret(v) => writeln!(out, "return Ok({});", args(v)),
             Term::Go(e) => writeln!(out, "{}", edge(e)),
@@ -225,7 +232,8 @@ fn access(out: &mut String, seq: &[Step], pure: usize) -> Result<()> {
 
 // An infallible prefix may be computed before its charge. It cannot change
 // storage. Faulting ops reserve fuel first and spend a tick only on success.
-fn steps(out: &mut String, seq: &[Step]) -> Result<()> {
+// Return the still uncharged prefix plus the terminating instruction.
+fn steps(out: &mut String, seq: &[Step], known: &scalar::Costs) -> Result<usize> {
     let mut i = 0;
     let mut pure = 0;
     while i < seq.len() {
@@ -243,6 +251,18 @@ fn steps(out: &mut String, seq: &[Step]) -> Result<()> {
         let expr = match &s.op {
             Op::Call(name) => {
                 let lhs = tuple(s.out.iter().map(|(n, _)| format!("v_{n}")));
+                if let Some(cost) = known.get(name) {
+                    // Bound speculative arithmetic across runs of calls.
+                    // Never move it across a store, possible fault or edge.
+                    if pure + cost + 1 > scalar::GROUP_TICKS {
+                        writeln!(out, "r.take({pure})?;").unwrap();
+                        pure = 0;
+                    }
+                    writeln!(out, "let {lhs}=s_{name}({});", a.join(",")).unwrap();
+                    pure += cost + 1;
+                    i += 1;
+                    continue;
+                }
                 writeln!(
                     out,
                     "r.take({})?;let {lhs}=f_{name}(r,{})?;",
@@ -272,12 +292,16 @@ fn steps(out: &mut String, seq: &[Step]) -> Result<()> {
             }
             Op::Simple(op) => match op.as_str() {
                 "add" | "sub" | "mul" | "rem" | "div" => {
-                    charged = true;
-                    format!(
-                        "r.checked({pure},{}.checked_{op}({}),Fault::Integer)?",
-                        x(),
-                        y()
-                    )
+                    if let Some(value) = scalar::fold(s) {
+                        format!("({value}i32)")
+                    } else {
+                        charged = true;
+                        format!(
+                            "r.checked({pure},{}.checked_{op}({}),Fault::Integer)?",
+                            x(),
+                            y()
+                        )
+                    }
                 }
                 "addw" | "subw" | "mulw" => format!("{}.wrapping_{}({})", x(), &op[..3], y()),
                 "inv" => format!("!{}", x()),
@@ -326,6 +350,5 @@ fn steps(out: &mut String, seq: &[Step]) -> Result<()> {
         i += 1;
         pure = if charged { 0 } else { pure + 1 };
     }
-    writeln!(out, "r.take({})?;", pure + 1).unwrap();
-    Ok(())
+    Ok(pure + 1)
 }

@@ -1,0 +1,44 @@
+!k2 (
+name arithmetic
+entry write_then_divide
+const (Min hex '80000000')
+decls :
+  fn bias i x ::
+    return ++ x neg 1
+  fn rotate i x ::
+    return or << x 5 >>> x 27
+  fn pair i x ::
+    return xor rotate bias x bias x
+  fn duo i x ::
+    return xor pair x pair x
+  fn many i x ::
+    return ++ duo x duo x
+  fn write_then_divide i dst:m x i d ::
+    let value pair x
+    put dst i value
+    return div value d
+  fn increment i x ::
+    return add x 1
+  fn checked i x ::
+    return increment bias x
+  fn overflow i ::
+    return neg Min
+  fn shift i x n ::
+    return << x n
+  fn choose i x ::
+    if eq x 0 ::
+      return 0
+    return 1
+  fn key i x ::
+    let r and ++ x 5 7
+    return select lt r 2 neg 3 select lt r 5 11 0
+  fn wide i x ::
+    let r and ++ x 5 7
+    return select lt r 2 Min select lt r 5 2147483647 0
+  fn escape i x ::
+    let r and ++ x 5 7
+    return xor x select lt r 2 neg 3 select lt r 5 11 0
+  fn upper i x ::
+    let r and >>> x 3 7
+    return select lt r 2 neg 3 select lt r 5 11 0
+)

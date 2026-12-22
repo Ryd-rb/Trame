@@ -1,13 +1,18 @@
-!k1 (name clock entry tick const () decls [
-  [fn init [v buf] void [[put v 0 0] [ret]]]
-  [fn scale [a i32 b i32 c i32] i32 [[ret [muldiv a b c]]]]
-  [fn identity [a i32] bool [[ret [eq a [scale a 65536 65536]]]]]
-  [fn tick [input view t buf] void [
-    [put t 0 [rem [add [get t 0] [get input 2]] 1000000]]
-    [put t 1 [get input 0]]
-    [put t 2 [get input 1]]
-    [put t 3 [and [get input 4] 16]]
-    [ret]
-  ]]
-  [fn verify [] i32 [[ret [sub [scale 65536 65536 65536] 65536]]]]
-])
+!k2 (
+const (
+)
+decls :
+  fn init v v:m ::
+    put v 0 0; ret
+  fn scale i a b c ::
+    return */ a b c
+  fn identity b a ::
+    return eq a scale a 65536 65536
+  fn tick v input:r t:m ::
+    put t 0 rem add t.0 input.2 1000000; put t 1 input.0; put t 2 input.1; put t 3 and input.4 16
+    ret
+  fn verify i ::
+    return sub scale 65536 65536 65536 65536
+entry 'tick'
+name clock
+)
