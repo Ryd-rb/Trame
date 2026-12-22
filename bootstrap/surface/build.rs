@@ -76,6 +76,17 @@ fn main() {
         "SPIR-V validator: {}",
         String::from_utf8_lossy(&result.stderr)
     );
+    let checked = fs::read(&binary).expect("reread validated SPIR-V");
+    assert_eq!(checked, app.gpu.bytes(), "unexpected shader binary change");
+    let resources = app
+        .gpu
+        .bindings
+        .iter()
+        .map(|b| b.resource)
+        .collect::<Vec<_>>();
+    let report =
+        trame_gpu::audit::check_storage(&app.gpu.words, &resources).expect("shader storage bounds");
+    fs::write(out.join("storage.txt"), format!("{report:?}\n")).unwrap();
     fs::write(out.join("program.ums.trame"), kernel.source).unwrap();
     fs::write(out.join("installed.rs"), native).unwrap();
     fs::write(out.join("plan.rs"), app.plan).unwrap();

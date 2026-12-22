@@ -15,6 +15,15 @@ fn main() -> Result<(), String> {
         })
         .map_err(|e| e.to_string())?;
     let module = trame_gpu::compile(&source)?;
+    let resources = module
+        .bindings
+        .iter()
+        .map(|b| b.resource)
+        .collect::<Vec<_>>();
+    eprintln!(
+        "checked storage: {:?}",
+        trame_gpu::audit::check_storage(&module.words, &resources)?
+    );
     for s in &module.entries {
         eprintln!("{} {:?}", s.name, s.kind);
     }

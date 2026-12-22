@@ -36,24 +36,65 @@ fn multi_entry_module_passes_independent_instruction_validation() {
             .collect::<Vec<_>>(),
         ["a", "b"]
     );
+    validate(&module.bytes());
+}
+
+fn validate(bytes: &[u8]) {
     let mut child = Command::new("spirv-val")
         .args(["--target-env", "vulkan1.2", "-"])
         .stdin(Stdio::piped())
         .stderr(Stdio::piped())
         .spawn()
         .expect("Vulkan SDK spirv-val");
-    child
-        .stdin
-        .take()
-        .unwrap()
-        .write_all(&module.bytes())
-        .unwrap();
+    child.stdin.take().unwrap().write_all(bytes).unwrap();
     let result = child.wait_with_output().unwrap();
     assert!(
         result.status.success(),
         "{}",
         String::from_utf8_lossy(&result.stderr)
     );
+}
+#[test]
+fn independent_bounds_checker_rejects_well_typed_unguarded_access() {
+    use spirv::Op;
+    use trame_gpu::{Resource, audit::check_storage};
+    let module = compile(SOURCE.as_bytes()).unwrap();
+    let expected = [Resource::Words(512), Resource::Image];
+    let evidence = check_storage(&module.words, &expected).unwrap();
+    assert_eq!(evidence.descriptors, 2);
+    assert_eq!(evidence.word_accesses, 1);
+    assert_eq!(evidence.samples, 1);
+    assert!(check_storage(&module.words, &[Resource::Words(511), Resource::Image]).is_err());
+    let mut offset = 5;
+    let mut unchecked = None;
+    while offset < module.words.len() {
+        let word = module.words[offset];
+        let len = (word >> 16) as usize;
+        if word as u16 == Op::ULessThan as u16 {
+            unchecked = Some(module.words[offset + 3]);
+            let mut mutated = module.words.clone();
+            mutated[offset] = (word & 0xffff0000) | (Op::SLessThan as u32);
+            let raw = mutated
+                .iter()
+                .flat_map(|x| x.to_le_bytes())
+                .collect::<Vec<_>>();
+            validate(&raw);
+            assert!(check_storage(&mutated, &expected).is_err());
+        }
+        if word as u16 == Op::AccessChain as u16 {
+            let mut mutated = module.words.clone();
+            mutated[offset + 5] = unchecked.unwrap();
+            let raw = mutated
+                .iter()
+                .flat_map(|x| x.to_le_bytes())
+                .collect::<Vec<_>>();
+            validate(&raw);
+            assert!(check_storage(&mutated, &expected).is_err());
+            return;
+        }
+        offset += len;
+    }
+    panic!("expected word access")
 }
 #[test]
 fn malformed_programs_are_refused_before_code_is_available() {

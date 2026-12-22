@@ -4,6 +4,7 @@
 use spirv::{BuiltIn as Built, Decoration as Dec, Op, StorageClass as Class};
 use std::collections::{BTreeMap as Map, BTreeSet};
 use trame_compact::Value;
+pub mod audit;
 mod binary;
 mod expr;
 mod flow;
@@ -245,9 +246,12 @@ pub fn compile(source: &[u8]) -> Result<Module> {
     if entries.is_empty() {
         return Err("missing graphics entry".into());
     }
+    let words = p.bin.finish();
+    let resources = bindings.iter().map(|b| b.resource).collect::<Vec<_>>();
+    audit::check_storage(&words, &resources)?;
     Ok(Module {
         name: name(&record["name"])?.into(),
-        words: p.bin.finish(),
+        words,
         bindings,
         entries,
     })
