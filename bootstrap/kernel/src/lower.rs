@@ -25,6 +25,7 @@ pub(super) fn builtin(s: &str) -> bool {
             | "or"
             | "xor"
             | "bits"
+            | "hex"
             | "shl"
             | "lsr"
             | "asr"
@@ -178,6 +179,9 @@ impl Builder<'_> {
         }
         let (tag, operands) = list(v)?.split_first().ok_or("empty expression")?;
         let op = id(tag)?;
+        if op == "hex" {
+            return hex(operands);
+        }
         if operands.len() > 64 || self.sites > 8192 {
             return Err("kernel expression limit".into());
         }

@@ -115,6 +115,20 @@ fn literal(v: &Value) -> Result<Atom> {
         _ => Err("expected bool or nonnegative i32 literal".into()),
     }
 }
+fn hex(args: &[Value]) -> Result<Atom> {
+    let [v] = args else {
+        return Err("hex expects one string".into());
+    };
+    let s = v.as_str().ok_or("hex expects text")?;
+    if !(1..=8).contains(&s.len()) || !s.bytes().all(|c| c.is_ascii_hexdigit()) {
+        return Err("expected one to eight hexadecimal digits".into());
+    }
+    let n = u32::from_str_radix(s, 16).map_err(|e| e.to_string())? as i32;
+    Ok(Atom {
+        text: format!("[i32 '{n}']"),
+        ty: Ty::Word,
+    })
+}
 struct Signature<'a> {
     params: Vec<(&'a str, Ty)>,
     result: Ty,
@@ -145,6 +159,10 @@ pub fn expand(bytes: &[u8]) -> Result<Expansion> {
     for (n, v) in values {
         let value = if v.is_array() {
             let (op, positions) = list(v)?.split_first().ok_or("empty constant")?;
+            if id(op)? == "hex" {
+                constants.insert(name(n)?.to_owned(), hex(positions)?);
+                continue;
+            }
             if id(op)? != "bits" || !(1..=32).contains(&positions.len()) {
                 return Err(format!("{n}: expected 1 to 32 constant bit positions"));
             }

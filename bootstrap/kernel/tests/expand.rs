@@ -66,6 +66,21 @@ fn wide_product_then_single_division_and_checked_narrowing() {
 }
 
 #[test]
+fn hex_literals_preserve_all_bits() {
+    let src = "!k1 (name demo entry main const (high [hex '80000000']) decls [
+        [fn main [] i32 [[ret [or high [hex 'ff00AA']]]]]
+    ])";
+    let mut m = machine(src, vec![], 0, false);
+    m.run_isolated(2).unwrap();
+    assert_eq!(m.result(0).unwrap(), [word(i32::MIN | 0xff00aa)]);
+    for bad in ["''", "'000000000'", "'-1'", "'xyz'", "4", "'1' '2'"] {
+        for token in ["'80000000'", "'ff00AA'"] {
+            assert!(expand(src.replace(token, bad).as_bytes()).is_err());
+        }
+    }
+}
+
+#[test]
 fn nested_ranges_bounds_and_phi_values() {
     const CODE: &str = "!k1 (name demo entry main const (stride 3) decls [
       [fn val [x i32] i32 [[if [lt x 0] [[ret [neg x]]]] [ret x]]]
