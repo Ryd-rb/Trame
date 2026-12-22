@@ -1,0 +1,225 @@
+!s1 (name weighted_csr entry validate decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s1 [[b u64]] [mul] [i [u64 '8']]]
+      [s3 [[d i128]] [cast i128] [b]]
+      [s4 [[q ptr]] [off] [p d]]
+    ] [s5 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s6 [[q ptr]] [call slot] [p i]]
+      [s7 [[x u64]] [load u64] [q]]
+    ] [s8 ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [s9 [[q ptr]] [call slot] [p i]]
+      [s10 [] [store u64] [q x]]
+    ] [s11 ret []]]
+  ]]
+  [fn validate [ptr ptr u64 u64] [u16] validate_contract [
+    [entry [[o ptr] [e ptr] [n u64] [m u64]] [
+      [s12 [[a bool]] [lt] [n [u64 '2305843009213693951']]]
+      [s14 [[b bool]] [le] [m [u64 '2305843009213693951']]]
+      [s16 [[ok bool]] [and] [a b]]
+    ] [s17 if ok [first [o e n m]] [bad []]]]
+    [first [[o ptr] [e ptr] [n u64] [m u64]] [
+      [s18 [[x u64]] [call read] [o [u64 '0']]]
+      [s20 [[ok bool]] [eq] [x [u64 '0']]]
+    ] [s22 if ok [offsets [o e n m [u64 '0'] [u64 '0']]] [bad []]]]
+    [offsets [[o ptr] [e ptr] [n u64] [m u64] [i u64] [last u64]] [
+      [s23 [[more bool]] [lt] [i n]]
+    ] [s24 if more [offset [o e n m i last]] [end [e n m last]]]]
+    [offset [[o ptr] [e ptr] [n u64] [m u64] [i u64] [last u64]] [
+      [s25 [[j u64]] [add] [i [u64 '1']]]
+      [s27 [[x u64]] [call read] [o j]]
+      [s28 [[a bool]] [le] [last x]]
+      [s29 [[b bool]] [le] [x m]]
+      [s30 [[ok bool]] [and] [a b]]
+    ] [s31 if ok [offsets [o e n m j x]] [bad []]]]
+    [end [[e ptr] [n u64] [m u64] [last u64]] [
+      [s32 [[ok bool]] [eq] [last m]]
+    ] [s33 if ok [edges [e n m [u64 '0']]] [bad []]]]
+    [edges [[e ptr] [n u64] [m u64] [i u64]] [
+      [s34 [[more bool]] [lt] [i m]]
+    ] [s35 if more [edge [e n m i]] [done []]]]
+    [edge [[e ptr] [n u64] [m u64] [i u64]] [
+      [s36 [[v u64]] [call read] [e i]]
+      [s37 [[ok bool]] [lt] [v n]]
+      [s38 [[j u64]] [add] [i [u64 '1']]]
+    ] [s40 if ok [edges [e n m j]] [bad []]]]
+    [bad [] [] [s41 ret [[u16 '3']]]]
+    [done [] [] [s42 ret [[u16 '0']]]]
+  ]]
+  [fn choose [ptr ptr u64] [bool u64 u64] choose_contract [
+    [entry [[d ptr] [s ptr] [n u64]] [] [s43 go [scan [d s n [u64 '0'] [bool -] [u64 '0'] [u64 '0']]]]]
+    [scan [[d ptr] [s ptr] [n u64] [i u64] [found bool] [best u64] [dist u64]] [
+      [s44 [[more bool]] [lt] [i n]]
+    ] [s45 if more [inspect [d s n i found best dist]] [done [found best dist]]]]
+    [inspect [[d ptr] [s ptr] [n u64] [i u64] [found bool] [best u64] [dist u64]] [
+      [s46 [[state u64]] [call read] [s i]]
+      [s47 [[front bool]] [eq] [state [u64 '1']]]
+      [s48 [[next u64]] [add] [i [u64 '1']]]
+    ] [s50 if front [candidate [d s n i next found best dist]] [scan [d s n next found best dist]]]]
+    [candidate [[d ptr] [s ptr] [n u64] [i u64] [next u64] [found bool] [best u64] [dist u64]] [
+      [s51 [[value u64]] [call read] [d i]]
+      [s52 [[less bool]] [lt] [value dist]]
+      [s53 [[empty bool]] [inv] [found]]
+      [s54 [[take bool]] [or] [less empty]]
+    ] [s55 if take [scan [d s n next [bool +] i value]] [scan [d s n next found best dist]]]]
+    [done [[found bool] [best u64] [dist u64]] [] [s56 ret [found best dist]]]
+  ]]
+  [fn relax [ptr ptr ptr ptr ptr ptr u64 u64] [u16] relax_contract [
+    [entry [[o ptr] [e ptr] [w ptr] [d ptr] [p ptr] [s ptr] [v u64] [dist u64]] [
+      [s57 [[v1 u64]] [add] [v [u64 '1']]]
+      [s59 [[lo u64]] [call read] [o v]]
+      [s60 [[hi u64]] [call read] [o v1]]
+    ] [s61 go [scan [e w d p s v dist lo hi]]]]
+    [scan [[e ptr] [w ptr] [d ptr] [p ptr] [s ptr] [v u64] [dist u64] [i u64] [hi u64]] [
+      [s62 [[more bool]] [lt] [i hi]]
+    ] [s63 if more [edge [e w d p s v dist i hi]] [done []]]]
+    [edge [[e ptr] [w ptr] [d ptr] [p ptr] [s ptr] [v u64] [dist u64] [i u64] [hi u64]] [
+      [s64 [[u u64]] [call read] [e i]]
+      [s65 [[state u64]] [call read] [s u]]
+      [s66 [[settled bool]] [eq] [state [u64 '2']]]
+      [s67 [[next u64]] [add] [i [u64 '1']]]
+    ] [s69 if settled [scan [e w d p s v dist next hi]] [weight [e w d p s v dist i next hi u state]]]]
+    [weight [[e ptr] [w ptr] [d ptr] [p ptr] [s ptr] [v u64] [dist u64] [i u64] [next u64] [hi u64] [u u64] [state u64]] [
+      [s70 [[value u64]] [call read] [w i]]
+      [s71 [[limit u64]] [sub] [[u64 '18446744073709551615'] dist]]
+      [s72 [[fits bool]] [le] [value limit]]
+    ] [s73 if fits [sum [e w d p s v dist next hi u state value]] [overflow []]]]
+    [sum [[e ptr] [w ptr] [d ptr] [p ptr] [s ptr] [v u64] [dist u64] [next u64] [hi u64] [u u64] [state u64] [value u64]] [
+      [s74 [[cost u64]] [add] [dist value]]
+      [s75 [[old u64]] [call read] [d u]]
+      [s76 [[less bool]] [lt] [cost old]]
+      [s77 [[fresh bool]] [eq] [state [u64 '0']]]
+      [s78 [[update bool]] [or] [less fresh]]
+    ] [s79 if update [save [e w d p s v dist next hi u cost]] [scan [e w d p s v dist next hi]]]]
+    [save [[e ptr] [w ptr] [d ptr] [p ptr] [s ptr] [v u64] [dist u64] [next u64] [hi u64] [u u64] [cost u64]] [
+      [s80 [] [call write] [d u cost]]
+      [s81 [] [call write] [p u v]]
+      [s82 [] [call write] [s u [u64 '1']]]
+    ] [s83 go [scan [e w d p s v dist next hi]]]]
+    [done [] [] [s84 ret [[u16 '0']]]]
+    [overflow [] [] [s85 ret [[u16 '4']]]]
+  ]]
+  [fn dijkstra [ptr ptr ptr u64 u64 u64 ptr ptr ptr u64] [u16 u64] dijkstra_contract [
+    [entry [[o ptr] [e ptr] [w ptr] [n u64] [m u64] [start u64] [d ptr] [p ptr] [s ptr] [c u64]] [
+      [s86 [[enough bool]] [le] [n c]]
+      [s87 [[bounded bool]] [le] [c [u64 '2305843009213693951']]]
+      [s89 [[ok bool]] [and] [enough bounded]]
+    ] [s90 if ok [check [o e w n m start d p s]] [bad []]]]
+    [check [[o ptr] [e ptr] [w ptr] [n u64] [m u64] [start u64] [d ptr] [p ptr] [s ptr]] [
+      [s91 [[status u16]] [call validate] [o e n m]]
+      [s92 [[ok bool]] [eq] [status [u16 '0']]]
+    ] [s93 if ok [vertex [o e w n start d p s]] [bad []]]]
+    [vertex [[o ptr] [e ptr] [w ptr] [n u64] [start u64] [d ptr] [p ptr] [s ptr]] [
+      [s94 [[ok bool]] [lt] [start n]]
+    ] [s95 if ok [clear [o e w n start d p s [u64 '0']]] [miss []]]]
+    [clear [[o ptr] [e ptr] [w ptr] [n u64] [start u64] [d ptr] [p ptr] [s ptr] [i u64]] [
+      [s96 [[more bool]] [lt] [i n]]
+    ] [s97 if more [clear_one [o e w n start d p s i]] [seed [o e w n start d p s]]]]
+    [clear_one [[o ptr] [e ptr] [w ptr] [n u64] [start u64] [d ptr] [p ptr] [s ptr] [i u64]] [
+      [s98 [] [call write] [d i [u64 '18446744073709551615']]]
+      [s99 [] [call write] [p i [u64 '18446744073709551615']]]
+      [s100 [] [call write] [s i [u64 '0']]]
+      [s101 [[next u64]] [add] [i [u64 '1']]]
+    ] [s103 go [clear [o e w n start d p s next]]]]
+    [seed [[o ptr] [e ptr] [w ptr] [n u64] [start u64] [d ptr] [p ptr] [s ptr]] [
+      [s104 [] [call write] [d start [u64 '0']]]
+      [s105 [] [call write] [p start start]]
+      [s106 [] [call write] [s start [u64 '1']]]
+    ] [s107 go [select [o e w n d p s [u64 '0']]]]]
+    [select [[o ptr] [e ptr] [w ptr] [n u64] [d ptr] [p ptr] [s ptr] [count u64]] [
+      [s108 [[found bool] [v u64] [dist u64]] [call choose] [d s n]]
+    ] [s109 if found [settle [o e w n d p s count v dist]] [done [count]]]]
+    [settle [[o ptr] [e ptr] [w ptr] [n u64] [d ptr] [p ptr] [s ptr] [count u64] [v u64] [dist u64]] [
+      [s110 [] [call write] [s v [u64 '2']]]
+      [s111 [[next u64]] [add] [count [u64 '1']]]
+      [s112 [[status u16]] [call relax] [o e w d p s v dist]]
+      [s113 [[ok bool]] [eq] [status [u16 '0']]]
+    ] [s114 if ok [select [o e w n d p s next]] [overflow [next]]]]
+    [done [[count u64]] [] [s115 ret [[u16 '0'] count]]]
+    [overflow [[count u64]] [] [s116 ret [[u16 '4'] count]]]
+    [bad [] [] [s117 ret [[u16 '3'] [u64 '0']]]]
+    [miss [] [] [s118 ret [[u16 '1'] [u64 '0']]]]
+  ]]
+  [fn topo [ptr ptr u64 u64 ptr ptr u64] [u16 u64 u64] topo_contract [
+    [entry [[o ptr] [e ptr] [n u64] [m u64] [d ptr] [q ptr] [c u64]] [
+      [s119 [[enough bool]] [le] [n c]]
+      [s120 [[bounded bool]] [le] [c [u64 '2305843009213693951']]]
+      [s122 [[ok bool]] [and] [enough bounded]]
+    ] [s123 if ok [check [o e n m d q]] [bad []]]]
+    [check [[o ptr] [e ptr] [n u64] [m u64] [d ptr] [q ptr]] [
+      [s124 [[status u16]] [call validate] [o e n m]]
+      [s125 [[ok bool]] [eq] [status [u16 '0']]]
+    ] [s126 if ok [clear [o e n m d q [u64 '0']]] [bad []]]]
+    [clear [[o ptr] [e ptr] [n u64] [m u64] [d ptr] [q ptr] [i u64]] [
+      [s127 [[more bool]] [lt] [i n]]
+    ] [s128 if more [zero [o e n m d q i]] [degrees [o e n m d q [u64 '0']]]]]
+    [zero [[o ptr] [e ptr] [n u64] [m u64] [d ptr] [q ptr] [i u64]] [
+      [s129 [] [call write] [d i [u64 '0']]]
+      [s130 [[next u64]] [add] [i [u64 '1']]]
+    ] [s132 go [clear [o e n m d q next]]]]
+    [degrees [[o ptr] [e ptr] [n u64] [m u64] [d ptr] [q ptr] [i u64]] [
+      [s133 [[more bool]] [lt] [i m]]
+    ] [s134 if more [count [o e n m d q i]] [roots [o e n d q [u64 '0'] [u64 '0']]]]]
+    [count [[o ptr] [e ptr] [n u64] [m u64] [d ptr] [q ptr] [i u64]] [
+      [s135 [[v u64]] [call read] [e i]]
+      [s136 [[old u64]] [call read] [d v]]
+      [s137 [[value u64]] [add] [old [u64 '1']]]
+      [s138 [] [call write] [d v value]]
+      [s139 [[next u64]] [add] [i [u64 '1']]]
+    ] [s141 go [degrees [o e n m d q next]]]]
+    [roots [[o ptr] [e ptr] [n u64] [d ptr] [q ptr] [i u64] [tail u64]] [
+      [s142 [[more bool]] [lt] [i n]]
+    ] [s143 if more [root [o e n d q i tail]] [queue [o e n d q [u64 '0'] tail]]]]
+    [root [[o ptr] [e ptr] [n u64] [d ptr] [q ptr] [i u64] [tail u64]] [
+      [s144 [[degree u64]] [call read] [d i]]
+      [s145 [[zero bool]] [eq] [degree [u64 '0']]]
+      [s146 [[next u64]] [add] [i [u64 '1']]]
+    ] [s148 if zero [enqueue [o e n d q i next tail]] [roots [o e n d q next tail]]]]
+    [enqueue [[o ptr] [e ptr] [n u64] [d ptr] [q ptr] [i u64] [next u64] [tail u64]] [
+      [s149 [] [call write] [q tail i]]
+      [s150 [[t1 u64]] [add] [tail [u64 '1']]]
+    ] [s151 go [roots [o e n d q next t1]]]]
+    [queue [[o ptr] [e ptr] [n u64] [d ptr] [q ptr] [head u64] [tail u64]] [
+      [s152 [[more bool]] [lt] [head tail]]
+    ] [s153 if more [take [o e n d q head tail]] [finish [n d head]]]]
+    [take [[o ptr] [e ptr] [n u64] [d ptr] [q ptr] [head u64] [tail u64]] [
+      [s154 [[v u64]] [call read] [q head]]
+      [s155 [[v1 u64]] [add] [v [u64 '1']]]
+      [s157 [[lo u64]] [call read] [o v]]
+      [s158 [[hi u64]] [call read] [o v1]]
+      [s159 [[next u64]] [add] [head [u64 '1']]]
+    ] [s160 go [scan [o e n d q next tail lo hi]]]]
+    [scan [[o ptr] [e ptr] [n u64] [d ptr] [q ptr] [head u64] [tail u64] [i u64] [hi u64]] [
+      [s161 [[more bool]] [lt] [i hi]]
+    ] [s162 if more [edge [o e n d q head tail i hi]] [queue [o e n d q head tail]]]]
+    [edge [[o ptr] [e ptr] [n u64] [d ptr] [q ptr] [head u64] [tail u64] [i u64] [hi u64]] [
+      [s163 [[v u64]] [call read] [e i]]
+      [s164 [[old u64]] [call read] [d v]]
+      [s165 [[degree u64]] [sub] [old [u64 '1']]]
+      [s166 [] [call write] [d v degree]]
+      [s167 [[zero bool]] [eq] [degree [u64 '0']]]
+      [s168 [[next u64]] [add] [i [u64 '1']]]
+    ] [s170 if zero [append [o e n d q head tail next hi v]] [scan [o e n d q head tail next hi]]]]
+    [append [[o ptr] [e ptr] [n u64] [d ptr] [q ptr] [head u64] [tail u64] [i u64] [hi u64] [v u64]] [
+      [s171 [] [call write] [q tail v]]
+      [s172 [[next u64]] [add] [tail [u64 '1']]]
+    ] [s173 go [scan [o e n d q head next i hi]]]]
+    [finish [[n u64] [d ptr] [count u64]] [
+      [s174 [[all bool]] [eq] [count n]]
+    ] [s175 if all [done [count]] [blocked [d count [u64 '0']]]]]
+    [blocked [[d ptr] [count u64] [i u64]] [
+      [s176 [[degree u64]] [call read] [d i]]
+      [s177 [[positive bool]] [lt] [[u64 '0'] degree]]
+      [s178 [[next u64]] [add] [i [u64 '1']]]
+    ] [s180 if positive [cycle [count i]] [blocked [d count next]]]]
+    [cycle [[count u64] [i u64]] [] [s181 ret [[u16 '2'] count i]]]
+    [done [[count u64]] [] [s182 ret [[u16 '0'] count [u64 '0']]]]
+    [bad [] [] [s183 ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+])
