@@ -91,6 +91,11 @@ fn main() {
         replay::shadow(&mut app.plan, &kernel.module);
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    if env::var_os("TRAME_APP").is_none() {
+        let (_, scalar) = trame_kernel::compile(include_bytes!("../kernel/tests/scalar.trame"))
+            .expect("scalar test kernel");
+        fs::write(out.join("scalar-test.rs"), scalar).unwrap();
+    }
     let claims = trame_finite::verify(kernel.source.as_bytes(), &kernel.contracts, &app.proofs)
         .unwrap_or_else(|e| panic!("Trame predicate check: {e}"));
     let source = trame_finite::source::Source::read(&files)
