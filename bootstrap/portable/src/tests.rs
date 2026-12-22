@@ -6,6 +6,7 @@ use trame_systems_ir_provisional::{
     Module,
     ir::{Contract, Contracts, Decl},
 };
+mod sites;
 #[path = "../verify.rs"]
 mod verify;
 

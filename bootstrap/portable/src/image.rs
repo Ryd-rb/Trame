@@ -84,13 +84,36 @@ impl Program<'static> {
     /// The public admission gate precedes decoding. Equality authorizes
     /// only this public development program on its explicit caller loans.
     pub fn checked(raw: &[u8]) -> Result<Self> {
-        if raw != super::WORDS {
-            return Err(Fault::Image);
-        }
-        Self::decode(raw, super::SITES)
+        Self::checked_with_sites(raw, super::SITES.as_bytes())
     }
 }
 impl<'a> Program<'a> {
+    /// The compiler must match both pinned products, including names.
+    pub fn checked_with_sites(raw: &[u8], sites: &'a [u8]) -> Result<Self> {
+        Self::admit(
+            raw,
+            sites,
+            super::WORDS,
+            super::SITES.as_bytes(),
+            "emit_core",
+        )
+    }
+    pub(crate) fn admit(
+        raw: &[u8],
+        sites: &'a [u8],
+        words: &[u8],
+        labels: &[u8],
+        entry: &str,
+    ) -> Result<Self> {
+        if raw != words || sites != labels {
+            return Err(Fault::Image);
+        }
+        let p = Self::decode(raw, std::str::from_utf8(sites).map_err(|_| Fault::Image)?)?;
+        if p.entry() != entry {
+            return Err(Fault::Image);
+        }
+        Ok(p)
+    }
     pub fn function_count(&self) -> usize {
         self.functions.len()
     }

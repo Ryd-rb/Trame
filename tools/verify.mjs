@@ -116,6 +116,10 @@ if(flags.includes('--portable')||flags.includes('--all')){
     '--manifest-path','bootstrap/portable/Cargo.toml','--target-dir','.trame-build/compiler-portable'],true);
   assert.equal(raw,readFileSync('bootstrap/portable/evidence/rebuild.trc','utf8'),
     'Changed portable compiler rebuild');
+  const sites=run('cargo',['run','--quiet','--offline','--locked','--release','--example','sites',
+    '--manifest-path','bootstrap/portable/Cargo.toml','--target-dir','.trame-build/compiler-portable'],true);
+  assert.equal(sites,readFileSync('bootstrap/portable/evidence/sites.trc','utf8'),
+    'Changed guest compiler code or source locations');
 }
 if(flags.includes('--rv64')||flags.includes('--all')){
   for(const [task,id] of [['isa-models','rvmodel-02'],['rv64i','select-02'],['refinement','cuts-02']]){

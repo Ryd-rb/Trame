@@ -333,3 +333,29 @@ arguments. [The portable build](../../../../../bootstrap/portable/README.md)
 binds every word and site against the independent typed traversal before
 the two compiler generations. This subset has no static, service,
 allocation, task or device implementation.
+
+## Source locations for the closed compiler
+
+[sites.trame](sites.trame) exports `emit_sites` with the same argument
+and result types as `emit_core`. Destination capacity and returned length
+count **bytes**. The caller grants exclusive disjoint scratch in u64
+words, immutable input and a separate writable destination. The source
+and indexing bounds of the emitter apply. Status 15 reports the first
+scratch requirement in serialized values converted to words. A later
+62 reports the full indexing requirement. Status 64 gives the required
+number of output bytes. Discard all destinations on fault or nonzero
+status. Only status zero publishes the initialized prefix.
+
+A function row is `F`, tab and its name. A block row uses `B`. Each
+instruction and terminator has `S`, tab, zero-based unsigned decimal
+word offset without leading zeros, tab and its site name. Every row
+ends with a single LF. Use decoded ASCII identifiers. Scopes change
+in source order, including for blocks without incoming edges.
+
+The procedure validates the complete module and walks the body index.
+It uses the word encoders with output capacity zero to count exact widths
+without writing any words. Rows cover odd record kinds 1, 3 and 5.
+Parameter and result records belong to the enclosing encoding. The
+[portable rebuild](../../../../../bootstrap/portable/README.md#guest-produced-source-locations)
+checks every byte against an independent typed traversal. A successful
+write confers no authority to run an unverified program.

@@ -5,6 +5,7 @@
 mod closed;
 mod corpus;
 mod input;
+mod map_input;
 mod power_input;
 mod verify;
 use std::{env, fs, path::PathBuf};
@@ -39,21 +40,21 @@ fn link(src: &[u8], lengths: &[u8]) -> (Vec<u8>, u64) {
     (raw, r.ticks)
 }
 
-// Compare against the earlier byte-verified 14 inputs plus the pinned
-// emitter. Only the installed source has this exact whitespace convention.
+// Compare the previous byte-verified input and one pinned extension.
+// Only the installed source has this exact whitespace convention.
 // Also check all decoded declarations including order and contract names.
-fn full_source(first: &[u8], candidate: &[u8]) {
+fn full_source(first: &[u8], extra: &[u8], candidate: &[u8], old: &[u8], new: &[u8]) {
     let functions = first
-        .strip_prefix(b"!s1 (name CoreLinker entry link_core decls [\n  ")
+        .strip_prefix(old)
         .and_then(|b| b.strip_suffix(b"\n])\n"))
         .expect("linked core envelope");
-    let emitter = std::str::from_utf8(input::EMITTER).unwrap();
+    let emitter = std::str::from_utf8(extra).unwrap();
     let defs = emitter
         .strip_suffix("\n])\n")
         .unwrap()
         .split("\n  [fn ")
         .skip(1);
-    let mut bytes = b"!s1 (name CodeEmitter entry emit_core decls [\n  ".to_vec();
+    let mut bytes = new.to_vec();
     bytes.extend_from_slice(functions);
     for f in defs {
         bytes.extend_from_slice(b" [fn ");
@@ -72,7 +73,7 @@ fn full_source(first: &[u8], candidate: &[u8]) {
             candidate.get(at)
         )
     }
-    let mut root = compact::parse(input::EMITTER).unwrap();
+    let mut root = compact::parse(extra).unwrap();
     let mut decls = compact::parse(first).unwrap()["decls"]
         .as_array()
         .unwrap()
@@ -139,10 +140,12 @@ fn main() {
         "../rebuild/evidence/batch.trc",
         "../rebuild/evidence/check.trc",
         "input.rs",
+        "map_input.rs",
         "verify.rs",
         "../rebuild/audit.rs",
         "../rebuild/inputs.tsv",
         "../../progress/provisional/self-host/encoder-01/work/emitter.trame",
+        "../../progress/provisional/self-host/encoder-01/work/sites.trame",
     ] {
         println!("cargo:rerun-if-changed={name}");
     }
@@ -155,12 +158,33 @@ fn main() {
     source.extend_from_slice(input::EMITTER);
     lengths.extend_from_slice(&(input::EMITTER.len() as u64).to_le_bytes());
     let (linked, link_ticks) = link(&source, &lengths);
-    full_source(&core, &linked);
+    const CORE: &[u8] = b"!s1 (name CoreLinker entry link_core decls [\n  ";
+    const CODE: &[u8] = b"!s1 (name CodeEmitter entry emit_core decls [\n  ";
+    const SITES: &[u8] = b"!s1 (name SiteMap entry emit_sites decls [\n  ";
+    full_source(&core, input::EMITTER, &linked, CORE, CODE);
     let (words, names, emit_ticks) = checked_emit(&linked, &complete, &contracts);
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    // The existing compiler remains independently reproducible. Its
+    // word stream and names do not depend on the 16th module.
+    let (mapped, contracts) = map_input::with_sites(complete, contracts);
+    let batch = [source.as_slice(), map_input::MAP].concat();
+    let parts = [
+        lengths.as_slice(),
+        &(map_input::MAP.len() as u64).to_le_bytes(),
+    ]
+    .concat();
+    let (joined, link_clock) = link(&batch, &parts);
+    full_source(&linked, map_input::MAP, &joined, CODE, SITES);
+    let (code, labels, emit_clock) = checked_emit(&joined, &mapped, &contracts);
+    fs::write(out.join("map.rs"), format!("({link_clock},{emit_clock})")).unwrap();
     power_input::install(&out);
     fs::write(out.join("cases.rs"), corpus::fixtures()).expect("fixed public cases");
     for (name, data) in [
+        ("map.sources", batch),
+        ("map.lengths", parts),
+        ("map.trame", joined),
+        ("map.words", code),
+        ("map.tsv", labels.into_bytes()),
         ("sources", source),
         ("lengths", lengths),
         ("compiler.trame", linked),

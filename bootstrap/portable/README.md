@@ -3,7 +3,8 @@
 Run `node tools/verify.mjs --portable` from the repository root with the
 locked dependencies cached. The hook checks both profiles, formatting,
 lint and a full release-mode execution against the exact
-[compact receipt](evidence/rebuild.trc). For the separate UM16 checker and
+[original receipt](evidence/rebuild.trc) and [mapped receipt](evidence/sites.trc).
+For the separate UM16 checker and
 the two earlier builds with host lowering, also pass `--rebuild`.
 
 ## What runs
@@ -42,6 +43,42 @@ the exact set of initialized output bytes. The receipt binds the batch
 once for all generations. It covers the separate length table, raw inputs,
 linked source, executable, site table and both clocks.
 
+## Guest-produced source locations
+
+The same hook then runs the [16-input build](examples/sites.rs). It also
+compiles [the source map generator](../../progress/provisional/self-host/encoder-01/work/sites.trame)
+in Trame. The installed native emitter handles the additional module as
+data. It never needs a native lowering of that generator.
+
+Each generation starts from the same 250,850 source bytes and 16 explicit
+lengths. It links them, emits private words and writes the observation
+table from the freshly linked source. The build checker independently
+associates the declaration, block and site names with each word position
+while consuming the entire program. Admission compares **both products**
+byte for byte. The decoder borrows its strings from the preceding
+generation's actual table. This covers the 166 functions, 965 blocks and
+3,213 instruction locations even where execution never visits a site.
+
+| Product per generation | Bytes | Logical ticks |
+| --- | ---: | ---: |
+| Linked source | 242,900 | 474,370,146 |
+| 36,315 little-endian words | 290,520 | 269,177,273 |
+| Observation table | 48,243 | 271,094,462 |
+
+The seed and both subsequent generations each run the 18-case corpus.
+The last also builds the 15-input compiler and the separate optimizer
+from their source parts, including their tables. The previous compiler
+runs the corpus again and checks the expected UM16 bytes for a power of
+two reduction. The controls keep their original code, names and clocks.
+
+The [receipt](evidence/sites.trc) retains one tuple per target in the
+order source parts, lengths, linked source, executable, observation table
+(all five identified by SHA-256), then the link, code and table clocks.
+The controls are the previous compiler followed by the optimizer. The
+verification hook reruns the executable and checks the complete compact
+record. The tests independently construct that record and check short
+outputs, short budgets, wrong names, stale tables and changed words.
+
 ## Runtime boundaries
 
 The host decodes the fixed representation and supplies typed arithmetic,
@@ -59,8 +96,8 @@ The checked subset covers the closed, single-task compiler, with booleans,
 pointers, integer widths through 128 bits, calls, block transfers and
 bounded loads and stores. It does not install arbitrary modules, static
 objects, allocation, device services or concurrent programs. Rust still
-supplies the initial seed, verification, observation names, host runtime
-and checks. Reproduction alone cannot establish compiler correctness,
+supplies the initial seed, its location table, host runtime and independent
+checks. The 16-input compiler regenerates its own locations. Reproduction alone cannot establish compiler correctness,
 an independent bootstrap trust proof, a live trial or a release.
 
 ## Trame strength reduction

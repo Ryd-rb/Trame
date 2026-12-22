@@ -10,6 +10,7 @@ pub const CLOCKS: (u64, u64) = include!(concat!(env!("OUT_DIR"), "/clocks.rs"));
 
 mod image;
 mod machine;
+pub mod mapping;
 mod memory;
 pub mod power;
 mod scalar;
@@ -166,6 +167,18 @@ impl Program<'_> {
         &self,
         source: &[u8],
         b: Buffers<'_>,
+        stack: Workspace<'_>,
+        budget: u64,
+        observe: impl FnMut(Event<'_>),
+    ) -> Result<Run, Stop> {
+        self.module(("emit_core", 8), source, b, stack, budget, observe)
+    }
+
+    fn module(
+        &self,
+        (entry, width): (&str, usize),
+        source: &[u8],
+        b: Buffers<'_>,
         mut stack: Workspace<'_>,
         budget: u64,
         observe: impl FnMut(Event<'_>),
@@ -176,22 +189,15 @@ impl Program<'_> {
             base(1),
             natural(b.scratch.len() / 8),
             base(2),
-            natural(b.output.len() / 8),
+            natural(b.output.len() / width),
         ];
         let mut memory = [
             Region::input(source, 1),
             work(b.scratch, b.scratch_marks, 8)?,
-            work(b.output, b.output_marks, 8)?,
+            work(b.output, b.output_marks, width)?,
         ];
-        let (ticks, n) = self.run(
-            "emit_core",
-            &args,
-            &mut memory,
-            stack.loan(),
-            budget,
-            observe,
-        )?;
-        stack.result(ticks, n, false)?.readable(&memory[2], 8)
+        let (ticks, n) = self.run(entry, &args, &mut memory, stack.loan(), budget, observe)?;
+        stack.result(ticks, n, false)?.readable(&memory[2], width)
     }
     /// Encode exact UM16. A status zero publishes value bytes. Read access
     /// to the output header is excluded for the full execution.

@@ -1,0 +1,145 @@
+!s1 (name SiteMap entry emit_sites decls [
+  [import text_span procedure text_span_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import body_parts procedure body_parts_contract]
+  [import punctuation procedure punctuation_contract]
+  [import code_types procedure code_types_contract]
+  [import code_name procedure code_name_contract]
+  [import get_word procedure get_word_contract]
+  [import code_site procedure code_site_contract]
+  [import check_statics procedure check_statics_contract]
+  [import code_index procedure code_index_contract]
+  [fn site_byte [ptr u64 u64 u8] [u64] site_byte_contract [
+    [start [[q ptr] [cap u64] [i u64] [byte u8]] [
+      [s0 [[next u64]] [add] [i [u64 '1']]]
+      [s1 [[room bool]] [lt] [i cap]]
+    ] [s2 if room [store [q i byte next]] [done [next]]]]
+    [store [[q ptr] [i u64] [byte u8] [next u64]] [
+      [s3 [[offset i128]] [cast i128] [i]]
+      [s4 [[dst ptr]] [off] [q offset]]
+      [s5 [] [store u8] [dst byte]]
+    ] [s6 ret [next]]]
+    [done [[next u64]] [] [s7 ret [next]]]
+  ]]
+  [fn site_pc [ptr u64 u64 u64] [u64] site_pc_contract [
+    [start [[q ptr] [cap u64] [i u64] [pc u64]] [] [s0 go [scale [q cap i pc pc [u64 '1']]]]]
+    [scale [[q ptr] [cap u64] [i u64] [pc u64] [n u64] [unit u64]] [
+      [s1 [[last bool]] [lt] [n [u64 '10']]]
+    ] [s2 if last [digit [q cap i pc unit]] [grow [q cap i pc n unit]]]]
+    [grow [[q ptr] [cap u64] [i u64] [pc u64] [n u64] [unit u64]] [
+      [s3 [[rest u64]] [div] [n [u64 '10']]]
+      [s4 [[next u64]] [mul] [unit [u64 '10']]]
+    ] [s5 go [scale [q cap i pc rest next]]]]
+    [digit [[q ptr] [cap u64] [i u64] [pc u64] [unit u64]] [
+      [s6 [[v u64]] [div] [pc unit]]
+      [s7 [[low u8]] [cast u8] [v]]
+      [s8 [[c u8]] [add] [low [u8 '48']]]
+      [s9 [[j u64]] [call site_byte] [q cap i c]]
+      [s10 [[rest u64]] [rem] [pc unit]]
+      [s11 [[next u64]] [div] [unit [u64 '10']]]
+      [s12 [[end bool]] [eq] [next [u64 '0']]]
+    ] [s13 if end [tab [q cap j]] [digit [q cap j rest next]]]]
+    [tab [[q ptr] [cap u64] [j u64]] [
+      [s14 [[end u64]] [call site_byte] [q cap j [u8 '9']]]
+    ] [s15 ret [end]]]
+  ]]
+  [fn site_label [ptr u64 u64 ptr u64 u64 u8 u64] [u64] site_label_contract [
+    [start [[p ptr] [n u64] [at u64] [q ptr] [cap u64] [i u64] [tag u8] [pc u64]] [
+      [s0 [[x u64]] [call site_byte] [q cap i tag]]
+      [s1 [[y u64]] [call site_byte] [q cap x [u8 '9']]]
+      [s2 [[ok bool] [a u64] [b u64] [end u64]] [call text_span] [p n at]]
+      [s3 [[indexed bool]] [eq] [tag [u8 '83']]]
+    ] [s4 if indexed [number [p a b q cap y pc]] [copy [p a b q cap y]]]]
+    [number [[p ptr] [a u64] [b u64] [q ptr] [cap u64] [i u64] [pc u64]] [
+      [s5 [[j u64]] [call site_pc] [q cap i pc]]
+    ] [s6 go [copy [p a b q cap j]]]]
+    [copy [[p ptr] [a u64] [b u64] [q ptr] [cap u64] [i u64]] [
+      [s7 [[more bool]] [lt] [a b]]
+    ] [s8 if more [byte [p a b q cap i]] [done [q cap i]]]]
+    [byte [[p ptr] [a u64] [b u64] [q ptr] [cap u64] [i u64]] [
+      [s9 [[v u32] [k u64]] [call key_scalar] [p b a]]
+      [s10 [[c u8]] [cast u8] [v]]
+      [s11 [[next u64]] [call site_byte] [q cap i c]]
+    ] [s12 go [copy [p k b q cap next]]]]
+    [done [[q ptr] [cap u64] [i u64]] [
+      [s13 [[end u64]] [call site_byte] [q cap i [u8 '10']]]
+    ] [s14 ret [end]]]
+  ]]
+  [fn site_function [ptr u64 ptr u64 u64 u64 ptr u64 u64 u64] [u8 u64 u64 u64] site_function_contract [
+    [start [[p ptr] [n u64] [w ptr] [f u64] [bound u64] [k u64] [q ptr] [cap u64] [pos u64] [i u64]] [
+      [s0 [[ins u64] [outs u64] [begin u64]] [call body_parts] [p n f]]
+      [s1 [[a bool] [x u64]] [call punctuation] [p n ins [u8 '1']]]
+      [s2 [[b bool] [y u64]] [call punctuation] [p n outs [u8 '1']]]
+      [s3 [[header u64]] [add] [pos [u64 '1']]]
+      [s4 [[s u8] [j u64]] [call code_types] [p n q [u64 '0'] header x [bool -]]]
+      [s5 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s6 if ok [returns [p n w f bound k q cap j i y]] [bad [s j]]]]
+    [returns [[p ptr] [n u64] [w ptr] [f u64] [bound u64] [k u64] [q ptr] [cap u64] [pos u64] [i u64] [y u64]] [
+      [s7 [[s u8] [j u64]] [call code_types] [p n q [u64 '0'] pos y [bool -]]]
+      [s8 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s9 if ok [function [p n w f bound k q cap j i]] [bad [s j]]]]
+    [function [[p ptr] [n u64] [w ptr] [f u64] [bound u64] [k u64] [q ptr] [cap u64] [pos u64] [i u64]] [
+      [s10 [[at u64]] [call code_name] [p n f]]
+      [s11 [[start u64]] [call site_label] [p n at q cap i [u8 '70'] [u64 '0']]]
+      [s12 [[limit u64]] [call get_word] [w [u64 '5']]]
+    ] [s13 go [next [p n w f bound k q cap pos start limit [u64 '0']]]]]
+    [next [[p ptr] [n u64] [w ptr] [f u64] [bound u64] [k u64] [q ptr] [cap u64] [pos u64] [i u64] [limit u64] [block u64]] [
+      [s14 [[more bool]] [lt] [k limit]]
+    ] [s15 if more [read [p n w f bound k q cap pos i limit block]] [done [k pos i]]]]
+    [read [[p ptr] [n u64] [w ptr] [f u64] [bound u64] [k u64] [q ptr] [cap u64] [pos u64] [i u64] [limit u64] [block u64]] [
+      [s16 [[item u64]] [call get_word] [w k]]
+      [s17 [[at u64]] [and] [item [u64 '4294967295']]]
+      [s18 [[kind u64]] [lsr] [item [u8 '32']]]
+      [s19 [[inside bool]] [lt] [at bound]]
+    ] [s20 if inside [check [p n w f bound k q cap pos i limit block at kind]] [done [k pos i]]]]
+    [check [[p ptr] [n u64] [w ptr] [f u64] [bound u64] [k u64] [q ptr] [cap u64] [pos u64] [i u64] [limit u64] [block u64] [at u64] [kind u64]] [
+      [s21 [[next u64]] [add] [k [u64 '1']]]
+      [s22 [[bit u64]] [and] [kind [u64 '1']]]
+      [s23 [[named bool]] [eq] [bit [u64 '1']]]
+    ] [s24 if named [site [p n w f bound next q cap pos i limit block at kind]] [next [p n w f bound next q cap pos i limit block]]]]
+    [site [[p ptr] [n u64] [w ptr] [f u64] [bound u64] [k u64] [q ptr] [cap u64] [pos u64] [i u64] [limit u64] [block u64] [at u64] [kind u64]] [
+      [s25 [[label bool]] [eq] [kind [u64 '1']]]
+      [s26 [[scope u64]] [select] [label at block]]
+      [s27 [[tag u8]] [select] [label [u8 '66'] [u8 '83']]]
+      [s28 [[s u8] [j u64]] [call code_site] [p n w f scope kind at q [u64 '0'] pos]]
+      [s29 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s30 if ok [write [p n w f bound k q cap pos i limit scope at tag j]] [bad [s j]]]]
+    [write [[p ptr] [n u64] [w ptr] [f u64] [bound u64] [k u64] [q ptr] [cap u64] [pos u64] [i u64] [limit u64] [block u64] [at u64] [tag u8] [j u64]] [
+      [s31 [[name u64]] [add] [at [u64 '1']]]
+      [s32 [[tail u64]] [call site_label] [p n name q cap i tag pos]]
+    ] [s33 go [next [p n w f bound k q cap j tail limit block]]]]
+    [done [[k u64] [pos u64] [i u64]] [] [s34 ret [[u8 '0'] k pos i]]]
+    [bad [[s u8] [at u64]] [] [s35 ret [s [u64 '0'] [u64 '0'] at]]]
+  ]]
+  [fn emit_sites [ptr u64 ptr u64 ptr u64] [u8 u64] emit_sites_contract [
+    [start [[p ptr] [n u64] [w ptr] [capacity u64] [q ptr] [cap u64]] [
+      [s0 [[s u8] [value u64]] [call check_statics] [p n w capacity]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s2 if ok [index [p n w capacity q cap]] [bad [s value]]]]
+    [index [[p ptr] [n u64] [w ptr] [capacity u64] [q ptr] [cap u64]] [
+      [s3 [[s u8] [value u64]] [call code_index] [p n w capacity]]
+      [s4 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s5 if ok [open [p n w q cap]] [bad [s value]]]]
+    [open [[p ptr] [n u64] [w ptr] [q ptr] [cap u64]] [
+      [s6 [[first u64]] [call get_word] [w [u64 '3']]]
+      [s7 [[end u64]] [call get_word] [w [u64 '6']]]
+    ] [s8 go [next [p n w q cap first end end [u64 '2'] [u64 '0']]]]]
+    [next [[p ptr] [n u64] [w ptr] [q ptr] [cap u64] [d u64] [end u64] [k u64] [pos u64] [i u64]] [
+      [s9 [[more bool]] [lt] [d end]]
+    ] [s10 if more [body [p n w q cap d end k pos i]] [finish [cap i]]]]
+    [body [[p ptr] [n u64] [w ptr] [q ptr] [cap u64] [d u64] [end u64] [k u64] [pos u64] [i u64]] [
+      [s11 [[a u64]] [add] [d [u64 '2']]]
+      [s12 [[b u64]] [add] [d [u64 '3']]]
+      [s13 [[f u64]] [call get_word] [w a]]
+      [s14 [[bound u64]] [call get_word] [w b]]
+      [s15 [[j u64]] [add] [d [u64 '4']]]
+      [s16 [[s u8] [next u64] [cursor u64] [value u64]] [call site_function] [p n w f bound k q cap pos i]]
+      [s17 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s18 if ok [next [p n w q cap j end next cursor value]] [bad [s value]]]]
+    [finish [[cap u64] [size u64]] [
+      [s19 [[room bool]] [le] [size cap]]
+      [s20 [[status u8]] [select] [room [u8 '0'] [u8 '64']]]
+    ] [s21 ret [status size]]]
+    [bad [[s u8] [i u64]] [] [s22 ret [s i]]]
+  ]]
+])

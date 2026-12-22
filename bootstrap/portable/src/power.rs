@@ -8,19 +8,19 @@ pub const WORDS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/power.words")
 pub const SITES: &str = include_str!(concat!(env!("OUT_DIR"), "/power.tsv"));
 pub const CLOCKS: (u64, u64) = include!(concat!(env!("OUT_DIR"), "/power.rs"));
 
-pub struct Strength(Program<'static>);
+pub struct Pass<'a>(Program<'a>);
+pub type Strength = Pass<'static>;
 impl Strength {
     /// Decode the proposed guest output only after exact comparison with
     /// the prechecked pass. No other word stream can be installed.
     pub fn checked(raw: &[u8]) -> Result<Self, Fault> {
-        if raw != WORDS {
-            return Err(Fault::Image);
-        }
-        let p = Program::decode(raw, SITES)?;
-        if p.entry() != "optimize" {
-            return Err(Fault::Image);
-        }
-        Ok(Self(p))
+        Self::checked_with_sites(raw, SITES.as_bytes())
+    }
+}
+impl<'a> Pass<'a> {
+    /// Borrow the newly produced labels after exact comparison.
+    pub fn checked_with_sites(raw: &[u8], sites: &'a [u8]) -> Result<Self, Fault> {
+        Program::admit(raw, sites, WORDS, SITES.as_bytes(), "optimize").map(Self)
     }
 
     /// The original source is immutable. Use a fresh destination and
