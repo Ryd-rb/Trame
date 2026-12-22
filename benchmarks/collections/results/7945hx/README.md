@@ -1,5 +1,9 @@
 # Ryzen 9 7945HX collection measurements
 
+The [latest Trame versus Rust table](checked.md#trame-versus-rust) compares all 512 workloads, the 238 closest controls and each of the ten new collections. Trame took 5.04× and 4.95× as long as Rust at the median across those 238 controls in the two current loop runs.
+
+## Initial measurements
+
 Every paired median in this first set favored Rust. Earlier and later binaries trade places on individual workloads. All six timed processes replayed successfully on both machines with their original executables.
 
 - The two runs of the word-access change improved the 512-entry hash map ratio from 2.76× in both baseline runs to 2.18× and 2.28×. The Trame hash is deterministic for trusted data. Rust's standard HashMap uses a keyed hash. This is an interface comparison only.

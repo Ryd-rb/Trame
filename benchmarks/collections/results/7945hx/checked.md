@@ -1,5 +1,30 @@
 # Checked loops on the Ryzen 9 7945HX
 
+## Trame versus Rust
+
+**Trame took about five times as long as Rust** on the 238 closest comparisons in the two current loop runs. Rust led all 238 in each of the six processes below. Across the wider set of 512 comparisons, Trame won 6, 6, 6, 8, 9 and 8 rows respectively. The six current wins were against naive bit scans and simple interval scans.
+
+Each cell gives the median Trame time divided by Rust time, calculated within each of 20 alternating pairs first, then by row and finally across rows. Every row has equal weight. A value of 1× means equal time. The ten named rows use only the [closest Rust controls](README.md#ten-new-collections).
+
+| Collection | Rows | Current e2 | Current e3 | Ordinary f2 | Ordinary f3 | Trained f1 | Trained f4 |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| All | 512 | 5.10× | 5.12× | 5.10× | 5.32× | 3.47× | 3.54× |
+| Closest | 238 | 5.04× | 4.95× | 4.90× | 5.14× | 3.28× | 3.42× |
+| robin_map | 60 | 6.26× | 6.28× | 6.33× | 7.12× | 5.32× | 5.03× |
+| bplus | 12 | 5.49× | 5.27× | 5.33× | 6.28× | 4.95× | 5.70× |
+| red_black | 8 | 6.21× | 6.17× | 6.13× | 7.20× | 6.30× | 7.32× |
+| indexed_heap | 40 | 3.48× | 3.44× | 3.45× | 3.52× | 2.28× | 2.52× |
+| patricia | 30 | 3.02× | 2.81× | 2.77× | 3.10× | 2.21× | 2.75× |
+| rollback_dsu | 10 | 5.18× | 5.13× | 5.03× | 4.78× | 3.75× | 3.72× |
+| adjacency | 14 | 5.27× | 5.43× | 5.43× | 5.57× | 3.15× | 3.38× |
+| rank_select | 30 | 3.89× | 3.90× | 3.89× | 4.22× | 3.55× | 3.53× |
+| interval_tree | 18 | 4.55× | 5.11× | 4.55× | 5.73× | 4.68× | 4.52× |
+| monotone_queue | 16 | 5.48× | 5.54× | 5.58× | 5.76× | 2.27× | 2.28× |
+
+The four f runs form a [separate profile-guided experiment](#separate-profile-guided-experiment). Training affected both languages. These ratios cannot isolate its effect on Trame. Run [`python ratios.py`](ratios.py) in this directory to reproduce the table from the [two archived batches](#records-and-replay). The script checks the ZIP hashes, matches workload identities and uses exact fractions until display.
+
+## Changes within Trame
+
 Across 257 workloads with identical schedules, the median change from the linked VOLA build to the two current loop builds was **31.8% less Trame time per operation**. Seven took longer. Versus the intermediate scan build, the same comparison on its own matched subset instead gave a **3.7% increase**. The Rust controls still led all 238 closest comparisons for the ten new libraries in each current run. The two naive bit scans and four simple interval scans at 512 entries favored Trame. See the [original comparison](README.md#ten-new-collections) for the controls.
 
 These are development timing measurements from 2026-12-22 on one Windows x86-64 host with 32 logical processors. No core isolation, frequency lock or thermal control is assumed. The [method](../../README.md#what-ran) retains 20 alternating pairs per row after three warmups. Each process calibrated its own repetition count. Never extrapolate the tick count from a different number of repetitions. In 29 cases the tick rate varied with the schedule. Churn can change arena order between rounds.
