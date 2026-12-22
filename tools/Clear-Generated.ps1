@@ -39,6 +39,9 @@ $standalone = @{
     'direct-01' = @('progress/provisional/synthesis/direct-01', 'checkpoint-0001.json')
     'corpus-01' = @('progress/provisional/adversary/corpus-01', 'checkpoint-0001.json')
     'module-01' = @('progress/provisional/wasm/module-01', 'checkpoint-0001.json')
+    'decode-01' = @('progress/provisional/wasm-check/decode-01', 'checkpoint-0001.json')
+    'snapshot-01' = @('progress/provisional/capture/snapshot-01', 'checkpoint-0001.json')
+    'repair-02' = @('progress/provisional/synthesis/repair-02', 'checkpoint-0001.json')
     'intent-01' = @('progress/provisional/alignment/intent-01', 'checkpoint-0001.json')
     'closure-01' = @('progress/provisional/release/closure-01', 'checkpoint-0003.json')
 }
@@ -146,15 +149,14 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             Assert-TrameDirectory $build
             $expected = @('debug','release','tmp','.rustc_info.json','CACHEDIR.TAG')
             if ($build -eq $target) { $expected += $nested }
-            if ($RejectedReview -and $name -ceq 'review-alignment-80-sol-alignment-review' -and $build -eq $target) {
+            if ($name -cin @('review-alignment-80-sol-alignment-review','review-alignment-84-sol-alignment-recheck') -and $build -eq $target) {
                 $probe = Join-Path $build 'review-probe.rs'
                 $archive = 'progress/reviews/alignment-080-probe.rs'
                 git cat-file -e "${origin}:$archive"
                 if ($LASTEXITCODE -ne 0) { throw 'No remote probe archive' }
                 git diff --exit-code --quiet $origin -- $archive
                 if ($LASTEXITCODE -ne 0) { throw 'Probe archive not retained' }
-                if ($report.reproduction.source_path -cne 'build/review-probe.rs' -or
-                    (Get-FileHash -LiteralPath $probe).Hash -cne (Get-FileHash -LiteralPath $archive).Hash) {
+                if ((Get-FileHash -LiteralPath $probe).Hash -cne (Get-FileHash -LiteralPath $archive).Hash) {
                     throw "Retain unarchived review probe $probe"
                 }
                 $expected += 'review-probe.rs'
