@@ -27,20 +27,35 @@ pub fn layout(edges: &[Vec<usize>]) -> Option<Vec<Group>> {
         return None;
     }
     let all = u128::MAX >> (LIMIT - n);
-    // Strictly forward edges already put blocks in the required order.
-    // By induction, each non-entry block needs just one earlier predecessor
-    // to prove reachability. This path allocates only the result.
+    // Forward edges and single-block loops already have the required order.
+    // A non-entry block needs an earlier predecessor even if it loops.
     let mut reached = 1u128;
+    let mut loops = 0u128;
     if edges.iter().enumerate().all(|(i, dsts)| {
         dsts.iter().all(|&d| {
-            if d <= i || d >= n {
+            if d < i || d >= n {
                 return false;
             }
-            reached |= 1 << d;
+            if d == i {
+                loops |= 1 << i;
+            } else {
+                reached |= 1 << d;
+            }
             true
         })
     }) {
-        return (reached == all).then(|| (0..n).map(|head| Group { head, body: vec![] }).collect());
+        return (reached == all).then(|| {
+            (0..n)
+                .map(|head| {
+                    let body = if loops & (1 << head) != 0 {
+                        vec![Group { head, body: vec![] }]
+                    } else {
+                        vec![]
+                    };
+                    Group { head, body }
+                })
+                .collect()
+        });
     }
     let mut masks = vec![0u128; 2 * n];
     let (preds, members) = masks.split_at_mut(n);

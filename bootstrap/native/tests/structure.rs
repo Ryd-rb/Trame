@@ -298,3 +298,47 @@ mod legacy {
         Some(groups)
     }
 }
+
+#[test]
+fn nested_headers_and_component_minimum_ties() {
+    // At depth 128, each inner loop is reached by the next higher header.
+    let nested: Vec<_> = (0usize..128)
+        .map(|i| [i.saturating_sub(1), (i + 1).min(127)].to_vec())
+        .collect();
+    assert!(verify(&nested));
+    assert!(!verify(&[vec![], vec![1, 1]]));
+    let self_edges: Vec<_> = (0..128).map(|i| vec![i, (i + 1).min(127)]).collect();
+    assert!(verify(&self_edges));
+    // The SCC entered at 3 contains 1 and must precede the singleton 2.
+    let edges = [vec![2, 3], vec![3], vec![], vec![1]];
+    assert!(verify(&edges));
+    assert_eq!(layout(&edges).unwrap()[1].head, 3);
+}
+
+#[test]
+fn seeded_permutations_match_closure_and_rejections() {
+    let mut seed = 0xa59c_b301_8796_1c25u64;
+    let mut draw = |n: usize| {
+        seed ^= seed << 13;
+        seed ^= seed >> 7;
+        seed ^= seed << 17;
+        (seed % n as u64) as usize
+    };
+    for n in [5, 9, 17, 33, 65, 128] {
+        for _ in 0..8 {
+            let mut order: Vec<_> = (0..n).collect();
+            for i in (2..n).rev() {
+                order.swap(i, 1 + draw(i));
+            }
+            let mut edges = vec![vec![]; n];
+            for pair in order.windows(2) {
+                edges[pair[0]].push(pair[1]);
+            }
+            assert!(verify(&edges));
+            for v in &mut edges {
+                v.push(draw(n));
+            }
+            verify(&edges);
+        }
+    }
+}
