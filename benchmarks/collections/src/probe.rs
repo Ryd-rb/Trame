@@ -38,7 +38,7 @@ fn visible() -> Vec<&'static str> {
     vec![]
 }
 
-fn fingerprint(cases: &[Case]) -> (usize, String) {
+pub(super) fn fingerprint(cases: &[Case]) -> (usize, String) {
     let mut rows = Vec::new();
     for case in cases {
         for n in case.sizes {
