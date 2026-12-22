@@ -174,8 +174,14 @@ fn frontier<const MODE: u8>(input: &Input, side: Side, rounds: usize, verify: bo
                 let d = black_box(dist.as_slice());
                 let s = black_box(flags.as_slice());
                 let (mut found, mut best, mut cost) = (false, 0, 0);
-                for (i, (&value, &flag)) in d.iter().zip(s).enumerate() {
-                    if flag == 1 && (!found || value < cost) {
+                // Read eligibility first. Inactive vertices never require
+                // distance, including when many consecutive flags are cold.
+                for i in 0..d.len().min(s.len()) {
+                    if s[i] != 1 {
+                        continue;
+                    }
+                    let value = d[i];
+                    if !found || value < cost {
                         found = true;
                         best = i as u64;
                         cost = value;
