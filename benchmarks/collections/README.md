@@ -35,6 +35,10 @@ The current harness checks each library module against its named workloads and f
 * Weighted CSR uses 16 and 256 vertices. Dijkstra includes full validation, a linear scan for the next vertex with lowest-ID tie breaks, three outgoing edges per vertex, zero or positive weights, unreachable vertices and consumption of every distance, parent and state. The independent Rust version uses checked addition.
 * Two more rows per size exercise Kahn's algorithm with a fixed FIFO on an acyclic graph and one with a cycle. Both consume status, processed count, lowest blocked vertex, residual indegrees and the exact queue prefix. The empty-edge one-vertex test originally exposed an invalid zero-byte grant in the comparison harness. It now supplies one unused word with a logical edge count of zero.
 
+## Expanded baseline
+
+The [52 comparisons across 19 structures and interfaces](results/expanded/README.md) at commit `11786a3e8c533371ce0bdd68ecee8534202eeabf` ran on the same host from 07:19:46 to 07:20:14 UTC. Rust had the lower median paired time in all 52. The [compact report](results/expanded/samples.trc) has SHA-256 `3c8b0b2b10a1ac1aa2b58b61b6c553f84e21544247d3f1160c3ebc99c5b4a2f9`. The original executable and matching symbols are retained locally under `private/collection-measurements/expanded`. The same executable passed `--replay`, rechecking all operation counts, step counts, consumed results and sample shapes. See [the stack investigation](results/stack-profile.md) for the next experiment.
+
 ## Reproduce
 
 Run from the repository root in PowerShell with the locked dependencies available. Use a fresh output path. Replay uses the same executable and rechecks every case, pair count, operation count, logical step count and output digest before rendering the report. Timing values are historical observations. Replay checks their form and cannot establish how long the original run took.
