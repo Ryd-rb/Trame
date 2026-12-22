@@ -49,7 +49,7 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
         mask: u64,
     ) -> Option<()> {
         let count = end.checked_sub(start)?;
-        if count == 0 || count > (self.limit - self.ticks) / 24 {
+        if count == 0 || count > self.remaining / 24 {
             return None;
         }
         let range = usize::try_from(start).ok()?..usize::try_from(end).ok()?;
@@ -62,7 +62,7 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
                 stores += 1;
             }
         }
-        self.ticks += count * 14 + stores * 10;
+        self.remaining -= count * 14 + stores * 10;
         Some(())
     }
 
@@ -70,8 +70,7 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
     fn word_index(&self, p: Ptr, i: u64) -> Option<usize> {
         // If a complete word exists, i*8 is representable, its cast to
         // i128 is exact and the zero-based pointer addition is in range.
-        if TRACE || !self.words || p.run != self.run || p.offset != 0 || self.limit - self.ticks < 7
-        {
+        if TRACE || !self.words || p.run != self.run || p.offset != 0 || self.remaining < 7 {
             return None;
         }
         usize::try_from(i).ok()
@@ -83,7 +82,7 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
         let i = self.word_index(p, i)?;
         let words = self.regions.get(p.region)?.bytes().as_chunks::<8>().0;
         let v = u64::from_le_bytes(*words.get(i)?);
-        self.ticks += 7;
+        self.remaining -= 7;
         Some(v)
     }
 
@@ -96,7 +95,7 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
         };
         let word = target.as_chunks_mut::<8>().0.get_mut(i)?;
         *word = v.to_le_bytes();
-        self.ticks += 7;
+        self.remaining -= 7;
         Some(())
     }
 }

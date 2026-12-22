@@ -32,15 +32,12 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
         // Header comparison + branch, update, backedge, and each read/write
         // call including its three-instruction body and four-instruction slot.
         let cost = 4 + 16 * pointers.len() as u64;
-        let Some(ticks) = count
+        let Some(remaining) = count
             .checked_mul(cost)
-            .and_then(|n| self.ticks.checked_add(n))
+            .and_then(|n| self.remaining.checked_sub(n))
         else {
             return false;
         };
-        if ticks > self.limit {
-            return false;
-        }
         let low = if down { bound } else { cursor };
         let high = if down { cursor } else { bound };
         let Some(low_byte) = low.checked_mul(8) else {
@@ -113,7 +110,7 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
                 bytes.copy_within(start..end, destination);
             }
         }
-        self.ticks = ticks;
+        self.remaining = remaining;
         true
     }
 }

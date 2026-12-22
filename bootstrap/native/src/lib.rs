@@ -146,7 +146,9 @@ pub struct Machine<'a, 'b, const TRACE: bool> {
     // Region identity, storage shape and grants cannot change while borrowed.
     words: bool,
     run: u64,
-    ticks: u64,
+    // Remaining fuel stays in 0..=limit, including while a fallible
+    // instruction is pending. Charge the last tick only on success.
+    remaining: u64,
     limit: u64,
     trace: Vec<Site>,
 }
@@ -160,7 +162,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
             words: !TRACE && regions.iter().all(Region::unrestricted_words),
             regions,
             run,
-            ticks: 0,
+            remaining: limit,
             limit,
             trace: vec![],
         })
@@ -184,14 +186,15 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     }
     /// One tick per completed instruction. A call has completed when its
     /// continuation is installed, even when a later callee instruction faults.
+    #[inline]
     pub fn ticks(&self) -> u64 {
-        self.ticks
+        self.limit - self.remaining
     }
     /// Only completed instructions appear in the logical event stream.
     pub fn trace(&self) -> &[Site] {
         if TRACE {
             // Trace storage is reserved before advancing the logical clock.
-            &self.trace[..self.ticks as usize]
+            &self.trace[..self.ticks() as usize]
         } else {
             &[]
         }
@@ -200,7 +203,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     /// separate from the logical prefix. A fuel stop attempts no instruction.
     pub fn failed_site(&self) -> Option<Site> {
         if TRACE {
-            self.trace.get(self.ticks as usize).copied()
+            self.trace.get(self.ticks() as usize).copied()
         } else {
             None
         }
@@ -211,11 +214,12 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     #[inline(always)]
     fn charge(&mut self, n: u64, pending: bool) -> Result<(), Fault> {
         debug_assert!(!TRACE && n > 0);
-        if self.limit - self.ticks < n {
-            self.ticks = self.limit;
+        let Some(left) = self.remaining.checked_sub(n) else {
+            self.remaining = 0;
             return Err(Fault::Limit);
-        }
-        self.ticks += n - u64::from(pending);
+        };
+        // n is always positive, so adding back at most one cannot overflow.
+        self.remaining = left + u64::from(pending);
         Ok(())
     }
     #[inline(always)]
@@ -226,8 +230,8 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         pending: bool,
     ) -> Result<(), Fault> {
         debug_assert!(TRACE);
-        self.trace.truncate(self.ticks as usize);
-        if self.ticks >= self.limit {
+        self.trace.truncate(self.ticks() as usize);
+        if self.remaining == 0 {
             return Err(Fault::Limit);
         }
         self.trace.try_reserve(1).map_err(|_| Fault::Storage)?;
@@ -236,7 +240,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
             site,
             observed: Observed::Step,
         });
-        self.ticks += u64::from(!pending);
+        self.remaining -= u64::from(!pending);
         Ok(())
     }
     fn observe(&mut self, value: Observed) {
@@ -372,7 +376,7 @@ fn scan_compact<const TRACE: bool, const INDEX: bool>(
     Ok(RecordScan {
         status,
         value,
-        ticks: vm.ticks,
+        ticks: vm.ticks(),
         trace: vm.trace,
     })
 }

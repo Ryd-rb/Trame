@@ -203,7 +203,7 @@ pub(super) fn emit(out: &mut String, m: &Module, f: &Function, results: &str) {
     } else {
         "word_view"
     };
-    out.push_str("let credit=ctx.limit-ctx.ticks; if !TRACE");
+    out.push_str("let credit=ctx.remaining; if !TRACE");
     for (n, t) in params {
         let arg = name(n);
         write!(sig, ",{arg}:{}", ty_for(t, mode)).unwrap();
@@ -217,7 +217,7 @@ pub(super) fn emit(out: &mut String, m: &Module, f: &Function, results: &str) {
         }
     }
     writeln!(out," && let Ok((answer,remaining))=read_{id}(credit{call}) {{
-        ctx.ticks=ctx.limit-remaining; return Ok(answer);
+        ctx.remaining=remaining; return Ok(answer);
     }}
     original_{id}(ctx{fallback}) }}
     fn read_{id}(mut fuel:u64{sig})->Result<({results},u64),Fault>{{

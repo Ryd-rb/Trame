@@ -35,13 +35,17 @@ pub(super) fn emit(out: &mut String, f: &Function, b: &Block) {
         // This form only matches width >= 2. At most 63 doublings.
         extra = format!("&& let Some(scaled)={size}.checked_mul(1u64<<steps)");
     }
-    writeln!(out,"let ({names})=if !TRACE {{
+    writeln!(
+        out,
+        "let ({names})=if !TRACE {{
         let steps:u32={iterations};
         let cost={cost}u64*u64::from(steps);
-        if cost<=ctx.limit-ctx.ticks && let Some(sum)={counter}.checked_add(u64::from(steps)) {extra} {{
-            ctx.ticks+=cost; ({values})
+        if cost<=ctx.remaining && let Some(sum)={counter}.checked_add(u64::from(steps)) {extra} {{
+            ctx.remaining-=cost; ({values})
         }}else{{({names})}}
-    }}else{{({names})}};").unwrap();
+    }}else{{({names})}};"
+    )
+    .unwrap();
 }
 
 pub(super) fn applies(f: &Function, b: &Block) -> bool {

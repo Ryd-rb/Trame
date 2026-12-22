@@ -434,7 +434,7 @@ fn steps(out: &mut String, f: &Function, b: &Block) {
         let rhs = expression(step);
         writeln!(out, "let {lhs}={rhs};").unwrap();
         if pending(i) {
-            out.push_str("ctx.ticks+=1;\n");
+            out.push_str("ctx.remaining-=1;\n");
         }
     }
 }

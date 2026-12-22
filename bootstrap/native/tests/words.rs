@@ -494,3 +494,78 @@ fn conditional_or_preserves_faults_and_exact_fuel_prefixes() {
         }
     }
 }
+
+#[test]
+fn successive_calls_charge_once_including_an_incomplete_store() {
+    fn check<const TRACE: bool>(limit: u64) {
+        let mut bytes = [0u8; 8];
+        let mut regions = [Region::owned(&mut bytes, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        for index in 1..=4 {
+            let start = 7 * (index - 1);
+            let result = vector::v_write(&mut m, p, 0, index);
+            assert_eq!(m.ticks(), limit.min(start + 7));
+            assert_eq!(
+                result,
+                if limit < start + 7 {
+                    Err(Fault::Limit)
+                } else {
+                    Ok(())
+                }
+            );
+            if result.is_err() {
+                let x = if limit == start + 6 { index } else { index - 1 };
+                assert_eq!(m.bytes(0).unwrap(), &x.to_le_bytes());
+                assert_eq!(vector::v_read(&mut m, p, 0), Err(Fault::Limit));
+                assert_eq!(m.ticks(), limit);
+                break;
+            }
+        }
+        if TRACE {
+            assert_eq!(m.trace().len() as u64, m.ticks());
+        }
+    }
+    for limit in (0..=29).chain([u64::MAX - 1, u64::MAX]) {
+        check::<true>(limit);
+        check::<false>(limit);
+    }
+}
+
+#[test]
+fn failed_access_releases_pending_tick_and_keeps_the_prefix() {
+    fn check<const TRACE: bool>(limit: u64) {
+        let mut bytes = [0u8; 8];
+        let mut regions = [Region::owned(&mut bytes, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        let bad = vector::v_read(&mut m, p, 1);
+        assert_eq!(
+            bad,
+            Err(if limit <= 5 {
+                Fault::Limit
+            } else {
+                Fault::Access
+            })
+        );
+        assert_eq!(m.ticks(), limit.min(5));
+        assert_eq!(m.failed_site().is_some(), TRACE && limit > 5);
+        let write = vector::v_write(&mut m, p, 0, 0xA7);
+        assert_eq!(
+            write,
+            if limit < 12 {
+                Err(Fault::Limit)
+            } else {
+                Ok(())
+            }
+        );
+        assert_eq!(m.ticks(), limit.min(12));
+        assert_eq!(m.bytes(0).unwrap()[0], if limit >= 11 { 0xA7 } else { 0 });
+        assert!(m.failed_site().is_none());
+        assert_eq!(m.trace().len() as u64, if TRACE { m.ticks() } else { 0 });
+    }
+    for limit in (0..=14).chain([u64::MAX - 1, u64::MAX]) {
+        check::<true>(limit);
+        check::<false>(limit);
+    }
+}
