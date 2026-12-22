@@ -291,7 +291,12 @@ fn emit_groups(
             let d = ids[e.target.as_str()];
             let args = arguments(&e.args);
             if loops.contains(&d) {
-                format!("carry_{d}={args}; continue 'again_{d};")
+                let pay = if matches!(mode, Mode::Loan | Mode::Columns(_)) {
+                    "fuel.pay(0)?; "
+                } else {
+                    ""
+                };
+                format!("{pay}carry_{d}={args}; continue 'again_{d};")
             } else {
                 format!("break 'join_{d} {args};")
             }
@@ -509,12 +514,21 @@ fn steps(out: &mut String, f: &Function, b: &Block) {
     }
 }
 
-fn depth(
+// Between backedges an execution visits each block at most once in each
+// expanded call instance. Sum both arms and each call site separately. A
+// saturated bound disqualifies the borrowing optimization, never the source.
+#[derive(Clone, Copy)]
+struct Bound {
+    depth: usize,
+    steps: usize,
+}
+
+fn bound(
     m: &Module,
     f: &Function,
     path: &mut BTreeSet<String>,
-    known: &mut BTreeMap<String, usize>,
-) -> usize {
+    known: &mut BTreeMap<String, Bound>,
+) -> Bound {
     if let Some(&v) = known.get(&f.name) {
         return v;
     }
@@ -522,16 +536,22 @@ fn depth(
         path.len() < 64 && path.insert(f.name.clone()),
         "unproved recursion or call depth"
     );
-    let mut max = 1;
+    let mut result = Bound {
+        depth: 1,
+        steps: f.blocks.len(),
+    };
     for s in f.blocks.iter().flat_map(|b| &b.steps) {
+        result.steps = result.steps.saturating_add(1);
         if let Op::Call(name) = &s.op {
-            max = max.max(1 + depth(m, m.function(name).unwrap(), path, known));
+            let callee = bound(m, m.function(name).unwrap(), path, known);
+            result.depth = result.depth.max(1 + callee.depth);
+            result.steps = result.steps.saturating_add(callee.steps);
         }
     }
     path.remove(&f.name);
-    assert!(max <= 64);
-    known.insert(f.name.clone(), max);
-    max
+    assert!(result.depth <= 64);
+    known.insert(f.name.clone(), result);
+    result
 }
 pub fn module(out: &mut impl Write, id: &str, m: &Module, contracts: &Contracts) {
     m.validate(contracts).expect("typed, closed module");
@@ -543,11 +563,11 @@ pub fn module(out: &mut impl Write, id: &str, m: &Module, contracts: &Contracts)
         let Decl::Function(f) = d else {
             panic!("unlinked declaration")
         };
-        depth(m, f, &mut BTreeSet::new(), &mut known);
+        bound(m, f, &mut BTreeSet::new(), &mut known);
     }
     let byte_plan = bytes::plan(out, m);
-    let loans = loan::plan(out, m);
-    let columns = columns::plan(out, m);
+    let loans = loan::plan(out, m, &known);
+    let columns = columns::plan(out, m, &known);
     // Buffer one generated item at a time, including the slice graph.
     let mut item = String::new();
     for d in &m.decls {

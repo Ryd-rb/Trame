@@ -4,9 +4,40 @@
 #![allow(dead_code, reason = "a standalone module may have no eligible graph")]
 use super::{Fault, Machine, Ptr, Region, Storage};
 
-pub(super) struct Fuel(pub(super) u64);
+pub(super) struct Fuel {
+    remaining: u64,
+    pending: u64,
+}
 
 impl Fuel {
+    #[inline(always)]
+    pub(super) fn new(remaining: u64) -> Self {
+        Self {
+            remaining,
+            pending: 0,
+        }
+    }
+
+    #[inline(always)]
+    pub(super) fn defer(&mut self, cost: u64) {
+        // The generator bounds all expanded sites between backedges,
+        // including both arms, at 8192. No wrapping is reachable.
+        debug_assert!(self.pending + cost <= 8192);
+        self.pending = self.pending.wrapping_add(cost);
+    }
+
+    #[inline(always)]
+    pub(super) fn finish<T>(
+        mut self,
+        answer: Result<T, Fault>,
+        remaining: &mut u64,
+    ) -> Result<T, Fault> {
+        let result = answer.and_then(|value| self.pay(0).map(|()| value));
+        debug_assert_eq!(self.pending, 0);
+        *remaining = self.remaining;
+        result
+    }
+
     // On the common path a single slice check proves the entire slot
     // helper. Recover which instruction failed only when that check fails.
     #[cold]
@@ -22,25 +53,31 @@ impl Fuel {
 
     // The failed instruction needs one more tick than its completed prefix.
     // A prior fuel stop always wins, even if a pure expression was evaluated
-    // speculatively. No store or call can cross such a pending debit.
+    // speculatively. No store can cross such a pending debit.
     #[cold]
     pub(super) fn fail(&mut self, completed: u64, fault: Fault) -> Fault {
-        if self.0 <= completed {
-            self.0 = 0;
+        self.defer(completed);
+        let completed = std::mem::take(&mut self.pending);
+        if self.remaining <= completed {
+            self.remaining = 0;
             Fault::Limit
         } else {
-            self.0 -= completed;
+            self.remaining -= completed;
             fault
         }
     }
 
     #[inline(always)]
     pub(super) fn pay(&mut self, cost: u64) -> Result<(), Fault> {
-        let Some(left) = self.0.checked_sub(cost) else {
-            self.0 = 0;
+        self.defer(cost);
+        let Some(left) = self
+            .remaining
+            .checked_sub(std::mem::take(&mut self.pending))
+        else {
+            self.remaining = 0;
             return Err(Fault::Limit);
         };
-        self.0 = left;
+        self.remaining = left;
         Ok(())
     }
 }

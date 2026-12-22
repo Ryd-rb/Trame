@@ -1,8 +1,8 @@
 #![forbid(unsafe_code)]
 use trame_native_bootstrap::{
-    Fault, Machine, Region, monotone_queue, patricia, red_black, robin_map,
+    Fault, Machine, Region, indexed_heap, monotone_queue, patricia, rank_select, red_black,
+    robin_map, rollback_dsu,
 };
-use trame_native_bootstrap::{indexed_heap, rank_select, rollback_dsu};
 use trame_systems_ir_provisional::Module;
 
 #[path = "../lower.rs"]
@@ -21,6 +21,7 @@ enum Op {
     Leaf(u64),
     Find,
     BadBit,
+    Cycle,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -30,6 +31,7 @@ enum Grant {
     Narrow,
     Unaligned,
     Offset,
+    Alias,
     Foreign,
     Weak,
     Marked,
@@ -43,6 +45,7 @@ fn run<const TRACE: bool>(op: Op, grant: Grant, len: usize, fuel: u64) -> Snapsh
         Op::Tree => &[5, 2, 0, 0, 0, 2, 0, 0, 1, 1],
         Op::Split | Op::Find => &[0, 7, 42, 0, 0, 0, 0],
         Op::BadBit => &[1, 0, 0, 0, 0, 0, 64],
+        Op::Cycle => &[1, 0, 0, 1, 1, 0, 0],
         Op::Push => &[3, 5, 4, 8, 5, 9],
         _ => &[1, 0, 11, 0, 1, 1, 22, 0, 1, 5, 33, 1],
     };
@@ -87,7 +90,7 @@ fn run<const TRACE: bool>(op: Op, grant: Grant, len: usize, fuel: u64) -> Snapsh
         Op::Split => patricia::v_put(&mut m, p, 3, 1, 1, 11, 29)
             .map(|(s, a, b, c, d)| vec![s.into(), a, b, c, d]),
         Op::Leaf(i) => patricia::v_make_leaf(&mut m, p, i, 7, 42, 8).map(|()| vec![]),
-        Op::Find | Op::BadBit => {
+        Op::Find | Op::BadBit | Op::Cycle => {
             patricia::v_find(&mut m, p, 1, 1, 1, 7).map(|(s, a, b)| vec![s.into(), a, b])
         }
     };
@@ -96,6 +99,51 @@ fn run<const TRACE: bool>(op: Op, grant: Grant, len: usize, fuel: u64) -> Snapsh
         assert_eq!(ticks as usize, m.trace().len());
     }
     (answer, ticks, bytes, marks)
+}
+
+#[test]
+fn corrupt_links_stop_on_budget_even_without_a_write_or_return() {
+    for limit in (0..256).chain([8191, 8192, 8193, 32768]) {
+        let expected = run::<true>(Op::Cycle, Grant::Whole, 56, limit);
+        assert_eq!(expected.0, Err(Fault::Limit));
+        assert_eq!(expected.1, limit);
+        assert_eq!(expected, run::<false>(Op::Cycle, Grant::Whole, 56, limit));
+    }
+}
+
+#[test]
+fn repeated_callees_count_separately_against_the_expansion_limit() {
+    let src = std::str::from_utf8(trame_robin_map_checks::source("robin_map")).unwrap();
+    let mut extra = String::new();
+    let mut previous = "next".to_string();
+    let mut contracts = trame_robin_map_checks::contracts("robin_map");
+    for n in 0..12 {
+        let name = format!("two{n}");
+        let contract = format!("{name}_contract");
+        contracts.insert(contract.clone(), contracts["next_contract"].clone());
+        extra.push_str(&format!(
+            "[fn {name} [u64 u64] [u64] {contract} [
+            [start [[i u64] [n u64]] [
+                [a [[x u64]] [call {previous}] [i n]]
+                [b [[y u64]] [call {previous}] [x n]]
+            ] [done ret [y]]]
+        ]] "
+        ));
+        previous = name;
+    }
+    let emit = |target: &str| {
+        let source = src
+            .replace("[call next]", &format!("[call {target}]"))
+            .replace("decls [", &format!("decls [ {extra}"));
+        let module = Module::decode(source.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(&mut code, "test", &module, &contracts);
+        code
+    };
+    assert!(emit("two2").contains("fn loan_v_seek("));
+    let large = emit("two11");
+    assert!(!large.contains("fn loan_v_seek("));
+    assert!(large.contains("pub fn v_seek<"));
 }
 
 #[test]
@@ -244,7 +292,8 @@ fn columns<const TRACE: bool>(op: Columns, grant: Grant, len: usize, fuel: u64) 
     let mut m = Machine::<TRACE>::new(&mut regions, fuel).unwrap();
     let (a, b, c) = (m.base(0).unwrap(), m.base(1).unwrap(), m.base(2).unwrap());
     let b = match grant {
-        Grant::Offset => a, // same allocation, two arguments
+        Grant::Alias => a,
+        Grant::Offset => m.off(b, 8).unwrap(),
         Grant::Unaligned => m.off(b, 1).unwrap(),
         Grant::Foreign => stale,
         _ => b,
@@ -289,6 +338,7 @@ fn disjoint_read_write_and_write_only_grants_preserve_each_partial_result() {
             (Whole, 63),
             (Immutable, 65),
             (Narrow, 65),
+            (Alias, 65),
             (Offset, 65),
             (Unaligned, 65),
             (Foreign, 65),

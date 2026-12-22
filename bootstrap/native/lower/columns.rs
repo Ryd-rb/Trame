@@ -152,7 +152,7 @@ fn eligible(m: &Module, f: &Function, memo: &mut Memo) -> Option<Graph> {
     Some(Graph(rights))
 }
 
-pub(super) fn plan(sink: &mut impl Write, m: &Module) -> Plan {
+pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, Bound>) -> Plan {
     let mut graphs = BTreeMap::new();
     if !m
         .decls
@@ -166,6 +166,7 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module) -> Plan {
     for d in &m.decls {
         let Decl::Function(f) = d else { unreachable!() };
         if f.inputs.contains(&Type::Ptr)
+            && bounds[&f.name].steps <= loan::MAX_PREFIX
             && let Some(graph) = analyze(m, f, &mut memo)
             && graph.0[0].iter().any(|r| r.write || r.read)
         {
@@ -232,11 +233,10 @@ pub(super) fn emit(out: &mut String, plan: &Plan, f: &Function, results: &str) {
             write!(actuals, ",{arg}").unwrap();
         }
     }
-    writeln!(out,"let mut fuel=loan::Fuel(ctx.remaining);
+    writeln!(out,"let mut fuel=loan::Fuel::new(ctx.remaining);
         if !TRACE && let Some([{regions}])=ctx.columns([{bases}]){views} {{
             let answer=column_{id}(&mut fuel{actuals});
-            ctx.remaining=fuel.0;
-            return answer;
+            return fuel.finish(answer,&mut ctx.remaining);
         }}
         ordinary_column_{id}(ctx{args}) }}
         #[cold] #[inline(never)] fn ordinary_column_{id}<const TRACE:bool>(ctx:&mut Machine<'_, '_, TRACE>{signature})->Result<{results},Fault>{{").unwrap();

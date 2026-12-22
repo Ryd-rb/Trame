@@ -3,6 +3,9 @@
 //! speculation, faults after a store must return the precise committed prefix.
 use super::*;
 
+// Bound both the pending clock and the work attempted with short fuel.
+pub(super) const MAX_PREFIX: usize = 8192;
+
 #[derive(Clone, Copy, Default)]
 struct Effects {
     records: bool,
@@ -57,12 +60,13 @@ pub(super) fn ty_for(t: &Type) -> String {
     if *t == Type::Ptr { "u64".into() } else { ty(t) }
 }
 
-pub(super) fn plan(sink: &mut impl Write, m: &Module) -> Plan {
+pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, Bound>) -> Plan {
     let mut roots = BTreeMap::new();
     let mut memo = Memo::new();
     for d in &m.decls {
         let Decl::Function(f) = d else { unreachable!() };
         if f.inputs.contains(&Type::Ptr)
+            && bounds[&f.name].steps <= MAX_PREFIX
             && !f.outputs.contains(&Type::Ptr)
             && let Some(effects) = analyze(m, f, &mut memo)
             && effects.records
@@ -134,20 +138,19 @@ pub(super) fn emit(out: &mut String, plan: &Plan, f: &Function, results: &str) {
     }
     // The full physical length is needed even for off without a later
     // access. Never silently truncate a trailing byte to a word boundary.
-    writeln!(out, "let mut fuel=loan::Fuel(ctx.remaining);
+    writeln!(out, "let mut fuel=loan::Fuel::new(ctx.remaining);
         if !TRACE && ctx.region({pointer}).is_ok_and(|r| r.bytes().len().is_multiple_of(8))
             && let Some(words)=ctx.{view}({pointer}) {{
             let answer=loan_{id}(&mut fuel,words{actuals});
-            ctx.remaining=fuel.0;
-            return answer;
+            return fuel.finish(answer,&mut ctx.remaining);
         }}
         ordinary_{id}(ctx{args}) }}
         #[cold] #[inline(never)] fn ordinary_{id}<const TRACE:bool>(ctx:&mut Machine<'_, '_, TRACE>{signature})->Result<{results},Fault>{{").unwrap();
 }
 
-// Pure checked operations and authorized reads may be grouped until the
-// next effect. Each failure debits only earlier instructions. Pay the call
-// before entering its callee and the store before changing the first byte.
+// Accumulate completed operations across forward edges and nested calls.
+// A failure debits only the earlier prefix. Count the call before entering
+// its callee. Check credit before each write, backedge and final return.
 pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
     let mut prior = 0;
     for s in &b.steps {
@@ -159,7 +162,7 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
                 if matches!(mode, Mode::Columns(_)) && columns::access(out, m, s, id, &mut prior) {
                     continue;
                 }
-                writeln!(out, "fuel.pay({})?;", prior + 1).unwrap();
+                writeln!(out, "fuel.defer({});", prior + 1).unwrap();
                 let prefix = if mode == Mode::Loan { "loan" } else { "column" };
                 write!(out, "let {lhs}={prefix}_{}(fuel", name(id)).unwrap();
                 if mode == Mode::Loan && m.function(id).unwrap().inputs.contains(&Type::Ptr) {
@@ -207,5 +210,5 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
         }
         prior += 1;
     }
-    writeln!(out, "fuel.pay({})?;", prior + 1).unwrap();
+    writeln!(out, "fuel.defer({});", prior + 1).unwrap();
 }
