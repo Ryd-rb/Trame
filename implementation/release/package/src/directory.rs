@@ -4,7 +4,7 @@ use std::fs::{File, Metadata, OpenOptions, create_dir, read_dir, symlink_metadat
 use std::io::{Read, Write};
 use std::path::Path;
 
-const MANIFEST_LIMIT: u64 = 4 * 1024 * 1024;
+const MANIFEST_LIMIT: u64 = trame_wire::compact::LIMIT as u64;
 const DATA_LIMIT: u64 = 512 * 1024 * 1024;
 
 fn shape(m: &Metadata, directory: bool) -> Result<()> {
@@ -37,11 +37,11 @@ fn names(path: &Path) -> Result<BTreeSet<String>> {
     }
     Ok(set)
 }
-fn copy(file: &Path, bound: u64) -> Result<Vec<u8>> {
+fn copy(file: &Path, bound: u64, excess: Error) -> Result<Vec<u8>> {
     let before = symlink_metadata(file)?;
     shape(&before, false)?;
     if before.len() > bound {
-        return Err(Error::Invalid("object over limit"));
+        return Err(excess);
     }
     let handle = File::open(file)?;
     let opened = handle.metadata()?;
@@ -69,7 +69,11 @@ impl Closure {
     pub fn from_directory(path: &Path, schema: &dyn Dependencies) -> Result<Self> {
         let outer = BTreeSet::from(["manifest.trc".into(), "objects".into()]);
         require(names(path)? == outer, "unexpected package files")?;
-        let raw = copy(&path.join("manifest.trc"), MANIFEST_LIMIT)?;
+        let raw = copy(
+            &path.join("manifest.trc"),
+            MANIFEST_LIMIT,
+            Error::Unresolved("manifest exceeds reader capacity"),
+        )?;
         let m = Manifest::parse(&raw)?;
         let entries = m
             .objects
@@ -86,7 +90,11 @@ impl Closure {
         }
         let mut objects = BTreeMap::new();
         for (sha, len) in m.objects {
-            let bytes = copy(&folder.join(&sha), u64::from(len))?;
+            let bytes = copy(
+                &folder.join(&sha),
+                u64::from(len),
+                Error::Invalid("object exceeds sealed length"),
+            )?;
             objects.insert(sha, bytes);
         }
         require(

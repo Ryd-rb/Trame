@@ -4,6 +4,8 @@ The `tramec` binary accepts `build OBJECTIVE [--source SOURCE] --profile UM16 --
 
 The only command output is a compact `!1` result with one trailing LF. Exit 0 carries a typed value. Failures carry diagnostics with no success value. The delegated host protocol carries compact invocation and response records, a per-invocation nonce and OS arguments without shell interpretation. Paths travel as absolute grant labels. A protected handler must resolve them exactly once to authorized copies or destinations.
 
+Ordinary compact records, including the package manifest, have an inclusive 4 MiB reader limit. A larger record or more than 512 MiB of indexed objects in a directory leaves the command unresolved. An object whose actual length differs from its manifest entry fails verification. Legal padding is part of the exact manifest identity.
+
 ## Installation boundary
 
 `src/bin/tramec.rs` takes the absolute path and lowercase SHA-256 of the separately installed protected executable from `TRAME_PROTECTED_SERVICE` and `TRAME_PROTECTED_SERVICE_SHA256` at **build time**. No arguments, runtime environment or package fields select an executable. A build without this service reports unresolved for supported requests. It has no default authority. The installed image and its parent directories require host protection for the whole call.

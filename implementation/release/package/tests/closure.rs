@@ -74,6 +74,51 @@ fn change(raw: &[u8], edit: impl FnOnce(&mut RecordValue)) -> Vec<u8> {
 }
 
 #[test]
+fn manifest_capacity_is_inclusive_and_distinct_from_a_sealed_length() {
+    let c = checked();
+    let t = tempdir().unwrap();
+    let dir = t.path().join("package");
+    c.stage_private(&dir).unwrap();
+    let file = dir.join("manifest.trc");
+    let mut raw = c.raw().to_vec();
+    raw.resize(4 * 1024 * 1024, b' ');
+    fs::write(&file, &raw).unwrap();
+    let loaded = Closure::from_directory(&dir, &TestSchema).unwrap();
+    assert_eq!(loaded.raw(), raw);
+    assert_eq!(loaded.manifest(), c.manifest());
+    assert_eq!(loaded.reference(), &r("manifest", &raw));
+    assert_ne!(loaded.reference(), c.reference());
+
+    raw.push(b' ');
+    fs::write(&file, &raw).unwrap();
+    assert!(matches!(
+        Closure::from_directory(&dir, &TestSchema),
+        Err(Error::Unresolved(_))
+    ));
+    assert!(matches!(
+        Closure::check(raw, objects(&c), &TestSchema),
+        Err(Error::Unresolved(_))
+    ));
+
+    fs::write(&file, c.raw()).unwrap();
+    let sealed = c.binding("binary").unwrap();
+    let object = dir.join("objects").join(&sealed.sha256);
+    let mut longer = c.get("binary").unwrap().to_vec();
+    longer.push(0);
+    fs::write(&object, &longer).unwrap();
+    assert!(matches!(
+        Closure::from_directory(&dir, &TestSchema),
+        Err(Error::Invalid(_))
+    ));
+    let mut blobs = objects(&c);
+    blobs.insert(sealed.sha256.clone(), longer);
+    assert!(matches!(
+        Closure::check(c.raw().to_vec(), blobs, &TestSchema),
+        Err(Error::Invalid(_))
+    ));
+}
+
+#[test]
 fn same_blob_distinct_roles_and_exact_copies() {
     for trial in [false, true] {
         let c = Closure::assemble(subjects(trial), &TestSchema).unwrap();

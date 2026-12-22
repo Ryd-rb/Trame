@@ -38,6 +38,9 @@ fn require(ok: bool, message: &'static str) -> Result<()> {
 
 /// No missing nullable members, unknown keys, duplicate members or lossy conversion.
 pub fn closed<T: DeserializeOwned + Serialize>(raw: &[u8]) -> Result<T> {
+    if raw.len() > trame_wire::compact::LIMIT {
+        return Err(Error::Unresolved("record exceeds reader capacity"));
+    }
     let value = parse_attachment(raw)?;
     let parsed: T = trame_wire::compact::from_value(value.clone())?;
     require(

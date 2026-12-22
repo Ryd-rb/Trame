@@ -2,6 +2,26 @@ use trame_package::result::{Command, Outcome};
 use trame_release::client::invoke;
 
 #[test]
+fn manifest_exhaustion_is_an_open_command_and_seal_failure_is_not() {
+    use trame_release::{Error, commands::checked_reply};
+    let limit = trame_wire::compact::LIMIT;
+    let err = trame_package::Manifest::parse(&vec![b' '; limit + 1]).unwrap_err();
+    let out = checked_reply("trial-1", Err(Error::Package(err))).unwrap();
+    let raw = trame_wire::compact::to_vec(&out).unwrap();
+    let parsed = Outcome::parse(Command::Replay, &raw).unwrap();
+    assert_eq!(parsed.exit(), 5);
+    assert!(parsed.value().is_none());
+    let d = &parsed.diagnostics()[0];
+    assert_eq!(d.code, "command.unresolved");
+    assert!(d.input.is_none() && d.witness.is_none());
+    let seal = trame_package::Error::Invalid("sealed object length");
+    assert!(matches!(
+        checked_reply("trial-1", Err(Error::Package(seal))),
+        Err(Error::Package(trame_package::Error::Invalid(_)))
+    ));
+}
+
+#[test]
 fn executable_emits_one_compact_result_and_unique_invalid_ids() {
     let binary = env!("CARGO_BIN_EXE_tramec");
     let mut ids = std::collections::BTreeSet::new();
