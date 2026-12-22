@@ -117,6 +117,14 @@ fn position_tests(out: &mut output::Output) {
             },
         ),
         (
+            "adjusted_address".into(),
+            Contract {
+                inputs: vec![Type::Ptr, u.clone(), u.clone(), u.clone()],
+                outputs: vec![Type::Ptr],
+                ..Contract::default()
+            },
+        ),
+        (
             "locate".into(),
             Contract {
                 inputs: vec![Type::Ptr],

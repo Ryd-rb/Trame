@@ -40,6 +40,43 @@ fn joined_pointers_and_faults_after_stores_preserve_the_completed_prefix() {
 }
 
 #[test]
+fn fused_helper_keeps_arithmetic_fault_sites_and_the_store_that_preceded_it() {
+    fn read<const TRACE: bool>(
+        x: u64,
+        shift: u64,
+        d: u64,
+        limit: u64,
+    ) -> (Result<(u64,), Fault>, u64, [u8; 16]) {
+        let mut bytes = [0; 16];
+        let mut regions = [Region::owned(&mut bytes, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        let answer = positions::v_indirect(&mut m, p, x, shift, d);
+        (answer, m.ticks(), bytes)
+    }
+    for (x, shift, d, answer, completed) in [
+        (0, 0, 1, Ok((91,)), 12),
+        (4, 1, 2, Ok((0,)), 12),
+        (1, 256, 0, Err(Fault::Integer), 3),
+        (1, 64, 0, Err(Fault::Shift), 4),
+        (1, 0, 0, Err(Fault::Integer), 5),
+        (u64::MAX, 0, 1, Err(Fault::Integer), 6),
+        (3, 0, 1, Err(Fault::Position), 8),
+        (2, 0, 1, Err(Fault::Access), 10),
+    ] {
+        let expected = read::<true>(x, shift, d, u64::MAX);
+        assert_eq!((expected.0, expected.1), (answer, completed));
+        assert_eq!(expected.2[..8], 91u64.to_le_bytes());
+        for limit in 0..=completed + 1 {
+            assert_eq!(
+                read::<true>(x, shift, d, limit),
+                read::<false>(x, shift, d, limit)
+            );
+        }
+    }
+}
+
+#[test]
 fn shifted_offsets_survive_backedges_and_repeated_calls() {
     fn walk<const TRACE: bool>(count: u64, limit: u64) -> (Result<(u64,), Fault>, u64, [u8; 40]) {
         let mut bytes = [0; 40];
