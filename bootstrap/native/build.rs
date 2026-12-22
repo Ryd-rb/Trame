@@ -4,7 +4,6 @@
 mod lower;
 use std::{env, fs, path::PathBuf};
 use trame_bootstrap::Bootstrap;
-use trame_collections_checks::{contracts, source};
 use trame_systems_ir_provisional::Module;
 
 fn main() {
@@ -25,73 +24,32 @@ fn main() {
     generated.push_str("mod sealed { use super::*;\n");
     lower::module(&mut generated, "grammar", &grammar, &types);
     generated.push_str("}\n");
-    for name in ["vector", "deque", "heap", "ordered_map", "bitset"] {
-        let module = Module::decode(source(name)).expect("compact library");
-        assert_eq!(module.name, name);
-        lower::module(&mut generated, name, &module, &contracts(name));
+    macro_rules! install {
+        ($checker:ident, $($name:literal),+) => {
+            $(
+                {
+                    let module = Module::decode($checker::source($name)).expect("compact library");
+                    assert_eq!(module.name, $name);
+                    lower::module(&mut generated, $name, &module, &$checker::contracts($name));
+                }
+            )+
+        };
     }
-    for name in ["hash_map", "chain_map"] {
-        let module = Module::decode(trame_hash_checks::source(name)).expect("compact map");
-        assert_eq!(module.name, name);
-        lower::module(
-            &mut generated,
-            name,
-            &module,
-            &trame_hash_checks::contracts(name),
-        );
-    }
-    for name in ["fenwick", "segment_tree", "treap"] {
-        let module = Module::decode(trame_trees_checks::source(name)).expect("compact tree");
-        assert_eq!(module.name, name);
-        lower::module(
-            &mut generated,
-            name,
-            &module,
-            &trame_trees_checks::contracts(name),
-        );
-    }
-    for name in ["csr", "dense_graph", "union_find"] {
-        let module = Module::decode(trame_graphs_checks::source(name)).expect("compact graph");
-        assert_eq!(module.name, name);
-        lower::module(
-            &mut generated,
-            name,
-            &module,
-            &trame_graphs_checks::contracts(name),
-        );
-    }
-    for name in ["sparse_min", "radix_prefix"] {
-        let module = Module::decode(trame_indexes_checks::source(name)).expect("compact indexes");
-        assert_eq!(module.name, name);
-        lower::module(
-            &mut generated,
-            name,
-            &module,
-            &trame_indexes_checks::contracts(name),
-        );
-    }
-    {
-        let name = "weighted_csr";
-        let module = Module::decode(trame_paths_checks::source(name)).expect("compact paths");
-        assert_eq!(module.name, name);
-        lower::module(
-            &mut generated,
-            name,
-            &module,
-            &trame_paths_checks::contracts(name),
-        );
-    }
-    {
-        let name = "avl";
-        let module = Module::decode(trame_avl_checks::source(name)).expect("compact avl");
-        assert_eq!(module.name, name);
-        lower::module(
-            &mut generated,
-            name,
-            &module,
-            &trame_avl_checks::contracts(name),
-        );
-    }
+    install!(
+        trame_collections_checks,
+        "vector",
+        "deque",
+        "heap",
+        "ordered_map",
+        "bitset"
+    );
+    install!(trame_hash_checks, "hash_map", "chain_map");
+    install!(trame_trees_checks, "fenwick", "segment_tree", "treap");
+    install!(trame_graphs_checks, "csr", "dense_graph", "union_find");
+    install!(trame_indexes_checks, "sparse_min", "radix_prefix");
+    install!(trame_paths_checks, "weighted_csr");
+    install!(trame_avl_checks, "avl");
+    install!(trame_robin_map_checks, "robin_map");
     for (name, src) in [
         ("numbers", trame_numbers_checks::SCALAR),
         ("bits", trame_numbers_checks::BITS),

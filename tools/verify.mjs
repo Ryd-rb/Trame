@@ -88,12 +88,16 @@ function testCrate(id,path) {
   run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
 }
 if(flags.includes('--libraries')||flags.includes('--all')){
-  for(const id of ['collections','numbers','hash','trees','graphs','indexes','paths','avl']){
+  const labs=['avl','robin_map'];
+  for(const id of ['collections','numbers','hash','trees','graphs','indexes','paths',...labs]){
     testCrate('stdlib-'+id,'stdlib/'+id+'/checks');
   }
   testCrate('encoder-01','progress/provisional/self-host/encoder-01/work');
   testCrate('native-bootstrap','bootstrap/native');
-  testCrate('lab-avl','stdlib/avl/lab');
+  for(const id of labs){
+    run(process.execPath,['tools/start-collection.mjs',id,'--check']);
+    testCrate('lab-'+id,'stdlib/'+id+'/lab');
+  }
   testCrate('collections-bench','benchmarks/collections');
 }
 if(flags.includes('--rust')||flags.includes('--all')){
