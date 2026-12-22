@@ -9,6 +9,7 @@ use trame_systems_ir_provisional::{
     ir::{Contracts, Edge, Function, Op, Step, Term, Value},
 };
 mod eval;
+pub mod source;
 use eval::*;
 
 type Result<T> = std::result::Result<T, String>;
