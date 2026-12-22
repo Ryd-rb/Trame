@@ -19,6 +19,8 @@ enum Op {
     Tree,
     Split,
     Leaf(u64),
+    Branch,
+    Payload,
     Find,
     BadBit,
     Cycle,
@@ -90,6 +92,8 @@ fn run<const TRACE: bool>(op: Op, grant: Grant, len: usize, fuel: u64) -> Snapsh
         Op::Split => patricia::v_put(&mut m, p, 3, 1, 1, 11, 29)
             .map(|(s, a, b, c, d)| vec![s.into(), a, b, c, d]),
         Op::Leaf(i) => patricia::v_make_leaf(&mut m, p, i, 7, 42, 8).map(|()| vec![]),
+        Op::Branch => patricia::v_make_branch(&mut m, p, 1, 7, 9, 13, 16).map(|()| vec![]),
+        Op::Payload => robin_map::v_payload(&mut m, p, 7, 8, 9).map(|()| vec![]),
         Op::Find | Op::BadBit | Op::Cycle => {
             patricia::v_find(&mut m, p, 1, 1, 1, 7).map(|(s, a, b)| vec![s.into(), a, b])
         }
@@ -163,6 +167,8 @@ fn record_prefixes_match_scalar_including_nested_calls_and_partial_commits() {
         Leaf(0),
         Leaf(1),
         Leaf(u64::MAX),
+        Branch,
+        Payload,
         Find,
         BadBit,
     ] {
@@ -178,6 +184,8 @@ fn record_prefixes_match_scalar_including_nested_calls_and_partial_commits() {
             (Whole, 167),
             (Immutable, 168),
             (Narrow, 168),
+            (Unaligned, 8),
+            (Unaligned, 16),
             (Unaligned, 168),
             (Offset, 168),
             (Foreign, 168),
@@ -237,6 +245,268 @@ fn grant_classification_tracks_the_entire_typed_helper_closure() {
     }
     assert!(changed.contains("fn loan_v_probe("));
     assert!(changed.contains("fn loan_v_get("));
+    // The address helper itself is reached from each record walk.
+    // Multiplication by a non-word stride invalidates the entire closure.
+    let changed = emit(&renamed.replace("[mul] [i [u64 '32']]", "[mul] [i [u64 '31']]"));
+    for id in ["probe", "place", "get", "put", "remove"] {
+        assert!(!changed.contains(&format!("fn loan_v_{id}(")));
+    }
+    let changed = emit(&renamed.replace("[off] [q [i128 '8']]", "[off] [q [i128 '7']]"));
+    assert!(!changed.contains("fn loan_v_probe("));
+    assert!(!changed.contains("fn loan_v_put("));
+    let changed = emit(&renamed.replace(
+        "[key_addr [[a ptr]] [off] [q [i128 '8']]]",
+        "[back [[prior ptr]] [off] [q [i128 '-8']]]
+         [same_address [[same_ptr bool]] [eq] [prior q]]
+         [choose_addr [[a ptr]] [select] [same_ptr q prior]]
+         [relative [[position u64]] [pos] [a]]",
+    ));
+    assert!(changed.contains("fn loan_v_probe("));
+    assert!(changed.contains("v_prior == v_q"));
+    assert!(changed.contains("if v_same_ptr { v_q } else { v_prior }"));
+    assert!(changed.contains("(v_a as u64)<<3"));
+    // The payload receives a shifted slot even via intermediate blocks.
+    // A caller which forwards the origin unchanged can discard the offset.
+    let body = |id: &str| {
+        code.split_once(&format!("fn loan_v_{id}("))
+            .unwrap()
+            .1
+            .split("\nfn ")
+            .next()
+            .unwrap()
+    };
+    assert!(body("probe").contains("let v_p=0usize;"));
+    assert!(!body("payload").contains("let v_q=0usize;"));
+    assert!(body("payload").contains("first_chunk_mut::<4>"));
+    // A shifted pointer returned to the next call site must invalidate
+    // its zero-base assumption transitively even across loop edges.
+    let shifted = emit(&renamed.replace(
+        "[again go [test [p c j q n v]]]",
+        "[again go [test [q c j q n v]]]",
+    ));
+    let slot = shifted
+        .split_once("fn loan_v_slot(")
+        .unwrap()
+        .1
+        .split("\nfn ")
+        .next()
+        .unwrap();
+    assert!(!slot.contains("let v_p=0usize;"));
+}
+
+#[test]
+fn short_word_operations_keep_their_inline_fallback() {
+    let m = Module::decode(trame_collections_checks::source("vector")).unwrap();
+    let mut code = String::new();
+    lower::module(
+        &mut code,
+        "test",
+        &m,
+        &trame_collections_checks::contracts("vector"),
+    );
+    for id in ["get", "set", "push", "pop"] {
+        assert!(code.contains(&format!("pub fn v_{id}<")));
+        assert!(!code.contains(&format!("fn ordinary_column_v_{id}<")));
+    }
+}
+
+type WordResult = (Result<(u64,), Fault>, u64);
+
+fn gap<const TRACE: bool>(data: &[u8], cap: u64, index: u64, skip: u64, budget: u64) -> WordResult {
+    let mut regions = [Region::input(data, 8).unwrap()];
+    let mut m = Machine::<TRACE>::new(&mut regions, budget).unwrap();
+    let base = m.base(0).unwrap();
+    let r = robin_map::v_gap_after(&mut m, base, cap, index, skip);
+    (r, m.ticks())
+}
+
+#[test]
+fn circular_scan_keeps_the_first_hit_and_each_cutoff() {
+    for cap in 1..=6u64 {
+        for mask in 0..(1 << cap) {
+            let mut data = vec![0xff; cap as usize * 32];
+            for (j, row) in data.chunks_exact_mut(32).enumerate() {
+                if mask & (1 << j) == 0 {
+                    row[..8].fill(0)
+                }
+            }
+            for index in 0..cap {
+                for d in 0..=cap {
+                    let hit = (1..cap - d)
+                        .find(|n| mask & (1 << ((index + n) % cap)) == 0)
+                        .unwrap_or(0);
+                    let cost = if hit == 0 {
+                        5 + 16 * (cap - d).saturating_sub(1)
+                    } else {
+                        3 + 16 * hit
+                    };
+                    let expected = (Ok((hit,)), cost);
+                    assert_eq!(gap::<false>(&data, cap, index, d, u64::MAX), expected);
+                    assert_eq!(gap::<true>(&data, cap, index, d, u64::MAX), expected);
+                }
+            }
+        }
+    }
+    let mut data = [1; 224];
+    for (cap, i, d, len) in [
+        (7, 5, 0, 224),
+        (7, 0, 0, 224),
+        (7, 6, 0, 224),
+        (7, 6, 1, 216),
+        (7, 6, 0, 64),
+        (7, 7, 0, 224),
+        (7, u64::MAX, 0, 224),
+        (7, 0, 8, 224),
+        (0, 0, 0, 0),
+    ] {
+        for gap_at in [None, Some(0), Some(2), Some(6)] {
+            data.fill(1);
+            if let Some(j) = gap_at {
+                data[j * 32..j * 32 + 8].fill(0);
+            }
+            let bytes = &data[..len];
+            let exact = gap::<true>(bytes, cap, i, d, 1024).1;
+            for fuel in 0..=exact + 1 {
+                assert_eq!(
+                    gap::<false>(bytes, cap, i, d, fuel),
+                    gap::<true>(bytes, cap, i, d, fuel)
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn circular_scan_requires_the_checked_stride_successor_and_both_carries() {
+    let src = std::str::from_utf8(trame_robin_map_checks::source("robin_map")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_robin_map_checks::contracts("robin_map"),
+        );
+        code
+    };
+    let renamed = src
+        .replace("[fn next ", "[fn forward_one ")
+        .replace("[call next]", "[call forward_one]");
+    assert!(emit(&renamed).contains("fuel.skip_ring::<4>"));
+    assert!(
+        emit(&renamed.replace("[mul] [i [u64 '32']]", "[mul] [i [u64 '40']]"))
+            .contains("fuel.skip_ring::<5>")
+    );
+    for (before, after) in [
+        (
+            "[step [[j u64]] [add] [i [u64 '1']]]",
+            "[step [[j u64]] [addw] [i [u64 '1']]]",
+        ),
+        ("[end [u64 '0'] j]", "[end [u64 '1'] j]"),
+        ("[mul] [i [u64 '32']]", "[mulw] [i [u64 '32']]"),
+        ("[eq] [tag [u64 '0']]", "[eq] [tag [u64 '1']]"),
+        ("[test [p c j n count]]", "[test [p c i n count]]"),
+        ("[test [p c j n count]]", "[test [p c j n steps]]"),
+    ] {
+        let changed = renamed.replace(before, after);
+        assert_ne!(renamed, changed);
+        assert!(!emit(&changed).contains("fuel.skip_ring::<"), "{before}");
+    }
+}
+
+#[derive(Debug, Clone, Copy)]
+enum BitOp {
+    Pop,
+    Leading,
+    Select(u64),
+}
+
+fn bits<const TRACE: bool>(op: BitOp, x: u64, limit: u64) -> WordResult {
+    let mut m = Machine::<TRACE>::new(&mut [], limit).unwrap();
+    let answer = match op {
+        BitOp::Pop => rank_select::v_population(&mut m, x),
+        BitOp::Leading => patricia::v_split_bit(&mut m, x),
+        BitOp::Select(k) => rank_select::v_within(&mut m, x, k),
+    };
+    (answer, m.ticks())
+}
+
+#[test]
+fn word_shortcuts_preserve_zero_out_of_range_and_partial_fuel() {
+    use BitOp::*;
+    for x in [0u64, 1, 2, 3, 1 << 63, 0x8210_4483_1056_fae9, u64::MAX] {
+        for op in [
+            Pop,
+            Leading,
+            Select(0),
+            Select(1),
+            Select(16),
+            Select(63),
+            Select(64),
+            Select(u64::MAX),
+        ] {
+            let expected = bits::<true>(op, x, u64::MAX);
+            assert_ne!(expected.0, Err(Fault::Limit));
+            assert_eq!(bits::<false>(op, x, u64::MAX), expected);
+            for budget in 0..=expected.1 + 1 {
+                assert_eq!(
+                    bits::<false>(op, x, budget),
+                    bits::<true>(op, x, budget),
+                    "{op:?} x={x} limit={budget}"
+                );
+            }
+        }
+    }
+    for i in 0..=65535u64 {
+        let x = i.wrapping_mul(0x9e37_79b9_7f4a_7c15);
+        let k = i % 65;
+        assert_eq!(
+            bits::<false>(Pop, x, u64::MAX),
+            (Ok((x.count_ones().into(),)), 13)
+        );
+        assert_eq!(
+            bits::<false>(Leading, x, u64::MAX),
+            (Ok(((x | 1).leading_zeros().into(),)), 30)
+        );
+        let bit = (0..64).filter(|n| (x >> n) & 1 != 0).nth(k as usize);
+        let expected = match bit {
+            Some(n) => (Ok((n,)), 21 + 6 * k),
+            None => (Err(Fault::Integer), 1 + 6 * u64::from(x.count_ones())),
+        };
+        assert_eq!(bits::<false>(Select(k), x, u64::MAX), expected);
+    }
+}
+
+#[test]
+fn word_recognition_checks_constants_wrapping_and_loop_arguments() {
+    let src = std::str::from_utf8(trame_rank_select_checks::source("rank_select")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_rank_select_checks::contracts("rank_select"),
+        );
+        code
+    };
+    let renamed = src
+        .replace("[fn population ", "[fn weight ")
+        .replace("[call population]", "[call weight]");
+    assert!(emit(&renamed).contains("fuel.nth_set("));
+    for (from, to) in [
+        ("6148914691236517205", "6148914691236517204"),
+        ("[mulw] [eight", "[mul] [eight"),
+        ("[loop [x next]]", "[loop [bits next]]"),
+        ("[found [bits prev]]", "[found [prev bits]]"),
+        ("[sub] [bits [u64 '1']]", "[subw] [bits [u64 '1']]"),
+    ] {
+        let altered = renamed.replace(from, to);
+        assert_ne!(renamed, altered);
+        assert!(!emit(&altered).contains("fuel.nth_set("), "{from}");
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -384,9 +654,68 @@ fn column_effects_reach_the_caller_and_aliasing_transfers_decline() {
     let code = emit(src);
     assert!(code.contains("fn column_v_sift_up(fuel:&mut loan::Fuel,v_h:&mut [[u8;8]],v_pos:&mut [[u8;8]],v_keys:&[[u8;8]]"));
     assert!(code.contains("fn column_v_insert("));
+    assert!(code.contains("fuel.counted::<30,_>"));
+    assert!(code.contains("fuel.try_pay(16)"));
+    for (before, after) in [
+        ("[add] [j [u64 '1']]", "[addw] [j [u64 '1']]"),
+        (
+            "[scan [h keys next end index winner low]]",
+            "[scan [h keys next j index winner low]]",
+        ),
+        (
+            "[scan [h keys next end index winner low]]",
+            "[scan [h keys best end index winner low]]",
+        ),
+    ] {
+        let changed = src.replace(before, after);
+        assert_ne!(src, changed);
+        assert!(!emit(&changed).contains("fuel.counted::<30,_>"));
+    }
     let changed = emit(&src.replace("[call place] [h pos ", "[call place] [h h "));
     assert!(!changed.contains("fn column_v_sift_up("));
     assert!(!changed.contains("fn column_v_insert("));
     let changed = emit(&src.replace("[mul] [i [u64 '8']]", "[mul] [i [u64 '16']]"));
     assert!(!changed.contains("fn column_v_place("));
+}
+
+#[test]
+fn counted_read_replays_bad_indices_after_a_valid_prefix() {
+    fn scan<const TRACE: bool>(ids: &[u64], start: u64, end: u64, limit: u64) -> Snapshot {
+        let data = ids.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>();
+        let keys = [5u64, 5, 7, 3, 18, 0, 9]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect::<Vec<_>>();
+        let mut regions = [
+            Region::input(&data, 8).unwrap(),
+            Region::input(&keys, 8).unwrap(),
+        ];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let (p, q) = (m.base(0).unwrap(), m.base(1).unwrap());
+        let result = indexed_heap::v_min_child(&mut m, p, q, start, end)
+            .map(|(i, id, key)| vec![i, id, key]);
+        (result, m.ticks(), data, vec![])
+    }
+    for last in [1, 3, 5, 7, 8, u64::MAX] {
+        let ids = [6, 1, 0, 2, last];
+        for (start, end) in [
+            (0, 0),
+            (2, 1),
+            (1, 4),
+            (1, 5),
+            (0, 6),
+            (0, u64::MAX),
+            (5, 7),
+        ] {
+            let expected = scan::<true>(&ids, start, end, u64::MAX);
+            assert_ne!(expected.0, Err(Fault::Limit));
+            assert_eq!(scan::<false>(&ids, start, end, u64::MAX), expected);
+            for fuel in 0..=expected.1 + 1 {
+                assert_eq!(
+                    scan::<false>(&ids, start, end, fuel),
+                    scan::<true>(&ids, start, end, fuel)
+                );
+            }
+        }
+    }
 }

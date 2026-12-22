@@ -22,6 +22,10 @@ impl Rights {
 pub(super) struct Graph(Vec<Vec<Rights>>);
 
 impl Graph {
+    pub(super) fn shared(&self, block: usize) -> bool {
+        self.0[block].iter().all(|r| !r.write)
+    }
+
     pub(super) fn ty(&self, block: usize, param: usize, t: &Type) -> String {
         if *t != Type::Ptr {
             ty(t)
@@ -162,17 +166,23 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
         return Plan(graphs);
     }
     let mut memo = Memo::new();
-    let mut pending = Vec::new();
+    let mut roots = BTreeSet::new();
     for d in &m.decls {
         let Decl::Function(f) = d else { unreachable!() };
-        if f.inputs.contains(&Type::Ptr)
+        // A small single-buffer access already inlines through read_word
+        // or write_word. Passing the whole machine to an opaque fallback
+        // would force the outer loop to reload its grants after every call.
+        let pointers = f.inputs.iter().filter(|t| **t == Type::Ptr).count();
+        if pointers != 0
+            && !(pointers == 1 && small(f) && bounds[&f.name].steps <= 64)
             && bounds[&f.name].steps <= loan::MAX_PREFIX
             && let Some(graph) = analyze(m, f, &mut memo)
             && graph.0[0].iter().any(|r| r.write || r.read)
         {
-            pending.push(f.name.as_str());
+            roots.insert(f.name.as_str());
         }
     }
+    let mut pending = roots.iter().copied().collect::<Vec<_>>();
     let mut out = String::new();
     while let Some(id) = pending.pop() {
         let Some(Some(graph)) = memo.remove(id) else {
@@ -185,7 +195,7 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
             }
         }
         out.clear();
-        if f.blocks.len() <= 3 {
+        if inline_borrow(f, bounds[id]) {
             out.push_str("#[inline(always)]\n");
         }
         write!(out, "fn column_{}(fuel:&mut loan::Fuel", name(id)).unwrap();
@@ -201,7 +211,7 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
         assert!(direct(&mut out, m, f, Mode::Columns(&graph)));
         out.push_str("}\n");
         sink.write_str(&out).unwrap();
-        if f.inputs.contains(&Type::Ptr) {
+        if roots.contains(id) {
             graphs.insert(id.to_owned(), graph);
         }
     }
@@ -233,8 +243,8 @@ pub(super) fn emit(out: &mut String, plan: &Plan, f: &Function, results: &str) {
             write!(actuals, ",{arg}").unwrap();
         }
     }
-    writeln!(out,"let mut fuel=loan::Fuel::new(ctx.remaining);
-        if !TRACE && let Some([{regions}])=ctx.columns([{bases}]){views} {{
+    loan::begin(out);
+    writeln!(out,"if !TRACE && let Some([{regions}])=ctx.columns([{bases}]){views} {{
             let answer=column_{id}(&mut fuel{actuals});
             return fuel.finish(answer,&mut ctx.remaining);
         }}

@@ -29,30 +29,35 @@ fn signature(f: &Function, inputs: &[Type], outputs: &[Type]) -> bool {
         && f.blocks.len() == 1
         && f.blocks[0].params.iter().map(|(_, t)| t).eq(inputs.iter())
 }
-fn slot(m: &Module, name: &str) -> bool {
-    let Ok(f) = m.function(name) else {
-        return false;
-    };
+// Return the exact checked stride in bytes. Scalar column accesses
+// require eight. A strided scan can also handle larger records.
+pub(super) fn stride(m: &Module, name: &str) -> Option<u64> {
+    let f = m.function(name).ok()?;
     let u = Type::integer("u64");
     let i = Type::integer("i128");
     if !signature(f, &[Type::Ptr, u.clone()], &[Type::Ptr]) {
-        return false;
+        return None;
     }
     let b = &f.blocks[0];
     let [mul, cast, off] = b.steps.as_slice() else {
-        return false;
+        return None;
     };
     let p = params(b);
-    let (Some(bytes), Some(delta), Some(ptr)) =
-        (result(mul, &u), result(cast, &i), result(off, &Type::Ptr))
-    else {
-        return false;
+    let (bytes, delta, ptr) = (
+        result(mul, &u)?,
+        result(cast, &i)?,
+        result(off, &Type::Ptr)?,
+    );
+    let Value::Int(_, amount) = mul.args.get(1)? else {
+        return None;
     };
-    simple(mul, "mul", &[p[1].clone(), uint(8)])
+    let stride = u64::try_from(amount).ok()?;
+    (simple(mul, "mul", &[p[1].clone(), uint(stride)])
         && matches!(&cast.op, Op::Cast(t) if Type::Int(*t) == i)
         && cast.args == [bytes]
         && simple(off, "off", &[p[0].clone(), delta])
-        && matches!(&b.term, Term::Ret(v) if v == &[ptr])
+        && matches!(&b.term, Term::Ret(v) if v == &[ptr]))
+    .then_some(stride)
 }
 pub(super) fn access(m: &Module, name: &str, write: bool) -> bool {
     let Ok(f) = m.function(name) else {
@@ -75,7 +80,7 @@ pub(super) fn access(m: &Module, name: &str, write: bool) -> bool {
     let Some(ptr) = result(address, &Type::Ptr) else {
         return false;
     };
-    if !matches!(&address.op, Op::Call(n) if slot(m, n)) || address.args != p[..2] {
+    if !matches!(&address.op, Op::Call(n) if stride(m, n) == Some(8)) || address.args != p[..2] {
         return false;
     }
     if write {

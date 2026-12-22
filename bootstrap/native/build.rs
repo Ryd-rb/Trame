@@ -13,7 +13,9 @@ fn main() {
     println!("cargo:rustc-cfg=trame_installed_frontend");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=lower.rs");
+    println!("cargo:rerun-if-changed=lower/bits.rs");
     println!("cargo:rerun-if-changed=lower/structure.rs");
+    println!("cargo:rerun-if-changed=lower/stores.rs");
     println!("cargo:rerun-if-changed=lower/shift.rs");
     println!("cargo:rerun-if-changed=lower/sift.rs");
     println!("cargo:rerun-if-changed=lower/span.rs");
@@ -85,5 +87,41 @@ fn main() {
             &trame_numbers_checks::contracts(),
         );
     }
+    // Compile synthetic position and fault probes only into the native
+    // unit tests. They do not add an installed service or benchmark input.
+    position_tests(&mut generated);
     generated.finish().expect("install generated Rust");
+}
+
+fn position_tests(out: &mut output::Output) {
+    use trame_systems_ir_provisional::{Type, ir::Contract};
+    println!("cargo:rerun-if-changed=tests/fixtures/positions.trame");
+    let m =
+        Module::decode(include_bytes!("tests/fixtures/positions.trame")).expect("position tests");
+    let u = Type::integer("u64");
+    let contracts = [
+        (
+            "address".into(),
+            Contract {
+                inputs: vec![Type::Ptr, u.clone()],
+                outputs: vec![Type::Ptr],
+                ..Contract::default()
+            },
+        ),
+        (
+            "update".into(),
+            Contract {
+                inputs: vec![Type::Ptr, u.clone(), u.clone(), u.clone()],
+                outputs: vec![u],
+                ..Contract::default()
+            },
+        ),
+    ]
+    .into_iter()
+    .collect();
+    out.push_str("#[cfg(test)] mod position_tests { use super::*;\n");
+    lower::module(out, "positions", &m, &contracts);
+    out.push_str(
+        "include!(concat!(env!(\"CARGO_MANIFEST_DIR\"),\"/tests/fixtures/positions.rs\"));}\n",
+    );
 }

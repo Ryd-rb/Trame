@@ -207,6 +207,62 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
     .unwrap();
 }
 
+// A single read-only body with an invariant limit and an exact unit
+// increment always takes the same number of steps per successful pass.
+// On any failed read or scalar operation the original loop below resumes
+// from its incoming tuple, including the original credit. All carried
+// references are shared, so the speculative tuple cannot escape a write.
+pub(super) fn counted(out: &mut String, m: &Module, f: &Function, h: &Block) -> Option<()> {
+    use super::shift::{params, result, simple, uint};
+    let [cmp] = &h.steps[..] else { return None };
+    let Term::If(test, visit, _) = &h.term else {
+        return None;
+    };
+    let [lo, hi] = &cmp.args[..] else { return None };
+    let start = params(h);
+    if test != &result(cmp, &Type::Bool)? || !simple(cmp, "lt", &cmp.args) || visit.args != start {
+        return None;
+    }
+    let i = start.iter().position(|v| v == lo)?;
+    let n = start.iter().position(|v| v == hi)?;
+    let u = Type::integer("u64");
+    if i == n || h.params[i].1 != u {
+        return None;
+    }
+    let body = f.blocks.iter().find(|b| b.name == visit.target)?;
+    let Term::Go(back) = &body.term else {
+        return None;
+    };
+    let inner = params(body);
+    if back.target != h.name || back.args[n] != inner[n] || !block_reads(m, body, false)? {
+        return None;
+    }
+    let step = body.steps.last()?;
+    if !simple(step, "add", &[inner[i].clone(), uint(1)]) || back.args[i] != result(step, &u)? {
+        return None;
+    }
+    let mut operations = String::new();
+    let cost = 2 + inline_body(&mut operations, m, body, None);
+    let (begin, end) = (value(lo), value(hi));
+    let (initial, bind, next) = (arguments(&start), arguments(&inner), arguments(&back.args));
+    writeln!(
+        out,
+        "let {initial}=if {begin}<{end} {{
+        fuel.counted::<{cost},_>({end}-{begin},|| {{
+            let mut carried={initial};
+            for _ in {begin}..{end} {{
+                let {bind}=carried;
+                {operations}
+                carried={next};
+            }}
+            Ok(carried)
+        }}).unwrap_or({initial})
+    }}else{{{initial}}};"
+    )
+    .unwrap();
+    Some(())
+}
+
 pub(super) fn emit(out: &mut String, m: &Module, f: &Function, results: &str) {
     let mode = if eligible(m, f) {
         Mode::Read

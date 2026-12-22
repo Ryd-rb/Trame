@@ -1,10 +1,19 @@
 //! Lower a closed, single-allocation record walk to a borrowed word slice.
-//! Keep byte offsets through calls and joins. In contrast to read-only
-//! speculation, faults after a store must return the precise committed prefix.
+//! Keep word indices through calls and joins. Faults after a store must
+//! return the precise committed prefix.
 use super::*;
 
 // Bound both the pending clock and the work attempted with short fuel.
 pub(super) const MAX_PREFIX: usize = 8192;
+
+pub(super) fn begin(out: &mut String) {
+    writeln!(
+        out,
+        "const _:()=assert!(loan::Fuel::WINDOW>={MAX_PREFIX});
+        let mut fuel=loan::Fuel::new(ctx.remaining);"
+    )
+    .unwrap();
+}
 
 #[derive(Clone, Copy, Default)]
 struct Effects {
@@ -14,6 +23,36 @@ struct Effects {
 
 type Memo = BTreeMap<String, Option<Effects>>;
 pub(super) struct Plan(BTreeMap<String, Effects>);
+
+// Induction over the typed graph starts at a zero-offset grant. Every
+// pointer result is a checked off, a selection, or comes from an eligible
+// helper. An unknown integer input is never assumed to be word-aligned.
+fn word_offsets(b: &Block) -> bool {
+    let mut multiples = BTreeSet::new();
+    for s in &b.steps {
+        let aligned = |v: &Value| match v {
+            Value::Local(n) => multiples.contains(n.as_str()),
+            Value::Int(_, x) => x.trailing_zeros().is_none_or(|zeros| zeros >= 3),
+            Value::Bool(_) => false,
+        };
+        let multiple = match &s.op {
+            Op::Simple(op) => match op.as_str() {
+                "off" if !aligned(&s.args[1]) => return false,
+                "pos" => true,
+                "mul" | "mulw" | "and" => s.args.iter().any(aligned),
+                "add" | "addw" | "sub" | "subw" | "or" | "xor" => s.args.iter().all(aligned),
+                "select" => s.args[1..].iter().all(aligned),
+                _ => false,
+            },
+            Op::Cast(_) | Op::Bits(_) => aligned(&s.args[0]),
+            _ => false,
+        };
+        if multiple && let [(n, Type::Int(_))] = &s.out[..] {
+            multiples.insert(n.as_str());
+        }
+    }
+    true
+}
 
 // module() has already checked all signatures and bounded the acyclic
 // call graph. Without another pointer argument, allocation, import or
@@ -34,6 +73,9 @@ fn eligible(m: &Module, f: &Function, memo: &mut Memo) -> Option<Effects> {
     layout(f)?;
     let mut effects = Effects::default();
     for b in &f.blocks {
+        if !word_offsets(b) {
+            return None;
+        }
         for step in &b.steps {
             match &step.op {
                 Op::Load(t) | Op::Store(t) if *t == Type::integer("u64") => {
@@ -57,7 +99,74 @@ fn eligible(m: &Module, f: &Function, memo: &mut Memo) -> Option<Effects> {
 }
 
 pub(super) fn ty_for(t: &Type) -> String {
-    if *t == Type::Ptr { "u64".into() } else { ty(t) }
+    if *t == Type::Ptr {
+        "usize".into()
+    } else {
+        ty(t)
+    }
+}
+
+// A public loan starts at zero. Track every potentially shifted pointer
+// through block parameters (including backedges) and call arguments. Mark
+// all instruction results as unknown, even when some would remain zero.
+// The only entry points to these private helpers are the loans below.
+fn shifted_entries<'a>(m: &'a Module, functions: &BTreeSet<&str>) -> BTreeSet<&'a str> {
+    type Node<'a> = (&'a str, &'a str, &'a str);
+    let mut users = BTreeMap::<Node, Vec<Node>>::new();
+    let mut work = Vec::new();
+    for &id in functions {
+        let f = m.function(id).unwrap();
+        let blocks: BTreeMap<_, _> = f.blocks.iter().map(|b| (b.name.as_str(), b)).collect();
+        for b in &f.blocks {
+            let here = |name| (f.name.as_str(), b.name.as_str(), name);
+            let mut forward = |target: &'a Function, block: &'a Block, args: &'a [Value]| {
+                for ((name, ty), v) in block.params.iter().zip(args) {
+                    if *ty == Type::Ptr
+                        && let Value::Local(src) = v
+                    {
+                        users.entry(here(src.as_str())).or_default().push((
+                            target.name.as_str(),
+                            block.name.as_str(),
+                            name.as_str(),
+                        ));
+                    }
+                }
+            };
+            for step in &b.steps {
+                for (n, t) in &step.out {
+                    if *t == Type::Ptr {
+                        work.push(here(n.as_str()));
+                    }
+                }
+                if let Op::Call(name) = &step.op {
+                    let target = m.function(name).unwrap();
+                    forward(target, &target.blocks[0], &step.args);
+                }
+            }
+            let mut edge = |e: &'a Edge| forward(f, blocks[e.target.as_str()], &e.args);
+            match &b.term {
+                Term::Go(e) => edge(e),
+                Term::If(_, a, c) => {
+                    edge(a);
+                    edge(c);
+                }
+                _ => {}
+            }
+        }
+    }
+    let mut shifted = BTreeSet::new();
+    let mut visited = BTreeSet::new();
+    while let Some(node) = work.pop() {
+        if visited.insert(node) {
+            if m.function(node.0).unwrap().blocks[0].name == node.1 {
+                shifted.insert(node.0);
+            }
+            if let Some(next) = users.get(&node) {
+                work.extend(next);
+            }
+        }
+    }
+    shifted
 }
 
 pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, Bound>) -> Plan {
@@ -75,19 +184,25 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
         }
     }
     let mut pending = roots.keys().map(String::as_str).collect::<Vec<_>>();
-    let mut out = String::new();
+    let mut functions = BTreeSet::new();
     while let Some(id) = pending.pop() {
-        let Some(Some(effects)) = memo.remove(id) else {
+        if !functions.insert(id) {
             continue;
-        };
+        }
         let f = m.function(id).unwrap();
         for s in f.blocks.iter().flat_map(|b| &b.steps) {
             if let Op::Call(callee) = &s.op {
                 pending.push(callee);
             }
         }
+    }
+    let shifted = shifted_entries(m, &functions);
+    let mut out = String::new();
+    for id in functions {
+        let effects = memo[id].unwrap();
+        let f = m.function(id).unwrap();
         out.clear();
-        if f.blocks.len() <= 3 {
+        if inline_borrow(f, bounds[id]) {
             out.push_str("#[inline(always)]\n");
         }
         write!(out, "fn loan_{}(fuel:&mut loan::Fuel", name(id)).unwrap();
@@ -104,6 +219,12 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
             ")->Result<{results},Fault>{{ #[allow(dead_code)] const TRACE:bool=false;"
         )
         .unwrap();
+        if !shifted.contains(id)
+            && let Some((n, _)) = f.blocks[0].params.iter().find(|(_, t)| *t == Type::Ptr)
+        {
+            let p = name(n);
+            writeln!(out, "debug_assert_eq!({p},0); let {p}=0usize;").unwrap();
+        }
         assert!(direct(&mut out, m, f, Mode::Loan));
         out.push_str("}\n");
         sink.write_str(&out).unwrap();
@@ -138,8 +259,8 @@ pub(super) fn emit(out: &mut String, plan: &Plan, f: &Function, results: &str) {
     }
     // The full physical length is needed even for off without a later
     // access. Never silently truncate a trailing byte to a word boundary.
-    writeln!(out, "let mut fuel=loan::Fuel::new(ctx.remaining);
-        if !TRACE && ctx.region({pointer}).is_ok_and(|r| r.bytes().len().is_multiple_of(8))
+    begin(out);
+    writeln!(out, "if !TRACE && ctx.region({pointer}).is_ok_and(|r| r.bytes().len().is_multiple_of(8))
             && let Some(words)=ctx.{view}({pointer}) {{
             let answer=loan_{id}(&mut fuel,words{actuals});
             return fuel.finish(answer,&mut ctx.remaining);
@@ -153,7 +274,21 @@ pub(super) fn emit(out: &mut String, plan: &Plan, f: &Function, results: &str) {
 // its callee. Check credit before each write, backedge and final return.
 pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
     let mut prior = 0;
-    for s in &b.steps {
+    let mut done = 0;
+    let mut grouped = false;
+    for (i, s) in b.steps.iter().enumerate() {
+        if i < done {
+            continue;
+        }
+        if mode == Mode::Loan && !grouped && matches!(&b.term,Term::Ret(v) if v.is_empty()) {
+            grouped = stores::fields(out, &b.steps[i..], prior).is_some();
+        }
+        if matches!(mode, Mode::Columns(_)) && s.out.is_empty() {
+            done = i + stores::columns(out, m, &b.steps[i..], &mut prior);
+            if done > i {
+                continue;
+            }
+        }
         let lhs = tuple(s.out.iter().map(|(id, _)| name(id)));
         let arg = |i: usize| value(&s.args[i]);
         let on_error = format!("map_err(|why|fuel.fail({prior},why))?");
@@ -184,11 +319,13 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
                 )
                 .unwrap();
             }
-            Op::Simple(op) if op == "pos" => writeln!(out, "let {lhs}=({},);", arg(0)).unwrap(),
+            Op::Simple(op) if op == "pos" => {
+                writeln!(out, "let {lhs}=(({} as u64)<<3,);", arg(0)).unwrap()
+            }
             Op::Load(_) => {
                 writeln!(
                     out,
-                    "let {lhs}=(u64::from_le_bytes(words[loan::index(words,{}).{on_error}]),);",
+                    "let {lhs}=(u64::from_le_bytes(*words.get({}).ok_or_else(||fuel.fail({prior},Fault::Access))?),);",
                     arg(0)
                 )
                 .unwrap();
@@ -196,8 +333,8 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
             Op::Store(_) => {
                 writeln!(
                     out,
-                    "let address=loan::index(words,{}).{on_error};
-                    fuel.pay({})?; words[address]={}.to_le_bytes();",
+                    "let address=words.get_mut({}).ok_or_else(||fuel.fail({prior},Fault::Access))?;
+                    fuel.pay({})?; *address={}.to_le_bytes();",
                     arg(0),
                     prior + 1,
                     arg(1)

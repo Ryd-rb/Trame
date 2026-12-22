@@ -1,29 +1,43 @@
 //! A closed word graph can keep the allocation in a Rust borrow. Guest
-//! pointers then need only a byte position. The caller has established the
+//! pointers then need only a word index. The caller has established the
 //! identity, initialized contents, alignment and full rights for this loan.
 #![allow(dead_code, reason = "a standalone module may have no eligible graph")]
 use super::{Fault, Machine, Ptr, Region, Storage};
 
 pub(super) struct Fuel {
-    remaining: u64,
+    balance: u64,
+    reserve: u64,
+    #[cfg(debug_assertions)]
     pending: u64,
 }
 
 impl Fuel {
+    // Keep the highest WINDOW values free for negative balances. The
+    // generator checks its expansion limit against this constant. Between
+    // payments the exact balance lies in [-WINDOW, CAP], so its unsigned
+    // encoding is injective. Even u64::MAX loses no credit.
+    pub(super) const WINDOW: u64 = 8192;
+    const CAP: u64 = u64::MAX - Self::WINDOW;
+
     #[inline(always)]
     pub(super) fn new(remaining: u64) -> Self {
+        let balance = remaining.min(Self::CAP);
         Self {
-            remaining,
+            balance,
+            reserve: remaining - balance,
+            #[cfg(debug_assertions)]
             pending: 0,
         }
     }
 
     #[inline(always)]
     pub(super) fn defer(&mut self, cost: u64) {
-        // The generator bounds all expanded sites between backedges,
-        // including both arms, at 8192. No wrapping is reachable.
-        debug_assert!(self.pending + cost <= 8192);
-        self.pending = self.pending.wrapping_add(cost);
+        #[cfg(debug_assertions)]
+        {
+            self.pending += cost;
+            debug_assert!(self.pending <= Self::WINDOW);
+        }
+        self.balance = self.balance.wrapping_sub(cost);
     }
 
     #[inline(always)]
@@ -33,8 +47,8 @@ impl Fuel {
         remaining: &mut u64,
     ) -> Result<T, Fault> {
         let result = answer.and_then(|value| self.pay(0).map(|()| value));
-        debug_assert_eq!(self.pending, 0);
-        *remaining = self.remaining;
+        debug_assert!(self.balance <= Self::CAP);
+        *remaining = self.balance + self.reserve;
         result
     }
 
@@ -56,13 +70,9 @@ impl Fuel {
     // speculatively. No store can cross such a pending debit.
     #[cold]
     pub(super) fn fail(&mut self, completed: u64, fault: Fault) -> Fault {
-        self.defer(completed);
-        let completed = std::mem::take(&mut self.pending);
-        if self.remaining <= completed {
-            self.remaining = 0;
+        if self.pay(completed).is_err() || (self.balance | self.reserve) == 0 {
             Fault::Limit
         } else {
-            self.remaining -= completed;
             fault
         }
     }
@@ -70,15 +80,131 @@ impl Fuel {
     #[inline(always)]
     pub(super) fn pay(&mut self, cost: u64) -> Result<(), Fault> {
         self.defer(cost);
-        let Some(left) = self
-            .remaining
-            .checked_sub(std::mem::take(&mut self.pending))
-        else {
-            self.remaining = 0;
-            return Err(Fault::Limit);
-        };
-        self.remaining = left;
+        #[cfg(debug_assertions)]
+        {
+            self.pending = 0;
+        }
+        if self.balance > Self::CAP {
+            return self.settle_deficit();
+        }
         Ok(())
+    }
+
+    // A group of stores may run only when every store can commit. A
+    // deficit (including one coverable by the reserve) declines the group.
+    #[inline(always)]
+    pub(super) fn try_pay(&mut self, cost: u64) -> bool {
+        let next = self.balance.wrapping_sub(cost);
+        #[cfg(debug_assertions)]
+        debug_assert!(self.pending + cost <= Self::WINDOW);
+        if next > Self::CAP {
+            return false;
+        }
+        self.balance = next;
+        #[cfg(debug_assertions)]
+        {
+            self.pending = 0;
+        }
+        true
+    }
+
+    // A pure counted reduction can settle all completed iterations at
+    // once. Retain the incoming balance until every load has succeeded.
+    #[inline(always)]
+    pub(super) fn counted<const COST: u64, T>(
+        &mut self,
+        trips: u64,
+        read: impl FnOnce() -> Result<T, Fault>,
+    ) -> Option<T> {
+        if self.balance > Self::CAP || trips > self.balance / COST {
+            return None;
+        }
+        let answer = read().ok()?;
+        self.balance -= trips * COST;
+        #[cfg(debug_assertions)]
+        {
+            self.pending = 0;
+        }
+        Some(answer)
+    }
+
+    #[cold]
+    fn settle_deficit(&mut self) -> Result<(), Fault> {
+        let deficit = self.balance.wrapping_neg();
+        let reserve = std::mem::take(&mut self.reserve);
+        self.balance = reserve.saturating_sub(deficit);
+        if deficit > reserve {
+            Err(Fault::Limit)
+        } else {
+            Ok(())
+        }
+    }
+
+    // At most 64 removals, even for an arbitrary u64 rank. One entry,
+    // six per removal, three for the final test and seventeen for the
+    // low-zero mask, population helper and return. A zero word faults at
+    // the subtraction at the very start of its test.
+    #[inline(always)]
+    pub(super) fn nth_set(&mut self, mut x: u64, k: u64) -> Result<(u64,), Fault> {
+        self.pay(0)?;
+        let mut removed = 0;
+        while removed < k && x != 0 {
+            x &= x - 1;
+            removed += 1;
+        }
+        if x == 0 {
+            return Err(self.fail(1 + 6 * removed, Fault::Integer));
+        }
+        self.pay(21 + 6 * removed)?;
+        Ok((u64::from(x.trailing_zeros()),))
+    }
+
+    // Two header ticks, five for each checked helper (including call and
+    // return), then load, comparison, increment and branch. No candidate
+    // outside the actual extent or remaining budget can be inspected.
+    #[inline]
+    pub(super) fn skip_ring<const STRIDE: usize>(
+        &mut self,
+        words: &[[u8; 8]],
+        capacity: u64,
+        index: u64,
+        bound: u64,
+        cursor: u64,
+    ) -> Result<(u64, u64), Fault> {
+        let original = (index, cursor);
+        if cursor >= bound || index >= capacity || bound - cursor > capacity {
+            return Ok(original);
+        }
+        let rows = words.as_chunks::<STRIDE>().0;
+        if capacity > rows.len() as u64 {
+            return Ok(original);
+        }
+        self.pay(0)?;
+        let count = bound - cursor;
+        if count > self.balance / 16 {
+            return Ok(original);
+        }
+        let rows = &rows[..capacity as usize];
+        let start = index as usize + 1;
+        let tail = (rows.len() - start).min(count as usize);
+        let first = &rows[start..start + tail];
+        let second = &rows[..count as usize - tail];
+        let zero = |row: &[[u8; 8]; STRIDE]| row[0] == [0; 8];
+        let skipped = first
+            .iter()
+            .position(zero)
+            .unwrap_or_else(|| tail + second.iter().position(zero).unwrap_or(second.len()))
+            as u64;
+        self.balance -= 16 * skipped;
+        let next = index + skipped;
+        Ok((
+            if next < capacity {
+                next
+            } else {
+                next - capacity
+            },
+            cursor + skipped,
+        ))
     }
 }
 
@@ -98,9 +224,10 @@ impl<'b, const TRACE: bool> Machine<'_, 'b, TRACE> {
 impl Region<'_> {
     #[inline(always)]
     pub(super) fn shared_column(&self) -> Option<&[[u8; 8]]> {
-        if !self.supports_alignment::<8>()
-            || !matches!(self.storage, Storage::Immutable(_) | Storage::Exclusive(_))
-            || self.read != (0..self.bytes().len())
+        if !self.word_grant
+            && (!self.supports_alignment::<8>()
+                || !matches!(self.storage, Storage::Immutable(_) | Storage::Exclusive(_))
+                || self.read != (0..self.bytes().len()))
         {
             return None;
         }
@@ -109,9 +236,10 @@ impl Region<'_> {
 
     #[inline(always)]
     pub(super) fn exclusive_column(&mut self, reads: bool) -> Option<&mut [[u8; 8]]> {
-        if !self.supports_alignment::<8>()
-            || self.write != (0..self.bytes().len())
-            || (reads && self.read != self.write)
+        if !self.word_grant
+            && (!self.supports_alignment::<8>()
+                || self.write != (0..self.bytes().len())
+                || (reads && self.read != self.write))
         {
             return None;
         }
@@ -123,29 +251,85 @@ impl Region<'_> {
 }
 
 #[inline(always)]
-pub(super) fn offset(words: &[[u8; 8]], base: u64, delta: i128) -> Result<u64, Fault> {
-    let next = i128::from(base)
-        .checked_add(delta)
-        .and_then(|n| u64::try_from(n).ok())
-        .ok_or(Fault::Position)?;
-    if next > words.len() as u64 * 8 {
+pub(super) fn offset(words: &[[u8; 8]], base: usize, delta: i128) -> Result<usize, Fault> {
+    // The generator proves divisibility for every offset in this closure.
+    // Scaling first leaves room for any host index, even at i128::MIN.
+    // One-past is legal here. A later load or store checks the strict end.
+    debug_assert_eq!(delta & 7, 0);
+    let next = base as i128 + (delta >> 3);
+    if next as u128 > words.len() as u128 {
         return Err(Fault::Position);
     }
-    Ok(next)
+    Ok(next as usize)
 }
 
-#[inline(always)]
-pub(super) fn index(words: &[[u8; 8]], pos: u64) -> Result<usize, Fault> {
-    // Only whole allocations qualify. A one-past pointer is valid for off,
-    // but even a misaligned access past the end must report Access first.
-    if pos
-        .checked_add(8)
-        .is_none_or(|end| end > words.len() as u64 * 8)
-    {
-        return Err(Fault::Access);
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn signed_offsets_include_one_past_and_preserve_byte_positions() {
+        let bytes = [0; 40];
+        let words = bytes.as_chunks::<8>().0;
+        let mut regions = [Region::input(&bytes, 8).unwrap()];
+        let machine = Machine::<false>::new(&mut regions, 0).unwrap();
+        let origin = machine.base(0).unwrap();
+        for i in 0..=words.len() {
+            let ptr = machine.off(origin, i as i128 * 8).unwrap();
+            for delta in (-7..=7).map(|d| d * 8).chain([i128::MIN, i128::MAX - 7]) {
+                let expected = machine.off(ptr, delta).and_then(|p| machine.position(p));
+                assert_eq!(offset(words, i, delta).map(|j| (j as u64) << 3), expected);
+            }
+        }
     }
-    if !pos.is_multiple_of(8) {
-        return Err(Fault::Alignment);
+
+    #[test]
+    fn reserved_credit_and_negative_balances_match_checked_subtraction() {
+        let w = Fuel::WINDOW;
+        for limit in [
+            0,
+            1,
+            w - 1,
+            w,
+            w + 1,
+            Fuel::CAP - 1,
+            Fuel::CAP,
+            Fuel::CAP + 1,
+            u64::MAX,
+        ] {
+            let fuel = Fuel::new(limit);
+            assert_eq!(fuel.balance + fuel.reserve, limit);
+            for cost in [0, 1, w - 1, w] {
+                let mut fuel = Fuel::new(limit);
+                fuel.defer(cost / 2);
+                let result = fuel.pay(cost - cost / 2);
+                assert_eq!(result.is_ok(), limit >= cost);
+                let mut left = 0;
+                let result = fuel.finish(result, &mut left);
+                assert_eq!(result.is_ok(), limit >= cost);
+                assert_eq!(left, limit.saturating_sub(cost));
+            }
+        }
+        // Model the last few ticks of a very long run without executing
+        // u64::MAX steps. The extra bank must cover the exact deficit.
+        for reserve in [0, 1, 2, w - 1, w] {
+            for balance in [0, 1, w / 2, w] {
+                for cost in [0, 1, 2, w / 2, w - 1, w] {
+                    let mut fuel = Fuel::new(Fuel::CAP + reserve);
+                    fuel.balance = balance;
+                    let limit = reserve + balance;
+                    let why = fuel.fail(cost, Fault::Integer);
+                    assert_eq!(
+                        why,
+                        if limit <= cost {
+                            Fault::Limit
+                        } else {
+                            Fault::Integer
+                        }
+                    );
+                    assert_eq!(fuel.balance + fuel.reserve, limit.saturating_sub(cost));
+                }
+            }
+        }
     }
-    Ok((pos / 8) as usize)
 }

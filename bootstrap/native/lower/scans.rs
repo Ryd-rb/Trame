@@ -31,6 +31,93 @@ fn single_entry(f: &Function, b: &Block) -> bool {
         && f.blocks[0].name != b.name
 }
 
+// Prove the exact three operations and return for a checked successor
+// that wraps to zero on equality with its second argument.
+fn successor(m: &Module, s: &Step, i: &Value, n: &Value) -> Option<Value> {
+    use std::slice::from_ref;
+    let Op::Call(id) = &s.op else { return None };
+    let callee = m.function(id).ok()?;
+    let [block] = &callee.blocks[..] else {
+        return None;
+    };
+    let [step, end, select] = &block.steps[..] else {
+        return None;
+    };
+    let formals = params(block);
+    let [index, bound] = &formals[..] else {
+        return None;
+    };
+    let u = Type::integer("u64");
+    let j = result(step, &u)?;
+    let wrap = result(end, &Type::Bool)?;
+    let next = result(select, &u)?;
+    if s.args != [i.clone(), n.clone()]
+        || !simple(step, "add", &[index.clone(), uint(1)])
+        || !simple(end, "eq", &[j.clone(), bound.clone()])
+        || !simple(select, "select", &[wrap, uint(0), j])
+        || !matches!(&block.term, Term::Ret(v) if v == from_ref(&next))
+    {
+        return None;
+    }
+    result(s, &u)
+}
+
+// A miss advances one record around a ring, reads the first word and
+// increments the cursor. Resume the actual graph on a hit or final test.
+fn cyclic(m: &Module, f: &Function, h: &Block) -> Option<(u64, [Value; 5])> {
+    let [compare] = &h.steps[..] else { return None };
+    let Term::If(test, yes, _) = &h.term else {
+        return None;
+    };
+    let header = params(h);
+    let [_, _, _, limit, cursor] = &header[..] else {
+        return None;
+    };
+    if !simple(compare, "lt", &[cursor.clone(), limit.clone()])
+        || test != &result(compare, &Type::Bool)?
+        || yes.args != header
+    {
+        return None;
+    }
+    let visit = target(f, yes)?;
+    let [advance, at, load, equals, inc] = &visit.steps[..] else {
+        return None;
+    };
+    let Term::If(matched, _, miss) = &visit.term else {
+        return None;
+    };
+    let Op::Call(slot) = &at.op else { return None };
+    let stride = super::shift::stride(m, slot)?;
+    if !single_entry(f, visit) || !(8..=512).contains(&stride) || !stride.is_multiple_of(8) {
+        return None;
+    }
+    let mut args = params(visit);
+    let j = successor(m, advance, &args[2], &args[1])?;
+    let u = Type::integer("u64");
+    if at.args != [args[0].clone(), j.clone()]
+        || !matches!(&load.op,Op::Load(t) if t==&u)
+        || load.args != [result(at, &Type::Ptr)?]
+        || !simple(equals, "eq", &[result(load, &u)?, uint(0)])
+        || matched != &result(equals, &Type::Bool)?
+        || !simple(inc, "add", &[args[4].clone(), uint(1)])
+    {
+        return None;
+    }
+    args[2] = j;
+    args[4] = result(inc, &u)?;
+    if miss.target != h.name || miss.args != args {
+        return None;
+    }
+    Some((stride / 8, header.try_into().ok()?))
+}
+
+pub(super) fn ring(out: &mut String, m: &Module, f: &Function, h: &Block) {
+    if let Some((stride, args)) = cyclic(m, f, h) {
+        let [base, cap, index, bound, cursor] = args.each_ref().map(value);
+        writeln!(out,"let ({index},{cursor})=fuel.skip_ring::<{stride}>(&words[{base}..],{cap},{index},{bound},{cursor})?;").unwrap();
+    }
+}
+
 // Resolve each block's identifiers locally and check every skipped transfer.
 fn first(m: &Module, f: &Function, h: &Block) -> Option<[Value; 4]> {
     let u = Type::integer("u64");

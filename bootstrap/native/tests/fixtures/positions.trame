@@ -1,0 +1,28 @@
+!s1 (name positions entry probe decls [
+  [fn choose [ptr u64] [ptr] address [
+    [start [[p ptr] [i u64]] [
+      [forward [[end ptr]] [off] [p [i128 '16']]]
+      [back [[last ptr]] [off] [end [i128 '-8']]]
+      [past [[edge bool]] [eq] [i [u64 '2']]]
+      [pick [[near ptr]] [select] [edge end last]]
+      [compare [[same bool]] [eq] [near end]]
+    ] [branch if same [join [near]] [inside [p near i]]]]
+    [inside [[p ptr] [q ptr] [i u64]] [
+      [first [[zero bool]] [eq] [i [u64 '0']]]
+      [take [[at ptr]] [select] [zero p q]]
+    ] [next go [join [at]]]]
+    [join [[result ptr]] [] [return_ptr ret [result]]]
+  ]]
+  [fn probe [ptr u64 u64 u64] [u64] update [
+    [start [[p ptr] [i u64] [shift u64] [denominator u64]] [
+      [begin [] [store u64] [p [u64 '77']]]
+      [locate [[q ptr]] [call choose] [p i]]
+      [position [[offset u64]] [pos] [q]]
+      [second [] [store u64] [q offset]]
+      [convert [[amount u8]] [cast u8] [shift]]
+      [shift_value [[x u64]] [lsr] [[u64 '64'] amount]]
+      [divide [[y u64]] [div] [x denominator]]
+      [sum [[z u64]] [add] [y offset]]
+    ] [done ret [z]]]
+  ]]
+])

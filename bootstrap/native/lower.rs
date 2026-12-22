@@ -6,6 +6,8 @@ use std::{
     fmt::Write,
 };
 use trame_systems_ir_provisional::{Module, Type, arithmetic::Int, ir::*};
+#[path = "lower/bits.rs"]
+mod bits;
 #[path = "lower/bulk.rs"]
 mod bulk;
 #[path = "lower/bytes.rs"]
@@ -28,6 +30,8 @@ mod shift;
 mod sift;
 #[path = "lower/span.rs"]
 mod span;
+#[path = "lower/stores.rs"]
+mod stores;
 #[path = "lower/structure.rs"]
 mod structure;
 
@@ -222,6 +226,9 @@ fn direct(out: &mut String, m: &Module, f: &Function, mode: Mode) -> bool {
     if mode == Mode::Read && !groups.iter().any(|g| !g.body.is_empty()) {
         return false;
     }
+    if matches!(mode, Mode::Loan | Mode::Columns(_)) && bits::emit(out, m, f, true) {
+        return true;
+    }
     emit_groups(out, m, f, &groups, &ids, &mut Vec::new(), mode);
     true
 }
@@ -273,6 +280,12 @@ fn emit_groups(
                 bulk::emit(out, m, f, &f.blocks[h]);
             } else if mode == Mode::Read {
                 scans::emit(out, m, f, &f.blocks[h]);
+            } else if mode == Mode::Loan {
+                scans::ring(out, m, f, &f.blocks[h]);
+            } else if let Mode::Columns(graph) = mode
+                && graph.shared(h)
+            {
+                let _ = reads::counted(out, m, f, &f.blocks[h]);
             }
             writeln!(
                 out,
@@ -338,6 +351,18 @@ fn emit_groups(
         }
     }
 }
+fn small(f: &Function) -> bool {
+    let operations = f.blocks.iter().map(|b| 1 + b.steps.len()).sum::<usize>();
+    (f.blocks.len() == 1 && operations <= 32) || (f.blocks.len() <= 5 && operations <= 9)
+}
+
+// Keep short borrowed reductions in their caller. Otherwise the three
+// returned words and the slice pairs can spill at each parent iteration.
+fn inline_borrow(f: &Function, bound: Bound) -> bool {
+    (f.blocks.len() <= 4 && bound.steps <= 64)
+        || ((small(f) || f.blocks.len() <= 3) && bound.steps <= 256)
+}
+
 fn function(
     out: &mut String,
     m: &Module,
@@ -352,8 +377,7 @@ fn function(
     // only the straight-line access chain can make the enclosing operation
     // too large for LLVM to inline at the call site. Count terminators too.
     // The guest's tick, fault, branch and access sites remain in order.
-    let operations = f.blocks.iter().map(|b| 1 + b.steps.len()).sum::<usize>();
-    if (f.blocks.len() == 1 && operations <= 32) || (f.blocks.len() <= 5 && operations <= 9) {
+    if small(f) {
         out.push_str("#[inline(always)]\n");
     }
     write!(
@@ -403,6 +427,7 @@ fn function(
     bytes::emit(out, byte_plan, f);
     loan::emit(out, loans, f, &results);
     columns::emit(out, columns, f, &results);
+    bits::emit(out, m, f, false);
     if let [b] = f.blocks.as_slice()
         && let Term::Ret(values) = &b.term
     {
