@@ -1,0 +1,346 @@
+!s1 (name red_black entry insert decls [
+  [fn address [ptr u64 u64] [ptr] address_contract [
+    [field [[p ptr] [id u64] [column u64]] [
+      [field_index [[index u64]] [sub] [id [u64 '1']]]
+      [field_base [[base u64]] [mul] [index [u64 '40']]]
+      [field_part [[part u64]] [mul] [column [u64 '8']]]
+      [field_bytes [[bytes u64]] [add] [base part]]
+      [field_delta [[delta i128]] [cast i128] [bytes]]
+      [field_q [[q ptr]] [off] [p delta]]
+    ] [field_end ret [q]]]
+  ]]
+  [fn get [ptr u64 u64] [u64] get_contract [
+    [read [[p ptr] [id u64] [column u64]] [
+      [read_q [[q ptr]] [call address] [p id column]]
+      [read_x [[x u64]] [load u64] [q]]
+    ] [read_end ret [x]]]
+  ]]
+  [fn put [ptr u64 u64 u64] [] put_contract [
+    [write [[p ptr] [id u64] [column u64] [x u64]] [
+      [write_q [[q ptr]] [call address] [p id column]]
+      [write_store1 [] [store u64] [q x]]
+    ] [write_end ret []]]
+  ]]
+  [fn shape [u64 u64 u64] [bool] shape_contract [
+    [check [[c u64] [n u64] [root u64]] [
+      [check_fits [[fits bool]] [le] [c [u64 '461168601842738790']]]
+      [check_room [[room bool]] [le] [n c]]
+      [check_valid [[valid bool]] [le] [root n]]
+      [check_nil [[nil bool]] [eq] [root [u64 '0']]]
+      [check_empty [[empty bool]] [eq] [n [u64 '0']]]
+      [check_consistent [[consistent bool]] [eq] [nil empty]]
+      [check_size [[size bool]] [and] [fits room]]
+      [check_links [[links bool]] [and] [valid consistent]]
+      [check_ok [[ok bool]] [and] [size links]]
+    ] [check_end ret [ok]]]
+  ]]
+  [fn red [ptr u64] [bool] red_contract [
+    [test [[p ptr] [id u64]] [
+      [test_present [[present bool]] [lt] [[u64 '0'] id]]
+    ] [test_end if present [live [p id]] [black [present]]]]
+    [black [[present bool]] [] [black_end ret [present]]]
+    [live [[p ptr] [id u64]] [
+      [live_color [[color u64]] [call get] [p id [u64 '4']]]
+      [live_yes [[yes bool]] [eq] [color [u64 '1']]]
+    ] [live_end ret [yes]]]
+  ]]
+  [fn side [ptr u64 u64] [u64] side_contract [
+    [edge [[p ptr] [parent u64] [child u64]] [
+      [edge_left [[left u64]] [call get] [p parent [u64 '1']]]
+      [edge_same [[same bool]] [eq] [child left]]
+      [edge_dir [[dir u64]] [select] [same [u64 '1'] [u64 '2']]]
+    ] [edge_end ret [dir]]]
+  ]]
+  [fn adopt [ptr u64 u64] [] adopt_contract [
+    [check [[p ptr] [child u64] [parent u64]] [
+      [check_live [[live bool]] [lt] [[u64 '0'] child]]
+    ] [check_end if live [link [p child parent]] [skip []]]]
+    [link [[p ptr] [child u64] [parent u64]] [
+      [link_store1 [] [call put] [p child [u64 '3'] parent]]
+    ] [link_end ret []]]
+    [skip [] [] [skip_end ret []]]
+  ]]
+  [fn replace [ptr u64 u64 u64 u64] [u64 u64] replace_contract [
+    [incoming [[p ptr] [root u64] [parent u64] [old u64] [fresh u64]] [
+      [incoming_top [[top bool]] [eq] [parent [u64 '0']]]
+    ] [incoming_end if top [head [fresh]] [link [p root parent old fresh]]]]
+    [head [[fresh u64]] [] [head_end ret [fresh [u64 '0']]]]
+    [link [[p ptr] [root u64] [parent u64] [old u64] [fresh u64]] [
+      [link_dir [[dir u64]] [call side] [p parent old]]
+      [link_store1 [] [call put] [p parent dir fresh]]
+    ] [link_end ret [root dir]]]
+  ]]
+  [fn turn [ptr u64 u64 u64] [u64] turn_contract [
+    [pivot [[p ptr] [root u64] [low u64] [dir u64]] [
+      [pivot_high [[high u64]] [call get] [p low dir]]
+      [pivot_other [[other u64]] [sub] [[u64 '3'] dir]]
+      [pivot_middle [[middle u64]] [call get] [p high other]]
+      [pivot_parent [[parent u64]] [call get] [p low [u64 '3']]]
+      [pivot_top [[top u64] [edge u64]] [call replace] [p root parent low high]]
+      [pivot_store1 [] [call put] [p high [u64 '3'] parent]]
+      [pivot_store2 [] [call put] [p low dir middle]]
+      [pivot_store3 [] [call adopt] [p middle low]]
+      [pivot_store4 [] [call put] [p high other low]]
+      [pivot_store5 [] [call put] [p low [u64 '3'] high]]
+    ] [pivot_end ret [top]]]
+  ]]
+  [fn seek [ptr u64 u64] [u64 u64 u64 u64] seek_contract [
+    [start [[p ptr] [root u64] [key u64]] [] [start_end go [visit [p root key [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [visit [[p ptr] [x u64] [key u64] [parent u64] [dir u64] [best u64]] [
+      [visit_nil [[nil bool]] [eq] [x [u64 '0']]]
+    ] [visit_end if nil [stop [parent dir best]] [compare [p x key parent dir best]]]]
+    [compare [[p ptr] [x u64] [key u64] [parent u64] [dir u64] [best u64]] [
+      [compare_value [[value u64]] [call get] [p x [u64 '0']]]
+      [compare_same [[same bool]] [eq] [value key]]
+    ] [compare_end if same [hit [x parent dir]] [descend [p x key value best]]]]
+    [descend [[p ptr] [x u64] [key u64] [value u64] [best u64]] [
+      [descend_left [[left bool]] [lt] [key value]]
+      [descend_dir [[dir u64]] [select] [left [u64 '1'] [u64 '2']]]
+      [descend_choice [[choice u64]] [select] [left x best]]
+      [descend_child [[child u64]] [call get] [p x dir]]
+    ] [descend_end go [visit [p child key x dir choice]]]]
+    [stop [[parent u64] [dir u64] [best u64]] [] [stop_end ret [[u64 '0'] parent dir best]]]
+    [hit [[x u64] [parent u64] [dir u64]] [] [hit_end ret [x parent dir x]]]
+  ]]
+  [fn contains [ptr u64 u64 u64 u64] [u16 u64] contains_contract [
+    [check [[p ptr] [c u64] [n u64] [root u64] [key u64]] [
+      [check_ok [[ok bool]] [call shape] [c n root]]
+    ] [check_end if ok [search [p root key]] [bad []]]]
+    [search [[p ptr] [root u64] [key u64]] [
+      [search_x [[x u64] [parent u64] [dir u64] [best u64]] [call seek] [p root key]]
+      [search_found [[found bool]] [lt] [[u64 '0'] x]]
+    ] [search_end if found [hit []] [miss []]]]
+    [hit [] [] [hit_end ret [[u16 '0'] [u64 '1']]]]
+    [miss [] [] [miss_end ret [[u16 '1'] [u64 '0']]]]
+    [bad [] [] [bad_end ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn lower_bound [ptr u64 u64 u64 u64] [u16 u64] lower_bound_contract [
+    [check [[p ptr] [c u64] [n u64] [root u64] [key u64]] [
+      [check_ok [[ok bool]] [call shape] [c n root]]
+    ] [check_end if ok [search [p root key]] [bad []]]]
+    [search [[p ptr] [root u64] [key u64]] [
+      [search_x [[x u64] [parent u64] [dir u64] [best u64]] [call seek] [p root key]]
+      [search_found [[found bool]] [lt] [[u64 '0'] best]]
+    ] [search_end if found [hit [p best]] [miss []]]]
+    [hit [[p ptr] [best u64]] [
+      [hit_k [[k u64]] [call get] [p best [u64 '0']]]
+    ] [hit_end ret [[u16 '0'] k]]]
+    [miss [] [] [miss_end ret [[u16 '1'] [u64 '0']]]]
+    [bad [] [] [bad_end ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn walk [ptr u64 u64] [u64] walk_contract [
+    [step [[p ptr] [x u64] [dir u64]] [
+      [step_child [[child u64]] [call get] [p x dir]]
+      [step_nil [[nil bool]] [eq] [child [u64 '0']]]
+    ] [step_end if nil [stop [x]] [step [p child dir]]]]
+    [stop [[x u64]] [] [stop_end ret [x]]]
+  ]]
+  [fn extreme [ptr u64 u64 u64 u64] [u16 u64] extreme_contract [
+    [check [[p ptr] [c u64] [n u64] [root u64] [dir u64]] [
+      [check_ok [[ok bool]] [call shape] [c n root]]
+    ] [check_end if ok [valid [p root dir]] [bad []]]]
+    [valid [[p ptr] [root u64] [dir u64]] [
+      [valid_nil [[nil bool]] [eq] [root [u64 '0']]]
+    ] [valid_end if nil [miss []] [read [p root dir]]]]
+    [read [[p ptr] [root u64] [dir u64]] [
+      [read_id [[id u64]] [call walk] [p root dir]]
+      [read_k [[k u64]] [call get] [p id [u64 '0']]]
+    ] [read_end ret [[u16 '0'] k]]]
+    [miss [] [] [miss_end ret [[u16 '1'] [u64 '0']]]]
+    [bad [] [] [bad_end ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn first [ptr u64 u64 u64] [u16 u64] first_contract [
+    [left [[p ptr] [c u64] [n u64] [root u64]] [
+      [left_status [[status u16] [key u64]] [call extreme] [p c n root [u64 '1']]]
+    ] [left_end ret [status key]]]
+  ]]
+  [fn last [ptr u64 u64 u64] [u16 u64] last_contract [
+    [right [[p ptr] [c u64] [n u64] [root u64]] [
+      [right_status [[status u16] [key u64]] [call extreme] [p c n root [u64 '2']]]
+    ] [right_end ret [status key]]]
+  ]]
+  [fn rise [ptr u64 u64 u64] [u64] rise_contract [
+    [climb [[p ptr] [root u64] [x u64] [parent u64]] [
+      [climb_parent_red [[parent_red bool]] [call red] [p parent]]
+    ] [climb_end if parent_red [conflict [p root x parent]] [done [root]]]]
+    [conflict [[p ptr] [root u64] [x u64] [parent u64]] [
+      [conflict_grand [[grand u64]] [call get] [p parent [u64 '3']]]
+      [conflict_dir [[dir u64]] [call side] [p grand parent]]
+      [conflict_other [[other u64]] [sub] [[u64 '3'] dir]]
+      [conflict_uncle [[uncle u64]] [call get] [p grand other]]
+      [conflict_both [[both bool]] [call red] [p uncle]]
+    ] [conflict_end if both [split [p root parent grand uncle]] [align [p root x parent grand dir other]]]]
+    [split [[p ptr] [root u64] [parent u64] [grand u64] [uncle u64]] [
+      [split_store1 [] [call put] [p parent [u64 '4'] [u64 '0']]]
+      [split_store2 [] [call put] [p uncle [u64 '4'] [u64 '0']]]
+      [split_top [[top bool]] [eq] [grand root]]
+    ] [split_end if top [done [root]] [up [p root grand]]]]
+    [up [[p ptr] [root u64] [grand u64]] [
+      [up_store1 [] [call put] [p grand [u64 '4'] [u64 '1']]]
+      [up_above [[above u64]] [call get] [p grand [u64 '3']]]
+    ] [up_end go [climb [p root grand above]]]]
+    [align [[p ptr] [root u64] [x u64] [parent u64] [grand u64] [dir u64] [other u64]] [
+      [align_inner [[inner u64]] [call get] [p parent other]]
+      [align_bent [[bent bool]] [eq] [inner x]]
+    ] [align_end if bent [straighten [p root x parent grand dir other]] [rotate [p root parent grand dir]]]]
+    [straighten [[p ptr] [root u64] [x u64] [parent u64] [grand u64] [dir u64] [other u64]] [
+      [straighten_r [[r u64]] [call turn] [p root parent other]]
+    ] [straighten_end go [rotate [p r x grand dir]]]]
+    [rotate [[p ptr] [root u64] [pivot u64] [grand u64] [dir u64]] [
+      [rotate_store1 [] [call put] [p pivot [u64 '4'] [u64 '0']]]
+      [rotate_store2 [] [call put] [p grand [u64 '4'] [u64 '1']]]
+      [rotate_r [[r u64]] [call turn] [p root grand dir]]
+    ] [rotate_end ret [r]]]
+    [done [[root u64]] [] [done_end ret [root]]]
+  ]]
+  [fn insert [ptr u64 u64 u64 u64] [u16 u64 u64 u64] insert_contract [
+    [check [[p ptr] [c u64] [n u64] [root u64] [key u64]] [
+      [check_ok [[ok bool]] [call shape] [c n root]]
+    ] [check_end if ok [search [p c n root key]] [bad [n root]]]]
+    [search [[p ptr] [c u64] [n u64] [root u64] [key u64]] [
+      [search_x [[x u64] [parent u64] [dir u64] [best u64]] [call seek] [p root key]]
+      [search_exists [[exists bool]] [lt] [[u64 '0'] x]]
+    ] [search_end if exists [duplicate [n root]] [space [p c n root key parent dir]]]]
+    [space [[p ptr] [c u64] [n u64] [root u64] [key u64] [parent u64] [dir u64]] [
+      [space_room [[room bool]] [lt] [n c]]
+    ] [space_end if room [fresh [p n root key parent dir]] [full [n root]]]]
+    [fresh [[p ptr] [n u64] [root u64] [key u64] [parent u64] [dir u64]] [
+      [fresh_id [[id u64]] [add] [n [u64 '1']]]
+      [fresh_attached [[attached bool]] [lt] [[u64 '0'] parent]]
+      [fresh_color [[color u64]] [select] [attached [u64 '1'] [u64 '0']]]
+      [fresh_store1 [] [call put] [p id [u64 '0'] key]]
+      [fresh_store2 [] [call put] [p id [u64 '1'] [u64 '0']]]
+      [fresh_store3 [] [call put] [p id [u64 '2'] [u64 '0']]]
+      [fresh_store4 [] [call put] [p id [u64 '3'] parent]]
+      [fresh_store5 [] [call put] [p id [u64 '4'] color]]
+    ] [fresh_end if attached [attach [p id root parent dir]] [initial [id]]]]
+    [attach [[p ptr] [id u64] [root u64] [parent u64] [dir u64]] [
+      [attach_store1 [] [call put] [p parent dir id]]
+      [attach_r [[r u64]] [call rise] [p root id parent]]
+    ] [attach_end ret [[u16 '0'] id r [u64 '1']]]]
+    [initial [[id u64]] [] [initial_end ret [[u16 '0'] id id [u64 '1']]]]
+    [duplicate [[n u64] [root u64]] [] [duplicate_end ret [[u16 '0'] n root [u64 '0']]]]
+    [full [[n u64] [root u64]] [] [full_end ret [[u16 '2'] n root [u64 '0']]]]
+    [bad [[n u64] [root u64]] [] [bad_end ret [[u16 '3'] n root [u64 '0']]]]
+  ]]
+  [fn repair [ptr u64 u64 u64] [u64] repair_contract [
+    [deficit [[p ptr] [root u64] [parent u64] [dir u64]] [
+      [deficit_other [[other u64]] [sub] [[u64 '3'] dir]]
+      [deficit_sib [[sib u64]] [call get] [p parent other]]
+      [deficit_is_red [[is_red bool]] [call red] [p sib]]
+    ] [deficit_end if is_red [expose [p root parent dir other sib]] [inspect [p root parent dir other sib]]]]
+    [expose [[p ptr] [root u64] [parent u64] [dir u64] [other u64] [sib u64]] [
+      [expose_store1 [] [call put] [p sib [u64 '4'] [u64 '0']]]
+      [expose_store2 [] [call put] [p parent [u64 '4'] [u64 '1']]]
+      [expose_r [[r u64]] [call turn] [p root parent other]]
+      [expose_next [[next u64]] [call get] [p parent other]]
+    ] [expose_end go [inspect [p r parent dir other next]]]]
+    [inspect [[p ptr] [root u64] [parent u64] [dir u64] [other u64] [sib u64]] [
+      [inspect_far [[far u64]] [call get] [p sib other]]
+      [inspect_far_red [[far_red bool]] [call red] [p far]]
+    ] [inspect_end if far_red [finish [p root parent other sib far]] [near [p root parent dir other sib]]]]
+    [near [[p ptr] [root u64] [parent u64] [dir u64] [other u64] [sib u64]] [
+      [near_close [[close u64]] [call get] [p sib dir]]
+      [near_near_red [[near_red bool]] [call red] [p close]]
+    ] [near_end if near_red [convert [p root parent dir other sib close]] [merge [p root parent sib]]]]
+    [convert [[p ptr] [root u64] [parent u64] [dir u64] [other u64] [sib u64] [close u64]] [
+      [convert_store1 [] [call put] [p close [u64 '4'] [u64 '0']]]
+      [convert_store2 [] [call put] [p sib [u64 '4'] [u64 '1']]]
+      [convert_r [[r u64]] [call turn] [p root sib dir]]
+    ] [convert_end go [finish [p r parent other close sib]]]]
+    [finish [[p ptr] [root u64] [parent u64] [other u64] [sib u64] [far u64]] [
+      [finish_color [[color u64]] [call get] [p parent [u64 '4']]]
+      [finish_store1 [] [call put] [p sib [u64 '4'] color]]
+      [finish_store2 [] [call put] [p parent [u64 '4'] [u64 '0']]]
+      [finish_store3 [] [call put] [p far [u64 '4'] [u64 '0']]]
+      [finish_r [[r u64]] [call turn] [p root parent other]]
+    ] [finish_end ret [r]]]
+    [merge [[p ptr] [root u64] [parent u64] [sib u64]] [
+      [merge_store1 [] [call put] [p sib [u64 '4'] [u64 '1']]]
+      [merge_absorbs [[absorbs bool]] [call red] [p parent]]
+    ] [merge_end if absorbs [absorb [p root parent]] [propagate [p root parent]]]]
+    [absorb [[p ptr] [root u64] [parent u64]] [
+      [absorb_store1 [] [call put] [p parent [u64 '4'] [u64 '0']]]
+    ] [absorb_end ret [root]]]
+    [propagate [[p ptr] [root u64] [parent u64]] [
+      [propagate_above [[above u64]] [call get] [p parent [u64 '3']]]
+      [propagate_top [[top bool]] [eq] [above [u64 '0']]]
+    ] [propagate_end if top [done [root]] [climb [p root parent above]]]]
+    [climb [[p ptr] [root u64] [parent u64] [above u64]] [
+      [climb_dir [[dir u64]] [call side] [p above parent]]
+    ] [climb_end go [deficit [p root above dir]]]]
+    [done [[root u64]] [] [done_end ret [root]]]
+  ]]
+  [fn unlink [ptr u64 u64 u64] [u64] unlink_contract [
+    [cut [[p ptr] [root u64] [hole u64] [child u64]] [
+      [cut_parent [[parent u64]] [call get] [p hole [u64 '3']]]
+      [cut_red_leaf [[red_leaf bool]] [call red] [p hole]]
+      [cut_r [[r u64] [dir u64]] [call replace] [p root parent hole child]]
+      [cut_store1 [] [call adopt] [p child parent]]
+    ] [cut_end if red_leaf [done [r]] [black [p r parent dir child]]]]
+    [black [[p ptr] [root u64] [parent u64] [dir u64] [child u64]] [
+      [black_has_child [[has_child bool]] [lt] [[u64 '0'] child]]
+    ] [black_end if has_child [absorb [p root child]] [leaf [p root parent dir]]]]
+    [absorb [[p ptr] [root u64] [child u64]] [
+      [absorb_store1 [] [call put] [p child [u64 '4'] [u64 '0']]]
+    ] [absorb_end ret [root]]]
+    [leaf [[p ptr] [root u64] [parent u64] [dir u64]] [
+      [leaf_top [[top bool]] [eq] [parent [u64 '0']]]
+    ] [leaf_end if top [done [root]] [fix [p root parent dir]]]]
+    [fix [[p ptr] [root u64] [parent u64] [dir u64]] [
+      [fix_r [[r u64]] [call repair] [p root parent dir]]
+    ] [fix_end ret [r]]]
+    [done [[root u64]] [] [done_end ret [root]]]
+  ]]
+  [fn compact [ptr u64 u64 u64] [u64] compact_contract [
+    [check [[p ptr] [root u64] [hole u64] [last u64]] [
+      [check_same [[same bool]] [eq] [hole last]]
+    ] [check_end if same [done [root]] [move [p root hole last]]]]
+    [move [[p ptr] [root u64] [hole u64] [last u64]] [
+      [move_key [[key u64]] [call get] [p last [u64 '0']]]
+      [move_left [[left u64]] [call get] [p last [u64 '1']]]
+      [move_right [[right u64]] [call get] [p last [u64 '2']]]
+      [move_parent [[parent u64]] [call get] [p last [u64 '3']]]
+      [move_color [[color u64]] [call get] [p last [u64 '4']]]
+      [move_store1 [] [call put] [p hole [u64 '0'] key]]
+      [move_store2 [] [call put] [p hole [u64 '1'] left]]
+      [move_store3 [] [call put] [p hole [u64 '2'] right]]
+      [move_store4 [] [call put] [p hole [u64 '3'] parent]]
+      [move_store5 [] [call put] [p hole [u64 '4'] color]]
+      [move_r [[r u64] [dir u64]] [call replace] [p root parent last hole]]
+      [move_store6 [] [call adopt] [p left hole]]
+      [move_store7 [] [call adopt] [p right hole]]
+    ] [move_end ret [r]]]
+    [done [[root u64]] [] [done_end ret [root]]]
+  ]]
+  [fn remove [ptr u64 u64 u64 u64] [u16 u64 u64 u64] remove_contract [
+    [check [[p ptr] [c u64] [n u64] [root u64] [key u64]] [
+      [check_ok [[ok bool]] [call shape] [c n root]]
+    ] [check_end if ok [search [p n root key]] [bad [n root]]]]
+    [search [[p ptr] [n u64] [root u64] [key u64]] [
+      [search_x [[x u64] [parent u64] [dir u64] [best u64]] [call seek] [p root key]]
+      [search_exists [[exists bool]] [lt] [[u64 '0'] x]]
+    ] [search_end if exists [found [p n root x]] [missing [n root]]]]
+    [found [[p ptr] [n u64] [root u64] [x u64]] [
+      [found_left [[left u64]] [call get] [p x [u64 '1']]]
+      [found_right [[right u64]] [call get] [p x [u64 '2']]]
+      [found_has_left [[has_left bool]] [lt] [[u64 '0'] left]]
+      [found_has_right [[has_right bool]] [lt] [[u64 '0'] right]]
+      [found_both [[both bool]] [and] [has_left has_right]]
+      [found_one [[one u64]] [select] [has_left left right]]
+    ] [found_end if both [successor [p n root x right]] [erase [p n root x one]]]]
+    [successor [[p ptr] [n u64] [root u64] [x u64] [right u64]] [
+      [successor_next [[next u64]] [call walk] [p right [u64 '1']]]
+      [successor_k [[k u64]] [call get] [p next [u64 '0']]]
+      [successor_child [[child u64]] [call get] [p next [u64 '2']]]
+      [successor_store1 [] [call put] [p x [u64 '0'] k]]
+    ] [successor_end go [erase [p n root next child]]]]
+    [erase [[p ptr] [n u64] [root u64] [hole u64] [child u64]] [
+      [erase_r [[r u64]] [call unlink] [p root hole child]]
+      [erase_top [[top u64]] [call compact] [p r hole n]]
+      [erase_len [[len u64]] [sub] [n [u64 '1']]]
+    ] [erase_end ret [[u16 '0'] len top [u64 '1']]]]
+    [missing [[n u64] [root u64]] [] [missing_end ret [[u16 '1'] n root [u64 '0']]]]
+    [bad [[n u64] [root u64]] [] [bad_end ret [[u16 '3'] n root [u64 '0']]]]
+  ]]
+])

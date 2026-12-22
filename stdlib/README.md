@@ -16,6 +16,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Weighted graphs](paths/README.md) | Checked shortest distances, predecessors, deterministic topological order and cycle diagnostics | [weighted CSR](paths/weighted_csr.trame) |
 | [Robin Hood map](robin_map/README.md) | Open addressing with displacement tracking and backward-shift deletion | [robin_map](robin_map/robin_map.trame) |
 | [B+ tree](bplus/README.md) | Fixed pages, ordered updates and inclusive range scans | [bplus](bplus/bplus.trame) |
+| [Red-black set](red_black/README.md) | Balanced insertion, deletion and ordered search | [red_black](red_black/red_black.trame) |
 | [Device development model](../progress/provisional/devices/ports-01/work/INTERFACE.md) | GPIO, UART, timer, SPI, I²C, ADC and DMA with explicit device grants | [hardware](../progress/provisional/devices/ports-01/work/library/hardware.trame) |
 
 ## Use an operation
