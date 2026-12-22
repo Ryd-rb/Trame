@@ -1,0 +1,38 @@
+# Structured Trame kernels
+
+`!k1 ` is an opt-in development source header for the compact value grammar. It supplies structured control flow and indexed signed-word buffers. Its expansion is a complete `!s1` module, read back and validated by the current [UM-S development implementation](../../progress/provisional/systems-ir/typed-02/work/). Existing readers keep their own headers and acceptance rules. No hidden runtime or external calls are added.
+
+```text
+!k1 (name scan entry prefix const (start 0) decls [
+  [fn prefix [a buf n i32] i32 [
+    [let sum 0]
+    [for i start n [
+      [set sum [add sum [get a i]]]
+      [put a i sum]
+    ]]
+    [ret sum]
+  ]]
+])
+```
+
+From the project root, run `cargo run --offline --locked --manifest-path bootstrap/kernel/Cargo.toml --target-dir .trame-build/ember-kernel --bin tramec-kernel -- games/ember/planet.trame` to print the expanded module. Use the library's `expand` to retain the module and signature table alongside its text. [Ember](../../games/ember/) builds this way and uses the existing checked native bootstrap. No dynamic source loading is needed to play.
+
+## Semantics
+
+* Supply exactly `name`, `entry`, `const` and ordered `decls`. A constant is a nonnegative i32 literal, Boolean or fixed bit set. Identifiers are UM-S names of at most 64 bytes. Define each function before use with alternating parameter names and types, one result type and a statement list. No recursion. A call is `[function arg ...]`.
+* Scalar values are `i32` and `bool`. `buf` is a pointer for reading and writing i32s. `view` permits reads only. A buffer may be lent as a view. No pointer binding, arithmetic, mutation of pointer parameters or return of pointers. Each indexed operation evaluates its operands in order, widens the index to i128, scales by four (always exact), uses checked `off`, then loads or stores. The host still supplies the actual region grants. Use base pointers and exact extents for standalone arrays.
+* Use `let` to declare and `set` to update scalars. No shadowing. `[if test [then ...] [else ...]]` has an optional alternative. `[while test [body ...]]` rechecks before every iteration. `[for i lo hi [body ...]]` evaluates the two limits once from left to right and counts up by one over the half-open interval. Its counter is immutable. Locals in nested lists expire at list exit. Each transfer passes the enclosing environment simultaneously. Every function requires an explicit `[ret value]` or `[ret]` for `void` on all syntactic exits.
+* `add sub mul div rem` are checked. `addw subw mulw` wrap at 32 bits. `shl lsr asr` require a count in 0..31. Literal counts are checked during expansion, computed counts by checked conversion and shift. Other operations are `neg abs min max lt le gt ge eq ne inv and or xor select get put`. Negation and absolute value fault at i32 minimum. Boolean operators and select are eager. Use `if` to guard an access. Expression arguments evaluate once, left to right. Only void expressions can be standalone statements.
+* `[muldiv x y d]` computes a signed i64 product of i32 inputs and divides by d, truncating toward zero. It checks the divisor and the final i32 conversion. This preserves precision in fixed-point transforms.
+* `[bits 0 2 7]` gives the i32 word 133. Supply 1 to 32 positions in 0..31. Repeated positions are harmless. Position 31 sets the sign bit. In `const`, positions can also name integer literals from that same map, in any order. The expression form evaluates all operands first, then converts and shifts in order with the same checks as `shl`.
+* The expanded instructions, including calls and transfers, define all ticks and fault ordering. See [native semantics](../native/README.md). No tick waiver, implicit permission, heap, allocation or service. The 4 MiB compact input and output limits apply. The frontend bounds functions, parameters, live bindings, blocks, instructions and call depth. Translation or resource failure gives no program. Bind the original bytes separately even if two expansions coincide.
+
+## Dense arrays on the CPU
+
+`compile(source)` returns both the same expansion and an additional native implementation for untraced calls with whole, initialized, exclusive word loans. The generated wrapper accepts a remaining instruction budget and borrowed slices of four-byte words. The wrapper supplies region ordinals in argument order. Passing the same buffer more than once inside the guest preserves that identity. No guest operation can fabricate a pointer or a loan. A caller that needs restricted views, independent initialization marks, nonzero base offsets or a trace uses the ordinary backend. Faults invalidate the private run in both modes.
+
+The lowering reads only the freshly decoded and validated expansion, including its original transfers. Direct branches and loops reuse the native layout planner. The word lookup folds four operations. Widening from i32 to i128 and multiplying by four always fit. A negative index or one past the legal pointer range faults after these two ticks. The one-past pointer itself is valid, so the subsequent access faults after three. An in-range operation with sufficient fuel spends four ticks, even on a write just before exhaustion. A fuel stop takes precedence if the failing operation could not start. All reads and writes are explicitly little endian. Unobserved infallible arithmetic can be computed early, with its charge grouped up to the next fault, transfer, effect or call. No unbounded loop can run without spending fuel.
+
+A straight-line bit set built entirely from masked word reads can use one checked slice. The [recognizer](src/direct/window.rs) follows every edge of the expression from two parameters to the sole return. All reads must use the same array and constant displacements from one index. Each mask must bound the bit position to 0..31. On each call the guard checks the entire offset range in i64 against both the i32 domain and the loan. It must also cover all nine ticks per input, including the final return in that total. The original code handles wraparound, short loans, missing fuel and every unrecognized shape from the first instruction.
+
+This temporary Rust bootstrap supplies signature checks and development execution. It does not prove contracts, optimization, exhaustive paths, progress, devices or final machine bytes. It has no publication authority. Test with `cargo test --locked --offline --manifest-path bootstrap/kernel/Cargo.toml --target-dir .trame-build/ember-kernel` and repeat with `--release`. See [the checked expansion tests](tests/expand.rs) for bounded reference replay.

@@ -34,6 +34,7 @@ export function checkProductFile(path,bytes){
   }else if(path.endsWith('.trc')){
     assert.match(decoder.decode(bytes),/^!1 /,'Missing compact record header: '+path);
   }else if(path.endsWith('.trame')){
+    if(/^(games\/|bootstrap\/(kernel|gpu|surface)\/)/.test(path) && /^![kga]1 /.test(decoder.decode(bytes)))return;
     assert.match(decoder.decode(bytes),/^!(?:u1\r?\n|[sw]1 )/,'Missing compact source header: '+path);
   }
 }
@@ -52,7 +53,7 @@ export function checkProduct(ids){
       }
     }
   }
-  for(const area of ['examples','stdlib','bootstrap','benchmarks'])walk(join(root,area));
+  for(const area of ['examples','stdlib','bootstrap','benchmarks','games'])walk(join(root,area));
   if(ids===undefined)walk(join(root,'implementation'));
   else for(const id of new Set(ids)){
     assert.match(id,/^[a-z0-9-]+$/);
