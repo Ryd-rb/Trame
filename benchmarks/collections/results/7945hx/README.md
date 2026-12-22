@@ -173,3 +173,31 @@ Rust had the lower paired median in all 58 comparisons in each of five processes
 | `weighted_csr` | `Kahn FIFO, cycle` | 256 | 8.12× | 6.06× | 6.39× | 7.94× | 5.91× |
 | `weighted_csr` | `weighted CSR slices` | 16 | 7.22× | 4.48× | 4.11× | 7.41× | 4.44× |
 | `weighted_csr` | `weighted CSR slices` | 256 | 7.60× | 2.60× | 2.62× | 8.87× | 2.58× |
+
+## Round 3, writes and faults
+
+The `frontend` runs precede the terminal write optimization. The `terminal` runs apply it to eligible checked updates. The `clock` runs also separate failed instructions from completed steps. Unsuffixed names use Rust 1.98.1. Names ending in `199` use Rust 1.99.1. All six executables reproduced the original 58 controls and replayed their own timing records on both machines. Rust won all 58 paired medians in every process.
+
+For 512 entries in `chain_map`, median Trame time fell from 52.39 to 32.32 ns on the first toolchain and from 61.83 to 32.46 ns on the second. With the clock correction those times were 31.87 and 32.10 ns. Rust still finished in 19.16 and 19.00 ns in the corrected runs. The 512-entry `hash_map` illustrates the effect of host variation. On 1.98.1 both times rose after the terminal change, from 31.69 to 40.41 ns for Trame and 19.50 to 30.17 ns for Rust. The paired ratio improved even as the measured times got worse. Both map comparisons use different hash policies.
+
+The table covers the affected maps, the stack regression from round 1 and the dense graph inner loop. Ratios divide Trame time by Rust time within pairs. The [complete raw records](round-03.zip) include all 348 rows in 65,769 bytes, SHA-256 `37b39a42af42ae3a9c14ba4b30b4bf23671e577ccc6b9828a1992f2865fdfd6a`.
+
+| Structure | Rust baseline | Size | frontend | frontend199 | terminal | terminal199 | clock | clock199 |
+|---|---|---:|---:|---:|---:|---:|---:|---:|
+| `chain_map` | `HashMap<u64,u64>` | 32 | 2.34× | 2.25× | 1.77× | 1.40× | 1.75× | 1.40× |
+| `chain_map` | `HashMap<u64,u64>` | 512 | 2.21× | 2.10× | 1.73× | 1.59× | 1.66× | 1.69× |
+| `dense_graph` | `u64 bit rows` | 16 | 8.52× | 8.67× | 7.85× | 8.66× | 9.04× | 8.18× |
+| `dense_graph` | `u64 bit rows` | 64 | 8.39× | 9.74× | 7.79× | 8.54× | 9.95× | 7.99× |
+| `hash_map` | `HashMap<u64,u64>` | 32 | 1.69× | 1.70× | 1.40× | 1.63× | 1.71× | 1.71× |
+| `hash_map` | `HashMap<u64,u64>` | 512 | 1.64× | 1.52× | 1.36× | 1.63× | 1.65× | 1.65× |
+| `stack` | `Vec<u64>` | 32 | 1.89× | 1.67× | 1.97× | 1.52× | 1.92× | 1.75× |
+| `stack` | `Vec<u64>` | 512 | 1.89× | 1.60× | 2.01× | 1.38× | 1.93× | 1.67× |
+
+| Raw record | Source | Interval | Executable SHA-256 | Record SHA-256 |
+|---|---|---|---|---|
+| `frontend.trc` | [`0b82d640d0`](https://github.com/Ryd-rb/Trame/commit/0b82d640d0edc82d960650c3b549714c9efa5f8a) | 09:10:52–09:11:08 | `e8bb9e579e5a5d6af00e95478654eaf3617981fc4a012f7824a8ed6f92a96425` | `e3b7fda89dda31af8db5062d925c8d712f3da94633fa8c61e27d00831b7ce8dc` |
+| `frontend199.trc` | [`0b82d640d0`](https://github.com/Ryd-rb/Trame/commit/0b82d640d0edc82d960650c3b549714c9efa5f8a) | 09:17:01–09:17:18 | `71da5b83da289a6d9df6c90657de4b21718dc193a6a0baad90ecbc0e122eee98` | `8624921433a465dc8b83a7ab0747197660945cfb0fd540c99c30764e8653e331` |
+| `terminal.trc` | [`ed48ac462d`](https://github.com/Ryd-rb/Trame/commit/ed48ac462dd8f479191ca557ae7bbc1480161d31) | 09:35:34–09:35:49 | `c1dc951b06e7f46335834fa019b980bc5446d69e2ec37859e2b703d91a7b3def` | `5044186ed1d0fba29c42f42e497917b90112372f43f73f285dc123bbc1581371` |
+| `terminal199.trc` | [`ed48ac462d`](https://github.com/Ryd-rb/Trame/commit/ed48ac462dd8f479191ca557ae7bbc1480161d31) | 09:41:42–09:41:58 | `8cc446e06a3304a2bd327a3808099388056ffbdfcbb45c261162034512ff8eff` | `05465e35660b953629064b3a4bc0f1b5f2a94f06af306d6b7501eed1737d6343` |
+| `clock.trc` | [`9a3c027894`](https://github.com/Ryd-rb/Trame/commit/9a3c027894ae3d80590b09809e30525e6d4c1323) | 09:43:07–09:43:22 | `ffd806c19f886312cb31cb7111d0d6794de172f50074a61ec78dd240c0f2d121` | `9393358a5a7daa1fc42cb42f940fd28cb33b5fc9402a89e62428c68cc2060fed` |
+| `clock199.trc` | [`9a3c027894`](https://github.com/Ryd-rb/Trame/commit/9a3c027894ae3d80590b09809e30525e6d4c1323) | 09:50:48–09:51:04 | `7518613d58098b21af3304d8a38c776873fdf8732376a1067e91e8712f8e6500` | `671846eecad545ac2a5ece2181dcc733188565bc2b77a705a18ecdf2514879c4` |
