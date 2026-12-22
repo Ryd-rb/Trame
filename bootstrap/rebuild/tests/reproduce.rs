@@ -3,8 +3,7 @@
 #![forbid(unsafe_code)]
 use std::process::{Command, Stdio};
 
-#[test]
-fn the_two_generations_reproduce_the_pinned_batch() {
+fn observe() -> Vec<u8> {
     let result = Command::new(env!("CARGO_BIN_EXE_trame-rebuild"))
         .stdin(Stdio::null())
         .output()
@@ -15,6 +14,36 @@ fn the_two_generations_reproduce_the_pinned_batch() {
         String::from_utf8_lossy(&result.stderr)
     );
     assert!(result.stderr.is_empty());
+    result.stdout
+}
+
+#[cfg(not(feature = "borrowed-words"))]
+#[test]
+fn the_two_generations_reproduce_the_pinned_batch() {
     let saved = include_bytes!("../evidence/batch.trc");
-    assert!(result.stdout == saved, "different compiler observation");
+    assert!(observe() == saved, "different compiler observation");
+}
+
+// Both generations in this build use the current lowering. The build
+// already compares their complete Rust bytes. Independently bind those
+// actual bytes here, then require every other byte of the pinned packet.
+#[cfg(feature = "borrowed-words")]
+#[test]
+fn borrowed_generations_preserve_the_complete_compiler_observation() {
+    use sha2::{Digest, Sha256};
+    use trame_rebuild::GENERATED_RUST;
+    use trame_wire::compact::{parse, to_vec, value};
+
+    let mut expected = parse(include_bytes!("../evidence/batch.trc")).unwrap();
+    let hash = format!("{:x}", Sha256::digest(GENERATED_RUST));
+    let identity = value!([GENERATED_RUST.len(), hash]);
+    assert_ne!(
+        expected["rust"], identity,
+        "borrowed lowering was not exercised"
+    );
+    expected["rust"] = identity;
+    assert!(
+        observe() == to_vec(&expected).unwrap(),
+        "different compiler observation"
+    );
 }

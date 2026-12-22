@@ -64,7 +64,12 @@ fn make(prior: Option<(&[u8], &[u8], u64)>) {
     let mut generated = output::Output::create(&out).expect("stage generated compiler");
     // Keep whole input modules, including unused private hash procedures.
     generated.push_str("#[expect(dead_code,reason=\"private library procedures in complete linked modules\")]\nmod sealed { use super::*;\n");
-    lower::module(&mut generated, "grammar", &module, contracts);
+    if cfg!(feature = "borrowed-words") {
+        lower::module(&mut generated, "grammar", &module, contracts);
+    } else {
+        // The original packet includes a digest of the emitted Rust.
+        lower::checked_module::<false>(&mut generated, "grammar", &module, contracts);
+    }
     generated.push_str("}\n");
     generated.push_str(include_str!("export.rs"));
     generated.finish().expect("finish generated compiler");

@@ -16,6 +16,16 @@ the checker process, match the exact [batch](evidence/batch.trc) and
 [receipt](evidence/check.trc), and run negative controls. The records have
 no trailing line ending. Use binary pipes when replaying them manually.
 
+The original packet binds the exact generated Rust, including private
+procedures. The default rebuild explicitly selects the historical lowering.
+The same verification command also rebuilds **both** generations with the
+`borrowed-words` Cargo feature. This uses the current native backend and
+requires the two generated sources to be identical to one another. The
+additional test computes their length and SHA-256 from the compiled input,
+requires a different Rust identity, and compares every other field and the
+canonical encoding with the original packet. The independent checker and
+its receipt remain bound exclusively to the original packet.
+
 The chain has three distinct checks.
 
 1. `audit.rs` builds an expected source from the original declarations,

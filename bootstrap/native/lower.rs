@@ -368,8 +368,7 @@ fn function(
     m: &Module,
     f: &Function,
     byte_plan: &bytes::Plan,
-    loans: &loan::Plan,
-    columns: &columns::Plan,
+    word_plans: Option<&(loan::Plan, columns::Plan)>,
 ) {
     let params = &f.blocks[0].params;
     let results = tuple(f.outputs.iter().map(ty));
@@ -425,9 +424,11 @@ fn function(
         writeln!(out, ")-> Result<{results},Fault>{{").unwrap();
     }
     bytes::emit(out, byte_plan, f);
-    loan::emit(out, loans, f, &results);
-    columns::emit(out, columns, f, &results);
-    bits::emit(out, m, f, false);
+    if let Some((loans, columns)) = word_plans {
+        loan::emit(out, loans, f, &results);
+        columns::emit(out, columns, f, &results);
+        bits::emit(out, m, f, false);
+    }
     if let [b] = f.blocks.as_slice()
         && let Term::Ret(values) = &b.term
     {
@@ -579,6 +580,18 @@ fn bound(
     result
 }
 pub fn module(out: &mut impl Write, id: &str, m: &Module, contracts: &Contracts) {
+    checked_module::<true>(out, id, m, contracts);
+}
+
+// The two-generation compiler replay binds the exact historical Rust
+// source. It can select that lowering explicitly, without changing the
+// default backend or inferring the profile from a program's name.
+pub fn checked_module<const BORROWED_WORDS: bool>(
+    out: &mut impl Write,
+    id: &str,
+    m: &Module,
+    contracts: &Contracts,
+) {
     m.validate(contracts).expect("typed, closed module");
     assert!(id.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
     // Localized style allowances apply only to mechanical, checked output.
@@ -591,14 +604,14 @@ pub fn module(out: &mut impl Write, id: &str, m: &Module, contracts: &Contracts)
         bound(m, f, &mut BTreeSet::new(), &mut known);
     }
     let byte_plan = bytes::plan(out, m);
-    let loans = loan::plan(out, m, &known);
-    let columns = columns::plan(out, m, &known);
+    let word_plans =
+        BORROWED_WORDS.then(|| (loan::plan(out, m, &known), columns::plan(out, m, &known)));
     // Buffer one generated item at a time, including the slice graph.
     let mut item = String::new();
     for d in &m.decls {
         let Decl::Function(f) = d else { unreachable!() };
         item.clear();
-        function(&mut item, m, f, &byte_plan, &loans, &columns);
+        function(&mut item, m, f, &byte_plan, word_plans.as_ref());
         out.write_str(&item).unwrap();
     }
     out.write_str("}\n").unwrap();

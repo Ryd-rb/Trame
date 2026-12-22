@@ -78,14 +78,20 @@ if(flags.includes('--baseline')||flags.includes('--all')){
     ["'test-compiler','test-app','test-preview'","'test-compiler','test-preview'"]
   ]);
 }
-function testCrate(id,path) {
+function testCrate(id,path,...additionalFeatures) {
   console.log('Testing',id);
   const manifest=['--manifest-path',path+'/Cargo.toml'];
-  const args=[...manifest,'--locked','--offline','--target-dir','.trame-build/'+id,'--quiet'];
   run('cargo',['fmt',...manifest,'--','--check']);
-  run('cargo',['test',...args]);
-  run('cargo',['test',...args,'--release']);
-  run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
+  for(const features of [null,...additionalFeatures]){
+    const args=[...manifest,'--locked','--offline','--target-dir','.trame-build/'+id,'--quiet'];
+    if(features){
+      console.log('Testing',id,'with',features);
+      args.push('--features',features);
+    }
+    run('cargo',['test',...args]);
+    run('cargo',['test',...args,'--release']);
+    run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
+  }
 }
 const libraries=flags.includes('--libraries')||flags.includes('--all');
 const labs=['avl','robin_map','bplus','red_black','indexed_heap','patricia','rollback_dsu','adjacency','rank_select','interval_tree','monotone_queue'];
@@ -108,7 +114,7 @@ if(flags.includes('--rebuild')||flags.includes('--all')){
   // final crate's module tree. Do not edit the staged lowering output.
   run('rustfmt',['--edition','2024','--check','--config','skip_children=true',
     ...['audit','corpus','export','make','seed'].map(s=>'bootstrap/rebuild/'+s+'.rs')]);
-  testCrate('compiler-rebuild','bootstrap/rebuild');
+  testCrate('compiler-rebuild','bootstrap/rebuild','borrowed-words');
   testCrate('compiler-recheck','bootstrap/rebuild/check');
 }
 if(flags.includes('--portable')||flags.includes('--all')){
