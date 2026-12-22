@@ -4,6 +4,7 @@
 use super::{Report, Result, Spec};
 use std::collections::{BTreeMap, BTreeSet};
 
+mod inventory;
 mod read;
 mod run;
 
@@ -108,7 +109,7 @@ pub struct Source {
 }
 enum Command {
     Call(usize, Vec<i32>),
-    Test(usize, usize, Action),
+    Test(usize, usize, usize, Action),
 }
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Action {
@@ -241,7 +242,10 @@ impl Source {
                     if offset >= code.blocks[slot].1 {
                         return Err("invalid branch index".into());
                     }
+                    let site = code.sites.len();
+                    code.sites.push(format!("main {} {tag}", frame.len()));
                     frame.push(Command::Test(
+                        site,
                         slot,
                         offset,
                         if tag == "quit" {

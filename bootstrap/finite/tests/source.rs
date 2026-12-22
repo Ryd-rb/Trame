@@ -75,6 +75,11 @@ fn same_source_and_expansion_agree_and_detect_a_mismatched_true_expansion() {
 fn arrays_controls_separate_scopes_and_finite_work() {
     let program = read(MAIN, UNIT).unwrap();
     let mut m = vec![vec![[0u8; 4]; 4], vec![[0; 4]; 6160]];
+    let active = program.live_sites();
+    assert_eq!(active.len(), 5);
+    assert!(active.iter().all(
+        |&i| program.sites()[i].starts_with("main ") || program.sites()[i].starts_with("calc ")
+    ));
     let mut log = program.observations();
     assert_eq!(program.state(), [0]);
     assert!(program.execute("init", &mut m, 1, &mut log).is_err());
@@ -104,6 +109,7 @@ fn arrays_controls_separate_scopes_and_finite_work() {
         );
         assert_eq!(i32::from_le_bytes(m[0][1]), 12);
     }
+    assert!(active.iter().all(|&i| log.outcomes[i] == 3));
     m[0].pop();
     assert!(program.execute("bench", &mut m, 1000, &mut log).is_err());
 }

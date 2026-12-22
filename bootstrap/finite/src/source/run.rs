@@ -210,8 +210,9 @@ impl Source {
                         result = Action::Done(value)
                     }
                 }
-                Command::Test(slot, index, a) => {
-                    if i32::from_le_bytes(r.memory[*slot][*index]) != 0 {
+                Command::Test(site, slot, index, a) => {
+                    let taken = i32::from_le_bytes(r.memory[*slot][*index]) != 0;
+                    if r.hit(*site, taken)? {
                         result = *a;
                         break;
                     }

@@ -12,6 +12,7 @@ mod platform;
 mod tests;
 #[cfg(windows)]
 mod vulkan;
+mod witness;
 use plan::*;
 use std::{
     env,
@@ -150,7 +151,15 @@ fn run(opt: &Options) -> Result<(), String> {
     }
 }
 fn main() -> std::process::ExitCode {
-    match Options::parse().and_then(|o| run(&o)) {
+    let result = if env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsStr::new("--witness")])
+    {
+        witness::send()
+    } else {
+        Options::parse().and_then(|o| run(&o))
+    };
+    match result {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(e) => {
             eprintln!("{e}");

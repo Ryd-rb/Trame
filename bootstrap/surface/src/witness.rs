@@ -1,0 +1,52 @@
+//! Private comparison with the actual candidate, using a fixed headless
+//! schedule and a pipe. Only declared gameplay words, outcomes and remaining
+//! fuel cross the pipe. No device or render result participates.
+use super::plan::*;
+use std::io::{self, Write};
+
+fn emit(out: &mut impl Write, m: &Memory, result: i32, left: u64) -> io::Result<()> {
+    out.write_all(&result.to_le_bytes())?;
+    out.write_all(&left.to_le_bytes())?;
+    for &slot in STATE {
+        out.write_all(m[slot].as_flattened())?;
+    }
+    Ok(())
+}
+
+pub fn send() -> Result<(), String> {
+    let mut m = allocate(6221105, 0);
+    let mut pipe = io::stdout().lock();
+    let mut left = START_FUEL;
+    start(&mut m, &mut left).map_err(|e| format!("initialization: {e:?}"))?;
+    emit(&mut pipe, &m, 0, left).map_err(|e| e.to_string())?;
+    {
+        let mut c = m.clone();
+        let mut budget = TEST_FUEL;
+        let result = check(&mut c, &mut budget).map_err(|e| format!("checks: {e:?}"))?;
+        emit(&mut pipe, &c, result, budget).map_err(|e| e.to_string())?;
+    }
+    for i in 0..6 {
+        if i < 4 {
+            put(&mut m[EVENTS], 14, &[i, i % 3]);
+            put(&mut m[EVENTS], 2, &[8334]);
+            let mut left = FRAME_FUEL;
+            let result = bench(&mut m, &mut left).map_err(|e| format!("benchmark: {e:?}"))?;
+            emit(&mut pipe, &m, result, left).map_err(|e| e.to_string())?;
+        } else if i == 4 {
+            put(&mut m[EVENTS], 0, &[0, 0]);
+        } else {
+            put(&mut m[EVENTS], 0, &[1920, 1080]);
+            put(&mut m[EVENTS], 4, &[16]);
+            put(&mut m[EVENTS], 12, &[1]);
+            put(&mut m[EVENTS], 16, &[9, 0, 0, 0, 0, 0]);
+        }
+        let mut left = FRAME_FUEL;
+        let code = match frame(&mut m, &mut left).map_err(|e| format!("frame: {e:?}"))? {
+            Action::Present => 1,
+            Action::Idle => 2,
+            Action::Quit => 3,
+        };
+        emit(&mut pipe, &m, code, left).map_err(|e| e.to_string())?;
+    }
+    pipe.flush().map_err(|e| e.to_string())
+}
