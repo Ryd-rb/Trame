@@ -6,6 +6,7 @@ import {existsSync, readFileSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {checkShared} from './shared.mjs';
+import {checkProduct} from './check-compact.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
@@ -20,16 +21,36 @@ const state=(...args)=>JSON.parse(run(process.execPath,['session.mjs',...args],t
 const status=state('status');
 const accepted=new Set(status.accepted);
 const crates=new Set();
+const products=new Set();
 for(const id of accepted){
   const brief=state('brief',id);
   assert.deepEqual(brief.changedSubmissions,[]);
   const ev=JSON.parse(readFileSync(brief.owns+'evidence.json'));
-  for(const [shared] of checkShared(ev)) crates.add(shared);
+  for(const [shared] of checkShared(ev)){
+    crates.add(shared);
+    products.add(shared);
+  }
+  products.add(id);
   if(existsSync(brief.owns+'Cargo.toml')) crates.add(id);
   if(id==='wire') crates.add('wire-text');
   if(id==='alignment') crates.add('alignment-pair');
   if(id==='adversary') crates.add('adversary-checker');
 }
+for(const [extra,deps] of [['exchange',['inventory','vm','encode']],['formalizer-demo',['author','critic']]]){
+  const file='implementation/'+extra+'/evidence.json';
+  if(deps.every(id=>accepted.has(id))&&existsSync(file)){
+    const ev=JSON.parse(readFileSync(file));
+    if(!ev.successor){
+      console.log('Pending compact revalidation:',extra);
+      continue;
+    }
+    checkShared(ev);
+    products.add(extra);
+    crates.add(extra);
+  }
+}
+run(process.execPath,['tools/test-compact.mjs']);
+console.log('Inspected accepted product files and examples:',checkProduct(products));
 console.log('Verified accepted source and review bindings:',...accepted);
 console.log('Active',status.active.length,'in review',status.review.length,
   'blocked',status.blocked.length,'ready',status.ready.length,'waiting',status.waiting);
@@ -57,12 +78,6 @@ if(flags.includes('--baseline')||flags.includes('--all')){
   ]);
 }
 if(flags.includes('--rust')||flags.includes('--all')){
-  if(accepted.has('inventory')&&accepted.has('vm')&&accepted.has('encode')&&existsSync('implementation/exchange/evidence.json')){
-    crates.add('exchange');
-  }
-  if(accepted.has('author')&&accepted.has('critic')&&existsSync('implementation/formalizer-demo/evidence.json')){
-    crates.add('formalizer-demo');
-  }
   for(const id of crates){
     console.log('Testing',id);
     const component=({'wire-text':'wire/text','alignment-pair':'alignment/checker','adversary-checker':'adversary/checker'})[id]??id;

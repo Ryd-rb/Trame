@@ -29,7 +29,9 @@ cargo run --locked --offline --release --manifest-path implementation/exchange/C
 
 The baseline runner verifies the frozen handoff, checks restart integrity and runs the permitted reference exercises. The owner prohibits automated image and color tests. This runner omits the reference `test-web` and `test-app` suites in memory. It never writes the delivered scripts. Use this scoped runner in place of unfiltered kit startup or preflight commands. The Rust pass runs formatting checks, debug and release tests and strict Clippy for accepted components and their shared library dependencies. It also runs the public exchange regression once its dependencies are accepted. Use `--all` for both passes.
 
-The exchange program reconstructs the public fixture, runs the Rust producer and VM and sends exact subjects to the independent checker process. A successful demonstration reports `refusalVerified: true`, `status: "reject"` and `released: null`. It cannot approve or publish a program. No public sample, development signer, scoped task review or synthetic score can count as a fresh autonomous trial. The actual procedure is in [the trial handbook](handbook/TRIAL.md).
+The exchange program reconstructs the public fixture, runs the Rust producer and VM and sends exact subjects to the independent checker process. A successful demonstration reports `refusalVerified +`, `status reject` and `released ~`. It cannot approve or publish a program. No public sample, development signer, scoped task review or synthetic score can count as a fresh autonomous trial. The actual procedure is in [the trial handbook](handbook/TRIAL.md).
+
+The default verifier also inspects accepted components, their shared dependencies and public examples for legacy codecs, runtime filenames and incorrect file headers. Run `node tools/check-compact.mjs` to scan all implementation directories, including unfinished work. During migration this broader check identifies pending components. Actual language behavior is checked separately by the Rust parsers, semantic tests and process refusals.
 
 ## Evidence and reviews
 

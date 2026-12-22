@@ -1,0 +1,28 @@
+import assert from 'node:assert/strict';
+import {checkProductFile} from './check-compact.mjs';
+
+const path='implementation/probe/';
+const check=(file,raw)=>checkProductFile(path+file,Buffer.from(raw));
+for(const [file,text] of [
+  ['Cargo.lock','name = "serde_json"'],
+  ['Cargo.toml','alias = { package="simd-json", optional=true }'],
+  ['src/port.rs','read("manifest.json")'],
+  ['src/port.rs','serde_json::from_slice(data)'],
+  ['src/port.rs','"application/json"'],
+  ['reply.json','!1 ()'],
+  ['fixtures/legacy.jsonl','{}'],
+  ['payload.trc','{}'],
+  ['payload.trc','\uFEFF!1 ()'],
+  ['payload.trc',new Uint8Array([33,49,32,255])],
+  ['source.trame','!1 (format um.program/1)'],
+  ['source.trame','!u1 ret 0 0 0']
+])assert.throws(()=>check(file,text),file);
+for(const [file,text] of [
+  ['source.trame','!u1\nret 0 0 0\n'],
+  ['source.trame','!s1 (name store)'],
+  ['source.trame','!w1 (name palette)'],
+  ['data.trc','!1 (value 1)'],
+  ['evidence.json','{}'],
+  ['tests/negative.rs','include_bytes!("bad.json");']
+])check(file,text);
+console.log('Compact inventory controls passed.');
