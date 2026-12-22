@@ -3,26 +3,49 @@ use sha2::{Digest, Sha256};
 use std::io::Write;
 use trame_wire::compact::{to_vec, value};
 
+fn digest(path: impl AsRef<std::path::Path>) -> String {
+    let mut file = std::fs::File::open(path).unwrap();
+    let mut hash = Sha256::new();
+    std::io::copy(&mut file, &mut hash).unwrap();
+    format!("{:x}", hash.finalize())
+}
+
+// Replay always binds this executable. A separately named comparison reads
+// the earlier executable as data only, then recomputes every earlier round
+// count with the current runner. No timing is inferred from this check.
+fn replay(cases: &[Case], path: &str, original: Option<&str>) {
+    let bytes = std::fs::read(path).unwrap();
+    let data = trame_wire::compact::from_slice::<trame_wire::compact::Value>(&bytes).unwrap();
+    let mut canonical = to_vec(&data).unwrap();
+    canonical.push(b'\n');
+    assert_eq!(bytes, canonical);
+    let current = digest(std::env::current_exe().unwrap());
+    if let Some(original) = original {
+        let source = digest(original);
+        measure::verify_record(cases, &data, &source);
+        let receipt = value!({"format":"trame.collection-schedule/1","originalSha256":source,"currentSha256":current,
+            "samplesSha256":format!("{:x}",Sha256::digest(&bytes)),"rows":data["rows"].as_array().unwrap().len(),"status":"pass"});
+        println!("{}", trame_wire::compact::to_string(&receipt).unwrap());
+    } else {
+        measure::verify_record(cases, &data, &current);
+        println!("!1 (format trame.collection-replay/1 status pass)");
+    }
+}
+
 pub fn run(cases: fn() -> Vec<Case>) {
     let args: Vec<_> = std::env::args().skip(1).collect();
     if args == ["--probe"] {
         crate::probe::report(&cases());
         return;
     }
-    if let [option, path] = args.as_slice()
-        && option == "--replay"
-        && !cfg!(debug_assertions)
-    {
-        let bytes = std::fs::read(path).unwrap();
-        let data = trame_wire::compact::from_slice::<trame_wire::compact::Value>(&bytes).unwrap();
-        let mut canonical = to_vec(&data).unwrap();
-        canonical.push(b'\n');
-        assert_eq!(bytes, canonical);
-        let executable = std::fs::read(std::env::current_exe().unwrap()).unwrap();
-        let digest = format!("{:x}", Sha256::digest(executable));
-        measure::verify_record(&cases(), &data, &digest);
-        println!("!1 (format trame.collection-replay/1 status pass)");
-        return;
+    if !cfg!(debug_assertions) {
+        match args.as_slice() {
+            [flag, path] if flag == "--replay" => return replay(&cases(), path, None),
+            [flag, original, path] if flag == "--schedule-check" => {
+                return replay(&cases(), path, Some(original));
+            }
+            _ => {}
+        }
     }
     if args == ["--check"] {
         for c in cases() {
@@ -41,7 +64,7 @@ pub fn run(cases: fn() -> Vec<Case>) {
             Some(path)
         }
         _ => panic!(
-            "use --check, --probe, or in release mode --replay FILE, --sample NEW.trc or no arguments"
+            "use --check, --probe, or in release mode --replay FILE, --schedule-check ORIGINAL_EXE FILE, --sample NEW.trc or no arguments"
         ),
     };
     let bytes = std::fs::read(std::env::current_exe().unwrap()).unwrap();
