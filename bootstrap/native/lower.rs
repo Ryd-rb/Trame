@@ -6,6 +6,8 @@ use std::{
     fmt::Write,
 };
 use trame_systems_ir_provisional::{Module, Type, arithmetic::Int, ir::*};
+#[path = "lower/bulk.rs"]
+mod bulk;
 #[path = "lower/count.rs"]
 mod count;
 #[path = "lower/reads.rs"]
@@ -224,6 +226,7 @@ fn emit_groups(
             // cursor intact. A successful one still executes the final header.
             if mode == Mode::Scalar {
                 shift::emit(out, m, f, &f.blocks[h]);
+                bulk::emit(out, m, f, &f.blocks[h]);
             } else if mode == Mode::Read {
                 scans::emit(out, m, f, &f.blocks[h]);
             }

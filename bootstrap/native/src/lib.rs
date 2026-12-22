@@ -2,6 +2,7 @@
 //! The caller lends the exact storage. Every offset, access, conversion, tick
 //! budget and service boundary remains checked. There is no guest allocator.
 #![forbid(unsafe_code)]
+mod bulk;
 #[cfg(trame_installed_frontend)]
 mod headers;
 #[cfg(trame_installed_frontend)]
