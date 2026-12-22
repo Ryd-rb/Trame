@@ -30,6 +30,7 @@ struct Options {
     probe: Option<u32>,
     isa: Option<PathBuf>,
     validation: bool,
+    workload: bool,
 }
 fn number(s: Option<String>) -> Result<u32, String> {
     s.and_then(|n| n.parse().ok())
@@ -38,8 +39,10 @@ fn number(s: Option<String>) -> Result<u32, String> {
 }
 impl Options {
     fn parse() -> Result<Self, String> {
+        Self::read(env::args().skip(1))
+    }
+    fn read(mut args: impl Iterator<Item = String>) -> Result<Self, String> {
         let mut opt = Self::default();
-        let mut args = env::args().skip(1);
         while let Some(arg) = args.next() {
             match arg.as_str() {
                 "--windowed" => opt.windowed = true,
@@ -48,6 +51,7 @@ impl Options {
                 "--probe" => opt.probe = Some(number(args.next())?),
                 "--isa" => opt.isa = Some(args.next().ok_or("missing output directory")?.into()),
                 "--validation" => opt.validation = true,
+                "--workload" => opt.workload = true,
                 "--seed" => {
                     opt.seed = Some(
                         args.next()
@@ -69,9 +73,11 @@ impl Options {
             .filter(|v| *v)
             .count()
             > 1
-            || (opt.isa.is_some() || opt.validation) && opt.probe.is_none()
+            || (opt.isa.is_some() || opt.validation || opt.workload) && opt.probe.is_none()
         {
-            return Err("select one mode, use --isa and --validation with --probe".into());
+            return Err(
+                "select one mode, use --isa, --validation and --workload with --probe".into(),
+            );
         }
         Ok(opt)
     }

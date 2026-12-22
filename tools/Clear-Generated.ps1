@@ -134,7 +134,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 if ($LASTEXITCODE -ne 0) { throw "Unretained surface dependency $proof" }
             }
             $sources = @('bootstrap/kernel','bootstrap/gpu','bootstrap/finite','bootstrap/surface',
-                'bootstrap/native','progress/provisional/systems-ir/typed-02/work',
+                'bootstrap/native','implementation/wire','implementation/data','progress/provisional/systems-ir/typed-02/work',
                 'games/ember','games/EMBER.md','tools/tramec-surface.mjs','tools/verify.mjs')
             git diff --exit-code --quiet $origin -- @sources
             if ($LASTEXITCODE -ne 0) { throw 'Unretained surface compiler or game source' }
