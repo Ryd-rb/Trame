@@ -56,6 +56,7 @@ fn main() {
     install!(trame_patricia_checks, "patricia");
     install!(trame_rollback_dsu_checks, "rollback_dsu");
     install!(trame_adjacency_checks, "adjacency");
+    install!(trame_rank_select_checks, "rank_select");
     for (name, src) in [
         ("numbers", trame_numbers_checks::SCALAR),
         ("bits", trame_numbers_checks::BITS),

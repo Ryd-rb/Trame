@@ -9,6 +9,8 @@ mod bench_bplus;
 mod bench_indexed_heap;
 #[path = "../../../stdlib/patricia/benchmark.rs"]
 mod bench_patricia;
+#[path = "../../../stdlib/rank_select/benchmark.rs"]
+mod bench_rank_select;
 #[path = "../../../stdlib/red_black/benchmark.rs"]
 mod bench_red_black;
 #[path = "../../../stdlib/robin_map/benchmark.rs"]
@@ -42,6 +44,7 @@ fn cases() -> Vec<Case> {
     list.extend(bench_patricia::cases());
     list.extend(bench_rollback_dsu::cases());
     list.extend(bench_adjacency::cases());
+    list.extend(bench_rank_select::cases());
     list
 }
 
@@ -144,6 +147,7 @@ mod tests {
             "patricia",
             "rollback_dsu",
             "adjacency",
+            "rank_select",
         ] {
             assert!(ids.contains(id), "missing comparison: {id}");
         }

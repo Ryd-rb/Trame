@@ -1,0 +1,276 @@
+!s1 (name rank_select entry build decls [
+  [fn shape [u64 u64] [u16 u64 u64] shape_contract [
+    [entry [[n u64] [cap u64]] [
+      [whole_words [[w u64]] [div] [n [u64 '64']]]
+      [tail [[t u64]] [rem] [n [u64 '64']]]
+      [partial [[more bool]] [lt] [[u64 '0'] t]]
+      [extra [[a u64]] [select] [more [u64 '1'] [u64 '0']]]
+      [words [[words u64]] [add] [w a]]
+      [whole_blocks [[s u64]] [div] [n [u64 '512']]]
+      [rest [[r u64]] [rem] [n [u64 '512']]]
+      [last [[short bool]] [lt] [[u64 '0'] r]]
+      [additional [[b u64]] [select] [short [u64 '1'] [u64 '0']]]
+      [blocks [[blocks u64]] [add] [s b]]
+      [pairs [[pairs u64]] [mul] [blocks [u64 '2']]]
+      [total_slot [[need u64]] [add] [pairs [u64 '1']]]
+      [input_extent [[p_ok bool]] [le] [words [u64 '2305843009213693951']]]
+      [index_extent [[q_ok bool]] [le] [need [u64 '2305843009213693951']]]
+      [capacity_extent [[c_ok bool]] [le] [cap [u64 '2305843009213693951']]]
+      [sizes [[fit bool]] [and] [p_ok q_ok]]
+      [extents [[valid bool]] [and] [fit c_ok]]
+      [room [[room bool]] [le] [need cap]]
+      [space [[rc u16]] [select] [room [u16 '0'] [u16 '2']]]
+      [status [[status u16]] [select] [valid rc [u16 '3']]]
+    ] [done ret [status words blocks]]]
+  ]]
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [mul] [i [u64 '8']]]
+      [widen [[delta i128]] [cast i128] [bytes]]
+      [offset [[at ptr]] [off] [p delta]]
+    ] [done ret [at]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [address [[at ptr]] [call slot] [p i]]
+      [fetch [[x u64]] [load u64] [at]]
+    ] [done ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [address [[at ptr]] [call slot] [p i]]
+      [save [] [store u64] [at x]]
+    ] [done ret []]]
+  ]]
+  [fn population [u64] [u64] population_contract [
+    [entry [[x u64]] [
+      [odd [[half u64]] [lsr] [x [u8 '1']]]
+      [isolate [[odd u64]] [and] [half [u64 '6148914691236517205']]]
+      [pairs [[pairs u64]] [sub] [x odd]]
+      [low [[lo u64]] [and] [pairs [u64 '3689348814741910323']]]
+      [slide [[high u64]] [lsr] [pairs [u8 '2']]]
+      [upper [[hi u64]] [and] [high [u64 '3689348814741910323']]]
+      [nibbles [[four u64]] [add] [lo hi]]
+      [other [[shifted u64]] [lsr] [four [u8 '4']]]
+      [combine [[sum u64]] [add] [four shifted]]
+      [bytes [[eight u64]] [and] [sum [u64 '1085102592571150095']]]
+      [reduce [[packed u64]] [mulw] [eight [u64 '72340172838076673']]]
+      [top [[count u64]] [lsr] [packed [u8 '56']]]
+    ] [done ret [count]]]
+  ]]
+  [fn low [u64 u64] [u64] low_contract [
+    [entry [[x u64] [width u64]] [
+      [whole [[full bool]] [le] [[u64 '64'] width]]
+    ] [choose if full [all [x]] [tail [x width]]]]
+    [all [[x u64]] [] [identity ret [x]]]
+    [tail [[x u64] [width u64]] [
+      [narrow [[shift u8]] [cast u8] [width]]
+      [power [[bit u64]] [shl] [[u64 '1'] shift]]
+      [mask [[mask u64]] [sub] [bit [u64 '1']]]
+      [keep [[y u64]] [and] [x mask]]
+    ] [done ret [y]]]
+  ]]
+  [fn word [ptr u64 u64 bool] [u64] word_contract [
+    [entry [[p ptr] [n u64] [i u64] [ones bool]] [
+      [fetch [[x u64]] [call read] [p i]]
+      [invert [[inverse u64]] [inv] [x]]
+      [symbol [[bits u64]] [select] [ones x inverse]]
+      [origin [[base u64]] [mul] [i [u64 '64']]]
+      [width [[left u64]] [sub] [n base]]
+      [trim [[y u64]] [call low] [bits left]]
+    ] [done ret [y]]]
+  ]]
+  [fn block [ptr u64 u64 u64] [u64 u64] block_contract [
+    [entry [[p ptr] [n u64] [words u64] [s u64]] [
+      [first [[i u64]] [mul] [s [u64 '8']]]
+    ] [begin go [loop [p n words i [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [words u64] [i u64] [j u64] [acc u64] [pack u64]] [
+      [inside [[exists bool]] [lt] [i words]]
+    ] [present if exists [count [p n words i j acc pack]] [boundary [p n words i j acc pack]]]]
+    [count [[p ptr] [n u64] [words u64] [i u64] [j u64] [acc u64] [pack u64]] [
+      [load_bits [[bits u64]] [call word] [p n i [bool +]]]
+      [weight [[k u64]] [call population] [bits]]
+      [include [[next u64]] [add] [acc k]]
+    ] [join go [boundary [p n words i j next pack]]]]
+    [boundary [[p ptr] [n u64] [words u64] [i u64] [j u64] [acc u64] [pack u64]] [
+      [last [[end bool]] [eq] [j [u64 '7']]]
+    ] [emit if end [finish [acc pack]] [field [p n words i j acc pack]]]]
+    [field [[p ptr] [n u64] [words u64] [i u64] [j u64] [acc u64] [pack u64]] [
+      [distance [[offset u64]] [mul] [j [u64 '9']]]
+      [amount [[shift u8]] [cast u8] [offset]]
+      [place [[field u64]] [shl] [acc shift]]
+      [merge [[out u64]] [or] [pack field]]
+      [advance [[ni u64]] [add] [i [u64 '1']]]
+      [increment [[nj u64]] [add] [j [u64 '1']]]
+    ] [again go [loop [p n words ni nj acc out]]]]
+    [finish [[acc u64] [pack u64]] [] [done ret [acc pack]]]
+  ]]
+  [fn build [ptr ptr u64 u64] [u16 u64] build_contract [
+    [entry [[p ptr] [q ptr] [n u64] [cap u64]] [
+      [bounds [[rc u16] [w u64] [blocks u64]] [call shape] [n cap]]
+      [valid [[ok bool]] [eq] [rc [u16 '0']]]
+    ] [check if ok [loop [p q n w blocks [u64 '0'] [u64 '0']]] [bad [rc]]]]
+    [bad [[rc u16]] [] [reject ret [rc [u64 '0']]]]
+    [loop [[p ptr] [q ptr] [n u64] [w u64] [blocks u64] [s u64] [total u64]] [
+      [pair [[i u64]] [mul] [s [u64 '2']]]
+      [more [[more bool]] [lt] [s blocks]]
+    ] [choose if more [group [p q n w blocks s total i]] [finish [q i total]]]]
+    [group [[p ptr] [q ptr] [n u64] [w u64] [blocks u64] [s u64] [total u64] [i u64]] [
+      [collect [[count u64] [pack u64]] [call block] [p n w s]]
+      [global [] [call write] [q i total]]
+      [second [[j u64]] [add] [i [u64 '1']]]
+      [local [] [call write] [q j pack]]
+      [accumulate [[sum u64]] [add] [total count]]
+      [advance [[next u64]] [add] [s [u64 '1']]]
+    ] [again go [loop [p q n w blocks next sum]]]]
+    [finish [[q ptr] [i u64] [total u64]] [
+      [sentinel [] [call write] [q i total]]
+    ] [done ret [[u16 '0'] total]]]
+  ]]
+  [fn prefix [ptr u64 u64 bool] [u64] prefix_contract [
+    [entry [[q ptr] [s u64] [extent u64] [ones bool]] [
+      [pair [[i u64]] [mul] [s [u64 '2']]]
+      [count [[a u64]] [call read] [q i]]
+      [complement [[b u64]] [sub] [extent a]]
+      [choose [[result u64]] [select] [ones a b]]
+    ] [done ret [result]]]
+  ]]
+  [fn local [ptr u64 u64] [u64] local_contract [
+    [entry [[q ptr] [pair u64] [j u64]] [
+      [first [[zero bool]] [eq] [j [u64 '0']]]
+    ] [choose if zero [empty []] [field [q pair j]]]]
+    [empty [] [] [none ret [[u64 '0']]]]
+    [field [[q ptr] [pair u64] [j u64]] [
+      [second [[i u64]] [add] [pair [u64 '1']]]
+      [fetch [[pack u64]] [call read] [q i]]
+      [boundary [[k u64]] [sub] [j [u64 '1']]]
+      [distance [[offset u64]] [mul] [k [u64 '9']]]
+      [narrow [[shift u8]] [cast u8] [offset]]
+      [slide [[bits u64]] [lsr] [pack shift]]
+      [isolate [[count u64]] [and] [bits [u64 '511']]]
+    ] [done ret [count]]]
+  ]]
+  [fn rank [ptr ptr u64 u64 u64 bool] [u16 u64] rank_contract [
+    [entry [[p ptr] [q ptr] [n u64] [cap u64] [pos u64] [ones bool]] [
+      [bounds [[rc u16] [w u64] [blocks u64]] [call shape] [n cap]]
+      [valid [[ok bool]] [eq] [rc [u16 '0']]]
+      [inside [[inside bool]] [le] [pos n]]
+      [status [[status u16]] [select] [ok [u16 '1'] rc]]
+      [accept [[valid bool]] [and] [ok inside]]
+    ] [check if valid [start [p q n blocks pos ones]] [bad [status]]]]
+    [bad [[rc u16]] [] [reject ret [rc [u64 '0']]]]
+    [start [[p ptr] [q ptr] [n u64] [blocks u64] [pos u64] [ones bool]] [
+      [end [[end bool]] [eq] [pos n]]
+    ] [choose if end [total [q n blocks ones]] [group [p q pos ones]]]]
+    [total [[q ptr] [n u64] [blocks u64] [ones bool]] [
+      [sentinel [[value u64]] [call prefix] [q blocks n ones]]
+    ] [at_end ret [[u16 '0'] value]]]
+    [group [[p ptr] [q ptr] [pos u64] [ones bool]] [
+      [superblock [[s u64]] [div] [pos [u64 '512']]]
+      [pair [[i u64]] [mul] [s [u64 '2']]]
+      [global [[base u64]] [call read] [q i]]
+      [word_index [[word u64]] [div] [pos [u64 '64']]]
+      [within [[j u64]] [rem] [word [u64 '8']]]
+      [relative [[rel u64]] [call local] [q i j]]
+      [whole [[acc u64]] [add] [base rel]]
+      [width [[r u64]] [rem] [pos [u64 '64']]]
+      [aligned [[aligned bool]] [eq] [r [u64 '0']]]
+    ] [fragment if aligned [finish [pos ones acc]] [part [p pos ones word r acc]]]]
+    [part [[p ptr] [pos u64] [ones bool] [word u64] [r u64] [acc u64]] [
+      [fetch [[x u64]] [call read] [p word]]
+      [trim [[bits u64]] [call low] [x r]]
+      [weight [[k u64]] [call population] [bits]]
+      [include [[count u64]] [add] [acc k]]
+    ] [join go [finish [pos ones count]]]]
+    [finish [[pos u64] [ones bool] [count u64]] [
+      [zeros [[zeros u64]] [sub] [pos count]]
+      [symbol [[answer u64]] [select] [ones count zeros]]
+    ] [done ret [[u16 '0'] answer]]]
+  ]]
+  [fn within [u64 u64] [u64] within_contract [
+    [entry [[bits u64] [k u64]] [] [begin go [loop [bits k]]]]
+    [loop [[bits u64] [k u64]] [
+      [previous [[prev u64]] [sub] [bits [u64 '1']]]
+      [first [[first bool]] [eq] [k [u64 '0']]]
+    ] [choose if first [found [bits prev]] [skip [bits prev k]]]]
+    [skip [[bits u64] [prev u64] [k u64]] [
+      [clear [[x u64]] [and] [bits prev]]
+      [decrement [[next u64]] [sub] [k [u64 '1']]]
+    ] [again go [loop [x next]]]]
+    [found [[bits u64] [prev u64]] [
+      [invert [[inverse u64]] [inv] [bits]]
+      [below [[mask u64]] [and] [prev inverse]]
+      [position [[index u64]] [call population] [mask]]
+    ] [done ret [index]]]
+  ]]
+  [fn locate [ptr u64 u64 bool] [u64 u64] locate_contract [
+    [entry [[q ptr] [blocks u64] [k u64] [ones bool]] []
+      [begin go [loop [q k ones [u64 '0'] blocks [u64 '0']]]]]
+    [loop [[q ptr] [k u64] [ones bool] [lo u64] [hi u64] [before u64]] [
+      [span [[span u64]] [sub] [hi lo]]
+      [adjacent [[last bool]] [eq] [span [u64 '1']]]
+    ] [choose if last [finish [lo k before]] [probe [q k ones lo hi before span]]]]
+    [probe [[q ptr] [k u64] [ones bool] [lo u64] [hi u64] [before u64] [span u64]] [
+      [half [[half u64]] [div] [span [u64 '2']]]
+      [middle [[mid u64]] [add] [lo half]]
+      [covered [[end u64]] [mul] [mid [u64 '512']]]
+      [count [[value u64]] [call prefix] [q mid end ones]]
+      [skip [[right bool]] [le] [value k]]
+    ] [side if right [loop [q k ones mid hi value]] [loop [q k ones lo mid before]]]]
+    [finish [[lo u64] [k u64] [before u64]] [
+      [base [[i u64]] [mul] [lo [u64 '8']]]
+      [relative [[offset u64]] [sub] [k before]]
+    ] [done ret [i offset]]]
+  ]]
+  [fn select_bit [ptr ptr u64 u64 u64 bool] [u16 u64] select_bit_contract [
+    [entry [[p ptr] [q ptr] [n u64] [cap u64] [k u64] [ones bool]] [
+      [bounds [[rc u16] [w u64] [blocks u64]] [call shape] [n cap]]
+      [valid [[ok bool]] [eq] [rc [u16 '0']]]
+      [possible [[inside bool]] [lt] [k n]]
+      [status [[status u16]] [select] [ok [u16 '1'] rc]]
+      [accept [[valid bool]] [and] [ok inside]]
+    ] [check if valid [total [p q n blocks k ones]] [bad [status]]]]
+    [bad [[rc u16]] [] [reject ret [rc [u64 '0']]]]
+    [total [[p ptr] [q ptr] [n u64] [blocks u64] [k u64] [ones bool]] [
+      [sentinel [[count u64]] [call prefix] [q blocks n ones]]
+      [exists [[found bool]] [lt] [k count]]
+    ] [present if found [search [p q n blocks k ones]] [bad [[u16 '1']]]]]
+    [search [[p ptr] [q ptr] [n u64] [blocks u64] [k u64] [ones bool]] [
+      [find [[start u64] [offset u64]] [call locate] [q blocks k ones]]
+    ] [begin go [scan [p n start offset ones]]]]
+    [scan [[p ptr] [n u64] [i u64] [k u64] [ones bool]] [
+      [load_bits [[bits u64]] [call word] [p n i ones]]
+      [weight [[weight u64]] [call population] [bits]]
+      [here [[here bool]] [lt] [k weight]]
+    ] [choose if here [hit [i bits k]] [advance [p n i k ones weight]]]]
+    [advance [[p ptr] [n u64] [i u64] [k u64] [ones bool] [weight u64]] [
+      [skip [[left u64]] [sub] [k weight]]
+      [increment [[next u64]] [add] [i [u64 '1']]]
+    ] [again go [scan [p n next left ones]]]]
+    [hit [[i u64] [bits u64] [k u64]] [
+      [origin [[base u64]] [mul] [i [u64 '64']]]
+      [bit [[offset u64]] [call within] [bits k]]
+      [position [[pos u64]] [add] [base offset]]
+    ] [done ret [[u16 '0'] pos]]]
+  ]]
+  [fn rank1 [ptr ptr u64 u64 u64] [u16 u64] rank1_contract [
+    [entry [[p ptr] [q ptr] [n u64] [cap u64] [pos u64]] [
+      [query [[rc u16] [value u64]] [call rank] [p q n cap pos [bool +]]]
+    ] [done ret [rc value]]]
+  ]]
+  [fn rank0 [ptr ptr u64 u64 u64] [u16 u64] rank0_contract [
+    [entry [[p ptr] [q ptr] [n u64] [cap u64] [pos u64]] [
+      [query [[rc u16] [value u64]] [call rank] [p q n cap pos [bool -]]]
+    ] [done ret [rc value]]]
+  ]]
+  [fn select1 [ptr ptr u64 u64 u64] [u16 u64] select1_contract [
+    [entry [[p ptr] [q ptr] [n u64] [cap u64] [k u64]] [
+      [query [[rc u16] [value u64]] [call select_bit] [p q n cap k [bool +]]]
+    ] [done ret [rc value]]]
+  ]]
+  [fn select0 [ptr ptr u64 u64 u64] [u16 u64] select0_contract [
+    [entry [[p ptr] [q ptr] [n u64] [cap u64] [k u64]] [
+      [query [[rc u16] [value u64]] [call select_bit] [p q n cap k [bool -]]]
+    ] [done ret [rc value]]]
+  ]]
+])
