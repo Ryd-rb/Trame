@@ -53,6 +53,7 @@ fn main() {
     install!(trame_bplus_checks, "bplus");
     install!(trame_red_black_checks, "red_black");
     install!(trame_indexed_heap_checks, "indexed_heap");
+    install!(trame_patricia_checks, "patricia");
     for (name, src) in [
         ("numbers", trame_numbers_checks::SCALAR),
         ("bits", trame_numbers_checks::BITS),
