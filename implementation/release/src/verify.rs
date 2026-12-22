@@ -11,6 +11,7 @@ use trame_wire::{
 };
 
 pub struct Engines<'a> {
+    pub roots: &'a crate::ReviewRoots<'a>,
     pub inventory: &'a Installed,
     pub adversary: &'a Installed,
     pub scratch: &'a Path,
@@ -122,7 +123,8 @@ pub fn recompute(
     r.bind_subjects(&objective, &contract, &review, c.get("history")?, &chain)?;
     r.bind_model(c.binding("model")?, [ledgers::CIRCUIT, ledgers::FAULTS])?;
     v.bind_request(&request, &installed.checker)?;
-    audit::verify(&c, tools.jobs)?;
+    let plan = audit::verify(&c, tools.jobs)?;
+    crate::context::replay(&c, destination, epoch, tools, plan)?;
     let generation: schema::Generation = closed(c.get("generation-log")?)?;
     let audit_get = |name: &str| -> Result<&[u8]> {
         let slot = generation

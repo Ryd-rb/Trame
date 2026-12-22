@@ -124,7 +124,14 @@ pub fn issue(b: Build<'_>) -> Result<Proposal> {
     for stage in &ledgers::NAMES[1..4] {
         add(&mut map, stage, a.source())?;
     }
-    let g = audit::collect(run, e.jobs, chosen.attempt, &mut map, source)?;
+    let g = audit::collect(
+        run,
+        e.jobs,
+        chosen.attempt,
+        &mut map,
+        source,
+        frozen.governing_contract(),
+    )?;
     let generation = record(&mut map, "generation-log", &g)?;
     let challenge = trame_challenge_port::challenge(e.adversary, agreement, &a)?;
     let receipt = add(&mut map, "challenger-reply", challenge.raw())?;

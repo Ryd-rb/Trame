@@ -50,6 +50,7 @@ fn ledger(
     ] {
         get(slot)?;
     }
+    policy.model.verify(&get("model")?)?;
     let chosen: Artifact = closed(&get("job.builder.selection")?)?;
     let mut attempts = 0u32;
     let mut ids = BTreeSet::new();
@@ -194,6 +195,7 @@ pub(crate) fn collect(
     selected: u32,
     objects: &mut Objects,
     source: Artifact,
+    prior: Option<&Artifact>,
 ) -> Result<Generation> {
     let mut rows = vec![];
     let mut seen = BTreeSet::new();
@@ -213,6 +215,9 @@ pub(crate) fn collect(
         "policy changed",
     )?;
     let plan = ledger(run.id(), policy, selected, &mut capture)?;
+    if let Some(a) = prior {
+        a.verify(&capture("job.prior-contract")?)?;
+    }
     // Clarification records are signed, separate context objects. They cannot
     // authorize dropping an earlier clause or serving a different revision.
     let h = trame_wire::parse_history_refs(&read(run, "history")?)?;
@@ -258,7 +263,7 @@ pub(crate) fn verify(c: &trame_package::Closure, approved: &Policy) -> Result<Pl
         map.get("job.policy") == Some(&expected.as_slice()) && approved.policy == g.policy,
         "unapproved job policy",
     )?;
-    let mut consumed = BTreeSet::from(["job.policy".to_string()]);
+    let mut consumed = BTreeSet::from(["job.policy".to_string(), "job.prior-contract".to_string()]);
     let plan = ledger(&g.run, approved, g.selected, |name| {
         consumed.insert(name.to_string());
         Ok(map

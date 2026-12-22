@@ -10,8 +10,8 @@ use trame_jobs::{
     self as jobs, Budget, Job, ModelAdapter, Parsed, Policy, Receipt, Role, SealedContext,
     Supervisor,
 };
-use trame_release::{Build, Engines, issue, plan_bytes, seal};
-use trame_synthesis::search::{Plan, Search, Step};
+use trame_release::{Build, Engines, plan_bytes, seal};
+use trame_synthesis::search::{Plan, Search};
 use trame_wire::Tools;
 
 struct Synthetic;
@@ -106,26 +106,68 @@ fn private_closure_requires_external_publication_authority() {
     let (tools, jobs) = install(&f);
     f.ordinary();
     let agreement = f.decide().unwrap();
-    let search = Search::open(&f.run, &agreement, jobs.clone(), Plan::autonomous(false)).unwrap();
-    let Step::Ready(ready) = search.step(&f.broker, &mut Synthetic, None, None).unwrap() else {
-        panic!()
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+    let intake = Ed25519KeyPair::from_seed_unchecked(&[12; 32]).unwrap();
+    let registry = f.broker.resume("registry").unwrap();
+    let id = anchor("id", f.frozen.current().id.as_bytes()).sha256;
+    let snapshot = registry
+        .snapshot(&[registry.binding(&format!("objective.{id}")).unwrap()])
+        .unwrap();
+    let roots = trame_release::ReviewRoots {
+        intake_actor: "synthetic-human",
+        intake_key: intake.public_key().as_ref().try_into().unwrap(),
+        registry: &snapshot,
+        meaning: &f.authority,
     };
-    let proof = challenge(&adversary, &agreement, ready.candidate()).unwrap();
-    let selected = ready.select().unwrap();
     let engines = Engines {
+        roots: &roots,
         inventory: &checker,
         adversary: &adversary,
         scratch: f.dir.path(),
         tools: &tools,
         jobs: &jobs,
     };
-    let p = issue(Build {
-        run: &f.run,
-        agreement: &agreement,
-        frozen: &f.frozen,
-        engines: &engines,
-    })
-    .unwrap();
+    use trame_package::invocation::Selection;
+    use trame_release::commands::{Input, Request};
+    let invocation = Invocation::Build {
+        objective: "objective.trc".into(),
+        source: None,
+        selection: Selection::Um16,
+        out: "candidate".into(),
+    };
+    let request = || Request {
+        objective: Input {
+            path: std::path::Path::new("objective.trc"),
+            data: f.frozen.raw(),
+        },
+        source: None,
+        destination: std::path::Path::new("candidate"),
+        context: Build {
+            run: &f.run,
+            agreement: &agreement,
+            frozen: &f.frozen,
+            engines: &engines,
+        },
+        plan: Plan::autonomous(false),
+    };
+    let mut other = invocation.clone();
+    if let Invocation::Build { source, .. } = &mut other {
+        *source = Some("unapproved.trame".into())
+    }
+    assert!(
+        request()
+            .propose(&other, &f.broker, &mut Synthetic, None)
+            .is_err()
+    );
+    assert!(f.run.binding("attempt.jobs.1").is_err());
+    let p = request()
+        .propose(&invocation, &f.broker, &mut Synthetic, None)
+        .unwrap();
+    let (selected, _) = Search::open(&f.run, &agreement, jobs.clone(), Plan::autonomous(false))
+        .unwrap()
+        .replay()
+        .unwrap();
+    let proof = challenge(&adversary, &agreement, &selected).unwrap();
     assert_eq!(p.private_binary(), selected.binary());
     assert_eq!(p.run(), f.run.id());
     assert_eq!(p.mode(), trame_package::Mode::Ordinary);
@@ -209,13 +251,60 @@ fn private_closure_requires_external_publication_authority() {
     broken[5] ^= 1;
     std::fs::write(&path, broken).unwrap();
     assert!(trame_package::Closure::from_directory(&dir, &trame_release::schema::Um16).is_err());
+    use trame_package::{
+        invocation::Invocation,
+        result::{Command as Kind, Outcome, Value},
+    };
+    use trame_release::commands::Reader;
+    let reader = Reader {
+        label: &dir,
+        package: &offline,
+        engines: &engines,
+        gate: &auth,
+    };
+    let op = Invocation::Replay {
+        package: dir.clone(),
+    };
+    let result = reader.execute(&op).unwrap();
     assert_eq!(
-        auth.replay(&offline, &engines).unwrap(),
-        checked.subject().verdict
+        result.value(),
+        Some(&Value::Artifact(checked.subject().verdict.clone()))
     );
-    let result = auth.run(&offline, &engines, 65535).unwrap();
-    assert_eq!(result.result, [65535, 0, 65535]);
-    assert!(result.ticks > 0 && result.ticks <= 16);
+    let (rc, raw) = trame_release::client::serve(
+        vec!["run".into(), dir.clone().into_os_string(), "65535".into()],
+        b"!1 (format trame.invoke/1 nonce run-2)",
+        |op| reader.execute(op),
+    )
+    .unwrap();
+    assert_eq!(rc, 0);
+    let response = trame_wire::parse_attachment(&raw).unwrap();
+    assert_eq!(response["nonce"].as_str(), Some("run-2"));
+    let result = Outcome::parse(
+        Kind::Run,
+        &trame_wire::compact::to_vec(&response["outcome"]).unwrap(),
+    )
+    .unwrap();
+    let Some(Value::Observation(actual)) = result.value() else {
+        panic!("missing observation")
+    };
+    assert_eq!(actual.result, [65535, 0, 65535]);
+    assert!(actual.ticks > 0 && actual.ticks <= 16);
+    let (explained, report) = reader
+        .explain(&Invocation::Explain {
+            run: f.run.id().into(),
+        })
+        .unwrap();
+    assert_eq!(
+        explained.value(),
+        Some(&Value::Artifact(anchor("report", &report)))
+    );
+    assert!(
+        reader
+            .explain(&Invocation::Explain {
+                run: "unrelated".into()
+            })
+            .is_err()
+    );
     assert!(
         f.broker
             .reserve(

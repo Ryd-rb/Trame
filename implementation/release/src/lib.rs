@@ -1,11 +1,15 @@
 //! M1 admission, execution and replay on the protected host.
 #![forbid(unsafe_code)]
+pub mod client;
+pub mod commands;
 pub mod ledgers;
 pub mod publication;
 pub mod schema;
 
 mod assemble;
 mod audit;
+mod context;
+pub use context::ReviewRoots;
 mod probes;
 mod verify;
 pub use assemble::{Build, Proposal, issue, plan_bytes, seal};
