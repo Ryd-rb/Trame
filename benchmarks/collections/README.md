@@ -1,8 +1,16 @@
 # Trame and Rust collection performance
 
-[Current measurements](results/avl/README.md) · [Raw nanoseconds](results/avl/samples.trc) · [Source-machine comparisons](../../bootstrap/native/tests/libraries.rs) · [Measurement decision](../../progress/0005-library-measurement.md)
+[Current measurements](results/structured/README.md) · [Raw nanoseconds](results/structured/samples.trc) · [Source-machine comparisons](../../bootstrap/native/tests/libraries.rs) · [Measurement decision](../../progress/0005-library-measurement.md)
 
 The [20-structure run](results/avl/README.md) compares 58 workloads by size and Rust counterpart, with 1,160 alternating pairs. Rust had the lower median paired time in every row. Each new collection needs real paired workloads before the inventory test will pass. The [first run](results/initial/README.md) compared 16 named structures and interfaces at two sizes. Three structures have two Rust baselines each. Rust had the lower median paired time in all 38 rows. A slow result is retained in exactly the same way as a fast one.
+
+## Direct branches and loops
+
+The [structured run](results/structured/README.md) measured commit `385ea6b3bb9c7b4ff11939595d0c6003ec48a6cf` on 2026-12-22 from 07:47:03 to 07:47:26 UTC. The [raw record](results/structured/samples.trc) has SHA-256 `a648eaf008bd70c738432d75644ef95fa20eb087914f6e4281e14fded4d7b22d`. All 58 rows passed replay with the original executable.
+
+The [native counters and assembly](results/avl/profile.md) motivated replacing a block dispatcher with structured control flow. The installed set contains 246 functions, including 152 multi-block functions. All of these graphs fit the structured lowering. Larger or irreducible graphs retain the dispatcher. The branch and memory traces on the source cross-checks, including compiler workloads, still matched.
+
+Relative to the [AVL baseline](results/avl/README.md), 56 of 58 Trame medians fell. The geometric mean of the earlier times divided by the new times was 1.62. Both sparse-table build medians rose, by about 1% at 32 and 5% at 512. Logical ticks per round matched for every row and all 37 equal-batch pairs had the same consumed result digest. Rust still had a lower median paired time in every row.
 
 ## What ran
 
