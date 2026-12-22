@@ -121,13 +121,15 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         $target = $path
         if ($name -eq $review) {
             $reviewExtras = @()
+            $probes = @()
             $extraReviewFiles = @{
+                'review-wire-110-sol-cw-review' = @('review-equivalence.mjs','review-equivalence.py','implementation/wire/tests/review_extra.rs')
                 'review-checker-core-108-sol-cc-review' = @('review-harness/Cargo.lock','review-harness/Cargo.toml','review-harness/src/lib.rs','review-identity.mjs','review-vectors.mjs')
             }
             if ($extraReviewFiles.ContainsKey($name)) {
                 $archive = "progress/reviews/$id-$($record.submission)-probes"
                 $probes = $extraReviewFiles[$name]
-                $reviewExtras = @($probes | ForEach-Object { $_.Split('/')[0] } | Sort-Object -Unique)
+                $reviewExtras = @($probes | ForEach-Object { $_.Split('/')[0] } | Where-Object { $_ -cne 'implementation' } | Sort-Object -Unique)
                 foreach ($probe in $probes) {
                     $stored = "$archive/$probe"
                     git cat-file -e "${origin}:$stored"
@@ -153,6 +155,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 Assert-TrameDirectory $partPath
                 foreach ($file in (Get-ChildItem -File -Force -LiteralPath $partPath -Recurse)) {
                     $rel = [IO.Path]::GetRelativePath($path,$file.FullName)
+                    if ($rel.Replace('\','/') -cin $probes) { continue }
                     $source = Join-Path $root $rel
                     if (-not (Test-Path -LiteralPath $source -PathType Leaf) -or
                         (Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
