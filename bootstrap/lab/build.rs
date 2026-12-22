@@ -13,6 +13,7 @@ mod metadata {
 }
 
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(trame_installed_frontend)");
     metadata::record();
     let dir = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap());
     assert_eq!(dir.file_name().unwrap(), "lab");

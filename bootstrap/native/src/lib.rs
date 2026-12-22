@@ -312,6 +312,7 @@ fn bits<const N: usize>(bytes: [u8; N]) -> u128 {
 
 include!(concat!(env!("OUT_DIR"), "/installed.rs"));
 
+#[cfg(trame_installed_frontend)]
 /// Grammatical result only. Zero reports the number of serialized values.
 /// Code 15 reports the required scratch capacity in u64 words. Other codes
 /// report source failures. An exhausted machine supplies no parse decision.
@@ -322,6 +323,7 @@ pub struct RecordScan {
     pub ticks: u64,
     pub trace: Vec<Site>,
 }
+#[cfg(trame_installed_frontend)]
 /// Only expose the checked entry. Disjoint loans keep decoded-key offsets
 /// tied to immutable bytes across both passes, including on hash collisions.
 pub fn scan_record<const TRACE: bool>(
