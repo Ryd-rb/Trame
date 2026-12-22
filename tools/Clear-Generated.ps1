@@ -39,6 +39,8 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'module-02' = @('progress/provisional/wasm/module-02', 'checkpoint-0001.json')
+    'decode-02' = @('progress/provisional/wasm-check/decode-02', 'checkpoint-0001.json')
     'profile' = @('implementation/profile', 'evidence.json')
     'checker-data' = @('implementation/checker-data', 'evidence.json')
     'data' = @('implementation/data', 'evidence.json')
@@ -251,6 +253,31 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 Assert-TrameChildren $fixture.FullName @('test.db')
                 if (-not (Test-Path -LiteralPath (Join-Path $fixture.FullName 'test.db') -PathType Leaf)) {
                     throw "Missing test database $($fixture.FullName)"
+                }
+            }
+        }
+        if ($id -ceq 'decode-02') {
+            $streams = @('source-stream','preopt-stream','postopt-stream','target-stream','binary-stream')
+            $extraOutputs = @('feature-controls','current-numeric-replay.trc')
+            Assert-TrameScratchSet (Join-Path $target 'feature-controls') @('clean.wasm','export.wasm','import.wasm','memory.wasm','start.wasm')
+            $replay = 'current-numeric-replay.trc'
+            $retained = "$sourceDir/work/$replay"
+            git cat-file -e "${origin}:$retained"
+            if ($LASTEXITCODE -ne 0 -or (Get-FileHash -LiteralPath $retained).Hash -cne
+                (Get-FileHash -LiteralPath (Join-Path $target $replay)).Hash) { throw 'Retain independent replay report' }
+            foreach ($case in (Get-ChildItem -LiteralPath $target -Directory -Force -Filter 'process-*')) {
+                if ($case.Name -cnotmatch '^process-[0-9]{19}$') { throw 'Unknown checker exercise' }
+                $extraOutputs += $case.Name
+                $pathNames = @('contract','cuts','module','source','bound-map','bound-module','bound-source','bound-target')
+                $subdirs = @('bound-out')
+                Assert-TrameScratchSet (Join-Path $case.FullName 'bound-out') $streams
+                if (Test-Path -LiteralPath (Join-Path $case.FullName 'out')) {
+                    $subdirs += 'out'
+                    Assert-TrameScratchSet (Join-Path $case.FullName 'out') ($streams + 'replay.trc')
+                }
+                Assert-TrameChildren $case.FullName ($pathNames + $subdirs)
+                foreach ($leafName in $pathNames) {
+                    if (-not (Test-Path -LiteralPath (Join-Path $case.FullName $leafName) -PathType Leaf)) { throw 'Incomplete W1 exercise' }
                 }
             }
         }
