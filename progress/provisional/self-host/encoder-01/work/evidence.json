@@ -4,7 +4,7 @@
   "attempt": "encoder-01",
   "base": "6353660",
   "status": "provisional-development",
-  "summary": "Genuine compact UM-S compiler over raw UM16 text with five linked scanner routines. Host owns bounded bootstrap execution and file I/O only.",
+  "summary": "Genuine compact UM-S compiler over raw UM16 text with five linked scanner routines. Host owns bounded bootstrap execution and file I/O only. The frontend now links structural layout, lexer and decoded-key operations independently of the UM16 encoder.",
   "checks": [
     {
       "command": "cargo fmt --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml -- --check",
@@ -29,6 +29,10 @@
     {
       "command": "cargo test --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml --locked --offline --target-dir .trame-build/lex-01 --test lex",
       "result": "Six lexical controls passed in debug and again with --release. Targeted Clippy with -D warnings and rustfmt --check passed."
+    },
+    {
+      "command": "cargo test --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml --target-dir .trame-build/encoder-01 --locked --offline",
+      "result": "17 passed debug and again in release. Nine lexer and layout checks include the 128-level limit. Four CompactDecode tests cover guarded spans including escaped key equivalence, empty content and non-normalization. Formatting and strict all-target lint passed."
     }
   ],
   "cases": {
@@ -37,7 +41,8 @@
   },
   "failures": [
     "First mismatch on jmp 65535. Both producers rejected but the initial UM-S version reported graph validation instead of a schema-invalid destination. Added explicit PC field checks and separate boundary regressions.",
-    "Initial CompactLex duplicate step labels rejected by UM-S validation. Assigned unique sites and reran all lexical controls."
+    "Initial CompactLex duplicate step labels rejected by UM-S validation. Assigned unique sites and reran all lexical controls.",
+    "A generic !1 record is valid compact data but is not a UM-S source. Scoped the differential test to !s1. Bare and numeral bad suffixes fail in the lexer before structural separator diagnostics. Tests now assert the actual failing phase and offset. Removed a redundant unit expression rejected by Clippy."
   ],
   "limitations": [
     "Provisional typed evaluator, test ABI registry, interpreter budget and local I/O. No authenticated external registry or installed release.",

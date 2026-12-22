@@ -1,0 +1,92 @@
+!s1 (name CompactLayout entry layout decls [
+  [import byte_at procedure byte_at_contract]
+  [import next_token procedure next_token_contract]
+  [fn layout [ptr u64] [u8 u64] layout_contract [
+    [entry [[p ptr] [n u64]] [
+      [a0 [[small bool]] [le] [n [u64 '4194304']]]
+      [a1 [[enough bool]] [le] [[u64 '4'] n]]
+      [a2 [[within bool]] [and] [small enough]]
+    ] [a3 if within [header [p n]] [fail [[u8 '8'] [u64 '0']]]]]
+    [header [[p ptr] [n u64]] [
+      [a4 [[c0 u16]] [call byte_at] [p n [u64 '0']]]
+      [a5 [[h0 bool]] [eq] [c0 [u16 '33']]]
+      [a6 [[c1 u16]] [call byte_at] [p n [u64 '1']]]
+      [a7 [[h1 bool]] [eq] [c1 [u16 '115']]]
+      [a8 [[c2 u16]] [call byte_at] [p n [u64 '2']]]
+      [a9 [[h2 bool]] [eq] [c2 [u16 '49']]]
+      [a10 [[c3 u16]] [call byte_at] [p n [u64 '3']]]
+      [a11 [[h3 bool]] [eq] [c3 [u16 '32']]]
+      [a12 [[a bool]] [and] [h0 h1]]
+      [a13 [[b bool]] [and] [h2 h3]]
+      [a14 [[match bool]] [and] [a b]]
+    ] [a15 if match [root [p n]] [fail [[u8 '8'] [u64 '0']]]]]
+    [root [[p ptr] [n u64]] [
+      [a16 [[status u8] [kind u8] [at u64] [end u64]] [call next_token] [p n [u64 '4']]]
+      [a17 [[token bool]] [eq] [status [u8 '0']]]
+      [a18 [[map bool]] [eq] [kind [u8 '3']]]
+      [a19 [[accept bool]] [and] [token map]]
+    ] [a20 if accept [next [p n end [u128 '1'] [u8 '1'] [u8 '0'] [u64 '1']]] [fail [[u8 '9'] at]]]]
+    [next [[p ptr] [n u64] [i u64] [stack u128] [depth u8] [phase u8] [count u64]] [
+      [a21 [[status u8] [kind u8] [at u64] [end u64]] [call next_token] [p n i]]
+      [a22 [[found bool]] [eq] [status [u8 '0']]]
+    ] [a23 if found [classify [p n i stack depth phase count kind at end]] [fault [status end]]]]
+    [fault [[status u8] [end u64]] [
+      [a24 [[out bool]] [eq] [status [u8 '1']]]
+      [a25 [[code u8]] [select] [out [u8 '10'] status]]
+    ] [a26 ret [code end]]]
+    [classify [[p ptr] [n u64] [i u64] [stack u128] [depth u8] [phase u8] [count u64] [kind u8] [at u64] [end u64]] [
+      [a27 [[right bool]] [eq] [kind [u8 '2']]]
+      [a28 [[paren bool]] [eq] [kind [u8 '4']]]
+      [a29 [[closing bool]] [or] [right paren]]
+      [a30 [[top u128]] [and] [stack [u128 '1']]]
+      [a31 [[map bool]] [eq] [top [u128 '1']]]
+      [a32 [[pending bool]] [eq] [phase [u8 '1']]]
+    ] [a33 if closing [close [p n i stack depth phase count at end map paren pending]] [space [p n i stack depth phase count kind at end map pending]]]]
+    [close [[p ptr] [n u64] [i u64] [stack u128] [depth u8] [phase u8] [count u64] [at u64] [end u64] [map bool] [paren bool] [pending bool]] [
+      [a34 [[equal bool]] [eq] [map paren]]
+      [a35 [[complete bool]] [inv] [pending]]
+      [a36 [[allowed bool]] [and] [equal complete]]
+    ] [a37 if allowed [pop [p n i stack depth phase count end]] [fail [[u8 '10'] at]]]]
+    [pop [[p ptr] [n u64] [i u64] [stack u128] [depth u8] [phase u8] [count u64] [end u64]] [
+      [a38 [[outer bool]] [eq] [depth [u8 '1']]]
+      [a39 [[parent u128]] [lsr] [stack [u8 '1']]]
+      [a40 [[d u8]] [sub] [depth [u8 '1']]]
+    ] [a41 if outer [finish [p n end count]] [next [p n end parent d [u8 '2'] count]]]]
+    [space [[p ptr] [n u64] [i u64] [stack u128] [depth u8] [phase u8] [count u64] [kind u8] [at u64] [end u64] [map bool] [pending bool]] [
+      [a42 [[first bool]] [eq] [phase [u8 '0']]]
+      [a43 [[gap bool]] [lt] [i at]]
+      [a44 [[legal bool]] [or] [first gap]]
+      [a45 [[expecting bool]] [inv] [pending]]
+      [a46 [[key bool]] [and] [map expecting]]
+    ] [a47 if legal [route [p n i stack depth phase count kind at end key]] [fail [[u8 '11'] at]]]]
+    [route [[p ptr] [n u64] [i u64] [stack u128] [depth u8] [phase u8] [count u64] [kind u8] [at u64] [end u64] [key bool]] [
+    ] [a48 if key [key [p n i stack depth phase count kind at end]] [value [p n i stack depth phase count kind at end]]]]
+    [key [[p ptr] [n u64] [i u64] [stack u128] [depth u8] [phase u8] [count u64] [kind u8] [at u64] [end u64]] [
+      [a49 [[bare bool]] [eq] [kind [u8 '5']]]
+      [a50 [[quoted bool]] [eq] [kind [u8 '6']]]
+      [a51 [[string bool]] [or] [bare quoted]]
+    ] [a52 if string [next [p n end stack depth [u8 '1'] count]] [fail [[u8 '12'] at]]]]
+    [value [[p ptr] [n u64] [i u64] [stack u128] [depth u8] [phase u8] [count u64] [kind u8] [at u64] [end u64]] [
+      [a53 [[open bool]] [le] [kind [u8 '3']]]
+      [a54 [[more u64]] [add] [count [u64 '1']]]
+    ] [a55 if open [push [p n stack depth more kind at end]] [next [p n end stack depth [u8 '2'] more]]]]
+    [push [[p ptr] [n u64] [stack u128] [depth u8] [count u64] [kind u8] [at u64] [end u64]] [
+      [a56 [[room bool]] [lt] [depth [u8 '128']]]
+    ] [a57 if room [shift [p n stack depth count kind end]] [fail [[u8 '13'] at]]]]
+    [shift [[p ptr] [n u64] [stack u128] [depth u8] [count u64] [kind u8] [end u64]] [
+      [a58 [[map bool]] [eq] [kind [u8 '3']]]
+      [a59 [[bit u128]] [select] [map [u128 '1'] [u128 '0']]]
+      [a60 [[raised u128]] [shl] [stack [u8 '1']]]
+      [a61 [[new u128]] [or] [raised bit]]
+      [a62 [[d u8]] [add] [depth [u8 '1']]]
+    ] [a63 go [next [p n end new d [u8 '0'] count]]]]
+    [finish [[p ptr] [n u64] [end u64] [count u64]] [
+      [a64 [[status u8] [kind u8] [at u64] [pos u64]] [call next_token] [p n end]]
+      [a65 [[eof bool]] [eq] [status [u8 '1']]]
+    ] [a66 if eof [ok [count]] [fail [[u8 '14'] at]]]]
+    [ok [[count u64]] [
+    ] [a67 ret [[u8 '0'] count]]]
+    [fail [[code u8] [at u64]] [
+    ] [a68 ret [code at]]]
+  ]]
+])

@@ -1,0 +1,133 @@
+!s1 (name CompactDecode entry key_scalar decls [
+  [import byte_at procedure byte_at_contract]
+  [fn key_scalar [ptr u64 u64] [u32 u64] key_scalar_contract [
+    [start [[p ptr] [end u64] [i u64]] [
+      [read [[byte u16]] [call byte_at] [p end i]]
+      [widen [[code u32]] [cast u32] [byte]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [ascii [[plain bool]] [lt] [byte [u16 '128']]]
+    ] [classify if plain [ascii [p end j code]] [utf8 [p end j byte]]]]
+    [ascii [[p ptr] [end u64] [j u64] [code u32]] [
+      [slash [[escaped bool]] [eq] [code [u32 '92']]]
+    ] [choose if escaped [escape [p end j]] [done [code j]]]]
+    [escape [[p ptr] [end u64] [j u64]] [
+      [decode [[code u32] [next u64]] [call decode_escape] [p end j]]
+    ] [escaped ret [code next]]]
+    [utf8 [[p ptr] [end u64] [j u64] [byte u16]] [
+      [two [[small bool]] [lt] [byte [u16 '224']]]
+    ] [width if small [begin [p end j byte [u16 '31'] [u8 '1']]] [wide [p end j byte]]]]
+    [wide [[p ptr] [end u64] [j u64] [byte u16]] [
+      [three [[medium bool]] [lt] [byte [u16 '240']]]
+    ] [width_wide if medium [begin [p end j byte [u16 '15'] [u8 '2']]] [begin [p end j byte [u16 '7'] [u8 '3']]]]]
+    [begin [[p ptr] [end u64] [j u64] [byte u16] [mask u16] [left u8]] [
+      [mask_lead [[bits u16]] [and] [byte mask]]
+      [extend_lead [[code u32]] [cast u32] [bits]]
+      [decode_tail [[value u32] [next u64]] [call decode_utf8] [p end j code left]]
+    ] [unicode ret [value next]]]
+    [done [[code u32] [j u64]] [] [literal ret [code j]]]
+  ]]
+  [fn decode_utf8 [ptr u64 u64 u32 u8] [u32 u64] decode_utf8_contract [
+    [scan [[p ptr] [end u64] [i u64] [code u32] [left u8]] [
+      [read [[byte u16]] [call byte_at] [p end i]]
+      [mask [[bits u16]] [and] [byte [u16 '63']]]
+      [extend [[low u32]] [cast u32] [bits]]
+      [shift [[high u32]] [mul] [code [u32 '64']]]
+      [append [[value u32]] [add] [high low]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [remaining [[count u8]] [sub] [left [u8 '1']]]
+      [finished [[done bool]] [eq] [count [u8 '0']]]
+    ] [continue if done [stop [value j]] [scan [p end j value count]]]]
+    [stop [[code u32] [j u64]] [] [result ret [code j]]]
+  ]]
+  [fn decode_escape [ptr u64 u64] [u32 u64] decode_escape_contract [
+    [start [[p ptr] [end u64] [i u64]] [
+      [read [[byte u16]] [call byte_at] [p end i]]
+      [unicode [[scalar bool]] [eq] [byte [u16 '117']]]
+    ] [kind if scalar [unicode [p end i]] [simple [i byte]]]]
+    [unicode [[p ptr] [end u64] [i u64]] [
+      [skip_brace [[j u64]] [add] [i [u64 '2']]]
+      [decode [[code u32] [next u64]] [call decode_hex_scalar] [p end j]]
+    ] [scalar_result ret [code next]]]
+    [simple [[i u64] [byte u16]] [
+      [extend [[literal u32]] [cast u32] [byte]]
+      [lf [[line bool]] [eq] [byte [u16 '110']]]
+      [tab [[horizontal bool]] [eq] [byte [u16 '116']]]
+      [cr [[return bool]] [eq] [byte [u16 '114']]]
+      [line_value [[a u32]] [select] [line [u32 '10'] literal]]
+      [tab_value [[b u32]] [select] [horizontal [u32 '9'] a]]
+      [return_value [[code u32]] [select] [return [u32 '13'] b]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [simple_result ret [code j]]]
+  ]]
+  [fn decode_hex [u16] [u32] decode_hex_contract [
+    [start [[byte u16]] [
+      [base [[digit u16]] [subw] [byte [u16 '48']]]
+      [decimal [[number bool]] [lt] [digit [u16 '10']]]
+    ] [kind if number [decimal [digit]] [letter [byte]]]]
+    [decimal [[digit u16]] [
+      [widen_digit [[code u32]] [cast u32] [digit]]
+    ] [decimal_result ret [code]]]
+    [letter [[byte u16]] [
+      [lowercase [[lower u16]] [or] [byte [u16 '32']]]
+      [letter_base [[digit u16]] [sub] [lower [u16 '87']]]
+      [widen_letter [[code u32]] [cast u32] [digit]]
+    ] [letter_result ret [code]]]
+  ]]
+  [fn decode_hex_scalar [ptr u64 u64] [u32 u64] decode_hex_scalar_contract [
+    [start [[p ptr] [end u64] [i u64]] [] [enter go [scan [p end i [u32 '0']]]]]
+    [scan [[p ptr] [end u64] [i u64] [code u32]] [
+      [read [[byte u16]] [call byte_at] [p end i]]
+      [close [[done bool]] [eq] [byte [u16 '125']]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [continue if done [stop [code j]] [append [p end j code byte]]]]
+    [append [[p ptr] [end u64] [j u64] [code u32] [byte u16]] [
+      [digit [[low u32]] [call decode_hex] [byte]]
+      [shift [[high u32]] [mul] [code [u32 '16']]]
+      [sum [[value u32]] [add] [high low]]
+    ] [again go [scan [p end j value]]]]
+    [stop [[code u32] [j u64]] [] [result ret [code j]]]
+  ]]
+  [fn key_equal [ptr u64 u64 u64 u64] [bool] key_equal_contract [
+    [scan [[p ptr] [a u64] [b u64] [c u64] [d u64]] [
+      [left_end [[empty bool]] [eq] [a b]]
+    ] [left if empty [finish [c d]] [right [p a b c d]]]]
+    [right [[p ptr] [a u64] [b u64] [c u64] [d u64]] [
+      [right_end [[empty bool]] [eq] [c d]]
+    ] [right_present if empty [different []] [decode [p a b c d]]]]
+    [decode [[p ptr] [a u64] [b u64] [c u64] [d u64]] [
+      [decode_left [[x u32] [next_a u64]] [call key_scalar] [p b a]]
+      [decode_right [[y u32] [next_c u64]] [call key_scalar] [p d c]]
+      [compare [[same bool]] [eq] [x y]]
+    ] [continue if same [scan [p next_a b next_c d]] [different []]]]
+    [finish [[c u64] [d u64]] [
+      [compare_end [[same bool]] [eq] [c d]]
+    ] [complete ret [same]]]
+    [different [] [] [unequal ret [[bool -]]]]
+  ]]
+  [fn decode_word [ptr u64 u64 u64] [bool] decode_word_contract [
+    [scan [[p ptr] [a u64] [b u64] [word u64]] [
+      [span_end [[empty bool]] [eq] [a b]]
+    ] [span if empty [finish [word]] [word_end [p a b word]]]]
+    [word_end [[p ptr] [a u64] [b u64] [word u64]] [
+      [expected_end [[empty bool]] [eq] [word [u64 '0']]]
+    ] [expected if empty [different []] [decode [p a b word]]]]
+    [decode [[p ptr] [a u64] [b u64] [word u64]] [
+      [scalar [[code u32] [next u64]] [call key_scalar] [p b a]]
+      [byte [[low u64]] [rem] [word [u64 '256']]]
+      [widen [[value u64]] [cast u64] [code]]
+      [compare [[same bool]] [eq] [value low]]
+      [tail [[rest u64]] [div] [word [u64 '256']]]
+    ] [continue if same [scan [p next b rest]] [different []]]]
+    [finish [[word u64]] [
+      [compare_end [[same bool]] [eq] [word [u64 '0']]]
+    ] [complete ret [same]]]
+    [different [] [] [unequal ret [[bool -]]]]
+  ]]
+  [fn key_reserved [ptr u64 u64] [bool] key_reserved_contract [
+    [start [[p ptr] [a u64] [b u64]] [
+      [format [[first bool]] [call decode_word] [p a b [u64 '127961796865894']]]
+      [profile [[second bool]] [call decode_word] [p a b [u64 '28548172593721968']]]
+      [either [[reserved bool]] [or] [first second]]
+    ] [result ret [reserved]]]
+  ]]
+])

@@ -1,78 +1,44 @@
 use num_traits::ToPrimitive;
 use std::collections::BTreeMap;
 use trame_systems_ir_provisional::{
-    Module, Type,
-    ir::{Contract, Contracts, Decl},
+    Module,
+    ir::Contracts,
     machine::{Allocation, Data, Effect, Effects, Machine, Pointer, Range},
 };
-const LEX: &[u8] = include_bytes!("../../../../../../stdlib/bytes/lex.trame");
-const SCAN: &[u8] = include_bytes!("../../../../../../stdlib/bytes/scan.trame");
 struct Lexer {
     module: Module,
     contracts: Contracts,
 }
 impl Lexer {
     fn new() -> Self {
-        let mut module = Module::decode(LEX).unwrap();
-        let scan = Module::decode(SCAN).unwrap();
-        let mut contracts = Contracts::new();
-        for (name, ins, outs) in [
-            ("byte_at", "ptr u64 u64", "u16"),
-            ("lex_space", "u16", "bool"),
-            ("lex_initial", "u16", "bool"),
-            ("lex_continue", "u16", "bool"),
-            ("lex_delimiter", "u16", "bool"),
-            ("lex_hex", "u16", "u32"),
-            ("lex_scalar", "u32", "bool"),
-            ("lex_utf8", "ptr u64 u64", "bool u64"),
-            ("lex_escape", "ptr u64 u64", "bool u64"),
-            ("lex_quoted", "ptr u64 u64", "u8 u64"),
-            ("lex_number", "ptr u64 u64", "u8 u64"),
-            ("lex_bare", "ptr u64 u64", "u8 u64"),
-            ("next_token", "ptr u64 u64", "u8 u8 u64 u64"),
-        ] {
-            let types = |s: &str| {
-                s.split_whitespace()
-                    .map(|t| match t {
-                        "ptr" => Type::Ptr,
-                        "bool" => Type::Bool,
-                        _ => Type::integer(t),
-                    })
-                    .collect()
-            };
-            contracts.insert(
-                format!("{name}_contract"),
-                Contract {
-                    inputs: types(ins),
-                    outputs: types(outs),
-                    ..Contract::default()
-                },
-            );
-        }
-        module.validate(&contracts).unwrap();
-        assert_eq!(module.name, "CompactLex");
-        assert_eq!(module.entry, "next_token");
-        assert!(
-            matches!(&module.decls[0],Decl::Import(n,_,c) if n=="byte_at" && c=="byte_at_contract")
-        );
-        module.decls[0] = Decl::Function(scan.function("byte_at").unwrap().clone());
-        module.validate(&contracts).unwrap();
+        let (module, contracts) = trame_bootstrap::frontend().unwrap();
         Self { module, contracts }
     }
     fn scan(&self, s: &[u8], n: u64, i: u64) -> [u64; 4] {
+        self.run("next_token", s, n, Some(i))
+    }
+    fn layout(&self, s: &[u8]) -> [u64; 2] {
+        self.run("layout", s, s.len() as u64, None)
+    }
+    fn run<const N: usize>(&self, entry: &str, s: &[u8], n: u64, offset: Option<u64>) -> [u64; N] {
         assert!(n <= s.len() as u64);
+        let mut module = self.module.clone();
+        entry.clone_into(&mut module.entry);
+        let mut args = vec![
+            Data::Ptr(Pointer {
+                allocation: 1,
+                offset: 0,
+            }),
+            Data::integer("u64", n).unwrap(),
+        ];
+        if let Some(i) = offset {
+            args.push(Data::integer("u64", i).unwrap())
+        }
         let source = if s.is_empty() { vec![0xa5] } else { s.to_vec() };
         let mut m = Machine::new(
-            self.module.clone(),
+            module,
             &self.contracts,
-            vec![
-                Data::Ptr(Pointer {
-                    allocation: 1,
-                    offset: 0,
-                }),
-                Data::integer("u64", n).unwrap(),
-                Data::integer("u64", i).unwrap(),
-            ],
+            args,
             BTreeMap::from([(1, Allocation::owned(source, true, 1, 0).unwrap())]),
             Effects {
                 reads: vec![Range {
@@ -98,6 +64,7 @@ impl Lexer {
         }
         assert_eq!(&m.allocation(1).unwrap().bytes()[..s.len()], s);
         let r = m.result(0).unwrap();
+        assert_eq!(r.len(), N);
         std::array::from_fn(|j| match &r[j] {
             Data::Int(_, v) => v.to_u64().unwrap(),
             _ => panic!(),
@@ -287,4 +254,69 @@ fn exhaustive_ascii_classes_and_truncated_quoted_input() {
         assert!(result[3] <= n as u64);
     }
     assert_eq!(l.token(source), [0, 6, 0, source.len() as u64]);
+}
+
+#[test]
+fn layout_counts_containers_and_values_but_never_keys() {
+    let l = Lexer::new();
+    for (s, count) in [
+        ("!s1 ()", 1),
+        ("!s1   ( )\r\n", 1),
+        ("!s1 (name X entry f decls [])", 4),
+        ("!s1 (a [() [] + - ~ 4] 'b' 'abc')", 9),
+        ("!s1 ('é'\t('δ'\n['☕' '\\u{24}']))", 5),
+    ] {
+        assert!(trame_wire::compact::parse(s.as_bytes()).is_ok());
+        assert_eq!(l.layout(s.as_bytes()), [0, count], "{s}");
+    }
+    let depth = |n| format!("!s1 (k {}0{})", "[".repeat(n), "]".repeat(n));
+    assert_eq!(l.layout(depth(127).as_bytes()), [0, 129]);
+    assert_eq!(l.layout(depth(128).as_bytes()), [13, 134]);
+}
+#[test]
+fn layout_reports_the_first_structural_error() {
+    let l = Lexer::new();
+    for (s, kind, at) in [
+        ("", 8, 0),
+        ("!s1\t()", 8, 0),
+        ("!1 ()", 8, 0),
+        ("!s1 []", 9, 4),
+        ("!s1 (", 10, 5),
+        ("!s1 (k)", 10, 6),
+        ("!s1 (k [)", 10, 8),
+        ("!s1 (k[])", 3, 6),
+        ("!s1 ('k'[])", 11, 8),
+        ("!s1 (k [1+])", 4, 9),
+        ("!s1 (k []k 0)", 11, 9),
+        ("!s1 (k [()()])", 11, 10),
+        ("!s1 (0 k)", 12, 5),
+        ("!s1 (+ [])", 12, 5),
+        ("!s1 ([] k)", 12, 5),
+        ("!s1 () x", 14, 7),
+    ] {
+        if s.starts_with("!s1 ") {
+            assert!(trame_wire::compact::parse(s.as_bytes()).is_err(), "{s}");
+        }
+        assert_eq!(l.layout(s.as_bytes()), [kind, at], "{s}");
+    }
+    for s in [
+        &b"!s1 (k '\xff')"[..],
+        b"!s1 (k 18446744073709551616)",
+        b"!s1 (k 01)",
+        b"!s1 (k '\\x')",
+    ] {
+        assert_ne!(l.layout(s)[0], 0);
+    }
+}
+#[test]
+fn layout_does_not_authorize_unchecked_key_or_module_identity() {
+    let l = Lexer::new();
+    for s in [
+        "!s1 (k 1 '\\u{6b}' 2)",
+        "!s1 (format wrong)",
+        "!s1 ('profile' spoof)",
+    ] {
+        assert_eq!(l.layout(s.as_bytes())[0], 0);
+        assert!(trame_wire::compact::parse(s.as_bytes()).is_err());
+    }
 }

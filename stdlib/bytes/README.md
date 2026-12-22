@@ -71,3 +71,22 @@ boundaries and truncation with read-only effect bounds. The Rust compact parser
 provides detached positive/negative controls, not a token source. Typed development
 contracts and these concrete executions supply no universal proof, independent
 certification, self-hosting completion or release authority.
+
+## Decoding validated string spans
+
+[CompactDecode](decode.trame) uses the read-only byte reader. Its callers
+first validate complete compact string tokens through `next_token` and remove
+both outer quotes from quoted spans. Bare names use their entire token.
+They supply positions into the same live read-only allocation.
+
+* `key_scalar(p, end, i)` reads one UTF-8 scalar or complete escape at a
+  scalar boundary where `i < end`. The pair gives its code point and the
+  next byte offset.
+* `key_equal(p, a, b, c, d)` compares the decoded scalar sequences of
+  `[a,b)` and `[c,d)` without normalization. It accepts empty spans.
+* `key_reserved(p, a, b)` recognizes the decoded names `format` and
+  `profile`, including equivalent escaped spellings.
+
+The internal `decode_*` helpers inherit those entry conditions. The
+[interpreter controls](../../progress/provisional/self-host/encoder-01/work/tests/decode.rs)
+grant only the validated byte ranges. No string storage is allocated.

@@ -34,3 +34,30 @@ Omit `--emit-new FILE` for compact text on stdout alone. A path must be new. No 
 | 10 | Target fails the input schema's 0 through 63 field bound |
 
 The host links only the five declared scanner imports by exact name and signature. It gives the typed interpreter explicit capabilities. The development interpreter caps a source at 32 KiB and a run at 250,000 logical steps. Resource exhaustion gives an unresolved result. The separate language limit remains 4 MiB. No untrusted source may change the installed compiler. A hidden trial, general compiler proof and two-generation compiler rebuild are outstanding.
+
+## Reading UM-S source
+
+[layout.trame](layout.trame) links [CompactLex](../../../../../stdlib/bytes/lex.trame)
+and the checked byte reader. `layout(src, len) -> (status, value)` accepts a
+read-only source. It checks the exact `!s1 ` header, the transport size limit,
+a named root, atom boundaries, key positions, separators, matched delimiters,
+at most 128 open containers and complete consumption. One unsigned 128-bit
+word tracks which open levels are records. A successful value counts every
+container and scalar once, including the root and excluding field names.
+
+| Status | Meaning of the value |
+|---:|---|
+| 0 | Structural value count |
+| 2–7 | Lexer error position inside the record |
+| 8 | Zero for invalid header or transport length |
+| 9 | Expected a root record at this byte |
+| 10 | Unexpected close, missing value or incomplete container at this byte |
+| 11 | A separator was required here |
+| 12 | A key was required here |
+| 13 | Container depth would exceed 128 |
+| 14 | Additional input after the root |
+
+Positions are zero-based. The first failing phase supplies the diagnosis.
+This pass checks structure only. It deliberately exposes no permission to
+execute or type-check the input. Duplicate decoded names, reserved names,
+schema and meaning are separate checks.

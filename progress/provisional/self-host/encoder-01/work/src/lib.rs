@@ -1,4 +1,4 @@
-//! Development bootstrap only. This host links two frozen UM-S modules and
+//! Development bootstrap only. This host links installed UM-S modules and
 //! manages their buffer capabilities. It does not interpret UM16 text or words.
 #![forbid(unsafe_code)]
 use num_traits::ToPrimitive;
@@ -16,18 +16,12 @@ pub const RECORD_LIMIT: usize = 4 * 1024 * 1024;
 const INTERPRETER_LIMIT: usize = 32 * 1024;
 const STEP_LIMIT: u64 = 250_000;
 
+pub const LEX: &[u8] = include_bytes!("../../../../../../stdlib/bytes/lex.trame");
+pub const DECODE: &[u8] = include_bytes!("../../../../../../stdlib/bytes/decode.trame");
+pub const LAYOUT: &[u8] = include_bytes!("../layout.trame");
+
 fn registry() -> Contracts {
-    let parse = |types: &str| {
-        types
-            .split_whitespace()
-            .map(|ty| match ty {
-                "ptr" => Type::Ptr,
-                "bool" => Type::Bool,
-                _ => Type::integer(ty),
-            })
-            .collect()
-    };
-    [
+    signatures(&[
         ("byte_at", "ptr u64 u64", "u16"),
         ("line_end", "ptr u64 u64", "bool u64"),
         ("skip_horizontal", "ptr u64 u64", "u64"),
@@ -40,19 +34,110 @@ fn registry() -> Contracts {
         ("word_at", "ptr u64", "ptr"),
         ("check_edges", "ptr u64", "u8 u64"),
         ("compile", "ptr u64 ptr u64", "u8 u64"),
-    ]
-    .into_iter()
-    .map(|(name, ins, outs)| {
-        (
-            format!("{name}_contract"),
-            Contract {
-                inputs: parse(ins),
-                outputs: parse(outs),
-                ..Contract::default()
-            },
-        )
-    })
-    .collect()
+    ])
+}
+
+fn signatures(entries: &[(&str, &str, &str)]) -> Contracts {
+    let parse = |types: &str| {
+        types
+            .split_whitespace()
+            .map(|ty| match ty {
+                "ptr" => Type::Ptr,
+                "bool" => Type::Bool,
+                _ => Type::integer(ty),
+            })
+            .collect()
+    };
+    entries
+        .iter()
+        .copied()
+        .map(|(name, ins, outs)| {
+            (
+                format!("{name}_contract"),
+                Contract {
+                    inputs: parse(ins),
+                    outputs: parse(outs),
+                    ..Contract::default()
+                },
+            )
+        })
+        .collect()
+}
+
+/// The structural parser and its lexer see only the read-only byte reader.
+/// Their type environment contains no write, device or foreign declarations.
+pub fn frontend() -> Result<(Module, Contracts)> {
+    let contracts = signatures(&[
+        ("byte_at", "ptr u64 u64", "u16"),
+        ("lex_space", "u16", "bool"),
+        ("lex_initial", "u16", "bool"),
+        ("lex_continue", "u16", "bool"),
+        ("lex_delimiter", "u16", "bool"),
+        ("lex_hex", "u16", "u32"),
+        ("lex_scalar", "u32", "bool"),
+        ("lex_utf8", "ptr u64 u64", "bool u64"),
+        ("lex_escape", "ptr u64 u64", "bool u64"),
+        ("lex_quoted", "ptr u64 u64", "u8 u64"),
+        ("lex_number", "ptr u64 u64", "u8 u64"),
+        ("lex_bare", "ptr u64 u64", "u8 u64"),
+        ("next_token", "ptr u64 u64", "u8 u8 u64 u64"),
+        ("key_scalar", "ptr u64 u64", "u32 u64"),
+        ("decode_utf8", "ptr u64 u64 u32 u8", "u32 u64"),
+        ("decode_escape", "ptr u64 u64", "u32 u64"),
+        ("decode_hex", "u16", "u32"),
+        ("decode_hex_scalar", "ptr u64 u64", "u32 u64"),
+        ("key_equal", "ptr u64 u64 u64 u64", "bool"),
+        ("decode_word", "ptr u64 u64 u64", "bool"),
+        ("key_reserved", "ptr u64 u64", "bool"),
+        ("layout", "ptr u64", "u8 u64"),
+    ]);
+    let mut layout = Module::decode(LAYOUT)?;
+    let lex = Module::decode(LEX)?;
+    let decoder = Module::decode(DECODE)?;
+    let scan = Module::decode(SCANNER)?;
+    if layout.name != "CompactLayout"
+        || layout.entry != "layout"
+        || decoder.name != "CompactDecode"
+        || decoder.entry != "key_scalar"
+        || lex.name != "CompactLex"
+        || lex.entry != "next_token"
+        || scan.name != "Scan"
+        || scan.entry != "byte_at"
+    {
+        return Err(Error("frontend.module".into()));
+    }
+    scan.validate(&registry())?;
+    lex.validate(&contracts)?;
+    decoder.validate(&contracts)?;
+    layout.validate(&contracts)?;
+    let mut declarations = vec![Decl::Function(scan.function("byte_at")?.clone())];
+    for (m, expected) in [
+        (&lex, &["byte_at"][..]),
+        (&decoder, &["byte_at"][..]),
+        (&layout, &["byte_at", "next_token"][..]),
+    ] {
+        let mut imports = BTreeSet::new();
+        for d in &m.decls {
+            match d {
+                Decl::Import(name, Kind::Procedure, contract)
+                    if contract == &format!("{name}_contract") && imports.insert(name.as_str()) => {
+                }
+                Decl::Function(f) if f.contract == format!("{}_contract", f.name) => {
+                    declarations.push(d.clone())
+                }
+                _ => return Err(Error("frontend.authority".into())),
+            }
+        }
+        if imports != expected.iter().copied().collect() {
+            return Err(Error("frontend.import".into()));
+        }
+    }
+    if declarations.len() != contracts.len() {
+        return Err(Error("frontend.closure".into()));
+    }
+    layout.decls = declarations;
+    layout.validate(&contracts)?;
+    Ok((layout, contracts))
 }
 
 fn link(compiler: &[u8], scanner: &[u8]) -> Result<(Module, Contracts)> {
