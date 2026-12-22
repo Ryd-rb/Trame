@@ -181,3 +181,25 @@ returns the body record count. On any failure discard the index.
 
 Earlier codes retain their meanings. Error cursors are source byte offsets.
 Run the [body tests](tests/blocks.rs) with the locked bootstrap manifest.
+
+## Control flow and values
+
+[flow.trame](flow.trame) links to the block index. Call `check_flow` with
+the same input and scratch as `check_blocks`. A successful call preserves
+the index and its count. The check covers every function and every block.
+It resolves decoded names in their own scope, requires each operand to
+precede its step's result bindings, checks signed and unsigned decimal
+literals through 128 bits, and compares complete nested types. An allocation
+edge checks its implicit first argument before checking the explicit ones.
+Both destinations are checked even for a constant condition or a shared label.
+
+| Status | Failed check |
+| ---: | --- |
+| 35, 36 | Unavailable local or missing block |
+| 37 | Invalid scalar literal or out of range |
+| 38, 39 | Function entry or block argument tuple |
+| 40, 41 | Return tuple or non-boolean condition |
+| 42 | Allocation service, operands or implicit argument |
+
+A [flow result](tests/flow.rs) alone leaves operation signatures, resource
+linearity, contracts, external bindings and proofs unresolved.
