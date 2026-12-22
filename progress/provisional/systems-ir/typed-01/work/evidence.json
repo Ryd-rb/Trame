@@ -1,0 +1,67 @@
+{
+  "task": "systems-ir",
+  "owner": "sol-systems",
+  "attempt": "typed-01",
+  "status": "provisional-development",
+  "summary": "Independent typed Rust UM-S source transport, block/linear checker, checked portable ABI, exact integer arithmetic, bounded private transitions with task-local call continuations, held byte grants and ordered memory/effect traces. Concrete put contract replay and focused nonvisual controls; no certification authority.",
+  "contributors": [],
+  "environment": {
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
+    "host": "Windows PowerShell",
+    "CARGO_BUILD_JOBS": "3",
+    "targetDirectory": ".trame-build/typed-01",
+    "dependencyPolicy": "All four direct dependencies exactly pinned; full Cargo.lock generated offline. No JS oracle/evaluator code imported. No generated test scratch or image checks."
+  },
+  "checks": [
+    {
+      "command": "cargo fmt --check --manifest-path progress/provisional/systems-ir/typed-01/work/Cargo.toml",
+      "result": "Exit 0; final fmt check clean. evidence/fmt.log is empty because successful cargo fmt --check emits no output."
+    },
+    {
+      "command": "cargo test --offline --locked --manifest-path progress/provisional/systems-ir/typed-01/work/Cargo.toml --target-dir .trame-build/typed-01",
+      "result": "Exit 0; 21 integration controls passed; no unit/doc tests. Final debug log at evidence/debug.log."
+    },
+    {
+      "command": "cargo test --release --offline --locked --manifest-path progress/provisional/systems-ir/typed-01/work/Cargo.toml --target-dir .trame-build/typed-01",
+      "result": "Exit 0; 21 integration controls passed; no unit/doc tests. Final release log at evidence/release.log."
+    },
+    {
+      "command": "cargo clippy --offline --locked --manifest-path progress/provisional/systems-ir/typed-01/work/Cargo.toml --target-dir .trame-build/typed-01 --all-targets -- -D warnings",
+      "result": "Exit 0; all targets including examples and tests pass strict warnings. Final log at evidence/clippy.log."
+    },
+    {
+      "command": "cargo run --offline --locked --manifest-path progress/provisional/systems-ir/typed-01/work/Cargo.toml --target-dir .trame-build/typed-01 --example put -- 2048 17",
+      "result": "Exit 0; branch false tick 2, status 1 exit tick 3, no store. evidence/put-invalid.log."
+    },
+    {
+      "command": "cargo run --offline --locked --manifest-path progress/provisional/systems-ir/typed-01/work/Cargo.toml --target-dir .trame-build/typed-01 --example put -- 2047 255",
+      "result": "Exit 0; branch true tick 2, store ff at offset 2047 tick 5, status 0 exit tick 6. evidence/put-valid.log."
+    }
+  ],
+  "cases": {
+    "A06": "Component control only: first_difference reports index 0 and expected/observed ordered I/O events when synthetic observable commands A,B become B,A. Actual device I/O execution and systems-release integration are unsupported here; A06 remains open until systems-release.",
+    "A19": "Component control only: split_position accepts 0..2048 as mathematical positions, including one-past. Put execution covers every valid store offset and both branch outcomes with exact events. Multi-stage proof/edge evidence, actual split fixture integration and regions closure remain open.",
+    "A20": "Component control: split_position checks original exact BigInt against length before to_u64. k=4097 produces InvalidSplit; 2049, u64::MAX and negative inputs also rejected. Put vectors retain 9007199254740993 and u64::MAX exactly. Regions closure remains open.",
+    "A21": "Component control: actual changed error block stores a5 through an explicitly passed pointer with i=2049. put::replay instantiates no write effect from original invalid i and rejects contract.effect even though stored bytes equal initial bytes. Separate trace control reports the first inserted same-byte store. Full regions integration remains open.",
+    "A76": "Component control: original put returns u16 1 at tick 3 for i=2048 without a write. Changing lt to le reaches one-past pointer formation, then rejects memory.bounds on the proposed tick-5 store, leaving tick 4 and memory unchanged. Full regions proof and universal closure remain open."
+  },
+  "observations": [
+    "All 2048 valid put indices execute one store at tick 5 and success exit tick 6. All 256 byte values exercised at indices 0,2047,2048,u64::MAX. All eight frozen vectors match exact site sequence and decision/effect subsequence.",
+    "A same-byte store at index 7 remains an explicit store event despite unchanged final memory.",
+    "Per-thread continuation control explicitly interleaves root and child calls, returns and join in eight ticks and obtains distinct expected values 7 and 9.",
+    "Static controls reject malformed edges/types, duplicate sites/locals, forward references, missing results, bad return tuples, duplicated/used-after-move handles and malformed unreachable operations.",
+    "Transport controls reject escaped duplicate object keys, invalid Unicode/UTF-8/BOM, numeric tokens, trailing values and excessive depth. ABI controls check record offsets 0,4; size 8; padding/Boolean encodings and u64 layout overflow.",
+    "Exact arithmetic controls exercise overflow/wrapping bounds for every signed/unsigned width, invalid divisors, signed minimum / -1, signed quotient/remainder and logical right shift.",
+    "Initial strict clippy found four style diagnostics (collapsible match/ifs and is_multiple_of). Corrected directly; subsequent strict clippy passed. No runtime failure or uncertain performance edit occurred."
+  ],
+  "limitations": [
+    "Official task remains pending behind trial. No independent review, formal universal proof, hidden live trial, stage certification or release gate is supplied by these concrete controls.",
+    "Contracts are typed development registry entries. Immutable Artifact authority/digest binding, typed-logic contract predicates, invariants, feasible-path obligations and progress proofs need integration with proof/regions workers.",
+    "Runtime globals, frame allocation, pools, free/reuse, windows, channels, atomics, devices, faults/interrupts, procedure imports and ownership transfer protocols return unsupported. Their chapter-13 static operation/type checking is implemented. Chapter 03 five differential profile-enabling gates remain open.",
+    "Initial ordinary byte grants are full shares owned by root task 0; exact dyadic values are validated but fractional-share splitting, handoff and service conservation protocols are not executable. Pointer copying grants no rights.",
+    "Private evaluator bounds: 4 MiB source, bounded JSON recursion, 256 call frames, 1024 tasks, dyadic exponent 4096 and explicit step budget. Limit exhaustion is unsupported/unresolved, never an impossibility verdict.",
+    "No physical target ABI/refinement, performance, power, memory benchmark, browser or image claim. Build cleanup, Git and ledger/checkpoint changes are reserved to the lead per assignment."
+  ],
+  "nextAction": "Lead independently reviews/reproduces provisional code and retains durable checkpoint. Transfer only after normal task claim, trial prerequisite acceptance, real contract/proof dependency validation and fresh independent review."
+}
