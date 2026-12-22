@@ -161,7 +161,12 @@ fn main() -> std::process::ExitCode {
         .skip(1)
         .eq([std::ffi::OsStr::new("--witness")])
     {
-        witness::send()
+        witness::send(false)
+    } else if env::args_os()
+        .skip(1)
+        .eq([std::ffi::OsStr::new("--witness-runs")])
+    {
+        witness::send(true)
     } else {
         Options::parse().and_then(|o| run(&o))
     };
