@@ -1,0 +1,159 @@
+!s1 (name deque entry push_back decls [
+  [fn shape [u64 u64] [bool] shape_contract [
+    [entry [[c u64] [n u64]] [
+      [s0 [[a bool]] [le] [n c]]
+      [s1 [[b bool]] [le] [c [u64 '2305843009213693951']]]
+      [s2 [[ok bool]] [and] [a b]]
+    ] [s3 ret [ok]]]
+  ]]
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[b u64]] [mul] [i [u64 '8']]]
+      [s1 [[d i128]] [cast i128] [b]]
+      [s2 [[q ptr]] [off] [p d]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [[x u64]] [load u64] [q]]
+    ] [s2 ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [] [store u64] [q x]]
+    ] [s2 ret []]]
+  ]]
+  [fn ring_index [u64 u64 u64] [u64] ring_index_contract [
+    [entry [[c u64] [h u64] [i u64]] [
+      [s0 [[tail u64]] [sub] [c h]]
+      [s1 [[wrap bool]] [le] [tail i]]
+    ] [s2 if wrap [wrapped [i tail]] [straight [h i]]]]
+    [wrapped [[i u64] [tail u64]] [
+      [s3 [[j u64]] [sub] [i tail]]
+    ] [s4 ret [j]]]
+    [straight [[h u64] [i u64]] [
+      [s5 [[j u64]] [add] [h i]]
+    ] [s6 ret [j]]]
+  ]]
+  [fn push_back [ptr u64 u64 u64 u64] [u16 u64 u64 u64] push_back_contract [
+    [entry [[p ptr] [c u64] [n u64] [h u64] [x u64]] [
+      [s0 [[s bool]] [call shape] [c n]]
+      [s1 [[z bool]] [eq] [c [u64 '0']]]
+      [s2 [[hz bool]] [eq] [h [u64 '0']]]
+      [s3 [[hl bool]] [lt] [h c]]
+      [s4 [[hok bool]] [select] [z hz hl]]
+      [s5 [[ok bool]] [and] [s hok]]
+    ] [s6 if ok [valid [p c n h x]] [bad [h n]]]]
+    [bad [[h u64] [n u64]] [
+    ] [s7 ret [[u16 '3'] h n [u64 '0']]]]
+    [valid [[p ptr] [c u64] [n u64] [h u64] [x u64]] [
+      [s8 [[room bool]] [lt] [n c]]
+    ] [s9 if room [put [p c n h x]] [full [h n]]]]
+    [full [[h u64] [n u64]] [
+    ] [s10 ret [[u16 '2'] h n [u64 '0']]]]
+    [put [[p ptr] [c u64] [n u64] [h u64] [x u64]] [
+      [s11 [[j u64]] [call ring_index] [c h n]]
+      [s12 [] [call write] [p j x]]
+      [s13 [[m u64]] [add] [n [u64 '1']]]
+    ] [s14 ret [[u16 '0'] h m x]]]
+  ]]
+  [fn push_front [ptr u64 u64 u64 u64] [u16 u64 u64 u64] push_front_contract [
+    [entry [[p ptr] [c u64] [n u64] [h u64] [x u64]] [
+      [s0 [[s bool]] [call shape] [c n]]
+      [s1 [[z bool]] [eq] [c [u64 '0']]]
+      [s2 [[hz bool]] [eq] [h [u64 '0']]]
+      [s3 [[hl bool]] [lt] [h c]]
+      [s4 [[hok bool]] [select] [z hz hl]]
+      [s5 [[ok bool]] [and] [s hok]]
+    ] [s6 if ok [valid [p c n h x]] [bad [h n]]]]
+    [bad [[h u64] [n u64]] [
+    ] [s7 ret [[u16 '3'] h n [u64 '0']]]]
+    [valid [[p ptr] [c u64] [n u64] [h u64] [x u64]] [
+      [s8 [[room bool]] [lt] [n c]]
+    ] [s9 if room [put [p c n h x]] [full [h n]]]]
+    [full [[h u64] [n u64]] [
+    ] [s10 ret [[u16 '2'] h n [u64 '0']]]]
+    [put [[p ptr] [c u64] [n u64] [h u64] [x u64]] [
+      [s11 [[zero bool]] [eq] [h [u64 '0']]]
+    ] [s12 if zero [wrap [p c n x]] [back [p c n h x]]]]
+    [wrap [[p ptr] [c u64] [n u64] [x u64]] [
+      [s13 [[j u64]] [sub] [c [u64 '1']]]
+    ] [s14 go [write [p n j x]]]]
+    [back [[p ptr] [c u64] [n u64] [h u64] [x u64]] [
+      [s15 [[j u64]] [sub] [h [u64 '1']]]
+    ] [s16 go [write [p n j x]]]]
+    [write [[p ptr] [n u64] [j u64] [x u64]] [
+      [s17 [] [call write] [p j x]]
+      [s18 [[m u64]] [add] [n [u64 '1']]]
+    ] [s19 ret [[u16 '0'] j m x]]]
+  ]]
+  [fn pop_front [ptr u64 u64 u64] [u16 u64 u64 u64] pop_front_contract [
+    [entry [[p ptr] [c u64] [n u64] [h u64]] [
+      [s0 [[s bool]] [call shape] [c n]]
+      [s1 [[z bool]] [eq] [c [u64 '0']]]
+      [s2 [[hz bool]] [eq] [h [u64 '0']]]
+      [s3 [[hl bool]] [lt] [h c]]
+      [s4 [[hok bool]] [select] [z hz hl]]
+      [s5 [[ok bool]] [and] [s hok]]
+    ] [s6 if ok [valid [p c n h]] [bad [h n]]]]
+    [bad [[h u64] [n u64]] [
+    ] [s7 ret [[u16 '3'] h n [u64 '0']]]]
+    [valid [[p ptr] [c u64] [n u64] [h u64]] [
+      [s8 [[empty bool]] [eq] [n [u64 '0']]]
+    ] [s9 if empty [empty [h n]] [take [p c n h]]]]
+    [empty [[h u64] [n u64]] [
+    ] [s10 ret [[u16 '1'] h n [u64 '0']]]]
+    [take [[p ptr] [c u64] [n u64] [h u64]] [
+      [s11 [[m u64]] [sub] [n [u64 '1']]]
+      [s12 [[x u64]] [call read] [p h]]
+      [s13 [[j u64]] [add] [h [u64 '1']]]
+      [s14 [[wrap bool]] [eq] [j c]]
+      [s15 [[nh u64]] [select] [wrap [u64 '0'] j]]
+    ] [s16 ret [[u16 '0'] nh m x]]]
+  ]]
+  [fn pop_back [ptr u64 u64 u64] [u16 u64 u64 u64] pop_back_contract [
+    [entry [[p ptr] [c u64] [n u64] [h u64]] [
+      [s0 [[s bool]] [call shape] [c n]]
+      [s1 [[z bool]] [eq] [c [u64 '0']]]
+      [s2 [[hz bool]] [eq] [h [u64 '0']]]
+      [s3 [[hl bool]] [lt] [h c]]
+      [s4 [[hok bool]] [select] [z hz hl]]
+      [s5 [[ok bool]] [and] [s hok]]
+    ] [s6 if ok [valid [p c n h]] [bad [h n]]]]
+    [bad [[h u64] [n u64]] [
+    ] [s7 ret [[u16 '3'] h n [u64 '0']]]]
+    [valid [[p ptr] [c u64] [n u64] [h u64]] [
+      [s8 [[empty bool]] [eq] [n [u64 '0']]]
+    ] [s9 if empty [empty [h n]] [take [p c n h]]]]
+    [empty [[h u64] [n u64]] [
+    ] [s10 ret [[u16 '1'] h n [u64 '0']]]]
+    [take [[p ptr] [c u64] [n u64] [h u64]] [
+      [s11 [[m u64]] [sub] [n [u64 '1']]]
+      [s12 [[j u64]] [call ring_index] [c h m]]
+      [s13 [[x u64]] [call read] [p j]]
+    ] [s14 ret [[u16 '0'] h m x]]]
+  ]]
+  [fn get [ptr u64 u64 u64 u64] [u16 u64 u64 u64] get_contract [
+    [entry [[p ptr] [c u64] [n u64] [h u64] [i u64]] [
+      [s0 [[s bool]] [call shape] [c n]]
+      [s1 [[z bool]] [eq] [c [u64 '0']]]
+      [s2 [[hz bool]] [eq] [h [u64 '0']]]
+      [s3 [[hl bool]] [lt] [h c]]
+      [s4 [[hok bool]] [select] [z hz hl]]
+      [s5 [[ok bool]] [and] [s hok]]
+    ] [s6 if ok [valid [p c n h i]] [bad [h n]]]]
+    [bad [[h u64] [n u64]] [
+    ] [s7 ret [[u16 '3'] h n [u64 '0']]]]
+    [valid [[p ptr] [c u64] [n u64] [h u64] [i u64]] [
+      [s8 [[ok bool]] [lt] [i n]]
+    ] [s9 if ok [take [p c n h i]] [empty [h n]]]]
+    [empty [[h u64] [n u64]] [
+    ] [s10 ret [[u16 '1'] h n [u64 '0']]]]
+    [take [[p ptr] [c u64] [n u64] [h u64] [i u64]] [
+      [s11 [[j u64]] [call ring_index] [c h i]]
+      [s12 [[x u64]] [call read] [p j]]
+    ] [s13 ret [[u16 '0'] h n x]]]
+  ]]
+])

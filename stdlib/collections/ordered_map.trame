@@ -1,0 +1,146 @@
+!s1 (name ordered_map entry put decls [
+  [fn shape [u64 u64] [bool] shape_contract [
+    [entry [[c u64] [n u64]] [
+      [s0 [[a bool]] [le] [n c]]
+      [s1 [[b bool]] [le] [c [u64 '2305843009213693951']]]
+      [s2 [[ok bool]] [and] [a b]]
+    ] [s3 ret [ok]]]
+  ]]
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[b u64]] [mul] [i [u64 '8']]]
+      [s1 [[d i128]] [cast i128] [b]]
+      [s2 [[q ptr]] [off] [p d]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [[x u64]] [load u64] [q]]
+    ] [s2 ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [] [store u64] [q x]]
+    ] [s2 ret []]]
+  ]]
+  [fn lower_bound [ptr u64 u64 u64] [u16 u64 u64] lower_bound_contract [
+    [entry [[p ptr] [c u64] [n u64] [x u64]] [
+      [s0 [[ok bool]] [call shape] [c n]]
+    ] [s1 if ok [valid [p c n x]] [bad [n]]]]
+    [bad [[n u64]] [
+    ] [s2 ret [[u16 '3'] n [u64 '0']]]]
+    [valid [[p ptr] [c u64] [n u64] [x u64]] [
+    ] [s3 go [loop [p n x [u64 '0'] n]]]]
+    [loop [[p ptr] [n u64] [x u64] [lo u64] [hi u64]] [
+      [s4 [[more bool]] [lt] [lo hi]]
+    ] [s5 if more [probe [p n x lo hi]] [done [n lo]]]]
+    [probe [[p ptr] [n u64] [x u64] [lo u64] [hi u64]] [
+      [s6 [[d u64]] [sub] [hi lo]]
+      [s7 [[half u64]] [div] [d [u64 '2']]]
+      [s8 [[mid u64]] [add] [lo half]]
+      [s9 [[y u64]] [call read] [p mid]]
+      [s10 [[less bool]] [lt] [y x]]
+    ] [s11 if less [right [p n x mid hi]] [left [p n x lo mid]]]]
+    [right [[p ptr] [n u64] [x u64] [mid u64] [hi u64]] [
+      [s12 [[lo u64]] [add] [mid [u64 '1']]]
+    ] [s13 go [loop [p n x lo hi]]]]
+    [left [[p ptr] [n u64] [x u64] [lo u64] [mid u64]] [
+    ] [s14 go [loop [p n x lo mid]]]]
+    [done [[n u64] [lo u64]] [
+    ] [s15 ret [[u16 '0'] n lo]]]
+  ]]
+  [fn get [ptr ptr u64 u64 u64] [u16 u64 u64] get_contract [
+    [entry [[k ptr] [v ptr] [c u64] [n u64] [key u64]] [
+      [s0 [[ok bool]] [call shape] [c n]]
+    ] [s1 if ok [valid [k v c n key]] [bad [n]]]]
+    [bad [[n u64]] [
+    ] [s2 ret [[u16 '3'] n [u64 '0']]]]
+    [valid [[k ptr] [v ptr] [c u64] [n u64] [key u64]] [
+      [s3 [[s u16] [m u64] [i u64]] [call lower_bound] [k c n key]]
+      [s4 [[inside bool]] [lt] [i n]]
+    ] [s5 if inside [compare [k v c n key i]] [absent [k v c n key i]]]]
+    [compare [[k ptr] [v ptr] [c u64] [n u64] [key u64] [i u64]] [
+      [s6 [[x u64]] [call read] [k i]]
+      [s7 [[same bool]] [eq] [x key]]
+    ] [s8 if same [found [k v c n key i]] [absent [k v c n key i]]]]
+    [found [[k ptr] [v ptr] [c u64] [n u64] [key u64] [i u64]] [
+      [s9 [[x u64]] [call read] [v i]]
+    ] [s10 ret [[u16 '0'] n x]]]
+    [absent [[k ptr] [v ptr] [c u64] [n u64] [key u64] [i u64]] [
+    ] [s11 ret [[u16 '1'] n [u64 '0']]]]
+  ]]
+  [fn put [ptr ptr u64 u64 u64 u64] [u16 u64 u64] put_contract [
+    [entry [[k ptr] [v ptr] [c u64] [n u64] [key u64] [value u64]] [
+      [s0 [[ok bool]] [call shape] [c n]]
+    ] [s1 if ok [valid [k v c n key value]] [bad [n]]]]
+    [bad [[n u64]] [
+    ] [s2 ret [[u16 '3'] n [u64 '0']]]]
+    [valid [[k ptr] [v ptr] [c u64] [n u64] [key u64] [value u64]] [
+      [s3 [[s u16] [m u64] [i u64]] [call lower_bound] [k c n key]]
+      [s4 [[inside bool]] [lt] [i n]]
+    ] [s5 if inside [compare [k v c n key value i]] [absent [k v c n key value i]]]]
+    [compare [[k ptr] [v ptr] [c u64] [n u64] [key u64] [value u64] [i u64]] [
+      [s6 [[x u64]] [call read] [k i]]
+      [s7 [[same bool]] [eq] [x key]]
+    ] [s8 if same [found [k v c n key value i]] [absent [k v c n key value i]]]]
+    [found [[k ptr] [v ptr] [c u64] [n u64] [key u64] [value u64] [i u64]] [
+      [s9 [[old u64]] [call read] [v i]]
+      [s10 [] [call write] [v i value]]
+    ] [s11 ret [[u16 '0'] n old]]]
+    [absent [[k ptr] [v ptr] [c u64] [n u64] [key u64] [value u64] [i u64]] [
+      [s12 [[room bool]] [lt] [n c]]
+    ] [s13 if room [loop [k v n key value i n]] [full [n]]]]
+    [full [[n u64]] [
+    ] [s14 ret [[u16 '2'] n [u64 '0']]]]
+    [loop [[k ptr] [v ptr] [n u64] [key u64] [value u64] [i u64] [j u64]] [
+      [s15 [[more bool]] [lt] [i j]]
+    ] [s16 if more [shift [k v n key value i j]] [write [k v n key value i]]]]
+    [shift [[k ptr] [v ptr] [n u64] [key u64] [value u64] [i u64] [j u64]] [
+      [s17 [[prev u64]] [sub] [j [u64 '1']]]
+      [s18 [[a u64]] [call read] [k prev]]
+      [s19 [[b u64]] [call read] [v prev]]
+      [s20 [] [call write] [k j a]]
+      [s21 [] [call write] [v j b]]
+    ] [s22 go [loop [k v n key value i prev]]]]
+    [write [[k ptr] [v ptr] [n u64] [key u64] [value u64] [i u64]] [
+      [s23 [] [call write] [k i key]]
+      [s24 [] [call write] [v i value]]
+      [s25 [[m u64]] [add] [n [u64 '1']]]
+    ] [s26 ret [[u16 '0'] m [u64 '0']]]]
+  ]]
+  [fn remove [ptr ptr u64 u64 u64] [u16 u64 u64] remove_contract [
+    [entry [[k ptr] [v ptr] [c u64] [n u64] [key u64]] [
+      [s0 [[ok bool]] [call shape] [c n]]
+    ] [s1 if ok [valid [k v c n key]] [bad [n]]]]
+    [bad [[n u64]] [
+    ] [s2 ret [[u16 '3'] n [u64 '0']]]]
+    [valid [[k ptr] [v ptr] [c u64] [n u64] [key u64]] [
+      [s3 [[s u16] [m u64] [i u64]] [call lower_bound] [k c n key]]
+      [s4 [[inside bool]] [lt] [i n]]
+    ] [s5 if inside [compare [k v c n key i]] [absent [k v c n key i]]]]
+    [compare [[k ptr] [v ptr] [c u64] [n u64] [key u64] [i u64]] [
+      [s6 [[x u64]] [call read] [k i]]
+      [s7 [[same bool]] [eq] [x key]]
+    ] [s8 if same [found [k v c n key i]] [absent [k v c n key i]]]]
+    [absent [[k ptr] [v ptr] [c u64] [n u64] [key u64] [i u64]] [
+    ] [s9 ret [[u16 '1'] n [u64 '0']]]]
+    [found [[k ptr] [v ptr] [c u64] [n u64] [key u64] [i u64]] [
+      [s10 [[old u64]] [call read] [v i]]
+      [s11 [[m u64]] [sub] [n [u64 '1']]]
+    ] [s12 go [loop [k v m i old]]]]
+    [loop [[k ptr] [v ptr] [m u64] [i u64] [old u64]] [
+      [s13 [[more bool]] [lt] [i m]]
+    ] [s14 if more [shift [k v m i old]] [done [m old]]]]
+    [shift [[k ptr] [v ptr] [m u64] [i u64] [old u64]] [
+      [s15 [[j u64]] [add] [i [u64 '1']]]
+      [s16 [[a u64]] [call read] [k j]]
+      [s17 [[b u64]] [call read] [v j]]
+      [s18 [] [call write] [k i a]]
+      [s19 [] [call write] [v i b]]
+    ] [s20 go [loop [k v m j old]]]]
+    [done [[m u64] [old u64]] [
+    ] [s21 ret [[u16 '0'] m old]]]
+  ]]
+])
