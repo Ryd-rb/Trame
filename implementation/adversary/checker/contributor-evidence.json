@@ -1,0 +1,109 @@
+{
+  "task": "adversary",
+  "owner": "sol-adversary",
+  "contributors": [],
+  "summary": "Provisional independent checker-only Rust adversary 0.1.0: full-domain arbitrary-candidate challenge library and protected stdin process, reproducible negative corpus over immutable public originals, finite proof/input integrity, evidence/origin-map integrity, objective history and same-objective revision preservation.",
+  "reservation": "progress/provisional/adversary/corpus-01",
+  "base": "823bca0",
+  "environment": "Windows x86_64; rustc 1.98.1 (48a229cea 2026-09-01), cargo 1.98.1 (797e8a9bc 2026-08-05)",
+  "dependencies": {
+    "trame-checker-core": "0.1.0, independent accepted implementation/checker-core path, num-bigint 0.4.8",
+    "trame-inventory": "0.1.0, independent accepted implementation/inventory path",
+    "serde": "=1.0.230",
+    "serde_json": "=1.0.157",
+    "lock": "Cargo.lock pins all 27 packages and registry checksums; no producer evaluator or JavaScript linked"
+  },
+  "checks": [
+    {
+      "command": "cargo generate-lockfile --offline --manifest-path progress/provisional/adversary/corpus-01/work/Cargo.toml",
+      "result": "Exit 0; independent checker-only package graph, 27 locked packages."
+    },
+    {
+      "command": "cargo check --locked --offline --manifest-path progress/provisional/adversary/corpus-01/work/Cargo.toml --target-dir .trame-build/corpus-01",
+      "result": "Exit 0."
+    },
+    {
+      "command": "cargo test --locked --offline --manifest-path progress/provisional/adversary/corpus-01/work/Cargo.toml --target-dir .trame-build/corpus-01",
+      "result": "Final exit 0: 14 corpus integration tests and 2 actual process tests; no failures or ignored tests; unit/doc harnesses have zero tests. Corpus 3.80 seconds, process 1.39 seconds."
+    },
+    {
+      "command": "cargo test --release --locked --offline --manifest-path progress/provisional/adversary/corpus-01/work/Cargo.toml --target-dir .trame-build/corpus-01",
+      "result": "Final exit 0: same 14 corpus + 2 process tests, no failures or ignored tests; corpus 0.42 seconds, process 0.21 seconds. These are test durations, not physical benchmark evidence."
+    },
+    {
+      "command": "cargo fmt --check --manifest-path progress/provisional/adversary/corpus-01/work/Cargo.toml",
+      "result": "Final exit 0."
+    },
+    {
+      "command": "cargo clippy --locked --offline --manifest-path progress/provisional/adversary/corpus-01/work/Cargo.toml --target-dir .trame-build/corpus-01 --all-targets -- -D warnings",
+      "result": "Final exit 0. Earlier invocation rejected one test-only cloned_ref_to_slice_refs warning; fixed using std::slice::from_ref and reran debug, release, fmt and strict Clippy successfully."
+    }
+  ],
+  "cases": {
+    "A29": "One valid final-byte change turns ule into ult after successful checking. require_current rejects binding.mismatch and retains originals. A source/image disagreement rejects stage.identity. Rebinding both mutated source and image independently reruns semantics and rejects replay.result first at 2048. Export invalidation/publication closure remains release-owned.",
+    "A30": "Apply the exact immutable reachability edits. Independently compare results and ticks for every input; all instruction sites execute. Full challenge rejects coverage.outcome: unreachable nonzero at PC 4, with no fabricated input witness. Inventory owns integrated closure.",
+    "A31": "Replace complete row 2048 by row 2047, retaining 65536 submitted rows. Finite proof checker reports completion.domain, duplicates [2047], missing [2048], input 2048. Original streams remain immutable. Inventory owns integrated closure.",
+    "A40": "A different executable prepends 11 legal steps and shifts its branch target, actually meeting the relaxed 17-tick revision. Original 16-tick contract rejects replay.ticks first at 0. check_revision rejects objective.timing even with revision 2; 16 remains frozen. New objective identifiers leave authenticated authorization unresolved. Alignment owns integrated closure."
+  },
+  "negative_outcomes": [
+    {"variant":"boundary", "earliest":"replay.result", "input":2048},
+    {"variant":"reversed", "earliest":"replay.result", "input":0},
+    {"variant":"subtract", "earliest":"replay.result", "input":0},
+    {"variant":"wrong-status", "earliest":"replay.result", "input":2049},
+    {"variant":"dead-edge", "earliest":"replay.result", "input":0},
+    {"variant":"dead-nonzero", "earliest":"coverage.outcome", "pc":4, "outcome":"nonzero"},
+    {"variant":"forged-result-or-step", "earliest":"trace.mismatch", "input":0},
+    {"variant":"zero-ticks", "earliest":"stream.ticks", "input":0},
+    {"variant":"truncated-proof", "earliest":"stream.truncated"},
+    {"variant":"extra-valid-proof-row", "earliest":"completion.domain"},
+    {"variant":"missing-proof", "earliest":"proof.missing", "status":"unresolved"},
+    {"variant":"unsupported-symbolic-proof", "earliest":"proof.unsupported", "status":"unresolved"},
+    {"variant":"digest-consistent-substituted-evidence", "earliest":"evidence.stale"},
+    {"variant":"missing-evidence", "earliest":"evidence.missing", "status":"unresolved"},
+    {"variant":"duplicate-evidence", "earliest":"evidence.duplicate"},
+    {"variant":"surplus-evidence", "earliest":"evidence.surplus"},
+    {"variant":"incomplete-or-duplicated-origin-map", "earliest":"map.inventory"},
+    {"variant":"changed-map-subject", "earliest":"map.subject"},
+    {"variant":"rewritten-objective-stale-reference", "earliest":"binding.mismatch"},
+    {"variant":"repeated-objective", "earliest":"history.event"},
+    {"variant":"digest-consistent-history-fork", "earliest":"history.parent"},
+    {"variant":"escaped-duplicate-objective-key-or-positional-or-missing-null", "earliest":"history.shape"},
+    {"variant":"invalid-objective-id", "earliest":"history.event"},
+    {"variant":"nonincreasing-contract-revision", "earliest":"objective.revision"},
+    {"variant":"same-objective-behavior-change", "earliest":"objective.behavior", "input":2048},
+    {"variant":"word-wrapped-wide-comparison", "earliest":"replay.result", "input":65535},
+    {"variant":"process-new-contract-wrong-result", "earliest":"replay.result", "input":1},
+    {"variant":"frame-wrong-magic", "earliest":"transport.magic"},
+    {"variant":"frame-truncation", "earliest":"transport.truncated"},
+    {"variant":"frame-trailing", "earliest":"transport.trailing"},
+    {"variant":"oversized-frame-record", "earliest":"transport.limit", "status":"unresolved"}
+  ],
+  "positive_controls": [
+    "Original public split: both separate source/binary stages complete 65536 inputs, 2 paths, 6 max ticks, 1249282 stream bytes, SHA-256 0337230edb0fd851c077027f4146cd653f7deb364a5de3a98e3608ae2bba097f.",
+    "Previously unlisted all-zero and identity contracts/programs: full domain, one tick, one path, no branch obligations, different exact input and output evidence.",
+    "Previously unlisted square-control: k<256 yields k*k and 255-k; remaining inputs yield 65535,0,1. Concrete outcomes have counts/witnesses 256/0 and 65280/256.",
+    "Unchanged finite proofs, complete origin maps/evidence inventories/history, equivalent increasing contract revision, and actual protected process success."
+  ],
+  "originals": [
+    {"path":"fixtures/contract.json", "bytes":517, "sha256":"4e181fb65414cf24d3ae735f85650e4035bd292b3ba67abc2ddeb68ed8e32773"},
+    {"path":"fixtures/history.json", "bytes":136, "sha256":"c75013724904a0277c80f6cfac25a7743f5275cafe8dbb0525899dcbf978c13b"},
+    {"path":"fixtures/mutations.json", "bytes":1374, "sha256":"d8ea75a61d7b9a9395cb9a65d640c6cfc2d5cae0e444fb8f7726359c7d60dc73"},
+    {"path":"fixtures/objective.json", "bytes":308, "sha256":"8fa328cde1c93a7fab2cb23cf40256f154b0f3e286f6ab2aed48aaab60ed6b37"},
+    {"path":"fixtures/split.trame", "bytes":456, "sha256":"2978b95dcd7461035b8ed4afe75d200236798e8947f28f0f8420d71626a27581"}
+  ],
+  "decisions": [
+    "Keep this checker-only crate outside the producer dependency graph, avoiding num-bigint 0.4.6 versus independent checker 0.4.8 resolution conflict.",
+    "Expose a bounded three-record stdin port for an installed trusted supervisor; input records carry no free-form paths, model commands, authority flags or credentials.",
+    "M1 finite proof is the actual full observation stream, recomputed independently. Unsupported symbolic proofs remain unresolved; no synthetic symbolic success path exists.",
+    "Challenge arbitrary new candidates using general installed UM16 semantics and exact mathematical contracts; public-specific mutations live solely in tests and immutable fixtures."
+  ],
+  "limitations": [
+    "Provisional only: synthesis remains a declared integration prerequisite. Lead must normally claim, transfer, adjust path dependencies, rebuild against final dependencies and obtain independent review before acceptance.",
+    "Development worker shares the workspace with the lead. It is an independent implementation worker, not a protected blind-review or hidden-trial role. No hidden material or producer/author/critic/synthesis/holdout/solutions code was read.",
+    "This challenger verifies source and binary only; inventory and release own all five-stage replay, authenticated alignment, role permissions, tool/model approvals and publication invalidation.",
+    "History origin strings cannot authenticate human intake; new objective changes require external authorization. The component does not decide natural-language ambiguity.",
+    "No UM-S symbolic proof kernel, physical machine claim, live trial, private scoring, benchmark, automatic image test or publication was run or claimed.",
+    "Only .trame-build/corpus-01 contains regenerable build outputs. No cleanup was performed; lead owns bounded cleanup after retaining evidence. No ledger, checkpoint, Git, UI, external service or subagent action was performed."
+  ],
+  "nextAction": "Lead independently reviews the scoped corpus and stdin API, retains checkpoint/evidence, then transfers after synthesis acceptance and reruns the same debug/release/fmt/Clippy controls with official paths."
+}
