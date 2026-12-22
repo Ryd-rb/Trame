@@ -249,6 +249,80 @@ fn failure_diagnostics_and_independently_reviewed_ambiguity_survive() {
 }
 
 #[test]
+fn authenticated_question_outranks_one_or_two_stale_prompts_after_restart() {
+    for (a, b) in [(true, false), (false, true), (true, true)] {
+        let mut f = Fixture::new(TEXT);
+        for (role, stale) in [(Actor::Author, a), (Actor::Critic, b)] {
+            f.respond(role, f.answer(role, value!(["k", 0, "k"]), 16), stale);
+        }
+        f.report.decision = Decision::Question {
+            words: "return".into(),
+            question: "Which order?".into(),
+            alternatives: ["First".into(), "Second".into()],
+            example: "Different outcomes at 1.".into(),
+        };
+        let err = blocked(&f);
+        assert_eq!(err.disposition, Disposition::AskHuman);
+        assert_eq!(err.diagnostics.len(), usize::from(a) + usize::from(b));
+        assert!(err.diagnostics.iter().all(|d| d.code == "alignment.prompt"));
+        let broker = Broker::open(f.dir.path().join("service.db"), [67; 32]).unwrap();
+        let reopened = broker.resume("test-run").unwrap();
+        let stop = Stop::load(&reopened).unwrap();
+        assert_eq!(stop.status(), Disposition::AskHuman);
+        assert_eq!(stop.diagnostics()[0].detail, err.detail);
+        for text in [
+            "Which order?",
+            "First",
+            "Second",
+            "Different outcomes at 1.",
+        ] {
+            assert!(err.detail.contains(text));
+        }
+        assert!(reopened.binding("alignment").is_err());
+        assert!(reopened.binding("job.meaning.objection").is_ok());
+        assert!(
+            reopened
+                .workspace(Role::Coordinator, &[], &["job.late"])
+                .and_then(|w| w.put_once("job.late", b"no"))
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn question_does_not_open_contaminated_drafts_or_override_its_own_quote_check() {
+    for (leak, supervised, words, expected) in [
+        (true, true, "return", "intent.isolation"),
+        (false, false, "return", "alignment.supervision"),
+        (false, true, "invented quotation", "intent.quote"),
+    ] {
+        let mut f = Fixture::new(TEXT);
+        for role in [Actor::Author, Actor::Critic] {
+            f.respond(role, f.answer(role, value!(["k", 0, "k"]), 16), true);
+        }
+        f.report.isolation.shared_context = leak;
+        f.report.isolation.supervision_complete = supervised;
+        f.report.decision = Decision::Question {
+            words: words.into(),
+            question: "Which order?".into(),
+            alternatives: ["First".into(), "Second".into()],
+            example: "Different outcomes at 1.".into(),
+        };
+        let err = blocked(&f);
+        if expected == "intent.quote" {
+            assert_eq!(err.code, expected);
+            assert_eq!(err.disposition, Disposition::Unresolved);
+        } else {
+            assert_eq!(err.disposition, Disposition::AskHuman);
+            assert_eq!(err.diagnostics.len(), 1);
+            assert_eq!(err.diagnostics[0].code, expected);
+        }
+        assert_eq!(Stop::load(&f.run).unwrap().status(), err.disposition);
+        assert!(f.run.binding("contract").is_err());
+    }
+}
+
+#[test]
 fn valid_signature_does_not_override_open_assumptions_or_unavailable_supervision() {
     let mut f = Fixture::new(TEXT);
     f.ordinary();

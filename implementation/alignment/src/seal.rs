@@ -149,6 +149,17 @@ struct Outcome {
     state: State,
     diagnostics: Vec<trame_jobs::Finding>,
 }
+// Preserve the specific failure alongside any worker findings. Large worker
+// replies retain their original individual byte limits and immutable seals.
+fn secondary(issue: Issue) -> impl Iterator<Item = trame_jobs::Finding> {
+    std::iter::once(trame_jobs::Finding {
+        code: issue.code,
+        detail: issue.detail,
+        input: issue.input,
+        witness: None,
+    })
+    .chain(issue.diagnostics)
+}
 struct SignedReview<'a> {
     report: &'a Report,
     signature: &'a [u8],
@@ -312,7 +323,7 @@ impl Authority {
         let snap = frozen.alignment()?.snapshot()?;
         self.statement(run, frozen, report, &snap)
     }
-    fn isolation(&self, run: &Run, frozen: &Frozen, p: &Isolation) -> Result<()> {
+    fn isolation(&self, p: &Isolation) -> Result<()> {
         let (a, b) = (&p.author, &p.critic);
         if [
             &a.session,
@@ -342,14 +353,10 @@ impl Authority {
             || a.session == b.session
             || a.isolation_domain == b.isolation_domain
         {
-            let stop = Stop::invalid(
-                frozen.reference().clone(),
+            return Err(Issue::reject(
                 "intent.isolation",
                 "Discard both readings and the trial. A new job identifier does not repair a shared view.",
-                None,
-            )?;
-            stop.save(run)?;
-            return Err(Issue::report(&stop));
+            ));
         }
         if !p.supervision_complete {
             return Err(Issue::open(
@@ -445,6 +452,50 @@ impl Authority {
         result
     }
 
+    fn replay_pair(
+        &self,
+        run: &Run,
+        frozen: &Frozen,
+        snap: &Snapshot,
+        report: &Report,
+    ) -> Result<(Outcome, Outcome)> {
+        self.isolation(&report.isolation)?;
+        // Never open contaminated readings. Where isolation is established,
+        // replay both roles even if one draft or its prompt fails.
+        let pair = (
+            self.role(run, frozen, snap, report, Actor::Author),
+            self.role(run, frozen, snap, report, Actor::Critic),
+        );
+        let (author, critic) = match pair {
+            (Ok(a), Ok(b)) => (a, b),
+            (Err(mut a), Err(b)) => {
+                a.diagnostics.extend(secondary(b));
+                return Err(a);
+            }
+            (Err(mut e), Ok(other)) | (Ok(other), Err(mut e)) => {
+                e.diagnostics.extend(other.diagnostics);
+                return Err(e);
+            }
+        };
+        if author.job.job == critic.job.job
+            || author.job.inputs.len() != critic.job.inputs.len()
+            || author
+                .job
+                .inputs
+                .iter()
+                .any(|b| !critic.job.inputs.contains(b))
+        {
+            let mut issue = Issue::reject(
+                "alignment.independence",
+                "Distinct jobs with identical approved input bindings required.",
+            );
+            issue.diagnostics = author.diagnostics;
+            issue.diagnostics.extend(critic.diagnostics);
+            return Err(issue);
+        }
+        Ok((author, critic))
+    }
+
     fn decide_signed(
         &self,
         run: &Run,
@@ -458,24 +509,9 @@ impl Authority {
             message,
             snap,
         } = *signed;
-        self.isolation(run, frozen, &report.isolation)?;
-        let author = self.role(run, frozen, snap, report, Actor::Author)?;
-        let critic = self.role(run, frozen, snap, report, Actor::Critic)?;
-        if author.job.job == critic.job.job
-            || author.job.inputs.len() != critic.job.inputs.len()
-            || author
-                .job
-                .inputs
-                .iter()
-                .any(|b| !critic.job.inputs.contains(b))
-        {
-            return Err(Issue::reject(
-                "alignment.independence",
-                "Distinct jobs with identical approved input bindings required.",
-            ));
-        }
-        let mut findings = author.diagnostics;
-        findings.extend(critic.diagnostics);
+        let pair = self.replay_pair(run, frozen, snap, report);
+        // A signed question about the human's own words is independent of
+        // agreement or replay. It takes precedence over any draft failure.
         let mut problem = match &report.decision {
             Decision::Question {
                 words,
@@ -501,7 +537,15 @@ impl Authority {
                     None,
                 )?;
                 stop.save(run)?;
-                Some(Issue::report(&stop))
+                let mut issue = Issue::report(&stop);
+                match pair {
+                    Ok((a, b)) => {
+                        issue.diagnostics = a.diagnostics;
+                        issue.diagnostics.extend(b.diagnostics);
+                    }
+                    Err(e) => issue.diagnostics.extend(secondary(e)),
+                }
+                return Err(issue);
             }
             Decision::Open { goal } => Some(Issue::open("intent.disputed", goal)),
             Decision::Defect { detail } => Some(Issue::reject("intent.defect", detail)),
@@ -514,6 +558,9 @@ impl Authority {
             )),
             Decision::Grounded { .. } => None,
         };
+        let (author, critic) = pair?;
+        let mut findings = author.diagnostics;
+        findings.extend(critic.diagnostics);
         if problem.is_none()
             && (author.state != State::Proposed
                 || critic.state != State::Proposed

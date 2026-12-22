@@ -21,3 +21,5 @@ Author and critic prompts, unedited completions, challenge witnesses, statements
 ## Development exercise
 
 Tests use synthetic signing keys, human histories, model receipts and ordinary disposable vaults. They test the installed independent process against both readings. No development receipt establishes real isolation, an actual human signature, a hidden trial or publication authority.
+
+An authenticated, anchored question is the primary durable stop even when role replay fails. Secondary diagnostics describe each failed replay and retain other worker findings. The immutable role records and signed objection remain available to the protected coordinator. An isolation or supervision failure skips both draft replays and discards both candidates. No signed objection can create a grant.
