@@ -2,12 +2,21 @@
 //! The caller lends the exact storage. Every offset, access, conversion, tick
 //! budget and service boundary remains checked. There is no guest allocator.
 #![forbid(unsafe_code)]
+#[cfg(trame_installed_frontend)]
+mod headers;
+#[cfg(trame_installed_frontend)]
+pub use headers::{Declaration, DeclarationKind, HeaderError, HeaderIndex, index_headers};
 mod shift;
+mod trace;
 mod words;
 use std::{
     ops::Range,
     sync::atomic::{AtomicU64, Ordering},
 };
+
+use trace::Log;
+#[cfg(trame_installed_frontend)]
+pub use trace::{ScanSummary, StreamError, TRACE_WINDOW, stream_headers, stream_record};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fault {
@@ -152,7 +161,7 @@ pub struct Machine<'a, 'b, const TRACE: bool> {
     // instruction is pending. Charge the last tick only on success.
     remaining: u64,
     limit: u64,
-    trace: Vec<Site>,
+    trace: Log<'a>,
 }
 impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     #[inline]
@@ -168,7 +177,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
             run,
             remaining: limit,
             limit,
-            trace: vec![],
+            trace: Log::Full(Vec::new()),
         })
     }
     #[inline]
@@ -198,7 +207,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     pub fn trace(&self) -> &[Site] {
         if TRACE {
             // Trace storage is reserved before advancing the logical clock.
-            &self.trace[..self.ticks() as usize]
+            self.trace.completed(self.ticks())
         } else {
             &[]
         }
@@ -207,7 +216,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     /// separate from the logical prefix. A fuel stop attempts no instruction.
     pub fn failed_site(&self) -> Option<Site> {
         if TRACE {
-            self.trace.get(self.ticks() as usize).copied()
+            self.trace.failed(self.ticks())
         } else {
             None
         }
@@ -234,22 +243,21 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         pending: bool,
     ) -> Result<(), Fault> {
         debug_assert!(TRACE);
-        self.trace.truncate(self.ticks() as usize);
-        if self.remaining == 0 {
-            return Err(Fault::Limit);
-        }
-        self.trace.try_reserve(1).map_err(|_| Fault::Storage)?;
-        self.trace.push(Site {
-            function,
-            site,
-            observed: Observed::Step,
-        });
+        self.trace.begin(
+            self.ticks(),
+            self.limit,
+            Site {
+                function,
+                site,
+                observed: Observed::Step,
+            },
+        )?;
         self.remaining -= u64::from(!pending);
         Ok(())
     }
     fn observe(&mut self, value: Observed) {
         if TRACE {
-            self.trace.last_mut().expect("instruction tick").observed = value;
+            self.trace.observe(value);
         }
     }
     fn branch(&mut self, choice: bool) -> bool {
@@ -361,6 +369,16 @@ fn scan_compact<const TRACE: bool, const INDEX: bool>(
     scratch: &mut [u8],
     budget: u64,
 ) -> Result<RecordScan, Fault> {
+    run_scan::<TRACE, INDEX>(input, scratch, budget, Log::Full(Vec::new()))
+}
+
+#[cfg(trame_installed_frontend)]
+fn run_scan<const TRACE: bool, const INDEX: bool>(
+    input: &[u8],
+    scratch: &mut [u8],
+    budget: u64,
+    mut log: Log<'_>,
+) -> Result<RecordScan, Fault> {
     let n = input.len() as u64;
     let words = (scratch.len() / 8) as u64;
     let mut pad = [0; 8];
@@ -371,16 +389,24 @@ fn scan_compact<const TRACE: bool, const INDEX: bool>(
         .restrict(0..bytes, 0..bytes)?;
     let mut regions = [input, table];
     let mut vm = Machine::<TRACE>::new(&mut regions, budget)?;
+    // Reborrow the callback for the lifetime of the local guest regions.
+    if let Log::Window(page, ref mut accept) = log {
+        vm.trace = Log::Window(page, accept);
+    }
     let (source, work) = (vm.base(0)?, vm.base(1)?);
-    let (status, value) = if INDEX {
-        sealed::grammar::v_check_headers(&mut vm, source, n, work, words)?
+    let result = if INDEX {
+        sealed::grammar::v_check_headers(&mut vm, source, n, work, words)
     } else {
-        sealed::grammar::v_check_record(&mut vm, source, n, work, words)?
+        sealed::grammar::v_check_record(&mut vm, source, n, work, words)
     };
+    // Flush the completed prefix even if the guest stopped on a fault.
+    let ticks = vm.ticks();
+    let trace = vm.trace.finish(ticks)?;
+    let (status, value) = result?;
     Ok(RecordScan {
         status,
         value,
-        ticks: vm.ticks(),
-        trace: vm.trace,
+        ticks,
+        trace,
     })
 }
