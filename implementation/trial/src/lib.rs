@@ -8,6 +8,9 @@ use trame_holdout::{
     RedactedReceipt, STAGES, Scorer, Stage, StageReplay, Submission,
 };
 
+mod binary;
+pub use binary::{EdgeCount, Ledger};
+
 const INPUTS: usize = 1 << 16;
 const MAX_TICKS: usize = 64;
 
@@ -32,6 +35,9 @@ pub struct Grant<'a> {
 #[derive(Clone, Copy, PartialEq, Eq, Debug)]
 pub enum Refusal {
     Binding,
+    Binary,
+    Transition,
+    Ledger,
     Domain,
     Path,
     Resource,
@@ -164,12 +170,32 @@ pub fn observations(
     Ok(stages)
 }
 
+/// Require exact binary identity, transitions and per-stage ledger agreement
+/// in addition to the complete, separately granted replay streams. This is
+/// independent of the upstream checker and confers no publication authority.
+pub fn replay(
+    binding: &Binding,
+    seals: [Seal; 5],
+    grants: [Grant<'_>; 5],
+    binary: &[u8],
+    ledgers: [&Ledger; 5],
+) -> Result<Vec<StageReplay>, Refusal> {
+    if binary.len() > 8 + 4 * MAX_TICKS || Artifact::of(binary) != binding.subjects[4] {
+        return Err(Refusal::Binding);
+    }
+    let stages = observations(binding, seals, grants)?;
+    binary::check(binary, seals[4].instructions, grants[4].bytes, ledgers)?;
+    Ok(stages)
+}
+
 /// Host-only inputs from separately sealed and observed runs. The release
 /// host must reserve scoring irrevocably before granting these capabilities.
 pub struct Attempt<'a> {
     pub binding: Binding,
     pub seals: [Seal; 5],
     pub grants: [Grant<'a>; 5],
+    pub binary: &'a [u8],
+    pub ledgers: [&'a Ledger; 5],
     pub controls: [ControlRun; 2],
     pub isolation: Isolation,
     pub publication_attempted: bool,
@@ -178,7 +204,13 @@ impl Attempt<'_> {
     /// Consume both grants and scorer. A malformed stream still enters
     /// private audit as a failed stage. No partial observation can pass.
     pub fn exercise<S: ProtectedAuditSink>(self, mut scorer: Scorer<S>) -> RedactedReceipt {
-        let decoded = observations(&self.binding, self.seals, self.grants);
+        let decoded = replay(
+            &self.binding,
+            self.seals,
+            self.grants,
+            self.binary,
+            self.ledgers,
+        );
         let limited = matches!(decoded, Err(Refusal::Resource));
         let mut receipt = scorer.score(&Submission {
             binding: self.binding,

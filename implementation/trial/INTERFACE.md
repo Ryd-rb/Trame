@@ -2,7 +2,11 @@
 
 The protected host supplies the exact binding of a previously checked UM16 proposal, five ordered stage seals and five read grants. A seal binds the subject, stream length and digest, and the instruction count from the corresponding independent ledger. A digest alone establishes neither authority nor novelty. Resolve each role separately even when storage is deduplicated.
 
-`observations` checks the complete ordered domain, little-endian result triples, ticks, paths, branch labels and targets, every PC, and M1 identity of the five replay streams. Both conditional edges must occur even if they reach the same PC. Only previously verified effect-free UM16 programs qualify. The independent checker remains responsible for recomputing transitions and binding the program to these streams. `Attempt::exercise` consumes its grants and synthetic scorer, including on malformed input. No receipt authorizes a release.
+`observations` checks the complete ordered domain, little-endian result triples, ticks, paths, branch labels and targets, every PC, and M1 identity of the five replay streams. Both conditional edges must occur even if they reach the same PC. Only previously verified effect-free UM16 programs qualify.
+
+`Attempt::exercise` requires `replay`. Supply the exact sealed binary and each role's independently obtained checker ledger. The evaluator binds the binary to the final subject, validates every word and recomputes every transition and result from zeroed registers with the input in r0. This separate implementation shares no execution code with the builder or checker. After proving byte identity of all five granted streams, a single execution pass checks all of them. Every ledger must agree on maximum ticks, distinct paths and the full ordered nonterminal edge inventory, including counts and first inputs. For a fixed forward program, two different paths first diverge at a conditional. Only one sets that PC's zero-branch bit and neither can revisit it. Thus the 64-bit path key is exact, even for equal destinations.
+
+The host remains responsible for independent checker approval, immutable role resolution, ledger provenance and irrevocable attempt reservation. The adapter consumes the grants and synthetic scorer even on malformed input. No receipt authorizes a release.
 
 ## Local reproducer
 
@@ -15,7 +19,7 @@ cargo test --manifest-path implementation/trial/Cargo.toml --target-dir .trame-b
 cargo clippy --manifest-path implementation/trial/Cargo.toml --target-dir .trame-build/trial --locked --offline --all-targets -- -D warnings
 ```
 
-All four tests passed per profile. The public split example was denied at intake, including when repackaged. An earlier test expected admission of the repackaged example and was corrected to require rejection. The independent inventory checker runs as a separate process with its own locked dependencies. Linking it into the producer test would conflate implementations and their incompatible numeric dependency pins.
+Three unit and seven public tests passed per profile. They cover all arithmetic opcodes over all inputs, the last possible branch, malformed words after a return, forged results with updated digests, wrong branch labels and ledger discrepancies. The public split example was denied at intake, including when repackaged. An earlier test expected admission of the repackaged example and was corrected to require rejection. The independent inventory checker runs as a separate process with its own locked dependencies. Linking it into the producer test would conflate implementations and their incompatible numeric dependency pins.
 
 All 65,536 result triples and exact ticks agreed with the public formula at each of five stages. Each stream has 1,249,282 bytes and SHA-256 `0337230edb0fd851c077027f4146cd653f7deb364a5de3a98e3608ae2bba097f`. A deliberately false registry assertion could not make it eligible. Tests cover two persisted stop replies, recomputed digests on invalid paths, control breaches, leakage, missing isolation, mismatches and attempted publication.
 

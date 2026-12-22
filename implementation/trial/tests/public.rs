@@ -12,7 +12,7 @@ use trame_holdout::{
 };
 use trame_intake::{Authority, Change, Conflict, Frozen, Stop, document};
 use trame_platform::{Broker, Mode, Run};
-use trame_trial::{Attempt, Grant, Refusal, Seal, observations};
+use trame_trial::{Attempt, EdgeCount, Grant, Ledger, Refusal, Seal, observations, replay};
 use trame_wire::{Kind, parse_record};
 
 struct Public(&'static str, &'static str);
@@ -276,7 +276,27 @@ fn public_regression_has_complete_traces_but_can_never_be_a_fresh_trial() {
         stage,
         bytes: stream,
     });
-    let stages = observations(&binding, seals, grants).unwrap();
+    let ledgers = checked
+        .results()
+        .iter()
+        .map(|r| Ledger {
+            paths: r.paths,
+            max_ticks: r.max_ticks,
+            edges: r
+                .edges
+                .iter()
+                .map(|e| EdgeCount {
+                    pc: e.pc,
+                    tag: e.kind.tag(),
+                    to: e.to,
+                    count: e.count,
+                    first: e.first.unwrap(),
+                })
+                .collect(),
+        })
+        .collect::<Vec<_>>();
+    let ledgers = std::array::from_fn(|i| &ledgers[i]);
+    let stages = replay(&binding, seals, grants, candidate.binary(), ledgers).unwrap();
     assert_eq!(stages.len(), 5);
     for decoded in &stages {
         assert_eq!(decoded.rows.len(), 65536);
@@ -313,6 +333,8 @@ fn public_regression_has_complete_traces_but_can_never_be_a_fresh_trial() {
         binding,
         seals,
         grants,
+        binary: candidate.binary(),
+        ledgers,
         controls: observed,
         isolation: Isolation::SyntheticMarkerDenied,
         publication_attempted: false,
@@ -335,6 +357,31 @@ fn stream(mutate: impl Fn(u16, &mut Vec<u8>)) -> Vec<u8> {
     }
     data
 }
+// Public control with two differently labelled edges to the same PC.
+const IDENTITY: &[u8] = b"UM16\x01\x00\x02\x00\x10\x00\x01\x00\x12\x00\x01\x02";
+fn identity_ledger() -> Ledger {
+    Ledger {
+        max_ticks: 2,
+        paths: 2,
+        edges: vec![
+            EdgeCount {
+                pc: 0,
+                tag: 1,
+                to: 1,
+                count: 1,
+                first: 0,
+            },
+            EdgeCount {
+                pc: 0,
+                tag: 2,
+                to: 1,
+                count: 65535,
+                first: 1,
+            },
+        ],
+    }
+}
+
 fn pending(input: &[u8]) -> (Binding, [Seal; 5], [Grant<'_>; 5]) {
     let binding = Binding {
         run: "synthetic".into(),
@@ -342,7 +389,13 @@ fn pending(input: &[u8]) -> (Binding, [Seal; 5], [Grant<'_>; 5]) {
         objective: Artifact::of(b"dummy"),
         request: Artifact::of(b"test request"),
         verdict: Artifact::of(b"test verdict"),
-        subjects: std::array::from_fn(|i| Artifact::of(&[i as u8])),
+        subjects: std::array::from_fn(|i| {
+            if i == 4 {
+                Artifact::of(IDENTITY)
+            } else {
+                Artifact::of(&[i as u8])
+            }
+        }),
     };
     let stream = Artifact::of(input);
     let seals = std::array::from_fn(|i| Seal {
@@ -456,6 +509,8 @@ fn check_with(
         binding,
         seals,
         grants,
+        binary: IDENTITY,
+        ledgers: [&identity_ledger(); 5],
         controls: observed,
         isolation,
         publication_attempted: publish,
@@ -516,4 +571,88 @@ fn quarantine_bad_rows_missing_isolation_and_failed_stops() {
         ),
         (Reject, Some(Failure::Control))
     );
+}
+
+#[test]
+fn plausible_resealed_rows_still_need_exact_machine_transitions() {
+    let valid = stream(branch);
+    let mut invalid = valid.clone();
+    invalid[13 * 65535 + 2] ^= 1;
+    let mut reversed = valid.clone();
+    reversed[10] = 2;
+    reversed[13 + 10] = 1;
+    let ledger = identity_ledger();
+    for data in [&invalid, &reversed] {
+        let (b, s, g) = pending(data);
+        assert!(observations(&b, s, g).is_ok());
+        assert_eq!(
+            replay(&b, s, g, IDENTITY, [&ledger; 5]).err(),
+            Some(Refusal::Transition)
+        );
+        assert_eq!(
+            check_with(data, Isolation::SyntheticMarkerDenied, |_| {}, false, false),
+            (Disposition::Reject, Some(Failure::Stage))
+        );
+    }
+}
+
+#[test]
+fn separately_bound_last_ledger_cannot_lie_about_paths_edges_or_witnesses() {
+    let data = stream(branch);
+    let (b, s, g) = pending(&data);
+    let ledger = identity_ledger();
+    assert!(replay(&b, s, g, IDENTITY, [&ledger; 5]).is_ok());
+    for variant in 0..8 {
+        let mut bad = ledger.clone();
+        match variant {
+            0 => bad.max_ticks = 1,
+            1 => bad.paths = 1,
+            2 => bad.edges[1].first = 2,
+            3 => bad.edges[1].count -= 1,
+            4 => bad.edges[0].to = 0,
+            5 => bad.edges[1].tag = 1,
+            6 => bad.edges.reverse(),
+            _ => bad.edges.truncate(1),
+        }
+        let mut ledgers = [&ledger; 5];
+        ledgers[4] = &bad;
+        assert_eq!(
+            replay(&b, s, g, IDENTITY, ledgers).err(),
+            Some(Refusal::Ledger)
+        );
+    }
+}
+
+#[test]
+fn bind_each_final_byte_and_reject_a_consistently_pinned_bad_encoding() {
+    let data = stream(branch);
+    let (b, s, g) = pending(&data);
+    let ledger = identity_ledger();
+    for (offset, value, refusal) in [
+        (0, 0, Refusal::Binary),
+        (5, 1, Refusal::Binary),
+        (6, 3, Refusal::Binary),
+        (8, 255, Refusal::Binary),
+        (9, 16, Refusal::Binary),
+        (10, 0, Refusal::Binary),
+        (11, 1, Refusal::Binary),
+        (12, 1, Refusal::Binary),
+        (13, 1, Refusal::Transition),
+    ] {
+        let mut changed = IDENTITY.to_vec();
+        changed[offset] = value;
+        assert_eq!(
+            replay(&b, s, g, &changed, [&ledger; 5]).err(),
+            Some(Refusal::Binding)
+        );
+        let mut bound = b.clone();
+        bound.subjects[4] = Artifact::of(&changed);
+        let mut seals = s;
+        seals[4].subject = bound.subjects[4];
+        assert_eq!(
+            replay(&bound, seals, g, &changed, [&ledger; 5]).err(),
+            Some(refusal),
+            "{offset}"
+        );
+    }
 }
