@@ -28,6 +28,12 @@ BLOCK_CASES = (
     (f"{ENCODER}/ops.trame", "invoke_op", "external"),
     (f"{ENCODER}/moves.trame", "move_term", "first"),
 )
+COMPILER_CASES = (
+    (f"{ENCODER}/statics.trame", "static_layout", "multiply"),
+    (f"{ENCODER}/linker.trame", "link_core", "contracts"),
+    (f"{ENCODER}/emitter.trame", "emit_core", "body"),
+    (f"{ENCODER}/powers.trame", "power_mul", "reduce"),
+)
 BPE = "446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d"
 COLUMNS = ("source", "sha256", "declaration", "mode", "source_bytes", "view_bytes",
            "source_tokens", "view_tokens", "saved_tokens", "view_sha256")
@@ -58,8 +64,7 @@ def tokenizer(path):
     return lambda text: len(encoding.encode_ordinary(text.decode("utf-8")))
 
 
-def rows(exe, tokens, blocks):
-    cases = BLOCK_CASES if blocks else [(path, name, None) for path, name in CASES]
+def rows(exe, tokens, cases):
     with tempfile.TemporaryDirectory(prefix="trame-context-") as directory:
         copy = Path(directory) / "view.trc"
         for relative, name, label in cases:
@@ -124,12 +129,18 @@ def main():
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument("--rebuild", action="store_true", help="compare two representations of the same compiler batch")
     modes.add_argument("--blocks", action="store_true", help="compare selected blocks with their full functions")
+    modes.add_argument("--compiler", action="store_true", help="measure four compiler block views")
     args = parser.parse_args()
     exe = args.focus.resolve()
     if sys.platform == "win32" and not exe.suffix:
         exe = exe.with_suffix(".exe")
     tokens = tokenizer(args.vocabulary)
-    current = list(rebuild_rows(tokens) if args.rebuild else rows(exe, tokens, args.blocks))
+    cases = [(path, name, None) for path, name in CASES]
+    if args.compiler:
+        cases = COMPILER_CASES
+    elif args.blocks:
+        cases = BLOCK_CASES
+    current = list(rebuild_rows(tokens) if args.rebuild else rows(exe, tokens, cases))
     if args.compare:
         with args.compare.open(encoding="utf-8", newline="") as file:
             table = csv.DictReader(file, delimiter="\t")

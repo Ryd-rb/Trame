@@ -78,3 +78,25 @@ The six narrow tasks used 96.37% fewer input tokens than whole files and
 74.83% fewer than local function views. Two runs matched in every byte.
 These comparisons omit user instructions, tool traffic, answers, subsequent
 lookups and retries. They establish neither full-session savings nor accuracy.
+
+## Compiler changes
+
+Use `tools/context-cost.py VOCABULARY --compiler --compare benchmarks/tokens/compiler.tsv`
+with the same offline setup. The [four cases](compiler.tsv) cover changes in
+the layout checker, linker, emitter and power-of-two lowering. Each count
+includes the exact source binding and incident control transfers.
+
+| Function / block | Whole file | Local function | Selected block |
+| --- | ---: | ---: | ---: |
+| static_layout / multiply | 7,993 | 3,288 | 332 |
+| link_core / contracts | 6,460 | 1,367 | 234 |
+| emit_core / body | 10,430 | 1,090 | 488 |
+| power_mul / reduce | 3,071 | 744 | 414 |
+| Total | 27,954 | 6,489 | 1,468 |
+
+Two runs matched exactly. These four views use 94.75% fewer tokens than
+the full source files. A caller that needs more context must include the
+extra retrievals and retries in its actual cost. No whole-session or
+accuracy claim follows from these input sizes. The [paired replay
+measurement](../../bootstrap/rebuild/README.md#replay-cost) covers a
+separate compact exchange with every source and result retained.
