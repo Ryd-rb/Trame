@@ -51,6 +51,7 @@ $standalone = @{
     'repair-02' = @('progress/provisional/synthesis/repair-02', 'checkpoint-0001.json')
     'typed-01' = @('progress/provisional/systems-ir/typed-01', 'checkpoint-0001.json')
     'rvmodel-01' = @('progress/provisional/isa-models/rvmodel-01', 'checkpoint-0001.json')
+    'authority-02' = @('progress/provisional/release/authority-02', 'checkpoint-0001.json')
     'intent-01' = @('progress/provisional/alignment/intent-01', 'checkpoint-0001.json')
     'closure-01' = @('progress/provisional/release/closure-01', 'checkpoint-0003.json')
 }
@@ -96,6 +97,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         if ($review -cnotmatch '^[a-z0-9-]+$') { throw 'Unexpected reviewer name' }
         $allow = @($id,$review)
         if ($id -ceq 'alignment') { $allow += 'alignment-pair' }
+        if ($id -ceq 'adversary') { $allow += 'adversary-checker' }
     }
     foreach ($name in $allow) {
         $path = [IO.Path]::GetFullPath((Join-Path $cache $name))
@@ -171,6 +173,9 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             }
         }
         $nested = @()
+        if ($id -cin @('adversary','release') -and $name -cne 'adversary-checker') {
+            $nested += 'adversary-target'
+        }
         if ($id -cin @('alignment','synthesis','adversary','release') -and $name -cne 'alignment-pair') {
             $nested += 'pair-target'
         }
