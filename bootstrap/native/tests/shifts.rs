@@ -452,3 +452,126 @@ fn conditional_or_requires_exact_guards_operands_and_back_edges() {
         assert_eq!(compiled(&original.replace(a, b)), 0, "{a}");
     }
 }
+
+mod field_reads {
+    use super::lower;
+    use trame_native_bootstrap::{Fault, Machine, Region, avl, radix_prefix, treap};
+    use trame_systems_ir_provisional::{
+        Module,
+        ir::{Decl, Op},
+    };
+
+    #[test]
+    fn field_loads_must_reach_a_recognized_reader() {
+        let m = Module::decode(trame_avl_checks::source("avl")).unwrap();
+        let generate = |module: &Module| {
+            let mut code = String::new();
+            lower::module(
+                &mut code,
+                "avl",
+                module,
+                &trame_avl_checks::contracts("avl"),
+            );
+            code
+        };
+        let code = generate(&m);
+        assert!(code.contains("fn read_v_seek("));
+        assert!(!code.contains("fn read_v_put("));
+        let mut changed = m;
+        for d in &mut changed.decls {
+            if let Decl::Function(f) = d
+                && f.name == "slot"
+            {
+                f.blocks[0].steps[0].op = Op::Simple("mulw".into());
+            }
+        }
+        assert!(!generate(&changed).contains("fn read_v_seek("));
+
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "radix_prefix",
+            &Module::decode(trame_indexes_checks::source("radix_prefix")).unwrap(),
+            &trame_indexes_checks::contracts("radix_prefix"),
+        );
+        assert!(code.contains("fn read_v_walk("));
+        assert!(code.contains("fn read_v_longest("));
+    }
+
+    type Search = (Result<(u64, u64, u64, u64), Fault>, u64);
+
+    fn seek<const TRACE: bool>(tree: bool, mode: u8, key: u64, limit: u64) -> Search {
+        let stride = if tree { 7 } else { 6 };
+        let mut words = [0u64; 21];
+        words[0] = 10;
+        words[2] = match mode {
+            1 => u64::MAX, // Overflow while computing a descendant's field.
+            2 => 1,        // A cycle must still stop at the exact fuel bound.
+            _ => 2,
+        };
+        words[3] = 3;
+        words[stride] = 5;
+        words[stride * 2] = 15;
+        let bytes = words.map(u64::to_le_bytes);
+        let len = if mode == 3 { stride * 8 + 7 } else { 21 * 8 };
+        let input = Region::input(&bytes.as_flattened()[..len], 8).unwrap();
+        let mut regions = [if mode == 4 {
+            input.restrict(0..32, 0..0).unwrap()
+        } else {
+            input
+        }];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        // Exercise commit and replay with a nonzero starting tick count.
+        let result = avl::v_field(&mut m, 1, 0).and_then(|_| {
+            if tree {
+                avl::v_seek(&mut m, p, 1, key)
+            } else {
+                treap::v_seek(&mut m, p, 1, key)
+            }
+        });
+        (result, m.ticks())
+    }
+
+    #[test]
+    fn nested_field_costs_survive_hits_misses_and_late_faults() {
+        for tree in [false, true] {
+            assert_eq!(seek::<false>(tree, 0, 10, 25), (Ok((1, 0, 2, 1)), 25));
+            assert_eq!(seek::<false>(tree, 1, 5, 160).0, Err(Fault::Integer));
+            assert_eq!(seek::<false>(tree, 2, 5, 160), (Err(Fault::Limit), 160));
+            assert_eq!(seek::<false>(tree, 3, 5, 160).0, Err(Fault::Access));
+            for mode in 0..=4 {
+                for key in [0, 5, 10, 15, 16] {
+                    for limit in 0..=160 {
+                        assert_eq!(
+                            seek::<false>(tree, mode, key, limit),
+                            seek::<true>(tree, mode, key, limit),
+                            "AVL {tree} mode {mode} key {key} budget {limit}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn radix_field_arithmetic_and_partial_words_retry_exactly() {
+        fn query<const TRACE: bool>(
+            len: usize,
+            limit: u64,
+        ) -> (Result<(u16, u64, u64), Fault>, u64) {
+            let b = [2u64, 0, 1, 55, 0, 0, 1, 99].map(u64::to_le_bytes);
+            let mut regions = [Region::input(&b.as_flattened()[..len], 8).unwrap()];
+            let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+            let p = m.base(0).unwrap();
+            (radix_prefix::v_longest(&mut m, p, 2, 2, 0), m.ticks())
+        }
+        assert_eq!(query::<false>(64, 200).0, Ok((0, 99, 1)));
+        assert_eq!(query::<false>(63, 200).0, Err(Fault::Access));
+        for len in [17, 32, 63, 64] {
+            for limit in 0..=200 {
+                assert_eq!(query::<false>(len, limit), query::<true>(len, limit));
+            }
+        }
+    }
+}
