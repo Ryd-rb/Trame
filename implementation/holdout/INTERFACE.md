@@ -1,11 +1,14 @@
 # Holdout synthetic harness
 
-Task `holdout`, owner `sol-holdout`, base `c39c94f`. Assigned cases: A01,
+Task `holdout`, owner `astra-lead`; contributors `sol-holdout` and
+`sol-compact-holdout`. Historical base `c39c94f`; compact successor governed by
+`progress/0001-compact.md` (Trame 1.5, compact transport 1). Assigned cases: A01,
 A03, A27, A28, A73. Independent review is owned by the lead's noncontributing
 reviewer. This Rust library implements the scorer component only. It imports no
 generation, checker, wire implementation or JavaScript oracle code. The only
-shared inputs are immutable normative public fixture bytes. It changes no legacy
-`um.*` record, UM16 bytes, profile or schema identifier.
+shared inputs are immutable normative public fixture bytes. Semantic `um.*`
+identifiers, UM16 binary bytes and profile rules remain unchanged. Live text
+artifacts require compact transport exclusively; no JSON fallback is provided.
 
 The host integration sequence is:
 
@@ -15,10 +18,17 @@ The host integration sequence is:
    exact objective identity, original text, and independently established novelty.
    Candidate `claimed_origin` is never authority. Duplicate registration cannot
    replace an existing event. The default deny inventory contains the public
-   split objective record, exact text, source and binary; register other known
+   split compact objective and program, historical objective and source bytes,
+   decoded exact text, and unchanged binary; register other known
    public data with `deny_public`. The protected intake service must detect known
    tasks, paraphrases, threshold variations and pre-supplied solutions: byte
-   identity alone cannot establish novelty. No live intake is included here.
+   identity alone cannot establish novelty. Compact alternate spelling, whitespace
+   and origin changes have different identities. The host must bind independently
+   decoded text to the exact objective and detect equivalent public programs,
+   including rewritten sources with the same known binary. The deny inventory
+   is role-independent for objective and all five subject identities. It cannot
+   validate artifact role/schema or prove a fresh objective. No live intake is
+   included here.
 2. Before generation, call `FrozenOracle::seal` with independent expectations for
    all 65,536 inputs and both control specifications. The key is materialized
    immediately, including each input's exact tick or upper bound. Invalid final
@@ -29,7 +39,11 @@ The host integration sequence is:
 3. After the independent release checker prepares a private proposal, bind the
    already sealed oracle once using `Scorer::bind`. Pin the immutable run, intake,
    objective, request, independently eligible verdict and all five subjects.
-   The host must independently resolve and authenticate those references. An
+   The host must independently resolve and authenticate those references, enforce
+   compact-only source/record versions and exact-byte closure, and reject JSON
+   before producing trusted attestations. Generic `!1` records cannot replace
+   `!u1`, `!s1` or `!w1` source. The scorer sees identities and typed observations,
+   never the source/record payloads. An
    `Artifact` hashes exact bytes plus length; it is not an authority certificate.
 4. Obtain each subject's actual observations through a protected independent
    replay core. Supply five ordered `StageReplay`s in source, preopt, postopt,
@@ -66,9 +80,18 @@ The host integration sequence is:
 The library has no filesystem, network, process, publication or console IO. Its
 types do not authenticate a caller. The host must expose registry, sealing,
 binding, replay and audit ports only to the appropriate protected roles; never
-decode builder JSON directly into trusted attestations. No wire adapter is
+decode builder messages directly into trusted attestations. No wire adapter is
 provided. The sealed key, scorer and audit record deliberately lack `Debug` and
 serialization implementations. The scorer never returns a discrepancy witness.
+Historical JSON is compiled in only as negative byte identities; it is never
+parsed or admitted as live input. Project `evidence.json` remains metadata.
+
+`public/split.trame` and `public/split.objective.trc` are exact immutable copies
+of the root `examples/` compact fixtures. They allow independent builds without
+importing a producer or parser. Preserve these bytes; update a changed public
+inventory deliberately with its own review. The decoded text and 40-byte UM16
+binary are retained independently in this scorer, alongside frozen historical
+fixtures under `design/`.
 
 Only public synthetic data occurs in the tests. The in-memory test audit sink is
 explicitly nondurable. `SyntheticMarkerDenied` represents a simulated policy
@@ -82,6 +105,7 @@ objectives or answers have been invented, accessed or retained in this checkout.
 Run from the repository root:
 
 ```powershell
+$env:CARGO_BUILD_JOBS = '3'
 cargo test --locked --offline --manifest-path implementation/holdout/Cargo.toml --target-dir .trame-build/holdout
 cargo test --release --locked --offline --manifest-path implementation/holdout/Cargo.toml --target-dir .trame-build/holdout
 cargo fmt --check --manifest-path implementation/holdout/Cargo.toml
@@ -92,7 +116,9 @@ The success demonstration checks 327,680 observations across five stages. Negati
 controls cover output corruption at domain boundaries and in every stage, swapped
 triple elements, missing/duplicate/reordered/extra rows, exact and maximum logical
 time, effects, subject and binding substitutions, forged origin, stale intake,
-the known public identities and unchanged public text in a changed-origin record,
+the known compact and historical public identities in all five subject roles
+and the objective role, unchanged decoded public text in changed-origin and
+escaped compact records, an unregistered compact origin claim,
 leakage, missing isolation, unintended publication, both incorrect stops and
 nonempty private retention. Distinct private discrepancies give identical public
 receipts. Invalid final values, malformed controls and missing bindings fail setup.

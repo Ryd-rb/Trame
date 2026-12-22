@@ -344,6 +344,65 @@ fn public_example_record_text_source_and_binary_remain_ineligible() {
 }
 
 #[test]
+fn compact_and_historical_public_bytes_are_denied_in_every_subject_role() {
+    let public_bytes: [&[u8]; 6] = [
+        PUBLIC_COMPACT_OBJECTIVE,
+        PUBLIC_COMPACT_PROGRAM,
+        include_bytes!("../../../design/examples/split/objective.json"),
+        include_bytes!("../../../design/examples/split/split.trame"),
+        PUBLIC_SPLIT_TEXT.as_bytes(),
+        &PUBLIC_SPLIT_BINARY,
+    ];
+    for bytes in public_bytes {
+        // Deny exact identities regardless of the role under which a host binds
+        // them. Shape/schema validation is independently required by the host.
+        for role in 0..=STAGES.len() {
+            let mut b = binding();
+            if role == STAGES.len() {
+                b.objective = Artifact::of(bytes);
+            } else {
+                b.subjects[role] = Artifact::of(bytes);
+            }
+            check_failure(&submission(&b), registry(&b), Failure::Public);
+        }
+    }
+}
+
+#[test]
+fn changed_compact_origin_and_spelling_still_deny_host_decoded_public_text() {
+    let public_record = std::str::from_utf8(PUBLIC_COMPACT_OBJECTIVE).unwrap();
+    for record in [
+        public_record.replace("origin example", "origin human"),
+        public_record
+            .replace("origin example", "origin human")
+            .replace("unsigned", r"\u{75}nsigned")
+            .replace("id split-v1", "id fresh-id"),
+    ] {
+        let mut b = binding();
+        b.objective = Artifact::of(record.as_bytes());
+        let mut r = IntakeRegistry::default();
+        assert!(!r.known_public.contains(&b.objective.digest));
+        // The independently trusted host supplies text decoded from the exact
+        // compact record; the scorer never imports a production wire parser.
+        r.record_authenticated(b.intake, b.objective, PUBLIC_SPLIT_TEXT.as_bytes(), true)
+            .unwrap();
+        check_failure(&submission(&b), r, Failure::Public);
+    }
+}
+
+#[test]
+fn compact_origin_cannot_create_an_authenticated_intake() {
+    let mut b = binding();
+    let record = std::str::from_utf8(PUBLIC_COMPACT_OBJECTIVE)
+        .unwrap()
+        .replace("origin example", "origin human");
+    b.objective = Artifact::of(record.as_bytes());
+    let mut c = submission(&b);
+    c.claimed_origin = "human".into();
+    check_failure(&c, IntakeRegistry::default(), Failure::Intake);
+}
+
+#[test]
 fn leakage_missing_isolation_and_premature_publication_fail_closed() {
     let b = binding();
     let mut c = submission(&b);

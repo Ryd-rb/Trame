@@ -1,19 +1,22 @@
 {
   "task": "holdout",
-  "owner": "sol-holdout",
-  "contributors": ["sol-holdout"],
-  "summary": "Independent synthetic holdout scorer and trusted-host intake protocol with sealed complete UM16 expectations, five subject-bound observation stages, mandatory stop controls, public-example refusal, single-use scoring and separate private audit/redacted receipts. No live trial or release authority is claimed.",
+  "owner": "astra-lead",
+  "contributors": [
+    "sol-holdout",
+    "sol-compact-holdout"
+  ],
+  "summary": "Independent synthetic holdout scorer updated for Trame 1.5 compact transport 1 under progress/0001-compact.md. Exact compact public objective/program identities join retained historical bytes, decoded text and unchanged UM16 binary exclusions. Trusted-host protocol, independent observations, stop controls, single-use scoring and private audit/redacted receipts are preserved. No live trial or release authority is claimed.",
   "checks": [
     {
-      "command": "cargo test --locked --offline --manifest-path implementation/holdout/Cargo.toml --target-dir .trame-build/holdout",
-      "result": "Exit 0: 17 unit tests passed, zero failed; zero doc tests. Full success checks 327680 observations (65536 inputs across each of five stages). Negative tests cover corruption, ordering/domain, timing/effects, cross-stage tick identity even under loose bounds, role-local ID grammar, bindings, provenance, freshness, known public data, isolation, controls, retention and redaction. Observed unit-test duration 0.73s."
+      "command": "$env:CARGO_BUILD_JOBS = '3'; cargo test --locked --offline --manifest-path implementation/holdout/Cargo.toml --target-dir .trame-build/holdout",
+      "result": "Exit 0: 20 unit tests passed, zero failed; zero doc tests. Prior 17 cases preserved. Full success checks 327680 observations. Added six-identity by six-role public exclusion matrix, changed-origin/escaped compact records rejected using trusted decoded text, and compact origin without host intake rejected. Unit tests 1.17s; harness duration is not target performance evidence."
     },
     {
-      "command": "cargo test --release --locked --offline --manifest-path implementation/holdout/Cargo.toml --target-dir .trame-build/holdout",
-      "result": "Exit 0: same 17 unit tests passed; zero failed and zero doc tests. Observed unit-test duration 0.12s. These are harness execution durations, not physical target performance evidence."
+      "command": "$env:CARGO_BUILD_JOBS = '3'; cargo test --release --locked --offline --manifest-path implementation/holdout/Cargo.toml --target-dir .trame-build/holdout",
+      "result": "Exit 0: same 20 unit tests passed; zero failed and zero doc tests. Unit tests 0.19s; harness duration is not target performance evidence."
     },
     {
-      "command": "cargo clippy --locked --offline --all-targets --manifest-path implementation/holdout/Cargo.toml --target-dir .trame-build/holdout -- -D warnings",
+      "command": "$env:CARGO_BUILD_JOBS = '3'; cargo clippy --locked --offline --all-targets --manifest-path implementation/holdout/Cargo.toml --target-dir .trame-build/holdout -- -D warnings",
       "result": "Exit 0, no warnings."
     },
     {
@@ -23,26 +26,44 @@
     {
       "command": "git diff --check -- implementation/holdout",
       "result": "Exit 0, no whitespace errors."
+    },
+    {
+      "command": "node -e \"const fs=require('node:fs'); for(const name of ['split.trame','split.objective.trc']) { const a=fs.readFileSync('examples/'+name); const b=fs.readFileSync('implementation/holdout/public/'+name); if(!a.equals(b)) throw Error(name); console.log(name+': '+a.length+' bytes identical'); }\"",
+      "result": "Exit 0: split.trame 84 bytes and split.objective.trc 270 bytes are byte-for-byte identical to the compact public originals."
     }
   ],
   "cases": {
     "A01": "Synthetic ambiguity control requires a nonempty human question and exact frozen evidence containing competing sort keys and a distinguishing observation. A built/unsupported response, changed context, empty question, synthesis or publication fails. General prose interpretation/alignment and complete case closure belong to alignment.",
     "A03": "Synthetic contradiction control checks that integer constraints x > lower and x <= upper are inconsistent (lower >= upper), including x > 7 and x <= 7. A satisfiable interval or unsupported/search-failure response cannot supply conflict evidence. Complete alignment case remains alignment-owned.",
     "A27": "Public synthetic success covers every u16 input in all five stages with output order, effects and logical timing. Intake identity is a host-installed attestation rather than an origin field. Live fresh intake, autonomous synthesis, actual isolation, complete checker coverage and installed replay remain trial-owned; no live case is closed here.",
-    "A28": "Rejects missing/stale intake and all forged origin strings; default deny inventory rejects the exact public objective, text, source and binary. The same public text in a newly authenticated changed-origin record also rejects. Additional known public identities can be registered. Semantic novelty/template detection remains the protected intake service's obligation. Trial closes the integrated case.",
+    "A28": "Prior exact cases retained: missing/stale intake and forged origin reject. Default deny inventory now rejects exact compact objective and program, historical objective and source, decoded public text and unchanged UM16 binary in the objective and each of five subject roles (36 combinations). Changed-origin and escaped compact objectives reject when the trusted host supplies the exact decoded public text; an origin human compact record without registered intake rejects. Additional known public identities can be registered. No JSON is parsed/admitted; historical bytes are negative identities only. Host compact-only validation, exact text binding and semantic novelty/template detection remain mandatory. Trial closes the integrated case.",
     "A73": "A single corrupted observation, failed mandatory stop, reported leak or premature publication rejects. No release-authorizing receipt is possible, and witnesses stay in a separate protected sink. Different private discrepancies return equal redacted receipts. A missing sink/isolation leaves unresolved; a scored candidate cannot be rescored for repair. Real evaluator/publisher integration remains trial-owned."
   },
-  "evidence": ["src/lib.rs", "src/tests.rs", "INTERFACE.md", "Cargo.toml", "Cargo.lock"],
+  "evidence": [
+    "src/lib.rs",
+    "src/tests.rs",
+    "INTERFACE.md",
+    "Cargo.toml",
+    "Cargo.lock",
+    "public/split.trame",
+    "public/split.objective.trc"
+  ],
   "failed_attempts": [
-    "Initial debug run passed 14 tests and stalled in the remaining test because the test held its in-memory audit mutex while invoking a second scoring call. The run was interrupted (exit 1). The test now explicitly drops the audit read guard before rescoring; the corrected 15-test suite passed in debug and release, and the final expanded 17-test suite passes in both modes. No production runtime was changed for this test-only issue."
+    "Initial debug run passed 14 tests and stalled in the remaining test because the test held its in-memory audit mutex while invoking a second scoring call. The run was interrupted (exit 1). The test now explicitly drops the audit read guard before rescoring; the corrected 15-test suite passed in debug and release, and the final expanded 17-test suite passes in both modes. No production runtime was changed for this test-only issue.",
+    "Compact migration metadata/byte-comparison helper initially attempted python, which is unavailable on this host (exit 1). No Python ran or files changed; the helper was replaced with installed Node. Rust validation checks all passed on their first run."
   ],
   "limitations": [
     "Shared development workers and simulated marker outcomes provide no live isolation or independent hidden trial evidence. All data is public synthetic control data.",
-    "Intake authentication, exact text extraction and binding, semantic novelty including paraphrases/threshold variants, independent eligible-verdict authority, trusted actual replay and event logs must be enforced by protected host adapters. Typed assertions do not authenticate their caller.",
+    "Intake authentication, compact-only version/schema validation with no JSON fallback, exact decoded text extraction and binding, semantic novelty including equivalent public programs/paraphrases/threshold variants, independent eligible-verdict authority, trusted actual replay and event logs must be enforced by protected host adapters. This byte scorer has no payload decoder; typed assertions do not authenticate their caller.",
     "This scorer compares trusted replay observations; executable decoding, paths/coverage, proof replay, exact package closure, admission and installation are separate tasks.",
     "Private key commitment/persistence, audit durability and attempt/run history across restarts require external protected stores. Unit tests use an explicitly nondurable in-memory audit sink. Audit sink failure cannot produce a pass.",
     "No CLI/wire parser is included, no subject is executed here, and all profile support is finite UM16 observation scoring. No browser, systems, native, physical performance or energy claims.",
-    "Independent noncontributor review, coordinator submission/acceptance, commit/push and bounded build-output cleanup are left to the lead as assigned."
+    "Independent noncontributor review, coordinator submission/acceptance, commit/push and bounded build-output cleanup are left to the lead as assigned.",
+    "Exact public identity checks do not normalize compact spelling or prove semantic novelty. The host must register known alternate public identities and detect rewritten public tasks/programs independently. Immutable compact fixture copies are build inputs, not authority."
   ],
-  "next_action": "Lead obtains a noncontributing review of this exact task tree, reproduces debug/release/fmt/clippy, then submits/accepts via repository hooks if scoped requirements pass. Trial integration must reserve genuinely fresh authenticated intake and enforce actual protected replay/scoring/storage boundaries."
+  "next_action": "Lead obtains noncontributing review of this exact compact successor tree, reproduces checks, submits/accepts via repository hooks if scoped requirements pass, then performs bounded output cleanup and normal commit/push. Trial integration must reserve genuinely fresh authenticated intake and enforce compact-only authenticated decoding plus protected replay/scoring/storage boundaries.",
+  "successor": {
+    "spec": "progress/0001-compact.md",
+    "sha256": "4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf"
+  }
 }

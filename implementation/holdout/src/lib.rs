@@ -113,11 +113,17 @@ impl Default for IntakeRegistry {
             "../../../design/examples/split/objective.json"
         ));
         registry.deny_public(include_bytes!("../../../design/examples/split/split.trame"));
+        registry.deny_public(PUBLIC_COMPACT_OBJECTIVE);
+        registry.deny_public(PUBLIC_COMPACT_PROGRAM);
         registry.deny_public(PUBLIC_SPLIT_TEXT.as_bytes());
         registry.deny_public(&PUBLIC_SPLIT_BINARY);
         registry
     }
 }
+// Immutable public data only. Historical fixtures above remain deny entries,
+// never a compatibility decoder. The trusted host validates compact-only inputs.
+const PUBLIC_COMPACT_OBJECTIVE: &[u8] = include_bytes!("../public/split.objective.trc");
+const PUBLIC_COMPACT_PROGRAM: &[u8] = include_bytes!("../public/split.trame");
 const PUBLIC_SPLIT_TEXT: &str = "For every unsigned 16-bit integer k, return the ordered triple (0, k, 2048 - k) when k is at most 2048 and (1, 0, 0) otherwise. Use no data memory or external services. Finish within 16 logical ticks.";
 const PUBLIC_SPLIT_BINARY: [u8; 40] = [
     0x55, 0x4d, 0x31, 0x36, 1, 0, 8, 0, 1, 1, 0, 8, 5, 2, 0, 1, 0x10, 2, 6, 0, 4, 3, 1, 0, 2, 4, 0,
@@ -132,6 +138,7 @@ pub enum SetupError {
 }
 impl IntakeRegistry {
     /// Include objective text, complete records, source and binary identities.
+    /// Exact byte denial is not parsing, authentication or semantic novelty.
     pub fn deny_public(&mut self, bytes: &[u8]) {
         self.known_public.insert(digest(bytes));
     }
