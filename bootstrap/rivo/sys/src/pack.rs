@@ -1,7 +1,7 @@
 //! Instruction headers, register addressing, inline operations and service
 //! IDs come from an installed Trame module. Cache only immutable fragments.
 //! No data in a job or source can identify another guest to execute.
-use super::{Result, hash, invariant, unknown};
+use super::{Compilation, Image, Result, hash, invariant, unknown};
 use num_traits::ToPrimitive;
 use std::collections::BTreeMap;
 use trame_systems_ir_provisional::{
@@ -36,12 +36,15 @@ impl Part {
         Ok(())
     }
 }
-pub struct Encoder {
-    program: Module,
-    contracts: Contracts,
+enum Backend<'a> {
+    Typed(Module, Contracts),
+    Generated(&'a Image),
+}
+pub struct Encoder<'a> {
+    backend: Backend<'a>,
     cache: BTreeMap<[u8; 3], Part>,
 }
-impl Encoder {
+impl<'a> Encoder<'a> {
     pub fn new() -> Result<Self> {
         if hash(EMITTER) != PIN {
             return Err(invariant());
@@ -65,23 +68,32 @@ impl Encoder {
             .validate(&contracts)
             .map_err(|e| unknown("sys.emitter", e.0))?;
         Ok(Self {
-            program,
-            contracts,
+            backend: Backend::Typed(program, contracts),
             cache: BTreeMap::new(),
         })
     }
-    fn fragment(&mut self, key: [u8; 3]) -> Result<Part> {
-        if let Some(p) = self.cache.get(&key) {
-            return Ok(*p);
+    pub fn generated(previous: &'a Compilation) -> Result<Self> {
+        if !matches!(previous.sources(),[(_,bytes)] if bytes==EMITTER) {
+            return Err(super::reject(
+                "sys.seed",
+                "expected the exact installed fragment module",
+            ));
         }
+        previous.image().inspect()?;
+        Ok(Self {
+            backend: Backend::Generated(previous.image()),
+            cache: BTreeMap::new(),
+        })
+    }
+    fn typed(key: [u8; 3], program: &Module, contracts: &Contracts) -> Result<Part> {
         let args = key
             .iter()
             .map(|&n| Data::integer("u64", n))
             .collect::<trame_systems_ir_provisional::Result<_>>()
             .map_err(|_| invariant())?;
         let mut m = Machine::new(
-            self.program.clone(),
-            &self.contracts,
+            program.clone(),
+            contracts,
             args,
             BTreeMap::new(),
             Effects::default(),
@@ -99,12 +111,55 @@ impl Encoder {
         else {
             return Err(invariant());
         };
-        let p = Part {
+
+        Ok(Part {
             n: n.to_usize().ok_or_else(invariant)?,
             bits: bits.to_u128().ok_or_else(invariant)?.to_le_bytes(),
             field: at.to_usize().ok_or_else(invariant)?,
             width: w.to_usize().ok_or_else(invariant)?,
             tail: tail.to_u8().ok_or_else(invariant)?,
+        })
+    }
+    fn replay(key: [u8; 3], image: &Image) -> Result<Part> {
+        use trame_wire::compact::{self, value};
+        let args = key.map(|n| value!(["int", n.to_string()]));
+        let job =
+            compact::to_vec(&value!({"args":args,"buffers":[],"format":"rivo.job/1","fuel":256}))
+                .map_err(|_| invariant())?;
+        let run = image.run(&job)?;
+        let row = super::job::record(&run.result)?;
+        let values = row["returns"]
+            .as_array()
+            .filter(|v| v.len() == 5 && run.fault.is_none())
+            .ok_or_else(invariant)?;
+        let number = |i: usize| -> Result<u128> {
+            let [tag, atom] = values[i].as_array().ok_or_else(invariant)?.as_slice() else {
+                return Err(invariant());
+            };
+            if tag != "int" {
+                return Err(invariant());
+            }
+            atom.as_str()
+                .ok_or_else(invariant)?
+                .parse()
+                .map_err(|_| invariant())
+        };
+        let count = |i| usize::try_from(number(i)?).map_err(|_| invariant());
+        Ok(Part {
+            n: count(0)?,
+            bits: number(1)?.to_le_bytes(),
+            field: count(2)?,
+            width: count(3)?,
+            tail: u8::try_from(number(4)?).map_err(|_| invariant())?,
+        })
+    }
+    fn fragment(&mut self, key: [u8; 3]) -> Result<Part> {
+        if let Some(p) = self.cache.get(&key) {
+            return Ok(*p);
+        }
+        let p = match &self.backend {
+            Backend::Typed(program, contracts) => Self::typed(key, program, contracts)?,
+            Backend::Generated(image) => Self::replay(key, image)?,
         };
         if !(1..=16).contains(&p.n)
             || !matches!(p.width, 0 | 4 | 8)

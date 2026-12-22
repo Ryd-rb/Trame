@@ -363,3 +363,61 @@ fn scanner_reads_and_end_of_input_through_real_source_bytes() {
     fs::remove_dir(c.source()).unwrap();
     fs::remove_dir(c.0).unwrap();
 }
+
+#[test]
+fn own_emitted_fragments_rebuild_the_next_actual_emitter() {
+    use rivo_sys::Frozen;
+    // Freeze first. Later stages have no permission to reopen this source.
+    let c = Case::new();
+    let encoder = Frozen::read(&c.source()).unwrap();
+    let seed = encoder.compile(None).unwrap();
+    let bytes = include_bytes!("../emit.trame");
+    let manifest = value!({"format":"rivo.systems/1","main":"SysEmitter",
+        "modules":[["SysEmitter","emit.trame",digest(bytes)]],
+        "signatures":[["sys_fragment_contract",["u64","u64","u64"],["u64","u128","u64","u64","u64"]]]});
+    let src = c.0.join("emitter");
+    fs::create_dir(&src).unwrap();
+    fs::write(src.join("emit.trame"), bytes).unwrap();
+    fs::write(
+        src.join("manifest.trc"),
+        compact::to_vec(&manifest).unwrap(),
+    )
+    .unwrap();
+    let closure = Frozen::read(&src).unwrap();
+    fs::remove_file(src.join("emit.trame")).unwrap();
+    fs::remove_file(src.join("manifest.trc")).unwrap();
+    fs::remove_dir(&src).unwrap();
+    assert_eq!(closure.compile(Some(&seed)).err().unwrap().code, "sys.seed");
+
+    let mut previous = closure.compile(None).unwrap();
+    let binary = previous.image().bytes().to_vec();
+    let mapping = previous.image().manifest().unwrap();
+    let source_frame = previous.frame();
+    println!(
+        "self-emitted fragments {} {} {} {}",
+        binary.len(),
+        digest(&binary),
+        digest(&mapping),
+        digest(&source_frame)
+    );
+    for _ in 1..=2 {
+        let next = closure.compile(Some(&previous)).unwrap();
+        assert_eq!(next.image().bytes(), binary);
+        assert_eq!(next.image().manifest().unwrap(), mapping);
+        assert_eq!(next.frame(), source_frame);
+        let rebuilt = encoder.compile(Some(&next)).unwrap();
+        assert_eq!(rebuilt.image().bytes(), seed.image().bytes());
+        assert_eq!(
+            rebuilt.image().manifest().unwrap(),
+            seed.image().manifest().unwrap()
+        );
+        compare(
+            rebuilt.image(),
+            &Bootstrap::installed().unwrap(),
+            SPLIT,
+            IMAGE_CAPACITY,
+        );
+        previous = next;
+    }
+    c.finish()
+}

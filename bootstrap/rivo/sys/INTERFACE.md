@@ -100,3 +100,25 @@ Other controls cover arithmetic widths, nested frames, fuel cuts, simultaneous
 moves, aliases, first faults, altered bytes, changed source, malformed jobs and
 output exhaustion. Observations establish neither a general translation
 theorem nor physical hardware or live-trial evidence.
+
+## Staged emitter
+
+`Frozen::read` seals one validated source snapshot for repeated compilation.
+`Frozen::compile(None)` seeds the instruction template evaluator on typed-02.
+`Frozen::compile(Some(&previous))` requires a compilation of the exact
+single installed SysEmitter module. For every distinct fragment key the
+interpreter consumes the previous generation's decoded bytes, with fresh
+state, zero buffers and a 256-tick limit. A missing, malformed or faulting
+result stops the build. There is no retry on the seed evaluator.
+
+The `own_emitted_fragments` control closes the source directory before
+building. Two generated stages reproduced the seed's entire 10,558 bytes
+(`acad0941b53e2f3cfc8009834ee2dc8b6e57225c470135a878fd97cc027ffa64`),
+manifest (`c0c352375186668d734c391a118249ce53453ba4bca322e731c8c936c7ba65ae`)
+and frame (`f0a3ad11c71a2375db3b655cd93ceadc5c1c40571fa65faee6fdcae81c7c4951`).
+Both generations also rebuilt Scan and Um16Encoder, then matched the
+bootstrap and typed execution of split. The counterexample seed is the
+wrong but otherwise valid compiler package. This fixed point covers the
+fragment evaluator. Full source parsing, scheduling, relocation, argument
+serialization, storage and monitoring still depend on Rust. It gives no
+whole-compiler chain or checker authority.

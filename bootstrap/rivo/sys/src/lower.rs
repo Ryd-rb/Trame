@@ -95,16 +95,16 @@ fn arity(n: usize) -> Result<u8> {
     Ok(n as u8)
 }
 
-struct Builder {
+struct Builder<'a> {
     code: Vec<u8>,
     sites: Vec<Site>,
     fixups: Vec<Patch>,
     entries: BTreeMap<String, usize>,
     blocks: BTreeMap<(usize, String), usize>,
-    guest: Encoder,
+    guest: Encoder<'a>,
     branch: Branch,
 }
-impl Builder {
+impl Builder<'_> {
     fn instr(&mut self, tag: u8, operand: u64) -> Result<()> {
         self.guest.put(&mut self.code, tag, 0, 0, operand)
     }
@@ -293,11 +293,21 @@ impl Builder {
     }
 }
 
+#[cfg(test)]
 pub(crate) fn lower(
     m: &Module,
     origins: &Origins,
     manifest: &[u8],
     branch: Branch,
+) -> Result<Image> {
+    using(m, origins, manifest, branch, Encoder::new()?)
+}
+pub(crate) fn using(
+    m: &Module,
+    origins: &Origins,
+    manifest: &[u8],
+    branch: Branch,
+    guest: Encoder<'_>,
 ) -> Result<Image> {
     let mut b = Builder {
         code: vec![],
@@ -305,7 +315,7 @@ pub(crate) fn lower(
         fixups: vec![],
         entries: BTreeMap::new(),
         blocks: BTreeMap::new(),
-        guest: Encoder::new()?,
+        guest,
         branch,
     };
     b.instr(0, 0)?;

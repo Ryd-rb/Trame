@@ -32,55 +32,77 @@ pub struct Compilation {
     source: PathBuf,
 }
 
+/// One validated, immutable closure. Changing files cannot change later generations.
+pub struct Frozen {
+    source: PathBuf,
+    snapshot: Snapshot,
+}
 pub fn compile(source: &Path) -> Result<Compilation> {
-    let Snapshot {
-        linked,
-        manifest,
-        files,
-    } = rivo_front::snapshot(source, Limits::default())?;
-    if files.len() > 64 {
-        return Err(unknown("sys.modules", "more than 64 modules"));
+    Frozen::read(source)?.compile(None)
+}
+impl Frozen {
+    pub fn read(source: &Path) -> Result<Self> {
+        Ok(Self {
+            source: source.into(),
+            snapshot: rivo_front::snapshot(source, Limits::default())?,
+        })
     }
-    super::budget::bounded(&manifest)?;
-    for (_, raw) in &files {
-        super::budget::bounded(raw)?;
-    }
-    let mut names = lower::Origins::new();
-    for (i, s) in linked.graph.symbols.iter().enumerate() {
-        if i == s.definition
-            && names
-                .insert(
-                    s.linked.clone(),
-                    (s.origin.module.to_string(), s.origin.name.clone()),
-                )
-                .is_some()
-        {
+    /// A supplied generation must itself be a compilation of the installed emission module.
+    /// Only the fragment evaluator changes. It never consults the typed evaluator on failure.
+    pub fn compile(&self, previous: Option<&Compilation>) -> Result<Compilation> {
+        let Snapshot {
+            linked,
+            manifest,
+            files,
+        } = &self.snapshot;
+        if files.len() > 64 {
+            return Err(unknown("sys.modules", "more than 64 modules"));
+        }
+        super::budget::bounded(manifest)?;
+        for (_, raw) in files {
+            super::budget::bounded(raw)?;
+        }
+        let mut names = lower::Origins::new();
+        for (i, s) in linked.graph.symbols.iter().enumerate() {
+            if i == s.definition
+                && names
+                    .insert(
+                        s.linked.clone(),
+                        (s.origin.module.to_string(), s.origin.name.clone()),
+                    )
+                    .is_some()
+            {
+                return Err(invariant());
+            }
+        }
+        let encoder = match previous {
+            None => super::pack::Encoder::new()?,
+            Some(last) => super::pack::Encoder::generated(last)?,
+        };
+        let image = lower::using(&linked.module, &names, manifest, rivo_x64::branch, encoder)?;
+        image.inspect()?;
+        // Check source identity at every real site, even when never executed.
+        if image.sites.len() != linked.graph.sites.len() + 2 {
             return Err(invariant());
         }
-    }
-    let image = lower::lower(&linked.module, &names, &manifest, rivo_x64::branch)?;
-    image.inspect()?;
-    // Check source identity at every real site, even when never executed.
-    if image.sites.len() != linked.graph.sites.len() + 2 {
-        return Err(invariant());
-    }
-    for (s, r) in linked.graph.sites.iter().zip(&image.sites[1..]) {
-        let f = &linked
-            .graph
-            .symbols
-            .get(s.function)
-            .ok_or_else(invariant)?
-            .origin;
-        if r.name[0] != f.module.as_ref() || r.name[1] != f.name || r.name[2] != s.name {
-            return Err(invariant());
+        for (s, r) in linked.graph.sites.iter().zip(&image.sites[1..]) {
+            let f = &linked
+                .graph
+                .symbols
+                .get(s.function)
+                .ok_or_else(invariant)?
+                .origin;
+            if r.name[0] != f.module.as_ref() || r.name[1] != f.name || r.name[2] != s.name {
+                return Err(invariant());
+            }
         }
+        Ok(Compilation {
+            image,
+            manifest: manifest.clone(),
+            files: files.clone(),
+            source: self.source.clone(),
+        })
     }
-    Ok(Compilation {
-        image,
-        manifest,
-        files,
-        source: source.into(),
-    })
 }
 impl Compilation {
     pub fn image(&self) -> &Image {

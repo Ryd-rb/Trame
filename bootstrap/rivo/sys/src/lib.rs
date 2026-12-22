@@ -14,7 +14,7 @@ mod job;
 mod lower;
 mod pack;
 mod port;
-pub use port::{Compilation, cli, compile, reply, run};
+pub use port::{Compilation, Frozen, cli, compile, reply, run};
 mod service;
 pub use execute::{Event, Run};
 pub use job::Fault;
