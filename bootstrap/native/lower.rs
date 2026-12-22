@@ -154,7 +154,13 @@ fn edge(f: &Function, e: &Edge) -> String {
     let args = e.args.iter().map(value).collect::<Vec<_>>().join(",");
     format!("Block::B{index}({args})")
 }
-fn direct<const READ: bool>(out: &mut String, m: &Module, f: &Function) -> bool {
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Mode {
+    Scalar,
+    Read,
+    Commit,
+}
+fn direct(out: &mut String, m: &Module, f: &Function, mode: Mode) -> bool {
     let ids = f
         .blocks
         .iter()
@@ -174,29 +180,31 @@ fn direct<const READ: bool>(out: &mut String, m: &Module, f: &Function) -> bool 
     let Some(groups) = structure::layout(&edges) else {
         return false;
     };
-    if READ && !groups.iter().any(|g| !g.body.is_empty()) {
+    if mode == Mode::Read && !groups.iter().any(|g| !g.body.is_empty()) {
         return false;
     }
-    emit_groups::<READ>(out, m, f, &groups, &ids, &mut Vec::new());
+    emit_groups(out, m, f, &groups, &ids, &mut Vec::new(), mode);
     true
 }
 
-fn emit_groups<const READ: bool>(
+fn emit_groups(
     out: &mut String,
     m: &Module,
     f: &Function,
     groups: &[structure::Group],
     ids: &BTreeMap<&str, usize>,
     loops: &mut Vec<usize>,
+    mode: Mode,
 ) {
     let bind = |h: usize| tuple(f.blocks[h].params.iter().map(|(n, _)| name(n)));
     let types = |h: usize| {
-        tuple(
-            f.blocks[h]
-                .params
-                .iter()
-                .map(|(_, t)| if READ { reads::ty_for(t) } else { ty(t) }),
-        )
+        tuple(f.blocks[h].params.iter().map(|(_, t)| {
+            if mode != Mode::Scalar {
+                reads::ty_for(t, mode)
+            } else {
+                ty(t)
+            }
+        }))
     };
     // A forward target receives exactly the tuple supplied by its selected
     // predecessor. A backwards edge updates all loop parameters atomically.
@@ -218,7 +226,7 @@ fn emit_groups<const READ: bool>(
             )
             .unwrap();
             loops.push(h);
-            emit_groups::<READ>(out, m, f, &g.body, ids, loops);
+            emit_groups(out, m, f, &g.body, ids, loops, mode);
             loops.pop();
             out.push_str("}\n");
             continue;
@@ -233,7 +241,7 @@ fn emit_groups<const READ: bool>(
             }
         };
         let b = &f.blocks[h];
-        if READ {
+        if mode != Mode::Scalar {
             reads::steps_for(out, m, b);
         } else {
             count::emit(out, f, b);
@@ -241,10 +249,12 @@ fn emit_groups<const READ: bool>(
             steps(out, f, b);
         }
         match &b.term {
-            Term::Ret(v) if READ => writeln!(out, "return Ok(({},fuel));", arguments(v)).unwrap(),
+            Term::Ret(v) if mode != Mode::Scalar => {
+                writeln!(out, "return Ok(({},fuel));", arguments(v)).unwrap()
+            }
             Term::Ret(v) => writeln!(out, "return Ok({});", arguments(v)).unwrap(),
             Term::Go(e) => writeln!(out, "{}", transfer(e)).unwrap(),
-            Term::If(test, yes, no) if READ => writeln!(
+            Term::If(test, yes, no) if mode != Mode::Scalar => writeln!(
                 out,
                 "if {} {{ {} }}else{{ {} }}",
                 value(test),
@@ -327,7 +337,7 @@ fn function(out: &mut String, m: &Module, f: &Function) {
         return;
     }
     reads::emit(out, m, f, &results);
-    if direct::<false>(out, m, f) {
+    if direct(out, m, f, Mode::Scalar) {
         out.push_str("}\n");
         return;
     }

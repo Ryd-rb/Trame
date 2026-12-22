@@ -24,6 +24,18 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
     }
 
     #[inline(always)]
+    #[allow(dead_code, reason = "a closed module may omit terminal updates")]
+    pub(super) fn write_view(&mut self, p: Ptr) -> Option<&mut [[u8; 8]]> {
+        if TRACE || !self.words || p.run != self.run || p.offset != 0 {
+            return None;
+        }
+        let Storage::Exclusive(data) = &mut self.regions.get_mut(p.region)?.storage else {
+            return None;
+        };
+        Some(data.as_chunks_mut::<8>().0)
+    }
+
+    #[inline(always)]
     fn word_index(&self, p: Ptr, i: u64) -> Option<usize> {
         // If a complete word exists, i*8 is representable, its cast to
         // i128 is exact and the zero-based pointer addition is in range.

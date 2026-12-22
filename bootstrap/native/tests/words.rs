@@ -225,3 +225,93 @@ fn read_only_loops_retry_from_the_original_budget_and_capabilities() {
         }
     }
 }
+
+type Update = (Result<(u16, u64, u64), Fault>, u64, Vec<u8>, Vec<bool>);
+fn update<const TRACE: bool>(which: u8, variant: u8, limit: u64) -> Update {
+    use trame_native_bootstrap::chain_map;
+    let chained = which >= 2;
+    let mut bytes = vec![0u8; if chained { 136 } else { 96 }];
+    {
+        let mut r = [Region::owned(&mut bytes, 8).unwrap()];
+        let mut m = Machine::<false>::new(&mut r, 20000).unwrap();
+        let p = m.base(0).unwrap();
+        if chained {
+            chain_map::v_clear(&mut m, p, 4).unwrap();
+        } else {
+            hash_map::v_clear(&mut m, p, 4).unwrap();
+        }
+        for k in 0..if variant == 3 { 4 } else { 2 } {
+            let insert = if chained {
+                chain_map::v_put(&mut m, p, 4, k, k + 11)
+            } else {
+                hash_map::v_put(&mut m, p, 4, k, k + 11)
+            };
+            assert_eq!(insert.unwrap(), (0, 1, 0));
+        }
+    }
+    let limit_bytes = if variant == 4 {
+        16
+    } else if variant == 5 {
+        bytes.len() - 3
+    } else {
+        bytes.len()
+    };
+    let mut marks = vec![true; bytes.len()];
+    let other = [0u8; 8];
+    let mut foreign = [Region::input(&other, 8).unwrap()];
+    let vm = Machine::<false>::new(&mut foreign, 1).unwrap();
+    let mut r = [match variant {
+        6 => Region::input(&bytes, 8),
+        7 => Region::owned(&mut bytes, 4),
+        8 => Region::owned(&mut bytes, 8)
+            .unwrap()
+            .restrict(0..limit_bytes, 0..8),
+        9 => Region::owned(&mut bytes, 8)
+            .unwrap()
+            .restrict(8..limit_bytes, 0..limit_bytes),
+        10 => Region::uninitialized(&mut bytes, &mut marks, 8),
+        _ => Region::owned(&mut bytes[..limit_bytes], 8),
+    }
+    .unwrap()];
+    let mut m = Machine::<TRACE>::new(&mut r, limit).unwrap();
+    let p = match variant {
+        11 => vm.base(0).unwrap(),
+        12 => m.off(m.base(0).unwrap(), 1).unwrap(),
+        13 => m.off(m.base(0).unwrap(), 8).unwrap(),
+        _ => m.base(0).unwrap(),
+    };
+    let k = if matches!(variant, 1 | 6 | 8 | 9 | 13) {
+        1
+    } else {
+        4
+    };
+    let c = match variant {
+        14 => 0,
+        15 => u64::MAX,
+        _ => 4,
+    };
+    let r = match which {
+        0 => hash_map::v_put(&mut m, p, c, k, 33),
+        1 => hash_map::v_remove(&mut m, p, c, k).map(|(s, v)| (s, 0, v)),
+        2 => chain_map::v_put(&mut m, p, c, k, 33),
+        _ => chain_map::v_remove(&mut m, p, c, k).map(|(s, v)| (s, 0, v)),
+    };
+    (r, m.ticks(), bytes, marks)
+}
+
+#[test]
+fn terminal_writes_preserve_every_partial_failure_and_store() {
+    for which in 0..4 {
+        for variant in 0..16 {
+            let ticks = update::<true>(which, variant, 4096).1;
+            assert!(ticks < 4096);
+            for limit in (0..=ticks + 1).chain([u64::MAX]) {
+                assert_eq!(
+                    update::<false>(which, variant, limit),
+                    update::<true>(which, variant, limit),
+                    "operation {which}, variant {variant}, budget {limit}"
+                );
+            }
+        }
+    }
+}

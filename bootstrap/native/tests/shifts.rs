@@ -307,3 +307,43 @@ fn reductions_require_the_exact_step_and_carries() {
     );
     assert_eq!(generated.matches(".leading_zeros()").count(), 2);
 }
+
+#[test]
+fn commit_requires_exact_storage_and_no_reads_or_edges_after_stores() {
+    use trame_systems_ir_provisional::Module;
+    let original = std::str::from_utf8(trame_hash_checks::source("hash_map")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "hash_map",
+            &m,
+            &trame_hash_checks::contracts("hash_map"),
+        );
+        code
+    };
+    let code = emit(original);
+    assert!(code.contains("fn read_v_put("));
+    assert!(code.contains("fn read_v_remove("));
+    assert!(!code.contains("fn read_v_clear("));
+    // All three variants remain valid, closed Trame programs. They do
+    // not satisfy the preflight proof used for terminal word commits.
+    for (from, to) in [
+        ("[mul] [i [u64 '8']]", "[mulw] [i [u64 '8']]"),
+        (
+            "[write_value [] [call set_word] [p vi v]]",
+            "[observe [[loaded u64]] [call get_word] [p ki]]
+             [write_value [] [call set_word] [p vi loaded]]",
+        ),
+        (
+            "[done ret [[u16 '0'] inserted prev]]]",
+            "[finish go [result [inserted prev]]]]
+             [result [[inserted u64] [prev u64]] [] [done ret [[u16 '0'] inserted prev]]]",
+        ),
+    ] {
+        assert_eq!(original.matches(from).count(), 1);
+        let variant = emit(&original.replacen(from, to, 1));
+        assert!(!variant.contains("fn read_v_put("), "{from}");
+    }
+}

@@ -1,4 +1,4 @@
-//! Specialize complete read-only subgraphs over validated word slices.
+//! Specialize read-only graphs and operations with a single commit point.
 //! Any declined access, integer fault or exhausted budget replays the original
 //! function from its first tick. Speculation cannot mutate caller state.
 use super::*;
@@ -78,9 +78,51 @@ pub(super) fn eligible(m: &Module, f: &Function) -> bool {
     reads
 }
 
-pub(super) fn ty_for(t: &Type) -> String {
+// A commit block must end the function. Every address, arithmetic result,
+// read and tick guard is resolved before the first private word changes.
+// Do not carry more than one exclusive slice on any edge, and do not load
+// from it after a deferred store. Nested walks must have their own checked
+// read-only lowering, with no mutable access at any depth.
+fn terminal(m: &Module, f: &Function) -> bool {
+    if f.inputs.iter().filter(|t| **t == Type::Ptr).count() != 1 || f.outputs.contains(&Type::Ptr) {
+        return false;
+    }
+    let mut stores = 0;
+    let mut walk = false;
+    for b in &f.blocks {
+        if b.params.iter().filter(|(_, t)| *t == Type::Ptr).count() > 1 || count::applies(f, b) {
+            return false;
+        }
+        let mut wrote = false;
+        for s in &b.steps {
+            if let Op::Call(func)=&s.op {
+                if shift::access(m,func,true){
+                    if !s.out.is_empty() || !matches!(b.term,Term::Ret(_)){return false;}
+                    stores+=1;
+                    wrote=true;
+                    continue
+                }
+                if wrote{return false;}
+                if shift::access(m,func,false){continue}
+                let Ok(callee)=m.function(func) else{return false;};
+                if leaf(callee){continue}
+                if !eligible(m,callee) || !direct(&mut String::new(),m,callee,Mode::Read){return false}
+                walk=true;
+            }else if !scalar(s)||s.args.iter().any(|v| matches!(v,Value::Local(id) if b.params.iter().any(|(n,t)|n==id && *t==Type::Ptr))) {
+                return false
+            }
+        }
+    }
+    stores > 0 && (walk || stores >= 2)
+}
+
+pub(super) fn ty_for(t: &Type, mode: Mode) -> String {
     if matches!(t, Type::Ptr) {
-        "&[[u8;8]]".into()
+        if mode == Mode::Commit {
+            "&mut [[u8;8]]".into()
+        } else {
+            "&[[u8;8]]".into()
+        }
     } else {
         ty(t)
     }
@@ -88,9 +130,10 @@ pub(super) fn ty_for(t: &Type) -> String {
 
 pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
     let mut body = String::new();
+    let mut commit = String::new();
     let mut cost = 1 + b.steps.len();
     let assign = |step: &Step| tuple(step.out.iter().map(|(n, _)| name(n)));
-    for step in &b.steps {
+    for (i, step) in b.steps.iter().enumerate() {
         let lhs = assign(step);
         if let Op::Call(func) = &step.op {
             if shift::access(m, func, false) {
@@ -98,6 +141,21 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
                 // A complete slice element proves both multiplication and offset.
                 cost += 7;
                 writeln!(body,"let {lhs}=(u64::from_le_bytes(*{}.get(usize::try_from({}).map_err(|_|Fault::Access)?).ok_or(Fault::Access)?),);",value(&step.args[0]),value(&step.args[1])).unwrap();
+            } else if shift::access(m, func, true) {
+                cost += 7;
+                let p = value(&step.args[0]);
+                let index = value(&step.args[1]);
+                let data = value(&step.args[2]);
+                writeln!(body,"let address_{i}=usize::try_from({index}).map_err(|_|Fault::Access)?; if address_{i}>={p}.len(){{return Err(Fault::Access)}}").unwrap();
+                writeln!(commit, "{p}[address_{i}]={data}.to_le_bytes();").unwrap();
+            } else if !leaf(m.function(func).unwrap()) {
+                let args = step.args.iter().map(value).collect::<Vec<_>>().join(",");
+                writeln!(
+                    body,
+                    "let ({lhs},credit_{i})=read_{}(fuel,{args})?;fuel=credit_{i};",
+                    name(func)
+                )
+                .unwrap();
             } else {
                 let single = &m.function(func).unwrap().blocks[0];
                 cost += 1 + single.steps.len();
@@ -117,17 +175,21 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
     }
     writeln!(
         out,
-        "fuel=fuel.checked_sub({cost}u64).ok_or(Fault::Limit)?;\n{body}"
+        "fuel=fuel.checked_sub({cost}u64).ok_or(Fault::Limit)?;\n{body}{commit}"
     )
     .unwrap();
 }
 
 pub(super) fn emit(out: &mut String, m: &Module, f: &Function, results: &str) {
-    if !eligible(m, f) {
+    let mode = if eligible(m, f) {
+        Mode::Read
+    } else if terminal(m, f) {
+        Mode::Commit
+    } else {
         return;
-    }
+    };
     let mut fast = String::new();
-    if !direct::<true>(&mut fast, m, f) {
+    if !direct(&mut fast, m, f, mode) {
         return;
     }
     let id = name(&f.name);
@@ -136,20 +198,25 @@ pub(super) fn emit(out: &mut String, m: &Module, f: &Function, results: &str) {
     let mut fallback = String::new();
     let mut sig = String::new();
     let mut original = String::new();
-    out.push_str("if !TRACE");
+    let view = if mode == Mode::Commit {
+        "write_view"
+    } else {
+        "word_view"
+    };
+    out.push_str("let credit=ctx.limit-ctx.ticks; if !TRACE");
     for (n, t) in params {
         let arg = name(n);
-        write!(sig, ",{arg}:{}", ty_for(t)).unwrap();
+        write!(sig, ",{arg}:{}", ty_for(t, mode)).unwrap();
         write!(original, ",{arg}:{}", ty(t)).unwrap();
         write!(fallback, ",{arg}").unwrap();
         if *t == Type::Ptr {
-            write!(out, " && let Some(base_{arg})=ctx.word_view({arg})").unwrap();
+            write!(out, " && let Some(base_{arg})=ctx.{view}({arg})").unwrap();
             write!(call, ",base_{arg}").unwrap();
         } else {
             write!(call, ",{arg}").unwrap();
         }
     }
-    writeln!(out," && let Ok((answer,remaining))=read_{id}(ctx.limit-ctx.ticks{call}) {{
+    writeln!(out," && let Ok((answer,remaining))=read_{id}(credit{call}) {{
         ctx.ticks=ctx.limit-remaining; return Ok(answer);
     }}
     original_{id}(ctx{fallback}) }}
