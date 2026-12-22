@@ -5,6 +5,12 @@ use serde::Serialize;
 use std::io::{Read, Write};
 pub const MAX_RECORD: usize = 4 * 1024 * 1024;
 const MAGIC: &[u8; 8] = b"TRINV1\0\0";
+fn record_error(scope: &str, error: trame_checker_data::Error) -> crate::Finding {
+    match error.status {
+        trame_checker_data::Status::Unresolved => error.into(),
+        trame_checker_data::Status::Reject => failure(scope, error.to_string()),
+    }
+}
 pub fn parse_bindings(raw: &[u8]) -> Result<Bindings> {
     if raw.len() > MAX_RECORD {
         return Err(pending("transport.size", "binding record exceeds 4 MiB"));
@@ -12,7 +18,7 @@ pub fn parse_bindings(raw: &[u8]) -> Result<Bindings> {
     // Independent compact parsing rejects duplicate decoded keys before typed
     // conversion. Closed decoding rejects positional records and omitted nulls.
     let b: Bindings = trame_checker_data::closed(raw, MAX_RECORD)
-        .map_err(|e| failure("transport.bindings", e.to_string()))?;
+        .map_err(|e| record_error("transport.bindings", e))?;
     b.validate()?;
     Ok(b)
 }
@@ -53,8 +59,8 @@ pub fn read_frame(r: &mut impl Read) -> Result<(Bindings, [Vec<u8>; 7])> {
     Ok((bindings, raw))
 }
 pub fn write_frame(w: &mut impl Write, bindings: &Bindings, raw: &[Vec<u8>; 7]) -> Result<()> {
-    let metadata = trame_checker_data::to_vec(bindings)
-        .map_err(|e| failure("transport.serialize", e.to_string()))?;
+    let metadata =
+        trame_checker_data::to_vec(bindings).map_err(|e| record_error("transport.serialize", e))?;
     let write = |w: &mut dyn Write, b: &[u8]| {
         w.write_all(b)
             .map_err(|e| failure("transport.write", e.to_string()))
@@ -87,7 +93,7 @@ pub fn output_compact(v: &crate::Verified) -> Result<Vec<u8>> {
         stages: v.stages(),
         evidence: v.evidence(),
     })
-    .map_err(|e| failure("transport.serialize", e.to_string()))
+    .map_err(|e| record_error("transport.serialize", e))
 }
 /// Read one explicit caller-selected regular file into a bounded private copy.
 pub fn read_private(path: &std::path::Path) -> Result<Vec<u8>> {

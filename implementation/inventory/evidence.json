@@ -1,12 +1,12 @@
 {
   "task": "inventory",
-  "owner": "sol-inv",
+  "owner": "astra-lead",
   "contributors": [
     "sol-checker",
     "sol-inv"
   ],
-  "summary": "Migrated independent inventory to compact transport 1 under progress/0001-compact.md, claim 115. Bindings, both contracts, raw !u1 stage sources, framed inner records, stdout diagnostics and stage-results.trc are compact-only through independent checker-core/checker-data. Preserved all five full-domain inventories, stream bytes, coverage distinctions, closed metadata validation and all original tests; added compact rejection and exact-byte controls. No producer transport/parser/evaluator source imported.",
-  "base": "c1e026d",
+  "summary": "Migrated independent inventory to compact transport 1 under progress/0001-compact.md, claim 115. Bindings, both contracts, raw !u1 stage sources, framed inner records, stdout diagnostics and stage-results.trc are compact-only through independent checker-core/checker-data. Preserved all five full-domain inventories, stream bytes, coverage distinctions, closed metadata validation and all original tests; added compact rejection and exact-byte controls. No producer transport/parser/evaluator source imported. Corrected typed status forwarding after rejection 123. A resource limit now remains unresolved through metadata validation and output formatting. Syntax and shape errors retain reject.",
+  "base": "cc7677e",
   "dependencies": {
     "accepted": [
       "checker-core",
@@ -23,24 +23,20 @@
   "environment": "Windows x86_64-pc-windows-msvc; rustc 1.98.1 (48a229cea 2026-09-01), cargo 1.98.1 (797e8a9bc 2026-08-05). Build and synthetic process outputs confined to .trame-build/inventory.",
   "checks": [
     {
-      "command": "cargo generate-lockfile --manifest-path implementation/inventory/Cargo.toml --offline",
-      "result": "Exit 0. Locked 24 packages; serde, serde_core and serde_derive 1.0.228; no serde_json dependency."
+      "command": "cargo fmt --manifest-path implementation/inventory/Cargo.toml -- --check",
+      "result": "Exit 0. Formatting checked."
     },
     {
-      "command": "$env:CARGO_BUILD_JOBS=3; cargo test --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory",
-      "result": "Final exit 0. 17 library tests plus 3 actual child-process integration tests passed; zero failures, zero main/doc tests. Library suite 9.80 seconds; process suite 8.92 seconds. Includes every original coverage/replay/metadata check and compact-only/malformed input/exact-byte/canonical output controls. Timings are test diagnostics, not physical performance evidence."
+      "command": "cargo test --manifest-path implementation/inventory/Cargo.toml --locked --offline --target-dir .trame-build/inventory",
+      "result": "Exit 0. 17 library and 4 private process tests passed, including 128/129 container status distinction and outbound size refusal."
     },
     {
-      "command": "$env:CARGO_BUILD_JOBS=3; cargo test --release --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory",
-      "result": "Final exit 0. Same 20 tests passed; zero failures, zero main/doc tests. Library suite 1.25 seconds, process suite 1.55 seconds. Debug and release both retain exact replay stream bytes and results."
+      "command": "cargo test --manifest-path implementation/inventory/Cargo.toml --locked --offline --target-dir .trame-build/inventory --release",
+      "result": "Exit 0. 17 library and 4 private process tests passed, including 128/129 container status distinction and outbound size refusal."
     },
     {
-      "command": "$env:CARGO_BUILD_JOBS=3; cargo fmt --check --manifest-path implementation/inventory/Cargo.toml",
-      "result": "Final exit 0, formatting clean."
-    },
-    {
-      "command": "$env:CARGO_BUILD_JOBS=3; cargo clippy --locked --offline --manifest-path implementation/inventory/Cargo.toml --target-dir .trame-build/inventory --all-targets -- -D warnings",
-      "result": "Final exit 0, all targets passed with -D warnings and no lint allowances."
+      "command": "cargo clippy --manifest-path implementation/inventory/Cargo.toml --locked --offline --target-dir .trame-build/inventory --all-targets -- -D warnings",
+      "result": "Exit 0. Strict lint clean on all targets."
     }
   ],
   "cases": {
@@ -134,7 +130,7 @@
       "Legacy contract/independent/all four source subjects rejected with recomputed exact references",
       "Legal alternate source whitespace requires new digest and remains retained byte-for-byte",
       "Canonical !1 output roundtrip without newline",
-      "Malformed metadata headers/UTF-8/BOM/separators/suffixes/duplicates/overflow/scalar escapes/depth/size rejected",
+      "Malformed syntax rejected. Size and depth beyond the supported bound stay unresolved, even in a separate process.",
       "Actual child process rejects historical or malformed framed metadata with compact diagnostics and no output directory"
     ],
     "fixtureData": "implementation/checker-core/testdata: contract.trc, independent.trc, replay.trc and split.trame; immutable vectors only"
@@ -147,6 +143,8 @@
   },
   "shared": {
     "data": "411dc5f0415ff4c3450d87bf61098d183c8941ecc2523d1c83d909f8ee489e69",
-    "checker-data": "3e61e06c459bca4f260c413bc3d240cfc50f0fac59583db54dcce92e86507dfb"
-  }
+    "checker-data": "374d3344a95eff8b3fe7b510a6781065146993f9fbd1f56a1250fbec26a59058"
+  },
+  "claim_event": 129,
+  "priorReview": "progress/reviews/inventory-123.json and original rejected submission at a5b552f"
 }

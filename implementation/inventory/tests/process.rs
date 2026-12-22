@@ -160,6 +160,31 @@ fn private_process_explicit_files_success() {
 }
 
 #[test]
+fn private_process_preserves_unresolved_depth_without_creating_output() {
+    let root = scratch("compact-negative");
+    let out = root.join("depth");
+    for (depth, expected_exit, status, code) in [
+        (128, 4, "reject", "transport.bindings"),
+        (129, 5, "unresolved", "transport.depth"),
+    ] {
+        let metadata = format!("!1 {}0{}", "[".repeat(depth), "]".repeat(depth));
+        let mut frame = b"TRINV1\0\0".to_vec();
+        frame.extend((metadata.len() as u32).to_le_bytes());
+        frame.extend(metadata.bytes());
+        frame.extend([0; 7 * 4]);
+        let result = stdin_bytes(&frame, &out);
+        assert_eq!(result.status.code(), Some(expected_exit));
+        assert!(!out.exists());
+        let record: trame_checker_data::Value =
+            trame_checker_data::from_slice(&result.stdout).unwrap();
+        assert_eq!(record["status"], status);
+        assert_eq!(record["diagnostics"][0]["status"], status);
+        assert_eq!(record["diagnostics"][0]["code"], code);
+        assert_eq!(record["stages"], trame_checker_data::value!([]));
+    }
+}
+
+#[test]
 fn private_process_rejects_legacy_and_malformed_inner_records() {
     let (b, raw) = fixture();
     let root = scratch("compact-negative");

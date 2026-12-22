@@ -553,10 +553,18 @@ fn compact_metadata_syntax_and_limits_are_strict() {
         b" !1 ()",
         b"!u1\nret 0 0 0\n",
     ] {
-        assert!(transport::parse_bindings(raw).is_err(), "{raw:?}");
+        assert_eq!(
+            transport::parse_bindings(raw).unwrap_err().status,
+            Status::Reject,
+            "{raw:?}"
+        );
     }
     let deep = format!("!1 {}0{}", "[".repeat(129), "]".repeat(129));
-    assert!(transport::parse_bindings(deep.as_bytes()).is_err());
+    let finding = transport::parse_bindings(deep.as_bytes()).unwrap_err();
+    assert_eq!(
+        (finding.status, finding.code.as_str()),
+        (Status::Unresolved, "transport.depth")
+    );
     let huge = vec![b' '; transport::MAX_RECORD + 1];
     assert_eq!(
         transport::parse_bindings(&huge).unwrap_err().status,
@@ -564,6 +572,14 @@ fn compact_metadata_syntax_and_limits_are_strict() {
     );
     let (b, raw) = inputs();
     let mut frame = Vec::new();
+    let mut huge = b.clone();
+    huge.run = "a".repeat(transport::MAX_RECORD);
+    let finding = transport::write_frame(&mut frame, &huge, &raw).unwrap_err();
+    assert_eq!(
+        (finding.status, finding.code.as_str()),
+        (Status::Unresolved, "transport.size")
+    );
+    assert!(frame.is_empty());
     transport::write_frame(&mut frame, &b, &raw).unwrap();
     let n = u32::from_le_bytes(frame[8..12].try_into().unwrap()) as usize;
     assert_eq!(&frame[12..15], b"!1 ");
