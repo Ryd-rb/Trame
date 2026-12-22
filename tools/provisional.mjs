@@ -6,6 +6,7 @@ import {createHash} from 'node:crypto';
 import {existsSync, lstatSync, readFileSync, readdirSync, mkdirSync, writeFileSync} from 'node:fs';
 import {join} from 'node:path';
 import {fileURLToPath} from 'node:url';
+import {retained,checkMaterialized} from './history.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
@@ -23,17 +24,28 @@ const manifest=read('design/SHA256SUMS');
 const design=hash(manifest);
 const files=new Map(manifest.toString().trimEnd().split(/\r?\n/).map(s=>s.split('  ').reverse()));
 const base=join(dir('progress'),'provisional');
+const historical=retained(); // Mandatory even in a source archive without Git.
+function reservations(){
+  const keys=new Set(historical.keys());
+  if(existsSync(base))for(const task of readdirSync(dir(base)))
+    for(const attempt of readdirSync(dir(join(base,task))))keys.add(task+'/'+attempt);
+  return [...keys].sort();
+}
 function inspect(task,attempt){
   assert(id(task)&&id(attempt));
-  const folder=dir(join(dir(join(dir(base),task)),attempt));
-  const claim=json(join(folder,'claim.json'));
+  const folder=join(base,task,attempt), snapshot=historical.get(task+'/'+attempt);
+  if(snapshot)checkMaterialized(task+'/'+attempt,snapshot);
+  else dir(folder);
+  const get=name=>snapshot?JSON.parse(snapshot.get(name)):json(join(folder,name));
+  const claim=get('claim.json');
   assert(claim.task===task&&claim.attempt===attempt&&id(claim.owner)&&claim.design===design);
   for(const [name,digest] of Object.entries(claim.fixtures))assert.equal(files.get(name),digest);
-  dir(join(folder,'work'));
-  const keys=readdirSync(folder).filter(n=>n!=='claim.json'&&n!=='work').sort();
+  if(!snapshot)dir(join(folder,'work'));
+  const keys=(snapshot?[...snapshot.keys()].filter(n=>!n.startsWith('work/')):readdirSync(folder))
+    .filter(n=>n!=='claim.json'&&n!=='work').sort();
   const checkpoints=keys.map((name,i)=>{
     assert.equal(name,'checkpoint-'+String(i+1).padStart(4,'0')+'.json');
-    const item=json(join(folder,name));
+    const item=get(name);
     assert(item.owner===claim.owner && item.task===task && item.attempt===attempt && item.number===i+1);
     return item;
   });
@@ -43,16 +55,17 @@ const [op,task,attempt,owner,...rest]=process.argv.slice(2);
 if(op==='list' && !task){
   const state=call('status');
   const list=[];
-  if(existsSync(base))for(const t of readdirSync(dir(base)).sort()){
-    for(const a of readdirSync(dir(join(base,t))).sort()){
+  for(const key of reservations()){
+      const [t,a]=key.split('/');
       const {claim,checkpoints}=inspect(t,a);
       list.push({task:t,attempt:a,owner:claim.owner,scope:claim.scope,checkpoints:checkpoints.length,
-        accepted:state.accepted.includes(t),next:checkpoints.at(-1)?.next??claim.scope});
-    }
+        accepted:state.accepted.includes(t),closed:checkpoints.at(-1)?.closed??false,
+        historical:historical.has(key),next:checkpoints.at(-1)?.next??claim.scope});
   }
   console.log(JSON.stringify(list,null,2));
 }else{
   assert(id(task)&&id(attempt)&&id(owner),'Expected task, attempt and owner');
+  assert(!historical.has(task+'/'+attempt),'Historical reservation is immutable; use a fresh attempt');
   const job=call('brief',task);
   assert(!job.changedSubmissions.length);
   if(op==='reserve'){
@@ -65,7 +78,7 @@ if(op==='list' && !task){
       return [name,files.get(name)];
     }));
     const group=make(join(make(base),task));
-    const previous=readdirSync(group);
+    const previous=reservations().filter(key=>key.startsWith(task+'/')).map(key=>key.split('/')[1]);
     for(const a of previous){
       const {claim,checkpoints}=inspect(task,a);
       assert(checkpoints.at(-1)?.closed,'Unfinished reservation '+claim.attempt);

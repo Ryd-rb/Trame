@@ -43,6 +43,7 @@ $standalone = @{
     'select-02' = @('progress/provisional/rv64i/select-02', 'checkpoint-0001.json')
     'lab-avl' = @('stdlib/avl', 'lab/Cargo.lock')
     'events-02' = @('progress/provisional/web-events/events-02', 'checkpoint-0001.json')
+    'transfers-02' = @('progress/provisional/tasks/transfers-02', 'checkpoint-0001.json')
     'rvmodel-02' = @('progress/provisional/isa-models/rvmodel-02', 'checkpoint-0001.json')
     'stdlib-avl' = @('stdlib/avl', 'CHECKS.md')
     'stdlib-paths' = @('stdlib/paths', 'CHECKS.md')

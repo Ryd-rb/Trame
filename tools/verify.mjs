@@ -7,12 +7,14 @@ import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {checkShared} from './shared.mjs';
 import {checkProduct} from './check-compact.mjs';
+import {checkHistory} from './history.mjs';
 
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 const flags = process.argv.slice(2);
 assert(flags.every(f=>['--baseline','--rust','--libraries','--all'].includes(f)),
   'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--all]');
+console.log('Verified offline historical source archive:',checkHistory());
 const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
   cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
   env:{...process.env,CARGO_NET_OFFLINE:'true'}
