@@ -7,6 +7,7 @@ use std::{
     process::Command,
 };
 mod link;
+mod replay;
 #[rustfmt::skip]
 #[path = "../native/lower.rs"]
 mod lower;
@@ -42,6 +43,7 @@ fn main() {
     println!("cargo:rerun-if-env-changed=TRAME_APP");
     for path in [
         "build.rs",
+        "replay.rs",
         "link.rs",
         "link",
         "../native/lower.rs",
@@ -57,13 +59,19 @@ fn main() {
         !root.to_string_lossy().contains(['\n', '\r']),
         "invalid source path"
     );
-    let app = link::link(|n| read(&root, n)).unwrap_or_else(|e| panic!("Trame application: {e}"));
+    let mut app =
+        link::link(|n| read(&root, n)).unwrap_or_else(|e| panic!("Trame application: {e}"));
     let (kernel, mut native) =
         trame_kernel::compile(&app.source).unwrap_or_else(|e| panic!("Trame kernel: {e}"));
     if env::var_os("CARGO_FEATURE_REFERENCE").is_some() {
         lower::module(&mut native, "program", &kernel.module, &kernel.contracts);
+        replay::shadow(&mut app.plan, &kernel.module);
     }
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let claims = trame_finite::verify(kernel.source.as_bytes(), &kernel.contracts, &app.proofs)
+        .unwrap_or_else(|e| panic!("Trame predicate check: {e}"));
+    fs::write(out.join("claims.txt"), claims.to_string()).unwrap();
+    replay::emit(&mut app.plan, &claims);
     let binary = out.join("program.spv");
     fs::write(&binary, app.gpu.bytes()).unwrap();
     let result = Command::new("spirv-val")

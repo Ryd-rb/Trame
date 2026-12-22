@@ -1,9 +1,16 @@
 use super::plan::*;
+#[cfg(feature = "reference")]
+#[path = "differential.rs"]
+mod differential;
 #[test]
 fn application_self_check() {
     let mut m = allocate(6221105, 0);
     checked(|f| start(&mut m, f), START_FUEL).unwrap();
     assert_eq!(checked(|f| check(&mut m, f), TEST_FUEL).unwrap(), 0);
+}
+#[test]
+fn finite_native_replay() {
+    replay().unwrap();
 }
 
 #[cfg(trame_surface_sample)]

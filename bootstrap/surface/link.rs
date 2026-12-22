@@ -15,6 +15,7 @@ pub struct Application {
     pub source: Vec<u8>,
     pub gpu: Module,
     pub plan: String,
+    pub proofs: Value,
 }
 
 fn record(bytes: &[u8], prefix: &[u8], fields: &[&str]) -> Result<Value> {
@@ -180,6 +181,16 @@ impl Context {
             let [{bindings}]=mem.as_mut_slice() else {{return Err(Fault::Storage)}};
             {body}
         }}").unwrap();
+        let reference = body.replace("flat::", "shadow::");
+        writeln!(
+            self.plan,
+            "#[cfg(all(test,feature=\"reference\"))] #[allow(unused_variables,clippy::all)]
+        pub fn reference_{n}(mem:&mut Memory,fuel:&mut u64)->Result<{result},Fault>{{
+            let [{bindings}]=mem.as_mut_slice() else {{return Err(Fault::Storage)}};
+            {reference}
+        }}"
+        )
+        .unwrap();
     }
     fn resources(&mut self, app: &Value, gpu: &Module) -> Result<usize> {
         let labels = list(&app["labels"])?;
@@ -308,7 +319,7 @@ pub fn link(mut fetch: impl FnMut(&str) -> Result<Vec<u8>>) -> Result<Applicatio
         b"!a1 ",
         &[
             "name", "title", "kernels", "graphics", "memory", "images", "labels", "init", "loop",
-            "check", "bench",
+            "check", "bench", "proofs", "state",
         ],
     )?;
     let mut c = Context::default();
@@ -347,6 +358,22 @@ pub fn link(mut fetch: impl FnMut(&str) -> Result<Vec<u8>>) -> Result<Applicatio
         c.entry(slot, &format!("Ok({call}.0)"), "i32");
     }
     c.frame(&app, &gpu, events)?;
+    let mut state = BTreeSet::new();
+    for array in list(&app["state"])? {
+        let b = c.words.get(name(array)?).ok_or("missing state array")?;
+        if !b.writable || !state.insert(b.slot) {
+            return Err("duplicate or read-only program state".into());
+        }
+    }
+    if state.is_empty() {
+        return Err("missing program state".into());
+    }
+    writeln!(
+        c.plan,
+        "pub const STATE:&[usize]=&{:?};",
+        state.into_iter().collect::<Vec<_>>()
+    )
+    .unwrap();
     let mut fields = trame_compact::Map::new();
     fields.insert("name".into(), Value::String(name(&app["name"])?.into()));
     fields.insert("entry".into(), Value::String(entry));
@@ -365,5 +392,6 @@ pub fn link(mut fetch: impl FnMut(&str) -> Result<Vec<u8>>) -> Result<Applicatio
         source,
         gpu,
         plan: c.plan,
+        proofs: app["proofs"].clone(),
     })
 }

@@ -108,6 +108,12 @@ fn headless(opt: &Options, seed: i32) -> Result<(), String> {
     checked(|f| start(&mut m, f), START_FUEL)?;
     let startup = t.elapsed();
     if opt.check {
+        replay()?;
+        println!("{}", include_str!(concat!(env!("OUT_DIR"), "/claims.txt")));
+        println!(
+            "Shader storage {}",
+            include_str!(concat!(env!("OUT_DIR"), "/storage.txt"))
+        );
         let code = checked(|f| check(&mut m, f), TEST_FUEL)?;
         if code != 0 {
             return Err(format!("{}: check failed at {code}", TITLE));

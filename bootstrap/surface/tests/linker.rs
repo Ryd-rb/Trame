@@ -23,6 +23,7 @@ fn links_independent_program_and_validates_cpu() {
     let app = link(APP, CPU, GPU).unwrap();
     assert_eq!(app.gpu.entries.len(), 2);
     assert!(!app.plan.is_empty());
+    assert!(app.proofs.is_array());
     let (expanded, _) = trame_kernel::compile(&app.source).unwrap();
     assert_eq!(expanded.module.entry, "tick");
 }
