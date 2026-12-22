@@ -1,16 +1,17 @@
 //! M1 admission, execution and replay on the protected host.
 #![forbid(unsafe_code)]
 pub mod ledgers;
+pub mod publication;
 pub mod schema;
 
 mod assemble;
 mod audit;
 mod probes;
 mod verify;
-pub use assemble::{Build,Proposal,issue,plan_bytes,seal};
-pub use verify::{Engines,Checked,recompute};
+pub use assemble::{Build, Proposal, issue, plan_bytes, seal};
+pub use verify::{Checked, Engines, recompute};
 
-#[derive(Debug,thiserror::Error)]
+#[derive(Debug, thiserror::Error)]
 pub enum Error {
     #[error("release rejected: {0}")]
     Invalid(&'static str),
@@ -41,27 +42,40 @@ pub enum Error {
     #[error(transparent)]
     Process(#[from] trame_process::Error),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Compact(#[from] trame_wire::compact::Error),
     #[error(transparent)]
     Io(#[from] std::io::Error),
 }
-pub type Result<T> = std::result::Result<T,Error>;
+pub type Result<T> = std::result::Result<T, Error>;
 impl From<trame_synthesis::Failure> for Error {
-    fn from(e:trame_synthesis::Failure)->Self{Self::Synthesis(Box::new(e))}
+    fn from(e: trame_synthesis::Failure) -> Self {
+        Self::Synthesis(Box::new(e))
+    }
 }
-fn require(ok:bool,reason:&'static str)->Result<()>{
-    if ok {Ok(())}else{Err(Error::Invalid(reason))}
+fn require(ok: bool, reason: &'static str) -> Result<()> {
+    if ok {
+        Ok(())
+    } else {
+        Err(Error::Invalid(reason))
+    }
 }
-type Objects=std::collections::BTreeMap<String,Vec<u8>>;
-fn add(map:&mut Objects,role:&str,data:&[u8])->Result<trame_wire::Artifact>{
-    require(!data.is_empty(),"empty artifact")?;
-    let artifact=trame_wire::Artifact::from_bytes(role,data)?;
-    require(map.insert(role.into(),data.into()).is_none(),"duplicate role")?;
+type Objects = std::collections::BTreeMap<String, Vec<u8>>;
+fn add(map: &mut Objects, role: &str, data: &[u8]) -> Result<trame_wire::Artifact> {
+    require(!data.is_empty(), "empty artifact")?;
+    let artifact = trame_wire::Artifact::from_bytes(role, data)?;
+    require(
+        map.insert(role.into(), data.into()).is_none(),
+        "duplicate role",
+    )?;
     Ok(artifact)
 }
-fn record(map:&mut Objects,role:&str,value:&impl serde::Serialize)->Result<trame_wire::Artifact>{
-    add(map,role,&serde_json::to_vec(value)?)
+fn record(
+    map: &mut Objects,
+    role: &str,
+    value: &impl serde::Serialize,
+) -> Result<trame_wire::Artifact> {
+    add(map, role, &trame_wire::compact::to_vec(value)?)
 }
-fn read(run:&trame_platform::Run,role:&str)->Result<Vec<u8>>{
+fn read(run: &trame_platform::Run, role: &str) -> Result<Vec<u8>> {
     Ok(run.read_verified(&run.binding(role)?)?)
 }

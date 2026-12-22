@@ -1,10 +1,14 @@
 mod tools;
-use serde_json::json;
 use trame_release::ledgers::{Error, verify};
+use trame_wire::compact::value;
 use trame_wire::{Kind, ParsedRecord, parse_attachment, parse_record};
 fn contract(offset: u16) -> ParsedRecord {
-    let record = json!({"format":"um.contract/1","profile":"UM16","revision":1,"objective":"synthetic","input":"u16","outputs":[["if",["lt","k",214],"k",offset],["if",["lt","k",214],29,31],3],"maxTicks":64,"effects":[]});
-    parse_record(Kind::Contract, &serde_json::to_vec(&record).unwrap()).unwrap()
+    let record = value!({"format":"um.contract/1","profile":"UM16","revision":1,"objective":"synthetic","input":"u16","outputs":[["if",["lt","k",214],"k",offset],["if",["lt","k",214],29,31],3],"maxTicks":64,"effects":[]});
+    parse_record(
+        Kind::Contract,
+        &trame_wire::compact::to_vec(&record).unwrap(),
+    )
+    .unwrap()
 }
 #[test]
 fn isolated_inventory_proves_all_identity_stages_and_refuses_substitution() {

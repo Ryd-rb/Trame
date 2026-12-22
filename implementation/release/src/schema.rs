@@ -3,9 +3,9 @@
 //! are reproduced again by the protected host before approval.
 use crate::ledgers::NAMES;
 use serde::{Deserialize, Serialize};
-use serde_json::Value;
 use trame_approval::Trial;
 use trame_package::{Dependencies, Error, Result, closed};
+use trame_wire::compact::Value;
 use trame_wire::{
     Artifact, Kind, Origin, Record, Stage, StageResult, parse_attachment, parse_challenges,
     parse_history_refs, parse_record, parse_tools,
@@ -335,10 +335,7 @@ impl Dependencies for Um16 {
                 refs.extend(r.evidence.into_iter().map(|e| e.subject));
             }
             "model" => {
-                check(
-                    raw == include_bytes!("../../../design/spec/02-um16.md"),
-                    "unapproved machine model",
-                )?;
+                check(raw == trame_encode::MODEL_BYTES, "unapproved machine model")?;
             }
             "compiler" | "generator" | "runner" | "checker" | "policy" | "environment"
             | "job.adversary" => {} // opaque bytes pinned by host

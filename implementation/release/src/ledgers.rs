@@ -1,6 +1,5 @@
 //! Five independent M1 ledgers. The host passes only length-delimited subjects to
 //! a pinned checker process and compares its result with producer observations.
-use serde_json::{Value, json};
 use std::{
     ffi::OsStr,
     fs,
@@ -11,6 +10,7 @@ use std::{
 use trame_challenge_port::stage_expectation;
 use trame_process::{Installed, Limits};
 use trame_synthesis::Candidate;
+use trame_wire::compact::{Value, value};
 use trame_wire::{Artifact, ParsedRecord, Record, STAGES, Stage, StageResult, parse_attachment};
 
 pub const NAMES: [&str; 5] = ["source", "preopt", "postopt", "target", "binary"];
@@ -30,7 +30,7 @@ pub enum Error {
     #[error(transparent)]
     Challenge(#[from] trame_challenge_port::Error),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Compact(#[from] trame_wire::compact::Error),
     #[error(transparent)]
     Io(#[from] io::Error),
     #[error(transparent)]
@@ -122,7 +122,7 @@ fn exact(path: &Path, expected: &[u8]) -> Result<()> {
 }
 fn files(folder: &Path, report: &[u8], stream: &[u8]) -> Result<()> {
     shape(&fs::symlink_metadata(folder)?, true)?;
-    let mut names = std::collections::BTreeSet::from(["stage-results.json".to_string()]);
+    let mut names = std::collections::BTreeSet::from(["stage-results.trc".to_string()]);
     names.extend(NAMES.map(|n| format!("{n}-stream")));
     for file in fs::read_dir(folder)? {
         let name = file?
@@ -132,7 +132,7 @@ fn files(folder: &Path, report: &[u8], stream: &[u8]) -> Result<()> {
         require(names.remove(&name), "unlisted checker file")?;
         exact(
             &folder.join(&name),
-            if name == "stage-results.json" {
+            if name == "stage-results.trc" {
                 report
             } else {
                 stream
@@ -161,8 +161,8 @@ pub fn verify(
         "wrong candidate contract",
     )?;
     let stages = dispositions(candidate)?;
-    let bindings = json!({"format":"trame.inventory-inputs/1","run":run,"model":"UM16/1","contract":candidate.contract(),"independent":independent.artifact("independent")?,"stages":stages});
-    let metadata = serde_json::to_vec(&bindings)?;
+    let bindings = value!({"format":"trame.inventory-inputs/1","run":run,"model":"UM16/1","contract":candidate.contract(),"independent":independent.artifact("independent")?,"stages":stages});
+    let metadata = trame_wire::compact::to_vec(&bindings)?;
     let mut frame = b"TRINV1\0\0".to_vec();
     let src = candidate.source();
     for raw in [
@@ -218,7 +218,7 @@ pub fn verify(
         .collect::<std::result::Result<Vec<_>, _>>()?
         .into_iter()
         .unzip();
-    let expected = json!({"format":"trame.inventory-result/1","status":"checked","run":run,"bindings":bindings,"stages":results,"evidence":evidence});
+    let expected = value!({"format":"trame.inventory-result/1","status":"checked","run":run,"bindings":bindings,"stages":results,"evidence":evidence});
     match value {
         Value::Object(_) if value == expected => (),
         _ => {
@@ -244,7 +244,7 @@ mod tests {
     fn exact_directory_rejects_splices_trailing_data_missing_and_excess() -> Result<()> {
         let d = tempfile::tempdir()?;
         let verify = || files(d.path(), b"report", b"ordered");
-        fs::write(d.path().join("stage-results.json"), b"report")?;
+        fs::write(d.path().join("stage-results.trc"), b"report")?;
         for name in NAMES {
             assert!(verify().is_err());
             fs::write(d.path().join(format!("{name}-stream")), b"ordered")?;

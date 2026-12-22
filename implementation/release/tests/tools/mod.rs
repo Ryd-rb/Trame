@@ -4,7 +4,7 @@ use std::{
 };
 use trame_process::Installed;
 use trame_wire::Artifact;
-fn installed(
+pub fn installed(
     name: &str,
     component: &str,
     port: &str,
