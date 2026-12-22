@@ -64,6 +64,8 @@ $standalone = @{
     'encoder-01' = @('progress/provisional/self-host/encoder-01', 'checkpoint-0004.json')
     'lex-01' = @('progress/provisional/self-host/encoder-01', 'checkpoint-0003.json')
     'decode-lex' = @('progress/provisional/self-host/encoder-01', 'checkpoint-0004.json')
+    'module-03' = @('progress/provisional/wasm/module-03', 'checkpoint-0001.json')
+    'w1-verify-03' = @('progress/provisional/wasm-check/decode-02', 'checkpoint-0001.json')
     'module-02' = @('progress/provisional/wasm/module-02', 'checkpoint-0001.json')
     'decode-02' = @('progress/provisional/wasm-check/decode-02', 'checkpoint-0001.json')
     'profile' = @('implementation/profile', 'evidence.json')
@@ -107,6 +109,16 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         $sourceDir,$evidence = $standalone[$id]
         Assert-TrameDirectory (Join-Path $root $sourceDir)
         $requiredEvidence = @($evidence)
+        if ($id -cin @('module-03','w1-verify-03')) {
+            # Both builds contributed to the same public numeric replays.
+            $cases = 'progress/provisional/wasm/module-03/work/results'
+            foreach ($proof in @('binary.wasm','target.trc','maps.trc','rows.tsv','tools.tsv','split-replay.trc')) {
+                git cat-file -e "$($origin):$cases/$proof"
+                if ($LASTEXITCODE -ne 0) { throw "Unretained numeric replay $proof" }
+            }
+            git diff --exit-code --quiet $origin -- $cases
+            if ($LASTEXITCODE -ne 0) { throw 'Numeric replay differs from retained evidence' }
+        }
         if ($id -cin $collectionTargets) {
             $requiredEvidence = @('CHECKS.md','checks/Cargo.toml','checks/Cargo.lock','lab/Cargo.toml','lab/Cargo.lock')
         }
