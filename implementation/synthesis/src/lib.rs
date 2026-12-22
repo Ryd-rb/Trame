@@ -1,7 +1,9 @@
 //! UM16 proposal generation and preflight. Only a current protected agreement
 //! can advance a private candidate to the independent challenge stage.
 #![forbid(unsafe_code)]
+pub mod proposal;
 pub mod repair;
+pub mod search;
 use std::collections::{BTreeMap, BTreeSet};
 pub use trame_vm::{Outcome, TraceStep};
 use trame_wire::{Artifact, Contract, Expr, Instruction, ParsedRecord, Predicate, Record};
