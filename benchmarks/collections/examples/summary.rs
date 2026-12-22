@@ -23,7 +23,12 @@ fn timing(data: &[f64]) -> String {
     format!("{b:.2} ({a:.2}–{c:.2})")
 }
 fn main() {
-    let path = std::env::args_os().nth(1).expect("path to samples.trc");
+    let args: Vec<_> = std::env::args_os().skip(1).collect();
+    let (path, scans) = match args.as_slice() {
+        [path] => (path, false),
+        [flag, path] if flag == "--scans" => (path, true),
+        _ => panic!("expected [--scans] FILE.trc"),
+    };
     let bytes = std::fs::read(path).unwrap();
     let data: Value = from_slice(&bytes).unwrap();
     assert_eq!(text(&data["format"]), "trame.collection-timing/1");
@@ -82,9 +87,19 @@ fn main() {
         "Trame had the lower median paired time in {ahead} of {total} comparisons across {} named structures and interfaces. Each row uses {pairs} alternating pairs. Timings are median nanoseconds per operation, with the middle 50% in parentheses. A ratio above 1 means Trame took longer. Ratios are computed within pairs before taking the median.\n",
         names.len()
     );
-    println!(
-        "Graph operations include validation and a complete traversal for CSR, a complete shortest-path or topological run for weighted CSR and construction, closure and edge count for dense graphs. Sparse-table builds include one complete construction and consuming the table. Other rows average the operations in the indicated workload. See the [method](../../README.md) and [raw samples](samples.trc).\n"
-    );
+    if scans {
+        assert_eq!(names, BTreeSet::from(["vector", "weighted_csr"]));
+        assert_eq!(groups.len(), 8);
+        assert_eq!(total, 32);
+        assert_eq!(pairs, 20);
+        println!(
+            "Each operation is one first-match search or minimum-frontier selection over resident inputs. Construction is excluded. Both sides consume the complete returned tuple.\n"
+        );
+    } else {
+        println!(
+            "Graph operations include validation and a complete traversal for CSR, a complete shortest-path or topological run for weighted CSR and construction, closure and edge count for dense graphs. Sparse-table builds include one complete construction and consuming the table. Other rows average the operations in the indicated workload. See the [method](../../README.md) and [raw samples](samples.trc).\n"
+        );
+    }
     println!(
         "| Trame | Rust equivalent | Size | Trame ns | Rust ns | Trame / Rust | Ticks per op |"
     );
@@ -92,7 +107,12 @@ fn main() {
     let mut tasks = BTreeSet::new();
     for ((id, rust), mut rows) in groups {
         rows.sort_by_key(|r| r.0);
-        assert_eq!(rows.len(), 2);
+        if scans {
+            assert!(rows.iter().map(|r| r.0).eq([32, 512, 4096, 32768]));
+            assert!(rows.iter().all(|r| r.5 == rows[0].5));
+        } else {
+            assert_eq!(rows.len(), 2);
+        }
         for (n, a, b, ratio, ticks, task) in rows {
             println!(
                 "| \x60{id}\x60 | \x60{rust}\x60 | {n} | {a} | {b} | {ratio:.2}× | {ticks:.1} |"

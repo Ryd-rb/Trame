@@ -192,6 +192,67 @@ fn emitted(module: &trame_systems_ir_provisional::Module, library: &str) -> Stri
 }
 
 #[test]
+fn shifts_probe_before_the_scalar_backedge() {
+    for library in ["vector", "ordered_map"] {
+        let module =
+            trame_systems_ir_provisional::Module::decode(trame_collections_checks::source(library))
+                .unwrap();
+        let code = emitted(&module, library);
+        let lines = code.lines().collect::<Vec<_>>();
+        let mut probes = 0;
+        for pair in lines.windows(2) {
+            if pair[0].contains("ctx.shift_words") {
+                probes += 1;
+                // The backedge resumes inside the loop, after the probe.
+                assert!(pair[1].starts_with("let mut carry_") && pair[1].contains(": loop {"));
+            }
+        }
+        assert_eq!(probes, 2, "{library}");
+    }
+}
+
+#[test]
+fn long_declined_shift_keeps_partial_writes_until_the_last_read_fault() {
+    fn insert<const TRACE: bool>(bytes: &mut [u8], limit: u64) -> (Fault, u64) {
+        let end = bytes.len();
+        // The descending shift can move 511 words before reading word zero.
+        let mut regions = [Region::owned(bytes, 8)
+            .unwrap()
+            .restrict(8..end, 0..end)
+            .unwrap()];
+        let mut machine = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = machine.base(0).unwrap();
+        let fault = vector::v_insert(&mut machine, p, 513, 512, 0, 99).unwrap_err();
+        if TRACE {
+            assert_eq!(machine.trace().len() as u64, machine.ticks());
+            let site = machine.failed_site().map(|s| (s.function, s.site));
+            assert_eq!(site, (fault == Fault::Access).then_some(("read", "s1")));
+        }
+        (fault, machine.ticks())
+    }
+
+    let initial: Vec<_> = (0u64..513).flat_map(u64::to_le_bytes).collect();
+    let mut reference = initial.clone();
+    let (fault, ticks) = insert::<true>(&mut reference, u64::MAX);
+    assert_eq!(fault, Fault::Access);
+    assert_eq!(&reference[..16], &initial[..16]);
+    assert_eq!(&reference[16..], &initial[8..512 * 8]);
+    for limit in [ticks - 1, ticks, ticks + 1, u64::MAX] {
+        let mut bytes = initial.clone();
+        let expected = if limit <= ticks {
+            (Fault::Limit, limit)
+        } else {
+            (Fault::Access, ticks)
+        };
+        assert_eq!(insert::<false>(&mut bytes, limit), expected);
+        assert_eq!(bytes, reference);
+        let mut traced = initial.clone();
+        assert_eq!(insert::<true>(&mut traced, limit), expected);
+        assert_eq!(traced, reference);
+    }
+}
+
+#[test]
 fn recognition_requires_exact_helpers_and_loop_graphs() {
     use trame_systems_ir_provisional::{
         Module,
@@ -345,5 +406,351 @@ fn commit_requires_exact_storage_and_no_reads_or_edges_after_stores() {
         assert_eq!(original.matches(from).count(), 1);
         let variant = emit(&original.replacen(from, to, 1));
         assert!(!variant.contains("fn read_v_put("), "{from}");
+    }
+}
+
+#[test]
+fn conditional_or_requires_exact_guards_operands_and_back_edges() {
+    let original = std::str::from_utf8(trame_graphs_checks::source("dense_graph")).unwrap();
+    let compiled = |source: &str| {
+        let m = trame_systems_ir_provisional::Module::decode(source.as_bytes()).unwrap();
+        let mut text = String::new();
+        lower::module(
+            &mut text,
+            "dense_graph",
+            &m,
+            &trame_graphs_checks::contracts("dense_graph"),
+        );
+        text.matches("ctx.conditional_or(").count()
+    };
+    assert_eq!(compiled(original), 1);
+    assert_eq!(
+        compiled(
+            &original
+                .replace("inner", "header")
+                .replace("merge", "update")
+                .replace("inspect", "scan")
+        ),
+        1
+    );
+    for (a, b) in [
+        ("[and] [old bit]", "[and] [old i]"),
+        ("[eq] [b [u64 '0']]", "[eq] [b [u64 '1']]"),
+        ("[or] [old row]", "[xor] [old row]"),
+        ("[call write] [p i new]", "[call write] [p k new]"),
+        (
+            "[s14 if absent [inner [p n k row bit j]]",
+            "[s14 if absent [inner [p n k row bit i]]",
+        ),
+        (
+            "[s17 go [inner [p n k row bit j]]]",
+            "[s17 go [inner [p n k bit row j]]]",
+        ),
+        ("[mul] [i [u64 '8']]", "[mulw] [i [u64 '8']]"),
+    ] {
+        assert_eq!(original.matches(a).count(), 1, "{a}");
+        assert_eq!(compiled(&original.replace(a, b)), 0, "{a}");
+    }
+}
+
+mod field_reads {
+    use super::lower;
+    use trame_native_bootstrap::{Fault, Machine, Region, avl, radix_prefix, treap};
+    use trame_systems_ir_provisional::{
+        Module,
+        ir::{Decl, Op},
+    };
+
+    #[test]
+    fn field_loads_must_reach_a_recognized_reader() {
+        let m = Module::decode(trame_avl_checks::source("avl")).unwrap();
+        let generate = |module: &Module| {
+            let mut code = String::new();
+            lower::module(
+                &mut code,
+                "avl",
+                module,
+                &trame_avl_checks::contracts("avl"),
+            );
+            code
+        };
+        let code = generate(&m);
+        assert!(code.contains("fn read_v_seek("));
+        assert!(!code.contains("fn read_v_put("));
+        let mut changed = m;
+        for d in &mut changed.decls {
+            if let Decl::Function(f) = d
+                && f.name == "slot"
+            {
+                f.blocks[0].steps[0].op = Op::Simple("mulw".into());
+            }
+        }
+        assert!(!generate(&changed).contains("fn read_v_seek("));
+
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "radix_prefix",
+            &Module::decode(trame_indexes_checks::source("radix_prefix")).unwrap(),
+            &trame_indexes_checks::contracts("radix_prefix"),
+        );
+        assert!(code.contains("fn read_v_walk("));
+        assert!(code.contains("fn read_v_longest("));
+    }
+
+    type Search = (Result<(u64, u64, u64, u64), Fault>, u64);
+
+    fn seek<const TRACE: bool>(tree: bool, mode: u8, key: u64, limit: u64) -> Search {
+        let stride = if tree { 7 } else { 6 };
+        let mut words = [0u64; 21];
+        words[0] = 10;
+        words[2] = match mode {
+            1 => u64::MAX, // Overflow while computing a descendant's field.
+            2 => 1,        // A cycle must still stop at the exact fuel bound.
+            _ => 2,
+        };
+        words[3] = 3;
+        words[stride] = 5;
+        words[stride * 2] = 15;
+        let bytes = words.map(u64::to_le_bytes);
+        let len = if mode == 3 { stride * 8 + 7 } else { 21 * 8 };
+        let input = Region::input(&bytes.as_flattened()[..len], 8).unwrap();
+        let mut regions = [if mode == 4 {
+            input.restrict(0..32, 0..0).unwrap()
+        } else {
+            input
+        }];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        // Exercise commit and replay with a nonzero starting tick count.
+        let result = avl::v_field(&mut m, 1, 0).and_then(|_| {
+            if tree {
+                avl::v_seek(&mut m, p, 1, key)
+            } else {
+                treap::v_seek(&mut m, p, 1, key)
+            }
+        });
+        (result, m.ticks())
+    }
+
+    #[test]
+    fn nested_field_costs_survive_hits_misses_and_late_faults() {
+        for tree in [false, true] {
+            assert_eq!(seek::<false>(tree, 0, 10, 25), (Ok((1, 0, 2, 1)), 25));
+            assert_eq!(seek::<false>(tree, 1, 5, 160).0, Err(Fault::Integer));
+            assert_eq!(seek::<false>(tree, 2, 5, 160), (Err(Fault::Limit), 160));
+            assert_eq!(seek::<false>(tree, 3, 5, 160).0, Err(Fault::Access));
+            for mode in 0..=4 {
+                for key in [0, 5, 10, 15, 16] {
+                    for limit in 0..=160 {
+                        assert_eq!(
+                            seek::<false>(tree, mode, key, limit),
+                            seek::<true>(tree, mode, key, limit),
+                            "AVL {tree} mode {mode} key {key} budget {limit}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn radix_field_arithmetic_and_partial_words_retry_exactly() {
+        fn query<const TRACE: bool>(
+            len: usize,
+            limit: u64,
+        ) -> (Result<(u16, u64, u64), Fault>, u64) {
+            let b = [2u64, 0, 1, 55, 0, 0, 1, 99].map(u64::to_le_bytes);
+            let mut regions = [Region::input(&b.as_flattened()[..len], 8).unwrap()];
+            let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+            let p = m.base(0).unwrap();
+            (radix_prefix::v_longest(&mut m, p, 2, 2, 0), m.ticks())
+        }
+        assert_eq!(query::<false>(64, 200).0, Ok((0, 99, 1)));
+        assert_eq!(query::<false>(63, 200).0, Err(Fault::Access));
+        for len in [17, 32, 63, 64] {
+            for limit in 0..=200 {
+                assert_eq!(query::<false>(len, limit), query::<true>(len, limit));
+            }
+        }
+    }
+}
+
+#[test]
+fn scans_require_exact_access_selection_and_carry_graphs() {
+    for (library, marker, mutations) in [
+        (
+            "vector",
+            "crate::words::skip_misses(",
+            &[
+                ("[eq] [x y]", "[eq] [i y]"),
+                (
+                    "[call read] [p i]]\n      [s7 [[same",
+                    "[call read] [p n]]\n      [s7 [[same",
+                ),
+                ("[s10 go [loop [p n x j]]]", "[s10 go [loop [p n x i]]]"),
+                (
+                    "[s9 [[j u64]] [add] [i [u64 '1']]]",
+                    "[s9 [[j u64]] [add] [i [u64 '2']]]",
+                ),
+                (
+                    "[s5 if more [check [p n x i]]",
+                    "[s5 if more [check [p x n i]]",
+                ),
+                ("[mul] [i [u64 '8']]", "[mulw] [i [u64 '8']]"),
+            ],
+        ),
+        (
+            "weighted_csr",
+            "crate::words::scan_frontier(",
+            &[
+                ("[eq] [state [u64 '1']]", "[eq] [state [u64 '2']]"),
+                ("[lt] [value dist]", "[le] [value dist]"),
+                ("[or] [less empty]", "[and] [less empty]"),
+                (
+                    "[s51 [[value u64]] [call read] [d i]]",
+                    "[s51 [[value u64]] [call read] [s i]]",
+                ),
+                (
+                    "[scan [d s n next [bool +] i value]]",
+                    "[scan [d s n next [bool +] best value]]",
+                ),
+                (
+                    "[s48 [[next u64]] [add] [i [u64 '1']]]",
+                    "[s48 [[next u64]] [add] [i [u64 '2']]]",
+                ),
+            ],
+        ),
+    ] {
+        let text = std::str::from_utf8(if library == "vector" {
+            trame_collections_checks::source(library)
+        } else {
+            trame_paths_checks::source(library)
+        })
+        .unwrap()
+        .replace("\r\n", "\n");
+        let compiled = |source: &str| {
+            let module = trame_systems_ir_provisional::Module::decode(source.as_bytes()).unwrap();
+            let code = if library == "vector" {
+                emitted(&module, library)
+            } else {
+                let mut out = String::new();
+                lower::module(
+                    &mut out,
+                    library,
+                    &module,
+                    &trame_paths_checks::contracts(library),
+                );
+                out
+            };
+            code.matches(marker).count()
+        };
+        assert_eq!(compiled(&text), 1, "{library}");
+        assert_eq!(
+            compiled(
+                &text
+                    .replace("loop ", "cycle_ ")
+                    .replace("scan ", "advance_ ")
+            ),
+            1
+        );
+        for (a, b) in mutations {
+            let start = if library == "vector" && !a.starts_with("[mul]") {
+                text.find("[fn find ").unwrap()
+            } else {
+                0
+            };
+            let changed = format!("{}{}", &text[..start], text[start..].replacen(a, b, 1));
+            assert_ne!(text, changed, "{a}");
+            assert_eq!(compiled(&changed), 0, "{a}");
+        }
+    }
+}
+
+#[test]
+fn heap_summaries_require_the_entire_sift_and_both_access_helpers() {
+    let source = std::str::from_utf8(trame_collections_checks::source("heap")).unwrap();
+    let code = |s: &str| {
+        let module = trame_systems_ir_provisional::Module::decode(s.as_bytes()).unwrap();
+        let mut text = String::new();
+        lower::module(
+            &mut text,
+            "subject",
+            &module,
+            &trame_collections_checks::contracts("heap"),
+        );
+        [
+            text.matches("ctx.sift_up(").count(),
+            text.matches("ctx.sift_down(").count(),
+        ]
+    };
+    assert_eq!(code(source), [1, 1]);
+    let renamed = source
+        .replace("sift_up", "lift")
+        .replace("sift_down", "lower")
+        .replace("parent", "above")
+        .replace("chosen", "picked")
+        .replace("lift_contract", "sift_up_contract")
+        .replace("lower_contract", "sift_down_contract");
+    assert_eq!(code(&renamed), [1, 1]);
+    for (from, to, expected) in [
+        ("[mul] [i [u64 '8']]", "[mulw] [i [u64 '8']]", [0, 0]),
+        ("[call slot] [p i]", "[call slot] [p [u64 '0']]", [0, 0]),
+        ("[store u64] [q x]", "[store u64] [q [u64 '0']]", [0, 0]),
+        ("[eq] [i [u64 '0']]", "[eq] [i [u64 '1']]", [0, 1]),
+        ("[sub] [i [u64 '1']]", "[subw] [i [u64 '1']]", [0, 1]),
+        (
+            "[div] [before [u64 '2']]",
+            "[div] [before [u64 '3']]",
+            [0, 1],
+        ),
+        (
+            "[s4 [[y u64]] [call read] [p j]]",
+            "[s4 [[y u64]] [call read] [p i]]",
+            [0, 1],
+        ),
+        ("[lt] [x y]", "[le] [x y]", [0, 1]),
+        (
+            "[s7 [] [call write] [p i y]]",
+            "[s7 [] [call write] [p j y]]",
+            [0, 1],
+        ),
+        ("[s8 go [loop [p j x]]]", "[s8 go [loop [p i x]]]", [0, 1]),
+        (
+            "[s9 [] [call write] [p i x]]",
+            "[s9 [] [call write] [p i i]]",
+            [0, 1],
+        ),
+        ("[mul] [i [u64 '2']]", "[mulw] [i [u64 '2']]", [1, 0]),
+        ("[lt] [left n]", "[lt] [left i]", [1, 0]),
+        ("[call read] [p left]", "[call read] [p i]", [1, 0]),
+        ("[lt] [right n]", "[le] [right n]", [1, 0]),
+        ("[call read] [p right]", "[call read] [p left]", [1, 0]),
+        ("[lt] [z y]", "[le] [z y]", [1, 0]),
+        (
+            "[select] [less right left]",
+            "[select] [less left right]",
+            [1, 0],
+        ),
+        ("[select] [less z y]", "[select] [less y z]", [1, 0]),
+        ("[lt] [y x]", "[le] [y x]", [1, 0]),
+        (
+            "[s15 [] [call write] [p i y]]",
+            "[s15 [] [call write] [p i x]]",
+            [1, 0],
+        ),
+        (
+            "[s16 go [loop [p n j x]]]",
+            "[s16 go [loop [p n j y]]]",
+            [1, 0],
+        ),
+        (
+            "[s17 [] [call write] [p i x]]",
+            "[s17 [] [call write] [p x i]]",
+            [1, 0],
+        ),
+    ] {
+        assert!(source.contains(from), "{from}");
+        assert_eq!(code(&source.replacen(from, to, 1)), expected, "{from}");
     }
 }

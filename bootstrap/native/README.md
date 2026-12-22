@@ -38,6 +38,12 @@ The machine can establish full reads, sufficient alignment, absence of initializ
 
 For untraced execution the generator also charges a group of pure operations together with at most one final fallible operation. An incomplete group exposes the original exhausted budget before that final instruction. A checked operation, shift, grant access or nested call can never be moved across a later budget check. Traced execution retains each individual site. The [differential checks](tests/words.rs) exercise every limit around indexed reads/writes, partial words, missing grants, marked storage, nonzero offsets, foreign pointers, arithmetic overflow and mixed calls with pure prefixes.
 
+### Conditional word updates
+
+The lowerer recognizes a scan that tests each word against a selector and ORs in a mask on a match. It checks both paths, the read and write helpers, argument order, carried values and the exact loop back edges. An untraced fast path requires the full exclusive word range and enough remaining fuel for every iteration to take the update. It then charges 14 steps per iteration plus 10 per taken update, including stores that leave a word unchanged. The final header and exit still run normally. Any declined probe leaves the original checked loop in control.
+
+[Graph tests](tests/words.rs) compare all 65,536 four-vertex adjacency matrices to scalar execution and check partial state at fuel and grant boundaries. [Lowering tests](tests/shifts.rs) reject similar loops with different semantics.
+
 ## Compiler frontend
 
 `scan_record::<TRACE>(source, scratch, budget)` runs the Trame-written
@@ -58,3 +64,16 @@ resolution. A successful result returns the declaration count and leaves
 source offsets in caller-owned scratch. Only use them with the same source.
 Every installed module is also decoded separately by the Rust bootstrap.
 Full body validation and contract resolution remain mandatory.
+
+## Loop lowering and storage
+
+[Decision 0008](../../progress/0008-native-loop-lowering.md) records the source identities and tests. The compiler builds one function at a time through a buffered writer. The graph planner uses a forward check, then depth-first decomposition for other small graphs. The original dispatcher remains available. No Trame program name selects an optimization.
+
+- The remaining budget is debited for completed instructions. A grouped debit reserves a fallible last instruction separately. Inlined calls retain the helper's entry, operations, return and caller completion. A failed operation is uncharged. Traced execution continues to record individual sites.
+- Aligned whole-word views are local to one borrow. A full cached word view can coexist with a byte input. Narrower views check the intersection of live, initialized and permitted bytes. A trailing partial word confers no extra access. Failed probes resume at the original instruction. A speculative read-only call graph can restart only with all original state intact.
+- `Region::uninitialized_packed` takes exactly `len.div_ceil(8)` metadata bytes, cleared on successful construction. Byte i uses the low-to-high bit at i mod 8 in byte i / 8. The original flag API still works. `Machine::checked_bytes` enforces the active pointer, interval and readiness checks. Storage inspection by the trusted host never grants guest read permission.
+- The [loop tests](tests/bulk.rs) compare fill, index fill, word combinations and bit counts with scalar execution. Only proved complete iterations can be skipped. [Generic updates](tests/span.rs), [first-match and minimum scans](tests/words.rs) and [heap sifts](tests/shifts.rs) also check the helper graphs, both transfers, carried arguments and access order. Tracing, insufficient rights, uncertain arithmetic or insufficient fuel preserve the original behavior.
+- `stream_record` and `stream_headers` deliver batches of up to 256 completed events. Check the final result and expected end of stream. Rejecting a batch stops delivery with the earlier accepted count. Scratch and observations stay private until success. Ordinary traced machines preserve full history.
+- `index_headers` lends the checked offsets together with immutable borrows of both input and scratch. A spelling can contain escapes. Interpret it with the original grammar. The [focus tool](../../benchmarks/tokens/README.md) emits verified, explicitly incomplete development context.
+
+[Host measurements and reproduction](../../benchmarks/native/README.md) cover the planner, scanner and word kernels. [Collection timings](../../benchmarks/collections/results/7945hx/checked.md) include all regressions.

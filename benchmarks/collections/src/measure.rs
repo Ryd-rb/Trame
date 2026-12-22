@@ -158,7 +158,14 @@ fn field_number(row: &Value, key: &str) -> u64 {
 /// Replay returned data and guest step counts. Previously observed wall
 /// times cannot be reproduced or authenticated by an output comparison.
 pub fn verify_record(cases: &[Case], report: &Value, executable: &str) {
+    verify_schedule(cases, report, executable, env!("BENCH_RUSTC"))
+}
+
+/// The comparison caller supplies the original compiler identity from the
+/// retained build evidence. Never take it from the record under test.
+pub fn verify_schedule(cases: &[Case], report: &Value, executable: &str, compiler: &str) {
     assert_eq!(report["executableSha256"].as_str(), Some(executable));
+    assert_eq!(report["rustc"].as_str(), Some(compiler));
     let rows = report["rows"].as_array().unwrap();
     let mut keys = std::collections::BTreeSet::new();
     let mut index = 0;
@@ -186,8 +193,19 @@ pub fn verify_record(cases: &[Case], report: &Value, executable: &str) {
     }
     assert_eq!(index, rows.len());
     let expected = value!({"format":"trame.collection-timing/1","backend":"checked-native-bootstrap",
-        "executableSha256":executable,"target":env!("BENCH_TARGET"),"rustc":env!("BENCH_RUSTC"),
+        "executableSha256":executable,"target":env!("BENCH_TARGET"),"rustc":compiler,
         "optimization":env!("BENCH_OPT"),"pairs":PAIRS,"clock":"std.time.Instant",
         "order":"alternate-starting-trame","columns":["trameNs","rustNs"],"rows":rows});
-    assert_eq!(report, &expected);
+    assert!(report == &expected, "unrecognized timing envelope");
+}
+
+/// Exercise traced and plain result consumption on a separate training set.
+/// Each run starts with the same fresh state, including churn workloads.
+pub fn train(case: &Case, n: usize) {
+    let input = Input::new(n);
+    let (a, _) = pair(case, &input, 2, true, true);
+    for trame_first in [false, true] {
+        let (b, _) = pair(case, &input, 2, trame_first, false);
+        assert_eq!((b.digest, b.ticks), (a.digest, a.ticks));
+    }
 }

@@ -2,12 +2,24 @@
 //! The caller lends the exact storage. Every offset, access, conversion, tick
 //! budget and service boundary remains checked. There is no guest allocator.
 #![forbid(unsafe_code)]
+mod bulk;
+mod bytes;
+#[cfg(trame_installed_frontend)]
+mod headers;
+#[cfg(trame_installed_frontend)]
+pub use headers::{Declaration, DeclarationKind, HeaderError, HeaderIndex, index_headers};
 mod shift;
+mod sift;
+mod trace;
 mod words;
 use std::{
     ops::Range,
     sync::atomic::{AtomicU64, Ordering},
 };
+
+use trace::Log;
+#[cfg(trame_installed_frontend)]
+pub use trace::{ScanSummary, StreamError, TRACE_WINDOW, stream_headers, stream_record};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Fault {
@@ -44,53 +56,138 @@ pub struct Site {
 
 enum Storage<'a> {
     Immutable(&'a [u8]),
+    // Only this writable variant can qualify for untracked bulk operations.
     Exclusive(&'a mut [u8]),
+    Flags(&'a mut [u8], &'a mut [bool]),
+    Packed(&'a mut [u8], &'a mut [u8]),
 }
+impl Storage<'_> {
+    // Arbitrary slices can span partial markers at either end. Keep this
+    // general case out of the naturally aligned scalar load path.
+    fn covers(&self, range: Range<usize>) -> bool {
+        if range.is_empty() {
+            return true;
+        }
+        let marks = match self {
+            Self::Immutable(_) | Self::Exclusive(_) => return true,
+            Self::Flags(_, marks) => return !marks[range].contains(&false),
+            Self::Packed(_, marks) => marks,
+        };
+        let first = range.start / 8;
+        let last = (range.end - 1) / 8;
+        let left = u8::MAX << (range.start % 8);
+        let right = u8::MAX >> (7 - (range.end - 1) % 8);
+        if first == last {
+            let mask = left & right;
+            return marks[first] & mask == mask;
+        }
+        marks[first] & left == left
+            && marks[last] & right == right
+            && marks[first + 1..last].iter().all(|&b| b == u8::MAX)
+    }
+
+    #[inline(always)]
+    fn bytes(&self) -> &[u8] {
+        match self {
+            Self::Immutable(b) => b,
+            Self::Exclusive(b) | Self::Flags(b, _) | Self::Packed(b, _) => b,
+        }
+    }
+}
+
+// Each scalar touches at most 16 bytes. Even with a 7-bit displacement its
+// marks fit into a u32. Only visit bitmap bytes belonging to the checked range.
+#[inline]
+fn packed_masks(range: Range<usize>) -> impl Iterator<Item = (usize, u8)> {
+    debug_assert!((1..=16).contains(&range.len()));
+    let mask = ((1u32 << range.len()) - 1) << (range.start % 8);
+    (range.start / 8..range.end.div_ceil(8))
+        .enumerate()
+        .map(move |(i, slot)| (slot, (mask >> (8 * i)) as u8))
+}
+
+// Keep bitmap iteration out of every inlined scalar access, including those
+// in the fallback of an otherwise untracked word operation.
+#[inline(never)]
+fn packed_ready(marks: &[u8], range: Range<usize>) -> bool {
+    packed_masks(range).all(|(i, mask)| marks[i] & mask == mask)
+}
+
+#[inline(never)]
+fn packed_set(marks: &mut [u8], range: Range<usize>) {
+    for (i, mask) in packed_masks(range) {
+        marks[i] |= mask;
+    }
+}
+
 pub struct Region<'a> {
     storage: Storage<'a>,
-    alignment: usize,
-    initialized: Option<&'a mut [bool]>,
+    // Recomputed on every Machine borrow, after applying restrictions.
+    word_grant: bool,
+    align_log2: u8,
     read: Range<usize>,
     write: Range<usize>,
 }
 impl<'a> Region<'a> {
-    pub fn input(bytes: &'a [u8], alignment: usize) -> Result<Self, Fault> {
-        if bytes.is_empty() || !alignment.is_power_of_two() {
-            return Err(Fault::Storage);
-        }
-        Ok(Self {
-            storage: Storage::Immutable(bytes),
-            alignment,
-            initialized: None,
-            read: 0..bytes.len(),
-            write: 0..0,
-        })
+    /// Exact scratch length for `uninitialized_packed`, in bytes.
+    pub const fn packed_mark_bytes(len: usize) -> usize {
+        len.div_ceil(8)
     }
-    pub fn owned(bytes: &'a mut [u8], alignment: usize) -> Result<Self, Fault> {
-        let len = bytes.len();
+
+    #[inline(always)]
+    fn supports_alignment<const N: usize>(&self) -> bool {
+        const { assert!(N.is_power_of_two()) }
+        self.align_log2 >= N.trailing_zeros() as u8
+    }
+
+    fn grant(mut storage: Storage<'a>, alignment: usize) -> Result<Self, Fault> {
+        let len = storage.bytes().len();
         if len == 0 || !alignment.is_power_of_two() {
             return Err(Fault::Storage);
         }
+        match &mut storage {
+            Storage::Immutable(_) | Storage::Exclusive(_) => {}
+            Storage::Flags(_, marks) if marks.len() == len => marks.fill(false),
+            Storage::Packed(_, marks) if marks.len() == Self::packed_mark_bytes(len) => {
+                marks.fill(0)
+            }
+            _ => return Err(Fault::Storage),
+        }
+        let write = if matches!(storage, Storage::Immutable(_)) {
+            0..0
+        } else {
+            0..len
+        };
         Ok(Self {
-            storage: Storage::Exclusive(bytes),
-            alignment,
-            initialized: None,
+            storage,
+            word_grant: false,
+            align_log2: alignment.trailing_zeros() as u8,
             read: 0..len,
-            write: 0..len,
+            write,
         })
+    }
+    pub fn input(bytes: &'a [u8], alignment: usize) -> Result<Self, Fault> {
+        Self::grant(Storage::Immutable(bytes), alignment)
+    }
+    pub fn owned(bytes: &'a mut [u8], alignment: usize) -> Result<Self, Fault> {
+        Self::grant(Storage::Exclusive(bytes), alignment)
     }
     pub fn uninitialized(
         bytes: &'a mut [u8],
         marks: &'a mut [bool],
         alignment: usize,
     ) -> Result<Self, Fault> {
-        if marks.len() != bytes.len() {
-            return Err(Fault::Storage);
-        }
-        let mut region = Self::owned(bytes, alignment)?;
-        marks.fill(false);
-        region.initialized = Some(marks);
-        Ok(region)
+        Self::grant(Storage::Flags(bytes, marks), alignment)
+    }
+    /// Like `uninitialized`, using exactly `bytes.len().div_ceil(8)` bytes of
+    /// caller-owned metadata. A successful grant clears every mark. Guest byte
+    /// `i` uses bit `i % 8` of `marks[i / 8]`. Unused high bits stay zero.
+    pub fn uninitialized_packed(
+        bytes: &'a mut [u8],
+        marks: &'a mut [u8],
+        alignment: usize,
+    ) -> Result<Self, Fault> {
+        Self::grant(Storage::Packed(bytes, marks), alignment)
     }
     pub fn restrict(mut self, read: Range<usize>, write: Range<usize>) -> Result<Self, Fault> {
         for (old, new) in [(&self.read, &read), (&self.write, &write)] {
@@ -104,10 +201,7 @@ impl<'a> Region<'a> {
     }
     #[inline(always)]
     pub fn bytes(&self) -> &[u8] {
-        match &self.storage {
-            Storage::Immutable(b) => b,
-            Storage::Exclusive(b) => b,
-        }
+        self.storage.bytes()
     }
     #[inline(always)]
     fn check<const N: usize>(&self, offset: u64, write: bool) -> Result<Range<usize>, Fault> {
@@ -118,17 +212,19 @@ impl<'a> Region<'a> {
         if end > self.bytes().len() {
             return Err(Fault::Access);
         }
-        if self.alignment < N || !start.is_multiple_of(N) {
+        if !self.supports_alignment::<N>() || !start.is_multiple_of(N) {
             return Err(Fault::Alignment);
         }
         let range = start..end;
-        if !write
-            && self
-                .initialized
-                .as_ref()
-                .is_some_and(|m| m[range.clone()].contains(&false))
-        {
-            return Err(Fault::Uninitialized);
+        if !write {
+            let initialized = match &self.storage {
+                Storage::Immutable(_) | Storage::Exclusive(_) => true,
+                Storage::Flags(_, marks) => !marks[range.clone()].contains(&false),
+                Storage::Packed(_, marks) => packed_ready(marks, range.clone()),
+            };
+            if !initialized {
+                return Err(Fault::Uninitialized);
+            }
         }
         let allowed = if write { &self.write } else { &self.read };
         if start < allowed.start || end > allowed.end {
@@ -143,12 +239,12 @@ static RUN: AtomicU64 = AtomicU64::new(1);
 /// On error the caller discards the private allocations and the entire run.
 pub struct Machine<'a, 'b, const TRACE: bool> {
     regions: &'a mut [Region<'b>],
-    // Region identity, storage shape and grants cannot change while borrowed.
-    words: bool,
     run: u64,
-    ticks: u64,
+    // Remaining fuel stays in 0..=limit, including while a fallible
+    // instruction is pending. Charge the last tick only on success.
+    remaining: u64,
     limit: u64,
-    trace: Vec<Site>,
+    trace: Log<'a>,
 }
 impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     #[inline]
@@ -156,13 +252,15 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         let run = RUN
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
             .map_err(|_| Fault::Identity)?;
+        for region in &mut *regions {
+            region.word_grant = !TRACE && region.unrestricted_words();
+        }
         Ok(Self {
-            words: !TRACE && regions.iter().all(Region::unrestricted_words),
             regions,
             run,
-            ticks: 0,
+            remaining: limit,
             limit,
-            trace: vec![],
+            trace: Log::Full(Vec::new()),
         })
     }
     #[inline]
@@ -176,6 +274,22 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
             offset: 0,
         })
     }
+    /// Inspect readable, initialized bytes without spending guest ticks or
+    /// recording a guest load. Byte slices need no scalar alignment. An empty
+    /// range must still start within the read grant or at its exclusive end.
+    pub fn checked_bytes(&self, p: Ptr, len: usize) -> Result<&[u8], Fault> {
+        let region = self.region(p)?;
+        let start = usize::try_from(p.offset).map_err(|_| Fault::Position)?;
+        let end = start.checked_add(len).ok_or(Fault::Position)?;
+        if start < region.read.start || end > region.read.end {
+            return Err(Fault::Access);
+        }
+        if !region.storage.covers(start..end) {
+            return Err(Fault::Uninitialized);
+        }
+        Ok(&region.bytes()[start..end])
+    }
+    /// Raw host storage. Use checked_bytes for permission-aware inspection.
     pub fn bytes(&self, region: usize) -> Result<&[u8], Fault> {
         self.regions
             .get(region)
@@ -184,14 +298,15 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     }
     /// One tick per completed instruction. A call has completed when its
     /// continuation is installed, even when a later callee instruction faults.
+    #[inline]
     pub fn ticks(&self) -> u64 {
-        self.ticks
+        self.limit - self.remaining
     }
     /// Only completed instructions appear in the logical event stream.
     pub fn trace(&self) -> &[Site] {
         if TRACE {
             // Trace storage is reserved before advancing the logical clock.
-            &self.trace[..self.ticks as usize]
+            self.trace.completed(self.ticks())
         } else {
             &[]
         }
@@ -200,7 +315,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     /// separate from the logical prefix. A fuel stop attempts no instruction.
     pub fn failed_site(&self) -> Option<Site> {
         if TRACE {
-            self.trace.get(self.ticks as usize).copied()
+            self.trace.failed(self.ticks())
         } else {
             None
         }
@@ -211,11 +326,12 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     #[inline(always)]
     fn charge(&mut self, n: u64, pending: bool) -> Result<(), Fault> {
         debug_assert!(!TRACE && n > 0);
-        if self.limit - self.ticks < n {
-            self.ticks = self.limit;
+        let Some(left) = self.remaining.checked_sub(n) else {
+            self.remaining = 0;
             return Err(Fault::Limit);
-        }
-        self.ticks += n - u64::from(pending);
+        };
+        // n is always positive, so adding back at most one cannot overflow.
+        self.remaining = left + u64::from(pending);
         Ok(())
     }
     #[inline(always)]
@@ -226,22 +342,21 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         pending: bool,
     ) -> Result<(), Fault> {
         debug_assert!(TRACE);
-        self.trace.truncate(self.ticks as usize);
-        if self.ticks >= self.limit {
-            return Err(Fault::Limit);
-        }
-        self.trace.try_reserve(1).map_err(|_| Fault::Storage)?;
-        self.trace.push(Site {
-            function,
-            site,
-            observed: Observed::Step,
-        });
-        self.ticks += u64::from(!pending);
+        self.trace.begin(
+            self.ticks(),
+            self.limit,
+            Site {
+                function,
+                site,
+                observed: Observed::Step,
+            },
+        )?;
+        self.remaining -= u64::from(!pending);
         Ok(())
     }
     fn observe(&mut self, value: Observed) {
         if TRACE {
-            self.trace.last_mut().expect("instruction tick").observed = value;
+            self.trace.observe(value);
         }
     }
     fn branch(&mut self, choice: bool) -> bool {
@@ -291,12 +406,17 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         }
         let region = self.regions.get_mut(p.region).ok_or(Fault::Identity)?;
         let range = region.check::<N>(p.offset, true)?;
-        let Storage::Exclusive(target) = &mut region.storage else {
-            return Err(Fault::Access);
-        };
-        target[range.clone()].copy_from_slice(&bytes);
-        if let Some(m) = &mut region.initialized {
-            m[range].fill(true)
+        match &mut region.storage {
+            Storage::Immutable(_) => return Err(Fault::Access),
+            Storage::Exclusive(target) => target[range].copy_from_slice(&bytes),
+            Storage::Flags(target, marks) => {
+                target[range.clone()].copy_from_slice(&bytes);
+                marks[range].fill(true);
+            }
+            Storage::Packed(target, marks) => {
+                target[range.clone()].copy_from_slice(&bytes);
+                packed_set(marks, range);
+            }
         }
         if TRACE {
             self.observe(Observed::Store(p.region, p.offset, N, bits(bytes)));
@@ -353,6 +473,16 @@ fn scan_compact<const TRACE: bool, const INDEX: bool>(
     scratch: &mut [u8],
     budget: u64,
 ) -> Result<RecordScan, Fault> {
+    run_scan::<TRACE, INDEX>(input, scratch, budget, Log::Full(Vec::new()))
+}
+
+#[cfg(trame_installed_frontend)]
+fn run_scan<const TRACE: bool, const INDEX: bool>(
+    input: &[u8],
+    scratch: &mut [u8],
+    budget: u64,
+    mut log: Log<'_>,
+) -> Result<RecordScan, Fault> {
     let n = input.len() as u64;
     let words = (scratch.len() / 8) as u64;
     let mut pad = [0; 8];
@@ -363,16 +493,156 @@ fn scan_compact<const TRACE: bool, const INDEX: bool>(
         .restrict(0..bytes, 0..bytes)?;
     let mut regions = [input, table];
     let mut vm = Machine::<TRACE>::new(&mut regions, budget)?;
+    // Reborrow the callback for the lifetime of the local guest regions.
+    if let Log::Window(page, ref mut accept) = log {
+        vm.trace = Log::Window(page, accept);
+    }
     let (source, work) = (vm.base(0)?, vm.base(1)?);
-    let (status, value) = if INDEX {
-        sealed::grammar::v_check_headers(&mut vm, source, n, work, words)?
+    let result = if INDEX {
+        sealed::grammar::v_check_headers(&mut vm, source, n, work, words)
     } else {
-        sealed::grammar::v_check_record(&mut vm, source, n, work, words)?
+        sealed::grammar::v_check_record(&mut vm, source, n, work, words)
     };
+    // Flush the completed prefix even if the guest stopped on a fault.
+    let ticks = vm.ticks();
+    let trace = vm.trace.finish(ticks)?;
+    let (status, value) = result?;
     Ok(RecordScan {
         status,
         value,
-        ticks: vm.ticks,
-        trace: vm.trace,
+        ticks,
+        trace,
     })
+}
+
+#[cfg(test)]
+mod packed_tests {
+    use super::*;
+
+    // Not all scalar widths have public entry points in the installed modules.
+    fn check_width<const N: usize>() {
+        const LEN: usize = 35;
+        for start in (0..=LEN - N).step_by(N) {
+            let mut bytes = [0; LEN];
+            let mut marks = [0xff; LEN.div_ceil(8)];
+            let mut regions = [Region::uninitialized_packed(&mut bytes, &mut marks, 16).unwrap()];
+            let mut m = Machine::<false>::new(&mut regions, 0).unwrap();
+            let base = m.base(0).unwrap();
+            let at = m.off(base, start as i128).unwrap();
+            assert_eq!(m.read::<N>(at), Err(Fault::Uninitialized));
+            m.write(at, [0x5a; N]).unwrap();
+            assert_eq!(m.read::<N>(at), Ok([0x5a; N]));
+            for i in 0..LEN {
+                let expected = if (start..start + N).contains(&i) {
+                    Ok([0x5a])
+                } else {
+                    Err(Fault::Uninitialized)
+                };
+                assert_eq!(m.read::<1>(m.off(base, i as i128).unwrap()), expected);
+            }
+            assert_eq!(marks[4] & !7, 0);
+        }
+    }
+
+    #[test]
+    fn scalar_stores_initialize_exact_bytes_including_the_partial_tail() {
+        check_width::<1>();
+        check_width::<2>();
+        check_width::<4>();
+        check_width::<8>();
+        check_width::<16>();
+    }
+
+    #[test]
+    fn a_single_missing_byte_blocks_a_wide_load() {
+        for missing in 0..16 {
+            let mut bytes = [0; 16];
+            let mut marks = [0; 2];
+            let mut regions = [Region::uninitialized_packed(&mut bytes, &mut marks, 16).unwrap()];
+            let mut m = Machine::<false>::new(&mut regions, 0).unwrap();
+            let base = m.base(0).unwrap();
+            for i in 0..16 {
+                if i != missing {
+                    m.write(m.off(base, i).unwrap(), [1]).unwrap();
+                }
+            }
+            assert_eq!(m.read::<16>(base), Err(Fault::Uninitialized));
+            m.write(m.off(base, missing).unwrap(), [1]).unwrap();
+            assert_eq!(m.read::<16>(base), Ok([1; 16]));
+        }
+    }
+}
+
+#[cfg(test)]
+mod bitmap_tests {
+    use super::*;
+
+    #[test]
+    fn every_partial_marker_checks_each_required_bit() {
+        for bits in 0..=u8::MAX {
+            let mut bytes = [0; 19];
+            let mut marks = [0xff; 3];
+            let region = Region::uninitialized_packed(&mut bytes, &mut marks, 16).unwrap();
+            let mut regions = [region];
+            let mut m = Machine::<false>::new(&mut regions, 0).unwrap();
+            let p = m.base(0).unwrap();
+            m.write(p, [7; 8]).unwrap();
+            for i in 0..8 {
+                if bits & (1 << i) != 0 {
+                    m.write(m.off(p, 8 + i).unwrap(), [7]).unwrap();
+                }
+            }
+            for i in 0..4 {
+                let q = m.off(p, 8 + 2 * i).unwrap();
+                let expected = ((bits >> (2 * i)) & 3 == 3)
+                    .then_some([7; 2])
+                    .ok_or(Fault::Uninitialized);
+                assert_eq!(m.read::<2>(q), expected);
+            }
+            assert_eq!(m.read::<16>(p).is_ok(), bits == 0xff);
+            for start in 0..8 {
+                let q = m.off(p, 8 + start).unwrap();
+                for len in 0..=8 - start as usize {
+                    let mask = ((1u16 << len) - 1) << start;
+                    assert_eq!(
+                        m.checked_bytes(q, len).is_ok(),
+                        u16::from(bits) & mask == mask
+                    );
+                }
+            }
+            let tail = m.off(p, 16).unwrap();
+            m.write(tail, [1, 2]).unwrap();
+            assert_eq!(m.read::<2>(tail), Ok([1, 2]));
+            assert_eq!(
+                m.read::<1>(m.off(tail, 2).unwrap()),
+                Err(Fault::Uninitialized)
+            );
+            assert_eq!(m.read::<4>(tail), Err(Fault::Access));
+            assert_eq!(marks, [0xff, bits, 3]);
+        }
+    }
+
+    #[test]
+    fn authorized_wide_store_cannot_initialize_neighbors() {
+        let mut bytes = [0; 33];
+        let mut marks = [0xff; 5];
+        let mut regions = [Region::uninitialized_packed(&mut bytes, &mut marks, 16)
+            .unwrap()
+            .restrict(8..33, 16..32)
+            .unwrap()];
+        let mut m = Machine::<false>::new(&mut regions, 0).unwrap();
+        let p = m.base(0).unwrap();
+        assert_eq!(m.read::<8>(m.off(p, 1).unwrap()), Err(Fault::Alignment));
+        assert_eq!(m.read::<8>(m.off(p, 9).unwrap()), Err(Fault::Alignment));
+        assert_eq!(m.write(p, [5; 16]), Err(Fault::Access));
+        let q = m.off(p, 16).unwrap();
+        m.write(q, [7; 16]).unwrap();
+        assert_eq!(m.read::<16>(q), Ok([7; 16]));
+        assert_eq!(m.read::<8>(m.off(p, 8).unwrap()), Err(Fault::Uninitialized));
+        assert_eq!(
+            m.read::<1>(m.off(p, 32).unwrap()),
+            Err(Fault::Uninitialized)
+        );
+        assert_eq!(marks, [0, 0, 0xff, 0xff, 0]);
+    }
 }

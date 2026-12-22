@@ -6,6 +6,8 @@ Every paired median in this first set favored Rust. Earlier and later binaries t
 - The stack regressed in both comparisons. At 512 entries it went from 4.15 and 4.14 ns per operation to 11.55 and 11.66. The 512-bit set and the heap also regressed.
 - Counting bit lengths in the compiler brought the 512-entry sparse-table query down to 42.20 ns from 126.31 and 146.09. Rust measured 5.15 ns in the same process. This single process gives a direction to retest. Sparse-table construction and unrelated workloads varied considerably.
 
+The [checked loop results](checked.md) include all 512 workloads, separate scan controls, the later profile-guided builds and exact schedule checks.
+
 ## Conditions and reproducibility
 
 These are development measurements of the checked native bootstrap on an AMD Ryzen 9 7945HX with 32 logical processors, Windows build 26300, little-endian 64-bit x86. The measurement machine ran the ordinary background recorder. No dedicated-core claim is made. Each workload used 20 alternating pairs from one executable under the [same build settings and timing protocol](../../README.md). Each column below represents a separate process. Dynamic frequency, scheduling, code layout and randomized Rust table keys can vary between processes. Use within-pair ratios when comparing. No timing here establishes a universal speed, peak memory or energy advantage.

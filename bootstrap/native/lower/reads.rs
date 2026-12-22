@@ -45,6 +45,40 @@ fn leaf(f: &Function) -> bool {
         && b.steps.iter().all(scalar)
 }
 
+// Permit one wrapper around a checked word load. A tree may compute
+// its field index in a scalar leaf, or in the wrapper itself. Reject
+// deeper wrappers and pointer uses other than forwarding to a read.
+fn block_reads(m: &Module, b: &Block, wrappers: bool) -> Option<bool> {
+    let mut reads = false;
+    for step in &b.steps {
+        if let Op::Call(func) = &step.op {
+            if shift::access(m, func, false) {
+                reads = true;
+                continue;
+            }
+            let callee = m.function(func).ok()?;
+            if leaf(callee) {
+                continue;
+            }
+            if !wrappers || callee.outputs.contains(&Type::Ptr) {
+                return None;
+            }
+            let [inner] = callee.blocks.as_slice() else {
+                return None;
+            };
+            if !matches!(inner.term, Term::Ret(_)) || !block_reads(m, inner, false)? {
+                return None;
+            }
+            reads = true;
+        } else if !scalar(step)
+            || step.args.iter().any(|v| matches!(v,Value::Local(id) if b.params.iter().any(|(n,t)| n==id && *t==Type::Ptr)))
+        {
+            return None;
+        }
+    }
+    Some(reads)
+}
+
 pub(super) fn eligible(m: &Module, f: &Function) -> bool {
     if f.blocks.len() <= 4 || f.outputs.contains(&Type::Ptr) || !f.inputs.contains(&Type::Ptr) {
         return false;
@@ -54,26 +88,10 @@ pub(super) fn eligible(m: &Module, f: &Function) -> bool {
         if count::applies(f, b) {
             return false;
         }
-        for step in &b.steps {
-            if let Op::Call(func) = &step.op
-                && shift::access(m, func, false)
-            {
-                reads = true;
-                continue;
-            }
-            // Edge transfers preserve each capability. Neither pointer
-            // comparison nor pointer-to-integer conversion is a slice operation.
-            if step.args.iter().any(|v| matches!(v,Value::Local(id) if b.params.iter().any(|(n,t)| n==id && *t==Type::Ptr))) {
-                return false;
-            }
-            if let Op::Call(func) = &step.op {
-                if !m.function(func).is_ok_and(leaf) {
-                    return false;
-                }
-            } else if !scalar(step) {
-                return false;
-            }
-        }
+        let Some(found) = block_reads(m, b, true) else {
+            return false;
+        };
+        reads |= found;
     }
     reads
 }
@@ -128,9 +146,10 @@ pub(super) fn ty_for(t: &Type, mode: Mode) -> String {
     }
 }
 
-pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
-    let mut body = String::new();
-    let mut commit = String::new();
+// Only a terminal top-level block has a commit buffer. Eligibility has
+// already limited inlining to one load wrapper and its scalar leaves.
+// The parent pays the call, the callee pays every step and its return.
+fn inline_body(body: &mut String, m: &Module, b: &Block, mut commit: Option<&mut String>) -> usize {
     let mut cost = 1 + b.steps.len();
     let assign = |step: &Step| tuple(step.out.iter().map(|(n, _)| name(n)));
     for (i, step) in b.steps.iter().enumerate() {
@@ -147,8 +166,12 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
                 let index = value(&step.args[1]);
                 let data = value(&step.args[2]);
                 writeln!(body,"let address_{i}=usize::try_from({index}).map_err(|_|Fault::Access)?; if address_{i}>={p}.len(){{return Err(Fault::Access)}}").unwrap();
-                writeln!(commit, "{p}[address_{i}]={data}.to_le_bytes();").unwrap();
-            } else if !leaf(m.function(func).unwrap()) {
+                writeln!(
+                    commit.as_mut().expect("store outside a terminal block"),
+                    "{p}[address_{i}]={data}.to_le_bytes();"
+                )
+                .unwrap();
+            } else if m.function(func).unwrap().blocks.len() != 1 {
                 let args = step.args.iter().map(value).collect::<Vec<_>>().join(",");
                 writeln!(
                     body,
@@ -158,21 +181,25 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
                 .unwrap();
             } else {
                 let single = &m.function(func).unwrap().blocks[0];
-                cost += 1 + single.steps.len();
                 let Term::Ret(ret) = &single.term else {
                     unreachable!()
                 };
                 let vars = tuple(single.params.iter().map(|(id, _)| name(id)));
                 writeln!(body, "let {lhs}={{let {vars}={};", arguments(&step.args)).unwrap();
-                for s in &single.steps {
-                    writeln!(body, "let {}={};", assign(s), expression(s)).unwrap();
-                }
+                cost += inline_body(body, m, single, None);
                 writeln!(body, "{} }};", arguments(ret)).unwrap();
             }
         } else {
             writeln!(body, "let {lhs}={};", expression(step)).unwrap();
         }
     }
+    cost
+}
+
+pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
+    let mut body = String::new();
+    let mut commit = String::new();
+    let cost = inline_body(&mut body, m, b, Some(&mut commit));
     writeln!(
         out,
         "fuel=fuel.checked_sub({cost}u64).ok_or(Fault::Limit)?;\n{body}{commit}"
@@ -199,11 +226,11 @@ pub(super) fn emit(out: &mut String, m: &Module, f: &Function, results: &str) {
     let mut sig = String::new();
     let mut original = String::new();
     let view = if mode == Mode::Commit {
-        "write_view"
+        "commit_span"
     } else {
-        "word_view"
+        "read_span"
     };
-    out.push_str("let credit=ctx.limit-ctx.ticks; if !TRACE");
+    out.push_str("let credit=ctx.remaining; if !TRACE");
     for (n, t) in params {
         let arg = name(n);
         write!(sig, ",{arg}:{}", ty_for(t, mode)).unwrap();
@@ -217,7 +244,7 @@ pub(super) fn emit(out: &mut String, m: &Module, f: &Function, results: &str) {
         }
     }
     writeln!(out," && let Ok((answer,remaining))=read_{id}(credit{call}) {{
-        ctx.ticks=ctx.limit-remaining; return Ok(answer);
+        ctx.remaining=remaining; return Ok(answer);
     }}
     original_{id}(ctx{fallback}) }}
     fn read_{id}(mut fuel:u64{sig})->Result<({results},u64),Fault>{{

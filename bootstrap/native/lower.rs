@@ -6,12 +6,24 @@ use std::{
     fmt::Write,
 };
 use trame_systems_ir_provisional::{Module, Type, arithmetic::Int, ir::*};
+#[path = "lower/bulk.rs"]
+mod bulk;
+#[path = "lower/bytes.rs"]
+mod bytes;
 #[path = "lower/count.rs"]
 mod count;
 #[path = "lower/reads.rs"]
 mod reads;
+#[path = "lower/scan.rs"]
+mod scan;
+#[path = "lower/scans.rs"]
+mod scans;
 #[path = "lower/shift.rs"]
 mod shift;
+#[path = "lower/sift.rs"]
+mod sift;
+#[path = "lower/span.rs"]
+mod span;
 #[path = "lower/structure.rs"]
 mod structure;
 
@@ -157,10 +169,12 @@ fn edge(f: &Function, e: &Edge) -> String {
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode {
     Scalar,
+    Bytes,
     Read,
     Commit,
 }
-fn direct(out: &mut String, m: &Module, f: &Function, mode: Mode) -> bool {
+type Layout<'a> = (Vec<structure::Group>, BTreeMap<&'a str, usize>);
+fn layout(f: &Function) -> Option<Layout<'_>> {
     let ids = f
         .blocks
         .iter()
@@ -177,7 +191,10 @@ fn direct(out: &mut String, m: &Module, f: &Function, mode: Mode) -> bool {
             _ => panic!("unavailable terminator"),
         })
         .collect();
-    let Some(groups) = structure::layout(&edges) else {
+    Some((structure::layout(&edges)?, ids))
+}
+fn direct(out: &mut String, m: &Module, f: &Function, mode: Mode) -> bool {
+    let Some((groups, ids)) = layout(f) else {
         return false;
     };
     if mode == Mode::Read && !groups.iter().any(|g| !g.body.is_empty()) {
@@ -199,7 +216,9 @@ fn emit_groups(
     let bind = |h: usize| tuple(f.blocks[h].params.iter().map(|(n, _)| name(n)));
     let types = |h: usize| {
         tuple(f.blocks[h].params.iter().map(|(_, t)| {
-            if mode != Mode::Scalar {
+            if mode == Mode::Bytes {
+                bytes::ty_for(t)
+            } else if mode != Mode::Scalar {
                 reads::ty_for(t, mode)
             } else {
                 ty(t)
@@ -218,6 +237,17 @@ fn emit_groups(
             out.push_str("};\n");
         }
         if !g.body.is_empty() {
+            // Probe the incoming tuple once. A declined probe leaves the
+            // cursor intact. A successful one still executes the final header.
+            if matches!(mode, Mode::Scalar | Mode::Bytes) {
+                scan::emit(out, m, f, &f.blocks[h], mode);
+            }
+            if mode == Mode::Scalar {
+                shift::emit(out, m, f, &f.blocks[h]);
+                bulk::emit(out, m, f, &f.blocks[h]);
+            } else if mode == Mode::Read {
+                scans::emit(out, m, f, &f.blocks[h]);
+            }
             writeln!(
                 out,
                 "let mut carry_{h}={}; 'again_{h}: loop {{ let {}=carry_{h};",
@@ -241,11 +271,12 @@ fn emit_groups(
             }
         };
         let b = &f.blocks[h];
-        if mode != Mode::Scalar {
+        if mode == Mode::Bytes {
+            bytes::steps_for(out, b);
+        } else if mode != Mode::Scalar {
             reads::steps_for(out, m, b);
         } else {
             count::emit(out, f, b);
-            shift::emit(out, m, f, b);
             steps(out, f, b);
         }
         match &b.term {
@@ -274,7 +305,7 @@ fn emit_groups(
         }
     }
 }
-fn function(out: &mut String, m: &Module, f: &Function) {
+fn function(out: &mut String, m: &Module, f: &Function, byte_plan: &bytes::Plan) {
     let params = &f.blocks[0].params;
     let results = tuple(f.outputs.iter().map(ty));
     // Include the small checked callers around a read or a write. Inlining
@@ -329,6 +360,7 @@ fn function(out: &mut String, m: &Module, f: &Function) {
         }
         writeln!(out, ")-> Result<{results},Fault>{{").unwrap();
     }
+    bytes::emit(out, byte_plan, f);
     if let [b] = f.blocks.as_slice()
         && let Term::Ret(values) = &b.term
     {
@@ -336,6 +368,7 @@ fn function(out: &mut String, m: &Module, f: &Function) {
         writeln!(out, "Ok({})}}", arguments(values)).unwrap();
         return;
     }
+    sift::emit(out, m, f);
     reads::emit(out, m, f, &results);
     if direct(out, m, f, Mode::Scalar) {
         out.push_str("}\n");
@@ -434,7 +467,7 @@ fn steps(out: &mut String, f: &Function, b: &Block) {
         let rhs = expression(step);
         writeln!(out, "let {lhs}={rhs};").unwrap();
         if pending(i) {
-            out.push_str("ctx.ticks+=1;\n");
+            out.push_str("ctx.remaining-=1;\n");
         }
     }
 }
@@ -463,7 +496,7 @@ fn depth(
     known.insert(f.name.clone(), max);
     max
 }
-pub fn module(out: &mut String, id: &str, m: &Module, contracts: &Contracts) {
+pub fn module(out: &mut impl Write, id: &str, m: &Module, contracts: &Contracts) {
     m.validate(contracts).expect("typed, closed module");
     assert!(id.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
     // Localized style allowances apply only to mechanical, checked output.
@@ -474,7 +507,15 @@ pub fn module(out: &mut String, id: &str, m: &Module, contracts: &Contracts) {
             panic!("unlinked declaration")
         };
         depth(m, f, &mut BTreeSet::new(), &mut known);
-        function(out, m, f);
     }
-    out.push_str("}\n");
+    let byte_plan = bytes::plan(out, m);
+    // Buffer one generated item at a time, including the slice graph.
+    let mut item = String::new();
+    for d in &m.decls {
+        let Decl::Function(f) = d else { unreachable!() };
+        item.clear();
+        function(&mut item, m, f, &byte_plan);
+        out.write_str(&item).unwrap();
+    }
+    out.write_str("}\n").unwrap();
 }
