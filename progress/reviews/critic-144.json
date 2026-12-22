@@ -1,0 +1,104 @@
+{
+  "task": "critic",
+  "reviewer": "sol-ccr-final",
+  "submission": 144,
+  "tree": "db88c3dbebd0d1f053ff6b0830ed9390bc3db18869ac26f6b3da15e8dd25e03c",
+  "decision": "accept",
+  "summary": "Accept the scoped critic successor component: independently reproduced 13 critic tests and 2 shared-profile tests in both debug and release, formatting and strict all-target Clippy. Actual development port probes verify the exact pinned compact semantics grant with no historical worked solution, successful compact proposal/reply framing and exact raw retention, simultaneous findings and 12 negative controls. Historical rejection R139-1 is corrected. No blind-review, live-model, trial, release or physical-measurement authority is claimed.",
+  "scope": "Trame 1.5 compact transport 1 plus original critic semantics and component portions of A01/A03/A27/A40/A69. Read only the assigned critic and dependency/profile interfaces, normative material, review tooling and historical critic rejection; no author, formalizer-demo, private data or other workers inspected. Only the single review copy and this report written; no implementation, Git, ledger/coordinator edits or cleanup.",
+  "review_copy": ".trame-build/review-critic-144-sol-ccr-final",
+  "environment": {
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)",
+    "CARGO_BUILD_JOBS": "3",
+    "shell": "PowerShell",
+    "target_dir": "build inside isolated copy"
+  },
+  "identities": {
+    "compact_decision_sha256": "4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf",
+    "jobs": "2615225c3a5b04d96c036353b81a1e43dfeb98015e5694cd0e7175e42a0faaa8",
+    "profile": "52ee4df4532d18fc3de36ed71ef5be8b9f1320365c1a2baa9064a8a1ea7899e5",
+    "semantics": "c5f23ae1af1cf62b3ecebf24a82bfbcdeca3d27405f99091a69eedbae0ce7ca5",
+    "intake": "f08da669e1563b03c56a20919d6505cc5249461f40d540ec9b8edad6896f8dfe",
+    "platform": "1b77405458959bf1221d2be89b8e8e3d81d8d561e6a5d2e289fbfb875dd5051b",
+    "wire": "646a6a887a908abb20c50765204f39af0e431f710e5c03f49ceae4b6d731289c",
+    "data": "411dc5f0415ff4c3450d87bf61098d183c8941ecc2523d1c83d909f8ee489e69"
+  },
+  "checks": [
+    {
+      "command": "node session.mjs brief critic; node tools/review-copy.mjs critic sol-ccr-final",
+      "result": "Exit 0. Submission 144/tree matched; copy tool checked exact submitted bytes, declared shared jobs/profile and accepted prerequisite trees. One isolated root; no author or formalizer-demo copied."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo test --locked --offline --manifest-path implementation/critic/Cargo.toml --target-dir build",
+      "result": "Exit 0 in isolated copy. 13 integration tests passed; no failures; 0 doc tests."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo test --release --locked --offline --manifest-path implementation/critic/Cargo.toml --target-dir build",
+      "result": "Exit 0 in isolated copy. 13 integration tests passed; no failures; 0 doc tests."
+    },
+    {
+      "command": "cargo fmt --check --manifest-path implementation/critic/Cargo.toml",
+      "result": "Exit 0 in isolated copy."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo clippy --locked --offline --all-targets --manifest-path implementation/critic/Cargo.toml --target-dir build -- -D warnings",
+      "result": "Exit 0 in isolated copy. Strict all-target lint clean."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo test --locked --offline --manifest-path implementation/profile/Cargo.toml --target-dir build",
+      "result": "Exit 0 in isolated copy. 2 unit tests passed; no failures; 0 doc tests."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo test --release --locked --offline --manifest-path implementation/profile/Cargo.toml --target-dir build",
+      "result": "Exit 0 in isolated copy. 2 unit tests passed; no failures; 0 doc tests."
+    },
+    {
+      "command": "cargo fmt --check --manifest-path implementation/profile/Cargo.toml",
+      "result": "Exit 0 in isolated copy."
+    },
+    {
+      "command": "$env:CARGO_BUILD_JOBS='3'; cargo clippy --locked --offline --all-targets --manifest-path implementation/profile/Cargo.toml --target-dir build -- -D warnings",
+      "result": "Exit 0 in isolated copy. Strict all-target lint clean."
+    },
+    {
+      "command": "@'\nconst assert=require('node:assert/strict'), fs=require('node:fs'), cp=require('node:child_process');\nfunction enc(v){if(v===null)return '~';if(v===true)return '+';if(v===false)return '-';if(typeof v==='number')return String(v);if(typeof v==='string')return /^[A-Za-z_.$/@][A-Za-z0-9_.$/@:+-]*$/.test(v)?v:\"'\"+v.replace(/\\\\/g,'\\\\\\\\').replace(/'/g,\"\\\\'\").replace(/\\n/g,'\\\\n').replace(/\\r/g,'\\\\r').replace(/\\t/g,'\\\\t')+\"'\";if(Array.isArray(v))return '['+v.map(enc).join(' ')+']';return '('+Object.keys(v).sort().flatMap(k=>[enc(k),enc(v[k])]).join(' ')+')'}\nfunction dec(s){assert.ok(s.startsWith('!1 '));let i=3;function ws(){while(/[ \\r\\n\\t]/.test(s[i]||'X'))i++}function val(){ws();let c=s[i++];if(c==='['||c==='('){let a=[],end=c==='['?']':')';ws();while(s[i]!==end){assert.ok(i<s.length);a.push(val());ws()}i++;if(c==='[')return a;let o={};for(let j=0;j<a.length;j+=2){assert.equal(typeof a[j],'string');assert.ok(!Object.hasOwn(o,a[j]));o[a[j]]=a[j+1]}return o}if(c===\"'\"){let r='';while(s[i]!==\"'\"){assert.ok(i<s.length);let q=s[i++];if(q==='\\\\'){q=s[i++];if(q==='u'){assert.equal(s[i++],'{');let h='';while(s[i]!=='}')h+=s[i++];i++;q=String.fromCodePoint(parseInt(h,16))}else q=({n:'\\n',r:'\\r',t:'\\t',\"'\":\"'\",'\\\\':'\\\\'})[q]}r+=q}i++;return r}let t=c;while(i<s.length&&!/[ \\r\\n\\t\\])]/.test(s[i]))t+=s[i++];return t==='~'?null:t==='+'?true:t==='-'?false:/^\\d+$/.test(t)?Number(t):t}let v=val();ws();assert.equal(i,s.length);return v}\nconst text='For every u16 k, return (k, 23, 5) within 16 logical ticks.';\nfunction port(input){return cp.spawnSync('build/debug/examples/port.exe',[],{input,encoding:'utf8',windowsHide:true})}\nfunction request(completion){let p=port('!1 '+enc({objectiveText:text,completion}));assert.equal(p.status,0,p.stderr);return {raw:p.stdout,v:dec(p.stdout)}}\nlet prompt=request(null).v;\nassert.equal(prompt.semantics,fs.readFileSync('implementation/profile/um16.trc','utf8'));\nassert.equal(dec(prompt.semantics).format,'trame.semantics/1');\nassert.equal(dec(prompt.semantics).instructions.length,16);\nassert.doesNotMatch(JSON.stringify(prompt),/First shared test|2048|01 01 00 08|JSON array|um1.schema.json|examples\\/split/);\nassert.equal(prompt.history[0].objective.text,text);\nconst ref=prompt.history[0].reference;\nconst c={format:'trame.critic-response/1',state:'proposed',contract:{format:'um.contract/1',profile:'UM16',revision:1,objective:'development-0',input:'u16',outputs:['k',23,5],maxTicks:16,effects:[]},clauses:[{objective:ref,clauses:[{start:0,end:Buffer.byteLength(text),claims:['/input','/outputs','/maxTicks','/effects']}]}],challenges:[{actor:'critic',claim:'/outputs',method:'expectation',witness:'!1 (k 65535 outputs [65535 23 5] maxTicks 16)',finding:'Independent endpoint check.'}],diagnostics:[]};\nlet exact='!1  '+enc(c)+' \\n';let good=request(exact).v;\nassert.equal(good.accepted,true);assert.equal(good.developmentOnly,true);assert.equal(Buffer.from(good.attempts[0].raw_completion).toString(),exact);\nconst proposal=good.attempts[0].proposal;let frame=Buffer.from(proposal.reply_frame);assert.equal(frame.readUInt32LE(0),frame.length-4);\nlet reply=dec(frame.subarray(4).toString());assert.equal(reply.outputs.length,3);assert.equal(reply.job,prompt.job.job);\nfor(const a of proposal.artifacts){assert.ok(Buffer.from(a.bytes).toString().startsWith('!1 '))}\nlet negative=0;\nfunction reject(v){assert.equal(request(typeof v==='string'?v:'!1 '+enc(v)).v.accepted,false);negative++}\nreject(JSON.stringify(c));\nreject('!2 '+enc(c));\nreject('!1 '+enc(c)+' ()');\nlet b=structuredClone(c);b.clauses[0].objective.sha256='0'.repeat(64);reject(b);\nfor(const w of ['!1 [65535 [65535 23 5] 16]','!1 (k 65535 outputs [65535 23 5] maxTicks 17)','!1 (k 65535 outputs [65535 23 5] maxTicks 16 extra ~)','{\"k\":65535,\"outputs\":[65535,23,5],\"maxTicks\":16}']){b=structuredClone(c);b.challenges[0].witness=w;reject(b)}\nb=structuredClone(c);b.contract.outputs=[['if',['lt','k',7],'k',0],0,0];b.challenges[0].witness='!1 (k 65535 outputs [0 0 0] maxTicks 16)';reject(b);\nconst ds={format:c.format,state:'question',contract:null,clauses:[],challenges:[],diagnostics:[{code:'intent.open',detail:'First question',input:null,witness:ref},{code:'intent.other',detail:'Second question',input:0,witness:null}]};\nlet d=request('!1 '+enc(ds)).v;assert.equal(d.accepted,true);let r=Buffer.from(d.attempts[0].proposal.reply_frame);assert.equal(dec(r.subarray(4).toString()).diagnostics.length,2);assert.equal(d.attempts[0].proposal.artifacts.length,0);\nfor(const input of [JSON.stringify({objectiveText:text,completion:null}),'!1 (objectiveText x)',\"!1 (objectiveText x completion ~ 'compl\\\\u{65}tion' ~)\"]){assert.notEqual(port(input).status,0);negative++}\nconsole.log('PASS actual port: exact compact semantics grant/no historical answer; positive proposal/raw alternate spelling/framed compact artifacts; simultaneous findings without artifacts; '+negative+' negative controls.');\n'@ | node -\nif ($LASTEXITCODE -ne 0) { throw 'review inline probes failed' }",
+      "result": "Exit 0 in isolated copy. Actual build/debug/examples/port.exe produced semantics equal byte-for-byte to pinned profile um16.trc; compact semantics has 16 instruction rows and no historical answer/source references. Valid independently constructed completion accepted, alternate spacing/newline raw bytes retained exactly, all three artifacts compact and reply's little-endian length and job identity correct. Two simultaneous diagnostics preserved with no output artifacts. Twelve negative controls rejected: legacy completion JSON, unknown transport, suffix value, forged clause digest, positional witness, relaxed witness bound, extra witness key, legacy witness JSON, missing piecewise-arm evidence, legacy service input, omitted nullable completion and duplicate decoded service key. Control codec implemented inline in JS; no extra probe files created."
+    },
+    {
+      "command": "Manual review of assigned design chapters 01/02/17, decision 0001, critic sources/tests/example/support/interface/manifest/lock/evidence, shared profile um16.trc/src/interface and jobs sealed-context/reply interfaces",
+      "result": "Independent BigInt interpretation does not invoke wire evaluator. All-domain ordered results and exact timing comparison preserved. Challenge inventory recursively includes predicate terms and selected branches; missing arms remain unresolved. Closed compact-only completion/witness/reply paths and exact raw-attempt retention maintained. Sealed references/grants prevent API access to ungranted author outputs; no actual OS isolation asserted. R139-1 corrected at support/mod.rs:53 by trame_profile::UM16, out-of-band semantics pin remains supervisor responsibility. Shared profile manually checked against UM16 contract, source, instruction, initial-state and observation semantics; worked tables/answers omitted and binary model remains separately pinned for verifier/encoder."
+    },
+    {
+      "command": "@'\nconst fs=require('node:fs'),path=require('node:path'),crypto=require('node:crypto'),assert=require('node:assert/strict');\nconst hash=b=>crypto.createHash('sha256').update(b).digest('hex');\nfunction tree(base){const rows=[];function walk(dir){for(const name of fs.readdirSync(dir).sort()){const p=path.join(dir,name),s=fs.lstatSync(p);assert.ok(!s.isSymbolicLink());if(s.isDirectory())walk(p);else{assert.ok(s.isFile());rows.push([path.relative(base,p).replaceAll('\\\\','/'),hash(fs.readFileSync(p))])}}}walk(base);return hash(JSON.stringify(rows))}\nconst out={};for(const id of ['critic','jobs','profile','intake','platform','wire','data'])out[id]=tree('implementation/'+id);\nassert.equal(out.critic,'db88c3dbebd0d1f053ff6b0830ed9390bc3db18869ac26f6b3da15e8dd25e03c');\nassert.equal(out.profile,'52ee4df4532d18fc3de36ed71ef5be8b9f1320365c1a2baa9064a8a1ea7899e5');\nout.semantics=hash(fs.readFileSync('implementation/profile/um16.trc'));console.log(JSON.stringify(out,null,2));\n'@ | node -\nif ($LASTEXITCODE -ne 0) { throw 'identity check failed' }",
+      "result": "Exit 0, repeated after final test/lint. Exact copied critic tree still db88c3dbebd0d1f053ff6b0830ed9390bc3db18869ac26f6b3da15e8dd25e03c; shared profile still 52ee4df4532d18fc3de36ed71ef5be8b9f1320365c1a2baa9064a8a1ea7899e5. Dependency and semantics identities recorded above."
+    }
+  ],
+  "findings": [],
+  "resolved_findings": [
+    {
+      "id": "R139-1",
+      "status": "corrected",
+      "evidence": "Development helper now uses trame_profile::UM16; actual unrelated-objective port stdout carries that exact compact artifact, excluding the worked split solution and historical JSON-source instructions."
+    }
+  ],
+  "cases": {
+    "A01": "Restricted ambiguity control returns question; no preferred sort field selected. Complete aggregation/human response remains alignment-owned.",
+    "A03": "Integer contradictory interval returns conflict with explanation; satisfiable interval returns unsupported. Model conflict remains an untrusted proposal awaiting independent validation at alignment.",
+    "A27": "Callable model-adapter port and finite expectations exercised only with synthetic development controls; no live model or authenticated fresh blind trial. Trial-owned closure remains outstanding.",
+    "A40": "Full-domain comparisons detect swapped outputs, changed comparison and exact 16-to-17 bound relaxation; full history/clause identity and questions preserved. Natural-language authorization and compatibility remain intake/alignment obligations.",
+    "A69": "Sealed input/related and critic store role denial probes reject author/reply/source/trial grants. Actual process/provider isolation, discard of exposed trial and pre-unblinding durability remain supervisor/trial obligations."
+  },
+  "limitations": [
+    "This is independent shared-workspace development review, not a blind review, hidden evaluation, authenticated intake exercise or live-model execution.",
+    "Actual model identity, hard budgets, filesystem/process isolation, signed history authenticity, durable attempt retention and pre-unblinding commitment remain trusted supervisor/intake/coordinator obligations. In-memory/API controls alone do not prove them.",
+    "Clause checks verify coverage and resolved pointers rather than natural-language semantic faithfulness. Genuine ambiguity/conflict still needs independent validation; failed proof search remains unresolved.",
+    "Only UM16 adapter scope reviewed. No external publishing, release replay, physical measurements, UI or automated image tests. No runtime edits.",
+    "Build outputs remain in the owned review copy under explicit no-cleanup instruction. Inline probe command is retained here; no extra probe source files created."
+  ],
+  "retain": [
+    ".trame-build/review-critic-144-sol-ccr-final",
+    "progress/reviews/critic-144.json"
+  ],
+  "next": "Lead may bind this scoped acceptance to submission 144 through the normal coordinator path. Preserve outstanding alignment, trusted-supervisor and fresh-trial obligations."
+}
