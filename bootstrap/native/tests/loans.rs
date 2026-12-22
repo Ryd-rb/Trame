@@ -52,8 +52,8 @@ fn run<const TRACE: bool>(op: Op, grant: Grant, len: usize, fuel: u64) -> Snapsh
         Op::Push | Op::Front(_) => &[3, 5, 4, 8, 5, 9],
         _ => &[1, 0, 11, 0, 1, 1, 22, 0, 1, 5, 33, 1],
     };
-    for (out, x) in bytes.chunks_exact_mut(8).zip(initial) {
-        out.copy_from_slice(&x.to_le_bytes());
+    for (out, x) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(initial) {
+        *out = x.to_le_bytes();
     }
     let mut marks = vec![true; len];
     let mut other = [Region::input(&[0; 8], 8).unwrap()];
@@ -335,7 +335,7 @@ fn circular_scan_keeps_the_first_hit_and_each_cutoff() {
     for cap in 1..=6u64 {
         for mask in 0..(1 << cap) {
             let mut data = vec![0xff; cap as usize * 32];
-            for (j, row) in data.chunks_exact_mut(32).enumerate() {
+            for (j, row) in data.as_chunks_mut::<32>().0.iter_mut().enumerate() {
                 if mask & (1 << j) == 0 {
                     row[..8].fill(0)
                 }
@@ -535,10 +535,12 @@ fn columns<const TRACE: bool>(op: Columns, grant: Grant, len: usize, fuel: u64) 
     let mut a = [0; 65];
     let mut b = [0; 65];
     let mut c = [0; 65];
-    for (i, (x, y)) in a.chunks_exact_mut(8).zip(b.chunks_exact_mut(8)).enumerate() {
-        x.copy_from_slice(&(i as u64).to_le_bytes());
-        y.copy_from_slice(&1u64.to_le_bytes());
-        c[i * 8..i * 8 + 8].copy_from_slice(&(10 + i as u64).to_le_bytes());
+    let a_words = a.as_chunks_mut::<8>().0;
+    let b_words = b.as_chunks_mut::<8>().0;
+    for (i, z) in c.as_chunks_mut::<8>().0.iter_mut().enumerate() {
+        a_words[i] = (i as u64).to_le_bytes();
+        b_words[i] = 1u64.to_le_bytes();
+        *z = (10 + i as u64).to_le_bytes();
     }
     let mut marks = vec![true; len];
     let mut other = [Region::input(&[0; 8], 8).unwrap()];
