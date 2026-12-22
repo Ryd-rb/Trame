@@ -174,6 +174,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                         '.cargo-artifact-lock','.cargo-build-lock','.cargo-lock','trame-inventory.exe',
                         'trame-inventory.d','trame_inventory.pdb','tramec.exe','tramec.pdb','tramec.d',
                         'libtrame_inventory.d','libtrame_inventory.rlib','libtrame_exchange.d','libtrame_exchange.rlib',
+                        'libtrame_alignment.d','libtrame_alignment.rlib',
                         'trame-exchange.d','trame-exchange.exe','trame_exchange.pdb',
                         'process-test-child.d','process-test-child.exe','process_test_child.pdb',
                         'trame-pair.exe','trame-pair.d','trame_pair.pdb',
