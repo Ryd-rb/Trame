@@ -58,6 +58,7 @@ fn main() {
     install!(trame_adjacency_checks, "adjacency");
     install!(trame_rank_select_checks, "rank_select");
     install!(trame_interval_tree_checks, "interval_tree");
+    install!(trame_monotone_queue_checks, "monotone_queue");
     for (name, src) in [
         ("numbers", trame_numbers_checks::SCALAR),
         ("bits", trame_numbers_checks::BITS),

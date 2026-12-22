@@ -23,6 +23,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Directed adjacency lists](adjacency/README.md) | Dynamic edges and deterministic breadth-first traversal | [adjacency](adjacency/adjacency.trame) |
 | [Rank and select](rank_select/README.md) | Static bit-vector index with prefix counts and position queries | [rank_select](rank_select/rank_select.trame) |
 | [Interval tree](interval_tree/README.md) | Balanced half-open interval updates and overlap queries | [interval_tree](interval_tree/interval_tree.trame) |
+| [Monotone queue](monotone_queue/README.md) | Streaming sliding minimum with earliest index on ties | [monotone_queue](monotone_queue/monotone_queue.trame) |
 | [Device development model](../progress/provisional/devices/ports-01/work/INTERFACE.md) | GPIO, UART, timer, SPI, I²C, ADC and DMA with explicit device grants | [hardware](../progress/provisional/devices/ports-01/work/library/hardware.trame) |
 
 ## Use an operation

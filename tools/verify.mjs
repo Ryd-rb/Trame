@@ -88,7 +88,7 @@ function testCrate(id,path) {
   run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
 }
 if(flags.includes('--libraries')||flags.includes('--all')){
-  const labs=['avl','robin_map','bplus','red_black','indexed_heap','patricia','rollback_dsu','adjacency','rank_select','interval_tree'];
+  const labs=['avl','robin_map','bplus','red_black','indexed_heap','patricia','rollback_dsu','adjacency','rank_select','interval_tree','monotone_queue'];
   for(const id of ['collections','numbers','hash','trees','graphs','indexes','paths',...labs]){
     testCrate('stdlib-'+id,'stdlib/'+id+'/checks');
   }

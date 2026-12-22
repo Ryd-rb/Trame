@@ -9,6 +9,8 @@ mod bench_bplus;
 mod bench_indexed_heap;
 #[path = "../../../stdlib/interval_tree/benchmark.rs"]
 mod bench_interval_tree;
+#[path = "../../../stdlib/monotone_queue/benchmark.rs"]
+mod bench_monotone_queue;
 #[path = "../../../stdlib/patricia/benchmark.rs"]
 mod bench_patricia;
 #[path = "../../../stdlib/rank_select/benchmark.rs"]
@@ -48,6 +50,7 @@ fn cases() -> Vec<Case> {
     list.extend(bench_adjacency::cases());
     list.extend(bench_rank_select::cases());
     list.extend(bench_interval_tree::cases());
+    list.extend(bench_monotone_queue::cases());
     list
 }
 
@@ -152,6 +155,7 @@ mod tests {
             "adjacency",
             "rank_select",
             "interval_tree",
+            "monotone_queue",
         ] {
             assert!(ids.contains(id), "missing comparison: {id}");
         }
