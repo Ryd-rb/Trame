@@ -39,6 +39,8 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'native-bootstrap' = @('bootstrap/native', 'README.md')
+    'ports-01' = @('progress/provisional/devices/ports-01', 'checkpoint-0001.json')
     'stdlib-collections' = @('stdlib/collections', 'CHECKS.md')
     'compact-04-approval' = @('progress/provisional/release/compact-04', 'checkpoint-0001.json')
     'compact-04-package' = @('progress/provisional/release/compact-04', 'checkpoint-0001.json')
@@ -46,7 +48,7 @@ $standalone = @{
     'typed-02' = @('progress/provisional/systems-ir/typed-02', 'checkpoint-0001.json')
     'sequent-02' = @('progress/provisional/symbolic/sequent-02', 'checkpoint-0001.json')
     'audit-01' = @('progress/provisional/bootstrap-audit/audit-01', 'checkpoint-0001.json')
-    'encoder-01' = @('progress/provisional/self-host/encoder-01', 'checkpoint-0001.json')
+    'encoder-01' = @('progress/provisional/self-host/encoder-01', 'checkpoint-0002.json')
     'module-02' = @('progress/provisional/wasm/module-02', 'checkpoint-0001.json')
     'decode-02' = @('progress/provisional/wasm-check/decode-02', 'checkpoint-0001.json')
     'profile' = @('implementation/profile', 'evidence.json')

@@ -1,0 +1,57 @@
+{
+  "task": "devices",
+  "owner": "sol-port1",
+  "attempt": "ports-01",
+  "scope": "deterministic modeled development only",
+  "model": "ports-model/1",
+  "source": {
+    "path": "library/hardware.trame",
+    "sha256": "f12f500183a94d118cc258e46e4a79d9be2388013fcc8fb7c663d96889f77264"
+  },
+  "toolchain": {
+    "rustc": "1.98.1",
+    "cargo": "1.98.1",
+    "jobs": 3,
+    "target": ".trame-build/ports-01"
+  },
+  "checks": [
+    {
+      "command": "cargo fmt --check --manifest-path progress/provisional/devices/ports-01/work/Cargo.toml",
+      "result": "pass"
+    },
+    {
+      "command": "cargo test --offline --locked --manifest-path progress/provisional/devices/ports-01/work/Cargo.toml --target-dir .trame-build/ports-01",
+      "result": "14 tests pass"
+    },
+    {
+      "command": "cargo test --release --offline --locked --manifest-path progress/provisional/devices/ports-01/work/Cargo.toml --target-dir .trame-build/ports-01",
+      "result": "14 tests pass"
+    },
+    {
+      "command": "cargo clippy --offline --locked --manifest-path progress/provisional/devices/ports-01/work/Cargo.toml --target-dir .trame-build/ports-01 --all-targets -- -D warnings",
+      "result": "pass"
+    },
+    {
+      "command": "cargo run --offline --locked --manifest-path progress/provisional/devices/ports-01/work/Cargo.toml --target-dir .trame-build/ports-01 --example devices",
+      "result": "compact modeled-only result: ticks 17 transitions 3"
+    }
+  ],
+  "cases": {
+    "A12": "Injected GPIO bit 7 changes modeled read and ordinary source branch; separate revision-bound before/after fault ledger independently checked.",
+    "A13": "New empty fault model rejects old witness; fixed zero-normal-state single-flip domain reports alarm unreachable and requires removal.",
+    "A23": "Outstanding DMA write excludes CPU read/handoff preflight despite stopped CPU activity; full task transfer integration remains with tasks.",
+    "A34": "Timeout cannot reclaim loan; completion or confirmed cancellation, visibility and consuming finish required.",
+    "A39": "Unavailable/out-of-range calibration withholds prediction; no physical closure claimed."
+  },
+  "retained_failure": "First 13-test run: 11 passed, 2 failed because typed-02 Submit bool true means outbound. Corrected adapter direction; later debug and release pass. Initial compile warning unused import removed before strict checks.",
+  "limitations": [
+    "Trusted development registry, not authenticated production contract admission.",
+    "Independent checker covers protocol events, not general source compilation or pure arithmetic transitions.",
+    "Fixed fault coverage domain only; no universal branch/path closure.",
+    "No physical access, native binding, task ownership transfer, liveness proof, live trial, acceptance or release.",
+    "Timeout/cancellation are explicit modeled external transitions; source finish evaluator drains an explicit bounded schedule and is not resumable after errors.",
+    "Rust dependency is temporary bootstrap and independent modeled checking; algorithms reside in compact Trame.",
+    "No cleanup, Git mutation, ledger/state/claim mutation or changes outside assigned work tree."
+  ],
+  "next": "Lead review, reserve durable checkpoint, retain evidence, revalidate dependencies before any normal claim/transfer."
+}
