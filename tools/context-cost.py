@@ -64,7 +64,7 @@ def tokenizer(path):
     return lambda text: len(encoding.encode_ordinary(text.decode("utf-8")))
 
 
-def rows(exe, tokens, cases):
+def rows(exe, tokens, cases, *, only_block=False):
     with tempfile.TemporaryDirectory(prefix="trame-context-") as directory:
         copy = Path(directory) / "view.trc"
         for relative, name, label in cases:
@@ -72,6 +72,8 @@ def rows(exe, tokens, cases):
             raw = source.read_bytes()
             baseline = tokens(raw)
             choices = [("outline", []), ("focus", [name]), ("local", ["--local", name])]
+            if only_block:
+                choices = []
             if label:
                 choices.append((f"block/{label}", ["--block", name, label]))
             for mode, args in choices:
@@ -121,6 +123,27 @@ def rebuild_rows(tokens):
            measured, original - measured, sha(raw))
 
 
+def seed_rows(exe, tokens):
+    """Compare the exact aligned input, compact source and each checked block."""
+    relative = "bootstrap/rivo/seed/seed.trame"
+    raw = (ROOT / relative).read_bytes()
+    # The formatter is also used to build the actual, pinned self-compilation job.
+    adapter = """import {readFileSync, writeFileSync} from 'node:fs';
+import {aligned} from './tools/rivo-align.mjs';
+writeFileSync(1,aligned(readFileSync(0,'utf8')));"""
+    frame = subprocess.check_output(
+        ["node", "--input-type=module", "-e", adapter], cwd=ROOT, input=raw
+    )
+    if sha(frame) != "bfbbf59935c7aad49736d2d1274829d18ea257c3a4e8b2ad6b76807723db1e2f":
+        raise SystemExit("different seed input")
+    full, compact = tokens(frame), tokens(raw)
+    yield (relative, sha(frame), "f", "compact", len(frame), len(raw), full, compact,
+           full - compact, sha(raw))
+    kinds = "BA GB HC GD DE GF DG EH MI MJ MK KL LM MN LO NP GQ LR LS JT GU KV LW LX NY GZ Ca Eb Bc"
+    for i, label in enumerate(kinds.split()):
+        yield from rows(exe, tokens, [(relative, "f", label)], only_block=i > 0)
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("vocabulary", type=Path)
@@ -130,6 +153,7 @@ def main():
     modes.add_argument("--rebuild", action="store_true", help="compare two representations of the same compiler batch")
     modes.add_argument("--blocks", action="store_true", help="compare selected blocks with their full functions")
     modes.add_argument("--compiler", action="store_true", help="measure four compiler block views")
+    modes.add_argument("--seed", action="store_true", help="measure the compact scalar compiler and every block")
     args = parser.parse_args()
     exe = args.focus.resolve()
     if sys.platform == "win32" and not exe.suffix:
@@ -140,7 +164,10 @@ def main():
         cases = COMPILER_CASES
     elif args.blocks:
         cases = BLOCK_CASES
-    current = list(rebuild_rows(tokens) if args.rebuild else rows(exe, tokens, cases))
+    if args.seed:
+        current = list(seed_rows(exe, tokens))
+    else:
+        current = list(rebuild_rows(tokens) if args.rebuild else rows(exe, tokens, cases))
     if args.compare:
         with args.compare.open(encoding="utf-8", newline="") as file:
             table = csv.DictReader(file, delimiter="\t")

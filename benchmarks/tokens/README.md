@@ -100,3 +100,27 @@ extra retrievals and retries in its actual cost. No whole-session or
 accuracy claim follows from these input sizes. The [paired replay
 measurement](../../bootstrap/rebuild/README.md#replay-cost) covers a
 separate compact exchange with every source and result retained.
+
+## Scalar compiler
+
+For [the one-function scalar compiler](../../bootstrap/rivo/seed/INTERFACE.md)
+use the compact source to read the whole program. Use a block view to
+inspect a specific calculation. With the setup above, run
+`tools/context-cost.py VOCABULARY --seed --compare benchmarks/tokens/seed.tsv`.
+[All 33 measurements](seed.tsv) matched exactly on a second pass.
+
+| Material | o200k_base tokens |
+| --- | ---: |
+| Aligned UM-S source supplied at execution | 10,520 |
+| Checked-in compact source with the same tokens of UM-S | 7,976 |
+| Full function with digest and signatures | 8,494 |
+| Median single block with incident edges and source binding | 454 |
+| Smallest and largest of 29 block views | 217 and 900 |
+| Signature outline | 78 |
+
+The first two rows cover only the source bytes. Alignment is restored
+locally, with an exact frame check and separate source identities. Skipping
+the padding saves 24.18% on this input. The full-function view adds 518
+tokens because it includes the only body and extra binding data. A single
+block at the median saves 94.31% against the compact file and omits the
+other bodies. Include every additional view in the cost of a real session.
