@@ -1,0 +1,153 @@
+!s1 (name Numbers entry checked_add decls [
+ [fn checked_add [u64 u64] [u64 bool] checked_add_contract [
+  [start [[a u64] [b u64]] [[wide_a [[x u128]] [cast u128] [a]] [wide_b [[y u128]] [cast u128] [b]] [sum [[z u128]] [add] [x y]] [fits [[ok bool]] [le] [z [u128 '18446744073709551615']]]] [choose if ok [good [z]] [bad []]]]
+  [good [[z u128]] [[narrow [[v u64]] [cast u64] [z]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn checked_sub [u64 u64] [u64 bool] checked_sub_contract [
+  [start [[a u64] [b u64]] [[fits [[ok bool]] [le] [b a]]] [choose if ok [good [a b]] [bad []]]]
+  [good [[a u64] [b u64]] [[difference [[v u64]] [sub] [a b]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn checked_mul [u64 u64] [u64 bool] checked_mul_contract [
+  [start [[a u64] [b u64]] [[wide_a [[x u128]] [cast u128] [a]] [wide_b [[y u128]] [cast u128] [b]] [product [[z u128]] [mul] [x y]] [fits [[ok bool]] [le] [z [u128 '18446744073709551615']]]] [choose if ok [good [z]] [bad []]]]
+  [good [[z u128]] [[narrow [[v u64]] [cast u64] [z]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn div_rem [u64 u64] [u64 u64 bool] div_rem_contract [
+  [start [[a u64] [b u64]] [[zero [[z bool]] [eq] [b [u64 '0']]]] [choose if z [bad []] [good [a b]]]]
+  [good [[a u64] [b u64]] [[quotient [[q u64]] [div] [a b]] [remainder [[r u64]] [rem] [a b]]] [done ret [q r [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [u64 '0'] [bool -]]]]
+ ]]
+ [fn ceil_div [u64 u64] [u64 bool] ceil_div_contract [
+  [start [[a u64] [b u64]] [[divide [[q u64] [r u64] [ok bool]] [call div_rem] [a b]]] [choose if ok [round [q r]] [bad []]]]
+  [round [[q u64] [r u64]] [[exact [[z bool]] [eq] [r [u64 '0']]] [increment [[d u64]] [select] [z [u64 '0'] [u64 '1']]] [sum [[v u64]] [add] [q d]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn round_div [u64 u64] [u64 bool] round_div_contract [
+  [start [[a u64] [b u64]] [[divide [[q u64] [r u64] [ok bool]] [call div_rem] [a b]]] [choose if ok [round [q r b]] [bad []]]]
+  [round [[q u64] [r u64] [b u64]] [[complement [[c u64]] [sub] [b r]] [half [[up bool]] [le] [c r]] [increment [[d u64]] [select] [up [u64 '1'] [u64 '0']]] [sum [[v u64]] [add] [q d]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn align_down [u64 u64] [u64 bool] align_down_contract [
+  [start [[a u64] [b u64]] [[divide [[q u64] [r u64] [ok bool]] [call div_rem] [a b]]] [choose if ok [good [a r]] [bad []]]]
+  [good [[a u64] [r u64]] [[subtract [[v u64]] [sub] [a r]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn align_up [u64 u64] [u64 bool] align_up_contract [
+  [start [[a u64] [b u64]] [[divide [[q u64] [r u64] [ok bool]] [call div_rem] [a b]]] [choose if ok [round [a b r]] [bad []]]]
+  [round [[a u64] [b u64] [r u64]] [[exact [[z bool]] [eq] [r [u64 '0']]]] [choose_round if z [done_value [a]] [increment [a b r]]]]
+  [increment [[a u64] [b u64] [r u64]] [[delta [[d u64]] [sub] [b r]] [sum [[v u64] [ok bool]] [call checked_add] [a d]]] [rounded ret [v ok]]]
+  [done_value [[v u64]] [] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn min [u64 u64] [u64] min_contract [
+  [start [[a u64] [b u64]] [[compare [[c bool]] [lt] [a b]] [pick [[v u64]] [select] [c a b]]] [done ret [v]]]
+ ]]
+ [fn max [u64 u64] [u64] max_contract [
+  [start [[a u64] [b u64]] [[compare [[c bool]] [lt] [a b]] [pick [[v u64]] [select] [c b a]]] [done ret [v]]]
+ ]]
+ [fn clamp [u64 u64 u64] [u64 bool] clamp_contract [
+  [start [[x u64] [lo u64] [hi u64]] [[valid [[ok bool]] [le] [lo hi]]] [choose if ok [good [x lo hi]] [bad []]]]
+  [good [[x u64] [lo u64] [hi u64]] [[floor [[a u64]] [call max] [x lo]] [ceiling [[v u64]] [call min] [a hi]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn abs_diff [u64 u64] [u64] abs_diff_contract [
+  [start [[a u64] [b u64]] [[low [[lo u64]] [call min] [a b]] [high [[hi u64]] [call max] [a b]] [difference [[v u64]] [sub] [hi lo]]] [done ret [v]]]
+ ]]
+ [fn midpoint [u64 u64] [u64] midpoint_contract [
+  [start [[a u64] [b u64]] [[common [[c u64]] [and] [a b]] [different [[d u64]] [xor] [a b]] [half [[h u64]] [lsr] [d [u8 '1']]] [sum [[v u64]] [add] [c h]]] [done ret [v]]]
+ ]]
+ [fn saturating_add [u64 u64] [u64] saturating_add_contract [
+  [start [[a u64] [b u64]] [[sum [[v u64] [ok bool]] [call checked_add] [a b]] [pick [[r u64]] [select] [ok v [u64 '18446744073709551615']]]] [done ret [r]]]
+ ]]
+ [fn saturating_sub [u64 u64] [u64] saturating_sub_contract [
+  [start [[a u64] [b u64]] [[difference [[v u64] [ok bool]] [call checked_sub] [a b]]] [done ret [v]]]
+ ]]
+ [fn saturating_mul [u64 u64] [u64] saturating_mul_contract [
+  [start [[a u64] [b u64]] [[product [[v u64] [ok bool]] [call checked_mul] [a b]] [pick [[r u64]] [select] [ok v [u64 '18446744073709551615']]]] [done ret [r]]]
+ ]]
+ [fn gcd [u64 u64] [u64] gcd_contract [
+  [start [[a u64] [b u64]] [] [begin go [loop [a b]]]]
+  [loop [[a u64] [b u64]] [[zero [[z bool]] [eq] [b [u64 '0']]]] [choose if z [done_value [a]] [next [a b]]]]
+  [next [[a u64] [b u64]] [[remainder [[r u64]] [rem] [a b]]] [again go [loop [b r]]]]
+  [done_value [[v u64]] [] [done ret [v]]]
+ ]]
+ [fn lcm [u64 u64] [u64 bool] lcm_contract [
+  [start [[a u64] [b u64]] [[a_zero [[az bool]] [eq] [a [u64 '0']]] [b_zero [[bz bool]] [eq] [b [u64 '0']]] [either [[z bool]] [or] [az bz]]] [choose if z [zero []] [calculate [a b]]]]
+  [calculate [[a u64] [b u64]] [[divisor [[g u64]] [call gcd] [a b]] [reduce [[q u64]] [div] [a g]] [product [[v u64] [ok bool]] [call checked_mul] [q b]]] [done ret [v ok]]]
+  [zero [] [] [zero_result ret [[u64 '0'] [bool +]]]]
+ ]]
+ [fn checked_pow [u64 u64] [u64 bool] checked_pow_contract [
+  [start [[a u64] [e u64]] [] [begin go [loop [a e [u64 '1']]]]]
+  [loop [[a u64] [e u64] [r u64]] [[zero [[z bool]] [eq] [e [u64 '0']]]] [choose if z [done_value [r]] [bit [a e r]]]]
+  [bit [[a u64] [e u64] [r u64]] [[low [[b u64]] [and] [e [u64 '1']]] [odd [[o bool]] [eq] [b [u64 '1']]]] [choose_bit if o [multiply [a e r]] [advance [a e r]]]]
+  [multiply [[a u64] [e u64] [r u64]] [[product [[v u64] [ok bool]] [call checked_mul] [r a]]] [choose_product if ok [advance [a e v]] [bad []]]]
+  [advance [[a u64] [e u64] [r u64]] [[halve [[h u64]] [lsr] [e [u8 '1']]] [finished [[z bool]] [eq] [h [u64 '0']]]] [choose_advance if z [done_value [r]] [square [a h r]]]]
+  [square [[a u64] [e u64] [r u64]] [[product_square [[v u64] [ok bool]] [call checked_mul] [a a]]] [choose_square if ok [loop [v e r]] [bad []]]]
+  [done_value [[v u64]] [] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn isqrt [u64] [u64] isqrt_contract [
+  [start [[x u64]] [] [begin go [loop [x [u64 '0'] [u64 '4294967296']]]]]
+  [loop [[x u64] [lo u64] [hi u64]] [[distance [[d u64]] [sub] [hi lo]] [finished [[z bool]] [eq] [d [u64 '1']]]] [choose if z [done_value [lo]] [bisect [x lo hi d]]]]
+  [bisect [[x u64] [lo u64] [hi u64] [d u64]] [[half [[h u64]] [lsr] [d [u8 '1']]] [middle [[m u64]] [add] [lo h]] [quotient [[q u64]] [div] [x m]] [fits [[ok bool]] [le] [m q]]] [choose_half if ok [loop [x m hi]] [loop [x lo m]]]]
+  [done_value [[v u64]] [] [done ret [v]]]
+ ]]
+ [fn signed_min [i64 i64] [i64] signed_min_contract [
+  [start [[a i64] [b i64]] [[compare [[c bool]] [lt] [a b]] [pick [[v i64]] [select] [c a b]]] [done ret [v]]]
+ ]]
+ [fn signed_max [i64 i64] [i64] signed_max_contract [
+  [start [[a i64] [b i64]] [[compare [[c bool]] [lt] [a b]] [pick [[v i64]] [select] [c b a]]] [done ret [v]]]
+ ]]
+ [fn magnitude [i64] [u64] magnitude_contract [
+  [start [[a i64]] [[negative [[n bool]] [lt] [a [i64 '0']]] [widen [[w i128]] [cast i128] [a]]] [choose if n [negate [w]] [positive [w]]]]
+  [negate [[w i128]] [[difference [[v i128]] [sub] [[i128 '0'] w]] [narrow [[r u64]] [cast u64] [v]]] [done_negative ret [r]]]
+  [positive [[w i128]] [[narrow_positive [[r u64]] [cast u64] [w]]] [done_positive ret [r]]]
+ ]]
+ [fn signum [i64] [i64] signum_contract [
+  [start [[a i64]] [[negative [[n bool]] [lt] [a [i64 '0']]] [positive [[p bool]] [lt] [[i64 '0'] a]] [nonnegative [[v i64]] [select] [p [i64 '1'] [i64 '0']]] [pick [[r i64]] [select] [n [i64 '-1'] v]]] [done ret [r]]]
+ ]]
+
+ [fn checked_signed_add [i64 i64] [i64 bool] checked_signed_add_contract [
+  [start [[a i64] [b i64]] [[wide_a [[x i128]] [cast i128] [a]] [wide_b [[y i128]] [cast i128] [b]] [sum [[z i128]] [add] [x y]] [lower [[lo bool]] [le] [[i128 '-9223372036854775808'] z]] [upper [[hi bool]] [le] [z [i128 '9223372036854775807']]] [fits [[ok bool]] [and] [lo hi]]] [choose if ok [good [z]] [bad []]]]
+  [good [[z i128]] [[narrow [[v i64]] [cast i64] [z]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[i64 '0'] [bool -]]]]
+ ]]
+ [fn checked_signed_sub [i64 i64] [i64 bool] checked_signed_sub_contract [
+  [start [[a i64] [b i64]] [[wide_a [[x i128]] [cast i128] [a]] [wide_b [[y i128]] [cast i128] [b]] [difference [[z i128]] [sub] [x y]] [lower [[lo bool]] [le] [[i128 '-9223372036854775808'] z]] [upper [[hi bool]] [le] [z [i128 '9223372036854775807']]] [fits [[ok bool]] [and] [lo hi]]] [choose if ok [good [z]] [bad []]]]
+  [good [[z i128]] [[narrow [[v i64]] [cast i64] [z]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[i64 '0'] [bool -]]]]
+ ]]
+ [fn checked_signed_mul [i64 i64] [i64 bool] checked_signed_mul_contract [
+  [start [[a i64] [b i64]] [[wide_a [[x i128]] [cast i128] [a]] [wide_b [[y i128]] [cast i128] [b]] [product [[z i128]] [mul] [x y]] [lower [[lo bool]] [le] [[i128 '-9223372036854775808'] z]] [upper [[hi bool]] [le] [z [i128 '9223372036854775807']]] [fits [[ok bool]] [and] [lo hi]]] [choose if ok [good [z]] [bad []]]]
+  [good [[z i128]] [[narrow [[v i64]] [cast i64] [z]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[i64 '0'] [bool -]]]]
+ ]]
+ [fn signed_div_rem [i64 i64] [i64 i64 bool] signed_div_rem_contract [
+  [start [[a i64] [b i64]] [[zero [[z bool]] [eq] [b [i64 '0']]]] [choose if z [bad []] [divide [a b]]]]
+  [divide [[a i64] [b i64]] [[wide_a [[x i128]] [cast i128] [a]] [wide_b [[y i128]] [cast i128] [b]] [quotient [[q i128]] [div] [x y]] [remainder [[r i128]] [rem] [x y]] [fits [[ok bool]] [le] [q [i128 '9223372036854775807']]]] [choose_quotient if ok [good [q r]] [bad []]]]
+  [good [[q i128] [r i128]] [[narrow_q [[v i64]] [cast i64] [q]] [narrow_r [[w i64]] [cast i64] [r]]] [done ret [v w [bool +]]]]
+  [bad [] [] [fail ret [[i64 '0'] [i64 '0'] [bool -]]]]
+ ]]
+ [fn lerp [u64 u64 u64 u64] [u64 bool] lerp_contract [
+  [start [[a u64] [b u64] [t u64] [d u64]] [[zero [[z bool]] [eq] [d [u64 '0']]]] [choose if z [bad []] [domain [a b t d]]]]
+  [domain [[a u64] [b u64] [t u64] [d u64]] [[within [[ok bool]] [le] [t d]]] [choose_domain if ok [calculate [a b t d]] [bad []]]]
+  [calculate [[a u64] [b u64] [t u64] [d u64]] [[complement [[c u64]] [sub] [d t]] [wide_a [[aa u128]] [cast u128] [a]] [wide_b [[bb u128]] [cast u128] [b]] [wide_t [[tt u128]] [cast u128] [t]] [wide_c [[cc u128]] [cast u128] [c]] [wide_d [[dd u128]] [cast u128] [d]] [left [[l u128]] [mul] [aa cc]] [right [[r u128]] [mul] [bb tt]] [sum [[n u128]] [add] [l r]] [quotient [[q u128]] [div] [n dd]] [narrow [[v u64]] [cast u64] [q]]] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn factorial [u64] [u64 bool] factorial_contract [
+  [start [[n u64]] [[domain [[ok bool]] [le] [n [u64 '20']]]] [choose if ok [loop [n [u64 '1']]] [bad []]]]
+  [loop [[n u64] [r u64]] [[finished [[z bool]] [le] [n [u64 '1']]]] [choose_loop if z [done_value [r]] [next [n r]]]]
+  [next [[n u64] [r u64]] [[product [[v u64]] [mul] [r n]] [decrement [[m u64]] [sub] [n [u64 '1']]]] [again go [loop [m v]]]]
+  [done_value [[v u64]] [] [done ret [v [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn floor_log [u64 u64] [u8 bool] floor_log_contract [
+  [start [[x u64] [base u64]] [[x_valid [[xok bool]] [lt] [[u64 '0'] x]] [base_valid [[bok bool]] [lt] [[u64 '1'] base]] [domain [[ok bool]] [and] [xok bok]]] [choose if ok [loop [x base [u8 '0']]] [bad []]]]
+  [loop [[x u64] [base u64] [n u8]] [[finished [[z bool]] [lt] [x base]]] [choose_loop if z [done_value [n]] [next [x base n]]]]
+  [next [[x u64] [base u64] [n u8]] [[quotient [[q u64]] [div] [x base]] [increment [[c u8]] [add] [n [u8 '1']]]] [again go [loop [q base c]]]]
+  [done_value [[n u8]] [] [done ret [n [bool +]]]]
+  [bad [] [] [fail ret [[u8 '0'] [bool -]]]]
+ ]]
+])

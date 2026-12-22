@@ -1,0 +1,96 @@
+!s1 (name Bits entry popcount decls [
+ [fn popcount [u64] [u8] popcount_contract [
+  [start [[x u64]] [] [begin go [loop [x [u8 '0']]]]]
+  [loop [[x u64] [n u8]] [[zero [[z bool]] [eq] [x [u64 '0']]]] [choose if z [done_value [n]] [next [x n]]]]
+  [next [[x u64] [n u8]] [[decrement [[d u64]] [sub] [x [u64 '1']]] [clear [[v u64]] [and] [x d]] [increment [[c u8]] [add] [n [u8 '1']]]] [again go [loop [v c]]]]
+  [done_value [[n u8]] [] [done ret [n]]]
+ ]]
+ [fn trailing_zeros [u64] [u8] trailing_zeros_contract [
+  [start [[x u64]] [[zero [[z bool]] [eq] [x [u64 '0']]]] [choose if z [empty []] [loop [x [u8 '0']]]]]
+  [loop [[x u64] [n u8]] [[low [[b u64]] [and] [x [u64 '1']]] [set [[s bool]] [eq] [b [u64 '1']]]] [choose_bit if s [done_value [n]] [next [x n]]]]
+  [next [[x u64] [n u8]] [[shift [[v u64]] [lsr] [x [u8 '1']]] [increment [[c u8]] [add] [n [u8 '1']]]] [again go [loop [v c]]]]
+  [done_value [[n u8]] [] [done ret [n]]]
+  [empty [] [] [zero_result ret [[u8 '64']]]]
+ ]]
+ [fn bit_width [u64] [u8] bit_width_contract [
+  [start [[x u64]] [] [begin go [loop [x [u8 '0']]]]]
+  [loop [[x u64] [n u8]] [[zero [[z bool]] [eq] [x [u64 '0']]]] [choose if z [done_value [n]] [next [x n]]]]
+  [next [[x u64] [n u8]] [[shift [[v u64]] [lsr] [x [u8 '1']]] [increment [[c u8]] [add] [n [u8 '1']]]] [again go [loop [v c]]]]
+  [done_value [[n u8]] [] [done ret [n]]]
+ ]]
+ [fn leading_zeros [u64] [u8] leading_zeros_contract [
+  [start [[x u64]] [[width [[w u8]] [call bit_width] [x]] [subtract [[n u8]] [sub] [[u8 '64'] w]]] [done ret [n]]]
+ ]]
+ [fn first_set [u64] [u8 bool] first_set_contract [
+  [start [[x u64]] [[zero [[z bool]] [eq] [x [u64 '0']]]] [choose if z [empty []] [present [x]]]]
+  [present [[x u64]] [[count [[n u8]] [call trailing_zeros] [x]]] [done ret [n [bool +]]]]
+  [empty [] [] [zero_result ret [[u8 '0'] [bool -]]]]
+ ]]
+ [fn last_set [u64] [u8 bool] last_set_contract [
+  [start [[x u64]] [[zero [[z bool]] [eq] [x [u64 '0']]]] [choose if z [empty []] [present [x]]]]
+  [present [[x u64]] [[width [[w u8]] [call bit_width] [x]] [decrement [[n u8]] [sub] [w [u8 '1']]]] [done ret [n [bool +]]]]
+  [empty [] [] [zero_result ret [[u8 '0'] [bool -]]]]
+ ]]
+ [fn is_power_of_two [u64] [bool] is_power_of_two_contract [
+  [start [[x u64]] [[zero [[z bool]] [eq] [x [u64 '0']]]] [choose if z [empty []] [present [x]]]]
+  [present [[x u64]] [[decrement [[d u64]] [sub] [x [u64 '1']]] [clear [[v u64]] [and] [x d]] [zero_check [[ok bool]] [eq] [v [u64 '0']]]] [done ret [ok]]]
+  [empty [] [] [zero_result ret [[bool -]]]]
+ ]]
+ [fn rotate_left [u64 u8] [u64] rotate_left_contract [
+  [start [[x u64] [n u8]] [[reduce [[k u8]] [rem] [n [u8 '64']]] [zero [[z bool]] [eq] [k [u8 '0']]]] [choose if z [identity [x]] [rotate [x k]]]]
+  [rotate [[x u64] [k u8]] [[complement [[c u8]] [sub] [[u8 '64'] k]] [left [[a u64]] [shl] [x k]] [right [[b u64]] [lsr] [x c]] [combine [[v u64]] [or] [a b]]] [done ret [v]]]
+  [identity [[x u64]] [] [unchanged ret [x]]]
+ ]]
+ [fn rotate_right [u64 u8] [u64] rotate_right_contract [
+  [start [[x u64] [n u8]] [[reduce [[k u8]] [rem] [n [u8 '64']]] [zero [[z bool]] [eq] [k [u8 '0']]]] [choose if z [identity [x]] [rotate [x k]]]]
+  [rotate [[x u64] [k u8]] [[complement [[c u8]] [sub] [[u8 '64'] k]] [right [[a u64]] [lsr] [x k]] [left [[b u64]] [shl] [x c]] [combine [[v u64]] [or] [a b]]] [done ret [v]]]
+  [identity [[x u64]] [] [unchanged ret [x]]]
+ ]]
+ [fn reverse_bits [u64] [u64] reverse_bits_contract [
+  [start [[x u64]] [] [begin go [loop [x [u64 '0'] [u8 '0']]]]]
+  [loop [[x u64] [r u64] [n u8]] [[finished [[z bool]] [eq] [n [u8 '64']]]] [choose if z [done_value [r]] [next [x r n]]]]
+  [next [[x u64] [r u64] [n u8]] [[low [[b u64]] [and] [x [u64 '1']]] [shift_result [[s u64]] [shl] [r [u8 '1']]] [append [[v u64]] [or] [s b]] [shift_input [[y u64]] [lsr] [x [u8 '1']]] [increment [[c u8]] [add] [n [u8 '1']]]] [again go [loop [y v c]]]]
+  [done_value [[v u64]] [] [done ret [v]]]
+ ]]
+ [fn swap_bytes [u64] [u64] swap_bytes_contract [
+  [start [[x u64]] [] [begin go [loop [x [u64 '0'] [u8 '0']]]]]
+  [loop [[x u64] [r u64] [n u8]] [[finished [[z bool]] [eq] [n [u8 '8']]]] [choose if z [done_value [r]] [next [x r n]]]]
+  [next [[x u64] [r u64] [n u8]] [[low [[b u64]] [and] [x [u64 '255']]] [shift_result [[s u64]] [shl] [r [u8 '8']]] [append [[v u64]] [or] [s b]] [shift_input [[y u64]] [lsr] [x [u8 '8']]] [increment [[c u8]] [add] [n [u8 '1']]]] [again go [loop [y v c]]]]
+  [done_value [[v u64]] [] [done ret [v]]]
+ ]]
+ [fn low_mask [u8] [u64 bool] low_mask_contract [
+  [start [[n u8]] [[valid [[ok bool]] [le] [n [u8 '64']]]] [choose if ok [valid_width [n]] [bad []]]]
+  [valid_width [[n u8]] [[full [[f bool]] [eq] [n [u8 '64']]]] [choose_width if f [full_width []] [partial [n]]]]
+  [partial [[n u8]] [[power [[p u64]] [shl] [[u64 '1'] n]] [decrement [[m u64]] [sub] [p [u64 '1']]]] [done ret [m [bool +]]]]
+  [full_width [] [] [all_bits ret [[u64 '18446744073709551615'] [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn extract [u64 u8 u8] [u64 bool] extract_contract [
+  [start [[x u64] [offset u8] [width u8]] [[widen_o [[o u16]] [cast u16] [offset]] [widen_w [[w u16]] [cast u16] [width]] [sum [[end u16]] [add] [o w]] [valid [[ok bool]] [le] [end [u16 '64']]]] [choose if ok [valid_field [x offset width]] [bad []]]]
+  [valid_field [[x u64] [offset u8] [width u8]] [[empty [[z bool]] [eq] [width [u8 '0']]]] [choose_width if z [empty_field []] [present [x offset width]]]]
+  [present [[x u64] [offset u8] [width u8]] [[mask [[m u64] [ok bool]] [call low_mask] [width]] [shift [[s u64]] [lsr] [x offset]] [isolate [[v u64]] [and] [s m]]] [done ret [v [bool +]]]]
+  [empty_field [] [] [empty_result ret [[u64 '0'] [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn insert [u64 u64 u8 u8] [u64 bool] insert_contract [
+  [start [[x u64] [value u64] [offset u8] [width u8]] [[widen_o [[o u16]] [cast u16] [offset]] [widen_w [[w u16]] [cast u16] [width]] [sum [[end u16]] [add] [o w]] [valid [[ok bool]] [le] [end [u16 '64']]]] [choose if ok [valid_field [x value offset width]] [bad []]]]
+  [valid_field [[x u64] [value u64] [offset u8] [width u8]] [[mask [[m u64] [ok bool]] [call low_mask] [width]] [fits [[fits bool]] [le] [value m]]] [choose_value if fits [valid_value [x value offset width m]] [bad []]]]
+  [valid_value [[x u64] [value u64] [offset u8] [width u8] [m u64]] [[empty [[z bool]] [eq] [width [u8 '0']]]] [choose_width if z [unchanged [x]] [present [x value offset m]]]]
+  [present [[x u64] [value u64] [offset u8] [m u64]] [[shift_mask [[sm u64]] [shl] [m offset]] [invert [[keep u64]] [inv] [sm]] [clear [[c u64]] [and] [x keep]] [shift_value [[sv u64]] [shl] [value offset]] [combine [[v u64]] [or] [c sv]]] [done ret [v [bool +]]]]
+  [unchanged [[x u64]] [] [empty_result ret [x [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+
+ [fn next_power_of_two [u64] [u64 bool] next_power_of_two_contract [
+  [start [[x u64]] [[small [[s bool]] [le] [x [u64 '1']]]] [choose if s [one []] [width [x]]]]
+  [width [[x u64]] [[decrement [[d u64]] [sub] [x [u64 '1']]] [count [[n u8]] [call bit_width] [d]] [fits [[ok bool]] [lt] [n [u8 '64']]]] [choose_width if ok [power [n]] [bad []]]]
+  [power [[n u8]] [[shift [[v u64]] [shl] [[u64 '1'] n]]] [done ret [v [bool +]]]]
+  [one [] [] [one_result ret [[u64 '1'] [bool +]]]]
+  [bad [] [] [fail ret [[u64 '0'] [bool -]]]]
+ ]]
+ [fn floor_power_of_two [u64] [u64] floor_power_of_two_contract [
+  [start [[x u64]] [[zero [[z bool]] [eq] [x [u64 '0']]]] [choose if z [empty []] [present [x]]]]
+  [present [[x u64]] [[width [[w u8]] [call bit_width] [x]] [decrement [[n u8]] [sub] [w [u8 '1']]] [shift [[v u64]] [shl] [[u64 '1'] n]]] [done ret [v]]]
+  [empty [] [] [zero_result ret [[u64 '0']]]]
+ ]]
+])
