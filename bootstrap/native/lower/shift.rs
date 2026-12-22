@@ -93,12 +93,12 @@ pub(super) fn access(m: &Module, name: &str, write: bool) -> bool {
     }
 }
 
-/// Emit a cursor shadow at a header; normal lowering still executes the final
-/// false comparison/branch. On a declined guard the original graph is intact.
+/// Shadow the incoming cursor before constructing the loop carry tuple.
+/// Let empty shifts execute the ordinary header without resolving pointers.
 pub fn emit(out: &mut String, m: &Module, f: &Function, b: &Block) {
     if let Some(args) = conditional_or(m, f, b) {
         let [p, i, n, bit, mask] = args.each_ref().map(super::value);
-        writeln!(out,"let {i}=if !TRACE && ctx.conditional_or({p},{i},{n},{bit},{mask}).is_some() {{{n}}}else{{{i}}};").unwrap();
+        writeln!(out,"let {i}=if !TRACE && {i}<{n} && ctx.conditional_or({p},{i},{n},{bit},{mask}).is_some() {{{n}}}else{{{i}}};").unwrap();
         return;
     }
 
@@ -112,7 +112,8 @@ pub fn emit(out: &mut String, m: &Module, f: &Function, b: &Block) {
         .join(",");
     let cursor = super::value(&cursor);
     let bound = super::value(&bound);
-    writeln!(out, "let {cursor}=if !TRACE && ctx.shift_words(&[{ptrs}],{cursor},{bound},{down}) {{{bound}}} else {{{cursor}}};").unwrap();
+    let active = if down { ">" } else { "<" };
+    writeln!(out, "let {cursor}=if !TRACE && {cursor}{active}{bound} && ctx.shift_words(&[{ptrs}],{cursor},{bound},{down}) {{{bound}}} else {{{cursor}}};").unwrap();
 }
 
 fn recognize(m: &Module, f: &Function, b: &Block) -> Option<(Value, Value, bool, Vec<Value>)> {

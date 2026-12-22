@@ -218,6 +218,11 @@ fn emit_groups(
             out.push_str("};\n");
         }
         if !g.body.is_empty() {
+            // Probe the incoming tuple once. A declined probe leaves the
+            // cursor intact. A successful one still executes the final header.
+            if mode == Mode::Scalar {
+                shift::emit(out, m, f, &f.blocks[h]);
+            }
             writeln!(
                 out,
                 "let mut carry_{h}={}; 'again_{h}: loop {{ let {}=carry_{h};",
@@ -245,7 +250,6 @@ fn emit_groups(
             reads::steps_for(out, m, b);
         } else {
             count::emit(out, f, b);
-            shift::emit(out, m, f, b);
             steps(out, f, b);
         }
         match &b.term {

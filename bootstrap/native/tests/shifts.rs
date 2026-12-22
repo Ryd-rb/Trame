@@ -192,6 +192,67 @@ fn emitted(module: &trame_systems_ir_provisional::Module, library: &str) -> Stri
 }
 
 #[test]
+fn shifts_probe_before_the_scalar_backedge() {
+    for library in ["vector", "ordered_map"] {
+        let module =
+            trame_systems_ir_provisional::Module::decode(trame_collections_checks::source(library))
+                .unwrap();
+        let code = emitted(&module, library);
+        let lines = code.lines().collect::<Vec<_>>();
+        let mut probes = 0;
+        for pair in lines.windows(2) {
+            if pair[0].contains("ctx.shift_words") {
+                probes += 1;
+                // The backedge resumes inside the loop, after the probe.
+                assert!(pair[1].starts_with("let mut carry_") && pair[1].contains(": loop {"));
+            }
+        }
+        assert_eq!(probes, 2, "{library}");
+    }
+}
+
+#[test]
+fn long_declined_shift_keeps_partial_writes_until_the_last_read_fault() {
+    fn insert<const TRACE: bool>(bytes: &mut [u8], limit: u64) -> (Fault, u64) {
+        let end = bytes.len();
+        // The descending shift can move 511 words before reading word zero.
+        let mut regions = [Region::owned(bytes, 8)
+            .unwrap()
+            .restrict(8..end, 0..end)
+            .unwrap()];
+        let mut machine = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = machine.base(0).unwrap();
+        let fault = vector::v_insert(&mut machine, p, 513, 512, 0, 99).unwrap_err();
+        if TRACE {
+            assert_eq!(machine.trace().len() as u64, machine.ticks());
+            let site = machine.failed_site().map(|s| (s.function, s.site));
+            assert_eq!(site, (fault == Fault::Access).then_some(("read", "s1")));
+        }
+        (fault, machine.ticks())
+    }
+
+    let initial: Vec<_> = (0u64..513).flat_map(u64::to_le_bytes).collect();
+    let mut reference = initial.clone();
+    let (fault, ticks) = insert::<true>(&mut reference, u64::MAX);
+    assert_eq!(fault, Fault::Access);
+    assert_eq!(&reference[..16], &initial[..16]);
+    assert_eq!(&reference[16..], &initial[8..512 * 8]);
+    for limit in [ticks - 1, ticks, ticks + 1, u64::MAX] {
+        let mut bytes = initial.clone();
+        let expected = if limit <= ticks {
+            (Fault::Limit, limit)
+        } else {
+            (Fault::Access, ticks)
+        };
+        assert_eq!(insert::<false>(&mut bytes, limit), expected);
+        assert_eq!(bytes, reference);
+        let mut traced = initial.clone();
+        assert_eq!(insert::<true>(&mut traced, limit), expected);
+        assert_eq!(traced, reference);
+    }
+}
+
+#[test]
 fn recognition_requires_exact_helpers_and_loop_graphs() {
     use trame_systems_ir_provisional::{
         Module,
