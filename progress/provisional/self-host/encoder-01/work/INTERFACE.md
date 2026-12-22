@@ -1,0 +1,36 @@
+# The Trame-written UM16 compiler
+
+[encoder.trame](encoder.trame) is a real UM-S module. It reads a byte slice through [Scan](../../../../../stdlib/bytes/scan.trame), recognizes all 16 mnemonics, checks register, shift and immediate ranges, packs each four-byte instruction and verifies every successor including after a return. It writes the header last. No host code tokenizes the submitted UM16 text or supplies opcodes. The old Rust producer is a development test dependency.
+
+## Reproduce the first translation
+
+From the repository root in an environment with the locked dependencies cached, choose a fresh candidate path.
+
+```powershell
+$compiler = 'progress/provisional/self-host/encoder-01/work/Cargo.toml'
+$audit = 'progress/provisional/bootstrap-audit/audit-01/work/Cargo.toml'
+cargo run --release --locked --offline --manifest-path $compiler --target-dir .trame-build/encoder-01 -- examples/split.trame --emit-new split-candidate.um16
+cargo run --release --locked --offline --manifest-path $audit --target-dir .trame-build/audit-01 -- examples/split.trame split-candidate.um16
+```
+
+Omit `--emit-new FILE` for compact text on stdout alone. A path must be new. No file is written on a source rejection. Exit codes 0, 4, 5 and 6 indicate candidate, rejection, unresolved and I/O failure. Check the returned exact identity before consuming any bytes. See the [retained audit](example/audit.trc) and [independently checked rejection](example/refusal-check.trc). An audit establishes the stated translation correspondence only. Objective alignment, complete branch coverage and publication are separate gates.
+
+## Calling convention
+
+`compile(src, len, dst, capacity) -> (status, position)` takes two disjoint live allocations. The first is initialized and read-only for exactly `len` bytes. The second is aligned to eight, with exclusive writes up to `capacity`. Only completed words can be reread by the edge check. The caller must discard scratch on any error. Capacity 264 covers all 64 instructions. Position is a byte length on success, the zero-based PC for control errors, the minimum next capacity for error 8, the record size for 9, or the cursor of the detected source error otherwise.
+
+| Code | Meaning |
+|---:|---|
+| 0 | All words and successors checked |
+| 1 | Incorrect source header |
+| 2 | Unknown or empty mnemonic |
+| 3 | Malformed operand, arity, separator, decimal or line ending |
+| 4 | Register or shift outside 0 through 15 |
+| 5 | Instruction count outside 1 through 64 |
+| 6 | Direct target outside the program or not forward |
+| 7 | Fallthrough beyond the last instruction |
+| 8 | Output buffer too small |
+| 9 | Over the 4 MiB transport bound |
+| 10 | Target fails the input schema's 0 through 63 field bound |
+
+The host links only the five declared scanner imports by exact name and signature. It gives the typed interpreter explicit capabilities. The development interpreter caps a source at 32 KiB and a run at 250,000 logical steps. Resource exhaustion gives an unresolved result. The separate language limit remains 4 MiB. No untrusted source may change the installed compiler. A hidden trial, general compiler proof and two-generation compiler rebuild are outstanding.

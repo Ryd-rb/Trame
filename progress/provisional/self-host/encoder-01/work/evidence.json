@@ -1,0 +1,41 @@
+{
+  "task": "self-host",
+  "owner": "astra-lead",
+  "attempt": "encoder-01",
+  "base": "6353660",
+  "status": "provisional-development",
+  "summary": "Genuine compact UM-S compiler over raw UM16 text with five linked scanner routines. Host owns bounded bootstrap execution and file I/O only.",
+  "checks": [
+    {
+      "command": "cargo fmt --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml -- --check",
+      "result": "Exit 0. Formatting checked."
+    },
+    {
+      "command": "cargo test --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml --locked --offline --target-dir .trame-build/encoder-01",
+      "result": "Exit 0. Four controls including all opcodes, syntax, register limits, control edges, canonical number bounds, effects and output capacity."
+    },
+    {
+      "command": "cargo test --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml --locked --offline --target-dir .trame-build/encoder-01 --release",
+      "result": "Exit 0. Four controls including all opcodes, syntax, register limits, control edges, canonical number bounds, effects and output capacity."
+    },
+    {
+      "command": "cargo clippy --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml --locked --offline --target-dir .trame-build/encoder-01 --all-targets -- -D warnings",
+      "result": "Exit 0. Strict lint clean on all targets."
+    },
+    {
+      "command": "trame-bootstrap examples/split.trame --emit-new example/split.um16 and independent trame-bootstrap-audit on the exact candidate",
+      "result": "40 bytes. All 65536 logical traces matched. Exact second write to existing path refused. Invalid backward edge after return rejected by both processes with PC 1."
+    }
+  ],
+  "cases": {
+    "A79": "Development translation and refusal comparisons only.",
+    "A80": "Separate audit controls in bootstrap-audit/audit-01. No self-build claim."
+  },
+  "failures": [
+    "First mismatch on jmp 65535. Both producers rejected but the initial UM-S version reported graph validation instead of a schema-invalid destination. Added explicit PC field checks and separate boundary regressions."
+  ],
+  "limitations": [
+    "Provisional typed evaluator, test ABI registry, interpreter budget and local I/O. No authenticated external registry or installed release.",
+    "Full systems support, compiler self-rebuilds and independent proof of a larger class remain open."
+  ]
+}

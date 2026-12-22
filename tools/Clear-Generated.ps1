@@ -39,6 +39,13 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'compact-04-approval' = @('progress/provisional/release/compact-04', 'checkpoint-0001.json')
+    'compact-04-package' = @('progress/provisional/release/compact-04', 'checkpoint-0001.json')
+    'snapshot-02' = @('progress/provisional/capture/snapshot-02', 'checkpoint-0001.json')
+    'typed-02' = @('progress/provisional/systems-ir/typed-02', 'checkpoint-0001.json')
+    'sequent-02' = @('progress/provisional/symbolic/sequent-02', 'checkpoint-0001.json')
+    'audit-01' = @('progress/provisional/bootstrap-audit/audit-01', 'checkpoint-0001.json')
+    'encoder-01' = @('progress/provisional/self-host/encoder-01', 'checkpoint-0001.json')
     'module-02' = @('progress/provisional/wasm/module-02', 'checkpoint-0001.json')
     'decode-02' = @('progress/provisional/wasm-check/decode-02', 'checkpoint-0001.json')
     'profile' = @('implementation/profile', 'evidence.json')
