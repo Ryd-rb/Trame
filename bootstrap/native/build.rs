@@ -20,5 +20,15 @@ fn main() {
         assert_eq!(module.name, name);
         lower::module(&mut generated, name, &module, &contracts(name));
     }
+    for name in ["hash_map", "chain_map"] {
+        let module = Module::decode(trame_hash_checks::source(name)).expect("compact map");
+        assert_eq!(module.name, name);
+        lower::module(
+            &mut generated,
+            name,
+            &module,
+            &trame_hash_checks::contracts(name),
+        );
+    }
     fs::write(out.join("installed.rs"), generated).unwrap();
 }

@@ -1,0 +1,129 @@
+!s1 (name hash_map entry put decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [start [[p ptr] [i u64]] [
+      [offset [[b u64]] [mul] [i [u64 '8']]]
+      [widen [[d i128]] [cast i128] [b]]
+      [locate [[q ptr]] [off] [p d]]
+    ] [done ret [q]]]
+  ]]
+  [fn get_word [ptr u64] [u64] get_word_contract [
+    [start [[p ptr] [i u64]] [
+      [locate [[q ptr]] [call slot] [p i]]
+      [read [[v u64]] [load u64] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn set_word [ptr u64 u64] [] set_word_contract [
+    [start [[p ptr] [i u64] [v u64]] [
+      [locate [[q ptr]] [call slot] [p i]]
+      [write [] [store u64] [q v]]
+    ] [done ret []]]
+  ]]
+  [fn bucket [u64 u64] [u64] bucket_contract [
+    [start [[k u64] [c u64]] [
+      [shift [[h u64]] [lsr] [k [u8 '32']]]
+      [fold [[x u64]] [xor] [k h]]
+      [mix [[a u64]] [mulw] [x [u64 '11400714819323198485']]]
+      [upper [[y u64]] [lsr] [a [u8 '32']]]
+      [combine [[v u64]] [xor] [a y]]
+      [index [[j u64]] [rem] [v c]]
+    ] [done ret [j]]]
+  ]]
+  [fn clear [ptr u64] [u16] clear_contract [
+    [start [[p ptr] [c u64]] [
+      [bound [[ok bool]] [le] [c [u64 '768614336404564650']]]
+    ] [valid if ok [test [p c [u64 '0']]] [invalid []]]]
+    [test [[p ptr] [c u64] [i u64]] [
+      [in_range [[more bool]] [lt] [i c]]
+    ] [continue if more [erase [p c i]] [success []]]]
+    [erase [[p ptr] [c u64] [i u64]] [
+      [index [[j u64]] [mul] [i [u64 '3']]]
+      [reset [] [call set_word] [p j [u64 '0']]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+    ] [repeat go [test [p c next]]]]
+    [success [] [] [done ret [[u16 '0']]]]
+    [invalid [] [] [fail ret [[u16 '3']]]]
+  ]]
+  [fn probe [ptr u64 u64] [u16 u64 u64] probe_contract [
+    [start [[p ptr] [c u64] [k u64]] [
+      [bound [[ok bool]] [le] [c [u64 '768614336404564650']]]
+    ] [valid if ok [check [p c k]] [invalid []]]]
+    [check [[p ptr] [c u64] [k u64]] [
+      [zero [[empty bool]] [eq] [c [u64 '0']]]
+    ] [nonzero if empty [full []] [home [p c k]]]]
+    [home [[p ptr] [c u64] [k u64]] [
+      [mix [[i u64]] [call bucket] [k c]]
+    ] [begin go [visit [p c k i c c]]]]
+    [visit [[p ptr] [c u64] [k u64] [i u64] [left u64] [hole u64]] [
+      [address [[base u64]] [mul] [i [u64 '3']]]
+      [read_state [[tag u64]] [call get_word] [p base]]
+      [vacant [[zero bool]] [eq] [tag [u64 '0']]]
+      [first [[fresh bool]] [eq] [hole c]]
+      [remember [[free u64]] [select] [fresh i hole]]
+    ] [unused if zero [absent [free]] [classify [p c k i left hole free base tag]]]]
+    [classify [[p ptr] [c u64] [k u64] [i u64] [left u64] [hole u64] [free u64] [base u64] [tag u64]] [
+      [alive [[live bool]] [eq] [tag [u64 '1']]]
+    ] [occupied if live [key [p c k i left hole base]] [tombstone [p c k i left free tag]]]]
+    [tombstone [[p ptr] [c u64] [k u64] [i u64] [left u64] [free u64] [tag u64]] [
+      [deleted [[known bool]] [eq] [tag [u64 '2']]]
+    ] [recognized if known [advance [p c k i left free]] [invalid []]]]
+    [key [[p ptr] [c u64] [k u64] [i u64] [left u64] [hole u64] [base u64]] [
+      [key_address [[ki u64]] [add] [base [u64 '1']]]
+      [read_key [[key u64]] [call get_word] [p ki]]
+      [compare [[same bool]] [eq] [key k]]
+    ] [match if same [found [p i base]] [advance [p c k i left hole]]]]
+    [found [[p ptr] [i u64] [base u64]] [
+      [value_address [[vi u64]] [add] [base [u64 '2']]]
+      [read_value [[v u64]] [call get_word] [p vi]]
+    ] [hit ret [[u16 '0'] i v]]]
+    [advance [[p ptr] [c u64] [k u64] [i u64] [left u64] [hole u64]] [
+      [increment [[j u64]] [add] [i [u64 '1']]]
+      [at_end [[wrap bool]] [eq] [j c]]
+      [next [[next u64]] [select] [wrap [u64 '0'] j]]
+      [consume [[remaining u64]] [sub] [left [u64 '1']]]
+      [limit [[stop bool]] [eq] [remaining [u64 '0']]]
+    ] [repeat if stop [finish [hole c]] [visit [p c k next remaining hole]]]]
+    [finish [[hole u64] [c u64]] [
+      [available [[room bool]] [lt] [hole c]]
+    ] [reuse if room [absent [hole]] [full []]]]
+    [absent [[i u64]] [] [miss ret [[u16 '1'] i [u64 '0']]]]
+    [full [] [] [no_room ret [[u16 '2'] [u64 '0'] [u64 '0']]]]
+    [invalid [] [] [malformed ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn put [ptr u64 u64 u64] [u16 u64 u64] put_contract [
+    [start [[p ptr] [c u64] [k u64] [v u64]] [
+      [lookup [[status u16] [i u64] [prev u64]] [call probe] [p c k]]
+      [room [[ok bool]] [lt] [status [u16 '2']]]
+    ] [check if ok [set [p i k v status prev]] [error [status]]]]
+    [set [[p ptr] [i u64] [k u64] [v u64] [status u16] [prev u64]] [
+      [index [[base u64]] [mul] [i [u64 '3']]]
+      [key_offset [[ki u64]] [add] [base [u64 '1']]]
+      [value_offset [[vi u64]] [add] [base [u64 '2']]]
+      [write_key [] [call set_word] [p ki k]]
+      [write_value [] [call set_word] [p vi v]]
+      [publish [] [call set_word] [p base [u64 '1']]]
+      [widen [[inserted u64]] [cast u64] [status]]
+    ] [done ret [[u16 '0'] inserted prev]]]
+    [error [[status u16]] [] [fail ret [status [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn get [ptr u64 u64] [u16 u64] get_contract [
+    [start [[p ptr] [c u64] [k u64]] [
+      [lookup [[s u16] [i u64] [v u64]] [call probe] [p c k]]
+      [capacity [[full bool]] [eq] [s [u16 '2']]]
+      [normalize [[status u16]] [select] [full [u16 '1'] s]]
+    ] [done ret [status v]]]
+  ]]
+  [fn remove [ptr u64 u64] [u16 u64] remove_contract [
+    [start [[p ptr] [c u64] [k u64]] [
+      [lookup [[s u16] [i u64] [v u64]] [call probe] [p c k]]
+      [hit [[found bool]] [eq] [s [u16 '0']]]
+    ] [present if found [erase [p i v]] [absent [s]]]]
+    [erase [[p ptr] [i u64] [v u64]] [
+      [index [[base u64]] [mul] [i [u64 '3']]]
+      [tombstone [] [call set_word] [p base [u64 '2']]]
+    ] [done ret [[u16 '0'] v]]]
+    [absent [[s u16]] [
+      [capacity [[full bool]] [eq] [s [u16 '2']]]
+      [normalize [[status u16]] [select] [full [u16 '1'] s]]
+    ] [miss ret [status [u64 '0']]]]
+  ]]
+])

@@ -1,0 +1,162 @@
+!s1 (name chain_map entry put decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [start [[p ptr] [i u64]] [
+      [offset [[b u64]] [mul] [i [u64 '8']]]
+      [widen [[d i128]] [cast i128] [b]]
+      [locate [[q ptr]] [off] [p d]]
+    ] [done ret [q]]]
+  ]]
+  [fn get_word [ptr u64] [u64] get_word_contract [
+    [start [[p ptr] [i u64]] [
+      [locate [[q ptr]] [call slot] [p i]]
+      [read [[v u64]] [load u64] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn set_word [ptr u64 u64] [] set_word_contract [
+    [start [[p ptr] [i u64] [v u64]] [
+      [locate [[q ptr]] [call slot] [p i]]
+      [write [] [store u64] [q v]]
+    ] [done ret []]]
+  ]]
+  [fn bucket [u64 u64] [u64] bucket_contract [
+    [start [[k u64] [c u64]] [
+      [shift [[h u64]] [lsr] [k [u8 '32']]]
+      [fold [[x u64]] [xor] [k h]]
+      [mix [[a u64]] [mulw] [x [u64 '11400714819323198485']]]
+      [upper [[y u64]] [lsr] [a [u8 '32']]]
+      [combine [[v u64]] [xor] [a y]]
+      [index [[j u64]] [rem] [v c]]
+    ] [done ret [j]]]
+  ]]
+  [fn node [u64 u64] [u64] node_contract [
+    [start [[c u64] [id u64]] [
+      [zero_base [[i u64]] [sub] [id [u64 '1']]]
+      [stride [[j u64]] [mul] [i [u64 '3']]]
+      [index [[base u64]] [add] [c j]]
+    ] [done ret [base]]]
+  ]]
+  [fn clear [ptr u64] [u16] clear_contract [
+    [start [[p ptr] [c u64]] [
+      [bound [[ok bool]] [le] [c [u64 '576460752303423487']]]
+    ] [valid if ok [test [p c [u64 '0'] [u64 '0']]] [invalid []]]]
+    [test [[p ptr] [c u64] [i u64] [free u64]] [
+      [in_range [[more bool]] [lt] [i c]]
+    ] [continue if more [erase [p c i free]] [publish [p c free]]]]
+    [erase [[p ptr] [c u64] [i u64] [free u64]] [
+      [clear_bucket [] [call set_word] [p i [u64 '0']]]
+      [advance [[id u64]] [add] [i [u64 '1']]]
+      [link [[base u64]] [call node] [c id]]
+      [push [] [call set_word] [p base free]]
+    ] [repeat go [test [p c id id]]]]
+    [publish [[p ptr] [c u64] [free u64]] [
+      [offset [[j u64]] [mul] [c [u64 '4']]]
+      [head [] [call set_word] [p j free]]
+    ] [done ret [[u16 '0']]]]
+    [invalid [] [] [fail ret [[u16 '3']]]]
+  ]]
+  [fn probe [ptr u64 u64] [u16 u64 u64 u64] probe_contract [
+    [start [[p ptr] [c u64] [k u64]] [
+      [bound [[ok bool]] [le] [c [u64 '576460752303423487']]]
+    ] [valid if ok [test [p c k]] [invalid []]]]
+    [test [[p ptr] [c u64] [k u64]] [
+      [none [[empty bool]] [eq] [c [u64 '0']]]
+    ] [capacity if empty [miss [[u64 '0']]] [home [p c k]]]]
+    [home [[p ptr] [c u64] [k u64]] [
+      [hash [[i u64]] [call bucket] [k c]]
+    ] [begin go [visit [p c k i c]]]]
+    [visit [[p ptr] [c u64] [k u64] [link u64] [left u64]] [
+      [next [[id u64]] [call get_word] [p link]]
+      [null [[end bool]] [eq] [id [u64 '0']]]
+    ] [tail if end [miss [link]] [check [p c k link left id]]]]
+    [check [[p ptr] [c u64] [k u64] [link u64] [left u64] [id u64]] [
+      [limit [[available bool]] [lt] [[u64 '0'] left]]
+      [in_range [[inside bool]] [le] [id c]]
+      [live [[ok bool]] [and] [available inside]]
+    ] [bounded if ok [compare [p c k link left id]] [invalid []]]]
+    [compare [[p ptr] [c u64] [k u64] [link u64] [left u64] [id u64]] [
+      [locate [[base u64]] [call node] [c id]]
+      [index [[ki u64]] [add] [base [u64 '1']]]
+      [read [[key u64]] [call get_word] [p ki]]
+      [equal [[same bool]] [eq] [key k]]
+      [consume [[remaining u64]] [sub] [left [u64 '1']]]
+    ] [match if same [found [p link id base]] [visit [p c k base remaining]]]]
+    [found [[p ptr] [link u64] [id u64] [base u64]] [
+      [offset [[vi u64]] [add] [base [u64 '2']]]
+      [value [[v u64]] [call get_word] [p vi]]
+    ] [hit ret [[u16 '0'] link id v]]]
+    [miss [[link u64]] [] [absent ret [[u16 '1'] link [u64 '0'] [u64 '0']]]]
+    [invalid [] [] [fail ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn get [ptr u64 u64] [u16 u64] get_contract [
+    [start [[p ptr] [c u64] [k u64]] [
+      [search [[s u16] [link u64] [id u64] [v u64]] [call probe] [p c k]]
+    ] [done ret [s v]]]
+  ]]
+  [fn put [ptr u64 u64 u64] [u16 u64 u64] put_contract [
+    [start [[p ptr] [c u64] [k u64] [v u64]] [
+      [search [[s u16] [link u64] [id u64] [old u64]] [call probe] [p c k]]
+      [hit [[found bool]] [eq] [s [u16 '0']]]
+    ] [check if found [replace [p c id old v]] [check_miss [p c k v link s]]]]
+    [replace [[p ptr] [c u64] [id u64] [old u64] [v u64]] [
+      [address [[base u64]] [call node] [c id]]
+      [offset [[vi u64]] [add] [base [u64 '2']]]
+      [overwrite [] [call set_word] [p vi v]]
+    ] [updated ret [[u16 '0'] [u64 '0'] old]]]
+    [check_miss [[p ptr] [c u64] [k u64] [v u64] [link u64] [s u16]] [
+      [absent [[miss bool]] [eq] [s [u16 '1']]]
+    ] [valid if miss [free [p c k v link]] [invalid []]]]
+    [free [[p ptr] [c u64] [k u64] [v u64] [link u64]] [
+      [head [[h u64]] [mul] [c [u64 '4']]]
+      [read [[id u64]] [call get_word] [p h]]
+      [out [[full bool]] [eq] [id [u64 '0']]]
+    ] [room if full [no_space []] [bounds [p c k v link h id]]]]
+    [bounds [[p ptr] [c u64] [k u64] [v u64] [link u64] [h u64] [id u64]] [
+      [fits [[ok bool]] [le] [id c]]
+    ] [bounded if ok [take [p c k v link h id]] [invalid []]]]
+    [take [[p ptr] [c u64] [k u64] [v u64] [link u64] [h u64] [id u64]] [
+      [locate [[base u64]] [call node] [c id]]
+      [next [[free u64]] [call get_word] [p base]]
+      [next_bound [[inside bool]] [le] [free c]]
+      [self_loop [[loop bool]] [eq] [id free]]
+      [distinct [[other bool]] [inv] [loop]]
+      [safe [[ok bool]] [and] [inside other]]
+    ] [available if ok [append [p k v link h id base free]] [invalid []]]]
+    [append [[p ptr] [k u64] [v u64] [link u64] [h u64] [id u64] [base u64] [free u64]] [
+      [reserve [] [call set_word] [p h free]]
+      [end [] [call set_word] [p base [u64 '0']]]
+      [key_address [[ki u64]] [add] [base [u64 '1']]]
+      [value_address [[vi u64]] [add] [base [u64 '2']]]
+      [write_key [] [call set_word] [p ki k]]
+      [write_value [] [call set_word] [p vi v]]
+      [attach [] [call set_word] [p link id]]
+    ] [inserted ret [[u16 '0'] [u64 '1'] [u64 '0']]]]
+    [invalid [] [] [fail ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [no_space [] [] [overflow ret [[u16 '2'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn remove [ptr u64 u64] [u16 u64] remove_contract [
+    [start [[p ptr] [c u64] [k u64]] [
+      [search [[s u16] [link u64] [id u64] [v u64]] [call probe] [p c k]]
+      [hit [[found bool]] [eq] [s [u16 '0']]]
+    ] [present if found [check [p c link id v]] [miss [s]]]]
+    [check [[p ptr] [c u64] [link u64] [id u64] [v u64]] [
+      [head [[h u64]] [mul] [c [u64 '4']]]
+      [available [[free u64]] [call get_word] [p h]]
+      [locate [[base u64]] [call node] [c id]]
+      [read [[next u64]] [call get_word] [p base]]
+      [free_bound [[a bool]] [le] [free c]]
+      [next_bound [[b bool]] [le] [next c]]
+      [both [[inside bool]] [and] [a b]]
+      [free_loop [[f bool]] [eq] [free id]]
+      [next_loop [[g bool]] [eq] [next id]]
+      [cycle [[cycle bool]] [or] [f g]]
+      [distinct [[other bool]] [inv] [cycle]]
+      [valid [[ok bool]] [and] [inside other]]
+    ] [bounded if ok [unlink [p link id v h free base next]] [miss [[u16 '3']]]]]
+    [unlink [[p ptr] [link u64] [id u64] [v u64] [h u64] [free u64] [base u64] [next u64]] [
+      [erase [] [call set_word] [p link next]]
+      [push [] [call set_word] [p base free]]
+      [publish [] [call set_word] [p h id]]
+    ] [done ret [[u16 '0'] v]]]
+    [miss [[s u16]] [] [absent ret [s [u64 '0']]]]
+  ]]
+])
