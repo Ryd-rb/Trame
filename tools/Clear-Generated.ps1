@@ -156,6 +156,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             $reviewExtras = @()
             $probes = @()
             $extraReviewFiles = @{
+                'review-alignment-148-sol-ca148' = @('review-probes.rs')
                 'review-critic-139-sol-ccr-review' = @('reviewer-probes.rs')
                 'review-author-137-sol-ca-review' = @('independent-probes.cjs')
                 'review-wire-110-sol-cw-review' = @('review-equivalence.mjs','review-equivalence.py','implementation/wire/tests/review_extra.rs')

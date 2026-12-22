@@ -1,0 +1,92 @@
+{
+  "task": "alignment",
+  "reviewer": "sol-ca148",
+  "submission": 148,
+  "tree": "261b2aca180f533bc09102426f5433db909af0eb11f17c10d9b059e0eac8eb43",
+  "decision": "reject",
+  "summary": "The exact submitted implementation passes its debug/release suites, formatting and strict Clippy for both manifests. An independent negative probe finds that a valid signed human question is downgraded to a generic translation rejection when a retained prompt also fails replay. The run fails closed, but its durable stop does not request the required human answer. Repair the simultaneous-finding handling and obtain fresh review.",
+  "environment": "Windows x86_64-pc-windows-msvc; rustc 1.98.1 (48a229cea 2026-09-01); cargo 1.98.1 (797e8a9bc 2026-08-05); CARGO_BUILD_JOBS=3. Cargo commands ran in .trame-build/review-alignment-148-sol-ca148 using --target-dir build. Service tests additionally generated build/pair-target and used its debug comparator in both host profiles.",
+  "checks": [
+    {
+      "command": "node session.mjs brief alignment; node tools/review-copy.mjs alignment sol-ca148",
+      "result": "Exit 0. Submission 148 and tree 261b2aca180f533bc09102426f5433db909af0eb11f17c10d9b059e0eac8eb43 verified. Isolated copy includes alignment, jobs, process, data, checker-data, profile, author, intake, platform, wire, critic and checker-core. No ledger mutation."
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/alignment/Cargo.toml -- --check",
+      "result": "Exit 0, including final explicit rerun after moving the extra probe outside the manifest."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/alignment/Cargo.toml --locked --offline --target-dir build",
+      "result": "Exit 0. 5 unit and 16 service tests passed; 0 doc tests. A01/A02/A03/A40, synthetic A69, matching and differing contracts, transcript and grant binding, preflight stop, retained objections, forged veto controls and recovery exercised."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/alignment/Cargo.toml --locked --offline --target-dir build --release",
+      "result": "Exit 0. 5 unit and 16 service tests passed; 0 doc tests. Original submitted tests only."
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/alignment/Cargo.toml --locked --offline --target-dir build --all-targets -- -D warnings",
+      "result": "Exit 0. Strict lint clean on the original submitted targets."
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/alignment/checker/Cargo.toml -- --check",
+      "result": "Exit 0, including final explicit rerun."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/alignment/checker/Cargo.toml --locked --offline --target-dir build",
+      "result": "Exit 0. 1 unit and 8 process tests passed. Exact subject hashes, all-domain equality, first differences at 2048 and 65535, constraint mismatch, malformed framing, canonical response, historical transport refusal and resource limits exercised."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/alignment/checker/Cargo.toml --locked --offline --target-dir build --release",
+      "result": "Exit 0. 1 unit and 8 process tests passed."
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/alignment/checker/Cargo.toml --locked --offline --target-dir build --all-targets -- -D warnings",
+      "result": "Exit 0. Strict lint clean on all targets."
+    },
+    {
+      "command": "Read AGENTS.md, handbook/SESSION.md and review.example.json, progress/0001-compact.md and 0002-semantics.md, START_HERE.md, design decisions/implementation/WORKERS/GUIDE, chapters 01/04/16/17, all alignment sources and tests, interfaces and evidence; trace intake check_evolution and checker-core contract/compact implementations and Cargo dependencies; git show f9daaee:implementation/alignment/evidence.json; git show f9daaee:progress/reviews/alignment-080.json",
+      "result": "Reviewed current compact-only boundaries plus original semantic obligations and retained adverse review history. Installed policy/semantics and snapshot scopes are checked before formalizer grants and again at reconciliation. Exact retained prompts/completions are replayed; signed decisions bind subjects, service and checker. Signed late objections invalidate issued capabilities and survive reopen in the baseline controls; forged objections do not. Independent comparison uses checker-core's separate compact decoder and BigInt evaluator, not the producer codec/evaluator. Shared trame-data supplies value representation, not contract evaluation. Found the simultaneous ambiguity/replay-error defect below."
+    },
+    {
+      "command": "cargo test --manifest-path implementation/alignment/Cargo.toml --locked --offline --target-dir build --test review_probes -- --nocapture",
+      "result": "Shell exit 1. Independently added review-only signed_human_question_survives_a_stale_prompt failed: issue=alignment.prompt Reject; persisted=Reject; expected AskHuman. 0 passed, 1 failed. Synthetic support emitted only unused-field/method warnings. The probe was then moved, without deletion, to review-probes.rs outside the Cargo manifest; no submitted source was modified."
+    },
+    {
+      "command": "In-memory node - subprocess probes against build/pair-target/debug/trame-pair.exe, using TRPAIR1-NUL and two u32-length-prefixed compact contracts",
+      "result": "Exit 0. All three comparisons returned agreement, checked=65536, and exact SHA-256 subjects: [[add [sub 0 k] k] 0 0] versus [0 0 0]; [[if [eq k k] k [sub 0 1]] 0 0] versus [k 0 0]; [[if [lt [add k 1] 2] 1 0] 0 0] versus [[if [eq k 0] 1 0] 0 0]. Confirms negative intermediate cancellation, selected-arm semantics and mathematical nonwrapping comparison. Both records used format um.contract/1, profile UM16, objective review-probe, revision 1, input u16, maxTicks 16 and empty effects. An initial python - attempt could not execute because Python was unavailable; Node supplied the successful equivalent probes."
+    },
+    {
+      "command": "Recompute copied implementation/alignment digest using sorted relative path/SHA256 rows and SHA256(JSON.stringify(rows)), matching tools/review-copy.mjs",
+      "result": "Exit 0. Digest remains 261b2aca180f533bc09102426f5433db909af0eb11f17c10d9b059e0eac8eb43 after the extra test was moved out."
+    }
+  ],
+  "findings": [
+    {
+      "priority": "P2",
+      "title": "Preserve the authenticated human question alongside translation replay failures",
+      "location": "implementation/alignment/src/seal.rs:462",
+      "detail": "decide verifies the protected review signature, then decide_signed calls both role replays with early-return operators before evaluating report.decision at line 479. With an otherwise ordinary sealed pair, one retained author prompt containing an extra space, and a freshly signed Decision::Question that quotes actual objective text and supplies distinct alternatives, the author replay returns alignment.prompt. invalidate persists a Reject stop containing only that prompt error. The signed question remains in the raw objection evidence, but neither the returned Issue nor Stop::load asks the human or carries the alternatives. This violates chapter 01's mandatory human-answer handling for genuine ambiguity and chapter 17's requirement to preserve simultaneous findings. The implementation correctly withholds agreement and cancels writes, so this is not a publication bypass.",
+      "expected": "After validating the protected signature and the question's human-word binding and alternatives, retain an AskHuman outcome and the question even when separate translation evidence is defective. Preserve and report the replay defect as an additional finding; do not allow it to erase the authenticated ambiguity. Forged questions must remain unable to stop a run.",
+      "actual": "The retained probe prints issue=alignment.prompt Reject; persisted=Reject and fails its AskHuman assertion.",
+      "next_action": "Lead reopens alignment, repairs simultaneous-finding handling without relaxing signature or replay checks, adds an integration regression combining an authenticated question with a translation replay defect, reruns the scoped checks, resubmits and requests fresh review."
+    }
+  ],
+  "reproduction": {
+    "cwd": "C:/Users/rydda/Documents/Repos/Trame/.trame-build/review-alignment-148-sol-ca148",
+    "source_path": "review-probes.rs",
+    "command": "Copy-Item -LiteralPath review-probes.rs -Destination implementation/alignment/tests/review_probes.rs; $env:CARGO_BUILD_JOBS='3'; cargo test --manifest-path implementation/alignment/Cargo.toml --locked --offline --target-dir build --test review_probes -- --nocapture",
+    "description": "The retained source imports the submitted development Fixture, commits an author completion with stale_prompt=true and a normal critic completion, sets a complete Decision::Question quoting return from the actual objective, obtains its fresh legitimate development signature via Fixture::decide, then asserts AskHuman. Move the copied test out of the manifest before reproducing baseline lint/format checks. The review already did this and retained the source at the stated path.",
+    "retained_paths": [
+      ".trame-build/review-alignment-148-sol-ca148/review-probes.rs",
+      ".trame-build/review-alignment-148-sol-ca148/build",
+      ".trame-build/review-alignment-148-sol-ca148/build/pair-target"
+    ]
+  },
+  "limitations": [
+    "Independent development review in a shared workspace; no claim of blind review, protected live model authority, actual OS/provider isolation, hidden-trial scoring, publication or physical measurement.",
+    "The small intent grammar has limited coverage; a signed prose judgment is fallible. Equality of two UM16 contracts does not establish their correctness against unrestricted human prose. Sort preservation is the explicit standalone control; UM16 does not implement record sorting.",
+    "A69 closes under trial. Only synthetic signed contamination handling is checked here. Host supervision, current revocation, terminal arbitration and package admission remain separate obligations.",
+    "The extra probe uses synthetic keys already present in the submitted tests and demonstrates authenticated API behavior; it makes no claim concerning production key access or signature security.",
+    "No implementation edits outside the one review copy, Git edits, coordinator/ledger changes, external publishing, UI automation, images, agents or cleanup were performed. All generated outputs and the failing probe are retained in the isolated review root."
+  ]
+}
