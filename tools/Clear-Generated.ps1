@@ -39,6 +39,7 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'stdlib-indexes' = @('stdlib/indexes', 'CHECKS.md')
     'collections-bench' = @('benchmarks/collections', 'results/initial/samples.trc')
     'collections-prof' = @('benchmarks/collections', 'results/initial/profile.md')
     'stdlib-graphs' = @('stdlib/graphs', 'CHECKS.md')

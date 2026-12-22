@@ -1,0 +1,189 @@
+!s1 (name radix_prefix entry init decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[b u64]] [mul] [i [u64 '8']]]
+      [s1 [[d i128]] [cast i128] [b]]
+      [s2 [[q ptr]] [off] [p d]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [[x u64]] [load u64] [q]]
+    ] [s2 ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [] [store u64] [q x]]
+    ] [s2 ret []]]
+  ]]
+  [fn shape [u64 u64 u64 u64] [bool] shape_contract [
+    [entry [[c u64] [n u64] [a u64] [b u64]] [
+      [s0 [[x bool]] [le] [n c]]
+      [s1 [[y bool]] [le] [c [u64 '576460752303423487']]]
+      [s2 [[z bool]] [le] [a [u64 '4294967295']]]
+      [s3 [[w bool]] [le] [b [u64 '32']]]
+      [s4 [[v bool]] [lt] [[u64 '0'] n]]
+      [s5 [[xy bool]] [and] [x y]]
+      [s6 [[zw bool]] [and] [z w]]
+      [s7 [[t bool]] [and] [xy zw]]
+      [s8 [[ok bool]] [and] [t v]]
+    ] [s9 ret [ok]]]
+  ]]
+  [fn node_read [ptr u64 u64] [u64] node_read_contract [
+    [entry [[p ptr] [id u64] [field u64]] [
+      [s0 [[i u64]] [sub] [id [u64 '1']]]
+      [s1 [[base u64]] [mul] [i [u64 '4']]]
+      [s2 [[slot u64]] [add] [base field]]
+      [s3 [[x u64]] [call read] [p slot]]
+    ] [s4 ret [x]]]
+  ]]
+  [fn node_write [ptr u64 u64 u64] [] node_write_contract [
+    [entry [[p ptr] [id u64] [field u64] [x u64]] [
+      [s0 [[i u64]] [sub] [id [u64 '1']]]
+      [s1 [[base u64]] [mul] [i [u64 '4']]]
+      [s2 [[slot u64]] [add] [base field]]
+      [s3 [] [call write] [p slot x]]
+    ] [s4 ret []]]
+  ]]
+  [fn zero_node [ptr u64] [] zero_node_contract [
+    [entry [[p ptr] [id u64]] [
+      [s0 [] [call node_write] [p id [u64 '0'] [u64 '0']]]
+      [s1 [] [call node_write] [p id [u64 '1'] [u64 '0']]]
+      [s2 [] [call node_write] [p id [u64 '2'] [u64 '0']]]
+      [s3 [] [call node_write] [p id [u64 '3'] [u64 '0']]]
+    ] [s4 ret []]]
+  ]]
+  [fn branch [u64 u64] [u64] branch_contract [
+    [entry [[a u64] [depth u64]] [
+      [s0 [[shift u64]] [sub] [[u64 '31'] depth]]
+      [s1 [[amount u8]] [cast u8] [shift]]
+      [s4 [[bits u64]] [lsr] [a amount]]
+      [s2 [[bit u64]] [and] [bits [u64 '1']]]
+    ] [s3 ret [bit]]]
+  ]]
+  [fn init [ptr u64] [u16 u64] init_contract [
+    [entry [[p ptr] [c u64]] [
+      [s0 [[ok bool]] [le] [c [u64 '576460752303423487']]]
+    ] [s1 if ok [valid [p c]] [bad []]]]
+    [bad [] [] [s2 ret [[u16 '3'] [u64 '0']]]]
+    [valid [[p ptr] [c u64]] [
+      [s3 [[room bool]] [lt] [[u64 '0'] c]]
+    ] [s4 if room [start [p]] [full []]]]
+    [full [] [] [s5 ret [[u16 '2'] [u64 '0']]]]
+    [start [[p ptr]] [
+      [s6 [] [call zero_node] [p [u64 '1']]]
+    ] [s7 ret [[u16 '0'] [u64 '1']]]]
+  ]]
+  [fn walk [ptr u64 u64 u64] [u16 u64 u64] walk_contract [
+    [entry [[p ptr] [n u64] [a u64] [b u64]] [] [s0 go [loop [p n a b [u64 '1'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [a u64] [b u64] [id u64] [depth u64]] [
+      [s1 [[done bool]] [eq] [depth b]]
+    ] [s2 if done [found [id depth]] [step [p n a b id depth]]]]
+    [found [[id u64] [depth u64]] [] [s3 ret [[u16 '0'] id depth]]]
+    [step [[p ptr] [n u64] [a u64] [b u64] [id u64] [depth u64]] [
+      [s4 [[bit u64]] [call branch] [a depth]]
+      [s5 [[child u64]] [call node_read] [p id bit]]
+      [s6 [[missing bool]] [eq] [child [u64 '0']]]
+    ] [s7 if missing [missing [id depth]] [check [p n a b id depth child]]]]
+    [missing [[id u64] [depth u64]] [] [s8 ret [[u16 '1'] id depth]]]
+    [check [[p ptr] [n u64] [a u64] [b u64] [id u64] [depth u64] [child u64]] [
+      [s9 [[forward bool]] [lt] [id child]]
+      [s10 [[bounded bool]] [le] [child n]]
+      [s11 [[ok bool]] [and] [forward bounded]]
+      [s12 [[next u64]] [add] [depth [u64 '1']]]
+    ] [s13 if ok [loop [p n a b child next]] [bad []]]]
+    [bad [] [] [s14 ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn put [ptr u64 u64 u64 u64 u64] [u16 u64 u64] put_contract [
+    [entry [[p ptr] [c u64] [n u64] [a u64] [b u64] [x u64]] [
+      [s0 [[ok bool]] [call shape] [c n a b]]
+    ] [s1 if ok [valid [p c n a b x]] [bad [n]]]]
+    [bad [[n u64]] [] [s2 ret [[u16 '3'] n [u64 '0']]]]
+    [full [[n u64]] [] [s3 ret [[u16 '2'] n [u64 '0']]]]
+    [valid [[p ptr] [c u64] [n u64] [a u64] [b u64] [x u64]] [
+      [s4 [[s u16] [id u64] [depth u64]] [call walk] [p n a b]]
+      [s5 [[bad bool]] [eq] [s [u16 '3']]]
+    ] [s6 if bad [bad [n]] [capacity [p c n a b x id depth]]]]
+    [capacity [[p ptr] [c u64] [n u64] [a u64] [b u64] [x u64] [id u64] [depth u64]] [
+      [s7 [[need u64]] [sub] [b depth]]
+      [s8 [[free u64]] [sub] [c n]]
+      [s9 [[room bool]] [le] [need free]]
+    ] [s10 if room [loop [p n a b x id depth]] [full [n]]]]
+    [loop [[p ptr] [n u64] [a u64] [b u64] [x u64] [id u64] [depth u64]] [
+      [s11 [[done bool]] [eq] [depth b]]
+    ] [s12 if done [value [p n x id]] [append [p n a b x id depth]]]]
+    [append [[p ptr] [n u64] [a u64] [b u64] [x u64] [id u64] [depth u64]] [
+      [s13 [[next u64]] [add] [n [u64 '1']]]
+      [s14 [[bit u64]] [call branch] [a depth]]
+      [s15 [] [call zero_node] [p next]]
+      [s16 [] [call node_write] [p id bit next]]
+      [s17 [[d u64]] [add] [depth [u64 '1']]]
+    ] [s18 go [loop [p next a b x next d]]]]
+    [value [[p ptr] [n u64] [x u64] [id u64]] [
+      [s19 [[flag u64]] [call node_read] [p id [u64 '2']]]
+      [s20 [[ok bool]] [le] [flag [u64 '1']]]
+    ] [s21 if ok [store [p n x id flag]] [bad [n]]]]
+    [store [[p ptr] [n u64] [x u64] [id u64] [flag u64]] [
+      [s22 [[v u64]] [call node_read] [p id [u64 '3']]]
+      [s23 [[present bool]] [eq] [flag [u64 '1']]]
+      [s24 [[old u64]] [select] [present v [u64 '0']]]
+      [s25 [] [call node_write] [p id [u64 '2'] [u64 '1']]]
+      [s26 [] [call node_write] [p id [u64 '3'] x]]
+    ] [s27 ret [[u16 '0'] n old]]]
+  ]]
+  [fn get [ptr u64 u64 u64 u64] [u16 u64 u64] get_contract [
+    [entry [[p ptr] [c u64] [n u64] [a u64] [b u64]] [
+      [s0 [[ok bool]] [call shape] [c n a b]]
+    ] [s1 if ok [valid [p n a b]] [bad []]]]
+    [bad [] [] [s2 ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [miss [] [] [s3 ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+    [valid [[p ptr] [n u64] [a u64] [b u64]] [
+      [s4 [[s u16] [id u64] [d u64]] [call walk] [p n a b]]
+      [s5 [[ok bool]] [eq] [s [u16 '0']]]
+    ] [s6 if ok [check [p id b]] [failed [s]]]]
+    [failed [[s u16]] [] [s7 ret [s [u64 '0'] [u64 '0']]]]
+    [check [[p ptr] [id u64] [b u64]] [
+      [s8 [[flag u64]] [call node_read] [p id [u64 '2']]]
+      [s9 [[ok bool]] [le] [flag [u64 '1']]]
+    ] [s10 if ok [present [p id b flag]] [bad []]]]
+    [present [[p ptr] [id u64] [b u64] [flag u64]] [
+      [s11 [[yes bool]] [eq] [flag [u64 '1']]]
+    ] [s12 if yes [hit [p id b]] [miss []]]]
+    [hit [[p ptr] [id u64] [b u64]] [
+      [s13 [[x u64]] [call node_read] [p id [u64 '3']]]
+    ] [s14 ret [[u16 '0'] x b]]]
+  ]]
+  [fn longest [ptr u64 u64 u64] [u16 u64 u64] longest_contract [
+    [entry [[p ptr] [c u64] [n u64] [a u64]] [
+      [s0 [[ok bool]] [call shape] [c n a [u64 '32']]]
+    ] [s1 if ok [loop [p n a [u64 '1'] [u64 '0'] [u16 '1'] [u64 '0'] [u64 '0']]] [bad []]]]
+    [bad [] [] [s2 ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [loop [[p ptr] [n u64] [a u64] [id u64] [d u64] [s u16] [v u64] [b u64]] [
+      [s3 [[flag u64]] [call node_read] [p id [u64 '2']]]
+      [s4 [[ok bool]] [le] [flag [u64 '1']]]
+    ] [s5 if ok [choose [p n a id d s v b flag]] [bad []]]]
+    [choose [[p ptr] [n u64] [a u64] [id u64] [d u64] [s u16] [v u64] [b u64] [flag u64]] [
+      [s6 [[yes bool]] [eq] [flag [u64 '1']]]
+    ] [s7 if yes [update [p n a id d]] [more [p n a id d s v b]]]]
+    [update [[p ptr] [n u64] [a u64] [id u64] [d u64]] [
+      [s8 [[v u64]] [call node_read] [p id [u64 '3']]]
+    ] [s9 go [more [p n a id d [u16 '0'] v d]]]]
+    [more [[p ptr] [n u64] [a u64] [id u64] [d u64] [s u16] [v u64] [b u64]] [
+      [s10 [[done bool]] [eq] [d [u64 '32']]]
+    ] [s11 if done [done [s v b]] [step [p n a id d s v b]]]]
+    [done [[s u16] [v u64] [b u64]] [] [s12 ret [s v b]]]
+    [step [[p ptr] [n u64] [a u64] [id u64] [d u64] [s u16] [v u64] [b u64]] [
+      [s13 [[bit u64]] [call branch] [a d]]
+      [s14 [[child u64]] [call node_read] [p id bit]]
+      [s15 [[missing bool]] [eq] [child [u64 '0']]]
+    ] [s16 if missing [done [s v b]] [check [p n a id d s v b child]]]]
+    [check [[p ptr] [n u64] [a u64] [id u64] [d u64] [s u16] [v u64] [b u64] [child u64]] [
+      [s17 [[forward bool]] [lt] [id child]]
+      [s18 [[bound bool]] [le] [child n]]
+      [s19 [[ok bool]] [and] [forward bound]]
+      [s20 [[next u64]] [add] [d [u64 '1']]]
+    ] [s21 if ok [loop [p n a child next s v b]] [bad []]]]
+  ]]
+])
