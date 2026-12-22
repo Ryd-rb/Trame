@@ -1,9 +1,10 @@
-use serde_json::{Value, json};
 use trame_jobs::*;
 use trame_platform::{Broker, Mode, Role as StoreRole, Run};
+use trame_wire::compact;
+use trame_wire::compact::{Value, value};
 
 fn framed<T: serde::Serialize>(value: &T) -> Vec<u8> {
-    frame(&serde_json::to_vec(value).unwrap()).unwrap()
+    frame(&compact::to_vec(value).unwrap()).unwrap()
 }
 fn art(name: &str, data: &[u8]) -> Artifact {
     Artifact::from_bytes(name, data).unwrap()
@@ -70,13 +71,14 @@ impl Fixture {
             translation_rounds: 2,
             candidate_proposals: 8,
         };
-        let objective = br#"{"format":"um.objective/1","id":"root","parent":null,"origin":"human","text":"Return zero."}"#;
+        let objective =
+            b"!1 (format um.objective/1 id root parent ~ origin human text 'Return zero.')";
         let objective_ref = put(&run, StoreRole::Intake, "objective", objective);
         put(
             &run,
             StoreRole::Intake,
             "history",
-            &serde_json::to_vec(&vec![objective_ref]).unwrap(),
+            &compact::to_vec(&vec![objective_ref]).unwrap(),
         );
         put(
             &run,
@@ -85,10 +87,10 @@ impl Fixture {
             b"installed semantics",
         );
         put(&run, StoreRole::Alignment, "contract", b"frozen contract");
-        put(&run, StoreRole::Coordinator, "constraints", b"[]");
-        put(&run, StoreRole::Coordinator, "regressions", b"[]");
+        put(&run, StoreRole::Coordinator, "constraints", b"!1 []");
+        put(&run, StoreRole::Coordinator, "regressions", b"!1 []");
         put(&run, StoreRole::Builder, "source", b"candidate");
-        put(&run, StoreRole::Coordinator, "evidence", b"[]");
+        put(&run, StoreRole::Coordinator, "evidence", b"!1 []");
         let inputs = role
             .inputs()
             .iter()
@@ -231,7 +233,8 @@ impl Supervisor for Host {
 #[test]
 fn framing_and_original_bytes() {
     let f = Fixture::new(Role::Author);
-    let body = format!(" \n{}\t", serde_json::to_string(&f.job).unwrap());
+    let canonical = compact::to_string(&f.job).unwrap();
+    let body = format!("!1 \n{}\t", canonical.strip_prefix("!1 ").unwrap());
     let raw = frame(body.as_bytes()).unwrap();
     let j = parse_job(&raw).unwrap();
     assert_eq!(j.raw_bytes(), raw);
@@ -253,38 +256,39 @@ fn framing_and_original_bytes() {
         assert!(parse_job(&raw).is_err());
     }
     let mut over = ((MAX_RECORD + 1) as u32).to_le_bytes().to_vec();
-    over.extend_from_slice(b"{}");
+    over.extend_from_slice(b"!1 ()");
     assert!(parse_job(&over).is_err());
 }
 
 #[test]
 fn strict_transport_closed_records_and_counters() {
     let f = Fixture::new(Role::Author);
-    let good = serde_json::to_string(&f.job).unwrap();
+    let good = compact::to_string(&f.job).unwrap();
     for bad in [
-        good.replacen('{', "{\"format\":\"trame.job/1\",", 1),
-        good.replacen('{', "{\"fo\\u0072mat\":\"trame.job/1\",", 1),
-        good.replace("\"attempt\":1", "\"attempt\":1.0"),
-        good.replace("\"attempt\":1", "\"attempt\":1e0"),
-        good.replace("\"attempt\":1", "\"attempt\":-0"),
-        good.replace("\"attempt\":1", "\"attempt\":2147483648"),
-        good.replace("\"attempt\":1", "\"attempt\":0"),
-        good.replacen('{', "{\"extra\":true,", 1),
+        good.replacen('(', "(format trame.job/1 ", 1),
+        good.replacen('(', r"('fo\u{72}mat' trame.job/1 ", 1),
+        good.replace("attempt 1", "attempt 1.0"),
+        good.replace("attempt 1", "attempt 1e0"),
+        good.replace("attempt 1", "attempt -0"),
+        good.replace("attempt 1", "attempt 2147483648"),
+        good.replace("attempt 1", "attempt 0"),
+        good.replacen('(', "(extra + ", 1),
     ] {
+        assert_ne!(bad, good, "hostile mutation must alter bytes");
         assert!(parse_job(&frame(bad.as_bytes()).unwrap()).is_err(), "{bad}");
     }
     let mut invalid = frame(good.as_bytes()).unwrap();
     invalid[4] = 0xff;
     assert!(parse_job(&invalid).is_err());
-    let mut value = serde_json::to_value(&f.job).unwrap();
+    let mut value = compact::to_value(&f.job).unwrap();
     for field in ["run", "job", "profile"] {
-        value[field] = json!("../escape");
+        value[field] = value!("../escape");
         assert!(parse_job(&framed(&value)).is_err());
-        value = serde_json::to_value(&f.job).unwrap();
+        value = compact::to_value(&f.job).unwrap();
     }
-    value["inputs"][0]["value"]["sha256"] = json!("A".repeat(64));
+    value["inputs"][0]["value"]["sha256"] = value!("A".repeat(64));
     assert!(parse_job(&framed(&value)).is_err());
-    value = serde_json::to_value(&f.job).unwrap();
+    value = compact::to_value(&f.job).unwrap();
     value["inputs"][1] = value["inputs"][0].clone();
     assert!(parse_job(&framed(&value)).is_err());
 }
@@ -306,17 +310,17 @@ fn all_states_and_missing_nullable_fields() {
         );
     }
     let p = proposal(&f.job, State::Question);
-    let mut v: Value = serde_json::from_slice(&p.reply_frame[4..]).unwrap();
+    let mut v: Value = compact::from_slice(&p.reply_frame[4..]).unwrap();
     for field in ["input", "witness"] {
         let mut x = v.clone();
         x["diagnostics"][0].as_object_mut().unwrap().remove(field);
         assert!(parse_reply(&framed(&x), &f.job).is_err());
     }
-    v["outputs"] = json!([{"port":"contract","value":art("translation",b"x")}]);
+    v["outputs"] = value!([{"port":"contract","value":art("translation",b"x")}]);
     assert!(parse_reply(&framed(&v), &f.job).is_err());
     let p = proposal(&f.job, State::Proposed);
-    v = serde_json::from_slice(&p.reply_frame[4..]).unwrap();
-    v["job"] = json!("other");
+    v = compact::from_slice(&p.reply_frame[4..]).unwrap();
+    v["job"] = value!("other");
     assert!(parse_reply(&framed(&v), &f.job).is_err());
 }
 
@@ -600,21 +604,21 @@ fn zero_execution_resources_never_launch_and_zero_tools_prohibit_calls() {
 #[test]
 fn unicode_bom_depth_nested_unknowns_and_reply_port_changes_rejected() {
     let f = Fixture::new(Role::Author);
-    let body = serde_json::to_vec(&f.job).unwrap();
+    let body = compact::to_vec(&f.job).unwrap();
     let mut bom = vec![0xef, 0xbb, 0xbf];
     bom.extend_from_slice(&body);
     assert!(parse_job(&frame(&bom).unwrap()).is_err());
     let invalid = String::from_utf8(body)
         .unwrap()
-        .replace("\"main\"", r#""\ud800""#);
+        .replace("run main", r"run '\u{d800}'");
     assert!(parse_job(&frame(invalid.as_bytes()).unwrap()).is_err());
-    let deep = format!("{}0{}", "[".repeat(129), "]".repeat(129));
+    let deep = format!("!1 {}0{}", "[".repeat(129), "]".repeat(129));
     assert!(parse_job(&frame(deep.as_bytes()).unwrap()).is_err());
-    let mut v = serde_json::to_value(&f.job).unwrap();
-    v["inputs"][0]["value"]["extra"] = json!(0);
+    let mut v = compact::to_value(&f.job).unwrap();
+    v["inputs"][0]["value"]["extra"] = value!(0);
     assert!(parse_job(&framed(&v)).is_err());
     let p = proposal(&f.job, State::Proposed);
-    v = serde_json::from_slice(&p.reply_frame[4..]).unwrap();
+    v = compact::from_slice(&p.reply_frame[4..]).unwrap();
     v["outputs"][1] = v["outputs"][0].clone();
     assert!(parse_reply(&framed(&v), &f.job).is_err());
 }
@@ -652,19 +656,29 @@ fn ancestry_and_authenticated_questions_resolve_without_ambient_lookup() {
         .broker
         .reserve("revision", "revision-dest", Mode::Ordinary, 1)
         .unwrap();
-    let root=put(&run,StoreRole::Intake,"objective.0",br#"{"format":"um.objective/1","id":"root","parent":null,"origin":"human","text":"Return a value."}"#);
-    let head=put(&run,StoreRole::Intake,"objective",br#"{"format":"um.objective/1","id":"second","parent":"root","origin":"human","text":"Return zero."}"#);
+    let root = put(
+        &run,
+        StoreRole::Intake,
+        "objective.0",
+        b"!1 (format um.objective/1 id root parent ~ origin human text 'Return a value.')",
+    );
+    let head = put(
+        &run,
+        StoreRole::Intake,
+        "objective",
+        b"!1 (format um.objective/1 id second parent root origin human text 'Return zero.')",
+    );
     let history = put(
         &run,
         StoreRole::Intake,
         "history",
-        &serde_json::to_vec(&vec![root.clone(), head.clone()]).unwrap(),
+        &compact::to_vec(&vec![root.clone(), head.clone()]).unwrap(),
     );
     let question = put(
         &run,
         StoreRole::Intake,
         "clarification.1",
-        br#"{"question":"Which value?"}"#,
+        b"!1 (question 'Which value?')",
     );
     let semantics = put(&run, StoreRole::Coordinator, "semantics", b"semantics");
     let mut job = f.job.clone();
@@ -699,8 +713,8 @@ fn ancestry_and_authenticated_questions_resolve_without_ambient_lookup() {
     question
         .verify(context.related(&question).unwrap())
         .unwrap();
-    assert!(context.related(&art("clarification.2", b"{}")).is_err());
-    let bad = art("clarification.2", b"{}");
+    assert!(context.related(&art("clarification.2", b"!1 ()")).is_err());
+    let bad = art("clarification.2", b"!1 ()");
     assert!(SealedContext::new(&job, run.snapshot(&refs).unwrap(), &[bad]).is_err());
 }
 
@@ -718,11 +732,11 @@ fn unresolvable_witness_or_wrong_output_mapping_is_rejected_before_writes() {
                 State::Proposed
             },
         );
-        let mut v: Value = serde_json::from_slice(&p.reply_frame[4..]).unwrap();
+        let mut v: Value = compact::from_slice(&p.reply_frame[4..]).unwrap();
         if witness {
-            v["diagnostics"][0]["witness"] = json!(art("intake-log", b"secret"));
+            v["diagnostics"][0]["witness"] = value!(art("intake-log", b"secret"));
         } else {
-            v["outputs"][0]["value"]["name"] = json!("contract");
+            v["outputs"][0]["value"]["name"] = value!("contract");
         }
         p.reply_frame = framed(&v);
         let mut host = Host::new(p);
@@ -743,7 +757,7 @@ fn positional(value: &Value, fields: &[&str]) -> Value {
 #[test]
 fn record_objects_cannot_be_substituted_with_positional_arrays() {
     let f = Fixture::new(Role::Author);
-    let job = serde_json::to_value(&f.job).unwrap();
+    let job = compact::to_value(&f.job).unwrap();
     let mut invalid = Vec::new();
     invalid.push(positional(
         &job,
@@ -777,7 +791,7 @@ fn record_objects_cannot_be_substituted_with_positional_arrays() {
     }
     for state in [State::Proposed, State::Question] {
         let p = proposal(&f.job, state);
-        let reply: Value = serde_json::from_slice(&p.reply_frame[4..]).unwrap();
+        let reply: Value = compact::from_slice(&p.reply_frame[4..]).unwrap();
         let mut invalid = vec![positional(
             &reply,
             &[
@@ -817,4 +831,141 @@ fn record_objects_cannot_be_substituted_with_positional_arrays() {
             assert!(parse_reply(&framed(&v), &f.job).is_err(), "{v}");
         }
     }
+}
+
+#[test]
+fn compact_framing_size_boundary_and_every_truncated_prefix() {
+    let f = Fixture::new(Role::Author);
+    let canonical = compact::to_vec(&f.job).unwrap();
+    let framed_job = frame(&canonical).unwrap();
+    for end in 0..framed_job.len() {
+        assert!(parse_job(&framed_job[..end]).is_err(), "prefix {end}");
+    }
+    let mut boundary = canonical.clone();
+    boundary.resize(MAX_RECORD, b' ');
+    let bytes = frame(&boundary).unwrap();
+    let parsed = parse_job(&bytes).unwrap();
+    assert_eq!(parsed.raw_bytes(), bytes);
+    assert_eq!(parsed.record(), &f.job);
+    boundary.push(b' ');
+    assert!(frame(&boundary).is_err());
+    let mut oversized = ((MAX_RECORD + 1) as u32).to_le_bytes().to_vec();
+    oversized.extend_from_slice(&boundary);
+    assert!(parse_job(&oversized).is_err());
+    let reply = proposal(&f.job, State::Question).reply_frame;
+    for end in 0..reply.len() {
+        assert!(
+            parse_reply(&reply[..end], &f.job).is_err(),
+            "reply prefix {end}"
+        );
+    }
+}
+
+#[test]
+fn hostile_compact_mutations_never_receive_legacy_or_repair_fallback() {
+    let f = Fixture::new(Role::Author);
+    let good = compact::to_string(&f.job).unwrap();
+    for bad in [
+        good.replacen("!1 ", "!2 ", 1),
+        good.replacen("!1 ", "", 1),
+        format!(" {good}"),
+        format!("{good} ()"),
+        format!("{good}\0"),
+        good.replace("attempt 1", "attempt 01"),
+        good.replace("attempt 1", "attempt +1"),
+        good.replace("attempt 1", "attempt 18446744073709551616"),
+        good.replace("limit (", "limit (inputTokens 100 "),
+        good.replace("limit (", r"limit ('input\u{54}okens' 100 "),
+        good.replace("run main", r"run '\u{110000}'"),
+        good.replace("run main", r"run '\q'"),
+        good.replace("run main", "run 'ma\nin'"),
+        good.replace("attempt 1", "attempt,1"),
+        good.replace("attempt 1", "attempt 1#comment\n"),
+        // Historical syntax is a negative input only.
+        r#"{"format":"trame.job/1"}"#.to_owned(),
+    ] {
+        assert_ne!(bad, good, "mutation must change input");
+        assert!(parse_job(&frame(bad.as_bytes()).unwrap()).is_err(), "{bad}");
+    }
+    let mut bad = good.into_bytes();
+    bad.extend_from_slice(&[0xc0, 0x80]);
+    assert!(parse_job(&frame(&bad).unwrap()).is_err());
+}
+
+#[test]
+fn compact_alternate_spellings_keep_exact_charge_reply_and_audit_bytes() {
+    let f = Fixture::new(Role::Author);
+    let c = Coordinator::open(f.run.clone(), f.policy.clone()).unwrap();
+    let canonical = compact::to_string(&f.job).unwrap();
+    let alternate = canonical.replace("run main", r"'r\u{75}n' 'ma\u{69}n'");
+    assert_ne!(alternate, canonical);
+    let raw = frame(format!("{alternate}\r\n").as_bytes()).unwrap();
+    let job = parse_job(&raw).unwrap();
+    let mut p = proposal(&f.job, State::Question);
+    let canonical_reply = std::str::from_utf8(&p.reply_frame[4..]).unwrap();
+    let alternate_reply = canonical_reply.replace("Needs review", r"Needs\u{20}review");
+    assert_ne!(alternate_reply, canonical_reply);
+    p.reply_frame = frame(format!("{alternate_reply}\t").as_bytes()).unwrap();
+    let mut host = Host::new(p.clone());
+    let accepted = c
+        .dispatch(
+            &job,
+            &f.context(&f.job),
+            &f.output_run("job1"),
+            &mut host,
+            &mut Adapter,
+        )
+        .unwrap();
+    assert_eq!(accepted.reply().raw_bytes(), p.reply_frame);
+    let charge = f.run.binding("attempt.jobs.1").unwrap();
+    assert_eq!(f.run.read_verified(&charge).unwrap(), raw);
+    let policy = f.run.binding("job.policy").unwrap();
+    let policy_bytes = f.run.read_verified(&policy).unwrap();
+    assert!(policy_bytes.starts_with(b"!1 "));
+    assert_eq!(
+        compact::from_slice::<Policy>(&policy_bytes).unwrap(),
+        f.policy
+    );
+    let result = f.run.binding("job.result.1").unwrap();
+    let result_bytes = f.run.read_verified(&result).unwrap();
+    assert!(result_bytes.starts_with(b"!1 "));
+    let receipt: Receipt = compact::from_slice(&result_bytes).unwrap();
+    assert_eq!(receipt.proposal.unwrap().reply_frame, p.reply_frame);
+}
+
+#[test]
+fn supervisor_error_is_retained_as_compact_and_charge_is_spent() {
+    struct Failed;
+    impl Supervisor for Failed {
+        fn run(
+            &mut self,
+            _: &Policy,
+            _: &Parsed<Job>,
+            _: &SealedContext,
+            _: &mut dyn ModelAdapter,
+        ) -> Result<Receipt> {
+            Err(Error::Supervision)
+        }
+    }
+    let f = Fixture::new(Role::Author);
+    let c = Coordinator::open(f.run.clone(), f.policy.clone()).unwrap();
+    let job = parse_job(&framed(&f.job)).unwrap();
+    let out = f.output_run("job1");
+    assert!(matches!(
+        c.dispatch(&job, &f.context(&f.job), &out, &mut Failed, &mut Adapter),
+        Err(Error::Supervision)
+    ));
+    let result = f.run.binding("job.result.1").unwrap();
+    let bytes = f.run.read_verified(&result).unwrap();
+    assert!(bytes.starts_with(b"!1 "));
+    assert_eq!(
+        compact::from_slice::<Value>(&bytes).unwrap(),
+        value!({"error": Error::Supervision.to_string()})
+    );
+    assert!(f.run.binding("attempt.jobs.1").is_ok());
+    assert!(out.binding("author-reply").is_err());
+    assert!(
+        c.dispatch(&job, &f.context(&f.job), &out, &mut Failed, &mut Adapter)
+            .is_err()
+    );
 }

@@ -90,7 +90,7 @@ impl Coordinator {
             "policy identity/producer",
         )?;
         policy.policy.verify(&run.read_verified(&binding)?)?;
-        let bytes = serde_json::to_vec(&policy)?;
+        let bytes = compact::to_vec(&policy)?;
         match run.binding("job.policy") {
             Ok(r) => require(
                 run.read_verified(&r)? == bytes && run.producer(&r)? == StoreRole::Coordinator,
@@ -216,8 +216,8 @@ impl Coordinator {
         // performing output writes. A crash before here still leaves its charge.
         let slot = format!("job.result.{index}");
         let bytes = match &receipt {
-            Ok(r) => serde_json::to_vec(r)?,
-            Err(e) => serde_json::to_vec(&serde_json::json!({"error": e.to_string()}))?,
+            Ok(r) => compact::to_vec(r)?,
+            Err(e) => compact::to_vec(&trame_wire::compact::value!({"error": e.to_string()}))?,
         };
         self.run
             .workspace(StoreRole::Coordinator, &[], &[&slot])?

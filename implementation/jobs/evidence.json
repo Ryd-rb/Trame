@@ -1,25 +1,82 @@
 {
   "task": "jobs",
   "owner": "sol-jobs",
-  "contributors": [],
-  "base": "006ac7c",
-  "scope": "Shared trame-jobs 0.1.0 integration crate; no session graph completion claim",
-  "summary": "Strict chapter 17 sealed Job/Reply framing, immutable exact input contexts, role-local output validation and opaque promotion, provider-neutral adapter and trusted supervisor boundary, durable authenticated allocation/attempt ledger before dispatch.",
-  "reviewHardening": {
-    "changes": ["Exact typed round-trip equality to parsed JSON Value rejects positional record arrays and omitted nullable fields at every depth", "Question list must equal every canonical Intake-produced ancestry-scoped clarification reference in the authenticated workspace snapshot", "Elapsed deadline comparison retains full Duration precision"],
-    "regressions": ["Job, Budget, Binding, Artifact, Reply and Finding positional arrays rejected", "Finding input/witness omission rejected", "Omitting a granted clarification from the list rejected", "One nanosecond past the deadline rejected"],
-    "correctedIntermediateFailures": ["Compiler initially rejected cross-crate Artifact equality in completeness check; corrected with exact name/count/digest field comparison", "Clippy initially rejected a helper after a test module; moved helper before module"],
-    "finalValidation": "15 integration tests plus one deadline unit test pass in debug and release; formatting and clippy clean"
-  },
-  "environment": { "os": "Windows", "rustc": "1.98.1 (48a229cea 2026-09-01)", "cargo": "1.98.1 (797e8a9bc 2026-08-05)" },
-  "dependencies": ["trame-wire =0.1.0 accepted local API", "trame-platform =0.1.0 accepted local API", "serde =1.0.228", "serde_json =1.0.145", "thiserror =2.0.21", "tempfile =3.27.0 dev-only", "transitive versions retained in Cargo.lock"],
-  "checks": [
-    { "command": "cargo fmt --manifest-path implementation/jobs/Cargo.toml", "result": "passed" },
-    { "command": "cargo test --locked --offline --manifest-path implementation/jobs/Cargo.toml --target-dir .trame-build/jobs", "result": "passed: 15 integration tests and 1 deadline unit test, 0 failures" },
-    { "command": "cargo test --locked --offline --release --manifest-path implementation/jobs/Cargo.toml --target-dir .trame-build/jobs", "result": "passed: 15 integration tests and 1 deadline unit test, 0 failures" },
-    { "command": "cargo clippy --locked --offline --manifest-path implementation/jobs/Cargo.toml --target-dir .trame-build/jobs --all-targets -- -D warnings", "result": "passed: no warnings" }
+  "contributors": [
+    "sol-compact-jobs"
   ],
-  "coverage": ["4 MiB length framing and exact byte retention", "duplicate and escaped duplicate keys, numeric spellings/ranges, unknown nested fields", "UTF-8/BOM/unpaired surrogate/depth rejection", "all five reply states, nullable required fields, identity matching", "Author/Critic/Builder/Challenger positive output mapping and promotion", "ancestry and authenticated question reference scoping", "unknown ports/refs, tampered hashes/bytes and unresolvable witnesses rejected", "frozen policy and aggregate budgets cannot reset after reopen", "failed/malformed/interrupted attempts charged durably", "real authenticated SQLite connection reopen", "concurrent reservation has exactly one dispatch winner", "zero resources prohibit use; incomplete meters, missing EOF, memory/tool overrun fail closed"],
+  "base": "c380bec927b1f99f474cad9d7134ef336faf7b9b",
+  "scope": "Shared trame-jobs 0.1.0 integration crate; no session graph completion claim",
+  "summary": "Strict chapter 17 sealed Job/Reply framing, immutable exact input contexts, role-local output validation and opaque promotion, provider-neutral adapter and trusted supervisor boundary, durable authenticated allocation/attempt ledger before dispatch. Successor migration to compact transport 1 for Job/Reply records, policies, receipts and error diagnostics; no live JSON path or fallback.",
+  "reviewHardening": {
+    "changes": [
+      "Exact typed round-trip equality to parsed compact value rejects positional record arrays and omitted nullable fields at every depth",
+      "Question list must equal every canonical Intake-produced ancestry-scoped clarification reference in the authenticated workspace snapshot",
+      "Elapsed deadline comparison retains full Duration precision"
+    ],
+    "regressions": [
+      "Job, Budget, Binding, Artifact, Reply and Finding positional arrays rejected",
+      "Finding input/witness omission rejected",
+      "Omitting a granted clarification from the list rejected",
+      "One nanosecond past the deadline rejected"
+    ],
+    "correctedIntermediateFailures": [
+      "Compiler initially rejected cross-crate Artifact equality in completeness check; corrected with exact name/count/digest field comparison",
+      "Clippy initially rejected a helper after a test module; moved helper before module"
+    ],
+    "finalValidation": "15 integration tests plus one deadline unit test pass in debug and release; formatting and clippy clean",
+    "phase": "Historical hardening before the compact successor; retained for provenance. Current checks are recorded below."
+  },
+  "environment": {
+    "os": "Windows",
+    "rustc": "1.98.1 (48a229cea 2026-09-01)",
+    "cargo": "1.98.1 (797e8a9bc 2026-08-05)"
+  },
+  "dependencies": [
+    "trame-wire =0.1.0 local API reopened for compact successor review",
+    "trame-platform =0.1.0 local API reopened for compact successor review",
+    "serde =1.0.228",
+    "thiserror =2.0.21",
+    "tempfile =3.27.0 dev-only",
+    "transitive versions retained in Cargo.lock",
+    "trame-compact =0.1.0 and trame-data =0.1.0 via trame-wire"
+  ],
+  "checks": [
+    {
+      "command": "cargo fmt --manifest-path implementation/jobs/Cargo.toml -- --check",
+      "result": "passed"
+    },
+    {
+      "command": "cargo test --locked --offline --manifest-path implementation/jobs/Cargo.toml --target-dir .trame-build/jobs",
+      "result": "passed: 19 integration tests and 1 deadline unit test, 0 failures; CARGO_BUILD_JOBS=3"
+    },
+    {
+      "command": "cargo test --locked --offline --release --manifest-path implementation/jobs/Cargo.toml --target-dir .trame-build/jobs",
+      "result": "passed: 19 integration tests and 1 deadline unit test, 0 failures; CARGO_BUILD_JOBS=3"
+    },
+    {
+      "command": "cargo clippy --locked --offline --manifest-path implementation/jobs/Cargo.toml --target-dir .trame-build/jobs --all-targets -- -D warnings",
+      "result": "passed: no warnings; CARGO_BUILD_JOBS=3"
+    },
+    {
+      "command": "git diff --check -- implementation/jobs",
+      "result": "passed"
+    }
+  ],
+  "coverage": [
+    "4 MiB length framing and exact byte retention",
+    "duplicate and escaped duplicate keys, numeric spellings/ranges, unknown nested fields",
+    "UTF-8/BOM/unpaired surrogate/depth rejection",
+    "all five reply states, nullable required fields, identity matching",
+    "Author/Critic/Builder/Challenger positive output mapping and promotion",
+    "ancestry and authenticated question reference scoping",
+    "unknown ports/refs, tampered hashes/bytes and unresolvable witnesses rejected",
+    "frozen policy and aggregate budgets cannot reset after reopen",
+    "failed/malformed/interrupted attempts charged durably",
+    "real authenticated SQLite connection reopen",
+    "concurrent reservation has exactly one dispatch winner",
+    "zero resources prohibit use; incomplete meters, missing EOF, memory/tool overrun fail closed",
+    "Compact transport hostile syntax, exact alternate escape identity and inclusive payload byte boundary"
+  ],
   "limitations": [
     "No production OS/provider Supervisor is bundled; real isolation, hard timeout/EOF, process-tree memory and token/tool metering are explicit trusted host prerequisites. Test supervisors are fixtures, not proof of those external guarantees.",
     "Intake must first authenticate signed history and provide all related question references. Snapshot byte/provenance checks alone do not authenticate human meaning.",
@@ -29,5 +86,29 @@
     "No model invocation, blind review, hidden trial, publication or physical measurement was performed.",
     "Build outputs are retained under .trame-build/jobs for lead-owned retention/cleanup; no other owned paths were modified."
   ],
-  "nextAction": "Lead integrates author/critic adapters, provides reviewed protected supervisor service before live model use, and independently reviews this crate."
+  "nextAction": "Lead integrates and independently reviews compact successor and consumers, then retains evidence, performs bounded output cleanup, and completes Git/session operations. Consumers matching Error::Json must migrate to Error::Compact. No production Supervisor is bundled.",
+  "compactMigration": {
+    "decision": "progress/0001-compact.md",
+    "contributor": "sol-compact-jobs",
+    "publicApiChange": "Error::Json is replaced by Error::Compact(trame_wire::compact::Error)",
+    "changes": [
+      "All Job/Reply typed conversion uses compact Value; all coordinator policy/receipt/error audit serialization uses compact transport 1",
+      "Framing and exact submitted byte retention are unchanged; changed content identities require regeneration",
+      "All positive history/objective/question fixtures now use compact notation; historical syntax occurs only as a negative test",
+      "Removed serde_json direct and transitive lockfile dependencies"
+    ],
+    "regressions": [
+      "Every truncated framed Job and Reply prefix rejected",
+      "4 MiB inclusive valid compact Job accepted and exact bytes retained; 4 MiB + 1 rejected",
+      "Hostile decoded duplicate keys at root and nested scope, numeric spellings/overflow, UTF-8, scalars, escapes, separators, suffix records, unknown versions and historical syntax rejected",
+      "Alternate escape and whitespace spellings preserved in exact charge and accepted reply; compact receipt retains original reply frame",
+      "Supervisor error retained as compact error record; spent allocation cannot be reused"
+    ],
+    "validation": "Formatting, debug and release locked/offline tests (19 integration tests plus 1 deadline unit test each), and clippy --all-targets -- -D warnings all passed; CARGO_BUILD_JOBS=3."
+  },
+  "compact_revalidation": "Lead reproduced all 20 tests in each profile, formatting and strict Clippy after the final wire submission 110.",
+  "successor": {
+    "spec": "progress/0001-compact.md",
+    "sha256": "4ca630fe600c2543ed437689db212d243686cb76acf19101bc750610cd58cadf"
+  }
 }

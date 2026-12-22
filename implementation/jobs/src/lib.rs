@@ -9,6 +9,7 @@ pub use sealed::*;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 pub use trame_wire::Artifact;
+use trame_wire::compact;
 
 pub const MAX_RECORD: usize = 4 * 1024 * 1024;
 pub type Result<T> = std::result::Result<T, Error>;
@@ -25,8 +26,8 @@ pub enum Error {
     Wire(#[from] trame_wire::Diagnostic),
     #[error("storage: {0}")]
     Storage(#[from] trame_platform::Error),
-    #[error("JSON: {0}")]
-    Json(#[from] serde_json::Error),
+    #[error("compact: {0}")]
+    Compact(#[from] compact::Error),
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -233,13 +234,13 @@ fn decode<T: serde::de::DeserializeOwned + Serialize>(bytes: &[u8]) -> Result<Pa
         "frame length or trailing bytes",
     )?;
     let value = trame_wire::parse_attachment(&bytes[4..])?;
-    let record: T = serde_json::from_value(value.clone())?;
+    let record: T = compact::from_value(value.clone())?;
     // Serde supports positional sequences for derived structs. The protocol
     // requires objects at every record node and all fields, including nulls.
     // Structural Value equality preserves object-order freedom while rejecting
     // arrays, implicit defaults and omitted nullable fields at every depth.
     require(
-        serde_json::to_value(&record)? == value,
+        compact::to_value(&record)? == value,
         "record object shape or missing fields",
     )?;
     Ok(Parsed {
