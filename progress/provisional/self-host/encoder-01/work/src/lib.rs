@@ -253,6 +253,116 @@ pub fn module_frontend() -> Result<(Module, Contracts)> {
     Ok((index, contracts))
 }
 
+pub const BLOCKS: &[u8] = include_bytes!("../blocks.trame");
+
+/// Read function bodies into source-bound block, binding and site indices.
+pub fn block_frontend() -> Result<(Module, Contracts)> {
+    let (reader, mut contracts) = module_frontend()?;
+    contracts.extend(signatures(&[
+        ("body_parts", "ptr u64 u64", "u64 u64 u64"),
+        ("type_at", "ptr u64 u64", "bool u64"),
+        ("mark_body", "ptr u64 ptr u64 u64 u64 u8", "u8 u64"),
+        ("body_bindings", "ptr u64 ptr u64 u64 u64", "u8 u64"),
+        ("body_value", "ptr u64 u64", "bool u64"),
+        ("body_values", "ptr u64 u64", "u8 u64 u64"),
+        ("body_edge", "ptr u64 u64", "u8 u64"),
+        ("body_term", "ptr u64 ptr u64 u64", "u8 u64"),
+        ("body_steps", "ptr u64 ptr u64 u64 u64", "u8 u64"),
+        ("body_function", "ptr u64 ptr u64", "u8 u64"),
+        ("check_blocks", "ptr u64 ptr u64", "u8 u64"),
+    ]));
+    let mut index = Module::decode(BLOCKS)?;
+    if index.name != "ModuleBlocks" || index.entry != "check_blocks" {
+        return Err(Error("frontend.module".into()));
+    }
+    index.validate(&contracts)?;
+    let mut declarations = reader.decls;
+    import_functions(
+        &index,
+        &[
+            "next_token",
+            "types",
+            "punctuation",
+            "identifier",
+            "primitive",
+            "int_tag",
+            "get_word",
+            "remember",
+            "span",
+            "set_word",
+            "after_list",
+            "check_headers",
+        ],
+        &mut declarations,
+    )?;
+    if declarations.len() != contracts.len() {
+        return Err(Error("frontend.closure".into()));
+    }
+    index.decls = declarations;
+    index.validate(&contracts)?;
+    Ok((index, contracts))
+}
+
+pub const FLOW: &[u8] = include_bytes!("../flow.trame");
+
+/// Check use-before-definition, scalar ranges and complete control-flow signatures.
+pub fn flow_frontend() -> Result<(Module, Contracts)> {
+    let (reader, mut contracts) = block_frontend()?;
+    contracts.extend(signatures(&[
+        ("body_lookup", "ptr u64 ptr u64 u64", "bool u64 u64"),
+        ("scalar_limit", "u128 bool", "u128 bool"),
+        ("decimal_in_range", "ptr u64 u64 u128", "bool"),
+        ("value_ref", "ptr u64 ptr u64 u64 u64", "u8 u64 u64"),
+        ("type_tag", "ptr u64 u64", "u128"),
+        ("same_type", "ptr u64 u64 u64", "bool"),
+        ("sig_field", "ptr u64 u64 bool", "u64 u64"),
+        (
+            "tuple_check",
+            "ptr u64 ptr u64 u64 u64 u64 bool bool u8",
+            "u8 u64",
+        ),
+        ("body_tagged", "ptr u64 ptr u64 u64 u64 u128 u8", "u8 u64"),
+        ("flow_edge", "ptr u64 ptr u64 u64 u64 u64 u128", "u8 u64"),
+        ("flow_term", "ptr u64 ptr u64 u64 u64 u64 u64", "u8 u64"),
+        ("after_group", "ptr u64 u64", "u64"),
+        ("flow_args", "ptr u64 ptr u64 u64 u64", "u8 u64"),
+        ("flow_sites", "ptr u64 ptr u64 u64 u64 u64", "u8 u64"),
+        ("check_flow", "ptr u64 ptr u64", "u8 u64"),
+    ]));
+    let mut index = Module::decode(FLOW)?;
+    if index.name != "ModuleFlow" || index.entry != "check_flow" {
+        return Err(Error("frontend.module".into()));
+    }
+    index.validate(&contracts)?;
+    let mut declarations = reader.decls;
+    import_functions(
+        &index,
+        &[
+            "identifier",
+            "get_word",
+            "key_hash",
+            "bucket",
+            "text_span",
+            "key_equal",
+            "key_scalar",
+            "punctuation",
+            "next_token",
+            "type_at",
+            "content",
+            "after_list",
+            "body_parts",
+            "check_blocks",
+        ],
+        &mut declarations,
+    )?;
+    if declarations.len() != contracts.len() {
+        return Err(Error("frontend.closure".into()));
+    }
+    index.decls = declarations;
+    index.validate(&contracts)?;
+    Ok((index, contracts))
+}
+
 fn link(compiler: &[u8], scanner: &[u8]) -> Result<(Module, Contracts)> {
     let contracts = registry();
     let mut m = Module::decode(compiler)?;
@@ -431,6 +541,14 @@ pub fn record_model(source: &[u8], words: usize, budget: u64) -> Result<Machine>
 /// only on status zero. Full validation still requires the source model.
 pub fn header_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
     run_reader(module_frontend, source, words, budget)
+}
+
+pub fn block_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
+    run_reader(block_frontend, source, words, budget)
+}
+
+pub fn flow_model(source: &[u8], words: usize, budget: u64) -> Result<Machine> {
+    run_reader(flow_frontend, source, words, budget)
 }
 
 fn run_reader(
