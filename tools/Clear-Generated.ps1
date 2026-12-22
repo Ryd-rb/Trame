@@ -41,11 +41,9 @@ $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
     'cuts-02' = @('progress/provisional/refinement/cuts-02', 'checkpoint-0001.json')
     'select-02' = @('progress/provisional/rv64i/select-02', 'checkpoint-0001.json')
-    'lab-avl' = @('stdlib/avl', 'lab/Cargo.lock')
     'events-02' = @('progress/provisional/web-events/events-02', 'checkpoint-0001.json')
     'transfers-02' = @('progress/provisional/tasks/transfers-02', 'checkpoint-0001.json')
     'rvmodel-02' = @('progress/provisional/isa-models/rvmodel-02', 'checkpoint-0001.json')
-    'stdlib-avl' = @('stdlib/avl', 'CHECKS.md')
     'stdlib-paths' = @('stdlib/paths', 'CHECKS.md')
     'stdlib-indexes' = @('stdlib/indexes', 'CHECKS.md')
     'collections-bench' = @('benchmarks/collections', 'results/initial/samples.trc')
@@ -93,14 +91,29 @@ $standalone = @{
     'intent-01' = @('progress/provisional/alignment/intent-01', 'checkpoint-0001.json')
     'closure-01' = @('progress/provisional/release/closure-01', 'checkpoint-0003.json')
 }
+$collections = @('avl','robin_map','bplus','red_black','indexed_heap','patricia','rollback_dsu',
+    'adjacency','rank_select','interval_tree','monotone_queue')
+$collectionLabs = @($collections | ForEach-Object { "lab-$_" })
+$collectionTargets = @($collections | ForEach-Object { "stdlib-$_"; "lab-$_" })
+foreach ($collection in $collections) {
+    $standalone["stdlib-$collection"] = @("stdlib/$collection", 'CHECKS.md')
+    $standalone["lab-$collection"] = @("stdlib/$collection", 'lab/Cargo.lock')
+}
 foreach ($id in ($Task | Sort-Object -Unique)) {
-    if ($id -cnotmatch '^[a-z0-9][a-z0-9-]{0,62}$') { throw 'Invalid task name' }
+    # Underscores are allowed only for the explicitly registered packet targets.
+    if ($id -cnotmatch '^[a-z0-9][a-z0-9-]{0,62}$' -and $id -cnotin $collectionTargets) { throw 'Invalid task name' }
     if ($standalone.ContainsKey($id)) {
         if ($RejectedReview) { throw 'Expected a submitted work order for a rejected review' }
         $sourceDir,$evidence = $standalone[$id]
         Assert-TrameDirectory (Join-Path $root $sourceDir)
-        git cat-file -e "${origin}:$sourceDir/$evidence"
-        if ($LASTEXITCODE -ne 0) { throw "Unretained evidence $sourceDir/$evidence" }
+        $requiredEvidence = @($evidence)
+        if ($id -cin $collectionTargets) {
+            $requiredEvidence = @('CHECKS.md','checks/Cargo.toml','checks/Cargo.lock','lab/Cargo.toml','lab/Cargo.lock')
+        }
+        foreach ($proof in $requiredEvidence) {
+            git cat-file -e "${origin}:$sourceDir/$proof"
+            if ($LASTEXITCODE -ne 0) { throw "Unretained evidence $sourceDir/$proof" }
+        }
         git diff --exit-code --quiet $origin -- $sourceDir
         if ($LASTEXITCODE -ne 0) { throw "Unretained source $sourceDir" }
         $unknown = git ls-files --others -- $sourceDir
@@ -421,9 +434,13 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                     Assert-TrameDirectory $folder
                     $profileExtra = @()
                     if ($id -ceq 'native-bootstrap') { $profileExtra += @('libtrame_native_bootstrap.d','libtrame_native_bootstrap.rlib') }
-                    if ($id -ceq 'lab-avl') {
+                    if ($id -cin $collectionLabs) {
                         $profileExtra += @('libtrame_native_bootstrap.d','libtrame_native_bootstrap.rlib',
                             'trame-collection-lab.exe','trame-collection-lab.d','trame_collection_lab.pdb')
+                    }
+                    if ($id -cin $collectionTargets -and $id.StartsWith('stdlib-')) {
+                        $library = 'libtrame_' + $id.Substring(7) + '_checks'
+                        $profileExtra += @("$library.d", "$library.rlib")
                     }
                     if ($id -ceq 'release') { $profileExtra += @('libtrame_release.d','libtrame_release.rlib') }
                     if ($id -cin @('encoder-01','lex-01','decode-lex')) { $profileExtra += @('trame-bootstrap.exe','trame-bootstrap.d','trame_bootstrap.pdb') }
