@@ -1,0 +1,86 @@
+//! Application-level type and render-graph checks, independent of desktop.
+#[path = "../link.rs"]
+mod link;
+const APP: &str = include_str!("../sample/main.trame");
+const CPU: &str = include_str!("../sample/clock.trame");
+const GPU: &str = include_str!("../sample/dial.trame");
+
+fn link(app: &str, cpu: &str, gpu: &str) -> Result<link::Application, String> {
+    link::link(|n| {
+        Ok(match n {
+            "main" => app,
+            "clock" => cpu,
+            "dial" => gpu,
+            _ => panic!("invalid source request {n}"),
+        }
+        .as_bytes()
+        .to_vec())
+    })
+}
+
+#[test]
+fn links_independent_program_and_validates_cpu() {
+    let app = link(APP, CPU, GPU).unwrap();
+    assert_eq!(app.gpu.entries.len(), 2);
+    assert!(!app.plan.is_empty());
+    let (expanded, _) = trame_kernel::compile(&app.source).unwrap();
+    assert_eq!(expanded.module.entry, "tick");
+}
+#[test]
+fn rejects_bad_loans_headers_calls_and_device_order() {
+    for (from, to) in [
+        ("!a1 ", "!k1 "),
+        ("kernels [clock]", "kernels [clock clock]"),
+        ("[clock]", "['../clock']"),
+        ("graphics dial", "graphics 'dial.rs'"),
+        ("[words time 4]", "[words time 3]"),
+        ("[words time 4]", "[words time 0]"),
+        ("[words time 4]", "[words time 4] [words time 4]"),
+        ("[call init time]", "[call init input]"),
+        ("[call tick input time]", "[call tick time time]"),
+        ("[call verify]", "[call tick input time]"),
+        ("[call verify]", "[call init time]"),
+        ("[poll input]", "[poll time]"),
+        ("[present]", "[poll input]"),
+        ("[quit [time 3]]", "[quit [time 4]]"),
+        ("draw triangle face", "draw face triangle"),
+        ("opaque always", "blend always"),
+        ("opaque always", "opaque [time 0]"),
+        ("3 1 opaque", "4 1 opaque"),
+        ("3 1 opaque", "3 [time 0 2] opaque"),
+        ("[present]", "[call init time] [present]"),
+        ("name demo", "name demo injected +"),
+        ("time 4]", "time 4] [words input 4]"),
+    ] {
+        let mutant = APP.replace(from, to);
+        assert_ne!(mutant, APP);
+        assert!(link(&mutant, CPU, GPU).is_err(), "accepted {to}");
+    }
+}
+#[test]
+fn cannot_read_incomplete_or_attached_target_through_helper() {
+    let gpu=GPU.replace("bindings [[words time 4]]","bindings [[words time 4] [image a]]")
+        .replace("entries [[vertex triangle]","entries [[fragment pre] [vertex triangle]")
+        .replace("decls [","decls [[fn pre [p f2 i i32] f4 [[ret [f4 f1]]]] [fn read [] f4 [[ret [sample a [f2 f.2] f0]]]]")
+        .replace("[ret [f4 [add color [mul glow [f3 f1 f.86 f.63]]] f1]]","[ret [read]]");
+    let app = APP.replace("images []", "images [[texture a 32 32 4]]");
+    assert!(link(&app, CPU, &gpu).is_err());
+    let app = app.replace(
+        "[draw triangle face",
+        "[draw triangle pre a 3 1 opaque [time 0]] [draw triangle face",
+    );
+    link(&app, CPU, &gpu).unwrap();
+    assert!(link(&app.replace("triangle pre", "triangle face"), CPU, &gpu).is_err());
+    assert!(link(&app.replace("32 32 4", "32 32 7"), CPU, &gpu).is_err());
+}
+#[test]
+fn changed_imports_and_duplicate_signatures_fail() {
+    for changed in [
+        CPU.replace("name clock", "name other"),
+        CPU.replace("entry tick", "entry other"),
+        CPU.replace("fn init", "fn tick"),
+    ] {
+        assert!(link(APP, &changed, GPU).is_err());
+    }
+    assert!(link(APP, CPU, &GPU.replace("name dial", "name other")).is_err());
+}

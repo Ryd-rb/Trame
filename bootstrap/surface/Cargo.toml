@@ -1,0 +1,43 @@
+[package]
+name = "trame-surface"
+version = "0.1.0"
+edition = "2024"
+publish = false
+
+[features]
+reference = []
+
+[lib]
+name = "trame_native"
+path = "src/kernel.rs"
+
+[[bin]]
+name = "trame-player"
+path = "src/main.rs"
+
+[build-dependencies]
+trame-compact = { path = "../../implementation/wire/text" }
+trame-kernel = { path = "../kernel" }
+trame-gpu = { path = "../gpu" }
+trame-systems-ir-provisional = { path = "../../progress/provisional/systems-ir/typed-02/work" }
+
+[dev-dependencies]
+trame-compact = { path = "../../implementation/wire/text" }
+trame-kernel = { path = "../kernel" }
+trame-gpu = { path = "../gpu" }
+trame-systems-ir-provisional = { path = "../../progress/provisional/systems-ir/typed-02/work" }
+
+[target.'cfg(windows)'.dependencies]
+ash = "=0.38.0"
+fontdue = { version = "=0.9.5", default-features = false, features = ["std"] }
+winapi = { version = "=0.3.9", features = [
+  "libloaderapi", "synchapi", "winbase", "windef", "minwindef",
+  "wingdi", "winerror", "winnt", "winuser", "xinput"
+] }
+
+[profile.release]
+opt-level = 3
+lto = "thin"
+codegen-units = 1
+overflow-checks = true
+debug = 1

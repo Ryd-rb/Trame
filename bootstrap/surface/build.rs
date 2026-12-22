@@ -1,0 +1,82 @@
+//! Offline development compiler for a Trame surface application.
+#![forbid(unsafe_code)]
+use std::{
+    env, fs,
+    io::Read,
+    path::{Path, PathBuf},
+    process::Command,
+};
+mod link;
+#[rustfmt::skip]
+#[path = "../native/lower.rs"]
+mod lower;
+
+fn read(root: &Path, file: &str) -> Result<Vec<u8>, String> {
+    let path = root.join(format!("{file}.trame"));
+    let meta = fs::symlink_metadata(&path).map_err(|e| format!("{}: {e}", path.display()))?;
+    if !meta.is_file() || meta.len() > trame_compact::LIMIT as u64 {
+        return Err(format!(
+            "expected a bounded regular file at {}",
+            path.display()
+        ));
+    }
+    let mut bytes = Vec::new();
+    fs::File::open(&path)
+        .and_then(|f| {
+            f.take(trame_compact::LIMIT as u64 + 1)
+                .read_to_end(&mut bytes)
+        })
+        .map_err(|e| e.to_string())?;
+    if bytes.len() > trame_compact::LIMIT {
+        return Err(format!("{file}: source size"));
+    }
+    println!("cargo:rerun-if-changed={}", path.display());
+    Ok(bytes)
+}
+fn main() {
+    println!("cargo:rustc-check-cfg=cfg(trame_installed_frontend)");
+    println!("cargo:rustc-check-cfg=cfg(trame_surface_sample)");
+    if env::var_os("TRAME_APP").is_none() {
+        println!("cargo:rustc-cfg=trame_surface_sample");
+    }
+    println!("cargo:rerun-if-env-changed=TRAME_APP");
+    for path in [
+        "build.rs",
+        "link.rs",
+        "link",
+        "../native/lower.rs",
+        "../native/lower",
+    ] {
+        println!("cargo:rerun-if-changed={path}");
+    }
+    let root = env::var_os("TRAME_APP")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("sample"));
+    let root = root.canonicalize().expect("Trame application directory");
+    assert!(
+        !root.to_string_lossy().contains(['\n', '\r']),
+        "invalid source path"
+    );
+    let app = link::link(|n| read(&root, n)).unwrap_or_else(|e| panic!("Trame application: {e}"));
+    let (kernel, mut native) =
+        trame_kernel::compile(&app.source).unwrap_or_else(|e| panic!("Trame kernel: {e}"));
+    if env::var_os("CARGO_FEATURE_REFERENCE").is_some() {
+        lower::module(&mut native, "program", &kernel.module, &kernel.contracts);
+    }
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    let binary = out.join("program.spv");
+    fs::write(&binary, app.gpu.bytes()).unwrap();
+    let result = Command::new("spirv-val")
+        .args(["--target-env", "vulkan1.2"])
+        .arg(&binary)
+        .output()
+        .expect("Vulkan SDK spirv-val on PATH");
+    assert!(
+        result.status.success(),
+        "SPIR-V validator: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    fs::write(out.join("program.ums.trame"), kernel.source).unwrap();
+    fs::write(out.join("installed.rs"), native).unwrap();
+    fs::write(out.join("plan.rs"), app.plan).unwrap();
+}
