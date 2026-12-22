@@ -1,6 +1,7 @@
 //! Development-only temporary vault with intentionally public fake signers.
 //! This test never receives operational trust roots or a real publishing grant.
 #[path = "../../alignment/tests/support/mod.rs"]
+#[allow(dead_code)]
 mod support;
 mod tools;
 use std::path::PathBuf;
@@ -23,7 +24,10 @@ impl Supervisor for Synthetic {
         ctx: &SealedContext,
         worker: &mut dyn ModelAdapter,
     ) -> jobs::Result<Receipt> {
-        assert_eq!(job.record().role, Role::Builder);
+        assert!(matches!(
+            job.record().role,
+            Role::Builder | Role::Author | Role::Critic
+        ));
         let proposal = worker.generate(job, ctx)?;
         Ok(Receipt {
             model: policy.model.clone(),
@@ -82,20 +86,65 @@ fn install(f: &Fixture) -> (Tools, Policy) {
         adapter: pin("generator"),
         verification: pin("test-plan"),
         per_job: Budget {
+            input_tokens: 4096,
+            output_tokens: 2048,
             wall_ms: 60000,
             memory_mi_b: 256,
             ..Budget::default()
         },
         total: Budget {
-            wall_ms: 120000,
-            memory_mi_b: 512,
+            input_tokens: 16384,
+            output_tokens: 8192,
+            wall_ms: 240000,
+            memory_mi_b: 1024,
             ..Budget::default()
         },
-        max_attempts: 2,
+        max_attempts: 4,
         translation_rounds: 2,
         candidate_proposals: 2,
     };
     (tools, jobs)
+}
+
+fn readings(f: &Fixture, jobs: &Policy) {
+    use trame_release::formalize::{Formalization, Reading};
+    use trame_wire::compact::{to_vec, value};
+    let session = Formalization {
+        broker: &f.broker,
+        run: &f.run,
+        frozen: &f.frozen,
+        authority: &f.authority,
+        policy: jobs,
+        record_fields: &[],
+    };
+    assert!(session.check_charges().is_err());
+    for (actor, role, outputs) in [
+        (
+            Reading::Author(&f.report.author_model),
+            Role::Author,
+            value!(["k", 0, "k"]),
+        ),
+        (
+            Reading::Critic(&f.report.critic_model),
+            Role::Critic,
+            value!([["add", "k", 0], 0, "k"]),
+        ),
+    ] {
+        let answer = to_vec(&f.answer(role, outputs, 16)).unwrap();
+        let state = session
+            .dispatch(actor, &mut Synthetic, |prompt| {
+                assert!(!prompt.is_empty());
+                Ok(answer.clone())
+            })
+            .unwrap();
+        assert_eq!(state, jobs::State::Proposed);
+        assert_eq!(session.check_charges().is_ok(), role == Role::Critic);
+        assert!(
+            session
+                .dispatch(actor, &mut Synthetic, |_| panic!("duplicate dispatch"))
+                .is_err()
+        );
+    }
 }
 #[test]
 fn private_closure_requires_external_publication_authority() {
@@ -104,7 +153,23 @@ fn private_closure_requires_external_publication_authority() {
     static ADV: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();
     let adversary = tools::installed("adversary", "adversary/checker", "job.adversary", &ADV);
     let (tools, jobs) = install(&f);
-    f.ordinary();
+    {
+        // A physically present, formally agreed transcript cannot replace
+        // two supervised reservations, even in a development vault.
+        let free = Fixture::new(TEXT);
+        free.ordinary();
+        free.decide().unwrap();
+        let check = trame_release::formalize::Formalization {
+            run: &free.run,
+            frozen: &free.frozen,
+            authority: &free.authority,
+            broker: &free.broker,
+            policy: &jobs,
+            record_fields: &[],
+        };
+        assert!(check.check_charges().is_err());
+    }
+    readings(&f, &jobs);
     let agreement = f.decide().unwrap();
     use ring::signature::{Ed25519KeyPair, KeyPair};
     let intake = Ed25519KeyPair::from_seed_unchecked(&[12; 32]).unwrap();
@@ -159,7 +224,8 @@ fn private_closure_requires_external_publication_authority() {
             .propose(&other, &f.broker, &mut Synthetic, None)
             .is_err()
     );
-    assert!(f.run.binding("attempt.jobs.1").is_err());
+    assert!(f.run.binding("attempt.jobs.2").is_ok());
+    assert!(f.run.binding("attempt.jobs.3").is_err());
     let p = request()
         .propose(&invocation, &f.broker, &mut Synthetic, None)
         .unwrap();
@@ -246,6 +312,37 @@ fn private_closure_requires_external_publication_authority() {
         ..engines
     };
     assert!(auth.replay(&offline, &other_engines).is_err());
+    let mut wrong_key = roots.intake_key;
+    wrong_key[0] ^= 1;
+    let empty_registry = registry.snapshot(&[]).unwrap();
+    let stale_meaning = trame_alignment::Authority::new(
+        "reviewer",
+        roots.intake_key,
+        anchor("policy", POLICY),
+        anchor("semantics", SEMANTICS),
+        support::installed(),
+    )
+    .unwrap();
+    for substituted in [
+        trame_release::ReviewRoots {
+            intake_key: wrong_key,
+            ..roots
+        },
+        trame_release::ReviewRoots {
+            registry: &empty_registry,
+            ..roots
+        },
+        trame_release::ReviewRoots {
+            meaning: &stale_meaning,
+            ..roots
+        },
+    ] {
+        let changed = Engines {
+            roots: &substituted,
+            ..engines
+        };
+        assert!(auth.replay(&offline, &changed).is_err());
+    }
     let path = dir.join("objects").join(&checked.subject().subject.sha256);
     let mut broken = selected.binary().to_vec();
     broken[5] ^= 1;

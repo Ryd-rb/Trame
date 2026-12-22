@@ -32,7 +32,9 @@ fn restore_log(run: &Run, c: &Closure, g: &schema::Generation) -> Result<()> {
             "translation" | "author-clauses" | "author-reply" => Role::Author,
             "critic-clauses" | "critic-reply" => Role::Critic,
             "source" | "derivations" | "tests" | "builder-reply" => Role::Builder,
-            "contract" => continue, // reconstructed by the meaning service
+            // These have their own package roles. The job audit has already
+            // required byte equality with the separately named objects.
+            "contract" | "independent" | "challenge-log" => continue,
             s if s.starts_with("clarification.") => Role::Intake,
             _ => Role::Coordinator,
         };

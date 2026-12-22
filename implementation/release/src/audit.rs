@@ -5,75 +5,79 @@ use crate::{
     schema::{Entry, Generation},
 };
 use std::collections::{BTreeMap, BTreeSet};
-use trame_jobs::{Policy, Receipt, Role, parse_job};
+use trame_jobs::{Job, Policy, Proposal, Receipt, Role, State, parse_job, parse_reply};
 use trame_package::closed;
 use trame_platform::Run;
 use trame_synthesis::search::{Attempt, Outcome, Plan};
 use trame_wire::Artifact;
 
-fn ledger(
-    run: &str,
-    policy: &Policy,
-    selected: u32,
-    mut get: impl FnMut(&str) -> Result<Vec<u8>>,
-) -> Result<Plan> {
+// A signed interpretation is also a paid job. Its request and each sealed
+// output must be the same bytes the supervisor accepted, for both readers.
+fn paid_outputs(
+    job: &Job,
+    proposal: &Proposal,
+    get: &mut impl FnMut(&str) -> Result<Vec<u8>>,
+) -> Result<()> {
+    let reply = parse_reply(&proposal.reply_frame, job)?;
+    let outputs = &reply.record().outputs;
     require(
-        selected > 0 && selected <= policy.candidate_proposals && selected <= policy.max_attempts,
-        "attempt budget",
+        reply.record().state == State::Proposed
+            && get(trame_jobs::reply_name(job.role)?)? == proposal.reply_frame
+            && outputs.len() == job.role.outputs().len()
+            && proposal.artifacts.len() == outputs.len(),
+        "unpaid or unsuccessful selected reply",
     )?;
-    require(
-        policy.run == run && policy.profile == "um16",
-        "generation policy identity",
-    )?;
-    let plan: Plan = closed(&get("job.builder.plan")?)?;
-    require(plan.verification_reserved, "no verification budget")?;
-    let port =
-        |slot: &str, raw: &[u8]| -> Result<Artifact> { Ok(Artifact::from_bytes(slot, raw)?) };
-    let mut context = BTreeMap::new();
-    for slot in ["constraints", "regressions", "semantics", "contract"] {
-        context.insert(slot, port(slot, &get(slot)?)?);
+    for binding in outputs {
+        let slot = trame_jobs::output_name(job.role, &binding.port)?;
+        let b = get(slot)?;
+        require(
+            binding.value == Artifact::from_bytes(slot, &b)?
+                && proposal
+                    .artifacts
+                    .iter()
+                    .filter(|o| o.port == binding.port && o.bytes == b)
+                    .count()
+                    == 1,
+            "selected output substitution",
+        )?;
     }
-    for slot in [
-        "derivations",
-        "tests",
-        "translation",
-        "author-clauses",
-        "author-reply",
-        "critic-clauses",
-        "critic-reply",
-        "job.author.request",
-        "job.author.prompt",
-        "job.author.completion",
-        "job.critic.request",
-        "job.critic.prompt",
-        "job.critic.completion",
-    ] {
-        get(slot)?;
-    }
-    policy.model.verify(&get("model")?)?;
-    let chosen: Artifact = closed(&get("job.builder.selection")?)?;
-    let mut attempts = 0u32;
-    let mut ids = BTreeSet::new();
-    let mut roles = BTreeMap::new();
-    let mut remaining = policy.total.values();
-    for i in 1..=policy.max_attempts {
+    Ok(())
+}
+
+struct Charges<'a> {
+    policy: &'a Policy,
+    remaining: [u32; 5],
+    ids: BTreeSet<String>,
+}
+
+impl<'a> Charges<'a> {
+    fn next(
+        &mut self,
+        i: u32,
+        attempt: u32,
+        get: &mut impl FnMut(&str) -> Result<Vec<u8>>,
+    ) -> Result<(trame_jobs::Parsed<Job>, Proposal)> {
+        let policy = self.policy;
         let frame = get(&format!("attempt.jobs.{i}"))?;
         let parsed = parse_job(&frame)?;
         let j = parsed.record();
         require(
-            j.run == run
+            i <= policy.max_attempts
+                && j.run == policy.run
+                && j.job != policy.run
                 && j.profile == "um16"
                 && j.policy == policy.policy
-                && ids.insert(j.job.clone()),
+                && self.ids.insert(j.job.clone()),
             "charge identity",
         )?;
-        let count = roles.entry(format!("{:?}", j.role)).or_insert(0u32);
-        *count += 1;
         require(
-            j.attempt == *count && j.limit.fits(policy.per_job),
+            j.attempt == attempt
+                && j.limit.fits(policy.per_job)
+                && j.limit.wall_ms > 0
+                && j.limit.memory_mi_b > 0,
             "job attempt or cap",
         )?;
-        for (total, charge) in remaining.iter_mut().zip(j.limit.values()) {
+        for (total, charge) in self.remaining.iter_mut().zip(j.limit.values()) {
             *total = total
                 .checked_sub(charge)
                 .ok_or(Error::Invalid("aggregate budget exceeded"))?;
@@ -95,15 +99,89 @@ fn ledger(
         let proposal = receipt
             .proposal
             .ok_or(Error::Invalid("missing job proposal"))?;
-        if j.role != Role::Builder {
+        Ok((parsed, proposal))
+    }
+
+    // Only one completed pair can govern a fresh build. An interrupted,
+    // ambiguous or contradictory reading never authorizes an automatic retry.
+    fn open(
+        run: &str,
+        policy: &'a Policy,
+        get: &mut impl FnMut(&str) -> Result<Vec<u8>>,
+    ) -> Result<Self> {
+        require(
+            policy.run == run
+                && policy.profile == "um16"
+                && policy.translation_rounds > 0
+                && get("job.policy")? == trame_wire::compact::to_vec(policy)?,
+            "generation policy identity",
+        )?;
+        let mut charges = Self {
+            policy,
+            remaining: policy.total.values(),
+            ids: BTreeSet::new(),
+        };
+        let mut roles = BTreeSet::new();
+        for index in 1..=2 {
+            let (request, proposal) = charges.next(index, 1, get)?;
+            let slot = match request.record().role {
+                Role::Author => "job.author.request",
+                Role::Critic => "job.critic.request",
+                _ => return Err(Error::Invalid("missing formalization charges")),
+            };
             require(
-                matches!(j.role, Role::Author | Role::Critic)
-                    && j.attempt <= policy.translation_rounds,
-                "unsupported pre-builder charge",
+                roles.insert(slot) && get(slot)? == request.raw_bytes(),
+                "replaced or repeated formalization",
             )?;
-            continue;
+            paid_outputs(request.record(), &proposal, get)?;
         }
-        attempts += 1;
+        Ok(charges)
+    }
+}
+
+/// Check the same pair on the live coordinator before any builder launch.
+pub(crate) fn paid_pair(run: &Run, policy: &Policy) -> Result<()> {
+    Charges::open(run.id(), policy, &mut |slot| read(run, slot))?;
+    Ok(())
+}
+
+fn ledger(
+    run: &str,
+    policy: &Policy,
+    selected: u32,
+    mut get: impl FnMut(&str) -> Result<Vec<u8>>,
+) -> Result<(Plan, u32)> {
+    require(
+        selected > 0 && selected <= policy.candidate_proposals && selected <= policy.max_attempts,
+        "attempt budget",
+    )?;
+    let mut charges = Charges::open(run, policy, &mut get)?;
+    let plan: Plan = closed(&get("job.builder.plan")?)?;
+    require(plan.verification_reserved, "no verification budget")?;
+    let port =
+        |slot: &str, raw: &[u8]| -> Result<Artifact> { Ok(Artifact::from_bytes(slot, raw)?) };
+    let mut context = BTreeMap::new();
+    for slot in ["constraints", "regressions", "semantics", "contract"] {
+        context.insert(slot, port(slot, &get(slot)?)?);
+    }
+    for slot in [
+        "derivations",
+        "tests",
+        "job.author.prompt",
+        "job.author.completion",
+        "job.critic.prompt",
+        "job.critic.completion",
+    ] {
+        get(slot)?;
+    }
+    policy.model.verify(&get("model")?)?;
+    let chosen: Artifact = closed(&get("job.builder.selection")?)?;
+    for i in 3..=policy.max_attempts {
+        let attempts = i - 2;
+        let (parsed, proposal) = charges.next(i, attempts, &mut get)?;
+        let frame = parsed.raw_bytes();
+        let j = parsed.record();
+        require(j.role == Role::Builder, "late or unsupported job")?;
         for binding in &j.inputs {
             require(
                 context.get(binding.port.as_str()) == Some(&binding.value),
@@ -121,7 +199,7 @@ fn ledger(
                 && a.contract == context["contract"],
             "attempt binding",
         )?;
-        a.request.verify(&frame)?;
+        a.request.verify(frame)?;
         for (kind, reference) in [("prompt", &a.prompt), ("completion", &a.completion)] {
             if let Some(r) = reference {
                 let name = format!("job.builder.{attempts}.{kind}");
@@ -150,43 +228,24 @@ fn ledger(
                     && action == b"select",
                 "selection",
             )?;
-            let reply = trame_jobs::parse_reply(&proposal.reply_frame, j)?;
             require(
-                reply.record().state == trame_jobs::State::Proposed
-                    && a.method_status == Some(trame_jobs::State::Proposed)
-                    && a.reply.as_ref() == Some(&port("builder-reply", &proposal.reply_frame)?)
-                    && get("builder-reply")? == proposal.reply_frame
-                    && proposal.artifacts.len() == 3
-                    && reply.record().outputs.len() == 3,
+                a.method_status == Some(State::Proposed)
+                    && a.reply.as_ref() == Some(&port("builder-reply", &proposal.reply_frame)?),
                 "unsuccessful selected reply",
             )?;
-            for binding in &reply.record().outputs {
-                let slot = trame_jobs::output_name(Role::Builder, &binding.port)?;
-                let b = get(slot)?;
-                require(
-                    binding.value == port(slot, &b)?
-                        && proposal
-                            .artifacts
-                            .iter()
-                            .filter(|o| o.port == binding.port && o.bytes == b)
-                            .count()
-                            == 1,
-                    "selected output substitution",
-                )?;
-            }
+            paid_outputs(j, &proposal, &mut get)?;
             require(
                 a.source.as_ref() == Some(&port("source", &get("source")?)?),
                 "selected source",
             )?;
-            break;
+            return Ok((plan, i));
         }
         require(
             a.outcome != Outcome::Blocked && action == b"continue",
             "missing failure assessment",
         )?;
     }
-    require(attempts == selected, "missing charges")?;
-    Ok(plan)
+    Err(Error::Invalid("missing charges"))
 }
 
 pub(crate) fn collect(
@@ -210,11 +269,16 @@ pub(crate) fn collect(
         }
         Ok(bytes)
     };
+    let (plan, last) = ledger(run.id(), policy, selected, &mut capture)?;
+    // Coordinator reservations are contiguous and immutable. No attempt
+    // after the selected one can be silently dropped from a package.
     require(
-        capture("job.policy")? == trame_wire::compact::to_vec(policy)?,
-        "policy changed",
+        matches!(
+            run.binding(&format!("attempt.jobs.{}", last + 1)),
+            Err(trame_platform::Error::Missing)
+        ),
+        "additional jobs after selection",
     )?;
-    let plan = ledger(run.id(), policy, selected, &mut capture)?;
     if let Some(a) = prior {
         a.verify(&capture("job.prior-contract")?)?;
     }
@@ -245,6 +309,7 @@ pub(crate) fn verify(c: &trame_package::Closure, approved: &Policy) -> Result<Pl
     let g: Generation = closed(c.get("generation-log")?)?;
     require(
         g.run == c.manifest().run
+            && g.policy == approved.policy
             && &g.policy == c.binding("policy")?
             && &g.source == c.binding("source")?,
         "generation identity",
@@ -258,13 +323,8 @@ pub(crate) fn verify(c: &trame_package::Closure, approved: &Policy) -> Result<Pl
             "duplicate journal slot",
         )?;
     }
-    let expected = trame_wire::compact::to_vec(approved)?;
-    require(
-        map.get("job.policy") == Some(&expected.as_slice()) && approved.policy == g.policy,
-        "unapproved job policy",
-    )?;
-    let mut consumed = BTreeSet::from(["job.policy".to_string(), "job.prior-contract".to_string()]);
-    let plan = ledger(&g.run, approved, g.selected, |name| {
+    let mut consumed = BTreeSet::from(["job.prior-contract".to_string()]);
+    let (plan, _) = ledger(&g.run, approved, g.selected, |name| {
         consumed.insert(name.to_string());
         Ok(map
             .get(name)
@@ -282,6 +342,8 @@ pub(crate) fn verify(c: &trame_package::Closure, approved: &Policy) -> Result<Pl
     require(
         map["source"] == c.get("source")?
             && map["contract"] == c.get("contract")?
+            && map["independent"] == c.get("independent")?
+            && map["challenge-log"] == c.get("challenge-log")?
             && map["semantics"] == trame_alignment::UM16_SEMANTICS,
         "changed selected subject",
     )?;

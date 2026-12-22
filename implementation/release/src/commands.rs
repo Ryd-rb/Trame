@@ -72,6 +72,7 @@ impl Request<'_> {
         )?;
         b.frozen.ensure_open()?;
         b.agreement.ensure_current()?;
+        crate::audit::paid_pair(b.run, b.engines.jobs)?;
         let fixed = self.source.map(|s| s.data);
         let pinned = fixed
             .map(|s| Artifact::from_bytes("source", s))

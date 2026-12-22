@@ -2,6 +2,7 @@
 #![forbid(unsafe_code)]
 pub mod client;
 pub mod commands;
+pub mod formalize;
 pub mod ledgers;
 pub mod publication;
 pub mod schema;
