@@ -67,9 +67,9 @@ impl Closure {
     /// writers. Input paths come exclusively from the host. A later write cannot
     /// affect the returned verified copy. No package code is loaded or invoked.
     pub fn from_directory(path: &Path, schema: &dyn Dependencies) -> Result<Self> {
-        let outer = BTreeSet::from(["manifest.json".into(), "objects".into()]);
+        let outer = BTreeSet::from(["manifest.trc".into(), "objects".into()]);
         require(names(path)? == outer, "unexpected package files")?;
-        let raw = copy(&path.join("manifest.json"), MANIFEST_LIMIT)?;
+        let raw = copy(&path.join("manifest.trc"), MANIFEST_LIMIT)?;
         let m = Manifest::parse(&raw)?;
         let entries = m
             .objects
@@ -105,6 +105,6 @@ impl Closure {
         for (name, bytes) in self.values() {
             put(&folder.join(name), bytes)?;
         }
-        put(&path.join("manifest.json"), self.raw())
+        put(&path.join("manifest.trc"), self.raw())
     }
 }

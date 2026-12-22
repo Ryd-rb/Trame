@@ -95,6 +95,9 @@ if(flags.includes('--libraries')||flags.includes('--all')){
 if(flags.includes('--rust')||flags.includes('--all')){
   for(const id of crates){
     const component=({'wire-text':'wire/text','alignment-pair':'alignment/checker','adversary-checker':'adversary/checker'})[id]??id;
+    if(id==='release'){
+      for(const name of ['package','approval'])testCrate('release/'+name+'-target','implementation/release/'+name);
+    }
     testCrate(id,'implementation/'+component);
   }
 }

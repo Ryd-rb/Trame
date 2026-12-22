@@ -328,7 +328,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         }
         $nested = @()
         if ($id -ceq 'collections-prof') { $nested += 'x86_64-pc-windows-msvc' }
-        if ($id -ceq 'release') { $nested += 'inventory-target' }
+        if ($id -ceq 'release') { $nested += @('inventory-target','package-target','approval-target') }
         if ($id -cin @('adversary','release') -and $name -cne 'adversary-checker') {
             $nested += 'adversary-target'
         }

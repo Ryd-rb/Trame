@@ -1,9 +1,9 @@
-use serde_json::{Value as Json, json};
 use std::collections::BTreeMap;
 use std::fs;
 use tempfile::tempdir;
 use trame_package::result::*;
 use trame_package::*;
+use trame_wire::compact::{Value as RecordValue, value};
 type Data = BTreeMap<String, Vec<u8>>;
 fn r(name: &str, bytes: &[u8]) -> Artifact {
     Artifact::from_bytes(name, bytes).unwrap()
@@ -33,14 +33,15 @@ fn subjects(trial: bool) -> Data {
     m.insert("checker".into(), m["model"].clone());
     m.insert(
         "request".into(),
-        serde_json::to_vec(&[r("binary", &m["binary"]), r("model", &m["model"])]).unwrap(),
+        trame_wire::compact::to_vec(&[r("binary", &m["binary"]), r("model", &m["model"])]).unwrap(),
     );
     m.insert(
         "verdict".into(),
-        serde_json::to_vec(&[r("checker", &m["checker"]), r("request", &m["request"])]).unwrap(),
+        trame_wire::compact::to_vec(&[r("checker", &m["checker"]), r("request", &m["request"])])
+            .unwrap(),
     );
-    m.insert("provenance".into(), b"[]".to_vec());
-    m.insert("replay".into(), b"[]".to_vec());
+    m.insert("provenance".into(), b"!1 []".to_vec());
+    m.insert("replay".into(), b"!1 []".to_vec());
     if trial {
         m.insert("trial".into(), b"redacted commitments".to_vec());
     }
@@ -57,7 +58,7 @@ fn subjects(trial: bool) -> Data {
         mode: if trial { Mode::Trial } else { Mode::Ordinary },
         trial: m.get("trial").map(|b| r("trial", b)),
     };
-    m.insert("admission".into(), serde_json::to_vec(&a).unwrap());
+    m.insert("admission".into(), trame_wire::compact::to_vec(&a).unwrap());
     m
 }
 fn checked() -> Closure {
@@ -66,10 +67,10 @@ fn checked() -> Closure {
 fn objects(c: &Closure) -> Data {
     c.values().map(|(s, b)| (s.into(), b.into())).collect()
 }
-fn change(raw: &[u8], edit: impl FnOnce(&mut Json)) -> Vec<u8> {
-    let mut v: Json = serde_json::from_slice(raw).unwrap();
+fn change(raw: &[u8], edit: impl FnOnce(&mut RecordValue)) -> Vec<u8> {
+    let mut v: RecordValue = trame_wire::compact::from_slice(raw).unwrap();
     edit(&mut v);
-    serde_json::to_vec(&v).unwrap()
+    trame_wire::compact::to_vec(&v).unwrap()
 }
 
 #[test]
@@ -105,7 +106,7 @@ fn digest_correct_surplus_objects_and_unreachable_aliases_are_invalid() {
     m.objects.push((s.sha256, s.bytes));
     m.objects.sort();
     assert!(matches!(
-        Closure::check(serde_json::to_vec(&m).unwrap(), blobs, &TestSchema),
+        Closure::check(trame_wire::compact::to_vec(&m).unwrap(), blobs, &TestSchema),
         Err(Error::Invalid("surplus object"))
     ));
     let mut blobs = objects(&c);
@@ -120,22 +121,23 @@ fn digest_correct_surplus_objects_and_unreachable_aliases_are_invalid() {
 #[test]
 fn closed_ports_scope_order_and_identity() {
     let c = checked();
-    let deny = |edit: fn(&mut Json)| {
+    let deny = |edit: fn(&mut RecordValue)| {
         assert!(Closure::check(change(c.raw(), edit), objects(&c), &TestSchema).is_err())
     };
-    deny(|x| x["extra"] = json!(true));
-    deny(|x| x["run"] = json!("another"));
-    deny(|x| x["profile"] = json!("web-app"));
-    deny(|x| x["request"]["name"] = json!("policy"));
-    deny(|x| x["subject"]["bytes"] = json!(42));
-    deny(|x| x["verdict"]["sha256"] = json!("0".repeat(64)));
+    deny(|x| x["extra"] = value!(true));
+    deny(|x| x["run"] = value!("another"));
+    deny(|x| x["profile"] = value!("web-app"));
+    deny(|x| x["request"]["name"] = value!("policy"));
+    deny(|x| x["subject"]["bytes"] = value!(42));
+    deny(|x| x["verdict"]["sha256"] = value!("0".repeat(64)));
     deny(|x| x["objects"].as_array_mut().unwrap().reverse());
     deny(|x| x["objects"][1] = x["objects"][0].clone());
-    deny(|x| x["objects"][0][0] = json!("../other"));
-    deny(|x| x["objects"][0][1] = json!(2147483648_u32));
-    deny(|x| x["objects"][0][0] = json!("A".repeat(64)));
-    let mut prefix = br#"{"run":"run-42","#.to_vec();
-    prefix.extend_from_slice(&c.raw()[1..]);
+    deny(|x| x["objects"][0][0] = value!("../other"));
+    deny(|x| x["objects"][0][1] = value!(2147483648_u32));
+    deny(|x| x["objects"][0][0] = value!("A".repeat(64)));
+    let mut prefix = b"!1 (run run-42 ".to_vec();
+    assert!(c.raw().starts_with(b"!1 ("));
+    prefix.extend_from_slice(&c.raw()[4..]);
     assert!(Manifest::parse(&prefix).is_err());
     let a = c.get("admission").unwrap();
     assert!(
@@ -144,9 +146,9 @@ fn closed_ports_scope_order_and_identity() {
         }))
         .is_err()
     );
-    assert!(Admission::parse(&change(a, |v| v["mode"] = json!("trial"))).is_err());
-    assert!(Admission::parse(&change(a, |v| v["trial"] = json!(r("trial", b"score")))).is_err());
-    assert!(Admission::parse(&change(a, |v| v["mode"] = json!("example"))).is_err());
+    assert!(Admission::parse(&change(a, |v| v["mode"] = value!("trial"))).is_err());
+    assert!(Admission::parse(&change(a, |v| v["trial"] = value!(r("trial", b"score")))).is_err());
+    assert!(Admission::parse(&change(a, |v| v["mode"] = value!("example"))).is_err());
 }
 
 struct Adversarial(Artifact);
@@ -236,10 +238,10 @@ fn result_exit_codes_shape_and_numeric_boundaries() {
             _ => Value::Artifact(r("report", b"doc")),
         };
         let ok = Outcome::success(cmd, "attempt", value).unwrap();
-        let data = serde_json::to_vec(&ok).unwrap();
+        let data = trame_wire::compact::to_vec(&ok).unwrap();
         assert_eq!(Outcome::parse(cmd, &data).unwrap(), ok);
-        assert!(Outcome::parse(cmd, &change(&data, |x| x["exit"] = json!(4))).is_err());
-        assert!(Outcome::parse(cmd, &change(&data, |x| x["diagnostics"] = json!([{}]))).is_err());
+        assert!(Outcome::parse(cmd, &change(&data, |x| x["exit"] = value!(4))).is_err());
+        assert!(Outcome::parse(cmd, &change(&data, |x| x["diagnostics"] = value!([{}]))).is_err());
         assert!(
             Outcome::success(
                 cmd,
@@ -264,7 +266,7 @@ fn result_exit_codes_shape_and_numeric_boundaries() {
         };
         let out = Outcome::failure("attempt", f, vec![why]).unwrap();
         assert_eq!(out.exit(), f as u8);
-        let v = serde_json::to_vec(&out).unwrap();
+        let v = trame_wire::compact::to_vec(&out).unwrap();
         assert!(
             Outcome::parse(
                 Command::Build,
@@ -276,4 +278,31 @@ fn result_exit_codes_shape_and_numeric_boundaries() {
         );
         assert!(Outcome::failure("attempt", f, vec![]).is_err());
     }
+}
+
+#[test]
+fn package_and_cli_have_no_legacy_path_or_record_fallback() {
+    let c = checked();
+    let t = tempdir().unwrap();
+    let path = t.path().join("private");
+    c.stage_private(&path).unwrap();
+    assert!(c.raw().starts_with(b"!1 ("));
+    let file = path.join("manifest.trc");
+    assert_eq!(fs::read(&file).unwrap(), c.raw());
+    let old = path.join("manifest.json");
+    assert!(!old.exists());
+    fs::write(&old, c.raw()).unwrap();
+    assert!(Closure::from_directory(&path, &TestSchema).is_err());
+    fs::remove_file(&file).unwrap();
+    assert!(Closure::from_directory(&path, &TestSchema).is_err());
+    let old_result=br#"{"format":"trame.result/1","run":"attempt","exit":0,"value":{"result":[0,0,0],"ticks":1},"diagnostics":[]}"#;
+    assert!(Outcome::parse(Command::Run, old_result).is_err());
+    let result=b"!1 (format trame.result/1 run attempt exit 0 value (result [0 0 0] ticks 1) diagnostics [])";
+    assert!(Outcome::parse(Command::Run, result).is_ok());
+    let shallow=b"!1 (format trame.result/1 run attempt exit 0 value (result [0 0 0] ticks 1 ticks 1) diagnostics [])";
+    assert!(Outcome::parse(Command::Run, shallow).is_err());
+    let deep = format!("!1 {}0{}", "[".repeat(129), "]".repeat(129));
+    assert!(
+        matches!(Manifest::parse(deep.as_bytes()),Err(Error::Transport(d)) if d.code=="transport.depth")
+    );
 }

@@ -21,7 +21,7 @@ pub enum Error {
     #[error(transparent)]
     Transport(#[from] trame_wire::Diagnostic),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Compact(#[from] trame_wire::compact::Error),
     #[error(transparent)]
     Storage(#[from] std::io::Error),
 }
@@ -39,9 +39,9 @@ fn require(ok: bool, message: &'static str) -> Result<()> {
 /// No missing nullable members, unknown keys, duplicate members or lossy conversion.
 pub fn closed<T: DeserializeOwned + Serialize>(raw: &[u8]) -> Result<T> {
     let value = parse_attachment(raw)?;
-    let parsed: T = serde_json::from_value(value.clone())?;
+    let parsed: T = trame_wire::compact::from_value(value.clone())?;
     require(
-        serde_json::to_value(&parsed)? == value,
+        trame_wire::compact::to_value(&parsed)? == value,
         "missing or non-roundtripping mandatory field",
     )?;
     Ok(parsed)
@@ -275,7 +275,7 @@ impl Closure {
                 .map(|(s, b)| (s.clone(), b.len() as u32))
                 .collect(),
         };
-        let result = Self::check(serde_json::to_vec(&m)?, objects, schema)?;
+        let result = Self::check(trame_wire::compact::to_vec(&m)?, objects, schema)?;
         require(
             names.len() == result.by_role.len() && refs == result.by_role,
             "surplus or mismatched role",

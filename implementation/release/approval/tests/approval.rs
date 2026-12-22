@@ -83,7 +83,7 @@ fn config() -> Configuration {
     }
 }
 fn install(c: &Configuration) -> Result<Installed> {
-    let raw = serde_json::to_vec(c).unwrap();
+    let raw = trame_wire::compact::to_vec(c).unwrap();
     Installed::new(
         Domain::Development,
         &Artifact::from_bytes("authorities", &raw).unwrap(),
@@ -110,7 +110,7 @@ fn approvals(a: &Installed, s: &Subject) -> Approvals {
     }
 }
 fn raw<T: serde::Serialize>(x: &T) -> Vec<u8> {
-    serde_json::to_vec(x).unwrap()
+    trame_wire::compact::to_vec(x).unwrap()
 }
 #[test]
 fn current_exact_bindings_and_external_approvals_only() {
@@ -273,13 +273,51 @@ fn byte_identity_and_closed_shapes_precede_signature_credit() {
     let mut r = approvals(&a, &s);
     r.signatures[0].actor = "builder".into();
     assert!(a.check(Some(&s.head), &s, Some(&raw(&r)), None).is_err());
-    let mut json = serde_json::to_value(approvals(&a, &s)).unwrap();
-    json["subject"].as_object_mut().unwrap().remove("trial");
-    assert!(a.check(Some(&s.head), &s, Some(&raw(&json)), None).is_err());
-    json["subject"]["trial"] = serde_json::Value::Null;
-    json["authorized"] = serde_json::json!(true);
-    assert!(a.check(Some(&s.head), &s, Some(&raw(&json)), None).is_err());
+    let mut record = trame_wire::compact::to_value(approvals(&a, &s)).unwrap();
+    record["subject"].as_object_mut().unwrap().remove("trial");
+    assert!(
+        a.check(Some(&s.head), &s, Some(&raw(&record)), None)
+            .is_err()
+    );
+    record["subject"]["trial"] = trame_wire::compact::Value::Null;
+    record["authorized"] = trame_wire::compact::value!(true);
+    assert!(
+        a.check(Some(&s.head), &s, Some(&raw(&record)), None)
+            .is_err()
+    );
     let mut r = approvals(&a, &s);
     r.signatures[1].signature[5] ^= 1;
     assert!(a.check(Some(&s.head), &s, Some(&raw(&r)), None).is_err());
+}
+
+#[test]
+fn exact_compact_signing_messages_and_closed_authority_records() {
+    let a = install(&config()).unwrap();
+    let s = sample();
+    let original = approvals(&a, &s);
+    for (i, sig) in original.signatures.iter().enumerate() {
+        let bytes = a.message(sig.role, &s).unwrap();
+        assert!(bytes.starts_with(b"!1 ("));
+        let doc = trame_wire::parse_attachment(&bytes).unwrap();
+        assert_eq!(trame_wire::compact::to_vec(&doc).unwrap(), bytes);
+        let mut modified = bytes.clone();
+        modified.push(b' ');
+        // Even meaning-preserving changes require the installed signing message.
+        let mut bad = original.clone();
+        bad.signatures[i].signature = key(i).sign(&modified).as_ref().to_vec();
+        assert!(a.check(Some(&s.head), &s, Some(&raw(&bad)), None).is_err());
+    }
+    let raw = raw(&original);
+    assert!(raw.starts_with(b"!1 ("));
+    let mut extra = raw.clone();
+    extra.extend_from_slice(b" !1 ()");
+    let mut duplicate = br"!1 ('\u{66}ormat' trame.approvals/1 ".to_vec();
+    duplicate.extend_from_slice(&raw[4..]);
+    for bad in [
+        extra.as_slice(),
+        duplicate.as_slice(),
+        br#"{"format":"trame.approvals/1"}"#,
+    ] {
+        assert!(a.check(Some(&s.head), &s, Some(bad), None).is_err());
+    }
 }

@@ -21,7 +21,7 @@ pub enum Error {
     #[error(transparent)]
     Wire(#[from] trame_wire::Diagnostic),
     #[error(transparent)]
-    Json(#[from] serde_json::Error),
+    Compact(#[from] trame_wire::compact::Error),
 }
 pub type Result<T> = std::result::Result<T, Error>;
 fn require(ok: bool, why: &'static str) -> Result<()> {
@@ -352,7 +352,7 @@ impl Installed {
         s.validate()?;
         require(s.roles().any(|r| r == role), "unexpected approval role")?;
         let p = self.roles.get(&role).ok_or(Error::Missing("authority"))?;
-        Ok(serde_json::to_vec(&Message {
+        Ok(trame_wire::compact::to_vec(&Message {
             format: "trame.approval/1",
             domain: self.domain,
             authorities: &self.identity,
