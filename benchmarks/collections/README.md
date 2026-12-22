@@ -1,6 +1,8 @@
 # Trame and Rust collection performance
 
-[Current measurements](results/shifts/README.md) · [Raw nanoseconds](results/shifts/samples.trc) · [Source-machine comparisons](../../bootstrap/native/tests/libraries.rs) · [Measurement decision](../../progress/0005-library-measurement.md)
+[30-structure measurements](results/7945hx/README.md#ten-new-collections) · [Raw nanoseconds](results/7945hx/vola.zip) · [Source-machine comparisons](../../bootstrap/native/tests/libraries.rs) · [Measurement decision](../../progress/0005-library-measurement.md)
+
+The combined suite covers 512 workload, size and Rust control combinations. Four recorded builds ran on a Ryzen 9 7945HX. Rust led all 238 comparisons selected for algorithm or storage similarity across the ten new structures. Trame led both extra naive bit-scan cases on every run. The [shift measurements](results/shifts/README.md) and [raw shift samples](results/shifts/samples.trc) retain an earlier comparison.
 
 The [20-structure run](results/avl/README.md) compares 58 workloads by size and Rust counterpart, with 1,160 alternating pairs. Rust had the lower median paired time in every row. Each new collection needs real paired workloads before the inventory test will pass. The [first run](results/initial/README.md) compared 16 named structures and interfaces at two sizes. Three structures have two Rust baselines each. Rust had the lower median paired time in all 38 rows. A slow result is retained in exactly the same way as a fast one.
 

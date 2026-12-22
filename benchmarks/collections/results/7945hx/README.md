@@ -201,3 +201,33 @@ The table covers the affected maps, the stack regression from round 1 and the de
 | `terminal199.trc` | [`ed48ac462d`](https://github.com/Ryd-rb/Trame/commit/ed48ac462dd8f479191ca557ae7bbc1480161d31) | 09:41:42–09:41:58 | `8cc446e06a3304a2bd327a3808099388056ffbdfcbb45c261162034512ff8eff` | `05465e35660b953629064b3a4bc0f1b5f2a94f06af306d6b7501eed1737d6343` |
 | `clock.trc` | [`9a3c027894`](https://github.com/Ryd-rb/Trame/commit/9a3c027894ae3d80590b09809e30525e6d4c1323) | 09:43:07–09:43:22 | `ffd806c19f886312cb31cb7111d0d6794de172f50074a61ec78dd240c0f2d121` | `9393358a5a7daa1fc42cb42f940fd28cb33b5fc9402a89e62428c68cc2060fed` |
 | `clock199.trc` | [`9a3c027894`](https://github.com/Ryd-rb/Trame/commit/9a3c027894ae3d80590b09809e30525e6d4c1323) | 09:50:48–09:51:04 | `7518613d58098b21af3304d8a38c776873fdf8732376a1067e91e8712f8e6500` | `671846eecad545ac2a5ece2181dcc733188565bc2b77a705a18ecdf2514879c4` |
+
+## Ten new collections
+
+[Four raw records](vola.zip) (SHA-256 `3403f23b2f83b821be278ef9e3a2e5092961709f711ac111a4415a974221f0d7`) contain all 512 rows per executable, including 454 new rows. Each row has three warmups and 20 alternating pairs. Each process calibrated a common repeat count for its two sides. A lower ratio favors Trame. The table gives the median of the row medians within each Rust comparison family. Both toolchains compiled both sides, with overflow checks enabled. All four processes ran on the same Ryzen 9 7945HX.
+
+The first two columns of results use the standalone integration revision. The last two include the compiler's declaration index. The locally built executables used Rust 1.98.1. The executables built on the measurement host used Rust 1.99.1. All four reproduced the two-round output and tick fingerprint `1982a9b0bbd81d73aba07f9a733057a424e20e09b5590d1b9ccad534fb0547e9`. The worker submissions reported one Windows CPU model in common. Their development environments should not be counted as ten independent hardware targets.
+
+| Structure | Closest Rust control | All rows | Selected rows | Standalone 1.98 | Standalone 1.99 | Linked 1.98 | Linked 1.99 |
+| --- | --- | ---: | ---: | ---: | ---: | ---: | ---: |
+| [`robin_map`](../../../../stdlib/robin_map/) | Robin Hood table | 120 | 60 | 9.39× | 9.35× | 9.39× | 9.20× |
+| [`bplus`](../../../../stdlib/bplus/) | Fixed B+ pages | 24 | 12 | 7.77× | 7.59× | 7.75× | 7.54× |
+| [`red_black`](../../../../stdlib/red_black/) | Dense red-black arena | 16 | 8 | 10.78× | 10.14× | 10.24× | 10.27× |
+| [`indexed_heap`](../../../../stdlib/indexed_heap/) | Indexed d-ary heap | 64 | 40 | 4.76× | 4.68× | 4.84× | 4.61× |
+| [`patricia`](../../../../stdlib/patricia/) | Binary trie | 60 | 30 | 4.14× | 4.21× | 4.08× | 4.27× |
+| [`rollback_dsu`](../../../../stdlib/rollback_dsu/) | Union by size with log | 12 | 10 | 5.70× | 5.98× | 5.83× | 5.87× |
+| [`adjacency`](../../../../stdlib/adjacency/) | Adjacency pool | 38 | 14 | 6.99× | 6.64× | 6.83× | 6.90× |
+| [`rank_select`](../../../../stdlib/rank_select/) | Packed bits | 34 | 30 | 7.05× | 7.11× | 6.99× | 7.10× |
+| [`interval_tree`](../../../../stdlib/interval_tree/) | AVL interval arena | 50 | 18 | 10.50× | 9.56× | 10.22× | 9.44× |
+| [`monotone_queue`](../../../../stdlib/monotone_queue/) | Ring buffer | 36 | 16 | 6.91× | 6.97× | 6.96× | 6.96× |
+
+Rust had the lower paired median in all 238 selected rows in every process. These controls match the structures or their underlying algorithms as closely as the harness allows. Source-level representations, primitives and implementation details still differ. The raw records also include standard-library and simpler controls. Rank/select beat the additional naive bit scan for 511 and 8,191 bits in every pair of all four runs. One standalone 1.98.1 interval-tree row beat a simple BTreeMap cluster scan at size 512 (0.905×, 17/20). That result did not repeat. These are elapsed times on one processor. They establish no energy, peak memory or other target claims.
+
+All records passed the original executable's strict replay on both machines. A separate local test repeated the union of the recorded schedules (803 combinations of structure, control, size and repeat count). It checked workload identity, operation counts, Trame/Rust result digests and exact Trame ticks. In 19 churn cases with differing calibration lengths, ticks per round varied. The arena is initialized once and removal and reinsertion can change later work. Compare totals at identical repeat counts. The raw files retain every sample.
+
+| File | Source | UTC on 2026-12-22 | Executable SHA-256 | Record SHA-256 |
+| --- | --- | --- | --- | --- |
+| `vola.trc` | [`15423d8d26`](https://github.com/Ryd-rb/Trame/commit/15423d8d267604c3874ff665abfbedfe48d45102) | 10:05:44–10:09:04 | `bac904d8e9ebe10fee02a928c2764f5986283f5d9511db551ef57c63f3d243b9` | `1abea4c0fa713337452e2d921c72e91e50c18412a8d5390306c39022d0767581` |
+| `vola199.trc` | [`15423d8d26`](https://github.com/Ryd-rb/Trame/commit/15423d8d267604c3874ff665abfbedfe48d45102) | 10:01:08–10:04:34 | `815a98c18c33dc5f2673f44be383cd002e8262dc50a363d2483400edcaec0625` | `eb326852ac23f89e5881e5466a028219f21b4e512f8db4a58c8f7d68edd652c3` |
+| `linked.trc` | [`16eeccca29`](https://github.com/Ryd-rb/Trame/commit/16eeccca297fe8ce93742bc2bc1562dfbc1abb06) | 10:23:58–10:27:22 | `3be87d902cbf1b77ddc2665f1572f4473c3d1d38dc06d7faf95a9501dccd9976` | `a704e3f76e19be248f6638688083c943a373421a472c476ebc5581a8c9d5f2fc` |
+| `linked199.trc` | [`16eeccca29`](https://github.com/Ryd-rb/Trame/commit/16eeccca297fe8ce93742bc2bc1562dfbc1abb06) | 10:19:10–10:22:36 | `7bb13db5959b9c2e9890d6fdb08601422ef42571a5a70002092ca9d9a65a6a78` | `2cb8c3832ea6fa9220595671423c4192b677075e33687ab92c18c4006a11f5d0` |
