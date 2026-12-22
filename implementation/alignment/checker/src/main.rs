@@ -93,26 +93,29 @@ fn check(raw: &[Vec<u8>; 2]) -> Result<(), Failure> {
     core::compare_contracts(&author, &critic)?;
     Ok(())
 }
-fn output(result: Result<(), Failure>, digests: Option<[String; 2]>) -> (serde_json::Value, i32) {
+fn output(
+    result: Result<(), Failure>,
+    digests: Option<[String; 2]>,
+) -> (trame_checker_data::Value, i32) {
     let (author, critic) = match digests {
         Some([a, c]) => (Some(a), Some(c)),
         None => (None, None),
     };
     match result {
         Ok(()) => (
-            serde_json::json!({"format":"trame.pair/1","status":"agreement","author":author,"critic":critic,"checked":65536u32,"code":"alignment.equal","detail":"All 65536 inputs and contract constraints agree.","input":null}),
+            trame_checker_data::value!({"format":"trame.pair/1","status":"agreement","author":author,"critic":critic,"checked":65536u32,"code":"alignment.equal","detail":"All 65536 inputs and contract constraints agree.","input":null}),
             0,
         ),
         Err(f) => {
             let status = if f.exit == 4 { "reject" } else { "unresolved" };
             (
-                serde_json::json!({"format":"trame.pair/1","status":status,"author":author,"critic":critic,"checked":0u32,"code":f.code,"detail":f.detail,"input":f.input}),
+                trame_checker_data::value!({"format":"trame.pair/1","status":status,"author":author,"critic":critic,"checked":0u32,"code":f.code,"detail":f.detail,"input":f.input}),
                 f.exit,
             )
         }
     }
 }
-fn run(args: &[std::ffi::OsString], r: &mut impl Read) -> (serde_json::Value, i32) {
+fn run(args: &[std::ffi::OsString], r: &mut impl Read) -> (trame_checker_data::Value, i32) {
     if args.len() != 1 || args[0] != "--stdin" {
         return output(
             Err(Failure::reject(
@@ -135,7 +138,7 @@ fn run(args: &[std::ffi::OsString], r: &mut impl Read) -> (serde_json::Value, i3
 fn main() {
     let args = std::env::args_os().skip(1).collect::<Vec<_>>();
     let (value, exit) = run(&args, &mut io::stdin().lock());
-    let bytes = match serde_json::to_vec(&value) {
+    let bytes = match trame_checker_data::to_vec(&value) {
         Ok(b) => b,
         Err(_) => std::process::exit(6),
     };

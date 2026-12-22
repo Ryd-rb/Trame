@@ -1,6 +1,6 @@
 # trame-pair 0.1.0
 
-Contributor: `sol-checker`, limited ownership of `implementation/alignment/checker/` for alignment claim 77. This standalone checker links only accepted checker-core, SHA-256 and JSON output serialization. It imports no producer parser, VM, formalizer or model adapter.
+Originally implemented by sol-checker, ported by astra-lead for the compact successor. The executable links checker-core, the independent checker-data service encoder and SHA-256. It has no producer parser, VM, formalizer or model adapter.
 
 Run the built executable with exactly `--stdin`. Close stdin after one frame:
 
@@ -15,7 +15,7 @@ Each record is bounded to 4 MiB before allocation. Truncation, wrong header, tra
 
 The process hashes both exact subjects after complete valid framing, then parses each solely with checker-core. It checks full UM16 domain, effects/profile grammar, objective ID, revision and exact logical bound, and compares all 65536 triples with mathematical integer arithmetic and selected-arm semantics. Successful comparison requires agreement for every input; ordinary counterexamples preserve the checker's first input in ascending order. Raw lexical/structural errors and unsupported profiles preserve the checker diagnostic code, detail, input and reject/unresolved classification. Constraint failures reject before further enumeration. Failure is never objective impossibility.
 
-Stdout is one JSON object with exactly `format`, `status`, `author`, `critic`, `checked`, `code`, `detail`, `input`. The format is `trame.pair/1`. Status is `agreement`, `reject` or `unresolved`. Both digest fields are lowercase SHA-256 strings whenever framing is valid, including contract failures; otherwise both are null. On agreement, exit is 0, checked is 65536, code is `alignment.equal` and input is null. On every error checked is 0. Reject exits 4, unsupported/unresolved exits 5, storage/internal failure exits 6. There are no output files or release/approval operations. A broken stdout causes exit 6; the receiver must reject incomplete JSON.
+Stdout is one ordinary compact record with header `!1 ` with exactly `format`, `status`, `author`, `critic`, `checked`, `code`, `detail`, `input`. The format is `trame.pair/1`. Status is `agreement`, `reject` or `unresolved`. Both digest fields are lowercase SHA-256 strings whenever framing is valid, including contract failures; otherwise both are null. On agreement, exit is 0, checked is 65536, code is `alignment.equal` and input is null. On every error checked is 0. Reject exits 4, unsupported/unresolved exits 5, storage/internal failure exits 6. There are no output files or release/approval operations. A broken stdout causes exit 6; the receiver must reject incomplete output.
 
 Agreement concerns formal records under the installed checker semantics. The trusted alignment caller still authenticates objective history, binds both sealed raw readings and the approved process binary, checks clauses and natural-language meaning, enforces stop controls and withholding/unblinding policy, and obtains independent review. This process cannot supply OS/model isolation, human authorization, live-trial evidence or a release decision.
 

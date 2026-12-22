@@ -12,6 +12,7 @@ pub use seal::{Authority, Decision, Isolation, Report, RoleReview, retain_transc
 use serde::{Deserialize, Serialize, de::DeserializeOwned};
 use trame_intake::{Conflict, Disposition, Frozen, Stop};
 use trame_platform::{Role, Run, Snapshot, Workspace};
+pub use trame_profile::UM16 as UM16_SEMANTICS;
 use trame_wire::{Artifact, Kind, ParsedRecord, Record, Review, Status, parse_record};
 
 pub type Result<T> = std::result::Result<T, Issue>;
@@ -75,6 +76,8 @@ impl From<trame_intake::Error> for Issue {
         match e {
             E::Weakening(s) => Self::stopped("intent.weakening", s),
             E::Store(e) => e.into(),
+            E::Wire(e) => e.into(),
+            E::Compact(e) => e.into(),
             E::Stopped => Self::stopped("intent.stopped", e.to_string()),
             _ => Self::reject("intent.invalid", e.to_string()),
         }
@@ -97,15 +100,19 @@ impl From<trame_jobs::Error> for Issue {
         Self::open("alignment.proposal", e.to_string())
     }
 }
-impl From<serde_json::Error> for Issue {
-    fn from(e: serde_json::Error) -> Self {
-        Self::reject("alignment.json", e.to_string())
+impl From<trame_wire::compact::Error> for Issue {
+    fn from(e: trame_wire::compact::Error) -> Self {
+        if matches!(e.code, "transport.depth" | "transport.size") {
+            Self::open(e.code, e.detail)
+        } else {
+            Self::reject(e.code, e.detail)
+        }
     }
 }
 fn closed<T: DeserializeOwned + Serialize>(raw: &[u8]) -> Result<T> {
     let value = trame_wire::parse_attachment(raw)?;
-    let parsed: T = serde_json::from_value(value.clone())?;
-    if serde_json::to_value(&parsed)? != value {
+    let parsed: T = trame_wire::compact::from_value(value.clone())?;
+    if trame_wire::compact::to_value(&parsed)? != value {
         return Err(Issue::reject(
             "alignment.shape",
             "Record shape or missing nullable member.",

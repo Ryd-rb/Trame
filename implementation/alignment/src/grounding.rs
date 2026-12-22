@@ -195,7 +195,10 @@ pub(super) fn review(
     };
     let objective = parse_record(Kind::Objective, frozen.raw())?;
     review.bind_subjects(&objective, author, critic)?;
-    Ok(parse_record(Kind::Review, &serde_json::to_vec(&review)?)?)
+    Ok(parse_record(
+        Kind::Review,
+        &trame_wire::compact::to_vec(&review)?,
+    )?)
 }
 
 #[cfg(test)]

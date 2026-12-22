@@ -1,7 +1,6 @@
 //! Development fixtures only. There are no signing keys or fixture signers in
 //! the production alignment service. All instances use fresh temporary vaults.
 use ring::signature::{Ed25519KeyPair, KeyPair};
-use serde_json::{Value, json};
 use std::path::{Path, PathBuf};
 use std::sync::OnceLock;
 use tempfile::TempDir;
@@ -12,11 +11,12 @@ use trame_jobs::{
 };
 use trame_platform::{Broker, Mode, Role, Run};
 use trame_process::Installed;
+use trame_wire::compact::{Value, value};
 use trame_wire::{Artifact, Contract};
 
 pub const TEXT: &str = "For every u16 k, return (k, 0, k) within 16 logical ticks.";
 pub const POLICY: &[u8] = b"development-only policy with no publishing credentials";
-pub const SEMANTICS: &[u8] = include_bytes!("../../../../design/spec/02-um16.md");
+pub const SEMANTICS: &[u8] = trame_alignment::UM16_SEMANTICS;
 
 pub fn installed() -> Installed {
     static FILE: OnceLock<(PathBuf, String)> = OnceLock::new();
@@ -120,8 +120,8 @@ impl Fixture {
         for (name, data) in [
             ("policy", POLICY),
             ("semantics", SEMANTICS),
-            ("constraints", b"[]"),
-            ("regressions", b"[]"),
+            ("constraints", b"!1 []"),
+            ("regressions", b"!1 []"),
         ] {
             put(&run, name, data);
         }
@@ -203,9 +203,9 @@ impl Fixture {
                 memory_mi_b: 128,
             },
         };
-        let job = parse_job(&frame(&serde_json::to_vec(&job).unwrap()).unwrap()).unwrap();
+        let job = parse_job(&frame(&trame_wire::compact::to_vec(&job).unwrap()).unwrap()).unwrap();
         let context = SealedContext::new(job.record(), snapshot, &[]).unwrap();
-        let raw = serde_json::to_vec(&answer).unwrap();
+        let raw = trame_wire::compact::to_vec(&answer).unwrap();
         let (mut prompt, proposal) = if role == Actor::Author {
             (
                 trame_author::prompt(job.record(), &context, &self.report.author_model).unwrap(),
@@ -231,13 +231,13 @@ impl Fixture {
             .unwrap();
     }
     pub fn answer(&self, role: Actor, outputs: Value, ticks: u8) -> Value {
-        let c: Contract = serde_json::from_value(
-            json!({"format":"um.contract/1","profile":"UM16","objective":self.frozen.current().id,
+        let c: Contract = trame_wire::compact::from_value(
+            value!({"format":"um.contract/1","profile":"UM16","objective":self.frozen.current().id,
             "revision":1,"input":"u16","outputs":outputs,"maxTicks":ticks,"effects":[]}),
         )
         .unwrap();
         let claims = if role == Actor::Author {
-            json!([
+            value!([
                 "domain",
                 "outputs.0",
                 "outputs.1",
@@ -246,25 +246,25 @@ impl Fixture {
                 "effects"
             ])
         } else {
-            json!(["/input", "/outputs", "/effects", "/maxTicks"])
+            value!(["/input", "/outputs", "/effects", "/maxTicks"])
         };
-        let maps = json!([{"objective":self.frozen.reference(),"clauses":[{"start":0,"end":self.frozen.current().text.len(),"claims":claims}]}]);
+        let maps = value!([{"objective":self.frozen.reference(),"clauses":[{"start":0,"end":self.frozen.current().text.len(),"claims":claims}]}]);
         if role == Actor::Author {
-            json!({"format":"trame.author-completion/1","state":"proposed","contract":c,"clauses":maps,
+            value!({"format":"trame.author-completion/1","state":"proposed","contract":c,"clauses":maps,
                   "diagnostics":[],"conflict":null,"ambiguity":null})
         } else {
             let terms = c.terms().unwrap();
             let tests=trame_critic::challenge_inputs(&c).unwrap().into_iter().map(|k|{
-                let witness=json!({"k":k,"outputs":terms.evaluate(k).unwrap(),"maxTicks":ticks});
-                json!({"actor":"critic","claim":"/outputs","method":"expectation","witness":witness.to_string(),"finding":"Checked ordered total result."})
+                let witness=value!({"k":k,"outputs":terms.evaluate(k).unwrap(),"maxTicks":ticks});
+                value!({"actor":"critic","claim":"/outputs","method":"expectation","witness":trame_wire::compact::to_string(&witness).unwrap(),"finding":"Checked ordered total result."})
             }).collect::<Vec<_>>();
-            json!({"format":"trame.critic-response/1","state":"proposed","contract":c,"clauses":maps,"challenges":tests,"diagnostics":[]})
+            value!({"format":"trame.critic-response/1","state":"proposed","contract":c,"clauses":maps,"challenges":tests,"diagnostics":[]})
         }
     }
     pub fn ordinary(&self) {
         self.responses(
-            self.answer(Actor::Author, json!(["k", 0, "k"]), 16),
-            self.answer(Actor::Critic, json!([["add", "k", 0], 0, "k"]), 16),
+            self.answer(Actor::Author, value!(["k", 0, "k"]), 16),
+            self.answer(Actor::Critic, value!([["add", "k", 0], 0, "k"]), 16),
         );
     }
 }

@@ -205,7 +205,10 @@ impl Authority {
         semantics: Artifact,
         checker: Installed,
     ) -> Result<Self> {
-        if !valid_id(service) || policy.name != "policy" || semantics.name != "semantics" {
+        if !valid_id(service)
+            || policy.name != "policy"
+            || semantics != Artifact::from_bytes("semantics", UM16_SEMANTICS)?
+        {
             return Err(Issue::reject(
                 "alignment.authority",
                 "Invalid installed authority.",
@@ -220,14 +223,28 @@ impl Authority {
         })
     }
 
-    fn statement(
+    /// Validate the installed grants before a model call. Only this snapshot's
+    /// author or critic inputs can be copied into the supervised job.
+    pub fn translator(
         &self,
         run: &Run,
         frozen: &Frozen,
-        report: &Report,
-        snap: &Snapshot,
-    ) -> Result<Vec<u8>> {
-        verify_run(run, frozen)?;
+        role: Role,
+        record_fields: &[&str],
+    ) -> Result<Workspace> {
+        if !matches!(role, Role::Author | Role::Critic) {
+            return Err(Issue::reject(
+                "alignment.role",
+                "Expected a formalizer role.",
+            ));
+        }
+        screen(run, frozen, record_fields)?;
+        let grant = frozen.translator(role)?;
+        self.check_grants(run, &grant.snapshot()?)?;
+        Ok(grant)
+    }
+
+    fn check_grants(&self, run: &Run, snap: &Snapshot) -> Result<()> {
         if binding(run, "policy")? != self.policy || binding(run, "semantics")? != self.semantics {
             return Err(Issue::reject(
                 "alignment.policy",
@@ -235,9 +252,8 @@ impl Authority {
             ));
         }
         self.semantics.verify(snap.get("semantics")?)?;
-        // Check the coordinator's own sealed bindings. A capability from a
-        // different vault with the same run label cannot supply a missing
-        // draft, overwrite a slot there or conceal a different reply.
+        // A capability from a different vault with the same run label cannot
+        // supply a missing subject, change a producer or conceal a different reply.
         for r in snap.references() {
             if run.binding(&r.name)? != *r
                 || run.producer(r)? != snap.producer(&r.name)?
@@ -249,6 +265,18 @@ impl Authority {
                 ));
             }
         }
+        Ok(())
+    }
+
+    fn statement(
+        &self,
+        run: &Run,
+        frozen: &Frozen,
+        report: &Report,
+        snap: &Snapshot,
+    ) -> Result<Vec<u8>> {
+        verify_run(run, frozen)?;
+        self.check_grants(run, snap)?;
         let inputs = snap
             .references()
             .map(|r| Artifact {
@@ -262,7 +290,7 @@ impl Authority {
             .chain(names(Actor::Critic)?)
             .map(|s| binding(run, s))
             .collect::<Result<_>>()?;
-        Ok(serde_json::to_vec(&Statement {
+        Ok(trame_wire::compact::to_vec(&Statement {
             format: "trame.meaning-attestation/1",
             service: &self.service,
             run: run.id(),
@@ -513,7 +541,7 @@ impl Authority {
         frozen.check_evolution(prior, &contract)?;
         let comparison = Comparison::check(&self.checker, raw_a, raw_b)?;
         let review = grounding::review(frozen, snap, &contract, &independent, &self.service)?;
-        let bundle = serde_json::to_vec(&serde_json::json!({
+        let bundle = trame_wire::compact::to_vec(&trame_wire::compact::value!({
             "format":"trame.alignment/1","statement":trame_wire::parse_attachment(message)?,
             "signature":signature,"comparison":comparison,"contract":contract.artifact("contract")?,
             "review":review.artifact("review")?

@@ -1,11 +1,11 @@
-use serde_json::{Value, json};
 use sha2::{Digest, Sha256};
 use std::{
     io::Write,
     process::{Command, Stdio},
 };
+use trame_checker_data::{Value, value};
 fn contract(outputs: Value, ticks: u8) -> Vec<u8> {
-    serde_json::to_vec(&json!({"format":"um.contract/1","profile":"UM16","objective":"pair-public-control","revision":1,"input":"u16","outputs":outputs,"maxTicks":ticks,"effects":[]})).unwrap()
+    trame_checker_data::to_vec(&value!({"format":"um.contract/1","profile":"UM16","objective":"pair-public-control","revision":1,"input":"u16","outputs":outputs,"maxTicks":ticks,"effects":[]})).unwrap()
 }
 fn frame(a: &[u8], c: &[u8]) -> Vec<u8> {
     let mut b = b"TRPAIR1\0".to_vec();
@@ -27,7 +27,8 @@ fn invoke(bytes: &[u8], args: &[&str]) -> (Value, i32) {
     input.write_all(bytes).unwrap();
     drop(input);
     let output = child.wait_with_output().unwrap();
-    let v: Value = serde_json::from_slice(&output.stdout).unwrap();
+    let v: Value = trame_checker_data::from_slice(&output.stdout).unwrap();
+    assert_eq!(trame_checker_data::to_vec(&v).unwrap(), output.stdout);
     let keys = v
         .as_object()
         .unwrap()
@@ -49,8 +50,8 @@ fn bound(v: &Value, a: &[u8], c: &[u8]) {
 }
 #[test]
 fn full_domain_agreement_preserves_exact_subject_digests() {
-    let a = contract(json!(["k", 0, 1]), 16);
-    let mut c = contract(json!([["add", "k", 0], 0, 1]), 16);
+    let a = contract(value!(["k", 0, 1]), 16);
+    let mut c = contract(value!([["add", "k", 0], 0, 1]), 16);
     c.extend(b" \n");
     let (v, exit) = invoke(&frame(&a, &c), &["--stdin"]);
     assert_eq!(exit, 0);
@@ -63,8 +64,8 @@ fn full_domain_agreement_preserves_exact_subject_digests() {
 }
 #[test]
 fn result_disagreement_reports_earliest_input_and_raw_digests() {
-    let a = contract(json!([["if", ["le", "k", 2048], 1, 0], 0, 0]), 16);
-    let c = contract(json!([["if", ["lt", "k", 2048], 1, 0], 0, 0]), 16);
+    let a = contract(value!([["if", ["le", "k", 2048], 1, 0], 0, 0]), 16);
+    let c = contract(value!([["if", ["lt", "k", 2048], 1, 0], 0, 0]), 16);
     let (v, exit) = invoke(&frame(&a, &c), &["--stdin"]);
     assert_eq!(exit, 4);
     assert_eq!(v["status"], "reject");
@@ -75,15 +76,15 @@ fn result_disagreement_reports_earliest_input_and_raw_digests() {
 }
 #[test]
 fn exact_bounds_and_other_constraints_reject() {
-    let a = contract(json!([0, 0, 0]), 16);
+    let a = contract(value!([0, 0, 0]), 16);
     for key in ["maxTicks", "objective", "revision"] {
-        let mut c: Value = serde_json::from_slice(&a).unwrap();
+        let mut c: Value = trame_checker_data::from_slice(&a).unwrap();
         c[key] = match key {
-            "maxTicks" => json!(17),
-            "objective" => json!("other"),
-            _ => json!(2),
+            "maxTicks" => value!(17),
+            "objective" => value!("other"),
+            _ => value!(2),
         };
-        let c = serde_json::to_vec(&c).unwrap();
+        let c = trame_checker_data::to_vec(&c).unwrap();
         let (v, exit) = invoke(&frame(&a, &c), &["--stdin"]);
         assert_eq!(exit, 4);
         assert_eq!(v["code"], "alignment.constraints");
@@ -93,24 +94,24 @@ fn exact_bounds_and_other_constraints_reject() {
 }
 #[test]
 fn invalid_and_unsupported_contract_diagnostics_are_preserved() {
-    let a = contract(json!([0, 0, 0]), 16);
+    let a = contract(value!([0, 0, 0]), 16);
     for c in [
-        b"{broken".to_vec(),
-        contract(json!([["add", "k", 1], 0, 0]), 16),
-        contract(json!([["sub", 0, "k"], 0, 0]), 16),
+        b"!1 (broken".to_vec(),
+        contract(value!([["add", "k", 1], 0, 0]), 16),
+        contract(value!([["sub", 0, "k"], 0, 0]), 16),
     ] {
         let (v, exit) = invoke(&frame(&a, &c), &["--stdin"]);
         assert_eq!(exit, 4);
         assert_eq!(v["checked"], 0);
         bound(&v, &a, &c);
         assert!(!v["detail"].as_str().unwrap().is_empty());
-        if c.starts_with(b"{") && c != b"{broken" {
+        if c != b"!1 (broken" {
             assert!(v["input"].as_u64().is_some())
         }
     }
-    let mut c: Value = serde_json::from_slice(&a).unwrap();
-    c["profile"] = json!("UM17");
-    let c = serde_json::to_vec(&c).unwrap();
+    let mut c: Value = trame_checker_data::from_slice(&a).unwrap();
+    c["profile"] = value!("UM17");
+    let c = trame_checker_data::to_vec(&c).unwrap();
     let (v, exit) = invoke(&frame(&a, &c), &["--stdin"]);
     assert_eq!(exit, 5);
     assert_eq!(v["code"], "contract.profile");
@@ -119,7 +120,7 @@ fn invalid_and_unsupported_contract_diagnostics_are_preserved() {
 }
 #[test]
 fn malformed_frames_reject_without_claimed_identities() {
-    let a = contract(json!([0, 0, 0]), 16);
+    let a = contract(value!([0, 0, 0]), 16);
     let good = frame(&a, &a);
     for n in [0, 7, 8, 11, good.len() - 1] {
         let (v, exit) = invoke(&good[..n], &["--stdin"]);
@@ -144,8 +145,8 @@ fn malformed_frames_reject_without_claimed_identities() {
 
 #[test]
 fn final_input_disagreement_is_not_sampling() {
-    let a = contract(json!([0, 0, 0]), 16);
-    let c = contract(json!([["if", ["eq", "k", 65535], 1, 0], 0, 0]), 16);
+    let a = contract(value!([0, 0, 0]), 16);
+    let c = contract(value!([["if", ["eq", "k", 65535], 1, 0], 0, 0]), 16);
     let (v, exit) = invoke(&frame(&a, &c), &["--stdin"]);
     assert_eq!(exit, 4);
     assert_eq!(v["code"], "alignment.result");
@@ -155,20 +156,38 @@ fn final_input_disagreement_is_not_sampling() {
 }
 #[test]
 fn strict_contract_lexical_and_object_rules_cross_process() {
-    let a = contract(json!([0, 0, 0]), 16);
+    let a = contract(value!([0, 0, 0]), 16);
     let duplicate = String::from_utf8(a.clone())
         .unwrap()
-        .replacen('{', r#"{"\u0066ormat":"um.contract/1","#, 1)
+        .replacen('(', r"('\u{66}ormat' um.contract/1 ", 1)
         .into_bytes();
     for c in [
         Vec::new(),
-        b"[]".to_vec(),
+        b"!1 []".to_vec(),
+        br#"{"format":"um.contract/1","profile":"UM16","objective":"pair-public-control","revision":1,"input":"u16","outputs":[0,0,0],"maxTicks":16,"effects":[]}"#.to_vec(),
         duplicate,
-        b"\xef\xbb\xbf{}".to_vec(),
+        b"\xef\xbb\xbf!1 ()".to_vec(),
     ] {
         let (v, exit) = invoke(&frame(&a, &c), &["--stdin"]);
         assert_eq!(exit, 4);
         assert_eq!(v["checked"], 0);
         bound(&v, &a, &c);
+    }
+}
+
+#[test]
+fn compact_resource_limit_is_unresolved_for_either_subject() {
+    let a = contract(value!([0, 0, 0]), 16);
+    let deep = format!("!1 {}0{}", "[".repeat(129), "]".repeat(129));
+    for (x, y) in [
+        (deep.as_bytes(), a.as_slice()),
+        (a.as_slice(), deep.as_bytes()),
+    ] {
+        let (v, exit) = invoke(&frame(x, y), &["--stdin"]);
+        assert_eq!(exit, 5);
+        assert_eq!(v["status"], "unresolved");
+        assert_eq!(v["code"], "transport.depth");
+        assert_eq!(v["checked"], 0);
+        bound(&v, x, y);
     }
 }

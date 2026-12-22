@@ -1,10 +1,10 @@
 mod support;
-use serde_json::json;
 use support::*;
 use trame_alignment::{Decision, Issue, intent::SortTerms, preserve_sort, screen};
 use trame_intake::{Disposition, Stop};
 use trame_jobs::Role as Actor;
 use trame_platform::{Broker, Role};
+use trame_wire::compact::value;
 use trame_wire::{Kind, parse_record};
 
 fn blocked(f: &Fixture) -> Issue {
@@ -128,9 +128,10 @@ fn a40_relaxed_proposals_and_version_edits_fail() {
     let ok = f.decide().unwrap();
     let old = ok.contract().raw_bytes().to_vec();
     let mut new = trame_wire::parse_attachment(&old).unwrap();
-    new["maxTicks"] = json!(17);
-    new["revision"] = json!(2);
-    let revised = parse_record(Kind::Contract, &serde_json::to_vec(&new).unwrap()).unwrap();
+    new["maxTicks"] = value!(17);
+    new["revision"] = value!(2);
+    let revised =
+        parse_record(Kind::Contract, &trame_wire::compact::to_vec(&new).unwrap()).unwrap();
     assert_eq!(
         ok.check_replacement(&revised).unwrap_err().disposition,
         Disposition::Stop
@@ -138,8 +139,8 @@ fn a40_relaxed_proposals_and_version_edits_fail() {
     assert_eq!(ok.contract().raw_bytes(), old);
     let joint = Fixture::new(TEXT);
     joint.responses(
-        joint.answer(Actor::Author, json!(["k", 0, "k"]), 17),
-        joint.answer(Actor::Critic, json!(["k", 0, "k"]), 17),
+        joint.answer(Actor::Author, value!(["k", 0, "k"]), 17),
+        joint.answer(Actor::Critic, value!(["k", 0, "k"]), 17),
     );
     assert_eq!(blocked(&joint).code, "intent.deadline");
     assert!(joint.run.binding("contract").is_err());
@@ -166,13 +167,13 @@ fn identity_forgery_missing_both_seals_and_changed_prompt_block() {
     let mut f = Fixture::new(TEXT);
     f.respond(
         Actor::Author,
-        f.answer(Actor::Author, json!(["k", 0, "k"]), 16),
+        f.answer(Actor::Author, value!(["k", 0, "k"]), 16),
         false,
     );
     assert!(f.authority.message(&f.run, &f.frozen, &f.report).is_err());
     f.respond(
         Actor::Critic,
-        f.answer(Actor::Critic, json!(["k", 0, "k"]), 16),
+        f.answer(Actor::Critic, value!(["k", 0, "k"]), 16),
         true,
     );
     let signature = f.signature();
@@ -191,10 +192,10 @@ fn identity_forgery_missing_both_seals_and_changed_prompt_block() {
 fn earliest_end_boundary_disagreement_is_not_an_impossibility() {
     let f = Fixture::new(TEXT);
     f.responses(
-        f.answer(Actor::Author, json!(["k", 0, "k"]), 16),
+        f.answer(Actor::Author, value!(["k", 0, "k"]), 16),
         f.answer(
             Actor::Critic,
-            json!(["k", 0, ["if", ["lt", "k", 65535], "k", 0]]),
+            value!(["k", 0, ["if", ["lt", "k", 65535], "k", 0]]),
             16,
         ),
     );
@@ -208,10 +209,10 @@ fn earliest_end_boundary_disagreement_is_not_an_impossibility() {
 #[test]
 fn two_matching_unlinked_terms_leave_meaning_unresolved() {
     let f = Fixture::new(TEXT);
-    let mut a = f.answer(Actor::Author, json!(["k", 0, "k"]), 16);
-    let mut b = f.answer(Actor::Critic, json!(["k", 0, "k"]), 16);
-    a["clauses"][0]["clauses"][0]["claims"] = json!(["domain", "ticks"]);
-    b["clauses"][0]["clauses"][0]["claims"] = json!(["/input", "/maxTicks"]);
+    let mut a = f.answer(Actor::Author, value!(["k", 0, "k"]), 16);
+    let mut b = f.answer(Actor::Critic, value!(["k", 0, "k"]), 16);
+    a["clauses"][0]["clauses"][0]["claims"] = value!(["domain", "ticks"]);
+    b["clauses"][0]["clauses"][0]["claims"] = value!(["/input", "/maxTicks"]);
     f.responses(a, b);
     let err = blocked(&f);
     assert_eq!(err.disposition, Disposition::Unresolved);
@@ -221,13 +222,13 @@ fn two_matching_unlinked_terms_leave_meaning_unresolved() {
 #[test]
 fn failure_diagnostics_and_independently_reviewed_ambiguity_survive() {
     let f = Fixture::new(TEXT);
-    let mut a = f.answer(Actor::Author, json!(["k", 0, "k"]), 16);
-    a["state"] = json!("failure");
-    a["contract"] = json!(null);
-    a["clauses"] = json!([]);
+    let mut a = f.answer(Actor::Author, value!(["k", 0, "k"]), 16);
+    a["state"] = value!("failure");
+    a["contract"] = value!(null);
+    a["clauses"] = value!([]);
     a["diagnostics"] =
-        json!([{"code":"author.issue","detail":"Need evidence.","witness":null,"input":null}]);
-    let b = json!({"format":"trame.critic-response/1","state":"unsupported","contract":null,"clauses":[],
+        value!([{"code":"author.issue","detail":"Need evidence.","witness":null,"input":null}]);
+    let b = value!({"format":"trame.critic-response/1","state":"unsupported","contract":null,"clauses":[],
         "challenges":[],"diagnostics":[{"code":"critic.issue","detail":"Need independent support.","witness":null,"input":null}]});
     f.responses(a.clone(), b.clone());
     let err = blocked(&f);
@@ -267,8 +268,8 @@ fn valid_signature_does_not_override_open_assumptions_or_unavailable_supervision
 fn a_missing_critic_constraint_is_not_author_agreement() {
     let f = Fixture::new(TEXT);
     f.responses(
-        f.answer(Actor::Author, json!(["k", 0, "k"]), 16),
-        f.answer(Actor::Critic, json!(["k", 0, "k"]), 17),
+        f.answer(Actor::Author, value!(["k", 0, "k"]), 16),
+        f.answer(Actor::Critic, value!(["k", 0, "k"]), 17),
     );
     let err = blocked(&f);
     assert_eq!(err.disposition, Disposition::Reject);
@@ -350,5 +351,100 @@ fn subsequent_authenticated_objection_revokes_all_grants_and_survives_restart() 
                 .is_err()
         );
         assert!(reopened.binding("source").is_err());
+    }
+}
+
+#[test]
+fn granted_model_inputs_use_current_rules_only_and_no_unsealed_outputs() {
+    let f = Fixture::new(TEXT);
+    for role in [Role::Author, Role::Critic] {
+        let w = f
+            .authority
+            .translator(&f.run, &f.frozen, role, &[])
+            .unwrap();
+        let s = w.snapshot().unwrap();
+        assert_eq!(s.get("semantics").unwrap(), trame_alignment::UM16_SEMANTICS);
+        assert_eq!(s.get("objective").unwrap(), f.frozen.raw());
+        assert_eq!(s.references().count(), 3);
+        for hidden in [
+            "policy",
+            "model",
+            "source",
+            "author-reply",
+            "independent",
+            "review",
+            "contract",
+        ] {
+            assert!(s.get(hidden).is_err());
+        }
+    }
+    assert!(
+        f.authority
+            .translator(&f.run, &f.frozen, Role::Builder, &[])
+            .is_err()
+    );
+    let other = trame_alignment::Authority::new(
+        "other",
+        [1; 32],
+        anchor("policy", b"other-policy"),
+        anchor("semantics", SEMANTICS),
+        installed(),
+    )
+    .unwrap();
+    assert!(
+        other
+            .translator(&f.run, &f.frozen, Role::Critic, &[])
+            .is_err()
+    );
+    for stale in [
+        b"Chapter with worked solution".as_slice(),
+        &[SEMANTICS, b" "].concat(),
+    ] {
+        assert!(
+            trame_alignment::Authority::new(
+                "service",
+                [1; 32],
+                anchor("policy", POLICY),
+                anchor("semantics", stale),
+                installed()
+            )
+            .is_err()
+        );
+    }
+    f.ordinary();
+    let msg = f.authority.message(&f.run, &f.frozen, &f.report).unwrap();
+    assert!(msg.starts_with(b"!1 ("));
+    let ok = f.decide().unwrap();
+    for doc in [ok.review(), ok.contract(), ok.independent()] {
+        assert!(doc.raw_bytes().starts_with(b"!1 ("));
+    }
+    let raw = f
+        .run
+        .read_verified(&f.run.binding("alignment").unwrap())
+        .unwrap();
+    let parsed = trame_wire::parse_attachment(&raw).unwrap();
+    assert_eq!(trame_wire::compact::to_vec(&parsed).unwrap(), raw);
+}
+
+#[test]
+fn ambiguous_preflight_prevents_both_jobs_before_the_first_model_call() {
+    let f = Fixture::new("Sort the records.");
+    for role in [Role::Author, Role::Critic] {
+        let err = f
+            .authority
+            .translator(&f.run, &f.frozen, role, &["date", "name"])
+            .err()
+            .unwrap();
+        assert_eq!(err.disposition, Disposition::AskHuman);
+    }
+    for name in [
+        "job.author.prompt",
+        "job.critic.prompt",
+        "author-reply",
+        "critic-reply",
+        "source",
+        "contract",
+    ] {
+        assert!(f.run.binding(name).is_err());
     }
 }
