@@ -6,6 +6,9 @@ const check=(file,raw)=>checkProductFile(path+file,Buffer.from(raw));
 for(const [file,text] of [
   ['Cargo.lock','name = "serde_json"'],
   ['Cargo.toml','alias = { package="simd-json", optional=true }'],
+  ['transfer.mjs','JSON.parse(bytes)'],
+  ['sender.js','JSON . stringify (message)'],
+  ['legacy.cjs','writeFileSync("result.json",b)'],
   ['src/port.rs','read("manifest.json")'],
   ['src/port.rs','serde_json::from_slice(data)'],
   ['src/port.rs','"application/json"'],

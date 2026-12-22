@@ -14,6 +14,9 @@ export function checkProductFile(path,bytes){
     assert.match(path,/^implementation\/[a-z0-9-]+\/(?:checker\/)?(?:contributor-)?evidence\.json$/,'Legacy product payload: '+path);
   }else if(/\/Cargo\.(lock|toml)$/.test(path)){
     assert.doesNotMatch(decoder.decode(bytes),/json/i,'Legacy dependency: '+path);
+  }else if(/\.[cm]?js$/i.test(path)){
+    assert.doesNotMatch(decoder.decode(bytes),/\bJSON\s*\.\s*(parse|stringify)\b|\.json[l5]?\b|application\/json\b/i,
+      'Legacy JavaScript transport: '+path);
   }else if(path.endsWith('.rs')){
     let source=decoder.decode(bytes);
     assert.doesNotMatch(source,/serde_json|json5?::|simd_json|application\/(?:[a-z0-9.+-]+\+)?json\b/i,'Legacy codec or media type: '+path);
@@ -49,7 +52,7 @@ export function checkProduct(ids){
       }
     }
   }
-  walk(join(root,'examples'));
+  for(const area of ['examples','stdlib','bootstrap','benchmarks'])walk(join(root,area));
   if(ids===undefined)walk(join(root,'implementation'));
   else for(const id of new Set(ids)){
     assert.match(id,/^[a-z0-9-]+$/);

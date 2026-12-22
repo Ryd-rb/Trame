@@ -11,8 +11,8 @@ import {checkProduct} from './check-compact.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 const flags = process.argv.slice(2);
-assert(flags.every(f=>['--baseline','--rust','--all'].includes(f)),
-  'usage: node tools/verify.mjs [--baseline] [--rust] [--all]');
+assert(flags.every(f=>['--baseline','--rust','--libraries','--all'].includes(f)),
+  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--all]');
 const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
   cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
   env:{...process.env,CARGO_NET_OFFLINE:'true'}
@@ -76,16 +76,26 @@ if(flags.includes('--baseline')||flags.includes('--all')){
     ["'test-compiler','test-app','test-preview'","'test-compiler','test-preview'"]
   ]);
 }
+function testCrate(id,path) {
+  console.log('Testing',id);
+  const manifest=['--manifest-path',path+'/Cargo.toml'];
+  const args=[...manifest,'--locked','--offline','--target-dir','.trame-build/'+id,'--quiet'];
+  run('cargo',['fmt',...manifest,'--','--check']);
+  run('cargo',['test',...args]);
+  run('cargo',['test',...args,'--release']);
+  run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
+}
+if(flags.includes('--libraries')||flags.includes('--all')){
+  for(const id of ['collections','numbers','hash','trees','graphs','indexes','paths']){
+    testCrate('stdlib-'+id,'stdlib/'+id+'/checks');
+  }
+  testCrate('native-bootstrap','bootstrap/native');
+  testCrate('collections-bench','benchmarks/collections');
+}
 if(flags.includes('--rust')||flags.includes('--all')){
   for(const id of crates){
-    console.log('Testing',id);
     const component=({'wire-text':'wire/text','alignment-pair':'alignment/checker','adversary-checker':'adversary/checker'})[id]??id;
-    const manifest=['--manifest-path','implementation/'+component+'/Cargo.toml'];
-    const args=[...manifest,'--locked','--offline','--target-dir','.trame-build/'+id,'--quiet'];
-    run('cargo',['fmt',...manifest,'--','--check']);
-    run('cargo',['test',...args]);
-    run('cargo',['test',...args,'--release']);
-    run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
+    testCrate(id,'implementation/'+component);
   }
 }
 console.log('Requested checks passed. No work-order or release status changed.');

@@ -24,10 +24,11 @@ The reference host uses Node 24, Rust 1.98.1, Cargo and the x86_64 Windows MSVC 
 ```powershell
 node tools/verify.mjs --baseline
 node tools/verify.mjs --rust
+node tools/verify.mjs --libraries
 cargo run --locked --offline --release --manifest-path implementation/exchange/Cargo.toml --target-dir .trame-build/exchange
 ```
 
-The baseline runner verifies the frozen handoff, checks restart integrity and runs the permitted reference exercises. The owner prohibits automated image and color tests. This runner omits the reference `test-web` and `test-app` suites in memory. It never writes the delivered scripts. Use this scoped runner in place of unfiltered kit startup or preflight commands. The Rust pass runs formatting checks, debug and release tests and strict Clippy for accepted components and their shared library dependencies. It also runs the public exchange regression once its dependencies are accepted. Use `--all` for both passes.
+The baseline runner verifies the frozen handoff, checks restart integrity and runs the permitted reference exercises. The owner prohibits automated image and color tests. This runner omits the reference `test-web` and `test-app` suites in memory. It never writes the delivered scripts. Use this scoped runner in place of unfiltered kit startup or preflight commands. The Rust pass runs formatting checks, debug and release tests and strict Clippy for accepted components and their shared library dependencies. It also runs the public exchange regression once its dependencies are accepted. The library pass runs the same checks for the Trame-written standard library, native bootstrap and matched Rust workloads. Timed runs remain separate so compiler jobs cannot interfere. See [measurements](benchmarks/collections/README.md) for reproduction. Use `--all` for all three passes.
 
 The exchange program reconstructs the public fixture, runs the Rust producer and VM and sends exact subjects to the independent checker process. A successful demonstration reports `refusalVerified +`, `status reject` and `released ~`. It cannot approve or publish a program. No public sample, development signer, scoped task review or synthetic score can count as a fresh autonomous trial. The actual procedure is in [the trial handbook](handbook/TRIAL.md).
 
