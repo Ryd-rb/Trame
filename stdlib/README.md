@@ -1,0 +1,36 @@
+# Trame standard library
+
+The implementations are compact UM-S source files. A caller supplies typed inputs, explicit storage and access rights. The algorithms have no hidden allocator. The library is under development. The temporary host registers signatures and runs concrete tests. It cannot grant release approval.
+
+| Library | Useful operations | Trame source |
+|---|---|---|
+| [Scanning](bytes/README.md) | Bounded reads, horizontal whitespace, line endings, checked decimal and short words | [scan](bytes/scan.trame) |
+| [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
+| [Sequences](collections/README.md) | Vectors, stack, FIFO, double-ended queue and priority queue | [vector](collections/vector.trame), [deque](collections/deque.trame), [heap](collections/heap.trame) |
+| [Ordered collections](collections/README.md) | Sorted set, lower bounds, ordered key/value lookup, packed bitset and set algebra | [set](collections/vector.trame), [map](collections/ordered_map.trame), [bitset](collections/bitset.trame) |
+| [Hash maps](hash/README.md) | Bounded lookup, replacement, deletion and reuse, including collisions | [linear probing](hash/hash_map.trame), [separate chaining](hash/chain_map.trame) |
+| [Trees](trees/README.md) | Range sums, point changes, ordered search, rotations and deletion | [Fenwick](trees/fenwick.trame), [segment](trees/segment_tree.trame), [treap](trees/treap.trame) |
+| [Graphs](graphs/README.md) | Validated compressed sparse rows, shortest unweighted distances, transitive closure and connectivity | [CSR](graphs/csr.trame), [bit matrix](graphs/dense_graph.trame), [union-find](graphs/union_find.trame) |
+| [Device development model](../progress/provisional/devices/ports-01/work/INTERFACE.md) | GPIO, UART, timer, SPI, I²C, ADC and DMA with explicit device grants | [hardware](../progress/provisional/devices/ports-01/work/library/hardware.trame) |
+
+## Use an operation
+
+A call step names a site, its result bindings, the target function and its actual arguments. For example, a caller with a vector storage pointer `p`, capacity `c`, length `n` and element `x` can use this step after binding the vector functions.
+
+```text
+[append [[status u16] [length u64] [stored u64]] [call push] [p c n x]]
+```
+
+Check the returned status before relying on the result. The vector's `push` returns the new length when successful. A full buffer returns status 2 and preserves both length and storage. The [stack example](collections/checks/examples/) runs the actual source through the typed development machine. The [Trame compiler](../progress/provisional/self-host/encoder-01/work/encoder.trame) shows how a larger module uses the scanner.
+
+From the repository root, exercise an individual library with its matching checker.
+
+```powershell
+cargo test --manifest-path stdlib/trees/checks/Cargo.toml --target-dir .trame-build/stdlib-trees --locked --offline --release
+```
+
+Read each module's contract before use. A valid scalar capacity cannot establish the real buffer length or confer a permission. Existing structures require their documented invariants. Hardware routines currently run against modeled ports. A DMA timeout leaves the device loan outstanding until a matching completion or confirmed cancellation and memory visibility.
+
+## Measurements
+
+[Paired Trame and Rust benchmarks](../benchmarks/collections/README.md) report both sizes, all comparisons and raw samples. The native bootstrap uses the same optimized host compiler on both sides. Timings are local development evidence. No physical target, safety proof or release approval follows from a benchmark.

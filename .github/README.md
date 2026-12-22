@@ -2,7 +2,17 @@
 
 Trame is a language and verification toolchain for turning a human objective into a checked program. In the first profile, a program takes one unsigned 16-bit input and returns three unsigned 16-bit results. The verifier can check every input, including both sides of each branch.
 
-[Read the compact language guide](../COMPACT.md) · [Build and verify](../DEVELOPMENT.md) · [Read the implementation contract](../AGENTS.md)
+[Language guide](../COMPACT.md) · [Standard library](../stdlib/README.md) · [Rust comparisons](../benchmarks/collections/README.md) · [Build and verify](../DEVELOPMENT.md)
+
+## Try the compiler written in Trame
+
+The [UM16 compiler](../progress/provisional/self-host/encoder-01/work/encoder.trame) reads raw compact source and emits exact instruction bytes. It calls [five scanner routines](../stdlib/bytes/scan.trame) written in the same language. Rust currently runs the compiler and builds the independent checker.
+
+```powershell
+cargo run --release --locked --offline --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml --target-dir .trame-build/encoder-01 -- examples/split.trame
+```
+
+This prints the candidate bytes and their identities. The [bootstrap guide](../progress/provisional/self-host/encoder-01/work/INTERFACE.md) shows how to write a new candidate and independently audit it. See [the complete 65,536-input replay](../progress/provisional/self-host/encoder-01/work/example/audit.trc). Self-rebuilding compiler generations and verified publication are still in development.
 
 ## A complete program
 
