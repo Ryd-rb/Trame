@@ -199,6 +199,10 @@ fn recognition_requires_exact_helpers_and_loop_graphs() {
     };
     for library in ["vector", "ordered_map"] {
         let module = Module::decode(trame_collections_checks::source(library)).unwrap();
+        let compiled = emitted(&module, library);
+        assert!(compiled.contains("fn read_v_lower_bound("));
+        assert!(!compiled.contains("fn read_v_insert("));
+        assert!(!compiled.contains("fn read_v_put("));
         assert_eq!(
             emitted(&module, library).matches("ctx.shift_words").count(),
             2
@@ -212,6 +216,7 @@ fn recognition_requires_exact_helpers_and_loop_graphs() {
             }
         }
         assert!(!emitted(&changed, library).contains("ctx.shift_words"));
+        assert!(!emitted(&changed, library).contains("fn read_v_lower_bound("));
         let mut changed = module.clone();
         for decl in &mut changed.decls {
             if let Decl::Function(f) = decl {

@@ -155,3 +155,73 @@ fn variable_unsigned_remainders_match_division_and_keep_zero_faults() {
         }
     }
 }
+
+type Walk = (Result<(u16, u64, u64), Fault>, u64);
+
+fn walk<const TRACE: bool>(operation: u8, variant: u8, limit: u64) -> Walk {
+    use trame_native_bootstrap::{union_find, weighted_csr};
+    let records = if operation == 0 {
+        match variant {
+            1 => [2, 0, 0, 2, 0, 0, 2, 0, 0, 2, 0, 0],
+            2 => [1, 9, 10, 1, 1, 44, 1, 7, 82, 1, 12, 23],
+            3 => [99; 12],
+            _ => [1, 9, 10, 2, 0, 0, 0, 0, 0, 1, 7, 82],
+        }
+    } else if variant == 1 {
+        [1, 2, 3, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    } else {
+        [1u64, 2, 3, 3, 9, 11, 13, 16, 19, 21, 24, 27]
+    };
+    let bytes = records.map(u64::to_le_bytes);
+    let states = [1u64, 0, 1, 1].map(u64::to_le_bytes);
+    let len = if variant == 4 {
+        13
+    } else {
+        bytes.as_flattened().len()
+    };
+    let storage = Region::input(&bytes.as_flattened()[..len], 8).unwrap();
+    let mut regions = [
+        if variant == 5 {
+            storage.restrict(0..8, 0..0).unwrap()
+        } else {
+            storage
+        },
+        Region::input(states.as_flattened(), 8).unwrap(),
+    ];
+    let mut unrelated = [Region::input(&[1; 32], 8).unwrap()];
+    let other = Machine::<false>::new(&mut unrelated, 8).unwrap();
+    let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+    let p = m.base(0).unwrap();
+    let p = match variant {
+        6 => other.base(0).unwrap(),
+        7 => m.off(p, 1).unwrap(),
+        8 => m.off(p, 8).unwrap(),
+        _ => p,
+    };
+    let q = if variant == 9 { p } else { m.base(1).unwrap() };
+    let result = match operation {
+        0 => hash_map::v_probe(&mut m, p, 4, 1),
+        1 => union_find::v_root(&mut m, p, q, 4, 0),
+        2 => weighted_csr::v_choose(&mut m, p, q, 4).map(|(a, b, c)| (u16::from(a), b, c)),
+        3 => vector::v_find(&mut m, p, 12, 12, 21),
+        _ => vector::v_lower_bound(&mut m, p, 12, 12, 20),
+    };
+    (result, m.ticks())
+}
+
+#[test]
+fn read_only_loops_retry_from_the_original_budget_and_capabilities() {
+    for op in 0..5 {
+        for variant in 0..10 {
+            let (_, steps) = walk::<true>(op, variant, 1000);
+            assert!(steps < 1000);
+            for limit in (0..=steps + 1).chain([u64::MAX]) {
+                assert_eq!(
+                    walk::<false>(op, variant, limit),
+                    walk::<true>(op, variant, limit),
+                    "operation {op} variant {variant} limit {limit}"
+                );
+            }
+        }
+    }
+}

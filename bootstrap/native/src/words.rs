@@ -15,6 +15,15 @@ impl Region<'_> {
 
 impl<const TRACE: bool> Machine<'_, '_, TRACE> {
     #[inline(always)]
+    #[allow(dead_code, reason = "a closed module may omit read-only word loops")]
+    pub(super) fn word_view(&self, p: Ptr) -> Option<&[[u8; 8]]> {
+        if TRACE || !self.words || p.run != self.run || p.offset != 0 {
+            return None;
+        }
+        Some(self.regions.get(p.region)?.bytes().as_chunks::<8>().0)
+    }
+
+    #[inline(always)]
     fn word_index(&self, p: Ptr, i: u64) -> Option<usize> {
         // If a complete word exists, i*8 is representable, its cast to
         // i128 is exact and the zero-based pointer addition is in range.

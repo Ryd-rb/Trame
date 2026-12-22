@@ -8,6 +8,8 @@ use std::{
 use trame_systems_ir_provisional::{Module, Type, arithmetic::Int, ir::*};
 #[path = "lower/count.rs"]
 mod count;
+#[path = "lower/reads.rs"]
+mod reads;
 #[path = "lower/shift.rs"]
 mod shift;
 #[path = "lower/structure.rs"]
@@ -152,7 +154,7 @@ fn edge(f: &Function, e: &Edge) -> String {
     let args = e.args.iter().map(value).collect::<Vec<_>>().join(",");
     format!("Block::B{index}({args})")
 }
-fn direct(out: &mut String, m: &Module, f: &Function) -> bool {
+fn direct<const READ: bool>(out: &mut String, m: &Module, f: &Function) -> bool {
     let ids = f
         .blocks
         .iter()
@@ -172,11 +174,14 @@ fn direct(out: &mut String, m: &Module, f: &Function) -> bool {
     let Some(groups) = structure::layout(&edges) else {
         return false;
     };
-    emit_groups(out, m, f, &groups, &ids, &mut Vec::new());
+    if READ && !groups.iter().any(|g| !g.body.is_empty()) {
+        return false;
+    }
+    emit_groups::<READ>(out, m, f, &groups, &ids, &mut Vec::new());
     true
 }
 
-fn emit_groups(
+fn emit_groups<const READ: bool>(
     out: &mut String,
     m: &Module,
     f: &Function,
@@ -185,7 +190,14 @@ fn emit_groups(
     loops: &mut Vec<usize>,
 ) {
     let bind = |h: usize| tuple(f.blocks[h].params.iter().map(|(n, _)| name(n)));
-    let types = |h: usize| tuple(f.blocks[h].params.iter().map(|(_, t)| ty(t)));
+    let types = |h: usize| {
+        tuple(
+            f.blocks[h]
+                .params
+                .iter()
+                .map(|(_, t)| if READ { reads::ty_for(t) } else { ty(t) }),
+        )
+    };
     // A forward target receives exactly the tuple supplied by its selected
     // predecessor. A backwards edge updates all loop parameters atomically.
     for g in groups.iter().skip(1).rev() {
@@ -206,7 +218,7 @@ fn emit_groups(
             )
             .unwrap();
             loops.push(h);
-            emit_groups(out, m, f, &g.body, ids, loops);
+            emit_groups::<READ>(out, m, f, &g.body, ids, loops);
             loops.pop();
             out.push_str("}\n");
             continue;
@@ -221,12 +233,25 @@ fn emit_groups(
             }
         };
         let b = &f.blocks[h];
-        count::emit(out, f, b);
-        shift::emit(out, m, f, b);
-        steps(out, f, b);
+        if READ {
+            reads::steps_for(out, m, b);
+        } else {
+            count::emit(out, f, b);
+            shift::emit(out, m, f, b);
+            steps(out, f, b);
+        }
         match &b.term {
+            Term::Ret(v) if READ => writeln!(out, "return Ok(({},fuel));", arguments(v)).unwrap(),
             Term::Ret(v) => writeln!(out, "return Ok({});", arguments(v)).unwrap(),
             Term::Go(e) => writeln!(out, "{}", transfer(e)).unwrap(),
+            Term::If(test, yes, no) if READ => writeln!(
+                out,
+                "if {} {{ {} }}else{{ {} }}",
+                value(test),
+                transfer(yes),
+                transfer(no)
+            )
+            .unwrap(),
             Term::If(test, yes, no) => writeln!(
                 out,
                 "if ctx.branch({}){{ {} }}else{{ {} }}",
@@ -301,7 +326,8 @@ fn function(out: &mut String, m: &Module, f: &Function) {
         writeln!(out, "Ok({})}}", arguments(values)).unwrap();
         return;
     }
-    if direct(out, m, f) {
+    reads::emit(out, m, f, &results);
+    if direct::<false>(out, m, f) {
         out.push_str("}\n");
         return;
     }

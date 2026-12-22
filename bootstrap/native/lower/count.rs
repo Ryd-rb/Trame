@@ -44,6 +44,10 @@ pub(super) fn emit(out: &mut String, f: &Function, b: &Block) {
     }}else{{({names})}};").unwrap();
 }
 
+pub(super) fn applies(f: &Function, b: &Block) -> bool {
+    recognize(f, b).is_some()
+}
+
 fn recognize(f: &Function, b: &Block) -> Option<Reduction> {
     let u = Type::integer("u64");
     let [cmp] = b.steps.as_slice() else {
