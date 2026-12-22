@@ -1,0 +1,117 @@
+!s1 (name dense_graph entry init decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[b u64]] [mul] [i [u64 '8']]]
+      [s1 [[d i128]] [cast i128] [b]]
+      [s2 [[q ptr]] [off] [p d]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [[x u64]] [load u64] [q]]
+    ] [s2 ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [] [store u64] [q x]]
+    ] [s2 ret []]]
+  ]]
+  [fn shape [u64] [bool] shape_contract [
+    [entry [[n u64]] [[s0 [[ok bool]] [le] [n [u64 '64']]]] [s1 ret [ok]]]
+  ]]
+  [fn mask [u64] [u64] mask_contract [
+    [entry [[n u64]] [[s0 [[full bool]] [eq] [n [u64 '64']]]] [s1 if full [all []] [some [n]]]]
+    [all [] [] [s2 ret [[u64 '18446744073709551615']]]]
+    [some [[n u64]] [
+      [s3 [[k u8]] [cast u8] [n]]
+      [s4 [[v u64]] [shl] [[u64 '1'] k]]
+      [s5 [[m u64]] [sub] [v [u64 '1']]]
+    ] [s6 ret [m]]]
+  ]]
+  [fn init [ptr u64] [u16] init_contract [
+    [entry [[p ptr] [n u64]] [[s0 [[ok bool]] [call shape] [n]]] [s1 if ok [loop [p n [u64 '0']]] [bad []]]]
+    [loop [[p ptr] [n u64] [i u64]] [[s2 [[more bool]] [lt] [i n]]] [s3 if more [one [p n i]] [done []]]]
+    [one [[p ptr] [n u64] [i u64]] [
+      [s4 [] [call write] [p i [u64 '0']]]
+      [s5 [[j u64]] [add] [i [u64 '1']]]
+    ] [s6 go [loop [p n j]]]]
+    [bad [] [] [s7 ret [[u16 '3']]]]
+    [done [] [] [s8 ret [[u16 '0']]]]
+  ]]
+  [fn has [ptr u64 u64 u64] [u16 u64] has_contract [
+    [entry [[p ptr] [n u64] [u u64] [v u64]] [[s0 [[ok bool]] [call shape] [n]]] [s1 if ok [bounds [p n u v]] [bad []]]]
+    [bounds [[p ptr] [n u64] [u u64] [v u64]] [
+      [s2 [[a bool]] [lt] [u n]]
+      [s3 [[b bool]] [lt] [v n]]
+      [s4 [[ok bool]] [and] [a b]]
+    ] [s5 if ok [hit [p u v]] [miss []]]]
+    [hit [[p ptr] [u u64] [v u64]] [
+      [s6 [[row u64]] [call read] [p u]]
+      [s7 [[k u8]] [cast u8] [v]]
+      [s8 [[bits u64]] [lsr] [row k]]
+      [s9 [[x u64]] [and] [bits [u64 '1']]]
+    ] [s10 ret [[u16 '0'] x]]]
+    [bad [] [] [s11 ret [[u16 '3'] [u64 '0']]]]
+    [miss [] [] [s12 ret [[u16 '1'] [u64 '0']]]]
+  ]]
+  [fn assign [ptr u64 u64 u64 bool] [u16 u64] assign_contract [
+    [entry [[p ptr] [n u64] [u u64] [v u64] [value bool]] [
+      [s0 [[s u16] [old u64]] [call has] [p n u v]]
+      [s1 [[ok bool]] [eq] [s [u16 '0']]]
+    ] [s2 if ok [put [p u v value old]] [fail [s]]]]
+    [put [[p ptr] [u u64] [v u64] [value bool] [old u64]] [
+      [s3 [[row u64]] [call read] [p u]]
+      [s4 [[k u8]] [cast u8] [v]]
+      [s5 [[bit u64]] [shl] [[u64 '1'] k]]
+      [s6 [[neg u64]] [inv] [bit]]
+      [s7 [[on u64]] [or] [row bit]]
+      [s8 [[off u64]] [and] [row neg]]
+      [s9 [[new u64]] [select] [value on off]]
+      [s10 [] [call write] [p u new]]
+    ] [s11 ret [[u16 '0'] old]]]
+    [fail [[s u16]] [] [s12 ret [s [u64 '0']]]]
+  ]]
+  [fn closure [ptr u64] [u16] closure_contract [
+    [entry [[p ptr] [n u64]] [[s0 [[ok bool]] [call shape] [n]]] [s1 if ok [outer [p n [u64 '0']]] [bad []]]]
+    [outer [[p ptr] [n u64] [k u64]] [[s2 [[more bool]] [lt] [k n]]] [s3 if more [pivot [p n k]] [done []]]]
+    [pivot [[p ptr] [n u64] [k u64]] [
+      [s4 [[row u64]] [call read] [p k]]
+      [s5 [[shift u8]] [cast u8] [k]]
+      [s6 [[bit u64]] [shl] [[u64 '1'] shift]]
+    ] [s7 go [inner [p n k row bit [u64 '0']]]]]
+    [inner [[p ptr] [n u64] [k u64] [row u64] [bit u64] [i u64]] [[s8 [[more bool]] [lt] [i n]]] [s9 if more [inspect [p n k row bit i]] [advance [p n k]]]]
+    [inspect [[p ptr] [n u64] [k u64] [row u64] [bit u64] [i u64]] [
+      [s10 [[old u64]] [call read] [p i]]
+      [s11 [[b u64]] [and] [old bit]]
+      [s12 [[absent bool]] [eq] [b [u64 '0']]]
+      [s13 [[j u64]] [add] [i [u64 '1']]]
+    ] [s14 if absent [inner [p n k row bit j]] [merge [p n k row bit i j old]]]]
+    [merge [[p ptr] [n u64] [k u64] [row u64] [bit u64] [i u64] [j u64] [old u64]] [
+      [s15 [[new u64]] [or] [old row]]
+      [s16 [] [call write] [p i new]]
+    ] [s17 go [inner [p n k row bit j]]]]
+    [advance [[p ptr] [n u64] [k u64]] [[s18 [[next u64]] [add] [k [u64 '1']]]] [s19 go [outer [p n next]]]]
+    [bad [] [] [s20 ret [[u16 '3']]]]
+    [done [] [] [s21 ret [[u16 '0']]]]
+  ]]
+  [fn edge_count [ptr u64] [u16 u64] edge_count_contract [
+    [entry [[p ptr] [n u64]] [[s0 [[ok bool]] [call shape] [n]]] [s1 if ok [setup [p n]] [bad []]]]
+    [setup [[p ptr] [n u64]] [[s2 [[m u64]] [call mask] [n]]] [s3 go [rows [p n m [u64 '0'] [u64 '0']]]]]
+    [rows [[p ptr] [n u64] [m u64] [i u64] [total u64]] [[s4 [[more bool]] [lt] [i n]]] [s5 if more [row [p n m i total]] [done [total]]]]
+    [row [[p ptr] [n u64] [m u64] [i u64] [total u64]] [
+      [s6 [[raw u64]] [call read] [p i]]
+      [s7 [[bits u64]] [and] [raw m]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+    ] [s9 go [count [p n m j total bits]]]]
+    [count [[p ptr] [n u64] [m u64] [i u64] [total u64] [bits u64]] [[s10 [[empty bool]] [eq] [bits [u64 '0']]]] [s11 if empty [rows [p n m i total]] [bit [p n m i total bits]]]]
+    [bit [[p ptr] [n u64] [m u64] [i u64] [total u64] [bits u64]] [
+      [s12 [[less u64]] [sub] [bits [u64 '1']]]
+      [s13 [[rest u64]] [and] [bits less]]
+      [s14 [[next u64]] [add] [total [u64 '1']]]
+    ] [s15 go [count [p n m i next rest]]]]
+    [bad [] [] [s16 ret [[u16 '3'] [u64 '0']]]]
+    [done [[total u64]] [] [s17 ret [[u16 '0'] total]]]
+  ]]
+])

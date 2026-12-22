@@ -1,0 +1,129 @@
+!s1 (name union_find entry init decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[b u64]] [mul] [i [u64 '8']]]
+      [s1 [[d i128]] [cast i128] [b]]
+      [s2 [[q ptr]] [off] [p d]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [[x u64]] [load u64] [q]]
+    ] [s2 ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [] [store u64] [q x]]
+    ] [s2 ret []]]
+  ]]
+  [fn shape [u64] [bool] shape_contract [
+    [entry [[n u64]] [[s0 [[ok bool]] [le] [n [u64 '2305843009213693951']]]] [s1 ret [ok]]]
+  ]]
+  [fn init [ptr ptr u64] [u16] init_contract [
+    [entry [[p ptr] [s ptr] [n u64]] [[s0 [[ok bool]] [call shape] [n]]] [s1 if ok [loop [p s n [u64 '0']]] [bad []]]]
+    [loop [[p ptr] [s ptr] [n u64] [i u64]] [[s2 [[more bool]] [lt] [i n]]] [s3 if more [one [p s n i]] [done []]]]
+    [one [[p ptr] [s ptr] [n u64] [i u64]] [
+      [s4 [] [call write] [p i i]]
+      [s5 [] [call write] [s i [u64 '1']]]
+      [s6 [[j u64]] [add] [i [u64 '1']]]
+    ] [s7 go [loop [p s n j]]]]
+    [bad [] [] [s8 ret [[u16 '3']]]]
+    [done [] [] [s9 ret [[u16 '0']]]]
+  ]]
+  [fn root [ptr ptr u64 u64] [u16 u64 u64] root_contract [
+    [entry [[p ptr] [s ptr] [n u64] [x u64]] [[s0 [[ok bool]] [call shape] [n]]] [s1 if ok [bounds [p s n x]] [bad []]]]
+    [bounds [[p ptr] [s ptr] [n u64] [x u64]] [[s2 [[ok bool]] [lt] [x n]]] [s3 if ok [loop [p s n x [u64 '0']]] [miss []]]]
+    [loop [[p ptr] [s ptr] [n u64] [x u64] [steps u64]] [[s4 [[ok bool]] [lt] [steps n]]] [s5 if ok [load [p s n x steps]] [bad []]]]
+    [load [[p ptr] [s ptr] [n u64] [x u64] [steps u64]] [
+      [s6 [[parent u64]] [call read] [p x]]
+      [s7 [[ok bool]] [lt] [parent n]]
+    ] [s8 if ok [inspect [p s n x steps parent]] [bad []]]]
+    [inspect [[p ptr] [s ptr] [n u64] [x u64] [steps u64] [parent u64]] [
+      [s9 [[self bool]] [eq] [x parent]]
+      [s10 [[next u64]] [add] [steps [u64 '1']]]
+    ] [s11 if self [size [s n x]] [loop [p s n parent next]]]]
+    [size [[s ptr] [n u64] [x u64]] [
+      [s12 [[size u64]] [call read] [s x]]
+      [s13 [[a bool]] [lt] [[u64 '0'] size]]
+      [s14 [[b bool]] [le] [size n]]
+      [s15 [[ok bool]] [and] [a b]]
+    ] [s16 if ok [done [x size]] [bad []]]]
+    [done [[x u64] [size u64]] [] [s17 ret [[u16 '0'] x size]]]
+    [bad [] [] [s18 ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [miss [] [] [s19 ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn compress [ptr u64 u64] [] compress_contract [
+    [entry [[p ptr] [x u64] [r u64]] [] [s0 go [loop [p x r]]]]
+    [loop [[p ptr] [x u64] [r u64]] [[s1 [[done bool]] [eq] [x r]]] [s2 if done [done []] [one [p x r]]]]
+    [one [[p ptr] [x u64] [r u64]] [
+      [s3 [[next u64]] [call read] [p x]]
+      [s4 [] [call write] [p x r]]
+    ] [s5 go [loop [p next r]]]]
+    [done [] [] [s6 ret []]]
+  ]]
+  [fn find [ptr ptr u64 u64] [u16 u64] find_contract [
+    [entry [[p ptr] [s ptr] [n u64] [x u64]] [
+      [s0 [[status u16] [r u64] [size u64]] [call root] [p s n x]]
+      [s1 [[ok bool]] [eq] [status [u16 '0']]]
+    ] [s2 if ok [hit [p x r]] [fail [status]]]]
+    [hit [[p ptr] [x u64] [r u64]] [[s3 [] [call compress] [p x r]]] [s4 ret [[u16 '0'] r]]]
+    [fail [[status u16]] [] [s5 ret [status [u64 '0']]]]
+  ]]
+  [fn union [ptr ptr u64 u64 u64] [u16 u64 u64] union_contract [
+    [entry [[p ptr] [s ptr] [n u64] [a u64] [b u64]] [
+      [s0 [[sa u16] [ra u64] [za u64]] [call root] [p s n a]]
+      [s1 [[ok bool]] [eq] [sa [u16 '0']]]
+    ] [s2 if ok [second [p s n a b ra za]] [fail [sa]]]]
+    [second [[p ptr] [s ptr] [n u64] [a u64] [b u64] [ra u64] [za u64]] [
+      [s3 [[sb u16] [rb u64] [zb u64]] [call root] [p s n b]]
+      [s4 [[ok bool]] [eq] [sb [u16 '0']]]
+    ] [s5 if ok [compare [p s n a b ra za rb zb]] [fail [sb]]]]
+    [compare [[p ptr] [s ptr] [n u64] [a u64] [b u64] [ra u64] [za u64] [rb u64] [zb u64]] [[s6 [[same bool]] [eq] [ra rb]]] [s7 if same [existing [p a b ra]] [capacity [p s n a b ra za rb zb]]]]
+    [existing [[p ptr] [a u64] [b u64] [r u64]] [
+      [s8 [] [call compress] [p a r]]
+      [s9 [] [call compress] [p b r]]
+    ] [s10 ret [[u16 '0'] r [u64 '0']]]]
+    [capacity [[p ptr] [s ptr] [n u64] [a u64] [b u64] [ra u64] [za u64] [rb u64] [zb u64]] [
+      [s11 [[room u64]] [sub] [n za]]
+      [s12 [[ok bool]] [le] [zb room]]
+    ] [s13 if ok [choose [p s a b ra za rb zb]] [fail [[u16 '3']]]]]
+    [choose [[p ptr] [s ptr] [a u64] [b u64] [ra u64] [za u64] [rb u64] [zb u64]] [
+      [s14 [[small bool]] [lt] [za zb]]
+      [s15 [[r u64]] [select] [small rb ra]]
+      [s16 [[child u64]] [select] [small ra rb]]
+      [s17 [[total u64]] [add] [za zb]]
+      [s18 [] [call compress] [p a ra]]
+      [s19 [] [call compress] [p b rb]]
+      [s20 [] [call write] [p child r]]
+      [s21 [] [call write] [s r total]]
+    ] [s22 ret [[u16 '0'] r [u64 '1']]]]
+    [fail [[status u16]] [] [s23 ret [status [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn same [ptr ptr u64 u64 u64] [u16 u64] same_contract [
+    [entry [[p ptr] [s ptr] [n u64] [a u64] [b u64]] [
+      [s0 [[sa u16] [ra u64] [za u64]] [call root] [p s n a]]
+      [s1 [[ok bool]] [eq] [sa [u16 '0']]]
+    ] [s2 if ok [second [p s n a b ra]] [fail [sa]]]]
+    [second [[p ptr] [s ptr] [n u64] [a u64] [b u64] [ra u64]] [
+      [s3 [[sb u16] [rb u64] [zb u64]] [call root] [p s n b]]
+      [s4 [[ok bool]] [eq] [sb [u16 '0']]]
+    ] [s5 if ok [hit [p a b ra rb]] [fail [sb]]]]
+    [hit [[p ptr] [a u64] [b u64] [ra u64] [rb u64]] [
+      [s6 [[eq bool]] [eq] [ra rb]]
+      [s7 [[value u64]] [select] [eq [u64 '1'] [u64 '0']]]
+      [s8 [] [call compress] [p a ra]]
+      [s9 [] [call compress] [p b rb]]
+    ] [s10 ret [[u16 '0'] value]]]
+    [fail [[status u16]] [] [s11 ret [status [u64 '0']]]]
+  ]]
+  [fn component_size [ptr ptr u64 u64] [u16 u64] component_size_contract [
+    [entry [[p ptr] [s ptr] [n u64] [x u64]] [
+      [s0 [[status u16] [r u64] [size u64]] [call root] [p s n x]]
+      [s1 [[ok bool]] [eq] [status [u16 '0']]]
+    ] [s2 if ok [hit [p x r size]] [fail [status]]]]
+    [hit [[p ptr] [x u64] [r u64] [size u64]] [[s3 [] [call compress] [p x r]]] [s4 ret [[u16 '0'] size]]]
+    [fail [[status u16]] [] [s5 ret [status [u64 '0']]]]
+  ]]
+])

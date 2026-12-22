@@ -1,0 +1,125 @@
+!s1 (name csr entry validate decls [
+  [fn slot [ptr u64] [ptr] slot_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[b u64]] [mul] [i [u64 '8']]]
+      [s1 [[d i128]] [cast i128] [b]]
+      [s2 [[q ptr]] [off] [p d]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn read [ptr u64] [u64] read_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [[x u64]] [load u64] [q]]
+    ] [s2 ret [x]]]
+  ]]
+  [fn write [ptr u64 u64] [] write_contract [
+    [entry [[p ptr] [i u64] [x u64]] [
+      [s0 [[q ptr]] [call slot] [p i]]
+      [s1 [] [store u64] [q x]]
+    ] [s2 ret []]]
+  ]]
+  [fn validate [ptr ptr u64 u64] [u16] validate_contract [
+    [entry [[o ptr] [e ptr] [n u64] [m u64]] [
+      [s0 [[a bool]] [lt] [n [u64 '2305843009213693951']]]
+      [s1 [[b bool]] [le] [m [u64 '2305843009213693951']]]
+      [s2 [[ok bool]] [and] [a b]]
+    ] [s3 if ok [first [o e n m]] [bad []]]]
+    [first [[o ptr] [e ptr] [n u64] [m u64]] [
+      [s4 [[x u64]] [call read] [o [u64 '0']]]
+      [s5 [[ok bool]] [eq] [x [u64 '0']]]
+    ] [s6 if ok [offsets [o e n m [u64 '0'] [u64 '0']]] [bad []]]]
+    [offsets [[o ptr] [e ptr] [n u64] [m u64] [i u64] [last u64]] [
+      [s7 [[more bool]] [lt] [i n]]
+    ] [s8 if more [offset [o e n m i last]] [end [e n m last]]]]
+    [offset [[o ptr] [e ptr] [n u64] [m u64] [i u64] [last u64]] [
+      [s9 [[j u64]] [add] [i [u64 '1']]]
+      [s10 [[x u64]] [call read] [o j]]
+      [s11 [[a bool]] [le] [last x]]
+      [s12 [[b bool]] [le] [x m]]
+      [s13 [[ok bool]] [and] [a b]]
+    ] [s14 if ok [offsets [o e n m j x]] [bad []]]]
+    [end [[e ptr] [n u64] [m u64] [last u64]] [
+      [s15 [[ok bool]] [eq] [last m]]
+    ] [s16 if ok [edges [e n m [u64 '0']]] [bad []]]]
+    [edges [[e ptr] [n u64] [m u64] [i u64]] [
+      [s17 [[more bool]] [lt] [i m]]
+    ] [s18 if more [edge [e n m i]] [done []]]]
+    [edge [[e ptr] [n u64] [m u64] [i u64]] [
+      [s19 [[v u64]] [call read] [e i]]
+      [s20 [[ok bool]] [lt] [v n]]
+      [s21 [[j u64]] [add] [i [u64 '1']]]
+    ] [s22 if ok [edges [e n m j]] [bad []]]]
+    [bad [] [] [s23 ret [[u16 '3']]]]
+    [done [] [] [s24 ret [[u16 '0']]]]
+  ]]
+  [fn neighbors [ptr ptr u64 u64 u64] [u16 u64 u64] neighbors_contract [
+    [entry [[o ptr] [e ptr] [n u64] [m u64] [v u64]] [
+      [s0 [[s u16]] [call validate] [o e n m]]
+      [s1 [[ok bool]] [eq] [s [u16 '0']]]
+    ] [s2 if ok [vertex [o n v]] [bad []]]]
+    [vertex [[o ptr] [n u64] [v u64]] [
+      [s3 [[ok bool]] [lt] [v n]]
+    ] [s4 if ok [hit [o v]] [miss []]]]
+    [hit [[o ptr] [v u64]] [
+      [s5 [[j u64]] [add] [v [u64 '1']]]
+      [s6 [[a u64]] [call read] [o v]]
+      [s7 [[b u64]] [call read] [o j]]
+    ] [s8 ret [[u16 '0'] a b]]]
+    [bad [] [] [s9 ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [miss [] [] [s10 ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn bfs [ptr ptr u64 u64 u64 ptr ptr u64] [u16 u64] bfs_contract [
+    [entry [[o ptr] [e ptr] [n u64] [m u64] [start u64] [d ptr] [q ptr] [c u64]] [
+      [s0 [[a bool]] [le] [n c]]
+      [s1 [[b bool]] [le] [c [u64 '2305843009213693951']]]
+      [s2 [[ok bool]] [and] [a b]]
+    ] [s3 if ok [check [o e n m start d q]] [bad []]]]
+    [check [[o ptr] [e ptr] [n u64] [m u64] [start u64] [d ptr] [q ptr]] [
+      [s4 [[s u16]] [call validate] [o e n m]]
+      [s5 [[ok bool]] [eq] [s [u16 '0']]]
+    ] [s6 if ok [vertex [o e n start d q]] [bad []]]]
+    [vertex [[o ptr] [e ptr] [n u64] [start u64] [d ptr] [q ptr]] [
+      [s7 [[ok bool]] [lt] [start n]]
+    ] [s8 if ok [clear [o e n start d q [u64 '0']]] [miss []]]]
+    [clear [[o ptr] [e ptr] [n u64] [start u64] [d ptr] [q ptr] [i u64]] [
+      [s9 [[more bool]] [lt] [i n]]
+    ] [s10 if more [clear_one [o e n start d q i]] [seed [o e start d q]]]]
+    [clear_one [[o ptr] [e ptr] [n u64] [start u64] [d ptr] [q ptr] [i u64]] [
+      [s11 [] [call write] [d i [u64 '18446744073709551615']]]
+      [s12 [[j u64]] [add] [i [u64 '1']]]
+    ] [s13 go [clear [o e n start d q j]]]]
+    [seed [[o ptr] [e ptr] [start u64] [d ptr] [q ptr]] [
+      [s14 [] [call write] [d start [u64 '0']]]
+      [s15 [] [call write] [q [u64 '0'] start]]
+    ] [s16 go [queue [o e d q [u64 '0'] [u64 '1']]]]]
+    [queue [[o ptr] [e ptr] [d ptr] [q ptr] [head u64] [tail u64]] [
+      [s17 [[more bool]] [lt] [head tail]]
+    ] [s18 if more [take [o e d q head tail]] [done [tail]]]]
+    [take [[o ptr] [e ptr] [d ptr] [q ptr] [head u64] [tail u64]] [
+      [s19 [[v u64]] [call read] [q head]]
+      [s20 [[v1 u64]] [add] [v [u64 '1']]]
+      [s21 [[a u64]] [call read] [o v]]
+      [s22 [[b u64]] [call read] [o v1]]
+      [s23 [[dist u64]] [call read] [d v]]
+      [s24 [[next u64]] [add] [dist [u64 '1']]]
+      [s25 [[h u64]] [add] [head [u64 '1']]]
+    ] [s26 go [scan [o e d q h tail a b next]]]]
+    [scan [[o ptr] [e ptr] [d ptr] [q ptr] [h u64] [t u64] [a u64] [b u64] [next u64]] [
+      [s27 [[more bool]] [lt] [a b]]
+    ] [s28 if more [inspect [o e d q h t a b next]] [queue [o e d q h t]]]]
+    [inspect [[o ptr] [e ptr] [d ptr] [q ptr] [h u64] [t u64] [a u64] [b u64] [next u64]] [
+      [s29 [[v u64]] [call read] [e a]]
+      [s30 [[old u64]] [call read] [d v]]
+      [s31 [[fresh bool]] [eq] [old [u64 '18446744073709551615']]]
+      [s32 [[a1 u64]] [add] [a [u64 '1']]]
+    ] [s33 if fresh [discover [o e d q h t a1 b next v]] [scan [o e d q h t a1 b next]]]]
+    [discover [[o ptr] [e ptr] [d ptr] [q ptr] [h u64] [t u64] [a u64] [b u64] [next u64] [v u64]] [
+      [s34 [] [call write] [d v next]]
+      [s35 [] [call write] [q t v]]
+      [s36 [[t1 u64]] [add] [t [u64 '1']]]
+    ] [s37 go [scan [o e d q h t1 a b next]]]]
+    [done [[t u64]] [] [s38 ret [[u16 '0'] t]]]
+    [bad [] [] [s39 ret [[u16 '3'] [u64 '0']]]]
+    [miss [] [] [s40 ret [[u16 '1'] [u64 '0']]]]
+  ]]
+])
