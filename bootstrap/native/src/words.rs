@@ -1,0 +1,50 @@
+//! A word access is eligible only inside the checked, full region lifetime.
+//! A declined probe leaves ticks and all caller state untouched.
+use super::{Machine, Ptr, Region, Storage};
+
+impl Region<'_> {
+    #[inline(always)]
+    pub(super) fn unrestricted_words(&self) -> bool {
+        let all = 0..self.bytes().len();
+        self.alignment >= 8
+            && self.initialized.is_none()
+            && self.read == all
+            && (matches!(self.storage, Storage::Immutable(_)) || self.write == all)
+    }
+}
+
+impl<const TRACE: bool> Machine<'_, '_, TRACE> {
+    #[inline(always)]
+    fn word_index(&self, p: Ptr, i: u64) -> Option<usize> {
+        // If a complete word exists, i*8 is representable, its cast to
+        // i128 is exact and the zero-based pointer addition is in range.
+        if TRACE || !self.words || p.run != self.run || p.offset != 0 || self.limit - self.ticks < 7
+        {
+            return None;
+        }
+        usize::try_from(i).ok()
+    }
+
+    #[inline(always)]
+    #[allow(dead_code, reason = "a closed module may omit word reads")]
+    pub(super) fn read_word(&mut self, p: Ptr, i: u64) -> Option<u64> {
+        let i = self.word_index(p, i)?;
+        let words = self.regions.get(p.region)?.bytes().as_chunks::<8>().0;
+        let v = u64::from_le_bytes(*words.get(i)?);
+        self.ticks += 7;
+        Some(v)
+    }
+
+    #[inline(always)]
+    #[allow(dead_code, reason = "a closed module may omit word writes")]
+    pub(super) fn write_word(&mut self, p: Ptr, i: u64, v: u64) -> Option<()> {
+        let i = self.word_index(p, i)?;
+        let Storage::Exclusive(target) = &mut self.regions.get_mut(p.region)?.storage else {
+            return None;
+        };
+        let word = target.as_chunks_mut::<8>().0.get_mut(i)?;
+        *word = v.to_le_bytes();
+        self.ticks += 7;
+        Some(())
+    }
+}

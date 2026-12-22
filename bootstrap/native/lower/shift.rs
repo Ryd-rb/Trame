@@ -54,7 +54,7 @@ fn slot(m: &Module, name: &str) -> bool {
         && simple(off, "off", &[p[0].clone(), delta])
         && matches!(&b.term, Term::Ret(v) if v == &[ptr])
 }
-fn access(m: &Module, name: &str, write: bool) -> bool {
+pub(super) fn access(m: &Module, name: &str, write: bool) -> bool {
     let Ok(f) = m.function(name) else {
         return false;
     };

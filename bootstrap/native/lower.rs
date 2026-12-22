@@ -244,6 +244,32 @@ fn function(out: &mut String, m: &Module, f: &Function) {
         write!(out, ",{}:{}", name(n), ty(t)).unwrap()
     }
     writeln!(out, ")-> Result<{results},Fault>{{").unwrap();
+    // Specialize only the fully recognized slot + scalar access. Keep its
+    // ordinary lowering intact for tracing and every declined precondition.
+    let writing = params.len() == 3;
+    if shift::access(m, &f.name, writing) {
+        let args = params
+            .iter()
+            .map(|(n, _)| name(n))
+            .collect::<Vec<_>>()
+            .join(",");
+        let (op, ret) = if writing {
+            ("write_word", "v")
+        } else {
+            ("read_word", "(v,)")
+        };
+        writeln!(
+            out,
+            "if !TRACE && let Some(v)=ctx.{op}({args}) {{return Ok({ret});}}"
+        )
+        .unwrap();
+        writeln!(out, "scalar_{}(ctx,{args}) }}", name(&f.name)).unwrap();
+        write!(out,"#[cold] #[inline(never)] fn scalar_{}<const TRACE:bool>(ctx:&mut Machine<'_, '_, TRACE>",name(&f.name)).unwrap();
+        for (n, t) in params {
+            write!(out, ",{}:{}", name(n), ty(t)).unwrap()
+        }
+        writeln!(out, ")-> Result<{results},Fault>{{").unwrap();
+    }
     if let [b] = f.blocks.as_slice()
         && let Term::Ret(values) = &b.term
     {
@@ -302,18 +328,33 @@ fn function(out: &mut String, m: &Module, f: &Function) {
     out.push_str("};}}\n");
 }
 
+fn pure(s: &Step) -> bool {
+    match &s.op {
+        Op::Simple(op) => matches!(
+            op.as_str(),
+            "addw" | "subw" | "mulw" | "and" | "or" | "xor" | "lt" | "le" | "eq" | "inv" | "select"
+        ),
+        Op::Bits(_) => true,
+        _ => false,
+    }
+}
+
 fn steps(out: &mut String, f: &Function, b: &Block) {
-    for step in &b.steps {
+    let mut end = 0;
+    for i in 0..=b.steps.len() {
+        let site = b.steps.get(i).map_or(&b.site, |s| &s.site);
+        if i == end {
+            end = i + 1 + b.steps[i..].iter().take_while(|s| pure(s)).count();
+            writeln!(out, "if !TRACE {{ctx.charge({})?;}}", end - i).unwrap();
+        }
+        writeln!(out, "if TRACE {{ctx.tick({:?},{site:?})?;}}", f.name).unwrap();
+        let Some(step) = b.steps.get(i) else {
+            break;
+        };
         let lhs = tuple(step.out.iter().map(|(n, _)| name(n)));
         let rhs = expression(step);
-        writeln!(
-            out,
-            "ctx.tick({:?},{:?})?; let {lhs}={rhs};",
-            f.name, step.site
-        )
-        .unwrap();
+        writeln!(out, "let {lhs}={rhs};").unwrap();
     }
-    writeln!(out, "ctx.tick({:?},{:?})?;", f.name, b.site).unwrap();
 }
 
 fn depth(

@@ -3,6 +3,7 @@
 //! budget and service boundary remains checked. There is no guest allocator.
 #![forbid(unsafe_code)]
 mod shift;
+mod words;
 use std::{
     ops::Range,
     sync::atomic::{AtomicU64, Ordering},
@@ -131,17 +132,21 @@ static RUN: AtomicU64 = AtomicU64::new(1);
 /// On error the caller discards the private allocations and the entire run.
 pub struct Machine<'a, 'b, const TRACE: bool> {
     regions: &'a mut [Region<'b>],
+    // Region identity, storage shape and grants cannot change while borrowed.
+    words: bool,
     run: u64,
     ticks: u64,
     limit: u64,
     trace: Vec<Site>,
 }
 impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
+    #[inline]
     pub fn new(regions: &'a mut [Region<'b>], limit: u64) -> Result<Self, Fault> {
         let run = RUN
             .fetch_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
             .map_err(|_| Fault::Identity)?;
         Ok(Self {
+            words: !TRACE && regions.iter().all(Region::unrestricted_words),
             regions,
             run,
             ticks: 0,
@@ -149,6 +154,7 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
             trace: vec![],
         })
     }
+    #[inline]
     pub fn base(&self, region: usize) -> Result<Ptr, Fault> {
         if region >= self.regions.len() {
             return Err(Fault::Identity);
@@ -170,6 +176,18 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
     }
     pub fn trace(&self) -> &[Site] {
         &self.trace
+    }
+    // The generator may include a fallible instruction only at the end.
+    // If fuel runs out earlier, the omitted prefix is pure and infallible.
+    #[inline(always)]
+    fn charge(&mut self, n: u64) -> Result<(), Fault> {
+        debug_assert!(!TRACE && n > 0);
+        if self.limit - self.ticks < n {
+            self.ticks = self.limit;
+            return Err(Fault::Limit);
+        }
+        self.ticks += n;
+        Ok(())
     }
     #[inline(always)]
     fn tick(&mut self, function: &'static str, site: &'static str) -> Result<(), Fault> {
