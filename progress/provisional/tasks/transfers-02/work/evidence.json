@@ -1,0 +1,136 @@
+{
+  "task": "tasks",
+  "owner": "sol-tasks2",
+  "attempt": "transfers-02",
+  "status": "provisional debug/release/Clippy/fmt checks passed; prerequisites and independent review outstanding",
+  "contributors": [
+    "sol-transfers"
+  ],
+  "summary": "Preserved task/rights/DMA runtime and finite scheduler; migrated solely to compact symbolic successor, retained checked regions dependency, and added selected-request and structural rejection controls.",
+  "environment": {
+    "os": "Windows PowerShell",
+    "rustc": "1.98.1",
+    "CARGO_BUILD_JOBS": 1,
+    "CARGO_INCREMENTAL": 0,
+    "test_threads": 1
+  },
+  "transport": "Typed scheduler API; no transport parser. Transitive symbolic/checker data uses !1 only. evidence.json is coordinator metadata.",
+  "checks": [
+    {
+      "command": "cargo test --locked --offline --manifest-path progress/provisional/tasks/transfers-02/work/Cargo.toml --target-dir .trame-build/transfers-02 -- --test-threads=1",
+      "result": "pass; 13 runtime + 10 scheduler tests, zero failures",
+      "exitCode": 0,
+      "log": "evidence/debug.log",
+      "sha256": "7db00f5aaf8f0829c1d47d83ae7b1a987526a5570bff3fde04ef4d8f7d054084"
+    },
+    {
+      "command": "cargo test --release --locked --offline --manifest-path progress/provisional/tasks/transfers-02/work/Cargo.toml --target-dir .trame-build/transfers-02 -- --test-threads=1",
+      "result": "pass; 13 runtime + 10 scheduler tests, zero failures",
+      "exitCode": 0,
+      "log": "evidence/release.log",
+      "sha256": "48b89cb5ad4071171d6e00b1e2515391438252e893d2a02b9383fb81d401de37"
+    },
+    {
+      "command": "cargo clippy --locked --offline --all-targets --manifest-path progress/provisional/tasks/transfers-02/work/Cargo.toml --target-dir .trame-build/transfers-02 -- -D warnings",
+      "result": "pass; zero warnings",
+      "exitCode": 0,
+      "log": "evidence/clippy.log",
+      "sha256": "8f50940480245ea479083ad2044555016e1639986adc4ed8f52b56f07d646ae0"
+    },
+    {
+      "command": "cargo fmt --check --manifest-path progress/provisional/tasks/transfers-02/work/Cargo.toml",
+      "result": "pass; no formatting differences",
+      "exitCode": 0,
+      "log": "evidence/fmt.log",
+      "sha256": "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855"
+    }
+  ],
+  "cases": [
+    {
+      "id": "A14",
+      "closeBy": "symbolic",
+      "result": "provisional component pass",
+      "evidence": "scheduler::a14_safe_infinite_work_still_starves_selected_request_with_replayable_lasso; tracks request 77, returns nonempty closed cycle and rejects forged replay"
+    },
+    {
+      "id": "A22",
+      "closeBy": "tasks",
+      "result": "provisional component pass",
+      "evidence": "runtime::a22_early_handoff_does_not_wait_for_task_exit; receiver writes while sender remains active and does unrelated atomic work"
+    },
+    {
+      "id": "A23",
+      "closeBy": "tasks",
+      "result": "provisional component pass",
+      "evidence": "runtime::a23_pending_device_blocks_exclusive_cpu_access; rejected handoff to B and CPU store; blocking_tickets names exact outstanding transfer; completion alone insufficient"
+    },
+    {
+      "id": "A24",
+      "closeBy": "tasks",
+      "result": "provisional component pass",
+      "evidence": "runtime::a24_subrange_handoff_does_not_authorize_allocation_free; first half recovered, free denied while worker uses second half; nested join restores full grant"
+    },
+    {
+      "id": "A34",
+      "closeBy": "devices",
+      "result": "provisional component pass; target/device integration outstanding",
+      "evidence": "runtime::a34_timeout_is_not_quiescence_and_partial_completion_leaves_suffix_invalid; timeout/request do not reclaim, actual completion+visibility required, unwritten suffix remains unreadable"
+    },
+    {
+      "id": "A42",
+      "closeBy": "tasks",
+      "result": "provisional component pass",
+      "evidence": "scheduler::a42_two_waiters_produce_real_deadlock_without_idle_escape; initial two-waiter configuration has no edges and deadlock survives fairness"
+    }
+  ],
+  "limitations": [
+    "All work is provisional development against unaccepted path dependencies; no official task closure or release authority.",
+    "No UM-S source decoder, complete obligation generator, full source type/linear-handle movement or scheduler-memory-device product integration.",
+    "Runtime supports bounded ordinary root allocations and numeric tuples; child allocation disposal transfer explicitly unsupported.",
+    "Atomic protocols/user invariants beyond representation, source contracts/effects and target adapters remain open.",
+    "DMA completion/cancellation and coherence are explicit development-model transitions, not physical measurements.",
+    "A14 closure belongs to symbolic; A34 closure belongs to devices.",
+    "No independent review, hidden trial, native implementation, physical performance claim or image test.",
+    "Detailed bounds and unsupported interfaces are in INTERFACE.md."
+  ],
+  "source_sha256": {
+    "progress/provisional/tasks/transfers-02/work/Cargo.toml": "288505e183f85efaea7bd505bb2cbefcc9bf31880ab4f59e5578496a86c957c9",
+    "progress/provisional/tasks/transfers-02/work/Cargo.lock": "00dae70fa8484b4bedb5a41401f90e21bd6f7d1a95a7d1d3d3e3101836742d19",
+    "progress/provisional/tasks/transfers-02/work/INTERFACE.md": "9c0171eeb4707ec7f53d09d11be55607885af996b265b3ef37fbd16082cf6ab6",
+    "progress/provisional/tasks/transfers-02/work/src/lib.rs": "70b7a37f8ff0ac9e39026f66129ede6261efde7ca0196d227d69a30fd7f29a39",
+    "progress/provisional/tasks/transfers-02/work/src/scheduler.rs": "b5a4635c1dc8d740e289189488414b551f83b842fb0b7fb49fd4f80497a31806",
+    "progress/provisional/tasks/transfers-02/work/tests/runtime.rs": "14b7b72c6de37709e51067c6a28491ae7342d155be223a73264e51b58c7bcea5",
+    "progress/provisional/tasks/transfers-02/work/tests/scheduler.rs": "2037aacf20fec5dfa37df2541012d87e466c4a059b9c3646944ea5b2e74f3675"
+  },
+  "dependency_sha256": {
+    "progress/provisional/regions/ownership-01/work/src/lib.rs": "d61bb95b453729eb461e26fc762d3e038ea3a9986a9a7c84824e54ad9620d266",
+    "progress/provisional/regions/ownership-01/work/Cargo.toml": "00fcbe0684fcc2971b2c905508b65d2c0a5da9302e99b2054246ce9b68cbee7b",
+    "progress/provisional/symbolic/sequent-02/work/src/coverage.rs": "9f72daf98c150efe7d53df723a28e452d0d5b34b2a2974ff0a6f39054deb5ddc",
+    "progress/provisional/symbolic/sequent-02/work/src/lib.rs": "fc237dee0605ffff97a1c93c3f79cdea39408d0647cc5aaf3006d3f9a38b92d9",
+    "progress/provisional/symbolic/sequent-02/work/src/systems.rs": "4f0b47978aaf4c79e63a237cccc4fc26cc101354d3d3bf606b7f98f439c97776",
+    "progress/provisional/symbolic/sequent-02/work/Cargo.toml": "ab6421bac65e1f3f6dd2443201625316671fd3308c95e10f5fe10642bdf9ef67",
+    "implementation/checker-data/src/lib.rs": "e88c944af6847090c6f7c2ae0fe94e1bb9ec3fe87041f2a6f81b95fa4b0eb0de",
+    "implementation/checker-data/Cargo.toml": "ef6099a4a4f7aa35df2e4a84c450c75cff295cf246589ec16f4c51df23afe7f0",
+    "implementation/checker-core/src/compact.rs": "d640408dd079970dd794546d88a2b81e68ae47c063b091c574d41dcf0e81442b",
+    "implementation/checker-core/src/contract.rs": "58f2e6cdc3ebc3a1e46a05a85caa9cfcfc306be4a87c858aa108cdc36c0b9fb0",
+    "implementation/checker-core/src/lib.rs": "4e9d3d6512b2ec6d38fffd750b933bcfc85255dce5b13f0d64fab231b7bc3adb",
+    "implementation/checker-core/src/machine.rs": "bba4666074419a9ad3b9393129ab4a04f4d54190380558e26e2cc45bcdc38baf",
+    "implementation/checker-core/src/replay.rs": "fa3bf40a2c741afeb9fe019ae922421d1edf1ebc440492523c947908b215ee45",
+    "implementation/checker-core/src/tests.rs": "378dbdf73c66e7211057c4d4dc8f644440b8048416d0d21694743697919dcaa2",
+    "implementation/checker-core/Cargo.toml": "a5f26179b716322de34231aea9baeda693e2e537dcf3a28ae70cedbe950c3af6",
+    "implementation/data/src/decode.rs": "14135c93335ba1d1d6691b8ca883f26b2d484a47fc81e4257c9635a756343135",
+    "implementation/data/src/encode.rs": "5c09e17b61eb5ba88c79a615ee07ef2a1a20825bd73a31347fc0f909dd5d7e39",
+    "implementation/data/src/lib.rs": "a3a616eae189088e234828c5f657f3c57292d080103ca0df11f06a5b50bf14c6",
+    "implementation/data/src/literal.rs": "58d2536c595ddf59ba23085e5a7e350266d86a4471f011b665ca9fa0f390ad4f",
+    "implementation/data/Cargo.toml": "4093baa23662db8f8801f371bd95ba28d0c9a7b40ed971903a8a0c9b8d3dace8"
+  },
+  "next": "Lead retains checkpoint; review exact successor dependency closure and arrange independent review only after prerequisites and complete source/product integration.",
+  "cleanup": "None performed; generated output exclusively .trame-build/transfers-02, owned cleanup remains with lead.",
+  "additional_controls": [
+    "later_response_cannot_discharge_selected_earlier_request: real starvation lasso replays for request 77, rejects substitution to 88, complete response sequence closes",
+    "unreachable_wrong_owner_and_nonexistent_fairness_are_rejected: rejects external endpoint post, external PC recurrence and unknown task; valid recurrence-free control closes"
+  ],
+  "completed": "2026-12-22T08:28:12.3399112Z",
+  "setup": "Copied and SHA-256 compared all 12 regular predecessor files, no links/build outputs; changed only manifest dependency, regenerated lock offline, interface note, scheduler controls and evidence. Prior attempt untouched.",
+  "integrity": "All recorded source/dependency hashes rechecked after final validation; no stale dependency paths or serde_json in resulting source/lockfile."
+}
