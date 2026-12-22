@@ -7,6 +7,8 @@ mod bench_adjacency;
 mod bench_bplus;
 #[path = "../../../stdlib/indexed_heap/benchmark.rs"]
 mod bench_indexed_heap;
+#[path = "../../../stdlib/interval_tree/benchmark.rs"]
+mod bench_interval_tree;
 #[path = "../../../stdlib/patricia/benchmark.rs"]
 mod bench_patricia;
 #[path = "../../../stdlib/rank_select/benchmark.rs"]
@@ -45,6 +47,7 @@ fn cases() -> Vec<Case> {
     list.extend(bench_rollback_dsu::cases());
     list.extend(bench_adjacency::cases());
     list.extend(bench_rank_select::cases());
+    list.extend(bench_interval_tree::cases());
     list
 }
 
@@ -148,6 +151,7 @@ mod tests {
             "rollback_dsu",
             "adjacency",
             "rank_select",
+            "interval_tree",
         ] {
             assert!(ids.contains(id), "missing comparison: {id}");
         }
