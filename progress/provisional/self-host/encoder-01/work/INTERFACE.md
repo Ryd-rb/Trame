@@ -33,7 +33,7 @@ Omit `--emit-new FILE` for compact text on stdout alone. A path must be new. No 
 | 9 | Over the 4 MiB transport bound |
 | 10 | Target fails the input schema's 0 through 63 field bound |
 
-The host links only the five declared scanner imports by exact name and signature. It gives the typed interpreter explicit capabilities. The development interpreter caps a source at 32 KiB and a run at 250,000 logical steps. Resource exhaustion gives an unresolved result. The separate language limit remains 4 MiB. No untrusted source may change the installed compiler. A hidden trial, general compiler proof and two-generation compiler rebuild are outstanding.
+The host links only the five declared scanner imports by exact name and signature. It gives the typed interpreter explicit capabilities. The development interpreter caps a source at 32 KiB and a run at 250,000 logical steps. Resource exhaustion gives an unresolved result. The separate language limit remains 4 MiB. No untrusted source may change the installed compiler. Two closed compiler runs are documented below. A hidden trial and general compiler proof remain outstanding.
 
 ## Reading UM-S source
 
@@ -304,3 +304,32 @@ hashes or short prefixes match. No external service or dynamic resolution
 is installed. This is a bounded development linker for the compiler graph.
 It does not establish contract truth, resource adequacy, region safety,
 termination, task scheduling, target refinement or permission to release.
+
+## Closed compiler emission
+
+`emitter.trame` takes the immutable linked source and byte length, scratch
+and its capacity in u64 words, then a disjoint destination and capacity
+in u64 words. The entry `emit_core` runs the static and body checks before
+assigning ordinals at resolved identifier endpoints. Functions and blocks
+are numbered in source order. Locals restart at each block and include
+parameters before step results. The extra table needs `n + 1` scratch
+words after the body records. The overall bound `130 + 3*n` suffices.
+
+The result is a status and a value. Zero gives the exact number of
+initialized output words. Code 61 reports an unsupported construct,
+62 the required scratch words for indexing, and 63 the complete output
+word count when the destination is short. Other stage diagnostics retain
+their existing meaning. Discard both loans on failure. Never execute an
+emission on the strength of the status alone.
+
+The private words start with `TCODE01` plus a zero byte and the entry
+ordinal. Function and block tags are 1 and 2, with the ordinal above the
+low byte. Instructions carry the operation and any type or callee ordinal.
+Types, arguments and the full program each end with a zero word in their
+own grammar. Locals use 16 plus their ordinal. Literals carry a type and
+one word, with a second word for 128 bits. Return, jump and conditional
+tags are 3, 4 and 5. Each edge carries its block ordinal and ordered
+arguments. [The portable build](../../../../../bootstrap/portable/README.md)
+binds every word and site against the independent typed traversal before
+the two compiler generations. This subset has no static, service,
+allocation, task or device implementation.

@@ -12,8 +12,8 @@ import {checkHistory} from './history.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 const flags = process.argv.slice(2);
-assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--all'].includes(f)),
-  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--all]');
+assert(flags.every(f=>['--baseline','--rust','--libraries','--rebuild','--portable','--all'].includes(f)),
+  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--rebuild] [--portable] [--all]');
 console.log('Verified offline historical source archive:',checkHistory());
 const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
   cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
@@ -107,6 +107,15 @@ if(flags.includes('--rebuild')||flags.includes('--all')){
     ...['audit','corpus','export','make','seed'].map(s=>'bootstrap/rebuild/'+s+'.rs')]);
   testCrate('compiler-rebuild','bootstrap/rebuild');
   testCrate('compiler-recheck','bootstrap/rebuild/check');
+}
+if(flags.includes('--portable')||flags.includes('--all')){
+  run('rustfmt',['--edition','2024','--check','--config','skip_children=true',
+    'bootstrap/portable/seed/build.rs','bootstrap/portable/seed/emit.rs']);
+  testCrate('compiler-portable','bootstrap/portable');
+  const raw=run('cargo',['run','--quiet','--offline','--locked','--release',
+    '--manifest-path','bootstrap/portable/Cargo.toml','--target-dir','.trame-build/compiler-portable'],true);
+  assert.equal(raw,readFileSync('bootstrap/portable/evidence/rebuild.trc','utf8'),
+    'Changed portable compiler rebuild');
 }
 if(flags.includes('--rust')||flags.includes('--all')){
   for(const id of crates){

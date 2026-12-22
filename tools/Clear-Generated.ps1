@@ -55,6 +55,7 @@ $standalone = @{
     'native-bootstrap' = @('bootstrap/native', 'README.md')
     'compiler-rebuild' = @('bootstrap/rebuild', 'evidence/batch.trc')
     'compiler-recheck' = @('bootstrap/rebuild', 'evidence/check.trc')
+    'compiler-portable' = @('bootstrap/portable', 'evidence/rebuild.trc')
     'ports-01' = @('progress/provisional/devices/ports-01', 'checkpoint-0001.json')
     'stdlib-collections' = @('stdlib/collections', 'CHECKS.md')
     'compact-04-approval' = @('progress/provisional/release/compact-04', 'checkpoint-0001.json')
@@ -111,6 +112,14 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         $sourceDir,$evidence = $standalone[$id]
         Assert-TrameDirectory (Join-Path $root $sourceDir)
         $requiredEvidence = @($evidence)
+        if ($id -ceq 'compiler-portable') {
+            $requiredEvidence = @('Cargo.toml','Cargo.lock','seed/Cargo.toml','evidence/rebuild.trc','README.md')
+            $emitter = 'progress/provisional/self-host/encoder-01/work/emitter.trame'
+            git cat-file -e "$($origin):$emitter"
+            if ($LASTEXITCODE -ne 0) { throw 'Unretained Trame emitter' }
+            git diff --exit-code --quiet $origin -- $emitter bootstrap/rebuild
+            if ($LASTEXITCODE -ne 0) { throw 'Unretained portable compiler inputs' }
+        }
         if ($id -cin @('compiler-rebuild','compiler-recheck')) {
             $requiredEvidence = @('Cargo.toml','Cargo.lock','check/Cargo.toml','check/Cargo.lock','inputs.tsv','evidence/batch.trc','evidence/check.trc','README.md')
         }
@@ -450,6 +459,9 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 if (Test-Path -LiteralPath $folder) {
                     Assert-TrameDirectory $folder
                     $profileExtra = @()
+                    if ($id -ceq 'compiler-portable') {
+                        $profileExtra += @('libtrame_portable.d','libtrame_portable.rlib','trame-portable.exe','trame-portable.d','trame_portable.pdb')
+                    }
                     if ($id -ceq 'compiler-rebuild') {
                         $profileExtra += @('libtrame_rebuild.d','libtrame_rebuild.rlib','trame-rebuild.exe','trame-rebuild.d','trame_rebuild.pdb')
                     }
