@@ -48,17 +48,32 @@ over the original byte copies. The 128-container nesting bound and 4 MiB record 
 are enforced. Artifact names only index an explicit in-memory closure; no input
 URL/path is fetched.
 
-The request has exactly seven ordered stages. Source/preopt/postopt must have equal
-independently decoded instructions; each is exhaustively checked separately against
-the actual frozen contract. Nonidentity portable rewrites remain unsupported. Four
-ordered adjacent relations bind exact stage artifacts, cuts and proof artifacts.
-The private proof syntax is a closed object with `format`, `from`, `to`, `cuts`,
-`method`; format is `trame.rv64i-finite-proof/1`. Methods are `identity-source/1` for
-the first two relations, and `exhaustive-u16/1` for the native relations. Methods
-are obligations to recompute, not trusted certificates. Portable cut output labels
-must name the actual terminal UM16 registers. Native labels must be x10,x11,x12.
-Target cut locations are instruction indices; binary cut locations are byte offsets.
-Both decision labels survive even at coincident destinations.
+The request has seven ordered stages. Decode source, preopt and postopt
+independently. For each, require all 65,536 inputs to meet the original
+mathematical contract and tick bound, with every site and decision covered.
+The four ordered relations bind the exact endpoints, cut rows and private
+proof artifacts. A proof has only `format`, `from`, `to`, `cuts` and `method`.
+
+| Adjacent stages | Proof format | Required check |
+| --- | --- | --- |
+| Source to preopt or preopt to postopt | `trame.rv64i-finite-proof/1` | `identity-source/1` requires identical decoded instructions |
+| Source to preopt or preopt to postopt | `trame.rv64i-finite-proof/2` | `full-state-u16/1` compares all 16 registers and control at every tick |
+| Postopt to target or target to binary | `trame.rv64i-finite-proof/1` | `exhaustive-u16/1` recomputes native refinement |
+
+No other pairing is installed. A version 1 identity claim still requires
+identical instructions. Version 2 starts both machines independently for
+each input in ascending order. The first changed state, successor, decision
+label or ordered return register fails, even if the terminal values match.
+Check both submitted histories and the exit labels for each gap-free row.
+Also compare independently computed path, coverage and stream reports to
+the original. These equal histories justify identical witness tables for
+the three portable stages. Missing resources remain unresolved.
+
+Bind target instruction selection to **postopt**. The plan source and
+enclosing pin contracts remain bound to the original. Portable cut output
+labels must name the actual terminal UM16 registers. Native labels must be
+x10,x11,x12. Target locations are instruction indices, binary locations
+are byte offsets. Both decisions survive at coincident destinations.
 
 Installed private scope attachments are:
 
@@ -122,14 +137,14 @@ proof of the missing unaligned class still cannot credit its concrete branch hit
 Actual UM-S I/O and alignment execution remain `systems-release` work. Physical
 reports in the tests are explicitly synthetic, with no silicon/energy claims.
 
-Unsupported: UM-S, other ISA profiles, nonidentity portable rewrites, symbolic
+Unsupported: UM-S, other ISA profiles, rewrites outside the full-state relation, symbolic
 proof kernels, nonidentity/relocatable loaders, OS/stack/wrappers, data memory,
 arbitrary subregion contracts, circuit/fault/physical models, live trials and
 authority/admission. No images, automated visual tests, hardware execution or
 cleanup commands are used. Build outputs are confined to `.trame-build/cuts-02`;
 retention/cleanup and normal task transfer remain lead-owned.
 
-The fifteen integration tests also cover 16 valid/33 malformed public compact ISA
+The twenty integration tests also cover 16 valid/33 malformed public compact ISA
 vectors through both independent decoders; all compact resource errors retain
 unresolved status. Wire controls reject duplicate decoded names, invalid Unicode,
 UTF-8/BOM, suffixes, number overflow, fractions, exponents, signs, positional or
@@ -141,6 +156,6 @@ records are independently parsed as compact. Immutable public fixture inputs are
 `progress/provisional/isa-models/rvmodel-02/work/tests/lowering.trc`.
 
 No fixture or frozen design byte was altered. Cleanup and durable retention are
-lead-owned; this worker did not run cleanup, Git or ledger mutations. Normal task
+lead-owned. Normal task
 transfer, independent review, approved model and authenticated admission remain
 required next steps. No acceptance or physical-performance claim is made.

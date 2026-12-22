@@ -264,20 +264,12 @@ pub fn check_request(raw: &[u8], c: &Closure) -> Result<Checked> {
         limits.format == "trame.rv64i-limits/1" && (1..=64).contains(&limits.max_ticks),
         "limits",
     )?;
-    let src = trame_checker_core::parse_program(p.source.resolve(c)?).map_err(|e| e.to_string())?;
+    let mut previous =
+        trame_checker_core::parse_program(p.source.resolve(c)?).map_err(transport_error)?;
     let contract =
-        trame_checker_core::parse_contract(r.contract.resolve(c)?).map_err(|e| e.to_string())?;
-    trame_checker_core::check_finite(&contract, &src).map_err(|e| e.to_string())?;
-    for i in [1, 2] {
-        let s =
-            trame_checker_core::parse_program(r.stages[i].artifact.as_ref().unwrap().resolve(c)?)
-                .map_err(|e| e.to_string())?;
-        require(
-            s.instructions() == src.instructions(),
-            "unresolved: nonidentity portable-stage refinement",
-        )?;
-        trame_checker_core::check_finite(&contract, &s).map_err(|e| e.to_string())?;
-    }
+        trame_checker_core::parse_contract(r.contract.resolve(c)?).map_err(transport_error)?;
+    let original =
+        trame_checker_core::check_finite(&contract, &previous).map_err(transport_error)?;
     let maps: Maps = parse(r.maps.resolve(c)?)?;
     require(
         maps.format == "trame.target-maps/1" && maps.relations.len() == 4,
@@ -291,31 +283,55 @@ pub fn check_request(raw: &[u8], c: &Closure) -> Result<Checked> {
         )?;
         let proof: Proof = parse(rel.proof.resolve(c)?)?;
         require(
-            proof.format == "trame.rv64i-finite-proof/1"
-                && proof.from == rel.from
-                && proof.to == rel.to
-                && proof.cuts == rel.cuts,
+            proof.from == rel.from && proof.to == rel.to && proof.cuts == rel.cuts,
             "proof binding",
         )?;
-        require(
-            proof.method
-                == if i < 2 {
-                    "identity-source/1"
-                } else {
-                    "exhaustive-u16/1"
-                },
-            "unresolved: unsupported proof method",
-        )?;
-        rel.cuts.resolve(c)?;
+        let cuts = rel.cuts.resolve(c)?;
+        let revision = proof.format.as_str();
+        let method = proof.method.as_str();
+        if i >= 2 {
+            require(
+                revision == "trame.rv64i-finite-proof/1" && method == "exhaustive-u16/1",
+                "unresolved: unsupported native proof method",
+            )?;
+            continue;
+        }
+        let next =
+            trame_checker_core::parse_program(rel.to.resolve(c)?).map_err(transport_error)?;
+        let paired = match (revision, method) {
+            ("trame.rv64i-finite-proof/1", "identity-source/1") => {
+                require(
+                    previous.instructions() == next.instructions(),
+                    "unresolved: nonidentity portable-stage refinement",
+                )?;
+                None
+            }
+            ("trame.rv64i-finite-proof/2", "full-state-u16/1") => Some(next.raw()),
+            _ => return Err("unresolved: unsupported portable proof method".into()),
+        };
+        // Recompute history, every covered edge and the exact mathematical
+        // contract on each stage. The model separately checks the cut rows.
+        let replay = trame_checker_core::check_finite(&contract, &next).map_err(transport_error)?;
+        selection::check_portable_cuts(cuts, previous.raw(), paired).map_err(|detail| {
+            let (prefix, why) = match detail.strip_prefix("unresolved: ") {
+                Some(why) => ("unresolved: ", why),
+                None => ("", detail.as_str()),
+            };
+            format!(
+                "{prefix}{} to {}: {why}",
+                r.stages[i].stage,
+                r.stages[i + 1].stage
+            )
+        })?;
+        require(replay == original, "portable replay or coverage differs")?;
+        previous = next;
     }
-    // Portable cuts are independently compared with actual source histories.
-    for rel in &maps.relations[..2] {
-        selection::check_source_cuts(rel.cuts.resolve(c)?, src.raw())?;
-    }
+    // The target must have been selected from the proved postopt subject.
+    // The enclosing plan and any byte-pin contracts retain the original.
     let target = r.stages[3].artifact.as_ref().unwrap().resolve(c)?;
     let mut subject = selection::subject(
         c,
-        p.source.resolve(c)?,
+        previous.raw(),
         target,
         r.package.resolve(c)?,
         maps.relations[2].cuts.resolve(c)?,

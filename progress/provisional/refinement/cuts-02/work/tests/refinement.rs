@@ -572,3 +572,151 @@ fn cli_compact_success_and_rejection_records() {
         value!("reject")
     );
 }
+
+// Rebind all adjacent links explicitly, so changing a test subject reaches
+// the designated semantic check instead of failing a stale digest first.
+fn pair_request(
+    sources: [&str; 3],
+    alter: impl FnOnce(&mut [Value; 4], &mut Closure),
+) -> (Vec<u8>, Closure) {
+    use trame_checker_data::to_value;
+    let (raw, mut c) = request();
+    let mut r = checker::value(&raw).unwrap();
+    let mut maps = checker::value(&c["maps"]).unwrap();
+    for (i, src) in sources.into_iter().enumerate() {
+        let a = text(&mut c, &format!("stage-{i}"), src);
+        r["stages"][i]["artifact"] = to_value(a).unwrap();
+    }
+    let mut plan = checker::value(&c["plan"]).unwrap();
+    plan["source"] = r["stages"][0]["artifact"].clone();
+    r["plan"] = to_value(put(&mut c, "plan", plan)).unwrap();
+    let mut proofs = std::array::from_fn(|i| {
+        let mut p = checker::value(&c[&format!("proof-{i}")]).unwrap();
+        p["from"] = r["stages"][i]["artifact"].clone();
+        p["to"] = r["stages"][i + 1]["artifact"].clone();
+        if i < 2 {
+            p["method"] = value!("full-state-u16/1");
+            p["format"] = value!("trame.rv64i-finite-proof/2");
+        }
+        p
+    });
+    alter(&mut proofs, &mut c);
+    for (i, p) in proofs.into_iter().enumerate() {
+        let mut rel = maps["relations"][i].clone();
+        for field in ["from", "to", "cuts"] {
+            rel[field] = p[field].clone();
+        }
+        rel["proof"] = to_value(put(&mut c, &format!("proof-{i}"), p)).unwrap();
+        maps["relations"][i] = rel;
+    }
+    r["maps"] = to_value(put(&mut c, "maps", maps)).unwrap();
+    (trame_checker_data::to_vec(&r).unwrap(), c)
+}
+const SPLIT: &str = include_str!("../../../../rv64i/select-02/work/candidates/split/source.trame");
+fn refused((raw, c): (Vec<u8>, Closure), needle: &str) {
+    let message = checker::check_request(&raw, &c).unwrap_err();
+    assert!(message.contains(needle), "expected {needle}, got {message}");
+}
+
+#[test]
+fn two_adjacent_rewrites_preserve_every_state_and_bind_the_selected_source() {
+    let left = SPLIT.replace("mov 4 0", "or 4 0 0");
+    let middle = SPLIT.replace("mov 4 0", "xor 4 0 6");
+    let (raw, mut c) = pair_request([&left, &middle, SPLIT], |_, _| {});
+    let checked = checker::check_request(&raw, &c).unwrap();
+    for (step, stage) in checked.stages[..3].iter().enumerate() {
+        assert_eq!(stage.inputs, 65536);
+        assert!(stage.missing.is_empty());
+        assert_eq!(
+            stage.artifact.as_ref().unwrap().name,
+            format!("stage-{step}")
+        );
+        assert_eq!(stage.witnesses, checked.stages[0].witnesses);
+    }
+    let original = checked.request_binding().unwrap();
+    assert_eq!(original, Artifact::bind("request", &raw));
+    checked.revalidate_request(&raw, &c).unwrap();
+    c.get_mut("stage-1").unwrap().push(b'\n');
+    assert!(checked.revalidate_request(&raw, &c).is_err());
+    // If selection were checked against the plan source, this reversed
+    // case would pass even though its actual postopt program differs.
+    refused(
+        pair_request([SPLIT, &middle, &left], |_, _| {}),
+        "selection source binding",
+    );
+}
+
+#[test]
+fn identity_proof_and_native_methods_cannot_be_repurposed() {
+    let left = SPLIT.replace("mov 4 0", "or 4 0 0");
+    refused(
+        pair_request([&left, SPLIT, SPLIT], |proofs, _| {
+            proofs[0]["format"] = value!("trame.rv64i-finite-proof/1");
+            proofs[0]["method"] = value!("identity-source/1");
+        }),
+        "unresolved: nonidentity",
+    );
+    refused(
+        pair_request([SPLIT, &left, SPLIT], |proofs, _| {
+            proofs[0]["format"] = value!("trame.rv64i-finite-proof/1");
+        }),
+        "unresolved: unsupported portable",
+    );
+    refused(
+        pair_request([SPLIT, &left, SPLIT], |proofs, _| {
+            proofs[2]["format"] = value!("trame.rv64i-finite-proof/2");
+            proofs[2]["method"] = value!("full-state-u16/1");
+        }),
+        "unresolved: unsupported native",
+    );
+}
+
+#[test]
+fn same_triples_cannot_hide_a_state_or_output_location_change() {
+    let reg = SPLIT.replace("ule 2", "ule 7").replace("br0 2", "br0 7");
+    refused(
+        pair_request([SPLIT, &reg, SPLIT], |_, _| {}),
+        "source-state input Some(0) offset Some(1): tick 2 r2 expected 1, found 0",
+    );
+    let labels = SPLIT.replace("ret 5 6 6", "ret 5 7 6");
+    refused(
+        pair_request([SPLIT, SPLIT, &labels], |_, _| {}),
+        "source-control input Some(2049) offset Some(7)",
+    );
+    let dead = format!("{}\nret 0 0 0", SPLIT.trim_end());
+    refused(
+        pair_request([SPLIT, &dead, SPLIT], |_, _| {}),
+        "coverage.site",
+    );
+}
+
+#[test]
+fn both_sides_of_each_cut_and_all_contracts_are_checked() {
+    for index in 0..2 {
+        let middle = SPLIT.replace("mov 4 0", "or 4 0 0");
+        refused(
+            pair_request([SPLIT, &middle, SPLIT], |proofs, c| {
+                let mut rows = checker::value(&c["identity-cuts"]).unwrap();
+                rows[1][index + 2][2][1] = value!(2);
+                proofs[index]["cuts"] =
+                    trame_checker_data::to_value(put(c, "bad-cut", rows)).unwrap();
+            }),
+            "source cut history at 2049",
+        );
+    }
+    let wrong = SPLIT.replace("ule 2", "ult 2");
+    refused(
+        pair_request([SPLIT, &wrong, SPLIT], |_, _| {}),
+        "replay.result",
+    );
+}
+
+#[test]
+fn budget_limits_are_unresolved_even_inside_a_bound_cut() {
+    let (raw, c) = pair_request([SPLIT; 3], |proofs, c| {
+        let deep = format!("!1 {}0{}", "[".repeat(129), "]".repeat(129));
+        proofs[0]["cuts"] = trame_checker_data::to_value(text(c, "too-deep", &deep)).unwrap();
+    });
+    let why = checker::check_request(&raw, &c).unwrap_err();
+    assert!(why.starts_with("unresolved: source to preopt:"), "{why}");
+}
