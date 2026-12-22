@@ -262,12 +262,21 @@ pub fn source_rows(raw: &[u8]) -> Result<Vec<Value>> {
         .collect()
 }
 pub fn check_source_cuts(raw: &[u8], source: &[u8]) -> Result<()> {
+    check_portable_cuts(raw, source, None)
+}
+
+/// Both forms require the same steps and ordered register labels. For a
+/// nonidentity proof, derive both instruction streams from their exact bytes
+/// and compare the entire state before checking the submitted history.
+pub(crate) fn check_portable_cuts(raw: &[u8], source: &[u8], other: Option<&[u8]>) -> Result<()> {
     let cuts: Vec<SourceCut> = parse(raw)?;
-    let src = model::source::Program::decode(&source_image(source)?).map_err(model_error)?;
+    let decode = |s: &[u8]| model::source::Program::decode(&source_image(s)?).map_err(model_error);
+    let src = decode(source)?;
+    let peer = other.map(decode).transpose()?;
+    let code = trame_checker_core::parse_program(source).map_err(crate::transport_error)?;
     let mut next = 0u32;
     for (lo, hi, a, b, out) in cuts {
         require(u32::from(lo) == next && lo <= hi, "source cut partition")?;
-        let code = trame_checker_core::parse_program(source).map_err(|e| e.to_string())?;
         let last = a.last().ok_or("empty source history")?.0;
         let ret = code
             .instructions()
@@ -285,10 +294,13 @@ pub fn check_source_cuts(raw: &[u8], source: &[u8]) -> Result<()> {
             "source cut outputs",
         )?;
         for k in lo..=hi {
-            require(
-                src.run(k).steps == a && a == b,
-                &format!("source cut history at {k}"),
-            )?;
+            let path = match &peer {
+                None => src.run(k),
+                Some(rhs) => src.lockstep(rhs, k).map_err(model_error)?,
+            };
+            if path.steps != a || path.steps != b {
+                return Err(format!("source cut history at {k}"));
+            }
         }
         next = u32::from(hi) + 1;
     }

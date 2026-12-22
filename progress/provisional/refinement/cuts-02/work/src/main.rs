@@ -8,10 +8,22 @@ fn regular(path: &Path) -> Result<Vec<u8>> {
         use std::os::windows::fs::MetadataExt;
         link |= m.file_attributes() & 0x400 != 0;
     }
-    if !m.is_file() || link || m.len() > 4 * 1024 * 1024 {
+    if !m.is_file() || link {
         return Err("bounded regular non-link input required".into());
     }
-    std::fs::read(path).map_err(|e| e.to_string())
+    use std::io::Read;
+    const MAX: u64 = 4 * 1024 * 1024;
+    if m.len() > MAX {
+        return Err("unresolved: file size limit".into());
+    }
+    let mut raw = Vec::new();
+    std::fs::File::open(path)
+        .and_then(|f| f.take(MAX + 1).read_to_end(&mut raw))
+        .map_err(|e| e.to_string())?;
+    if raw.len() as u64 > MAX {
+        return Err("unresolved: file size limit".into());
+    }
+    Ok(raw)
 }
 fn load(dir: &Path) -> Result<Closure> {
     let m = std::fs::symlink_metadata(dir).map_err(|e| e.to_string())?;
