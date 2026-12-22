@@ -1,0 +1,145 @@
+{
+  "task": "release",
+  "reviewer": "sol-rel193",
+  "submission": 193,
+  "tree": "6cab5ff9b74be34beb8dcaba6953927ff2a427fe853c0f6a6efd34d7fdb1deea",
+  "decision": "accept",
+  "summary": "Accept the scoped synthetic development implementation in submission 193. Fresh package, approval and host formatting, locked offline debug/release suites (29 tests per profile plus the separate child harness), strict all-target lint, independent resource-boundary probes in both modes and targeted independent A30/A31 controls passed. Exact closure, approval/current dependency gates, private scoring and terminal stop controls, deterministic replay, no-replace installation and acknowledgement recovery were reviewed. No blocking finding confirmed. This is development review, not live-trial credit or operational publication authority.",
+  "environment": {
+    "requested_base_commit": "4054a6e",
+    "review_copy": ".trame-build/review-release-193-sol-rel193",
+    "command_directory": ".trame-build/review-release-193-sol-rel193 (except repository coordinator/copy/hash commands)",
+    "tools": "Windows x86_64-pc-windows-msvc; rustc 1.98.1 (48a229cea 2026-09-01); cargo 1.98.1 (797e8a9bc 2026-08-05); Node v24.24.0",
+    "variables": "CARGO_BUILD_JOBS=1; CARGO_INCREMENTAL=0; RUST_TEST_THREADS=1; TEMP and TMP under review copy/build/tmp; protected service build variables unset.",
+    "isolation": "All compiler inputs and manifests were submission-bound copies. All targets, nested helpers, temporary storage and probes stayed beneath copy/build. No submitted source changes, Git writes, journal writes, delegation, network, GPU work, credentials, actual publication, live trial, UI/browser activity, automated image tests or reviewer cleanup."
+  },
+  "checks": [
+    {
+      "command": "node session.mjs brief release",
+      "result": "Exit 0. Submission 193, exact requested tree, owner astra-lead, all prerequisites accepted, no changed submission; done rule is synthetic private admission. Required frozen chapters and examples plus compact successor, task interface and evidence were read. Review example is at handbook/review.example.json, not repository root."
+    },
+    {
+      "command": "node tools/review-copy.mjs release sol-rel193",
+      "result": "Exit 0. Run once. Copied and checked submission and its prerequisite/shared closure. No old acceptance was credited as a fresh review."
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/release/package/Cargo.toml -- --check",
+      "result": "Exit 0. Formatting passed.",
+      "log": "build/package-fmt.log"
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/package/Cargo.toml --locked --offline --target-dir build/package-target",
+      "result": "Exit 0. 12 tests passed.",
+      "log": "build/package-debug.log"
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/package/Cargo.toml --locked --offline --target-dir build/package-target --release",
+      "result": "Exit 0. 12 tests passed.",
+      "log": "build/package-release.log"
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/release/package/Cargo.toml --locked --offline --target-dir build/package-target --all-targets -- -D warnings",
+      "result": "Exit 0. Strict all-target Clippy passed.",
+      "log": "build/package-clippy.log"
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/release/approval/Cargo.toml -- --check",
+      "result": "Exit 0. Formatting passed.",
+      "log": "build/approval-fmt.log"
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/approval/Cargo.toml --locked --offline --target-dir build/approval-target",
+      "result": "Exit 0. 6 tests passed.",
+      "log": "build/approval-debug.log"
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/approval/Cargo.toml --locked --offline --target-dir build/approval-target --release",
+      "result": "Exit 0. 6 tests passed.",
+      "log": "build/approval-release.log"
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/release/approval/Cargo.toml --locked --offline --target-dir build/approval-target --all-targets -- -D warnings",
+      "result": "Exit 0. Strict all-target Clippy passed.",
+      "log": "build/approval-clippy.log"
+    },
+    {
+      "command": "cargo fmt --manifest-path implementation/release/Cargo.toml -- --check",
+      "result": "Exit 0. Formatting passed.",
+      "log": "build/host-fmt.log"
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/Cargo.toml --locked --offline --target-dir build/host-target",
+      "result": "Exit 0. 11 tests passed. Pinned child harness also passed all five commands and three damaged replies; all four private lifecycle cases passed. Helpers remain separately built debug processes.",
+      "log": "build/host-debug.log"
+    },
+    {
+      "command": "cargo test --manifest-path implementation/release/Cargo.toml --locked --offline --target-dir build/host-target --release",
+      "result": "Exit 0. 11 tests passed. Pinned child harness also passed all five commands and three damaged replies; all four private lifecycle cases passed. Helpers remain separately built debug processes.",
+      "log": "build/host-release.log"
+    },
+    {
+      "command": "cargo clippy --manifest-path implementation/release/Cargo.toml --locked --offline --target-dir build/host-target --all-targets -- -D warnings",
+      "result": "Exit 0. Strict all-target Clippy passed.",
+      "log": "build/host-clippy.log"
+    },
+    {
+      "command": "cargo test --manifest-path implementation/adversary/checker/Cargo.toml --target-dir build/host-target/adversary-target --locked --offline --test corpus a3",
+      "result": "Exit 0. Both A30 and A31 rejection controls passed (2 tests).",
+      "log": "build/adversary-a30-a31.log"
+    },
+    {
+      "command": "cargo test --manifest-path implementation/inventory/Cargo.toml --target-dir build/host-target/inventory-target --locked --offline --lib a3",
+      "result": "Exit 0. Both A30 and A31 rejection controls passed (2 tests).",
+      "log": "build/inventory-a30-a31.log"
+    },
+    {
+      "command": "rustc --edition 2024 build/boundary-probe.rs --extern trame_package=build/package-target/debug/deps/libtrame_package-bbea7c5f7637ee38.rlib --extern trame_wire=build/package-target/debug/deps/libtrame_wire-6a2cc103591973e5.rlib -L dependency=build/package-target/debug/deps -o build/boundary-probe-debug.exe; ./build/boundary-probe-debug.exe build/probe-debug-package",
+      "result": "Compilation and execution exited 0. Fresh independent generic-package probe established inclusive 4194304-byte tab-padded manifest identity in memory and directory readers, 4194305-byte resource refusal as Unresolved, oversized sealed object as Invalid, immutable verified handle and no-replace staging. Probe source and final package counterexample retained.",
+      "log": "build/probe-debug.log"
+    },
+    {
+      "command": "rustc --edition 2024 build/boundary-probe.rs --extern trame_package=build/package-target/release/deps/libtrame_package-57153cced9c3ee33.rlib --extern trame_wire=build/package-target/release/deps/libtrame_wire-7966058610529da4.rlib -L dependency=build/package-target/release/deps -o build/boundary-probe-release.exe -O; ./build/boundary-probe-release.exe build/probe-release-package",
+      "result": "Compilation and execution exited 0. Fresh independent generic-package probe established inclusive 4194304-byte tab-padded manifest identity in memory and directory readers, 4194305-byte resource refusal as Unresolved, oversized sealed object as Invalid, immutable verified handle and no-replace staging. Probe source and final package counterexample retained.",
+      "log": "build/probe-release.log"
+    },
+    {
+      "command": "cargo tree --locked --offline --manifest-path implementation/release/Cargo.toml --prefix none --depth 2; cargo tree --locked --offline --manifest-path implementation/adversary/checker/Cargo.toml --prefix none",
+      "result": "Both exit 0. Copied local dependencies resolve inside the copy. Independent checker uses checker-core/inventory/checker-data/data, not producer VM/encode/synthesis/wire parser or JavaScript oracle.",
+      "logs": [
+        "build/host-dependency-tree.log",
+        "build/checker-dependency-tree.log"
+      ]
+    },
+    {
+      "command": "git diff ef6ed4e..4054a6e -- implementation/release; git diff ef6ed4e..4054a6e -- implementation/vm/src/lib.rs implementation/synthesis implementation/adversary",
+      "result": "Read-only comparison: release source is unchanged since submission 174; release evidence records current dependency revalidation. Changed VM code clears recycled trace storage and recreates initial machine state per input. The changed dependency is independently re-exercised through fresh host replay; earlier review is historical."
+    },
+    {
+      "command": "node .trame-build/review-release-193-sol-rel193/build/rehash.mjs .",
+      "result": "Exit 0. All 18 copied component trees still equal current source trees; all 35 release files reproduce requested tree. Exact hashes retained in build/source-hashes.json."
+    }
+  ],
+  "findings": [],
+  "source_review": "Read standing owner/repository rules, DEVELOPMENT, START_HERE, session handbook and review template, frozen design decisions/worker rules/implementation plan and release reading list, compact successor, release/package/approval interfaces and every release source module and relevant tests. Checked exact typed graph traversal and cycle/alias/role rejection, immutable copied bytes, final VM decode and exhaustive per-stage streams, installed independent checker and challenger identities, negative opcode/reserved-byte controls, signed intake registry and meaning replay, paid formalizer/builder receipts, fixed versus autonomous source disposition, budgets and unresolved restart goals, scorer reservation before evaluation and no-feedback terminal generation, external current-head/role/domain approvals, broker transaction recheck and no-replace/recovery, checked immutable execution, CLI target retention and result framing. Inspected accepted platform transaction source and changed VM replay path. No code change was made.",
+  "case_coverage": {
+    "A04": "Fresh host tests preserve open five-stage obligation with no witness; final malformed candidate/restart keeps charges, exact contract and goal with no new dispatch. Independent probes and package tests distinguish resource ceiling from invalid sealed lengths.",
+    "A27_A28": "Synthetic authenticated intake, blind-role grants, charged formalizations, build and replay exercised; public/example authority refused. Actual fresh unseen human origin/novelty and held-out correctness remain trial work.",
+    "A29": "Post-check binary alteration and changed private export fail exact closure; retained immutable copy remains bound to old checked bytes. Both independent negative probes are rechecked on replay.",
+    "A30_A31": "Targeted independent checker and inventory controls separately reject same-destination dead nonzero PC 4 and duplicated 2047 with missing 2048. Host compares exact complete independent stage streams and inventories.",
+    "A41": "Approval suite rejects changed policy/model/tools/checker/environment/epoch/revision/subject and missing current head; host replay rejects swapped intake key/registry/meaning authority/tools. No old dependency approval substitutes for current exact checks.",
+    "A70": "Malformed last-candidate test passes in both profiles; durable reservation, receipt, assessment, contract and unresolved goal survive reopening; raised allowance and duplicate provider call refused.",
+    "A72": "Example cannot acquire publisher or prepare; missing external authority log, stale head and operational/development domain mismatch cannot install.",
+    "A73": "Synthetic agreement/disagreement scoring cases and approval controls pass; reservation closes generation, disagreement quarantines and forbids repair, receipt is separately retained, independent scorer approval and both proper stops remain required. Actual isolated evaluator remains trial work.",
+    "A74": "Prepare/recover/denied commit/retry and repeated matching acknowledgement cases pass; altered ticket seal and conflicting manifest refused; missing authority continues to refuse recovery, no destination replacement; withdrawal denies subsequent visibility/use."
+  },
+  "limitations": [
+    "Public synthetic development inputs and disposable development signers only. This review establishes no hidden score, novel human objective, live isolation, operational trust installation, release authorization or actual publication.",
+    "Protected host must resolve grants, enforce model/service/evaluator isolation, maintain current authority leases and revocation/rollback protections, retain evaluator data separately and supply publication policy. A plain CLI still lacks an installed service and is unresolved.",
+    "Windows MSVC only. Unix link/durability behavior, arbitrary machine/environment correctness, other profiles and physical elapsed time/energy/memory claims are outside the review. No performance inference is made.",
+    "Reproduced the scoped package/approval/host suites and named upstream rejection controls; did not rerun every accepted dependency suite, real trial, browser track or provisional self-hosted compiler. Host optimized tests use separately built debug checker helpers as designed.",
+    "Independent boundary probes intentionally exercise generic package mechanics with a tiny synthetic terminal schema; strict production Um16 graph and current approvals are covered by the host lifecycle and source review. No runtime failure required profiler/debugger investigation.",
+    "Review copy, logs, helpers and probe counterexamples are retained. Lead remains sole journal writer and owns integration and bounded cleanup."
+  ],
+  "next": "Lead may bind this fresh report to submission 193 through normal coordinator acceptance, retain report/outcome in Git, and continue authorized downstream work. Real trial, operational installation and publication remain separately gated.",
+  "completed_utc": "2026-12-22T11:28:29.295Z"
+}
