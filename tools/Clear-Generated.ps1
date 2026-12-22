@@ -21,7 +21,7 @@ function Assert-TrameChildren([string] $Path, [string[]] $Allowed) {
 }
 function Assert-TrameStreams([string] $Path) {
     Assert-TrameDirectory $Path
-    Assert-TrameChildren $Path @('source-stream','preopt-stream','postopt-stream','target-stream','binary-stream','stage-results.json')
+    Assert-TrameChildren $Path @('source-stream','preopt-stream','postopt-stream','target-stream','binary-stream','stage-results.trc')
     if (Get-ChildItem -LiteralPath $Path -Directory -Force) { throw "Unexpected nested run data $Path" }
 }
 function Assert-TrameScratchSet([string] $Path, [string[]] $Names) {
@@ -279,8 +279,20 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             $tmp = Join-Path $build 'tmp'
             if (Test-Path -LiteralPath $tmp) {
                 foreach ($entry in (Get-ChildItem -LiteralPath $tmp -Force)) {
-                    if ($id -ne 'inventory' -or $entry.Name -cnotmatch '^(files|stdin)-[0-9]+-[0-9]+$') {
+                    if ($id -ne 'inventory' -or $entry.Name -cnotmatch '^(files|stdin|compact-negative)-[0-9]+-[0-9]+$') {
                         throw "Unknown temporary output $($entry.FullName)"
+                    }
+                    Assert-TrameDirectory $entry.FullName
+                    if ($entry.Name.StartsWith('compact-negative-')) {
+                        Assert-TrameChildren $entry.FullName @()
+                    } else {
+                        $permitted = @('checked')
+                        if ($entry.Name.StartsWith('files-')) {
+                            $permitted += 'bindings.trc'
+                            $permitted += 0..6 | ForEach-Object { "subject-$_" }
+                        }
+                        Assert-TrameChildren $entry.FullName $permitted
+                        Assert-TrameStreams (Join-Path $entry.FullName 'checked')
                     }
                 }
             }

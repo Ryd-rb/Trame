@@ -11,11 +11,14 @@ fn main() {
         trame_exchange::run_public(&checker)
     })();
     match outcome {
-        Ok(report) => println!("{report}"),
+        Ok(report) => println!(
+            "{}",
+            trame_wire::compact::to_string(&report).expect("report encoding")
+        ),
         Err(error) => {
             println!(
                 "{}",
-                serde_json::json!({"format":"trame.exchange-regression/1","verification":"failed","released":null,"diagnostics":[error.to_string()]})
+                trame_wire::compact::to_string(&trame_wire::compact::value!({"format":"trame.exchange-regression/1","verification":"failed","released":null,"diagnostics":[error.to_string()]})).expect("error report encoding")
             );
             std::process::exit(4);
         }

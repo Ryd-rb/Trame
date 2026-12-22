@@ -1,6 +1,5 @@
 //! Public fixture integration only. This crate has no publishing capability.
 #![forbid(unsafe_code)]
-use serde_json::{Value, json};
 use std::{
     collections::{BTreeMap, BTreeSet},
     io::{Read, Write},
@@ -10,6 +9,7 @@ use std::{
     time::{Duration, Instant},
 };
 use trame_encode::IdentityPipeline;
+use trame_wire::compact::{self, Value, value};
 use trame_wire::{Artifact, Kind, Record, Status, parse_record};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error + Send + Sync>>;
 fn require(ok: bool, message: impl Into<String>) -> Result<()> {
@@ -85,50 +85,31 @@ impl FixtureRegistry {
                 objects.insert(Role($role), include_bytes!($file).to_vec());
             };
         }
-        add!("objective", "../../../design/examples/split/objective.json");
-        add!("contract", "../../../design/examples/split/contract.json");
+        add!("objective", "../../wire/vectors/objective.trc");
+        add!("contract", "../../wire/vectors/contract.trc");
         add!("model", "../../../design/spec/02-um16.md");
         // These scripts are inert byte attachments; never parsed or executed.
         add!("compiler", "../../../design/tools/um16.mjs");
         add!("runner", "../../../design/tools/replay-example.mjs");
         add!("checker", "../../../design/tools/test-exchange.mjs");
-        add!("mutations", "../../../design/fixtures/mutations.json");
-        add!("history", "../../../design/examples/exchange/history.json");
-        add!(
-            "independent",
-            "../../../design/examples/exchange/independent.json"
-        );
-        add!("review", "../../../design/examples/exchange/review.json");
-        add!(
-            "challenge-log",
-            "../../../design/examples/exchange/challenge-log.json"
-        );
-        add!("request", "../../../design/examples/exchange/request.json");
-        add!("verdict", "../../../design/examples/exchange/verdict.json");
-        add!("tools", "../../../design/examples/exchange/tools.json");
-        add!(
-            "generator",
-            "../../../design/examples/exchange/generator.json"
-        );
-        add!(
-            "environment",
-            "../../../design/examples/exchange/environment.json"
-        );
-        add!("policy", "../../../design/examples/exchange/policy.json");
-        add!(
-            "generation-log",
-            "../../../design/examples/exchange/generation-log.json"
-        );
+        add!("mutations", "../../wire/vectors/mutations.trc");
+        add!("history", "../../wire/vectors/history.trc");
+        add!("independent", "../../wire/vectors/independent.trc");
+        add!("review", "../../wire/vectors/review.trc");
+        add!("challenge-log", "../../wire/vectors/challenge-log.trc");
+        add!("request", "../../wire/vectors/request.trc");
+        add!("verdict", "../../wire/vectors/verdict.trc");
+        add!("tools", "../../wire/vectors/tools.trc");
+        add!("generator", "../../wire/vectors/generator.trc");
+        add!("environment", "../../wire/vectors/environment.trc");
+        add!("policy", "../../wire/vectors/policy.trc");
+        add!("generation-log", "../../wire/vectors/generation-log.trc");
         add!(
             "challenge-results",
-            "../../../design/examples/exchange/challenge-results.json"
+            "../../wire/vectors/challenge-results.trc"
         );
-        add!(
-            "test-plan",
-            "../../../design/examples/exchange/test-plan.json"
-        );
-        let pipeline =
-            IdentityPipeline::new(include_bytes!("../../../design/examples/split/split.trame"))?;
+        add!("test-plan", "../../wire/vectors/test-plan.trc");
+        let pipeline = IdentityPipeline::new(include_bytes!("../../wire/vectors/split.trame"))?;
         for subject in pipeline.subjects() {
             let name = trame_encode::stage_name(subject.stage());
             objects.insert(Role::named(name)?, subject.bytes().to_vec());
@@ -161,7 +142,7 @@ impl FixtureRegistry {
     fn refs(value: &Value, refs: &mut Vec<Artifact>) -> Result<()> {
         match value {
             Value::Object(o) if o.contains_key("sha256") => {
-                refs.push(serde_json::from_value(value.clone())?);
+                refs.push(compact::from_value(value.clone())?);
             }
             Value::Object(o) => {
                 for v in o.values() {
@@ -236,10 +217,9 @@ impl FixtureRegistry {
         else {
             unreachable!()
         };
-        // Immutable registry provenance is a fixture premise. JSON cannot grant intake.
+        // Immutable registry provenance is a fixture premise. Compact data cannot grant intake.
         require(
-            self.bytes("objective")?
-                == include_bytes!("../../../design/examples/split/objective.json"),
+            self.bytes("objective")? == include_bytes!("../../wire/vectors/objective.trc"),
             "fixture provenance mismatch; origin edits cannot authenticate intake",
         )?;
         require(
@@ -259,16 +239,15 @@ impl FixtureRegistry {
         for subject in pipeline.subjects() {
             subject.verify(self.bytes(trame_encode::stage_name(subject.stage()))?)?;
         }
-        let expected: Value = serde_json::from_slice(include_bytes!(
-            "../../../design/examples/split/expected.json"
-        ))?;
+        let expected: Value =
+            compact::from_slice(include_bytes!("../../wire/vectors/expected.trc"))?;
         let actual_hex = pipeline
             .binary()
             .iter()
             .map(|b| format!("{b:02x}"))
             .collect::<String>();
         require(
-            actual_hex == expected["binaryHex"],
+            expected["binaryHex"] == actual_hex,
             "encoded split differs from frozen executable",
         )?;
         let tools = trame_wire::parse_tools(self.bytes("tools")?)?;
@@ -281,7 +260,7 @@ impl FixtureRegistry {
             "substituted public tool bytes; attachments are not installed tool authority",
         )?;
         require(
-            self.bytes("source")? == include_bytes!("../../../design/examples/split/split.trame"),
+            self.bytes("source")? == include_bytes!("../../wire/vectors/split.trame"),
             "public-import source provenance changed",
         )?;
         v.bind_request(&request, &tools.checker)?;
@@ -335,30 +314,15 @@ impl FixtureRegistry {
                 )?;
             };
         }
-        pinned!(
-            "generator",
-            "../../../design/examples/exchange/generator.json"
-        );
-        pinned!(
-            "generation-log",
-            "../../../design/examples/exchange/generation-log.json"
-        );
-        pinned!(
-            "environment",
-            "../../../design/examples/exchange/environment.json"
-        );
-        pinned!("policy", "../../../design/examples/exchange/policy.json");
-        pinned!(
-            "test-plan",
-            "../../../design/examples/exchange/test-plan.json"
-        );
-        pinned!(
-            "challenge-log",
-            "../../../design/examples/exchange/challenge-log.json"
-        );
+        pinned!("generator", "../../wire/vectors/generator.trc");
+        pinned!("generation-log", "../../wire/vectors/generation-log.trc");
+        pinned!("environment", "../../wire/vectors/environment.trc");
+        pinned!("policy", "../../wire/vectors/policy.trc");
+        pinned!("test-plan", "../../wire/vectors/test-plan.trc");
+        pinned!("challenge-log", "../../wire/vectors/challenge-log.trc");
         pinned!(
             "challenge-results",
-            "../../../design/examples/exchange/challenge-results.json"
+            "../../wire/vectors/challenge-results.trc"
         );
         let mutations = self.value("mutations")?;
         let baseline = trame_vm::Program::from_source(self.bytes("source")?)?;
@@ -371,7 +335,7 @@ impl FixtureRegistry {
         {
             let mut code = baseline.instructions().to_vec();
             code[mutation["index"].as_u64().ok_or("mutation index")? as usize] =
-                serde_json::from_value(mutation["replace"].clone())?;
+                compact::from_value(mutation["replace"].clone())?;
             let mutant = trame_vm::Program::new(&trame_wire::Program {
                 format: "um.program/1".into(),
                 profile: "UM16".into(),
@@ -381,7 +345,7 @@ impl FixtureRegistry {
                 .find(|k| baseline.run(*k).result != mutant.run(*k).result)
                 .ok_or("undetected mutation")?;
             require(
-                json!([mutation["id"], first]) == findings["rejected"][index],
+                value!([mutation["id"], first]) == findings["rejected"][index],
                 "challenge result witness differs",
             )?;
         }
@@ -391,7 +355,7 @@ impl FixtureRegistry {
             .ok_or("coverage edits")?
         {
             code[edit["index"].as_u64().ok_or("edit index")? as usize] =
-                serde_json::from_value(edit["replace"].clone())?;
+                compact::from_value(edit["replace"].clone())?;
         }
         let mutant = trame_vm::Program::new(&trame_wire::Program {
             format: "um.program/1".into(),
@@ -418,15 +382,16 @@ impl FixtureRegistry {
             }
         }
         require(
-            zero == 2049 && nonzero == 0 && findings["dead"] == json!({"pc":4,"outcome":"nonzero"}),
+            zero == 2049
+                && nonzero == 0
+                && findings["dead"] == value!({"pc":4,"outcome":"nonzero"}),
             "dead outcome finding differs",
         )?;
         for (i, stage) in v.stages.iter().enumerate() {
-            let fixture: Value = serde_json::from_slice(include_bytes!(
-                "../../../design/examples/split/replay.json"
-            ))?;
+            let fixture: Value =
+                compact::from_slice(include_bytes!("../../wire/vectors/replay.trc"))?;
             require(
-                serde_json::to_value(stage)? == fixture["stages"][i],
+                compact::to_value(stage)? == fixture["stages"][i],
                 "fixture StageResult differs",
             )?;
             let name = trame_encode::stage_name(stage.stage);
@@ -444,9 +409,9 @@ impl FixtureRegistry {
     }
     fn checker_frame(&self) -> Result<Vec<u8>> {
         let request = self.value("request")?;
-        let bindings = json!({"format":"trame.inventory-inputs/1","run":request["run"],"model":"UM16/1","contract":self.reference("contract")?,"independent":self.reference("independent")?,"stages":request["stages"]});
+        let bindings = value!({"format":"trame.inventory-inputs/1","run":request["run"],"model":"UM16/1","contract":self.reference("contract")?,"independent":self.reference("independent")?,"stages":request["stages"]});
         let mut frame = b"TRINV1\0\0".to_vec();
-        let binding_bytes = serde_json::to_vec(&bindings)?;
+        let binding_bytes = compact::to_vec(&bindings)?;
         for bytes in std::iter::once(binding_bytes.as_slice()).chain(
             [
                 "contract",
@@ -584,12 +549,17 @@ fn invoke(checker: &Path, frame: &[u8], out: &Path) -> Result<(i32, Value)> {
         .join()
         .map_err(|_| "checker stderr reader failed")??;
     writer.join().map_err(|_| "checker stdin writer failed")??;
-    let value: Value = serde_json::from_slice(&bytes).map_err(|e| {
+    let value: Value = compact::from_slice(&bytes).map_err(|e| {
         format!(
-            "invalid checker JSON: {e}; {}",
+            "invalid checker compact record: {e}; {}",
             String::from_utf8_lossy(&err)
         )
     })?;
+    let canonical = compact::to_vec(&value)?;
+    require(
+        bytes == canonical || bytes.strip_suffix(b"\n") == Some(canonical.as_slice()),
+        "checker stdout must be canonical compact with optional framing LF",
+    )?;
     Ok((status.code().unwrap_or(6), value))
 }
 
@@ -600,7 +570,7 @@ pub fn run_public(checker: &Path) -> Result<Value> {
     let out = output_dir()?;
     let frame = registry.checker_frame()?;
     let metadata_len = u32::from_le_bytes(frame[8..12].try_into()?) as usize;
-    let metadata: Value = serde_json::from_slice(&frame[12..12 + metadata_len])?;
+    let metadata: Value = compact::from_slice(&frame[12..12 + metadata_len])?;
     let (exit, result) = invoke(checker, &frame, &out)?;
     require(
         exit == 0
@@ -628,7 +598,7 @@ pub fn run_public(checker: &Path) -> Result<Value> {
         "postopt-stream",
         "target-stream",
         "binary-stream",
-        "stage-results.json",
+        "stage-results.trc",
     ]
     .into_iter()
     .map(std::ffi::OsString::from)
@@ -642,12 +612,13 @@ pub fn run_public(checker: &Path) -> Result<Value> {
         result["stages"] == expected["stages"],
         "independent checker StageResults differ",
     )?;
+    let disk_result = std::fs::read(out.join("stage-results.trc"))?;
     require(
-        serde_json::from_slice::<Value>(&std::fs::read(out.join("stage-results.json"))?)? == result,
-        "checker disk/stdout result mismatch",
+        disk_result == compact::to_vec(&result)?,
+        "checker disk/stdout result mismatch or noncanonical disk record",
     )?;
     for stage in result["stages"].as_array().ok_or("missing stage results")? {
-        let artifact: Artifact = serde_json::from_value(stage["replay"].clone())?;
+        let artifact: Artifact = compact::from_value(stage["replay"].clone())?;
         let role = Role::named(&artifact.name)?;
         let stream = std::fs::read(out.join(role.name()))?;
         artifact.verify(&stream)?;
@@ -658,7 +629,7 @@ pub fn run_public(checker: &Path) -> Result<Value> {
         check_rows(&stream)?;
     }
     Ok(
-        json!({"format":"trame.exchange-regression/1","roles":30,"stages":5,"inputsPerStage":65536,"streamBytesPerStage":1249282,"verification":"checked","status":"reject","diagnostics":["intent.example","review.missing"],"released":null,"refusalVerified":true,"authority":"public-fixture-only","liveTrial":false}),
+        value!({"format":"trame.exchange-regression/1","roles":30,"stages":5,"inputsPerStage":65536,"streamBytesPerStage":1249282,"verification":"checked","status":"reject","diagnostics":["intent.example","review.missing"],"released":null,"refusalVerified":true,"authority":"public-fixture-only","liveTrial":false}),
     )
 }
 
@@ -677,10 +648,9 @@ mod tests {
     fn change(registry: &mut FixtureRegistry, role: &str, mutator: fn(&mut Value)) {
         let mut value = registry.value(role).unwrap();
         mutator(&mut value);
-        registry.objects.insert(
-            Role::named(role).unwrap(),
-            serde_json::to_vec(&value).unwrap(),
-        );
+        registry
+            .objects
+            .insert(Role::named(role).unwrap(), compact::to_vec(&value).unwrap());
     }
     // Rebind references after a forgery, proving that self-consistent hashes grant no authority.
     fn rebind(registry: &mut FixtureRegistry) {
@@ -693,7 +663,7 @@ mod tests {
                     let Ok(role) = Role::named(name) else {
                         return false;
                     };
-                    let next = serde_json::to_value(&refs[&role]).unwrap();
+                    let next = compact::to_value(&refs[&role]).unwrap();
                     let changed = *value != next;
                     *value = next;
                     changed
@@ -720,7 +690,7 @@ mod tests {
                 if update(&mut value, &refs) {
                     registry
                         .objects
-                        .insert(Role(name), serde_json::to_vec(&value).unwrap());
+                        .insert(Role(name), compact::to_vec(&value).unwrap());
                     changed = true;
                 }
             }
@@ -737,30 +707,69 @@ mod tests {
         assert!(Role::named("../../evil").is_err());
     }
     #[test]
+    fn compact_only_registry_and_source_headers() {
+        for role in NAMES {
+            if matches!(role, "compiler" | "runner" | "checker" | "model" | "binary")
+                || role.ends_with("-stream")
+            {
+                continue;
+            }
+            let raw = fixture().bytes(role).unwrap();
+            let expected_header = if matches!(role, "source" | "preopt" | "postopt" | "target") {
+                b"!u1".as_slice()
+            } else {
+                b"!1 ".as_slice()
+            };
+            assert!(raw.starts_with(expected_header), "{role}");
+            let value = fixture().value(role).unwrap();
+            assert_eq!(compact::to_vec(&value).unwrap(), raw, "{role}");
+            let mut registry = fixture().clone();
+            registry
+                .objects
+                .insert(Role::named(role).unwrap(), b"{}".to_vec());
+            assert!(
+                registry.value(role).is_err(),
+                "legacy JSON accepted: {role}"
+            );
+        }
+        assert!(
+            trame_vm::Program::from_source(
+                br#"{"format":"um.program/1","profile":"UM16","code":[["ret",0,0,0]]}"#
+            )
+            .is_err()
+        );
+        assert!(
+            trame_vm::Program::from_source(
+                b"!1 (code [[ret 0 0 0]] format um.program/1 profile UM16)"
+            )
+            .is_err()
+        );
+    }
+    #[test]
     fn self_consistent_forgeries_and_semantic_tamper() {
         type Mutator = fn(&mut Value);
         let cases: [(&str, &str, Mutator); 20] = [
-            ("origin", "objective", |v| v["origin"] = json!("human")),
+            ("origin", "objective", |v| v["origin"] = value!("human")),
             ("history", "history", |v| {
                 let first = v[0].clone();
                 v.as_array_mut().unwrap().push(first)
             }),
-            ("timing", "contract", |v| v["maxTicks"] = json!(17)),
+            ("timing", "contract", |v| v["maxTicks"] = value!(17)),
             ("independent-result", "independent", |v| {
-                v["outputs"][0] = json!(7)
+                v["outputs"][0] = value!(7)
             }),
-            ("span", "review", |v| v["clauseMap"][0]["end"] = json!(35)),
+            ("span", "review", |v| v["clauseMap"][0]["end"] = value!(35)),
             ("pointer", "review", |v| {
-                v["clauseMap"][0]["claims"] = json!(["/missing"])
+                v["clauseMap"][0]["claims"] = value!(["/missing"])
             }),
             ("unaligned", "review", |v| {
-                v["outcome"] = json!("unresolved")
+                v["outcome"] = value!("unresolved")
             }),
             ("stage-order", "request", |v| {
                 v["stages"].as_array_mut().unwrap().swap(0, 1)
             }),
             ("exclusion", "request", |v| {
-                v["stages"][5]["exclusion"] = json!("skip difficult hardware")
+                v["stages"][5]["exclusion"] = value!("skip difficult hardware")
             }),
             ("evidence", "request", |v| {
                 v["evidence"]
@@ -770,33 +779,33 @@ mod tests {
                     .map(|_| ())
                     .unwrap()
             }),
-            ("policy-release", "policy", |v| v["release"] = json!(true)),
+            ("policy-release", "policy", |v| v["release"] = value!(true)),
             ("policy-auth", "policy", |v| {
-                v["authenticatedActors"] = json!(["forged-human"])
+                v["authenticatedActors"] = value!(["forged-human"])
             }),
             ("blind-review", "generation-log", |v| {
-                v["blindReview"] = json!(true)
+                v["blindReview"] = value!(true)
             }),
-            ("calls", "generation-log", |v| v["modelCalls"] = json!(1)),
+            ("calls", "generation-log", |v| v["modelCalls"] = value!(1)),
             ("generator", "generator", |v| {
-                v["mode"] = json!("autonomous")
+                v["mode"] = value!("autonomous")
             }),
             ("model-constants", "environment", |v| {
-                v["wordBits"] = json!(32)
+                v["wordBits"] = value!(32)
             }),
             ("test-domain", "test-plan", |v| {
-                v["domain"] = json!([0, 2048])
+                v["domain"] = value!([0, 2048])
             }),
             ("challenge", "challenge-log", |v| {
-                v[0]["finding"] = json!("waived")
+                v[0]["finding"] = value!("waived")
             }),
             ("challenge-results", "challenge-results", |v| {
-                v["rejected"][0][1] = json!(2049)
+                v["rejected"][0][1] = value!(2049)
             }),
             ("eligibility", "verdict", |v| {
-                v["status"] = json!("eligible");
-                v["diagnostics"] = json!([]);
-                v["released"] = json!({"name":"binary","bytes":40,"sha256":"431fea184b7db20a3a9935b4a901002a85718d95fd76f519afb0000243774d34"});
+                v["status"] = value!("eligible");
+                v["diagnostics"] = value!([]);
+                v["released"] = value!({"name":"binary","bytes":40,"sha256":"431fea184b7db20a3a9935b4a901002a85718d95fd76f519afb0000243774d34"});
             }),
         ];
         for (name, role, mutator) in cases {
@@ -865,11 +874,21 @@ mod tests {
         assert_eq!(report["status"], "reject");
         assert_eq!(report["released"], Value::Null);
         let frame = fixture().checker_frame().unwrap();
+        let binding_len = u32::from_le_bytes(frame[8..12].try_into().unwrap()) as usize;
+        let mut legacy_bindings = frame[..8].to_vec();
+        legacy_bindings.extend_from_slice(&2_u32.to_le_bytes());
+        legacy_bindings.extend_from_slice(b"{}");
+        legacy_bindings.extend_from_slice(&frame[12 + binding_len..]);
         let mut altered = frame.clone();
         *altered.last_mut().unwrap() ^= 1;
         let mut trailing = frame.clone();
         trailing.push(0);
-        for bad in [&altered[..], &frame[..frame.len() - 1], &trailing[..]] {
+        for bad in [
+            &altered[..],
+            &frame[..frame.len() - 1],
+            &trailing[..],
+            &legacy_bindings[..],
+        ] {
             let out = output_dir().unwrap();
             let (exit, result) = invoke(checker(), bad, &out).unwrap();
             assert_eq!(exit, 4);
@@ -886,12 +905,12 @@ mod tests {
         for coverage_only in [false, true] {
             let mut candidate = fixture().value("source").unwrap();
             if coverage_only {
-                candidate["code"][4] = json!(["br0", 6, 5]);
-                candidate["code"][5] = json!(["ret", 6, 0, 3]);
+                candidate["code"][4] = value!(["br0", 6, 5]);
+                candidate["code"][5] = value!(["ret", 6, 0, 3]);
             } else {
-                candidate["code"][1] = json!(["ult", 2, 0, 1]);
+                candidate["code"][1] = value!(["ult", 2, 0, 1]);
             }
-            let raw = serde_json::to_vec(&candidate).unwrap();
+            let raw = compact::to_vec(&candidate).unwrap();
             let pipeline = IdentityPipeline::new(&raw).unwrap();
             let mut registry = fixture().clone();
             for subject in pipeline.subjects() {
@@ -901,10 +920,10 @@ mod tests {
                 );
             }
             let mut request = registry.value("request").unwrap();
-            request["stages"] = serde_json::to_value(pipeline.stages()).unwrap();
+            request["stages"] = compact::to_value(pipeline.stages()).unwrap();
             registry
                 .objects
-                .insert(Role("request"), serde_json::to_vec(&request).unwrap());
+                .insert(Role("request"), compact::to_vec(&request).unwrap());
             let out = output_dir().unwrap();
             let (exit, result) =
                 invoke(checker(), &registry.checker_frame().unwrap(), &out).unwrap();
