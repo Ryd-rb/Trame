@@ -32,6 +32,13 @@ fn signature(f: &Function, inputs: &[Type], outputs: &[Type]) -> bool {
 // Return the exact checked stride in bytes. Scalar column accesses
 // require eight. A strided scan can also handle larger records.
 pub(super) fn stride(m: &Module, name: &str) -> Option<u64> {
+    let (bytes, one_based) = record_stride(m, name)?;
+    (!one_based).then_some(bytes)
+}
+
+// Recognize the optional checked subtraction separately. Scans and
+// ordinary word columns must continue to require zero-based indexing.
+pub(super) fn record_stride(m: &Module, name: &str) -> Option<(u64, bool)> {
     let f = m.function(name).ok()?;
     let u = Type::integer("u64");
     let i = Type::integer("i128");
@@ -39,10 +46,14 @@ pub(super) fn stride(m: &Module, name: &str) -> Option<u64> {
         return None;
     }
     let b = &f.blocks[0];
-    let [mul, cast, off] = b.steps.as_slice() else {
-        return None;
-    };
     let p = params(b);
+    let (index, one_based, rest) = match &b.steps[..] {
+        [step, rest @ ..] if simple(step, "sub", &[p[1].clone(), uint(1)]) => {
+            (result(step, &u)?, true, rest)
+        }
+        rest => (p[1].clone(), false, rest),
+    };
+    let [mul, cast, off] = rest else { return None };
     let (bytes, delta, ptr) = (
         result(mul, &u)?,
         result(cast, &i)?,
@@ -52,12 +63,12 @@ pub(super) fn stride(m: &Module, name: &str) -> Option<u64> {
         return None;
     };
     let stride = u64::try_from(amount).ok()?;
-    (simple(mul, "mul", &[p[1].clone(), uint(stride)])
+    (simple(mul, "mul", &[index, uint(stride)])
         && matches!(&cast.op, Op::Cast(t) if Type::Int(*t) == i)
         && cast.args == [bytes]
         && simple(off, "off", &[p[0].clone(), delta])
         && matches!(&b.term, Term::Ret(v) if v == &[ptr]))
-    .then_some(stride)
+    .then_some((stride, one_based))
 }
 pub(super) fn access(m: &Module, name: &str, write: bool) -> bool {
     let Ok(f) = m.function(name) else {

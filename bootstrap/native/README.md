@@ -49,6 +49,16 @@ The generator can keep the same checked Rust borrow through calls and loop edges
 
 The [borrow tests](tests/loans.rs) compare results, fault precedence, partial writes and logical ticks with the traced graph, and mutate recognition inputs. A [unit-test program](tests/fixtures/positions.trame) exercises joined pointers, signed offsets and faults after committed writes. No permission, profile or performance result transfers between invocations.
 
+#### Checked fields and repeated visits
+
+The generator carries a known instruction count through a unique incoming edge and short scalar helpers. Multiple incoming edges settle their own prefix on the selected path. A checked strided address can use the number of reachable first words as its bound. For a one-based field the bound includes a partial final row only when that field is complete. A miss reconstructs subtraction, multiplication, addition, byte offset and access in their original order.
+
+[Read-only walks](lower/scans.rs) can check whole records once per visit. A chain of comparisons leaves the stopping row to the ordinary graph. A backwards scan checks both returns and inspects the two parts of a wrapped range in reverse order. A linked walk evaluates the source predicate and charges only successful continuing edges. With a fixed key and immutable contents, more completed transitions than complete rows prove a repeated state. That untraced walk consumes its remaining credit and reports the budget stop.
+
+[Mutable circular walks](lower/records.rs) track the current and next rows, the remaining count and all other carried values. The generator follows each continuing path, checks the backedge and defers writes until the entire iteration has succeeded. A load after a queued write disqualifies the transformation. A one-row ring reads its successor before committing to the aliased row. The machine reserves enough credit for the most expensive path and charges the path actually taken. An exit, failed check or unfinished iteration resumes with its original inputs and all prior commits.
+
+For selection within a word, a byte population prefix locates the byte containing the requested rank. A fixed table gives the bit within that byte. The original loop count determines the charge even when the rank is invalid.
+
 ### Conditional word updates
 
 The lowerer recognizes a scan that tests each word against a selector and ORs in a mask on a match. It checks both paths, the read and write helpers, argument order, carried values and the exact loop back edges. An untraced fast path requires the full exclusive word range and enough remaining fuel for every iteration to take the update. It then charges 14 steps per iteration plus 10 per taken update, including stores that leave a word unchanged. The final header and exit still run normally. Any declined probe leaves the original checked loop in control.

@@ -24,6 +24,7 @@ fn main() {
     println!("cargo:rerun-if-changed=lower/bulk.rs");
     println!("cargo:rerun-if-changed=lower/bytes.rs");
     println!("cargo:rerun-if-changed=lower/reads.rs");
+    println!("cargo:rerun-if-changed=lower/records.rs");
     println!("cargo:rerun-if-changed=lower/loan.rs");
     println!("cargo:rerun-if-changed=lower/scans.rs");
     println!("cargo:rerun-if-changed=lower/scan.rs");
@@ -129,6 +130,14 @@ fn position_tests(out: &mut output::Output) {
             Contract {
                 inputs: vec![Type::Ptr],
                 outputs: vec![u.clone()],
+                ..Contract::default()
+            },
+        ),
+        (
+            "arithmetic".into(),
+            Contract {
+                inputs: vec![u.clone(), u.clone()],
+                outputs: vec![u.clone(), u.clone()],
                 ..Contract::default()
             },
         ),

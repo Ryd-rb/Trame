@@ -33,7 +33,7 @@ fn single_entry(f: &Function, b: &Block) -> bool {
 
 // Prove the exact three operations and return for a checked successor
 // that wraps to zero on equality with its second argument.
-fn successor(m: &Module, s: &Step, i: &Value, n: &Value) -> Option<Value> {
+pub(super) fn successor(m: &Module, s: &Step, i: &Value, n: &Value) -> Option<Value> {
     use std::slice::from_ref;
     let Op::Call(id) = &s.op else { return None };
     let callee = m.function(id).ok()?;
@@ -111,11 +111,355 @@ fn cyclic(m: &Module, f: &Function, h: &Block) -> Option<(u64, [Value; 5])> {
     Some((stride / 8, header.try_into().ok()?))
 }
 
-pub(super) fn ring(out: &mut String, m: &Module, f: &Function, h: &Block) {
-    if let Some((stride, args)) = cyclic(m, f, h) {
+pub(super) fn ring(out: &mut String, m: &Module, f: &Function, g: &structure::Group) {
+    if let Some((stride, args)) = cyclic(m, f, &f.blocks[g.head]) {
         let [base, cap, index, bound, cursor] = args.each_ref().map(value);
         writeln!(out,"let ({index},{cursor})=fuel.skip_ring::<{stride}>(&words[{base}..],{cap},{index},{bound},{cursor})?;").unwrap();
+    } else if let Some(code) = row_tests(m, f, &g.body) {
+        out.push_str(&code);
+    } else if let Some(code) = reverse(m, f, &f.blocks[g.head]) {
+        out.push_str(&code);
+    } else if let Some(code) = linked(m, f, &f.blocks[g.head]) {
+        out.push_str(&code);
     }
+}
+
+// Walk a link chosen by a short checked predicate on a key and a field.
+// Only skip the continuing edge. The exit and all its arguments are left
+// to the original graph even for the first row.
+fn linked(m: &Module, f: &Function, h: &Block) -> Option<String> {
+    let [base, id, key]: [Value; 3] = params(h).try_into().ok()?;
+    let [at, load, test] = &h.steps[..] else {
+        return None;
+    };
+    let Term::If(done, _, onward) = &h.term else {
+        return None;
+    };
+    let Op::Call(helper) = &at.op else {
+        return None;
+    };
+    let (bytes, one) = shift::record_stride(m, helper)?;
+    let u = Type::integer("u64");
+    let ptr = result(at, &Type::Ptr)?;
+    let is_read = |s: &Step, addr: Value| matches!(&s.op,Op::Load(t) if t==&u) && s.args == [addr];
+    if !(8..=512).contains(&bytes)
+        || !bytes.is_multiple_of(8)
+        || at.args != [base.clone(), id.clone()]
+        || !is_read(load, ptr.clone())
+        || !simple(test, "eq", &[result(load, &u)?, uint(0)])
+        || done != &result(test, &Type::Bool)?
+        || onward.args != [base.clone(), ptr, key.clone()]
+    {
+        return None;
+    }
+    let b = target(f, onward)?;
+    let [p, q, k]: [Value; 3] = params(b).try_into().ok()?;
+    let [off, data, pred, select, address, link] = &b.steps[..] else {
+        return None;
+    };
+    let Term::Go(back) = &b.term else { return None };
+    let Op::Call(callee) = &pred.op else {
+        return None;
+    };
+    let predicate = loan::leaf(m, callee)?;
+    let Term::Ret(answer) = &predicate.term else {
+        return None;
+    };
+    let field = |v: &Value| {
+        let Value::Int(_, x) = v else { return None };
+        let offset = u64::try_from(x).ok()?;
+        (offset < bytes && offset.is_multiple_of(8)).then_some(offset / 8)
+    };
+    let index = field(off.args.get(1)?)?;
+    let [cond, left, right] = &select.args[..] else {
+        return None;
+    };
+    if !single_entry(f, b)
+        || !simple(off, "off", &[q.clone(), off.args[1].clone()])
+        || !is_read(data, result(off, &Type::Ptr)?)
+        || pred.args != [k.clone(), result(data, &u)?]
+        || cond != &result(pred, &Type::Bool)?
+        || !matches!(&select.op,Op::Simple(op) if op=="select")
+        || !simple(
+            address,
+            "off",
+            &[q, result(select, &Type::integer("i128"))?],
+        )
+        || !is_read(link, result(address, &Type::Ptr)?)
+        || back.target != h.name
+        || back.args != [p, result(link, &u)?, k]
+    {
+        return None;
+    }
+    let (left, right) = (field(left)?, field(right)?);
+    // Five for the slot plus an optional subtraction, three more in
+    // the header, then seven sites and the predicate body and return.
+    let cost = 16 + usize::from(one) + predicate.steps.len();
+    let [base, id, key] = [&base, &id, &key].map(value);
+    let formals = tuple(predicate.params.iter().map(|(n, _)| name(n)));
+    let mut out = format!(
+        "let {id}=fuel.follow::<{},{one},{cost}>(&words[{base}..],{id},|row|{{
+        if u64::from_le_bytes(row[0])==0 {{return Ok(None)}}
+        let {formals}=({key},u64::from_le_bytes(row[{index}]));\n",
+        bytes / 8
+    );
+    for step in &predicate.steps {
+        let lhs = tuple(step.out.iter().map(|(n, _)| name(n)));
+        writeln!(out, "let {lhs}={};", expression(step)).unwrap();
+    }
+    writeln!(
+        out,
+        "let side=if {} {{{left}}}else{{{right}}};
+        Ok(Some(u64::from_le_bytes(row[side])))}})?;",
+        value(&answer[0])
+    )
+    .unwrap();
+    Some(out)
+}
+
+// A circular address helper subtracts to the end and then either wraps
+// or adds the logical offset. Both paths cost six including the call.
+fn circular_index(m: &Module, call: &Step, args: &[Value]) -> Option<Value> {
+    let Op::Call(id) = &call.op else { return None };
+    let f = m.function(id).ok()?;
+    let [entry, _, _] = &f.blocks[..] else {
+        return None;
+    };
+    let [sub, cmp] = &entry.steps[..] else {
+        return None;
+    };
+    let Term::If(test, wrap, straight) = &entry.term else {
+        return None;
+    };
+    let [c, h, k]: [Value; 3] = params(entry).try_into().ok()?;
+    let u = Type::integer("u64");
+    let span = result(sub, &u)?;
+    if call.args != args
+        || !simple(sub, "sub", &[c, h.clone()])
+        || !simple(cmp, "le", &[span.clone(), k.clone()])
+        || test != &result(cmp, &Type::Bool)?
+        || wrap.args != [k.clone(), span]
+        || straight.args != [h, k]
+    {
+        return None;
+    }
+    for (edge, op) in [(wrap, "sub"), (straight, "add")] {
+        let b = target(f, edge)?;
+        let [step] = &b.steps[..] else { return None };
+        let Term::Ret(answer) = &b.term else {
+            return None;
+        };
+        if !simple(step, op, &params(b)) || answer != &[result(step, &u)?] {
+            return None;
+        }
+    }
+    result(call, &u)
+}
+
+// A backwards scan discards records while a field satisfies an ordered
+// predicate. Require the exact counter, each argument and both returns.
+fn reverse(m: &Module, f: &Function, h: &Block) -> Option<String> {
+    let [present] = &h.steps[..] else { return None };
+    let Term::If(test, yes, no) = &h.term else {
+        return None;
+    };
+    let header = params(h);
+    let [p, cap, head, n, x] = &header[..] else {
+        return None;
+    };
+    if !simple(present, "lt", &[uint(0), n.clone()])
+        || test != &result(present, &Type::Bool)?
+        || yes.args != header
+        || no.args != std::slice::from_ref(n)
+    {
+        return None;
+    }
+    let done = target(f, no)?;
+    if !done.steps.is_empty() || !matches!(&done.term,Term::Ret(v) if *v == params(done)) {
+        return None;
+    }
+    let b = target(f, yes)?;
+    let [dec, ring, at, off, load, cmp] = &b.steps[..] else {
+        return None;
+    };
+    let Term::If(remove, back, keep) = &b.term else {
+        return None;
+    };
+    let Op::Call(slot) = &at.op else { return None };
+    let bytes = shift::stride(m, slot)?;
+    let [base, Value::Int(_, delta)] = &off.args[..] else {
+        return None;
+    };
+    let field = u64::try_from(delta).ok()?;
+    if !single_entry(f, b)
+        || !(8..=512).contains(&bytes)
+        || !bytes.is_multiple_of(8)
+        || field >= bytes
+        || !field.is_multiple_of(8)
+    {
+        return None;
+    }
+    let u = Type::integer("u64");
+    let mut args = params(b);
+    let k = result(dec, &u)?;
+    let i = circular_index(m, ring, &[args[1].clone(), args[2].clone(), k.clone()])?;
+    if !simple(dec, "sub", &[args[3].clone(), uint(1)])
+        || at.args != [args[0].clone(), i]
+        || !matches!(&off.op, Op::Simple(op) if op == "off")
+        || base != &result(at, &Type::Ptr)?
+        || !matches!(&load.op,Op::Load(t) if t==&u)
+        || load.args != [result(off, &Type::Ptr)?]
+        || remove != &result(cmp, &Type::Bool)?
+        || keep.target != done.name
+        || keep.args != [args[3].clone()]
+    {
+        return None;
+    }
+    let val = result(load, &u)?;
+    let predicate = if simple(cmp, "lt", &[args[4].clone(), val.clone()]) {
+        format!("{}<word", value(x))
+    } else if simple(cmp, "lt", &[val, args[4].clone()]) {
+        format!("word<{}", value(x))
+    } else {
+        return None;
+    };
+    args[3] = k;
+    if back.target != h.name || back.args != args {
+        return None;
+    }
+    let [p, cap, head, n] = [p, cap, head, n].map(value);
+    Some(format!(
+        "if let Some(left)=fuel.reverse_rows::<{},{}>(&words[{p}..],{cap},{head},{n},|word|{predicate})?{{return Ok((left,));}}\n",
+        bytes / 8,
+        field / 8
+    ))
+}
+
+// A chain of short-circuit comparisons can visit each complete record
+// once. Generate the actual predicates from the typed field, operand and
+// edge at each site. A failed predicate leaves the entire row for the
+// ordinary graph, including its original exit arguments.
+fn row_tests(m: &Module, f: &Function, body: &[structure::Group]) -> Option<String> {
+    if !(3..=10).contains(&body.len()) || body.iter().any(|g| !g.body.is_empty()) {
+        return None;
+    }
+    let (last, tests) = body.split_last()?;
+    let first = &f.blocks[tests[0].head];
+    let [base, cap, key, index, cursor]: [Value; 5] = params(first).try_into().ok()?;
+    let u = Type::integer("u64");
+    let [at, _, _] = &first.steps[..] else {
+        return None;
+    };
+    let Op::Call(id) = &at.op else { return None };
+    let stride = super::shift::stride(m, id)?;
+    if at.args != [base.clone(), index.clone()]
+        || !(8..=512).contains(&stride)
+        || !stride.is_multiple_of(8)
+    {
+        return None;
+    }
+    let mut guards = String::new();
+    for (i, g) in tests.iter().enumerate() {
+        let b = &f.blocks[g.head];
+        let mut args = params(b);
+        let (offset, addr, load, cmp) = if i == 0 {
+            let q = result(at, &Type::Ptr)?;
+            args.push(q.clone());
+            (0, q, &b.steps[1], &b.steps[2])
+        } else {
+            let [off, load, cmp] = &b.steps[..] else {
+                return None;
+            };
+            let [p, Value::Int(_, x)] = &off.args[..] else {
+                return None;
+            };
+            let bytes = u64::try_from(x).ok()?;
+            if !matches!(&off.op, Op::Simple(op) if op == "off")
+                || p != args.get(5)?
+                || bytes >= stride
+                || !bytes.is_multiple_of(8)
+            {
+                return None;
+            }
+            (bytes / 8, result(off, &Type::Ptr)?, load, cmp)
+        };
+        let Term::If(test, yes, no) = &b.term else {
+            return None;
+        };
+        let next = &f.blocks[body[i + 1].head];
+        let (advance, when) = match (yes.target == next.name, no.target == next.name) {
+            (true, false) => (yes, true),
+            (false, true) => (no, false),
+            _ => return None,
+        };
+        if i + 1 == tests.len() {
+            args.pop();
+        }
+        let [left, right] = &cmp.args[..] else {
+            return None;
+        };
+        if !single_entry(f, next)
+            || advance.args != args
+            || !matches!(&load.op,Op::Load(t) if t==&u)
+            || load.args != [addr]
+            || left != &result(load, &u)?
+            || test != &result(cmp, &Type::Bool)?
+        {
+            return None;
+        }
+        let Op::Simple(op) = &cmp.op else { return None };
+        let relation = match op.as_str() {
+            "eq" => "==",
+            "lt" => "<",
+            "le" => "<=",
+            _ => return None,
+        };
+        let rhs = if right == &args[4] {
+            "distance".into()
+        } else if right == &args[2] {
+            value(&key)
+        } else if right == &args[1] {
+            value(&cap)
+        } else if matches!(right, Value::Int(_, _)) {
+            value(right)
+        } else {
+            return None;
+        };
+        writeln!(
+            guards,
+            "if (u64::from_le_bytes(row[{offset}]) {relation} {rhs}) != {when} {{return false;}}"
+        )
+        .unwrap();
+    }
+    let step = &f.blocks[last.head];
+    let [add, range, forward] = &step.steps[..] else {
+        return None;
+    };
+    let Term::If(more, back, _) = &step.term else {
+        return None;
+    };
+    let mut args = params(step);
+    let n = result(add, &u)?;
+    if !simple(add, "add", &[args[4].clone(), uint(1)])
+        || !simple(range, "lt", &[n.clone(), args[1].clone()])
+        || more != &result(range, &Type::Bool)?
+    {
+        return None;
+    }
+    args[3] = successor(m, forward, &args[3], &args[1])?;
+    args[4] = n;
+    if back.target != first.name || back.args != args {
+        return None;
+    }
+    // Five for the initial slot, then load, comparison and branch. Each
+    // additional field takes four. Increment, limit, successor and branch
+    // take eight. The final wrap or exit is never elided.
+    let cost = 16 + 4 * (tests.len() - 1);
+    let width = stride / 8;
+    let [base, cap, index, cursor] = [&base, &cap, &index, &cursor].map(value);
+    Some(format!(
+        "let ({index},{cursor})=fuel.test_rows::<{width},{cost}>(&words[{base}..],{cap},{index},{cursor},|row,distance|{{{guards}true}})?;\n"
+    ))
 }
 
 // Resolve each block's identifiers locally and check every skipped transfer.

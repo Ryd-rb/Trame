@@ -24,6 +24,12 @@ struct Effects {
 type Memo = BTreeMap<String, Option<Effects>>;
 pub(super) struct Plan(BTreeMap<String, Effects>);
 
+impl Plan {
+    pub(super) fn contains(&self, f: &Function) -> bool {
+        self.0.contains_key(&f.name)
+    }
+}
+
 // Induction over the typed graph starts at a zero-offset grant. Every
 // pointer result is a checked off, a selection, or comes from an eligible
 // helper. An unknown integer input is never assumed to be word-aligned.
@@ -158,7 +164,15 @@ fn shifted_entries<'a>(m: &'a Module, functions: &BTreeSet<&str>) -> BTreeSet<&'
     let mut visited = BTreeSet::new();
     while let Some(node) = work.pop() {
         if visited.insert(node) {
-            if m.function(node.0).unwrap().blocks[0].name == node.1 {
+            // A temporary produced in the entry block can shift a callee
+            // without changing this function's own pointer parameter.
+            let entry = &m.function(node.0).unwrap().blocks[0];
+            if entry.name == node.1
+                && entry
+                    .params
+                    .iter()
+                    .any(|(n, t)| n == node.2 && *t == Type::Ptr)
+            {
                 shifted.insert(node.0);
             }
             if let Some(next) = users.get(&node) {
@@ -194,6 +208,7 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
             for (i, s) in b.steps.iter().enumerate() {
                 if let Op::Call(callee) = &s.op
                     && adjacent(m, &b.steps[i..]).is_none()
+                    && leaf(m, callee).is_none()
                 {
                     pending.push(callee);
                 }
@@ -279,6 +294,7 @@ pub(super) fn emit(out: &mut String, plan: &Plan, f: &Function, results: &str) {
 struct Address<'a> {
     offset: &'a Step,
     helper: Option<(&'a Block, &'a [Step])>,
+    record: Option<(u64, bool)>,
 }
 
 fn adjacent<'a>(m: &'a Module, tail: &'a [Step]) -> Option<Address<'a>> {
@@ -304,12 +320,48 @@ fn adjacent<'a>(m: &'a Module, tail: &'a [Step]) -> Option<Address<'a>> {
     } else {
         (at, None)
     };
-    matches!(&offset.op, Op::Simple(op) if op=="off").then_some(Address { offset, helper })
+    if !matches!(&offset.op, Op::Simple(op) if op=="off") {
+        return None;
+    }
+    let record = if let Op::Call(id) = &at.op {
+        shift::record_stride(m, id)
+            .filter(|(bytes, _)| (8..=512).contains(bytes) && bytes.is_multiple_of(8))
+            .map(|(bytes, bias)| (bytes / 8, bias))
+    } else {
+        None
+    };
+    Some(Address {
+        offset,
+        helper,
+        record,
+    })
+}
+
+// With a nonnegative u64 byte delta the word displacement is at most
+// 2^61 - 1. Adding a live base word index fits in u64 on every host.
+fn short_field(steps: &[Step], delta: &Value) -> bool {
+    let fits = |v: &Value| matches!(v, Value::Int(_, x) if u64::try_from(x).is_ok());
+    fits(delta)
+        || steps.last().is_some_and(|s| {
+            matches!(&s.op,Op::Simple(op) if op=="select")
+                && shift::result(s, &Type::integer("i128")).as_ref() == Some(delta)
+                && s.args[1..].iter().all(fits)
+        })
 }
 
 impl Address<'_> {
-    fn emit(&self, out: &mut String, at: &Step, access: &Step, prior: &mut usize) {
-        let p = name(&at.out[0].0);
+    fn index(&self, out: &mut String, preceding: &[Step], at: &Step, p: &str, prior: &mut usize) {
+        if let Some((stride, one)) = self.record {
+            writeln!(
+                out,
+                "let {p}=fuel.record::<{stride},{one}>({},{},words.len(),{prior})?;",
+                value(&at.args[0]),
+                value(&at.args[1]),
+            )
+            .unwrap();
+            *prior += 6 + usize::from(one);
+            return;
+        }
         let mut before = *prior;
         out.push_str("let displacement={\n");
         if let Some((helper, prefix)) = self.helper {
@@ -322,16 +374,28 @@ impl Address<'_> {
                 before += 1;
             }
         }
+        let fields = self.helper.map_or(preceding, |(_, prefix)| prefix);
+        let base = value(&self.offset.args[0]);
+        let delta = value(&self.offset.args[1]);
+        if short_field(fields, &self.offset.args[1]) {
+            writeln!(out, "({base} as u64+(({delta} as u64)>>3)) as i128 }};").unwrap();
+        } else {
+            writeln!(out, "loan::position({base},{delta}) }};").unwrap();
+        }
         let until_access = 1 + usize::from(self.helper.is_some());
         writeln!(
             out,
-            "loan::position({},{}) }};
-            let {p}=fuel.access_at(displacement,words.len(),{before},{until_access})?;",
-            value(&self.offset.args[0]),
-            value(&self.offset.args[1])
+            "let {p}=fuel.access_at(displacement,words.len(),{before},{until_access})?;"
         )
         .unwrap();
         *prior = before + until_access + 1;
+    }
+
+    fn emit(&self, out: &mut String, block: &Block, i: usize, prior: &mut usize) {
+        let at = &block.steps[i];
+        let access = &block.steps[i + 1];
+        let p = name(&at.out[0].0);
+        self.index(out, &block.steps[..i], at, &p, prior);
         if matches!(access.op, Op::Store(_)) {
             writeln!(
                 out,
@@ -351,11 +415,44 @@ impl Address<'_> {
     }
 }
 
-// Accumulate completed operations across forward edges and nested calls.
-// A failure debits only the earlier prefix. Count the call before entering
-// its callee. Check credit before each write, backedge and final return.
-pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
-    let mut prior = 0;
+// Keep short scalar helpers on the caller's static prefix. A new lexical
+// scope binds every argument simultaneously, even for shadowed names.
+pub(super) fn leaf<'a>(m: &'a Module, id: &str) -> Option<&'a Block> {
+    let f = m.function(id).ok()?;
+    let [b] = &f.blocks[..] else { return None };
+    (!f.inputs.contains(&Type::Ptr)
+        && b.steps.len() <= 6
+        && b.steps.iter().all(reads::scalar)
+        && matches!(b.term, Term::Ret(_)))
+    .then_some(b)
+}
+
+fn emit_leaf(out: &mut String, b: &Block, caller: &Step, prior: &mut usize) {
+    let Term::Ret(answer) = &b.term else {
+        unreachable!()
+    };
+    let lhs = tuple(caller.out.iter().map(|(n, _)| name(n)));
+    let params = tuple(b.params.iter().map(|(n, _)| name(n)));
+    writeln!(out, "let {lhs}={{let {params}={};", arguments(&caller.args)).unwrap();
+    *prior += 1;
+    for s in &b.steps {
+        let lhs = tuple(s.out.iter().map(|(n, _)| name(n)));
+        writeln!(out, "let {lhs}={};", scalar_or_machine(s, Some(*prior))).unwrap();
+        *prior += 1;
+    }
+    writeln!(out, "{} }};", arguments(answer)).unwrap();
+    *prior += 1;
+}
+
+// An incoming prefix belongs to the unique predecessor. Include the
+// terminator in the outgoing prefix. Only the selected edge will pay it.
+pub(super) fn steps_for(
+    out: &mut String,
+    m: &Module,
+    b: &Block,
+    mode: Mode,
+    mut prior: usize,
+) -> usize {
     let mut done = 0;
     let mut grouped = false;
     for (i, s) in b.steps.iter().enumerate() {
@@ -368,7 +465,7 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
         if mode == Mode::Loan
             && let Some(address) = adjacent(m, &b.steps[i..])
         {
-            address.emit(out, s, &b.steps[i + 1], &mut prior);
+            address.emit(out, b, i, &mut prior);
             done = i + 2;
             continue;
         }
@@ -384,6 +481,10 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
         match &s.op {
             Op::Call(id) => {
                 if matches!(mode, Mode::Columns(_)) && columns::access(out, m, s, id, &mut prior) {
+                    continue;
+                }
+                if let Some(block) = leaf(m, id) {
+                    emit_leaf(out, block, s, &mut prior);
                     continue;
                 }
                 writeln!(out, "fuel.defer({});", prior + 1).unwrap();
@@ -436,5 +537,11 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block, mode: Mode) {
         }
         prior += 1;
     }
-    writeln!(out, "fuel.defer({});", prior + 1).unwrap();
+    // The recognized suffix ends in a store. Both paths then owe
+    // exactly the same return tick, with no escaping local results.
+    if grouped {
+        assert_eq!(prior, 0);
+        out.push_str("Ok(())})?;\n");
+    }
+    prior + 1
 }

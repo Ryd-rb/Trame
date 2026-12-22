@@ -4,11 +4,71 @@
 #![allow(dead_code, reason = "a standalone module may have no eligible graph")]
 use super::{Fault, Machine, Ptr, Region, Storage};
 
+// Keep ordered partial-commit recovery out of each inlined store group.
+// The generator emits the very same individual accesses on this path.
+#[cold]
+#[inline(never)]
+pub(super) fn separate(stores: impl FnOnce() -> Result<(), Fault>) -> Result<(), Fault> {
+    stores()
+}
+
 pub(super) struct Fuel {
     balance: u64,
     reserve: u64,
     #[cfg(debug_assertions)]
     pending: u64,
+}
+
+pub(super) struct Window {
+    pub(super) base: usize,
+    pub(super) capacity: u64,
+    pub(super) index: u64,
+    pub(super) count: u64,
+    pub(super) current: Option<usize>,
+}
+
+// Bit positions within one byte, in increasing order. Unused ranks
+// cannot be selected by the prefix test below.
+const BYTE_SELECT: [[u8; 8]; 256] = {
+    let mut table = [[0; 8]; 256];
+    let mut byte = 1;
+    while byte < 256 {
+        let mut bits = byte as u8;
+        let mut rank = 0;
+        while bits != 0 {
+            table[byte][rank] = bits.trailing_zeros() as u8;
+            bits &= bits - 1;
+            rank += 1;
+        }
+        byte += 1;
+    }
+    table
+};
+
+#[inline(always)]
+fn bit_position(x: u64, k: u64) -> Option<u64> {
+    if k == 0 {
+        return (x != 0).then(|| u64::from(x.trailing_zeros()));
+    }
+    // The byte prefixes use the same partial sums as population count.
+    // No sum exceeds 64. Setting bit seven before subtracting k+1 keeps
+    // every lane independent, with its high bit set iff it passes k.
+    const ONES: u64 = 0x0101_0101_0101_0101;
+    const HIGH: u64 = ONES << 7;
+    let pairs = x - ((x >> 1) & 0x5555_5555_5555_5555);
+    let mask = 0x3333_3333_3333_3333;
+    let quads = (pairs & mask) + ((pairs >> 2) & mask);
+    let bytes = (quads + (quads >> 4)) & 0x0f0f_0f0f_0f0f_0f0f;
+    let prefix = bytes.wrapping_mul(ONES);
+    if k >= prefix >> 56 {
+        return None;
+    }
+    let hits = ((prefix | HIGH) - (k + 1) * ONES) & HIGH;
+    let shift = hits.trailing_zeros() & !7;
+    let before = ((prefix << 8) >> shift) & 0xff;
+    let byte = (x >> shift) as u8;
+    let bit = BYTE_SELECT[usize::from(byte)][(k - before) as usize];
+    Some(u64::from(shift) + u64::from(bit))
 }
 
 impl Fuel {
@@ -46,10 +106,11 @@ impl Fuel {
         answer: Result<T, Fault>,
         remaining: &mut u64,
     ) -> Result<T, Fault> {
-        let result = answer.and_then(|value| self.pay(0).map(|()| value));
+        // Keep a wide successful return tuple in place across settlement.
+        let short = answer.is_ok() && self.pay(0).is_err();
         debug_assert!(self.balance <= Self::CAP);
         *remaining = self.balance + self.reserve;
-        result
+        if short { Err(Fault::Limit) } else { answer }
     }
 
     // On the common path a single slice check proves the entire slot
@@ -63,6 +124,79 @@ impl Fuel {
             self.fail(prior + 4, Fault::Position)
         } else {
             self.fail(prior + 6, Fault::Access)
+        }
+    }
+
+    // Include a final partial row exactly when its selected field exists.
+    // A word view has at most isize::MAX / 8 entries, leaving ample room
+    // for the constant padding even on hosts with a narrow usize.
+    #[inline(always)]
+    pub(super) fn field<const WIDTH: usize, const FIELD: usize>(
+        &mut self,
+        id: u64,
+        len: usize,
+        prior: u64,
+    ) -> Result<usize, Fault> {
+        const { assert!(FIELD < WIDTH && WIDTH <= 64) };
+        let row = id.wrapping_sub(1);
+        if row < ((len + (WIDTH - 1 - FIELD)) / WIDTH) as u64 {
+            return Ok(row as usize * WIDTH + FIELD);
+        }
+        Err(self.bad_field(prior, id, len, WIDTH as u64, FIELD as u64))
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn bad_field(&mut self, prior: u64, id: u64, len: usize, width: u64, field: u64) -> Fault {
+        let Some(row) = id.checked_sub(1) else {
+            return self.fail(prior + 2, Fault::Integer);
+        };
+        let Some(base) = row.checked_mul(width) else {
+            return self.fail(prior + 3, Fault::Integer);
+        };
+        let Some(index) = base.checked_add(field) else {
+            return self.fail(prior + 4, Fault::Integer);
+        };
+        self.bad_slot(prior + 6, index, len)
+    }
+
+    // A strict bound on the first word also proves the byte multiply,
+    // optional one-based subtraction and pointer offset. Keep the final
+    // partial record accessible. Every word after its first is checked
+    // separately. An invalid index takes the original fault precedence.
+    #[inline(always)]
+    pub(super) fn record<const WORDS: usize, const ONE: bool>(
+        &mut self,
+        base: usize,
+        index: u64,
+        len: usize,
+        prior: u64,
+    ) -> Result<usize, Fault> {
+        const { assert!(WORDS > 0 && WORDS <= 64) };
+        let available = len - base;
+        let raw = index.wrapping_sub(u64::from(ONE));
+        if raw < available.div_ceil(WORDS) as u64 {
+            // raw * WORDS < available, hence also fits usize on small hosts.
+            return Ok(base + raw as usize * WORDS);
+        }
+        Err(self.bad_record(prior, index, available, WORDS as u64, ONE))
+    }
+
+    #[cold]
+    #[inline(never)]
+    fn bad_record(&mut self, prior: u64, index: u64, len: usize, words: u64, one: bool) -> Fault {
+        let bias = u64::from(one);
+        let Some(raw) = index.checked_sub(bias) else {
+            return self.fail(prior + 1, Fault::Integer);
+        };
+        let mul = prior + 1 + bias;
+        if raw > u64::MAX / (8 * words) {
+            return self.fail(mul, Fault::Integer);
+        }
+        if raw * words > len as u64 {
+            self.fail(mul + 2, Fault::Position)
+        } else {
+            self.fail(mul + 4, Fault::Access)
         }
     }
 
@@ -168,18 +302,194 @@ impl Fuel {
     // low-zero mask, population helper and return. A zero word faults at
     // the subtraction at the very start of its test.
     #[inline(always)]
-    pub(super) fn nth_set(&mut self, mut x: u64, k: u64) -> Result<(u64,), Fault> {
+    pub(super) fn nth_set(&mut self, x: u64, k: u64) -> Result<(u64,), Fault> {
         self.pay(0)?;
-        let mut removed = 0;
-        while removed < k && x != 0 {
-            x &= x - 1;
-            removed += 1;
+        let Some(index) = bit_position(x, k) else {
+            return Err(self.fail(1 + 6 * u64::from(x.count_ones()), Fault::Integer));
+        };
+        self.pay(21 + 6 * k)?;
+        Ok((index,))
+    }
+
+    // A validated link changes only the record id. On any failure or
+    // stop, resume at that header without debiting the unfinished row.
+    // More completed visits than full records prove a cycle. The key,
+    // input and remaining state are invariant, and the walk has no writes.
+    #[inline]
+    pub(super) fn follow<const WIDTH: usize, const ONE: bool, const COST: u64>(
+        &mut self,
+        words: &[[u8; 8]],
+        mut id: u64,
+        next: impl Fn(&[[u8; 8]; WIDTH]) -> Result<Option<u64>, Fault>,
+    ) -> Result<u64, Fault> {
+        const { assert!(WIDTH > 0 && COST > 0) };
+        let rows = words.as_chunks::<WIDTH>().0;
+        self.pay(0)?;
+        let visits = (self.balance / COST).min(rows.len() as u64 + 1);
+        for _ in 0..visits {
+            let i = id.wrapping_sub(u64::from(ONE));
+            if i >= rows.len() as u64 {
+                return Ok(id);
+            }
+            let Ok(Some(child)) = next(&rows[i as usize]) else {
+                return Ok(id);
+            };
+            self.balance -= COST;
+            id = child;
         }
-        if x == 0 {
-            return Err(self.fail(1 + 6 * removed, Fault::Integer));
+        if visits > rows.len() as u64 {
+            self.balance = 0;
+            self.reserve = 0;
+            return Err(Fault::Limit);
         }
-        self.pay(21 + 6 * removed)?;
-        Ok((u64::from(x.trailing_zeros()),))
+        Ok(id)
+    }
+
+    // Two header ticks, decrement, six for circular addressing, five
+    // for the slot, then offset, load, comparison and branch. An empty
+    // tail pays another header. A kept row only owes its return.
+    #[inline]
+    pub(super) fn reverse_rows<const WIDTH: usize, const FIELD: usize>(
+        &mut self,
+        words: &[[u8; 8]],
+        capacity: u64,
+        head: u64,
+        count: u64,
+        remove: impl Fn(u64) -> bool,
+    ) -> Result<Option<u64>, Fault> {
+        const { assert!(FIELD < WIDTH) };
+        if count == 0 || count > capacity || head >= capacity {
+            return Ok(None);
+        }
+        let rows = words.as_chunks::<WIDTH>().0;
+        if capacity > rows.len() as u64 {
+            return Ok(None);
+        }
+        self.pay(0)?;
+        if count > self.balance.saturating_sub(3) / 18 {
+            return Ok(None);
+        }
+        let start = head as usize;
+        let first = (capacity as usize - start).min(count as usize);
+        let suffix = &rows[start..start + first];
+        let prefix = &rows[..count as usize - first];
+        let keep = |row: &[[u8; 8]; WIDTH]| !remove(u64::from_le_bytes(row[FIELD]));
+        let left = match prefix.iter().rposition(&keep) {
+            Some(i) => first + i + 1,
+            None => suffix.iter().rposition(keep).map_or(0, |i| i + 1),
+        } as u64;
+        self.balance -= if left == 0 {
+            18 * count + 3
+        } else {
+            18 * (count - left + 1) + 1
+        };
+        Ok(Some(left))
+    }
+
+    // Only whole rows on the continuing path count. Leave the last row
+    // to the original graph even if every predicate succeeds, since the
+    // counter bound itself may choose a different exit there.
+    #[inline]
+    pub(super) fn test_rows<const WIDTH: usize, const COST: u64>(
+        &mut self,
+        words: &[[u8; 8]],
+        capacity: u64,
+        index: u64,
+        cursor: u64,
+        advance: impl Fn(&[[u8; 8]; WIDTH], u64) -> bool,
+    ) -> Result<(u64, u64), Fault> {
+        let original = (index, cursor);
+        if index >= capacity || cursor >= capacity - 1 {
+            return Ok(original);
+        }
+        let rows = words.as_chunks::<WIDTH>().0;
+        if capacity > rows.len() as u64 {
+            return Ok(original);
+        }
+        self.pay(0)?;
+        let count = capacity - 1 - cursor;
+        if count > self.balance / COST {
+            return Ok(original);
+        }
+        let rows = &rows[..capacity as usize];
+        let start = index as usize;
+        let tail = (rows.len() - start).min(count as usize);
+        let first = &rows[start..start + tail];
+        let second = &rows[..count as usize - tail];
+        let mut next = cursor;
+        for row in first.iter().chain(second) {
+            if !advance(row, next) {
+                break;
+            }
+            next += 1;
+        }
+        let skipped = next - cursor;
+        self.balance -= COST * skipped;
+        let slot = index + skipped;
+        Ok((
+            if slot < capacity {
+                slot
+            } else {
+                slot - capacity
+            },
+            next,
+        ))
+    }
+
+    // The generated step has no uncommitted stores on a declined path.
+    // Reserve enough credit for the most expensive path on every row,
+    // then charge only the paths that actually reached the backedge.
+    #[inline]
+    pub(super) fn update_rows<const WIDTH: usize, const MAX: u64, T: Copy>(
+        &mut self,
+        words: &mut [[u8; 8]],
+        window: Window,
+        initial: T,
+        step: impl Fn(T, &mut [[u8; 8]; WIDTH], &[[u8; 8]; WIDTH]) -> Option<(T, u64)>,
+    ) -> Result<(u64, u64, usize, T), Fault> {
+        const { assert!(WIDTH != 0 && WIDTH <= 8 && MAX > 0) };
+        let Window {
+            base,
+            capacity,
+            index,
+            count,
+            current,
+        } = window;
+        let original = (index, count, current.unwrap_or(0), initial);
+        if count == 0 || count > capacity || index >= capacity {
+            return Ok(original);
+        }
+        let rows = words[base..].as_chunks_mut::<WIDTH>().0;
+        if capacity > rows.len() as u64
+            || current.is_some_and(|at| at != base + index as usize * WIDTH)
+        {
+            return Ok(original);
+        }
+        self.pay(0)?;
+        if count > self.balance / MAX {
+            return Ok(original);
+        }
+        let rows = &mut rows[..capacity as usize];
+        let mut i = index as usize;
+        let mut left = count;
+        let mut carry = initial;
+        let mut cost = 0;
+        while left > 0 {
+            let j = if i + 1 == rows.len() { 0 } else { i + 1 };
+            // Read the successor before the first possible store. Even a
+            // one-element ring observes its original contents this way.
+            let ahead = rows[j];
+            let Some((next, ticks)) = step(carry, &mut rows[i], &ahead) else {
+                break;
+            };
+            debug_assert!((1..=MAX).contains(&ticks));
+            cost += ticks;
+            left -= 1;
+            carry = next;
+            i = j;
+        }
+        self.balance -= cost;
+        Ok((i as u64, left, base + i * WIDTH, carry))
     }
 
     // Two header ticks, five for each checked helper (including call and
@@ -240,6 +550,11 @@ impl<'b, const TRACE: bool> Machine<'_, 'b, TRACE> {
         if TRACE || bases.iter().any(|p| p.run != self.run || p.offset != 0) {
             return None;
         }
+        // The ordered prefix proves pairwise disjointness and bounds in
+        // one slice operation. Other layouts keep the general check.
+        if N >= 3 && bases.iter().enumerate().all(|(i, p)| p.region == i) {
+            return Some(self.regions.first_chunk_mut::<N>()?.each_mut());
+        }
         self.regions.get_disjoint_mut(bases.map(|p| p.region)).ok()
     }
 }
@@ -247,23 +562,12 @@ impl<'b, const TRACE: bool> Machine<'_, 'b, TRACE> {
 impl Region<'_> {
     #[inline(always)]
     pub(super) fn shared_column(&self) -> Option<&[[u8; 8]]> {
-        if !self.word_grant
-            && (!self.supports_alignment::<8>()
-                || !matches!(self.storage, Storage::Immutable(_) | Storage::Exclusive(_))
-                || self.read != (0..self.bytes().len()))
-        {
-            return None;
-        }
-        Some(self.bytes().as_chunks::<8>().0)
+        self.read_words.then(|| self.bytes().as_chunks::<8>().0)
     }
 
     #[inline(always)]
     pub(super) fn exclusive_column(&mut self, reads: bool) -> Option<&mut [[u8; 8]]> {
-        if !self.word_grant
-            && (!self.supports_alignment::<8>()
-                || self.write != (0..self.bytes().len())
-                || (reads && self.read != self.write))
-        {
+        if !self.write_words || (reads && !self.read_words) {
             return None;
         }
         let Storage::Exclusive(bytes) = &mut self.storage else {
@@ -294,6 +598,235 @@ pub(super) fn offset(words: &[[u8; 8]], base: usize, delta: i128) -> Result<usiz
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn ordered_and_permuted_columns_preserve_identity_and_decline_aliases() {
+        let mut bytes = [[0u8; 8]; 6];
+        let mut regions = bytes.each_mut().map(|b| Region::owned(b, 8).unwrap());
+        let stale = Machine::<false>::new(&mut regions, 0)
+            .unwrap()
+            .base(1)
+            .unwrap();
+        let mut m = Machine::<false>::new(&mut regions, 0).unwrap();
+        let bases = [0, 1, 2, 3, 4, 5].map(|i| m.base(i).unwrap());
+        for (i, r) in m.columns(bases).unwrap().into_iter().enumerate() {
+            r.exclusive_column(false).unwrap()[0] = (i as u64).to_le_bytes();
+        }
+        for mut order in [
+            bases,
+            [bases[5], bases[3], bases[1], bases[4], bases[0], bases[2]],
+        ] {
+            let actual = m
+                .columns(order)
+                .unwrap()
+                .map(|r| u64::from_le_bytes(r.shared_column().unwrap()[0]));
+            assert_eq!(actual, order.map(|p| p.region as u64));
+            let last = order[5];
+            for bad in [order[0], order[4], stale, m.off(last, 8).unwrap()] {
+                order[5] = bad;
+                assert!(m.columns(order).is_none());
+            }
+        }
+        assert_eq!(m.ticks(), 0);
+    }
+
+    #[test]
+    fn byte_prefixes_select_in_every_lane_and_at_full_population() {
+        for lane in 0..8 {
+            let shift = lane * 8;
+            let low = (1u64 << shift) - 1;
+            for byte in 0..=255u64 {
+                let part = byte << shift;
+                let other = !(0xffu64 << shift);
+                for x in [part, part | low, part | other] {
+                    let mut rank = 0;
+                    for bit in 0..64 {
+                        if x & (1u64 << bit) != 0 {
+                            assert_eq!(bit_position(x, rank), Some(bit));
+                            rank += 1;
+                        }
+                    }
+                    assert_eq!(bit_position(x, rank), None);
+                    assert_eq!(bit_position(x, u64::MAX), None);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn column_permissions_are_recomputed_for_each_machine_and_each_direction() {
+        for read in [0..0, 0..15, 0..16, 0..17, 8..17] {
+            for write in [0..0, 0..15, 0..16, 0..17, 8..17] {
+                let mut bytes = [0; 17];
+                let mut regions = [Region::owned(&mut bytes, 8).unwrap()];
+                {
+                    let mut m = Machine::<false>::new(&mut regions, 1).unwrap();
+                    let p = m.base(0).unwrap();
+                    assert!(m.write_view(p).is_some());
+                }
+                let [region] = regions;
+                let mut regions = [region.restrict(read.clone(), write.clone()).unwrap()];
+                let can_read = read.start == 0 && read.end >= 16;
+                let can_write = write.start == 0 && write.end >= 16;
+                {
+                    let mut m = Machine::<false>::new(&mut regions, 1).unwrap();
+                    let p = m.base(0).unwrap();
+                    let [r] = m.columns([p]).unwrap();
+                    assert_eq!(r.shared_column().is_some(), can_read);
+                    assert_eq!(r.exclusive_column(false).is_some(), can_write);
+                    assert_eq!(r.exclusive_column(true).is_some(), can_read && can_write);
+                    assert_eq!(m.word_view(p).is_some(), can_read && can_write);
+                    assert_eq!(m.write_view(p).is_some(), can_read && can_write);
+                    assert_eq!(m.ticks(), 0);
+                }
+                let mut trace = Machine::<true>::new(&mut regions, 1).unwrap();
+                let p = trace.base(0).unwrap();
+                assert!(trace.columns([p]).is_none());
+                assert!(regions[0].shared_column().is_none());
+                assert!(regions[0].exclusive_column(false).is_none());
+            }
+        }
+    }
+
+    #[test]
+    fn first_word_uses_the_byte_machine_fault_order_even_for_incomplete_rows() {
+        fn check<const WORDS: usize, const ONE: bool>() {
+            let bytes = [0; 1056];
+            let stride = WORDS as u64 * 8;
+            let last = u64::MAX / stride;
+            for len in [1, 2, 4, 7, 8, 63, 64, 65, 132] {
+                let mut regions = [Region::input(&bytes[..len * 8], 8).unwrap()];
+                let mut m = Machine::<false>::new(&mut regions, 0).unwrap();
+                let root = m.base(0).unwrap();
+                for base in [0, 1, len / 2, len] {
+                    let p = m.off(root, (8 * base) as i128).unwrap();
+                    for index in (0..=len as u64 + 2).chain([last, last + 1, last + 2, u64::MAX]) {
+                        let before = 3;
+                        let mut done = before + 1;
+                        let expected = (|| {
+                            let i = if ONE {
+                                let i = index.checked_sub(1).ok_or(Fault::Integer)?;
+                                done += 1;
+                                i
+                            } else {
+                                index
+                            };
+                            let delta = i.checked_mul(stride).ok_or(Fault::Integer)?;
+                            done += 2;
+                            let q = m.off(p, i128::from(delta))?;
+                            done += 2;
+                            m.read::<8>(q)?;
+                            Ok((m.position(q)? / 8) as usize)
+                        })();
+                        for limit in 0..=done + 1 {
+                            let mut fuel = Fuel::new(limit);
+                            let r = fuel.record::<WORDS, ONE>(base, index, len, before);
+                            if expected.is_ok() {
+                                assert_eq!(r, expected);
+                                assert_eq!(fuel.balance, limit);
+                            } else {
+                                assert_eq!(
+                                    r,
+                                    if limit <= done {
+                                        Err(Fault::Limit)
+                                    } else {
+                                        expected
+                                    }
+                                );
+                                assert_eq!(fuel.balance, limit.saturating_sub(done));
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        check::<1, false>();
+        check::<2, true>();
+        check::<4, false>();
+        check::<7, true>();
+        check::<64, false>();
+        check::<64, true>();
+    }
+
+    #[test]
+    fn one_based_fields_check_each_arithmetic_and_memory_boundary_in_order() {
+        fn check<const WIDTH: usize, const FIELD: usize>() {
+            let bytes = [0; 1056];
+            let width = WIDTH as u64;
+            let last = u64::MAX / width;
+            let byte = u64::MAX / (width * 8);
+            for len in [8, 9, 15, 16, 40, 48, 56, 64, 65, 1031, 1056] {
+                let mut regions = [Region::input(&bytes[..len], 8).unwrap()];
+                let mut m = Machine::<false>::new(&mut regions, 0).unwrap();
+                let p = m.base(0).unwrap();
+                for id in (0..=len as u64 / 8 + 1).chain([
+                    byte,
+                    byte + 1,
+                    byte + 2,
+                    last,
+                    last.saturating_add(1),
+                    u64::MAX,
+                ]) {
+                    let prior = 3;
+                    let mut done = prior + 2;
+                    let expected = (|| {
+                        let row = id.checked_sub(1).ok_or(Fault::Integer)?;
+                        done += 1;
+                        let base = row.checked_mul(width).ok_or(Fault::Integer)?;
+                        done += 1;
+                        let index = base.checked_add(FIELD as u64).ok_or(Fault::Integer)?;
+                        done += 4;
+                        let offset = index.checked_mul(8).ok_or(Fault::Integer)?;
+                        done += 2;
+                        let q = m.off(p, i128::from(offset))?;
+                        done += 2;
+                        m.read::<8>(q)?;
+                        Ok(index as usize)
+                    })();
+                    for limit in 0..=done + 1 {
+                        let mut fuel = Fuel::new(limit);
+                        let actual = fuel.field::<WIDTH, FIELD>(id, len / 8, prior);
+                        if expected.is_ok() {
+                            assert_eq!(actual, expected);
+                            assert_eq!(fuel.balance, limit);
+                        } else {
+                            assert_eq!(
+                                actual,
+                                if limit <= done {
+                                    Err(Fault::Limit)
+                                } else {
+                                    expected
+                                }
+                            );
+                            assert_eq!(fuel.balance, limit.saturating_sub(done));
+                        }
+                    }
+                }
+            }
+        }
+        check::<1, 0>();
+        check::<6, 3>();
+        check::<7, 6>();
+        check::<8, 5>();
+        check::<64, 63>();
+    }
+
+    #[test]
+    fn complete_link_cycles_consume_the_reserve_without_an_unbounded_test() {
+        let rows = [[0; 8]; 4];
+        for width in 1..=4 {
+            let mut fuel = Fuel::new(u64::MAX);
+            let visited = std::cell::Cell::new(0u64);
+            let result = fuel.follow::<1, true, 22>(&rows, 1, |_| {
+                let count = visited.get() + 1;
+                assert!(count <= 5);
+                visited.set(count);
+                Ok(Some(1 + count % width))
+            });
+            assert_eq!(result, Err(Fault::Limit));
+            assert_eq!((fuel.balance, fuel.reserve), (0, 0));
+        }
+    }
 
     #[test]
     fn signed_offsets_include_one_past_and_preserve_byte_positions() {

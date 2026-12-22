@@ -20,6 +20,8 @@ mod count;
 mod loan;
 #[path = "lower/reads.rs"]
 mod reads;
+#[path = "lower/records.rs"]
+mod records;
 #[path = "lower/scan.rs"]
 mod scan;
 #[path = "lower/scans.rs"]
@@ -229,8 +231,44 @@ fn direct(out: &mut String, m: &Module, f: &Function, mode: Mode) -> bool {
     if matches!(mode, Mode::Loan | Mode::Columns(_)) && bits::emit(out, m, f, true) {
         return true;
     }
-    emit_groups(out, m, f, &groups, &ids, &mut Vec::new(), mode);
+    let mut flow = Flow::new(f, &ids, mode);
+    emit_groups(out, m, f, &groups, &ids, &mut flow, mode);
     true
+}
+
+// A block with a unique predecessor can inherit its exact pending cost
+// at compile time. All other incoming edges must update the common clock.
+// Count entry as an edge, and count both arms even for a repeated target.
+struct Flow {
+    loops: Vec<usize>,
+    prefixes: Vec<Option<usize>>,
+}
+
+impl Flow {
+    fn new(f: &Function, ids: &BTreeMap<&str, usize>, mode: Mode) -> Self {
+        let mut incoming = vec![0; f.blocks.len()];
+        if matches!(mode, Mode::Loan | Mode::Columns(_)) {
+            incoming[0] += 1;
+            let mut visit = |e: &Edge| incoming[ids[e.target.as_str()]] += 1;
+            for b in &f.blocks {
+                match &b.term {
+                    Term::Go(e) => visit(e),
+                    Term::If(_, a, c) => {
+                        visit(a);
+                        visit(c);
+                    }
+                    _ => {}
+                }
+            }
+        }
+        Self {
+            loops: Vec::new(),
+            prefixes: incoming
+                .into_iter()
+                .map(|n| (n == 1).then_some(0))
+                .collect(),
+        }
+    }
 }
 
 fn emit_groups(
@@ -239,7 +277,7 @@ fn emit_groups(
     f: &Function,
     groups: &[structure::Group],
     ids: &BTreeMap<&str, usize>,
-    loops: &mut Vec<usize>,
+    flow: &mut Flow,
     mode: Mode,
 ) {
     let bind = |h: usize| tuple(f.blocks[h].params.iter().map(|(n, _)| name(n)));
@@ -281,7 +319,10 @@ fn emit_groups(
             } else if mode == Mode::Read {
                 scans::emit(out, m, f, &f.blocks[h]);
             } else if mode == Mode::Loan {
-                scans::ring(out, m, f, &f.blocks[h]);
+                scans::ring(out, m, f, g);
+                if let Some(code) = records::updates(m, f, g) {
+                    out.push_str(&code);
+                }
             } else if let Mode::Columns(graph) = mode
                 && graph.shared(h)
             {
@@ -294,29 +335,19 @@ fn emit_groups(
                 bind(h)
             )
             .unwrap();
-            loops.push(h);
-            emit_groups(out, m, f, &g.body, ids, loops, mode);
-            loops.pop();
+            flow.loops.push(h);
+            emit_groups(out, m, f, &g.body, ids, flow, mode);
+            flow.loops.pop();
             out.push_str("}\n");
             continue;
         }
-        let transfer = |e: &Edge| {
-            let d = ids[e.target.as_str()];
-            let args = arguments(&e.args);
-            if loops.contains(&d) {
-                let pay = if matches!(mode, Mode::Loan | Mode::Columns(_)) {
-                    "fuel.pay(0)?; "
-                } else {
-                    ""
-                };
-                format!("{pay}carry_{d}={args}; continue 'again_{d};")
-            } else {
-                format!("break 'join_{d} {args};")
-            }
-        };
         let b = &f.blocks[h];
+        let mut cost = 0;
         if matches!(mode, Mode::Loan | Mode::Columns(_)) {
-            loan::steps_for(out, m, b, mode);
+            cost = loan::steps_for(out, m, b, mode, flow.prefixes[h].unwrap_or(0));
+            if matches!(b.term, Term::Ret(_)) {
+                writeln!(out, "fuel.defer({cost});").unwrap();
+            }
         } else if mode == Mode::Bytes {
             bytes::steps_for(out, b);
         } else if mode != Mode::Scalar {
@@ -325,6 +356,26 @@ fn emit_groups(
             count::emit(out, f, b);
             steps(out, f, b);
         }
+        let mut transfer = |e: &Edge| {
+            let d = ids[e.target.as_str()];
+            let args = arguments(&e.args);
+            if flow.loops.contains(&d) {
+                let pay = if cost != 0 {
+                    format!("fuel.pay({cost})?; ")
+                } else {
+                    String::new()
+                };
+                format!("{pay}carry_{d}={args}; continue 'again_{d};")
+            } else {
+                let mut debit = String::new();
+                if let Some(prefix) = &mut flow.prefixes[d] {
+                    *prefix = cost;
+                } else if cost != 0 {
+                    write!(debit, "fuel.defer({cost}); ").unwrap();
+                }
+                format!("{debit}break 'join_{d} {args};")
+            }
+        };
         match &b.term {
             Term::Ret(v) if matches!(mode, Mode::Read | Mode::Commit | Mode::Bytes) => {
                 writeln!(out, "return Ok(({},fuel));", arguments(v)).unwrap()
@@ -361,6 +412,7 @@ fn small(f: &Function) -> bool {
 fn inline_borrow(f: &Function, bound: Bound) -> bool {
     (f.blocks.len() <= 4 && bound.steps <= 64)
         || ((small(f) || f.blocks.len() <= 3) && bound.steps <= 256)
+        || (f.outputs.len() >= 4 && f.blocks.len() <= 5 && bound.steps <= 192)
 }
 
 fn function(
@@ -376,8 +428,13 @@ fn function(
     // only the straight-line access chain can make the enclosing operation
     // too large for LLVM to inline at the call site. Count terminators too.
     // The guest's tick, fault, branch and access sites remain in order.
-    if small(f) {
+    // Let the caller consume wide results directly. The ordinary path
+    // still has a separate out-of-line body for each declined grant.
+    let borrowed = word_plans.is_some_and(|(l, c)| l.contains(f) || c.contains(f));
+    if small(f) || (borrowed && f.outputs.len() >= 3) {
         out.push_str("#[inline(always)]\n");
+    } else if borrowed {
+        out.push_str("#[inline]\n");
     }
     write!(
         out,

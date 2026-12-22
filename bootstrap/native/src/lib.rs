@@ -131,6 +131,8 @@ pub struct Region<'a> {
     storage: Storage<'a>,
     // Recomputed on every Machine borrow, after applying restrictions.
     word_grant: bool,
+    read_words: bool,
+    write_words: bool,
     align_log2: u8,
     read: Range<usize>,
     write: Range<usize>,
@@ -168,6 +170,8 @@ impl<'a> Region<'a> {
         Ok(Self {
             storage,
             word_grant: false,
+            read_words: false,
+            write_words: false,
             align_log2: alignment.trailing_zeros() as u8,
             read: 0..len,
             write,
@@ -260,7 +264,15 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
             .map_err(|_| Fault::Identity)?;
         for region in &mut *regions {
-            region.word_grant = !TRACE && region.unrestricted_words();
+            (region.read_words, region.write_words) = if TRACE {
+                (false, false)
+            } else {
+                region.word_rights()
+            };
+            // Legacy views can be used by a read-modify-write operation.
+            // Preserve their full-grant requirement for mutable storage.
+            region.word_grant = region.read_words
+                && (region.write_words || matches!(region.storage, Storage::Immutable(_)));
         }
         Ok(Self {
             regions,

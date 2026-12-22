@@ -77,6 +77,78 @@ fn fused_helper_keeps_arithmetic_fault_sites_and_the_store_that_preceded_it() {
 }
 
 #[test]
+fn unequal_incoming_costs_and_two_arms_to_one_target() {
+    fn run<const TRACE: bool>(
+        x: u64,
+        a: u64,
+        b: u64,
+        limit: u64,
+    ) -> (Result<(u64,), Fault>, u64, u64) {
+        let mut bytes = [0; 8];
+        let mut regions = [Region::owned(&mut bytes, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        let answer = positions::v_paths(&mut m, p, x, a, b);
+        (answer, m.ticks(), u64::from_le_bytes(bytes))
+    }
+
+    for (x, extra) in [(0, 2), (1, 0)] {
+        for (a, b, answer, cost, stored) in [
+            (2, 9, Ok((4,)), 13, 4),
+            (9, 2, Ok((2,)), 13, 2),
+            (0, 1, Err(Fault::Integer), 6, 17),
+            (1, u64::MAX, Err(Fault::Integer), 7, 17),
+        ] {
+            assert_eq!(
+                run::<true>(x, a, b, u64::MAX),
+                (answer, cost + extra, stored)
+            );
+            for limit in (0..=cost + extra + 1).chain([u64::MAX]) {
+                assert_eq!(run::<false>(x, a, b, limit), run::<true>(x, a, b, limit));
+            }
+        }
+    }
+}
+
+#[test]
+fn nested_loops_with_unequal_entry_costs_and_two_outer_backedges() {
+    fn run<const TRACE: bool>(
+        rounds: u64,
+        width: u64,
+        stop: u64,
+        limit: u64,
+    ) -> (Result<(u64,), Fault>, u64, u64) {
+        let mut bytes = [0; 8];
+        let mut regions = [Region::owned(&mut bytes, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        let answer = positions::v_nested(&mut m, p, rounds, width, stop);
+        (answer, m.ticks(), u64::from_le_bytes(bytes))
+    }
+
+    for rounds in 0..=4 {
+        for width in 0..=4 {
+            for stop in 0..=5 {
+                let per_round = if (1..=width).contains(&stop) {
+                    width - stop + 1
+                } else {
+                    width
+                };
+                let total = rounds * per_round;
+                let (answer, cost, last) = run::<true>(rounds, width, stop, u64::MAX);
+                assert_eq!((answer, last), (Ok((total,)), total));
+                for limit in (0..=cost + 1).chain([u64::MAX]) {
+                    assert_eq!(
+                        run::<false>(rounds, width, stop, limit),
+                        run::<true>(rounds, width, stop, limit)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
 fn shifted_offsets_survive_backedges_and_repeated_calls() {
     fn walk<const TRACE: bool>(count: u64, limit: u64) -> (Result<(u64,), Fault>, u64, [u8; 40]) {
         let mut bytes = [0; 40];

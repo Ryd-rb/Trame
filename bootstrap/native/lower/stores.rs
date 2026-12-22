@@ -5,7 +5,12 @@ use super::*;
 // Each field is a nonnegative constant offset from the same base. The
 // optional leading store is directly to that base. No temporary address
 // can escape this void return or supply a word value to another store.
-pub(super) fn fields(out: &mut String, tail: &[Step], prior: usize) -> Option<()> {
+pub(super) struct Fields<'a> {
+    pub base: &'a Value,
+    pub writes: Vec<(u64, &'a Value)>,
+}
+
+pub(super) fn describe(tail: &[Step]) -> Option<Fields<'_>> {
     if !(3..=16).contains(&tail.len()) {
         return None;
     }
@@ -13,7 +18,7 @@ pub(super) fn fields(out: &mut String, tail: &[Step], prior: usize) -> Option<()
     let mut fields = Vec::new();
     let mut next = tail.iter();
     if matches!(tail[0].op, Op::Store(_)) {
-        fields.push((0, value(&next.next()?.args[1])));
+        fields.push((0, &next.next()?.args[1]));
     }
     while let Some(off) = next.next() {
         let store = next.next()?;
@@ -31,9 +36,17 @@ pub(super) fn fields(out: &mut String, tail: &[Step], prior: usize) -> Option<()
         if !bytes.is_multiple_of(8) || bytes >= 512 {
             return None;
         }
-        fields.push((bytes / 8, value(&store.args[1])));
+        fields.push((bytes / 8, &store.args[1]));
     }
-    let span = fields.iter().map(|(i, _)| i + 1).max()?;
+    Some(Fields {
+        base,
+        writes: fields,
+    })
+}
+
+pub(super) fn fields(out: &mut String, tail: &[Step], prior: usize) -> Option<()> {
+    let Fields { base, writes } = describe(tail)?;
+    let span = writes.iter().map(|(i, _)| i + 1).max()?;
     let base = value(base);
     let debit = prior + tail.len();
     writeln!(
@@ -42,10 +55,10 @@ pub(super) fn fields(out: &mut String, tail: &[Step], prior: usize) -> Option<()
         && fuel.try_pay({debit}) {{"
     )
     .unwrap();
-    for (i, x) in fields {
-        writeln!(out, "row[{i}]={x}.to_le_bytes();").unwrap();
+    for (i, x) in writes {
+        writeln!(out, "row[{i}]={}.to_le_bytes();", value(x)).unwrap();
     }
-    out.push_str("fuel.defer(1);return Ok(());}\n");
+    out.push_str("fuel.defer(1);return Ok(());}\nloan::separate(||{\n");
     Some(())
 }
 
@@ -86,11 +99,11 @@ pub(super) fn columns(out: &mut String, m: &Module, steps: &[Step], prior: &mut 
         )
         .unwrap();
     }
-    out.push_str("}else{\n");
+    out.push_str("}else{loan::separate(||{\n");
     for (s, id) in writes {
         assert!(columns::access(out, m, s, id, prior));
     }
     assert_eq!(*prior, 1);
-    out.push_str("}\n");
+    out.push_str("Ok(())})?;}\n");
     count
 }

@@ -1,7 +1,7 @@
 #![forbid(unsafe_code)]
 use trame_native_bootstrap::{
-    Fault, Machine, Region, indexed_heap, monotone_queue, patricia, rank_select, red_black,
-    robin_map, rollback_dsu,
+    Fault, Machine, Region, indexed_heap, interval_tree, monotone_queue, patricia, rank_select,
+    red_black, robin_map, rollback_dsu,
 };
 use trame_systems_ir_provisional::Module;
 
@@ -115,6 +115,110 @@ fn corrupt_links_stop_on_budget_even_without_a_write_or_return() {
         assert_eq!(expected.1, limit);
         assert_eq!(expected, run::<false>(Op::Cycle, Grant::Whole, 56, limit));
     }
+}
+
+#[test]
+fn linked_walk_resumes_on_leaf_bad_predicate_incomplete_rows_and_cycles() {
+    fn find<const TRACE: bool>(
+        words: &[u64],
+        key: u64,
+        budget: u64,
+    ) -> (Result<(u16, u64, u64), Fault>, u64) {
+        let bytes = words
+            .iter()
+            .flat_map(|x| x.to_le_bytes())
+            .collect::<Vec<_>>();
+        let mut regions = [Region::input(&bytes, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, budget).unwrap();
+        let p = m.base(0).unwrap();
+        (patricia::v_find(&mut m, p, 4, 4, 1, key), m.ticks())
+    }
+    let root = [
+        1, 0, 0, 2, 4, 0, 0, 1, 0, 0, 3, 4, 1, 63, 0, 4, 9, 0, 0, 2, 0, 0, 5, 12, 0, 0, 1, 0,
+    ];
+    for (idx, val) in [
+        (6, 0),
+        (6, 64),
+        (10, 1),
+        (10, 0),
+        (10, 5),
+        (10, u64::MAX),
+        (13, 64),
+        (14, 1),
+    ] {
+        let mut graph = root;
+        graph[idx] = val;
+        for n in [7, 10, 14, 15, 17, 21, 28] {
+            for key in [4, 5, u64::MAX] {
+                for limit in 0..=94 {
+                    let a = find::<true>(&graph[..n], key, limit);
+                    let b = find::<false>(&graph[..n], key, limit);
+                    assert_eq!(
+                        a, b,
+                        "word {idx}={val}, length {n}, key {key}, limit {limit}"
+                    );
+                }
+            }
+        }
+    }
+    let mut cycle = root;
+    cycle[10] = 1;
+    assert_eq!(find::<false>(&cycle, 4, 32768), (Err(Fault::Limit), 32768));
+}
+
+#[test]
+fn linked_walk_requires_exact_backedge_and_uses_actual_predicate_and_fields() {
+    let src = std::str::from_utf8(trame_patricia_checks::source("patricia")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_patricia_checks::contracts("patricia"),
+        );
+        code
+    };
+    let src = src
+        .replace("[fn descend ", "[fn walk ")
+        .replace("[call descend]", "[call walk]");
+    let probe = "fuel.follow::<7,true,22>";
+    assert!(emit(&src).contains(probe));
+    for (from, to) in [
+        ("[visit [p child key]]", "[visit [p key child]]"),
+        ("[visit [p child key]]", "[visit [q child key]]"),
+        ("[call goes_left] [key bit]", "[call goes_left] [bit key]"),
+        ("[eq] [kind [u64 '0']]", "[eq] [kind [u64 '1']]"),
+        (
+            "[left [i128 '24'] [i128 '32']]",
+            "[left [i128 '24'] [i128 '56']]",
+        ),
+        (
+            "[s9 [[slot ptr]] [off] [q delta]]",
+            "[s9 [[slot ptr]] [off] [p delta]]",
+        ),
+    ] {
+        let changed = src.replace(from, to);
+        assert_ne!(src, changed);
+        assert!(!emit(&changed).contains(probe), "{from}");
+    }
+    let code = emit(
+        &src.replace(
+            "[left [i128 '24'] [i128 '32']]",
+            "[left [i128 '32'] [i128 '24']]",
+        )
+        .replace("[eq] [side [u64 '0']]", "[eq] [side [u64 '1']]"),
+    );
+    let walk = code
+        .split_once(probe)
+        .unwrap()
+        .1
+        .split_once("})?;")
+        .unwrap()
+        .0;
+    assert!(walk.contains("if v_left {4}else{3}"));
+    assert!(walk.contains("v_side == (1u64)"));
 }
 
 #[test]
@@ -285,7 +389,19 @@ fn grant_classification_tracks_the_entire_typed_helper_closure() {
             .unwrap()
     };
     assert!(body("probe").contains("let v_p=0usize;"));
-    assert!(body("probe").contains("fuel.access_at(displacement,words.len(),3,2)"));
+    // place computes q in its entry, then carries p unchanged around the
+    // loop. Only the payload callee's pointer is potentially nonzero.
+    assert!(body("place").contains("let v_p=0usize;"));
+    let probe = body("probe");
+    assert!(probe.contains("fuel.record::<4,false>(v_p,v_i,words.len(),0)"));
+    assert!(probe.contains("fuel.access_at(displacement,words.len(),8,1)"));
+    // The full miss path has 24 ticks, including the checked successor.
+    // It can settle just once because every intermediate has one entry.
+    assert!(probe.contains("fuel.pay(24)?;"));
+    assert!(!probe.contains("loan_v_next("));
+    let changed = emit(&renamed.replace("[mul] [i [u64 '32']]", "[mulw] [i [u64 '32']]"));
+    assert!(changed.contains("fn loan_v_probe("));
+    assert!(!changed.contains("fuel.record::<4,false>"));
     assert!(!body("payload").contains("let v_q=0usize;"));
     assert!(body("payload").contains("first_chunk_mut::<4>"));
     // A shifted pointer returned to the next call site must invalidate
@@ -318,9 +434,364 @@ fn short_word_operations_keep_their_inline_fallback() {
         assert!(code.contains(&format!("pub fn v_{id}<")));
         assert!(!code.contains(&format!("fn ordinary_column_v_{id}<")));
     }
+    let m = Module::decode(trame_collections_checks::source("bitset")).unwrap();
+    code.clear();
+    lower::module(
+        &mut code,
+        "test",
+        &m,
+        &trame_collections_checks::contracts("bitset"),
+    );
+    for id in ["test", "assign", "toggle"] {
+        assert!(code.contains(&format!("pub fn v_{id}<")));
+        assert!(!code.contains(&format!("fn ordinary_column_v_{id}<")));
+    }
 }
 
 type WordResult = (Result<(u64,), Fault>, u64);
+
+#[test]
+fn backwards_scan_includes_the_kept_row_and_the_empty_header() {
+    fn trim<const TRACE: bool>(
+        data: &[u8],
+        cap: u64,
+        head: u64,
+        n: u64,
+        budget: u64,
+    ) -> WordResult {
+        let mut regions = [Region::input(data, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, budget).unwrap();
+        let p = m.base(0).unwrap();
+        let answer = monotone_queue::v_trim(&mut m, p, cap, head, n, 3);
+        (answer, m.ticks())
+    }
+
+    for cap in 1..=6u64 {
+        for head in 0..cap {
+            for n in 0..=cap {
+                for left in 0..=n {
+                    let mut data = vec![0xff; cap as usize * 16];
+                    if left > 0 {
+                        let at = (head + left - 1) % cap;
+                        let row = &mut data.as_chunks_mut::<16>().0[at as usize];
+                        row[8..].copy_from_slice(&3u64.to_le_bytes());
+                    }
+                    let cost = if left == 0 {
+                        18 * n + 3
+                    } else {
+                        18 * (n - left + 1) + 1
+                    };
+                    assert_eq!(trim::<false>(&data, cap, head, n, 512), (Ok((left,)), cost));
+                    for limit in (0..=cost + 1).chain([18 * n + 3, u64::MAX]) {
+                        assert_eq!(
+                            trim::<false>(&data, cap, head, n, limit),
+                            trim::<true>(&data, cap, head, n, limit)
+                        );
+                    }
+                }
+            }
+        }
+    }
+    for (cap, head, n) in [(0, 0, 1), (2, 0, 3), (2, 3, 1), (4, 3, 2), (u64::MAX, 1, 1)] {
+        for limit in 0..=100 {
+            assert_eq!(
+                trim::<false>(&[0xff; 40], cap, head, n, limit),
+                trim::<true>(&[0xff; 40], cap, head, n, limit)
+            );
+        }
+    }
+}
+
+#[test]
+fn backwards_scan_verifies_wrap_arithmetic_field_bounds_and_returns() {
+    let src = std::str::from_utf8(trame_monotone_queue_checks::source("monotone_queue")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_monotone_queue_checks::contracts("monotone_queue"),
+        );
+        code
+    };
+    let probe = "fuel.reverse_rows::<2,1>";
+    assert!(emit(src).contains(probe));
+    for (from, to) in [
+        (
+            "[cross [[wrap bool]] [le] [r k]]",
+            "[cross [[wrap bool]] [lt] [r k]]",
+        ),
+        ("[wrapped [k r]]", "[wrapped [r k]]"),
+        ("[call ring] [c h k]", "[call ring] [c h n]"),
+        ("[off] [q [i128 '8']]", "[off] [q [i128 '16']]"),
+        ("[entry [p c h k x]]", "[entry [p c h n x]]"),
+        ("[keep [n]]", "[keep [c]]"),
+    ] {
+        let altered = src.replace(from, to);
+        assert_ne!(altered, src);
+        assert!(!emit(&altered).contains(probe), "{from}");
+    }
+}
+
+#[derive(Clone, Copy, Debug)]
+enum Update {
+    Place(u64, u64),
+    Remove,
+}
+
+fn update<const TRACE: bool>(
+    bytes: &[u8],
+    capacity: u64,
+    start: u64,
+    action: Update,
+    limit: u64,
+) -> (Result<(u16, u64), Fault>, u64, Vec<u8>) {
+    let mut data = bytes.to_vec();
+    let mut regions = [Region::owned(&mut data, 8).unwrap()];
+    let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+    let p = m.base(0).unwrap();
+    let key = 7 * capacity + start;
+    let answer = match action {
+        Update::Place(d, left) => {
+            robin_map::v_place(&mut m, p, capacity, start, key, 73, d, left).map(|()| (0, 0))
+        }
+        Update::Remove => robin_map::v_remove(&mut m, p, capacity, key),
+    };
+    (answer, m.ticks(), data)
+}
+
+#[test]
+fn circular_updates_match_all_committed_prefixes_and_exit_rows() {
+    for cap in 1..=6u64 {
+        for start in 0..cap {
+            for stop in 0..=cap {
+                let mut data = vec![0; 32 * cap as usize];
+                for step in 0..cap {
+                    let i = (start + step) % cap;
+                    let row = &mut data.as_chunks_mut::<32>().0[i as usize];
+                    let key = if step == 0 { 7 * cap + start } else { i };
+                    let distance = if step == stop { 0 } else { step + 1 };
+                    let tag = u64::from(step != stop || step % 2 == 0);
+                    for (dst, x) in
+                        row.as_chunks_mut::<8>()
+                            .0
+                            .iter_mut()
+                            .zip([tag, key, i + 41, distance])
+                    {
+                        *dst = x.to_le_bytes();
+                    }
+                }
+                for action in [
+                    Update::Place(0, stop),
+                    Update::Place(3, cap),
+                    Update::Place(u64::MAX, cap + 1),
+                    Update::Remove,
+                ] {
+                    let expected = update::<true>(&data, cap, start, action, u64::MAX);
+                    assert!(expected.0.is_ok());
+                    for limit in (0..=expected.1 + 1).chain([u64::MAX]) {
+                        assert_eq!(
+                            update::<false>(&data, cap, start, action, limit),
+                            update::<true>(&data, cap, start, action, limit),
+                            "{action:?} {cap} {start} {stop} {limit}"
+                        );
+                    }
+                    let short = &data[..data.len() - 8];
+                    assert_eq!(
+                        update::<false>(short, cap, start, action, 512),
+                        update::<true>(short, cap, start, action, 512)
+                    );
+                }
+            }
+        }
+    }
+
+    // The first iteration swaps three fields. The next increment fails.
+    // A speculative failure may replay only the unfinished iteration.
+    let mut bytes = [0xff; 96];
+    bytes[24..32].copy_from_slice(&(u64::MAX - 1).to_le_bytes());
+    let action = Update::Place(u64::MAX, 2);
+    let (result, _, after) = update::<true>(&bytes, 3, 0, action, 1024);
+    assert_eq!(result, Err(Fault::Integer));
+    assert_eq!(after[16..24], 73u64.to_le_bytes());
+    for limit in (0..=80).chain([1024, u64::MAX]) {
+        assert_eq!(
+            update::<false>(&bytes, 3, 0, action, limit),
+            update::<true>(&bytes, 3, 0, action, limit)
+        );
+    }
+}
+
+#[test]
+fn row_updates_require_verified_field_width_and_backedge_state() {
+    let src = std::str::from_utf8(trame_robin_map_checks::source("robin_map")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_robin_map_checks::contracts("robin_map"),
+        );
+        code
+    };
+    let src = src
+        .replace("[fn payload ", "[fn write_fields ")
+        .replace("[call payload]", "[call write_fields]");
+    let place = "fuel.update_rows::<4,32,_>";
+    let remove = "fuel.update_rows::<4,34,_>";
+    let original = emit(&src);
+    assert!(original.contains(place) && original.contains(remove));
+    for (from, to, missing) in [
+        (
+            "[visit [p c j k v n remaining]]",
+            "[visit [p c i k v n remaining]]",
+            place,
+        ),
+        (
+            "[visit [p c j k v n remaining]]",
+            "[visit [p c j k v n left]]",
+            place,
+        ),
+        ("[test [p c j q n v]]", "[test [p c j hole n v]]", remove),
+        ("[test [p c j q n v]]", "[test [p c j q left v]]", remove),
+        (
+            "[off] [q [i128 '24']]",
+            "[off] [q [i128 '32']]",
+            "fuel.update_rows",
+        ),
+        (
+            "[mul] [i [u64 '32']]",
+            "[mulw] [i [u64 '32']]",
+            "fuel.update_rows",
+        ),
+        ("[end [u64 '0'] j]", "[end [u64 '1'] j]", "fuel.update_rows"),
+        (
+            "[consume [[n u64]] [sub] [left [u64 '1']]]",
+            "[again_read [[seen u64]] [load u64] [hole]] [consume [[n u64]] [sub] [left [u64 '1']]]",
+            remove,
+        ),
+    ] {
+        let changed = src.replace(from, to);
+        assert_ne!(src, changed);
+        assert!(!emit(&changed).contains(missing), "{from}");
+    }
+}
+
+#[test]
+fn record_tests_preserve_stop_row_order_wrap_and_exact_budget() {
+    fn seek<const TRACE: bool>(
+        data: &[u8],
+        cap: u64,
+        key: u64,
+        budget: u64,
+    ) -> (Result<(u16, u64, u64), Fault>, u64) {
+        let mut regions = [Region::input(data, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, budget).unwrap();
+        let p = m.base(0).unwrap();
+        let result = robin_map::v_seek(&mut m, p, cap, key);
+        (result, m.ticks())
+    }
+
+    for cap in 1..=6u64 {
+        for home in 0..cap {
+            let key = 2 * cap + home;
+            for step in 0..cap {
+                let i = (home + step) % cap;
+                let hit = Ok((0, i, 73));
+                for (tag, k, d, result) in [
+                    (0, key, 0, Ok((1, i, step))),
+                    (1, key, 0, hit),
+                    (1, key, u64::MAX, hit),
+                    (1, 0, u64::MAX, Ok((2, 0, 0))),
+                    (
+                        1,
+                        0,
+                        0,
+                        if step == 0 {
+                            Ok((2, 0, 0))
+                        } else {
+                            Ok((4, i, step))
+                        },
+                    ),
+                ] {
+                    let mut data = vec![0xff; cap as usize * 32];
+                    let row = &mut data.as_chunks_mut::<32>().0[i as usize];
+                    for (dst, x) in row.as_chunks_mut::<8>().0.iter_mut().zip([tag, k, 73, d]) {
+                        *dst = x.to_le_bytes();
+                    }
+                    let (answer, cost) = seek::<true>(&data, cap, key, 1024);
+                    assert_eq!(answer, result);
+                    for limit in (0..=cost + 1).chain([1024, u64::MAX]) {
+                        assert_eq!(
+                            seek::<false>(&data, cap, key, limit),
+                            seek::<true>(&data, cap, key, limit)
+                        );
+                    }
+                    let short = &data[..data.len() - 8];
+                    assert_eq!(
+                        seek::<false>(short, cap, key, 1024),
+                        seek::<true>(short, cap, key, 1024)
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn record_test_lowering_checks_the_fields_helpers_and_each_carried_operand() {
+    let src = std::str::from_utf8(trame_robin_map_checks::source("robin_map")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_robin_map_checks::contracts("robin_map"),
+        );
+        code
+    };
+    let renamed = src
+        .replace("[fn seek ", "[fn probe ")
+        .replace("[call seek]", "[call probe]");
+    let probe = "fuel.test_rows::<4,24>";
+    assert!(emit(&renamed).contains(probe));
+    for (from, to) in [
+        (
+            "[step [[j u64]] [add] [i [u64 '1']]]",
+            "[step [[j u64]] [addw] [i [u64 '1']]]",
+        ),
+        (
+            "[found [i q]] [order [p c k i d q]]",
+            "[found [i q]] [order [p c k d i q]]",
+        ),
+        ("[visit [p c k j n]]", "[visit [p c k j d]]"),
+        (
+            "[dist_addr [[e ptr]] [off] [q [i128 '24']]]",
+            "[dist_addr [[e ptr]] [off] [q [i128 '32']]]",
+        ),
+        (
+            "[shorter [[stop bool]] [lt] [r d]]",
+            "[shorter [[stop bool]] [lt] [r i]]",
+        ),
+        (
+            "[limit [[more bool]] [lt] [n c]]",
+            "[limit [[more bool]] [le] [n c]]",
+        ),
+    ] {
+        let changed = renamed.replace(from, to);
+        assert_ne!(changed, renamed);
+        assert!(!emit(&changed).contains(probe), "{from}");
+    }
+    let changed = emit(&renamed.replace("[eq] [x k]", "[lt] [x k]"));
+    assert!(changed.contains(probe));
+    assert!(changed.contains("u64::from_le_bytes(row[1]) < v_k"));
+}
 
 fn gap<const TRACE: bool>(data: &[u8], cap: u64, index: u64, skip: u64, budget: u64) -> WordResult {
     let mut regions = [Region::input(data, 8).unwrap()];
@@ -648,6 +1119,81 @@ fn disjoint_read_write_and_write_only_grants_preserve_each_partial_result() {
             }
         }
     }
+}
+
+#[test]
+fn field_loads_and_rotations_preserve_partial_rows_and_store_cutoffs() {
+    fn rotate<const TRACE: bool>(len: usize, child: u64, beta: u64, limit: u64) -> Snapshot {
+        let mut bytes = vec![0; len];
+        // Child one is left of two. Its right subtree must acquire a
+        // new parent after the two links and both parent fields change.
+        let init: [u64; 16] = [1, 2, 3, 0, beta, 2, 0, 0, 4, 5, 6, 1, 0, 0, 0, 0];
+        for (word, x) in bytes.as_chunks_mut::<8>().0.iter_mut().zip(init) {
+            *word = x.to_le_bytes();
+        }
+        let mut regions = [Region::owned(&mut bytes, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        let result = interval_tree::v_rotate_links(&mut m, p, child).map(|()| vec![]);
+        (result, m.ticks(), bytes, vec![])
+    }
+    for (child, beta) in [(0, 0), (1, 0), (1, 3), (1, u64::MAX), (2, 0), (u64::MAX, 0)] {
+        for len in [8, 40, 47, 48, 88, 104, 111, 112, 113, 168, 176, 192] {
+            for budget in (0..=150).chain([u64::MAX]) {
+                let a = rotate::<true>(len, child, beta, budget);
+                let b = rotate::<false>(len, child, beta, budget);
+                assert_eq!(
+                    a, b,
+                    "child {child}, beta {beta}, bytes {len}, limit {budget}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn constant_fields_require_exact_index_helpers_and_operand_order() {
+    let src = std::str::from_utf8(trame_interval_tree_checks::source("interval_tree")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_interval_tree_checks::contracts("interval_tree"),
+        );
+        code.split_once("fn column_v_rotate_links(")
+            .unwrap()
+            .1
+            .split("\nfn ")
+            .next()
+            .unwrap()
+            .to_string()
+    };
+    let src = src
+        .replace("[fn field ", "[fn index_of ")
+        .replace("[call field]", "[call index_of]");
+    let code = emit(&src);
+    let probe = "fuel.field::<8,5>";
+    assert!(code.contains(probe));
+    assert!(code.contains("column_v_get_field("));
+    assert!(code.contains("column_v_put_field("));
+    for (from, to) in [
+        ("[sub] [id [u64 '1']]", "[subw] [id [u64 '1']]"),
+        (
+            "[[base u64]] [mul] [i [u64 '8']]",
+            "[[base u64]] [mulw] [i [u64 '8']]",
+        ),
+        ("[add] [base f]", "[add] [f base]"),
+        ("[call index_of] [id f]", "[call index_of] [f id]"),
+    ] {
+        let changed = src.replace(from, to);
+        assert_ne!(src, changed);
+        assert!(!emit(&changed).contains(probe), "{from}");
+    }
+    let changed = emit(&src.replace("[call write] [p i x]", "[call write] [p x i]"));
+    assert!(changed.matches(probe).count() < code.matches(probe).count());
 }
 
 #[test]

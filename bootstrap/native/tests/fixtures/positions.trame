@@ -43,6 +43,56 @@
       [fetch [[answer u64]] [load u64] [q]]
     ] [done ret [answer]]]
   ]]
+  [fn divide [u64 u64] [u64 u64] arithmetic [
+    [start [[a u64] [b u64]] [
+      [quotient [[q u64]] [div] [a b]]
+      [addition [[s u64]] [add] [q a]]
+    ] [done ret [q s]]]
+  ]]
+  [fn paths [ptr u64 u64 u64] [u64] update [
+    [start [[p ptr] [x u64] [a u64] [b u64]] [
+      [begin [] [store u64] [p [u64 '17']]]
+      [test [[zero bool]] [eq] [x [u64 '0']]]
+    ] [branch if zero [via [p a b x]] [common [p a b]]]]
+    [via [[p ptr] [a u64] [b u64] [x u64]] [
+      [increase [[c u64]] [addw] [a x]]
+    ] [next go [common [p c b]]]]
+    [common [[p ptr] [a u64] [b u64]] [
+      [copy [[c u64]] [xor] [a [u64 '0']]]
+    ] [next2 go [eval [p c b]]]]
+    [eval [[p ptr] [a u64] [b u64]] [
+      [compute [[q u64] [s u64]] [call divide] [b a]]
+      [test2 [[small bool]] [eq] [q [u64 '0']]]
+    ] [choose if small [join [p s]] [join [p q]]]]
+    [join [[p ptr] [v u64]] [
+      [save [] [store u64] [p v]]
+    ] [done ret [v]]]
+  ]]
+  [fn nested [ptr u64 u64 u64] [u64] update [
+    [entry [[p ptr] [n u64] [width u64] [stop u64]] []
+      [begin go [outer [p n width stop [u64 '0']]]]]
+    [outer [[p ptr] [n u64] [width u64] [stop u64] [total u64]] [
+      [empty [[done bool]] [eq] [n [u64 '0']]]
+    ] [test if done [finish [total]] [prepare [p n width stop total]]]]
+    [prepare [[p ptr] [n u64] [width u64] [stop u64] [total u64]] [
+      [decrement [[next u64]] [sub] [n [u64 '1']]]
+      [bit [[low u64]] [and] [n [u64 '1']]]
+      [parity [[odd bool]] [eq] [low [u64 '1']]]
+    ] [cost if odd [inner [p next width stop total width]] [via [p next width stop total]]]]
+    [via [[p ptr] [n u64] [width u64] [stop u64] [total u64]] [
+      [identity [[k u64]] [add] [width [u64 '0']]]
+    ] [more go [inner [p n width stop total k]]]]
+    [inner [[p ptr] [n u64] [width u64] [stop u64] [total u64] [left u64]] [
+      [end [[used bool]] [eq] [left [u64 '0']]]
+    ] [again if used [outer [p n width stop total]] [body [p n width stop total left]]]]
+    [body [[p ptr] [n u64] [width u64] [stop u64] [total u64] [left u64]] [
+      [increment [[sum u64]] [add] [total [u64 '1']]]
+      [commit [] [store u64] [p sum]]
+      [consume [[k u64]] [sub] [left [u64 '1']]]
+      [early [[breakout bool]] [eq] [left stop]]
+    ] [back if breakout [outer [p n width stop sum]] [inner [p n width stop sum k]]]]
+    [finish [[total u64]] [] [return_total ret [total]]]
+  ]]
   [fn location [ptr] [u64] locate [
     [start [[p ptr]] [
       [where [[index u64]] [pos] [p]]

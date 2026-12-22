@@ -40,6 +40,12 @@ impl Graph {
 type Memo = BTreeMap<String, Option<Graph>>;
 pub(super) struct Plan(BTreeMap<String, Graph>);
 
+impl Plan {
+    pub(super) fn contains(&self, f: &Function) -> bool {
+        self.0.contains_key(&f.name)
+    }
+}
+
 fn analyze<'a>(m: &Module, f: &Function, memo: &'a mut Memo) -> Option<&'a Graph> {
     if !memo.contains_key(&f.name) {
         let result = eligible(m, f, memo);
@@ -156,6 +162,19 @@ fn eligible(m: &Module, f: &Function, memo: &mut Memo) -> Option<Graph> {
     Some(Graph(rights))
 }
 
+// A few branches around one word still fit the inline scalar path.
+// Exclude loops and any helper beyond the short arithmetic/access chain.
+fn accessor(m: &Module, f: &Function, bound: Bound) -> bool {
+    if bound.steps > 64 || f.blocks.len() > 5 {
+        return false;
+    }
+    small(f)
+        || (f.blocks.iter().flat_map(|b| &b.steps).all(|s| match &s.op {
+            Op::Call(id) => loan::leaf(m, id).is_some() || shift::access(m, id, s.out.is_empty()),
+            _ => true,
+        }) && layout(f).is_some_and(|(groups, _)| groups.iter().all(|g| g.body.is_empty())))
+}
+
 pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, Bound>) -> Plan {
     let mut graphs = BTreeMap::new();
     if !m
@@ -174,7 +193,7 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
         // would force the outer loop to reload its grants after every call.
         let pointers = f.inputs.iter().filter(|t| **t == Type::Ptr).count();
         if pointers != 0
-            && !(pointers == 1 && small(f) && bounds[&f.name].steps <= 64)
+            && !(pointers == 1 && accessor(m, f, bounds[&f.name]))
             && bounds[&f.name].steps <= loan::MAX_PREFIX
             && let Some(graph) = analyze(m, f, &mut memo)
             && graph.0[0].iter().any(|r| r.write || r.read)
@@ -190,7 +209,10 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
         };
         let f = m.function(id).unwrap();
         for s in f.blocks.iter().flat_map(|b| &b.steps) {
-            if let Op::Call(target) = &s.op {
+            if let Op::Call(target) = &s.op
+                && loan::leaf(m, target).is_none()
+                && field(m, s, target).is_none()
+            {
                 pending.push(target);
             }
         }
@@ -252,37 +274,104 @@ pub(super) fn emit(out: &mut String, plan: &Plan, f: &Function, results: &str) {
         #[cold] #[inline(never)] fn ordinary_column_{id}<const TRACE:bool>(ctx:&mut Machine<'_, '_, TRACE>{signature})->Result<{results},Fault>{{").unwrap();
 }
 
+// Match (id - 1) * width + field followed by a checked slot read or
+// write. The ordinary call graph remains available for dynamic fields.
+fn field(m: &Module, call: &Step, id: &str) -> Option<(u64, u64)> {
+    use shift::{params, result, simple, uint};
+    let Value::Int(_, offset) = call.args.get(2)? else {
+        return None;
+    };
+    let offset = u64::try_from(offset).ok()?;
+    let [wrapper] = &m.function(id).ok()?.blocks[..] else {
+        return None;
+    };
+    let [index, access] = &wrapper.steps[..] else {
+        return None;
+    };
+    let (Op::Call(helper), Op::Call(word)) = (&index.op, &access.op) else {
+        return None;
+    };
+    let Term::Ret(answer) = &wrapper.term else {
+        return None;
+    };
+    let p = params(wrapper);
+    let write = call.out.is_empty();
+    let u = Type::integer("u64");
+    if p.len() != 3 + usize::from(write)
+        || index.args != p[1..3]
+        || !shift::access(m, word, write)
+        || access.args[..2] != [p[0].clone(), result(index, &u)?]
+        || access.args[2..] != p[3..]
+        || (write && !answer.is_empty())
+        || (!write && answer != &[result(access, &u)?])
+    {
+        return None;
+    }
+    let [b] = &m.function(helper).ok()?.blocks[..] else {
+        return None;
+    };
+    let [sub, mul, add] = &b.steps[..] else {
+        return None;
+    };
+    let [row, column]: [Value; 2] = params(b).try_into().ok()?;
+    let Value::Int(_, width) = mul.args.get(1)? else {
+        return None;
+    };
+    let width = u64::try_from(width).ok()?;
+    (offset < width
+        && width <= 64
+        && simple(sub, "sub", &[row, uint(1)])
+        && simple(mul, "mul", &[result(sub, &u)?, uint(width)])
+        && simple(add, "add", &[result(mul, &u)?, column])
+        && matches!(&b.term, Term::Ret(v) if v == &[result(add,&u)?]))
+    .then_some((width, offset))
+}
+
 pub(super) fn access(out: &mut String, m: &Module, s: &Step, id: &str, prior: &mut usize) -> bool {
     let write = s.out.is_empty();
-    if !shift::access(m, id, write) {
+    let (i, end) = if shift::access(m, id, write) {
+        let p = value(&s.args[0]);
+        let i = value(&s.args[1]);
+        writeln!(
+            out,
+            "if {i}>={p}.len() as u64 {{return Err(fuel.bad_slot({prior},{i},{p}.len()))}}"
+        )
+        .unwrap();
+        (format!("{i} as usize"), 1)
+    } else if let Some((width, offset)) = field(m, s, id) {
+        let p = value(&s.args[0]);
+        let row = value(&s.args[1]);
+        writeln!(
+            out,
+            "let field_index=fuel.field::<{width},{offset}>({row},{p}.len(),{prior})?;"
+        )
+        .unwrap();
+        // Wrapper call, index call, subtraction, multiply, add, return.
+        *prior += 6;
+        ("field_index".to_owned(), 2)
+    } else {
         return false;
-    }
+    };
     let p = value(&s.args[0]);
-    let i = value(&s.args[1]);
-    writeln!(
-        out,
-        "if {i}>={p}.len() as u64 {{return Err(fuel.bad_slot({prior},{i},{p}.len()))}}"
-    )
-    .unwrap();
     // Caller, nested call, multiply, cast, off, return, access, return.
     // At seven ticks a store has changed memory even if its return fails.
     if write {
         writeln!(
             out,
-            "fuel.pay({})?; {p}[{i} as usize]={}.to_le_bytes();",
+            "fuel.pay({})?; {p}[{i}]={}.to_le_bytes();",
             *prior + 7,
-            value(&s.args[2])
+            value(s.args.last().unwrap())
         )
         .unwrap();
-        *prior = 1;
+        *prior = end;
     } else {
         writeln!(
             out,
-            "let {}=u64::from_le_bytes({p}[{i} as usize]);",
+            "let {}=u64::from_le_bytes({p}[{i}]);",
             name(&s.out[0].0)
         )
         .unwrap();
-        *prior += 8;
+        *prior += 7 + end;
     }
     true
 }

@@ -5,17 +5,22 @@ use std::ops::Range;
 
 impl Region<'_> {
     #[inline(always)]
-    pub(super) fn unrestricted_words(&self) -> bool {
-        // Only complete chunks can be reached through these views. The
-        // scalar byte path still checks its original grant for any suffix.
+    pub(super) fn word_rights(&self) -> (bool, bool) {
+        // Compute independent rights once per machine borrow. Only whole
+        // words can be reached through these views. Byte access to a suffix
+        // still checks its original grant and initialization.
         let end = self.bytes().len() / 8 * 8;
-        end != 0
-            && self.supports_alignment::<8>()
-            && matches!(self.storage, Storage::Immutable(_) | Storage::Exclusive(_))
-            && self.read.start == 0
-            && self.read.end >= end
-            && (matches!(self.storage, Storage::Immutable(_))
-                || (self.write.start == 0 && self.write.end >= end))
+        if end == 0
+            || !self.supports_alignment::<8>()
+            || !matches!(self.storage, Storage::Immutable(_) | Storage::Exclusive(_))
+        {
+            return (false, false);
+        }
+        let read = self.read.start == 0 && self.read.end >= end;
+        let write = matches!(self.storage, Storage::Exclusive(_))
+            && self.write.start == 0
+            && self.write.end >= end;
+        (read, write)
     }
 }
 
