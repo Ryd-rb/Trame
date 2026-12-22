@@ -30,5 +30,37 @@ fn main() {
             &trame_hash_checks::contracts(name),
         );
     }
+    for name in ["fenwick", "segment_tree", "treap"] {
+        let module = Module::decode(trame_trees_checks::source(name)).expect("compact tree");
+        assert_eq!(module.name, name);
+        lower::module(
+            &mut generated,
+            name,
+            &module,
+            &trame_trees_checks::contracts(name),
+        );
+    }
+    for name in ["csr", "dense_graph", "union_find"] {
+        let module = Module::decode(trame_graphs_checks::source(name)).expect("compact graph");
+        assert_eq!(module.name, name);
+        lower::module(
+            &mut generated,
+            name,
+            &module,
+            &trame_graphs_checks::contracts(name),
+        );
+    }
+    for (name, src) in [
+        ("numbers", trame_numbers_checks::SCALAR),
+        ("bits", trame_numbers_checks::BITS),
+    ] {
+        let module = Module::decode(src).expect("compact numeric functions");
+        lower::module(
+            &mut generated,
+            name,
+            &module,
+            &trame_numbers_checks::contracts(),
+        );
+    }
     fs::write(out.join("installed.rs"), generated).unwrap();
 }

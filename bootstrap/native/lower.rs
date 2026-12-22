@@ -243,7 +243,7 @@ pub fn module(out: &mut String, id: &str, m: &Module, contracts: &Contracts) {
     m.validate(contracts).expect("typed, closed module");
     assert!(id.bytes().all(|b| b.is_ascii_lowercase() || b == b'_'));
     // Localized style allowances apply only to mechanical, checked output.
-    writeln!(out,"#[allow(non_snake_case,unused_variables,unused_parens,clippy::all)] pub mod {id} {{ use super::{{Fault,Machine,Ptr}};").unwrap();
+    writeln!(out,"#[allow(non_snake_case,unused_variables,unused_parens,clippy::all)] pub mod {id} {{ use super::*;").unwrap();
     let mut known = BTreeMap::new();
     for d in &m.decls {
         let Decl::Function(f) = d else {

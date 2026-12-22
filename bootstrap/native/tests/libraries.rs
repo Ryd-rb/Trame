@@ -9,6 +9,7 @@ use trame_systems_ir_provisional::{
 enum Arg {
     P(usize),
     U(u64),
+    B(bool),
 }
 use Arg::*;
 struct Guest {
@@ -40,6 +41,7 @@ impl Guest {
                     offset: 0,
                 }),
                 U(v) => Data::integer("u64", v).unwrap(),
+                B(v) => Data::Bool(v),
             })
             .collect();
         let alloc = self
@@ -174,6 +176,167 @@ fn collision_path_reuse_and_update() {
         g.call("put", &[P(0), U(3), U(5), U(20)], |m, p| {
             let (s, i, v) = invoke!(v_put, m, p, 5, 20);
             vec![s.into(), i, v]
+        });
+    }
+}
+
+fn pair((s, x): (u16, u64)) -> Vec<u64> {
+    vec![s.into(), x]
+}
+
+#[test]
+fn trees_match_source_on_updates_and_ranges() {
+    use trame_native_bootstrap::{fenwick as ft, segment_tree as st, treap};
+    use trame_trees_checks::{contracts, source};
+    let mut f = Guest::new(source("fenwick"), contracts("fenwick"), &[5]);
+    let mut s = Guest::new(source("segment_tree"), contracts("segment_tree"), &[10]);
+    f.call("clear", &[P(0), U(5)], |m, p| {
+        pair(ft::v_clear(m, p[0], 5).unwrap())
+    });
+    s.call("clear", &[P(0), U(5)], |m, p| {
+        pair(st::v_clear(m, p[0], 5).unwrap())
+    });
+    for (j, v) in [(0, u64::MAX), (3, 2), (4, 7), (5, 90)] {
+        let args = [P(0), U(5), U(j), U(v)];
+        f.call("add", &args, |m, p| {
+            pair(ft::v_add(m, p[0], 5, j, v).unwrap())
+        });
+        s.call("set", &args, |m, p| {
+            pair(st::v_set(m, p[0], 5, j, v).unwrap())
+        });
+    }
+    for (a, b) in [(0, 5), (2, 5), (0, 0), (5, 6)] {
+        let args = [P(0), U(5), U(a), U(b)];
+        f.call("range", &args, |m, p| {
+            pair(ft::v_range(m, p[0], 5, a, b).unwrap())
+        });
+        f.call("prefix", &[P(0), U(5), U(b)], |m, p| {
+            pair(ft::v_prefix(m, p[0], 5, b).unwrap())
+        });
+        s.call("range", &args, |m, p| {
+            pair(st::v_range(m, p[0], 5, a, b).unwrap())
+        });
+    }
+    let mut t = Guest::new(source("treap"), contracts("treap"), &[6 * 4]);
+    let (mut n, mut r) = (0, 0);
+    for (k, v, q) in [
+        (8, 0, 9),
+        (6, 2, 7),
+        (7, 3, 4),
+        (10, 9, 1),
+        (10, 2, 5),
+        (1, 5, 1),
+    ] {
+        t.call(
+            "put",
+            &[P(0), U(4), U(n), U(r), U(k), U(v), U(q)],
+            |m, p| {
+                let (s, len, root, old) = treap::v_put(m, p[0], 4, n, r, k, v, q).unwrap();
+                n = len;
+                r = root;
+                vec![s.into(), n, r, old]
+            },
+        );
+    }
+    for k in [6, 7, 9, 10, 8] {
+        let args = [P(0), U(4), U(n), U(r), U(k)];
+        t.call("get", &args, |m, p| {
+            let (s, key, v) = treap::v_get(m, p[0], 4, n, r, k).unwrap();
+            vec![s.into(), key, v]
+        });
+        t.call("lower_bound", &args, |m, p| {
+            let (s, key, v) = treap::v_lower_bound(m, p[0], 4, n, r, k).unwrap();
+            vec![s.into(), key, v]
+        });
+        t.call("remove", &args, |m, p| {
+            let (s, len, root, old) = treap::v_remove(m, p[0], 4, n, r, k).unwrap();
+            r = root;
+            n = len;
+            vec![s.into(), n, r, old]
+        });
+    }
+    assert_eq!((n, r), (0, 0));
+}
+#[test]
+fn sparse_dense_and_union_find_match_source() {
+    use trame_graphs_checks::{contracts, source};
+    use trame_native_bootstrap::{csr, dense_graph as dg, union_find as uf};
+    let mut g = Guest::new(source("csr"), contracts("csr"), &[5, 4, 4, 4]);
+    let bytes = |xs: &[u64]| xs.iter().flat_map(|x| x.to_le_bytes()).collect();
+    g.storage[0] = bytes(&[0, 2, 3, 4, 4]);
+    g.storage[1] = bytes(&[0, 1, 2, 0]);
+    g.call("validate", &[P(0), P(1), U(4), U(4)], |m, p| {
+        vec![csr::v_validate(m, p[0], p[1], 4, 4).unwrap().0.into()]
+    });
+    g.call("neighbors", &[P(0), P(1), U(4), U(4), U(2)], |m, p| {
+        let (s, a, b) = csr::v_neighbors(m, p[0], p[1], 4, 4, 2).unwrap();
+        vec![s.into(), a, b]
+    });
+    for start in [0, 3, 4] {
+        g.call(
+            "bfs",
+            &[P(0), P(1), U(4), U(4), U(start), P(2), P(3), U(4)],
+            |m, p| pair(csr::v_bfs(m, p[0], p[1], 4, 4, start, p[2], p[3], 4).unwrap()),
+        );
+    }
+    let mut d = Guest::new(source("dense_graph"), contracts("dense_graph"), &[4]);
+    d.call("init", &[P(0), U(4)], |m, p| {
+        vec![dg::v_init(m, p[0], 4).unwrap().0.into()]
+    });
+    for (a, b) in [(0, 1), (1, 2), (2, 0), (3, 3)] {
+        d.call("assign", &[P(0), U(4), U(a), U(b), B(true)], |m, p| {
+            pair(dg::v_assign(m, p[0], 4, a, b, true).unwrap())
+        });
+    }
+    d.call("closure", &[P(0), U(4)], |m, p| {
+        vec![dg::v_closure(m, p[0], 4).unwrap().0.into()]
+    });
+    d.call("has", &[P(0), U(4), U(0), U(2)], |m, p| {
+        pair(dg::v_has(m, p[0], 4, 0, 2).unwrap())
+    });
+    d.call("edge_count", &[P(0), U(4)], |m, p| {
+        pair(dg::v_edge_count(m, p[0], 4).unwrap())
+    });
+    let mut u = Guest::new(source("union_find"), contracts("union_find"), &[5, 5]);
+    u.call("init", &[P(0), P(1), U(5)], |m, p| {
+        vec![uf::v_init(m, p[0], p[1], 5).unwrap().0.into()]
+    });
+    for (a, b) in [(0, 1), (2, 3), (3, 1), (0, 3)] {
+        let args = [P(0), P(1), U(5), U(a), U(b)];
+        u.call("union", &args, |m, p| {
+            let (s, v, x) = uf::v_union(m, p[0], p[1], 5, a, b).unwrap();
+            vec![s.into(), v, x]
+        });
+        u.call("same", &args, |m, p| {
+            pair(uf::v_same(m, p[0], p[1], 5, a, b).unwrap())
+        });
+    }
+    u.call("find", &[P(0), P(1), U(5), U(0)], |m, p| {
+        pair(uf::v_find(m, p[0], p[1], 5, 0).unwrap())
+    });
+    u.call("component_size", &[P(0), P(1), U(5), U(1)], |m, p| {
+        pair(uf::v_component_size(m, p[0], p[1], 5, 1).unwrap())
+    });
+}
+#[test]
+fn numeric_boundaries_match_source() {
+    use trame_native_bootstrap::{bits, numbers};
+    use trame_numbers_checks::{BITS, SCALAR, contracts};
+    let mut a = Guest::new(SCALAR, contracts(), &[]);
+    let mut b = Guest::new(BITS, contracts(), &[]);
+    for x in [0, 1, 9, 13, 1 << 63, u64::MAX] {
+        a.call("isqrt", &[U(x)], |m, _| {
+            vec![numbers::v_isqrt(m, x).unwrap().0]
+        });
+        a.call("checked_add", &[U(x), U(1)], |m, _| {
+            let (n, ok) = numbers::v_checked_add(m, x, 1).unwrap();
+            vec![n, ok.into()]
+        });
+        b.call("popcount", &[U(x)], |m, _| {
+            vec![bits::v_popcount(m, x).unwrap().0.into()]
+        });
+        b.call("reverse_bits", &[U(x)], |m, _| {
+            vec![bits::v_reverse_bits(m, x).unwrap().0]
         });
     }
 }
