@@ -1,11 +1,11 @@
 // Support for a closed kernel with whole, initialized, disjoint word loans.
 // The public wrappers construct all pointer ordinals. No guest operation can
 // forge an ordinal. Aliases inside the guest keep their ordinal.
-struct Run<'a, 'b, const N: usize> {
-    buffers: &'a mut [&'b mut [[u8; 4]]; N],
+struct Run<'a, 'b> {
+    buffers: &'a mut [&'b mut [[u8; 4]]],
     fuel: &'a mut u64,
 }
-impl<const N: usize> Run<'_, '_, N> {
+impl Run<'_, '_> {
     #[inline(always)]
     fn take(&mut self, n: u64) -> Result<(), Fault> {
         if *self.fuel < n {

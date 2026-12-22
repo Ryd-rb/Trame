@@ -85,12 +85,19 @@ fn emit_function(out: &mut String, f: &Function) -> Result<()> {
     .unwrap();
     let size: usize = f.blocks.iter().map(|b| b.steps.len() + 1).sum();
     let guard = window::guard(f);
-    if guard.is_some() || (size <= 56 && f.blocks.len() <= 6) {
+    // Keep hot leaf functions close to their caller. A small function
+    // calling many wrappers can otherwise duplicate an entire call tree.
+    let leaf = !f
+        .blocks
+        .iter()
+        .flat_map(|b| &b.steps)
+        .any(|s| matches!(s.op, Op::Call(_)));
+    if guard.is_some() || (leaf && size <= 56 && f.blocks.len() <= 6) {
         out.push_str("#[inline(always)]\n");
     }
     writeln!(
         out,
-        "fn f_{id}<const N:usize>(r:&mut Run<'_,'_,N>{params})->Result<{ret},Fault>{{"
+        "fn f_{id}(r:&mut Run<'_,'_>{params})->Result<{ret},Fault>{{"
     )
     .unwrap();
     if let Some(check) = guard {
