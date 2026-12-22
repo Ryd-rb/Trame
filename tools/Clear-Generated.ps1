@@ -105,6 +105,9 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         if ($review -cnotmatch '^[a-z0-9-]+$') { throw 'Unexpected reviewer name' }
         $allow = @($id,$review)
         if ($id -ceq 'wire') { $allow += 'wire-text' }
+        if ($id -ceq 'inventory' -and -not $RejectedReview -and $record.submission -eq 131) {
+            $allow += 'review-inventory-123-sol-inv-review2'
+        }
         if ($id -ceq 'alignment') { $allow += 'alignment-pair' }
         if ($id -ceq 'adversary') { $allow += 'adversary-checker' }
     }
@@ -119,11 +122,40 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Link $($child.FullName)" }
         }
         $target = $path
-        if ($name -eq $review) {
+        $priorReview = $name -ceq 'review-inventory-123-sol-inv-review2'
+        if ($priorReview) {
+            # Submission 123 was rejected and reopened before retirement.
+            # Bind every superseded file to its exact, reachable Git blob.
+            $priorCommit = 'a5b552fadbcd01d92cdaa59a9f6d13472d41f948'
+            git merge-base --is-ancestor $priorCommit $origin
+            if ($LASTEXITCODE -ne 0) { throw 'Superseded review is not retained' }
+            $retainedReport = 'progress/reviews/inventory-123.json'
+            $retainedEvent = 'progress/events/00000123/event.json'
+            foreach ($retained in @($retainedReport,$retainedEvent)) {
+                git cat-file -e "${origin}:$retained"
+                if ($LASTEXITCODE -ne 0) { throw "Missing $retained" }
+                git diff --exit-code --quiet $origin -- $retained
+                if ($LASTEXITCODE -ne 0) { throw "Changed $retained" }
+            }
+            $event = Get-Content -LiteralPath $retainedEvent -Raw | ConvertFrom-Json
+            $report = Get-Content -LiteralPath $retainedReport -Raw | ConvertFrom-Json
+            if ($report.reviewer -cne 'sol-inv-review2' -or $report.task -cne 'inventory' -or
+                $report.decision -cne 'reject' -or $report.submission -ne 123 -or $event.seq -ne 123 -or
+                $event.tree -cne $report.tree) { throw 'Superseded report does not match' }
+            $priorBlobs = [Collections.Generic.Dictionary[string,string]]::new([StringComparer]::Ordinal)
+            $listing = git ls-tree -r $priorCommit -- design implementation
+            if ($LASTEXITCODE -ne 0) { throw 'Cannot inspect retained source' }
+            foreach ($entry in $listing) {
+                if ($entry -cmatch '^100644 blob ([0-9a-f]{40})\t(.*)$') { $priorBlobs.Add($Matches[2],$Matches[1]) }
+            }
+        }
+        if ($name -eq $review -or $priorReview) {
             $reviewExtras = @()
             $probes = @()
             $extraReviewFiles = @{
                 'review-wire-110-sol-cw-review' = @('review-equivalence.mjs','review-equivalence.py','implementation/wire/tests/review_extra.rs')
+                'review-intake-125-sol-int-review2' = @('implementation/intake/tests/independent_review.rs')
+                'review-inventory-131-sol-inv-review3' = @('identity-results.json','probe-results.json')
                 'review-checker-core-108-sol-cc-review' = @('review-harness/Cargo.lock','review-harness/Cargo.toml','review-harness/src/lib.rs','review-identity.mjs','review-vectors.mjs')
             }
             if ($extraReviewFiles.ContainsKey($name)) {
@@ -156,6 +188,15 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 foreach ($file in (Get-ChildItem -File -Force -LiteralPath $partPath -Recurse)) {
                     $rel = [IO.Path]::GetRelativePath($path,$file.FullName)
                     if ($rel.Replace('\','/') -cin $probes) { continue }
+                    if ($priorReview) {
+                        $relative = $rel.Replace('\','/')
+                        if (-not $priorBlobs.ContainsKey($relative)) { throw "Unknown superseded source $relative" }
+                        $blob = git hash-object --no-filters -- $file.FullName
+                        if ($LASTEXITCODE -ne 0 -or $blob -cne $priorBlobs[$relative]) {
+                            throw "Unretained superseded source $relative"
+                        }
+                        continue
+                    }
                     $source = Join-Path $root $rel
                     if (-not (Test-Path -LiteralPath $source -PathType Leaf) -or
                         (Get-FileHash -LiteralPath $source).Hash -ne (Get-FileHash -LiteralPath $file.FullName).Hash) {
@@ -211,6 +252,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             }
         }
         $nested = @()
+        if ($id -ceq 'release') { $nested += 'inventory-target' }
         if ($id -cin @('adversary','release') -and $name -cne 'adversary-checker') {
             $nested += 'adversary-target'
         }
