@@ -126,3 +126,32 @@ fn pure_groups_stop_before_the_first_fallible_action() {
     assert_eq!(program::<false>(5, 0, 0).0, Err(Fault::Limit));
     assert_eq!(program::<false>(6, 0, 0).0, Err(Fault::Integer));
 }
+
+#[test]
+fn variable_unsigned_remainders_match_division_and_keep_zero_faults() {
+    for bit in 0..64 {
+        let power = 1u64 << bit;
+        for divisor in [power - 1, power, power + 1, u64::MAX] {
+            for key in [0, 1, power, power ^ 0xabc0_0000_0000_d357, u64::MAX] {
+                let mixed = (key ^ (key >> 32)).wrapping_mul(11400714819323198485);
+                let folded = mixed ^ (mixed >> 32);
+                for limit in 0..=8 {
+                    let mut fast = Machine::<false>::new(&mut [], limit).unwrap();
+                    let mut slow = Machine::<true>::new(&mut [], limit).unwrap();
+                    let a = hash_map::v_bucket(&mut fast, key, divisor);
+                    let b = hash_map::v_bucket(&mut slow, key, divisor);
+                    assert_eq!((a, fast.ticks()), (b, slow.ticks()));
+                    if limit >= 7 {
+                        assert_eq!(
+                            a,
+                            folded
+                                .checked_rem(divisor)
+                                .map(|x| (x,))
+                                .ok_or(Fault::Integer)
+                        );
+                    }
+                }
+            }
+        }
+    }
+}

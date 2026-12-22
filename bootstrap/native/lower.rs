@@ -64,6 +64,18 @@ fn expression(s: &Step) -> String {
     let y = || &a[1];
     let scalar = match &s.op {
         Op::Simple(op) => match op.as_str() {
+            // Unsigned powers of two divide the word modulus. Keep the
+            // checked path for zero, other divisors, signed words and traces.
+            "rem"
+                if matches!(s.args[1], Value::Local(_))
+                    && matches!(&s.out[0].1, Type::Int(t) if !t.signed && t.width == 64) =>
+            {
+                format!(
+                    "if !TRACE && {b}.is_power_of_two() {{ {a} & ({b} - 1) }} else {{ {a}.checked_rem({b}).ok_or(Fault::Integer)? }}",
+                    a = x(),
+                    b = y()
+                )
+            }
             "add" | "sub" | "mul" | "rem" | "div" => {
                 format!("{}.checked_{op}({}).ok_or(Fault::Integer)?", x(), y())
             }
@@ -234,7 +246,8 @@ fn function(out: &mut String, m: &Module, f: &Function) {
     // only the straight-line access chain can make the enclosing operation
     // too large for LLVM to inline at the call site. Count terminators too.
     // The guest's tick, fault, branch and access sites remain in order.
-    if f.blocks.len() <= 5 && f.blocks.iter().map(|b| 1 + b.steps.len()).sum::<usize>() <= 9 {
+    let operations = f.blocks.iter().map(|b| 1 + b.steps.len()).sum::<usize>();
+    if (f.blocks.len() == 1 && operations <= 32) || (f.blocks.len() <= 5 && operations <= 9) {
         out.push_str("#[inline(always)]\n");
     }
     write!(
@@ -267,7 +280,15 @@ fn function(out: &mut String, m: &Module, f: &Function) {
         )
         .unwrap();
         writeln!(out, "scalar_{}(ctx,{args}) }}", name(&f.name)).unwrap();
-        write!(out,"#[cold] #[inline(never)] fn scalar_{}<const TRACE:bool>(ctx:&mut Machine<'_, '_, TRACE>",name(&f.name)).unwrap();
+        // Keep the address of the complete machine local to the caller.
+        // An opaque fallback forces even successful scalar loops to reload
+        // invariant grants and spill their state at every potential call.
+        write!(
+            out,
+            "#[inline(always)] fn scalar_{}<const TRACE:bool>(ctx:&mut Machine<'_, '_, TRACE>",
+            name(&f.name)
+        )
+        .unwrap();
         for (n, t) in params {
             write!(out, ",{}:{}", name(n), ty(t)).unwrap()
         }
