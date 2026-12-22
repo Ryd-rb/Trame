@@ -68,6 +68,22 @@ fn main() {
         Ok(bytes)
     })
     .unwrap_or_else(|e| panic!("Trame application: {e}"));
+    // A project may supply additional checked workload obligations. Its
+    // human-readable instructions are data. Never run commands from them.
+    let recipe = root.join("README.trame");
+    let project = match fs::symlink_metadata(&recipe) {
+        Ok(_) => Some(read(&root, "README").expect("Trame build program")),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => None,
+        Err(e) => panic!("Trame build program: {e}"),
+    };
+    let runs = link::project::read(project.as_deref(), &files)
+        .unwrap_or_else(|e| panic!("Trame build program: {e}"));
+    if let Some(bytes) = project {
+        files.insert("README".into(), bytes);
+    }
+    app.plan.push_str(&format!(
+        "pub const TRIALS:&[(i32,i32,u32,i64)]=&{runs:?};\n"
+    ));
     let (kernel, mut native) =
         trame_kernel::compile(&app.source).unwrap_or_else(|e| panic!("Trame kernel: {e}"));
     if env::var_os("CARGO_FEATURE_REFERENCE").is_some() {

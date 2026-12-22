@@ -9,6 +9,8 @@ use trame_compact::Value;
 use trame_gpu::{Module, Resource, Stage};
 #[path = "link/graph.rs"]
 mod graph;
+#[path = "link/project.rs"]
+pub mod project;
 
 type Result<T> = std::result::Result<T, String>;
 pub struct Application {

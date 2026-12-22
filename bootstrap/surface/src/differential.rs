@@ -12,7 +12,7 @@ type Entry<T> = fn(&mut Memory, &mut u64) -> Result<T, Fault>;
 // uninstrumented executable. Direct cargo tests have no such candidate.
 struct Candidate(Option<Child>);
 impl Candidate {
-    fn open() -> Self {
+    fn open(request: &str) -> Self {
         if std::env::var_os("TRAME_VERIFY_CANDIDATE").is_none() {
             return Self(None);
         }
@@ -21,7 +21,7 @@ impl Candidate {
         let path = profile.join(format!("trame-player{}", std::env::consts::EXE_SUFFIX));
         let binary = std::fs::read(&path).unwrap();
         let child = Command::new(path)
-            .arg("--witness")
+            .arg(request)
             .env_remove("TRAME_VERIFY_CANDIDATE")
             .stdin(Stdio::null())
             .stdout(Stdio::piped())
@@ -42,7 +42,12 @@ impl Candidate {
             compare_stream(pipe, phase, state, result, left).unwrap();
         }
     }
-    fn finish(mut self) {
+    fn sample(&mut self, result: i32, left: u64) {
+        if let Some(child) = self.0.as_mut() {
+            compare_sample(child.stdout.as_mut().unwrap(), "trial step", result, left).unwrap();
+        }
+    }
+    fn finish(mut self, message: &str) {
         if let Some(mut child) = self.0.take() {
             let mut pipe = child.stdout.take().unwrap();
             assert_eq!(
@@ -51,7 +56,7 @@ impl Candidate {
                 "unexpected extra observations"
             );
             assert!(child.wait().unwrap().success());
-            println!("Candidate executable matched all twelve gameplay observations");
+            println!("{message}");
         }
     }
 }
@@ -85,6 +90,15 @@ fn compare_stream(
     result: i32,
     left: u64,
 ) -> std::io::Result<()> {
+    compare_sample(pipe, phase, result, left)?;
+    compare_arrays(pipe, phase, state)
+}
+fn compare_sample(
+    pipe: &mut impl Read,
+    phase: &str,
+    result: i32,
+    left: u64,
+) -> std::io::Result<()> {
     let mut value = [0; 4];
     let mut clock = [0; 8];
     pipe.read_exact(&mut value)?;
@@ -94,6 +108,9 @@ fn compare_stream(
             "{phase}: executable result or clock differs"
         )));
     }
+    Ok(())
+}
+fn compare_arrays(pipe: &mut impl Read, phase: &str, state: &Memory) -> std::io::Result<()> {
     let mut scratch = [0; 16384];
     for &slot in STATE {
         for (i, piece) in state[slot].as_flattened().chunks(scratch.len()).enumerate() {
@@ -177,7 +194,7 @@ fn original_source_against_installed_code() {
     };
     let mut a = allocate(6221105, 0);
     let mut b = a.clone();
-    let mut child = Candidate::open();
+    let mut child = Candidate::open("--witness");
     let mut left = START_FUEL;
     start(&mut a, &mut left).unwrap();
     child.compare("init", &a, 0, left);
@@ -251,7 +268,7 @@ fn original_source_against_installed_code() {
         );
         check(&a, &b, "loop");
     }
-    child.finish();
+    child.finish("Candidate executable matched all twelve gameplay observations");
     let observed: u32 = log.outcomes.iter().map(|m| m.count_ones()).sum();
     println!(
         "CPU source replay {} work units, {observed}/{} syntactic decision outcomes observed including finite predicates",
@@ -285,6 +302,15 @@ fn compare<T: std::fmt::Debug + Eq>(
     b: &mut Memory,
     fuel: u64,
 ) -> Result<T, Fault> {
+    measured(fast, standard, a, b, fuel).0
+}
+fn measured<T: std::fmt::Debug + Eq>(
+    fast: Entry<T>,
+    standard: Entry<T>,
+    a: &mut Memory,
+    b: &mut Memory,
+    fuel: u64,
+) -> (Result<T, Fault>, u64) {
     let (mut f, mut g) = (fuel, fuel);
     let result = fast(a, &mut f);
     let other = standard(b, &mut g);
@@ -296,7 +322,100 @@ fn compare<T: std::fmt::Debug + Eq>(
             panic!("state mismatch at array {slot}, word {i:?}, fuel {fuel}");
         }
     }
-    result
+    (result, f)
+}
+#[test]
+fn project_runs_against_installed_code() {
+    // Decode the original obligations again, without using the project
+    // linker. A dropped row or altered constant must not pass silently.
+    let files = std::collections::BTreeMap::from(include!(concat!(env!("OUT_DIR"), "/units.rs")));
+    if let Some(raw) = files.get("README") {
+        let body = raw.strip_prefix(b"!b1 ").unwrap();
+        let recipe = trame_compact::parse(&[b"!1 ", body].concat()).unwrap();
+        let rows = recipe["verify"].as_array().unwrap();
+        assert!(!rows.is_empty());
+        assert_eq!(rows.len(), TRIALS.len());
+        let signed = |v: &trame_compact::Value| -> i128 {
+            match v.as_u64() {
+                Some(n) => i128::from(n),
+                None => {
+                    let op = v.as_array().unwrap();
+                    assert_eq!(op.len(), 2);
+                    assert_eq!(op[0].as_str(), Some("neg"));
+                    -i128::from(op[1].as_u64().unwrap())
+                }
+            }
+        };
+        for (row, &(seed, mode, count, sum)) in rows.iter().zip(TRIALS) {
+            let actual = row
+                .as_array()
+                .unwrap()
+                .iter()
+                .map(signed)
+                .collect::<Vec<_>>();
+            assert_eq!(
+                actual,
+                [
+                    i128::from(seed),
+                    i128::from(mode),
+                    i128::from(count),
+                    i128::from(sum)
+                ]
+            );
+        }
+    } else {
+        assert!(TRIALS.is_empty());
+        assert!(
+            !std::path::Path::new(
+                &std::env::var_os("TRAME_APP").unwrap_or_else(|| "sample".into())
+            )
+            .join("README.trame")
+            .exists()
+        );
+    }
+    let mut child = Candidate::open("--witness-runs");
+    let mut steps = 0;
+    let mut snapshots = 0;
+    for &(seed, mode, count, expected) in TRIALS {
+        let mut a = allocate(seed, mode);
+        let mut b = a.clone();
+        let (result, left) = measured(start, reference_start, &mut a, &mut b, START_FUEL);
+        result.unwrap();
+        child.compare("trial init", &a, 0, left);
+        snapshots += 1;
+        let mut sum = 0i64;
+        for step in 1..=count {
+            for m in [&mut a, &mut b] {
+                put(&mut m[EVENTS], 14, &[step as i32 - 1]);
+            }
+            let (result, left) = measured(bench, reference_bench, &mut a, &mut b, FRAME_FUEL);
+            let value = result.unwrap();
+            sum += i64::from(value);
+            if step % 120 == 0 || step == count {
+                child.compare("trial step", &a, value, left);
+                snapshots += 1;
+            } else {
+                child.sample(value, left);
+            }
+            steps += 1;
+        }
+        assert_eq!(sum, expected, "seed={seed}, case={mode}, steps={count}");
+        for dt in [0, 1000, 8333, 16667, 50000] {
+            for m in [&mut a, &mut b] {
+                put(&mut m[EVENTS], 2, &[dt]);
+            }
+            let (result, left) = measured(frame, reference_frame, &mut a, &mut b, FRAME_FUEL);
+            let code = match result.unwrap() {
+                Action::Present => 1,
+                Action::Idle => 2,
+                Action::Quit => 3,
+            };
+            child.compare("trial frame", &a, code, left);
+            snapshots += 1;
+        }
+        println!("Project seed={seed} case={mode} steps={count} sum={sum}");
+    }
+    child.finish(&format!("Candidate executable checked project workloads={} steps={steps} gameplay checkpoints={snapshots}",TRIALS.len()));
 }
 #[test]
 fn initial_loans_stops_and_resume_workloads() {

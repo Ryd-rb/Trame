@@ -126,7 +126,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         if ($id -cin @('surface-kernel','surface-finite','surface-gpu','surface-player')) {
             $requiredEvidence += @('Cargo.lock','Cargo.toml')
             foreach ($proof in @('bootstrap/surface/sample/main.trame','bootstrap/surface/sample/dial.trame',
-                'bootstrap/surface/sample/clock.trame',
+                'bootstrap/surface/sample/clock.trame','bootstrap/surface/sample/README.trame',
                 'bootstrap/gpu/Cargo.lock','bootstrap/kernel/Cargo.lock','bootstrap/finite/Cargo.lock',
                 'bootstrap/surface/Cargo.lock','tools/tramec-surface.mjs','tools/verify.mjs')) {
                 git cat-file -e "${origin}:$proof"

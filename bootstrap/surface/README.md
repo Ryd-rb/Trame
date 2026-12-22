@@ -15,6 +15,14 @@ Create the output directory first if needed. The compiler builds offline with na
 
 With Cargo directly, set `TRAME_APP` to an absolute directory containing `main.trame`. Omit the variable for the sample. The build script requests named sibling Trame modules and checks the linked application. Use the Node wrapper to invalidate stale timestamps by source content, run the embedded semantic checks, and compare the checked application's digest before and after the exclusive copy.
 
+## Project builds
+
+A sibling [README.trame](sample/README.trame) can supply a `!b1` build program. The linker requires the application name, `windows-x64-vulkan13` target, `main` entry and exact set of linked module names without extensions. The `requires`, `build`, `play` and `notes` fields are lists of 1–64 nonempty lines up to 1,024 UTF-8 bytes each. The compiler treats the guide as data and never executes its text.
+
+Each row of `verify` is `[seed case steps sum]`. Seed and case are signed 32-bit words. Write a negative integer as `[neg magnitude]`. Use 1–16 distinct workloads, 1–4,096 steps each and at most 8,192 steps combined. The sum of the signed benchmark results must equal the declared total. A new source directory without a build program still gets the fixed source, predicate, shader and executable checks.
+
+The wrapper runs the actual candidate in `--witness-runs` mode. A separate reference test decodes the original rows, compares the ordinary and dense UM-S machines after every step, then checks the executable result and remaining fuel for each call. Every declared gameplay word must agree at initialization, every 120 steps, the last step and after each of five continuation frames. This schedule checks long workloads while keeping the pipe bounded. It makes no claim about paths outside those observations. Direct Cargo builds do not run this comparison.
+
 ## Source and device contract
 
 * Use the compact record grammar with the fields in [the sample](sample/main.trame). `kernels` names ordered [structured Trame](../kernel/) modules. Declarations may use earlier functions. Module names, constants, label IDs and signatures are checked at link time. `graphics` names one [Trame GPU](../gpu/) module. Every resource name and declared word count must match the corresponding binding.
