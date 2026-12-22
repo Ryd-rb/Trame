@@ -26,6 +26,7 @@ for(const id of accepted){
   const ev=JSON.parse(readFileSync(brief.owns+'evidence.json'));
   for(const [shared] of checkShared(ev)) crates.add(shared);
   if(existsSync(brief.owns+'Cargo.toml')) crates.add(id);
+  if(id==='wire') crates.add('wire-text');
   if(id==='alignment') crates.add('alignment-pair');
   if(id==='adversary') crates.add('adversary-checker');
 }
@@ -64,7 +65,7 @@ if(flags.includes('--rust')||flags.includes('--all')){
   }
   for(const id of crates){
     console.log('Testing',id);
-    const component=({'alignment-pair':'alignment/checker','adversary-checker':'adversary/checker'})[id]??id;
+    const component=({'wire-text':'wire/text','alignment-pair':'alignment/checker','adversary-checker':'adversary/checker'})[id]??id;
     const manifest=['--manifest-path','implementation/'+component+'/Cargo.toml'];
     const args=[...manifest,'--locked','--offline','--target-dir','.trame-build/'+id,'--quiet'];
     run('cargo',['fmt',...manifest,'--','--check']);

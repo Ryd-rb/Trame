@@ -39,6 +39,9 @@ $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
 $standalone = @{
+    'data' = @('implementation/data', 'evidence.json')
+    'transfers-01' = @('progress/provisional/tasks/transfers-01', 'checkpoint-0001.json')
+    'events-01' = @('progress/provisional/web-events/events-01', 'checkpoint-0001.json')
     'select-01' = @('progress/provisional/rv64i/select-01', 'checkpoint-0001.json')
     'sequent-01' = @('progress/provisional/symbolic/sequent-01', 'checkpoint-0001.json')
     'ownership-01' = @('progress/provisional/regions/ownership-01', 'checkpoint-0001.json')
@@ -100,6 +103,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         $review = "review-$id-$($record.submission)-$($record.reviewer)"
         if ($review -cnotmatch '^[a-z0-9-]+$') { throw 'Unexpected reviewer name' }
         $allow = @($id,$review)
+        if ($id -ceq 'wire') { $allow += 'wire-text' }
         if ($id -ceq 'alignment') { $allow += 'alignment-pair' }
         if ($id -ceq 'adversary') { $allow += 'adversary-checker' }
     }

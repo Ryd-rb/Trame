@@ -1,0 +1,5 @@
+# Trame data types
+
+This small library converts trusted Rust models to and from an in-memory tree of text, unsigned integers, Booleans, nulls, ordered sequences and named fields. It contains no transport decoder or writer, no evaluator, and no authority logic. It is an alternative to retaining a runtime dependency on a legacy text library. Fields have exact string keys. Named records require a map. Duplicate fields, negative and floating-point values, invalid enum payloads, and silently discarded sequence entries fail.
+
+Use fallible to_value and from_value for boundary operations. The value! macro builds code-defined literals and expects valid types and distinct keys. Never construct unbounded or untrusted shapes with it. Ordinary record parsing, resource limits, closed-schema validation, preservation of submitted bytes, mandatory nullable members, artifact binding and rejection of substitutions are responsibilities of the relevant protocol reader. No authorization follows from a structural match.

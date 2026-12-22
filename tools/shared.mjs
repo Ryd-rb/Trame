@@ -6,7 +6,7 @@ import {lstatSync, readFileSync, readdirSync} from 'node:fs';
 import {join, relative} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
-const allowed = new Set(['jobs','process']);
+const allowed = new Set(['jobs','process','data']);
 const root = fileURLToPath(new URL('../', import.meta.url));
 const hash = data => createHash('sha256').update(data).digest('hex');
 
@@ -37,6 +37,12 @@ export function sharedDigest(id) {
 }
 
 export function checkShared(evidence) {
+  if(evidence.successor){
+    const note='progress/0001-compact.md';
+    assert.equal(evidence.successor.spec,note);
+    assert.equal(evidence.successor.sha256,hash(readFileSync(join(root,note))),
+      'Reviewed successor specification changed. Reopen dependent task.');
+  }
   const shared = evidence.shared ?? {};
   assert(shared && typeof shared === 'object' && !Array.isArray(shared));
   for (const [id,digest] of Object.entries(shared)) {
