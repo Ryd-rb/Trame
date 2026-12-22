@@ -288,6 +288,16 @@ pub fn cli(args: &[std::ffi::OsString]) -> Result<(&'static str, String)> {
             built.install(Path::new(out))?;
             Ok(("sys.compiled", hash(&built.image.manifest()?)))
         }
+        [cmd, src, dir, out] if cmd == "map" => {
+            let compiled = compile(Path::new(src))?.verify(Path::new(dir))?;
+            let map = compiled.image.layout()?;
+            install(
+                Path::new(out),
+                &[Path::new(src), Path::new(dir)],
+                &[("", &map)],
+            )?;
+            Ok(("sys.mapped", hash(&map)))
+        }
         [cmd, src, dir, job, result] if cmd == "run" => {
             let report = run(
                 Path::new(src),
@@ -299,7 +309,7 @@ pub fn cli(args: &[std::ffi::OsString]) -> Result<(&'static str, String)> {
         }
         _ => Err(reject(
             "usage",
-            "rivo-sys compile S IMAGE | run S IMAGE JOB RESULT",
+            "rivo-sys compile S IMAGE | map S IMAGE MAP | run S IMAGE JOB RESULT",
         )),
     }
 }

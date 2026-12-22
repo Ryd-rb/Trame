@@ -122,3 +122,37 @@ wrong but otherwise valid compiler package. This fixed point covers the
 fragment evaluator. Full source parsing, scheduling, relocation, argument
 serialization, storage and monitoring still depend on Rust. It gives no
 whole-compiler chain or checker authority.
+
+## Site and instruction index
+
+`rivo-sys map S IMAGE NEW` emits `rivo.sys-map/1` for exactly the same bytes
+as `run`. It includes the two digests, type numbers, entry triples, register
+bank offsets, all instruction boundaries and an exclusive end. In the
+transition list, index zero is the wrapper and the last index is the fuel
+stop. Each regular row has the additional guard edge to fuel. Edges name
+site indices. A call names the callee and its own distinct continuation.
+Branch operands retain both destinations, including equal targets. The
+map is optional development evidence and cannot replace translation checks.
+
+## Independent-audit runner interface
+
+A separately pinned `rivo-observe run IMAGE JOB OUT` port is available to
+a trusted auditor. It accepts absolute arguments in a new private working
+directory with a read-only request, compiler files, job and empty dependency
+record, and an empty host directory. The first job allocation must contain
+the complete read-only frozen source frame and the second must start empty
+with full write grants. The frame uses a little-endian u64 length before
+the manifest and before each module in manifest order. No trailing data.
+The runner reads the frame for the declared signature and source site
+identities. It decodes the actual code and never calls the compiler to
+obtain its result. Only the absent `actual.trc` may be installed.
+Successful replies return `run.observed` with the request challenge.
+Failure after reading a valid challenge binds the refusal to the same run.
+
+The parent must pin the implementation, freeze all input paths and control
+the process environment. Read-only file attributes and a fresh challenge
+do not establish that protection. The independent systems checker must
+still compare every invocation with source execution. The public process
+test covers a real load/store, role and path checks, tampered bindings,
+a rehashed code change, altered site, source framing, grants, fuel, unwanted
+host services, output collision and unknown files.

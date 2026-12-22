@@ -251,6 +251,28 @@ fn cli_checks_freshness_pins_and_every_member() {
     let ok = c.cli(&["compile", "S", "T"], 0);
     assert_eq!(ok["detail"], digest(&fs::read(&manifest).unwrap()));
     let compiled = compile(&c.source()).unwrap();
+    c.cli(&["map", "S", "T", "layout"], 0);
+    let map = fs::read(c.0.join("layout")).unwrap();
+    assert_eq!(map, compiled.image().layout().unwrap());
+    let index = compact::parse(&map).unwrap();
+    let pcs = index["instructions"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|n| n.as_u64().unwrap() as usize)
+        .collect::<Vec<_>>();
+    assert_eq!(&pcs[..3], &[0, 7, 12]);
+    assert_eq!(pcs.last(), Some(&compiled.image().bytes().len()));
+    assert!(pcs.windows(2).all(|p| p[0] < p[1]));
+    assert_eq!(index["entries"].as_array().unwrap().len(), 12);
+    assert_eq!(
+        index["transitions"].as_array().unwrap().len(),
+        compiled.image().sites().len()
+    );
+    for site in compiled.image().sites() {
+        assert!(pcs.binary_search(&site.start).is_ok())
+    }
+    fs::remove_file(c.0.join("layout")).unwrap();
     let frame = compiled.frame();
     let mut pos = 0;
     for raw in [MANIFEST, SCANNER, COMPILER] {

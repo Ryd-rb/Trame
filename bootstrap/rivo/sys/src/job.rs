@@ -91,7 +91,7 @@ pub(crate) fn hex(data: &[u8]) -> String {
     }
     out
 }
-fn decode(s: &str) -> Result<Vec<u8>> {
+pub(crate) fn decode(s: &str) -> Result<Vec<u8>> {
     let digit = |b| match b {
         b'0'..=b'9' => Ok(b - b'0'),
         b'a'..=b'f' => Ok(b - b'a' + 10),
