@@ -72,6 +72,14 @@ impl Request<'_> {
         )?;
         b.frozen.ensure_open()?;
         b.agreement.ensure_current()?;
+        // Even a cancelled vault retains its original transcript. Reading
+        // those bytes for audit must never re-open the proposal channel.
+        // The builder sees the same terminal state for every scoring result.
+        match b.run.binding("job.scoring") {
+            Ok(_) => return Err(Error::Unresolved("generation permanently closed")),
+            Err(trame_platform::Error::Missing) => (),
+            Err(e) => return Err(e.into()),
+        }
         crate::audit::paid_pair(b.run, b.engines.jobs)?;
         let fixed = self.source.map(|s| s.data);
         let pinned = fixed

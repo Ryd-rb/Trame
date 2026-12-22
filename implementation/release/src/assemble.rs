@@ -47,7 +47,7 @@ impl Proposal {
     }
 }
 
-pub fn issue(b: Build<'_>) -> Result<Proposal> {
+pub(super) fn issue(b: Build<'_>) -> Result<Proposal> {
     let Build {
         run,
         agreement,
@@ -241,32 +241,119 @@ pub fn issue(b: Build<'_>) -> Result<Proposal> {
     Ok(Proposal { map, admission })
 }
 
-/// Consume the private proposal with the original disposition. The optional
-/// redacted score must also be authorized by the externally installed scorer.
-pub fn seal(
-    mut p: Proposal,
-    trial: Option<&[u8]>,
-    destination: &str,
-    epoch: u32,
-    e: &Engines<'_>,
-) -> Result<Checked> {
-    match (p.admission.mode, trial) {
-        (Mode::Ordinary, None) => (),
-        (Mode::Trial, Some(raw)) => {
-            let t: trame_approval::Trial = closed(raw)?;
-            require(
-                t.run == p.admission.run
-                    && t.request == p.admission.request
-                    && t.verdict == p.admission.verdict
-                    && t.subject == p.admission.subject,
-                "trial subject",
-            )?;
-            p.admission.trial = Some(add(&mut p.map, "trial", raw)?);
+/// Dispatch exactly one protected evaluation. The evaluator's private oracle,
+/// controls, keys and detailed audit never enter the run or a diagnostic.
+/// The durable reservation comes before the call. A lost result cannot be
+/// retried, and a lost acknowledgement is recovered by sealing the same result.
+pub fn score(
+    run: &Run,
+    p: &Proposal,
+    evaluator: impl FnOnce(&trame_platform::Snapshot) -> Result<trame_approval::Trial>,
+) -> Result<()> {
+    use trame_platform::Role;
+    require(
+        p.mode() == Mode::Trial && run.mode() == trame_platform::Mode::Trial && run.id() == p.run(),
+        "private trial required",
+    )?;
+    let inputs = [
+        "request",
+        "verdict",
+        "binary",
+        "replay",
+        "policy",
+        "objective",
+        "source-stream",
+        "preopt-stream",
+        "postopt-stream",
+        "target-stream",
+        "binary-stream",
+    ];
+    let pins = inputs
+        .into_iter()
+        .map(|slot| crate::publication::pin(run, slot, &p.map[slot]))
+        .collect::<Result<Vec<_>>>()?;
+    let grant = run.workspace(Role::Scorer, &pins, &["trial"])?;
+    let view = grant.snapshot()?;
+    let slot = "job.scoring";
+    run.workspace(Role::Coordinator, &[], &[slot])?
+        .put_once(slot, &compact::to_vec(p.request())?)?;
+    let result = evaluator(&view).and_then(|report| {
+        report.check_subject(p.run(), p.request(), p.verdict(), p.subject())?;
+        let raw = compact::to_vec(&report)?;
+        grant.put_once("trial", &raw)?;
+        Ok(())
+    });
+    if result.is_err() {
+        run.cancel()?;
+        return Err(Error::Unresolved("private trial quarantined"));
+    }
+    Ok(())
+}
+
+pub(super) fn trial_record(run: &Run, request: &Artifact) -> Result<Vec<u8>> {
+    use trame_platform::Role;
+    let reservation = run.binding("job.scoring")?;
+    require(
+        run.producer(&reservation)? == Role::Coordinator
+            && run.read_verified(&reservation)? == compact::to_vec(request)?,
+        "scoring reservation",
+    )?;
+    let r = match run.binding("trial") {
+        Ok(r) => r,
+        Err(trame_platform::Error::Missing) => {
+            return Err(Error::Unresolved("private score missing"));
         }
-        (Mode::Trial, None) => return Err(Error::Unresolved("private scoring required")),
-        _ => return Err(Error::Invalid("unexpected trial evidence")),
+        Err(e) => return Err(e.into()),
+    };
+    require(run.producer(&r)? == Role::Scorer, "wrong scoring authority")?;
+    Ok(run.read_verified(&r)?)
+}
+
+/// Only the protected publication service may recover an acknowledgement.
+/// Reissue the exact proof from the saved selection without any new worker
+/// launch or second call to the evaluator.
+pub fn resume_trial(b: Build<'_>) -> Result<Checked> {
+    let run = b.run;
+    let engines = b.engines;
+    require(run.mode() == trame_platform::Mode::Trial, "not a trial")?;
+    let request = Artifact::from_bytes("request", &read(run, "request")?)?;
+    let raw = trial_record(run, &request)?;
+    let t: trame_approval::Trial = closed(&raw)?;
+    let binary = Artifact::from_bytes("binary", &read(run, "binary")?)?;
+    let verdict = Artifact::from_bytes("verdict", &read(run, "verdict")?)?;
+    t.check_subject(run.id(), &request, &verdict, &binary)?;
+    seal(issue(b)?, run, engines)
+}
+
+/// A trial consumes the stored redacted score only. An ordinary release has no
+/// scoring channel. Portable approvals are checked under the installed roots.
+pub fn seal(p: Proposal, run: &Run, e: &Engines<'_>) -> Result<Checked> {
+    let mut p = p;
+    require(
+        run.id() == p.run()
+            && matches!(
+                (p.mode(), run.mode()),
+                (Mode::Ordinary, trame_platform::Mode::Ordinary)
+                    | (Mode::Trial, trame_platform::Mode::Trial)
+            ),
+        "changed admission disposition",
+    )?;
+    if p.mode() == Mode::Trial {
+        let raw = trial_record(run, p.request())?;
+        let t: trame_approval::Trial = closed(&raw)?;
+        t.check_subject(p.run(), p.request(), p.verdict(), p.subject())?;
+        p.admission.trial = Some(add(&mut p.map, "trial", &raw)?);
+    } else {
+        require(
+            matches!(run.binding("trial"), Err(trame_platform::Error::Missing))
+                && matches!(
+                    run.binding("job.scoring"),
+                    Err(trame_platform::Error::Missing)
+                ),
+            "unexpected trial evidence",
+        )?;
     }
     record(&mut p.map, "admission", &p.admission)?;
     let c = Closure::assemble(p.map, &schema::Um16)?;
-    recompute(&c, destination, epoch, e)
+    recompute(&c, run.destination(), run.epoch(), e)
 }

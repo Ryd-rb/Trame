@@ -229,12 +229,24 @@ pub struct Trial {
 }
 impl Trial {
     fn check(&self, s: &Subject) -> Result<()> {
+        self.check_subject(&s.head.run, &s.request, &s.verdict, &s.subject)
+    }
+
+    /// Validate the redacted disposition before retaining it. Only a separate
+    /// current authority check can issue a permit for this exact trial.
+    pub fn check_subject(
+        &self,
+        run: &str,
+        request: &Artifact,
+        verdict: &Artifact,
+        subject: &Artifact,
+    ) -> Result<()> {
         require(
             self.format == "trame.trial/1"
-                && self.run == s.head.run
-                && self.request == s.request
-                && self.verdict == s.verdict
-                && self.subject == s.subject
+                && self.run == run
+                && &self.request == request
+                && &self.verdict == verdict
+                && &self.subject == subject
                 && self.isolated
                 && self.agreed
                 && self.inputs == 65536,

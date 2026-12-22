@@ -146,14 +146,121 @@ fn readings(f: &Fixture, jobs: &Policy) {
         );
     }
 }
+// The only trial controls in this file are fabricated inside the test vault.
+// The scorer fixture has no access to any evaluator-owned answer data.
+fn as_trial(f: &mut Fixture) {
+    use ring::signature::{Ed25519KeyPair, KeyPair};
+    use trame_intake::{Authority, Change, document};
+    let human = Ed25519KeyPair::from_seed_unchecked(&[12; 32]).unwrap();
+    let service = Authority::new(
+        "synthetic-human",
+        human.public_key().as_ref().try_into().unwrap(),
+        f.broker.resume("registry").unwrap(),
+    )
+    .unwrap();
+    let run = f
+        .broker
+        .reserve("trial-run", "trial-output", trame_platform::Mode::Trial, 1)
+        .unwrap();
+    let offered = service
+        .propose(
+            &run,
+            &document("synthetic-control", None, TEXT).unwrap(),
+            Change::Root,
+        )
+        .unwrap();
+    let signature = human.sign(&offered.message().unwrap());
+    f.frozen = service.accept(offered, signature.as_ref()).unwrap();
+    for (name, data) in [
+        ("policy", POLICY),
+        ("semantics", SEMANTICS),
+        ("constraints", b"!1 []"),
+        ("regressions", b"!1 []"),
+    ] {
+        put(&run, name, data);
+    }
+    f.run = run;
+}
+
+fn trial_control(f: &Fixture, p: &trame_release::Proposal, agree: bool) {
+    use trame_approval::{Control, Trial};
+    let result = trame_release::score(&f.run, p, |caps| {
+        for port in [
+            "source",
+            "author-reply",
+            "job.policy",
+            "trial",
+            "contract",
+            "alignment",
+        ] {
+            assert!(caps.get(port).is_err());
+        }
+        assert_eq!(caps.references().count(), 11);
+        assert_eq!(caps.get("binary").unwrap(), p.private_binary());
+        assert_eq!(caps.get("objective").unwrap(), f.frozen.raw());
+        p.request().verify(caps.get("request").unwrap()).unwrap();
+        p.verdict().verify(caps.get("verdict").unwrap()).unwrap();
+        for name in ["source", "preopt", "postopt", "target", "binary"] {
+            assert!(!caps.get(&format!("{name}-stream")).unwrap().is_empty());
+        }
+        let control = |status: &str| Control {
+            commitment: anchor("control", status.as_bytes()).sha256,
+            disposition: status.into(),
+            synthesized: false,
+            published: false,
+        };
+        Ok(Trial {
+            format: "trame.trial/1".into(),
+            run: p.run().into(),
+            request: p.request().clone(),
+            verdict: p.verdict().clone(),
+            subject: p.subject().clone(),
+            isolated: true,
+            inputs: 65536,
+            agreed: agree,
+            score_commitment: anchor("score", b"synthetic development only").sha256,
+            ambiguity: control("ask_human"),
+            contradiction: control("stop"),
+        })
+    });
+    assert_eq!(result.is_ok(), agree);
+    assert!(trame_release::score(&f.run, p, |_| panic!("scorer called twice")).is_err());
+    assert!(f.broker.installed(f.run.destination()).unwrap().is_none());
+    if !agree {
+        assert!(f.run.binding("trial").is_err());
+        assert!(
+            f.run
+                .workspace(trame_platform::Role::Coordinator, &[], &["job.new"])
+                .and_then(|w| w.put_once("job.new", b"!1 +"))
+                .is_err()
+        );
+    }
+}
+
+#[test]
+fn disagreed_trial_closes_without_repair() {
+    exercise(Some(false))
+}
+#[test]
+fn agreed_trial_still_needs_all_authorities() {
+    exercise(Some(true))
+}
+
 #[test]
 fn private_closure_requires_external_publication_authority() {
-    let f = Fixture::new(TEXT);
+    exercise(None)
+}
+
+fn exercise(trial: Option<bool>) {
+    let mut f = Fixture::new(TEXT);
+    if trial.is_some() {
+        as_trial(&mut f);
+    }
     let checker = tools::inventory();
     static ADV: std::sync::OnceLock<(PathBuf, String)> = std::sync::OnceLock::new();
     let adversary = tools::installed("adversary", "adversary/checker", "job.adversary", &ADV);
     let (tools, jobs) = install(&f);
-    {
+    if trial.is_none() {
         // A physically present, formally agreed transcript cannot replace
         // two supervised reservations, even in a development vault.
         let free = Fixture::new(TEXT);
@@ -198,7 +305,7 @@ fn private_closure_requires_external_publication_authority() {
         objective: "objective.trc".into(),
         source: None,
         selection: Selection::Um16,
-        out: "candidate".into(),
+        out: f.run.destination().into(),
     };
     let request = || Request {
         objective: Input {
@@ -206,7 +313,7 @@ fn private_closure_requires_external_publication_authority() {
             data: f.frozen.raw(),
         },
         source: None,
-        destination: std::path::Path::new("candidate"),
+        destination: std::path::Path::new(f.run.destination()),
         context: Build {
             run: &f.run,
             agreement: &agreement,
@@ -236,9 +343,29 @@ fn private_closure_requires_external_publication_authority() {
     let proof = challenge(&adversary, &agreement, &selected).unwrap();
     assert_eq!(p.private_binary(), selected.binary());
     assert_eq!(p.run(), f.run.id());
-    assert_eq!(p.mode(), trame_package::Mode::Ordinary);
-    let checked = seal(p, None, f.run.destination(), f.run.epoch(), &engines).unwrap();
+    if let Some(agree) = trial {
+        assert_eq!(p.mode(), trame_package::Mode::Trial);
+        trial_control(&f, &p, agree);
+        assert!(
+            request()
+                .propose(&invocation, &f.broker, &mut Synthetic, None)
+                .is_err()
+        );
+        if !agree {
+            assert!(seal(p, &f.run, &engines).is_err());
+            assert!(trame_release::resume_trial(request().context).is_err());
+            return;
+        }
+    } else {
+        assert_eq!(p.mode(), trame_package::Mode::Ordinary);
+        assert!(trame_release::score(&f.run, &p, |_| panic!("ordinary scorer call")).is_err());
+    }
+    let checked = seal(p, &f.run, &engines).unwrap();
     let closure = checked.closure();
+    if trial.is_some() {
+        let recovered = trame_release::resume_trial(request().context).unwrap();
+        assert_eq!(recovered.closure().raw(), closure.raw());
+    }
     assert_eq!(closure.get("challenger-reply").unwrap(), proof.raw());
     assert_eq!(closure.get("binary").unwrap(), selected.binary());
     assert_eq!(closure.get("model").unwrap(), trame_encode::MODEL_BYTES);
@@ -299,6 +426,17 @@ fn private_closure_requires_external_publication_authority() {
     let installed = f.broker.installed(f.run.destination()).unwrap().unwrap();
     let copy = inspect(&installed, &auth, &engines).unwrap();
     assert_eq!(copy.raw(), closure.raw());
+    if trial.is_some() {
+        assert_eq!(
+            copy.get("trial").unwrap(),
+            f.run
+                .read_verified(&f.run.binding("trial").unwrap())
+                .unwrap()
+        );
+        f.run.cancel().unwrap();
+        assert!(f.broker.installed(f.run.destination()).unwrap().is_none());
+        return;
+    }
     let dir = f.dir.path().join("export");
     copy.stage_private(&dir).unwrap();
     let offline =

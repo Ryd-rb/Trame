@@ -78,7 +78,7 @@ fn storage(role: &str) -> (&str, Role) {
         _ => (role, Role::Coordinator),
     }
 }
-fn pin(run: &Run, role: &str, data: &[u8]) -> Result<host::Artifact> {
+pub(super) fn pin(run: &Run, role: &str, data: &[u8]) -> Result<host::Artifact> {
     let (slot, owner) = storage(role);
     let r = match run.binding(slot) {
         Ok(r) => r,
@@ -111,6 +111,12 @@ pub fn prepare(run: &Run, c: &Checked, gate: &Gate<'_>) -> Result<Ticket> {
         "wrong publication reservation",
     )?;
     gate.authorize(c)?;
+    if h.mode == Mode::Trial {
+        require(
+            crate::assemble::trial_record(run, &c.subject.request)? == c.closure.get("trial")?,
+            "missing or changed private score",
+        )?;
+    }
     let mut list = vec![pin(run, "manifest", c.closure.raw())?];
     for a in c.closure.roles() {
         list.push(pin(run, &a.name, c.closure.get(&a.name)?)?);

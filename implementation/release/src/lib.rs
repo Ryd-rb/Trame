@@ -13,7 +13,8 @@ mod context;
 pub use context::ReviewRoots;
 mod probes;
 mod verify;
-pub use assemble::{Build, Proposal, issue, plan_bytes, seal};
+use assemble::issue;
+pub use assemble::{Build, Proposal, plan_bytes, resume_trial, score, seal};
 pub use verify::{Checked, Engines, recompute};
 
 #[derive(Debug, thiserror::Error)]
