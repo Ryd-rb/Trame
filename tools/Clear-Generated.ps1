@@ -174,6 +174,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             $reviewExtras = @()
             $probes = @()
             $extraReviewFiles = @{
+                'review-adversary-160-sol-ar160' = @('review-probes.rs','run-review-probes.ps1','verify-review-copy.mjs','review-checkpoint.txt')
                 'review-synthesis-156-sol-sr156' = @('review-probes.rs')
                 'review-alignment-152-sol-ca152' = @('review-probes.rs')
                 'review-alignment-148-sol-ca148' = @('review-probes.rs')
