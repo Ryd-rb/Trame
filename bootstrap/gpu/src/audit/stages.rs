@@ -32,7 +32,7 @@ pub(super) fn interfaces(
     bindings: &[Binding],
     entries: &[Entry],
 ) -> Result<()> {
-    if !(1..=16).contains(&entries.len()) {
+    if !(1..=32).contains(&entries.len()) {
         return Err("stage count".into());
     }
     let mut done = Map::<u32, Set<usize>>::new();
