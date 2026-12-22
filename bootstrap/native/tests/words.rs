@@ -569,3 +569,128 @@ fn failed_access_releases_pending_tick_and_keeps_the_prefix() {
         check::<false>(limit);
     }
 }
+
+// Read-only loop cost is determined by the first hit or the number of
+// candidates. Check small finite domains in addition to every fuel cutoff.
+#[test]
+fn first_match_and_frontier_costs() {
+    use trame_native_bootstrap::weighted_csr;
+
+    type Timed<T> = (Result<T, Fault>, u64);
+    fn find<const T: bool>(
+        data: &[u8],
+        cap: u64,
+        n: u64,
+        x: u64,
+        limit: u64,
+    ) -> Timed<(u16, u64, u64)> {
+        let mut r = [Region::input(data, 8).unwrap()];
+        let mut m = Machine::<T>::new(&mut r, limit).unwrap();
+        let p = m.base(0).unwrap();
+        let answer = vector::v_find(&mut m, p, cap, n, x);
+        (answer, m.ticks())
+    }
+    fn choose<const T: bool>(
+        dist: &[u8],
+        state: &[u8],
+        n: u64,
+        limit: u64,
+        alias: bool,
+    ) -> Timed<(bool, u64, u64)> {
+        let mut r = [
+            Region::input(dist, 8).unwrap(),
+            Region::input(state, 8).unwrap(),
+        ];
+        let mut m = Machine::<T>::new(&mut r, limit).unwrap();
+        let d = m.base(0).unwrap();
+        let s = m.base(if alias { 0 } else { 1 }).unwrap();
+        let answer = weighted_csr::v_choose(&mut m, d, s, n);
+        (answer, m.ticks())
+    }
+    let costs = [u64::MAX, 0, 1, 1, 0, 0, u64::MAX, 7];
+    let d = costs.map(u64::to_le_bytes);
+    for mask in 0u16..=255 {
+        let state = std::array::from_fn::<_, 8, _>(|i| u64::from((mask >> i) & 1));
+        let bytes = state.map(u64::to_le_bytes);
+        for n in 0..=8 {
+            let first = state[..n].iter().position(|&x| x == 1);
+            let stop = first.unwrap_or(n) as u64;
+            let position = find::<false>(bytes.as_flattened(), 8, n as u64, 1, u64::MAX);
+            assert_eq!(
+                position,
+                (
+                    Ok((u16::from(first.is_none()), n as u64, stop)),
+                    if first.is_some() {
+                        20 + 14 * stop
+                    } else {
+                        10 + 14 * stop
+                    }
+                )
+            );
+            assert_eq!(
+                position,
+                find::<true>(bytes.as_flattened(), 8, n as u64, 1, u64::MAX)
+            );
+            let active = (0..n).filter(|&i| state[i] == 1);
+            let best = active.clone().min_by_key(|&i| costs[i]);
+            let selected = choose::<false>(
+                d.as_flattened(),
+                bytes.as_flattened(),
+                n as u64,
+                u64::MAX,
+                false,
+            );
+            assert_eq!(
+                selected,
+                (
+                    Ok(best.map_or((false, 0, 0), |i| (true, i as u64, costs[i]))),
+                    4 + 13 * n as u64 + 12 * active.count() as u64
+                )
+            );
+            assert_eq!(
+                selected,
+                choose::<true>(
+                    d.as_flattened(),
+                    bytes.as_flattened(),
+                    n as u64,
+                    u64::MAX,
+                    false
+                )
+            );
+        }
+    }
+    let data = d.as_flattened();
+    let flags = [3u64, 1, 1, 1, 1, 1, 1, 1].map(u64::to_le_bytes);
+    let s = flags.as_flattened();
+    for limit in (0..=206).chain([u64::MAX]) {
+        for (len, cap, n, x) in [
+            (64, 8, 8, 1),
+            (64, 8, 8, 7),
+            (64, 8, 8, 2),
+            (63, 8, 8, 2),
+            (1, 8, 8, 0),
+            (64, 7, 8, 0),
+            (64, u64::MAX, 8, 0),
+            (64, 8, 0, 0),
+        ] {
+            assert_eq!(
+                find::<false>(&data[..len], cap, n, x, limit),
+                find::<true>(&data[..len], cap, n, x, limit)
+            );
+        }
+        for (a, b, n, alias) in [
+            (64, 64, 8, false),
+            (64, 64, 8, true),
+            (64, 64, 0, false),
+            (63, 64, 8, false),
+            (64, 63, 8, false),
+            (1, 64, 8, false),
+            (64, 64, u64::MAX, false),
+        ] {
+            assert_eq!(
+                choose::<false>(&data[..a], &s[..b], n, limit, alias),
+                choose::<true>(&data[..a], &s[..b], n, limit, alias)
+            );
+        }
+    }
+}

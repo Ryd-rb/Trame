@@ -100,6 +100,64 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
     }
 }
 
+// Called only in a read-only speculation. The scalar continuation performs
+// the matching iteration, or the final false header and miss, unchanged.
+#[inline]
+#[allow(dead_code, reason = "only exact first-match loops use this entry")]
+pub(super) fn skip_misses(
+    words: &[[u8; 8]],
+    end: u64,
+    key: u64,
+    start: u64,
+    fuel: &mut u64,
+) -> u64 {
+    // Each mismatch takes two header steps, ten inspection steps (including
+    // the seven-step helper), an increment and a backedge.
+    if start >= end || end - start > *fuel / 14 || end > words.len() as u64 {
+        return start;
+    }
+    let scan = &words[start as usize..end as usize];
+    let skip = scan
+        .iter()
+        .position(|word| u64::from_le_bytes(*word) == key)
+        .unwrap_or(scan.len()) as u64;
+    *fuel -= 14 * skip;
+    start + skip
+}
+
+#[inline]
+#[allow(dead_code, reason = "only exact minimum-frontier loops use this entry")]
+pub(super) fn scan_frontier(
+    distance: &[[u8; 8]],
+    state: &[[u8; 8]],
+    end: u64,
+    start: u64,
+    (mut found, mut best, mut dist): (bool, u64, u64),
+    fuel: &mut u64,
+) -> (u64, bool, u64, u64) {
+    // Every inspected state costs 13, each candidate costs another 12.
+    // The total guard proves the exact debit and both indices fit.
+    if start >= end || end - start > *fuel / 25 || end > distance.len().min(state.len()) as u64 {
+        return (start, found, best, dist);
+    }
+    let lo = start as usize;
+    let hi = end as usize;
+    let mut candidates = 0u64;
+    for (offset, (flag, word)) in state[lo..hi].iter().zip(&distance[lo..hi]).enumerate() {
+        if u64::from_le_bytes(*flag) == 1 {
+            candidates += 1;
+            let value = u64::from_le_bytes(*word);
+            if !found || value < dist {
+                found = true;
+                best = start + offset as u64;
+                dist = value;
+            }
+        }
+    }
+    *fuel -= 13 * (end - start) + 12 * candidates;
+    (end, found, best, dist)
+}
+
 // Check the decision itself as well as the externally visible fallback.
 // A region reused by a later invocation can have narrower grants.
 #[cfg(test)]

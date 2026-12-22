@@ -10,6 +10,8 @@ use trame_systems_ir_provisional::{Module, Type, arithmetic::Int, ir::*};
 mod count;
 #[path = "lower/reads.rs"]
 mod reads;
+#[path = "lower/scans.rs"]
+mod scans;
 #[path = "lower/shift.rs"]
 mod shift;
 #[path = "lower/structure.rs"]
@@ -222,6 +224,8 @@ fn emit_groups(
             // cursor intact. A successful one still executes the final header.
             if mode == Mode::Scalar {
                 shift::emit(out, m, f, &f.blocks[h]);
+            } else if mode == Mode::Read {
+                scans::emit(out, m, f, &f.blocks[h]);
             }
             writeln!(
                 out,

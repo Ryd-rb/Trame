@@ -575,3 +575,94 @@ mod field_reads {
         }
     }
 }
+
+#[test]
+fn scans_require_exact_access_selection_and_carry_graphs() {
+    for (library, marker, mutations) in [
+        (
+            "vector",
+            "crate::words::skip_misses(",
+            &[
+                ("[eq] [x y]", "[eq] [i y]"),
+                (
+                    "[call read] [p i]]\n      [s7 [[same",
+                    "[call read] [p n]]\n      [s7 [[same",
+                ),
+                ("[s10 go [loop [p n x j]]]", "[s10 go [loop [p n x i]]]"),
+                (
+                    "[s9 [[j u64]] [add] [i [u64 '1']]]",
+                    "[s9 [[j u64]] [add] [i [u64 '2']]]",
+                ),
+                (
+                    "[s5 if more [check [p n x i]]",
+                    "[s5 if more [check [p x n i]]",
+                ),
+                ("[mul] [i [u64 '8']]", "[mulw] [i [u64 '8']]"),
+            ],
+        ),
+        (
+            "weighted_csr",
+            "crate::words::scan_frontier(",
+            &[
+                ("[eq] [state [u64 '1']]", "[eq] [state [u64 '2']]"),
+                ("[lt] [value dist]", "[le] [value dist]"),
+                ("[or] [less empty]", "[and] [less empty]"),
+                (
+                    "[s51 [[value u64]] [call read] [d i]]",
+                    "[s51 [[value u64]] [call read] [s i]]",
+                ),
+                (
+                    "[scan [d s n next [bool +] i value]]",
+                    "[scan [d s n next [bool +] best value]]",
+                ),
+                (
+                    "[s48 [[next u64]] [add] [i [u64 '1']]]",
+                    "[s48 [[next u64]] [add] [i [u64 '2']]]",
+                ),
+            ],
+        ),
+    ] {
+        let text = std::str::from_utf8(if library == "vector" {
+            trame_collections_checks::source(library)
+        } else {
+            trame_paths_checks::source(library)
+        })
+        .unwrap()
+        .replace("\r\n", "\n");
+        let compiled = |source: &str| {
+            let module = trame_systems_ir_provisional::Module::decode(source.as_bytes()).unwrap();
+            let code = if library == "vector" {
+                emitted(&module, library)
+            } else {
+                let mut out = String::new();
+                lower::module(
+                    &mut out,
+                    library,
+                    &module,
+                    &trame_paths_checks::contracts(library),
+                );
+                out
+            };
+            code.matches(marker).count()
+        };
+        assert_eq!(compiled(&text), 1, "{library}");
+        assert_eq!(
+            compiled(
+                &text
+                    .replace("loop ", "cycle_ ")
+                    .replace("scan ", "advance_ ")
+            ),
+            1
+        );
+        for (a, b) in mutations {
+            let start = if library == "vector" && !a.starts_with("[mul]") {
+                text.find("[fn find ").unwrap()
+            } else {
+                0
+            };
+            let changed = format!("{}{}", &text[..start], text[start..].replacen(a, b, 1));
+            assert_ne!(text, changed, "{a}");
+            assert_eq!(compiled(&changed), 0, "{a}");
+        }
+    }
+}
