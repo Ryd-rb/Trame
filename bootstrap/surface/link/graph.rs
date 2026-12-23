@@ -45,7 +45,10 @@ impl Context {
                     )
                     .unwrap();
                 }
-                ("draw", [_, vs, fs, target, vertices, instances, blend, cache]) if passes < 16 => {
+                ("draw", [_, vs, fs, target, vertices, instances, blend, cache]) => {
+                    if passes == 32 {
+                        return Err("at most 32 draw passes per frame".into());
+                    }
                     let (vs, fs, target) = (name(vs)?, name(fs)?, name(target)?);
                     for (n, kind) in [(vs, Stage::Vertex), (fs, Stage::Fragment)] {
                         let stage = gpu

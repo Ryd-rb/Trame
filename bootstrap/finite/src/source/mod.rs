@@ -239,11 +239,18 @@ impl Source {
                 .insert(key.to_string(), vec![code.call(field(&app, key)?, ty)?]);
         }
         let mut frame = vec![];
+        let mut draws = 0;
         for item in list(field(&app, "loop")?)? {
             let row = list(item)?;
             let tag = text(row.first().ok_or("empty command")?)?;
             match tag {
-                "poll" | "draw" | "present" => (),
+                "poll" | "present" => (),
+                "draw" => {
+                    draws += 1;
+                    if draws > 32 {
+                        return Err("too many draw commands".into());
+                    }
+                }
                 "call" => frame.push(code.call(item, Ty::Void)?),
                 "quit" | "idle" if row.len() == 2 => {
                     let [b, i] = list(&row[1])? else {

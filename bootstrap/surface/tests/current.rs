@@ -107,6 +107,52 @@ fn link_and_check_the_last_cpu_import_and_refuse_overflow() {
 }
 
 #[test]
+fn draw_budget_counts_passes_even_when_they_share_both_stages() {
+    let overlay = "  draw triangle face display 3 1 blend always\n";
+    for count in [16, 17, 32, 33] {
+        let mut files = files();
+        let main = String::from_utf8(files["main"].clone()).unwrap();
+        let end = format!("{}  present", overlay.repeat(count - 1));
+        files.insert("main".into(), main.replace("  present", &end).into_bytes());
+        let linked = link::link(|name| Ok(files[name].clone()));
+        let checked = trame_finite::source::Source::read(&files);
+        if count <= 32 {
+            let app = linked.unwrap();
+            assert_eq!(app.gpu.entries.len(), 2);
+            assert_eq!(app.plan.matches("Pass{vs:").count(), count);
+            checked.unwrap();
+        } else {
+            assert_eq!(linked.err().unwrap(), "at most 32 draw passes per frame");
+            assert_eq!(checked.err().unwrap(), "too many draw commands");
+        }
+    }
+}
+
+#[test]
+fn last_display_overlay_still_requires_a_valid_blend_and_instance_range() {
+    let overlay = "  draw triangle face display 3 1 blend always\n";
+    for (last, valid) in [
+        (":3 time 3 8 blend always", true),
+        (":3 time 4 8 blend always", false),
+        ("1 opaque always", false),
+        ("1 blend :2 time 0", false),
+    ] {
+        let mut files = files();
+        let main = String::from_utf8(files["main"].clone()).unwrap();
+        let end = format!(
+            "{}  draw triangle face display 3 {last}\n  present",
+            overlay.repeat(30)
+        );
+        files.insert("main".into(), main.replace("  present", &end).into_bytes());
+        assert_eq!(
+            link::link(|n| Ok(files[n].clone())).is_ok(),
+            valid,
+            "{last}"
+        );
+    }
+}
+
+#[test]
 fn larger_notes_keep_the_limits_on_other_guide_sections() {
     let files = files();
     for (field, limit) in [("notes", 128), ("play", 64)] {
