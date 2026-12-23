@@ -1,0 +1,44 @@
+# Development trust record
+
+This worker owns only bootstrap/recovery. The checker and recovery executable
+are independently written C++17 and depend on MSVC, its standard library and
+the Windows loader/OS. The delivered verification route requires no Rust,
+Cargo, Node, LLVM, external helper or generated host source. Separate binaries
+in one writable workspace do not establish protected role isolation.
+
+The implementation has not been built, run, linted or tested. The owner requires
+the lead to freeze the complete implementation before the first bulk pass.
+All controls are public development controls, not blind or official review.
+
+The original compact/specification contracts and parent-published TARGET.md
+are the semantic inputs. Public input subjects and ISA specifications are
+permitted. Producer implementations, emitters, legacy checkers and expected
+products are excluded. Two accidental exposures were reported: three canonical
+spelling arms adjacent to the designated source arity table, and legacy
+graphics math/lane/broadcast/word-read helpers adjacent to a designated
+reserved-name slice. The graphics implementation predated the latter exposure,
+but no strict producer-blind graphics claim is available from this worker.
+No further producer source is being consulted.
+
+The installed player.trame has not been opened. Application commands require
+a separately selected frozen player path and byte-for-byte equality with the
+last original input part. A product-local identity cannot select that trust.
+Native runtime services and application PE bytes now have independent written
+checks against the public lowering contract, still unexecuted. A trusted launcher must require successful native
+producer exit in addition to the checked binary stream and EOF.
+
+SPIR-V correspondence is conditional on SDK validation of the same final
+bytes. GPU ownership across invocations, Vulkan/driver behavior and physical
+CPU/GPU execution are separate premises. No image observations or automated
+image tests are created or used. The full UM-S extension is a private bounded
+source/type/effect and execution model; missing contract, proof, environment,
+progress or target bindings remain unresolved rather than becoming authority.
+
+The target-8 wire adapter now binds original sources, exact selected models,
+inclusive cold/transitive effects, original occurrence maps, ordered schedules
+and complete event/result bytes. Optional port flips are logical model choices,
+never hardware access. Procedure signatures/grant rules are checked, but an
+unmodeled procedure transition is unresolved. The separate public development
+exercise path consumes explicitly selected cases and expected result/region
+values; no check or package admission depends on those cases. All of these
+changes and their public controls remain unexecuted pending the full freeze.

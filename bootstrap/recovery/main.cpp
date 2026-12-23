@@ -1,0 +1,146 @@
+#include "exercise.hpp"
+#include <cstdio>
+#ifdef _WIN32
+#include <fcntl.h>
+#include <io.h>
+#endif
+
+namespace {
+std::string quote(const std::string& value) {
+    std::string out = "'";
+    for (unsigned char c : value) {
+        if (c == '\\' || c == '\'') { out.push_back('\\'); out.push_back(static_cast<char>(c)); }
+        else if (c == '\n') out += "\\n";
+        else if (c == '\r') out += "\\r";
+        else if (c == '\t') out += "\\t";
+        else if (c < 32 || c == 127) {
+            static const char* hex = "0123456789abcdef";
+            out += "\\u{"; if (c >= 16) out.push_back(hex[c>>4]); out.push_back(hex[c&15]); out.push_back('}');
+        } else out.push_back(static_cast<char>(c));
+    }
+    return out+"'";
+}
+void success(const std::string& operation, uint64_t ticks = 0) {
+    std::cout << "!1 (format trame.recovery-result/1 operation " << operation << " status development-pass completed " << ticks << ")\n";
+}
+void usage() {
+    throw recovery::Error("invalid-input",0,0,
+        "usage: recovery freeze MANIFEST NEWDIR | bootstrap MANIFEST NEWDIR | check PACKAGE | check SOURCES LENGTHS LEGACY | words SOURCES LENGTHS LINKED CODE SITES | target SOURCES LENGTHS EXE MAP ORIGINS | reproduce SOURCES LENGTHS NEWDIR | events SOURCES LENGTHS OUT|- | compare SOURCES LENGTHS | um16 SOURCE BINARY | w1 SOURCE WASM | m2 PROFILE SOURCE CODE | source-v2 SOURCE | kernel-source SOURCE | kernel-correspondence SOURCE EXPANDED | finite-source SOURCE FUNCTION BOUND... | finite-kernel SOURCE EXPANDED FUNCTION BOUND... | graphics SOURCE SPIRV | device-source SOURCES LENGTHS | device SOURCES LENGTHS APP_PAYLOAD");
+}
+std::vector<uint32_t> finite_bounds(int argc,char** argv,int start) {
+    std::vector<uint32_t> result;
+    for(int j=start;j<argc;++j){std::string value=argv[j];if(value.empty() || (value.size()>1 && value[0]=='0'))recovery::reject(0,0,"noncanonical finite bound");uint64_t n=0;for(unsigned char c:value){if(c<'0' || c>'9' || n>(UINT64_C(2147483647)-(c-'0'))/10)recovery::reject(0,0,"finite bound outsidei32");n=n*10+c-'0';}result.push_back(static_cast<uint32_t>(n));}
+    return result;
+}
+}
+int main(int argc, char** argv) {
+    using namespace recovery;
+    bool binary_output = false;
+    try {
+        if (argc < 2) usage();
+        std::string command = argv[1];
+#ifdef RECOVERY_VERIFY_ONLY
+        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare"};
+        if(!verification_commands.count(command))unsupported(0,0,"this separately built verification runner admits read-only verification commands only");
+#endif
+        if(command=="exercise") {
+            if(argc!=4)usage();success("exercise",exercise(fs::u8path(argv[2]),fs::u8path(argv[3])));
+        }else if(command=="systems" || command=="systems-source" || command=="systems-compare") {
+            if(command=="systems-source" ? argc!=4 && argc!=5 : command=="systems" ? argc!=7 && argc!=8 : argc!=6 && argc!=7)usage();auto source=scheduled_subject(read_file(fs::u8path(argv[2]),4194304),lengths_file(fs::u8path(argv[3])));std::vector<uint8_t> job={'!','1',' ','~'},descriptor;if(argc>4)job=read_file(fs::u8path(argv[4]),67108864);bool has_descriptor=command=="systems"?argc==8:command=="systems-compare"?argc==7:false;if(has_descriptor)descriptor=read_file(fs::u8path(argv[argc-1]),4194304);auto product=scheduled_product(source,job,has_descriptor?&descriptor:nullptr);
+            if(command!="systems-source"){auto result=read_file(fs::u8path(argv[5]),4194304);compare_bytes(result,reinterpret_cast<const uint8_t*>(product.result.data()),product.result.size(),"canonical independently replayed scheduled result");if(command=="systems"){auto events=read_file(fs::u8path(argv[6]),67108864);compare_bytes(events,product.events.data(),product.events.size(),"scheduled ordered event stream and exact end");}else{
+#ifdef _WIN32
+                if(_setmode(_fileno(stdin),_O_BINARY)==-1)throw Error("io",0,0,"cannot set binary stdin");
+#endif
+                compare_scheduled_events(product.events,std::cin);
+            }}success(command,product.ticks);
+        }else if(command=="check-bound") {
+            if(argc!=6 && argc!=7)usage();auto sources=read_file(fs::u8path(argv[2]),20971520),lengths=read_file(fs::u8path(argv[3]),4194304),descriptor=read_file(fs::u8path(argv[4]),4194304);PackageBindings inputs{&sources,&lengths,&descriptor};std::vector<uint8_t> player;if(argc==7)player=read_file(fs::u8path(argv[6]),4194304);check_package(fs::u8path(argv[5]),argc==7?&player:nullptr,&inputs);success("check-bound-original-inputs");
+        }else if(command=="application-target") {
+            if(argc!=9)usage();auto parts=application_parts(read_file(fs::u8path(argv[2]),20971520),lengths_file(fs::u8path(argv[3])));auto player=read_file(fs::u8path(argv[4]),4194304);auto input=bound_application_inputs(parts,player);verify_application_target(input,read_file(fs::u8path(argv[5]),4194304),player,read_file(fs::u8path(argv[6]),67108864),read_file(fs::u8path(argv[7]),16777216),read_file(fs::u8path(argv[8]),4194304));success("application-native-correspondence");
+        }else if(command=="surface" || command=="surface-source" || command=="surface-correspondence" || command=="surface-predicates" || command=="surface-witness" || command=="surface-trials") {
+            int expected=command=="surface-source"?5:command=="surface" || command=="surface-witness" || command=="surface-trials"?7:6;if(argc!=expected)usage();auto parts=application_parts(read_file(fs::u8path(argv[2]),20971520),lengths_file(fs::u8path(argv[3])));auto player=read_file(fs::u8path(argv[4]),4194304);auto input=bound_application_inputs(parts,player);if(!input.surface)reject(0,0,"surface command requires !a2 input");
+            if(command=="surface"){verify_surface_payload(input,read_file(fs::u8path(argv[5]),4194304),player,read_file(fs::u8path(argv[6]),67108864));success("surface-payload-correspondence");}
+            else{auto subject=SurfaceReader().read(input.subjects,input.guide.empty()?nullptr:&input.guide);if(command=="surface-source")success("surface-source-graph-types");else{auto expanded=surface_expansion(subject,read_file(fs::u8path(argv[5]),4194304),player);if(command=="surface-correspondence"){prove_surface_predicates(subject,expanded);success("surface-expansion-finite");}else{
+#ifdef _WIN32
+                if(_setmode(_fileno(stdin),_O_BINARY)==-1)throw Error("io",0,0,"cannot set binary stdin");
+#endif
+                BinaryObservation observations(std::cin);
+                if(command=="surface-predicates"){prove_surface_predicates(subject,expanded,&observations);success("surface-native-predicates");}
+                else{auto graphics=read_file(fs::u8path(argv[6]),4194304);verify_graphics(input.subjects.back(),graphics);
+                    if(command=="surface-witness"){SurfaceCoverage inventory(subject);prove_surface_predicates(subject,expanded,nullptr,[&](size_t fn,uint64_t at,bool direction){inventory.observe(fn,at,direction);});SurfaceReplay replay(subject,expanded,&inventory);replay.witness(observations,graphics);inventory.complete();}
+                    else{SurfaceReplay replay(subject,expanded);replay.trials(observations,graphics);}success(command);
+                }
+            }}}
+        }else if(command=="device" || command=="device-source") {
+            if(argc!=(command=="device"?6:5))usage();auto parts=application_parts(read_file(fs::u8path(argv[2]),20971520),lengths_file(fs::u8path(argv[3])));auto input=bound_application_inputs(parts,read_file(fs::u8path(argv[4]),4194304));if(input.surface)reject(0,0,"device command requires !d2 input");if(command=="device"){verify_device_payload(input.subjects,read_file(fs::u8path(argv[5]),67108864));success("device-payload-correspondence");}else{auto subject=DeviceReader().read(input.subjects);ComputeSourceChecker(subject).check();success("device-source-graph-types");}
+        }else if(command=="graphics") {
+            if(argc!=4)usage();verify_graphics(read_file(fs::u8path(argv[2]),4194304),read_file(fs::u8path(argv[3]),4194304));success("graphics-correspondence");
+        }else if(command=="finite-kernel") {
+            if(argc<6 || argc>13)usage();auto checked=checked_kernel(read_file(fs::u8path(argv[2]),4194304),read_file(fs::u8path(argv[3]),4194304));auto total=prove_kernel_expansion(checked,argv[4],finite_bounds(argc,argv,5));success("finite-kernel-expansion",total);
+        }else if(command=="kernel-correspondence") {
+            if(argc!=4)usage();checked_kernel(read_file(fs::u8path(argv[2]),4194304),read_file(fs::u8path(argv[3]),4194304));success("kernel-correspondence");
+        }else if(command=="finite-source") {
+            if(argc<5 || argc>12)usage();auto parsed=Revision2Reader(as_text(read_file(fs::u8path(argv[2]),4194304))).read();auto program=KernelChecker().check(parsed);PureKernelEvaluator evaluator(program);auto cases=evaluator.prove(argv[3],finite_bounds(argc,argv,4));success("finite-original-source",cases);
+        }else if(command=="kernel-source") {
+            if(argc!=3)usage();auto parsed=Revision2Reader(as_text(read_file(fs::u8path(argv[2]),4194304))).read();KernelChecker().check(parsed);success("kernel-source-types");
+        }else if(command=="source-v2") {
+            if(argc!=3)usage();Revision2Reader(as_text(read_file(fs::u8path(argv[2]),4194304))).read();success("source-v2-syntax");
+        }else if(command=="check") {
+            if(argc==3)check_package(fs::u8path(argv[2]));else if(argc==4){auto player=read_file(fs::u8path(argv[3]),4194304);check_package(fs::u8path(argv[2]),&player);}else if(argc==5)check_legacy(fs::u8path(argv[2]),fs::u8path(argv[3]),fs::u8path(argv[4]));else usage();success("check");
+        }else if(command=="bootstrap") {
+            if(argc!=4)usage();auto ticks=bootstrap(fs::u8path(argv[2]),fs::u8path(argv[3]));success("bootstrap",ticks);
+        }else if(command=="m2") {
+            if(argc!=5)usage();verify_m2(argv[2],fs::u8path(argv[3]),fs::u8path(argv[4]));success("m2");
+        } else if (command == "um16" || command == "w1") {
+            if (argc != 4) usage();
+            if (command=="um16") verify_um16(fs::u8path(argv[2]),fs::u8path(argv[3])); else verify_w1(fs::u8path(argv[2]),fs::u8path(argv[3]));
+            success(command);
+        } else if (command == "freeze") {
+            if (argc != 4) usage(); freeze_sources(fs::u8path(argv[2]),fs::u8path(argv[3])); success("freeze");
+        } else if (command == "words") {
+            if (argc != 7) usage(); auto p = source_program(fs::u8path(argv[2]),fs::u8path(argv[3]));
+            check_words(p,fs::u8path(argv[4]),fs::u8path(argv[5]),fs::u8path(argv[6])); success("words");
+        } else if (command == "target") {
+            if (argc != 7) usage(); auto p = source_program(fs::u8path(argv[2]),fs::u8path(argv[3]));
+            verify_target(p,fs::u8path(argv[4]),fs::u8path(argv[5]),fs::u8path(argv[6])); success("target");
+        } else if (command == "reproduce") {
+            if(argc!=5 && argc!=6)usage();auto raw=read_file(fs::u8path(argv[2]),4194304),lengths=read_file(fs::u8path(argv[3]),4194304);auto p=SourceDecoder().decode(as_text(raw),word_file(lengths));std::vector<uint8_t> descriptor;if(argc==6){descriptor=read_file(fs::u8path(argv[5]),4194304);check_source_descriptor(p,descriptor);}auto directory=fs::u8path(argv[4]);auto completed=reproduce(p,directory);if(argc==6){write_file(directory/"sources.bin",raw);write_file(directory/"lengths.bin",lengths);write_file(directory/"input.trc",descriptor);auto manifest=manifest_bytes(directory,"windows-x64");write_file(directory/"manifest.trc",reinterpret_cast<const uint8_t*>(manifest.data()),manifest.size());check_package(directory);}success("reproduce",completed);
+        } else if (command == "events" || command == "compare") {
+            if (argc != (command == "events" ? 5 : 4)) usage();
+            auto p = source_program(fs::u8path(argv[2]),fs::u8path(argv[3]));
+            std::ofstream output; std::ostream* out = nullptr; std::istream* comparison = nullptr;
+            if (command == "events") {
+                if (std::string(argv[4]) == "-") {
+                    binary_output = true;
+#ifdef _WIN32
+                    if (_setmode(_fileno(stdout),_O_BINARY) == -1) throw Error("io",0,0,"cannot set binary stdout");
+#endif
+                    out = &std::cout;
+                } else {
+                    auto path = fs::u8path(argv[4]);
+                    if (fs::exists(path)) throw Error("io",0,0,"refusing existing event output");
+                    output.open(path,std::ios::binary|std::ios::out|std::ios::trunc);
+                    if (!output) throw Error("io",0,0,"cannot create event output");
+                    out = &output;
+                }
+            } else {
+#ifdef _WIN32
+                if (_setmode(_fileno(stdin),_O_BINARY) == -1) throw Error("io",0,0,"cannot set binary stdin");
+#endif
+                comparison = &std::cin;
+            }
+            EventSink sink(out,comparison); BuildRun build = execute_build(p,sink);
+            if (out) { out->flush(); if (!*out) throw Error("io",0,0,"event output flush failed"); }
+            // Events include the exact terminal fault or compiler status; they do not imply successful compilation.
+            if (!binary_output) success(command,build.execution.completed);
+        } else usage();
+        return 0;
+    } catch (const Error& e) {
+        std::cerr << "!1 (format trame.recovery-result/1 status " << e.kind << " part " << e.part << " offset " << e.offset << " message " << quote(e.what()) << ")\n";
+        return e.kind == "unsupported" ? 3 : 2;
+    } catch (const std::bad_alloc&) {
+        std::cerr << "!1 (format trame.recovery-result/1 status unresolved message 'host allocation exhausted')\n"; return 3;
+    } catch (const std::exception& e) {
+        std::cerr << "!1 (format trame.recovery-result/1 status internal message " << quote(e.what()) << ")\n"; return 4;
+    }
+}

@@ -1,0 +1,344 @@
+# Independent development recovery control
+
+This C++17 program reads original compact `!s1` source at runtime. It does
+not import the portable VM, a parser, a word emitter, or another checker.
+It requires no Rust, Cargo, Node, LLVM, external library, external helper
+program, or generated host source. Its build route is Microsoft C++ with
+the C++ standard library. The compiler, standard library, Windows loader
+and OS remain explicit bootstrap trust. This shared-workspace development
+worker does **not** establish blind review, protected role isolation,
+general compiler correctness, admission or release authority.
+
+Source-exposure review limitation (2026-12-23): a normative arity-table
+slice also included three adjacent canonical-spelling arms. Later, a
+reserved-name slice unintentionally included adjacent legacy graphics
+math, lane, broadcast and word-read helpers. The graphics checks already
+existed before that second read, but this worker cannot supply a strict
+producer-blind graphics-review claim. The overlap was reported immediately
+and no further legacy producer code will be consulted. Retain separate
+review of this new implementation and exact products; no isolated role
+or official audit result is asserted here.
+
+No build, test, lint, generator or produced program has been run for this work.
+The owner requires the lead to freeze the entire implementation before the
+first bulk verification. The following commands are deferred instructions.
+
+From a Visual Studio x64 developer prompt, with output and object files in
+a separate bounded build directory:
+
+```bat
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery.exe C:\path\to\Trame\bootstrap\recovery\main.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /DRECOVERY_VERIFY_ONLY /Fe:recovery-verify.exe C:\path\to\Trame\bootstrap\recovery\main.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-tests.exe C:\path\to\Trame\bootstrap\recovery\tests.cpp
+recovery-tests.exe
+```
+
+The executable has these development interfaces:
+
+```text
+recovery freeze compiler.trc NEWDIR
+recovery words SOURCES LENGTHS LINKED CODE SITES
+recovery reproduce SOURCES LENGTHS NEWDIR
+recovery reproduce SOURCES LENGTHS NEWDIR COMPILER.TRC
+recovery events SOURCES LENGTHS OUT
+recovery events SOURCES LENGTHS -
+recovery compare SOURCES LENGTHS
+recovery target SOURCES LENGTHS EXE MAP ORIGINS
+recovery um16 SOURCE BINARY
+recovery w1 SOURCE WASM
+recovery m2 PROFILE SOURCE CODE
+recovery check PACKAGE
+recovery check PACKAGE PLAYER
+recovery check-bound SOURCES LENGTHS INPUT.TRC PACKAGE
+recovery check-bound SOURCES LENGTHS INPUT.TRC PACKAGE PLAYER
+recovery check SOURCES LENGTHS LEGACY-DIRECTORY
+recovery bootstrap compiler.trc NEWDIR
+recovery source-v2 SOURCE
+recovery kernel-source SOURCE
+recovery kernel-correspondence SOURCE EXPANDED
+recovery finite-source SOURCE FUNCTION BOUND...
+recovery finite-kernel SOURCE EXPANDED FUNCTION BOUND...
+recovery graphics SOURCE SPIRV
+recovery device-source SOURCES LENGTHS PLAYER
+recovery device SOURCES LENGTHS PLAYER APP_PAYLOAD
+recovery surface-source SOURCES LENGTHS PLAYER
+recovery surface-correspondence SOURCES LENGTHS PLAYER LINKED
+recovery surface SOURCES LENGTHS PLAYER LINKED APP_PAYLOAD
+recovery surface-predicates SOURCES LENGTHS PLAYER LINKED
+recovery surface-witness SOURCES LENGTHS PLAYER LINKED GRAPHICS
+recovery surface-trials SOURCES LENGTHS PLAYER LINKED GRAPHICS
+recovery application-target SOURCES LENGTHS PLAYER LINKED EXE MAP ORIGINS
+recovery systems-source SOURCES LENGTHS [JOB]
+recovery systems SOURCES LENGTHS JOB RESULT EVENTS [INPUT.TRC]
+recovery systems-compare SOURCES LENGTHS JOB RESULT [INPUT.TRC]
+recovery exercise compiler.trc CASES.trc
+```
+
+`freeze` reads a closed `!1 (format trame.sources/1 modules [[path
+'sha256'] ...])` record. Paths are relative to its directory. It rejects
+absolute paths, dot components, symlinks, repeated paths and digest
+mismatches. It snapshots every original file, checks the entire typed
+closure and writes `sources.bin`, `lengths.bin` and the original
+`compiler.trc` into a new directory. The copied manifest retains its
+original path context; replay uses the packed files. Source bytes are
+concatenated without changes. Lengths are positive little-endian u64
+words partitioning those bytes exactly.
+
+`words` reconstructs the linked source envelope, every TCODE01 word and
+every site row from original source, including unused functions and cold
+blocks. It compares all bytes and lengths with the supplied artifacts.
+It never uses a supplied site, ordinal, map or output to resolve a source
+name. Every import must name a unique earlier provider and its exact
+contract, even if unused. Unknown and unsupported constructs stop the run.
+
+`reproduce` directly interprets the original source's declared build entry
+(normally named `build_exe`; no identifier spelling supplies an operand or binding).
+It grants the ten disjoint regions specified in the lead's contract:
+immutable source and lengths; fresh scratch, linked, words, sites,
+origins, native map, executable and evidence. It checks the complete
+typed graph before execution, then bounds logical fuel, total live
+locals, frames, transfers, pointer identities, offsets, alignment,
+permissions, initialization and all arithmetic through 128 bits. The
+interpreter executes no emitted words or machine instructions. The
+result must be `(u8 0, u64 source_count, u64 exe_bytes)`, with seven
+initialized u64 evidence words. Before writing, it independently checks
+the produced linked source, words, sites, original-source origins and
+the entire native target including fixed services and slack. It writes
+only the six named products and exact 56-byte `build.bin`. This is a
+development translation check, with no protected admission or release.
+
+`events` performs the same original-source execution with incremental
+binary observations. `-` writes binary stdout without a text suffix.
+`compare` consumes binary stdin and compares each complete observation
+as it is independently reconstructed. Storage is bounded independently
+of trace length. It checks both ends, count, fault and return tuple and
+reports the first differing event index, byte offset and original word.
+Diagnostics go to stderr. Keep the producer stream or invocation log to
+replay a divergence. A complete stream can describe a failed build; a
+matching stream attests correspondence of that run, not build success.
+
+Each completed event is one little-endian u64: original word offset in
+the low 56 bits and kind in the high byte (0 step, 1 true, 2 false,
+3 load, 4 store). Memory events append five u64s: region, byte offset,
+width, transferred low, transferred high, zero above the declared width.
+Ticks are the contiguous event numbers starting at one. The final row
+contains `0xff << 56 | fault`, completed count, fault word (u64 maximum
+for no fault), return count, then `(type, low, high)` per result.
+Faults have no event or completed tick. The default limits are
+100,000,000,000 completed instructions, 256 frames, 65,536 total live
+locals and 256 transfer elements. Region bytes and initialization masks
+are explicitly allocated; allocation failure is unresolved.
+
+`target` independently reconstructs all code sites from original source
+and the normative `TARGET.md`, including cold code, exact relocations,
+false arms, memory checks and logical commits. It validates complete
+headers, read-only data, imports, relocations, unwind records, origins,
+native map, body extent and padding. It reconstructs every fixed startup,
+OS service, fault and event writer byte from the separate normative target
+contract; any deviation fails. A source-site comparison alone never passes
+this command. No supplied native image is loaded into the process. This
+complete checker implementation and the contract remain unexecuted and
+unreviewed development work until the deferred bulk pass.
+
+The closed subset supports bool, pointers, all ten integer types, all
+26 closed scalar/call/memory operations, ordered block transfers and
+direct local calls. Static objects, service imports, dynamic allocation,
+tasks, channels, cells and devices are unsupported. No semantic proof,
+termination proof, coverage claim, hardware measurement or protected
+package approval follows from these public development controls.
+
+`bootstrap` builds directly from the original source manifest and writes
+the complete private Windows package. `check` binds the exact closed member
+set, canonical manifest, every size/digest, source descriptor, seven evidence
+words and complete translation. The three-argument legacy form checks the
+seven original products against separately supplied original source bytes.
+It does not invent a missing manifest.
+
+Finite packages additionally bind original/post images, every path mask,
+both 136-word tick/coverage/first-witness ledgers and target maps. M2 checks
+every admitted candidate, its backward live-cell peak, pins and native
+translation before reconstructing the deterministic size/ticks winner.
+Packed maps are replayed at every full-bank source cut; folded guard owners
+are independently recovered; x86 register leaves carry fixed decoded
+register projections, copy aliases and live-cell checks.
+
+`m2` independently decodes the register-only RV64I, x86-64 or AArch64 region,
+including packed-bank forms. It rejects data memory, stacks, services,
+indirect control, traps, extensions and protected writes. It checks full
+byte consumption and forward instruction boundaries, models unknown scratch
+bits/flags and checks all 65,536 inputs and all native outcomes. Standalone
+M2 correspondence does not bind a plan or pins; the package command does.
+No supplied code is mapped executable. Supported forms remain bounded by
+the declared private profiles and do not constitute a general ISA emulator.
+
+`um16` independently parses compact UM16 text and its complete binary,
+compares every instruction including cold code, and enumerates all
+65,536 inputs to require every source instruction and branch outcome.
+`w1` independently parses every Wasm section, instruction and canonical
+integer. It admits the chapter11 baseline of N-1 initial empty blocks,
+17 i32 bindings and forward row transfers. It recovers original source
+cuts, all successors and counter writes, then checks the full register
+state, source path, logical time and terminal tuple for every input.
+It rejects imports, extra sections, alternate mappings and unsupported
+instructions. Neither command supplies the human objective/contract
+proof or protected package approval. W2 and additional native profiles
+are not covered by these finite commands. Native M2 is separately covered
+by the `m2` and private-package interfaces above.
+
+The monitored `rivo.sys-x64/1` package path independently resolves original
+module imports and contract signatures, assigns collision-free dependency
+aliases and preserves every other original source byte. It reconstructs
+all monitored slot/UD2 templates, wrappers, cold source sites and original
+occurrence maps. A supplied job is interpreted from original source with
+its exact grants, limits and fuel. It checks ordered completed traces,
+typed returns and buffer rows, including first faults and rollback. A
+sparse pre-rollback initialization mask remains unresolved. No-job products
+must contain the exact `!1 ~` job and result. Monitored code is never an OS
+executable and is never loaded by this control.
+
+`source-v2` checks only original revision2 syntax and public arities.
+`kernel-source` additionally checks CPU lexical scope, types, view loans,
+declaration/call order, returns and resource bounds. Neither is a translation
+verdict. `kernel-correspondence` checks the entire actual serialized UM-S
+against the original source, including hygienic bindings, every ordered
+primitive, cold arm, loop invariant, back edge and lexical environment.
+The private kernel/1 package also checks portable words, exact signatures,
+origins and a map with zero native ranges. Standalone Windows kernels also
+receive the complete native target checks.
+
+`finite-source` enumerates the named pure Boolean predicate over1..8 word
+axes (last axis fastest), keeping the first counterexample. Its completed
+field counts cases. `finite-kernel` first checks the complete expansion,
+then enumerates both source and expanded predicates; its completed field
+counts actual UM-S ticks. Limits are8,388,608 cases,4 billion original-source
+work units and1 billion expanded instructions. These checks cover named
+predicates and a declared expansion, without supplying human alignment or
+an all-input native theorem.
+
+`graphics SOURCE MODULE` checks the original !g2 against every actual
+SPIR-V1.3 declaration, function, cold arm and stage adapter under the
+normative graphics contract. The graphics/1 package also binds records,
+transitive descriptor reads, source function/entry offsets and exact binary
+ranges. The checker validates type/constant interning, literal bits,
+guarded storage addresses/conversions/shifts, ordered eager operands,
+broadcasts, vectors, branch merges, loop unrolling and adapter I/O.
+The Vulkan SDK validator accepting the same final bytes remains a separate
+explicit premise for full SPIR-V type/dominance validity. No shader,
+driver, GPU, display or raster output is executed or tested here.
+
+`device-source SOURCES LENGTHS PLAYER` checks the original device graph and
+all declared compute/helper types, including unused functions. `device
+SOURCES LENGTHS PLAYER APP_PAYLOAD` additionally matches the complete plan,
+graphics module and length-prefixed specialized compute modules. It checks
+descriptor grants, cold operations, variable storage, specialization order,
+guarded memory and atomics, overflow/fuel faults, cooperative shared clears,
+uniform barriers/phases and bounded indirect commands. The payload command
+does not check the application PE container.
+
+`surface-source SOURCES LENGTHS PLAYER` checks surface resources, CPU
+commands, state, predicate domains and optional project guide. Add LINKED to
+`surface-correspondence` to check the complete CPU expansion inserted into
+the frozen runtime and enumerate both source and serialized predicates.
+`surface SOURCES LENGTHS PLAYER LINKED APP_PAYLOAD` also binds the canonical
+surface plan and graphics module. `surface-predicates` with the same first
+four inputs compares the native predicate stream from stdin. Add a GRAPHICS
+binary to `surface-witness` or `surface-trials` to compare the corresponding
+native stream against original-source and serialized CPU gameplay replay.
+The trusted launcher must separately require successful producer exit.
+
+`systems.hpp` and `systems_runtime.hpp` add a separate private UM-S model.
+It decodes complete handle types and static layouts, checks every cold source
+operation and per-path linear transfer, and derives transitive effects across
+recursive calls. Its scheduled evaluator tracks frame-scoped byte shares,
+fresh identities, disposal, task/channel moves, cells, pool/window bindings,
+ports and DMA completion/visibility as explicit logical transitions. It never
+loads a candidate or calls an OS service. The external run/package transport
+is now bound by the owner-published target-8 `systems/1` package contract.
+`systems-source` performs the complete cold source/type/effect pass and,
+when a job is supplied, bounded scheduled execution. `systems` additionally
+compares the exact canonical result and ordered event file; `systems-compare`
+consumes that event stream from stdin and rejects the first differing byte or
+extra suffix. `check` integrates original partitions, canonical linking,
+occurrence/effect maps, job, events, result, input descriptor and tag8 evidence.
+No-job products contain exact `!1 ~` job/result and zero event bytes.
+Foreign procedure relations, arbitrary contract predicates,
+atomic permission-publication protocols and universal progress/refinement
+proofs remain unresolved. Exact observed grants/effects do not establish them.
+
+Scheduled jobs give the root all initial/static shares directly, with no
+disposal right and empty root TAKE/GIVE rules. Child and channel transfers
+use exact reduced dyadic interval shares. Device cancellation, completion
+and visibility are distinct ordered choices. Optional modeled port flips
+require an exact selected model/port/bit authorization and affect only the
+next queued logical read. The model performs no physical I/O. Its source,
+resource, ordering, value and observation pools have explicit limits;
+exhaustion remains unresolved.
+
+`exercise` reads a separately selected public `trame.cases/1` development
+file. Every call starts with fresh regions and must return the exact typed
+tuple and complete expected writable contents within one million ticks.
+It does not read candidate products or supply an admission verdict to
+`check`. This command is excluded from `recovery-verify`. Developer vectors
+may contain their own expected values; hidden or official expected products
+are neither read nor used by this development path.
+
+`check-bound SOURCES LENGTHS INPUT.TRC PACKAGE [PLAYER]` additionally binds
+the package to externally selected original source, partition and exact input
+descriptor bytes. Use this form when the launcher selects an approved C0;
+a self-consistent product-local source claim cannot select that authority.
+Package hashing and semantic checks use the same one-read member snapshots.
+File reads reject multiple links and Windows reparse points, including directory
+ancestors. Output paths require a fresh private directory and refuse existing
+or dangling-link members. Caller quiescence remains a premise; these checks do
+not create protected storage or an authenticated approval channel. The Windows
+attribute check follows [GetFileAttributesW](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-getfileattributesw)
+and the [documented reparse flag](https://learn.microsoft.com/en-us/windows/win32/fileio/file-attribute-constants).
+
+`application-target SOURCES LENGTHS PLAYER LINKED EXE MAP ORIGINS` checks the
+entire Windows application PE, including every cold guest site, scoped CPU
+entry, redirected service call, platform adapter, callback, import/table byte,
+payload and padding. `check PACKAGE PLAYER` adds exact private package
+members, original source partitions, words/sites/origins/maps and evidence.
+OS and Vulkan implementation behavior remain explicit external premises.
+
+PLAYER is a separately selected frozen support source, not a package-local
+identity claim. The final raw source part must equal those exact bytes.
+It has deliberately not been opened during this implementation batch.
+Physical Vulkan and OS behavior are separate premises; written native checks
+await the bulk verification. No application command implies an end-to-end
+or protected-role verdict. The source parts precede PLAYER
+as main, ordered kernels, graphics and optional surface guide.
+
+The binary SPIR-V numeric forms were consulted in the public
+[Khronos unified specification](https://registry.khronos.org/SPIR-V/specs/unified1/SPIRV.html),
+version1.6 revision9. The accepted envelope is SPIR-V1.3 and the owner
+contract's explicit operation subset; newer opcodes are refused.
+
+The separately built `recovery-verify.exe` admits only read commands,
+bounded replay and stream comparison; it refuses source snapshot creation,
+reproduction, bootstrap and event-file generation. It shares this independent
+checker implementation with recovery, not any Trame producer. Its distinct
+binary and command restrictions are not a protected role boundary. Build it
+with the independent MSVC route, pin its actual bytes and keep subjects
+quiescent under the trusted launcher. No compiler under review builds this
+verification root. After the frozen bulk pass, a verification bundle needs
+only the current `recovery-verify.exe`, these brief instructions and its actual
+byte identity. Keep object files, logs, tests and source build caches separate.
+
+The numeric W1 opcodes and LEB rules were consulted in the public
+[WebAssembly instruction index](https://webassembly.github.io/spec/core/appendix/index-instructions.html)
+and [binary values specification](https://webassembly.github.io/spec/core/binary/values.html),
+WebAssembly3.0 dated2026-12-11. Only the unchanged integer/core forms
+admitted by Trame chapter11 are implemented; newer instructions are refused.
+
+Native references include the public RISC-V base/RV64I version2.1 library,
+Intel SDM version093 index, and the Arm instruction field/pseudocode pages
+mirrored at finkmartin.com (aarchmrs2024-12). The official latest Arm landing
+page had no readable content. This residual manual-version gap is explicit;
+no processor-specific errata or physical claim is made.
+
+`tests.cpp` contains unexecuted public controls for malformed compact
+syntax, decoded duplicate keys, cold-code errors, unused import
+substitution, wide arithmetic and faults, pointer grants and memory,
+parallel transfers, fuel, exact words/sites and trace divergence.
+There are no image, raster, pixel, screenshot or visual tests.
