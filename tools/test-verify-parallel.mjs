@@ -32,7 +32,7 @@ writeFileSync(driver, `
 for (const flags of [['--native'], ['--native','--native'], ['--rivo','--all']]) {
   await assert.rejects(verify(root, flags), /distinct groups/);
 }
-const groups = ['--native','--rivo','--rebuild','--portable'];
+const groups = ['--native','--rivo','--rebuild','--portable','--self-host'];
 await assert.rejects(verify(root, groups), /failed in --native \(see /);
 const parent = join(root,'private');
 const [attempt] = readdirSync(parent);
@@ -40,6 +40,7 @@ const dir = join(parent,attempt);
 const log = (path, group) => readFileSync(join(path, group+'.log'),'utf8');
 assert.match(log(dir, 'native'), /cache native-bootstrap[\s\S]*exit=7 elapsed_ms=/);
 assert.match(log(dir, 'rivo'), /cache rivo-front[\s\S]*jobs 1[\s\S]*exit=0/);
+assert.match(log(dir, 'self-host'), /cache self-host[\s\S]*exit=0/);
 for (const group of ['rebuild','portable']) {
   assert.match(log(dir, group), new RegExp('cache compiler-'+group+'[\\s\\S]*exit=0'));
 }

@@ -12,12 +12,13 @@ const targets = new Map([
   ['--rivo', 'rivo-front'],
   ['--rebuild', 'compiler-rebuild'],
   ['--portable', 'compiler-portable'],
+  ['--self-host', 'self-host'],
 ]);
 
 export async function verify(root, flags) {
   assert(flags.length >= 2 && flags.every(f => targets.has(f)) &&
     new Set(flags).size === flags.length,
-    'Choose two or more distinct groups from --native --rivo --rebuild --portable');
+    'Choose two or more distinct groups from --native --rivo --rebuild --portable --self-host');
   const parent = join(root, 'private');
   mkdirSync(parent, {recursive:true, mode:0o700});
   assert(lstatSync(parent).isDirectory(), 'Expected an ordinary private directory');

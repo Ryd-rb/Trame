@@ -1,0 +1,32 @@
+!s1 (name Boundary entry measure decls [
+  [fn product [u128 u128] [u128 u128] product_contract [
+    [entry [[a u128] [b u128]] [
+      [s0 [[lo u128]] [mulw] [a b]]
+      [s1 [[quotient u128]] [div] [lo b]]
+    ] [s2 ret [lo quotient]]]
+  ]]
+  [fn measure [] [u32] measure_contract [
+    [entry [] [
+      [s0 [[multiplied u128] [restored u128]] [call product] [[u128 '18446744073709551617'] [u128 '31']]]
+      [s1 [[same bool]] [eq] [restored [u128 '18446744073709551617']]]
+      [s2 [[neg i128]] [div] [[i128 '-170141183460469231731687303715884105728'] [i128 '2']]]
+      [s3 [[sign i128]] [asr] [neg [u8 '126']]]
+      [s4 [[right bool]] [eq] [sign [i128 '-1']]]
+      [s5 [[rem i128]] [rem] [[i128 '-18446744073709551617'] [i128 '18446744073709551616']]]
+      [s6 [[negative bool]] [eq] [rem [i128 '-1']]]
+      [s7 [[combined bool]] [and] [same right]]
+      [s8 [[ready bool]] [and] [combined negative]]
+      [s9 [[first u128]] [lsr] [multiplied [u8 '64']]]
+      [s10 [[value u32]] [cast u32] [first]]
+    ] [s11 if ready [done [value [u32 '0']]] [done [[u32 '0'] value]]]]
+    [done [[a u32] [b u32]] [
+    ] [s12 go [shuffled [b a]]]]
+    [shuffled [[a u32] [b u32]] [
+    ] [s13 ret [b]]]
+  ]]
+  [fn cold [u32] [u32] cold_contract [
+    [entry [[x u32]] [
+      [s0 [[y u32]] [addw] [x [u32 '51']]]
+    ] [s1 ret [y]]]
+  ]]
+])

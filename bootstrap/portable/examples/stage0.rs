@@ -23,8 +23,8 @@ fn main() -> Result<(), String> {
         let [linked, words, sites] = hosted::prepare()?;
         return publish(
             Path::new(dir),
-            &["sources.bin", "lengths.bin", "linked.trame", "code.words", "sites.tsv"],
-            &[SOURCES.to_vec(), LENGTHS.to_vec(), linked, words, sites],
+            &["sources.bin", "lengths.bin", "linked.trame", "code.words", "sites.tsv", "input.trc"],
+            &[SOURCES.to_vec(), LENGTHS.to_vec(), linked, words, sites, hosted::INPUT.to_vec()],
         ).map_err(|e| e.to_string());
     }
     let [op, dir, out] = args.as_slice() else {
@@ -35,7 +35,7 @@ fn main() -> Result<(), String> {
         return Err("unknown stage".into());
     }
     let read = |name| fs::read(Path::new(dir).join(name)).map_err(|e| format!("{name}: {e}"));
-    for (name, expected) in [("sources.bin", SOURCES), ("lengths.bin", LENGTHS), ("linked.trame", LINKED)] {
+    for (name, expected) in [("sources.bin", SOURCES), ("lengths.bin", LENGTHS), ("linked.trame", LINKED), ("input.trc", hosted::INPUT)] {
         if let Some(d) = difference(expected, &read(name)?) {
             return Err(format!("{name}: {d:?}"));
         }
@@ -63,5 +63,13 @@ fn main() -> Result<(), String> {
             return Err(format!("C0 {}: {d:?}", FILES[i]));
         }
     }
-    publish(Path::new(out), &FILES, &files).map_err(|e| e.to_string())
+    let (ticks, manifest) = driver.package(&files).map_err(|e| format!("package {e:?}"))?;
+    eprintln!("pack_installed ticks={ticks}");
+    let mut members = vec!["sources.bin", "lengths.bin"];
+    members.extend(FILES);
+    members.extend(["input.trc", "manifest.trc"]);
+    let mut bytes = vec![SOURCES.to_vec(), LENGTHS.to_vec()];
+    bytes.extend(files);
+    bytes.extend([hosted::INPUT.to_vec(), manifest]);
+    publish(Path::new(out), &members, &bytes).map_err(|e| e.to_string())
 }

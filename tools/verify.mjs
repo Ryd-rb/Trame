@@ -1,8 +1,9 @@
 // Nonvisual verification entry point. The delivered kit and its frozen tools
 // remain byte-identical. Do not execute reference suites that inspect colors.
 import assert from 'node:assert/strict';
-import {execFileSync} from 'node:child_process';
-import {existsSync, lstatSync, mkdirSync, mkdtempSync, readFileSync} from 'node:fs';
+import {execFileSync, spawn} from 'node:child_process';
+import {availableParallelism, freemem} from 'node:os';
+import {closeSync, existsSync, lstatSync, mkdirSync, mkdtempSync, openSync, readFileSync, writeSync} from 'node:fs';
 import {resolve} from 'node:path';
 import {fileURLToPath,pathToFileURL} from 'node:url';
 import {checkShared} from './shared.mjs';
@@ -12,8 +13,8 @@ import {checkHistory} from './history.mjs';
 const root=fileURLToPath(new URL('../',import.meta.url));
 process.chdir(root);
 const flags = process.argv.slice(2);
-assert(flags.every(f=>['--baseline','--rust','--libraries','--native','--rebuild','--portable','--rv64','--hardware','--rivo','--all','--surface'].includes(f)),
-  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--native] [--rebuild] [--portable] [--rv64] [--hardware] [--rivo] [--all] [--surface]');
+assert(flags.every(f=>['--baseline','--rust','--libraries','--native','--rebuild','--portable','--rv64','--hardware','--rivo','--all','--surface','--self-host'].includes(f)),
+  'usage: node tools/verify.mjs [--baseline] [--rust] [--libraries] [--native] [--rebuild] [--portable] [--rv64] [--hardware] [--rivo] [--all] [--surface] [--self-host]');
 console.log('Verified offline historical source archive:',checkHistory());
 const run=(exe,args,quiet=false)=>execFileSync(exe,args,{
   cwd:root,windowsHide:true,stdio:quiet?'pipe':'inherit',encoding:'utf8',
@@ -202,5 +203,74 @@ if(flags.includes('--surface')){
   testCrate('surface-player','bootstrap/surface');
   run('cargo',['test',...surface,'--release','--features','reference','--','--test-threads=1','--nocapture']);
   run('cargo',['clippy',...surface,'--tests','--features','reference','--','-D','warnings']);
+}
+// Transitional control only. Keep both source bootstrap routes separate.
+// The standalone campaign and its clean processes never invoke this file.
+if(flags.includes('--self-host')){
+  assert.equal(process.platform,'win32');
+  mkdirSync('private',{recursive:true});
+  assert(lstatSync('private').isDirectory());
+  const logs=mkdtempSync('private/host-');
+  const session=logs.slice('private/'.length);
+  const failures=[];
+  const parallel=availableParallelism()>=6 && freemem()>=4*1024**3;
+  const env={...process.env,CARGO_NET_OFFLINE:'true',CARGO_INCREMENTAL:'0',CARGO_BUILD_JOBS:'1',
+    CARGO_BUILD_BUILD_DIR:resolve('.trame-build/self-host'),RUST_TEST_THREADS:'1'};
+  console.log('Self-host session',session,'logs',logs,'dual lanes',parallel);
+  async function stage(name,program,args){
+    const fd=openSync(logs+'/'+name+'.log','wx',0o600);
+    const start=performance.now();
+    const record = detail => {
+      const line=new Date().toISOString()+' '+name+' '+detail;
+      writeSync(fd,line+'\n');
+      console.log(line);
+    };
+    try {
+      record(JSON.stringify([program,...args])+' jobs=1 threads=1');
+      const code=await new Promise((done,reject)=>{
+        const child=spawn(program,args,{cwd:root,env,windowsHide:true,stdio:['ignore',fd,fd]});
+        child.once('error',reject);
+        child.once('close',(code,signal)=>done(code??signal??'unknown'));
+      });
+      record('exit='+code+' elapsed_ms='+Math.round(performance.now()-start));
+      if(code===0)return true;
+    } catch(error) {
+      record('launch failed '+error.message);
+    } finally { closeSync(fd); }
+    failures.push(name);
+    return false;
+  }
+  const campaign=(mode,...extra)=>stage(mode,'pwsh',['-NoProfile','-NonInteractive','-File',
+    'tools/Verify-SelfHost.ps1','-Session',session,'-Mode',mode,...extra]);
+  const manifest=['--manifest-path','bootstrap/portable/Cargo.toml'];
+  const options=[...manifest,'--offline','--locked','--target-dir','.trame-build/self-host','--features','self-host'];
+  async function historical(){
+    const built=await stage('bridge-build','cargo',['build',...options,'--release','--example','stage0']);
+    await stage('bridge-fmt','cargo',['fmt',...manifest,'--','--check']);
+    await stage('bridge-test','cargo',['test','--no-fail-fast',...options]);
+    await stage('bridge-release','cargo',['test','--no-fail-fast',...options,'--release']);
+    await stage('bridge-clippy','cargo',['clippy',...options,'--all-targets','--','-D','warnings']);
+    return built;
+  }
+  async function both(a,b){
+    if(!parallel)return [await a(),await b()];
+    const rows=await Promise.allSettled([a(),b()]);
+    for(const row of rows)if(row.status==='rejected')failures.push(row.reason);
+    return rows.map(row=>row.status==='fulfilled' && row.value);
+  }
+  const [ready,seed]=await both(()=>campaign('Prepare'),historical);
+  if(ready){
+    const [recovered,bridged]=await both(async()=>{
+      const ok=await campaign('Recovery');
+      if(ok)await campaign('Programs');
+      return ok;
+    },async()=>{
+      await campaign('Controls');
+      if(seed)return campaign('Bridge','-Stage0',resolve('.trame-build/self-host/release/examples/stage0.exe'));
+      return false;
+    });
+    if(recovered && bridged)await campaign('Compare');
+  }
+  assert(!failures.length,'Self-host failures '+failures.join(', ')+' in '+logs);
 }
 console.log('Requested checks passed. No work-order or release status changed.');

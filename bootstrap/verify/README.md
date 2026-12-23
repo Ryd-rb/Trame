@@ -1,0 +1,63 @@
+# Clean development reconstruction
+
+[Verify-SelfHost.ps1](../../tools/Verify-SelfHost.ps1) drives the
+source bootstrap, independent checker, negative controls and application
+replays. This draft awaits the full implementation freeze. The legacy
+group `node tools/verify.mjs --self-host` also builds and tests the
+temporary stage zero in its own Cargo target, runs both chains and
+compares their complete packages. That historical route and its binary
+stay outside the recovery and application inputs.
+
+## Prerequisites and use
+
+Use Windows x64, PowerShell 7.2 or newer and a private, quiescent ordinary
+checkout. The one-time tool build uses MSVC x64 and the Windows SDK.
+Set `-VCVars` to an alternate absolute vcvars64.bat if needed. Build
+diagnostics include tool identities, compiler input paths, linker
+library output and maps. The Vulkan SDK's spirv-val checks the exact
+emitted modules outside the compiler, with the original Vulkan 1.2
+validation environment. Set `-Validator` to its absolute path as needed.
+Only Device needs a suitable GPU, installed driver, validation layer
+and working presentation session.
+
+```powershell
+$check = './tools/Verify-SelfHost.ps1'
+& $check -Session fresh01 -Mode Prepare
+& $check -Session fresh01 -Mode Controls
+& $check -Session fresh01 -Mode Recovery
+& $check -Session fresh01 -Mode Programs
+& $check -Session fresh01 -Mode Device
+```
+
+Choose a fresh session name each time. Controls and Recovery are
+independent after Prepare. Programs needs all checked generations.
+Device needs the admitted applications. With the optional historical
+`-Stage0` executable the Bridge route can run alongside Recovery and
+Compare then checks all ten generation and replay directories together.
+All runs through Programs by default. Measure is a separate, explicit
+invocation after competing work has ended. Use the same frozen inputs.
+
+The launcher verifies the selected executable's SHA-256 through a held
+file handle and creates a single-process job before execution. It uses
+a fresh working tree, empty PATH directory, private temporary directory,
+an explicit standard handle list and a child process restriction.
+[Windows loader events](https://learn.microsoft.com/en-us/windows/win32/debug/debugging-events)
+record loaded modules. Compiler and checker runs reject dependencies
+outside the Windows tree. Device runs record other driver and validation
+libraries. The measurement mode omits debugger attachment. Preserve the
+per-stage logs, source and binary identities and exit statuses in the
+private session. The stage directory must be protected by the caller.
+This process and file isolation does not establish a separate OS install,
+adversarial containment or protected role separation.
+
+Each source bootstrap starts from the original files. The temporary
+predecessor also needs a successful independent `words` comparison
+before running its driver. Every C0 product is checked against the
+frozen source partition before use. Each successor uses the preceding
+checked executable, a fresh directory and the same complete source
+manifest. A bounded binary pipe connects the producer to original-source
+interpretation. Both process exits and exact stream completion are
+required. Each checked package is compared with C0 before becoming the
+next compiler. Rebuilding the same error still fails independent
+admission. Only the toolchain's local development contracts are exercised.
+No image observations, hidden trials or release authority are involved.

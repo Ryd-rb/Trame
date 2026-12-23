@@ -17,6 +17,7 @@ pub const LENGTHS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/driver.leng
 pub const LINKED: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/driver.trame"));
 pub const WORDS: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/driver.words"));
 pub const SITES: &[u8] = include_bytes!(concat!(env!("OUT_DIR"), "/driver.tsv"));
+pub const INPUT: &[u8] = include_bytes!("../../../compiler.trc");
 pub const LIMIT: u64 = 100_000_000_000;
 pub const FILES: [&str; 7] = [
     "linked.trame", "code.words", "sites.tsv", "origins.bin", "map.bin", "program.exe", "build.bin",
@@ -40,6 +41,47 @@ impl<'a> Driver<'a> {
 
     pub fn program(&self) -> &Program<'a> {
         &self.0
+    }
+
+    /// Package the seven initialized products of this exact installed
+    /// compiler. Descriptor bytes enter as a separate read-only loan.
+    /// The installed Trame writer owns the entire manifest, including
+    /// member order, lengths, digests and compact syntax.
+    pub fn package(&self, files: &[Vec<u8>]) -> Result<(u64, Vec<u8>), Stop> {
+        if files.len() != FILES.len() || INPUT.len() > 4 * MIB {
+            return Err(Fault::Storage.into());
+        }
+        let mut ctl = vec![0; 0x420000];
+        let mut marks = vec![0; ctl.len() / 8];
+        let mut regions = vec![Region::input(SOURCES, 1), Region::input(LENGTHS, 8)];
+        for (i, file) in files.iter().enumerate() {
+            if file.len() > CAPACITIES[i + 1] {
+                return Err(Fault::Storage.into());
+            }
+            regions.push(Region::input(file, ALIGN[i + 1]));
+        }
+        regions.push(Region::input(INPUT, 1));
+        regions.push(work(&mut ctl, &mut marks, 8)?);
+        let mut inputs = vec![base(0), natural(SOURCES.len()), base(1), natural(LENGTHS.len() / 8)];
+        inputs.extend((2..=9).map(base));
+        inputs.extend([natural(INPUT.len()), base(10)]);
+        let (mut frames, mut registers, mut transfer) = stack();
+        let mut ws = Workspace {
+            frames: &mut frames, registers: &mut registers, transfer: &mut transfer,
+        };
+        let (ticks, count) =
+            self.0.run("pack_installed", &inputs, &mut regions, ws.loan(), LIMIT, |_| {})?;
+        let run = ws.result(ticks, count, false)?;
+        drop(regions);
+        let fail = |fault| Stop { fault, completed: ticks, word: None };
+        if run.status != 0 || !(1..=4096).contains(&run.value) {
+            return Err(fail(Fault::Image));
+        }
+        let bytes = 32768..32768 + run.value as usize;
+        if bytes.clone().any(|i| marks[i / 8] & (1 << (i % 8)) == 0) {
+            return Err(fail(Fault::Uninitialized));
+        }
+        Ok((ticks, ctl[bytes].to_vec()))
     }
 
     /// The caller receives no mutable output loans on failure. The seven

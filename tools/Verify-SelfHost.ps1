@@ -1,0 +1,789 @@
+#requires -Version 7.2
+# Public development campaign. This launcher selects original sources and
+# new outputs. Only the separate verifier can validate a translation.
+[CmdletBinding()]
+param(
+    [ValidateSet('All','Prepare','Controls','Recovery','Bridge','Compare','Programs','Device','Measure')]
+    [string] $Mode = 'All',
+    [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$')]
+    [string] $Session = ('run-' + [guid]::NewGuid().ToString('N')),
+    [string] $Stage0,
+    [ValidateSet('recovery','bridge')]
+    [string] $Route = 'recovery',
+    [string] $VCVars,
+    [string] $Validator
+)
+Set-StrictMode -Version Latest
+$ErrorActionPreference = 'Stop'
+if (!$IsWindows -or ![Environment]::Is64BitProcess) { throw 'Windows x64 is required' }
+$repo = Split-Path -Parent $PSScriptRoot
+$work = 'progress/provisional/self-host/compiler-01/work'
+$batch = Join-Path $repo "private/self-host-$Session"
+$build = Join-Path $repo ".trame-build/self-host-tools/$Session"
+$tools = Join-Path $batch 'tools'
+$script:failures = [Collections.Generic.List[string]]::new()
+$script:pins = @{}
+$script:scope = $batch
+$utf8 = [Text.UTF8Encoding]::new($false,$true)
+$player = "$work/player.trame"
+$checker = 'bin/recovery-verify.exe'
+$interpreter = 'bin/recovery.exe'
+$inputNames = @('compiler.trc','bootstrap/rebuild/evidence/batch.trc',
+    'examples/split.trame','examples/put.trame','examples/palette.trame',
+    'tools/Verify-SelfHost.ps1','bootstrap/verify/launch.cpp')
+Write-Host "Self-host session $Session mode $Mode at $batch"
+
+function Assert-PlainPath([string] $Path) {
+    $file = [IO.Path]::GetFullPath($Path)
+    while ($file) {
+        if ([IO.File]::GetAttributes($file) -band [IO.FileAttributes]::ReparsePoint) {
+            throw "Refusing redirected path $file"
+        }
+        $file = [IO.Path]::GetDirectoryName($file)
+    }
+}
+function New-PrivateDirectory([string] $Path) {
+    if (Test-Path -LiteralPath $Path) { throw "Fresh directory required at $Path" }
+    $parent = Split-Path -Parent $Path
+    if (!(Test-Path -LiteralPath $parent)) { New-PrivateDirectory $parent }
+    Assert-PlainPath $parent
+    New-Item -ItemType Directory -Path $Path | Out-Null
+    Assert-PlainPath $Path
+}
+function Write-Fresh([string] $Path,[byte[]] $Bytes) {
+    $f = [IO.File]::Open($Path,[IO.FileMode]::CreateNew,[IO.FileAccess]::Write,[IO.FileShare]::None)
+    try { $f.Write($Bytes); $f.Flush($true) } finally { $f.Dispose() }
+}
+function Write-Record([string] $Path,[string] $Text) { Write-Fresh $Path ($utf8.GetBytes($Text)) }
+function Get-Pin([string] $Path) {
+    Assert-PlainPath $Path
+    (Get-FileHash -LiteralPath $Path -Algorithm SHA256).Hash.ToLowerInvariant()
+}
+function Copy-Bound([string] $Source,[string] $Target,[string] $Pin) {
+    $parent = Split-Path -Parent $Target
+    if (!(Test-Path -LiteralPath $parent)) { New-PrivateDirectory $parent }
+    Assert-PlainPath $parent
+    Assert-PlainPath $Source
+    [IO.File]::Copy($Source,$Target,$false)
+    if ((Get-Pin $Target) -cne $Pin) { throw "Input changed during staging $Source" }
+}
+function Invoke-Group([string] $Name,[scriptblock] $Body) {
+    try { & $Body }
+    catch {
+        $reason = "$Name $($_.Exception.Message) $($_.ScriptStackTrace)"
+        $script:failures.Add($reason)
+        Write-Warning $reason
+    }
+}
+function Invoke-Logged([string] $Program,[string[]] $Parameters,[string] $Directory,
+                       [string] $Log,[int[]] $Expected = @(0)) {
+    $start = [DateTime]::UtcNow
+    $identity = Get-Pin $Program
+    $settings = [Diagnostics.ProcessStartInfo]::new($Program)
+    $settings.UseShellExecute = $false
+    $settings.CreateNoWindow = $true
+    $settings.WorkingDirectory = $Directory
+    $settings.RedirectStandardOutput = $true
+    $settings.RedirectStandardError = $true
+    foreach ($arg in $Parameters) { $settings.ArgumentList.Add($arg) }
+    $status = -1
+    $info = [ordered]@{start=$start.ToString('o'); path=$Program; sha256=$identity; arguments=$Parameters;
+        directory=$Directory; session=$Session; mode=$Mode}
+    Write-Record "$Log.start" ($info | ConvertTo-Json -Depth 4 -Compress)
+    $child = [Diagnostics.Process]::new()
+    $child.StartInfo = $settings
+    $stdout = [IO.File]::Open("$Log.stdout",'CreateNew','Write','Read')
+    try {
+        $stderr = [IO.File]::Open("$Log.stderr",'CreateNew','Write','Read')
+        try {
+            if (!$child.Start()) { throw "Cannot launch $Program" }
+            $output = $child.StandardOutput.BaseStream.CopyToAsync($stdout)
+            $errors = $child.StandardError.BaseStream.CopyToAsync($stderr)
+            $child.WaitForExit()
+            [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($output,$errors))
+            $status = $child.ExitCode
+        } finally { $stderr.Dispose() }
+    } finally {
+        $child.Dispose()
+        $stdout.Dispose()
+        $end = [DateTime]::UtcNow
+        $meta = @{end=$end.ToString('o');elapsedMs=[long]($end-$start).TotalMilliseconds;exit=$status}
+        Write-Record "$Log.end" ($meta | ConvertTo-Json -Compress)
+    }
+    if ($Expected -notcontains $status) { throw "$Program exited $status, see $Log" }
+}
+function Initialize-Boundary([string] $Path) {
+    foreach ($name in 'logs','tmp','empty','bin') { New-PrivateDirectory (Join-Path $Path $name) }
+}
+function Get-InputManifest {
+    $entries = [ordered]@{}
+    $files = @($inputNames)
+    foreach ($sub in 'bootstrap/recovery','bootstrap/verify','bootstrap/surface/sample','bootstrap/surface/compute',
+              'bootstrap/rivo/seed/controls',"$work/cases",'stdlib') {
+        $dir = Join-Path $repo $sub
+        foreach ($item in Get-ChildItem -LiteralPath $dir -File -Recurse | Sort-Object FullName) {
+            if ($item.Extension -cin '.trame','.trc','.hpp','.cpp','.ps1') {
+                $files += [IO.Path]::GetRelativePath($repo,$item.FullName).Replace('\','/')
+            }
+        }
+    }
+    foreach ($file in $files) { $entries[$file] = Get-Pin (Join-Path $repo $file) }
+    $raw = [IO.File]::ReadAllText((Join-Path $repo 'compiler.trc'),$utf8)
+    $modules = [regex]::Matches($raw,"\[([A-Za-z0-9._/-]+\.trame) '([0-9a-f]{64})'\]")
+    if ($modules.Count -lt 17 -or $modules.Count -gt 256) { throw 'Compiler part count' }
+    foreach ($row in $modules) {
+        $file = $row.Groups[1].Value
+        if ($file -notmatch '^[A-Za-z0-9_][a-zA-Z0-9._-]*(/[a-zA-Z0-9_][a-zA-Z0-9._-]*)*\.trame$') {
+            throw "Noncanonical source location $file"
+        }
+        $hash = Get-Pin (Join-Path $repo $file)
+        if ($hash -cne $row.Groups[2].Value) { throw "Compiler source mismatch $file" }
+        $entries[$file] = $hash
+    }
+    $entries
+}
+function Build-Tools {
+    New-PrivateDirectory $batch
+    New-PrivateDirectory $build
+    New-PrivateDirectory $tools
+    Initialize-Boundary $batch
+    $inventory = Get-InputManifest
+    Write-Record "$batch/inputs.json" ($inventory | ConvertTo-Json -Depth 4)
+    if (!$VCVars) {
+        $VCVars = Join-Path ([Environment]::GetFolderPath('ProgramFilesX86')) 'Microsoft Visual Studio/2022/BuildTools/VC/Auxiliary/Build/vcvars64.bat'
+    }
+    Assert-PlainPath $VCVars
+    if ($VCVars -match '["&|%!\r\n]') { throw 'Use an ordinary Visual Studio path' }
+    # Import the compiler environment for this process only.
+    $lines = & $env:ComSpec /d /s /c ('"call "' + $VCVars + '" >nul && set"')
+    if ($LASTEXITCODE) { throw 'Developer toolchain unavailable' }
+    foreach ($row in $lines) {
+        if ($row -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],'Process') }
+    }
+    foreach ($name in 'CL','_CL_','LINK','_LINK_') { [Environment]::SetEnvironmentVariable($name,$null,'Process') }
+    $cl = Join-Path $env:VCToolsInstallDir 'bin/Hostx64/x64/cl.exe'
+    $link = Join-Path $env:VCToolsInstallDir 'bin/Hostx64/x64/link.exe'
+    $toolset = @{compiler=(Get-Pin $cl); linker=(Get-Pin $link); setup=(Get-Pin $VCVars);
+        version=$env:VCToolsVersion; kit=$env:WindowsSDKVersion; include=$env:INCLUDE; lib=$env:LIB}
+    Write-Record "$batch/build.json" ($toolset | ConvertTo-Json)
+    $recipe = [ordered]@{ launch='verify/launch.cpp';'recovery-verify'='recovery/main.cpp';
+        recovery='recovery/main.cpp';'recovery-tests'='recovery/tests.cpp' }
+    $installed = [ordered]@{}
+    foreach ($name in $recipe.Keys) {
+        Invoke-Group "build-$name" {
+            $source = Join-Path $repo ("bootstrap/" + $recipe[$name])
+            $options = @('/nologo','/std:c++17','/MT','/O2','/EHsc','/utf-8','/W4','/bigobj','/showIncludes',
+                         "/Fo$name.obj","/Fe$name.exe")
+            if ($name -eq 'recovery-verify') { $options += '/DRECOVERY_VERIFY_ONLY' }
+            $options += @($source,'/link','/INCREMENTAL:NO','/VERBOSE:LIB',"/MAP:$name.map")
+            Invoke-Logged $cl $options $build "$batch/logs/build-$name"
+            $file = "$name.exe"
+            $pin = Get-Pin "$build/$file"
+            Copy-Bound "$build/$file" "$tools/$file" $pin
+            $installed[$file] = $pin
+        }
+    }
+    if ($installed.Count -ne $recipe.Count) { throw 'One or more verification tools failed to build' }
+    Write-Record "$batch/tools.json" ($installed | ConvertTo-Json)
+}
+function Select-Scope([string] $Folder) {
+    $script:scope = $Folder
+    Assert-PlainPath $scope
+    $script:pins = @{}
+    foreach ($name in $installed.Keys) {
+        if ($name -ne 'launch.exe') { $script:pins["bin/$name"] = $installed[$name] }
+    }
+}
+function Start-Stage([string] $Label,[string] $Exe,[string[]] $Arguments = @(),
+                     [int[]] $Expected = @(0),[string[]] $Observe = @(),
+                     [string] $Policy = 'audit',[int] $Timeout = 3600000) {
+    if (!$pins.ContainsKey($Exe)) { throw "No prior executable identity for $Exe" }
+    if ((Get-Pin "$tools/launch.exe") -cne $installed['launch.exe']) { throw 'Launcher identity changed' }
+    $call = @($scope,$Label,"$Timeout",$Policy,$pins[$Exe],$Exe) + $Arguments
+    if ($Observe.Count) { $call += @('::',$pins[$checker],$checker) + $Observe }
+    Write-Host "$([DateTime]::UtcNow.ToString('o')) $Label"
+    Invoke-Logged "$tools/launch.exe" $call $scope "$scope/logs/$Label-launch" $Expected
+}
+function Test-SourceSelection {
+    foreach ($file in $original.Keys) {
+        $pin = Get-Pin (Join-Path $repo $file)
+        if ($pin -cne $original[$file]) { throw "Source changed after freeze $file" }
+    }
+}
+function Copy-Inputs([string] $Destination) {
+    New-PrivateDirectory $Destination
+    Initialize-Boundary $Destination
+    foreach ($name in $installed.Keys) {
+        if ($name -ne 'launch.exe') {
+            Copy-Bound "$tools/$name" "$Destination/bin/$name" $installed[$name]
+        }
+    }
+    foreach ($file in $original.Keys) {
+        if ([IO.Path]::GetExtension($file) -cin '.trame','.trc') {
+            Copy-Bound (Join-Path $repo $file) (Join-Path $Destination $file) $original[$file]
+        }
+    }
+    Select-Scope $Destination
+    foreach ($file in Get-ChildItem -LiteralPath $Destination -File -Recurse -Force) {
+        if ($file.Extension -cnotin '.trame','.trc','.exe') { throw "Unexpected installed file $file" }
+        $relative = [IO.Path]::GetRelativePath($Destination,$file.FullName).Replace('\','/')
+        if (!$original.Contains($relative) -and !$pins.ContainsKey($relative)) { throw "Unexpected input $relative" }
+    }
+}
+function Test-OriginalInputs {
+    foreach ($file in $original.Keys) {
+        if ([IO.Path]::GetExtension($file) -cin '.trame','.trc' -and (Get-Pin "$scope/$file") -cne $original[$file]) {
+            throw "Attempted source substitution $file"
+        }
+    }
+}
+function Save-Generation([string] $Name) {
+    $file = "$Name/program.exe"
+    $before = Get-Pin "$scope/$file"
+    Start-Stage "$Name-admit" $checker @('check-bound','bound/sources.bin','bound/lengths.bin','compiler.trc',$Name)
+    if ($Name -ne 'C0') {
+        Start-Stage "$Name-compare" $checker @('generations','compiler.trc','C0',$Name)
+    }
+    if ((Get-Pin "$scope/$file") -cne $before) { throw "Changed $Name executable during admission" }
+    $script:pins[$file] = $before
+    $products = [ordered]@{}
+    foreach ($member in Get-ChildItem -LiteralPath "$scope/$Name" -File -Force | Sort-Object Name) {
+        $products[$member.Name] = Get-Pin $member.FullName
+    }
+    if ($products.Count -ne 11) { throw 'Compiler package membership' }
+    Write-Record "$scope/logs/$Name-products.json" ($products | ConvertTo-Json)
+}
+function Invoke-Reconstruction([string] $Name) {
+    Copy-Inputs "$batch/$Name"
+    Start-Stage 'freeze' $interpreter @('freeze','compiler.trc','bound')
+    $stream = @('compare','bound/sources.bin','bound/lengths.bin')
+    if ($Name -eq 'bridge') {
+        if (!$Stage0) { throw 'The bridge needs the external development stage-zero artifact' }
+        $pin = Get-Pin $Stage0
+        Copy-Bound $Stage0 "$scope/bin/stage0.exe" $pin
+        $script:pins['bin/stage0.exe'] = $pin
+        Start-Stage 'predecessor' 'bin/stage0.exe' @('prepare','installed')
+        foreach ($file in 'sources.bin','lengths.bin') {
+            if ((Get-Pin "$scope/installed/$file") -cne (Get-Pin "$scope/bound/$file")) {
+                throw "Predecessor binding $file"
+            }
+        }
+        if ((Get-Pin "$scope/installed/input.trc") -cne $original['compiler.trc']) { throw 'Predecessor descriptor' }
+        Start-Stage 'predecessor-words' $checker @('words','bound/sources.bin','bound/lengths.bin',
+            'installed/linked.trame','installed/code.words','installed/sites.tsv')
+        Start-Stage 'C0-build' 'bin/stage0.exe' @('events','installed','C0') -Observe $stream -Timeout 86400000
+    } else {
+        Start-Stage 'C0-build' $interpreter @('bootstrap','compiler.trc','C0') -Timeout 86400000
+    }
+    Save-Generation 'C0'
+    foreach ($number in 1..3) {
+        Test-OriginalInputs
+        $source = 'C' + ($number - 1)
+        $next = "C$number"
+        Start-Stage "$next-build" "$source/program.exe" @('build','compiler.trc','--target','windows-x64',
+            '--out',$next,'--events') -Observe $stream -Timeout 86400000
+        Save-Generation $next
+    }
+    Start-Stage 'all-generations' $checker @('generations','compiler.trc','C0','C1','C2','C3')
+    $digest = Get-Pin "$scope/C3/manifest.trc"
+    Start-Stage 'compiler-check' 'C2/program.exe' @('check','C3','--expect',$digest)
+    Start-Stage 'compiler-replay' 'C3/program.exe' @('replay','C3','--out','confirmed','--expect',$digest)
+    Save-Generation 'confirmed'
+    Start-Stage 'compiler-refuse-pin' 'C2/program.exe' @('check','C3','--expect',('0' * 64)) @(4)
+    Test-OriginalInputs
+    Write-Record "$scope/generations.json" ($pins | ConvertTo-Json)
+}
+function Select-Generation {
+    Select-Scope "$batch/$Route"
+    Test-OriginalInputs
+    $chain = Get-Content -Raw -LiteralPath "$scope/generations.json" | ConvertFrom-Json -AsHashtable
+    foreach ($number in 0..3) {
+        $file = "C$number/program.exe"
+        if ($chain[$file] -cne (Get-Pin "$scope/$file")) { throw "Changed compiler $file" }
+        $script:pins[$file] = $chain[$file]
+    }
+    Start-Stage "$Mode-identity" $checker @('generations','compiler.trc','C0','C1','C2','C3','confirmed')
+}
+function Compare-Routes {
+    Select-Scope $batch
+    Copy-Bound "$tools/recovery-verify.exe" "$batch/$checker" $installed['recovery-verify.exe']
+    Start-Stage 'cross-bootstrap' $checker @('generations','recovery/compiler.trc',
+        'recovery/C0','recovery/C1','recovery/C2','recovery/C3','recovery/confirmed',
+        'bridge/C0','bridge/C1','bridge/C2','bridge/C3','bridge/confirmed')
+}
+function New-Descriptor([string] $File,[string[]] $Parts) {
+    $rows = foreach ($part in $Parts) {
+        $pin = Get-Pin "$scope/$part"
+        "[$part '$pin']"
+    }
+    Write-Record "$scope/$File" ("!1 (format trame.sources/1 modules [" + ($rows -join ' ') + '])')
+}
+function New-ProgramBinding([string] $Id,[string] $Target,[string[]] $Parts,[string] $Descriptor) {
+    $dir = "$scope/bindings/$Id"
+    New-PrivateDirectory $dir
+    $source = [IO.MemoryStream]::new()
+    $lengths = [IO.MemoryStream]::new()
+    try {
+        foreach ($file in $Parts) {
+            $bytes = [IO.File]::ReadAllBytes("$scope/$file")
+            if ($bytes.Length -eq 0) { throw "Empty part $file" }
+            $lengths.Write([BitConverter]::GetBytes([uint64]$bytes.Length))
+            $source.Write($bytes)
+        }
+        Write-Fresh "$dir/sources.bin" $source.ToArray()
+        Write-Fresh "$dir/lengths.bin" $lengths.ToArray()
+    } finally { $source.Dispose(); $lengths.Dispose() }
+    if ($Descriptor) { Write-Fresh "$dir/input.trc" ([IO.File]::ReadAllBytes("$scope/$Descriptor")) }
+    else {
+        $text = "!1 (format trame.single/1 target $Target)"
+        if ($Target -eq 'windows-x64') { $text = '!1 (format trame.single/1)' }
+        if ($Target -ceq 'web-app/1' -and $Parts.Count -eq 2) { $text = '!1 (format trame.web-source/1 target web-app/1)' }
+        if ($Target -cin 'rv64i/1','x86-64/1','aarch64/1') {
+            $text = "!1 (base '0000000000010000' format rivo.m2/1 pins [] profile $Target)"
+        }
+        Write-Record "$dir/input.trc" $text
+    }
+}
+function Test-Program([string] $Id,[string] $Target,[string] $Source,
+                      [string[]] $Parts = @(),[string[]] $Options = @(),[string] $Descriptor = '',
+                      [int] $RunExit = -1,[string] $Compiler = 'C2/program.exe') {
+    if (!$Parts.Count) { $Parts = @($Source) }
+    New-ProgramBinding $Id $Target $Parts $Descriptor
+    $dir = "products/$Id"
+    $again = "replays/$Id"
+    $inputs = @("bindings/$Id/sources.bin","bindings/$Id/lengths.bin","bindings/$Id/input.trc")
+    $runtime = @()
+    if ($Target -cin 'surface/1','device/1') { $runtime = @($player) }
+    $call = @('build',$Source,'--target',$Target,'--out',$dir) + $Options
+    Start-Stage "$Id-build" $Compiler $call
+    if ($Options.Count -and $Options[0] -eq '--job' -and
+          (Get-Pin "$scope/$dir/job.trc") -cne (Get-Pin "$scope/$($Options[1])")) { throw "Changed $Id job" }
+    $exec = "$dir/program.exe"
+    $native = $Target -cin 'windows-x64','surface/1','device/1'
+    if ($native) { $identity = Get-Pin "$scope/$exec" }
+    Start-Stage "$Id-independent" $checker (@('check-bound') + $inputs + @($dir) + $runtime)
+    $hash = Get-Pin "$scope/$dir/manifest.trc"
+    Start-Stage "$Id-check" $Compiler @('check',$dir,'--expect',$hash)
+    Start-Stage "$Id-replay" $Compiler @('replay',$dir,'--out',$again,'--expect',$hash)
+    Start-Stage "$Id-repeat" $checker (@('compare-packages') + $inputs + @($dir,$again) + $runtime)
+    if ($native) {
+        if ((Get-Pin "$scope/$exec") -cne $identity) { throw "Changed $Id executable" }
+        $script:pins[$exec] = $identity
+        if ($RunExit -ge 0) { Start-Stage "$Id-run" $exec @() @($RunExit) }
+    }
+}
+function Deny-Program([string] $Id,[string] $Target,[string] $Source,
+                      [string[]] $Options = @(),[int[]] $Expected = @(4)) {
+    $dir = "products/$Id"
+    Start-Stage "$Id-deny" 'C2/program.exe' (@('build',$Source,'--target',$Target,'--out',$dir) + $Options) $Expected
+    if (Test-Path -LiteralPath "$scope/$dir") { throw "Unexpected publication $dir" }
+}
+function New-Mutation([string] $Source,[string] $Dest,[string] $Old,[string] $New) {
+    $raw = [IO.File]::ReadAllText("$scope/$Source",$utf8)
+    if ($raw.IndexOf($Old,[StringComparison]::Ordinal) -lt 0) { throw "Missing mutation site in $Source" }
+    Write-Record "$scope/$Dest" ($raw.Replace($Old,$New))
+}
+function Test-Finite([string] $Target) {
+    $id = $Target.Split('/')[0]
+    Test-Program $id $Target 'examples/split.trame'
+    if ($Target -notin 'rv64i/1','x86-64/1','aarch64/1') { return }
+    $code = [IO.File]::ReadAllBytes("$scope/products/$id/code.bin")
+    $pin = [Convert]::ToHexString($code).ToLowerInvariant()
+    $plan = "inputs/$id-pin.trc"
+    $wrong = "inputs/$id-stale.trc"
+    Write-Record "$scope/$plan" "!1 (base '0000000000010000' format rivo.m2/1 pins [[0 '$pin']] profile $Target)"
+    Test-Program "$id-pin" $Target 'examples/split.trame' -Options @('--plan',$plan) -Descriptor $plan
+    $code[0] = $code[0] -bxor 1
+    New-Mutation $plan $wrong $pin ([Convert]::ToHexString($code).ToLowerInvariant())
+    Deny-Program "$id-stale" $Target 'examples/split.trame' @('--plan',$wrong) @(4,5)
+}
+function Test-Native {
+    $case = "$work/cases/native"
+    Invoke-Group 'calendar' { Test-Program 'calendar' 'windows-x64' "$case/calendar.trame" -RunExit 97 }
+    Invoke-Group 'wide' { Test-Program 'wide' 'windows-x64' "$case/pairs.trame" -RunExit 31 }
+    foreach ($fault in 'overflow','recurse') {
+        Invoke-Group $fault { Test-Program $fault 'windows-x64' "$case/$fault.trame" -RunExit 5 }
+    }
+    Invoke-Group 'library-client' {
+        $parts = @('stdlib/numbers/scalar.trame',"$case/freight.trame")
+        New-Descriptor 'freight.trc' $parts
+        Test-Program 'freight' 'windows-x64' 'freight.trc' -Parts $parts -Descriptor 'freight.trc' -RunExit 77
+        New-Mutation 'freight.trc' 'stale.trc' (Get-Pin "$scope/$($parts[1])") ('0' * 64)
+        Deny-Program 'stale' 'windows-x64' 'stale.trc'
+        New-Descriptor 'forward.trc' @($parts[1],$parts[0])
+        Deny-Program 'forward' 'windows-x64' 'forward.trc'
+        New-Descriptor 'duplicate.trc' @($parts[0],$parts[0],$parts[1])
+        Deny-Program 'duplicate' 'windows-x64' 'duplicate.trc'
+        New-Mutation $parts[1] 'wrong.trame' 'ceil_div_contract' 'other_contract'
+        New-Descriptor 'wrong.trc' @($parts[0],'wrong.trame')
+        Deny-Program 'contract' 'windows-x64' 'wrong.trc'
+    }
+    Invoke-Group 'rename' {
+        New-Mutation "$case/pairs.trame" 'renamed.trame' 'product' 'multiplyPair'
+        New-Mutation 'renamed.trame' 'spaced.trame' ' [fn ' "  [fn    "
+        Test-Program 'names' 'windows-x64' 'spaced.trame' -RunExit 31
+        New-Mutation "$case/pairs.trame" 'cold.trame' "[u32 '51']" "[u64 '51']"
+        Deny-Program 'cold' 'windows-x64' 'cold.trame'
+        New-Mutation "$case/pairs.trame" 'extra.trame' '])' ']) +'
+        Deny-Program 'extra' 'windows-x64' 'extra.trame'
+    }
+    foreach ($target in 'um16/1','web-um16/1','rv64i/1','x86-64/1','aarch64/1') {
+        Invoke-Group $target { Test-Finite $target }
+    }
+    Invoke-Group 'kernel-module' { Test-Program 'kernel' 'kernel/1' 'bootstrap/surface/sample/clock.trame' }
+    Invoke-Group 'graphics' { Test-Program 'graphics' 'graphics/1' 'bootstrap/surface/sample/dial.trame' }
+}
+function Test-SeedInvocation([string] $Name,[string] $Suffix,[bigint] $Word,
+                              [int] $Read = 16,[int] $Write = 16,[int] $Fuel = 200) {
+    $id = "seed-$Name-$Suffix"
+    $hex = [Convert]::ToHexString($Word.ToByteArray($true,$false)).ToLowerInvariant().PadRight(32,'0')
+    $job = "inputs/$id.trc"
+    Write-Record "$scope/$job" ("!1 (args [[ptr 0 0] [ptr 1 0]] buffers [[16 '$hex' $Read 0] " +
+        "[16 '' 16 $Write]] format rivo.job/1 fuel $Fuel)")
+    Test-Program $id 'rivo.sys-x64/1' "bootstrap/rivo/seed/controls/$Name.trame" -Options @('--job',$job)
+    $expected = if ($Fuel -eq 2) { 'fuel' }
+                elseif ($Read -lt 16 -or $Write -lt 16) { 'grant' }
+                elseif ($Name -eq 'division' -and ($Word % 64) -eq 0) { 'division-by-zero' }
+                else { 'ok' }
+    $record = [IO.File]::ReadAllText("$scope/products/$id/result.trc",$utf8)
+    if ($record -cnotmatch ("\bstatus " + $expected + '(?:\s|\))')) { throw "Seed outcome $id" }
+}
+function Test-Systems {
+    $mask = [bigint]::Pow(2,128) - 1
+    $samples = [ordered]@{
+        arithmetic=@(0,1,39,([bigint]::Pow(2,125)+15),$mask)
+        loop=@(0,1,5,6,15,($mask-12))
+        division=@(1,37,$mask,0,64)
+        edges=@(0,6,7,$mask)
+    }
+    foreach ($name in $samples.Keys) {
+        $index = 0
+        foreach ($word in $samples[$name]) {
+            Invoke-Group "seed-$name-$index" { Test-SeedInvocation $name "$index" $word }
+            ++$index
+        }
+        Invoke-Group "seed-$name-write" { Test-SeedInvocation $name 'write' 1 -Write 0 }
+        Invoke-Group "seed-$name-read" { Test-SeedInvocation $name 'read' 1 -Read 0 }
+        Invoke-Group "seed-$name-fuel" { Test-SeedInvocation $name 'fuel' 1 -Fuel 2 }
+    }
+    Invoke-Group 'rollback' { Test-SeedInvocation 'division' 'rollback' 37 -Write 2 }
+    Invoke-Group 'static' { Test-Program 'sys-static' 'rivo.sys-x64/1' 'examples/put.trame' }
+    Invoke-Group 'scheduled' { Test-Program 'scheduled-static' 'systems/1' 'examples/put.trame' }
+    foreach ($case in 'put','outside','denied','actor','short','overrun') {
+        Invoke-Group "schedule-$case" {
+            $job = @('--job',"$work/cases/systems/$case.trc")
+            if ($case -in 'put','outside') {
+                Test-Program "schedule-$case" 'systems/1' 'examples/put.trame' -Options $job
+            } else {
+                Deny-Program "schedule-$case" 'systems/1' 'examples/put.trame' $job @(4,5)
+            }
+        }
+    }
+}
+function Test-Browser {
+    $base = "$work/cases/web"
+    $app = "$base/clicks-app.trame"
+    $module = "$base/clicks.trame"
+    $pair = @('--module',$module)
+    Invoke-Group 'web-palette' { Test-Program 'web-palette' 'web-app/1' 'examples/palette.trame' }
+    Invoke-Group 'web-toggle' { Test-Program 'web-toggle' 'web-app/1' "$base/toggle.trame" }
+    Invoke-Group 'web-clicks' { Test-Program 'web-clicks' 'web-app/1' $app @($app,$module) $pair }
+    Invoke-Group 'web-missing' { Deny-Program 'web-missing' 'web-app/1' $app }
+    Invoke-Group 'web-extra' { Deny-Program 'web-extra' 'web-app/1' "$base/toggle.trame" $pair }
+    Invoke-Group 'web-stale' {
+        New-Mutation $module 'inputs/alias.trame' 'state' 'other'
+        Deny-Program 'web-stale' 'web-app/1' $app @('--module','inputs/alias.trame')
+    }
+    Invoke-Group 'web-hook' {
+        New-Mutation $app 'inputs/missing.trame' 'view display' 'view unknown'
+        Deny-Program 'web-hook' 'web-app/1' 'inputs/missing.trame' $pair @(4,5)
+    }
+    Invoke-Group 'web-cold' {
+        New-Mutation $module 'inputs/cold.trame' "[u16 '1']" "[u32 '1']"
+        New-Mutation $app 'inputs/cold-app.trame' (Get-Pin "$scope/$module") (Get-Pin "$scope/inputs/cold.trame")
+        Deny-Program 'web-cold' 'web-app/1' 'inputs/cold-app.trame' @('--module','inputs/cold.trame')
+    }
+    foreach ($row in @(@('queue','queue 1','queue 0',4),@('guards','guard arg','guard +',5),
+        @('read','decimal left','decimal arg',4),@('duplicate','[left right]','[right right]',4))) {
+        Invoke-Group $row[0] {
+            $name = "web-$($row[0])"
+            New-Mutation "$base/toggle.trame" "inputs/$name.trame" $row[1] $row[2]
+            Deny-Program $name 'web-app/1' "inputs/$name.trame" -Expected @($row[3])
+        }
+    }
+}
+function Get-CompactDigest([string] $Pin) {
+    if ($Pin[0] -in [char[]]'0123456789') { "'$Pin'" } else { $Pin }
+}
+function New-Tampered([string] $From,[string] $To,[string] $Member,[int] $At) {
+    New-PrivateDirectory "$scope/$To"
+    foreach ($item in Get-ChildItem -LiteralPath "$scope/$From" -Force -File) {
+        if ($item.Name -cnotin @($Member,'manifest.trc')) {
+            Copy-Bound $item.FullName "$scope/$To/$($item.Name)" (Get-Pin $item.FullName)
+        }
+    }
+    $raw = [IO.File]::ReadAllBytes("$scope/$From/$Member")
+    $raw[$At] = $raw[$At] -bxor 1
+    Write-Fresh "$scope/$To/$Member" $raw
+    $old = Get-CompactDigest (Get-Pin "$scope/$From/$Member")
+    $new = Get-CompactDigest (Get-Pin "$scope/$To/$Member")
+    New-Mutation "$From/manifest.trc" "$To/manifest.trc" $old $new
+}
+function Test-Refusals {
+    foreach ($member in 'program.exe','origins.bin','map.bin','sites.tsv','code.words','linked.trame') {
+        Invoke-Group "tamper-$member" {
+            $label = 'corrupt-' + $member.Split('.')[0]
+            $to = "inputs/$label"
+            New-Tampered 'products/wide' $to $member -1
+            Start-Stage "$label-refuse" $checker @('check',$to) @(2)
+            Start-Stage "$label-local" 'C3/program.exe' @('check',$to) @(4)
+        }
+    }
+    Invoke-Group 'consistent-wrong' {
+        # The same wrong program, including a renewed digest, in both
+        # generations. This must fail even when a byte comparison agrees.
+        New-Tampered 'C3' 'inputs/wrong1' 'program.exe' 0x5000
+        New-Tampered 'C3' 'inputs/wrong2' 'program.exe' 0x5000
+        Start-Stage 'wrong-generations' $checker @('generations','compiler.trc','inputs/wrong1','inputs/wrong2') @(2)
+    }
+    Invoke-Group 'substitute' {
+        Start-Stage 'substitute' $checker @('check-bound','bindings/wide/sources.bin',
+            'bindings/wide/lengths.bin','bindings/wide/input.trc','products/names') @(2)
+    }
+    Invoke-Group 'unexpected-file' {
+        $to = 'inputs/extra'
+        New-PrivateDirectory "$scope/$to"
+        foreach ($file in Get-ChildItem -LiteralPath "$scope/products/wide" -File) {
+            Copy-Bound $file.FullName "$scope/$to/$($file.Name)" (Get-Pin $file.FullName)
+        }
+        Write-Record "$scope/$to/extra" 'unknown'
+        Start-Stage 'extras-refuse' $checker @('check',$to) @(2)
+        Start-Stage 'extras-local' 'C2/program.exe' @('check',$to) @(4)
+    }
+    Invoke-Group 'occupied' {
+        $pin = Get-Pin "$scope/products/wide/manifest.trc"
+        Start-Stage 'occupied' 'C2/program.exe' @('build',"$work/cases/native/calendar.trame",
+            '--target','windows-x64','--out','products/wide') @(6)
+        if ((Get-Pin "$scope/products/wide/manifest.trc") -cne $pin) { throw 'Occupied product replaced' }
+        Start-Stage 'retained' $checker @('check','products/wide')
+    }
+}
+function Export-ShaderInputs([string] $Id) {
+    # Read the already admitted subject for the separate SDK validator.
+    $exe = "$scope/products/$Id/program.exe"
+    if ((Get-Pin $exe) -cne $pins["products/$Id/program.exe"]) { throw 'Application identity changed' }
+    $f = [IO.BinaryReader]::new([IO.File]::OpenRead($exe))
+    try {
+        $f.BaseStream.Position = 0x1d8
+        if ([Text.Encoding]::ASCII.GetString($f.ReadBytes(8)).TrimEnd([char]0) -cne '.app') { throw 'Missing app section' }
+        $size = $f.ReadUInt32()
+        $f.BaseStream.Position += 8
+        $start = $f.ReadUInt32()
+        $f.BaseStream.Position = $start + 0x6000
+        $plan = $f.ReadUInt64()
+        if ($plan -lt 256 -or $plan -gt $size) { throw 'Bad shader payload extent' }
+        $f.BaseStream.Position += $plan
+        $i = 0
+        while ($f.BaseStream.Position -lt $start+$size) {
+            $bytes = $f.ReadUInt64()
+            if (!$bytes -or $bytes -gt $start+$size-$f.BaseStream.Position) { throw 'Bad shader extent' }
+            $data = $f.ReadBytes([int]$bytes)
+            if ($data.Length -ne $bytes) { throw 'Short shader' }
+            Write-Fresh "$scope/inputs/$Id-$i.spv" $data
+            ++$i
+        }
+        if ($f.BaseStream.Position -ne $start+$size -or !$i) { throw 'Incomplete shader extraction' }
+        $i
+    } finally { $f.Dispose() }
+}
+function Test-Shader([string] $Id,[string] $File) {
+    $val = $Validator
+    if (!$val -and $env:VULKAN_SDK) { $val = Join-Path $env:VULKAN_SDK 'Bin/spirv-val.exe' }
+    if (!$val) { $val = (Get-Command -Name 'spirv-val.exe' -CommandType Application).Source }
+    Invoke-Logged $val @('--target-env','vulkan1.2',"$scope/$File") $scope "$scope/logs/$Id-validator"
+}
+function Test-Applications {
+    $sample = 'bootstrap/surface/sample'
+    $scan = 'bootstrap/surface/compute'
+    $clock = @("$sample/main.trame","$sample/clock.trame","$sample/dial.trame","$sample/README.trame",$player)
+    $compute = @("$scan/main.trame","$scan/helper.trame","$scan/parallel.trame","$scan/graph.trame",$player)
+    Invoke-Group 'clock' { Test-Program 'clock' 'surface/1' $sample $clock @('--player',$player) }
+    Invoke-Group 'scan' { Test-Program 'scan' 'device/1' $scan $compute @('--player',$player) }
+    Invoke-Group 'runtime-pin' {
+        New-Mutation $player 'inputs/other-player.trame' 'WinPlayerV1' 'BadPlayerV1'
+        Deny-Program 'other-player' 'device/1' $scan @('--player','inputs/other-player.trame') @(4,5)
+    }
+    foreach ($id in 'clock','scan') {
+        Invoke-Group "$id-spirv" {
+            $count = Export-ShaderInputs $id
+            for ($i=0; $i -lt $count; ++$i) {
+                Invoke-Group "$id-$i" { Test-Shader "$id-$i" "inputs/$id-$i.spv" }
+            }
+        }
+    }
+    Invoke-Group 'independent-graphics' { Test-Shader 'standalone' 'products/graphics/graphics.spv' }
+    $exe = 'products/clock/program.exe'
+    Invoke-Group 'clock-check' { Start-Stage 'clock-headless' $exe @('--check') }
+    foreach ($op in 'predicates','witness','trials') {
+        Invoke-Group "clock-$op" {
+            $observe = @("surface-$op",'bindings/clock/sources.bin','bindings/clock/lengths.bin',
+                         $player,'products/clock/linked.trame')
+            if ($op -ne 'predicates') { $observe += 'inputs/clock-0.spv' }
+            Start-Stage "clock-$op" $exe @("--$op") -Observe $observe
+        }
+    }
+    Write-Record "$scope/programs.json" ($pins | ConvertTo-Json)
+}
+function Test-Programs {
+    foreach ($dir in 'bindings','products','inputs','replays') { New-PrivateDirectory "$scope/$dir" }
+    Test-Native
+    Test-Systems
+    Test-Browser
+    Test-Refusals
+    Test-Applications
+    Test-OriginalInputs
+}
+function Test-Controls {
+    Select-Scope "$batch/controls"
+    Invoke-Group 'independent-controls' { Start-Stage 'controls' 'bin/recovery-tests.exe' }
+    Invoke-Group 'no-creation' {
+        Start-Stage 'checker-read-only' $checker @('freeze','compiler.trc','refused') @(3)
+        if (Test-Path -LiteralPath "$scope/refused") { throw 'Check-only binary wrote a snapshot' }
+    }
+    Invoke-Group 'compiler-corpus' {
+        Start-Stage 'corpus' $interpreter @('corpus','compiler.trc','bootstrap/rebuild/evidence/batch.trc')
+    }
+    Invoke-Group 'libraries' { Start-Stage 'libraries' $interpreter @('libraries','stdlib') }
+    foreach ($case in Get-ChildItem -LiteralPath "$scope/$work/cases/zuno" -Filter '*.trc' -File) {
+        Invoke-Group $case.Name {
+            Start-Stage "guest-$($case.BaseName)" $interpreter @('exercise','compiler.trc',"$work/cases/zuno/$($case.Name)")
+        }
+    }
+    Test-OriginalInputs
+}
+function Select-Applications {
+    Select-Generation
+    $apps = Get-Content -Raw -LiteralPath "$scope/programs.json" | ConvertFrom-Json -AsHashtable
+    foreach ($id in 'clock','scan') {
+        $exe = "products/$id/program.exe"
+        if ($apps[$exe] -cne (Get-Pin "$scope/$exe")) { throw "Changed $id executable" }
+        Start-Stage "$Mode-$id-admit" $checker @('check-bound',"bindings/$id/sources.bin",
+            "bindings/$id/lengths.bin","bindings/$id/input.trc","products/$id",$player)
+        $script:pins[$exe] = $apps[$exe]
+    }
+}
+function Test-Report([string] $Text,[int] $N) {
+    $reports = [regex]::Matches($Text,'(?m)^retired (\d+) ([-\d ]+)\r?$')
+    if ($reports.Count -ne $N -or !$Text.Contains("submitted=$N retries=")) { throw 'Incomplete retirement' }
+    for ($i=0; $i -lt $N; ++$i) {
+        $k = $i + 1
+        $sum = [int]([Math]::Ceiling($k / 2.0) * 64)
+        $wanted = "0 0 1 101 $k $sum -1 $($k % 2) 1920 1080 2080 1"
+        if ([int]$reports[$i].Groups[1].Value -ne $i -or $reports[$i].Groups[2].Value -cne $wanted) {
+            throw "Wrong retired state at $i"
+        }
+    }
+    if (!$Text.Contains("device report $wanted")) { throw 'Missing final state' }
+}
+function Test-Frames([string] $Text,[int] $N) {
+    $rows = [regex]::Matches($Text,'(?m)^frame_time ([^\r\n]+)\r?$')
+    if ($rows.Count -ne $N -or !$Text.Contains("frame_time_summary retained=$N dropped=0")) { throw 'Frame count' }
+    for ($i=0; $i -lt $N; ++$i) {
+        $row = @{}
+        foreach ($field in $rows[$i].Groups[1].Value.Split(' ')) {
+            if ($field -cnotmatch '^([a-z0-9_]+)=(\d+)$') { throw "Frame field $field" }
+            $row.Add($Matches[1],[uint64]$Matches[2])
+        }
+        $visible = $N -ne 31 -and !($N -eq 30 -and $i -in 1,4)
+        if ($row.index -ne $i -or $row.rendered -ne [int]$visible -or
+            $row.host_submit_interval_valid -ne [int]($i -gt 0) -or
+            $row.host_present_return_interval_valid -ne [int]($i -gt 0 -and $visible) -or
+            $row.host_fence_observed_interval_valid -ne [int]($i -gt 0) -or
+            $row.gpu_end_interval_valid -ne [int]($row.gpu_available -and $i -gt 0) -or
+            (!$visible -and $row.gpu_graphics_us -ne 0) -or $row.gpu_frame_us -lt $row.gpu_graphics_us -or
+            $row.host_attempt_us -lt $row.host_submit_us) { throw "Frame ordering at $i" }
+    }
+}
+function Test-Devices {
+    Select-Applications
+    $exe = 'products/scan/program.exe'
+    $base = @('--validation','--workload')
+    foreach ($n in 1,2,7,24,29,30,31,33) {
+        Invoke-Group "scan-$n" {
+            $flags = @('--probe',"$n",'--case','0','--samples') + $base
+            if ($n -eq 24) { $flags += '--kernel-totals' }
+            if ($n -eq 30) { $flags += '--lifecycle' }
+            if ($n -eq 31) { $flags += '--compute-only' }
+            if ($n -eq 33) { $flags += '--fast-compile' }
+            if ($n -ge 29) { $flags += '--frame-times' }
+            Start-Stage "device-$n" $exe $flags -Policy device -Timeout 120000
+            $text = [IO.File]::ReadAllText("$scope/logs/device-$n.out",$utf8)
+            Test-Report $text $n
+            if ($n -ge 29) { Test-Frames $text $n }
+            elseif ($text -cmatch '(?m)^frame_time ') { throw 'Unexpected frame detail' }
+            if ($n -eq 30) {
+                foreach ($message in 'lifecycle rejected missing features','1919x1080','1920x1080') {
+                    if (!$text.Contains($message)) { throw "Missing lifecycle evidence $message" }
+                }
+            }
+            if ($n -eq 24 -and $text -cmatch '(?m)^GPU frame execution ') {
+                foreach ($pattern in '^GPU kernel total init n=1 ','^GPU kernel total prefix n=24 ',
+                                      '^kernel_us prefix 0( \d+){24}\r?$') {
+                    if ($text -cnotmatch ('(?m)' + $pattern)) { throw "Missing aggregate $pattern" }
+                }
+            }
+        }
+    }
+    $faults = @(8,2,1,4,16,4)
+    for ($i=1; $i -le $faults.Count; ++$i) {
+        Invoke-Group "scan-fault-$i" {
+            Start-Stage "device-fault-$i" $exe (@('--probe','1','--case',"$i") + $base) @(1) -Policy device -Timeout 120000
+            $text = [IO.File]::ReadAllText("$scope/logs/device-fault-$i.out",$utf8)
+            $mask = 'device compute fault mask 0x' + $faults[$i-1].ToString('x8')
+            if (!$text.Contains($mask)) { throw "Missing fault $mask" }
+        }
+    }
+    $i=0
+    foreach ($opts in @(@('--probe','5','--lifecycle'),@('--probe','6','--compute-only','--lifecycle'),
+                        @('--probe','1','--kernel-totals','--frame-times'))) {
+        Invoke-Group "bad-options-$i" { Start-Stage "bad-options-$i" $exe ($opts + $base) @(1) -Policy device }
+        ++$i
+    }
+    Start-Stage 'clock-probe' 'products/clock/program.exe' (@('--probe','8','--case','0') + $base) -Policy device -Timeout 120000
+}
+if ($Mode -in 'Prepare','All') { Build-Tools }
+Assert-PlainPath $batch
+$installed = Get-Content -Raw -LiteralPath "$batch/tools.json" | ConvertFrom-Json -AsHashtable
+$original = Get-Content -Raw -LiteralPath "$batch/inputs.json" | ConvertFrom-Json -AsHashtable
+foreach ($file in $installed.Keys) {
+    if ((Get-Pin "$tools/$file") -cne $installed[$file]) { throw "Tool identity changed $file" }
+}
+Test-SourceSelection
+if ($Mode -in 'All','Controls') {
+    Invoke-Group 'public-controls' { Copy-Inputs "$batch/controls"; Test-Controls }
+}
+if ($Mode -in 'All','Recovery') {
+    Invoke-Group 'recovery-chain' { Invoke-Reconstruction 'recovery' }
+}
+if ($Mode -eq 'Bridge' -or ($Mode -eq 'All' -and $Stage0)) {
+    Invoke-Group 'bridge-chain' { Invoke-Reconstruction 'bridge' }
+}
+if ($Mode -eq 'Compare' -or ($Mode -eq 'All' -and $Stage0)) {
+    Invoke-Group 'compare-routes' { Compare-Routes }
+}
+if ($Mode -in 'All','Programs') {
+    Invoke-Group 'programs' { Select-Generation; Test-Programs }
+}
+if ($Mode -eq 'Device') { Invoke-Group 'physical-application' { Test-Devices } }
+if ($Mode -eq 'Measure') {
+    # Explicit, isolated command. Do not mix with builds, debuggers or other probes.
+    Select-Applications
+    Start-Stage 'clock-profile' 'products/clock/program.exe' @('--profile','241','--case','0','--seed','810') -Policy measure
+    Start-Stage 'scan-profile' 'products/scan/program.exe' @('--probe','120','--workload','--case','0') -Policy measure
+}
+Test-SourceSelection
+if ($failures.Count) {
+    Write-Record "$batch/logs/$Mode-$Route-failures.txt" ($failures -join [Environment]::NewLine)
+    throw "$($failures.Count) verification groups failed. See $batch"
+}
+Write-Host "Completed development campaign $Mode at $batch. Protected and release checks remain separate."

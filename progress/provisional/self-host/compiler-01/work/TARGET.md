@@ -2259,3 +2259,23 @@ prefix. No callee may retain a grant, dispose an object or escalate the
 read-only restriction during view. The static rollback copy stays
 inaccessible to user code. The adapter owns the three lifetimes and
 ends both mailbox loans before the next dispatch.
+
+For a u64 position or i128 displacement outside the declared module
+subset, a failed physical bound guard produces a contained profile fault.
+A claim of unrestricted UM-S equivalence needs an additional proof that
+all reachable operands and results stay in range. For a module binding,
+the UM-S site inventory numbers its single original part zero, with
+static declarations in source order. The outer application binds this
+part at partition index one by its own length and digest.
+
+## Development stage zero package
+
+The temporary bridge supplies only its already installed inputs and the
+seven fully initialized outputs to pack_installed. This Trame function
+copies the original compiler descriptor into a new control loan and
+runs the same make_package as the native command. The source, lengths,
+seven members and original descriptor enter as read-only data. Read the
+returned manifest from the initialized prefix at offset 32768, at most
+4096 bytes. No successor depends on this bridge. Large observations
+cover the entire build_exe call. Digest writing remains outside the
+pure call just as it does for the native adapter.

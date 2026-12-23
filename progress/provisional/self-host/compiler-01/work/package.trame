@@ -194,4 +194,23 @@
     [exit [[status u64]] [
     ] [s25 ret [[u64 '0'] status [u64 '0'] [u64 '0']]]]
   ]]
+  [fn pack_installed [ptr u64 ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr u64 ptr] [u8 u64] pack_installed_contract [
+    [entry [[src ptr] [n u64] [sizes ptr] [count u64] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [input ptr] [length u64] [ctl ptr]] [
+      [s0 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s1 [[s u8] [end u64]] [call copy_range] [input [u64 '0'] length p [u64 '4194304'] [u64 '0']]]
+      [s2 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s3 if ok [metadata [src n sizes count joined code sites origins map exe info end ctl]] [fail []]]]
+    [metadata [[src ptr] [n u64] [sizes ptr] [count u64] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [end u64] [ctl ptr]] [
+      [s4 [] [call set_word] [ctl [u64 '7'] [u64 '0']]]
+      [s5 [] [call set_word] [ctl [u64 '8'] n]]
+      [s6 [] [call set_word] [ctl [u64 '9'] count]]
+      [s7 [] [call set_word] [ctl [u64 '10'] end]]
+      [s8 [[ok bool]] [call make_package] [src sizes joined code sites origins map exe info ctl]]
+    ] [s9 if ok [done [ctl]] [fail []]]]
+    [done [[ctl ptr]] [
+      [s10 [[bytes u64]] [call get_word] [ctl [u64 '14']]]
+    ] [s11 ret [[u8 '0'] bytes]]]
+    [fail [] [
+    ] [s12 ret [[u8 '78'] [u64 '0']]]]
+  ]]
 ])
