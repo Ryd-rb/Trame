@@ -189,7 +189,7 @@ pub fn expand(bytes: &[u8]) -> Result<Expansion> {
     let decls = list(&fields["decls"])?;
     // Surface modules share this table after linking. A larger table does
     // not expand the per-path call stack or the byte and instruction budgets.
-    if decls.len() > 512 {
+    if decls.len() > 1024 {
         return Err("kernel declaration limit".into());
     }
     let mut depths = BTreeMap::new();

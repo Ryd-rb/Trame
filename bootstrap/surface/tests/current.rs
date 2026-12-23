@@ -72,3 +72,58 @@ fn imported_widths_are_checked_against_real_linked_definitions_even_when_unused(
         }
     }
 }
+
+#[test]
+fn link_and_check_the_last_cpu_import_and_refuse_overflow() {
+    for count in [64, 65] {
+        let mut files = files();
+        let mut imports = format!("kernels :{count} clock");
+        for i in 1..count {
+            let code = format!(
+                "!k2 (name unit{i} entry read{i} const () decls :\n  fn read{i} i x ::\n    return add x {i}\n)"
+            );
+            imports.push_str(&format!(" unit{i}"));
+            files.insert(format!("unit{i}"), code.into_bytes());
+        }
+        let main = String::from_utf8(files["main"].clone()).unwrap();
+        files.insert(
+            "main".into(),
+            main.replace("kernels :1 clock", &imports).into_bytes(),
+        );
+        let linked = link::link(|name| Ok(files[name].clone()));
+        let checked = trame_finite::source::Source::read(&files);
+        if count == 64 {
+            let (expanded, _) = trame_kernel::compile(&linked.unwrap().source).unwrap();
+            assert_eq!(expanded.module.entry, "read63");
+            checked
+                .unwrap()
+                .check_expansion(expanded.source.as_bytes())
+                .unwrap();
+        } else {
+            assert_eq!(linked.err().unwrap(), "duplicate or excess import");
+            assert_eq!(checked.err().unwrap(), "duplicate or excess kernel");
+        }
+    }
+}
+
+#[test]
+fn larger_notes_keep_the_limits_on_other_guide_sections() {
+    let files = files();
+    for (field, limit) in [("notes", 128), ("play", 64)] {
+        for count in [limit, limit + 1] {
+            let mut project = String::new();
+            for line in include_str!("../sample/README.trame").lines() {
+                if line.starts_with(field) {
+                    project.push_str(&format!("{field} :{count}{}", " 'text'".repeat(count)));
+                } else {
+                    project.push_str(line);
+                }
+                project.push('\n');
+            }
+            assert_eq!(
+                link::project::read(Some(project.as_bytes()), &files).is_ok(),
+                count <= limit
+            );
+        }
+    }
+}

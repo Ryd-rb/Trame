@@ -47,7 +47,8 @@ pub fn read(program: Option<&[u8]>, files: &BTreeMap<String, Vec<u8>>) -> Result
     }
     for key in ["requires", "build", "play", "notes"] {
         let lines = list(&project[key])?;
-        if !(1..=64).contains(&lines.len()) {
+        let max_lines = if key == "notes" { 128 } else { 64 };
+        if !(1..=max_lines).contains(&lines.len()) {
             return Err(format!("invalid {key} length"));
         }
         for line in lines {

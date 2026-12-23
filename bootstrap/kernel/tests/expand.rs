@@ -38,15 +38,15 @@ fn wide_declaration_table_resolves_high_indices_and_rejects_overflow() {
     use std::fmt::Write;
     use trame_finite::source::Source;
     let mut code = String::from("!k2 (\nname batch\nentry run\nconst ()\ndecls :\n");
-    for i in 0..511 {
+    for i in 0..1023 {
         writeln!(code, "  fn part{i} i x ::\n    return add x {i}").unwrap();
     }
-    code.push_str("  fn run i x ::\n    return add part256 x part510 x\n)\n");
+    code.push_str("  fn run i x ::\n    return add part512 x part1022 x\n)\n");
     let src = code.as_bytes();
     let e = trame_kernel::expand(src).unwrap();
     let checker = Source::kernel(src).unwrap();
     let report = checker.check_expansion(e.source.as_bytes()).unwrap();
-    assert_eq!(report.functions, 512);
+    assert_eq!(report.functions, 1024);
     trame_kernel::compile(src).unwrap();
     let mut m = Machine::new(
         e.module,
@@ -57,8 +57,8 @@ fn wide_declaration_table_resolves_high_indices_and_rejects_overflow() {
     )
     .unwrap();
     m.run_isolated(64).unwrap();
-    assert_eq!(m.result(0).unwrap(), [word(772)]);
-    let duplicate = code.replace("fn part510 ", "fn part256 ");
+    assert_eq!(m.result(0).unwrap(), [word(1540)]);
+    let duplicate = code.replace("fn part1022 ", "fn part512 ");
     assert!(trame_kernel::expand(duplicate.as_bytes()).is_err());
     assert!(Source::kernel(duplicate.as_bytes()).is_err());
     let extra = code.replace("  fn run", "  fn extra i x ::\n    return x\n  fn run");

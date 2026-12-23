@@ -177,7 +177,7 @@ impl Source {
         let mut seen = BTreeSet::new();
         for n in list(field(&app, "kernels")?)? {
             let key = text(n)?;
-            if !seen.insert(key.to_ascii_lowercase()) || seen.len() > 32 {
+            if !seen.insert(key.to_ascii_lowercase()) || seen.len() > 64 {
                 return Err("duplicate or excess kernel".into());
             }
             let module = record(files.get(key).ok_or("no kernel")?, b"!k2 ")?;

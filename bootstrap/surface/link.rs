@@ -336,7 +336,8 @@ pub fn link(mut fetch: impl FnMut(&str) -> Result<Vec<u8>>) -> Result<Applicatio
     let mut total = 0;
     for file in list(&app["kernels"])? {
         let id = name(file)?;
-        if names.len() >= 34 || !names.insert(id.to_ascii_lowercase()) {
+        // main and the graphics module occupy two names before any CPU imports.
+        if names.len() >= 66 || !names.insert(id.to_ascii_lowercase()) {
             return Err("duplicate or excess import".into());
         }
         let source = fetch(id)?;

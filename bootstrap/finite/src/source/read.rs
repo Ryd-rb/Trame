@@ -82,7 +82,7 @@ impl Source {
             return Err("source function".into());
         };
         let name = text(key)?;
-        if self.functions.len() >= 512 {
+        if self.functions.len() >= 1024 {
             return Err("source kernel declaration limit".into());
         }
         if text(tag)? != "fn" || self.names.contains_key(name) {

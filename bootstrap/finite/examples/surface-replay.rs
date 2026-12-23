@@ -97,7 +97,7 @@ fn replay(dir: &Path) -> Result<(u64, usize, Vec<String>)> {
     let mut seen = BTreeSet::from(["main".to_owned()]);
     for kernel in list(&app, "kernels")? {
         let n = kernel.as_str().ok_or("kernel name")?;
-        if !seen.insert(n.to_ascii_lowercase()) || files.len() > 32 {
+        if !seen.insert(n.to_ascii_lowercase()) || files.len() > 64 {
             return Err("duplicate or excess kernel".into());
         }
         files.insert(n.to_owned(), unit(dir, n)?);
