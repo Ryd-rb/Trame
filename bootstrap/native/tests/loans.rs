@@ -1,12 +1,14 @@
 #![forbid(unsafe_code)]
 use trame_native_bootstrap::{
-    Fault, Machine, Region, indexed_heap, interval_tree, monotone_queue, patricia, rank_select,
-    red_black, robin_map, rollback_dsu,
+    Fault, Machine, Region, adjacency, bplus, fenwick, indexed_heap, interval_tree, monotone_queue,
+    patricia, rank_select, red_black, robin_map, rollback_dsu,
 };
 use trame_systems_ir_provisional::Module;
 
 #[path = "../lower.rs"]
 mod lower;
+#[path = "fixtures/searches.rs"]
+mod searches;
 
 #[derive(Clone, Copy, Debug)]
 enum Op {
@@ -184,7 +186,13 @@ fn linked_walk_requires_exact_backedge_and_uses_actual_predicate_and_fields() {
         .replace("[fn descend ", "[fn walk ")
         .replace("[call descend]", "[call walk]");
     let probe = "fuel.follow::<7,true,22>";
-    assert!(emit(&src).contains(probe));
+    let direct = "if let Some(row)=stopping_record";
+    let full = emit(&src);
+    assert!(full.contains(probe) && full.contains(direct));
+    let altered = src.replace("[reached [id q]]", "[reached [key q]]");
+    assert_ne!(src, altered);
+    let code = emit(&altered);
+    assert!(code.contains(probe) && !code.contains(direct));
     for (from, to) in [
         ("[visit [p child key]]", "[visit [p key child]]"),
         ("[visit [p child key]]", "[visit [q child key]]"),
@@ -1018,7 +1026,21 @@ fn circular_scan_requires_the_checked_stride_successor_and_both_carries() {
     let renamed = src
         .replace("[fn next ", "[fn forward_one ")
         .replace("[call next]", "[call forward_one]");
-    assert!(emit(&renamed).contains("fuel.skip_ring::<4>"));
+    let code = emit(&renamed);
+    for (function, probe) in [
+        ("gap_after", "fuel.skip_ring::<4>"),
+        ("seek", "fuel.resolve_rows::<4,24,_>"),
+    ] {
+        let body = code
+            .split_once(&format!("fn loan_v_{function}("))
+            .unwrap()
+            .1;
+        let body = body.split("\nfn ").next().unwrap();
+        let (_, recovery) = body.split_once(probe).unwrap();
+        let (_, ordinary) = recovery.split_once("return loan::separate(|| {").unwrap();
+        assert!(ordinary.contains("loop {"));
+        assert!(!ordinary.contains(probe));
+    }
     assert!(
         emit(&renamed.replace("[mul] [i [u64 '32']]", "[mul] [i [u64 '40']]"))
             .contains("fuel.skip_ring::<5>")
@@ -1103,6 +1125,152 @@ fn word_shortcuts_preserve_zero_out_of_range_and_partial_fuel() {
             None => (Err(Fault::Integer), 1 + 6 * u64::from(x.count_ones())),
         };
         assert_eq!(bits::<false>(Select(k), x, u64::MAX), expected);
+    }
+}
+
+#[test]
+fn bit_walks_keep_wrapping_values_partial_storage_and_budget_edges() {
+    fn walk<const TRACE: bool>(
+        n: u64,
+        len: usize,
+        index: u64,
+        end: Option<u64>,
+        limit: u64,
+    ) -> Snapshot {
+        let mut words = (0..35_u64)
+            .flat_map(|i| (u64::MAX - i).to_le_bytes())
+            .collect::<Vec<_>>();
+        let mut regions = [Region::owned(&mut words[..len], 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        let outcome = match end {
+            None => fenwick::v_add(&mut m, p, n, index, 7),
+            Some(hi) => fenwick::v_range(&mut m, p, n, index, hi),
+        };
+        (
+            outcome.map(|(s, x)| vec![u64::from(s), x]),
+            m.ticks(),
+            words,
+            vec![],
+        )
+    }
+
+    for (n, len) in [
+        (0, 1),
+        (1, 8),
+        (2, 9),
+        (31, 128),
+        (31, 247),
+        (31, 248),
+        (32, 257),
+        (33, 264),
+        (u64::MAX, 8),
+    ] {
+        for i in [0, 1, 7, 15, 16, 30, 31, 32, 33, u64::MAX] {
+            for end in [None, Some(i), Some(n)] {
+                let expected = |budget| walk::<true>(n, len, i, end, budget);
+                let last = expected(2000).1;
+                for budget in (0..=last + 1).chain([1350, 1351, u64::MAX]) {
+                    assert_eq!(
+                        walk::<false>(n, len, i, end, budget),
+                        expected(budget),
+                        "count {n}, bytes {len}, index {i}, end {end:?}, limit {budget}"
+                    );
+                }
+            }
+        }
+    }
+}
+
+#[test]
+fn bit_walks_require_exact_cursor_payload_condition_and_return() {
+    let src = std::str::from_utf8(trame_trees_checks::source("fenwick")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_trees_checks::contracts("fenwick"),
+        );
+        code
+    };
+    let src = src
+        .replace("[fn prefix ", "[fn fold ")
+        .replace("[call prefix]", "[call fold]");
+    let set = "fuel.set_low_walk(";
+    let clear = "fuel.clear_low_walk(";
+    let code = emit(&src);
+    assert!(code.contains(set) && code.contains(clear));
+    for (from, to, a, b) in [
+        ("[addw] [y x]", "[add] [y x]", false, true),
+        ("[call write] [p i z]", "[call write] [p i x]", false, true),
+        ("[or] [i next]", "[xor] [i next]", false, true),
+        ("[lt] [j n]", "[le] [j n]", false, true),
+        ("[p n j x]", "[p n j y]", false, true),
+        ("[and] [end i]", "[or] [end i]", true, false),
+        ("[addw] [sum x]", "[subw] [sum x]", true, false),
+        ("[loop [p next total]]", "[loop [p next sum]]", true, false),
+        ("[done [sum]]", "[done [end]]", true, false),
+    ] {
+        assert!(src.contains(from), "{from}");
+        let changed = emit(&src.replace(from, to));
+        assert_eq!(
+            (changed.contains(set), changed.contains(clear)),
+            (a, b),
+            "{from}"
+        );
+    }
+}
+
+#[test]
+fn read_only_queries_preserve_clock_and_fault_precedence_through_shared_helpers() {
+    fn query<const TRACE: bool>(
+        data: &[u8],
+        directory: &[u8],
+        pos: u64,
+        ones: bool,
+        limit: u64,
+    ) -> (Result<(u16, u64), Fault>, u64) {
+        let mut regions = [
+            Region::input(data, 8).unwrap(),
+            Region::input(directory, 8).unwrap(),
+        ];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let (p, q) = (m.base(0).unwrap(), m.base(1).unwrap());
+        let result = if ones {
+            rank_select::v_rank1(&mut m, p, q, 1025, 7, pos)
+        } else {
+            rank_select::v_rank0(&mut m, p, q, 1025, 7, pos)
+        };
+        (result, m.ticks())
+    }
+    let words = [0x81u8; 17 * 8];
+    for (n, d, prefix) in [
+        (136, 56, 0),
+        (136, 56, u64::MAX),
+        (8, 56, 0),
+        (136, 8, 0),
+        (8, 9, 0),
+    ] {
+        let fields = [prefix, 7, 100, 8, 500, 0, 501]
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect::<Vec<_>>();
+        for pos in [0, 1, 63, 64, 65, 448, 511, 512, 520, 1024, 1025, 1026] {
+            for ones in [true, false] {
+                let expected = |limit| query::<true>(&words[..n], &fields[..d], pos, ones, limit);
+                let end = expected(1_000).1;
+                for budget in (0..=end + 1).chain([u64::MAX]) {
+                    assert_eq!(
+                        query::<false>(&words[..n], &fields[..d], pos, ones, budget),
+                        expected(budget),
+                        "data {n}, directory {d}, base {prefix}, position {pos}, ones {ones}, limit {budget}"
+                    );
+                }
+            }
+        }
     }
 }
 
@@ -1241,6 +1409,10 @@ fn packed_reductions_check_the_mask_prefix_stride_and_both_selection_paths() {
     let select = "fuel.select_full(";
     let original = emit(&src);
     assert!(original.contains(prefixes) && original.contains(select));
+    assert!(original.contains("fn column_v_rank(fuel:&mut impl loan::ReadClock"));
+    assert!(original.contains("fuel.query(|clock|column_v_rank1(clock"));
+    assert!(original.contains("fn column_v_build(fuel:&mut loan::Fuel"));
+    assert!(original.contains("fn column_v_select_bit(fuel:&mut loan::Fuel"));
     for (from, to, first, second) in [
         (
             "[le] [[u64 '64'] width]",
@@ -1562,6 +1734,471 @@ fn column_effects_reach_the_caller_and_aliasing_transfers_decline() {
 }
 
 #[test]
+fn indexed_repairs_match_every_write_and_resume_after_a_bad_child() {
+    #[derive(Clone, Copy, Debug)]
+    struct Repair {
+        down: bool,
+        degree: u64,
+        size: u64,
+        index: u64,
+        key: u64,
+        bad: Option<usize>,
+        position_bytes: usize,
+        key_bytes: usize,
+    }
+
+    fn repair<const TRACE: bool>(r: Repair, limit: u64) -> Snapshot {
+        let mut ids = (0..22_u64).flat_map(u64::to_le_bytes).collect::<Vec<_>>();
+        let mut positions = [0x55; 22 * 8 + 1];
+        let keys = (0..22_u64)
+            .flat_map(|i| (i / 3 + 1).to_le_bytes())
+            .collect::<Vec<_>>();
+        if let Some(i) = r.bad {
+            ids.as_chunks_mut::<8>().0[i] = u64::MAX.to_le_bytes();
+        }
+        ids.extend([7; 3]);
+        let (result, ticks) = {
+            let mut regions = [
+                Region::owned(&mut ids, 8).unwrap(),
+                Region::owned(&mut positions[..r.position_bytes], 8).unwrap(),
+                Region::input(&keys[..r.key_bytes], 8).unwrap(),
+            ];
+            let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+            let (h, p, k) = (m.base(0).unwrap(), m.base(1).unwrap(), m.base(2).unwrap());
+            let result = if r.down {
+                indexed_heap::v_sift_down(&mut m, h, p, k, r.size, r.degree, r.index, 21, r.key)
+            } else {
+                indexed_heap::v_sift_up(&mut m, h, p, k, r.degree, r.index, 21, r.key)
+            };
+            (result, m.ticks())
+        };
+        ids.extend(positions);
+        (result.map(|()| vec![]), ticks, ids, vec![])
+    }
+
+    let up = Repair {
+        down: false,
+        degree: 2,
+        size: 21,
+        index: 20,
+        key: 0,
+        bad: None,
+        position_bytes: 177,
+        key_bytes: 176,
+    };
+    let down = Repair {
+        down: true,
+        index: 0,
+        key: u64::MAX,
+        ..up
+    };
+    for r in [up, down] {
+        for degree in [0, 1, 2, 3, 4, 8, 16, u64::MAX] {
+            for key in [0, 1, 2, 5, u64::MAX] {
+                for bad in [None, Some(0), Some(1), Some(3), Some(4), Some(7), Some(9)] {
+                    let case = Repair {
+                        degree,
+                        key,
+                        bad,
+                        ..r
+                    };
+                    let threshold = if r.down {
+                        64 * 30 * degree.min(21) + 64 * 28 + 27
+                    } else {
+                        64 * 48 + 22
+                    };
+                    for budget in [threshold - 1, threshold, 100_000, u64::MAX] {
+                        assert_eq!(
+                            repair::<false>(case, budget),
+                            repair::<true>(case, budget),
+                            "{case:?} limit {budget}"
+                        );
+                    }
+                }
+            }
+        }
+    }
+    for case in [
+        up,
+        down,
+        Repair { bad: Some(4), ..up },
+        Repair {
+            position_bytes: 73,
+            ..up
+        },
+        Repair {
+            position_bytes: 175,
+            ..down
+        },
+        Repair {
+            key_bytes: 29,
+            ..down
+        },
+        Repair {
+            key_bytes: 80,
+            ..up
+        },
+        Repair {
+            bad: Some(3),
+            ..down
+        },
+        Repair { size: 0, ..down },
+        Repair { size: 1, ..down },
+        Repair { size: 23, ..down },
+        Repair { index: 22, ..down },
+        Repair {
+            index: u64::MAX,
+            ..up
+        },
+        Repair {
+            degree: 3,
+            size: 19,
+            ..down
+        },
+    ] {
+        let end = repair::<true>(case, 10_000).1;
+        for limit in (0..=end + 1).chain([u64::MAX]) {
+            assert_eq!(
+                repair::<false>(case, limit),
+                repair::<true>(case, limit),
+                "{case:?} limit {limit}"
+            );
+        }
+    }
+}
+
+#[test]
+fn page_headers_and_partition_search_preserve_short_buffers_and_exact_positions() {
+    fn run<const TRACE: bool>(
+        bytes: usize,
+        id: u64,
+        query: Option<(u64, u64, u64)>,
+        budget: u64,
+    ) -> Snapshot {
+        // Deliberately unsorted with duplicates and a partial last page.
+        let mut words = (0..129u64)
+            .flat_map(|i| ((i * 3 + 2) % 7).to_le_bytes())
+            .collect::<Vec<_>>();
+        let mut regions = [Region::owned(&mut words[..bytes], 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, budget).unwrap();
+        let p = m.base(0).unwrap();
+        let result = if let Some((key, n, d)) = query {
+            bplus::v_bound(&mut m, p, id, key, n, d).map(|(slot,)| vec![slot])
+        } else {
+            bplus::v_page(&mut m, p, id, 9, 13, 17).map(|()| vec![])
+        };
+        (result, m.ticks(), words, vec![])
+    }
+    for (bytes, id) in [
+        (31, 1),
+        (32, 1),
+        (40, 1),
+        (55, 1),
+        (63, 1),
+        (64, 1),
+        (511, 1),
+        (512, 1),
+        (520, 2),
+        (1025, 2),
+        (512, 0),
+        (512, u64::MAX),
+        (512, u64::MAX / 64 + 1),
+        (512, u64::MAX / 512 + 1),
+    ] {
+        for query in [
+            None,
+            Some((3, 0, 1)),
+            Some((0, 1, 1)),
+            Some((4, 15, 0)),
+            Some((4, 15, 1)),
+            Some((3, 8, 2)),
+            Some((u64::MAX, 56, 1)),
+            Some((3, 57, 1)),
+            Some((9, u64::MAX, 0)),
+        ] {
+            let expected = |limit| run::<true>(bytes, id, query, limit);
+            let end = expected(10_000);
+            if (id == 1 && bytes >= 512 || id == 2 && bytes >= 1024)
+                && matches!(query, Some((_, 15, _)))
+            {
+                assert!(end.0.is_ok());
+                assert_eq!(end.1, 132);
+            }
+            for limit in (0..=end.1 + 1).chain([u64::MAX]) {
+                assert_eq!(
+                    run::<false>(bytes, id, query, limit),
+                    expected(limit),
+                    "bytes {bytes}, page {id}, query {query:?}, budget {limit}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn partition_recognition_checks_the_header_offset_midpoint_predicate_and_both_limits() {
+    let src = std::str::from_utf8(trame_bplus_checks::source("bplus")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_bplus_checks::contracts("bplus"),
+        );
+        code
+    };
+    let src = src
+        .replace("[fn key_at ", "[fn at_index ")
+        .replace("[call key_at]", "[call at_index]");
+    let probe = "fuel.partition::<64,8,32>";
+    let direct = "fuel.prefixed_field::<64,4,0>";
+    let full = emit(&src);
+    assert!(full.contains(probe) && full.contains(direct));
+    for (from, to, keeps_fields) in [
+        ("[add] [b [u64 '4']]", "[addw] [b [u64 '4']]", false),
+        ("[add] [i [u64 '4']]", "[addw] [i [u64 '4']]", true),
+        ("[div] [sum [u64 '2']]", "[div] [sum [u64 '3']]", true),
+        ("[and] [inner equal]", "[or] [inner equal]", true),
+        (
+            "[select] [right after lo]",
+            "[select] [right after hi]",
+            true,
+        ),
+        ("[p x key d a b]", "[p x key d b a]", true),
+        ("[done [lo]]", "[done [hi]]", true),
+    ] {
+        assert!(src.contains(from), "{from}");
+        let changed = emit(&src.replace(from, to));
+        assert!(!changed.contains(probe), "{from}");
+        assert_eq!(changed.contains(direct), keeps_fields, "{from}");
+    }
+}
+
+#[test]
+fn bounded_chains_keep_the_previous_link_and_both_stop_costs() {
+    fn walk<const TRACE: bool>(
+        words: &[u64],
+        bytes: usize,
+        args: [u64; 5],
+        budget: u64,
+    ) -> Snapshot {
+        let data = words
+            .iter()
+            .copied()
+            .flat_map(u64::to_le_bytes)
+            .collect::<Vec<_>>();
+        let mut regions = [Region::input(&data[..bytes], 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, budget).unwrap();
+        let p = m.base(0).unwrap();
+        let [n, cap, link, needle, count] = args;
+        let answer = adjacency::v_walk(&mut m, p, n, cap, link, needle, count)
+            .map(|(tag, id, prev, next, len)| vec![u64::from(tag), id, prev, next, len]);
+        (answer, m.ticks(), data, vec![])
+    }
+    // Three rows after a four-word prefix and row zero. Links visit
+    // IDs 2, 1, 3. Positions 9 and 7 hold the second and third links.
+    let rows = [0, 0, 2, 0, 0, 0, 1, 3, 2, 1, 3, 0];
+    for (needle, out, cost) in [
+        (2, vec![0, 2, 2, 1, 1], 44),
+        (1, vec![0, 1, 9, 3, 2], 78),
+        (3, vec![0, 3, 7, 0, 3], 112),
+        (0, vec![0, 0, 0, 0, 3], 114),
+    ] {
+        let got = walk::<false>(&rows, 96, [4, 3, 2, needle, 3], u64::MAX);
+        assert_eq!((got.0, got.1), (Ok(out), cost));
+    }
+    for (index, value) in [
+        (2, 2),
+        (2, 0),
+        (2, 4),
+        (9, 2),
+        (6, 4),
+        (7, 4),
+        (11, 1),
+        (9, u64::MAX),
+    ] {
+        let mut words = rows;
+        words[index] = value;
+        for (bytes, args) in [
+            (96, [4, 3, 2, 0, 3]),
+            (96, [4, 3, 2, 3, 3]),
+            (96, [4, 3, 2, 2, 3]),
+            (96, [4, 3, 2, 3, 1]),
+            (96, [4, 3, 2, 0, 0]),
+            (96, [4, 3, 2, 3, 4]),
+            (96, [4, 3, 3, 3, 3]),
+            (96, [u64::MAX, 3, 2, 3, 3]),
+            (96, [4, u64::MAX, 2, 3, 3]),
+            (95, [4, 3, 2, 3, 3]),
+            (79, [4, 3, 2, 2, 3]),
+            (23, [4, 3, 2, 0, 3]),
+        ] {
+            let end = walk::<true>(&words, bytes, args, 1000);
+            for budget in (0..=end.1 + 1).chain([u64::MAX]) {
+                assert_eq!(
+                    walk::<false>(&words, bytes, args, budget),
+                    walk::<true>(&words, bytes, args, budget),
+                    "{index}={value}, bytes {bytes}, inputs {args:?}, budget {budget}"
+                )
+            }
+        }
+    }
+}
+
+#[test]
+fn borrowed_initialization_and_nested_visits_preserve_every_partial_store() {
+    fn explore<const TRACE: bool>(
+        distance: usize,
+        queue: usize,
+        corrupt: bool,
+        budget: u64,
+    ) -> Snapshot {
+        // 0 -> {1, 2}, 1 -> 2. A corrupt link fails the read-only audit.
+        let rows = [0u64, 3, 1, 3, 0, 1, 2, 2, 0, 2, if corrupt { 4 } else { 0 }];
+        let input = rows
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect::<Vec<_>>();
+        let mut d = vec![0x31; distance];
+        let mut q = vec![0xfa; queue];
+        let mut regions = [
+            Region::input(&input, 8).unwrap(),
+            Region::owned(&mut d, 8).unwrap(),
+            Region::owned(&mut q, 8).unwrap(),
+        ];
+        let mut m = Machine::<TRACE>::new(&mut regions, budget).unwrap();
+        let [p, dist, queue] = [0, 1, 2].map(|i| m.base(i).unwrap());
+        let result = adjacency::v_bfs(&mut m, p, 3, 3, 0, dist, queue, 3)
+            .map(|(tag, n)| vec![u64::from(tag), n]);
+        let ticks = m.ticks();
+        d.extend(q);
+        (result, ticks, d, vec![])
+    }
+    for (d, q, corrupt) in [
+        (24, 24, false),
+        (25, 31, false),
+        (23, 24, false),
+        (24, 15, false),
+        (16, 1, false),
+        (24, 1, false),
+        (24, 24, true),
+    ] {
+        let expected = explore::<true>(d, q, corrupt, 5000);
+        if corrupt {
+            assert_eq!(expected.0, Ok(vec![3, 0]));
+        } else if d >= 24 && q >= 24 {
+            assert_eq!(expected.0, Ok(vec![0, 3]));
+        } else {
+            assert!(expected.0.is_err());
+        }
+        for limit in (0..=expected.1 + 1).chain([u64::MAX]) {
+            assert_eq!(
+                explore::<false>(d, q, corrupt, limit),
+                explore::<true>(d, q, corrupt, limit),
+                "lengths {d},{q}, corrupt {corrupt}, credit {limit}"
+            );
+        }
+    }
+}
+
+#[test]
+fn chain_requires_the_checked_stride_bounds_match_and_carried_links() {
+    let source = std::str::from_utf8(trame_adjacency_checks::source("adjacency")).unwrap();
+    let emit = |text: &str| {
+        let module = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &module,
+            &trame_adjacency_checks::contracts("adjacency"),
+        );
+        code
+    };
+    let probe = "fuel.pair_chain(";
+    let original = emit(source);
+    assert!(original.contains(probe));
+    let fill = "fuel.bulk_fill(";
+    assert!(original.contains(fill) && original.contains("column_v_bfs("));
+    for (from, to) in [
+        (
+            "[call write] [d i [u64 '18446744073709551615']]",
+            "[call write] [d n [u64 '18446744073709551615']]",
+        ),
+        ("[clear [p n start d q j]]", "[clear [p n start d q start]]"),
+        ("[clear [p n start d q j]]", "[clear [p n start q d j]]"),
+    ] {
+        assert!(source.contains(from), "{from}");
+        assert!(!emit(&source.replace(from, to)).contains(fill), "{from}");
+    }
+    for (from, to) in [
+        ("[mul] [id [u64 '2']]", "[mul] [id [u64 '3']]"),
+        ("[lt] [seen limit]", "[le] [seen limit]"),
+        ("[le] [next c]", "[lt] [next c]"),
+        ("[eq] [v target]", "[le] [v target]"),
+        (
+            "[found [id link next length]]",
+            "[found [id pos next length]]",
+        ),
+        (
+            "[scan [p n c pos target limit next length]]",
+            "[scan [p n c link target limit next length]]",
+        ),
+        ("[absent [seen]]", "[absent [limit]]"),
+    ] {
+        assert!(source.contains(from), "{from}");
+        assert!(!emit(&source.replace(from, to)).contains(probe), "{from}");
+    }
+    let changed = source.replace(
+        "ret [[u16 '0'] id link next length]",
+        "ret [[u16 '2'] id next link length]",
+    );
+    assert_ne!(source, changed);
+    let projected = emit(&changed);
+    assert!(projected.contains(probe));
+    assert!(
+        projected
+            .split_once(probe)
+            .unwrap()
+            .1
+            .split_once("loan::separate")
+            .unwrap()
+            .0
+            .contains("v_id,v_next,v_link,v_length")
+    );
+}
+
+#[test]
+fn fixed_point_recognizes_only_the_checked_visit_and_unchanged_invariants() {
+    let src = std::str::from_utf8(trame_rollback_dsu_checks::source("rollback_dsu")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_rollback_dsu_checks::contracts("rollback_dsu"),
+        );
+        code
+    };
+    let probe = "fuel.fixed_point(";
+    assert!(emit(src).contains(probe));
+    for (from, to) in [
+        ("[eq] [x y]", "[le] [x y]"),
+        ("[edge [p s n y left]]", "[edge [p s n x left]]"),
+        ("[and] [inside more]", "[or] [inside more]"),
+        ("[walk [p s n y remaining]]", "[walk [p s n y left]]"),
+        ("[walk [p s n y remaining]]", "[walk [s p n y remaining]]"),
+    ] {
+        assert!(src.contains(from), "{from}");
+        assert!(!emit(&src.replace(from, to)).contains(probe), "{from}");
+    }
+}
+
+#[test]
 fn indirect_reduction_requires_the_comparator_seed_tie_policy_and_result_order() {
     let src = std::str::from_utf8(trame_indexed_heap_checks::source("indexed_heap")).unwrap();
     let emit = |text: &str| {
@@ -1582,6 +2219,58 @@ fn indirect_reduction_requires_the_comparator_seed_tie_policy_and_result_order()
     let original = emit(&src);
     assert!(original.contains(probe));
     assert!(original.contains("loan::key_pair("));
+    let up = "fuel.indexed_sift::<false>(";
+    let down = "fuel.indexed_sift::<true>(";
+    assert!(original.contains(up) && original.contains(down));
+    for (from, to, rise, fall) in [
+        ("[lt] [x y]", "[le] [x y]", false, false),
+        (
+            "[call write] [pos id rank]",
+            "[call write] [pos id i]",
+            false,
+            false,
+        ),
+        ("[div] [prev d]", "[div] [d prev]", false, false),
+        (
+            "[call less] [key id value other]",
+            "[call less] [key other value id]",
+            false,
+            true,
+        ),
+        (
+            "[loop [h pos keys d j id key]]",
+            "[loop [h pos keys d i id key]]",
+            false,
+            true,
+        ),
+        (
+            "[select] [partial remaining d]",
+            "[select] [partial d remaining]",
+            true,
+            false,
+        ),
+        (
+            "[call choose] [h keys first end]",
+            "[call choose] [h keys first n]",
+            true,
+            false,
+        ),
+        ("[take j best]", "[take best j]", true, false),
+        (
+            "[loop [h pos keys n d last j id key]]",
+            "[loop [h pos keys n d last i id key]]",
+            true,
+            false,
+        ),
+    ] {
+        assert!(src.contains(from), "{from}");
+        let changed = emit(&src.replace(from, to));
+        assert_eq!(
+            (changed.contains(up), changed.contains(down)),
+            (rise, fall),
+            "{from}"
+        );
+    }
     assert!(!emit(&src.replace("[lt] [x y]", "[le] [x y]")).contains("loan::key_pair("));
     for (from, to) in [
         ("[lt] [x y]", "[le] [x y]"),

@@ -123,28 +123,32 @@ fn cyclic(m: &Module, f: &Function, h: &Block) -> Option<(u64, [Value; 5])> {
     Some((stride / 8, header.try_into().ok()?))
 }
 
-pub(super) fn ring(out: &mut String, m: &Module, f: &Function, g: &structure::Group) {
+// A terminal probe includes every return. Other probes only advance a
+// subset of the loop and must continue at the original header inline.
+pub(super) fn ring(m: &Module, f: &Function, g: &structure::Group) -> Option<(String, bool)> {
     if let Some((stride, args)) = cyclic(m, f, &f.blocks[g.head]) {
         let [base, cap, index, bound, cursor] = args.each_ref().map(value);
-        writeln!(out,"if let Some(result)=fuel.skip_ring::<{stride}>(&words[{base}..],{cap},{index},{bound},{cursor})?{{return Ok((result,));}}").unwrap();
-    } else if let Some(code) = row_tests(m, f, &g.body) {
-        out.push_str(&code);
-    } else if let Some(code) = reverse(m, f, &f.blocks[g.head]) {
-        out.push_str(&code);
-    } else if let Some(code) = linked(m, f, &f.blocks[g.head]) {
-        out.push_str(&code);
+        return Some((
+            format!(
+                "if let Some(result)=fuel.skip_ring::<{stride}>(&words[{base}..],{cap},{index},{bound},{cursor})?{{return Ok((result,));}}\n"
+            ),
+            true,
+        ));
     }
+    row_tests(m, f, &g.body)
+        .or_else(|| reverse(m, f, &f.blocks[g.head]).map(|code| (code, true)))
+        .or_else(|| linked(m, f, &f.blocks[g.head]))
 }
 
 // Walk a link chosen by a short checked predicate on a key and a field.
-// Only skip the continuing edge. The exit and all its arguments are left
-// to the original graph even for the first row.
-fn linked(m: &Module, f: &Function, h: &Block) -> Option<String> {
+// Return the complete stopping record only if the exit passes its ID
+// and address through unchanged. All other exits keep the final header.
+fn linked(m: &Module, f: &Function, h: &Block) -> Option<(String, bool)> {
     let [base, id, key]: [Value; 3] = params(h).try_into().ok()?;
     let [at, load, test] = &h.steps[..] else {
         return None;
     };
-    let Term::If(done, _, onward) = &h.term else {
+    let Term::If(done, reached, onward) = &h.term else {
         return None;
     };
     let Op::Call(helper) = &at.op else {
@@ -160,7 +164,7 @@ fn linked(m: &Module, f: &Function, h: &Block) -> Option<String> {
         || !is_read(load, ptr.clone())
         || !simple(test, "eq", &[result(load, &u)?, uint(0)])
         || done != &result(test, &Type::Bool)?
-        || onward.args != [base.clone(), ptr, key.clone()]
+        || onward.args != [base.clone(), ptr.clone(), key.clone()]
     {
         return None;
     }
@@ -207,10 +211,14 @@ fn linked(m: &Module, f: &Function, h: &Block) -> Option<String> {
     // Five for the slot plus an optional subtraction, three more in
     // the header, then seven sites and the predicate body and return.
     let cost = 16 + usize::from(one) + predicate.steps.len();
+    let end = target(f, reached)?;
+    let direct = reached.args == [id.clone(), ptr]
+        && end.steps.is_empty()
+        && matches!(&end.term, Term::Ret(v) if *v==params(end));
     let [base, id, key] = [&base, &id, &key].map(value);
     let formals = tuple(predicate.params.iter().map(|(n, _)| name(n)));
     let mut out = format!(
-        "let {id}=fuel.follow::<{},{one},{cost}>(&words[{base}..],{id},|row|{{
+        "let ({id},stopping_record)=fuel.follow::<{},{one},{cost}>(&words[{base}..],{id},|row|{{
         if u64::from_le_bytes(row[0])==0 {{return Ok(None)}}
         let {formals}=({key},u64::from_le_bytes(row[{index}]));\n",
         bytes / 8
@@ -226,7 +234,15 @@ fn linked(m: &Module, f: &Function, h: &Block) -> Option<String> {
         value(&answer[0])
     )
     .unwrap();
-    Some(out)
+    if direct {
+        let ticks = 9 + usize::from(one);
+        writeln!(
+            out,
+            "if let Some(row)=stopping_record {{fuel.defer({ticks});return Ok(({id},{base}+row));}}"
+        )
+        .unwrap();
+    }
+    Some((out, direct))
 }
 
 // A circular address helper subtracts to the end and then either wraps
@@ -443,7 +459,7 @@ fn row_exit(f: &Function, e: &Edge, args: &[Value], bytes: u64) -> Option<(Strin
 // once. Generate the actual predicates from the typed field, operand and
 // edge at each site. A failed predicate leaves the entire row for the
 // ordinary graph, including its original exit arguments.
-fn row_tests(m: &Module, f: &Function, body: &[structure::Group]) -> Option<String> {
+fn row_tests(m: &Module, f: &Function, body: &[structure::Group]) -> Option<(String, bool)> {
     if !(3..=10).contains(&body.len()) || body.iter().any(|g| !g.body.is_empty()) {
         return None;
     }
@@ -572,12 +588,18 @@ fn row_tests(m: &Module, f: &Function, body: &[structure::Group]) -> Option<Stri
     if let Some(exits) = exits
         && let Some((full, 1)) = row_exit(f, exhausted, &[], stride)
     {
-        return Some(format!(
-            "if let Some(result)=fuel.resolve_rows::<{width},{cost},_>(&words[{base}..],{cap},{index},{cursor},{full},|row,slot,distance|{{{exits}None}})?{{return Ok(result);}}\n"
+        return Some((
+            format!(
+                "if let Some(result)=fuel.resolve_rows::<{width},{cost},_>(&words[{base}..],{cap},{index},{cursor},{full},|row,slot,distance|{{{exits}None}})?{{return Ok(result);}}\n"
+            ),
+            true,
         ));
     }
-    Some(format!(
-        "let ({index},{cursor})=fuel.test_rows::<{width},{cost}>(&words[{base}..],{cap},{index},{cursor},|row,distance|{{{guards}true}})?;\n"
+    Some((
+        format!(
+            "let ({index},{cursor})=fuel.test_rows::<{width},{cost}>(&words[{base}..],{cap},{index},{cursor},|row,distance|{{{guards}true}})?;\n"
+        ),
+        false,
     ))
 }
 

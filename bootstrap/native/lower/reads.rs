@@ -231,7 +231,7 @@ pub(super) fn pair_order(b: &Block) -> Option<()> {
     Some(())
 }
 
-fn pair_less(m: &Module, s: &Step, args: &[Value]) -> Option<Value> {
+pub(super) fn pair_less(m: &Module, s: &Step, args: &[Value]) -> Option<Value> {
     let Op::Call(helper) = &s.op else { return None };
     if s.args != args {
         return None;
@@ -243,7 +243,7 @@ fn pair_less(m: &Module, s: &Step, args: &[Value]) -> Option<Value> {
 // Prove the seed, counted reduction and final projection together. This
 // allows a single slice check for the consecutive ids. The indirect key
 // reads still require a dynamic check for every id.
-pub(super) fn indirect_min(out: &mut String, m: &Module, f: &Function) -> Option<()> {
+pub(super) fn minimum(m: &Module, f: &Function) -> Option<[Value; 4]> {
     use scans::read;
     use shift::{params, result, simple, uint};
     let [entry, head, body, done] = &f.blocks[..] else {
@@ -317,13 +317,123 @@ pub(super) fn indirect_min(out: &mut String, m: &Module, f: &Function) -> Option
     if back.target != head.name || back.args != args {
         return None;
     }
-    let [ids, keys, start, end] = [&ids, &keys, &start, &end].map(value);
+    Some([ids, keys, start, end])
+}
+
+pub(super) fn indirect_min(out: &mut String, m: &Module, f: &Function) -> Option<()> {
+    let [ids, keys, start, end] = minimum(m, f)?.each_ref().map(value);
     writeln!(
         out,
         "if let Some(result)=fuel.indirect_min({ids},{keys},{start},{end}){{return Ok(result);}}"
     )
     .unwrap();
     Some(())
+}
+
+// Verify the midpoint, tie direction and both interval updates. The
+// contents need not be sorted: the runtime visits the same midpoints.
+pub(super) fn partition(m: &Module, f: &Function, g: &structure::Group) -> Option<String> {
+    use shift::{params, result, simple, uint};
+    let [first, next] = &g.body[..] else {
+        return None;
+    };
+    let (h, b) = (&f.blocks[first.head], &f.blocks[next.head]);
+    let [more] = &h.steps[..] else { return None };
+    let Term::If(test, visit, stop) = &h.term else {
+        return None;
+    };
+    let entry = params(h);
+    let done = f.blocks.iter().find(|t| t.name == stop.target)?;
+    if entry.len() != 6
+        || !simple(more, "lt", &entry[4..6])
+        || test != &result(more, &Type::Bool)?
+        || !sift::edge(visit, b, &entry)
+        || stop.args != entry[4..5]
+        || !done.steps.is_empty()
+        || !matches!(&done.term,Term::Ret(v) if *v==params(done))
+    {
+        return None;
+    }
+    let [
+        sum,
+        half,
+        load,
+        lt,
+        eq,
+        mode,
+        tie,
+        choice,
+        after,
+        left,
+        right,
+    ] = &b.steps[..]
+    else {
+        return None;
+    };
+    let Term::Go(back) = &b.term else { return None };
+    let mut args = params(b);
+    let u = Type::integer("u64");
+    let bool_result = |s: &Step| result(s, &Type::Bool);
+    let mid = result(half, &u)?;
+    let key = result(load, &u)?;
+    let take = bool_result(choice)?;
+    if !simple(sum, "add", &args[4..6])
+        || !simple(half, "div", &[result(sum, &u)?, uint(2)])
+        || load.args != [args[0].clone(), args[1].clone(), mid.clone()]
+        || !simple(lt, "lt", &[key.clone(), args[2].clone()])
+        || !simple(eq, "eq", &[key, args[2].clone()])
+        || !simple(mode, "eq", &[args[3].clone(), uint(1)])
+        || !simple(tie, "and", &[bool_result(mode)?, bool_result(eq)?])
+        || !simple(choice, "or", &[bool_result(lt)?, bool_result(tie)?])
+        || !simple(after, "add", &[mid.clone(), uint(1)])
+        || !simple(
+            left,
+            "select",
+            &[take.clone(), result(after, &u)?, args[4].clone()],
+        )
+        || !simple(right, "select", &[take, args[5].clone(), mid])
+    {
+        return None;
+    }
+    args[4] = result(left, &u)?;
+    args[5] = result(right, &u)?;
+    if !sift::edge(back, h, &args) {
+        return None;
+    }
+
+    let Op::Call(helper) = &load.op else {
+        return None;
+    };
+    let [access] = &m.function(helper).ok()?.blocks[..] else {
+        return None;
+    };
+    let [add, read] = &access.steps[..] else {
+        return None;
+    };
+    let Op::Call(field) = &read.op else {
+        return None;
+    };
+    let columns::Row { width, header } = columns::layout_of(m, field, false)?;
+    let [p, row, index]: [Value; 3] = params(access).try_into().ok()?;
+    let Value::Int(_, skip) = add.args.get(1)? else {
+        return None;
+    };
+    let skip = u64::try_from(skip).ok()?;
+    let offset = header.unwrap_or(0).checked_add(skip)?;
+    if offset >= width
+        || !simple(add, "add", &[index, uint(skip)])
+        || read.args != [p, row, result(add, &u)?]
+        || !matches!(&access.term,Term::Ret(v) if v==&[result(read,&u)?])
+    {
+        return None;
+    }
+    // Two header ticks, ten scalar operations, a call through the
+    // offset wrapper and field loader (18 or 19), then a backedge.
+    let cost = 31 + usize::from(header.is_some());
+    let actuals = entry.iter().map(value).collect::<Vec<_>>().join(",");
+    Some(format!(
+        "if let Some(i)=fuel.partition::<{width},{offset},{cost}>({actuals})?{{return Ok((i,));}}\n"
+    ))
 }
 
 // A single read-only body with an invariant limit and an exact unit

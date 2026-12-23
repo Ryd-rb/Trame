@@ -5,6 +5,81 @@ use super::{
     *,
 };
 
+// Each successful step changes precisely one bit of the cursor. The
+// generated call covers the loop and the final return. Preserve the
+// caller's actual return tuple, including constants and projections.
+pub(super) fn walk(m: &Module, f: &Function, g: &structure::Group) -> Option<String> {
+    let head = &f.blocks[g.head];
+    let Term::If(test, yes, no) = &head.term else {
+        return None;
+    };
+    let done = f.blocks.iter().find(|b| b.name == no.target)?;
+    let Term::Ret(answer) = &done.term else {
+        return None;
+    };
+    if !done.steps.is_empty() {
+        return None;
+    }
+    let u = Type::integer("u64");
+    let ret = arguments(answer);
+    match &g.body[..] {
+        [_] => {
+            let [load, add, write, inc, set, more] = &head.steps[..] else {
+                return None;
+            };
+            let [p, n, i, x]: [Value; 4] = params(head).try_into().ok()?;
+            let y = scans::read(m, load, &p, &i)?;
+            let next = result(set, &u)?;
+            if !simple(add, "addw", &[y, x.clone()])
+                || !sift::store(m, write, &p, &i, &result(add, &u)?)
+                || !simple(inc, "add", &[i.clone(), uint(1)])
+                || !simple(set, "or", &[i.clone(), result(inc, &u)?])
+                || !simple(more, "lt", &[next.clone(), n.clone()])
+                || test != &result(more, &Type::Bool)?
+                || !sift::edge(yes, head, &[p.clone(), n.clone(), next, x.clone()])
+                || !no.args.is_empty()
+            {
+                return None;
+            }
+            let args = [p, n, i, x].each_ref().map(value).join(",");
+            Some(format!(
+                "if fuel.set_low_walk({args})?{{return Ok({ret});}}\n"
+            ))
+        }
+        [_, body] => {
+            let take = &f.blocks[body.head];
+            let [more] = &head.steps[..] else { return None };
+            let [prev, load, add, clear] = &take.steps[..] else {
+                return None;
+            };
+            let Term::Go(back) = &take.term else {
+                return None;
+            };
+            let [p, end, sum]: [Value; 3] = params(head).try_into().ok()?;
+            let [words, j, acc]: [Value; 3] = params(take).try_into().ok()?;
+            let at = result(prev, &u)?;
+            let word = scans::read(m, load, &words, &at)?;
+            if !simple(more, "lt", &[uint(0), end.clone()])
+                || test != &result(more, &Type::Bool)?
+                || !sift::edge(yes, take, &params(head))
+                || no.args != std::slice::from_ref(&sum)
+                || !simple(prev, "sub", &[j.clone(), uint(1)])
+                || !simple(add, "addw", &[acc, word])
+                || !simple(clear, "and", &[j, at])
+                || !sift::edge(back, head, &[words, result(clear, &u)?, result(add, &u)?])
+            {
+                return None;
+            }
+            let args = [p, end, sum].each_ref().map(value).join(",");
+            let result = name(&done.params.first()?.0);
+            Some(format!(
+                "if let Some({result})=fuel.clear_low_walk({args})?{{return Ok({ret});}}\n"
+            ))
+        }
+        _ => None,
+    }
+}
+
 struct Steps<'a>(std::slice::Iter<'a, Step>);
 
 impl Steps<'_> {

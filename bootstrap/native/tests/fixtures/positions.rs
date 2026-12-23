@@ -1,3 +1,63 @@
+#[test]
+fn fixed_point_transfers_all_locals_and_bit_folds_keep_the_actual_return() {
+    fn run<const TRACE: bool>(
+        data: &[u8],
+        start: u64,
+        left: u64,
+        fold: bool,
+        limit: u64,
+    ) -> (Result<(u64,), Fault>, u64) {
+        let mut regions = [Region::input(data, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let p = m.base(0).unwrap();
+        let result = if fold {
+            positions::v_fold(&mut m, p, start, left, 0)
+        } else {
+            positions::v_chase(&mut m, p, 4, start, left)
+        };
+        (result, m.ticks())
+    }
+
+    for words in [
+        [1, 2, 3, 3],
+        [1, 0, 2, 3],
+        [1, 4, 0, 3],
+        [u64::MAX, 0, 3, 2],
+    ] {
+        let data = words
+            .into_iter()
+            .flat_map(u64::to_le_bytes)
+            .collect::<Vec<_>>();
+        for bytes in [8, 31, 32] {
+            let input = &data[..bytes];
+            for (start, left, fold) in [
+                (0, 4, false),
+                (1, 3, false),
+                (0, 0, false),
+                (0, 2, false),
+                (3, 4, false),
+                (5, 2, false),
+                (0, 1, true),
+                (3, u64::MAX, true),
+                (4, 7, true),
+                (5, 7, true),
+            ] {
+                let expected = |limit| run::<true>(input, start, left, fold, limit);
+                let end = expected(1024);
+                if fold && start <= bytes as u64 / 8 {
+                    assert_eq!(end.0, Ok((777,)));
+                }
+                for limit in (0..=end.1 + 1).chain([u64::MAX]) {
+                    assert_eq!(
+                        run::<false>(input, start, left, fold, limit),
+                        expected(limit)
+                    );
+                }
+            }
+        }
+    }
+}
+
 fn execute<const TRACE: bool>(
     len: usize,
     which: u64,

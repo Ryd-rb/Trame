@@ -6,7 +6,7 @@ use super::{
 };
 
 pub(super) fn emit(out: &mut String, m: &Module, f: &Function, b: &Block) {
-    if let Some((carry, summary)) = recognize(m, f, b) {
+    if let Some((carry, summary)) = recognize(m, f, b, false) {
         writeln!(
             out,
             "let {carry}=if !TRACE {{ctx.{summary}.unwrap_or({carry})}} else {{{carry}}};"
@@ -15,7 +15,14 @@ pub(super) fn emit(out: &mut String, m: &Module, f: &Function, b: &Block) {
     }
 }
 
-fn recognize(m: &Module, f: &Function, head: &Block) -> Option<(String, String)> {
+// Reuse the same induction and address proof when other loops in the
+// caller would also benefit from retaining the borrowed columns.
+pub(super) fn column(m: &Module, f: &Function, head: &Block) -> Option<String> {
+    let (cursor, summary) = recognize(m, f, head, true)?;
+    Some(format!("let {cursor}=fuel.{summary}?;\n"))
+}
+
+fn recognize(m: &Module, f: &Function, head: &Block, borrowed: bool) -> Option<(String, String)> {
     let u = Type::integer("u64");
     let [cmp] = head.steps.as_slice() else {
         return None;
@@ -97,7 +104,7 @@ fn recognize(m: &Module, f: &Function, head: &Block) -> Option<(String, String)>
             let p = value(&hp[position(p, &Type::Ptr)?]);
             advance(body, inc, None)?;
             if fill == &bp[i] {
-                return Some((value(cursor), format!("fill_indices({p},{args})")));
+                return (!borrowed).then(|| (value(cursor), format!("fill_indices({p},{args})")));
             }
             let word = match fill {
                 Value::Int(t, _) if Type::Int(*t) == u => value(fill),
@@ -105,7 +112,7 @@ fn recognize(m: &Module, f: &Function, head: &Block) -> Option<(String, String)>
             };
             Some((value(cursor), format!("bulk_fill({p},{args},{word})")))
         }
-        [load] => {
+        [load] if !borrowed => {
             let p = read(load)?;
             let mut expected = bp.clone();
             expected.push(result(load, &u)?);
@@ -145,7 +152,7 @@ fn recognize(m: &Module, f: &Function, head: &Block) -> Option<(String, String)>
                 format!("bulk_count({p},{args},{})", value(&hp[j])),
             ))
         }
-        [a, b, invert @ .., op, eq, select, sum, write, inc] if store(write) => {
+        [a, b, invert @ .., op, eq, select, sum, write, inc] if !borrowed && store(write) => {
             let p = read(a)?;
             let q = read(b)?;
             let x = result(a, &u)?;

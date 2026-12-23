@@ -113,4 +113,48 @@
       [final [[position u64]] [call location] [p]]
     ] [done ret [position]]]
   ]]
+  [fn slot [ptr u64] [ptr] address [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [mul] [i [u64 '8']]]
+      [widen [[delta i128]] [cast i128] [bytes]]
+      [position [[q ptr]] [off] [p delta]]
+    ] [done ret [q]]]
+  ]]
+  [fn fetch [ptr u64] [u64] traverse [
+    [entry [[p ptr] [i u64]] [
+      [at [[q ptr]] [call slot] [p i]]
+      [read [[x u64]] [load u64] [q]]
+    ] [done ret [x]]]
+  ]]
+  [fn chase [ptr u64 u64 u64] [u64] update [
+    [walk [[p ptr] [n u64] [i u64] [left u64]] [
+      [read [[y u64]] [call fetch] [p i]]
+      [equal [[same bool]] [eq] [i y]]
+    ] [visit if same [inspect [y i left same]] [check [p n y left]]]]
+    [check [[p ptr] [n u64] [index u64] [left u64]] [
+      [range [[inside bool]] [lt] [index n]]
+      [step [[r u64]] [sub] [left [u64 '1']]]
+      [positive [[more bool]] [lt] [[u64 '0'] r]]
+      [combine [[ok bool]] [and] [inside more]]
+    ] [advance if ok [walk [p n index r]] [bad []]]]
+    [inspect [[x u64] [y u64] [k u64] [flag bool]] [
+      [pair [[a u64]] [addw] [x y]]
+      [choose [[b u64]] [select] [flag k [u64 '0']]]
+      [join [[result u64]] [addw] [a b]]
+    ] [answer ret [result]]]
+    [bad [] [] [reject ret [[u64 '99']]]]
+  ]]
+  [fn fold [ptr u64 u64 u64] [u64] update [
+    [start [[p ptr] [n u64] [seed u64] [other u64]] [] [begin go [loop [p n seed]]]]
+    [loop [[p ptr] [end u64] [sum u64]] [
+      [present [[more bool]] [lt] [[u64 '0'] end]]
+    ] [visit if more [take [p end sum]] [finish [sum]]]]
+    [take [[p ptr] [end u64] [sum u64]] [
+      [prev [[j u64]] [sub] [end [u64 '1']]]
+      [read [[x u64]] [call fetch] [p j]]
+      [total [[a u64]] [addw] [sum x]]
+      [clear [[k u64]] [and] [end j]]
+    ] [advance go [loop [p k a]]]]
+    [finish [[s u64]] [] [answer ret [[u64 '777']]]]
+  ]]
 ])

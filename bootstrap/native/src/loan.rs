@@ -3,6 +3,8 @@
 //! identity, initialized contents, alignment and full rights for this loan.
 #![allow(dead_code, reason = "a standalone module may have no eligible graph")]
 use super::{Fault, Machine, Ptr, Region, Storage};
+mod indexed;
+mod walks;
 
 // Keep recovery out of inlined store groups and read-only reductions.
 // The generator emits the original individual accesses on this path.
@@ -26,12 +28,84 @@ pub(super) struct Fuel {
     pending: u64,
 }
 
+// A closed, acyclic, read-only column graph can finish in a local
+// counter. The same helpers reached from a mutating graph must still
+// use its live fuel. This interface cannot debit a store or backedge.
+pub(super) trait ReadClock {
+    fn defer(&mut self, cost: u64);
+    fn fail(&mut self, completed: u64, fault: Fault) -> Fault;
+
+    #[inline(always)]
+    fn bad_slot(&mut self, prior: u64, index: u64, len: usize) -> Fault {
+        if index > u64::MAX / 8 {
+            self.fail(prior + 2, Fault::Integer)
+        } else if index > len as u64 {
+            self.fail(prior + 4, Fault::Position)
+        } else {
+            self.fail(prior + 6, Fault::Access)
+        }
+    }
+}
+
+impl ReadClock for Fuel {
+    #[inline(always)]
+    fn defer(&mut self, cost: u64) {
+        Fuel::defer(self, cost);
+    }
+
+    #[inline(always)]
+    fn fail(&mut self, completed: u64, fault: Fault) -> Fault {
+        Fuel::fail(self, completed, fault)
+    }
+}
+
+pub(super) struct Count(u64);
+
+impl ReadClock for Count {
+    #[inline(always)]
+    fn defer(&mut self, cost: u64) {
+        // The entire expanded graph is bounded by Fuel::WINDOW.
+        self.0 = self.0.wrapping_add(cost);
+        debug_assert!(self.0 <= Fuel::WINDOW);
+    }
+
+    #[inline(always)]
+    fn fail(&mut self, completed: u64, fault: Fault) -> Fault {
+        self.defer(completed);
+        fault
+    }
+}
+
 pub(super) struct Window {
     pub(super) base: usize,
     pub(super) capacity: u64,
     pub(super) index: u64,
     pub(super) count: u64,
     pub(super) current: Option<usize>,
+}
+
+pub(super) struct Sift {
+    pub(super) size: u64,
+    pub(super) degree: u64,
+    pub(super) index: u64,
+    pub(super) id: u64,
+    pub(super) key: u64,
+}
+
+// All candidate rows have already passed extent, read and worst-case
+// credit checks. Test four heads together so long occupied spans can
+// advance with one branch. Identify the first empty slot in source order.
+#[inline]
+fn first_empty<const WIDTH: usize>(rows: &[[[u8; 8]; WIDTH]]) -> Option<usize> {
+    let (groups, tail) = rows.as_chunks::<4>();
+    let empty = |row: &[[u8; 8]; WIDTH]| row[0] == [0; 8];
+    for (i, group) in groups.iter().enumerate() {
+        let [a, b, c, d] = group;
+        if empty(a) | empty(b) | empty(c) | empty(d) {
+            return group.iter().position(empty).map(|j| 4 * i + j);
+        }
+    }
+    tail.iter().position(empty).map(|i| 4 * groups.len() + i)
 }
 
 // Bit positions within one byte, in increasing order. Unused ranks
@@ -120,18 +194,27 @@ impl Fuel {
         if short { Err(Fault::Limit) } else { answer }
     }
 
+    #[inline(always)]
+    pub(super) fn query<T>(
+        &mut self,
+        run: impl FnOnce(&mut Count) -> Result<T, Fault>,
+    ) -> Result<T, Fault> {
+        let mut count = Count(0);
+        match run(&mut count) {
+            Ok(value) => {
+                self.defer(count.0);
+                Ok(value)
+            }
+            Err(fault) => Err(self.fail(count.0, fault)),
+        }
+    }
+
     // On the common path a single slice check proves the entire slot
     // helper. Recover which instruction failed only when that check fails.
     #[cold]
     #[inline(never)]
     pub(super) fn bad_slot(&mut self, prior: u64, index: u64, len: usize) -> Fault {
-        if index > u64::MAX / 8 {
-            self.fail(prior + 2, Fault::Integer)
-        } else if index > len as u64 {
-            self.fail(prior + 4, Fault::Position)
-        } else {
-            self.fail(prior + 6, Fault::Access)
-        }
+        ReadClock::bad_slot(self, prior, index, len)
     }
 
     // Include a final partial row exactly when its selected field exists.
@@ -149,17 +232,56 @@ impl Fuel {
         if row < ((len + (WIDTH - 1 - FIELD)) / WIDTH) as u64 {
             return Ok(row as usize * WIDTH + FIELD);
         }
-        Err(self.bad_field(prior, id, len, WIDTH as u64, FIELD as u64))
+        Err(self.bad_field(prior, id, len, WIDTH as u64, None, FIELD as u64))
+    }
+
+    #[inline(always)]
+    pub(super) fn prefixed_field<const WIDTH: usize, const HEADER: usize, const FIELD: usize>(
+        &mut self,
+        id: u64,
+        len: usize,
+        prior: u64,
+    ) -> Result<usize, Fault> {
+        const { assert!(HEADER + FIELD < WIDTH && WIDTH <= 64) };
+        let row = id.wrapping_sub(1);
+        if row < ((len + (WIDTH - 1 - HEADER - FIELD)) / WIDTH) as u64 {
+            return Ok(row as usize * WIDTH + HEADER + FIELD);
+        }
+        Err(self.bad_field(
+            prior,
+            id,
+            len,
+            WIDTH as u64,
+            Some(HEADER as u64),
+            FIELD as u64,
+        ))
     }
 
     #[cold]
     #[inline(never)]
-    fn bad_field(&mut self, prior: u64, id: u64, len: usize, width: u64, field: u64) -> Fault {
+    fn bad_field(
+        &mut self,
+        mut prior: u64,
+        id: u64,
+        len: usize,
+        width: u64,
+        header: Option<u64>,
+        field: u64,
+    ) -> Fault {
         let Some(row) = id.checked_sub(1) else {
             return self.fail(prior + 2, Fault::Integer);
         };
         let Some(base) = row.checked_mul(width) else {
             return self.fail(prior + 3, Fault::Integer);
+        };
+        let base = if let Some(n) = header {
+            let Some(first) = base.checked_add(n) else {
+                return self.fail(prior + 4, Fault::Integer);
+            };
+            prior += 1;
+            first
+        } else {
+            base
         };
         let Some(index) = base.checked_add(field) else {
             return self.fail(prior + 4, Fault::Integer);
@@ -360,27 +482,111 @@ impl Fuel {
         if more > available / 30 {
             return None;
         }
-        let (first, tail) = ids[start as usize..end as usize].split_first()?;
-        let pair = |bytes: [u8; 8]| {
-            let id = u64::from_le_bytes(bytes);
-            let key = u64::from_le_bytes(*keys.get(usize::try_from(id).ok()?)?);
-            Some(key_pair(key, id))
-        };
-        let mut low = pair(*first)?;
-        let mut winner = start;
-        for (i, &word) in tail.iter().enumerate() {
-            let candidate = pair(word)?;
-            if candidate < low {
-                winner = start + i as u64 + 1;
-                low = candidate;
-            }
-        }
+        let (winner, low) = indexed::minimum(&ids[start as usize..end as usize], keys, start)?;
         self.balance = available - more * 30;
         #[cfg(debug_assertions)]
         {
             self.pending = 0;
         }
         Some((winner, low as u64, (low >> 64) as u64))
+    }
+
+    // Both endpoints must fit one complete page. With at most 64 items,
+    // midpoint arithmetic is exact and seven probes suffice even without
+    // an ordering invariant. Unknown or partial pages use checked slots.
+    #[inline(always)]
+    pub(super) fn partition<const WIDTH: usize, const OFFSET: usize, const COST: u64>(
+        &mut self,
+        words: &[[u8; 8]],
+        id: u64,
+        key: u64,
+        upper: u64,
+        lo: u64,
+        hi: u64,
+    ) -> Result<Option<u64>, Fault> {
+        const { assert!(OFFSET < WIDTH && WIDTH <= 64 && COST <= 32) };
+        if lo >= hi {
+            self.defer(3);
+            return Ok(Some(lo));
+        }
+        let rows = words.as_chunks::<WIDTH>().0;
+        let row = id.wrapping_sub(1);
+        if row >= rows.len() as u64 || hi > (WIDTH - OFFSET) as u64 {
+            return Ok(None);
+        }
+        self.pay(0)?;
+        let items = &rows[row as usize][OFFSET..];
+        let (mut a, mut b) = (lo as usize, hi as usize);
+        let mut ticks = 3;
+        while a < b {
+            let mid = (a + b) / 2;
+            let value = u64::from_le_bytes(items[mid]);
+            let right = value < key || (upper == 1 && value == key);
+            if right {
+                a = mid + 1;
+            } else {
+                b = mid;
+            }
+            ticks += COST;
+        }
+        self.pay(ticks)?;
+        Ok(Some(a as u64))
+    }
+
+    // Both cursors change a single bit per visit. A verified set walk
+    // charges read, addw, write, increment, or, compare and branch, then
+    // one final return. Reserve all 64 possible visits before writing.
+    #[inline(always)]
+    pub(super) fn set_low_walk(
+        &mut self,
+        words: &mut [[u8; 8]],
+        limit: u64,
+        index: u64,
+        addend: u64,
+    ) -> Result<bool, Fault> {
+        if index >= limit || limit > words.len() as u64 {
+            return Ok(false);
+        }
+        self.pay(0)?;
+        if self.balance < 64 * 21 + 1 {
+            return Ok(false);
+        }
+        let items = &mut words[..limit as usize];
+        let mut i = index as usize;
+        let mut ticks = 1;
+        while i < items.len() {
+            let word = &mut items[i];
+            *word = u64::from_le_bytes(*word).wrapping_add(addend).to_le_bytes();
+            i |= i + 1;
+            ticks += 21;
+        }
+        self.balance -= ticks;
+        Ok(true)
+    }
+
+    // Each clear visit pays for the header, decrement, read, addw,
+    // mask and transfer. Include the last header and return even when
+    // the initial cursor was zero. No write can precede a budget stop.
+    #[inline(always)]
+    pub(super) fn clear_low_walk(
+        &mut self,
+        words: &[[u8; 8]],
+        end: u64,
+        mut sum: u64,
+    ) -> Result<Option<u64>, Fault> {
+        if end > words.len() as u64 {
+            return Ok(None);
+        }
+        self.pay(0)?;
+        let mut i = end as usize;
+        let mut ticks = 3;
+        while i > 0 {
+            sum = sum.wrapping_add(u64::from_le_bytes(words[i - 1]));
+            i &= i - 1;
+            ticks += 14;
+        }
+        self.pay(ticks)?;
+        Ok(Some(sum))
     }
 
     // A pure counted reduction can settle all completed iterations at
@@ -430,44 +636,10 @@ impl Fuel {
         Ok((index,))
     }
 
-    // A validated link changes only the record id. On any failure or
-    // stop, resume at that header without debiting the unfinished row.
-    // More completed visits than full records prove a cycle. The key,
-    // input and remaining state are invariant, and the walk has no writes.
-    #[inline]
-    pub(super) fn follow<const WIDTH: usize, const ONE: bool, const COST: u64>(
-        &mut self,
-        words: &[[u8; 8]],
-        mut id: u64,
-        next: impl Fn(&[[u8; 8]; WIDTH]) -> Result<Option<u64>, Fault>,
-    ) -> Result<u64, Fault> {
-        const { assert!(WIDTH > 0 && COST > 0) };
-        let rows = words.as_chunks::<WIDTH>().0;
-        self.pay(0)?;
-        let visits = (self.balance / COST).min(rows.len() as u64 + 1);
-        for _ in 0..visits {
-            let i = id.wrapping_sub(u64::from(ONE));
-            if i >= rows.len() as u64 {
-                return Ok(id);
-            }
-            let Ok(Some(child)) = next(&rows[i as usize]) else {
-                return Ok(id);
-            };
-            self.balance -= COST;
-            id = child;
-        }
-        if visits > rows.len() as u64 {
-            self.balance = 0;
-            self.reserve = 0;
-            return Err(Fault::Limit);
-        }
-        Ok(id)
-    }
-
     // Two header ticks, decrement, six for circular addressing, five
     // for the slot, then offset, load, comparison and branch. An empty
     // tail pays another header. A kept row only owes its return.
-    #[inline]
+    #[inline(always)]
     pub(super) fn reverse_rows<const WIDTH: usize, const FIELD: usize>(
         &mut self,
         words: &[[u8; 8]],
@@ -477,7 +649,11 @@ impl Fuel {
         remove: impl Fn(u64) -> bool,
     ) -> Result<Option<u64>, Fault> {
         const { assert!(FIELD < WIDTH) };
-        if count == 0 || count > capacity || head >= capacity {
+        if count == 0 {
+            self.defer(3);
+            return Ok(Some(0));
+        }
+        if count > capacity || head >= capacity {
             return Ok(None);
         }
         let rows = words.as_chunks::<WIDTH>().0;
@@ -524,18 +700,26 @@ impl Fuel {
         }
         self.pay(0)?;
         let count = capacity - cursor;
-        if count > self.balance.saturating_sub(1) / COST {
+        // A saturated cost can never pass, even at the largest budget.
+        if count.saturating_mul(COST) >= self.balance {
             return Ok(None);
         }
         let rows = &rows[..capacity as usize];
-        let mut i = index as usize;
-        for distance in cursor..capacity {
-            if let Some((result, ticks)) = stop(&rows[i], i as u64, distance) {
-                debug_assert!((1..=COST).contains(&ticks));
-                self.balance -= (distance - cursor) * COST + ticks;
-                return Ok(Some(result));
+        let start = index as usize;
+        let tail = (rows.len() - start).min(count as usize);
+        let mut distance = cursor;
+        for (base, span) in [
+            (start, &rows[start..start + tail]),
+            (0, &rows[..count as usize - tail]),
+        ] {
+            for (offset, row) in span.iter().enumerate() {
+                if let Some((result, ticks)) = stop(row, (base + offset) as u64, distance) {
+                    debug_assert!((1..=COST).contains(&ticks));
+                    self.balance -= (distance - cursor) * COST + ticks;
+                    return Ok(Some(result));
+                }
+                distance += 1;
             }
-            i = if i + 1 == rows.len() { 0 } else { i + 1 };
         }
         self.balance -= count * COST + 1;
         Ok(Some(exhausted))
@@ -589,6 +773,30 @@ impl Fuel {
             },
             next,
         ))
+    }
+
+    // Complete unit-stride writes via an indexed helper. Every iteration
+    // costs twelve, including both calls and both returns. Keep the final
+    // comparison on the original path, including partial iterations.
+    #[inline]
+    pub(super) fn bulk_fill(
+        &mut self,
+        words: &mut [[u8; 8]],
+        start: u64,
+        end: u64,
+        word: u64,
+    ) -> Result<u64, Fault> {
+        if start >= end || end > words.len() as u64 {
+            return Ok(start);
+        }
+        self.pay(0)?;
+        let count = end - start;
+        if count > self.balance / 12 {
+            return Ok(start);
+        }
+        words[start as usize..end as usize].fill(word.to_le_bytes());
+        self.balance -= count * 12;
+        Ok(end)
     }
 
     // Two header ticks, five for the slot helper, then store, increment
@@ -648,30 +856,47 @@ impl Fuel {
             return Ok(original);
         }
         self.pay(0)?;
-        if count > self.balance / MAX {
+        if count.saturating_mul(MAX) > self.balance {
             return Ok(original);
         }
         let rows = &mut rows[..capacity as usize];
-        let mut i = index as usize;
+        let mut start = index as usize;
         let mut left = count;
         let mut carry = initial;
         let mut cost = 0;
-        while left > 0 {
-            let j = if i + 1 == rows.len() { 0 } else { i + 1 };
-            // Read the successor before the first possible store. Even a
-            // one-element ring observes its original contents this way.
-            let ahead = rows[j];
-            let Some((next, ticks)) = step(carry, &mut rows[i], &ahead) else {
+        // The carried destination and its successor are distinct within
+        // each contiguous span. A complete turn crosses the boundary at
+        // most once. Only there can a one-row ring alias its successor.
+        'walk: while left != 0 {
+            let span = (rows.len() - 1 - start).min(left as usize);
+            let (mut current, rest) = rows[start..=start + span].split_first_mut().unwrap();
+            for ahead in rest {
+                let Some((next, ticks)) = step(carry, current, ahead) else {
+                    break 'walk;
+                };
+                debug_assert!((1..=MAX).contains(&ticks));
+                cost += ticks;
+                left -= 1;
+                carry = next;
+                current = ahead;
+            }
+            if left == 0 {
+                break;
+            }
+            let ahead = rows[0];
+            let Some((next, ticks)) = step(carry, rows.last_mut().unwrap(), &ahead) else {
                 break;
             };
             debug_assert!((1..=MAX).contains(&ticks));
             cost += ticks;
             left -= 1;
             carry = next;
-            i = j;
+            start = 0;
         }
         self.balance -= cost;
-        Ok((i as u64, left, base + i * WIDTH, carry))
+        let end = index + (count - left);
+        let i = if end < capacity { end } else { end - capacity };
+        Ok((i, left, base + i as usize * WIDTH, carry))
     }
 
     // Two header ticks, five for each checked helper (including call and
@@ -686,7 +911,11 @@ impl Fuel {
         bound: u64,
         cursor: u64,
     ) -> Result<Option<u64>, Fault> {
-        if cursor >= bound || index >= capacity || bound - cursor > capacity {
+        if cursor >= bound {
+            self.defer(3);
+            return Ok(Some(0));
+        }
+        if index >= capacity || bound - cursor > capacity {
             return Ok(None);
         }
         let rows = words.as_chunks::<STRIDE>().0;
@@ -703,11 +932,8 @@ impl Fuel {
         let tail = (rows.len() - start).min(count as usize);
         let first = &rows[start..start + tail];
         let second = &rows[..count as usize - tail];
-        let zero = |row: &[[u8; 8]; STRIDE]| row[0] == [0; 8];
-        let skipped = first
-            .iter()
-            .position(zero)
-            .unwrap_or_else(|| tail + second.iter().position(zero).unwrap_or(second.len()))
+        let skipped = first_empty(first)
+            .unwrap_or_else(|| tail + first_empty(second).unwrap_or(second.len()))
             as u64;
         if skipped == count {
             // One final header and return after the last miss.
@@ -816,6 +1042,135 @@ pub(super) fn offset(words: &[[u8; 8]], base: usize, delta: i128) -> Result<usiz
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn scan_spans_charge_the_exact_exit_across_every_wrap() {
+        for capacity in 1..=12_u64 {
+            let mut rows = vec![[[0u8; 8]; 3]; capacity as usize];
+            for (i, row) in rows.iter_mut().enumerate() {
+                row[0] = (i as u64 + 1).to_le_bytes();
+            }
+            for start in 0..capacity {
+                for cursor in 0..capacity {
+                    let count = capacity - cursor;
+                    for stop in 0..=count {
+                        let at = (start + stop) % capacity;
+                        if stop < count {
+                            rows[at as usize][0] = [0; 8];
+                        }
+                        let words = rows.as_flattened();
+                        let mut fuel = Fuel::new(1 + 16 * count);
+                        let result = fuel
+                            .resolve_rows::<3, 16, _>(
+                                words,
+                                capacity,
+                                start,
+                                cursor,
+                                (u64::MAX, 0),
+                                |row, slot, d| (row[0] == [0; 8]).then_some(((slot, d), 9)),
+                            )
+                            .unwrap();
+                        if stop == count {
+                            assert_eq!((result, fuel.balance), (Some((u64::MAX, 0)), 0));
+                        } else {
+                            assert_eq!(result, Some((at, cursor + stop)));
+                            assert_eq!(fuel.balance, 16 * (count - stop) - 8);
+                        }
+                        let mut short = Fuel::new(16 * count);
+                        assert_eq!(
+                            short.resolve_rows::<3, 16, ()>(
+                                words,
+                                capacity,
+                                start,
+                                cursor,
+                                (),
+                                |_, _, _| unreachable!()
+                            ),
+                            Ok(None)
+                        );
+                        assert_eq!(short.balance, 16 * count);
+                        let mut fuel = Fuel::new(3 + 16 * count);
+                        let before = (start + capacity - 1) % capacity;
+                        let found = fuel
+                            .skip_ring::<3>(words, capacity, before, capacity, cursor)
+                            .unwrap();
+                        let (answer, left) = if stop < count {
+                            (cursor + stop, 16 * (count - stop - 1) + 2)
+                        } else {
+                            (0, 0)
+                        };
+                        assert_eq!((found, fuel.balance), (Some(answer), left));
+                        rows[at as usize][0] = (at + 1).to_le_bytes();
+                    }
+                }
+            }
+        }
+        let mut rows = [[[1u8; 8]; 2]; 17];
+        for i in (0..rows.len()).rev() {
+            rows[i][0] = [0; 8];
+            assert_eq!(first_empty(&rows), Some(i));
+        }
+    }
+
+    #[test]
+    fn adjacent_updates_keep_exact_prefix_and_original_successor_at_the_seam() {
+        for capacity in 1..=9_u64 {
+            for index in 0..capacity {
+                for count in 1..=capacity {
+                    for stop in 0..=count {
+                        let mut words = (0..capacity * 2 + 2)
+                            .map(u64::to_le_bytes)
+                            .collect::<Vec<_>>();
+                        let mut expected = words.clone();
+                        let mut i = index;
+                        let mut cost = 0;
+                        for k in 0..stop {
+                            let next = (i + 1) % capacity;
+                            let j = 1 + 2 * i as usize;
+                            let ahead = expected[1 + 2 * next as usize];
+                            expected[j] = k.to_le_bytes();
+                            expected[j + 1] = ahead;
+                            i = next;
+                            cost += 3 + k % 2;
+                        }
+                        let window = || Window {
+                            base: 1,
+                            capacity,
+                            index,
+                            count,
+                            current: Some(1 + index as usize * 2),
+                        };
+                        let budget = 4 * count;
+                        let mut short = Fuel::new(budget - 1);
+                        let untouched = short
+                            .update_rows::<2, 4, u64>(
+                                &mut words,
+                                window(),
+                                0,
+                                |_, _, _| unreachable!(),
+                            )
+                            .unwrap();
+                        assert_eq!(untouched, (index, count, 1 + index as usize * 2, 0));
+                        assert_eq!(short.balance, budget - 1);
+                        let mut fuel = Fuel::new(budget);
+                        let state = fuel
+                            .update_rows::<2, 4, u64>(&mut words, window(), 0, |k, row, ahead| {
+                                if k == stop {
+                                    return None;
+                                }
+                                row[0] = k.to_le_bytes();
+                                row[1] = ahead[0];
+                                Some((k + 1, 3 + k % 2))
+                            })
+                            .unwrap();
+                        assert_eq!(words, expected);
+                        assert_eq!(state, (i, count - stop, 1 + i as usize * 2, stop));
+                        assert_eq!(fuel.balance, budget - cost);
+                    }
+                }
+            }
+        }
+    }
 
     #[test]
     fn ordered_and_permuted_columns_preserve_identity_and_decline_aliases() {
@@ -1012,6 +1367,32 @@ mod tests {
     }
 
     #[test]
+    fn adjacent_header_additions_remain_distinct_on_overflow() {
+        // The last complete multiplication by three yields u64::MAX.
+        // Changing which addition has a nonzero operand shifts the fault.
+        let last = u64::MAX / 3 + 1;
+        for limit in 0..=10 {
+            for (step, header) in [(7, true), (8, false)] {
+                let mut fuel = Fuel::new(limit);
+                let index = if header {
+                    fuel.prefixed_field::<3, 1, 0>(last, 9, 3)
+                } else {
+                    fuel.prefixed_field::<3, 0, 1>(last, 9, 3)
+                };
+                assert_eq!(
+                    index,
+                    Err(if limit <= step {
+                        Fault::Limit
+                    } else {
+                        Fault::Integer
+                    })
+                );
+                assert_eq!(fuel.balance, limit.saturating_sub(step));
+            }
+        }
+    }
+
+    #[test]
     fn one_based_fields_check_each_arithmetic_and_memory_boundary_in_order() {
         fn check<const WIDTH: usize, const FIELD: usize>() {
             let bytes = [0; 1056];
@@ -1072,6 +1453,26 @@ mod tests {
         check::<7, 6>();
         check::<8, 5>();
         check::<64, 63>();
+    }
+
+    #[test]
+    fn repeating_an_id_can_exhaust_a_full_budget_with_other_changing_state() {
+        let mut fuel = Fuel::new(u64::MAX);
+        let cells = [[0; 8]; 6];
+        let visits = std::cell::Cell::new(0);
+        let stopped = fuel.walk_rows::<2, 38, 20, _, _>(
+            &cells,
+            (1u64, 0u64),
+            |s| s.0,
+            |_| (),
+            |_, (id, prior)| {
+                visits.set(visits.get() + 1);
+                assert!(visits.get() <= 4);
+                std::ops::ControlFlow::Continue((id % 3 + 1, prior + 1))
+            },
+        );
+        assert_eq!(stopped, Err(Fault::Limit));
+        assert_eq!((visits.get(), fuel.balance, fuel.reserve), (4, 0, 0));
     }
 
     #[test]

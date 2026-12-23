@@ -7,10 +7,10 @@ use super::{
 
 // A sift may change storage before the loop exits, so validate the whole
 // function including both directions, the helper bodies and terminal write.
-fn edge(e: &Edge, target: &Block, values: &[Value]) -> bool {
+pub(super) fn edge(e: &Edge, target: &Block, values: &[Value]) -> bool {
     e.target == target.name && e.args == values
 }
-fn store(m: &Module, s: &Step, p: &Value, i: &Value, x: &Value) -> bool {
+pub(super) fn store(m: &Module, s: &Step, p: &Value, i: &Value, x: &Value) -> bool {
     s.out.is_empty()
         && matches!(&s.op,Op::Call(id) if access(m,id,true))
         && s.args == [p.clone(), i.clone(), x.clone()]

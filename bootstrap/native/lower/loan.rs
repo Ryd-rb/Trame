@@ -183,6 +183,102 @@ fn shifted_entries<'a>(m: &'a Module, functions: &BTreeSet<&str>) -> BTreeSet<&'
     shifted
 }
 
+// A probe with complete exits can finish a function directly or
+// deliver its exact edge arguments to a verified continuation.
+// On decline isolate only the old loop and its successors. Preserve every
+// incoming argument, including a shifted base and pending entry ticks.
+pub(super) fn outline(m: &Module, f: &Function, mode: Mode) -> Option<String> {
+    let (groups, ids) = layout(f)?;
+    let mut loops = groups.iter().filter(|g| !g.body.is_empty());
+    let g = loops.next()?;
+    if loops.next().is_some() || g.body.iter().any(|b| !b.body.is_empty()) {
+        return None;
+    }
+    let (mut probe, continuation) = match mode {
+        Mode::Loan => {
+            if let Some(code) = walks::probe(m, f, g, true) {
+                (code, None)
+            } else {
+                let (probe, true) = scans::ring(m, f, g)? else {
+                    return None;
+                };
+                (probe, None)
+            }
+        }
+        Mode::Columns(graph) => {
+            if let Some(code) = bits::walk(m, f, g).or_else(|| reads::partition(m, f, g)) {
+                (code, None)
+            } else if graph.shared(g.head) {
+                if let Some(code) =
+                    walks::pair_chain(m, f, g).or_else(|| walks::probe(m, f, g, false))
+                {
+                    (code, None)
+                } else {
+                    let (code, join) = walks::fixed_point(m, f, g)?;
+                    (code, Some(join))
+                }
+            } else {
+                return None;
+            }
+        }
+        _ => return None,
+    };
+    let header = g.head;
+    // Keep an exit shared by the entry and the loop in both graphs.
+    // The hot graph stops at the header. The recovery graph starts there.
+    let reachable = |entry: usize, stop: Option<usize>| {
+        let mut live = vec![false; f.blocks.len()];
+        let mut todo = vec![entry];
+        while let Some(i) = todo.pop() {
+            if std::mem::replace(&mut live[i], true) || Some(i) == stop {
+                continue;
+            }
+            match &f.blocks[i].term {
+                Term::Go(e) => todo.push(ids[e.target.as_str()]),
+                Term::If(_, a, b) => todo.extend([ids[a.target.as_str()], ids[b.target.as_str()]]),
+                Term::Ret(_) => {}
+                _ => unreachable!(),
+            }
+        }
+        live
+    };
+    let mut hot = reachable(0, Some(header));
+    if let Some(join) = continuation {
+        let tail = reachable(join, None);
+        if g.body.iter().any(|b| tail[b.head]) {
+            return None;
+        }
+        for (active, more) in hot.iter_mut().zip(tail) {
+            *active |= more;
+        }
+    }
+    let cold = reachable(header, None);
+    let mut path = vec![];
+    let mut fallback = vec![];
+    for group in groups {
+        let head = group.head;
+        if hot[head] {
+            path.push(structure::Group { head, body: vec![] });
+        }
+        if cold[head] {
+            fallback.push(group);
+        }
+    }
+    let mut flow = Flow::new(f, &ids, mode);
+    if !hot[header] || fallback.first()?.head != header || flow.prefixes[header].is_some() {
+        return None;
+    }
+    let mut recovery = Flow::new(f, &ids, mode);
+    recovery.recovery = true;
+    probe.push_str("return loan::separate(|| {\n");
+    emit_groups(&mut probe, m, f, &fallback, &ids, &mut recovery, mode);
+    probe.push_str("});\n");
+    flow.terminal = Some((header, probe));
+    let mut out = String::new();
+    emit_groups(&mut out, m, f, &path, &ids, &mut flow, mode);
+    Some(out)
+}
+
 pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, Bound>) -> Plan {
     let mut roots = BTreeMap::new();
     let mut memo = Memo::new();
@@ -221,7 +317,12 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
         let effects = memo[id].unwrap();
         let f = m.function(id).unwrap();
         out.clear();
-        if inline_borrow(f, bounds[id]) {
+        let outlined = if effects.writes {
+            None
+        } else {
+            outline(m, f, Mode::Loan)
+        };
+        if inline_borrow(f, bounds[id]) || (outlined.is_some() && bounds[id].steps <= 128) {
             out.push_str("#[inline(always)]\n");
         }
         write!(out, "fn loan_{}(fuel:&mut loan::Fuel", name(id)).unwrap();
@@ -244,7 +345,11 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
             let p = name(n);
             writeln!(out, "debug_assert_eq!({p},0); let {p}=0usize;").unwrap();
         }
-        assert!(direct(&mut out, m, f, Mode::Loan));
+        if let Some(body) = outlined {
+            out.push_str(&body);
+        } else {
+            assert!(direct(&mut out, m, f, Mode::Loan));
+        }
         out.push_str("}\n");
         sink.write_str(&out).unwrap();
     }

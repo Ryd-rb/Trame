@@ -15,11 +15,13 @@ fn main() {
     println!("cargo:rerun-if-changed=lower.rs");
     println!("cargo:rerun-if-changed=lower/bits.rs");
     println!("cargo:rerun-if-changed=lower/structure.rs");
+    println!("cargo:rerun-if-changed=lower/walks.rs");
     println!("cargo:rerun-if-changed=lower/stores.rs");
     println!("cargo:rerun-if-changed=lower/shift.rs");
     println!("cargo:rerun-if-changed=lower/sift.rs");
     println!("cargo:rerun-if-changed=lower/span.rs");
     println!("cargo:rerun-if-changed=lower/count.rs");
+    println!("cargo:rerun-if-changed=lower/indexed.rs");
     println!("cargo:rerun-if-changed=lower/columns.rs");
     println!("cargo:rerun-if-changed=lower/bulk.rs");
     println!("cargo:rerun-if-changed=lower/bytes.rs");

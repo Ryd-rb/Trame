@@ -16,6 +16,8 @@ mod bytes;
 mod columns;
 #[path = "lower/count.rs"]
 mod count;
+#[path = "lower/indexed.rs"]
+mod indexed;
 #[path = "lower/loan.rs"]
 mod loan;
 #[path = "lower/packed.rs"]
@@ -38,6 +40,8 @@ mod span;
 mod stores;
 #[path = "lower/structure.rs"]
 mod structure;
+#[path = "lower/walks.rs"]
+mod walks;
 
 fn integer(i: &Int) -> String {
     format!("{}{}", if i.signed { 'i' } else { 'u' }, i.width)
@@ -246,6 +250,10 @@ fn direct(out: &mut String, m: &Module, f: &Function, mode: Mode) -> bool {
 struct Flow {
     loops: Vec<usize>,
     prefixes: Vec<Option<usize>>,
+    // At most one outer loop is replaced by a complete probe. Its cold
+    // continuation starts at the same header and must not probe again.
+    terminal: Option<(usize, String)>,
+    recovery: bool,
 }
 
 impl Flow {
@@ -267,6 +275,8 @@ impl Flow {
         }
         Self {
             loops: Vec::new(),
+            terminal: None,
+            recovery: false,
             prefixes: incoming
                 .into_iter()
                 .map(|n| (n == 1).then_some(0))
@@ -311,6 +321,13 @@ fn emit_groups(
         if pos != 0 {
             out.push_str("};\n");
         }
+        if let Some((head, code)) = &flow.terminal
+            && h == *head
+        {
+            debug_assert!(g.body.is_empty() && flow.prefixes[h].is_none());
+            out.push_str(code);
+            continue;
+        }
         if !g.body.is_empty() {
             // Probe the incoming tuple once. A declined probe leaves the
             // cursor intact. A successful one still executes the final header.
@@ -322,17 +339,21 @@ fn emit_groups(
                 bulk::emit(out, m, f, &f.blocks[h]);
             } else if mode == Mode::Read {
                 scans::emit(out, m, f, &f.blocks[h]);
-            } else if mode == Mode::Loan {
-                scans::ring(out, m, f, g);
+            } else if mode == Mode::Loan && !flow.recovery {
+                if let Some((code, _)) = scans::ring(m, f, g) {
+                    out.push_str(&code);
+                }
                 if let Some(code) =
                     records::fill(m, f, &f.blocks[h]).or_else(|| records::updates(m, f, g))
                 {
                     out.push_str(&code);
                 }
-            } else if let Mode::Columns(graph) = mode
-                && graph.shared(h)
-            {
-                if let Some(code) = packed::select(m, f, &f.blocks[h]) {
+            } else if let Mode::Columns(graph) = mode {
+                if !graph.shared(h) {
+                    if let Some(code) = bulk::column(m, f, &f.blocks[h]) {
+                        out.push_str(&code);
+                    }
+                } else if let Some(code) = packed::select(m, f, &f.blocks[h]) {
                     out.push_str(&code);
                 } else {
                     let _ = reads::counted(out, m, f, &f.blocks[h]);
