@@ -919,6 +919,19 @@ impl Compute {
                 println!("GPU frame total n={} us={total}", times.len());
             }
             let scope = if !self.kernel_ticks.is_empty() && i < self.spec.kernels.len() {
+                // Emit only complete series and do it after the queue drains,
+                // before percentile sorting destroys submission order.
+                if self.print_samples && self.dropped[i] == 0 && times.len() as u64 == self.retired
+                {
+                    for (chunk, values) in times.chunks(128).enumerate() {
+                        let mut line = format!("kernel_us {name} {}", chunk * 128);
+                        for v in values {
+                            use std::fmt::Write;
+                            write!(line, " {v}").unwrap();
+                        }
+                        println!("{line}");
+                    }
+                }
                 format!("GPU kernel total {name}")
             } else {
                 format!("GPU {name}")

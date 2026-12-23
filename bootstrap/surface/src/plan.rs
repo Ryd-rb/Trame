@@ -35,6 +35,7 @@ pub struct Pass {
     pub instances: Option<(usize, usize)>,
     pub limit: u32,
     pub blend: bool,
+    pub retain: bool,
     pub cache: Option<(usize, usize)>,
 }
 impl Pass {

@@ -82,9 +82,13 @@ impl Context {
                     if !vertices.is_multiple_of(3) {
                         return Err("expected triangles".into());
                     }
+                    let retain = cache.as_str() == Some("retain");
+                    if retain && (self.private_words.is_none() || display || blend) {
+                        return Err("retain requires an opaque device offscreen pass".into());
+                    }
                     let (instances, limit) =
                         if let [n, at, max] = list(instances).unwrap_or_default() {
-                            if !blend {
+                            if !blend && !retain {
                                 return Err("dynamic count needs a base pass".into());
                             }
                             (
@@ -95,7 +99,10 @@ impl Context {
                             (None, number(instances, 1, 65536)?)
                         };
                     if self.private_words.is_some() {
-                        if cache.as_str() != Some("always") {
+                        if retain && (instances.is_none() || limit != 1) {
+                            return Err("retain requires a dynamic refresh bit".into());
+                        }
+                        if !retain && cache.as_str() != Some("always") {
                             return Err("compute draws cannot use host cache keys".into());
                         }
                         if let Some((slot, index)) = instances {
@@ -108,7 +115,7 @@ impl Context {
                             });
                         }
                     }
-                    let cache = if cache.as_str() == Some("always") {
+                    let cache = if retain || cache.as_str() == Some("always") {
                         None
                     } else {
                         if display {
@@ -116,7 +123,7 @@ impl Context {
                         }
                         Some(self.word(list(cache)?)?)
                     };
-                    writeln!(self.plan,"Pass{{vs:{vs:?},fs:{fs:?},target:{dest:?},vertices:{vertices},instances:{instances:?},limit:{limit},blend:{blend},cache:{cache:?}}},").unwrap();
+                    writeln!(self.plan,"Pass{{vs:{vs:?},fs:{fs:?},target:{dest:?},vertices:{vertices},instances:{instances:?},limit:{limit},blend:{blend},retain:{retain},cache:{cache:?}}},").unwrap();
                     available.insert(target);
                     passes += 1;
                 }

@@ -1,5 +1,5 @@
 //! Record only the checked draw graph. All commands are on one queue.
-//! A fresh offscreen pass waits for earlier samples before discarding data.
+//! Offscreen passes wait for earlier samples before discarding or reusing data.
 use super::*;
 use memory::{layers, range};
 use vk::{AccessFlags2 as Access, ImageLayout as Layout, PipelineStageFlags2 as Stage};
@@ -36,7 +36,16 @@ struct Recorder<'a> {
 }
 impl Recorder<'_> {
     fn barrier(&self, img: &Image, base: u32, n: u32, old: Layout, new: Layout) {
-        let (src, reads) = scope(old);
+        // Attachment LOAD must also see the last write when no intermediate
+        // shader actually sampled the retained attachment.
+        let (src, reads) = if old == SAMPLE && new == COLOR_OUT {
+            (
+                Stage::ALL_COMMANDS,
+                Access::MEMORY_READ | Access::MEMORY_WRITE,
+            )
+        } else {
+            scope(old)
+        };
         let (dst, writes) = scope(new);
         let barriers = [vk::ImageMemoryBarrier2::default()
             .src_stage_mask(src)
@@ -58,8 +67,8 @@ impl Recorder<'_> {
             );
         }
     }
-    fn begin(&self, img: &Image) {
-        self.barrier(img, 0, 1, EMPTY, COLOR_OUT);
+    fn begin(&self, img: &Image, reuse: bool) {
+        self.barrier(img, 0, 1, if reuse { SAMPLE } else { EMPTY }, COLOR_OUT);
         let area = vk::Rect2D::default().extent(img.size);
         let viewport = vk::Viewport::default()
             .width(img.size.width as f32)
@@ -68,7 +77,11 @@ impl Recorder<'_> {
         let color = [vk::RenderingAttachmentInfo::default()
             .image_view(img.attachment)
             .image_layout(COLOR_OUT)
-            .load_op(vk::AttachmentLoadOp::CLEAR)
+            .load_op(if reuse {
+                vk::AttachmentLoadOp::LOAD
+            } else {
+                vk::AttachmentLoadOp::CLEAR
+            })
             .store_op(vk::AttachmentStoreOp::STORE)
             .clear_value(vk::ClearValue {
                 color: vk::ClearColorValue {
@@ -154,11 +167,16 @@ impl Surface {
             if key.is_some() && self.last[i] == key {
                 continue;
             }
-            let indirect = compute.is_some() && p.instances.is_some();
+            let has_command = compute.is_some() && p.instances.is_some();
             let draw_index = dynamic;
-            if indirect {
+            if has_command {
                 dynamic += 1;
             }
+            // The first draw after creation or a skipped graphics frame
+            // initializes the entire target. Always consume its command
+            // position so later instance counts stay aligned.
+            let reuse = p.retain && self.last[i].is_some();
+            let indirect = has_command && (!p.retain || reuse);
             let n = if compute.is_some() {
                 p.limit
             } else {
@@ -173,9 +191,9 @@ impl Surface {
                 timing.pass_begin(cmd, slot, i);
             }
             if let Some(target) = p.target {
-                rec.begin(&self.textures[target]);
+                rec.begin(&self.textures[target], reuse);
             } else if !displaying {
-                rec.begin(display);
+                rec.begin(display, false);
                 displaying = true;
             }
             // SAFETY: checked pipeline and vertex count, bounded instance
@@ -192,7 +210,7 @@ impl Surface {
             if let Some(target) = p.target {
                 rec.end(&self.textures[target], false);
             }
-            self.last[i] = key;
+            self.last[i] = if p.retain { Some(0) } else { key };
         }
         if !displaying {
             return Err("no base display pass".into());

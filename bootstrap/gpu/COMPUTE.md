@@ -89,12 +89,23 @@ unrelated shader modules stable across changes to the number of commands.
 The binary checker rejects writes to undeclared rows and padding. A later direct producer
 can update a slot before reuse.
 
-The loop polls one packet, issues ordered graphics passes (`always`) and
+The loop polls one packet, issues ordered graphics passes and
 presents. Graphics bindings point to the same persistent buffers. Dynamic
 instance counts can use module constants as offsets. They are checked by a generated compute entry and consumed by
 indirect draws. The device owns up to 31 public word arrays (at most
 268435456 words each and 536870912 combined), plus a private command and
 fault array. Hardware limits and allocation checks apply before use.
+Use `always` for fresh targets. An opaque offscreen draw may instead use
+`draw triangle paint layer 3 :3 state Refresh 1 opaque retain`. The
+one-instance count is a device refresh bit. It is still bounded and checked.
+A new surface and the first draw after any compute-only packet initialize
+the target with one instance, regardless of the bit. Subsequent passes load
+the previous contents and execute the indirect count. Zero preserves the
+contents and one runs the shader over the loaded attachment. The program
+must request a refresh when its dependencies change and cover every part
+it wants replaced. Mips are still regenerated. This mode is unavailable
+for display or blend passes and never reads a device key on the host.
+
 The single queue orders initial clears, packet copies, storage accesses,
 indirect commands, graphics, feedback copies and later frames explicitly.
 Two fence-retired slots prevent simultaneous host access. The compute
@@ -147,6 +158,9 @@ it also inserts extra query dependencies around each dispatch for attribution.
 each kernel into one sample per submission. It sums masked timestamp
 differences before conversion to microseconds. A startup-only kernel has
 one sample. A zero-work indirect dispatch still has a measured interval.
+With `--samples`, each kernel measured on every submission also emits
+`kernel_us NAME FIRST_INDEX VALUES...` in runs of up to 128 samples after
+the queue drains. Incomplete series are omitted to avoid shifting indices.
 This attribution includes the extra query dependencies. Use it to find
 expensive kernels and measure frame pacing separately.
 `--frame-times` omits per-dispatch probes and cannot be combined with

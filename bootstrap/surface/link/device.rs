@@ -307,6 +307,7 @@ mod tests {
         assert!(d.source.starts_with(b"!g2 "));
         assert_eq!(d.modules.len(), 5);
         assert!(d.plan.contains("indirect:Some(0)"));
+        assert_eq!(d.plan.matches("retain:true").count(), 1);
         assert!(!d.plan.contains("flat::"));
         assert!(!d.plan.contains("pub fn frame"));
         for (from, to) in [
@@ -318,6 +319,12 @@ mod tests {
             ),
             ("dispatch 1 1 1", "dispatch 0 1 1"),
             ("report status", "report input"),
+            ("Instances 1 opaque retain", "Instances 2 opaque retain"),
+            (":3 status Instances 1 opaque retain", "1 opaque retain"),
+            ("opaque retain", "opaque always"),
+            ("blend always", "blend retain"),
+            ("opaque always", "opaque retain"),
+            ("opaque retain", "opaque :2 status Instances"),
             ("  poll input", "  poll input; call helper input"),
             (
                 "  run inspect 1 1 1",

@@ -35,8 +35,14 @@ for(const n of [1,2,7,24,29,31,33]){
       assert.match(r.stdout,/^GPU kernel total init n=1 /m);
       assert.match(r.stdout,/^GPU kernel total prefix n=24 /m);
       assert.doesNotMatch(r.stdout,/^GPU prefix /m);
+      assert.match(r.stdout,/^kernel_us prefix 0(?: \d+){24}\r?$/m);
+      assert.doesNotMatch(r.stdout,/^kernel_us init /m);
     }
-    if(/^GPU prefix /m.test(r.stdout))assert.match(r.stdout,/^GPU pass 00 .+ target=display n=/m);
+    if(/^GPU prefix /m.test(r.stdout)){
+      assert.match(r.stdout,/^GPU pass 00 triangle \/ plot target=image-0 n=/m);
+      assert.match(r.stdout,/^GPU pass 01 triangle \/ composite target=display n=/m);
+      assert.match(r.stdout,/^GPU pass 02 triangle \/ plot target=display n=/m);
+    }
     assert.doesNotMatch(r.stdout,/^frame_time /m);
   }else{
     assert.doesNotMatch(r.stdout,/^GPU (prefix|pass \d+) /m);

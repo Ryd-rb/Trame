@@ -331,6 +331,9 @@ impl Surface {
     ) -> Result<()> {
         let attempt = clock(probe.as_deref());
         let mut host = HostFrame::default();
+        // A refresh may be requested while graphics is skipped. Force the
+        // next displayed packet to repopulate its retained attachments.
+        self.last.fill(None);
         let index = self.next;
         let slot = &self.slots[index];
         let (cmd, fence) = (slot.cmd, slot.fence);
