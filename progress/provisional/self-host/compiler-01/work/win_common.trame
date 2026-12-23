@@ -1,0 +1,35 @@
+!s1 (name WindowsSource entry win_common decls [
+  [import link_core procedure link_core_contract]
+  [import emit_core procedure emit_core_contract]
+  [import emit_sites procedure emit_sites_contract]
+  [import source_map procedure source_map_contract]
+  [import store_entry procedure store_entry_contract]
+  [import set_word procedure set_word_contract]
+  [fn win_common [ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64] [u8 u64 u64] win_common_contract [
+    [entry [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [cap u64] [joined ptr] [lim u64] [code ptr] [cw u64] [sites ptr] [sc u64] [origins ptr] [oc u64] [map ptr] [mc u64] [info ptr] [ic u64]] [
+      [s0 [[room bool]] [le] [[u64 '56'] ic]]
+    ] [s1 if room [link [src n sizes count w cap joined lim code cw sites sc origins oc map mc info]] [fail [[u8 '65'] count [u64 '56']]]]]
+    [link [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [cap u64] [joined ptr] [lim u64] [code ptr] [cw u64] [sites ptr] [sc u64] [origins ptr] [oc u64] [map ptr] [mc u64] [info ptr]] [
+      [s2 [[s u8] [part u64] [size u64]] [call link_core] [src n sizes count w cap joined lim]]
+      [s3 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s4 if ok [emit [src sizes count w cap joined size code cw sites sc origins oc map mc info]] [fail [s part size]]]]
+    [emit [[src ptr] [sizes ptr] [count u64] [w ptr] [cap u64] [joined ptr] [size u64] [code ptr] [cw u64] [sites ptr] [sc u64] [origins ptr] [oc u64] [map ptr] [mc u64] [info ptr]] [
+      [s5 [[s u8] [words u64]] [call emit_core] [joined size w cap code cw]]
+      [s6 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s7 if ok [names [src sizes count w cap joined size code words sites sc origins oc map mc info]] [fail [s count words]]]]
+    [names [[src ptr] [sizes ptr] [count u64] [w ptr] [cap u64] [joined ptr] [size u64] [code ptr] [words u64] [sites ptr] [sc u64] [origins ptr] [oc u64] [map ptr] [mc u64] [info ptr]] [
+      [s8 [[s u8] [bytes u64]] [call emit_sites] [joined size w cap sites sc]]
+      [s9 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s10 if ok [spans [src sizes count w cap joined size code words sites bytes origins oc map mc info]] [fail [s count bytes]]]]
+    [spans [[src ptr] [sizes ptr] [count u64] [w ptr] [cap u64] [joined ptr] [size u64] [code ptr] [words u64] [sites ptr] [bytes u64] [origins ptr] [oc u64] [map ptr] [mc u64] [info ptr]] [
+      [s11 [[s u8] [part u64] [rows u64] [maps u64]] [call source_map] [src sizes count joined size w cap sites bytes origins oc map mc]]
+      [s12 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s13 if ok [publish [count info size words bytes rows maps]] [fail [s part rows]]]]
+    [publish [[count u64] [info ptr] [size u64] [words u64] [bytes u64] [rows u64] [maps u64]] [
+      [s14 [] [call store_entry] [info [u64 '0'] size words bytes rows]]
+      [s15 [] [call set_word] [info [u64 '4'] maps]]
+    ] [s16 ret [[u8 '0'] count maps]]]
+    [fail [[s u8] [part u64] [value u64]] [
+    ] [s17 ret [s part value]]]
+  ]]
+])

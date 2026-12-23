@@ -14,6 +14,7 @@
   [import m2_plan procedure m2_plan_contract]
   [import module_head procedure module_head_contract]
   [import text_match procedure text_match_contract]
+  [import client_head procedure client_head_contract]
   [fn web_descriptor [ptr] [] web_descriptor_contract [
     [entry [[ctl ptr]] [
       [s0 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
@@ -88,7 +89,10 @@
     ] [s6 if valid [save [ctl profile]] [web [ctl p n]]]]
     [web [[ctl ptr] [p ptr] [n u64]] [
       [wb0 [[pair bool]] [call web_identity] [p n [u64 '2']]]
-    ] [wb1 if pair [save [ctl [u64 '12']]] [plain [ctl p n]]]]
+    ] [wb1 if pair [save [ctl [u64 '12']]] [client [ctl p n]]]]
+    [client [[ctl ptr] [p ptr] [n u64]] [
+      [cl1 [[ok bool] [start u64] [path u64] [pin u64]] [call client_head] [p n]]
+    ] [cl2 if ok [save [ctl [u64 '13']]] [plain [ctl p n]]]]
     [plain [[ctl ptr] [p ptr] [n u64]] [
       [s7 [[a bool] [i u64]] [call wire_header] [p n]]
       [s8 [[b bool] [j u64]] [call wire_word] [p n i [u128 '127961796865894']]]
@@ -107,7 +111,7 @@
       [s21 [[target u64]] [call target_id] [word]]
       [s22 [[um bool]] [eq] [target [u64 '1']]]
       [s23 [[more bool]] [le] [[u64 '5'] target]]
-      [s24 [[known bool]] [lt] [target [u64 '255']]]
+      [s24 [[known bool]] [lt] [target [u64 '13']]]
       [s25 [[extra bool]] [and] [more known]]
       [s26 [[accepted bool]] [or] [um extra]]
       [s27 [[ok bool]] [and] [accepted record]]

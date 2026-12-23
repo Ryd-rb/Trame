@@ -1,0 +1,190 @@
+!s1 (name ClientText entry cl_render decls [
+  [import span_parts procedure span_parts_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import lex_initial procedure lex_initial_contract]
+  [import lex_continue procedure lex_continue_contract]
+  [import site_byte procedure site_byte_contract]
+  [import rec_text procedure rec_text_contract]
+  [import rec_hex_value procedure rec_hex_value_contract]
+  [import ap_utf8 procedure ap_utf8_contract]
+  [import r2_next procedure r2_next_contract]
+  [import r2_data procedure r2_data_contract]
+  [import span_order procedure span_order_contract]
+  [import r2_kind procedure r2_kind_contract]
+  [import rec_uint procedure rec_uint_contract]
+  [fn cl_bare [ptr u64] [bool] cl_bare_contract [
+    [entry [[p ptr] [span u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [span]]
+      [s1 [[present bool]] [lt] [a b]]
+    ] [s2 if present [next [p a b [bool +]]] [bad []]]]
+    [next [[p ptr] [i u64] [b u64] [first bool]] [
+      [s3 [[code u32] [j u64]] [call key_scalar] [p b i]]
+      [s4 [[ascii bool]] [lt] [code [u32 '128']]]
+    ] [s5 if ascii [check [p j b first code]] [bad []]]]
+    [check [[p ptr] [j u64] [b u64] [first bool] [code u32]] [
+      [s6 [[c u16]] [cast u16] [code]]
+      [s7 [[a bool]] [call lex_initial] [c]]
+      [s8 [[z bool]] [call lex_continue] [c]]
+      [s9 [[ok bool]] [select] [first a z]]
+    ] [s10 if ok [more [p j b]] [bad []]]]
+    [more [[p ptr] [j u64] [b u64]] [
+      [s11 [[again bool]] [lt] [j b]]
+    ] [s12 if again [next [p j b [bool -]]] [done []]]]
+    [done [] [
+    ] [s13 ret [[bool +]]]]
+    [bad [] [
+    ] [s14 ret [[bool -]]]]
+  ]]
+  [fn cl_escape [ptr u64 u64] [u64] cl_escape_contract [
+    [entry [[q ptr] [pos u64] [c u64]] [
+      [s0 [[quote bool]] [eq] [c [u64 '39']]]
+      [s1 [[slash bool]] [eq] [c [u64 '92']]]
+      [s2 [[lf bool]] [eq] [c [u64 '10']]]
+      [s3 [[cr bool]] [eq] [c [u64 '13']]]
+      [s4 [[tab bool]] [eq] [c [u64 '9']]]
+      [s5 [[x bool]] [or] [quote slash]]
+      [s6 [[y bool]] [or] [cr tab]]
+      [s7 [[z bool]] [or] [lf y]]
+      [s8 [[simple bool]] [or] [x z]]
+      [s9 [[a u64]] [select] [lf [u64 '110'] c]]
+      [s10 [[b u64]] [select] [cr [u64 '114'] a]]
+      [s11 [[d u64]] [select] [tab [u64 '116'] b]]
+    ] [s12 if simple [escape [q pos d]] [other [q pos c]]]]
+    [escape [[q ptr] [pos u64] [d u64]] [
+      [s13 [[a u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '92']]]
+      [s14 [[v u8]] [cast u8] [d]]
+      [s15 [[b u64]] [call site_byte] [q [u64 '4194304'] a v]]
+    ] [s16 ret [b]]]
+    [other [[q ptr] [pos u64] [c u64]] [
+      [s17 [[low bool]] [lt] [c [u64 '32']]]
+      [s18 [[del bool]] [eq] [c [u64 '127']]]
+      [s19 [[control bool]] [or] [low del]]
+    ] [s20 if control [hex [q pos c]] [plain [q pos c]]]]
+    [hex [[q ptr] [pos u64] [c u64]] [
+      [s21 [[a u64]] [call rec_text] [q pos [u128 '8090972']]]
+      [s22 [[long bool]] [le] [[u64 '16'] c]]
+    ] [s23 if long [high [q a c]] [low [q a c]]]]
+    [high [[q ptr] [pos u64] [c u64]] [
+      [s24 [[n u64]] [lsr] [c [u8 '4']]]
+      [s25 [[u u16]] [cast u16] [n]]
+      [s26 [[b u8]] [call rec_hex_value] [u]]
+      [s27 [[a u64]] [call site_byte] [q [u64 '4194304'] pos b]]
+    ] [s28 go [low [q a c]]]]
+    [low [[q ptr] [pos u64] [c u64]] [
+      [s29 [[n u64]] [and] [c [u64 '15']]]
+      [s30 [[u u16]] [cast u16] [n]]
+      [s31 [[b u8]] [call rec_hex_value] [u]]
+      [s32 [[a u64]] [call site_byte] [q [u64 '4194304'] pos b]]
+      [s33 [[j u64]] [call site_byte] [q [u64 '4194304'] a [u8 '125']]]
+    ] [s34 ret [j]]]
+    [plain [[q ptr] [pos u64] [c u64]] [
+      [s35 [[j u64]] [call ap_utf8] [q [u64 '4194304'] pos c]]
+    ] [s36 ret [j]]]
+  ]]
+  [fn cl_string [ptr u64 ptr u64] [u64] cl_string_contract [
+    [entry [[q ptr] [pos u64] [p ptr] [value u64]] [
+      [s0 [[bare bool]] [call cl_bare] [p value]]
+      [s1 [[a u64] [b u64]] [call span_parts] [value]]
+    ] [s2 if bare [next [q pos p a b bare]] [quote [q pos p a b]]]]
+    [quote [[q ptr] [pos u64] [p ptr] [a u64] [b u64]] [
+      [s3 [[j u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '39']]]
+    ] [s4 go [next [q j p a b [bool -]]]]]
+    [next [[q ptr] [pos u64] [p ptr] [i u64] [b u64] [bare bool]] [
+      [s5 [[more bool]] [lt] [i b]]
+    ] [s6 if more [read [q pos p i b bare]] [end [q pos bare]]]]
+    [read [[q ptr] [pos u64] [p ptr] [i u64] [b u64] [bare bool]] [
+      [s7 [[code u32] [j u64]] [call key_scalar] [p b i]]
+      [s8 [[v u64]] [cast u64] [code]]
+      [s9 [[k u64]] [call cl_escape] [q pos v]]
+    ] [s10 go [next [q k p j b bare]]]]
+    [end [[q ptr] [pos u64] [bare bool]] [
+    ] [s11 if bare [done [pos]] [close [q pos]]]]
+    [close [[q ptr] [pos u64]] [
+      [s12 [[j u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '39']]]
+    ] [s13 ret [j]]]
+    [done [[pos u64]] [
+    ] [s14 ret [pos]]]
+  ]]
+  [fn cl_key [ptr ptr u64 u64] [u64 u64] cl_key_contract [
+    [entry [[src ptr] [w ptr] [node u64] [used u64]] [
+      [s0 [[first u64]] [add] [node [u64 '2']]]
+      [s1 [[end u64]] [call r2_next] [w node]]
+    ] [s2 go [next [src w first end used [u64 '1'] [u64 '0'] [u64 '0']]]]]
+    [next [[src ptr] [w ptr] [i u64] [end u64] [used u64] [bit u64] [best u64] [mask u64]] [
+      [s3 [[more bool]] [lt] [i end]]
+    ] [s4 if more [scan [src w i end used bit best mask]] [done [best mask]]]]
+    [scan [[src ptr] [w ptr] [i u64] [end u64] [used u64] [bit u64] [best u64] [mask u64]] [
+      [s5 [[value u64]] [add] [i [u64 '2']]]
+      [s6 [[j u64]] [call r2_next] [w value]]
+      [s7 [[before u64]] [call r2_data] [w best]]
+      [s8 [[name u64]] [call r2_data] [w i]]
+      [s9 [[order u64]] [call span_order] [src name src before]]
+      [s10 [[empty bool]] [eq] [best [u64 '0']]]
+      [s11 [[less bool]] [eq] [order [u64 '1']]]
+      [s12 [[better bool]] [or] [empty less]]
+      [s13 [[seen u64]] [and] [used bit]]
+      [s14 [[open bool]] [eq] [seen [u64 '0']]]
+      [s15 [[take bool]] [and] [open better]]
+      [s16 [[winner u64]] [select] [take i best]]
+      [s17 [[mark u64]] [select] [take bit mask]]
+      [s18 [[k u64]] [mul] [bit [u64 '2']]]
+    ] [s19 go [next [src w j end used k winner mark]]]]
+    [done [[best u64] [mask u64]] [
+    ] [s20 ret [best mask]]]
+  ]]
+  [fn cl_render [ptr u64 ptr ptr u64] [u64] cl_render_contract [
+    [entry [[q ptr] [pos u64] [src ptr] [w ptr] [node u64]] [
+      [s0 [[k u64]] [call r2_kind] [w node]]
+      [s1 [[data u64]] [call r2_data] [w node]]
+      [s2 [[text bool]] [eq] [k [u64 '5']]]
+    ] [s3 if text [text [q pos src data]] [atom [q pos src w node k data]]]]
+    [text [[q ptr] [pos u64] [src ptr] [value u64]] [
+      [s4 [[j u64]] [call cl_string] [q pos src value]]
+    ] [s5 ret [j]]]
+    [atom [[q ptr] [pos u64] [src ptr] [w ptr] [node u64] [k u64] [data u64]] [
+      [s6 [[nat bool]] [eq] [k [u64 '7']]]
+    ] [s7 if nat [uint [q pos data]] [shape [q pos src w node k data]]]]
+    [uint [[q ptr] [pos u64] [value u64]] [
+      [s8 [[j u64]] [call rec_uint] [q pos value]]
+    ] [s9 ret [j]]]
+    [shape [[q ptr] [pos u64] [src ptr] [w ptr] [node u64] [k u64] [n u64]] [
+      [s10 [[null bool]] [eq] [k [u64 '10']]]
+    ] [s11 if null [null [q pos]] [group [q pos src w node k n]]]]
+    [null [[q ptr] [pos u64]] [
+      [s12 [[j u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '126']]]
+    ] [s13 ret [j]]]
+    [group [[q ptr] [pos u64] [src ptr] [w ptr] [node u64] [k u64] [n u64]] [
+      [s14 [[map bool]] [eq] [k [u64 '3']]]
+      [s15 [[open u8]] [select] [map [u8 '40'] [u8 '91']]]
+      [s16 [[j u64]] [call site_byte] [q [u64 '4194304'] pos open]]
+      [s17 [[first u64]] [add] [node [u64 '2']]]
+    ] [s18 go [next [q j src w node map n first [u64 '0'] [bool +]]]]]
+    [next [[q ptr] [pos u64] [src ptr] [w ptr] [node u64] [map bool] [n u64] [i u64] [used u64] [first bool]] [
+      [s19 [[more bool]] [lt] [[u64 '0'] n]]
+    ] [s20 if more [item [q pos src w node map n i used first]] [close [q pos map]]]]
+    [item [[q ptr] [pos u64] [src ptr] [w ptr] [node u64] [map bool] [n u64] [i u64] [used u64] [first bool]] [
+    ] [s21 if first [field [q pos src w node map n i used]] [space [q pos src w node map n i used]]]]
+    [space [[q ptr] [pos u64] [src ptr] [w ptr] [node u64] [map bool] [n u64] [i u64] [used u64]] [
+      [s22 [[j u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '32']]]
+    ] [s23 go [field [q j src w node map n i used]]]]
+    [field [[q ptr] [pos u64] [src ptr] [w ptr] [node u64] [map bool] [n u64] [i u64] [used u64]] [
+    ] [s24 if map [key [q pos src w node n used]] [value [q pos src w node [bool -] n i used]]]]
+    [key [[q ptr] [pos u64] [src ptr] [w ptr] [node u64] [n u64] [used u64]] [
+      [s25 [[key u64] [bit u64]] [call cl_key] [src w node used]]
+      [s26 [[name u64]] [call r2_data] [w key]]
+      [s27 [[a u64]] [call cl_string] [q pos src name]]
+      [s28 [[b u64]] [call site_byte] [q [u64 '4194304'] a [u8 '32']]]
+      [s29 [[i u64]] [add] [key [u64 '2']]]
+      [s30 [[mask u64]] [or] [used bit]]
+    ] [s31 go [value [q b src w node [bool +] n i mask]]]]
+    [value [[q ptr] [pos u64] [src ptr] [w ptr] [node u64] [map bool] [n u64] [i u64] [used u64]] [
+      [s32 [[j u64]] [call cl_render] [q pos src w i]]
+      [s33 [[k u64]] [call r2_next] [w i]]
+      [s34 [[left u64]] [sub] [n [u64 '1']]]
+    ] [s35 go [next [q j src w node map left k used [bool -]]]]]
+    [close [[q ptr] [pos u64] [map bool]] [
+      [s36 [[end u8]] [select] [map [u8 '41'] [u8 '93']]]
+      [s37 [[j u64]] [call site_byte] [q [u64 '4194304'] pos end]]
+    ] [s38 ret [j]]]
+  ]]
+])

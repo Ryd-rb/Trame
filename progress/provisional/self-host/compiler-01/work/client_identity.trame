@@ -1,0 +1,166 @@
+!s1 (name ClientIdentity entry cl_verify decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import cl_addr procedure cl_addr_contract]
+  [import get_word procedure get_word_contract]
+  [import char_read procedure char_read_contract]
+  [import char_write procedure char_write_contract]
+  [import cl_call procedure cl_call_contract]
+  [import cl_low procedure cl_low_contract]
+  [import sh_schedule procedure sh_schedule_contract]
+  [import sh_compress procedure sh_compress_contract]
+  [import xzero procedure xzero_contract]
+  [import xplace procedure xplace_contract]
+  [import sh_init procedure sh_init_contract]
+  [import set_word procedure set_word_contract]
+  [import sh_hex procedure sh_hex_contract]
+  [import span procedure span_contract]
+  [import span_equal procedure span_equal_contract]
+  [import store_entry procedure store_entry_contract]
+  [fn cl_attrs [ptr] [u64] cl_attrs_contract [
+    [entry [[p ptr]] [
+      [s0 [[q ptr]] [call byte_ptr] [p [u64 '196608']]]
+      [s1 [[addr u64]] [call cl_addr] [p [u64 '196608']]]
+      [s2 [[n u64]] [call get_word] [p [u64 '56']]]
+    ] [s3 go [check [p q addr n [u64 '3'] [bool -]]]]]
+    [check [[p ptr] [q ptr] [addr u64] [n u64] [i u64] [file bool]] [
+      [s4 [[saved u16]] [call char_read] [q i]]
+      [s5 [] [call char_write] [q i [u16 '0']]]
+      [s6 [[r u64]] [call cl_call] [p [u64 '8'] addr [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s7 [] [call char_write] [q i saved]]
+      [s8 [[attrs u64]] [call cl_low] [r]]
+      [s9 [[bad bool]] [eq] [attrs [u64 '4294967295']]]
+    ] [s10 if bad [fail [[u64 '20']]] [valid [p q addr n i file attrs]]]]
+    [valid [[p ptr] [q ptr] [addr u64] [n u64] [i u64] [file bool] [attrs u64]] [
+      [s11 [[masked u64]] [and] [attrs [u64 '1104']]]
+      [s12 [[expected u64]] [select] [file [u64 '0'] [u64 '16']]]
+      [s13 [[plain bool]] [eq] [masked expected]]
+    ] [s14 if plain [path [p q addr n i file]] [fail [[u64 '19']]]]]
+    [path [[p ptr] [q ptr] [addr u64] [n u64] [i u64] [file bool]] [
+    ] [s15 if file [fail [[u64 '0']]] [next [p q addr n i]]]]
+    [next [[p ptr] [q ptr] [addr u64] [n u64] [i u64]] [
+      [s16 [[j u64]] [add] [i [u64 '1']]]
+      [s17 [[c u16]] [call char_read] [q j]]
+      [s18 [[slash bool]] [eq] [c [u16 '92']]]
+      [s19 [[file bool]] [eq] [j n]]
+      [s20 [[stop bool]] [or] [slash file]]
+    ] [s21 if stop [check [p q addr n j file]] [next [p q addr n j]]]]
+    [fail [[s u64]] [
+    ] [s22 ret [s]]]
+  ]]
+  [fn cl_digest_part [ptr ptr u64] [] cl_digest_part_contract [
+    [entry [[w ptr] [q ptr] [n u64]] [
+    ] [s0 go [next [w q n [u64 '0']]]]]
+    [next [[w ptr] [q ptr] [n u64] [i u64]] [
+      [s1 [[more bool]] [lt] [i n]]
+    ] [s2 if more [block [w q n i]] [done []]]]
+    [block [[w ptr] [q ptr] [n u64] [i u64]] [
+      [s3 [] [call sh_schedule] [w q n n i]]
+      [s4 [] [call sh_compress] [w]]
+      [s5 [[j u64]] [add] [i [u64 '64']]]
+    ] [s6 go [next [w q n j]]]]
+    [done [] [
+    ] [s7 ret []]]
+  ]]
+  [fn cl_digest_end [ptr ptr u64 u64] [] cl_digest_end_contract [
+    [entry [[w ptr] [q ptr] [size u64] [total u64]] [
+      [s0 [[min u64]] [add] [size [u64 '72']]]
+      [s1 [[end u64]] [and] [min [u64 '18446744073709551552']]]
+      [s2 [] [call xzero] [q [u64 '65664'] size end]]
+      [s3 [] [call xplace] [q [u64 '65664'] size [u64 '128'] [u64 '1']]]
+      [s4 [[bits u64]] [mul] [total [u64 '8']]]
+    ] [s5 go [length [w q end end bits [u64 '8']]]]]
+    [length [[w ptr] [q ptr] [end u64] [pos u64] [bits u64] [count u64]] [
+      [s6 [[i u64]] [sub] [pos [u64 '1']]]
+      [s7 [[low u64]] [and] [bits [u64 '255']]]
+      [s8 [] [call xplace] [q [u64 '65664'] i low [u64 '1']]]
+      [s9 [[rest u64]] [lsr] [bits [u8 '8']]]
+      [s10 [[k u64]] [sub] [count [u64 '1']]]
+      [s11 [[more bool]] [lt] [[u64 '0'] k]]
+    ] [s12 if more [length [w q end i rest k]] [pad [w q end]]]]
+    [pad [[w ptr] [q ptr] [end u64]] [
+      [s13 [] [call cl_digest_part] [w q end]]
+    ] [s14 ret []]]
+  ]]
+  [fn cl_hash [ptr u64 ptr u64] [u64] cl_hash_contract [
+    [entry [[p ptr] [handle u64] [src ptr] [pin u64]] [
+      [s0 [[w ptr]] [call byte_ptr] [p [u64 '12288']]]
+      [s1 [[q ptr]] [call byte_ptr] [p [u64 '458752']]]
+      [s2 [] [call sh_init] [w]]
+    ] [s3 go [next [p handle src pin w q [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [h u64] [src ptr] [pin u64] [w ptr] [q ptr] [total u64] [pos u64]] [
+      [s4 [[start u64]] [add] [[u64 '458752'] pos]]
+      [s5 [[addr u64]] [call cl_addr] [p start]]
+      [s6 [[size u64]] [sub] [[u64 '65536'] pos]]
+      [s7 [[out u64]] [call cl_addr] [p [u64 '632']]]
+      [s8 [] [call set_word] [p [u64 '79'] [u64 '0']]]
+      [s9 [] [call set_word] [p [u64 '5'] [u64 '0']]]
+      [s10 [[r u64]] [call cl_call] [p [u64 '10'] h addr size out]]
+      [s11 [[v u64]] [call cl_low] [r]]
+      [s12 [[len u64]] [call get_word] [p [u64 '79']]]
+      [s13 [[a bool]] [lt] [[u64 '0'] v]]
+      [s14 [[b bool]] [le] [len size]]
+      [s15 [[c bool]] [lt] [total [u64 '2305843009213628416']]]
+      [s16 [[d bool]] [and] [a b]]
+      [s17 [[ok bool]] [and] [d c]]
+    ] [s18 if ok [read [p h src pin w q total pos len]] [fail []]]]
+    [read [[p ptr] [h u64] [src ptr] [pin u64] [w ptr] [q ptr] [total u64] [pos u64] [len u64]] [
+      [s19 [[eof bool]] [eq] [len [u64 '0']]]
+      [s20 [[sum u64]] [add] [total len]]
+      [s21 [[n u64]] [add] [pos len]]
+    ] [s22 if eof [finish [p src pin w q total pos]] [chunk [p h src pin w q sum n]]]]
+    [chunk [[p ptr] [h u64] [src ptr] [pin u64] [w ptr] [q ptr] [total u64] [pos u64]] [
+      [s23 [[full bool]] [eq] [pos [u64 '65536']]]
+    ] [s24 if full [blocks [p h src pin w q total]] [next [p h src pin w q total pos]]]]
+    [blocks [[p ptr] [h u64] [src ptr] [pin u64] [w ptr] [q ptr] [total u64]] [
+      [s25 [] [call cl_digest_part] [w q [u64 '65536']]]
+    ] [s26 go [next [p h src pin w q total [u64 '0']]]]]
+    [finish [[p ptr] [src ptr] [pin u64] [w ptr] [q ptr] [total u64] [pos u64]] [
+      [s27 [] [call cl_digest_end] [w q pos total]]
+      [s28 [[out ptr]] [call byte_ptr] [p [u64 '14336']]]
+      [s29 [] [call sh_hex] [w out]]
+      [s30 [[value u64]] [call span] [[u64 '0'] [u64 '64']]]
+      [s31 [[same bool]] [call span_equal] [src pin out value]]
+      [s32 [[s u64]] [select] [same [u64 '0'] [u64 '19']]]
+    ] [s33 ret [s]]]
+    [fail [] [
+    ] [s34 ret [[u64 '20']]]]
+  ]]
+  [fn cl_verify [ptr ptr u64 u64] [u64] cl_verify_contract [
+    [entry [[p ptr] [src ptr] [pin u64] [index u64]] [
+      [s0 [[first u64]] [call cl_attrs] [p]]
+      [s1 [[ok bool]] [eq] [first [u64 '0']]]
+    ] [s2 if ok [open [p src pin index]] [fail [first]]]]
+    [open [[p ptr] [src ptr] [pin u64] [index u64]] [
+      [s3 [[addr u64]] [call cl_addr] [p [u64 '196608']]]
+      [s4 [] [call store_entry] [p [u64 '5'] [u64 '3'] [u64 '2097152'] [u64 '0'] [u64 '0']]]
+      [s5 [[h u64]] [call cl_call] [p [u64 '9'] addr [u64 '2147483648'] [u64 '1'] [u64 '0']]]
+      [s6 [[bad bool]] [eq] [h [u64 '18446744073709551615']]]
+    ] [s7 if bad [fail [[u64 '20']]] [type [p src pin index h]]]]
+    [type [[p ptr] [src ptr] [pin u64] [index u64] [h u64]] [
+      [s8 [] [call set_word] [p index h]]
+      [s9 [[r u64]] [call cl_call] [p [u64 '12'] h [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s10 [[v u64]] [call cl_low] [r]]
+      [s11 [[disk bool]] [eq] [v [u64 '1']]]
+    ] [s12 if disk [meta [p src pin h]] [fail [[u64 '19']]]]]
+    [meta [[p ptr] [src ptr] [pin u64] [h u64]] [
+      [s13 [[info u64]] [call cl_addr] [p [u64 '8528']]]
+      [s14 [[r u64]] [call cl_call] [p [u64 '11'] h info [u64 '0'] [u64 '0']]]
+      [s15 [[v u64]] [call cl_low] [r]]
+      [s16 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s17 if ok [regular [p src pin h]] [fail [[u64 '20']]]]]
+    [regular [[p ptr] [src ptr] [pin u64] [h u64]] [
+      [s18 [[attrs u64]] [call get_word] [p [u64 '1066']]]
+      [s19 [[bits u64]] [and] [attrs [u64 '1104']]]
+      [s20 [[plain bool]] [eq] [bits [u64 '0']]]
+    ] [s21 if plain [hash [p src pin h]] [fail [[u64 '19']]]]]
+    [hash [[p ptr] [src ptr] [pin u64] [h u64]] [
+      [s22 [[s u64]] [call cl_hash] [p h src pin]]
+      [s23 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s24 if ok [post [p]] [fail [s]]]]
+    [post [[p ptr]] [
+      [s25 [[s u64]] [call cl_attrs] [p]]
+    ] [s26 ret [s]]]
+    [fail [[s u64]] [
+    ] [s27 ret [s]]]
+  ]]
+])

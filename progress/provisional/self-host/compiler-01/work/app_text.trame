@@ -19,38 +19,7 @@
   [import ap_nat procedure ap_nat_contract]
   [import ap_plan procedure ap_plan_contract]
   [import ap_row procedure ap_row_contract]
-  [fn ap_utf8 [ptr u64 u64 u64] [u64] ap_utf8_contract [
-    [entry [[q ptr] [n u64] [pos u64] [x u64]] [
-      [s0 [[ascii bool]] [lt] [x [u64 '128']]]
-    ] [s1 if ascii [single [q n pos x]] [wide [q n pos x]]]]
-    [single [[q ptr] [n u64] [pos u64] [x u64]] [
-      [s2 [[c u8]] [cast u8] [x]]
-      [s3 [[end u64]] [call site_byte] [q n pos c]]
-    ] [s4 ret [end]]]
-    [wide [[q ptr] [n u64] [pos u64] [x u64]] [
-      [s5 [[two bool]] [lt] [x [u64 '2048']]]
-      [s6 [[three bool]] [lt] [x [u64 '65536']]]
-      [s7 [[a u8]] [select] [three [u8 '12'] [u8 '18']]]
-      [s8 [[shift u8]] [select] [two [u8 '6'] a]]
-      [s9 [[bias u64]] [select] [three [u64 '224'] [u64 '240']]]
-      [s10 [[start u64]] [select] [two [u64 '192'] bias]]
-      [s11 [[high u64]] [lsr] [x shift]]
-      [s12 [[first u64]] [or] [start high]]
-      [s13 [[c u8]] [cast u8] [first]]
-      [s14 [[j u64]] [call site_byte] [q n pos c]]
-    ] [s15 go [next [q n j x shift]]]]
-    [next [[q ptr] [n u64] [pos u64] [x u64] [shift u8]] [
-      [s16 [[lower u8]] [sub] [shift [u8 '6']]]
-      [s17 [[part u64]] [lsr] [x lower]]
-      [s18 [[bits u64]] [and] [part [u64 '63']]]
-      [s19 [[v u64]] [or] [bits [u64 '128']]]
-      [s20 [[c u8]] [cast u8] [v]]
-      [s21 [[j u64]] [call site_byte] [q n pos c]]
-      [s22 [[more bool]] [lt] [[u8 '0'] lower]]
-    ] [s23 if more [next [q n j x lower]] [done [j]]]]
-    [done [[j u64]] [
-    ] [s24 ret [j]]]
-  ]]
+  [import ap_utf8 procedure ap_utf8_contract]
   [fn ap_copy_text [ptr u64 ptr u64] [bool] ap_copy_text_contract [
     [entry [[p ptr] [name u64] [q ptr] [cap u64]] [
       [s0 [[start u64] [end u64]] [call span_parts] [name]]

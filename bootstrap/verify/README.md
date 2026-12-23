@@ -61,3 +61,23 @@ required. Each checked package is compared with C0 before becoming the
 next compiler. Rebuilding the same error still fails independent
 admission. Only the toolchain's local development contracts are exercised.
 No image observations, hidden trials or release authority are involved.
+
+## Protected client controls
+
+Programs also builds the service-free client, one client with an
+intentionally wrong service digest and one pinned to [the public protocol
+fixture](protocol.cpp). Only the last client may run in the launcher's
+`service` mode. It gets a two-process job. The launcher holds the separately
+pinned fixture open and matches the child image by volume and file identity
+before continuing its initial loader event. It rejects missing, additional
+or substituted children. The checker separately requires the externally
+selected client descriptor before the client can execute. No test fixture
+is installed with an application or the ordinary compiler.
+
+The fixture handles only the public request shapes used by this campaign.
+It cannot approve a build, grant service access or authorize publication.
+The checks cover the missing service, installation mismatch, reserved
+arguments, exact paths, command roles, stale nonce, malformed and excessive
+responses, pipe progress and mismatched exit codes. A protected deployment
+still requires the trusted service and immutable installation specified by
+[the original process contract](../../implementation/process/INTERFACE.md).

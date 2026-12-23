@@ -2279,3 +2279,104 @@ returned manifest from the initialized prefix at offset 32768, at most
 4096 bytes. No successor depends on this bridge. Large observations
 cover the entire build_exe call. Digest writing remains outside the
 pure call just as it does for the native adapter.
+
+## Protected command client
+
+The separate target `client/1` has build.bin tag 13. It uses the same
+11 files as windows-x64, including code length in words and exact original
+input.trc. The only admitted descriptor is in this order
+
+```
+!1 (format trame.client/1 service ~ modules [
+ [stdlib/bytes/scan.trame 'lowercase-64-hex-digits']
+ ...
+])
+```
+
+Source rows and their pins use trame.sources/1 rules. The service is
+absent by default. To choose a service at installation time replace
+`~` by `['C:\\fixed\\service.exe' 'lowercase-64-hex-digits']`.
+The decoded path is absolute with a drive letter, backslashes, no empty
+components, no dot or parent segments, no trailing space or dot in a
+component, no control or Windows reserved path punctuation, and a final
+.exe suffix (ASCII case insensitive). The path contains at most 32766
+UTF-16 units. No command, working directory or environment variable
+selects a service. The checker requires the externally selected complete
+client descriptor, including the approved source pins and service binding.
+An input descriptor supplied solely inside the package has no authority.
+The producer additionally binds the source and length table by digest
+before enabling this ABI. There is no service selection for ordinary
+windows-x64 programs.
+
+The unique entry `cl_main [ptr ptr u64] [u32] WinClientV1` receives
+writable C, an immutable exact copy of input.trc and its length. Calls
+to the unique `cl_request [ptr] [u64] WinRequestV1` redirect to 0x2400.
+The ordinary body resumes at its original first block. Translation,
+map, locations, zero fill and unwind are as for the console target. Use
+four sections. Round text end up to a page as base. Put .bind at base
+with virtual size of the descriptor, raw size rounded to a page, flags
+0x40000040. Initialized data size includes .rdata and .bind. Put
+uninitialized .data of size 0x8210000 at file end. Set import directory
+size to 60 and IAT size to 232. Kernel32 imports by slot follow
+
+```
+0 ExitProcess
+1 GetStdHandle
+2 WriteFile
+3 GetCommandLineW
+4 GetCurrentDirectoryW
+5 GetCurrentProcessId
+6 GetSystemTimeAsFileTime
+7 GetTickCount64
+8 GetFileAttributesW
+9 CreateFileW
+10 ReadFile
+11 GetFileInformationByHandle
+12 GetFileType
+13 CloseHandle
+14 GetLastError
+15 CreatePipe
+16 SetHandleInformation
+17 CreateProcessW
+18 PeekNamedPipe
+19 WaitForSingleObject
+20 GetExitCodeProcess
+21 TerminateProcess
+22 Sleep
+23 InitializeProcThreadAttributeList
+24 UpdateProcThreadAttribute
+25 DeleteProcThreadAttributeList
+```
+
+Use the ordinary import layout except for slot 23, whose hint and
+name start at 0x1800, leaving the usual slot 23 name area zero.
+Slot 26 is null. Put bcrypt.dll at 0x1090 with descriptor at 0x1014
+(OFT 0x11d8, first thunk 0x12d8) and BCryptGenRandom in slot 27.
+Use console startup with target 0x2100, scalar return. The following
+templates use ^ for rel32, % for a sized little-endian integer,
+! for an ordinary import call, # for a label and ? for rel32 following a little-endian opcode
+integer. In particular 840f and 850f encode 0f 84 and 0f 85. Here size is the number of bytes of the descriptor,
+entry is cl_main and resume is cl_request.
+
+```
+0x2100
+498db700002100 498dbf00040000
+4889f0 48ab 48898680000000 b800000004 48ab 498d8700002104 48ab b808000000 48ab
+488d05 ^base 48ab b8 %size/4 48ab 31c0 48ab b801000000 48ab
+49c7471002000000 498b4720 48898688000000
+49c7461801000000 49c74620 %size/4 498dbf00002104 b900000004 b001 f3aa
+!3 4889c6 498dbf00002200 b900800000 #again 66ad 66ab 6685c0 840f?entry ffc9 850f?again e9?0x3100
+0x2400
+498db700002100 488b06 4883f81b 870f?0x3100 4883f81a 840f?0x3100 4c8d1d ^0x1200 498b04c3
+488d7c2420 4989f3 488d7628 b906000000 f348a5 4c89de
+488b4e08 488b5610 4c8b4618 4c8b4e20 ffd0 48894670 !14 48894678 e9?resume
+```
+
+C at G+0x210000 has 64 MiB with all bytes initialized and marks at
+G+0x4210000. C words 0, 1..10, 14, 15, 16, 17 hold import number,
+arguments, result, last error, C address and stdout. Command line
+starts at C+0x10000. The same fuel account covers the whole invocation.
+This development transport assumes a trusted installation directory,
+OS process and file services, and an independently approved service.
+A service-free build must refuse protected commands. Testing a
+separately pinned protocol fixture grants no protected trial authority.

@@ -1,0 +1,162 @@
+!s1 (name ClientProcess entry cl_invoke decls [
+  [import get_word procedure get_word_contract]
+  [import cl_low procedure cl_low_contract]
+  [import set_word procedure set_word_contract]
+  [import cl_addr procedure cl_addr_contract]
+  [import cl_call procedure cl_call_contract]
+  [import cl_clock procedure cl_clock_contract]
+  [import cl_verify procedure cl_verify_contract]
+  [import cl_spawn procedure cl_spawn_contract]
+  [import cl_close procedure cl_close_contract]
+  [fn cl_eof [ptr u64] [u64] cl_eof_contract [
+    [entry [[p ptr] [index u64]] [
+      [s0 [[e u64]] [call get_word] [p [u64 '15']]]
+      [s1 [[code u64]] [call cl_low] [e]]
+      [s2 [[broken bool]] [eq] [code [u64 '109']]]
+    ] [s3 if broken [finished [p index]] [bad []]]]
+    [finished [[p ptr] [index u64]] [
+      [s4 [] [call set_word] [p index [u64 '1']]]
+    ] [s5 ret [[u64 '0']]]]
+    [bad [] [
+    ] [s6 ret [[u64 '20']]]]
+  ]]
+  [fn cl_drain [ptr u64 u64 u64 u64 u64] [u64 u64] cl_drain_contract [
+    [entry [[p ptr] [handle u64] [off u64] [length u64] [eof u64] [limit u64]] [
+      [s0 [[done u64]] [call get_word] [p eof]]
+      [s1 [[closed bool]] [eq] [done [u64 '1']]]
+    ] [s2 if closed [result [[u64 '0'] [u64 '0']]] [peek [p handle off length eof limit]]]]
+    [peek [[p ptr] [index u64] [off u64] [length u64] [eof u64] [limit u64]] [
+      [s3 [[h u64]] [call get_word] [p index]]
+      [s4 [[count u64]] [call cl_addr] [p [u64 '632']]]
+      [s5 [] [call set_word] [p [u64 '79'] [u64 '0']]]
+      [s6 [] [call set_word] [p [u64 '5'] count]]
+      [s7 [] [call set_word] [p [u64 '6'] [u64 '0']]]
+      [s8 [[r u64]] [call cl_call] [p [u64 '18'] h [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s9 [[v u64]] [call cl_low] [r]]
+      [s10 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s11 if ok [pending [p h off length eof limit]] [error [p eof]]]]
+    [pending [[p ptr] [h u64] [off u64] [length u64] [eof u64] [limit u64]] [
+      [s12 [[size u64]] [call get_word] [p [u64 '79']]]
+      [s13 [[some bool]] [lt] [[u64 '0'] size]]
+    ] [s14 if some [bound [p h off length eof limit size]] [result [[u64 '0'] [u64 '0']]]]]
+    [bound [[p ptr] [h u64] [off u64] [length u64] [eof u64] [limit u64] [size u64]] [
+      [s15 [[n u64]] [call get_word] [p length]]
+      [s16 [[left u64]] [sub] [limit n]]
+      [s17 [[ok bool]] [le] [size left]]
+    ] [s18 if ok [read [p h off length eof size n]] [result [[u64 '18'] [u64 '0']]]]]
+    [read [[p ptr] [h u64] [off u64] [length u64] [eof u64] [size u64] [n u64]] [
+      [s19 [[small bool]] [le] [size [u64 '65536']]]
+      [s20 [[want u64]] [select] [small size [u64 '65536']]]
+      [s21 [[pos u64]] [add] [off n]]
+      [s22 [[dst u64]] [call cl_addr] [p pos]]
+      [s23 [[count u64]] [call cl_addr] [p [u64 '632']]]
+      [s24 [] [call set_word] [p [u64 '79'] [u64 '0']]]
+      [s25 [] [call set_word] [p [u64 '5'] [u64 '0']]]
+      [s26 [[r u64]] [call cl_call] [p [u64 '10'] h dst want count]]
+      [s27 [[v u64]] [call cl_low] [r]]
+      [s28 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s29 if ok [received [p length want n]] [error [p eof]]]]
+    [received [[p ptr] [length u64] [want u64] [n u64]] [
+      [s30 [[got u64]] [call get_word] [p [u64 '79']]]
+      [s31 [[some bool]] [lt] [[u64 '0'] got]]
+      [s32 [[bounded bool]] [le] [got want]]
+      [s33 [[ok bool]] [and] [some bounded]]
+    ] [s34 if ok [append [p length n got]] [result [[u64 '20'] [u64 '0']]]]]
+    [append [[p ptr] [length u64] [n u64] [got u64]] [
+      [s35 [[total u64]] [add] [n got]]
+      [s36 [] [call set_word] [p length total]]
+    ] [s37 ret [[u64 '0'] got]]]
+    [error [[p ptr] [eof u64]] [
+      [s38 [[s u64]] [call cl_eof] [p eof]]
+    ] [s39 ret [s [u64 '0']]]]
+    [result [[status u64] [n u64]] [
+    ] [s40 ret [status n]]]
+  ]]
+  [fn cl_collect [ptr] [u64] cl_collect_contract [
+    [entry [[p ptr]] [
+      [s0 [[h u64]] [call get_word] [p [u64 '70']]]
+    ] [s1 go [next [p h]]]]
+    [next [[p ptr] [h u64]] [
+      [s2 [[time bool]] [call cl_clock] [p]]
+    ] [s3 if time [output [p h]] [done [[u64 '18']]]]]
+    [output [[p ptr] [h u64]] [
+      [s4 [[s u64] [count u64]] [call cl_drain] [p [u64 '66'] [u64 '589824'] [u64 '73'] [u64 '75'] [u64 '4194304']]]
+      [s5 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s6 if ok [errors [p h count]] [done [s]]]]
+    [errors [[p ptr] [h u64] [count u64]] [
+      [s7 [[s u64] [size u64]] [call cl_drain] [p [u64 '68'] [u64 '4784128'] [u64 '74'] [u64 '76'] [u64 '65536']]]
+      [s8 [[ok bool]] [eq] [s [u64 '0']]]
+      [s9 [[progress u64]] [add] [count size]]
+    ] [s10 if ok [wait [p h progress]] [done [s]]]]
+    [wait [[p ptr] [h u64] [progress u64]] [
+      [s11 [[r u64]] [call cl_call] [p [u64 '19'] h [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s12 [[v u64]] [call cl_low] [r]]
+      [s13 [[exited bool]] [eq] [v [u64 '0']]]
+      [s14 [[busy bool]] [eq] [v [u64 '258']]]
+      [s15 [[valid bool]] [or] [exited busy]]
+    ] [s16 if valid [poll [p h progress exited]] [done [[u64 '20']]]]]
+    [poll [[p ptr] [h u64] [progress u64] [exited bool]] [
+      [s17 [[a u64]] [call get_word] [p [u64 '75']]]
+      [s18 [[b u64]] [call get_word] [p [u64 '76']]]
+      [s19 [[flags u64]] [and] [a b]]
+      [s20 [[complete bool]] [eq] [flags [u64 '1']]]
+      [s21 [[finished bool]] [and] [complete exited]]
+    ] [s22 if finished [status [p h]] [again [p h progress]]]]
+    [again [[p ptr] [h u64] [progress u64]] [
+      [s23 [[empty bool]] [eq] [progress [u64 '0']]]
+    ] [s24 if empty [sleep [p h]] [next [p h]]]]
+    [sleep [[p ptr] [h u64]] [
+      [s25 [[r u64]] [call cl_call] [p [u64 '22'] [u64 '2'] [u64 '0'] [u64 '0'] [u64 '0']]]
+    ] [s26 go [next [p h]]]]
+    [status [[p ptr] [h u64]] [
+      [s27 [[dst u64]] [call cl_addr] [p [u64 '616']]]
+      [s28 [[r u64]] [call cl_call] [p [u64 '20'] h dst [u64 '0'] [u64 '0']]]
+      [s29 [[v u64]] [call cl_low] [r]]
+      [s30 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s31 if ok [clock [p]] [done [[u64 '20']]]]]
+    [clock [[p ptr]] [
+      [s32 [[time bool]] [call cl_clock] [p]]
+      [s33 [[s u64]] [select] [time [u64 '0'] [u64 '18']]]
+    ] [s34 ret [s]]]
+    [done [[s u64]] [
+    ] [s35 ret [s]]]
+  ]]
+  [fn cl_stop [ptr] [] cl_stop_contract [
+    [entry [[p ptr]] [
+      [s0 [[h u64]] [call get_word] [p [u64 '70']]]
+      [s1 [[kill u64]] [call cl_call] [p [u64 '21'] h [u64 '6'] [u64 '0'] [u64 '0']]]
+      [s2 [[wait u64]] [call cl_call] [p [u64 '19'] h [u64 '4294967295'] [u64 '0'] [u64 '0']]]
+    ] [s3 ret []]]
+  ]]
+  [fn cl_invoke [ptr ptr u64] [u64] cl_invoke_contract [
+    [entry [[p ptr] [src ptr] [pin u64]] [
+      [s0 [[a u64]] [call cl_verify] [p src pin [u64 '82']]]
+      [s1 [[ok bool]] [eq] [a [u64 '0']]]
+    ] [s2 if ok [spawn [p src pin]] [cleanup [p a [u64 '64']]]]]
+    [spawn [[p ptr] [src ptr] [pin u64]] [
+      [s3 [[start u64]] [call cl_call] [p [u64 '7'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s4 [] [call set_word] [p [u64 '78'] start]]
+      [s5 [[s u64]] [call cl_spawn] [p src pin]]
+      [s6 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s7 if ok [collect [p src pin]] [cleanup [p s [u64 '64']]]]]
+    [collect [[p ptr] [src ptr] [pin u64]] [
+      [s8 [[s u64]] [call cl_collect] [p]]
+      [s9 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s10 if ok [post [p src pin]] [stop [p s]]]]
+    [post [[p ptr] [src ptr] [pin u64]] [
+      [s11 [[s u64]] [call cl_verify] [p src pin [u64 '80']]]
+    ] [s12 go [cleanup [p s [u64 '64']]]]]
+    [stop [[p ptr] [s u64]] [
+      [s13 [] [call cl_stop] [p]]
+    ] [s14 go [cleanup [p s [u64 '64']]]]]
+    [cleanup [[p ptr] [s u64] [i u64]] [
+      [s15 [] [call cl_close] [p i]]
+      [s16 [[j u64]] [add] [i [u64 '1']]]
+      [s17 [[more bool]] [lt] [j [u64 '72']]]
+    ] [s18 if more [cleanup [p s j]] [finish [p s]]]]
+    [finish [[p ptr] [s u64]] [
+      [s19 [] [call cl_close] [p [u64 '80']]]
+      [s20 [] [call cl_close] [p [u64 '82']]]
+    ] [s21 ret [s]]]
+  ]]
+])

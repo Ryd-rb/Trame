@@ -1,0 +1,294 @@
+!s1 (name ClientShape entry cl_outcome decls [
+  [import r2_kind procedure r2_kind_contract]
+  [import r2_data procedure r2_data_contract]
+  [import span_parts procedure span_parts_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import cl_id_char procedure cl_id_char_contract]
+  [import r2_size procedure r2_size_contract]
+  [import r2_find procedure r2_find_contract]
+  [import cl_pin procedure cl_pin_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import r2_at procedure r2_at_contract]
+  [import r2_next procedure r2_next_contract]
+  [import command_range procedure command_range_contract]
+  [import char_read procedure char_read_contract]
+  [import get_word procedure get_word_contract]
+  [fn cl_between [u64 u64 u64] [bool] cl_between_contract [
+    [entry [[n u64] [lo u64] [hi u64]] [
+      [s0 [[a bool]] [le] [lo n]]
+      [s1 [[b bool]] [le] [n hi]]
+      [s2 [[ok bool]] [and] [a b]]
+    ] [s3 ret [ok]]]
+  ]]
+  [fn cl_text_span [ptr u64] [u64] cl_text_span_contract [
+    [entry [[w ptr] [node u64]] [
+      [s0 [[k u64]] [call r2_kind] [w node]]
+      [s1 [[text bool]] [eq] [k [u64 '5']]]
+      [s2 [[value u64]] [call r2_data] [w node]]
+      [s3 [[v u64]] [select] [text value [u64 '0']]]
+    ] [s4 ret [v]]]
+  ]]
+  [fn cl_uint [ptr u64] [u64] cl_uint_contract [
+    [entry [[w ptr] [i u64]] [
+      [s0 [[k u64]] [call r2_kind] [w i]]
+      [s1 [[x u64]] [call r2_data] [w i]]
+      [s2 [[nat bool]] [eq] [k [u64 '7']]]
+      [s3 [[v u64]] [select] [nat x [u64 '18446744073709551615']]]
+    ] [s4 ret [v]]]
+  ]]
+  [fn cl_valid_id [ptr u64] [bool] cl_valid_id_contract [
+    [entry [[src ptr] [value u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [value]]
+    ] [s1 go [next [src a b [u64 '0']]]]]
+    [next [[p ptr] [i u64] [b u64] [k u64]] [
+      [s2 [[more bool]] [lt] [i b]]
+    ] [s3 if more [item [p i b k]] [done [k]]]]
+    [item [[p ptr] [i u64] [b u64] [k u64]] [
+      [s4 [[c u32] [j u64]] [call key_scalar] [p b i]]
+      [s5 [[v u64]] [cast u64] [c]]
+      [s6 [[valid bool]] [call cl_id_char] [v k]]
+      [s7 [[small bool]] [lt] [k [u64 '96']]]
+      [s8 [[ok bool]] [and] [valid small]]
+      [s9 [[n u64]] [add] [k [u64 '1']]]
+    ] [s10 if ok [next [p j b n]] [bad []]]]
+    [done [[n u64]] [
+      [s11 [[ok bool]] [lt] [[u64 '0'] n]]
+    ] [s12 ret [ok]]]
+    [bad [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn cl_blank [u64] [bool] cl_blank_contract [
+    [entry [[c u64]] [
+      [s0 [[a bool]] [call cl_between] [c [u64 '9'] [u64 '13']]]
+      [s1 [[b bool]] [eq] [c [u64 '32']]]
+      [s2 [[d bool]] [eq] [c [u64 '133']]]
+      [s3 [[e bool]] [eq] [c [u64 '160']]]
+      [s4 [[f bool]] [eq] [c [u64 '5760']]]
+      [s5 [[g bool]] [call cl_between] [c [u64 '8192'] [u64 '8202']]]
+      [s6 [[h bool]] [eq] [c [u64 '8232']]]
+      [s7 [[i bool]] [eq] [c [u64 '8233']]]
+      [s8 [[j bool]] [eq] [c [u64 '8239']]]
+      [s9 [[k bool]] [eq] [c [u64 '8287']]]
+      [s10 [[l bool]] [eq] [c [u64 '12288']]]
+      [s11 [[ab bool]] [or] [a b]]
+      [s12 [[de bool]] [or] [d e]]
+      [s13 [[fg bool]] [or] [f g]]
+      [s14 [[hi bool]] [or] [h i]]
+      [s15 [[jk bool]] [or] [j k]]
+      [s16 [[jkl bool]] [or] [jk l]]
+      [s17 [[x bool]] [or] [ab de]]
+      [s18 [[y bool]] [or] [fg hi]]
+      [s19 [[z bool]] [or] [x y]]
+      [s20 [[ok bool]] [or] [z jkl]]
+    ] [s21 ret [ok]]]
+  ]]
+  [fn cl_detail [ptr u64] [bool] cl_detail_contract [
+    [entry [[src ptr] [value u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [value]]
+    ] [s1 go [next [src a b]]]]
+    [next [[p ptr] [i u64] [b u64]] [
+      [s2 [[more bool]] [lt] [i b]]
+    ] [s3 if more [item [p i b]] [bad []]]]
+    [item [[p ptr] [i u64] [b u64]] [
+      [s4 [[c u32] [j u64]] [call key_scalar] [p b i]]
+      [s5 [[v u64]] [cast u64] [c]]
+      [s6 [[blank bool]] [call cl_blank] [v]]
+    ] [s7 if blank [next [p j b]] [good []]]]
+    [good [] [
+    ] [s8 ret [[bool +]]]]
+    [bad [] [
+    ] [s9 ret [[bool -]]]]
+  ]]
+  [fn cl_artifact [ptr ptr u64 u128] [bool] cl_artifact_contract [
+    [entry [[src ptr] [w ptr] [node u64] [role u128]] [
+      [s0 [[count u64]] [call r2_size] [w node [u64 '3']]]
+      [s1 [[fields bool]] [eq] [count [u64 '3']]]
+      [s2 [[a u64]] [call r2_find] [src w node [u128 '1701667182']]]
+      [s3 [[b u64]] [call r2_find] [src w node [u128 '495623371106']]]
+      [s4 [[c u64]] [call r2_find] [src w node [u128 '59602106411123']]]
+      [s5 [[name u64]] [call cl_text_span] [w a]]
+      [s6 [[size u64]] [call cl_uint] [w b]]
+      [s7 [[pin u64]] [call cl_text_span] [w c]]
+      [s8 [[id bool]] [call cl_valid_id] [src name]]
+      [s9 [[small bool]] [le] [size [u64 '2147483647']]]
+      [s10 [[hash bool]] [call cl_pin] [src pin]]
+      [s11 [[tag u128]] [call r2_tag] [src w a]]
+      [s12 [[any bool]] [eq] [role [u128 '0']]]
+      [s13 [[same bool]] [eq] [tag role]]
+      [s14 [[bind bool]] [or] [any same]]
+      [s15 [[x bool]] [and] [fields bind]]
+      [s16 [[y bool]] [and] [id small]]
+      [s17 [[z bool]] [and] [x y]]
+      [s18 [[ok bool]] [and] [z hash]]
+    ] [s19 ret [ok]]]
+  ]]
+  [fn cl_observation [ptr ptr u64] [bool] cl_observation_contract [
+    [entry [[src ptr] [w ptr] [node u64]] [
+      [s0 [[n u64]] [call r2_size] [w node [u64 '3']]]
+      [s1 [[a u64]] [call r2_find] [src w node [u128 '128009175786866']]]
+      [s2 [[b u64]] [call r2_find] [src w node [u128 '495722916212']]]
+      [s3 [[len u64]] [call r2_size] [w a [u64 '1']]]
+      [s4 [[ticks u64]] [call cl_uint] [w b]]
+      [s5 [[fields bool]] [eq] [n [u64 '2']]]
+      [s6 [[size bool]] [eq] [len [u64 '3']]]
+      [s7 [[time bool]] [call cl_between] [ticks [u64 '1'] [u64 '64']]]
+      [s8 [[shape bool]] [and] [fields size]]
+      [s9 [[ok bool]] [and] [time shape]]
+    ] [s10 if ok [next [w a [u64 '0']]] [bad []]]]
+    [next [[w ptr] [a u64] [i u64]] [
+      [s11 [[item u64]] [call r2_at] [w a i]]
+      [s12 [[v u64]] [call cl_uint] [w item]]
+      [s13 [[ok bool]] [le] [v [u64 '65535']]]
+      [s14 [[j u64]] [add] [i [u64 '1']]]
+    ] [s15 if ok [more [w a j]] [bad []]]]
+    [more [[w ptr] [a u64] [j u64]] [
+      [s16 [[more bool]] [lt] [j [u64 '3']]]
+    ] [s17 if more [next [w a j]] [done []]]]
+    [done [] [
+    ] [s18 ret [[bool +]]]]
+    [bad [] [
+    ] [s19 ret [[bool -]]]]
+  ]]
+  [fn cl_finding [ptr ptr u64] [bool] cl_finding_contract [
+    [entry [[src ptr] [w ptr] [node u64]] [
+      [s0 [[n u64]] [call r2_size] [w node [u64 '3']]]
+      [s1 [[a u64]] [call r2_find] [src w node [u128 '1701080931']]]
+      [s2 [[b u64]] [call r2_find] [src w node [u128 '119199862383972']]]
+      [s3 [[c u64]] [call r2_find] [src w node [u128 '500186508905']]]
+      [s4 [[d u64]] [call r2_find] [src w node [u128 '32496501803739511']]]
+      [s5 [[code u64]] [call cl_text_span] [w a]]
+      [s6 [[detail u64]] [call cl_text_span] [w b]]
+      [s7 [[kind u64]] [call r2_kind] [w c]]
+      [s8 [[input u64]] [call cl_uint] [w c]]
+      [s9 [[witness u64]] [call r2_kind] [w d]]
+      [s10 [[fields bool]] [eq] [n [u64 '4']]]
+      [s11 [[id bool]] [call cl_valid_id] [src code]]
+      [s12 [[message bool]] [call cl_detail] [src detail]]
+      [s13 [[absent bool]] [eq] [kind [u64 '10']]]
+      [s14 [[small bool]] [le] [input [u64 '65535']]]
+      [s15 [[arg bool]] [or] [absent small]]
+      [s16 [[x bool]] [and] [fields id]]
+      [s17 [[y bool]] [and] [message arg]]
+      [s18 [[ok bool]] [and] [x y]]
+    ] [s19 if ok [witness [src w d witness]] [bad []]]]
+    [witness [[src ptr] [w ptr] [d u64] [kind u64]] [
+      [s20 [[none bool]] [eq] [kind [u64 '10']]]
+    ] [s21 if none [done []] [check [src w d]]]]
+    [check [[src ptr] [w ptr] [node u64]] [
+      [s22 [[ok bool]] [call cl_artifact] [src w node [u128 '0']]]
+    ] [s23 ret [ok]]]
+    [done [] [
+    ] [s24 ret [[bool +]]]]
+    [bad [] [
+    ] [s25 ret [[bool -]]]]
+  ]]
+  [fn cl_failure [ptr ptr u64 u64 u64] [bool] cl_failure_contract [
+    [entry [[src ptr] [w ptr] [value u64] [diagnostics u64] [exit u64]] [
+      [s0 [[status bool]] [call cl_between] [exit [u64 '2'] [u64 '6']]]
+      [s1 [[tag u64]] [call r2_kind] [w value]]
+      [s2 [[none bool]] [eq] [tag [u64 '10']]]
+      [s3 [[n u64]] [call r2_size] [w diagnostics [u64 '1']]]
+      [s4 [[list bool]] [call cl_between] [n [u64 '1'] [u64 '4194304']]]
+      [s5 [[shape bool]] [and] [none list]]
+      [s6 [[ok bool]] [and] [status shape]]
+      [s7 [[start u64]] [add] [diagnostics [u64 '2']]]
+    ] [s8 if ok [next [src w start n]] [bad []]]]
+    [next [[src ptr] [w ptr] [i u64] [n u64]] [
+      [s9 [[valid bool]] [call cl_finding] [src w i]]
+    ] [s10 if valid [more [src w i n]] [bad []]]]
+    [more [[src ptr] [w ptr] [i u64] [n u64]] [
+      [s11 [[j u64]] [call r2_next] [w i]]
+      [s12 [[k u64]] [sub] [n [u64 '1']]]
+      [s13 [[more bool]] [lt] [[u64 '0'] k]]
+    ] [s14 if more [next [src w j k]] [done []]]]
+    [done [] [
+    ] [s15 ret [[bool +]]]]
+    [bad [] [
+    ] [s16 ret [[bool -]]]]
+  ]]
+  [fn cl_success [ptr ptr u64 u64 u64] [bool] cl_success_contract [
+    [entry [[src ptr] [w ptr] [value u64] [diagnostics u64] [cmd u64]] [
+      [s0 [[n u64]] [call r2_size] [w diagnostics [u64 '1']]]
+      [s1 [[empty bool]] [eq] [n [u64 '0']]]
+    ] [s2 if empty [result [src w value cmd]] [bad []]]]
+    [result [[src ptr] [w ptr] [value u64] [cmd u64]] [
+      [s3 [[run bool]] [eq] [cmd [u64 '3']]]
+    ] [s4 if run [run [src w value]] [artifact [src w value cmd]]]]
+    [artifact [[src ptr] [w ptr] [node u64] [cmd u64]] [
+      [s5 [[build bool]] [eq] [cmd [u64 '1']]]
+      [s6 [[replay bool]] [eq] [cmd [u64 '2']]]
+      [s7 [[other u128]] [select] [replay [u128 '32760401606370678'] [u128 '128034844730738']]]
+      [s8 [[name u128]] [select] [build [u128 '8391162021251277165'] other]]
+      [s9 [[ok bool]] [call cl_artifact] [src w node name]]
+    ] [s10 ret [ok]]]
+    [run [[src ptr] [w ptr] [node u64]] [
+      [s11 [[ok bool]] [call cl_observation] [src w node]]
+    ] [s12 ret [ok]]]
+    [bad [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn cl_run_id [ptr ptr u64] [bool] cl_run_id_contract [
+    [entry [[p ptr] [src ptr] [name u64]] [
+      [s0 [[q ptr] [start u64] [end u64]] [call command_range] [p [u64 '2']]]
+      [s1 [[a u64] [b u64]] [call span_parts] [name]]
+    ] [s2 go [next [q start end src a b]]]]
+    [next [[q ptr] [k u64] [end u64] [src ptr] [i u64] [b u64]] [
+      [s3 [[lhs bool]] [eq] [k end]]
+      [s4 [[rhs bool]] [eq] [i b]]
+      [s5 [[stop bool]] [or] [lhs rhs]]
+    ] [s6 if stop [done [lhs rhs]] [read [q k end src i b]]]]
+    [read [[q ptr] [k u64] [end u64] [src ptr] [i u64] [b u64]] [
+      [s7 [[x u16]] [call char_read] [q k]]
+      [s8 [[v u32]] [cast u32] [x]]
+      [s9 [[y u32] [j u64]] [call key_scalar] [src b i]]
+      [s10 [[same bool]] [eq] [v y]]
+      [s11 [[t u64]] [add] [k [u64 '1']]]
+    ] [s12 if same [next [q t end src j b]] [bad []]]]
+    [done [[lhs bool] [rhs bool]] [
+      [s13 [[ok bool]] [and] [lhs rhs]]
+    ] [s14 ret [ok]]]
+    [bad [] [
+    ] [s15 ret [[bool -]]]]
+  ]]
+  [fn cl_outcome [ptr ptr ptr u64] [u64] cl_outcome_contract [
+    [entry [[p ptr] [src ptr] [w ptr] [node u64]] [
+      [s0 [[n u64]] [call r2_size] [w node [u64 '3']]]
+      [s1 [[a u64]] [call r2_find] [src w node [u128 '127961796865894']]]
+      [s2 [[b u64]] [call r2_find] [src w node [u128 '7239026']]]
+      [s3 [[c u64]] [call r2_find] [src w node [u128 '1953069157']]]
+      [s4 [[d u64]] [call r2_find] [src w node [u128 '139495928836787240163174756']]]
+      [s5 [[v u64]] [call r2_find] [src w node [u128 '435761734006']]]
+      [s6 [[tag u128]] [call r2_tag] [src w a]]
+      [s7 [[name u64]] [call cl_text_span] [w b]]
+      [s8 [[exit u64]] [call cl_uint] [w c]]
+      [s9 [[cmd u64]] [call get_word] [p [u64 '49']]]
+      [s10 [[role bool]] [eq] [tag [u128 '997597825596875633068618247402100']]]
+      [s11 [[id bool]] [call cl_valid_id] [src name]]
+      [s12 [[fields bool]] [eq] [n [u64 '5']]]
+      [s13 [[header bool]] [and] [role id]]
+      [s14 [[ok bool]] [and] [header fields]]
+    ] [s15 if ok [branch [p src w name cmd v d exit]] [error [[u64 '21']]]]]
+    [branch [[p ptr] [src ptr] [w ptr] [name u64] [cmd u64] [v u64] [d u64] [exit u64]] [
+      [s16 [[success bool]] [eq] [exit [u64 '0']]]
+    ] [s17 if success [success [p src w name cmd v d exit]] [failure [p src w name cmd v d exit]]]]
+    [success [[p ptr] [src ptr] [w ptr] [name u64] [cmd u64] [v u64] [d u64] [exit u64]] [
+      [s18 [[ok bool]] [call cl_success] [src w v d cmd]]
+    ] [s19 if ok [identity [p src name cmd exit]] [error [[u64 '21']]]]]
+    [failure [[p ptr] [src ptr] [w ptr] [name u64] [cmd u64] [v u64] [d u64] [exit u64]] [
+      [s20 [[ok bool]] [call cl_failure] [src w v d exit]]
+    ] [s21 if ok [identity [p src name cmd exit]] [error [[u64 '21']]]]]
+    [identity [[p ptr] [src ptr] [name u64] [cmd u64] [exit u64]] [
+      [s22 [[report bool]] [le] [[u64 '4'] cmd]]
+    ] [s23 if report [compare [p src name exit]] [status [p exit]]]]
+    [compare [[p ptr] [src ptr] [name u64] [exit u64]] [
+      [s24 [[ok bool]] [call cl_run_id] [p src name]]
+    ] [s25 if ok [status [p exit]] [error [[u64 '23']]]]]
+    [status [[p ptr] [exit u64]] [
+      [s26 [[actual u64]] [call get_word] [p [u64 '77']]]
+      [s27 [[ok bool]] [eq] [actual exit]]
+      [s28 [[s u64]] [select] [ok [u64 '0'] [u64 '24']]]
+    ] [s29 ret [s]]]
+    [error [[s u64]] [
+    ] [s30 ret [s]]]
+  ]]
+])

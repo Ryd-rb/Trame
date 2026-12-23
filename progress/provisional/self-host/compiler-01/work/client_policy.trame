@@ -1,0 +1,186 @@
+!s1 (name ClientPolicy entry client_head decls [
+  [import span_parts procedure span_parts_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import wire_header procedure wire_header_contract]
+  [import wire_word procedure wire_word_contract]
+  [import wire_take procedure wire_take_contract]
+  [import wire_expect procedure wire_expect_contract]
+  [import span procedure span_contract]
+  [import module_head procedure module_head_contract]
+  [fn cl_hex_digit [u64] [bool] cl_hex_digit_contract [
+    [entry [[c u64]] [
+      [s0 [[a bool]] [le] [[u64 '48'] c]]
+      [s1 [[b bool]] [le] [c [u64 '57']]]
+      [s2 [[d bool]] [and] [a b]]
+      [s3 [[x bool]] [le] [[u64 '97'] c]]
+      [s4 [[y bool]] [le] [c [u64 '102']]]
+      [s5 [[z bool]] [and] [x y]]
+      [s6 [[ok bool]] [or] [d z]]
+    ] [s7 ret [ok]]]
+  ]]
+  [fn cl_pin [ptr u64] [bool] cl_pin_contract [
+    [entry [[p ptr] [value u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [value]]
+    ] [s1 go [next [p a b [u64 '0']]]]]
+    [next [[p ptr] [i u64] [end u64] [size u64]] [
+      [s2 [[more bool]] [lt] [i end]]
+    ] [s3 if more [read [p i end size]] [done [size]]]]
+    [read [[p ptr] [i u64] [end u64] [size u64]] [
+      [s4 [[code u32] [j u64]] [call key_scalar] [p end i]]
+      [s5 [[n u64]] [cast u64] [code]]
+      [s6 [[valid bool]] [call cl_hex_digit] [n]]
+      [s7 [[k u64]] [add] [size [u64 '1']]]
+    ] [s8 if valid [next [p j end k]] [bad []]]]
+    [done [[n u64]] [
+      [s9 [[ok bool]] [eq] [n [u64 '64']]]
+    ] [s10 ret [ok]]]
+    [bad [] [
+    ] [s11 ret [[bool -]]]]
+  ]]
+  [fn cl_path_unit [u64] [bool] cl_path_unit_contract [
+    [entry [[c u64]] [
+      [s0 [[a bool]] [lt] [c [u64 '32']]]
+      [s1 [[b bool]] [eq] [c [u64 '34']]]
+      [s2 [[d bool]] [eq] [c [u64 '42']]]
+      [s3 [[e bool]] [eq] [c [u64 '47']]]
+      [s4 [[f bool]] [eq] [c [u64 '58']]]
+      [s5 [[g bool]] [eq] [c [u64 '60']]]
+      [s6 [[h bool]] [eq] [c [u64 '62']]]
+      [s7 [[i bool]] [eq] [c [u64 '63']]]
+      [s8 [[j bool]] [eq] [c [u64 '124']]]
+      [s9 [[ab bool]] [or] [a b]]
+      [s10 [[de bool]] [or] [d e]]
+      [s11 [[fg bool]] [or] [f g]]
+      [s12 [[hi bool]] [or] [h i]]
+      [s13 [[x bool]] [or] [ab de]]
+      [s14 [[y bool]] [or] [fg hi]]
+      [s15 [[z bool]] [or] [x y]]
+      [s16 [[bad bool]] [or] [z j]]
+      [s17 [[ok bool]] [inv] [bad]]
+    ] [s18 ret [ok]]]
+  ]]
+  [fn cl_drive [u64] [bool] cl_drive_contract [
+    [entry [[c u64]] [
+      [s0 [[v u64]] [or] [c [u64 '32']]]
+      [s1 [[a bool]] [le] [[u64 '97'] v]]
+      [s2 [[b bool]] [le] [v [u64 '122']]]
+      [s3 [[ok bool]] [and] [a b]]
+    ] [s4 ret [ok]]]
+  ]]
+  [fn cl_service_path [ptr u64] [bool] cl_service_path_contract [
+    [entry [[p ptr] [value u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [value]]
+    ] [s1 go [next [p a b [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [i u64] [end u64] [count u64] [part u64] [last u64] [suffix u64]] [
+      [s2 [[more bool]] [lt] [i end]]
+    ] [s3 if more [read [p i end count part last suffix]] [finish [count part suffix]]]]
+    [read [[p ptr] [i u64] [end u64] [count u64] [part u64] [last u64] [suffix u64]] [
+      [s4 [[word u32] [j u64]] [call key_scalar] [p end i]]
+      [s5 [[c u64]] [cast u64] [word]]
+      [s6 [[first bool]] [eq] [count [u64 '0']]]
+    ] [s7 if first [drive [p j end c]] [second [p j end c count part last suffix]]]]
+    [drive [[p ptr] [j u64] [end u64] [c u64]] [
+      [s8 [[valid bool]] [call cl_drive] [c]]
+    ] [s9 if valid [next [p j end [u64 '1'] [u64 '0'] c [u64 '0']]] [bad []]]]
+    [second [[p ptr] [j u64] [end u64] [c u64] [count u64] [part u64] [last u64] [suffix u64]] [
+      [s10 [[colon bool]] [eq] [count [u64 '1']]]
+    ] [s11 if colon [colon [p j end c]] [body [p j end c count part last suffix]]]]
+    [colon [[p ptr] [j u64] [end u64] [c u64]] [
+      [s12 [[ok bool]] [eq] [c [u64 '58']]]
+    ] [s13 if ok [next [p j end [u64 '2'] [u64 '0'] c [u64 '0']]] [bad []]]]
+    [body [[p ptr] [j u64] [end u64] [c u64] [count u64] [part u64] [last u64] [suffix u64]] [
+      [s14 [[slash bool]] [eq] [c [u64 '92']]]
+    ] [s15 if slash [slash [p j end count part last]] [ordinary [p j end count part c suffix]]]]
+    [slash [[p ptr] [j u64] [end u64] [count u64] [part u64] [last u64]] [
+      [s16 [[root bool]] [eq] [count [u64 '2']]]
+      [s17 [[some bool]] [lt] [[u64 '0'] part]]
+      [s18 [[space bool]] [eq] [last [u64 '32']]]
+      [s19 [[dot bool]] [eq] [last [u64 '46']]]
+      [s20 [[trailing bool]] [or] [dot space]]
+      [s21 [[normal bool]] [inv] [trailing]]
+      [s22 [[valid bool]] [and] [some normal]]
+      [s23 [[ok bool]] [or] [root valid]]
+      [s24 [[k u64]] [add] [count [u64 '1']]]
+    ] [s25 if ok [next [p j end k [u64 '0'] [u64 '92'] [u64 '0']]] [bad []]]]
+    [ordinary [[p ptr] [j u64] [end u64] [count u64] [part u64] [c u64] [suffix u64]] [
+      [s26 [[body bool]] [lt] [[u64 '2'] count]]
+      [s27 [[valid bool]] [call cl_path_unit] [c]]
+      [s28 [[ok bool]] [and] [body valid]]
+      [s29 [[pair bool]] [lt] [[u64 '65535'] c]]
+      [s30 [[units u64]] [select] [pair [u64 '2'] [u64 '1']]]
+      [s31 [[k u64]] [add] [count units]]
+      [s32 [[letter u64]] [or] [c [u64 '32']]]
+      [s33 [[ascii bool]] [lt] [c [u64 '128']]]
+      [s34 [[v u64]] [select] [ascii letter [u64 '0']]]
+      [s35 [[hi u64]] [shl] [suffix [u8 '8']]]
+      [s36 [[bits u64]] [and] [hi [u64 '4294967295']]]
+      [s37 [[word u64]] [or] [bits v]]
+      [s38 [[n u64]] [add] [part [u64 '1']]]
+    ] [s39 if ok [next [p j end k n c word]] [bad []]]]
+    [finish [[count u64] [part u64] [suffix u64]] [
+      [s40 [[suffixok bool]] [eq] [suffix [u64 '778401893']]]
+      [s41 [[room bool]] [le] [count [u64 '32766']]]
+      [s42 [[leaf bool]] [le] [[u64 '4'] part]]
+      [s43 [[path bool]] [and] [room leaf]]
+      [s44 [[ok bool]] [and] [path suffixok]]
+    ] [s45 ret [ok]]]
+    [bad [] [
+    ] [s46 ret [[bool -]]]]
+  ]]
+  [fn client_head [ptr u64] [bool u64 u64 u64] client_head_contract [
+    [entry [[p ptr] [n u64]] [
+      [s0 [[a bool] [i u64]] [call wire_header] [p n]]
+      [s1 [[b bool] [j u64]] [call wire_word] [p n i [u128 '127961796865894']]]
+      [s2 [[c bool] [k u64]] [call wire_word] [p n j [u128 '997597827938985441312258792714868']]]
+      [s3 [[d bool] [l u64]] [call wire_word] [p n k [u128 '28538277257700723']]]
+      [s4 [[x bool]] [and] [a b]]
+      [s5 [[y bool]] [and] [c d]]
+      [s6 [[valid bool]] [and] [x y]]
+    ] [s7 if valid [service [p n l]] [bad []]]]
+    [service [[p ptr] [n u64] [i u64]] [
+      [s8 [[k u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n i]]
+      [s9 [[none bool]] [eq] [k [u64 '10']]]
+    ] [s10 if none [modules [p n j [u64 '0'] [u64 '0']]] [binding [p n k j]]]]
+    [binding [[p ptr] [n u64] [kind u64] [i u64]] [
+      [s11 [[open bool]] [eq] [kind [u64 '1']]]
+      [s12 [[a u64] [b u64] [c u64] [d u128] [j u64]] [call wire_take] [p n i]]
+      [s13 [[e u64] [f u64] [g u64] [h u128] [k u64]] [call wire_take] [p n j]]
+      [s14 [[close bool] [l u64]] [call wire_expect] [p n k [u64 '2']]]
+      [s15 [[path bool]] [eq] [a [u64 '5']]]
+      [s16 [[pin bool]] [eq] [e [u64 '5']]]
+      [s17 [[quoted bool]] [lt] [c j]]
+      [s18 [[hex bool]] [lt] [g k]]
+      [s19 [[text bool]] [and] [path pin]]
+      [s20 [[both bool]] [and] [quoted hex]]
+      [s21 [[strings bool]] [and] [text both]]
+      [s22 [[pair bool]] [and] [open close]]
+      [s23 [[ok bool]] [and] [strings pair]]
+    ] [s24 if ok [values [p n l b c f g]] [bad []]]]
+    [values [[p ptr] [n u64] [i u64] [a u64] [b u64] [c u64] [d u64]] [
+      [s25 [[path u64]] [call span] [a b]]
+      [s26 [[pin u64]] [call span] [c d]]
+      [s27 [[x bool]] [call cl_service_path] [p path]]
+      [s28 [[y bool]] [call cl_pin] [p pin]]
+      [s29 [[ok bool]] [and] [x y]]
+    ] [s30 if ok [modules [p n i path pin]] [bad []]]]
+    [modules [[p ptr] [n u64] [i u64] [path u64] [pin u64]] [
+      [s31 [[a bool] [j u64]] [call wire_word] [p n i [u128 '32481138822115181']]]
+      [s32 [[b bool] [k u64]] [call wire_expect] [p n j [u64 '1']]]
+      [s33 [[ok bool]] [and] [a b]]
+    ] [s34 ret [ok k path pin]]]
+    [bad [] [
+    ] [s35 ret [[bool -] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn cl_modules [ptr u64 u64] [u8 u64] cl_modules_contract [
+    [entry [[p ptr] [n u64] [target u64]] [
+      [s0 [[client bool]] [eq] [target [u64 '13']]]
+    ] [s1 if client [client [p n]] [win [p n]]]]
+    [client [[p ptr] [n u64]] [
+      [s2 [[ok bool] [start u64] [a u64] [b u64]] [call client_head] [p n]]
+      [s3 [[code u8]] [select] [ok [u8 '0'] [u8 '4']]]
+    ] [s4 ret [code start]]]
+    [win [[p ptr] [n u64]] [
+      [s5 [[code u8] [start u64]] [call module_head] [p n]]
+    ] [s6 ret [code start]]]
+  ]]
+])

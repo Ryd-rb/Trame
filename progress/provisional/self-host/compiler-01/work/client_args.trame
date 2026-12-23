@@ -1,0 +1,175 @@
+!s1 (name ClientInvocation entry cl_parse decls [
+  [import get_word procedure get_word_contract]
+  [import cl_id_arg procedure cl_id_arg_contract]
+  [import command_key procedure command_key_contract]
+  [import cl_unicode procedure cl_unicode_contract]
+  [import cl_path_arg procedure cl_path_arg_contract]
+  [import set_word procedure set_word_contract]
+  [import cl_argv procedure cl_argv_contract]
+  [import cl_input procedure cl_input_contract]
+  [fn cl_selection [ptr] [u64] cl_selection_contract [
+    [entry [[p ptr]] [
+      [s0 [[profile u64]] [call get_word] [p [u64 '50']]]
+      [s1 [[target u64]] [call get_word] [p [u64 '51']]]
+      [s2 [[none bool]] [eq] [target [u64 '0']]]
+    ] [s3 if none [profile [p profile target]] [target [p profile target]]]]
+    [target [[p ptr] [profile u64] [target u64]] [
+      [s4 [[valid bool]] [call cl_id_arg] [p target]]
+    ] [s5 if valid [profile [p profile target]] [fail [[u64 '5']]]]]
+    [profile [[p ptr] [profile u64] [target u64]] [
+      [s6 [[name u128]] [call command_key] [p profile]]
+      [s7 [[backend u128]] [call command_key] [p target]]
+      [s8 [[um bool]] [eq] [name [u128 '909200725']]]
+      [s9 [[sys bool]] [eq] [name [u128 '1395477845']]]
+      [s10 [[absent bool]] [eq] [profile [u64 '0']]]
+      [s11 [[none bool]] [eq] [target [u64 '0']]]
+      [s12 [[web bool]] [eq] [backend [u128 '6448503']]]
+      [s13 [[browser bool]] [eq] [backend [u128 '3905022701946955127']]]
+      [s14 [[compatible bool]] [or] [um absent]]
+      [s15 [[app bool]] [or] [sys absent]]
+      [s16 [[u bool]] [and] [browser compatible]]
+      [s17 [[v bool]] [and] [web app]]
+      [s18 [[extra bool]] [or] [u v]]
+      [s19 [[specific bool]] [or] [web browser]]
+      [s20 [[host bool]] [inv] [none]]
+      [s21 [[system bool]] [and] [sys host]]
+      [s22 [[cpu bool]] [or] [um system]]
+      [s23 [[x u64]] [select] [app [u64 '7'] [u64 '8']]]
+      [s24 [[y u64]] [select] [cpu [u64 '0'] x]]
+      [s25 [[z u64]] [select] [specific [u64 '6'] y]]
+      [s26 [[s u64]] [select] [extra [u64 '0'] z]]
+    ] [s27 ret [s]]]
+    [fail [[s u64]] [
+    ] [s28 ret [s]]]
+  ]]
+  [fn cl_option [ptr u64 bool] [u64] cl_option_contract [
+    [entry [[p ptr] [i u64] [build bool]] [
+      [s0 [[word u128]] [call command_key] [p i]]
+      [s1 [[a bool]] [eq] [word [u128 '1870933039102162906413']]]
+      [s2 [[b bool]] [eq] [word [u128 '8387223622006353197']]]
+      [s3 [[c bool]] [eq] [word [u128 '7305808869231635757']]]
+      [s4 [[d bool]] [eq] [word [u128 '28552596359949613']]]
+      [s5 [[e bool]] [eq] [word [u128 '500186426669']]]
+      [s6 [[x u64]] [select] [a [u64 '50'] [u64 '0']]]
+      [s7 [[y u64]] [select] [b [u64 '51'] x]]
+      [s8 [[z u64]] [select] [c [u64 '52'] y]]
+      [s9 [[report u64]] [select] [d [u64 '53'] [u64 '0']]]
+      [s10 [[slot u64]] [select] [build z report]]
+      [s11 [[field u64]] [select] [e [u64 '54'] slot]]
+    ] [s12 ret [field]]]
+  ]]
+  [fn cl_flags [ptr u64 bool] [u64] cl_flags_contract [
+    [entry [[p ptr] [argc u64] [build bool]] [
+    ] [s0 go [next [p argc build [u64 '3']]]]]
+    [next [[p ptr] [argc u64] [build bool] [i u64]] [
+      [s1 [[more bool]] [lt] [i argc]]
+    ] [s2 if more [option [p argc build i]] [check [p build]]]]
+    [option [[p ptr] [argc u64] [build bool] [i u64]] [
+      [s3 [[unicode bool]] [call cl_unicode] [p i]]
+      [s4 [[k u64]] [call cl_option] [p i build]]
+    ] [s5 if unicode [field [p argc build i k]] [fail [[u64 '2']]]]]
+    [field [[p ptr] [argc u64] [build bool] [i u64] [k u64]] [
+      [s6 [[known bool]] [lt] [[u64 '0'] k]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if known [value [p argc build j k]] [fail [[u64 '10']]]]]
+    [value [[p ptr] [argc u64] [build bool] [j u64] [k u64]] [
+      [s9 [[path bool]] [le] [[u64 '52'] k]]
+    ] [s10 if path [path [p argc build j k]] [name [p argc build j k]]]]
+    [name [[p ptr] [argc u64] [build bool] [j u64] [k u64]] [
+      [s11 [[ok bool]] [call cl_unicode] [p j]]
+    ] [s12 if ok [assign [p argc build j k]] [fail [[u64 '2']]]]]
+    [path [[p ptr] [argc u64] [build bool] [j u64] [k u64]] [
+      [s13 [[ok bool]] [call cl_path_arg] [p j]]
+    ] [s14 if ok [assign [p argc build j k]] [fail [[u64 '3']]]]]
+    [assign [[p ptr] [argc u64] [build bool] [j u64] [k u64]] [
+      [s15 [[prior u64]] [call get_word] [p k]]
+      [s16 [[fresh bool]] [eq] [prior [u64 '0']]]
+    ] [s17 if fresh [save [p argc build j k]] [fail [[u64 '9']]]]]
+    [save [[p ptr] [argc u64] [build bool] [j u64] [k u64]] [
+      [s18 [] [call set_word] [p k j]]
+      [s19 [[next u64]] [add] [j [u64 '1']]]
+    ] [s20 go [next [p argc build next]]]]
+    [check [[p ptr] [build bool]] [
+      [s21 [[out u64]] [call get_word] [p [u64 '54']]]
+      [s22 [[ok bool]] [lt] [[u64 '0'] out]]
+    ] [s23 if ok [subject [p build]] [fail [[u64 '11']]]]]
+    [subject [[p ptr] [build bool]] [
+    ] [s24 if build [objective [p]] [analysis [p]]]]
+    [objective [[p ptr]] [
+      [s25 [[ok bool]] [call cl_path_arg] [p [u64 '2']]]
+    ] [s26 if ok [select [p]] [fail [[u64 '3']]]]]
+    [select [[p ptr]] [
+      [s27 [[s u64]] [call cl_selection] [p]]
+    ] [s28 ret [s]]]
+    [analysis [[p ptr]] [
+      [s29 [[ok bool]] [call cl_id_arg] [p [u64 '2']]]
+    ] [s30 if ok [scope [p]] [invalid [p]]]]
+    [scope [[p ptr]] [
+      [s31 [[scope u64]] [call get_word] [p [u64 '53']]]
+      [s32 [[present bool]] [lt] [[u64 '0'] scope]]
+      [s33 [[s u64]] [select] [present [u64 '0'] [u64 '12']]]
+    ] [s34 ret [s]]]
+    [invalid [[p ptr]] [
+      [s35 [[valid bool]] [call cl_unicode] [p [u64 '2']]]
+      [s36 [[s u64]] [select] [valid [u64 '4'] [u64 '2']]]
+    ] [s37 ret [s]]]
+    [fail [[s u64]] [
+    ] [s38 ret [s]]]
+  ]]
+  [fn cl_parse [ptr] [u64] cl_parse_contract [
+    [entry [[p ptr]] [
+      [s0 [[argc u64]] [call cl_argv] [p]]
+      [s1 [[size bool]] [le] [[u64 '3'] argc]]
+    ] [s2 if size [command [p argc]] [fail [[u64 '1']]]]]
+    [command [[p ptr] [argc u64]] [
+      [s3 [[valid bool]] [call cl_unicode] [p [u64 '1']]]
+    ] [s4 if valid [match [p argc]] [fail [[u64 '2']]]]]
+    [match [[p ptr] [argc u64]] [
+      [s5 [[name u128]] [call command_key] [p [u64 '1']]]
+      [s6 [[build bool]] [eq] [name [u128 '431315580258']]]
+      [s7 [[replay bool]] [eq] [name [u128 '133459338093938']]]
+      [s8 [[run bool]] [eq] [name [u128 '7239026']]]
+      [s9 [[analyze bool]] [eq] [name [u128 '28563634575732321']]]
+      [s10 [[explain bool]] [eq] [name [u128 '31078114590226533']]]
+      [s11 [[a u64]] [select] [build [u64 '1'] [u64 '0']]]
+      [s12 [[b u64]] [select] [replay [u64 '2'] a]]
+      [s13 [[c u64]] [select] [run [u64 '3'] b]]
+      [s14 [[d u64]] [select] [analyze [u64 '4'] c]]
+      [s15 [[command u64]] [select] [explain [u64 '5'] d]]
+      [s16 [] [call set_word] [p [u64 '49'] command]]
+      [s17 [[flags bool]] [or] [build analyze]]
+      [s18 [[odd u64]] [and] [argc [u64 '1']]]
+      [s19 [[paired bool]] [eq] [odd [u64 '1']]]
+      [s20 [[many bool]] [and] [flags paired]]
+    ] [s21 if many [flags [p argc build]] [short [p argc replay run explain]]]]
+    [flags [[p ptr] [argc u64] [build bool]] [
+      [s22 [[s u64]] [call cl_flags] [p argc build]]
+    ] [s23 ret [s]]]
+    [short [[p ptr] [argc u64] [replay bool] [run bool] [explain bool]] [
+      [s24 [[two bool]] [eq] [argc [u64 '3']]]
+      [s25 [[three bool]] [eq] [argc [u64 '4']]]
+      [s26 [[a bool]] [and] [two explain]]
+      [s27 [[b bool]] [and] [two replay]]
+      [s28 [[c bool]] [and] [three run]]
+      [s29 [[path bool]] [or] [b c]]
+    ] [s30 if a [explain [p]] [package [p path run]]]]
+    [explain [[p ptr]] [
+      [s31 [[ok bool]] [call cl_id_arg] [p [u64 '2']]]
+      [s32 [[unicode bool]] [call cl_unicode] [p [u64 '2']]]
+      [s33 [[x u64]] [select] [unicode [u64 '4'] [u64 '2']]]
+      [s34 [[s u64]] [select] [ok [u64 '0'] x]]
+    ] [s35 ret [s]]]
+    [package [[p ptr] [path bool] [run bool]] [
+    ] [s36 if path [path [p run]] [fail [[u64 '13']]]]]
+    [path [[p ptr] [run bool]] [
+      [s37 [[ok bool]] [call cl_path_arg] [p [u64 '2']]]
+    ] [s38 if ok [replay [p run]] [fail [[u64 '3']]]]]
+    [replay [[p ptr] [run bool]] [
+    ] [s39 if run [run [p]] [fail [[u64 '0']]]]]
+    [run [[p ptr]] [
+      [s40 [[s u64]] [call cl_input] [p]]
+    ] [s41 ret [s]]]
+    [fail [[s u64]] [
+    ] [s42 ret [s]]]
+  ]]
+])

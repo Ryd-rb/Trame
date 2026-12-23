@@ -108,52 +108,57 @@
     [fail [[b u64]] [
     ] [s15 ret [[bool -] b [u64 '0']]]]
   ]]
-  [fn wire_container [ptr u64 u64 bool u64 u64] [bool u64 u64] wire_container_contract [
-    [entry [[p ptr] [n u64] [start u64] [map bool] [depth u64] [count u64]] [
+  [fn wire_scan [ptr u64 u64 u64 bool u64 u64] [bool u64 u64] wire_scan_contract [
+    [entry [[p ptr] [n u64] [limit u64] [start u64] [map bool] [depth u64] [count u64]] [
       [s0 [[room bool]] [le] [depth [u64 '128']]]
-    ] [s1 if room [next [p n start map depth count [bool +] [bool -]]] [fail [start]]]]
-    [next [[p ptr] [n u64] [i u64] [map bool] [depth u64] [count u64] [first bool] [pending bool]] [
+    ] [s1 if room [next [p n limit start map depth count [bool +] [bool -]]] [fail [start]]]]
+    [next [[p ptr] [n u64] [limit u64] [i u64] [map bool] [depth u64] [count u64] [first bool] [pending bool]] [
       [s2 [[status u8] [kind u8] [a u64] [end u64]] [call next_token] [p n i]]
       [s3 [[k u64]] [cast u64] [kind]]
       [s4 [[ok bool]] [eq] [status [u8 '0']]]
-    ] [s5 if ok [token [p n i map depth count first pending k a end]] [fail [i]]]]
-    [token [[p ptr] [n u64] [i u64] [map bool] [depth u64] [count u64] [first bool] [pending bool] [k u64] [a u64] [end u64]] [
+    ] [s5 if ok [token [p n limit i map depth count first pending k a end]] [fail [i]]]]
+    [token [[p ptr] [n u64] [limit u64] [i u64] [map bool] [depth u64] [count u64] [first bool] [pending bool] [k u64] [a u64] [end u64]] [
       [s6 [[t u64]] [select] [map [u64 '4'] [u64 '2']]]
       [s7 [[close bool]] [eq] [k t]]
-    ] [s8 if close [close [pending end count]] [field [p n i map depth count first pending k a end]]]]
+    ] [s8 if close [close [pending end count]] [field [p n limit i map depth count first pending k a end]]]]
     [close [[pending bool] [end u64] [count u64]] [
       [s9 [[ok bool]] [inv] [pending]]
     ] [s10 ret [ok end count]]]
-    [field [[p ptr] [n u64] [i u64] [map bool] [depth u64] [count u64] [first bool] [pending bool] [k u64] [a u64] [end u64]] [
+    [field [[p ptr] [n u64] [limit u64] [i u64] [map bool] [depth u64] [count u64] [first bool] [pending bool] [k u64] [a u64] [end u64]] [
       [s11 [[gap bool]] [lt] [i a]]
       [s12 [[separate bool]] [or] [gap first]]
-    ] [s13 if separate [shape [p n map depth count pending k end]] [fail [a]]]]
-    [shape [[p ptr] [n u64] [map bool] [depth u64] [count u64] [pending bool] [k u64] [end u64]] [
+    ] [s13 if separate [shape [p n limit map depth count pending k end]] [fail [a]]]]
+    [shape [[p ptr] [n u64] [limit u64] [map bool] [depth u64] [count u64] [pending bool] [k u64] [end u64]] [
       [s14 [[key bool]] [select] [pending [bool -] map]]
-    ] [s15 if key [key [p n depth count k end]] [value [p n map depth count k end]]]]
-    [key [[p ptr] [n u64] [depth u64] [count u64] [k u64] [end u64]] [
+    ] [s15 if key [key [p n limit depth count k end]] [value [p n limit map depth count k end]]]]
+    [key [[p ptr] [n u64] [limit u64] [depth u64] [count u64] [k u64] [end u64]] [
       [s16 [[bare bool]] [eq] [k [u64 '5']]]
       [s17 [[quoted bool]] [eq] [k [u64 '6']]]
       [s18 [[string bool]] [or] [bare quoted]]
-    ] [s19 if string [next [p n end [bool +] depth count [bool -] [bool +]]] [fail [end]]]]
-    [value [[p ptr] [n u64] [map bool] [depth u64] [count u64] [k u64] [end u64]] [
+    ] [s19 if string [next [p n limit end [bool +] depth count [bool -] [bool +]]] [fail [end]]]]
+    [value [[p ptr] [n u64] [limit u64] [map bool] [depth u64] [count u64] [k u64] [end u64]] [
       [s20 [[array bool]] [eq] [k [u64 '1']]]
       [s21 [[object bool]] [eq] [k [u64 '3']]]
       [s22 [[container bool]] [or] [array object]]
       [s23 [[scalar bool]] [le] [[u64 '5'] k]]
       [s24 [[valid bool]] [or] [scalar container]]
-      [s25 [[room bool]] [lt] [count [u64 '250000']]]
+      [s25 [[room bool]] [lt] [count limit]]
       [s26 [[ok bool]] [and] [room valid]]
       [s27 [[j u64]] [add] [count [u64 '1']]]
-    ] [s28 if ok [admit [p n map depth j end container object]] [fail [end]]]]
-    [admit [[p ptr] [n u64] [map bool] [depth u64] [count u64] [end u64] [container bool] [object bool]] [
-    ] [s29 if container [child [p n map depth count end object]] [next [p n end map depth count [bool -] [bool -]]]]]
-    [child [[p ptr] [n u64] [map bool] [depth u64] [count u64] [end u64] [object bool]] [
+    ] [s28 if ok [admit [p n limit map depth j end container object]] [fail [end]]]]
+    [admit [[p ptr] [n u64] [limit u64] [map bool] [depth u64] [count u64] [end u64] [container bool] [object bool]] [
+    ] [s29 if container [child [p n limit map depth count end object]] [next [p n limit end map depth count [bool -] [bool -]]]]]
+    [child [[p ptr] [n u64] [limit u64] [map bool] [depth u64] [count u64] [end u64] [object bool]] [
       [s30 [[d u64]] [add] [depth [u64 '1']]]
-      [s31 [[ok bool] [i u64] [total u64]] [call wire_container] [p n end object d count]]
-    ] [s32 if ok [next [p n i map depth total [bool -] [bool -]]] [fail [i]]]]
+      [s31 [[ok bool] [i u64] [total u64]] [call wire_scan] [p n limit end object d count]]
+    ] [s32 if ok [next [p n limit i map depth total [bool -] [bool -]]] [fail [i]]]]
     [fail [[i u64]] [
     ] [s33 ret [[bool -] i [u64 '0']]]]
+  ]]
+  [fn wire_container [ptr u64 u64 bool u64 u64] [bool u64 u64] wire_container_contract [
+    [entry [[p ptr] [n u64] [start u64] [map bool] [depth u64] [count u64]] [
+      [s0 [[ok bool] [i u64] [total u64]] [call wire_scan] [p n [u64 '250000'] start map depth count]]
+    ] [s1 ret [ok i total]]]
   ]]
   [fn wire_header [ptr u64] [bool u64] wire_header_contract [
     [entry [[p ptr] [n u64]] [

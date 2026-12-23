@@ -19,6 +19,7 @@
 #include <vector>
 #pragma comment(lib, "bcrypt.lib")
 #pragma comment(lib, "psapi.lib")
+#pragma comment(lib, "user32.lib")
 
 namespace fs = std::filesystem;
 using W = std::wstring;
@@ -139,17 +140,18 @@ struct Attributes {
     PPROC_THREAD_ATTRIBUTE_LIST list{};
     DWORD policy = PROCESS_CREATION_CHILD_PROCESS_RESTRICTED;
     ~Attributes() { if (list) DeleteProcThreadAttributeList(list); }
-    void set(std::array<HANDLE,3>& handles) {
+    void set(std::array<HANDLE,3>& handles, bool service) {
+        const DWORD count = service ? 1u : 2u;
         SIZE_T size = 0;
-        InitializeProcThreadAttributeList(nullptr,2,0,&size);
+        InitializeProcThreadAttributeList(nullptr,count,0,&size);
         require(size > 0,"missing process attribute support");
         storage.resize(size);
         auto p = reinterpret_cast<PPROC_THREAD_ATTRIBUTE_LIST>(storage.data());
-        if (!InitializeProcThreadAttributeList(p,2,0,&size)) fail("attribute list");
+        if (!InitializeProcThreadAttributeList(p,count,0,&size)) fail("attribute list");
         list = p;
         if (!UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_HANDLE_LIST,
             handles.data(),sizeof(HANDLE) * handles.size(),nullptr,nullptr)) fail("standard handles");
-        if (!UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,
+        if (!service && !UpdateProcThreadAttribute(list,0,PROC_THREAD_ATTRIBUTE_CHILD_PROCESS_POLICY,
             &policy,sizeof policy,nullptr,nullptr)) fail("child process policy");
     }
 };
@@ -181,7 +183,7 @@ struct Child {
         }
     }
     void start(const fs::path& root, const fs::path& log, const Args& args,
-               HANDLE in, HANDLE out, bool audit, const std::string& name) {
+               HANDLE in, HANDLE out, bool audit, const std::string& name, bool service = false) {
         label = name;
         require(args.size() >= 2 && args[0].size() == 64, "need executable pin and path");
         fs::path relative(args[1]);
@@ -209,9 +211,9 @@ struct Child {
         job.reset(CreateJobObjectW(nullptr,nullptr));
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
-        limits.BasicLimitInformation.ActiveProcessLimit = 1;
+        limits.BasicLimitInformation.ActiveProcessLimit = service ? 2 : 1;
         if (!SetInformationJobObject(job.get(),JobObjectExtendedLimitInformation,&limits,sizeof limits))
-            fail("set one-process job");
+            fail("set process limit");
         STARTUPINFOEXW si{};
         si.StartupInfo.cb = sizeof si;
         si.StartupInfo.dwFlags = STARTF_USESTDHANDLES | STARTF_USESHOWWINDOW;
@@ -221,11 +223,11 @@ struct Child {
         si.StartupInfo.hStdOutput = out;
         si.StartupInfo.hStdError = err.get();
         Attributes attrs;
-        attrs.set(handles);
+        attrs.set(handles,service);
         si.lpAttributeList = attrs.list;
         PROCESS_INFORMATION pi{};
         DWORD flags = CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
-        if (audit) flags |= DEBUG_ONLY_THIS_PROCESS;
+        if (audit) flags |= service ? DEBUG_PROCESS : DEBUG_ONLY_THIS_PROCESS;
         if (!CreateProcessW(path.c_str(),cmd.data(),nullptr,nullptr,TRUE,flags,env.data(),
                             root.c_str(),&si.StartupInfo,&pi)) fail("start pinned executable");
         process.reset(pi.hProcess);
@@ -235,15 +237,20 @@ struct Child {
         if (ResumeThread(thread.get()) == DWORD(-1)) fail("resume process");
         record(label+" pid="+std::to_string(pid));
     }
-    void finish() {
+    void finish(DWORD expected = 1) {
         if (WaitForSingleObject(process.get(),30000) != WAIT_OBJECT_0) fail("join process");
         if (!GetExitCodeProcess(process.get(),&code)) fail("process status");
+        if (expected == 0) {
+            record(label+" exit="+std::to_string(code)+" loads="+std::to_string(loads));
+            exited = true;
+            return;
+        }
         JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
         if (!QueryInformationJobObject(job.get(),JobObjectBasicAccountingInformation,&accounting,sizeof accounting,nullptr))
             fail("query process accounting");
         record(label+" exit="+std::to_string(code)+" processes="+std::to_string(accounting.TotalProcesses)
                 +" loads="+std::to_string(loads));
-        require(accounting.TotalProcesses == 1 && accounting.ActiveProcesses == 0,"job lineage mismatch");
+        require(accounting.TotalProcesses == expected && accounting.ActiveProcesses == 0,"job lineage mismatch");
         exited = true;
     }
 };
@@ -286,7 +293,25 @@ void library(Child& child, const LOAD_DLL_DEBUG_INFO& info, bool device) {
                 "dependency outside the declared OS tree");
     }
 }
-void audit_children(Child& writer, Child& reader, ULONGLONG until, bool device) {
+// The only exception to the one-process policy is the approved protocol
+// fixture. Verify its image handle before the initial event is continued.
+void bind_service(Child& child, const DEBUG_EVENT& event) {
+    auto info = event.u.CreateProcessInfo;
+    require(!child.pid && info.hFile && info.hProcess, "missing or repeated service image");
+    BY_HANDLE_FILE_INFORMATION installed{}, loaded{};
+    if (!GetFileInformationByHandle(child.exe.get(),&installed)
+        || !GetFileInformationByHandle(info.hFile,&loaded)) fail("service image identity");
+    require(installed.nNumberOfLinks == 1
+        && installed.dwVolumeSerialNumber == loaded.dwVolumeSerialNumber
+        && installed.nFileIndexLow == loaded.nFileIndexLow
+        && installed.nFileIndexHigh == loaded.nFileIndexHigh, "unexpected service image");
+    if (!DuplicateHandle(GetCurrentProcess(),info.hProcess,GetCurrentProcess(),&child.process.value,
+        0,FALSE,DUPLICATE_SAME_ACCESS)) fail("retain service process");
+    child.pid = event.dwProcessId;
+    child.label = "fixture";
+    record("fixture pid="+std::to_string(child.pid));
+}
+void audit_children(Child& writer, Child& reader, ULONGLONG until, bool device, bool service) {
     while (!writer.exited || (reader.pid && !reader.exited)) {
         require(GetTickCount64() < until,"verification deadline elapsed");
         DEBUG_EVENT event{};
@@ -294,6 +319,8 @@ void audit_children(Child& writer, Child& reader, ULONGLONG until, bool device) 
             if (GetLastError() == ERROR_SEM_TIMEOUT) continue;
             fail("wait for loader event");
         }
+        if (service && event.dwProcessId != writer.pid && event.dwDebugEventCode == CREATE_PROCESS_DEBUG_EVENT)
+            bind_service(reader,event);
         Child& child = event.dwProcessId == writer.pid ? writer : reader;
         require(child.pid && event.dwProcessId == child.pid,"unknown process received");
         DWORD action = DBG_CONTINUE;
@@ -320,14 +347,14 @@ void audit_children(Child& writer, Child& reader, ULONGLONG until, bool device) 
         }
         if (!ContinueDebugEvent(event.dwProcessId,event.dwThreadId,action)) fail("continue load event");
         if (end) {
-            child.finish();
+            child.finish(service ? (&child == &writer ? 2 : 0) : 1);
             require(child.loads && child.initial,"missing loader evidence");
         }
     }
 }
 
 int run(const Args& argv) {
-    require(argv.size() >= 6,"launch ROOT LABEL MS audit|device|measure PIN EXE [ARG...] [:: PIN READER ARG...]");
+    require(argv.size() >= 6,"launch ROOT LABEL MS audit|device|measure|service PIN EXE [ARG...] [:: PIN READER ARG...]");
     auto root = fs::absolute(fs::path(argv[0])).lexically_normal();
     auto label = argv[1];
     require(!label.empty() && label.size() < 128 && label.find_first_not_of(
@@ -340,30 +367,43 @@ int run(const Args& argv) {
     const auto start = GetTickCount64();
     auto mode = argv[3];
     bool audit = mode != L"measure";
-    require(!audit || mode == L"audit" || mode == L"device", "bad launch mode");
+    bool service = mode == L"service";
+    require(!audit || service || mode == L"audit" || mode == L"device", "bad launch mode");
     require(argv[2].find_first_not_of(L"0123456789") == W::npos,"bad time limit");
     auto ms = std::stoull(argv[2]);
     require(ms > 0 && ms <= 86400000,"time limit outside one day");
-    record("start mode="+utf8(mode)+" timeout_ms="+utf8(argv[2])+" environment=private path=empty jobs=single");
+    record("start mode="+utf8(mode)+" timeout_ms="+utf8(argv[2])+" environment=private path=empty jobs="+(service?"fixture":"single"));
     auto marker = std::find(argv.begin()+4,argv.end(),L"::");
-    bool pipe = marker != argv.end();
+    bool pipe = !service && marker != argv.end();
     require(!pipe || audit,"measurement cannot include a second process");
     Handle in(CreateFileW(L"NUL",GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,&inherit,
                           OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
     Handle out(output(log.wstring()+L".out"));
     Handle read,write;
     Child writer,reader;
+    if (service) {
+        require(marker != argv.end() && argv.end()-marker == 3 && marker[2] == L"bin/protocol.exe",
+                "protocol fixture required");
+        auto fixture = root / marker[2];
+        tree(fixture.parent_path());
+        ordinary(fixture,false);
+        reader.exe.reset(CreateFileW(fixture.c_str(),GENERIC_READ,FILE_SHARE_READ,nullptr,OPEN_EXISTING,
+                                    FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+        require(Digest().file(reader.exe.get()) == marker[1],"service fixture changed");
+        record("fixture pin="+utf8(marker[1]));
+    }
     if (pipe) {
         if (!CreatePipe(&read.value,&write.value,&inherit,1u<<20)) fail("observation pipe");
         reader.start(root,log.wstring()+L".reader",Args(marker+1,argv.end()),read.get(),out.get(),true,"reader");
         read.reset();
     }
-    writer.start(root,log,Args(argv.begin()+4,marker),in.get(),pipe?write.get():out.get(),audit,"writer");
+    writer.start(root,log,Args(argv.begin()+4,marker),in.get(),pipe?write.get():out.get(),audit,"writer",service);
     in.reset();
     write.reset();
     out.reset();
     if (audit) {
-        audit_children(writer,reader,start+ms,mode == L"device");
+        audit_children(writer,reader,start+ms,mode == L"device",service);
+        if (service) require(reader.exited, "protocol fixture did not run");
     } else {
         require(WaitForSingleObject(writer.process.get(),static_cast<DWORD>(ms)) == WAIT_OBJECT_0,
             "measurement deadline elapsed");

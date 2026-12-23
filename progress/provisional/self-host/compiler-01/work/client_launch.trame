@@ -1,0 +1,146 @@
+!s1 (name ClientLaunch entry cl_spawn decls [
+  [import get_word procedure get_word_contract]
+  [import cl_call procedure cl_call_contract]
+  [import cl_addr procedure cl_addr_contract]
+  [import cl_low procedure cl_low_contract]
+  [import store_entry procedure store_entry_contract]
+  [import cl_message procedure cl_message_contract]
+  [import cl_write procedure cl_write_contract]
+  [import cl_close procedure cl_close_contract]
+  [import set_word procedure set_word_contract]
+  [import cl_verify procedure cl_verify_contract]
+  [fn cl_clock [ptr] [bool] cl_clock_contract [
+    [entry [[p ptr]] [
+      [s0 [[start u64]] [call get_word] [p [u64 '78']]]
+      [s1 [[now u64]] [call cl_call] [p [u64 '7'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s2 [[elapsed u64]] [subw] [now start]]
+      [s3 [[ok bool]] [lt] [elapsed [u64 '3600000']]]
+    ] [s4 ret [ok]]]
+  ]]
+  [fn cl_pipe [ptr u64 u64] [bool] cl_pipe_contract [
+    [entry [[p ptr] [index u64] [keep u64]] [
+      [s0 [[pos u64]] [mul] [index [u64 '8']]]
+      [s1 [[a u64]] [call cl_addr] [p pos]]
+      [s2 [[b u64]] [add] [a [u64 '8']]]
+      [s3 [[sa u64]] [call cl_addr] [p [u64 '8192']]]
+      [s4 [[r u64]] [call cl_call] [p [u64 '15'] a b sa [u64 '4096']]]
+      [s5 [[v u64]] [call cl_low] [r]]
+      [s6 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s7 if ok [flags [p keep]] [bad []]]]
+    [flags [[p ptr] [keep u64]] [
+      [s8 [[handle u64]] [call get_word] [p keep]]
+      [s9 [[r u64]] [call cl_call] [p [u64 '16'] handle [u64 '1'] [u64 '0'] [u64 '0']]]
+      [s10 [[v u64]] [call cl_low] [r]]
+      [s11 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s12 ret [ok]]]
+    [bad [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn cl_pipes [ptr] [bool] cl_pipes_contract [
+    [entry [[p ptr]] [
+      [s0 [] [call store_entry] [p [u64 '1024'] [u64 '24'] [u64 '0'] [u64 '1'] [u64 '0']]]
+      [s1 [[a bool]] [call cl_pipe] [p [u64 '64'] [u64 '65']]]
+    ] [s2 if a [out [p]] [fail []]]]
+    [out [[p ptr]] [
+      [s3 [[b bool]] [call cl_pipe] [p [u64 '66'] [u64 '66']]]
+    ] [s4 if b [err [p]] [fail []]]]
+    [err [[p ptr]] [
+      [s5 [[c bool]] [call cl_pipe] [p [u64 '68'] [u64 '68']]]
+    ] [s6 if c [input [p]] [fail []]]]
+    [input [[p ptr]] [
+      [s7 [[h u64]] [call get_word] [p [u64 '65']]]
+      [s8 [[n u64]] [call cl_message] [p]]
+      [s9 [[ok bool]] [call cl_write] [p h [u64 '4096'] n]]
+      [s10 [] [call cl_close] [p [u64 '65']]]
+    ] [s11 ret [ok]]]
+    [fail [] [
+    ] [s12 ret [[bool -]]]]
+  ]]
+  [fn cl_inherit [ptr] [bool] cl_inherit_contract [
+    [entry [[p ptr]] [
+      [s0 [[size u64]] [call cl_addr] [p [u64 '648']]]
+      [s1 [] [call set_word] [p [u64 '81'] [u64 '0']]]
+      [s2 [[probe u64]] [call cl_call] [p [u64 '23'] [u64 '0'] [u64 '1'] [u64 '0'] size]]
+      [s3 [[required u64]] [call get_word] [p [u64 '81']]]
+      [s4 [[lo bool]] [lt] [[u64 '0'] required]]
+      [s5 [[hi bool]] [le] [required [u64 '49152']]]
+      [s6 [[ok bool]] [and] [lo hi]]
+    ] [s7 if ok [create [p size]] [bad []]]]
+    [create [[p ptr] [size u64]] [
+      [s8 [[addr u64]] [call cl_addr] [p [u64 '16384']]]
+      [s9 [[r u64]] [call cl_call] [p [u64 '23'] addr [u64 '1'] [u64 '0'] size]]
+      [s10 [[v u64]] [call cl_low] [r]]
+      [s11 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s12 if ok [handles [p addr]] [bad []]]]
+    [handles [[p ptr] [addr u64]] [
+      [s13 [[a u64]] [call get_word] [p [u64 '64']]]
+      [s14 [[b u64]] [call get_word] [p [u64 '67']]]
+      [s15 [[c u64]] [call get_word] [p [u64 '69']]]
+      [s16 [] [call store_entry] [p [u64 '1050'] a b c [u64 '0']]]
+      [s17 [[list u64]] [call cl_addr] [p [u64 '8400']]]
+      [s18 [] [call store_entry] [p [u64 '5'] [u64 '24'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s19 [[r u64]] [call cl_call] [p [u64 '24'] addr [u64 '0'] [u64 '131074'] list]]
+      [s20 [[v u64]] [call cl_low] [r]]
+      [s21 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s22 if ok [info [p a b c addr]] [release [p addr]]]]
+    [info [[p ptr] [a u64] [b u64] [c u64] [addr u64]] [
+      [s23 [] [call set_word] [p [u64 '1032'] [u64 '112']]]
+      [s24 [] [call set_word] [p [u64 '1039'] [u64 '1099511627776']]]
+      [s25 [] [call store_entry] [p [u64 '1042'] a b c addr]]
+    ] [s26 ret [[bool +]]]]
+    [release [[p ptr] [addr u64]] [
+      [s27 [[r u64]] [call cl_call] [p [u64 '25'] addr [u64 '0'] [u64 '0'] [u64 '0']]]
+    ] [s28 ret [[bool -]]]]
+    [bad [] [
+    ] [s29 ret [[bool -]]]]
+  ]]
+  [fn cl_create [ptr] [u64] cl_create_contract [
+    [entry [[p ptr]] [
+      [s0 [[app u64]] [call cl_addr] [p [u64 '196608']]]
+      [s1 [[line u64]] [call cl_addr] [p [u64 '393216']]]
+      [s2 [[env u64]] [call cl_addr] [p [u64 '8480']]]
+      [s3 [[cwd u64]] [call cl_addr] [p [u64 '262144']]]
+      [s4 [[si u64]] [call cl_addr] [p [u64 '8256']]]
+      [s5 [[pi u64]] [call cl_addr] [p [u64 '560']]]
+      [s6 [] [call store_entry] [p [u64 '5'] [u64 '1'] [u64 '525312'] env cwd]]
+      [s7 [] [call set_word] [p [u64 '9'] si]]
+      [s8 [] [call set_word] [p [u64 '10'] pi]]
+      [s9 [[r u64]] [call cl_call] [p [u64 '17'] app line [u64 '0'] [u64 '0']]]
+      [s10 [[v u64]] [call cl_low] [r]]
+      [s11 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s12 if ok [launch [p]] [fail []]]]
+    [launch [[p ptr]] [
+      [s13 [] [call cl_close] [p [u64 '71']]]
+      [s14 [] [call cl_close] [p [u64 '64']]]
+      [s15 [] [call cl_close] [p [u64 '67']]]
+      [s16 [] [call cl_close] [p [u64 '69']]]
+    ] [s17 ret [[u64 '0']]]]
+    [fail [] [
+    ] [s18 ret [[u64 '20']]]]
+  ]]
+  [fn cl_spawn [ptr ptr u64] [u64] cl_spawn_contract [
+    [entry [[p ptr] [src ptr] [pin u64]] [
+      [s0 [[a bool]] [call cl_pipes] [p]]
+    ] [s1 if a [attributes [p src pin]] [bad []]]]
+    [attributes [[p ptr] [src ptr] [pin u64]] [
+      [s2 [[ok bool]] [call cl_inherit] [p]]
+    ] [s3 if ok [before [p src pin]] [bad []]]]
+    [before [[p ptr] [src ptr] [pin u64]] [
+      [s4 [[s u64]] [call cl_verify] [p src pin [u64 '80']]]
+      [s5 [] [call cl_close] [p [u64 '80']]]
+      [s6 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s7 if ok [clock [p]] [release [p s]]]]
+    [clock [[p ptr]] [
+      [s8 [[ok bool]] [call cl_clock] [p]]
+    ] [s9 if ok [create [p]] [release [p [u64 '18']]]]]
+    [create [[p ptr]] [
+      [s10 [[s u64]] [call cl_create] [p]]
+    ] [s11 go [release [p s]]]]
+    [release [[p ptr] [s u64]] [
+      [s12 [[addr u64]] [call cl_addr] [p [u64 '16384']]]
+      [s13 [[r u64]] [call cl_call] [p [u64 '25'] addr [u64 '0'] [u64 '0'] [u64 '0']]]
+    ] [s14 ret [s]]]
+    [bad [] [
+    ] [s15 ret [[u64 '20']]]]
+  ]]
+])

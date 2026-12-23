@@ -44,3 +44,26 @@ binds [five hooks](cases/web/clicks.trame) with a static bit, helper call,
 copy loop and accessible text output. The second build needs
 `--module PATH` after the output directory. Both use `--target web-app/1`.
 Replay consumes the exact source snapshot and its positive partition.
+
+## Compiler and protected command
+
+The [compiler manifest](../../../../../compiler.trc) orders the original
+source modules. The last module supplies the pure entry. The separate
+[client manifest](../../../../../client.trc) selects the protected command
+and initially grants no service. They share the original reader,
+[compact tree](compact_tree.trame), [digest](sha.trame) and byte writers.
+
+The development compiler accepts `build compiler.trc --target windows-x64
+--out NEW` and `build client.trc --target client/1 --out NEW`. Both write
+an eleven-member package. The protected command has its own entry
+[cl_main](client_main.trame), [argument decoder](client_argv.trame),
+[invocation rules](client_args.trame), [installation checks](client_identity.trame),
+[bounded process transport](client_process.trame) and
+[reply validation](client_shape.trame). Its only installed service is the
+one fixed in an externally approved descriptor. A development client cannot
+stand in for the protected service. No live service was selected here.
+
+The manifests on the draft branch track implementation edits. Refresh
+source and partition identities when changing a client dependency and the
+player identity when changing the runtime. An accepted generation requires
+a separate freeze, independent checks and exact replay.

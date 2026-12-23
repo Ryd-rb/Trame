@@ -3,7 +3,7 @@
   [import set_word procedure set_word_contract]
   [import byte_ptr procedure byte_ptr_contract]
   [import copy_range procedure copy_range_contract]
-  [import module_head procedure module_head_contract]
+  [import cl_modules procedure cl_modules_contract]
   [import module_row procedure module_row_contract]
   [import module_path procedure module_path_contract]
   [import pin_part procedure pin_part_contract]
@@ -161,12 +161,15 @@
     ] [s1 if manifest [manifest [ctl file n]] [single [ctl src sizes file n]]]]
     [manifest [[ctl ptr] [file ptr] [n u64]] [
       [s2 [[target u64]] [call get_word] [ctl [u64 '7']]]
-      [s3 [[win bool]] [eq] [target [u64 '0']]]
+      [s3 [[native bool]] [eq] [target [u64 '0']]]
+      [client_id [[client bool]] [eq] [target [u64 '13']]]
+      [module_profile [[win bool]] [or] [native client]]
     ] [s4 if win [modules [ctl file n]] [fail [ctl [u64 '0']]]]]
     [modules [[ctl ptr] [file ptr] [n u64]] [
       [s5 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
       [s6 [[s u8] [size u64]] [call copy_range] [file [u64 '0'] n p [u64 '4194304'] [u64 '0']]]
-      [s7 [[code u8] [cursor u64]] [call module_head] [p size]]
+      [profile [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [s7 [[code u8] [cursor u64]] [call cl_modules] [p size id]]
       [s8 [[ok bool]] [eq] [code [u8 '0']]]
     ] [s9 if ok [parts [ctl size cursor]] [fail [ctl cursor]]]]
     [parts [[ctl ptr] [size u64] [cursor u64]] [
@@ -175,7 +178,10 @@
       [s12 [[a u64] [b u64] [c u64] [d u64]] [call source_more] [ctl]]
     ] [s13 ret [a b c d]]]
     [single [[ctl ptr] [src ptr] [sizes ptr] [file ptr] [n u64]] [
-      [s14 [[some bool]] [lt] [[u64 '0'] n]]
+      [profile_id [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [plain [[ordinary bool]] [lt] [id [u64 '13']]]
+      [size [[nonempty bool]] [lt] [[u64 '0'] n]]
+      [s14 [[some bool]] [and] [ordinary nonempty]]
     ] [s15 if some [copy [ctl src sizes file n]] [fail [ctl [u64 '0']]]]]
     [copy [[ctl ptr] [src ptr] [sizes ptr] [file ptr] [n u64]] [
       [s16 [[s u8] [total u64]] [call copy_range] [file [u64 '0'] n src [u64 '4194304'] [u64 '0']]]
@@ -202,7 +208,9 @@
       [descriptor [] [call set_word] [ctl [u64 '20'] [u64 '1']]]
     ] [defer ret [[bool +]]]]
     [known [[src ptr] [sizes ptr] [ctl ptr] [p ptr] [n u64] [parts u64] [target u64]] [
-      [s6 [[win bool]] [eq] [target [u64 '0']]]
+      [s6 [[native bool]] [eq] [target [u64 '0']]]
+      [client_id [[client bool]] [eq] [target [u64 '13']]]
+      [module_profile [[win bool]] [or] [native client]]
     ] [s7 if win [windows [src sizes ctl p n parts]] [target [p n target parts]]]]
     [target [[p ptr] [n u64] [id u64] [parts u64]] [
       [check_web [[web bool]] [eq] [id [u64 '12']]]
@@ -221,7 +229,8 @@
       [valid_size [[ok bool]] [and] [lo hi]]
     ] [allow ret [ok]]]
     [windows [[src ptr] [sizes ptr] [ctl ptr] [p ptr] [n u64] [parts u64]] [
-      [s8 [[code u8] [start u64]] [call module_head] [p n]]
+      [profile [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [s8 [[code u8] [start u64]] [call cl_modules] [p n id]]
       [s9 [[single bool]] [eq] [code [u8 '1']]]
     ] [s10 if single [single [parts]] [multi [src sizes ctl p n parts code start]]]]
     [single [[parts u64]] [

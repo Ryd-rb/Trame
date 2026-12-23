@@ -1,0 +1,229 @@
+!s1 (name ClientPaths entry cl_line decls [
+  [import char_read procedure char_read_contract]
+  [import cl_drive procedure cl_drive_contract]
+  [import get_word procedure get_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import command_range procedure command_range_contract]
+  [import cl_copy procedure cl_copy_contract]
+  [import cl_repeat procedure cl_repeat_contract]
+  [import span_parts procedure span_parts_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import char_write procedure char_write_contract]
+  [import set_word procedure set_word_contract]
+  [import cl_addr procedure cl_addr_contract]
+  [import cl_call procedure cl_call_contract]
+  [import cl_low procedure cl_low_contract]
+  [fn cl_sep [u16] [bool] cl_sep_contract [
+    [entry [[c u16]] [
+      [s0 [[a bool]] [eq] [c [u16 '47']]]
+      [s1 [[b bool]] [eq] [c [u16 '92']]]
+      [s2 [[ok bool]] [or] [a b]]
+    ] [s3 ret [ok]]]
+  ]]
+  [fn cl_prefix [ptr ptr u64 u64] [u64] cl_prefix_contract [
+    [entry [[p ptr] [q ptr] [a u64] [b u64]] [
+      [s0 [[n u64]] [sub] [b a]]
+      [s1 [[first u16]] [call char_read] [q a]]
+      [s2 [[root bool]] [call cl_sep] [first]]
+      [s3 [[some bool]] [lt] [[u64 '1'] n]]
+    ] [s4 if some [pair [p q a b first root]] [relative [p root]]]]
+    [pair [[p ptr] [q ptr] [a u64] [b u64] [first u16] [root bool]] [
+      [s5 [[i u64]] [add] [a [u64 '1']]]
+      [s6 [[second u16]] [call char_read] [q i]]
+      [s7 [[slash bool]] [call cl_sep] [second]]
+      [s8 [[unc bool]] [and] [root slash]]
+    ] [s9 if unc [absolute []] [drive [p q i b first second root]]]]
+    [drive [[p ptr] [q ptr] [i u64] [b u64] [first u16] [second u16] [root bool]] [
+      [s10 [[c u64]] [cast u64] [first]]
+      [s11 [[letter bool]] [call cl_drive] [c]]
+      [s12 [[colon bool]] [eq] [second [u16 '58']]]
+      [s13 [[drive bool]] [and] [letter colon]]
+      [s14 [[j u64]] [add] [i [u64 '1']]]
+    ] [s15 if drive [volume [q j b]] [relative [p root]]]]
+    [volume [[q ptr] [j u64] [b u64]] [
+      [s16 [[third u16]] [call char_read] [q j]]
+      [s17 [[ok bool]] [call cl_sep] [third]]
+      [s18 [[present bool]] [lt] [j b]]
+      [s19 [[valid bool]] [and] [ok present]]
+      [s20 [[size u64]] [select] [valid [u64 '0'] [u64 '65536']]]
+    ] [s21 ret [size]]]
+    [relative [[p ptr] [root bool]] [
+    ] [s22 if root [root [p]] [base [p]]]]
+    [base [[p ptr]] [
+      [s23 [[n u64]] [call get_word] [p [u64 '57']]]
+    ] [s24 ret [n]]]
+    [root [[p ptr]] [
+      [s25 [[cwd ptr]] [call byte_ptr] [p [u64 '131072']]]
+      [s26 [[second u16]] [call char_read] [cwd [u64 '1']]]
+      [s27 [[drive bool]] [eq] [second [u16 '58']]]
+      [s28 [[n u64]] [call get_word] [p [u64 '57']]]
+    ] [s29 if drive [local []] [share [cwd n [u64 '2'] [u64 '0']]]]]
+    [share [[q ptr] [n u64] [i u64] [count u64]] [
+      [s30 [[more bool]] [lt] [i n]]
+    ] [s31 if more [read [q n i count]] [invalid []]]]
+    [read [[q ptr] [n u64] [i u64] [count u64]] [
+      [s32 [[c u16]] [call char_read] [q i]]
+      [s33 [[sep bool]] [call cl_sep] [c]]
+      [s34 [[one bool]] [eq] [count [u64 '1']]]
+      [s35 [[end bool]] [and] [one sep]]
+      [s36 [[step u64]] [select] [sep [u64 '1'] [u64 '0']]]
+      [s37 [[k u64]] [add] [count step]]
+      [s38 [[j u64]] [add] [i [u64 '1']]]
+    ] [s39 if end [done [i]] [share [q n j k]]]]
+    [done [[n u64]] [
+    ] [s40 ret [n]]]
+    [invalid [] [
+    ] [s41 ret [[u64 '65536']]]]
+    [local [] [
+    ] [s42 ret [[u64 '2']]]]
+    [absolute [] [
+    ] [s43 ret [[u64 '0']]]]
+  ]]
+  [fn cl_is_path [ptr u64] [bool] cl_is_path_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[cmd u64]] [call get_word] [p [u64 '49']]]
+      [s1 [[subject bool]] [eq] [i [u64 '2']]]
+      [s2 [[file bool]] [le] [cmd [u64 '3']]]
+      [s3 [[first bool]] [and] [subject file]]
+      [s4 [[src u64]] [call get_word] [p [u64 '52']]]
+      [s5 [[scope u64]] [call get_word] [p [u64 '53']]]
+      [s6 [[out u64]] [call get_word] [p [u64 '54']]]
+      [s7 [[a bool]] [eq] [i src]]
+      [s8 [[b bool]] [eq] [i scope]]
+      [s9 [[c bool]] [eq] [i out]]
+      [s10 [[x bool]] [or] [a b]]
+      [s11 [[y bool]] [or] [c first]]
+      [s12 [[ok bool]] [or] [x y]]
+    ] [s13 ret [ok]]]
+  ]]
+  [fn cl_expand [ptr u64] [u64] cl_expand_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[q ptr] [a u64] [b u64]] [call command_range] [p i]]
+      [s1 [[dst ptr]] [call byte_ptr] [p [u64 '327680']]]
+      [s2 [[path bool]] [call cl_is_path] [p i]]
+    ] [s3 if path [path [p q a b dst]] [copy [q a b dst [u64 '0']]]]]
+    [path [[p ptr] [q ptr] [a u64] [b u64] [dst ptr]] [
+      [s4 [[prefix u64]] [call cl_prefix] [p q a b]]
+      [s5 [[ok bool]] [lt] [prefix [u64 '65536']]]
+    ] [s6 if ok [join [p q a b dst prefix]] [fail []]]]
+    [join [[p ptr] [q ptr] [a u64] [b u64] [dst ptr] [prefix u64]] [
+      [s7 [[cwd ptr]] [call byte_ptr] [p [u64 '131072']]]
+      [s8 [[n u64]] [call cl_copy] [dst [u64 '0'] cwd [u64 '0'] prefix]]
+    ] [s9 go [copy [q a b dst n]]]]
+    [copy [[q ptr] [a u64] [b u64] [dst ptr] [pos u64]] [
+      [s10 [[n u64]] [call cl_copy] [dst pos q a b]]
+    ] [s11 ret [n]]]
+    [fail [] [
+    ] [s12 ret [[u64 '65536']]]]
+  ]]
+  [fn cl_quote [ptr u64 ptr u64] [u64] cl_quote_contract [
+    [entry [[dst ptr] [start u64] [src ptr] [n u64]] [
+      [s0 [[a u64]] [call cl_repeat] [dst start [u64 '1'] [u16 '34']]]
+    ] [s1 go [next [dst a src n [u64 '0'] [u64 '0']]]]]
+    [next [[dst ptr] [pos u64] [src ptr] [n u64] [i u64] [count u64]] [
+      [s2 [[more bool]] [lt] [i n]]
+    ] [s3 if more [read [dst pos src n i count]] [end [dst pos count]]]]
+    [read [[dst ptr] [pos u64] [src ptr] [n u64] [i u64] [count u64]] [
+      [s4 [[c u16]] [call char_read] [src i]]
+      [s5 [[slash bool]] [eq] [c [u16 '92']]]
+      [s6 [[k u64]] [add] [count [u64 '1']]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if slash [next [dst pos src n j k]] [write [dst pos src n j count c]]]]
+    [write [[dst ptr] [pos u64] [src ptr] [n u64] [j u64] [count u64] [c u16]] [
+      [s9 [[quote bool]] [eq] [c [u16 '34']]]
+      [s10 [[twice u64]] [mul] [count [u64 '2']]]
+      [s11 [[odd u64]] [add] [twice [u64 '1']]]
+      [s12 [[size u64]] [select] [quote odd count]]
+      [s13 [[a u64]] [call cl_repeat] [dst pos size [u16 '92']]]
+      [s14 [[b u64]] [call cl_repeat] [dst a [u64 '1'] c]]
+    ] [s15 go [next [dst b src n j [u64 '0']]]]]
+    [end [[dst ptr] [pos u64] [count u64]] [
+      [s16 [[twice u64]] [mul] [count [u64 '2']]]
+      [s17 [[a u64]] [call cl_repeat] [dst pos twice [u16 '92']]]
+      [s18 [[b u64]] [call cl_repeat] [dst a [u64 '1'] [u16 '34']]]
+    ] [s19 ret [b]]]
+  ]]
+  [fn cl_exe [ptr ptr u64] [] cl_exe_contract [
+    [entry [[p ptr] [src ptr] [value u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [value]]
+      [s1 [[dst ptr]] [call byte_ptr] [p [u64 '196608']]]
+    ] [s2 go [next [p dst src a b [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [q ptr] [src ptr] [i u64] [b u64] [pos u64] [parent u64]] [
+      [s3 [[more bool]] [lt] [i b]]
+    ] [s4 if more [read [p q src i b pos parent]] [done [p q pos parent]]]]
+    [read [[p ptr] [q ptr] [src ptr] [i u64] [b u64] [pos u64] [parent u64]] [
+      [s5 [[code u32] [j u64]] [call key_scalar] [src b i]]
+      [s6 [[c u64]] [cast u64] [code]]
+      [s7 [[wide bool]] [lt] [[u64 '65535'] c]]
+    ] [s8 if wide [pair [p q src j b pos parent c]] [write [p q src j b pos parent c]]]]
+    [pair [[p ptr] [q ptr] [src ptr] [j u64] [b u64] [pos u64] [parent u64] [c u64]] [
+      [s9 [[bits u64]] [sub] [c [u64 '65536']]]
+      [s10 [[hi u64]] [lsr] [bits [u8 '10']]]
+      [s11 [[lo u64]] [and] [bits [u64 '1023']]]
+      [s12 [[lead u64]] [add] [hi [u64 '55296']]]
+      [s13 [[trail u64]] [add] [lo [u64 '56320']]]
+      [s14 [[unit u16]] [cast u16] [lead]]
+      [s15 [] [call char_write] [q pos unit]]
+      [s16 [[k u64]] [add] [pos [u64 '1']]]
+    ] [s17 go [write [p q src j b k parent trail]]]]
+    [write [[p ptr] [q ptr] [src ptr] [j u64] [b u64] [pos u64] [parent u64] [c u64]] [
+      [s18 [[v u16]] [cast u16] [c]]
+      [s19 [] [call char_write] [q pos v]]
+      [s20 [[slash bool]] [eq] [c [u64 '92']]]
+      [s21 [[k u64]] [add] [pos [u64 '1']]]
+      [s22 [[root bool]] [eq] [pos [u64 '2']]]
+      [s23 [[stop u64]] [select] [root k pos]]
+      [s24 [[n u64]] [select] [slash stop parent]]
+    ] [s25 go [next [p q src j b k n]]]]
+    [done [[p ptr] [q ptr] [pos u64] [parent u64]] [
+      [s26 [] [call char_write] [q pos [u16 '0']]]
+      [s27 [] [call set_word] [p [u64 '56'] pos]]
+      [s28 [[wd ptr]] [call byte_ptr] [p [u64 '262144']]]
+      [s29 [[end u64]] [call cl_copy] [wd [u64 '0'] q [u64 '0'] parent]]
+      [s30 [] [call char_write] [wd end [u16 '0']]]
+    ] [s31 ret []]]
+  ]]
+  [fn cl_line [ptr] [u64] cl_line_contract [
+    [entry [[p ptr]] [
+      [s0 [[addr u64]] [call cl_addr] [p [u64 '131072']]]
+      [s1 [[r u64]] [call cl_call] [p [u64 '4'] [u64 '32768'] addr [u64 '0'] [u64 '0']]]
+      [s2 [[n u64]] [call cl_low] [r]]
+      [s3 [[some bool]] [lt] [[u64 '0'] n]]
+      [s4 [[room bool]] [lt] [n [u64 '32767']]]
+      [s5 [[ok bool]] [and] [some room]]
+    ] [s6 if ok [cwd [p n]] [fail [[u64 '20']]]]]
+    [cwd [[p ptr] [n u64]] [
+      [s7 [[q ptr]] [call byte_ptr] [p [u64 '131072']]]
+      [s8 [[i u64]] [sub] [n [u64 '1']]]
+      [s9 [[c u16]] [call char_read] [q i]]
+      [s10 [[sep bool]] [call cl_sep] [c]]
+      [s11 [[step u64]] [select] [sep [u64 '0'] [u64 '1']]]
+      [s12 [[size u64]] [call cl_repeat] [q n step [u16 '92']]]
+      [s13 [] [call set_word] [p [u64 '57'] size]]
+      [s14 [[exe ptr]] [call byte_ptr] [p [u64 '196608']]]
+      [s15 [[len u64]] [call get_word] [p [u64 '56']]]
+      [s16 [[dst ptr]] [call byte_ptr] [p [u64 '393216']]]
+      [s17 [[start u64]] [call cl_quote] [dst [u64 '0'] exe len]]
+      [s18 [[argc u64]] [call get_word] [p [u64 '48']]]
+    ] [s19 go [next [p dst start argc [u64 '1']]]]]
+    [next [[p ptr] [dst ptr] [pos u64] [argc u64] [i u64]] [
+      [s20 [[more bool]] [lt] [i argc]]
+    ] [s21 if more [arg [p dst pos argc i]] [done [dst pos]]]]
+    [arg [[p ptr] [dst ptr] [pos u64] [argc u64] [i u64]] [
+      [s22 [[n u64]] [call cl_expand] [p i]]
+      [s23 [[bad bool]] [eq] [n [u64 '65536']]]
+    ] [s24 if bad [fail [[u64 '16']]] [append [p dst pos argc i n]]]]
+    [append [[p ptr] [dst ptr] [pos u64] [argc u64] [i u64] [n u64]] [
+      [s25 [[a u64]] [call cl_repeat] [dst pos [u64 '1'] [u16 '32']]]
+      [s26 [[src ptr]] [call byte_ptr] [p [u64 '327680']]]
+      [s27 [[end u64]] [call cl_quote] [dst a src n]]
+      [s28 [[room bool]] [le] [end [u64 '32766']]]
+      [s29 [[j u64]] [add] [i [u64 '1']]]
+    ] [s30 if room [next [p dst end argc j]] [fail [[u64 '20']]]]]
+    [done [[dst ptr] [pos u64]] [
+      [s31 [] [call char_write] [dst pos [u16 '0']]]
+    ] [s32 ret [[u64 '0']]]]
+    [fail [[code u64]] [
+    ] [s33 ret [code]]]
+  ]]
+])

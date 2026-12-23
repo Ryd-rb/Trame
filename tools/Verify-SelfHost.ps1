@@ -28,7 +28,7 @@ $utf8 = [Text.UTF8Encoding]::new($false,$true)
 $player = "$work/player.trame"
 $checker = 'bin/recovery-verify.exe'
 $interpreter = 'bin/recovery.exe'
-$inputNames = @('compiler.trc','bootstrap/rebuild/evidence/batch.trc',
+$inputNames = @('compiler.trc','client.trc','bootstrap/rebuild/evidence/batch.trc',
     'examples/split.trame','examples/put.trame','examples/palette.trame',
     'tools/Verify-SelfHost.ps1','bootstrap/verify/launch.cpp')
 Write-Host "Self-host session $Session mode $Mode at $batch"
@@ -128,17 +128,19 @@ function Get-InputManifest {
         }
     }
     foreach ($file in $files) { $entries[$file] = Get-Pin (Join-Path $repo $file) }
-    $raw = [IO.File]::ReadAllText((Join-Path $repo 'compiler.trc'),$utf8)
-    $modules = [regex]::Matches($raw,"\[([A-Za-z0-9._/-]+\.trame) '([0-9a-f]{64})'\]")
-    if ($modules.Count -lt 17 -or $modules.Count -gt 256) { throw 'Compiler part count' }
-    foreach ($row in $modules) {
-        $file = $row.Groups[1].Value
-        if ($file -notmatch '^[A-Za-z0-9_][a-zA-Z0-9._-]*(/[a-zA-Z0-9_][a-zA-Z0-9._-]*)*\.trame$') {
-            throw "Noncanonical source location $file"
+    foreach ($descriptor in 'compiler.trc','client.trc') {
+        $raw = [IO.File]::ReadAllText((Join-Path $repo $descriptor),$utf8)
+        $modules = [regex]::Matches($raw,"\[([A-Za-z0-9._/-]+\.trame) '([0-9a-f]{64})'\]")
+        if ($modules.Count -lt 17 -or $modules.Count -gt 256) { throw 'Compiler part count' }
+        foreach ($row in $modules) {
+            $file = $row.Groups[1].Value
+            if ($file -notmatch '^[A-Za-z0-9_][a-zA-Z0-9._-]*(/[a-zA-Z0-9_][a-zA-Z0-9._-]*)*\.trame$') {
+                throw "Noncanonical source location $file"
+            }
+            $hash = Get-Pin (Join-Path $repo $file)
+            if ($hash -cne $row.Groups[2].Value) { throw "Compiler source mismatch $file" }
+            $entries[$file] = $hash
         }
-        $hash = Get-Pin (Join-Path $repo $file)
-        if ($hash -cne $row.Groups[2].Value) { throw "Compiler source mismatch $file" }
-        $entries[$file] = $hash
     }
     $entries
 }
@@ -166,7 +168,7 @@ function Build-Tools {
     $toolset = @{compiler=(Get-Pin $cl); linker=(Get-Pin $link); setup=(Get-Pin $VCVars);
         version=$env:VCToolsVersion; kit=$env:WindowsSDKVersion; include=$env:INCLUDE; lib=$env:LIB}
     Write-Record "$batch/build.json" ($toolset | ConvertTo-Json)
-    $recipe = [ordered]@{ launch='verify/launch.cpp';'recovery-verify'='recovery/main.cpp';
+    $recipe = [ordered]@{ launch='verify/launch.cpp'; protocol='verify/protocol.cpp';'recovery-verify'='recovery/main.cpp';
         recovery='recovery/main.cpp';'recovery-tests'='recovery/tests.cpp' }
     $installed = [ordered]@{}
     foreach ($name in $recipe.Keys) {
@@ -200,6 +202,10 @@ function Start-Stage([string] $Label,[string] $Exe,[string[]] $Arguments = @(),
     if (!$pins.ContainsKey($Exe)) { throw "No prior executable identity for $Exe" }
     if ((Get-Pin "$tools/launch.exe") -cne $installed['launch.exe']) { throw 'Launcher identity changed' }
     $call = @($scope,$Label,"$Timeout",$Policy,$pins[$Exe],$Exe) + $Arguments
+    if ($Policy -eq 'service') {
+        if ($Observe.Count -or $Exe -cne 'products/fixed-client/program.exe') { throw 'Unexpected service caller' }
+        $call += @('::',$installed['protocol.exe'],'bin/protocol.exe')
+    }
     if ($Observe.Count) { $call += @('::',$pins[$checker],$checker) + $Observe }
     Write-Host "$([DateTime]::UtcNow.ToString('o')) $Label"
     Invoke-Logged "$tools/launch.exe" $call $scope "$scope/logs/$Label-launch" $Expected
@@ -354,12 +360,13 @@ function Test-Program([string] $Id,[string] $Target,[string] $Source,
     $inputs = @("bindings/$Id/sources.bin","bindings/$Id/lengths.bin","bindings/$Id/input.trc")
     $runtime = @()
     if ($Target -cin 'surface/1','device/1') { $runtime = @($player) }
+    if ($Target -ceq 'client/1') { $runtime = @($Descriptor) }
     $call = @('build',$Source,'--target',$Target,'--out',$dir) + $Options
     Start-Stage "$Id-build" $Compiler $call
     if ($Options.Count -and $Options[0] -eq '--job' -and
           (Get-Pin "$scope/$dir/job.trc") -cne (Get-Pin "$scope/$($Options[1])")) { throw "Changed $Id job" }
     $exec = "$dir/program.exe"
-    $native = $Target -cin 'windows-x64','surface/1','device/1'
+    $native = $Target -cin 'windows-x64','surface/1','device/1','client/1'
     if ($native) { $identity = Get-Pin "$scope/$exec" }
     Start-Stage "$Id-independent" $checker (@('check-bound') + $inputs + @($dir) + $runtime)
     $hash = Get-Pin "$scope/$dir/manifest.trc"
@@ -634,12 +641,96 @@ function Test-Applications {
     }
     Write-Record "$scope/programs.json" ($pins | ConvertTo-Json)
 }
+function Test-ClientResult([string] $Label,[string] $Id,[string[]] $Tokens,
+                           [int] $Status,[string] $Pattern,[switch] $Fixture) {
+    $policy = if ($Fixture) { 'service' } else { 'audit' }
+    $name = "client-$Label"
+    Start-Stage $name "products/$Id/program.exe" $Tokens @($Status) -Policy $policy -Timeout 120000
+    $text = [IO.File]::ReadAllText("$scope/logs/$name.out",$utf8)
+    if ($text -cnotmatch '\A!1 \(diagnostics \[[^\r\n]*\] exit ([0-6]) format trame.result/1 run [^ \r\n]+ value .+\)\n\z' -or
+        [int]$Matches[1] -ne $Status -or $text -cnotmatch $Pattern) {
+        throw "Unexpected protected-command result $name"
+    }
+}
+function Test-Clients {
+    $descriptor = [IO.File]::ReadAllText("$scope/client.trc",$utf8)
+    $parts = @([regex]::Matches($descriptor,"\[([A-Za-z0-9._/-]+\.trame) '([0-9a-f]{64})'\]") |
+        ForEach-Object { $_.Groups[1].Value })
+    Invoke-Group 'client-default' {
+        Test-Program 'client' 'client/1' 'client.trc' -Parts $parts -Descriptor 'client.trc'
+        Start-Stage 'client-no-authority' $checker @('check','products/client') @(2)
+    }
+    $invalid = @(
+        @('missing-target','build','o','--profile','UM-S','--out','dir'),
+        @('duplicate-option','build','o','--target','web','--out','d','--out','d'),
+        @('mixed','build','o','--target','web-um16','--profile','UM-S','--out','d'),
+        @('noncanonical','run','dir','01'), @('out-of-range','run','dir','65536'),
+        @('missing-scope','analyze','task1','--out','d'),
+        @('identifier','explain','../x'), @('empty','replay',''), @('drive','replay','C:ambiguous'),
+        @('redirect','build','source','--target','windows-x64','--out','x'),
+        @('switch','replay','--service'), @('fallback','build','o','--profile','UM16','--out','d','--disable-check','true'))
+    foreach ($row in $invalid) {
+        Invoke-Group $row[0] {
+            Test-ClientResult $row[0] 'client' $row[1..($row.Count-1)] 4 'code command\.invalid '
+        }
+    }
+    Invoke-Group 'missing-service' {
+        Test-ClientResult 'missing-service' 'client' @('build','o','--profile','UM16','--out','d') 5 'protected Trame host is not installed'
+        Test-ClientResult 'missing-profile' 'client' @('build','o','--profile','other','--out','d') 5 'requested profile is unsupported'
+    }
+    Invoke-Group 'client-substitute-source' {
+        $last = $parts[-1]
+        $alt = 'alternate.trame'
+        $other = [IO.File]::ReadAllText("$scope/$last",$utf8) + " "
+        Write-Record "$scope/$alt" $other
+        $old = Get-Pin "$scope/$last"
+        $changed = $descriptor.Replace($last,$alt).Replace($old,(Get-Pin "$scope/$alt"))
+        Write-Record "$scope/alternate.trc" $changed
+        Deny-Program 'client-other' 'client/1' 'alternate.trc'
+        Deny-Program 'client-plain' 'client/1' $last
+        Deny-Program 'wrong-descriptor' 'client/1' 'compiler.trc'
+    }
+    $hostPath = [IO.Path]::GetFullPath("$scope/bin/protocol.exe")
+    $literal = $hostPath.Replace('\','\\').Replace("'","\'")
+    $approved = $installed['protocol.exe']
+    $fixed = "service ['$literal' '$approved']"
+    New-Mutation 'client.trc' 'fixed-client.trc' 'service ~' $fixed
+    New-Mutation 'fixed-client.trc' 'wrong-client.trc' $approved ('0' * 64)
+    Invoke-Group 'client-bad-identity' {
+        Test-Program 'stale-client' 'client/1' 'wrong-client.trc' -Parts $parts -Descriptor 'wrong-client.trc'
+        Test-ClientResult 'stale' 'stale-client' @('explain','task1') 4 'code host\.identity '
+    }
+    Invoke-Group 'client-binding' {
+        Test-Program 'fixed-client' 'client/1' 'fixed-client.trc' -Parts $parts -Descriptor 'fixed-client.trc'
+        Start-Stage 'client-other-binding' $checker @('check','products/fixed-client','client.trc') @(2)
+        New-Mutation 'fixed-client.trc' 'relative-client.trc' $literal 'protocol.exe'
+        Deny-Program 'client-relative' 'client/1' 'relative-client.trc'
+    }
+    Invoke-Group 'bound-client-commands' {
+        Test-ClientResult 'build' 'fixed-client' @('build','my objective','--source','src\..\space x.trame',
+            '--target','web','--out','new result\') 0 'value \(bytes 7 name manifest sha256 a{64}\)' -Fixture
+        Test-ClientResult 'run' 'fixed-client' @('run','the package','65535') 0 'value \(result \[7 10 65535\] ticks 64\)' -Fixture
+        Test-ClientResult 'replay' 'fixed-client' @('replay','the package') 0 'name verdict ' -Fixture
+        Test-ClientResult 'analyze' 'fixed-client' @('analyze','task1','--scope','my scope','--out','my report') 0 'run task1 value \(bytes 7 name report ' -Fixture
+        Test-ClientResult 'explain' 'fixed-client' @('explain','task1') 0 'run task1 value \(bytes 7 name report ' -Fixture
+    }
+    foreach ($op in 'nonce','wrong','role','duplicate','extra','tail','mismatch','limit','oversized','pressure','refused') {
+        Invoke-Group "reply-$op" {
+            $status = 4
+            $pattern = if ($op -in 'nonce','wrong','mismatch') { 'code command\.invalid ' } else { 'code host\.reply ' }
+            if ($op -in 'limit','oversized') { $status = 5; $pattern = 'code host\.incomplete ' }
+            if ($op -in 'pressure','refused') { $status = 5; $pattern = 'code goal\.open detail ''retained λ\\nresult'' input 7 witness ~' }
+            Test-ClientResult "reply-$op" 'fixed-client' @('explain',$op) $status $pattern -Fixture
+        }
+    }
+}
 function Test-Programs {
     foreach ($dir in 'bindings','products','inputs','replays') { New-PrivateDirectory "$scope/$dir" }
     Test-Native
     Test-Systems
     Test-Browser
     Test-Refusals
+    Invoke-Group 'client-campaign' { Test-Clients }
     Test-Applications
     Test-OriginalInputs
 }

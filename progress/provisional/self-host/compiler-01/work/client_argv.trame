@@ -1,0 +1,189 @@
+!s1 (name ClientArguments entry cl_argv decls [
+  [import char_read procedure char_read_contract]
+  [import command_space procedure command_space_contract]
+  [import cl_repeat procedure cl_repeat_contract]
+  [import char_write procedure char_write_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import span procedure span_contract]
+  [import set_word procedure set_word_contract]
+  [import command_range procedure command_range_contract]
+  [import cl_id_char procedure cl_id_char_contract]
+  [fn cl_first [ptr] [u64] cl_first_contract [
+    [entry [[cmd ptr]] [
+    ] [s0 go [read [cmd [u64 '0'] [bool -]]]]]
+    [read [[cmd ptr] [i u64] [quoted bool]] [
+      [s1 [[c u16]] [call char_read] [cmd i]]
+      [s2 [[space bool]] [call command_space] [c]]
+      [s3 [[plain bool]] [inv] [quoted]]
+      [s4 [[split bool]] [and] [space plain]]
+      [s5 [[zero bool]] [eq] [c [u16 '0']]]
+      [s6 [[stop bool]] [or] [split zero]]
+      [s7 [[quote bool]] [eq] [c [u16 '34']]]
+      [s8 [[mode bool]] [xor] [quote quoted]]
+      [s9 [[j u64]] [add] [i [u64 '1']]]
+    ] [s10 if stop [done [i]] [read [cmd j mode]]]]
+    [done [[i u64]] [
+    ] [s11 ret [i]]]
+  ]]
+  [fn cl_token [ptr u64] [u64 u64] cl_token_contract [
+    [entry [[cmd ptr] [i u64]] [
+    ] [s0 go [next [cmd i i [bool -] [u64 '0']]]]]
+    [next [[cmd ptr] [i u64] [pos u64] [quoted bool] [slashes u64]] [
+      [s1 [[c u16]] [call char_read] [cmd i]]
+      [s2 [[slash bool]] [eq] [c [u16 '92']]]
+      [s3 [[j u64]] [add] [i [u64 '1']]]
+      [s4 [[k u64]] [add] [slashes [u64 '1']]]
+    ] [s5 if slash [next [cmd j pos quoted k]] [other [cmd i pos quoted slashes c]]]]
+    [other [[cmd ptr] [i u64] [pos u64] [quoted bool] [slashes u64] [c u16]] [
+      [s6 [[quote bool]] [eq] [c [u16 '34']]]
+      [s7 [[half u64]] [lsr] [slashes [u8 '1']]]
+      [s8 [[count u64]] [select] [quote half slashes]]
+      [s9 [[at u64]] [call cl_repeat] [cmd pos count [u16 '92']]]
+      [s10 [[j u64]] [add] [i [u64 '1']]]
+    ] [s11 if quote [quote [cmd at quoted slashes j]] [normal [cmd i at quoted c]]]]
+    [quote [[cmd ptr] [at u64] [quoted bool] [slashes u64] [j u64]] [
+      [s12 [[bit u64]] [and] [slashes [u64 '1']]]
+      [s13 [[odd bool]] [eq] [bit [u64 '1']]]
+    ] [s14 if odd [put [cmd j at quoted [u16 '34']]] [doubled [cmd j at quoted]]]]
+    [doubled [[cmd ptr] [j u64] [at u64] [quoted bool]] [
+      [s15 [[next u16]] [call char_read] [cmd j]]
+      [s16 [[again bool]] [eq] [next [u16 '34']]]
+      [s17 [[pair bool]] [and] [quoted again]]
+      [s18 [[k u64]] [add] [j [u64 '1']]]
+      [s19 [[switch bool]] [inv] [quoted]]
+    ] [s20 if pair [put [cmd k at quoted [u16 '34']]] [next [cmd j at switch [u64 '0']]]]]
+    [normal [[cmd ptr] [i u64] [at u64] [quoted bool] [c u16]] [
+      [s21 [[space bool]] [call command_space] [c]]
+      [s22 [[plain bool]] [inv] [quoted]]
+      [s23 [[split bool]] [and] [space plain]]
+      [s24 [[zero bool]] [eq] [c [u16 '0']]]
+      [s25 [[stop bool]] [or] [split zero]]
+      [s26 [[j u64]] [add] [i [u64 '1']]]
+    ] [s27 if stop [done [at i]] [put [cmd j at quoted c]]]]
+    [put [[cmd ptr] [j u64] [at u64] [quoted bool] [c u16]] [
+      [s28 [] [call char_write] [cmd at c]]
+      [s29 [[k u64]] [add] [at [u64 '1']]]
+    ] [s30 go [next [cmd j k quoted [u64 '0']]]]]
+    [done [[end u64] [next u64]] [
+    ] [s31 ret [end next]]]
+  ]]
+  [fn cl_argv [ptr] [u64] cl_argv_contract [
+    [entry [[p ptr]] [
+      [s0 [[cmd ptr]] [call byte_ptr] [p [u64 '65536']]]
+      [s1 [[start u64]] [call cl_first] [cmd]]
+    ] [s2 go [skip [p cmd start [u64 '1']]]]]
+    [skip [[p ptr] [cmd ptr] [i u64] [argc u64]] [
+      [s3 [[c u16]] [call char_read] [cmd i]]
+      [s4 [[space bool]] [call command_space] [c]]
+      [s5 [[j u64]] [add] [i [u64 '1']]]
+    ] [s6 if space [skip [p cmd j argc]] [item [p cmd i argc c]]]]
+    [item [[p ptr] [cmd ptr] [i u64] [argc u64] [c u16]] [
+      [s7 [[stop bool]] [eq] [c [u16 '0']]]
+    ] [s8 if stop [done [p argc]] [room [p cmd i argc]]]]
+    [room [[p ptr] [cmd ptr] [i u64] [argc u64]] [
+      [s9 [[ok bool]] [lt] [argc [u64 '11']]]
+    ] [s10 if ok [arg [p cmd i argc]] [bad []]]]
+    [arg [[p ptr] [cmd ptr] [i u64] [argc u64]] [
+      [s11 [[end u64] [next u64]] [call cl_token] [cmd i]]
+      [s12 [[s u64]] [call span] [i end]]
+      [s13 [[k u64]] [add] [argc [u64 '32']]]
+      [s14 [] [call set_word] [p k s]]
+      [s15 [[count u64]] [add] [argc [u64 '1']]]
+    ] [s16 go [skip [p cmd next count]]]]
+    [done [[p ptr] [argc u64]] [
+      [s17 [] [call set_word] [p [u64 '48'] argc]]
+    ] [s18 ret [argc]]]
+    [bad [] [
+    ] [s19 ret [[u64 '0']]]]
+  ]]
+  [fn cl_unicode [ptr u64] [bool] cl_unicode_contract [
+    [entry [[p ptr] [index u64]] [
+      [s0 [[q ptr] [a u64] [b u64]] [call command_range] [p index]]
+    ] [s1 go [next [q a b [bool -]]]]]
+    [next [[q ptr] [i u64] [b u64] [pair bool]] [
+      [s2 [[more bool]] [lt] [i b]]
+    ] [s3 if more [unit [q i b pair]] [done [pair]]]]
+    [unit [[q ptr] [i u64] [b u64] [pair bool]] [
+      [s4 [[c u16]] [call char_read] [q i]]
+      [s5 [[top u16]] [and] [c [u16 '64512']]]
+      [s6 [[high bool]] [eq] [top [u16 '55296']]]
+      [s7 [[low bool]] [eq] [top [u16 '56320']]]
+      [s8 [[ok bool]] [eq] [pair low]]
+      [s9 [[j u64]] [add] [i [u64 '1']]]
+    ] [s10 if ok [next [q j b high]] [bad []]]]
+    [done [[pair bool]] [
+      [s11 [[ok bool]] [inv] [pair]]
+    ] [s12 ret [ok]]]
+    [bad [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn cl_id_arg [ptr u64] [bool] cl_id_arg_contract [
+    [entry [[p ptr] [index u64]] [
+      [s0 [[q ptr] [a u64] [b u64]] [call command_range] [p index]]
+      [s1 [[n u64]] [sub] [b a]]
+      [s2 [[some bool]] [lt] [[u64 '0'] n]]
+      [s3 [[room bool]] [le] [n [u64 '96']]]
+      [s4 [[ok bool]] [and] [some room]]
+    ] [s5 if ok [next [q a b [u64 '0']]] [bad []]]]
+    [next [[q ptr] [i u64] [b u64] [k u64]] [
+      [s6 [[more bool]] [lt] [i b]]
+    ] [s7 if more [check [q i b k]] [done []]]]
+    [check [[q ptr] [i u64] [b u64] [k u64]] [
+      [s8 [[c u16]] [call char_read] [q i]]
+      [s9 [[v u64]] [cast u64] [c]]
+      [s10 [[ok bool]] [call cl_id_char] [v k]]
+      [s11 [[j u64]] [add] [i [u64 '1']]]
+      [s12 [[m u64]] [add] [k [u64 '1']]]
+    ] [s13 if ok [next [q j b m]] [bad []]]]
+    [done [] [
+    ] [s14 ret [[bool +]]]]
+    [bad [] [
+    ] [s15 ret [[bool -]]]]
+  ]]
+  [fn cl_path_arg [ptr u64] [bool] cl_path_arg_contract [
+    [entry [[p ptr] [index u64]] [
+      [s0 [[q ptr] [a u64] [b u64]] [call command_range] [p index]]
+      [s1 [[c u16]] [call char_read] [q a]]
+      [s2 [[some bool]] [lt] [a b]]
+      [s3 [[option bool]] [eq] [c [u16 '45']]]
+      [s4 [[path bool]] [inv] [option]]
+      [s5 [[ok bool]] [and] [some path]]
+    ] [s6 ret [ok]]]
+  ]]
+  [fn cl_input [ptr] [u64] cl_input_contract [
+    [entry [[p ptr]] [
+      [s0 [[unicode bool]] [call cl_unicode] [p [u64 '3']]]
+    ] [s1 if unicode [token [p]] [fail [[u64 '2']]]]]
+    [token [[p ptr]] [
+      [s2 [[q ptr] [a u64] [b u64]] [call command_range] [p [u64 '3']]]
+      [s3 [[n u64]] [sub] [b a]]
+      [s4 [[start u16]] [call char_read] [q a]]
+      [s5 [[leading bool]] [eq] [start [u16 '48']]]
+      [s6 [[long bool]] [lt] [[u64 '1'] n]]
+      [s7 [[bad bool]] [and] [leading long]]
+      [s8 [[canonical bool]] [inv] [bad]]
+      [s9 [[min bool]] [lt] [[u64 '0'] n]]
+      [s10 [[max bool]] [le] [n [u64 '5']]]
+      [s11 [[size bool]] [and] [min max]]
+      [s12 [[ok bool]] [and] [canonical size]]
+    ] [s13 if ok [next [q a b [u64 '0']]] [fail [[u64 '14']]]]]
+    [next [[q ptr] [i u64] [b u64] [value u64]] [
+      [s14 [[more bool]] [lt] [i b]]
+    ] [s15 if more [digit [q i b value]] [done [value]]]]
+    [digit [[q ptr] [i u64] [b u64] [value u64]] [
+      [s16 [[c u16]] [call char_read] [q i]]
+      [s17 [[digit u16]] [subw] [c [u16 '48']]]
+      [s18 [[small bool]] [lt] [digit [u16 '10']]]
+      [s19 [[x u64]] [cast u64] [digit]]
+      [s20 [[hi u64]] [mul] [value [u64 '10']]]
+      [s21 [[v u64]] [add] [hi x]]
+      [s22 [[j u64]] [add] [i [u64 '1']]]
+    ] [s23 if small [next [q j b v]] [fail [[u64 '14']]]]]
+    [done [[value u64]] [
+      [s24 [[valid bool]] [le] [value [u64 '65535']]]
+      [s25 [[s u64]] [select] [valid [u64 '0'] [u64 '15']]]
+    ] [s26 ret [s]]]
+    [fail [[s u64]] [
+    ] [s27 ret [s]]]
+  ]]
+])

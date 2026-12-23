@@ -1,0 +1,96 @@
+!s1 (name ClientReply entry cl_reply decls [
+  [import text_match procedure text_match_contract]
+  [import wire_expect procedure wire_expect_contract]
+  [import wire_scan procedure wire_scan_contract]
+  [import wire_end procedure wire_end_contract]
+  [import set_word procedure set_word_contract]
+  [import bw_value procedure bw_value_contract]
+  [import r2_size procedure r2_size_contract]
+  [import r2_find procedure r2_find_contract]
+  [import cl_text_span procedure cl_text_span_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import rec_text procedure rec_text_contract]
+  [import span procedure span_contract]
+  [import span_equal procedure span_equal_contract]
+  [import get_word procedure get_word_contract]
+  [import cl_outcome procedure cl_outcome_contract]
+  [import cl_render procedure cl_render_contract]
+  [fn cl_reply_tree [ptr u64 ptr] [bool] cl_reply_tree_contract [
+    [entry [[src ptr] [n u64] [w ptr]] [
+      [s0 [[prefix bool] [at u64]] [call text_match] [src n [u64 '0'] [u128 '2109729']]]
+      [s1 [[record bool] [start u64]] [call wire_expect] [src n at [u64 '3']]]
+      [s2 [[ok bool]] [and] [prefix record]]
+    ] [s3 if ok [scan [src n w start]] [bad []]]]
+    [scan [[src ptr] [n u64] [w ptr] [start u64]] [
+      [s4 [[a bool] [j u64] [total u64]] [call wire_scan] [src n [u64 '4194304'] start [bool +] [u64 '1'] [u64 '1']]]
+      [s5 [[b bool]] [call wire_end] [src n j]]
+      [s6 [[ok bool]] [and] [a b]]
+    ] [s7 if ok [decode [src n w]] [bad []]]]
+    [decode [[src ptr] [n u64] [w ptr]] [
+      [s8 [] [call set_word] [w [u64 '8'] [u64 '32']]]
+      [s9 [[a bool] [j u64]] [call bw_value] [src n w [u64 '3']]]
+      [s10 [[b bool]] [call wire_end] [src n j]]
+      [s11 [[ok bool]] [and] [a b]]
+    ] [s12 ret [ok]]]
+    [bad [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn cl_header [ptr ptr ptr] [u64 u64] cl_header_contract [
+    [entry [[p ptr] [src ptr] [w ptr]] [
+      [s0 [[n u64]] [call r2_size] [w [u64 '32'] [u64 '3']]]
+      [s1 [[format u64]] [call r2_find] [src w [u64 '32'] [u128 '127961796865894']]]
+      [s2 [[nonce u64]] [call r2_find] [src w [u64 '32'] [u128 '435459878766']]]
+      [s3 [[outcome u64]] [call r2_find] [src w [u64 '32'] [u128 '28549297825150319']]]
+      [s4 [[tag u64]] [call cl_text_span] [w format]]
+      [s5 [[id u64]] [call cl_text_span] [w nonce]]
+      [s6 [[a bool]] [eq] [n [u64 '3']]]
+      [s7 [[b bool]] [lt] [[u64 '0'] tag]]
+      [s8 [[c bool]] [lt] [[u64 '0'] id]]
+      [s9 [[d bool]] [lt] [[u64 '0'] outcome]]
+      [s10 [[x bool]] [and] [a b]]
+      [s11 [[y bool]] [and] [c d]]
+      [s12 [[ok bool]] [and] [x y]]
+    ] [s13 if ok [match [p src outcome tag id]] [fail [[u64 '21']]]]]
+    [match [[p ptr] [src ptr] [outcome u64] [tag u64] [id u64]] [
+      [s14 [[tmp ptr]] [call byte_ptr] [p [u64 '3072']]]
+      [s15 [[i u64]] [call rec_text] [tmp [u64 '0'] [u128 '144166462791704565694377376314512470644']]]
+      [s16 [[n u64]] [call rec_text] [tmp i [u128 '3223412']]]
+      [s17 [[value u64]] [call span] [[u64 '0'] n]]
+      [s18 [[role bool]] [call span_equal] [src tag tmp value]]
+      [s19 [[len u64]] [call get_word] [p [u64 '59']]]
+      [s20 [[nonce ptr]] [call byte_ptr] [p [u64 '2048']]]
+      [s21 [[ticket u64]] [call span] [[u64 '0'] len]]
+      [s22 [[same bool]] [call span_equal] [src id nonce ticket]]
+      [s23 [[ok bool]] [and] [role same]]
+      [s24 [[s u64]] [select] [ok [u64 '0'] [u64 '22']]]
+    ] [s25 ret [s outcome]]]
+    [fail [[s u64]] [
+    ] [s26 ret [s [u64 '0']]]]
+  ]]
+  [fn cl_reply [ptr] [u64 u64] cl_reply_contract [
+    [entry [[p ptr]] [
+      [s0 [[src ptr]] [call byte_ptr] [p [u64 '589824']]]
+      [s1 [[w ptr]] [call byte_ptr] [p [u64 '9109504']]]
+      [s2 [[n u64]] [call get_word] [p [u64 '73']]]
+      [s3 [[ok bool]] [call cl_reply_tree] [src n w]]
+    ] [s4 if ok [header [p src w]] [fail [[u64 '21']]]]]
+    [header [[p ptr] [src ptr] [w ptr]] [
+      [s5 [[s u64] [node u64]] [call cl_header] [p src w]]
+      [s6 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s7 if ok [validate [p src w node]] [fail [s]]]]
+    [validate [[p ptr] [src ptr] [w ptr] [node u64]] [
+      [s8 [[s u64]] [call cl_outcome] [p src w node]]
+      [s9 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s10 if ok [render [p src w node]] [fail [s]]]]
+    [render [[p ptr] [src ptr] [w ptr] [node u64]] [
+      [s11 [[q ptr]] [call byte_ptr] [p [u64 '4849664']]]
+      [s12 [[start u64]] [call rec_text] [q [u64 '0'] [u128 '2109729']]]
+      [s13 [[n u64]] [call cl_render] [q start src w node]]
+      [s14 [[room bool]] [le] [n [u64 '4194304']]]
+    ] [s15 if room [done [n]] [fail [[u64 '21']]]]]
+    [done [[n u64]] [
+    ] [s16 ret [[u64 '0'] n]]]
+    [fail [[s u64]] [
+    ] [s17 ret [s [u64 '0']]]]
+  ]]
+])
