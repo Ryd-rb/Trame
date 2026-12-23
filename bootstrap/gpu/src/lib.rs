@@ -195,7 +195,7 @@ pub fn compile(source: &[u8]) -> Result<Module> {
         let (n, resource) = match list(row)? {
             [kind, n, count] if kind.as_str() == Some("words") => {
                 let size = number(count)?;
-                if !(1..=16_777_216).contains(&size) {
+                if !(1..=33_554_432).contains(&size) {
                     return Err("word buffer extent".into());
                 }
                 (name(n)?, Resource::Words(size))

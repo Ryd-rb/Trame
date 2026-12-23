@@ -223,7 +223,7 @@ impl Context {
         for (slot, row) in list(&app["memory"])?.iter().enumerate() {
             let (n, len, writable) = match list(row)? {
                 [kind, n, size] if name(kind)? == "words" => {
-                    (name(n)?, number(size, 1, 16_777_216)?, true)
+                    (name(n)?, number(size, 1, 33_554_432)?, true)
                 }
                 [kind, n] if name(kind)? == "events" && events.is_none() => {
                     events = Some(slot);

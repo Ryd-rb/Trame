@@ -270,7 +270,7 @@ impl Facts {
                     let &(integer, len) = self.arrays.get(&array).ok_or("expected array")?;
                     if !self.ints.contains(&integer)
                         || self.numbers.get(&len) != Some(count)
-                        || !(1..=16_777_216).contains(count)
+                        || !(1..=33_554_432).contains(count)
                         || !self
                             .decorations
                             .contains([array, D::ArrayStride as u32, 4].as_slice())

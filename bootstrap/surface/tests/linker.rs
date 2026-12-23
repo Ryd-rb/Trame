@@ -79,6 +79,21 @@ fn links_independent_program_and_validates_cpu() {
     assert_eq!(expanded.module.entry, "tick");
 }
 #[test]
+fn one_array_can_use_the_budget_remaining_after_device_loans() {
+    let sized = |n: usize| {
+        let row = format!("words time {n}");
+        link(
+            &APP.replace("words time 4", &row),
+            CPU,
+            &GPU.replace("words time 4", &row),
+        )
+    };
+    assert!(sized(16_777_217).is_ok());
+    assert!(sized(33_554_432 - 6160).is_ok());
+    assert!(matches!(sized(33_554_433 - 6160), Err(e) if e.contains("memory limit")));
+}
+
+#[test]
 fn rejects_bad_loans_headers_calls_and_device_order() {
     for (from, to) in [
         ("!a1 ", "!k1 "),

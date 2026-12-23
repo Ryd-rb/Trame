@@ -74,7 +74,7 @@ fn layout(app: &Value) -> Result<(Vec<usize>, usize)> {
                 .ok_or("word extent")?,
             _ => return Err("unsupported or repeated memory declaration".into()),
         };
-        if slot >= 32 || !(1..=16_777_216).contains(&n) || total + n > 33_554_432 {
+        if slot >= 32 || !(1..=33_554_432).contains(&n) || total + n > 33_554_432 {
             return Err("surface memory limit".into());
         }
         total += n;
@@ -180,11 +180,16 @@ mod tests {
             layout(&app)
         };
         assert_eq!(parse("words x 5; events e").unwrap(), (vec![5, 6160], 1));
+        assert_eq!(
+            parse("events e; words x 33548272").unwrap(),
+            (vec![6160, 33_548_272], 0)
+        );
         for rows in [
             "words x 5",
             "events e; events f",
             "events e; words x 0",
-            "events e; words x 16777217",
+            "events e; words x 33548273",
+            "words x 33554433; events e",
             "events e; words x 16777216; words y 16777216",
             "events e; metrics t",
         ] {

@@ -46,6 +46,38 @@ fn multi_entry_module_passes_independent_instruction_validation() {
 }
 
 #[test]
+fn word_extent_is_bounded_in_source_and_in_binary_layout() {
+    use trame_gpu::{Resource, audit::check_module};
+
+    let program = |n: u32| SOURCE.replace("words a 512", &format!("words a {n}"));
+    for n in [16_777_217, 33_554_432] {
+        let source = program(n);
+        let module = compile(source.as_bytes()).unwrap();
+        assert_eq!(module.bindings[0].resource, Resource::Words(n));
+        check_module(&module.words, &module.bindings, &module.entries).unwrap();
+        translation(source.as_bytes(), &module.words).unwrap();
+    }
+    assert!(compile(program(33_554_433).as_bytes()).is_err());
+
+    // Forge matching resource metadata and array length. The independent
+    // layout audit must reject the oversized array even when the two agree.
+    let mut m = compile(program(33_554_432).as_bytes()).unwrap();
+    m.bindings[0].resource = Resource::Words(33_554_433);
+    let mut i = 5;
+    let mut changed = false;
+    while i < m.words.len() {
+        if m.words[i] & 0xffff == spirv::Op::Constant as u32 && m.words[i + 3] == 33_554_432 {
+            m.words[i + 3] = 33_554_433;
+            changed = true;
+        }
+        i += (m.words[i] >> 16) as usize;
+    }
+    assert!(changed);
+    let error = check_module(&m.words, &m.bindings, &m.entries).unwrap_err();
+    assert!(error.contains("word block extent"), "{error}");
+}
+
+#[test]
 fn valid_but_different_operations_do_not_establish_translation() {
     use spirv::Op;
     use trame_gpu::audit::check_module;
