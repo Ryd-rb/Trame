@@ -183,15 +183,41 @@ pub fn expand(bytes: &[u8]) -> Result<Expansion> {
         };
         constants.insert(name(n)?.to_owned(), value);
     }
-    let mut symbols = Symbols::new();
-    let mut contracts = Contracts::new();
-    let mut source = format!("!s1 (name {module} entry {entry} decls [");
     let decls = list(&fields["decls"])?;
     // Surface modules share this table after linking. A larger table does
     // not expand the per-path call stack or the byte and instruction budgets.
     if decls.len() > 1024 {
         return Err("kernel declaration limit".into());
     }
+    // Keep every previously accepted expansion byte-for-byte. Only the byte
+    // ceiling permits a second spelling, never a parse or validation error.
+    let header = format!("!s1 (name {module} entry {entry} decls [");
+    let emit = |short| declarations(&header, decls, &constants, short);
+    let (source, contracts) = match emit(false)? {
+        Some(code) => code,
+        None => emit(true)?.ok_or("expanded module size")?,
+    };
+    let module = Module::decode(source.as_bytes()).map_err(|e| e.to_string())?;
+    module.validate(&contracts).map_err(|e| e.to_string())?;
+    trame_finite::source::Source::kernel(bytes)?
+        .check_expansion(source.as_bytes())
+        .map_err(|e| format!("kernel correspondence: {e}"))?;
+    Ok(Expansion {
+        source,
+        module,
+        contracts,
+    })
+}
+
+fn declarations(
+    header: &str,
+    decls: &[Value],
+    constants: &Locals,
+    short: bool,
+) -> Result<Option<(String, Contracts)>> {
+    let mut symbols = Symbols::new();
+    let mut contracts = Contracts::new();
+    let mut source = header.to_string();
     let mut depths = BTreeMap::new();
     for decl in decls {
         let [tag, func, params, result, body] = list(decl)? else {
@@ -222,14 +248,15 @@ pub fn expand(bytes: &[u8]) -> Result<Expansion> {
             }
             sig.params.push((n, ty));
         }
-        let (code, depth) = lower::function(f, &sig, list(body)?, &symbols, &constants, &depths)
-            .map_err(|e| format!("{f}: {e}"))?;
+        let (code, depth) =
+            lower::function(f, &sig, list(body)?, &symbols, constants, &depths, short)
+                .map_err(|e| format!("{f}: {e}"))?;
         if depth > 64 {
             return Err(format!("{f}: call depth exceeds native scope"));
         }
         depths.insert(f, depth);
         if source.len() + code.len() + 2 > LIMIT {
-            return Err("expanded module size".into());
+            return Ok(None);
         }
         source.push_str(&code);
         contracts.insert(
@@ -243,14 +270,5 @@ pub fn expand(bytes: &[u8]) -> Result<Expansion> {
         symbols.insert(f, sig);
     }
     source.push_str("])");
-    let module = Module::decode(source.as_bytes()).map_err(|e| e.to_string())?;
-    module.validate(&contracts).map_err(|e| e.to_string())?;
-    trame_finite::source::Source::kernel(bytes)?
-        .check_expansion(source.as_bytes())
-        .map_err(|e| format!("kernel correspondence: {e}"))?;
-    Ok(Expansion {
-        source,
-        module,
-        contracts,
-    })
+    Ok(Some((source, contracts)))
 }

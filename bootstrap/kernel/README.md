@@ -22,6 +22,12 @@ From the project root, run `cargo run --offline --locked --manifest-path bootstr
 
 The [independent expansion checker](../finite/src/source/correspondence.rs) reads the original source again and reconstructs its contracts. It follows every block of the serialized UM-S, checks ordered operands, branch arguments, loop backs, calls, array addressing and returns, and rejects extra operations. Both expansion and native compilation require this check. The checker has no access to the emitter's internal symbol table or control-flow builder.
 
+## Large control graphs
+
+The compiler first emits the usual block parameters `p0`, `p1`, and so on. If that spelling would exceed the 4 MiB output bound, the compiler retries once with `a` through `z` for the first 26 parameters of each block. Further parameters start at `p26`. This leaves the bytes of previously accepted expansions unchanged. Every reference uses the same local name as its binding. Function, block, contract, instruction result and observation site names keep their original spelling.
+
+The retry uses the same size bound and validation. The independent checker follows the shortened parameters through every incoming edge. A module that still exceeds the bound fails with `expanded module size`.
+
 ## Semantics
 
 * Supply exactly `name`, `entry`, `const` and ordered `decls`. A constant is a nonnegative i32 literal, Boolean or fixed bit set. Identifiers are UM-S names of at most 64 bytes. Define each function before use as `fn name result parameters body`. Word parameters omit their i32 type; other parameters use `name:type`. Bodies are indented `::` rows. No recursion. Calls use prefix `function arg ...` with a known local or declared `uses` width; a one-off nonlocal call can use an explicit `:N function arg ...` list.

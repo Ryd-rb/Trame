@@ -53,18 +53,19 @@ struct Block {
     text: String,
 }
 impl Block {
-    fn new(label: usize, vars: impl Iterator<Item = (String, Ty)>) -> Self {
+    fn new(label: usize, vars: impl Iterator<Item = (String, Ty)>, short: bool) -> Self {
         let mut text = format!("[b{label} [");
         let mut locals = Locals::new();
         for (i, (n, ty)) in vars.enumerate() {
-            write!(text, " [p{i} {}]", ty.text()).unwrap();
-            locals.insert(
-                n,
-                Atom {
-                    text: format!("p{i}"),
-                    ty,
-                },
-            );
+            // Block parameters are local to one block. Single letters are
+            // disjoint from both p26... and the instruction results t0...
+            let param = if short && i < 26 {
+                char::from(b'a' + i as u8).to_string()
+            } else {
+                format!("p{i}")
+            };
+            write!(text, " [{param} {}]", ty.text()).unwrap();
+            locals.insert(n, Atom { text: param, ty });
         }
         text.push_str("] [");
         Self {
@@ -88,6 +89,7 @@ struct Builder<'a> {
     depths: &'a BTreeMap<&'a str, usize>,
     depth: usize,
     result: Ty,
+    short: bool,
     labels: usize,
     sites: usize,
     body: String,
@@ -99,6 +101,7 @@ pub(super) fn function(
     symbols: &Symbols<'_>,
     constants: &Locals,
     depths: &BTreeMap<&str, usize>,
+    short: bool,
 ) -> Result<(String, usize)> {
     let inputs = sig
         .params
@@ -112,11 +115,16 @@ pub(super) fn function(
         depths,
         depth: 1,
         result: sig.result,
+        short,
         labels: 1,
         sites: 0,
         body: format!(" [fn {f} [{inputs}] [{}] {f}_contract [", sig.result.text()),
     };
-    let entry = Block::new(0, sig.params.iter().map(|(n, t)| (n.to_string(), *t)));
+    let entry = Block::new(
+        0,
+        sig.params.iter().map(|(n, t)| (n.to_string(), *t)),
+        short,
+    );
     if b.statements(entry, body)?.is_some() {
         return Err("missing return".into());
     }
@@ -130,7 +138,11 @@ impl Builder<'_> {
         }
         let n = self.labels;
         self.labels += 1;
-        Ok(Block::new(n, env.iter().map(|(n, v)| (n.clone(), v.ty))))
+        Ok(Block::new(
+            n,
+            env.iter().map(|(n, v)| (n.clone(), v.ty)),
+            self.short,
+        ))
     }
     fn finish(&mut self, block: Block, term: &str) {
         write!(self.body, " {}] [s{} {term}]]", block.text, self.sites).unwrap();

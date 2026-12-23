@@ -33,6 +33,80 @@ fn ptr() -> Data {
     })
 }
 
+// Same-width function names make the size of the legacy expansion exact.
+// Hit both byte ceilings through the public compiler with real source.
+fn many_edges(count: usize) -> String {
+    use std::fmt::Write;
+    let mut src = String::from("!k2 (name edges entry f0000 const () decls :\n");
+    for i in 0..count {
+        write!(src, "  fn f{i:04} i").unwrap();
+        for j in 0..30 {
+            write!(src, " v{j:02}").unwrap();
+        }
+        src.push_str(" ::\n");
+        for _ in 0..12 {
+            src.push_str("    if lt v00 v01 ::\n      set v00 ++ v00 v26\n");
+        }
+        src.push_str("    return ++ v00 v25\n");
+    }
+    src.push_str(")\n");
+    src
+}
+
+#[test]
+fn large_graph_uses_short_local_names_only_at_the_transport_boundary() {
+    use trame_compact::LIMIT;
+    use trame_finite::source::Source;
+    let expand = |n| trame_kernel::expand(many_edges(n).as_bytes()).unwrap();
+    let normal = expand(1).source;
+    assert!(normal.contains("[p25 i32] [p26 i32]"));
+    let width = expand(2).source.len() - normal.len();
+    let header = normal.len() - width;
+    let fits = (LIMIT - header) / width;
+    assert!((1..1024).contains(&fits));
+    let regular = expand(fits).source;
+    assert_eq!(regular.len(), header + width * fits);
+    assert!(regular.contains("[p25 i32] [p26 i32]"));
+    drop(regular);
+
+    let n = fits + 1;
+    let code = many_edges(n);
+    assert!(header + n * width > LIMIT);
+    let e = trame_kernel::expand(code.as_bytes()).unwrap();
+    assert!(e.source.len() <= LIMIT);
+    assert!(e.source.contains("[z i32] [p26 i32]"));
+    let short = (e.source.len() - header) / n;
+    assert_eq!(header + n * short, e.source.len());
+    let changed = e.source.replacen("[addw] [a p26]", "[addw] [a z]", 1);
+    assert_ne!(changed, e.source);
+    let checker = Source::kernel(code.as_bytes()).unwrap();
+    assert!(checker.check_expansion(changed.as_bytes()).is_err());
+    let mut args = vec![word(0); 30];
+    args[0] = word(1);
+    args[1] = word(3);
+    args[25] = word(4);
+    args[26] = word(5);
+    let mut m = Machine::new(
+        e.module,
+        &e.contracts,
+        args,
+        BTreeMap::new(),
+        Effects::default(),
+    )
+    .unwrap();
+    m.run_isolated(256).unwrap();
+    assert_eq!(m.result(0).unwrap(), [word(10)]);
+
+    let over = (LIMIT - header) / short + 1;
+    assert!(over <= 1024 && over > n);
+    let src = many_edges(over);
+    assert!(src.len() <= LIMIT);
+    assert_eq!(
+        trame_kernel::expand(src.as_bytes()).err().unwrap(),
+        "expanded module size"
+    );
+}
+
 #[test]
 fn wide_declaration_table_resolves_high_indices_and_rejects_overflow() {
     use std::fmt::Write;
