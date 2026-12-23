@@ -1,4 +1,4 @@
-#include "exercise.hpp"
+#include "campaign.hpp"
 #include <cstdio>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -25,7 +25,7 @@ void success(const std::string& operation, uint64_t ticks = 0) {
 }
 void usage() {
     throw recovery::Error("invalid-input",0,0,
-        "usage: recovery freeze MANIFEST NEWDIR | bootstrap MANIFEST NEWDIR | check PACKAGE | check SOURCES LENGTHS LEGACY | words SOURCES LENGTHS LINKED CODE SITES | target SOURCES LENGTHS EXE MAP ORIGINS | reproduce SOURCES LENGTHS NEWDIR | events SOURCES LENGTHS OUT|- | compare SOURCES LENGTHS | um16 SOURCE BINARY | w1 SOURCE WASM | m2 PROFILE SOURCE CODE | source-v2 SOURCE | kernel-source SOURCE | kernel-correspondence SOURCE EXPANDED | finite-source SOURCE FUNCTION BOUND... | finite-kernel SOURCE EXPANDED FUNCTION BOUND... | graphics SOURCE SPIRV | device-source SOURCES LENGTHS | device SOURCES LENGTHS APP_PAYLOAD");
+        "usage: recovery COMMAND ...; see the recovery README.md for the current command inventory and exact arguments");
 }
 std::vector<uint32_t> finite_bounds(int argc,char** argv,int start) {
     std::vector<uint32_t> result;
@@ -40,13 +40,19 @@ int main(int argc, char** argv) {
         if (argc < 2) usage();
         std::string command = argv[1];
 #ifdef RECOVERY_VERIFY_ONLY
-        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare"};
+        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","generations","compare-packages"};
         if(!verification_commands.count(command))unsupported(0,0,"this separately built verification runner admits read-only verification commands only");
 #endif
-        if(command=="exercise") {
+        if(command=="generations") {
+            if(argc<5 || argc>13)usage();std::vector<fs::path> paths;for(int j=3;j<argc;++j)paths.push_back(fs::u8path(argv[j]));success("generations",generations(fs::u8path(argv[2]),paths));
+        }else if(command=="compare-packages") {
+            if(argc!=7 && argc!=8)usage();auto sources=read_file(fs::u8path(argv[2]),20971520),lengths=read_file(fs::u8path(argv[3]),4194304),descriptor=read_file(fs::u8path(argv[4]),4194304);std::vector<uint8_t> player;if(argc==8)player=read_file(fs::u8path(argv[7]),4194304);success("compare-packages",compare_packages(sources,lengths,descriptor,fs::u8path(argv[5]),fs::u8path(argv[6]),argc==8?&player:nullptr));
+        }else if(command=="web-rules-source" || command=="web-rules-guards") {
+            if(argc!=3)usage();auto subject=WebRulesReader().read(read_file(fs::u8path(argv[2]),4194304));success(command,command=="web-rules-guards"?prove_web_guards(subject):0);
+        }else if(command=="exercise") {
             if(argc!=4)usage();success("exercise",exercise(fs::u8path(argv[2]),fs::u8path(argv[3])));
         }else if(command=="systems" || command=="systems-source" || command=="systems-compare") {
-            if(command=="systems-source" ? argc!=4 && argc!=5 : command=="systems" ? argc!=7 && argc!=8 : argc!=6 && argc!=7)usage();auto source=scheduled_subject(read_file(fs::u8path(argv[2]),4194304),lengths_file(fs::u8path(argv[3])));std::vector<uint8_t> job={'!','1',' ','~'},descriptor;if(argc>4)job=read_file(fs::u8path(argv[4]),67108864);bool has_descriptor=command=="systems"?argc==8:command=="systems-compare"?argc==7:false;if(has_descriptor)descriptor=read_file(fs::u8path(argv[argc-1]),4194304);auto product=scheduled_product(source,job,has_descriptor?&descriptor:nullptr);
+            if(command=="systems-source" ? argc!=4 && argc!=5 : command=="systems" ? argc!=7 && argc!=8 : argc!=6 && argc!=7)usage();auto raw=read_file(fs::u8path(argv[2]),4194304);auto lengths=lengths_file(fs::u8path(argv[3]));std::vector<uint8_t> job={'!','1',' ','~'},descriptor;if(argc>4)job=read_file(fs::u8path(argv[4]),67108864);bool has_descriptor=command=="systems"?argc==8:command=="systems-compare"?argc==7:false;if(has_descriptor)descriptor=read_file(fs::u8path(argv[argc-1]),4194304);auto source=has_descriptor?scheduled_bound_subject(raw,lengths,descriptor):scheduled_subject(raw,lengths);auto product=scheduled_product(source,job,has_descriptor?&descriptor:nullptr);
             if(command!="systems-source"){auto result=read_file(fs::u8path(argv[5]),4194304);compare_bytes(result,reinterpret_cast<const uint8_t*>(product.result.data()),product.result.size(),"canonical independently replayed scheduled result");if(command=="systems"){auto events=read_file(fs::u8path(argv[6]),67108864);compare_bytes(events,product.events.data(),product.events.size(),"scheduled ordered event stream and exact end");}else{
 #ifdef _WIN32
                 if(_setmode(_fileno(stdin),_O_BINARY)==-1)throw Error("io",0,0,"cannot set binary stdin");
@@ -87,8 +93,8 @@ int main(int argc, char** argv) {
             if(argc!=3)usage();Revision2Reader(as_text(read_file(fs::u8path(argv[2]),4194304))).read();success("source-v2-syntax");
         }else if(command=="check") {
             if(argc==3)check_package(fs::u8path(argv[2]));else if(argc==4){auto player=read_file(fs::u8path(argv[3]),4194304);check_package(fs::u8path(argv[2]),&player);}else if(argc==5)check_legacy(fs::u8path(argv[2]),fs::u8path(argv[3]),fs::u8path(argv[4]));else usage();success("check");
-        }else if(command=="bootstrap") {
-            if(argc!=4)usage();auto ticks=bootstrap(fs::u8path(argv[2]),fs::u8path(argv[3]));success("bootstrap",ticks);
+        }else if(command=="bootstrap" || command=="produce") {
+            if(argc!=4)usage();auto ticks=bootstrap(fs::u8path(argv[2]),fs::u8path(argv[3]));success(command,ticks);
         }else if(command=="m2") {
             if(argc!=5)usage();verify_m2(argv[2],fs::u8path(argv[3]),fs::u8path(argv[4]));success("m2");
         } else if (command == "um16" || command == "w1") {

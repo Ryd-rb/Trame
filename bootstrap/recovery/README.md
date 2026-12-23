@@ -53,6 +53,9 @@ recovery check-bound SOURCES LENGTHS INPUT.TRC PACKAGE
 recovery check-bound SOURCES LENGTHS INPUT.TRC PACKAGE PLAYER
 recovery check SOURCES LENGTHS LEGACY-DIRECTORY
 recovery bootstrap compiler.trc NEWDIR
+recovery produce compiler.trc NEWDIR
+recovery generations compiler.trc FOLDER1 FOLDER2 [FOLDER...]
+recovery compare-packages SOURCES LENGTHS INPUT.TRC LEFT RIGHT [PLAYER]
 recovery source-v2 SOURCE
 recovery kernel-source SOURCE
 recovery kernel-correspondence SOURCE EXPANDED
@@ -72,6 +75,8 @@ recovery systems-source SOURCES LENGTHS [JOB]
 recovery systems SOURCES LENGTHS JOB RESULT EVENTS [INPUT.TRC]
 recovery systems-compare SOURCES LENGTHS JOB RESULT [INPUT.TRC]
 recovery exercise compiler.trc CASES.trc
+recovery web-rules-source SOURCE
+recovery web-rules-guards SOURCE
 ```
 
 `freeze` reads a closed `!1 (format trame.sources/1 modules [[path
@@ -153,6 +158,20 @@ set, canonical manifest, every size/digest, source descriptor, seven evidence
 words and complete translation. The three-argument legacy form checks the
 seven original products against separately supplied original source bytes.
 It does not invent a missing manifest.
+
+`produce` is the same source-driven C0 self-rebuild route and writes all
+eleven members, including the original input descriptor and canonical
+manifest. It does not execute a rebuilt compiler. `generations` checks
+two through ten distinct generation directories against one externally
+selected compiler manifest/closure, then compares every member byte,
+including the manifest. `compare-packages` does the same for any fully
+supported target using externally supplied source, partition, descriptor
+and optional player bytes. Each package is retained in a one-read snapshot
+for both its complete semantic check and the byte comparison. Missing,
+surplus or linked files fail; different members report generation, filename
+and first byte offset. Each retained package is bounded to256MiB. Clean
+environment, process exit and protected tool selection remain launcher
+premises. Repeatable output alone cannot authorize a wrong compiler.
 
 Finite packages additionally bind original/post images, every path mask,
 both 136-word tick/coverage/first-witness ledgers and target maps. M2 checks
@@ -281,6 +300,19 @@ It does not read candidate products or supply an admission verdict to
 `check`. This command is excluded from `recovery-verify`. Developer vectors
 may contain their own expected values; hidden or official expected products
 are neither read nor used by this development path.
+
+`web-rules-source` independently parses and types the original compact
+`!w1` finite rules form. `web-rules-guards` additionally checks a bounded
+global partition over exactly the guard-dependent scalar cells and event
+values. Failure of that stronger global check leaves a reachable-state
+proof unresolved. The private rules/host model covers simultaneous writes,
+post-state emission, exact route grammar, bounded mailbox records, copied
+command batches, ticket-bound scope models with default denial, FIFO and
+reserved completion slots, suspension, stale callbacks, disposal and a
+modeled visible command prefix on host failure. It records semantic tree,
+focus, values and commands; it never creates an image or raster observation.
+It does not yet verify W2 UM-S expansion, Wasm, HTML or generated adapter
+bytes, and it supplies no browser-engine or full application verdict.
 
 `check-bound SOURCES LENGTHS INPUT.TRC PACKAGE [PLAYER]` additionally binds
 the package to externally selected original source, partition and exact input

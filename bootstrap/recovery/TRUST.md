@@ -42,3 +42,16 @@ unmodeled procedure transition is unresolved. The separate public development
 exercise path consumes explicitly selected cases and expected result/region
 values; no check or package admission depends on those cases. All of these
 changes and their public controls remain unexecuted pending the full freeze.
+
+Generation comparison now retains one-read package snapshots and performs
+the full supported-profile check under separately selected original inputs
+before complete member-byte comparison. A repeated wrong source/binary pair
+cannot select its own C0 binding. The production alias is limited to the
+pure C0 self-rebuild and writes the full eleven-member package. Outer clean
+environment, process exit and tool identity remain launcher premises.
+
+The W2 finite-rules parser/evaluator, mailbox codecs and private lifecycle
+model are based only on chapters11/14, the public schema and compact source
+examples. No legacy browser JS, templates or generated HTML were read.
+Exact W2 expansion/target/adapter/package checks are still pending their
+normative contract. Source and host-model controls confer no browser verdict.
