@@ -38,6 +38,8 @@ struct Options {
     compute_only: bool,
     #[cfg(trame_device)]
     frame_times: bool,
+    #[cfg(trame_device)]
+    fast_compile: bool,
 }
 fn number(s: Option<String>) -> Result<u32, String> {
     s.and_then(|n| n.parse().ok())
@@ -64,6 +66,8 @@ impl Options {
                 "--compute-only" => opt.compute_only = true,
                 #[cfg(trame_device)]
                 "--frame-times" => opt.frame_times = true,
+                #[cfg(trame_device)]
+                "--fast-compile" => opt.fast_compile = true,
                 "--seed" => {
                     opt.seed = Some(
                         args.next()
@@ -81,8 +85,10 @@ impl Options {
             }
         }
         #[cfg(trame_device)]
-        if (opt.compute_only || opt.frame_times || opt.samples) && opt.probe.is_none() {
-            return Err("device timing and samples require --probe".into());
+        if (opt.compute_only || opt.frame_times || opt.samples || opt.fast_compile)
+            && opt.probe.is_none()
+        {
+            return Err("device timing, samples and --fast-compile require --probe".into());
         }
         #[cfg(not(trame_device))]
         if opt.samples && opt.profile.is_none() {

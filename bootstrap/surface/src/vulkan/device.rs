@@ -1,5 +1,5 @@
 //! The Vulkan library, surface, graphics queue and device live longer than
-//! all application resources. All creation is on the window's owning thread.
+//! all application resources. The window thread owns the device and queue.
 use super::*;
 use ash::{Entry, ext};
 use std::ffi::{CStr, c_void};

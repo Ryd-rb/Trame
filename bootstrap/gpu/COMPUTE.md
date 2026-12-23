@@ -117,6 +117,17 @@ presentation. `--validation` enables Vulkan diagnostics. `--samples` writes
 ordered retired application records, which adds host I/O. The last report
 is always printed in probes. Run diagnostics separately from timing.
 
+Interactive device players display progress while the GPU programs load.
+Each desktop session admits one overlapping startup for a given application
+title. Hidden probes skip this guard and the loading window. Esc or close
+cancels outstanding work after calls already inside the driver return.
+The window thread keeps pumping messages while up to three workers create
+independent compute pipelines. Their results retain the declared kernel
+indices. Each worker releases its temporary module before reporting.
+Use `--fast-compile` with `--probe` to investigate the Vulkan
+`DISABLE_OPTIMIZATION` hint. This flag can change timing and the driver
+may ignore it. Interactive builds always request normal optimization.
+
 The probe reports module byte counts and elapsed pipeline construction time
 in the driver, separate from queue measurements. With queue timestamps
 the probe reports execution after prior work drains,

@@ -1,5 +1,7 @@
 //! Win32 message translation. No device borrows live in the event queue.
 use crate::{Options, plan::*, stats, vulkan::Renderer};
+#[cfg(trame_device)]
+pub(crate) mod loading;
 const MOUSE: u32 = 65536;
 #[derive(Default)]
 struct Pad {
@@ -61,6 +63,10 @@ fn client(lp: LPARAM) -> [i32; 2] {
 }
 
 unsafe extern "system" fn dispatch(h: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -> LRESULT {
+    #[cfg(trame_device)]
+    if let Some(result) = loading::message(h, msg, wp, lp) {
+        return result;
+    }
     // SAFETY: all messages are processed on the creating thread. Capture
     // and pointer queries use this window and only the current message ID.
     unsafe {
@@ -198,7 +204,7 @@ impl Window {
             [r.right.max(0) as u32, r.bottom.max(0) as u32]
         }
     }
-    fn dispatch_pending(&self) -> bool {
+    fn dispatch_pending() -> bool {
         // SAFETY: messages and callbacks belong to this window's UI thread.
         unsafe {
             let mut msg: MSG = zeroed();
@@ -216,7 +222,7 @@ impl Window {
         true
     }
     fn pump(&self, events: &mut Vec<Event>) -> bool {
-        if !self.dispatch_pending() {
+        if !Self::dispatch_pending() {
             return false;
         }
         QUEUE.with_borrow_mut(|v| std::mem::swap(events, v));
@@ -354,6 +360,10 @@ pub fn run(opt: &Options, seed: i32) -> Result<(), String> {
     let window = Window::new(opt.windowed, probe && COMPUTE.is_some() && !opt.windowed)?;
     let size = window.size();
     let launch = Instant::now();
+    #[cfg(trame_device)]
+    let loading = (!probe)
+        .then(|| loading::Launch::show(&window))
+        .transpose()?;
     put(&mut memory[EVENTS], 0, &[size[0] as i32, size[1] as i32]);
     let atlas = crate::font::build(&mut memory)?;
     #[cfg(not(trame_device))]
@@ -366,8 +376,18 @@ pub fn run(opt: &Options, seed: i32) -> Result<(), String> {
             size,
             atlas,
             opt,
-        )?
+        )
     };
+    #[cfg(trame_device)]
+    {
+        if let Some(loading) = loading {
+            loading::update(COMPUTE.unwrap().kernels.len());
+            if loading.cancelled() {
+                return Ok(());
+            }
+        }
+    }
+    let renderer = renderer?;
     if probe {
         // SAFETY: read-only system capabilities for the current desktop.
         let (digitizer, touches) = unsafe {
@@ -384,6 +404,7 @@ pub fn run(opt: &Options, seed: i32) -> Result<(), String> {
             launch.elapsed()
         );
     } else {
+        #[cfg(not(trame_device))]
         // SAFETY: created above, owned by this thread.
         unsafe {
             ShowWindow(window.0, SW_SHOW);
@@ -392,7 +413,9 @@ pub fn run(opt: &Options, seed: i32) -> Result<(), String> {
     let mut device = Device {
         pad: Controller::default(),
         events: Vec::with_capacity(1024),
-        active: true,
+        // SAFETY: the live device window belongs to this thread. It may
+        // have lost focus while the driver was compiling.
+        active: probe || COMPUTE.is_none() || unsafe { GetActiveWindow() == window.0 },
         then: Instant::now(),
         ordinal: 0,
     };

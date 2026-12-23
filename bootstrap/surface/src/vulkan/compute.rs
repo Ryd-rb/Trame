@@ -2,6 +2,7 @@
 //! only packets, font metrics and the bounded diagnostic record cross the host.
 use super::*;
 use std::ffi::CString;
+use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use vk::{AccessFlags2 as Access, PipelineStageFlags2 as Stage};
 
 const SAMPLES: usize = 16_384;
@@ -63,6 +64,47 @@ fn barrier(
     // SAFETY: this command buffer is recording outside a rendering instance.
     unsafe {
         d.cmd_pipeline_barrier2(cmd, &vk::DependencyInfo::default().memory_barriers(&memory));
+    }
+}
+
+fn make_pipeline(
+    d: &ash::Device,
+    layout: vk::PipelineLayout,
+    k: Kernel,
+    quick: bool,
+) -> Result<vk::Pipeline> {
+    let name = CString::new(k.name)?;
+    let words = ash::util::read_spv(&mut std::io::Cursor::new(k.code))?;
+    let flags = if quick {
+        vk::PipelineCreateFlags::DISABLE_OPTIMIZATION
+    } else {
+        vk::PipelineCreateFlags::empty()
+    };
+    // SAFETY: compiler-validated code, an immutable layout shared through
+    // scoped joins, a private module and no shared external pipeline cache.
+    unsafe {
+        let module =
+            d.create_shader_module(&vk::ShaderModuleCreateInfo::default().code(&words), None)?;
+        let info = [vk::ComputePipelineCreateInfo::default()
+            .flags(flags)
+            .layout(layout)
+            .stage(
+                vk::PipelineShaderStageCreateInfo::default()
+                    .stage(vk::ShaderStageFlags::COMPUTE)
+                    .module(module)
+                    .name(&name),
+            )];
+        let result = d.create_compute_pipelines(vk::PipelineCache::null(), &info, None);
+        d.destroy_shader_module(module, None);
+        match result {
+            Ok(pipelines) => Ok(pipelines[0]),
+            Err((partial, e)) => {
+                for p in partial {
+                    d.destroy_pipeline(p, None);
+                }
+                Err(format!("compute kernel {}: {e}", k.name).into())
+            }
+        }
     }
 }
 
@@ -227,46 +269,104 @@ impl Compute {
                 )?;
             }
         }
-        for k in spec.kernels {
-            if timing {
-                eprintln!("Vulkan pipeline {} bytes={}", k.name, k.code.len());
-            }
-            let started = timing.then(std::time::Instant::now);
-            let name = CString::new(k.name)?;
-            let words = ash::util::read_spv(&mut std::io::Cursor::new(k.code))?;
-            // SAFETY: code is generated and validated by the compiler. Module
-            // survives pipeline construction and is released on either outcome.
-            unsafe {
-                let module = c.d.create_shader_module(
-                    &vk::ShaderModuleCreateInfo::default().code(&words),
-                    None,
-                )?;
-                let info = [vk::ComputePipelineCreateInfo::default()
-                    .layout(c.layout)
-                    .stage(
-                        vk::PipelineShaderStageCreateInfo::default()
-                            .stage(vk::ShaderStageFlags::COMPUTE)
-                            .module(module)
-                            .name(&name),
-                    )];
-                let result =
-                    c.d.create_compute_pipelines(vk::PipelineCache::null(), &info, None);
-                c.d.destroy_shader_module(module, None);
-                match result {
-                    Ok(pipelines) => c.pipelines.extend(pipelines),
-                    Err((partial, e)) => {
-                        for p in partial {
-                            c.d.destroy_pipeline(p, None);
+        #[cfg(trame_device)]
+        let quick = options.fast_compile;
+        #[cfg(not(trame_device))]
+        let quick = false;
+        c.compile(timing, quick)?;
+        Ok(c)
+    }
+
+    fn compile(&mut self, timing: bool, quick: bool) -> Result<()> {
+        use std::{sync::mpsc, thread, time::Duration};
+        let kernels = self.spec.kernels;
+        let mut order: Vec<_> = (0..kernels.len()).collect();
+        // Start larger modules early. Store each pipeline by its plan index,
+        // never by completion order. Workers have no queue or command access.
+        order.sort_by_key(|&i| std::cmp::Reverse(kernels[i].code.len()));
+        let workers = thread::available_parallelism()
+            .map_or(1, usize::from)
+            .min(3)
+            .min(kernels.len());
+        let next = AtomicUsize::new(0);
+        let stop = AtomicBool::new(false);
+        let layout = self.layout;
+        let d = &self.d;
+        let (send, received) = mpsc::channel();
+        self.pipelines.resize(kernels.len(), vk::Pipeline::null());
+        if timing {
+            eprintln!("Vulkan pipeline workers={workers} disable_optimization={quick}");
+        }
+        let mut completed = 0;
+        let mut error = None;
+        thread::scope(|scope| {
+            let (order, next, stop) = (&order, &next, &stop);
+            for _ in 0..workers {
+                let out = send.clone();
+                let worker = thread::Builder::new().spawn_scoped(scope, move || {
+                    while !stop.load(Ordering::Acquire) {
+                        let Some(&i) = order.get(next.fetch_add(1, Ordering::Relaxed)) else {
+                            break;
+                        };
+                        let k = kernels[i];
+                        if timing {
+                            eprintln!("Vulkan pipeline {} bytes={}", k.name, k.code.len());
                         }
-                        return Err(format!("compute kernel {}: {e}", k.name).into());
+                        let start = std::time::Instant::now();
+                        let result = make_pipeline(d, layout, k, quick).map_err(|e| e.to_string());
+                        if result.is_err() {
+                            stop.store(true, Ordering::Release);
+                        } else if timing {
+                            eprintln!(
+                                "Vulkan created {} us={}",
+                                k.name,
+                                start.elapsed().as_micros()
+                            );
+                        }
+                        if let Err(mpsc::SendError((_, Ok(p)))) = out.send((i, result)) {
+                            // SAFETY: the receiver never acquired this pipeline.
+                            unsafe {
+                                d.destroy_pipeline(p, None);
+                            }
+                            break;
+                        }
                     }
+                });
+                if let Err(e) = worker {
+                    stop.store(true, Ordering::Release);
+                    error = Some(e.to_string());
+                    break;
                 }
             }
-            if let Some(t) = started {
-                eprintln!("Vulkan created {} us={}", k.name, t.elapsed().as_micros());
+            drop(send);
+            // Keep draining on cancellation or failure. Every success belongs
+            // to Compute::drop before the shared pipeline layout is destroyed.
+            loop {
+                match received.recv_timeout(Duration::from_millis(32)) {
+                    Ok((i, Ok(p))) => {
+                        self.pipelines[i] = p;
+                        completed += 1;
+                    }
+                    Ok((_, Err(e))) => {
+                        error.get_or_insert(e);
+                    }
+                    Err(mpsc::RecvTimeoutError::Disconnected) => break,
+                    Err(mpsc::RecvTimeoutError::Timeout) => (),
+                }
+                #[cfg(trame_device)]
+                if !crate::platform::loading::update(completed) {
+                    stop.store(true, Ordering::Release);
+                    error.get_or_insert_with(|| "launch cancelled".to_owned());
+                }
             }
+        });
+        if let Some(reason) = error {
+            return Err(reason.into());
         }
-        Ok(c)
+        if completed != kernels.len() {
+            return Err("incomplete pipeline construction".into());
+        }
+        Ok(())
     }
 
     pub fn validate(spec: &ComputePlan, l: &vk::PhysicalDeviceLimits) -> Result<()> {

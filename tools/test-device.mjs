@@ -11,9 +11,10 @@ function probe(n,id,flags=[]){
   process.stdout.write(r.stdout);process.stderr.write(r.stderr);
   return r;
 }
-for(const n of [1,2,7,24,29,31]){
-  const r=probe(n,0,['--samples',...(n===31?['--compute-only']:[]),...(n>=29?['--frame-times']:[])]);
+for(const n of [1,2,7,24,29,31,33]){
+  const r=probe(n,0,['--samples',...(n===33?['--fast-compile']:[]),...(n===31?['--compute-only']:[]),...(n>=29?['--frame-times']:[])]);
   assert.equal(r.status,0);
+  assert.match(r.stderr,new RegExp('^Vulkan pipeline workers=[1-3] disable_optimization='+(n===33)+'\\r?$','m'));
   assert.match(r.stderr,/^Vulkan created prefix us=\d+\r?$/m);
   const report=r.stdout.match(/^device report ([-\d ]+)\r?$/m);
   assert(report,'Missing retired report');
