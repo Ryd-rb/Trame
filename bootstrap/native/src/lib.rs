@@ -250,6 +250,9 @@ static RUN: AtomicU64 = AtomicU64::new(1);
 /// On error the caller discards the private allocations and the entire run.
 pub struct Machine<'a, 'b, const TRACE: bool> {
     regions: &'a mut [Region<'b>],
+    // Two access bits per region for the ordered column prefix. The
+    // exclusive borrow prevents changes to grants during this run.
+    column_rights: u16,
     run: u64,
     // Remaining fuel stays in 0..=limit, including while a fallible
     // instruction is pending. Charge the last tick only on success.
@@ -263,7 +266,8 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
         let run = RUN
             .try_update(Ordering::Relaxed, Ordering::Relaxed, |v| v.checked_add(1))
             .map_err(|_| Fault::Identity)?;
-        for region in &mut *regions {
+        let mut column_rights = 0;
+        for (i, region) in regions.iter_mut().enumerate() {
             (region.read_words, region.write_words) = if TRACE {
                 (false, false)
             } else {
@@ -273,9 +277,13 @@ impl<'a, 'b, const TRACE: bool> Machine<'a, 'b, TRACE> {
             // Preserve their full-grant requirement for mutable storage.
             region.word_grant = region.read_words
                 && (region.write_words || matches!(region.storage, Storage::Immutable(_)));
+            if i < loan::COLUMNS {
+                column_rights |= region.column_bits() << (2 * i);
+            }
         }
         Ok(Self {
             regions,
+            column_rights,
             run,
             remaining: limit,
             limit,

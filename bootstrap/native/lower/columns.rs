@@ -38,9 +38,12 @@ impl Graph {
 }
 
 type Memo = BTreeMap<String, Option<Graph>>;
-pub(super) struct Plan(BTreeMap<String, Graph>);
+pub(super) struct Plan(BTreeMap<String, Graph>, BTreeSet<String>);
 
 impl Plan {
+    pub(super) fn inline(&self, f: &Function) -> bool {
+        self.1.contains(&f.name)
+    }
     pub(super) fn contains(&self, f: &Function) -> bool {
         self.0.contains_key(&f.name)
     }
@@ -165,24 +168,30 @@ fn eligible(m: &Module, f: &Function, memo: &mut Memo) -> Option<Graph> {
 // A few branches around one word still fit the inline scalar path.
 // Exclude loops and any helper beyond the short arithmetic/access chain.
 fn accessor(m: &Module, f: &Function, bound: Bound) -> bool {
-    if bound.steps > 64 || f.blocks.len() > 5 {
+    if bound.steps > 64 || f.blocks.len() > 8 {
         return false;
     }
     small(f)
         || (f.blocks.iter().flat_map(|b| &b.steps).all(|s| match &s.op {
-            Op::Call(id) => loan::leaf(m, id).is_some() || shift::access(m, id, s.out.is_empty()),
+            Op::Call(id) => {
+                loan::leaf(m, id).is_some()
+                    || shift::access(m, id, s.out.is_empty())
+                    || m.function(id)
+                        .is_ok_and(|callee| scans::circular_helper(callee).is_some())
+            }
             _ => true,
         }) && layout(f).is_some_and(|(groups, _)| groups.iter().all(|g| g.body.is_empty())))
 }
 
 pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, Bound>) -> Plan {
     let mut graphs = BTreeMap::new();
+    let mut inline = BTreeSet::new();
     if !m
         .decls
         .iter()
         .any(|d| matches!(d,Decl::Function(f) if shift::access(m,&f.name,f.outputs.is_empty())))
     {
-        return Plan(graphs);
+        return Plan(graphs, inline);
     }
     let mut memo = Memo::new();
     let mut roots = BTreeSet::new();
@@ -192,8 +201,17 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
         // or write_word. Passing the whole machine to an opaque fallback
         // would force the outer loop to reload its grants after every call.
         let pointers = f.inputs.iter().filter(|t| **t == Type::Ptr).count();
+        if pointers == 1 && accessor(m, f, bounds[&f.name]) {
+            if f.blocks
+                .iter()
+                .flat_map(|b| &b.steps)
+                .any(|s| matches!(&s.op,Op::Call(id) if shift::access(m,id,s.out.is_empty())))
+            {
+                inline.insert(f.name.clone());
+            }
+            continue;
+        }
         if pointers != 0
-            && !(pointers == 1 && accessor(m, f, bounds[&f.name]))
             && bounds[&f.name].steps <= loan::MAX_PREFIX
             && let Some(graph) = analyze(m, f, &mut memo)
             && graph.0[0].iter().any(|r| r.write || r.read)
@@ -203,6 +221,7 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
     }
     let mut pending = roots.iter().copied().collect::<Vec<_>>();
     let mut out = String::new();
+    let mut hot = String::new();
     while let Some(id) = pending.pop() {
         let Some(Some(graph)) = memo.remove(id) else {
             continue;
@@ -217,7 +236,10 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
             }
         }
         out.clear();
-        if inline_borrow(f, bounds[id]) {
+        hot.clear();
+        let reduction = reads::indirect_min(&mut hot, m, f).is_some()
+            || packed::prefixes(&mut hot, m, f).is_some();
+        if reduction || inline_borrow(f, bounds[id]) {
             out.push_str("#[inline(always)]\n");
         }
         write!(out, "fn column_{}(fuel:&mut loan::Fuel", name(id)).unwrap();
@@ -230,14 +252,21 @@ pub(super) fn plan(sink: &mut impl Write, m: &Module, bounds: &BTreeMap<String, 
             ")->Result<{results},Fault>{{ #[allow(dead_code)] const TRACE:bool=false;"
         )
         .unwrap();
+        if reduction {
+            out.push_str(&hot);
+            out.push_str("loan::separate(||{\n");
+        }
         assert!(direct(&mut out, m, f, Mode::Columns(&graph)));
+        if reduction {
+            out.push_str("})\n");
+        }
         out.push_str("}\n");
         sink.write_str(&out).unwrap();
         if roots.contains(id) {
             graphs.insert(id.to_owned(), graph);
         }
     }
-    Plan(graphs)
+    Plan(graphs, inline)
 }
 
 pub(super) fn emit(out: &mut String, plan: &Plan, f: &Function, results: &str) {

@@ -257,6 +257,58 @@ fn repeated_callees_count_separately_against_the_expansion_limit() {
 }
 
 #[test]
+fn strided_fill_preserves_neighbor_words_last_partial_record_and_each_commit() {
+    fn fill<const TRACE: bool>(len: usize, cap: u64, budget: u64) -> Snapshot {
+        let mut data = vec![0xa7; len];
+        let mut regions = [Region::owned(&mut data, 8).unwrap()];
+        let mut m = Machine::<TRACE>::new(&mut regions, budget).unwrap();
+        let p = m.base(0).unwrap();
+        let r = robin_map::v_clear(&mut m, p, cap).map(|(s,)| vec![s.into()]);
+        (r, m.ticks(), data, vec![])
+    }
+    // The smallest physical grant can hold zero complete words.
+    for len in [1, 7, 8, 24, 32, 40, 64, 96, 103, 104, 112, 128] {
+        for cap in [0, 1, 2, 4, 5, u64::MAX] {
+            for limit in (0..=50).chain([u64::MAX]) {
+                assert_eq!(
+                    fill::<true>(len, cap, limit),
+                    fill::<false>(len, cap, limit)
+                );
+            }
+        }
+    }
+    let src = std::str::from_utf8(trame_robin_map_checks::source("robin_map")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_robin_map_checks::contracts("robin_map"),
+        );
+        code
+    };
+    let probe = "fuel.fill_records::<4>";
+    assert!(emit(src).contains(probe));
+    for (from, to) in [
+        (
+            "[reset [] [store u64] [q [u64 '0']]]",
+            "[reset [] [store u64] [p [u64 '0']]]",
+        ),
+        ("[test [p c j]]", "[test [p j c]]"),
+        (
+            "[range [[more bool]] [lt] [i c]]",
+            "[range [[more bool]] [le] [i c]]",
+        ),
+    ] {
+        let changed = src.replace(from, to);
+        assert_ne!(src, changed);
+        assert!(!emit(&changed).contains(probe));
+    }
+}
+
+#[test]
 fn record_prefixes_match_scalar_including_nested_calls_and_partial_commits() {
     use Grant::*;
     use Op::*;
@@ -445,6 +497,78 @@ fn short_word_operations_keep_their_inline_fallback() {
     for id in ["test", "assign", "toggle"] {
         assert!(code.contains(&format!("pub fn v_{id}<")));
         assert!(!code.contains(&format!("fn ordinary_column_v_{id}<")));
+    }
+    let m = Module::decode(trame_collections_checks::source("deque")).unwrap();
+    code.clear();
+    lower::module(
+        &mut code,
+        "test",
+        &m,
+        &trame_collections_checks::contracts("deque"),
+    );
+    for id in ["push_back", "push_front", "pop_back", "pop_front"] {
+        assert!(code.contains(&format!("#[inline(always)]\npub fn v_{id}<")));
+        assert!(!code.contains(&format!("fn ordinary_column_v_{id}<")));
+    }
+}
+
+#[test]
+fn circular_index_checks_head_before_wrap_even_at_maximum_width() {
+    fn index<const TRACE: bool>(
+        c: u64,
+        h: u64,
+        k: u64,
+        limit: u64,
+    ) -> (Result<(u64,), Fault>, u64) {
+        let mut m = Machine::<TRACE>::new(&mut [], limit).unwrap();
+        (
+            trame_native_bootstrap::deque::v_ring_index(&mut m, c, h, k),
+            m.ticks(),
+        )
+    }
+    for c in [0, 1, 7, 63, u64::MAX - 1, u64::MAX] {
+        for h in [0, 1, c / 2, c, c.saturating_add(1), u64::MAX] {
+            let span = c.saturating_sub(h);
+            for k in [
+                0,
+                1,
+                span.saturating_sub(1),
+                span,
+                span.saturating_add(1),
+                u64::MAX,
+            ] {
+                for limit in 0..=7 {
+                    assert_eq!(
+                        index::<true>(c, h, k, limit),
+                        index::<false>(c, h, k, limit)
+                    );
+                }
+            }
+        }
+    }
+    let src = std::str::from_utf8(trame_collections_checks::source("deque")).unwrap();
+    let emit = |text: &str| {
+        let mut code = String::new();
+        let m = Module::decode(text.as_bytes()).unwrap();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_collections_checks::contracts("deque"),
+        );
+        code
+    };
+    let probe = "let tail=v_c.wrapping_sub(v_h)";
+    assert!(emit(src).contains(probe));
+    for (from, to) in [
+        ("[le] [tail i]", "[lt] [tail i]"),
+        ("[wrapped [i tail]]", "[wrapped [tail i]]"),
+        ("[sub] [i tail]", "[subw] [i tail]"),
+        ("[straight [h i]]", "[straight [h c]]"),
+    ] {
+        let changed = src.replace(from, to);
+        assert_ne!(src, changed);
+        assert!(!emit(&changed).contains(probe), "{from}");
     }
 }
 
@@ -759,7 +883,7 @@ fn record_test_lowering_checks_the_fields_helpers_and_each_carried_operand() {
     let renamed = src
         .replace("[fn seek ", "[fn probe ")
         .replace("[call seek]", "[call probe]");
-    let probe = "fuel.test_rows::<4,24>";
+    let probe = "fuel.resolve_rows::<4,24,_>";
     assert!(emit(&renamed).contains(probe));
     for (from, to) in [
         (
@@ -791,6 +915,25 @@ fn record_test_lowering_checks_the_fields_helpers_and_each_carried_operand() {
     let changed = emit(&renamed.replace("[eq] [x k]", "[lt] [x k]"));
     assert!(changed.contains(probe));
     assert!(changed.contains("u64::from_le_bytes(row[1]) < v_k"));
+    // Check the final transfers independently of the continuing graph.
+    // A changed but still representable return must use its new operands.
+    let changed = emit(&renamed.replace("[free [i d]]", "[free [d i]]"));
+    assert!(changed.contains(probe));
+    assert!(changed.contains("((1u16),distance,slot,)"));
+    for (from, to) in [
+        ("[found [i q]]", "[found [i p]]"),
+        (
+            "[val_addr [[b ptr]] [off] [q [i128 '16']]]",
+            "[val_addr [[b ptr]] [off] [q [i128 '32']]]",
+        ),
+        ("[free [i d]]", "[free [k d]]"),
+    ] {
+        let changed = renamed.replace(from, to);
+        assert_ne!(renamed, changed);
+        let code = emit(&changed);
+        assert!(!code.contains(probe), "{from}");
+        assert!(code.contains("fuel.test_rows::<4,24>"), "{from}");
+    }
 }
 
 fn gap<const TRACE: bool>(data: &[u8], cap: u64, index: u64, skip: u64, budget: u64) -> WordResult {
@@ -886,6 +1029,9 @@ fn circular_scan_requires_the_checked_stride_successor_and_both_carries() {
             "[step [[j u64]] [addw] [i [u64 '1']]]",
         ),
         ("[end [u64 '0'] j]", "[end [u64 '1'] j]"),
+        ("[found [steps]]", "[found [count]]"),
+        ("[done ret [steps]]", "[done ret [[u64 '1']]]"),
+        ("[fail ret [[u64 '0']]]", "[fail ret [[u64 '2']]]"),
         ("[mul] [i [u64 '32']]", "[mulw] [i [u64 '32']]"),
         ("[eq] [tag [u64 '0']]", "[eq] [tag [u64 '1']]"),
         ("[test [p c j n count]]", "[test [p c i n count]]"),
@@ -957,6 +1103,184 @@ fn word_shortcuts_preserve_zero_out_of_range_and_partial_fuel() {
             None => (Err(Fault::Integer), 1 + 6 * u64::from(x.count_ones())),
         };
         assert_eq!(bits::<false>(Select(k), x, u64::MAX), expected);
+    }
+}
+
+#[test]
+fn packed_prefixes_and_select_keep_all_incomplete_words_and_budget_boundaries() {
+    let values = [
+        0,
+        u64::MAX,
+        0x1010,
+        3,
+        7,
+        0,
+        9,
+        0x8000_0000_0000_0001,
+        0xaaaa_aaaa_aaaa_aaaa,
+        1,
+        2,
+        3,
+        4,
+        5,
+        6,
+        7,
+    ];
+    let input = values
+        .into_iter()
+        .flat_map(u64::to_le_bytes)
+        .collect::<Vec<_>>();
+    for (len, n, w, start) in [
+        (1, 0, 0, 0),
+        (7, 448, 8, 0),
+        (8, 448, 8, 0),
+        (8, 511, 8, 0),
+        (8, 512, 7, 0),
+        (8, 512, 8, 0),
+        (16, 1024, 16, 1),
+        (15, 1024, 16, 1),
+        (16, u64::MAX, u64::MAX, u64::MAX),
+    ] {
+        fn block<const TRACE: bool>(
+            data: &[u8],
+            n: u64,
+            w: u64,
+            start: u64,
+            limit: u64,
+        ) -> (Result<(u64, u64), Fault>, u64) {
+            let mut regions = [Region::input(data, 8).unwrap()];
+            let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+            let p = m.base(0).unwrap();
+            (rank_select::v_block(&mut m, p, n, w, start), m.ticks())
+        }
+        let data = &input[..len * 8];
+        let end = block::<true>(data, n, w, start, 500).1;
+        if n == 512 && w == 8 {
+            assert_eq!(end, 356)
+        }
+        for limit in (0..=end + 1).chain([u64::MAX]) {
+            assert_eq!(
+                block::<true>(data, n, w, start, limit),
+                block::<false>(data, n, w, start, limit),
+                "length {len}, bits {n}, words {w}, start {start}, limit {limit}"
+            );
+        }
+    }
+
+    fn select<const TRACE: bool>(
+        data: &[u8],
+        bits: u64,
+        sentinel: u64,
+        k: u64,
+        ones: bool,
+        limit: u64,
+    ) -> (Result<(u16, u64), Fault>, u64) {
+        let mut directory = [0; 24];
+        directory[16..].copy_from_slice(&sentinel.to_le_bytes());
+        let mut regions = [
+            Region::input(data, 8).unwrap(),
+            Region::input(&directory, 8).unwrap(),
+        ];
+        let mut m = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let (p, q) = (m.base(0).unwrap(), m.base(1).unwrap());
+        (
+            rank_select::v_select_bit(&mut m, p, q, bits, 3, k, ones),
+            m.ticks(),
+        )
+    }
+    for (len, bits, sentinel) in [
+        (8, 512, 76),
+        (8, 512, 512),
+        (8, 505, 76),
+        (7, 512, 200),
+        (1, 63, 63),
+        (8, 512, 513),
+    ] {
+        let data = &input[..len * 8];
+        for (ones, k) in [
+            (true, 0),
+            (true, 63),
+            (true, 64),
+            (true, 75),
+            (true, 110),
+            (false, 0),
+            (false, 64),
+            (false, 430),
+        ] {
+            let end = select::<true>(data, bits, sentinel, k, ones, 2000).1;
+            for limit in (0..=end + 1).chain([u64::MAX]) {
+                let expected = select::<true>(data, bits, sentinel, k, ones, limit);
+                assert_eq!(
+                    select::<false>(data, bits, sentinel, k, ones, limit),
+                    expected,
+                    "len {len}, bits {bits}, total {sentinel}, k {k}, ones {ones}, limit {limit}"
+                );
+            }
+        }
+    }
+}
+
+#[test]
+fn packed_reductions_check_the_mask_prefix_stride_and_both_selection_paths() {
+    let src = std::str::from_utf8(trame_rank_select_checks::source("rank_select")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_rank_select_checks::contracts("rank_select"),
+        );
+        code
+    };
+    let src = src
+        .replace("[fn word ", "[fn masked ")
+        .replace("[call word]", "[call masked]");
+    let prefixes = "fuel.prefixes(";
+    let select = "fuel.select_full(";
+    let original = emit(&src);
+    assert!(original.contains(prefixes) && original.contains(select));
+    for (from, to, first, second) in [
+        (
+            "[le] [[u64 '64'] width]",
+            "[lt] [[u64 '64'] width]",
+            false,
+            false,
+        ),
+        ("[ones x inverse]", "[ones inverse x]", false, false),
+        ("[mulw] [eight", "[mul] [eight", false, false),
+        ("[mul] [j [u64 '9']]", "[mul] [j [u64 '8']]", false, true),
+        (
+            "[p n words ni nj acc out]",
+            "[p n words ni nj acc pack]",
+            false,
+            true,
+        ),
+        (
+            "[p n words i j next pack]",
+            "[p n words i j acc pack]",
+            false,
+            true,
+        ),
+        ("[lt] [k weight]", "[le] [k weight]", true, false),
+        ("[hit [i bits k]]", "[hit [k bits i]]", true, false),
+        ("[p n next left ones]", "[p n next k ones]", true, false),
+        (
+            "[position [[pos u64]] [add] [base offset]]",
+            "[position [[pos u64]] [add] [offset base]]",
+            true,
+            false,
+        ),
+    ] {
+        let changed = src.replace(from, to);
+        assert_ne!(src, changed);
+        let code = emit(&changed);
+        assert_eq!(
+            (code.contains(prefixes), code.contains(select)),
+            (first, second),
+            "{from}"
+        );
     }
 }
 
@@ -1238,6 +1562,50 @@ fn column_effects_reach_the_caller_and_aliasing_transfers_decline() {
 }
 
 #[test]
+fn indirect_reduction_requires_the_comparator_seed_tie_policy_and_result_order() {
+    let src = std::str::from_utf8(trame_indexed_heap_checks::source("indexed_heap")).unwrap();
+    let emit = |text: &str| {
+        let m = Module::decode(text.as_bytes()).unwrap();
+        let mut code = String::new();
+        lower::module(
+            &mut code,
+            "test",
+            &m,
+            &trame_indexed_heap_checks::contracts("indexed_heap"),
+        );
+        code
+    };
+    let src = src
+        .replace("[fn min_child ", "[fn choose ")
+        .replace("[call min_child]", "[call choose]");
+    let probe = "fuel.indirect_min(";
+    let original = emit(&src);
+    assert!(original.contains(probe));
+    assert!(original.contains("loan::key_pair("));
+    assert!(!emit(&src.replace("[lt] [x y]", "[le] [x y]")).contains("loan::key_pair("));
+    for (from, to) in [
+        ("[lt] [x y]", "[le] [x y]"),
+        ("[or] [lower tie]", "[and] [lower tie]"),
+        (
+            "[h keys next end first id key]",
+            "[h keys next end id first key]",
+        ),
+        ("[take j best]", "[take best j]"),
+        ("[take other id]", "[take other key]"),
+        ("[value other key id]", "[value key other id]"),
+        (
+            "[h keys next end index winner low]",
+            "[h keys next end winner index low]",
+        ),
+        ("[s14 ret [best id key]]", "[s14 ret [id best key]]"),
+    ] {
+        let changed = src.replace(from, to);
+        assert_ne!(src, changed);
+        assert!(!emit(&changed).contains(probe), "{from}");
+    }
+}
+
+#[test]
 fn counted_read_replays_bad_indices_after_a_valid_prefix() {
     fn scan<const TRACE: bool>(ids: &[u64], start: u64, end: u64, limit: u64) -> Snapshot {
         let data = ids.iter().flat_map(|x| x.to_le_bytes()).collect::<Vec<_>>();
@@ -1255,10 +1623,13 @@ fn counted_read_replays_bad_indices_after_a_valid_prefix() {
             .map(|(i, id, key)| vec![i, id, key]);
         (result, m.ticks(), data, vec![])
     }
-    for last in [1, 3, 5, 7, 8, u64::MAX] {
+    for last in [0, 1, 3, 5, 7, 8, u64::MAX] {
         let ids = [6, 1, 0, 2, last];
         for (start, end) in [
             (0, 0),
+            (0, 1),
+            (0, 5),
+            (2, 5),
             (2, 1),
             (1, 4),
             (1, 5),

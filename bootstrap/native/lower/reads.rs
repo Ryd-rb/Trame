@@ -207,6 +207,125 @@ pub(super) fn steps_for(out: &mut String, m: &Module, b: &Block) {
     .unwrap();
 }
 
+// Strict lexicographic comparison of two (u64 key, u64 id) pairs.
+// In particular, equal pairs must keep the first index.
+pub(super) fn pair_order(b: &Block) -> Option<()> {
+    use shift::{params, result, simple};
+    let [a, x, b_key, y]: [Value; 4] = params(b).try_into().ok()?;
+    if b.params.iter().any(|(_, t)| *t != Type::integer("u64")) {
+        return None;
+    }
+    let [lower, same, earlier, tie, test] = &b.steps[..] else {
+        return None;
+    };
+    let flag = |step: &Step| result(step, &Type::Bool);
+    if !simple(lower, "lt", &[a.clone(), b_key.clone()])
+        || !simple(same, "eq", &[a, b_key])
+        || !simple(earlier, "lt", &[x, y])
+        || !simple(tie, "and", &[flag(same)?, flag(earlier)?])
+        || !simple(test, "or", &[flag(lower)?, flag(tie)?])
+        || !matches!(&b.term,Term::Ret(v) if v==&[flag(test)?])
+    {
+        return None;
+    }
+    Some(())
+}
+
+fn pair_less(m: &Module, s: &Step, args: &[Value]) -> Option<Value> {
+    let Op::Call(helper) = &s.op else { return None };
+    if s.args != args {
+        return None;
+    }
+    pair_order(loan::leaf(m, helper)?)?;
+    shift::result(s, &Type::Bool)
+}
+
+// Prove the seed, counted reduction and final projection together. This
+// allows a single slice check for the consecutive ids. The indirect key
+// reads still require a dynamic check for every id.
+pub(super) fn indirect_min(out: &mut String, m: &Module, f: &Function) -> Option<()> {
+    use scans::read;
+    use shift::{params, result, simple, uint};
+    let [entry, head, body, done] = &f.blocks[..] else {
+        return None;
+    };
+    let [first, key, inc] = &entry.steps[..] else {
+        return None;
+    };
+    let Term::Go(begin) = &entry.term else {
+        return None;
+    };
+    let [ids, keys, start, end]: [Value; 4] = params(entry).try_into().ok()?;
+    let u = Type::integer("u64");
+    let id = read(m, first, &ids, &start)?;
+    let rank = read(m, key, &keys, &id)?;
+    if !simple(inc, "add", &[start.clone(), uint(1)])
+        || begin.target != head.name
+        || begin.args
+            != [
+                ids.clone(),
+                keys.clone(),
+                result(inc, &u)?,
+                end.clone(),
+                start.clone(),
+                id,
+                rank,
+            ]
+    {
+        return None;
+    }
+    let [cmp] = &head.steps[..] else { return None };
+    let Term::If(test, visit, stop) = &head.term else {
+        return None;
+    };
+    let args = params(head);
+    if !simple(cmp, "lt", &args[2..4])
+        || test != &result(cmp, &Type::Bool)?
+        || visit.target != body.name
+        || visit.args != args
+        || stop.target != done.name
+        || stop.args != args[4..]
+        || !done.steps.is_empty()
+        || !matches!(&done.term,Term::Ret(v) if *v==params(done))
+    {
+        return None;
+    }
+    let [other, value_at, take, index, winner, low, step] = &body.steps[..] else {
+        return None;
+    };
+    let Term::Go(back) = &body.term else {
+        return None;
+    };
+    let mut args = params(body);
+    let x = read(m, other, &args[0], &args[2])?;
+    let a = read(m, value_at, &args[1], &x)?;
+    let take = pair_less(
+        m,
+        take,
+        &[a.clone(), x.clone(), args[6].clone(), args[5].clone()],
+    )?;
+    for (i, sel, candidate) in [(4, index, args[2].clone()), (5, winner, x), (6, low, a)] {
+        if !simple(sel, "select", &[take.clone(), candidate, args[i].clone()]) {
+            return None;
+        }
+        args[i] = result(sel, &u)?;
+    }
+    if !simple(step, "add", &[args[2].clone(), uint(1)]) {
+        return None;
+    }
+    args[2] = result(step, &u)?;
+    if back.target != head.name || back.args != args {
+        return None;
+    }
+    let [ids, keys, start, end] = [&ids, &keys, &start, &end].map(value);
+    writeln!(
+        out,
+        "if let Some(result)=fuel.indirect_min({ids},{keys},{start},{end}){{return Ok(result);}}"
+    )
+    .unwrap();
+    Some(())
+}
+
 // A single read-only body with an invariant limit and an exact unit
 // increment always takes the same number of steps per successful pass.
 // On any failed read or scalar operation the original loop below resumes

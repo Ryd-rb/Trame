@@ -26,6 +26,7 @@ fn main() {
     println!("cargo:rerun-if-changed=lower/reads.rs");
     println!("cargo:rerun-if-changed=lower/records.rs");
     println!("cargo:rerun-if-changed=lower/loan.rs");
+    println!("cargo:rerun-if-changed=lower/packed.rs");
     println!("cargo:rerun-if-changed=lower/scans.rs");
     println!("cargo:rerun-if-changed=lower/scan.rs");
     println!("cargo:rerun-if-changed=lower/output.rs");

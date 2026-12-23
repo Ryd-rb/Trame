@@ -81,7 +81,7 @@ fn recognize(f: &Function) -> Option<Word> {
 
 // Verify the loop, the carried previous word, and the full population
 // helper used to count the low zeros after exactly k low-bit removals.
-fn nth(m: &Module, f: &Function) -> Option<()> {
+pub(super) fn nth(m: &Module, f: &Function) -> Option<()> {
     let [entry, head, skip, found] = &f.blocks[..] else {
         return None;
     };
@@ -143,6 +143,11 @@ fn nth(m: &Module, f: &Function) -> Option<()> {
         return None;
     }
     Some(())
+}
+
+pub(super) fn population(m: &Module, id: &str) -> bool {
+    m.function(id)
+        .is_ok_and(|f| recognize(f) == Some(Word::Population))
 }
 
 // A loan already holds the credit. At a public entry the fast path must

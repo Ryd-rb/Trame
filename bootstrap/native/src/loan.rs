@@ -4,12 +4,19 @@
 #![allow(dead_code, reason = "a standalone module may have no eligible graph")]
 use super::{Fault, Machine, Ptr, Region, Storage};
 
-// Keep ordered partial-commit recovery out of each inlined store group.
-// The generator emits the very same individual accesses on this path.
+// Keep recovery out of inlined store groups and read-only reductions.
+// The generator emits the original individual accesses on this path.
 #[cold]
 #[inline(never)]
-pub(super) fn separate(stores: impl FnOnce() -> Result<(), Fault>) -> Result<(), Fault> {
-    stores()
+pub(super) fn separate<T>(fallback: impl FnOnce() -> Result<T, Fault>) -> Result<T, Fault> {
+    fallback()
+}
+
+// Numeric order of the high and low halves is strict lexicographic
+// order, including when both keys or both identifiers are equal.
+#[inline(always)]
+pub(super) fn key_pair(key: u64, id: u64) -> u128 {
+    (u128::from(key) << 64) | u128::from(id)
 }
 
 pub(super) struct Fuel {
@@ -264,6 +271,118 @@ impl Fuel {
         true
     }
 
+    // Two entry sites, eight pairs of two-site tests, seven pack steps
+    // of seven sites each and a return cost 84. Each complete word adds
+    // 18 to read it, 14 to count it and two to accumulate and continue.
+    #[inline]
+    pub(super) fn prefixes(
+        &mut self,
+        words: &[[u8; 8]],
+        bits: u64,
+        len: u64,
+        block: u64,
+    ) -> Result<Option<(u64, u64)>, Fault> {
+        if block >= bits / 512 || block >= len / 8 {
+            return Ok(None);
+        }
+        let rows = words.as_chunks::<8>().0;
+        if block >= rows.len() as u64 {
+            return Ok(None);
+        }
+        self.pay(0)?;
+        self.pay(84 + 8 * 34)?;
+        let counts = rows[block as usize].map(|x| u64::from(u64::from_le_bytes(x).count_ones()));
+        let mut total = 0;
+        let mut packed = 0;
+        for (i, &count) in counts[..7].iter().enumerate() {
+            total += count;
+            packed |= total << (i * 9);
+        }
+        Ok(Some((total + counts[7], packed)))
+    }
+
+    // A skipped full word costs 18 for the read, 14 for population,
+    // two for the comparison and branch and three for the backedge.
+    // Only settle after finding the right bit. Otherwise the ordinary
+    // loop still handles the partial final word or any invalid directory.
+    #[inline]
+    pub(super) fn select_full(
+        &mut self,
+        words: &[[u8; 8]],
+        bits: u64,
+        start: u64,
+        mut k: u64,
+        ones: bool,
+    ) -> Result<Option<u64>, Fault> {
+        let end = (bits / 64).min(words.len() as u64);
+        if start >= end {
+            return Ok(None);
+        }
+        self.pay(0)?;
+        let count = (end - start).min(self.balance / 37);
+        let invert = if ones { 0 } else { u64::MAX };
+        for (offset, bytes) in words[start as usize..(start + count) as usize]
+            .iter()
+            .enumerate()
+        {
+            let x = u64::from_le_bytes(*bytes) ^ invert;
+            let weight = u64::from(x.count_ones());
+            if k < weight {
+                let offset = offset as u64;
+                let bit = bit_position(x, k).expect("rank below population");
+                self.balance -= offset * 37;
+                // 34 through the test, then multiply, call, the
+                // 21+6k selection, addition and return.
+                self.pay(59 + 6 * k)?;
+                return Ok(Some(64 * (start + offset) + bit));
+            }
+            k -= weight;
+        }
+        Ok(None)
+    }
+
+    // The first identifier and key cost eight each. The increment and
+    // transfer, last header and return make 21 fixed steps. Each later
+    // element adds 30. A bad key declines without changing the balance.
+    #[inline(always)]
+    pub(super) fn indirect_min(
+        &mut self,
+        ids: &[[u8; 8]],
+        keys: &[[u8; 8]],
+        start: u64,
+        end: u64,
+    ) -> Option<(u64, u64, u64)> {
+        if start >= end || end > ids.len() as u64 || self.balance > Self::CAP {
+            return None;
+        }
+        let more = end - start - 1;
+        let available = self.balance.checked_sub(21)?;
+        if more > available / 30 {
+            return None;
+        }
+        let (first, tail) = ids[start as usize..end as usize].split_first()?;
+        let pair = |bytes: [u8; 8]| {
+            let id = u64::from_le_bytes(bytes);
+            let key = u64::from_le_bytes(*keys.get(usize::try_from(id).ok()?)?);
+            Some(key_pair(key, id))
+        };
+        let mut low = pair(*first)?;
+        let mut winner = start;
+        for (i, &word) in tail.iter().enumerate() {
+            let candidate = pair(word)?;
+            if candidate < low {
+                winner = start + i as u64 + 1;
+                low = candidate;
+            }
+        }
+        self.balance = available - more * 30;
+        #[cfg(debug_assertions)]
+        {
+            self.pending = 0;
+        }
+        Some((winner, low as u64, (low >> 64) as u64))
+    }
+
     // A pure counted reduction can settle all completed iterations at
     // once. Retain the incoming balance until every load has succeeded.
     #[inline(always)]
@@ -386,6 +505,42 @@ impl Fuel {
         Ok(Some(left))
     }
 
+    // When all stops return directly, also settle the final visit here.
+    // The full scan plus one return bounds every path. Each visited row
+    // is complete, including the field loaded only on a successful match.
+    #[inline]
+    pub(super) fn resolve_rows<const WIDTH: usize, const COST: u64, T>(
+        &mut self,
+        words: &[[u8; 8]],
+        capacity: u64,
+        index: u64,
+        cursor: u64,
+        exhausted: T,
+        stop: impl Fn(&[[u8; 8]; WIDTH], u64, u64) -> Option<(T, u64)>,
+    ) -> Result<Option<T>, Fault> {
+        let rows = words.as_chunks::<WIDTH>().0;
+        if capacity > rows.len() as u64 || index >= capacity || cursor >= capacity {
+            return Ok(None);
+        }
+        self.pay(0)?;
+        let count = capacity - cursor;
+        if count > self.balance.saturating_sub(1) / COST {
+            return Ok(None);
+        }
+        let rows = &rows[..capacity as usize];
+        let mut i = index as usize;
+        for distance in cursor..capacity {
+            if let Some((result, ticks)) = stop(&rows[i], i as u64, distance) {
+                debug_assert!((1..=COST).contains(&ticks));
+                self.balance -= (distance - cursor) * COST + ticks;
+                return Ok(Some(result));
+            }
+            i = if i + 1 == rows.len() { 0 } else { i + 1 };
+        }
+        self.balance -= count * COST + 1;
+        Ok(Some(exhausted))
+    }
+
     // Only whole rows on the continuing path count. Leave the last row
     // to the original graph even if every predicate succeeds, since the
     // counter bound itself may choose a different exit there.
@@ -434,6 +589,33 @@ impl Fuel {
             },
             next,
         ))
+    }
+
+    // Two header ticks, five for the slot helper, then store, increment
+    // and transfer. On decline no iteration has changed the allocation.
+    #[inline]
+    pub(super) fn fill_records<const WIDTH: usize>(
+        &mut self,
+        words: &mut [[u8; 8]],
+        start: u64,
+        end: u64,
+        x: u64,
+    ) -> Result<u64, Fault> {
+        const { assert!(WIDTH > 0 && WIDTH <= 64) };
+        if start >= end || end > words.len().div_ceil(WIDTH) as u64 {
+            return Ok(start);
+        }
+        self.pay(0)?;
+        let count = end - start;
+        if count > self.balance / 10 {
+            return Ok(start);
+        }
+        let last = words.len().min(end as usize * WIDTH);
+        for row in words[start as usize * WIDTH..last].chunks_mut(WIDTH) {
+            row[0] = x.to_le_bytes();
+        }
+        self.balance -= 10 * count;
+        Ok(end)
     }
 
     // The generated step has no uncommitted stores on a declined path.
@@ -503,19 +685,18 @@ impl Fuel {
         index: u64,
         bound: u64,
         cursor: u64,
-    ) -> Result<(u64, u64), Fault> {
-        let original = (index, cursor);
+    ) -> Result<Option<u64>, Fault> {
         if cursor >= bound || index >= capacity || bound - cursor > capacity {
-            return Ok(original);
+            return Ok(None);
         }
         let rows = words.as_chunks::<STRIDE>().0;
         if capacity > rows.len() as u64 {
-            return Ok(original);
+            return Ok(None);
         }
         self.pay(0)?;
         let count = bound - cursor;
-        if count > self.balance / 16 {
-            return Ok(original);
+        if count > self.balance.saturating_sub(3) / 16 {
+            return Ok(None);
         }
         let rows = &rows[..capacity as usize];
         let start = index as usize + 1;
@@ -528,16 +709,30 @@ impl Fuel {
             .position(zero)
             .unwrap_or_else(|| tail + second.iter().position(zero).unwrap_or(second.len()))
             as u64;
-        self.balance -= 16 * skipped;
-        let next = index + skipped;
-        Ok((
-            if next < capacity {
-                next
-            } else {
-                next - capacity
-            },
-            cursor + skipped,
-        ))
+        if skipped == count {
+            // One final header and return after the last miss.
+            self.balance -= 16 * count + 3;
+            Ok(Some(0))
+        } else {
+            self.balance -= 16 * (skipped + 1) + 1;
+            Ok(Some(cursor + skipped))
+        }
+    }
+}
+
+pub(super) const COLUMNS: usize = 6;
+const READ: u16 = 1;
+const WRITE: u16 = 2;
+
+pub(super) struct Column<'a, 'b> {
+    region: &'a mut Region<'b>,
+    rights: u16,
+}
+
+impl Region<'_> {
+    #[inline(always)]
+    pub(super) fn column_bits(&self) -> u16 {
+        u16::from(self.read_words) | (u16::from(self.write_words) << 1)
     }
 }
 
@@ -546,31 +741,54 @@ impl<'b, const TRACE: bool> Machine<'_, 'b, TRACE> {
     pub(super) fn columns<const N: usize>(
         &mut self,
         bases: [Ptr; N],
-    ) -> Option<[&mut Region<'b>; N]> {
+    ) -> Option<[Column<'_, 'b>; N]> {
+        const { assert!(N > 0 && N <= COLUMNS) };
         if TRACE || bases.iter().any(|p| p.run != self.run || p.offset != 0) {
             return None;
         }
         // The ordered prefix proves pairwise disjointness and bounds in
         // one slice operation. Other layouts keep the general check.
-        if N >= 3 && bases.iter().enumerate().all(|(i, p)| p.region == i) {
-            return Some(self.regions.first_chunk_mut::<N>()?.each_mut());
+        if N >= 2 && bases.iter().enumerate().all(|(i, p)| p.region == i) {
+            let mut prefix = self.column_rights;
+            return Some(
+                self.regions
+                    .first_chunk_mut::<N>()?
+                    .each_mut()
+                    .map(|region| {
+                        let rights = prefix & (READ | WRITE);
+                        prefix >>= 2;
+                        debug_assert_eq!(rights, region.column_bits());
+                        Column { region, rights }
+                    }),
+            );
         }
-        self.regions.get_disjoint_mut(bases.map(|p| p.region)).ok()
+        let regions = self
+            .regions
+            .get_disjoint_mut(bases.map(|p| p.region))
+            .ok()?;
+        Some(regions.map(|region| Column {
+            rights: region.column_bits(),
+            region,
+        }))
     }
 }
 
-impl Region<'_> {
+impl<'a> Column<'a, '_> {
     #[inline(always)]
-    pub(super) fn shared_column(&self) -> Option<&[[u8; 8]]> {
-        self.read_words.then(|| self.bytes().as_chunks::<8>().0)
+    pub(super) fn shared_column(self) -> Option<&'a [[u8; 8]]> {
+        if self.rights & READ == 0 {
+            return None;
+        }
+        Some(self.region.bytes().as_chunks::<8>().0)
     }
 
     #[inline(always)]
-    pub(super) fn exclusive_column(&mut self, reads: bool) -> Option<&mut [[u8; 8]]> {
-        if !self.write_words || (reads && !self.read_words) {
+    pub(super) fn exclusive_column(self, reads: bool) -> Option<&'a mut [[u8; 8]]> {
+        let needed = if reads { READ | WRITE } else { WRITE };
+        if self.rights & needed != needed {
             return None;
         }
-        let Storage::Exclusive(bytes) = &mut self.storage else {
+        let Storage::Exclusive(bytes) = &mut self.region.storage else {
             return None;
         };
         Some(bytes.as_chunks_mut::<8>().0)
@@ -631,6 +849,50 @@ mod tests {
     }
 
     #[test]
+    fn all_ordered_grants_and_permutations_preserve_read_write_separation() {
+        let mut bytes = [[0; 8]; 7];
+        for mask in 0..4096u16 {
+            let mut slot = 0;
+            let mut regions = bytes.each_mut().map(|b| {
+                let bits = if slot < 6 {
+                    (mask >> (slot * 2)) & 3
+                } else {
+                    2
+                };
+                slot += 1;
+                let read = if bits & READ != 0 { 8 } else { 7 };
+                let write = if bits & WRITE != 0 { 8 } else { 7 };
+                Region::owned(b, 8)
+                    .unwrap()
+                    .restrict(0..read, 0..write)
+                    .unwrap()
+            });
+            let mut m = Machine::<false>::new(&mut regions, 1).unwrap();
+            assert_eq!(m.column_rights, mask);
+            for order in [[0, 1, 2, 3, 4, 5], [5, 4, 3, 2, 1, 0], [6, 0, 1, 5, 4, 3]] {
+                let p = order.map(|i| m.base(i).unwrap());
+                let bits = order.map(|i| if i < 6 { (mask >> (i * 2)) & 3 } else { 2 });
+                assert_eq!(
+                    m.columns(p).unwrap().map(|r| r.shared_column().is_some()),
+                    bits.map(|b| b & READ != 0)
+                );
+                assert_eq!(
+                    m.columns(p)
+                        .unwrap()
+                        .map(|r| r.exclusive_column(false).is_some()),
+                    bits.map(|b| b & WRITE != 0)
+                );
+                assert_eq!(
+                    m.columns(p)
+                        .unwrap()
+                        .map(|r| r.exclusive_column(true).is_some()),
+                    bits.map(|b| b == 3)
+                );
+            }
+        }
+    }
+
+    #[test]
     fn byte_prefixes_select_in_every_lane_and_at_full_population() {
         for lane in 0..8 {
             let shift = lane * 8;
@@ -673,7 +935,9 @@ mod tests {
                     let p = m.base(0).unwrap();
                     let [r] = m.columns([p]).unwrap();
                     assert_eq!(r.shared_column().is_some(), can_read);
+                    let [r] = m.columns([p]).unwrap();
                     assert_eq!(r.exclusive_column(false).is_some(), can_write);
+                    let [r] = m.columns([p]).unwrap();
                     assert_eq!(r.exclusive_column(true).is_some(), can_read && can_write);
                     assert_eq!(m.word_view(p).is_some(), can_read && can_write);
                     assert_eq!(m.write_view(p).is_some(), can_read && can_write);
@@ -682,8 +946,7 @@ mod tests {
                 let mut trace = Machine::<true>::new(&mut regions, 1).unwrap();
                 let p = trace.base(0).unwrap();
                 assert!(trace.columns([p]).is_none());
-                assert!(regions[0].shared_column().is_none());
-                assert!(regions[0].exclusive_column(false).is_none());
+                assert_eq!(regions[0].column_bits(), 0);
             }
         }
     }

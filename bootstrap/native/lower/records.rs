@@ -5,6 +5,69 @@
 use super::*;
 use shift::{params, result, simple, uint};
 
+// Fill one field per record. The terminating test still runs, and the
+// last record only needs to contain the word actually written.
+pub(super) fn fill(m: &Module, f: &Function, h: &Block) -> Option<String> {
+    let [cmp] = &h.steps[..] else { return None };
+    let Term::If(test, visit, _) = &h.term else {
+        return None;
+    };
+    let args = params(h);
+    let [lo, hi] = &cmp.args[..] else { return None };
+    let position = |v: &Value| args.iter().position(|x| x == v);
+    let i = position(lo)?;
+    let n = position(hi)?;
+    if i == n
+        || !simple(cmp, "lt", &cmp.args)
+        || test != &result(cmp, &Type::Bool)?
+        || visit.args != args
+    {
+        return None;
+    }
+    let b = f.blocks.iter().find(|b| b.name == visit.target)?;
+    let [at, store, next] = &b.steps[..] else {
+        return None;
+    };
+    let Op::Call(helper) = &at.op else {
+        return None;
+    };
+    let bytes = shift::stride(m, helper)?;
+    let Term::Go(back) = &b.term else { return None };
+    let u = Type::integer("u64");
+    let mut carried = params(b);
+    let p = carried.iter().position(|v| v == &at.args[0])?;
+    let element = match &store.args[..] {
+        [v, x] if *v == result(at, &Type::Ptr)? => x,
+        _ => return None,
+    };
+    let x = if let Value::Int(_, _) = element {
+        value(element)
+    } else {
+        let k = carried.iter().position(|v| v == element)?;
+        if k == i {
+            return None;
+        }
+        value(&args[k])
+    };
+    if !(8..=512).contains(&bytes)
+        || !bytes.is_multiple_of(8)
+        || at.args[1] != carried[i]
+        || !matches!(&store.op,Op::Store(t) if t==&u)
+        || !simple(next, "add", &[carried[i].clone(), uint(1)])
+    {
+        return None;
+    }
+    carried[i] = result(next, &u)?;
+    if back.target != h.name || back.args != carried {
+        return None;
+    }
+    let [base, start, end] = [&args[p], lo, hi].map(value);
+    Some(format!(
+        "let {start}=fuel.fill_records::<{}>(&mut words[{base}..],{start},{end},{x})?;\n",
+        bytes / 8
+    ))
+}
+
 #[derive(Clone, PartialEq, Eq)]
 enum Symbol {
     Base,

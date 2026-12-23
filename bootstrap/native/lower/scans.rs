@@ -63,10 +63,11 @@ pub(super) fn successor(m: &Module, s: &Step, i: &Value, n: &Value) -> Option<Va
 }
 
 // A miss advances one record around a ring, reads the first word and
-// increments the cursor. Resume the actual graph on a hit or final test.
+// increments the cursor. Check both exit arguments and their returns so
+// the last successful load need not run again through the scalar path.
 fn cyclic(m: &Module, f: &Function, h: &Block) -> Option<(u64, [Value; 5])> {
     let [compare] = &h.steps[..] else { return None };
-    let Term::If(test, yes, _) = &h.term else {
+    let Term::If(test, yes, empty) = &h.term else {
         return None;
     };
     let header = params(h);
@@ -83,7 +84,7 @@ fn cyclic(m: &Module, f: &Function, h: &Block) -> Option<(u64, [Value; 5])> {
     let [advance, at, load, equals, inc] = &visit.steps[..] else {
         return None;
     };
-    let Term::If(matched, _, miss) = &visit.term else {
+    let Term::If(matched, hit, miss) = &visit.term else {
         return None;
     };
     let Op::Call(slot) = &at.op else { return None };
@@ -94,6 +95,17 @@ fn cyclic(m: &Module, f: &Function, h: &Block) -> Option<(u64, [Value; 5])> {
     let mut args = params(visit);
     let j = successor(m, advance, &args[2], &args[1])?;
     let u = Type::integer("u64");
+    let found = target(f, hit)?;
+    let full = target(f, empty)?;
+    if hit.args != args[4..]
+        || !found.steps.is_empty()
+        || !matches!(&found.term,Term::Ret(v) if *v==params(found))
+        || !empty.args.is_empty()
+        || !full.steps.is_empty()
+        || !matches!(&full.term,Term::Ret(v) if v==&[uint(0)])
+    {
+        return None;
+    }
     if at.args != [args[0].clone(), j.clone()]
         || !matches!(&load.op,Op::Load(t) if t==&u)
         || load.args != [result(at, &Type::Ptr)?]
@@ -114,7 +126,7 @@ fn cyclic(m: &Module, f: &Function, h: &Block) -> Option<(u64, [Value; 5])> {
 pub(super) fn ring(out: &mut String, m: &Module, f: &Function, g: &structure::Group) {
     if let Some((stride, args)) = cyclic(m, f, &f.blocks[g.head]) {
         let [base, cap, index, bound, cursor] = args.each_ref().map(value);
-        writeln!(out,"let ({index},{cursor})=fuel.skip_ring::<{stride}>(&words[{base}..],{cap},{index},{bound},{cursor})?;").unwrap();
+        writeln!(out,"if let Some(result)=fuel.skip_ring::<{stride}>(&words[{base}..],{cap},{index},{bound},{cursor})?{{return Ok((result,));}}").unwrap();
     } else if let Some(code) = row_tests(m, f, &g.body) {
         out.push_str(&code);
     } else if let Some(code) = reverse(m, f, &f.blocks[g.head]) {
@@ -221,7 +233,14 @@ fn linked(m: &Module, f: &Function, h: &Block) -> Option<String> {
 // or adds the logical offset. Both paths cost six including the call.
 fn circular_index(m: &Module, call: &Step, args: &[Value]) -> Option<Value> {
     let Op::Call(id) = &call.op else { return None };
-    let f = m.function(id).ok()?;
+    if call.args != args {
+        return None;
+    }
+    circular_helper(m.function(id).ok()?)?;
+    result(call, &Type::integer("u64"))
+}
+
+pub(super) fn circular_helper(f: &Function) -> Option<[Value; 3]> {
     let [entry, _, _] = &f.blocks[..] else {
         return None;
     };
@@ -234,12 +253,11 @@ fn circular_index(m: &Module, call: &Step, args: &[Value]) -> Option<Value> {
     let [c, h, k]: [Value; 3] = params(entry).try_into().ok()?;
     let u = Type::integer("u64");
     let span = result(sub, &u)?;
-    if call.args != args
-        || !simple(sub, "sub", &[c, h.clone()])
+    if !simple(sub, "sub", &[c.clone(), h.clone()])
         || !simple(cmp, "le", &[span.clone(), k.clone()])
         || test != &result(cmp, &Type::Bool)?
         || wrap.args != [k.clone(), span]
-        || straight.args != [h, k]
+        || straight.args != [h.clone(), k.clone()]
     {
         return None;
     }
@@ -253,7 +271,40 @@ fn circular_index(m: &Module, call: &Step, args: &[Value]) -> Option<Value> {
             return None;
         }
     }
-    result(call, &u)
+    Some([c, h, k])
+}
+
+// For h <= c, k < c-h proves h+k fits, and the other arm proves
+// k-(c-h) fits. Both paths cost five ticks without the caller.
+pub(super) fn circular(out: &mut String, f: &Function, borrowed: bool) -> bool {
+    let Some(args) = circular_helper(f) else {
+        return false;
+    };
+    let [c, h, k] = args.each_ref().map(value);
+    if borrowed {
+        writeln!(
+            out,
+            "if {h}>{c} {{return Err(fuel.fail(0,Fault::Integer));}}
+            fuel.defer(5);"
+        )
+        .unwrap();
+    } else {
+        writeln!(
+            out,
+            "if !TRACE && ctx.remaining>=5 && {h}<={c} {{ctx.remaining-=5;"
+        )
+        .unwrap();
+    }
+    writeln!(
+        out,
+        "let tail={c}.wrapping_sub({h});
+        return Ok((if {k}>=tail {{{k}.wrapping_sub(tail)}}else{{{h}.wrapping_add({k})}},));"
+    )
+    .unwrap();
+    if !borrowed {
+        out.push_str("}\n");
+    }
+    true
 }
 
 // A backwards scan discards records while a field satisfies an ordered
@@ -335,6 +386,59 @@ fn reverse(m: &Module, f: &Function, h: &Block) -> Option<String> {
     ))
 }
 
+// A terminal edge can return constants, the current index and distance,
+// or one loaded field of the current row. Map block-local names through
+// the actual transfer. Anything else leaves this exit to ordinary code.
+fn row_exit(f: &Function, e: &Edge, args: &[Value], bytes: u64) -> Option<(String, usize)> {
+    let b = target(f, e)?;
+    let Term::Ret(answer) = &b.term else {
+        return None;
+    };
+    let locals = params(b);
+    let source = |v: &Value| e.args.get(locals.iter().position(|x| x == v)?);
+    let extra = match &b.steps[..] {
+        [] => None,
+        [off, load] => {
+            let [ptr, Value::Int(_, delta)] = &off.args[..] else {
+                return None;
+            };
+            let offset = u64::try_from(delta).ok()?;
+            let u = Type::integer("u64");
+            if source(ptr)? != args.get(5)?
+                || !matches!(&off.op,Op::Simple(op) if op=="off")
+                || !offset.is_multiple_of(8)
+                || offset >= bytes
+                || !matches!(&load.op,Op::Load(t) if t==&u)
+                || load.args != [result(off, &Type::Ptr)?]
+            {
+                return None;
+            }
+            Some((result(load, &u)?, offset / 8))
+        }
+        _ => return None,
+    };
+    let mut values = Vec::new();
+    for v in answer {
+        values.push(if !matches!(v, Value::Local(_)) {
+            value(v)
+        } else if let Some((name, index)) = &extra
+            && v == name
+        {
+            format!("u64::from_le_bytes(row[{index}])")
+        } else {
+            let actual = source(v)?;
+            if actual == args.get(3)? {
+                "slot".into()
+            } else if actual == args.get(4)? {
+                "distance".into()
+            } else {
+                return None;
+            }
+        });
+    }
+    Some((tuple(values.into_iter()), b.steps.len() + 1))
+}
+
 // A chain of short-circuit comparisons can visit each complete record
 // once. Generate the actual predicates from the typed field, operand and
 // edge at each site. A failed predicate leaves the entire row for the
@@ -359,6 +463,7 @@ fn row_tests(m: &Module, f: &Function, body: &[structure::Group]) -> Option<Stri
         return None;
     }
     let mut guards = String::new();
+    let mut exits = Some(String::new());
     for (i, g) in tests.iter().enumerate() {
         let b = &f.blocks[g.head];
         let mut args = params(b);
@@ -387,11 +492,12 @@ fn row_tests(m: &Module, f: &Function, body: &[structure::Group]) -> Option<Stri
             return None;
         };
         let next = &f.blocks[body[i + 1].head];
-        let (advance, when) = match (yes.target == next.name, no.target == next.name) {
-            (true, false) => (yes, true),
-            (false, true) => (no, false),
+        let (advance, stop, when) = match (yes.target == next.name, no.target == next.name) {
+            (true, false) => (yes, no, true),
+            (false, true) => (no, yes, false),
             _ => return None,
         };
+        let exit = row_exit(f, stop, &args, stride);
         if i + 1 == tests.len() {
             args.pop();
         }
@@ -425,17 +531,20 @@ fn row_tests(m: &Module, f: &Function, body: &[structure::Group]) -> Option<Stri
         } else {
             return None;
         };
-        writeln!(
-            guards,
-            "if (u64::from_le_bytes(row[{offset}]) {relation} {rhs}) != {when} {{return false;}}"
-        )
-        .unwrap();
+        let check = format!("if (u64::from_le_bytes(row[{offset}]) {relation} {rhs}) != {when}");
+        writeln!(guards, "{check} {{return false;}}").unwrap();
+        if let (Some(code), Some((answer, steps))) = (&mut exits, exit) {
+            let ticks = 8 + 4 * i + steps;
+            writeln!(code, "{check} {{return Some(({answer},{ticks}));}}").unwrap();
+        } else {
+            exits = None;
+        }
     }
     let step = &f.blocks[last.head];
     let [add, range, forward] = &step.steps[..] else {
         return None;
     };
-    let Term::If(more, back, _) = &step.term else {
+    let Term::If(more, back, exhausted) = &step.term else {
         return None;
     };
     let mut args = params(step);
@@ -457,6 +566,16 @@ fn row_tests(m: &Module, f: &Function, body: &[structure::Group]) -> Option<Stri
     let cost = 16 + 4 * (tests.len() - 1);
     let width = stride / 8;
     let [base, cap, index, cursor] = [&base, &cap, &index, &cursor].map(value);
+    // At most three ticks after a stopping test. The next comparison
+    // costs four and advancing costs eight. A full pass with the final
+    // constant return therefore bounds every early exit.
+    if let Some(exits) = exits
+        && let Some((full, 1)) = row_exit(f, exhausted, &[], stride)
+    {
+        return Some(format!(
+            "if let Some(result)=fuel.resolve_rows::<{width},{cost},_>(&words[{base}..],{cap},{index},{cursor},{full},|row,slot,distance|{{{exits}None}})?{{return Ok(result);}}\n"
+        ));
+    }
     Some(format!(
         "let ({index},{cursor})=fuel.test_rows::<{width},{cost}>(&words[{base}..],{cap},{index},{cursor},|row,distance|{{{guards}true}})?;\n"
     ))

@@ -18,6 +18,8 @@ mod columns;
 mod count;
 #[path = "lower/loan.rs"]
 mod loan;
+#[path = "lower/packed.rs"]
+mod packed;
 #[path = "lower/reads.rs"]
 mod reads;
 #[path = "lower/records.rs"]
@@ -228,7 +230,9 @@ fn direct(out: &mut String, m: &Module, f: &Function, mode: Mode) -> bool {
     if mode == Mode::Read && !groups.iter().any(|g| !g.body.is_empty()) {
         return false;
     }
-    if matches!(mode, Mode::Loan | Mode::Columns(_)) && bits::emit(out, m, f, true) {
+    if matches!(mode, Mode::Loan | Mode::Columns(_))
+        && (bits::emit(out, m, f, true) || scans::circular(out, f, true))
+    {
         return true;
     }
     let mut flow = Flow::new(f, &ids, mode);
@@ -320,13 +324,19 @@ fn emit_groups(
                 scans::emit(out, m, f, &f.blocks[h]);
             } else if mode == Mode::Loan {
                 scans::ring(out, m, f, g);
-                if let Some(code) = records::updates(m, f, g) {
+                if let Some(code) =
+                    records::fill(m, f, &f.blocks[h]).or_else(|| records::updates(m, f, g))
+                {
                     out.push_str(&code);
                 }
             } else if let Mode::Columns(graph) = mode
                 && graph.shared(h)
             {
-                let _ = reads::counted(out, m, f, &f.blocks[h]);
+                if let Some(code) = packed::select(m, f, &f.blocks[h]) {
+                    out.push_str(&code);
+                } else {
+                    let _ = reads::counted(out, m, f, &f.blocks[h]);
+                }
             }
             writeln!(
                 out,
@@ -431,7 +441,10 @@ fn function(
     // Let the caller consume wide results directly. The ordinary path
     // still has a separate out-of-line body for each declined grant.
     let borrowed = word_plans.is_some_and(|(l, c)| l.contains(f) || c.contains(f));
-    if small(f) || (borrowed && f.outputs.len() >= 3) {
+    if small(f)
+        || (borrowed && f.outputs.len() >= 3)
+        || word_plans.is_some_and(|(_, c)| c.inline(f))
+    {
         out.push_str("#[inline(always)]\n");
     } else if borrowed {
         out.push_str("#[inline]\n");
@@ -485,6 +498,7 @@ fn function(
         loan::emit(out, loans, f, &results);
         columns::emit(out, columns, f, &results);
         bits::emit(out, m, f, false);
+        scans::circular(out, f, false);
     }
     if let [b] = f.blocks.as_slice()
         && let Term::Ret(values) = &b.term

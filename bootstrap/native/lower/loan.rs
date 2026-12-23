@@ -432,6 +432,22 @@ fn emit_leaf(out: &mut String, b: &Block, caller: &Step, prior: &mut usize) {
         unreachable!()
     };
     let lhs = tuple(caller.out.iter().map(|(n, _)| name(n)));
+    if reads::pair_order(b).is_some() {
+        let [a, x, b, y]: [String; 4] = caller
+            .args
+            .iter()
+            .map(value)
+            .collect::<Vec<_>>()
+            .try_into()
+            .unwrap();
+        writeln!(
+            out,
+            "let {lhs}=(loan::key_pair({a},{x})<loan::key_pair({b},{y}),);"
+        )
+        .unwrap();
+        *prior += 7;
+        return;
+    }
     let params = tuple(b.params.iter().map(|(n, _)| name(n)));
     writeln!(out, "let {lhs}={{let {params}={};", arguments(&caller.args)).unwrap();
     *prior += 1;
