@@ -67,6 +67,7 @@ The player accepts `--seed N` and `--windowed`. Use one of these modes for local
 
 * `--check` runs initialization, every finite predicate on the installed code and the application's check routine.
 * `--profile N --case K` measures N CPU benchmark calls without a device.
+* Add `--samples` to a CPU profile to inspect each signed benchmark return value in order. A line starts with `steps`, the zero-based index of its first call and up to 64 values. The last line still reports the sum. The player reserves at most 200,000 additional words and prints them after the run. Collect timings with sampling off.
 * `--probe N` submits N frames to a hidden native window. It discovers devices and supplies neutral input. Add `--validation` for SDK validation and synchronization checks, or `--isa NEW_DIRECTORY` to request the driver's compiled pipeline representations. Availability depends on driver support. GPU timestamps measure command execution. Submission times include presentation backpressure and do not measure display latency.
 * `--probe N --workload --case K` runs the Trame benchmark once per submitted frame before the application loop. The benchmark receives 8,333 microseconds and the loop receives zero elapsed time so a fixed-step application can present the benchmark state. Retries reuse that step. This permits bounded tests under load and reports the sum of the benchmark return values alongside the device timings. A general application's loop may still change state. Compare the sum with the headless case only when the application defines that relation.
 

@@ -25,6 +25,45 @@ fn rendered_workloads_are_bounded_and_opt_in() {
     assert!(o.workload && o.validation);
 }
 #[test]
+fn benchmark_samples_require_a_bounded_headless_profile() {
+    let read = |s: &str| super::Options::read(s.split_ascii_whitespace().map(str::to_string));
+    for args in [
+        "--samples",
+        "--check --samples",
+        "--probe 64 --workload --samples",
+        "--profile 0 --samples",
+        "--samples --profile 200001",
+        "--profile 60 --samples --check",
+    ] {
+        assert!(read(args).is_err(), "{args}");
+    }
+    assert!(!read("--profile 1").unwrap().samples);
+    let opt = read("--samples --profile 200000 --case -7 --seed 3").unwrap();
+    assert!(opt.samples);
+    assert_eq!((opt.profile, opt.case, opt.seed()), (Some(200000), -7, 3));
+}
+
+#[test]
+fn sample_rows_preserve_order_offsets_and_signed_extremes() {
+    let mut values: Vec<i32> = (-63..=63).collect();
+    values.extend([i32::MIN, i32::MAX]);
+    let mut out = vec![];
+    super::write_samples(&mut out, &values).unwrap();
+    let text = String::from_utf8(out).unwrap();
+    let mut recovered = vec![];
+    for row in text.lines() {
+        let mut columns = row.split_ascii_whitespace();
+        assert_eq!(columns.next(), Some("steps"));
+        let offset = columns.next().unwrap().parse::<usize>().unwrap();
+        assert_eq!(offset, recovered.len());
+        recovered.extend(columns.map(|v| v.parse::<i32>().unwrap()));
+        assert_eq!(recovered.len() - offset, 64.min(values.len() - offset));
+    }
+    assert_eq!(recovered, values);
+    assert!(super::write_samples(&mut &mut [0u8; 3][..], &values).is_err());
+}
+
+#[test]
 fn application_self_check() {
     let mut m = allocate(6221105, 0);
     checked(|f| start(&mut m, f), START_FUEL).unwrap();

@@ -27,6 +27,7 @@ struct Options {
     windowed: bool,
     check: bool,
     profile: Option<u32>,
+    samples: bool,
     probe: Option<u32>,
     isa: Option<PathBuf>,
     validation: bool,
@@ -48,6 +49,7 @@ impl Options {
                 "--windowed" => opt.windowed = true,
                 "--check" => opt.check = true,
                 "--profile" => opt.profile = Some(number(args.next())?),
+                "--samples" => opt.samples = true,
                 "--probe" => opt.probe = Some(number(args.next())?),
                 "--isa" => opt.isa = Some(args.next().ok_or("missing output directory")?.into()),
                 "--validation" => opt.validation = true,
@@ -67,6 +69,9 @@ impl Options {
                 }
                 _ => return Err(format!("unknown option {arg}")),
             }
+        }
+        if opt.samples && opt.profile.is_none() {
+            return Err("--samples requires --profile".into());
         }
         if [opt.profile.is_some(), opt.probe.is_some(), opt.check]
             .into_iter()
@@ -109,6 +114,16 @@ fn stats(label: &str, times: &mut [u64]) {
         percentile(100)
     );
 }
+fn write_samples(out: &mut impl std::io::Write, samples: &[i32]) -> std::io::Result<()> {
+    for (row, group) in samples.chunks(64).enumerate() {
+        write!(out, "steps {}", row * 64)?;
+        for value in group {
+            write!(out, " {value}")?;
+        }
+        writeln!(out)?;
+    }
+    out.flush()
+}
 fn headless(opt: &Options, seed: i32) -> Result<(), String> {
     let mut m = allocate(seed, opt.case);
     let t = Instant::now();
@@ -129,6 +144,7 @@ fn headless(opt: &Options, seed: i32) -> Result<(), String> {
     } else if let Some(n) = opt.profile {
         println!("{}: seed={seed} case={} init={startup:?}", TITLE, opt.case);
         let mut times = Vec::with_capacity(n as usize);
+        let mut samples = opt.samples.then(|| Vec::with_capacity(n as usize));
         let mut total = 0i64;
         for i in 0..n {
             put(&mut m[EVENTS], 14, &[i as i32]);
@@ -136,8 +152,15 @@ fn headless(opt: &Options, seed: i32) -> Result<(), String> {
             let sample = checked(|f| bench(&mut m, f), FRAME_FUEL)?;
             times.push(t.elapsed().as_micros() as u64);
             total += i64::from(sample);
+            if let Some(values) = &mut samples {
+                values.push(sample);
+            }
         }
         stats("CPU workload", &mut times);
+        if let Some(values) = samples {
+            let mut out = std::io::BufWriter::new(std::io::stdout().lock());
+            write_samples(&mut out, &values).map_err(|e| format!("writing samples: {e}"))?;
+        }
         println!("sum={total}");
     }
     Ok(())
