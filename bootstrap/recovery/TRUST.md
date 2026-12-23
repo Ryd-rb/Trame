@@ -20,6 +20,14 @@ reserved-name slice. The graphics implementation predated the latter exposure,
 but no strict producer-blind graphics claim is available from this worker.
 No further producer source is being consulted.
 
+At the lead's explicit request, the original public eighteen-case compiler
+batch and its public check receipt were read as development regression input.
+Those immutable observations are used only by the separately selected corpus
+exercise, never as hidden answers or an admission dependency. The input source
+compiler remains bound by an independently supplied descriptor and is parsed
+and interpreted at command runtime. The worker has not opened that compiler
+implementation while writing this harness.
+
 The installed player.trame has not been opened. Application commands require
 a separately selected frozen player path and byte-for-byte equality with the
 last original input part. A product-local identity cannot select that trust.
@@ -42,6 +50,16 @@ unmodeled procedure transition is unresolved. The separate public development
 exercise path consumes explicitly selected cases and expected result/region
 values; no check or package admission depends on those cases. All of these
 changes and their public controls remain unexecuted pending the full freeze.
+
+The protected client profile is checked separately against the published
+client/1 contract. Every package-check and comparison route requires the
+externally selected complete descriptor. The source pin closure, service
+absence/configuration, cold source/native sites, full PE and both adapter
+regions are bound independently. Physical JZ/JNZ use0f84/0f85 as explicitly
+confirmed by the lead. Recovery starts no service or child process. Actual
+service installation/approval, OS IPC behavior, protected-command policy and
+harness-child containment remain trusted-launcher obligations. The public
+controls assert no protected trial authority and remain unexecuted.
 
 Generation comparison now retains one-read package snapshots and performs
 the full supported-profile check under separately selected original inputs

@@ -117,7 +117,7 @@ inline void check_plan(const Node& plan,const std::string& profile,const NativeP
     for(const auto& pin:list(plan.field("pins",0),0)){arity(pin,2,0);if(pin.items[0].kind!=Node::Unsigned)reject(0,pin.begin,"pin offset must be unsigned");uint64_t offset=pin.items[0].number;auto hex=string(pin.items[1],0);if(hex.empty() || hex.size()%2 || hex.find_first_not_of("0123456789abcdef")!=std::string::npos)reject(0,pin.begin,"pin bytes must be positive lowercase hex");uint64_t count=hex.size()/2;if(offset<previous || offset>bytes.size() || count>bytes.size()-offset || !boundaries.count(offset) || !boundaries.count(offset+count))reject(0,pin.begin,"pin is overlapping or not instruction aligned");for(size_t j=0;j<count;++j){auto digit=[](char c){return c<='9'?c-'0':c-'a'+10;};if(bytes[static_cast<size_t>(offset)+j]!=(digit(hex[2*j])*16+digit(hex[2*j+1])))reject(0,offset+j,"final native pin mismatch");}previous=offset+count;}
 }
 inline std::vector<std::string> package_names(const std::string& profile) {
-    if(profile=="windows-x64" || profile=="device/1" || profile=="surface/1")return {"sources.bin","lengths.bin","linked.trame","code.words","sites.tsv","origins.bin","map.bin","program.exe","build.bin","input.trc"};
+    if(profile=="windows-x64" || profile=="client/1" || profile=="device/1" || profile=="surface/1")return {"sources.bin","lengths.bin","linked.trame","code.words","sites.tsv","origins.bin","map.bin","program.exe","build.bin","input.trc"};
     if(profile=="kernel/1")return {"sources.bin","lengths.bin","linked.trame","code.words","sites.tsv","origins.bin","map.bin","signatures.trc","build.bin","input.trc"};
     if(profile=="graphics/1")return {"sources.bin","lengths.bin","bindings.trc","entries.trc","functions.trc","reads.trc","map.bin","graphics.spv","build.bin","input.trc"};
     if(profile=="rivo.sys-x64/1")return {"sources.bin","lengths.bin","linked.trame","job.trc","sites.trc","result.trc","map.bin","code.bin","build.bin","input.trc"};
@@ -142,6 +142,7 @@ inline void check_web_module_files(const std::map<std::string,std::vector<uint8_
 inline void check_kernel_files(const std::map<std::string,std::vector<uint8_t>>& files,const std::string& profile);
 inline void check_graphics_files(const std::map<std::string,std::vector<uint8_t>>& files);
 inline void check_application_files(const std::map<std::string,std::vector<uint8_t>>& files,const std::string& profile,const std::vector<uint8_t>& selected_player);
+inline void check_client_files(const std::map<std::string,std::vector<uint8_t>>& files,const std::vector<uint8_t>& selected_descriptor);
 struct PackageBindings {const std::vector<uint8_t>* sources;const std::vector<uint8_t>* lengths;const std::vector<uint8_t>* descriptor;};
 struct PackageSnapshot {std::string profile;std::map<std::string,std::vector<uint8_t>> files;};
 inline PackageSnapshot read_package_snapshot(const fs::path& directory){
@@ -155,6 +156,7 @@ inline void check_package_snapshot(const PackageSnapshot& snapshot,const std::ve
     validate_package_snapshot(snapshot);const auto& files=snapshot.files;const auto& profile=snapshot.profile;
     if(selected_inputs){for(auto binding:{std::make_pair("sources.bin",selected_inputs->sources),std::make_pair("lengths.bin",selected_inputs->lengths),std::make_pair("input.trc",selected_inputs->descriptor)}){if(!binding.second)throw std::logic_error("selected package input binding missing");compare_bytes(files.at(binding.first),binding.second->data(),binding.second->size(),std::string("externally selected original ")+binding.first);}}
     auto sizes=word_file(files.at("lengths.bin"));auto evidence=word_file(files.at("build.bin"));if(evidence.size()!=7)reject(0,0,"build evidence must contain seven words");
+    if(profile=="client/1"){if(!selected_player)unsupported(0,0,"client verification requires the separately selected complete client descriptor");check_client_files(files,*selected_player);return;}
     if(profile=="device/1" || profile=="surface/1"){if(!selected_player)unsupported(0,0,"application verification requires separately selected frozen player source");check_application_files(files,profile,*selected_player);return;}
     if(profile=="rivo.sys-x64/1"){check_monitored_files(files);return;}
     if(profile=="systems/1"){check_scheduled_files(files);return;}

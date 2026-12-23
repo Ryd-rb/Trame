@@ -49,8 +49,10 @@ recovery w1 SOURCE WASM
 recovery m2 PROFILE SOURCE CODE
 recovery check PACKAGE
 recovery check PACKAGE PLAYER
+recovery check CLIENT-PACKAGE CLIENT.TRC
 recovery check-bound SOURCES LENGTHS INPUT.TRC PACKAGE
 recovery check-bound SOURCES LENGTHS INPUT.TRC PACKAGE PLAYER
+recovery check-bound SOURCES LENGTHS INPUT.TRC CLIENT-PACKAGE CLIENT.TRC
 recovery check SOURCES LENGTHS LEGACY-DIRECTORY
 recovery bootstrap compiler.trc NEWDIR
 recovery produce compiler.trc NEWDIR
@@ -75,6 +77,7 @@ recovery systems-source SOURCES LENGTHS [JOB]
 recovery systems SOURCES LENGTHS JOB RESULT EVENTS [INPUT.TRC]
 recovery systems-compare SOURCES LENGTHS JOB RESULT [INPUT.TRC]
 recovery exercise compiler.trc CASES.trc
+recovery corpus compiler.trc bootstrap/rebuild/evidence/batch.trc
 recovery web-rules-source SOURCE
 recovery web-rules-guards SOURCE
 recovery web-rules-correspondence SOURCE EXPANDED
@@ -306,6 +309,19 @@ It does not read candidate products or supply an admission verdict to
 may contain their own expected values; hidden or official expected products
 are neither read nor used by this development path.
 
+`corpus` is another full-recovery-only development exercise. It requires the
+exact immutable public eighteen-case batch with SHA-256
+`df837559766cd8592ee7770fe4741e4aaf333cfd6e6eb553231d18dde1540b3f`.
+It interprets the independently selected original compiler's named `compile`
+definition and exact `compile_contract`, with read-only input and fresh
+uninitialized output264 aligned8, at most250000 source ticks per case.
+Every status, source offset/output length, completed tick and successful
+product byte must equal the retained public observation. Successful images
+are additionally decoded independently from their original UM16 sources.
+Faults or exhausted fuel remain unresolved. Historical Rust/pin fields in
+the batch confer no current compiler-source authority; that selection comes
+from the separately supplied compiler.trc. No admission path depends on it.
+
 `web-rules-source` independently parses and types the original compact
 `!w1` finite rules form. `web-rules-guards` additionally checks a bounded
 global partition over exactly the guard-dependent scalar cells and event
@@ -352,6 +368,16 @@ the package to externally selected original source, partition and exact input
 descriptor bytes. Use this form when the launcher selects an approved C0;
 a self-consistent product-local source claim cannot select that authority.
 Package hashing and semantic checks use the same one-read member snapshots.
+For `client/1`, the optional external-file position is instead mandatory and
+contains the independently selected complete `client.trc`, including original
+source pins and the configured-versus-absent service. The same applies to
+`compare-packages`. A package-local descriptor supplies no service authority.
+The checker verifies tag13 evidence, exact typed entry/request identities,
+every cold native body and map, all PE/import/adapter bytes, the immutable
+descriptor section and complete padding. It validates the installed service
+path and digest syntax without opening or starting a service. Recovery never
+launches harness children. The trusted outer launcher must separately bind
+the actual approved service, process exits, transport and protected policy.
 File reads reject multiple links and Windows reparse points, including directory
 ancestors. Output paths require a fresh private directory and refuse existing
 or dangling-link members. Caller quiescence remains a premise; these checks do
