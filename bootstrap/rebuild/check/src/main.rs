@@ -11,7 +11,12 @@ use trame_checker_core::{
 };
 
 const LIMIT: usize = 16 * 1024;
+// A given checker accepts exactly one observation. The input cannot
+// choose the profile, the pins or the producer identity.
+#[cfg(not(feature = "borrowed-words"))]
 const BATCH: &[u8] = include_bytes!("../../evidence/batch.trc");
+#[cfg(feature = "borrowed-words")]
+const BATCH: &[u8] = include_bytes!("../../evidence/borrowed-words/batch.trc");
 const PINS: &[u8] = include_bytes!("../../inputs.tsv");
 const ONE: &[u8] = b"!u1\nconst 0 1\nret 0 0 0";
 const TWO: &[u8] = b"!u1\nconst 0 2\nret 0 0 0";

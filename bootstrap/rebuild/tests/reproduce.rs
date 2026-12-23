@@ -42,8 +42,11 @@ fn borrowed_generations_preserve_the_complete_compiler_observation() {
         "borrowed lowering was not exercised"
     );
     expected["rust"] = identity;
-    assert!(
-        observe() == to_vec(&expected).unwrap(),
-        "different compiler observation"
+    let pinned = include_bytes!("../evidence/borrowed-words/batch.trc");
+    assert_eq!(
+        to_vec(&expected).unwrap(),
+        pinned,
+        "unexpected compiler identity or changed observations"
     );
+    assert!(observe() == pinned, "different compiler observation");
 }

@@ -23,8 +23,12 @@ The same verification command also rebuilds **both** generations with the
 requires the two generated sources to be identical to one another. The
 additional test computes their length and SHA-256 from the compiled input,
 requires a different Rust identity, and compares every other field and the
-canonical encoding with the original packet. The independent checker and
-its receipt remain bound exclusively to the original packet.
+canonical encoding with the original packet. The current backend must also
+reproduce the exact [second batch](evidence/borrowed-words/batch.trc).
+The independent checker builds once per profile. Its default build accepts
+only the original packet. Its feature build accepts only the second packet
+and reproduces a separate [receipt](evidence/borrowed-words/check.trc).
+Each rejects the other profile's packet. No submitted data selects a profile.
 
 The chain has three distinct checks.
 

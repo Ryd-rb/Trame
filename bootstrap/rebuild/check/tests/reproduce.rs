@@ -23,12 +23,27 @@ fn check(input: &[u8]) -> Output {
 
 #[test]
 fn observed_packet_passes_and_mutations_never_publish() {
-    let observed = include_bytes!("../../evidence/batch.trc");
+    let historical = include_bytes!("../../evidence/batch.trc").as_slice();
+    let borrowed = include_bytes!("../../evidence/borrowed-words/batch.trc").as_slice();
+    let (observed, receipt, other) = if cfg!(feature = "borrowed-words") {
+        (
+            borrowed,
+            include_bytes!("../../evidence/borrowed-words/check.trc").as_slice(),
+            historical,
+        )
+    } else {
+        (
+            historical,
+            include_bytes!("../../evidence/check.trc").as_slice(),
+            borrowed,
+        )
+    };
     let r = check(observed);
     assert!(r.status.success(), "{}", String::from_utf8_lossy(&r.stderr));
     assert!(r.stderr.is_empty());
-    assert_eq!(r.stdout, include_bytes!("../../evidence/check.trc"));
+    assert_eq!(r.stdout, receipt);
     for (bytes, code) in [
+        (other, 4),
         (&b""[..], 4),
         (&observed[..observed.len() - 1], 4),
         (&[0; 16 * 1024 + 1][..], 5),

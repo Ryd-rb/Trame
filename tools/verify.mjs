@@ -115,7 +115,7 @@ if(flags.includes('--rebuild')||flags.includes('--all')){
   run('rustfmt',['--edition','2024','--check','--config','skip_children=true',
     ...['audit','corpus','export','make','seed'].map(s=>'bootstrap/rebuild/'+s+'.rs')]);
   testCrate('compiler-rebuild','bootstrap/rebuild','borrowed-words');
-  testCrate('compiler-recheck','bootstrap/rebuild/check');
+  testCrate('compiler-recheck','bootstrap/rebuild/check','borrowed-words');
 }
 if(flags.includes('--portable')||flags.includes('--all')){
   run('rustfmt',['--edition','2024','--check','--config','skip_children=true',
