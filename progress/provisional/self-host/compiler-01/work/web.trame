@@ -34,20 +34,25 @@
       [s9 [[bytes u64]] [mul] [j [u64 '24']]]
     ] [s10 ret [end bytes]]]
   ]]
-  [fn wasm_leb [ptr u64 u64 bool] [u64] wasm_leb_contract [
-    [entry [[dst ptr] [pos u64] [value u64] [signed bool]] [
+  [fn wasm_leb_cap [ptr u64 u64 u64 bool] [u64] wasm_leb_cap_contract [
+    [entry [[dst ptr] [cap u64] [pos u64] [value u64] [signed bool]] [
       [s0 [[threshold u64]] [select] [signed [u64 '64'] [u64 '128']]]
-    ] [s1 go [next [dst pos value threshold]]]]
-    [next [[dst ptr] [pos u64] [v u64] [threshold u64]] [
+    ] [s1 go [next [dst cap pos value threshold]]]]
+    [next [[dst ptr] [cap u64] [pos u64] [v u64] [threshold u64]] [
       [s2 [[more bool]] [le] [threshold v]]
       [s3 [[low u64]] [and] [v [u64 '127']]]
       [s4 [[high u64]] [or] [low [u64 '128']]]
       [s5 [[byte u64]] [select] [more high low]]
-      [s6 [[j u64]] [call xnum] [dst [u64 '8192'] pos byte [u64 '1']]]
+      [s6 [[j u64]] [call xnum] [dst cap pos byte [u64 '1']]]
       [s7 [[rest u64]] [lsr] [v [u8 '7']]]
-    ] [s8 if more [next [dst j rest threshold]] [end [j]]]]
+    ] [s8 if more [next [dst cap j rest threshold]] [end [j]]]]
     [end [[j u64]] [
     ] [s9 ret [j]]]
+  ]]
+  [fn wasm_leb [ptr u64 u64 bool] [u64] wasm_leb_contract [
+    [entry [[dst ptr] [pos u64] [value u64] [signed bool]] [
+      [s0 [[n u64]] [call wasm_leb_cap] [dst [u64 '8192'] pos value signed]]
+    ] [s1 ret [n]]]
   ]]
   [fn wasm_op [u64] [u64 bool] wasm_op_contract [
     [entry [[op u64]] [

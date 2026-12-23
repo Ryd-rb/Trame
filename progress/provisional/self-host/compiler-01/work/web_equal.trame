@@ -1,0 +1,133 @@
+!s1 (name BrowserEquality entry bw_equal decls [
+  [import span_parts procedure span_parts_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import span_equal procedure span_equal_contract]
+  [import bw_const procedure bw_const_contract]
+  [import bw_step procedure bw_step_contract]
+  [import ap_between procedure ap_between_contract]
+  [fn bw_digit [ptr u64 u64] [bool u64] bw_digit_contract [
+    [entry [[p ptr] [span u64] [format u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [span]]
+      [s1 [[decimal bool]] [eq] [format [u64 '4']]]
+      [s2 [[radix u64]] [select] [decimal [u64 '10'] [u64 '16']]]
+      [s3 [[limit u64]] [select] [decimal [u64 '5'] [u64 '4']]]
+    ] [s4 go [next [p a b decimal radix limit [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [at u64] [end u64] [decimal bool] [radix u64] [limit u64] [count u64] [sum u64]] [
+      [s5 [[more bool]] [lt] [at end]]
+    ] [s6 if more [item [p at end decimal radix limit count sum]] [done [decimal count sum]]]]
+    [item [[p ptr] [at u64] [end u64] [decimal bool] [radix u64] [limit u64] [count u64] [sum u64]] [
+      [s7 [[c u32] [j u64]] [call key_scalar] [p end at]]
+      [s8 [[v u64]] [cast u64] [c]]
+      [s9 [[d u64]] [subw] [v [u64 '48']]]
+      [s10 [[h u64]] [subw] [v [u64 '65']]]
+      [s11 [[digit bool]] [lt] [d [u64 '10']]]
+      [s12 [[upper bool]] [lt] [h [u64 '6']]]
+      [s13 [[letter u64]] [addw] [h [u64 '10']]]
+      [s14 [[value u64]] [select] [digit d letter]]
+      [s15 [[inRange bool]] [lt] [value radix]]
+      [s16 [[char bool]] [or] [digit upper]]
+      [s17 [[room bool]] [lt] [count limit]]
+      [s18 [[zero bool]] [eq] [sum [u64 '0']]]
+      [s19 [[some bool]] [lt] [[u64 '0'] count]]
+      [s20 [[prefix bool]] [and] [zero some]]
+      [s21 [[invalid bool]] [and] [prefix decimal]]
+      [s22 [[canonical bool]] [inv] [invalid]]
+      [s23 [[x bool]] [and] [inRange char]]
+      [s24 [[y bool]] [and] [room canonical]]
+      [s25 [[valid bool]] [and] [x y]]
+    ] [s26 if valid [accumulate [p j end decimal radix limit count sum value]] [fail []]]]
+    [accumulate [[p ptr] [at u64] [end u64] [decimal bool] [radix u64] [limit u64] [count u64] [sum u64] [value u64]] [
+      [s27 [[base u64]] [mul] [sum radix]]
+      [s28 [[next u64]] [add] [base value]]
+      [s29 [[n u64]] [add] [count [u64 '1']]]
+    ] [s30 go [next [p at end decimal radix limit n next]]]]
+    [done [[decimal bool] [count u64] [sum u64]] [
+      [s31 [[nonempty bool]] [lt] [[u64 '0'] count]]
+      [s32 [[four bool]] [eq] [count [u64 '4']]]
+      [s33 [[length bool]] [select] [decimal nonempty four]]
+      [s34 [[fits bool]] [le] [sum [u64 '65535']]]
+      [s35 [[ok bool]] [and] [length fits]]
+    ] [s36 ret [ok sum]]]
+    [fail [] [
+    ] [s37 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn bw_compare_text [ptr ptr u64 u64 u64 u64] [u64] bw_compare_text_contract [
+    [entry [[p ptr] [a ptr] [literal u64] [type u64] [value u64] [other u64]] [
+      [s0 [[both bool]] [eq] [type [u64 '3']]]
+    ] [s1 if both [compare [p literal other]] [parse [p a literal type value]]]]
+    [compare [[p ptr] [literal u64] [other u64]] [
+      [s2 [[same bool]] [call span_equal] [p literal p other]]
+      [s3 [[n u64]] [select] [same [u64 '1'] [u64 '0']]]
+      [s4 [[r u64]] [call bw_const] [[u64 '1'] n]]
+    ] [s5 ret [r]]]
+    [parse [[p ptr] [a ptr] [literal u64] [type u64] [value u64]] [
+      [s6 [[ok bool] [n u64]] [call bw_digit] [p literal type]]
+    ] [s7 if ok [emit [a value n]] [no []]]]
+    [emit [[a ptr] [value u64] [n u64]] [
+      [s8 [[c u64]] [call bw_const] [[u64 '2'] n]]
+      [s9 [[v u64]] [call bw_step] [a [u64 '1'] [u64 '1'] value c [u64 '0']]]
+    ] [s10 ret [v]]]
+    [no [] [
+      [s11 [[r u64]] [call bw_const] [[u64 '1'] [u64 '0']]]
+    ] [s12 ret [r]]]
+  ]]
+  [fn bw_mixed [ptr u64 u64] [u64] bw_mixed_contract [
+    [entry [[a ptr] [decimal u64] [hexValue u64]] [
+      [s0 [[first u64]] [call bw_const] [[u64 '2'] [u64 '1000']]]
+      [s1 [[last u64]] [call bw_const] [[u64 '2'] [u64 '9999']]]
+      [s2 [[lo u64]] [call bw_step] [a [u64 '3'] [u64 '1'] first decimal [u64 '0']]]
+      [s3 [[hi u64]] [call bw_step] [a [u64 '3'] [u64 '1'] decimal last [u64 '0']]]
+      [s4 [[good u64]] [call bw_step] [a [u64 '5'] [u64 '1'] lo hi [u64 '0']]]
+      [s5 [[ten u64]] [call bw_const] [[u64 '2'] [u64 '10']]]
+    ] [s6 go [next [a decimal hexValue good ten [u64 '1000'] [u64 '0']]]]]
+    [next [[a ptr] [decimal u64] [hexValue u64] [good u64] [ten u64] [k u64] [acc u64]] [
+      [s7 [[d u64]] [call bw_const] [[u64 '2'] k]]
+      [s8 [[q u64]] [call bw_step] [a [u64 '11'] [u64 '2'] decimal d [u64 '0']]]
+      [s9 [[digit u64]] [call bw_step] [a [u64 '12'] [u64 '2'] q ten [u64 '0']]]
+      [s10 [[begin bool]] [eq] [k [u64 '1000']]]
+    ] [s11 if begin [next [a decimal hexValue good ten [u64 '100'] digit]] [append [a decimal hexValue good ten k acc digit]]]]
+    [append [[a ptr] [decimal u64] [hexValue u64] [good u64] [ten u64] [k u64] [acc u64] [digit u64]] [
+      [s12 [[radix u64]] [call bw_const] [[u64 '2'] [u64 '16']]]
+      [s13 [[base u64]] [call bw_step] [a [u64 '10'] [u64 '2'] acc radix [u64 '0']]]
+      [s14 [[value u64]] [call bw_step] [a [u64 '8'] [u64 '2'] base digit [u64 '0']]]
+      [s15 [[j u64]] [div] [k [u64 '10']]]
+      [s16 [[more bool]] [lt] [[u64 '0'] j]]
+    ] [s17 if more [next [a decimal hexValue good ten j value]] [finish [a hexValue good value]]]]
+    [finish [[a ptr] [hexValue u64] [good u64] [value u64]] [
+      [s18 [[same u64]] [call bw_step] [a [u64 '1'] [u64 '1'] value hexValue [u64 '0']]]
+      [s19 [[r u64]] [call bw_step] [a [u64 '5'] [u64 '1'] good same [u64 '0']]]
+    ] [s20 ret [r]]]
+  ]]
+  [fn bw_equal [ptr ptr u64 u64 u64 u64 u64 u64] [u64 u64 u64] bw_equal_contract [
+    [entry [[p ptr] [a ptr] [left u64] [x u64] [lhs u64] [right u64] [y u64] [rhs u64]] [
+      [s0 [[t1 bool]] [call ap_between] [left [u64 '3'] [u64 '5']]]
+      [s1 [[t2 bool]] [call ap_between] [right [u64 '3'] [u64 '5']]]
+      [s2 [[text bool]] [and] [t1 t2]]
+      [s3 [[same bool]] [eq] [left right]]
+    ] [s4 if text [text [p a left x lhs right y rhs same]] [simple [a x y same]]]]
+    [text [[p ptr] [a ptr] [left u64] [x u64] [lhs u64] [right u64] [y u64] [rhs u64] [same bool]] [
+      [s5 [[l bool]] [eq] [left [u64 '3']]]
+      [s6 [[r bool]] [eq] [right [u64 '3']]]
+    ] [s7 if l [literal [p a lhs right y rhs]] [other [p a left x lhs right y rhs same r]]]]
+    [other [[p ptr] [a ptr] [left u64] [x u64] [lhs u64] [right u64] [y u64] [rhs u64] [same bool] [r bool]] [
+    ] [s8 if r [literal [p a rhs left x lhs]] [order [a left x y same]]]]
+    [order [[a ptr] [left u64] [x u64] [y u64] [same bool]] [
+      [s9 [[decimal bool]] [eq] [left [u64 '4']]]
+      [s10 [[d u64]] [select] [decimal x y]]
+      [s11 [[h u64]] [select] [decimal y x]]
+    ] [s12 if same [simple [a x y same]] [mixed [a d h]]]]
+    [mixed [[a ptr] [d u64] [h u64]] [
+      [s13 [[v u64]] [call bw_mixed] [a d h]]
+    ] [s14 ret [[u64 '1'] v [u64 '0']]]]
+    [literal [[p ptr] [a ptr] [s u64] [type u64] [v u64] [other u64]] [
+      [s15 [[r u64]] [call bw_compare_text] [p a s type v other]]
+    ] [s16 ret [[u64 '1'] r [u64 '0']]]]
+    [simple [[a ptr] [x u64] [y u64] [ok bool]] [
+    ] [s17 if ok [emit [a x y]] [fail []]]]
+    [emit [[a ptr] [x u64] [y u64]] [
+      [s18 [[v u64]] [call bw_step] [a [u64 '1'] [u64 '1'] x y [u64 '0']]]
+    ] [s19 ret [[u64 '1'] v [u64 '0']]]]
+    [fail [] [
+    ] [s20 ret [[u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

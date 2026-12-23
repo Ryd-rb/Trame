@@ -1,0 +1,147 @@
+!s1 (name BrowserSections entry bw_wasm decls [
+  [import xnum procedure xnum_contract]
+  [import wasm_leb_cap procedure wasm_leb_cap_contract]
+  [import copy_range procedure copy_range_contract]
+  [import xbytes procedure xbytes_contract]
+  [import bw_fn procedure bw_fn_contract]
+  [import get_word procedure get_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import bw_scalar_body procedure bw_scalar_body_contract]
+  [import bw_allocator procedure bw_allocator_contract]
+  [import bw_dispatcher procedure bw_dispatcher_contract]
+  [fn bw_section [ptr u64 u64 ptr u64] [u64] bw_section_contract [
+    [entry [[q ptr] [pos u64] [tag u64] [bytes ptr] [n u64]] [
+      [s0 [[a u64]] [call xnum] [q [u64 '4194304'] pos tag [u64 '1']]]
+      [s1 [[b u64]] [call wasm_leb_cap] [q [u64 '4194304'] a n [bool -]]]
+      [s2 [[status u8] [end u64]] [call copy_range] [bytes [u64 '0'] n q [u64 '4194304'] b]]
+    ] [s3 ret [end]]]
+  ]]
+  [fn bw_i32s [ptr u64 u64] [u64] bw_i32s_contract [
+    [entry [[q ptr] [pos u64] [count u64]] [
+      [s0 [[at u64]] [call wasm_leb_cap] [q [u64 '4194304'] pos count [bool -]]]
+    ] [s1 go [next [q at count]]]]
+    [next [[q ptr] [pos u64] [n u64]] [
+      [s2 [[some bool]] [lt] [[u64 '0'] n]]
+    ] [s3 if some [item [q pos n]] [done [pos]]]]
+    [item [[q ptr] [pos u64] [n u64]] [
+      [s4 [[j u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '127'] [u64 '1']]]
+      [s5 [[left u64]] [sub] [n [u64 '1']]]
+    ] [s6 go [next [q j left]]]]
+    [done [[pos u64]] [
+    ] [s7 ret [pos]]]
+  ]]
+  [fn bw_type_section [ptr ptr u64] [u64] bw_type_section_contract [
+    [entry [[q ptr] [a ptr] [n u64]] [
+      [s0 [[count u64]] [add] [n [u64 '2']]]
+      [s1 [[at u64]] [call wasm_leb_cap] [q [u64 '4194304'] [u64 '0'] count [bool -]]]
+    ] [s2 go [next [q a n [u64 '0'] at]]]]
+    [next [[q ptr] [a ptr] [n u64] [i u64] [pos u64]] [
+      [s3 [[more bool]] [lt] [i n]]
+    ] [s4 if more [item [q a n i pos]] [end [q pos]]]]
+    [item [[q ptr] [a ptr] [n u64] [i u64] [pos u64]] [
+      [s5 [[row ptr]] [call bw_fn] [a i]]
+      [s6 [[np u64]] [call get_word] [row [u64 '0']]]
+      [s7 [[nr u64]] [call get_word] [row [u64 '1']]]
+      [s8 [[start u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '96'] [u64 '1']]]
+      [s9 [[params u64]] [call bw_i32s] [q start np]]
+      [s10 [[results u64]] [call bw_i32s] [q params nr]]
+      [s11 [[j u64]] [add] [i [u64 '1']]]
+    ] [s12 go [next [q a n j results]]]]
+    [end [[q ptr] [pos u64]] [
+      [s13 [[after u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '169473963095106617752130391797877637472'] [u64 '16']]]
+    ] [s14 ret [after]]]
+  ]]
+  [fn bw_functions [ptr u64] [u64] bw_functions_contract [
+    [entry [[q ptr] [count u64]] [
+      [s0 [[pos u64]] [call wasm_leb_cap] [q [u64 '4194304'] [u64 '0'] count [bool -]]]
+    ] [s1 go [next [q pos count [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [n u64] [i u64]] [
+      [s2 [[more bool]] [lt] [i n]]
+    ] [s3 if more [item [q pos n i]] [done [pos]]]]
+    [item [[q ptr] [pos u64] [n u64] [i u64]] [
+      [s4 [[at u64]] [call wasm_leb_cap] [q [u64 '4194304'] pos i [bool -]]]
+      [s5 [[j u64]] [add] [i [u64 '1']]]
+    ] [s6 go [next [q at n j]]]]
+    [done [[pos u64]] [
+    ] [s7 ret [pos]]]
+  ]]
+  [fn bw_preamble [ptr ptr ptr u64] [u64] bw_preamble_contract [
+    [entry [[q ptr] [section ptr] [a ptr] [n u64]] [
+      [s0 [[pages u64]] [call get_word] [a [u64 '2']]]
+      [s1 [[count u64]] [add] [n [u64 '2']]]
+      [s2 [[dispatch u64]] [add] [n [u64 '1']]]
+      [s3 [[pos u64]] [call xbytes] [q [u64 '4194304'] [u64 '0'] [u128 '6131245312'] [u64 '8']]]
+      [s4 [[types u64]] [call bw_type_section] [section a n]]
+      [s5 [[after u64]] [call bw_section] [q pos [u64 '1'] section types]]
+      [s6 [[fns u64]] [call bw_functions] [section count]]
+      [s7 [[fnend u64]] [call bw_section] [q after [u64 '3'] section fns]]
+      [s8 [[memory u64]] [call bw_memory] [q fnend pages]]
+      [s9 [[exports u64]] [call bw_exports] [q memory dispatch]]
+    ] [s10 ret [exports]]]
+  ]]
+  [fn bw_memory [ptr u64 u64] [u64] bw_memory_contract [
+    [entry [[q ptr] [pos u64] [pages u64]] [
+      [s0 [[end u64]] [call wasm_leb_cap] [q [u64 '4194304'] pos pages [bool -]]]
+      [s1 [[len u64]] [sub] [end pos]]
+      [s2 [[twice u64]] [mul] [len [u64 '2']]]
+      [s3 [[size u64]] [add] [twice [u64 '2']]]
+      [s4 [[ins0 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '5'] [u64 '1']]]
+      [s5 [[ins1 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins0 size [bool -]]]
+      [s6 [[ins2 u64]] [call xbytes] [q [u64 '4194304'] ins1 [u128 '257'] [u64 '2']]]
+      [s7 [[ins3 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins2 pages [bool -]]]
+      [s8 [[after u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins3 pages [bool -]]]
+    ] [s9 ret [after]]]
+  ]]
+  [fn bw_exports [ptr u64 u64] [u64] bw_exports_contract [
+    [entry [[q ptr] [pos u64] [dispatch u64]] [
+      [s0 [[end u64]] [call wasm_leb_cap] [q [u64 '4194304'] pos dispatch [bool -]]]
+      [s1 [[len u64]] [sub] [end pos]]
+      [s2 [[size u64]] [add] [len [u64 '20']]]
+      [s3 [[ins4 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '7'] [u64 '1']]]
+      [s4 [[ins5 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins4 size [bool -]]]
+      [s5 [[ins6 u64]] [call xbytes] [q [u64 '4194304'] ins5 [u128 '129518993666312396740254993286951667202'] [u64 '16']]]
+      [s6 [[ins7 u64]] [call xbytes] [q [u64 '4194304'] ins6 [u128 '6841204'] [u64 '4']]]
+      [s7 [[after u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins7 dispatch [bool -]]]
+    ] [s8 ret [after]]]
+  ]]
+  [fn bw_blob [ptr u64 ptr u64] [u64] bw_blob_contract [
+    [entry [[q ptr] [pos u64] [body ptr] [n u64]] [
+      [s0 [[start u64]] [call wasm_leb_cap] [q [u64 '4194304'] pos n [bool -]]]
+      [s1 [[status u8] [after u64]] [call copy_range] [body [u64 '0'] n q [u64 '4194304'] start]]
+    ] [s2 ret [after]]]
+  ]]
+  [fn bw_code [ptr ptr ptr ptr u64] [u64] bw_code_contract [
+    [entry [[q ptr] [p ptr] [a ptr] [map ptr] [n u64]] [
+      [s0 [[count u64]] [add] [n [u64 '2']]]
+      [s1 [[body ptr]] [call byte_ptr] [a [u64 '37000000']]]
+      [s2 [[pos u64]] [call wasm_leb_cap] [q [u64 '4194304'] [u64 '0'] count [bool -]]]
+    ] [s3 go [next [q pos p a map body n [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [p ptr] [a ptr] [map ptr] [body ptr] [n u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i n]]
+    ] [s5 if more [user [q pos p a map body n i]] [service [q pos p a body]]]]
+    [user [[q ptr] [pos u64] [p ptr] [a ptr] [map ptr] [body ptr] [n u64] [i u64]] [
+      [s6 [[size u64]] [call bw_scalar_body] [a i body map]]
+      [s7 [[after u64]] [call bw_blob] [q pos body size]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+      [s9 [[room bool]] [le] [after [u64 '4194304']]]
+    ] [s10 if room [next [q after p a map body n j]] [fail [after]]]]
+    [service [[q ptr] [pos u64] [p ptr] [a ptr] [body ptr]] [
+      [s11 [[tickets u64]] [call bw_allocator] [body a]]
+      [s12 [[start u64]] [call bw_blob] [q pos body tickets]]
+      [s13 [[dispatch u64]] [call bw_dispatcher] [body p a]]
+      [s14 [[end u64]] [call bw_blob] [q start body dispatch]]
+    ] [s15 ret [end]]]
+    [fail [[n u64]] [
+    ] [s16 ret [n]]]
+  ]]
+  [fn bw_wasm [ptr ptr ptr ptr] [bool u64] bw_wasm_contract [
+    [entry [[q ptr] [p ptr] [a ptr] [map ptr]] [
+      [s0 [[n u64]] [call get_word] [a [u64 '16']]]
+      [s1 [[section ptr]] [call byte_ptr] [a [u64 '32000000']]]
+      [s2 [[start u64]] [call bw_preamble] [q section a n]]
+      [s3 [[size u64]] [call bw_code] [section p a map n]]
+      [s4 [[end u64]] [call bw_section] [q start [u64 '10'] section size]]
+      [s5 [[ok bool]] [le] [end [u64 '4194304']]]
+    ] [s6 ret [ok end]]]
+  ]]
+])

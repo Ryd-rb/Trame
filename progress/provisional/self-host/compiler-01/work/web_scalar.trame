@@ -1,0 +1,170 @@
+!s1 (name BrowserScalar entry bw_scalar_body decls [
+  [import bw_bits procedure bw_bits_contract]
+  [import xbytes procedure xbytes_contract]
+  [import wasm_leb_cap procedure wasm_leb_cap_contract]
+  [import get_word procedure get_word_contract]
+  [import xnum procedure xnum_contract]
+  [import set_word procedure set_word_contract]
+  [import assign procedure assign_contract]
+  [import bw_fn procedure bw_fn_contract]
+  [import bw_op procedure bw_op_contract]
+  [fn bw_load [ptr u64 u64 u64] [u64] bw_load_contract [
+    [entry [[q ptr] [pos u64] [n u64] [arg u64]] [
+      [s0 [[kind u64] [bits u64]] [call bw_bits] [arg]]
+      [s1 [[literal bool]] [lt] [kind [u64 '4']]]
+    ] [s2 if literal [literal [q pos bits]] [local [q pos n kind bits]]]]
+    [literal [[q ptr] [pos u64] [bits u64]] [
+      [s3 [[ins0 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '65'] [u64 '1']]]
+      [s4 [[end u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins0 bits [bool +]]]
+    ] [s5 ret [end]]]
+    [local [[q ptr] [pos u64] [n u64] [kind u64] [bits u64]] [
+      [s6 [[temp bool]] [eq] [kind [u64 '5']]]
+      [s7 [[base u64]] [select] [temp n [u64 '0']]]
+      [s8 [[index u64]] [add] [base bits]]
+      [s9 [[ins1 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '32'] [u64 '1']]]
+      [s10 [[end u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins1 index [bool -]]]
+    ] [s11 ret [end]]]
+  ]]
+  [fn bw_scalar_op [u64] [u64] bw_scalar_op_contract [
+    [entry [[op u64]] [
+      [s0 [[x0 bool]] [eq] [op [u64 '1']]]
+      [s1 [[y0 u64]] [select] [x0 [u64 '70'] [u64 '0']]]
+      [s2 [[x1 bool]] [eq] [op [u64 '2']]]
+      [s3 [[y1 u64]] [select] [x1 [u64 '73'] y0]]
+      [s4 [[x2 bool]] [eq] [op [u64 '3']]]
+      [s5 [[y2 u64]] [select] [x2 [u64 '77'] y1]]
+      [s6 [[x3 bool]] [eq] [op [u64 '4']]]
+      [s7 [[y3 u64]] [select] [x3 [u64 '69'] y2]]
+      [s8 [[x4 bool]] [eq] [op [u64 '5']]]
+      [s9 [[y4 u64]] [select] [x4 [u64 '113'] y3]]
+      [s10 [[x5 bool]] [eq] [op [u64 '6']]]
+      [s11 [[y5 u64]] [select] [x5 [u64 '114'] y4]]
+      [s12 [[x6 bool]] [eq] [op [u64 '7']]]
+      [s13 [[y6 u64]] [select] [x6 [u64 '115'] y5]]
+      [s14 [[x7 bool]] [eq] [op [u64 '8']]]
+      [s15 [[y7 u64]] [select] [x7 [u64 '106'] y6]]
+      [s16 [[x8 bool]] [eq] [op [u64 '9']]]
+      [s17 [[y8 u64]] [select] [x8 [u64 '107'] y7]]
+      [s18 [[x9 bool]] [eq] [op [u64 '10']]]
+      [s19 [[y9 u64]] [select] [x9 [u64 '108'] y8]]
+    ] [s20 ret [y9]]]
+  ]]
+  [fn bw_scalar_step [ptr u64 ptr u64 u64] [u64] bw_scalar_step_contract [
+    [entry [[q ptr] [pos u64] [row ptr] [n u64] [target u64]] [
+      [s0 [[op u64]] [call get_word] [row [u64 '0']]]
+      [s1 [[x u64]] [call get_word] [row [u64 '2']]]
+      [s2 [[y u64]] [call get_word] [row [u64 '3']]]
+      [s3 [[z u64]] [call get_word] [row [u64 '4']]]
+      [s4 [[start u64]] [call bw_load] [q pos n x]]
+      [s5 [[select bool]] [eq] [op [u64 '13']]]
+    ] [s6 if select [select [q start n y z target]] [math [q start n op x y target]]]]
+    [select [[q ptr] [pos u64] [n u64] [y u64] [z u64] [target u64]] [
+      [s7 [[a u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '16388'] [u64 '2']]]
+      [s8 [[b u64]] [call bw_load] [q a n y]]
+      [s9 [[ins2 u64]] [call xbytes] [q [u64 '4194304'] b [u128 '33'] [u64 '1']]]
+      [s10 [[ins3 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins2 target [bool -]]]
+      [s11 [[c u64]] [call xbytes] [q [u64 '4194304'] ins3 [u128 '5'] [u64 '1']]]
+      [s12 [[d u64]] [call bw_load] [q c n z]]
+      [s13 [[ins4 u64]] [call xbytes] [q [u64 '4194304'] d [u128 '33'] [u64 '1']]]
+      [s14 [[ins5 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins4 target [bool -]]]
+      [s15 [[e u64]] [call xbytes] [q [u64 '4194304'] ins5 [u128 '11'] [u64 '1']]]
+    ] [s16 ret [e]]]
+    [math [[q ptr] [pos u64] [n u64] [op u64] [x u64] [y u64] [target u64]] [
+      [s17 [[div bool]] [eq] [op [u64 '11']]]
+      [s18 [[rem bool]] [eq] [op [u64 '12']]]
+    ] [s19 if div [divide [q pos y target]] [simple [q pos n op x y target rem]]]]
+    [divide [[q ptr] [pos u64] [y u64] [target u64]] [
+      [s20 [[kind u64] [bits u64]] [call bw_bits] [y]]
+    ] [s21 go [next [q pos bits target]]]]
+    [next [[q ptr] [pos u64] [k u64] [target u64]] [
+      [s22 [[more bool]] [lt] [[u64 '1'] k]]
+    ] [s23 if more [quotient [q pos k target]] [save [q pos target]]]]
+    [quotient [[q ptr] [pos u64] [k u64] [target u64]] [
+      [s24 [[after u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '142696955556919638958394689'] [u64 '11']]]
+      [s25 [[j u64]] [div] [k [u64 '10']]]
+    ] [s26 go [next [q after j target]]]]
+    [simple [[q ptr] [pos u64] [n u64] [op u64] [x u64] [y u64] [target u64] [rem bool]] [
+    ] [s27 if rem [remainder [q pos n x target]] [regular [q pos n op y target]]]]
+    [remainder [[q ptr] [pos u64] [n u64] [x u64] [target u64]] [
+      [s28 [[a u64]] [call bw_load] [q pos n x]]
+      [s29 [[after u64]] [call xbytes] [q [u64 '4194304'] a [u128 '557767076641268673246274451874106689'] [u64 '15']]]
+    ] [s30 go [save [q after target]]]]
+    [regular [[q ptr] [pos u64] [n u64] [op u64] [y u64] [target u64]] [
+      [s31 [[unary bool]] [eq] [op [u64 '4']]]
+    ] [s32 if unary [opcode [q pos op target]] [second [q pos n op y target]]]]
+    [second [[q ptr] [pos u64] [n u64] [op u64] [y u64] [target u64]] [
+      [s33 [[j u64]] [call bw_load] [q pos n y]]
+    ] [s34 go [opcode [q j op target]]]]
+    [opcode [[q ptr] [pos u64] [op u64] [target u64]] [
+      [s35 [[byte u64]] [call bw_scalar_op] [op]]
+      [s36 [[j u64]] [call xnum] [q [u64 '4194304'] pos byte [u64 '1']]]
+      [s37 [[wrap bool]] [le] [[u64 '8'] op]]
+    ] [s38 if wrap [mask [q j target]] [save [q j target]]]]
+    [mask [[q ptr] [pos u64] [target u64]] [
+      [s39 [[after u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '485398413121'] [u64 '5']]]
+    ] [s40 go [save [q after target]]]]
+    [save [[q ptr] [pos u64] [target u64]] [
+      [s41 [[ins6 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '33'] [u64 '1']]]
+      [s42 [[end u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins6 target [bool -]]]
+    ] [s43 ret [end]]]
+  ]]
+  [fn bw_span [ptr u64 u64 u64 u64] [] bw_span_contract [
+    [entry [[map ptr] [site u64] [start u64] [end u64] [base u64]] [
+      [s0 [[index u64]] [mul] [site [u64 '2']]]
+      [s1 [[x u64]] [sub] [start base]]
+      [s2 [[y u64]] [sub] [end base]]
+      [s3 [] [call set_word] [map index x]]
+      [s4 [] [call assign] [map index [u64 '1'] y]]
+    ] [s5 ret []]]
+  ]]
+  [fn bw_scalar_body [ptr u64 ptr ptr] [u64] bw_scalar_body_contract [
+    [entry [[a ptr] [f u64] [q ptr] [map ptr]] [
+      [s0 [[def ptr]] [call bw_fn] [a f]]
+      [s1 [[count u64]] [call get_word] [def [u64 '3']]]
+      [s2 [[some bool]] [lt] [[u64 '0'] count]]
+    ] [s3 if some [locals [a def q map count]] [empty [a def q map count]]]]
+    [locals [[a ptr] [def ptr] [q ptr] [map ptr] [count u64]] [
+      [s4 [[ins7 u64]] [call xbytes] [q [u64 '4194304'] [u64 '0'] [u128 '1'] [u64 '1']]]
+      [s5 [[ins8 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins7 count [bool -]]]
+      [s6 [[end u64]] [call xbytes] [q [u64 '4194304'] ins8 [u128 '127'] [u64 '1']]]
+    ] [s7 go [setup [a def q map count end]]]]
+    [empty [[a ptr] [def ptr] [q ptr] [map ptr] [count u64]] [
+      [s8 [[end u64]] [call xbytes] [q [u64 '4194304'] [u64 '0'] [u128 '0'] [u64 '1']]]
+    ] [s9 go [setup [a def q map count end]]]]
+    [setup [[a ptr] [def ptr] [q ptr] [map ptr] [count u64] [start u64]] [
+      [s10 [[params u64]] [call get_word] [def [u64 '0']]]
+      [s11 [[first u64]] [call get_word] [def [u64 '2']]]
+      [s12 [[site u64]] [call get_word] [def [u64 '5']]]
+    ] [s13 go [next [a def q map start params first count site [u64 '0'] start]]]]
+    [next [[a ptr] [def ptr] [q ptr] [map ptr] [start u64] [params u64] [first u64] [count u64] [site u64] [i u64] [pos u64]] [
+      [s14 [[more bool]] [lt] [i count]]
+    ] [s15 if more [op [a def q map start params first count site i pos]] [ret [a def q map start params site pos]]]]
+    [op [[a ptr] [def ptr] [q ptr] [map ptr] [start u64] [params u64] [first u64] [count u64] [site u64] [i u64] [pos u64]] [
+      [s16 [[index u64]] [add] [first i]]
+      [s17 [[row ptr]] [call bw_op] [a index]]
+      [s18 [[target u64]] [add] [params i]]
+      [s19 [[end u64]] [call bw_scalar_step] [q pos row params target]]
+      [s20 [] [call bw_span] [map site pos end start]]
+      [s21 [[j u64]] [add] [i [u64 '1']]]
+      [s22 [[s u64]] [add] [site [u64 '1']]]
+    ] [s23 go [next [a def q map start params first count s j end]]]]
+    [ret [[a ptr] [def ptr] [q ptr] [map ptr] [start u64] [params u64] [site u64] [pos u64]] [
+      [s24 [[n u64]] [call get_word] [def [u64 '1']]]
+      [s25 [[base u64]] [call get_word] [def [u64 '4']]]
+      [s26 [[offset u64]] [add] [base [u64 '1048576']]]
+    ] [s27 go [outputs [a q map start params site pos offset n pos]]]]
+    [outputs [[a ptr] [q ptr] [map ptr] [start u64] [params u64] [site u64] [pos u64] [offset u64] [count u64] [at u64]] [
+      [s28 [[more bool]] [lt] [[u64 '0'] count]]
+    ] [s29 if more [value [a q map start params site pos offset count at]] [close [q map start site pos at]]]]
+    [value [[a ptr] [q ptr] [map ptr] [start u64] [params u64] [site u64] [pos u64] [offset u64] [count u64] [at u64]] [
+      [s30 [[arg u64]] [call get_word] [a offset]]
+      [s31 [[j u64]] [call bw_load] [q at params arg]]
+      [s32 [[k u64]] [add] [offset [u64 '1']]]
+      [s33 [[left u64]] [sub] [count [u64 '1']]]
+    ] [s34 go [outputs [a q map start params site pos k left j]]]]
+    [close [[q ptr] [map ptr] [start u64] [site u64] [pos u64] [at u64]] [
+      [s35 [[end u64]] [call xbytes] [q [u64 '4194304'] at [u128 '11'] [u64 '1']]]
+      [s36 [] [call bw_span] [map site pos end start]]
+    ] [s37 ret [end]]]
+  ]]
+])

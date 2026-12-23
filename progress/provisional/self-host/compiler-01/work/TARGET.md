@@ -1139,7 +1139,7 @@ respectively. Payload begins at B+0x6000.
 6 vkGetPipelineExecutableStatisticsKHR
 6 vkGetPipelineExecutableInternalRepresentationsKHR
 6 vkResetCommandPool
-6 vkGetFenceStatus
+5 vkGetPhysicalDeviceMemoryProperties2
 ```
 
 ### Player service encodings
@@ -1484,3 +1484,251 @@ all prevent publication. The digest in these inputs identifies a
 one-byte public placeholder (ASCII a) for the private model only.
 `cases/zuno/runtime.trc` covers both limbs of a predicate input,
 timestamp wrap and carry, window placement and rank boundaries.
+
+For device players, `--lifecycle` requires a rendered probe of at least
+six submissions with workload and validation enabled. Preserve each
+scripted packet. At submissions 1 and 4 use zero extent, at submission 3
+request one less column (minimum one), and otherwise restore the client
+size. Keep compute buffers across target rebuilds and drain before
+retiring presentation resources. Exercise negative feature, storage and
+allocation limits with the same checks as device selection. Also require
+rejection of the all-bits host memory filter on a real four-byte storage
+buffer and drop it before any binding. Check validation after the attempt.
+Report heap usage where VK_EXT_memory_budget is available. These samples
+do not establish a peak. Keep this probe separate from measured runs.
+
+## Browser application package
+
+Target 12, `web-app/1`, uses the chapter 14 web-mailbox/1 binding.
+Accept a single original compact !w1 source for finite rules. For a
+module use the original !w1 and one pinned !s1 source in that order.
+Use the normal single input descriptor with target web-app/1 for rules.
+Members 2 through 7 in order are linked.trame, program.wasm, sites.trc,
+index.html, map.bin and adapter.js. All lengths are bytes, build tag 12.
+Keep generated browser assets as outputs. No browser process, JavaScript
+engine or external linker participates in building them.
+
+Use at most 256 pages, 4096 queue slots, commands, tickets, nodes,
+capabilities, routes and steps each, 253 state cells, 65536 expanded
+sites and 4 MiB each of source, expansion, Wasm, page and adapter.
+Check every cold expression. Validate all seven required observables,
+canonical scalar input types and all declared scopes. The local adapter
+has no external service grant. Deny requests through the regular
+completion path. Require unique guard partitions over the projected
+domains of cells and arguments read by guards. A stronger state invariant
+requires a separate proof if this sufficient check fails. The private
+checker bounds enumerated guard valuations at one million. Retain the
+UM-S steps even for constant operands and unselected rules.
+
+### Finite expansion
+
+Use the following spelling, without layout other than one ASCII space
+between siblings, and with no final LF. Consecutive indices start at zero.
+Function, parameter, result and site names have prefixes f, p, v and s.
+Use block b. The contract matching fN is cN. Each step has exactly one
+result vN for site sN. The terminator has the next site index. Use
+canonical unsigned decimal in single quotes and [bool +] or [bool -].
+
+```text
+!s1 (name Web entry f0 decls [[fn f0 [u32 u16 ...] [u32] c0 [[b [[p0 u32] [p1 u16] ...] [[s0 [[v0 bool]] [eq] [p0 [u32 '0']]] ...] [sN ret [...]]]]] ...])
+```
+
+Intern event names by first occurrence, capability result events first,
+then each route ok and its bad event if present. Shared names have one
+payload type and the union of their payload domains. Function f0 takes
+u32 event, u16 argument (zero if absent), then state cells in order. Its
+u32 choice starts at literal zero. For each rule in order emit event
+equality with the literal event ordinal, the guard, and of these two,
+then select between the one-based rule ordinal and the previous choice.
+Return the final choice. Functions f1 through fR, one per rule, take the
+same arguments. Lower writes in source order using only incoming cells,
+then return the entire updated state tuple in declaration order. Next
+place all emit commands, one function per command in rule and list order,
+then the view commands. These take just the state tuple, returning bool
+for the three Boolean operations, u16 otherwise. The dispatcher commits
+one tuple and materializes commands using those results in order.
+
+Emit operators after their operands, always left to right. Constants and
+cell reads use operands directly, as does a u16 argument. Each bool arg
+use emits eq of p1 and u16 one. Negation is inv. Other ordinary operators
+use the original spelling. Decimal, hex4 and rgb565 keep the underlying
+u16 operand for their format, literal text uses u16 zero. Compare colors
+and identical numeric formats by eq of the operands. Literal-to-literal
+comparison returns the constant bool for exact decoded scalar equality.
+To compare one literal with a formatted number, use eq of the numeric
+operand and the parsed u16 if the literal is canonical for the format.
+Otherwise use constant false. Preserve both operand computations.
+
+For decimal D against hex4 H in either order, emit le(1000,D),
+le(D,9999), and of these results. For k in 1000,100,10,1 emit div(D,k)
+then rem(quotient,10) for each digit. Start the accumulator with the
+first digit. For each later digit emit mulw(accumulator,16) then
+addw(product,digit). Finish with eq(accumulator,H) and and(inRange,equal).
+Use u16 throughout the arithmetic. This handles shared spellings without
+granting a string runtime.
+
+### Physical rules
+
+Use the standard version 1 Wasm header and only sections 1,3,5,7,10 in
+that order. Use shortest unsigned LEB except signed LEB for i32.const.
+One type per function in function order. Every value is i32. A function
+references its own type index. A fixed min/max memory of the declared
+page count is the only memory. Export memory then dispatch under those
+two names. Use one i32 local group for the declared extra locals, or no
+groups if empty. No imports, custom sections, tables or other bytes.
+
+First place all N expanded functions in order. Each has one extra local
+per step. Emit local.get (index among parameters then temporaries) or
+i32.const for each operand in order, the i32 operation, then local.set
+to the result index. inv uses eqz. Compare unsigned. Mask wrapping
+arithmetic with const 65535 and before the set. For select load the
+condition, if empty, load yes, set the result, else, load no, set the
+same result, end. Use Q = const 52429 mul const 10 shr_u const 9 shr_u,
+which divides any u16 by ten exactly. For div load the numerator then
+apply Q zero through three times according to the constant denominator
+1,10,100,1000. For rem load the numerator twice, Q, const 10 mul sub.
+The return site loads its operands in order and ends the function with
+0x0b. Use target 8 sites.trc and its 64-byte rows on the expanded bytes
+as the prefix of map.bin. Append one pair of LE64 offsets per site in
+order, begin and exclusive end within its function's instructions after
+the local declaration vector, including the final end in the ret site.
+
+Below, C(x), G(x) and S(x) mean i32.const, local.get and local.set.
+Use unsigned compares and logical right shifts, empty signature on
+every if and loop. L and W are i32.load and i32.store. B, H and P are
+load8_u, load16_u and store8. Use alignment exponent zero and offset
+zero except where an explicit nonzero offset is specified. Stack
+abbreviations describe exact instruction sequences. No implicit folds.
+I and O are the input and output bounds. A is I+O rounded up to four.
+Keep the phase at A, state cell j at A+4+4*j, then ticket slots at T
+immediately after the last state cell, four bytes per ticket. Check
+extent against page count. Unused slots contain zero. Use fresh opaque
+callback identities on every allocation, independent of the wire number.
+
+Function N takes one capability ordinal and returns a wire ticket.
+One extra local i at index 1. Scan for the lowest available slot. The
+slot records the capability ordinal plus one. C(0) reports exhaustion.
+A slots address instruction sequence ADDR(i) is G(i) C(4) mul C(T) add.
+
+```text
+loop
+  G(1) C(tickets) lt if
+    ADDR(1) L eqz if
+      ADDR(1) G(0) C(1) add W
+      G(1) C(1) add return
+    end
+    G(1) C(1) add S(1) br 1
+  end
+end
+C(0) end
+```
+
+Function N+1 is the dispatcher (four inputs, four results). It has
+9+C extra locals for C cells. Indices 4..12 are event, argument, choice,
+cursor, ticket, value, length, digit, redraw. Cells start at 13.
+FAIL(s) means if C(s) C(I) C(0) G(3) return end. OK means
+C(0) C(I) C(0) G(3) return. For an immediate required total size n,
+SIZE(n) means G(2) C(n) eq eqz FAIL(1). STATE loads G(13+j) in order.
+ARGS means G(4) G(5) STATE. Dispatch code in order follows.
+
+```text
+G(1) FAIL(1)
+G(2) C(8) lt FAIL(1)
+C(I) G(2) lt FAIL(1)
+C(0) L G(0) eq eqz FAIL(1)
+C(4) L G(2) C(8) sub eq eqz FAIL(1)
+C(I) S(7)
+G(0) C(1) eq if
+  SIZE(8) C(A) L FAIL(1)
+  C(1) S(12)
+  for each cell j: C(initial) S(13+j)
+  C(A) C(1) W
+else
+  G(0) C(4) eq if
+    SIZE(8)
+    C(A) L C(1) eq C(A) L C(2) eq or eqz FAIL(1)
+    C(A) C(3) W OK
+  end
+  G(0) C(3) eq if
+    SIZE(8) C(A) L C(2) eq eqz FAIL(1) C(A) C(1) W OK
+  end
+  C(A) L C(1) eq eqz FAIL(1)
+  G(0) C(2) eq if SIZE(8) C(A) C(2) W OK end
+  for each route: ROUTE(ok) then ROUTE(bad) if defined
+  for each capability: COMPLETE
+  G(4) eqz FAIL(1)
+  G(4) C(1) sub S(4)
+  for each cell j: C(A+4+4*j) L S(13+j)
+  ARGS call 0 S(6)
+  G(6) eqz FAIL(2)
+  for each rule r (one-based):
+    G(6) C(r) eq if
+      ARGS call r
+      for each cell j in reverse: S(13+j)
+      C(redraw) S(12)
+    end
+end
+for each cell j: C(A+4+4*j) G(13+j) W
+for each rule r with nonempty emit:
+  G(6) C(r) eq if
+    for each emitted command: COMMAND
+  end
+G(12) if
+  for each view command: COMMAND
+end
+C(0) C(I) G(7) C(I) sub G(3) end
+```
+
+ROUTE is G(0) C(tag) eq if SIZE(n) C(event+1) S(4) PAYLOAD end.
+Use the chapter 14 tags. For activation and bad, n=8 and omit PAYLOAD.
+For a u16, n=10 with C(8) H S(5). For toggle, n=9 with C(8) B S(5)
+C(1) G(5) lt FAIL(1). COMPLETE for capability j follows.
+
+```text
+G(0) C(65536+j) eq if
+  SIZE(14)
+  C(8) L S(8) G(8) eqz FAIL(1) C(tickets) G(8) lt FAIL(1)
+  C(12) H S(5) C(5) G(5) lt FAIL(1)
+  G(8) C(1) sub S(8)
+  ADDR(8) L C(j+1) eq eqz FAIL(1)
+  ADDR(8) C(0) W C(event+1) S(4)
+end
+```
+
+COMMAND has its own function f and output tag t. Let h be 16 for
+copy, 12 otherwise. NEXT(k) means G(7) C(k) add S(7). BYTE(value)
+means G(7) value P NEXT(1). Generate this sequence.
+
+```text
+STATE call f S(9)
+LENGTH
+C(I+O) G(7) G(10) add C(h) add lt FAIL(2)
+if copy only: C(destination) call N S(8) G(8) eqz FAIL(2)
+G(7) C(t) W
+G(7) G(10) C(h-8) add W(offset 4)
+G(7) C(destination) W(offset 8)
+if copy only: G(7) G(8) W(offset 12)
+NEXT(h)
+CONTENT
+```
+
+LENGTH for fixed outputs is C(size) S(10), using 1 for bool, 3 for
+fill, 7 for color text, 4 for hex4 and the exact decoded UTF-8 byte
+count for literals. For decimal use C(1) S(10) then for j=1..4 use
+C(10^j-1) G(9) lt if C(j+1) S(10) end. Content is as follows.
+
+* Boolean uses BYTE(G(9)). Literal uses BYTE(C(b)) per UTF-8 byte.
+* For decimal j=4 down to 0, emit G(9), Q repeated j times, S(11),
+  BYTE(G(11) G(11) Q C(10) mul sub C(48) add). For each j>0 put the
+  whole digit including S(11) inside C(j) G(10) lt if ... end.
+* HEX(x) means x C(15) and S(11) BYTE(G(11) C(48) add C(9) G(11) lt
+  C(7) mul add). For hex4 emit HEX(G(9) C(k) shr_u) for k=12,8,4,0.
+* For red, green and blue in order, use k=11,5,0 and w=5,6,5.
+  Emit G(9) C(k) shr_u C(2^w-1) and S(11), then G(11) C(8-w) shl
+  G(11) C(2*w-8) shr_u add S(10). For fill emit BYTE(G(10)) after
+  each such channel. For color text begin with BYTE(C(35)), then use
+  HEX(G(10) C(4) shr_u) HEX(G(10)) after each channel.
+* Enforce combined command count and conservative output capacity per
+  rule plus its redraw, and separately for the initial view. A decimal
+  contributes up to five bytes. Check ticket capacity before committing
+  any external command batch. On status 2 contain failure and dispose.

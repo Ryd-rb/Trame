@@ -1,0 +1,244 @@
+!s1 (name BrowserGuards entry bw_guards decls [
+  [import bw_guard_mask procedure bw_guard_mask_contract]
+  [import get_word procedure get_word_contract]
+  [import bw_event procedure bw_event_contract]
+  [import ap_present procedure ap_present_contract]
+  [import bw_cell procedure bw_cell_contract]
+  [import bw_row procedure bw_row_contract]
+  [import set_word procedure set_word_contract]
+  [import bw_bits procedure bw_bits_contract]
+  [import bw_op procedure bw_op_contract]
+  [import bw_rule procedure bw_rule_contract]
+  [import slot procedure slot_contract]
+  [fn bw_domain [ptr u64 ptr] [bool u64 u64] bw_domain_contract [
+    [entry [[a ptr] [event u64] [scratch ptr]] [
+      [s0 [[mask ptr]] [call bw_guard_mask] [a event]]
+      [s1 [[n u64]] [call get_word] [a [u64 '12']]]
+      [s2 [[source ptr]] [call bw_event] [a event]]
+      [s3 [[count u64]] [call get_word] [source [u64 '3']]]
+      [s4 [[any bool]] [lt] [[u64 '0'] count]]
+      [s5 [[max u64]] [call get_word] [source [u64 '2']]]
+      [s6 [[uses bool]] [call ap_present] [mask [u64 '253']]]
+      [s7 [[values u64]] [add] [max [u64 '1']]]
+      [s8 [[arguments u64]] [select] [uses values [u64 '1']]]
+    ] [s9 if any [next [a mask scratch n [u64 '0'] arguments [u64 '0']]] [fail []]]]
+    [next [[a ptr] [mask ptr] [scratch ptr] [n u64] [i u64] [size u64] [vars u64]] [
+      [s10 [[more bool]] [lt] [i n]]
+    ] [s11 if more [cell [a mask scratch n i size vars]] [done [size vars]]]]
+    [cell [[a ptr] [mask ptr] [scratch ptr] [n u64] [i u64] [size u64] [vars u64]] [
+      [s12 [[used bool]] [call ap_present] [mask i]]
+      [s13 [[j u64]] [add] [i [u64 '1']]]
+    ] [s14 if used [use [a mask scratch n i j size vars]] [next [a mask scratch n j size vars]]]]
+    [use [[a ptr] [mask ptr] [scratch ptr] [n u64] [i u64] [j u64] [size u64] [vars u64]] [
+      [s15 [[row ptr]] [call bw_cell] [a i]]
+      [s16 [[type u64]] [call get_word] [row [u64 '1']]]
+      [s17 [[flag bool]] [eq] [type [u64 '1']]]
+      [s18 [[base u64]] [select] [flag [u64 '2'] [u64 '65536']]]
+      [s19 [[total u64]] [mul] [size base]]
+      [s20 [[fits bool]] [le] [total [u64 '1000000']]]
+      [s21 [[item ptr]] [call bw_row] [scratch [u64 '66000'] [u64 '2'] vars]]
+      [s22 [[param u64]] [add] [i [u64 '2']]]
+      [s23 [] [call set_word] [item [u64 '0'] param]]
+      [s24 [] [call set_word] [item [u64 '1'] base]]
+      [s25 [[k u64]] [add] [vars [u64 '1']]]
+    ] [s26 if fits [next [a mask scratch n j total k]] [fail []]]]
+    [done [[size u64] [vars u64]] [
+    ] [s27 ret [[bool +] size vars]]]
+    [fail [] [
+    ] [s28 ret [[bool -] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn bw_argument [ptr u64 u64 u64] [] bw_argument_contract [
+    [entry [[scratch ptr] [event u64] [vars u64] [rank u64]] [
+      [s0 [] [call set_word] [scratch [u64 '0'] event]]
+    ] [s1 go [next [scratch vars rank [u64 '0']]]]]
+    [next [[scratch ptr] [n u64] [rank u64] [i u64]] [
+      [s2 [[more bool]] [lt] [i n]]
+    ] [s3 if more [item [scratch n rank i]] [done [scratch rank]]]]
+    [item [[scratch ptr] [n u64] [rank u64] [i u64]] [
+      [s4 [[r ptr]] [call bw_row] [scratch [u64 '66000'] [u64 '2'] i]]
+      [s5 [[id u64]] [call get_word] [r [u64 '0']]]
+      [s6 [[base u64]] [call get_word] [r [u64 '1']]]
+      [s7 [[value u64]] [rem] [rank base]]
+      [s8 [[rest u64]] [div] [rank base]]
+      [s9 [] [call set_word] [scratch id value]]
+      [s10 [[j u64]] [add] [i [u64 '1']]]
+    ] [s11 go [next [scratch n rest j]]]]
+    [done [[scratch ptr] [arg u64]] [
+      [s12 [] [call set_word] [scratch [u64 '1'] arg]]
+    ] [s13 ret []]]
+  ]]
+  [fn bw_input [ptr u64] [u64] bw_input_contract [
+    [entry [[scratch ptr] [v u64]] [
+      [s0 [[kind u64] [bits u64]] [call bw_bits] [v]]
+      [s1 [[param bool]] [eq] [kind [u64 '4']]]
+      [s2 [[local bool]] [eq] [kind [u64 '5']]]
+      [s3 [[read bool]] [or] [param local]]
+    ] [s4 if read [read [scratch bits local]] [direct [bits]]]]
+    [read [[scratch ptr] [bits u64] [local bool]] [
+      [s5 [[offset u64]] [select] [local [u64 '256'] [u64 '0']]]
+      [s6 [[i u64]] [add] [bits offset]]
+      [s7 [[value u64]] [call get_word] [scratch i]]
+    ] [s8 ret [value]]]
+    [direct [[bits u64]] [
+    ] [s9 ret [bits]]]
+  ]]
+  [fn bw_eval [u64 u64 u64] [u64] bw_eval_contract [
+    [entry [[op u64] [x u64] [y u64]] [
+      [s0 [[logic bool]] [le] [op [u64 '7']]]
+    ] [s1 if logic [logic [op x y]] [arithmetic [op x y]]]]
+    [logic [[op u64] [x u64] [y u64]] [
+      [s2 [[eq bool]] [eq] [x y]]
+      [s3 [[lt bool]] [lt] [x y]]
+      [s4 [[le bool]] [le] [x y]]
+      [s5 [[zero bool]] [eq] [x [u64 '0']]]
+      [s6 [[e u64]] [select] [eq [u64 '1'] [u64 '0']]]
+      [s7 [[l u64]] [select] [lt [u64 '1'] [u64 '0']]]
+      [s8 [[m u64]] [select] [le [u64 '1'] [u64 '0']]]
+      [s9 [[z u64]] [select] [zero [u64 '1'] [u64 '0']]]
+      [s10 [[a u64]] [and] [x y]]
+      [s11 [[o u64]] [or] [x y]]
+      [s12 [[b u64]] [xor] [x y]]
+      [s13 [[c1 bool]] [eq] [op [u64 '1']]]
+      [s14 [[c2 bool]] [eq] [op [u64 '2']]]
+      [s15 [[c3 bool]] [eq] [op [u64 '3']]]
+      [s16 [[c4 bool]] [eq] [op [u64 '4']]]
+      [s17 [[c5 bool]] [eq] [op [u64 '5']]]
+      [s18 [[c6 bool]] [eq] [op [u64 '6']]]
+      [s19 [[r1 u64]] [select] [c1 e b]]
+      [s20 [[r2 u64]] [select] [c2 l r1]]
+      [s21 [[r3 u64]] [select] [c3 m r2]]
+      [s22 [[r4 u64]] [select] [c4 z r3]]
+      [s23 [[r5 u64]] [select] [c5 a r4]]
+      [s24 [[r6 u64]] [select] [c6 o r5]]
+    ] [s25 ret [r6]]]
+    [arithmetic [[op u64] [x u64] [y u64]] [
+      [s26 [[divide bool]] [le] [[u64 '11'] op]]
+    ] [s27 if divide [division [op x y]] [wrap [op x y]]]]
+    [division [[op u64] [x u64] [y u64]] [
+      [s28 [[q u64]] [div] [x y]]
+      [s29 [[r u64]] [rem] [x y]]
+      [s30 [[quotient bool]] [eq] [op [u64 '11']]]
+      [s31 [[v u64]] [select] [quotient q r]]
+    ] [s32 ret [v]]]
+    [wrap [[op u64] [x u64] [y u64]] [
+      [s33 [[sum u64]] [addw] [x y]]
+      [s34 [[sub u64]] [subw] [x y]]
+      [s35 [[product u64]] [mulw] [x y]]
+      [s36 [[add bool]] [eq] [op [u64 '8']]]
+      [s37 [[minus bool]] [eq] [op [u64 '9']]]
+      [s38 [[first u64]] [select] [add sum product]]
+      [s39 [[raw u64]] [select] [minus sub first]]
+      [s40 [[v u64]] [and] [raw [u64 '65535']]]
+    ] [s41 ret [v]]]
+  ]]
+  [fn bw_eval_guard [ptr ptr u64] [u64] bw_eval_guard_contract [
+    [entry [[a ptr] [scratch ptr] [rule u64]] [
+      [s0 [[span ptr]] [call bw_row] [a [u64 '1400000'] [u64 '2'] rule]]
+      [s1 [[start u64]] [call get_word] [span [u64 '0']]]
+      [s2 [[end u64]] [call get_word] [span [u64 '1']]]
+    ] [s3 go [next [a scratch start end]]]]
+    [next [[a ptr] [scratch ptr] [i u64] [end u64]] [
+      [s4 [[more bool]] [lt] [i end]]
+    ] [s5 if more [step [a scratch i end]] [match [a scratch end]]]]
+    [step [[a ptr] [scratch ptr] [i u64] [end u64]] [
+      [s6 [[row ptr]] [call bw_op] [a i]]
+      [s7 [[op u64]] [call get_word] [row [u64 '0']]]
+      [s8 [[lhs u64]] [call get_word] [row [u64 '2']]]
+      [s9 [[rhs u64]] [call get_word] [row [u64 '3']]]
+      [s10 [[x u64]] [call bw_input] [scratch lhs]]
+      [s11 [[y u64]] [call bw_input] [scratch rhs]]
+      [s12 [[v u64]] [call bw_eval] [op x y]]
+      [s13 [[pos u64]] [add] [i [u64 '256']]]
+      [s14 [] [call set_word] [scratch pos v]]
+      [s15 [[j u64]] [add] [i [u64 '1']]]
+    ] [s16 go [next [a scratch j end]]]]
+    [match [[a ptr] [scratch ptr] [end u64]] [
+      [s17 [[row ptr]] [call bw_op] [a end]]
+      [s18 [[guard u64]] [call get_word] [row [u64 '3']]]
+      [s19 [[v u64]] [call bw_input] [scratch guard]]
+    ] [s20 ret [v]]]
+  ]]
+  [fn bw_handlers [ptr ptr u64] [u64 u64] bw_handlers_contract [
+    [entry [[a ptr] [scratch ptr] [event u64]] [
+      [s0 [[rules u64]] [call get_word] [a [u64 '13']]]
+    ] [s1 go [next [a scratch event rules [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [next [[a ptr] [scratch ptr] [event u64] [n u64] [i u64] [count u64] [ops u64]] [
+      [s2 [[more bool]] [lt] [i n]]
+    ] [s3 if more [item [a scratch event n i count ops]] [done [count ops]]]]
+    [item [[a ptr] [scratch ptr] [event u64] [n u64] [i u64] [count u64] [ops u64]] [
+      [s4 [[row ptr]] [call bw_rule] [a i]]
+      [s5 [[id u64]] [call get_word] [row [u64 '0']]]
+      [s6 [[same bool]] [eq] [event id]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if same [save [a scratch event n i j count ops]] [next [a scratch event n j count ops]]]]
+    [save [[a ptr] [scratch ptr] [event u64] [n u64] [i u64] [j u64] [count u64] [ops u64]] [
+      [s9 [[span ptr]] [call bw_row] [a [u64 '1400000'] [u64 '2'] i]]
+      [s10 [[start u64]] [call get_word] [span [u64 '0']]]
+      [s11 [[end u64]] [call get_word] [span [u64 '1']]]
+      [s12 [[cost u64]] [sub] [end start]]
+      [s13 [[new u64]] [add] [ops cost]]
+      [s14 [[offset u64]] [add] [count [u64 '67000']]]
+      [s15 [] [call set_word] [scratch offset i]]
+      [s16 [[k u64]] [add] [count [u64 '1']]]
+    ] [s17 go [next [a scratch event n j k new]]]]
+    [done [[count u64] [ops u64]] [
+    ] [s18 ret [count ops]]]
+  ]]
+  [fn bw_unique [ptr ptr u64 u64 u64 u64] [bool u64] bw_unique_contract [
+    [entry [[a ptr] [scratch ptr] [event u64] [vars u64] [size u64] [count u64]] [
+    ] [s0 go [next [a scratch event vars size count [u64 '0']]]]]
+    [next [[a ptr] [scratch ptr] [event u64] [vars u64] [size u64] [count u64] [rank u64]] [
+      [s1 [[more bool]] [lt] [rank size]]
+    ] [s2 if more [args [a scratch event vars size count rank]] [done [rank]]]]
+    [args [[a ptr] [scratch ptr] [event u64] [vars u64] [size u64] [count u64] [rank u64]] [
+      [s3 [] [call bw_argument] [scratch event vars rank]]
+    ] [s4 go [check [a scratch event vars size count rank [u64 '0'] [u64 '0']]]]]
+    [check [[a ptr] [scratch ptr] [event u64] [vars u64] [size u64] [count u64] [rank u64] [i u64] [matches u64]] [
+      [s5 [[more bool]] [lt] [i count]]
+    ] [s6 if more [rule [a scratch event vars size count rank i matches]] [decide [a scratch event vars size count rank matches]]]]
+    [rule [[a ptr] [scratch ptr] [event u64] [vars u64] [size u64] [count u64] [rank u64] [i u64] [matches u64]] [
+      [s7 [[pos u64]] [add] [i [u64 '67000']]]
+      [s8 [[id u64]] [call get_word] [scratch pos]]
+      [s9 [[v u64]] [call bw_eval_guard] [a scratch id]]
+      [s10 [[n u64]] [add] [matches v]]
+      [s11 [[j u64]] [add] [i [u64 '1']]]
+    ] [s12 go [check [a scratch event vars size count rank j n]]]]
+    [decide [[a ptr] [scratch ptr] [event u64] [vars u64] [size u64] [count u64] [rank u64] [matches u64]] [
+      [s13 [[ok bool]] [eq] [matches [u64 '1']]]
+      [s14 [[k u64]] [add] [rank [u64 '1']]]
+    ] [s15 if ok [next [a scratch event vars size count k]] [fail [rank]]]]
+    [done [[rank u64]] [
+    ] [s16 ret [[bool +] rank]]]
+    [fail [[rank u64]] [
+    ] [s17 ret [[bool -] rank]]]
+  ]]
+  [fn bw_guards [ptr] [u8 u64 u64] bw_guards_contract [
+    [entry [[a ptr]] [
+      [s0 [[n u64]] [call get_word] [a [u64 '11']]]
+      [s1 [[scratch ptr]] [call slot] [a [u64 '1500000']]]
+    ] [s2 go [next [a scratch n [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [next [[a ptr] [scratch ptr] [n u64] [i u64] [total u64] [ops u64]] [
+      [s3 [[more bool]] [lt] [i n]]
+    ] [s4 if more [event [a scratch n i total ops]] [done [a total]]]]
+    [event [[a ptr] [scratch ptr] [n u64] [i u64] [total u64] [ops u64]] [
+      [s5 [[ok bool] [size u64] [vars u64]] [call bw_domain] [a i scratch]]
+      [s6 [[count u64] [cost u64]] [call bw_handlers] [a scratch i]]
+      [s7 [[work u64]] [mul] [size cost]]
+      [s8 [[steps u64]] [add] [ops work]]
+      [s9 [[next u64]] [add] [total size]]
+      [s10 [[fits bool]] [le] [next [u64 '1000000']]]
+      [s11 [[bounded bool]] [le] [steps [u64 '100000000']]]
+      [s12 [[check bool]] [and] [ok fits]]
+      [s13 [[valid bool]] [and] [bounded check]]
+    ] [s14 if valid [compare [a scratch n i next steps size vars count]] [fail [[u8 '215'] i next]]]]
+    [compare [[a ptr] [scratch ptr] [n u64] [i u64] [total u64] [ops u64] [size u64] [vars u64] [count u64]] [
+      [s15 [[valid bool] [rank u64]] [call bw_unique] [a scratch i vars size count]]
+      [s16 [[j u64]] [add] [i [u64 '1']]]
+    ] [s17 if valid [next [a scratch n j total ops]] [fail [[u8 '216'] i rank]]]]
+    [done [[a ptr] [total u64]] [
+      [s18 [] [call set_word] [a [u64 '33'] total]]
+    ] [s19 ret [[u8 '0'] [u64 '0'] total]]]
+    [fail [[status u8] [event u64] [rank u64]] [
+    ] [s20 ret [status event rank]]]
+  ]]
+])

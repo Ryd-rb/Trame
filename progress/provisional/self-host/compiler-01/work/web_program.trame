@@ -1,0 +1,198 @@
+!s1 (name BrowserProgram entry bw_step decls [
+  [import get_word procedure get_word_contract]
+  [import store_entry procedure store_entry_contract]
+  [import set_word procedure set_word_contract]
+  [import bw_op procedure bw_op_contract]
+  [import bw_fn procedure bw_fn_contract]
+  [import bw_cell procedure bw_cell_contract]
+  [import bw_row procedure bw_row_contract]
+  [import ap_mark procedure ap_mark_contract]
+  [import r2_kind procedure r2_kind_contract]
+  [import r2_data procedure r2_data_contract]
+  [import ap_between procedure ap_between_contract]
+  [import r2_find procedure r2_find_contract]
+  [import r2_size procedure r2_size_contract]
+  [import r2_at procedure r2_at_contract]
+  [import r2_id procedure r2_id_contract]
+  [import bw_new procedure bw_new_contract]
+  [import r2_next procedure r2_next_contract]
+  [fn bw_const [u64 u64] [u64] bw_const_contract [
+    [entry [[type u64] [value u64]] [
+      [s0 [[high u64]] [shl] [type [u8 '32']]]
+      [s1 [[operand u64]] [or] [high value]]
+    ] [s2 ret [operand]]]
+  ]]
+  [fn bw_bits [u64] [u64 u64] bw_bits_contract [
+    [entry [[operand u64]] [
+      [s0 [[kind u64]] [lsr] [operand [u8 '32']]]
+      [s1 [[value u64]] [and] [operand [u64 '4294967295']]]
+    ] [s2 ret [kind value]]]
+  ]]
+  [fn bw_begin [ptr u64 u64] [] bw_begin_contract [
+    [entry [[a ptr] [offset u64] [argType u64]] [
+      [s0 [[step u64]] [call get_word] [a [u64 '18']]]
+      [s1 [[index u64]] [call get_word] [a [u64 '16']]]
+      [s2 [[sites u64]] [call get_word] [a [u64 '17']]]
+      [s3 [] [call store_entry] [a [u64 '28'] index offset argType step]]
+      [s4 [] [call set_word] [a [u64 '32'] sites]]
+    ] [s5 ret []]]
+  ]]
+  [fn bw_step [ptr u64 u64 u64 u64 u64] [u64] bw_step_contract [
+    [entry [[a ptr] [op u64] [type u64] [x u64] [y u64] [z u64]] [
+      [s0 [[index u64]] [call get_word] [a [u64 '18']]]
+      [s1 [[room bool]] [lt] [index [u64 '65536']]]
+    ] [s2 if room [save [a index op type x y z]] [limit [a]]]]
+    [save [[a ptr] [index u64] [op u64] [type u64] [x u64] [y u64] [z u64]] [
+      [s3 [[row ptr]] [call bw_op] [a index]]
+      [s4 [] [call store_entry] [row [u64 '0'] op type x y]]
+      [s5 [] [call set_word] [row [u64 '4'] z]]
+      [s6 [[first u64]] [call get_word] [a [u64 '31']]]
+      [s7 [[local u64]] [sub] [index first]]
+      [s8 [[result u64]] [call bw_const] [[u64 '5'] local]]
+      [s9 [[next u64]] [add] [index [u64 '1']]]
+      [s10 [] [call set_word] [a [u64 '18'] next]]
+    ] [s11 ret [result]]]
+    [limit [[a ptr]] [
+      [s12 [] [call set_word] [a [u64 '36'] [u64 '1']]]
+    ] [s13 ret [[u64 '0']]]]
+  ]]
+  [fn bw_param [ptr u64] [u64] bw_param_contract [
+    [entry [[a ptr] [id u64]] [
+      [s0 [[base u64]] [call get_word] [a [u64 '29']]]
+      [s1 [[index u64]] [add] [base id]]
+      [s2 [[v u64]] [call bw_const] [[u64 '4'] index]]
+    ] [s3 ret [v]]]
+  ]]
+  [fn bw_end [ptr u64 bool] [bool] bw_end_contract [
+    [entry [[a ptr] [value u64] [tuple bool]] [
+      [s0 [[cells u64]] [call get_word] [a [u64 '12']]]
+      [s1 [[count u64]] [select] [tuple cells [u64 '1']]]
+      [s2 [[functions u64]] [call get_word] [a [u64 '16']]]
+      [s3 [[start u64]] [call get_word] [a [u64 '31']]]
+      [s4 [[finish u64]] [call get_word] [a [u64 '18']]]
+      [s5 [[offset u64]] [call get_word] [a [u64 '29']]]
+      [s6 [[base u64]] [call get_word] [a [u64 '19']]]
+      [s7 [[fault u64]] [call get_word] [a [u64 '36']]]
+      [s8 [[next u64]] [add] [base count]]
+      [s9 [[f u64]] [add] [functions [u64 '1']]]
+      [s10 [[sites u64]] [add] [f finish]]
+      [s11 [[x bool]] [le] [f [u64 '24576']]]
+      [s12 [[y bool]] [le] [next [u64 '262144']]]
+      [s13 [[z bool]] [le] [sites [u64 '65536']]]
+      [s14 [[valid bool]] [eq] [fault [u64 '0']]]
+      [s15 [[a0 bool]] [and] [x y]]
+      [s16 [[a1 bool]] [and] [z valid]]
+      [s17 [[ok bool]] [and] [a0 a1]]
+    ] [s18 if ok [save [a value tuple cells count functions start finish offset base next f sites]] [fail []]]]
+    [save [[a ptr] [value u64] [tuple bool] [cells u64] [count u64] [functions u64] [start u64] [finish u64] [offset u64] [base u64] [next u64] [f u64] [sites u64]] [
+      [s19 [[row ptr]] [call bw_fn] [a functions]]
+      [s20 [[size u64]] [sub] [finish start]]
+      [s21 [[params u64]] [add] [offset cells]]
+      [s22 [[first u64]] [add] [start functions]]
+      [s23 [] [call store_entry] [row [u64 '0'] params count start size]]
+      [s24 [] [call store_entry] [row [u64 '4'] base first [u64 '0'] [u64 '0']]]
+      [s25 [] [call store_entry] [a [u64 '16'] f sites finish next]]
+      [s26 [[dst u64]] [add] [base [u64 '1048576']]]
+    ] [s27 if tuple [write [a count dst [u64 '0']]] [single [a value dst]]]]
+    [single [[a ptr] [value u64] [dst u64]] [
+      [s28 [] [call set_word] [a dst value]]
+    ] [s29 ret [[bool +]]]]
+    [write [[a ptr] [count u64] [dst u64] [i u64]] [
+      [s30 [[more bool]] [lt] [i count]]
+    ] [s31 if more [item [a count dst i]] [done []]]]
+    [item [[a ptr] [count u64] [dst u64] [i u64]] [
+      [s32 [[cell ptr]] [call bw_cell] [a i]]
+      [s33 [[operand u64]] [call get_word] [cell [u64 '3']]]
+      [s34 [[keep bool]] [eq] [operand [u64 '0']]]
+      [s35 [[old u64]] [call bw_param] [a i]]
+      [s36 [[value u64]] [select] [keep old operand]]
+      [s37 [] [call set_word] [cell [u64 '3'] [u64 '0']]]
+      [s38 [[pos u64]] [add] [dst i]]
+      [s39 [] [call set_word] [a pos value]]
+      [s40 [[k u64]] [add] [i [u64 '1']]]
+    ] [s41 go [write [a count dst k]]]]
+    [done [] [
+    ] [s42 ret [[bool +]]]]
+    [fail [] [
+    ] [s43 ret [[bool -]]]]
+  ]]
+  [fn bw_guard_mask [ptr u64] [ptr] bw_guard_mask_contract [
+    [entry [[a ptr] [event u64]] [
+      [s0 [[row ptr]] [call bw_row] [a [u64 '1310720'] [u64 '4'] event]]
+    ] [s1 ret [row]]]
+  ]]
+  [fn bw_use [ptr u64] [] bw_use_contract [
+    [entry [[a ptr] [id u64]] [
+      [s0 [[active u64]] [call get_word] [a [u64 '37']]]
+      [s1 [[guard bool]] [lt] [[u64 '0'] active]]
+    ] [s2 if guard [record [a id active]] [done []]]]
+    [record [[a ptr] [id u64] [active u64]] [
+      [s3 [[event u64]] [sub] [active [u64 '1']]]
+      [s4 [[mask ptr]] [call bw_guard_mask] [a event]]
+      [s5 [[fresh bool]] [call ap_mark] [mask id]]
+    ] [s6 ret []]]
+    [done [] [
+    ] [s7 ret []]]
+  ]]
+  [fn bw_literal [ptr u64] [u64 u64] bw_literal_contract [
+    [entry [[w ptr] [node u64]] [
+      [s0 [[kind u64]] [call r2_kind] [w node]]
+      [s1 [[nat bool]] [eq] [kind [u64 '7']]]
+    ] [s2 if nat [word [w node]] [flag [kind]]]]
+    [word [[w ptr] [node u64]] [
+      [s3 [[value u64]] [call r2_data] [w node]]
+      [s4 [[fits bool]] [le] [value [u64 '65535']]]
+      [s5 [[type u64]] [select] [fits [u64 '2'] [u64 '0']]]
+    ] [s6 ret [type value]]]
+    [flag [[kind u64]] [
+      [s7 [[truth bool]] [eq] [kind [u64 '8']]]
+      [s8 [[bool bool]] [call ap_between] [kind [u64 '8'] [u64 '9']]]
+      [s9 [[type u64]] [select] [bool [u64 '1'] [u64 '0']]]
+      [s10 [[value u64]] [select] [truth [u64 '1'] [u64 '0']]]
+    ] [s11 ret [type value]]]
+  ]]
+  [fn bw_cells [ptr ptr ptr] [bool u64] bw_cells_contract [
+    [entry [[p ptr] [w ptr] [a ptr]] [
+      [s0 [[logic u64]] [call get_word] [a [u64 '0']]]
+      [s1 [[list u64]] [call r2_find] [p w logic [u128 '30506403037277801']]]
+      [s2 [[n u64]] [call r2_size] [w list [u64 '1']]]
+      [s3 [[ok bool]] [call ap_between] [n [u64 '1'] [u64 '253']]]
+      [s4 [[first u64]] [add] [list [u64 '2']]]
+    ] [s5 if ok [next [p w a n first [u64 '0']]] [fail [list]]]]
+    [next [[p ptr] [w ptr] [a ptr] [n u64] [node u64] [i u64]] [
+      [s6 [[more bool]] [lt] [i n]]
+    ] [s7 if more [item [p w a n node i]] [layout [a n]]]]
+    [item [[p ptr] [w ptr] [a ptr] [n u64] [node u64] [i u64]] [
+      [s8 [[arity u64]] [call r2_size] [w node [u64 '1']]]
+      [s9 [[pair bool]] [eq] [arity [u64 '2']]]
+      [s10 [[key u64]] [call r2_at] [w node [u64 '0']]]
+      [s11 [[name u64]] [call r2_id] [p w key]]
+      [s12 [[fresh bool]] [call bw_new] [p a name]]
+      [s13 [[expr u64]] [call r2_at] [w node [u64 '1']]]
+      [s14 [[kind u64] [value u64]] [call bw_literal] [w expr]]
+      [s15 [[valid bool]] [lt] [[u64 '0'] kind]]
+      [s16 [[unique bool]] [and] [fresh valid]]
+      [s17 [[ok bool]] [and] [pair unique]]
+      [s18 [[row ptr]] [call bw_cell] [a i]]
+      [s19 [] [call store_entry] [row [u64 '0'] name kind value [u64 '0']]]
+      [s20 [[j u64]] [add] [i [u64 '1']]]
+      [s21 [] [call set_word] [a [u64 '12'] j]]
+      [s22 [[at u64]] [call r2_next] [w node]]
+    ] [s23 if ok [next [p w a n at j]] [fail [node]]]]
+    [layout [[a ptr] [n u64]] [
+      [s24 [[pages u64]] [call get_word] [a [u64 '2']]]
+      [s25 [[slots u64]] [call get_word] [a [u64 '7']]]
+      [s26 [[phase u64]] [call get_word] [a [u64 '24']]]
+      [s27 [[words u64]] [add] [n [u64 '1']]]
+      [s28 [[bytes u64]] [mul] [words [u64 '4']]]
+      [s29 [[tickets u64]] [add] [phase bytes]]
+      [s30 [] [call set_word] [a [u64 '25'] tickets]]
+      [s31 [[table u64]] [mul] [slots [u64 '4']]]
+      [s32 [[end u64]] [add] [tickets table]]
+      [s33 [[cap u64]] [mul] [pages [u64 '65536']]]
+      [s34 [[valid bool]] [le] [end cap]]
+    ] [s35 ret [valid [u64 '32']]]]
+    [fail [[at u64]] [
+    ] [s36 ret [[bool -] at]]]
+  ]]
+])

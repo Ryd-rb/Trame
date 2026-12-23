@@ -1,0 +1,154 @@
+!s1 (name BrowserBatch entry bw_batch decls [
+  [import xbytes procedure xbytes_contract]
+  [import wasm_leb_cap procedure wasm_leb_cap_contract]
+  [import get_word procedure get_word_contract]
+  [import bw_cell procedure bw_cell_contract]
+  [import bw_length procedure bw_length_contract]
+  [import bw_content procedure bw_content_contract]
+  [import bw_command procedure bw_command_contract]
+  [fn bw_fail [ptr u64 u64 u64] [u64] bw_fail_contract [
+    [entry [[q ptr] [pos u64] [input u64] [status u64]] [
+      [s0 [[ins0 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '4276228'] [u64 '3']]]
+      [s1 [[ins1 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins0 status [bool +]]]
+      [s2 [[ins2 u64]] [call xbytes] [q [u64 '4194304'] ins1 [u128 '65'] [u64 '1']]]
+      [s3 [[ins3 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins2 input [bool +]]]
+      [s4 [[end u64]] [call xbytes] [q [u64 '4194304'] ins3 [u128 '12159104843841'] [u64 '6']]]
+    ] [s5 ret [end]]]
+  ]]
+  [fn bw_state [ptr u64 ptr bool] [u64] bw_state_contract [
+    [entry [[q ptr] [pos u64] [a ptr] [save bool]] [
+      [s0 [[n u64]] [call get_word] [a [u64 '12']]]
+    ] [s1 go [next [q pos n save [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [n u64] [save bool] [i u64]] [
+      [s2 [[more bool]] [lt] [i n]]
+    ] [s3 if more [item [q pos n save i]] [done [pos]]]]
+    [item [[q ptr] [pos u64] [n u64] [save bool] [i u64]] [
+      [s4 [[j u64]] [add] [i [u64 '1']]]
+      [s5 [[reverse u64]] [sub] [n j]]
+      [s6 [[index u64]] [select] [save reverse i]]
+      [s7 [[local u64]] [add] [index [u64 '13']]]
+    ] [s8 if save [store [q pos n save j local]] [load [q pos n save j local]]]]
+    [store [[q ptr] [pos u64] [n u64] [save bool] [j u64] [local u64]] [
+      [s9 [[ins4 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '33'] [u64 '1']]]
+      [s10 [[end u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins4 local [bool -]]]
+    ] [s11 go [next [q end n save j]]]]
+    [load [[q ptr] [pos u64] [n u64] [save bool] [j u64] [local u64]] [
+      [s12 [[ins5 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '32'] [u64 '1']]]
+      [s13 [[end u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins5 local [bool -]]]
+    ] [s14 go [next [q end n save j]]]]
+    [done [[pos u64]] [
+    ] [s15 ret [pos]]]
+  ]]
+  [fn bw_heap [ptr u64 ptr u64] [u64] bw_heap_contract [
+    [entry [[q ptr] [pos u64] [a ptr] [mode u64]] [
+      [s0 [[n u64]] [call get_word] [a [u64 '12']]]
+      [s1 [[phase u64]] [call get_word] [a [u64 '24']]]
+      [s2 [[base u64]] [add] [phase [u64 '4']]]
+    ] [s3 go [next [q pos a n base mode [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [a ptr] [n u64] [addr u64] [mode u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i n]]
+    ] [s5 if more [item [q pos a n addr mode i]] [done [pos]]]]
+    [item [[q ptr] [pos u64] [a ptr] [n u64] [addr u64] [mode u64] [i u64]] [
+      [s6 [[local u64]] [add] [i [u64 '13']]]
+      [s7 [[after u64]] [add] [addr [u64 '4']]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+      [s9 [[init bool]] [eq] [mode [u64 '0']]]
+      [s10 [[load bool]] [eq] [mode [u64 '1']]]
+    ] [s11 if init [init [q pos a n after mode i j local]] [access [q pos a n addr after mode j local load]]]]
+    [init [[q ptr] [pos u64] [a ptr] [n u64] [after u64] [mode u64] [i u64] [j u64] [local u64]] [
+      [s12 [[row ptr]] [call bw_cell] [a i]]
+      [s13 [[value u64]] [call get_word] [row [u64 '2']]]
+      [s14 [[ins6 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '65'] [u64 '1']]]
+      [s15 [[ins7 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins6 value [bool +]]]
+      [s16 [[ins8 u64]] [call xbytes] [q [u64 '4194304'] ins7 [u128 '33'] [u64 '1']]]
+      [s17 [[end u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins8 local [bool -]]]
+    ] [s18 go [next [q end a n after mode j]]]]
+    [access [[q ptr] [pos u64] [a ptr] [n u64] [addr u64] [after u64] [mode u64] [j u64] [local u64] [load bool]] [
+    ] [s19 if load [load [q pos a n addr after mode j local]] [save [q pos a n addr after mode j local]]]]
+    [load [[q ptr] [pos u64] [a ptr] [n u64] [addr u64] [after u64] [mode u64] [j u64] [local u64]] [
+      [s20 [[ins9 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '65'] [u64 '1']]]
+      [s21 [[ins10 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins9 addr [bool +]]]
+      [s22 [[ins11 u64]] [call xbytes] [q [u64 '4194304'] ins10 [u128 '553648168'] [u64 '4']]]
+      [s23 [[end u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins11 local [bool -]]]
+    ] [s24 go [next [q end a n after mode j]]]]
+    [save [[q ptr] [pos u64] [a ptr] [n u64] [addr u64] [after u64] [mode u64] [j u64] [local u64]] [
+      [s25 [[ins12 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '65'] [u64 '1']]]
+      [s26 [[ins13 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins12 addr [bool +]]]
+      [s27 [[ins14 u64]] [call xbytes] [q [u64 '4194304'] ins13 [u128 '32'] [u64 '1']]]
+      [s28 [[ins15 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins14 local [bool -]]]
+      [s29 [[end u64]] [call xbytes] [q [u64 '4194304'] ins15 [u128 '54'] [u64 '3']]]
+    ] [s30 go [next [q end a n after mode j]]]]
+    [done [[pos u64]] [
+    ] [s31 ret [pos]]]
+  ]]
+  [fn bw_record [ptr u64 ptr ptr ptr] [u64] bw_record_contract [
+    [entry [[q ptr] [pos u64] [p ptr] [a ptr] [row ptr]] [
+      [s0 [[tag u64]] [call get_word] [row [u64 '0']]]
+      [s1 [[dst u64]] [call get_word] [row [u64 '1']]]
+      [s2 [[format u64]] [call get_word] [row [u64 '2']]]
+      [s3 [[size u64]] [call get_word] [row [u64 '4']]]
+      [s4 [[f u64]] [call get_word] [row [u64 '5']]]
+      [s5 [[input u64]] [call get_word] [a [u64 '4']]]
+      [s6 [[output u64]] [call get_word] [a [u64 '5']]]
+      [s7 [[end u64]] [add] [input output]]
+      [s8 [[allocator u64]] [call get_word] [a [u64 '16']]]
+      [s9 [[copy bool]] [eq] [tag [u64 '7']]]
+      [s10 [[h u64]] [select] [copy [u64 '16'] [u64 '12']]]
+      [s11 [[ins16 u64]] [call bw_state] [q pos a [bool -]]]
+      [s12 [[ins17 u64]] [call xbytes] [q [u64 '4194304'] ins16 [u128 '16'] [u64 '1']]]
+      [s13 [[ins18 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins17 f [bool -]]]
+      [s14 [[first u64]] [call xbytes] [q [u64 '4194304'] ins18 [u128 '2337'] [u64 '2']]]
+      [s15 [[at u64]] [call bw_length] [q first format size]]
+      [s16 [[ins19 u64]] [call xbytes] [q [u64 '4194304'] at [u128 '65'] [u64 '1']]]
+      [s17 [[ins20 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins19 end [bool +]]]
+      [s18 [[ins21 u64]] [call xbytes] [q [u64 '4194304'] ins20 [u128 '71923692209952'] [u64 '6']]]
+      [s19 [[ins22 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins21 h [bool +]]]
+      [s20 [[ins23 u64]] [call xbytes] [q [u64 '4194304'] ins22 [u128 '18794'] [u64 '2']]]
+      [s21 [[checked u64]] [call bw_fail] [q ins23 input [u64 '2']]]
+    ] [s22 if copy [ticket [q checked p a row tag dst h input allocator]] [header [q checked p a row tag dst h copy]]]]
+    [ticket [[q ptr] [pos u64] [p ptr] [a ptr] [row ptr] [tag u64] [dst u64] [h u64] [input u64] [allocator u64]] [
+      [s23 [[ins24 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '65'] [u64 '1']]]
+      [s24 [[ins25 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins24 dst [bool +]]]
+      [s25 [[ins26 u64]] [call xbytes] [q [u64 '4194304'] ins25 [u128 '16'] [u64 '1']]]
+      [s26 [[ins27 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins26 allocator [bool -]]]
+      [s27 [[ins28 u64]] [call xbytes] [q [u64 '4194304'] ins27 [u128 '296489060385'] [u64 '5']]]
+      [s28 [[at u64]] [call bw_fail] [q ins28 input [u64 '2']]]
+    ] [s29 go [header [q at p a row tag dst h [bool +]]]]]
+    [header [[q ptr] [pos u64] [p ptr] [a ptr] [row ptr] [tag u64] [dst u64] [h u64] [copy bool]] [
+      [s30 [[extra u64]] [sub] [h [u64 '8']]]
+      [s31 [[ins29 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '4261664'] [u64 '3']]]
+      [s32 [[ins30 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins29 tag [bool +]]]
+      [s33 [[ins31 u64]] [call xbytes] [q [u64 '4194304'] ins30 [u128 '4686593577206153270'] [u64 '8']]]
+      [s34 [[ins32 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins31 extra [bool +]]]
+      [s35 [[ins33 u64]] [call xbytes] [q [u64 '4194304'] ins32 [u128 '18303707573663338'] [u64 '7']]]
+      [s36 [[ins34 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins33 dst [bool +]]]
+      [s37 [[at u64]] [call xbytes] [q [u64 '4194304'] ins34 [u128 '524342'] [u64 '3']]]
+    ] [s38 if copy [copy [q at p a row h]] [data [q at p a row h]]]]
+    [copy [[q ptr] [pos u64] [p ptr] [a ptr] [row ptr] [h u64]] [
+      [s39 [[at u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '3377931785078560'] [u64 '7']]]
+    ] [s40 go [data [q at p a row h]]]]
+    [data [[q ptr] [pos u64] [p ptr] [a ptr] [row ptr] [h u64]] [
+      [s41 [[ins35 u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '4261664'] [u64 '3']]]
+      [s42 [[ins36 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins35 h [bool +]]]
+      [s43 [[at u64]] [call xbytes] [q [u64 '4194304'] ins36 [u128 '467306'] [u64 '3']]]
+      [s44 [[end u64]] [call bw_content] [q at p a row]]
+    ] [s45 ret [end]]]
+  ]]
+  [fn bw_batch [ptr u64 ptr ptr u64 u64] [u64] bw_batch_contract [
+    [entry [[q ptr] [pos u64] [p ptr] [a ptr] [first u64] [n u64]] [
+    ] [s0 go [next [q pos p a first n]]]]
+    [next [[q ptr] [pos u64] [p ptr] [a ptr] [i u64] [n u64]] [
+      [s1 [[more bool]] [lt] [[u64 '0'] n]]
+      [s2 [[room bool]] [le] [pos [u64 '4194304']]]
+      [s3 [[ok bool]] [and] [more room]]
+    ] [s4 if ok [item [q pos p a i n]] [done [pos]]]]
+    [item [[q ptr] [pos u64] [p ptr] [a ptr] [i u64] [n u64]] [
+      [s5 [[row ptr]] [call bw_command] [a i]]
+      [s6 [[end u64]] [call bw_record] [q pos p a row]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+      [s8 [[left u64]] [sub] [n [u64 '1']]]
+    ] [s9 go [next [q end p a j left]]]]
+    [done [[pos u64]] [
+    ] [s10 ret [pos]]]
+  ]]
+])

@@ -1,0 +1,229 @@
+!s1 (name BrowserTree entry bw_tree decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import wire_take procedure wire_take_contract]
+  [import span procedure span_contract]
+  [import byte_at procedure byte_at_contract]
+  [import r2_put procedure r2_put_contract]
+  [import wire_nat procedure wire_nat_contract]
+  [import ap_between procedure ap_between_contract]
+  [import wire_expect procedure wire_expect_contract]
+  [import r2_data procedure r2_data_contract]
+  [import span_equal procedure span_equal_contract]
+  [import r2_next procedure r2_next_contract]
+  [import raw_le procedure raw_le_contract]
+  [import wire_container procedure wire_container_contract]
+  [import wire_end procedure wire_end_contract]
+  [import slot procedure slot_contract]
+  [import r2_find procedure r2_find_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import r2_id procedure r2_id_contract]
+  [import r2_size procedure r2_size_contract]
+  [import r2_kind procedure r2_kind_contract]
+  [import span_parts procedure span_parts_contract]
+  [import wire_text procedure wire_text_contract]
+  [import ap_index procedure ap_index_contract]
+  [fn bw_value [ptr u64 ptr u64] [bool u64] bw_value_contract [
+    [entry [[p ptr] [n u64] [w ptr] [pos u64]] [
+      [s0 [[node u64]] [call get_word] [w [u64 '8']]]
+      [s1 [[after u64]] [add] [node [u64 '2']]]
+      [s2 [] [call set_word] [w [u64 '8'] after]]
+      [s3 [[k u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n pos]]
+      [s4 [[text bool]] [eq] [k [u64 '5']]]
+      [s5 [[list bool]] [eq] [k [u64 '1']]]
+      [s6 [[map bool]] [eq] [k [u64 '3']]]
+      [s7 [[group bool]] [or] [list map]]
+    ] [s8 if text [text [p w node a b j]] [other [p n w pos node k a j group map]]]]
+    [text [[p ptr] [w ptr] [node u64] [a u64] [b u64] [j u64]] [
+      [s9 [[name u64]] [call span] [a b]]
+      [s10 [[quote u16]] [call byte_at] [p j b]]
+      [s11 [[quoted bool]] [eq] [quote [u16 '39']]]
+      [s12 [[delta u64]] [select] [quoted [u64 '1'] [u64 '0']]]
+      [s13 [[at u64]] [sub] [a delta]]
+      [s14 [] [call r2_put] [w node at [u64 '5'] name]]
+    ] [s15 ret [[bool +] j]]]
+    [other [[p ptr] [n u64] [w ptr] [pos u64] [node u64] [k u64] [a u64] [j u64] [group bool] [map bool]] [
+    ] [s16 if group [next [p n w node a j [u64 '0'] map]] [atom [p n w pos node k a j]]]]
+    [atom [[p ptr] [n u64] [w ptr] [pos u64] [node u64] [k u64] [a u64] [j u64]] [
+      [s17 [[nat bool]] [eq] [k [u64 '7']]]
+    ] [s18 if nat [nat [p n w pos node a]] [special [w a j node k]]]]
+    [nat [[p ptr] [n u64] [w ptr] [pos u64] [node u64] [a u64]] [
+      [s19 [[ok bool] [j u64] [value u64]] [call wire_nat] [p n pos]]
+      [s20 [] [call r2_put] [w node a [u64 '7'] value]]
+    ] [s21 ret [ok j]]]
+    [special [[w ptr] [a u64] [j u64] [node u64] [k u64]] [
+      [s22 [[ok bool]] [call ap_between] [k [u64 '8'] [u64 '10']]]
+      [s23 [] [call r2_put] [w node a k [u64 '0']]]
+    ] [s24 ret [ok j]]]
+    [next [[p ptr] [n u64] [w ptr] [node u64] [a u64] [j u64] [count u64] [map bool]] [
+      [s25 [[kind u64]] [select] [map [u64 '4'] [u64 '2']]]
+      [s26 [[closed bool] [end u64]] [call wire_expect] [p n j kind]]
+    ] [s27 if closed [finish [w node a end count map]] [child [p n w node a j count map]]]]
+    [child [[p ptr] [n u64] [w ptr] [node u64] [a u64] [j u64] [count u64] [map bool]] [
+    ] [s28 if map [field [p n w node a j count]] [value [p n w node a j count map]]]]
+    [field [[p ptr] [n u64] [w ptr] [node u64] [a u64] [j u64] [count u64]] [
+      [s29 [[small bool]] [lt] [count [u64 '16']]]
+    ] [s30 if small [read [p n w node a j count]] [fail [j]]]]
+    [read [[p ptr] [n u64] [w ptr] [node u64] [a u64] [j u64] [count u64]] [
+      [s31 [[at u64]] [call get_word] [w [u64 '8']]]
+      [s32 [[valid bool] [end u64]] [call bw_value] [p n w j]]
+      [s33 [[span u64]] [call r2_data] [w at]]
+      [s34 [[start u64]] [add] [node [u64 '2']]]
+    ] [s35 if valid [compare [p n w node a end count span start at]] [fail [j]]]]
+    [compare [[p ptr] [n u64] [w ptr] [node u64] [a u64] [end u64] [count u64] [span u64] [index u64] [at u64]] [
+      [s36 [[more bool]] [lt] [index at]]
+    ] [s37 if more [match [p n w node a end count span index at]] [value [p n w node a end count [bool +]]]]]
+    [match [[p ptr] [n u64] [w ptr] [node u64] [a u64] [end u64] [count u64] [span u64] [index u64] [at u64]] [
+      [s38 [[prev u64]] [call r2_data] [w index]]
+      [s39 [[same bool]] [call span_equal] [p prev p span]]
+      [s40 [[val u64]] [add] [index [u64 '2']]]
+      [s41 [[k u64]] [call r2_next] [w val]]
+    ] [s42 if same [fail [end]] [compare [p n w node a end count span k at]]]]
+    [value [[p ptr] [n u64] [w ptr] [node u64] [a u64] [j u64] [count u64] [map bool]] [
+      [s43 [[ok bool] [end u64]] [call bw_value] [p n w j]]
+      [s44 [[next u64]] [add] [count [u64 '1']]]
+    ] [s45 if ok [next [p n w node a end next map]] [fail [end]]]]
+    [finish [[w ptr] [node u64] [a u64] [end u64] [count u64] [map bool]] [
+      [s46 [[k u64]] [select] [map [u64 '3'] [u64 '1']]]
+      [s47 [] [call r2_put] [w node a k count]]
+    ] [s48 ret [[bool +] end]]]
+    [fail [[pos u64]] [
+    ] [s49 ret [[bool -] pos]]]
+  ]]
+  [fn bw_tree [ptr u64 ptr] [bool u64] bw_tree_contract [
+    [entry [[p ptr] [n u64] [w ptr]] [
+      [s0 [[size bool]] [call ap_between] [n [u64 '6'] [u64 '4194304']]]
+    ] [s1 if size [start [p n w]] [fail [n]]]]
+    [start [[p ptr] [n u64] [w ptr]] [
+      [s2 [[raw u64]] [call raw_le] [p n [u64 '0'] [u64 '4']]]
+      [s3 [[version bool]] [eq] [raw [u64 '540112673']]]
+      [s4 [[open bool] [i u64]] [call wire_expect] [p n [u64 '4'] [u64 '3']]]
+      [s5 [[ok bool]] [and] [version open]]
+    ] [s6 if ok [read [p n w i]] [fail [[u64 '0']]]]]
+    [read [[p ptr] [n u64] [w ptr] [i u64]] [
+      [s7 [[ok bool] [j u64] [count u64]] [call wire_container] [p n i [bool +] [u64 '1'] [u64 '1']]]
+      [s8 [[end bool]] [call wire_end] [p n j]]
+      [s9 [[complete bool]] [and] [ok end]]
+    ] [s10 if complete [decode [p n w j]] [fail [j]]]]
+    [decode [[p ptr] [n u64] [w ptr] [j u64]] [
+      [s11 [] [call set_word] [w [u64 '8'] [u64 '32']]]
+      [s12 [[valid bool] [at u64]] [call bw_value] [p n w [u64 '4']]]
+      [s13 [[same bool]] [eq] [j at]]
+      [s14 [[ok bool]] [and] [valid same]]
+    ] [s15 ret [ok at]]]
+    [fail [[pos u64]] [
+    ] [s16 ret [[bool -] pos]]]
+  ]]
+  [fn bw_row [ptr u64 u64 u64] [ptr] bw_row_contract [
+    [entry [[a ptr] [base u64] [stride u64] [i u64]] [
+      [s0 [[offset u64]] [mul] [stride i]]
+      [s1 [[index u64]] [add] [base offset]]
+      [s2 [[p ptr]] [call slot] [a index]]
+    ] [s3 ret [p]]]
+  ]]
+  [fn bw_node [ptr u64] [ptr] bw_node_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[p ptr]] [call bw_row] [a [u64 '64'] [u64 '8'] i]]
+    ] [s1 ret [p]]]
+  ]]
+  [fn bw_cap [ptr u64] [ptr] bw_cap_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[p ptr]] [call bw_row] [a [u64 '32832'] [u64 '4'] i]]
+    ] [s1 ret [p]]]
+  ]]
+  [fn bw_route [ptr u64] [ptr] bw_route_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[p ptr]] [call bw_row] [a [u64 '49216'] [u64 '4'] i]]
+    ] [s1 ret [p]]]
+  ]]
+  [fn bw_event [ptr u64] [ptr] bw_event_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[p ptr]] [call bw_row] [a [u64 '65600'] [u64 '4'] i]]
+    ] [s1 ret [p]]]
+  ]]
+  [fn bw_cell [ptr u64] [ptr] bw_cell_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[p ptr]] [call bw_row] [a [u64 '114752'] [u64 '4'] i]]
+    ] [s1 ret [p]]]
+  ]]
+  [fn bw_rule [ptr u64] [ptr] bw_rule_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[p ptr]] [call bw_row] [a [u64 '115776'] [u64 '8'] i]]
+    ] [s1 ret [p]]]
+  ]]
+  [fn bw_command [ptr u64] [ptr] bw_command_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[p ptr]] [call bw_row] [a [u64 '148544'] [u64 '8'] i]]
+    ] [s1 ret [p]]]
+  ]]
+  [fn bw_fn [ptr u64] [ptr] bw_fn_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[p ptr]] [call bw_row] [a [u64 '279616'] [u64 '8'] i]]
+    ] [s1 ret [p]]]
+  ]]
+  [fn bw_op [ptr u64] [ptr] bw_op_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[p ptr]] [call bw_row] [a [u64 '524288'] [u64 '8'] i]]
+    ] [s1 ret [p]]]
+  ]]
+  [fn bw_field [ptr ptr u64 u128] [u128] bw_field_contract [
+    [entry [[p ptr] [w ptr] [node u64] [key u128]] [
+      [s0 [[x u64]] [call r2_find] [p w node key]]
+      [s1 [[t u128]] [call r2_tag] [p w x]]
+    ] [s2 ret [t]]]
+  ]]
+  [fn bw_id [ptr ptr u64 u128] [u64] bw_id_contract [
+    [entry [[p ptr] [w ptr] [node u64] [key u128]] [
+      [s0 [[x u64]] [call r2_find] [p w node key]]
+      [s1 [[name u64]] [call r2_id] [p w x]]
+    ] [s2 ret [name]]]
+  ]]
+  [fn bw_num [ptr ptr u64 u128] [u64] bw_num_contract [
+    [entry [[p ptr] [w ptr] [node u64] [key u128]] [
+      [s0 [[x u64]] [call r2_find] [p w node key]]
+      [s1 [[number u64]] [call r2_size] [w x [u64 '7']]]
+    ] [s2 ret [number]]]
+  ]]
+  [fn bw_text [ptr u64] [u64] bw_text_contract [
+    [entry [[w ptr] [node u64]] [
+      [s0 [[k u64]] [call r2_kind] [w node]]
+      [s1 [[s u64]] [call r2_data] [w node]]
+      [s2 [[a u64] [b u64]] [call span_parts] [s]]
+      [s3 [[text bool]] [eq] [k [u64 '5']]]
+      [s4 [[nonempty bool]] [lt] [a b]]
+      [s5 [[ok bool]] [and] [text nonempty]]
+      [s6 [[value u64]] [select] [ok s [u64 '0']]]
+    ] [s7 ret [value]]]
+  ]]
+  [fn bw_label [ptr ptr u64 u128] [u64] bw_label_contract [
+    [entry [[p ptr] [w ptr] [node u64] [key u128]] [
+      [s0 [[x u64]] [call r2_find] [p w node key]]
+      [s1 [[s u64]] [call bw_text] [w x]]
+    ] [s2 ret [s]]]
+  ]]
+  [fn bw_new [ptr ptr u64] [bool] bw_new_contract [
+    [entry [[p ptr] [a ptr] [name u64]] [
+      [s0 [[valid bool]] [lt] [[u64 '0'] name]]
+    ] [s1 if valid [check [p a name]] [fail []]]]
+    [check [[p ptr] [a ptr] [name u64]] [
+      [s2 [[i u64] [j u64]] [call span_parts] [name]]
+      [s3 [[tag u128]] [call wire_text] [p i j]]
+      [s4 [[reserved bool]] [eq] [tag [u128 '6779489']]]
+      [s5 [[n u64]] [call get_word] [a [u64 '8']]]
+      [s6 [[m u64]] [call get_word] [a [u64 '9']]]
+      [s7 [[l u64]] [call get_word] [a [u64 '12']]]
+      [s8 [[x u64]] [call ap_index] [p a name [u64 '64'] [u64 '8'] n]]
+      [s9 [[y u64]] [call ap_index] [p a name [u64 '32832'] [u64 '4'] m]]
+      [s10 [[z u64]] [call ap_index] [p a name [u64 '114752'] [u64 '4'] l]]
+      [s11 [[node bool]] [lt] [x n]]
+      [s12 [[cap bool]] [lt] [y m]]
+      [s13 [[cell bool]] [lt] [z l]]
+      [s14 [[busy bool]] [or] [node cap]]
+      [s15 [[invalid bool]] [or] [reserved cell]]
+      [s16 [[bad bool]] [or] [busy invalid]]
+      [s17 [[ok bool]] [inv] [bad]]
+    ] [s18 ret [ok]]]
+    [fail [] [
+    ] [s19 ret [[bool -]]]]
+  ]]
+])
