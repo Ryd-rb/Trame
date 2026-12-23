@@ -142,7 +142,11 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             if ($LASTEXITCODE -ne 0) { throw 'Unretained portable compiler inputs' }
         }
         if ($id -cin @('compiler-rebuild','compiler-recheck')) {
-            $requiredEvidence = @('Cargo.toml','Cargo.lock','check/Cargo.toml','check/Cargo.lock','inputs.tsv','evidence/batch.trc','evidence/check.trc','README.md')
+            $requiredEvidence = @(
+                'Cargo.toml','Cargo.lock','check/Cargo.toml','check/Cargo.lock','inputs.tsv','README.md',
+                'evidence/batch.trc','evidence/check.trc',
+                'evidence/borrowed-words/batch.trc','evidence/borrowed-words/check.trc'
+            )
         }
         if ($id -cin @('module-03','w1-verify-03')) {
             # Both builds contributed to the same public numeric replays.
