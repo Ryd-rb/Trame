@@ -45,6 +45,8 @@ The default verifier also inspects accepted components, their shared dependencie
 
 For a batch of fixes confined to the native backend and its collection users, `node tools/verify.mjs --native` runs the backend, all collection labs and the benchmark checks together. Use it to resume a library pass when the independent standard library and encoder checks have passed and their inputs are unchanged. Both `--libraries` and `--all` already include this group exactly once.
 
+The shared crate checks collect failures from all test executables in a profile with Cargo's `--no-fail-fast`. A failing profile still stops verification. Review all reported failures together before the next batch.
+
 See the [surface compiler](bootstrap/surface/README.md) for standalone Windows applications and the reusable CPU and GPU development profiles. With the Vulkan SDK, run `node tools/verify.mjs --surface` to opt into their offline compiler tests and the clock sample replay. The SDK is separate from the dependencies of `--all`. These checks leave the release gate and work-order journal unchanged.
 
 ## Evidence and reviews

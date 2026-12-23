@@ -88,8 +88,11 @@ function testCrate(id,path,...additionalFeatures) {
       console.log('Testing',id,'with',features);
       args.push('--features',features);
     }
-    run('cargo',['test',...args]);
-    run('cargo',['test',...args,'--release']);
+    // Collect failures across test executables in the same profile.
+    // A failed profile still stops the build before dependent checks.
+    const test=['test','--no-fail-fast',...args];
+    run('cargo',test);
+    run('cargo',[...test,'--release']);
     run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
   }
 }
