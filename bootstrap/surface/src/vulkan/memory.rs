@@ -22,6 +22,24 @@ impl Buffer {
     pub fn local(g: &Gpu, size: usize, usage: vk::BufferUsageFlags) -> Result<Self> {
         Self::allocate(g, size, usage, vk::MemoryPropertyFlags::DEVICE_LOCAL, false)
     }
+    #[cfg(trame_device)]
+    pub fn check_unavailable_memory(g: &Gpu) -> Result<()> {
+        // Use the ordinary create, requirements, selection and Drop path.
+        // This impossible filter is host-only. Vulkan sees a valid small
+        // buffer and never receives invalid flags or an excessive request.
+        let unavailable = vk::MemoryPropertyFlags::from_raw(u32::MAX);
+        match Self::allocate(
+            g,
+            4,
+            vk::BufferUsageFlags::STORAGE_BUFFER,
+            unavailable,
+            false,
+        ) {
+            Err(e) if e.to_string() == "no compatible memory type" => Ok(()),
+            Err(e) => Err(e),
+            Ok(_) => Err("expected memory type selection to reject the buffer".into()),
+        }
+    }
     fn allocate(
         g: &Gpu,
         size: usize,

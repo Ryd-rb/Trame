@@ -42,6 +42,8 @@ struct Options {
     kernel_totals: bool,
     #[cfg(trame_device)]
     fast_compile: bool,
+    #[cfg(trame_device)]
+    lifecycle: bool,
 }
 fn number(s: Option<String>) -> Result<u32, String> {
     s.and_then(|n| n.parse().ok())
@@ -72,6 +74,8 @@ impl Options {
                 "--kernel-totals" => opt.kernel_totals = true,
                 #[cfg(trame_device)]
                 "--fast-compile" => opt.fast_compile = true,
+                #[cfg(trame_device)]
+                "--lifecycle" => opt.lifecycle = true,
                 "--seed" => {
                     opt.seed = Some(
                         args.next()
@@ -87,6 +91,15 @@ impl Options {
                 }
                 _ => return Err(format!("unknown option {arg}")),
             }
+        }
+        #[cfg(trame_device)]
+        if opt.lifecycle
+            && (opt.probe.unwrap_or(0) < 6 || !opt.workload || !opt.validation || opt.compute_only)
+        {
+            return Err(
+                "--lifecycle requires --probe 6 or longer, --workload, --validation and rendering"
+                    .into(),
+            );
         }
         #[cfg(trame_device)]
         if opt.kernel_totals && opt.frame_times {

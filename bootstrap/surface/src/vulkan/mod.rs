@@ -448,6 +448,10 @@ impl Renderer {
             )
             .map_err(|e| e.to_string())?,
         );
+        #[cfg(trame_device)]
+        if options.lifecycle {
+            gpu.check_lifecycle().map_err(|e| e.to_string())?;
+        }
         Ok(Self {
             current,
             compute,
@@ -478,6 +482,10 @@ impl Renderer {
                 .map_err(|e| e.to_string())?,
             );
             self.size = size;
+            if self.timing && self.compute.is_some() {
+                println!("Vulkan presentation rebuilt for {}x{}", size[0], size[1]);
+                self.gpu.report_budget(" rebuilt");
+            }
         }
         let (shown, rebuild) = self
             .current

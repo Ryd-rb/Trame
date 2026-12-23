@@ -536,7 +536,16 @@ fn device_run(
             }
             put(&mut memory[EVENTS], 14, &[submitted as i32]);
         }
-        let size = window.size();
+        let mut size = window.size();
+        if opt.lifecycle {
+            // Exercise the real minimized and resize paths without sending
+            // window events or changing the application's scripted packet.
+            match submitted {
+                1 | 4 => size = [0, 0],
+                3 => size[0] = size[0].saturating_sub(1).max(1),
+                _ => {}
+            }
+        }
         let accepted = if opt.compute_only || size.contains(&0) {
             renderer.advance(memory)?;
             if size.contains(&0) {
