@@ -12,6 +12,8 @@ See [integer compute and device graphs](bootstrap/gpu/COMPUTE.md) for the `!c2` 
 
 ## Resume
 
+For the owner's full self-hosting implementation, follow [Decision 0009](progress/0009-self-hosting.md). It defers the verifier below and all build and test commands until the full implementation and its checks are written.
+
 Read [ASTRA_PROMPT.txt](ASTRA_PROMPT.txt), [the repository rules](AGENTS.override.md), [AGENTS.md](AGENTS.md), [START_HERE.md](START_HERE.md), [the language guide](design/GUIDE.md) and [the session handbook](handbook/SESSION.md). Honor the owner's current permissions and testing restrictions. In the persistent checkout, run
 
 ```powershell
