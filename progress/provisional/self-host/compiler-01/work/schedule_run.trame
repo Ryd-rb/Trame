@@ -1,0 +1,249 @@
+!s1 (name ScheduledRun entry us_run decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import slot procedure slot_contract]
+  [import front_site procedure front_site_contract]
+  [import us_top procedure us_top_contract]
+  [import us_locals procedure us_locals_contract]
+  [import us_row procedure us_row_contract]
+  [import us_task procedure us_task_contract]
+  [import us_chan procedure us_chan_contract]
+  [import us_ticket procedure us_ticket_contract]
+  [import us_obj procedure us_obj_contract]
+  [import us_lo procedure us_lo_contract]
+  [import us_wait procedure us_wait_contract]
+  [import us_dcl procedure us_dcl_contract]
+  [import us_start_args procedure us_start_args_contract]
+  [import us_enter procedure us_enter_contract]
+  [import us_check procedure us_check_contract]
+  [import us_step procedure us_step_contract]
+  [import us_choice procedure us_choice_contract]
+  [import us_external procedure us_external_contract]
+  [import us_nat procedure us_nat_contract]
+  [import us_shape procedure us_shape_contract]
+  [import r2_next procedure r2_next_contract]
+  [import ap_tag procedure ap_tag_contract]
+  [fn us_ready [ptr ptr ptr u64] [u64] us_ready_contract [
+    [entry [[g ptr] [h ptr] [d ptr] [actor u64]] [
+      [s0 [[task ptr] [frame ptr]] [call us_top] [d actor]]
+      [s1 [[state u64]] [call get_word] [task [u64 '0']]]
+      [s2 [[active bool]] [eq] [state [u64 '0']]]
+    ] [s3 if active [active [g h d task frame]] [done [state]]]]
+    [active [[g ptr] [h ptr] [d ptr] [task ptr] [frame ptr]] [
+      [s4 [[site u64]] [call get_word] [frame [u64 '2']]]
+      [s5 [[row ptr]] [call us_row] [g site]]
+      [s6 [[op u64]] [call get_word] [row [u64 '1']]]
+      [s7 [[join bool]] [eq] [op [u64 '30']]]
+      [s8 [[take bool]] [eq] [op [u64 '33']]]
+      [s9 [[finish bool]] [eq] [op [u64 '45']]]
+      [s10 [[sync bool]] [or] [join take]]
+      [s11 [[check bool]] [or] [sync finish]]
+    ] [s12 if check [check [h d task frame site join take]] [done [[u64 '0']]]]]
+    [check [[h ptr] [d ptr] [task ptr] [frame ptr] [site u64] [join bool] [take bool]] [
+      [s13 [[meta ptr]] [call front_site] [h site]]
+      [s14 [[pos u64]] [call get_word] [meta [u64 '7']]]
+      [s15 [[code ptr]] [call byte_ptr] [h [u64 '54000000']]]
+      [s16 [[reg u64]] [call get_word] [code pos]]
+      [s17 [[i u64]] [sub] [reg [u64 '16']]]
+      [s18 [[args ptr] [values ptr]] [call us_locals] [d task frame]]
+      [s19 [[id u64]] [call us_lo] [values i]]
+    ] [s20 if join [join [d id]] [other [d id take]]]]
+    [join [[d ptr] [id u64]] [
+      [s21 [[task ptr]] [call us_task] [d id]]
+      [s22 [[state u64]] [call get_word] [task [u64 '0']]]
+      [s23 [[ready bool]] [eq] [state [u64 '2']]]
+    ] [s24 go [status [ready]]]]
+    [other [[d ptr] [id u64] [take bool]] [
+    ] [s25 if take [take [d id]] [finish [d id]]]]
+    [take [[d ptr] [id u64]] [
+      [s26 [[row ptr]] [call us_chan] [d id]]
+      [s27 [[state u64]] [call get_word] [row [u64 '2']]]
+      [s28 [[ready bool]] [eq] [state [u64 '1']]]
+    ] [s29 go [status [ready]]]]
+    [finish [[d ptr] [id u64]] [
+      [s30 [[row ptr]] [call us_ticket] [d id]]
+      [s31 [[state u64]] [call get_word] [row [u64 '0']]]
+      [s32 [[ready bool]] [eq] [state [u64 '3']]]
+    ] [s33 go [status [ready]]]]
+    [status [[ready bool]] [
+      [s34 [[v u64]] [select] [ready [u64 '0'] [u64 '1']]]
+    ] [s35 ret [v]]]
+    [done [[v u64]] [
+    ] [s36 ret [v]]]
+  ]]
+  [fn us_candidates [ptr ptr ptr] [u64 u64 u64] us_candidates_contract [
+    [entry [[g ptr] [h ptr] [d ptr]] [
+      [s0 [[tasks u64]] [call get_word] [d [u64 '14']]]
+      [s1 [[states ptr]] [call slot] [d [u64 '3000']]]
+    ] [s2 go [next [g h d tasks states [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [next [[g ptr] [h ptr] [d ptr] [tasks u64] [states ptr] [i u64] [n u64] [selected u64] [live u64]] [
+      [s3 [[more bool]] [lt] [i tasks]]
+    ] [s4 if more [item [g h d tasks states i n selected live]] [done [n selected live]]]]
+    [item [[g ptr] [h ptr] [d ptr] [tasks u64] [states ptr] [i u64] [n u64] [selected u64] [live u64]] [
+      [s5 [[state u64]] [call us_ready] [g h d i]]
+      [s6 [] [call set_word] [states i state]]
+      [s7 [[enabled bool]] [eq] [state [u64 '0']]]
+      [s8 [[running bool]] [lt] [state [u64 '2']]]
+      [s9 [[v u64]] [select] [enabled [u64 '1'] [u64 '0']]]
+      [s10 [[w u64]] [select] [running [u64 '1'] [u64 '0']]]
+      [s11 [[next u64]] [select] [enabled i selected]]
+      [s12 [[a u64]] [add] [n v]]
+      [s13 [[b u64]] [add] [live w]]
+      [s14 [[k u64]] [add] [i [u64 '1']]]
+    ] [s15 go [next [g h d tasks states k a next b]]]]
+    [done [[n u64] [selected u64] [live u64]] [
+    ] [s16 ret [n selected live]]]
+  ]]
+  [fn us_final [ptr] [bool] us_final_contract [
+    [entry [[d ptr]] [
+      [s0 [[ports u64]] [call get_word] [d [u64 '12']]]
+      [s1 [[used u64]] [call get_word] [d [u64 '13']]]
+      [s2 [[exact bool]] [eq] [ports used]]
+      [s3 [[tasks u64]] [call get_word] [d [u64 '14']]]
+    ] [s4 if exact [tasks [d tasks [u64 '0']]] [fail []]]]
+    [tasks [[d ptr] [count u64] [i u64]] [
+      [s5 [[more bool]] [lt] [i count]]
+    ] [s6 if more [task [d count i]] [channels [d]]]]
+    [task [[d ptr] [count u64] [i u64]] [
+      [s7 [[task ptr]] [call us_task] [d i]]
+      [s8 [[status u64]] [call get_word] [task [u64 '0']]]
+      [s9 [[root bool]] [eq] [i [u64 '0']]]
+      [s10 [[expected u64]] [select] [root [u64 '2'] [u64 '3']]]
+      [s11 [[ok bool]] [eq] [status expected]]
+      [s12 [[k u64]] [add] [i [u64 '1']]]
+    ] [s13 if ok [tasks [d count k]] [fail []]]]
+    [channels [[d ptr]] [
+      [s14 [[n u64]] [call get_word] [d [u64 '17']]]
+    ] [s15 go [chan [d n [u64 '1']]]]]
+    [chan [[d ptr] [n u64] [i u64]] [
+      [s16 [[more bool]] [le] [i n]]
+    ] [s17 if more [channel [d n i]] [tickets [d]]]]
+    [channel [[d ptr] [n u64] [i u64]] [
+      [s18 [[row ptr]] [call us_chan] [d i]]
+      [s19 [[phase u64]] [call get_word] [row [u64 '2']]]
+      [s20 [[ok bool]] [eq] [phase [u64 '2']]]
+      [s21 [[k u64]] [add] [i [u64 '1']]]
+    ] [s22 if ok [chan [d n k]] [fail []]]]
+    [tickets [[d ptr]] [
+      [s23 [[n u64]] [call get_word] [d [u64 '18']]]
+    ] [s24 go [pending [d n [u64 '1']]]]]
+    [pending [[d ptr] [n u64] [i u64]] [
+      [s25 [[more bool]] [le] [i n]]
+    ] [s26 if more [ticket [d n i]] [objects [d]]]]
+    [ticket [[d ptr] [n u64] [i u64]] [
+      [s27 [[row ptr]] [call us_ticket] [d i]]
+      [s28 [[phase u64]] [call get_word] [row [u64 '0']]]
+      [s29 [[ok bool]] [eq] [phase [u64 '0']]]
+      [s30 [[k u64]] [add] [i [u64 '1']]]
+    ] [s31 if ok [pending [d n k]] [fail []]]]
+    [objects [[d ptr]] [
+      [s32 [[n u64]] [call get_word] [d [u64 '10']]]
+    ] [s33 go [memory [d n [u64 '1']]]]]
+    [memory [[d ptr] [n u64] [i u64]] [
+      [s34 [[more bool]] [le] [i n]]
+    ] [s35 if more [object [d n i]] [done []]]]
+    [object [[d ptr] [n u64] [i u64]] [
+      [s36 [[obj ptr]] [call us_obj] [d i]]
+      [s37 [[live u64]] [call get_word] [obj [u64 '0']]]
+      [s38 [[kind u64]] [call get_word] [obj [u64 '1']]]
+      [s39 [[low u64]] [and] [kind [u64 '1']]]
+      [s40 [[ok bool]] [eq] [low live]]
+      [s41 [[k u64]] [add] [i [u64 '1']]]
+    ] [s42 if ok [check [d n i obj live k]] [fail []]]]
+    [check [[d ptr] [n u64] [i u64] [obj ptr] [live u64] [k u64]] [
+      [s43 [[yes bool]] [eq] [live [u64 '1']]]
+    ] [s44 if yes [full [d n i obj k]] [memory [d n k]]]]
+    [full [[d ptr] [n u64] [i u64] [obj ptr] [k u64]] [
+      [s45 [[size u64]] [call get_word] [obj [u64 '3']]]
+      [s46 [[ok bool]] [call us_check] [d [u64 '1'] i [u64 '0'] size [bool +]]]
+    ] [s47 if ok [memory [d n k]] [fail []]]]
+    [done [] [
+    ] [s48 ret [[bool +]]]]
+    [fail [] [
+    ] [s49 ret [[bool -]]]]
+  ]]
+  [fn us_act [ptr ptr ptr ptr ptr ptr u64] [bool] us_act_contract [
+    [entry [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [choice u64]] [
+      [s0 [[t u128]] [call ap_tag] [j w choice [u64 '0']]]
+      [s1 [[tag u64]] [call us_choice] [t]]
+      [s2 [[task bool]] [eq] [tag [u64 '1']]]
+    ] [s3 if task [task [j w g h d q choice]] [other [j w h d q choice tag]]]]
+    [task [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [choice u64]] [
+      [s4 [[shape bool]] [call us_shape] [w choice [u64 '3']]]
+      [s5 [[a bool] [actor u64]] [call us_nat] [w choice [u64 '1']]]
+      [s6 [[b bool] [status u64]] [call us_nat] [w choice [u64 '2']]]
+      [s7 [[count u64]] [call get_word] [d [u64 '14']]]
+      [s8 [[states ptr]] [call slot] [d [u64 '3000']]]
+      [s9 [[s u64] [selected u64]] [call us_wait] [states count [u64 '0'] [bool -] actor]]
+      [s10 [[ready bool]] [eq] [s [u64 '0']]]
+      [s11 [[x bool]] [and] [a b]]
+      [s12 [[y bool]] [and] [shape ready]]
+      [s13 [[ok bool]] [and] [x y]]
+    ] [s14 if ok [step [j w g h d q actor status]] [fail []]]]
+    [step [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [actor u64] [status u64]] [
+      [s15 [[ok bool]] [call us_step] [j w g h d q actor status]]
+    ] [s16 ret [ok]]]
+    [other [[j ptr] [w ptr] [h ptr] [d ptr] [q ptr] [choice u64] [tag u64]] [
+      [s17 [[known bool]] [lt] [[u64 '1'] tag]]
+    ] [s18 if known [external [j w h d q choice tag]] [fail []]]]
+    [external [[j ptr] [w ptr] [h ptr] [d ptr] [q ptr] [choice u64] [tag u64]] [
+      [s19 [[ok bool]] [call us_external] [j w h d q choice tag]]
+    ] [s20 ret [ok]]]
+    [fail [] [
+    ] [s21 ret [[bool -]]]]
+  ]]
+  [fn us_run [ptr ptr ptr ptr ptr ptr] [u8 u64] us_run_contract [
+    [entry [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr]] [
+      [s0 [[entry u64]] [call get_word] [h [u64 '19']]]
+      [s1 [[data ptr]] [call us_dcl] [d entry]]
+      [s2 [[ins u64]] [call get_word] [data [u64 '2']]]
+      [s3 [[args ptr]] [call slot] [d [u64 '512']]]
+      [s4 [[ok bool] [n u64]] [call us_start_args] [w h d ins args]]
+    ] [s5 if ok [start [j w g h d q entry args n]] [fail [[u8 '207'] [u64 '0']]]]]
+    [start [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [entry u64] [args ptr] [n u64]] [
+      [s6 [[uid u64]] [call us_enter] [d h [u64 '0'] entry args n [bool +]]]
+      [s7 [[valid bool]] [eq] [uid [u64 '1']]]
+      [s8 [[choices u64]] [call get_word] [d [u64 '8']]]
+      [s9 [[end u64]] [call r2_next] [w choices]]
+      [s10 [[first u64]] [add] [choices [u64 '2']]]
+      [s11 [[auto bool]] [eq] [first end]]
+      [s12 [[limit u64]] [call get_word] [d [u64 '9']]]
+    ] [s13 if valid [next [j w g h d q first end auto limit]] [fail [[u8 '208'] [u64 '0']]]]]
+    [next [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [i u64] [end u64] [auto bool] [limit u64]] [
+      [s14 [[n u64] [actor u64] [live u64]] [call us_candidates] [g h d]]
+      [s15 [[tick u64]] [call get_word] [d [u64 '19']]]
+      [s16 [[done bool]] [eq] [live [u64 '0']]]
+    ] [s17 if done [finish [d i end tick]] [budget [j w g h d q i end auto limit n actor tick]]]]
+    [budget [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [i u64] [end u64] [auto bool] [limit u64] [n u64] [actor u64] [tick u64]] [
+      [s18 [[a bool]] [lt] [tick limit]]
+      [s19 [[b bool]] [lt] [tick [u64 '1000000']]]
+      [s20 [[room bool]] [and] [a b]]
+    ] [s21 if room [select [j w g h d q i end auto limit n actor tick]] [fail [[u8 '208'] tick]]]]
+    [select [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [i u64] [end u64] [auto bool] [limit u64] [n u64] [actor u64] [tick u64]] [
+    ] [s22 if auto [auto [j w g h d q i end limit n actor tick]] [listed [j w g h d q i end limit tick]]]]
+    [auto [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [i u64] [end u64] [limit u64] [n u64] [actor u64] [tick u64]] [
+      [s23 [[unique bool]] [eq] [n [u64 '1']]]
+    ] [s24 if unique [only [j w g h d q i end limit actor tick]] [fail [[u8 '209'] tick]]]]
+    [only [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [i u64] [end u64] [limit u64] [actor u64] [tick u64]] [
+      [s25 [[ok bool]] [call us_step] [j w g h d q actor [u64 '0']]]
+    ] [s26 if ok [next [j w g h d q i end [bool +] limit]] [fail [[u8 '210'] tick]]]]
+    [listed [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [i u64] [end u64] [limit u64] [tick u64]] [
+      [s27 [[more bool]] [lt] [i end]]
+    ] [s28 if more [choose [j w g h d q i end limit tick]] [fail [[u8 '209'] tick]]]]
+    [choose [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [i u64] [end u64] [limit u64] [tick u64]] [
+      [s29 [[ok bool]] [call us_act] [j w g h d q i]]
+      [s30 [[after u64]] [call r2_next] [w i]]
+    ] [s31 if ok [next [j w g h d q after end [bool -] limit]] [fail [[u8 '210'] tick]]]]
+    [finish [[d ptr] [i u64] [end u64] [tick u64]] [
+      [s32 [[exact bool]] [eq] [i end]]
+      [s33 [[ok bool]] [call us_final] [d]]
+      [s34 [[success bool]] [and] [ok exact]]
+      [s35 [[size u64]] [call get_word] [d [u64 '20']]]
+    ] [s36 if success [done [size]] [fail [[u8 '211'] tick]]]]
+    [done [[size u64]] [
+    ] [s37 ret [[u8 '0'] size]]]
+    [fail [[s u8] [value u64]] [
+    ] [s38 ret [s value]]]
+  ]]
+])

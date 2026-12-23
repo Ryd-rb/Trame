@@ -163,7 +163,9 @@
       [s27 [[both bool]] [and] [stream trace]]
       [s28 [[optional bool]] [and] [win both]]
       [s29 [[some bool]] [or] [normal optional]]
-      [job_target [[monitored bool]] [eq] [id [u64 '6']]]
+      [job_target [[monitor bool]] [eq] [id [u64 '6']]]
+      [job_scheduled [[scheduled bool]] [eq] [id [u64 '8']]]
+      [job_kind [[monitored bool]] [or] [monitor scheduled]]
       [job_key [[job bool]] [eq] [extra [u128 '422776024365']]]
       [job_pair [[pair bool]] [and] [job explicit]]
       [job_request [[invoke bool]] [and] [pair monitored]]
@@ -282,21 +284,34 @@
       [s2 [[signature bool]] [and] [kernel executable]]
       [s3 [[name u128]] [select] [signature [u128 '2017026517704811999065064274880883'] base]]
       [s4 [[graphics bool]] [eq] [target [u64 '9']]]
-    ] [s5 if graphics [graphics [i name]] [done [name]]]]
-    [graphics [[i u64] [name u128]] [
-      [s6 [[a bool]] [eq] [i [u64 '2']]]
-      [s7 [[b bool]] [eq] [i [u64 '3']]]
-      [s8 [[c bool]] [eq] [i [u64 '4']]]
-      [s9 [[d bool]] [eq] [i [u64 '5']]]
-      [s10 [[e bool]] [eq] [i [u64 '7']]]
-      [s11 [[v u128]] [select] [a [u128 '30777382167127206435052480866'] name]]
-      [s12 [[x u128]] [select] [b [u128 '120224149090338429790875237'] v]]
-      [s13 [[y u128]] [select] [c [u128 '7879009834785069532075212567910'] x]]
-      [s14 [[z u128]] [select] [d [u128 '1834474931188008052082'] y]]
-      [s15 [[out u128]] [select] [e [u128 '36655174779725919211269223015'] z]]
+    ] [s5 if graphics [graphics [i name]] [systems [target i name]]]]
+    [systems [[target u64] [i u64] [name u128]] [
+      [s6 [[scheduled bool]] [eq] [target [u64 '8']]]
+    ] [s7 if scheduled [scheduled [i name]] [done [name]]]]
+    [scheduled [[i u64] [name u128]] [
+      [s8 [[a bool]] [eq] [i [u64 '3']]]
+      [s9 [[b bool]] [eq] [i [u64 '4']]]
+      [s10 [[c bool]] [eq] [i [u64 '5']]]
+      [s11 [[d bool]] [eq] [i [u64 '7']]]
+      [s12 [[x u128]] [select] [a [u128 '27991866014330730'] name]]
+      [s13 [[y u128]] [select] [b [u128 '1834474931188026075507'] x]]
+      [s14 [[z u128]] [select] [c [u128 '469625582385264269157746'] y]]
+      [s15 [[out u128]] [select] [d [u128 '521404295962409027597925'] z]]
     ] [s16 ret [out]]]
+    [graphics [[i u64] [name u128]] [
+      [s17 [[a bool]] [eq] [i [u64 '2']]]
+      [s18 [[b bool]] [eq] [i [u64 '3']]]
+      [s19 [[c bool]] [eq] [i [u64 '4']]]
+      [s20 [[d bool]] [eq] [i [u64 '5']]]
+      [s21 [[e bool]] [eq] [i [u64 '7']]]
+      [s22 [[v u128]] [select] [a [u128 '30777382167127206435052480866'] name]]
+      [s23 [[x u128]] [select] [b [u128 '120224149090338429790875237'] v]]
+      [s24 [[y u128]] [select] [c [u128 '7879009834785069532075212567910'] x]]
+      [s25 [[z u128]] [select] [d [u128 '1834474931188008052082'] y]]
+      [s26 [[out u128]] [select] [e [u128 '36655174779725919211269223015'] z]]
+    ] [s27 ret [out]]]
     [done [[name u128]] [
-    ] [s17 ret [name]]]
+    ] [s28 ret [name]]]
   ]]
   [fn file_name [ptr u64] [u128] file_name_contract [
     [entry [[ctl ptr] [i u64]] [
@@ -324,7 +339,7 @@
     ] [s20 ret [out]]]
     [other [[target u64] [i u64] [name u128]] [
       [system [[system bool]] [eq] [target [u64 '6']]]
-    ] [s21 if system [monitor [i name]] [unchanged [i name]]]]
+    ] [s21 if system [monitor [i name]] [unchanged [target i name]]]]
     [monitor [[i u64] [name u128]] [
       [job [[a bool]] [eq] [i [u64 '3']]]
       [sites [[b bool]] [eq] [i [u64 '4']]]
@@ -335,7 +350,7 @@
       [third [[z u128]] [select] [c [u128 '469625582385264269157746'] y]]
       [fourth [[out u128]] [select] [d [u128 '7955998168135790435'] z]]
     ] [monitor_name ret [out]]]
-    [unchanged [[i u64] [name u128]] [
+    [unchanged [[target u64] [i u64] [name u128]] [
       [profile [[asset u128]] [call profile_name] [target i name]]
     ] [original ret [asset]]]
   ]]

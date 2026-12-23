@@ -1,0 +1,243 @@
+!s1 (name ScheduledMemory entry us_memory decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_at procedure byte_at_contract]
+  [import us_lo procedure us_lo_contract]
+  [import us_pair procedure us_pair_contract]
+  [import us_bits procedure us_bits_contract]
+  [import us_set procedure us_set_contract]
+  [import us_put procedure us_put_contract]
+  [import us_points procedure us_points_contract]
+  [import us_position procedure us_position_contract]
+  [import us_obj procedure us_obj_contract]
+  [import us_storage procedure us_storage_contract]
+  [import us_access procedure us_access_contract]
+  [import us_width procedure us_width_contract]
+  [import us_check procedure us_check_contract]
+  [import us_excluded procedure us_excluded_contract]
+  [import us_ticket procedure us_ticket_contract]
+  [import us_adjust procedure us_adjust_contract]
+  [import us_dcl procedure us_dcl_contract]
+  [import us_allocate procedure us_allocate_contract]
+  [import us_window procedure us_window_contract]
+  [import us_fill_bytes procedure us_fill_bytes_contract]
+  [import xbytes procedure xbytes_contract]
+  [import us_power procedure us_power_contract]
+  [fn us_load_bytes [ptr u64] [u128] us_load_bytes_contract [
+    [entry [[bytes ptr] [n u64]] [
+    ] [s0 go [next [bytes n [u128 '0']]]]]
+    [next [[bytes ptr] [n u64] [value u128]] [
+      [s1 [[more bool]] [lt] [[u64 '0'] n]]
+    ] [s2 if more [item [bytes n value]] [done [value]]]]
+    [item [[bytes ptr] [n u64] [value u128]] [
+      [s3 [[i u64]] [sub] [n [u64 '1']]]
+      [s4 [[byte u16]] [call byte_at] [bytes n i]]
+      [s5 [[raw u128]] [cast u128] [byte]]
+      [s6 [[high u128]] [shl] [value [u8 '8']]]
+      [s7 [[v u128]] [or] [high raw]]
+    ] [s8 go [next [bytes i v]]]]
+    [done [[v u128]] [
+    ] [s9 ret [v]]]
+  ]]
+  [fn us_access_op [ptr u64 u64 u64 u64 ptr ptr bool] [bool] us_access_op_contract [
+    [entry [[d ptr] [owner u64] [id u64] [off u64] [tag u64] [values ptr] [out ptr] [write bool]] [
+      [s0 [[obj ptr]] [call us_obj] [d id]]
+      [s1 [[len u64]] [call get_word] [obj [u64 '3']]]
+      [s2 [[align u64]] [call get_word] [obj [u64 '4']]]
+      [s3 [[width u64]] [call us_width] [tag]]
+      [s4 [[bits u64]] [add] [width [u64 '7']]]
+      [s5 [[n u64]] [lsr] [bits [u8 '3']]]
+      [s6 [[reason u64] [end u64]] [call us_access] [len align off n [bool +]]]
+      [s7 [[valid bool]] [eq] [reason [u64 '0']]]
+    ] [s8 if valid [check [d owner id off tag values out write obj n]] [fail []]]]
+    [check [[d ptr] [owner u64] [id u64] [off u64] [tag u64] [values ptr] [out ptr] [write bool] [obj ptr] [n u64]] [
+      [s9 [[owns bool]] [call us_check] [d owner id off n write]]
+      [s10 [[count u64]] [call get_word] [d [u64 '18']]]
+      [s11 [[tickets ptr]] [call us_ticket] [d [u64 '1']]]
+      [s12 [[disjoint bool] [ix u64]] [call us_excluded] [tickets count id off n]]
+      [s13 [[valid bool]] [and] [owns disjoint]]
+    ] [s14 if valid [memory [d off tag values out write obj n]] [fail []]]]
+    [memory [[d ptr] [off u64] [tag u64] [values ptr] [out ptr] [write bool] [obj ptr] [n u64]] [
+      [s15 [[at u64]] [call get_word] [obj [u64 '6']]]
+      [s16 [[pos u64]] [add] [at off]]
+      [s17 [[bytes ptr] [marks ptr]] [call us_storage] [d pos]]
+    ] [s18 if write [write [bytes marks values n]] [read [bytes out n tag]]]]
+    [write [[bytes ptr] [marks ptr] [values ptr] [n u64]] [
+      [s19 [[v u128]] [call us_bits] [values [u64 '1']]]
+      [s20 [[written u64]] [call xbytes] [bytes n [u64 '0'] v n]]
+      [s21 [] [call us_fill_bytes] [marks n [u8 '1']]]
+    ] [s22 ret [[bool +]]]]
+    [read [[bytes ptr] [out ptr] [n u64] [tag u64]] [
+      [s23 [[v u128]] [call us_load_bytes] [bytes n]]
+      [s24 [[bool bool]] [eq] [tag [u64 '11']]]
+      [s25 [[bit bool]] [le] [v [u128 '1']]]
+      [s26 [[ok bool]] [select] [bool bit [bool +]]]
+      [s27 [] [call us_put] [out [u64 '0'] tag v]]
+    ] [s28 ret [ok]]]
+    [fail [] [
+    ] [s29 ret [[bool -]]]]
+  ]]
+  [fn us_retire [ptr u64 u64] [bool] us_retire_contract [
+    [entry [[d ptr] [owner u64] [id u64]] [
+      [s0 [[obj ptr]] [call us_obj] [d id]]
+      [s1 [[n u64]] [call get_word] [obj [u64 '3']]]
+      [s2 [[count u64]] [call get_word] [d [u64 '18']]]
+      [s3 [[tickets ptr]] [call us_ticket] [d [u64 '1']]]
+      [s4 [[clear bool] [at u64]] [call us_excluded] [tickets count id [u64 '0'] n]]
+    ] [s5 if clear [retire [d obj owner id n]] [fail []]]]
+    [retire [[d ptr] [obj ptr] [owner u64] [id u64] [n u64]] [
+      [s6 [[full u128]] [shl] [[u128 '1'] [u8 '127']]]
+      [s7 [[ok bool]] [call us_adjust] [d owner id [u64 '0'] n full [bool -]]]
+      [s8 [] [call set_word] [obj [u64 '0'] [u64 '0']]]
+      [s9 [] [call set_word] [obj [u64 '7'] [u64 '0']]]
+    ] [s10 ret [ok]]]
+    [fail [] [
+    ] [s11 ret [[bool -]]]]
+  ]]
+  [fn us_free [ptr u64 u64 u64 u64] [bool] us_free_contract [
+    [entry [[d ptr] [owner u64] [id u64] [off u64] [svc u64]] [
+      [s0 [[obj ptr]] [call us_obj] [d id]]
+      [s1 [[kind u64]] [call get_word] [obj [u64 '1']]]
+      [s2 [[pool u64]] [call get_word] [obj [u64 '5']]]
+      [s3 [[right u64]] [call get_word] [obj [u64 '7']]]
+      [s4 [[a bool]] [eq] [off [u64 '0']]]
+      [s5 [[b bool]] [eq] [kind [u64 '4']]]
+      [s6 [[c bool]] [eq] [pool svc]]
+      [s7 [[e bool]] [eq] [right owner]]
+      [s8 [[x bool]] [and] [a b]]
+      [s9 [[y bool]] [and] [c e]]
+      [s10 [[ok bool]] [and] [x y]]
+    ] [s11 if ok [release [d obj owner id svc]] [fail []]]]
+    [release [[d ptr] [obj ptr] [owner u64] [id u64] [svc u64]] [
+      [s12 [[data ptr]] [call us_dcl] [d svc]]
+      [s13 [[total u64]] [call get_word] [data [u64 '10']]]
+      [s14 [[size u64]] [call get_word] [obj [u64 '3']]]
+      [s15 [[left u64]] [sub] [total size]]
+      [s16 [[ok bool]] [call us_retire] [d owner id]]
+      [s17 [] [call set_word] [data [u64 '10'] left]]
+    ] [s18 ret [ok]]]
+    [fail [] [
+    ] [s19 ret [[bool -]]]]
+  ]]
+  [fn us_pool [ptr u64 u64 ptr ptr u64] [bool] us_pool_contract [
+    [entry [[d ptr] [owner u64] [svc u64] [values ptr] [out ptr] [status u64]] [
+      [s0 [[n u64]] [call us_lo] [values [u64 '0']]]
+      [s1 [[align u64]] [call us_lo] [values [u64 '1']]]
+      [s2 [[positive bool]] [lt] [[u64 '0'] n]]
+      [s3 [[power bool]] [call us_power] [align]]
+      [s4 [[ok bool]] [and] [positive power]]
+    ] [s5 if ok [choose [d owner svc n align out status]] [fail []]]]
+    [choose [[d ptr] [owner u64] [svc u64] [n u64] [align u64] [out ptr] [status u64]] [
+      [s6 [[data ptr]] [call us_dcl] [d svc]]
+      [s7 [[success bool]] [eq] [status [u64 '0']]]
+    ] [s8 if success [capacity [d owner svc n align out data]] [refused [data status out]]]]
+    [refused [[data ptr] [status u64] [out ptr]] [
+      [s9 [[error u64]] [call get_word] [data [u64 '11']]]
+      [s10 [[ok bool]] [eq] [error status]]
+      [s11 [] [call us_set] [out [u64 '0'] [u64 '3'] status [u64 '0']]]
+    ] [s12 ret [ok]]]
+    [capacity [[d ptr] [owner u64] [svc u64] [n u64] [align u64] [out ptr] [data ptr]] [
+      [s13 [[cap u64]] [call get_word] [data [u64 '9']]]
+      [s14 [[used u64]] [call get_word] [data [u64 '10']]]
+      [s15 [[room u64]] [sub] [cap used]]
+      [s16 [[fits bool]] [le] [n room]]
+    ] [s17 if fits [allocate [d owner svc n align out data used]] [fail []]]]
+    [allocate [[d ptr] [owner u64] [svc u64] [n u64] [align u64] [out ptr] [data ptr] [used u64]] [
+      [s18 [[id u64]] [call us_allocate] [d owner [u64 '4'] n align svc]]
+      [s19 [[after u64]] [add] [used n]]
+      [s20 [] [call set_word] [data [u64 '10'] after]]
+      [s21 [] [call us_set] [out [u64 '0'] [u64 '12'] [u64 '0'] id]]
+      [s22 [[ok bool]] [lt] [[u64 '0'] id]]
+    ] [s23 ret [ok]]]
+    [fail [] [
+    ] [s24 ret [[bool -]]]]
+  ]]
+  [fn us_map [ptr u64 ptr ptr bool] [bool] us_map_contract [
+    [entry [[d ptr] [svc u64] [values ptr] [out ptr] [inverse bool]] [
+      [s0 [[data ptr]] [call us_dcl] [d svc]]
+      [s1 [[id u64]] [call get_word] [data [u64 '9']]]
+      [s2 [[base u64]] [call get_word] [data [u64 '10']]]
+      [s3 [[begin u64]] [call get_word] [data [u64 '11']]]
+      [s4 [[size u64]] [call get_word] [data [u64 '12']]]
+      [s5 [[obj ptr]] [call us_obj] [d id]]
+      [s6 [[len u64]] [call get_word] [obj [u64 '3']]]
+      [s7 [[pos u64] [who u64]] [call us_pair] [values [u64 '0']]]
+    ] [s8 if inverse [inverse [out id base begin size len pos who]] [forward [values out id base begin size len pos]]]]
+    [inverse [[out ptr] [id u64] [base u64] [begin u64] [size u64] [len u64] [pos u64] [who u64]] [
+      [s9 [[ok bool] [addr u64]] [call us_window] [base size begin len pos [u64 '0'] [bool +]]]
+      [s10 [[same bool]] [eq] [id who]]
+      [s11 [[valid bool]] [and] [same ok]]
+      [s12 [] [call us_set] [out [u64 '0'] [u64 '7'] addr [u64 '0']]]
+    ] [s13 ret [valid]]]
+    [forward [[values ptr] [out ptr] [id u64] [base u64] [begin u64] [size u64] [len u64] [pos u64]] [
+      [s14 [[n u64]] [call us_lo] [values [u64 '1']]]
+      [s15 [[ok bool] [offset u64]] [call us_window] [base size begin len pos n [bool -]]]
+      [s16 [] [call us_set] [out [u64 '0'] [u64 '12'] offset id]]
+    ] [s17 ret [ok]]]
+  ]]
+  [fn us_memory [ptr u64 u64 u64 u64 ptr ptr] [bool] us_memory_contract [
+    [entry [[d ptr] [owner u64] [op u64] [qual u64] [svc u64] [values ptr] [out ptr]] [
+      [s0 [[stack bool]] [eq] [op [u64 '26']]]
+      [s1 [[global bool]] [eq] [op [u64 '27']]]
+      [s2 [[pool bool]] [eq] [op [u64 '38']]]
+      [s3 [[map bool]] [le] [[u64 '40'] op]]
+    ] [s4 if stack [stack [d owner qual values out]] [other [d owner op qual svc values out global pool map]]]]
+    [stack [[d ptr] [owner u64] [align u64] [values ptr] [out ptr]] [
+      [s5 [[n u64]] [call us_lo] [values [u64 '0']]]
+      [s6 [[id u64]] [call us_allocate] [d owner [u64 '2'] n align [u64 '0']]]
+      [s7 [[ok bool]] [lt] [[u64 '0'] id]]
+      [s8 [] [call us_set] [out [u64 '0'] [u64 '12'] [u64 '0'] id]]
+    ] [s9 ret [ok]]]
+    [other [[d ptr] [owner u64] [op u64] [qual u64] [svc u64] [values ptr] [out ptr] [global bool] [pool bool] [map bool]] [
+    ] [s10 if global [global [d svc out]] [check [d owner op qual svc values out pool map]]]]
+    [global [[d ptr] [svc u64] [out ptr]] [
+      [s11 [[data ptr]] [call us_dcl] [d svc]]
+      [s12 [[id u64]] [call get_word] [data [u64 '9']]]
+      [s13 [] [call us_set] [out [u64 '0'] [u64 '12'] [u64 '0'] id]]
+    ] [s14 ret [[bool +]]]]
+    [check [[d ptr] [owner u64] [op u64] [qual u64] [svc u64] [values ptr] [out ptr] [pool bool] [map bool]] [
+    ] [s15 if pool [pool [d owner svc values out]] [checkmap [d owner op qual svc values out map]]]]
+    [pool [[d ptr] [owner u64] [svc u64] [values ptr] [out ptr]] [
+      [s16 [[ok bool]] [call us_pool] [d owner svc values out [u64 '0']]]
+    ] [s17 ret [ok]]]
+    [checkmap [[d ptr] [owner u64] [op u64] [qual u64] [svc u64] [values ptr] [out ptr] [map bool]] [
+    ] [s18 if map [map [d op svc values out]] [pointer [d owner op qual svc values out]]]]
+    [map [[d ptr] [op u64] [svc u64] [values ptr] [out ptr]] [
+      [s19 [[inverse bool]] [eq] [op [u64 '41']]]
+      [s20 [[ok bool]] [call us_map] [d svc values out inverse]]
+    ] [s21 ret [ok]]]
+    [pointer [[d ptr] [owner u64] [op u64] [qual u64] [svc u64] [values ptr] [out ptr]] [
+      [s22 [[off u64] [id u64]] [call us_pair] [values [u64 '0']]]
+      [s23 [[ok bool]] [call us_points] [d id off]]
+    ] [s24 if ok [classify [d owner op qual svc values out off id]] [fail []]]]
+    [classify [[d ptr] [owner u64] [op u64] [qual u64] [svc u64] [values ptr] [out ptr] [off u64] [id u64]] [
+      [s25 [[pos bool]] [eq] [op [u64 '23']]]
+      [s26 [[offset bool]] [eq] [op [u64 '22']]]
+      [s27 [[free bool]] [eq] [op [u64 '39']]]
+    ] [s28 if pos [position [off out]] [more [d owner op qual svc values out off id offset free]]]]
+    [position [[off u64] [out ptr]] [
+      [s29 [] [call us_set] [out [u64 '0'] [u64 '7'] off [u64 '0']]]
+    ] [s30 ret [[bool +]]]]
+    [more [[d ptr] [owner u64] [op u64] [qual u64] [svc u64] [values ptr] [out ptr] [off u64] [id u64] [offset bool] [free bool]] [
+    ] [s31 if offset [offset [d id off values out]] [loan [d owner op qual svc values out off id free]]]]
+    [offset [[d ptr] [id u64] [off u64] [values ptr] [out ptr]] [
+      [s32 [[obj ptr]] [call us_obj] [d id]]
+      [s33 [[n u64]] [call get_word] [obj [u64 '3']]]
+      [s34 [[bits u128]] [call us_bits] [values [u64 '1']]]
+      [s35 [[delta i128]] [bits i128] [bits]]
+      [s36 [[ok bool] [pos u64]] [call us_position] [n off delta]]
+      [s37 [] [call us_set] [out [u64 '0'] [u64 '12'] pos id]]
+    ] [s38 ret [ok]]]
+    [loan [[d ptr] [owner u64] [op u64] [qual u64] [svc u64] [values ptr] [out ptr] [off u64] [id u64] [free bool]] [
+    ] [s39 if free [free [d owner id off svc]] [access [d owner id off qual values out op]]]]
+    [free [[d ptr] [owner u64] [id u64] [off u64] [svc u64]] [
+      [s40 [[ok bool]] [call us_free] [d owner id off svc]]
+    ] [s41 ret [ok]]]
+    [access [[d ptr] [owner u64] [id u64] [off u64] [qual u64] [values ptr] [out ptr] [op u64]] [
+      [s42 [[write bool]] [eq] [op [u64 '25']]]
+      [s43 [[ok bool]] [call us_access_op] [d owner id off qual values out write]]
+    ] [s44 ret [ok]]]
+    [fail [] [
+    ] [s45 ret [[bool -]]]]
+  ]]
+])

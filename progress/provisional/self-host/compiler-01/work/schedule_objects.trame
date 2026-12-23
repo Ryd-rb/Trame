@@ -1,0 +1,174 @@
+!s1 (name ScheduledObjects entry us_objects decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import store_entry procedure store_entry_contract]
+  [import front_decl procedure front_decl_contract]
+  [import r2_next procedure r2_next_contract]
+  [import us_shape procedure us_shape_contract]
+  [import us_nat procedure us_nat_contract]
+  [import us_hex procedure us_hex_contract]
+  [import us_hex_span procedure us_hex_span_contract]
+  [import us_dcl procedure us_dcl_contract]
+  [import us_obj procedure us_obj_contract]
+  [import us_storage procedure us_storage_contract]
+  [import us_right procedure us_right_contract]
+  [import us_power procedure us_power_contract]
+  [import xzero procedure xzero_contract]
+  [import site_byte procedure site_byte_contract]
+  [import text_span procedure text_span_contract]
+  [import abi_parts procedure abi_parts_contract]
+  [import static_layout procedure static_layout_contract]
+  [fn us_fill_bytes [ptr u64 u8] [] us_fill_bytes_contract [
+    [entry [[p ptr] [n u64] [x u8]] [
+    ] [s0 go [next [p n x [u64 '0']]]]]
+    [next [[p ptr] [n u64] [x u8] [i u64]] [
+      [s1 [[more bool]] [lt] [i n]]
+    ] [s2 if more [item [p n x i]] [done []]]]
+    [item [[p ptr] [n u64] [x u8] [i u64]] [
+      [s3 [[written u64]] [call site_byte] [p n i x]]
+      [s4 [[k u64]] [add] [i [u64 '1']]]
+    ] [s5 go [next [p n x k]]]]
+    [done [] [
+    ] [s6 ret []]]
+  ]]
+  [fn us_new [ptr u64 u64 u64 u64 u64] [u64] us_new_contract [
+    [entry [[d ptr] [owner u64] [kind u64] [n u64] [align u64] [svc u64]] [
+      [s0 [[used u64]] [call get_word] [d [u64 '11']]]
+      [s1 [[count u64]] [call get_word] [d [u64 '10']]]
+      [s2 [[num u64]] [call get_word] [d [u64 '24']]]
+      [s3 [[positive bool]] [lt] [[u64 '0'] n]]
+      [s4 [[room u64]] [sub] [[u64 '12566528'] used]]
+      [s5 [[fits bool]] [le] [n room]]
+      [s6 [[valid bool]] [call us_power] [align]]
+      [s7 [[space bool]] [lt] [count [u64 '4096']]]
+      [s8 [[rights bool]] [lt] [num [u64 '262144']]]
+      [s9 [[a bool]] [and] [positive fits]]
+      [s10 [[b bool]] [and] [valid space]]
+      [s11 [[c bool]] [and] [a b]]
+      [s12 [[ok bool]] [and] [c rights]]
+    ] [s13 if ok [save [d owner kind n align svc used count num]] [fail []]]]
+    [save [[d ptr] [owner u64] [kind u64] [n u64] [align u64] [svc u64] [used u64] [count u64] [num u64]] [
+      [s14 [[id u64]] [add] [count [u64 '1']]]
+      [s15 [[obj ptr]] [call us_obj] [d id]]
+      [s16 [[heap bool]] [eq] [kind [u64 '4']]]
+      [s17 [[disposal u64]] [select] [heap owner [u64 '0']]]
+      [s18 [] [call store_entry] [obj [u64 '0'] [u64 '1'] kind owner n]]
+      [s19 [] [call store_entry] [obj [u64 '4'] align svc used disposal]]
+      [s20 [[right ptr]] [call us_right] [d num]]
+      [s21 [] [call store_entry] [right [u64 '0'] owner id [u64 '0'] n]]
+      [s22 [] [call set_word] [right [u64 '4'] [u64 '0']]]
+      [s23 [] [call set_word] [right [u64 '5'] [u64 '9223372036854775808']]]
+      [s24 [[after u64]] [add] [used n]]
+      [s25 [[next u64]] [add] [num [u64 '1']]]
+      [s26 [] [call set_word] [d [u64 '10'] id]]
+      [s27 [] [call set_word] [d [u64 '11'] after]]
+      [s28 [] [call set_word] [d [u64 '24'] next]]
+    ] [s29 ret [id]]]
+    [fail [] [
+    ] [s30 ret [[u64 '0']]]]
+  ]]
+  [fn us_allocate [ptr u64 u64 u64 u64 u64] [u64] us_allocate_contract [
+    [entry [[d ptr] [owner u64] [kind u64] [n u64] [align u64] [svc u64]] [
+      [s0 [[at u64]] [call get_word] [d [u64 '11']]]
+      [s1 [[id u64]] [call us_new] [d owner kind n align svc]]
+      [s2 [[ok bool]] [lt] [[u64 '0'] id]]
+    ] [s3 if ok [reset [d at id n]] [fail []]]]
+    [reset [[d ptr] [at u64] [id u64] [n u64]] [
+      [s4 [[bytes ptr] [marks ptr]] [call us_storage] [d at]]
+      [s5 [] [call us_fill_bytes] [marks n [u8 '0']]]
+    ] [s6 ret [id]]]
+    [fail [] [
+    ] [s7 ret [[u64 '0']]]]
+  ]]
+  [fn us_objects [ptr ptr ptr] [bool u64] us_objects_contract [
+    [entry [[j ptr] [w ptr] [d ptr]] [
+      [s0 [[list u64]] [call get_word] [d [u64 '2']]]
+      [s1 [[end u64]] [call r2_next] [w list]]
+      [s2 [[start u64]] [add] [list [u64 '2']]]
+    ] [s3 go [next [j w d end start]]]]
+    [next [[j ptr] [w ptr] [d ptr] [end u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i end]]
+    ] [s5 if more [item [j w d end i]] [done []]]]
+    [item [[j ptr] [w ptr] [d ptr] [end u64] [i u64]] [
+      [s6 [[shape bool]] [call us_shape] [w i [u64 '3']]]
+      [s7 [[nat bool] [align u64]] [call us_nat] [w i [u64 '0']]]
+      [s8 [[ok bool]] [and] [shape nat]]
+    ] [s9 if ok [decode [j w d end i align]] [fail [i]]]]
+    [decode [[j ptr] [w ptr] [d ptr] [end u64] [i u64] [align u64]] [
+      [s10 [[pos u64]] [call get_word] [d [u64 '11']]]
+      [s11 [[room u64]] [sub] [[u64 '12566528'] pos]]
+      [s12 [[bytes ptr] [marks ptr]] [call us_storage] [d pos]]
+      [s13 [[x bool] [n u64]] [call us_hex] [j w i [u64 '1'] bytes room [bool -]]]
+      [s14 [[y bool] [m u64]] [call us_hex] [j w i [u64 '2'] marks room [bool +]]]
+      [s15 [[same bool]] [eq] [n m]]
+      [s16 [[both bool]] [and] [x y]]
+      [s17 [[ok bool]] [and] [same both]]
+    ] [s18 if ok [save [j w d end i align n]] [fail [i]]]]
+    [save [[j ptr] [w ptr] [d ptr] [end u64] [i u64] [align u64] [n u64]] [
+      [s19 [[id u64]] [call us_new] [d [u64 '1'] [u64 '1'] n align [u64 '0']]]
+      [s20 [[ok bool]] [lt] [[u64 '0'] id]]
+      [s21 [[k u64]] [call r2_next] [w i]]
+    ] [s22 if ok [next [j w d end k]] [fail [i]]]]
+    [done [] [
+    ] [s23 ret [[bool +] [u64 '0']]]]
+    [fail [[i u64]] [
+    ] [s24 ret [[bool -] i]]]
+  ]]
+  [fn us_static [ptr u64 ptr ptr ptr u64 ptr] [bool] us_static_contract [
+    [entry [[p ptr] [n u64] [h ptr] [d ptr] [q ptr] [i u64] [data ptr]] [
+      [s0 [[meta ptr]] [call front_decl] [h i]]
+      [s1 [[pos u64]] [call get_word] [meta [u64 '5']]]
+      [s2 [[s u8] [image u64]] [call static_layout] [p n q pos]]
+      [s3 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s4 if ok [layout [p n d q data image]] [fail []]]]
+    [layout [[p ptr] [n u64] [d ptr] [q ptr] [data ptr] [image u64]] [
+      [s5 [[top u64]] [call get_word] [q [u64 '5']]]
+      [s6 [[raw u64]] [call get_word] [q top]]
+      [s7 [[size u64] [align u64] [kind u64] [limit u64]] [call abi_parts] [raw]]
+      [s8 [[at u64]] [call get_word] [d [u64 '11']]]
+      [s9 [[id u64]] [call us_new] [d [u64 '1'] [u64 '3'] size align [u64 '0']]]
+      [s10 [[valid bool]] [lt] [[u64 '0'] id]]
+    ] [s11 if valid [contents [p n d data image size at id]] [fail []]]]
+    [contents [[p ptr] [n u64] [d ptr] [data ptr] [image u64] [size u64] [at u64] [id u64]] [
+      [s12 [[bytes ptr] [marks ptr]] [call us_storage] [d at]]
+      [s13 [[text bool] [a u64] [b u64] [after u64]] [call text_span] [p n image]]
+      [s14 [[read bool] [count u64]] [call us_hex_span] [p a b bytes size [bool -]]]
+      [s15 [[exact bool]] [eq] [count size]]
+      [s16 [[ok bool]] [and] [read exact]]
+      [s17 [] [call us_fill_bytes] [marks size [u8 '1']]]
+      [s18 [] [call set_word] [data [u64 '9'] id]]
+    ] [s19 ret [ok]]]
+    [fail [] [
+    ] [s20 ret [[bool -]]]]
+  ]]
+  [fn us_statics [ptr u64 ptr ptr] [bool u64] us_statics_contract [
+    [entry [[p ptr] [n u64] [h ptr] [d ptr]] [
+      [s0 [[q ptr]] [call byte_ptr] [h [u64 '28000000']]]
+      [s1 [[count u64]] [call get_word] [h [u64 '0']]]
+    ] [s2 go [next [p n h d q count [u64 '0'] [bool -]]]]]
+    [next [[p ptr] [n u64] [h ptr] [d ptr] [q ptr] [count u64] [i u64] [ready bool]] [
+      [s3 [[more bool]] [lt] [i count]]
+    ] [s4 if more [decl [p n h d q count i ready]] [done []]]]
+    [decl [[p ptr] [n u64] [h ptr] [d ptr] [q ptr] [count u64] [i u64] [ready bool]] [
+      [s5 [[data ptr]] [call us_dcl] [d i]]
+      [s6 [[kind u64]] [call get_word] [data [u64 '0']]]
+      [s7 [[static bool]] [eq] [kind [u64 '3']]]
+      [s8 [[k u64]] [add] [i [u64 '1']]]
+    ] [s9 if static [static [p n h d q count i k ready data]] [next [p n h d q count k ready]]]]
+    [static [[p ptr] [n u64] [h ptr] [d ptr] [q ptr] [count u64] [i u64] [k u64] [ready bool] [data ptr]] [
+    ] [s10 if ready [bind [p n h d q count i k data]] [init [p n h d q count i k data]]]]
+    [init [[p ptr] [n u64] [h ptr] [d ptr] [q ptr] [count u64] [i u64] [k u64] [data ptr]] [
+      [s11 [] [call xzero] [q [u64 '16000000'] [u64 '1024'] [u64 '7999992']]]
+      [s12 [] [call set_word] [q [u64 '3'] [u64 '999999']]]
+      [s13 [] [call set_word] [q [u64 '5'] [u64 '999999']]]
+    ] [s14 go [bind [p n h d q count i k data]]]]
+    [bind [[p ptr] [n u64] [h ptr] [d ptr] [q ptr] [count u64] [i u64] [k u64] [data ptr]] [
+      [s15 [[ok bool]] [call us_static] [p n h d q i data]]
+    ] [s16 if ok [next [p n h d q count k [bool +]]] [fail [i]]]]
+    [done [] [
+    ] [s17 ret [[bool +] [u64 '0']]]]
+    [fail [[i u64]] [
+    ] [s18 ret [[bool -] i]]]
+  ]]
+])

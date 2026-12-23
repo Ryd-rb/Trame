@@ -1,0 +1,89 @@
+!s1 (name ScheduledEdges entry us_term decls [
+  [import get_word procedure get_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import slot procedure slot_contract]
+  [import us_event procedure us_event_contract]
+  [import us_stage procedure us_stage_contract]
+  [import us_operand procedure us_operand_contract]
+  [import us_lo procedure us_lo_contract]
+  [import us_pool procedure us_pool_contract]
+  [import us_accept procedure us_accept_contract]
+  [import us_return procedure us_return_contract]
+  [import nadvance_tag procedure nadvance_tag_contract]
+  [fn us_skip_edge [ptr u64] [u64] us_skip_edge_contract [
+    [entry [[c ptr] [pos u64]] [
+      [s0 [[start u64]] [add] [pos [u64 '1']]]
+    ] [s1 go [next [c start]]]]
+    [next [[c ptr] [i u64]] [
+      [s2 [[tag u64]] [call get_word] [c i]]
+      [s3 [[end bool]] [eq] [tag [u64 '0']]]
+      [s4 [[j u64]] [call nadvance_tag] [i tag]]
+    ] [s5 if end [done [i]] [next [c j]]]]
+    [done [[i u64]] [
+      [s6 [[k u64]] [add] [i [u64 '1']]]
+    ] [s7 ret [k]]]
+  ]]
+  [fn us_branch [ptr ptr u64 ptr u64 u64 u64 u64] [bool u64 u64 u64] us_branch_contract [
+    [entry [[d ptr] [c ptr] [owner u64] [regs ptr] [tag u64] [pos u64] [svc u64] [status u64]] [
+      [s0 [[jump bool]] [eq] [tag [u64 '2']]]
+    ] [s1 if jump [done [pos [u64 '0'] [u64 '0']]] [conditional [d c owner regs tag pos svc status]]]]
+    [conditional [[d ptr] [c ptr] [owner u64] [regs ptr] [tag u64] [pos u64] [svc u64] [status u64]] [
+      [s2 [[input ptr]] [call slot] [d [u64 '512']]]
+      [s3 [[test bool]] [eq] [tag [u64 '3']]]
+    ] [s4 if test [test [c regs pos input]] [allocation [d c owner regs pos svc status input]]]]
+    [test [[c ptr] [regs ptr] [pos u64] [input ptr]] [
+      [s5 [[start u64]] [call us_operand] [c pos regs input]]
+      [s6 [[flag u64]] [call us_lo] [input [u64 '0']]]
+      [s7 [[yes bool]] [eq] [flag [u64 '1']]]
+    ] [s8 go [select [c start yes [u64 '0']]]]]
+    [allocation [[d ptr] [c ptr] [owner u64] [regs ptr] [pos u64] [svc u64] [status u64] [input ptr]] [
+      [s9 [[ok bool] [start u64] [n u64]] [call us_stage] [c pos regs input [u64 '0']]]
+    ] [s10 if ok [attempt [d c owner start svc status input]] [fail []]]]
+    [attempt [[d ptr] [c ptr] [owner u64] [start u64] [svc u64] [status u64] [input ptr]] [
+      [s11 [[out ptr]] [call slot] [d [u64 '1400']]]
+      [s12 [[ok bool]] [call us_pool] [d owner svc input out status]]
+      [s13 [[yes bool]] [eq] [status [u64 '0']]]
+    ] [s14 if ok [select [c start yes [u64 '1']]] [fail []]]]
+    [select [[c ptr] [start u64] [yes bool] [implicit u64]] [
+    ] [s15 if yes [done [start [u64 '1'] implicit]] [no [c start implicit]]]]
+    [no [[c ptr] [start u64] [implicit u64]] [
+      [s16 [[next u64]] [call us_skip_edge] [c start]]
+    ] [s17 ret [[bool +] next [u64 '2'] implicit]]]
+    [done [[pos u64] [arm u64] [count u64]] [
+    ] [s18 ret [[bool +] pos arm count]]]
+    [fail [] [
+    ] [s19 ret [[bool -] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn us_term [ptr ptr ptr ptr ptr u64 u64 ptr u64 u64 u64 u64] [bool] us_term_contract [
+    [entry [[j ptr] [w ptr] [h ptr] [d ptr] [q ptr] [actor u64] [owner u64] [regs ptr] [site u64] [pos u64] [svc u64] [status u64]] [
+      [s0 [[c ptr]] [call byte_ptr] [h [u64 '54000000']]]
+      [s1 [[tag u64]] [call get_word] [c pos]]
+      [s2 [[start u64]] [add] [pos [u64 '1']]]
+      [s3 [[done bool]] [eq] [tag [u64 '1']]]
+      [s4 [[values ptr]] [call slot] [d [u64 '1400']]]
+      [s5 [[op u64]] [add] [site [u64 '1']]]
+    ] [s6 if done [retvals [j w h d q actor regs op c start values]] [edge [d q actor owner regs op c start tag svc status values]]]]
+    [retvals [[j ptr] [w ptr] [h ptr] [d ptr] [q ptr] [actor u64] [regs ptr] [op u64] [c ptr] [start u64] [values ptr]] [
+      [s7 [[ok bool] [end u64] [n u64]] [call us_stage] [c start regs values [u64 '0']]]
+    ] [s8 if ok [return [j w h d q actor op values n]] [fail []]]]
+    [return [[j ptr] [w ptr] [h ptr] [d ptr] [q ptr] [actor u64] [op u64] [values ptr] [n u64]] [
+      [s9 [[ok bool]] [call us_return] [j w h d actor values n]]
+    ] [s10 if ok [trace [d q actor op values n [u64 '0']]] [fail []]]]
+    [edge [[d ptr] [q ptr] [actor u64] [owner u64] [regs ptr] [op u64] [c ptr] [start u64] [tag u64] [svc u64] [status u64] [values ptr]] [
+      [s11 [[ok bool] [at u64] [arm u64] [prefix u64]] [call us_branch] [d c owner regs tag start svc status]]
+    ] [s12 if ok [stage [d q actor regs op c at arm values prefix]] [fail []]]]
+    [stage [[d ptr] [q ptr] [actor u64] [regs ptr] [op u64] [c ptr] [at u64] [arm u64] [values ptr] [prefix u64]] [
+      [s13 [[target u64]] [call get_word] [c at]]
+      [s14 [[args u64]] [add] [at [u64 '1']]]
+      [s15 [[ok bool] [end u64] [n u64]] [call us_stage] [c args regs values prefix]]
+    ] [s16 if ok [commit [d q actor op target arm values n]] [fail []]]]
+    [commit [[d ptr] [q ptr] [actor u64] [op u64] [target u64] [arm u64] [values ptr] [n u64]] [
+      [s17 [[ok bool]] [call us_accept] [d actor values n target [bool +]]]
+    ] [s18 if ok [trace [d q actor op values n arm]] [fail []]]]
+    [trace [[d ptr] [q ptr] [actor u64] [op u64] [values ptr] [n u64] [arm u64]] [
+      [s19 [[ok bool]] [call us_event] [d q actor op arm values n values [u64 '0'] values [u64 '0']]]
+    ] [s20 ret [ok]]]
+    [fail [] [
+    ] [s21 ret [[bool -]]]]
+  ]]
+])

@@ -56,7 +56,9 @@
       [s5 [[p ptr]] [call byte_ptr] [ctl [u64 '4096']]]
       [s6 [[length u64]] [call path_copy] [ctl p [u64 '2'] [bool -]]]
       [target [[target u64]] [call get_word] [ctl [u64 '7']]]
-      [bundle [[dir bool]] [eq] [target [u64 '6']]]
+      [bundle [[monitor bool]] [eq] [target [u64 '6']]]
+      [sched [[scheduled bool]] [eq] [target [u64 '8']]]
+      [profiles [[dir bool]] [or] [monitor scheduled]]
       [dev [[device bool]] [eq] [target [u64 '10']]]
       [surf [[surface bool]] [eq] [target [u64 '11']]]
       [app [[app bool]] [or] [device surface]]
@@ -254,7 +256,20 @@
     ] [s3 if exact [read [ctl [u64 '8'] [u64 '0'] [u64 '4194304']]] [fail [ctl [u64 '85'] count]]]]
     [data [[ctl ptr] [src ptr] [sizes ptr] [file ptr] [phase u64] [count u64]] [
       [s4 [[source bool]] [eq] [phase [u64 '8']]]
-    ] [s5 if source [source [ctl src file count]] [metadata [ctl src sizes file phase count]]]]
+    ] [s5 if source [source [ctl src file count]] [kind [ctl src sizes file phase count]]]]
+    [kind [[ctl ptr] [src ptr] [sizes ptr] [file ptr] [phase u64] [count u64]] [
+      [bundle0 [[bundle bool]] [eq] [phase [u64 '13']]]
+    ] [bundle1 if bundle [tag [ctl file count]] [metadata [ctl src sizes file phase count]]]]
+    [tag [[ctl ptr] [file ptr] [count u64]] [
+      [bundle2 [[exact bool]] [eq] [count [u64 '56']]]
+      [bundle3 [[id u16]] [call byte_at] [file count [u64 '48']]]
+      [bundle4 [[monitor bool]] [eq] [id [u16 '6']]]
+      [bundle5 [[scheduled bool]] [eq] [id [u16 '8']]]
+      [bundle6 [[selected bool]] [or] [monitor scheduled]]
+      [bundle7 [[valid bool]] [and] [selected exact]]
+      [bundle8 [[target u64]] [cast u64] [id]]
+      [bundle9 [] [call set_word] [ctl [u64 '7'] target]]
+    ] [bundle10 if valid [start [ctl]] [fail [ctl [u64 '84'] count]]]]
     [source [[ctl ptr] [src ptr] [file ptr] [count u64]] [
       [s6 [[s u8] [bytes u64]] [call copy_range] [file [u64 '0'] count src [u64 '4194304'] [u64 '0']]]
       [s7 [] [call set_word] [ctl [u64 '8'] bytes]]
@@ -283,7 +298,11 @@
     ] [s26 if plan [start [ctl]] [check [src sizes ctl]]]]
     [check [[src ptr] [sizes ptr] [ctl ptr]] [
       [s27 [[bound bool]] [call snapshot_bound] [src sizes ctl]]
-    ] [s28 if bound [start [ctl]] [fail [ctl [u64 '84'] [u64 '0']]]]]
+    ] [s28 if bound [classify [ctl]] [fail [ctl [u64 '84'] [u64 '0']]]]]
+    [classify [[ctl ptr]] [
+      [bundle11 [[dir u64]] [call get_word] [ctl [u64 '20']]]
+      [bundle12 [[bundle bool]] [eq] [dir [u64 '1']]]
+    ] [bundle13 if bundle [read [ctl [u64 '13'] [u64 '8'] [u64 '56']]] [start [ctl]]]]
     [start [[ctl ptr]] [
       [s29 [[a u64] [b u64] [c u64] [d u64]] [call start_pure] [ctl]]
     ] [s30 ret [a b c d]]]

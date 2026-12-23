@@ -1,0 +1,143 @@
+!s1 (name ScheduledCalls entry us_return decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import us_top procedure us_top_contract]
+  [import us_frame procedure us_frame_contract]
+  [import us_locals procedure us_locals_contract]
+  [import us_enter procedure us_enter_contract]
+  [import us_space procedure us_space_contract]
+  [import us_accept procedure us_accept_contract]
+  [import us_empty procedure us_empty_contract]
+  [import us_dcl procedure us_dcl_contract]
+  [import us_set procedure us_set_contract]
+  [import us_lo procedure us_lo_contract]
+  [import us_handoff procedure us_handoff_contract]
+  [import us_transfer procedure us_transfer_contract]
+  [import us_reclaim procedure us_reclaim_contract]
+  [import us_copy procedure us_copy_contract]
+  [fn us_call [ptr ptr ptr ptr u64 u64 ptr u64 ptr u64 bool] [bool u64] us_call_contract [
+    [entry [[j ptr] [w ptr] [h ptr] [d ptr] [actor u64] [target u64] [args ptr] [n u64] [out ptr] [tag u64] [spawn bool]] [
+      [s0 [[task ptr] [frame ptr]] [call us_top] [d actor]]
+      [s1 [[owner u64]] [call get_word] [frame [u64 '0']]]
+      [s2 [[data ptr]] [call us_dcl] [d target]]
+      [s3 [[kind u64]] [call get_word] [data [u64 '0']]]
+      [s4 [[take u64]] [call get_word] [data [u64 '5']]]
+      [s5 [[defined bool]] [eq] [kind [u64 '1']]]
+      [s6 [[num u64]] [call get_word] [d [u64 '14']]]
+      [s7 [[child u64]] [select] [spawn num actor]]
+      [s8 [[fits bool]] [lt] [child [u64 '256']]]
+      [s9 [[ok bool]] [and] [defined fits]]
+    ] [s10 if ok [enter [j w h d owner target take args n out tag spawn child]] [fail []]]]
+    [enter [[j ptr] [w ptr] [h ptr] [d ptr] [owner u64] [target u64] [take u64] [args ptr] [n u64] [out ptr] [tag u64] [spawn bool] [child u64]] [
+      [s11 [[uid u64]] [call us_enter] [d h child target args n spawn]]
+      [s12 [[ok bool]] [lt] [[u64 '0'] uid]]
+    ] [s13 if ok [give [j w d owner take args n out tag spawn child uid]] [fail []]]]
+    [give [[j ptr] [w ptr] [d ptr] [owner u64] [take u64] [args ptr] [n u64] [out ptr] [tag u64] [spawn bool] [child u64] [uid u64]] [
+      [s14 [[a bool]] [call us_transfer] [j w d take owner uid args out]]
+      [s15 [[b bool]] [call us_handoff] [d owner uid args n]]
+      [s16 [[ok bool]] [and] [a b]]
+    ] [s17 if ok [success [out tag spawn child]] [fail []]]]
+    [success [[out ptr] [tag u64] [spawn bool] [child u64]] [
+    ] [s18 if spawn [handle [out tag child]] [done []]]]
+    [handle [[out ptr] [tag u64] [child u64]] [
+      [s19 [] [call us_set] [out [u64 '0'] tag child [u64 '0']]]
+    ] [s20 ret [[bool +] [u64 '1']]]]
+    [done [] [
+    ] [s21 ret [[bool +] [u64 '0']]]]
+    [fail [] [
+    ] [s22 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn us_join [ptr ptr ptr u64 ptr ptr] [bool u64] us_join_contract [
+    [entry [[j ptr] [w ptr] [d ptr] [owner u64] [input ptr] [out ptr]] [
+      [s0 [[actor u64]] [call us_lo] [input [u64 '0']]]
+      [s1 [[count u64]] [call get_word] [d [u64 '14']]]
+      [s2 [[a bool]] [lt] [[u64 '0'] actor]]
+      [s3 [[b bool]] [lt] [actor count]]
+      [s4 [[ok bool]] [and] [a b]]
+    ] [s5 if ok [task [j w d owner out actor]] [fail []]]]
+    [task [[j ptr] [w ptr] [d ptr] [owner u64] [out ptr] [actor u64]] [
+      [s6 [[task ptr] [frame ptr]] [call us_top] [d actor]]
+      [s7 [[state u64]] [call get_word] [task [u64 '0']]]
+      [s8 [[ready bool]] [eq] [state [u64 '2']]]
+    ] [s9 if ready [receive [j w d owner out actor task frame]] [fail []]]]
+    [receive [[j ptr] [w ptr] [d ptr] [owner u64] [out ptr] [actor u64] [task ptr] [frame ptr]] [
+      [s10 [[args ptr] [values ptr]] [call us_locals] [d task frame]]
+      [s11 [[n u64]] [call get_word] [frame [u64 '3']]]
+      [s12 [[decl u64]] [call get_word] [frame [u64 '1']]]
+      [s13 [[data ptr]] [call us_dcl] [d decl]]
+      [s14 [[list u64]] [call get_word] [data [u64 '6']]]
+      [s15 [[from u64]] [add] [actor [u64 '2000000']]]
+      [s16 [[a bool]] [call us_transfer] [j w d list from owner args values]]
+      [s17 [[b bool]] [call us_handoff] [d from owner values n]]
+      [s18 [[c bool]] [call us_empty] [d from]]
+      [s19 [[x bool]] [and] [a b]]
+      [s20 [[ok bool]] [and] [x c]]
+    ] [s21 if ok [consume [d task actor values n out]] [fail []]]]
+    [consume [[d ptr] [task ptr] [actor u64] [values ptr] [n u64] [out ptr]] [
+      [s22 [] [call us_copy] [values out n]]
+      [s23 [[ok bool]] [call us_space] [d actor [u64 '0'] n [u64 '0']]]
+      [s24 [] [call set_word] [task [u64 '0'] [u64 '3']]]
+    ] [s25 ret [ok n]]]
+    [fail [] [
+    ] [s26 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn us_return [ptr ptr ptr ptr u64 ptr u64] [bool] us_return_contract [
+    [entry [[j ptr] [w ptr] [h ptr] [d ptr] [actor u64] [values ptr] [n u64]] [
+      [s0 [[task ptr] [frame ptr]] [call us_top] [d actor]]
+      [s1 [[depth u64]] [call get_word] [task [u64 '1']]]
+      [s2 [[owner u64]] [call get_word] [frame [u64 '0']]]
+      [s3 [[decl u64]] [call get_word] [frame [u64 '1']]]
+      [s4 [[data ptr]] [call us_dcl] [d decl]]
+      [s5 [[list u64]] [call get_word] [data [u64 '6']]]
+      [s6 [[root bool]] [eq] [owner [u64 '1']]]
+      [s7 [[last bool]] [eq] [depth [u64 '0']]]
+    ] [s8 if root [reclaim [h d actor task frame values n owner last root]] [target [j w h d actor task frame values n owner last depth list]]]]
+    [target [[j ptr] [w ptr] [h ptr] [d ptr] [actor u64] [task ptr] [frame ptr] [values ptr] [n u64] [owner u64] [last bool] [depth u64] [list u64]] [
+    ] [s9 if last [completed [j w h d actor task frame values n owner list]] [caller [j w h d actor task frame values n owner depth list]]]]
+    [completed [[j ptr] [w ptr] [h ptr] [d ptr] [actor u64] [task ptr] [frame ptr] [values ptr] [n u64] [owner u64] [list u64]] [
+      [s10 [[target u64]] [add] [actor [u64 '2000000']]]
+    ] [s11 go [give [j w h d actor task frame values n owner [bool +] list target]]]]
+    [caller [[j ptr] [w ptr] [h ptr] [d ptr] [actor u64] [task ptr] [frame ptr] [values ptr] [n u64] [owner u64] [depth u64] [list u64]] [
+      [s12 [[base u64]] [mul] [actor [u64 '256']]]
+      [s13 [[pos u64]] [add] [base depth]]
+      [s14 [[ix u64]] [sub] [pos [u64 '1']]]
+      [s15 [[parent ptr]] [call us_frame] [d ix]]
+      [s16 [[target u64]] [call get_word] [parent [u64 '0']]]
+    ] [s17 go [give [j w h d actor task frame values n owner [bool -] list target]]]]
+    [give [[j ptr] [w ptr] [h ptr] [d ptr] [actor u64] [task ptr] [frame ptr] [values ptr] [n u64] [owner u64] [last bool] [list u64] [target u64]] [
+      [s18 [[args ptr] [regs ptr]] [call us_locals] [d task frame]]
+      [s19 [[a bool]] [call us_transfer] [j w d list owner target args values]]
+      [s20 [[b bool]] [call us_handoff] [d owner target values n]]
+      [s21 [[ok bool]] [and] [a b]]
+    ] [s22 if ok [reclaim [h d actor task frame values n owner last [bool -]]] [fail []]]]
+    [reclaim [[h ptr] [d ptr] [actor u64] [task ptr] [frame ptr] [values ptr] [n u64] [owner u64] [last bool] [root bool]] [
+      [s23 [[ok bool]] [call us_reclaim] [h d task frame values n]]
+    ] [s24 if ok [check [d actor task frame values n owner last root]] [fail []]]]
+    [check [[d ptr] [actor u64] [task ptr] [frame ptr] [values ptr] [n u64] [owner u64] [last bool] [root bool]] [
+      [s25 [[empty bool]] [call us_empty] [d owner]]
+      [s26 [[ok bool]] [or] [root empty]]
+    ] [s27 if ok [end [d actor task frame values n last]] [fail []]]]
+    [end [[d ptr] [actor u64] [task ptr] [frame ptr] [values ptr] [n u64] [last bool]] [
+    ] [s28 if last [complete [d actor task values n]] [pop [d actor task frame values n]]]]
+    [complete [[d ptr] [actor u64] [task ptr] [values ptr] [n u64]] [
+      [s29 [[ok bool]] [call us_accept] [d actor values n [u64 '0'] [bool +]]]
+      [s30 [] [call set_word] [task [u64 '0'] [u64 '2']]]
+    ] [s31 ret [ok]]]
+    [pop [[d ptr] [actor u64] [task ptr] [frame ptr] [values ptr] [n u64]] [
+      [s32 [[old u64]] [call get_word] [frame [u64 '3']]]
+      [s33 [[base u64]] [call get_word] [frame [u64 '4']]]
+      [s34 [[depth u64]] [call get_word] [task [u64 '1']]]
+      [s35 [[prev u64]] [sub] [depth [u64 '1']]]
+      [s36 [[ok bool]] [call us_space] [d actor base old [u64 '0']]]
+      [s37 [] [call set_word] [task [u64 '1'] prev]]
+    ] [s38 if ok [resume [d actor values n]] [fail []]]]
+    [resume [[d ptr] [actor u64] [values ptr] [n u64]] [
+      [s39 [[task ptr] [frame ptr]] [call us_top] [d actor]]
+      [s40 [[pc u64]] [call get_word] [frame [u64 '2']]]
+      [s41 [[next u64]] [add] [pc [u64 '1']]]
+      [s42 [[ok bool]] [call us_accept] [d actor values n next [bool -]]]
+    ] [s43 ret [ok]]]
+    [fail [] [
+    ] [s44 ret [[bool -]]]]
+  ]]
+])

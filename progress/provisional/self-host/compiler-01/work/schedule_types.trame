@@ -1,0 +1,177 @@
+!s1 (name ScheduledTypes entry us_types decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import front_scratch procedure front_scratch_contract]
+  [import front_intern procedure front_intern_contract]
+  [import front_scalar procedure front_scalar_contract]
+  [import front_decl procedure front_decl_contract]
+  [import span_equal procedure span_equal_contract]
+  [import span procedure span_contract]
+  [import wire_take procedure wire_take_contract]
+  [import after_group procedure after_group_contract]
+  [import r2_at procedure r2_at_contract]
+  [import r2_size procedure r2_size_contract]
+  [import r2_next procedure r2_next_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import ap_tag procedure ap_tag_contract]
+  [import us_gdecl procedure us_gdecl_contract]
+  [import us_shape procedure us_shape_contract]
+  [import us_name procedure us_name_contract]
+  [fn us_kind [u128] [u64] us_kind_contract [
+    [entry [[t u128]] [
+      [s0 [[a0 bool]] [eq] [t [u128 '28262']]]
+      [s1 [[v0 u64]] [select] [a0 [u64 '1'] [u64 '0']]]
+      [s2 [[a1 bool]] [eq] [t [u128 '1871368760123886367344']]]
+      [s3 [[v1 u64]] [select] [a1 [u64 '2'] v0]]
+      [s4 [[a2 bool]] [eq] [t [u128 '109304575259763']]]
+      [s5 [[v2 u64]] [select] [a2 [u64 '3'] v1]]
+      [s6 [[a3 bool]] [eq] [t [u128 '1819242352']]]
+      [s7 [[v3 u64]] [select] [a3 [u64 '4'] v2]]
+      [s8 [[a4 bool]] [eq] [t [u128 '131320310032759']]]
+      [s9 [[v4 u64]] [select] [a4 [u64 '5'] v3]]
+      [s10 [[a5 bool]] [eq] [t [u128 '111477645534564']]]
+      [s11 [[v5 u64]] [select] [a5 [u64 '6'] v4]]
+    ] [s12 ret [v5]]]
+  ]]
+  [fn us_identity [ptr u64 ptr ptr u64] [u64 u64] us_identity_contract [
+    [entry [[p ptr] [n u64] [h ptr] [g ptr] [index u64]] [
+      [s0 [[meta ptr]] [call front_decl] [h index]]
+      [s1 [[decl ptr]] [call us_gdecl] [g index]]
+      [s2 [[k u64]] [call get_word] [decl [u64 '0']]]
+      [s3 [[pos u64]] [call get_word] [meta [u64 '5']]]
+      [s4 [[data bool]] [eq] [k [u64 '3']]]
+    ] [s5 if data [data []] [other [p n k pos]]]]
+    [data [] [
+    ] [s6 ret [[u64 '3'] [u64 '0']]]]
+    [other [[p ptr] [n u64] [k u64] [pos u64]] [
+      [s7 [[fn bool]] [eq] [k [u64 '1']]]
+    ] [s8 if fn [fn [p n pos]] [external [p n pos]]]]
+    [fn [[p ptr] [n u64] [pos u64]] [
+      [s9 [[x u64]] [call after_group] [p n pos]]
+      [s10 [[y u64]] [call after_group] [p n x]]
+    ] [s11 go [done [p n [u64 '1'] y]]]]
+    [external [[p ptr] [n u64] [pos u64]] [
+      [s12 [[ty u64] [a u64] [b u64] [t u128] [i u64]] [call wire_take] [p n pos]]
+      [s13 [[kind u64]] [call us_kind] [t]]
+    ] [s14 go [done [p n kind i]]]]
+    [done [[p ptr] [n u64] [kind u64] [i u64]] [
+      [s15 [[k u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n i]]
+      [s16 [[name u64]] [call span] [a b]]
+    ] [s17 ret [kind name]]]
+  ]]
+  [fn us_find [ptr ptr u64 u64 ptr u64] [bool u64] us_find_contract [
+    [entry [[j ptr] [w ptr] [list u64] [index u64] [p ptr] [name u64]] [
+      [s0 [[end u64]] [call r2_next] [w list]]
+      [s1 [[start u64]] [add] [list [u64 '2']]]
+    ] [s2 go [next [j w index p name end start [u64 '0']]]]]
+    [next [[j ptr] [w ptr] [index u64] [p ptr] [name u64] [end u64] [i u64] [hit u64]] [
+      [s3 [[more bool]] [lt] [i end]]
+    ] [s4 if more [match [j w index p name end i hit]] [done [hit]]]]
+    [match [[j ptr] [w ptr] [index u64] [p ptr] [name u64] [end u64] [i u64] [hit u64]] [
+      [s5 [[candidate u64]] [call us_name] [j w i index]]
+      [s6 [[same bool]] [call span_equal] [p name j candidate]]
+      [s7 [[empty bool]] [eq] [hit [u64 '0']]]
+      [s8 [[valid bool]] [select] [same empty [bool +]]]
+      [s9 [[next u64]] [select] [same i hit]]
+      [s10 [[k u64]] [call r2_next] [w i]]
+    ] [s11 if valid [next [j w index p name end k next]] [bad []]]]
+    [done [[hit u64]] [
+    ] [s12 ret [[bool +] hit]]]
+    [bad [] [
+    ] [s13 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn us_device_key [ptr ptr ptr ptr u64] [u64] us_device_key_contract [
+    [entry [[p ptr] [g ptr] [h ptr] [j ptr] [name u64]] [
+      [s0 [[n u64]] [call get_word] [h [u64 '0']]]
+      [s1 [[single u64]] [call get_word] [h [u64 '18']]]
+      [s2 [[ok bool]] [eq] [single [u64 '1']]]
+    ] [s3 if ok [next [p g h j name n [u64 '0']]] [bad []]]]
+    [next [[p ptr] [g ptr] [h ptr] [j ptr] [name u64] [n u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i n]]
+    ] [s5 if more [match [p g h j name n i]] [bad []]]]
+    [match [[p ptr] [g ptr] [h ptr] [j ptr] [name u64] [n u64] [i u64]] [
+      [s6 [[decl ptr]] [call us_gdecl] [g i]]
+      [s7 [[key u64]] [call get_word] [decl [u64 '2']]]
+      [s8 [[same bool]] [call span_equal] [p key j name]]
+      [s9 [[k u64]] [add] [i [u64 '1']]]
+    ] [s10 if same [check [p g h i key]] [next [p g h j name n k]]]]
+    [check [[p ptr] [g ptr] [h ptr] [i u64] [key u64]] [
+      [s11 [[kind u64] [contract u64]] [call us_identity] [p [u64 '4194304'] h g i]]
+      [s12 [[device bool]] [eq] [kind [u64 '6']]]
+      [s13 [[x u64]] [mul] [key [u64 '256']]]
+      [s14 [[v u64]] [add] [x [u64 '67']]]
+      [s15 [[value u64]] [select] [device v [u64 '0']]]
+    ] [s16 ret [value]]]
+    [bad [] [
+    ] [s17 ret [[u64 '0']]]]
+  ]]
+  [fn us_types [ptr ptr ptr ptr ptr u64 u64] [bool u64] us_types_contract [
+    [entry [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [node u64] [start u64]] [
+      [s0 [[n u64]] [call r2_size] [w node [u64 '1']]]
+      [s1 [[room u64]] [sub] [[u64 '524288'] start]]
+      [s2 [[fits bool]] [le] [n room]]
+      [s3 [[first u64]] [add] [node [u64 '2']]]
+    ] [s4 if fits [next [p g h j w start n first [u64 '0']]] [fail []]]]
+    [next [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [start u64] [n u64] [i u64] [count u64]] [
+      [s5 [[more bool]] [lt] [count n]]
+    ] [s6 if more [item [p g h j w start n i count]] [finish [h start n]]]]
+    [item [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [start u64] [n u64] [i u64] [count u64]] [
+      [s7 [[t u128]] [call r2_tag] [j w i]]
+      [s8 [[ty u64]] [call front_scalar] [t]]
+      [s9 [[simple bool]] [lt] [[u64 '0'] ty]]
+    ] [s10 if simple [save [p g h j w start n i count ty]] [handle [p g h j w start n i count]]]]
+    [handle [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [start u64] [n u64] [i u64] [count u64]] [
+      [s11 [[shape bool]] [call us_shape] [w i [u64 '2']]]
+    ] [s12 if shape [tag [p g h j w start n i count]] [fail []]]]
+    [tag [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [start u64] [n u64] [i u64] [count u64]] [
+      [s13 [[t u128]] [call ap_tag] [j w i [u64 '0']]]
+      [s14 [[cell bool]] [eq] [t [u128 '1819043171']]]
+      [s15 [[ticket bool]] [eq] [t [u128 '127978942196084']]]
+    ] [s16 if cell [cell [p g h j w start n i count]] [group [p g h j w start n i count t ticket]]]]
+    [cell [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [start u64] [n u64] [i u64] [count u64]] [
+      [s17 [[t u128]] [call ap_tag] [j w i [u64 '1']]]
+      [s18 [[ty u64]] [call front_scalar] [t]]
+      [s19 [[a bool]] [lt] [[u64 '0'] ty]]
+      [s20 [[b bool]] [le] [ty [u64 '10']]]
+      [s21 [[ok bool]] [and] [a b]]
+      [s22 [[v u64]] [add] [ty [u64 '32']]]
+    ] [s23 if ok [save [p g h j w start n i count v]] [fail []]]]
+    [group [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [start u64] [n u64] [i u64] [count u64] [t u128] [ticket bool]] [
+    ] [s24 if ticket [ticket [p g h j w start n i count]] [nested [p g h j w start n i count t]]]]
+    [ticket [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [start u64] [n u64] [i u64] [count u64]] [
+      [s25 [[name u64]] [call us_name] [j w i [u64 '1']]]
+      [s26 [[value u64]] [call us_device_key] [p g h j name]]
+      [s27 [[ok bool]] [lt] [[u64 '0'] value]]
+    ] [s28 if ok [save [p g h j w start n i count value]] [fail []]]]
+    [nested [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [start u64] [n u64] [i u64] [count u64] [t u128]] [
+      [s29 [[a bool]] [eq] [t [u128 '1802723700']]]
+      [s30 [[b bool]] [eq] [t [u128 '30836']]]
+      [s31 [[c bool]] [eq] [t [u128 '30834']]]
+      [s32 [[x u64]] [select] [a [u64 '64'] [u64 '0']]]
+      [s33 [[y u64]] [select] [b [u64 '65'] x]]
+      [s34 [[base u64]] [select] [c [u64 '66'] y]]
+      [s35 [[ok bool]] [lt] [[u64 '0'] base]]
+    ] [s36 if ok [descend [p g h j w start n i count base]] [fail []]]]
+    [descend [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [start u64] [n u64] [i u64] [count u64] [base u64]] [
+      [s37 [[list u64]] [call r2_at] [w i [u64 '1']]]
+      [s38 [[cursor u64]] [add] [start count]]
+      [s39 [[ok bool] [id u64]] [call us_types] [p g h j w list cursor]]
+      [s40 [[x u64]] [mul] [id [u64 '256']]]
+      [s41 [[v u64]] [add] [x base]]
+    ] [s42 if ok [save [p g h j w start n i count v]] [fail []]]]
+    [save [[p ptr] [g ptr] [h ptr] [j ptr] [w ptr] [start u64] [n u64] [i u64] [count u64] [value u64]] [
+      [s43 [[cursor u64]] [add] [start count]]
+      [s44 [[q ptr]] [call front_scratch] [h cursor]]
+      [s45 [] [call set_word] [q [u64 '0'] value]]
+      [s46 [[after u64]] [call r2_next] [w i]]
+      [s47 [[k u64]] [add] [count [u64 '1']]]
+    ] [s48 go [next [p g h j w start n after k]]]]
+    [finish [[h ptr] [start u64] [n u64]] [
+      [s49 [[q ptr]] [call front_scratch] [h start]]
+      [s50 [[id u64]] [call front_intern] [h q n]]
+      [s51 [[ok bool]] [lt] [id [u64 '524288']]]
+    ] [s52 ret [ok id]]]
+    [fail [] [
+    ] [s53 ret [[bool -] [u64 '0']]]]
+  ]]
+])

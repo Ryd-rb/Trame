@@ -1464,3 +1464,23 @@ between distinct regions. Empty lists are permitted. Limit each region
 to 4 MiB, each call to 1000000 ticks. These public developer cases
 cannot change the checker, expected results of independent checks or
 installed inputs.
+
+Job execution stores up to 12566528 bytes of logical objects and
+as many initialization marks. Limit the live grant table to 262144
+segments, active and retained call values to 131072 triples in total,
+published channel payloads to 1048576 values over the run and the port
+transcript to 65536 rows. These private storage limits complement the
+tick and register bounds above. Exceeding any limit leaves the build
+unresolved. Use refusal 199 for output space, 200 for a malformed job,
+201 and 202 for binding and effect checks, 203 through 206 for objects,
+services, ports and declared faults, and 207 through 211 for execution
+and result limits. The four-byte empty job applies only to static builds.
+
+Pair the development jobs in `cases/systems` with the original
+`examples/put.trame`. The two valid jobs cover a six-tick store into an
+uninitialized byte and the three-tick outside branch. The shortened
+budget, missing store effect, one-past store and nonexisting actor must
+all prevent publication. The digest in these inputs identifies a
+one-byte public placeholder (ASCII a) for the private model only.
+`cases/zuno/runtime.trc` covers both limbs of a predicate input,
+timestamp wrap and carry, window placement and rank boundaries.

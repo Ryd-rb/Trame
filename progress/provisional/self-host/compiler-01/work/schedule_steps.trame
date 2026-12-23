@@ -1,0 +1,166 @@
+!s1 (name ScheduledSteps entry us_step decls [
+  [import get_word procedure get_word_contract]
+  [import slot procedure slot_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import front_site procedure front_site_contract]
+  [import us_type procedure us_type_contract]
+  [import us_bits procedure us_bits_contract]
+  [import us_put procedure us_put_contract]
+  [import us_set procedure us_set_contract]
+  [import job_math procedure job_math_contract]
+  [import us_row procedure us_row_contract]
+  [import us_ext procedure us_ext_contract]
+  [import us_call procedure us_call_contract]
+  [import us_join procedure us_join_contract]
+  [import us_message procedure us_message_contract]
+  [import us_make_channel procedure us_make_channel_contract]
+  [import us_cell_op procedure us_cell_op_contract]
+  [import us_device procedure us_device_contract]
+  [import us_memory procedure us_memory_contract]
+  [import us_top procedure us_top_contract]
+  [import us_locals procedure us_locals_contract]
+  [import us_stage procedure us_stage_contract]
+  [import us_term procedure us_term_contract]
+  [import us_accept procedure us_accept_contract]
+  [import us_trace procedure us_trace_contract]
+  [fn us_compute [u64 ptr ptr u64] [bool] us_compute_contract [
+    [entry [[op u64] [values ptr] [out ptr] [tag u64]] [
+      [s0 [[a u128]] [call us_bits] [values [u64 '0']]]
+      [s1 [[b u128]] [call us_bits] [values [u64 '1']]]
+      [s2 [[select bool]] [eq] [op [u64 '21']]]
+    ] [s3 if select [select [values out tag a b]] [scalar [op values out tag a b]]]]
+    [select [[values ptr] [out ptr] [tag u64] [a u128] [b u128]] [
+      [s4 [[c u128]] [call us_bits] [values [u64 '2']]]
+      [s5 [[yes bool]] [eq] [a [u128 '1']]]
+      [s6 [[v u128]] [select] [yes b c]]
+      [s7 [] [call us_put] [out [u64 '0'] tag v]]
+    ] [s8 ret [[bool +]]]]
+    [scalar [[op u64] [values ptr] [out ptr] [tag u64] [a u128] [b u128]] [
+      [s9 [[t u64]] [call get_word] [values [u64 '0']]]
+      [s10 [[type u64]] [call us_type] [t]]
+      [s11 [[result u64]] [call us_type] [tag]]
+      [s12 [[shift bool]] [eq] [op [u64 '15']]]
+      [s13 [[low bool]] [le] [[u64 '16'] op]]
+      [s14 [[high bool]] [le] [op [u64 '18']]]
+      [s15 [[compare bool]] [and] [low high]]
+      [s16 [[before u64]] [sub] [op [u64 '1']]]
+      [s17 [[k u64]] [select] [compare before op]]
+      [s18 [[code u64]] [select] [shift [u64 '18'] k]]
+      [s19 [[s u64] [value u128]] [call job_math] [code type result a b]]
+      [s20 [[ok bool]] [eq] [s [u64 '0']]]
+      [s21 [] [call us_put] [out [u64 '0'] tag value]]
+    ] [s22 ret [ok]]]
+  ]]
+  [fn us_perform [ptr ptr ptr ptr u64 u64 u64 u64 ptr u64 u64 ptr u64 ptr] [bool u64] us_perform_contract [
+    [entry [[j ptr] [w ptr] [h ptr] [d ptr] [owner u64] [actor u64] [tick u64] [site u64] [row ptr] [op u64] [target u64] [values ptr] [n u64] [out ptr]] [
+      [s0 [[qual u64]] [call get_word] [row [u64 '2']]]
+      [s1 [[x u64]] [call get_word] [row [u64 '8']]]
+      [s2 [[y u64]] [call get_word] [row [u64 '9']]]
+      [s3 [[m u64]] [call get_word] [row [u64 '4']]]
+      [s4 [[pure bool]] [le] [op [u64 '21']]]
+    ] [s5 if pure [compute [op values out x]] [effect [j w h d owner actor tick site op target values n out qual x y m]]]]
+    [compute [[op u64] [values ptr] [out ptr] [x u64]] [
+      [s6 [[ok bool]] [call us_compute] [op values out x]]
+    ] [s7 ret [ok [u64 '1']]]]
+    [effect [[j ptr] [w ptr] [h ptr] [d ptr] [owner u64] [actor u64] [tick u64] [site u64] [op u64] [target u64] [values ptr] [n u64] [out ptr] [qual u64] [x u64] [y u64] [m u64]] [
+      [s8 [[a bool]] [le] [op [u64 '27']]]
+      [s9 [[b bool]] [le] [[u64 '38'] op]]
+      [s10 [[c bool]] [le] [op [u64 '41']]]
+      [s11 [[pool bool]] [and] [b c]]
+      [s12 [[memory bool]] [or] [a pool]]
+    ] [s13 if memory [memory [d owner op qual target values out m]] [tasks [j w h d owner actor tick site op target values n out qual x y m]]]]
+    [memory [[d ptr] [owner u64] [op u64] [qual u64] [target u64] [values ptr] [out ptr] [m u64]] [
+      [s14 [[ok bool]] [call us_memory] [d owner op qual target values out]]
+    ] [s15 ret [ok m]]]
+    [tasks [[j ptr] [w ptr] [h ptr] [d ptr] [owner u64] [actor u64] [tick u64] [site u64] [op u64] [target u64] [values ptr] [n u64] [out ptr] [qual u64] [x u64] [y u64] [m u64]] [
+      [s16 [[invoke bool]] [le] [op [u64 '29']]]
+    ] [s17 if invoke [call [j w h d actor op target values n out x]] [sync [j w h d owner tick site op target values out qual x y m]]]]
+    [call [[j ptr] [w ptr] [h ptr] [d ptr] [actor u64] [op u64] [target u64] [values ptr] [n u64] [out ptr] [x u64]] [
+      [s18 [[spawn bool]] [eq] [op [u64 '29']]]
+      [s19 [[ok bool] [count u64]] [call us_call] [j w h d actor target values n out x spawn]]
+    ] [s20 ret [ok count]]]
+    [sync [[j ptr] [w ptr] [h ptr] [d ptr] [owner u64] [tick u64] [site u64] [op u64] [target u64] [values ptr] [out ptr] [qual u64] [x u64] [y u64] [m u64]] [
+      [s21 [[join bool]] [eq] [op [u64 '30']]]
+    ] [s22 if join [join [j w d owner values out]] [other [j w h d owner tick site op target values out qual x y m]]]]
+    [join [[j ptr] [w ptr] [d ptr] [owner u64] [values ptr] [out ptr]] [
+      [s23 [[ok bool] [count u64]] [call us_join] [j w d owner values out]]
+    ] [s24 ret [ok count]]]
+    [other [[j ptr] [w ptr] [h ptr] [d ptr] [owner u64] [tick u64] [site u64] [op u64] [target u64] [values ptr] [out ptr] [qual u64] [x u64] [y u64] [m u64]] [
+      [s25 [[channel bool]] [eq] [op [u64 '31']]]
+    ] [s26 if channel [channel [d site qual out x y]] [rest [j w h d owner tick site op target values out x y m]]]]
+    [channel [[d ptr] [site u64] [qual u64] [out ptr] [x u64] [y u64]] [
+      [s27 [[ok bool]] [call us_make_channel] [d site qual out x y]]
+    ] [s28 ret [ok [u64 '2']]]]
+    [rest [[j ptr] [w ptr] [h ptr] [d ptr] [owner u64] [tick u64] [site u64] [op u64] [target u64] [values ptr] [out ptr] [x u64] [y u64] [m u64]] [
+      [s29 [[send bool]] [le] [op [u64 '33']]]
+    ] [s30 if send [message [j w h d owner tick op values out m]] [device [d owner tick site op target values out x y m]]]]
+    [message [[j ptr] [w ptr] [h ptr] [d ptr] [owner u64] [tick u64] [op u64] [values ptr] [out ptr] [m u64]] [
+      [s31 [[ok bool]] [call us_message] [j w h d owner tick op values out]]
+    ] [s32 ret [ok m]]]
+    [device [[d ptr] [owner u64] [tick u64] [site u64] [op u64] [target u64] [values ptr] [out ptr] [x u64] [y u64] [m u64]] [
+      [s33 [[cell bool]] [le] [op [u64 '37']]]
+    ] [s34 if cell [cell [d tick op values out x y m]] [io [d owner tick site op target values out x m]]]]
+    [cell [[d ptr] [tick u64] [op u64] [values ptr] [out ptr] [x u64] [y u64] [m u64]] [
+      [s35 [[ok bool]] [call us_cell_op] [d tick op values out x y]]
+    ] [s36 ret [ok m]]]
+    [io [[d ptr] [owner u64] [tick u64] [site u64] [op u64] [target u64] [values ptr] [out ptr] [x u64] [m u64]] [
+      [s37 [[ext ptr]] [call us_ext] [d site]]
+      [s38 [[extra u64]] [call get_word] [ext [u64 '1']]]
+      [s39 [[ok bool]] [call us_device] [d owner tick op target extra values out x]]
+    ] [s40 ret [ok m]]]
+  ]]
+  [fn us_step [ptr ptr ptr ptr ptr ptr u64 u64] [bool] us_step_contract [
+    [entry [[j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [q ptr] [actor u64] [status u64]] [
+      [s0 [[task ptr] [frame ptr]] [call us_top] [d actor]]
+      [s1 [[owner u64]] [call get_word] [frame [u64 '0']]]
+      [s2 [[site u64]] [call get_word] [frame [u64 '2']]]
+      [s3 [[row ptr]] [call us_row] [g site]]
+      [s4 [[op u64]] [call get_word] [row [u64 '1']]]
+      [s5 [[zero bool]] [eq] [status [u64 '0']]]
+      [s6 [[alloc bool]] [eq] [op [u64 '46']]]
+      [s7 [[valid bool]] [or] [zero alloc]]
+    ] [s8 if valid [select [j w h d q actor status task frame owner site row op alloc]] [fail []]]]
+    [select [[j ptr] [w ptr] [h ptr] [d ptr] [q ptr] [actor u64] [status u64] [task ptr] [frame ptr] [owner u64] [site u64] [row ptr] [op u64] [alloc bool]] [
+      [s9 [[saved ptr] [regs ptr]] [call us_locals] [d task frame]]
+      [s10 [[meta ptr]] [call front_site] [h site]]
+      [s11 [[pos u64]] [call get_word] [meta [u64 '7']]]
+      [s12 [[addr u64]] [call get_word] [row [u64 '14']]]
+      [s13 [[id u64]] [lsr] [addr [u8 '3']]]
+      [s14 [[target u64]] [subw] [id [u64 '1']]]
+      [s15 [[normal bool]] [eq] [op [u64 '0']]]
+      [s16 [[term bool]] [or] [normal alloc]]
+    ] [s17 if term [term [j w h d q actor owner regs site pos target status]] [operands [j w h d q actor owner regs site pos row op target]]]]
+    [term [[j ptr] [w ptr] [h ptr] [d ptr] [q ptr] [actor u64] [owner u64] [regs ptr] [site u64] [pos u64] [target u64] [status u64]] [
+      [s18 [[ok bool]] [call us_term] [j w h d q actor owner regs site pos target status]]
+    ] [s19 ret [ok]]]
+    [operands [[j ptr] [w ptr] [h ptr] [d ptr] [q ptr] [actor u64] [owner u64] [regs ptr] [site u64] [pos u64] [row ptr] [op u64] [target u64]] [
+      [s20 [[c ptr]] [call byte_ptr] [h [u64 '54000000']]]
+      [s21 [[input ptr]] [call slot] [d [u64 '512']]]
+      [s22 [[out ptr]] [call slot] [d [u64 '1400']]]
+      [s23 [] [call us_set] [input [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s24 [] [call us_set] [input [u64 '1'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s25 [] [call us_set] [input [u64 '2'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s26 [[ready bool] [end u64] [n u64]] [call us_stage] [c pos regs input [u64 '0']]]
+      [s27 [[m u64]] [call get_word] [row [u64 '4']]]
+      [s28 [[fits bool]] [le] [m [u64 '256']]]
+      [s29 [[ok bool]] [and] [fits ready]]
+    ] [s30 if ok [evaluate [j w h d q actor owner site row op target input n out]] [fail []]]]
+    [evaluate [[j ptr] [w ptr] [h ptr] [d ptr] [q ptr] [actor u64] [owner u64] [site u64] [row ptr] [op u64] [target u64] [input ptr] [n u64] [out ptr]] [
+      [s31 [[last u64]] [call get_word] [d [u64 '19']]]
+      [s32 [[tick u64]] [add] [last [u64 '1']]]
+      [s33 [[ok bool] [m u64]] [call us_perform] [j w h d owner actor tick site row op target input n out]]
+    ] [s34 if ok [finish [d q actor site op input n out m]] [fail []]]]
+    [finish [[d ptr] [q ptr] [actor u64] [site u64] [op u64] [input ptr] [n u64] [out ptr] [m u64]] [
+      [s35 [[call bool]] [eq] [op [u64 '28']]]
+    ] [s36 if call [trace [d q actor site op input n out m]] [commit [d q actor site op input n out m]]]]
+    [commit [[d ptr] [q ptr] [actor u64] [site u64] [op u64] [input ptr] [n u64] [out ptr] [m u64]] [
+      [s37 [[pc u64]] [add] [site [u64 '1']]]
+      [s38 [[ok bool]] [call us_accept] [d actor out m pc [bool -]]]
+    ] [s39 if ok [trace [d q actor site op input n out m]] [fail []]]]
+    [trace [[d ptr] [q ptr] [actor u64] [site u64] [op u64] [input ptr] [n u64] [out ptr] [m u64]] [
+      [s40 [[ok bool]] [call us_trace] [d q actor site op input n out m]]
+    ] [s41 ret [ok]]]
+    [fail [] [
+    ] [s42 ret [[bool -]]]]
+  ]]
+])

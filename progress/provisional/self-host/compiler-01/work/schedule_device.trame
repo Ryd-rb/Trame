@@ -1,0 +1,115 @@
+!s1 (name ScheduledDevice entry us_device decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import store_entry procedure store_entry_contract]
+  [import us_lo procedure us_lo_contract]
+  [import us_pair procedure us_pair_contract]
+  [import us_bits procedure us_bits_contract]
+  [import us_put procedure us_put_contract]
+  [import us_set procedure us_set_contract]
+  [import us_check procedure us_check_contract]
+  [import us_grant procedure us_grant_contract]
+  [import us_points procedure us_points_contract]
+  [import us_obj procedure us_obj_contract]
+  [import us_ticket procedure us_ticket_contract]
+  [import us_fifo procedure us_fifo_contract]
+  [import us_port procedure us_port_contract]
+  [import us_excluded procedure us_excluded_contract]
+  [import us_finish procedure us_finish_contract]
+  [fn us_io [ptr u64 u64 u64 ptr ptr u64] [bool] us_io_contract [
+    [entry [[d ptr] [op u64] [dev u64] [port u64] [values ptr] [out ptr] [tag u64]] [
+      [s0 [[index u64]] [call get_word] [d [u64 '13']]]
+      [s1 [[count u64]] [call get_word] [d [u64 '12']]]
+      [s2 [[more bool]] [lt] [index count]]
+    ] [s3 if more [issue [d op dev port values out tag index]] [fail []]]]
+    [issue [[d ptr] [op u64] [dev u64] [port u64] [values ptr] [out ptr] [tag u64] [index u64]] [
+      [s4 [[write bool]] [eq] [op [u64 '43']]]
+      [s5 [[row ptr]] [call us_fifo] [d index]]
+      [s6 [[width u64]] [call get_word] [row [u64 '3']]]
+      [s7 [[x u128]] [call us_bits] [values [u64 '0']]]
+      [s8 [[ok bool] [y u128]] [call us_port] [row dev port write width x]]
+      [s9 [] [call us_put] [out [u64 '0'] tag y]]
+      [s10 [[next u64]] [add] [index [u64 '1']]]
+      [s11 [] [call set_word] [d [u64 '13'] next]]
+    ] [s12 ret [ok]]]
+    [fail [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn us_submit [ptr u64 u64 u64 u64 ptr ptr u64] [bool] us_submit_contract [
+    [entry [[d ptr] [owner u64] [tick u64] [dev u64] [dir u64] [input ptr] [out ptr] [tag u64]] [
+      [s0 [[begin u64] [object u64]] [call us_pair] [input [u64 '0']]]
+      [s1 [[length u64]] [call us_lo] [input [u64 '1']]]
+      [s2 [[count u64]] [call get_word] [d [u64 '18']]]
+      [s3 [[fits bool]] [lt] [count [u64 '4096']]]
+      [s4 [[incoming bool]] [eq] [dir [u64 '1']]]
+      [s5 [[valid bool]] [call us_check] [d owner object begin length incoming]]
+      [s6 [[ok bool]] [and] [fits valid]]
+    ] [s7 if ok [exclusive [d owner tick dev dir out tag begin object length count]] [fail []]]]
+    [exclusive [[d ptr] [owner u64] [tick u64] [dev u64] [dir u64] [out ptr] [tag u64] [begin u64] [object u64] [length u64] [count u64]] [
+      [s8 [[tickets ptr]] [call us_ticket] [d [u64 '1']]]
+      [s9 [[ok bool] [first u64]] [call us_excluded] [tickets count object begin length]]
+    ] [s10 if ok [send [d owner tick dev dir out tag begin object length count]] [fail []]]]
+    [send [[d ptr] [owner u64] [tick u64] [dev u64] [dir u64] [out ptr] [tag u64] [begin u64] [object u64] [length u64] [count u64]] [
+      [s11 [[id u64]] [add] [count [u64 '1']]]
+      [s12 [[receiver u64]] [add] [id [u64 '4000000']]]
+      [s13 [[full u128]] [shl] [[u128 '1'] [u8 '127']]]
+      [s14 [[ok bool]] [call us_grant] [d owner receiver object begin length full [u64 '0']]]
+      [s15 [[t ptr]] [call us_ticket] [d id]]
+      [s16 [] [call store_entry] [t [u64 '0'] [u64 '1'] dev object begin]]
+      [s17 [] [call store_entry] [t [u64 '4'] length dir [u64 '0'] [u64 '0']]]
+      [s18 [] [call store_entry] [t [u64 '8'] [u64 '0'] owner tick [u64 '0']]]
+      [s19 [] [call set_word] [d [u64 '18'] id]]
+      [s20 [] [call us_set] [out [u64 '0'] tag id [u64 '0']]]
+    ] [s21 ret [ok]]]
+    [fail [] [
+    ] [s22 ret [[bool -]]]]
+  ]]
+  [fn us_receive [ptr u64 u64 u64 ptr ptr] [bool] us_receive_contract [
+    [entry [[d ptr] [owner u64] [tick u64] [dev u64] [input ptr] [out ptr]] [
+      [s0 [[id u64]] [call us_lo] [input [u64 '0']]]
+      [s1 [[count u64]] [call get_word] [d [u64 '18']]]
+      [s2 [[lo bool]] [lt] [[u64 '0'] id]]
+      [s3 [[hi bool]] [le] [id count]]
+      [s4 [[ok bool]] [and] [lo hi]]
+    ] [s5 if ok [ticket [d owner tick dev out id]] [fail []]]]
+    [ticket [[d ptr] [owner u64] [tick u64] [dev u64] [out ptr] [id u64]] [
+      [s6 [[row ptr]] [call us_ticket] [d id]]
+      [s7 [[object u64]] [call get_word] [row [u64 '2']]]
+      [s8 [[begin u64]] [call get_word] [row [u64 '3']]]
+      [s9 [[length u64]] [call get_word] [row [u64 '4']]]
+      [s10 [[obj ptr]] [call us_obj] [d object]]
+      [s11 [[size u64]] [call get_word] [obj [u64 '3']]]
+      [s12 [[live bool]] [call us_points] [d object begin]]
+      [s13 [[reason u64] [status u64] [count u64] [visible u64]] [call us_finish] [row dev owner tick size]]
+      [s14 [[done bool]] [eq] [reason [u64 '0']]]
+      [s15 [[ok bool]] [and] [live done]]
+    ] [s16 if ok [restore [d owner out id row object begin length status count]] [fail []]]]
+    [restore [[d ptr] [owner u64] [out ptr] [id u64] [row ptr] [object u64] [begin u64] [length u64] [status u64] [count u64]] [
+      [s17 [[sender u64]] [add] [id [u64 '4000000']]]
+      [s18 [[full u128]] [shl] [[u128 '1'] [u8 '127']]]
+      [s19 [[ok bool]] [call us_grant] [d sender owner object begin length full [u64 '0']]]
+      [s20 [] [call set_word] [row [u64 '0'] [u64 '0']]]
+      [s21 [] [call us_set] [out [u64 '0'] [u64 '3'] status [u64 '0']]]
+      [s22 [] [call us_set] [out [u64 '1'] [u64 '7'] count [u64 '0']]]
+    ] [s23 ret [ok]]]
+    [fail [] [
+    ] [s24 ret [[bool -]]]]
+  ]]
+  [fn us_device [ptr u64 u64 u64 u64 u64 ptr ptr u64] [bool] us_device_contract [
+    [entry [[d ptr] [owner u64] [tick u64] [op u64] [dev u64] [extra u64] [input ptr] [out ptr] [tag u64]] [
+      [s0 [[io bool]] [le] [op [u64 '43']]]
+    ] [s1 if io [io [d op dev extra input out tag]] [transfer [d owner tick op dev extra input out tag]]]]
+    [io [[d ptr] [op u64] [dev u64] [extra u64] [input ptr] [out ptr] [tag u64]] [
+      [s2 [[ok bool]] [call us_io] [d op dev extra input out tag]]
+    ] [s3 ret [ok]]]
+    [transfer [[d ptr] [owner u64] [tick u64] [op u64] [dev u64] [extra u64] [input ptr] [out ptr] [tag u64]] [
+      [s4 [[send bool]] [eq] [op [u64 '44']]]
+    ] [s5 if send [send [d owner tick dev extra input out tag]] [receive [d owner tick dev input out]]]]
+    [send [[d ptr] [owner u64] [tick u64] [dev u64] [extra u64] [input ptr] [out ptr] [tag u64]] [
+      [s6 [[ok bool]] [call us_submit] [d owner tick dev extra input out tag]]
+    ] [s7 ret [ok]]]
+    [receive [[d ptr] [owner u64] [tick u64] [dev u64] [input ptr] [out ptr]] [
+      [s8 [[ok bool]] [call us_receive] [d owner tick dev input out]]
+    ] [s9 ret [ok]]]
+  ]]
+])

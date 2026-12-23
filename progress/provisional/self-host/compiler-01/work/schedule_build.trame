@@ -1,0 +1,135 @@
+!s1 (name ScheduledBuild entry build_scheduled decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import store_entry procedure store_entry_contract]
+  [import xzero procedure xzero_contract]
+  [import xbytes procedure xbytes_contract]
+  [import raw_le procedure raw_le_contract]
+  [import system_bind procedure system_bind_contract]
+  [import front_scan procedure front_scan_contract]
+  [import scoped_link procedure scoped_link_contract]
+  [import copy_range procedure copy_range_contract]
+  [import us_job procedure us_job_contract]
+  [import us_contracts procedure us_contracts_contract]
+  [import us_graph procedure us_graph_contract]
+  [import us_sites procedure us_sites_contract]
+  [import us_objects procedure us_objects_contract]
+  [import us_statics procedure us_statics_contract]
+  [import us_services procedure us_services_contract]
+  [import us_ports procedure us_ports_contract]
+  [import us_faults procedure us_faults_contract]
+  [import us_run procedure us_run_contract]
+  [import us_result procedure us_result_contract]
+  [fn us_source [ptr u64 ptr u64 ptr ptr ptr ptr ptr] [u8 u64 u64] us_source_contract [
+    [entry [[p ptr] [n u64] [sizes ptr] [count u64] [g ptr] [h ptr] [d ptr] [linked ptr] [ctl ptr]] [
+      [s0 [[ok bool] [at u64]] [call system_bind] [p sizes count h ctl]]
+    ] [s1 if ok [scan [p n sizes count g h d linked ctl]] [fail [[u8 '94'] at [u64 '0']]]]]
+    [scan [[p ptr] [n u64] [sizes ptr] [count u64] [g ptr] [h ptr] [d ptr] [linked ptr] [ctl ptr]] [
+      [s2 [[bundle u64]] [call get_word] [h [u64 '7']]]
+      [s3 [[single bool]] [eq] [bundle [u64 '0']]]
+      [s4 [[mode u64]] [select] [single [u64 '1'] [u64 '0']]]
+      [s5 [[mask u64]] [select] [single [u64 '2047'] [u64 '127']]]
+      [s6 [] [call set_word] [h [u64 '18'] mode]]
+      [s7 [] [call set_word] [h [u64 '20'] [u64 '1']]]
+      [s8 [[manifest ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s9 [[s u8] [part u64] [pos u64]] [call front_scan] [p sizes count d g h manifest mask]]
+      [s10 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s11 if ok [link [p n count g h d linked single]] [fail [s part pos]]]]
+    [link [[p ptr] [n u64] [count u64] [g ptr] [h ptr] [d ptr] [linked ptr] [single bool]] [
+    ] [s12 if single [copy [p n count linked]] [scoped [p n count g h d linked]]]]
+    [copy [[p ptr] [n u64] [count u64] [linked ptr]] [
+      [s13 [[s u8] [length u64]] [call copy_range] [p [u64 '0'] n linked [u64 '4194304'] [u64 '0']]]
+    ] [s14 ret [s count length]]]
+    [scoped [[p ptr] [n u64] [count u64] [g ptr] [h ptr] [d ptr] [linked ptr]] [
+      [s15 [[s u8] [length u64]] [call scoped_link] [p n h g d linked]]
+    ] [s16 ret [s count length]]]
+    [fail [[s u8] [part u64] [value u64]] [
+    ] [s17 ret [s part value]]]
+  ]]
+  [fn us_bind [ptr u64 ptr u64 ptr ptr ptr ptr] [u8 u64] us_bind_contract [
+    [entry [[p ptr] [n u64] [j ptr] [size u64] [w ptr] [g ptr] [h ptr] [d ptr]] [
+      [s0 [] [call xzero] [d [u64 '67108864'] [u64 '0'] [u64 '4096']]]
+      [s1 [[four bool]] [eq] [size [u64 '4']]]
+    ] [s2 if four [empty [p n j size w g h d]] [parse [p n j size w g h d]]]]
+    [empty [[p ptr] [n u64] [j ptr] [size u64] [w ptr] [g ptr] [h ptr] [d ptr]] [
+      [s3 [[word u64]] [call raw_le] [j size [u64 '0'] [u64 '4']]]
+      [s4 [[empty bool]] [eq] [word [u64 '2116038945']]]
+    ] [s5 if empty [contracts [p n j w g h d]] [parse [p n j size w g h d]]]]
+    [parse [[p ptr] [n u64] [j ptr] [size u64] [w ptr] [g ptr] [h ptr] [d ptr]] [
+      [s6 [[ok bool] [at u64]] [call us_job] [j size w d]]
+    ] [s7 if ok [contracts [p n j w g h d]] [fail [[u8 '200'] at]]]]
+    [contracts [[p ptr] [n u64] [j ptr] [w ptr] [g ptr] [h ptr] [d ptr]] [
+      [s8 [[ok bool] [at u64]] [call us_contracts] [p n j w g h d]]
+    ] [s9 if ok [graph [p n j w g h d]] [fail [[u8 '201'] at]]]]
+    [graph [[p ptr] [n u64] [j ptr] [w ptr] [g ptr] [h ptr] [d ptr]] [
+      [s10 [[ok bool] [at u64]] [call us_graph] [p n j w g h d]]
+    ] [s11 if ok [done []] [fail [[u8 '202'] at]]]]
+    [done [] [
+    ] [s12 ret [[u8 '0'] [u64 '0']]]]
+    [fail [[s u8] [at u64]] [
+    ] [s13 ret [s at]]]
+  ]]
+  [fn us_prepare [ptr u64 ptr ptr ptr ptr] [u8 u64] us_prepare_contract [
+    [entry [[p ptr] [n u64] [j ptr] [w ptr] [h ptr] [d ptr]] [
+      [s0 [[ok bool] [at u64]] [call us_objects] [j w d]]
+    ] [s1 if ok [statics [p n j w h d]] [fail [[u8 '203'] at]]]]
+    [statics [[p ptr] [n u64] [j ptr] [w ptr] [h ptr] [d ptr]] [
+      [s2 [[ok bool] [at u64]] [call us_statics] [p n h d]]
+    ] [s3 if ok [services [j w h d]] [fail [[u8 '203'] at]]]]
+    [services [[j ptr] [w ptr] [h ptr] [d ptr]] [
+      [s4 [[ok bool] [at u64]] [call us_services] [j w h d]]
+    ] [s5 if ok [ports [j w h d]] [fail [[u8 '204'] at]]]]
+    [ports [[j ptr] [w ptr] [h ptr] [d ptr]] [
+      [s6 [[ok bool] [at u64]] [call us_ports] [j w h d]]
+    ] [s7 if ok [faults [j w h d]] [fail [[u8 '205'] at]]]]
+    [faults [[j ptr] [w ptr] [h ptr] [d ptr]] [
+      [s8 [[ok bool] [at u64]] [call us_faults] [j w h d]]
+    ] [s9 if ok [done []] [fail [[u8 '206'] at]]]]
+    [done [] [
+    ] [s10 ret [[u8 '0'] [u64 '0']]]]
+    [fail [[s u8] [at u64]] [
+    ] [s11 ret [s at]]]
+  ]]
+  [fn build_scheduled [ptr u64 ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] build_scheduled_contract [
+    [entry [[p ptr] [n u64] [sizes ptr] [count u64] [w ptr] [linked ptr] [j ptr] [sites ptr] [result ptr] [map ptr] [events ptr] [info ptr] [ctl ptr] [d ptr]] [
+      [s0 [[g ptr]] [call byte_ptr] [w [u64 '16000000']]]
+      [s1 [[h ptr]] [call byte_ptr] [w [u64 '32000000']]]
+      [s2 [[s u8] [part u64] [length u64]] [call us_source] [p n sizes count g h d linked ctl]]
+      [s3 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s4 if ok [bind [p n count j sites result map events info ctl d w g h length]] [fail [s part length]]]]
+    [bind [[p ptr] [n u64] [count u64] [j ptr] [sites ptr] [result ptr] [map ptr] [events ptr] [info ptr] [ctl ptr] [d ptr] [w ptr] [g ptr] [h ptr] [length u64]] [
+      [s5 [[size u64]] [call get_word] [ctl [u64 '21']]]
+      [s6 [[s u8] [at u64]] [call us_bind] [p n j size w g h d]]
+      [s7 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s8 if ok [sites [p n count j sites result map events info d w g h length size]] [fail [s count at]]]]
+    [sites [[p ptr] [n u64] [count u64] [j ptr] [sites ptr] [result ptr] [map ptr] [events ptr] [info ptr] [d ptr] [w ptr] [g ptr] [h ptr] [length u64] [size u64]] [
+      [s9 [[ok bool] [names u64] [maps u64]] [call us_sites] [p g h sites map]]
+      [s10 [] [call store_entry] [info [u64 '0'] length size names [u64 '0']]]
+      [s11 [] [call store_entry] [info [u64 '4'] maps [u64 '0'] [u64 '8'] [u64 '0']]]
+    ] [s12 if ok [job [p n count j result events info d w g h]] [fail [[u8 '199'] count names]]]]
+    [job [[p ptr] [n u64] [count u64] [j ptr] [result ptr] [events ptr] [info ptr] [d ptr] [w ptr] [g ptr] [h ptr]] [
+      [s13 [[size u64]] [call get_word] [d [u64 '0']]]
+      [s14 [[none bool]] [eq] [size [u64 '0']]]
+    ] [s15 if none [static [count result info]] [prepare [p n count j result events info d w g h]]]]
+    [static [[count u64] [result ptr] [info ptr]] [
+      [s16 [[n u64]] [call xbytes] [result [u64 '4194304'] [u64 '0'] [u128 '2116038945'] [u64 '4']]]
+      [s17 [] [call set_word] [info [u64 '3'] n]]
+    ] [s18 ret [[u8 '0'] count [u64 '0']]]]
+    [prepare [[p ptr] [n u64] [count u64] [j ptr] [result ptr] [events ptr] [info ptr] [d ptr] [w ptr] [g ptr] [h ptr]] [
+      [s19 [[s u8] [at u64]] [call us_prepare] [p n j w h d]]
+      [s20 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s21 if ok [run [count j result events info d w g h]] [fail [s count at]]]]
+    [run [[count u64] [j ptr] [result ptr] [events ptr] [info ptr] [d ptr] [w ptr] [g ptr] [h ptr]] [
+      [s22 [[s u8] [value u64]] [call us_run] [j w g h d events]]
+      [s23 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s24 if ok [finish [count result info d value]] [fail [s count value]]]]
+    [finish [[count u64] [result ptr] [info ptr] [d ptr] [value u64]] [
+      [s25 [[n u64]] [call us_result] [d result]]
+      [s26 [] [call set_word] [info [u64 '3'] n]]
+      [s27 [] [call set_word] [info [u64 '5'] value]]
+    ] [s28 ret [[u8 '0'] count value]]]
+    [fail [[s u8] [part u64] [at u64]] [
+    ] [s29 ret [s part at]]]
+  ]]
+])

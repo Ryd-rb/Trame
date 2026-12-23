@@ -9,6 +9,7 @@
   [import nadvance procedure nadvance_contract]
   [import monitor_opcode procedure monitor_opcode_contract]
   [import monitor_pair procedure monitor_pair_contract]
+  [import job_pointer procedure job_pointer_contract]
   [import job_read procedure job_read_contract]
   [import job_write procedure job_write_contract]
   [import job_service procedure job_service_contract]
@@ -18,12 +19,12 @@
     [entry [[c ptr] [regs ptr] [i u64]] [
       [s0 [[tag u64] [lo u64] [hi u64]] [call monitor_pair] [c i]]
       [s1 [[local bool]] [eq] [tag [u64 '134']]]
-    ] [s2 if local [local [regs lo]] [value [lo]]]]
+    ] [s2 if local [local [regs lo]] [value [lo hi]]]]
     [local [[regs ptr] [offset u64]] [
       [s3 [[v u128]] [call job_read] [regs offset]]
     ] [s4 ret [v]]]
-    [value [[lo u64]] [
-      [s5 [[v u128]] [cast u128] [lo]]
+    [value [[lo u64] [hi u64]] [
+      [s5 [[v u128]] [call job_pointer] [lo hi]]
     ] [s6 ret [v]]]
   ]]
   [fn fp_stage [ptr ptr ptr u64] [u64] fp_stage_contract [
