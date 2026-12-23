@@ -15,7 +15,10 @@ ROOT = Path(__file__).resolve().parent
 sys.path.insert(0, str(ROOT.parent / "7945hx"))
 from ratios import FAMILIES, summarize
 
-ARCHIVES = {"records": "58897ee72e9da56f9b7c5add26834a7d79c9965e67c2ea432941713babdd191c"}
+ARCHIVES = {
+    "records": "58897ee72e9da56f9b7c5add26834a7d79c9965e67c2ea432941713babdd191c",
+    "loops": "bc07fee4d8d6317825d33bc48781bbf2af30de4a90cffdfe0031159132a21a9c",
+}
 CONTROL = "1982a9b0bbd81d73aba07f9a733057a424e20e09b5590d1b9ccad534fb0547e9"
 TRAINING = "ddd9fa63df5a1d258de78417774a653c7ac71c251cc1c95c134acb40094d96a3"
 ORDER = (
@@ -111,19 +114,25 @@ def load(experiment):
                 raise ValueError("schedule receipt " + name)
         if len(set(subjects.values())) != len(PEER):
             raise ValueError("expected four different builds")
-    keys = next(iter(runs.values())).keys()
-    if any(run.keys() != keys for run in runs.values()):
+    return runs
+
+
+def read_all():
+    experiments = {name: load(name) for name in ARCHIVES}
+    runs = [run for batch in experiments.values() for run in batch.values()]
+    keys = runs[0].keys()
+    if any(run.keys() != keys for run in runs):
         raise ValueError("workloads changed")
     for key in keys:
         seen, sizes = {}, set()
-        for run in runs.values():
+        for run in runs:
             rounds, ops, ticks, digest = run[key].schedule
             sizes.add(Fraction(ops, rounds))
             if seen.setdefault(rounds, (ticks, digest)) != (ticks, digest):
                 raise ValueError(("changed result or clock", key, rounds))
         if len(sizes) != 1:
             raise ValueError(("changed workload size", key))
-    return runs
+    return experiments
 
 
 def close(key):
@@ -147,6 +156,20 @@ def compare(runs, before, after):
     return rows, len(b)
 
 
+def separated(runs, before, after, keys):
+    """Compare every new median with every Rust median in the two builds."""
+    new = [run for name, run in runs.items() if name.startswith(after + "-")]
+    both = new + [run for name, run in runs.items() if name.startswith(before + "-")]
+    ahead = behind = 0
+    for key in keys:
+        ratios = [run[key].ratio for run in new]
+        trame = [run[key].trame for run in new]
+        rust = [run[key].rust for run in both]
+        ahead += max(ratios) < 1 and max(trame) < min(rust)
+        behind += min(ratios) > 1 and min(trame) > max(rust)
+    return ahead, behind
+
+
 def show(runs):
     print("run all closest all-wins closest-wins")
     for label, run in runs.items():
@@ -165,7 +188,9 @@ def show(runs):
         rows, repeats = compare(runs, before, after)
         closest = [k for k in rows if close(k)]
         print(before, "vs", after, "with", repeats, "runs each")
-        print("group rows before after Trame-change Rust-change improved wins every-run")
+        for label, keys in (("All", rows), ("Closest", closest)):
+            print("Separated wins and losses", label, *separated(runs, before, after, keys))
+        print("group rows before after Trame-change Rust-change improved wins every-run ratio-improved")
         groups = {"All": list(rows), "Closest": closest,
                   "Equal-rounds": [k for k in rows if rows[k][-1]]}
         for family in FAMILIES:
@@ -178,7 +203,8 @@ def show(runs):
             old, new, t, r, wins, _ = zip(*(rows[k] for k in keys))
             values = [f"{float(median(v)):.3f}" for v in (old, new, t, r)]
             print(name, len(keys), *values, sum(x < 1 for x in t),
-                  sum(x < 1 for x in new), wins.count(repeats))
+                  sum(x < 1 for x in new), wins.count(repeats),
+                  sum(y < x for x, y in zip(old, new)))
 
 
 def detail(experiments):
@@ -194,7 +220,7 @@ def detail(experiments):
 if __name__ == "__main__":
     if sys.argv[1:] not in ([], ["--csv"]):
         raise SystemExit("usage: python -B compare.py [--csv]")
-    experiments = {name: load(name) for name in ARCHIVES}
+    experiments = read_all()
     if sys.argv[1:]:
         detail(experiments)
     else:
