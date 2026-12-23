@@ -13,6 +13,7 @@ fn main() {
     println!("cargo:rustc-cfg=trame_installed_frontend");
     println!("cargo:rerun-if-changed=build.rs");
     println!("cargo:rerun-if-changed=lower.rs");
+    println!("cargo:rerun-if-changed=lower/bit_loops.rs");
     println!("cargo:rerun-if-changed=lower/bits.rs");
     println!("cargo:rerun-if-changed=lower/structure.rs");
     println!("cargo:rerun-if-changed=lower/walks.rs");
@@ -157,6 +158,32 @@ fn position_tests(out: &mut output::Output) {
     .collect();
     out.push_str("#[cfg(test)] mod position_tests { use super::*;\n");
     lower::module(out, "positions", &m, &contracts);
+    // Vary word width independently of the checked u8 counter. These
+    // synthetic probes never enter a non-test build of the installed API.
+    println!("cargo:rerun-if-changed=tests/fixtures/shift_count.trame");
+    let source = include_str!("tests/fixtures/shift_count.trame");
+    for (name, width) in [
+        ("byte", "u8"),
+        ("half", "u16"),
+        ("word", "u32"),
+        ("wide", "u64"),
+        ("double", "u128"),
+    ] {
+        let m = Module::decode(source.replace("u128", width).as_bytes()).unwrap();
+        let byte = Type::integer("u8");
+        let contract = Contract {
+            inputs: vec![Type::integer(width), byte.clone()],
+            outputs: vec![byte],
+            ..Contract::default()
+        };
+        let mut code = String::new();
+        lower::module(&mut code, name, &m, &[("count".into(), contract)].into());
+        assert!(code.contains(".leading_zeros()"));
+        out.push_str(&code);
+    }
+    out.push_str(
+        "include!(concat!(env!(\"CARGO_MANIFEST_DIR\"),\"/tests/fixtures/shift_count.rs\"));\n",
+    );
     out.push_str(
         "include!(concat!(env!(\"CARGO_MANIFEST_DIR\"),\"/tests/fixtures/positions.rs\"));}\n",
     );

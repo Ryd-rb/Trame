@@ -156,3 +156,33 @@ See the [stage definitions](../../progress/provisional/self-host/encoder-01/work
 for status and capacity conventions. Tests cover partial writes at fuel
 boundaries, missing and unused imports, long escaped identifiers, wrong
 contracts, services and independent parsing of the entire installed graph.
+
+## Bit loops and prefix scans
+
+The default backend recognizes typed loops for population count, bit
+width, trailing zeros, bit reversal and byte reversal. It checks the
+complete backedge and each shift, preserves the final header and declines
+a fold if the counter could overflow. Trace execution and the historical
+two-generation lowering retain their original steps.
+
+A complete directory block uses seven base-512 digits for its inclusive
+prefixes. The eighth count contributes only to the total. For a byte
+scan of at least 64 admitted bytes, the runtime can compare 32 bytes at
+a time against up to two members of the actual class. A different byte
+resumes the table lookup at the start of that group. Both the readable
+range and the fuel allowance bound the slice before any probing.
+
+## Grouped first-match search
+
+After the existing full read and budget preflight, the untraced word
+search tests eight little-endian words at a time for ranges of 64 words
+or more. Short ranges use the original scalar search. A matching group is
+searched in order to recover the first hit. A partial tail follows the
+same scalar rule. Speculative reads stay inside the authorized initialized
+slice, which may include words after the first hit. Only preceding misses
+are charged. The original continuation handles the matching iteration or
+the final miss. Traced execution and declined preflights are unchanged.
+
+Use the [paired scan suite](../../benchmarks/collections/examples/scans.rs)
+to compare early hits, shuffled hits, duplicate keys and misses. These
+workloads use the Rust slice position operation as the control.

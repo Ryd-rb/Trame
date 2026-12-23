@@ -87,7 +87,7 @@ fn recognize(m: &Module, f: &Function, b: &Block, mode: Mode) -> Option<String> 
     }
     let branch = value(test);
     let probe = match mode {
-        Mode::Scalar => format!("ctx.scan_prefix::<{cost}>({ptr},{len},{i},&CLASS)"),
+        Mode::Scalar { .. } => format!("ctx.scan_prefix::<{cost}>({ptr},{len},{i},&CLASS)"),
         Mode::Bytes => format!("bytes::skip_prefix::<{cost}>({ptr},{len},{i},&CLASS,&mut fuel)"),
         _ => return None,
     };

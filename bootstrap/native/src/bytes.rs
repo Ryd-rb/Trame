@@ -84,10 +84,96 @@ fn advance<const COST: u64>(
 ) -> u64 {
     const { assert!(COST > 0) }
     let count = (len - i).min(*fuel / COST).min(tail.len() as u64) as usize;
-    let matched = tail[..count]
-        .iter()
-        .position(|&b| !class[b as usize])
-        .unwrap_or(count) as u64;
+    let matched = class_prefix(&tail[..count], class) as u64;
     *fuel -= matched * COST;
     i + matched
+}
+
+// Keep short and immediately rejected inputs on the ordinary table path.
+// The helper sees only bytes already admitted by the grant and fuel clamp.
+#[inline(always)]
+fn class_prefix(data: &[u8], class: &[bool; 256]) -> usize {
+    if data.len() >= 64 && class[data[0] as usize] {
+        return long_prefix(data, class);
+    }
+    data.iter()
+        .position(|&b| !class[b as usize])
+        .unwrap_or(data.len())
+}
+
+// Certify up to two symbols from the first octet against the real class.
+// Equality tests within each admitted group are independent. If a third
+// symbol occurs it may be valid. Restart the exact table at that group.
+#[inline(never)]
+fn long_prefix(data: &[u8], class: &[bool; 256]) -> usize {
+    let a = data[0];
+    let first = data.first_chunk::<8>().unwrap();
+    let diff = u64::from_le_bytes(*first) ^ u64::from_le_bytes([a; 8]);
+    // For eight identical symbols the shift count is 64. Use lane zero.
+    let b = first[(diff.trailing_zeros() as usize / 8) & 7];
+    let mut skipped = 0;
+    if class[b as usize] {
+        for block in data.as_chunks::<32>().0 {
+            let mut ok = true;
+            for &byte in block {
+                ok &= (byte == a) | (byte == b);
+            }
+            if !ok {
+                break;
+            }
+            skipped += 32;
+        }
+    }
+    let rest = &data[skipped..];
+    skipped
+        + rest
+            .iter()
+            .position(|&b| !class[b as usize])
+            .unwrap_or(rest.len())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn subset_misses_resume_the_table_including_high_bytes_and_third_members() {
+        for (a, b) in [(0u8, 255u8), (9, 32), (128, 128), (254, 1)] {
+            let mut class = [false; 256];
+            for byte in [a, b, 17] {
+                class[byte as usize] = true;
+            }
+            for end in 0..=73 {
+                for byte in 0..=255u8 {
+                    let mut data: [u8; 74] =
+                        std::array::from_fn(|i| if i % 2 == 0 { a } else { b });
+                    data[end] = byte;
+                    if end < 73 {
+                        data[end + 1] = 39;
+                    }
+                    let expected = data.iter().take_while(|&&v| class[v as usize]).count();
+                    assert_eq!(class_prefix(&data, &class), expected);
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn prefix_never_bills_or_advances_past_the_shortest_bound() {
+        let mut class = [false; 256];
+        class[1] = true;
+        for bytes in [31usize, 32, 63, 64, 65, 95, 96, 97, 128] {
+            for len in [32, 37, 65, 98, u64::MAX] {
+                for limit in 0..=1800 {
+                    let mut fuel = limit;
+                    let count = (limit / 14).min(len - 1).min(bytes as u64);
+                    assert_eq!(
+                        advance::<14>(&[1; 128][..bytes], len, 1, &class, &mut fuel),
+                        1 + count
+                    );
+                    assert_eq!(fuel, limit - 14 * count);
+                }
+            }
+        }
+    }
 }

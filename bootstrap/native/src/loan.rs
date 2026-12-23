@@ -413,14 +413,14 @@ impl Fuel {
         }
         self.pay(0)?;
         self.pay(84 + 8 * 34)?;
-        let counts = rows[block as usize].map(|x| u64::from(u64::from_le_bytes(x).count_ones()));
-        let mut total = 0;
-        let mut packed = 0;
-        for (i, &count) in counts[..7].iter().enumerate() {
-            total += count;
-            packed |= total << (i * 9);
-        }
-        Ok(Some((total + counts[7], packed)))
+        let [a, b, c, d, e, f, g, h] =
+            rows[block as usize].map(|x| u64::from(u64::from_le_bytes(x).count_ones()));
+        // Multiply by seven ones in base 512 to form seven inclusive
+        // prefixes in parallel. Each is <= 448, so no carry can cross
+        // a field. Remove bit 63, which belongs to the eighth digit.
+        let digits = a | (b << 9) | (c << 18) | (d << 27) | (e << 36) | (f << 45) | (g << 54);
+        let packed = digits.wrapping_mul(0x0040_2010_0804_0201) & (u64::MAX >> 1);
+        Ok(Some(((packed >> 54) + h, packed)))
     }
 
     // A skipped full word costs 18 for the read, 14 for population,
@@ -1243,6 +1243,34 @@ mod tests {
                         .map(|r| r.exclusive_column(true).is_some()),
                     bits.map(|b| b == 3)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn nine_bit_prefixes_never_carry_and_the_eighth_count_stays_separate() {
+        // Vary every lane independently, including 64 ones. Surround it
+        // with both extreme populations to catch spills and reversed lanes.
+        for fill in [0u64, u64::MAX] {
+            for lane in 0..8 {
+                for n in 0..=64 {
+                    let mut row = [fill; 8];
+                    row[lane] = if n == 64 { u64::MAX } else { (1u64 << n) - 1 };
+                    let mut total = 0u64;
+                    let mut packed = 0u64;
+                    for (i, word) in row.iter().enumerate() {
+                        total += u64::from(word.count_ones());
+                        if i < 7 {
+                            packed |= total << (i * 9);
+                        }
+                    }
+                    let data = row.map(u64::to_le_bytes);
+                    let mut fuel = Fuel::new(356);
+                    assert_eq!(fuel.prefixes(&data, 512, 8, 0), Ok(Some((total, packed))));
+                    assert_eq!(fuel.balance, 0);
+                    let mut short = Fuel::new(355);
+                    assert_eq!(short.prefixes(&data, 512, 8, 0), Err(Fault::Limit));
+                }
             }
         }
     }

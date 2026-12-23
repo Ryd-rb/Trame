@@ -6,6 +6,8 @@ use std::{
     fmt::Write,
 };
 use trame_systems_ir_provisional::{Module, Type, arithmetic::Int, ir::*};
+#[path = "lower/bit_loops.rs"]
+mod bit_loops;
 #[path = "lower/bits.rs"]
 mod bits;
 #[path = "lower/bulk.rs"]
@@ -200,12 +202,17 @@ fn edge(f: &Function, e: &Edge) -> String {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 enum Mode<'a> {
-    Scalar,
+    Scalar { fold_bits: bool },
     Bytes,
     Read,
     Commit,
     Loan,
     Columns(&'a columns::Graph),
+}
+impl Mode<'_> {
+    fn scalar(self) -> bool {
+        matches!(self, Self::Scalar { .. })
+    }
 }
 type Layout<'a> = (Vec<structure::Group>, BTreeMap<&'a str, usize>);
 fn layout(f: &Function) -> Option<Layout<'_>> {
@@ -303,7 +310,7 @@ fn emit_groups(
                 loan::ty_for(t)
             } else if mode == Mode::Bytes {
                 bytes::ty_for(t)
-            } else if mode != Mode::Scalar {
+            } else if !mode.scalar() {
                 reads::ty_for(t, mode)
             } else {
                 ty(t)
@@ -331,12 +338,17 @@ fn emit_groups(
         if !g.body.is_empty() {
             // Probe the incoming tuple once. A declined probe leaves the
             // cursor intact. A successful one still executes the final header.
-            if matches!(mode, Mode::Scalar | Mode::Bytes) {
+            if mode.scalar() || mode == Mode::Bytes {
                 scan::emit(out, m, f, &f.blocks[h], mode);
             }
-            if mode == Mode::Scalar {
+            if mode.scalar() {
                 shift::emit(out, m, f, &f.blocks[h]);
                 bulk::emit(out, m, f, &f.blocks[h]);
+                if matches!(mode, Mode::Scalar { fold_bits: true })
+                    && let Some(code) = bit_loops::fold(f, &f.blocks[h])
+                {
+                    out.push_str(&code);
+                }
             } else if mode == Mode::Read {
                 scans::emit(out, m, f, &f.blocks[h]);
             } else if mode == Mode::Loan && !flow.recovery {
@@ -381,7 +393,7 @@ fn emit_groups(
             }
         } else if mode == Mode::Bytes {
             bytes::steps_for(out, b);
-        } else if mode != Mode::Scalar {
+        } else if !mode.scalar() {
             reads::steps_for(out, m, b);
         } else {
             count::emit(out, f, b);
@@ -413,7 +425,7 @@ fn emit_groups(
             }
             Term::Ret(v) => writeln!(out, "return Ok({});", arguments(v)).unwrap(),
             Term::Go(e) => writeln!(out, "{}", transfer(e)).unwrap(),
-            Term::If(test, yes, no) if mode != Mode::Scalar => writeln!(
+            Term::If(test, yes, no) if !mode.scalar() => writeln!(
                 out,
                 "if {} {{ {} }}else{{ {} }}",
                 value(test),
@@ -530,7 +542,11 @@ fn function(
     }
     sift::emit(out, m, f);
     reads::emit(out, m, f, &results);
-    if direct(out, m, f, Mode::Scalar) {
+    // Keep the archival checked_module::<false> source byte-identical.
+    let mode = Mode::Scalar {
+        fold_bits: word_plans.is_some(),
+    };
+    if direct(out, m, f, mode) {
         out.push_str("}\n");
         return;
     }

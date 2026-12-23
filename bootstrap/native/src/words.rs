@@ -158,10 +158,21 @@ pub(super) fn skip_misses(
         return start;
     }
     let scan = &words[start as usize..end as usize];
-    let skip = scan
-        .iter()
-        .position(|word| u64::from_le_bytes(*word) == key)
-        .unwrap_or(scan.len()) as u64;
+    // The full view is initialized and readable. Make the common miss a
+    // single branch for eight independent comparisons, then resolve only
+    // the first matching block in source order. Never debit a matching lane.
+    let matches = |word: &[u8; 8]| u64::from_le_bytes(*word) == key;
+    let mut skipped = 0usize;
+    if scan.len() >= 64 {
+        for block in scan.as_chunks::<8>().0 {
+            if block.iter().fold(false, |hit, word| hit | matches(word)) {
+                break;
+            }
+            skipped += 8;
+        }
+    }
+    let rest = &scan[skipped..];
+    let skip = (skipped + rest.iter().position(matches).unwrap_or(rest.len())) as u64;
     *fuel -= 14 * skip;
     start + skip
 }
@@ -261,6 +272,37 @@ fn mixed_grants_recheck_each_borrow_and_exclude_partial_words() {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn grouped_search_stops_at_the_first_hit_and_charges_only_misses() {
+        let key = 0xfe01_0055_1000_0099u64;
+        for start in 0..8 {
+            for len in (0..=17).chain(62..=81).chain([127, 128, 129]) {
+                let end = start + len;
+                for hit in start..=end {
+                    let mut words = [(key ^ (1 << 32)).to_le_bytes(); 137];
+                    words[hit] = key.to_le_bytes();
+                    words[end] = key.to_le_bytes();
+                    if hit < end {
+                        words[hit + 1] = key.to_le_bytes();
+                    }
+                    let ticks = 14 * (end - start) as u64;
+                    for budget in [ticks.saturating_sub(1), ticks, u64::MAX] {
+                        let mut fuel = budget;
+                        let cut = if budget < ticks { start } else { hit };
+                        assert_eq!(
+                            skip_misses(&words, end as u64, key, start as u64, &mut fuel),
+                            cut as u64
+                        );
+                        assert_eq!(fuel, budget - 14 * (cut - start) as u64);
+                    }
+                }
+            }
+        }
+        let mut fuel = u64::MAX;
+        assert_eq!(skip_misses(&[[0; 8]; 8], 9, key, 1, &mut fuel), 1);
+        assert_eq!(fuel, u64::MAX);
+    }
 
     #[test]
     fn terminal_view_requires_the_intersection_of_both_permissions() {
