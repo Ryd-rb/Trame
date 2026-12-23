@@ -68,8 +68,15 @@ pub(super) fn guard(
     {
         return None;
     }
-    if ops.len() <= 2 {
-        return affine(head, &params, id, bound, ops, back);
+    if ops.len() <= 2
+        && let Some(code) = affine(head, &params, id, bound, ops, back)
+    {
+        return Some(code);
+    }
+    if ops.len() <= 32
+        && let Some(code) = paired(head, &params, id, bound, ops, back)
+    {
+        return Some(code);
     }
     let mut step = 4usize; // two header instructions, increment and backedge
     let mut buffer = None;
@@ -231,6 +238,82 @@ fn affine(
     ))
 }
 
+// With one changing payload use the counter as the second coordinate.
+// With two, the counter must not influence either result.
+fn paired(
+    head: &Block,
+    vars: &[Value],
+    cursor: usize,
+    limit: &Value,
+    ops: &[Step],
+    back: &Edge,
+) -> Option<String> {
+    let mut changed = (0..vars.len()).filter(|&j| j != cursor && back.args[j] != vars[j]);
+    let x = changed.next()?;
+    let y = changed.next().unwrap_or(cursor);
+    let word = Type::integer("i32");
+    if changed.next().is_some() || head.params[x].1 != word || head.params[y].1 != word {
+        return None;
+    }
+    let index = &vars[cursor];
+    let increment = &back.args[cursor];
+    let excluded = |v: &Value| v == increment || (y != cursor && v == index);
+    if excluded(&back.args[x]) || (y != cursor && excluded(&back.args[y])) {
+        return None;
+    }
+
+    // Prove affinity before sampling the basis. Check even unused steps
+    // for faults or effects. SSA makes all other parameters invariant.
+    let mut varying = vec![vars[x].clone(), vars[y].clone()];
+    for op in ops {
+        let [a, b] = op.args.as_slice() else {
+            return None;
+        };
+        if excluded(a) || excluded(b) {
+            return None;
+        }
+        let (left, right) = (varying.contains(a), varying.contains(b));
+        match &op.op {
+            Op::Simple(name) if matches!(name.as_str(), "addw" | "subw") => {}
+            Op::Simple(name) if name == "mulw" && !(left && right) => {}
+            _ => return None,
+        }
+        let out = output(op, &word)?;
+        if left || right {
+            varying.push(out);
+        }
+    }
+    let mut body = String::new();
+    if steps(&mut body, ops, &scalar::Costs::new()).ok()? != ops.len() + 1 {
+        return None;
+    }
+    let (a, b, i, end) = (val(&vars[x]), val(&vars[y]), val(index), val(limit));
+    let next_a = val(&back.args[x]);
+    let (next_b, second) = if y == cursor {
+        (format!("{i}.wrapping_add(1)"), "_")
+    } else {
+        (val(&back.args[y]), b.as_str())
+    };
+    // Two header steps, payload, checked increment and backedge. Even
+    // 36 * (2^32 - 1) fits. The terminating header pays separately.
+    let cost = 4 + ops.len();
+    let helper = include_str!("power.in.rs");
+    Some(format!(
+        "let ({i},[{a},{second}])={{
+            let trips=i64::from({end})-i64::from({i});
+            if trips>=256 {{
+                r.take((trips as u64)*{cost}u64)?;
+                {helper}
+                let pair=affine_power(trips as u64,[{a},{b}],|[{a},{b}]:[i32;2]|{{
+                    {body}
+                    [{next_a},{next_b}]
+                }});
+                ({end},pair)
+            }} else {{ ({i},[{a},{b}]) }}
+        }};\n"
+    ))
+}
+
 #[cfg(test)]
 mod tests {
     const CODE: &str = "!k2 (\nname demo\nentry 'advance'\nconst ()\ndecls :\n  fn advance i x a b start stop ::\n    for i start stop ::\n      set x ++ ** x a b\n    return x\n)\n";
@@ -240,6 +323,31 @@ mod tests {
             .1
             .contains("let span=i64::from")
     }
+    #[test]
+    fn paired_requires_a_total_affine_backedge() {
+        let matches = |body: &str| {
+            let text = CODE.replace("set x ++ ** x a b", body);
+            crate::compile(text.as_bytes())
+                .unwrap()
+                .1
+                .contains("fn affine_power(")
+        };
+        assert!(matches("set x ++ ** x a i"));
+        assert!(matches("set x ++ ** x a b\n      set b -- b x"));
+        for body in [
+            "set x ** x i",
+            "set x ** ++ x a -- x b",
+            "set x add x i",
+            "set x ++ x i\n      set b -- b x",
+            "set x ++ x b\n      set b i",
+            "set x ++ x a\n      set a -- b x\n      set b -- x b",
+            "set x ++ x b\n      set b ** x b",
+            "set x ++ x b\n      set b div x b",
+        ] {
+            assert!(!matches(body), "{body}");
+        }
+    }
+
     #[test]
     fn exact_recurrences_only() {
         for expr in ["++ ** x a b", "++ b ** a x", "** x a", "++ x 7"] {

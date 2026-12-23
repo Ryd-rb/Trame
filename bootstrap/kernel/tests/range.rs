@@ -66,6 +66,7 @@ fn emitted_loops_match_the_machine() {
     let (_, affine) =
         trame_kernel::compile(include_bytes!("../examples/stream/recurrence.trame")).unwrap();
     assert_eq!(affine.matches("let span=i64::from").count(), 3);
+    assert_eq!(affine.matches("fn affine_power(").count(), 2);
     driver.push_str(&affine);
     driver.push_str(include_str!("fixtures/recurrence.in.rs"));
     run_wrapper(&driver);

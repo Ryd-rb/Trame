@@ -105,6 +105,16 @@ normally. Signed endpoints are widened before subtraction. An early
 budget stop spends the remaining fuel without exposing intermediate
 state. Checked arithmetic and varying coefficients keep the original loop.
 
+For longer wrapping recurrences the [counted-loop recognizer](src/direct/counted.rs)
+also accepts two changing i32 values, or one value and the index. It checks
+every operation before treating the update as affine. Only wrapping sums,
+differences and products with at least one invariant operand qualify. With
+two changing values the payload must be independent of the index. For up
+to 32 payload steps and at least 256 trips, the generated code recovers the
+map from the origin and two basis vectors and squares it modulo 2^32.
+The original one-value shortcut has priority. Both leave the last header
+and exit transfer intact.
+
 The [wrapper tests](tests/range.rs) compile the generated Rust with the
 host compiler. They compare array effects, errors and fuel with UM-S and
 check wrapping updates against independent arithmetic. To reproduce the
