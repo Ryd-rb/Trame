@@ -1,0 +1,149 @@
+!s1 (name BrowserBuild entry build_browser decls [
+  [import bw_tree procedure bw_tree_contract]
+  [import bw_plan procedure bw_plan_contract]
+  [import bw_nodes procedure bw_nodes_contract]
+  [import bw_routes procedure bw_routes_contract]
+  [import get_word procedure get_word_contract]
+  [import r2_pos procedure r2_pos_contract]
+  [import bw_cells procedure bw_cells_contract]
+  [import bw_rules procedure bw_rules_contract]
+  [import bw_commands procedure bw_commands_contract]
+  [import bw_guards procedure bw_guards_contract]
+  [import bw_expansion procedure bw_expansion_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import bw_wasm procedure bw_wasm_contract]
+  [import wm_subject procedure wm_subject_contract]
+  [import store_entry procedure store_entry_contract]
+  [import wm_binding procedure wm_binding_contract]
+  [import copy_range procedure copy_range_contract]
+  [import wm_bind procedure wm_bind_contract]
+  [import wm_wasm procedure wm_wasm_contract]
+  [import bw_assets procedure bw_assets_contract]
+  [import set_word procedure set_word_contract]
+  [fn bw_source [ptr u64 ptr ptr] [u8 u64] bw_source_contract [
+    [entry [[p ptr] [n u64] [w ptr] [a ptr]] [
+      [s0 [[valid bool] [pos u64]] [call bw_tree] [p n w]]
+    ] [s1 if valid [plan [p n w a]] [fail [[u8 '212'] pos]]]]
+    [plan [[p ptr] [n u64] [w ptr] [a ptr]] [
+      [s2 [[ok bool] [node u64]] [call bw_plan] [p n w a]]
+    ] [s3 if ok [nodes [p w a]] [schema [w node]]]]
+    [nodes [[p ptr] [w ptr] [a ptr]] [
+      [s4 [[ok bool] [node u64]] [call bw_nodes] [p w a]]
+    ] [s5 if ok [routes [p w a]] [schema [w node]]]]
+    [routes [[p ptr] [w ptr] [a ptr]] [
+      [s6 [[ok bool] [node u64]] [call bw_routes] [p w a]]
+    ] [s7 if ok [done [a]] [schema [w node]]]]
+    [done [[a ptr]] [
+      [s8 [[kind u64]] [call get_word] [a [u64 '1']]]
+    ] [s9 ret [[u8 '0'] kind]]]
+    [schema [[w ptr] [node u64]] [
+      [s10 [[pos u64]] [call r2_pos] [w node]]
+    ] [s11 ret [[u8 '213'] pos]]]
+    [fail [[s u8] [pos u64]] [
+    ] [s12 ret [s pos]]]
+  ]]
+  [fn bw_reduce [ptr ptr ptr] [u8 u64 u64] bw_reduce_contract [
+    [entry [[p ptr] [w ptr] [a ptr]] [
+      [s0 [[ok bool] [node u64]] [call bw_cells] [p w a]]
+    ] [s1 if ok [rules [p w a]] [fail [w node]]]]
+    [rules [[p ptr] [w ptr] [a ptr]] [
+      [s2 [[ok bool] [node u64]] [call bw_rules] [p w a]]
+    ] [s3 if ok [commands [p w a]] [fail [w node]]]]
+    [commands [[p ptr] [w ptr] [a ptr]] [
+      [s4 [[ok bool] [node u64]] [call bw_commands] [p w a]]
+    ] [s5 if ok [guards [a]] [fail [w node]]]]
+    [guards [[a ptr]] [
+      [s6 [[s u8] [event u64] [rank u64]] [call bw_guards] [a]]
+    ] [s7 ret [s event rank]]]
+    [fail [[w ptr] [node u64]] [
+      [s8 [[pos u64]] [call r2_pos] [w node]]
+    ] [s9 ret [[u8 '214'] [u64 '0'] pos]]]
+  ]]
+  [fn bw_finite [ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] bw_finite_contract [
+    [entry [[p ptr] [w ptr] [a ptr] [joined ptr] [code ptr] [sites ptr] [map ptr] [info ptr]] [
+      [s0 [[s u8] [event u64] [rank u64]] [call bw_reduce] [p w a]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s2 if ok [expand [p w a joined code sites map info]] [fail [s event rank]]]]
+    [expand [[p ptr] [w ptr] [a ptr] [joined ptr] [code ptr] [sites ptr] [map ptr] [info ptr]] [
+      [s3 [[ok bool] [n u64]] [call bw_expansion] [a joined]]
+    ] [s4 if ok [emit [p w a joined code sites map info n]] [fail [[u8 '218'] [u64 '0'] n]]]]
+    [emit [[p ptr] [w ptr] [a ptr] [joined ptr] [code ptr] [sites ptr] [map ptr] [info ptr] [n u64]] [
+      [s5 [[count u64]] [call get_word] [a [u64 '17']]]
+      [s6 [[size u64]] [mul] [count [u64 '64']]]
+      [s7 [[ranges ptr]] [call byte_ptr] [map size]]
+      [s8 [[ok bool] [bytes u64]] [call bw_wasm] [code p a ranges]]
+    ] [s9 if ok [source [w a joined sites map info n bytes count size]] [fail [[u8 '218'] [u64 '0'] bytes]]]]
+    [source [[w ptr] [a ptr] [joined ptr] [sites ptr] [map ptr] [info ptr] [n u64] [bytes u64] [count u64] [size u64]] [
+      [s10 [[g ptr]] [call byte_ptr] [w [u64 '16000000']]]
+      [s11 [[h ptr]] [call byte_ptr] [w [u64 '32000000']]]
+      [s12 [[s u8] [names u64] [prefix u64]] [call wm_subject] [joined n w a g h sites map]]
+      [s13 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s14 if ok [save [info n bytes names prefix count size]] [fail [s [u64 '0'] names]]]]
+    [save [[info ptr] [n u64] [bytes u64] [names u64] [prefix u64] [count u64] [size u64]] [
+      [s15 [[match bool]] [eq] [prefix size]]
+      [s16 [[total u64]] [mul] [count [u64 '80']]]
+      [s17 [] [call store_entry] [info [u64 '0'] n bytes names [u64 '0']]]
+      [s18 [] [call store_entry] [info [u64 '4'] total [u64 '0'] [u64 '12'] [u64 '0']]]
+      [s19 [[status u8]] [select] [match [u8 '0'] [u8 '217']]]
+    ] [s20 ret [status [u64 '0'] bytes]]]
+    [fail [[status u8] [part u64] [value u64]] [
+    ] [s21 ret [status part value]]]
+  ]]
+  [fn wm_build [ptr u64 u64 ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] wm_build_contract [
+    [entry [[p ptr] [n u64] [first u64] [w ptr] [a ptr] [joined ptr] [code ptr] [sites ptr] [map ptr] [info ptr]] [
+      [s0 [[module ptr]] [call byte_ptr] [p first]]
+      [s1 [[length u64]] [sub] [n first]]
+      [s2 [[exact bool]] [call wm_binding] [p w a module length]]
+    ] [s3 if exact [source [p w a joined code sites map info module length]] [fail [[u8 '217'] [u64 '0']]]]]
+    [source [[p ptr] [w ptr] [a ptr] [joined ptr] [code ptr] [sites ptr] [map ptr] [info ptr] [module ptr] [length u64]] [
+      [s4 [[s u8] [size u64]] [call copy_range] [module [u64 '0'] length joined [u64 '4194304'] [u64 '0']]]
+      [s5 [[g ptr]] [call byte_ptr] [w [u64 '16000000']]]
+      [s6 [[h ptr]] [call byte_ptr] [w [u64 '32000000']]]
+      [s7 [[status u8] [names u64] [prefix u64]] [call wm_subject] [joined size w a g h sites map]]
+      [s8 [[ok bool]] [eq] [status [u8 '0']]]
+    ] [s9 if ok [bind [p a g h joined code map info size names prefix]] [fail [status names]]]]
+    [bind [[p ptr] [a ptr] [g ptr] [h ptr] [joined ptr] [code ptr] [map ptr] [info ptr] [size u64] [names u64] [prefix u64]] [
+      [s10 [[ok bool] [id u64]] [call wm_bind] [p joined a h g]]
+    ] [s11 if ok [emit [a g h code map info size names prefix]] [fail [[u8 '219'] id]]]]
+    [emit [[a ptr] [g ptr] [h ptr] [code ptr] [map ptr] [info ptr] [size u64] [names u64] [prefix u64]] [
+      [s12 [[ranges ptr]] [call byte_ptr] [map prefix]]
+      [s13 [[ok bool] [bytes u64]] [call wm_wasm] [code a g h ranges]]
+      [s14 [[count u64]] [call get_word] [a [u64 '17']]]
+      [s15 [[total u64]] [mul] [count [u64 '80']]]
+      [s16 [] [call store_entry] [info [u64 '0'] size bytes names [u64 '0']]]
+      [s17 [] [call store_entry] [info [u64 '4'] total [u64 '0'] [u64 '12'] [u64 '0']]]
+      [s18 [[status u8]] [select] [ok [u8 '0'] [u8 '218']]]
+    ] [s19 ret [status [u64 '1'] bytes]]]
+    [fail [[status u8] [pos u64]] [
+    ] [s20 ret [status [u64 '1'] pos]]]
+  ]]
+  [fn build_browser [ptr u64 ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] build_browser_contract [
+    [entry [[p ptr] [n u64] [sizes ptr] [count u64] [w ptr] [joined ptr] [code ptr] [sites ptr] [page ptr] [map ptr] [script ptr] [info ptr] [a ptr]] [
+      [s0 [[first u64]] [call get_word] [sizes [u64 '0']]]
+      [s1 [[s u8] [kind u64]] [call bw_source] [p first w a]]
+      [s2 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s3 if ok [kind [p n first count w joined code sites page map script info a kind]] [fail [s [u64 '0'] kind]]]]
+    [kind [[p ptr] [n u64] [first u64] [count u64] [w ptr] [joined ptr] [code ptr] [sites ptr] [page ptr] [map ptr] [script ptr] [info ptr] [a ptr] [kind u64]] [
+      [s4 [[same bool]] [eq] [count kind]]
+      [s5 [[finite bool]] [eq] [kind [u64 '1']]]
+    ] [s6 if same [profile [p n first count w joined code sites page map script info a finite]] [fail [[u8 '213'] [u64 '0'] count]]]]
+    [profile [[p ptr] [n u64] [first u64] [count u64] [w ptr] [joined ptr] [code ptr] [sites ptr] [page ptr] [map ptr] [script ptr] [info ptr] [a ptr] [finite bool]] [
+    ] [s7 if finite [finite [p w joined code sites page map script info a]] [module [p n first w joined code sites page map script info a]]]]
+    [finite [[p ptr] [w ptr] [joined ptr] [code ptr] [sites ptr] [page ptr] [map ptr] [script ptr] [info ptr] [a ptr]] [
+      [s8 [[s u8] [part u64] [bytes u64]] [call bw_finite] [p w a joined code sites map info]]
+      [s9 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s10 if ok [finish [p a code bytes page script info [u64 '1']]] [fail [s part bytes]]]]
+    [module [[p ptr] [n u64] [first u64] [w ptr] [joined ptr] [code ptr] [sites ptr] [page ptr] [map ptr] [script ptr] [info ptr] [a ptr]] [
+      [s11 [[s u8] [part u64] [bytes u64]] [call wm_build] [p n first w a joined code sites map info]]
+      [s12 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s13 if ok [finish [p a code bytes page script info [u64 '2']]] [fail [s part bytes]]]]
+    [finish [[p ptr] [a ptr] [code ptr] [bytes u64] [page ptr] [script ptr] [info ptr] [count u64]] [
+      [s14 [[ok bool] [html u64] [js u64]] [call bw_assets] [p a code bytes page script]]
+      [s15 [] [call set_word] [info [u64 '3'] html]]
+      [s16 [] [call set_word] [info [u64 '5'] js]]
+      [s17 [[status u8]] [select] [ok [u8 '0'] [u8 '218']]]
+    ] [s18 ret [status count bytes]]]
+    [fail [[s u8] [part u64] [value u64]] [
+    ] [s19 ret [s part value]]]
+  ]]
+])

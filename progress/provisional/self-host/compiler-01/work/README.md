@@ -32,3 +32,15 @@ first verification run.
 [Checkpoints](../) record implementation boundaries and outstanding work.
 The independent checks, pinned inputs, generation comparison and clean
 environment reconstruction must all be completed before acceptance.
+
+
+## Browser sources
+
+Use [web_build.trame](web_build.trame) for the finite rule and pinned
+module paths. The browser compiler emits the Wasm module and its sealed
+page and adapter. The [toggle](cases/web/toggle.trame) case uses two
+simultaneous state writes. The [clicks](cases/web/clicks-app.trame) case
+binds [five hooks](cases/web/clicks.trame) with a static bit, helper call,
+copy loop and accessible text output. The second build needs
+`--module PATH` after the output directory. Both use `--target web-app/1`.
+Replay consumes the exact source snapshot and its positive partition.

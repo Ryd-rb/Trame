@@ -1,0 +1,159 @@
+!s1 (name BrowserAdapter entry bw_assets decls [
+  [import rec_uint procedure rec_uint_contract]
+  [import rec_text procedure rec_text_contract]
+  [import span_parts procedure span_parts_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import get_word procedure get_word_contract]
+  [import bw_node procedure bw_node_contract]
+  [import bw_route procedure bw_route_contract]
+  [import bw_cap procedure bw_cap_contract]
+  [import slot procedure slot_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import sha256_hex procedure sha256_hex_contract]
+  [import bw_page procedure bw_page_contract]
+  [import bw_adapter_head procedure bw_adapter_head_contract]
+  [import bw_adapter_body procedure bw_adapter_body_contract]
+  [fn bw_append [ptr u64 u64] [u64] bw_append_contract [
+    [entry [[q ptr] [pos u64] [n u64]] [
+      [s0 [[a u64]] [call rec_uint] [q pos n]]
+      [s1 [[end u64]] [call rec_text] [q a [u128 '44']]]
+    ] [s2 ret [end]]]
+  ]]
+  [fn bw_separator [ptr u64 u64] [u64] bw_separator_contract [
+    [entry [[q ptr] [pos u64] [i u64]] [
+      [s0 [[first bool]] [eq] [i [u64 '0']]]
+      [s1 [[text u128]] [select] [first [u128 '0'] [u128 '44']]]
+      [s2 [[after u64]] [call rec_text] [q pos text]]
+    ] [s3 ret [after]]]
+  ]]
+  [fn bw_codes [ptr u64 ptr u64] [u64] bw_codes_contract [
+    [entry [[q ptr] [pos u64] [p ptr] [span u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [span]]
+      [s1 [[at u64]] [call rec_text] [q pos [u128 '91']]]
+    ] [s2 go [next [q at p a b [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [p ptr] [i u64] [end u64] [j u64]] [
+      [s3 [[more bool]] [lt] [i end]]
+    ] [s4 if more [item [q pos p i end j]] [done [q pos]]]]
+    [item [[q ptr] [pos u64] [p ptr] [i u64] [end u64] [j u64]] [
+      [s5 [[v u32] [k u64]] [call key_scalar] [p end i]]
+      [s6 [[n u64]] [cast u64] [v]]
+      [s7 [[a u64]] [call bw_separator] [q pos j]]
+      [s8 [[b u64]] [call rec_uint] [q a n]]
+      [s9 [[next u64]] [add] [j [u64 '1']]]
+    ] [s10 go [next [q b p k end next]]]]
+    [done [[q ptr] [pos u64]] [
+      [s11 [[end u64]] [call rec_text] [q pos [u128 '93']]]
+    ] [s12 ret [end]]]
+  ]]
+  [fn bw_mount [ptr u64 ptr ptr] [u64] bw_mount_contract [
+    [entry [[q ptr] [pos u64] [p ptr] [a ptr]] [
+      [s0 [[count u64]] [call get_word] [a [u64 '8']]]
+      [s1 [[start u64]] [call rec_text] [q pos [u128 '91']]]
+    ] [s2 go [next [q start p a count [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [p ptr] [a ptr] [count u64] [i u64]] [
+      [s3 [[more bool]] [lt] [i count]]
+    ] [s4 if more [item [q pos p a count i]] [done [q pos]]]]
+    [item [[q ptr] [pos u64] [p ptr] [a ptr] [count u64] [i u64]] [
+      [s5 [[row ptr]] [call bw_node] [a i]]
+      [s6 [[kind u64]] [call get_word] [row [u64 '1']]]
+      [s7 [[label u64]] [call get_word] [row [u64 '2']]]
+      [s8 [[parent u64]] [call get_word] [row [u64 '3']]]
+      [s9 [[width u64]] [call get_word] [row [u64 '4']]]
+      [s10 [[height u64]] [call get_word] [row [u64 '5']]]
+      [s11 [[b u64]] [call bw_separator] [q pos i]]
+      [s12 [[c u64]] [call rec_text] [q b [u128 '91']]]
+      [s13 [[d u64]] [call bw_append] [q c kind]]
+      [s14 [[e u64]] [call bw_append] [q d parent]]
+      [s15 [[f u64]] [call bw_append] [q e width]]
+      [s16 [[g u64]] [call bw_append] [q f height]]
+      [s17 [[h u64]] [call bw_codes] [q g p label]]
+      [s18 [[after u64]] [call rec_text] [q h [u128 '93']]]
+      [s19 [[j u64]] [add] [i [u64 '1']]]
+    ] [s20 go [next [q after p a count j]]]]
+    [done [[q ptr] [pos u64]] [
+      [s21 [[end u64]] [call rec_text] [q pos [u128 '11357']]]
+    ] [s22 ret [end]]]
+  ]]
+  [fn bw_listeners [ptr u64 ptr] [u64] bw_listeners_contract [
+    [entry [[q ptr] [pos u64] [a ptr]] [
+      [s0 [[count u64]] [call get_word] [a [u64 '10']]]
+      [s1 [[start u64]] [call rec_text] [q pos [u128 '91']]]
+    ] [s2 go [next [q start a count [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [a ptr] [count u64] [i u64]] [
+      [s3 [[more bool]] [lt] [i count]]
+    ] [s4 if more [item [q pos a count i]] [done [q pos]]]]
+    [item [[q ptr] [pos u64] [a ptr] [count u64] [i u64]] [
+      [s5 [[row ptr]] [call bw_route] [a i]]
+      [s6 [[src u64]] [call get_word] [row [u64 '0']]]
+      [s7 [[trig u64]] [call get_word] [row [u64 '1']]]
+      [s8 [[alt u64]] [call get_word] [row [u64 '3']]]
+      [s9 [[bad bool]] [lt] [[u64 '0'] alt]]
+      [s10 [[flag u64]] [select] [bad [u64 '1'] [u64 '0']]]
+      [s11 [[b u64]] [call bw_separator] [q pos i]]
+      [s12 [[c u64]] [call rec_text] [q b [u128 '91']]]
+      [s13 [[d u64]] [call bw_append] [q c src]]
+      [s14 [[e u64]] [call bw_append] [q d trig]]
+      [s15 [[f u64]] [call rec_uint] [q e flag]]
+      [s16 [[after u64]] [call rec_text] [q f [u128 '93']]]
+      [s17 [[j u64]] [add] [i [u64 '1']]]
+    ] [s18 go [next [q after a count j]]]]
+    [done [[q ptr] [pos u64]] [
+      [s19 [[end u64]] [call rec_text] [q pos [u128 '11357']]]
+    ] [s20 ret [end]]]
+  ]]
+  [fn bw_ports [ptr u64 ptr] [u64] bw_ports_contract [
+    [entry [[q ptr] [pos u64] [a ptr]] [
+      [s0 [[count u64]] [call get_word] [a [u64 '9']]]
+      [s1 [[start u64]] [call rec_text] [q pos [u128 '91']]]
+    ] [s2 go [next [q start a count [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [a ptr] [count u64] [i u64]] [
+      [s3 [[more bool]] [lt] [i count]]
+    ] [s4 if more [item [q pos a count i]] [done [q pos]]]]
+    [item [[q ptr] [pos u64] [a ptr] [count u64] [i u64]] [
+      [s5 [[row ptr]] [call bw_cap] [a i]]
+      [s6 [[kind u64]] [call get_word] [row [u64 '1']]]
+      [s7 [[b u64]] [call bw_separator] [q pos i]]
+      [s8 [[after u64]] [call rec_uint] [q b kind]]
+      [s9 [[j u64]] [add] [i [u64 '1']]]
+    ] [s10 go [next [q after a count j]]]]
+    [done [[q ptr] [pos u64]] [
+      [s11 [[end u64]] [call rec_text] [q pos [u128 '23901']]]
+    ] [s12 ret [end]]]
+  ]]
+  [fn bw_config [ptr u64 ptr ptr u64] [u64] bw_config_contract [
+    [entry [[q ptr] [pos u64] [a ptr] [wasm ptr] [n u64]] [
+      [s0 [[start u64]] [call rec_text] [q pos [u128 '91']]]
+    ] [s1 go [next [q start a wasm n [u64 '2']]]]]
+    [next [[q ptr] [pos u64] [a ptr] [wasm ptr] [n u64] [i u64]] [
+      [s2 [[more bool]] [lt] [i [u64 '8']]]
+    ] [s3 if more [item [q pos a wasm n i]] [digest [q pos a wasm n]]]]
+    [item [[q ptr] [pos u64] [a ptr] [wasm ptr] [n u64] [i u64]] [
+      [s4 [[value u64]] [call get_word] [a i]]
+      [s5 [[after u64]] [call bw_append] [q pos value]]
+      [s6 [[j u64]] [add] [i [u64 '1']]]
+    ] [s7 go [next [q after a wasm n j]]]]
+    [digest [[q ptr] [pos u64] [a ptr] [wasm ptr] [n u64]] [
+      [s8 [[scratch ptr]] [call slot] [a [u64 '1500000']]]
+      [s9 [[x u64]] [call bw_append] [q pos n]]
+      [s10 [[y u64]] [call rec_text] [q x [u128 '34']]]
+      [s11 [[dst ptr]] [call byte_ptr] [q y]]
+      [s12 [[s u8] [size u64]] [call sha256_hex] [wasm n scratch [u64 '136'] dst [u64 '64']]]
+      [s13 [[valid bool]] [eq] [s [u8 '0']]]
+      [s14 [[z u64]] [add] [y size]]
+      [s15 [[after u64]] [call rec_text] [q z [u128 '11298']]]
+      [s16 [[end u64]] [select] [valid after [u64 '4194305']]]
+    ] [s17 ret [end]]]
+  ]]
+  [fn bw_assets [ptr ptr ptr u64 ptr ptr] [bool u64 u64] bw_assets_contract [
+    [entry [[p ptr] [a ptr] [wasm ptr] [n u64] [page ptr] [q ptr]] [
+      [s0 [[html u64]] [call bw_page] [page [u64 '0']]]
+      [s1 [[start u64]] [call bw_adapter_head] [q [u64 '0']]]
+      [s2 [[prefix u64]] [call bw_config] [q start a wasm n]]
+      [s3 [[nodes u64]] [call bw_mount] [q prefix p a]]
+      [s4 [[routes u64]] [call bw_listeners] [q nodes a]]
+      [s5 [[ports u64]] [call bw_ports] [q routes a]]
+      [s6 [[end u64]] [call bw_adapter_body] [q ports]]
+      [s7 [[fits bool]] [le] [end [u64 '4194304']]]
+    ] [s8 ret [fits html end]]]
+  ]]
+])

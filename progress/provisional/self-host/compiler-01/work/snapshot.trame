@@ -8,6 +8,7 @@
   [import module_path procedure module_path_contract]
   [import pin_part procedure pin_part_contract]
   [import build_input procedure build_input_contract]
+  [import web_identity procedure web_identity_contract]
   [import input_profile procedure input_profile_contract]
   [import text_match procedure text_match_contract]
   [import path_copy procedure path_copy_contract]
@@ -202,7 +203,13 @@
     ] [defer ret [[bool +]]]]
     [known [[src ptr] [sizes ptr] [ctl ptr] [p ptr] [n u64] [parts u64] [target u64]] [
       [s6 [[win bool]] [eq] [target [u64 '0']]]
-    ] [s7 if win [windows [src sizes ctl p n parts]] [other [target parts]]]]
+    ] [s7 if win [windows [src sizes ctl p n parts]] [target [p n target parts]]]]
+    [target [[p ptr] [n u64] [id u64] [parts u64]] [
+      [check_web [[web bool]] [eq] [id [u64 '12']]]
+    ] [type_web if web [browser [p n parts]] [other [id parts]]]]
+    [browser [[p ptr] [n u64] [parts u64]] [
+      [match_web [[exact bool]] [call web_identity] [p n parts]]
+    ] [bound_web ret [exact]]]
     [other [[target u64] [parts u64]] [
       [dev [[device bool]] [eq] [target [u64 '10']]]
       [surf [[surface bool]] [eq] [target [u64 '11']]]

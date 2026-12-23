@@ -1,0 +1,59 @@
+!s1 (name Clicks entry start decls [
+  [static state u8 '30']
+  [fn redraw [ptr] [u16 u32] redraw_contract [
+    [entry [[out ptr]] [
+      [s0 [] [store u8] [out [u8 '1']]]
+    ] [s1 ret [[u16 '0'] [u32 '1']]]]
+  ]]
+  [fn start [ptr u32 ptr u32] [u16 u32] start_contract [
+    [entry [[src ptr] [n u32] [out ptr] [capacity u32]] [
+      [s0 [[status u16] [used u32]] [call redraw] [out]]
+    ] [s1 ret [status used]]]
+  ]]
+  [fn toggle [ptr u32 ptr u32] [u16 u32] toggle_contract [
+    [entry [[src ptr] [n u32] [out ptr] [capacity u32]] [
+      [s0 [[at ptr]] [global state] []]
+      [s1 [[v u8]] [load u8] [at]]
+      [s2 [[next u8]] [xor] [v [u8 '1']]]
+      [s3 [] [store u8] [at next]]
+      [s4 [[status u16] [used u32]] [call redraw] [out]]
+    ] [s5 ret [status used]]]
+  ]]
+  [fn display [ptr u32 ptr u32] [u16 u32] display_contract [
+    [entry [[src ptr] [n u32] [out ptr] [capacity u32]] [
+      [s0 [[at ptr]] [global state] []]
+      [s1 [[v u8]] [load u8] [at]]
+      [s2 [] [store u32] [out [u32 '1']]]
+      [s3 [[p ptr]] [off] [out [i128 '4']]]
+      [s4 [] [store u32] [p [u32 '5']]]
+      [s5 [[q ptr]] [off] [out [i128 '8']]]
+      [s6 [] [store u32] [q [u32 '1']]]
+      [s7 [[r ptr]] [off] [out [i128 '12']]]
+      [s8 [] [store u8] [r v]]
+    ] [s9 ret [[u16 '0'] [u32 '13']]]]
+  ]]
+  [fn echo [ptr u32 ptr u32] [u16 u32] echo_contract [
+    [entry [[src ptr] [n u32] [out ptr] [capacity u32]] [
+      [s0 [[ok bool]] [le] [n capacity]]
+    ] [s1 if ok [copy [src out n [u32 '0']]] [refuse []]]]
+    [copy [[src ptr] [out ptr] [n u32] [i u32]] [
+      [s2 [[more bool]] [lt] [i n]]
+    ] [s3 if more [byte [src out n i]] [end [n]]]]
+    [byte [[src ptr] [out ptr] [n u32] [i u32]] [
+      [s4 [[d i128]] [cast i128] [i]]
+      [s5 [[p ptr]] [off] [src d]]
+      [s6 [[q ptr]] [off] [out d]]
+      [s7 [[v u8]] [load u8] [p]]
+      [s8 [] [store u8] [q v]]
+      [s9 [[j u32]] [add] [i [u32 '1']]]
+    ] [s10 go [copy [src out n j]]]]
+    [end [[n u32]] [
+    ] [s11 ret [[u16 '0'] n]]]
+    [refuse [] [
+    ] [s12 ret [[u16 '1'] [u32 '0']]]]
+  ]]
+  [fn release [ptr u32 ptr u32] [u16 u32] release_contract [
+    [entry [[src ptr] [n u32] [out ptr] [capacity u32]] [
+    ] [s0 ret [[u16 '0'] [u32 '0']]]]
+  ]]
+])

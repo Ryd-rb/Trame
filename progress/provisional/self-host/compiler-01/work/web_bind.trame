@@ -1,0 +1,295 @@
+!s1 (name BrowserBinding entry wm_bind decls [
+  [import ap_between procedure ap_between_contract]
+  [import us_tuple procedure us_tuple_contract]
+  [import get_word procedure get_word_contract]
+  [import span_equal procedure span_equal_contract]
+  [import set_word procedure set_word_contract]
+  [import us_width procedure us_width_contract]
+  [import bw_fn procedure bw_fn_contract]
+  [import front_site procedure front_site_contract]
+  [import us_row procedure us_row_contract]
+  [import us_gdecl procedure us_gdecl_contract]
+  [import front_decl procedure front_decl_contract]
+  [import store_entry procedure store_entry_contract]
+  [fn wm_type [u64] [bool] wm_type_contract [
+    [entry [[type u64]] [
+      [s0 [[u8 bool]] [eq] [type [u64 '1']]]
+      [s1 [[u16 bool]] [eq] [type [u64 '3']]]
+      [s2 [[u32 bool]] [eq] [type [u64 '5']]]
+      [s3 [[position bool]] [eq] [type [u64 '7']]]
+      [s4 [[other bool]] [call ap_between] [type [u64 '10'] [u64 '12']]]
+      [s5 [[a bool]] [or] [u8 u16]]
+      [s6 [[b bool]] [or] [u32 position]]
+      [s7 [[c bool]] [or] [a b]]
+      [s8 [[ok bool]] [or] [c other]]
+    ] [s9 ret [ok]]]
+  ]]
+  [fn wm_tuple [ptr u64] [bool u64] wm_tuple_contract [
+    [entry [[h ptr] [tuple u64]] [
+      [s0 [[p ptr]] [call us_tuple] [h tuple]]
+      [s1 [[n u64]] [call get_word] [p [u64 '0']]]
+      [s2 [[room bool]] [le] [n [u64 '256']]]
+    ] [s3 if room [next [p n [u64 '1']]] [fail []]]]
+    [next [[p ptr] [n u64] [i u64]] [
+      [s4 [[more bool]] [le] [i n]]
+    ] [s5 if more [item [p n i]] [done [n]]]]
+    [item [[p ptr] [n u64] [i u64]] [
+      [s6 [[t u64]] [call get_word] [p i]]
+      [s7 [[ok bool]] [call wm_type] [t]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+    ] [s9 if ok [next [p n j]] [fail []]]]
+    [done [[n u64]] [
+    ] [s10 ret [[bool +] n]]]
+    [fail [] [
+    ] [s11 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn wm_signature [ptr u64 u64] [bool] wm_signature_contract [
+    [entry [[h ptr] [inputs u64] [results u64]] [
+      [s0 [[x ptr]] [call us_tuple] [h inputs]]
+      [s1 [[y ptr]] [call us_tuple] [h results]]
+      [s2 [[n u64]] [call get_word] [x [u64 '0']]]
+      [s3 [[m u64]] [call get_word] [y [u64 '0']]]
+      [s4 [[a bool]] [eq] [n [u64 '4']]]
+      [s5 [[b bool]] [eq] [m [u64 '2']]]
+      [s6 [[shape bool]] [and] [a b]]
+    ] [s7 if shape [check [x y]] [fail []]]]
+    [check [[x ptr] [y ptr]] [
+      [s8 [[v0 u64]] [call get_word] [x [u64 '1']]]
+      [s9 [[b0 bool]] [eq] [v0 [u64 '12']]]
+      [s10 [[v1 u64]] [call get_word] [x [u64 '2']]]
+      [s11 [[b1 bool]] [eq] [v1 [u64 '5']]]
+      [s12 [[ok1 bool]] [and] [b1 b0]]
+      [s13 [[v2 u64]] [call get_word] [x [u64 '3']]]
+      [s14 [[b2 bool]] [eq] [v2 [u64 '12']]]
+      [s15 [[ok2 bool]] [and] [b2 ok1]]
+      [s16 [[v3 u64]] [call get_word] [x [u64 '4']]]
+      [s17 [[b3 bool]] [eq] [v3 [u64 '5']]]
+      [s18 [[ok3 bool]] [and] [b3 ok2]]
+      [s19 [[v4 u64]] [call get_word] [y [u64 '1']]]
+      [s20 [[b4 bool]] [eq] [v4 [u64 '3']]]
+      [s21 [[ok4 bool]] [and] [b4 ok3]]
+      [s22 [[v5 u64]] [call get_word] [y [u64 '2']]]
+      [s23 [[b5 bool]] [eq] [v5 [u64 '5']]]
+      [s24 [[ok5 bool]] [and] [b5 ok4]]
+    ] [s25 ret [ok5]]]
+    [fail [] [
+    ] [s26 ret [[bool -]]]]
+  ]]
+  [fn wm_hooks [ptr ptr ptr ptr u64 u64 u64 u64] [bool] wm_hooks_contract [
+    [entry [[p ptr] [joined ptr] [a ptr] [h ptr] [name u64] [inputs u64] [results u64] [f u64]] [
+    ] [s0 go [next [p joined a h name inputs results f [u64 '0']]]]]
+    [next [[p ptr] [joined ptr] [a ptr] [h ptr] [name u64] [inputs u64] [results u64] [f u64] [i u64]] [
+      [s1 [[more bool]] [lt] [i [u64 '5']]]
+    ] [s2 if more [item [p joined a h name inputs results f i]] [done []]]]
+    [item [[p ptr] [joined ptr] [a ptr] [h ptr] [name u64] [inputs u64] [results u64] [f u64] [i u64]] [
+      [s3 [[key u64]] [add] [i [u64 '45']]]
+      [s4 [[target u64]] [call get_word] [a key]]
+      [s5 [[same bool]] [call span_equal] [p target joined name]]
+      [s6 [[j u64]] [add] [i [u64 '1']]]
+    ] [s7 if same [hook [p joined a h name inputs results f i j]] [next [p joined a h name inputs results f j]]]]
+    [hook [[p ptr] [joined ptr] [a ptr] [h ptr] [name u64] [inputs u64] [results u64] [f u64] [i u64] [j u64]] [
+      [s8 [[valid bool]] [call wm_signature] [h inputs results]]
+      [s9 [[pos u64]] [add] [i [u64 '40']]]
+      [s10 [] [call set_word] [a pos f]]
+    ] [s11 if valid [next [p joined a h name inputs results f j]] [fail []]]]
+    [done [] [
+    ] [s12 ret [[bool +]]]]
+    [fail [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn wm_index [ptr u64] [u64] wm_index_contract [
+    [entry [[a ptr] [decl u64]] [
+      [s0 [[key u64]] [add] [decl [u64 '1310720']]]
+      [s1 [[id u64]] [call get_word] [a key]]
+    ] [s2 ret [id]]]
+  ]]
+  [fn wm_width [u64] [u64 u64] wm_width_contract [
+    [entry [[tag u64]] [
+      [s0 [[flag bool]] [eq] [tag [u64 '11']]]
+      [s1 [[wide bool]] [eq] [tag [u64 '10']]]
+      [s2 [[pos bool]] [eq] [tag [u64 '7']]]
+      [s3 [[big bool]] [or] [wide pos]]
+      [s4 [[w u64]] [call us_width] [tag]]
+      [s5 [[bits u64]] [select] [flag [u64 '1'] w]]
+      [s6 [[start u64]] [subw] [[u64 '64'] bits]]
+      [s7 [[low u64]] [and] [start [u64 '63']]]
+      [s8 [[shift u64]] [cast u8] [low]]
+      [s9 [[max u64]] [lsr] [[u64 '18446744073709551615'] shift]]
+      [s10 [[cap u64]] [select] [big [u64 '16777216'] max]]
+    ] [s11 ret [bits cap]]]
+  ]]
+  [fn wm_call_depth [ptr ptr u64 u64] [u64] wm_call_depth_contract [
+    [entry [[a ptr] [row ptr] [decl u64] [depth u64]] [
+      [s0 [[addr u64]] [call get_word] [row [u64 '14']]]
+      [s1 [[id u64]] [lsr] [addr [u8 '3']]]
+      [s2 [[target u64]] [subw] [id [u64 '1']]]
+      [s3 [[ok bool]] [lt] [target decl]]
+    ] [s4 if ok [check [a target depth]] [bad []]]]
+    [check [[a ptr] [target u64] [depth u64]] [
+      [s5 [[f u64]] [call wm_index] [a target]]
+      [s6 [[ref ptr]] [call bw_fn] [a f]]
+      [s7 [[prev u64]] [call get_word] [ref [u64 '5']]]
+      [s8 [[now u64]] [add] [prev [u64 '1']]]
+      [s9 [[larger bool]] [lt] [depth now]]
+      [s10 [[max u64]] [select] [larger now depth]]
+    ] [s11 ret [max]]]
+    [bad [] [
+    ] [s12 ret [[u64 '65']]]]
+  ]]
+  [fn wm_admit_op [ptr u64] [bool] wm_admit_op_contract [
+    [entry [[row ptr] [op u64]] [
+      [s0 [[normal bool]] [le] [op [u64 '25']]]
+      [s1 [[global bool]] [eq] [op [u64 '27']]]
+      [s2 [[call bool]] [eq] [op [u64 '28']]]
+      [s3 [[asr bool]] [eq] [op [u64 '15']]]
+      [s4 [[supported bool]] [inv] [asr]]
+      [s5 [[extra bool]] [or] [global call]]
+      [s6 [[known bool]] [or] [normal extra]]
+      [s7 [[ok bool]] [and] [supported known]]
+    ] [s8 if ok [check [row op]] [fail []]]]
+    [check [[row ptr] [op u64]] [
+      [s9 [[term bool]] [eq] [op [u64 '0']]]
+      [s10 [[eq bool]] [eq] [op [u64 '16']]]
+      [s11 [[cast bool]] [eq] [op [u64 '19']]]
+      [s12 [[select bool]] [eq] [op [u64 '21']]]
+      [s13 [[position bool]] [call ap_between] [op [u64 '22'] [u64 '23']]]
+      [s14 [[named bool]] [le] [[u64 '27'] op]]
+      [s15 [[x bool]] [or] [term eq]]
+      [s16 [[y bool]] [or] [cast select]]
+      [s17 [[z bool]] [or] [position named]]
+      [s18 [[a bool]] [or] [x y]]
+      [s19 [[all bool]] [or] [a z]]
+    ] [s20 if all [done []] [small [row]]]]
+    [small [[row ptr]] [
+      [s21 [[lhs u64]] [call get_word] [row [u64 '5']]]
+      [s22 [[rhs u64]] [call get_word] [row [u64 '6']]]
+      [s23 [[out u64]] [call get_word] [row [u64 '8']]]
+      [s24 [[a bool]] [call ap_between] [lhs [u64 '7'] [u64 '10']]]
+      [s25 [[b bool]] [call ap_between] [rhs [u64 '7'] [u64 '10']]]
+      [s26 [[c bool]] [call ap_between] [out [u64 '7'] [u64 '10']]]
+      [s27 [[in bool]] [or] [a b]]
+      [s28 [[wide bool]] [or] [in c]]
+      [s29 [[ok bool]] [inv] [wide]]
+    ] [s30 ret [ok]]]
+    [done [] [
+    ] [s31 ret [[bool +]]]]
+    [fail [] [
+    ] [s32 ret [[bool -]]]]
+  ]]
+  [fn wm_locals [ptr ptr ptr u64 u64 u64] [bool u64 u64] wm_locals_contract [
+    [entry [[a ptr] [h ptr] [g ptr] [decl u64] [first u64] [n u64]] [
+      [s0 [[end u64]] [add] [first n]]
+    ] [s1 go [next [a h g decl end first [u64 '0'] [u64 '0'] [u64 '1']]]]]
+    [next [[a ptr] [h ptr] [g ptr] [decl u64] [end u64] [i u64] [used u64] [max u64] [depth u64]] [
+      [s2 [[more bool]] [lt] [i end]]
+    ] [s3 if more [item [a h g decl end i used max depth]] [done [max depth]]]]
+    [item [[a ptr] [h ptr] [g ptr] [decl u64] [end u64] [i u64] [used u64] [max u64] [depth u64]] [
+      [s4 [[meta ptr]] [call front_site] [h i]]
+      [s5 [[step u64]] [call get_word] [meta [u64 '1']]]
+      [s6 [[first bool]] [eq] [step [u64 '0']]]
+    ] [s7 if first [block [a h g decl end i max depth]] [row [a h g decl end i used max depth]]]]
+    [block [[a ptr] [h ptr] [g ptr] [decl u64] [end u64] [i u64] [max u64] [depth u64]] [
+      [s8 [[key u64]] [add] [i [u64 '5000000']]]
+      [s9 [[tuple u64]] [call get_word] [h key]]
+      [s10 [[ok bool] [count u64]] [call wm_tuple] [h tuple]]
+    ] [s11 if ok [row [a h g decl end i count max depth]] [fail []]]]
+    [row [[a ptr] [h ptr] [g ptr] [decl u64] [end u64] [i u64] [used u64] [max u64] [depth u64]] [
+      [s12 [[row ptr]] [call us_row] [g i]]
+      [s13 [[op u64]] [call get_word] [row [u64 '1']]]
+      [s14 [[yes bool]] [call wm_admit_op] [row op]]
+      [s15 [[tuple u64]] [call get_word] [row [u64 '11']]]
+      [s16 [[ok bool] [size u64]] [call wm_tuple] [h tuple]]
+      [s17 [[n u64]] [add] [used size]]
+      [s18 [[greater bool]] [lt] [max n]]
+      [s19 [[peak u64]] [select] [greater n max]]
+      [s20 [[room bool]] [le] [n [u64 '4096']]]
+      [s21 [[x bool]] [and] [yes ok]]
+      [s22 [[valid bool]] [and] [x room]]
+    ] [s23 if valid [advance [a h g decl end i n peak depth row op]] [fail []]]]
+    [advance [[a ptr] [h ptr] [g ptr] [decl u64] [end u64] [i u64] [used u64] [max u64] [depth u64] [row ptr] [op u64]] [
+      [s24 [[call bool]] [eq] [op [u64 '28']]]
+      [s25 [[j u64]] [add] [i [u64 '1']]]
+    ] [s26 if call [call [a h g decl end j used max depth row]] [next [a h g decl end j used max depth]]]]
+    [call [[a ptr] [h ptr] [g ptr] [decl u64] [end u64] [j u64] [used u64] [max u64] [depth u64] [row ptr]] [
+      [s27 [[next u64]] [call wm_call_depth] [a row decl depth]]
+      [s28 [[room bool]] [le] [next [u64 '64']]]
+    ] [s29 if room [next [a h g decl end j used max next]] [fail []]]]
+    [done [[max u64] [depth u64]] [
+    ] [s30 ret [[bool +] max depth]]]
+    [fail [] [
+    ] [s31 ret [[bool -] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn wm_function [ptr ptr ptr ptr ptr u64 u64] [bool] wm_function_contract [
+    [entry [[p ptr] [joined ptr] [a ptr] [h ptr] [g ptr] [decl u64] [f u64]] [
+      [s0 [[d ptr]] [call us_gdecl] [g decl]]
+      [s1 [[inputs u64]] [call get_word] [d [u64 '4']]]
+      [s2 [[outputs u64]] [call get_word] [d [u64 '5']]]
+      [s3 [[x bool] [np u64]] [call wm_tuple] [h inputs]]
+      [s4 [[y bool] [nr u64]] [call wm_tuple] [h outputs]]
+      [s5 [[meta ptr]] [call front_decl] [h decl]]
+      [s6 [[name u64]] [call get_word] [meta [u64 '0']]]
+      [s7 [[first u64]] [call get_word] [meta [u64 '6']]]
+      [s8 [[sites u64]] [call get_word] [meta [u64 '7']]]
+      [s9 [[hook bool]] [call wm_hooks] [p joined a h name inputs outputs f]]
+      [s10 [[z bool]] [and] [x y]]
+      [s11 [[valid bool]] [and] [z hook]]
+    ] [s12 if valid [sizes [a h g decl f np nr first sites]] [fail []]]]
+    [sizes [[a ptr] [h ptr] [g ptr] [decl u64] [f u64] [np u64] [nr u64] [first u64] [sites u64]] [
+      [s13 [[ok bool] [peak u64] [depth u64]] [call wm_locals] [a h g decl first sites]]
+      [s14 [[row ptr]] [call bw_fn] [a f]]
+      [s15 [] [call store_entry] [row [u64 '0'] np nr first sites]]
+      [s16 [] [call store_entry] [row [u64 '4'] peak depth decl [u64 '0']]]
+      [s17 [[key u64]] [add] [decl [u64 '1310720']]]
+      [s18 [] [call set_word] [a key f]]
+    ] [s19 ret [ok]]]
+    [fail [] [
+    ] [s20 ret [[bool -]]]]
+  ]]
+  [fn wm_bind [ptr ptr ptr ptr ptr] [bool u64] wm_bind_contract [
+    [entry [[p ptr] [joined ptr] [a ptr] [h ptr] [g ptr]] [
+      [s0 [[pages u64]] [call get_word] [a [u64 '2']]]
+      [s1 [[phase u64]] [call get_word] [a [u64 '24']]]
+      [s2 [[size u64]] [call get_word] [a [u64 '38']]]
+      [s3 [[twice u64]] [mul] [size [u64 '2']]]
+      [s4 [[base u64]] [add] [phase [u64 '32']]]
+      [s5 [[end u64]] [add] [base twice]]
+      [s6 [[space u64]] [mul] [pages [u64 '65536']]]
+      [s7 [[fits bool]] [le] [end space]]
+      [s8 [] [call store_entry] [a [u64 '40'] [u64 '4294967295'] [u64 '4294967295'] [u64 '4294967295'] [u64 '4294967295']]]
+      [s9 [] [call set_word] [a [u64 '44'] [u64 '4294967295']]]
+      [s10 [[count u64]] [call get_word] [h [u64 '0']]]
+    ] [s11 if fits [next [p joined a h g count [u64 '0'] [u64 '0']]] [fail [end]]]]
+    [next [[p ptr] [joined ptr] [a ptr] [h ptr] [g ptr] [n u64] [i u64] [f u64]] [
+      [s12 [[more bool]] [lt] [i n]]
+    ] [s13 if more [item [p joined a h g n i f]] [hooks [a f [u64 '0']]]]]
+    [item [[p ptr] [joined ptr] [a ptr] [h ptr] [g ptr] [n u64] [i u64] [f u64]] [
+      [s14 [[d ptr]] [call us_gdecl] [g i]]
+      [s15 [[kind u64]] [call get_word] [d [u64 '0']]]
+      [s16 [[data bool]] [eq] [kind [u64 '3']]]
+      [s17 [[j u64]] [add] [i [u64 '1']]]
+    ] [s18 if data [next [p joined a h g n j f]] [function [p joined a h g n i f j kind]]]]
+    [function [[p ptr] [joined ptr] [a ptr] [h ptr] [g ptr] [n u64] [i u64] [f u64] [j u64] [kind u64]] [
+      [s19 [[fn bool]] [eq] [kind [u64 '1']]]
+      [s20 [[room bool]] [lt] [f [u64 '16384']]]
+      [s21 [[ok bool]] [and] [fn room]]
+    ] [s22 if ok [bind [p joined a h g n i f j]] [fail [i]]]]
+    [bind [[p ptr] [joined ptr] [a ptr] [h ptr] [g ptr] [n u64] [i u64] [f u64] [j u64]] [
+      [s23 [[ok bool]] [call wm_function] [p joined a h g i f]]
+      [s24 [[k u64]] [add] [f [u64 '1']]]
+    ] [s25 if ok [next [p joined a h g n j k]] [fail [i]]]]
+    [hooks [[a ptr] [f u64] [i u64]] [
+      [s26 [[more bool]] [lt] [i [u64 '5']]]
+    ] [s27 if more [hook [a f i]] [done [a f]]]]
+    [hook [[a ptr] [f u64] [i u64]] [
+      [s28 [[k u64]] [add] [i [u64 '40']]]
+      [s29 [[id u64]] [call get_word] [a k]]
+      [s30 [[known bool]] [lt] [id f]]
+      [s31 [[j u64]] [add] [i [u64 '1']]]
+    ] [s32 if known [hooks [a f j]] [fail [i]]]]
+    [done [[a ptr] [f u64]] [
+      [s33 [] [call set_word] [a [u64 '16'] f]]
+    ] [s34 ret [[bool +] f]]]
+    [fail [[id u64]] [
+    ] [s35 ret [[bool -] id]]]
+  ]]
+])

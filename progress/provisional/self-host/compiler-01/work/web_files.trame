@@ -1,0 +1,43 @@
+!s1 (name BrowserFiles entry web_file decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import path_copy procedure path_copy_contract]
+  [import set_word procedure set_word_contract]
+  [import get_word procedure get_word_contract]
+  [import copy_range procedure copy_range_contract]
+  [import web_descriptor procedure web_descriptor_contract]
+  [import start_pure procedure start_pure_contract]
+  [import report procedure report_contract]
+  [fn web_extra [ptr u64 u64] [u64 u64 u64 u64] web_extra_contract [
+    [entry [[ctl ptr] [n u64] [slot u64]] [
+      [s0 [[p ptr]] [call byte_ptr] [ctl [u64 '4096']]]
+      [s1 [[length u64]] [call path_copy] [ctl p slot [bool -]]]
+      [s2 [] [call set_word] [ctl [u64 '26'] [u64 '0']]]
+      [s3 [] [call set_word] [ctl [u64 '4'] [u64 '40']]]
+      [s4 [[capacity u64]] [sub] [[u64 '4194304'] n]]
+    ] [s5 ret [[u64 '1'] capacity [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn web_file [ptr ptr ptr ptr] [u64 u64 u64 u64] web_file_contract [
+    [entry [[ctl ptr] [src ptr] [sizes ptr] [file ptr]] [
+      [s0 [[n u64]] [call get_word] [ctl [u64 '1']]]
+      [s1 [[start u64]] [call get_word] [ctl [u64 '8']]]
+      [s2 [[left u64]] [sub] [[u64 '4194304'] start]]
+      [s3 [[positive bool]] [lt] [[u64 '0'] n]]
+      [s4 [[fits bool]] [le] [n left]]
+      [s5 [[ready bool]] [and] [positive fits]]
+    ] [s6 if ready [copy [ctl src sizes file start n]] [fail [ctl n]]]]
+    [copy [[ctl ptr] [src ptr] [sizes ptr] [file ptr] [start u64] [n u64]] [
+      [s7 [[s u8] [end u64]] [call copy_range] [file [u64 '0'] n src [u64 '4194304'] start]]
+      [s8 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s9 if ok [save [ctl sizes end n]] [fail [ctl n]]]]
+    [save [[ctl ptr] [sizes ptr] [end u64] [n u64]] [
+      [s10 [] [call set_word] [sizes [u64 '1'] n]]
+      [s11 [] [call set_word] [ctl [u64 '8'] end]]
+      [s12 [] [call set_word] [ctl [u64 '9'] [u64 '2']]]
+      [s13 [] [call web_descriptor] [ctl]]
+      [s14 [[a u64] [b u64] [c u64] [d u64]] [call start_pure] [ctl]]
+    ] [s15 ret [a b c d]]]
+    [fail [[ctl ptr] [n u64]] [
+      [s16 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl [u64 '4'] [u64 '213'] [u64 '1'] n]]
+    ] [s17 ret [a b c d]]]
+  ]]
+])

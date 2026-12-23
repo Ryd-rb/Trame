@@ -13,6 +13,35 @@
   [import target_id procedure target_id_contract]
   [import m2_plan procedure m2_plan_contract]
   [import module_head procedure module_head_contract]
+  [import text_match procedure text_match_contract]
+  [fn web_descriptor [ptr] [] web_descriptor_contract [
+    [entry [[ctl ptr]] [
+      [s0 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s1 [[a u64]] [call text_put] [p [u64 '0'] [u128 '134819964393538376570196318251951075617']]]
+      [s2 [[b u64]] [call text_put] [p a [u128 '652933955646647463141533783783214']]]
+      [s3 [[c u64]] [call text_put] [p b [u128 '65378490279316737533694363367982129524']]]
+      [s4 [[d u64]] [call text_put] [p c [u128 '41']]]
+      [s5 [] [call set_word] [ctl [u64 '10'] d]]
+    ] [s6 ret []]]
+  ]]
+  [fn web_identity [ptr u64 u64] [bool] web_identity_contract [
+    [entry [[p ptr] [n u64] [parts u64]] [
+      [s0 [[a bool] [i u64]] [call text_match] [p n [u64 '0'] [u128 '134819964393538376570196318251951075617']]]
+      [s1 [[one bool]] [eq] [parts [u64 '1']]]
+      [s2 [[pair bool]] [eq] [parts [u64 '2']]]
+      [s3 [[known bool]] [or] [one pair]]
+      [s4 [[key u128]] [select] [one [u128 '152023033166524335092526'] [u128 '652933955646647463141533783783214']]]
+      [s5 [[b bool] [j u64]] [call text_match] [p n i key]]
+      [s6 [[c bool] [k u64]] [call text_match] [p n j [u128 '65378490279316737533694363367982129524']]]
+      [s7 [[d bool] [l u64]] [call text_match] [p n k [u128 '41']]]
+      [s8 [[end bool]] [eq] [n l]]
+      [s9 [[x bool]] [and] [a b]]
+      [s10 [[y bool]] [and] [c d]]
+      [s11 [[z bool]] [and] [known end]]
+      [s12 [[all bool]] [and] [x y]]
+      [s13 [[ok bool]] [and] [all z]]
+    ] [s14 ret [ok]]]
+  ]]
   [fn build_input [ptr] [] build_input_contract [
     [entry [[ctl ptr]] [
       [s0 [[id u64]] [call get_word] [ctl [u64 '7']]]
@@ -56,7 +85,10 @@
     [plan [[ctl ptr] [p ptr] [n u64]] [
       [s4 [[profile u64] [base u64] [pins u64] [last u64]] [call m2_plan] [p n]]
       [s5 [[valid bool]] [lt] [[u64 '0'] profile]]
-    ] [s6 if valid [save [ctl profile]] [plain [ctl p n]]]]
+    ] [s6 if valid [save [ctl profile]] [web [ctl p n]]]]
+    [web [[ctl ptr] [p ptr] [n u64]] [
+      [wb0 [[pair bool]] [call web_identity] [p n [u64 '2']]]
+    ] [wb1 if pair [save [ctl [u64 '12']]] [plain [ctl p n]]]]
     [plain [[ctl ptr] [p ptr] [n u64]] [
       [s7 [[a bool] [i u64]] [call wire_header] [p n]]
       [s8 [[b bool] [j u64]] [call wire_word] [p n i [u128 '127961796865894']]]

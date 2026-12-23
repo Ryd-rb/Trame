@@ -1,0 +1,44 @@
+!s1 (name BrowserPackage entry wm_wasm decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import wasm_leb_cap procedure wasm_leb_cap_contract]
+  [import wm_body procedure wm_body_contract]
+  [import bw_blob procedure bw_blob_contract]
+  [import wm_support procedure wm_support_contract]
+  [import wm_dispatch procedure wm_dispatch_contract]
+  [import get_word procedure get_word_contract]
+  [import bw_preamble procedure bw_preamble_contract]
+  [import bw_section procedure bw_section_contract]
+  [fn wm_code [ptr ptr ptr ptr ptr u64] [u64] wm_code_contract [
+    [entry [[q ptr] [a ptr] [g ptr] [h ptr] [map ptr] [n u64]] [
+      [s0 [[count u64]] [add] [n [u64 '4']]]
+      [s1 [[body ptr]] [call byte_ptr] [a [u64 '37000000']]]
+      [s2 [[pos u64]] [call wasm_leb_cap] [q [u64 '4194304'] [u64 '0'] count [bool -]]]
+    ] [s3 go [next [q pos a g h map body n [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [a ptr] [g ptr] [h ptr] [map ptr] [body ptr] [n u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i n]]
+    ] [s5 if more [user [q pos a g h map body n i]] [service [q pos a body]]]]
+    [user [[q ptr] [pos u64] [a ptr] [g ptr] [h ptr] [map ptr] [body ptr] [n u64] [i u64]] [
+      [s6 [[size u64]] [call wm_body] [body a g h map i]]
+      [s7 [[after u64]] [call bw_blob] [q pos body size]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+      [s9 [[room bool]] [le] [after [u64 '4194304']]]
+    ] [s10 if room [next [q after a g h map body n j]] [fail [after]]]]
+    [service [[q ptr] [pos u64] [a ptr] [body ptr]] [
+      [s11 [[support u64]] [call wm_support] [q pos body a]]
+      [s12 [[dispatch u64]] [call wm_dispatch] [body a]]
+      [s13 [[end u64]] [call bw_blob] [q support body dispatch]]
+    ] [s14 ret [end]]]
+    [fail [[n u64]] [
+    ] [s15 ret [n]]]
+  ]]
+  [fn wm_wasm [ptr ptr ptr ptr ptr] [bool u64] wm_wasm_contract [
+    [entry [[q ptr] [a ptr] [g ptr] [h ptr] [map ptr]] [
+      [s0 [[n u64]] [call get_word] [a [u64 '16']]]
+      [s1 [[section ptr]] [call byte_ptr] [a [u64 '32000000']]]
+      [s2 [[start u64]] [call bw_preamble] [q section a n]]
+      [s3 [[size u64]] [call wm_code] [section a g h map n]]
+      [s4 [[end u64]] [call bw_section] [q start [u64 '10'] section size]]
+      [s5 [[ok bool]] [le] [end [u64 '4194304']]]
+    ] [s6 ret [ok end]]]
+  ]]
+])

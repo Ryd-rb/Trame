@@ -1732,3 +1732,530 @@ C(10^j-1) G(9) lt if C(j+1) S(10) end. Content is as follows.
   rule plus its redraw, and separately for the initial view. A decimal
   contributes up to five bytes. Check ticket capacity before committing
   any external command batch. On status 2 contain failure and dispose.
+
+### Browser adapter binding
+
+The local web environment serves exactly the checked package from a
+dedicated secure origin with no transformations, service worker, other
+scripts, extension privileges or fallback paths. Use text/html for
+index.html, a JavaScript media type for adapter.js, and exactly
+application/wasm for program.wasm. Make the static files immutable
+and use the named UTF-8 bytes. Expose no granted external capability.
+Only the explicit same-origin program load is required. Instantiation
+comes after an exact byte-length and SHA-256 comparison. A new closure
+binds each instance. Every new request has a distinct object, which
+must still be the current slot owner at callback entry. Reservation
+persists until delivery or cleanup. Denial uses a microtask. No host
+request bytes leave the closure.
+
+Both page and adapter use LF, including a final LF. Use this exact
+page. It leaves the application root empty on loading failures.
+
+```html
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self' 'wasm-unsafe-eval'; connect-src 'self'; style-src 'unsafe-inline'; base-uri 'none'; form-action 'none'">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Trame</title>
+<style>
+:root{color-scheme:light dark;font:112.5%/1.5 system-ui,sans-serif}
+body{margin:0 auto;padding:clamp(1rem,5vw,4rem);max-width:48rem}
+main,section,li{display:grid;gap:1rem}
+input,button{box-sizing:border-box;font:inherit;max-width:100%;padding:.55rem .85rem}
+button{cursor:pointer}canvas{max-width:100%;height:auto}
+[aria-invalid=true]{outline:3px solid #de5700}
+:focus-visible{outline:3px solid #579fea;outline-offset:3px}
+output,div{overflow-wrap:anywhere;white-space:pre-wrap}
+</style>
+<script defer src="adapter.js"></script></head>
+<body><p id="notice" role="status">Loading Trame application...</p><main id="root"></main></body></html>
+```
+
+The following adapter has one substitution. Replace @DATA@ with
+
+```text
+[pages,queue,input,output,commands,tickets,wasmLength,"wasmSha256",[[kind,parent,width,height,[scalar,...]],...],[[source,trigger,bad],...],[port,...]]
+```
+
+Use no whitespace, lower-case hex digest and canonical unsigned decimal.
+In order from 1, node kinds are input, button, output, status, canvas,
+group, list, item and check. Parent is zero for root or one plus the
+earlier node index. Scalars are Unicode code points of the exact label,
+in order. Source is a zero-based node index. Trigger numbers from 1
+are commitHex4, inputU16, activate, toggle, text, resize, focus, submit,
+key, pointer, composition. Bad is 1 for a fallible route, 0 otherwise.
+Port kinds from 1 are copy, download, fetch and store. This closed
+binding gives source text no script or markup interpretation.
+
+```js
+"use strict";
+(()=>{
+const [pages,limit,input,output,maximum,slots,length,hash,nodes,routes,ports]=@DATA@;
+const root=document.getElementById("root"),notice=document.getElementById("notice");
+const controls=[],fifo=[],pending=new Map(),instance={},decoder=new TextDecoder("utf-8",{fatal:true,ignoreBOM:true});
+const encoder=new TextEncoder(),listeners=new AbortController(),observers=[];
+let wasm,sequence=1,live=true,running=false,ready=false,paused=false,users=0,closing=false;
+let background=false,wantPause=document.hidden;
+function need(ok){if(!ok)throw Error("Contract");}
+function stop(message){
+ if(!live)return;
+ live=false;ready=false;listeners.abort();
+ for(const observer of observers)observer.disconnect();
+ observers.length=0;pending.clear();fifo.length=0;controls.length=0;
+ root.replaceChildren();notice.textContent=message;
+}
+function fail(){stop("The application stopped safely. Reload to restart.");}
+function listen(target,event,action){
+ target.addEventListener(event,e=>{if(live)try{action(e);}catch{fail();}},{signal:listeners.signal});
+}
+function data(bytes){return new DataView(bytes.buffer,bytes.byteOffset,bytes.byteLength);}
+function pair(x,y){
+ for(const n of [x,y])need(Number.isInteger(n)&&n>=0&&n<=4294967295);
+ const b=new Uint8Array(8),v=data(b);
+ v.setUint32(0,x,true);v.setUint32(4,y,true);return b;
+}
+function word(n){
+ need(Number.isInteger(n)&&n>=0&&n<=65535);
+ return Uint8Array.of(n&255,n>>>8);
+}
+function denied(request){
+ if(!live||request.instance!==instance||pending.get(request.ticket)!==request||request.queued)return;
+ request.queued=true;
+ const b=new Uint8Array(6),v=data(b);
+ v.setUint32(0,request.ticket,true);v.setUint16(4,1,true);
+ fifo.push([65536+request.port,b,request]);drain();
+}
+function decode(b,disposing){
+ const v=data(b),items=[],fresh=new Set();
+ for(let i=0;i<b.length;){
+  need(items.length<maximum&&i+12<=b.length);
+  const t=v.getUint32(i,true),n=v.getUint32(i+4,true),id=v.getUint32(i+8,true);
+  need(n>=4&&n<=b.length-i-8&&t>=1&&t<=11&&(!disposing||t===11));
+  const value=b.slice(i+12,i+8+n);
+  if(t<=6){
+   need(id<nodes.length);
+   const k=nodes[id][0];
+   need([[],[3,4],[1],[1],[5],[1,2,9],[9]][t].includes(k));
+   if(t<=2)items.push([t,id,decoder.decode(value)]);
+   else if(t===4){need(value.length===3);items.push([t,id,value]);}
+   else{need(value.length===1&&value[0]<=1);items.push([t,id,value[0]]);}
+  }else if(t===11){
+   need(id<ports.length&&value.length===0);items.push([t,id]);
+  }else{
+   need(ports[id]===t-6&&value.length>=4&&pending.size+fresh.size<slots);
+   const ticket=data(value).getUint32(0,true);
+   need(ticket!==0&&!fresh.has(ticket)&&!pending.has(ticket));fresh.add(ticket);
+   const bytes=value.slice(4);
+   if(t===7)decoder.decode(bytes);
+   if(t===9)need(bytes.length===0);
+   items.push([t,id,{instance,port:id,ticket,bytes,queued:false}]);
+  }
+  i+=8+n;
+ }
+ return items;
+}
+function apply([t,id,v]){
+ if(t===11)return;
+ if(t>=7){
+  pending.set(v.ticket,v);
+  queueMicrotask(()=>{try{denied(v);}catch{fail();}});return;
+ }
+ const e=controls[id];
+ if(t===1)e.textContent=v;
+ if(t===2)e.value=v;
+ if(t===3)e.setAttribute("aria-invalid",String(!!v));
+ if(t===4){
+  const c=e.getContext("2d");need(c&&!c.isContextLost?.());
+  c.fillStyle="rgb("+v.join(",")+")";c.fillRect(0,0,e.width,e.height);
+ }
+ if(t===5&&v)e.focus();
+ if(t===6)e.checked=!!v;
+}
+function send(tag,payload=new Uint8Array()){
+ const memory=wasm.memory.buffer,n=payload.length+8;
+ const view=new Uint8Array(memory,0,n);
+ need(memory.byteLength===pages*65536&&n<=input);
+ view.set(pair(tag,payload.length));view.set(payload,8);
+ const r=wasm.dispatch(tag,0,n,sequence);
+ need(Array.isArray(r)&&r.length===4&&r.every(Number.isInteger));
+ const [status,offset,size,reply]=r.map(x=>x>>>0);
+ need(wasm.memory.buffer===memory&&reply===sequence&&offset===input&&size<=output&&(!status||!size));
+ const copied=new Uint8Array(memory,input,size).slice();sequence=(sequence+1)>>>0;
+ if(status===1&&tag>=256&&tag<65536){notice.textContent="Input rejected.";return;}
+ need(status===0);
+ const commands=decode(copied,tag===4);
+ for(const command of commands){if(!live)return;apply(command);}
+}
+function drain(){
+ if(!ready||running||!live)return;
+ running=true;
+ try{
+  while(live){
+   if(closing){send(4);stop("");break;}
+   if(paused!==wantPause){send(wantPause?2:3);paused=!paused;continue;}
+   if(paused||!fifo.length)break;
+   const [tag,b,request]=fifo.shift();
+   if(request){
+    need(pending.get(request.ticket)===request&&request.queued);pending.delete(request.ticket);
+   }else users--;
+   send(tag,b);
+  }
+ }catch{fail();}finally{running=false;}
+}
+function route(i,b){
+ if(!live||closing)return;
+ if(users>=limit){notice.textContent="Queue full. Try again.";return;}
+ const bad=b===null||b.length+8>input;
+ need(!bad||routes[i][2]===1);
+ fifo.push([256+i*2+Number(bad),bad?new Uint8Array():b,null]);users++;drain();
+}
+function scalar(s){
+ if(typeof s!=="string"||s.length+8>input)return null;
+ for(const c of s){const v=c.codePointAt(0);if(v>=55296&&v<=57343)return null;}
+ return encoder.encode(s);
+}
+function bind([id,kind],i){
+ const e=controls[id],push=b=>route(i,b);
+ if(kind===1)listen(e,"change",()=>push(/^[0-9a-fA-F]{4}$/.test(e.value)?word(parseInt(e.value,16)):null));
+ if(kind===2)listen(e,"input",()=>push(/^(0|[1-9][0-9]{0,4})$/.test(e.value)&&Number(e.value)<=65535?word(Number(e.value)):null));
+ if(kind===3)listen(e,"click",()=>push(new Uint8Array()));
+ if(kind===4)listen(e,"change",()=>push(Uint8Array.of(+e.checked)));
+ if(kind===5)listen(e,"input",x=>{if(!x.isComposing)push(scalar(e.value));});
+ if(kind===6){
+  const observer=new ResizeObserver(()=>{if(live)try{push(pair(e.clientWidth,e.clientHeight));}catch{fail();}});
+  observers.push(observer);observer.observe(e);
+ }
+ if(kind===7){listen(e,"focus",()=>push(Uint8Array.of(1)));listen(e,"blur",()=>push(Uint8Array.of(0)));}
+ if(kind===8)listen(e,"keydown",x=>{if(x.key==="Enter"&&!x.isComposing)push(scalar(e.value));});
+ if(kind===9)listen(e,"keydown",x=>push(scalar(x.key)));
+ if(kind===10)listen(e,"pointerdown",x=>{
+  const r=e.getBoundingClientRect();
+  const a=Math.floor((x.clientX-r.left)*e.width/r.width),b=Math.floor((x.clientY-r.top)*e.height/r.height);
+  push(a>=0&&a<e.width&&b>=0&&b<e.height?pair(a,b):null);
+ });
+ if(kind===11)listen(e,"compositionend",x=>push(scalar(x.data)));
+}
+function mount(){
+ const tags=["","input","button","output","div","canvas","section","ol","li","input"];
+ for(const [kind,parent,width,height,codes] of nodes){
+  const e=document.createElement(tags[kind]),label=codes.map(c=>String.fromCodePoint(c)).join("");
+  e.setAttribute("aria-label",label);
+  if(kind===1)e.placeholder=label;
+  if(kind===2)e.textContent=label;
+  if(kind===4){e.setAttribute("role","status");e.setAttribute("aria-live","polite");}
+  if(kind===5){e.width=width;e.height=height;e.textContent=label;listen(e,"contextlost",fail);}
+  if(kind===6)e.setAttribute("role","group");
+  if(kind===9)e.type="checkbox";
+  (parent?controls[parent-1]:root).append(e);controls.push(e);
+ }
+ routes.forEach(bind);
+}
+function visibility(){wantPause=background||document.hidden;drain();}
+async function start(){
+ listen(document,"visibilitychange",visibility);
+ listen(window,"pagehide",e=>{
+  if(e.persisted){background=true;visibility();}
+  else{closing=true;if(ready)drain();else stop("");}
+ });
+ listen(window,"pageshow",()=>{background=false;visibility();});
+ const response=await fetch("program.wasm",{cache:"no-store",credentials:"omit",mode:"same-origin",redirect:"error"});
+ need(response.status===200&&response.headers.get("content-type")==="application/wasm");
+ const bytes=await response.arrayBuffer();need(bytes.byteLength===length);
+ const digest=new Uint8Array(await crypto.subtle.digest("SHA-256",bytes));
+ need(Array.from(digest,x=>x.toString(16).padStart(2,"0")).join("")===hash);
+ const result=await WebAssembly.instantiate(bytes,{});
+ if(!live)return;
+ wasm=result.instance.exports;mount();notice.textContent="";
+ running=true;send(1);running=false;ready=true;drain();
+}
+start().catch(fail);
+})();
+```
+
+### Module-form browser applications
+
+Supply the original !s1 as `--module PATH` on a web-app/1 build of
+a module-form !w1. Retain the two positive lengths, !w1 then !s1,
+and exactly `!1 (format trame.web-source/1 target web-app/1)` as the
+input descriptor. Require the module artifact's exact length and SHA-256
+and its role name per chapter 14. Preserve the submitted !s1 as
+linked.trame, including whitespace. Use the same physical site map and
+section conventions as the rules binding, without a generated pick
+function. A module remains subject to independent review of its entire
+contract, including error relations, progress and host authority.
+
+Resolve all five hook names to definitions with the specified
+[ptr u32 ptr u32] -> [u16 u32] type. Retain the module's own entry.
+Embedded source instructions use bool, u8, u16, u32 and ptr. Support u64
+positions and i128 displacements via the checked small range below.
+Allow one bounded static, direct earlier-defined calls, typed parallel
+edges and loops. No imports, stack objects, linear handles or services
+within the physical Wasm subset. Keep unsupported lowering unresolved.
+For each function accept up to 256 parameters and results, at most
+4096 local values in any block including parameters, at most 64 active
+calls and up to 16384 functions. All constants, parameters and results
+including cold sites have to fit this subset.
+
+Also admit input text on committed input, canvas resize, focus on
+focusable controls, submit on Enter, key on focusable controls,
+canvas pointer down and completed input composition. Each of these has a
+bad event except focus. Map the exact client rectangle to the declared
+canvas by scaling and rounding down. Use all chapter 14 capability
+kinds. This development adapter has no grants. It returns denials with
+a fresh allocation identity, including on wire ticket reuse. A completion
+presented to the module must match the pending request before entry.
+Require complete to return exactly that validated record for step.
+Use only display commands from view and release commands from dispose.
+
+Use one type per function, user functions in declaration order excluding
+the static, then the address, division, transfer and dispatch functions.
+Each user signature gains one trailing i32 fault result, zero on return.
+With N user functions, the signatures of the last four are (3,1),
+(2,2), (3,1) and (4,4) in parameter and result counts. Export the
+last under dispatch. Use the same opcode notation and shortest LEB rules.
+An i32 constant above 2147483647 uses its negative signed interpretation.
+
+Keep A from the finite layout. The words at A+0,4,8,12,16,20,24
+are phase, remaining steps, input length, initialized output prefix
+length, physical output base, output capacity and read-only state flag.
+Reserve A+28. Put the static at U=A+32 and a same-size rollback region
+immediately after it. Use size D=0 and alignment 1 for an absent static.
+Static size is at most 131072 and align at most 16. Require both regions
+inside memory. Mailbox allocations are separate with logical alignment
+four. Wasm accesses use alignment hint zero even for aligned objects.
+
+Encode a pointer as object*33554432 + offset. Object 0 is input, 1
+output and 2 static. Offset 0..length inclusive. No pointer conversion.
+Restrict all u64 and i128 values to 0..16777216 and
+-16777216..16777216 respectively. Only use these for literals, position,
+address formation, checked casts, selects, transfers and equality.
+Preserve the exact encoded identity for equality. All access sites call
+function N with pointer, width and writing flag. Width zero checks
+position only. Return -1 on denial. Output writes can extend the
+initialized prefix without a gap. Reading beyond the prefix fails.
+Static stores are forbidden during view.
+
+```text
+address locals 3..6: object, offset, limit, base
+G(0) C(25) shr S(3)
+G(0) C(33554431) and S(4)
+G(4) G(1) C(1) sub and G(1) eqz eqz mul if C(-1) return end
+G(3) eqz if
+  G(2) if C(-1) return end
+  C(A+8) L S(5)
+else
+  G(3) C(1) eq if
+    C(A+20) L S(5) C(A+16) L S(6)
+    G(1) if
+      C(A+12) L G(4) lt if C(-1) return end
+      C(A+12) L G(4) G(1) add lt if
+        G(2) eqz if C(-1) return end
+        G(4) G(1) add G(5) le if C(A+12) G(4) G(1) add W end
+      end
+    end
+  else
+    G(3) C(2) eq eqz if C(-1) return end
+    C(alignment) G(1) lt if C(-1) return end
+    G(2) C(A+24) L and if C(-1) return end
+    C(D) S(5) C(U) S(6)
+  end
+end
+G(5) G(4) G(1) add lt if C(-1) return end
+G(6) G(4) add end
+
+division locals 2..4: quotient, remainder, i
+C(32) S(4)
+loop
+  G(4) C(1) sub S(4)
+  G(3) C(1) shl G(0) G(4) shr C(1) and or S(3)
+  G(1) G(3) le if
+    G(3) G(1) sub S(3)
+    G(2) C(1) G(4) shl or S(2)
+  end
+  G(4) br_if 0
+end
+G(2) G(3) end
+
+transfer(dst,src,count) local 3: i
+loop
+  G(3) G(2) lt if
+    G(0) G(3) add G(1) G(3) add B P
+    G(3) C(1) add S(3) br 1
+  end
+end
+C(0) end
+```
+
+The division loop shifts in precisely the original numerator bits and
+only subtracts a positive denominator. Its remainder before subtraction
+never exceeds the prefix of the numerator consumed so far. The transfer
+helper is used only for disjoint or forward-safe copies.
+
+For a user body let M be the largest parameter-plus-local count
+of any one block, P its input arity and R its return arity. Use M-P+5
+extra locals, with pc=M, X=M+1, Y=M+2, Z=M+3 and V=M+4. ABORT
+means R copies of C(0), C(1) return. GUARD means if ABORT end.
+Use a single loop, then ABORT end after closing the loop. For each
+source block in order put G(pc) C(blockOrdinal) eq if ... end inside
+the loop. Map each site from its fuel prefix through its last own
+instruction, excluding the enclosing block scaffolding. Fuel prefix is
+C(A+4) L eqz GUARD C(A+4) C(A+4) L C(1) sub W.
+
+Use local.get at the block-local ordinal or an exact i32.const for
+each value. For ret load the values in order, then C(0) return. For
+go load all edge values, set destination parameters in reverse order,
+then C(destinationBlockOrdinal) S(pc) br 1. For if load the condition
+and use if ... else ... end with the same edge sequences using br 2.
+For call load all operands, call the function index, GUARD, set
+the result locals in reverse order. For global use C(67108864) and
+set the result. For all other steps load each operand in order and
+immediately set it into X, Y, Z respectively. Use these sequences
+then set the result once, except for a store. BITS is the input bit
+width and MAX is its full low mask. MASK means C(MAX) and.
+
+```text
+add     G(X) G(Y) add S(V) G(V) G(X) lt GUARD C(MAX) G(V) lt GUARD G(V)
+sub     G(X) G(Y) lt GUARD G(X) G(Y) sub
+mul     G(Y) if C(MAX) G(Y) call N+1 S(Z) S(V) G(V) G(X) lt GUARD end G(X) G(Y) mul
+addw    G(X) G(Y) add MASK
+subw    G(X) G(Y) sub MASK
+mulw    G(X) G(Y) mul MASK
+div     G(Y) eqz GUARD G(X) G(Y) call N+1 S(Z) S(V) G(V)
+rem     G(Y) eqz GUARD G(X) G(Y) call N+1 S(Z) S(V) G(Z)
+and/or/xor/eq/lt/le   G(X) G(Y) corresponding i32 op
+inv     G(X) C(MAX) xor
+shl     G(Y) C(BITS) lt eqz GUARD G(X) G(Y) shl MASK
+lsr     G(Y) C(BITS) lt eqz GUARD G(X) G(Y) shr
+bits    G(X)
+select  G(X) if G(Y) S(V) else G(Z) S(V) end G(V)
+off     C(16777216) G(X) C(33554431) and G(Y) add lt GUARD
+        G(X) G(Y) add S(V) G(V) C(0) C(0) call N C(-1) eq GUARD G(V)
+pos     G(X) C(33554431) and
+load    G(X) C(bytes) C(0) call N S(V) G(V) C(-1) eq GUARD
+        G(V) memory-load
+store   G(X) C(bytes) C(1) call N S(V) G(V) C(-1) eq GUARD
+        G(V) G(Y) memory-store
+```
+
+Append S(V) C(1) G(V) lt GUARD G(V) to a Boolean load. For bool,
+BITS=1, MAX=1 and memory width is one. Use zero-extending i32 loads
+and stores of the exact byte width. For cast, if source is i128 and
+target is different, first emit C(16777216) G(X) lt GUARD. Unless
+both are i128, emit C(targetMax) G(X) lt GUARD, using 16777216 for
+either bounded wide target. Finish every cast with G(X). Keep bits only
+for ordinary equal widths. No arithmetic with either wide type.
+Only use represented i32 shift counts, all in range.
+
+The dispatcher uses no extra import for checked copies. COPY(d,s,n)
+means the three argument expressions then call N+2 then S(10).
+Return helper failures to the caller before resuming the adapter.
+Check every cold function and the exact operation and effect inventory
+in the original module, including input and output types of all blocks.
+
+Module dispatcher has 8 additional locals, indices 4..11. Use
+4=accepted, 5=status, 6=used, 7=total, 8=redraw, 9=cursor, 10=scratch
+and 11=record length. Define RUN(hook,n,d,c,r) below with literal
+instruction sequences n,d,c and constant r. CHECK requires zero status.
+REJECT restores the state on status 1 before returning zero bytes.
+
+```text
+RUN:
+  C(A+8) n W C(A+12) C(0) W C(A+16) d W C(A+20) c W C(A+24) C(r) W
+  C(0) n C(33554432) c call hook FAIL(2) S(6) S(5)
+  C(A+12) L G(6) lt FAIL(2)
+CHECK:
+  G(5) FAIL(2)
+REJECT:
+  G(5) C(1) eq if
+    G(6) FAIL(2)
+    COPY(C(U),C(U+D),C(D))
+    C(1) C(I) C(0) G(3) return
+  end
+  CHECK
+```
+
+Generate the dispatch prefix through the five header checks exactly as
+for rules, stopping before C(I) S(7). Then emit the following. A static
+is initialized in original byte order, including zero bytes. Omit the
+initialization stores if there is no static. Input acceptance is
+conditioned on admission by the sealed adapter. Its scalar encoding,
+exact sequence, ticket lifetime, viewport and denial checks remain
+mandatory, even when the dispatcher also checks a record.
+
+```text
+C(A+4) C(1000000) W
+G(0) C(1) eq if
+  SIZE(8) C(A) L FAIL(1)
+  for each static byte j: C(U+j) C(value) P
+else
+  G(0) C(4) eq if
+    SIZE(8)
+    C(A) L C(1) eq C(A) L C(2) eq or eqz FAIL(1)
+    RUN(dispose,G(2),C(I),C(O),0) CHECK
+    C(A) C(3) W C(0) C(I) G(6) G(3) return
+  end
+  G(0) C(3) eq if SIZE(8) C(A) L C(2) eq eqz FAIL(1) C(A) C(1) W OK end
+  C(A) L C(1) eq eqz FAIL(1)
+  G(0) C(2) eq if SIZE(8) C(A) C(2) W OK end
+  for each route: EVENT(ok) then EVENT(bad) if defined
+  for each capability j:
+    G(0) C(65536+j) eq if
+      SIZE(14) C(8) L eqz FAIL(1) C(12) H C(1) eq eqz FAIL(1)
+      C(1) S(4)
+    end
+  G(4) eqz FAIL(1)
+end
+COPY(C(U+D),C(U),C(D))
+G(0) C(1) eq if
+  RUN(init,G(2),C(I),C(O),0)
+else
+  C(65535) G(0) lt if
+    RUN(complete,G(2),C(I),C(O),0) CHECK
+    G(6) G(2) eq eqz FAIL(2)
+    C(0) S(9)
+    loop
+      G(9) G(6) lt if
+        G(9) B C(I) G(9) add B eq eqz FAIL(2)
+        G(9) C(1) add S(9) br 1
+      end
+    end
+  end
+  RUN(step,G(2),C(I),C(O),0)
+end
+REJECT
+G(6) eqz FAIL(2)
+C(I) B S(8) C(1) G(8) lt FAIL(2)
+G(6) C(1) sub S(7)
+COPY(C(I),C(I+1),G(7))
+G(8) if
+  RUN(view,C(0),C(I) G(7) add,C(O) G(7) sub,1) CHECK
+  C(I) G(7) add S(9) G(7) G(6) add S(7)
+  loop
+    G(9) C(I) G(7) add lt if
+      C(I) G(7) add G(9) C(8) add lt FAIL(2)
+      C(6) G(9) L lt FAIL(2)
+      G(9) L(offset 4) S(11)
+      C(I) G(7) add G(9) sub C(8) sub G(11) lt FAIL(2)
+      G(9) C(8) add G(11) add S(9) br 1
+    end
+  end
+end
+C(A) C(1) W C(0) C(I) G(7) G(3) end
+```
+
+EVENT means G(0) C(tag) eq if SHAPE C(1) S(4) end. SHAPE is
+SIZE(8) for activation and every bad route, SIZE(10) for commitHex4
+and inputU16, SIZE(9) C(1) C(8) B lt FAIL(1) for focus and toggle,
+SIZE(16) for resize and pointer, and empty for the four text forms.
+Apply the common command batch checks after copying the entire result.
+Fault returns consume any earlier private writes in the failed instance
+and require immediate containment and teardown, disallowing reuse.
+
+The module's private synchronous call convention lends the current
+input, output and static access rights to each direct callee for the
+duration of that call. Suspend caller access until return. The lender
+recovers the same rights together with the updated output initialization
+prefix. No callee may retain a grant, dispose an object or escalate the
+read-only restriction during view. The static rollback copy stays
+inaccessible to user code. The adapter owns the three lifetimes and
+ends both mailbox loans before the next dispatch.
