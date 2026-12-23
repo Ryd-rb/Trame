@@ -14,6 +14,7 @@ function probe(n,id,flags=[]){
 for(const n of [1,2,7,24,31]){
   const r=probe(n,0,['--samples',...(n===31?['--compute-only','--frame-times']:[])]);
   assert.equal(r.status,0);
+  assert.match(r.stderr,/^Vulkan created prefix us=\d+\r?$/m);
   const report=r.stdout.match(/^device report ([-\d ]+)\r?$/m);
   assert(report,'Missing retired report');
   const words=report[1].split(' ').map(Number);

@@ -221,6 +221,10 @@ impl Compute {
             }
         }
         for k in spec.kernels {
+            if timing {
+                eprintln!("Vulkan pipeline {} bytes={}", k.name, k.code.len());
+            }
+            let started = timing.then(std::time::Instant::now);
             let name = CString::new(k.name)?;
             let words = ash::util::read_spv(&mut std::io::Cursor::new(k.code))?;
             // SAFETY: code is generated and validated by the compiler. Module
@@ -250,6 +254,9 @@ impl Compute {
                         return Err(format!("compute kernel {}: {e}", k.name).into());
                     }
                 }
+            }
+            if let Some(t) = started {
+                eprintln!("Vulkan created {} us={}", k.name, t.elapsed().as_micros());
             }
         }
         Ok(c)

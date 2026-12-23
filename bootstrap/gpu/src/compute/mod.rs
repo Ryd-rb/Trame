@@ -205,6 +205,11 @@ pub struct Program {
     bytes: usize,
 }
 impl Program {
+    /// Resolve symbolic graph operands in the same immutable namespace as
+    /// compute code. This also includes constants supplied by the linker.
+    pub fn constants(&self) -> &Map<String, Value> {
+        &self.constants
+    }
     pub fn define(&mut self, n: &str, v: Value) -> Result<()> {
         ident(n)?;
         if self.constants.insert(n.into(), v).is_some() {

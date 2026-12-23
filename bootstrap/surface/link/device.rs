@@ -178,6 +178,7 @@ pub fn link(root: &str, mut fetch: impl FnMut(&str) -> Result<Vec<u8>>) -> Resul
             .import(id, &bytes)
             .map_err(|e| format!("{id}: {e}"))?;
     }
+    c.consts.clone_from(program.constants());
     c.frame(&app, &graphics, events)?;
     let mut entries = vec![];
     let mut seen = BTreeSet::new();

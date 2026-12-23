@@ -79,7 +79,7 @@ can update a slot before reuse.
 
 The loop polls one packet, issues ordered graphics passes (`always`) and
 presents. Graphics bindings point to the same persistent buffers. Dynamic
-instance counts are checked by a generated compute entry and consumed by
+instance counts can use module constants as offsets. They are checked by a generated compute entry and consumed by
 indirect draws. The device owns up to 31 public word arrays (at most
 268435456 words each and 536870912 combined), plus a private command and
 fault array. Hardware limits and allocation checks apply before use.
@@ -115,7 +115,9 @@ presentation. `--validation` enables Vulkan diagnostics. `--samples` writes
 ordered retired application records, which adds host I/O. The last report
 is always printed in probes. Run diagnostics separately from timing.
 
-With queue timestamps the probe reports execution after prior work drains,
+The probe reports module byte counts and elapsed pipeline construction time
+in the driver, separate from queue measurements. With queue timestamps
+the probe reports execution after prior work drains,
 graphics within execution, submission span and prior queue time. By default
 it also inserts extra query dependencies around each dispatch for attribution.
 `--frame-times` omits those per-dispatch probes. Each scope retains the first
