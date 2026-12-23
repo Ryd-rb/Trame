@@ -1,0 +1,822 @@
+!s1 (name Scheduled entry us_inspect decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import slot procedure slot_contract]
+  [import store_entry procedure store_entry_contract]
+  [import job_read procedure job_read_contract]
+  [import job_write procedure job_write_contract]
+  [import job_parts procedure job_parts_contract]
+  [fn us_position [u64 u64 i128] [bool u64] us_position_contract [
+    [entry [[length u64] [old u64] [delta i128]] [
+      [s0 [[inside bool]] [le] [old length]]
+    ] [s1 if inside [bounds [length old delta]] [fail []]]]
+    [bounds [[length u64] [old u64] [delta i128]] [
+      [s2 [[x i128]] [cast i128] [old]]
+      [s3 [[n i128]] [cast i128] [length]]
+      [s4 [[min i128]] [sub] [[i128 '0'] x]]
+      [s5 [[max i128]] [sub] [n x]]
+      [s6 [[lo bool]] [le] [min delta]]
+      [s7 [[hi bool]] [le] [delta max]]
+      [s8 [[valid bool]] [and] [lo hi]]
+    ] [s9 if valid [apply [x delta]] [fail []]]]
+    [apply [[x i128] [delta i128]] [
+      [s10 [[p i128]] [add] [x delta]]
+      [s11 [[position u64]] [cast u64] [p]]
+    ] [s12 ret [[bool +] position]]]
+    [fail [] [
+    ] [s13 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn us_window [u64 u64 u64 u64 u64 u64 bool] [bool u64] us_window_contract [
+    [entry [[base u64] [size u64] [begin u64] [length u64] [value u64] [span u64] [inverse bool]] [
+      [s0 [[positive bool]] [lt] [[u64 '0'] size]]
+      [s1 [[origin bool]] [le] [begin length]]
+      [s2 [[check bool]] [and] [positive origin]]
+    ] [s3 if check [range [base size begin length value span inverse]] [fail []]]]
+    [range [[base u64] [size u64] [begin u64] [length u64] [value u64] [span u64] [inverse bool]] [
+      [s4 [[last u64]] [sub] [size [u64 '1']]]
+      [s5 [[room u64]] [inv] [base]]
+      [s6 [[left u64]] [sub] [length begin]]
+      [s7 [[address bool]] [le] [last room]]
+      [s8 [[bytes bool]] [le] [size left]]
+      [s9 [[bound bool]] [and] [address bytes]]
+      [s10 [[empty bool]] [eq] [span [u64 '0']]]
+      [s11 [[mode bool]] [eq] [empty inverse]]
+      [s12 [[source u64]] [select] [inverse begin base]]
+      [s13 [[target u64]] [select] [inverse base begin]]
+      [s14 [[origin bool]] [le] [source value]]
+      [s15 [[valid bool]] [and] [bound mode]]
+      [s16 [[ok bool]] [and] [origin valid]]
+    ] [s17 if ok [offset [source target value span size]] [fail []]]]
+    [offset [[source u64] [target u64] [value u64] [span u64] [size u64]] [
+      [s18 [[delta u64]] [sub] [value source]]
+      [s19 [[inside bool]] [lt] [delta size]]
+    ] [s20 if inside [extent [target delta span size]] [fail []]]]
+    [extent [[target u64] [delta u64] [span u64] [size u64]] [
+      [s21 [[remain u64]] [sub] [size delta]]
+      [s22 [[fits bool]] [le] [span remain]]
+      [s23 [[result u64]] [add] [target delta]]
+      [s24 [[out u64]] [select] [fits result [u64 '0']]]
+    ] [s25 ret [fits out]]]
+    [fail [] [
+    ] [s26 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn us_power [u64] [bool] us_power_contract [
+    [entry [[v u64]] [
+      [s0 [[mask u64]] [subw] [v [u64 '1']]]
+      [s1 [[bits u64]] [and] [v mask]]
+      [s2 [[single bool]] [eq] [bits [u64 '0']]]
+      [s3 [[positive bool]] [lt] [[u64 '0'] v]]
+      [s4 [[ok bool]] [and] [positive single]]
+    ] [s5 ret [ok]]]
+  ]]
+  [fn us_align [u64 u64 u64 u64] [bool u64 u64] us_align_contract [
+    [entry [[cursor u64] [n u64] [align u64] [limit u64]] [
+      [s0 [[positive bool]] [lt] [[u64 '0'] n]]
+      [s1 [[valid bool]] [call us_power] [align]]
+      [s2 [[inside bool]] [le] [cursor limit]]
+      [s3 [[a bool]] [and] [positive valid]]
+      [s4 [[ok bool]] [and] [a inside]]
+    ] [s5 if ok [room [cursor n align limit]] [fail []]]]
+    [room [[cursor u64] [n u64] [align u64] [limit u64]] [
+      [s6 [[left u64]] [sub] [limit cursor]]
+      [s7 [[mask u64]] [sub] [align [u64 '1']]]
+      [s8 [[neg u64]] [subw] [[u64 '0'] cursor]]
+      [s9 [[padding u64]] [and] [neg mask]]
+      [s10 [[fits bool]] [le] [padding left]]
+    ] [s11 if fits [prepare [cursor n padding left]] [fail []]]]
+    [prepare [[cursor u64] [n u64] [padding u64] [left u64]] [
+      [s12 [[remaining u64]] [sub] [left padding]]
+      [s13 [[fits bool]] [le] [n remaining]]
+    ] [s14 if fits [apply [cursor n padding]] [fail []]]]
+    [apply [[cursor u64] [n u64] [padding u64]] [
+      [s15 [[start u64]] [add] [cursor padding]]
+      [s16 [[end u64]] [add] [start n]]
+    ] [s17 ret [[bool +] start end]]]
+    [fail [] [
+    ] [s18 ret [[bool -] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn us_access [u64 u64 u64 u64 bool] [u64 u64] us_access_contract [
+    [entry [[length u64] [alignment u64] [offset u64] [width u64] [live bool]] [
+    ] [s0 if live [position [length alignment offset width]] [error [[u64 '1']]]]]
+    [position [[length u64] [alignment u64] [offset u64] [width u64]] [
+      [s1 [[valid bool]] [le] [offset length]]
+    ] [s2 if valid [width [length alignment offset width]] [error [[u64 '2']]]]]
+    [width [[length u64] [alignment u64] [offset u64] [width u64]] [
+      [s3 [[p bool]] [call us_power] [width]]
+      [s4 [[small bool]] [le] [width [u64 '16']]]
+      [s5 [[ok bool]] [and] [p small]]
+    ] [s6 if ok [range [length alignment offset width]] [error [[u64 '3']]]]]
+    [range [[length u64] [alignment u64] [offset u64] [width u64]] [
+      [s7 [[room u64]] [sub] [length offset]]
+      [s8 [[fits bool]] [le] [width room]]
+    ] [s9 if fits [aligned [alignment offset width]] [error [[u64 '4']]]]]
+    [aligned [[alignment u64] [offset u64] [width u64]] [
+      [s10 [[p bool]] [call us_power] [alignment]]
+      [s11 [[strong bool]] [le] [width alignment]]
+      [s12 [[mask u64]] [sub] [width [u64 '1']]]
+      [s13 [[raw u64]] [and] [offset mask]]
+      [s14 [[exact bool]] [eq] [raw [u64 '0']]]
+      [s15 [[valid bool]] [and] [p strong]]
+      [s16 [[ok bool]] [and] [valid exact]]
+      [s17 [[end u64]] [add] [offset width]]
+      [s18 [[code u64]] [select] [ok [u64 '0'] [u64 '5']]]
+      [s19 [[value u64]] [select] [ok end [u64 '0']]]
+    ] [s20 ret [code value]]]
+    [error [[code u64]] [
+    ] [s21 ret [code [u64 '0']]]]
+  ]]
+  [fn us_effect [ptr u64 u64 u64 u64 u64 bool] [bool u64] us_effect_contract [
+    [entry [[rows ptr] [n u64] [actor u64] [object u64] [offset u64] [width u64] [write bool]] [
+      [s0 [[room u64]] [inv] [offset]]
+      [s1 [[positive bool]] [lt] [[u64 '0'] width]]
+      [s2 [[fits bool]] [le] [width room]]
+      [s3 [[ok bool]] [and] [positive fits]]
+    ] [s4 if ok [prepare [rows n actor object offset width write]] [absent [n]]]]
+    [prepare [[rows ptr] [n u64] [actor u64] [object u64] [offset u64] [width u64] [write bool]] [
+      [s5 [[end u64]] [add] [offset width]]
+      [s6 [[column u64]] [select] [write [u64 '5'] [u64 '4']]]
+    ] [s7 go [next [rows n actor object offset end column [u64 '0']]]]]
+    [next [[rows ptr] [n u64] [actor u64] [object u64] [offset u64] [end u64] [column u64] [i u64]] [
+      [s8 [[more bool]] [lt] [i n]]
+    ] [s9 if more [item [rows n actor object offset end column i]] [absent [n]]]]
+    [item [[rows ptr] [n u64] [actor u64] [object u64] [offset u64] [end u64] [column u64] [i u64]] [
+      [s10 [[at u64]] [mul] [i [u64 '6']]]
+      [s11 [[row ptr]] [call slot] [rows at]]
+      [s12 [[owner u64]] [call get_word] [row [u64 '0']]]
+      [s13 [[id u64]] [call get_word] [row [u64 '1']]]
+      [s14 [[x bool]] [eq] [owner actor]]
+      [s15 [[y bool]] [eq] [id object]]
+      [s16 [[same bool]] [and] [x y]]
+      [s17 [[j u64]] [add] [i [u64 '1']]]
+    ] [s18 if same [range [rows n actor object offset end column i row j]] [next [rows n actor object offset end column j]]]]
+    [range [[rows ptr] [n u64] [actor u64] [object u64] [offset u64] [end u64] [column u64] [i u64] [row ptr] [j u64]] [
+      [s19 [[lo u64]] [call get_word] [row [u64 '2']]]
+      [s20 [[hi u64]] [call get_word] [row [u64 '3']]]
+      [s21 [[mask u64]] [call get_word] [row column]]
+      [s22 [[a bool]] [le] [lo offset]]
+      [s23 [[b bool]] [le] [end hi]]
+      [s24 [[set bool]] [lt] [[u64 '0'] mask]]
+      [s25 [[valid bool]] [and] [a b]]
+      [s26 [[yes bool]] [and] [valid set]]
+    ] [s27 if yes [found [i]] [next [rows n actor object offset end column j]]]]
+    [found [[i u64]] [
+    ] [s28 ret [[bool +] i]]]
+    [absent [[n u64]] [
+    ] [s29 ret [[bool -] n]]]
+  ]]
+  [fn us_share [u128 u64] [u64 u128] us_share_contract [
+    [entry [[n u128] [e u64]] [
+      [s0 [[ok bool]] [le] [e [u64 '127']]]
+    ] [s1 if ok [bounded [n e]] [unsupported []]]]
+    [bounded [[n u128] [e u64]] [
+      [s2 [[count u8]] [cast u8] [e]]
+      [s3 [[limit u128]] [shl] [[u128 '1'] count]]
+      [s4 [[fits bool]] [le] [n limit]]
+      [s5 [[whole bool]] [eq] [e [u64 '0']]]
+      [s6 [[bit u128]] [and] [n [u128 '1']]]
+      [s7 [[odd bool]] [eq] [bit [u128 '1']]]
+      [s8 [[reduced bool]] [or] [whole odd]]
+      [s9 [[valid bool]] [and] [fits reduced]]
+    ] [s10 if valid [convert [n count]] [invalid []]]]
+    [convert [[n u128] [count u8]] [
+      [s11 [[shift u8]] [sub] [[u8 '127'] count]]
+      [s12 [[units u128]] [shl] [n shift]]
+    ] [s13 ret [[u64 '0'] units]]]
+    [invalid [] [
+    ] [s14 ret [[u64 '1'] [u128 '0']]]]
+    [unsupported [] [
+    ] [s15 ret [[u64 '2'] [u128 '0']]]]
+  ]]
+  [fn us_segment [ptr u64] [ptr] us_segment_contract [
+    [entry [[rows ptr] [i u64]] [
+      [s0 [[base u64]] [mul] [i [u64 '4']]]
+      [s1 [[row ptr]] [call slot] [rows base]]
+    ] [s2 ret [row]]]
+  ]]
+  [fn us_inspect_first [ptr u64 u64] [u64] us_inspect_first_contract [
+    [entry [[rights ptr] [count u64] [begin u64]] [
+    ] [s0 go [search [rights begin [u64 '0'] count]]]]
+    [search [[rights ptr] [begin u64] [lo u64] [hi u64]] [
+      [s1 [[more bool]] [lt] [lo hi]]
+    ] [s2 if more [probe [rights begin lo hi]] [finish [lo]]]]
+    [probe [[rights ptr] [begin u64] [lo u64] [hi u64]] [
+      [s3 [[span u64]] [sub] [hi lo]]
+      [s4 [[half u64]] [lsr] [span [u8 '1']]]
+      [s5 [[mid u64]] [add] [lo half]]
+      [s6 [[r ptr]] [call us_segment] [rights mid]]
+      [s7 [[end u64]] [call get_word] [r [u64 '1']]]
+      [s8 [[before bool]] [le] [end begin]]
+      [s9 [[next u64]] [add] [mid [u64 '1']]]
+    ] [s10 if before [search [rights begin next hi]] [search [rights begin lo mid]]]]
+    [finish [[index u64]] [
+    ] [s11 ret [index]]]
+  ]]
+  [fn us_inspect [ptr u64 ptr u64 u64 u64 bool] [u64 u64] us_inspect_contract [
+    [entry [[rights ptr] [count u64] [marks ptr] [length u64] [begin u64] [n u64] [write bool]] [
+      [s0 [[positive bool]] [lt] [[u64 '0'] n]]
+      [s1 [[inside bool]] [le] [begin length]]
+      [s2 [[valid bool]] [and] [positive inside]]
+    ] [s3 if valid [bounds [rights count marks length begin n write]] [bad [[u64 '1'] begin]]]]
+    [bounds [[rights ptr] [count u64] [marks ptr] [length u64] [begin u64] [n u64] [write bool]] [
+      [s4 [[left u64]] [sub] [length begin]]
+      [s5 [[fits bool]] [le] [n left]]
+    ] [s6 if fits [prepare [rights count marks begin n write]] [bad [[u64 '1'] begin]]]]
+    [prepare [[rights ptr] [count u64] [marks ptr] [begin u64] [n u64] [write bool]] [
+      [s7 [[end u64]] [add] [begin n]]
+      [s8 [[i u64]] [call us_inspect_first] [rights count begin]]
+    ] [s9 go [scan [rights count marks end begin i write]]]]
+    [scan [[rights ptr] [count u64] [marks ptr] [end u64] [pos u64] [i u64] [write bool]] [
+      [s10 [[complete bool]] [eq] [pos end]]
+    ] [s11 if complete [done [end]] [available [rights count marks end pos i write]]]]
+    [available [[rights ptr] [count u64] [marks ptr] [end u64] [pos u64] [i u64] [write bool]] [
+      [s12 [[exists bool]] [lt] [i count]]
+    ] [s13 if exists [coverage [rights count marks end pos i write]] [bad [[u64 '2'] pos]]]]
+    [coverage [[rights ptr] [count u64] [marks ptr] [end u64] [pos u64] [i u64] [write bool]] [
+      [s14 [[r ptr]] [call us_segment] [rights i]]
+      [s15 [[a u64]] [call get_word] [r [u64 '0']]]
+      [s16 [[b u64]] [call get_word] [r [u64 '1']]]
+      [s17 [[lower bool]] [le] [a pos]]
+      [s18 [[upper bool]] [lt] [pos b]]
+      [s19 [[covered bool]] [and] [lower upper]]
+    ] [s20 if covered [permission [rights count marks end pos i write r b]] [bad [[u64 '2'] pos]]]]
+    [permission [[rights ptr] [count u64] [marks ptr] [end u64] [pos u64] [i u64] [write bool] [r ptr] [b u64]] [
+      [s21 [[units u128]] [call job_read] [r [u64 '16']]]
+      [s22 [[all u128]] [shl] [[u128 '1'] [u8 '127']]]
+      [s23 [[positive bool]] [lt] [[u128 '0'] units]]
+      [s24 [[full bool]] [eq] [all units]]
+      [s25 [[allowed bool]] [select] [write full positive]]
+    ] [s26 if allowed [segment [rights count marks end pos i write b]] [bad [[u64 '2'] pos]]]]
+    [segment [[rights ptr] [count u64] [marks ptr] [end u64] [pos u64] [i u64] [write bool] [b u64]] [
+      [s27 [[short bool]] [lt] [b end]]
+      [s28 [[stop u64]] [select] [short b end]]
+      [s29 [[j u64]] [add] [i [u64 '1']]]
+    ] [s30 if write [scan [rights count marks end stop j [bool +]]] [mark [rights count marks end pos j stop]]]]
+    [mark [[rights ptr] [count u64] [marks ptr] [end u64] [pos u64] [j u64] [stop u64]] [
+      [s31 [[p ptr]] [call byte_ptr] [marks pos]]
+      [s32 [[value u8]] [load u8] [p]]
+      [s33 [[ready bool]] [eq] [value [u8 '1']]]
+    ] [s34 if ready [advance [rights count marks end pos j stop]] [bad [[u64 '3'] pos]]]]
+    [advance [[rights ptr] [count u64] [marks ptr] [end u64] [pos u64] [j u64] [stop u64]] [
+      [s35 [[next u64]] [add] [pos [u64 '1']]]
+      [s36 [[more bool]] [lt] [next stop]]
+    ] [s37 if more [mark [rights count marks end next j stop]] [scan [rights count marks end stop j [bool -]]]]]
+    [bad [[reason u64] [pos u64]] [
+    ] [s38 ret [reason pos]]]
+    [done [[end u64]] [
+    ] [s39 ret [[u64 '0'] end]]]
+  ]]
+  [fn us_split [ptr u64 u64 u64] [u64 u64 u64] us_split_contract [
+    [entry [[rows ptr] [count u64] [cap u64] [point u64]] [
+      [s0 [[i u64]] [call us_inspect_first] [rows count point]]
+      [s1 [[present bool]] [lt] [i count]]
+    ] [s2 if present [check [rows count cap point i]] [unchanged [count i]]]]
+    [check [[rows ptr] [count u64] [cap u64] [point u64] [i u64]] [
+      [s3 [[r ptr]] [call us_segment] [rows i]]
+      [s4 [[begin u64]] [call get_word] [r [u64 '0']]]
+      [s5 [[inside bool]] [lt] [begin point]]
+    ] [s6 if inside [room [rows count cap point i]] [unchanged [count i]]]]
+    [room [[rows ptr] [count u64] [cap u64] [point u64] [i u64]] [
+      [s7 [[fits bool]] [lt] [count cap]]
+    ] [s8 if fits [move [rows count point i count]] [full [count i]]]]
+    [move [[rows ptr] [count u64] [point u64] [i u64] [j u64]] [
+      [s9 [[more bool]] [lt] [i j]]
+    ] [s10 if more [copy [rows count point i j]] [divide [rows count point i]]]]
+    [copy [[rows ptr] [count u64] [point u64] [i u64] [j u64]] [
+      [s11 [[prior u64]] [sub] [j [u64 '1']]]
+      [s12 [[from ptr]] [call us_segment] [rows prior]]
+      [s13 [[to ptr]] [call us_segment] [rows j]]
+      [s14 [[a u64]] [call get_word] [from [u64 '0']]]
+      [s15 [[b u64]] [call get_word] [from [u64 '1']]]
+      [s16 [[lo u64]] [call get_word] [from [u64 '2']]]
+      [s17 [[hi u64]] [call get_word] [from [u64 '3']]]
+      [s18 [] [call store_entry] [to [u64 '0'] a b lo hi]]
+    ] [s19 go [move [rows count point i prior]]]]
+    [divide [[rows ptr] [count u64] [point u64] [i u64]] [
+      [s20 [[right u64]] [add] [i [u64 '1']]]
+      [s21 [[leftRow ptr]] [call us_segment] [rows i]]
+      [s22 [[rightRow ptr]] [call us_segment] [rows right]]
+      [s23 [] [call set_word] [leftRow [u64 '1'] point]]
+      [s24 [] [call set_word] [rightRow [u64 '0'] point]]
+      [s25 [[n u64]] [add] [count [u64 '1']]]
+    ] [s26 ret [[u64 '0'] n right]]]
+    [unchanged [[count u64] [i u64]] [
+    ] [s27 ret [[u64 '0'] count i]]]
+    [full [[count u64] [i u64]] [
+    ] [s28 ret [[u64 '1'] count i]]]
+  ]]
+  [fn us_merge [ptr u64] [u64] us_merge_contract [
+    [entry [[rows ptr] [count u64]] [
+    ] [s0 go [scan [rows count [u64 '0'] [u64 '0']]]]]
+    [scan [[rows ptr] [count u64] [r u64] [w u64]] [
+      [s1 [[more bool]] [lt] [r count]]
+    ] [s2 if more [inspect [rows count r w]] [finish [w]]]]
+    [inspect [[rows ptr] [count u64] [r u64] [w u64]] [
+      [s3 [[src ptr]] [call us_segment] [rows r]]
+      [s4 [[units u128]] [call job_read] [src [u64 '16']]]
+      [s5 [[zero bool]] [eq] [units [u128 '0']]]
+      [s6 [[next u64]] [add] [r [u64 '1']]]
+    ] [s7 if zero [scan [rows count next w]] [nonzero [rows count r next w src units]]]]
+    [nonzero [[rows ptr] [count u64] [r u64] [next u64] [w u64] [src ptr] [units u128]] [
+      [s8 [[begin u64]] [call get_word] [src [u64 '0']]]
+      [s9 [[end u64]] [call get_word] [src [u64 '1']]]
+      [s10 [[prev bool]] [lt] [[u64 '0'] w]]
+    ] [s11 if prev [compare [rows count r next w begin end units]] [append [rows count r next w begin end units]]]]
+    [compare [[rows ptr] [count u64] [r u64] [next u64] [w u64] [begin u64] [end u64] [units u128]] [
+      [s12 [[i u64]] [sub] [w [u64 '1']]]
+      [s13 [[p ptr]] [call us_segment] [rows i]]
+      [s14 [[before u64]] [call get_word] [p [u64 '1']]]
+      [s15 [[touch bool]] [eq] [before begin]]
+      [s16 [[prior u128]] [call job_read] [p [u64 '16']]]
+      [s17 [[same bool]] [eq] [prior units]]
+      [s18 [[join bool]] [and] [touch same]]
+    ] [s19 if join [extend [rows count next w p end]] [append [rows count r next w begin end units]]]]
+    [extend [[rows ptr] [count u64] [next u64] [w u64] [p ptr] [end u64]] [
+      [s20 [] [call set_word] [p [u64 '1'] end]]
+    ] [s21 go [scan [rows count next w]]]]
+    [append [[rows ptr] [count u64] [r u64] [next u64] [w u64] [begin u64] [end u64] [units u128]] [
+      [s22 [[new u64]] [add] [w [u64 '1']]]
+      [s23 [[stay bool]] [eq] [r w]]
+    ] [s24 if stay [scan [rows count next new]] [move [rows count next w new begin end units]]]]
+    [move [[rows ptr] [count u64] [next u64] [w u64] [new u64] [begin u64] [end u64] [units u128]] [
+      [s25 [[dst ptr]] [call us_segment] [rows w]]
+      [s26 [[lo u64] [hi u64]] [call job_parts] [units]]
+      [s27 [] [call store_entry] [dst [u64 '0'] begin end lo hi]]
+    ] [s28 go [scan [rows count next new]]]]
+    [finish [[w u64]] [
+    ] [s29 ret [w]]]
+  ]]
+  [fn us_escape [ptr u64 ptr u64 u64] [bool u64] us_escape_contract [
+    [entry [[values ptr] [n u64] [objects ptr] [count u64] [frame u64]] [
+    ] [s0 go [next [values n objects count frame [u64 '0']]]]]
+    [next [[values ptr] [n u64] [objects ptr] [count u64] [frame u64] [i u64]] [
+      [s1 [[more bool]] [lt] [i n]]
+    ] [s2 if more [item [values n objects count frame i]] [done [n]]]]
+    [item [[values ptr] [n u64] [objects ptr] [count u64] [frame u64] [i u64]] [
+      [s3 [[at u64]] [mul] [i [u64 '3']]]
+      [s4 [[v ptr]] [call slot] [values at]]
+      [s5 [[tag u64]] [call get_word] [v [u64 '0']]]
+      [s6 [[pointer bool]] [eq] [tag [u64 '12']]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if pointer [object [values n objects count frame i v j]] [next [values n objects count frame j]]]]
+    [object [[values ptr] [n u64] [objects ptr] [count u64] [frame u64] [i u64] [v ptr] [j u64]] [
+      [s9 [[id u64]] [call get_word] [v [u64 '2']]]
+      [s10 [[ix u64]] [subw] [id [u64 '1']]]
+      [s11 [[valid bool]] [lt] [ix count]]
+    ] [s12 if valid [lifetime [values n objects count frame i v j ix]] [fail [i]]]]
+    [lifetime [[values ptr] [n u64] [objects ptr] [count u64] [frame u64] [i u64] [v ptr] [j u64] [ix u64]] [
+      [s13 [[k u64]] [mul] [ix [u64 '8']]]
+      [s14 [[row ptr]] [call slot] [objects k]]
+      [s15 [[live u64]] [call get_word] [row [u64 '0']]]
+      [s16 [[ok bool]] [eq] [live [u64 '1']]]
+    ] [s17 if ok [range [values n objects count frame i v j row]] [fail [i]]]]
+    [range [[values ptr] [n u64] [objects ptr] [count u64] [frame u64] [i u64] [v ptr] [j u64] [row ptr]] [
+      [s18 [[pos u64]] [call get_word] [v [u64 '1']]]
+      [s19 [[length u64]] [call get_word] [row [u64 '3']]]
+      [s20 [[kind u64]] [call get_word] [row [u64 '1']]]
+      [s21 [[owner u64]] [call get_word] [row [u64 '2']]]
+      [s22 [[stack bool]] [eq] [kind [u64 '2']]]
+      [s23 [[own bool]] [eq] [owner frame]]
+      [s24 [[escaped bool]] [and] [stack own]]
+      [s25 [[outside bool]] [lt] [length pos]]
+      [s26 [[bad bool]] [or] [escaped outside]]
+    ] [s27 if bad [fail [i]] [next [values n objects count frame j]]]]
+    [fail [[i u64]] [
+    ] [s28 ret [[bool -] i]]]
+    [done [[n u64]] [
+    ] [s29 ret [[bool +] n]]]
+  ]]
+  [fn us_shift [ptr u64 u64 u64 u128 bool] [u64 u64] us_shift_contract [
+    [entry [[rows ptr] [count u64] [first u64] [last u64] [amount u128] [credit bool]] [
+      [s0 [[ordered bool]] [lt] [first last]]
+      [s1 [[bounded bool]] [le] [last count]]
+      [s2 [[positive bool]] [lt] [[u128 '0'] amount]]
+      [s3 [[full u128]] [shl] [[u128 '1'] [u8 '127']]]
+      [s4 [[limited bool]] [le] [amount full]]
+      [s5 [[indices bool]] [and] [ordered bounded]]
+      [s6 [[share bool]] [and] [positive limited]]
+      [s7 [[valid bool]] [and] [indices share]]
+    ] [s8 if valid [prepare [rows first last amount credit full]] [bad [[u64 '1'] first]]]]
+    [prepare [[rows ptr] [first u64] [last u64] [amount u128] [credit bool] [full u128]] [
+      [s9 [[room u128]] [sub] [full amount]]
+    ] [s10 go [validate [rows first last amount credit full room first [u64 '0']]]]]
+    [validate [[rows ptr] [first u64] [last u64] [amount u128] [credit bool] [full u128] [room u128] [i u64] [prev u64]] [
+      [s11 [[r ptr]] [call us_segment] [rows i]]
+      [s12 [[begin u64]] [call get_word] [r [u64 '0']]]
+      [s13 [[initial bool]] [eq] [first i]]
+      [s14 [[touch bool]] [eq] [prev begin]]
+      [s15 [[valid bool]] [or] [initial touch]]
+    ] [s16 if valid [units [rows first last amount credit full room i r]] [bad [[u64 '2'] i]]]]
+    [units [[rows ptr] [first u64] [last u64] [amount u128] [credit bool] [full u128] [room u128] [i u64] [r ptr]] [
+      [s17 [[old u128]] [call job_read] [r [u64 '16']]]
+      [s18 [[bounded bool]] [le] [old full]]
+      [s19 [[up bool]] [le] [old room]]
+      [s20 [[down bool]] [le] [amount old]]
+      [s21 [[change bool]] [select] [credit up down]]
+      [s22 [[ok bool]] [and] [bounded change]]
+    ] [s23 if ok [next [rows first last amount credit full room i r]] [bad [[u64 '3'] i]]]]
+    [next [[rows ptr] [first u64] [last u64] [amount u128] [credit bool] [full u128] [room u128] [i u64] [r ptr]] [
+      [s24 [[j u64]] [add] [i [u64 '1']]]
+      [s25 [[end u64]] [call get_word] [r [u64 '1']]]
+      [s26 [[done bool]] [eq] [j last]]
+    ] [s27 if done [prepare_write [rows first last amount credit]] [validate [rows first last amount credit full room j end]]]]
+    [prepare_write [[rows ptr] [first u64] [last u64] [amount u128] [credit bool]] [
+      [s28 [[neg u128]] [subw] [[u128 '0'] amount]]
+      [s29 [[delta u128]] [select] [credit amount neg]]
+    ] [s30 go [apply [rows first last delta]]]]
+    [apply [[rows ptr] [i u64] [last u64] [delta u128]] [
+      [s31 [[r ptr]] [call us_segment] [rows i]]
+      [s32 [[old u128]] [call job_read] [r [u64 '16']]]
+      [s33 [[value u128]] [addw] [old delta]]
+      [s34 [] [call job_write] [r [u64 '16'] value]]
+      [s35 [[j u64]] [add] [i [u64 '1']]]
+      [s36 [[more bool]] [lt] [j last]]
+    ] [s37 if more [apply [rows j last delta]] [done [last]]]]
+    [done [[last u64]] [
+    ] [s38 ret [[u64 '0'] last]]]
+    [bad [[reason u64] [index u64]] [
+    ] [s39 ret [reason index]]]
+  ]]
+  [fn us_wait [ptr u64 u64 bool u64] [u64 u64] us_wait_contract [
+    [entry [[states ptr] [count u64] [external u64] [requested bool] [id u64]] [
+    ] [s0 if requested [external [states count external id]] [task [states count external id]]]]
+    [external [[states ptr] [n u64] [ext u64] [id u64]] [
+      [s1 [[valid bool]] [lt] [id ext]]
+    ] [s2 if valid [accept [id]] [refused [states n ext id]]]]
+    [task [[states ptr] [n u64] [ext u64] [id u64]] [
+      [s3 [[exists bool]] [lt] [id n]]
+    ] [s4 if exists [check [states n ext id]] [refused [states n ext id]]]]
+    [check [[states ptr] [n u64] [ext u64] [id u64]] [
+      [s5 [[state u64]] [call get_word] [states id]]
+      [s6 [[ready bool]] [eq] [state [u64 '0']]]
+    ] [s7 if ready [accept [id]] [refused [states n ext id]]]]
+    [refused [[states ptr] [n u64] [ext u64] [id u64]] [
+      [s8 [[possible bool]] [lt] [[u64 '0'] ext]]
+    ] [s9 if possible [invalid [id]] [scan [states n id [u64 '0'] n]]]]
+    [scan [[states ptr] [n u64] [id u64] [i u64] [first u64]] [
+      [s10 [[more bool]] [lt] [i n]]
+    ] [s11 if more [item [states n id i first]] [end [n first]]]]
+    [item [[states ptr] [n u64] [id u64] [i u64] [first u64]] [
+      [s12 [[state u64]] [call get_word] [states i]]
+      [s13 [[ready bool]] [eq] [state [u64 '0']]]
+      [s14 [[blocked bool]] [eq] [state [u64 '1']]]
+      [s15 [[none bool]] [eq] [first n]]
+      [s16 [[take bool]] [and] [blocked none]]
+      [s17 [[next u64]] [select] [take i first]]
+      [s18 [[j u64]] [add] [i [u64 '1']]]
+    ] [s19 if ready [invalid [id]] [scan [states n id j next]]]]
+    [end [[n u64] [first u64]] [
+      [s20 [[done bool]] [eq] [n first]]
+      [s21 [[code u64]] [select] [done [u64 '1'] [u64 '2']]]
+    ] [s22 ret [code first]]]
+    [accept [[id u64]] [
+    ] [s23 ret [[u64 '0'] id]]]
+    [invalid [[id u64]] [
+    ] [s24 ret [[u64 '3'] id]]]
+  ]]
+  [fn us_fits [u64 u128] [bool] us_fits_contract [
+    [entry [[width u64] [v u128]] [
+      [s0 [[valid bool]] [call us_power] [width]]
+      [s1 [[min bool]] [le] [[u64 '8'] width]]
+      [s2 [[max bool]] [le] [width [u64 '128']]]
+      [s3 [[range bool]] [and] [min max]]
+      [s4 [[ok bool]] [and] [valid range]]
+    ] [s5 if ok [check [width v]] [fail []]]]
+    [check [[width u64] [v u128]] [
+      [s6 [[wide bool]] [eq] [width [u64 '128']]]
+    ] [s7 if wide [full []] [narrow [width v]]]]
+    [narrow [[width u64] [v u128]] [
+      [s8 [[shift u8]] [cast u8] [width]]
+      [s9 [[upper u128]] [lsr] [v shift]]
+      [s10 [[fits bool]] [eq] [upper [u128 '0']]]
+    ] [s11 ret [fits]]]
+    [full [] [
+    ] [s12 ret [[bool +]]]]
+    [fail [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn us_atomic [ptr u64 u64 u128 u128 u64] [bool u128 bool u64] us_atomic_contract [
+    [entry [[cell ptr] [op u64] [width u64] [a u128] [b u128] [tick u64]] [
+      [s0 [[read bool]] [eq] [op [u64 '0']]]
+      [s1 [[write bool]] [eq] [op [u64 '1']]]
+      [s2 [[cas bool]] [eq] [op [u64 '2']]]
+      [s3 [[az bool]] [eq] [a [u128 '0']]]
+      [s4 [[bz bool]] [eq] [b [u128 '0']]]
+      [s5 [[load bool]] [and] [az read]]
+      [s6 [[plain bool]] [or] [load write]]
+      [s7 [[rw bool]] [and] [plain bz]]
+      [s8 [[shape bool]] [or] [rw cas]]
+      [s9 [[both u128]] [or] [a b]]
+      [s10 [[fits bool]] [call us_fits] [width both]]
+      [s11 [[valid bool]] [and] [shape fits]]
+    ] [s12 if valid [inspect [cell width a b tick write cas]] [fail []]]]
+    [inspect [[cell ptr] [width u64] [a u128] [b u128] [tick u64] [write bool] [cas bool]] [
+      [s13 [[old u128]] [call job_read] [cell [u64 '0']]]
+      [s14 [[release u64]] [call get_word] [cell [u64 '2']]]
+      [s15 [[fits bool]] [call us_fits] [width old]]
+      [s16 [[after bool]] [lt] [release tick]]
+      [s17 [[valid bool]] [and] [after fits]]
+    ] [s18 if valid [decide [cell a b tick write cas old release]] [fail []]]]
+    [decide [[cell ptr] [a u128] [b u128] [tick u64] [write bool] [cas bool] [old u128] [release u64]] [
+      [s19 [[same bool]] [eq] [old a]]
+      [s20 [[replace bool]] [and] [same cas]]
+      [s21 [[store bool]] [or] [write replace]]
+      [s22 [[next u128]] [select] [write a b]]
+      [s23 [[observed u64]] [select] [write [u64 '0'] release]]
+    ] [s24 if store [commit [cell next tick old observed]] [observe [old observed]]]]
+    [commit [[cell ptr] [next u128] [tick u64] [old u128] [observed u64]] [
+      [s25 [] [call job_write] [cell [u64 '0'] next]]
+      [s26 [] [call set_word] [cell [u64 '2'] tick]]
+    ] [s27 ret [[bool +] old [bool +] observed]]]
+    [observe [[old u128] [observed u64]] [
+    ] [s28 ret [[bool +] old [bool -] observed]]]
+    [fail [] [
+    ] [s29 ret [[bool -] [u128 '0'] [bool -] [u64 '0']]]]
+  ]]
+  [fn us_channel [ptr u64 u64 u64 u64] [u64 u64 u64] us_channel_contract [
+    [entry [[row ptr] [id u64] [op u64] [tuple u64] [tick u64]] [
+      [s0 [[live u64]] [call get_word] [row [u64 '0']]]
+      [s1 [[type u64]] [call get_word] [row [u64 '1']]]
+      [s2 [[a bool]] [lt] [[u64 '0'] live]]
+      [s3 [[b bool]] [eq] [id live]]
+      [s4 [[c bool]] [eq] [type tuple]]
+      [s5 [[d bool]] [le] [op [u64 '1']]]
+      [s6 [[identity bool]] [and] [a b]]
+      [s7 [[request bool]] [and] [c d]]
+      [s8 [[valid bool]] [and] [identity request]]
+    ] [s9 if valid [history [row op tick]] [fail [[u64 '1']]]]]
+    [history [[row ptr] [op u64] [tick u64]] [
+      [s10 [[phase u64]] [call get_word] [row [u64 '2']]]
+      [s11 [[publish u64]] [call get_word] [row [u64 '3']]]
+      [s12 [[consume u64]] [call get_word] [row [u64 '4']]]
+      [s13 [[empty bool]] [eq] [phase [u64 '0']]]
+      [s14 [[posted bool]] [eq] [phase [u64 '1']]]
+      [s15 [[used bool]] [eq] [phase [u64 '2']]]
+      [s16 [[new bool]] [eq] [publish [u64 '0']]]
+      [s17 [[none bool]] [eq] [consume [u64 '0']]]
+      [s18 [[ordered bool]] [lt] [publish tick]]
+      [s19 [[older bool]] [lt] [publish consume]]
+      [s20 [[past bool]] [lt] [consume tick]]
+      [s21 [[live bool]] [lt] [[u64 '0'] publish]]
+      [s22 [[valid bool]] [and] [new none]]
+      [s23 [[fresh bool]] [and] [empty valid]]
+      [s24 [[current bool]] [and] [posted none]]
+      [s25 [[after bool]] [and] [older past]]
+      [s26 [[retired bool]] [and] [used after]]
+      [s27 [[known bool]] [or] [current retired]]
+      [s28 [[prior bool]] [and] [live known]]
+      [s29 [[legal bool]] [or] [fresh prior]]
+      [s30 [[ok bool]] [and] [ordered legal]]
+    ] [s31 if ok [classify [op empty posted publish]] [fail [[u64 '2']]]]]
+    [classify [[op u64] [empty bool] [posted bool] [publish u64]] [
+      [s32 [[post bool]] [eq] [op [u64 '0']]]
+    ] [s33 if post [post [empty]] [take [empty posted publish]]]]
+    [post [[empty bool]] [
+    ] [s34 if empty [send []] [fail [[u64 '3']]]]]
+    [take [[empty bool] [posted bool] [publish u64]] [
+    ] [s35 if posted [acquire [publish]] [denied [empty]]]]
+    [send [] [
+    ] [s36 ret [[u64 '0'] [u64 '1'] [u64 '0']]]]
+    [acquire [[publish u64]] [
+    ] [s37 ret [[u64 '0'] [u64 '2'] publish]]]
+    [denied [[empty bool]] [
+      [s38 [[code u64]] [select] [empty [u64 '4'] [u64 '3']]]
+    ] [s39 ret [code [u64 '0'] [u64 '0']]]]
+    [fail [[code u64]] [
+    ] [s40 ret [code [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn us_excluded [ptr u64 u64 u64 u64] [bool u64] us_excluded_contract [
+    [entry [[tickets ptr] [count u64] [object u64] [offset u64] [length u64]] [
+      [s0 [[room u64]] [inv] [offset]]
+      [s1 [[empty bool]] [eq] [length [u64 '0']]]
+      [s2 [[long bool]] [lt] [room length]]
+      [s3 [[bad bool]] [or] [empty long]]
+    ] [s4 if bad [denied [[u64 '0']]] [begin [tickets count object offset length]]]]
+    [begin [[tickets ptr] [count u64] [object u64] [offset u64] [length u64]] [
+      [s5 [[end u64]] [add] [offset length]]
+    ] [s6 go [scan [tickets count object offset end [u64 '0']]]]]
+    [scan [[tickets ptr] [n u64] [object u64] [offset u64] [end u64] [i u64]] [
+      [s7 [[more bool]] [lt] [i n]]
+    ] [s8 if more [inspect [tickets n object offset end i]] [clear []]]]
+    [inspect [[tickets ptr] [n u64] [object u64] [offset u64] [end u64] [i u64]] [
+      [s9 [[at u64]] [mul] [i [u64 '12']]]
+      [s10 [[row ptr]] [call slot] [tickets at]]
+      [s11 [[phase u64]] [call get_word] [row [u64 '0']]]
+      [s12 [[active bool]] [lt] [[u64 '0'] phase]]
+      [s13 [[j u64]] [add] [i [u64 '1']]]
+    ] [s14 if active [compare [tickets n object offset end j row]] [scan [tickets n object offset end j]]]]
+    [compare [[tickets ptr] [n u64] [object u64] [offset u64] [end u64] [j u64] [row ptr]] [
+      [s15 [[id u64]] [call get_word] [row [u64 '2']]]
+      [s16 [[pos u64]] [call get_word] [row [u64 '3']]]
+      [s17 [[size u64]] [call get_word] [row [u64 '4']]]
+      [s18 [[limit u64]] [add] [pos size]]
+      [s19 [[same bool]] [eq] [id object]]
+      [s20 [[left bool]] [lt] [pos end]]
+      [s21 [[right bool]] [lt] [offset limit]]
+      [s22 [[overlap bool]] [and] [left right]]
+      [s23 [[hit bool]] [and] [overlap same]]
+    ] [s24 if hit [denied [j]] [scan [tickets n object offset end j]]]]
+    [denied [[i u64]] [
+    ] [s25 ret [[bool +] i]]]
+    [clear [] [
+    ] [s26 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn us_transition [ptr u64 u64 u64 u64 u64] [u64 u64 u64 u64 u64] us_transition_contract [
+    [entry [[ticket ptr] [event u64] [status u64] [count u64] [payload u64] [tick u64]] [
+      [s0 [[phase u64]] [call get_word] [ticket [u64 '0']]]
+      [s1 [[submit u64]] [call get_word] [ticket [u64 '10']]]
+      [s2 [[live bool]] [lt] [[u64 '0'] phase]]
+      [s3 [[bounded bool]] [le] [phase [u64 '3']]]
+      [s4 [[later bool]] [lt] [submit tick]]
+      [s5 [[a bool]] [and] [live bounded]]
+      [s6 [[ok bool]] [and] [a later]]
+    ] [s7 if ok [order [ticket event status count payload phase]] [fail [[u64 '1']]]]]
+    [order [[ticket ptr] [event u64] [status u64] [count u64] [payload u64] [phase u64]] [
+      [s8 [[cancel u64]] [call get_word] [ticket [u64 '8']]]
+      [s9 [[pending bool]] [eq] [phase [u64 '1']]]
+      [s10 [[complete bool]] [eq] [phase [u64 '2']]]
+      [s11 [[requested bool]] [eq] [cancel [u64 '1']]]
+      [s12 [[new bool]] [inv] [requested]]
+      [s13 [[timeout bool]] [eq] [event [u64 '0']]]
+      [s14 [[request bool]] [eq] [event [u64 '1']]]
+      [s15 [[ack bool]] [eq] [event [u64 '2']]]
+      [s16 [[completion bool]] [eq] [event [u64 '3']]]
+      [s17 [[visible bool]] [eq] [event [u64 '4']]]
+      [s18 [[fresh bool]] [and] [request new]]
+      [s19 [[confirm bool]] [and] [ack requested]]
+      [s20 [[a bool]] [or] [fresh confirm]]
+      [s21 [[b bool]] [or] [a completion]]
+      [s22 [[c bool]] [and] [pending b]]
+      [s23 [[d bool]] [and] [complete visible]]
+      [s24 [[e bool]] [or] [c d]]
+      [s25 [[valid bool]] [or] [timeout e]]
+    ] [s26 if valid [kind [ticket event status count payload phase cancel completion]] [fail [[u64 '2']]]]]
+    [kind [[ticket ptr] [event u64] [status u64] [count u64] [payload u64] [phase u64] [cancel u64] [completion bool]] [
+    ] [s27 if completion [complete [ticket status count payload cancel]] [ordinary [ticket event status count payload phase cancel]]]]
+    [complete [[ticket ptr] [status u64] [count u64] [payload u64] [cancel u64]] [
+      [s28 [[length u64]] [call get_word] [ticket [u64 '4']]]
+      [s29 [[inbound u64]] [call get_word] [ticket [u64 '5']]]
+      [s30 [[signed bool]] [le] [status [u64 '65535']]]
+      [s31 [[size bool]] [le] [count length]]
+      [s32 [[in bool]] [eq] [inbound [u64 '1']]]
+      [s33 [[expected u64]] [select] [in count [u64 '0']]]
+      [s34 [[valid bool]] [eq] [payload expected]]
+      [s35 [[a bool]] [and] [signed size]]
+      [s36 [[ok bool]] [and] [valid a]]
+    ] [s37 if ok [done [status count cancel]] [fail [[u64 '3']]]]]
+    [done [[status u64] [count u64] [cancel u64]] [
+    ] [s38 ret [[u64 '0'] [u64 '2'] status count cancel]]]
+    [ordinary [[ticket ptr] [event u64] [status u64] [count u64] [payload u64] [phase u64] [cancel u64]] [
+      [s39 [[x u64]] [or] [status count]]
+      [s40 [[any u64]] [or] [x payload]]
+      [s41 [[empty bool]] [eq] [any [u64 '0']]]
+    ] [s42 if empty [change [ticket event phase cancel]] [fail [[u64 '3']]]]]
+    [change [[ticket ptr] [event u64] [phase u64] [cancel u64]] [
+      [s43 [[old u64]] [call get_word] [ticket [u64 '6']]]
+      [s44 [[actual u64]] [call get_word] [ticket [u64 '7']]]
+      [s45 [[request bool]] [eq] [event [u64 '1']]]
+      [s46 [[cancelled bool]] [eq] [event [u64 '2']]]
+      [s47 [[visible bool]] [eq] [event [u64 '4']]]
+      [s48 [[a u64]] [select] [cancelled [u64 '2'] phase]]
+      [s49 [[next u64]] [select] [visible [u64 '3'] a]]
+      [s50 [[status u64]] [select] [cancelled [u64 '2'] old]]
+      [s51 [[count u64]] [select] [cancelled [u64 '0'] actual]]
+      [s52 [[flag u64]] [select] [request [u64 '1'] cancel]]
+    ] [s53 ret [[u64 '0'] next status count flag]]]
+    [fail [[reason u64]] [
+    ] [s54 ret [reason [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn us_deliver [ptr ptr u64 u64 u64 ptr u64] [bool u64] us_deliver_contract [
+    [entry [[bytes ptr] [marks ptr] [length u64] [offset u64] [loan u64] [payload ptr] [count u64]] [
+      [s0 [[empty bool]] [eq] [loan [u64 '0']]]
+      [s1 [[outside bool]] [lt] [length offset]]
+      [s2 [[long bool]] [lt] [loan count]]
+      [s3 [[bad bool]] [or] [empty outside]]
+      [s4 [[invalid bool]] [or] [bad long]]
+    ] [s5 if invalid [reject []] [bounds [bytes marks length offset loan payload count]]]]
+    [bounds [[bytes ptr] [marks ptr] [length u64] [offset u64] [loan u64] [payload ptr] [count u64]] [
+      [s6 [[remaining u64]] [sub] [length offset]]
+      [s7 [[fits bool]] [le] [loan remaining]]
+    ] [s8 if fits [prepare [bytes marks offset payload count]] [reject []]]]
+    [prepare [[bytes ptr] [marks ptr] [offset u64] [payload ptr] [count u64]] [
+      [s9 [[end u64]] [add] [offset count]]
+    ] [s10 go [loop [bytes marks payload offset end [u64 '0']]]]]
+    [loop [[bytes ptr] [marks ptr] [payload ptr] [position u64] [end u64] [i u64]] [
+      [s11 [[finished bool]] [eq] [position end]]
+    ] [s12 if finished [accept [end]] [copy [bytes marks payload position end i]]]]
+    [copy [[bytes ptr] [marks ptr] [payload ptr] [position u64] [end u64] [i u64]] [
+      [s13 [[src ptr]] [call byte_ptr] [payload i]]
+      [s14 [[dst ptr]] [call byte_ptr] [bytes position]]
+      [s15 [[mark ptr]] [call byte_ptr] [marks position]]
+      [s16 [[value u8]] [load u8] [src]]
+      [s17 [] [store u8] [dst value]]
+      [s18 [] [store u8] [mark [u8 '1']]]
+      [s19 [[next u64]] [add] [position [u64 '1']]]
+      [s20 [[j u64]] [add] [i [u64 '1']]]
+    ] [s21 go [loop [bytes marks payload next end j]]]]
+    [accept [[end u64]] [
+    ] [s22 ret [[bool +] end]]]
+    [reject [] [
+    ] [s23 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn us_finish [ptr u64 u64 u64 u64] [u64 u64 u64 u64] us_finish_contract [
+    [entry [[row ptr] [device u64] [holder u64] [tick u64] [length u64]] [
+      [s0 [[phase u64]] [call get_word] [row [u64 '0']]]
+      [s1 [[id u64]] [call get_word] [row [u64 '1']]]
+      [s2 [[owner u64]] [call get_word] [row [u64 '9']]]
+      [s3 [[submit u64]] [call get_word] [row [u64 '10']]]
+      [s4 [[low bool]] [lt] [[u64 '0'] phase]]
+      [s5 [[high bool]] [le] [phase [u64 '3']]]
+      [s6 [[live bool]] [and] [low high]]
+      [s7 [[a bool]] [eq] [id device]]
+      [s8 [[b bool]] [eq] [owner holder]]
+      [s9 [[c bool]] [lt] [submit tick]]
+      [s10 [[identity bool]] [and] [a b]]
+      [s11 [[state bool]] [and] [live c]]
+      [s12 [[valid bool]] [and] [identity state]]
+    ] [s13 if valid [inspect [row phase tick submit length]] [fail [[u64 '1']]]]]
+    [inspect [[row ptr] [phase u64] [tick u64] [submit u64] [limit u64]] [
+      [s14 [[object u64]] [call get_word] [row [u64 '2']]]
+      [s15 [[offset u64]] [call get_word] [row [u64 '3']]]
+      [s16 [[length u64]] [call get_word] [row [u64 '4']]]
+      [s17 [[inbound u64]] [call get_word] [row [u64 '5']]]
+      [s18 [[status u64]] [call get_word] [row [u64 '6']]]
+      [s19 [[actual u64]] [call get_word] [row [u64 '7']]]
+      [s20 [[cancel u64]] [call get_word] [row [u64 '8']]]
+      [s21 [[id bool]] [lt] [[u64 '0'] object]]
+      [s22 [[positive bool]] [lt] [[u64 '0'] length]]
+      [s23 [[direction bool]] [le] [inbound [u64 '1']]]
+      [s24 [[flag bool]] [le] [cancel [u64 '1']]]
+      [s25 [[short bool]] [le] [status [u64 '65535']]]
+      [s26 [[partial bool]] [le] [actual length]]
+      [s27 [[x u128]] [cast u128] [offset]]
+      [s28 [[y u128]] [cast u128] [length]]
+      [s29 [[z u128]] [cast u128] [limit]]
+      [s30 [[end u128]] [add] [x y]]
+      [s31 [[fits bool]] [le] [end z]]
+      [s32 [[range bool]] [and] [id positive]]
+      [s33 [[flags bool]] [and] [direction flag]]
+      [s34 [[result bool]] [and] [short partial]]
+      [s35 [[a bool]] [and] [range fits]]
+      [s36 [[b bool]] [and] [flags result]]
+      [s37 [[valid bool]] [and] [a b]]
+    ] [s38 if valid [classify [row phase tick submit status actual]] [fail [[u64 '2']]]]]
+    [classify [[row ptr] [phase u64] [tick u64] [submit u64] [status u64] [actual u64]] [
+      [s39 [[visible bool]] [eq] [phase [u64 '3']]]
+    ] [s40 if visible [timing [row tick submit status actual]] [fail [[u64 '3']]]]]
+    [timing [[row ptr] [tick u64] [submit u64] [status u64] [actual u64]] [
+      [s41 [[visibility u64]] [call get_word] [row [u64 '11']]]
+      [s42 [[after bool]] [lt] [submit visibility]]
+      [s43 [[before bool]] [lt] [visibility tick]]
+      [s44 [[valid bool]] [and] [after before]]
+    ] [s45 if valid [success [status actual visibility]] [fail [[u64 '4']]]]]
+    [success [[status u64] [actual u64] [visibility u64]] [
+    ] [s46 ret [[u64 '0'] status actual visibility]]]
+    [fail [[code u64]] [
+    ] [s47 ret [code [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn us_port [ptr u64 u64 bool u64 u128] [bool u128] us_port_contract [
+    [entry [[row ptr] [device u64] [port u64] [write bool] [width u64] [value u128]] [
+      [s0 [[dev u64]] [call get_word] [row [u64 '0']]]
+      [s1 [[pin u64]] [call get_word] [row [u64 '1']]]
+      [s2 [[dir u64]] [call get_word] [row [u64 '2']]]
+      [s3 [[bits u64]] [call get_word] [row [u64 '3']]]
+      [s4 [[expected u64]] [select] [write [u64 '1'] [u64 '0']]]
+      [s5 [[a bool]] [eq] [dev device]]
+      [s6 [[b bool]] [eq] [pin port]]
+      [s7 [[c bool]] [eq] [dir expected]]
+      [s8 [[d bool]] [eq] [bits width]]
+      [s9 [[same bool]] [and] [a b]]
+      [s10 [[shape bool]] [and] [c d]]
+      [s11 [[valid bool]] [and] [same shape]]
+    ] [s12 if valid [pattern [row write width value]] [reject []]]]
+    [pattern [[row ptr] [write bool] [width u64] [value u128]] [
+      [s13 [[word u128]] [call job_read] [row [u64 '32']]]
+      [s14 [[fits bool]] [call us_fits] [width word]]
+      [s15 [[required u128]] [select] [write word [u128 '0']]]
+      [s16 [[exact bool]] [eq] [value required]]
+      [s17 [[ok bool]] [and] [fits exact]]
+      [s18 [[out u128]] [select] [ok word [u128 '0']]]
+    ] [s19 ret [ok out]]]
+    [reject [] [
+    ] [s20 ret [[bool -] [u128 '0']]]]
+  ]]
+  [fn us_flip [ptr u64 u64 u64 bool] [bool u128 u128] us_flip_contract [
+    [entry [[row ptr] [device u64] [port u64] [bit u64] [permitted bool]] [
+    ] [s0 if permitted [inspect [row device port bit]] [reject []]]]
+    [inspect [[row ptr] [device u64] [port u64] [bit u64]] [
+      [s1 [[width u64]] [call get_word] [row [u64 '3']]]
+      [s2 [[valid bool] [before u128]] [call us_port] [row device port [bool -] width [u128 '0']]]
+      [s3 [[inside bool]] [lt] [bit width]]
+      [s4 [[ok bool]] [and] [valid inside]]
+    ] [s5 if ok [flip [row bit before]] [reject []]]]
+    [flip [[row ptr] [bit u64] [before u128]] [
+      [s6 [[shift u8]] [cast u8] [bit]]
+      [s7 [[mask u128]] [shl] [[u128 '1'] shift]]
+      [s8 [[after u128]] [xor] [before mask]]
+      [s9 [] [call job_write] [row [u64 '32'] after]]
+    ] [s10 ret [[bool +] before after]]]
+    [reject [] [
+    ] [s11 ret [[bool -] [u128 '0'] [u128 '0']]]]
+  ]]
+])

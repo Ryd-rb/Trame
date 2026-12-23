@@ -1,0 +1,150 @@
+!s1 (name SystemBindings entry front_values decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import front_type procedure front_type_contract]
+  [import front_scratch procedure front_scratch_contract]
+  [import front_intern procedure front_intern_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import slot procedure slot_contract]
+  [import value_ref procedure value_ref_contract]
+  [import wire_expect procedure wire_expect_contract]
+  [import wire_take procedure wire_take_contract]
+  [import next_token procedure next_token_contract]
+  [fn front_move [ptr u64 u64] [bool] front_move_contract [
+    [entry [[h ptr] [id u64] [mask u64]] [
+      [s0 [[count u64]] [call get_word] [h [u64 '2']]]
+      [s1 [[room bool]] [lt] [count [u64 '262144']]]
+    ] [s2 if room [save [h count id mask]] [fail []]]]
+    [save [[h ptr] [count u64] [id u64] [mask u64]] [
+      [s3 [[table ptr]] [call byte_ptr] [h [u64 '18907136']]]
+      [s4 [[a u64]] [mul] [count [u64 '3']]]
+      [s5 [[b u64]] [add] [a [u64 '1']]]
+      [s6 [[c u64]] [add] [a [u64 '2']]]
+      [s7 [[site u64]] [call get_word] [h [u64 '1']]]
+      [s8 [] [call set_word] [table a id]]
+      [s9 [] [call set_word] [table b mask]]
+      [s10 [] [call set_word] [table c site]]
+      [s11 [[j u64]] [add] [count [u64 '1']]]
+      [s12 [] [call set_word] [h [u64 '2'] j]]
+    ] [s13 ret [[bool +]]]]
+    [fail [] [
+    ] [s14 ret [[bool -]]]]
+  ]]
+  [fn front_move_slot [ptr u64 u64 u64] [bool] front_move_slot_contract [
+    [entry [[h ptr] [ty u64] [cursor u64] [action u64]] [
+      [s0 [[linear bool]] [le] [[u64 '64'] ty]]
+    ] [s1 if linear [slot [h cursor action]] [done []]]]
+    [slot [[h ptr] [cursor u64] [action u64]] [
+      [s2 [[base ptr]] [call byte_ptr] [h [u64 '37000000']]]
+      [s3 [[offset u64]] [mul] [cursor [u64 '4']]]
+      [s4 [[p ptr]] [call byte_ptr] [base offset]]
+      [s5 [[bind bool]] [eq] [action [u64 '4']]]
+    ] [s6 if bind [new [h p]] [read [h p action]]]]
+    [new [[h ptr] [p ptr]] [
+      [s7 [[id u64]] [call get_word] [h [u64 '3']]]
+      [s8 [[v u32]] [cast u32] [id]]
+      [s9 [] [store u32] [p v]]
+      [s10 [[j u64]] [add] [id [u64 '1']]]
+      [s11 [] [call set_word] [h [u64 '3'] j]]
+      [s12 [[ok bool]] [call front_move] [h id [u64 '4']]]
+    ] [s13 ret [ok]]]
+    [read [[h ptr] [p ptr] [action u64]] [
+      [s14 [[v u32]] [load u32] [p]]
+      [s15 [[id u64]] [cast u64] [v]]
+      [s16 [[ok bool]] [call front_move] [h id action]]
+    ] [s17 ret [ok]]]
+    [done [] [
+    ] [s18 ret [[bool +]]]]
+  ]]
+  [fn front_binding [ptr u64 ptr u64 u64] [bool u64 u64] front_binding_contract [
+    [entry [[p ptr] [n u64] [h ptr] [i u64] [cursor u64]] [
+      [s0 [[open bool] [j u64]] [call wire_expect] [p n i [u64 '1']]]
+      [s1 [[s u8] [k u8] [token u64] [pos u64]] [call next_token] [p n j]]
+      [s2 [[value u64] [end u64]] [call front_type] [p n pos h cursor [u64 '0']]]
+      [s3 [[valid bool]] [lt] [[u64 '0'] value]]
+      [s4 [[close bool] [last u64]] [call wire_expect] [p n end [u64 '2']]]
+      [s5 [[shape bool]] [and] [open close]]
+      [s6 [[ok bool]] [and] [valid shape]]
+    ] [s7 if ok [slot [h value pos last]] [fail [i]]]]
+    [slot [[h ptr] [value u64] [pos u64] [last u64]] [
+      [s8 [[ok bool]] [call front_move_slot] [h value pos [u64 '4']]]
+    ] [s9 ret [ok value last]]]
+    [fail [[i u64]] [
+    ] [s10 ret [[bool -] [u64 '0'] i]]]
+  ]]
+  [fn front_arg [ptr u64 ptr ptr u64 u64 u64 u64 u64] [bool u64 u64] front_arg_contract [
+    [entry [[p ptr] [n u64] [w ptr] [h ptr] [block u64] [site u64] [i u64] [cursor u64] [mask u64]] [
+      [s0 [[s u8] [end u64] [pos u64]] [call value_ref] [p n w block site i]]
+      [s1 [[valid bool]] [eq] [s [u8 '0']]]
+    ] [s2 if valid [type [p n h end pos cursor mask]] [fail [end]]]]
+    [type [[p ptr] [n u64] [h ptr] [end u64] [pos u64] [cursor u64] [mask u64]] [
+      [s3 [[value u64] [after u64]] [call front_type] [p n pos h cursor [u64 '0']]]
+      [s4 [[ok bool]] [lt] [[u64 '0'] value]]
+    ] [s5 if ok [slot [h value pos end mask]] [fail [pos]]]]
+    [slot [[h ptr] [value u64] [pos u64] [end u64] [mask u64]] [
+      [s6 [[ok bool]] [call front_move_slot] [h value pos mask]]
+    ] [s7 ret [ok value end]]]
+    [fail [[pos u64]] [
+    ] [s8 ret [[bool -] [u64 '0'] pos]]]
+  ]]
+  [fn front_list [ptr u64 u64] [bool u64 u64 u64 u64 u64] front_list_contract [
+    [entry [[h ptr] [base u64] [count u64]] [
+      [s0 [[items ptr]] [call front_scratch] [h base]]
+      [s1 [[id u64]] [call front_intern] [h items count]]
+      [s2 [[valid bool]] [lt] [id [u64 '524288']]]
+      [s3 [[nonempty bool]] [lt] [[u64 '0'] count]]
+    ] [s4 if nonempty [first [h items count id valid]] [empty []]]]
+    [empty [] [
+    ] [s5 ret [[bool +] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [first [[h ptr] [items ptr] [count u64] [id u64] [valid bool]] [
+      [s6 [[a u64]] [call get_word] [items [u64 '0']]]
+      [s7 [[rest u64]] [sub] [count [u64 '1']]]
+      [s8 [[after ptr]] [call slot] [items [u64 '1']]]
+      [s9 [[tail u64]] [call front_intern] [h after rest]]
+      [s10 [[room bool]] [lt] [tail [u64 '524288']]]
+      [s11 [[ok bool]] [and] [room valid]]
+      [s12 [[more bool]] [lt] [[u64 '1'] count]]
+    ] [s13 if more [second [items count id tail a ok]] [done [ok id tail a [u64 '0'] [u64 '0']]]]]
+    [second [[items ptr] [count u64] [id u64] [tail u64] [a u64] [ok bool]] [
+      [s14 [[b u64]] [call get_word] [items [u64 '1']]]
+      [s15 [[more bool]] [lt] [[u64 '2'] count]]
+    ] [s16 if more [third [items id tail a b ok]] [done [ok id tail a b [u64 '0']]]]]
+    [third [[items ptr] [id u64] [tail u64] [a u64] [b u64] [ok bool]] [
+      [s17 [[c u64]] [call get_word] [items [u64 '2']]]
+    ] [s18 ret [ok id tail a b c]]]
+    [done [[ok bool] [id u64] [tail u64] [a u64] [b u64] [c u64]] [
+    ] [s19 ret [ok id tail a b c]]]
+  ]]
+  [fn front_values [ptr u64 ptr ptr u64 u64 u64 u64] [bool u64 u64 u64 u64 u64 u64 u64] front_values_contract [
+    [entry [[p ptr] [n u64] [w ptr] [h ptr] [block u64] [site u64] [start u64] [mode u64]] [
+    ] [s0 go [next [p n w h block site start mode [u64 '0']]]]]
+    [next [[p ptr] [n u64] [w ptr] [h ptr] [block u64] [site u64] [i u64] [mode u64] [count u64]] [
+      [s1 [[close bool] [j u64]] [call wire_expect] [p n i [u64 '2']]]
+    ] [s2 if close [done [h count j]] [element [p n w h block site i mode count]]]]
+    [element [[p ptr] [n u64] [w ptr] [h ptr] [block u64] [site u64] [i u64] [mode u64] [count u64]] [
+      [s3 [[room bool]] [lt] [count [u64 '524288']]]
+    ] [s4 if room [value [p n w h block site i mode count]] [fail [i]]]]
+    [value [[p ptr] [n u64] [w ptr] [h ptr] [block u64] [site u64] [i u64] [mode u64] [count u64]] [
+      [s5 [[binding bool]] [eq] [mode [u64 '0']]]
+    ] [s6 if binding [binding [p n w h block site i mode count]] [arg [p n w h block site i mode count]]]]
+    [binding [[p ptr] [n u64] [w ptr] [h ptr] [block u64] [site u64] [i u64] [mode u64] [count u64]] [
+      [s7 [[ok bool] [value u64] [j u64]] [call front_binding] [p n h i count]]
+    ] [s8 if ok [save [p n w h block site j mode count value]] [fail [j]]]]
+    [arg [[p ptr] [n u64] [w ptr] [h ptr] [block u64] [site u64] [i u64] [mode u64] [count u64]] [
+      [s9 [[single bool]] [eq] [mode [u64 '4']]]
+      [s10 [[mask u64]] [select] [single [u64 '3'] mode]]
+      [s11 [[ok bool] [value u64] [j u64]] [call front_arg] [p n w h block site i count mask]]
+    ] [s12 if ok [save [p n w h block site j mode count value]] [fail [j]]]]
+    [save [[p ptr] [n u64] [w ptr] [h ptr] [block u64] [site u64] [j u64] [mode u64] [count u64] [value u64]] [
+      [s13 [[q ptr]] [call front_scratch] [h count]]
+      [s14 [] [call set_word] [q [u64 '0'] value]]
+      [s15 [[c u64]] [add] [count [u64 '1']]]
+      [s16 [[single bool]] [eq] [mode [u64 '4']]]
+    ] [s17 if single [done [h c j]] [next [p n w h block site j mode c]]]]
+    [done [[h ptr] [count u64] [j u64]] [
+      [s18 [[ok bool] [id u64] [tail u64] [a u64] [b u64] [c u64]] [call front_list] [h [u64 '0'] count]]
+    ] [s19 ret [ok count id tail a b c j]]]
+    [fail [[pos u64]] [
+    ] [s20 ret [[bool -] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] pos]]]
+  ]]
+])

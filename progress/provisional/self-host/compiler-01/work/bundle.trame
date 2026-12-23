@@ -1,0 +1,171 @@
+!s1 (name SystemBundle entry bundle_modules decls [
+  [import wire_take procedure wire_take_contract]
+  [import wire_expect procedure wire_expect_contract]
+  [import identifier procedure identifier_contract]
+  [import span procedure span_contract]
+  [import span_equal procedure span_equal_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import path_leaf procedure path_leaf_contract]
+  [import text_match procedure text_match_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import byte_at procedure byte_at_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import store_entry procedure store_entry_contract]
+  [import front_unit procedure front_unit_contract]
+  [import wire_nibble procedure wire_nibble_contract]
+  [import site_byte procedure site_byte_contract]
+  [fn bundle_leaf [ptr u64] [ptr] bundle_leaf_contract [
+    [entry [[h ptr] [owner u64]] [
+      [s0 [[stride u64]] [mul] [owner [u64 '512']]]
+      [s1 [[offset u64]] [add] [stride [u64 '62000000']]]
+      [s2 [[p ptr]] [call byte_ptr] [h offset]]
+    ] [s3 ret [p]]]
+  ]]
+  [fn bundle_filename [ptr u64 u64 ptr] [u64] bundle_filename_contract [
+    [entry [[p ptr] [a u64] [b u64] [leaf ptr]] [
+    ] [s0 go [next [p a b leaf [u64 '0']]]]]
+    [next [[p ptr] [i u64] [end u64] [leaf ptr] [pos u64]] [
+      [s1 [[done bool]] [eq] [i end]]
+    ] [s2 if done [last [leaf pos]] [read [p i end leaf pos]]]]
+    [read [[p ptr] [i u64] [end u64] [leaf ptr] [pos u64]] [
+      [s3 [[c u32] [j u64]] [call key_scalar] [p end i]]
+      [s4 [[room bool]] [lt] [pos [u64 '255']]]
+      [s5 [[plain bool]] [lt] [c [u32 '128']]]
+      [s6 [[ok bool]] [and] [room plain]]
+    ] [s7 if ok [save [p j end leaf pos c]] [fail []]]]
+    [save [[p ptr] [j u64] [end u64] [leaf ptr] [pos u64] [c u32]] [
+      [s8 [[x u8]] [cast u8] [c]]
+      [s9 [[k u64]] [call site_byte] [leaf [u64 '255'] pos x]]
+    ] [s10 go [next [p j end leaf k]]]]
+    [last [[leaf ptr] [pos u64]] [
+      [s11 [[long bool]] [lt] [[u64 '6'] pos]]
+    ] [s12 if long [check [leaf pos]] [fail []]]]
+    [check [[leaf ptr] [pos u64]] [
+      [s13 [[ext u64]] [sub] [pos [u64 '6']]]
+      [s14 [[suffix bool] [j u64]] [call text_match] [leaf pos ext [u128 '111520460731438']]]
+      [s15 [[safe bool]] [call path_leaf] [leaf [u64 '0'] pos]]
+      [s16 [[ok bool]] [and] [suffix safe]]
+    ] [s17 if ok [done [pos]] [fail []]]]
+    [done [[pos u64]] [
+    ] [s18 ret [pos]]]
+    [fail [] [
+    ] [s19 ret [[u64 '0']]]]
+  ]]
+  [fn bundle_hash [ptr u64 u64 ptr] [bool] bundle_hash_contract [
+    [entry [[p ptr] [a u64] [b u64] [leaf ptr]] [
+    ] [s0 go [next [p a b leaf [u64 '256']]]]]
+    [next [[p ptr] [i u64] [b u64] [leaf ptr] [pos u64]] [
+      [s1 [[end bool]] [eq] [i b]]
+    ] [s2 if end [done [pos]] [read [p i b leaf pos]]]]
+    [read [[p ptr] [i u64] [b u64] [leaf ptr] [pos u64]] [
+      [s3 [[c u32] [j u64]] [call key_scalar] [p b i]]
+      [s4 [[x u64]] [call wire_nibble] [c]]
+      [s5 [[valid bool]] [lt] [x [u64 '16']]]
+      [s6 [[room bool]] [lt] [pos [u64 '320']]]
+      [s7 [[ok bool]] [and] [valid room]]
+    ] [s8 if ok [save [p j b leaf pos c]] [fail []]]]
+    [save [[p ptr] [j u64] [b u64] [leaf ptr] [pos u64] [c u32]] [
+      [s9 [[v u8]] [cast u8] [c]]
+      [s10 [[k u64]] [call site_byte] [leaf [u64 '320'] pos v]]
+    ] [s11 go [next [p j b leaf k]]]]
+    [done [[pos u64]] [
+      [s12 [[ok bool]] [eq] [pos [u64 '320']]]
+    ] [s13 ret [ok]]]
+    [fail [] [
+    ] [s14 ret [[bool -]]]]
+  ]]
+  [fn bundle_fold [ptr ptr u64] [bool] bundle_fold_contract [
+    [entry [[p ptr] [q ptr] [n u64]] [
+    ] [s0 go [next [p q n [u64 '0']]]]]
+    [next [[p ptr] [q ptr] [n u64] [i u64]] [
+      [s1 [[more bool]] [lt] [i n]]
+    ] [s2 if more [read [p q n i]] [same []]]]
+    [read [[p ptr] [q ptr] [n u64] [i u64]] [
+      [s3 [[x u16]] [call byte_at] [p n i]]
+      [s4 [[y u16]] [call byte_at] [q n i]]
+      [s5 [[a u16]] [or] [x [u16 '32']]]
+      [s6 [[b u16]] [or] [y [u16 '32']]]
+      [s7 [[eq bool]] [eq] [a b]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+    ] [s9 if eq [next [p q n j]] [different []]]]
+    [same [] [
+    ] [s10 ret [[bool +]]]]
+    [different [] [
+    ] [s11 ret [[bool -]]]]
+  ]]
+  [fn bundle_distinct [ptr ptr u64 u64 ptr u64] [bool] bundle_distinct_contract [
+    [entry [[p ptr] [h ptr] [index u64] [name u64] [leaf ptr] [size u64]] [
+    ] [s0 go [next [p h index name leaf size [u64 '0']]]]]
+    [next [[p ptr] [h ptr] [index u64] [name u64] [leaf ptr] [size u64] [i u64]] [
+      [s1 [[more bool]] [lt] [i index]]
+    ] [s2 if more [row [p h index name leaf size i]] [done []]]]
+    [row [[p ptr] [h ptr] [index u64] [name u64] [leaf ptr] [size u64] [i u64]] [
+      [s3 [[u ptr]] [call front_unit] [h i]]
+      [s4 [[key u64]] [call get_word] [u [u64 '0']]]
+      [s5 [[other u64]] [call get_word] [u [u64 '1']]]
+      [s6 [[same bool]] [call span_equal] [p name p key]]
+      [s7 [[length bool]] [eq] [size other]]
+    ] [s8 if same [fail []] [file [p h index name leaf size i length]]]]
+    [file [[p ptr] [h ptr] [index u64] [name u64] [leaf ptr] [size u64] [i u64] [length bool]] [
+      [s9 [[j u64]] [add] [i [u64 '1']]]
+    ] [s10 if length [cmp [p h index name leaf size i j]] [next [p h index name leaf size j]]]]
+    [cmp [[p ptr] [h ptr] [index u64] [name u64] [leaf ptr] [size u64] [i u64] [j u64]] [
+      [s11 [[q ptr]] [call bundle_leaf] [h i]]
+      [s12 [[match bool]] [call bundle_fold] [leaf q size]]
+    ] [s13 if match [fail []] [next [p h index name leaf size j]]]]
+    [done [] [
+    ] [s14 ret [[bool +]]]]
+    [fail [] [
+    ] [s15 ret [[bool -]]]]
+  ]]
+  [fn bundle_modules [ptr u64 u64 ptr] [bool u64] bundle_modules_contract [
+    [entry [[p ptr] [n u64] [i u64] [h ptr]] [
+      [s0 [[ok bool] [j u64]] [call wire_expect] [p n i [u64 '1']]]
+    ] [s1 if ok [next [p n j h [u64 '0']]] [fail [i]]]]
+    [next [[p ptr] [n u64] [i u64] [h ptr] [index u64]] [
+      [s2 [[k u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n i]]
+      [s3 [[close bool]] [eq] [k [u64 '2']]]
+    ] [s4 if close [done [h index j]] [row [p n h index k j]]]]
+    [row [[p ptr] [n u64] [h ptr] [index u64] [k u64] [j u64]] [
+      [s5 [[open bool]] [eq] [k [u64 '1']]]
+      [s6 [[room bool]] [lt] [index [u64 '256']]]
+      [s7 [[ok bool]] [and] [open room]]
+    ] [s8 if ok [name [p n h index j]] [fail [j]]]]
+    [name [[p ptr] [n u64] [h ptr] [index u64] [j u64]] [
+      [s9 [[legal bool] [key u128] [a u64] [b u64] [k u64]] [call identifier] [p n j]]
+      [s10 [[name u64]] [call span] [a b]]
+    ] [s11 if legal [file [p n h index k name]] [fail [j]]]]
+    [file [[p ptr] [n u64] [h ptr] [index u64] [k u64] [name u64]] [
+      [s12 [[type u64] [a u64] [b u64] [v u128] [i u64]] [call wire_take] [p n k]]
+      [s13 [[string bool]] [eq] [type [u64 '5']]]
+    ] [s14 if string [leaf [p n h index i name a b]] [fail [k]]]]
+    [leaf [[p ptr] [n u64] [h ptr] [index u64] [i u64] [name u64] [a u64] [b u64]] [
+      [s15 [[leaf ptr]] [call bundle_leaf] [h index]]
+      [s16 [[size u64]] [call bundle_filename] [p a b leaf]]
+      [s17 [[positive bool]] [lt] [[u64 '0'] size]]
+      [s18 [[valid bool]] [call bundle_distinct] [p h index name leaf size]]
+      [s19 [[ok bool]] [and] [positive valid]]
+    ] [s20 if ok [hash [p n h index i name leaf size]] [fail [a]]]]
+    [hash [[p ptr] [n u64] [h ptr] [index u64] [i u64] [name u64] [leaf ptr] [size u64]] [
+      [s21 [[type u64] [a u64] [b u64] [word u128] [j u64]] [call wire_take] [p n i]]
+      [s22 [[string bool]] [eq] [type [u64 '5']]]
+    ] [s23 if string [digest [p n h index j name leaf size a b]] [fail [i]]]]
+    [digest [[p ptr] [n u64] [h ptr] [index u64] [j u64] [name u64] [leaf ptr] [size u64] [a u64] [b u64]] [
+      [s24 [[valid bool]] [call bundle_hash] [p a b leaf]]
+      [s25 [[close bool] [k u64]] [call wire_expect] [p n j [u64 '2']]]
+      [s26 [[ok bool]] [and] [valid close]]
+    ] [s27 if ok [save [p n h index k name size]] [fail [j]]]]
+    [save [[p ptr] [n u64] [h ptr] [index u64] [k u64] [name u64] [size u64]] [
+      [s28 [[u ptr]] [call front_unit] [h index]]
+      [s29 [] [call store_entry] [u [u64 '0'] name size [u64 '0'] [u64 '0']]]
+      [s30 [[next u64]] [add] [index [u64 '1']]]
+    ] [s31 go [next [p n k h next]]]]
+    [done [[h ptr] [index u64] [j u64]] [
+      [s32 [[some bool]] [lt] [[u64 '0'] index]]
+      [s33 [] [call set_word] [h [u64 '6'] index]]
+    ] [s34 ret [some j]]]
+    [fail [[i u64]] [
+    ] [s35 ret [[bool -] i]]]
+  ]]
+])

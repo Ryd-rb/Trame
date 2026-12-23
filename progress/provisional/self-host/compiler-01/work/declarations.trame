@@ -1,0 +1,133 @@
+!s1 (name SystemDeclarations entry front_declarations decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import slot procedure slot_contract]
+  [import store_entry procedure store_entry_contract]
+  [import front_unit procedure front_unit_contract]
+  [import front_decl procedure front_decl_contract]
+  [import front_tuple procedure front_tuple_contract]
+  [import front_name procedure front_name_contract]
+  [import span procedure span_contract]
+  [import span_add procedure span_add_contract]
+  [import span_equal procedure span_equal_contract]
+  [import signature_find procedure signature_find_contract]
+  [import next_token procedure next_token_contract]
+  [import wire_take procedure wire_take_contract]
+  [import check_statics procedure check_statics_contract]
+  [fn front_signature [ptr ptr u64 ptr ptr u64 u64] [u64 u64 u64 u64] front_signature_contract [
+    [entry [[src ptr] [p ptr] [n u64] [h ptr] [manifest ptr] [i u64] [kind u64]] [
+      [s0 [[data bool]] [eq] [kind [u64 '3']]]
+    ] [s1 if data [data []] [other [src p n h manifest i kind]]]]
+    [data [] [
+    ] [s2 ret [[u64 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [other [[src ptr] [p ptr] [n u64] [h ptr] [manifest ptr] [i u64] [kind u64]] [
+      [s3 [[fn bool]] [eq] [kind [u64 '1']]]
+    ] [s4 if fn [fn [src p n h manifest i]] [external [src p n h manifest i]]]]
+    [external [[src ptr] [p ptr] [n u64] [h ptr] [manifest ptr] [i u64]] [
+      [s5 [[k u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n i]]
+      [s6 [[procedure bool]] [eq] [t [u128 '1871368760123886367344']]]
+    ] [s7 if procedure [bind [src p n h manifest j [u64 '2'] [u64 '0'] [u64 '0']]] [service []]]]
+    [service [] [
+    ] [s8 ret [[u64 '4'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [fn [[src ptr] [p ptr] [n u64] [h ptr] [manifest ptr] [i u64]] [
+      [s9 [[ok bool] [inputs u64] [j u64]] [call front_tuple] [p n i h [u64 '0'] [u64 '0'] [bool -]]]
+    ] [s10 if ok [outputs [src p n h manifest inputs j]] [fail []]]]
+    [outputs [[src ptr] [p ptr] [n u64] [h ptr] [manifest ptr] [inputs u64] [j u64]] [
+      [s11 [[ok bool] [outputs u64] [k u64]] [call front_tuple] [p n j h [u64 '0'] [u64 '0'] [bool -]]]
+    ] [s12 if ok [bind [src p n h manifest k [u64 '1'] inputs outputs]] [fail []]]]
+    [bind [[src ptr] [p ptr] [n u64] [h ptr] [manifest ptr] [i u64] [kind u64] [ins u64] [outs u64]] [
+      [s13 [[tag u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n i]]
+      [s14 [[name u64]] [call span] [a b]]
+      [s15 [[base u64]] [call get_word] [h [u64 '9']]]
+      [s16 [[key u64]] [call span_add] [name base]]
+      [s17 [[reg u64]] [call signature_find] [h manifest src key ins outs]]
+      [s18 [[some bool]] [lt] [[u64 '0'] reg]]
+    ] [s19 if some [done [kind reg ins outs]] [fail []]]]
+    [done [[kind u64] [reg u64] [ins u64] [outs u64]] [
+    ] [s20 ret [kind reg ins outs]]]
+    [fail [] [
+    ] [s21 ret [[u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn front_definition [ptr ptr u64 ptr ptr ptr ptr u64 u64 u64] [bool u64] front_definition_contract [
+    [entry [[src ptr] [p ptr] [n u64] [w ptr] [g ptr] [h ptr] [manifest ptr] [row u64] [owner u64] [index u64]] [
+      [s0 [[slot ptr]] [call slot] [w row]]
+      [s1 [[kind u64]] [call get_word] [slot [u64 '0']]]
+      [s2 [[name u64]] [call get_word] [slot [u64 '1']]]
+      [s3 [[start u64]] [call get_word] [slot [u64 '2']]]
+      [s4 [[end u64]] [call get_word] [slot [u64 '3']]]
+      [s5 [[base u64]] [call get_word] [h [u64 '9']]]
+      [s6 [[first u64]] [add] [start [u64 '1']]]
+      [s7 [[t u64] [a u64] [b u64] [key u128] [i u64]] [call wire_take] [p n first]]
+      [s8 [[s u8] [k u8] [token u64] [j u64]] [call next_token] [p n i]]
+      [s9 [[decl u64] [reg u64] [ins u64] [outs u64]] [call front_signature] [src p n h manifest j kind]]
+      [s10 [[absolute u64]] [call span_add] [name base]]
+      [s11 [[id u64]] [call front_name] [src h absolute]]
+      [s12 [[ok bool]] [lt] [[u64 '0'] decl]]
+      [s13 [[valid bool]] [lt] [[u64 '0'] id]]
+      [s14 [[both bool]] [and] [ok valid]]
+    ] [s15 if both [save [g h owner index decl id reg ins outs absolute base start end token j]] [fail [start]]]]
+    [save [[g ptr] [h ptr] [owner u64] [index u64] [kind u64] [id u64] [reg u64] [ins u64] [outs u64] [name u64] [base u64] [start u64] [end u64] [token u64] [j u64]] [
+      [s16 [[stride u64]] [mul] [index [u64 '8']]]
+      [s17 [[addr u64]] [add] [stride [u64 '8']]]
+      [s18 [[sig u64]] [add] [addr [u64 '4']]]
+      [s19 [] [call store_entry] [g addr kind owner id reg]]
+      [s20 [] [call store_entry] [g sig ins outs [u64 '0'] owner]]
+      [s21 [[meta ptr]] [call front_decl] [h index]]
+      [s22 [[a u64]] [add] [base start]]
+      [s23 [[b u64]] [add] [base end]]
+      [s24 [[i u64]] [add] [base token]]
+      [s25 [[k u64]] [add] [base j]]
+      [s26 [] [call store_entry] [meta [u64 '0'] name a b [u64 '0']]]
+      [s27 [] [call store_entry] [meta [u64 '4'] i k [u64 '0'] [u64 '0']]]
+    ] [s28 ret [[bool +] end]]]
+    [fail [[pos u64]] [
+    ] [s29 ret [[bool -] pos]]]
+  ]]
+  [fn front_declarations [ptr ptr u64 ptr ptr ptr ptr u64] [u8 u64] front_declarations_contract [
+    [entry [[src ptr] [p ptr] [n u64] [w ptr] [g ptr] [h ptr] [manifest ptr] [owner u64]] [
+      [s0 [[s u8] [pos u64]] [call check_statics] [p n w [u64 '2000000']]]
+      [s1 [[valid bool]] [eq] [s [u8 '0']]]
+      [s2 [[deferred bool]] [eq] [s [u8 '48']]]
+      [s3 [[ok bool]] [or] [valid deferred]]
+    ] [s4 if ok [header [src p n w g h manifest owner]] [fail [s pos]]]]
+    [header [[src ptr] [p ptr] [n u64] [w ptr] [g ptr] [h ptr] [manifest ptr] [owner u64]] [
+      [s5 [[u ptr]] [call front_unit] [h owner]]
+      [s6 [[start u64]] [call get_word] [h [u64 '0']]]
+      [s7 [[count u64]] [call get_word] [w [u64 '4']]]
+      [s8 [[base u64]] [call get_word] [h [u64 '9']]]
+      [s9 [[name u64]] [call get_word] [w [u64 '0']]]
+      [s10 [[full u64]] [call span_add] [name base]]
+      [s11 [] [call set_word] [u [u64 '3'] base]]
+      [s12 [] [call store_entry] [u [u64 '4'] n start count full]]
+      [s13 [[total u64]] [add] [start count]]
+      [s14 [[room bool]] [le] [total [u64 '65536']]]
+    ] [s15 if room [scope [src p n w g h manifest owner u start total name]] [fail [[u8 '95'] total]]]]
+    [scope [[src ptr] [p ptr] [n u64] [w ptr] [g ptr] [h ptr] [manifest ptr] [owner u64] [u ptr] [index u64] [total u64] [name u64]] [
+      [s16 [[bundle u64]] [call get_word] [h [u64 '7']]]
+      [s17 [[single bool]] [eq] [bundle [u64 '0']]]
+    ] [s18 if single [first [src p n w g h manifest owner index total]] [require [src p n w g h manifest owner u index total name]]]]
+    [require [[src ptr] [p ptr] [n u64] [w ptr] [g ptr] [h ptr] [manifest ptr] [owner u64] [u ptr] [index u64] [total u64] [name u64]] [
+      [s19 [[expected u64]] [call get_word] [u [u64 '0']]]
+      [s20 [[ok bool]] [call span_equal] [p name manifest expected]]
+    ] [s21 if ok [first [src p n w g h manifest owner index total]] [fail [[u8 '96'] [u64 '0']]]]]
+    [first [[src ptr] [p ptr] [n u64] [w ptr] [g ptr] [h ptr] [manifest ptr] [owner u64] [index u64] [total u64]] [
+      [s22 [[row u64]] [call get_word] [w [u64 '3']]]
+      [s23 [] [call set_word] [h [u64 '0'] total]]
+      [s24 [] [call set_word] [h [u64 '13'] owner]]
+      [s25 [] [call set_word] [h [u64 '14'] index]]
+    ] [s26 go [next [src p n w g h manifest owner index total row]]]]
+    [next [[src ptr] [p ptr] [n u64] [w ptr] [g ptr] [h ptr] [manifest ptr] [owner u64] [index u64] [total u64] [row u64]] [
+      [s27 [[ok bool] [pos u64]] [call front_definition] [src p n w g h manifest row owner index]]
+    ] [s28 if ok [more [src p n w g h manifest owner index total row]] [fail [[u8 '97'] pos]]]]
+    [more [[src ptr] [p ptr] [n u64] [w ptr] [g ptr] [h ptr] [manifest ptr] [owner u64] [index u64] [total u64] [row u64]] [
+      [s29 [[j u64]] [add] [index [u64 '1']]]
+      [s30 [[k u64]] [add] [row [u64 '4']]]
+      [s31 [[more bool]] [lt] [j total]]
+    ] [s32 if more [next [src p n w g h manifest owner j total k]] [done [total]]]]
+    [done [[total u64]] [
+    ] [s33 ret [[u8 '0'] total]]]
+    [fail [[s u8] [pos u64]] [
+    ] [s34 ret [s pos]]]
+  ]]
+])

@@ -1,0 +1,184 @@
+!s1 (name SourceTree entry r2_at decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import wire_text procedure wire_text_contract]
+  [import span_parts procedure span_parts_contract]
+  [fn r2_put [ptr u64 u64 u64 u64] [] r2_put_contract [
+    [entry [[w ptr] [i u64] [at u64] [kind u64] [data u64]] [
+      [s0 [[end u64]] [call get_word] [w [u64 '8']]]
+      [s1 [[high u64]] [shl] [at [u8 '32']]]
+      [s2 [[bits u64]] [shl] [end [u8 '8']]]
+      [s3 [[tag u64]] [or] [high kind]]
+      [s4 [[header u64]] [or] [tag bits]]
+      [s5 [] [call set_word] [w i header]]
+      [s6 [] [call assign] [w i [u64 '1'] data]]
+    ] [s7 ret []]]
+  ]]
+  [fn r2_push [ptr u64 u64 u64] [bool] r2_push_contract [
+    [entry [[w ptr] [at u64] [kind u64] [data u64]] [
+      [s0 [[i u64]] [call get_word] [w [u64 '8']]]
+      [s1 [[end u64]] [add] [i [u64 '2']]]
+      [s2 [[room bool]] [le] [end [u64 '8396800']]]
+    ] [s3 if room [save [w i end at kind data]] [fail [w]]]]
+    [save [[w ptr] [i u64] [end u64] [at u64] [kind u64] [data u64]] [
+      [s4 [] [call set_word] [w [u64 '8'] end]]
+      [s5 [] [call r2_put] [w i at kind data]]
+    ] [s6 ret [[bool +]]]]
+    [fail [[w ptr]] [
+      [s7 [] [call set_word] [w [u64 '13'] [u64 '171']]]
+    ] [s8 ret [[bool -]]]]
+  ]]
+  [fn r2_header [ptr u64] [u64 u64 u64] r2_header_contract [
+    [entry [[w ptr] [i u64]] [
+      [s0 [[none bool]] [eq] [i [u64 '0']]]
+    ] [s1 if none [fail []] [load [w i]]]]
+    [load [[w ptr] [i u64]] [
+      [s2 [[raw u64]] [call get_word] [w i]]
+      [s3 [[kind u64]] [and] [raw [u64 '255']]]
+      [s4 [[end u64]] [lsr] [raw [u8 '8']]]
+      [s5 [[next u64]] [and] [end [u64 '16777215']]]
+      [s6 [[at u64]] [lsr] [raw [u8 '32']]]
+    ] [s7 ret [kind next at]]]
+    [fail [] [
+    ] [s8 ret [[u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn r2_kind [ptr u64] [u64] r2_kind_contract [
+    [entry [[w ptr] [i u64]] [
+      [s0 [[k u64] [next u64] [at u64]] [call r2_header] [w i]]
+    ] [s1 ret [k]]]
+  ]]
+  [fn r2_next [ptr u64] [u64] r2_next_contract [
+    [entry [[w ptr] [i u64]] [
+      [s0 [[k u64] [next u64] [at u64]] [call r2_header] [w i]]
+    ] [s1 ret [next]]]
+  ]]
+  [fn r2_pos [ptr u64] [u64] r2_pos_contract [
+    [entry [[w ptr] [i u64]] [
+      [s0 [[k u64] [next u64] [at u64]] [call r2_header] [w i]]
+    ] [s1 ret [at]]]
+  ]]
+  [fn r2_data [ptr u64] [u64] r2_data_contract [
+    [entry [[w ptr] [i u64]] [
+      [s0 [[none bool]] [eq] [i [u64 '0']]]
+    ] [s1 if none [fail []] [load [w i]]]]
+    [load [[w ptr] [i u64]] [
+      [s2 [[value u64]] [call field] [w i [u64 '1']]]
+    ] [s3 ret [value]]]
+    [fail [] [
+    ] [s4 ret [[u64 '0']]]]
+  ]]
+  [fn r2_tag [ptr ptr u64] [u128] r2_tag_contract [
+    [entry [[p ptr] [w ptr] [i u64]] [
+      [s0 [[k u64]] [call r2_kind] [w i]]
+      [s1 [[name u64]] [call r2_data] [w i]]
+      [s2 [[text bool]] [eq] [k [u64 '5']]]
+    ] [s3 if text [text [p name]] [alias [k name]]]]
+    [text [[p ptr] [name u64]] [
+      [s4 [[a u64] [b u64]] [call span_parts] [name]]
+      [s5 [[v u128]] [call wire_text] [p a b]]
+    ] [s6 ret [v]]]
+    [alias [[k u64] [name u64]] [
+      [s7 [[synthetic bool]] [eq] [k [u64 '6']]]
+      [s8 [[x u64]] [select] [synthetic name [u64 '0']]]
+      [s9 [[v u128]] [cast u128] [x]]
+    ] [s10 ret [v]]]
+  ]]
+  [fn r2_size [ptr u64 u64] [u64] r2_size_contract [
+    [entry [[w ptr] [i u64] [kind u64]] [
+      [s0 [[k u64]] [call r2_kind] [w i]]
+      [s1 [[ok bool]] [eq] [k kind]]
+      [s2 [[n u64]] [call r2_data] [w i]]
+      [s3 [[count u64]] [select] [ok n [u64 '18446744073709551615']]]
+    ] [s4 ret [count]]]
+  ]]
+  [fn r2_at [ptr u64 u64] [u64] r2_at_contract [
+    [entry [[w ptr] [root u64] [index u64]] [
+      [s0 [[count u64]] [call r2_size] [w root [u64 '1']]]
+      [s1 [[valid bool]] [lt] [count [u64 '4194305']]]
+      [s2 [[inside bool]] [lt] [index count]]
+      [s3 [[ok bool]] [and] [inside valid]]
+      [s4 [[first u64]] [add] [root [u64 '2']]]
+    ] [s5 if ok [next [w first index]] [fail []]]]
+    [next [[w ptr] [i u64] [k u64]] [
+      [s6 [[done bool]] [eq] [k [u64 '0']]]
+    ] [s7 if done [done [i]] [more [w i k]]]]
+    [more [[w ptr] [i u64] [k u64]] [
+      [s8 [[j u64]] [call r2_next] [w i]]
+      [s9 [[left u64]] [sub] [k [u64 '1']]]
+    ] [s10 go [next [w j left]]]]
+    [done [[i u64]] [
+    ] [s11 ret [i]]]
+    [fail [] [
+    ] [s12 ret [[u64 '0']]]]
+  ]]
+  [fn r2_find [ptr ptr u64 u128] [u64] r2_find_contract [
+    [entry [[p ptr] [w ptr] [root u64] [tag u128]] [
+      [s0 [[k u64] [end u64] [at u64]] [call r2_header] [w root]]
+      [s1 [[map bool]] [eq] [k [u64 '3']]]
+      [s2 [[first u64]] [add] [root [u64 '2']]]
+    ] [s3 if map [next [p w first end tag]] [fail []]]]
+    [next [[p ptr] [w ptr] [i u64] [end u64] [tag u128]] [
+      [s4 [[more bool]] [lt] [i end]]
+    ] [s5 if more [key [p w i end tag]] [fail []]]]
+    [key [[p ptr] [w ptr] [i u64] [end u64] [tag u128]] [
+      [s6 [[name u128]] [call r2_tag] [p w i]]
+      [s7 [[value u64]] [add] [i [u64 '2']]]
+      [s8 [[same bool]] [eq] [tag name]]
+      [s9 [[j u64]] [call r2_next] [w value]]
+    ] [s10 if same [done [value]] [next [p w j end tag]]]]
+    [done [[value u64]] [
+    ] [s11 ret [value]]]
+    [fail [] [
+    ] [s12 ret [[u64 '0']]]]
+  ]]
+  [fn r2_letter [u32] [bool] r2_letter_contract [
+    [entry [[c u32]] [
+      [s0 [[folded u32]] [or] [c [u32 '32']]]
+      [s1 [[delta u32]] [subw] [folded [u32 '97']]]
+      [s2 [[alpha bool]] [lt] [delta [u32 '26']]]
+      [s3 [[underscore bool]] [eq] [c [u32 '95']]]
+      [s4 [[ok bool]] [or] [alpha underscore]]
+    ] [s5 ret [ok]]]
+  ]]
+  [fn r2_identifier [ptr u64 u64] [bool] r2_identifier_contract [
+    [entry [[p ptr] [a u64] [b u64]] [
+    ] [s0 go [next [p a b [u64 '0']]]]]
+    [next [[p ptr] [i u64] [end u64] [count u64]] [
+      [s1 [[more bool]] [lt] [i end]]
+    ] [s2 if more [read [p i end count]] [done [count]]]]
+    [read [[p ptr] [i u64] [end u64] [count u64]] [
+      [s3 [[c u32] [j u64]] [call key_scalar] [p end i]]
+      [s4 [[name bool]] [call r2_letter] [c]]
+      [s5 [[delta u32]] [subw] [c [u32 '48']]]
+      [s6 [[digit bool]] [lt] [delta [u32 '10']]]
+      [s7 [[tail bool]] [lt] [[u64 '0'] count]]
+      [s8 [[number bool]] [and] [digit tail]]
+      [s9 [[good bool]] [or] [name number]]
+      [s10 [[room bool]] [lt] [count [u64 '64']]]
+      [s11 [[valid bool]] [and] [good room]]
+      [s12 [[n u64]] [add] [count [u64 '1']]]
+    ] [s13 if valid [next [p j end n]] [bad []]]]
+    [done [[count u64]] [
+      [s14 [[some bool]] [lt] [[u64 '0'] count]]
+    ] [s15 ret [some]]]
+    [bad [] [
+    ] [s16 ret [[bool -]]]]
+  ]]
+  [fn r2_id [ptr ptr u64] [u64] r2_id_contract [
+    [entry [[p ptr] [w ptr] [i u64]] [
+      [s0 [[k u64]] [call r2_kind] [w i]]
+      [s1 [[text bool]] [eq] [k [u64 '5']]]
+    ] [s2 if text [read [p w i]] [fail []]]]
+    [read [[p ptr] [w ptr] [i u64]] [
+      [s3 [[name u64]] [call r2_data] [w i]]
+      [s4 [[a u64] [b u64]] [call span_parts] [name]]
+      [s5 [[ok bool]] [call r2_identifier] [p a b]]
+      [s6 [[v u64]] [select] [ok name [u64 '0']]]
+    ] [s7 ret [v]]]
+    [fail [] [
+    ] [s8 ret [[u64 '0']]]]
+  ]]
+])

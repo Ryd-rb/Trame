@@ -1,0 +1,124 @@
+!s1 (name SurfaceLink entry sf_link decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import slot procedure slot_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import byte_at procedure byte_at_contract]
+  [import copy_range procedure copy_range_contract]
+  [import sha256_hex procedure sha256_hex_contract]
+  [import ap_fn procedure ap_fn_contract]
+  [import k_fn procedure k_fn_contract]
+  [import k_function procedure k_function_contract]
+  [import k_print_function procedure k_print_function_contract]
+  [import ap_position procedure ap_position_contract]
+  [fn sf_pin [ptr u64 ptr] [bool] sf_pin_contract [
+    [entry [[p ptr] [n u64] [w ptr]] [
+      [s0 [[out ptr]] [call slot] [w [u64 '136']]]
+      [s1 [[s u8] [size u64]] [call sha256_hex] [p n w [u64 '136'] out [u64 '64']]]
+      [s2 [[valid bool]] [eq] [s [u8 '0']]]
+      [s3 [[a u64]] [call get_word] [w [u64 '0']]]
+      [s4 [[b u64]] [call get_word] [w [u64 '1']]]
+      [s5 [[c u64]] [call get_word] [w [u64 '2']]]
+      [s6 [[d u64]] [call get_word] [w [u64 '3']]]
+      [s7 [[e u64]] [call get_word] [w [u64 '4']]]
+      [s8 [[f u64]] [call get_word] [w [u64 '5']]]
+      [s9 [[g u64]] [call get_word] [w [u64 '6']]]
+      [s10 [[h u64]] [call get_word] [w [u64 '7']]]
+      [s11 [[v0 bool]] [eq] [a [u64 '0']]]
+      [s12 [[v1 bool]] [eq] [b [u64 '0']]]
+      [s13 [[v2 bool]] [eq] [c [u64 '0']]]
+      [s14 [[v3 bool]] [eq] [d [u64 '0']]]
+      [s15 [[v4 bool]] [eq] [e [u64 '0']]]
+      [s16 [[v5 bool]] [eq] [f [u64 '0']]]
+      [s17 [[v6 bool]] [eq] [g [u64 '0']]]
+      [s18 [[v7 bool]] [eq] [h [u64 '0']]]
+      [s19 [[x bool]] [and] [v0 v1]]
+      [s20 [[y bool]] [and] [v2 v3]]
+      [s21 [[z bool]] [and] [v4 v5]]
+      [s22 [[t bool]] [and] [v6 v7]]
+      [s23 [[l bool]] [and] [x y]]
+      [s24 [[r bool]] [and] [z t]]
+      [s25 [[same bool]] [and] [l r]]
+      [s26 [[ok bool]] [and] [same valid]]
+    ] [s27 ret [ok]]]
+  ]]
+  [fn sf_insert [ptr u64] [u64] sf_insert_contract [
+    [entry [[player ptr] [n u64]] [
+    ] [s0 go [next [player n [u64 '0']]]]]
+    [next [[p ptr] [n u64] [i u64]] [
+      [s1 [[ch u16]] [call byte_at] [p n i]]
+      [s2 [[bracket bool]] [eq] [ch [u16 '91']]]
+      [s3 [[j u64]] [add] [i [u64 '1']]]
+      [s4 [[more bool]] [lt] [j n]]
+    ] [s5 if bracket [done [j]] [advance [p n j more]]]]
+    [advance [[p ptr] [n u64] [j u64] [more bool]] [
+    ] [s6 if more [next [p n j]] [fail []]]]
+    [done [[pos u64]] [
+    ] [s7 ret [pos]]]
+    [fail [] [
+    ] [s8 ret [[u64 '0']]]]
+  ]]
+  [fn sf_expand [ptr ptr ptr ptr ptr u64 u64 bool] [u8 u64] sf_expand_contract [
+    [entry [[p ptr] [w ptr] [a ptr] [e ptr] [joined ptr] [start u64] [limit u64] [short bool]] [
+      [s0 [[n u64]] [call get_word] [a [u64 '2']]]
+      [s1 [] [call set_word] [e [u64 '0'] [u64 '0']]]
+      [s2 [] [call set_word] [e [u64 '1'] [u64 '7']]]
+    ] [s3 go [next [p w a e joined start limit short n [u64 '0']]]]]
+    [next [[p ptr] [w ptr] [a ptr] [e ptr] [q ptr] [pos u64] [limit u64] [short bool] [n u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i n]]
+    ] [s5 if more [item [p w a e q pos limit short n i]] [done [pos]]]]
+    [item [[p ptr] [w ptr] [a ptr] [e ptr] [q ptr] [pos u64] [limit u64] [short bool] [n u64] [i u64]] [
+      [s6 [[row ptr]] [call ap_fn] [a i]]
+      [s7 [[node u64]] [call get_word] [row [u64 '6']]]
+      [s8 [[f ptr]] [call k_fn] [e i]]
+      [s9 [[ok bool]] [call k_function] [p w e node f]]
+    ] [s10 if ok [emit [p w a e q pos limit short n i f]] [fail [e]]]]
+    [emit [[p ptr] [w ptr] [a ptr] [e ptr] [q ptr] [pos u64] [limit u64] [short bool] [n u64] [i u64] [f ptr]] [
+      [s11 [[end u64]] [call k_print_function] [p w e q pos short f]]
+      [s12 [[fits bool]] [le] [end limit]]
+      [s13 [[j u64]] [add] [i [u64 '1']]]
+      [s14 [] [call set_word] [e [u64 '0'] j]]
+    ] [s15 if fits [next [p w a e q end limit short n j]] [limit [end]]]]
+    [limit [[end u64]] [
+    ] [s16 ret [[u8 '171'] end]]]
+    [fail [[e ptr]] [
+      [s17 [[node u64]] [call get_word] [e [u64 '11']]]
+    ] [s18 ret [[u8 '163'] node]]]
+    [done [[pos u64]] [
+    ] [s19 ret [[u8 '0'] pos]]]
+  ]]
+  [fn sf_link [ptr ptr ptr ptr ptr ptr u64 u64] [u8 u64 u64] sf_link_contract [
+    [entry [[p ptr] [w ptr] [a ptr] [e ptr] [joined ptr] [player ptr] [n u64] [target u64]] [
+      [s0 [[device bool]] [eq] [target [u64 '10']]]
+    ] [s1 if device [suffix [player n joined [u64 '0'] [u64 '0']]] [header [p w a e joined player n]]]]
+    [header [[p ptr] [w ptr] [a ptr] [e ptr] [joined ptr] [player ptr] [n u64]] [
+      [s2 [[first u64]] [call sf_insert] [player n]]
+      [s3 [[s u8] [start u64]] [call copy_range] [player [u64 '0'] first joined [u64 '4194304'] [u64 '0']]]
+      [s4 [[suffix u64]] [sub] [n first]]
+      [s5 [[limit u64]] [sub] [[u64 '4194304'] suffix]]
+      [s6 [[valid bool]] [lt] [[u64 '0'] first]]
+    ] [s7 if valid [regular [p w a e joined player n first limit]] [error [[u8 '196'] [u64 '0']]]]]
+    [regular [[p ptr] [w ptr] [a ptr] [e ptr] [joined ptr] [player ptr] [n u64] [first u64] [limit u64]] [
+      [s8 [[s u8] [end u64]] [call sf_expand] [p w a e joined first limit [bool -]]]
+      [s9 [[retry bool]] [eq] [s [u8 '171']]]
+    ] [s10 if retry [short [p w a e joined player n first limit]] [result [w a joined player n first s end]]]]
+    [short [[p ptr] [w ptr] [a ptr] [e ptr] [joined ptr] [player ptr] [n u64] [first u64] [limit u64]] [
+      [s11 [[s u8] [end u64]] [call sf_expand] [p w a e joined first limit [bool +]]]
+    ] [s12 go [result [w a joined player n first s end]]]]
+    [result [[w ptr] [a ptr] [joined ptr] [player ptr] [n u64] [first u64] [s u8] [end u64]] [
+      [s13 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s14 if ok [suffix [player n joined first end]] [failed [w a s end]]]]
+    [failed [[w ptr] [a ptr] [s u8] [end u64]] [
+      [s15 [[bad bool]] [eq] [s [u8 '163']]]
+    ] [s16 if bad [translate [w a s end]] [error [s end]]]]
+    [translate [[w ptr] [a ptr] [s u8] [node u64]] [
+      [s17 [[status u8] [part u64] [value u64]] [call ap_position] [w a s node]]
+    ] [s18 ret [status part value]]]
+    [suffix [[player ptr] [n u64] [joined ptr] [first u64] [end u64]] [
+      [s19 [[s u8] [size u64]] [call copy_range] [player first n joined [u64 '4194304'] end]]
+    ] [s20 ret [s [u64 '0'] size]]]
+    [error [[s u8] [value u64]] [
+    ] [s21 ret [s [u64 '0'] value]]]
+  ]]
+])

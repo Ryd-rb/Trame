@@ -1,0 +1,213 @@
+!s1 (name ApplicationFiles entry app_load decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import path_copy procedure path_copy_contract]
+  [import char_write procedure char_write_contract]
+  [import wide_string procedure wide_string_contract]
+  [import copy_range procedure copy_range_contract]
+  [import build_input procedure build_input_contract]
+  [import report procedure report_contract]
+  [import revision_two procedure revision_two_contract]
+  [import r2_find procedure r2_find_contract]
+  [import r2_size procedure r2_size_contract]
+  [import r2_id procedure r2_id_contract]
+  [import r2_at procedure r2_at_contract]
+  [import ap_stem procedure ap_stem_contract]
+  [import span_parts procedure span_parts_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [fn af_start [ptr ptr] [u64] af_start_contract [
+    [entry [[ctl ptr] [dst ptr]] [
+      [s0 [[pos u64]] [call path_copy] [ctl dst [u64 '2'] [bool -]]]
+      [s1 [] [call char_write] [dst pos [u16 '92']]]
+      [s2 [[at u64]] [add] [pos [u64 '1']]]
+    ] [s3 ret [at]]]
+  ]]
+  [fn af_file [ptr u128] [] af_file_contract [
+    [entry [[ctl ptr] [name u128]] [
+      [s0 [[dst ptr]] [call byte_ptr] [ctl [u64 '4096']]]
+      [s1 [[pos u64]] [call af_start] [ctl dst]]
+      [s2 [[size u64]] [call wide_string] [dst pos name]]
+    ] [s3 ret []]]
+  ]]
+  [fn af_module [ptr ptr u64] [] af_module_contract [
+    [entry [[ctl ptr] [src ptr] [name u64]] [
+      [s0 [[dst ptr]] [call byte_ptr] [ctl [u64 '4096']]]
+      [s1 [[pos u64]] [call af_start] [ctl dst]]
+      [s2 [[a u64] [b u64]] [call span_parts] [name]]
+    ] [s3 go [next [src dst a b pos]]]]
+    [next [[src ptr] [dst ptr] [i u64] [end u64] [pos u64]] [
+      [s4 [[more bool]] [lt] [i end]]
+    ] [s5 if more [copy [src dst i end pos]] [done [dst pos]]]]
+    [copy [[src ptr] [dst ptr] [i u64] [end u64] [pos u64]] [
+      [s6 [[x u32] [j u64]] [call key_scalar] [src end i]]
+      [s7 [[v u16]] [cast u16] [x]]
+      [s8 [] [call char_write] [dst pos v]]
+      [s9 [[k u64]] [add] [pos [u64 '1']]]
+    ] [s10 go [next [src dst j end k]]]]
+    [done [[dst ptr] [pos u64]] [
+      [s11 [[len u64]] [call wide_string] [dst pos [u128 '111520460731438']]]
+    ] [s12 ret []]]
+  ]]
+  [fn af_player [ptr] [u64 u64 u64 u64] af_player_contract [
+    [entry [[ctl ptr]] [
+      [s0 [[which u64]] [call get_word] [ctl [u64 '22']]]
+      [s1 [[dst ptr]] [call byte_ptr] [ctl [u64 '4096']]]
+      [s2 [[local bool]] [eq] [which [u64 '0']]]
+      [s3 [[pos u64]] [call path_copy] [ctl dst which local]]
+    ] [s4 if local [default [ctl dst pos]] [ready [ctl]]]]
+    [default [[ctl ptr] [dst ptr] [pos u64]] [
+      [s5 [[end u64]] [call wide_string] [dst pos [u128 '31390219087143263817202494576']]]
+    ] [s6 go [ready [ctl]]]]
+    [ready [[ctl ptr]] [
+      [s7 [] [call set_word] [ctl [u64 '4'] [u64 '35']]]
+      [s8 [[used u64]] [call get_word] [ctl [u64 '8']]]
+      [s9 [[left u64]] [sub] [[u64 '4194304'] used]]
+    ] [s10 ret [[u64 '1'] left [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn af_next [ptr ptr ptr] [u64 u64 u64 u64] af_next_contract [
+    [entry [[ctl ptr] [src ptr] [w ptr]] [
+      [s0 [[count u64]] [call get_word] [ctl [u64 '9']]]
+      [s1 [[m u64]] [call get_word] [ctl [u64 '24']]]
+      [s2 [[target u64]] [call get_word] [ctl [u64 '7']]]
+      [s3 [[kernel bool]] [le] [count m]]
+    ] [s4 if kernel [kernel [ctl src w count target]] [tail [ctl src w count target m]]]]
+    [kernel [[ctl ptr] [src ptr] [w ptr] [count u64] [target u64]] [
+      [s5 [[list u64]] [call get_word] [ctl [u64 '23']]]
+      [s6 [[index u64]] [sub] [count [u64 '1']]]
+      [s7 [[key u64]] [call r2_at] [w list index]]
+    ] [s8 go [file [ctl src w count target key]]]]
+    [tail [[ctl ptr] [src ptr] [w ptr] [count u64] [target u64] [m u64]] [
+      [s9 [[k u64]] [add] [m [u64 '1']]]
+      [s10 [[graphic bool]] [eq] [count k]]
+    ] [s11 if graphic [graphic [ctl src w count target]] [other [ctl target]]]]
+    [graphic [[ctl ptr] [src ptr] [w ptr] [count u64] [target u64]] [
+      [s12 [[key u64]] [call get_word] [ctl [u64 '25']]]
+    ] [s13 go [file [ctl src w count target key]]]]
+    [file [[ctl ptr] [src ptr] [w ptr] [count u64] [target u64] [key u64]] [
+      [s14 [[name u64]] [call r2_id] [src w key]]
+      [s15 [[safe bool]] [call ap_stem] [src name target]]
+    ] [s16 if safe [read [ctl src name]] [error [ctl count]]]]
+    [read [[ctl ptr] [src ptr] [name u64]] [
+      [s17 [] [call af_module] [ctl src name]]
+      [s18 [[used u64]] [call get_word] [ctl [u64 '8']]]
+      [s19 [[left u64]] [sub] [[u64 '4194304'] used]]
+      [s20 [] [call set_word] [ctl [u64 '4'] [u64 '32']]]
+    ] [s21 ret [[u64 '1'] left [u64 '0'] [u64 '0']]]]
+    [other [[ctl ptr] [target u64]] [
+      [s22 [[cpu bool]] [eq] [target [u64 '11']]]
+    ] [s23 if cpu [guide [ctl]] [player [ctl]]]]
+    [guide [[ctl ptr]] [
+      [s24 [] [call af_file] [ctl [u128 '31390219087143214235208729938']]]
+      [s25 [] [call set_word] [ctl [u64 '4'] [u64 '33']]]
+    ] [s26 ret [[u64 '9'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [player [[ctl ptr]] [
+      [s27 [[a u64] [b u64] [c u64] [d u64]] [call af_player] [ctl]]
+    ] [s28 ret [a b c d]]]
+    [error [[ctl ptr] [count u64]] [
+      [s29 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl [u64 '4'] [u64 '179'] count [u64 '0']]]
+    ] [s30 ret [a b c d]]]
+  ]]
+  [fn af_root [ptr ptr u64 ptr] [u64 u64 u64 u64] af_root_contract [
+    [entry [[ctl ptr] [src ptr] [n u64] [w ptr]] [
+      [s0 [[target u64]] [call get_word] [ctl [u64 '7']]]
+      [s1 [[gpu bool]] [eq] [target [u64 '10']]]
+      [s2 [[profile u64]] [select] [gpu [u64 '100'] [u64 '97']]]
+      [s3 [[s u8] [root u64]] [call revision_two] [src n profile w]]
+      [s4 [[ok bool]] [eq] [s [u8 '0']]]
+      [s5 [[status u64]] [cast u64] [s]]
+    ] [s6 if ok [refs [ctl src w root]] [fail [ctl status root]]]]
+    [refs [[ctl ptr] [src ptr] [w ptr] [root u64]] [
+      [s7 [[list u64]] [call r2_find] [src w root [u128 '32488805222212971']]]
+      [s8 [[shader u64]] [call r2_find] [src w root [u128 '8314605234339017319']]]
+      [s9 [[m u64]] [call r2_size] [w list [u64 '1']]]
+      [s10 [[lo bool]] [le] [[u64 '1'] m]]
+      [s11 [[hi bool]] [le] [m [u64 '64']]]
+      [s12 [[both bool]] [and] [lo hi]]
+      [s13 [[some bool]] [lt] [[u64 '0'] shader]]
+      [s14 [[ok bool]] [and] [both some]]
+    ] [s15 if ok [ready [ctl src w list m shader]] [fail [ctl [u64 '179'] [u64 '0']]]]]
+    [ready [[ctl ptr] [src ptr] [w ptr] [list u64] [m u64] [shader u64]] [
+      [s16 [] [call set_word] [ctl [u64 '23'] list]]
+      [s17 [] [call set_word] [ctl [u64 '24'] m]]
+      [s18 [] [call set_word] [ctl [u64 '25'] shader]]
+      [s19 [[a u64] [b u64] [c u64] [d u64]] [call af_next] [ctl src w]]
+    ] [s20 ret [a b c d]]]
+    [fail [[ctl ptr] [status u64] [value u64]] [
+      [s21 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl [u64 '4'] status [u64 '0'] value]]
+    ] [s22 ret [a b c d]]]
+  ]]
+  [fn app_load [ptr ptr ptr ptr ptr u64] [u64 u64 u64 u64] app_load_contract [
+    [entry [[ctl ptr] [src ptr] [sizes ptr] [w ptr] [file ptr] [phase u64]] [
+      [s0 [[n u64]] [call get_word] [ctl [u64 '1']]]
+      [s1 [[directory bool]] [eq] [phase [u64 '30']]]
+    ] [s2 if directory [directory [ctl n]] [other [ctl src sizes w file phase n]]]]
+    [directory [[ctl ptr] [attrs u64]] [
+      [s3 [[bits u64]] [and] [attrs [u64 '1040']]]
+      [s4 [[valid bool]] [eq] [bits [u64 '16']]]
+    ] [s5 if valid [first [ctl]] [error [ctl [u64 '83'] [u64 '0'] attrs]]]]
+    [first [[ctl ptr]] [
+      [s6 [] [call build_input] [ctl]]
+      [s7 [] [call af_file] [ctl [u128 '478976731676380301451629']]]
+      [s8 [] [call set_word] [ctl [u64 '4'] [u64 '31']]]
+      [s9 [] [call set_word] [ctl [u64 '8'] [u64 '0']]]
+      [s10 [] [call set_word] [ctl [u64 '9'] [u64 '0']]]
+    ] [s11 ret [[u64 '1'] [u64 '4194304'] [u64 '0'] [u64 '0']]]]
+    [other [[ctl ptr] [src ptr] [sizes ptr] [w ptr] [file ptr] [phase u64] [n u64]] [
+      [s12 [[optional bool]] [eq] [phase [u64 '33']]]
+    ] [s13 if optional [probe [ctl n]] [data [ctl src sizes w file phase n]]]]
+    [probe [[ctl ptr] [attrs u64]] [
+      [s14 [[absent bool]] [eq] [attrs [u64 '4294967295']]]
+    ] [s15 if absent [player [ctl]] [guide [ctl attrs]]]]
+    [guide [[ctl ptr] [attrs u64]] [
+      [s16 [[bits u64]] [and] [attrs [u64 '1040']]]
+      [s17 [[safe bool]] [eq] [bits [u64 '0']]]
+      [s18 [[part u64]] [call get_word] [ctl [u64 '9']]]
+    ] [s19 if safe [read [ctl]] [error [ctl [u64 '83'] part attrs]]]]
+    [read [[ctl ptr]] [
+      [s20 [] [call set_word] [ctl [u64 '4'] [u64 '34']]]
+      [s21 [[used u64]] [call get_word] [ctl [u64 '8']]]
+      [s22 [[left u64]] [sub] [[u64 '4194304'] used]]
+    ] [s23 ret [[u64 '1'] left [u64 '0'] [u64 '0']]]]
+    [data [[ctl ptr] [src ptr] [sizes ptr] [w ptr] [file ptr] [phase u64] [n u64]] [
+      [s24 [[part u64]] [call get_word] [ctl [u64 '9']]]
+      [s25 [[used u64]] [call get_word] [ctl [u64 '8']]]
+      [s26 [[left u64]] [sub] [[u64 '4194304'] used]]
+      [s27 [[fits bool]] [le] [n left]]
+      [s28 [[positive bool]] [lt] [[u64 '0'] n]]
+      [s29 [[ok bool]] [and] [fits positive]]
+    ] [s30 if ok [copy [ctl src sizes w file phase n part used]] [error [ctl [u64 '179'] part n]]]]
+    [copy [[ctl ptr] [src ptr] [sizes ptr] [w ptr] [file ptr] [phase u64] [n u64] [part u64] [used u64]] [
+      [s31 [[s u8] [end u64]] [call copy_range] [file [u64 '0'] n src [u64 '4194304'] used]]
+      [s32 [] [call set_word] [sizes part n]]
+      [s33 [[count u64]] [add] [part [u64 '1']]]
+      [s34 [] [call set_word] [ctl [u64 '8'] end]]
+      [s35 [] [call set_word] [ctl [u64 '9'] count]]
+      [s36 [[good bool]] [eq] [s [u8 '0']]]
+    ] [s37 if good [route [ctl src w phase end count]] [error [ctl [u64 '171'] part used]]]]
+    [route [[ctl ptr] [src ptr] [w ptr] [phase u64] [end u64] [count u64]] [
+      [s38 [[first bool]] [eq] [phase [u64 '31']]]
+    ] [s39 if first [root [ctl src end w]] [more [ctl src w phase end count]]]]
+    [root [[ctl ptr] [src ptr] [end u64] [w ptr]] [
+      [s40 [[a u64] [b u64] [c u64] [d u64]] [call af_root] [ctl src end w]]
+    ] [s41 ret [a b c d]]]
+    [more [[ctl ptr] [src ptr] [w ptr] [phase u64] [end u64] [count u64]] [
+      [s42 [[source bool]] [eq] [phase [u64 '32']]]
+    ] [s43 if source [next [ctl src w]] [last [ctl phase end count]]]]
+    [next [[ctl ptr] [src ptr] [w ptr]] [
+      [s44 [[a u64] [b u64] [c u64] [d u64]] [call af_next] [ctl src w]]
+    ] [s45 ret [a b c d]]]
+    [last [[ctl ptr] [phase u64] [end u64] [count u64]] [
+      [s46 [[final bool]] [eq] [phase [u64 '35']]]
+    ] [s47 if final [build [ctl end count]] [player [ctl]]]]
+    [player [[ctl ptr]] [
+      [s48 [[a u64] [b u64] [c u64] [d u64]] [call af_player] [ctl]]
+    ] [s49 ret [a b c d]]]
+    [build [[ctl ptr] [end u64] [count u64]] [
+      [s50 [] [call set_word] [ctl [u64 '4'] [u64 '3']]]
+    ] [s51 ret [[u64 '6'] end count [u64 '0']]]]
+    [error [[ctl ptr] [reason u64] [part u64] [value u64]] [
+      [s52 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl [u64 '4'] reason part value]]
+    ] [s53 ret [a b c d]]]
+  ]]
+])

@@ -1,0 +1,153 @@
+!s1 (name M2Mask entry um_mask decls [
+  [import um_bit procedure um_bit_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import fields procedure fields_contract]
+  [import um_reads procedure um_reads_contract]
+  [import um_seal procedure um_seal_contract]
+  [import um_save procedure um_save_contract]
+  [import copy_range procedure copy_range_contract]
+  [fn fresh_cell [u64] [u64 u64] fresh_cell_contract [
+    [entry [[used u64]] [
+    ] [s0 go [next [used [u64 '1']]]]]
+    [next [[used u64] [i u64]] [
+      [s1 [[bit u64]] [call um_bit] [i]]
+      [s2 [[has u64]] [and] [bit used]]
+      [s3 [[free bool]] [eq] [has [u64 '0']]]
+      [s4 [[after u64]] [or] [used bit]]
+    ] [s5 if free [done [after i]] [more [used i]]]]
+    [more [[used u64] [i u64]] [
+      [s6 [[j u64]] [add] [i [u64 '1']]]
+      [s7 [[more bool]] [lt] [j [u64 '16']]]
+    ] [s8 if more [next [used j]] [done [used [u64 '0']]]]]
+    [done [[used u64] [r u64]] [
+    ] [s9 ret [used r]]]
+  ]]
+  [fn mask_read [ptr u64 bool] [u64] mask_read_contract [
+    [entry [[names ptr] [r u64] [valid bool]] [
+    ] [s0 if valid [read [names r]] [done [r]]]]
+    [read [[names ptr] [r u64]] [
+      [s1 [[v u64]] [call get_word] [names r]]
+    ] [s2 ret [v]]]
+    [done [[v u64]] [
+    ] [s3 ret [v]]]
+  ]]
+  [fn mask_arm [ptr u64 u64 ptr u64 u64 ptr] [u64 u64 u64 u64 u64] mask_arm_contract [
+    [entry [[image ptr] [start u64] [stop u64] [out ptr] [pos u64] [used u64] [names ptr]] [
+    ] [s0 go [init [image start stop out pos used names [u64 '0']]]]]
+    [init [[image ptr] [start u64] [stop u64] [out ptr] [pos u64] [used u64] [names ptr] [i u64]] [
+      [s1 [] [call set_word] [names i i]]
+      [s2 [[j u64]] [add] [i [u64 '1']]]
+      [s3 [[more bool]] [lt] [j [u64 '16']]]
+    ] [s4 if more [init [image start stop out pos used names j]] [next [image start stop out pos used names]]]]
+    [next [[image ptr] [i u64] [stop u64] [out ptr] [pos u64] [used u64] [names ptr]] [
+      [s5 [[more bool]] [lt] [i stop]]
+    ] [s6 if more [read [image i stop out pos used names]] [fail []]]]
+    [read [[image ptr] [i u64] [stop u64] [out ptr] [pos u64] [used u64] [names ptr]] [
+      [s7 [[op u64] [a u64] [b u64] [c u64]] [call fields] [image i]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+      [s9 [[pure bool]] [lt] [op [u64 '16']]]
+    ] [s10 if pure [data [image j stop out pos used names op a b c]] [control [j stop pos used names op a b c]]]]
+    [data [[image ptr] [j u64] [stop u64] [out ptr] [pos u64] [used u64] [names ptr] [op u64] [a u64] [b u64] [c u64]] [
+      [s11 [[ra bool] [rb bool] [rc bool]] [call um_reads] [op]]
+      [s12 [[x u64]] [call mask_read] [names b rb]]
+      [s13 [[y u64]] [call mask_read] [names c rc]]
+      [s14 [[d u64]] [call get_word] [names a]]
+      [s15 [[first bool]] [eq] [a d]]
+    ] [s16 if first [fresh [image j stop out pos used names op a x y]] [save [image j stop out pos used names op a x y d]]]]
+    [fresh [[image ptr] [j u64] [stop u64] [out ptr] [pos u64] [used u64] [names ptr] [op u64] [a u64] [x u64] [y u64]] [
+      [s17 [[all u64] [r u64]] [call fresh_cell] [used]]
+      [s18 [[ok bool]] [lt] [[u64 '0'] r]]
+    ] [s19 if ok [save [image j stop out pos all names op a x y r]] [fail []]]]
+    [save [[image ptr] [j u64] [stop u64] [out ptr] [pos u64] [used u64] [names ptr] [op u64] [a u64] [x u64] [y u64] [r u64]] [
+      [s20 [] [call set_word] [names a r]]
+      [s21 [] [call um_save] [out pos op r x y]]
+      [s22 [[k u64]] [add] [pos [u64 '1']]]
+    ] [s23 go [next [image j stop out k used names]]]]
+    [control [[j u64] [stop u64] [pos u64] [used u64] [names ptr] [op u64] [a u64] [b u64] [c u64]] [
+      [s24 [[returned bool]] [eq] [op [u64 '18']]]
+      [s25 [[last bool]] [eq] [j stop]]
+      [s26 [[ok bool]] [and] [last returned]]
+    ] [s27 if ok [done [pos used names a b c]] [fail []]]]
+    [done [[pos u64] [used u64] [names ptr] [a u64] [b u64] [c u64]] [
+      [s28 [[x u64]] [call get_word] [names a]]
+      [s29 [[y u64]] [call get_word] [names b]]
+      [s30 [[z u64]] [call get_word] [names c]]
+    ] [s31 ret [pos used x y z]]]
+    [fail [] [
+    ] [s32 ret [[u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn mask_merge [ptr u64 u64 u64 u64 u64] [u64 u64 u64] mask_merge_contract [
+    [entry [[out ptr] [pos u64] [used u64] [mask u64] [a u64] [b u64]] [
+      [s0 [[same bool]] [eq] [a b]]
+    ] [s1 if same [done [pos used a]] [fresh [out pos used mask a b]]]]
+    [fresh [[out ptr] [pos u64] [used u64] [mask u64] [a u64] [b u64]] [
+      [s2 [[all u64] [d u64]] [call fresh_cell] [used]]
+      [s3 [[room bool]] [lt] [[u64 '0'] d]]
+      [s4 [[any bool]] [lt] [[u64 '0'] pos]]
+      [s5 [[ok bool]] [and] [room any]]
+    ] [s6 if ok [emit [out pos all mask a b d]] [fail []]]]
+    [emit [[out ptr] [pos u64] [used u64] [mask u64] [a u64] [b u64] [d u64]] [
+      [s7 [[i u64]] [add] [pos [u64 '1']]]
+      [s8 [[j u64]] [add] [pos [u64 '2']]]
+      [s9 [[k u64]] [add] [pos [u64 '3']]]
+      [s10 [] [call um_save] [out pos [u64 '8'] d a b]]
+      [s11 [] [call um_save] [out i [u64 '7'] d d mask]]
+      [s12 [] [call um_save] [out j [u64 '8'] d d b]]
+    ] [s13 ret [k used d]]]
+    [done [[pos u64] [used u64] [d u64]] [
+    ] [s14 ret [pos used d]]]
+    [fail [] [
+    ] [s15 ret [[u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn um_mask [ptr u64 ptr ptr u64] [u64] um_mask_contract [
+    [entry [[raw ptr] [n u64] [out ptr] [names ptr] [used u64]] [
+      [s0 [[image ptr]] [call byte_ptr] [raw [u64 '8']]]
+    ] [s1 go [scan [raw image n out names used [u64 '0']]]]]
+    [scan [[raw ptr] [image ptr] [n u64] [out ptr] [names ptr] [used u64] [pc u64]] [
+      [s2 [[op u64] [a u64] [b u64] [c u64]] [call fields] [image pc]]
+      [s3 [[data bool]] [lt] [op [u64 '16']]]
+      [s4 [[j u64]] [add] [pc [u64 '1']]]
+    ] [s5 if data [scan [raw image n out names used j]] [branch [raw image n out names used pc op a b]]]]
+    [branch [[raw ptr] [image ptr] [n u64] [out ptr] [names ptr] [used u64] [pc u64] [op u64] [a u64] [b u64]] [
+      [s6 [[br bool]] [eq] [op [u64 '16']]]
+      [s7 [[u u64] [m u64]] [call fresh_cell] [used]]
+      [s8 [[v u64] [z u64]] [call fresh_cell] [u]]
+      [s9 [[room bool]] [lt] [[u64 '0'] z]]
+      [s10 [[ok bool]] [and] [br room]]
+    ] [s11 if ok [prefix [raw image n out names v pc a b m z]] [fail []]]]
+    [prefix [[raw ptr] [image ptr] [n u64] [out ptr] [names ptr] [used u64] [pc u64] [a u64] [b u64] [m u64] [z u64]] [
+      [s12 [[body u64]] [mul] [pc [u64 '4']]]
+      [s13 [[length u64]] [add] [body [u64 '8']]]
+      [s14 [[s u8] [bytes u64]] [call copy_range] [raw [u64 '0'] length out [u64 '320'] [u64 '0']]]
+      [s15 [[i u64]] [add] [pc [u64 '1']]]
+      [s16 [[j u64]] [add] [pc [u64 '2']]]
+      [s17 [[k u64]] [add] [pc [u64 '3']]]
+      [s18 [] [call um_save] [out pc [u64 '6'] m a z]]
+      [s19 [] [call um_save] [out i [u64 '1'] z [u64 '1'] [u64 '0']]]
+      [s20 [] [call um_save] [out j [u64 '4'] m m z]]
+      [s21 [[p u64] [u u64] [x u64] [y u64] [r u64]] [call mask_arm] [image i b out k used names]]
+      [s22 [[ok bool]] [lt] [[u64 '0'] p]]
+    ] [s23 if ok [next [image n out names u b p m x y r]] [fail []]]]
+    [next [[image ptr] [n u64] [out ptr] [names ptr] [used u64] [b u64] [p u64] [m u64] [x u64] [y u64] [r u64]] [
+      [s24 [[q u64] [v u64] [a u64] [d u64] [c u64]] [call mask_arm] [image b n out p used names]]
+      [s25 [[ok bool]] [lt] [[u64 '0'] q]]
+    ] [s26 if ok [return [out q v m x a y d r c]] [fail []]]]
+    [return [[out ptr] [q u64] [used u64] [m u64] [x u64] [a u64] [y u64] [d u64] [r u64] [c u64]] [
+      [s27 [[p u64] [u u64] [i u64]] [call mask_merge] [out q used m x a]]
+      [s28 [[t u64] [v u64] [j u64]] [call mask_merge] [out p u m y d]]
+      [s29 [[z u64] [w u64] [k u64]] [call mask_merge] [out t v m r c]]
+      [s30 [[short bool]] [lt] [z [u64 '64']]]
+      [s31 [[positive bool]] [lt] [[u64 '0'] z]]
+      [s32 [[ok bool]] [and] [short positive]]
+    ] [s33 if ok [seal [out z i j k]] [fail []]]]
+    [seal [[out ptr] [z u64] [i u64] [j u64] [k u64]] [
+      [s34 [] [call um_save] [out z [u64 '18'] i j k]]
+      [s35 [[count u64]] [add] [z [u64 '1']]]
+      [s36 [[length u64]] [call um_seal] [out count]]
+    ] [s37 ret [count]]]
+    [fail [] [
+    ] [s38 ret [[u64 '0']]]]
+  ]]
+])

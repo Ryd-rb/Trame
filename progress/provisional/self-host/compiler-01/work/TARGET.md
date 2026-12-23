@@ -1,0 +1,1466 @@
+# Windows x64 development translation, version 1
+
+The artifact is a PE32+ console program. All multibyte fields are little
+endian. The checked representation is TCODE01 plus its site table and
+original source spans. No target routine fetches or interprets TCODE.
+Addresses below are RVAs, also file offsets in initialized sections.
+Only the loader supplies the imported addresses. Direct code and data
+references use signed rel32 measured from the following instruction.
+
+## Closed program
+
+Each function, block and site is in declaration order. A register and
+a transfer cell each hold 16 bytes, low then high. Unused bits are zero.
+A pointer holds the byte offset in the low word and the object ordinal
+in the high word. Function entry and block entry are the first site.
+The enclosing caller continuation is the next site. Every site is one
+nonempty contiguous interval, starting at 0x5000 for the first site.
+The range for false begins immediately after the true jump.
+
+Use G = R15, V = R14, X = R13, F = R12. RBX holds remaining fuel,
+EBP the current word. X is G+0x2000 (256 cells), F initially G+0x3010.
+Each of 256 frames starting at G+0x3000 stores previous V and the
+continuation address. The synthetic root returns to the adapter.
+V initially G+0x10000 (65536 cells across live frames).
+G+0 is the trace byte, G+8 the register end, G+16 the number of live
+object descriptors. Starting at G+0x400 each 32-byte descriptor holds
+the base address, byte size, initialization byte array address or zero
+for initialized read-only inputs, then the granted alignment. These
+loans are disjoint and live for one call. Only fixed startup and file
+services may create them. A memory observation occupies five qwords
+at G+0x40 in object, offset, width, low, high order.
+
+Use near Jcc (0f 8x), JMP (e9), CALL (e8) for all transfers between
+regions. Fault f jumps to 0x3000 + 16*f. The codes in order from 1
+are image, limit, storage, type, identity, position, alignment, access,
+uninitialized, integer, shift, boolean. Faults consume no tick.
+
+* Begin each site with MOV EBP,word (bd imm32), TEST RBX,RBX (4885db)
+  and JZ fault 2. A nonempty scalar or tuple write to V must first
+  guard its exclusive end. LEA R11,[V+16*end] (4d8d9e disp32),
+  CMP R11,[G+8] (4d3b5f08), JA fault 3. No guard for zero cells.
+* Operands A, B and C respectively use low/high RAX/RDX, RCX/R8,
+  R9/R10. Load low then high with MOV r64,[V+disp32] for a local,
+  MOV r64,imm64 for a literal, including the zero high word. Write
+  A with MOV [V+disp32],RAX and MOV [V+disp32+8],RDX. Stage in X
+  identically using X as base. Displacements are always four bytes.
+* Commit with DEC RBX (48ffcb), CMP byte [G],0 (41803f00),
+  JE short +10 (740a), MOV ECX,kind (b9 imm32), CALL 0x4000.
+  Kinds 0..4 are step, true, false, load and store. A transfer stages
+  every argument in order in X via A before writing V. After the guard
+  copy nonempty tuples with MOV RSI,X (4c89ee), MOV RDI,V (4c89f7),
+  MOV ECX,2*count and REP MOVSQ (f348a5). DF is clear throughout.
+* An unconditional edge stages, guards, copies, commits and jumps to
+  the target. An if loads A, TEST RAX,RAX (4885c0), JZ false, then
+  emits true and false edge sequences in that order. Both edge
+  commits have their own kind even when the targets coincide.
+* A call stages its arguments, checks F below G+0x4000 (4d8d9f00400000
+  4d39dc, JAE fault 3), saves V (4d893424), loads the following
+  site's address in R11 (4c8d1d rel32), saves that address and advances
+  F (4d895c2408 4983c410), advances V by 16 times the current local
+  count (4981c6 imm32), then guards, copies, commits and jumps to the
+  function's first block. Return stages, guards, copies, commits and
+  pops (4983ec10 4d8b3424 41ff642408). At a root return X still holds
+  the complete result tuple.
+* Scalar sites guard the new local if any, load the operands, perform
+  the operation below, store any result in V and commit. They fall
+  through to the next site.
+
+## Scalar operations
+
+On input, signed values are also zero above their declared width.
+Extension of A to signed 128 uses MOVSX RAX,AL/AX (480fbec0 or
+480fbfc0), CDQE (4898), or no instruction for 64, then CQO (4899).
+For B use 480fbec9, 480fbfc9, 4863c9 or nothing and 4989c8 49c1f83f.
+128 needs no extension. Trimming to a width below 128 uses 83e001
+for bool, 0fb6c0 for 8, 0fb7c0 for 16, 89c0 for 32, nothing for 64,
+then 31d2. A checked narrower result saves the full A (4989c1 4989d2),
+trims it, sign-extends A if the destination is signed, compares both
+halves against the saved pair (4c39c8 JNE fault 10, 4c39d2 JNE fault 10)
+and trims again for a signed destination. For a checked cast crossing
+signs test the high sign first (4885d2 JS fault 10). Bits is identity.
+
+For checked add and subtract sign-extend both signed inputs first.
+Use 4801c8 4c11c2 or 4829c8 4c19c2. The checked forms fault on OF
+(signed) or carry (unsigned) before checking the width. Wrapping forms
+trim only. Bitwise pair operations use 4821c8 4c21c2, 4831c8 4c31c2,
+4809c8 4c09c2 and 48f7d0 48f7d2 respectively for and, xor, or and inv.
+Only inv requires trimming. Select is 4885c0 490f44c9 4d0f44c2 4889c8
+4c89c2. Equality XORs the two pairs, ORs halves (4809d0) and uses SETE.
+For ordered integer comparisons sign-extend signed operands. LT subtracts
+B from A then uses SETB or SETL. LE subtracts A from B (4829c1 4919d0)
+then uses SETAE or SETGE. SETcc writes AL then 0fb6c0 31d2.
+
+## Shifts, multiply and divide
+
+Shifts first compare CL with the declared width (80f9 imm8 JAE fault 11).
+ASR sign-extends A before shifting. Widths below 128 use SHL, SHR or SAR
+on RAX by CL (48d3e0, 48d3e8, 48d3f8), then trim. At width 128,
+TEST CL,64 (f6c140) JNZ large. Small SHL is 480fa5c2 48d3e0, LSR
+480fadd0 48d3ea and ASR 480fadd0 48d3fa. JMP done. Large SHL is
+4889c2 31c0 48d3e2, LSR 4889d0 31d2 48d3e8 and ASR
+4889d0 48c1fa3f 48d3f8. The processor masks CL to six bits.
+
+For multiply below 128, wrapping uses 480fafc1 then trim. Checked
+multiply extends both operands if signed and uses MUL RCX (48f7e1)
+or IMUL RCX (48f7e9) then checks width. For narrow division and
+remainder test RCX (4885c9 JZ fault 10). Unsigned uses 48f7f1 then
+4889d0 for rem and 31d2 for either. Signed extends both operands.
+At 64 bits only, guard the minimum divided by negative one with
+4883f9ff JNE safe, 49b9 imm64(2^63) 4c39c8 JE fault 10.
+Then IDIV RCX (48f7f9), save remainder (4889d6), CQO (4899), check
+quotient width even for rem. For rem use 4889f0 and trim.
+
+Pair negation of A is 48f7d8 4883d200 48f7da and of B is 48f7d9
+4983d000 49f7d8. At width 128 only, checked signed multiply and
+signed division/remainder first save the quotient/product sign
+(4989d3 4d31c3) and for rem save the dividend sign too (4889d6).
+Take magnitudes with 4885d2 790a negate-A and 4d85c0 790a negate-B.
+To restore the checked sign, 4d85db JNS positive, negate-A,
+4889c1 4809d1 JZ done, 4885d2 JNS fault 10, JMP done,
+positive: 4885d2 JS fault 10. For rem only, replace A with the
+remainder (4c89c8 4c89d2), then if originally signed 4885f6 790a
+negate-A. Thus the quotient must always fit.
+
+* Pair multiplication saves A (4989c1 4989d2). For checked multiply
+  reject two nonzero high halves (4d85d2 7409 4d85c0 JNZ fault 10).
+  Form low product (48f7e1 4889c6 4889d7), then cross terms
+  4c89d0 48f7e1 and 4c89c8 49f7e0 in order. After each cross term
+  check 4885d2 JNZ fault 10 if checked, add 4801c7, then JC fault 10
+  if checked. Finish with 4889f0 4889fa. Wrapping ignores signs.
+* Pair division rejects zero (4989c9 4d09c1 JZ fault 10), then initializes
+  remainder and counter (4531c9 4531d2 bf80000000). Repeat 128 times.
+  The loop starts 48d1e0 48d1d2 49d1d1 49d1d2, JC subtract, 4d39c2
+  JB next, JA subtract, 4939c9 JB next. Subtract is 4929c9 4d19c2
+  0c01. Next is ffcf JNZ loop. All conditional jumps use rel32 except
+  the explicitly encoded short branches.
+
+## Objects and storage
+
+All operations on pointers check object ordinal with 493b5710 JAE
+fault 5, then locate the descriptor with 4989d3 49c1e305 4f8d9c1f00040000.
+OFF uses 4801c8 4983d000 4d85c0 JNZ fault 6. Both OFF and POS use
+493b4308 JA fault 6. POS clears EDX with 31d2.
+
+An access of size N checks a nonwrapping end and alignment. Use
+4989c1 4983c1 N JC fault 8, 4d3b4b08 JA fault 8, 49837b18 N
+JB fault 7 and a8 (N-1) JNZ fault 7. Fetch the mark pointer
+4d8b4b10 4d85c9. For reads JZ observed, for writes JZ fault 8.
+Use 4d8d0c01 49ba 0101010101010101. Readiness is an exact comparison
+with R10 at [R9] (453811, 66453911, 453911 or 4d3911 for 1, 2, 4
+or 8 bytes), JNE fault 9. Stores instead use 458811, 66458911,
+458911 or 4d8911. At width 16 use the 8-byte form followed by
+4d395108 JNE fault 9 for a load or 4d895108 for a store.
+
+Observed starts with 49895740 49894748 49c74750 imm32(N) 490303.
+Load via 0fb600, 0fb700, 8b00, 488b00 or 488b5008 488b00.
+For all but 16 bytes clear EDX (31d2). For bool only, 3c01 JA fault 12.
+Record A with 49894758 49895760. Store via 8808, 668908, 8908, 488908
+or 488908 4c894008. Record B with 49894f58 4d894760.
+Memory observations are emitted only on commit. All guard failures
+branch to the first failing fault with no partial logical transfer.
+
+## PE container
+
+The entire initialized file is zero by default, including slack in fixed
+service regions. The only sections in the following order are .rdata
+(0x1000, 0x1000 bytes, 0x40000040), .text (0x2000, unrounded virtual
+length up to the exclusive end of the last site, 0x60000020), and
+.data (next 4K boundary, no raw bytes or file offset, 0xc0000080).
+File length is the RVA of .data. File and section alignment are both
+0x1000. Initialized raw sizes round up to that alignment.
+.data has 0x22000000 bytes for the file service, 0x210000 otherwise.
+The native file service requires the entry contract WinBuildV1 with
+ten (ptr,u64) pairs returning (u8,u64,u64) and a unique WinFilesV1
+contract with twelve ptrs returning four u64s. Both are exact decoded
+contract IDs. Ordinary no-service console entries have no parameters
+and zero or one scalar integer or bool result of at most 32 bits.
+
+MZ at 0, e_lfanew 0x80 at 0x3c, PE signature at 0x80, machine 0x8664,
+3 sections, zero timestamp, optional size 240, characteristics 0x22.
+PE32+ magic 0x20b. Set code, initialized, and uninitialized sizes from
+the above raw code, raw read-only, and virtual data sizes. Entry and
+BaseOfCode are 0x2000, ImageBase 0x140000000. OS and subsystem versions
+6.0. SizeOfImage ends at .data end, SizeOfHeaders 0x1000. Subsystem 3,
+DLL characteristics 0x160. Stack and heap each reserve 0x100000 and
+commit 0x1000. Sixteen directories. Only entries 1, 3, 5 and 12
+are nonzero, respectively (0x1000,40), (0x1d00,36), (0x1c00,12),
+(0x1200,8*(import count+1)). No other header bytes.
+
+The one import descriptor has OriginalFirstThunk=0x1100, Name=0x1080,
+FirstThunk=0x1200. DLL KERNEL32.dll. Both thunk tables are identical,
+with 64-bit addresses of hint/name records at 0x1300+32*i, zero hints.
+Order is ExitProcess, GetStdHandle, WriteFile, GetCommandLineW,
+CreateFileW, ReadFile, GetFileInformationByHandle, GetFileType,
+FlushFileBuffers, CloseHandle, CreateDirectoryW, MoveFileExW,
+FindFirstFileW, FindNextFileW, GetLastError, FindClose. Use the first
+three for no-service console programs and all sixteen for the adapter.
+
+Relocate a single entry VA at 0x1bf0 using the base block
+(0x1000,12,0xabf0,0). Exception table entries are (0x2000,0x4000,0x1d40),
+(0x4000,0x5000,0x1d60), (0x5000,textEnd,0x1d80). At 0x1d40 put
+01100900 10c2 0cf0 0ae0 08d0 06c0 0470 0360 0250 0130 0000.
+At 0x1d60 put 01040100 0462 0000. At 0x1d80 put 21000000 and the
+first exception table entry verbatim. The body shares the adapter frame,
+and the event writer has a separate frame with 56 bytes of stack.
+
+For the file adapter, 0x1800 contains twelve records
+(u32 data offset, u32 capacity in bytes, u64 alignment) as follows.
+The corresponding marks are at the same offsets plus 0x11000000 in
+.data. Only the first ten objects are visible to the pure entry.
+
+| Object | Offset | Capacity | Alignment |
+|---|---:|---:|---:|
+| source | 0x4640000 | 0x400000 | 1 |
+| sizes | 0x4a40000 | 0x800 | 8 |
+| scratch | 0x4a50000 | 0x6000600 | 8 |
+| joined | 0xaa60000 | 0x400000 | 1 |
+| code | 0xae60000 | 0x400000 | 8 |
+| sites | 0xb260000 | 0x400000 | 1 |
+| origins | 0xb660000 | 0x400000 | 8 |
+| map | 0xba60000 | 0x1000000 | 8 |
+| exe | 0xca60000 | 0x4000000 | 8 |
+| build | 0x10a60000 | 0x100 | 8 |
+| control | 0x210000 | 0x420000 | 8 |
+| file | 0x630000 | 0x4000001 | 8 |
+
+## Entry and event writer
+
+All service regions use the instruction forms below. Unspecified bytes
+are zero. OS calls are ff15 rel32 to the indexed IAT slot. The Windows
+x64 caller reserves 104 bytes. No register spill is a guest allocation.
+
+At 0x2000 push RBX RBP RSI RDI R12 R13 R14 R15 in order and 4883ec68.
+Load G via 4c8d3d rel32(data), 498d8700001100 49894708 4d8daf00200000,
+b9f5ffffff call GetStdHandle 49894720. For console, 4d8db700000100 and
+the root transfer below to the entry, returning to 0x2f00. For files,
+4c8d1d rel32(0x1800) 498dbf00040000 b90c000000 then loop
+418b03 4c01f8 48ab 4989c2 418b4304 48ab 498d8200000011 48ab 498b4308
+48ab 4983c310 ffc9 JNZ loop. Set count and initialize control/file
+marks (49c747100c000000 498dbf00002111 b901004204 b001 f3aa).
+Call GetCommandLineW, 4889c6 498dbf00002200 b900800000 then loop
+66ad 66ab 6685c0 JZ 0x2400 ffc9 JNZ loop JMP 0x2f20.
+
+Root transfer is 4d8da710300000 4d897424f0 4c8d1d rel32(continuation)
+4d895c24f8 48bb imm64(100000000000) JMP first site. At 0x2400 files
+load the twelve base pointers in order with 4d8db700000100 4c89f7 31c9
+then loop 31c0 48ab 89c8 48ab ffc1 83f90c JNE loop, then root transfer
+to the service with 0x2600 continuation.
+
+Only console programs use 0x2f00, with 418b4d00 for an integer or
+31c9 for void, then JMP 0x2f10. 0x2f10 calls ExitProcess (noreturn).
+Only file programs use 0x2f20 and 0x2f30 with b9 imm32(2 or 6)
+then JMP 0x2f10.
+Fault table slots are b8 imm32(code) JMP 0x3100.
+
+The event writer at 0x4000 uses 4883ec38 458b4718 4f8d8c0700001100
+81f9ff000000 JE flush, 89ca 89e8 48c1e138 4809c8 498901 4183c008
+83fa03 JB publish. For i=0..4 copy each qword via 498b47 (64+8*i)
+498941 (8+8*i), then 4183c028. Publish with 45894718 4181f800ff0f00
+JB done. Flush is 498b4f20 498d9700001100 4c8d4c2430 48c744242000000000
+call WriteFile 85c0 JZ failed 8b442430 413b4718 JNE failed
+41c7471800000000. Done is 4883c438 c3. Failed is b906000000 call
+ExitProcess. The tracing caller commits an end record before the final
+flush. A short write is an I/O failure.
+
+## Pure invocation
+
+A service return is (action, first, second, third). Action 6 reads
+source length, part count and stream flag. The selector at 0x2600
+is specified below. Use G+40 for an active flag, G+48 for the fault
+code. The control object receives status, part, length and completed
+ticks in its first four qwords on success. A fault returns process exit
+5 and any requested terminal record before exit.
+
+At 0x2c00 check counts and marks. 498b7510 4881fe00004000 JA 0x2f20,
+498b5520 4881fa00010000 JA 0x2f20, 498b4530 4883f801 JA 0x2f20.
+Enable tracing with 418807. Check the source marks using
+498bbf10040000 4889f1 b001 f3ae JNE 0x2f20. The zero-length case
+is rejected before SCAS by 4885f6 JZ 0x2f20 immediately before
+the mark check. Then 48c1e203 4885d2 JZ 0x2f20, 498bbf30040000
+4889d1 b001 f3ae JNE 0x2f20. Set grants with 4989b708040000
+49899728040000 31c0 49898710040000 49898730040000 49c747100a000000
+41c6472801. Clear marks for the fresh workspace, except for already
+initialized control data, with 498dbf0000a515 b90000020c f3aa.
+Set V, the destination, descriptor cursor and index with
+4d8db700000100 4c89f7 498db700040000 4531c9. Loop
+31c0 48ab 4c89c8 48ab 488b4608 4183f901 JE words 4183f902 JE words
+4183f904 JNE bytes. Words: 48c1e803. Bytes: 48ab 31c0 48ab 4883c620
+41ffc1 4183f90a JNE loop. Root transfer to entry returning to 0x2e00.
+0x2e00 is 31c0 JMP 0x3100.
+
+0x3100 in a console program is b905000000 JMP 0x2f10. With file
+service use 41807f2800 JE 0x3160 41894730 41803f00 JNE 0x3200
+JMP 0x3180. 0x3160 is b905000000 JMP 0x2f10.
+0x3180 uses 41837f3000 JNE 0x3160 41c60700 41c6472800 49c747100c000000
+498dbf00002100. For i=0..2 emit 498b45 (16*i) 48ab. Then 48b8
+imm64(100000000000) 4829d8 48ab JMP 0x2400. The source and sizes
+remain immutable until process exit.
+
+0x3200 uses 458b4718 4b8dbc0700001100 48ba imm64(0xff00000000000000)
+4809d0 48ab 48b8 imm64(100000000000) 4829d8 48ab 41837f3000
+JNE fault. Normal: 48c7c0ffffffff 48ab b803000000 48ab. For i=0..2
+emit b8 imm32(type 3,6,6 respectively) 48ab 498b45 (16*i) 48ab
+31c0 48ab. Then 4183c068 JMP flush. Fault: 89e8 48ab 31c0 48ab
+4183c020. Flush: 45894718 b9ff000000 CALL 0x4000 JMP 0x3180.
+Console programs omit all service-only regions.
+
+## File operations
+
+The two NUL-terminated UTF-16 paths occupy 4096 bytes each at
+G+0x211000 and G+0x212000. Only the service can request these operations.
+The stdout operation is distinct from a staged file. All OS errors close
+the process, relinquishing any open handle. The service uses a private
+quiescent parent. The input directory and all its ancestors must remain
+fixed by the caller. Open a file only once and consume the retained bytes.
+
+* 0x2600 checks the two last words (664183bffe1f210000 JNE 0x2f20,
+  664183bffe2f210000 JNE 0x2f20) then 498b4500. In action order 0..9
+  use 4883f8 imm8 JE destination. Destinations are 0x26c0, 0x2700,
+  0x2800, 0x2a00, 0x2a40, 0x2800, 0x2c00, 0x2b00, 0x2aa0 and 0x2e40. JMP 0x2f20.
+  0x26c0 uses 418b4d10 JMP 0x2f10. Path loads P and Q below mean
+  498d8f00102100 and 498d9700202100. A required nonzero BOOL is
+  checked with 85c0 JZ 0x2f30. A valid file handle requires
+  4883f8ff JE 0x2f30 4889c5. All OS calls use the fixed IAT.
+* Read at 0x2700 uses P ba00000080 41b801000000 4531c9
+  48c744242003000000 48c744242800002000 48c744243000000000 call
+  CreateFileW, check handle. 4889e9 call GetFileType 83f801 JNE 0x2f30.
+  4889e9 498d9700010000 call GetFileInformationByHandle, require BOOL.
+  41f7870001000010040000 JNZ 0x2f30 4183bf2801000001 JNE 0x2f30
+  4183bf2001000000 JNE 0x3160 418bb724010000 4881fe00000004 JA 0x3160
+  493b7510 JA 0x3160. 4889e9 498d9700006300 448d4601 4c8d4c2438
+  48c744242000000000 call ReadFile, require BOOL. 39742438 JNE 0x2f30
+  JMP 0x29c0.
+* Write at 0x2800 uses 498b4510 4883f80c JAE 0x2f20 48c1e005
+  4d8d9c0700040000 498b7520 498b5d30 4885db JZ 0x2f20 4889f2
+  4801da JC 0x2f20 493b5308 JA 0x2f20 498b7b10 4885ff JZ ready
+  4801f7 4889d9 b001 f3ae JNE 0x2f20. Ready: 490333 49837d0005
+  JE 0x28e0 P ba00000040 4531c0 4531c9 48c744242001000000
+  48c744242880000000 48c744243000000000 call CreateFileW, check handle,
+  JMP 0x2900. 0x28e0 loads stdout with 498b6f20 JMP 0x2900.
+  0x2900 uses 4889e9 4889f2 4989d8 4c8d4c2438 48c744242000000000
+  call WriteFile, require BOOL. 395c2438 JNE 0x2f30 4889de 49837d0005
+  JE 0x2a80 4889e9 call FlushFileBuffers, require BOOL, JMP 0x29c0.
+  0x29c0 uses 4889e9 call CloseHandle, require BOOL, JMP 0x2a80.
+* 0x2a00 uses P 31d2 call CreateDirectoryW, require BOOL, 31f6
+  JMP 0x2a80. 0x2a40 uses P Q 41b808000000 call MoveFileExW,
+  require BOOL, 31f6 JMP 0x2a80. Reply at 0x2a80 is
+  49c7870000210000000000 4989b708002100 JMP 0x2400.
+* 0x2aa0 uses P 498d9700000800 call FindFirstFileW, check handle.
+  418bb700000800 4889e9 call FindClose, require BOOL, JMP 0x2a80.
+  This returns attributes, including directory and reparse bits.
+* 0x2b00 counts directory entries excluding dot and dot-dot with
+  P 498d9700080000 call FindFirstFileW, check handle, 31f6.
+  Loop: 664183bf2c0800002e JNE count 664183bf2e08000000 JE next
+  664183bf2e0800002e JNE count 664183bf3008000000 JE next.
+  Count: ffc6 81fe01010000 JA 0x3160. Next: 4889e9 498d9700080000
+  call FindNextFileW 85c0 JNZ loop, call GetLastError 83f812 JNE
+  0x2f30 4889e9 call FindClose, require BOOL, JMP 0x2a80.
+* Optional attributes at 0x2e40 use P 498d9700080000 call FindFirstFileW
+  4883f8ff JE 0x2e80 4889c1 418bb700080000 call FindClose, require BOOL,
+  JMP 0x2a80. At 0x2e80 call GetLastError 83f802 JNE 0x2f30 beffffffff
+  JMP 0x2a80. Only file-not-found permits omission of an optional guide.
+  Target 6 still limits the manifest to 64 modules.
+
+## Finite targets and proposal evidence
+
+`build SOURCE --target PROFILE --out NEW` accepts a single `!u1` source on
+`um16/1`, `rv64i/1`, `x86-64/1`, `aarch64/1` and `web-um16/1`. Their
+numeric identifiers are 1 through 5 in that order. The three M2 profiles
+also accept `--plan PLAN` after the destination. The input descriptor
+retains that exact compact `rivo.m2/1` plan. Omission selects base 65536
+with no pins. M2 regions end at the exclusive address and have the private
+chapter 06 calling convention. Never launch them as OS functions. W1 exports
+only `run` for prevalidated u16 inputs. All profiles use the same local
+publication, byte comparison and optional independent manifest pin.
+
+The finite directory in manifest order contains `sources.bin`, `lengths.bin`,
+`source.um16`, `post.um16`, `paths.bin`, `costs.bin`, `map.bin`, the target
+(`program.um16`, `code.bin` or `program.wasm`), `build.bin`, `input.trc`
+and `manifest.trc`. With no M2 plan, UM16 and W1 retain
+`!1 (format trame.single/1 target PROFILE)` in input.trc. The first six
+u64le fields in build.bin are the byte counts of members 2 through 7
+(zero based), followed by the identifier. The source length vector has one
+element. The source image must match original text. W1 and UM16 retain the
+identity post program.
+
+All fields below are unpadded u64le except for the specified byte strings.
+
+* paths.bin holds two tables in source and post order. Each contains one
+  pair per input in ascending order, a mask of PCs visited and a mask of
+  br0 PCs where zero was taken. The forward-only graph reconstructs the
+  ordered trace even on equal-destination arms. Charge original rows only.
+* costs.bin begins with two 136-word tables in the same order. Their headers
+  hold row count, sum of row ticks, maximum ticks, br0 mask, all-sites mask,
+  ordinary or nonzero mask, zero-arm mask and reserved zero. Two 64-word
+  arrays give first ordinary or nonzero witness per PC and first zero-arm
+  witness per PC. 65536 denotes absence. Require every applicable witness.
+* M2 adds the candidate count (1 through 9) and winning zero-based index.
+  Each entry has five fields giving post image byte length, total post
+  ticks, peak live-in cell count ignoring dead pure writes, map byte length
+  and target byte length, then those three strings in that order. Candidate
+  zero is the original. Starting there, replace the incumbent only if
+  neither target byte count nor aggregate ticks increases and at least one
+  decreases. The selected bytes and spans must be the outer subjects.
+  A verifier must check every retained proposal, including its whole-input
+  equivalence, byte constraints, costs, native register use and control.
+* map.bin lists maximal spans as triples of post PC, inclusive byte start
+  and exclusive end. PC 64 owns setup. UM16 assigns the header to setup
+  and four bytes per PC. W1 setup includes the open blocks. Each PC
+  includes its closing end. The M2 packed strategies use four setup
+  instructions then one span per row with return jumps included. A folded
+  Arm guard has ten instructions with owners 0, comparison, branch, three
+  at the first fallthrough PC, fallthrough return, three at the first taken
+  PC. A folded x86 guard has owners branch, fallthrough return including
+  jump, and taken return. A straight-line x86 leaf may begin with an
+  initial zero in ESI owned by setup. It skips dead writes, moves and
+  shift-zero aliases. Each emitted definition owns its projections. The
+  final three result moves belong to the return.
+
+Search allows eight edits in addition to the original. It reuses the
+Trame flow, rewrite, frontier, strength and driver policy operations. A
+work list orders simplification, two-arm masking, strength reduction and
+legal adjacent swaps. Register facts at a join survive only by agreement.
+Dropping an assignment redirects every incoming edge to the next surviving
+row. Optional failures leave the original available. The selector checks
+every pin at final instruction boundaries and retries the packed strategy
+on a folded pin conflict. The RV, Arm and Intel modules share one global
+link namespace with the pinned hash library. Only conflicting helper
+names and matching development registry entries have been qualified.
+Historical receipts retain their original identities.
+
+Control word 18 gives an optional plan argument ordinal. Phase 12 reads
+that descriptor. Status 89 reports divergent encoding, 90 missing original
+coverage, 91 a rejected plan or baseline emission, 92 failed post replay,
+and 93 a profile outside the selected input scope. The compiler creates
+private proposals. Independent replay is compulsory for verification.
+
+
+## Structured CPU source
+
+`!k2` uses the public revision 2 layout rules. Parameter aliases i, b, m
+and r expand to i32, bool, buf and view respectively. Use i32 by default.
+Full spellings are valid. A result can be i32, bool or void (v). Buffers
+also satisfy view arguments. Neither kind escapes or gets reassigned.
+Reserved function names are let set if for while ret put get add sub mul
+addw subw mulw muldiv div rem and or xor bits hex shl lsr asr lt le gt ge
+eq ne select inv neg abs min max. Source identifiers contain 1..64 ASCII
+letters, underscores and digits, with no initial digit. No shadowing,
+recursion, implicit returns or unreachable statements. Limits are 1024
+functions, 64 parameters and 64 active levels including the current call,
+96 live bindings including hidden loop bounds and 128 blocks per function.
+Check at most 8192 preceding sites before a statement or non-hex composite
+expression and at most 64 operands. Both source and expansion fit 4 MiB.
+
+Expand to the identical module and entry, functions in declaration order,
+with contract names obtained by appending `_contract`. In signatures, both
+buffer kinds become ptr and void denotes an empty tuple. Binder names,
+block names and unique site names are local. Correspondence follows
+definitions across every use and edge, including cold arms. Each primitive
+or terminator costs one completed tick on success. Constants, hex,
+references and lexical binding updates have no operation of their own.
+Evaluate all operands left to right exactly once before emitting these
+sequences. Types are i32 and bool except where indicated.
+
+* neg a uses checked sub 0 a. abs a emits that same sub, then lt a 0,
+  then select with the comparison, difference and a in that order.
+* min and max use lt a b and then select, with value pair a b for min
+  and b a for max. Use eq then inv for ne, lt b a for gt and le b a for ge.
+* shl, lsr, asr use a u8 literal if the original count was a natural
+  literal below 32. Reject larger natural literals. All other counts,
+  including references, require a preceding cast u8.
+* bits emits cast u8 then shl of i32 one for each operand in order,
+  including literals. After every shift except the first, emit or of
+  the accumulated mask and new flag. Reject natural positions above 31.
+  Constant-table bits fold completely using only literal positions or
+  references to plain natural literals in the same map.
+* muldiv casts all three operands to i64 in order, then uses mulw on
+  the first two, div by the third and cast i32.
+* get and put use cast i128 on the index, mulw by i128 four, off from
+  the base and load i32 or store i32 respectively. Store data is
+  evaluated before the addressing sequence.
+* Other operations emit one matching UM-S primitive or direct call.
+  Wrapping and shift surface forms use their expanded primitive names.
+
+Entry parameters retain declaration order. Every other block takes the
+full environment in bytewise source-name order, retaining the current
+value for each destination key. An if transfers to two fresh blocks.
+For one arm the false block is the continuation, receiving a go from
+a falling true arm. With an explicit else, both falling arms use go
+to a separate fresh continuation over the pre-branch environment. Omit
+that block when both arms return. A loop transfers by go to a fresh head.
+For a for loop evaluate both bounds before binding counter n and hidden
+upper bound #n. Head and body include these two immutable bindings. Head
+evaluates lt n #n or the while condition and branches to the body or a
+fresh exit over the preceding environment. A falling body increments n
+by checked add of one for a for loop, then uses go back to the head.
+Lexical names declared inside a branch or body expire on exit.
+
+Target 7 (`kernel/1`) retains the original source and single positive
+length. Member 2 is the expanded UM-S, followed by its portable words,
+sites, origins and map. Map columns 5, 6 and 7 are zero. Member 7 is
+`signatures.trc` with exact compact shape
+`!1 (format trame.kernel/1 signatures [[NAME [TYPE ...] [TYPE ...]] ...])`
+in function order and expanded types, single spaces and no final newline.
+Build lengths match Windows units with final tag 7. A Windows build of
+a standalone kernel applies the ordinary Windows backend to its expansion.
+
+
+## Monitored x64
+
+Target 6 retains `rivo.sys-x64/1` from the existing monitor contract.
+The build input can be a single module or a `rivo.systems/1` directory
+of at most 64 modules. The latter requires an exact directory count and
+each module pin. Control words 19 through 21 hold the optional job argument,
+directory flag and job length. Phases 20 through 24 read attributes, the
+manifest, the entry count, each original module, then the job. The source
+partition binds all module bytes in dependency order. A directory retains
+its original manifest in input.trc. Single files use the ordinary target
+descriptor. Source in the image record binds input.trc.
+
+Members 2 through 7 are linked.trame, job.trc, sites.trc, result.trc,
+map.bin and code.bin. Build lengths use bytes, then tag 6. Keep the root
+header, initial whitespace and final suffix. Separate the emitted
+non-import declarations by one space. Preserve root definition names and
+replace dependency definitions and their bound uses with distinct aliases
+outside that namespace. Resolve against decoded names and exact contracts.
+The full site record and job result still carry original names. Map rows
+are eight little-endian u64 fields in source order without wrapper sites.
+Use module ordinal, local declaration ordinal including imports, block
+ordinal, site ordinal within the block including the terminator, opening
+bracket offset in that module, code begin, code end and direct effect mask.
+Ordinals start at zero. Check all source ranges against decoded byte
+boundaries. The complete object is a monitor input only.
+
+Without --job, job.trc and result.trc both contain the exact four bytes
+`!1 ~`. An explicit job must satisfy `rivo.job/1`. Re-execution uses
+the saved job, including its original spelling. Every run stages operands
+before transfer and records only completed sites. Return the original
+buffers on a fault. Reject a sparse final mask even on rollback. Status
+94 covers bundle identity, 95 module limits, 96 malformed invocations or
+module identity, 97 invalid declarations or wrapper collisions, 98
+unrepresentable state or exhausted space and 99 an unsupported monitor
+shape or internal encoding refusal. Graph errors use 100 plus the original
+guest code. The monitor has its own legacy fuel, depth, shape and transport
+limits, independent of the enclosing compiler.
+
+
+## Graphics
+
+Target 9 (`graphics/1`) takes one `!g2` source. The four compact records
+and two binaries following the ordinary single source and length are
+bindings.trc, entries.trc, functions.trc, reads.trc, map.bin and graphics.spv.
+Use byte counts followed by 9. Record layouts, in original order, use
+expanded type names, single spaces and no final newline.
+
+```text
+!1 (bindings [[words NAME COUNT] [image NAME] ...] format trame.bindings/1 name MODULE)
+!1 (entries [[vertex NAME] [fragment NAME] ...] format trame.entries/1)
+!1 (format trame.functions/1 functions [[NAME [TYPE ...] RESULT] ...])
+!1 (format trame.reads/1 reads [[ENTRY BINDINGMASK] ...])
+```
+
+Reads are transitive and bit i denotes binding i. Each function and then
+each stage adapter has one 4×u32le map row. Fields are function ID, source
+byte at the fn or stage head, first SPIR-V word of Function and first
+word past FunctionEnd.
+
+SPIR-V 1.3, tool and schema zero, exact exclusive ID bound. Require only
+Capability Shader, ExtInstImport GLSL.std.450 at ID 1, MemoryModel Logical
+GLSL450, EntryPoint records, ExecutionMode records, decorations, globals,
+then functions. No debug or other instructions. Types are Void, Bool, Int
+32 signed, Float 32, Vector of 2..4 floats, Image of float 2D with flags
+0 0 0 1 and format Unknown, SampledImage, Array, Struct, Pointer and
+Function. Allow scalar Constant, ConstantTrue, ConstantFalse and global
+Variable of the stated types. Reuse identical scalar constants, signatures,
+pointer types and simple types. Use fresh array and struct per word
+binding. Decorations are DescriptorSet 0 and Binding in source order.
+Use UniformConstant for sampled images. A StorageBuffer struct is Block
+with member zero at Offset 0, NonWritable. Its fixed-length array uses
+ArrayStride 4. No other members. Only the explicit adapter ports have
+BuiltIn, Location or Flat.
+
+Function control zero, FunctionParameter in order, Label before the
+body, ReturnValue at every source return and FunctionEnd. Exact ordered
+operands, recursively left to right. Constants have exact binary32 or
+integer bits. Earlier direct FunctionCall only. Spend one expansion step
+per statement, expression and unrolled iteration, at most 65536. Before
+each such step the next ID must be below 500000. Maximum depth 32,
+32 operands or parameters, 128 live names, 256 functions, 16 bindings
+and 1..32 distinct entries.
+
+* Vector lane x y z w selects 0 1 2 3 via CompositeExtract. Multiple lanes
+  use VectorShuffle with the same vector twice, then the indices. Multiple
+  constructor operands use one CompositeConstruct in order with the exact
+  total width. A single operand of matching width is its own result.
+  Broadcast an f32 to N lanes with CompositeConstruct of N copies. After
+  evaluating all operands broadcast scalars in order to the largest
+  floating width, rejecting different nonscalar widths.
+* Boolean inv uses LogicalNot. Allow LogicalAnd, LogicalOr, LogicalEqual
+  and LogicalNotEqual (ne and xor). Signed word operations are SNegate,
+  IAdd, ISub and IMul for wrapping forms, BitwiseAnd, BitwiseOr,
+  BitwiseXor, IEqual, INotEqual, SLessThan, SLessThanEqual, SGreaterThan,
+  SGreaterThanEqual and extended SMin and SMax. No integer div or rem,
+  checked integer add, sub or mul in graphics. Mask a shift count by
+  BitwiseAnd with integer 31 immediately before ShiftLeftLogical,
+  ShiftRightLogical or ShiftRightArithmetic.
+* Float arithmetic uses FAdd, FSub, FMul, FDiv and FNegate. Scalar ordered
+  comparisons use FOrdEqual, FOrdNotEqual, FOrdLessThan, FOrdLessThanEqual,
+  FOrdGreaterThan and FOrdGreaterThanEqual. Dot and extended Length
+  require vectors and yield f32. Other permitted extended math is FAbs,
+  RoundEven, Floor, Ceil, Fract, Sin, Cos, Exp2, Sqrt, FMin, FMax, Pow,
+  Step, SmoothStep, FMix and FClamp. sat adds broadcast zero then one
+  before FClamp. ConvertSToF takes i32. Before ConvertFToS use
+  FOrdGreaterThanEqual(x,-2147483648.0), FOrdLessThan(x,2147483648.0),
+  LogicalAnd of those booleans, Select of x or +0.0, then convert.
+* Eager scalar Select takes a bool and matching pair. For vector select
+  emit CompositeExtract left, CompositeExtract right, scalar Select per
+  lane in order, then CompositeConstruct from those results.
+* Word reads emit ULessThan(index,count), Select(check,index,0),
+  AccessChain(buffer,0,safe), Load(pointer), Select(check,loaded,0).
+  Sampling evaluates f2 UV then f32 level, loads the combined sampler,
+  then ImageSampleExplicitLod(sampler,uv,Lod,level) returning f4.
+* Conditional control emits SelectionMerge(end,0), BranchConditional
+  (test,yes,no), Label yes with its body then Label no with its body.
+  Each nonreturning arm terminates with Branch end. Always emit both
+  arms even for a missing else. At least one arm continues. Label end
+  uses the sole incoming value directly when one arm returns. For two
+  falling arms emit Phi(left,leftFinalLabel,right,rightFinalLabel) for
+  each distinct pair of IDs in bytewise variable-name order, retaining
+  only prior variables. Unroll literal ranges with 1..64 iterations,
+  upper bound at most 2147483647. Bind the counter to each successive
+  i32 literal. Carry only the enclosing names. Reject unconditional
+  return in the unrolled body and assignments to counters.
+* Adapters are void with no parameters, one Label. Vertex ports in order
+  are Input VertexIndex and InstanceIndex (i32), Output Position (f4),
+  Output flat i32 at Location 0. Load the two inputs in order and Store
+  instance to the flat output. Fragment ports in order are Input FragCoord
+  (f4), Input flat i32 Location 0, Output f4 Location 0. Use OriginUpperLeft.
+  Load FragCoord, VectorShuffle with itself and 0,1 then Load the flat
+  input. Both wrappers FunctionCall the named function on the two values,
+  Store its f4 result to the output, Return and FunctionEnd. No other
+  stores, memory references, entry interfaces or decorations.
+
+
+## Compute and device applications
+
+Target 10 (`device/1`) takes the revision 2 closed device application.
+Source parts are the main !d2, its !k2 or !c2 modules in kernel order and
+the !g2 shader. See the [public device contract](../../../../../bootstrap/gpu/COMPUTE.md).
+The graphics module has the same correspondence as target 9. Each
+specialized compute entry has its own SPIR-V module. Preserve declaration
+order, followed by TrameDraw only if there are dynamic draws. Module
+transport uses a u64le byte count and the exact binary for each entry.
+No optional flags change source or target semantics.
+
+Use the graphics header and section order with these changes. Require
+Shader, then Int64 only if used. Void is ID 1, signed i32 ID 2, Bool ID 3,
+vector of three i32 ID 4, math import ID 5 and signed i64 ID 6 when used.
+Allocate further IDs from 7. A single GLCompute entry and LocalSize record
+use the original entry name and declared local sizes. Its only interfaces
+are the used Input i32 vectors in ascending BuiltIn order. Enumerants
+24, 26, 27 and 28 denote groups, group, local and gid. Load the vector
+then CompositeExtract a literal axis 0..2 per use. Every object reference
+binds exactly one declared slot, including unused declared accesses.
+Storage is the same fixed array in a block as for graphics. NonWritable
+only for read-only bindings. Shared is a Workgroup array without block
+or decorations. One Private i32 variable per invocation holds fuel.
+Require the private command block at binding count of public storage.
+No other storage. Its length is 897 words, fault at 896.
+
+Check complete module syntax and declaration contracts. Resolve constants
+from all imports and label IDs. Only earlier direct calls, specialized
+by source function and ordered buffer slots. Start with the void,
+parameterless c2 entry. Pop pending specializations last-in first-out.
+Queue each new specialization once on first use while walking arguments
+and bodies left to right. Maximum 1024 specializations and 4194304 words
+of functions. Scalar parameters survive in original order. Remove all
+buffer arguments from runtime signatures. A view can use a writable
+buffer. Any repeated slot in one call must have only view parameters.
+An explicit k2 helper cannot call a c2 function. Only the original entry
+can see named external storage. Constants, locals and visible storage
+cannot shadow one another. Keep at most 128 names in the lexical scope
+and 64 parameters or operands. Require at most 262144 preceding body
+words before each statement.
+
+* Each function begins with the typed parameter list, Label then all
+  Function variables of this specialization in encounter order. A scalar
+  parameter, let or counter gets a variable and a Store of its initializer.
+  Each scalar reference emits Load. Set uses Store. No pointer alias for a
+  buffer argument. Require Return or ReturnValue of the declared type on
+  every path and no statements after a terminal statement. FunctionEnd
+  follows. An if uses both arms as for graphics. Branch to merge from
+  each falling arm. Emit Unreachable at merge only if both arms return.
+* Fault(valid,bit) is SelectionMerge(end,0), BranchConditional(valid,end,bad),
+  Label bad, AccessChain(private,0,896), AtomicOr(ptr,1,0,bit), Branch end,
+  Label end. In these instructions constants are IDs unless an operand
+  is specified as literal in SPIR-V. Bound(v,max,bit) uses ULessThanEqual
+  then Fault then Select(valid,v,0).
+* Get, put and atomics evaluate operands once. Use ULessThan(index,count),
+  Select(valid,index,0), SelectionMerge(end,0), BranchConditional(valid,
+  yes,bad), Label yes, AccessChain(storage,0,safe) or AccessChain(shared,
+  safe). Load, Store, or the matching AtomicIAdd, AtomicSMin, AtomicSMax,
+  AtomicOr, AtomicAnd or AtomicXor. Scope 2 shared or 1 storage, semantics
+  zero, discard atomic result. Branch end. Label bad emits the private
+  AtomicOr sequence for bit 1 and Branch end. Label end. A read ends
+  with Phi(value,yes,0,bad). No invalid access redirects a write.
+* Use ordinary scalar operations and constants as in CPU and graphics.
+  Wrapping arithmetic uses i32 directly. Checked add, sub, mul SConvert
+  both to i64 then operate and narrow. Narrow(x) uses SConvert to i32,
+  SConvert back to i64, IEqual(wide,x) then Fault for bit 2. Neg and abs
+  check INotEqual(x,INT_MIN), Fault for bit 2 and SNegate. Abs follows
+  with SLessThan(x,0) and Select(sign,neg,x). Min and max use SLessThan
+  then Select. Division and remainder guard INotEqual(b,0) and LogicalOr
+  of INotEqual(a,INT_MIN) and INotEqual(b,-1), LogicalAnd, Fault for bit
+  2 and Select(valid,b,1) before SDiv or SRem. Muldiv SConverts a and b,
+  uses the nonzero guard alone on c, SConverts the safe divisor then
+  IMul, SDiv and narrow. Shifts require Bound(count,31,2). Bits begins
+  at zero and uses this guard, ShiftLeftLogical of one, then BitwiseOr
+  for every position, including the first. Reject bare counts above 31.
+  Popcount uses BitCount and firstbit uses FindILsb. Inv of i32 uses Not.
+* Ordinary loop order is Branch head, Label head, LoopMerge(end,next,0),
+  Branch check, Label check. Evaluate the while test, or use Load and
+  SLessThan(counter,limit) for a for loop with pre-evaluated bounds.
+  Load fuel, INotEqual(fuel,0), LogicalNot(test), LogicalOr(done,remains),
+  Fault for bit 4, LogicalAnd(test,remains), BranchConditional to body or
+  end. Label body, ISub(fuel,1), Store, nested body, Branch next on fall.
+  Label next, for loops Load and IAdd one then Store counter. Branch head,
+  Label end. Counters are immutable in source.
+* Barrier is ControlBarrier(2,2,0x148). The entry stores remaining fuel
+  after reserving every syncFor bound. If shared exists then clear it.
+  Read local x,y,z in order. Use IMul(z,dy), IAdd(base,y), IMul(row,dx),
+  IAdd(offset,x). Initialize a counter to this lane. Branch head, Label
+  head, Load counter, ULessThan(i,length), LoopMerge(end,next,0),
+  BranchConditional to body or end. Label body, Select(inside,i,0),
+  AccessChain(shared,safe), Store zero, Branch next, Label next, IAdd(i,
+  threads), Store counter, Branch head, Label end and barrier.
+* SyncFor uses ULessThan(flag,length), Select(inside,flag,0), AccessChain
+  to shared, counter initialized at zero. Branch head, Label head, barrier,
+  Load flag, INotEqual(value,0), Load counter, ULessThan(i,bound),
+  LogicalAnd(within,enabled), barrier, LoopMerge(end,next,0), conditional
+  branch to body or end. Label body, direct uniform body without return,
+  Branch next, Label next, IAdd(i,1), Store counter, Branch head, Label end.
+* Launch evaluates each dimension then immediately applies Bound with
+  bit 8. Store all three through private access chains at 3 times the
+  launch index plus 0..2. TrameDraw reads distinct needed bindings in
+  name order. Each dynamic pass in order uses the ordinary checked load
+  then Bound(count,limit,16). Store vertices, count, zero and zero at
+  3 times launch count plus 4 times pass index. Local size 1,1,1. No
+  other command access. Preserve the public unconditional-producer and
+  synchronization rules.
+
+
+### Application graph and payload
+
+The CLI accepts a directory with main.trame, then the named kernels
+in order, the named graphics module and the optional surface README.trame.
+Append the exact player.trame as the final source part. Look it up beside
+the compiler unless the build specifies `--player PATH`. Bind all parts
+in sources.bin and lengths.bin. Use the same single-profile input.trc
+record as other targets. Replay never looks for a file outside the package.
+
+Device requires exactly name title kernels graphics memory images labels
+report entries indirect startup frame loop. Surface (target 11, `surface/1`)
+replaces report entries indirect startup frame with init check bench proofs
+state. It uses only !k2 kernels and optionally a final !b2 project guide.
+Require original sibling module names, distinct case-insensitive file stems
+including the root and shader, 1..64 kernels, and 4 MiB kernel aggregate.
+The name of each kernel and shader agrees with its stem. Use the same ASCII
+identifier rule as kernels. The title is 1..128 UTF-8 bytes without control
+characters. Every module contributes to one set of constant names, including
+the distinct zero-based label indices. A module's constants are visible
+throughout the kernel set. Resolve constant bit positions through plain
+natural constants. A separate global function table requires unique names,
+entry in its own k2 file, and earlier functions for calls. No c2 entry key.
+Binding names of any entry must be distinct from all constant names and each
+other. Locals and parameters cannot shadow constants.
+
+* Labels are at most 256 rows of ID, text (1..192 noncontrol UTF-8 bytes),
+  nominal size 6..96 and regular or bold. One events slot of 6160 words
+  is mandatory. A single metrics slot of four words per label and one
+  atlas are required exactly when there are labels. Only words are writable.
+  The device excludes shared as an array name. Report names one writable
+  public array of 1..256 words. Public limits follow the device and surface
+  guides. Up to 12 images. Screen and atlas have just a name. Texture
+  adds width and height in 1..4096 and levels from 1 through one plus
+  floor(log2(max(width,height))). Use display only for the implicit final
+  target. Images and arrays have unique disjoint names. Every shader binding
+  resolves by name, kind and exact word extent.
+* Poll of the events buffer comes first, present last, at most 64 commands
+  between them and at most 32 draws. On the device all commands are draws.
+  Surface-only CPU commands precede all draws. Follow the public device and
+  surface draw syntax. Require opaque first production before blending and
+  at least one display pass. Blend only onto display and no offscreen pass
+  after display. Only a previously available, currently unattached image
+  may be sampled, considering both stages. Atlas starts available. Vertices
+  3..65535 divisible by three, static instance count or dynamic maximum
+  1..65536. Dynamic counts require blend or retain. Dynamic pass indices
+  are dense over dynamic draws in pass order. Resolve word offsets from
+  natural numbers or natural-valued constants.
+* Each launch row is name and three maxima, all in 1..INT_MAX. Names
+  distinct from each other and all storage. At most 256 slots, every
+  slot consumed. At most 256 unique entries, reserving TrameDraw. Every
+  entry must be used. No empty frame. Direct dimensions 1..INT_MAX.
+  Check each dimension times its local dimension at most INT_MAX for
+  both forms. Single means local size 1,1,1 and only direct invocations
+  of 1,1,1 groups across both phases. Repeat 1..1024 with nonempty body.
+  Enforce 4096 expanded commands per phase before implicit TrameDraw.
+  Each phase starts without any ready indirect commands. Every via must
+  use a slot already produced and cannot itself produce that slot.
+* Members 2..7 are the native runtime subject linked.trame, code.words,
+  sites.tsv, origins.bin, map.bin and program.exe. Use the same length units
+  as Windows and final tag 10 or 11. The native executable contains a
+  read-only .app section. No bytecode or source interpreter is installed.
+  Its payload is u64le plan byte count, plan bytes, u64le graphics byte
+  count, graphics SPIR-V, then the length-prefixed compute modules on
+  device only. Length words need no alignment. The section virtual size
+  includes the 0x6000-byte service table below and exactly the payload
+  length. Trailing file padding is zero.
+
+
+### Plan encoding
+
+The plan is an array of little-endian u64 words. Records below are
+concatenated with no gaps, in source order. Ordinals in records begin at
+zero. An absent optional slot and the display target use 4294967295. Each
+name uses 9 words, title 17, label text 25, all decoded UTF-8 bytes with
+a zero terminator and zero fill. Flags are zero or one.
+
+1. Header of 32 words. Magic 0x314e414c50415254, target, total plan words,
+   public storage count, events slot, optional metrics slot, optional report
+   slot, image count, label count, binding count, draw count, launch count,
+   compute module count including any TrameDraw, startup count, frame count
+   including any implicit dispatch, dynamic count, state mask, then offsets
+   in words for storage, images, labels, bindings, draws, launches, modules,
+   startup, frame and the surface extension. Last five words are zero. On
+   device the extension offset equals total words and state mask is zero.
+   Follow with application name and title. First table starts at word 58.
+2. Storage rows of 2 words are kind (0 words, 1 events, 2 metrics) and
+   length. Images use 4 words for kind (0 screen, 1 texture, 2 atlas),
+   width, height, levels. Last three are zero except for textures. Labels
+   use 27 words, text then size and bold flag. Bindings use 2 words for
+   image flag and public slot or image index.
+3. Draw rows of 28 words are vertex name, fragment name, target, vertices,
+   count or limit, blend flag, retain flag, instance slot, instance offset,
+   cache slot, cache offset and optional dynamic index. An absent pair has
+   absent slot and zero offset. On surface the dynamic index is absent.
+4. Launch rows are just the three maxima. Module rows of 14 words are
+   name, local XYZ, shared words and int64 flag. Dispatch rows of 5 words
+   are module ordinal, group XYZ or maxima, then private word offset for
+   indirect or absent for direct. Implicit TrameDraw is a final direct
+   frame command of 1,1,1 groups.
+
+
+### Surface extension and native runtime subject
+
+Both application profiles append the original installed `player.trame` as
+the last source part, after any guide. Require this immutable support
+source to be the exact independently pinned bytes. It is also an ordinary
+compiler input. Runtime-only services are available only in the two
+application targets. Device linked.trame is this exact source. Surface
+inserts the CPU expansion immediately after the opening declarations
+bracket of this source. Prefix each CPU function and its contract with
+`K_`, including call targets. Keep the CPU declaration order across
+modules. Use the same expansion and scope rules as kernel/1 and the
+original globally merged constants and label ordinals. All remaining
+runtime bytes are unchanged. The resulting single linked module is the
+subject of the words, sites, origins and map. Application calling
+conventions never apply to a plain Windows translation.
+
+Surface has no compute records. All four offsets from modules through
+extension point past the last draw. Header dynamic count is zero. At
+the extension offset use 8 words for CPU function count, command count,
+predicate count, project verification count, absolute word offsets of
+commands, predicates and project rows, and reserved zero.
+
+Commands appear as init, check, bench, then the CPU frame commands before
+the draws. Use kind 0, function ordinal, arity then pairs of parameter
+type and payload. The type codes are bool 1, buf 2, i32 10 and view 13.
+Payload is a Boolean 0 or 1, a natural up to INT_MAX including constants,
+or a public buffer slot. All loans in one command are disjoint. Only
+writable buffers can be passed as buf. Init and frame results are void,
+check and bench return i32. Idle and quit have three words, kind 1 or 2,
+slot and offset. State mask bits identify distinct writable slots, at
+least one. Frame commands are in source order.
+
+Each of 1..64 distinct predicates has a 12-word row, function ordinal,
+arity, case count, total UM-S ticks and eight extents, padded with zero.
+Follow the [finite contract](../../../../../bootstrap/finite/README.md)
+including pure transitive closure, both arms, source and serialized
+evaluations and exact native replay. Require positive axes at most
+8388608. At most 8388608 total tuples. Stop at a billion UM-S ticks
+and independently at four billion source work units. No declaration
+may bypass the corresponding obligations by being unused.
+
+Without a guide the project row count is zero. Otherwise the optional
+README.trame is !b2 with exactly name target entry sources requires build
+play notes verify. Bind name, windows-x64-vulkan13, main and the exact set
+of linked application file stems without guide or runtime. See the
+[surface guide](../../../../../bootstrap/surface/README.md) for prose,
+workload and replay requirements. Each project row is seed, case, steps
+and expected sum, sign-extended to u64 bit patterns. Reject negative zero,
+sums outside [INT_MIN*steps, INT_MAX*steps] and duplicate first triples.
+
+Compute globals bind only granted public arrays in entry reads then writes
+order with their application slot indices. Follow by private block,
+optional shared array and fuel. Builtins are declared on first demand
+and sorted only for the entry interfaces. Initialize fuel before clearing
+shared and source locals. For launch, evaluate X and bound it, then Y
+and bound it, then Z and bound it before the three consecutive stores.
+TrameDraw declares fuel but never initializes or references it.
+
+### Player observations
+
+Supply the checker with an independently selected, frozen player.trame
+path. Reject any other bytes as a runtime part. Product-local claims about
+this identity have no authority. The ordinary surface program supports
+`--witness` and `--trials` with stdout exclusively for binary observations.
+Start with
+the graphics module length as LE32 and the bytes. A sample is result LE32
+then remaining fuel LE64. An emission adds each state slot's raw words in
+increasing public slot order. Fresh grants start zero with only the documented
+events words set. Charge actual completed CPU kernel ticks only. A check
+runs with a copy of the initialized state and its effects do not survive.
+Use exact end-of-stream checks. Validate traces, workload sums and native
+predicates separately from physical device checks. No image observations.
+
+Fresh allocation is all slots zeroed. Put [1920,1080,8333,seed] at
+events word 0 and [1,0,0,0,case] at 11. Always use 8000000000 ticks for
+init, 64000000000 for check, 4000000000 for each bench or frame. Init
+emits result 0. Frame result is present 1, idle 2 or quit 3. Each frame
+shares one fuel budget across its calls and stops at the first nonzero
+idle or quit test. There is no render or other implicit device work.
+
+* Witness uses seed 6221105 and case 0. Emit init then emit check using
+  the copy. For i=0..5 inclusive, mutate accumulated live events. For
+  i<4 set [i,i%3] at 14 and 8334 at 2 then emit bench. For i=4 set
+  [0,0] at 0. For i=5 set [1920,1080] at 0, 16 at 4, 1 at 12 and
+  [9,0,0,0,0,0] at 16. In each iteration then emit frame.
+* Trials starts afresh for each project row. Emit init. For i from zero
+  to steps exclusive set i at events 14, then bench. Emit on every
+  120th step and the final step, otherwise sample only. Require sum of
+  signed results equal to the expected i64. After these steps set events
+  2 successively to 0,1000,8333,16667,50000 and emit frame each time.
+* In the linked module insert exactly one ASCII space before each CPU
+  declaration and append the unchanged runtime suffix starting with LF.
+
+### Native predicates
+
+`--predicates` emits only binary data. For each predicate in plan order
+emit function ordinal, arity and case count as three LE64, then visit all
+tuples with the **first** axis changing fastest. For every tuple emit its
+Boolean return as LE32 and completed ticks for that call as LE64. End each
+claim with total ticks as LE64. There is no header or trailer. Require true
+for each invocation, exact fuel and case correspondence, successful process
+exit and EOF. Limit total predicate work to 1000000000 ticks. `--check`
+requires the same native replay and totals without that stream and checks
+the isolated application result. The ordinary source evaluator visits the
+same domain with the last axis changing fastest.
+
+### WinPlayerV1 service and import policy
+
+Only use this profile for the exact player and optional scoped CPU
+insertion. Its first runtime function, immediately after all CPU functions,
+is WinSubmitV1 (ptr to u64). Redirect jumps for calls to that function
+through 0x2400, then resume at its unmodified first site. The entry
+WinPlayerV1 consumes three ptr arguments and returns a u32. All CPU
+callees must be earlier CPU definitions. They receive only the buffer
+grants in their commands. They cannot call the player or the service.
+
+Take the basic console layout. Use four sections, inserting read-only
+.app before .data (flags 0x40000040). Let E be the exclusive last guest
+site end, B the next 4096 boundary at or after E+768, Z the total
+payload length including the plan length prefix. The .text virtual end
+is E+768, the raw end B. The exception table ends the chained guest
+range at E. The two callbacks in the extension are leaf functions.
+.app starts at B, virtual length 0x6000+Z, raw length rounded to 4096,
+file offset B. File length ends at its raw end. Initialized data size is
+0x1000 plus that raw length. Data size is 0x1c210000. The six imports are
+ExitProcess, GetStdHandle, WriteFile, GetCommandLineW, LoadLibraryExW
+and GetProcAddress, in that order. Unused and padding bytes are zero.
+
+At B write the ordered LE32 entry RVAs of each CPU function. At B+0x1000
+write one 64-byte record per service below, indexed from zero. Each has
+one byte of library ordinal followed by its NUL-terminated ASCII symbol.
+At B+0x5000 put the five fixed library names in 64-byte slots as UTF-16LE
+(kernel32.dll, user32.dll, gdi32.dll, xinput1_4.dll, vulkan-1.dll). Use SYSTEM32 search only.
+Classes 5 and 6 use vkGetInstanceProcAddr and vkGetDeviceProcAddr,
+respectively. Payload begins at B+0x6000.
+
+```text
+1 DefWindowProcW
+4 vkGetInstanceProcAddr
+4 vkGetDeviceProcAddr
+0 WriteFile
+0 QueryPerformanceCounter
+0 QueryPerformanceFrequency
+0 GetSystemTimePreciseAsFileTime
+0 Sleep
+0 GetLastError
+0 CreateFileW
+0 CloseHandle
+0 FlushFileBuffers
+0 GetStdHandle
+0 CreateDirectoryW
+0 CreateMutexW
+0 ReleaseMutex
+0 GetTickCount64
+1 MessageBoxW
+1 SetProcessDpiAwarenessContext
+1 LoadCursorW
+1 RegisterClassW
+1 GetSystemMetrics
+1 CreateWindowExW
+1 ShowWindow
+1 DestroyWindow
+1 IsIconic
+1 GetClientRect
+1 PeekMessageW
+1 TranslateMessage
+1 DispatchMessageW
+1 GetActiveWindow
+1 GetPointerInfo
+1 ScreenToClient
+1 GetMessageExtraInfo
+1 SetCapture
+1 TrackMouseEvent
+1 ReleaseCapture
+1 UpdateWindow
+1 SetWindowTextW
+1 InvalidateRect
+1 GetDC
+1 ReleaseDC
+2 CreateCompatibleDC
+2 DeleteDC
+2 CreateDIBSection
+2 SelectObject
+2 DeleteObject
+2 CreateFontIndirectW
+2 SetBkMode
+2 SetTextColor
+2 GetTextExtentPoint32W
+2 TextOutW
+2 GdiFlush
+2 GetTextMetricsW
+3 XInputGetState
+4 vkCreateInstance
+4 vkEnumerateInstanceLayerProperties
+4 vkEnumerateInstanceExtensionProperties
+5 vkDestroyInstance
+5 vkCreateWin32SurfaceKHR
+5 vkDestroySurfaceKHR
+5 vkCreateDebugUtilsMessengerEXT
+5 vkDestroyDebugUtilsMessengerEXT
+5 vkEnumeratePhysicalDevices
+5 vkGetPhysicalDeviceProperties
+5 vkGetPhysicalDeviceFeatures2
+5 vkGetPhysicalDeviceQueueFamilyProperties
+5 vkGetPhysicalDeviceSurfaceSupportKHR
+5 vkGetPhysicalDeviceSurfaceCapabilitiesKHR
+5 vkGetPhysicalDeviceSurfaceFormatsKHR
+5 vkGetPhysicalDeviceFormatProperties
+5 vkGetPhysicalDeviceMemoryProperties
+5 vkEnumerateDeviceExtensionProperties
+5 vkCreateDevice
+6 vkDestroyDevice
+6 vkGetDeviceQueue
+6 vkDeviceWaitIdle
+6 vkQueueWaitIdle
+6 vkCreateSwapchainKHR
+6 vkDestroySwapchainKHR
+6 vkGetSwapchainImagesKHR
+6 vkAcquireNextImageKHR
+6 vkQueuePresentKHR
+6 vkQueueSubmit
+6 vkCreateImage
+6 vkDestroyImage
+6 vkGetImageMemoryRequirements
+6 vkBindImageMemory
+6 vkCreateImageView
+6 vkDestroyImageView
+6 vkCreateBuffer
+6 vkDestroyBuffer
+6 vkGetBufferMemoryRequirements
+6 vkBindBufferMemory
+6 vkAllocateMemory
+6 vkFreeMemory
+6 vkMapMemory
+6 vkUnmapMemory
+6 vkCreateSampler
+6 vkDestroySampler
+6 vkCreateShaderModule
+6 vkDestroyShaderModule
+6 vkCreatePipelineLayout
+6 vkDestroyPipelineLayout
+6 vkCreateGraphicsPipelines
+6 vkCreateComputePipelines
+6 vkDestroyPipeline
+6 vkCreateDescriptorSetLayout
+6 vkDestroyDescriptorSetLayout
+6 vkCreateDescriptorPool
+6 vkDestroyDescriptorPool
+6 vkAllocateDescriptorSets
+6 vkUpdateDescriptorSets
+6 vkCreateCommandPool
+6 vkDestroyCommandPool
+6 vkAllocateCommandBuffers
+6 vkFreeCommandBuffers
+6 vkResetCommandBuffer
+6 vkBeginCommandBuffer
+6 vkEndCommandBuffer
+6 vkCmdPipelineBarrier2
+6 vkCmdCopyBuffer
+6 vkCmdCopyBufferToImage
+6 vkCmdFillBuffer
+6 vkCmdBlitImage
+6 vkCmdBindDescriptorSets
+6 vkCmdBindPipeline
+6 vkCmdDispatch
+6 vkCmdDispatchIndirect
+6 vkCmdBeginRendering
+6 vkCmdEndRendering
+6 vkCmdSetViewport
+6 vkCmdSetScissor
+6 vkCmdDraw
+6 vkCmdDrawIndirect
+6 vkCreateFence
+6 vkDestroyFence
+6 vkWaitForFences
+6 vkResetFences
+6 vkCreateSemaphore
+6 vkDestroySemaphore
+6 vkCreateQueryPool
+6 vkDestroyQueryPool
+6 vkCmdResetQueryPool
+6 vkCmdWriteTimestamp2
+6 vkGetQueryPoolResults
+6 vkGetShaderInfoAMD
+6 vkGetPipelineExecutablePropertiesKHR
+6 vkGetPipelineExecutableStatisticsKHR
+6 vkGetPipelineExecutableInternalRepresentationsKHR
+6 vkResetCommandPool
+6 vkGetFenceStatus
+```
+
+### Player service encodings
+
+Use the console startup, including event and fault routines, with entry
+destination 0x2100 and integer result. Apply the following additional
+regions, leaving holes zero. In the byte expressions, ^x means rel32 to
+x, !n calls the ordinary kernel32 IAT slot n, %v/4 writes LE32 v,
+and #again identifies the loop head. The syntax op?x means emit the
+one-byte or little-endian two-byte opcode followed by rel32 to x.
+
+Symbols are base B, plan B+0x6008, size Z-8, wnd E, debug E+512, entry
+the actual wp_main first site, resume the unredirected wp_reply first
+site, functions CPU count, symbols B+0x1000, libraries B+0x5000, count
+152. The callback labels one, queue and store are E+128, E+160 and E+256.
+control, defproc and counter are data RVA plus 0x210000, 0x5000 and
+0x210308 respectively. A zero target means RVA zero.
+
+```text
+0x2100
+498db700002100 498dbf00040000
+4889f0 48ab 48898680000000 b800000006 48ab 498d870000210e 48ab b808000000 48ab
+488d05 ^plan 48ab 48898688000000 b8 %size/4 48ab 31c0 48ab b808000000 48ab
+498d8700002106 48ab 48898690000000 b800000008 48ab 498d8700002114 48ab 488986b8000000 b808000000 48ab
+49c7471003000000 498b4720 48898698000000 488d05 ^wnd 488986a0000000
+488d05 ^debug 488986a8000000 488d05 ^0 488986b0000000
+49c7461801000000 49c7462802000000 498dbf0000210e b90000000e b001 f3aa
+!3 4889c6 498dbf00002200 b900800000 #again 66ad 66ab 6685c0 840f?0x2300 ffc9 850f?again e9?0x3100
+
+0x2300
+48bbffffffffffffffff e9?entry
+
+0x2400
+498db700002100 488b6e08 4885ed 840f?0x2a00 4883fd01 840f?0x2900 4883fd02 840f?0x2940
+4883ed10 4881e5fffdffff 4881fd %count/4 830f?0x3100 498b84ef00500000 4885c0 850f?0x27a0
+488d3d ^symbols 4889e8 48c1e006 4801c7 0fb607 48ffc7 83f805 840f?0x2720 83f806 840f?0x2750
+498b8cc700410000 4885c9 850f?0x2700 49898718010000 48c1e006 488d0d ^libraries 4801c1 31d2 41b800080000
+!4 4885c0 840f?0x27a0 4889c1 498b8718010000 49898cc700410000 e9?0x2700
+
+0x2700
+4889fa !5 e9?0x2780
+
+0x2720
+488b8e40010000 4889fa 498b8708500000 4885c0 840f?0x27a0 ffd0 e9?0x2780
+
+0x2750
+488b8e48010000 4889fa 498b8710500000 4885c0 840f?0x27a0 ffd0 e9?0x2780
+
+0x2780
+498984ef00500000 e9?0x27a0
+
+0x27a0
+f6460902 850f?0x27c0 4885c0 840f?0x3100 e9?0x2800
+
+0x27c0
+4885c0 0f95c0 0fb6c0 e9?0x2e00
+
+0x2800
+488d7c2420 4989f3 488d7630 b909000000 f348a5 4c89de
+488b4e10 488b5618 4c8b4620 4c8b4e28 ffd0 e9?0x2e00
+
+0x2900
+488b4e20 4881f900000008 870f?0x3100 488b7e10 488b7618 f3a4 31c0 e9?0x2e00
+
+0x2940
+488b4e20 4881f900000008 870f?0x3100 488b7e10 8a4618 f3aa 31c0 e9?0x2e00
+
+0x2a00
+488b86c0000000 483d %functions/4 830f?0x3100
+4883bec800000040 870f?0x3100 4d8d9f00400000 4d39dc 830f?0x3100 4d8d9e10040000 4d3b5f08 870f?0x3100
+49899f00010000 488b9ed0000000 4d893424 4c8d1d ^0x2d00 4d895c2408 4983c410 4983c610
+498dbf60040000 498db700082100 b980000000 f348a5 49c7471023000000
+498b8fc8002100 4801c9 498db700042100 4c89f7 f348a5
+4c8d1d ^base 418b0483 4c8d1d ^0 4c01d8 ffe0
+
+0x2d00
+49c7471003000000 49899fd0002100 498b9f00010000 498b4500 e9?0x2e00
+
+0x2e00
+49898700002100 e9?resume
+
+wnd
+83fa14 840f?one 83fa10 840f?queue 83fa1f 840f?queue 83fa1c 840f?queue 81fa15020000 840f?queue 81fa4c020000 840f?queue 83fa02 840f?queue ff25 ^defproc
+
+one
+b801000000 c3
+
+queue
+4c8d1d ^control 418b8300030000 3d00040000 820f?store 49c783000004001f000000 b801000000 e9?store
+
+store
+4189c2 ffc0 41898300030000 49c1e205 4d01d3 41899300000400 4d898308000400 4d898b10000400 31c0 c3
+
+debug
+f048ff05 ^counter 31c0 c3
+```
+
+At the runtime boundary object 0 is 96 MiB of initialized player
+memory C. Object 1 is immutable plan plus length-prefixed modules.
+Object 2 is 128 MiB of initialized public buffer storage D. Marks for
+C and D have corresponding offsets plus 0xe000000. C word 0 receives
+the return value. Word 1 requests a CPU invocation (0), disjoint byte
+copy (1), byte fill (2) or a closed call (16+index, add 512 for a
+presence probe). Words 2..14 hold integer and pointer arguments. All
+pointers originate in the pinned runtime and permitted service replies.
+Only WinPlayerV1 has this service. It never uses an input-provided
+address or call selector. The loader restricts DLL resolution to
+System32. Resolve an extension only after binding the associated Vulkan
+resolver. Words 16..23 hold C, plan, D, standard output, window procedure,
+validation callback, image base, D marks. Words 24..26 hold CPU ordinal,
+arity and remaining fuel. Words 40 and 41 are Vulkan instance and device.
+The validation report counter is at C+0x308. Reject any report during a
+validation run.
+
+C+0x400 has 64 pairs for arguments, C+0x800 has 32 descriptors for CPU
+buffers (ordinals 3..34). Only the disjoint grants of the current
+command may be passed. Unused descriptors are empty. A view has a null
+marks address. The service checks ordinal, arity, register and frame
+space, sets CPU fuel and a synthetic return, pushes the arguments and
+jumps directly to the indexed entry. Restore fuel, descriptors and
+caller at CPU return. Any guest fault aborts. The initial command
+line is at C+0x10000. Synchronous messages use C+0x300 for count and
+C+0x40000 for up to 1024 32-byte records of message and both parameters.
+Queue overflow emits cancel first. Unused fields in a cancel are ignored.
+
+
+## Scheduled systems
+
+Target 8, `systems/1`, is a private UM-S interpreter and static graph
+product. Use a single original compact `!s1` module, or the closed
+`rivo.systems/1` multi-module profile of target 6 with up to 256 modules.
+The latter keeps its scalar registry restrictions and cannot add services.
+No host service, native refinement or proof authority follows from a job.
+Keep every original declaration, including unused functions, in the check.
+Preserve the single module exactly as linked.trame. Use target 6's
+linkage for a directory. Members 3 through 7 are job.trc, sites.trc,
+result.trc, map.bin, events.bin. All lengths are bytes, build tag 8.
+A static build without a job retains the exact four bytes `!1 ~` in
+job.trc and result.trc and zero event bytes. It can infer defined
+signatures and local handles, but never an unbound external contract.
+A job supplies a private closed invocation. Run only after successful
+static binding. Refuse publication on any diagnostic, incomplete run,
+schedule refusal, exhausted resource or logical fault.
+
+The sites record uses exact bare identifiers, single spaces and no
+trailing newline. One row per step and terminator across all declarations
+in original order. Map records are exactly eight u64 little-endian words
+per site. All ordinals below start at zero unless marked otherwise.
+
+```text
+!1 (format trame.sites/1 sites [[MODULE FUNCTION SITE] ...])
+[module ordinal, local declaration ordinal including imports, block ordinal,
+ ordinal in block, opening bracket offset in module, byte past closing
+ bracket in module, resolved global declaration ordinal plus one or zero,
+ direct effect mask]
+```
+
+Resolve call, global, spawn and each service reference including ticket
+operations and try_alloc. Preserve RIVO mask bits 1 load, 2 store,
+4 global, 8 stack, 16 task, 32 channel, 64 cell. Add 128 pool, 256
+window, 512 port, 1024 device transfer. A procedure call inherits the
+callee summary through the transitive fixed point. Its own direct mask
+is zero. Operation identity for dynamic events is the global site ordinal
+plus one. Branch decisions use 1 first, 2 second, 0 otherwise.
+
+The job has this exact field order. Every bracketed plural below is a
+list of the indicated rows, which may be empty. Use the existing compact
+wire spelling, field separation, complete-input requirement and bounds.
+Natural fields are canonical u64. Hex strings are quoted lowercase
+address-order bytes, empty where allowed. A value is a pair [LOW HIGH]
+of raw u64 limbs. Scalars are zero-extended bit patterns at their declared
+width. Pointer LOW is offset and HIGH is the one-based allocation ID.
+
+```text
+!1 (format trame.run/1 args [VALUE ...] objects [OBJECT ...] contracts [CONTRACT ...] channels [CHANNEL ...] services [SERVICE ...] ports [PORT ...] schedule [CHOICE ...] fuel N)
+OBJECT   = [ALIGN 'bytes' 'marks']
+CONTRACT = [NAME KIND AUTHORITY LENGTH 'sha256' [IN ...] [OUT ...] MASK [TAKE ...] [GIVE ...] [BIND ...]]
+TAKE or GIVE or channel RULE = [BASE INDEX OFF LEN LOW HIGH EXP DISPOSE]
+BASE     = arg | result | static
+OFF, LEN = [constant N] | [arg INDEX]
+BIND     = [PORTNAME read|write INTEGER_TYPE]
+CHANNEL  = [FUNCTION_DECL SITE_ORDINAL [RULE ...]]
+SERVICE  = [pool DECL BYTE_CAPACITY FAILURE_STATUS]
+         | [window DECL OBJECT_ID ADDRESS OBJECT_BEGIN LENGTH]
+         | [device DECL]
+PORT     = [DECL PORTNAME read|write LOW HIGH]
+CHOICE   = [task ACTOR STATUS]
+         | [complete DECL TICKET STATUS COUNT 'bytes']
+         | [visible DECL TICKET]
+         | [timeout DECL TICKET]
+         | [cancel DECL TICKET]
+         | [cancelled DECL TICKET]
+```
+
+Every initial object has positive size, valid power-of-two alignment
+and one mark byte 00 or 01 per byte. Create initial objects first, then
+statics in declaration order. The root task, actor zero, owns initial
+and static grants. No initial handles. Match every contract name exactly
+once to kind fn, procedure, pool, window or device, a nonempty identifier
+authority, positive artifact length, 32-byte digest, exact chapter 13
+type lists in compact spelling and allowed inclusive effects. This is
+a private model identity. No verification or trust in an actual artifact
+is inferred. Service contracts have empty type and rule lists. Port
+bindings are unique per device. No unused contract, duplicate service,
+unbound import or undeclared operation. Foreign procedure execution
+requires a selected transition relation and is unsupported in this model.
+
+A rule selects the referenced entry argument, result (GIVE only), or
+static by declaration ordinal. Add OFF to its logical pointer, take
+positive LEN bytes, transfer reduced share (LOW + HIGH*2^64)/2^EXP with
+EXP at most 127 and optional whole disposal right (0/1). Argument-derived
+quantities require u64. Transfer only on the indicated edge. Entry grants
+are supplied directly to the root. Defined calls and spawn transfer TAKE
+to the new frame. Return and join transfer GIVE to the caller. A channel
+row identifies the global declaration and global creation site. Its
+rules refer to the payload tuple. No row means no transferred grants.
+Post transfers to the channel and take receives exactly that publication.
+Every transfer is atomic. Prevent disposal loss, retained rights at frame
+exit and stack escape. Frame stack storage requires full recovery.
+Cell and channel identities, nonroot task numbers and tickets start at one
+and never repeat. The task group cannot leak handles.
+
+
+Use global declaration ordinals throughout the job. A pool capacity
+counts live bytes. Failure status is a nonzero u16. A window is a
+positive nonwrapping alias of an existing interval. Two aliases of
+the same physical byte must agree. Ports follow the explicit FIFO.
+Task choice STATUS is zero except for an explicit try_alloc failure,
+which must equal the pool's failure status. Allocation success requires
+capacity. A pending transfer may time out without changing rights.
+Request cancellation once while pending. Acknowledgement completes with
+status 2 and zero bytes. Completion while cancellation is pending is
+also allowed. Otherwise completion uses the specified u16 and transferred
+count, bounded by the loan. Supply exactly that many bytes for inbound,
+none for outbound. Only the inbound prefix is updated and initialized.
+Visibility requires completion and precedes finish, which alone restores
+rights. Interrupts or other external choices require a separate profile.
+
+An empty schedule selects the sole enabled task at each step and refuses
+ambiguity or deadlock. A nonempty schedule is exhausted exactly, one
+choice per completed tick. Require all ports consumed, no outstanding
+tasks, channels or tickets, and a completed root. Fuel 1..100000000,
+at most 1000000 events, 256 parameters or transferred values, 65536
+active registers, 256 tasks, 256 frames per task, 4096 allocation,
+cell, ticket and channel identities each. Implementation memory pools
+are bounded independently. Exhaustion gives an unresolved result.
+These limits do not widen any existing monitor profile.
+
+```text
+!1 (format trame.result/1 returns [[LOW HIGH] ...] ticks N)
+```
+
+events.bin concatenates one record per completed tick. Word fields and
+value limbs are little-endian u64. No padding between records. Header
+fields are tick (one-based), actor (MAX for external), operation, decision,
+count of values, byte count. Follow with pairs LOW HIGH then raw bytes.
+For a step use the result tuple. For a transfer use all destination
+values, including the prepended try_alloc value. For call and spawn use
+the argument tuple (append the new actor number as an additional pair for
+spawn). For return use the returned tuple. For post use the whole input
+tuple including tx. Store and io_write use the whole input tuple.
+Load prepends its input pointer before the result. Free and write use
+their whole input tuple. Submit prepends its input tuple before its
+ticket. Finish prepends the ticket before the result tuple. Join and
+take likewise prepend the consumed handle. Read and cas prepend all
+inputs before the results. External operation numbers after the final
+site are complete, visible, timeout, cancel and cancelled in that order.
+Use [ticket,device declaration] then [status,count] for each, status and
+count zero for all except complete and cancelled (2,0). Only external
+complete has trailing bytes. The event, original site, selected rule,
+bound definition, entering state and schedule must reconstruct every
+effect, including identical writes, exact grants, implicit reclamation,
+release and acquire edges. A record alone never authorizes a transition.
+
+
+Handles have their one-based identity in LOW and zero in HIGH. A channel's
+tx and rx share one identity. The root entry has empty TAKE and GIVE
+lists and implicitly returns all original initial and static shares.
+Neither caller storage nor statics have a transferable disposal right.
+Dispose every pool object before root exit. Ordinary completion and
+acknowledged cancellation both require a distinct visibility choice.
+Even in a directory all site and declaration ordinals use the cumulative
+original order, counting imports as declarations.
+
+
+All masks are in 0..2047. Service masks must also allow the direct
+bit for every referenced service operation, including cold sites.
+An optional field immediately before schedule is
+`faults [[MODEL DECL PORTNAME BIT] ...]`. MODEL is a nonempty identifier.
+Rows are unique and refer to declared read ports and in-range bits.
+The corresponding external choice `[flip MODEL DECL PORTNAME BIT]`
+requires that exact authorization and matching next queued read. It
+toggles that one logical bit in the queued value, without consuming the
+read, changing rights or accessing any physical hardware. Use external
+operation number six after the final site. Record [device declaration,
+bit index], [old low,old high], [new low,new high], no trailing bytes.
+The ordered choice supplies the model and port identity.
+
+
+## Development exercise vectors
+
+The unprivileged `exercise compiler.trc CASES.trc` command runs
+producer unit vectors on functions from the independently parsed source
+tree. No case is an admission rule or an independent expected verdict.
+A successful exercise requires exact result values and full written
+region equality for every row, with no logical fault.
+
+```text
+!1 (format trame.cases/1 calls [[NAME [ARG ...] [REGION ...] [ARG ...]] ...])
+ARG = N | + | - | [ptr REGION_INDEX BYTE_OFFSET] | [u128 LOW HIGH] | [i128 LOW HIGH] | [TYPE BITS]
+REGION = [words [N ...] [N ...]] | [bytes [N ...] [N ...]]
+       | [words [N ...]] | [bytes [N ...]]
+```
+
+All N, LOW, HIGH and BITS fields are u64 naturals. A bare N denotes
+u64. TYPE covers the other integer types through 64 bits, with unsigned
+bit patterns that fit the width. Region indices start at zero. Each row
+starts fresh with the declared initial contents. Two-item regions are
+read-only. A third item grants writes and supplies the complete expected
+contents of the same size. Words are aligned to 8, bytes to 1. No alias
+between distinct regions. Empty lists are permitted. Limit each region
+to 4 MiB, each call to 1000000 ticks. These public developer cases
+cannot change the checker, expected results of independent checks or
+installed inputs.

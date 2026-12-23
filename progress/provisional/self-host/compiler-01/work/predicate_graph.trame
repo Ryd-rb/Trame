@@ -1,0 +1,159 @@
+!s1 (name FiniteGraph entry fp_graph decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import nget procedure nget_contract]
+  [import ntypes procedure ntypes_contract]
+  [import monitor_opcode procedure monitor_opcode_contract]
+  [import ap_between procedure ap_between_contract]
+  [fn fp_type [u64] [bool] fp_type_contract [
+    [entry [[t u64]] [
+      [s0 [[flag bool]] [eq] [t [u64 '1']]]
+      [s1 [[byte bool]] [eq] [t [u64 '3']]]
+      [s2 [[word bool]] [eq] [t [u64 '10']]]
+      [s3 [[wide bool]] [eq] [t [u64 '11']]]
+      [s4 [[x bool]] [or] [flag byte]]
+      [s5 [[y bool]] [or] [word wide]]
+      [s6 [[ok bool]] [or] [x y]]
+    ] [s7 ret [ok]]]
+  ]]
+  [fn fp_params [ptr u64] [bool] fp_params_contract [
+    [entry [[c ptr] [pos u64]] [
+    ] [s0 go [next [c pos [u64 '0']]]]]
+    [next [[c ptr] [pos u64] [i u64]] [
+      [s1 [[t u64]] [call get_word] [c pos]]
+      [s2 [[done bool]] [eq] [t [u64 '0']]]
+    ] [s3 if done [done []] [item [c pos i t]]]]
+    [item [[c ptr] [pos u64] [i u64] [t u64]] [
+      [s4 [[ok bool]] [call fp_type] [t]]
+      [s5 [[room bool]] [lt] [i [u64 '64']]]
+      [s6 [[valid bool]] [and] [ok room]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+      [s8 [[p u64]] [add] [pos [u64 '1']]]
+    ] [s9 if valid [next [c p j]] [fail []]]]
+    [done [] [
+    ] [s10 ret [[bool +]]]]
+    [fail [] [
+    ] [s11 ret [[bool -]]]]
+  ]]
+  [fn fp_opcode [u64 u64] [bool] fp_opcode_contract [
+    [entry [[tag u64] [out u64]] [
+      [s0 [[shift bool]] [call ap_between] [tag [u64 '13'] [u64 '14']]]
+      [s1 [[asr bool]] [eq] [tag [u64 '18']]]
+      [s2 [[counted bool]] [or] [shift asr]]
+    ] [s3 if counted [shift [out]] [other [tag out]]]]
+    [shift [[out u64]] [
+      [s4 [[ok bool]] [eq] [out [u64 '10']]]
+    ] [s5 ret [ok]]]
+    [other [[tag u64] [out u64]] [
+      [s6 [[wrap bool]] [call ap_between] [tag [u64 '4'] [u64 '6']]]
+      [s7 [[inv bool]] [eq] [tag [u64 '12']]]
+      [s8 [[special bool]] [or] [wrap inv]]
+      [s9 [[short bool]] [eq] [out [u64 '3']]]
+      [s10 [[bad bool]] [and] [short special]]
+      [s11 [[bits bool]] [eq] [tag [u64 '20']]]
+      [s12 [[memory bool]] [le] [[u64 '22'] tag]]
+      [s13 [[invalid bool]] [or] [bits memory]]
+      [s14 [[deny bool]] [or] [bad invalid]]
+      [s15 [[ok bool]] [inv] [deny]]
+    ] [s16 ret [ok]]]
+  ]]
+  [fn fp_instruction [ptr ptr ptr u64 u64 u64] [u64] fp_instruction_contract [
+    [entry [[c ptr] [w ptr] [e ptr] [pc u64] [f u64] [depth u64]] [
+      [s0 [[raw u64]] [call get_word] [c pc]]
+      [s1 [[op u64]] [and] [raw [u64 '255']]]
+      [s2 [[term bool]] [le] [op [u64 '5']]]
+      [s3 [[locals u64]] [call nget] [w [u64 '7'] pc]]
+    ] [s4 if term [term [locals depth]] [step [c w e pc f depth raw op locals]]]]
+    [term [[locals u64] [depth u64]] [
+      [s5 [[ok bool]] [le] [locals [u64 '512']]]
+      [s6 [[v u64]] [select] [ok depth [u64 '0']]]
+    ] [s7 ret [v]]]
+    [step [[c ptr] [w ptr] [e ptr] [pc u64] [f u64] [depth u64] [raw u64] [op u64] [locals u64]] [
+      [s8 [[out u64]] [call field] [c pc [u64 '1']]]
+      [s9 [[end u64]] [call field] [c pc [u64 '2']]]
+      [s10 [[one bool]] [eq] [end [u64 '0']]]
+      [s11 [[scalar bool]] [call fp_type] [out]]
+      [s12 [[room bool]] [lt] [locals [u64 '512']]]
+      [s13 [[ok bool]] [and] [one scalar]]
+      [s14 [[valid bool]] [and] [room ok]]
+    ] [s15 if valid [opcode [e f depth raw op out]] [fail []]]]
+    [opcode [[e ptr] [f u64] [depth u64] [raw u64] [op u64] [out u64]] [
+      [s16 [[call bool]] [eq] [op [u64 '33']]]
+      [s17 [[id u64]] [lsr] [raw [u8 '8']]]
+    ] [s18 if call [child [e f depth id]] [scalar [op out depth]]]]
+    [child [[e ptr] [f u64] [depth u64] [id u64]] [
+      [s19 [[earlier bool]] [lt] [id f]]
+    ] [s20 if earlier [call [e depth id]] [fail []]]]
+    [call [[e ptr] [depth u64] [id u64]] [
+      [s21 [[n u64]] [call get_word] [e id]]
+      [s22 [[ok bool]] [call ap_between] [n [u64 '1'] [u64 '23']]]
+      [s23 [[m u64]] [add] [n [u64 '1']]]
+      [s24 [[larger bool]] [lt] [depth m]]
+      [s25 [[value u64]] [select] [larger m depth]]
+      [s26 [[result u64]] [select] [ok value [u64 '0']]]
+    ] [s27 ret [result]]]
+    [scalar [[op u64] [out u64] [depth u64]] [
+      [s28 [[tag u64]] [call monitor_opcode] [op]]
+      [s29 [[ok bool]] [call fp_opcode] [tag out]]
+      [s30 [[v u64]] [select] [ok depth [u64 '0']]]
+    ] [s31 ret [v]]]
+    [fail [] [
+    ] [s32 ret [[u64 '0']]]]
+  ]]
+  [fn fp_function [ptr ptr ptr ptr u64] [u64] fp_function_contract [
+    [entry [[c ptr] [w ptr] [map ptr] [e ptr] [f u64]] [
+      [s0 [[first u64]] [call nget] [w [u64 '4'] f]]
+      [s1 [[j u64]] [add] [f [u64 '1']]]
+      [s2 [[last u64]] [call nget] [w [u64 '4'] j]]
+      [s3 [[start u64]] [call nget] [w [u64 '0'] f]]
+      [s4 [[size u64]] [call get_word] [w [u64 '0']]]
+      [s5 [[results u64]] [call ntypes] [c size start]]
+      [s6 [[t u64]] [call get_word] [c results]]
+      [s7 [[tail u64]] [call field] [c results [u64 '1']]]
+      [s8 [[scalar bool]] [call fp_type] [t]]
+      [s9 [[one bool]] [eq] [tail [u64 '0']]]
+      [s10 [[inputs bool]] [call fp_params] [c start]]
+      [s11 [[result bool]] [and] [one scalar]]
+      [s12 [[ok bool]] [and] [inputs result]]
+    ] [s13 if ok [next [c w map e f first last [u64 '1']]] [fail []]]]
+    [next [[c ptr] [w ptr] [map ptr] [e ptr] [f u64] [b u64] [last u64] [depth u64]] [
+      [s14 [[more bool]] [lt] [b last]]
+    ] [s15 if more [block [c w map e f b last depth]] [done [depth]]]]
+    [block [[c ptr] [w ptr] [map ptr] [e ptr] [f u64] [b u64] [last u64] [depth u64]] [
+      [s16 [[params u64]] [call nget] [w [u64 '1'] b]]
+      [s17 [[ok bool]] [call fp_params] [c params]]
+      [s18 [[start u64]] [call nget] [w [u64 '3'] b]]
+      [s19 [[j u64]] [add] [b [u64 '1']]]
+      [s20 [[end u64]] [call nget] [w [u64 '3'] j]]
+    ] [s21 if ok [row [c w map e f j last depth start end]] [fail []]]]
+    [row [[c ptr] [w ptr] [map ptr] [e ptr] [f u64] [b u64] [last u64] [depth u64] [i u64] [end u64]] [
+      [s22 [[more bool]] [lt] [i end]]
+    ] [s23 if more [site [c w map e f b last depth i end]] [next [c w map e f b last depth]]]]
+    [site [[c ptr] [w ptr] [map ptr] [e ptr] [f u64] [b u64] [last u64] [depth u64] [i u64] [end u64]] [
+      [s24 [[idx u64]] [mul] [i [u64 '8']]]
+      [s25 [[pc u64]] [call get_word] [map idx]]
+      [s26 [[n u64]] [call fp_instruction] [c w e pc f depth]]
+      [s27 [[ok bool]] [lt] [[u64 '0'] n]]
+      [s28 [[j u64]] [add] [i [u64 '1']]]
+    ] [s29 if ok [row [c w map e f b last n j end]] [fail []]]]
+    [done [[depth u64]] [
+    ] [s30 ret [depth]]]
+    [fail [] [
+    ] [s31 ret [[u64 '0']]]]
+  ]]
+  [fn fp_graph [ptr ptr ptr ptr u64] [] fp_graph_contract [
+    [entry [[c ptr] [w ptr] [map ptr] [e ptr] [count u64]] [
+    ] [s0 go [next [c w map e count [u64 '0']]]]]
+    [next [[c ptr] [w ptr] [map ptr] [e ptr] [n u64] [i u64]] [
+      [s1 [[more bool]] [lt] [i n]]
+    ] [s2 if more [item [c w map e n i]] [done []]]]
+    [item [[c ptr] [w ptr] [map ptr] [e ptr] [n u64] [i u64]] [
+      [s3 [[depth u64]] [call fp_function] [c w map e i]]
+      [s4 [] [call set_word] [e i depth]]
+      [s5 [[j u64]] [add] [i [u64 '1']]]
+    ] [s6 go [next [c w map e n j]]]]
+    [done [] [
+    ] [s7 ret []]]
+  ]]
+])

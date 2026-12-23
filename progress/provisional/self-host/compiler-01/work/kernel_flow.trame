@@ -1,0 +1,305 @@
+!s1 (name KernelFlow entry k_sequence decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import assign procedure assign_contract]
+  [import k_scalar procedure k_scalar_contract]
+  [import k_block procedure k_block_contract]
+  [import k_var procedure k_var_contract]
+  [import k_bind procedure k_bind_contract]
+  [import k_rebind procedure k_rebind_contract]
+  [import k_atom procedure k_atom_contract]
+  [import k_op procedure k_op_contract]
+  [import k_finish procedure k_finish_contract]
+  [import k_fresh procedure k_fresh_contract]
+  [import k_go procedure k_go_contract]
+  [import k_expr procedure k_expr_contract]
+  [import k_cond procedure k_cond_contract]
+  [import r2_id procedure r2_id_contract]
+  [import r2_at procedure r2_at_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import r2_next procedure r2_next_contract]
+  [import r2_header procedure r2_header_contract]
+  [import r2_size procedure r2_size_contract]
+  [fn k_assignment [ptr ptr ptr ptr u64 bool] [bool] k_assignment_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [let bool]] [
+      [s0 [[id u64]] [call r2_at] [w node [u64 '1']]]
+      [s1 [[expr u64]] [call r2_at] [w node [u64 '2']]]
+      [s2 [[name u64]] [call r2_id] [p w id]]
+      [s3 [[atom u64]] [call k_expr] [p w e b expr [u64 '0']]]
+      [s4 [[type u64]] [and] [atom [u64 '255']]]
+      [s5 [[scalar bool]] [call k_scalar] [type]]
+      [s6 [[some bool]] [lt] [[u64 '0'] name]]
+      [s7 [[ok bool]] [and] [scalar some]]
+    ] [s8 if ok [kind [p w e b name atom let]] [fail []]]]
+    [kind [[p ptr] [w ptr] [e ptr] [b ptr] [name u64] [atom u64] [let bool]] [
+    ] [s9 if let [declare [p w e b name atom]] [update [p b name atom]]]]
+    [declare [[p ptr] [w ptr] [e ptr] [b ptr] [name u64] [atom u64]] [
+      [s10 [[ok bool]] [call k_bind] [p w e b name atom]]
+    ] [s11 ret [ok]]]
+    [update [[p ptr] [b ptr] [name u64] [atom u64]] [
+      [s12 [[ok bool]] [call k_rebind] [p b name atom]]
+    ] [s13 ret [ok]]]
+    [fail [] [
+    ] [s14 ret [[bool -]]]]
+  ]]
+  [fn k_return [ptr ptr ptr ptr u64 u64] [bool] k_return_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [n u64]] [
+      [s0 [[type u64]] [call get_word] [e [u64 '3']]]
+      [s1 [[unit bool]] [eq] [type [u64 '14']]]
+    ] [s2 if unit [unit [p e b n]] [value [p w e b node n type]]]]
+    [unit [[p ptr] [e ptr] [b ptr] [n u64]] [
+      [s3 [[ok bool]] [eq] [n [u64 '1']]]
+    ] [s4 if ok [finish [p e b [u64 '0']]] [fail []]]]
+    [value [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [n u64] [type u64]] [
+      [s5 [[ok bool]] [eq] [n [u64 '2']]]
+    ] [s6 if ok [expr [p w e b node type]] [fail []]]]
+    [expr [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [type u64]] [
+      [s7 [[index u64]] [call r2_at] [w node [u64 '1']]]
+      [s8 [[v u64]] [call k_expr] [p w e b index [u64 '0']]]
+      [s9 [[actual u64]] [and] [v [u64 '255']]]
+      [s10 [[ok bool]] [eq] [type actual]]
+    ] [s11 if ok [finish [p e b v]] [fail []]]]
+    [finish [[p ptr] [e ptr] [b ptr] [v u64]] [
+      [s12 [[ok bool]] [call k_finish] [p e b [u128 '7628146'] v [u64 '0'] [u64 '0']]]
+    ] [s13 ret [ok]]]
+    [fail [] [
+    ] [s14 ret [[bool -]]]]
+  ]]
+  [fn k_bounds [ptr ptr ptr ptr u64] [u64] k_bounds_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [b ptr] [node u64]] [
+      [s0 [[name u64]] [call r2_at] [w node [u64 '1']]]
+      [s1 [[lo u64]] [call r2_at] [w node [u64 '2']]]
+      [s2 [[hi u64]] [call r2_at] [w node [u64 '3']]]
+      [s3 [[id u64]] [call r2_id] [p w name]]
+      [s4 [[first u64]] [call k_expr] [p w e b lo [u64 '0']]]
+      [s5 [[valid bool]] [lt] [[u64 '0'] first]]
+    ] [s6 if valid [high [p w e b hi id first]] [fail []]]]
+    [high [[p ptr] [w ptr] [e ptr] [b ptr] [hi u64] [id u64] [first u64]] [
+      [s7 [[end u64]] [call k_expr] [p w e b hi [u64 '0']]]
+      [s8 [[a u64]] [and] [first [u64 '255']]]
+      [s9 [[z u64]] [and] [end [u64 '255']]]
+      [s10 [[x bool]] [eq] [a [u64 '10']]]
+      [s11 [[y bool]] [eq] [z [u64 '10']]]
+      [s12 [[both bool]] [and] [x y]]
+      [s13 [[known bool]] [lt] [[u64 '0'] id]]
+      [s14 [[ok bool]] [and] [both known]]
+    ] [s15 if ok [bind [p w e b id first end]] [fail []]]]
+    [bind [[p ptr] [w ptr] [e ptr] [b ptr] [id u64] [first u64] [end u64]] [
+      [s16 [[limit u64]] [or] [id [u64 '9223372036854775808']]]
+      [s17 [[a bool]] [call k_bind] [p w e b id first]]
+      [s18 [[z bool]] [call k_bind] [p w e b limit end]]
+      [s19 [[ok bool]] [and] [a z]]
+      [s20 [[result u64]] [select] [ok id [u64 '0']]]
+    ] [s21 ret [result]]]
+    [fail [] [
+    ] [s22 ret [[u64 '0']]]]
+  ]]
+  [fn k_test [ptr ptr ptr ptr u64 u64] [u64] k_test_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [head ptr] [node u64] [counter u64]] [
+      [s0 [[range bool]] [lt] [[u64 '0'] counter]]
+    ] [s1 if range [range [p e head counter]] [condition [p w e head node]]]]
+    [range [[p ptr] [e ptr] [head ptr] [counter u64]] [
+      [s2 [[hidden u64]] [or] [counter [u64 '9223372036854775808']]]
+      [s3 [[a u64] [low u64]] [call k_var] [p head counter]]
+      [s4 [[b u64] [high u64]] [call k_var] [p head hidden]]
+      [s5 [[v u64]] [call k_op] [e head [u128 '29804'] [u64 '1'] [u64 '2'] low high [u64 '0']]]
+    ] [s6 ret [v]]]
+    [condition [[p ptr] [w ptr] [e ptr] [head ptr] [node u64]] [
+      [s7 [[cond u64]] [call r2_at] [w node [u64 '1']]]
+      [s8 [[v u64]] [call k_cond] [p w e head cond]]
+    ] [s9 ret [v]]]
+  ]]
+  [fn k_continue [ptr ptr u64 u64 u64] [bool] k_continue_contract [
+    [entry [[p ptr] [e ptr] [tail u64] [head u64] [counter u64]] [
+      [s0 [[returned bool]] [eq] [tail [u64 '128']]]
+    ] [s1 if returned [done []] [more [p e tail head counter]]]]
+    [more [[p ptr] [e ptr] [tail u64] [head u64] [counter u64]] [
+      [s2 [[range bool]] [lt] [[u64 '0'] counter]]
+    ] [s3 if range [increment [p e tail head counter]] [branch [p e tail head]]]]
+    [increment [[p ptr] [e ptr] [tail u64] [head u64] [counter u64]] [
+      [s4 [[b ptr]] [call k_block] [e tail]]
+      [s5 [[k u64] [x u64]] [call k_var] [p b counter]]
+      [s6 [[one u64]] [call k_atom] [[u64 '10'] [u64 '0'] [u64 '1']]]
+      [s7 [[next u64]] [call k_op] [e b [u128 '6579297'] [u64 '10'] [u64 '2'] x one [u64 '0']]]
+      [s8 [[valid bool]] [lt] [[u64 '0'] next]]
+    ] [s9 if valid [save [p e tail head b k next]] [fail []]]]
+    [save [[p ptr] [e ptr] [tail u64] [head u64] [b ptr] [k u64] [next u64]] [
+      [s10 [] [call assign] [b k [u64 '1'] next]]
+    ] [s11 go [branch [p e tail head]]]]
+    [branch [[p ptr] [e ptr] [tail u64] [head u64]] [
+      [s12 [[ok bool]] [call k_go] [p e tail head]]
+    ] [s13 ret [ok]]]
+    [done [] [
+    ] [s14 ret [[bool +]]]]
+    [fail [] [
+    ] [s15 ret [[bool -]]]]
+  ]]
+  [fn k_loop_start [ptr ptr ptr ptr u64 bool] [u64 u64 u64 u64] k_loop_start_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [range bool]] [
+      [s0 [[outer u64]] [call get_word] [b [u64 '0']]]
+    ] [s1 if range [range [p w e b node outer]] [blocks [p w e b node outer [u64 '0']]]]]
+    [range [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [outer u64]] [
+      [s2 [[counter u64]] [call k_bounds] [p w e b node]]
+      [s3 [[ok bool]] [lt] [[u64 '0'] counter]]
+    ] [s4 if ok [blocks [p w e b node outer counter]] [fail []]]]
+    [blocks [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [outer u64] [counter u64]] [
+      [s5 [[head u64]] [call k_fresh] [p e b]]
+      [s6 [[inner u64]] [call k_fresh] [p e b]]
+      [s7 [[n u64]] [call get_word] [b [u64 '0']]]
+      [s8 [] [call set_word] [b [u64 '0'] outer]]
+      [s9 [[exit u64]] [call k_fresh] [p e b]]
+      [s10 [] [call set_word] [b [u64 '0'] n]]
+      [s11 [[room bool]] [lt] [exit [u64 '128']]]
+    ] [s12 if room [entry [p w e b node counter head inner exit]] [fail []]]]
+    [entry [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [counter u64] [head u64] [inner u64] [exit u64]] [
+      [s13 [[ok bool]] [call k_finish] [p e b [u128 '28519'] [u64 '0'] head [u64 '0']]]
+    ] [s14 if ok [head [p w e node counter head inner exit]] [fail []]]]
+    [head [[p ptr] [w ptr] [e ptr] [node u64] [counter u64] [head u64] [inner u64] [exit u64]] [
+      [s15 [[loop ptr]] [call k_block] [e head]]
+      [s16 [[test u64]] [call k_test] [p w e loop node counter]]
+      [s17 [[flag bool]] [lt] [[u64 '0'] test]]
+    ] [s18 if flag [branch [p e loop test counter head inner exit]] [fail []]]]
+    [branch [[p ptr] [e ptr] [loop ptr] [test u64] [counter u64] [head u64] [inner u64] [exit u64]] [
+      [s19 [[ok bool]] [call k_finish] [p e loop [u128 '26217'] test inner exit]]
+    ] [s20 if ok [done [head inner exit counter]] [fail []]]]
+    [done [[head u64] [inner u64] [exit u64] [counter u64]] [
+    ] [s21 ret [head inner exit counter]]]
+    [fail [] [
+    ] [s22 ret [[u64 '128'] [u64 '128'] [u64 '128'] [u64 '0']]]]
+  ]]
+  [fn k_if_start [ptr ptr ptr ptr u64] [u64 u64] k_if_start_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [b ptr] [node u64]] [
+      [s0 [[i u64]] [call r2_at] [w node [u64 '1']]]
+      [s1 [[test u64]] [call k_cond] [p w e b i]]
+      [s2 [[ok bool]] [lt] [[u64 '0'] test]]
+    ] [s3 if ok [fork [p e b test]] [fail []]]]
+    [fork [[p ptr] [e ptr] [b ptr] [test u64]] [
+      [s4 [[yes u64]] [call k_fresh] [p e b]]
+      [s5 [[no u64]] [call k_fresh] [p e b]]
+      [s6 [[ok bool]] [call k_finish] [p e b [u128 '26217'] test yes no]]
+    ] [s7 if ok [done [yes no]] [fail []]]]
+    [done [[yes u64] [no u64]] [
+    ] [s8 ret [yes no]]]
+    [fail [] [
+    ] [s9 ret [[u64 '128'] [u64 '128']]]]
+  ]]
+  [fn k_merge [ptr ptr ptr u64 u64] [u64] k_merge_contract [
+    [entry [[p ptr] [e ptr] [b ptr] [left u64] [right u64]] [
+      [s0 [[a bool]] [eq] [left [u64 '128']]]
+      [s1 [[z bool]] [eq] [right [u64 '128']]]
+      [s2 [[both bool]] [and] [a z]]
+    ] [s3 if both [return []] [join [p e b left right]]]]
+    [join [[p ptr] [e ptr] [b ptr] [left u64] [right u64]] [
+      [s4 [[exit u64]] [call k_fresh] [p e b]]
+      [s5 [[yes bool]] [call k_go] [p e left exit]]
+      [s6 [[no bool]] [call k_go] [p e right exit]]
+      [s7 [[ok bool]] [and] [yes no]]
+      [s8 [[v u64]] [select] [ok exit [u64 '129']]]
+    ] [s9 ret [v]]]
+    [return [] [
+    ] [s10 ret [[u64 '128']]]]
+  ]]
+  [fn k_sequence [ptr ptr ptr u64 u64] [u64] k_sequence_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [block u64] [body u64]] [
+      [s0 [[kind u64] [end u64] [offset u64]] [call r2_header] [w body]]
+      [s1 [[list bool]] [eq] [kind [u64 '1']]]
+      [s2 [[first u64]] [add] [body [u64 '2']]]
+    ] [s3 if list [next [p w e block first end]] [fail []]]]
+    [next [[p ptr] [w ptr] [e ptr] [block u64] [i u64] [end u64]] [
+      [s4 [[more bool]] [lt] [i end]]
+    ] [s5 if more [item [p w e block i end]] [done [block]]]]
+    [item [[p ptr] [w ptr] [e ptr] [block u64] [i u64] [end u64]] [
+      [s6 [] [call set_word] [e [u64 '11'] i]]
+      [s7 [[sites u64]] [call get_word] [e [u64 '5']]]
+      [s8 [[space bool]] [le] [sites [u64 '8192']]]
+      [s9 [[open bool]] [lt] [block [u64 '128']]]
+      [s10 [[n u64]] [call r2_size] [w i [u64 '1']]]
+      [s11 [[low bool]] [lt] [[u64 '0'] n]]
+      [s12 [[high bool]] [le] [n [u64 '65']]]
+      [s13 [[list bool]] [and] [low high]]
+      [s14 [[a bool]] [and] [open space]]
+      [s15 [[ok bool]] [and] [a list]]
+    ] [s16 if ok [statement [p w e block i end n]] [fail []]]]
+    [statement [[p ptr] [w ptr] [e ptr] [block u64] [i u64] [end u64] [n u64]] [
+      [s17 [[head u64]] [add] [i [u64 '2']]]
+      [s18 [[op u128]] [call r2_tag] [p w head]]
+      [s19 [[b ptr]] [call k_block] [e block]]
+      [s20 [[j u64]] [call r2_next] [w i]]
+      [s21 [[let bool]] [eq] [op [u128 '7628140']]]
+      [s22 [[set bool]] [eq] [op [u128 '7628147']]]
+      [s23 [[assignment bool]] [or] [let set]]
+      [s24 [[three bool]] [eq] [n [u64 '3']]]
+      [s25 [[bind bool]] [and] [assignment three]]
+    ] [s26 if bind [assignment [p w e block b i end j let]] [other [p w e block b i end j n op]]]]
+    [assignment [[p ptr] [w ptr] [e ptr] [block u64] [b ptr] [i u64] [end u64] [j u64] [let bool]] [
+      [s27 [[ok bool]] [call k_assignment] [p w e b i let]]
+    ] [s28 if ok [next [p w e block j end]] [fail []]]]
+    [other [[p ptr] [w ptr] [e ptr] [block u64] [b ptr] [i u64] [end u64] [j u64] [n u64] [op u128]] [
+      [s29 [[ret bool]] [eq] [op [u128 '7628146']]]
+    ] [s30 if ret [return [p w e b i end j n]] [control [p w e block b i end j n op]]]]
+    [return [[p ptr] [w ptr] [e ptr] [b ptr] [i u64] [end u64] [j u64] [n u64]] [
+      [s31 [[ok bool]] [call k_return] [p w e b i n]]
+    ] [s32 if ok [next [p w e [u64 '128'] j end]] [fail []]]]
+    [control [[p ptr] [w ptr] [e ptr] [block u64] [b ptr] [i u64] [end u64] [j u64] [n u64] [op u128]] [
+      [s33 [[branch bool]] [eq] [op [u128 '26217']]]
+      [s34 [[three bool]] [eq] [n [u64 '3']]]
+      [s35 [[four bool]] [eq] [n [u64 '4']]]
+      [s36 [[shape bool]] [or] [three four]]
+      [s37 [[cond bool]] [and] [branch shape]]
+    ] [s38 if cond [branch [p w e b i end j four]] [looping [p w e block b i end j n op]]]]
+    [branch [[p ptr] [w ptr] [e ptr] [b ptr] [i u64] [end u64] [j u64] [two bool]] [
+      [s39 [[yes u64] [no u64]] [call k_if_start] [p w e b i]]
+      [s40 [[ok bool]] [lt] [no [u64 '128']]]
+    ] [s41 if ok [yes [p w e b i end j two yes no]] [fail []]]]
+    [yes [[p ptr] [w ptr] [e ptr] [b ptr] [i u64] [end u64] [j u64] [two bool] [yes u64] [no u64]] [
+      [s42 [[nested u64]] [call r2_at] [w i [u64 '2']]]
+      [s43 [[left u64]] [call k_sequence] [p w e yes nested]]
+      [s44 [[ok bool]] [le] [left [u64 '128']]]
+    ] [s45 if ok [else [p w e b i end j two left no]] [fail []]]]
+    [else [[p ptr] [w ptr] [e ptr] [b ptr] [i u64] [end u64] [j u64] [two bool] [left u64] [no u64]] [
+    ] [s46 if two [no [p w e b i end j left no]] [skip [p w e end j left no]]]]
+    [skip [[p ptr] [w ptr] [e ptr] [end u64] [j u64] [left u64] [no u64]] [
+      [s47 [[ok bool]] [call k_go] [p e left no]]
+    ] [s48 if ok [next [p w e no j end]] [fail []]]]
+    [no [[p ptr] [w ptr] [e ptr] [b ptr] [i u64] [end u64] [j u64] [left u64] [no u64]] [
+      [s49 [[nested u64]] [call r2_at] [w i [u64 '3']]]
+      [s50 [[right u64]] [call k_sequence] [p w e no nested]]
+      [s51 [[ok bool]] [le] [right [u64 '128']]]
+    ] [s52 if ok [merge [p w e b end j left right]] [fail []]]]
+    [merge [[p ptr] [w ptr] [e ptr] [b ptr] [end u64] [j u64] [left u64] [right u64]] [
+      [s53 [[out u64]] [call k_merge] [p e b left right]]
+      [s54 [[ok bool]] [le] [out [u64 '128']]]
+    ] [s55 if ok [next [p w e out j end]] [fail []]]]
+    [looping [[p ptr] [w ptr] [e ptr] [block u64] [b ptr] [i u64] [end u64] [j u64] [n u64] [op u128]] [
+      [s56 [[for bool]] [eq] [op [u128 '7499622']]]
+      [s57 [[while bool]] [eq] [op [u128 '435610544247']]]
+      [s58 [[five bool]] [eq] [n [u64 '5']]]
+      [s59 [[three bool]] [eq] [n [u64 '3']]]
+      [s60 [[range bool]] [and] [for five]]
+      [s61 [[repeat bool]] [and] [while three]]
+      [s62 [[loop bool]] [or] [range repeat]]
+    ] [s63 if loop [loop [p w e b i end j range]] [effect [p w e block b i end j]]]]
+    [loop [[p ptr] [w ptr] [e ptr] [b ptr] [i u64] [end u64] [j u64] [range bool]] [
+      [s64 [[head u64] [inner u64] [exit u64] [counter u64]] [call k_loop_start] [p w e b i range]]
+      [s65 [[ok bool]] [lt] [exit [u64 '128']]]
+    ] [s66 if ok [body [p w e i end j range head inner exit counter]] [fail []]]]
+    [body [[p ptr] [w ptr] [e ptr] [i u64] [end u64] [j u64] [range bool] [head u64] [inner u64] [exit u64] [counter u64]] [
+      [s67 [[idx u64]] [select] [range [u64 '4'] [u64 '2']]]
+      [s68 [[nested u64]] [call r2_at] [w i idx]]
+      [s69 [[tail u64]] [call k_sequence] [p w e inner nested]]
+      [s70 [[ok bool]] [le] [tail [u64 '128']]]
+    ] [s71 if ok [back [p w e end j head exit counter tail]] [fail []]]]
+    [back [[p ptr] [w ptr] [e ptr] [end u64] [j u64] [head u64] [exit u64] [counter u64] [tail u64]] [
+      [s72 [[ok bool]] [call k_continue] [p e tail head counter]]
+    ] [s73 if ok [next [p w e exit j end]] [fail []]]]
+    [effect [[p ptr] [w ptr] [e ptr] [block u64] [b ptr] [i u64] [end u64] [j u64]] [
+      [s74 [[v u64]] [call k_expr] [p w e b i [u64 '0']]]
+      [s75 [[type u64]] [and] [v [u64 '255']]]
+      [s76 [[ok bool]] [eq] [type [u64 '14']]]
+    ] [s77 if ok [next [p w e block j end]] [fail []]]]
+    [done [[block u64]] [
+    ] [s78 ret [block]]]
+    [fail [] [
+    ] [s79 ret [[u64 '129']]]]
+  ]]
+])

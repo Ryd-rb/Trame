@@ -1,0 +1,302 @@
+!s1 (name GraphicsFlow entry g_body decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import slot procedure slot_contract]
+  [import span_order procedure span_order_contract]
+  [import r2_at procedure r2_at_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import r2_header procedure r2_header_contract]
+  [import r2_kind procedure r2_kind_contract]
+  [import r2_size procedure r2_size_contract]
+  [import r2_data procedure r2_data_contract]
+  [import r2_next procedure r2_next_contract]
+  [import g_spend procedure g_spend_contract]
+  [import g_verb procedure g_verb_contract]
+  [import g_expr procedure g_expr_contract]
+  [import g_name procedure g_name_contract]
+  [import g_binding procedure g_binding_contract]
+  [import g_local procedure g_local_contract]
+  [import g_insert procedure g_insert_contract]
+  [import g_term procedure g_term_contract]
+  [import g_parts procedure g_parts_contract]
+  [import sp_id procedure sp_id_contract]
+  [import sp_constant procedure sp_constant_contract]
+  [import sp_a procedure sp_a_contract]
+  [import sp_b procedure sp_b_contract]
+  [import sp_c procedure sp_c_contract]
+  [import sp_label procedure sp_label_contract]
+  [import sp_op procedure sp_op_contract]
+  [fn g_clone [ptr ptr] [] g_clone_contract [
+    [entry [[env ptr] [out ptr]] [
+      [s0 [[n u64]] [call get_word] [env [u64 '0']]]
+      [s1 [] [call set_word] [out [u64 '0'] n]]
+    ] [s2 go [next [env out n [u64 '1']]]]]
+    [next [[env ptr] [out ptr] [n u64] [i u64]] [
+      [s3 [[more bool]] [le] [i n]]
+    ] [s4 if more [copy [env out n i]] [done []]]]
+    [copy [[env ptr] [out ptr] [n u64] [i u64]] [
+      [s5 [[value u64]] [call field] [env [u64 '128'] i]]
+      [s6 [] [call assign] [out [u64 '128'] i value]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+      [s8 [[key u64]] [call get_word] [env i]]
+      [s9 [[locked u64]] [call field] [env [u64 '256'] i]]
+      [s10 [] [call set_word] [out i key]]
+      [s11 [] [call assign] [out [u64 '256'] i locked]]
+    ] [s12 go [next [env out n j]]]]
+    [done [] [
+    ] [s13 ret []]]
+  ]]
+  [fn g_carry [ptr ptr] [] g_carry_contract [
+    [entry [[inside ptr] [env ptr]] [
+      [s0 [[n u64]] [call get_word] [env [u64 '0']]]
+    ] [s1 go [next [inside env n [u64 '1']]]]]
+    [next [[inside ptr] [env ptr] [n u64] [i u64]] [
+      [s2 [[more bool]] [le] [i n]]
+    ] [s3 if more [word [inside env n i]] [done []]]]
+    [word [[inside ptr] [env ptr] [n u64] [i u64]] [
+      [s4 [[value u64]] [call field] [inside [u64 '128'] i]]
+      [s5 [] [call assign] [env [u64 '128'] i value]]
+      [s6 [[j u64]] [add] [i [u64 '1']]]
+    ] [s7 go [next [inside env n j]]]]
+    [done [] [
+    ] [s8 ret []]]
+  ]]
+  [fn g_after [ptr ptr u64] [u64 u64] g_after_contract [
+    [entry [[p ptr] [env ptr] [last u64]] [
+      [s0 [[n u64]] [call get_word] [env [u64 '0']]]
+    ] [s1 go [next [p env last n [u64 '1'] [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [env ptr] [last u64] [n u64] [i u64] [chosen u64] [best u64]] [
+      [s2 [[more bool]] [le] [i n]]
+    ] [s3 if more [compare [p env last n i chosen best]] [done [chosen best]]]]
+    [compare [[p ptr] [env ptr] [last u64] [n u64] [i u64] [chosen u64] [best u64]] [
+      [s4 [[name u64]] [call get_word] [env i]]
+      [s5 [[prev u64]] [call span_order] [p last p name]]
+      [s6 [[order u64]] [call span_order] [p name p best]]
+      [s7 [[after bool]] [eq] [prev [u64 '1']]]
+      [s8 [[first bool]] [eq] [chosen [u64 '0']]]
+      [s9 [[before bool]] [eq] [order [u64 '1']]]
+      [s10 [[maybe bool]] [or] [first before]]
+      [s11 [[take bool]] [and] [after maybe]]
+      [s12 [[index u64]] [select] [take i chosen]]
+      [s13 [[key u64]] [select] [take name best]]
+      [s14 [[j u64]] [add] [i [u64 '1']]]
+    ] [s15 go [next [p env last n j index key]]]]
+    [done [[chosen u64] [best u64]] [
+    ] [s16 ret [chosen best]]]
+  ]]
+  [fn g_merge [ptr ptr ptr ptr ptr u64 u64 bool bool] [] g_merge_contract [
+    [entry [[p ptr] [e ptr] [env ptr] [left ptr] [right ptr] [la u64] [lb u64] [ra bool] [rb bool]] [
+    ] [s0 if ra [carry [right env]] [other [p e env left right la lb rb]]]]
+    [other [[p ptr] [e ptr] [env ptr] [left ptr] [right ptr] [la u64] [lb u64] [rb bool]] [
+    ] [s1 if rb [carry [left env]] [next [p e env left right la lb [u64 '0']]]]]
+    [carry [[arm ptr] [env ptr]] [
+      [s2 [] [call g_carry] [arm env]]
+    ] [s3 ret []]]
+    [next [[p ptr] [e ptr] [env ptr] [left ptr] [right ptr] [la u64] [lb u64] [last u64]] [
+      [s4 [[i u64] [key u64]] [call g_after] [p env last]]
+      [s5 [[more bool]] [lt] [[u64 '0'] i]]
+    ] [s6 if more [pair [p e env left right la lb i key]] [done []]]]
+    [pair [[p ptr] [e ptr] [env ptr] [left ptr] [right ptr] [la u64] [lb u64] [i u64] [key u64]] [
+      [s7 [[x u64]] [call field] [left [u64 '128'] i]]
+      [s8 [[y u64]] [call field] [right [u64 '128'] i]]
+      [s9 [[same bool]] [eq] [x y]]
+    ] [s10 if same [save [p e env left right la lb i key x]] [phi [p e env left right la lb i key x y]]]]
+    [phi [[p ptr] [e ptr] [env ptr] [left ptr] [right ptr] [la u64] [lb u64] [i u64] [key u64] [x u64] [y u64]] [
+      [s11 [[t u64] [a u64]] [call g_parts] [x]]
+      [s12 [[u u64] [b u64]] [call g_parts] [y]]
+      [s13 [[id u64]] [call sp_op] [e t [u64 '245'] [u64 '4'] a la b lb]]
+      [s14 [[v u64]] [call g_term] [t id]]
+    ] [s15 go [save [p e env left right la lb i key v]]]]
+    [save [[p ptr] [e ptr] [env ptr] [left ptr] [right ptr] [la u64] [lb u64] [i u64] [key u64] [v u64]] [
+      [s16 [] [call assign] [env [u64 '128'] i v]]
+    ] [s17 go [next [p e env left right la lb key]]]]
+    [done [] [
+    ] [s18 ret []]]
+  ]]
+  [fn g_assign [ptr ptr ptr ptr u64 bool] [bool] g_assign_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [fresh bool]] [
+      [s0 [[key u64]] [call r2_at] [w row [u64 '1']]]
+      [s1 [[name u64]] [call g_name] [p w e key]]
+      [s2 [[node u64]] [call r2_at] [w row [u64 '2']]]
+      [s3 [[v u64]] [call g_expr] [p w e env node [u64 '0']]]
+      [s4 [[good bool]] [lt] [[u64 '0'] name]]
+      [s5 [[term bool]] [lt] [[u64 '0'] v]]
+      [s6 [[ok bool]] [and] [good term]]
+    ] [s7 if ok [kind [p e env name v fresh]] [fail []]]]
+    [kind [[p ptr] [e ptr] [env ptr] [name u64] [v u64] [fresh bool]] [
+    ] [s8 if fresh [let [p e env name v]] [set [p env name v]]]]
+    [let [[p ptr] [e ptr] [env ptr] [name u64] [v u64]] [
+      [s9 [[used u64]] [call g_binding] [p e name]]
+      [s10 [[free bool]] [eq] [used [u64 '0']]]
+    ] [s11 if free [add [p env name v]] [fail []]]]
+    [add [[p ptr] [env ptr] [name u64] [v u64]] [
+      [s12 [[ok bool]] [call g_insert] [p env name v [u64 '0']]]
+    ] [s13 ret [ok]]]
+    [set [[p ptr] [env ptr] [name u64] [v u64]] [
+      [s14 [[i u64] [old u64]] [call g_local] [p env name]]
+      [s15 [[some bool]] [lt] [[u64 '0'] i]]
+    ] [s16 if some [update [env i old v]] [fail []]]]
+    [update [[env ptr] [i u64] [old u64] [v u64]] [
+      [s17 [[x u64]] [lsr] [old [u8 '32']]]
+      [s18 [[y u64]] [lsr] [v [u8 '32']]]
+      [s19 [[fixed u64]] [call field] [env [u64 '256'] i]]
+      [s20 [[mutable bool]] [eq] [fixed [u64 '0']]]
+      [s21 [[same bool]] [eq] [x y]]
+      [s22 [[valid bool]] [and] [mutable same]]
+      [s23 [] [call assign] [env [u64 '128'] i v]]
+    ] [s24 ret [valid]]]
+    [fail [] [
+    ] [s25 ret [[bool -]]]]
+  ]]
+  [fn g_branch_end [ptr bool u64] [u64] g_branch_end_contract [
+    [entry [[e ptr] [returns bool] [merge u64]] [
+      [s0 [[label u64]] [call get_word] [e [u64 '32']]]
+    ] [s1 if returns [done [label]] [branch [e label merge]]]]
+    [branch [[e ptr] [label u64] [merge u64]] [
+      [s2 [] [call sp_a] [e [u64 '6'] [u64 '249'] merge]]
+    ] [s3 ret [label]]]
+    [done [[label u64]] [
+    ] [s4 ret [label]]]
+  ]]
+  [fn g_body [ptr ptr ptr ptr u64] [u64] g_body_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [env ptr] [body u64]] [
+      [s0 [[k u64] [end u64] [at u64]] [call r2_header] [w body]]
+      [s1 [[list bool]] [eq] [k [u64 '1']]]
+      [s2 [[first u64]] [add] [body [u64 '2']]]
+    ] [s3 if list [next [p w e env first end]] [fail []]]]
+    [next [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64]] [
+      [s4 [[more bool]] [lt] [row end]]
+    ] [s5 if more [statement [p w e env row end]] [done [[u64 '1']]]]]
+    [statement [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64]] [
+      [s6 [[spent bool]] [call g_spend] [e row]]
+      [s7 [[n u64]] [call r2_size] [w row [u64 '1']]]
+      [s8 [[node u64]] [call r2_at] [w row [u64 '0']]]
+      [s9 [[tag u128]] [call r2_tag] [p w node]]
+      [s10 [[op u64]] [call g_verb] [tag]]
+    ] [s11 if spent [shape [p w e env row end n op]] [fail []]]]
+    [shape [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [n u64] [op u64]] [
+      [s12 [[let bool]] [eq] [op [u64 '1']]]
+      [s13 [[set bool]] [eq] [op [u64 '2']]]
+      [s14 [[three bool]] [eq] [n [u64 '3']]]
+      [s15 [[var bool]] [or] [let set]]
+      [s16 [[assignment bool]] [and] [var three]]
+    ] [s17 if assignment [assign [p w e env row end let]] [exit [p w e env row end n op]]]]
+    [assign [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [fresh bool]] [
+      [s18 [[ok bool]] [call g_assign] [p w e env row fresh]]
+    ] [s19 if ok [advance [p w e env row end]] [fail []]]]
+    [advance [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64]] [
+      [s20 [[j u64]] [call r2_next] [w row]]
+    ] [s21 go [next [p w e env j end]]]]
+    [exit [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [n u64] [op u64]] [
+      [s22 [[ret bool]] [eq] [op [u64 '3']]]
+      [s23 [[two bool]] [eq] [n [u64 '2']]]
+      [s24 [[exit bool]] [and] [ret two]]
+    ] [s25 if exit [return [p w e env row end]] [control [p w e env row end n op]]]]
+    [return [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64]] [
+      [s26 [[node u64]] [call r2_at] [w row [u64 '1']]]
+      [s27 [[v u64]] [call g_expr] [p w e env node [u64 '0']]]
+      [s28 [[t u64] [id u64]] [call g_parts] [v]]
+      [s29 [[expected u64]] [call get_word] [e [u64 '40']]]
+      [s30 [[type bool]] [eq] [t expected]]
+      [s31 [[after u64]] [call r2_next] [w row]]
+      [s32 [[last bool]] [eq] [after end]]
+      [s33 [[valid bool]] [and] [type last]]
+    ] [s34 if valid [value [e id]] [fail []]]]
+    [value [[e ptr] [id u64]] [
+      [s35 [] [call sp_a] [e [u64 '6'] [u64 '254'] id]]
+    ] [s36 ret [[u64 '2']]]]
+    [control [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [n u64] [op u64]] [
+      [s37 [[branch bool]] [eq] [op [u64 '4']]]
+      [s38 [[three bool]] [eq] [n [u64 '3']]]
+      [s39 [[four bool]] [eq] [n [u64 '4']]]
+      [s40 [[size bool]] [or] [three four]]
+      [s41 [[cond bool]] [and] [branch size]]
+    ] [s42 if cond [test [p w e env row end]] [loop [p w e env row end n op]]]]
+    [test [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64]] [
+      [s43 [[node u64]] [call r2_at] [w row [u64 '1']]]
+      [s44 [[v u64]] [call g_expr] [p w e env node [u64 '0']]]
+      [s45 [[t u64] [id u64]] [call g_parts] [v]]
+      [s46 [[ok bool]] [eq] [t [u64 '1']]]
+    ] [s47 if ok [branch [p w e env row end id]] [fail []]]]
+    [branch [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [id u64]] [
+      [s48 [[a u64]] [call sp_id] [e]]
+      [s49 [[b u64]] [call sp_id] [e]]
+      [s50 [[merge u64]] [call sp_id] [e]]
+      [s51 [] [call sp_b] [e [u64 '6'] [u64 '247'] merge [u64 '0']]]
+      [s52 [] [call sp_c] [e [u64 '6'] [u64 '250'] id a b]]
+      [s53 [] [call sp_label] [e a]]
+      [s54 [[left ptr]] [call slot] [env [u64 '385']]]
+      [s55 [] [call g_clone] [env left]]
+      [s56 [[yes u64]] [call r2_at] [w row [u64 '2']]]
+      [s57 [[x u64]] [call g_body] [p w e left yes]]
+      [s58 [[valid bool]] [lt] [[u64 '0'] x]]
+      [s59 [[ra bool]] [eq] [x [u64 '2']]]
+    ] [s60 if valid [right [p w e env row end b merge left ra]] [fail []]]]
+    [right [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [b u64] [merge u64] [left ptr] [ra bool]] [
+      [s61 [[la u64]] [call g_branch_end] [e ra merge]]
+      [s62 [] [call sp_label] [e b]]
+      [s63 [[right ptr]] [call slot] [env [u64 '770']]]
+      [s64 [] [call g_clone] [env right]]
+      [s65 [[no u64]] [call r2_at] [w row [u64 '3']]]
+      [s66 [[present bool]] [lt] [[u64 '0'] no]]
+    ] [s67 if present [else [p w e env row end merge left right ra la no]] [join [p w e env row end merge left right ra la [u64 '1']]]]]
+    [else [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [merge u64] [left ptr] [right ptr] [ra bool] [la u64] [no u64]] [
+      [s68 [[y u64]] [call g_body] [p w e right no]]
+    ] [s69 go [join [p w e env row end merge left right ra la y]]]]
+    [join [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [merge u64] [left ptr] [right ptr] [ra bool] [la u64] [y u64]] [
+      [s70 [[error bool]] [eq] [y [u64 '0']]]
+      [s71 [[rb bool]] [eq] [y [u64 '2']]]
+      [s72 [[both bool]] [and] [ra rb]]
+      [s73 [[bad bool]] [or] [error both]]
+    ] [s74 if bad [fail []] [merge [p w e env row end merge left right ra rb la]]]]
+    [merge [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [merge u64] [left ptr] [right ptr] [ra bool] [rb bool] [la u64]] [
+      [s75 [[lb u64]] [call g_branch_end] [e rb merge]]
+      [s76 [] [call sp_label] [e merge]]
+      [s77 [] [call g_merge] [p e env left right la lb ra rb]]
+    ] [s78 go [advance [p w e env row end]]]]
+    [loop [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [n u64] [op u64]] [
+      [s79 [[loop bool]] [eq] [op [u64 '5']]]
+      [s80 [[five bool]] [eq] [n [u64 '5']]]
+      [s81 [[ok bool]] [and] [loop five]]
+    ] [s82 if ok [bounds [p w e env row end]] [fail []]]]
+    [bounds [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64]] [
+      [s83 [[index u64]] [call r2_at] [w row [u64 '1']]]
+      [s84 [[name u64]] [call g_name] [p w e index]]
+      [s85 [[a u64]] [call r2_at] [w row [u64 '2']]]
+      [s86 [[b u64]] [call r2_at] [w row [u64 '3']]]
+      [s87 [[nested u64]] [call r2_at] [w row [u64 '4']]]
+      [s88 [[lo u64]] [call r2_size] [w a [u64 '7']]]
+      [s89 [[hi u64]] [call r2_size] [w b [u64 '7']]]
+      [s90 [[limit bool]] [le] [hi [u64 '2147483647']]]
+      [s91 [[range bool]] [lt] [lo hi]]
+      [s92 [[count u64]] [subw] [hi lo]]
+      [s93 [[extent bool]] [le] [count [u64 '64']]]
+      [s94 [[valid bool]] [and] [range extent]]
+      [s95 [[ok bool]] [and] [valid limit]]
+      [s96 [[inside ptr]] [call slot] [env [u64 '385']]]
+    ] [s97 if ok [iteration [p w e env row end inside name nested lo hi]] [fail []]]]
+    [iteration [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [inside ptr] [name u64] [nested u64] [i u64] [hi u64]] [
+      [s98 [[more bool]] [lt] [i hi]]
+    ] [s99 if more [unroll [p w e env row end inside name nested i hi]] [advance [p w e env row end]]]]
+    [unroll [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [inside ptr] [name u64] [nested u64] [i u64] [hi u64]] [
+      [s100 [[spent bool]] [call g_spend] [e row]]
+      [s101 [] [call g_clone] [env inside]]
+      [s102 [[id u64]] [call sp_constant] [e [u64 '2'] i]]
+      [s103 [[term u64]] [call g_term] [[u64 '2'] id]]
+      [s104 [[added bool]] [call g_insert] [p inside name term [u64 '1']]]
+      [s105 [[valid bool]] [and] [spent added]]
+    ] [s106 if valid [body [p w e env row end inside name nested i hi]] [fail []]]]
+    [body [[p ptr] [w ptr] [e ptr] [env ptr] [row u64] [end u64] [inside ptr] [name u64] [nested u64] [i u64] [hi u64]] [
+      [s107 [[s u64]] [call g_body] [p w e inside nested]]
+      [s108 [[ok bool]] [eq] [s [u64 '1']]]
+      [s109 [] [call g_carry] [inside env]]
+      [s110 [[j u64]] [add] [i [u64 '1']]]
+    ] [s111 if ok [iteration [p w e env row end inside name nested j hi]] [fail []]]]
+    [done [[x u64]] [
+    ] [s112 ret [x]]]
+    [fail [] [
+    ] [s113 ret [[u64 '0']]]]
+  ]]
+])

@@ -1,0 +1,138 @@
+!s1 (name M2Intel entry x86_packed decls [
+  [import pack procedure pack_contract]
+  [import select_row procedure select_row_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import fields procedure fields_contract]
+  [import xzero procedure xzero_contract]
+  [import xnum procedure xnum_contract]
+  [import xbranch procedure xbranch_contract]
+  [import map_span procedure map_span_contract]
+  [import site_byte procedure site_byte_contract]
+  [fn m2_rr [u64 u64 u64 u64] [u64 u64] m2_rr_contract [
+    [entry [[k u64] [w u64] [d u64] [s u64]] [
+      [s0 [[a bool]] [eq] [k [u64 '2']]]
+      [s1 [[b bool]] [eq] [k [u64 '3']]]
+      [s2 [[c bool]] [eq] [k [u64 '4']]]
+      [s3 [[e bool]] [eq] [k [u64 '5']]]
+      [s4 [[f bool]] [eq] [k [u64 '7']]]
+      [s5 [[g bool]] [eq] [k [u64 '8']]]
+      [s6 [[h bool]] [eq] [k [u64 '9']]]
+      [s7 [[x1 u64]] [select] [a [u64 '137'] [u64 '133']]]
+      [s8 [[x2 u64]] [select] [b [u64 '1'] x1]]
+      [s9 [[x3 u64]] [select] [c [u64 '41'] x2]]
+      [s10 [[x4 u64]] [select] [e [u64 '57'] x3]]
+      [s11 [[x5 u64]] [select] [f [u64 '33'] x4]]
+      [s12 [[x6 u64]] [select] [g [u64 '49'] x5]]
+      [s13 [[code u64]] [select] [h [u64 '9'] x6]]
+      [s14 [[bits u64] [len u64]] [call pack] [code [u64 '1'] w s d [u64 '1'] [u64 '0'] [u64 '0']]]
+    ] [s15 ret [bits len]]]
+  ]]
+  [fn m2_form [u64 u64 u64 u64 u64] [u64 u64] m2_form_contract [
+    [entry [[k u64] [w u64] [d u64] [s u64] [imm u64]] [
+      [s0 [[move bool]] [eq] [k [u64 '1']]]
+      [s1 [[immediate bool]] [eq] [k [u64 '19']]]
+    ] [s2 if move [pack [[u64 '184'] [u64 '1'] [u64 '32'] [u64 '0'] d [u64 '2'] imm [u64 '4']]] [alu [k w d s imm immediate]]]]
+    [alu [[k u64] [w u64] [d u64] [s u64] [imm u64] [immediate bool]] [
+    ] [s3 if immediate [pack [[u64 '129'] [u64 '1'] [u64 '32'] [u64 '4'] d [u64 '1'] imm [u64 '4']]] [shift [k w d s imm]]]]
+    [shift [[k u64] [w u64] [d u64] [s u64] [imm u64]] [
+      [s4 [[left bool]] [eq] [k [u64 '11']]]
+      [s5 [[right bool]] [eq] [k [u64 '10']]]
+      [s6 [[any bool]] [or] [left right]]
+      [s7 [[field u64]] [select] [left [u64 '4'] [u64 '5']]]
+    ] [s8 if any [pack [[u64 '193'] [u64 '1'] w field d [u64 '1'] imm [u64 '1']]] [special [k w d s]]]]
+    [special [[k u64] [w u64] [d u64] [s u64]] [
+      [s9 [[mul bool]] [eq] [k [u64 '12']]]
+      [s10 [[zx bool]] [eq] [k [u64 '15']]]
+      [s11 [[word bool]] [eq] [k [u64 '20']]]
+      [s12 [[multiply u64]] [select] [mul [u64 '44815'] [u64 '46863']]]
+      [s13 [[code u64]] [select] [zx [u64 '46607'] multiply]]
+      [s14 [[width u64]] [select] [zx [u64 '8'] [u64 '32']]]
+      [s15 [[wide bool]] [or] [mul word]]
+      [s16 [[other bool]] [or] [wide zx]]
+    ] [s17 if other [pack [code [u64 '2'] width d s [u64 '1'] [u64 '0'] [u64 '0']]] [flags [k w d s]]]]
+    [flags [[k u64] [w u64] [d u64] [s u64]] [
+      [s18 [[equal bool]] [eq] [k [u64 '6']]]
+      [s19 [[less bool]] [eq] [k [u64 '13']]]
+      [s20 [[leq bool]] [eq] [k [u64 '14']]]
+      [s21 [[test bool]] [or] [equal less]]
+      [s22 [[set bool]] [or] [test leq]]
+      [s23 [[pred u64]] [select] [less [u64 '37391'] [u64 '38415']]]
+      [s24 [[code u64]] [select] [equal [u64 '37903'] pred]]
+    ] [s25 if set [pack [code [u64 '2'] [u64 '8'] [u64 '0'] d [u64 '1'] [u64 '0'] [u64 '0']]] [rr [k w d s]]]]
+    [rr [[k u64] [w u64] [d u64] [s u64]] [
+      [s26 [[bits u64] [len u64]] [call m2_rr] [k w d s]]
+    ] [s27 ret [bits len]]]
+    [pack [[op u64] [n u64] [w u64] [g u64] [m u64] [mode u64] [v u64] [len u64]] [
+      [s28 [[bits u64] [size u64]] [call pack] [op n w g m mode v len]]
+    ] [s29 ret [bits size]]]
+  ]]
+  [fn m2_emit [ptr ptr u64 u64 u64 u64 u64 u64] [u64] m2_emit_contract [
+    [entry [[dst ptr] [cuts ptr] [pos u64] [k u64] [w u64] [d u64] [s u64] [imm u64]] [
+      [s0 [[j u64]] [call site_byte] [cuts [u64 '65536'] pos [u8 '1']]]
+      [s1 [[bits u64] [n u64]] [call m2_form] [k w d s imm]]
+      [s2 [[end u64]] [call xnum] [dst [u64 '65536'] pos bits n]]
+    ] [s3 ret [end]]]
+  ]]
+  [fn x86_row [ptr ptr ptr ptr u64] [u64] x86_row_contract [
+    [entry [[tape ptr] [labels ptr] [dst ptr] [cuts ptr] [pos u64]] [
+    ] [s0 go [next [tape labels dst cuts pos [u64 '0']]]]]
+    [next [[tape ptr] [labels ptr] [dst ptr] [posbits ptr] [pos u64] [i u64]] [
+      [s1 [[row u64]] [call get_word] [tape i]]
+      [s2 [[done bool]] [eq] [row [u64 '0']]]
+    ] [s3 if done [end [pos]] [decode [tape labels dst posbits pos i row]]]]
+    [decode [[tape ptr] [labels ptr] [dst ptr] [cuts ptr] [pos u64] [i u64] [row u64]] [
+      [s4 [[k u64]] [and] [row [u64 '255']]]
+      [s5 [[a u64]] [lsr] [row [u8 '8']]]
+      [s6 [[b u64]] [lsr] [row [u8 '16']]]
+      [s7 [[c u64]] [lsr] [row [u8 '24']]]
+      [s8 [[w u64]] [and] [a [u64 '255']]]
+      [s9 [[d u64]] [and] [b [u64 '255']]]
+      [s10 [[s u64]] [and] [c [u64 '255']]]
+      [s11 [[imm u64]] [lsr] [row [u8 '32']]]
+      [s12 [[j u64]] [add] [i [u64 '1']]]
+      [s13 [[z bool]] [eq] [k [u64 '17']]]
+      [s14 [[jmp bool]] [eq] [k [u64 '18']]]
+      [s15 [[ctrl bool]] [or] [z jmp]]
+    ] [s16 if ctrl [branch [tape labels dst cuts pos j imm z]] [alu [tape labels dst cuts pos j k w d s imm]]]]
+    [branch [[tape ptr] [labels ptr] [dst ptr] [cuts ptr] [pos u64] [j u64] [imm u64] [z bool]] [
+      [s17 [[first u64]] [call site_byte] [cuts [u64 '65536'] pos [u8 '1']]]
+      [s18 [[code u64]] [select] [z [u64 '33807'] [u64 '233']]]
+      [s19 [[target u64]] [call get_word] [labels imm]]
+      [s20 [[end u64]] [call xbranch] [dst [u64 '65536'] pos code target]]
+    ] [s21 go [next [tape labels dst cuts end j]]]]
+    [alu [[tape ptr] [labels ptr] [dst ptr] [cuts ptr] [pos u64] [j u64] [k u64] [w u64] [d u64] [s u64] [imm u64]] [
+      [s22 [[end u64]] [call m2_emit] [dst cuts pos k w d s imm]]
+    ] [s23 go [next [tape labels dst cuts end j]]]]
+    [end [[pos u64]] [
+    ] [s24 ret [pos]]]
+  ]]
+  [fn x86_packed [ptr u64 ptr ptr ptr ptr] [u64 u64] x86_packed_contract [
+    [entry [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr]] [
+      [s0 [[labels ptr]] [call byte_ptr] [tape [u64 '128']]]
+      [s1 [] [call xzero] [labels [u64 '520'] [u64 '0'] [u64 '520']]]
+      [s2 [[a u64]] [call m2_emit] [dst cuts [u64 '0'] [u64 '2'] [u64 '32'] [u64 '8'] [u64 '7'] [u64 '0']]]
+      [s3 [[b u64]] [call m2_emit] [dst cuts a [u64 '1'] [u64 '32'] [u64 '9'] [u64 '0'] [u64 '0']]]
+      [s4 [[c u64]] [call m2_emit] [dst cuts b [u64 '1'] [u64 '32'] [u64 '10'] [u64 '0'] [u64 '0']]]
+      [s5 [[setup u64]] [call m2_emit] [dst cuts c [u64 '1'] [u64 '32'] [u64 '11'] [u64 '0'] [u64 '0']]]
+      [s6 [[j u64]] [call map_span] [map [u64 '0'] [u64 '64'] [u64 '0'] setup]]
+    ] [s7 go [next [image n tape map dst cuts labels [u64 '0'] setup setup [bool -]]]]]
+    [next [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [labels ptr] [pc u64] [setup u64] [pos u64] [second bool]] [
+      [s8 [] [call set_word] [labels pc pos]]
+      [s9 [[op u64] [a u64] [b u64] [c u64]] [call fields] [image pc]]
+      [s10 [[i u64]] [add] [pc [u64 '1']]]
+      [s11 [[last bool]] [eq] [i n]]
+      [s12 [[p ptr]] [call select_row] [tape op a b c last]]
+      [s13 [] [store u64] [p [u64 '0']]]
+      [s14 [[end u64]] [call x86_row] [tape labels dst cuts pos]]
+      [s15 [[count u64]] [call map_span] [map i pc pos end]]
+    ] [s16 if last [pass [image n tape map dst cuts labels setup end count second]] [next [image n tape map dst cuts labels i setup end second]]]]
+    [pass [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [labels ptr] [setup u64] [end u64] [count u64] [second bool]] [
+      [s17 [] [call set_word] [labels [u64 '64'] end]]
+    ] [s18 if second [done [end count]] [next [image n tape map dst cuts labels [u64 '0'] setup setup [bool +]]]]]
+    [done [[end u64] [count u64]] [
+      [s19 [[bytes u64]] [mul] [count [u64 '24']]]
+    ] [s20 ret [end bytes]]]
+  ]]
+])

@@ -1,0 +1,107 @@
+!s1 (name NativeBytes entry xbytes decls [
+  [import site_byte procedure site_byte_contract]
+  [import set_word procedure set_word_contract]
+  [import sys_fragment procedure sys_fragment_contract]
+  [fn xbytes [ptr u64 u64 u128 u64] [u64] xbytes_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [bits u128] [len u64]] [
+      [s0 [[end u64]] [add] [pos len]]
+      [s1 [[fits bool]] [le] [end cap]]
+    ] [s2 if fits [next [q pos end bits]] [done [end]]]]
+    [next [[q ptr] [pos u64] [end u64] [bits u128]] [
+      [s3 [[more bool]] [lt] [pos end]]
+    ] [s4 if more [write [q pos end bits]] [done [end]]]]
+    [write [[q ptr] [pos u64] [end u64] [bits u128]] [
+      [s5 [[low u128]] [and] [bits [u128 '255']]]
+      [s6 [[byte u8]] [cast u8] [low]]
+      [s7 [[d i128]] [cast i128] [pos]]
+      [s8 [[p ptr]] [off] [q d]]
+      [s9 [] [store u8] [p byte]]
+      [s10 [[next u64]] [add] [pos [u64 '1']]]
+      [s11 [[rest u128]] [lsr] [bits [u8 '8']]]
+    ] [s12 go [next [q next end rest]]]]
+    [done [[end u64]] [
+    ] [s13 ret [end]]]
+  ]]
+  [fn xnum [ptr u64 u64 u64 u64] [u64] xnum_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [value u64] [len u64]] [
+      [s0 [[end u64]] [add] [pos len]]
+      [s1 [[fits bool]] [le] [end cap]]
+      [s2 [[some bool]] [lt] [[u64 '0'] len]]
+      [s3 [[write bool]] [and] [fits some]]
+    ] [s4 if write [byte [q pos end value]] [done [end]]]]
+    [byte [[q ptr] [pos u64] [end u64] [value u64]] [
+      [s5 [[low u64]] [and] [value [u64 '255']]]
+      [s6 [[v u8]] [cast u8] [low]]
+      [s7 [[d i128]] [cast i128] [pos]]
+      [s8 [[p ptr]] [off] [q d]]
+      [s9 [] [store u8] [p v]]
+      [s10 [[j u64]] [add] [pos [u64 '1']]]
+      [s11 [[rest u64]] [lsr] [value [u8 '8']]]
+      [s12 [[more bool]] [lt] [j end]]
+    ] [s13 if more [byte [q j end rest]] [done [end]]]]
+    [done [[end u64]] [] [s14 ret [end]]]
+  ]]
+  [fn xrel [ptr u64 u64 u64] [u64] xrel_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [target u64]] [
+      [s0 [[next u64]] [add] [pos [u64 '4']]]
+      [s1 [[rel u64]] [subw] [target next]]
+      [s2 [[end u64]] [call xnum] [q cap pos rel [u64 '4']]]
+    ] [s3 ret [end]]]
+  ]]
+  [fn xbranch [ptr u64 u64 u64 u64] [u64] xbranch_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [op u64] [target u64]] [
+      [s0 [[wide bool]] [lt] [[u64 '255'] op]]
+      [s1 [[size u64]] [select] [wide [u64 '2'] [u64 '1']]]
+      [s2 [[at u64]] [call xnum] [q cap pos op size]]
+      [s3 [[end u64]] [call xrel] [q cap at target]]
+    ] [s4 ret [end]]]
+  ]]
+  [fn xzero [ptr u64 u64 u64] [] xzero_contract [
+    [entry [[q ptr] [cap u64] [start u64] [end u64]] [
+      [s0 [[fits bool]] [le] [end cap]]
+      [s1 [[some bool]] [lt] [start end]]
+      [s2 [[ok bool]] [and] [fits some]]
+    ] [s3 if ok [prefix [q start end]] [done []]]]
+    [prefix [[q ptr] [i u64] [end u64]] [
+      [s4 [[mask u64]] [and] [i [u64 '7']]]
+      [s5 [[aligned bool]] [eq] [mask [u64 '0']]]
+    ] [s6 if aligned [bounds [q i end]] [byte [q i end]]]]
+    [byte [[q ptr] [i u64] [end u64]] [
+      [s7 [[j u64]] [call site_byte] [q end i [u8 '0']]]
+      [s8 [[more bool]] [lt] [j end]]
+    ] [s9 if more [prefix [q j end]] [done []]]]
+    [bounds [[q ptr] [i u64] [end u64]] [
+      [s10 [[start u64]] [lsr] [i [u8 '3']]]
+      [s11 [[limit u64]] [lsr] [end [u8 '3']]]
+    ] [s12 go [bulk [q start limit end]]]]
+    [bulk [[q ptr] [k u64] [limit u64] [end u64]] [
+      [s13 [[more bool]] [lt] [k limit]]
+    ] [s14 if more [word [q k limit end]] [tail [q limit end]]]]
+    [word [[q ptr] [k u64] [limit u64] [end u64]] [
+      [s15 [] [call set_word] [q k [u64 '0']]]
+      [s16 [[j u64]] [add] [k [u64 '1']]]
+    ] [s17 go [bulk [q j limit end]]]]
+    [tail [[q ptr] [limit u64] [end u64]] [
+      [s18 [[i u64]] [mul] [limit [u64 '8']]]
+      [s19 [[more bool]] [lt] [i end]]
+    ] [s20 if more [byte [q i end]] [done []]]]
+    [done [] [] [s21 ret []]]
+  ]]
+  [fn xplace [ptr u64 u64 u64 u64] [] xplace_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [value u64] [width u64]] [
+      [s0 [[end u64]] [call xnum] [q cap pos value width]]
+    ] [s1 ret []]]
+  ]]
+  [fn xpatch [ptr u64 u64 u64] [] xpatch_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [target u64]] [
+      [s0 [[end u64]] [call xrel] [q cap pos target]]
+    ] [s1 ret []]]
+  ]]
+  [fn xcall [ptr u64 u64 u64] [u64] xcall_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [target u64]] [
+      [s0 [[size u64] [bits u128] [offset u64] [width u64] [tail u64]] [call sys_fragment] [[u64 '131'] [u64 '0'] [u64 '0']]]
+      [s1 [[at u64]] [call xbytes] [q cap pos bits offset]]
+      [s2 [[end u64]] [call xrel] [q cap at target]]
+    ] [s3 ret [end]]]
+  ]]
+])

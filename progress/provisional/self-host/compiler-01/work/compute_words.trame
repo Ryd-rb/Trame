@@ -1,0 +1,164 @@
+!s1 (name ComputeWords entry c_init decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import slot procedure slot_contract]
+  [import store_entry procedure store_entry_contract]
+  [import xzero procedure xzero_contract]
+  [import sp_init procedure sp_init_contract]
+  [import sp_id procedure sp_id_contract]
+  [import sp_type procedure sp_type_contract]
+  [import sp_a procedure sp_a_contract]
+  [import sp_b procedure sp_b_contract]
+  [import sp_c procedure sp_c_contract]
+  [import sp_d procedure sp_d_contract]
+  [import sp_e procedure sp_e_contract]
+  [import sp_begin procedure sp_begin_contract]
+  [import sp_op procedure sp_op_contract]
+  [import sp_constant procedure sp_constant_contract]
+  [import sp_global procedure sp_global_contract]
+  [import sp_pointer procedure sp_pointer_contract]
+  [import sp_label procedure sp_label_contract]
+  [fn c_init [ptr u64] [] c_init_contract [
+    [entry [[e ptr] [index u64]] [
+      [s0 [] [call sp_init] [e [bool +]]]
+      [s1 [] [call store_entry] [e [u64 '16'] [u64 '1'] [u64 '3'] [u64 '2'] [u64 '4']]]
+      [s2 [] [call set_word] [e [u64 '20'] [u64 '6']]]
+      [s3 [] [call set_word] [e [u64 '33'] index]]
+      [s4 [] [call xzero] [e [u64 '67108864'] [u64 '2048'] [u64 '4096']]]
+      [s5 [] [call sp_a] [e [u64 '5'] [u64 '19'] [u64 '1']]]
+      [s6 [] [call sp_c] [e [u64 '5'] [u64 '21'] [u64 '2'] [u64 '32'] [u64 '1']]]
+      [s7 [] [call sp_a] [e [u64 '5'] [u64 '20'] [u64 '3']]]
+      [s8 [] [call sp_c] [e [u64 '5'] [u64 '23'] [u64 '4'] [u64 '2'] [u64 '3']]]
+    ] [s9 ret []]]
+  ]]
+  [fn c_wide [ptr] [] c_wide_contract [
+    [entry [[e ptr]] [
+      [s0 [[old u64]] [call get_word] [e [u64 '14']]]
+      [s1 [[new bool]] [eq] [old [u64 '0']]]
+    ] [s2 if new [add [e]] [done []]]]
+    [add [[e ptr]] [
+      [s3 [] [call sp_c] [e [u64 '5'] [u64 '21'] [u64 '6'] [u64 '64'] [u64 '1']]]
+      [s4 [] [call set_word] [e [u64 '14'] [u64 '1']]]
+    ] [s5 ret []]]
+    [done [] [
+    ] [s6 ret []]]
+  ]]
+  [fn c_type [u64] [u64] c_type_contract [
+    [entry [[t u64]] [
+      [s0 [[int bool]] [eq] [t [u64 '10']]]
+      [s1 [[flag bool]] [eq] [t [u64 '1']]]
+      [s2 [[a u64]] [select] [int [u64 '2'] [u64 '0']]]
+      [s3 [[b u64]] [select] [flag [u64 '1'] a]]
+    ] [s4 ret [b]]]
+  ]]
+  [fn c_int [ptr u64] [u64] c_int_contract [
+    [entry [[e ptr] [bits u64]] [
+      [s0 [[v u64]] [call sp_constant] [e [u64 '2'] bits]]
+    ] [s1 ret [v]]]
+  ]]
+  [fn c_unary [ptr u64 u64 u64] [u64] c_unary_contract [
+    [entry [[e ptr] [type u64] [op u64] [x u64]] [
+      [s0 [[v u64]] [call sp_op] [e type op [u64 '1'] x [u64 '0'] [u64 '0'] [u64 '0']]]
+    ] [s1 ret [v]]]
+  ]]
+  [fn c_binary [ptr u64 u64 u64 u64] [u64] c_binary_contract [
+    [entry [[e ptr] [type u64] [op u64] [x u64] [y u64]] [
+      [s0 [[v u64]] [call sp_op] [e type op [u64 '2'] x y [u64 '0'] [u64 '0']]]
+    ] [s1 ret [v]]]
+  ]]
+  [fn c_load [ptr u64 u64] [u64] c_load_contract [
+    [entry [[e ptr] [type u64] [p u64]] [
+      [s0 [[v u64]] [call c_unary] [e type [u64 '61'] p]]
+    ] [s1 ret [v]]]
+  ]]
+  [fn c_store [ptr u64 u64] [] c_store_contract [
+    [entry [[e ptr] [p u64] [v u64]] [
+      [s0 [] [call sp_b] [e [u64 '7'] [u64 '62'] p v]]
+    ] [s1 ret []]]
+  ]]
+  [fn c_choose [ptr u64 u64 u64 u64] [u64] c_choose_contract [
+    [entry [[e ptr] [type u64] [flag u64] [x u64] [y u64]] [
+      [s0 [[v u64]] [call sp_op] [e type [u64 '169'] [u64 '3'] flag x y [u64 '0']]]
+    ] [s1 ret [v]]]
+  ]]
+  [fn c_variable [ptr u64 u64] [u64] c_variable_contract [
+    [entry [[e ptr] [type u64] [value u64]] [
+      [s0 [[ty u64]] [call sp_type] [e type]]
+      [s1 [[p u64]] [call sp_pointer] [e [u64 '7'] ty]]
+      [s2 [[id u64]] [call sp_id] [e]]
+      [s3 [] [call sp_c] [e [u64 '8'] [u64 '59'] p id [u64 '7']]]
+      [s4 [] [call c_store] [e id value]]
+    ] [s5 ret [id]]]
+  ]]
+  [fn c_jump [ptr u64] [] c_jump_contract [
+    [entry [[e ptr] [id u64]] [
+      [s0 [] [call sp_a] [e [u64 '7'] [u64 '249'] id]]
+    ] [s1 ret []]]
+  ]]
+  [fn c_branch [ptr u64 u64 u64] [] c_branch_contract [
+    [entry [[e ptr] [flag u64] [yes u64] [no u64]] [
+      [s0 [] [call sp_c] [e [u64 '7'] [u64 '250'] flag yes no]]
+    ] [s1 ret []]]
+  ]]
+  [fn c_arms [ptr u64 u64 u64 u64] [] c_arms_contract [
+    [entry [[e ptr] [flag u64] [yes u64] [no u64] [end u64]] [
+      [s0 [] [call sp_b] [e [u64 '7'] [u64 '247'] end [u64 '0']]]
+      [s1 [] [call c_branch] [e flag yes no]]
+    ] [s2 ret []]]
+  ]]
+  [fn c_loop [ptr u64 u64] [] c_loop_contract [
+    [entry [[e ptr] [end u64] [next u64]] [
+      [s0 [] [call sp_c] [e [u64 '7'] [u64 '246'] end next [u64 '0']]]
+    ] [s1 ret []]]
+  ]]
+  [fn c_barrier [ptr] [] c_barrier_contract [
+    [entry [[e ptr]] [
+      [s0 [[scope u64]] [call c_int] [e [u64 '2']]]
+      [s1 [[semantics u64]] [call c_int] [e [u64 '328']]]
+      [s2 [] [call sp_c] [e [u64 '7'] [u64 '224'] scope scope semantics]]
+    ] [s3 ret []]]
+  ]]
+  [fn c_builtin [ptr u64 u64] [u64] c_builtin_contract [
+    [entry [[e ptr] [kind u64] [axis u64]] [
+      [s0 [[old u64]] [call field] [e [u64 '32'] kind]]
+      [s1 [[new bool]] [eq] [old [u64 '0']]]
+    ] [s2 if new [input [e kind axis]] [load [e old axis]]]]
+    [input [[e ptr] [kind u64] [axis u64]] [
+      [s3 [[id u64]] [call sp_global] [e [u64 '1'] [u64 '4']]]
+      [s4 [] [call sp_c] [e [u64 '4'] [u64 '71'] id [u64 '11'] kind]]
+      [s5 [] [call assign] [e [u64 '32'] kind id]]
+    ] [s6 go [load [e id axis]]]]
+    [load [[e ptr] [id u64] [axis u64]] [
+      [s7 [[vector u64]] [call c_load] [e [u64 '3'] id]]
+      [s8 [[v u64]] [call c_binary] [e [u64 '2'] [u64 '81'] vector axis]]
+    ] [s9 ret [v]]]
+  ]]
+  [fn c_resource [ptr u64] [ptr] c_resource_contract [
+    [entry [[e ptr] [slot u64]] [
+      [s0 [[shared bool]] [eq] [slot [u64 '4294967295']]]
+      [s1 [[index u64]] [select] [shared [u64 '32'] slot]]
+      [s2 [[off u64]] [mul] [index [u64 '4']]]
+      [s3 [[at u64]] [add] [off [u64 '256']]]
+      [s4 [[row ptr]] [call slot] [e at]]
+    ] [s5 ret [row]]]
+  ]]
+  [fn c_address [ptr u64 u64] [u64] c_address_contract [
+    [entry [[e ptr] [slot u64] [index u64]] [
+      [s0 [[row ptr]] [call c_resource] [e slot]]
+      [s1 [[var u64]] [call get_word] [row [u64 '1']]]
+      [s2 [[shared bool]] [eq] [slot [u64 '4294967295']]]
+      [s3 [[class u64]] [select] [shared [u64 '4'] [u64 '12']]]
+      [s4 [[type u64]] [call sp_pointer] [e class [u64 '2']]]
+      [s5 [[id u64]] [call sp_id] [e]]
+    ] [s6 if shared [shared [e type id var index]] [storage [e type id var index]]]]
+    [shared [[e ptr] [type u64] [id u64] [var u64] [index u64]] [
+      [s7 [] [call sp_d] [e [u64 '7'] [u64 '65'] type id var index]]
+    ] [s8 ret [id]]]
+    [storage [[e ptr] [type u64] [id u64] [var u64] [index u64]] [
+      [s9 [[zero u64]] [call c_int] [e [u64 '0']]]
+      [s10 [] [call sp_e] [e [u64 '7'] [u64 '65'] type id var zero index]]
+    ] [s11 ret [id]]]
+  ]]
+])

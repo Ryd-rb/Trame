@@ -1,0 +1,74 @@
+!s1 (name NativeTarget entry native_pe decls [
+  [import get_word procedure get_word_contract]
+  [import nget procedure nget_contract]
+  [import native_index procedure native_index_contract]
+  [import native_shapes procedure native_shapes_contract]
+  [import native_abi procedure native_abi_contract]
+  [import native_text procedure native_text_contract]
+  [import pe_layout procedure pe_layout_contract]
+  [import win_start procedure win_start_contract]
+  [import win_files procedure win_files_contract]
+  [import win_invoke procedure win_invoke_contract]
+  [import xfunction_rva procedure xfunction_rva_contract]
+  [import abi_round procedure abi_round_contract]
+  [fn win_adapter [ptr ptr ptr ptr u64 u64 u64] [bool] win_adapter_contract [
+    [entry [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [file u64] [service u64]] [
+      [s0 [[entry u64]] [call get_word] [w [u64 '4']]]
+      [s1 [[target u64]] [call xfunction_rva] [w map cap entry]]
+      [s2 [[files bool]] [lt] [[u64 '0'] service]]
+    ] [s3 if files [service [w map q cap file target service]] [console [c w q cap file target entry]]]]
+    [service [[w ptr] [map ptr] [q ptr] [cap u64] [file u64] [target u64] [service u64]] [
+      [s4 [[id u64]] [sub] [service [u64 '1']]]
+      [s5 [[shell u64]] [call xfunction_rva] [w map cap id]]
+    ] [s6 go [emit [q cap file target shell [bool +] [bool -]]]]]
+    [console [[c ptr] [w ptr] [q ptr] [cap u64] [file u64] [target u64] [entry u64]] [
+      [s7 [[start u64]] [call nget] [w [u64 '0'] entry]]
+      [s8 [[out u64]] [add] [start [u64 '1']]]
+      [s9 [[ty u64]] [call get_word] [c out]]
+      [s10 [[void bool]] [eq] [ty [u64 '0']]]
+    ] [s11 go [emit [q cap file target [u64 '0'] [bool -] void]]]]
+    [emit [[q ptr] [cap u64] [file u64] [target u64] [shell u64] [files bool] [void bool]] [
+      [s12 [[a bool]] [call win_start] [q cap file target shell void]]
+      [s13 [[b bool]] [call win_invoke] [q cap target files]]
+      [s14 [[d bool]] [call win_files] [q cap files]]
+      [s15 [[both bool]] [and] [a b]]
+      [s16 [[ok bool]] [and] [both d]]
+    ] [s17 ret [ok]]]
+  ]]
+  [fn native_pe [ptr u64 ptr u64 ptr u64 ptr u64 u64 u64] [u8 u64] native_pe_contract [
+    [entry [[c ptr] [n u64] [w ptr] [cap u64] [map ptr] [maps u64] [q ptr] [limit u64] [builder u64] [service u64]] [
+      [s0 [[s u8] [value u64]] [call native_index] [c n w cap map maps]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s2 if ok [typed [c n w map q limit builder service]] [fail [s value]]]]
+    [typed [[c ptr] [n u64] [w ptr] [map ptr] [q ptr] [limit u64] [builder u64] [service u64]] [
+      [s3 [[s u8] [value u64]] [call native_shapes] [c n w map]]
+      [s4 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s5 if ok [abi [c w map q limit builder service]] [fail [s value]]]]
+    [abi [[c ptr] [w ptr] [map ptr] [q ptr] [limit u64] [builder u64] [service u64]] [
+      [s6 [[s u8] [value u64]] [call native_abi] [c w builder service]]
+      [s7 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s8 if ok [layout [c w map q limit value]] [fail [s value]]]]
+    [layout [[c ptr] [w ptr] [map ptr] [q ptr] [limit u64] [service u64]] [
+      [s9 [[s u8] [end u64]] [call native_text] [c w map q [u64 '0']]]
+      [s10 [[file u64]] [call abi_round] [end [u64 '4096']]]
+      [s11 [[small bool]] [le] [file [u64 '67108864']]]
+      [s12 [[fits bool]] [le] [file limit]]
+      [s13 [[room bool]] [and] [small fits]]
+    ] [s14 if room [emit [c w map q end file service]] [fail [[u8 '76'] file]]]]
+    [emit [[c ptr] [w ptr] [map ptr] [q ptr] [end u64] [file u64] [service u64]] [
+      [s15 [[files bool]] [lt] [[u64 '0'] service]]
+      [s16 [] [call pe_layout] [q file end file files]]
+      [s17 [[ok bool]] [call win_adapter] [c w map q file file service]]
+    ] [s18 if ok [write [c w map q file end]] [fail [[u8 '77'] [u64 '0']]]]]
+    [write [[c ptr] [w ptr] [map ptr] [q ptr] [file u64] [end u64]] [
+      [s19 [[s u8] [value u64]] [call native_text] [c w map q file]]
+      [s20 [[ok bool]] [eq] [s [u8 '0']]]
+      [s21 [[same bool]] [eq] [value end]]
+      [s22 [[valid bool]] [and] [ok same]]
+    ] [s23 if valid [done [file]] [fail [[u8 '74'] value]]]]
+    [done [[file u64]] [
+    ] [s24 ret [[u8 '0'] file]]]
+    [fail [[s u8] [value u64]] [
+    ] [s25 ret [s value]]]
+  ]]
+])

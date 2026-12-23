@@ -1,0 +1,316 @@
+!s1 (name MonitorService entry job_service decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import get_word procedure get_word_contract]
+  [import byte_at procedure byte_at_contract]
+  [import job_read procedure job_read_contract]
+  [import job_mask procedure job_mask_contract]
+  [import job_desc procedure job_desc_contract]
+  [import job_parts procedure job_parts_contract]
+  [import job_pointer procedure job_pointer_contract]
+  [import job_byte procedure job_byte_contract]
+  [import nwidth procedure nwidth_contract]
+  [fn job_magnitude [u128 u128 u128] [bool u128] job_magnitude_contract [
+    [entry [[v u128] [mask u128] [top u128]] [
+      [s0 [[high u128]] [and] [v top]]
+      [s1 [[negative bool]] [lt] [[u128 '0'] high]]
+      [s2 [[minus u128]] [subw] [[u128 '0'] v]]
+      [s3 [[n u128]] [and] [minus mask]]
+      [s4 [[x u128]] [select] [negative n v]]
+    ] [s5 ret [negative x]]]
+  ]]
+  [fn job_signed [u128 bool u128 u128] [bool u128] job_signed_contract [
+    [entry [[x u128] [negative bool] [mask u128] [top u128]] [
+      [s0 [[signed bool]] [lt] [[u128 '0'] top]]
+      [s1 [[max u128]] [sub] [mask top]]
+      [s2 [[bound u128]] [select] [negative top max]]
+      [s3 [[fits bool]] [le] [x bound]]
+      [s4 [[unsigned bool]] [inv] [signed]]
+      [s5 [[bad bool]] [and] [negative unsigned]]
+      [s6 [[zero bool]] [eq] [x [u128 '0']]]
+      [s7 [[pos bool]] [inv] [bad]]
+      [s8 [[ok bool]] [or] [pos zero]]
+      [s9 [[valid bool]] [and] [fits ok]]
+      [s10 [[minus u128]] [subw] [[u128 '0'] x]]
+      [s11 [[value u128]] [select] [negative minus x]]
+      [s12 [[v u128]] [and] [value mask]]
+    ] [s13 ret [valid v]]]
+  ]]
+  [fn job_add [u64 u128 u128 u128 u128] [u64 u128] job_add_contract [
+    [entry [[op u64] [mask u128] [top u128] [x u128] [y u128]] [
+      [s0 [[subtract bool]] [eq] [op [u64 '2']]]
+      [s1 [[minus u128]] [subw] [x y]]
+      [s2 [[plus u128]] [addw] [x y]]
+      [s3 [[raw u128]] [select] [subtract minus plus]]
+      [s4 [[v u128]] [and] [raw mask]]
+      [s5 [[carry bool]] [lt] [v x]]
+      [s6 [[borrow bool]] [lt] [x y]]
+      [s7 [[wrap bool]] [select] [subtract borrow carry]]
+      [s8 [[a u128]] [xor] [x y]]
+      [s9 [[b u128]] [xor] [v x]]
+      [s10 [[different u128]] [inv] [a]]
+      [s11 [[bad u128]] [select] [subtract a different]]
+      [s12 [[changed u128]] [and] [bad b]]
+      [s13 [[flag u128]] [and] [changed top]]
+      [s14 [[overflow bool]] [lt] [[u128 '0'] flag]]
+      [s15 [[signed bool]] [lt] [[u128 '0'] top]]
+      [s16 [[fail bool]] [select] [signed overflow wrap]]
+      [s17 [[status u64]] [select] [fail [u64 '2'] [u64 '0']]]
+    ] [s18 ret [status v]]]
+  ]]
+  [fn job_product [u64 u128 u128 u128 u128] [u64 u128] job_product_contract [
+    [entry [[op u64] [mask u128] [top u128] [x u128] [y u128]] [
+      [s0 [[negx bool] [a u128]] [call job_magnitude] [x mask top]]
+      [s1 [[negy bool] [b u128]] [call job_magnitude] [y mask top]]
+      [s2 [[sign bool]] [xor] [negx negy]]
+      [s3 [[zero bool]] [eq] [b [u128 '0']]]
+      [s4 [[times bool]] [eq] [op [u64 '3']]]
+    ] [s5 if zero [zero [times]] [nonzero [op mask top a b sign negx times]]]]
+    [zero [[times bool]] [
+      [s6 [[code u64]] [select] [times [u64 '0'] [u64 '3']]]
+    ] [s7 ret [code [u128 '0']]]]
+    [nonzero [[op u64] [mask u128] [top u128] [a u128] [b u128] [sign bool] [negx bool] [times bool]] [
+    ] [s8 if times [multiply [mask top a b sign]] [divide [op mask top a b sign negx]]]]
+    [multiply [[mask u128] [top u128] [a u128] [b u128] [sign bool]] [
+      [s9 [[limit u128]] [div] [mask b]]
+      [s10 [[room bool]] [le] [a limit]]
+      [s11 [[z u128]] [mulw] [a b]]
+    ] [s12 if room [value [mask top z sign]] [overflow []]]]
+    [divide [[op u64] [mask u128] [top u128] [a u128] [b u128] [sign bool] [negx bool]] [
+      [s13 [[q u128]] [div] [a b]]
+      [s14 [[ok bool] [v u128]] [call job_signed] [q sign mask top]]
+    ] [s15 if ok [result [op mask top a b negx v]] [overflow []]]]
+    [result [[op u64] [mask u128] [top u128] [a u128] [b u128] [negx bool] [v u128]] [
+      [s16 [[remainder bool]] [eq] [op [u64 '8']]]
+      [s17 [[r u128]] [rem] [a b]]
+    ] [s18 if remainder [value [mask top r negx]] [done [v]]]]
+    [value [[mask u128] [top u128] [z u128] [sign bool]] [
+      [s19 [[ok bool] [v u128]] [call job_signed] [z sign mask top]]
+    ] [s20 if ok [done [v]] [overflow []]]]
+    [done [[v u128]] [
+    ] [s21 ret [[u64 '0'] v]]]
+    [overflow [] [
+    ] [s22 ret [[u64 '2'] [u128 '0']]]]
+  ]]
+  [fn job_math [u64 u64 u64 u128 u128] [u64 u128] job_math_contract [
+    [entry [[op u64] [t u64] [out u64] [x u128] [y u128]] [
+      [s0 [[mask u128] [top u128]] [call job_mask] [t]]
+      [s1 [[plus bool]] [le] [op [u64 '2']]]
+    ] [s2 if plus [add [op mask top x y]] [checked [op t out mask top x y]]]]
+    [add [[op u64] [mask u128] [top u128] [x u128] [y u128]] [
+      [s3 [[s u64] [v u128]] [call job_add] [op mask top x y]]
+    ] [s4 ret [s v]]]
+    [checked [[op u64] [t u64] [out u64] [mask u128] [top u128] [x u128] [y u128]] [
+      [s5 [[times bool]] [eq] [op [u64 '3']]]
+      [s6 [[quotient bool]] [eq] [op [u64 '7']]]
+      [s7 [[remainder bool]] [eq] [op [u64 '8']]]
+      [s8 [[either bool]] [or] [quotient remainder]]
+      [s9 [[product bool]] [or] [either times]]
+    ] [s10 if product [product [op mask top x y]] [simple [op t out mask top x y]]]]
+    [product [[op u64] [mask u128] [top u128] [x u128] [y u128]] [
+      [s11 [[s u64] [v u128]] [call job_product] [op mask top x y]]
+    ] [s12 ret [s v]]]
+    [simple [[op u64] [t u64] [out u64] [mask u128] [top u128] [x u128] [y u128]] [
+      [s13 [[low bool]] [le] [op [u64 '12']]]
+    ] [s14 if low [wrap [op mask x y]] [high [op t out mask top x y]]]]
+    [wrap [[op u64] [mask u128] [x u128] [y u128]] [
+      [s15 [[plus u128]] [addw] [x y]]
+      [s16 [[minus u128]] [subw] [x y]]
+      [s17 [[product u128]] [mulw] [x y]]
+      [s18 [[both u128]] [and] [x y]]
+      [s19 [[either u128]] [or] [x y]]
+      [s20 [[different u128]] [xor] [x y]]
+      [s21 [[inverse u128]] [inv] [x]]
+      [s22 [[a bool]] [eq] [op [u64 '4']]]
+      [s23 [[b bool]] [eq] [op [u64 '5']]]
+      [s24 [[c bool]] [eq] [op [u64 '6']]]
+      [s25 [[d bool]] [eq] [op [u64 '9']]]
+      [s26 [[e bool]] [eq] [op [u64 '10']]]
+      [s27 [[f bool]] [eq] [op [u64 '11']]]
+      [s28 [[p u128]] [select] [a plus inverse]]
+      [s29 [[q u128]] [select] [b minus p]]
+      [s30 [[r u128]] [select] [c product q]]
+      [s31 [[s u128]] [select] [d both r]]
+      [s32 [[u u128]] [select] [e either s]]
+      [s33 [[v u128]] [select] [f different u]]
+    ] [s34 go [finish [v mask]]]]
+    [high [[op u64] [t u64] [out u64] [mask u128] [top u128] [x u128] [y u128]] [
+      [s35 [[cast bool]] [le] [[u64 '19'] op]]
+    ] [s36 if cast [convert [op out mask top x]] [order [op t mask top x y]]]]
+    [convert [[op u64] [out u64] [mask u128] [top u128] [x u128]] [
+      [s37 [[negative bool] [v u128]] [call job_magnitude] [x mask top]]
+      [s38 [[dst u128] [sign u128]] [call job_mask] [out]]
+      [s39 [[fits bool] [value u128]] [call job_signed] [v negative dst sign]]
+      [s40 [[bits bool]] [eq] [op [u64 '20']]]
+      [s41 [[ok bool]] [or] [bits fits]]
+      [s42 [[s u64]] [select] [ok [u64 '0'] [u64 '5']]]
+    ] [s43 ret [s value]]]
+    [order [[op u64] [t u64] [mask u128] [top u128] [x u128] [y u128]] [
+      [s44 [[ge bool]] [le] [[u64 '15'] op]]
+      [s45 [[leq bool]] [le] [op [u64 '17']]]
+      [s46 [[cmp bool]] [and] [ge leq]]
+    ] [s47 if cmp [compare [op top x y]] [shift [op t mask top x y]]]]
+    [compare [[op u64] [top u128] [x u128] [y u128]] [
+      [s48 [[a u128]] [xor] [x top]]
+      [s49 [[b u128]] [xor] [y top]]
+      [s50 [[equal bool]] [eq] [a b]]
+      [s51 [[less bool]] [lt] [a b]]
+      [s52 [[either bool]] [or] [equal less]]
+      [s53 [[eq bool]] [eq] [op [u64 '15']]]
+      [s54 [[lt bool]] [eq] [op [u64 '16']]]
+      [s55 [[ord bool]] [select] [lt less either]]
+      [s56 [[ok bool]] [select] [eq equal ord]]
+      [s57 [[v u128]] [select] [ok [u128 '1'] [u128 '0']]]
+    ] [s58 ret [[u64 '0'] v]]]
+    [shift [[op u64] [t u64] [mask u128] [top u128] [x u128] [y u128]] [
+      [s59 [[width u64]] [call nwidth] [t]]
+      [s60 [[max u128]] [cast u128] [width]]
+      [s61 [[ok bool]] [lt] [y max]]
+    ] [s62 if ok [count [op mask top x y]] [fail []]]]
+    [count [[op u64] [mask u128] [top u128] [x u128] [y u128]] [
+      [s63 [[bits u8]] [cast u8] [y]]
+      [s64 [[left u128]] [shl] [x bits]]
+      [s65 [[right u128]] [lsr] [x bits]]
+      [s66 [[sign u128]] [and] [x top]]
+      [s67 [[negative bool]] [lt] [[u128 '0'] sign]]
+      [s68 [[context u128]] [inv] [mask]]
+      [s69 [[extend u128]] [or] [context x]]
+      [s70 [[full u128]] [select] [negative extend x]]
+      [s71 [[signed i128]] [bits i128] [full]]
+      [s72 [[arithmetic i128]] [asr] [signed bits]]
+      [s73 [[raw u128]] [bits u128] [arithmetic]]
+      [s74 [[shl bool]] [eq] [op [u64 '13']]]
+      [s75 [[lsr bool]] [eq] [op [u64 '14']]]
+      [s76 [[a u128]] [select] [shl left raw]]
+      [s77 [[v u128]] [select] [lsr right a]]
+    ] [s78 go [finish [v mask]]]]
+    [finish [[v u128] [mask u128]] [
+      [s79 [[r u128]] [and] [v mask]]
+    ] [s80 ret [[u64 '0'] r]]]
+    [fail [] [
+    ] [s81 ret [[u64 '4'] [u128 '0']]]]
+  ]]
+  [fn job_load [ptr u64 u64 bool] [u64 u128] job_load_contract [
+    [entry [[w ptr] [pos u64] [n u64] [flag bool]] [
+      [s0 [[bytes ptr]] [call byte_ptr] [w [u64 '4325376']]]
+      [s1 [[init ptr]] [call byte_ptr] [w [u64 '8519680']]]
+    ] [s2 go [next [bytes init pos n flag [u128 '0']]]]]
+    [next [[bytes ptr] [init ptr] [pos u64] [n u64] [flag bool] [v u128]] [
+      [s3 [[more bool]] [lt] [[u64 '0'] n]]
+    ] [s4 if more [byte [bytes init pos n flag v]] [final [v flag]]]]
+    [byte [[bytes ptr] [init ptr] [pos u64] [n u64] [flag bool] [v u128]] [
+      [s5 [[k u64]] [sub] [n [u64 '1']]]
+      [s6 [[at u64]] [add] [pos k]]
+      [s7 [[mask u16]] [call byte_at] [init [u64 '4194304'] at]]
+      [s8 [[ready bool]] [eq] [mask [u16 '1']]]
+    ] [s9 if ready [add [bytes init pos k flag v at]] [fail []]]]
+    [add [[bytes ptr] [init ptr] [pos u64] [k u64] [flag bool] [v u128] [at u64]] [
+      [s10 [[x u16]] [call byte_at] [bytes [u64 '4194304'] at]]
+      [s11 [[b u128]] [cast u128] [x]]
+      [s12 [[left u128]] [shl] [v [u8 '8']]]
+      [s13 [[value u128]] [or] [left b]]
+    ] [s14 go [next [bytes init pos k flag value]]]]
+    [final [[v u128] [flag bool]] [
+      [s15 [[large bool]] [lt] [[u128 '1'] v]]
+      [s16 [[bad bool]] [and] [flag large]]
+      [s17 [[s u64]] [select] [bad [u64 '11'] [u64 '0']]]
+    ] [s18 ret [s v]]]
+    [fail [] [
+    ] [s19 ret [[u64 '10'] [u128 '0']]]]
+  ]]
+  [fn job_store [ptr u64 u64 u128] [] job_store_contract [
+    [entry [[w ptr] [pos u64] [n u64] [value u128]] [
+    ] [s0 go [next [w pos n value]]]]
+    [next [[w ptr] [pos u64] [n u64] [value u128]] [
+      [s1 [[low u128]] [and] [value [u128 '255']]]
+      [s2 [[v u8]] [cast u8] [low]]
+      [s3 [] [call job_byte] [w pos v]]
+      [s4 [[j u64]] [add] [pos [u64 '1']]]
+      [s5 [[k u64]] [sub] [n [u64 '1']]]
+      [s6 [[a u128]] [lsr] [value [u8 '8']]]
+      [s7 [[more bool]] [lt] [[u64 '0'] k]]
+    ] [s8 if more [next [w j k a]] [done []]]]
+    [done [] [
+    ] [s9 ret []]]
+  ]]
+  [fn job_memory [ptr u64 u64 u128 u128] [u64 u128] job_memory_contract [
+    [entry [[w ptr] [op u64] [out u64] [x u128] [y u128]] [
+      [s0 [[id u64] [offset u64]] [call job_parts] [x]]
+      [s1 [[count u64]] [call get_word] [w [u64 '1']]]
+      [s2 [[exists bool]] [lt] [id count]]
+    ] [s3 if exists [desc [w op out id offset y]] [fail [[u64 '6']]]]]
+    [desc [[w ptr] [op u64] [out u64] [id u64] [offset u64] [y u128]] [
+      [s4 [[q ptr]] [call job_desc] [w id]]
+      [s5 [[cap u64]] [call get_word] [q [u64 '1']]]
+      [s6 [[ok bool]] [le] [offset cap]]
+    ] [s7 if ok [position [w q cap op out id offset y]] [fail [[u64 '7']]]]]
+    [position [[w ptr] [q ptr] [cap u64] [op u64] [out u64] [id u64] [offset u64] [y u128]] [
+      [s8 [[pos bool]] [eq] [op [u64 '23']]]
+      [s9 [[value u128]] [cast u128] [offset]]
+    ] [s10 if pos [done [value]] [offset [w q cap op out id offset value y]]]]
+    [offset [[w ptr] [q ptr] [cap u64] [op u64] [out u64] [id u64] [offset u64] [value u128] [y u128]] [
+      [s11 [[off bool]] [eq] [op [u64 '22']]]
+    ] [s12 if off [off [id value y cap]] [access [w q cap op out offset y]]]]
+    [off [[id u64] [value u128] [delta u128] [cap u64]] [
+      [s13 [[new u128]] [addw] [value delta]]
+      [s14 [[limit u128]] [cast u128] [cap]]
+      [s15 [[ok bool]] [le] [new limit]]
+    ] [s16 if ok [make [id new]] [fail [[u64 '7']]]]]
+    [make [[id u64] [new u128]] [
+      [s17 [[pos u64]] [cast u64] [new]]
+      [s18 [[p u128]] [call job_pointer] [id pos]]
+    ] [s19 ret [[u64 '0'] p]]]
+    [access [[w ptr] [q ptr] [cap u64] [op u64] [out u64] [offset u64] [y u128]] [
+      [s20 [[width u64]] [call nwidth] [out]]
+      [s21 [[bytes u64]] [lsr] [width [u8 '3']]]
+      [s22 [[flag bool]] [eq] [out [u64 '1']]]
+      [s23 [[n u64]] [select] [flag [u64 '1'] bytes]]
+      [s24 [[end u64]] [add] [offset n]]
+      [s25 [[fits bool]] [le] [end cap]]
+    ] [s26 if fits [alignment [w q op offset y flag n end]] [fail [[u64 '7']]]]]
+    [alignment [[w ptr] [q ptr] [op u64] [offset u64] [y u128] [flag bool] [n u64] [end u64]] [
+      [s27 [[d u64]] [rem] [offset n]]
+      [s28 [[ok bool]] [eq] [d [u64 '0']]]
+    ] [s29 if ok [grant [w q op offset y flag n end]] [fail [[u64 '8']]]]]
+    [grant [[w ptr] [q ptr] [op u64] [offset u64] [y u128] [flag bool] [n u64] [end u64]] [
+      [s30 [[store bool]] [eq] [op [u64 '25']]]
+      [s31 [[k u64]] [select] [store [u64 '3'] [u64 '2']]]
+      [s32 [[limit u64]] [call get_word] [q k]]
+      [s33 [[ok bool]] [le] [end limit]]
+      [s34 [[base u64]] [call get_word] [q [u64 '0']]]
+      [s35 [[pos u64]] [add] [base offset]]
+    ] [s36 if ok [transfer [w pos n y store flag]] [fail [[u64 '9']]]]]
+    [transfer [[w ptr] [pos u64] [n u64] [y u128] [store bool] [flag bool]] [
+    ] [s37 if store [store [w pos n y]] [load [w pos n flag]]]]
+    [store [[w ptr] [pos u64] [n u64] [y u128]] [
+      [s38 [] [call job_store] [w pos n y]]
+    ] [s39 ret [[u64 '0'] [u128 '0']]]]
+    [load [[w ptr] [pos u64] [n u64] [flag bool]] [
+      [s40 [[s u64] [v u128]] [call job_load] [w pos n flag]]
+    ] [s41 ret [s v]]]
+    [done [[v u128]] [
+    ] [s42 ret [[u64 '0'] v]]]
+    [fail [[code u64]] [
+    ] [s43 ret [code [u128 '0']]]]
+  ]]
+  [fn job_service [ptr u64 u64 u64 ptr] [u64 u128] job_service_contract [
+    [entry [[w ptr] [op u64] [t u64] [out u64] [stage ptr]] [
+      [s0 [[x u128]] [call job_read] [stage [u64 '0']]]
+      [s1 [[y u128]] [call job_read] [stage [u64 '16']]]
+      [s2 [[mem bool]] [le] [[u64 '22'] op]]
+    ] [s3 if mem [memory [w op out x y]] [pure [op t out stage x y]]]]
+    [memory [[w ptr] [op u64] [out u64] [x u128] [y u128]] [
+      [s4 [[s u64] [v u128]] [call job_memory] [w op out x y]]
+    ] [s5 ret [s v]]]
+    [pure [[op u64] [t u64] [out u64] [stage ptr] [x u128] [y u128]] [
+      [s6 [[select bool]] [eq] [op [u64 '21']]]
+    ] [s7 if select [select [stage x y]] [scalar [op t out x y]]]]
+    [select [[stage ptr] [x u128] [y u128]] [
+      [s8 [[z u128]] [call job_read] [stage [u64 '32']]]
+      [s9 [[yes bool]] [eq] [x [u128 '1']]]
+      [s10 [[v u128]] [select] [yes y z]]
+    ] [s11 ret [[u64 '0'] v]]]
+    [scalar [[op u64] [t u64] [out u64] [x u128] [y u128]] [
+      [s12 [[s u64] [v u128]] [call job_math] [op t out x y]]
+    ] [s13 ret [s v]]]
+  ]]
+])

@@ -1,0 +1,298 @@
+!s1 (name KernelText entry k_print_function decls [
+  [import get_word procedure get_word_contract]
+  [import field procedure field_contract]
+  [import k_info procedure k_info_contract]
+  [import k_order procedure k_order_contract]
+  [import k_block procedure k_block_contract]
+  [import k_site procedure k_site_contract]
+  [import k_values procedure k_values_contract]
+  [import k_local_index procedure k_local_index_contract]
+  [import k_type procedure k_type_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import rec_name procedure rec_name_contract]
+  [import rec_uint procedure rec_uint_contract]
+  [import rec_text procedure rec_text_contract]
+  [import type_name procedure type_name_contract]
+  [fn k_type_text [u64] [u128] k_type_text_contract [
+    [entry [[t u64]] [
+      [s0 [[view bool]] [eq] [t [u64 '13']]]
+      [s1 [[type u64]] [select] [view [u64 '2'] t]]
+      [s2 [[name u128]] [call type_name] [type]]
+    ] [s3 ret [name]]]
+  ]]
+  [fn k_parameter [ptr u64 bool u64] [u64] k_parameter_contract [
+    [entry [[q ptr] [pos u64] [short bool] [i u64]] [
+      [s0 [[small bool]] [lt] [i [u64 '26']]]
+      [s1 [[letter bool]] [and] [small short]]
+    ] [s2 if letter [char [q pos i]] [long [q pos i]]]]
+    [char [[q ptr] [pos u64] [i u64]] [
+      [s3 [[ch u64]] [add] [i [u64 '97']]]
+      [s4 [[word u128]] [cast u128] [ch]]
+      [s5 [[end u64]] [call rec_text] [q pos word]]
+    ] [s6 ret [end]]]
+    [long [[q ptr] [pos u64] [i u64]] [
+      [s7 [[a u64]] [call rec_text] [q pos [u128 '112']]]
+      [s8 [[end u64]] [call rec_uint] [q a i]]
+    ] [s9 ret [end]]]
+  ]]
+  [fn k_atom_text [ptr u64 bool u64] [u64] k_atom_text_contract [
+    [entry [[q ptr] [pos u64] [short bool] [value u64]] [
+      [s0 [[type u64] [form u64] [data u64]] [call k_info] [value]]
+      [s1 [[literal bool]] [eq] [form [u64 '0']]]
+    ] [s2 if literal [literal [q pos type data]] [register [q pos short form data]]]]
+    [register [[q ptr] [pos u64] [short bool] [form u64] [data u64]] [
+      [s3 [[param bool]] [eq] [form [u64 '1']]]
+    ] [s4 if param [parameter [q pos short data]] [result [q pos data]]]]
+    [parameter [[q ptr] [pos u64] [short bool] [data u64]] [
+      [s5 [[end u64]] [call k_parameter] [q pos short data]]
+    ] [s6 ret [end]]]
+    [result [[q ptr] [pos u64] [data u64]] [
+      [s7 [[a u64]] [call rec_text] [q pos [u128 '116']]]
+      [s8 [[end u64]] [call rec_uint] [q a data]]
+    ] [s9 ret [end]]]
+    [literal [[q ptr] [pos u64] [type u64] [data u64]] [
+      [s10 [[flag bool]] [eq] [type [u64 '1']]]
+    ] [s11 if flag [bool [q pos data]] [integer [q pos type data]]]]
+    [bool [[q ptr] [pos u64] [data u64]] [
+      [s12 [[yes bool]] [eq] [data [u64 '1']]]
+      [s13 [[word u128]] [select] [yes [u128 '6713495319623983707'] [u128 '6714058269577405019']]]
+      [s14 [[end u64]] [call rec_text] [q pos word]]
+    ] [s15 ret [end]]]
+    [integer [[q ptr] [pos u64] [type u64] [data u64]] [
+      [s16 [[name u128]] [call k_type_text] [type]]
+      [s17 [[negative bool]] [le] [[u64 '2147483648'] data]]
+      [s18 [[magnitude u64]] [sub] [[u64 '4294967296'] data]]
+      [s19 [[v u64]] [select] [negative magnitude data]]
+      [s20 [[sign u128]] [select] [negative [u128 '2959136'] [u128 '10016']]]
+      [s21 [[a u64]] [call rec_text] [q pos [u128 '91']]]
+      [s22 [[b u64]] [call rec_text] [q a name]]
+      [s23 [[c u64]] [call rec_text] [q b sign]]
+      [s24 [[d u64]] [call rec_uint] [q c v]]
+      [s25 [[end u64]] [call rec_text] [q d [u128 '23847']]]
+    ] [s26 ret [end]]]
+  ]]
+  [fn k_list [ptr u64 bool ptr u64 u64 bool] [u64] k_list_contract [
+    [entry [[q ptr] [pos u64] [short bool] [args ptr] [start u64] [end u64] [spaces bool]] [
+    ] [s0 go [next [q pos short args start end spaces]]]]
+    [next [[q ptr] [pos u64] [short bool] [args ptr] [i u64] [end u64] [space bool]] [
+      [s1 [[more bool]] [lt] [i end]]
+    ] [s2 if more [item [q pos short args i end space]] [done [pos]]]]
+    [item [[q ptr] [pos u64] [short bool] [args ptr] [i u64] [end u64] [space bool]] [
+      [s3 [[value u64]] [call get_word] [args i]]
+      [s4 [[separator u128]] [select] [space [u128 '32'] [u128 '0']]]
+      [s5 [[a u64]] [call rec_text] [q pos separator]]
+      [s6 [[b u64]] [call k_atom_text] [q a short value]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 go [next [q b short args j end [bool +]]]]]
+    [done [[pos u64]] [
+    ] [s9 ret [pos]]]
+  ]]
+  [fn k_edge_text [ptr u64 bool ptr u64 u64 u64] [u64] k_edge_text_contract [
+    [entry [[q ptr] [pos u64] [short bool] [args ptr] [start u64] [end u64] [label u64]] [
+      [s0 [[a u64]] [call rec_text] [q pos [u128 '6445856']]]
+      [s1 [[b u64]] [call rec_uint] [q a label]]
+      [s2 [[c u64]] [call rec_text] [q b [u128 '23328']]]
+      [s3 [[d u64]] [call k_list] [q c short args start end [bool +]]]
+      [s4 [[z u64]] [call rec_text] [q d [u128 '23901']]]
+    ] [s5 ret [z]]]
+  ]]
+  [fn k_terminator [ptr u64 bool ptr u64 u128 ptr] [u64] k_terminator_contract [
+    [entry [[q ptr] [pos u64] [short bool] [args ptr] [n u64] [op u128] [row ptr]] [
+      [s0 [[ret bool]] [eq] [op [u128 '7628146']]]
+    ] [s1 if ret [return [q pos short args n]] [edge [q pos short args n op row]]]]
+    [return [[q ptr] [pos u64] [short bool] [args ptr] [n u64]] [
+      [s2 [[a u64]] [call rec_text] [q pos [u128 '100194949886496']]]
+      [s3 [[b u64]] [call k_list] [q a short args [u64 '0'] n [bool -]]]
+      [s4 [[end u64]] [call rec_text] [q b [u128 '6118749']]]
+    ] [s5 ret [end]]]
+    [edge [[q ptr] [pos u64] [short bool] [args ptr] [n u64] [op u128] [row ptr]] [
+      [s6 [[yes u64]] [call get_word] [row [u64 '6']]]
+      [s7 [[no u64]] [call get_word] [row [u64 '7']]]
+      [s8 [[split u64]] [call get_word] [row [u64 '8']]]
+      [s9 [[branch bool]] [eq] [op [u128 '26217']]]
+    ] [s10 if branch [branch [q pos short args n yes no split]] [go [q pos short args n yes]]]]
+    [branch [[q ptr] [pos u64] [short bool] [args ptr] [n u64] [yes u64] [no u64] [split u64]] [
+      [s11 [[value u64]] [call get_word] [args [u64 '0']]]
+      [s12 [[a u64]] [call rec_text] [q pos [u128 '543582496']]]
+      [s13 [[b u64]] [call k_atom_text] [q a short value]]
+      [s14 [[c u64]] [call k_edge_text] [q b short args [u64 '1'] split yes]]
+      [s15 [[d u64]] [call k_edge_text] [q c short args split n no]]
+    ] [s16 go [finish [q d]]]]
+    [go [[q ptr] [pos u64] [short bool] [args ptr] [n u64] [yes u64]] [
+      [s17 [[a u64]] [call rec_text] [q pos [u128 '7300896']]]
+      [s18 [[b u64]] [call k_edge_text] [q a short args [u64 '0'] n yes]]
+    ] [s19 go [finish [q b]]]]
+    [finish [[q ptr] [pos u64]] [
+      [s20 [[end u64]] [call rec_text] [q pos [u128 '23901']]]
+    ] [s21 ret [end]]]
+  ]]
+  [fn k_verb [ptr ptr u64 u128 u64 u64 bool] [u64] k_verb_contract [
+    [entry [[p ptr] [q ptr] [pos u64] [op u128] [qual u64] [type u64] [scoped bool]] [
+      [s0 [[call bool]] [eq] [op [u128 '1819042147']]]
+      [s1 [[a u64]] [call rec_text] [q pos op]]
+    ] [s2 if call [call [p q a qual scoped]] [other [q a op type]]]]
+    [call [[p ptr] [q ptr] [pos u64] [name u64] [scoped bool]] [
+      [s3 [[prefix u128]] [select] [scoped [u128 '6245152'] [u128 '32']]]
+      [s4 [[a u64]] [call rec_text] [q pos prefix]]
+      [s5 [[end u64]] [call rec_name] [q a p name]]
+    ] [s6 ret [end]]]
+    [other [[q ptr] [pos u64] [op u128] [type u64]] [
+      [s7 [[cast bool]] [eq] [op [u128 '1953718627']]]
+      [s8 [[load bool]] [eq] [op [u128 '1684107116']]]
+      [s9 [[store bool]] [eq] [op [u128 '435711603827']]]
+      [s10 [[memory bool]] [or] [load store]]
+      [s11 [[qualified bool]] [or] [cast memory]]
+      [s12 [[result u64]] [select] [memory [u64 '10'] type]]
+    ] [s13 if qualified [qualified [q pos result]] [done [pos]]]]
+    [qualified [[q ptr] [pos u64] [result u64]] [
+      [s14 [[name u128]] [call k_type_text] [result]]
+      [s15 [[a u64]] [call rec_text] [q pos [u128 '32']]]
+      [s16 [[end u64]] [call rec_text] [q a name]]
+    ] [s17 ret [end]]]
+    [done [[pos u64]] [
+    ] [s18 ret [pos]]]
+  ]]
+  [fn k_step_text [ptr ptr u64 bool ptr u64 u128 u64 u64 u64 bool] [u64] k_step_text_contract [
+    [entry [[p ptr] [q ptr] [pos u64] [short bool] [args ptr] [n u64] [op u128] [qual u64] [type u64] [i u64] [scoped bool]] [
+      [s0 [[empty bool]] [eq] [type [u64 '14']]]
+    ] [s1 if empty [unit [p q pos short args n op qual type scoped]] [result [p q pos short args n op qual type i scoped]]]]
+    [unit [[p ptr] [q ptr] [pos u64] [short bool] [args ptr] [n u64] [op u128] [qual u64] [type u64] [scoped bool]] [
+      [s2 [[a u64]] [call rec_text] [q pos [u128 '391385013024']]]
+    ] [s3 go [verb [p q a short args n op qual type scoped]]]]
+    [result [[p ptr] [q ptr] [pos u64] [short bool] [args ptr] [n u64] [op u128] [qual u64] [type u64] [i u64] [scoped bool]] [
+      [s4 [[name u128]] [call k_type_text] [type]]
+      [s5 [[a u64]] [call rec_text] [q pos [u128 '1952144160']]]
+      [s6 [[b u64]] [call rec_uint] [q a i]]
+      [s7 [[c u64]] [call rec_text] [q b [u128 '32']]]
+      [s8 [[d u64]] [call rec_text] [q c name]]
+      [s9 [[z u64]] [call rec_text] [q d [u128 '1528847709']]]
+    ] [s10 go [verb [p q z short args n op qual type scoped]]]]
+    [verb [[p ptr] [q ptr] [pos u64] [short bool] [args ptr] [n u64] [op u128] [qual u64] [type u64] [scoped bool]] [
+      [s11 [[a u64]] [call k_verb] [p q pos op qual type scoped]]
+      [s12 [[b u64]] [call rec_text] [q a [u128 '5972061']]]
+      [s13 [[c u64]] [call k_list] [q b short args [u64 '0'] n [bool -]]]
+      [s14 [[end u64]] [call rec_text] [q c [u128 '23901']]]
+    ] [s15 ret [end]]]
+  ]]
+  [fn k_body_text [ptr ptr ptr u64 bool u64] [u64] k_body_text_contract [
+    [entry [[p ptr] [e ptr] [q ptr] [pos u64] [short bool] [first u64]] [
+    ] [s0 go [next [p e q pos short first]]]]
+    [next [[p ptr] [e ptr] [q ptr] [pos u64] [short bool] [id u64]] [
+      [s1 [[i u64]] [sub] [id [u64 '1']]]
+      [s2 [[row ptr]] [call k_site] [e i]]
+      [s3 [[next u64]] [call get_word] [row [u64 '0']]]
+      [s4 [[tag u64]] [call get_word] [row [u64 '1']]]
+      [s5 [[qual u64]] [call get_word] [row [u64 '2']]]
+      [s6 [[type u64]] [call get_word] [row [u64 '3']]]
+      [s7 [[start u64]] [call get_word] [row [u64 '4']]]
+      [s8 [[n u64]] [call get_word] [row [u64 '5']]]
+      [s9 [[op u128]] [cast u128] [tag]]
+      [s10 [[args ptr]] [call k_values] [e start]]
+      [s11 [[last bool]] [eq] [next [u64 '0']]]
+      [s12 [[prefix u128]] [select] [last [u128 '1935351901'] [u128 '7559968']]]
+      [s13 [[a u64]] [call rec_text] [q pos prefix]]
+      [s14 [[b u64]] [call rec_uint] [q a i]]
+    ] [s15 if last [term [q b short args n op row]] [step [p e q b short args n op qual type i next]]]]
+    [term [[q ptr] [pos u64] [short bool] [args ptr] [n u64] [op u128] [row ptr]] [
+      [s16 [[end u64]] [call k_terminator] [q pos short args n op row]]
+    ] [s17 ret [end]]]
+    [step [[p ptr] [e ptr] [q ptr] [pos u64] [short bool] [args ptr] [n u64] [op u128] [qual u64] [type u64] [i u64] [next u64]] [
+      [s18 [[table u64]] [call get_word] [e [u64 '1']]]
+      [s19 [[scoped bool]] [eq] [table [u64 '7']]]
+      [s20 [[end u64]] [call k_step_text] [p q pos short args n op qual type i scoped]]
+      [s21 [[room bool]] [le] [end [u64 '4194304']]]
+    ] [s22 if room [next [p e q end short next]] [limit []]]]
+    [limit [] [
+    ] [s23 ret [[u64 '4194305']]]]
+  ]]
+  [fn k_print_block [ptr ptr ptr u64 bool u64] [u64] k_print_block_contract [
+    [entry [[p ptr] [e ptr] [q ptr] [pos u64] [short bool] [label u64]] [
+      [s0 [[b ptr]] [call k_block] [e label]]
+      [s1 [[params u64]] [call get_word] [b [u64 '1']]]
+      [s2 [[first u64]] [call get_word] [b [u64 '2']]]
+      [s3 [[a u64]] [call rec_text] [q pos [u128 '6445856']]]
+      [s4 [[x u64]] [call rec_uint] [q a label]]
+      [s5 [[y u64]] [call rec_text] [q x [u128 '23328']]]
+    ] [s6 go [next [p e q y short b params first [u64 '0']]]]]
+    [next [[p ptr] [e ptr] [q ptr] [pos u64] [short bool] [b ptr] [n u64] [first u64] [i u64]] [
+      [s7 [[more bool]] [lt] [i n]]
+    ] [s8 if more [item [p e q pos short b n first i]] [body [p e q pos short first]]]]
+    [item [[p ptr] [e ptr] [q ptr] [pos u64] [short bool] [b ptr] [n u64] [first u64] [i u64]] [
+      [s9 [[k u64]] [call k_local_index] [i]]
+      [s10 [[atom u64]] [call field] [b k [u64 '1']]]
+      [s11 [[t u64]] [and] [atom [u64 '255']]]
+      [s12 [[type u128]] [call k_type_text] [t]]
+      [s13 [[a u64]] [call rec_text] [q pos [u128 '23328']]]
+      [s14 [[c u64]] [call k_parameter] [q a short i]]
+      [s15 [[d u64]] [call rec_text] [q c [u128 '32']]]
+      [s16 [[f u64]] [call rec_text] [q d type]]
+      [s17 [[j u64]] [call rec_text] [q f [u128 '93']]]
+      [s18 [[v u64]] [add] [i [u64 '1']]]
+    ] [s19 go [next [p e q j short b n first v]]]]
+    [body [[p ptr] [e ptr] [q ptr] [pos u64] [short bool] [first u64]] [
+      [s20 [[a u64]] [call rec_text] [q pos [u128 '5972061']]]
+      [s21 [[end u64]] [call k_body_text] [p e q a short first]]
+    ] [s22 ret [end]]]
+  ]]
+  [fn k_signature [ptr ptr ptr u64 ptr bool] [u64] k_signature_contract [
+    [entry [[p ptr] [w ptr] [q ptr] [pos u64] [f ptr] [scoped bool]] [
+      [s0 [[name u64]] [call get_word] [f [u64 '0']]]
+      [s1 [[params u64]] [call get_word] [f [u64 '1']]]
+      [s2 [[out u64]] [call get_word] [f [u64 '2']]]
+      [s3 [[count u64]] [call get_word] [f [u64 '5']]]
+      [s4 [[prefix u128]] [select] [scoped [u128 '24395'] [u128 '0']]]
+      [s5 [[start u64]] [call rec_text] [q pos prefix]]
+      [s6 [[a u64]] [call rec_name] [q start p name]]
+      [s7 [[b u64]] [call rec_text] [q a [u128 '23328']]]
+      [s8 [[first u64]] [add] [params [u64 '4']]]
+    ] [s9 go [next [p w q b first count out [bool -]]]]]
+    [next [[p ptr] [w ptr] [q ptr] [pos u64] [node u64] [left u64] [out u64] [space bool]] [
+      [s10 [[more bool]] [lt] [[u64 '0'] left]]
+    ] [s11 if more [item [p w q pos node left out space]] [result [q pos out]]]]
+    [item [[p ptr] [w ptr] [q ptr] [pos u64] [node u64] [left u64] [out u64] [space bool]] [
+      [s12 [[tag u128]] [call r2_tag] [p w node]]
+      [s13 [[type u64]] [call k_type] [tag]]
+      [s14 [[name u128]] [call k_type_text] [type]]
+      [s15 [[separator u128]] [select] [space [u128 '32'] [u128 '0']]]
+      [s16 [[a u64]] [call rec_text] [q pos separator]]
+      [s17 [[b u64]] [call rec_text] [q a name]]
+      [s18 [[j u64]] [add] [node [u64 '4']]]
+      [s19 [[n u64]] [sub] [left [u64 '1']]]
+    ] [s20 go [next [p w q b j n out [bool +]]]]]
+    [result [[q ptr] [pos u64] [out u64]] [
+      [s21 [[name u128]] [call k_type_text] [out]]
+      [s22 [[a u64]] [call rec_text] [q pos [u128 '5972061']]]
+      [s23 [[b u64]] [call rec_text] [q a name]]
+      [s24 [[end u64]] [call rec_text] [q b [u128 '93']]]
+    ] [s25 ret [end]]]
+  ]]
+  [fn k_print_function [ptr ptr ptr ptr u64 bool ptr] [u64] k_print_function_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [q ptr] [pos u64] [short bool] [f ptr]] [
+      [s0 [[name u64]] [call get_word] [f [u64 '0']]]
+      [s1 [[a u64]] [call rec_text] [q pos [u128 '139291155232']]]
+      [s2 [[table u64]] [call get_word] [e [u64 '1']]]
+      [s3 [[scoped bool]] [eq] [table [u64 '7']]]
+      [s4 [[b u64]] [call k_signature] [p w q a f scoped]]
+      [s5 [[prefix u128]] [select] [scoped [u128 '6245152'] [u128 '32']]]
+      [s6 [[c u64]] [call rec_text] [q b prefix]]
+      [s7 [[d u64]] [call rec_name] [q c p name]]
+      [s8 [[x u64]] [call rec_text] [q d [u128 '110165512295826360743453535']]]
+      [s9 [[n u64]] [call get_word] [e [u64 '9']]]
+      [s10 [[order ptr]] [call k_order] [e]]
+    ] [s11 go [next [p e q x short order n [u64 '0']]]]]
+    [next [[p ptr] [e ptr] [q ptr] [pos u64] [short bool] [order ptr] [n u64] [i u64]] [
+      [s12 [[more bool]] [lt] [i n]]
+    ] [s13 if more [item [p e q pos short order n i]] [done [q pos]]]]
+    [item [[p ptr] [e ptr] [q ptr] [pos u64] [short bool] [order ptr] [n u64] [i u64]] [
+      [s14 [[label u64]] [call get_word] [order i]]
+      [s15 [[end u64]] [call k_print_block] [p e q pos short label]]
+      [s16 [[j u64]] [add] [i [u64 '1']]]
+      [s17 [[room bool]] [le] [end [u64 '4194304']]]
+    ] [s18 if room [next [p e q end short order n j]] [limit []]]]
+    [done [[q ptr] [pos u64]] [
+      [s19 [[end u64]] [call rec_text] [q pos [u128 '23901']]]
+    ] [s20 ret [end]]]
+    [limit [] [
+    ] [s21 ret [[u64 '4194305']]]]
+  ]]
+])

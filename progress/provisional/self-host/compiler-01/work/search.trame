@@ -1,0 +1,178 @@
+!s1 (name M2Search entry m2_propose decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import copy_range procedure copy_range_contract]
+  [import um_bit procedure um_bit_contract]
+  [import um_save procedure um_save_contract]
+  [import um_seal procedure um_seal_contract]
+  [import um_simplify procedure um_simplify_contract]
+  [import um_mask procedure um_mask_contract]
+  [import m2_live procedure m2_live_contract]
+  [import fields procedure fields_contract]
+  [import word_at procedure word_at_contract]
+  [import power_targets procedure power_targets_contract]
+  [import power_step procedure power_step_contract]
+  [fn search_slot [ptr u64] [ptr] search_slot_contract [
+    [entry [[w ptr] [index u64]] [
+      [s0 [[stride u64]] [mul] [index [u64 '320']]]
+      [s1 [[offset u64]] [add] [[u64 '8192'] stride]]
+      [s2 [[raw ptr]] [call byte_ptr] [w offset]]
+    ] [s3 ret [raw]]]
+  ]]
+  [fn search_count [ptr] [u64] search_count_contract [
+    [entry [[raw ptr]] [
+      [s0 [[head u64]] [call get_word] [raw [u64 '0']]]
+      [s1 [[n u64]] [lsr] [head [u8 '48']]]
+    ] [s2 ret [n]]]
+  ]]
+  [fn search_equal [ptr ptr u64] [bool] search_equal_contract [
+    [entry [[a ptr] [b ptr] [n u64]] [
+      [s0 [[pairs u64]] [lsr] [n [u8 '1']]]
+      [s1 [[words u64]] [add] [pairs [u64 '1']]]
+      [s2 [[odd u64]] [and] [n [u64 '1']]]
+    ] [s3 go [word [a b words odd [u64 '0']]]]]
+    [word [[a ptr] [b ptr] [words u64] [odd u64] [i u64]] [
+      [s4 [[x u64]] [call get_word] [a i]]
+      [s5 [[y u64]] [call get_word] [b i]]
+      [s6 [[same bool]] [eq] [x y]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if same [next [a b words odd j]] [done [[bool -]]]]]
+    [next [[a ptr] [b ptr] [words u64] [odd u64] [i u64]] [
+      [s9 [[more bool]] [lt] [i words]]
+    ] [s10 if more [word [a b words odd i]] [tail [a b words odd]]]]
+    [tail [[a ptr] [b ptr] [words u64] [odd u64]] [
+      [s11 [[last bool]] [eq] [odd [u64 '1']]]
+    ] [s12 if last [half [a b words]] [done [[bool +]]]]]
+    [half [[a ptr] [b ptr] [words u64]] [
+      [s13 [[offset u64]] [mul] [words [u64 '8']]]
+      [s14 [[p ptr]] [call byte_ptr] [a offset]]
+      [s15 [[q ptr]] [call byte_ptr] [b offset]]
+      [s16 [[x u32]] [load u32] [p]]
+      [s17 [[y u32]] [load u32] [q]]
+      [s18 [[same bool]] [eq] [x y]]
+    ] [s19 ret [same]]]
+    [done [[same bool]] [] [s20 ret [same]]]
+  ]]
+  [fn search_unique [ptr ptr u64 u64] [bool] search_unique_contract [
+    [entry [[w ptr] [raw ptr] [n u64] [count u64]] [
+    ] [s2 go [next [w raw n count [u64 '0']]]]]
+    [next [[w ptr] [raw ptr] [n u64] [count u64] [i u64]] [
+      [s3 [[more bool]] [lt] [i count]]
+    ] [s4 if more [row [w raw n count i]] [accepted []]]]
+    [row [[w ptr] [raw ptr] [n u64] [count u64] [i u64]] [
+      [s5 [[other ptr]] [call search_slot] [w i]]
+      [s6 [[m u64]] [call search_count] [other]]
+      [s7 [[same bool]] [eq] [n m]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+    ] [s9 if same [cmp [w raw n count j other]] [next [w raw n count j]]]]
+    [cmp [[w ptr] [raw ptr] [n u64] [count u64] [j u64] [other ptr]] [
+      [s10 [[equal bool]] [call search_equal] [raw other n]]
+    ] [s11 if equal [reject []] [next [w raw n count j]]]]
+    [accepted [] [
+    ] [s12 ret [[bool +]]]]
+    [reject [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn search_powers [ptr u64 ptr] [u64] search_powers_contract [
+    [entry [[raw ptr] [n u64] [dst ptr]] [
+      [s0 [[targets u64]] [call power_targets] [raw n]]
+    ] [s1 go [next [raw n dst targets [u64 '0'] [u128 '22685491128062564230891640495451214080']]]]]
+    [next [[raw ptr] [n u64] [dst ptr] [targets u64] [pc u64] [state u128]] [
+      [s2 [[bit u64]] [call um_bit] [pc]]
+      [s3 [[mask u64]] [and] [targets bit]]
+      [s4 [[join bool]] [lt] [[u64 '0'] mask]]
+      [s5 [[facts u128]] [select] [join [u128 '0'] state]]
+      [s6 [[p ptr]] [call word_at] [raw pc]]
+      [s7 [[q ptr]] [call word_at] [dst pc]]
+      [s8 [[v u32]] [load u32] [p]]
+      [s9 [[t u32] [after u128]] [call power_step] [v facts]]
+      [s10 [] [store u32] [q t]]
+      [s11 [[i u64]] [add] [pc [u64 '1']]]
+      [s12 [[more bool]] [lt] [i n]]
+    ] [s13 if more [next [raw n dst targets i after]] [done [dst n]]]]
+    [done [[dst ptr] [n u64]] [
+      [s14 [[length u64]] [call um_seal] [dst n]]
+    ] [s15 ret [n]]]
+  ]]
+  [fn search_swap [ptr u64 ptr u64] [u64] search_swap_contract [
+    [entry [[raw ptr] [n u64] [dst ptr] [pc u64]] [
+      [s0 [[body u64]] [mul] [n [u64 '4']]]
+      [s1 [[size u64]] [add] [body [u64 '8']]]
+      [s2 [[s u8] [length u64]] [call copy_range] [raw [u64 '0'] size dst [u64 '320'] [u64 '0']]]
+      [s3 [[i u64]] [add] [pc [u64 '1']]]
+      [s4 [[a ptr]] [call word_at] [dst pc]]
+      [s5 [[b ptr]] [call word_at] [dst i]]
+      [s6 [[x u32]] [load u32] [a]]
+      [s7 [[y u32]] [load u32] [b]]
+      [s8 [] [store u32] [a y]]
+      [s9 [] [store u32] [b x]]
+    ] [s10 ret [n]]]
+  ]]
+  [fn search_enqueue [ptr u64 u64] [] search_enqueue_contract [
+    [entry [[w ptr] [candidate u64] [pairs u64]] [
+      [s0 [[front u64]] [call get_word] [w [u64 '6']]]
+      [s1 [[tail u64]] [call get_word] [w [u64 '7']]]
+      [s2 [[tag u64]] [mul] [candidate [u64 '256']]]
+      [s3 [[start u64]] [sub] [front [u64 '2']]]
+      [s4 [[second u64]] [sub] [front [u64 '1']]]
+      [s5 [[mask u64]] [add] [tag [u64 '1']]]
+      [s6 [] [call set_word] [w start tag]]
+      [s7 [] [call set_word] [w second mask]]
+      [s8 [] [call set_word] [w [u64 '6'] start]]
+      [s9 [[first bool]] [eq] [candidate [u64 '0']]]
+    ] [s10 if first [powers [w tail tag pairs]] [next [w tail tag pairs [u64 '0']]]]]
+    [powers [[w ptr] [tail u64] [tag u64] [pairs u64]] [
+      [s11 [] [call set_word] [w tail [u64 '2']]]
+      [s12 [[j u64]] [add] [tail [u64 '1']]]
+    ] [s13 go [next [w j tag pairs [u64 '0']]]]]
+    [next [[w ptr] [tail u64] [tag u64] [pairs u64] [pc u64]] [
+      [s14 [[done bool]] [eq] [pairs [u64 '0']]]
+    ] [s15 if done [done [w tail]] [check [w tail tag pairs pc]]]]
+    [check [[w ptr] [tail u64] [tag u64] [pairs u64] [pc u64]] [
+      [s16 [[bit u64]] [and] [pairs [u64 '1']]]
+      [s17 [[more u64]] [lsr] [pairs [u8 '1']]]
+      [s18 [[i u64]] [add] [pc [u64 '1']]]
+      [s19 [[swap bool]] [eq] [bit [u64 '1']]]
+    ] [s20 if swap [save [w tail tag more pc i]] [next [w tail tag more i]]]]
+    [save [[w ptr] [tail u64] [tag u64] [more u64] [pc u64] [i u64]] [
+      [s21 [[base u64]] [add] [tag [u64 '3']]]
+      [s22 [[code u64]] [add] [base pc]]
+      [s23 [] [call set_word] [w tail code]]
+      [s24 [[j u64]] [add] [tail [u64 '1']]]
+    ] [s25 go [next [w j tag more i]]]]
+    [done [[w ptr] [tail u64]] [
+      [s26 [] [call set_word] [w [u64 '7'] tail]]
+    ] [s27 ret []]]
+  ]]
+  [fn m2_propose [ptr ptr u64] [u64] m2_propose_contract [
+    [entry [[w ptr] [dst ptr] [task u64]] [
+      [s0 [[source u64]] [lsr] [task [u8 '8']]]
+      [s1 [[op u64]] [and] [task [u64 '255']]]
+      [s2 [[raw ptr]] [call search_slot] [w source]]
+      [s3 [[n u64]] [call search_count] [raw]]
+      [s4 [[facts ptr]] [call byte_ptr] [w [u64 '12288']]]
+      [s5 [[simple bool]] [eq] [op [u64 '0']]]
+    ] [s6 if simple [simplify [raw n dst facts]] [other [raw n dst facts op]]]]
+    [simplify [[raw ptr] [n u64] [dst ptr] [facts ptr]] [
+      [s7 [[count u64]] [call um_simplify] [raw n dst facts]]
+    ] [s8 ret [count]]]
+    [other [[raw ptr] [n u64] [dst ptr] [facts ptr] [op u64]] [
+      [s9 [[mask bool]] [eq] [op [u64 '1']]]
+    ] [s10 if mask [mask [raw n dst facts]] [choose [raw n dst op]]]]
+    [mask [[raw ptr] [n u64] [dst ptr] [facts ptr]] [
+      [s11 [[in u64] [del u64] [pairs u64] [peak u64] [used u64]] [call m2_live] [raw n facts]]
+      [s12 [[count u64]] [call um_mask] [raw n dst facts used]]
+    ] [s13 ret [count]]]
+    [choose [[raw ptr] [n u64] [dst ptr] [op u64]] [
+      [s14 [[power bool]] [eq] [op [u64 '2']]]
+    ] [s15 if power [power [raw n dst]] [swap [raw n dst op]]]]
+    [power [[raw ptr] [n u64] [dst ptr]] [
+      [s16 [[count u64]] [call search_powers] [raw n dst]]
+    ] [s17 ret [count]]]
+    [swap [[raw ptr] [n u64] [dst ptr] [op u64]] [
+      [s18 [[pc u64]] [sub] [op [u64 '3']]]
+      [s19 [[count u64]] [call search_swap] [raw n dst pc]]
+    ] [s20 ret [count]]]
+  ]]
+])

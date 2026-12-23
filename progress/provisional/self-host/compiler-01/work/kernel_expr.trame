@@ -1,0 +1,91 @@
+!s1 (name KernelExpr entry k_expr decls [
+  [import k_literal procedure k_literal_contract]
+  [import k_reference procedure k_reference_contract]
+  [import k_hex procedure k_hex_contract]
+  [import k_apply procedure k_apply_contract]
+  [import k_args procedure k_args_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import store_entry procedure store_entry_contract]
+  [import r2_header procedure r2_header_contract]
+  [import r2_id procedure r2_id_contract]
+  [import r2_data procedure r2_data_contract]
+  [import r2_next procedure r2_next_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [fn k_expr [ptr ptr ptr ptr u64 u64] [u64] k_expr_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [depth u64]] [
+      [s0 [] [call set_word] [e [u64 '11'] node]]
+      [s1 [[kind u64] [end u64] [pos u64]] [call r2_header] [w node]]
+      [s2 [[text bool]] [eq] [kind [u64 '5']]]
+    ] [s3 if text [name [p w e b node]] [other [p w e b node depth kind]]]]
+    [name [[p ptr] [w ptr] [e ptr] [b ptr] [node u64]] [
+      [s4 [[id u64]] [call r2_id] [p w node]]
+      [s5 [[ok bool]] [lt] [[u64 '0'] id]]
+    ] [s6 if ok [reference [p w e b id]] [fail []]]]
+    [reference [[p ptr] [w ptr] [e ptr] [b ptr] [id u64]] [
+      [s7 [[v u64]] [call k_reference] [p w e b id]]
+    ] [s8 ret [v]]]
+    [other [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [depth u64] [kind u64]] [
+      [s9 [[list bool]] [eq] [kind [u64 '1']]]
+    ] [s10 if list [form [p w e b node depth]] [literal [w node]]]]
+    [literal [[w ptr] [node u64]] [
+      [s11 [[v u64]] [call k_literal] [w node]]
+    ] [s12 ret [v]]]
+    [form [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [depth u64]] [
+      [s13 [[n u64]] [call r2_data] [w node]]
+      [s14 [[some bool]] [lt] [[u64 '0'] n]]
+      [s15 [[bounded bool]] [le] [n [u64 '65']]]
+      [s16 [[stack bool]] [le] [depth [u64 '128']]]
+      [s17 [[short bool]] [and] [bounded stack]]
+      [s18 [[valid bool]] [and] [some short]]
+    ] [s19 if valid [head [p w e b node depth n]] [fail []]]]
+    [head [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [depth u64] [n u64]] [
+      [s20 [[head u64]] [add] [node [u64 '2']]]
+      [s21 [[op u128]] [call r2_tag] [p w head]]
+      [s22 [[first u64]] [call r2_next] [w head]]
+      [s23 [[hex bool]] [eq] [op [u128 '7890280']]]
+      [s24 [[one bool]] [eq] [n [u64 '2']]]
+      [s25 [[literal bool]] [and] [hex one]]
+    ] [s26 if literal [hex [p w first]] [limit [p w e b node depth n head first]]]]
+    [hex [[p ptr] [w ptr] [first u64]] [
+      [s27 [[v u64]] [call k_hex] [p w first]]
+    ] [s28 ret [v]]]
+    [limit [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [depth u64] [n u64] [head u64] [first u64]] [
+      [s29 [[sites u64]] [call get_word] [e [u64 '5']]]
+      [s30 [[room bool]] [le] [sites [u64 '8192']]]
+    ] [s31 if room [args [p w e b node depth n head first]] [fail []]]]
+    [args [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [depth u64] [n u64] [head u64] [first u64]] [
+      [s32 [[args ptr]] [call k_args] [e depth]]
+      [s33 [] [call store_entry] [args [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s34 [[count u64]] [sub] [n [u64 '1']]]
+      [s35 [[d u64]] [add] [depth [u64 '1']]]
+    ] [s36 go [next [p w e b node d count head args first [u64 '0']]]]]
+    [next [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [d u64] [n u64] [head u64] [args ptr] [i u64] [k u64]] [
+      [s37 [[more bool]] [lt] [k n]]
+    ] [s38 if more [item [p w e b node d n head args i k]] [apply [p w e b node n head args]]]]
+    [item [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [d u64] [n u64] [head u64] [args ptr] [i u64] [k u64]] [
+      [s39 [[v u64]] [call k_expr] [p w e b i d]]
+      [s40 [[type u64]] [and] [v [u64 '255']]]
+      [s41 [[some bool]] [lt] [[u64 '0'] type]]
+      [s42 [[value bool]] [lt] [type [u64 '14']]]
+      [s43 [[ok bool]] [and] [some value]]
+      [s44 [] [call set_word] [args k v]]
+      [s45 [[j u64]] [call r2_next] [w i]]
+      [s46 [[m u64]] [add] [k [u64 '1']]]
+    ] [s47 if ok [next [p w e b node d n head args j m]] [fail []]]]
+    [apply [[p ptr] [w ptr] [e ptr] [b ptr] [node u64] [n u64] [head u64] [args ptr]] [
+      [s48 [] [call set_word] [e [u64 '11'] node]]
+      [s49 [[v u64]] [call k_apply] [p w e b head args n]]
+    ] [s50 ret [v]]]
+    [fail [] [
+    ] [s51 ret [[u64 '0']]]]
+  ]]
+  [fn k_cond [ptr ptr ptr ptr u64] [u64] k_cond_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [b ptr] [node u64]] [
+      [s0 [[v u64]] [call k_expr] [p w e b node [u64 '0']]]
+      [s1 [[type u64]] [and] [v [u64 '255']]]
+      [s2 [[flag bool]] [eq] [type [u64 '1']]]
+      [s3 [[value u64]] [select] [flag v [u64 '0']]]
+    ] [s4 ret [value]]]
+  ]]
+])

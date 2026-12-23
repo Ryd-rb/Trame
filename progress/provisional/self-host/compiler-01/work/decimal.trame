@@ -1,0 +1,263 @@
+!s1 (name Decimal entry binary32 decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import slot procedure slot_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [fn dp_scale [ptr u64 u64] [] dp_scale_contract [
+    [entry [[p ptr] [k u64] [carry u64]] [
+      [s0 [[n u64]] [call get_word] [p [u64 '0']]]
+    ] [s1 go [next [p k carry [u64 '1'] n]]]]
+    [next [[p ptr] [k u64] [carry u64] [i u64] [n u64]] [
+      [s2 [[more bool]] [le] [i n]]
+    ] [s3 if more [word [p k carry i n]] [finish [p carry i]]]]
+    [word [[p ptr] [k u64] [carry u64] [i u64] [n u64]] [
+      [s4 [[v u64]] [call get_word] [p i]]
+      [s5 [[m u64]] [mul] [v k]]
+      [s6 [[a u64]] [add] [m carry]]
+      [s7 [[low u64]] [and] [a [u64 '4294967295']]]
+      [s8 [[high u64]] [lsr] [a [u8 '32']]]
+      [s9 [] [call set_word] [p i low]]
+      [s10 [[j u64]] [add] [i [u64 '1']]]
+    ] [s11 go [next [p k high j n]]]]
+    [finish [[p ptr] [carry u64] [i u64]] [
+      [s12 [[some bool]] [lt] [[u64 '0'] carry]]
+    ] [s13 if some [extend [p carry i]] [done []]]]
+    [extend [[p ptr] [carry u64] [i u64]] [
+      [s14 [] [call set_word] [p i carry]]
+      [s15 [] [call set_word] [p [u64 '0'] i]]
+    ] [s16 ret []]]
+    [done [] [
+    ] [s17 ret []]]
+  ]]
+  [fn dp_ge [ptr ptr] [bool] dp_ge_contract [
+    [entry [[p ptr] [q ptr]] [
+      [s0 [[m u64]] [call get_word] [p [u64 '0']]]
+      [s1 [[n u64]] [call get_word] [q [u64 '0']]]
+      [s2 [[same bool]] [eq] [m n]]
+      [s3 [[greater bool]] [lt] [n m]]
+    ] [s4 if same [next [p q m]] [done [greater]]]]
+    [next [[p ptr] [q ptr] [i u64]] [
+      [s5 [[more bool]] [lt] [[u64 '0'] i]]
+    ] [s6 if more [word [p q i]] [done [[bool +]]]]]
+    [word [[p ptr] [q ptr] [i u64]] [
+      [s7 [[a u64]] [call get_word] [p i]]
+      [s8 [[b u64]] [call get_word] [q i]]
+      [s9 [[same bool]] [eq] [a b]]
+      [s10 [[gt bool]] [lt] [b a]]
+      [s11 [[j u64]] [sub] [i [u64 '1']]]
+    ] [s12 if same [next [p q j]] [done [gt]]]]
+    [done [[ok bool]] [
+    ] [s13 ret [ok]]]
+  ]]
+  [fn dp_sub [ptr ptr] [] dp_sub_contract [
+    [entry [[p ptr] [q ptr]] [
+      [s0 [[m u64]] [call get_word] [p [u64 '0']]]
+      [s1 [[n u64]] [call get_word] [q [u64 '0']]]
+    ] [s2 go [next [p q m n [u64 '1'] [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [q ptr] [m u64] [n u64] [i u64] [borrow u64] [last u64]] [
+      [s3 [[more bool]] [le] [i m]]
+    ] [s4 if more [limb [p q m n i borrow last]] [done [p last]]]]
+    [limb [[p ptr] [q ptr] [m u64] [n u64] [i u64] [borrow u64] [last u64]] [
+      [s5 [[present bool]] [le] [i n]]
+    ] [s6 if present [word [p q m n i borrow last]] [diff [p q m n i borrow last [u64 '0']]]]]
+    [word [[p ptr] [q ptr] [m u64] [n u64] [i u64] [borrow u64] [last u64]] [
+      [s7 [[b u64]] [call get_word] [q i]]
+    ] [s8 go [diff [p q m n i borrow last b]]]]
+    [diff [[p ptr] [q ptr] [m u64] [n u64] [i u64] [borrow u64] [last u64] [b u64]] [
+      [s9 [[a u64]] [call get_word] [p i]]
+      [s10 [[v u64]] [add] [b borrow]]
+      [s11 [[negative bool]] [lt] [a v]]
+      [s12 [[carry u64]] [select] [negative [u64 '1'] [u64 '0']]]
+      [s13 [[delta u64]] [subw] [a v]]
+      [s14 [[r u64]] [and] [delta [u64 '4294967295']]]
+      [s15 [] [call set_word] [p i r]]
+      [s16 [[nonzero bool]] [lt] [[u64 '0'] r]]
+      [s17 [[high u64]] [select] [nonzero i last]]
+      [s18 [[j u64]] [add] [i [u64 '1']]]
+    ] [s19 go [next [p q m n j carry high]]]]
+    [done [[p ptr] [last u64]] [
+      [s20 [] [call set_word] [p [u64 '0'] last]]
+    ] [s21 ret []]]
+  ]]
+  [fn dp_ratio [ptr ptr i64 bool] [u64] dp_ratio_contract [
+    [entry [[num ptr] [den ptr] [shift i64] [sticky bool]] [
+      [s0 [] [call set_word] [den [u64 '0'] [u64 '1']]]
+      [s1 [] [call set_word] [den [u64 '1'] [u64 '1']]]
+      [s2 [[positive bool]] [lt] [[i64 '0'] shift]]
+    ] [s3 if positive [power [num den num shift sticky]] [negative [num den shift sticky]]]]
+    [negative [[num ptr] [den ptr] [shift i64] [sticky bool]] [
+      [s4 [[length i64]] [sub] [[i64 '0'] shift]]
+    ] [s5 go [power [num den den length sticky]]]]
+    [power [[num ptr] [den ptr] [p ptr] [count i64] [sticky bool]] [
+      [s6 [[more bool]] [lt] [[i64 '0'] count]]
+    ] [s7 if more [ten [num den p count sticky]] [up [num den [u64 '127'] sticky]]]]
+    [ten [[num ptr] [den ptr] [p ptr] [count i64] [sticky bool]] [
+      [s8 [] [call dp_scale] [p [u64 '10'] [u64 '0']]]
+      [s9 [[next i64]] [sub] [count [i64 '1']]]
+    ] [s10 go [power [num den p next sticky]]]]
+    [up [[num ptr] [den ptr] [exp u64] [sticky bool]] [
+      [s11 [[large bool]] [call dp_ge] [num den]]
+    ] [s12 if large [double [num den exp sticky]] [down [num den exp sticky]]]]
+    [double [[num ptr] [den ptr] [exp u64] [sticky bool]] [
+      [s13 [[overflow bool]] [le] [[u64 '255'] exp]]
+    ] [s14 if overflow [overflow []] [mul [num den exp sticky]]]]
+    [mul [[num ptr] [den ptr] [exp u64] [sticky bool]] [
+      [s15 [] [call dp_scale] [den [u64 '2'] [u64 '0']]]
+      [s16 [[j u64]] [add] [exp [u64 '1']]]
+    ] [s17 go [up [num den j sticky]]]]
+    [down [[num ptr] [den ptr] [exp u64] [sticky bool]] [
+      [s18 [[large bool]] [call dp_ge] [num den]]
+      [s19 [[subnormal bool]] [eq] [exp [u64 '1']]]
+      [s20 [[done bool]] [or] [large subnormal]]
+    ] [s21 if done [mantissa [num den exp sticky [u64 '0'] [u64 '0']]] [normalize [num den exp sticky]]]]
+    [normalize [[num ptr] [den ptr] [exp u64] [sticky bool]] [
+      [s22 [] [call dp_scale] [num [u64 '2'] [u64 '0']]]
+      [s23 [[j u64]] [sub] [exp [u64 '1']]]
+    ] [s24 go [down [num den j sticky]]]]
+    [mantissa [[num ptr] [den ptr] [exp u64] [sticky bool] [i u64] [value u64]] [
+      [s25 [[more bool]] [lt] [i [u64 '24']]]
+      [s26 [[set bool]] [call dp_ge] [num den]]
+    ] [s27 if more [bit [num den exp sticky i value set]] [round [num den exp sticky value set]]]]
+    [bit [[num ptr] [den ptr] [exp u64] [sticky bool] [i u64] [value u64] [set bool]] [
+      [s28 [[hi u64]] [mul] [value [u64 '2']]]
+    ] [s29 if set [subtract [num den exp sticky i hi]] [next [num den exp sticky i hi]]]]
+    [subtract [[num ptr] [den ptr] [exp u64] [sticky bool] [i u64] [hi u64]] [
+      [s30 [] [call dp_sub] [num den]]
+      [s31 [[v u64]] [add] [hi [u64 '1']]]
+    ] [s32 go [next [num den exp sticky i v]]]]
+    [next [[num ptr] [den ptr] [exp u64] [sticky bool] [i u64] [v u64]] [
+      [s33 [] [call dp_scale] [num [u64 '2'] [u64 '0']]]
+      [s34 [[j u64]] [add] [i [u64 '1']]]
+    ] [s35 go [mantissa [num den exp sticky j v]]]]
+    [round [[num ptr] [den ptr] [exp u64] [sticky bool] [value u64] [set bool]] [
+      [s36 [[le bool]] [call dp_ge] [den num]]
+      [s37 [[more bool]] [inv] [le]]
+      [s38 [[lsb u64]] [and] [value [u64 '1']]]
+      [s39 [[odd bool]] [eq] [lsb [u64 '1']]]
+      [s40 [[tie bool]] [or] [odd sticky]]
+      [s41 [[raise bool]] [or] [more tie]]
+      [s42 [[up bool]] [and] [set raise]]
+      [s43 [[delta u64]] [select] [up [u64 '1'] [u64 '0']]]
+      [s44 [[significand u64]] [add] [value delta]]
+      [s45 [[power u64]] [sub] [exp [u64 '1']]]
+      [s46 [[base u64]] [shl] [power [u8 '23']]]
+      [s47 [[bits u64]] [add] [base significand]]
+    ] [s48 ret [bits]]]
+    [overflow [] [
+    ] [s49 ret [[u64 '2139095040']]]]
+  ]]
+  [fn dp_sign [ptr u64 u64] [u64 bool] dp_sign_contract [
+    [entry [[p ptr] [a u64] [b u64]] [
+      [s0 [[some bool]] [lt] [a b]]
+    ] [s1 if some [peek [p a b]] [empty [a]]]]
+    [peek [[p ptr] [a u64] [b u64]] [
+      [s2 [[c u32] [j u64]] [call key_scalar] [p b a]]
+      [s3 [[plus bool]] [eq] [c [u32 '43']]]
+      [s4 [[neg bool]] [eq] [c [u32 '45']]]
+      [s5 [[signed bool]] [or] [plus neg]]
+      [s6 [[k u64]] [select] [signed j a]]
+    ] [s7 ret [k neg]]]
+    [empty [[a u64]] [
+    ] [s8 ret [a [bool -]]]]
+  ]]
+  [fn dp_exponent [ptr u64 u64] [bool i64] dp_exponent_contract [
+    [entry [[p ptr] [start u64] [end u64]] [
+      [s0 [[i u64] [negative bool]] [call dp_sign] [p start end]]
+      [s1 [[ok bool]] [lt] [i end]]
+    ] [s2 if ok [next [p i end negative [u64 '0']]] [fail []]]]
+    [next [[p ptr] [i u64] [end u64] [negative bool] [value u64]] [
+      [s3 [[more bool]] [lt] [i end]]
+    ] [s4 if more [digit [p i end negative value]] [done [negative value]]]]
+    [digit [[p ptr] [i u64] [end u64] [negative bool] [value u64]] [
+      [s5 [[c u32] [j u64]] [call key_scalar] [p end i]]
+      [s6 [[n u32]] [subw] [c [u32 '48']]]
+      [s7 [[good bool]] [lt] [n [u32 '10']]]
+      [s8 [[d u64]] [cast u64] [n]]
+      [s9 [[x u64]] [mul] [value [u64 '10']]]
+      [s10 [[v u64]] [add] [x d]]
+      [s11 [[large bool]] [lt] [[u64 '10000000'] v]]
+      [s12 [[bounded u64]] [select] [large [u64 '10000000'] v]]
+    ] [s13 if good [next [p j end negative bounded]] [fail []]]]
+    [done [[negative bool] [value u64]] [
+      [s14 [[positive i64]] [cast i64] [value]]
+      [s15 [[neg i64]] [sub] [[i64 '0'] positive]]
+      [s16 [[v i64]] [select] [negative neg positive]]
+    ] [s17 ret [[bool +] v]]]
+    [fail [] [
+    ] [s18 ret [[bool -] [i64 '0']]]]
+  ]]
+  [fn binary32 [ptr u64 u64 ptr] [bool u64] binary32_contract [
+    [entry [[p ptr] [a u64] [b u64] [temp ptr]] [
+      [s0 [[i u64] [minus bool]] [call dp_sign] [p a b]]
+      [s1 [[sign u64]] [select] [minus [u64 '2147483648'] [u64 '0']]]
+      [s2 [] [call set_word] [temp [u64 '0'] [u64 '0']]]
+    ] [s3 go [next [p i b temp sign [bool -] [bool -] [u64 '0'] [u64 '0'] [u64 '0'] [bool -]]]]]
+    [next [[p ptr] [i u64] [end u64] [t ptr] [sign u64] [dot bool] [some bool] [frac u64] [kept u64] [omitted u64] [sticky bool]] [
+      [s4 [[more bool]] [lt] [i end]]
+    ] [s5 if more [read [p i end t sign dot some frac kept omitted sticky]] [complete [t sign some frac kept omitted sticky [i64 '0']]]]]
+    [read [[p ptr] [i u64] [end u64] [t ptr] [sign u64] [dot bool] [some bool] [frac u64] [kept u64] [omitted u64] [sticky bool]] [
+      [s6 [[c u32] [j u64]] [call key_scalar] [p end i]]
+      [s7 [[n u32]] [subw] [c [u32 '48']]]
+      [s8 [[digit bool]] [lt] [n [u32 '10']]]
+      [s9 [[d u64]] [cast u64] [n]]
+    ] [s10 if digit [digit [p j end t sign dot frac kept omitted sticky d]] [check [p j end t sign dot some frac kept omitted sticky c]]]]
+    [check [[p ptr] [j u64] [end u64] [t ptr] [sign u64] [dot bool] [some bool] [frac u64] [kept u64] [omitted u64] [sticky bool] [c u32]] [
+      [s11 [[point bool]] [eq] [c [u32 '46']]]
+      [s12 [[fresh bool]] [inv] [dot]]
+      [s13 [[valid bool]] [and] [point fresh]]
+    ] [s14 if valid [next [p j end t sign [bool +] some frac kept omitted sticky]] [exponent [p j end t sign some frac kept omitted sticky c]]]]
+    [exponent [[p ptr] [j u64] [end u64] [t ptr] [sign u64] [some bool] [frac u64] [kept u64] [omitted u64] [sticky bool] [c u32]] [
+      [s15 [[lower u32]] [or] [c [u32 '32']]]
+      [s16 [[ex bool]] [eq] [lower [u32 '101']]]
+    ] [s17 if ex [exp [p j end t sign some frac kept omitted sticky]] [fail []]]]
+    [exp [[p ptr] [j u64] [end u64] [t ptr] [sign u64] [some bool] [frac u64] [kept u64] [omitted u64] [sticky bool]] [
+      [s18 [[ok bool] [power i64]] [call dp_exponent] [p j end]]
+    ] [s19 if ok [complete [t sign some frac kept omitted sticky power]] [fail []]]]
+    [digit [[p ptr] [j u64] [end u64] [t ptr] [sign u64] [dot bool] [frac u64] [kept u64] [omitted u64] [sticky bool] [d u64]] [
+      [s20 [[inc u64]] [select] [dot [u64 '1'] [u64 '0']]]
+      [s21 [[count u64]] [add] [frac inc]]
+      [s22 [[first bool]] [eq] [kept [u64 '0']]]
+      [s23 [[zero bool]] [eq] [d [u64 '0']]]
+      [s24 [[leading bool]] [and] [first zero]]
+    ] [s25 if leading [next [p j end t sign dot [bool +] count kept omitted sticky]] [significant [p j end t sign dot count kept omitted sticky d]]]]
+    [significant [[p ptr] [j u64] [end u64] [t ptr] [sign u64] [dot bool] [frac u64] [kept u64] [omitted u64] [sticky bool] [d u64]] [
+      [s26 [[room bool]] [lt] [kept [u64 '128']]]
+    ] [s27 if room [save [p j end t sign dot frac kept d]] [tail [p j end t sign dot frac kept omitted sticky d]]]]
+    [save [[p ptr] [j u64] [end u64] [t ptr] [sign u64] [dot bool] [frac u64] [kept u64] [d u64]] [
+      [s28 [] [call dp_scale] [t [u64 '10'] d]]
+      [s29 [[k u64]] [add] [kept [u64 '1']]]
+    ] [s30 go [next [p j end t sign dot [bool +] frac k [u64 '0'] [bool -]]]]]
+    [tail [[p ptr] [j u64] [end u64] [t ptr] [sign u64] [dot bool] [frac u64] [kept u64] [omitted u64] [sticky bool] [d u64]] [
+      [s31 [[k u64]] [add] [omitted [u64 '1']]]
+      [s32 [[nz bool]] [lt] [[u64 '0'] d]]
+      [s33 [[any bool]] [or] [sticky nz]]
+    ] [s34 go [next [p j end t sign dot [bool +] frac kept k any]]]]
+    [complete [[t ptr] [sign u64] [some bool] [frac u64] [kept u64] [omitted u64] [sticky bool] [power i64]] [
+    ] [s35 if some [result [t sign frac kept omitted sticky power]] [fail []]]]
+    [result [[t ptr] [sign u64] [frac u64] [kept u64] [omitted u64] [sticky bool] [power i64]] [
+      [s36 [[delta i64]] [cast i64] [omitted]]
+      [s37 [[negative i64]] [cast i64] [frac]]
+      [s38 [[adjust i64]] [sub] [delta negative]]
+      [s39 [[scale i64]] [add] [power adjust]]
+      [s40 [[n i64]] [cast i64] [kept]]
+      [s41 [[order i64]] [add] [scale n]]
+      [s42 [[zero bool]] [eq] [kept [u64 '0']]]
+      [s43 [[tiny bool]] [lt] [order [i64 '-45']]]
+      [s44 [[under bool]] [or] [zero tiny]]
+    ] [s45 if under [done [sign [u64 '0']]] [range [t sign scale order sticky]]]]
+    [range [[t ptr] [sign u64] [scale i64] [order i64] [sticky bool]] [
+      [s46 [[large bool]] [lt] [[i64 '39'] order]]
+    ] [s47 if large [done [sign [u64 '2139095040']]] [ratio [t sign scale sticky]]]]
+    [ratio [[t ptr] [sign u64] [scale i64] [sticky bool]] [
+      [s48 [[den ptr]] [call slot] [t [u64 '24']]]
+      [s49 [[bits u64]] [call dp_ratio] [t den scale sticky]]
+    ] [s50 go [done [sign bits]]]]
+    [done [[sign u64] [bits u64]] [
+      [s51 [[v u64]] [or] [sign bits]]
+    ] [s52 ret [[bool +] v]]]
+    [fail [] [
+    ] [s53 ret [[bool -] [u64 '0']]]]
+  ]]
+])

@@ -1,0 +1,231 @@
+!s1 (name SourceForms entry r2_function decls [
+  [import get_word procedure get_word_contract]
+  [import byte_at procedure byte_at_contract]
+  [import span procedure span_contract]
+  [import span_parts procedure span_parts_contract]
+  [import wire_text procedure wire_text_contract]
+  [import r2_atom procedure r2_atom_contract]
+  [import r2_number procedure r2_number_contract]
+  [import r2_split procedure r2_split_contract]
+  [import r2_step procedure r2_step_contract]
+  [import r2_push procedure r2_push_contract]
+  [import r2_put procedure r2_put_contract]
+  [import r2_type_alias procedure r2_type_alias_contract]
+  [import r2_define procedure r2_define_contract]
+  [import r2_identifier procedure r2_identifier_contract]
+  [fn r2_alias [ptr u64 u128] [bool] r2_alias_contract [
+    [entry [[w ptr] [pos u64] [tag u128]] [
+      [s0 [[v u64]] [cast u64] [tag]]
+      [s1 [[ok bool]] [call r2_push] [w pos [u64 '6'] v]]
+    ] [s2 ret [ok]]]
+  ]]
+  [fn r2_type_name [ptr ptr u64 u64] [bool] r2_type_name_contract [
+    [entry [[p ptr] [w ptr] [pos u64] [name u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [name]]
+      [s1 [[tag u128]] [call wire_text] [p a b]]
+      [s2 [[alias u64]] [call r2_type_alias] [tag]]
+      [s3 [[known bool]] [lt] [[u64 '0'] alias]]
+      [s4 [[data u64]] [select] [known alias name]]
+      [s5 [[kind u64]] [select] [known [u64 '6'] [u64 '5']]]
+      [s6 [[ok bool]] [call r2_push] [w pos kind data]]
+    ] [s7 ret [ok]]]
+  ]]
+  [fn r2_parameter [ptr ptr u64 u64] [bool] r2_parameter_contract [
+    [entry [[p ptr] [w ptr] [a u64] [b u64]] [
+      [s0 [[split u64]] [call r2_split] [p a b [u16 '58']]]
+      [s1 [[first bool]] [lt] [a split]]
+    ] [s2 if first [name [p w a b split]] [fail []]]]
+    [name [[p ptr] [w ptr] [a u64] [b u64] [split u64]] [
+      [s3 [[name u64]] [call span] [a split]]
+      [s4 [[ok bool]] [call r2_push] [w a [u64 '5'] name]]
+    ] [s5 if ok [type [p w a b split]] [fail []]]]
+    [type [[p ptr] [w ptr] [a u64] [b u64] [split u64]] [
+      [s6 [[provided bool]] [lt] [split b]]
+    ] [s7 if provided [custom [p w b split]] [default [w a]]]]
+    [default [[w ptr] [a u64]] [
+      [s8 [[ok bool]] [call r2_alias] [w a [u128 '3289961']]]
+    ] [s9 ret [ok]]]
+    [custom [[p ptr] [w ptr] [b u64] [split u64]] [
+      [s10 [[i u64]] [add] [split [u64 '1']]]
+      [s11 [[some bool]] [lt] [i b]]
+    ] [s12 if some [explicit [p w b i]] [fail []]]]
+    [explicit [[p ptr] [w ptr] [b u64] [i u64]] [
+      [s13 [[name u64]] [call span] [i b]]
+      [s14 [[ok bool]] [call r2_type_name] [p w i name]]
+    ] [s15 ret [ok]]]
+    [fail [] [
+    ] [s16 ret [[bool -]]]]
+  ]]
+  [fn r2_function [ptr ptr u64 u64] [bool] r2_function_contract [
+    [entry [[p ptr] [w ptr] [a u64] [line u64]] [
+      [s0 [[tag bool]] [call r2_alias] [w a [u128 '28262']]]
+      [s1 [[advance bool]] [call r2_step] [p w]]
+      [s2 [[ok bool]] [and] [tag advance]]
+    ] [s3 if ok [name [p w line]] [fail []]]]
+    [name [[p ptr] [w ptr] [line u64]] [
+      [s4 [[a u64]] [call get_word] [w [u64 '2']]]
+      [s5 [[b u64]] [call get_word] [w [u64 '3']]]
+      [s6 [[k u64] [value u64]] [call r2_atom] [p a b]]
+      [s7 [[text bool]] [eq] [k [u64 '5']]]
+    ] [s8 if text [save [p w line a value]] [fail []]]]
+    [save [[p ptr] [w ptr] [line u64] [a u64] [name u64]] [
+      [s9 [[added bool]] [call r2_push] [w a [u64 '5'] name]]
+      [s10 [[next bool]] [call r2_step] [p w]]
+      [s11 [[ok bool]] [and] [added next]]
+    ] [s12 if ok [result [p w line name]] [fail []]]]
+    [result [[p ptr] [w ptr] [line u64] [name u64]] [
+      [s13 [[a u64]] [call get_word] [w [u64 '2']]]
+      [s14 [[b u64]] [call get_word] [w [u64 '3']]]
+      [s15 [[k u64] [result u64]] [call r2_atom] [p a b]]
+      [s16 [[valid bool]] [eq] [k [u64 '5']]]
+    ] [s17 if valid [params [p w line name a result]] [fail []]]]
+    [params [[p ptr] [w ptr] [line u64] [name u64] [a u64] [result u64]] [
+      [s18 [[at u64]] [call get_word] [w [u64 '8']]]
+      [s19 [[header bool]] [call r2_push] [w a [u64 '1'] [u64 '0']]]
+    ] [s20 if header [next [p w line name a result at [u64 '0']]] [fail []]]]
+    [next [[p ptr] [w ptr] [line u64] [name u64] [a u64] [result u64] [at u64] [count u64]] [
+      [s21 [[ok bool]] [call r2_step] [p w]]
+    ] [s22 if ok [token [p w line name a result at count]] [fail []]]]
+    [token [[p ptr] [w ptr] [line u64] [name u64] [a u64] [result u64] [at u64] [count u64]] [
+      [s23 [[here u64]] [call get_word] [w [u64 '4']]]
+      [s24 [[same bool]] [eq] [here line]]
+    ] [s25 if same [kind [p w line name a result at count]] [fail []]]]
+    [kind [[p ptr] [w ptr] [line u64] [name u64] [a u64] [result u64] [at u64] [count u64]] [
+      [s26 [[c u64]] [call get_word] [w [u64 '14']]]
+      [s27 [[colon bool]] [eq] [c [u64 '58']]]
+    ] [s28 if colon [finish [p w name a result at count]] [parameter [p w line name a result at count]]]]
+    [parameter [[p ptr] [w ptr] [line u64] [name u64] [a u64] [result u64] [at u64] [count u64]] [
+      [s29 [[room bool]] [lt] [count [u64 '256']]]
+      [s30 [[start u64]] [call get_word] [w [u64 '2']]]
+      [s31 [[end u64]] [call get_word] [w [u64 '3']]]
+      [s32 [[valid bool]] [call r2_parameter] [p w start end]]
+      [s33 [[ok bool]] [and] [room valid]]
+      [s34 [[j u64]] [add] [count [u64 '1']]]
+    ] [s35 if ok [next [p w line name a result at j]] [fail []]]]
+    [finish [[p ptr] [w ptr] [name u64] [a u64] [result u64] [at u64] [count u64]] [
+      [s36 [[size u64]] [mul] [count [u64 '2']]]
+      [s37 [] [call r2_put] [w at a [u64 '1'] size]]
+      [s38 [[known bool]] [call r2_define] [p w name count [bool -]]]
+      [s39 [[res bool]] [call r2_type_name] [p w a result]]
+      [s40 [[ok bool]] [and] [known res]]
+    ] [s41 ret [ok]]]
+    [fail [] [
+    ] [s42 ret [[bool -]]]]
+  ]]
+  [fn r2_dotted [ptr ptr u64 u64] [u64] r2_dotted_contract [
+    [entry [[p ptr] [w ptr] [a u64] [b u64]] [
+      [s0 [[dot u64]] [call r2_split] [p a b [u16 '46']]]
+      [s1 [[some bool]] [lt] [dot b]]
+    ] [s2 if some [parts [p w a b dot]] [miss []]]]
+    [parts [[p ptr] [w ptr] [a u64] [b u64] [dot u64]] [
+      [s3 [[ok bool]] [call r2_identifier] [p a dot]]
+      [s4 [[j u64]] [add] [dot [u64 '1']]]
+    ] [s5 if ok [index [p w a dot j b]] [miss []]]]
+    [index [[p ptr] [w ptr] [a u64] [dot u64] [j u64] [b u64]] [
+      [s6 [[id bool]] [call r2_identifier] [p j b]]
+    ] [s7 if id [name [w a dot j b]] [nat [p w a dot j b]]]]
+    [name [[w ptr] [a u64] [dot u64] [j u64] [b u64]] [
+      [s8 [[value u64]] [call span] [j b]]
+    ] [s9 go [emit [w a dot j [u64 '5'] value]]]]
+    [nat [[p ptr] [w ptr] [a u64] [dot u64] [j u64] [b u64]] [
+      [s10 [[ok bool] [value u64]] [call r2_number] [p j b]]
+    ] [s11 if ok [emit [w a dot j [u64 '7'] value]] [miss []]]]
+    [emit [[w ptr] [a u64] [dot u64] [j u64] [kind u64] [value u64]] [
+      [s12 [[name u64]] [call span] [a dot]]
+      [s13 [[node u64]] [call get_word] [w [u64 '8']]]
+      [s14 [[head bool]] [call r2_push] [w a [u64 '1'] [u64 '3']]]
+      [s15 [[op bool]] [call r2_alias] [w a [u128 '7628135']]]
+      [s16 [[base bool]] [call r2_push] [w a [u64 '5'] name]]
+      [s17 [[index bool]] [call r2_push] [w j kind value]]
+      [s18 [[x bool]] [and] [head op]]
+      [s19 [[y bool]] [and] [base index]]
+      [s20 [[ok bool]] [and] [x y]]
+    ] [s21 if ok [done [w node a]] [fail []]]]
+    [done [[w ptr] [node u64] [a u64]] [
+      [s22 [] [call r2_put] [w node a [u64 '1'] [u64 '3']]]
+    ] [s23 ret [[u64 '1']]]]
+    [miss [] [
+    ] [s24 ret [[u64 '0']]]]
+    [fail [] [
+    ] [s25 ret [[u64 '2']]]]
+  ]]
+  [fn r2_special [ptr ptr u64 u64 u64 u128] [u64] r2_special_contract [
+    [entry [[p ptr] [w ptr] [profile u64] [a u64] [b u64] [t u128]] [
+      [s0 [[shader bool]] [eq] [profile [u64 '103']]]
+    ] [s1 if shader [literal [p w a b t]] [cpu [p w profile a b]]]]
+    [cpu [[p ptr] [w ptr] [profile u64] [a u64] [b u64]] [
+      [s2 [[k bool]] [eq] [profile [u64 '107']]]
+      [s3 [[c bool]] [eq] [profile [u64 '99']]]
+      [s4 [[cpu bool]] [or] [k c]]
+    ] [s5 if cpu [dotted [p w a b]] [miss []]]]
+    [dotted [[p ptr] [w ptr] [a u64] [b u64]] [
+      [s6 [[status u64]] [call r2_dotted] [p w a b]]
+    ] [s7 ret [status]]]
+    [literal [[p ptr] [w ptr] [a u64] [b u64] [t u128]] [
+      [s8 [[zero bool]] [eq] [t [u128 '1869768058']]]
+      [s9 [[one bool]] [eq] [t [u128 '6647407']]]
+      [s10 [[known bool]] [or] [zero one]]
+    ] [s11 if known [const [w a one]] [float [p w a b]]]]
+    [const [[w ptr] [a u64] [one bool]] [
+      [s12 [[value u128]] [select] [one [u128 '12646'] [u128 '12390']]]
+      [s13 [[ok bool]] [call r2_alias] [w a value]]
+    ] [s14 go [status [ok]]]]
+    [float [[p ptr] [w ptr] [a u64] [b u64]] [
+      [s15 [[v u16]] [call byte_at] [p b a]]
+      [s16 [[d u16]] [subw] [v [u16 '48']]]
+      [s17 [[digit bool]] [lt] [d [u16 '10']]]
+      [s18 [[point bool]] [eq] [v [u16 '46']]]
+      [s19 [[minus bool]] [eq] [v [u16 '45']]]
+      [s20 [[other bool]] [or] [point minus]]
+      [s21 [[start bool]] [or] [digit other]]
+    ] [s22 if start [decimal [p w a b]] [miss []]]]
+    [decimal [[p ptr] [w ptr] [a u64] [b u64]] [
+      [s23 [[dot u64]] [call r2_split] [p a b [u16 '46']]]
+      [s24 [[fraction bool]] [lt] [dot b]]
+    ] [s25 if fraction [emit [w a b]] [miss []]]]
+    [emit [[w ptr] [a u64] [b u64]] [
+      [s26 [[name u64]] [call span] [a b]]
+      [s27 [[ok bool]] [call r2_push] [w a [u64 '11'] name]]
+    ] [s28 go [status [ok]]]]
+    [status [[ok bool]] [
+      [s29 [[value u64]] [select] [ok [u64 '1'] [u64 '2']]]
+    ] [s30 ret [value]]]
+    [miss [] [
+    ] [s31 ret [[u64 '0']]]]
+  ]]
+  [fn r2_operator [ptr ptr u64 u64 u64] [bool] r2_operator_contract [
+    [entry [[p ptr] [w ptr] [a u64] [b u64] [alias u64]] [
+      [s0 [[rewrite bool]] [lt] [[u64 '0'] alias]]
+    ] [s1 if rewrite [alias [w a alias]] [atom [p w a b]]]]
+    [alias [[w ptr] [a u64] [alias u64]] [
+      [s2 [[ok bool]] [call r2_push] [w a [u64 '6'] alias]]
+    ] [s3 ret [ok]]]
+    [atom [[p ptr] [w ptr] [a u64] [b u64]] [
+      [s4 [[kind u64] [value u64]] [call r2_atom] [p a b]]
+      [s5 [[valid bool]] [lt] [[u64 '0'] kind]]
+    ] [s6 if valid [save [w a kind value]] [fail []]]]
+    [save [[w ptr] [a u64] [kind u64] [value u64]] [
+      [s7 [[ok bool]] [call r2_push] [w a kind value]]
+    ] [s8 ret [ok]]]
+    [fail [] [
+    ] [s9 ret [[bool -]]]]
+  ]]
+  [fn r2_tail [u64 u128] [u128] r2_tail_contract [
+    [entry [[profile u64] [t u128]] [
+      [s0 [[c bool]] [eq] [profile [u64 '99']]]
+      [s1 [[k bool]] [eq] [profile [u64 '107']]]
+      [s2 [[cpu bool]] [or] [c k]]
+      [s3 [[bits bool]] [eq] [t [u128 '1937008994']]]
+      [s4 [[special bool]] [and] [cpu bits]]
+      [s5 [[gpu bool]] [eq] [profile [u64 '103']]]
+      [s6 [[v2 bool]] [eq] [t [u128 '845374838']]]
+      [s7 [[v3 bool]] [eq] [t [u128 '862152054']]]
+      [s8 [[v4 bool]] [eq] [t [u128 '878929270']]]
+      [s9 [[x u128]] [select] [v2 [u128 '12902'] [u128 '0']]]
+      [s10 [[y u128]] [select] [v3 [u128 '13158'] x]]
+      [s11 [[z u128]] [select] [v4 [u128 '13414'] y]]
+      [s12 [[v u128]] [select] [gpu z [u128 '0']]]
+      [s13 [[value u128]] [select] [special [u128 '1937008994'] v]]
+    ] [s14 ret [value]]]
+  ]]
+])

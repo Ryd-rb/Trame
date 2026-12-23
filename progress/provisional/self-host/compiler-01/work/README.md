@@ -1,0 +1,34 @@
+# tramec development draft
+
+This branch holds provisional work for [Decision 0009](../../../../0009-self-hosting.md).
+The sources are under active development. They have not yet been built or
+tested. No compiler generation, dependency retirement, release or review
+verdict is claimed. The owner requires one implementation batch before the
+first verification run.
+
+## Source guide
+
+* [driver.trame](driver.trame) is the pure compiler entry. It links original
+  modules and lowers the portable words. [shell.trame](shell.trame) handles
+  file operations, dispatch and replay. [TARGET.md](TARGET.md) specifies
+  the development interfaces, byte layouts and evidence.
+* [The portable encoder](../../encoder-01/work/INTERFACE.md) supplies the
+  existing reader, linker, emitter and source locations. [origins.trame](origins.trame)
+  records the corresponding original spans.
+* [native.trame](native.trame), [lower.trame](lower.trame) and
+  [pe.trame](pe.trame) implement the Windows x64 path.
+  [finite.trame](finite.trame) drives UM16 and its target selection.
+* [graph.trame](graph.trame) binds systems source. [systems.trame](systems.trame)
+  builds the monitored target. [scheduled.trame](scheduled.trame) contains
+  the primitives for scheduled execution.
+* [source.trame](source.trame), [kernel.trame](kernel.trame),
+  [graphics.trame](graphics.trame) and [application.trame](application.trame)
+  cover revision 2, CPU kernels, shaders and applications.
+  [player.trame](player.trame) supplies the application runtime.
+* [Stage zero](../../../../../bootstrap/portable/examples/stage0.rs)
+  is the temporary Rust bridge. [Recovery](../../../../../bootstrap/recovery/)
+  is a separately authored development interpreter and verifier.
+
+[Checkpoints](../) record implementation boundaries and outstanding work.
+The independent checks, pinned inputs, generation comparison and clean
+environment reconstruction must all be completed before acceptance.

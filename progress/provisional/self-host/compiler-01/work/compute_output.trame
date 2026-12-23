@@ -1,0 +1,110 @@
+!s1 (name ComputeOutput entry c_compile decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import slot procedure slot_contract]
+  [import byte_at procedure byte_at_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import xnum procedure xnum_contract]
+  [import span procedure span_contract]
+  [import sp_entry procedure sp_entry_contract]
+  [import sp_e procedure sp_e_contract]
+  [import sp_finish procedure sp_finish_contract]
+  [import ap_entry procedure ap_entry_contract]
+  [import ap_row procedure ap_row_contract]
+  [import c_init procedure c_init_contract]
+  [import c_grants procedure c_grants_contract]
+  [import c_private procedure c_private_contract]
+  [import c_request procedure c_request_contract]
+  [import c_functions procedure c_functions_contract]
+  [fn c_module [ptr ptr u64 u64] [] c_module_contract [
+    [entry [[e ptr] [row ptr] [main u64] [name u64]] [
+      [s0 [[ports ptr]] [call slot] [e [u64 '176']]]
+    ] [s1 go [next [e row main name ports [u64 '24'] [u64 '0']]]]]
+    [next [[e ptr] [row ptr] [main u64] [name u64] [ports ptr] [i u64] [n u64]] [
+      [s2 [[more bool]] [le] [i [u64 '28']]]
+    ] [s3 if more [input [e row main name ports i n]] [finish [e row main name ports n]]]]
+    [input [[e ptr] [row ptr] [main u64] [name u64] [ports ptr] [i u64] [n u64]] [
+      [s4 [[id u64]] [call field] [e [u64 '32'] i]]
+      [s5 [[used bool]] [lt] [[u64 '0'] id]]
+      [s6 [[j u64]] [add] [i [u64 '1']]]
+    ] [s7 if used [add [e row main name ports j n id]] [next [e row main name ports j n]]]]
+    [add [[e ptr] [row ptr] [main u64] [name u64] [ports ptr] [j u64] [n u64] [id u64]] [
+      [s8 [] [call set_word] [ports n id]]
+      [s9 [[k u64]] [add] [n [u64 '1']]]
+    ] [s10 go [next [e row main name ports j k]]]]
+    [finish [[e ptr] [row ptr] [main u64] [name u64] [ports ptr] [n u64]] [
+      [s11 [] [call sp_entry] [e row name [u64 '5'] main ports n]]
+      [s12 [[x u64]] [call get_word] [row [u64 '9']]]
+      [s13 [[y u64]] [call get_word] [row [u64 '10']]]
+      [s14 [[z u64]] [call get_word] [row [u64 '11']]]
+      [s15 [] [call sp_e] [e [u64 '3'] [u64 '16'] main [u64 '17'] x y z]]
+      [s16 [[wide u64]] [call get_word] [e [u64 '14']]]
+      [s17 [] [call set_word] [row [u64 '13'] wide]]
+    ] [s18 ret []]]
+  ]]
+  [fn c_write [ptr ptr ptr u64 u64] [bool] c_write_contract [
+    [entry [[a ptr] [e ptr] [exe ptr] [main u64] [len u64]] [
+      [s0 [[i u64]] [call get_word] [e [u64 '33']]]
+      [s1 [[row ptr]] [call ap_row] [a [u64 '23'] i [u64 '14']]]
+      [s2 [[name u64]] [call span] [[u64 '0'] len]]
+      [s3 [] [call c_module] [e row main name]]
+      [s4 [[pos u64]] [call get_word] [a [u64 '14']]]
+      [s5 [[start u64]] [add] [pos [u64 '8']]]
+      [s6 [[room bool]] [lt] [start [u64 '67108864']]]
+    ] [s7 if room [output [a e exe pos start]] [fail [e]]]]
+    [output [[a ptr] [e ptr] [exe ptr] [pos u64] [start u64]] [
+      [s8 [[out ptr]] [call byte_ptr] [exe start]]
+      [s9 [[cap u64]] [sub] [[u64 '67108864'] start]]
+      [s10 [[size u64] [base u64]] [call sp_finish] [e out cap]]
+      [s11 [[some bool]] [lt] [[u64 '0'] size]]
+    ] [s12 if some [save [a exe pos start size]] [fail [e]]]]
+    [save [[a ptr] [exe ptr] [pos u64] [start u64] [size u64]] [
+      [s13 [[at u64]] [call xnum] [exe [u64 '67108864'] pos size [u64 '8']]]
+      [s14 [[end u64]] [add] [start size]]
+      [s15 [] [call set_word] [a [u64 '14'] end]]
+    ] [s16 ret [[bool +]]]]
+    [fail [[e ptr]] [
+      [s17 [] [call set_word] [e [u64 '9'] [u64 '1']]]
+    ] [s18 ret [[bool -]]]]
+  ]]
+  [fn c_compile [ptr ptr ptr ptr ptr u64] [bool] c_compile_contract [
+    [entry [[p ptr] [w ptr] [a ptr] [e ptr] [exe ptr] [i u64]] [
+      [s0 [] [call c_init] [e i]]
+      [s1 [[entry ptr]] [call ap_entry] [a i]]
+      [s2 [[node u64]] [call get_word] [entry [u64 '11']]]
+      [s3 [] [call set_word] [e [u64 '37'] node]]
+      [s4 [[reads u64]] [call get_word] [entry [u64 '6']]]
+      [s5 [[writes u64]] [call get_word] [entry [u64 '7']]]
+      [s6 [[x bool]] [call c_grants] [p w a e reads [u64 '13']]]
+    ] [s7 if x [write [p w a e exe entry writes]] [fail []]]]
+    [write [[p ptr] [w ptr] [a ptr] [e ptr] [exe ptr] [entry ptr] [writes u64]] [
+      [s8 [[ok bool]] [call c_grants] [p w a e writes [u64 '2']]]
+    ] [s9 if ok [start [p w a e exe entry]] [fail []]]]
+    [start [[p ptr] [w ptr] [a ptr] [e ptr] [exe ptr] [entry ptr]] [
+      [s10 [[size u64]] [call get_word] [entry [u64 '4']]]
+      [s11 [[single u64]] [call get_word] [entry [u64 '8']]]
+      [s12 [[index u64]] [call get_word] [entry [u64 '10']]]
+      [s13 [] [call set_word] [e [u64 '44'] single]]
+      [s14 [] [call c_private] [a e size]]
+      [s15 [[main u64]] [call c_request] [e index e [u64 '0']]]
+      [s16 [] [call set_word] [e [u64 '43'] main]]
+      [s17 [[ok bool]] [call c_functions] [p w a e]]
+    ] [s18 if ok [finish [a e exe main]] [fail []]]]
+    [finish [[a ptr] [e ptr] [exe ptr] [main u64]] [
+      [s19 [[i u64]] [call get_word] [e [u64 '33']]]
+      [s20 [[row ptr]] [call ap_row] [a [u64 '23'] i [u64 '14']]]
+    ] [s21 go [length [a e exe main row [u64 '0']]]]]
+    [length [[a ptr] [e ptr] [exe ptr] [main u64] [row ptr] [at u64]] [
+      [s22 [[b u16]] [call byte_at] [row [u64 '65'] at]]
+      [s23 [[end bool]] [eq] [b [u16 '0']]]
+      [s24 [[j u64]] [add] [at [u64 '1']]]
+    ] [s25 if end [done [a e exe main at]] [length [a e exe main row j]]]]
+    [done [[a ptr] [e ptr] [exe ptr] [main u64] [len u64]] [
+      [s26 [[ok bool]] [call c_write] [a e exe main len]]
+    ] [s27 ret [ok]]]
+    [fail [] [
+    ] [s28 ret [[bool -]]]]
+  ]]
+])

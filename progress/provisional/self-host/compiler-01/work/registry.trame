@@ -1,0 +1,170 @@
+!s1 (name SystemRegistry entry bundle_header decls [
+  [import front_unit procedure front_unit_contract]
+  [import front_contract procedure front_contract_contract]
+  [import front_tuple procedure front_tuple_contract]
+  [import front_start procedure front_start_contract]
+  [import bundle_modules procedure bundle_modules_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import store_entry procedure store_entry_contract]
+  [import span procedure span_contract]
+  [import span_order procedure span_order_contract]
+  [import span_equal procedure span_equal_contract]
+  [import identifier procedure identifier_contract]
+  [import wire_header procedure wire_header_contract]
+  [import wire_word procedure wire_word_contract]
+  [import wire_take procedure wire_take_contract]
+  [import wire_expect procedure wire_expect_contract]
+  [import wire_end procedure wire_end_contract]
+  [fn bundle_signatures [ptr u64 u64 ptr] [bool u64] bundle_signatures_contract [
+    [entry [[p ptr] [n u64] [i u64] [h ptr]] [
+      [s0 [[ok bool] [start u64]] [call wire_expect] [p n i [u64 '1']]]
+    ] [s1 if ok [next [p n start h [u64 '0'] [u64 '0']]] [fail [i]]]]
+    [next [[p ptr] [n u64] [i u64] [h ptr] [count u64] [prev u64]] [
+      [s2 [[kind u64] [a u64] [b u64] [v u128] [j u64]] [call wire_take] [p n i]]
+      [s3 [[close bool]] [eq] [kind [u64 '2']]]
+    ] [s4 if close [done [h j count]] [row [p n h count prev kind j]]]]
+    [row [[p ptr] [n u64] [h ptr] [count u64] [prev u64] [kind u64] [j u64]] [
+      [s5 [[open bool]] [eq] [kind [u64 '1']]]
+      [s6 [[room bool]] [lt] [count [u64 '65536']]]
+      [s7 [[ok bool]] [and] [open room]]
+    ] [s8 if ok [name [p n h count prev j]] [fail [j]]]]
+    [name [[p ptr] [n u64] [h ptr] [count u64] [prev u64] [j u64]] [
+      [s9 [[valid bool] [v u128] [a u64] [b u64] [k u64]] [call identifier] [p n j]]
+      [s10 [[name u64]] [call span] [a b]]
+    ] [s11 if valid [order [p n h count prev k name]] [fail [j]]]]
+    [order [[p ptr] [n u64] [h ptr] [count u64] [prev u64] [k u64] [name u64]] [
+      [s12 [[order u64]] [call span_order] [p prev p name]]
+      [s13 [[legal bool]] [eq] [order [u64 '1']]]
+    ] [s14 if legal [sig [p n h count k name]] [fail [k]]]]
+    [sig [[p ptr] [n u64] [h ptr] [count u64] [k u64] [name u64]] [
+      [s15 [[ok bool] [ins u64] [j u64]] [call front_tuple] [p n k h [u64 '0'] [u64 '0'] [bool +]]]
+    ] [s16 if ok [results [p n h count name ins j]] [fail [k]]]]
+    [results [[p ptr] [n u64] [h ptr] [count u64] [name u64] [ins u64] [j u64]] [
+      [s17 [[valid bool] [outs u64] [k u64]] [call front_tuple] [p n j h [u64 '0'] [u64 '0'] [bool +]]]
+      [s18 [[close bool] [end u64]] [call wire_expect] [p n k [u64 '2']]]
+      [s19 [[ok bool]] [and] [valid close]]
+    ] [s20 if ok [save [p n h count name ins outs end]] [fail [j]]]]
+    [save [[p ptr] [n u64] [h ptr] [count u64] [name u64] [ins u64] [outs u64] [end u64]] [
+      [s21 [[reg ptr]] [call front_contract] [h count]]
+      [s22 [] [call store_entry] [reg [u64 '0'] name ins outs [u64 '0']]]
+      [s23 [[j u64]] [add] [count [u64 '1']]]
+    ] [s24 go [next [p n end h j name]]]]
+    [done [[h ptr] [end u64] [count u64]] [
+      [s25 [] [call set_word] [h [u64 '4'] count]]
+    ] [s26 ret [[bool +] end]]]
+    [fail [[i u64]] [
+    ] [s27 ret [[bool -] i]]]
+  ]]
+  [fn bundle_header [ptr u64 ptr] [bool u64] bundle_header_contract [
+    [entry [[p ptr] [n u64] [h ptr]] [
+      [s0 [] [call front_start] [h]]
+      [s1 [[valid bool] [i u64]] [call wire_header] [p n]]
+    ] [s2 if valid [next [p n h i [u64 '0']]] [fail [i]]]]
+    [next [[p ptr] [n u64] [h ptr] [i u64] [seen u64]] [
+      [s3 [[kind u64] [a u64] [b u64] [word u128] [j u64]] [call wire_take] [p n i]]
+      [s4 [[close bool]] [eq] [kind [u64 '4']]]
+    ] [s5 if close [finish [p n h seen j]] [field [p n h seen kind word j]]]]
+    [field [[p ptr] [n u64] [h ptr] [seen u64] [kind u64] [word u128] [j u64]] [
+      [s6 [[a bool]] [eq] [word [u128 '127961796865894']]]
+      [s7 [[b bool]] [eq] [word [u128 '1852399981']]]
+      [s8 [[c bool]] [eq] [word [u128 '32481138822115181']]]
+      [s9 [[d bool]] [eq] [word [u128 '544943514307708276140403']]]
+      [s10 [[x u64]] [select] [a [u64 '1'] [u64 '0']]]
+      [s11 [[y u64]] [select] [b [u64 '2'] x]]
+      [s12 [[z u64]] [select] [c [u64 '4'] y]]
+      [s13 [[bit u64]] [select] [d [u64 '8'] z]]
+      [s14 [[key bool]] [eq] [kind [u64 '5']]]
+      [s15 [[some bool]] [lt] [[u64 '0'] bit]]
+      [s16 [[duplicate u64]] [and] [bit seen]]
+      [s17 [[new bool]] [eq] [duplicate [u64 '0']]]
+      [s18 [[valid bool]] [and] [some key]]
+      [s19 [[ok bool]] [and] [valid new]]
+      [s20 [[all u64]] [or] [seen bit]]
+    ] [s21 if ok [parse [p n h all bit j]] [fail [j]]]]
+    [parse [[p ptr] [n u64] [h ptr] [seen u64] [bit u64] [j u64]] [
+      [s22 [[header bool]] [eq] [bit [u64 '1']]]
+    ] [s23 if header [format [p n h seen j]] [other [p n h seen bit j]]]]
+    [format [[p ptr] [n u64] [h ptr] [seen u64] [j u64]] [
+      [s24 [[ok bool] [k u64]] [call wire_word] [p n j [u128 '997597517245253225208609565469042']]]
+    ] [s25 if ok [next [p n h k seen]] [fail [j]]]]
+    [other [[p ptr] [n u64] [h ptr] [seen u64] [bit u64] [j u64]] [
+      [s26 [[main bool]] [eq] [bit [u64 '2']]]
+    ] [s27 if main [main [p n h seen j]] [lists [p n h seen bit j]]]]
+    [main [[p ptr] [n u64] [h ptr] [seen u64] [j u64]] [
+      [s28 [[ok bool] [t u128] [a u64] [b u64] [k u64]] [call identifier] [p n j]]
+      [s29 [[name u64]] [call span] [a b]]
+      [s30 [] [call set_word] [h [u64 '8'] name]]
+    ] [s31 if ok [next [p n h k seen]] [fail [j]]]]
+    [lists [[p ptr] [n u64] [h ptr] [seen u64] [bit u64] [j u64]] [
+      [s32 [[modules bool]] [eq] [bit [u64 '4']]]
+    ] [s33 if modules [modules [p n h seen j]] [signatures [p n h seen j]]]]
+    [modules [[p ptr] [n u64] [h ptr] [seen u64] [j u64]] [
+      [s34 [[ok bool] [k u64]] [call bundle_modules] [p n j h]]
+    ] [s35 if ok [next [p n h k seen]] [fail [k]]]]
+    [signatures [[p ptr] [n u64] [h ptr] [seen u64] [j u64]] [
+      [s36 [[ok bool] [k u64]] [call bundle_signatures] [p n j h]]
+    ] [s37 if ok [next [p n h k seen]] [fail [k]]]]
+    [finish [[p ptr] [n u64] [h ptr] [seen u64] [i u64]] [
+      [s38 [[all bool]] [eq] [seen [u64 '15']]]
+      [s39 [[end bool]] [call wire_end] [p n i]]
+      [s40 [[ok bool]] [and] [all end]]
+    ] [s41 if ok [root [p h i]] [fail [i]]]]
+    [root [[p ptr] [h ptr] [i u64]] [
+      [s42 [[count u64]] [call get_word] [h [u64 '6']]]
+      [s43 [[last u64]] [sub] [count [u64 '1']]]
+      [s44 [[u ptr]] [call front_unit] [h last]]
+      [s45 [[name u64]] [call get_word] [u [u64 '0']]]
+      [s46 [[main u64]] [call get_word] [h [u64 '8']]]
+      [s47 [[ok bool]] [call span_equal] [p name p main]]
+      [s48 [] [call set_word] [h [u64 '7'] [u64 '1']]]
+    ] [s49 ret [ok count]]]
+    [fail [[i u64]] [
+    ] [s50 ret [[bool -] i]]]
+  ]]
+  [fn signature_find [ptr ptr ptr u64 u64 u64] [u64] signature_find_contract [
+    [entry [[h ptr] [manifest ptr] [src ptr] [key u64] [inputs u64] [outputs u64]] [
+      [s0 [[bundle u64]] [call get_word] [h [u64 '7']]]
+      [s1 [[count u64]] [call get_word] [h [u64 '4']]]
+      [s2 [[closed bool]] [eq] [bundle [u64 '1']]]
+    ] [s3 if closed [binary [h manifest src key [u64 '0'] count]] [infer [h src key inputs outputs [u64 '0'] count]]]]
+    [binary [[h ptr] [manifest ptr] [src ptr] [key u64] [lo u64] [hi u64]] [
+      [s4 [[more bool]] [lt] [lo hi]]
+    ] [s5 if more [bisect [h manifest src key lo hi]] [fail []]]]
+    [bisect [[h ptr] [manifest ptr] [src ptr] [key u64] [lo u64] [hi u64]] [
+      [s6 [[sum u64]] [add] [lo hi]]
+      [s7 [[mid u64]] [lsr] [sum [u8 '1']]]
+      [s8 [[row ptr]] [call front_contract] [h mid]]
+      [s9 [[name u64]] [call get_word] [row [u64 '0']]]
+      [s10 [[order u64]] [call span_order] [manifest name src key]]
+      [s11 [[same bool]] [eq] [order [u64 '0']]]
+      [s12 [[less bool]] [eq] [order [u64 '1']]]
+      [s13 [[j u64]] [add] [mid [u64 '1']]]
+      [s14 [[a u64]] [select] [less j lo]]
+      [s15 [[b u64]] [select] [less hi mid]]
+    ] [s16 if same [use [row j]] [binary [h manifest src key a b]]]]
+    [infer [[h ptr] [src ptr] [key u64] [inputs u64] [outputs u64] [i u64] [count u64]] [
+      [s17 [[more bool]] [lt] [i count]]
+    ] [s18 if more [compare [h src key inputs outputs i count]] [add [h key inputs outputs count]]]]
+    [compare [[h ptr] [src ptr] [key u64] [inputs u64] [outputs u64] [i u64] [count u64]] [
+      [s19 [[row ptr]] [call front_contract] [h i]]
+      [s20 [[name u64]] [call get_word] [row [u64 '0']]]
+      [s21 [[same bool]] [call span_equal] [src name src key]]
+      [s22 [[j u64]] [add] [i [u64 '1']]]
+    ] [s23 if same [use [row j]] [infer [h src key inputs outputs j count]]]]
+    [add [[h ptr] [key u64] [inputs u64] [outputs u64] [count u64]] [
+      [s24 [[room bool]] [lt] [count [u64 '65536']]]
+    ] [s25 if room [append [h key inputs outputs count]] [fail []]]]
+    [append [[h ptr] [key u64] [inputs u64] [outputs u64] [count u64]] [
+      [s26 [[row ptr]] [call front_contract] [h count]]
+      [s27 [] [call store_entry] [row [u64 '0'] key inputs outputs [u64 '1']]]
+      [s28 [[j u64]] [add] [count [u64 '1']]]
+      [s29 [] [call set_word] [h [u64 '4'] j]]
+    ] [s30 ret [j]]]
+    [use [[row ptr] [j u64]] [
+      [s31 [] [call set_word] [row [u64 '3'] [u64 '1']]]
+    ] [s32 ret [j]]]
+    [fail [] [
+    ] [s33 ret [[u64 '0']]]]
+  ]]
+])

@@ -1,0 +1,138 @@
+!s1 (name NativeAbi entry native_abi decls [
+  [import get_word procedure get_word_contract]
+  [import nget procedure nget_contract]
+  [import identifier procedure identifier_contract]
+  [import code_name procedure code_name_contract]
+  [import next_token procedure next_token_contract]
+  [import types procedure types_contract]
+  [fn role_tag [ptr u64 ptr u64] [u128] role_tag_contract [
+    [entry [[p ptr] [n u64] [w ptr] [i u64]] [
+      [s0 [[base u64]] [call get_word] [w [u64 '3']]]
+      [s1 [[k u64]] [mul] [i [u64 '4']]]
+      [s2 [[j u64]] [add] [k base]]
+      [s3 [[a u64]] [add] [j [u64 '2']]]
+      [s4 [[open u64]] [call get_word] [w a]]
+      [s5 [[name u64]] [call code_name] [p n open]]
+      [s6 [[s u8] [t u8] [at u64] [inputs u64]] [call next_token] [p n name]]
+      [s7 [[v bool] [outputs u64]] [call types] [p n inputs]]
+      [s8 [[x bool] [contract u64]] [call types] [p n outputs]]
+      [s9 [[ok bool] [tag u128] [lo u64] [hi u64] [end u64]] [call identifier] [p n contract]]
+    ] [s10 ret [tag]]]
+  ]]
+  [fn native_roles [ptr u64 ptr] [u64 u64] native_roles_contract [
+    [entry [[p ptr] [n u64] [w ptr]] [
+      [s0 [[count u64]] [call get_word] [w [u64 '4']]]
+    ] [s1 go [next [p n w count [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [n u64] [w ptr] [count u64] [i u64] [builder u64] [service u64]] [
+      [s2 [[more bool]] [lt] [i count]]
+    ] [s3 if more [check [p n w count i builder service]] [done [builder service]]]]
+    [check [[p ptr] [n u64] [w ptr] [count u64] [i u64] [builder u64] [service u64]] [
+      [s4 [[tag u128]] [call role_tag] [p n w i]]
+      [s5 [[build bool]] [eq] [tag [u128 '232989613925605261076823']]]
+      [s6 [[files bool]] [eq] [tag [u128 '232990692822438055405911']]]
+      [s7 [[prior bool]] [lt] [[u64 '0'] builder]]
+      [s8 [[seen bool]] [lt] [[u64 '0'] service]]
+      [s9 [[dup1 bool]] [and] [build prior]]
+      [s10 [[dup2 bool]] [and] [files seen]]
+      [s11 [[invalid bool]] [or] [dup1 dup2]]
+      [s12 [[j u64]] [add] [i [u64 '1']]]
+      [s13 [[a u64]] [select] [build j builder]]
+      [s14 [[b u64]] [select] [files j service]]
+    ] [s15 if invalid [bad []] [next [p n w count j a b]]]]
+    [done [[builder u64] [service u64]] [
+    ] [s16 ret [builder service]]]
+    [bad [] [
+    ] [s17 ret [[u64 '18446744073709551615'] [u64 '0']]]]
+  ]]
+  [fn win_input [ptr u64 bool] [bool] win_input_contract [
+    [entry [[c ptr] [start u64] [service bool]] [
+      [s0 [[end u64]] [select] [service [u64 '12'] [u64 '20']]]
+    ] [s1 go [next [c start service end [u64 '0']]]]]
+    [next [[c ptr] [start u64] [service bool] [end u64] [i u64]] [
+      [s2 [[more bool]] [lt] [i end]]
+    ] [s3 if more [item [c start service end i]] [result [c start service end]]]]
+    [item [[c ptr] [start u64] [service bool] [end u64] [i u64]] [
+      [s4 [[low u64]] [and] [i [u64 '1']]]
+      [s5 [[even bool]] [eq] [low [u64 '0']]]
+      [s6 [[ptr bool]] [or] [service even]]
+      [s7 [[expected u64]] [select] [ptr [u64 '2'] [u64 '6']]]
+      [s8 [[k u64]] [add] [start i]]
+      [s9 [[actual u64]] [call get_word] [c k]]
+      [s10 [[ok bool]] [eq] [expected actual]]
+      [s11 [[j u64]] [add] [i [u64 '1']]]
+    ] [s12 if ok [next [c start service end j]] [fail []]]]
+    [result [[c ptr] [start u64] [service bool] [end u64]] [
+      [s13 [[k u64]] [add] [start end]]
+      [s14 [[v u64]] [call get_word] [c k]]
+      [s15 [[ok bool]] [eq] [v [u64 '0']]]
+      [s16 [[first u64]] [add] [k [u64 '1']]]
+      [s17 [[expected u64]] [select] [service [u64 '6'] [u64 '3']]]
+      [s18 [[count u64]] [select] [service [u64 '4'] [u64 '3']]]
+    ] [s19 if ok [output [c first expected count]] [fail []]]]
+    [output [[c ptr] [i u64] [expected u64] [count u64]] [
+      [s20 [[v u64]] [call get_word] [c i]]
+      [s21 [[ok bool]] [eq] [v expected]]
+    ] [s22 if ok [advance [c i count]] [fail []]]]
+    [advance [[c ptr] [i u64] [count u64]] [
+      [s23 [[j u64]] [add] [i [u64 '1']]]
+      [s24 [[rest u64]] [sub] [count [u64 '1']]]
+      [s25 [[done bool]] [eq] [rest [u64 '0']]]
+    ] [s26 if done [last [c j]] [output [c j [u64 '6'] rest]]]]
+    [last [[c ptr] [j u64]] [
+      [s27 [[v u64]] [call get_word] [c j]]
+      [s28 [[ok bool]] [eq] [v [u64 '0']]]
+    ] [s29 ret [ok]]]
+    [fail [] [
+    ] [s30 ret [[bool -]]]]
+  ]]
+  [fn native_abi [ptr ptr u64 u64] [u8 u64] native_abi_contract [
+    [entry [[c ptr] [w ptr] [builder u64] [service u64]] [
+      [s0 [[entry u64]] [call get_word] [w [u64 '4']]]
+      [s1 [[start u64]] [call nget] [w [u64 '0'] entry]]
+      [s2 [[bare bool]] [eq] [builder [u64 '0']]]
+      [s3 [[none bool]] [eq] [service [u64 '0']]]
+      [s4 [[plain bool]] [and] [bare none]]
+    ] [s5 if plain [console [c start]] [service [c w start entry builder service]]]]
+    [console [[c ptr] [start u64]] [
+      [s6 [[input u64]] [call get_word] [c start]]
+      [s7 [[empty bool]] [eq] [input [u64 '0']]]
+      [s8 [[j u64]] [add] [start [u64 '1']]]
+    ] [s9 if empty [result [c j]] [fail [start]]]]
+    [result [[c ptr] [j u64]] [
+      [s10 [[t u64]] [call get_word] [c j]]
+      [s11 [[none bool]] [eq] [t [u64 '0']]]
+    ] [s12 if none [done [[u64 '0']]] [scalar [c j t]]]]
+    [scalar [[c ptr] [j u64] [t u64]] [
+      [s13 [[k u64]] [add] [j [u64 '1']]]
+      [s14 [[end u64]] [call get_word] [c k]]
+      [s15 [[single bool]] [eq] [end [u64 '0']]]
+      [s16 [[flag bool]] [eq] [t [u64 '1']]]
+      [s17 [[a bool]] [le] [[u64 '3'] t]]
+      [s18 [[b bool]] [le] [t [u64 '5']]]
+      [s19 [[u bool]] [and] [a b]]
+      [s20 [[d bool]] [le] [[u64 '8'] t]]
+      [s21 [[e bool]] [le] [t [u64 '10']]]
+      [s22 [[s bool]] [and] [d e]]
+      [s23 [[ints bool]] [or] [u s]]
+      [s24 [[valid bool]] [or] [flag ints]]
+      [s25 [[ok bool]] [and] [single valid]]
+    ] [s26 if ok [done [[u64 '0']]] [fail [j]]]]
+    [service [[c ptr] [w ptr] [start u64] [entry u64] [builder u64] [service u64]] [
+      [s27 [[ordinal u64]] [add] [entry [u64 '1']]]
+      [s28 [[match bool]] [eq] [ordinal builder]]
+      [s29 [[some bool]] [lt] [[u64 '0'] service]]
+      [s30 [[ok bool]] [and] [match some]]
+    ] [s31 if ok [pair [c w start service]] [fail [start]]]]
+    [pair [[c ptr] [w ptr] [start u64] [service u64]] [
+      [s32 [[f u64]] [sub] [service [u64 '1']]]
+      [s33 [[i u64]] [call nget] [w [u64 '0'] f]]
+      [s34 [[a bool]] [call win_input] [c start [bool -]]]
+      [s35 [[b bool]] [call win_input] [c i [bool +]]]
+      [s36 [[ok bool]] [and] [a b]]
+    ] [s37 if ok [done [service]] [fail [start]]]]
+    [done [[service u64]] [
+    ] [s38 ret [[u8 '0'] service]]]
+    [fail [[i u64]] [
+    ] [s39 ret [[u8 '75'] i]]]
+  ]]
+])

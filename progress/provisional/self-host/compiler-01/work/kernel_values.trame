@@ -1,0 +1,251 @@
+!s1 (name KernelValues entry k_constant decls [
+  [import span_parts procedure span_parts_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import lex_hex procedure lex_hex_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import r2_kind procedure r2_kind_contract]
+  [import r2_header procedure r2_header_contract]
+  [import r2_id procedure r2_id_contract]
+  [import r2_data procedure r2_data_contract]
+  [import r2_next procedure r2_next_contract]
+  [import r2_lookup procedure r2_lookup_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import slot procedure slot_contract]
+  [fn k_type [u128] [u64] k_type_contract [
+    [entry [[t u128]] [
+      [s0 [[a bool]] [eq] [t [u128 '3289961']]]
+      [s1 [[b bool]] [eq] [t [u128 '1819242338']]]
+      [s2 [[c bool]] [eq] [t [u128 '6714722']]]
+      [s3 [[d bool]] [eq] [t [u128 '2003134838']]]
+      [s4 [[e bool]] [eq] [t [u128 '1684631414']]]
+      [s5 [[s u64]] [select] [a [u64 '10'] [u64 '0']]]
+      [s6 [[u u64]] [select] [b [u64 '1'] s]]
+      [s7 [[v u64]] [select] [c [u64 '2'] u]]
+      [s8 [[w u64]] [select] [d [u64 '13'] v]]
+      [s9 [[result u64]] [select] [e [u64 '14'] w]]
+    ] [s10 ret [result]]]
+  ]]
+  [fn k_scalar [u64] [bool] k_scalar_contract [
+    [entry [[t u64]] [
+      [s0 [[integer bool]] [eq] [t [u64 '10']]]
+      [s1 [[flag bool]] [eq] [t [u64 '1']]]
+      [s2 [[scalar bool]] [or] [integer flag]]
+    ] [s3 ret [scalar]]]
+  ]]
+  [fn k_accepts [u64 u64] [bool] k_accepts_contract [
+    [entry [[t u64] [actual u64]] [
+      [s0 [[same bool]] [eq] [t actual]]
+      [s1 [[view bool]] [eq] [t [u64 '13']]]
+      [s2 [[buf bool]] [eq] [actual [u64 '2']]]
+      [s3 [[loan bool]] [and] [view buf]]
+      [s4 [[ok bool]] [or] [same loan]]
+    ] [s5 ret [ok]]]
+  ]]
+  [fn k_atom [u64 u64 u64] [u64] k_atom_contract [
+    [entry [[type u64] [form u64] [data u64]] [
+      [s0 [[hi u64]] [shl] [data [u8 '32']]]
+      [s1 [[tag u64]] [shl] [form [u8 '8']]]
+      [s2 [[head u64]] [or] [tag type]]
+      [s3 [[value u64]] [or] [hi head]]
+    ] [s4 ret [value]]]
+  ]]
+  [fn k_info [u64] [u64 u64 u64] k_info_contract [
+    [entry [[atom u64]] [
+      [s0 [[type u64]] [and] [atom [u64 '255']]]
+      [s1 [[base u64]] [lsr] [atom [u8 '8']]]
+      [s2 [[form u64]] [and] [base [u64 '255']]]
+      [s3 [[data u64]] [lsr] [atom [u8 '32']]]
+    ] [s4 ret [type form data]]]
+  ]]
+  [fn k_fn [ptr u64] [ptr] k_fn_contract [
+    [entry [[e ptr] [i u64]] [
+      [s0 [[stride u64]] [mul] [i [u64 '64']]]
+      [s1 [[pos u64]] [add] [stride [u64 '4096']]]
+      [s2 [[f ptr]] [call byte_ptr] [e pos]]
+    ] [s3 ret [f]]]
+  ]]
+  [fn k_block [ptr u64] [ptr] k_block_contract [
+    [entry [[e ptr] [i u64]] [
+      [s0 [[stride u64]] [mul] [i [u64 '2048']]]
+      [s1 [[pos u64]] [add] [stride [u64 '131072']]]
+      [s2 [[b ptr]] [call byte_ptr] [e pos]]
+    ] [s3 ret [b]]]
+  ]]
+  [fn k_order [ptr] [ptr] k_order_contract [
+    [entry [[e ptr]] [
+      [s0 [[q ptr]] [call byte_ptr] [e [u64 '409600']]]
+    ] [s1 ret [q]]]
+  ]]
+  [fn k_args [ptr u64] [ptr] k_args_contract [
+    [entry [[e ptr] [depth u64]] [
+      [s0 [[stride u64]] [mul] [depth [u64 '512']]]
+      [s1 [[pos u64]] [add] [stride [u64 '425984']]]
+      [s2 [[q ptr]] [call byte_ptr] [e pos]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn k_site [ptr u64] [ptr] k_site_contract [
+    [entry [[e ptr] [i u64]] [
+      [s0 [[stride u64]] [mul] [i [u64 '96']]]
+      [s1 [[pos u64]] [add] [stride [u64 '524288']]]
+      [s2 [[q ptr]] [call byte_ptr] [e pos]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn k_values [ptr u64] [ptr] k_values_contract [
+    [entry [[e ptr] [i u64]] [
+      [s0 [[base u64]] [add] [i [u64 '262144']]]
+      [s1 [[q ptr]] [call slot] [e base]]
+    ] [s2 ret [q]]]
+  ]]
+  [fn k_literal [ptr u64] [u64] k_literal_contract [
+    [entry [[w ptr] [node u64]] [
+      [s0 [[tag u64]] [call r2_kind] [w node]]
+      [s1 [[nat bool]] [eq] [tag [u64 '7']]]
+    ] [s2 if nat [number [w node]] [flag [tag]]]]
+    [number [[w ptr] [node u64]] [
+      [s3 [[value u64]] [call r2_data] [w node]]
+      [s4 [[ok bool]] [le] [value [u64 '2147483647']]]
+    ] [s5 if ok [int [value]] [fail []]]]
+    [int [[value u64]] [
+      [s6 [[x u64]] [call k_atom] [[u64 '10'] [u64 '0'] value]]
+    ] [s7 ret [x]]]
+    [flag [[tag u64]] [
+      [s8 [[yes bool]] [eq] [tag [u64 '8']]]
+      [s9 [[no bool]] [eq] [tag [u64 '9']]]
+      [s10 [[bool bool]] [or] [yes no]]
+      [s11 [[v u64]] [select] [yes [u64 '1'] [u64 '0']]]
+      [s12 [[x u64]] [call k_atom] [[u64 '1'] [u64 '0'] v]]
+      [s13 [[result u64]] [select] [bool x [u64 '0']]]
+    ] [s14 ret [result]]]
+    [fail [] [
+    ] [s15 ret [[u64 '0']]]]
+  ]]
+  [fn k_hex [ptr ptr u64] [u64] k_hex_contract [
+    [entry [[p ptr] [w ptr] [node u64]] [
+      [s0 [[k u64]] [call r2_kind] [w node]]
+      [s1 [[str bool]] [eq] [k [u64 '5']]]
+    ] [s2 if str [text [p w node]] [fail []]]]
+    [text [[p ptr] [w ptr] [node u64]] [
+      [s3 [[name u64]] [call r2_data] [w node]]
+      [s4 [[a u64] [b u64]] [call span_parts] [name]]
+    ] [s5 go [next [p a b [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [i u64] [end u64] [count u64] [value u64]] [
+      [s6 [[more bool]] [lt] [i end]]
+    ] [s7 if more [digit [p i end count value]] [last [count value]]]]
+    [digit [[p ptr] [i u64] [end u64] [count u64] [value u64]] [
+      [s8 [[x u32] [j u64]] [call key_scalar] [p end i]]
+      [s9 [[room bool]] [lt] [count [u64 '8']]]
+      [s10 [[small bool]] [lt] [x [u32 '128']]]
+      [s11 [[ok bool]] [and] [room small]]
+    ] [s12 if ok [nibble [p j end count value x]] [fail []]]]
+    [nibble [[p ptr] [j u64] [end u64] [count u64] [value u64] [x u32]] [
+      [s13 [[byte u16]] [cast u16] [x]]
+      [s14 [[digit u32]] [call lex_hex] [byte]]
+      [s15 [[v u64]] [cast u64] [digit]]
+      [s16 [[ok bool]] [lt] [v [u64 '16']]]
+      [s17 [[high u64]] [shl] [value [u8 '4']]]
+      [s18 [[bits u64]] [or] [high v]]
+      [s19 [[k u64]] [add] [count [u64 '1']]]
+    ] [s20 if ok [next [p j end k bits]] [fail []]]]
+    [last [[count u64] [value u64]] [
+      [s21 [[some bool]] [lt] [[u64 '0'] count]]
+      [s22 [[atom u64]] [call k_atom] [[u64 '10'] [u64 '0'] value]]
+      [s23 [[v u64]] [select] [some atom [u64 '0']]]
+    ] [s24 ret [v]]]
+    [fail [] [
+    ] [s25 ret [[u64 '0']]]]
+  ]]
+  [fn k_const_pos [ptr ptr u64 u64] [u64] k_const_pos_contract [
+    [entry [[p ptr] [w ptr] [table u64] [node u64]] [
+      [s0 [[kind u64]] [call r2_kind] [w node]]
+      [s1 [[num bool]] [eq] [kind [u64 '7']]]
+    ] [s2 if num [number [w node]] [reference [p w table node]]]]
+    [reference [[p ptr] [w ptr] [table u64] [node u64]] [
+      [s3 [[name u64]] [call r2_id] [p w node]]
+      [s4 [[known bool]] [lt] [[u64 '0'] name]]
+    ] [s5 if known [find [p w table name]] [fail []]]]
+    [find [[p ptr] [w ptr] [table u64] [name u64]] [
+      [s6 [[slot u64] [key u64]] [call r2_lookup] [p w table name]]
+      [s7 [[some bool]] [lt] [[u64 '0'] key]]
+    ] [s8 if some [literal [w key]] [fail []]]]
+    [literal [[w ptr] [key u64]] [
+      [s9 [[index u64]] [add] [key [u64 '2']]]
+      [s10 [[kind u64]] [call r2_kind] [w index]]
+      [s11 [[integer bool]] [eq] [kind [u64 '7']]]
+    ] [s12 if integer [number [w index]] [fail []]]]
+    [number [[w ptr] [node u64]] [
+      [s13 [[value u64]] [call r2_data] [w node]]
+    ] [s14 ret [value]]]
+    [fail [] [
+    ] [s15 ret [[u64 '32']]]]
+  ]]
+  [fn k_constant [ptr ptr u64 u64] [u64] k_constant_contract [
+    [entry [[p ptr] [w ptr] [table u64] [node u64]] [
+      [s0 [[kind u64] [end u64] [at u64]] [call r2_header] [w node]]
+      [s1 [[array bool]] [eq] [kind [u64 '1']]]
+    ] [s2 if array [list [p w table node end]] [literal [w node]]]]
+    [literal [[w ptr] [node u64]] [
+      [s3 [[atom u64]] [call k_literal] [w node]]
+    ] [s4 ret [atom]]]
+    [list [[p ptr] [w ptr] [table u64] [node u64] [end u64]] [
+      [s5 [[n u64]] [call r2_data] [w node]]
+      [s6 [[minimum bool]] [le] [[u64 '2'] n]]
+      [s7 [[max bool]] [le] [n [u64 '33']]]
+      [s8 [[valid bool]] [and] [minimum max]]
+    ] [s9 if valid [head [p w table node end n]] [fail []]]]
+    [head [[p ptr] [w ptr] [table u64] [node u64] [end u64] [n u64]] [
+      [s10 [[head u64]] [add] [node [u64 '2']]]
+      [s11 [[tag u128]] [call r2_tag] [p w head]]
+      [s12 [[i u64]] [call r2_next] [w head]]
+      [s13 [[hex bool]] [eq] [tag [u128 '7890280']]]
+      [s14 [[single bool]] [eq] [n [u64 '2']]]
+      [s15 [[hexi bool]] [and] [hex single]]
+    ] [s16 if hexi [hex [p w i]] [bits [p w table i end tag]]]]
+    [hex [[p ptr] [w ptr] [i u64]] [
+      [s17 [[atom u64]] [call k_hex] [p w i]]
+    ] [s18 ret [atom]]]
+    [bits [[p ptr] [w ptr] [table u64] [i u64] [end u64] [tag u128]] [
+      [s19 [[ok bool]] [eq] [tag [u128 '1937008994']]]
+    ] [s20 if ok [next [p w table i end [u64 '0']]] [fail []]]]
+    [next [[p ptr] [w ptr] [table u64] [i u64] [end u64] [mask u64]] [
+      [s21 [[more bool]] [lt] [i end]]
+    ] [s22 if more [item [p w table i end mask]] [done [mask]]]]
+    [item [[p ptr] [w ptr] [table u64] [i u64] [end u64] [mask u64]] [
+      [s23 [[bit u64]] [call k_const_pos] [p w table i]]
+      [s24 [[ok bool]] [lt] [bit [u64 '32']]]
+    ] [s25 if ok [set [p w table i end mask bit]] [fail []]]]
+    [set [[p ptr] [w ptr] [table u64] [i u64] [end u64] [mask u64] [bit u64]] [
+      [s26 [[shift u8]] [cast u8] [bit]]
+      [s27 [[flag u64]] [shl] [[u64 '1'] shift]]
+      [s28 [[v u64]] [or] [mask flag]]
+      [s29 [[j u64]] [call r2_next] [w i]]
+    ] [s30 go [next [p w table j end v]]]]
+    [done [[mask u64]] [
+      [s31 [[atom u64]] [call k_atom] [[u64 '10'] [u64 '0'] mask]]
+    ] [s32 ret [atom]]]
+    [fail [] [
+    ] [s33 ret [[u64 '0']]]]
+  ]]
+  [fn k_constants [ptr ptr u64] [bool u64] k_constants_contract [
+    [entry [[p ptr] [w ptr] [table u64]] [
+      [s0 [[kind u64] [end u64] [at u64]] [call r2_header] [w table]]
+      [s1 [[map bool]] [eq] [kind [u64 '3']]]
+      [s2 [[first u64]] [add] [table [u64 '2']]]
+    ] [s3 if map [next [p w table first end]] [fail [table]]]]
+    [next [[p ptr] [w ptr] [table u64] [i u64] [end u64]] [
+      [s4 [[more bool]] [lt] [i end]]
+    ] [s5 if more [item [p w table i end]] [done []]]]
+    [item [[p ptr] [w ptr] [table u64] [i u64] [end u64]] [
+      [s6 [[id u64]] [call r2_id] [p w i]]
+      [s7 [[value u64]] [add] [i [u64 '2']]]
+      [s8 [[atom u64]] [call k_constant] [p w table value]]
+      [s9 [[name bool]] [lt] [[u64 '0'] id]]
+      [s10 [[valid bool]] [lt] [[u64 '0'] atom]]
+      [s11 [[ok bool]] [and] [name valid]]
+      [s12 [[j u64]] [call r2_next] [w value]]
+    ] [s13 if ok [next [p w table j end]] [fail [i]]]]
+    [done [] [
+    ] [s14 ret [[bool +] [u64 '0']]]]
+    [fail [[node u64]] [
+    ] [s15 ret [[bool -] node]]]
+  ]]
+])

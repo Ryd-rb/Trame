@@ -1,0 +1,207 @@
+!s1 (name MonitorRun entry monitor_run decls [
+  [import nget procedure nget_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import store_entry procedure store_entry_contract]
+  [import job_frame procedure job_frame_contract]
+  [import job_pointer procedure job_pointer_contract]
+  [import job_read procedure job_read_contract]
+  [import job_write procedure job_write_contract]
+  [import job_service procedure job_service_contract]
+  [import mon_line procedure mon_line_contract]
+  [fn mon_stage [ptr u64 u64 ptr ptr u64] [bool] mon_stage_contract [
+    [entry [[table ptr] [start u64] [count u64] [bank ptr] [stage ptr] [limit u64]] [
+    ] [s0 go [next [table start count bank stage limit [u64 '0']]]]]
+    [next [[table ptr] [k u64] [count u64] [bank ptr] [stage ptr] [limit u64] [pos u64]] [
+      [s1 [[more bool]] [lt] [[u64 '0'] count]]
+    ] [s2 if more [item [table k count bank stage limit pos]] [done []]]]
+    [item [[table ptr] [k u64] [count u64] [bank ptr] [stage ptr] [limit u64] [pos u64]] [
+      [s3 [[addr u64]] [call get_word] [table k]]
+      [s4 [[literal bool]] [eq] [addr [u64 '0']]]
+    ] [s5 if literal [literal [table k count bank stage limit pos]] [check [table k count bank stage limit pos addr]]]]
+    [literal [[table ptr] [k u64] [count u64] [bank ptr] [stage ptr] [limit u64] [pos u64]] [
+      [s6 [[lo u64]] [call field] [table k [u64 '1']]]
+      [s7 [[hi u64]] [call field] [table k [u64 '2']]]
+      [s8 [[v u128]] [call job_pointer] [lo hi]]
+    ] [s9 go [write [table k count bank stage limit pos v]]]]
+    [check [[table ptr] [k u64] [count u64] [bank ptr] [stage ptr] [limit u64] [pos u64] [addr u64]] [
+      [s10 [[ok bool]] [lt] [addr limit]]
+    ] [s11 if ok [read [table k count bank stage limit pos addr]] [fail []]]]
+    [read [[table ptr] [k u64] [count u64] [bank ptr] [stage ptr] [limit u64] [pos u64] [addr u64]] [
+      [s12 [[v u128]] [call job_read] [bank addr]]
+    ] [s13 go [write [table k count bank stage limit pos v]]]]
+    [write [[table ptr] [k u64] [count u64] [bank ptr] [stage ptr] [limit u64] [pos u64] [v u128]] [
+      [s14 [] [call job_write] [stage pos v]]
+      [s15 [[j u64]] [add] [k [u64 '3']]]
+      [s16 [[n u64]] [sub] [count [u64 '1']]]
+      [s17 [[after u64]] [add] [pos [u64 '16']]]
+    ] [s18 go [next [table j n bank stage limit after]]]]
+    [done [] [
+    ] [s19 ret [[bool +]]]]
+    [fail [] [
+    ] [s20 ret [[bool -]]]]
+  ]]
+  [fn mon_swap [ptr u64 ptr u64] [u64] mon_swap_contract [
+    [entry [[stage ptr] [count u64] [bank ptr] [first u64]] [
+    ] [s0 go [next [stage count bank first [u64 '0']]]]]
+    [next [[stage ptr] [count u64] [bank ptr] [dst u64] [src u64]] [
+      [s1 [[more bool]] [lt] [[u64 '0'] count]]
+    ] [s2 if more [copy [stage count bank dst src]] [finish [dst]]]]
+    [copy [[stage ptr] [count u64] [bank ptr] [dst u64] [src u64]] [
+      [s3 [[v u128]] [call job_read] [stage src]]
+      [s4 [] [call job_write] [bank dst v]]
+      [s5 [[d u64]] [add] [dst [u64 '16']]]
+      [s6 [[s u64]] [add] [src [u64 '16']]]
+      [s7 [[n u64]] [sub] [count [u64 '1']]]
+    ] [s8 go [next [stage n bank d s]]]]
+    [finish [[dst u64]] [
+    ] [s9 ret [dst]]]
+  ]]
+  [fn mon_jump [ptr ptr ptr ptr u64] [bool u64 u64] mon_jump_contract [
+    [entry [[table ptr] [row ptr] [bank ptr] [stage ptr] [limit u64]] [
+      [s0 [[v u128]] [call job_read] [stage [u64 '0']]]
+      [s1 [[yes bool]] [eq] [v [u128 '1']]]
+      [s2 [[pc u64]] [select] [yes [u64 '6'] [u64 '11']]]
+      [s3 [[arg u64]] [select] [yes [u64 '7'] [u64 '9']]]
+      [s4 [[length u64]] [select] [yes [u64 '8'] [u64 '10']]]
+      [s5 [[target u64]] [call get_word] [row pc]]
+      [s6 [[start u64]] [call get_word] [row arg]]
+      [s7 [[count u64]] [call get_word] [row length]]
+      [s8 [[ok bool]] [call mon_stage] [table start count bank stage limit]]
+      [s9 [[valid bool]] [le] [v [u128 '1']]]
+      [s10 [[both bool]] [and] [ok valid]]
+    ] [s11 ret [both target count]]]
+  ]]
+  [fn mon_op [ptr ptr u64 ptr ptr u64] [u64 u64] mon_op_contract [
+    [entry [[w ptr] [row ptr] [op u64] [stage ptr] [bank ptr] [limit u64]] [
+      [s0 [[t u64]] [call get_word] [row [u64 '3']]]
+      [s1 [[out u64]] [call get_word] [row [u64 '4']]]
+      [s2 [[dst u64]] [call get_word] [row [u64 '5']]]
+      [s3 [[ok bool]] [eq] [limit dst]]
+    ] [s4 if ok [eval [w op t out stage bank dst]] [fail []]]]
+    [eval [[w ptr] [op u64] [t u64] [out u64] [stage ptr] [bank ptr] [dst u64]] [
+      [s5 [[s u64] [v u128]] [call job_service] [w op t out stage]]
+      [s6 [[store bool]] [eq] [op [u64 '25']]]
+      [s7 [[fault bool]] [lt] [[u64 '0'] s]]
+      [s8 [[skip bool]] [or] [store fault]]
+    ] [s9 if skip [done [s dst]] [save [bank dst v]]]]
+    [save [[bank ptr] [dst u64] [v u128]] [
+      [s10 [[end u64]] [add] [dst [u64 '16']]]
+      [s11 [[room bool]] [le] [end [u64 '3888']]]
+    ] [s12 if room [store [bank dst v end]] [fail []]]]
+    [store [[bank ptr] [dst u64] [v u128] [end u64]] [
+      [s13 [] [call job_write] [bank dst v]]
+    ] [s14 ret [[u64 '0'] end]]]
+    [done [[s u64] [dst u64]] [
+    ] [s15 ret [s dst]]]
+    [fail [] [
+    ] [s16 ret [[u64 '12'] [u64 '0']]]]
+  ]]
+  [fn mon_step [ptr ptr ptr u64 u64 u64] [u64 u64 u64 u64] mon_step_contract [
+    [entry [[w ptr] [table ptr] [stage ptr] [pc u64] [depth u64] [limit u64]] [
+      [s0 [[rows u64]] [call get_word] [table [u64 '2']]]
+      [s1 [[valid bool]] [lt] [pc rows]]
+    ] [s2 if valid [row [w table stage pc depth limit]] [fail []]]]
+    [row [[w ptr] [table ptr] [stage ptr] [pc u64] [depth u64] [limit u64]] [
+      [s3 [[bank ptr]] [call job_frame] [w depth]]
+      [s4 [[row ptr]] [call mon_line] [table pc]]
+      [s5 [[start u64]] [call get_word] [row [u64 '0']]]
+      [s6 [[count u64]] [call get_word] [row [u64 '1']]]
+      [s7 [[op u64]] [call get_word] [row [u64 '2']]]
+      [s8 [[ok bool]] [call mon_stage] [table start count bank stage limit]]
+    ] [s9 if ok [op [w table stage pc depth limit bank row count op]] [fail []]]]
+    [op [[w ptr] [table ptr] [stage ptr] [pc u64] [depth u64] [limit u64] [bank ptr] [row ptr] [count u64] [op u64]] [
+      [s10 [[scalar bool]] [lt] [op [u64 '128']]]
+      [s11 [[next u64]] [add] [pc [u64 '1']]]
+    ] [s12 if scalar [eval [w stage depth limit bank row op next]] [control [w table stage next depth limit bank row count op]]]]
+    [eval [[w ptr] [stage ptr] [depth u64] [limit u64] [bank ptr] [row ptr] [op u64] [next u64]] [
+      [s13 [[s u64] [end u64]] [call mon_op] [w row op stage bank limit]]
+    ] [s14 ret [s next depth end]]]
+    [control [[w ptr] [table ptr] [stage ptr] [next u64] [depth u64] [limit u64] [bank ptr] [row ptr] [count u64] [op u64]] [
+      [s15 [[choose bool]] [eq] [op [u64 '131']]]
+    ] [s16 if choose [branch [table stage depth limit bank row]] [simple [w stage next depth limit bank row count op]]]]
+    [branch [[table ptr] [stage ptr] [depth u64] [limit u64] [bank ptr] [row ptr]] [
+      [s17 [[ok bool] [target u64] [count u64]] [call mon_jump] [table row bank stage limit]]
+    ] [s18 if ok [go [stage depth bank count target]] [fail []]]]
+    [simple [[w ptr] [stage ptr] [next u64] [depth u64] [limit u64] [bank ptr] [row ptr] [count u64] [op u64]] [
+      [s19 [[jump bool]] [eq] [op [u64 '128']]]
+      [s20 [[target u64]] [call get_word] [row [u64 '6']]]
+    ] [s21 if jump [go [stage depth bank count target]] [frame [w stage next depth limit bank row count op target]]]]
+    [go [[stage ptr] [depth u64] [bank ptr] [count u64] [target u64]] [
+      [s22 [[end u64]] [call mon_swap] [stage count bank [u64 '48']]]
+    ] [s23 ret [[u64 '0'] target depth end]]]
+    [frame [[w ptr] [stage ptr] [next u64] [depth u64] [limit u64] [bank ptr] [row ptr] [count u64] [op u64] [target u64]] [
+      [s24 [[call bool]] [eq] [op [u64 '129']]]
+    ] [s25 if call [call [w stage next depth limit bank row count target]] [return [w stage depth count]]]]
+    [call [[w ptr] [stage ptr] [next u64] [depth u64] [limit u64] [bank ptr] [row ptr] [count u64] [target u64]] [
+      [s26 [[dst u64]] [call get_word] [row [u64 '5']]]
+      [s27 [[results u64]] [call get_word] [row [u64 '4']]]
+      [s28 [[valid bool]] [eq] [dst limit]]
+    ] [s29 if valid [enter [w stage next depth bank count target dst results]] [fail []]]]
+    [enter [[w ptr] [stage ptr] [next u64] [depth u64] [bank ptr] [count u64] [target u64] [dst u64] [results u64]] [
+      [s30 [[room bool]] [lt] [depth [u64 '128']]]
+    ] [s31 if room [save [w stage next depth bank count target dst results]] [depth []]]]
+    [save [[w ptr] [stage ptr] [next u64] [depth u64] [bank ptr] [count u64] [target u64] [dst u64] [results u64]] [
+      [s32 [] [call store_entry] [bank [u64 '0'] next dst results [u64 '0']]]
+      [s33 [[child u64]] [add] [depth [u64 '1']]]
+      [s34 [[frame ptr]] [call job_frame] [w child]]
+    ] [s35 go [go [stage child frame count target]]]]
+    [return [[w ptr] [stage ptr] [depth u64] [count u64]] [
+      [s36 [[first bool]] [eq] [depth [u64 '0']]]
+    ] [s37 if first [done [count]] [leave [w stage depth count]]]]
+    [leave [[w ptr] [stage ptr] [depth u64] [count u64]] [
+      [s38 [[parent u64]] [sub] [depth [u64 '1']]]
+      [s39 [[bank ptr]] [call job_frame] [w parent]]
+      [s40 [[resume u64]] [call get_word] [bank [u64 '0']]]
+      [s41 [[dst u64]] [call get_word] [bank [u64 '1']]]
+      [s42 [[expected u64]] [call get_word] [bank [u64 '2']]]
+      [s43 [[ok bool]] [eq] [count expected]]
+    ] [s44 if ok [restore [stage parent count bank resume dst]] [fail []]]]
+    [restore [[stage ptr] [parent u64] [count u64] [bank ptr] [resume u64] [dst u64]] [
+      [s45 [[end u64]] [call mon_swap] [stage count bank dst]]
+    ] [s46 ret [[u64 '0'] resume parent end]]]
+    [done [[count u64]] [
+    ] [s47 ret [[u64 '14'] [u64 '0'] [u64 '0'] count]]]
+    [fail [] [
+    ] [s48 ret [[u64 '12'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [depth [] [
+    ] [s49 ret [[u64 '13'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn monitor_run [ptr ptr ptr] [u64 u64 u64] monitor_run_contract [
+    [entry [[w ptr] [table ptr] [nw ptr]] [
+      [s0 [[stage ptr]] [call byte_ptr] [w [u64 '13242368']]]
+      [s1 [[trace ptr]] [call byte_ptr] [w [u64 '13246464']]]
+      [s2 [] [call job_write] [stage [u64 '16'] [u128 '0']]]
+      [s3 [[pc u64]] [call get_word] [table [u64 '0']]]
+      [s4 [[fuel u64]] [call get_word] [w [u64 '0']]]
+      [s5 [[out u64]] [call get_word] [w [u64 '4']]]
+      [s6 [[entry u64]] [call get_word] [nw [u64 '4']]]
+      [s7 [[start u64]] [call nget] [nw [u64 '0'] entry]]
+      [s8 [[d u64]] [sub] [out start]]
+      [s9 [[num u64]] [sub] [d [u64 '1']]]
+      [s10 [[bytes u64]] [mul] [num [u64 '16']]]
+      [s11 [[limit u64]] [add] [bytes [u64 '48']]]
+    ] [s12 go [next [w table stage trace fuel pc [u64 '0'] limit [u64 '0']]]]]
+    [next [[w ptr] [table ptr] [stage ptr] [trace ptr] [fuel u64] [pc u64] [depth u64] [limit u64] [ticks u64]] [
+      [s13 [[allowed bool]] [lt] [ticks fuel]]
+    ] [s14 if allowed [step [w table stage trace fuel pc depth limit ticks]] [fuel [ticks]]]]
+    [step [[w ptr] [table ptr] [stage ptr] [trace ptr] [fuel u64] [pc u64] [depth u64] [limit u64] [ticks u64]] [
+      [s15 [[s u64] [next u64] [level u64] [bound u64]] [call mon_step] [w table stage pc depth limit]]
+      [s16 [[done bool]] [eq] [s [u64 '14']]]
+      [s17 [[ok bool]] [eq] [s [u64 '0']]]
+      [s18 [[completed bool]] [or] [done ok]]
+    ] [s19 if completed [record [w table stage trace fuel pc ticks next level bound done]] [fault [s ticks]]]]
+    [record [[w ptr] [table ptr] [stage ptr] [trace ptr] [fuel u64] [pc u64] [ticks u64] [next u64] [level u64] [bound u64] [done bool]] [
+      [s20 [] [call set_word] [trace ticks pc]]
+      [s21 [[total u64]] [add] [ticks [u64 '1']]]
+    ] [s22 if done [finish [total bound]] [next [w table stage trace fuel next level bound total]]]]
+    [finish [[total u64] [count u64]] [
+    ] [s23 ret [[u64 '0'] total count]]]
+    [fuel [[ticks u64]] [
+    ] [s24 ret [[u64 '1'] ticks [u64 '0']]]]
+    [fault [[code u64] [ticks u64]] [
+    ] [s25 ret [code ticks [u64 '0']]]]
+  ]]
+])

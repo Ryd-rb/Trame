@@ -1,0 +1,38 @@
+!s1 (name CoreTables entry core_tables decls [
+  [import emit_core procedure emit_core_contract]
+  [import emit_sites procedure emit_sites_contract]
+  [import source_map procedure source_map_contract]
+  [import native_index procedure native_index_contract]
+  [import native_shapes procedure native_shapes_contract]
+  [import set_word procedure set_word_contract]
+  [import store_entry procedure store_entry_contract]
+  [fn core_tables [ptr u64 ptr ptr u64 ptr ptr ptr ptr u64 ptr] [u8 u64] core_tables_contract [
+    [entry [[code ptr] [n u64] [sizes ptr] [w ptr] [cap u64] [c ptr] [sites ptr] [origins ptr] [map ptr] [mc u64] [info ptr]] [
+      [s0 [] [call set_word] [sizes [u64 '0'] n]]
+      [s1 [[s u8] [words u64]] [call emit_core] [code n w cap c [u64 '524288']]]
+      [s2 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s3 if ok [sites [code n sizes w cap c sites origins map mc info words]] [fail [s words]]]]
+    [sites [[code ptr] [n u64] [sizes ptr] [w ptr] [cap u64] [c ptr] [sites ptr] [origins ptr] [map ptr] [mc u64] [info ptr] [words u64]] [
+      [s4 [[s u8] [count u64]] [call emit_sites] [code n w cap sites [u64 '4194304']]]
+      [s5 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s6 if ok [source [code n sizes w cap c sites origins map mc info words count]] [fail [s count]]]]
+    [source [[code ptr] [n u64] [sizes ptr] [w ptr] [cap u64] [c ptr] [sites ptr] [origins ptr] [map ptr] [mc u64] [info ptr] [words u64] [count u64]] [
+      [s7 [[s u8] [part u64] [rows u64] [bytes u64]] [call source_map] [code sizes [u64 '1'] code n w cap sites count origins [u64 '4194304'] map mc]]
+      [s8 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s9 if ok [index [w cap c map info n words count rows bytes]] [fail [s rows]]]]
+    [index [[w ptr] [cap u64] [c ptr] [map ptr] [info ptr] [n u64] [words u64] [count u64] [rows u64] [bytes u64]] [
+      [s10 [[s u8] [value u64]] [call native_index] [c words w cap map bytes]]
+      [s11 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s12 if ok [check [w c map info n words count rows bytes]] [fail [s value]]]]
+    [check [[w ptr] [c ptr] [map ptr] [info ptr] [n u64] [words u64] [count u64] [rows u64] [bytes u64]] [
+      [s13 [[s u8] [value u64]] [call native_shapes] [c words w map]]
+      [s14 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s15 if ok [done [info n words count rows bytes]] [fail [s value]]]]
+    [done [[info ptr] [n u64] [words u64] [count u64] [rows u64] [bytes u64]] [
+      [s16 [] [call store_entry] [info [u64 '0'] n words count rows]]
+      [s17 [] [call set_word] [info [u64 '4'] bytes]]
+    ] [s18 ret [[u8 '0'] bytes]]]
+    [fail [[s u8] [pos u64]] [
+    ] [s19 ret [s pos]]]
+  ]]
+])

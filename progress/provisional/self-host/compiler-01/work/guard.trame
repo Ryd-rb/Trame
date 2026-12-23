@@ -1,0 +1,165 @@
+!s1 (name M2Guard entry x86_guard decls [
+  [import fields procedure fields_contract]
+  [import xnum procedure xnum_contract]
+  [import xplace procedure xplace_contract]
+  [import m2_emit procedure m2_emit_contract]
+  [import site_byte procedure site_byte_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import copy_range procedure copy_range_contract]
+  [import map_span procedure map_span_contract]
+  [import xzero procedure xzero_contract]
+  [import pack procedure pack_contract]
+  [fn guard_walk [ptr u64 ptr u64] [u64 u64 u64 u64 u64] guard_walk_contract [
+    [entry [[image ptr] [n u64] [cells ptr] [start u64]] [
+    ] [s0 go [next [image n cells start]]]]
+    [next [[image ptr] [n u64] [cells ptr] [i u64]] [
+      [s1 [[more bool]] [lt] [i n]]
+    ] [s2 if more [read [image n cells i]] [bad []]]]
+    [read [[image ptr] [n u64] [cells ptr] [i u64]] [
+      [s3 [[op u64] [a u64] [b u64] [c u64]] [call fields] [image i]]
+      [s4 [[ctrl bool]] [le] [[u64 '16'] op]]
+    ] [s5 if ctrl [done [i op a b c]] [data [image n cells i op a b c]]]]
+    [data [[image ptr] [n u64] [cells ptr] [i u64] [op u64] [a u64] [b u64] [c u64]] [
+      [s6 [[literal bool]] [eq] [op [u64 '1']]]
+    ] [s7 if literal [literal [image n cells i a b c]] [load [image n cells i op a b c]]]]
+    [literal [[image ptr] [n u64] [cells ptr] [i u64] [a u64] [b u64] [c u64]] [
+      [s8 [[hi u64]] [mul] [c [u64 '256']]]
+      [s9 [[w u64]] [add] [b hi]]
+    ] [s10 go [put [image n cells i a w]]]]
+    [load [[image ptr] [n u64] [cells ptr] [i u64] [op u64] [a u64] [b u64] [c u64]] [
+      [s11 [[x u64]] [call get_word] [cells b]]
+      [s12 [[y u64]] [call get_word] [cells c]]
+      [s13 [[move bool]] [eq] [op [u64 '2']]]
+    ] [s14 if move [put [image n cells i a x]] [expression [image n cells i op a x y]]]]
+    [expression [[image ptr] [n u64] [cells ptr] [i u64] [op u64] [a u64] [x u64] [y u64]] [
+      [s15 [[compare bool]] [eq] [op [u64 '5']]]
+      [s16 [[minus bool]] [eq] [op [u64 '4']]]
+      [s17 [[left u64]] [select] [compare x y]]
+      [s18 [[right u64]] [select] [compare y x]]
+      [s19 [[input bool]] [eq] [left [u64 '65536']]]
+      [s20 [[constant bool]] [lt] [right [u64 '65536']]]
+      [s21 [[pair bool]] [and] [input constant]]
+      [s22 [[kind bool]] [or] [compare minus]]
+      [s23 [[valid bool]] [and] [pair kind]]
+      [s24 [[tag u64]] [select] [compare [u64 '131072'] [u64 '196608']]]
+      [s25 [[value u64]] [add] [tag right]]
+    ] [s26 if valid [put [image n cells i a value]] [bad []]]]
+    [put [[image ptr] [n u64] [cells ptr] [i u64] [a u64] [v u64]] [
+      [s27 [] [call set_word] [cells a v]]
+      [s28 [[j u64]] [add] [i [u64 '1']]]
+    ] [s29 go [next [image n cells j]]]]
+    [done [[pc u64] [op u64] [a u64] [b u64] [c u64]] [
+    ] [s30 ret [pc op a b c]]]
+    [bad [] [
+    ] [s31 ret [[u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn guard_triple [ptr ptr ptr u64 u64 u64 u64 u64] [u64] guard_triple_contract [
+    [entry [[cells ptr] [dst ptr] [cuts ptr] [pos u64] [upper u64] [a u64] [b u64] [c u64]] [
+    ] [s0 go [next [cells dst cuts pos upper a b c [u64 '0'] [u64 '0']]]]]
+    [next [[cells ptr] [dst ptr] [cuts ptr] [pos u64] [upper u64] [a u64] [b u64] [c u64] [priority u64] [i u64]] [
+      [s1 [[one bool]] [eq] [i [u64 '1']]]
+      [s2 [[two bool]] [eq] [i [u64 '2']]]
+      [s3 [[x u64]] [select] [one b a]]
+      [s4 [[r u64]] [select] [two c x]]
+      [s5 [[y u64]] [select] [one [u64 '2'] [u64 '0']]]
+      [s6 [[d u64]] [select] [two [u64 '1'] y]]
+      [s7 [[v u64]] [call get_word] [cells r]]
+      [s8 [[k u64]] [lsr] [v [u8 '16']]]
+      [s9 [[literal bool]] [eq] [k [u64 '0']]]
+      [s10 [[move bool]] [eq] [v [u64 '65536']]]
+      [s11 [[cmp bool]] [eq] [k [u64 '2']]]
+      [s12 [[num u64]] [and] [v [u64 '65535']]]
+      [s13 [[small bool]] [lt] [num upper]]
+      [s14 [[sub bool]] [eq] [k [u64 '3']]]
+      [s15 [[wrap bool]] [and] [sub small]]
+      [s16 [[bad bool]] [or] [cmp wrap]]
+      [s17 [[t u64]] [select] [move [u64 '1'] [u64 '0']]]
+      [s18 [[order u64]] [select] [literal [u64 '2'] t]]
+      [s19 [[emit bool]] [eq] [priority order]]
+    ] [s20 if bad [error []] [choose [cells dst cuts pos upper a b c priority i d num move sub emit]]]]
+    [choose [[cells ptr] [dst ptr] [cuts ptr] [pos u64] [upper u64] [a u64] [b u64] [c u64] [priority u64] [i u64] [d u64] [num u64] [move bool] [sub bool] [emit bool]] [
+    ] [s21 if emit [emit [cells dst cuts pos upper a b c priority i d num move sub]] [advance [cells dst cuts pos upper a b c priority i]]]]
+    [emit [[cells ptr] [dst ptr] [cuts ptr] [pos u64] [upper u64] [a u64] [b u64] [c u64] [priority u64] [i u64] [d u64] [num u64] [move bool] [sub bool]] [
+      [s22 [[kind u64]] [select] [move [u64 '2'] [u64 '1']]]
+      [s23 [[j u64]] [call m2_emit] [dst cuts pos kind [u64 '32'] d [u64 '7'] num]]
+    ] [s24 if sub [minus [cells dst cuts j upper a b c priority i d]] [advance [cells dst cuts j upper a b c priority i]]]]
+    [minus [[cells ptr] [dst ptr] [cuts ptr] [j u64] [upper u64] [a u64] [b u64] [c u64] [priority u64] [i u64] [d u64]] [
+      [s25 [[end u64]] [call m2_emit] [dst cuts j [u64 '4'] [u64 '32'] d [u64 '7'] [u64 '0']]]
+    ] [s26 go [advance [cells dst cuts end upper a b c priority i]]]]
+    [advance [[cells ptr] [dst ptr] [cuts ptr] [pos u64] [upper u64] [a u64] [b u64] [c u64] [priority u64] [i u64]] [
+      [s27 [[j u64]] [add] [i [u64 '1']]]
+      [s28 [[more bool]] [lt] [j [u64 '3']]]
+    ] [s29 if more [next [cells dst cuts pos upper a b c priority j]] [pass [cells dst cuts pos upper a b c priority]]]]
+    [pass [[cells ptr] [dst ptr] [cuts ptr] [pos u64] [upper u64] [a u64] [b u64] [c u64] [priority u64]] [
+      [s30 [[level u64]] [add] [priority [u64 '1']]]
+      [s31 [[more bool]] [lt] [level [u64 '3']]]
+    ] [s32 if more [next [cells dst cuts pos upper a b c level [u64 '0']]] [done [pos]]]]
+    [done [[pos u64]] [
+    ] [s33 ret [pos]]]
+    [error [] [
+    ] [s34 ret [[u64 '0']]]]
+  ]]
+  [fn guard_arm [ptr u64 u64 ptr ptr ptr u64 u64] [u64] guard_arm_contract [
+    [entry [[image ptr] [start u64] [stop u64] [cells ptr] [dst ptr] [cuts ptr] [pos u64] [upper u64]] [
+      [s0 [[pc u64] [op u64] [a u64] [b u64] [c u64]] [call guard_walk] [image stop cells start]]
+      [s1 [[j u64]] [add] [pc [u64 '1']]]
+      [s2 [[last bool]] [eq] [j stop]]
+      [s3 [[retop bool]] [eq] [op [u64 '18']]]
+      [s4 [[ok bool]] [and] [last retop]]
+    ] [s5 if ok [emit [cells dst cuts pos upper a b c]] [error []]]]
+    [emit [[cells ptr] [dst ptr] [cuts ptr] [pos u64] [upper u64] [a u64] [b u64] [c u64]] [
+      [s6 [[end u64]] [call guard_triple] [cells dst cuts pos upper a b c]]
+    ] [s7 ret [end]]]
+    [error [] [
+    ] [s8 ret [[u64 '0']]]]
+  ]]
+  [fn x86_guard [ptr u64 ptr ptr ptr ptr] [u64 u64] x86_guard_contract [
+    [entry [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr]] [
+      [s0 [] [call xzero] [tape [u64 '128'] [u64 '8'] [u64 '128']]]
+      [s1 [] [call set_word] [tape [u64 '0'] [u64 '65536']]]
+      [s2 [[pc u64] [op u64] [a u64] [b u64] [c u64]] [call guard_walk] [image n tape [u64 '0']]]
+      [s3 [[cond bool]] [eq] [op [u64 '16']]]
+    ] [s4 if cond [guard [image n tape map dst cuts pc a b]] [fail []]]]
+    [guard [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [pc u64] [a u64] [b u64]] [
+      [s5 [[v u64]] [call get_word] [tape a]]
+      [s6 [[tag u64]] [lsr] [v [u8 '16']]]
+      [s7 [[ok bool]] [eq] [tag [u64 '2']]]
+      [s8 [[k u64]] [and] [v [u64 '65535']]]
+    ] [s9 if ok [emit [image n tape map dst cuts pc b k]] [fail []]]]
+    [emit [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [pc u64] [other u64] [k u64]] [
+      [s10 [[second ptr]] [call byte_ptr] [tape [u64 '128']]]
+      [s11 [[s u8] [size u64]] [call copy_range] [tape [u64 '0'] [u64 '128'] second [u64 '128'] [u64 '0']]]
+      [s12 [[bits u64] [len u64]] [call pack] [[u64 '129'] [u64 '1'] [u64 '32'] [u64 '7'] [u64 '7'] [u64 '1'] k [u64 '4']]]
+      [s13 [[a u64]] [call site_byte] [cuts [u64 '65536'] [u64 '0'] [u8 '1']]]
+      [s14 [[test u64]] [call xnum] [dst [u64 '65536'] [u64 '0'] bits len]]
+      [s15 [[b u64]] [call site_byte] [cuts [u64 '65536'] test [u8 '1']]]
+      [s16 [[begin u64]] [call xnum] [dst [u64 '65536'] test [u64 '119'] [u64 '2']]]
+      [s17 [[next u64]] [add] [pc [u64 '1']]]
+      [s18 [[jump u64]] [call guard_arm] [image next other tape dst cuts begin k]]
+      [s19 [[ok bool]] [lt] [[u64 '0'] jump]]
+    ] [s20 if ok [alternative [image n second map dst cuts pc other begin jump]] [fail []]]]
+    [alternative [[image ptr] [n u64] [cells ptr] [map ptr] [dst ptr] [cuts ptr] [pc u64] [other u64] [begin u64] [jump u64]] [
+      [s21 [[j u64]] [call site_byte] [cuts [u64 '65536'] jump [u8 '1']]]
+      [s22 [[split u64]] [call xnum] [dst [u64 '65536'] jump [u64 '235'] [u64 '2']]]
+      [s23 [[end u64]] [call guard_arm] [image other n cells dst cuts split [u64 '65535']]]
+      [s24 [[ok bool]] [lt] [[u64 '0'] end]]
+    ] [s25 if ok [seal [n map dst pc other begin jump split end]] [fail []]]]
+    [seal [[n u64] [map ptr] [dst ptr] [pc u64] [other u64] [begin u64] [jump u64] [split u64] [end u64]] [
+      [s26 [[p u64]] [sub] [begin [u64 '1']]]
+      [s27 [[q u64]] [add] [jump [u64 '1']]]
+      [s28 [[a u64]] [sub] [split begin]]
+      [s29 [[b u64]] [sub] [end split]]
+      [s30 [] [call xplace] [dst [u64 '65536'] p a [u64 '1']]]
+      [s31 [] [call xplace] [dst [u64 '65536'] q b [u64 '1']]]
+      [s32 [[fall u64]] [sub] [other [u64 '1']]]
+      [s33 [[taken u64]] [sub] [n [u64 '1']]]
+      [s34 [[x u64]] [call map_span] [map [u64 '0'] pc [u64 '0'] begin]]
+      [s35 [[y u64]] [call map_span] [map [u64 '1'] fall begin split]]
+      [s36 [[z u64]] [call map_span] [map [u64 '2'] taken split end]]
+    ] [s37 ret [end [u64 '72']]]]
+    [fail [] [
+    ] [s38 ret [[u64 '0'] [u64 '0']]]]
+  ]]
+])

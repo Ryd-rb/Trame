@@ -1,0 +1,210 @@
+!s1 (name GraphicsApply entry g_apply decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import r2_data procedure r2_data_contract]
+  [import r2_kind procedure r2_kind_contract]
+  [import r2_next procedure r2_next_contract]
+  [import g_function procedure g_function_contract]
+  [import g_type procedure g_type_contract]
+  [import g_parts procedure g_parts_contract]
+  [import g_term procedure g_term_contract]
+  [import g_splat procedure g_splat_contract]
+  [import g_choose procedure g_choose_contract]
+  [import g_lanes procedure g_lanes_contract]
+  [import g_convert procedure g_convert_contract]
+  [import g_boolean_op procedure g_boolean_op_contract]
+  [import g_integer procedure g_integer_contract]
+  [import g_widen procedure g_widen_contract]
+  [import sp_result procedure sp_result_contract]
+  [import sp_put procedure sp_put_contract]
+  [import sp_op procedure sp_op_contract]
+  [fn g_call [ptr ptr ptr u64 ptr u64] [u64] g_call_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [node u64] [args ptr] [n u64]] [
+      [s0 [[k u64]] [call r2_kind] [w node]]
+      [s1 [[text bool]] [eq] [k [u64 '5']]]
+    ] [s2 if text [name [p w e node args n]] [fail []]]]
+    [name [[p ptr] [w ptr] [e ptr] [node u64] [args ptr] [n u64]] [
+      [s3 [[name u64]] [call r2_data] [w node]]
+      [s4 [[f u64]] [call g_function] [p e name]]
+      [s5 [[found bool]] [lt] [[u64 '0'] f]]
+    ] [s6 if found [check [p w e f args n]] [fail []]]]
+    [check [[p ptr] [w ptr] [e ptr] [f u64] [args ptr] [n u64]] [
+      [s7 [[len u64]] [call field] [e f [u64 '9']]]
+      [s8 [[params u64]] [call field] [e f [u64 '1']]]
+      [s9 [[t u64]] [call field] [e f [u64 '2']]]
+      [s10 [[id u64]] [call field] [e f [u64 '3']]]
+      [s11 [[mask u64]] [call field] [e f [u64 '4']]]
+      [s12 [[depth u64]] [call field] [e f [u64 '5']]]
+      [s13 [[current u64]] [call get_word] [e [u64 '38']]]
+      [s14 [[all u64]] [call get_word] [e [u64 '39']]]
+      [s15 [[d u64]] [add] [depth [u64 '1']]]
+      [s16 [[longer bool]] [lt] [current d]]
+      [s17 [[max u64]] [select] [longer d current]]
+      [s18 [[reads u64]] [or] [all mask]]
+      [s19 [] [call set_word] [e [u64 '38'] max]]
+      [s20 [] [call set_word] [e [u64 '39'] reads]]
+      [s21 [[room bool]] [le] [d [u64 '32']]]
+      [s22 [[arity bool]] [eq] [len n]]
+      [s23 [[valid bool]] [and] [room arity]]
+    ] [s24 if valid [start [p w e t id params args n]] [fail []]]]
+    [start [[p ptr] [w ptr] [e ptr] [t u64] [id u64] [params u64] [args ptr] [n u64]] [
+      [s25 [[count u64]] [add] [n [u64 '1']]]
+      [s26 [[result u64]] [call sp_result] [e t [u64 '57'] count]]
+      [s27 [] [call sp_put] [e [u64 '6'] id]]
+      [s28 [[first u64]] [add] [params [u64 '2']]]
+    ] [s29 go [next [p w e t result args n [u64 '0'] first]]]]
+    [next [[p ptr] [w ptr] [e ptr] [t u64] [result u64] [args ptr] [n u64] [i u64] [name u64]] [
+      [s30 [[more bool]] [lt] [i n]]
+    ] [s31 if more [arg [p w e t result args n i name]] [done [t result]]]]
+    [arg [[p ptr] [w ptr] [e ptr] [t u64] [result u64] [args ptr] [n u64] [i u64] [name u64]] [
+      [s32 [[node u64]] [call r2_next] [w name]]
+      [s33 [[word u128]] [call r2_tag] [p w node]]
+      [s34 [[type u64]] [call g_type] [word]]
+      [s35 [[term u64]] [call get_word] [args i]]
+      [s36 [[actual u64] [id u64]] [call g_parts] [term]]
+      [s37 [[ok bool]] [eq] [type actual]]
+      [s38 [[next u64]] [call r2_next] [w node]]
+      [s39 [[j u64]] [add] [i [u64 '1']]]
+      [s40 [] [call sp_put] [e [u64 '6'] id]]
+    ] [s41 if ok [next [p w e t result args n j next]] [fail []]]]
+    [done [[t u64] [result u64]] [
+      [s42 [[v u64]] [call g_term] [t result]]
+    ] [s43 ret [v]]]
+    [fail [] [
+    ] [s44 ret [[u64 '0']]]]
+  ]]
+  [fn g_construct [ptr u64 ptr u64] [u64] g_construct_contract [
+    [entry [[e ptr] [t u64] [args ptr] [n u64]] [
+      [s0 [[one bool]] [eq] [n [u64 '1']]]
+    ] [s1 if one [splat [e t args]] [start [e t args n]]]]
+    [splat [[e ptr] [t u64] [args ptr]] [
+      [s2 [[term u64]] [call get_word] [args [u64 '0']]]
+      [s3 [[ty u64] [id u64]] [call g_parts] [term]]
+      [s4 [[v u64]] [call g_splat] [e ty id t]]
+      [s5 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s6 if ok [done [t v]] [fail []]]]
+    [start [[e ptr] [t u64] [args ptr] [n u64]] [
+      [s7 [[v u64]] [call sp_result] [e t [u64 '80'] n]]
+    ] [s8 go [next [e t v args n [u64 '0'] [u64 '2']]]]]
+    [next [[e ptr] [t u64] [v u64] [args ptr] [n u64] [i u64] [size u64]] [
+      [s9 [[more bool]] [lt] [i n]]
+    ] [s10 if more [part [e t v args n i size]] [finish [t v size]]]]
+    [part [[e ptr] [t u64] [v u64] [args ptr] [n u64] [i u64] [size u64]] [
+      [s11 [[term u64]] [call get_word] [args i]]
+      [s12 [[ty u64] [id u64]] [call g_parts] [term]]
+      [s13 [[ok bool]] [le] [[u64 '3'] ty]]
+      [s14 [[total u64]] [add] [size ty]]
+      [s15 [[next u64]] [sub] [total [u64 '2']]]
+      [s16 [] [call sp_put] [e [u64 '6'] id]]
+      [s17 [[j u64]] [add] [i [u64 '1']]]
+    ] [s18 if ok [next [e t v args n j next]] [fail []]]]
+    [finish [[t u64] [v u64] [size u64]] [
+      [s19 [[ok bool]] [eq] [size t]]
+    ] [s20 if ok [done [t v]] [fail []]]]
+    [done [[t u64] [v u64]] [
+      [s21 [[term u64]] [call g_term] [t v]]
+    ] [s22 ret [term]]]
+    [fail [] [
+    ] [s23 ret [[u64 '0']]]]
+  ]]
+  [fn g_apply [ptr ptr ptr u64 u128 u64 ptr u64] [u64] g_apply_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [node u64] [tag u128] [op u64] [args ptr] [n u64]] [
+      [s0 [[user bool]] [eq] [op [u64 '0']]]
+    ] [s1 if user [call [p w e node args n]] [check [e tag op args n]]]]
+    [call [[p ptr] [w ptr] [e ptr] [node u64] [args ptr] [n u64]] [
+      [s2 [[term u64]] [call g_call] [p w e node args n]]
+    ] [s3 ret [term]]]
+    [check [[e ptr] [tag u128] [op u64] [args ptr] [n u64]] [
+      [s4 [[some bool]] [lt] [[u64 '0'] n]]
+    ] [s5 if some [construct [e tag op args n]] [fail []]]]
+    [construct [[e ptr] [tag u128] [op u64] [args ptr] [n u64]] [
+      [s6 [[lo bool]] [le] [[u64 '10'] op]]
+      [s7 [[hi bool]] [le] [op [u64 '12']]]
+      [s8 [[vec bool]] [and] [lo hi]]
+    ] [s9 if vec [vec [e op args n]] [classify [e tag op args n]]]]
+    [vec [[e ptr] [op u64] [args ptr] [n u64]] [
+      [s10 [[ty u64]] [sub] [op [u64 '6']]]
+      [s11 [[term u64]] [call g_construct] [e ty args n]]
+    ] [s12 ret [term]]]
+    [classify [[e ptr] [tag u128] [op u64] [args ptr] [n u64]] [
+      [s13 [[v u64]] [call get_word] [args [u64 '0']]]
+      [s14 [[t u64] [a u64]] [call g_parts] [v]]
+      [s15 [[one bool]] [eq] [n [u64 '1']]]
+    ] [s16 if one [unary [e tag op args t a]] [more [e op args n t a]]]]
+    [unary [[e ptr] [tag u128] [op u64] [args ptr] [t u64] [a u64]] [
+      [s17 [[lanes bool]] [eq] [op [u64 '13']]]
+    ] [s18 if lanes [lanes [e tag t a]] [types [e op args t a]]]]
+    [lanes [[e ptr] [tag u128] [t u64] [a u64]] [
+      [s19 [[term u64]] [call g_lanes] [e t a tag]]
+    ] [s20 ret [term]]]
+    [types [[e ptr] [op u64] [args ptr] [t u64] [a u64]] [
+      [s21 [[i bool]] [eq] [t [u64 '2']]]
+      [s22 [[f bool]] [eq] [t [u64 '3']]]
+      [s23 [[b bool]] [eq] [t [u64 '1']]]
+      [s24 [[float bool]] [eq] [op [u64 '8']]]
+      [s25 [[int bool]] [eq] [op [u64 '9']]]
+      [s26 [[neg bool]] [eq] [op [u64 '34']]]
+      [s27 [[inv bool]] [eq] [op [u64 '33']]]
+      [s28 [[x bool]] [and] [i float]]
+      [s29 [[y bool]] [and] [f int]]
+      [s30 [[z bool]] [and] [i neg]]
+      [s31 [[v bool]] [and] [b inv]]
+      [s32 [[first bool]] [or] [x z]]
+      [s33 [[plain bool]] [or] [first v]]
+      [s34 [[type u64]] [select] [x [u64 '3'] t]]
+      [s35 [[k u64]] [select] [x [u64 '111'] [u64 '126']]]
+      [s36 [[code u64]] [select] [v [u64 '168'] k]]
+    ] [s37 if plain [emit [e type code [u64 '1'] a [u64 '0']]] [convert [e op args a y]]]]
+    [convert [[e ptr] [op u64] [args ptr] [a u64] [int bool]] [
+    ] [s38 if int [int [e a]] [floating [e op args [u64 '1']]]]]
+    [int [[e ptr] [a u64]] [
+      [s39 [[term u64]] [call g_convert] [e a]]
+    ] [s40 ret [term]]]
+    [more [[e ptr] [op u64] [args ptr] [n u64] [t u64] [a u64]] [
+      [s41 [[v u64]] [call get_word] [args [u64 '1']]]
+      [s42 [[type u64] [b u64]] [call g_parts] [v]]
+      [s43 [[select bool]] [eq] [op [u64 '35']]]
+      [s44 [[three bool]] [eq] [n [u64 '3']]]
+      [s45 [[choose bool]] [and] [select three]]
+    ] [s46 if choose [choose [e args t a type b]] [pair [e op args n t a type b]]]]
+    [choose [[e ptr] [args ptr] [t u64] [a u64] [type u64] [b u64]] [
+      [s47 [[v u64]] [call get_word] [args [u64 '2']]]
+      [s48 [[other u64] [c u64]] [call g_parts] [v]]
+      [s49 [[ok bool]] [eq] [t [u64 '1']]]
+      [s50 [[same bool]] [eq] [type other]]
+      [s51 [[valid bool]] [and] [ok same]]
+    ] [s52 if valid [select [e a type b c]] [fail []]]]
+    [select [[e ptr] [a u64] [type u64] [b u64] [c u64]] [
+      [s53 [[term u64]] [call g_choose] [e a type b c]]
+    ] [s54 ret [term]]]
+    [pair [[e ptr] [op u64] [args ptr] [n u64] [t u64] [a u64] [type u64] [b u64]] [
+      [s55 [[same bool]] [eq] [t type]]
+      [s56 [[small bool]] [le] [t [u64 '2']]]
+      [s57 [[two bool]] [eq] [n [u64 '2']]]
+      [s58 [[exact bool]] [and] [same two]]
+      [s59 [[scalar bool]] [and] [exact small]]
+    ] [s60 if scalar [scalar [e op t a b]] [floating [e op args n]]]]
+    [scalar [[e ptr] [op u64] [t u64] [a u64] [b u64]] [
+      [s61 [[boolean bool]] [eq] [t [u64 '1']]]
+    ] [s62 if boolean [boolean [e op a b]] [integer [e op a b]]]]
+    [boolean [[e ptr] [op u64] [a u64] [b u64]] [
+      [s63 [[code u64]] [call g_boolean_op] [op]]
+      [s64 [[valid bool]] [lt] [[u64 '0'] code]]
+    ] [s65 if valid [emit [e [u64 '1'] code [u64 '2'] a b]] [fail []]]]
+    [integer [[e ptr] [op u64] [a u64] [b u64]] [
+      [s66 [[term u64]] [call g_integer] [e op a b]]
+    ] [s67 ret [term]]]
+    [emit [[e ptr] [type u64] [code u64] [n u64] [a u64] [b u64]] [
+      [s68 [[id u64]] [call sp_op] [e type code n a b [u64 '0'] [u64 '0']]]
+      [s69 [[term u64]] [call g_term] [type id]]
+    ] [s70 ret [term]]]
+    [floating [[e ptr] [op u64] [args ptr] [n u64]] [
+      [s71 [[term u64]] [call g_widen] [e op args n]]
+    ] [s72 ret [term]]]
+    [fail [] [
+    ] [s73 ret [[u64 '0']]]]
+  ]]
+])

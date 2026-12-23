@@ -2,6 +2,93 @@
 
 This note tracks ZUNO findings for the [self-hosting plan](0009-self-hosting.md). Paths refer to Trame at `1deb006` and the evolving draft identified in each review. Findings are source-level unless a verification result is explicitly recorded.
 
+## ZUNO-141 through ZUNO-160 · 23 December 2026
+
+The nine-minute retrieval window returned all 20 IDs and zero unreadable items. The queue hash was `855e02752a5f88a71a263f04a814234722c55278bef01dcddd5f7a38a73934b1`. Review used the compiler-01 draft at `7da4e77`, chapters 03 and 13, typed-02 and ports-01. Every response needed at least one branch spelling corrected. The implementations in `work/scheduled.trame` use explicit `go` and `if` transfers. The ranking weighs first-error preservation, reuse and implementation cost. The final column identifies deferred cases in `work/cases/zuno/scheduled.trc`. These producer cases exercise the new helpers through the source interpreter and have no authority over independent judgments.
+
+| Rank | Reply | Decision and evidence | Deferred case |
+|---:|---:|---|---|
+| 1 | 151 | Adapted. Check every adjacency and bound before the first write. The validated delta then fits in 128 bits. | Late gap and deficit with read-only grants, carry and borrow |
+| 2 | 147 | Adapted. Search the first possible segment, then preserve byte order and permission precedence. Writes skip marks. | Earlier uninitialized byte and later gap, tiny shares |
+| 3 | 156 | Adapted. Separate order from payload errors. A cancellation request still permits ordinary completion. | Timeout, repeated request, partial completion, repeated visibility |
+| 4 | 141 | Adapted. Compare the signed displacement against the available distances before adding. | Both i128 extremes and u64 one-past |
+| 5 | 148 | Adapted. Share 147's binary search and copy rows backward, including the split row. | Full table, exact boundary, distinct tail |
+| 6 | 153 | Adapted. Check both operand widths together and record the old release even on failed CAS. | Upper limb mismatch and unchanged successful write |
+| 7 | 146 | Adapted. Require reduced shares before scaling to units of 2^-127. Mark larger exponents unresolved. | Noncanonical zero, full, odd numerator, exponent 128 |
+| 8 | 150 | Adapted. Check one-based identity and lifetime before offset and frame. | Outer-frame one-past, escaping current-frame pointer |
+| 9 | 158 | Adapted. Keep completion and visibility distinct. Only a strictly intervening visibility tick allows finish. | Stale actor binding, blocked, partial and cancelled |
+| 10 | 152 | Adapted. A refused choice scans for other runnable actors before classifying terminal or deadlock. | Two waiters, external choice and completion |
+| 11 | 154 | Adapted. Bind endpoint identity as well as payload tuple and causal ticks. | Wrong instance, duplicate post and blocked take |
+| 12 | 155 | Adapted. All active phases exclude CPU access, even visible transfers awaiting finish. | Retired then visible, touching ranges, overflow |
+| 13 | 142 | Adapted. Use last-byte bounds and share the forward and inverse displacement. | Last u64 address, aliases, invalid inverse |
+| 14 | 144 | Adapted. Check width before extent and extent before alignment. | Simultaneous defects, insufficient alignment |
+| 15 | 157 | Adapted. Copy only the confirmed byte prefix and set exactly its marks. | Existing suffix, zero bytes and excess count |
+| 16 | 149 | Adapted. Compact in place, skipping stationary stores and comparing both limbs. | Equal adjacent runs and removed gaps |
+| 17 | 159 | Adapted. Reuse 153's width check for ports with exact direction. | Invalid direction, bit 127 and high-limb mismatch |
+| 18 | 160 | Adapted. Check model authority before loading and reuse 159's queued-read checks. | Denied model, bits 64, 127 and 128 |
+| 19 | 143 | Adapted. Mask the wrapping negative cursor and check remaining capacity before adding. | High alignment, exact end and rounding overflow |
+| 20 | 145 | Adapted. Require one whole authorizing row for the requested direction. | Overlapping partial rows, first match and overflow |
+
+The job decoder, runtime callers, end-to-end replay, independent correspondence checks and bulk execution remain pending. No timing claims follow from the algorithmic comparisons.
+
+## ZUNO-121 through ZUNO-140 · 23 December 2026
+
+The ten-minute clipboard window yielded all 20 requested replies, zero missing and zero unreadable. The queue hash was `5e5896289be855c10fead074bef79558b2be0090f4d2175c86405a95fc221e86`. Review used the compiler-01 draft at `7da4e77`, the Win64 layout of the installed Vulkan headers and the corresponding surface code. The ranking favors correctness and reuse across applications. All entries contributed to `work/player.trame`. The last column names pending coverage in `work/cases/zuno/player.rs`. There are no measurements or executed compiler checks for this batch.
+
+| Rank | Reply | Decision and evidence | Deferred case |
+|---:|---:|---|---|
+| 1 | 122 | Adapted. A CPU surface can have 32 public buffers. A compute plan reserves one for private state. Validate each graphics row while writing and discard a failed block. | Mixed descriptors, empty sets, 32-slot boundary |
+| 2 | 121 | Integrated. Two separate stage names and a dynamic-rendering chain fit a 768-byte call buffer. | Distinct names and independent blend and capture flags |
+| 3 | 132 | Integrated. Keep enabled features separate from queried capabilities and compact the extension list. | All four extension combinations |
+| 4 | 136 | Integrated. A 128-bit product holds the 8193-delta limit times a 24-bit significand. Use exact floor and saturation to avoid a rounding dependency in diagnostic timing. | Tiny periods, carry, saturation, invalid exponent |
+| 5 | 131 | Integrated. Compute-only submissions leave wait and signal fields empty. | Present and compute submissions with reused storage |
+| 6 | 125 | Integrated. Keep stage and access masks at full width and the queue family sentinel on both sides. | Access bit 32, ignored family indices |
+| 7 | 133 | Integrated. Only the validation mode enables the synchronization chain and layer. | Layer disabled, high addresses and API version |
+| 8 | 138 | Adapted. Share signed extraction with pointer input and translation with the synchronous message queue. | Negative coordinates, repeated keys, synthesized mouse |
+| 9 | 135 | Integrated. Check stride and pool separately and avoid shifting by the machine width. | Zero, 36 and 64 bits, pool-only overflow |
+| 10 | 134 | Integrated. Selection requires queue flags, capacity and presentation support in one family. | Unsupported widths and graphics-only families |
+| 11 | 126 | Integrated. Encode exact viewport axes through 2^24 using integer normalization. | Axes 1, 3, 1920 and the upper bound |
+| 12 | 123 | Integrated. Only one of the two argument pointers is set for a binding. | High handle and inactive pointer |
+| 13 | 137 | Integrated. Measure before writing and take the unsigned magnitude of signed minimum. | Exact capacity and unchanged one-short input |
+| 14 | 130 | Integrated. Reuse 102 and carry the selected transform and alpha to the swapchain call. | Fixed extent and transform selection |
+| 15 | 129 | Integrated. Keep allocation and view records disjoint in a single reusable block. | Nontrivial level count and high handle |
+| 16 | 139 | Integrated. Check monotonicity during wide summation and use nearest ranks. | Carry, inversion and 20 values |
+| 17 | 127 | Integrated. Bound the shift before clamping a short axis to one. | Last legal level, excess and asymmetric axes |
+| 18 | 140 | Integrated. Wrap a shelf only when the right margin would be crossed. | Exact fit, wrap and exhaustion |
+| 19 | 124 | Integrated. Use one embedded compute stage and the requested optimization flag. | Quick compilation and normal compilation |
+| 20 | 128 | Integrated. Two aligned paired stores cover adjacent filter and address fields. | Reset padding and unchanged argument values |
+
+These are checks of source and ABI arguments. Vulkan device behavior, validation reports, workload results and the independent compiler checks remain separate obligations.
+
+## ZUNO-101 through ZUNO-120 · 23 December 2026
+
+The eight-minute clipboard window yielded all 20 matching replies, zero missing IDs and zero unreadable items. This round used the local queue `private/ZUNO.json` with SHA-256 `74d9c35acb01871b782db372c327f7a5601dafbd4ac6e1ee15eb39b07ac49811` and the compiler-01 draft at `7da4e77`. The ranking favors correctness at service boundaries and coverage of both player modes. Each retained algorithm is in `work/player.trame`. The last column identifies pending cases in `work/cases/zuno/player.rs` for the installed driver. No runtime or speed result is claimed.
+
+| Rank | Reply | Decision and source evidence | Deferred case |
+|---:|---:|---|---|
+| 1 | 108 | Adapted. Check each local axis, the two-axis product before multiplying again, shared bytes and Int64. A full three-axis product may exceed u64. | Maximal u32 axes and one-short limits |
+| 2 | 109 | Adapted. Check both command lists and bound the indirect base by 893 to exclude the fault word. | Empty startup and bad final dispatch |
+| 3 | 101 | Integrated. Match all required memory flags within the mask. First local wins, otherwise the final compatible type wins. | Bit 31, empty range and two fallbacks |
+| 4 | 111 | Integrated for validated plans. Count private storage, optional metrics, per-slot allocations and public resources. | Exact range and insufficient allocations |
+| 5 | 106 | Adapted. Drop a redundant invalid Boolean. Preserve first retained draw consumption and check cache keys before CPU counts. | Invalid count on cache hit and miss |
+| 6 | 105 | Adapted. Preserve the broad source dependency on sample-to-color transitions and reject unknown layouts. | Exact masks and invalid enum |
+| 7 | 110 | Adapted. Validate each binding index and both descriptor and combined resource budgets. | Each one-short limit |
+| 8 | 112 | Adapted. Track presence separately and carry the masked deltas into the high word. | Missing versus zero, wrap and carry |
+| 9 | 116 | Adapted. Validate the scalar range and reserve terminator space for each UTF-16 output. | Truncation, surrogate, overlong and one-short |
+| 10 | 104 | Adapted. Check the extension terminator at the exact name length within the 256-byte field. | Suffix and length 255 |
+| 11 | 102 | Adapted. Use Boolean constants, reject inverted extents and honor 1, 8, 2, 4 alpha priority. | Fixed and clamped sizes, missing alpha |
+| 12 | 115 | Integrated. Scope errors precede probe and mode errors in the player parser. | Competing violations |
+| 13 | 114 | Adapted. Require typed u16 loads and preserve the signed lower endpoint. | Signed endpoints and unsigned sample cap |
+| 14 | 120 | Integrated. Emit a complete cancel record on overflow and the reserved leave identifier. | Full queue with stale data |
+| 15 | 119 | Adapted. Update focus before applying probe filtering. | Two focus changes around a close |
+| 16 | 118 | Integrated. Preserve sign bits and avoid controller reads during probes and inactivity. | Extreme stick values and empty input |
+| 17 | 107 | Adapted. Derive resource requirements from kind and level count. | Allocation flags and zero extent |
+| 18 | 103 | Integrated. Preserve enumeration order while checking both format and color space. | Wrong space before valid formats |
+| 19 | 117 | Integrated. Widen scaling and truncate signed half-differences toward zero. | Probe on smaller odd display |
+| 20 | 113 | Integrated. Stop the heap sift when the replacement already dominates both children. | Duplicates, descending, empty and unsigned maximum |
+
+Several supplied fragments used quoted Boolean digits. The installed subset requires the signs `+` and `-`. Helper order also changed where a caller preceded its callee. All decisions remain subject to the bulk compilation, independent correspondence and actual application runs in Decision 0009.
+
 ## ZUNO-81 through ZUNO-100 · 23 December 2026
 
 All 20 requested replies were present in the 180-minute clipboard window. None were unreadable. The review compared the proposals with the active `progress/provisional/self-host/compiler-01/work/` draft based on `1deb006`. The local queue for this round had SHA-256 `5dae56a0e1a7812b4ba971c36cfdd9e8215cc028950c6929213339e23e50ce5d`. Keep the working queue in `private/ZUNO.json` in this checkout and the reviewed findings here.

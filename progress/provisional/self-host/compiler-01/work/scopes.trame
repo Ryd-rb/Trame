@@ -1,0 +1,176 @@
+!s1 (name SystemScopes entry scoped_link decls [
+  [import front_decl procedure front_decl_contract]
+  [import front_site procedure front_site_contract]
+  [import front_unit procedure front_unit_contract]
+  [import span_parts procedure span_parts_contract]
+  [import join_equal procedure join_equal_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import site_pc procedure site_pc_contract]
+  [import site_byte procedure site_byte_contract]
+  [import xbytes procedure xbytes_contract]
+  [import copy_range procedure copy_range_contract]
+  [import check_statics procedure check_statics_contract]
+  [fn scope_alias [ptr u64 u64] [u64] scope_alias_contract [
+    [entry [[q ptr] [pos u64] [serial u64]] [
+      [s0 [[i u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '409891924338'] [u64 '5']]]
+      [s1 [[after u64]] [call site_pc] [q [u64 '4194304'] i serial]]
+      [s2 [[end u64]] [sub] [after [u64 '1']]]
+    ] [s3 ret [end]]]
+  ]]
+  [fn scope_unique [ptr ptr u64 u64 u64] [u64] scope_unique_contract [
+    [entry [[src ptr] [h ptr] [root u64] [end u64] [serial u64]] [
+      [s0 [[buf ptr]] [call byte_ptr] [h [u64 '62300000']]]
+    ] [s1 go [begin [src h root end serial buf]]]]
+    [begin [[src ptr] [h ptr] [root u64] [end u64] [serial u64] [buf ptr]] [
+      [s2 [[len u64]] [call scope_alias] [buf [u64 '0'] serial]]
+    ] [s3 go [next [src h root end serial buf len root]]]]
+    [next [[src ptr] [h ptr] [root u64] [end u64] [serial u64] [buf ptr] [len u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i end]]
+    ] [s5 if more [match [src h root end serial buf len i]] [done [serial]]]]
+    [match [[src ptr] [h ptr] [root u64] [end u64] [serial u64] [buf ptr] [len u64] [i u64]] [
+      [s6 [[meta ptr]] [call front_decl] [h i]]
+      [s7 [[name u64]] [call get_word] [meta [u64 '0']]]
+      [s8 [[a u64] [b u64]] [call span_parts] [name]]
+      [s9 [[same bool]] [call join_equal] [src a b buf [u64 '0'] len]]
+      [s10 [[j u64]] [add] [i [u64 '1']]]
+      [s11 [[k u64]] [add] [serial [u64 '1']]]
+    ] [s12 if same [begin [src h root end k buf]] [next [src h root end serial buf len j]]]]
+    [done [[serial u64]] [
+    ] [s13 ret [serial]]]
+  ]]
+  [fn scope_names [ptr ptr ptr u64 u64] [] scope_names_contract [
+    [entry [[src ptr] [h ptr] [g ptr] [root u64] [total u64]] [
+    ] [s0 go [next [src h g root total [u64 '0'] [u64 '0']]]]]
+    [next [[src ptr] [h ptr] [g ptr] [root u64] [total u64] [i u64] [serial u64]] [
+      [s1 [[more bool]] [lt] [i root]]
+    ] [s2 if more [item [src h g root total i serial]] [done []]]]
+    [item [[src ptr] [h ptr] [g ptr] [root u64] [total u64] [i u64] [serial u64]] [
+      [s3 [[offset u64]] [mul] [i [u64 '8']]]
+      [s4 [[addr u64]] [add] [offset [u64 '8']]]
+      [s5 [[kind u64]] [call get_word] [g addr]]
+      [s6 [[import bool]] [eq] [kind [u64 '2']]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if import [next [src h g root total j serial]] [store [src h g root total i serial j]]]]
+    [store [[src ptr] [h ptr] [g ptr] [root u64] [total u64] [i u64] [serial u64] [j u64]] [
+      [s9 [[v u64]] [call scope_unique] [src h root total serial]]
+      [s10 [[id u64]] [add] [v [u64 '1']]]
+      [s11 [[meta ptr]] [call front_decl] [h i]]
+      [s12 [] [call set_word] [meta [u64 '3'] id]]
+    ] [s13 go [next [src h g root total j id]]]]
+    [done [] [
+    ] [s14 ret []]]
+  ]]
+  [fn scope_replace [ptr ptr u64 u64 u64 u64 u64] [u64 u64] scope_replace_contract [
+    [entry [[src ptr] [q ptr] [start u64] [pos u64] [first u64] [last u64] [alias u64]] [
+      [s0 [[root bool]] [eq] [alias [u64 '0']]]
+    ] [s1 if root [unchanged [start pos]] [change [src q start pos first last alias]]]]
+    [unchanged [[start u64] [pos u64]] [
+    ] [s2 ret [start pos]]]
+    [change [[src ptr] [q ptr] [start u64] [pos u64] [first u64] [last u64] [alias u64]] [
+      [s3 [[s u8] [end u64]] [call copy_range] [src start first q [u64 '4194304'] pos]]
+      [s4 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s5 if ok [write [q end last alias]] [fail [last]]]]
+    [write [[q ptr] [end u64] [last u64] [alias u64]] [
+      [s6 [[serial u64]] [sub] [alias [u64 '1']]]
+      [s7 [[stop u64]] [call scope_alias] [q end serial]]
+    ] [s8 ret [last stop]]]
+    [fail [[last u64]] [
+    ] [s9 ret [last [u64 '4194305']]]]
+  ]]
+  [fn scope_body [ptr ptr ptr ptr ptr u64] [u64] scope_body_contract [
+    [entry [[src ptr] [q ptr] [g ptr] [h ptr] [meta ptr] [pos u64]] [
+      [s0 [[start u64]] [call get_word] [meta [u64 '1']]]
+      [s1 [[end u64]] [call get_word] [meta [u64 '2']]]
+      [s2 [[alias u64]] [call get_word] [meta [u64 '3']]]
+      [s3 [[first u64]] [call get_word] [meta [u64 '4']]]
+      [s4 [[last u64]] [call get_word] [meta [u64 '5']]]
+      [s5 [[index u64]] [call get_word] [meta [u64 '6']]]
+      [s6 [[count u64]] [call get_word] [meta [u64 '7']]]
+      [s7 [[limit u64]] [add] [index count]]
+      [s8 [[cursor u64] [next u64]] [call scope_replace] [src q start pos first last alias]]
+      [s9 [[base u64]] [call get_word] [g [u64 '0']]]
+    ] [s10 go [next [src q g h cursor end next index limit base]]]]
+    [next [[src ptr] [q ptr] [g ptr] [h ptr] [cursor u64] [end u64] [pos u64] [i u64] [limit u64] [base u64]] [
+      [s11 [[room bool]] [le] [pos [u64 '4194304']]]
+    ] [s12 if room [inspect [src q g h cursor end pos i limit base]] [fail []]]]
+    [inspect [[src ptr] [q ptr] [g ptr] [h ptr] [cursor u64] [end u64] [pos u64] [i u64] [limit u64] [base u64]] [
+      [s13 [[more bool]] [lt] [i limit]]
+    ] [s14 if more [site [src q g h cursor end pos i limit base]] [finish [src q cursor end pos]]]]
+    [site [[src ptr] [q ptr] [g ptr] [h ptr] [cursor u64] [end u64] [pos u64] [i u64] [limit u64] [base u64]] [
+      [s15 [[stride u64]] [mul] [i [u64 '16']]]
+      [s16 [[addr u64]] [add] [base stride]]
+      [s17 [[target u64]] [call field] [g addr [u64 '14']]]
+      [s18 [[none bool]] [eq] [target [u64 '0']]]
+      [s19 [[j u64]] [add] [i [u64 '1']]]
+    ] [s20 if none [next [src q g h cursor end pos j limit base]] [change [src q g h cursor end pos i j limit base target]]]]
+    [change [[src ptr] [q ptr] [g ptr] [h ptr] [cursor u64] [end u64] [pos u64] [i u64] [j u64] [limit u64] [base u64] [target u64]] [
+      [s21 [[ordinal u64]] [lsr] [target [u8 '3']]]
+      [s22 [[index u64]] [sub] [ordinal [u64 '1']]]
+      [s23 [[def ptr]] [call front_decl] [h index]]
+      [s24 [[alias u64]] [call get_word] [def [u64 '3']]]
+      [s25 [[meta ptr]] [call front_site] [h i]]
+      [s26 [[first u64]] [call get_word] [meta [u64 '4']]]
+      [s27 [[last u64]] [call get_word] [meta [u64 '5']]]
+      [s28 [[start u64] [next u64]] [call scope_replace] [src q cursor pos first last alias]]
+    ] [s29 go [next [src q g h start end next j limit base]]]]
+    [finish [[src ptr] [q ptr] [cursor u64] [end u64] [pos u64]] [
+      [s30 [[s u8] [size u64]] [call copy_range] [src cursor end q [u64 '4194304'] pos]]
+      [s31 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s32 if ok [done [size]] [fail []]]]
+    [done [[size u64]] [
+    ] [s33 ret [size]]]
+    [fail [] [
+    ] [s34 ret [[u64 '4194305']]]]
+  ]]
+  [fn scoped_link [ptr u64 ptr ptr ptr ptr] [u8 u64] scoped_link_contract [
+    [entry [[src ptr] [n u64] [h ptr] [g ptr] [w ptr] [q ptr]] [
+      [s0 [[count u64]] [call get_word] [h [u64 '6']]]
+      [s1 [[total u64]] [call get_word] [h [u64 '0']]]
+      [s2 [[last u64]] [sub] [count [u64 '1']]]
+      [s3 [[root ptr]] [call front_unit] [h last]]
+      [s4 [[first u64]] [call get_word] [root [u64 '5']]]
+      [s5 [[base u64]] [call get_word] [root [u64 '3']]]
+      [s6 [[head ptr]] [call front_decl] [h first]]
+      [s7 [[begin u64]] [call get_word] [head [u64 '1']]]
+      [s8 [[endindex u64]] [sub] [total [u64 '1']]]
+      [s9 [[tail ptr]] [call front_decl] [h endindex]]
+      [s10 [[after u64]] [call get_word] [tail [u64 '2']]]
+      [s11 [] [call scope_names] [src h g first total]]
+      [s12 [[s u8] [pos u64]] [call copy_range] [src base begin q [u64 '4194304'] [u64 '0']]]
+    ] [s13 go [next [src n h g w q total after [u64 '0'] pos [bool +]]]]]
+    [next [[src ptr] [n u64] [h ptr] [g ptr] [w ptr] [q ptr] [total u64] [after u64] [i u64] [pos u64] [first bool]] [
+      [s14 [[more bool]] [lt] [i total]]
+    ] [s15 if more [decl [src n h g w q total after i pos first]] [tail [src n w q after pos]]]]
+    [decl [[src ptr] [n u64] [h ptr] [g ptr] [w ptr] [q ptr] [total u64] [after u64] [i u64] [pos u64] [first bool]] [
+      [s16 [[stride u64]] [mul] [i [u64 '8']]]
+      [s17 [[addr u64]] [add] [stride [u64 '8']]]
+      [s18 [[kind u64]] [call get_word] [g addr]]
+      [s19 [[import bool]] [eq] [kind [u64 '2']]]
+      [s20 [[j u64]] [add] [i [u64 '1']]]
+    ] [s21 if import [next [src n h g w q total after j pos first]] [prepare [src n h g w q total after i j pos first]]]]
+    [prepare [[src ptr] [n u64] [h ptr] [g ptr] [w ptr] [q ptr] [total u64] [after u64] [i u64] [j u64] [pos u64] [first bool]] [
+      [s22 [[meta ptr]] [call front_decl] [h i]]
+    ] [s23 if first [emit [src n h g w q total after j pos meta]] [space [src n h g w q total after j pos meta]]]]
+    [space [[src ptr] [n u64] [h ptr] [g ptr] [w ptr] [q ptr] [total u64] [after u64] [j u64] [pos u64] [meta ptr]] [
+      [s24 [[start u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '32']]]
+    ] [s25 go [emit [src n h g w q total after j start meta]]]]
+    [emit [[src ptr] [n u64] [h ptr] [g ptr] [w ptr] [q ptr] [total u64] [after u64] [j u64] [pos u64] [meta ptr]] [
+      [s26 [[size u64]] [call scope_body] [src q g h meta pos]]
+      [s27 [[fits bool]] [le] [size [u64 '4194304']]]
+    ] [s28 if fits [next [src n h g w q total after j size [bool -]]] [fail [[u8 '57'] size]]]]
+    [tail [[src ptr] [n u64] [w ptr] [q ptr] [after u64] [pos u64]] [
+      [s29 [[s u8] [size u64]] [call copy_range] [src after n q [u64 '4194304'] pos]]
+      [s30 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s31 if ok [validate [w q size]] [fail [s size]]]]
+    [validate [[w ptr] [q ptr] [size u64]] [
+      [s32 [[s u8] [pos u64]] [call check_statics] [q size w [u64 '2000000']]]
+      [s33 [[ok bool]] [eq] [s [u8 '0']]]
+      [s34 [[value u64]] [select] [ok size pos]]
+    ] [s35 ret [s value]]]
+    [fail [[status u8] [pos u64]] [
+    ] [s36 ret [status pos]]]
+  ]]
+])

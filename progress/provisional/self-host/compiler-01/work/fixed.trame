@@ -1,0 +1,66 @@
+!s1 (name M2Fixed entry arm_emit decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import map_span procedure map_span_contract]
+  [import assemble procedure assemble_contract]
+  [import rv_get procedure rv_get_contract]
+  [import lower procedure lower_contract]
+  [import fold procedure fold_contract]
+  [import resolve procedure resolve_contract]
+  [import arm_assemble procedure arm_assemble_contract]
+  [import get_word procedure get_word_contract]
+  [fn rv_emit [ptr u64 ptr ptr ptr] [u64 u64] rv_emit_contract [
+    [entry [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr]] [
+      [s0 [[labels ptr]] [call byte_ptr] [tape [u64 '57376']]]
+      [s1 [[count u32]] [cast u32] [n]]
+      [s2 [[words u32]] [call assemble] [image count tape labels dst [bool -]]]
+      [s3 [[setup u64]] [call map_span] [map [u64 '0'] [u64 '64'] [u64 '0'] [u64 '16']]]
+    ] [s4 go [next [n labels map [u64 '0'] [u64 '16']]]]]
+    [next [[n u64] [labels ptr] [map ptr] [i u64] [start u64]] [
+      [s5 [[j u64]] [add] [i [u64 '1']]]
+      [s6 [[k u32]] [cast u32] [j]]
+      [s7 [[word u32]] [call rv_get] [labels k]]
+      [s8 [[v u64]] [cast u64] [word]]
+      [s9 [[end u64]] [mul] [v [u64 '4']]]
+      [s10 [[count u64]] [call map_span] [map j i start end]]
+      [s11 [[more bool]] [lt] [j n]]
+    ] [s12 if more [next [n labels map j end]] [done [end count]]]]
+    [done [[end u64] [count u64]] [
+      [s13 [[bytes u64]] [mul] [count [u64 '24']]]
+    ] [s14 ret [end bytes]]]
+  ]]
+  [fn arm_emit [ptr u64 ptr ptr ptr bool] [u64 u64] arm_emit_contract [
+    [entry [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [packed bool]] [
+    ] [s0 if packed [packed [image n tape map dst]] [guard [image n tape map dst]]]]
+    [guard [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr]] [
+      [s1 [[count u64]] [call fold] [image n tape]]
+      [s2 [[ok bool]] [eq] [count [u64 '10']]]
+    ] [s3 if ok [seal [count tape map dst]] [packed [image n tape map dst]]]]
+    [packed [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr]] [
+      [s4 [[count u64]] [call lower] [image n tape]]
+    ] [s5 go [seal [count tape map dst]]]]
+    [seal [[count u64] [tape ptr] [map ptr] [dst ptr]] [
+      [s6 [[fixed ptr]] [call byte_ptr] [tape [u64 '2592']]]
+      [s7 [[words u64]] [call resolve] [tape count fixed]]
+      [s8 [[size u64]] [call arm_assemble] [fixed words dst]]
+      [s9 [[head u64]] [call get_word] [fixed [u64 '0']]]
+      [s10 [[owner u64]] [lsr] [head [u8 '48']]]
+    ] [s11 go [next [fixed size map [u64 '1'] [u64 '0'] owner [u64 '0']]]]]
+    [next [[fixed ptr] [size u64] [map ptr] [i u64] [start u64] [owner u64] [k u64]] [
+      [s12 [[end u64]] [mul] [i [u64 '4']]]
+      [s13 [[more bool]] [lt] [i size]]
+    ] [s14 if more [row [fixed size map i start owner k end]] [done [map k owner start end]]]]
+    [row [[fixed ptr] [size u64] [map ptr] [i u64] [start u64] [owner u64] [k u64] [end u64]] [
+      [s15 [[field u64]] [call get_word] [fixed i]]
+      [s16 [[pc u64]] [lsr] [field [u8 '48']]]
+      [s17 [[same bool]] [eq] [owner pc]]
+      [s18 [[j u64]] [add] [i [u64 '1']]]
+    ] [s19 if same [next [fixed size map j start owner k]] [mark [fixed size map j start owner k end pc]]]]
+    [mark [[fixed ptr] [size u64] [map ptr] [j u64] [start u64] [owner u64] [k u64] [end u64] [pc u64]] [
+      [s20 [[index u64]] [call map_span] [map k owner start end]]
+    ] [s21 go [next [fixed size map j end pc index]]]]
+    [done [[map ptr] [k u64] [owner u64] [start u64] [end u64]] [
+      [s22 [[count u64]] [call map_span] [map k owner start end]]
+      [s23 [[bytes u64]] [mul] [count [u64 '24']]]
+    ] [s24 ret [end bytes]]]
+  ]]
+])

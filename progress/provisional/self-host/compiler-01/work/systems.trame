@@ -1,0 +1,119 @@
+!s1 (name MonitorBuild entry build_system decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import store_entry procedure store_entry_contract]
+  [import xbytes procedure xbytes_contract]
+  [import raw_le procedure raw_le_contract]
+  [import system_bind procedure system_bind_contract]
+  [import front_scan procedure front_scan_contract]
+  [import scoped_link procedure scoped_link_contract]
+  [import core_tables procedure core_tables_contract]
+  [import monitor_arity procedure monitor_arity_contract]
+  [import monitor_image procedure monitor_image_contract]
+  [import monitor_decode procedure monitor_decode_contract]
+  [import monitor_sites procedure monitor_sites_contract]
+  [import job_parse procedure job_parse_contract]
+  [import monitor_run procedure monitor_run_contract]
+  [import job_result procedure job_result_contract]
+  [fn monitor_compile [ptr ptr ptr ptr ptr u64] [u8 u64] monitor_compile_contract [
+    [entry [[c ptr] [nw ptr] [inner ptr] [exe ptr] [table ptr] [rows u64]] [
+      [s0 [[arity bool]] [call monitor_arity] [c nw]]
+      [s1 [[have u64]] [call get_word] [nw [u64 '3']]]
+      [s2 [[same bool]] [eq] [have rows]]
+      [s3 [[ok bool]] [and] [arity same]]
+    ] [s4 if ok [sizing [c nw inner exe table rows]] [fail [[u8 '99'] rows]]]]
+    [sizing [[c ptr] [nw ptr] [inner ptr] [exe ptr] [table ptr] [rows u64]] [
+      [s5 [[s u8] [n u64]] [call monitor_image] [c nw inner exe [u64 '0'] [u64 '0']]]
+      [s6 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s7 if ok [output [c nw inner exe table rows n]] [fail [s n]]]]
+    [output [[c ptr] [nw ptr] [inner ptr] [exe ptr] [table ptr] [rows u64] [n u64]] [
+      [s8 [[fuel u64]] [sub] [n [u64 '7']]]
+      [s9 [[s u8] [length u64]] [call monitor_image] [c nw inner exe [u64 '4194304'] fuel]]
+      [s10 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s11 if ok [decode [inner exe table rows length]] [fail [s length]]]]
+    [decode [[inner ptr] [exe ptr] [table ptr] [rows u64] [length u64]] [
+      [s12 [[ok bool] [at u64]] [call monitor_decode] [exe length inner rows table]]
+    ] [s13 if ok [done [length]] [fail [[u8 '99'] at]]]]
+    [done [[length u64]] [
+    ] [s14 ret [[u8 '0'] length]]]
+    [fail [[s u8] [pos u64]] [
+    ] [s15 ret [s pos]]]
+  ]]
+  [fn monitor_result [ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64] monitor_result_contract [
+    [entry [[src ptr] [w ptr] [g ptr] [h ptr] [c ptr] [nw ptr] [table ptr] [job ptr] [q ptr] [ctl ptr]] [
+      [s0 [[n u64]] [call get_word] [ctl [u64 '21']]]
+      [s1 [[length bool]] [eq] [n [u64 '4']]]
+      [s2 [[tag u64]] [call raw_le] [job n [u64 '0'] [u64 '4']]]
+      [s3 [[empty bool]] [eq] [tag [u64 '2116038945']]]
+      [s4 [[absent bool]] [and] [empty length]]
+    ] [s5 if absent [none [ctl q]] [parse [src w g h c nw table job q n]]]]
+    [none [[ctl ptr] [q ptr]] [
+      [s6 [[arg u64]] [call get_word] [ctl [u64 '19']]]
+      [s7 [[allowed bool]] [eq] [arg [u64 '0']]]
+    ] [s8 if allowed [default [q]] [fail [[u8 '96'] [u64 '0']]]]]
+    [default [[q ptr]] [
+      [s9 [[n u64]] [call xbytes] [q [u64 '4194304'] [u64 '0'] [u128 '2116038945'] [u64 '4']]]
+    ] [s10 ret [[u8 '0'] n]]]
+    [parse [[src ptr] [w ptr] [g ptr] [h ptr] [c ptr] [nw ptr] [table ptr] [job ptr] [q ptr] [n u64]] [
+      [s11 [[s u8] [pos u64]] [call job_parse] [job n w c nw]]
+      [s12 [[valid bool]] [eq] [s [u8 '0']]]
+    ] [s13 if valid [run [src w g h c nw table q]] [fail [s pos]]]]
+    [run [[src ptr] [w ptr] [g ptr] [h ptr] [c ptr] [nw ptr] [table ptr] [q ptr]] [
+      [s14 [[code u64] [ticks u64] [count u64]] [call monitor_run] [w table nw]]
+      [s15 [[ok bool]] [le] [code [u64 '11']]]
+    ] [s16 if ok [result [src w g h c q code ticks count]] [fail [[u8 '98'] ticks]]]]
+    [result [[src ptr] [w ptr] [g ptr] [h ptr] [c ptr] [q ptr] [code u64] [ticks u64] [count u64]] [
+      [s17 [[s u8] [n u64]] [call job_result] [src g h w c q code ticks count]]
+    ] [s18 ret [s n]]]
+    [fail [[s u8] [pos u64]] [
+    ] [s19 ret [s pos]]]
+  ]]
+  [fn build_system [ptr u64 ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] build_system_contract [
+    [entry [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [joined ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr]] [
+      [s0 [[g ptr]] [call byte_ptr] [w [u64 '16000000']]]
+      [s1 [[h ptr]] [call byte_ptr] [w [u64 '32000000']]]
+      [s2 [[ok bool] [at u64]] [call system_bind] [src sizes count h ctl]]
+    ] [s3 if ok [modules [src n sizes count w g h joined job sites result map exe info ctl]] [fail [[u8 '94'] at [u64 '0']]]]]
+    [modules [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [g ptr] [h ptr] [joined ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr]] [
+      [s4 [[manifest ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s5 [[s u8] [part u64] [pos u64]] [call front_scan] [src sizes count w g h manifest [u64 '127']]]
+      [s6 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s7 if ok [link [src n count w g h joined job sites result map exe info ctl]] [fail [s part pos]]]]
+    [link [[src ptr] [n u64] [count u64] [w ptr] [g ptr] [h ptr] [joined ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr]] [
+      [s8 [[s u8] [length u64]] [call scoped_link] [src n h g w joined]]
+      [s9 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s10 if ok [lower [src count w g h joined job sites result map exe info ctl length]] [fail [s count length]]]]
+    [lower [[src ptr] [count u64] [w ptr] [g ptr] [h ptr] [joined ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [length u64]] [
+      [s11 [[c ptr]] [call byte_ptr] [w [u64 '43000000']]]
+      [s12 [[nw ptr]] [call byte_ptr] [w [u64 '48000000']]]
+      [s13 [[inner ptr]] [call byte_ptr] [map [u64 '4194304']]]
+      [s14 [[table ptr]] [call byte_ptr] [map [u64 '8388608']]]
+      [s15 [[s u8] [value u64]] [call core_tables] [joined length w nw [u64 '6500000'] c sites result inner [u64 '4194304'] info]]
+      [s16 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s17 if ok [image [src count w g h job sites result map exe info ctl length c nw inner table]] [fail [s count value]]]]
+    [image [[src ptr] [count u64] [w ptr] [g ptr] [h ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [length u64] [c ptr] [nw ptr] [inner ptr] [table ptr]] [
+      [s18 [[rows u64]] [call get_word] [h [u64 '1']]]
+      [s19 [[s u8] [bytes u64]] [call monitor_compile] [c nw inner exe table rows]]
+      [s20 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s21 if ok [sites [src count w g h job sites result map exe info ctl length c nw inner table rows bytes]] [fail [s count bytes]]]]
+    [sites [[src ptr] [count u64] [w ptr] [g ptr] [h ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [length u64] [c ptr] [nw ptr] [inner ptr] [table ptr] [rows u64] [bytes u64]] [
+      [s22 [[s u8] [names u64]] [call monitor_sites] [src g h inner map sites exe bytes ctl]]
+      [s23 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s24 if ok [run [src count w g h job result info ctl length c nw table rows bytes names]] [fail [s count names]]]]
+    [run [[src ptr] [count u64] [w ptr] [g ptr] [h ptr] [job ptr] [result ptr] [info ptr] [ctl ptr] [length u64] [c ptr] [nw ptr] [table ptr] [rows u64] [bytes u64] [names u64]] [
+      [s25 [[s u8] [events u64]] [call monitor_result] [src w g h c nw table job result ctl]]
+      [s26 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s27 if ok [done [info ctl length rows bytes names events count]] [fail [s count events]]]]
+    [done [[info ptr] [ctl ptr] [length u64] [rows u64] [bytes u64] [names u64] [events u64] [count u64]] [
+      [s28 [[size u64]] [call get_word] [ctl [u64 '21']]]
+      [s29 [[maps u64]] [mul] [rows [u64 '64']]]
+      [s30 [] [call store_entry] [info [u64 '0'] length size names events]]
+      [s31 [] [call set_word] [info [u64 '4'] maps]]
+      [s32 [] [call set_word] [info [u64 '5'] bytes]]
+      [s33 [] [call set_word] [info [u64 '6'] [u64 '6']]]
+    ] [s34 ret [[u8 '0'] count bytes]]]
+    [fail [[s u8] [part u64] [pos u64]] [
+    ] [s35 ret [s part pos]]]
+  ]]
+])

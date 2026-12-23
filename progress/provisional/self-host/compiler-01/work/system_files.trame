@@ -1,0 +1,210 @@
+!s1 (name SystemFiles entry system_load decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import byte_at procedure byte_at_contract]
+  [import char_write procedure char_write_contract]
+  [import path_copy procedure path_copy_contract]
+  [import product_path procedure product_path_contract]
+  [import report procedure report_contract]
+  [import pin_part procedure pin_part_contract]
+  [import bundle_header procedure bundle_header_contract]
+  [import bundle_leaf procedure bundle_leaf_contract]
+  [import front_unit procedure front_unit_contract]
+  [import front_start procedure front_start_contract]
+  [import copy_range procedure copy_range_contract]
+  [import xbytes procedure xbytes_contract]
+  [fn system_member [ptr ptr u64] [bool] system_member_contract [
+    [entry [[ctl ptr] [h ptr] [index u64]] [
+      [s0 [[dst ptr]] [call byte_ptr] [ctl [u64 '4096']]]
+      [s1 [[pos u64]] [call path_copy] [ctl dst [u64 '2'] [bool -]]]
+      [s2 [[u ptr]] [call front_unit] [h index]]
+      [s3 [[leaf ptr]] [call bundle_leaf] [h index]]
+      [s4 [[len u64]] [call get_word] [u [u64 '1']]]
+      [s5 [[end u64]] [add] [len pos]]
+      [s6 [[room bool]] [lt] [end [u64 '2047']]]
+    ] [s7 if room [append [dst pos leaf len]] [fail []]]]
+    [append [[dst ptr] [pos u64] [leaf ptr] [len u64]] [
+      [s8 [] [call char_write] [dst pos [u16 '92']]]
+      [s9 [[start u64]] [add] [pos [u64 '1']]]
+    ] [s10 go [next [dst start leaf len [u64 '0']]]]]
+    [next [[dst ptr] [pos u64] [leaf ptr] [len u64] [i u64]] [
+      [s11 [[more bool]] [lt] [i len]]
+    ] [s12 if more [copy [dst pos leaf len i]] [done [dst pos]]]]
+    [copy [[dst ptr] [pos u64] [leaf ptr] [len u64] [i u64]] [
+      [s13 [[v u16]] [call byte_at] [leaf len i]]
+      [s14 [] [call char_write] [dst pos v]]
+      [s15 [[j u64]] [add] [i [u64 '1']]]
+      [s16 [[k u64]] [add] [pos [u64 '1']]]
+    ] [s17 go [next [dst k leaf len j]]]]
+    [done [[dst ptr] [pos u64]] [
+      [s18 [] [call char_write] [dst pos [u16 '0']]]
+    ] [s19 ret [[bool +]]]]
+    [fail [] [
+    ] [s20 ret [[bool -]]]]
+  ]]
+  [fn system_modules [ptr ptr] [u64 u64 u64 u64] system_modules_contract [
+    [entry [[ctl ptr] [h ptr]] [
+      [s0 [[part u64]] [call get_word] [ctl [u64 '9']]]
+      [s1 [[count u64]] [call get_word] [h [u64 '6']]]
+      [s2 [[size u64]] [call get_word] [ctl [u64 '8']]]
+      [s3 [[more bool]] [lt] [part count]]
+    ] [s4 if more [module [ctl h part size]] [done [ctl size count]]]]
+    [module [[ctl ptr] [h ptr] [part u64] [size u64]] [
+      [s5 [[valid bool]] [call system_member] [ctl h part]]
+      [s6 [[remain u64]] [sub] [[u64 '4194304'] size]]
+      [s7 [] [call set_word] [ctl [u64 '4'] [u64 '23']]]
+    ] [s8 if valid [read [remain]] [fail [ctl part]]]]
+    [read [[remain u64]] [
+    ] [s9 ret [[u64 '1'] remain [u64 '0'] [u64 '0']]]]
+    [done [[ctl ptr] [size u64] [count u64]] [
+      [s10 [] [call set_word] [ctl [u64 '4'] [u64 '3']]]
+    ] [s11 ret [[u64 '6'] size count [u64 '0']]]]
+    [fail [[ctl ptr] [part u64]] [
+      [s12 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl [u64 '5'] [u64 '82'] part [u64 '2048']]]
+    ] [s13 ret [a b c d]]]
+  ]]
+  [fn system_job [ptr ptr] [u64 u64 u64 u64] system_job_contract [
+    [entry [[ctl ptr] [job ptr]] [
+      [s0 [[mode u64]] [call get_word] [ctl [u64 '5']]]
+      [s1 [[arg u64]] [call get_word] [ctl [u64 '19']]]
+      [s2 [[build bool]] [eq] [mode [u64 '0']]]
+    ] [s3 if build [build [ctl job arg]] [replay [ctl]]]]
+    [build [[ctl ptr] [job ptr] [arg u64]] [
+      [s4 [[absent bool]] [eq] [arg [u64 '0']]]
+    ] [s5 if absent [none [ctl job]] [read [ctl arg]]]]
+    [none [[ctl ptr] [job ptr]] [
+      [s6 [[n u64]] [call xbytes] [job [u64 '4194304'] [u64 '0'] [u128 '2116038945'] [u64 '4']]]
+      [s7 [] [call set_word] [ctl [u64 '21'] n]]
+    ] [s8 ret [[u64 '6'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [read [[ctl ptr] [arg u64]] [
+      [s9 [[dst ptr]] [call byte_ptr] [ctl [u64 '4096']]]
+      [s10 [[pos u64]] [call path_copy] [ctl dst arg [bool -]]]
+    ] [s11 go [request [ctl]]]]
+    [replay [[ctl ptr]] [
+      [s12 [] [call product_path] [ctl [bool -] [u64 '3']]]
+    ] [s13 go [request [ctl]]]]
+    [request [[ctl ptr]] [
+      [s14 [] [call set_word] [ctl [u64 '4'] [u64 '24']]]
+    ] [s15 ret [[u64 '1'] [u64 '4194304'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn system_load [ptr ptr ptr ptr ptr ptr u64] [u64 u64 u64 u64] system_load_contract [
+    [entry [[ctl ptr] [src ptr] [sizes ptr] [w ptr] [job ptr] [file ptr] [phase u64]] [
+      [s0 [[h ptr]] [call byte_ptr] [w [u64 '32000000']]]
+      [s1 [[n u64]] [call get_word] [ctl [u64 '1']]]
+      [s2 [[check bool]] [eq] [phase [u64 '20']]]
+    ] [s3 if check [inspect [ctl n]] [other [ctl src sizes h job file phase n]]]]
+    [inspect [[ctl ptr] [attrs u64]] [
+      [s4 [[link u64]] [and] [attrs [u64 '1024']]]
+      [s5 [[safe bool]] [eq] [link [u64 '0']]]
+      [s6 [[dir u64]] [and] [attrs [u64 '16']]]
+      [s7 [[directory bool]] [eq] [dir [u64 '16']]]
+    ] [s8 if safe [path [ctl directory]] [fail [ctl [u64 '83'] [u64 '0'] attrs]]]]
+    [path [[ctl ptr] [directory bool]] [
+    ] [s9 if directory [manifest [ctl]] [single [ctl]]]]
+    [single [[ctl ptr]] [
+      [s10 [] [call set_word] [ctl [u64 '4'] [u64 '1']]]
+    ] [s11 ret [[u64 '1'] [u64 '4194304'] [u64 '0'] [u64 '0']]]]
+    [manifest [[ctl ptr]] [
+      [s12 [] [call product_path] [ctl [bool -] [u64 '10']]]
+      [s13 [] [call set_word] [ctl [u64 '4'] [u64 '21']]]
+      [s14 [] [call set_word] [ctl [u64 '20'] [u64 '1']]]
+    ] [s15 ret [[u64 '1'] [u64 '4194304'] [u64 '0'] [u64 '0']]]]
+    [other [[ctl ptr] [src ptr] [sizes ptr] [h ptr] [job ptr] [file ptr] [phase u64] [n u64]] [
+      [s16 [[head bool]] [eq] [phase [u64 '21']]]
+    ] [s17 if head [header [ctl h file n]] [data [ctl src sizes h job file phase n]]]]
+    [header [[ctl ptr] [h ptr] [file ptr] [n u64]] [
+      [s18 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s19 [[s u8] [bytes u64]] [call copy_range] [file [u64 '0'] n p [u64 '4194304'] [u64 '0']]]
+      [s20 [] [call set_word] [ctl [u64 '10'] n]]
+      [s21 [[ok bool] [count u64]] [call bundle_header] [p n h]]
+    ] [s22 if ok [count [ctl count]] [fail [ctl [u64 '94'] [u64 '0'] count]]]]
+    [count [[ctl ptr] [count u64]] [
+      [profile0 [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [profile1 [[scheduled bool]] [eq] [id [u64 '8']]]
+      [profile2 [[limit u64]] [select] [scheduled [u64 '256'] [u64 '64']]]
+      [s23 [[room bool]] [le] [count limit]]
+    ] [s24 if room [list [ctl]] [fail [ctl [u64 '95'] [u64 '0'] count]]]]
+    [list [[ctl ptr]] [
+      [s25 [] [call product_path] [ctl [bool -] [u64 '11']]]
+      [s26 [] [call set_word] [ctl [u64 '4'] [u64 '22']]]
+    ] [s27 ret [[u64 '7'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [data [[ctl ptr] [src ptr] [sizes ptr] [h ptr] [job ptr] [file ptr] [phase u64] [n u64]] [
+      [s28 [[list bool]] [eq] [phase [u64 '22']]]
+    ] [s29 if list [directory [ctl h n]] [content [ctl src sizes h job file phase n]]]]
+    [directory [[ctl ptr] [h ptr] [n u64]] [
+      [s30 [[count u64]] [call get_word] [h [u64 '6']]]
+      [s31 [[files u64]] [add] [count [u64 '1']]]
+      [s32 [[valid bool]] [eq] [files n]]
+    ] [s33 if valid [next [ctl h]] [fail [ctl [u64 '85'] [u64 '0'] n]]]]
+    [content [[ctl ptr] [src ptr] [sizes ptr] [h ptr] [job ptr] [file ptr] [phase u64] [n u64]] [
+      [s34 [[input bool]] [eq] [phase [u64 '24']]]
+    ] [s35 if input [job [ctl job file n]] [module [ctl src sizes h file n]]]]
+    [job [[ctl ptr] [job ptr] [file ptr] [n u64]] [
+      [s36 [[s u8] [count u64]] [call copy_range] [file [u64 '0'] n job [u64 '4194304'] [u64 '0']]]
+      [s37 [] [call set_word] [ctl [u64 '21'] count]]
+      [s38 [] [call set_word] [ctl [u64 '4'] [u64 '3']]]
+      [s39 [[size u64]] [call get_word] [ctl [u64 '8']]]
+      [s40 [[parts u64]] [call get_word] [ctl [u64 '9']]]
+    ] [s41 ret [[u64 '6'] size parts [u64 '0']]]]
+    [module [[ctl ptr] [src ptr] [sizes ptr] [h ptr] [file ptr] [n u64]] [
+      [s42 [[part u64]] [call get_word] [ctl [u64 '9']]]
+      [s43 [[leaf ptr]] [call bundle_leaf] [h part]]
+      [s44 [[hash bool]] [call pin_part] [ctl file n leaf [u64 '256']]]
+      [s45 [[positive bool]] [lt] [[u64 '0'] n]]
+      [s46 [[valid bool]] [and] [hash positive]]
+    ] [s47 if valid [copy [ctl src sizes h file n part]] [fail [ctl [u64 '84'] part n]]]]
+    [copy [[ctl ptr] [src ptr] [sizes ptr] [h ptr] [file ptr] [n u64] [part u64]] [
+      [s48 [[offset u64]] [call get_word] [ctl [u64 '8']]]
+      [s49 [[s u8] [end u64]] [call copy_range] [file [u64 '0'] n src [u64 '4194304'] offset]]
+      [s50 [] [call set_word] [sizes part n]]
+      [s51 [[j u64]] [add] [part [u64 '1']]]
+      [s52 [] [call set_word] [ctl [u64 '8'] end]]
+      [s53 [] [call set_word] [ctl [u64 '9'] j]]
+    ] [s54 go [next [ctl h]]]]
+    [next [[ctl ptr] [h ptr]] [
+      [s55 [[a u64] [b u64] [c u64] [d u64]] [call system_modules] [ctl h]]
+    ] [s56 ret [a b c d]]]
+    [fail [[ctl ptr] [reason u64] [part u64] [value u64]] [
+      [s57 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl [u64 '4'] reason part value]]
+    ] [s58 ret [a b c d]]]
+  ]]
+  [fn system_bind [ptr ptr u64 ptr ptr] [bool u64] system_bind_contract [
+    [entry [[src ptr] [sizes ptr] [count u64] [h ptr] [ctl ptr]] [
+      [s0 [[dir u64]] [call get_word] [ctl [u64 '20']]]
+      [s1 [[single bool]] [eq] [dir [u64 '0']]]
+    ] [s2 if single [single [h count]] [manifest [src sizes count h ctl]]]]
+    [single [[h ptr] [count u64]] [
+      [s3 [] [call front_start] [h]]
+      [s4 [] [call set_word] [h [u64 '6'] [u64 '1']]]
+      [s5 [[ok bool]] [eq] [count [u64 '1']]]
+    ] [s6 ret [ok count]]]
+    [manifest [[src ptr] [sizes ptr] [count u64] [h ptr] [ctl ptr]] [
+      [s7 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s8 [[n u64]] [call get_word] [ctl [u64 '10']]]
+      [s9 [[valid bool] [num u64]] [call bundle_header] [p n h]]
+      [s10 [[same bool]] [eq] [num count]]
+      [profile0 [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [profile1 [[scheduled bool]] [eq] [id [u64 '8']]]
+      [profile2 [[limit u64]] [select] [scheduled [u64 '256'] [u64 '64']]]
+      [s11 [[small bool]] [le] [count limit]]
+      [s12 [[x bool]] [and] [same small]]
+      [s13 [[ok bool]] [and] [x valid]]
+    ] [s14 if ok [next [src sizes count h ctl [u64 '0'] [u64 '0']]] [fail [num]]]]
+    [next [[src ptr] [sizes ptr] [count u64] [h ptr] [ctl ptr] [i u64] [base u64]] [
+      [s15 [[p ptr]] [call byte_ptr] [src base]]
+      [s16 [[n u64]] [call get_word] [sizes i]]
+      [s17 [[leaf ptr]] [call bundle_leaf] [h i]]
+      [s18 [[ok bool]] [call pin_part] [ctl p n leaf [u64 '256']]]
+    ] [s19 if ok [advance [src sizes count h ctl i base n]] [fail [i]]]]
+    [advance [[src ptr] [sizes ptr] [count u64] [h ptr] [ctl ptr] [i u64] [base u64] [n u64]] [
+      [s20 [[j u64]] [add] [i [u64 '1']]]
+      [s21 [[pos u64]] [add] [base n]]
+      [s22 [[more bool]] [lt] [j count]]
+    ] [s23 if more [next [src sizes count h ctl j pos]] [done [count]]]]
+    [done [[count u64]] [
+    ] [s24 ret [[bool +] count]]]
+    [fail [[pos u64]] [
+    ] [s25 ret [[bool -] pos]]]
+  ]]
+])

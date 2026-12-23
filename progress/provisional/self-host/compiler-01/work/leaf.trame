@@ -1,0 +1,215 @@
+!s1 (name M2Leaf entry x86_leaf decls [
+  [import m2_live procedure m2_live_contract]
+  [import um_bit procedure um_bit_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import fields procedure fields_contract]
+  [import xzero procedure xzero_contract]
+  [import m2_emit procedure m2_emit_contract]
+  [import map_span procedure map_span_contract]
+  [fn leaf_free [ptr u64 u64 u64 bool] [u64] leaf_free_contract [
+    [entry [[regs ptr] [live u64] [x u64] [y u64] [compare bool]] [
+    ] [s0 go [scan [regs live x y compare [u64 '0'] [u64 '0']]]]]
+    [scan [[regs ptr] [live u64] [x u64] [y u64] [compare bool] [i u64] [used u64]] [
+      [s1 [[r u64]] [call get_word] [regs i]]
+      [s2 [[bit u64]] [call um_bit] [i]]
+      [s3 [[mask u64]] [and] [bit live]]
+      [s4 [[retain bool]] [lt] [[u64 '0'] mask]]
+      [s5 [[reg u64]] [call um_bit] [r]]
+      [s6 [[all u64]] [or] [used reg]]
+      [s7 [[u u64]] [select] [retain all used]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+      [s9 [[more bool]] [lt] [j [u64 '16']]]
+    ] [s10 if more [scan [regs live x y compare j u]] [first [x y compare u]]]]
+    [first [[x u64] [y u64] [compare bool] [used u64]] [
+      [s11 [[v u64]] [call um_bit] [x]]
+      [s12 [[occupied u64]] [and] [used v]]
+      [s13 [[ok bool]] [eq] [occupied [u64 '0']]]
+      [s14 [[bank bool]] [le] [[u64 '8'] x]]
+      [s15 [[reuse bool]] [and] [bank ok]]
+    ] [s16 if reuse [done [x]] [choose [y compare used [u64 '8']]]]]
+    [choose [[y u64] [compare bool] [used u64] [d u64]] [
+      [s17 [[v u64]] [call um_bit] [d]]
+      [s18 [[occupied u64]] [and] [used v]]
+      [s19 [[free bool]] [eq] [occupied [u64 '0']]]
+      [s20 [[overwrite bool]] [eq] [d y]]
+      [s21 [[bad bool]] [select] [compare [bool -] overwrite]]
+      [s22 [[ok bool]] [select] [bad [bool -] free]]
+    ] [s23 if ok [done [d]] [next [y compare used d]]]]
+    [next [[y u64] [compare bool] [used u64] [d u64]] [
+      [s24 [[j u64]] [add] [d [u64 '1']]]
+      [s25 [[more bool]] [le] [j [u64 '11']]]
+    ] [s26 if more [choose [y compare used j]] [done [[u64 '0']]]]]
+    [done [[d u64]] [
+    ] [s27 ret [d]]]
+  ]]
+  [fn leaf_narrow [ptr ptr ptr u64 u64] [u64] leaf_narrow_contract [
+    [entry [[dst ptr] [cuts ptr] [wide ptr] [pos u64] [r u64]] [
+      [s0 [[dirty u64]] [call get_word] [wide r]]
+      [s1 [[clean bool]] [eq] [dirty [u64 '0']]]
+    ] [s2 if clean [done [pos]] [cast [dst cuts wide pos r]]]]
+    [cast [[dst ptr] [cuts ptr] [wide ptr] [pos u64] [r u64]] [
+      [s3 [[end u64]] [call m2_emit] [dst cuts pos [u64 '20'] [u64 '32'] r r [u64 '0']]]
+      [s4 [] [call set_word] [wide r [u64 '0']]]
+    ] [s5 ret [end]]]
+    [done [[pos u64]] [
+    ] [s6 ret [pos]]]
+  ]]
+  [fn leaf_binary [ptr ptr ptr u64 u64 u64 u64 u64 u64] [u64 u64] leaf_binary_contract [
+    [entry [[dst ptr] [cuts ptr] [wide ptr] [pos u64] [op u64] [d u64] [x u64] [y u64] [c u64]] [
+      [s0 [[leq bool]] [eq] [op [u64 '5']]]
+      [s1 [[equal bool]] [eq] [op [u64 '6']]]
+      [s2 [[ult bool]] [eq] [op [u64 '13']]]
+      [s3 [[p bool]] [or] [leq equal]]
+      [s4 [[compare bool]] [or] [p ult]]
+    ] [s5 if compare [compare [dst cuts wide pos op d x y leq]] [ordinary [dst cuts wide pos op d x y c]]]]
+    [compare [[dst ptr] [cuts ptr] [wide ptr] [pos u64] [op u64] [d u64] [x u64] [y u64] [leq bool]] [
+      [s6 [[a u64]] [call leaf_narrow] [dst cuts wide pos x]]
+      [s7 [[b u64]] [call leaf_narrow] [dst cuts wide a y]]
+      [s8 [[cc u64]] [select] [leq [u64 '14'] op]]
+      [s9 [[i u64]] [call m2_emit] [dst cuts b [u64 '5'] [u64 '32'] x y [u64 '0']]]
+      [s10 [[j u64]] [call m2_emit] [dst cuts i cc [u64 '8'] d [u64 '0'] [u64 '0']]]
+      [s11 [[end u64]] [call m2_emit] [dst cuts j [u64 '15'] [u64 '32'] d d [u64 '0']]]
+    ] [s12 ret [end [u64 '0']]]]
+    [ordinary [[dst ptr] [cuts ptr] [wide ptr] [pos u64] [op u64] [d u64] [x u64] [y u64] [c u64]] [
+      [s13 [[wx u64]] [call get_word] [wide x]]
+      [s14 [[wy u64]] [call get_word] [wide y]]
+      [s15 [[right bool]] [eq] [op [u64 '10']]]
+      [s16 [[dirty bool]] [eq] [wx [u64 '1']]]
+      [s17 [[narrow bool]] [and] [right dirty]]
+      [s18 [[same bool]] [eq] [d x]]
+      [s19 [[copy bool]] [select] [same narrow [bool +]]]
+      [s20 [[kind u64]] [select] [narrow [u64 '20'] [u64 '2']]]
+    ] [s21 if copy [move [dst cuts pos op d x y c wx wy right kind]] [alu [dst cuts pos op d y c wx wy right]]]]
+    [move [[dst ptr] [cuts ptr] [pos u64] [op u64] [d u64] [x u64] [y u64] [c u64] [wx u64] [wy u64] [right bool] [kind u64]] [
+      [s22 [[j u64]] [call m2_emit] [dst cuts pos kind [u64 '32'] d x [u64 '0']]]
+    ] [s23 go [alu [dst cuts j op d y c wx wy right]]]]
+    [alu [[dst ptr] [cuts ptr] [pos u64] [op u64] [d u64] [y u64] [c u64] [wx u64] [wy u64] [right bool]] [
+      [s24 [[end u64]] [call m2_emit] [dst cuts pos op [u64 '32'] d y c]]
+      [s25 [[mask bool]] [eq] [op [u64 '7']]]
+      [s26 [[xor bool]] [eq] [op [u64 '8']]]
+      [s27 [[or bool]] [eq] [op [u64 '9']]]
+      [s28 [[both bool]] [or] [xor or]]
+      [s29 [[u u64]] [or] [wx wy]]
+      [s30 [[v u64]] [and] [wx wy]]
+      [s31 [[p u64]] [select] [both u [u64 '1']]]
+      [s32 [[q u64]] [select] [mask v p]]
+      [s33 [[dirty u64]] [select] [right [u64 '0'] q]]
+    ] [s34 ret [end dirty]]]
+  ]]
+  [fn leaf_value [ptr ptr ptr ptr u64 u64 u64 u64 u64 u64] [u64] leaf_value_contract [
+    [entry [[regs ptr] [wide ptr] [dst ptr] [cuts ptr] [pos u64] [live u64] [op u64] [a u64] [b u64] [c u64]] [
+      [s0 [[mask u64]] [call um_bit] [a]]
+      [s1 [[saved u64]] [xor] [mask live]]
+      [s2 [[literal bool]] [eq] [op [u64 '1']]]
+    ] [s3 if literal [literal [regs wide dst cuts pos saved a b c]] [data [regs wide dst cuts pos saved op a b c]]]]
+    [literal [[regs ptr] [wide ptr] [dst ptr] [cuts ptr] [pos u64] [saved u64] [a u64] [b u64] [c u64]] [
+      [s4 [[d u64]] [call leaf_free] [regs saved [u64 '0'] [u64 '0'] [bool -]]]
+      [s5 [[ok bool]] [lt] [[u64 '0'] d]]
+      [s6 [[hi u64]] [mul] [c [u64 '256']]]
+      [s7 [[v u64]] [add] [b hi]]
+    ] [s8 if ok [constant [regs wide dst cuts pos a d v]] [fail []]]]
+    [constant [[regs ptr] [wide ptr] [dst ptr] [cuts ptr] [pos u64] [a u64] [d u64] [v u64]] [
+      [s9 [[end u64]] [call m2_emit] [dst cuts pos [u64 '1'] [u64 '32'] d [u64 '0'] v]]
+    ] [s10 go [save [regs wide a d end [u64 '0']]]]]
+    [data [[regs ptr] [wide ptr] [dst ptr] [cuts ptr] [pos u64] [saved u64] [op u64] [a u64] [b u64] [c u64]] [
+      [s11 [[x u64]] [call get_word] [regs b]]
+      [s12 [[other u64]] [call get_word] [regs c]]
+      [s13 [[left bool]] [eq] [op [u64 '11']]]
+      [s14 [[right bool]] [eq] [op [u64 '10']]]
+      [s15 [[shift bool]] [or] [left right]]
+      [s16 [[zero bool]] [eq] [c [u64 '0']]]
+      [s17 [[nop bool]] [and] [zero shift]]
+      [s18 [[copy bool]] [eq] [op [u64 '2']]]
+      [s19 [[move bool]] [or] [copy nop]]
+      [s20 [[y u64]] [select] [shift [u64 '0'] other]]
+    ] [s21 if move [move [regs pos a x]] [allocate [regs wide dst cuts pos saved op a x y c]]]]
+    [move [[regs ptr] [pos u64] [a u64] [x u64]] [
+      [s22 [] [call set_word] [regs a x]]
+    ] [s23 ret [pos]]]
+    [allocate [[regs ptr] [wide ptr] [dst ptr] [cuts ptr] [pos u64] [saved u64] [op u64] [a u64] [x u64] [y u64] [c u64]] [
+      [s24 [[leq bool]] [eq] [op [u64 '5']]]
+      [s25 [[equal bool]] [eq] [op [u64 '6']]]
+      [s26 [[ult bool]] [eq] [op [u64 '13']]]
+      [s27 [[p bool]] [or] [leq equal]]
+      [s28 [[compare bool]] [or] [p ult]]
+      [s29 [[d u64]] [call leaf_free] [regs saved x y compare]]
+      [s30 [[ok bool]] [lt] [[u64 '0'] d]]
+    ] [s31 if ok [binary [regs wide dst cuts pos op a d x y c]] [fail []]]]
+    [binary [[regs ptr] [wide ptr] [dst ptr] [cuts ptr] [pos u64] [op u64] [a u64] [d u64] [x u64] [y u64] [c u64]] [
+      [s32 [[end u64] [dirty u64]] [call leaf_binary] [dst cuts wide pos op d x y c]]
+    ] [s33 go [save [regs wide a d end dirty]]]]
+    [save [[regs ptr] [wide ptr] [a u64] [d u64] [end u64] [dirty u64]] [
+      [s34 [] [call set_word] [regs a d]]
+      [s35 [] [call set_word] [wide d dirty]]
+    ] [s36 ret [end]]]
+    [fail [] [
+    ] [s37 ret [[u64 '65536']]]]
+  ]]
+  [fn leaf_output [ptr ptr ptr ptr u64 u64 u64] [u64] leaf_output_contract [
+    [entry [[regs ptr] [wide ptr] [dst ptr] [cuts ptr] [pos u64] [d u64] [cell u64]] [
+      [s0 [[r u64]] [call get_word] [regs cell]]
+      [s1 [[v u64]] [call get_word] [wide r]]
+      [s2 [[dirty bool]] [eq] [v [u64 '1']]]
+      [s3 [[op u64]] [select] [dirty [u64 '20'] [u64 '2']]]
+      [s4 [[end u64]] [call m2_emit] [dst cuts pos op [u64 '32'] d r [u64 '0']]]
+    ] [s5 ret [end]]]
+  ]]
+  [fn x86_leaf [ptr u64 ptr ptr ptr ptr] [u64 u64] x86_leaf_contract [
+    [entry [[raw ptr] [n u64] [live ptr] [map ptr] [dst ptr] [cuts ptr]] [
+      [s0 [[image ptr]] [call byte_ptr] [raw [u64 '8']]]
+      [s1 [[input u64] [deleted u64] [swaps u64] [peak u64] [used u64]] [call m2_live] [raw n live]]
+      [s2 [[regs ptr]] [call byte_ptr] [live [u64 '1024']]]
+      [s3 [[wide ptr]] [call byte_ptr] [live [u64 '1152']]]
+      [s4 [] [call xzero] [wide [u64 '128'] [u64 '0'] [u64 '128']]]
+      [s5 [] [call set_word] [regs [u64 '0'] [u64 '7']]]
+    ] [s6 go [init [image n live map dst cuts regs wide input [u64 '1']]]]]
+    [init [[image ptr] [n u64] [live ptr] [map ptr] [dst ptr] [cuts ptr] [regs ptr] [wide ptr] [input u64] [i u64]] [
+      [s7 [] [call set_word] [regs i [u64 '6']]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+      [s9 [[more bool]] [lt] [j [u64 '16']]]
+    ] [s10 if more [init [image n live map dst cuts regs wide input j]] [start [image n live map dst cuts regs wide input]]]]
+    [start [[image ptr] [n u64] [live ptr] [map ptr] [dst ptr] [cuts ptr] [regs ptr] [wide ptr] [input u64]] [
+      [s11 [[zero bool]] [lt] [[u64 '1'] input]]
+    ] [s12 if zero [setup [image n live map dst cuts regs wide]] [next [image n live map dst cuts regs wide [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [setup [[image ptr] [n u64] [live ptr] [map ptr] [dst ptr] [cuts ptr] [regs ptr] [wide ptr]] [
+      [s13 [[pos u64]] [call m2_emit] [dst cuts [u64 '0'] [u64 '1'] [u64 '32'] [u64 '6'] [u64 '0'] [u64 '0']]]
+      [s14 [[k u64]] [call map_span] [map [u64 '0'] [u64 '64'] [u64 '0'] pos]]
+    ] [s15 go [next [image n live map dst cuts regs wide [u64 '0'] pos k]]]]
+    [next [[image ptr] [n u64] [live ptr] [map ptr] [dst ptr] [cuts ptr] [regs ptr] [wide ptr] [pc u64] [pos u64] [k u64]] [
+      [s16 [[op u64] [a u64] [b u64] [c u64]] [call fields] [image pc]]
+      [s17 [[i u64]] [add] [pc [u64 '1']]]
+      [s18 [[end bool]] [eq] [i n]]
+      [s19 [[pure bool]] [lt] [op [u64 '16']]]
+    ] [s20 if end [finish [map dst cuts regs wide pc pos k a b c]] [check [image n live map dst cuts regs wide pc i pos k op a b c pure]]]]
+    [check [[image ptr] [n u64] [live ptr] [map ptr] [dst ptr] [cuts ptr] [regs ptr] [wide ptr] [pc u64] [i u64] [pos u64] [k u64] [op u64] [a u64] [b u64] [c u64] [pure bool]] [
+    ] [s21 if pure [body [image n live map dst cuts regs wide pc i pos k op a b c]] [fail []]]]
+    [body [[image ptr] [n u64] [live ptr] [map ptr] [dst ptr] [cuts ptr] [regs ptr] [wide ptr] [pc u64] [i u64] [pos u64] [k u64] [op u64] [a u64] [b u64] [c u64]] [
+      [s22 [[slot u64]] [add] [pc [u64 '64']]]
+      [s23 [[out u64]] [call get_word] [live slot]]
+      [s24 [[bit u64]] [call um_bit] [a]]
+      [s25 [[needed u64]] [and] [out bit]]
+      [s26 [[dead bool]] [eq] [needed [u64 '0']]]
+    ] [s27 if dead [next [image n live map dst cuts regs wide i pos k]] [emit [image n live map dst cuts regs wide pc i pos k op a b c out]]]]
+    [emit [[image ptr] [n u64] [live ptr] [map ptr] [dst ptr] [cuts ptr] [regs ptr] [wide ptr] [pc u64] [i u64] [pos u64] [k u64] [op u64] [a u64] [b u64] [c u64] [out u64]] [
+      [s28 [[end u64]] [call leaf_value] [regs wide dst cuts pos out op a b c]]
+      [s29 [[ok bool]] [lt] [end [u64 '65536']]]
+    ] [s30 if ok [check_span [image n live map dst cuts regs wide pc i pos k end]] [fail []]]]
+    [check_span [[image ptr] [n u64] [live ptr] [map ptr] [dst ptr] [cuts ptr] [regs ptr] [wide ptr] [pc u64] [i u64] [pos u64] [k u64] [end u64]] [
+      [s31 [[empty bool]] [eq] [pos end]]
+    ] [s32 if empty [next [image n live map dst cuts regs wide i pos k]] [span [image n live map dst cuts regs wide pc i pos k end]]]]
+    [span [[image ptr] [n u64] [live ptr] [map ptr] [dst ptr] [cuts ptr] [regs ptr] [wide ptr] [pc u64] [i u64] [pos u64] [k u64] [end u64]] [
+      [s33 [[j u64]] [call map_span] [map k pc pos end]]
+    ] [s34 go [next [image n live map dst cuts regs wide i end j]]]]
+    [finish [[map ptr] [dst ptr] [cuts ptr] [regs ptr] [wide ptr] [pc u64] [pos u64] [k u64] [a u64] [b u64] [c u64]] [
+      [s35 [[x u64]] [call leaf_output] [regs wide dst cuts pos [u64 '0'] a]]
+      [s36 [[y u64]] [call leaf_output] [regs wide dst cuts x [u64 '2'] b]]
+      [s37 [[z u64]] [call leaf_output] [regs wide dst cuts y [u64 '1'] c]]
+      [s38 [[j u64]] [call map_span] [map k pc pos z]]
+      [s39 [[bytes u64]] [mul] [j [u64 '24']]]
+    ] [s40 ret [z bytes]]]
+    [fail [] [
+    ] [s41 ret [[u64 '0'] [u64 '0']]]]
+  ]]
+])

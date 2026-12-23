@@ -1,0 +1,144 @@
+!s1 (name ScheduledIndex entry us_project decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import code_name procedure code_name_contract]
+  [import code_push procedure code_push_contract]
+  [import code_value procedure code_value_contract]
+  [import code_values procedure code_values_contract]
+  [import code_edge procedure code_edge_contract]
+  [import front_site procedure front_site_contract]
+  [import front_decl procedure front_decl_contract]
+  [import step_parts procedure step_parts_contract]
+  [import wire_take procedure wire_take_contract]
+  [import wire_expect procedure wire_expect_contract]
+  [import after_group procedure after_group_contract]
+  [fn us_names [ptr u64 ptr u64] [bool] us_names_contract [
+    [entry [[p ptr] [n u64] [w ptr] [first u64]] [
+      [s0 [[end u64]] [call get_word] [w [u64 '5']]]
+      [s1 [[base u64]] [call get_word] [w [u64 '6']]]
+      [s2 [[sum u64]] [add] [n end]]
+      [s3 [[fits bool]] [lt] [sum [u64 '8388608']]]
+    ] [s4 if fits [next [p n w first end base [u64 '0']]] [done [[bool -]]]]]
+    [next [[p ptr] [n u64] [w ptr] [tick u64] [end u64] [i u64] [count u64]] [
+      [s5 [[more bool]] [lt] [i end]]
+    ] [s6 if more [item [p n w tick end i count]] [done [[bool +]]]]]
+    [item [[p ptr] [n u64] [w ptr] [tick u64] [end u64] [i u64] [count u64]] [
+      [s7 [[word u64]] [call get_word] [w i]]
+      [s8 [[at u64]] [and] [word [u64 '4294967295']]]
+      [s9 [[kind u64]] [lsr] [word [u8 '32']]]
+      [s10 [[block bool]] [eq] [kind [u64 '1']]]
+      [s11 [[param bool]] [eq] [kind [u64 '2']]]
+      [s12 [[out bool]] [eq] [kind [u64 '4']]]
+      [s13 [[local bool]] [or] [param out]]
+      [s14 [[write bool]] [or] [local block]]
+      [s15 [[j u64]] [add] [i [u64 '1']]]
+    ] [s16 if write [name [p n w tick end j count at block]] [advance [p n w tick end j count]]]]
+    [name [[p ptr] [n u64] [w ptr] [tick u64] [end u64] [j u64] [count u64] [at u64] [block bool]] [
+      [s17 [[pos u64]] [call code_name] [p n at]]
+      [s18 [[key u64]] [add] [end pos]]
+      [s19 [[id u64]] [select] [block tick count]]
+      [s20 [] [call set_word] [w key id]]
+      [s21 [[inc u64]] [add] [count [u64 '1']]]
+      [s22 [[num u64]] [select] [block [u64 '0'] inc]]
+      [s23 [[ok bool]] [le] [num [u64 '65536']]]
+    ] [s24 if ok [next [p n w tick end j num]] [done [[bool -]]]]]
+    [advance [[p ptr] [n u64] [w ptr] [tick u64] [end u64] [j u64] [count u64]] [
+      [s25 [[v u64]] [add] [tick [u64 '1']]]
+    ] [s26 go [next [p n w v end j count]]]]
+    [done [[ok bool]] [
+    ] [s27 ret [ok]]]
+  ]]
+  [fn us_edges [ptr u64 ptr u64 u64 u64 ptr u64] [u64] us_edges_contract [
+    [entry [[p ptr] [n u64] [w ptr] [f u64] [block u64] [j u64] [q ptr] [pos u64]] [
+      [s0 [[end u64] [next u64]] [call code_edge] [p n w f block j q [u64 '1750000'] pos]]
+      [s1 [[tail u64] [after u64]] [call code_edge] [p n w f block end q [u64 '1750000'] next]]
+    ] [s2 ret [after]]]
+  ]]
+  [fn us_operands [ptr u64 ptr u64 u64 u64 u64 ptr u64] [u64] us_operands_contract [
+    [entry [[p ptr] [n u64] [w ptr] [f u64] [block u64] [site u64] [kind u64] [q ptr] [pos u64]] [
+      [s0 [[step bool]] [eq] [kind [u64 '3']]]
+    ] [s1 if step [step [p n w block site q pos]] [term [p n w f block site q pos]]]]
+    [step [[p ptr] [n u64] [w ptr] [block u64] [site u64] [q ptr] [pos u64]] [
+      [s2 [[outs u64] [name u64] [args u64]] [call step_parts] [p n site]]
+      [s3 [[end u64] [next u64]] [call code_values] [p n w block args q [u64 '1750000'] pos]]
+    ] [s4 ret [next]]]
+    [term [[p ptr] [n u64] [w ptr] [f u64] [block u64] [site u64] [q ptr] [pos u64]] [
+      [s5 [[j u64]] [call code_name] [p n site]]
+      [s6 [[k u64] [a u64] [b u64] [t u128] [i u64]] [call wire_take] [p n j]]
+      [s7 [[yes bool]] [eq] [t [u128 '7628146']]]
+      [s8 [[jump bool]] [eq] [t [u128 '28519']]]
+      [s9 [[test bool]] [eq] [t [u128 '26217']]]
+      [s10 [[x u64]] [select] [yes [u64 '1'] [u64 '4']]]
+      [s11 [[y u64]] [select] [jump [u64 '2'] x]]
+      [s12 [[tag u64]] [select] [test [u64 '3'] y]]
+      [s13 [[next u64]] [call code_push] [q [u64 '1750000'] pos tag]]
+    ] [s14 if yes [retvals [p n w block i q next]] [branch [p n w f block i q next jump test]]]]
+    [retvals [[p ptr] [n u64] [w ptr] [block u64] [i u64] [q ptr] [next u64]] [
+      [s15 [[open bool] [j u64]] [call wire_expect] [p n i [u64 '1']]]
+      [s16 [[end u64] [after u64]] [call code_values] [p n w block j q [u64 '1750000'] next]]
+    ] [s17 ret [after]]]
+    [branch [[p ptr] [n u64] [w ptr] [f u64] [block u64] [i u64] [q ptr] [next u64] [jump bool] [test bool]] [
+    ] [s18 if jump [jump [p n w f block i q next]] [fork [p n w f block i q next test]]]]
+    [jump [[p ptr] [n u64] [w ptr] [f u64] [block u64] [i u64] [q ptr] [next u64]] [
+      [s19 [[end u64] [after u64]] [call code_edge] [p n w f block i q [u64 '1750000'] next]]
+    ] [s20 ret [after]]]
+    [fork [[p ptr] [n u64] [w ptr] [f u64] [block u64] [i u64] [q ptr] [next u64] [test bool]] [
+    ] [s21 if test [test [p n w f block i q next]] [pool [p n w f block i q next]]]]
+    [test [[p ptr] [n u64] [w ptr] [f u64] [block u64] [i u64] [q ptr] [next u64]] [
+      [s22 [[end u64] [after u64]] [call code_value] [p n w block i q [u64 '1750000'] next]]
+    ] [s23 go [edges [p n w f block end q after]]]]
+    [pool [[p ptr] [n u64] [w ptr] [f u64] [block u64] [i u64] [q ptr] [next u64]] [
+      [s24 [[kind u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n i]]
+      [s25 [[open bool] [k u64]] [call wire_expect] [p n j [u64 '1']]]
+      [s26 [[end u64] [after u64]] [call code_values] [p n w block k q [u64 '1750000'] next]]
+    ] [s27 go [edges [p n w f block end q after]]]]
+    [edges [[p ptr] [n u64] [w ptr] [f u64] [block u64] [end u64] [q ptr] [after u64]] [
+      [s28 [[last u64]] [call us_edges] [p n w f block end q after]]
+    ] [s29 ret [last]]]
+  ]]
+  [fn us_project [ptr u64 ptr ptr u64] [bool] us_project_contract [
+    [entry [[p ptr] [n u64] [w ptr] [h ptr] [first u64]] [
+      [s0 [[mode u64]] [call get_word] [h [u64 '20']]]
+      [s1 [[enabled bool]] [eq] [mode [u64 '1']]]
+    ] [s2 if enabled [prepare [p n w h first]] [done [[bool +]]]]]
+    [prepare [[p ptr] [n u64] [w ptr] [h ptr] [first u64]] [
+      [s3 [[ok bool]] [call us_names] [p n w first]]
+    ] [s4 if ok [start [p n w h first]] [done [[bool -]]]]]
+    [start [[p ptr] [n u64] [w ptr] [h ptr] [first u64]] [
+      [s5 [[end u64]] [call get_word] [h [u64 '1']]]
+      [s6 [[base u64]] [call get_word] [h [u64 '9']]]
+      [s7 [[q ptr]] [call byte_ptr] [h [u64 '54000000']]]
+      [s8 [[pos u64]] [call get_word] [h [u64 '21']]]
+      [s9 [[rows ptr]] [call byte_ptr] [h [u64 '28000000']]]
+    ] [s10 go [next [p n w h q rows base first end pos]]]]
+    [next [[p ptr] [n u64] [w ptr] [h ptr] [q ptr] [rows ptr] [base u64] [i u64] [end u64] [pos u64]] [
+      [s11 [[more bool]] [lt] [i end]]
+    ] [s12 if more [item [p n w h q rows base i end pos]] [close [h pos]]]]
+    [item [[p ptr] [n u64] [w ptr] [h ptr] [q ptr] [rows ptr] [base u64] [i u64] [end u64] [pos u64]] [
+      [s13 [[meta ptr]] [call front_site] [h i]]
+      [s14 [[step u64]] [call get_word] [meta [u64 '6']]]
+      [s15 [[block u64]] [call get_word] [meta [u64 '7']]]
+      [s16 [[offset u64]] [mul] [i [u64 '16']]]
+      [s17 [[addr u64]] [call get_word] [rows offset]]
+      [s18 [[ordinal u64]] [lsr] [addr [u8 '3']]]
+      [s19 [[index u64]] [sub] [ordinal [u64 '1']]]
+      [s20 [[def ptr]] [call front_decl] [h index]]
+      [s21 [[begin u64]] [call get_word] [def [u64 '1']]]
+      [s22 [[f u64]] [sub] [begin base]]
+      [s23 [[point u64]] [call get_word] [meta [u64 '3']]]
+      [s24 [[site u64]] [sub] [point base]]
+      [s25 [[tail u64]] [call after_group] [p n site]]
+      [s26 [[after u64]] [call us_operands] [p n w f block site step q pos]]
+      [s27 [] [call set_word] [meta [u64 '7'] pos]]
+      [s28 [] [call set_word] [meta [u64 '6'] tail]]
+      [s29 [[j u64]] [add] [i [u64 '1']]]
+      [s30 [[ok bool]] [le] [after [u64 '1750000']]]
+    ] [s31 if ok [next [p n w h q rows base j end after]] [done [[bool -]]]]]
+    [close [[h ptr] [pos u64]] [
+      [s32 [] [call set_word] [h [u64 '21'] pos]]
+    ] [s33 ret [[bool +]]]]
+    [done [[ok bool]] [
+    ] [s34 ret [ok]]]
+  ]]
+])

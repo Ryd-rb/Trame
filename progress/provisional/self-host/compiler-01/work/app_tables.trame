@@ -1,0 +1,260 @@
+!s1 (name ApplicationTables entry ap_plan decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import slot procedure slot_contract]
+  [import span_equal procedure span_equal_contract]
+  [import span_parts procedure span_parts_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import r2_kind procedure r2_kind_contract]
+  [import r2_size procedure r2_size_contract]
+  [import r2_id procedure r2_id_contract]
+  [import r2_at procedure r2_at_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import r2_lookup procedure r2_lookup_contract]
+  [import g_find procedure g_find_contract]
+  [import device_stem procedure device_stem_contract]
+  [fn ap_table [ptr u64 u64 u64] [ptr] ap_table_contract [
+    [entry [[a ptr] [base u64] [i u64] [stride u64]] [
+      [s0 [[off u64]] [mul] [i stride]]
+      [s1 [[pos u64]] [add] [base off]]
+      [s2 [[q ptr]] [call slot] [a pos]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn ap_plan [ptr] [ptr] ap_plan_contract [
+    [entry [[a ptr]] [
+      [s0 [[q ptr]] [call slot] [a [u64 '32768']]]
+    ] [s1 ret [q]]]
+  ]]
+  [fn ap_row [ptr u64 u64 u64] [ptr] ap_row_contract [
+    [entry [[a ptr] [key u64] [i u64] [width u64]] [
+      [s0 [[plan ptr]] [call ap_plan] [a]]
+      [s1 [[base u64]] [call get_word] [plan key]]
+      [s2 [[row ptr]] [call ap_table] [plan base i width]]
+    ] [s3 ret [row]]]
+  ]]
+  [fn ap_fn [ptr u64] [ptr] ap_fn_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[f ptr]] [call ap_table] [a [u64 '512'] i [u64 '8']]]
+    ] [s1 ret [f]]]
+  ]]
+  [fn ap_entry [ptr u64] [ptr] ap_entry_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[f ptr]] [call ap_table] [a [u64 '10000'] i [u64 '16']]]
+    ] [s1 ret [f]]]
+  ]]
+  [fn ap_produced [ptr u64] [ptr] ap_produced_contract [
+    [entry [[a ptr] [i u64]] [
+      [s0 [[row ptr]] [call ap_table] [a [u64 '15000'] i [u64 '4']]]
+    ] [s1 ret [row]]]
+  ]]
+  [fn ap_index [ptr ptr u64 u64 u64 u64] [u64] ap_index_contract [
+    [entry [[p ptr] [a ptr] [name u64] [start u64] [stride u64] [n u64]] [
+      [s0 [[pos u64]] [call g_find] [p a name start stride n]]
+      [s1 [[some bool]] [lt] [[u64 '0'] pos]]
+    ] [s2 if some [index [pos start stride]] [none []]]]
+    [index [[pos u64] [start u64] [stride u64]] [
+      [s3 [[offset u64]] [sub] [pos start]]
+      [s4 [[i u64]] [div] [offset stride]]
+    ] [s5 ret [i]]]
+    [none [] [
+    ] [s6 ret [[u64 '4294967295']]]]
+  ]]
+  [fn ap_function [ptr ptr u64] [u64] ap_function_contract [
+    [entry [[p ptr] [a ptr] [name u64]] [
+      [s0 [[n u64]] [call get_word] [a [u64 '2']]]
+      [s1 [[i u64]] [call ap_index] [p a name [u64 '512'] [u64 '8'] n]]
+    ] [s2 ret [i]]]
+  ]]
+  [fn ap_array [ptr ptr u64] [u64] ap_array_contract [
+    [entry [[p ptr] [a ptr] [name u64]] [
+      [s0 [[plan ptr]] [call ap_plan] [a]]
+      [s1 [[n u64]] [call get_word] [plan [u64 '3']]]
+      [s2 [[i u64]] [call ap_index] [p a name [u64 '9000'] [u64 '1'] n]]
+    ] [s3 ret [i]]]
+  ]]
+  [fn ap_image [ptr ptr u64] [u64] ap_image_contract [
+    [entry [[p ptr] [a ptr] [name u64]] [
+      [s0 [[plan ptr]] [call ap_plan] [a]]
+      [s1 [[n u64]] [call get_word] [plan [u64 '7']]]
+      [s2 [[i u64]] [call ap_index] [p a name [u64 '9032'] [u64 '1'] n]]
+    ] [s3 ret [i]]]
+  ]]
+  [fn ap_launch [ptr ptr u64] [u64] ap_launch_contract [
+    [entry [[p ptr] [a ptr] [name u64]] [
+      [s0 [[plan ptr]] [call ap_plan] [a]]
+      [s1 [[n u64]] [call get_word] [plan [u64 '11']]]
+      [s2 [[i u64]] [call ap_index] [p a name [u64 '9400'] [u64 '1'] n]]
+    ] [s3 ret [i]]]
+  ]]
+  [fn ap_number [ptr ptr u64] [u64] ap_number_contract [
+    [entry [[p ptr] [w ptr] [node u64]] [
+      [s0 [[kind u64]] [call r2_kind] [w node]]
+      [s1 [[text bool]] [eq] [kind [u64 '5']]]
+    ] [s2 if text [name [p w node]] [value [w node]]]]
+    [name [[p ptr] [w ptr] [node u64]] [
+      [s3 [[name u64]] [call r2_id] [p w node]]
+      [s4 [[slot u64] [key u64]] [call r2_lookup] [p w [u64 '7'] name]]
+      [s5 [[known bool]] [lt] [[u64 '0'] key]]
+      [s6 [[value u64]] [add] [key [u64 '2']]]
+    ] [s7 if known [value [w value]] [fail []]]]
+    [value [[w ptr] [node u64]] [
+      [s8 [[v u64]] [call r2_size] [w node [u64 '7']]]
+    ] [s9 ret [v]]]
+    [fail [] [
+    ] [s10 ret [[u64 '18446744073709551615']]]]
+  ]]
+  [fn ap_name [ptr ptr u64 u64] [u64] ap_name_contract [
+    [entry [[p ptr] [w ptr] [row u64] [i u64]] [
+      [s0 [[node u64]] [call r2_at] [w row i]]
+      [s1 [[value u64]] [call r2_id] [p w node]]
+    ] [s2 ret [value]]]
+  ]]
+  [fn ap_tag [ptr ptr u64 u64] [u128] ap_tag_contract [
+    [entry [[p ptr] [w ptr] [row u64] [i u64]] [
+      [s0 [[node u64]] [call r2_at] [w row i]]
+      [s1 [[tag u128]] [call r2_tag] [p w node]]
+    ] [s2 ret [tag]]]
+  ]]
+  [fn ap_nat [ptr u64 u64] [u64] ap_nat_contract [
+    [entry [[w ptr] [row u64] [i u64]] [
+      [s0 [[node u64]] [call r2_at] [w row i]]
+      [s1 [[value u64]] [call r2_size] [w node [u64 '7']]]
+    ] [s2 ret [value]]]
+  ]]
+  [fn ap_between [u64 u64 u64] [bool] ap_between_contract [
+    [entry [[n u64] [lo u64] [hi u64]] [
+      [s0 [[low bool]] [le] [lo n]]
+      [s1 [[high bool]] [le] [n hi]]
+      [s2 [[ok bool]] [and] [low high]]
+    ] [s3 ret [ok]]]
+  ]]
+  [fn ap_word [ptr ptr ptr u64] [u64 u64] ap_word_contract [
+    [entry [[p ptr] [w ptr] [a ptr] [pair u64]] [
+      [s0 [[name u64]] [call ap_name] [p w pair [u64 '0']]]
+      [s1 [[slot u64]] [call ap_array] [p a name]]
+      [s2 [[found bool]] [lt] [slot [u64 '32']]]
+    ] [s3 if found [check [p w a pair slot]] [fail []]]]
+    [check [[p ptr] [w ptr] [a ptr] [pair u64] [slot u64]] [
+      [s4 [[node u64]] [call r2_at] [w pair [u64 '1']]]
+      [s5 [[at u64]] [call ap_number] [p w node]]
+      [s6 [[row ptr]] [call ap_row] [a [u64 '17'] slot [u64 '2']]]
+      [s7 [[length u64]] [call get_word] [row [u64 '1']]]
+      [s8 [[inside bool]] [lt] [at length]]
+    ] [s9 if inside [done [slot at]] [fail []]]]
+    [done [[slot u64] [at u64]] [
+    ] [s10 ret [slot at]]]
+    [fail [] [
+    ] [s11 ret [[u64 '4294967295'] [u64 '0']]]]
+  ]]
+  [fn ap_fold_same [ptr u64 u64] [bool] ap_fold_same_contract [
+    [entry [[p ptr] [a u64] [b u64]] [
+      [s0 [[i u64] [end u64]] [call span_parts] [a]]
+      [s1 [[j u64] [last u64]] [call span_parts] [b]]
+    ] [s2 go [next [p i end j last]]]]
+    [next [[p ptr] [i u64] [end u64] [j u64] [last u64]] [
+      [s3 [[left bool]] [lt] [i end]]
+      [s4 [[right bool]] [lt] [j last]]
+      [s5 [[more bool]] [and] [left right]]
+    ] [s6 if more [compare [p i end j last]] [done [left right]]]]
+    [compare [[p ptr] [i u64] [end u64] [j u64] [last u64]] [
+      [s7 [[x u32] [u u64]] [call key_scalar] [p end i]]
+      [s8 [[y u32] [v u64]] [call key_scalar] [p last j]]
+      [s9 [[a u32]] [or] [x [u32 '32']]]
+      [s10 [[b u32]] [or] [y [u32 '32']]]
+      [s11 [[same bool]] [eq] [a b]]
+    ] [s12 if same [next [p u end v last]] [fail []]]]
+    [done [[left bool] [right bool]] [
+      [s13 [[equal bool]] [eq] [left right]]
+    ] [s14 ret [equal]]]
+    [fail [] [
+    ] [s15 ret [[bool -]]]]
+  ]]
+  [fn ap_stem [ptr u64 u64] [bool] ap_stem_contract [
+    [entry [[p ptr] [name u64] [target u64]] [
+      [s0 [[some bool]] [lt] [[u64 '0'] name]]
+    ] [s1 if some [read [p name target]] [fail []]]]
+    [read [[p ptr] [name u64] [target u64]] [
+      [s2 [[a u64] [b u64]] [call span_parts] [name]]
+    ] [s3 go [next [p a b target [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [i u64] [b u64] [target u64] [n u64] [stem u64]] [
+      [s4 [[more bool]] [lt] [i b]]
+    ] [s5 if more [item [p i b target n stem]] [done [target n stem]]]]
+    [item [[p ptr] [i u64] [b u64] [target u64] [n u64] [stem u64]] [
+      [s6 [[c u32] [j u64]] [call key_scalar] [p b i]]
+      [s7 [[v u64]] [cast u64] [c]]
+      [s8 [[x u64]] [or] [v [u64 '32']]]
+      [s9 [[d u64]] [mul] [n [u64 '8']]]
+      [s10 [[bits u8]] [cast u8] [d]]
+      [s11 [[part u64]] [shl] [x bits]]
+      [s12 [[new u64]] [or] [stem part]]
+      [s13 [[k u64]] [add] [n [u64 '1']]]
+      [s14 [[short bool]] [lt] [k [u64 '7']]]
+    ] [s15 if short [next [p j b target k new]] [valid []]]]
+    [done [[target u64] [n u64] [stem u64]] [
+      [s16 [[device bool]] [call device_stem] [stem n]]
+      [s17 [[root bool]] [eq] [stem [u64 '1852399981']]]
+      [s18 [[guide bool]] [eq] [stem [u64 '111520509945202']]]
+      [s19 [[cpu bool]] [eq] [target [u64 '11']]]
+      [s20 [[project bool]] [and] [guide cpu]]
+      [s21 [[alias bool]] [or] [root project]]
+      [s22 [[bad bool]] [or] [device alias]]
+      [s23 [[ok bool]] [inv] [bad]]
+    ] [s24 ret [ok]]]
+    [valid [] [
+    ] [s25 ret [[bool +]]]]
+    [fail [] [
+    ] [s26 ret [[bool -]]]]
+  ]]
+  [fn ap_unique [ptr ptr u64 u64] [bool] ap_unique_contract [
+    [entry [[p ptr] [a ptr] [index u64] [name u64]] [
+      [s0 [[target u64]] [call get_word] [a [u64 '0']]]
+      [s1 [[good bool]] [call ap_stem] [p name target]]
+    ] [s2 if good [next [p a index name [u64 '0']]] [fail []]]]
+    [next [[p ptr] [a ptr] [n u64] [name u64] [i u64]] [
+      [s3 [[more bool]] [lt] [i n]]
+    ] [s4 if more [check [p a n name i]] [save [a n name]]]]
+    [check [[p ptr] [a ptr] [n u64] [name u64] [i u64]] [
+      [s5 [[other u64]] [call field] [a [u64 '160'] i]]
+      [s6 [[same bool]] [call ap_fold_same] [p name other]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if same [fail []] [next [p a n name j]]]]
+    [save [[a ptr] [n u64] [name u64]] [
+      [s9 [] [call assign] [a [u64 '160'] n name]]
+    ] [s10 ret [[bool +]]]]
+    [fail [] [
+    ] [s11 ret [[bool -]]]]
+  ]]
+  [fn ap_bit [u64] [u64] ap_bit_contract [
+    [entry [[i u64]] [
+      [s0 [[n u64]] [and] [i [u64 '63']]]
+      [s1 [[shift u8]] [cast u8] [n]]
+      [s2 [[v u64]] [shl] [[u64 '1'] shift]]
+    ] [s3 ret [v]]]
+  ]]
+  [fn ap_has [u64 u64] [bool] ap_has_contract [
+    [entry [[mask u64] [i u64]] [
+      [s0 [[flag u64]] [call ap_bit] [i]]
+      [s1 [[value u64]] [and] [mask flag]]
+      [s2 [[v bool]] [lt] [[u64 '0'] value]]
+    ] [s3 ret [v]]]
+  ]]
+  [fn ap_mark [ptr u64] [bool] ap_mark_contract [
+    [entry [[table ptr] [i u64]] [
+      [s0 [[index u64]] [lsr] [i [u8 '6']]]
+      [s1 [[flag u64]] [call ap_bit] [i]]
+      [s2 [[old u64]] [call get_word] [table index]]
+      [s3 [[value u64]] [or] [old flag]]
+      [s4 [] [call set_word] [table index value]]
+      [s5 [[diff bool]] [lt] [old value]]
+    ] [s6 ret [diff]]]
+  ]]
+  [fn ap_present [ptr u64] [bool] ap_present_contract [
+    [entry [[table ptr] [i u64]] [
+      [s0 [[index u64]] [lsr] [i [u8 '6']]]
+      [s1 [[old u64]] [call get_word] [table index]]
+      [s2 [[has bool]] [call ap_has] [old i]]
+    ] [s3 ret [has]]]
+  ]]
+])

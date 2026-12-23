@@ -1,0 +1,213 @@
+!s1 (name NativeWire entry wire_token decls [
+  [import next_token procedure next_token_contract]
+  [import byte_at procedure byte_at_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import lex_space procedure lex_space_contract]
+  [fn wire_text [ptr u64 u64] [u128] wire_text_contract [
+    [entry [[p ptr] [a u64] [b u64]] [
+    ] [s0 go [next [p a b [u64 '0'] [u128 '0']]]]]
+    [next [[p ptr] [i u64] [end u64] [shift u64] [v u128]] [
+      [s1 [[more bool]] [lt] [i end]]
+    ] [s2 if more [read [p i end shift v]] [done [v]]]]
+    [read [[p ptr] [i u64] [end u64] [shift u64] [v u128]] [
+      [s3 [[c u32] [j u64]] [call key_scalar] [p end i]]
+      [s4 [[low bool]] [lt] [[u32 '0'] c]]
+      [s5 [[high bool]] [lt] [c [u32 '128']]]
+      [s6 [[ascii bool]] [and] [low high]]
+      [s7 [[room bool]] [lt] [shift [u64 '128']]]
+      [s8 [[ok bool]] [and] [room ascii]]
+    ] [s9 if ok [add [p j end shift v c]] [done [[u128 '0']]]]]
+    [add [[p ptr] [j u64] [end u64] [shift u64] [v u128] [c u32]] [
+      [s10 [[bits u128]] [cast u128] [c]]
+      [s11 [[n u8]] [cast u8] [shift]]
+      [s12 [[mask u128]] [shl] [bits n]]
+      [s13 [[w u128]] [or] [mask v]]
+      [s14 [[k u64]] [add] [shift [u64 '8']]]
+    ] [s15 go [next [p j end k w]]]]
+    [done [[v u128]] [
+    ] [s16 ret [v]]]
+  ]]
+  [fn wire_token [ptr u64 u64] [u64 u64 u64 u128] wire_token_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [s0 [[s u8] [k u8] [a u64] [b u64]] [call next_token] [p n i]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+      [s2 [[eof bool]] [eq] [s [u8 '1']]]
+    ] [s3 if ok [token [p k a b]] [stop [a b eof]]]]
+    [token [[p ptr] [k u8] [a u64] [b u64]] [
+      [s4 [[quote bool]] [eq] [k [u8 '6']]]
+      [s5 [[bare bool]] [eq] [k [u8 '5']]]
+      [s6 [[str bool]] [or] [quote bare]]
+      [s7 [[kind u64]] [cast u64] [k]]
+    ] [s8 if str [text [p a b quote]] [done [kind a b [u128 '0']]]]]
+    [text [[p ptr] [a u64] [b u64] [quote bool]] [
+      [s9 [[delta u64]] [select] [quote [u64 '1'] [u64 '0']]]
+      [s10 [[first u64]] [add] [a delta]]
+      [s11 [[last u64]] [sub] [b delta]]
+      [s12 [[v u128]] [call wire_text] [p first last]]
+    ] [s13 ret [[u64 '5'] first last v]]]
+    [stop [[a u64] [b u64] [eof bool]] [
+      [s14 [[k u64]] [select] [eof [u64 '0'] [u64 '255']]]
+    ] [s15 go [done [k a b [u128 '0']]]]]
+    [done [[k u64] [a u64] [b u64] [v u128]] [
+    ] [s16 ret [k a b v]]]
+  ]]
+  [fn wire_take [ptr u64 u64] [u64 u64 u64 u128 u64] wire_take_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [s0 [[k u64] [a u64] [b u64] [v u128]] [call wire_token] [p n i]]
+      [s1 [[text bool]] [eq] [k [u64 '5']]]
+      [s2 [[after u16]] [call byte_at] [p n b]]
+      [s3 [[quote bool]] [eq] [after [u16 '39']]]
+      [s4 [[extra bool]] [and] [text quote]]
+      [s5 [[add u64]] [select] [extra [u64 '1'] [u64 '0']]]
+      [s6 [[j u64]] [add] [b add]]
+    ] [s7 ret [k a b v j]]]
+  ]]
+  [fn wire_expect [ptr u64 u64 u64] [bool u64] wire_expect_contract [
+    [entry [[p ptr] [n u64] [i u64] [want u64]] [
+      [s0 [[s u8] [k u8] [a u64] [j u64]] [call next_token] [p n i]]
+      [s1 [[valid bool]] [eq] [s [u8 '0']]]
+      [s2 [[tag u64]] [cast u64] [k]]
+      [s3 [[same bool]] [eq] [tag want]]
+      [s4 [[ok bool]] [and] [valid same]]
+    ] [s5 ret [ok j]]]
+  ]]
+  [fn wire_word [ptr u64 u64 u128] [bool u64] wire_word_contract [
+    [entry [[p ptr] [n u64] [i u64] [value u128]] [
+      [s0 [[k u64] [a u64] [b u64] [v u128] [j u64]] [call wire_take] [p n i]]
+      [s1 [[str bool]] [eq] [k [u64 '5']]]
+      [s2 [[same bool]] [eq] [v value]]
+      [s3 [[ok bool]] [and] [str same]]
+    ] [s4 ret [ok j]]]
+  ]]
+  [fn wire_end [ptr u64 u64] [bool] wire_end_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [s0 [[s u8] [k u8] [a u64] [b u64]] [call next_token] [p n i]]
+      [s1 [[end bool]] [eq] [s [u8 '1']]]
+    ] [s2 ret [end]]]
+  ]]
+  [fn wire_nat [ptr u64 u64] [bool u64 u64] wire_nat_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [s0 [[s u8] [k u8] [a u64] [b u64]] [call next_token] [p n i]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+      [s2 [[num bool]] [eq] [k [u8 '7']]]
+      [s3 [[valid bool]] [and] [ok num]]
+    ] [s4 if valid [next [p a b [u64 '0']]] [fail [b]]]]
+    [next [[p ptr] [i u64] [b u64] [value u64]] [
+      [s5 [[more bool]] [lt] [i b]]
+    ] [s6 if more [digit [p i b value]] [done [b value]]]]
+    [digit [[p ptr] [i u64] [b u64] [value u64]] [
+      [s7 [[c u16]] [call byte_at] [p b i]]
+      [s8 [[x u16]] [sub] [c [u16 '48']]]
+      [s9 [[d u64]] [cast u64] [x]]
+      [s10 [[t u64]] [mul] [value [u64 '10']]]
+      [s11 [[v u64]] [add] [t d]]
+      [s12 [[j u64]] [add] [i [u64 '1']]]
+    ] [s13 go [next [p j b v]]]]
+    [done [[b u64] [v u64]] [
+    ] [s14 ret [[bool +] b v]]]
+    [fail [[b u64]] [
+    ] [s15 ret [[bool -] b [u64 '0']]]]
+  ]]
+  [fn wire_container [ptr u64 u64 bool u64 u64] [bool u64 u64] wire_container_contract [
+    [entry [[p ptr] [n u64] [start u64] [map bool] [depth u64] [count u64]] [
+      [s0 [[room bool]] [le] [depth [u64 '128']]]
+    ] [s1 if room [next [p n start map depth count [bool +] [bool -]]] [fail [start]]]]
+    [next [[p ptr] [n u64] [i u64] [map bool] [depth u64] [count u64] [first bool] [pending bool]] [
+      [s2 [[status u8] [kind u8] [a u64] [end u64]] [call next_token] [p n i]]
+      [s3 [[k u64]] [cast u64] [kind]]
+      [s4 [[ok bool]] [eq] [status [u8 '0']]]
+    ] [s5 if ok [token [p n i map depth count first pending k a end]] [fail [i]]]]
+    [token [[p ptr] [n u64] [i u64] [map bool] [depth u64] [count u64] [first bool] [pending bool] [k u64] [a u64] [end u64]] [
+      [s6 [[t u64]] [select] [map [u64 '4'] [u64 '2']]]
+      [s7 [[close bool]] [eq] [k t]]
+    ] [s8 if close [close [pending end count]] [field [p n i map depth count first pending k a end]]]]
+    [close [[pending bool] [end u64] [count u64]] [
+      [s9 [[ok bool]] [inv] [pending]]
+    ] [s10 ret [ok end count]]]
+    [field [[p ptr] [n u64] [i u64] [map bool] [depth u64] [count u64] [first bool] [pending bool] [k u64] [a u64] [end u64]] [
+      [s11 [[gap bool]] [lt] [i a]]
+      [s12 [[separate bool]] [or] [gap first]]
+    ] [s13 if separate [shape [p n map depth count pending k end]] [fail [a]]]]
+    [shape [[p ptr] [n u64] [map bool] [depth u64] [count u64] [pending bool] [k u64] [end u64]] [
+      [s14 [[key bool]] [select] [pending [bool -] map]]
+    ] [s15 if key [key [p n depth count k end]] [value [p n map depth count k end]]]]
+    [key [[p ptr] [n u64] [depth u64] [count u64] [k u64] [end u64]] [
+      [s16 [[bare bool]] [eq] [k [u64 '5']]]
+      [s17 [[quoted bool]] [eq] [k [u64 '6']]]
+      [s18 [[string bool]] [or] [bare quoted]]
+    ] [s19 if string [next [p n end [bool +] depth count [bool -] [bool +]]] [fail [end]]]]
+    [value [[p ptr] [n u64] [map bool] [depth u64] [count u64] [k u64] [end u64]] [
+      [s20 [[array bool]] [eq] [k [u64 '1']]]
+      [s21 [[object bool]] [eq] [k [u64 '3']]]
+      [s22 [[container bool]] [or] [array object]]
+      [s23 [[scalar bool]] [le] [[u64 '5'] k]]
+      [s24 [[valid bool]] [or] [scalar container]]
+      [s25 [[room bool]] [lt] [count [u64 '250000']]]
+      [s26 [[ok bool]] [and] [room valid]]
+      [s27 [[j u64]] [add] [count [u64 '1']]]
+    ] [s28 if ok [admit [p n map depth j end container object]] [fail [end]]]]
+    [admit [[p ptr] [n u64] [map bool] [depth u64] [count u64] [end u64] [container bool] [object bool]] [
+    ] [s29 if container [child [p n map depth count end object]] [next [p n end map depth count [bool -] [bool -]]]]]
+    [child [[p ptr] [n u64] [map bool] [depth u64] [count u64] [end u64] [object bool]] [
+      [s30 [[d u64]] [add] [depth [u64 '1']]]
+      [s31 [[ok bool] [i u64] [total u64]] [call wire_container] [p n end object d count]]
+    ] [s32 if ok [next [p n i map depth total [bool -] [bool -]]] [fail [i]]]]
+    [fail [[i u64]] [
+    ] [s33 ret [[bool -] i [u64 '0']]]]
+  ]]
+  [fn wire_header [ptr u64] [bool u64] wire_header_contract [
+    [entry [[p ptr] [n u64]] [
+      [s0 [[a u16]] [call byte_at] [p n [u64 '0']]]
+      [s1 [[b u16]] [call byte_at] [p n [u64 '1']]]
+      [s2 [[c u16]] [call byte_at] [p n [u64 '2']]]
+      [s3 [[bang bool]] [eq] [a [u16 '33']]]
+      [s4 [[version bool]] [eq] [b [u16 '49']]]
+      [s5 [[space bool]] [call lex_space] [c]]
+      [s6 [[pair bool]] [and] [bang version]]
+      [s7 [[head bool]] [and] [pair space]]
+      [s8 [[paren bool] [i u64]] [call wire_expect] [p n [u64 '2'] [u64 '3']]]
+      [s9 [[valid bool]] [and] [head paren]]
+    ] [s10 if valid [body [p n i]] [fail [i]]]]
+    [body [[p ptr] [n u64] [i u64]] [
+      [s11 [[parsed bool] [j u64] [count u64]] [call wire_container] [p n i [bool +] [u64 '1'] [u64 '1']]]
+      [s12 [[end bool]] [call wire_end] [p n j]]
+      [s13 [[ok bool]] [and] [parsed end]]
+    ] [s14 ret [ok i]]]
+    [fail [[i u64]] [
+    ] [s15 ret [[bool -] i]]]
+  ]]
+  [fn wire_nibble [u32] [u64] wire_nibble_contract [
+    [entry [[c u32]] [
+      [s0 [[x u32]] [subw] [c [u32 '48']]]
+      [s1 [[num bool]] [lt] [x [u32 '10']]]
+      [s2 [[y u32]] [subw] [c [u32 '97']]]
+      [s3 [[alpha bool]] [lt] [y [u32 '6']]]
+      [s4 [[z u32]] [addw] [y [u32 '10']]]
+      [s5 [[v u32]] [select] [alpha z [u32 '16']]]
+      [s6 [[w u32]] [select] [num x v]]
+      [s7 [[r u64]] [cast u64] [w]]
+    ] [s8 ret [r]]]
+  ]]
+  [fn wire_hex [ptr u64 u64] [bool u64] wire_hex_contract [
+    [entry [[p ptr] [a u64] [b u64]] [
+    ] [s0 go [next [p a b [u64 '0'] [u64 '0']]]]]
+    [next [[p ptr] [i u64] [end u64] [v u64] [k u64]] [
+      [s1 [[more bool]] [lt] [i end]]
+    ] [s2 if more [read [p i end v k]] [done [v k]]]]
+    [read [[p ptr] [i u64] [end u64] [v u64] [k u64]] [
+      [s3 [[x u32] [j u64]] [call key_scalar] [p end i]]
+      [s4 [[c u64]] [call wire_nibble] [x]]
+      [s5 [[ok bool]] [lt] [c [u64 '16']]]
+      [s6 [[room bool]] [lt] [k [u64 '16']]]
+      [s7 [[valid bool]] [and] [ok room]]
+      [s8 [[t u64]] [shl] [v [u8 '4']]]
+      [s9 [[w u64]] [or] [t c]]
+      [s10 [[h u64]] [add] [k [u64 '1']]]
+    ] [s11 if valid [next [p j end w h]] [fail []]]]
+    [done [[v u64] [k u64]] [
+      [s12 [[ok bool]] [eq] [k [u64 '16']]]
+    ] [s13 ret [ok v]]]
+    [fail [] [
+    ] [s14 ret [[bool -] [u64 '0']]]]
+  ]]
+])

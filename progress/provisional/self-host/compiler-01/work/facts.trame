@@ -1,0 +1,190 @@
+!s1 (name M2Facts entry um_simplify decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import xzero procedure xzero_contract]
+  [import fields procedure fields_contract]
+  [import reduce procedure reduce_contract]
+  [import um_reads procedure um_reads_contract]
+  [import um_save procedure um_save_contract]
+  [import um_compact procedure um_compact_contract]
+  [fn fact_slot [ptr u64] [ptr] fact_slot_contract [
+    [entry [[facts ptr] [pc u64]] [
+      [s0 [[offset u64]] [mul] [pc [u64 '136']]]
+      [s1 [[p ptr]] [call byte_ptr] [facts offset]]
+    ] [s2 ret [p]]]
+  ]]
+  [fn fact_merge [ptr ptr u64] [] fact_merge_contract [
+    [entry [[facts ptr] [env ptr] [target u64]] [
+      [s0 [[other ptr]] [call fact_slot] [facts target]]
+      [s1 [[known u64]] [call get_word] [other [u64 '16']]]
+      [s2 [[fresh bool]] [eq] [known [u64 '0']]]
+    ] [s3 if fresh [copy [other env [u64 '0']]] [known [other env target]]]]
+    [copy [[other ptr] [env ptr] [i u64]] [
+      [s4 [[v u64]] [call get_word] [env i]]
+      [s5 [] [call set_word] [other i v]]
+      [s6 [[j u64]] [add] [i [u64 '1']]]
+      [s7 [[more bool]] [lt] [j [u64 '16']]]
+    ] [s8 if more [copy [other env j]] [mark [other]]]]
+    [mark [[other ptr]] [
+      [s9 [] [call set_word] [other [u64 '16'] [u64 '1']]]
+    ] [s10 ret []]]
+    [known [[other ptr] [env ptr] [target u64]] [
+      [s11 [[base u64]] [mul] [target [u64 '16']]]
+      [s12 [[join u64]] [add] [[u64 '131072'] base]]
+    ] [s13 go [next [other env [u64 '0'] join]]]]
+    [next [[other ptr] [env ptr] [i u64] [join u64]] [
+      [s14 [[a u64]] [call get_word] [other i]]
+      [s15 [[b u64]] [call get_word] [env i]]
+      [s16 [[same bool]] [eq] [a b]]
+      [s17 [[merged bool]] [eq] [a join]]
+      [s18 [[keep bool]] [or] [same merged]]
+    ] [s19 if keep [advance [other env i join]] [write [other env i join]]]]
+    [write [[other ptr] [env ptr] [i u64] [join u64]] [
+      [s20 [] [call set_word] [other i join]]
+    ] [s21 go [advance [other env i join]]]]
+    [advance [[other ptr] [env ptr] [i u64] [join u64]] [
+      [s22 [[j u64]] [add] [i [u64 '1']]]
+      [s23 [[k u64]] [add] [join [u64 '1']]]
+      [s24 [[more bool]] [lt] [j [u64 '16']]]
+    ] [s25 if more [next [other env j k]] [done []]]]
+    [done [] [] [s26 ret []]]
+  ]]
+  [fn fact_first [ptr u64] [u64] fact_first_contract [
+    [entry [[env ptr] [value u64]] [
+    ] [s0 go [next [env value [u64 '0']]]]]
+    [next [[env ptr] [value u64] [i u64]] [
+      [s1 [[x u64]] [call get_word] [env i]]
+      [s2 [[equal bool]] [eq] [x value]]
+    ] [s3 if equal [done [i]] [more [env value i]]]]
+    [more [[env ptr] [value u64] [i u64]] [
+      [s4 [[j u64]] [add] [i [u64 '1']]]
+      [s5 [[more bool]] [lt] [j [u64 '16']]]
+    ] [s6 if more [next [env value j]] [done [[u64 '16']]]]]
+    [done [[i u64]] [
+    ] [s7 ret [i]]]
+  ]]
+  [fn fact_cell [ptr u64 bool] [u64] fact_cell_contract [
+    [entry [[env ptr] [i u64] [read bool]] [
+    ] [s0 if read [read [env i]] [keep [i]]]]
+    [read [[env ptr] [i u64]] [
+      [s1 [[v u64]] [call get_word] [env i]]
+      [s2 [[cell u64]] [call fact_first] [env v]]
+    ] [s3 ret [cell]]]
+    [keep [[i u64]] [
+    ] [s4 ret [i]]]
+  ]]
+  [fn fact_alu [ptr u64 u64 u64] [u64 u64 u64] fact_alu_contract [
+    [entry [[env ptr] [op u64] [b u64] [c u64]] [
+      [s0 [[x u64]] [call get_word] [env b]]
+      [s1 [[v u64]] [call get_word] [env c]]
+      [s2 [[left bool]] [eq] [op [u64 '11']]]
+      [s3 [[right bool]] [eq] [op [u64 '10']]]
+      [s4 [[shift bool]] [or] [left right]]
+      [s5 [[y u64]] [select] [shift c v]]
+      [s6 [[kx bool]] [lt] [x [u64 '65536']]]
+      [s7 [[ky bool]] [lt] [y [u64 '65536']]]
+      [s8 [[equal bool]] [eq] [x y]]
+      [s9 [[same bool]] [select] [shift [bool -] equal]]
+      [s10 [[t u64]] [select] [shift c [u64 '0']]]
+      [s11 [[n u8]] [cast u8] [t]]
+      [s12 [[tag u8]] [cast u8] [op]]
+      [s13 [[u u64]] [select] [kx x [u64 '0']]]
+      [s14 [[w u64]] [select] [ky y [u64 '0']]]
+      [s15 [[a u16]] [cast u16] [u]]
+      [s16 [[d u16]] [cast u16] [w]]
+      [s17 [[kind u8] [result u16]] [call reduce] [tag a d kx ky same n]]
+      [s18 [[number u64]] [cast u64] [result]]
+      [s19 [[literal bool]] [eq] [kind [u8 '1']]]
+    ] [s20 if literal [literal [number]] [other [op b c kind]]]]
+    [literal [[number u64]] [
+      [s21 [[lo u64]] [and] [number [u64 '255']]]
+      [s22 [[hi u64]] [lsr] [number [u8 '8']]]
+    ] [s23 ret [[u64 '1'] lo hi]]]
+    [other [[op u64] [b u64] [c u64] [kind u8]] [
+      [s24 [[left bool]] [eq] [kind [u8 '2']]]
+      [s25 [[right bool]] [eq] [kind [u8 '3']]]
+      [s26 [[move bool]] [or] [left right]]
+      [s27 [[twice bool]] [eq] [kind [u8 '4']]]
+      [s28 [[source u64]] [select] [right c b]]
+      [s29 [[t u64]] [select] [twice [u64 '11'] op]]
+      [s30 [[value u64]] [select] [twice [u64 '1'] c]]
+      [s31 [[out u64]] [select] [move [u64 '2'] t]]
+      [s32 [[z u64]] [select] [move [u64 '0'] value]]
+    ] [s33 ret [out source z]]]
+  ]]
+  [fn fact_data [ptr u64 u64 u64 u64 u64] [u64 u64 u64] fact_data_contract [
+    [entry [[env ptr] [pc u64] [op u64] [a u64] [b u64] [c u64]] [
+      [s0 [[literal bool]] [eq] [op [u64 '1']]]
+      [s1 [[move bool]] [eq] [op [u64 '2']]]
+    ] [s2 if literal [literal [env a b c]] [other [env pc op a b c move]]]]
+    [literal [[env ptr] [a u64] [b u64] [c u64]] [
+      [s3 [[hi u64]] [mul] [c [u64 '256']]]
+      [s4 [[v u64]] [add] [b hi]]
+    ] [s5 go [put [env a [u64 '1'] b c v]]]]
+    [other [[env ptr] [pc u64] [op u64] [a u64] [b u64] [c u64] [move bool]] [
+    ] [s6 if move [move [env a b]] [alu [env pc op a b c]]]]
+    [move [[env ptr] [a u64] [b u64]] [
+      [s7 [[v u64]] [call get_word] [env b]]
+    ] [s8 go [put [env a [u64 '2'] b [u64 '0'] v]]]]
+    [alu [[env ptr] [pc u64] [op u64] [a u64] [b u64] [c u64]] [
+      [s9 [[t u64] [x u64] [y u64]] [call fact_alu] [env op b c]]
+      [s10 [[literal bool]] [eq] [t [u64 '1']]]
+      [s11 [[move bool]] [eq] [t [u64 '2']]]
+    ] [s12 if literal [literal [env a x y]] [computed [env pc a t x y move]]]]
+    [computed [[env ptr] [pc u64] [a u64] [t u64] [x u64] [y u64] [move bool]] [
+      [s13 [[v u64]] [add] [pc [u64 '65537']]]
+    ] [s14 if move [move [env a x]] [put [env a t x y v]]]]
+    [put [[env ptr] [a u64] [t u64] [x u64] [y u64] [v u64]] [
+      [s15 [[reg u64]] [call fact_first] [env v]]
+      [s16 [[alias bool]] [lt] [reg [u64 '16']]]
+      [s17 [] [call set_word] [env a v]]
+      [s18 [[op u64]] [select] [alias [u64 '2'] t]]
+      [s19 [[b u64]] [select] [alias reg x]]
+      [s20 [[c u64]] [select] [alias [u64 '0'] y]]
+    ] [s21 ret [op b c]]]
+  ]]
+  [fn um_simplify [ptr u64 ptr ptr] [u64] um_simplify_contract [
+    [entry [[raw ptr] [n u64] [out ptr] [facts ptr]] [
+      [s0 [[bytes u64]] [mul] [n [u64 '136']]]
+      [s1 [] [call xzero] [facts [u64 '8704'] [u64 '0'] bytes]]
+      [s2 [] [call set_word] [facts [u64 '0'] [u64 '65536']]]
+      [s3 [] [call set_word] [facts [u64 '16'] [u64 '1']]]
+      [s4 [[image ptr]] [call byte_ptr] [raw [u64 '8']]]
+    ] [s5 go [next [image n out facts [u64 '0']]]]]
+    [next [[image ptr] [n u64] [out ptr] [facts ptr] [pc u64]] [
+      [s6 [[env ptr]] [call fact_slot] [facts pc]]
+      [s7 [[op u64] [a u64] [b u64] [c u64]] [call fields] [image pc]]
+      [s8 [[ra bool] [rb bool] [rc bool]] [call um_reads] [op]]
+      [s9 [[x u64]] [call fact_cell] [env a ra]]
+      [s10 [[y u64]] [call fact_cell] [env b rb]]
+      [s11 [[z u64]] [call fact_cell] [env c rc]]
+      [s12 [[data bool]] [lt] [op [u64 '16']]]
+    ] [s13 if data [data [image n out facts pc env op x y z]] [store [image n out facts pc env op x y z]]]]
+    [data [[image ptr] [n u64] [out ptr] [facts ptr] [pc u64] [env ptr] [op u64] [x u64] [y u64] [z u64]] [
+      [s14 [[tag u64] [b u64] [c u64]] [call fact_data] [env pc op x y z]]
+    ] [s15 go [store [image n out facts pc env tag x b c]]]]
+    [store [[image ptr] [n u64] [out ptr] [facts ptr] [pc u64] [env ptr] [op u64] [x u64] [y u64] [z u64]] [
+      [s16 [] [call um_save] [out pc op x y z]]
+      [s17 [[br bool]] [eq] [op [u64 '16']]]
+      [s18 [[jump bool]] [eq] [op [u64 '17']]]
+      [s19 [[edge bool]] [or] [br jump]]
+      [s20 [[fall bool]] [lt] [op [u64 '17']]]
+      [s21 [[j u64]] [add] [pc [u64 '1']]]
+    ] [s22 if edge [branch [image n out facts j env y fall]] [other [image n out facts j env fall]]]]
+    [branch [[image ptr] [n u64] [out ptr] [facts ptr] [j u64] [env ptr] [y u64] [fall bool]] [
+      [s23 [] [call fact_merge] [facts env y]]
+    ] [s24 go [other [image n out facts j env fall]]]]
+    [other [[image ptr] [n u64] [out ptr] [facts ptr] [j u64] [env ptr] [fall bool]] [
+    ] [s25 if fall [pass [image n out facts j env]] [advance [image n out facts j]]]]
+    [pass [[image ptr] [n u64] [out ptr] [facts ptr] [j u64] [env ptr]] [
+      [s26 [] [call fact_merge] [facts env j]]
+    ] [s27 go [advance [image n out facts j]]]]
+    [advance [[image ptr] [n u64] [out ptr] [facts ptr] [j u64]] [
+      [s28 [[more bool]] [lt] [j n]]
+    ] [s29 if more [next [image n out facts j]] [compact [n out facts]]]]
+    [compact [[n u64] [out ptr] [facts ptr]] [
+      [s30 [[count u64]] [call um_compact] [out n facts]]
+    ] [s31 ret [count]]]
+  ]]
+])

@@ -1,0 +1,211 @@
+!s1 (name ComputeControl entry c_simple decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import r2_size procedure r2_size_contract]
+  [import r2_at procedure r2_at_contract]
+  [import r2_id procedure r2_id_contract]
+  [import r2_next procedure r2_next_contract]
+  [import ap_tag procedure ap_tag_contract]
+  [import ap_nat procedure ap_nat_contract]
+  [import ap_between procedure ap_between_contract]
+  [import ap_name procedure ap_name_contract]
+  [import ap_launch procedure ap_launch_contract]
+  [import ap_row procedure ap_row_contract]
+  [import ap_produced procedure ap_produced_contract]
+  [import ap_mark procedure ap_mark_contract]
+  [import sp_a procedure sp_a_contract]
+  [import sp_begin procedure sp_begin_contract]
+  [import c_int procedure c_int_contract]
+  [import c_arg procedure c_arg_contract]
+  [import c_bound procedure c_bound_contract]
+  [import c_store procedure c_store_contract]
+  [import c_barrier procedure c_barrier_contract]
+  [import c_clear procedure c_clear_contract]
+  [import c_expr procedure c_expr_contract]
+  [import c_expected procedure c_expected_contract]
+  [import c_declare procedure c_declare_contract]
+  [import g_local procedure g_local_contract]
+  [import g_parts procedure g_parts_contract]
+  [import k_scalar procedure k_scalar_contract]
+  [fn c_begin [ptr ptr ptr ptr u64] [bool] c_begin_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [entry ptr] [body u64]] [
+      [s0 [[n u64]] [call get_word] [entry [u64 '5']]]
+      [s1 [[first u64]] [add] [body [u64 '2']]]
+      [s2 [[end u64]] [call r2_next] [w body]]
+    ] [s3 go [next [p w e entry first end n]]]]
+    [next [[p ptr] [w ptr] [e ptr] [entry ptr] [row u64] [end u64] [remaining u64]] [
+      [s4 [[more bool]] [lt] [row end]]
+    ] [s5 if more [item [p w e entry row end remaining]] [done [e entry remaining]]]]
+    [item [[p ptr] [w ptr] [e ptr] [entry ptr] [row u64] [end u64] [remaining u64]] [
+      [s6 [[tag u128]] [call ap_tag] [p w row [u64 '0']]]
+      [s7 [[sync bool]] [eq] [tag [u128 '32210495451593075']]]
+      [s8 [[next u64]] [call r2_next] [w row]]
+    ] [s9 if sync [reserve [p w e entry row next end remaining]] [next [p w e entry next end remaining]]]]
+    [reserve [[p ptr] [w ptr] [e ptr] [entry ptr] [row u64] [next u64] [end u64] [remaining u64]] [
+      [s10 [[count u64]] [call r2_size] [w row [u64 '1']]]
+      [s11 [[shape bool]] [eq] [count [u64 '5']]]
+      [s12 [[n u64]] [call ap_nat] [w row [u64 '2']]]
+      [s13 [[valid bool]] [call ap_between] [n [u64 '1'] remaining]]
+      [s14 [[ok bool]] [and] [shape valid]]
+      [s15 [[left u64]] [subw] [remaining n]]
+    ] [s16 if ok [next [p w e entry next end left]] [fail [e row]]]]
+    [done [[e ptr] [entry ptr] [remaining u64]] [
+      [s17 [[count u64]] [call c_int] [e remaining]]
+      [s18 [[fuel u64]] [call get_word] [e [u64 '40']]]
+      [s19 [] [call c_store] [e fuel count]]
+      [s20 [[words u64]] [call get_word] [e [u64 '41']]]
+      [s21 [[shared bool]] [lt] [[u64 '0'] words]]
+    ] [s22 if shared [shared [e entry words]] [success []]]]
+    [shared [[e ptr] [entry ptr] [words u64]] [
+      [s23 [] [call c_clear] [e entry words]]
+    ] [s24 ret [[bool +]]]]
+    [success [] [
+    ] [s25 ret [[bool +]]]]
+    [fail [[e ptr] [row u64]] [
+      [s26 [] [call set_word] [e [u64 '37'] row]]
+    ] [s27 ret [[bool -]]]]
+  ]]
+  [fn c_uniform [ptr] [bool] c_uniform_contract [
+    [entry [[e ptr]] [
+      [s0 [[entry u64]] [call get_word] [e [u64 '35']]]
+      [s1 [[seen u64]] [call get_word] [e [u64 '36']]]
+      [s2 [[root bool]] [eq] [entry [u64 '1']]]
+      [s3 [[all bool]] [eq] [seen [u64 '0']]]
+      [s4 [[valid bool]] [and] [root all]]
+    ] [s5 ret [valid]]]
+  ]]
+  [fn c_launch [ptr ptr ptr ptr ptr u64] [bool] c_launch_contract [
+    [entry [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64]] [
+      [s0 [[key u64]] [call ap_name] [p w row [u64 '1']]]
+      [s1 [[slot u64]] [call ap_launch] [p a key]]
+      [s2 [[known bool]] [lt] [slot [u64 '256']]]
+      [s3 [[single u64]] [call get_word] [e [u64 '44']]]
+      [s4 [[once bool]] [eq] [single [u64 '1']]]
+      [s5 [[ok bool]] [and] [known once]]
+    ] [s6 if ok [produce [p w a e env row slot]] [fail []]]]
+    [produce [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [slot u64]] [
+      [s7 [[i u64]] [call get_word] [e [u64 '33']]]
+      [s8 [[out ptr]] [call ap_produced] [a i]]
+      [s9 [[fresh bool]] [call ap_mark] [out slot]]
+      [s10 [[dims ptr]] [call ap_row] [a [u64 '22'] slot [u64 '3']]]
+    ] [s11 if fresh [next [p w a e env row slot dims [u64 '0']]] [fail []]]]
+    [next [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [slot u64] [dims ptr] [i u64]] [
+      [s12 [[more bool]] [lt] [i [u64 '3']]]
+    ] [s13 if more [value [p w a e env row slot dims i]] [store [e slot]]]]
+    [value [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [slot u64] [dims ptr] [i u64]] [
+      [s14 [[col u64]] [add] [i [u64 '2']]]
+      [s15 [[v u64]] [call c_expected] [p w a e env row col [u64 '10']]]
+      [s16 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s17 if ok [guard [p w a e env row slot dims i v]] [fail []]]]
+    [guard [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [slot u64] [dims ptr] [i u64] [v u64]] [
+      [s18 [[max u64]] [call get_word] [dims i]]
+      [s19 [[safe u64]] [call c_bound] [e v max [u64 '8']]]
+      [s20 [] [call assign] [e [u64 '2700'] i safe]]
+      [s21 [[j u64]] [add] [i [u64 '1']]]
+    ] [s22 go [next [p w a e env row slot dims j]]]]
+    [store [[e ptr] [slot u64]] [
+      [s23 [[at u64]] [mul] [slot [u64 '3']]]
+      [s24 [[b u64]] [add] [at [u64 '1']]]
+      [s25 [[c u64]] [add] [at [u64 '2']]]
+      [s26 [[x u64]] [call get_word] [e [u64 '2700']]]
+      [s27 [[y u64]] [call get_word] [e [u64 '2701']]]
+      [s28 [[z u64]] [call get_word] [e [u64 '2702']]]
+      [s29 [] [call c_arg] [e at x]]
+      [s30 [] [call c_arg] [e b y]]
+      [s31 [] [call c_arg] [e c z]]
+    ] [s32 ret [[bool +]]]]
+    [fail [] [
+    ] [s33 ret [[bool -]]]]
+  ]]
+  [fn c_simple [ptr ptr ptr ptr ptr u64 u64 u64 u64 bool] [bool] c_simple_contract [
+    [entry [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [op u64] [n u64] [depth u64] [uniform bool]] [
+      [s0 [[decl bool]] [eq] [op [u64 '1']]]
+      [s1 [[set bool]] [eq] [op [u64 '2']]]
+      [s2 [[var bool]] [or] [decl set]]
+    ] [s3 if var [shape [p w a e env row n decl]] [synchronization [p w a e env row op n depth uniform]]]]
+    [shape [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [n u64] [decl bool]] [
+      [s4 [[valid bool]] [eq] [n [u64 '3']]]
+      [s5 [[key u64]] [call r2_at] [w row [u64 '1']]]
+    ] [s6 if valid [assignment [p w a e env row key decl]] [fail []]]]
+    [assignment [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [key u64] [decl bool]] [
+    ] [s7 if decl [let [p w a e env row key]] [set [p w a e env row key]]]]
+    [let [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [key u64]] [
+      [s8 [[node u64]] [call r2_at] [w row [u64 '2']]]
+      [s9 [[v u64]] [call c_expr] [p w a e env node [u64 '0']]]
+      [s10 [[t u64] [id u64]] [call g_parts] [v]]
+      [s11 [[scalar bool]] [call k_scalar] [t]]
+    ] [s12 if scalar [declare [p w a e env key v]] [fail []]]]
+    [declare [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [key u64] [v u64]] [
+      [s13 [[ok bool]] [call c_declare] [p w a e env key v [u64 '0']]]
+    ] [s14 ret [ok]]]
+    [set [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [key u64]] [
+      [s15 [[name u64]] [call r2_id] [p w key]]
+      [s16 [[i u64] [term u64]] [call g_local] [p env name]]
+      [s17 [[some bool]] [lt] [[u64 '0'] i]]
+    ] [s18 if some [mutable [p w a e env row i term]] [fail []]]]
+    [mutable [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [i u64] [term u64]] [
+      [s19 [[locked u64]] [call field] [env [u64 '256'] i]]
+      [s20 [[free bool]] [eq] [locked [u64 '0']]]
+      [s21 [[t u64] [ptr u64]] [call g_parts] [term]]
+      [s22 [[scalar bool]] [call k_scalar] [t]]
+      [s23 [[valid bool]] [and] [scalar free]]
+    ] [s24 if valid [assign [p w a e env row ptr t]] [fail []]]]
+    [assign [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [ptr u64] [t u64]] [
+      [s25 [[v u64]] [call c_expected] [p w a e env row [u64 '2'] t]]
+      [s26 [[ok bool]] [lt] [[u64 '0'] v]]
+    ] [s27 if ok [store [e ptr v]] [fail []]]]
+    [store [[e ptr] [ptr u64] [v u64]] [
+      [s28 [] [call c_store] [e ptr v]]
+    ] [s29 ret [[bool +]]]]
+    [synchronization [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [op u64] [n u64] [depth u64] [uniform bool]] [
+      [s30 [[barrier bool]] [eq] [op [u64 '66']]]
+      [s31 [[launch bool]] [eq] [op [u64 '68']]]
+      [s32 [[special bool]] [or] [barrier launch]]
+    ] [s33 if special [restricted [p w a e env row n depth uniform barrier]] [expr [p w a e env row]]]]
+    [restricted [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [n u64] [depth u64] [uniform bool] [barrier bool]] [
+      [s34 [[all bool]] [call c_uniform] [e]]
+      [s35 [[legal bool]] [and] [all uniform]]
+    ] [s36 if legal [legal [p w a e env row n depth barrier]] [fail []]]]
+    [legal [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [n u64] [depth u64] [barrier bool]] [
+    ] [s37 if barrier [sync [e n]] [command [p w a e env row n depth]]]]
+    [sync [[e ptr] [n u64]] [
+      [s38 [[single bool]] [eq] [n [u64 '1']]]
+      [s39 [] [call c_barrier] [e]]
+    ] [s40 ret [single]]]
+    [command [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [n u64] [depth u64]] [
+      [s41 [[top bool]] [eq] [depth [u64 '0']]]
+      [s42 [[arity bool]] [eq] [n [u64 '5']]]
+      [s43 [[ok bool]] [and] [top arity]]
+    ] [s44 if ok [launch [p w a e env row]] [fail []]]]
+    [launch [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64]] [
+      [s45 [[ok bool]] [call c_launch] [p w a e env row]]
+    ] [s46 ret [ok]]]
+    [expr [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64]] [
+      [s47 [[v u64]] [call c_expr] [p w a e env row [u64 '0']]]
+      [s48 [[type u64]] [lsr] [v [u8 '32']]]
+      [s49 [[unit bool]] [eq] [type [u64 '14']]]
+    ] [s50 ret [unit]]]
+    [fail [] [
+    ] [s51 ret [[bool -]]]]
+  ]]
+  [fn c_return [ptr ptr ptr ptr ptr u64 u64] [bool] c_return_contract [
+    [entry [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [n u64]] [
+      [s0 [[t u64]] [call get_word] [e [u64 '45']]]
+      [s1 [] [call set_word] [e [u64 '36'] [u64 '1']]]
+      [s2 [[unit bool]] [eq] [t [u64 '14']]]
+    ] [s3 if unit [unit [e n]] [scalar [p w a e env row t n]]]]
+    [unit [[e ptr] [n u64]] [
+      [s4 [[single bool]] [eq] [n [u64 '1']]]
+      [s5 [] [call sp_begin] [e [u64 '7'] [u64 '253'] [u64 '0']]]
+    ] [s6 ret [single]]]
+    [scalar [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [t u64] [n u64]] [
+      [s7 [[arity bool]] [eq] [n [u64 '2']]]
+      [s8 [[v u64]] [call c_expected] [p w a e env row [u64 '1'] t]]
+      [s9 [[valid bool]] [lt] [[u64 '0'] v]]
+      [s10 [[ok bool]] [and] [arity valid]]
+      [s11 [] [call sp_a] [e [u64 '7'] [u64 '254'] v]]
+    ] [s12 ret [ok]]]
+  ]]
+])

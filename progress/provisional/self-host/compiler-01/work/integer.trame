@@ -1,0 +1,189 @@
+!s1 (name NativeIntegers entry xinteger decls [
+  [import xbytes procedure xbytes_contract]
+  [import xnum procedure xnum_contract]
+  [import xbranch procedure xbranch_contract]
+  [import nwidth procedure nwidth_contract]
+  [fn xtrim [ptr u64 u64 u64] [u64] xtrim_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [width u64]] [
+      [s0 [[wide bool]] [eq] [width [u64 '128']]]
+    ] [s1 if wide [done [pos]] [narrow [q cap pos width]]]]
+    [narrow [[q ptr] [cap u64] [pos u64] [width u64]] [
+      [s2 [[bit bool]] [eq] [width [u64 '1']]]
+      [s3 [[byte bool]] [eq] [width [u64 '8']]]
+      [s4 [[half bool]] [eq] [width [u64 '16']]]
+      [s5 [[word bool]] [eq] [width [u64 '32']]]
+      [s6 [[a u64]] [select] [bit [u64 '123011'] [u64 '12629519']]]
+      [s7 [[b u64]] [select] [half [u64 '12629775'] a]]
+      [s8 [[c u64]] [select] [word [u64 '49289'] b]]
+      [s9 [[d bool]] [or] [bit byte]]
+      [s10 [[e bool]] [or] [d half]]
+      [s11 [[k u64]] [select] [word [u64 '2'] [u64 '0']]]
+      [s12 [[len u64]] [select] [e [u64 '3'] k]]
+      [s13 [[start u64]] [call xnum] [q cap pos c len]]
+      [s14 [[end u64]] [call xbytes] [q cap start [u128 '53809'] [u64 '2']]]
+    ] [s15 ret [end]]]
+    [done [[pos u64]] [
+    ] [s16 ret [pos]]]
+  ]]
+  [fn xextend [ptr u64 u64 u64 bool] [u64] xextend_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [ty u64] [both bool]] [
+      [s0 [[signed bool]] [le] [[u64 '8'] ty]]
+      [s1 [[small bool]] [lt] [ty [u64 '12']]]
+      [s2 [[needed bool]] [and] [signed small]]
+    ] [s3 if needed [low [q cap pos ty both]] [done [pos]]]]
+    [low [[q ptr] [cap u64] [pos u64] [ty u64] [both bool]] [
+      [s4 [[byte bool]] [eq] [ty [u64 '8']]]
+      [s5 [[half bool]] [eq] [ty [u64 '9']]]
+      [s6 [[word bool]] [eq] [ty [u64 '10']]]
+      [s7 [[a u64]] [select] [byte [u64 '3233681224'] [u64 '3233746760']]]
+      [s8 [[x u64]] [select] [word [u64 '38984'] a]]
+      [s9 [[s bool]] [or] [byte half]]
+      [s10 [[b u64]] [select] [word [u64 '2'] [u64 '0']]]
+      [s11 [[len u64]] [select] [s [u64 '4'] b]]
+      [s12 [[c u64]] [call xnum] [q cap pos x len]]
+      [s13 [[d u64]] [call xbytes] [q cap c [u128 '39240'] [u64 '2']]]
+    ] [s14 if both [high [q cap d byte word s]] [done [d]]]]
+    [high [[q ptr] [cap u64] [pos u64] [byte bool] [word bool] [small bool]] [
+      [s15 [[a u64]] [select] [byte [u64 '3384676168'] [u64 '3384741704']]]
+      [s16 [[x u64]] [select] [word [u64 '13198152'] a]]
+      [s17 [[b u64]] [select] [word [u64 '3'] [u64 '0']]]
+      [s18 [[len u64]] [select] [small [u64 '4'] b]]
+      [s19 [[c u64]] [call xnum] [q cap pos x len]]
+      [s20 [[end u64]] [call xbytes] [q cap c [u128 '18006432583027017'] [u64 '7']]]
+    ] [s21 ret [end]]]
+    [done [[pos u64]] [
+    ] [s22 ret [pos]]]
+  ]]
+  [fn xfit [ptr u64 u64 u64] [u64] xfit_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [ty u64]] [
+      [s0 [[width u64]] [call nwidth] [ty]]
+      [s1 [[wide bool]] [eq] [width [u64 '128']]]
+    ] [s2 if wide [done [pos]] [check [q cap pos ty width]]]]
+    [check [[q ptr] [cap u64] [pos u64] [ty u64] [width u64]] [
+      [s3 [[a u64]] [call xbytes] [q cap pos [u128 '231487089772873'] [u64 '6']]]
+      [s4 [[b u64]] [call xtrim] [q cap a width]]
+      [s5 [[c u64]] [call xextend] [q cap b ty [bool -]]]
+      [s6 [[d u64]] [call xbytes] [q cap c [u128 '13121868'] [u64 '3']]]
+      [s7 [[e u64]] [call xbranch] [q cap d [u64 '34063'] [u64 '12448']]]
+      [s8 [[f u64]] [call xbytes] [q cap e [u128 '13777228'] [u64 '3']]]
+      [s9 [[g u64]] [call xbranch] [q cap f [u64 '34063'] [u64 '12448']]]
+      [s10 [[signed bool]] [le] [[u64 '8'] ty]]
+    ] [s11 if signed [trim [q cap g width]] [done [g]]]]
+    [trim [[q ptr] [cap u64] [pos u64] [width u64]] [
+      [s12 [[end u64]] [call xtrim] [q cap pos width]]
+    ] [s13 ret [end]]]
+    [done [[pos u64]] [
+    ] [s14 ret [pos]]]
+  ]]
+  [fn xconvert [ptr u64 u64 u64 u64] [u64] xconvert_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [src u64] [dst u64]] [
+      [s0 [[a u64]] [call xextend] [q cap pos src [bool -]]]
+      [s1 [[x bool]] [le] [[u64 '8'] src]]
+      [s2 [[y bool]] [le] [[u64 '8'] dst]]
+      [s3 [[cross bool]] [xor] [x y]]
+    ] [s4 if cross [sign [q cap a dst]] [fit [q cap a dst]]]]
+    [sign [[q ptr] [cap u64] [pos u64] [dst u64]] [
+      [s5 [[a u64]] [call xbytes] [q cap pos [u128 '13796680'] [u64 '3']]]
+      [s6 [[b u64]] [call xbranch] [q cap a [u64 '34831'] [u64 '12448']]]
+    ] [s7 go [fit [q cap b dst]]]]
+    [fit [[q ptr] [cap u64] [pos u64] [dst u64]] [
+      [s8 [[end u64]] [call xfit] [q cap pos dst]]
+    ] [s9 ret [end]]]
+  ]]
+  [fn xadd [ptr u64 u64 u64 u64] [u64] xadd_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s0 [[checked bool]] [lt] [op [u64 '13']]]
+    ] [s1 if checked [extend [q cap pos op ty]] [wrap [q cap pos op ty]]]]
+    [extend [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s2 [[a u64]] [call xextend] [q cap pos ty [bool +]]]
+      [s3 [[add bool]] [eq] [op [u64 '8']]]
+      [s4 [[code u64]] [select] [add [u64 '213379558408520'] [u64 '213413918157128']]]
+      [s5 [[b u64]] [call xnum] [q cap a code [u64 '6']]]
+      [s6 [[signed bool]] [le] [[u64 '8'] ty]]
+      [s7 [[cond u64]] [select] [signed [u64 '32783'] [u64 '33295']]]
+      [s8 [[d u64]] [call xbranch] [q cap b cond [u64 '12448']]]
+      [s9 [[end u64]] [call xfit] [q cap d ty]]
+    ] [s10 ret [end]]]
+    [wrap [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s11 [[add bool]] [eq] [op [u64 '13']]]
+      [s12 [[code u64]] [select] [add [u64 '213379558408520'] [u64 '213413918157128']]]
+      [s13 [[a u64]] [call xnum] [q cap pos code [u64 '6']]]
+      [s14 [[width u64]] [call nwidth] [ty]]
+      [s15 [[end u64]] [call xtrim] [q cap a width]]
+    ] [s16 ret [end]]]
+  ]]
+  [fn xlogical [ptr u64 u64 u64 u64] [u64] xlogical_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s0 [[inv bool]] [eq] [op [u64 '20']]]
+    ] [s1 if inv [invert [q cap pos ty]] [binary [q cap pos op]]]]
+    [invert [[q ptr] [cap u64] [pos u64] [ty u64]] [
+      [s2 [[a u64]] [call xbytes] [q cap pos [u128 '231959520409416'] [u64 '6']]]
+      [s3 [[width u64]] [call nwidth] [ty]]
+      [s4 [[end u64]] [call xtrim] [q cap a width]]
+    ] [s5 ret [end]]]
+    [binary [[q ptr] [cap u64] [pos u64] [op u64]] [
+      [s6 [[and bool]] [eq] [op [u64 '19']]]
+      [s7 [[xor bool]] [eq] [op [u64 '21']]]
+      [s8 [[a u64]] [select] [and [u64 '213448277893448'] [u64 '213345198672200']]]
+      [s9 [[x u64]] [select] [xor [u64 '213516997374280'] a]]
+      [s10 [[end u64]] [call xnum] [q cap pos x [u64 '6']]]
+    ] [s11 ret [end]]]
+  ]]
+  [fn xcompare [ptr u64 u64 u64 u64] [u64] xcompare_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s0 [[eq bool]] [eq] [op [u64 '24']]]
+    ] [s1 if eq [eq [q cap pos]] [order [q cap pos op ty]]]]
+    [eq [[q ptr] [cap u64] [pos u64]] [
+      [s2 [[a u64]] [call xbytes] [q cap pos [u128 '3837591765393248629064'] [u64 '9']]]
+    ] [s3 go [flag [q cap a [u64 '37903']]]]]
+    [order [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s4 [[a u64]] [call xextend] [q cap pos ty [bool +]]]
+      [s5 [[less bool]] [eq] [op [u64 '23']]]
+      [s6 [[code u64]] [select] [less [u64 '213413918157128'] [u64 '228807030155592']]]
+      [s7 [[b u64]] [call xnum] [q cap a code [u64 '6']]]
+      [s8 [[signed bool]] [le] [[u64 '8'] ty]]
+      [s9 [[x u64]] [select] [signed [u64 '39951'] [u64 '37391']]]
+      [s10 [[y u64]] [select] [signed [u64 '40207'] [u64 '37647']]]
+      [s11 [[cond u64]] [select] [less x y]]
+    ] [s12 go [flag [q cap b cond]]]]
+    [flag [[q ptr] [cap u64] [pos u64] [cond u64]] [
+      [s13 [[a u64]] [call xnum] [q cap pos cond [u64 '2']]]
+      [s14 [[end u64]] [call xbytes] [q cap a [u128 '231111128387520'] [u64 '6']]]
+    ] [s15 ret [end]]]
+  ]]
+  [fn xinteger [ptr u64 u64 u64 u64 u64] [u64] xinteger_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [result u64]] [
+      [s0 [[add bool]] [le] [op [u64 '14']]]
+    ] [s1 if add [add [q cap pos op ty]] [other [q cap pos op ty result]]]]
+    [add [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s2 [[end u64]] [call xadd] [q cap pos op ty]]
+    ] [s3 ret [end]]]
+    [other [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [result u64]] [
+      [s4 [[logic bool]] [le] [op [u64 '22']]]
+    ] [s5 if logic [logic [q cap pos op ty]] [high [q cap pos op ty result]]]]
+    [logic [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s6 [[end u64]] [call xlogical] [q cap pos op ty]]
+    ] [s7 ret [end]]]
+    [high [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [result u64]] [
+      [s8 [[compare bool]] [le] [op [u64 '25']]]
+    ] [s9 if compare [compare [q cap pos op ty]] [pick [q cap pos op ty result]]]]
+    [compare [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s10 [[end u64]] [call xcompare] [q cap pos op ty]]
+    ] [s11 ret [end]]]
+    [pick [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [result u64]] [
+      [s12 [[select bool]] [eq] [op [u64 '26']]]
+    ] [s13 if select [select [q cap pos]] [cast [q cap pos op ty result]]]]
+    [select [[q ptr] [cap u64] [pos u64]] [
+      [s14 [[end u64]] [call xbytes] [q cap pos [u128 '398681919945415407436522780086011208'] [u64 '15']]]
+      [s15 [[last u64]] [call xbytes] [q cap end [u128 '49801'] [u64 '2']]]
+    ] [s16 ret [last]]]
+    [cast [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [result u64]] [
+      [s17 [[cast bool]] [eq] [op [u64 '29']]]
+    ] [s18 if cast [convert [q cap pos ty result]] [done [pos]]]]
+    [convert [[q ptr] [cap u64] [pos u64] [ty u64] [result u64]] [
+      [s19 [[end u64]] [call xconvert] [q cap pos ty result]]
+    ] [s20 ret [end]]]
+    [done [[pos u64]] [
+    ] [s21 ret [pos]]]
+  ]]
+])

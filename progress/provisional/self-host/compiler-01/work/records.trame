@@ -1,0 +1,125 @@
+!s1 (name CompactOutput entry rec_text decls [
+  [import site_pc procedure site_pc_contract]
+  [import site_byte procedure site_byte_contract]
+  [import byte_at procedure byte_at_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import sha256_hex procedure sha256_hex_contract]
+  [import copy_range procedure copy_range_contract]
+  [import span_parts procedure span_parts_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [fn rec_text [ptr u64 u128] [u64] rec_text_contract [
+    [entry [[q ptr] [pos u64] [word u128]] [
+    ] [s0 go [next [q pos word]]]]
+    [next [[q ptr] [pos u64] [v u128]] [
+      [s1 [[end bool]] [eq] [v [u128 '0']]]
+    ] [s2 if end [done [pos]] [char [q pos v]]]]
+    [char [[q ptr] [pos u64] [v u128]] [
+      [s3 [[low u128]] [and] [v [u128 '255']]]
+      [s4 [[byte u8]] [cast u8] [low]]
+      [s5 [[j u64]] [call site_byte] [q [u64 '4194304'] pos byte]]
+      [s6 [[rest u128]] [lsr] [v [u8 '8']]]
+    ] [s7 go [next [q j rest]]]]
+    [done [[pos u64]] [
+    ] [s8 ret [pos]]]
+  ]]
+  [fn rec_uint [ptr u64 u64] [u64] rec_uint_contract [
+    [entry [[q ptr] [pos u64] [value u64]] [
+      [s0 [[j u64]] [call site_pc] [q [u64 '4194304'] pos value]]
+      [s1 [[k u64]] [sub] [j [u64 '1']]]
+    ] [s2 ret [k]]]
+  ]]
+  [fn rec_wide [ptr u64 u128] [u64] rec_wide_contract [
+    [entry [[q ptr] [pos u64] [v u128]] [
+    ] [s0 go [next [q pos v v [u128 '1']]]]]
+    [next [[q ptr] [pos u64] [v u128] [r u128] [unit u128]] [
+      [s1 [[last bool]] [lt] [r [u128 '10']]]
+    ] [s2 if last [write [q pos v unit]] [scale [q pos v r unit]]]]
+    [scale [[q ptr] [pos u64] [v u128] [r u128] [unit u128]] [
+      [s3 [[a u128]] [div] [r [u128 '10']]]
+      [s4 [[b u128]] [mul] [unit [u128 '10']]]
+    ] [s5 go [next [q pos v a b]]]]
+    [write [[q ptr] [pos u64] [v u128] [unit u128]] [
+      [s6 [[t u128]] [div] [v unit]]
+      [s7 [[digit u8]] [cast u8] [t]]
+      [s8 [[c u8]] [add] [digit [u8 '48']]]
+      [s9 [[j u64]] [call site_byte] [q [u64 '4194304'] pos c]]
+      [s10 [[k u128]] [rem] [v unit]]
+      [s11 [[scale u128]] [div] [unit [u128 '10']]]
+      [s12 [[done bool]] [eq] [scale [u128 '0']]]
+    ] [s13 if done [done [j]] [write [q j k scale]]]]
+    [done [[j u64]] [
+    ] [s14 ret [j]]]
+  ]]
+  [fn rec_name [ptr u64 ptr u64] [u64] rec_name_contract [
+    [entry [[q ptr] [pos u64] [p ptr] [name u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [name]]
+    ] [s1 go [next [q pos p a b]]]]
+    [next [[q ptr] [pos u64] [p ptr] [i u64] [end u64]] [
+      [s2 [[more bool]] [lt] [i end]]
+      [s3 [[room bool]] [lt] [pos [u64 '4194304']]]
+      [s4 [[read bool]] [and] [more room]]
+    ] [s5 if read [emit [q pos p i end]] [done [pos more]]]]
+    [emit [[q ptr] [pos u64] [p ptr] [i u64] [end u64]] [
+      [s6 [[x u32] [j u64]] [call key_scalar] [p end i]]
+      [s7 [[c u8]] [cast u8] [x]]
+      [s8 [[k u64]] [call site_byte] [q [u64 '4194304'] pos c]]
+    ] [s9 go [next [q k p j end]]]]
+    [done [[pos u64] [more bool]] [
+      [s10 [[length u64]] [select] [more [u64 '4194305'] pos]]
+    ] [s11 ret [length]]]
+  ]]
+  [fn rec_hex_value [u16] [u8] rec_hex_value_contract [
+    [entry [[n u16]] [
+      [s0 [[letter bool]] [le] [[u16 '10'] n]]
+      [s1 [[bias u16]] [select] [letter [u16 '87'] [u16 '48']]]
+      [s2 [[v u16]] [add] [n bias]]
+      [s3 [[c u8]] [cast u8] [v]]
+    ] [s4 ret [c]]]
+  ]]
+  [fn rec_hex [ptr u64 ptr u64] [u64] rec_hex_contract [
+    [entry [[q ptr] [pos u64] [p ptr] [n u64]] [
+      [s0 [[v u16]] [call byte_at] [p n [u64 '0']]]
+      [s1 [[digit bool]] [lt] [v [u16 '160']]]
+      [s2 [[empty bool]] [eq] [n [u64 '0']]]
+      [s3 [[quote bool]] [or] [digit empty]]
+      [s4 [[mark u128]] [select] [quote [u128 '39'] [u128 '0']]]
+      [s5 [[start u64]] [call rec_text] [q pos mark]]
+    ] [s6 go [next [q start p n mark [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [p ptr] [n u64] [mark u128] [i u64]] [
+      [s7 [[more bool]] [lt] [i n]]
+    ] [s8 if more [byte [q pos p n mark i]] [finish [q pos mark]]]]
+    [byte [[q ptr] [pos u64] [p ptr] [n u64] [mark u128] [i u64]] [
+      [s9 [[x u16]] [call byte_at] [p n i]]
+      [s10 [[h u16]] [lsr] [x [u8 '4']]]
+      [s11 [[l u16]] [and] [x [u16 '15']]]
+      [s12 [[first u8]] [call rec_hex_value] [h]]
+      [s13 [[last u8]] [call rec_hex_value] [l]]
+      [s14 [[a u64]] [call site_byte] [q [u64 '4194304'] pos first]]
+      [s15 [[b u64]] [call site_byte] [q [u64 '4194304'] a last]]
+      [s16 [[j u64]] [add] [i [u64 '1']]]
+    ] [s17 go [next [q b p n mark j]]]]
+    [finish [[q ptr] [pos u64] [mark u128]] [
+      [s18 [[end u64]] [call rec_text] [q pos mark]]
+    ] [s19 ret [end]]]
+  ]]
+  [fn rec_digest [ptr u64 ptr u64 ptr] [u64] rec_digest_contract [
+    [entry [[q ptr] [pos u64] [p ptr] [n u64] [ctl ptr]] [
+      [s0 [[work ptr]] [call byte_ptr] [ctl [u64 '16384']]]
+      [s1 [[hex ptr]] [call byte_ptr] [ctl [u64 '20480']]]
+      [s2 [[s u8] [count u64]] [call sha256_hex] [p n work [u64 '136'] hex [u64 '64']]]
+      [s3 [[c u16]] [call byte_at] [hex [u64 '64'] [u64 '0']]]
+      [s4 [[digit bool]] [le] [c [u16 '57']]]
+      [s5 [[mark u128]] [select] [digit [u128 '39'] [u128 '0']]]
+      [s6 [[first u64]] [call rec_text] [q pos mark]]
+      [s7 [[status u8] [j u64]] [call copy_range] [hex [u64 '0'] [u64 '64'] q [u64 '4194304'] first]]
+      [s8 [[end u64]] [call rec_text] [q j mark]]
+    ] [s9 ret [end]]]
+  ]]
+  [fn rec_open [ptr u64 u64] [u64] rec_open_contract [
+    [entry [[q ptr] [pos u64] [index u64]] [
+      [s0 [[first bool]] [eq] [index [u64 '0']]]
+      [s1 [[text u128]] [select] [first [u128 '91'] [u128 '23328']]]
+      [s2 [[end u64]] [call rec_text] [q pos text]]
+    ] [s3 ret [end]]]
+  ]]
+])

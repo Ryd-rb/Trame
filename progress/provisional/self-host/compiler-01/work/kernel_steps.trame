@@ -1,0 +1,140 @@
+!s1 (name KernelSteps entry k_finish decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import store_entry procedure store_entry_contract]
+  [import k_atom procedure k_atom_contract]
+  [import k_values procedure k_values_contract]
+  [import k_site procedure k_site_contract]
+  [import k_args procedure k_args_contract]
+  [import k_order procedure k_order_contract]
+  [import k_local_index procedure k_local_index_contract]
+  [import k_block procedure k_block_contract]
+  [import k_var procedure k_var_contract]
+  [fn k_emit [ptr ptr u128 u64 u64 ptr u64] [u64] k_emit_contract [
+    [entry [[e ptr] [b ptr] [op u128] [qual u64] [type u64] [args ptr] [count u64]] [
+      [s0 [[i u64]] [call get_word] [e [u64 '5']]]
+      [s1 [[base u64]] [call get_word] [e [u64 '10']]]
+      [s2 [[end u64]] [add] [base count]]
+      [s3 [[space bool]] [lt] [i [u64 '16384']]]
+      [s4 [[room bool]] [le] [end [u64 '3200000']]]
+      [s5 [[ok bool]] [and] [space room]]
+    ] [s6 if ok [start [e b op qual type args count i base end]] [fail []]]]
+    [start [[e ptr] [b ptr] [op u128] [qual u64] [type u64] [args ptr] [count u64] [i u64] [base u64] [end u64]] [
+      [s7 [[row ptr]] [call k_site] [e i]]
+      [s8 [[id u64]] [add] [i [u64 '1']]]
+      [s9 [[tag u64]] [cast u64] [op]]
+      [s10 [] [call store_entry] [row [u64 '0'] [u64 '0'] tag qual type]]
+      [s11 [] [call store_entry] [row [u64 '4'] base count [u64 '0'] [u64 '0']]]
+      [s12 [] [call set_word] [e [u64 '5'] id]]
+      [s13 [] [call set_word] [e [u64 '10'] end]]
+      [s14 [[last u64]] [call get_word] [b [u64 '3']]]
+      [s15 [] [call set_word] [b [u64 '3'] id]]
+      [s16 [[empty bool]] [eq] [last [u64 '0']]]
+    ] [s17 if empty [first [e b id type args count i base]] [previous [e last id type args count i base]]]]
+    [first [[e ptr] [b ptr] [id u64] [type u64] [args ptr] [count u64] [i u64] [base u64]] [
+      [s18 [] [call set_word] [b [u64 '2'] id]]
+    ] [s19 go [save [e type args count i base]]]]
+    [previous [[e ptr] [last u64] [id u64] [type u64] [args ptr] [count u64] [i u64] [base u64]] [
+      [s20 [[prior u64]] [sub] [last [u64 '1']]]
+      [s21 [[prev ptr]] [call k_site] [e prior]]
+      [s22 [] [call set_word] [prev [u64 '0'] id]]
+    ] [s23 go [save [e type args count i base]]]]
+    [save [[e ptr] [type u64] [args ptr] [count u64] [i u64] [base u64]] [
+      [s24 [[dst ptr]] [call k_values] [e base]]
+    ] [s25 go [next [type args count i dst [u64 '0']]]]]
+    [next [[type u64] [args ptr] [count u64] [i u64] [dst ptr] [k u64]] [
+      [s26 [[more bool]] [lt] [k count]]
+    ] [s27 if more [item [type args count i dst k]] [done [type i]]]]
+    [item [[type u64] [args ptr] [count u64] [i u64] [dst ptr] [k u64]] [
+      [s28 [[value u64]] [call get_word] [args k]]
+      [s29 [] [call set_word] [dst k value]]
+      [s30 [[valid bool]] [lt] [[u64 '0'] value]]
+      [s31 [[j u64]] [add] [k [u64 '1']]]
+    ] [s32 if valid [next [type args count i dst j]] [fail []]]]
+    [done [[type u64] [i u64]] [
+      [s33 [[atom u64]] [call k_atom] [type [u64 '2'] i]]
+    ] [s34 ret [atom]]]
+    [fail [] [
+    ] [s35 ret [[u64 '0']]]]
+  ]]
+  [fn k_op [ptr ptr u128 u64 u64 u64 u64 u64] [u64] k_op_contract [
+    [entry [[e ptr] [b ptr] [op u128] [type u64] [count u64] [x u64] [y u64] [z u64]] [
+      [s0 [[args ptr]] [call k_args] [e [u64 '140']]]
+      [s1 [] [call set_word] [args [u64 '0'] x]]
+      [s2 [] [call set_word] [args [u64 '1'] y]]
+      [s3 [] [call set_word] [args [u64 '2'] z]]
+      [s4 [[value u64]] [call k_emit] [e b op [u64 '0'] type args count]]
+    ] [s5 ret [value]]]
+  ]]
+  [fn k_edge_args [ptr ptr ptr u64 ptr u64] [u64] k_edge_args_contract [
+    [entry [[p ptr] [e ptr] [src ptr] [dest u64] [args ptr] [first u64]] [
+      [s0 [[b ptr]] [call k_block] [e dest]]
+      [s1 [[n u64]] [call get_word] [b [u64 '1']]]
+      [s2 [[end u64]] [call k_local_index] [n]]
+    ] [s3 go [next [p b src args first end [u64 '8']]]]]
+    [next [[p ptr] [b ptr] [src ptr] [args ptr] [pos u64] [end u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i end]]
+    ] [s5 if more [item [p b src args pos end i]] [done [pos]]]]
+    [item [[p ptr] [b ptr] [src ptr] [args ptr] [pos u64] [end u64] [i u64]] [
+      [s6 [[name u64]] [call get_word] [b i]]
+      [s7 [[index u64] [value u64]] [call k_var] [p src name]]
+      [s8 [] [call set_word] [args pos value]]
+      [s9 [[k u64]] [add] [pos [u64 '1']]]
+      [s10 [[j u64]] [add] [i [u64 '2']]]
+    ] [s11 go [next [p b src args k end j]]]]
+    [done [[n u64]] [
+    ] [s12 ret [n]]]
+  ]]
+  [fn k_finish [ptr ptr ptr u128 u64 u64 u64] [bool] k_finish_contract [
+    [entry [[p ptr] [e ptr] [b ptr] [op u128] [value u64] [yes u64] [no u64]] [
+      [s0 [[args ptr]] [call k_args] [e [u64 '144']]]
+      [s1 [] [call set_word] [args [u64 '0'] value]]
+      [s2 [[present bool]] [lt] [[u64 '0'] value]]
+      [s3 [[n u64]] [select] [present [u64 '1'] [u64 '0']]]
+      [s4 [[ret bool]] [eq] [op [u128 '7628146']]]
+    ] [s5 if ret [emit [e b op args n [u64 '0'] [u64 '0'] [u64 '0']]] [edge [p e b op args n yes no]]]]
+    [edge [[p ptr] [e ptr] [b ptr] [op u128] [args ptr] [n u64] [yes u64] [no u64]] [
+      [s6 [[actual bool]] [lt] [yes [u64 '128']]]
+    ] [s7 if actual [first [p e b op args n yes no]] [fail []]]]
+    [first [[p ptr] [e ptr] [b ptr] [op u128] [args ptr] [n u64] [yes u64] [no u64]] [
+      [s8 [[end u64]] [call k_edge_args] [p e b yes args n]]
+      [s9 [[branch bool]] [eq] [op [u128 '26217']]]
+    ] [s10 if branch [choose [p e b op args end yes no]] [emit [e b op args end yes [u64 '0'] end]]]]
+    [choose [[p ptr] [e ptr] [b ptr] [op u128] [args ptr] [end u64] [yes u64] [no u64]] [
+      [s11 [[valid bool]] [lt] [no [u64 '128']]]
+    ] [s12 if valid [second [p e b op args end yes no]] [fail []]]]
+    [second [[p ptr] [e ptr] [b ptr] [op u128] [args ptr] [end u64] [yes u64] [no u64]] [
+      [s13 [[total u64]] [call k_edge_args] [p e b no args end]]
+    ] [s14 go [emit [e b op args total yes no end]]]]
+    [emit [[e ptr] [b ptr] [op u128] [args ptr] [total u64] [yes u64] [no u64] [end u64]] [
+      [s15 [[i u64]] [call get_word] [e [u64 '5']]]
+      [s16 [[value u64]] [call k_emit] [e b op [u64 '0'] [u64 '14'] args total]]
+      [s17 [[ok bool]] [lt] [[u64 '0'] value]]
+    ] [s18 if ok [save [e b i yes no end]] [fail []]]]
+    [save [[e ptr] [b ptr] [i u64] [yes u64] [no u64] [end u64]] [
+      [s19 [[row ptr]] [call k_site] [e i]]
+      [s20 [] [call set_word] [row [u64 '6'] yes]]
+      [s21 [] [call set_word] [row [u64 '7'] no]]
+      [s22 [] [call set_word] [row [u64 '8'] end]]
+      [s23 [[n u64]] [call get_word] [e [u64 '9']]]
+      [s24 [[slot u64]] [call get_word] [b [u64 '4']]]
+      [s25 [[order ptr]] [call k_order] [e]]
+      [s26 [] [call set_word] [order n slot]]
+      [s27 [[j u64]] [add] [n [u64 '1']]]
+      [s28 [] [call set_word] [e [u64 '9'] j]]
+    ] [s29 ret [[bool +]]]]
+    [fail [] [
+    ] [s30 ret [[bool -]]]]
+  ]]
+  [fn k_go [ptr ptr u64 u64] [bool] k_go_contract [
+    [entry [[p ptr] [e ptr] [source u64] [target u64]] [
+      [s0 [[returned bool]] [eq] [source [u64 '128']]]
+    ] [s1 if returned [done []] [transfer [p e source target]]]]
+    [transfer [[p ptr] [e ptr] [source u64] [target u64]] [
+      [s2 [[b ptr]] [call k_block] [e source]]
+      [s3 [[ok bool]] [call k_finish] [p e b [u128 '28519'] [u64 '0'] target [u64 '0']]]
+    ] [s4 ret [ok]]]
+    [done [] [
+    ] [s5 ret [[bool +]]]]
+  ]]
+])

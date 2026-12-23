@@ -1,0 +1,196 @@
+!s1 (name Spirv entry sp_finish decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import store_entry procedure store_entry_contract]
+  [import xzero procedure xzero_contract]
+  [import copy_range procedure copy_range_contract]
+  [fn sp_init [ptr bool] [] sp_init_contract [
+    [entry [[e ptr] [compute bool]] [
+      [s0 [] [call xzero] [e [u64 '67108864'] [u64 '0'] [u64 '1024']]]
+      [s1 [[next u64]] [select] [compute [u64 '7'] [u64 '2']]]
+      [s2 [[math u64]] [select] [compute [u64 '5'] [u64 '1']]]
+      [s3 [[body u64]] [select] [compute [u64 '7'] [u64 '6']]]
+      [s4 [] [call set_word] [e [u64 '0'] next]]
+      [s5 [] [call set_word] [e [u64 '13'] math]]
+      [s6 [] [call set_word] [e [u64 '15'] body]]
+      [s7 [] [call store_entry] [e [u64 '81'] [u64 '1048576'] [u64 '1048704'] [u64 '1052800'] [u64 '1056896']]]
+      [s8 [] [call store_entry] [e [u64 '85'] [u64 '1114112'] [u64 '3145728'] [u64 '12582912'] [u64 '16515072']]]
+      [s9 [] [call set_word] [e [u64 '89'] [u64 '16777216']]]
+      [s10 [] [call store_entry] [e [u64 '1'] [u64 '1048576'] [u64 '1048704'] [u64 '1052800'] [u64 '1056896']]]
+      [s11 [] [call store_entry] [e [u64 '5'] [u64 '1114112'] [u64 '3145728'] [u64 '12582912'] [u64 '16515072']]]
+      [s12 [] [call xzero] [e [u64 '67108864'] [u64 '1048576'] [u64 '3145728']]]
+    ] [s13 ret []]]
+  ]]
+  [fn sp_id [ptr] [u64] sp_id_contract [
+    [entry [[e ptr]] [
+      [s0 [[id u64]] [call get_word] [e [u64 '0']]]
+      [s1 [[next u64]] [add] [id [u64 '1']]]
+      [s2 [] [call set_word] [e [u64 '0'] next]]
+    ] [s3 ret [id]]]
+  ]]
+  [fn sp_u32 [ptr u64 u64] [] sp_u32_contract [
+    [entry [[e ptr] [i u64] [v u64]] [
+      [s0 [[offset u64]] [mul] [i [u64 '4']]]
+      [s1 [[at ptr]] [call byte_ptr] [e offset]]
+      [s2 [[x u32]] [cast u32] [v]]
+      [s3 [] [store u32] [at x]]
+    ] [s4 ret []]]
+  ]]
+  [fn sp_put [ptr u64 u64] [] sp_put_contract [
+    [entry [[e ptr] [section u64] [v u64]] [
+      [s0 [[at u64]] [call get_word] [e section]]
+      [s1 [[limit u64]] [call field] [e [u64 '81'] section]]
+      [s2 [[room bool]] [lt] [at limit]]
+    ] [s3 if room [save [e section at v]] [full [e]]]]
+    [save [[e ptr] [section u64] [at u64] [v u64]] [
+      [s4 [] [call sp_u32] [e at v]]
+      [s5 [[next u64]] [add] [at [u64 '1']]]
+      [s6 [] [call set_word] [e section next]]
+    ] [s7 ret []]]
+    [full [[e ptr]] [
+      [s8 [] [call set_word] [e [u64 '9'] [u64 '1']]]
+    ] [s9 ret []]]
+  ]]
+  [fn sp_begin [ptr u64 u64 u64] [] sp_begin_contract [
+    [entry [[e ptr] [section u64] [opcode u64] [n u64]] [
+      [s0 [[count u64]] [add] [n [u64 '1']]]
+      [s1 [[size u64]] [shl] [count [u8 '16']]]
+      [s2 [[head u64]] [or] [size opcode]]
+      [s3 [] [call sp_put] [e section head]]
+    ] [s4 ret []]]
+  ]]
+  [fn sp_a [ptr u64 u64 u64] [] sp_a_contract [
+    [entry [[e ptr] [section u64] [opcode u64] [a u64]] [
+      [s0 [] [call sp_begin] [e section opcode [u64 '1']]]
+      [s1 [] [call sp_put] [e section a]]
+    ] [s2 ret []]]
+  ]]
+  [fn sp_b [ptr u64 u64 u64 u64] [] sp_b_contract [
+    [entry [[e ptr] [section u64] [opcode u64] [a u64] [b u64]] [
+      [s0 [] [call sp_begin] [e section opcode [u64 '2']]]
+      [s1 [] [call sp_put] [e section a]]
+      [s2 [] [call sp_put] [e section b]]
+    ] [s3 ret []]]
+  ]]
+  [fn sp_c [ptr u64 u64 u64 u64 u64] [] sp_c_contract [
+    [entry [[e ptr] [section u64] [opcode u64] [a u64] [b u64] [c u64]] [
+      [s0 [] [call sp_begin] [e section opcode [u64 '3']]]
+      [s1 [] [call sp_put] [e section a]]
+      [s2 [] [call sp_put] [e section b]]
+      [s3 [] [call sp_put] [e section c]]
+    ] [s4 ret []]]
+  ]]
+  [fn sp_d [ptr u64 u64 u64 u64 u64 u64] [] sp_d_contract [
+    [entry [[e ptr] [section u64] [opcode u64] [a u64] [b u64] [c u64] [d u64]] [
+      [s0 [] [call sp_begin] [e section opcode [u64 '4']]]
+      [s1 [] [call sp_put] [e section a]]
+      [s2 [] [call sp_put] [e section b]]
+      [s3 [] [call sp_put] [e section c]]
+      [s4 [] [call sp_put] [e section d]]
+    ] [s5 ret []]]
+  ]]
+  [fn sp_e [ptr u64 u64 u64 u64 u64 u64 u64] [] sp_e_contract [
+    [entry [[e ptr] [section u64] [opcode u64] [a u64] [b u64] [c u64] [d u64] [f u64]] [
+      [s0 [] [call sp_begin] [e section opcode [u64 '5']]]
+      [s1 [] [call sp_put] [e section a]]
+      [s2 [] [call sp_put] [e section b]]
+      [s3 [] [call sp_put] [e section c]]
+      [s4 [] [call sp_put] [e section d]]
+      [s5 [] [call sp_put] [e section f]]
+    ] [s6 ret []]]
+  ]]
+  [fn sp_f [ptr u64 u64 u64 u64 u64 u64 u64 u64] [] sp_f_contract [
+    [entry [[e ptr] [section u64] [opcode u64] [a u64] [b u64] [c u64] [d u64] [f u64] [g u64]] [
+      [s0 [] [call sp_begin] [e section opcode [u64 '6']]]
+      [s1 [] [call sp_put] [e section a]]
+      [s2 [] [call sp_put] [e section b]]
+      [s3 [] [call sp_put] [e section c]]
+      [s4 [] [call sp_put] [e section d]]
+      [s5 [] [call sp_put] [e section f]]
+      [s6 [] [call sp_put] [e section g]]
+    ] [s7 ret []]]
+  ]]
+  [fn sp_words [ptr u64 ptr u64] [] sp_words_contract [
+    [entry [[e ptr] [section u64] [p ptr] [n u64]] [
+    ] [s0 go [next [e section p n [u64 '0']]]]]
+    [next [[e ptr] [section u64] [p ptr] [n u64] [i u64]] [
+      [s1 [[more bool]] [lt] [i n]]
+    ] [s2 if more [word [e section p n i]] [done []]]]
+    [word [[e ptr] [section u64] [p ptr] [n u64] [i u64]] [
+      [s3 [[v u64]] [call get_word] [p i]]
+      [s4 [] [call sp_put] [e section v]]
+      [s5 [[j u64]] [add] [i [u64 '1']]]
+    ] [s6 go [next [e section p n j]]]]
+    [done [] [
+    ] [s7 ret []]]
+  ]]
+  [fn sp_header [ptr] [] sp_header_contract [
+    [entry [[e ptr]] [
+      [s0 [[bound u64]] [call get_word] [e [u64 '0']]]
+      [s1 [] [call sp_put] [e [u64 '1'] [u64 '119734787']]]
+      [s2 [] [call sp_put] [e [u64 '1'] [u64 '66304']]]
+      [s3 [] [call sp_put] [e [u64 '1'] [u64 '0']]]
+      [s4 [] [call sp_put] [e [u64 '1'] bound]]
+      [s5 [] [call sp_put] [e [u64 '1'] [u64 '0']]]
+      [s6 [] [call sp_a] [e [u64 '1'] [u64 '17'] [u64 '1']]]
+      [s7 [[wide u64]] [call get_word] [e [u64 '14']]]
+      [s8 [[some bool]] [lt] [[u64 '0'] wide]]
+    ] [s9 if some [wide [e]] [model [e]]]]
+    [wide [[e ptr]] [
+      [s10 [] [call sp_a] [e [u64 '1'] [u64 '17'] [u64 '11']]]
+    ] [s11 go [model [e]]]]
+    [model [[e ptr]] [
+      [s12 [[math u64]] [call get_word] [e [u64 '13']]]
+      [s13 [] [call sp_e] [e [u64 '1'] [u64 '11'] math [u64 '1280527431'] [u64 '1685353262'] [u64 '808793134'] [u64 '0']]]
+      [s14 [] [call sp_b] [e [u64 '1'] [u64 '14'] [u64 '0'] [u64 '1']]]
+    ] [s15 ret []]]
+  ]]
+  [fn sp_flush [ptr u64] [] sp_flush_contract [
+    [entry [[e ptr] [section u64]] [
+      [s0 [[start u64]] [call field] [e [u64 '80'] section]]
+      [s1 [[end u64]] [call get_word] [e section]]
+      [s2 [[at u64]] [call get_word] [e [u64 '6']]]
+      [s3 [[size u64]] [sub] [end start]]
+      [s4 [[next u64]] [add] [at size]]
+      [s5 [[room bool]] [le] [next [u64 '12582912']]]
+    ] [s6 if room [write [e section start end at next]] [full [e]]]]
+    [write [[e ptr] [section u64] [start u64] [end u64] [at u64] [next u64]] [
+      [s7 [[a u64]] [mul] [start [u64 '4']]]
+      [s8 [[b u64]] [mul] [end [u64 '4']]]
+      [s9 [[c u64]] [mul] [at [u64 '4']]]
+      [s10 [[s u8] [k u64]] [call copy_range] [e a b e [u64 '67108864'] c]]
+      [s11 [] [call set_word] [e [u64 '6'] next]]
+      [s12 [] [call set_word] [e section start]]
+    ] [s13 ret []]]
+    [full [[e ptr]] [
+      [s14 [] [call set_word] [e [u64 '9'] [u64 '1']]]
+    ] [s15 ret []]]
+  ]]
+  [fn sp_finish [ptr ptr u64] [u64 u64] sp_finish_contract [
+    [entry [[e ptr] [q ptr] [cap u64]] [
+      [s0 [] [call sp_header] [e]]
+      [s1 [[full u64]] [call get_word] [e [u64 '9']]]
+      [s2 [[ok bool]] [eq] [full [u64 '0']]]
+    ] [s3 if ok [next [e q cap [u64 '1'] [u64 '0']]] [fail []]]]
+    [next [[e ptr] [q ptr] [cap u64] [section u64] [pos u64]] [
+      [s4 [[a u64]] [call field] [e [u64 '80'] section]]
+      [s5 [[b u64]] [call get_word] [e section]]
+      [s6 [[start u64]] [mul] [a [u64 '4']]]
+      [s7 [[end u64]] [mul] [b [u64 '4']]]
+      [s8 [[s u8] [n u64]] [call copy_range] [e start end q cap pos]]
+      [s9 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s10 if ok [more [e q cap section n pos]] [fail []]]]
+    [more [[e ptr] [q ptr] [cap u64] [section u64] [n u64] [pos u64]] [
+      [s11 [[last bool]] [eq] [section [u64 '6']]]
+      [s12 [[next u64]] [add] [section [u64 '1']]]
+      [s13 [[base u64]] [lsr] [pos [u8 '2']]]
+    ] [s14 if last [done [n base]] [next [e q cap next n]]]]
+    [done [[n u64] [base u64]] [
+    ] [s15 ret [n base]]]
+    [fail [] [
+    ] [s16 ret [[u64 '0'] [u64 '0']]]]
+  ]]
+])

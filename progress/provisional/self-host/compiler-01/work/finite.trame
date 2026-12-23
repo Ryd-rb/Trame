@@ -1,0 +1,83 @@
+!s1 (name FiniteBuild entry build_finite decls [
+  [import compile procedure compile_contract]
+  [import byte_equal procedure byte_equal_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import store_entry procedure store_entry_contract]
+  [import um_domain procedure um_domain_contract]
+  [import search_count procedure search_count_contract]
+  [import m2_search procedure m2_search_contract]
+  [import m2_plan procedure m2_plan_contract]
+  [import wasm_emit procedure wasm_emit_contract]
+  [import um_copy procedure um_copy_contract]
+  [fn finite_target [u64 ptr u64 ptr ptr ptr ptr ptr ptr u64] [bool u64 u64 u64] finite_target_contract [
+    [entry [[target u64] [plan ptr] [len u64] [w ptr] [raw ptr] [post ptr] [costs ptr] [map ptr] [dst ptr] [total u64]] [
+      [s0 [[n u64]] [call search_count] [raw]]
+      [s1 [[virtual bool]] [eq] [target [u64 '1']]]
+    ] [s2 if virtual [um [raw n map dst]] [other [target plan len w raw post costs map dst total n]]]]
+    [um [[raw ptr] [n u64] [map ptr] [dst ptr]] [
+      [s3 [[size u64] [maps u64]] [call um_copy] [raw n map dst]]
+    ] [s4 ret [[bool +] size maps [u64 '2176']]]]
+    [other [[target u64] [plan ptr] [len u64] [w ptr] [raw ptr] [post ptr] [costs ptr] [map ptr] [dst ptr] [total u64] [n u64]] [
+      [s5 [[web bool]] [eq] [target [u64 '5']]]
+    ] [s6 if web [web [raw n w map dst]] [native [target plan len w raw post costs map dst total n]]]]
+    [web [[raw ptr] [n u64] [w ptr] [map ptr] [dst ptr]] [
+      [s7 [[size u64] [maps u64]] [call wasm_emit] [raw n w map dst]]
+    ] [s8 ret [[bool +] size maps [u64 '2176']]]]
+    [native [[target u64] [plan ptr] [len u64] [w ptr] [raw ptr] [post ptr] [costs ptr] [map ptr] [dst ptr] [total u64] [n u64]] [
+      [s9 [[profile u64] [base u64] [pins u64] [last u64]] [call m2_plan] [plan len]]
+      [s10 [[ok bool]] [eq] [profile target]]
+    ] [s11 if ok [search [target plan len w raw post costs map dst total n base pins last]] [fail [base]]]]
+    [search [[target u64] [plan ptr] [len u64] [w ptr] [raw ptr] [post ptr] [costs ptr] [map ptr] [dst ptr] [total u64] [n u64] [base u64] [pins u64] [last u64]] [
+      [s12 [] [call store_entry] [w [u64 '0'] target base pins last]]
+      [s13 [] [call set_word] [w [u64 '4'] len]]
+      [s14 [[valid bool] [size u64] [maps u64]] [call m2_search] [w plan costs map dst raw n total post]]
+      [s15 [[bytes u64]] [call get_word] [w [u64 '12']]]
+    ] [s16 ret [valid size maps bytes]]]
+    [fail [[detail u64]] [
+    ] [s17 ret [[bool -] detail [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn build_finite [ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] build_finite_contract [
+    [entry [[src ptr] [n u64] [w ptr] [raw ptr] [post ptr] [paths ptr] [costs ptr] [map ptr] [dst ptr] [info ptr] [ctl ptr]] [
+      [s0 [[target u64]] [call get_word] [ctl [u64 '7']]]
+      [s1 [[plan ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s2 [[len u64]] [call get_word] [ctl [u64 '10']]]
+      [s3 [[s u8] [size u64]] [call compile] [src n raw [u64 '264']]]
+      [s4 [[t u8] [bytes u64]] [call compile] [src n post [u64 '264']]]
+      [s5 [[status bool]] [eq] [s t]]
+      [s6 [[same bool]] [eq] [size bytes]]
+      [s7 [[match bool]] [and] [status same]]
+    ] [s8 if match [result [src n w raw post paths costs map dst info target plan len s size]] [fail [[u8 '89'] [u64 '0'] bytes]]]]
+    [result [[src ptr] [n u64] [w ptr] [raw ptr] [post ptr] [paths ptr] [costs ptr] [map ptr] [dst ptr] [info ptr] [target u64] [plan ptr] [len u64] [s u8] [size u64]] [
+      [s9 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s10 if ok [inspect [w raw post paths costs map dst info target plan len size]] [fail [s [u64 '0'] size]]]]
+    [inspect [[w ptr] [raw ptr] [post ptr] [paths ptr] [costs ptr] [map ptr] [dst ptr] [info ptr] [target u64] [plan ptr] [len u64] [size u64]] [
+      [s11 [[same bool]] [call byte_equal] [raw post size]]
+    ] [s12 if same [source [w raw post paths costs map dst info target plan len size]] [fail [[u8 '89'] [u64 '0'] size]]]]
+    [source [[w ptr] [raw ptr] [post ptr] [paths ptr] [costs ptr] [map ptr] [dst ptr] [info ptr] [target u64] [plan ptr] [len u64] [size u64]] [
+      [s13 [[refs ptr]] [call byte_ptr] [w [u64 '262144']]]
+      [s14 [[regs ptr]] [call byte_ptr] [w [u64 '200000']]]
+      [s15 [[ok bool] [total u64] [detail u64]] [call um_domain] [raw refs [bool -] regs paths costs]]
+    ] [s16 if ok [target [w raw post paths costs map dst info target plan len size refs regs total]] [fail [[u8 '90'] [u64 '0'] detail]]]]
+    [target [[w ptr] [raw ptr] [post ptr] [paths ptr] [costs ptr] [map ptr] [dst ptr] [info ptr] [target u64] [plan ptr] [len u64] [size u64] [refs ptr] [regs ptr] [total u64]] [
+      [s17 [[valid bool] [length u64] [maps u64] [ledger u64]] [call finite_target] [target plan len w raw post costs map dst total]]
+    ] [s18 if valid [post [post paths costs info target size refs regs length maps ledger]] [fail [[u8 '91'] [u64 '0'] length]]]]
+    [post [[post ptr] [paths ptr] [costs ptr] [info ptr] [target u64] [size u64] [refs ptr] [regs ptr] [length u64] [maps u64] [ledger u64]] [
+      [s19 [[history ptr]] [call byte_ptr] [paths [u64 '1048576']]]
+      [s20 [[summary ptr]] [call byte_ptr] [costs [u64 '1088']]]
+      [s21 [[ok bool] [sum u64] [detail u64]] [call um_domain] [post refs [bool +] regs history summary]]
+    ] [s22 if ok [finish [post info target size length maps ledger]] [fail [[u8 '92'] [u64 '1'] detail]]]]
+    [finish [[post ptr] [info ptr] [target u64] [size u64] [length u64] [maps u64] [ledger u64]] [
+      [s23 [[rows u64]] [call search_count] [post]]
+      [s24 [[body u64]] [mul] [rows [u64 '4']]]
+      [s25 [[bytes u64]] [add] [body [u64 '8']]]
+      [s26 [] [call store_entry] [info [u64 '0'] size bytes [u64 '2097152'] ledger]]
+      [s27 [] [call set_word] [info [u64 '4'] maps]]
+      [s28 [] [call set_word] [info [u64 '5'] length]]
+      [s29 [] [call set_word] [info [u64 '6'] target]]
+    ] [s30 ret [[u8 '0'] [u64 '1'] length]]]
+    [fail [[s u8] [part u64] [v u64]] [
+    ] [s31 ret [s part v]]]
+  ]]
+])

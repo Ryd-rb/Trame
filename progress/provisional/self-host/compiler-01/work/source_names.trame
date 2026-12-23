@@ -1,0 +1,200 @@
+!s1 (name SourceNames entry r2_define decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import key_hash procedure key_hash_contract]
+  [import span_parts procedure span_parts_contract]
+  [import span_equal procedure span_equal_contract]
+  [import span procedure span_contract]
+  [import wire_text procedure wire_text_contract]
+  [import r2_reserved procedure r2_reserved_contract]
+  [import r2_peek procedure r2_peek_contract]
+  [import r2_step procedure r2_step_contract]
+  [import r2_split procedure r2_split_contract]
+  [import r2_identifier procedure r2_identifier_contract]
+  [import r2_number procedure r2_number_contract]
+  [import r2_operation procedure r2_operation_contract]
+  [fn r2_lookup [ptr ptr u64 u64] [u64 u64] r2_lookup_contract [
+    [entry [[p ptr] [w ptr] [owner u64] [name u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [name]]
+      [s1 [[hash u64]] [call key_hash] [p a b owner]]
+      [s2 [[mask u64]] [call get_word] [w [u64 '12']]]
+      [s3 [[i u64]] [and] [hash mask]]
+    ] [s4 go [next [p w owner name mask i [u64 '0']]]]]
+    [next [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [probes u64]] [
+      [s5 [[key u64]] [add] [i [u64 '8400000']]]
+      [s6 [[value u64]] [call get_word] [w key]]
+      [s7 [[free bool]] [eq] [value [u64 '0']]]
+    ] [s8 if free [done [key [u64 '0']]] [owner [p w owner name mask i probes key value]]]]
+    [owner [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [probes u64] [key u64] [value u64]] [
+      [s9 [[parent u64]] [lsr] [value [u8 '32']]]
+      [s10 [[same bool]] [eq] [parent owner]]
+    ] [s11 if same [item [p w owner name mask i probes key value]] [advance [p w owner name mask i probes]]]]
+    [item [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [probes u64] [key u64] [value u64]] [
+      [s12 [[ref u64]] [and] [value [u64 '4294967295']]]
+      [s13 [[word u64]] [call field] [w ref [u64 '1']]]
+      [s14 [[equal bool]] [call span_equal] [p word p name]]
+    ] [s15 if equal [done [key ref]] [advance [p w owner name mask i probes]]]]
+    [advance [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [probes u64]] [
+      [s16 [[next u64]] [add] [i [u64 '1']]]
+      [s17 [[index u64]] [and] [next mask]]
+      [s18 [[room bool]] [lt] [probes mask]]
+      [s19 [[count u64]] [add] [probes [u64 '1']]]
+    ] [s20 if room [next [p w owner name mask index count]] [done [[u64 '0'] [u64 '0']]]]]
+    [done [[key u64] [ref u64]] [
+    ] [s21 ret [key ref]]]
+  ]]
+  [fn r2_key [ptr ptr u64 u64 u64] [bool] r2_key_contract [
+    [entry [[p ptr] [w ptr] [owner u64] [node u64] [name u64]] [
+      [s0 [[slot u64] [old u64]] [call r2_lookup] [p w owner name]]
+      [s1 [[space bool]] [lt] [[u64 '0'] slot]]
+      [s2 [[fresh bool]] [eq] [old [u64 '0']]]
+      [s3 [[ok bool]] [and] [space fresh]]
+    ] [s4 if ok [save [w slot owner node]] [bad []]]]
+    [save [[w ptr] [slot u64] [owner u64] [node u64]] [
+      [s5 [[high u64]] [shl] [owner [u8 '32']]]
+      [s6 [[value u64]] [or] [high node]]
+      [s7 [] [call set_word] [w slot value]]
+    ] [s8 ret [[bool +]]]]
+    [bad [] [
+    ] [s9 ret [[bool -]]]]
+  ]]
+  [fn r2_define [ptr ptr u64 u64 bool] [bool] r2_define_contract [
+    [entry [[p ptr] [w ptr] [name u64] [arity u64] [imported bool]] [
+      [s0 [[key u64] [old u64]] [call r2_lookup] [p w [u64 '0'] name]]
+      [s1 [[some bool]] [lt] [[u64 '0'] key]]
+    ] [s2 if some [key [w name arity imported key old]] [limit [w]]]]
+    [key [[w ptr] [name u64] [arity u64] [imported bool] [key u64] [old u64]] [
+      [s3 [[empty bool]] [eq] [old [u64 '0']]]
+    ] [s4 if empty [add [w name arity imported key]] [change [w old arity imported]]]]
+    [change [[w ptr] [old u64] [arity u64] [imported bool]] [
+      [s5 [[v u64]] [call get_word] [w old]]
+      [s6 [[prior bool]] [le] [[u64 '65536'] v]]
+      [s7 [[bad bool]] [or] [prior imported]]
+    ] [s8 if bad [fail []] [overwrite [w old arity]]]]
+    [overwrite [[w ptr] [old u64] [arity u64]] [
+      [s9 [] [call set_word] [w old arity]]
+    ] [s10 ret [[bool +]]]]
+    [add [[w ptr] [name u64] [arity u64] [imported bool] [key u64]] [
+      [s11 [[start u64]] [call get_word] [w [u64 '9']]]
+      [s12 [[end u64]] [add] [start [u64 '2']]]
+      [s13 [[room bool]] [le] [end [u64 '12583104']]]
+    ] [s14 if room [save [w name arity imported key start end]] [limit [w]]]]
+    [save [[w ptr] [name u64] [arity u64] [imported bool] [key u64] [start u64] [end u64]] [
+      [s15 [[tag u64]] [select] [imported [u64 '65536'] [u64 '0']]]
+      [s16 [[value u64]] [or] [arity tag]]
+      [s17 [] [call set_word] [w start value]]
+      [s18 [] [call assign] [w start [u64 '1'] name]]
+      [s19 [] [call set_word] [w key start]]
+      [s20 [] [call set_word] [w [u64 '9'] end]]
+    ] [s21 ret [[bool +]]]]
+    [limit [[w ptr]] [
+      [s22 [] [call set_word] [w [u64 '13'] [u64 '171']]]
+    ] [s23 ret [[bool -]]]]
+    [fail [] [
+    ] [s24 ret [[bool -]]]]
+  ]]
+  [fn r2_imports [ptr ptr] [bool] r2_imports_contract [
+    [entry [[p ptr] [w ptr]] [
+      [s0 [[profile u64]] [call get_word] [w [u64 '0']]]
+      [s1 [[k bool]] [eq] [profile [u64 '107']]]
+      [s2 [[c bool]] [eq] [profile [u64 '99']]]
+      [s3 [[cpu bool]] [or] [k c]]
+      [s4 [[t u128]] [call r2_peek] [p w]]
+      [s5 [[uses bool]] [eq] [t [u128 '1936028533']]]
+      [s6 [[present bool]] [and] [cpu uses]]
+    ] [s7 if present [next [p w]] [empty []]]]
+    [next [[p ptr] [w ptr]] [
+      [s8 [[ok bool]] [call r2_step] [p w]]
+    ] [s9 if ok [head [p w]] [fail []]]]
+    [head [[p ptr] [w ptr]] [
+      [s10 [[c u64]] [call get_word] [w [u64 '14']]]
+      [s11 [[open bool]] [eq] [c [u64 '40']]]
+    ] [s12 if open [finish [w]] [use [p w]]]]
+    [use [[p ptr] [w ptr]] [
+      [s13 [[a u64]] [call get_word] [w [u64 '2']]]
+      [s14 [[b u64]] [call get_word] [w [u64 '3']]]
+      [s15 [[sep u64]] [call r2_split] [p a b [u16 '58']]]
+      [s16 [[ok bool]] [lt] [sep b]]
+    ] [s17 if ok [signature [p w a sep b]] [fail []]]]
+    [signature [[p ptr] [w ptr] [a u64] [sep u64] [b u64]] [
+      [s18 [[name u64]] [call span] [a sep]]
+      [s19 [[word u128]] [call wire_text] [p a sep]]
+      [s20 [[reserved bool]] [call r2_reserved] [word]]
+      [s21 [[fn bool]] [eq] [word [u128 '28262']]]
+      [s22 [[bad bool]] [or] [reserved fn]]
+      [s23 [[permitted bool]] [inv] [bad]]
+      [s24 [[valid bool]] [call r2_identifier] [p a sep]]
+      [s25 [[start u64]] [add] [sep [u64 '1']]]
+      [s26 [[nat bool] [n u64]] [call r2_number] [p start b]]
+      [s27 [[small bool]] [le] [n [u64 '64']]]
+      [s28 [[id bool]] [and] [valid permitted]]
+      [s29 [[arity bool]] [and] [nat small]]
+      [s30 [[ok bool]] [and] [id arity]]
+    ] [s31 if ok [define [p w name n]] [fail []]]]
+    [define [[p ptr] [w ptr] [name u64] [n u64]] [
+      [s32 [[ok bool]] [call r2_define] [p w name n [bool +]]]
+    ] [s33 if ok [next [p w]] [fail []]]]
+    [finish [[w ptr]] [
+      [s34 [[end u64]] [call get_word] [w [u64 '9']]]
+      [s35 [] [call set_word] [w [u64 '10'] end]]
+      [s36 [[ok bool]] [lt] [[u64 '10497152'] end]]
+    ] [s37 ret [ok]]]
+    [empty [] [
+    ] [s38 ret [[bool +]]]]
+    [fail [] [
+    ] [s39 ret [[bool -]]]]
+  ]]
+  [fn r2_used [ptr] [bool] r2_used_contract [
+    [entry [[w ptr]] [
+      [s0 [[end u64]] [call get_word] [w [u64 '10']]]
+    ] [s1 go [next [w [u64 '10497152'] end]]]]
+    [next [[w ptr] [i u64] [end u64]] [
+      [s2 [[more bool]] [lt] [i end]]
+    ] [s3 if more [check [w i end]] [done []]]]
+    [check [[w ptr] [i u64] [end u64]] [
+      [s4 [[value u64]] [call get_word] [w i]]
+      [s5 [[ok bool]] [le] [[u64 '131072'] value]]
+      [s6 [[j u64]] [add] [i [u64 '2']]]
+    ] [s7 if ok [next [w j end]] [fail []]]]
+    [fail [] [
+    ] [s8 ret [[bool -]]]]
+    [done [] [
+    ] [s9 ret [[bool +]]]]
+  ]]
+  [fn r2_head [ptr ptr u64 u64 u128 bool] [u64 u64] r2_head_contract [
+    [entry [[p ptr] [w ptr] [a u64] [b u64] [tag u128] [row bool]] [
+      [s0 [[profile u64]] [call get_word] [w [u64 '0']]]
+      [s1 [[n u64] [alias u64]] [call r2_operation] [profile tag]]
+      [s2 [[known bool]] [lt] [[u64 '0'] n]]
+      [s3 [[in u64]] [call get_word] [w [u64 '11']]]
+      [s4 [[inside bool]] [lt] [[u64 '0'] in]]
+      [s5 [[plain bool]] [inv] [row]]
+      [s6 [[lookup bool]] [or] [inside plain]]
+      [s7 [[first u64]] [call get_word] [w [u64 '14']]]
+      [s8 [[quoted bool]] [eq] [first [u64 '39']]]
+      [s9 [[raw bool]] [inv] [quoted]]
+      [s10 [[query bool]] [and] [raw lookup]]
+    ] [s11 if query [function [p w a b inside n alias known]] [done [n alias]]]]
+    [function [[p ptr] [w ptr] [a u64] [b u64] [inside bool] [n u64] [alias u64] [known bool]] [
+      [s12 [[name u64]] [call span] [a b]]
+      [s13 [[key u64] [ref u64]] [call r2_lookup] [p w [u64 '0'] name]]
+      [s14 [[some bool]] [lt] [[u64 '0'] ref]]
+    ] [s15 if some [arity [w ref inside n alias known]] [done [n alias]]]]
+    [arity [[w ptr] [ref u64] [inside bool] [n u64] [alias u64] [known bool]] [
+      [s16 [[value u64]] [call get_word] [w ref]]
+      [s17 [[arity u64]] [and] [value [u64 '65535']]]
+      [s18 [[size u64]] [add] [arity [u64 '1']]]
+      [s19 [[count u64]] [select] [known n size]]
+      [s20 [[imported bool]] [le] [[u64 '65536'] value]]
+      [s21 [[use bool]] [and] [inside imported]]
+    ] [s22 if use [mark [w ref value count alias]] [done [count alias]]]]
+    [mark [[w ptr] [ref u64] [value u64] [count u64] [alias u64]] [
+      [s23 [[used u64]] [or] [value [u64 '131072']]]
+      [s24 [] [call set_word] [w ref used]]
+    ] [s25 ret [count alias]]]
+    [done [[count u64] [alias u64]] [
+    ] [s26 ret [count alias]]]
+  ]]
+])

@@ -1,0 +1,64 @@
+!s1 (name M2Target entry m2_seal decls [
+  [import rv_emit procedure rv_emit_contract]
+  [import x86_guard procedure x86_guard_contract]
+  [import x86_packed procedure x86_packed_contract]
+  [import x86_leaf procedure x86_leaf_contract]
+  [import arm_emit procedure arm_emit_contract]
+  [import plan_gate procedure plan_gate_contract]
+  [import xzero procedure xzero_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [fn m2_lower [ptr u64 u64 ptr ptr ptr ptr bool bool] [u64 u64] m2_lower_contract [
+    [entry [[raw ptr] [n u64] [target u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [packed bool] [pinned bool]] [
+      [s0 [[image ptr]] [call byte_ptr] [raw [u64 '8']]]
+      [s1 [[rv bool]] [eq] [target [u64 '2']]]
+    ] [s2 if rv [rv [image n tape map dst]] [other [raw image n target tape map dst cuts packed pinned]]]]
+    [rv [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr]] [
+      [s3 [[size u64] [bytes u64]] [call rv_emit] [image n tape map dst]]
+    ] [s4 ret [size bytes]]]
+    [other [[raw ptr] [image ptr] [n u64] [target u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [packed bool] [pinned bool]] [
+      [s5 [[arm bool]] [eq] [target [u64 '4']]]
+    ] [s6 if arm [arm [image n tape map dst packed]] [intel [raw image n tape map dst cuts packed pinned]]]]
+    [arm [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [packed bool]] [
+      [s7 [[size u64] [bytes u64]] [call arm_emit] [image n tape map dst packed]]
+    ] [s8 ret [size bytes]]]
+    [intel [[raw ptr] [image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [packed bool] [pinned bool]] [
+    ] [s9 if packed [packed [image n tape map dst cuts]] [guard [raw image n tape map dst cuts pinned]]]]
+    [guard [[raw ptr] [image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [pinned bool]] [
+      [s10 [] [call xzero] [cuts [u64 '65536'] [u64 '0'] [u64 '65536']]]
+      [s11 [[size u64] [bytes u64]] [call x86_guard] [image n tape map dst cuts]]
+      [s12 [[guard bool]] [lt] [[u64 '0'] size]]
+    ] [s13 if guard [done [size bytes]] [alternative [raw image n tape map dst cuts pinned]]]]
+    [alternative [[raw ptr] [image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [pinned bool]] [
+    ] [s14 if pinned [packed [image n tape map dst cuts]] [leaf [raw image n tape map dst cuts]]]]
+    [leaf [[raw ptr] [image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr]] [
+      [s15 [] [call xzero] [cuts [u64 '65536'] [u64 '0'] [u64 '65536']]]
+      [s16 [[size u64] [bytes u64]] [call x86_leaf] [raw n tape map dst cuts]]
+      [s17 [[ok bool]] [lt] [[u64 '0'] size]]
+    ] [s18 if ok [done [size bytes]] [packed [image n tape map dst cuts]]]]
+    [packed [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr]] [
+      [s19 [] [call xzero] [cuts [u64 '65536'] [u64 '0'] [u64 '65536']]]
+      [s20 [[size u64] [bytes u64]] [call x86_packed] [image n tape map dst cuts]]
+    ] [s21 ret [size bytes]]]
+    [done [[size u64] [bytes u64]] [
+    ] [s22 ret [size bytes]]]
+  ]]
+  [fn m2_seal [ptr u64 ptr u64 u64 u64 u64 u64 ptr ptr ptr] [u64 u64] m2_seal_contract [
+    [entry [[raw ptr] [n u64] [plan ptr] [len u64] [target u64] [base u64] [pins u64] [last u64] [tape ptr] [map ptr] [dst ptr]] [
+      [s0 [[cuts ptr]] [call byte_ptr] [tape [u64 '65536']]]
+      [s1 [[pinned bool]] [lt] [[u64 '0'] last]]
+      [s2 [[size u64] [bytes u64]] [call m2_lower] [raw n target tape map dst cuts [bool -] pinned]]
+      [s3 [[valid bool] [pos u64]] [call plan_gate] [plan len target base pins dst size cuts]]
+    ] [s4 if valid [done [size bytes]] [retry [raw n plan len target base pins tape map dst cuts pos]]]]
+    [retry [[raw ptr] [n u64] [plan ptr] [len u64] [target u64] [base u64] [pins u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [pos u64]] [
+      [s5 [[rv bool]] [eq] [target [u64 '2']]]
+    ] [s6 if rv [fail [pos]] [packed [raw n plan len target base pins tape map dst cuts]]]]
+    [packed [[raw ptr] [n u64] [plan ptr] [len u64] [target u64] [base u64] [pins u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr]] [
+      [s7 [[size u64] [bytes u64]] [call m2_lower] [raw n target tape map dst cuts [bool +] [bool +]]]
+      [s8 [[valid bool] [pos u64]] [call plan_gate] [plan len target base pins dst size cuts]]
+    ] [s9 if valid [done [size bytes]] [fail [pos]]]]
+    [done [[size u64] [bytes u64]] [
+    ] [s10 ret [size bytes]]]
+    [fail [[pos u64]] [
+    ] [s11 ret [[u64 '0'] pos]]]
+  ]]
+])

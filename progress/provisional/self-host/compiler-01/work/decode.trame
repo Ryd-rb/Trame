@@ -1,0 +1,358 @@
+!s1 (name NativeIndex entry native_index decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import store_entry procedure store_entry_contract]
+  [fn nread [ptr u64 u64] [u64] nread_contract [
+    [entry [[c ptr] [n u64] [i u64]] [
+      [s0 [[ok bool]] [lt] [i n]]
+    ] [s1 if ok [read [c i]] [end []]]]
+    [read [[c ptr] [i u64]] [
+      [s2 [[v u64]] [call get_word] [c i]]
+    ] [s3 ret [v]]]
+    [end [] [
+    ] [s4 ret [[u64 '18446744073709551615']]]]
+  ]]
+  [fn nfield [ptr u64 u64] [u64] nfield_contract [
+    [entry [[w ptr] [col u64] [key u64]] [
+      [s0 [[n u64]] [call get_word] [w [u64 '0']]]
+      [s1 [[base u64]] [mul] [n col]]
+      [s2 [[k u64]] [add] [key [u64 '64']]]
+      [s3 [[pos u64]] [add] [k base]]
+    ] [s4 ret [pos]]]
+  ]]
+  [fn nget [ptr u64 u64] [u64] nget_contract [
+    [entry [[w ptr] [col u64] [key u64]] [
+      [s0 [[i u64]] [call nfield] [w col key]]
+      [s1 [[v u64]] [call get_word] [w i]]
+    ] [s2 ret [v]]]
+  ]]
+  [fn nput [ptr u64 u64 u64] [] nput_contract [
+    [entry [[w ptr] [col u64] [key u64] [v u64]] [
+      [s0 [[i u64]] [call nfield] [w col key]]
+      [s1 [] [call set_word] [w i v]]
+    ] [s2 ret []]]
+  ]]
+  [fn nwidth [u64] [u64] nwidth_contract [
+    [entry [[t u64]] [
+      [s0 [[sgn bool]] [le] [[u64 '8'] t]]
+      [s1 [[base u64]] [select] [sgn [u64 '8'] [u64 '3']]]
+      [s2 [[k u64]] [subw] [t base]]
+      [s3 [[masked u64]] [and] [k [u64 '7']]]
+      [s4 [[b u8]] [cast u8] [masked]]
+      [s5 [[width u64]] [shl] [[u64 '8'] b]]
+      [s6 [[bit bool]] [eq] [t [u64 '1']]]
+      [s7 [[ptr bool]] [eq] [t [u64 '2']]]
+      [s8 [[size u64]] [select] [ptr [u64 '128'] width]]
+      [s9 [[result u64]] [select] [bit [u64 '1'] size]]
+    ] [s10 ret [result]]]
+  ]]
+  [fn ntypes [ptr u64 u64] [u64] ntypes_contract [
+    [entry [[c ptr] [n u64] [start u64]] [
+    ] [s0 go [next [c n start start]]]]
+    [next [[c ptr] [n u64] [start u64] [i u64]] [
+      [s1 [[v u64]] [call nread] [c n i]]
+      [s2 [[done bool]] [eq] [v [u64 '0']]]
+      [s3 [[j u64]] [add] [i [u64 '1']]]
+    ] [s4 if done [finish [j]] [check [c n start i j v]]]]
+    [check [[c ptr] [n u64] [start u64] [i u64] [j u64] [v u64]] [
+      [s5 [[k u64]] [sub] [i start]]
+      [s6 [[ok bool]] [le] [v [u64 '12']]]
+      [s7 [[room bool]] [lt] [k [u64 '256']]]
+      [s8 [[valid bool]] [and] [ok room]]
+    ] [s9 if valid [next [c n start j]] [bad []]]]
+    [finish [[j u64]] [
+    ] [s10 ret [j]]]
+    [bad [] [
+    ] [s11 ret [[u64 '0']]]]
+  ]]
+  [fn nbind [ptr ptr u64 u64 u64] [u64] nbind_contract [
+    [entry [[c ptr] [w ptr] [locals u64] [start u64] [end u64]] [
+    ] [s0 go [next [c w locals start end]]]]
+    [next [[c ptr] [w ptr] [count u64] [i u64] [end u64]] [
+      [s1 [[j u64]] [add] [i [u64 '1']]]
+      [s2 [[more bool]] [lt] [j end]]
+    ] [s3 if more [write [c w count i j end]] [done [count]]]]
+    [write [[c ptr] [w ptr] [count u64] [i u64] [j u64] [end u64]] [
+      [s4 [[t u64]] [call get_word] [c i]]
+      [s5 [] [call nput] [w [u64 '5'] count t]]
+      [s6 [[k u64]] [add] [count [u64 '1']]]
+    ] [s7 go [next [c w k j end]]]]
+    [done [[count u64]] [
+    ] [s8 ret [count]]]
+  ]]
+  [fn nadvance_tag [u64 u64] [u64] nadvance_tag_contract [
+    [entry [[i u64] [v u64]] [
+      [s1 [[local bool]] [le] [[u64 '16'] v]]
+      [s2 [[a bool]] [eq] [v [u64 '7']]]
+      [s3 [[b bool]] [eq] [v [u64 '12']]]
+      [s4 [[wide bool]] [or] [a b]]
+      [s5 [[k u64]] [select] [wide [u64 '3'] [u64 '2']]]
+      [s6 [[width u64]] [select] [local [u64 '1'] k]]
+      [s7 [[j u64]] [add] [i width]]
+    ] [s8 ret [j]]]
+  ]]
+  [fn nadvance [ptr u64] [u64] nadvance_contract [
+    [entry [[c ptr] [i u64]] [
+      [s0 [[v u64]] [call get_word] [c i]]
+      [s1 [[j u64]] [call nadvance_tag] [i v]]
+    ] [s2 ret [j]]]
+  ]]
+  [fn nvalue_tag [ptr u64 ptr u64 u64 u64] [u64] nvalue_tag_contract [
+    [entry [[c ptr] [n u64] [w ptr] [count u64] [i u64] [v u64]] [
+      [s1 [[local bool]] [le] [[u64 '16'] v]]
+    ] [s2 if local [slot [w count i v]] [literal [c n w i v]]]]
+    [slot [[w ptr] [count u64] [i u64] [v u64]] [
+      [s3 [[k u64]] [sub] [v [u64 '16']]]
+      [s4 [[exists bool]] [lt] [k count]]
+    ] [s5 if exists [load [w i k]] [bad []]]]
+    [load [[w ptr] [i u64] [k u64]] [
+      [s6 [[t u64]] [call nget] [w [u64 '5'] k]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 go [save [w i t j]]]]
+    [literal [[c ptr] [n u64] [w ptr] [i u64] [v u64]] [
+      [s9 [[a bool]] [eq] [v [u64 '1']]]
+      [s10 [[b bool]] [le] [[u64 '3'] v]]
+      [s11 [[d bool]] [le] [v [u64 '12']]]
+      [s12 [[integer bool]] [and] [b d]]
+      [s13 [[valid bool]] [or] [a integer]]
+    ] [s14 if valid [width [c n w i v]] [bad []]]]
+    [width [[c ptr] [n u64] [w ptr] [i u64] [v u64]] [
+      [s15 [[j u64]] [call nadvance_tag] [i v]]
+      [s16 [[fits bool]] [le] [j n]]
+    ] [s17 if fits [check [c w i v j]] [bad []]]]
+    [check [[c ptr] [w ptr] [i u64] [v u64] [j u64]] [
+      [s18 [[width u64]] [call nwidth] [v]]
+      [s19 [[narrow bool]] [lt] [width [u64 '64']]]
+    ] [s20 if narrow [narrow [c w i v j width]] [save [w i v j]]]]
+    [narrow [[c ptr] [w ptr] [i u64] [v u64] [j u64] [width u64]] [
+      [s21 [[a u64]] [add] [i [u64 '1']]]
+      [s22 [[lo u64]] [call get_word] [c a]]
+      [s23 [[signed bool]] [le] [[u64 '8'] v]]
+      [s24 [[d u64]] [sub] [[u64 '64'] width]]
+      [s25 [[shift u8]] [cast u8] [d]]
+      [s26 [[left u64]] [shl] [lo shift]]
+      [s27 [[u u64]] [lsr] [left shift]]
+      [s28 [[l i64]] [bits i64] [left]]
+      [s29 [[r i64]] [asr] [l shift]]
+      [s30 [[s u64]] [bits u64] [r]]
+      [s31 [[expected u64]] [select] [signed s u]]
+      [s32 [[ok bool]] [eq] [expected lo]]
+    ] [s33 if ok [save [w i v j]] [bad []]]]
+    [save [[w ptr] [i u64] [t u64] [j u64]] [
+      [s34 [] [call nput] [w [u64 '6'] i t]]
+    ] [s35 ret [j]]]
+    [bad [] [
+    ] [s36 ret [[u64 '0']]]]
+  ]]
+  [fn nvalue [ptr u64 ptr u64 u64] [u64] nvalue_contract [
+    [entry [[c ptr] [n u64] [w ptr] [count u64] [i u64]] [
+      [s0 [[v u64]] [call nread] [c n i]]
+      [s1 [[j u64]] [call nvalue_tag] [c n w count i v]]
+    ] [s2 ret [j]]]
+  ]]
+  [fn nvalues [ptr u64 ptr u64 u64] [u64] nvalues_contract [
+    [entry [[c ptr] [n u64] [w ptr] [count u64] [start u64]] [
+    ] [s0 go [next [c n w count start [u64 '0']]]]]
+    [next [[c ptr] [n u64] [w ptr] [count u64] [i u64] [k u64]] [
+      [s1 [[v u64]] [call nread] [c n i]]
+      [s2 [[done bool]] [eq] [v [u64 '0']]]
+      [s3 [[j u64]] [add] [i [u64 '1']]]
+    ] [s4 if done [finish [j]] [operand [c n w count i k v]]]]
+    [operand [[c ptr] [n u64] [w ptr] [count u64] [i u64] [k u64] [v u64]] [
+      [s5 [[j u64]] [call nvalue_tag] [c n w count i v]]
+      [s6 [[ok bool]] [lt] [[u64 '0'] j]]
+      [s7 [[room bool]] [lt] [k [u64 '256']]]
+      [s8 [[valid bool]] [and] [ok room]]
+      [s9 [[m u64]] [add] [k [u64 '1']]]
+    ] [s10 if valid [next [c n w count j m]] [bad []]]]
+    [finish [[j u64]] [
+    ] [s11 ret [j]]]
+    [bad [] [
+    ] [s12 ret [[u64 '0']]]]
+  ]]
+  [fn nterm [ptr u64 ptr u64 u64 u64] [u64] nterm_contract [
+    [entry [[c ptr] [n u64] [w ptr] [count u64] [pc u64] [op u64]] [
+      [s0 [[i u64]] [add] [pc [u64 '1']]]
+      [s1 [[cond bool]] [eq] [op [u64 '5']]]
+    ] [s2 if cond [branch [c n w count pc i]] [other [c n w count pc op i]]]]
+    [branch [[c ptr] [n u64] [w ptr] [count u64] [pc u64] [i u64]] [
+      [s3 [[edge u64]] [call nvalue] [c n w count i]]
+      [s4 [[valid bool]] [lt] [[u64 '0'] edge]]
+    ] [s5 if valid [first [c n w count pc edge i]] [bad []]]]
+    [first [[c ptr] [n u64] [w ptr] [count u64] [pc u64] [edge u64] [i u64]] [
+      [s6 [[t u64]] [call nget] [w [u64 '6'] i]]
+      [s7 [[flag bool]] [eq] [t [u64 '1']]]
+      [s8 [[start u64]] [add] [edge [u64 '1']]]
+      [s9 [[second u64]] [call nvalues] [c n w count start]]
+      [s10 [[exists bool]] [lt] [[u64 '0'] second]]
+      [s11 [[ok bool]] [and] [flag exists]]
+    ] [s12 if ok [last [c n w count pc edge second]] [bad []]]]
+    [last [[c ptr] [n u64] [w ptr] [count u64] [pc u64] [edge u64] [second u64]] [
+      [s13 [[i u64]] [add] [second [u64 '1']]]
+      [s14 [[end u64]] [call nvalues] [c n w count i]]
+      [s15 [] [call nput] [w [u64 '9'] pc edge]]
+      [s16 [] [call nput] [w [u64 '10'] pc second]]
+    ] [s17 ret [end]]]
+    [other [[c ptr] [n u64] [w ptr] [count u64] [pc u64] [op u64] [i u64]] [
+      [s18 [[goedge bool]] [eq] [op [u64 '4']]]
+      [s19 [[j u64]] [add] [i [u64 '1']]]
+      [s20 [[start u64]] [select] [goedge j i]]
+      [s21 [[end u64]] [call nvalues] [c n w count start]]
+      [s22 [] [call nput] [w [u64 '9'] pc i]]
+      [s23 [] [call nput] [w [u64 '10'] pc [u64 '0']]]
+    ] [s24 ret [end]]]
+    [bad [] [
+    ] [s25 ret [[u64 '0']]]]
+  ]]
+  [fn nstep [ptr u64 ptr u64 u64 u64] [u64 u64] nstep_contract [
+    [entry [[c ptr] [n u64] [w ptr] [count u64] [pc u64] [raw u64]] [
+      [s0 [[op u64]] [and] [raw [u64 '255']]]
+      [s1 [[a bool]] [le] [[u64 '8'] op]]
+      [s2 [[b bool]] [le] [op [u64 '33']]]
+      [s3 [[tag bool]] [and] [a b]]
+      [s4 [[bare bool]] [eq] [raw op]]
+      [s5 [[typed bool]] [le] [[u64 '29'] op]]
+      [s6 [[qual bool]] [or] [bare typed]]
+      [s7 [[valid bool]] [and] [tag qual]]
+      [s8 [[start u64]] [add] [pc [u64 '1']]]
+    ] [s9 if valid [results [c n w count pc start]] [bad []]]]
+    [results [[c ptr] [n u64] [w ptr] [count u64] [pc u64] [start u64]] [
+      [s10 [[args u64]] [call ntypes] [c n start]]
+      [s11 [[ok bool]] [lt] [[u64 '0'] args]]
+    ] [s12 if ok [operands [c n w count pc start args]] [bad []]]]
+    [operands [[c ptr] [n u64] [w ptr] [count u64] [pc u64] [start u64] [args u64]] [
+      [s13 [[end u64]] [call nvalues] [c n w count args]]
+      [s14 [[next u64]] [call nbind] [c w count start args]]
+      [s15 [] [call nput] [w [u64 '9'] pc args]]
+      [s16 [] [call nput] [w [u64 '10'] pc [u64 '0']]]
+    ] [s17 ret [end next]]]
+    [bad [] [
+    ] [s18 ret [[u64 '0'] [u64 '0']]]]
+  ]]
+  [fn nblock [ptr u64 ptr ptr u64 u64 u64 u64 u64] [u8 u64 u64] nblock_contract [
+    [entry [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [fnid u64] [block u64] [start u64] [row u64]] [
+      [s0 [[params u64]] [add] [start [u64 '1']]]
+      [s1 [[first u64]] [call ntypes] [c n params]]
+      [s2 [[valid bool]] [lt] [[u64 '0'] first]]
+    ] [s3 if valid [begin [c n w map rows fnid block params first row]] [bad [start]]]]
+    [begin [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [fnid u64] [block u64] [params u64] [first u64] [row u64]] [
+      [s4 [[count u64]] [call nbind] [c w [u64 '0'] params first]]
+      [s5 [] [call nput] [w [u64 '1'] block params]]
+      [s6 [] [call nput] [w [u64 '2'] block fnid]]
+      [s7 [] [call nput] [w [u64 '3'] block row]]
+    ] [s8 go [next [c n w map rows fnid first row count]]]]
+    [next [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [fnid u64] [pc u64] [row u64] [count u64]] [
+      [s9 [[have bool]] [lt] [row rows]]
+      [s10 [[inside bool]] [lt] [pc n]]
+      [s11 [[ok bool]] [and] [have inside]]
+    ] [s12 if ok [read [c n w map rows fnid pc row count]] [bad [pc]]]]
+    [read [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [fnid u64] [pc u64] [row u64] [count u64]] [
+      [s13 [[index u64]] [mul] [row [u64 '8']]]
+      [s14 [[position u64]] [call get_word] [map index]]
+      [s15 [[valid bool]] [eq] [position pc]]
+    ] [s16 if valid [decode [c n w map rows fnid pc row count index]] [bad [pc]]]]
+    [decode [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [fnid u64] [pc u64] [row u64] [count u64] [index u64]] [
+      [s17 [[raw u64]] [call get_word] [c pc]]
+      [s18 [[op u64]] [and] [raw [u64 '255']]]
+      [s19 [[field u64]] [add] [index [u64 '4']]]
+      [s20 [] [call set_word] [map field op]]
+      [s21 [] [call nput] [w [u64 '7'] pc count]]
+      [s22 [] [call nput] [w [u64 '8'] pc fnid]]
+      [s23 [[lo bool]] [le] [[u64 '3'] raw]]
+      [s24 [[hi bool]] [le] [raw [u64 '5']]]
+      [s25 [[term bool]] [and] [lo hi]]
+      [s26 [[j u64]] [add] [row [u64 '1']]]
+    ] [s27 if term [term [c n w pc count j op]] [step [c n w map rows fnid pc j count raw]]]]
+    [term [[c ptr] [n u64] [w ptr] [pc u64] [count u64] [j u64] [op u64]] [
+      [s28 [[end u64]] [call nterm] [c n w count pc op]]
+      [s29 [[ok bool]] [lt] [[u64 '0'] end]]
+    ] [s30 if ok [done [end j]] [bad [pc]]]]
+    [step [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [fnid u64] [pc u64] [j u64] [count u64] [raw u64]] [
+      [s31 [[end u64] [next u64]] [call nstep] [c n w count pc raw]]
+      [s32 [[valid bool]] [lt] [[u64 '0'] end]]
+      [s33 [[room bool]] [le] [next [u64 '65536']]]
+      [s34 [[ok bool]] [and] [valid room]]
+    ] [s35 if ok [next [c n w map rows fnid end j next]] [bad [pc]]]]
+    [done [[end u64] [j u64]] [
+    ] [s36 ret [[u8 '0'] end j]]]
+    [bad [[pc u64]] [
+    ] [s37 ret [[u8 '71'] pc [u64 '0']]]]
+  ]]
+  [fn native_index [ptr u64 ptr u64 ptr u64] [u8 u64] native_index_contract [
+    [entry [[c ptr] [n u64] [w ptr] [cap u64] [map ptr] [bytes u64]] [
+      [s0 [[small bool]] [le] [n [u64 '524288']]]
+      [s1 [[large bool]] [le] [[u64 '3'] n]]
+      [s2 [[valid bool]] [and] [small large]]
+    ] [s3 if valid [reserve [c n w cap map bytes]] [bad [[u64 '0']]]]]
+    [reserve [[c ptr] [n u64] [w ptr] [cap u64] [map ptr] [bytes u64]] [
+      [s4 [[cols u64]] [mul] [n [u64 '11']]]
+      [s5 [[need u64]] [add] [cols [u64 '64']]]
+      [s6 [[room bool]] [le] [need cap]]
+    ] [s7 if room [begin [c n w map bytes]] [short [need]]]]
+    [begin [[c ptr] [n u64] [w ptr] [map ptr] [bytes u64]] [
+      [s8 [[magic u64]] [call get_word] [c [u64 '0']]]
+      [s9 [[entry u64]] [call get_word] [c [u64 '1']]]
+      [s10 [[header bool]] [eq] [magic [u64 '13845347915744084']]]
+      [s11 [[low u64]] [and] [bytes [u64 '63']]]
+      [s12 [[aligned bool]] [eq] [low [u64 '0']]]
+      [s13 [[rows u64]] [lsr] [bytes [u8 '6']]]
+      [s14 [[ok bool]] [and] [header aligned]]
+      [s15 [] [call store_entry] [w [u64 '0'] n [u64 '0'] [u64 '0'] rows]]
+      [s16 [] [call set_word] [w [u64 '4'] entry]]
+      [service [] [call set_word] [w [u64 '5'] [u64 '0']]]
+    ] [s17 if ok [function [c n w map rows [u64 '0'] [u64 '0'] [u64 '2'] [u64 '0']]] [bad [[u64 '0']]]]]
+    [function [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [f u64] [b u64] [i u64] [row u64]] [
+      [s18 [[tag u64]] [call nread] [c n i]]
+      [s19 [[done bool]] [eq] [tag [u64 '0']]]
+    ] [s20 if done [finish [n w rows f b i row]] [signature [c n w map rows f b i row tag]]]]
+    [signature [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [f u64] [b u64] [i u64] [row u64] [tag u64]] [
+      [s21 [[upper u64]] [shl] [f [u8 '8']]]
+      [s22 [[expected u64]] [or] [upper [u64 '1']]]
+      [s23 [[valid bool]] [eq] [tag expected]]
+      [s24 [[start u64]] [add] [i [u64 '1']]]
+      [s25 [[outputs u64]] [call ntypes] [c n start]]
+      [s26 [[present bool]] [lt] [[u64 '0'] outputs]]
+      [s27 [[ok bool]] [and] [valid present]]
+    ] [s28 if ok [declare [c n w map rows f b start row outputs]] [bad [i]]]]
+    [declare [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [f u64] [b u64] [start u64] [row u64] [outputs u64]] [
+      [s29 [[i u64]] [call ntypes] [c n outputs]]
+      [s30 [[ok bool]] [lt] [[u64 '0'] i]]
+      [s31 [] [call nput] [w [u64 '0'] f start]]
+      [s32 [] [call nput] [w [u64 '4'] f b]]
+    ] [s33 if ok [block [c n w map rows f b i row]] [bad [outputs]]]]
+    [block [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [f u64] [b u64] [i u64] [row u64]] [
+      [s34 [[tag u64]] [call nread] [c n i]]
+      [s35 [[upper u64]] [shl] [b [u8 '8']]]
+      [s36 [[expected u64]] [or] [upper [u64 '2']]]
+      [s37 [[valid bool]] [eq] [tag expected]]
+    ] [s38 if valid [body [c n w map rows f b i row]] [bad [i]]]]
+    [body [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [f u64] [b u64] [i u64] [row u64]] [
+      [s39 [[s u8] [end u64] [next u64]] [call nblock] [c n w map rows f b i row]]
+      [s40 [[ok bool]] [eq] [s [u8 '0']]]
+      [s41 [[j u64]] [add] [b [u64 '1']]]
+    ] [s42 if ok [more [c n w map rows f j end next]] [bad [end]]]]
+    [more [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [f u64] [b u64] [i u64] [row u64]] [
+      [s43 [[raw u64]] [call nread] [c n i]]
+      [s44 [[tag u64]] [and] [raw [u64 '255']]]
+      [s45 [[again bool]] [eq] [tag [u64 '2']]]
+      [s46 [[j u64]] [add] [f [u64 '1']]]
+    ] [s47 if again [block [c n w map rows f b i row]] [function [c n w map rows j b i row]]]]
+    [finish [[n u64] [w ptr] [rows u64] [f u64] [b u64] [i u64] [row u64]] [
+      [s48 [[entry u64]] [call get_word] [w [u64 '4']]]
+      [s49 [[j u64]] [add] [i [u64 '1']]]
+      [s50 [[a bool]] [eq] [j n]]
+      [s51 [[d bool]] [eq] [row rows]]
+      [s52 [[e bool]] [lt] [entry f]]
+      [s53 [[consumed bool]] [and] [a d]]
+      [s54 [[ok bool]] [and] [consumed e]]
+      [s55 [] [call set_word] [w [u64 '1'] f]]
+      [s56 [] [call set_word] [w [u64 '2'] b]]
+    ] [s57 if ok [done [rows]] [bad [i]]]]
+    [done [[rows u64]] [
+    ] [s58 ret [[u8 '0'] rows]]]
+    [short [[need u64]] [
+    ] [s59 ret [[u8 '72'] need]]]
+    [bad [[i u64]] [
+    ] [s60 ret [[u8 '71'] i]]]
+  ]]
+])

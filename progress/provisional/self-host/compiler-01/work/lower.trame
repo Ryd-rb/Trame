@@ -1,0 +1,127 @@
+!s1 (name NativeLower entry native_text decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import store_entry procedure store_entry_contract]
+  [import nadvance procedure nadvance_contract]
+  [import nget procedure nget_contract]
+  [import xstart procedure xstart_contract]
+  [import xguard procedure xguard_contract]
+  [import xcommit procedure xcommit_contract]
+  [import xoperand procedure xoperand_contract]
+  [import xsave procedure xsave_contract]
+  [import xtransfer procedure xtransfer_contract]
+  [import xinteger procedure xinteger_contract]
+  [import xwide procedure xwide_contract]
+  [import xmemory procedure xmemory_contract]
+  [fn xinputs [ptr u64 u64 ptr u64] [u64] xinputs_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [start u64]] [
+    ] [s0 go [next [q cap pos c start [u64 '0']]]]]
+    [next [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [k u64]] [
+      [s1 [[v u64]] [call get_word] [c i]]
+      [s2 [[done bool]] [eq] [v [u64 '0']]]
+    ] [s3 if done [finish [pos]] [read [q cap pos c i k]]]]
+    [read [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [k u64]] [
+      [s4 [[p u64]] [call xoperand] [q cap pos c i k]]
+      [s5 [[j u64]] [call nadvance] [c i]]
+      [s6 [[next u64]] [add] [k [u64 '1']]]
+    ] [s7 go [next [q cap p c j next]]]]
+    [finish [[pos u64]] [
+    ] [s8 ret [pos]]]
+  ]]
+  [fn xop [ptr u64 u64 u64 u64 u64] [u64] xop_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [qual u64]] [
+      [s0 [[off bool]] [eq] [op [u64 '27']]]
+      [s1 [[at bool]] [eq] [op [u64 '28']]]
+      [s2 [[address bool]] [or] [off at]]
+      [s3 [[access bool]] [le] [[u64 '31'] op]]
+      [s4 [[memory bool]] [or] [address access]]
+    ] [s5 if memory [mem [q cap pos op qual]] [scalar [q cap pos op ty qual]]]]
+    [mem [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s6 [[end u64]] [call xmemory] [q cap pos op ty]]
+    ] [s7 ret [end]]]
+    [scalar [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [qual u64]] [
+      [s8 [[lo bool]] [le] [[u64 '10'] op]]
+      [s9 [[hi bool]] [le] [op [u64 '12']]]
+      [s10 [[a bool]] [and] [lo hi]]
+      [s11 [[left bool]] [le] [[u64 '15'] op]]
+      [s12 [[right bool]] [le] [op [u64 '18']]]
+      [s13 [[b bool]] [and] [left right]]
+      [s14 [[wide bool]] [or] [a b]]
+    ] [s15 if wide [wide [q cap pos op ty]] [simple [q cap pos op ty qual]]]]
+    [wide [[q ptr] [cap u64] [pos u64] [op u64] [ty u64]] [
+      [s16 [[end u64]] [call xwide] [q cap pos op ty]]
+    ] [s17 ret [end]]]
+    [simple [[q ptr] [cap u64] [pos u64] [op u64] [ty u64] [qual u64]] [
+      [s18 [[end u64]] [call xinteger] [q cap pos op ty qual]]
+    ] [s19 ret [end]]]
+  ]]
+  [fn xsite [ptr u64 u64 ptr ptr ptr u64 u64] [u64 u64] xsite_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64]] [
+      [s0 [[start u64]] [call xstart] [q cap pos pc]]
+      [s1 [[term bool]] [le] [op [u64 '5']]]
+      [s2 [[call bool]] [eq] [op [u64 '33']]]
+      [s3 [[transfer bool]] [or] [term call]]
+    ] [s4 if transfer [transfer [q cap start c w map pc op]] [operation [q cap start c w pc op]]]]
+    [transfer [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64]] [
+      [s5 [[end u64] [arm u64]] [call xtransfer] [q cap pos c w map pc op]]
+    ] [s6 ret [end arm]]]
+    [operation [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [pc u64] [op u64]] [
+      [s7 [[args u64]] [call nget] [w [u64 '9'] pc]]
+      [s8 [[ty u64]] [call nget] [w [u64 '6'] args]]
+      [s9 [[locals u64]] [call nget] [w [u64 '7'] pc]]
+      [s10 [[raw u64]] [call get_word] [c pc]]
+      [s11 [[qual u64]] [lsr] [raw [u8 '8']]]
+      [s12 [[store bool]] [eq] [op [u64 '32']]]
+      [s13 [[next u64]] [add] [locals [u64 '1']]]
+      [s14 [[limit u64]] [select] [store [u64 '0'] next]]
+      [s15 [[a u64]] [call xguard] [q cap pos limit]]
+      [s16 [[b u64]] [call xinputs] [q cap a c args]]
+      [s17 [[d u64]] [call xop] [q cap b op ty qual]]
+    ] [s18 if store [commit [q cap d [u64 '4']]] [output [q cap d op locals]]]]
+    [output [[q ptr] [cap u64] [pos u64] [op u64] [locals u64]] [
+      [s19 [[a u64]] [call xsave] [q cap pos locals [bool -]]]
+      [s20 [[load bool]] [eq] [op [u64 '31']]]
+      [s21 [[kind u64]] [select] [load [u64 '3'] [u64 '0']]]
+    ] [s22 go [commit [q cap a kind]]]]
+    [commit [[q ptr] [cap u64] [pos u64] [kind u64]] [
+      [s23 [[end u64]] [call xcommit] [q cap pos kind]]
+    ] [s24 ret [end [u64 '0']]]]
+  ]]
+  [fn native_text [ptr ptr ptr ptr u64] [u8 u64] native_text_contract [
+    [entry [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64]] [
+      [s0 [[rows u64]] [call get_word] [w [u64 '3']]]
+    ] [s1 go [next [c w map q cap rows [u64 '0'] [u64 '20480']]]]]
+    [next [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [rows u64] [i u64] [pos u64]] [
+      [s2 [[more bool]] [lt] [i rows]]
+    ] [s3 if more [site [c w map q cap rows i pos]] [done [pos]]]]
+    [site [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [rows u64] [i u64] [pos u64]] [
+      [s4 [[k u64]] [mul] [i [u64 '8']]]
+      [s5 [[field u64]] [add] [k [u64 '4']]]
+      [s6 [[pc u64]] [call get_word] [map k]]
+      [s7 [[op u64]] [call get_word] [map field]]
+      [s8 [[end u64] [arm u64]] [call xsite] [q cap pos c w map pc op]]
+      [s9 [[j u64]] [add] [i [u64 '1']]]
+      [s10 [[measure bool]] [eq] [cap [u64 '0']]]
+    ] [s11 if measure [record [c w map q cap rows j pos field op end arm]] [check [c w map q cap rows j pos field end arm pc]]]]
+    [record [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [rows u64] [j u64] [pos u64] [field u64] [op u64] [end u64] [arm u64]] [
+      [s12 [] [call store_entry] [map field op pos end arm]]
+    ] [s13 go [next [c w map q cap rows j end]]]]
+    [check [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [rows u64] [j u64] [pos u64] [field u64] [end u64] [arm u64] [pc u64]] [
+      [s14 [[lo u64]] [add] [field [u64 '1']]]
+      [s15 [[hi u64]] [add] [field [u64 '2']]]
+      [s16 [[split u64]] [add] [field [u64 '3']]]
+      [s17 [[x u64]] [call get_word] [map lo]]
+      [s18 [[y u64]] [call get_word] [map hi]]
+      [s19 [[z u64]] [call get_word] [map split]]
+      [s20 [[a bool]] [eq] [pos x]]
+      [s21 [[b bool]] [eq] [end y]]
+      [s22 [[d bool]] [eq] [arm z]]
+      [s23 [[pair bool]] [and] [a b]]
+      [s24 [[ok bool]] [and] [pair d]]
+    ] [s25 if ok [next [c w map q cap rows j end]] [bad [pc]]]]
+    [done [[pos u64]] [
+    ] [s26 ret [[u8 '0'] pos]]]
+    [bad [[pc u64]] [
+    ] [s27 ret [[u8 '74'] pc]]]
+  ]]
+])

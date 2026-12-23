@@ -1,0 +1,78 @@
+!s1 (name Graphics entry build_graphics decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import revision_two procedure revision_two_contract]
+  [import r2_find procedure r2_find_contract]
+  [import r2_size procedure r2_size_contract]
+  [import r2_pos procedure r2_pos_contract]
+  [import g_name procedure g_name_contract]
+  [import g_bindings procedure g_bindings_contract]
+  [import g_functions procedure g_functions_contract]
+  [import g_stages procedure g_stages_contract]
+  [import g_records procedure g_records_contract]
+  [import sp_init procedure sp_init_contract]
+  [import sp_finish procedure sp_finish_contract]
+  [fn g_compile [ptr ptr ptr u64 ptr u64] [u8 u64 u64] g_compile_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [root u64] [q ptr] [cap u64]] [
+      [s0 [] [call sp_init] [e [bool -]]]
+      [s1 [[n u64]] [call r2_size] [w root [u64 '3']]]
+      [s2 [[key u64]] [call r2_find] [p w root [u128 '1701667182']]]
+      [s3 [[name u64]] [call g_name] [p w e key]]
+      [s4 [[fields bool]] [eq] [n [u64 '4']]]
+      [s5 [[some bool]] [lt] [[u64 '0'] name]]
+      [s6 [[valid bool]] [and] [fields some]]
+    ] [s7 if valid [bindings [p w e root q cap name]] [fail [w root [u8 '175']]]]]
+    [bindings [[p ptr] [w ptr] [e ptr] [root u64] [q ptr] [cap u64] [name u64]] [
+      [s8 [[list u64]] [call r2_find] [p w root [u128 '8315736635898489186']]]
+      [s9 [] [call set_word] [e [u64 '41'] name]]
+      [s10 [] [call set_word] [e [u64 '37'] list]]
+      [s11 [[ok bool]] [call g_bindings] [p w e list]]
+    ] [s12 if ok [functions [p w e root q cap]] [error [w e [u8 '176']]]]]
+    [functions [[p ptr] [w ptr] [e ptr] [root u64] [q ptr] [cap u64]] [
+      [s13 [[list u64]] [call r2_find] [p w root [u128 '495739692388']]]
+      [s14 [] [call set_word] [e [u64 '37'] list]]
+      [s15 [[ok bool]] [call g_functions] [p w e list]]
+    ] [s16 if ok [entries [p w e root q cap]] [error [w e [u8 '177']]]]]
+    [entries [[p ptr] [w ptr] [e ptr] [root u64] [q ptr] [cap u64]] [
+      [s17 [[list u64]] [call r2_find] [p w root [u128 '32481125887929957']]]
+      [s18 [] [call set_word] [e [u64 '37'] list]]
+      [s19 [[ok bool]] [call g_stages] [p w e list]]
+    ] [s20 if ok [finish [w e q cap]] [error [w e [u8 '178']]]]]
+    [finish [[w ptr] [e ptr] [q ptr] [cap u64]] [
+      [s21 [[n u64] [base u64]] [call sp_finish] [e q cap]]
+      [s22 [[ok bool]] [lt] [[u64 '0'] n]]
+    ] [s23 if ok [done [n base]] [error [w e [u8 '171']]]]]
+    [done [[n u64] [base u64]] [
+    ] [s24 ret [[u8 '0'] n base]]]
+    [error [[w ptr] [e ptr] [s u8]] [
+      [s25 [[node u64]] [call get_word] [e [u64 '37']]]
+      [s26 [[steps u64]] [call get_word] [e [u64 '36']]]
+      [s27 [[id u64]] [call get_word] [e [u64 '0']]]
+      [s28 [[full u64]] [call get_word] [e [u64 '9']]]
+      [s29 [[ex bool]] [lt] [[u64 '65536'] steps]]
+      [s30 [[ids bool]] [le] [[u64 '500000'] id]]
+      [s31 [[space bool]] [lt] [[u64 '0'] full]]
+      [s32 [[any bool]] [or] [ex ids]]
+      [s33 [[limit bool]] [or] [any space]]
+      [s34 [[status u8]] [select] [limit [u8 '171'] s]]
+    ] [s35 go [fail [w node status]]]]
+    [fail [[w ptr] [node u64] [s u8]] [
+      [s36 [[at u64]] [call r2_pos] [w node]]
+    ] [s37 ret [s at [u64 '0']]]]
+  ]]
+  [fn build_graphics [ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] build_graphics_contract [
+    [entry [[p ptr] [n u64] [w ptr] [bindings ptr] [entries ptr] [functions ptr] [reads ptr] [map ptr] [q ptr] [info ptr] [e ptr]] [
+      [s0 [[s u8] [root u64]] [call revision_two] [p n [u64 '103'] w]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s2 if ok [compile [p w bindings entries functions reads map q info e root]] [fail [s root]]]]
+    [compile [[p ptr] [w ptr] [bindings ptr] [entries ptr] [functions ptr] [reads ptr] [map ptr] [q ptr] [info ptr] [e ptr] [root u64]] [
+      [s3 [[s u8] [n u64] [base u64]] [call g_compile] [p w e root q [u64 '67108864']]]
+      [s4 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s5 if ok [records [p w bindings entries functions reads map info e n base]] [fail [s n]]]]
+    [records [[p ptr] [w ptr] [bindings ptr] [entries ptr] [functions ptr] [reads ptr] [map ptr] [info ptr] [e ptr] [n u64] [base u64]] [
+      [s6 [] [call g_records] [p w e bindings entries functions reads map info n base]]
+    ] [s7 ret [[u8 '0'] [u64 '1'] n]]]
+    [fail [[s u8] [value u64]] [
+    ] [s8 ret [s [u64 '0'] value]]]
+  ]]
+])

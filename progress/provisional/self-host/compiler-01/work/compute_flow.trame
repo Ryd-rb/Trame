@@ -1,0 +1,160 @@
+!s1 (name ComputeFlow entry c_block decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import r2_at procedure r2_at_contract]
+  [import r2_next procedure r2_next_contract]
+  [import r2_size procedure r2_size_contract]
+  [import ap_tag procedure ap_tag_contract]
+  [import ap_between procedure ap_between_contract]
+  [import sp_id procedure sp_id_contract]
+  [import sp_label procedure sp_label_contract]
+  [import sp_begin procedure sp_begin_contract]
+  [import c_jump procedure c_jump_contract]
+  [import c_arms procedure c_arms_contract]
+  [import c_verb procedure c_verb_contract]
+  [import c_expected procedure c_expected_contract]
+  [import c_simple procedure c_simple_contract]
+  [import c_return procedure c_return_contract]
+  [import c_uniform procedure c_uniform_contract]
+  [import c_phase procedure c_phase_contract]
+  [import c_ordinary procedure c_ordinary_contract]
+  [import c_continue procedure c_continue_contract]
+  [fn c_fall [ptr u64 u64] [] c_fall_contract [
+    [entry [[e ptr] [state u64] [end u64]] [
+      [s0 [[live bool]] [eq] [state [u64 '1']]]
+    ] [s1 if live [jump [e end]] [done []]]]
+    [jump [[e ptr] [end u64]] [
+      [s2 [] [call c_jump] [e end]]
+    ] [s3 ret []]]
+    [done [] [
+    ] [s4 ret []]]
+  ]]
+  [fn c_block [ptr ptr ptr ptr ptr u64 u64 bool] [u64] c_block_contract [
+    [entry [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [body u64] [depth u64] [uniform bool]] [
+      [s0 [[n u64]] [call r2_size] [w body [u64 '1']]]
+      [s1 [[list bool]] [le] [n [u64 '4194304']]]
+      [s2 [[first u64]] [add] [body [u64 '2']]]
+      [s3 [[end u64]] [call r2_next] [w body]]
+    ] [s4 if list [next [p w a e env first end depth uniform]] [fail []]]]
+    [next [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool]] [
+      [s5 [[more bool]] [lt] [row end]]
+    ] [s6 if more [statement [p w a e env row end depth uniform]] [done [[u64 '1']]]]]
+    [statement [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool]] [
+      [s7 [] [call set_word] [e [u64 '37'] row]]
+      [s8 [[size u64]] [call get_word] [e [u64 '7']]]
+      [s9 [[room bool]] [le] [size [u64 '12845056']]]
+      [s10 [[n u64]] [call r2_size] [w row [u64 '1']]]
+      [s11 [[shape bool]] [call ap_between] [n [u64 '1'] [u64 '65']]]
+      [s12 [[ok bool]] [and] [room shape]]
+      [s13 [[tag u128]] [call ap_tag] [p w row [u64 '0']]]
+      [s14 [[op u64]] [call c_verb] [tag]]
+    ] [s15 if ok [dispatch [p w a e env row end depth uniform n op]] [fail []]]]
+    [dispatch [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [op u64]] [
+      [s16 [[ret bool]] [eq] [op [u64 '3']]]
+    ] [s17 if ret [exit [p w a e env row end n]] [control [p w a e env row end depth uniform n op]]]]
+    [exit [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [n u64]] [
+      [s18 [[ok bool]] [call c_return] [p w a e env row n]]
+    ] [s19 if ok [terminal [w row end]] [fail []]]]
+    [terminal [[w ptr] [row u64] [end u64]] [
+      [s20 [[j u64]] [call r2_next] [w row]]
+      [s21 [[last bool]] [eq] [j end]]
+    ] [s22 if last [done [[u64 '2']]] [fail []]]]
+    [control [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [op u64]] [
+      [s23 [[branch bool]] [eq] [op [u64 '4']]]
+      [s24 [[count u64]] [call get_word] [env [u64 '0']]]
+    ] [s25 if branch [test [p w a e env row end depth uniform n count]] [loops [p w a e env row end depth uniform n op count]]]]
+    [test [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [count u64]] [
+      [s26 [[arity bool]] [call ap_between] [n [u64 '3'] [u64 '4']]]
+      [s27 [[test u64]] [call c_expected] [p w a e env row [u64 '1'] [u64 '1']]]
+      [s28 [[valid bool]] [lt] [[u64 '0'] test]]
+      [s29 [[ok bool]] [and] [arity valid]]
+    ] [s30 if ok [arms [p w a e env row end depth uniform count test]] [fail []]]]
+    [arms [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [count u64] [test u64]] [
+      [s31 [[yes u64]] [call sp_id] [e]]
+      [s32 [[no u64]] [call sp_id] [e]]
+      [s33 [[merge u64]] [call sp_id] [e]]
+      [s34 [] [call c_arms] [e test yes no merge]]
+      [s35 [] [call sp_label] [e yes]]
+      [s36 [[left u64]] [call r2_at] [w row [u64 '2']]]
+      [s37 [[d u64]] [add] [depth [u64 '1']]]
+      [s38 [[x u64]] [call c_block] [p w a e env left d [bool -]]]
+      [s39 [] [call set_word] [env [u64 '0'] count]]
+      [s40 [[ok bool]] [lt] [[u64 '0'] x]]
+    ] [s41 if ok [second [p w a e env row end depth uniform count no merge x]] [fail []]]]
+    [second [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [count u64] [no u64] [merge u64] [x u64]] [
+      [s42 [] [call c_fall] [e x merge]]
+      [s43 [] [call sp_label] [e no]]
+      [s44 [[right u64]] [call r2_at] [w row [u64 '3']]]
+      [s45 [[some bool]] [lt] [[u64 '0'] right]]
+    ] [s46 if some [other [p w a e env row end depth uniform count merge x right]] [merge [p w a e env row end depth uniform merge x [u64 '1']]]]]
+    [other [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [count u64] [merge u64] [x u64] [right u64]] [
+      [s47 [[d u64]] [add] [depth [u64 '1']]]
+      [s48 [[y u64]] [call c_block] [p w a e env right d [bool -]]]
+      [s49 [] [call set_word] [env [u64 '0'] count]]
+      [s50 [[ok bool]] [lt] [[u64 '0'] y]]
+    ] [s51 if ok [merge [p w a e env row end depth uniform merge x y]] [fail []]]]
+    [merge [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [merge u64] [x u64] [y u64]] [
+      [s52 [] [call c_fall] [e y merge]]
+      [s53 [] [call sp_label] [e merge]]
+      [s54 [[left bool]] [eq] [x [u64 '2']]]
+      [s55 [[right bool]] [eq] [y [u64 '2']]]
+      [s56 [[dead bool]] [and] [left right]]
+    ] [s57 if dead [unreachable [w e row end]] [advance [p w a e env row end depth uniform]]]]
+    [unreachable [[w ptr] [e ptr] [row u64] [end u64]] [
+      [s58 [] [call sp_begin] [e [u64 '7'] [u64 '255'] [u64 '0']]]
+    ] [s59 go [terminal [w row end]]]]
+    [loops [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [op u64] [count u64]] [
+      [s60 [[for bool]] [eq] [op [u64 '5']]]
+      [s61 [[while bool]] [eq] [op [u64 '55']]]
+      [s62 [[sync bool]] [eq] [op [u64 '67']]]
+      [s63 [[ordinary bool]] [or] [for while]]
+      [s64 [[loop bool]] [or] [ordinary sync]]
+      [s65 [[arity u64]] [select] [while [u64 '3'] [u64 '5']]]
+    ] [s66 if loop [loop [p w a e env row end depth uniform n count arity for sync]] [simple [p w a e env row end depth uniform n op]]]]
+    [loop [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [count u64] [arity u64] [range bool] [sync bool]] [
+      [s67 [[valid bool]] [eq] [n arity]]
+    ] [s68 if valid [select [p w a e env row end depth uniform n count range sync]] [fail []]]]
+    [select [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [count u64] [range bool] [sync bool]] [
+    ] [s69 if sync [sync [p w a e env row end depth uniform n count]] [ordinary [p w a e env row end depth uniform n count range]]]]
+    [sync [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [count u64]] [
+      [s70 [[all bool]] [call c_uniform] [e]]
+      [s71 [[top bool]] [eq] [depth [u64 '0']]]
+      [s72 [[ok bool]] [and] [all top]]
+    ] [s73 if ok [phase [p w a e env row end depth uniform n count]] [fail []]]]
+    [phase [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [count u64]] [
+      [s74 [[head u64] [next u64] [exit u64] [index u64] [initial u64]] [call c_phase] [p w a e env row]]
+    ] [s75 go [begin [p w a e env row end depth uniform n count [bool +] head next exit index initial]]]]
+    [ordinary [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [count u64] [range bool]] [
+      [s76 [[head u64] [next u64] [exit u64] [index u64]] [call c_ordinary] [p w a e env row range]]
+    ] [s77 go [begin [p w a e env row end depth uniform n count [bool -] head next exit index [u64 '0']]]]]
+    [begin [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [count u64] [sync bool] [head u64] [next u64] [exit u64] [index u64] [initial u64]] [
+      [s78 [[ok bool]] [lt] [[u64 '0'] head]]
+      [s79 [[col u64]] [sub] [n [u64 '1']]]
+      [s80 [[body u64]] [call r2_at] [w row col]]
+    ] [s81 if ok [nested [p w a e env row end depth uniform count sync head next exit index initial body]] [fail []]]]
+    [nested [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [count u64] [sync bool] [head u64] [next u64] [exit u64] [index u64] [initial u64] [body u64]] [
+      [s82 [[d u64]] [add] [depth [u64 '1']]]
+      [s83 [[state u64]] [call c_block] [p w a e env body d sync]]
+      [s84 [] [call set_word] [env [u64 '0'] count]]
+      [s85 [[live bool]] [eq] [state [u64 '1']]]
+      [s86 [[seen u64]] [call get_word] [e [u64 '36']]]
+      [s87 [[all bool]] [eq] [seen [u64 '0']]]
+      [s88 [[fall bool]] [and] [all live]]
+      [s89 [[normal bool]] [lt] [[u64 '0'] state]]
+      [s90 [[ok bool]] [select] [sync fall normal]]
+    ] [s91 if ok [finish [p w a e env row end depth uniform live head next exit index initial]] [fail []]]]
+    [finish [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [live bool] [head u64] [next u64] [exit u64] [index u64] [initial u64]] [
+      [s92 [] [call c_continue] [e live head next exit index initial]]
+    ] [s93 go [advance [p w a e env row end depth uniform]]]]
+    [simple [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool] [n u64] [op u64]] [
+      [s94 [[ok bool]] [call c_simple] [p w a e env row op n depth uniform]]
+    ] [s95 if ok [advance [p w a e env row end depth uniform]] [fail []]]]
+    [advance [[p ptr] [w ptr] [a ptr] [e ptr] [env ptr] [row u64] [end u64] [depth u64] [uniform bool]] [
+      [s96 [[j u64]] [call r2_next] [w row]]
+    ] [s97 go [next [p w a e env j end depth uniform]]]]
+    [done [[result u64]] [
+    ] [s98 ret [result]]]
+    [fail [] [
+    ] [s99 ret [[u64 '0']]]]
+  ]]
+])

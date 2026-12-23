@@ -1,0 +1,274 @@
+!s1 (name MonitorX64 entry monitor_image decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import sys_fragment procedure sys_fragment_contract]
+  [import xbytes procedure xbytes_contract]
+  [import xplace procedure xplace_contract]
+  [import xpatch procedure xpatch_contract]
+  [import xbranch procedure xbranch_contract]
+  [import xcall procedure xcall_contract]
+  [import xblock_rva procedure xblock_rva_contract]
+  [import xfunction_rva procedure xfunction_rva_contract]
+  [import nget procedure nget_contract]
+  [import nadvance procedure nadvance_contract]
+  [import nwidth procedure nwidth_contract]
+  [import ntypes procedure ntypes_contract]
+  [fn monitor_opcode [u64] [u64] monitor_opcode_contract [
+    [entry [[op u64]] [
+      [s0 [[low bool]] [lt] [op [u64 '24']]]
+      [s1 [[base u64]] [select] [low [u64 '8'] [u64 '24']]]
+      [s2 [[index u64]] [sub] [op base]]
+      [s3 [[bits u64]] [mul] [index [u64 '8']]]
+      [s4 [[shift u8]] [cast u8] [bits]]
+      [s5 [[word u128]] [select] [low [u128 '21319794961194784688810291918629175809'] [u128 '462903634589058928911']]]
+      [s6 [[v u128]] [lsr] [word shift]]
+      [s7 [[k u128]] [and] [v [u128 '255']]]
+      [s8 [[code u64]] [cast u64] [k]]
+    ] [s9 ret [code]]]
+  ]]
+  [fn monitor_put [ptr u64 u64 u64 u64 u64 u64] [u64] monitor_put_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [op u64] [a u64] [b u64] [v u64]] [
+      [s0 [[n u64] [bytes u128] [offset u64] [width u64] [tail u64]] [call sys_fragment] [op a b]]
+      [s1 [[end u64]] [call xbytes] [q cap pos bytes n]]
+      [s2 [[single bool]] [eq] [tail [u64 '0']]]
+    ] [s3 if single [patch [q cap pos end offset width v]] [tail [q cap end tail op v]]]]
+    [tail [[q ptr] [cap u64] [pos u64] [tag u64] [op u64] [v u64]] [
+      [s4 [[n u64] [bytes u128] [offset u64] [width u64] [next u64]] [call sys_fragment] [tag op [u64 '0']]]
+      [s5 [[end u64]] [call xbytes] [q cap pos bytes n]]
+    ] [s6 go [patch [q cap pos end offset width v]]]]
+    [patch [[q ptr] [cap u64] [pos u64] [end u64] [offset u64] [width u64] [v u64]] [
+      [s7 [[at u64]] [add] [pos offset]]
+      [s8 [] [call xplace] [q cap at v width]]
+    ] [s9 ret [end]]]
+  ]]
+  [fn monitor_pair [ptr u64] [u64 u64 u64] monitor_pair_contract [
+    [entry [[c ptr] [i u64]] [
+      [s0 [[value u64]] [call get_word] [c i]]
+      [s1 [[local bool]] [le] [[u64 '16'] value]]
+    ] [s2 if local [local [value]] [literal [c i value]]]]
+    [local [[value u64]] [
+      [s3 [[index u64]] [sub] [value [u64 '16']]]
+      [s4 [[disp u64]] [mul] [index [u64 '16']]]
+      [s5 [[lo u64]] [add] [disp [u64 '48']]]
+      [s6 [[hi u64]] [add] [lo [u64 '8']]]
+    ] [s7 ret [[u64 '134'] lo hi]]]
+    [literal [[c ptr] [i u64] [value u64]] [
+      [s8 [[low u64]] [call field] [c i [u64 '1']]]
+      [s9 [[u bool]] [eq] [value [u64 '7']]]
+      [s10 [[s bool]] [eq] [value [u64 '12']]]
+      [s11 [[wide bool]] [or] [u s]]
+    ] [s12 if wide [high [c i low]] [single [low value]]]]
+    [high [[c ptr] [i u64] [low u64]] [
+      [s13 [[high u64]] [call field] [c i [u64 '2']]]
+    ] [s14 ret [[u64 '136'] low high]]]
+    [single [[low u64] [value u64]] [
+      [s15 [[width u64]] [call nwidth] [value]]
+      [s16 [[d u64]] [sub] [[u64 '64'] width]]
+      [s17 [[shift u8]] [cast u8] [d]]
+      [s18 [[mask u64]] [lsr] [[u64 '18446744073709551615'] shift]]
+      [s19 [[bits u64]] [and] [low mask]]
+    ] [s20 ret [[u64 '136'] bits [u64 '0']]]]
+  ]]
+  [fn monitor_arg [ptr u64 u64 ptr u64 u64] [u64] monitor_arg_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [k u64]] [
+      [s0 [[tag u64] [lo u64] [hi u64]] [call monitor_pair] [c i]]
+      [s1 [[stride u64]] [mul] [k [u64 '16']]]
+      [s2 [[base u64]] [add] [stride [u64 '4096']]]
+      [s3 [[next u64]] [add] [base [u64 '8']]]
+      [s4 [[a u64]] [call monitor_put] [q cap pos tag [u64 '0'] [u64 '0'] lo]]
+      [s5 [[b u64]] [call monitor_put] [q cap a [u64 '135'] [u64 '0'] [u64 '0'] base]]
+      [s6 [[d u64]] [call monitor_put] [q cap b tag [u64 '0'] [u64 '0'] hi]]
+      [s7 [[end u64]] [call monitor_put] [q cap d [u64 '135'] [u64 '0'] [u64 '0'] next]]
+    ] [s8 ret [end]]]
+  ]]
+  [fn monitor_stage [ptr u64 u64 ptr u64] [u64 u64] monitor_stage_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [i u64]] [
+    ] [s0 go [next [q cap pos c i [u64 '0']]]]]
+    [next [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [k u64]] [
+      [s1 [[value u64]] [call get_word] [c i]]
+      [s2 [[done bool]] [eq] [value [u64 '0']]]
+    ] [s3 if done [done [pos k]] [check [q cap pos c i k]]]]
+    [check [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [k u64]] [
+      [s4 [[room bool]] [lt] [k [u64 '16']]]
+    ] [s5 if room [arg [q cap pos c i k]] [done [[u64 '4194305'] [u64 '0']]]]]
+    [arg [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [k u64]] [
+      [s6 [[end u64]] [call monitor_arg] [q cap pos c i k]]
+      [s7 [[j u64]] [call nadvance] [c i]]
+      [s8 [[n u64]] [add] [k [u64 '1']]]
+    ] [s9 go [next [q cap end c j n]]]]
+    [done [[pos u64] [n u64]] [
+    ] [s10 ret [pos n]]]
+  ]]
+  [fn monitor_edge [ptr u64 u64 ptr ptr ptr u64] [u64] monitor_edge_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [index u64]] [
+      [s0 [[block u64]] [call get_word] [c index]]
+      [s1 [[start u64]] [add] [index [u64 '1']]]
+      [s2 [[stage u64] [count u64]] [call monitor_stage] [q cap pos c start]]
+      [s3 [[a u64]] [call monitor_put] [q cap stage [u64 '133'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s4 [[b u64]] [call monitor_put] [q cap a [u64 '128'] [u64 '0'] [u64 '0'] count]]
+      [s5 [[target u64]] [call xblock_rva] [w map cap block]]
+      [s6 [[end u64]] [call xbranch] [q cap b [u64 '233'] target]]
+    ] [s7 ret [end]]]
+  ]]
+  [fn monitor_transfer [ptr u64 u64 ptr ptr ptr u64 u64 u64] [u64] monitor_transfer_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
+      [s0 [[branch bool]] [eq] [op [u64 '5']]]
+    ] [s1 if branch [branch [q cap pos c w map pc args]] [edge [q cap pos c w map args]]]]
+    [branch [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [args u64]] [
+      [s2 [[cond u64]] [add] [pc [u64 '1']]]
+      [s3 [[second u64]] [call nget] [w [u64 '10'] pc]]
+      [s4 [[a u64]] [call monitor_arg] [q cap pos c cond [u64 '0']]]
+      [s5 [[b u64]] [call monitor_put] [q cap a [u64 '137'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s6 [[yes u64]] [call xbranch] [q cap b [u64 '33807'] [u64 '0']]]
+      [s7 [[patch u64]] [sub] [yes [u64 '4']]]
+      [s8 [[no u64]] [call monitor_edge] [q cap yes c w map args]]
+      [s9 [] [call xpatch] [q cap patch no]]
+      [s10 [[end u64]] [call monitor_edge] [q cap no c w map second]]
+    ] [s11 ret [end]]]
+    [edge [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [args u64]] [
+      [s12 [[end u64]] [call monitor_edge] [q cap pos c w map args]]
+    ] [s13 ret [end]]]
+  ]]
+  [fn monitor_step [ptr u64 u64 ptr ptr ptr u64 u64] [u64] monitor_step_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64]] [
+      [s0 [[args u64]] [call nget] [w [u64 '9'] pc]]
+      [s1 [[branch bool]] [eq] [op [u64 '5']]]
+      [s2 [[jump bool]] [eq] [op [u64 '4']]]
+      [s3 [[edge bool]] [or] [branch jump]]
+    ] [s4 if edge [transfer [q cap pos c w map pc op args]] [ordinary [q cap pos c w map pc op args]]]]
+    [transfer [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
+      [s5 [[end u64]] [call monitor_transfer] [q cap pos c w map pc op args]]
+    ] [s6 ret [end]]]
+    [ordinary [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
+      [s7 [[stage u64] [count u64]] [call monitor_stage] [q cap pos c args]]
+      [s8 [[return bool]] [eq] [op [u64 '3']]]
+    ] [s9 if return [return [q cap stage count]] [operation [q cap stage c w map pc op args count]]]]
+    [return [[q ptr] [cap u64] [pos u64] [count u64]] [
+      [s10 [[a u64]] [call monitor_put] [q cap pos [u64 '133'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s11 [[b u64]] [call monitor_put] [q cap a [u64 '130'] [u64 '0'] [u64 '0'] count]]
+      [s12 [[end u64]] [call monitor_put] [q cap b [u64 '138'] [u64 '0'] [u64 '0'] [u64 '0']]]
+    ] [s13 ret [end]]]
+    [operation [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64] [count u64]] [
+      [s14 [[raw u64]] [call get_word] [c pc]]
+      [s15 [[qual u64]] [lsr] [raw [u8 '8']]]
+      [s16 [[locals u64]] [call nget] [w [u64 '7'] pc]]
+      [s17 [[first u64]] [add] [pc [u64 '2']]]
+      [s18 [[results u64]] [sub] [args first]]
+      [s19 [[total u64]] [add] [locals results]]
+      [s20 [[wide bool]] [lt] [[u64 '240'] total]]
+      [s21 [[long bool]] [lt] [[u64 '16'] results]]
+      [s22 [[bad bool]] [or] [wide long]]
+      [s23 [[disp u64]] [mul] [locals [u64 '16']]]
+      [s24 [[dest u64]] [add] [disp [u64 '48']]]
+    ] [s25 if bad [fail []] [kind [q cap pos c w map pc op args count results qual dest]]]]
+    [kind [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64] [count u64] [results u64] [qual u64] [dest u64]] [
+      [s26 [[call bool]] [eq] [op [u64 '33']]]
+    ] [s27 if call [call [q cap pos w map count results qual dest]] [alu [q cap pos c w pc op args qual dest]]]]
+    [call [[q ptr] [cap u64] [pos u64] [w ptr] [map ptr] [count u64] [results u64] [callee u64] [dest u64]] [
+      [s28 [[a u64]] [call monitor_put] [q cap pos [u64 '133'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s29 [[b u64]] [call monitor_put] [q cap a [u64 '129'] count results dest]]
+      [s30 [[target u64]] [call xfunction_rva] [w map cap callee]]
+      [s31 [[end u64]] [call xcall] [q cap b target]]
+    ] [s32 go [advance [q cap end]]]]
+    [alu [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [pc u64] [op u64] [args u64] [qual u64] [dest u64]] [
+      [s33 [[tag u64]] [call monitor_opcode] [op]]
+      [s34 [[ty u64]] [call nget] [w [u64 '6'] args]]
+      [s35 [[out u64]] [call field] [c pc [u64 '1']]]
+      [s36 [[store bool]] [eq] [op [u64 '32']]]
+      [s37 [[r u64]] [select] [store qual out]]
+      [s38 [[first u64]] [sub] [ty [u64 '1']]]
+      [s39 [[result u64]] [sub] [r [u64 '1']]]
+      [s40 [[a u64]] [call monitor_put] [q cap pos tag first result dest]]
+      [s41 [[end u64]] [call monitor_put] [q cap a [u64 '133'] [u64 '0'] [u64 '0'] [u64 '0']]]
+    ] [s42 go [advance [q cap end]]]]
+    [advance [[q ptr] [cap u64] [pos u64]] [
+      [s43 [[target u64]] [add] [pos [u64 '5']]]
+      [s44 [[end u64]] [call xbranch] [q cap pos [u64 '233'] target]]
+    ] [s45 ret [end]]]
+    [fail [] [
+    ] [s46 ret [[u64 '4194305']]]]
+  ]]
+  [fn monitor_arity [ptr ptr] [bool] monitor_arity_contract [
+    [entry [[c ptr] [w ptr]] [
+      [s0 [[n u64]] [call get_word] [w [u64 '0']]]
+      [s1 [[f u64]] [call get_word] [w [u64 '1']]]
+      [s2 [[b u64]] [call get_word] [w [u64 '2']]]
+    ] [s3 go [fn [c w n f b [u64 '0']]]]]
+    [fn [[c ptr] [w ptr] [n u64] [f u64] [b u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i f]]
+    ] [s5 if more [params [c w n f b i]] [blocks [c w n b [u64 '0']]]]]
+    [params [[c ptr] [w ptr] [n u64] [f u64] [b u64] [i u64]] [
+      [s6 [[start u64]] [call nget] [w [u64 '0'] i]]
+      [s7 [[out u64]] [call ntypes] [c n start]]
+      [s8 [[end u64]] [call ntypes] [c n out]]
+      [s9 [[args u64]] [sub] [out start]]
+      [s10 [[results u64]] [sub] [end out]]
+      [s11 [[a bool]] [le] [args [u64 '17']]]
+      [s12 [[z bool]] [le] [results [u64 '17']]]
+      [s13 [[ok bool]] [and] [a z]]
+      [s14 [[j u64]] [add] [i [u64 '1']]]
+    ] [s15 if ok [fn [c w n f b j]] [fail []]]]
+    [blocks [[c ptr] [w ptr] [n u64] [b u64] [i u64]] [
+      [s16 [[more bool]] [lt] [i b]]
+    ] [s17 if more [block [c w n b i]] [done []]]]
+    [block [[c ptr] [w ptr] [n u64] [b u64] [i u64]] [
+      [s18 [[start u64]] [call nget] [w [u64 '1'] i]]
+      [s19 [[end u64]] [call ntypes] [c n start]]
+      [s20 [[args u64]] [sub] [end start]]
+      [s21 [[ok bool]] [le] [args [u64 '17']]]
+      [s22 [[j u64]] [add] [i [u64 '1']]]
+    ] [s23 if ok [blocks [c w n b j]] [fail []]]]
+    [done [] [
+    ] [s24 ret [[bool +]]]]
+    [fail [] [
+    ] [s25 ret [[bool -]]]]
+  ]]
+  [fn monitor_image [ptr ptr ptr ptr u64 u64] [u8 u64] monitor_image_contract [
+    [entry [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [fuel u64]] [
+      [s0 [[entry u64]] [call get_word] [w [u64 '4']]]
+      [s1 [[target u64]] [call xfunction_rva] [w map cap entry]]
+      [s2 [[stop u64]] [add] [fuel [u64 '7']]]
+      [s3 [[a u64]] [call monitor_put] [q cap [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s4 [[b u64]] [call xcall] [q cap a target]]
+      [s5 [[pos u64]] [call xbranch] [q cap b [u64 '233'] stop]]
+      [s6 [[n u64]] [call get_word] [w [u64 '3']]]
+      [s7 [[small bool]] [le] [n [u64 '16384']]]
+    ] [s8 if small [next [c w map q cap fuel n pos [u64 '0']]] [fail [n]]]]
+    [next [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [fuel u64] [n u64] [pos u64] [i u64]] [
+      [s9 [[more bool]] [lt] [i n]]
+    ] [s10 if more [row [c w map q cap fuel n pos i]] [final [q cap pos]]]]
+    [row [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [fuel u64] [n u64] [pos u64] [i u64]] [
+      [s11 [[k u64]] [mul] [i [u64 '8']]]
+      [s12 [[pc u64]] [call get_word] [map k]]
+      [s13 [[op u64]] [call field] [map k [u64 '4']]]
+      [s14 [[a u64]] [call monitor_put] [q cap pos [u64 '132'] [u64 '0'] [u64 '0'] [u64 '0']]]
+      [s15 [[b u64]] [call xbranch] [q cap a [u64 '33807'] fuel]]
+      [s16 [[end u64]] [call monitor_step] [q cap b c w map pc op]]
+      [s17 [[ok bool]] [le] [end [u64 '4194304']]]
+    ] [s18 if ok [span [c w map q cap fuel n pos i k end]] [fail [pc]]]]
+    [span [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [fuel u64] [n u64] [pos u64] [i u64] [k u64] [end u64]] [
+      [s19 [[sizing bool]] [eq] [cap [u64 '0']]]
+      [s20 [[j u64]] [add] [i [u64 '1']]]
+    ] [s21 if sizing [save [c w map q cap fuel n j k pos end]] [compare [c w map q cap fuel n j k pos end]]]]
+    [save [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [fuel u64] [n u64] [j u64] [k u64] [pos u64] [end u64]] [
+      [s22 [] [call assign] [map k [u64 '5'] pos]]
+      [s23 [] [call assign] [map k [u64 '6'] end]]
+    ] [s24 go [next [c w map q cap fuel n end j]]]]
+    [compare [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [fuel u64] [n u64] [j u64] [k u64] [pos u64] [end u64]] [
+      [s25 [[a u64]] [call field] [map k [u64 '5']]]
+      [s26 [[b u64]] [call field] [map k [u64 '6']]]
+      [s27 [[x bool]] [eq] [a pos]]
+      [s28 [[y bool]] [eq] [b end]]
+      [s29 [[ok bool]] [and] [x y]]
+    ] [s30 if ok [next [c w map q cap fuel n end j]] [fail [k]]]]
+    [final [[q ptr] [cap u64] [pos u64]] [
+      [s31 [[size u64]] [call monitor_put] [q cap pos [u64 '0'] [u64 '0'] [u64 '0'] [u64 '1']]]
+      [s32 [[fits bool]] [le] [size [u64 '4194304']]]
+      [s33 [[status u8]] [select] [fits [u8 '0'] [u8 '99']]]
+    ] [s34 ret [status size]]]
+    [fail [[pos u64]] [
+    ] [s35 ret [[u8 '99'] pos]]]
+  ]]
+])

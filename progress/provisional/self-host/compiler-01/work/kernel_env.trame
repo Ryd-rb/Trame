@@ -1,0 +1,220 @@
+!s1 (name KernelScope entry k_fresh decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import store_entry procedure store_entry_contract]
+  [import span_order procedure span_order_contract]
+  [import span_equal procedure span_equal_contract]
+  [import r2_lookup procedure r2_lookup_contract]
+  [import k_block procedure k_block_contract]
+  [import k_fn procedure k_fn_contract]
+  [import k_atom procedure k_atom_contract]
+  [import k_scalar procedure k_scalar_contract]
+  [import k_constant procedure k_constant_contract]
+  [fn k_hidden [u64] [bool] k_hidden_contract [
+    [entry [[name u64]] [
+      [s0 [[high u64]] [lsr] [name [u8 '63']]]
+      [s1 [[hidden bool]] [eq] [high [u64 '1']]]
+    ] [s2 ret [hidden]]]
+  ]]
+  [fn k_before [ptr u64 u64] [bool] k_before_contract [
+    [entry [[p ptr] [a u64] [b u64]] [
+      [s0 [[x bool]] [call k_hidden] [a]]
+      [s1 [[y bool]] [call k_hidden] [b]]
+      [s2 [[same bool]] [eq] [x y]]
+    ] [s3 if same [names [p a b]] [order [x]]]]
+    [names [[p ptr] [a u64] [b u64]] [
+      [s4 [[i u64]] [and] [a [u64 '9223372036854775807']]]
+      [s5 [[j u64]] [and] [b [u64 '9223372036854775807']]]
+      [s6 [[cmp u64]] [call span_order] [p i p j]]
+      [s7 [[before bool]] [eq] [cmp [u64 '1']]]
+    ] [s8 ret [before]]]
+    [order [[first bool]] [
+    ] [s9 ret [first]]]
+  ]]
+  [fn k_name_equal [ptr u64 u64] [bool] k_name_equal_contract [
+    [entry [[p ptr] [a u64] [b u64]] [
+      [s0 [[x bool]] [call k_hidden] [a]]
+      [s1 [[y bool]] [call k_hidden] [b]]
+      [s2 [[same bool]] [eq] [x y]]
+    ] [s3 if same [names [p a b]] [no []]]]
+    [names [[p ptr] [a u64] [b u64]] [
+      [s4 [[i u64]] [and] [a [u64 '9223372036854775807']]]
+      [s5 [[j u64]] [and] [b [u64 '9223372036854775807']]]
+      [s6 [[eq bool]] [call span_equal] [p i p j]]
+    ] [s7 ret [eq]]]
+    [no [] [
+    ] [s8 ret [[bool -]]]]
+  ]]
+  [fn k_local_index [u64] [u64] k_local_index_contract [
+    [entry [[i u64]] [
+      [s0 [[stride u64]] [mul] [i [u64 '2']]]
+      [s1 [[pos u64]] [add] [stride [u64 '8']]]
+    ] [s2 ret [pos]]]
+  ]]
+  [fn k_var [ptr ptr u64] [u64 u64] k_var_contract [
+    [entry [[p ptr] [b ptr] [name u64]] [
+      [s0 [[n u64]] [call get_word] [b [u64 '0']]]
+      [s1 [[end u64]] [call k_local_index] [n]]
+    ] [s2 go [next [p b name end [u64 '8']]]]]
+    [next [[p ptr] [b ptr] [name u64] [end u64] [i u64]] [
+      [s3 [[more bool]] [lt] [i end]]
+    ] [s4 if more [match [p b name end i]] [fail []]]]
+    [match [[p ptr] [b ptr] [name u64] [end u64] [i u64]] [
+      [s5 [[other u64]] [call get_word] [b i]]
+      [s6 [[eq bool]] [call k_name_equal] [p name other]]
+      [s7 [[j u64]] [add] [i [u64 '2']]]
+    ] [s8 if eq [done [b i]] [next [p b name end j]]]]
+    [done [[b ptr] [i u64]] [
+      [s9 [[atom u64]] [call field] [b i [u64 '1']]]
+    ] [s10 ret [i atom]]]
+    [fail [] [
+    ] [s11 ret [[u64 '0'] [u64 '0']]]]
+  ]]
+  [fn k_callee [ptr ptr u64] [u64] k_callee_contract [
+    [entry [[p ptr] [e ptr] [name u64]] [
+      [s0 [[n u64]] [call get_word] [e [u64 '0']]]
+    ] [s1 go [next [p e name n [u64 '0']]]]]
+    [next [[p ptr] [e ptr] [name u64] [n u64] [i u64]] [
+      [s2 [[more bool]] [lt] [i n]]
+    ] [s3 if more [match [p e name n i]] [fail []]]]
+    [match [[p ptr] [e ptr] [name u64] [n u64] [i u64]] [
+      [s4 [[f ptr]] [call k_fn] [e i]]
+      [s5 [[old u64]] [call get_word] [f [u64 '0']]]
+      [s6 [[same bool]] [call span_equal] [p old p name]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if same [done [i]] [next [p e name n j]]]]
+    [done [[i u64]] [
+    ] [s9 ret [i]]]
+    [fail [] [
+    ] [s10 ret [[u64 '1024']]]]
+  ]]
+  [fn k_reference [ptr ptr ptr ptr u64] [u64] k_reference_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [b ptr] [name u64]] [
+      [s0 [[i u64] [value u64]] [call k_var] [p b name]]
+      [s1 [[found bool]] [lt] [[u64 '0'] i]]
+    ] [s2 if found [done [value]] [global [p w e name]]]]
+    [global [[p ptr] [w ptr] [e ptr] [name u64]] [
+      [s3 [[table u64]] [call get_word] [e [u64 '1']]]
+      [s4 [[slot u64] [key u64]] [call r2_lookup] [p w table name]]
+      [s5 [[some bool]] [lt] [[u64 '0'] key]]
+    ] [s6 if some [value [p w table key]] [done [[u64 '0']]]]]
+    [value [[p ptr] [w ptr] [table u64] [key u64]] [
+      [s7 [[node u64]] [add] [key [u64 '2']]]
+      [s8 [[atom u64]] [call k_constant] [p w table node]]
+    ] [s9 ret [atom]]]
+    [done [[v u64]] [
+    ] [s10 ret [v]]]
+  ]]
+  [fn k_bind [ptr ptr ptr ptr u64 u64] [bool] k_bind_contract [
+    [entry [[p ptr] [w ptr] [e ptr] [b ptr] [name u64] [atom u64]] [
+      [s0 [[n u64]] [call get_word] [b [u64 '0']]]
+      [s1 [[room bool]] [lt] [n [u64 '96']]]
+      [s2 [[id bool]] [lt] [[u64 '0'] name]]
+      [s3 [[some bool]] [lt] [[u64 '0'] atom]]
+      [s4 [[allowed bool]] [and] [room id]]
+      [s5 [[ok bool]] [and] [allowed some]]
+    ] [s6 if ok [local [p w e b name atom n]] [fail []]]]
+    [local [[p ptr] [w ptr] [e ptr] [b ptr] [name u64] [atom u64] [n u64]] [
+      [s7 [[i u64] [value u64]] [call k_var] [p b name]]
+      [s8 [[empty bool]] [eq] [i [u64 '0']]]
+    ] [s9 if empty [unique [p w e b name atom n]] [fail []]]]
+    [unique [[p ptr] [w ptr] [e ptr] [b ptr] [name u64] [atom u64] [n u64]] [
+      [s10 [[hidden bool]] [call k_hidden] [name]]
+    ] [s11 if hidden [bind [b name atom n]] [global [p w e b name atom n]]]]
+    [global [[p ptr] [w ptr] [e ptr] [b ptr] [name u64] [atom u64] [n u64]] [
+      [s12 [[table u64]] [call get_word] [e [u64 '1']]]
+      [s13 [[slot u64] [key u64]] [call r2_lookup] [p w table name]]
+      [s14 [[free bool]] [eq] [key [u64 '0']]]
+    ] [s15 if free [bind [b name atom n]] [fail []]]]
+    [bind [[b ptr] [name u64] [atom u64] [n u64]] [
+      [s16 [[k u64]] [call k_local_index] [n]]
+      [s17 [] [call set_word] [b k name]]
+      [s18 [] [call assign] [b k [u64 '1'] atom]]
+      [s19 [[j u64]] [add] [n [u64 '1']]]
+      [s20 [] [call set_word] [b [u64 '0'] j]]
+    ] [s21 ret [[bool +]]]]
+    [fail [] [
+    ] [s22 ret [[bool -]]]]
+  ]]
+  [fn k_rebind [ptr ptr u64 u64] [bool] k_rebind_contract [
+    [entry [[p ptr] [b ptr] [name u64] [atom u64]] [
+      [s0 [[slot u64] [old u64]] [call k_var] [p b name]]
+      [s1 [[hidden u64]] [or] [name [u64 '9223372036854775808']]]
+      [s2 [[index u64] [upper u64]] [call k_var] [p b hidden]]
+      [s3 [[mutable bool]] [eq] [index [u64 '0']]]
+      [s4 [[type u64]] [and] [atom [u64 '255']]]
+      [s5 [[required u64]] [and] [old [u64 '255']]]
+      [s6 [[scalar bool]] [call k_scalar] [type]]
+      [s7 [[same bool]] [eq] [type required]]
+      [s8 [[valid bool]] [and] [same scalar]]
+      [s9 [[ok bool]] [and] [valid mutable]]
+    ] [s10 if ok [save [b slot atom]] [fail []]]]
+    [save [[b ptr] [slot u64] [atom u64]] [
+      [s11 [] [call assign] [b slot [u64 '1'] atom]]
+    ] [s12 ret [[bool +]]]]
+    [fail [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn k_insert [ptr ptr u64 u64 u64] [] k_insert_contract [
+    [entry [[p ptr] [b ptr] [end u64] [name u64] [atom u64]] [
+    ] [s0 go [next [p b end name atom]]]]
+    [next [[p ptr] [b ptr] [i u64] [name u64] [atom u64]] [
+      [s1 [[some bool]] [lt] [[u64 '8'] i]]
+    ] [s2 if some [prior [p b i name atom]] [save [b i name atom]]]]
+    [prior [[p ptr] [b ptr] [i u64] [name u64] [atom u64]] [
+      [s3 [[k u64]] [sub] [i [u64 '2']]]
+      [s4 [[key u64]] [call get_word] [b k]]
+      [s5 [[move bool]] [call k_before] [p name key]]
+    ] [s6 if move [move [p b i name atom k key]] [save [b i name atom]]]]
+    [move [[p ptr] [b ptr] [i u64] [name u64] [atom u64] [k u64] [key u64]] [
+      [s7 [[value u64]] [call field] [b k [u64 '1']]]
+      [s8 [] [call set_word] [b i key]]
+      [s9 [] [call assign] [b i [u64 '1'] value]]
+    ] [s10 go [next [p b k name atom]]]]
+    [save [[b ptr] [i u64] [name u64] [atom u64]] [
+      [s11 [] [call set_word] [b i name]]
+      [s12 [] [call assign] [b i [u64 '1'] atom]]
+    ] [s13 ret []]]
+  ]]
+  [fn k_fresh [ptr ptr ptr] [u64] k_fresh_contract [
+    [entry [[p ptr] [e ptr] [src ptr]] [
+      [s0 [[id u64]] [call get_word] [e [u64 '4']]]
+      [s1 [[room bool]] [lt] [id [u64 '128']]]
+    ] [s2 if room [create [p e src id]] [fail []]]]
+    [create [[p ptr] [e ptr] [src ptr] [id u64]] [
+      [s3 [[b ptr]] [call k_block] [e id]]
+      [s4 [[j u64]] [add] [id [u64 '1']]]
+      [s5 [] [call set_word] [e [u64 '4'] j]]
+      [s6 [[n u64]] [call get_word] [src [u64 '0']]]
+      [s7 [] [call store_entry] [b [u64 '0'] n n [u64 '0'] [u64 '0']]]
+      [s8 [] [call set_word] [b [u64 '4'] id]]
+      [s9 [[end u64]] [call k_local_index] [n]]
+    ] [s10 go [next [p b src id end [u64 '8']]]]]
+    [next [[p ptr] [b ptr] [src ptr] [id u64] [end u64] [i u64]] [
+      [s11 [[more bool]] [lt] [i end]]
+    ] [s12 if more [item [p b src id end i]] [params [b id end [u64 '8'] [u64 '0']]]]]
+    [item [[p ptr] [b ptr] [src ptr] [id u64] [end u64] [i u64]] [
+      [s13 [[name u64]] [call get_word] [src i]]
+      [s14 [[atom u64]] [call field] [src i [u64 '1']]]
+      [s15 [] [call k_insert] [p b i name atom]]
+      [s16 [[j u64]] [add] [i [u64 '2']]]
+    ] [s17 go [next [p b src id end j]]]]
+    [params [[b ptr] [id u64] [end u64] [i u64] [index u64]] [
+      [s18 [[more bool]] [lt] [i end]]
+    ] [s19 if more [param [b id end i index]] [done [id]]]]
+    [param [[b ptr] [id u64] [end u64] [i u64] [index u64]] [
+      [s20 [[atom u64]] [call field] [b i [u64 '1']]]
+      [s21 [[type u64]] [and] [atom [u64 '255']]]
+      [s22 [[value u64]] [call k_atom] [type [u64 '1'] index]]
+      [s23 [] [call assign] [b i [u64 '1'] value]]
+      [s24 [[j u64]] [add] [i [u64 '2']]]
+      [s25 [[k u64]] [add] [index [u64 '1']]]
+    ] [s26 go [params [b id end j k]]]]
+    [done [[id u64]] [
+    ] [s27 ret [id]]]
+    [fail [] [
+    ] [s28 ret [[u64 '128']]]]
+  ]]
+])
