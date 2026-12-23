@@ -1,0 +1,62 @@
+#pragma once
+#include "web_target.hpp"
+
+namespace recovery {
+struct WebWasmType {uint32_t inputs=0,outputs=0;};
+struct WebWasmInstruction {uint8_t opcode=0;uint32_t value=0,offset=0;size_t mate=SIZE_MAX,alternate=SIZE_MAX,byte=0;};
+struct WebWasmFunction {WebWasmType type;uint32_t extra=0;std::vector<WebWasmInstruction> code;};
+class WebWasmMachine {
+    std::vector<WebWasmFunction> functions;uint32_t dispatcher=0;uint64_t completed=0,limit;size_t frames=0,locals_live=0,operands_live=0;
+    std::vector<uint32_t> run(size_t ordinal,const std::vector<uint32_t>& arguments){
+        if(ordinal>=functions.size())reject(0,ordinal,"W2 call target missing");auto& function=functions[ordinal];if(arguments.size()!=function.type.inputs)reject(0,ordinal,"W2 call argument count differs");size_t slots=size_t(function.type.inputs)+function.extra;if(frames==256 || slots>262144-locals_live)unsupported(0,ordinal,"W2 private frame/local pool exhausted");++frames;locals_live+=slots;std::vector<uint32_t> locals(slots,0);std::copy(arguments.begin(),arguments.end(),locals.begin());std::vector<uint32_t> stack;
+        struct Label {uint8_t opcode;size_t start,end,height;};std::vector<Label> labels={{0xff,0,function.code.size()-1,0}};size_t pc=0;
+        auto push=[&](uint32_t value){if(operands_live==65536)unsupported(0,pc,"W2 private operand pool exhausted");stack.push_back(value);++operands_live;};auto pop=[&](){if(stack.empty())reject(0,pc,"W2 operand underflow");uint32_t value=stack.back();stack.pop_back();--operands_live;return value;};auto result=[&](){if(stack.size()<function.type.outputs)reject(0,pc,"W2 return tuple underflow");std::vector<uint32_t> out(stack.end()-function.type.outputs,stack.end());operands_live-=stack.size();locals_live-=slots;--frames;return out;};
+        while(pc<function.code.size()){
+            if(completed==limit)unsupported(0,function.code[pc].byte,"W2 private instruction bound exhausted");++completed;auto& i=function.code[pc];uint8_t op=i.opcode;
+            if(op==0x20){push(locals.at(i.value));++pc;}
+            else if(op==0x21){locals.at(i.value)=pop();++pc;}
+            else if(op==0x41){push(i.value);++pc;}
+            else if(op==0x03){if(labels.size()==256)unsupported(0,i.byte,"W2 control nesting exhausted");labels.push_back({op,pc,i.mate,stack.size()});++pc;}
+            else if(op==0x04){bool condition=pop()!=0;if(!condition && i.alternate==SIZE_MAX)pc=i.mate+1;else{if(labels.size()==256)unsupported(0,i.byte,"W2 control nesting exhausted");labels.push_back({op,pc,i.mate,stack.size()});pc=condition?pc+1:i.alternate+1;}}
+            else if(op==0x05){if(labels.size()<2 || labels.back().opcode!=0x04 || stack.size()!=labels.back().height)reject(0,i.byte,"W2 else control/stack mismatch");labels.pop_back();pc=i.mate+1;}
+            else if(op==0x0b){if(labels.size()==1){if(stack.size()!=function.type.outputs)reject(0,i.byte,"W2 final stack differs from result tuple");return result();}if(stack.size()!=labels.back().height || pc!=labels.back().end)reject(0,i.byte,"W2 empty control result stack mismatch");labels.pop_back();++pc;}
+            else if(op==0x0c){if(i.value>=labels.size())reject(0,i.byte,"W2 branch depth outside function");size_t index=labels.size()-1-i.value;auto target=labels[index];if(!index)return result();if(stack.size()<target.height)reject(0,i.byte,"W2 branch stack underflow");operands_live-=stack.size()-target.height;stack.resize(target.height);labels.resize(index+1);if(target.opcode==0x03)pc=target.start+1;else{labels.pop_back();pc=target.end+1;}}
+            else if(op==0x0f)return result();
+            else if(op==0x10){auto type=functions.at(i.value).type;std::vector<uint32_t> args(type.inputs);for(size_t j=args.size();j-->0;)args[j]=pop();auto returned=run(i.value,args);for(auto value:returned)push(value);++pc;}
+            else if(op==0x28 || op==0x2d || op==0x2f || op==0x36 || op==0x3a){bool write=op==0x36 || op==0x3a;uint32_t value=write?pop():0,address_value=pop();uint64_t address=uint64_t(address_value)+i.offset;unsigned width=op==0x2d || op==0x3a?1:op==0x2f?2:4;if(address>memory.size() || width>memory.size()-address)reject(0,i.byte,"W2 physical memory access outside fixed region");if(write){for(unsigned j=0;j<width;++j)memory[static_cast<size_t>(address)+j]=static_cast<uint8_t>(value>>(j*8));}else{for(unsigned j=0;j<width;++j)value|=uint32_t(memory[static_cast<size_t>(address)+j])<<(j*8);push(value);}++pc;}
+            else if(op==0x45){push(pop()==0);++pc;}
+            else{uint32_t right=pop(),left=pop(),value=0;if(op==0x46)value=left==right;else if(op==0x49)value=left<right;else if(op==0x4d)value=left<=right;else if(op==0x6a)value=left+right;else if(op==0x6b)value=left-right;else if(op==0x6c)value=left*right;else if(op==0x71)value=left&right;else if(op==0x72)value=left|right;else if(op==0x73)value=left^right;else if(op==0x74)value=left<<(right&31);else if(op==0x76)value=left>>(right&31);else reject(0,i.byte,"W2 execution opcode outside selected subset");push(value);++pc;}
+        }
+        reject(0,ordinal,"W2 function falls beyond its final end");
+    }
+public:
+    std::vector<uint8_t> memory;
+    explicit WebWasmMachine(const std::vector<uint8_t>& bytes,uint64_t fuel=100000000):limit(fuel){
+        if(bytes.size()>4194304 || !fuel || fuel>1000000000)unsupported(0,0,"W2 private image/fuel bound exceeded");WasmReader r{bytes,0,bytes.size()};for(uint8_t value:{0,0x61,0x73,0x6d,1,0,0,0})r.expect(value);auto types=r.section(1);uint32_t count=types.unsigned_leb();if(count<2 || count>65538)unsupported(0,types.position,"W2 function inventory outside private bounds");std::vector<WebWasmType> signatures;for(uint32_t j=0;j<count;++j){types.expect(0x60);WebWasmType type;type.inputs=types.unsigned_leb();if(type.inputs>256)unsupported(0,types.position,"W2 parameter tuple exceeds256");for(uint32_t p=0;p<type.inputs;++p)types.expect(0x7f);type.outputs=types.unsigned_leb();if(type.outputs>256)unsupported(0,types.position,"W2 result tuple exceeds256");for(uint32_t p=0;p<type.outputs;++p)types.expect(0x7f);signatures.push_back(type);}types.finish();auto declarations=r.section(3);if(declarations.unsigned_leb()!=count)reject(0,declarations.position,"W2 function/type count differs");for(uint32_t j=0;j<count;++j)if(declarations.unsigned_leb()!=j)reject(0,declarations.position,"W2 function type ordinal differs");declarations.finish();auto memories=r.section(5);memories.expect(1);memories.expect(1);uint32_t pages=memories.unsigned_leb();if(!pages || pages>256 || memories.unsigned_leb()!=pages)reject(0,memories.position,"W2 memory is not bounded fixed private storage");memories.finish();memory.resize(size_t(pages)*65536);
+        auto exports=r.section(7);exports.expect(2);exports.expect(6);for(char c:std::string("memory"))exports.expect(static_cast<uint8_t>(c));exports.expect(2);exports.expect(0);exports.expect(8);for(char c:std::string("dispatch"))exports.expect(static_cast<uint8_t>(c));exports.expect(0);dispatcher=exports.unsigned_leb();if(dispatcher!=count-1 || signatures[dispatcher].inputs!=4 || signatures[dispatcher].outputs!=4)reject(0,exports.position,"W2 dispatcher export/signature differs");exports.finish();auto code=r.section(10);if(code.unsigned_leb()!=count)reject(0,code.position,"W2 code function count differs");size_t instruction_count=0;
+        for(uint32_t fn=0;fn<count;++fn){uint32_t length=code.unsigned_leb();if(length>code.end-code.position)reject(0,code.position,"W2 body extends past code section");WasmReader body{bytes,code.position,code.position+length};code.position+=length;WebWasmFunction function;function.type=signatures[fn];uint32_t groups=body.unsigned_leb();if(groups>1)reject(0,body.position,"W2 locals require zero or one group");if(groups){function.extra=body.unsigned_leb();if(!function.extra)reject(0,body.position,"W2 empty local group is noncanonical");body.expect(0x7f);}if(uint64_t(function.extra)+function.type.inputs>65536)unsupported(0,body.position,"W2 function locals exceed65536");std::vector<size_t> open;bool ended=false;
+            while(body.position<body.end){if(instruction_count++==1000000)unsupported(0,body.position,"W2 decoded instruction pool exhausted");WebWasmInstruction i;i.byte=body.position;i.opcode=body.byte();size_t at=function.code.size();auto op=i.opcode;
+                if(op==0x03 || op==0x04){body.expect(0x40);if(open.size()==255)unsupported(0,i.byte,"W2 decoded control nesting exhausted");open.push_back(at);}
+                else if(op==0x05){if(open.empty() || function.code[open.back()].opcode!=0x04 || function.code[open.back()].alternate!=SIZE_MAX)reject(0,i.byte,"W2 unmatched/duplicate else");function.code[open.back()].alternate=at;}
+                else if(op==0x0b){if(open.empty()){ended=true;if(body.position!=body.end)reject(0,i.byte,"W2 bytes follow final function end");}else{size_t start=open.back();open.pop_back();function.code[start].mate=at;if(function.code[start].alternate!=SIZE_MAX)function.code[function.code[start].alternate].mate=at;}}
+                else if(op==0x20 || op==0x21){i.value=body.unsigned_leb();if(i.value>=function.type.inputs+function.extra)reject(0,i.byte,"W2 local index outside declaration");}
+                else if(op==0x41)i.value=body.signed_leb();
+                else if(op==0x10){i.value=body.unsigned_leb();if(i.value>=count)reject(0,i.byte,"W2 direct call index absent");}
+                else if(op==0x0c){i.value=body.unsigned_leb();if(i.value>open.size())reject(0,i.byte,"W2 branch depth outside control stack");}
+                else if(op==0x28 || op==0x2d || op==0x2f || op==0x36 || op==0x3a){if(body.unsigned_leb()!=0)reject(0,i.byte,"W2 memory alignment exponent differs");i.offset=body.unsigned_leb();}
+                else if(op!=0x0f && op!=0x45 && op!=0x46 && op!=0x49 && op!=0x4d && op!=0x6a && op!=0x6b && op!=0x6c && op!=0x71 && op!=0x72 && op!=0x73 && op!=0x74 && op!=0x76)reject(0,i.byte,"W2 opcode outside selected scalar/control subset");function.code.push_back(i);
+            }
+            body.finish();if(!ended || !open.empty())reject(0,body.end,"W2 unclosed function/control");functions.push_back(std::move(function));
+        }
+        code.finish();r.finish();
+    }
+    std::array<uint32_t,4> dispatch(uint32_t tag,uint32_t offset,uint32_t length,uint32_t sequence){auto values=run(dispatcher,{tag,offset,length,sequence});if(values.size()!=4)throw std::logic_error("checked W2 dispatcher result count differs");return {values[0],values[1],values[2],values[3]};}
+    std::vector<uint32_t> evaluate(size_t function,const std::vector<uint32_t>& arguments){return run(function,arguments);}
+    uint64_t steps()const{return completed;}
+};
+inline uint64_t replay_web_observations(const WebRulesProgram& source,const std::vector<uint8_t>& expansion,const std::vector<uint8_t>& wasm,const std::vector<uint8_t>& map,const std::vector<uint8_t>& sites,const std::vector<WebHostObservation>& events){
+    verify_web_wasm(source,expansion,wasm,map,sites);WebWasmMachine actual(wasm);uint32_t arena=static_cast<uint32_t>((uint64_t(source.bounds.input)+source.bounds.output+3)/4*4);auto expected_state=source.initial;size_t observation=0;
+    for(auto& event:events){if(event.kind!="dispatch" && event.kind!="suspend" && event.kind!="resume" && event.kind!="dispose-input"){++observation;continue;}if(event.input.size()>source.bounds.input)reject(observation,0,"private web replay input exceeds grant");std::copy(event.input.begin(),event.input.end(),actual.memory.begin());auto reply=actual.dispatch(event.tag,0,static_cast<uint32_t>(event.input.size()),event.sequence);auto output=web_reply(source,actual.memory,reply,event.sequence);if(reply[0])throw Error("divergence",observation,0,"actual W2 dispatcher rejected an admitted rules transition");compare_bytes(output,event.output.data(),event.output.size(),"actual W2 reply versus original rules/host commands");if(event.kind=="dispatch")expected_state=event.state;for(size_t j=0;j<expected_state.size();++j){uint32_t value=web_u32(actual.memory.data()+arena+4+j*4);if(value!=expected_state[j].number)throw Error("divergence",observation,j,"actual W2 state differs from original rules transition");}uint32_t phase=web_u32(actual.memory.data()+arena),expected=event.tag==2?2:event.tag==4?3:1;if(phase!=expected)throw Error("divergence",observation,arena,"actual W2 lifecycle phase differs");++observation;}
+    return actual.steps();
+}
+} // namespace recovery

@@ -40,10 +40,12 @@ int main(int argc, char** argv) {
         if (argc < 2) usage();
         std::string command = argv[1];
 #ifdef RECOVERY_VERIFY_ONLY
-        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","generations","compare-packages"};
+        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","generations","compare-packages"};
         if(!verification_commands.count(command))unsupported(0,0,"this separately built verification runner admits read-only verification commands only");
 #endif
-        if(command=="generations") {
+        if(command=="web-rules-correspondence" || command=="web-rules-wasm") {
+            if(argc!=(command=="web-rules-wasm"?7:4))usage();auto subject=WebRulesReader().read(read_file(fs::u8path(argv[2]),4194304));auto expansion=read_file(fs::u8path(argv[3]),4194304);if(command=="web-rules-wasm")verify_web_wasm(subject,expansion,read_file(fs::u8path(argv[4]),4194304),read_file(fs::u8path(argv[5]),16777216),read_file(fs::u8path(argv[6]),4194304));else checked_web_expansion(subject,expansion);success(command);
+        }else if(command=="generations") {
             if(argc<5 || argc>13)usage();std::vector<fs::path> paths;for(int j=3;j<argc;++j)paths.push_back(fs::u8path(argv[j]));success("generations",generations(fs::u8path(argv[2]),paths));
         }else if(command=="compare-packages") {
             if(argc!=7 && argc!=8)usage();auto sources=read_file(fs::u8path(argv[2]),20971520),lengths=read_file(fs::u8path(argv[3]),4194304),descriptor=read_file(fs::u8path(argv[4]),4194304);std::vector<uint8_t> player;if(argc==8)player=read_file(fs::u8path(argv[7]),4194304);success("compare-packages",compare_packages(sources,lengths,descriptor,fs::u8path(argv[5]),fs::u8path(argv[6]),argc==8?&player:nullptr));

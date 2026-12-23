@@ -122,6 +122,7 @@ inline std::vector<std::string> package_names(const std::string& profile) {
     if(profile=="graphics/1")return {"sources.bin","lengths.bin","bindings.trc","entries.trc","functions.trc","reads.trc","map.bin","graphics.spv","build.bin","input.trc"};
     if(profile=="rivo.sys-x64/1")return {"sources.bin","lengths.bin","linked.trame","job.trc","sites.trc","result.trc","map.bin","code.bin","build.bin","input.trc"};
     if(profile=="systems/1")return {"sources.bin","lengths.bin","linked.trame","job.trc","sites.trc","result.trc","map.bin","events.bin","build.bin","input.trc"};
+    if(profile=="web-app/1")return {"sources.bin","lengths.bin","linked.trame","program.wasm","sites.trc","index.html","map.bin","adapter.js","build.bin","input.trc"};
     std::string target=profile=="um16/1"?"program.um16":profile=="web-um16/1"?"program.wasm":"code.bin";
     return {"sources.bin","lengths.bin","source.um16","post.um16","paths.bin","costs.bin","map.bin",target,"build.bin","input.trc"};
 }
@@ -136,6 +137,7 @@ inline void check_source_descriptor(const Program& p,const std::vector<uint8_t>&
 }
 inline void check_monitored_files(const std::map<std::string,std::vector<uint8_t>>& files);
 inline void check_scheduled_files(const std::map<std::string,std::vector<uint8_t>>& files);
+inline void check_web_files(const std::map<std::string,std::vector<uint8_t>>& files);
 inline void check_kernel_files(const std::map<std::string,std::vector<uint8_t>>& files,const std::string& profile);
 inline void check_graphics_files(const std::map<std::string,std::vector<uint8_t>>& files);
 inline void check_application_files(const std::map<std::string,std::vector<uint8_t>>& files,const std::string& profile,const std::vector<uint8_t>& selected_player);
@@ -155,6 +157,7 @@ inline void check_package_snapshot(const PackageSnapshot& snapshot,const std::ve
     if(profile=="device/1" || profile=="surface/1"){if(!selected_player)unsupported(0,0,"application verification requires separately selected frozen player source");check_application_files(files,profile,*selected_player);return;}
     if(profile=="rivo.sys-x64/1"){check_monitored_files(files);return;}
     if(profile=="systems/1"){check_scheduled_files(files);return;}
+    if(profile=="web-app/1"){check_web_files(files);return;}
     if(profile=="kernel/1" || (profile=="windows-x64" && as_text(files.at("sources.bin")).substr(0,4)=="!k2 ")){check_kernel_files(files,profile);return;}
     if(profile=="graphics/1"){check_graphics_files(files);return;}
     if(profile=="windows-x64"){

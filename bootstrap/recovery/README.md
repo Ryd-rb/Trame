@@ -77,6 +77,8 @@ recovery systems-compare SOURCES LENGTHS JOB RESULT [INPUT.TRC]
 recovery exercise compiler.trc CASES.trc
 recovery web-rules-source SOURCE
 recovery web-rules-guards SOURCE
+recovery web-rules-correspondence SOURCE EXPANDED
+recovery web-rules-wasm SOURCE EXPANDED WASM MAP SITES
 ```
 
 `freeze` reads a closed `!1 (format trame.sources/1 modules [[path
@@ -311,8 +313,13 @@ command batches, ticket-bound scope models with default denial, FIFO and
 reserved completion slots, suspension, stale callbacks, disposal and a
 modeled visible command prefix on host failure. It records semantic tree,
 focus, values and commands; it never creates an image or raster observation.
-It does not yet verify W2 UM-S expansion, Wasm, HTML or generated adapter
-bytes, and it supplies no browser-engine or full application verdict.
+`web-rules-correspondence` checks the complete canonical finite UM-S
+expansion, including every pick, write and command function and all cold
+operators. `web-rules-wasm` additionally checks the full selected Wasm
+envelope, allocator, dispatcher, formatting, lifecycle paths and original
+expanded-site/physical instruction map. HTML, generated adapter and module
+form are still pending. No browser-engine or full application verdict is
+supplied. All new code and controls remain unexecuted.
 
 `check-bound SOURCES LENGTHS INPUT.TRC PACKAGE [PLAYER]` additionally binds
 the package to externally selected original source, partition and exact input
