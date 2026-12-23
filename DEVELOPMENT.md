@@ -1,6 +1,6 @@
 # Trame development checkout
 
-**Mandatory testing rule** — [Batch changes before testing](AGENTS.override.md#batch-changes-before-testing). Finish all work that can proceed before running the checks together. Group follow-up fixes the same way.
+**Mandatory testing rule** — [Batch changes before testing](AGENTS.override.md#batch-changes-before-testing). Finish all work that can proceed before running the checks together. Group follow-up fixes the same way. [Run independent verification in parallel](#verification-scheduling) and continue useful work while it runs.
 
 **Standing owner rule** — Minimize the total tokens needed to produce a correct, independently checked result. Apply [Decision 0007](progress/0007-token-efficiency.md) to every change, including Trame code, proofs, agent inputs, responses, diagnostics and retries. Keep every guarantee and exact artifact binding.
 
@@ -20,6 +20,30 @@ node tools/provisional.mjs list
 ```
 
 The journal is the source of the current task state. Check active ownership, each recorded next action, pending review reports, dependencies and unfinished provisional reservations before editing. Inspect the requested work order with `node session.mjs brief ID`. A changed shared source pin requires reopening its consumers just as a changed submitted task does. Prior reports, failed cases, submissions and corrections remain in Git. Never reset a working ledger to the archive copy.
+
+## Verification scheduling
+
+Use the [parallel verification rules](AGENTS.override.md#run-verification-in-parallel-with-useful-work) after completing the implementation batch. A single invocation of `tools/verify.mjs` runs the requested groups sequentially. Start independent groups as separate background commands. Check each result before integration.
+
+For native VM changes that affect all four groups, launch the following command in the background. Select only the affected groups for smaller changes. Use `tools/verify.mjs` directly for one group.
+
+```powershell
+node tools/verify-parallel.mjs --native --rivo --rebuild --portable
+```
+
+The [launcher](tools/verify-parallel.mjs) runs two groups at a time in argument order. It sets distinct Cargo build directories, limits compiler jobs, records elapsed time and exit status under a fresh `private/verification-*` directory and fails if any group fails. Keep the logs with the source identity and split out slow stages for diagnosis. Run `node tools/test-verify-parallel.mjs` to check scheduling, failure propagation and log retention.
+
+For a change spanning the native VM, kernel and RIVO, start the kernel checks too if there is capacity. Use the existing per-component target directories. Check for a shared `CARGO_BUILD_BUILD_DIR` or Cargo configuration before assuming jobs can proceed independently. Keep RIVO's internal job and test-thread limits. Its private replay needs the freshly built and pinned binaries. Do not start a second writer in a target directory.
+
+| Check | Scheduling constraint |
+|---|---|
+| `--native` | Included in `--libraries` and `--all`. Run the group once. |
+| `--rebuild` and `--portable` | Separate targets. Both compile native source through seed manifests. Keep the final byte comparisons. |
+| `--rivo` | The front end includes the VM with a Rust path attribute. Use module-relative imports in shared VM tests so the embedded build resolves the same names. |
+| `--rv64` | Shares the portable target with `--portable` and the refinement target with `--hardware`. Order these writers. |
+| `--surface` | Includes kernel checks. Use the kernel manifest alone for kernel-only changes. Keep required surface integration checks for changes affecting the player. |
+
+Record the commit and any uncommitted diff, toolchain, profiles, features and input identities with the logs. Inspect the first failures while the other jobs continue. A test-only import fix normally needs the affected test configurations. A changed emitter also needs regenerated products and their consumers checked again. When a binding is uncertain, repeat the affected check. A successful build alone cannot replace replay.
 
 ## Reproduce
 
