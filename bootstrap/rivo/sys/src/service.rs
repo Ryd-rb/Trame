@@ -93,7 +93,59 @@ fn access(
     }
 }
 
+// The decoder admits widths 8, 16, 32, 64 and 128. Slots store the low
+// bits even for signed integers. A shift count is a separate raw operand.
 fn math(op: usize, t: Int, a: u128, b: u128, out: &Type) -> Step<u128> {
+    let shift = 128 - u32::from(t.width);
+    let mask = u128::MAX >> shift;
+    let signed = |v: u128| ((v << shift) as i128) >> shift;
+    let x = a & mask;
+    let y = b & mask;
+    let z = match op {
+        1..=3 if t.signed => {
+            let (l, r) = (signed(x), signed(y));
+            let v = match op {
+                1 => l.checked_add(r),
+                2 => l.checked_sub(r),
+                _ => l.checked_mul(r),
+            }
+            .ok_or(Fault::Overflow)?;
+            if signed(v as u128) != v {
+                return Err(Fault::Overflow);
+            }
+            v as u128
+        }
+        1..=3 => match op {
+            1 => x.checked_add(y),
+            2 => x.checked_sub(y),
+            _ => x.checked_mul(y),
+        }
+        .filter(|&v| v <= mask)
+        .ok_or(Fault::Overflow)?,
+        4 => x.wrapping_add(y),
+        5 => x.wrapping_sub(y),
+        6 => x.wrapping_mul(y),
+        9 => x & y,
+        10 => x | y,
+        11 => x ^ y,
+        12 => !x,
+        13 | 14 | 18 if b >= u128::from(t.width) => return Err(Fault::Shift),
+        13 => x << b,
+        14 => x >> b,
+        16 if t.signed => u128::from(signed(x) < signed(y)),
+        17 if t.signed => u128::from(signed(x) <= signed(y)),
+        16 => u128::from(x < y),
+        17 => u128::from(x <= y),
+        18 if t.signed => (signed(x) >> b) as u128,
+        18 => return Err(Fault::Shift),
+        _ => return exact_math(op, t, a, b, out),
+    };
+    Ok(z & mask)
+}
+
+// Preserve the original specification path for division, remainder,
+// conversions and profile rejections. Exercise it as an oracle in tests.
+fn exact_math(op: usize, t: Int, a: u128, b: u128, out: &Type) -> Step<u128> {
     let x = integer(t, a);
     let y = integer(t, b);
     let z = match op {
@@ -163,4 +215,46 @@ pub fn evaluate(
     };
     valid(result, n)?;
     Ok((Some(n), Effect::Value(n)))
+}
+
+#[test]
+fn word_ops_match_bigint_on_width_sign_and_count_boundaries() {
+    for width in [8u16, 16, 32, 64, 128] {
+        let hi = 1u128 << (width - 1);
+        let max = hi | (hi - 1);
+        let w = u128::from(width);
+        let words = [
+            0,
+            1,
+            2,
+            w - 1,
+            w,
+            w + 1,
+            hi - 1,
+            hi,
+            hi + 1,
+            max - 1,
+            max,
+            u128::MAX,
+        ];
+        for signed in [false, true] {
+            let t = Int { width, signed };
+            for op in [1, 2, 3, 4, 5, 6, 9, 10, 11, 12, 13, 14, 16, 17, 18] {
+                let out = if matches!(op, 16 | 17) {
+                    Type::Bool
+                } else {
+                    Type::Int(t)
+                };
+                for a in words {
+                    for b in words {
+                        assert_eq!(
+                            math(op, t, a, b, &out),
+                            exact_math(op, t, a, b, &out),
+                            "{op} {t:?} {a} {b}"
+                        );
+                    }
+                }
+            }
+        }
+    }
 }

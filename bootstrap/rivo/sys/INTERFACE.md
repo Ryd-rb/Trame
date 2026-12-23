@@ -51,6 +51,12 @@ a package or invokes the protected client.
   transfer. Signed bits have zero padding outside their own width. Pointers are
   two little-endian u64 words, allocation index then byte offset. Scratch RAX,
   RDX, flags and a private call stack never alias a granted object.
+* The interpreter stages at most 16 operands in a fixed scratch array.
+  Jumps reuse the working bank only after all selected operands are read.
+  Calls save the caller bank and allocate separate callee storage. Integer
+  arithmetic uses width-masked slots with sign extension for signed checks.
+  Shifts validate the original count. Division, remainder and conversions
+  retain the arbitrary-precision path, also used to test the slot operations.
 * [emit.trame](emit.trame) computes instruction templates, destinations,
   immediate fields, service numbers and inline operations. The producer uses
   the [x64 encoder](../x64/INTERFACE.md) for conditional and direct jumps.

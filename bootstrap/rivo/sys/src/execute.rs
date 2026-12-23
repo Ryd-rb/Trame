@@ -33,13 +33,21 @@ struct State {
     calls: Vec<Frame>,
     events: Vec<Event>,
 }
-fn stage(src: &[Source], bank: &[u128]) -> Step<Vec<u128>> {
-    src.iter()
-        .map(|s| match s {
-            Source::Slot(i) => bank.get(*i).copied().ok_or(Fault::Profile),
-            Source::Literal(value) => Ok(*value),
-        })
-        .collect()
+// One scratch bank per run. Its borrow ends before staging a branch arm.
+// Decode caps all source lists at ARITY, including both arms of Choose.
+fn stage<'a>(
+    src: &[Source],
+    bank: &[u128],
+    scratch: &'a mut [u128; super::lower::ARITY],
+) -> Step<&'a [u128]> {
+    let args = scratch.get_mut(..src.len()).ok_or(Fault::Profile)?;
+    for (out, source) in args.iter_mut().zip(src) {
+        *out = match source {
+            Source::Slot(i) => *bank.get(*i).ok_or(Fault::Profile)?,
+            Source::Literal(value) => *value,
+        };
+    }
+    Ok(args)
 }
 fn inline(op: u8, args: &[u128]) -> Step<u128> {
     let [a, b] = args else {
@@ -59,13 +67,14 @@ fn inline(op: u8, args: &[u128]) -> Step<u128> {
 }
 impl State {
     fn run(&mut self, code: &Decoded, job: &mut Job) -> Step<Vec<u128>> {
+        let mut scratch = [0u128; super::lower::ARITY];
         loop {
             if self.events.len() as u64 == job.fuel {
                 return Err(Fault::Fuel);
             }
             let site = self.pc + 1;
             let line = code.lines.get(self.pc).ok_or(Fault::Profile)?;
-            let args = stage(&line.args, &self.bank)?;
+            let args = stage(&line.args, &self.bank, &mut scratch)?;
             let mut next = site;
             let effect = match &line.action {
                 Action::Scalar {
@@ -77,7 +86,7 @@ impl State {
                     if *dst != self.bank.len() {
                         return Err(Fault::Profile);
                     }
-                    let (value, effect) = evaluate(job, *op, input, result, &args)?;
+                    let (value, effect) = evaluate(job, *op, input, result, args)?;
                     self.bank.extend(value);
                     effect
                 }
@@ -85,23 +94,26 @@ impl State {
                     if *dst != self.bank.len() {
                         return Err(Fault::Profile);
                     }
-                    let x = inline(*op, &args)?;
+                    let x = inline(*op, args)?;
                     self.bank.push(x);
                     Effect::Value(x)
                 }
                 Action::Go(block) => {
-                    self.bank = args;
+                    self.bank.clear();
+                    self.bank.extend_from_slice(args);
                     next = *block;
                     Effect::Jump
                 }
                 Action::Choose(yes, no) => {
-                    let which = match args.as_slice() {
+                    let which = match args {
                         [0] => false,
                         [1] => true,
                         _ => return Err(Fault::Profile),
                     };
                     let arm = if which { yes } else { no };
-                    self.bank = stage(&arm.args, &self.bank)?;
+                    let taken = stage(&arm.args, &self.bank, &mut scratch)?;
+                    self.bank.clear();
+                    self.bank.extend_from_slice(taken);
                     next = arm.target;
                     Effect::Branch(which)
                 }
@@ -113,7 +125,7 @@ impl State {
                         return Err(Fault::Depth);
                     }
                     self.calls.push(Frame {
-                        bank: std::mem::replace(&mut self.bank, args),
+                        bank: std::mem::replace(&mut self.bank, args.to_vec()),
                         continuation: next,
                         count: *count,
                     });
@@ -126,12 +138,12 @@ impl State {
                             site,
                             effect: Effect::Return,
                         });
-                        return Ok(args);
+                        return Ok(args.to_vec());
                     };
                     if f.count != args.len() {
                         return Err(Fault::Profile);
                     }
-                    f.bank.extend(args);
+                    f.bank.extend_from_slice(args);
                     self.bank = f.bank;
                     next = f.continuation;
                     Effect::Return
@@ -170,4 +182,22 @@ impl Image {
             fault,
         })
     }
+}
+
+#[test]
+fn staging_is_simultaneous_and_bounded() {
+    let mut tmp = [0; super::lower::ARITY];
+    let bank = [u128::MAX, 17];
+    let mut inputs: Vec<_> = (0..tmp.len()).map(|i| Source::Slot(i % 2)).collect();
+    let got = stage(&inputs, &bank, &mut tmp).unwrap();
+    assert_eq!(got, bank.repeat(super::lower::ARITY / 2).as_slice());
+    inputs.push(Source::Literal(3));
+    assert_eq!(stage(&inputs, &bank, &mut tmp), Err(Fault::Profile));
+    assert_eq!(
+        stage(&[Source::Slot(2)], &bank, &mut tmp),
+        Err(Fault::Profile)
+    );
+    assert!(stage(&[], &bank, &mut tmp).unwrap().is_empty());
+    let swap = [Source::Slot(1), Source::Slot(0), Source::Literal(12)];
+    assert_eq!(stage(&swap, &bank, &mut tmp).unwrap(), &[17, u128::MAX, 12]);
 }
