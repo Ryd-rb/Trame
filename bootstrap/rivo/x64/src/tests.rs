@@ -120,6 +120,12 @@ fn full_pressure_and_decisions() {
     src.push_str("ret 15 0 7\n");
     let s = compile(src.as_bytes(), Selection::Packed).unwrap();
     assert_eq!(s.runs.cuts[0].ticks, 64);
+    let auto = prepare(src.as_bytes(), src.as_bytes(), PLAN)
+        .unwrap()
+        .select(Selection::Auto)
+        .unwrap();
+    assert!(auto.packed);
+    assert_eq!(auto.seal().unwrap().layout.bytes, s.code);
     src.push_str("ret 0 1 2\n");
     let b = Bootstrap::installed().unwrap();
     assert_eq!(b.interpret(src.as_bytes(), 264).unwrap().status, 5);
@@ -171,11 +177,21 @@ fn overlap_partitions() {
             assert_eq!(loaded, stream.ops);
             decode::check(&loaded).unwrap();
             replay::compare(&rows, &rows, &stream.ops, &loaded).unwrap();
+            let leaf = leaf::select(&rows).unwrap();
+            let loaded = decode::decode(&isa::seal(&leaf.ops).unwrap()).unwrap();
+            assert_eq!(loaded, leaf.ops);
+            decode::check(&loaded).unwrap();
+            replay::compare(&rows, &rows, &leaf.ops, &loaded).unwrap();
         }
     }
 }
 #[test]
 fn state_and_ranges() {
+    assert_eq!(Word(2, 9).bytes(0).unwrap(), [0x41, 0x0f, 0xb7, 0xd1]);
+    assert_eq!(
+        decode::check(&[Rr("cmp", 32, 7, 7), Set(4, 8), Word(0, 8)]).unwrap_err(),
+        "undefined read"
+    );
     let nested = format!("!1 {}0{}", "[".repeat(129), "]".repeat(129));
     assert_eq!(
         prepare(SPLIT, SPLIT, nested.as_bytes())
@@ -256,6 +272,7 @@ fn optimized_paths_still_cost_original_ticks() {
         .submit()
         .unwrap();
     assert_eq!(s.cut_count(), 2);
+    assert!(!s.seal.selected.packed);
     let c = compact::parse(&s.cut(1).unwrap()).unwrap();
     assert_eq!(c["lo"], 2049);
     assert_eq!(c["ticks"], 5);
@@ -276,4 +293,37 @@ fn optimized_paths_still_cost_original_ticks() {
         .err()
         .unwrap();
     assert!(e.detail.starts_with("result 2048 postopt"));
+}
+
+#[test]
+fn leaf_pins_and_bad_projection() {
+    let src = b"!u1\naddw 1 0 0\nret 1 0 15\n";
+    let packed = compile(src, Selection::Packed).unwrap();
+    let end = packed.seal.layout.offsets[1];
+    let mut pins = compact::parse(PLAN).unwrap();
+    pins["pins"] = value!([[0, hex(&packed.code[..end])]]);
+    let pinned = prepare(src, src, &record(pins).unwrap())
+        .unwrap()
+        .select(Selection::Auto)
+        .unwrap()
+        .seal()
+        .unwrap()
+        .submit()
+        .unwrap();
+    assert_eq!(pinned.code, packed.code);
+
+    // Both producer streams agree on this deliberate narrowing error.
+    // Comparison with the independently evaluated UM16 returns must fail.
+    let mut s = prepare(src, src, PLAN)
+        .unwrap()
+        .select(Selection::Auto)
+        .unwrap();
+    for inst in &mut s.stream.ops {
+        if let Word(d, r) = *inst {
+            *inst = Zx(d, r);
+        }
+    }
+    let error = s.seal().unwrap().submit().err().unwrap();
+    assert_eq!(error.code, "replay");
+    assert!(error.detail.starts_with("result 128 target"));
 }

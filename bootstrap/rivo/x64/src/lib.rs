@@ -5,6 +5,7 @@ mod files;
 mod fuse;
 mod guest;
 mod isa;
+mod leaf;
 mod replay;
 pub use files::{emit, write_evidence};
 use isa::{Inst, Layout, Stream};
@@ -193,7 +194,13 @@ pub struct Submission {
 impl Plan {
     pub fn select(self, mode: Selection) -> Result<Selected> {
         let fused = match mode {
-            Selection::Auto => fuse::guard(&self.post, false),
+            Selection::Auto => fuse::guard(&self.post, false).or_else(|| {
+                if self.pins.is_empty() {
+                    leaf::select(&self.post)
+                } else {
+                    None
+                }
+            }),
             Selection::Packed => None,
             Selection::ReverseCopy => {
                 Some(fuse::guard(&self.post, true).ok_or_else(|| Error::unsupported("no guard"))?)
@@ -368,12 +375,18 @@ impl Submission {
         } else {
             vec![]
         };
+        let flags = s.ops.iter().any(|op| match op {
+            Inst::Rr("mov", ..) => false,
+            Inst::Rr(..) | Inst::Imm(..) => true,
+            Inst::Shift(_, _, _, n) => *n != 0,
+            _ => false,
+        });
         record(
             value!({"format":"rivo.x64.evidence/1","profile":PROFILE,"model":"x64.integer/1",
             "abi":["rdi","rax","rdx","rcx"],"loader":"identity","entry":0,"end":self.code.len(),
             "hashes":[digest(&self.code),digest(&self.target),digest(&self.map)],"bindings":sel.plan.bindings,
             "typed":typed,"owners":s.owners,"offsets":o,"labels":labels,"fixups":fixups,
-            "clobbers":self.clobbers,"arithmeticFlags":true,"lanes":lanes,"eliminatedPost":eliminated,
+            "clobbers":self.clobbers,"arithmeticFlags":flags,"lanes":lanes,"eliminatedPost":eliminated,
             "stages":["source","preopt","postopt","target","binary"],"first":self.runs.first,
             "excluded":["circuit","faults"],"inputs":65536,"cutCount":self.cut_count(),
             "physicalMeasurements":null,"released":null}),

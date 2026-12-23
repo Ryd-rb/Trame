@@ -69,6 +69,9 @@ impl Cursor<'_> {
                     return self.jump(Some(code & 15), false);
                 }
                 let (g, m) = self.regs(rex)?;
+                if code == 0xb7 && width == 32 {
+                    return Ok(Word(g, m));
+                }
                 if code != 0xaf && (width == 64 || (rex == 0 && m >= 4)) {
                     return Err("byte register".into());
                 }
@@ -184,7 +187,7 @@ pub(crate) fn check(ops: &[Inst]) -> Result<BTreeSet<u8>, String> {
         let mut succ = [Some(i + 1), None];
         let dest = match op {
             Mov(d, _) => Some(d),
-            ReverseMov(d, s) | Rr("mov", _, d, s) => {
+            ReverseMov(d, s) | Rr("mov", _, d, s) | Word(d, s) => {
                 state.read(s, false)?;
                 Some(d)
             }

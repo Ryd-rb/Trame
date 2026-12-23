@@ -60,6 +60,7 @@ pub(crate) enum Inst {
     Shift(bool, u8, u8, u8),
     Set(u8, u8),
     Zx(u8, u8),
+    Word(u8, u8),
     // The target names a post PC until layout, then an instruction index.
     Jump(Option<u8>, usize, bool),
 }
@@ -97,7 +98,7 @@ impl Inst {
             Set(2, _) => "setb",
             Set(4, _) => "sete",
             Set(6, _) => "setbe",
-            Zx(..) => "movzx",
+            Zx(..) | Word(..) => "movzx",
             Jump(None, ..) => "jmp",
             Jump(Some(4), ..) => "jz",
             Jump(Some(7), ..) => "ja",
@@ -113,6 +114,7 @@ impl Inst {
             Shift(_, w, d, n) => value!([op, "shift", w, d, n]),
             Set(_, d) => value!([op, "byte", 8, d]),
             Zx(d, s) => value!([op, "zx", 32, d, s]),
+            Word(d, s) => value!([op, "zx16", 32, d, s]),
             Jump(_, i, short) => value!([op, "label", if short { 8 } else { 32 }, i]),
         }
     }
@@ -139,6 +141,7 @@ impl Inst {
             }
             Set(c @ (2 | 4 | 6), d) => form(u16::from_le_bytes([15, 0x90 | c]), 8, 0, d, 1, 0, 0),
             Zx(d, s) => form(0xb60f, 8, d, s, 1, 0, 0),
+            Word(d, s) => form(0xb70f, 32, d, s, 1, 0, 0),
             Jump(cc, _, false) => branch(cc, delta),
             Jump(cc, _, true) => {
                 let op: u8 = match cc {

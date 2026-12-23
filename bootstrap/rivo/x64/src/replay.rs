@@ -151,6 +151,7 @@ fn native(
             }
             Set(c, d) => r[d as usize] = (r[d as usize] & !255) | u64::from(condition(c)),
             Zx(d, s) => r[d as usize] = r[s as usize] & 255,
+            Word(d, s) => r[d as usize] = r[s as usize] & 65535,
             Jump(None, t, _) => {
                 next = t;
                 edge = "jump"

@@ -4,6 +4,67 @@ use sha2::{Digest, Sha256};
 use std::{env, fs, path::Path, process::Command};
 use trame_compact::parse;
 
+const PLAN: &[u8] = b"!1 (base '0000000000010000' format rivo.m2/1 pins [] profile x86-64/1)";
+const LEAVES: &[(&str, &[u8])] = &[
+    ("fields", b"!u1\nconst 1 127\nconst 2 31\nshr 3 0 12\nshr 4 0 7\nand 4 4 2\nand 5 0 1\nret 3 4 5\n"),
+    ("polynomial", b"!u1\nconst 1 65535\naddw 2 0 1\nmulw 2 2 0\nsubw 2 2 1\nmulw 3 2 2\nret 3 2 0\n"),
+    ("alias", b"!u1\nshl 2 0 15\nmov 1 2\nshr 2 2 15\nshl 3 1 0\nshr 4 3 0\nxor 4 4 0\nor 4 4 2\nret 1 2 4\n"),
+    ("predicates", b"!u1\nconst 1 65535\naddw 2 0 1\nsubw 3 0 1\nult 4 2 3\nule 5 3 0\neq 6 2 1\nret 4 5 6\n"),
+    ("copies", b"!u1\nmov 2 0\nconst 0 65535\naddw 0 0 2\nret 2 15 2\n"),
+];
+
+fn leaf_image(src: &[u8]) -> Vec<u8> {
+    trame_bootstrap::Bootstrap::installed()
+        .unwrap()
+        .interpret(src, 264)
+        .unwrap()
+        .image
+        .unwrap()
+}
+
+#[test]
+fn leaf_costs() {
+    use rivo_x64::{Inputs, Selection, plan};
+    for &(name, src) in LEAVES {
+        let bytes = leaf_image(src);
+        let emit = |mode| {
+            plan(Inputs {
+                source: src,
+                um16: &bytes,
+                post: src,
+                plan: PLAN,
+            })
+            .unwrap()
+            .select(mode)
+            .unwrap()
+            .seal()
+            .unwrap()
+            .submit()
+            .unwrap()
+        };
+        let p = emit(Selection::Packed);
+        let q = emit(Selection::Auto);
+        let old = parse(&p.cut(0).unwrap()).unwrap();
+        let new = parse(&q.cut(0).unwrap()).unwrap();
+        assert_eq!((p.cut_count(), q.cut_count()), (1, 1));
+        assert_eq!(old["ticks"], new["ticks"]);
+        assert_eq!(old["source"], new["source"]);
+        let steps = old["physicalSteps"].as_u64().unwrap();
+        let selected = new["physicalSteps"].as_u64().unwrap();
+        let report = parse(&q.evidence().unwrap()).unwrap();
+        assert!(report["lanes"].as_array().unwrap().is_empty());
+        assert_eq!(report["arithmeticFlags"], name != "copies");
+        println!(
+            "{name} bytes {} -> {}, modeled instructions {steps} -> {selected}, ticks {}",
+            p.code().len(),
+            q.code().len(),
+            new["ticks"].as_u64().unwrap()
+        );
+        assert!(q.code().len() < p.code().len());
+        assert!(selected < steps);
+    }
+}
+
 fn identity(dir: &Path) -> Vec<(std::ffi::OsString, Vec<u8>)> {
     let mut files = fs::read_dir(dir)
         .unwrap()
@@ -89,6 +150,19 @@ fn installed_checker() {
     .unwrap();
     let s = rivo_x64::emit(&u, &out).unwrap();
     verify(&u, &out, &root.join("good"), 0);
+    for &(name, source) in LEAVES {
+        let dir = root.join(name);
+        let input = dir.join("U");
+        let output = dir.join("OUT");
+        fs::create_dir(&dir).unwrap();
+        fs::create_dir(&input).unwrap();
+        fs::write(input.join("source.um16"), leaf_image(source)).unwrap();
+        fs::write(input.join("source.trame"), source).unwrap();
+        fs::write(input.join("post.trame"), source).unwrap();
+        fs::write(input.join("plan.trc"), PLAN).unwrap();
+        rivo_x64::emit(&input, &output).unwrap();
+        verify(&input, &output, &dir.join("good"), 0);
+    }
     for (i, (name, offset)) in [("code.bin", 7), ("target.trc", 0), ("map.trc", 0)]
         .into_iter()
         .enumerate()
