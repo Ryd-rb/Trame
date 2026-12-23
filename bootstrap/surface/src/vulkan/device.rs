@@ -35,6 +35,20 @@ pub(super) fn check_reports() -> Result<()> {
         Err(format!("{n} Vulkan validation reports").into())
     }
 }
+fn check_features(
+    v13: &vk::PhysicalDeviceVulkan13Features<'_>,
+    int64: bool,
+    wide: bool,
+) -> Result<()> {
+    if v13.dynamic_rendering == 0 || v13.synchronization2 == 0 {
+        return Err("dynamic rendering and synchronization2 are required".into());
+    }
+    if wide && !int64 {
+        return Err("compute requires shaderInt64".into());
+    }
+    Ok(())
+}
+
 struct Instance {
     _entry: Entry,
     raw: ash::Instance,
@@ -137,18 +151,16 @@ impl Instance {
                 }
                 self.raw.get_physical_device_features2(id, &mut features);
                 let int64 = features.features.shader_int64 != 0;
-                if v13.dynamic_rendering == 0 || v13.synchronization2 == 0 {
+                let wide = COMPUTE.is_some_and(|p| p.kernels.iter().any(|k| k.int64));
+                if let Err(e) = check_features(&v13, int64, wide) {
+                    rejected = e.to_string();
                     continue;
                 }
-                if let Some(spec) = COMPUTE {
-                    if spec.kernels.iter().any(|k| k.int64) && !int64 {
-                        rejected = "compute requires shaderInt64".into();
-                        continue;
-                    }
-                    if let Err(e) = compute::Compute::validate(spec, &props.limits) {
-                        rejected = e.to_string();
-                        continue;
-                    }
+                if let Some(spec) = COMPUTE
+                    && let Err(e) = compute::Compute::validate(spec, &props.limits)
+                {
+                    rejected = e.to_string();
+                    continue;
                 }
                 for (i, q) in self
                     .raw
@@ -279,27 +291,8 @@ impl Gpu {
                         heap.size, heap.flags
                     );
                 }
-                let budget_available = ctx
-                    .raw
-                    .enumerate_device_extension_properties(id)
-                    .unwrap_or_default()
-                    .iter()
-                    .any(|e| e.extension_name_as_c_str() == Ok(ext::memory_budget::NAME));
-                if budget_available {
-                    let mut budget = vk::PhysicalDeviceMemoryBudgetPropertiesEXT::default();
-                    let mut props =
-                        vk::PhysicalDeviceMemoryProperties2::default().push_next(&mut budget);
-                    ctx.raw
-                        .get_physical_device_memory_properties2(id, &mut props);
-                    for i in 0..memory.memory_heap_count as usize {
-                        println!(
-                            "Vulkan memory heap {i}: budget={} usage={}",
-                            budget.heap_budget[i], budget.heap_usage[i]
-                        );
-                    }
-                }
             }
-            Ok(Self {
+            let gpu = Self {
                 ctx,
                 device,
                 id,
@@ -312,8 +305,69 @@ impl Gpu {
                 timestamp_ns,
                 timestamp_bits,
                 limits,
-            })
+            };
+            if COMPUTE.is_some() {
+                gpu.report_budget("");
+            }
+            Ok(gpu)
         }
+    }
+    pub fn report_budget(&self, stage: &str) {
+        let ctx = &self.ctx;
+        let id = self.id;
+        // SAFETY: this physical device belongs to the live instance. Only
+        // query the optional property structure on devices advertising it.
+        unsafe {
+            let budget_available = ctx
+                .raw
+                .enumerate_device_extension_properties(id)
+                .unwrap_or_default()
+                .iter()
+                .any(|e| e.extension_name_as_c_str() == Ok(ext::memory_budget::NAME));
+            if budget_available {
+                let mut budget = vk::PhysicalDeviceMemoryBudgetPropertiesEXT::default();
+                let mut props =
+                    vk::PhysicalDeviceMemoryProperties2::default().push_next(&mut budget);
+                ctx.raw
+                    .get_physical_device_memory_properties2(id, &mut props);
+                for i in 0..self.memory.memory_heap_count as usize {
+                    println!(
+                        "Vulkan memory heap {i}: budget={} usage={}{stage}",
+                        budget.heap_budget[i], budget.heap_usage[i]
+                    );
+                }
+            }
+        }
+    }
+    #[cfg(trame_device)]
+    pub fn check_lifecycle(&self) -> Result<()> {
+        let spec = COMPUTE.ok_or("lifecycle probe needs a device plan")?;
+        let mut limits = self.limits;
+        limits.max_memory_allocation_count = 0;
+        if Compute::validate(spec, &limits).is_ok() {
+            return Err("device accepted an empty allocation budget".into());
+        }
+        limits = self.limits;
+        limits.max_storage_buffer_range = 0;
+        if Compute::validate(spec, &limits).is_ok() {
+            return Err("device accepted a zero storage buffer range".into());
+        }
+        let both = vk::PhysicalDeviceVulkan13Features::default()
+            .dynamic_rendering(true)
+            .synchronization2(true);
+        check_features(&both, false, false)?;
+        check_features(&both, true, true)?;
+        if check_features(&both, false, true).is_ok()
+            || check_features(&both.dynamic_rendering(false), true, false).is_ok()
+            || check_features(&both.synchronization2(false), true, false).is_ok()
+        {
+            return Err("device accepted missing required features".into());
+        }
+        Buffer::check_unavailable_memory(self)?;
+        check_reports()?;
+        println!("lifecycle rejected missing features, insufficient limits and unavailable memory");
+        self.report_budget(" allocated");
+        Ok(())
     }
     pub fn format(&self, format: vk::Format, required: vk::FormatFeatureFlags) -> Result<()> {
         // SAFETY: immutable capabilities of this instance's physical device.

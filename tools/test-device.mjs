@@ -11,11 +11,16 @@ function probe(n,id,flags=[]){
   process.stdout.write(r.stdout);process.stderr.write(r.stderr);
   return r;
 }
-for(const n of [1,2,7,24,29,31,33]){
-  const r=probe(n,0,['--samples',...(n===24?['--kernel-totals']:[]),...(n===33?['--fast-compile']:[]),...(n===31?['--compute-only']:[]),...(n>=29?['--frame-times']:[])]);
+for(const n of [1,2,7,24,29,30,31,33]){
+  const r=probe(n,0,['--samples',...(n===30?['--lifecycle']:[]),...(n===24?['--kernel-totals']:[]),...(n===33?['--fast-compile']:[]),...(n===31?['--compute-only']:[]),...(n>=29?['--frame-times']:[])]);
   assert.equal(r.status,0);
   assert.match(r.stderr,new RegExp('^Vulkan pipeline workers=[1-3] disable_optimization='+(n===33)+'\\r?$','m'));
   assert.match(r.stderr,/^Vulkan created prefix us=\d+\r?$/m);
+  if(n===30){
+    assert.match(r.stdout,/^lifecycle rejected missing features, insufficient limits and unavailable memory\r?$/m);
+    assert.match(r.stdout,/^Vulkan presentation rebuilt for 1919x1080\r?$/m);
+    assert.match(r.stdout,/^Vulkan presentation rebuilt for 1920x1080\r?$/m);
+  }
   const report=r.stdout.match(/^device report ([-\d ]+)\r?$/m);
   assert(report,'Missing retired report');
   const words=report[1].split(' ').map(Number);
@@ -55,17 +60,23 @@ for(const n of [1,2,7,24,29,31,33]){
         return [name,Number(value)];
       }));
       assert.equal(row.index,i);
-      assert.equal(row.rendered,Number(n!==31));
+      const visible=n!==31&&!(n===30&&(i===1||i===4));
+      assert.equal(row.rendered,Number(visible));
       assert.equal(row.host_submit_interval_valid,Number(i>0));
-      assert.equal(row.host_present_return_interval_valid,Number(i>0&&n!==31));
+      assert.equal(row.host_present_return_interval_valid,Number(i>0&&visible));
       assert.equal(row.host_fence_observed_interval_valid,Number(i>0));
       assert.equal(row.gpu_end_interval_valid,Number(row.gpu_available&&i>0));
-      if(n===31)assert.equal(row.gpu_graphics_us,0);
+      if(!visible)assert.equal(row.gpu_graphics_us,0);
       assert(row.gpu_frame_us>=row.gpu_graphics_us);
       assert(row.host_attempt_us>=row.host_submit_us);
     }
     assert(r.stdout.includes('frame_time_summary retained='+n+' dropped=0'));
   }
+}
+for(const [n,flags] of [[5,[]],[6,['--compute-only']]]){
+  const invalid=probe(n,0,['--lifecycle',...flags]);
+  assert.notEqual(invalid.status,0);
+  assert.match(invalid.stderr,/--lifecycle requires/);
 }
 const conflict=probe(1,0,['--frame-times','--kernel-totals']);
 assert.notEqual(conflict.status,0);

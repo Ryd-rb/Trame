@@ -138,6 +138,19 @@ presentation. `--validation` enables Vulkan diagnostics. `--samples` writes
 ordered retired application records, which adds host I/O. The last report
 is always printed in probes. Run diagnostics separately from timing.
 
+Use `--lifecycle` with `--probe 6` or longer, `--workload` and `--validation`
+to check surface recovery. At zero-based submissions 1 and 4 the platform
+uses a zero presentation extent. Submission 3 requests one less column.
+The following draw restores the original request. The system may choose a
+fixed swapchain extent. Both rebuilds drain live slots and retain the same
+compute state. Scripted application inputs stay unchanged. Compare retired
+reports to a normal run and inspect `--frame-times` for the two skipped draws.
+The probe also checks rejection of missing features, insufficient storage and
+allocation limits, and a real buffer whose host memory filter cannot match.
+It exercises cleanup before memory binding without exhausting device memory.
+Where available, the driver reports heap usage after setup and each rebuild.
+These samples do not bound peak use. Exclude lifecycle probes from timing.
+
 Interactive device players display progress while the GPU programs load.
 Each desktop session admits one overlapping startup for a given application
 title. Hidden probes skip this guard and the loading window. Esc or close
