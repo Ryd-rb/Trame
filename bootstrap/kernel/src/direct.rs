@@ -8,6 +8,7 @@ use trame_systems_ir_provisional::{Type, ir::*};
 #[rustfmt::skip]
 #[path = "../../native/lower/structure.rs"]
 mod structure;
+mod counted;
 mod mask;
 mod scalar;
 mod window;
@@ -180,6 +181,9 @@ fn groups(
         }
         let b = &f.blocks[h];
         if !group.body.is_empty() {
+            if let Some(fast) = counted::guard(f, group, ids, loops, known) {
+                out.push_str(&fast);
+            }
             let vars = bindings(b);
             writeln!(
                 out,
@@ -216,14 +220,14 @@ fn groups(
     Ok(())
 }
 
-fn access(out: &mut String, seq: &[Step], pure: usize) -> Result<()> {
+fn word_access(seq: &[Step]) -> Result<(&Value, &Value, &Step)> {
     let [cast, mul, off, access] = seq else {
         return Err("missing word access".into());
     };
-    let word = Type::integer("i32");
     let wide = Type::integer("i128");
     let local = |s: &Step| Value::Local(s.out[0].0.clone());
-    if cast.out[0].1 != wide
+    if !matches!(&cast.op,Op::Cast(t) if t.signed && t.width==128)
+        || cast.out[0].1 != wide
         || !matches!(&mul.op,Op::Simple(n) if n=="mulw")
         || mul.args[0] != local(cast)
         || !matches!(&mul.args[1],Value::Int(_,x) if *x==4.into())
@@ -233,11 +237,11 @@ fn access(out: &mut String, seq: &[Step], pure: usize) -> Result<()> {
     {
         return Err("unexpected indexed word lowering".into());
     }
-    let slot = format!(
-        "r.slot({pure},{},{})?",
-        val(&off.args[0]),
-        val(&cast.args[0])
-    );
+    Ok((&off.args[0], &cast.args[0], access))
+}
+
+fn access(out: &mut String, access: &Step, slot: &str) -> Result<()> {
+    let word = Type::integer("i32");
     match &access.op {
         Op::Load(t) if *t == word => writeln!(
             out,
@@ -265,7 +269,9 @@ fn steps(out: &mut String, seq: &[Step], known: &scalar::Costs) -> Result<usize>
         let bounded = masks.bounded(s);
         masks.record(s, known);
         if matches!(&s.op,Op::Cast(t) if t.width==128) {
-            access(out, seq.get(i..i + 4).ok_or("short word access")?, pure)?;
+            let (buf, index, op) = word_access(seq.get(i..i + 4).ok_or("short word access")?)?;
+            let slot = format!("r.slot({pure},{},{})?", val(buf), val(index));
+            access(out, op, &slot)?;
             i += 4;
             pure = 0;
             continue;

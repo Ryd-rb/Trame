@@ -75,3 +75,34 @@ alternative that can still trap.
 ## Development status
 
 This temporary Rust bootstrap supplies signature checks and development execution. It does not prove contracts, optimization, exhaustive paths, progress, devices or final machine bytes. It has no publication authority. Test with `cargo test --locked --offline --manifest-path bootstrap/kernel/Cargo.toml --target-dir .trame-build/surface-kernel` and repeat with `--release`. See [the checked expansion tests](tests/expand.rs) for bounded reference replay.
+
+## Counted loops
+
+For an ascending two-block loop, the direct emitter can pay the exact
+body and header cost once and traverse a single slice. The end and buffer
+must be invariant. Every access must address the current counter in that
+buffer. Each intervening scalar fragment must be total, including the
+transitive cost of any helper, with no intermediate charge. The recognizer
+bounds each fragment to 64 ticks and the body to 64 steps independently.
+The last false header is included. Exit steps still pay their own charges.
+
+The guard requires a positive, nonnegative-index interval within the full
+loan and sufficient remaining budget. A declined guard reaches the normal
+loop without changing memory or fuel. An instruction that can fail inside
+the body, a second buffer, or an unproved address keeps the ordinary path.
+
+For a pure wrapping update of one i32 state, the same counted-loop
+check permits a different shortcut. At 16 or more iterations, compose
+the invariant multiply and add by repeated squaring modulo 2^32.
+The counter advances to the exact bound and the final header runs
+normally. Signed endpoints are widened before subtraction. An early
+budget stop spends the remaining fuel without exposing intermediate
+state. Checked arithmetic and varying coefficients keep the original loop.
+
+The [wrapper tests](tests/range.rs) compile the generated Rust with the
+host compiler. They compare array effects, errors and fuel with UM-S and
+check wrapping updates against independent arithmetic. To reproduce the
+array comparison, run the release [stream example](examples/stream.rs)
+with a fresh output path ending in `.rs`. Compile that file with
+`rustc --edition=2024 -O -C overflow-checks=yes`. Use `--check` for
+UM-S replay and `--sample` for the separate paired measurements.

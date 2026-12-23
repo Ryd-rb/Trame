@@ -32,7 +32,7 @@ pub(super) fn fold(s: &Step) -> Option<i32> {
     }
 }
 
-fn total(s: &Step, known: &Costs, masks: &mask::Masks) -> Option<usize> {
+pub(super) fn total(s: &Step, known: &Costs, masks: &mask::Masks) -> Option<usize> {
     let nested = match &s.op {
         Op::Call(name) => known.get(name)?.ticks,
         _ if masks.bounded(s) => 0,
