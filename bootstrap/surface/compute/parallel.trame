@@ -20,25 +20,22 @@ decls :
     launch dispatch select eq input.15 1 2 and i 1 1 1; ret
   fn prefix v ::
     let i local 0; let v ++ i 1
-    put shared i v; barrier
-    if ge i 1 ::
-      set v ++ v get shared -- i 1
-    barrier; put shared i v; barrier
-    if ge i 2 ::
-      set v ++ v get shared -- i 2
-    barrier; put shared i v; barrier
-    if ge i 4 ::
-      set v ++ v get shared -- i 4
-    barrier; put shared i v; barrier
-    if ge i 8 ::
-      set v ++ v get shared -- i 8
-    barrier; put shared i v; barrier
-    if ge i 16 ::
-      set v ++ v get shared -- i 16
-    barrier; put shared i v; barrier
-    if ge i 32 ::
-      set v ++ v get shared -- i 32
-    barrier; put shared i v; barrier
+    put shared i v
+    if eq i 0 ::
+      put shared 64 1
+    syncFor round 7 64 ::
+      let gap << 1 round
+      if ge i gap ::
+        set v ++ v get shared -- i gap
+      if and eq i 0 eq input.15 6 ::
+        for k 0 1 ::
+          set v k
+      barrier
+      put shared i v
+      if and eq i 0 eq round 5 ::
+        put shared 64 0
+      if gt round 5 ::
+        atomOr status 1 4
     put output xor i 63 shared.i
     atomMin status 3 -- 164 i; atomAdd status 5 1
     atomOr status 6 << 1 and i 31; ret

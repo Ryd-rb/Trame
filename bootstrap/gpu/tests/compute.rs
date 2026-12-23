@@ -311,3 +311,45 @@ fn command_shape_does_not_invalidate_unrelated_pipelines_or_authorize_padding() 
     spec.passes = 1;
     assert!(audit::check(&draws.words, &spec, &draw_entry).is_err());
 }
+
+#[test]
+fn workgroup_phases_reserve_fuel_and_require_uniform_control() {
+    let e = entry();
+    let m = compile(
+        "let i ++ local 0 << local 1 3
+    if eq i 0 ::
+      put shared 63 1
+    syncFor round 63 63 ::
+      if eq i 0 ::
+        put shared 63 select eq round 2 0 1
+      barrier
+      put dest i round
+    syncFor round 1 0 ::
+      barrier
+    barrier",
+        &e,
+    )
+    .unwrap();
+    validate(&m);
+    for code in [
+        "syncFor step 0 1 ::\n      barrier",
+        "syncFor step 65 1 ::\n      barrier",
+        "syncFor step 32 1 ::\n      barrier\n    syncFor step 33 0 ::\n      barrier",
+        "syncFor step 2 64 ::\n      barrier",
+        "syncFor step 2 local 0 ::\n      barrier",
+        "syncFor step local 0 0 ::\n      barrier",
+        "if eq local 0 0 ::\n      syncFor step 1 0 ::\n        barrier",
+        "if eq local 0 0 ::\n      ret\n    syncFor step 1 0 ::\n      barrier",
+        "syncFor step 1 0 ::\n      if eq local 0 0 ::\n        ret",
+        "syncFor step 1 0 ::\n      if eq local 0 0 ::\n        barrier",
+        "syncFor step 1 0 ::\n      for j 0 2 ::\n        barrier",
+        "syncFor step 1 0 ::\n      syncFor more 1 0 ::\n        barrier",
+        "syncFor step 1 0 ::\n      set step 0",
+        "syncFor step 1 0 ::\n      launch work 1 1 1",
+    ] {
+        assert!(compile(code, &e).is_err(), "unexpectedly accepted {code}");
+    }
+    assert!(build(
+        "  fn f v ::\n    syncFor j 1 0 ::\n      barrier\n    ret\n  fn stage v ::\n    f; ret",&e
+    ).is_err());
+}

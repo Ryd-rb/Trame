@@ -12,7 +12,7 @@ function probe(n,id,flags=[]){
   return r;
 }
 for(const n of [1,2,7,24,29,31,33]){
-  const r=probe(n,0,['--samples',...(n===33?['--fast-compile']:[]),...(n===31?['--compute-only']:[]),...(n>=29?['--frame-times']:[])]);
+  const r=probe(n,0,['--samples',...(n===24?['--kernel-totals']:[]),...(n===33?['--fast-compile']:[]),...(n===31?['--compute-only']:[]),...(n>=29?['--frame-times']:[])]);
   assert.equal(r.status,0);
   assert.match(r.stderr,new RegExp('^Vulkan pipeline workers=[1-3] disable_optimization='+(n===33)+'\\r?$','m'));
   assert.match(r.stderr,/^Vulkan created prefix us=\d+\r?$/m);
@@ -31,6 +31,11 @@ for(const n of [1,2,7,24,29,31,33]){
   assert.match(r.stdout,/^host run through drain us=\d+\r?$/m);
   assert.match(r.stdout,new RegExp('^host command recording n='+n+' ','m'));
   if(n<29){
+    if(n===24&&/^GPU frame execution /m.test(r.stdout)){
+      assert.match(r.stdout,/^GPU kernel total init n=1 /m);
+      assert.match(r.stdout,/^GPU kernel total prefix n=24 /m);
+      assert.doesNotMatch(r.stdout,/^GPU prefix /m);
+    }
     if(/^GPU prefix /m.test(r.stdout))assert.match(r.stdout,/^GPU pass 00 .+ target=display n=/m);
     assert.doesNotMatch(r.stdout,/^frame_time /m);
   }else{
@@ -56,7 +61,10 @@ for(const n of [1,2,7,24,29,31,33]){
     assert(r.stdout.includes('frame_time_summary retained='+n+' dropped=0'));
   }
 }
-for(const [id,mask] of [[1,8],[2,2],[3,1],[4,4],[5,16]]){
+const conflict=probe(1,0,['--frame-times','--kernel-totals']);
+assert.notEqual(conflict.status,0);
+assert.match(conflict.stderr,/--kernel-totals and --frame-times/);
+for(const [id,mask] of [[1,8],[2,2],[3,1],[4,4],[5,16],[6,4]]){
   const over=probe(1,id);
   assert.notEqual(over.status,0);
   assert(over.stderr.includes('device compute fault mask 0x'+mask.toString(16).padStart(8,'0')),over.stderr);

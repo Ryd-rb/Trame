@@ -59,10 +59,20 @@ separate. Existing UM16, UM-S and proof formats are unchanged.
   The compiler enforces types, permissions and bounds. Proving application
   ownership across invocations remains the author's responsibility.
 * `barrier` synchronizes a workgroup with acquire-release visibility for
-  storage and shared memory. It is allowed only in the outer entry sequence
-  before any possible return. Use separate dispatches for a device-wide
-  dependency. A bounded loop fault ends the exhausted loop, allowing later
-  barriers to execute.
+  storage and shared memory. It is legal in the entry's outer sequence
+  and directly in a `syncFor` body, before any possible return. Use separate
+  dispatches for a device-wide dependency. A bounded loop fault ends the
+  exhausted loop, allowing later barriers to execute.
+* `syncFor i 7 64 ::` runs up to seven phases with an immutable zero-based
+  index. Before each phase, including the first, the workgroup synchronizes,
+  reads shared word 64 and synchronizes again. It stops together when the
+  word is zero or the bound is reached. The count and shared index are
+  nonnegative literals, with a positive count and an in-range word.
+  Reserve the sum of all phase bounds against the entry's iteration budget
+  before execution. Ordinary loops and calls share the remaining fuel.
+  Only unconditional entry statements may start phases. No early return,
+  indirect launch or nested phase loop is allowed in the body. The scan
+  example uses a single writer for its continuation word.
 
 ## Dispatch and presentation
 
@@ -133,7 +143,14 @@ in the driver, separate from queue measurements. With queue timestamps
 the probe reports execution after prior work drains,
 graphics within execution, submission span and prior queue time. By default
 it also inserts extra query dependencies around each dispatch for attribution.
-`--frame-times` omits those per-dispatch probes. Each scope retains the first
+`--kernel-totals` keeps those probes and combines repeated invocations of
+each kernel into one sample per submission. It sums masked timestamp
+differences before conversion to microseconds. A startup-only kernel has
+one sample. A zero-work indirect dispatch still has a measured interval.
+This attribution includes the extra query dependencies. Use it to find
+expensive kernels and measure frame pacing separately.
+`--frame-times` omits per-dispatch probes and cannot be combined with
+`--kernel-totals`. Each scope retains the first
 16384 timings in whole microseconds and reports dropped samples. The GPU total
 sums retained frame samples. Host run time starts before the first poll and
 ends after final queue drain, including first-use buffer initialization and
@@ -157,6 +174,6 @@ reports still incur stdout cost during the run.
 The compiler checks generated modules with spirv-val and a separate binary
 audit of storage interfaces, access forms, synchronization and command ABI.
 The sample checks scan results, atomics, zero and nonzero indirect work,
-retirement order, persistence, rendering submission and five deliberate
+retirement order, persistence, rendering submission and six deliberate
 faults. These are development checks. They do not certify every possible
 program, prove race freedom or confer a work-order or release status.

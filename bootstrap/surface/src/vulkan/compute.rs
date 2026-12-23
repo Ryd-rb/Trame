@@ -34,8 +34,25 @@ pub(super) struct Compute {
     dropped: Vec<usize>,
     stage_timestamps: bool,
     per_kernel: bool,
+    kernel_ticks: Vec<Option<u128>>,
     print_samples: bool,
     retired: u64,
+}
+
+// Aggregate only dispatches issued in this submission. Some(0) distinguishes
+// a zero-duration command from an absent kernel, such as a startup entry.
+fn collect_kernel_ticks(
+    totals: &mut [Option<u128>],
+    kernels: &[usize],
+    timestamps: &[u64],
+    mask: u64,
+) {
+    totals.fill(None);
+    for (i, &scope) in kernels.iter().enumerate() {
+        let start = timestamps[i * 2];
+        let ticks = timestamps[i * 2 + 1].wrapping_sub(start) & mask;
+        *totals[scope].get_or_insert(0) += u128::from(ticks);
+    }
 }
 
 fn bytes(slot: usize) -> Result<usize> {
@@ -132,6 +149,10 @@ impl Compute {
             .checked_mul(SLOTS as u32)
             .ok_or("compute query count overflow")?;
         let profiled = timing && g.timestamp_bits > 0;
+        #[cfg(trame_device)]
+        let aggregate = options.kernel_totals;
+        #[cfg(not(trame_device))]
+        let aggregate = false;
         let mut c = Self {
             d: g.device.clone(),
             spec,
@@ -144,6 +165,11 @@ impl Compute {
             pipelines: Vec::with_capacity(spec.kernels.len()),
             initialized: false,
             per_kernel,
+            kernel_ticks: if aggregate && profiled && per_kernel {
+                vec![None; spec.kernels.len()]
+            } else {
+                vec![]
+            },
             print_samples: options.samples,
             retired: 0,
             report: vec![0; LENGTHS[spec.report]],
@@ -829,8 +855,23 @@ impl Compute {
             }
             self.sample(g, scopes + 2, 0, 1);
             self.sample(g, scopes + 3, 0, 2);
-            for i in 0..self.slots[slot].kernels.len() {
-                self.sample(g, self.slots[slot].kernels[i], 6 + i * 2, 7 + i * 2);
+            if self.kernel_ticks.is_empty() {
+                for i in 0..self.slots[slot].kernels.len() {
+                    self.sample(g, self.slots[slot].kernels[i], 6 + i * 2, 7 + i * 2);
+                }
+            } else {
+                collect_kernel_ticks(
+                    &mut self.kernel_ticks,
+                    &self.slots[slot].kernels,
+                    &self.values[6..count],
+                    u64::MAX >> (64 - g.timestamp_bits),
+                );
+                for i in 0..self.kernel_ticks.len() {
+                    if let Some(ticks) = self.kernel_ticks[i] {
+                        let us = (ticks as f64 * f64::from(g.timestamp_ns) / 1000.) as u64;
+                        self.retain_sample(i, us);
+                    }
+                }
             }
             frame.available = true;
             frame.execution_us = self.duration(g, 2, 3);
@@ -851,8 +892,10 @@ impl Compute {
         (delta as f64 * f64::from(g.timestamp_ns) / 1000.) as u64
     }
     fn sample(&mut self, g: &Gpu, scope: usize, first: usize, last: usize) {
+        self.retain_sample(scope, self.duration(g, first, last));
+    }
+    fn retain_sample(&mut self, scope: usize, us: u64) {
         if self.samples[scope].len() < SAMPLES {
-            let us = self.duration(g, first, last);
             self.samples[scope].push(us);
         } else {
             self.dropped[scope] += 1;
@@ -875,9 +918,14 @@ impl Compute {
                 let total: u128 = times.iter().map(|&v| u128::from(v)).sum();
                 println!("GPU frame total n={} us={total}", times.len());
             }
-            stats(&format!("GPU {name}"), times);
+            let scope = if !self.kernel_ticks.is_empty() && i < self.spec.kernels.len() {
+                format!("GPU kernel total {name}")
+            } else {
+                format!("GPU {name}")
+            };
+            stats(&scope, times);
             if self.dropped[i] > 0 {
-                println!("GPU {name}: {} timing samples dropped", self.dropped[i]);
+                println!("{scope}: {} timing samples dropped", self.dropped[i]);
             }
         }
     }
@@ -903,5 +951,21 @@ impl Drop for Compute {
             self.d.destroy_pipeline_layout(self.layout, None);
             self.d.destroy_descriptor_set_layout(self.set_layout, None);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::collect_kernel_ticks;
+
+    #[test]
+    fn totals_distinguish_zero_and_absent_and_wrap_before_summing() {
+        let mut totals = [None; 3];
+        collect_kernel_ticks(&mut totals, &[2, 0, 2], &[255, 2, 4, 4, 19, 28], 255);
+        assert_eq!(totals, [Some(0), None, Some(12)]);
+        collect_kernel_ticks(&mut totals, &[1, 1], &[0, u64::MAX, 0, 2], u64::MAX);
+        assert_eq!(totals, [None, Some((1u128 << 64) + 1), None]);
+        collect_kernel_ticks(&mut totals, &[], &[], u64::MAX);
+        assert_eq!(totals, [None; 3]);
     }
 }

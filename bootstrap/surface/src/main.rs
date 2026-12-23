@@ -39,6 +39,8 @@ struct Options {
     #[cfg(trame_device)]
     frame_times: bool,
     #[cfg(trame_device)]
+    kernel_totals: bool,
+    #[cfg(trame_device)]
     fast_compile: bool,
 }
 fn number(s: Option<String>) -> Result<u32, String> {
@@ -67,6 +69,8 @@ impl Options {
                 #[cfg(trame_device)]
                 "--frame-times" => opt.frame_times = true,
                 #[cfg(trame_device)]
+                "--kernel-totals" => opt.kernel_totals = true,
+                #[cfg(trame_device)]
                 "--fast-compile" => opt.fast_compile = true,
                 "--seed" => {
                     opt.seed = Some(
@@ -85,7 +89,17 @@ impl Options {
             }
         }
         #[cfg(trame_device)]
-        if (opt.compute_only || opt.frame_times || opt.samples || opt.fast_compile)
+        if opt.kernel_totals && opt.frame_times {
+            return Err(
+                "--kernel-totals and --frame-times select different timestamp scopes".into(),
+            );
+        }
+        #[cfg(trame_device)]
+        if (opt.compute_only
+            || opt.frame_times
+            || opt.samples
+            || opt.fast_compile
+            || opt.kernel_totals)
             && opt.probe.is_none()
         {
             return Err("device timing, samples and --fast-compile require --probe".into());

@@ -11,7 +11,7 @@ fn operation(s: &str, profile: u8) -> Option<(&str, usize)> {
                 return Some((s, 3));
             }
             "barrier" => return Some((s, 0)),
-            "launch" => return Some((s, 4)),
+            "launch" | "syncFor" => return Some((s, 4)),
             _ => {}
         }
     }

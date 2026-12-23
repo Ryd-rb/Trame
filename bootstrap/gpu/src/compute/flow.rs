@@ -41,7 +41,23 @@ impl Builder<'_> {
             .collect::<Vec<_>>();
         let mut values = self.start(id, f.result, &types)?.into_iter();
         if entry {
-            let count = self.bin.int(self.entry.iterations);
+            // Charge the full bound before any lane can spend dynamic fuel.
+            // A fault in a lane's own loops must never skip a collective.
+            let mut available = self.entry.iterations;
+            for row in &f.body {
+                let args = list(row)?;
+                if args.first().and_then(Value::as_str) == Some("syncFor") {
+                    let [_, _, limit, _, _] = args else {
+                        return Err("invalid syncFor statement".into());
+                    };
+                    let n = positive(limit)?;
+                    if n == 0 || n > available {
+                        return Err("syncFor exceeds entry loop budget or is empty".into());
+                    }
+                    available -= n;
+                }
+            }
+            let count = self.bin.int(available);
             self.store(self.fuel, count);
             if self.entry.shared_words != 0 {
                 self.clear_shared()
@@ -58,7 +74,7 @@ impl Builder<'_> {
             .ok_or("specialization parameter")?;
             self.declare(&mut env, n, Term { ty, id: source }, ty.scalar())?;
         }
-        if self.block(&mut env, &f.body, 0)? {
+        if self.block(&mut env, &f.body, 0, true)? {
             return Err("missing return".into());
         }
         self.end();
@@ -110,9 +126,9 @@ impl Builder<'_> {
         self.label(end);
         self.sync()
     }
-    // A barrier is legal only in an entry's outer straight-line sequence
-    // before every possible return. Helper calls and all branches are checked.
-    fn block(&mut self, env: &mut Env, body: &[Value], depth: u32) -> Result<bool> {
+    // Only the entry's outer sequence and the direct body of a uniform
+    // workgroup loop may synchronize. Branches never inherit permission.
+    fn block(&mut self, env: &mut Env, body: &[Value], depth: u32, uniform: bool) -> Result<bool> {
         let mut live = true;
         for (i, s) in body.iter().enumerate() {
             if !live {
@@ -122,12 +138,12 @@ impl Builder<'_> {
                 return Err("compute function size".into());
             }
             live = self
-                .statement(env, s, depth)
+                .statement(env, s, depth, uniform)
                 .map_err(|e| format!("{}: {e}", i + 1))?;
         }
         Ok(live)
     }
-    fn statement(&mut self, env: &mut Env, s: &Value, depth: u32) -> Result<bool> {
+    fn statement(&mut self, env: &mut Env, s: &Value, depth: u32, uniform: bool) -> Result<bool> {
         let (op, args) = list(s)?.split_first().ok_or("empty statement")?;
         let f = &self.program.functions[self.current];
         match (name(op)?, args) {
@@ -164,13 +180,13 @@ impl Builder<'_> {
                 let end = self.bin.id();
                 self.arms(condition, a, b, end);
                 self.label(a);
-                let live_a = self.block(&mut env.clone(), list(yes)?, depth + 1)?;
+                let live_a = self.block(&mut env.clone(), list(yes)?, depth + 1, false)?;
                 if live_a {
                     self.jump(end)
                 }
                 self.label(b);
                 let live_b = if let Some(no) = args.get(2) {
-                    self.block(&mut env.clone(), list(no)?, depth + 1)?
+                    self.block(&mut env.clone(), list(no)?, depth + 1, false)?
                 } else {
                     true
                 };
@@ -222,7 +238,7 @@ impl Builder<'_> {
                 self.label(body);
                 let left = self.op(Op::ISub, I32, &[fuel, one]);
                 self.store(self.fuel, left);
-                if self.block(&mut nested, list(inner)?, depth + 1)? {
+                if self.block(&mut nested, list(inner)?, depth + 1, false)? {
                     self.jump(next)
                 }
                 self.label(next);
@@ -234,8 +250,58 @@ impl Builder<'_> {
                 self.jump(head);
                 self.label(end);
             }
+            ("syncFor", [var, limit, flag, inner]) => {
+                if !f.compute || !self.is_entry || depth != 0 || self.returned {
+                    return Err("syncFor must be unconditional in an entry".into());
+                }
+                let slot = positive(flag)?;
+                if slot >= self.entry.shared_words {
+                    return Err("invalid syncFor shared index".into());
+                }
+                let mut nested = env.clone();
+                let var = name(var)?;
+                let zero = self.bin.int(0);
+                let one = self.bin.int(1);
+                let bound = self.bin.int(positive(limit)?);
+                let at = self.bin.int(slot);
+                // Keep the same independently auditable storage guard as
+                // clear_shared even though both operands are literals here.
+                let count = self.bin.int(self.entry.shared_words);
+                let inside = self.op(Op::ULessThan, BOOL, &[at, count]);
+                let safe = self.op(Op::Select, I32, &[inside, at, zero]);
+                let active = self.address(SHARED, safe);
+                self.declare(&mut nested, var, word(zero), false)?;
+                let index = nested[var].value.id;
+                let head = self.bin.id();
+                let body = self.bin.id();
+                let next = self.bin.id();
+                let end = self.bin.id();
+                self.jump(head);
+                self.label(head);
+                // All lanes publish their writes, then take the same snapshot.
+                // No lane can change this slot until every lane has read it.
+                self.sync();
+                let value = self.load(I32, active);
+                let enabled = self.op(Op::INotEqual, BOOL, &[value, zero]);
+                let i = self.load(I32, index);
+                let within = self.op(Op::ULessThan, BOOL, &[i, bound]);
+                let run = self.op(Op::LogicalAnd, BOOL, &[within, enabled]);
+                self.sync();
+                self.code.put(Op::LoopMerge, &[end, next, 0]);
+                self.branch(run, body, end);
+                self.label(body);
+                if !self.block(&mut nested, list(inner)?, depth + 1, true)? || self.returned {
+                    return Err("no return allowed in syncFor".into());
+                }
+                self.jump(next);
+                self.label(next);
+                let inc = self.op(Op::IAdd, I32, &[i, one]);
+                self.store(index, inc);
+                self.jump(head);
+                self.label(end);
+            }
             ("barrier", []) => {
-                if !self.is_entry || depth != 0 || self.returned {
+                if !self.is_entry || !uniform || self.returned {
                     return Err("barrier may diverge".into());
                 }
                 self.sync()
