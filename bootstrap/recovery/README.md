@@ -79,6 +79,9 @@ recovery web-rules-source SOURCE
 recovery web-rules-guards SOURCE
 recovery web-rules-correspondence SOURCE EXPANDED
 recovery web-rules-wasm SOURCE EXPANDED WASM MAP SITES
+recovery web-module-source APP MODULE
+recovery web-module-wasm APP MODULE WASM MAP SITES
+recovery web-module-replay APP MODULE WASM MAP SITES RECORDS.TRC
 ```
 
 `freeze` reads a closed `!1 (format trame.sources/1 modules [[path
@@ -317,9 +320,32 @@ focus, values and commands; it never creates an image or raster observation.
 expansion, including every pick, write and command function and all cold
 operators. `web-rules-wasm` additionally checks the full selected Wasm
 envelope, allocator, dispatcher, formatting, lifecycle paths and original
-expanded-site/physical instruction map. HTML, generated adapter and module
-form are still pending. No browser-engine or full application verdict is
-supplied. All new code and controls remain unexecuted.
+expanded-site/physical instruction map. The target12 package path also binds
+the exact reviewed normative HTML and adapter baseline, with the single
+data substitution independently derived from source and actual Wasm bytes.
+No template or TARGET file is read at check time. Byte equality establishes
+that reviewed baseline identity; JavaScript/DOM semantics, host progress and
+physical browser behavior remain separate premises.
+
+`web-module-source` binds the original module artifact and all five hooks,
+including the retained ordinary entry, cold functions, typed parallel edges,
+bounded statics and the closed scalar/memory subset. `web-module-wasm`
+additionally checks every actual byte, helper, dispatcher and original/physical
+site mapping. `web-module-replay` first performs that complete check, then
+interprets actual Wasm against original UM-S under the selected synchronous
+mailbox/static borrowing model. It compares replies, ordered copied commands,
+static state and phase, including contained faults and status1 rollback.
+The private wide representation has explicit guarded faults; unrestricted
+UM-S equivalence needs an additional reachable-range proof.
+
+Replay records use `!1 (format trame.web-replay/1 records [[LOWERHEX CAPTURE]
+...])`, at most4096 records and64MiB. CAPTURE is zero for ordinary records;
+a completion supplies the separately captured fresh callback allocation
+identity. Wire tickets alone do not authorize reused lifetimes. All services
+are explicitly denied in this development adapter. The model performs no
+host I/O and treats denied opaque requests as bytes; it does not establish
+image encoding validity, service authority, error relations or progress for
+an arbitrary module. All new code and controls remain unexecuted.
 
 `check-bound SOURCES LENGTHS INPUT.TRC PACKAGE [PLAYER]` additionally binds
 the package to externally selected original source, partition and exact input

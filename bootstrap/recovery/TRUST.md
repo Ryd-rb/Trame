@@ -50,8 +50,21 @@ cannot select its own C0 binding. The production alias is limited to the
 pure C0 self-rebuild and writes the full eleven-member package. Outer clean
 environment, process exit and tool identity remain launcher premises.
 
-The W2 finite-rules parser/evaluator, mailbox codecs and private lifecycle
-model are based only on chapters11/14, the public schema and compact source
-examples. No legacy browser JS, templates or generated HTML were read.
-Exact W2 expansion/target/adapter/package checks are still pending their
-normative contract. Source and host-model controls confer no browser verdict.
+The W2 finite-rules and module-form source, Wasm, site/map and package
+checks use chapters11/14, the public schema and the separately published
+normative TARGET contract. No legacy browser JS, templates or generated
+HTML were read. The exact JS and page artifacts explicitly published as
+normative baseline bytes were reviewed and retained as source constants;
+the only data substitution is recovered independently. Neither a producer
+template nor TARGET is read at check time. This pin is an explicit trusted
+baseline, not a proof of JavaScript, DOM, host liveness or browser behavior.
+
+Actual Wasm instructions are independently decoded and interpreted against
+finite source/host observations or guarded module source transitions. Exact
+cold-byte correspondence gates admission. The execution decoder alone is
+not a general Wasm validator. Private synchronous module calls lend the
+current three-object rights, recover them on return and enforce read-only
+input/view and contiguous output initialization. Wide representation bounds
+are explicit private faults, outside unrestricted UM-S equivalence unless
+an additional range proof is supplied. Every new command and public control
+remains unexecuted. Source/host controls confer no protected browser verdict.

@@ -1,5 +1,5 @@
 #pragma once
-#include "web_assets.hpp"
+#include "web_module_runtime.hpp"
 
 namespace recovery {
 inline void compare_generation_bytes(const PackageSnapshot& expected,const PackageSnapshot& actual,uint64_t generation){

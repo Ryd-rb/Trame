@@ -138,6 +138,7 @@ inline void check_source_descriptor(const Program& p,const std::vector<uint8_t>&
 inline void check_monitored_files(const std::map<std::string,std::vector<uint8_t>>& files);
 inline void check_scheduled_files(const std::map<std::string,std::vector<uint8_t>>& files);
 inline void check_web_files(const std::map<std::string,std::vector<uint8_t>>& files);
+inline void check_web_module_files(const std::map<std::string,std::vector<uint8_t>>& files);
 inline void check_kernel_files(const std::map<std::string,std::vector<uint8_t>>& files,const std::string& profile);
 inline void check_graphics_files(const std::map<std::string,std::vector<uint8_t>>& files);
 inline void check_application_files(const std::map<std::string,std::vector<uint8_t>>& files,const std::string& profile,const std::vector<uint8_t>& selected_player);
