@@ -102,7 +102,7 @@ pub(super) fn select([op, a, b, c]: [u8; 4], last: bool) -> Result<Vec<Inst>, St
                 "X64Select",
                 "select_row",
                 &[
-                    ("put", "ptr u64 u64 u64 u64 u64", "ptr"),
+                    ("x64_put", "ptr u64 u64 u64 u64 u64", "ptr"),
                     ("lane", "u64", "u64 u64"),
                     ("extract", "ptr u64 u64", "ptr"),
                     ("insert", "ptr u64", "ptr"),

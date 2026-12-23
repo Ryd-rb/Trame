@@ -9,6 +9,8 @@ pub const SITES: &str = include_str!(concat!(env!("OUT_DIR"), "/sites.tsv"));
 pub const CLOCKS: (u64, u64) = include!(concat!(env!("OUT_DIR"), "/clocks.rs"));
 
 mod image;
+#[cfg(feature = "self-host")]
+pub mod hosted;
 mod machine;
 pub mod mapping;
 mod memory;

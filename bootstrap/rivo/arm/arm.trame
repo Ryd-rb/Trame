@@ -1,5 +1,5 @@
 !s1 (name Arm entry lower decls [
- [fn slot [ptr u64 u64] [ptr] slot_contract [
+ [fn arm_slot [ptr u64 u64] [ptr] arm_slot_contract [
   [locate [[p ptr] [i u64] [size u64]] [
    [s1 [[offset u64]] [mul] [i size]]
    [s2 [[delta i128]] [cast i128] [offset]]
@@ -9,7 +9,7 @@
 
  [fn push [ptr u64 u64 u64 u64 u64 u64 u64] [u64] push_contract [
   [pack [[dst ptr] [i u64] [pc u64] [tag u64] [d u64] [n u64] [m u64] [imm u64]] [
-   [s1 [[p ptr]] [call slot] [dst i [u64 '8']]]
+   [s1 [[p ptr]] [call arm_slot] [dst i [u64 '8']]]
    [s2 [[b8 u64]] [shl] [d [u8 '8']]]
    [s3 [[a8 u64]] [or] [tag b8]]
    [s4 [[b16 u64]] [shl] [n [u8 '16']]]
@@ -25,7 +25,7 @@
   ] [s14 ret [next]]]
  ]]
 
- [fn extract [ptr u64 u64 u64 u64] [u64] extract_contract [
+ [fn arm_extract [ptr u64 u64 u64 u64] [u64] arm_extract_contract [
   [read [[dst ptr] [i u64] [pc u64] [d u64] [cell u64]] [
    [s1 [[group u64]] [lsr] [cell [u8 '2']]]
    [s2 [[pack u64]] [add] [group [u64 '3']]]
@@ -36,7 +36,7 @@
   ] [s7 ret [j]]]
  ]]
 
- [fn insert [ptr u64 u64 u64] [u64] insert_contract [
+ [fn arm_insert [ptr u64 u64 u64] [u64] arm_insert_contract [
   [write [[dst ptr] [i u64] [pc u64] [cell u64]] [
    [s1 [[group u64]] [lsr] [cell [u8 '2']]]
    [s2 [[pack u64]] [add] [group [u64 '3']]]
@@ -67,16 +67,16 @@
    [s11 [[j u64]] [call push] [dst i pc [u64 '1'] [u64 '9'] [u64 '0'] [u64 '0'] imm]]
   ] [s12 go [save [dst j pc a]]]]
   [branch [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
-   [s13 [[j u64]] [call extract] [dst i pc [u64 '7'] a]]
+   [s13 [[j u64]] [call arm_extract] [dst i pc [u64 '7'] a]]
    [s14 [[k u64]] [call push] [dst j pc [u64 '16'] [u64 '7'] [u64 '0'] [u64 '0'] b]]
   ] [s15 ret [k]]]
   [jump [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
    [s16 [[j u64]] [call push] [dst i pc [u64 '17'] [u64 '0'] [u64 '0'] [u64 '0'] b]]
   ] [s17 ret [j]]]
   [finish [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
-   [s18 [[j u64]] [call extract] [dst i pc [u64 '0'] a]]
-   [s19 [[k u64]] [call extract] [dst j pc [u64 '1'] b]]
-   [s20 [[l u64]] [call extract] [dst k pc [u64 '2'] c]]
+   [s18 [[j u64]] [call arm_extract] [dst i pc [u64 '0'] a]]
+   [s19 [[k u64]] [call arm_extract] [dst j pc [u64 '1'] b]]
+   [s20 [[l u64]] [call arm_extract] [dst k pc [u64 '2'] c]]
    [s21 [[next u64]] [add] [pc [u64 '1']]]
    [s22 [[more bool]] [lt] [next count]]
   ] [s23 if more [early [dst l pc]] [done [l]]]]
@@ -86,7 +86,7 @@
   [done [[i u64]] [
   ] [s26 ret [i]]]
   [compute [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [b u64] [c u64] [count u64]] [
-   [s27 [[j u64]] [call extract] [dst i pc [u64 '7'] b]]
+   [s27 [[j u64]] [call arm_extract] [dst i pc [u64 '7'] b]]
    [s28 [[move bool]] [eq] [op [u64 '2']]]
   ] [s29 if move [copy [dst j pc a]] [test_shift [dst j pc op a c]]]]
   [copy [[dst ptr] [i u64] [pc u64] [a u64]] [
@@ -106,7 +106,7 @@
    [s41 [[j u64]] [call push] [dst i pc [u64 '10'] [u64 '9'] [u64 '7'] s r]]
   ] [s42 go [project [dst j pc a]]]]
   [binary [[dst ptr] [i u64] [pc u64] [op u64] [a u64] [c u64]] [
-   [s43 [[j u64]] [call extract] [dst i pc [u64 '8'] c]]
+   [s43 [[j u64]] [call arm_extract] [dst i pc [u64 '8'] c]]
    [s44 [[ls bool]] [eq] [op [u64 '5']]]
    [s45 [[eqv bool]] [eq] [op [u64 '6']]]
    [s46 [[lo bool]] [eq] [op [u64 '13']]]
@@ -130,7 +130,7 @@
    [s61 [[j u64]] [call push] [dst i pc [u64 '13'] [u64 '9'] [u64 '9'] [u64 '15'] [u64 '0']]]
   ] [s62 go [save [dst j pc a]]]]
   [save [[dst ptr] [i u64] [pc u64] [a u64]] [
-   [s63 [[j u64]] [call insert] [dst i pc a]]
+   [s63 [[j u64]] [call arm_insert] [dst i pc a]]
   ] [s64 ret [j]]]
  ]]
 
@@ -142,7 +142,7 @@
    [s4 [[l u64]] [call push] [dst k [u64 '64'] [u64 '1'] [u64 '6'] [u64 '0'] [u64 '0'] [u64 '0']]]
   ] [s5 go [body [src count dst l [u64 '0']]]]]
   [body [[src ptr] [count u64] [dst ptr] [i u64] [pc u64]] [
-   [s6 [[p ptr]] [call slot] [src pc [u64 '4']]]
+   [s6 [[p ptr]] [call arm_slot] [src pc [u64 '4']]]
    [s7 [[raw u32]] [load u32] [p]]
    [s8 [[w u64]] [cast u64] [raw]]
    [s9 [[op u64]] [and] [w [u64 '255']]]
@@ -222,11 +222,11 @@
   ] [s56 ret [bits]]]
  ]]
 
- [fn assemble [ptr u64 ptr] [u64] assemble_contract [
+ [fn arm_assemble [ptr u64 ptr] [u64] arm_assemble_contract [
   [open [[src ptr] [count u64] [dst ptr]] [
   ] [s1 go [write [src count dst [u64 '0']]]]]
   [write [[src ptr] [count u64] [dst ptr] [i u64]] [
-   [s2 [[p ptr]] [call slot] [src i [u64 '8']]]
+   [s2 [[p ptr]] [call arm_slot] [src i [u64 '8']]]
    [s3 [[w u64]] [load u64] [p]]
    [s4 [[tag u64]] [and] [w [u64 '255']]]
    [s5 [[d0 u64]] [lsr] [w [u8 '8']]]
@@ -240,7 +240,7 @@
    [s13 [[pos u64]] [shl] [i [u8 '2']]]
    [s14 [[bin u64]] [call bits] [tag d n m imm pos]]
    [s15 [[word u32]] [cast u32] [bin]]
-   [s16 [[q ptr]] [call slot] [dst i [u64 '4']]]
+   [s16 [[q ptr]] [call arm_slot] [dst i [u64 '4']]]
    [s17 [] [store u32] [q word]]
    [s18 [[j u64]] [add] [i [u64 '1']]]
    [s19 [[more bool]] [lt] [j count]]
@@ -251,7 +251,7 @@
 
  [fn fields [ptr u64] [u64 u64 u64 u64] fields_contract [
   [read [[src ptr] [i u64]] [
-   [s1 [[p ptr]] [call slot] [src i [u64 '4']]]
+   [s1 [[p ptr]] [call arm_slot] [src i [u64 '4']]]
    [s2 [[raw u32]] [load u32] [p]]
    [s3 [[w u64]] [cast u64] [raw]]
    [s4 [[op u64]] [and] [w [u64 '255']]]
@@ -266,14 +266,14 @@
 
  [fn symbol [ptr u64] [u64] symbol_contract [
   [read [[cells ptr] [i u64]] [
-   [s1 [[p ptr]] [call slot] [cells i [u64 '8']]]
+   [s1 [[p ptr]] [call arm_slot] [cells i [u64 '8']]]
    [s2 [[x u64]] [load u64] [p]]
   ] [s3 ret [x]]]
  ]]
 
  [fn bind [ptr u64 u64] [] bind_contract [
   [write [[cells ptr] [i u64] [v u64]] [
-   [s1 [[p ptr]] [call slot] [cells i [u64 '8']]]
+   [s1 [[p ptr]] [call arm_slot] [cells i [u64 '8']]]
    [s2 [] [store u64] [p v]]
   ] [s3 ret []]]
  ]]
@@ -368,7 +368,7 @@
 
  [fn fold [ptr u64 ptr] [u64] fold_contract [
   [init [[src ptr] [count u64] [dst ptr]] [
-   [s1 [[cells ptr]] [call slot] [dst [u64 '10'] [u64 '8']]]
+   [s1 [[cells ptr]] [call arm_slot] [dst [u64 '10'] [u64 '8']]]
    [s2 [] [call reset] [cells]]
    [s3 [[pc u64]] [call walk] [src cells [u64 '0'] count [u64 '65538']]]
    [s4 [[br u64]] [add] [pc [u64 '1']]]
@@ -422,7 +422,7 @@
 
  [fn resolve [ptr u64 ptr] [u64] resolve_contract [
   [start [[src ptr] [count u64] [dst ptr]] [
-   [s1 [[labels ptr]] [call slot] [dst count [u64 '8']]]
+   [s1 [[labels ptr]] [call arm_slot] [dst count [u64 '8']]]
    [s2 [[end u64]] [shl] [count [u8 '2']]]
    [s3 [] [call bind] [labels [u64 '64'] end]]
   ] [s4 go [index [src count dst labels [u64 '0'] [u64 '65']]]]]

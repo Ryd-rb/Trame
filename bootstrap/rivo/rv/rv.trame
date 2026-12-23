@@ -7,7 +7,7 @@
     ] [s4 ret [q]]]
   ]]
 
-  [fn get [ptr u32] [u32] get_contract [
+  [fn rv_get [ptr u32] [u32] rv_get_contract [
     [start [[base ptr] [i u32]] [
       [s1 [[q ptr]] [call word] [base i]]
       [s2 [[v u32]] [load u32] [q]]
@@ -21,7 +21,7 @@
     ] [s3 ret []]]
   ]]
 
-  [fn put [ptr u32 u32 u32 u32 u32] [u32] put_contract [
+  [fn rv_put [ptr u32 u32 u32 u32 u32] [u32] rv_put_contract [
     [start [[buf ptr] [i u32] [kind u32] [x u32] [y u32] [z u32]] [
       [s1 [[xs u32]] [shl] [x [u8 '8']]]
       [s2 [[ys u32]] [shl] [y [u8 '16']]]
@@ -35,7 +35,7 @@
     ] [s10 ret [j]]]
   ]]
 
-  [fn lane [u32] [u32 u32] lane_contract [
+  [fn rv_lane [u32] [u32 u32] rv_lane_contract [
     [start [[cell u32]] [
       [s1 [[group u32]] [lsr] [cell [u8 '2']]]
       [s2 [[reg u32]] [add] [group [u32 '13']]]
@@ -44,27 +44,27 @@
     ] [s5 ret [reg amount]]]
   ]]
 
-  [fn extract [ptr u32 u32 u32] [u32] extract_contract [
+  [fn rv_extract [ptr u32 u32 u32] [u32] rv_extract_contract [
     [start [[buf ptr] [i u32] [d u32] [cell u32]] [
-      [s1 [[reg u32] [amt u32]] [call lane] [cell]]
-      [s2 [[p1 u32]] [call put] [buf i [u32 '7'] d reg amt]]
-      [s3 [[p2 u32]] [call put] [buf p1 [u32 '6'] d d [u32 '48']]]
-      [s4 [[p3 u32]] [call put] [buf p2 [u32 '7'] d d [u32 '48']]]
+      [s1 [[reg u32] [amt u32]] [call rv_lane] [cell]]
+      [s2 [[p1 u32]] [call rv_put] [buf i [u32 '7'] d reg amt]]
+      [s3 [[p2 u32]] [call rv_put] [buf p1 [u32 '6'] d d [u32 '48']]]
+      [s4 [[p3 u32]] [call rv_put] [buf p2 [u32 '7'] d d [u32 '48']]]
     ] [s5 ret [p3]]]
   ]]
 
   [fn merge [ptr u32 u32] [u32] merge_contract [
     [start [[buf ptr] [i u32] [cell u32]] [
-      [s1 [[reg u32] [amt u32]] [call lane] [cell]]
-      [s2 [[p1 u32]] [call put] [buf i [u32 '6'] [u32 '7'] [u32 '7'] [u32 '48']]]
-      [s3 [[p2 u32]] [call put] [buf p1 [u32 '7'] [u32 '7'] [u32 '7'] [u32 '48']]]
-      [s4 [[p3 u32]] [call put] [buf p2 [u32 '1'] [u32 '28'] [u32 '0'] [u32 '16']]]
-      [s5 [[p4 u32]] [call put] [buf p3 [u32 '2'] [u32 '28'] [u32 '28'] [u32 '4294967295']]]
-      [s6 [[p5 u32]] [call put] [buf p4 [u32 '6'] [u32 '28'] [u32 '28'] amt]]
-      [s7 [[p6 u32]] [call put] [buf p5 [u32 '3'] [u32 '28'] [u32 '28'] [u32 '4294967295']]]
-      [s8 [[p7 u32]] [call put] [buf p6 [u32 '10'] reg reg [u32 '28']]]
-      [s9 [[p8 u32]] [call put] [buf p7 [u32 '6'] [u32 '7'] [u32 '7'] amt]]
-      [s10 [[p9 u32]] [call put] [buf p8 [u32 '11'] reg reg [u32 '7']]]
+      [s1 [[reg u32] [amt u32]] [call rv_lane] [cell]]
+      [s2 [[p1 u32]] [call rv_put] [buf i [u32 '6'] [u32 '7'] [u32 '7'] [u32 '48']]]
+      [s3 [[p2 u32]] [call rv_put] [buf p1 [u32 '7'] [u32 '7'] [u32 '7'] [u32 '48']]]
+      [s4 [[p3 u32]] [call rv_put] [buf p2 [u32 '1'] [u32 '28'] [u32 '0'] [u32 '16']]]
+      [s5 [[p4 u32]] [call rv_put] [buf p3 [u32 '2'] [u32 '28'] [u32 '28'] [u32 '4294967295']]]
+      [s6 [[p5 u32]] [call rv_put] [buf p4 [u32 '6'] [u32 '28'] [u32 '28'] amt]]
+      [s7 [[p6 u32]] [call rv_put] [buf p5 [u32 '3'] [u32 '28'] [u32 '28'] [u32 '4294967295']]]
+      [s8 [[p7 u32]] [call rv_put] [buf p6 [u32 '10'] reg reg [u32 '28']]]
+      [s9 [[p8 u32]] [call rv_put] [buf p7 [u32 '6'] [u32 '7'] [u32 '7'] amt]]
+      [s10 [[p9 u32]] [call rv_put] [buf p8 [u32 '11'] reg reg [u32 '7']]]
     ] [s11 ret [p9]]]
   ]]
 
@@ -73,29 +73,29 @@
       [s1 [[small bool]] [lt] [v [u32 '2048']]]
     ] [s2 if small [short [buf i v]] [wide [buf i v]]]]
     [short [[buf ptr] [i u32] [v u32]] [
-      [s3 [[j u32]] [call put] [buf i [u32 '2'] [u32 '7'] [u32 '0'] v]]
+      [s3 [[j u32]] [call rv_put] [buf i [u32 '2'] [u32 '7'] [u32 '0'] v]]
     ] [s4 ret [j]]]
     [wide [[buf ptr] [i u32] [v u32]] [
       [s5 [[rounded u32]] [add] [v [u32 '2048']]]
       [s6 [[hi u32]] [lsr] [rounded [u8 '12']]]
       [s7 [[high u32]] [shl] [hi [u8 '12']]]
       [s8 [[lo u32]] [subw] [v high]]
-      [s9 [[p1 u32]] [call put] [buf i [u32 '1'] [u32 '7'] [u32 '0'] hi]]
-      [s10 [[p2 u32]] [call put] [buf p1 [u32 '2'] [u32 '7'] [u32 '7'] lo]]
+      [s9 [[p1 u32]] [call rv_put] [buf i [u32 '1'] [u32 '7'] [u32 '0'] hi]]
+      [s10 [[p2 u32]] [call rv_put] [buf p1 [u32 '2'] [u32 '7'] [u32 '7'] lo]]
     ] [s11 ret [p2]]]
   ]]
 
   [fn product [ptr u32] [u32] product_contract [
     [start [[buf ptr] [i u32]] [
-      [s1 [[j u32]] [call put] [buf i [u32 '2'] [u32 '7'] [u32 '0'] [u32 '0']]]
+      [s1 [[j u32]] [call rv_put] [buf i [u32 '2'] [u32 '7'] [u32 '0'] [u32 '0']]]
     ] [s2 go [term [buf j [u32 '0']]]]]
     [term [[buf ptr] [i u32] [bit u32]] [
-      [s3 [[p1 u32]] [call put] [buf i [u32 '7'] [u32 '17'] [u32 '6'] bit]]
-      [s4 [[p2 u32]] [call put] [buf p1 [u32 '4'] [u32 '17'] [u32 '17'] [u32 '1']]]
-      [s5 [[p3 u32]] [call put] [buf p2 [u32 '9'] [u32 '17'] [u32 '0'] [u32 '17']]]
-      [s6 [[p4 u32]] [call put] [buf p3 [u32 '6'] [u32 '29'] [u32 '5'] bit]]
-      [s7 [[p5 u32]] [call put] [buf p4 [u32 '10'] [u32 '17'] [u32 '17'] [u32 '29']]]
-      [s8 [[p6 u32]] [call put] [buf p5 [u32 '8'] [u32 '7'] [u32 '7'] [u32 '17']]]
+      [s3 [[p1 u32]] [call rv_put] [buf i [u32 '7'] [u32 '17'] [u32 '6'] bit]]
+      [s4 [[p2 u32]] [call rv_put] [buf p1 [u32 '4'] [u32 '17'] [u32 '17'] [u32 '1']]]
+      [s5 [[p3 u32]] [call rv_put] [buf p2 [u32 '9'] [u32 '17'] [u32 '0'] [u32 '17']]]
+      [s6 [[p4 u32]] [call rv_put] [buf p3 [u32 '6'] [u32 '29'] [u32 '5'] bit]]
+      [s7 [[p5 u32]] [call rv_put] [buf p4 [u32 '10'] [u32 '17'] [u32 '17'] [u32 '29']]]
+      [s8 [[p6 u32]] [call rv_put] [buf p5 [u32 '8'] [u32 '7'] [u32 '7'] [u32 '17']]]
       [s9 [[k u32]] [add] [bit [u32 '1']]]
       [s10 [[more bool]] [lt] [k [u32 '16']]]
     ] [s11 if more [term [buf p6 k]] [finish [p6]]]]
@@ -113,15 +113,15 @@
       [s5 [[leq bool]] [eq] [op [u32 '5']]]
     ] [s6 if leq [ule [buf i]] [test [buf i op]]]]
     [ule [[buf ptr] [i u32]] [
-      [s7 [[p1 u32]] [call put] [buf i [u32 '13'] [u32 '7'] [u32 '6'] [u32 '5']]]
-      [s8 [[p2 u32]] [call put] [buf p1 [u32 '3'] [u32 '7'] [u32 '7'] [u32 '1']]]
+      [s7 [[p1 u32]] [call rv_put] [buf i [u32 '13'] [u32 '7'] [u32 '6'] [u32 '5']]]
+      [s8 [[p2 u32]] [call rv_put] [buf p1 [u32 '3'] [u32 '7'] [u32 '7'] [u32 '1']]]
     ] [s9 ret [p2]]]
     [test [[buf ptr] [i u32] [op u32]] [
       [s10 [[equal bool]] [eq] [op [u32 '6']]]
     ] [s11 if equal [equals [buf i]] [alu [buf i op]]]]
     [equals [[buf ptr] [i u32]] [
-      [s12 [[p1 u32]] [call put] [buf i [u32 '12'] [u32 '7'] [u32 '5'] [u32 '6']]]
-      [s13 [[p2 u32]] [call put] [buf p1 [u32 '5'] [u32 '7'] [u32 '7'] [u32 '1']]]
+      [s12 [[p1 u32]] [call rv_put] [buf i [u32 '12'] [u32 '7'] [u32 '5'] [u32 '6']]]
+      [s13 [[p2 u32]] [call rv_put] [buf p1 [u32 '5'] [u32 '7'] [u32 '7'] [u32 '1']]]
     ] [s14 ret [p2]]]
     [alu [[buf ptr] [i u32] [op u32]] [
       [s15 [[addop bool]] [eq] [op [u32 '3']]]
@@ -134,11 +134,11 @@
       [s22 [[k3 u32]] [select] [andop [u32 '10'] k2]]
       [s23 [[k4 u32]] [select] [xorop [u32 '12'] k3]]
       [s24 [[kind u32]] [select] [orop [u32 '11'] k4]]
-      [s25 [[j u32]] [call put] [buf i kind [u32 '7'] [u32 '5'] [u32 '6']]]
+      [s25 [[j u32]] [call rv_put] [buf i kind [u32 '7'] [u32 '5'] [u32 '6']]]
     ] [s26 ret [j]]]
   ]]
 
-  [fn lower [ptr u32 u32 bool u32] [u32] lower_contract [
+  [fn rv_lower [ptr u32 u32 bool u32] [u32] rv_lower_contract [
     [start [[buf ptr] [i u32] [w u32] [last bool] [endpc u32]] [
       [s1 [[op u32]] [and] [w [u32 '255']]]
       [s2 [[r u32]] [lsr] [w [u8 '8']]]
@@ -149,22 +149,22 @@
       [s7 [[isret bool]] [eq] [op [u32 '18']]]
     ] [s8 if isret [outputs [buf i a x y last endpc]] [control [buf i op a x y imm]]]]
     [outputs [[buf ptr] [i u32] [a u32] [x u32] [y u32] [last bool] [endpc u32]] [
-      [s9 [[j u32]] [call extract] [buf i [u32 '10'] a]]
-      [s10 [[k u32]] [call extract] [buf j [u32 '11'] x]]
-      [s11 [[n u32]] [call extract] [buf k [u32 '12'] y]]
+      [s9 [[j u32]] [call rv_extract] [buf i [u32 '10'] a]]
+      [s10 [[k u32]] [call rv_extract] [buf j [u32 '11'] x]]
+      [s11 [[n u32]] [call rv_extract] [buf k [u32 '12'] y]]
     ] [s12 if last [done [n]] [jump [buf n endpc]]]]
     [control [[buf ptr] [i u32] [op u32] [a u32] [x u32] [y u32] [imm u32]] [
       [s13 [[direct bool]] [eq] [op [u32 '17']]]
     ] [s14 if direct [jump [buf i imm]] [branch [buf i op a x y imm]]]]
     [jump [[buf ptr] [i u32] [target u32]] [
-      [s15 [[j u32]] [call put] [buf i [u32 '18'] [u32 '0'] [u32 '0'] target]]
+      [s15 [[j u32]] [call rv_put] [buf i [u32 '18'] [u32 '0'] [u32 '0'] target]]
     ] [s16 ret [j]]]
     [branch [[buf ptr] [i u32] [op u32] [a u32] [x u32] [y u32] [imm u32]] [
       [s17 [[br bool]] [eq] [op [u32 '16']]]
     ] [s18 if br [cond [buf i a imm]] [value [buf i op a x y imm]]]]
     [cond [[buf ptr] [i u32] [a u32] [target u32]] [
-      [s19 [[j u32]] [call extract] [buf i [u32 '5'] a]]
-      [s20 [[k u32]] [call put] [buf j [u32 '15'] [u32 '5'] [u32 '0'] [u32 '8']]]
+      [s19 [[j u32]] [call rv_extract] [buf i [u32 '5'] a]]
+      [s20 [[k u32]] [call rv_put] [buf j [u32 '15'] [u32 '5'] [u32 '0'] [u32 '8']]]
     ] [s21 go [jump [buf k target]]]]
     [value [[buf ptr] [i u32] [op u32] [a u32] [x u32] [y u32] [imm u32]] [
       [s22 [[literal bool]] [eq] [op [u32 '1']]]
@@ -176,20 +176,20 @@
       [s26 [[copy bool]] [eq] [op [u32 '2']]]
     ] [s27 if copy [mov [buf i a x]] [arith [buf i op a x y]]]]
     [mov [[buf ptr] [i u32] [a u32] [x u32]] [
-      [s28 [[j u32]] [call extract] [buf i [u32 '7'] x]]
+      [s28 [[j u32]] [call rv_extract] [buf i [u32 '7'] x]]
     ] [s29 go [save [buf j a]]]]
     [arith [[buf ptr] [i u32] [op u32] [a u32] [x u32] [y u32]] [
-      [s30 [[j u32]] [call extract] [buf i [u32 '5'] x]]
+      [s30 [[j u32]] [call rv_extract] [buf i [u32 '5'] x]]
       [s31 [[right bool]] [eq] [op [u32 '10']]]
       [s32 [[left bool]] [eq] [op [u32 '11']]]
       [s33 [[shift bool]] [or] [right left]]
     ] [s34 if shift [shiftop [buf j a right y]] [pair [buf j op a y]]]]
     [shiftop [[buf ptr] [i u32] [a u32] [right bool] [y u32]] [
       [s35 [[kind u32]] [select] [right [u32 '7'] [u32 '6']]]
-      [s36 [[j u32]] [call put] [buf i kind [u32 '7'] [u32 '5'] y]]
+      [s36 [[j u32]] [call rv_put] [buf i kind [u32 '7'] [u32 '5'] y]]
     ] [s37 go [save [buf j a]]]]
     [pair [[buf ptr] [i u32] [op u32] [a u32] [y u32]] [
-      [s38 [[j u32]] [call extract] [buf i [u32 '6'] y]]
+      [s38 [[j u32]] [call rv_extract] [buf i [u32 '6'] y]]
       [s39 [[k u32]] [call binary] [buf j op]]
     ] [s40 go [save [buf k a]]]]
     [save [[buf ptr] [i u32] [a u32]] [
@@ -200,17 +200,17 @@
 
   [fn select_rows [ptr u32 ptr ptr] [u32] select_rows_contract [
     [start [[src ptr] [n u32] [buf ptr] [labels ptr]] [
-      [s1 [[p1 u32]] [call put] [buf [u32 '0'] [u32 '2'] [u32 '13'] [u32 '10'] [u32 '0']]]
-      [s2 [[p2 u32]] [call put] [buf p1 [u32 '2'] [u32 '14'] [u32 '0'] [u32 '0']]]
-      [s3 [[p3 u32]] [call put] [buf p2 [u32 '2'] [u32 '15'] [u32 '0'] [u32 '0']]]
-      [s4 [[p4 u32]] [call put] [buf p3 [u32 '2'] [u32 '16'] [u32 '0'] [u32 '0']]]
+      [s1 [[p1 u32]] [call rv_put] [buf [u32 '0'] [u32 '2'] [u32 '13'] [u32 '10'] [u32 '0']]]
+      [s2 [[p2 u32]] [call rv_put] [buf p1 [u32 '2'] [u32 '14'] [u32 '0'] [u32 '0']]]
+      [s3 [[p3 u32]] [call rv_put] [buf p2 [u32 '2'] [u32 '15'] [u32 '0'] [u32 '0']]]
+      [s4 [[p4 u32]] [call rv_put] [buf p3 [u32 '2'] [u32 '16'] [u32 '0'] [u32 '0']]]
     ] [s5 go [row [src n buf labels [u32 '0'] p4]]]]
     [row [[src ptr] [n u32] [buf ptr] [labels ptr] [pc u32] [i u32]] [
       [s6 [] [call set] [labels pc i]]
-      [s7 [[w u32]] [call get] [src pc]]
+      [s7 [[w u32]] [call rv_get] [src pc]]
       [s8 [[next u32]] [add] [pc [u32 '1']]]
       [s9 [[last bool]] [eq] [next n]]
-      [s10 [[j u32]] [call lower] [buf i w last n]]
+      [s10 [[j u32]] [call rv_lower] [buf i w last n]]
     ] [s11 if last [finish [labels n j]] [row [src n buf labels next j]]]]
     [finish [[labels ptr] [n u32] [j u32]] [
       [s12 [] [call set] [labels n j]]
@@ -331,13 +331,13 @@
     [start [[buf ptr] [labels ptr] [i u32]] [
       [s1 [[at u32]] [shl] [i [u8 '1']]]
       [s2 [[next u32]] [add] [at [u32 '1']]]
-      [s3 [[abc u32]] [call get] [buf at]]
-      [s4 [[z u32]] [call get] [buf next]]
+      [s3 [[abc u32]] [call rv_get] [buf at]]
+      [s4 [[z u32]] [call rv_get] [buf next]]
       [s5 [[kind u32]] [and] [abc [u32 '255']]]
       [s6 [[fix bool]] [eq] [kind [u32 '18']]]
     ] [s7 if fix [resolve [labels i z]] [plain [abc kind z]]]]
     [resolve [[labels ptr] [i u32] [target u32]] [
-      [s8 [[dest u32]] [call get] [labels target]]
+      [s8 [[dest u32]] [call rv_get] [labels target]]
       [s9 [[words u32]] [sub] [dest i]]
       [s10 [[delta u32]] [shl] [words [u8 '2']]]
       [s11 [[w u32]] [call jword] [delta]]

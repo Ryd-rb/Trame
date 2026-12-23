@@ -4,6 +4,8 @@
 #[path = "../rebuild/audit.rs"]
 mod closed;
 mod corpus;
+#[cfg(feature = "self-host")]
+mod driver_input;
 mod input;
 mod map_input;
 mod power_input;
@@ -17,6 +19,10 @@ use trame_wire::compact;
 const LIMIT: u64 = 3_000_000_000;
 
 fn link(src: &[u8], lengths: &[u8]) -> (Vec<u8>, u64) {
+    link_with_limit(src, lengths, LIMIT)
+}
+
+fn link_with_limit(src: &[u8], lengths: &[u8], limit: u64) -> (Vec<u8>, u64) {
     let mut scratch = vec![0; 8 * (129 + 2 * src.len())];
     let mut marks = vec![0; scratch.len() / 8];
     let mut raw = vec![0; src.len()];
@@ -30,7 +36,7 @@ fn link(src: &[u8], lengths: &[u8]) -> (Vec<u8>, u64) {
             output: &mut raw,
             output_marks: &mut ready,
         },
-        LIMIT,
+        limit,
     )
     .expect("link fault");
     assert_eq!(r.status, 0, "link part {}, value {}", r.part, r.value);
@@ -95,6 +101,15 @@ fn checked_emit(
     complete: &Module,
     contracts: &trame_systems_ir_provisional::ir::Contracts,
 ) -> (Vec<u8>, String, u64) {
+    emit_with_limit(linked, complete, contracts, LIMIT)
+}
+
+fn emit_with_limit(
+    linked: &[u8],
+    complete: &Module,
+    contracts: &trame_systems_ir_provisional::ir::Contracts,
+    limit: u64,
+) -> (Vec<u8>, String, u64) {
     let n = linked.len();
     let decoded = Module::decode(linked).expect("combined source");
     decoded.validate(contracts).expect("closed emission input");
@@ -110,7 +125,7 @@ fn checked_emit(
             output: &mut words,
             output_marks: &mut output_marks,
         },
-        LIMIT,
+        limit,
     )
     .expect("emitter fault");
     assert_eq!(s, 0, "emitter diagnostic {s} at {value}");
@@ -176,6 +191,8 @@ fn main() {
     let (joined, link_clock) = link(&batch, &parts);
     full_source(&linked, map_input::MAP, &joined, CODE, SITES);
     let (code, labels, emit_clock) = checked_emit(&joined, &mapped, &contracts);
+    #[cfg(feature = "self-host")]
+    driver_input::install(&out, &batch, &parts, mapped, contracts);
     fs::write(out.join("map.rs"), format!("({link_clock},{emit_clock})")).unwrap();
     power_input::install(&out);
     fs::write(out.join("cases.rs"), corpus::fixtures()).expect("fixed public cases");

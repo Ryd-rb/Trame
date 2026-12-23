@@ -23,14 +23,14 @@ fn registry() -> Contracts {
             .collect()
     };
     [
-        ("slot", "ptr u64 u64", "ptr"),
+        ("arm_slot", "ptr u64 u64", "ptr"),
         ("push", "ptr u64 u64 u64 u64 u64 u64 u64", "u64"),
-        ("extract", "ptr u64 u64 u64 u64", "u64"),
-        ("insert", "ptr u64 u64 u64", "u64"),
+        ("arm_extract", "ptr u64 u64 u64 u64", "u64"),
+        ("arm_insert", "ptr u64 u64 u64", "u64"),
         ("one", "ptr u64 u64 u64 u64 u64 u64 u64", "u64"),
         ("lower", "ptr u64 ptr", "u64"),
         ("bits", "u64 u64 u64 u64 u64 u64", "u64"),
-        ("assemble", "ptr u64 ptr", "u64"),
+        ("arm_assemble", "ptr u64 ptr", "u64"),
         ("resolve", "ptr u64 ptr", "u64"),
         ("fields", "ptr u64", "u64 u64 u64 u64"),
         ("symbol", "ptr u64", "u64"),
@@ -78,7 +78,7 @@ pub(crate) fn run(entry: &str, bytes: &[u8]) -> Result<Vec<u8>> {
         module.entry == "lower" && module.name == "Arm" && module.decls.len() == contracts.len(),
         "module.identity",
     )?;
-    module.entry = entry.to_owned();
+    module.entry = match entry { "assemble" => "arm_assemble", other => other }.to_owned();
     module.validate(&contracts).map_err(unresolved)?;
     let ptr = |allocation| {
         Data::Ptr(Pointer {

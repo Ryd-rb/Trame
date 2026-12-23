@@ -1,5 +1,5 @@
 !s1 (name X64Select entry select_row decls [
- [fn put [ptr u64 u64 u64 u64 u64] [ptr] put_contract [
+ [fn x64_put [ptr u64 u64 u64 u64 u64] [ptr] x64_put_contract [
   [entry [[p ptr] [op u64] [w u64] [d u64] [s u64] [imm u64]] [
    [width [[a u64]] [shl] [w [u8 '8']]]
    [dest [[b u64]] [shl] [d [u8 '16']]]
@@ -24,18 +24,18 @@
  [fn extract [ptr u64 u64] [ptr] extract_contract [
   [entry [[p ptr] [cell u64] [d u64]] [
    [locate [[reg u64] [n u64]] [call lane] [cell]]
-   [copy [[q ptr]] [call put] [p [u64 '2'] [u64 '64'] d reg [u64 '0']]]
-   [right [[r ptr]] [call put] [q [u64 '10'] [u64 '64'] d [u64 '0'] n]]
-   [mask [[t ptr]] [call put] [r [u64 '19'] [u64 '32'] d [u64 '0'] [u64 '65535']]]
+   [copy [[q ptr]] [call x64_put] [p [u64 '2'] [u64 '64'] d reg [u64 '0']]]
+   [right [[r ptr]] [call x64_put] [q [u64 '10'] [u64 '64'] d [u64 '0'] n]]
+   [mask [[t ptr]] [call x64_put] [r [u64 '19'] [u64 '32'] d [u64 '0'] [u64 '65535']]]
   ] [done ret [t]]]
  ]]
  [fn insert [ptr u64] [ptr] insert_contract [
   [entry [[p ptr] [cell u64]] [
    [locate [[reg u64] [n u64]] [call lane] [cell]]
    [old [[q ptr]] [call extract] [p cell [u64 '2']]]
-   [delta [[r ptr]] [call put] [q [u64 '8'] [u64 '32'] [u64 '2'] [u64 '0'] [u64 '0']]]
-   [left [[t ptr]] [call put] [r [u64 '11'] [u64 '64'] [u64 '2'] [u64 '0'] n]]
-   [merge [[u ptr]] [call put] [t [u64 '8'] [u64 '64'] reg [u64 '2'] [u64 '0']]]
+   [delta [[r ptr]] [call x64_put] [q [u64 '8'] [u64 '32'] [u64 '2'] [u64 '0'] [u64 '0']]]
+   [left [[t ptr]] [call x64_put] [r [u64 '11'] [u64 '64'] [u64 '2'] [u64 '0'] n]]
+   [merge [[u ptr]] [call x64_put] [t [u64 '8'] [u64 '64'] reg [u64 '2'] [u64 '0']]]
   ] [done ret [u]]]
  ]]
  [fn select_row [ptr u64 u64 u64 u64 bool] [ptr] select_row_contract [
@@ -55,10 +55,10 @@
   ] [cond_path if cond [test [p a b]] [value [p op a b c]]]]
   [test [[p ptr] [a u64] [b u64]] [
    [read_pred [[q ptr]] [call extract] [p a [u64 '0']]]
-   [test_eax [[r ptr]] [call put] [q [u64 '16'] [u64 '32'] [u64 '0'] [u64 '0'] [u64 '0']]]
+   [test_eax [[r ptr]] [call x64_put] [q [u64 '16'] [u64 '32'] [u64 '0'] [u64 '0'] [u64 '0']]]
   ] [on_zero go [transfer [r b [u64 '17']]]]]
   [transfer [[p ptr] [target u64] [kind u64]] [
-   [fixup [[q ptr]] [call put] [p kind [u64 '32'] [u64 '0'] [u64 '0'] target]]
+   [fixup [[q ptr]] [call x64_put] [p kind [u64 '32'] [u64 '0'] [u64 '0'] target]]
   ] [branch ret [q]]]
   [value [[p ptr] [op u64] [a u64] [b u64] [c u64]] [
    [is_const [[constant bool]] [eq] [op [u64 '1']]]
@@ -66,7 +66,7 @@
   [literal [[p ptr] [a u64] [b u64] [c u64]] [
    [high [[hi u64]] [shl] [c [u8 '8']]]
    [immediate [[n u64]] [or] [b hi]]
-   [mov_imm [[q ptr]] [call put] [p [u64 '1'] [u64 '32'] [u64 '0'] [u64 '0'] n]]
+   [mov_imm [[q ptr]] [call x64_put] [p [u64 '1'] [u64 '32'] [u64 '0'] [u64 '0'] n]]
   ] [constant_done go [write [q a]]]]
   [read [[p ptr] [op u64] [a u64] [b u64] [c u64]] [
    [first [[q ptr]] [call extract] [p b [u64 '0']]]
@@ -78,7 +78,7 @@
    [either [[shift bool]] [or] [r l]]
   ] [shift_path if shift [shift_value [p op a c]] [binary [p op a c]]]]
   [shift_value [[p ptr] [op u64] [a u64] [c u64]] [
-   [shift_by [[q ptr]] [call put] [p op [u64 '32'] [u64 '0'] [u64 '0'] c]]
+   [shift_by [[q ptr]] [call x64_put] [p op [u64 '32'] [u64 '0'] [u64 '0'] c]]
   ] [shift_done go [project [q a]]]]
   [binary [[p ptr] [op u64] [a u64] [c u64]] [
    [second [[q ptr]] [call extract] [p c [u64 '2']]]
@@ -90,15 +90,15 @@
    [select_cc [[cc u64]] [select] [ule [u64 '14'] op]]
   ] [compare_path if cmp [compare [q cc a]] [alu [q op a]]]]
   [alu [[p ptr] [op u64] [a u64]] [
-   [calculate [[q ptr]] [call put] [p op [u64 '32'] [u64 '0'] [u64 '2'] [u64 '0']]]
+   [calculate [[q ptr]] [call x64_put] [p op [u64 '32'] [u64 '0'] [u64 '2'] [u64 '0']]]
   ] [alu_done go [project [q a]]]]
   [project [[p ptr] [a u64]] [
-   [wrap [[q ptr]] [call put] [p [u64 '19'] [u64 '32'] [u64 '0'] [u64 '0'] [u64 '65535']]]
+   [wrap [[q ptr]] [call x64_put] [p [u64 '19'] [u64 '32'] [u64 '0'] [u64 '0'] [u64 '65535']]]
   ] [wrapped go [write [q a]]]]
   [compare [[p ptr] [cc u64] [a u64]] [
-   [cmp_pair [[q ptr]] [call put] [p [u64 '5'] [u64 '32'] [u64 '0'] [u64 '2'] [u64 '0']]]
-   [setcc [[r ptr]] [call put] [q cc [u64 '8'] [u64 '0'] [u64 '0'] [u64 '0']]]
-   [zero_extend [[s ptr]] [call put] [r [u64 '15'] [u64 '32'] [u64 '0'] [u64 '0'] [u64 '0']]]
+   [cmp_pair [[q ptr]] [call x64_put] [p [u64 '5'] [u64 '32'] [u64 '0'] [u64 '2'] [u64 '0']]]
+   [setcc [[r ptr]] [call x64_put] [q cc [u64 '8'] [u64 '0'] [u64 '0'] [u64 '0']]]
+   [zero_extend [[s ptr]] [call x64_put] [r [u64 '15'] [u64 '32'] [u64 '0'] [u64 '0'] [u64 '0']]]
   ] [normalized go [write [s a]]]]
   [write [[p ptr] [a u64]] [
    [update [[q ptr]] [call insert] [p a]]

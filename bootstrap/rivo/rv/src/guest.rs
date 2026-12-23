@@ -12,16 +12,16 @@ use trame_vm::Program;
 const MODULE: &[u8] = include_bytes!("../rv.trame");
 const SIGNATURES: &[(&str, &str, &str)] = &[
     ("word", "ptr u32", "ptr"),
-    ("get", "ptr u32", "u32"),
+    ("rv_get", "ptr u32", "u32"),
     ("set", "ptr u32 u32", ""),
-    ("put", "ptr u32 u32 u32 u32 u32", "u32"),
-    ("lane", "u32", "u32 u32"),
-    ("extract", "ptr u32 u32 u32", "u32"),
+    ("rv_put", "ptr u32 u32 u32 u32 u32", "u32"),
+    ("rv_lane", "u32", "u32 u32"),
+    ("rv_extract", "ptr u32 u32 u32", "u32"),
     ("merge", "ptr u32 u32", "u32"),
     ("constant", "ptr u32 u32", "u32"),
     ("product", "ptr u32", "u32"),
     ("binary", "ptr u32 u32", "u32"),
-    ("lower", "ptr u32 u32 bool u32", "u32"),
+    ("rv_lower", "ptr u32 u32 bool u32", "u32"),
     ("select_rows", "ptr u32 ptr ptr", "u32"),
     ("bword", "u32 u32 u32 u32", "u32"),
     ("jword", "u32", "u32"),
@@ -245,8 +245,8 @@ mod tests {
         for changed in [
             s.replacen("[s1 [[n u32]] [shl] [i [u8 '2']]]", "[io [] [open] []]", 1),
             s.replacen("word_contract", "other_contract", 1),
-            s.replacen("entry assemble", "entry get", 1),
-            s.replacen("fn get [ptr u32]", "fn get [ptr u64]", 1),
+            s.replacen("entry assemble", "entry rv_get", 1),
+            s.replacen("fn rv_get [ptr u32]", "fn rv_get [ptr u64]", 1),
         ] {
             assert!(installed(changed.as_bytes()).is_err())
         }
