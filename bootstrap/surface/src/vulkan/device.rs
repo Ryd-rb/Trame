@@ -109,6 +109,7 @@ impl Instance {
         }
     }
     fn select(&self, isa: bool) -> Result<(vk::PhysicalDevice, u32, bool, bool)> {
+        let mut rejected = String::new();
         // SAFETY: enumerate only devices from this instance and valid
         // queue family ordinals. Surface is from the same instance.
         unsafe {
@@ -135,8 +136,19 @@ impl Instance {
                     features = features.push_next(&mut isa_feature);
                 }
                 self.raw.get_physical_device_features2(id, &mut features);
+                let int64 = features.features.shader_int64 != 0;
                 if v13.dynamic_rendering == 0 || v13.synchronization2 == 0 {
                     continue;
+                }
+                if let Some(spec) = COMPUTE {
+                    if spec.kernels.iter().any(|k| k.int64) && !int64 {
+                        rejected = "compute requires shaderInt64".into();
+                        continue;
+                    }
+                    if let Err(e) = compute::Compute::validate(spec, &props.limits) {
+                        rejected = e.to_string();
+                        continue;
+                    }
                 }
                 for (i, q) in self
                     .raw
@@ -144,7 +156,12 @@ impl Instance {
                     .iter()
                     .enumerate()
                 {
-                    if q.queue_flags.contains(vk::QueueFlags::GRAPHICS)
+                    let required = if COMPUTE.is_some() {
+                        vk::QueueFlags::GRAPHICS | vk::QueueFlags::COMPUTE
+                    } else {
+                        vk::QueueFlags::GRAPHICS
+                    };
+                    if q.queue_flags.contains(required)
                         && self.surface.get_physical_device_surface_support(
                             id,
                             i as u32,
@@ -168,7 +185,7 @@ impl Instance {
                 }
             }
         }
-        Err("No compatible Vulkan 1.3 graphics and present queue for the requested features".into())
+        Err(format!("No compatible Vulkan 1.3 graphics/compute and present queue for the requested features: {rejected}").into())
     }
 }
 impl Drop for Instance {
@@ -195,6 +212,7 @@ pub(super) struct Gpu {
     pub representations: Option<khr::pipeline_executable_properties::Device>,
     pub timestamp_ns: f32,
     pub timestamp_bits: u32,
+    pub limits: vk::PhysicalDeviceLimits,
 }
 impl Gpu {
     pub unsafe fn new(hwnd: isize, module: isize, options: &Options) -> Result<Self> {
@@ -223,6 +241,9 @@ impl Gpu {
                 .queue_create_infos(&queues)
                 .enabled_extension_names(&extensions)
                 .push_next(&mut v13);
+            let features = vk::PhysicalDeviceFeatures::default()
+                .shader_int64(COMPUTE.is_some_and(|p| p.kernels.iter().any(|k| k.int64)));
+            info = info.enabled_features(&features);
             if khr {
                 info = info.push_next(&mut capture);
             }
@@ -236,11 +257,48 @@ impl Gpu {
             let timestamp_bits = ctx.raw.get_physical_device_queue_family_properties(id)
                 [family as usize]
                 .timestamp_valid_bits;
-            let timestamp_ns = ctx
-                .raw
-                .get_physical_device_properties(id)
-                .limits
-                .timestamp_period;
+            let limits = ctx.raw.get_physical_device_properties(id).limits;
+            let timestamp_ns = limits.timestamp_period;
+            if COMPUTE.is_some() {
+                println!(
+                    "Vulkan compute limits: groups={:?} local={:?} invocations={} shared={} storage_range={} descriptors={}/{} timestamp_bits={timestamp_bits}",
+                    limits.max_compute_work_group_count,
+                    limits.max_compute_work_group_size,
+                    limits.max_compute_work_group_invocations,
+                    limits.max_compute_shared_memory_size,
+                    limits.max_storage_buffer_range,
+                    limits.max_per_stage_descriptor_storage_buffers,
+                    limits.max_descriptor_set_storage_buffers
+                );
+                for (i, heap) in memory.memory_heaps[..memory.memory_heap_count as usize]
+                    .iter()
+                    .enumerate()
+                {
+                    println!(
+                        "Vulkan memory heap {i}: bytes={} flags={:?}",
+                        heap.size, heap.flags
+                    );
+                }
+                let budget_available = ctx
+                    .raw
+                    .enumerate_device_extension_properties(id)
+                    .unwrap_or_default()
+                    .iter()
+                    .any(|e| e.extension_name_as_c_str() == Ok(ext::memory_budget::NAME));
+                if budget_available {
+                    let mut budget = vk::PhysicalDeviceMemoryBudgetPropertiesEXT::default();
+                    let mut props =
+                        vk::PhysicalDeviceMemoryProperties2::default().push_next(&mut budget);
+                    ctx.raw
+                        .get_physical_device_memory_properties2(id, &mut props);
+                    for i in 0..memory.memory_heap_count as usize {
+                        println!(
+                            "Vulkan memory heap {i}: budget={} usage={}",
+                            budget.heap_budget[i], budget.heap_usage[i]
+                        );
+                    }
+                }
+            }
             Ok(Self {
                 ctx,
                 device,
@@ -253,6 +311,7 @@ impl Gpu {
                 representations,
                 timestamp_ns,
                 timestamp_bits,
+                limits,
             })
         }
     }

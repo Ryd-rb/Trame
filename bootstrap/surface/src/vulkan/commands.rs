@@ -127,7 +127,13 @@ impl Recorder<'_> {
     }
 }
 impl Surface {
-    pub fn record(&mut self, slot: usize, image: usize, m: &Memory) -> Result<()> {
+    pub fn record(
+        &mut self,
+        slot: usize,
+        image: usize,
+        m: &Memory,
+        compute: Option<&Compute>,
+    ) -> Result<()> {
         let d = &self.d;
         let cmd = self.slots[slot].cmd;
         let rec = Recorder { d, cmd };
@@ -138,12 +144,22 @@ impl Surface {
             d.cmd_bind_descriptor_sets(cmd, point, self.layout, 0, &[self.slots[slot].set], &[]);
         }
         let mut displaying = false;
+        let mut dynamic = 0u64;
         for (i, p) in PASSES.iter().enumerate() {
-            let key = p.key(m);
+            let key = if compute.is_some() { None } else { p.key(m) };
             if key.is_some() && self.last[i] == key {
                 continue;
             }
-            let n = p.count(m)?;
+            let indirect = compute.is_some() && p.instances.is_some();
+            let draw_index = dynamic;
+            if indirect {
+                dynamic += 1;
+            }
+            let n = if compute.is_some() {
+                p.limit
+            } else {
+                p.count(m)?
+            };
             if n == 0 {
                 continue;
             }
@@ -157,7 +173,12 @@ impl Surface {
             // count, procedure-only vertex stage with no vertex inputs.
             unsafe {
                 d.cmd_bind_pipeline(cmd, point, self.pipes[i]);
-                d.cmd_draw(cmd, p.vertices, n, 0, 0);
+                if indirect {
+                    let c = compute.unwrap();
+                    d.cmd_draw_indirect(cmd, c.indirect(), c.draw_base() + draw_index * 16, 1, 16);
+                } else {
+                    d.cmd_draw(cmd, p.vertices, n, 0, 0);
+                }
             }
             if let Some(target) = p.target {
                 rec.end(&self.textures[target], false);

@@ -2,6 +2,11 @@ import assert from 'node:assert/strict';
 import {checkProductFile} from './check-compact.mjs';
 
 const path='implementation/probe/';
+for(const header of ['!c2 ','!d2 ']){
+  checkProductFile('bootstrap/surface/compute/main.trame',Buffer.from(header+'(name demo)'));
+  assert.throws(()=>checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from(header+'(name demo)')));
+  assert.throws(()=>checkProductFile('bootstrap/surface/compute/main.trame',Buffer.from(header.replace('2','1')+'(name demo)')));
+}
 checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!k2 (name demo)'));
 checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!g2 (name optics)'));
 checkProductFile('bootstrap/surface/sample/test.trame',Buffer.from('!a2 (name program)'));

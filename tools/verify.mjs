@@ -188,6 +188,7 @@ if(flags.includes('--rust')||flags.includes('--all')){
 if(flags.includes('--surface')){
   process.env.CARGO_INCREMENTAL='0';
   delete process.env.TRAME_APP;
+  delete process.env.TRAME_DEVICE;
   delete process.env.TRAME_SOURCE_ID;
   delete process.env.TRAME_VERIFY_CANDIDATE;
   testCrate('surface-kernel','bootstrap/source');

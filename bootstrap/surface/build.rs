@@ -35,7 +35,57 @@ fn read(root: &Path, file: &str) -> Result<Vec<u8>, String> {
     println!("cargo:rerun-if-changed={}", path.display());
     Ok(bytes)
 }
+fn validated(out: &Path, file: &str, bytes: &[u8]) {
+    let binary = out.join(file);
+    fs::write(&binary, bytes).expect("write module");
+    let result = Command::new("spirv-val")
+        .args(["--target-env", "vulkan1.2"])
+        .arg(&binary)
+        .output()
+        .expect("Vulkan SDK spirv-val on PATH");
+    assert!(
+        result.status.success(),
+        "{file}: SPIR-V validator: {}",
+        String::from_utf8_lossy(&result.stderr)
+    );
+    assert_eq!(
+        fs::read(&binary).expect("reread validated SPIR-V"),
+        bytes,
+        "unexpected shader binary change"
+    );
+}
+fn device(root: &Path, id: &str) {
+    assert!(
+        !id.is_empty()
+            && id.len() <= 64
+            && id.bytes().all(|c| c.is_ascii_alphanumeric() || c == b'_'),
+        "invalid device root"
+    );
+    assert!(
+        env::var_os("CARGO_FEATURE_REFERENCE").is_none(),
+        "run CPU reference verification separately"
+    );
+    println!("cargo:rustc-cfg=trame_device");
+    let app = link::device::link(id, |n| read(root, n))
+        .unwrap_or_else(|e| panic!("Trame compute plan: {e}"));
+    let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
+    validated(&out, "program.spv", &app.graphics.bytes());
+    trame_gpu::audit::check_module(
+        &app.graphics.words,
+        &app.graphics.bindings,
+        &app.graphics.entries,
+    )
+    .expect("graphics storage bounds and interfaces");
+    trame_gpu::audit::translation(&app.source, &app.graphics.words).expect("graphics translation");
+    for (i, (name, module)) in app.modules.iter().enumerate() {
+        println!("Validating compute entry {name}");
+        validated(&out, &format!("compute-{i}.spv"), &module.bytes());
+    }
+    fs::write(out.join("plan.rs"), app.plan).unwrap();
+}
 fn main() {
+    println!("cargo:rustc-check-cfg=cfg(trame_device)");
+    println!("cargo:rerun-if-env-changed=TRAME_DEVICE");
     println!("cargo:rustc-check-cfg=cfg(trame_installed_frontend)");
     println!("cargo:rustc-check-cfg=cfg(trame_surface_sample)");
     if env::var_os("TRAME_APP").is_none() {
@@ -61,6 +111,10 @@ fn main() {
         !root.to_string_lossy().contains(['\n', '\r']),
         "invalid source path"
     );
+    if let Some(id) = env::var_os("TRAME_DEVICE") {
+        device(&root, id.to_str().expect("device root name"));
+        return;
+    }
     let mut files = BTreeMap::new();
     let mut app = link::link(|n| {
         let bytes = read(&root, n)?;

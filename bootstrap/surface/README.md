@@ -1,5 +1,7 @@
 # Trame surface applications
 
+For an all-device application, see [integer compute and device graphs](../gpu/COMPUTE.md). The `!d2` build uses `tools/tramec-device.mjs` and keeps authoritative word arrays on the Vulkan device.
+
 `!a2` is an experimental device program for a standalone Trame application. [The clock sample](sample/main.trame) exercises the CPU compiler, GPU compiler and device bindings. The application supplies the ordered loop, inputs, state transitions, drawing commands and every shader. There is no game API, native source import or run-time script evaluation.
 
 ## Private development build

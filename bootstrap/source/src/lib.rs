@@ -4,7 +4,18 @@ use trame_compact::{DEPTH, LIMIT, Map, Value};
 type Result<T> = std::result::Result<T, String>;
 
 fn operation(s: &str, profile: u8) -> Option<(&str, usize)> {
-    if profile == b'k'
+    if profile == b'c' {
+        match s {
+            "gid" | "group" | "local" | "groups" | "popcount" | "firstbit" => return Some((s, 1)),
+            "atomMin" | "atomMax" | "atomAdd" | "atomOr" | "atomAnd" | "atomXor" => {
+                return Some((s, 3));
+            }
+            "barrier" => return Some((s, 0)),
+            "launch" => return Some((s, 4)),
+            _ => {}
+        }
+    }
+    if matches!(profile, b'k' | b'c')
         && matches!(
             s,
             "float"
@@ -38,7 +49,9 @@ fn operation(s: &str, profile: u8) -> Option<(&str, usize)> {
     {
         return None;
     }
-    if profile == b'a' && !matches!(s, "words" | "image" | "poll" | "quit" | "present" | "draw") {
+    if matches!(profile, b'a' | b'd')
+        && !matches!(s, "words" | "image" | "poll" | "quit" | "present" | "draw")
+    {
         return None;
     }
     if profile == b'b' && s != "neg" {
@@ -376,7 +389,7 @@ impl Reader {
                 return Err("list arity bound".into());
             }
             // An explicit counted bits node retains its literal operator tag.
-            if self.profile == b'k'
+            if matches!(self.profile, b'k' | b'c')
                 && n > 0
                 && self
                     .tokens
@@ -390,7 +403,7 @@ impl Reader {
             }
             return Ok(Value::Array(self.arguments(n, depth, t.line)?));
         }
-        let bit_tail = self.profile == b'k' && t.text == "bits";
+        let bit_tail = matches!(self.profile, b'k' | b'c') && t.text == "bits";
         if bit_tail || (self.profile == b'g' && matches!(t.text.as_str(), "vec2" | "vec3" | "vec4"))
         {
             let mut a = vec![if bit_tail {
@@ -410,7 +423,7 @@ impl Reader {
             }
             return Ok(Value::Array(a));
         }
-        if b"kg".contains(&self.profile) && t.text == "fn" {
+        if b"kgc".contains(&self.profile) && t.text == "fn" {
             let name = Self::atom(&self.take()?)?;
             let result = Self::atom(&self.take()?)?;
             let result = Value::from(full_type(result.as_str().ok_or("function result type")?));
@@ -462,7 +475,7 @@ impl Reader {
                 return Ok(Value::from(format!("f{}", t.text)));
             }
         }
-        if self.profile == b'k'
+        if matches!(self.profile, b'k' | b'c')
             && let Some(v) = dotted(&t.text)
         {
             return Ok(v);
@@ -480,9 +493,9 @@ impl Reader {
         Self::atom(&t)
     }
 }
-/// Only current source revision 2 is accepted. `profile` is k, g, a or b.
+/// Only current source revision 2 is accepted. Compute kernels and device plans use c and d.
 pub fn parse(bytes: &[u8], profile: u8) -> Result<Value> {
-    if bytes.len() > LIMIT || !b"kgab".contains(&profile) {
+    if bytes.len() > LIMIT || !b"kgabcd".contains(&profile) {
         return Err("source profile or size".into());
     }
     let s = std::str::from_utf8(bytes).map_err(|_| "source UTF-8")?;
@@ -500,7 +513,7 @@ pub fn parse(bytes: &[u8], profile: u8) -> Result<Value> {
         in_function: false,
     };
     let mut import_lines = std::collections::BTreeMap::new();
-    if profile == b'k' && r.tokens.first().is_some_and(|t| t.text == "uses") {
+    if matches!(profile, b'k' | b'c') && r.tokens.first().is_some_and(|t| t.text == "uses") {
         r.take()?;
         while r.tokens.get(r.at).is_some_and(|t| t.text != "(") {
             let t = r.take()?;

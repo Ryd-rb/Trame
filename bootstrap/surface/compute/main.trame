@@ -1,0 +1,29 @@
+!d2 (
+name scan
+title 'Trame • Persistent scan'
+graphics graph
+kernels :2 helper parallel
+memory ::
+  events input; words output 64; words status 12
+labels :0
+images :0
+report status
+entries ::
+  init 1 1 1 0 1 :0 :1 status
+  control 1 1 1 0 1024 :1 input :1 status
+  prefix 64 1 1 64 1 :0 :2 output status
+  inspect 1 1 1 0 64 :2 output input :1 status
+indirect ::
+  dispatch 1 1 1
+startup ::
+  run init 1 1 1
+frame ::
+  run control 1 1 1
+  via prefix dispatch
+  run inspect 1 1 1
+loop ::
+  poll input
+  draw triangle plot display 3 1 opaque always
+  draw triangle plot display 3 :3 status 7 1 blend always
+  present
+)

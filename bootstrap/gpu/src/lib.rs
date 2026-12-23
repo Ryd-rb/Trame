@@ -6,6 +6,7 @@ use std::collections::{BTreeMap as Map, BTreeSet};
 use trame_compact::Value;
 pub mod audit;
 mod binary;
+pub mod compute;
 mod expr;
 mod flow;
 use binary::*;

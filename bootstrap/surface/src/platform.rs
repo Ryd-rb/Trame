@@ -141,7 +141,7 @@ unsafe extern "system" fn dispatch(h: HWND, msg: UINT, wp: WPARAM, lp: LPARAM) -
 
 struct Window(HWND);
 impl Window {
-    fn new(windowed: bool) -> Result<Self, String> {
+    fn new(windowed: bool, fixed_probe: bool) -> Result<Self, String> {
         // SAFETY: one UI thread owns both the class and its HWND. The class
         // and title strings remain alive until Windows has copied them.
         unsafe {
@@ -157,7 +157,9 @@ impl Window {
                 return Err(std::io::Error::last_os_error().to_string());
             }
             let (w, h) = (GetSystemMetrics(SM_CXSCREEN), GetSystemMetrics(SM_CYSCREEN));
-            let (style, width, height) = if windowed {
+            let (style, width, height) = if fixed_probe {
+                (WS_POPUP, 1920, 1080)
+            } else if windowed {
                 (
                     WS_OVERLAPPEDWINDOW,
                     (w * 3 / 4).min(1440),
@@ -196,7 +198,7 @@ impl Window {
             [r.right.max(0) as u32, r.bottom.max(0) as u32]
         }
     }
-    fn pump(&self, events: &mut Vec<Event>) -> bool {
+    fn dispatch_pending(&self) -> bool {
         // SAFETY: messages and callbacks belong to this window's UI thread.
         unsafe {
             let mut msg: MSG = zeroed();
@@ -210,6 +212,12 @@ impl Window {
                 TranslateMessage(&msg);
                 DispatchMessageW(&msg);
             }
+        }
+        true
+    }
+    fn pump(&self, events: &mut Vec<Event>) -> bool {
+        if !self.dispatch_pending() {
+            return false;
         }
         QUEUE.with_borrow_mut(|v| std::mem::swap(events, v));
         true
@@ -343,14 +351,15 @@ impl Device {
 pub fn run(opt: &Options, seed: i32) -> Result<(), String> {
     let probe = opt.probe.is_some();
     let mut memory = allocate(seed, opt.case);
-    let window = Window::new(opt.windowed)?;
+    let window = Window::new(opt.windowed, probe && COMPUTE.is_some() && !opt.windowed)?;
     let size = window.size();
     let launch = Instant::now();
     put(&mut memory[EVENTS], 0, &[size[0] as i32, size[1] as i32]);
     let atlas = crate::font::build(&mut memory)?;
+    #[cfg(not(trame_device))]
     checked(|f| start(&mut memory, f), START_FUEL)?;
     // SAFETY: HWND and module handle remain live until after Renderer drops.
-    let mut renderer = unsafe {
+    let renderer = unsafe {
         Renderer::new(
             window.0 as isize,
             GetModuleHandleW(null()) as isize,
@@ -387,72 +396,166 @@ pub fn run(opt: &Options, seed: i32) -> Result<(), String> {
         then: Instant::now(),
         ordinal: 0,
     };
-    let mut cpu = Vec::new();
-    let mut wall = Vec::new();
-    let mut submitted = 0;
-    let mut retries = 0;
-    let mut total = 0i64;
-    let mut pending = false;
-    let mut prior_cpu = Duration::ZERO;
-    let mut prior_wall = Duration::ZERO;
-    while device.poll(&window, &mut memory[EVENTS], probe) {
-        let size = [0, 1].map(|i| u32::from_le_bytes(memory[EVENTS][i]));
-        let begin = Instant::now();
-        if opt.workload {
-            // Advance exactly one application-defined benchmark per submitted
-            // frame. A surface retry redraws that state without a second step.
-            put(&mut memory[EVENTS], 14, &[submitted as i32]);
-            if !pending {
-                put(&mut memory[EVENTS], 2, &[8333]);
-                let result = checked(|f| bench(&mut memory, f), FRAME_FUEL)?;
-                total += i64::from(result);
-                pending = true;
+    #[cfg(trame_device)]
+    return device_run(&mut device, &window, &mut memory, renderer, opt);
+    #[cfg(not(trame_device))]
+    {
+        let mut renderer = renderer;
+        let mut cpu = Vec::new();
+        let mut wall = Vec::new();
+        let mut submitted = 0;
+        let mut retries = 0;
+        let mut total = 0i64;
+        let mut pending = false;
+        let mut prior_cpu = Duration::ZERO;
+        let mut prior_wall = Duration::ZERO;
+        while device.poll(&window, &mut memory[EVENTS], probe) {
+            let size = [0, 1].map(|i| u32::from_le_bytes(memory[EVENTS][i]));
+            let begin = Instant::now();
+            if opt.workload {
+                // Advance exactly one application-defined benchmark per submitted
+                // frame. A surface retry redraws that state without a second step.
+                put(&mut memory[EVENTS], 14, &[submitted as i32]);
+                if !pending {
+                    put(&mut memory[EVENTS], 2, &[8333]);
+                    let result = checked(|f| bench(&mut memory, f), FRAME_FUEL)?;
+                    total += i64::from(result);
+                    pending = true;
+                }
+                put(&mut memory[EVENTS], 2, &[0]);
             }
-            put(&mut memory[EVENTS], 2, &[0]);
-        }
-        let action = checked(|f| frame(&mut memory, f), FRAME_FUEL)?;
-        let elapsed = begin.elapsed();
-        match action {
-            Action::Quit => break,
-            Action::Idle => std::thread::sleep(Duration::from_millis(16)),
-            Action::Present if size.contains(&0) => std::thread::sleep(Duration::from_millis(16)),
-            Action::Present => {
-                if renderer.draw(&memory, size)? {
-                    if let Some(n) = opt.probe {
-                        submitted += 1;
-                        cpu.push((prior_cpu + elapsed).as_micros() as u64);
-                        wall.push((prior_wall + begin.elapsed()).as_micros() as u64);
-                        prior_cpu = Duration::ZERO;
-                        prior_wall = Duration::ZERO;
-                        pending = false;
-                        if submitted == n {
-                            break;
+            let action = checked(|f| frame(&mut memory, f), FRAME_FUEL)?;
+            let elapsed = begin.elapsed();
+            match action {
+                Action::Quit => break,
+                Action::Idle => std::thread::sleep(Duration::from_millis(16)),
+                Action::Present if size.contains(&0) => {
+                    std::thread::sleep(Duration::from_millis(16))
+                }
+                Action::Present => {
+                    if renderer.draw(&memory, size)? {
+                        if let Some(n) = opt.probe {
+                            submitted += 1;
+                            cpu.push((prior_cpu + elapsed).as_micros() as u64);
+                            wall.push((prior_wall + begin.elapsed()).as_micros() as u64);
+                            prior_cpu = Duration::ZERO;
+                            prior_wall = Duration::ZERO;
+                            pending = false;
+                            if submitted == n {
+                                break;
+                            }
                         }
+                        continue;
                     }
-                    continue;
+                }
+            }
+            if probe {
+                prior_cpu += elapsed;
+                prior_wall += begin.elapsed();
+                retries += 1;
+                if retries > 240 {
+                    return Err("no surface progress".into());
                 }
             }
         }
-        if probe {
-            prior_cpu += elapsed;
-            prior_wall += begin.elapsed();
+        renderer.finish(None)?;
+        if let Some(n) = opt.probe {
+            if submitted != n {
+                return Err(format!("only {submitted}/{n} submissions"));
+            }
+            println!("presented={submitted} controller={:?}", device.pad.slot);
+            if opt.workload {
+                println!("workload case={} sum={total} retries={retries}", opt.case);
+            }
+            stats("CPU program", &mut cpu);
+            stats("update through present", &mut wall);
+        }
+        Ok(())
+    }
+}
+
+#[cfg(trame_device)]
+fn device_run(
+    device: &mut Device,
+    window: &Window,
+    memory: &mut Memory,
+    mut renderer: Renderer,
+    opt: &Options,
+) -> Result<(), String> {
+    let probe = opt.probe.is_some();
+    let mut wall = Vec::with_capacity(opt.probe.unwrap_or(0) as usize);
+    let mut submitted = 0u32;
+    let mut retries = 0u32;
+    let mut consecutive = 0u32;
+    let session_start = probe.then(Instant::now);
+    let mut pending = false;
+    let mut began = Instant::now();
+    loop {
+        if renderer.quit_requested() {
+            break;
+        }
+        if !pending {
+            if !device.poll(window, &mut memory[EVENTS], probe) {
+                break;
+            }
+            began = Instant::now();
+            if opt.workload {
+                // Three successive packets span exactly 25 ms.
+                put(
+                    &mut memory[EVENTS],
+                    2,
+                    &[if submitted.is_multiple_of(3) {
+                        8334
+                    } else {
+                        8333
+                    }],
+                );
+            }
+            put(&mut memory[EVENTS], 14, &[submitted as i32]);
+        }
+        let size = window.size();
+        let accepted = if opt.compute_only || size.contains(&0) {
+            renderer.advance(memory)?;
+            if size.contains(&0) {
+                std::thread::sleep(Duration::from_millis(16));
+            }
+            true
+        } else {
+            renderer.draw(memory, size)?
+        };
+        if accepted {
+            consecutive = 0;
+            submitted = submitted.wrapping_add(1);
+            pending = false;
+            if let Some(n) = opt.probe {
+                wall.push(began.elapsed().as_micros() as u64);
+                if submitted == n {
+                    break;
+                }
+            }
+        } else {
+            pending = true;
             retries += 1;
-            if retries > 240 {
+            consecutive += 1;
+            if consecutive > 240 {
                 return Err("no surface progress".into());
             }
         }
     }
-    renderer.finish()?;
+    renderer.finish(session_start)?;
     if let Some(n) = opt.probe {
-        if submitted != n {
+        if n != submitted {
             return Err(format!("only {submitted}/{n} submissions"));
         }
-        println!("presented={submitted} controller={:?}", device.pad.slot);
-        if opt.workload {
-            println!("workload case={} sum={total} retries={retries}", opt.case);
-        }
-        stats("CPU program", &mut cpu);
-        stats("update through present", &mut wall);
+        println!("submitted={submitted} retries={retries}");
+        stats(
+            if opt.compute_only {
+                "host compute submission"
+            } else {
+                "host submit through present"
+            },
+            &mut wall,
+        );
     }
     Ok(())
 }

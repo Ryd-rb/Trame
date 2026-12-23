@@ -11,6 +11,27 @@ pub(super) struct Buffer {
 }
 impl Buffer {
     pub fn host(g: &Gpu, size: usize, usage: vk::BufferUsageFlags) -> Result<Self> {
+        Self::allocate(
+            g,
+            size,
+            usage,
+            vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
+            true,
+        )
+    }
+    pub fn local(g: &Gpu, size: usize, usage: vk::BufferUsageFlags) -> Result<Self> {
+        Self::allocate(g, size, usage, vk::MemoryPropertyFlags::DEVICE_LOCAL, false)
+    }
+    fn allocate(
+        g: &Gpu,
+        size: usize,
+        usage: vk::BufferUsageFlags,
+        properties: vk::MemoryPropertyFlags,
+        mapped: bool,
+    ) -> Result<Self> {
+        if size == 0 {
+            return Err("zero-sized Vulkan buffer".into());
+        }
         // SAFETY: Vulkan returns the full memory requirement and compatible
         // mask for this buffer. The map covers exactly the buffer payload.
         unsafe {
@@ -27,10 +48,7 @@ impl Buffer {
                 mapped: std::ptr::null_mut(),
             };
             let req = d.get_buffer_memory_requirements(b.handle);
-            let i = g.memory_type(
-                req.memory_type_bits,
-                vk::MemoryPropertyFlags::HOST_VISIBLE | vk::MemoryPropertyFlags::HOST_COHERENT,
-            )?;
+            let i = g.memory_type(req.memory_type_bits, properties)?;
             b.memory = d.allocate_memory(
                 &vk::MemoryAllocateInfo::default()
                     .allocation_size(req.size)
@@ -38,9 +56,11 @@ impl Buffer {
                 None,
             )?;
             d.bind_buffer_memory(b.handle, b.memory, 0)?;
-            b.mapped = d
-                .map_memory(b.memory, 0, size as u64, vk::MemoryMapFlags::empty())?
-                .cast();
+            if mapped {
+                b.mapped = d
+                    .map_memory(b.memory, 0, size as u64, vk::MemoryMapFlags::empty())?
+                    .cast();
+            }
             Ok(b)
         }
     }
@@ -48,10 +68,23 @@ impl Buffer {
     // slot before copying and submits only after the CPU write has ended.
     pub unsafe fn upload(&mut self, bytes: &[u8]) {
         assert_eq!(self.size, bytes.len());
+        assert!(!self.mapped.is_null());
         // SAFETY: exact map size, disjoint owned host arrays and GPU memory.
         unsafe {
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.mapped, self.size);
         }
+    }
+    /// The caller has retired the submission that copied into this coherent map.
+    pub unsafe fn word(&self, index: usize) -> i32 {
+        assert!(!self.mapped.is_null() && index < self.size / 4);
+        // SAFETY: bounded by the map, and completion plus the transfer-to-host
+        // dependency makes the bytes available to this host read.
+        i32::from_le_bytes(unsafe {
+            self.mapped
+                .add(index * 4)
+                .cast::<[u8; 4]>()
+                .read_unaligned()
+        })
     }
 }
 impl Drop for Buffer {

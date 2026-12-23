@@ -1,6 +1,6 @@
 use super::*;
 impl Surface {
-    pub fn bind(&mut self, g: &Gpu) -> Result<()> {
+    pub fn bind(&mut self, g: &Gpu, compute: Option<&Compute>) -> Result<()> {
         use vk::DescriptorType as Ty;
         let d = &g.device;
         let mut layout = vec![];
@@ -76,16 +76,26 @@ impl Surface {
                     match binding {
                         Binding::Words(b) => {
                             let size = LENGTHS[b] * 4;
-                            let buffer =
-                                Buffer::host(g, size, vk::BufferUsageFlags::STORAGE_BUFFER)?;
+                            let buffer = if compute.is_none() {
+                                Some(Buffer::host(g, size, vk::BufferUsageFlags::STORAGE_BUFFER)?)
+                            } else {
+                                None
+                            };
+                            let handle = if let Some(c) = compute {
+                                c.buffers[b].handle
+                            } else {
+                                buffer.as_ref().unwrap().handle
+                            };
                             let desc = [vk::DescriptorBufferInfo::default()
-                                .buffer(buffer.handle)
+                                .buffer(handle)
                                 .range(size as u64)];
                             d.update_descriptor_sets(
                                 &[info.descriptor_type(Ty::STORAGE_BUFFER).buffer_info(&desc)],
                                 &[],
                             );
-                            slot.buffers.push((b, buffer));
+                            if let Some(buffer) = buffer {
+                                slot.buffers.push((b, buffer));
+                            }
                         }
                         Binding::Image(index) => {
                             let desc = [vk::DescriptorImageInfo::default()

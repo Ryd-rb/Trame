@@ -33,10 +33,10 @@ impl Context {
             let args = list(row)?;
             let op = name(args.first().ok_or("empty device operation")?)?;
             match (op, args) {
-                ("call", _) if passes == 0 => {
+                ("call", _) if passes == 0 && self.private_words.is_none() => {
                     writeln!(code, "{};", self.call(row, "void")?).unwrap();
                 }
-                ("quit" | "idle", [_, arg]) if passes == 0 => {
+                ("quit" | "idle", [_, arg]) if passes == 0 && self.private_words.is_none() => {
                     let (i, at) = self.word(list(arg)?)?;
                     let action = if op == "quit" { "Quit" } else { "Idle" };
                     writeln!(
@@ -94,6 +94,20 @@ impl Context {
                         } else {
                             (None, number(instances, 1, 65536)?)
                         };
+                    if self.private_words.is_some() {
+                        if cache.as_str() != Some("always") {
+                            return Err("compute draws cannot use host cache keys".into());
+                        }
+                        if let Some((slot, index)) = instances {
+                            self.dynamic.push(trame_gpu::compute::Draw {
+                                pass: self.dynamic.len() as u32,
+                                slot,
+                                index: index as u32,
+                                vertices: vertices as u32,
+                                limit: limit as u32,
+                            });
+                        }
+                    }
                     let cache = if cache.as_str() == Some("always") {
                         None
                     } else {
@@ -114,7 +128,9 @@ impl Context {
         }
         self.plan.push_str("];\n");
         code.push_str("Ok(Action::Present)");
-        self.entry("frame", &code, "Action");
+        if self.private_words.is_none() {
+            self.entry("frame", &code, "Action");
+        }
         Ok(())
     }
 }

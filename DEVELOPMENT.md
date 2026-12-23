@@ -8,6 +8,8 @@ Start with [Trame 1.5 source and records](COMPACT.md) and [Decision 0001](progre
 
 This checkout started with the Trame Astra 6.3 archive at commit `c39c94f`. The archive SHA-256 is `920ae07dbbbab4fd92b44f3c331a67e99b651f12fd7fd4ff9f7c2eb6d14771dd`. The delivered README, handbook, coordination program, design, examples and browser workshop are preserved byte for byte. The shipped README describes the starting point. Use the commands below for current progress.
 
+See [integer compute and device graphs](bootstrap/gpu/COMPUTE.md) for the `!c2` and `!d2` development profile, its Vulkan example, safety limits and checks.
+
 ## Resume
 
 Read [ASTRA_PROMPT.txt](ASTRA_PROMPT.txt), [the repository rules](AGENTS.override.md), [AGENTS.md](AGENTS.md), [START_HERE.md](START_HERE.md), [the language guide](design/GUIDE.md) and [the session handbook](handbook/SESSION.md). Honor the owner's current permissions and testing restrictions. In the persistent checkout, run

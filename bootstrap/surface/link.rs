@@ -7,6 +7,8 @@ use std::{
 };
 use trame_compact::Value;
 use trame_gpu::{Module, Resource, Stage};
+#[path = "link/device.rs"]
+pub mod device;
 #[path = "link/graph.rs"]
 mod graph;
 #[path = "link/project.rs"]
@@ -73,6 +75,8 @@ struct Context {
     consts: BTreeMap<String, Value>,
     functions: BTreeMap<String, Function>,
     plan: String,
+    private_words: Option<usize>,
+    dynamic: Vec<trame_gpu::compute::Draw>,
 }
 impl Context {
     fn number(&self, v: &Value, max: usize) -> Result<usize> {
@@ -222,9 +226,19 @@ impl Context {
         let mut sum = 0;
         for (slot, row) in list(&app["memory"])?.iter().enumerate() {
             let (n, len, writable) = match list(row)? {
-                [kind, n, size] if name(kind)? == "words" => {
-                    (name(n)?, number(size, 1, 33_554_432)?, true)
-                }
+                [kind, n, size] if name(kind)? == "words" => (
+                    name(n)?,
+                    number(
+                        size,
+                        1,
+                        if self.private_words.is_some() {
+                            268_435_456
+                        } else {
+                            33_554_432
+                        },
+                    )?,
+                    true,
+                ),
                 [kind, n] if name(kind)? == "events" && events.is_none() => {
                     events = Some(slot);
                     (name(n)?, 16 + 1024 * 6, false)
@@ -238,7 +252,12 @@ impl Context {
                 _ => return Err("invalid device memory".into()),
             };
             sum += len;
-            if slot >= 32 || sum > 33_554_432 || self.words.contains_key(n) || n == "display" {
+            let full = if self.private_words.is_some() {
+                slot >= 31 || sum > 536_870_912
+            } else {
+                slot >= 32 || sum > 33_554_432
+            };
+            if full || self.words.contains_key(n) || n == "display" {
                 return Err(format!("invalid array or memory limit {n}"));
             }
             self.words.insert(
@@ -250,6 +269,9 @@ impl Context {
                 },
             );
             write!(self.plan, "{len},").unwrap();
+        }
+        if let Some(size) = self.private_words {
+            write!(self.plan, "{size},").unwrap();
         }
         let events = events.ok_or("missing events buffer")?;
         writeln!(

@@ -41,6 +41,7 @@ function identity(){
 }
 const source=identity();
 const env={...process.env,TRAME_APP:app,TRAME_SOURCE_ID:source,CARGO_NET_OFFLINE:'true',CARGO_INCREMENTAL:'0'};
+delete env.TRAME_DEVICE;
 delete env.RUSTFLAGS;
 delete env.LLVM_PROFILE_FILE;
 const flags=portable?[]:['-C','target-cpu=native'];

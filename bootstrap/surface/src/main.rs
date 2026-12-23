@@ -8,16 +8,18 @@ mod font;
 mod plan;
 #[cfg(windows)]
 mod platform;
-#[cfg(test)]
+#[cfg(all(test, not(trame_device)))]
 mod tests;
 #[cfg(windows)]
 mod vulkan;
+#[cfg(not(trame_device))]
 mod witness;
+#[cfg(not(trame_device))]
 use plan::*;
 use std::{
     env,
     path::PathBuf,
-    time::{Instant, SystemTime, UNIX_EPOCH},
+    time::{SystemTime, UNIX_EPOCH},
 };
 
 #[derive(Default, Debug)]
@@ -32,6 +34,10 @@ struct Options {
     isa: Option<PathBuf>,
     validation: bool,
     workload: bool,
+    #[cfg(trame_device)]
+    compute_only: bool,
+    #[cfg(trame_device)]
+    frame_times: bool,
 }
 fn number(s: Option<String>) -> Result<u32, String> {
     s.and_then(|n| n.parse().ok())
@@ -54,6 +60,10 @@ impl Options {
                 "--isa" => opt.isa = Some(args.next().ok_or("missing output directory")?.into()),
                 "--validation" => opt.validation = true,
                 "--workload" => opt.workload = true,
+                #[cfg(trame_device)]
+                "--compute-only" => opt.compute_only = true,
+                #[cfg(trame_device)]
+                "--frame-times" => opt.frame_times = true,
                 "--seed" => {
                     opt.seed = Some(
                         args.next()
@@ -70,6 +80,11 @@ impl Options {
                 _ => return Err(format!("unknown option {arg}")),
             }
         }
+        #[cfg(trame_device)]
+        if (opt.compute_only || opt.frame_times || opt.samples) && opt.probe.is_none() {
+            return Err("device timing and samples require --probe".into());
+        }
+        #[cfg(not(trame_device))]
         if opt.samples && opt.profile.is_none() {
             return Err("--samples requires --profile".into());
         }
@@ -114,6 +129,7 @@ fn stats(label: &str, times: &mut [u64]) {
         percentile(100)
     );
 }
+#[cfg(not(trame_device))]
 fn write_samples(out: &mut impl std::io::Write, samples: &[i32]) -> std::io::Result<()> {
     for (row, group) in samples.chunks(64).enumerate() {
         write!(out, "steps {}", row * 64)?;
@@ -124,7 +140,9 @@ fn write_samples(out: &mut impl std::io::Write, samples: &[i32]) -> std::io::Res
     }
     out.flush()
 }
+#[cfg(not(trame_device))]
 fn headless(opt: &Options, seed: i32) -> Result<(), String> {
+    use std::time::Instant;
     let mut m = allocate(seed, opt.case);
     let t = Instant::now();
     checked(|f| start(&mut m, f), START_FUEL)?;
@@ -168,7 +186,12 @@ fn headless(opt: &Options, seed: i32) -> Result<(), String> {
 fn run(opt: &Options) -> Result<(), String> {
     let seed = opt.seed();
     if opt.check || opt.profile.is_some() {
+        #[cfg(not(trame_device))]
         return headless(opt, seed);
+        #[cfg(trame_device)]
+        return Err(
+            "device programs require Vulkan; use --probe with the application's check case".into(),
+        );
     }
     #[cfg(windows)]
     {
@@ -180,6 +203,9 @@ fn run(opt: &Options) -> Result<(), String> {
     }
 }
 fn main() -> std::process::ExitCode {
+    #[cfg(trame_device)]
+    let result = Options::parse().and_then(|o| run(&o));
+    #[cfg(not(trame_device))]
     let result = if env::args_os()
         .skip(1)
         .eq([std::ffi::OsStr::new("--witness")])

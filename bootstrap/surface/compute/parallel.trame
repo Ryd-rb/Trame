@@ -1,0 +1,55 @@
+!c2 (
+name parallel
+const ()
+decls :
+  fn init v ::
+    put status 2 ++ status.2 1; put status 3 2147483647; ret
+  fn control v ::
+    for j 0 input.12 ::
+      if eq get input ++ 16 ** j 6 9 ::
+        put status 0 1
+    if eq input.15 2 ::
+      put status 11 div 1 input.12
+    if eq input.15 3 ::
+      put status 12 1
+    if eq input.15 4 ::
+      for k 0 1025 ::
+        put status 11 k
+    let i ++ status.4 1
+    put status 4 i; put status 8 input.0; put status 9 input.1
+    launch dispatch select eq input.15 1 2 and i 1 1 1; ret
+  fn prefix v ::
+    let i local 0; let v ++ i 1
+    put shared i v; barrier
+    if ge i 1 ::
+      set v ++ v get shared -- i 1
+    barrier; put shared i v; barrier
+    if ge i 2 ::
+      set v ++ v get shared -- i 2
+    barrier; put shared i v; barrier
+    if ge i 4 ::
+      set v ++ v get shared -- i 4
+    barrier; put shared i v; barrier
+    if ge i 8 ::
+      set v ++ v get shared -- i 8
+    barrier; put shared i v; barrier
+    if ge i 16 ::
+      set v ++ v get shared -- i 16
+    barrier; put shared i v; barrier
+    if ge i 32 ::
+      set v ++ v get shared -- i 32
+    barrier; put shared i v; barrier
+    put output xor i 63 shared.i
+    atomMin status 3 -- 164 i; atomAdd status 5 1
+    atomOr status 6 << 1 and i 31; ret
+  fn inspect v ::
+    let jobs >>> ++ status.4 1 1
+    if or ne status.2 1 ne status.3 101 ::
+      put status 1 1
+    if or ne status.5 ** jobs 64 ne status.6 inv 0 ::
+      put status 1 2
+    for i 0 64 ::
+      if ne get output xor i 63 :2 triangular ++ i 1 ::
+        put status 1 3
+    put status 7 select eq input.15 5 2 and status.4 1; put status 10 output.0; put status 11 output.63; ret
+)

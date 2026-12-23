@@ -1,0 +1,133 @@
+# Integer compute and device applications
+
+This development profile adds `!c2` compute modules and a `!d2` closed
+surface graph. The [scan application](../surface/compute/main.trame)
+is a complete example. A device executable contains the application as
+Vulkan modules. Win32 collects input and font metrics, records commands,
+presents and retires a bounded diagnostic record. There is no host kernel
+interpreter, simulation fallback or dynamic native code in this profile.
+
+## Build and exercise the sample
+
+Use the [surface toolchain](../surface/README.md) with Vulkan 1.3,
+synchronization2, a graphics + compute queue, SPIRV-Tools and the validation
+layer. Provide an unused executable path outside the application's directory.
+
+```powershell
+node tools/verify.mjs --surface
+node tools/tramec-device.mjs bootstrap/surface/compute ../Scan.exe
+node tools/test-device.mjs ../Scan.exe
+../Scan.exe --probe 24 --validation --workload --samples | Out-String
+```
+
+The optional third build argument selects a stem other than `main`. Builds
+are offline, locked and portable within the Win64 development target.
+The wrapper identifies the direct .trame files, checks the exact generated
+SPIR-V against the executable, checks stable inputs and copies without
+overwriting an existing output. Run application checks on those same bytes.
+The older `!a2` compiler, replay, witness and CPU workload entry points stay
+separate. Existing UM16, UM-S and proof formats are unchanged.
+
+## Session and access rules
+
+* Use the normal [revision 2 source syntax](../source/README.md). List
+  imports in dependency order in `kernels`. `!k2` helpers keep explicit
+  parameters. A `!c2` file supplies a name matching the file stem, constants
+  and functions, without a module entry clause. The plan selects void
+  zero-argument functions as entries. Helpers see their arguments and
+  constants. They cannot capture entry storage. Calls go to earlier
+  declarations. View aliases are permitted. A write loan is exclusive in a
+  call. Each distinct reachable buffer specialization has fixed descriptors.
+* A row of `entries` contains name, local X Y Z sizes, shared words, total
+  source loop iterations per invocation (including calls), read-only list and
+  read-write list. Bindings must be unique. Input and metrics are immutable.
+  The compiler checks local products up to 1024, 16384 shared words and
+  16777216 iterations. Hardware limits can be stricter. `shared` starts at
+  zero for each workgroup and becomes visible after an automatic barrier.
+* `gid`, `local`, `group` and `groups` take a literal axis 0, 1 or 2.
+  `popcount` counts set bits. `firstbit` gives the least significant set
+  bit index, or -1 for zero. Scalars are signed 32-bit words and booleans.
+  Checked arithmetic reports faults. `++`, `--` and `**` wrap. Both operands
+  of boolean operators and both arms of `select` are evaluated. Use a branch
+  to protect a conditional read. Wide arithmetic requires shaderInt64.
+* `atomAdd`, `atomMin`, `atomMax`, `atomAnd`, `atomOr` and `atomXor` take
+  writable array, index and value. Min and max use signed order. Operations
+  use relaxed workgroup scope for shared memory and device scope for
+  storage. No return value exposes an implementation-dependent winner.
+  Use disjoint ownership or a common commutative reduction at each address.
+  Mixing an ordinary access with a conflicting concurrent write is invalid.
+  The compiler enforces types, permissions and bounds. Proving application
+  ownership across invocations remains the author's responsibility.
+* `barrier` synchronizes a workgroup with acquire-release visibility for
+  storage and shared memory. It is allowed only in the outer entry sequence
+  before any possible return. Use separate dispatches for a device-wide
+  dependency. A bounded loop fault ends the exhausted loop, allowing later
+  barriers to execute.
+
+## Dispatch and presentation
+
+`startup` runs on the first successful submission and `frame` on each
+submission including the first. Use `run entry x y z` for direct group
+counts. `repeat n` expands a fixed block at link time. A phase holds up to
+4096 source dispatches after expansion with up to four repeat levels.
+`indirect` declares names and maximum group counts. A direct, single
+invocation entry can issue `launch slot x y z` in its outer sequence before
+any return. Zero groups are legal. Every `via entry slot` needs a preceding
+unconditional producer in the same phase. The compiler reserves command
+storage and prevents access as application data. A later direct producer
+can update a slot before reuse.
+
+The loop polls one packet, issues ordered graphics passes (`always`) and
+presents. Graphics bindings point to the same persistent buffers. Dynamic
+instance counts are checked by a generated compute entry and consumed by
+indirect draws. The device owns up to 31 public word arrays (at most
+268435456 words each and 536870912 combined), plus a private command and
+fault array. Hardware limits and allocation checks apply before use.
+The single queue orders initial clears, packet copies, storage accesses,
+indirect commands, graphics, feedback copies and later frames explicitly.
+Two fence-retired slots prevent simultaneous host access. The compute
+allocation survives swapchain replacement. A rejected acquisition retries
+the same input. A minimized surface can advance without presentation.
+
+`report` names 1 to 256 writable words. A nonzero word 0 requests platform
+exit on retirement. Define other words in the application and check them
+explicitly. A separate sticky fault mask terminates a run on retirement.
+Invalid memory operations never form out-of-range pointers or redirect
+stores. An invalid command component becomes zero. Faults invalidate the
+run and have no transactional rollback guarantee.
+
+| Bit value | Meaning |
+|---:|---|
+| 1 | Array bounds |
+| 2 | Overflow, division or shift domain |
+| 4 | Source loop budget |
+| 8 | Dispatch dimension |
+| 16 | Indirect instance count |
+
+## Evidence
+
+`--probe N` exercises the submission loop in a hidden 1920 × 1080 window.
+`--workload` fixes elapsed microseconds to 8334, 8333, 8333 cyclically.
+The event header carries width, height, elapsed time and seed at 0–3,
+event count at 12, submitted index at 14 and case at 15. Use `--case` and
+`--seed` for reproducible inputs. `--compute-only` skips graphics and
+presentation. `--validation` enables Vulkan diagnostics. `--samples` writes
+ordered retired application records, which adds host I/O. The last report
+is always printed in probes. Run diagnostics separately from timing.
+
+With queue timestamps the probe reports execution after prior work drains,
+graphics within execution, submission span and prior queue time. By default
+it also inserts extra query dependencies around each dispatch for attribution.
+`--frame-times` omits those per-dispatch probes. Each scope retains the first
+8192 timings in whole microseconds and reports dropped samples. The GPU total
+sums retained frame samples. Host run time starts before the first poll and
+ends after final queue drain, including first-use buffer initialization and
+presentation, excluding compilation, pipeline creation and teardown. Host
+submission time includes backpressure and excludes the initial poll.
+
+The compiler checks generated modules with spirv-val and a separate binary
+audit of storage interfaces, access forms, synchronization and command ABI.
+The sample checks scan results, atomics, zero and nonzero indirect work,
+retirement order, persistence, rendering submission and five deliberate
+faults. These are development checks. They do not certify every possible
+program, prove race freedom or confer a work-order or release status.

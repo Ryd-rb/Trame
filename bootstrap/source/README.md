@@ -1,7 +1,8 @@
 # Trame source revision 2
 
-The current CPU, GPU, application and build source headers are `!k2 `,
-`!g2 `, `!a2 ` and `!b2 `. Their compilers reject revision 1. This is a
+The CPU, graphics, application and build source headers are `!k2 `,
+`!g2 `, `!a2 ` and `!b2 `. The [compute profile](../gpu/COMPUTE.md) adds
+`!c2 ` modules and `!d2 ` device graphs. Compilers reject revision 1. This is a
 source grammar change only: compact transport, UM16, UM-S, proof schemas
 and binary formats keep their existing identities and checks.
 
