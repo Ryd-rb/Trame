@@ -9,9 +9,11 @@ mod descriptors;
 mod device;
 mod memory;
 mod pipeline;
+mod probe;
 use compute::Compute;
 use device::Gpu;
 use memory::{Buffer, Image};
+use probe::{GpuFrame, HostFrame, Probe, clock, elapsed};
 type Result<T> = std::result::Result<T, Box<dyn std::error::Error>>;
 const SLOTS: usize = 2;
 const COLOR: vk::Format = vk::Format::R8G8B8A8_UNORM;
@@ -126,10 +128,19 @@ impl Surface {
         s.pipelines(g, isa)?;
         Ok(s)
     }
-    fn collect(&mut self, g: &Gpu, i: usize, compute: Option<&mut Compute>) -> Result<()> {
-        if let Some(c) = compute {
-            c.collect(g, i)?;
-        }
+    fn collect(
+        &mut self,
+        g: &Gpu,
+        i: usize,
+        compute: Option<&mut Compute>,
+        probe: Option<&mut Probe>,
+        observed: Option<std::time::Instant>,
+    ) -> Result<()> {
+        let frame = if let Some(c) = compute {
+            c.collect(g, i)?
+        } else {
+            None
+        };
         if self.slots[i].timed {
             let mut values = [0u64; 2];
             // SAFETY: prior submission completed at its fence or device idle.
@@ -146,17 +157,32 @@ impl Surface {
                 .push((delta as f64 * f64::from(g.timestamp_ns) / 1000.) as u64);
             self.slots[i].timed = false;
         }
+        if let Some(p) = probe {
+            p.retire(g, i, frame, observed)?;
+        }
         Ok(())
     }
-    fn finish(&mut self, g: &Gpu, mut compute: Option<&mut Compute>) -> Result<()> {
+    fn finish(
+        &mut self,
+        g: &Gpu,
+        mut compute: Option<&mut Compute>,
+        mut probe: Option<&mut Probe>,
+    ) -> Result<()> {
         // SAFETY: sole owner of the only device queue.
         unsafe {
             self.d.device_wait_idle()?;
         }
+        let observed = clock(probe.as_deref());
         // The next reusable slot is the oldest outstanding submission. Drain
         // in that order so a stale report can never replace a newer one.
         for offset in 0..SLOTS {
-            self.collect(g, (self.next + offset) % SLOTS, compute.as_deref_mut())?;
+            self.collect(
+                g,
+                (self.next + offset) % SLOTS,
+                compute.as_deref_mut(),
+                probe.as_deref_mut(),
+                observed,
+            )?;
         }
         stats("GPU commands", &mut self.times);
         Ok(())
@@ -166,7 +192,10 @@ impl Surface {
         g: &Gpu,
         m: &Memory,
         mut compute: Option<&mut Compute>,
+        mut probe: Option<&mut Probe>,
     ) -> Result<(bool, bool)> {
+        let attempt = clock(probe.as_deref());
+        let mut host = HostFrame::default();
         let index = self.next;
         let fence = self.slots[index].fence;
         // SAFETY: a slot is reused only after all its uploads and commands
@@ -174,17 +203,34 @@ impl Surface {
         // its corresponding image. All submissions target this one queue.
         unsafe {
             self.d.wait_for_fences(&[fence], true, 10_000_000_000)?;
-            self.collect(g, index, compute.as_deref_mut())?;
+            host.fence_us = elapsed(attempt);
+            let observed = clock(probe.as_deref());
+            self.collect(
+                g,
+                index,
+                compute.as_deref_mut(),
+                probe.as_deref_mut(),
+                observed,
+            )?;
             let ready = self.slots[index].ready;
+            let acquire = clock(probe.as_deref());
             let (image, changed) =
                 match g
                     .swap
                     .acquire_next_image(self.chain, 5_000_000_000, ready, vk::Fence::null())
                 {
                     Ok(a) => a,
-                    Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => return Ok((false, true)),
+                    Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => {
+                        host.acquire_us = elapsed(acquire);
+                        if let Some(p) = probe {
+                            p.retry(host, attempt);
+                        }
+                        return Ok((false, true));
+                    }
                     Err(e) => return Err(e.into()),
                 };
+            host.acquire_us = elapsed(acquire);
+            let recording = clock(probe.as_deref());
             if let Some(c) = compute.as_deref_mut() {
                 c.upload(index, m);
             } else {
@@ -215,7 +261,13 @@ impl Surface {
                 c.before(cmd, index);
                 c.graphics_start(cmd, index);
             }
-            self.record(index, image as usize, m, compute.as_deref())?;
+            self.record(
+                index,
+                image as usize,
+                m,
+                compute.as_deref(),
+                probe.as_deref_mut(),
+            )?;
             if let Some(c) = compute.as_deref() {
                 c.graphics_end(cmd, index);
                 c.after(cmd, index);
@@ -230,6 +282,7 @@ impl Surface {
             }
             self.d.end_command_buffer(cmd)?;
             self.d.reset_fences(&[fence])?;
+            host.record_us = elapsed(recording);
             let wait = [ready];
             let signals = [self.complete[image as usize]];
             let list = [cmd];
@@ -239,7 +292,10 @@ impl Surface {
                 .wait_dst_stage_mask(&stages)
                 .command_buffers(&list)
                 .signal_semaphores(&signals)];
+            let submitting = clock(probe.as_deref());
             self.d.queue_submit(g.queue, &submit, fence)?;
+            let submitted_at = clock(probe.as_deref());
+            host.submit_us = elapsed(submitting);
             if let Some(c) = compute.as_deref_mut() {
                 c.submitted(index);
             }
@@ -251,7 +307,14 @@ impl Surface {
                 .wait_semaphores(&signals)
                 .swapchains(&chains)
                 .image_indices(&indices);
-            match g.swap.queue_present(g.queue, &present) {
+            let presenting = clock(probe.as_deref());
+            let result = g.swap.queue_present(g.queue, &present);
+            let presented_at = clock(probe.as_deref());
+            host.present_us = elapsed(presenting);
+            if let Some(p) = probe {
+                p.submitted(index, host, attempt, submitted_at, presented_at);
+            }
+            match result {
                 Ok(suboptimal) => Ok((true, changed || suboptimal)),
                 Err(vk::Result::ERROR_OUT_OF_DATE_KHR) => Ok((compute.is_some(), true)),
                 Err(e) => Err(e.into()),
@@ -259,7 +322,15 @@ impl Surface {
         }
     }
     #[cfg(trame_device)]
-    fn advance(&mut self, g: &Gpu, m: &Memory, compute: &mut Compute) -> Result<()> {
+    fn advance(
+        &mut self,
+        g: &Gpu,
+        m: &Memory,
+        compute: &mut Compute,
+        mut probe: Option<&mut Probe>,
+    ) -> Result<()> {
+        let attempt = clock(probe.as_deref());
+        let mut host = HostFrame::default();
         let index = self.next;
         let slot = &self.slots[index];
         let (cmd, fence) = (slot.cmd, slot.fence);
@@ -267,7 +338,10 @@ impl Surface {
         // submission touches neither acquire nor presentation semaphores.
         unsafe {
             self.d.wait_for_fences(&[fence], true, 10_000_000_000)?;
-            self.collect(g, index, Some(compute))?;
+            host.fence_us = elapsed(attempt);
+            let observed = clock(probe.as_deref());
+            self.collect(g, index, Some(compute), probe.as_deref_mut(), observed)?;
+            let recording = clock(probe.as_deref());
             compute.upload(index, m);
             self.d
                 .reset_command_buffer(cmd, vk::CommandBufferResetFlags::empty())?;
@@ -280,12 +354,19 @@ impl Surface {
             compute.after(cmd, index);
             self.d.end_command_buffer(cmd)?;
             self.d.reset_fences(&[fence])?;
+            host.record_us = elapsed(recording);
+            let submitting = clock(probe.as_deref());
             self.d.queue_submit(
                 g.queue,
                 &[vk::SubmitInfo::default().command_buffers(&[cmd])],
                 fence,
             )?;
+            let submitted_at = clock(probe.as_deref());
+            host.submit_us = elapsed(submitting);
             compute.submitted(index);
+            if let Some(p) = probe {
+                p.submitted(index, host, attempt, submitted_at, None);
+            }
             self.slots[index].timed = false;
             self.next = (index + 1) % SLOTS;
         }
@@ -327,6 +408,7 @@ impl Drop for Surface {
 pub struct Renderer {
     current: Option<Surface>,
     compute: Option<Compute>,
+    probe: Option<Probe>,
     gpu: Gpu,
     size: [u32; 2],
     atlas: Vec<u8>,
@@ -343,6 +425,11 @@ impl Renderer {
         // SAFETY: forwarded window lifetime contract.
         let gpu = unsafe { Gpu::new(hwnd, module, options) }.map_err(|e| e.to_string())?;
         let timing = options.probe.is_some();
+        let probe = if timing {
+            Some(Probe::new(&gpu, options).map_err(|e| e.to_string())?)
+        } else {
+            None
+        };
         let compute = COMPUTE
             .map(|spec| Compute::new(&gpu, spec, options))
             .transpose()
@@ -361,6 +448,7 @@ impl Renderer {
         Ok(Self {
             current,
             compute,
+            probe,
             gpu,
             size,
             atlas,
@@ -371,7 +459,7 @@ impl Renderer {
         if self.size != size || self.current.is_none() {
             if let Some(surface) = self.current.as_mut() {
                 surface
-                    .finish(&self.gpu, self.compute.as_mut())
+                    .finish(&self.gpu, self.compute.as_mut(), self.probe.as_mut())
                     .map_err(|e| e.to_string())?;
             }
             drop(self.current.take());
@@ -392,7 +480,7 @@ impl Renderer {
             .current
             .as_mut()
             .unwrap()
-            .draw(&self.gpu, m, self.compute.as_mut())
+            .draw(&self.gpu, m, self.compute.as_mut(), self.probe.as_mut())
             .map_err(|e| e.to_string())?;
         if rebuild {
             self.size = [0, 0];
@@ -414,12 +502,12 @@ impl Renderer {
         self.current
             .as_mut()
             .ok_or("advance requires a live renderer")?
-            .advance(&self.gpu, m, compute)
+            .advance(&self.gpu, m, compute, self.probe.as_mut())
             .map_err(|e| e.to_string())
     }
     pub fn finish(mut self, span: Option<std::time::Instant>) -> std::result::Result<(), String> {
         if let Some(s) = &mut self.current {
-            s.finish(&self.gpu, self.compute.as_mut())
+            s.finish(&self.gpu, self.compute.as_mut(), self.probe.as_mut())
                 .map_err(|e| e.to_string())?;
         }
         if let Some(c) = &mut self.compute {
@@ -436,6 +524,9 @@ impl Renderer {
                 }
                 println!();
             }
+        }
+        if let Some(p) = &mut self.probe {
+            p.finish();
         }
         drop(self);
         device::check_reports().map_err(|e| e.to_string())

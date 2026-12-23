@@ -11,8 +11,8 @@ function probe(n,id,flags=[]){
   process.stdout.write(r.stdout);process.stderr.write(r.stderr);
   return r;
 }
-for(const n of [1,2,7,24,31]){
-  const r=probe(n,0,['--samples',...(n===31?['--compute-only','--frame-times']:[])]);
+for(const n of [1,2,7,24,29,31]){
+  const r=probe(n,0,['--samples',...(n===31?['--compute-only']:[]),...(n>=29?['--frame-times']:[])]);
   assert.equal(r.status,0);
   assert.match(r.stderr,/^Vulkan created prefix us=\d+\r?$/m);
   const report=r.stdout.match(/^device report ([-\d ]+)\r?$/m);
@@ -28,7 +28,32 @@ for(const n of [1,2,7,24,31]){
     assert.deepEqual(row.split(' ').map(Number),[0,0,1,101,k,Math.ceil(k/2)*64,-1,k%2,1920,1080,2080,1]);
   }
   assert.match(r.stdout,/^host run through drain us=\d+\r?$/m);
-  if(n===31)assert.doesNotMatch(r.stdout,/^GPU prefix /m);
+  assert.match(r.stdout,new RegExp('^host command recording n='+n+' ','m'));
+  if(n<29){
+    if(/^GPU prefix /m.test(r.stdout))assert.match(r.stdout,/^GPU pass 00 .+ target=display n=/m);
+    assert.doesNotMatch(r.stdout,/^frame_time /m);
+  }else{
+    assert.doesNotMatch(r.stdout,/^GPU (prefix|pass \d+) /m);
+    const rows=Array.from(r.stdout.matchAll(/^frame_time (.+)$/gm));
+    assert.equal(rows.length,n);
+    for(const [i,[,fields]] of rows.entries()){
+      const row=Object.fromEntries(fields.trim().split(' ').map(item=>{
+        const [name,value]=item.split('=');
+        assert.match(value,/^\d+$/);
+        return [name,Number(value)];
+      }));
+      assert.equal(row.index,i);
+      assert.equal(row.rendered,Number(n!==31));
+      assert.equal(row.host_submit_interval_valid,Number(i>0));
+      assert.equal(row.host_present_return_interval_valid,Number(i>0&&n!==31));
+      assert.equal(row.host_fence_observed_interval_valid,Number(i>0));
+      assert.equal(row.gpu_end_interval_valid,Number(row.gpu_available&&i>0));
+      if(n===31)assert.equal(row.gpu_graphics_us,0);
+      assert(row.gpu_frame_us>=row.gpu_graphics_us);
+      assert(row.host_attempt_us>=row.host_submit_us);
+    }
+    assert(r.stdout.includes('frame_time_summary retained='+n+' dropped=0'));
+  }
 }
 for(const [id,mask] of [[1,8],[2,2],[3,1],[4,4],[5,16]]){
   const over=probe(1,id);

@@ -263,3 +263,51 @@ fn helpers_are_lexically_scoped() {
         .is_err()
     );
 }
+
+#[test]
+fn command_shape_does_not_invalidate_unrelated_pipelines_or_authorize_padding() {
+    let mut p = Program::default();
+    p.import(
+        "compute",
+        b"!c2 (name compute const () decls :
+  fn stage v ::
+    let i gid 0; put dest i add source.i 1; ret
+)",
+    )
+    .unwrap();
+    let mut spec = layout();
+    let e = entry();
+    let original = p.compile(&spec, &e).unwrap();
+    spec.launches.push(Launch {
+        name: "extra".into(),
+        max: [32, 1, 1],
+    });
+    spec.passes = 2;
+    let extended = p.compile(&spec, &e).unwrap();
+    assert_eq!(original.words, extended.words);
+    audit::check(&original.words, &spec, &e).unwrap();
+    let draws = p
+        .draws(
+            &spec,
+            &[Draw {
+                slot: 1,
+                index: 0,
+                vertices: 3,
+                limit: 32,
+                pass: 1,
+            }],
+        )
+        .unwrap();
+    let draw_entry = Entry {
+        name: "TrameDraw".into(),
+        local: [1; 3],
+        shared_words: 0,
+        iterations: 1,
+        reads: vec!["dest".into()],
+        writes: vec![],
+        single: true,
+    };
+    audit::check(&draws.words, &spec, &draw_entry).unwrap();
+    spec.passes = 1;
+    assert!(audit::check(&draws.words, &spec, &draw_entry).is_err());
+}

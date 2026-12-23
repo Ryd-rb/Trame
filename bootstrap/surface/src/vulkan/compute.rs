@@ -4,7 +4,7 @@ use super::*;
 use std::ffi::CString;
 use vk::{AccessFlags2 as Access, PipelineStageFlags2 as Stage};
 
-const SAMPLES: usize = 8192;
+const SAMPLES: usize = 16_384;
 
 struct PacketSlot {
     uploads: Vec<(usize, Buffer)>,
@@ -79,8 +79,9 @@ impl Compute {
             .len()
             .checked_add(spec.frame.len())
             .ok_or("compute graph is too large")?;
+        let detailed_dispatches = if per_kernel { dispatches } else { 0 };
         let stride = u32::try_from(
-            dispatches
+            detailed_dispatches
                 .checked_mul(2)
                 .and_then(|n| n.checked_add(6))
                 .ok_or("compute query count overflow")?,
@@ -113,7 +114,13 @@ impl Compute {
             },
             samples: if profiled {
                 (0..spec.kernels.len() + 4)
-                    .map(|_| Vec::with_capacity(SAMPLES))
+                    .map(|i| {
+                        Vec::with_capacity(if i < spec.kernels.len() && !per_kernel {
+                            0
+                        } else {
+                            SAMPLES
+                        })
+                    })
                     .collect()
             } else {
                 vec![]
@@ -158,7 +165,7 @@ impl Compute {
                     vk::BufferUsageFlags::TRANSFER_DST,
                 )?,
                 pending: false,
-                kernels: Vec::with_capacity(if profiled { dispatches } else { 0 }),
+                kernels: Vec::with_capacity(if profiled { detailed_dispatches } else { 0 }),
                 rendered: false,
             });
         }
@@ -653,9 +660,9 @@ impl Compute {
         self.initialized = true;
         self.slots[slot].pending = true;
     }
-    pub fn collect(&mut self, g: &Gpu, slot: usize) -> Result<()> {
+    pub fn collect(&mut self, g: &Gpu, slot: usize) -> Result<Option<GpuFrame>> {
         if !self.slots[slot].pending {
-            return Ok(());
+            return Ok(None);
         }
         self.slots[slot].pending = false;
         let readback = &self.slots[slot].readback;
@@ -678,6 +685,11 @@ impl Compute {
             }
             writeln!(out)?;
         }
+        let mut frame = GpuFrame {
+            index: self.retired,
+            rendered: self.slots[slot].rendered,
+            ..Default::default()
+        };
         self.retired = self.retired.wrapping_add(1);
         if self.query != vk::QueryPool::null() {
             let count = 6 + self.slots[slot].kernels.len() * 2;
@@ -720,14 +732,28 @@ impl Compute {
             for i in 0..self.slots[slot].kernels.len() {
                 self.sample(g, self.slots[slot].kernels[i], 6 + i * 2, 7 + i * 2);
             }
+            frame.available = true;
+            frame.execution_us = self.duration(g, 2, 3);
+            frame.graphics_us = if frame.rendered {
+                self.duration(g, 4, 5)
+            } else {
+                0
+            };
+            frame.submission_us = self.duration(g, 0, 1);
+            frame.queue_us = self.duration(g, 0, 2);
+            frame.end_tick = self.values[3];
         }
-        Ok(())
+        Ok(Some(frame))
     }
-    fn sample(&mut self, g: &Gpu, scope: usize, first: usize, last: usize) {
+    fn duration(&self, g: &Gpu, first: usize, last: usize) -> u64 {
         let mask = u64::MAX >> (64 - g.timestamp_bits);
         let delta = self.values[last].wrapping_sub(self.values[first]) & mask;
+        (delta as f64 * f64::from(g.timestamp_ns) / 1000.) as u64
+    }
+    fn sample(&mut self, g: &Gpu, scope: usize, first: usize, last: usize) {
         if self.samples[scope].len() < SAMPLES {
-            self.samples[scope].push((delta as f64 * f64::from(g.timestamp_ns) / 1000.) as u64);
+            let us = self.duration(g, first, last);
+            self.samples[scope].push(us);
         } else {
             self.dropped[scope] += 1;
         }

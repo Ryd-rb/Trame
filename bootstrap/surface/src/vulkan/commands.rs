@@ -133,6 +133,7 @@ impl Surface {
         image: usize,
         m: &Memory,
         compute: Option<&Compute>,
+        mut probe: Option<&mut Probe>,
     ) -> Result<()> {
         let d = &self.d;
         let cmd = self.slots[slot].cmd;
@@ -142,6 +143,9 @@ impl Surface {
         // SAFETY: every draw uses this descriptor layout and slot.
         unsafe {
             d.cmd_bind_descriptor_sets(cmd, point, self.layout, 0, &[self.slots[slot].set], &[]);
+        }
+        if let Some(p) = probe.as_deref_mut() {
+            p.graphics_begin(cmd, slot);
         }
         let mut displaying = false;
         let mut dynamic = 0u64;
@@ -162,6 +166,11 @@ impl Surface {
             };
             if n == 0 {
                 continue;
+            }
+            // Consecutive completion boundaries are valid inside dynamic
+            // rendering. The probe inserts timestamps only, never barriers.
+            if let Some(timing) = probe.as_deref_mut() {
+                timing.pass_begin(cmd, slot, i);
             }
             if let Some(target) = p.target {
                 rec.begin(&self.textures[target]);
@@ -189,6 +198,9 @@ impl Surface {
             return Err("no base display pass".into());
         }
         rec.end(display, true);
+        if let Some(timing) = probe {
+            timing.graphics_end(cmd, slot);
+        }
         Ok(())
     }
     pub fn upload(&self, g: &Gpu, img: &Image, bytes: &[u8]) -> Result<()> {

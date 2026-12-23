@@ -74,7 +74,9 @@ counts. `repeat n` expands a fixed block at link time. A phase holds up to
 invocation entry can issue `launch slot x y z` in its outer sequence before
 any return. Zero groups are legal. Every `via entry slot` needs a preceding
 unconditional producer in the same phase. The compiler reserves command
-storage and prevents access as application data. A later direct producer
+storage and prevents access as application data. Its fixed 897 words keep
+unrelated shader modules stable across changes to the number of commands.
+The binary checker rejects writes to undeclared rows and padding. A later direct producer
 can update a slot before reuse.
 
 The loop polls one packet, issues ordered graphics passes (`always`) and
@@ -121,11 +123,25 @@ the probe reports execution after prior work drains,
 graphics within execution, submission span and prior queue time. By default
 it also inserts extra query dependencies around each dispatch for attribution.
 `--frame-times` omits those per-dispatch probes. Each scope retains the first
-8192 timings in whole microseconds and reports dropped samples. The GPU total
+16384 timings in whole microseconds and reports dropped samples. The GPU total
 sums retained frame samples. Host run time starts before the first poll and
 ends after final queue drain, including first-use buffer initialization and
 presentation, excluding compilation, pipeline creation and teardown. Host
 submission time includes backpressure and excludes the initial poll.
+
+Detailed probes also bracket graphics passes with consecutive bottom-of-pipe
+timestamps. These deltas include pipeline overlap and transitions, including
+mip generation on offscreen passes. The markers inside dynamic rendering
+have no intervening execution barriers. These scopes describe completion
+boundaries and should not be added to the enclosing graphics scope.
+
+Use both `--samples` and `--frame-times` to print up to 16384 ordered
+`frame_time` rows after drain, with integer microseconds for the host API
+calls and GPU frame, graphics, and end-marker intervals. Check availability,
+interval validity and the dropped-row summary. The time between present
+returns is a host observation. The fence observation is an upper bound on
+GPU completion latency. Neither measures the physical display. Sample
+reports still incur stdout cost during the run.
 
 The compiler checks generated modules with spirv-val and a separate binary
 audit of storage interfaces, access forms, synchronization and command ABI.

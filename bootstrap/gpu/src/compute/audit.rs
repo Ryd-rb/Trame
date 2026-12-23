@@ -62,7 +62,7 @@ impl Facts {
             if !self.guarded(value, Op::ULessThanEqual, max) {
                 return Err("unbounded dispatch dimension".into());
             }
-        } else if e.name != "TrameDraw" || offset >= l.private_words() - 1 {
+        } else if e.name != "TrameDraw" || offset >= l.draw_base() + 4 * l.passes {
             return Err("invalid draw argument writer".into());
         } else {
             match (offset - l.draw_base()) % 4 {

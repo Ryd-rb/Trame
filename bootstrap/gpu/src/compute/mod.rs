@@ -66,14 +66,19 @@ impl Layout {
     pub fn draw_base(&self) -> u32 {
         self.launches.len() as u32 * 3
     }
+    /// Reserve the whole command ABI so the fault word and SPIR-V block
+    /// size stay fixed when an unrelated dispatch or draw is added. Only
+    /// declared commands are accessible. The final word is the fault mask.
     pub fn private_words(&self) -> u32 {
-        self.draw_base() + 4 * self.passes + 1
+        3 * Self::MAX_LAUNCHES as u32 + 4 * Self::MAX_PASSES + 1
     }
+    const MAX_LAUNCHES: usize = 256;
+    const MAX_PASSES: u32 = 32;
     fn check(&self) -> Result<()> {
         if self.storage.is_empty()
             || self.storage.len() > 31
-            || self.launches.len() > 256
-            || self.passes > 32
+            || self.launches.len() > Self::MAX_LAUNCHES
+            || self.passes > Self::MAX_PASSES
         {
             return Err("compute graph resource limit".into());
         }
