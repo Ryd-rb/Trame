@@ -143,13 +143,15 @@ mod tests {
             for byte in [a, b, 17] {
                 class[byte as usize] = true;
             }
-            for end in 0..=73 {
+            for end in 0..=128 {
                 for byte in 0..=255u8 {
-                    let mut data: [u8; 74] =
+                    let mut data: [u8; 129] =
                         std::array::from_fn(|i| if i % 2 == 0 { a } else { b });
                     data[end] = byte;
-                    if end < 73 {
-                        data[end + 1] = 39;
+                    // Leave the rest of the block valid so that a single
+                    // missed rejection cannot be masked by a second one.
+                    if end + 32 < data.len() {
+                        data[end + 32] = 39;
                     }
                     let expected = data.iter().take_while(|&&v| class[v as usize]).count();
                     assert_eq!(class_prefix(&data, &class), expected);

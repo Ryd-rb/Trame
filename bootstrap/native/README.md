@@ -77,6 +77,13 @@ A bounded chain of two-word rows can use one check for the prefix, capacity and 
 
 An indexed fill and subsequent loops in the same multi-column function can share their original grants. The [bulk induction proof](lower/bulk.rs) checks that only the unit-stride cursor changes on the backedge. A complete fill costs twelve ticks per element. A short grant or low credit resumes the original checked loop before the first write.
 
+[Bitset reductions](src/bulk.rs) reserve 399 ticks per word for counting,
+charge 15 plus six per set bit, then reuse the balance for further complete
+chunks. Count and pairwise updates stop at the first incomplete word under
+the active grants and initialization marks. A pairwise update requires
+distinct regions and writes only the common initialized prefix. The ordinary
+loop handles the rest, including any partial operation or fault.
+
 The [indexed sift recognizer](lower/indexed.rs) verifies a d-ary search, the key and ID comparison, the indirect minimum, both placements and the carried hole index. The [runtime](src/loan/indexed.rs) bounds the depth by 64 moves for arity at least two. An upward move costs 48 ticks. A downward move across `k` children costs `28 + 30k`. The no-move branch after a comparison pays the same cost as a move, including the final placement. A root or leaf needs 22 ticks. Descent through the parent bound also pays five entry ticks. An invalid child restarts the checked graph at the current hole with all completed moves charged. The size and degree are invariant, so the restart pays the pure entry instructions exactly once. Short budgets and unsupported shapes keep the original store order and cutoffs.
 
 [Packed population prefixes](lower/packed.rs) require eight full words and a verified packing loop. The first seven counts occupy nine bits each. Partial groups retain masking and individual instruction checks. For selection, the generator verifies the complete word, complement, population and bit-selection helpers. A byte population prefix locates the byte containing the requested rank and a fixed table gives the bit within that byte. The original loop count determines the charge even when the rank is invalid.

@@ -108,6 +108,48 @@ fn run<const TRACE: bool>(op: Op, case: Case, n: u64, limit: u64) -> Outcome {
 }
 
 #[test]
+fn initialized_prefix_resumes_at_the_first_unreadable_word() {
+    fn attempt<const TRACE: bool>(limit: u64, count: bool, initialized: u64) -> Outcome {
+        let mut dst = [1; 32];
+        let mut src = [2; 32];
+        let mut packed = [0; 4];
+        let mut marks = [false; 32];
+        let mut regions = [
+            Region::uninitialized_packed(&mut dst, &mut packed, 8).unwrap(),
+            Region::uninitialized(&mut src, &mut marks, 8).unwrap(),
+        ];
+        let mut vm = Machine::<TRACE>::new(&mut regions, limit).unwrap();
+        let (p, q) = (vm.base(0).unwrap(), vm.base(1).unwrap());
+        let result = bitset::v_clear(&mut vm, p, 4).and_then(|_| {
+            bitset::v_clear(&mut vm, q, initialized)?;
+            if count {
+                bitset::v_count(&mut vm, q, 4)
+            } else {
+                bitset::v_difference(&mut vm, p, q, 4)
+            }
+        });
+        let ticks = vm.ticks();
+        Outcome {
+            result,
+            ticks,
+            dst,
+            src,
+            marks,
+        }
+    }
+    for count in [false, true] {
+        for initialized in [1, 3, 4] {
+            for limit in (0..=300).chain([550, 900, u64::MAX]) {
+                assert_eq!(
+                    attempt::<false>(limit, count, initialized),
+                    attempt::<true>(limit, count, initialized)
+                );
+            }
+        }
+    }
+}
+
+#[test]
 fn large_populations_and_partially_paid_chunks_match_the_guest() {
     let data: Vec<u8> = (0..256_u64)
         .flat_map(|i| i.wrapping_mul(0x9e3779b97f4a7c15).to_le_bytes())

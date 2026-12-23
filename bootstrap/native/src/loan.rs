@@ -451,7 +451,13 @@ impl Fuel {
             let weight = u64::from(x.count_ones());
             if k < weight {
                 let offset = offset as u64;
-                let bit = bit_position(x, k).expect("rank below population");
+                // With at most one hole, the rank is its own index until
+                // the hole, then one less. All ones has a sentinel at 64.
+                let bit = if weight >= 63 {
+                    k + u64::from(k >= u64::from(x.trailing_ones()))
+                } else {
+                    bit_position(x, k).expect("rank below population")
+                };
                 self.balance -= offset * 37;
                 // 34 through the test, then multiply, call, the
                 // 21+6k selection, addition and return.
@@ -1243,6 +1249,35 @@ mod tests {
                         .map(|r| r.exclusive_column(true).is_some()),
                     bits.map(|b| b == 3)
                 );
+            }
+        }
+    }
+
+    #[test]
+    fn select_dense_words_preserves_rank_and_payment() {
+        for hole in 0..=65u32 {
+            let x = match hole {
+                65 => !((1u64 << 21) | (1u64 << 43)),
+                _ => !1u64.checked_shl(hole).unwrap_or(0),
+            };
+            for ones in [false, true] {
+                let mask = if ones { 0 } else { u64::MAX };
+                let words = [mask.to_le_bytes(), (x ^ mask).to_le_bytes()];
+                for (rank, bit) in (0..64u64).filter(|&i| x & (1u64 << i) != 0).enumerate() {
+                    let k = rank as u64;
+                    let cost = 37 + 59 + 6 * k;
+                    for fuel in [cost - 1, cost, cost + 1] {
+                        let mut f = Fuel::new(fuel);
+                        let got = f.select_full(&words, 128, 0, k, ones);
+                        let expected = if fuel < cost {
+                            Err(Fault::Limit)
+                        } else {
+                            Ok(Some(64 + bit))
+                        };
+                        assert_eq!(got, expected);
+                        assert_eq!(f.balance, fuel.saturating_sub(cost));
+                    }
+                }
             }
         }
     }

@@ -6,7 +6,7 @@ use std::ops::Range;
 
 // Each grant is one interval. With an eight-byte stride, checking both
 // endpoints covers the whole interval including the intermediate alignments.
-// Tracked reads need a per-byte initialization check and stay scalar.
+// Tracked reads go through readable_prefix, which also checks interior marks.
 fn extent(
     region: &Region<'_>,
     base: u64,
@@ -31,6 +31,42 @@ fn extent(
         region.check::<8>(offset, write).ok()
     };
     Some(check(first)?.start..check(last)?.end)
+}
+
+// A successful first read fixes alignment. Intersect the grants, then
+// stop before the first partially initialized word. The caller supplies
+// a positive range of paid iterations. No marks can change under this loan.
+#[inline]
+fn readable_prefix(
+    region: &Region<'_>,
+    base: u64,
+    words: Range<u64>,
+    write: bool,
+) -> Option<Range<usize>> {
+    let at = base.checked_add(words.start.checked_mul(8)?)?;
+    let start = region.check::<8>(at, false).ok()?.start;
+    let limit = if write {
+        region.check::<8>(at, true).ok()?;
+        region.read.end.min(region.write.end)
+    } else {
+        region.read.end
+    };
+    let n = (words.end - words.start).min(((limit - start) / 8) as u64) as usize;
+    let ready = match &region.storage {
+        Storage::Packed(_, marks) => marks[start / 8..][..n]
+            .iter()
+            .position(|&x| x != u8::MAX)
+            .unwrap_or(n),
+        Storage::Flags(_, marks) => {
+            marks[start..][..8 * n]
+                .iter()
+                .position(|&x| !x)
+                .unwrap_or(8 * n)
+                / 8
+        }
+        Storage::Immutable(_) | Storage::Exclusive(_) => n,
+    };
+    (ready > 0).then_some(start..start + 8 * ready)
 }
 
 #[allow(dead_code, reason = "a single-module build may omit these patterns")]
@@ -101,15 +137,26 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
         let cost = 2 + 3 * 8 + u64::from(INVERT) + 6;
         let end = self.bulk_prefix(i, bound, cost)?;
         total.checked_add(end - i)?;
-        let dst = extent(self.region(p).ok()?, p.offset, i..end, true, true)?;
-        let src = extent(self.region(q).ok()?, q.offset, i..end, true, false)?;
+        if p.region == q.region {
+            return None;
+        }
+        let (left_region, right_region) = (self.region(p).ok()?, self.region(q).ok()?);
+        let dst = readable_prefix(left_region, p.offset, i..end, true)?;
+        let stop = i + (dst.len() / 8) as u64;
+        let src = readable_prefix(right_region, q.offset, i..stop, false)?;
+        let end = i + (src.len() / 8) as u64;
         // Distinct safe borrows exclude all overlap. The original graph
         // handles aliased arguments (including shifted aliases) in order.
         let [a, b] = self.regions.get_disjoint_mut([p.region, q.region]).ok()?;
-        let Storage::Exclusive(data) = &mut a.storage else {
-            return None;
+        // All destination bytes already carry initialization marks. A
+        // shorter source restricts the zip and debit to the common prefix.
+        let data = match &mut a.storage {
+            Storage::Exclusive(data) | Storage::Flags(data, _) | Storage::Packed(data, _) => data,
+            Storage::Immutable(_) => return None,
         };
-        let left = data[dst].as_chunks_mut::<8>().0;
+        let left = data[dst.start..dst.start + src.len()]
+            .as_chunks_mut::<8>()
+            .0;
         let right = b.bytes()[src].as_chunks::<8>().0;
         let mut changed = 0u64;
         for (x, y) in left.iter_mut().zip(right) {
@@ -131,6 +178,22 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
         bound: u64,
         total: u64,
     ) -> Option<(u64, u64)> {
+        // The lowering asks once, before entering the scalar loop. Sparse
+        // words consume much less than the worst case. Use the remaining
+        // credit for further nonoverlapping chunks. A later decline must
+        // return the last committed cursor and accumulator, never None.
+        let mut done = self.count_chunk(p, i, bound, total)?;
+        while done.0 < bound {
+            let Some(next) = self.count_chunk(p, done.0, bound, done.1) else {
+                break;
+            };
+            done = next;
+        }
+        Some(done)
+    }
+
+    #[inline]
+    fn count_chunk(&mut self, p: Ptr, i: u64, bound: u64, total: u64) -> Option<(u64, u64)> {
         // Worst case for admission only. Debit the exact number of set bits.
         // Two headers, one call, two back/forward transfers, one increment.
         const BASE: u64 = 2 + 8 + 1 + 2 + 1 + 1;
@@ -138,7 +201,8 @@ impl<const TRACE: bool> Machine<'_, '_, TRACE> {
         let end = self.bulk_prefix(i, bound, BASE + 64 * PER_BIT)?;
         total.checked_add((end - i).checked_mul(64)?)?;
         let region = self.region(p).ok()?;
-        let span = extent(region, p.offset, i..end, true, false)?;
+        let span = readable_prefix(region, p.offset, i..end, false)?;
+        let end = i + (span.len() / 8) as u64;
         let set = population(region.bytes()[span].as_chunks::<8>().0);
         self.remaining -= (end - i) * BASE + set * PER_BIT;
         Some((end, total + set))
@@ -229,6 +293,69 @@ fn population(words: &[[u8; 8]]) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn sparse_words_reuse_unused_credit() {
+        let mut regions = [Region::input(&[0; 8 * 256], 8).unwrap()];
+        let mut vm = Machine::<false>::new(&mut regions, 15 * 256 + 3).unwrap();
+        let p = vm.base(0).unwrap();
+        assert_eq!(vm.bulk_count(p, 0, 256, 0), Some((230, 0)));
+        assert_eq!(vm.ticks(), 15 * 230);
+    }
+
+    #[test]
+    fn later_overflow_cannot_discard_a_paid_chunk() {
+        let mut regions = [Region::input(&[1; 16], 8).unwrap()];
+        let mut vm = Machine::<false>::new(&mut regions, 500).unwrap();
+        let p = vm.base(0).unwrap();
+        assert_eq!(
+            vm.bulk_count(p, 0, 2, u64::MAX - 64),
+            Some((1, u64::MAX - 56))
+        );
+        assert_eq!(vm.ticks(), 63);
+    }
+
+    #[test]
+    fn prefix_stops_before_a_single_missing_byte() {
+        for missing in 0..2 {
+            for hole in 16..24 {
+                let mut a = [0; 32];
+                let mut b = [0; 32];
+                let mut packed = [0; 4];
+                let mut marks = [false; 32];
+                let mut regions = [
+                    Region::uninitialized_packed(&mut a, &mut packed, 8).unwrap(),
+                    Region::uninitialized(&mut b, &mut marks, 8).unwrap(),
+                ];
+                let mut vm = Machine::<false>::new(&mut regions, u64::MAX).unwrap();
+                let p = vm.base(0).unwrap();
+                let q = vm.base(1).unwrap();
+                for (id, ptr) in [p, q].into_iter().enumerate() {
+                    for byte in 8..32 {
+                        if (id, byte) != (missing, hole) {
+                            let at = vm.off(ptr, byte).unwrap();
+                            vm.write(at, [1 + id as u8]).unwrap();
+                        }
+                    }
+                }
+                let short = [p, q][missing];
+                assert_eq!(vm.bulk_count(short, 1, 4, 0), Some((2, 8)));
+                assert_eq!(
+                    vm.bulk_zip::<false>(p, q, 1, 4, 0, |x, y| x | y),
+                    Some((2, 1))
+                );
+                assert_eq!(vm.bulk_count(short, 2, 4, 0), None);
+                assert_eq!(vm.bulk_zip::<false>(p, q, 2, 4, 0, |x, y| x | y), None);
+                assert_eq!(vm.ticks(), 15 + 6 * 8 + 32);
+                assert_eq!(&vm.bytes(0).unwrap()[8..16], &[3; 8]);
+                assert_eq!(&vm.bytes(0).unwrap()[24..], &[1; 8]);
+                assert_eq!(
+                    vm.checked_bytes(vm.off(short, 16).unwrap(), 8),
+                    Err(super::super::Fault::Uninitialized)
+                );
+            }
+        }
+    }
 
     #[test]
     fn carry_planes_preserve_each_prefix_and_tail() {
