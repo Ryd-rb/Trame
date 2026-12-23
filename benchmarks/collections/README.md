@@ -10,6 +10,13 @@ The [20-structure run](results/avl/README.md) compares 58 workloads by size and 
 
 The [512 comparisons and four-size controls](results/7945hx/checked.md) include complete results for regressions, timing schedules and held-out sizes. The release executable can also check an older schedule with `--schedule-check ORIGINAL_EXE FILE`. Use `--train` only for separate profile training. Build the `scans` example for the 32-row suite and run `summary --scans FILE` for its report.
 
+Two standalone examples use the same release profile. The
+[bit operations](examples/bit_ops.rs) compare public calls with Rust
+integer methods and check ticks and results before reporting 20 alternating
+pairs after four warmups. The [prefix and page probes](examples/prefix_pages.rs)
+use the standard collection runner, including explicit replay and schedule
+checks. Neither changes the existing schedules.
+
 ## Direct branches and loops
 
 The [structured run](results/structured/README.md) measured commit `385ea6b3bb9c7b4ff11939595d0c6003ec48a6cf` on 2026-12-22 from 07:47:03 to 07:47:26 UTC. The [raw record](results/structured/samples.trc) has SHA-256 `a648eaf008bd70c738432d75644ef95fa20eb087914f6e4281e14fded4d7b22d`. All 58 rows passed replay with the original executable.
