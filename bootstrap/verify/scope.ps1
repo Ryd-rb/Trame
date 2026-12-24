@@ -48,16 +48,23 @@ function Test-ScopeProjection {
     # fixture. No program or worker receives a database handle.
     $path = "$scope/projection.db"
     $key = [Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
-    $v = [Trame.Storage.Vault]::Create($path,$key)
+    # The writer must close before either the byte pin or read-only projection.
+    function Write-ProjectionFixture([string[]] $Statements,[switch] $Create) {
+        $db = if ($Create) { [Trame.Storage.Vault]::Create($path,$key) }
+              else { [Trame.Storage.Vault]::Open($path,$key) }
+        try {
+            $sql = $db.GetType().Assembly.GetType('Trame.Storage.Sql').GetMethod('Query',[Reflection.BindingFlags]'NonPublic,Static')
+            $connection = $db.GetType().GetField('db',[Reflection.BindingFlags]'NonPublic,Instance').GetValue($db)
+            foreach ($line in $Statements) { [void]$sql.Invoke($null,@($connection,$line,[object[]]::new(0))) }
+        } finally { $db.Dispose() }
+    }
     try {
-        $sql = $v.GetType().Assembly.GetType('Trame.Storage.Sql').GetMethod('Query',[Reflection.BindingFlags]'NonPublic,Static')
-        $connection = $v.GetType().GetField('db',[Reflection.BindingFlags]'NonPublic,Instance').GetValue($v)
         $ddl = @('CREATE TABLE build_inputs(k)','INSERT INTO build_inputs VALUES (0),(1024),(1024),(2048)',
             'CREATE TABLE alternate(offset_value)','INSERT INTO alternate VALUES (65535)',
             'CREATE TABLE empty_set(k)','CREATE VIEW indirect AS SELECT * FROM build_inputs')
         $fixtures = [ordered]@{with_null='(0),(NULL)';negative='(-1)';fractional='(2.5)';too_large='(65536)';as_text="('12')"}
         foreach ($name in $fixtures.Keys) { $ddl += @("CREATE TABLE $name(k)","INSERT INTO $name VALUES $($fixtures[$name])") }
-        foreach ($line in $ddl) { [void]$sql.Invoke($null,@($connection,$line,[object[]]::new(0))) }
+        Write-ProjectionFixture $ddl -Create
         $old = Get-Pin $path
         $sequence = [Trame.Storage.ScopeInputs]::Project($path,'build_inputs','k')
         if ($recordUtf8.GetString($sequence) -cne '!1 [0 1024 1024 2048]') { throw 'Row order or duplicates lost' }
@@ -69,13 +76,16 @@ function Test-ScopeProjection {
         Assert-Denied 'absent database' { [Trame.Storage.ScopeInputs]::Project("$scope/absent.db",'x','k') }
         Assert-Denied 'absent column' { [Trame.Storage.ScopeInputs]::Project($path,'build_inputs','offset_value') }
         if ((Get-Pin $path) -cne $old -or (Test-Path -LiteralPath "$scope/absent.db")) { throw 'Projection mutated its input' }
-        [void]$sql.Invoke($null,@($connection,'INSERT INTO build_inputs VALUES (2049)',[object[]]::new(0)))
+        Write-ProjectionFixture 'INSERT INTO build_inputs VALUES (2049)'
+        $updated = Get-Pin $path
         $fresh = [Trame.Storage.ScopeInputs]::Project($path,'build_inputs','k')
+        if ($updated -ceq $old -or (Get-Pin $path) -cne $updated -or
+            $recordUtf8.GetString($fresh) -cne '!1 [0 1024 1024 2048 2049]') { throw 'Incorrect fresh snapshot' }
         $after = Invoke-ScopeExample 'fresh' $fresh 'batch'
         if ($after.captured -ne 5 -or $after.distinct -ne 4 -or $after.omitted.Count -or $null -ne $after.worker) {
             throw 'Old projection reused'
         }
-    } finally { $v.Dispose(); [Array]::Clear($key) }
+    } finally { [Array]::Clear($key) }
 }
 function Test-Specialization {
     $low = $recordUtf8.GetBytes('!1 [0 2048 2048]')

@@ -175,6 +175,19 @@ W environment(const fs::path& root, const fs::path& tmp, bool audit) {
     env.push_back(0);
     return env;
 }
+enum class JobState { invalid, draining, complete };
+constexpr JobState job_state(DWORD expected, DWORD total, DWORD active, DWORD killed) {
+    if (!expected || expected != total || active > total || killed) return JobState::invalid;
+    return active ? JobState::draining : JobState::complete;
+}
+static_assert(job_state(1,1,1,0) == JobState::draining);
+static_assert(job_state(1,1,0,0) == JobState::complete);
+static_assert(job_state(2,2,0,0) == JobState::complete);
+static_assert(job_state(2,1,0,0) == JobState::invalid);
+static_assert(job_state(1,2,0,0) == JobState::invalid);
+static_assert(job_state(1,1,2,0) == JobState::invalid);
+static_assert(job_state(1,1,0,1) == JobState::invalid);
+
 struct Child {
     Handle exe, process, job, err;
     DWORD pid = 0;
@@ -245,21 +258,37 @@ struct Child {
         if (ResumeThread(thread.get()) == DWORD(-1)) fail("resume process");
         record(label+" pid="+std::to_string(pid));
     }
-    void finish(DWORD expected = 1) {
+    void finish() {
         if (WaitForSingleObject(process.get(),30000) != WAIT_OBJECT_0) fail("join process");
         if (!GetExitCodeProcess(process.get(),&code)) fail("process status");
-        if (expected == 0) {
-            record(label+" exit="+std::to_string(code)+" loads="+std::to_string(loads));
-            exited = true;
+        // Release our last process handle before checking the job. The
+        // fixture shares its parent's job and can finish in either order.
+        process.reset();
+        exited = true;
+        if (!job.value) record(label+" exit="+std::to_string(code)+" loads="+std::to_string(loads));
+    }
+    void confirm_job(DWORD expected, ULONGLONG until) const {
+        require(exited,"unjoined process");
+        const auto start = GetTickCount64();
+        for (;;) {
+            JOBOBJECT_BASIC_ACCOUNTING_INFORMATION a{};
+            if (!QueryInformationJobObject(job.get(),JobObjectBasicAccountingInformation,&a,sizeof a,nullptr))
+                fail("query process accounting");
+            auto state = job_state(expected,a.TotalProcesses,a.ActiveProcesses,a.TotalTerminatedProcesses);
+            auto now = GetTickCount64();
+            // The process exit event can precede the final accounting update.
+            // Never retry an extra process, a missing process or a limit kill.
+            if (state == JobState::draining && now < until && now-start < 1000) {
+                Sleep(1);
+                continue;
+            }
+            record(label+" exit="+std::to_string(code)+" processes="+std::to_string(a.TotalProcesses)
+                +" loads="+std::to_string(loads)+" active="+std::to_string(a.ActiveProcesses)
+                +" limit_exits="+std::to_string(a.TotalTerminatedProcesses)
+                +" drain_ms="+std::to_string(now-start));
+            require(state == JobState::complete,"job lineage mismatch");
             return;
         }
-        JOBOBJECT_BASIC_ACCOUNTING_INFORMATION accounting{};
-        if (!QueryInformationJobObject(job.get(),JobObjectBasicAccountingInformation,&accounting,sizeof accounting,nullptr))
-            fail("query process accounting");
-        record(label+" exit="+std::to_string(code)+" processes="+std::to_string(accounting.TotalProcesses)
-                +" loads="+std::to_string(loads));
-        require(accounting.TotalProcesses == expected && accounting.ActiveProcesses == 0,"job lineage mismatch");
-        exited = true;
     }
 };
 
@@ -355,7 +384,8 @@ void audit_children(Child& writer, Child& reader, ULONGLONG until, bool device, 
         }
         if (!ContinueDebugEvent(event.dwProcessId,event.dwThreadId,action)) fail("continue load event");
         if (end) {
-            child.finish(service ? (&child == &writer ? 2 : 0) : 1);
+            child.finish();
+            require(child.code == event.u.ExitProcess.dwExitCode,"debugger exit status mismatch");
             require(child.loads && child.initial,"missing loader evidence");
         }
     }
@@ -433,6 +463,8 @@ int run(const Args& argv) {
             "measurement deadline elapsed");
         writer.finish();
     }
+    writer.confirm_job(service ? 2 : 1,start+ms);
+    if (pipe) reader.confirm_job(1,start+ms);
     record("joined elapsed_ms="+std::to_string(GetTickCount64()-start));
     if (pipe) require(reader.code == 0,"observation checker rejected stream");
     require(writer.code < 125,"unexpected process status");

@@ -70,8 +70,14 @@ an explicit standard handle list and a child process restriction.
 record loaded modules. Audited children request the
 [standard Windows heap](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/debugging-a-user-mode-process-using-cdb)
 with `_NO_DEBUG_HEAP=1` in the private process environment. The audit
-still observes every loader event. Guest access, lifetime and initialization
-checks run in every mode. Compiler and checker runs reject dependencies
+still observes every loader event. The launcher joins each process, records
+its exit status and closes its handle before reading [job accounting](https://learn.microsoft.com/en-us/windows/win32/api/winnt/ns-winnt-jobobject_basic_accounting_information).
+Every audit requires the exact lifetime process count, zero limit kills
+and zero active processes. Only a pending active count can be read again,
+for at most one second within the existing deadline. A shared service job
+is checked after both exits. None of these waits re-executes a command.
+Guest access, lifetime and initialization checks run in every mode.
+Compiler and checker runs reject dependencies
 outside the Windows tree. Device runs record other driver and validation
 libraries. The measurement mode omits debugger attachment. Preserve the
 per-stage logs, source and binary identities and exit statuses in the
@@ -164,7 +170,11 @@ player options, service argument layouts and the driver's exact and
 one-short grants. DMA controls use read-only grants for conflicts. They
 cover interval edges, inactive and malformed tickets, unreadable bounds
 of an unrelated object, failed credit, pool accounting, invalid Boolean
-loads and successful transfers. The finite-machine and synthesis cases check exact
+loads and successful transfers. Six groups retain the complete observation
+bytes and initialization marks under the 128 MiB transport bound. Player
+controls inspect the sampler request, the rejected creation result and
+destruction of an existing handle. Device exercises actual dispatch.
+The finite-machine and synthesis cases check exact
 integer carries, first witnesses, live ranges and branch traces. The
 domain group constructs separate expected results and ordered observation
 bytes for every one of the 65,536 inputs to a branch with a shared
