@@ -1,4 +1,4 @@
-#include "source_controls.hpp"
+#include "source_binding.hpp"
 #include <cstdio>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -41,10 +41,12 @@ int main(int argc, char** argv) {
         if (argc < 2) usage();
         std::string command = argv[1];
 #ifdef RECOVERY_VERIFY_ONLY
-        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","web-module-source","web-module-wasm","web-module-replay","generations","compare-packages","rv-bundle","rv-request","generations-bound","application-bound","application-training","syntax","migration"};
+        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","web-module-source","web-module-wasm","web-module-replay","generations","compare-packages","rv-bundle","rv-request","generations-bound","application-bound","application-training","syntax","migration","source-bound"};
         if(!verification_commands.count(command))unsupported(0,0,"this separately built verification runner admits read-only verification commands only");
 #endif
-        if(command=="syntax") {
+        if(command=="source-bound") {
+            if(argc<5 || (argc-5)%2)usage();std::vector<std::pair<std::string,fs::path>> flags;for(int j=5;j<argc;j+=2)flags.emplace_back(argv[j],fs::u8path(argv[j+1]));auto selected=source_bound_options(argv[2],fs::u8path(argv[3]),fs::u8path(argv[4]),flags);success(command,source_bound(selected));
+        }else if(command=="syntax") {
             if(argc!=3)usage();source_syntax(read_file(fs::u8path(argv[2]),4194304));success("revision2-syntax");
         }else if(command=="migration") {
             if(argc!=4)usage();source_migration(read_file(fs::u8path(argv[2]),4194304),read_file(fs::u8path(argv[3]),4194304));success("exact-source-migration");

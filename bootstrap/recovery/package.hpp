@@ -173,7 +173,7 @@ inline void check_package_snapshot(const PackageSnapshot& snapshot,const std::ve
         Program p=SourceDecoder().decode(as_text(files.at("sources.bin")),sizes);std::vector<uint8_t> words;for(auto w:p.words)append64(words,w);
         compare_bytes(files.at("linked.trame"),reinterpret_cast<const uint8_t*>(p.linked.data()),p.linked.size(),"package linked source");compare_bytes(files.at("code.words"),words.data(),words.size(),"package words");compare_bytes(files.at("sites.tsv"),reinterpret_cast<const uint8_t*>(p.sites.data()),p.sites.size(),"package sites");
         verify_target_bytes(p,files.at("program.exe"),files.at("map.bin"),files.at("origins.bin"));same_words(evidence,{files.at("linked.trame").size(),files.at("code.words").size()/8,files.at("sites.tsv").size(),files.at("origins.bin").size(),files.at("map.bin").size(),files.at("program.exe").size(),1},"Windows evidence");
-        check_source_descriptor(p,files.at("input.trc"));return;
+        auto descriptor=Parser(as_text(files.at("input.trc")),0).record();if(string(descriptor.field("format",0),0)=="trame.single/1"){if(sizes.size()!=1)reject(0,0,"standalone Windows source partition differs");require_single_input(files.at("input.trc"),"");}else check_source_descriptor(p,files.at("input.trc"));return;
     }
     if(sizes.size()!=1 || sizes[0]!=files.at("sources.bin").size() || !sizes[0])reject(0,0,"finite package requires one exact original source part");
     auto source=um16_source(as_text(files.at("sources.bin"))),decoded=um16_binary(files.at("source.um16")),post=um16_binary(files.at("post.um16"));

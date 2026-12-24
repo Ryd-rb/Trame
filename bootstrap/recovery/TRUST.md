@@ -147,3 +147,13 @@ implementation were read. Migration compares decoded source data only;
 its success does not imply semantic admission of either authored program.
 These commands, training controls and original application bindings remain
 unexecuted pending the complete lead freeze.
+
+The source-bound gate derives all non-application original input bindings
+without a producer parser, helper or product-selected original. Explicit
+source manifests authorize only normalized relative source rows with exact
+byte pins. Flat systems directory manifests bind their complete named file
+set. Selected job/image and absence are checked before any candidate replay.
+Original and option paths inside the produced package are refused. Full
+static, cold-byte, replay and complete-member checks remain the same fresh
+independent implementation. No stored verdict or producer receipt is used.
+Source-bound and its refusal controls remain unexecuted.

@@ -53,6 +53,7 @@ recovery check CLIENT-PACKAGE CLIENT.TRC
 recovery check-bound SOURCES LENGTHS INPUT.TRC PACKAGE
 recovery check-bound SOURCES LENGTHS INPUT.TRC PACKAGE PLAYER
 recovery check-bound SOURCES LENGTHS INPUT.TRC CLIENT-PACKAGE CLIENT.TRC
+recovery source-bound TARGET PATH PRODUCT [--job FILE] [--image FILE] [--plan FILE] [--module FILE]
 recovery check SOURCES LENGTHS LEGACY-DIRECTORY
 recovery bootstrap compiler.trc NEWDIR
 recovery produce compiler.trc NEWDIR
@@ -546,6 +547,19 @@ parses a strict legacy k1/g1/a1/b1 value and strict same-profile revision2
 source, comparing every decoded field and ordered nested value. Map key
 order and quoting do not change decoded values. Both commands are explicit
 read-only controls in recovery-verify and reject invalid input with exit2.
+
+`source-bound` provides the installed original-input gate for all15
+non-application profiles. It opens only the separately selected original
+path and explicit options, derives the exact source partition and explicit
+or default descriptor, binds original jobs versus absence and binds a
+supplied target6 predecessor before running the full checker. It supports
+original trame.sources/1 and client descriptors, exact flat systems
+directories, raw standalone sources, finite/RV plans, web module input
+and canonical fragments/chain manifests. It rejects mixed or repeated
+options, implicit null jobs, directory surplus and source/option paths
+inside PRODUCT. No product file selects its own original source or job.
+All captured originals are revalidated after the complete package check.
+Use application-bound for device and surface.
 
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import
