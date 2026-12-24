@@ -1,10 +1,12 @@
 #pragma once
 #include "model.hpp"
+#include "byte_input.hpp"
 #include <array>
 #include <fstream>
 #include <iostream>
 #include <memory>
 #include <functional>
+#include <cstring>
 
 namespace recovery {
 inline void append64(std::vector<uint8_t>& out, uint64_t v) {
@@ -17,20 +19,20 @@ inline uint64_t read64(const uint8_t* in) {
 }
 class EventSink {
     std::ostream* output;
-    std::istream* expected;
+    std::unique_ptr<ByteInput> owned_expected;
+    ByteInput* expected;
     uint64_t position = 0, records = 0;
     int comparison_byte(uint64_t at) {
-        int value;
-        try { value=expected->get(); }
-        catch (...) {
-            if(expected->eof() && !expected->bad())return std::char_traits<char>::eof();
-            throw Error("io",records,at,"cannot read event comparison");
-        }
-        if(expected->bad() || (expected->fail() && !expected->eof()))throw Error("io",records,at,"cannot read event comparison");
-        return value;
+        auto span=expected->span();
+        if(span.state==ByteInput::State::Failure)throw Error("io",records,at,"cannot read event comparison");
+        if(span.state==ByteInput::State::End)return std::char_traits<char>::eof();
+        int value=span.data[0];expected->consume(1);return value;
     }
 public:
-    EventSink(std::ostream* out = nullptr, std::istream* comparison = nullptr) : output(out), expected(comparison) {}
+    EventSink(std::ostream* out = nullptr, std::istream* comparison = nullptr,ByteInput* buffered=nullptr) : output(out), expected(buffered) {
+        if(comparison && buffered)throw std::logic_error("event comparison has two input owners");
+        if(comparison){owned_expected=std::make_unique<ByteInput>(*comparison);expected=owned_expected.get();}
+    }
     void record(const std::vector<uint8_t>& bytes, uint64_t word) {
         if(bytes.size()>UINT64_MAX-position || records==UINT64_MAX)unsupported(records,position,"event transport position exceeds u64");
         if (output) {
@@ -38,13 +40,19 @@ public:
             catch (...) { throw Error("io",records,position,"cannot write event stream"); }
             if (!*output) throw Error("io", records, position, "cannot write event stream");
         }
-        if (expected) for (size_t i = 0; i < bytes.size(); ++i) {
-            int b = comparison_byte(position+i);
-            if (b == std::char_traits<char>::eof() || static_cast<uint8_t>(b) != bytes[i])
-                throw Error("divergence", records, position + i,
-                    "event stream first differs at word " + std::to_string(word) +
-                    ", expected-source byte " + std::to_string(bytes[i]) +
-                    ", supplied byte " + (b == std::char_traits<char>::eof() ? std::string("EOF") : std::to_string(b)));
+        if(expected)for(size_t i=0;i<bytes.size();){
+            auto span=expected->span();
+            if(span.state==ByteInput::State::Failure)throw Error("io",records,position+i,"cannot read event comparison");
+            size_t count=std::min(span.count,bytes.size()-i),matched=0;
+            if(count && std::memcmp(span.data,bytes.data()+i,count)==0){expected->consume(count);i+=count;continue;}
+            while(matched<count && span.data[matched]==bytes[i+matched])++matched;
+            bool ended=span.state==ByteInput::State::End;
+            int supplied=ended?std::char_traits<char>::eof():span.data[matched];
+            if(!ended)expected->consume(matched+1);
+            throw Error("divergence",records,position+i+matched,
+                "event stream first differs at word "+std::to_string(word)+
+                ", expected-source byte "+std::to_string(bytes[i+matched])+
+                ", supplied byte "+(ended?std::string("EOF"):std::to_string(supplied)));
         }
         position += bytes.size(); ++records;
     }

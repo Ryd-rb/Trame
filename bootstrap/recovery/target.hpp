@@ -462,9 +462,9 @@ inline std::vector<uint8_t> fixed_services(const Program& p,const std::vector<Ta
         c.hex("4889e9 498d9700006300 448d4601 4c8d4c2438 48c744242000000000"); c.os(5); good_bool();
         c.hex("39742438"); c.jcc(0x85,0x2f30); c.jump(0x29c0);
         c.at(0x2800); c.hex("498b4510 4883f80c"); c.jcc(0x83,0x2f20);
-        c.hex("48c1e005 4d8d9c0700040000 498b7520 498b5d30 4885db"); c.jcc(0x84,0x2f20);
-        c.hex("4889f2 4801da"); c.jcc(0x82,0x2f20); c.hex("493b5308"); c.jcc(0x87,0x2f20);
-        c.hex("498b7b10 4885ff"); size_t ready=c.placeholder(0x84); c.hex("4801f7 4889d9 b001 f3ae"); c.jcc(0x85,0x2f20); c.bind(ready);
+        c.hex("48c1e005 4d8d9c0700040000 498b7520 498b5d30 4889f2 4801da"); c.jcc(0x82,0x2f20); c.hex("493b5308"); c.jcc(0x87,0x2f20);
+        c.hex("4885db"); size_t marks=c.placeholder(0x85);c.hex("49837d0002");c.jcc(0x85,0x2f20);size_t empty_ready=c.placeholder();c.bind(marks);
+        c.hex("498b7b10 4885ff"); size_t ready=c.placeholder(0x84); c.hex("4801f7 4889d9 b001 f3ae"); c.jcc(0x85,0x2f20); c.bind(ready);c.bind(empty_ready);
         c.hex("490333 49837d0005"); c.jcc(0x84,0x28e0); path_p();
         c.hex("ba00000040 4531c0 4531c9 48c744242001000000 48c744242880000000 48c744243000000000"); c.os(4); good_handle(); c.jump(0x2900);
         c.at(0x28e0); c.hex("498b6f20"); c.jump(0x2900);

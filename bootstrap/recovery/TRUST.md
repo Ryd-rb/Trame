@@ -6,7 +6,7 @@ the Windows loader/OS. The delivered verification route requires no Rust,
 Cargo, Node, LLVM, external helper or generated host source. Separate binaries
 in one writable workspace do not establish protected role isolation.
 
-The lead ran frozen development batches cd2cf74 and d3d4b70 on2026-12-24.
+The lead ran frozen development batches cd2cf74, d3d4b70 and 1e590543 on2026-12-24.
 The latest correction batch has not been built, run, linted or tested.
 The lead owns all execution after the next freeze. No complete integrated
 pass or successful bootstrap is asserted. All controls are public development
@@ -23,6 +23,37 @@ graphics math/lane/broadcast/word-read helpers adjacent to a designated
 reserved-name slice. The graphics implementation predated the latter exposure,
 but no strict producer-blind graphics claim is available from this worker.
 No further producer source is being consulted.
+
+For the latest authorized diagnosis, the lead separately permitted the
+exact public clock/sample authoring subjects, migration and RV/fixed-point
+inputs, and bootstrap/rivo/sys/emit.trame as the pinned public Trame
+fragment subject. Reading that source is an explicit exposure; it does not
+support a source-blind fragment-review claim. No host emitter, compiler
+implementation, legacy checker, author test body or installed player source
+was consulted for these corrections. Their normative basis is the public
+source README, compact grammar, ISA/UM-S contracts and TARGET.md.
+
+The performance correction uses the lead's existing frozen CDB samples and
+linker map, not a fresh run or attachment. They locate repeated byte reads
+and tied output flushing in the comparison reader. A64KiB counted input
+adapter now preserves valid prefixes, delayed terminal/I/O state and exact
+first divergence while every source event is still reconstructed. Native
+pipe controls, source/fault composition, record boundaries, suffixes and
+partial-I/O controls have been written but not executed. No measured
+throughput, CPU reduction or complete C1 replay result is asserted.
+
+The counted-head correction follows the published rule that :N consumes
+N values, including fixed-arity prefixes. It is not a relaxation chosen
+from an observed verdict. Quoted operation tags, explicit local/imported
+calls and documented bits/constructor tags remain distinct. Migration
+reconstructs parsed function forms only and compares all cold values.
+RV maximality is checked over all three histories jointly; every projected
+row is still compared against fresh complete-domain execution. Target16
+preserves an original directory manifest's raw bytes while source digests,
+registry, sites, job framing and successor bytes remain independently bound.
+Target15 and other canonical descriptors retain their existing canonical
+requirements. Empty action2 writes retain object, carry, interval and OS
+result checks; action5 still rejects an empty interval.
 
 At the lead's explicit request, the original public eighteen-case compiler
 batch and its public check receipt were read as development regression input.

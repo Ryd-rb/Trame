@@ -3,12 +3,16 @@
 
 namespace recovery {
 class BinaryObservation {
-    std::istream& input;uint64_t position=0;
+    std::unique_ptr<ByteInput> owned;ByteInput* input;uint64_t position=0;
 public:
-    explicit BinaryObservation(std::istream& stream):input(stream){}
-    void bytes(const uint8_t* expected,size_t size){for(size_t j=0;j<size;++j){int actual=input.get();if(actual==std::char_traits<char>::eof())throw Error("divergence",0,position,"native observation truncated");if(static_cast<uint8_t>(actual)!=expected[j])throw Error("divergence",0,position,"first native observation byte differs");++position;}}
-    void number(uint64_t value,unsigned width){uint8_t expected[8];for(unsigned j=0;j<width;++j)expected[j]=static_cast<uint8_t>(value>>(j*8));bytes(expected,width);}
-    void end(){if(input.get()!=std::char_traits<char>::eof())throw Error("divergence",0,position,"native observation contains trailing bytes");if(input.bad())throw Error("io",0,position,"native observation input failed");}
+    explicit BinaryObservation(std::istream& stream):owned(std::make_unique<ByteInput>(stream)),input(owned.get()){}
+    explicit BinaryObservation(ByteInput& stream):input(&stream){}
+    void bytes(const uint8_t* expected,size_t size){
+        if(size>UINT64_MAX-position)unsupported(0,position,"native observation position exceeds u64");
+        for(size_t at=0;at<size;){auto span=input->span();if(span.state==ByteInput::State::Failure)throw Error("io",0,position,"native observation input failed");if(span.state==ByteInput::State::End)throw Error("divergence",0,position,"native observation truncated");size_t count=std::min(span.count,size-at);if(std::memcmp(span.data,expected+at,count)==0){input->consume(count);at+=count;position+=count;continue;}size_t matched=0;while(matched<count && span.data[matched]==expected[at+matched])++matched;input->consume(matched+1);position+=matched;throw Error("divergence",0,position,"first native observation byte differs");}
+    }
+    void number(uint64_t value,unsigned width){if(width>8)throw std::logic_error("native observation scalar exceeds u64");uint8_t expected[8];for(unsigned j=0;j<width;++j)expected[j]=static_cast<uint8_t>(value>>(j*8));bytes(expected,width);}
+    void end(){auto span=input->span();if(span.state==ByteInput::State::Failure)throw Error("io",0,position,"native observation input failed");if(span.state!=ByteInput::State::End){input->consume(1);throw Error("divergence",0,position,"native observation contains trailing bytes");}}
 };
 struct AppCommand {uint64_t kind=0,function=0,slot=0,offset=0;std::vector<KernelType> types;std::vector<uint64_t> arguments;uint64_t at=0;};
 struct AppPredicate {size_t function;std::vector<uint32_t> bounds;uint64_t cases=0,ticks=0;};

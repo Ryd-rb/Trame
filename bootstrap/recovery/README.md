@@ -23,15 +23,16 @@ After the first frozen batch, authorized diagnosis also read the original
 public hardware and sparse-minimum library subjects. TRUST.md records those
 two source exposures and their correction scope.
 
-The lead ran frozen development batches cd2cf74 and d3d4b70 on2026-12-24.
-In the second batch,31 of32 broad control families passed and the original
-libraries campaign completed513722 calls and37647152 logical ticks. Its
-remaining recovery diagnostics identified a malformed positive source
-fixture, a historical hex-transport helper mismatch and an early DMA
-completion refusal expectation. The latest correction batch has not been
-built or run. Verification and exact final artifact replay remain
-lead-coordinated after the next freeze; no complete integrated pass or
-successful bootstrap is claimed.
+The lead ran frozen development batches cd2cf74, d3d4b70 and 1e590543
+on2026-12-24. The earlier libraries campaign completed513722 calls and
+37647152 logical ticks. The lead reported that the actual Rust-free C0
+passed external check-bound on the full original source in the latest
+wave. That wave also exposed source/migration, RV joint-evidence and
+fixed-point framing defects, and the C1 comparison reader's per-byte
+input overhead. Those findings and the revised public zero-byte file-write
+contract are addressed in the current source batch. This batch has not
+been built or run. Verification, timing and exact final artifact replay
+remain lead-coordinated; no complete integrated pass is claimed.
 The following commands describe the available checks, not current results.
 
 From a Visual Studio x64 developer prompt, with output and object files in
@@ -951,9 +952,26 @@ as an installed admission authority or compiler product generator.
 
 Event transport distinguishes actual read/write failure from a genuine
 EOF, byte mismatch or suffix. It handles exception-enabled streams and
-retains the first failing byte position. `recovery-event-io-tests.exe`
+retains the first failing input byte position; failed writes identify the
+first unconfirmed record. Windows comparison commands own
+one borrowed stdin handle and read at most65536 bytes per transfer, with
+an explicit valid-prefix count and retained EOF/I/O state. They compare
+retained spans without per-byte iostream extraction or tied output flushes.
+The interpreter still reconstructs every event and terminal tuple from
+original source; no event, tick, ordinal, symbol or fault is sampled or
+omitted. A mismatch before a later transport failure remains the first
+divergence. Scheduled and surface native-observation CLI reads use the
+same bounded transport. Generic injected streams retain exact per-extraction
+counts even when their stream buffer throws after a partial prefix.
+Private M1 framing is unchanged; ordinary package/file reads were already
+bulk reads and have not been retuned. `recovery-event-io-tests.exe`
 takes no arguments and supplies independent failing stream buffers for
-mid-record/end checks, failed writes, truncation and first divergence.
+mid-record/end checks, failed writes, truncation and first divergence,
+plus native Windows pipes and exact partial/terminal/error controls.
+CLI spellings and exit-code tables are unchanged. Surface input I/O
+failure is reported as io before it can be mistaken for source divergence;
+an actual short stream remains divergence. An unbound client/1 check
+still returns unsupported until its complete external descriptor is supplied.
 The existing approval controls also check the exact7-role trial signature
 shape with inert placeholders; this does not authenticate signatures or
 admit a trial. Current batch verification status is recorded above.
@@ -974,12 +992,14 @@ vectors size their whole current block, so host allocation can exceed
 the65536 active-slot semantic bound (up to256 frame-vector sizes of65536
 slots, plus allocator capacity and overhead). Memory exhaustion remains
 unresolved. Event comparison is streaming with
-first divergence and exact EOF, retaining one record (at most6176 bytes),
-not the complete bounded run. These are storage bounds, not timing claims.
+first divergence and exact EOF, retaining one record (at most6176 bytes)
+and a65536-byte input buffer, not the complete bounded run. These are
+storage bounds, not timing claims.
 The independently padded3282043-byte/250-module and exact4MiB partitions,
 one-over source refusal and exact/one-over output-grant controls exercise
-those bounds. No performance measurement or producer inspection was used;
-the actual original compiler run remains necessary.
+those bounds. The buffering change follows the lead's existing bound CDB
+samples showing istream::get, its tied ostream::flush and EventSink in the
+reader. No new profile, timing run or speedup measurement has been made.
 
 Reproduce rereads the exact seven-member written folder against the
 already verified in-memory bytes, including build.bin and full EOF.

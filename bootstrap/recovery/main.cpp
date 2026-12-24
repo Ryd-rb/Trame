@@ -111,7 +111,7 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
                 if(_setmode(_fileno(stdin),_O_BINARY)==-1)throw Error("io",0,0,"cannot set binary stdin");
 #endif
-                compare_scheduled_events(product.events,std::cin);
+                auto input_bytes=standard_input_bytes();compare_scheduled_events(product.events,std::cin,input_bytes.get());
             }}success(command,product.ticks);
         }else if(command=="check-bound") {
             if(argc!=6 && argc!=7)usage();auto sources=read_file(fs::u8path(argv[2]),20971520),lengths=read_file(fs::u8path(argv[3]),4194304),descriptor=read_file(fs::u8path(argv[4]),4194304);PackageBindings inputs{&sources,&lengths,&descriptor};std::vector<uint8_t> player;if(argc==7)player=read_file(fs::u8path(argv[6]),4194304);check_package(fs::u8path(argv[5]),argc==7?&player:nullptr,&inputs);success("check-bound-original-inputs");
@@ -124,7 +124,7 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
                 if(_setmode(_fileno(stdin),_O_BINARY)==-1)throw Error("io",0,0,"cannot set binary stdin");
 #endif
-                BinaryObservation observations(std::cin);
+                auto input_bytes=standard_input_bytes();BinaryObservation observations(*input_bytes);
                 if(command=="surface-predicates"){prove_surface_predicates(subject,expanded,&observations);success("surface-native-predicates");}
                 else{auto graphics=read_file(fs::u8path(argv[6]),4194304);verify_graphics(input.subjects.back(),graphics);
                     if(command=="surface-witness"){SurfaceCoverage inventory(subject);prove_surface_predicates(subject,expanded,nullptr,[&](size_t fn,uint64_t at,bool direction){inventory.observe(fn,at,direction);});SurfaceReplay replay(subject,expanded,&inventory);replay.witness(observations,graphics);inventory.complete();}
@@ -168,7 +168,7 @@ int main(int argc, char** argv) {
         } else if (command == "events" || command == "compare") {
             if (argc != (command == "events" ? 5 : 4)) usage();
             auto p = source_program(fs::u8path(argv[2]),fs::u8path(argv[3]));
-            std::ofstream output; std::ostream* out = nullptr; std::istream* comparison = nullptr;
+            std::ofstream output; std::ostream* out = nullptr;std::unique_ptr<ByteInput> buffered;
             if (command == "events") {
                 if (std::string(argv[4]) == "-") {
                     binary_output = true;
@@ -187,9 +187,9 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
                 if (_setmode(_fileno(stdin),_O_BINARY) == -1) throw Error("io",0,0,"cannot set binary stdin");
 #endif
-                comparison = &std::cin;
+                buffered=standard_input_bytes();
             }
-            EventSink sink(out,comparison); BuildRun build = execute_build(p,sink);
+            EventSink sink(out,nullptr,buffered.get()); BuildRun build = execute_build(p,sink);
             if (out) { out->flush(); if (!*out) throw Error("io",0,0,"event output flush failed"); }
             // Events include the exact terminal fault or compiler status; they do not imply successful compilation.
             if (!binary_output) success(command,build.execution.completed);

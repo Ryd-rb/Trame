@@ -20,7 +20,9 @@ inline Wide plus(Wide a, Wide b) { uint64_t low = a.lo + b.lo; return {low, a.hi
 inline Wide negative(Wide a) { return plus(inverse(a), Wide(1)); }
 inline Wide minus(Wide a, Wide b) { return plus(a, negative(b)); }
 inline Wide mask(unsigned width) {
+    if (width > 128) throw std::logic_error("wide mask exceeds128 bits");
     if (width == 128) return {UINT64_MAX, UINT64_MAX};
+    if (width > 64) return {UINT64_MAX,(uint64_t(1) << (width-64))-1};
     if (width == 64) return {UINT64_MAX, 0};
     return {(uint64_t(1) << width) - 1, 0};
 }
