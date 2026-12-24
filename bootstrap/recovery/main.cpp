@@ -5,6 +5,7 @@
 #include "preview.hpp"
 #ifndef RECOVERY_VERIFY_ONLY
 #include "historical.hpp"
+#include "trials.hpp"
 #endif
 #include <cstdio>
 #ifdef _WIN32
@@ -51,7 +52,16 @@ int main(int argc, char** argv) {
         static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","web-module-source","web-module-wasm","web-module-replay","generations","compare-packages","rv-bundle","rv-request","generations-bound","application-bound","application-training","syntax","migration","source-bound","derivation","scope","preview"};
         if(!verification_commands.count(command))unsupported(0,0,"this separately built verification runner admits read-only verification commands only");
 #endif
-        if(command=="historical") {
+        if(command=="trials") {
+#ifndef RECOVERY_VERIFY_ONLY
+            if(argc!=5)usage();
+            auto result=trials(fs::u8path(argv[2]),fs::u8path(argv[3]),fs::u8path(argv[4]));
+            std::cout<<"!1 (format trame.recovery-result/1 operation trials status observed calls "<<result.calls<<" completed "<<result.ticks<<" bytes "<<result.bytes<<")\n";
+            std::cout.flush();if(!std::cout)throw Error("io",0,0,"cannot write trials observation summary");
+#else
+            unsupported(0,0,"raw trials require the separate full development recovery runner");
+#endif
+        }else if(command=="historical") {
 #ifndef RECOVERY_VERIFY_ONLY
             return historical_cli(argc,argv);
 #else

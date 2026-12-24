@@ -46,6 +46,7 @@ cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-preview-tests.exe C:\path\t
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-historical-tests.exe C:\path\to\Trame\bootstrap\recovery\historical_tests.cpp
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-event-io-tests.exe C:\path\to\Trame\bootstrap\recovery\event_io_tests.cpp
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-bootstrap-io-tests.exe C:\path\to\Trame\bootstrap\recovery\bootstrap_io_tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-trials-tests.exe C:\path\to\Trame\bootstrap\recovery\trials_tests.cpp
 recovery-tests.exe
 recovery-inventory-tests.exe
 recovery-service-tests.exe
@@ -66,6 +67,7 @@ recovery scope batch CONTRACT SOURCE VALUES WORKER MAP
 recovery scope guarded CONTRACT SOURCE VALUES WORKER MAP
 recovery preview TEMPLATE PROGRAM.WASM HTML
 recovery historical KITDIR VECTORS.trc
+recovery trials compiler.trc CASES.trc NEWDIR
 recovery words SOURCES LENGTHS LINKED CODE SITES
 recovery reproduce SOURCES LENGTHS NEWDIR
 recovery reproduce SOURCES LENGTHS NEWDIR COMPILER.TRC
@@ -963,6 +965,51 @@ the post-write transport with deliberately non-executable literal bytes:
 every member's changed byte, short/suffixed bytes, missing member and
 contamination. Its retained private folders are control data, not compiler
 products. This source-only control remains unexecuted.
+
+`trials` is a full-runner-only raw development exercise. It does not
+check final compiler products or consult expected verdicts. The independently
+selected compiler.trc binds the original closed source, and CASES is an
+ordinary4MiB compact record:
+
+```text
+!1 (format trame.trials/1 calls [[NAME ARGS [[ALIGNMENT N WRITABLE [[OFFSET 'HEX'] ...]] ...] TRACE OPTIONAL-FUEL] ...])
+```
+
+Calls are nonempty. The fifth field is optional: fuel defaults to1000000
+and may be0..100000000. ARGS uses the exercise value codec (bare u64 or
+Boolean, [ptr REGION OFFSET], [TYPE LOW], [128-BIT-TYPE LOW HIGH]). Each
+call has a fresh VM, at most4096 disjoint regions and64MiB total region
+bytes. Alignment is1,2,4,8 or16; both zero-length modes are allowed.
+Readonly regions contain initialized zeroes before patches. Writable
+regions contain zero raw bytes with initialization marks0; every explicit
+patch byte becomes initialized, even a zero byte. Patches are lowercase
+whole-byte hex, in range and nonoverlapping; adjacent/unsorted and empty
+patches are allowed. A load from an uninitialized writable hole faults.
+
+On each successful call, ID.bin (shortest zero-based decimal ID) contains
+little-endian u64 result count; ordered [type,low,high] triples; u64 memory
+event count; ordered [3=load/4=store,region,offset,width,low,high] sextuples;
+then, for each writable region in order, exactly N raw bytes followed by
+N initialization bytes0/1; finally u64 completed ticks. Type codes are
+bool1,ptr2,u8..u1283..7,i8..i1288..12. TRACE false emits count0 and no
+memory events. Only completed operations are recorded. There is no padding
+before the final tick word. The total output, including marks/events and
+headers, is bounded by128MiB across all calls. Successful files are reread
+against the raw observation before output-folder closure is checked; no
+sidecars are written. A later failure may retain a completed file prefix.
+
+Success stdout has format trame.recovery-result/1, operation trials,
+status observed, calls/completed/bytes totals and LF. A logical fault exits2
+with the ordinary stderr record status trials-fault, part=case index,
+offset=fault word and message `logical fault CODE after TICKS completed
+instructions`. A one-case logical fault creates the fresh directory but
+writes no0.bin. Malformed/no-call input rejects before directory creation;
+unsupported/resource exhaustion exits3, and other legacy recovery exit
+classes are unchanged. No logical fault can produce status observed.
+`recovery-trials-tests.exe NEW_PRIVATE_OUTDIR` contains independently
+authored raw-codec, readiness,128-bit, pointer, fuel, capacity and folder
+controls. It takes no historical expected verdict as an input. All remain
+source-only and unexecuted.
 
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import

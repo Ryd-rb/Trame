@@ -366,6 +366,19 @@ sites, native image or execution fits. Those separate grants and the100B
 fuel cap remain enforced and require the deferred original-source run.
 No throughput, available-memory or successful bootstrap claim is made.
 
+The separate full-runner trials path interprets independently bound original
+source and emits raw typed/memory/readiness/tick observations for externally
+selected developer calls. It does not invoke package checking, reuse a check
+verdict, compare against supplied expectations, execute a candidate binary or
+become a dependency of any admission command. The source closure and argument
+types are independently decoded using the same pure runtime mechanisms; the
+ordinary4MiB compact limit is unchanged. Readonly zero-fill, uninitialized
+writable zero holes and explicit initialized patches are distinct states.
+The controls author new tiny public compact subjects and inspect their exact
+raw results, including the absence of a positive file after logical faults.
+There are no legacy producer/test-body reads, hidden helpers, script execution
+or automated image checks. The entire trials batch remains unexecuted.
+
 The source/word/event resource review used only the public capacities and
 the independent recovery sources. It neither opened the250-module compiler
 implementation nor ran it. Appending independently derived TCODE/sites now
