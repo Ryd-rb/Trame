@@ -63,3 +63,17 @@ is the Git for Windows distribution's libcrypto DLL. That local binding
 has no operational authority. The [public control](../verify/storage.ps1)
 uses [RFC 8032 section 7.1](https://www.rfc-editor.org/rfc/rfc8032#section-7.1).
 No DLL is shipped with the compiler.
+
+## Human and model records
+
+`intake.ps1` binds ordered human revisions to the authenticated registry,
+run, mode, epoch, pending question and contract change. It keeps human
+input outside worker grants until authenticated. The separate adapters
+in `readings.ps1` construct author and critic prompts from the fixed
+`readings.trc` templates and admitted inputs. They bind completion bytes,
+grounded source spans, challenges, role transcripts and the exact pair
+result before verifying an external meaning signature.
+
+The protected host supplies the intake and review keys and the isolated
+supervisor. Private exercise fixtures cannot establish human approval,
+independent sessions, a live trial or publication authority.

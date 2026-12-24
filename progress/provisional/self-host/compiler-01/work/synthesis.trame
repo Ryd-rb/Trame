@@ -13,6 +13,7 @@
   [import set_word procedure set_word_contract]
   [import sy_tests procedure sy_tests_contract]
   [import report procedure report_contract]
+  [import sy_coverage procedure sy_coverage_contract]
   [fn sy_prepare [ptr u64 ptr ptr bool] [u64 u64] sy_prepare_contract [
     [entry [[p ptr] [n u64] [w ptr] [e ptr] [partition bool]] [
       [s0 [[s u64] [at u64]] [call sy_contract] [p n e w]]
@@ -51,53 +52,69 @@
     [entry [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
       [s0 [[phase u64]] [call get_word] [ctl [u64 '4']]]
       [s1 [[first bool]] [eq] [phase [u64 '42']]]
-    ] [s2 if first [prepare [ctl p n e w q mode]] [next [ctl p n e w phase]]]]
+    ] [s2 if first [prepare [ctl p n e w q mode]] [next [ctl p n e w q phase]]]]
     [prepare [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
       [s3 [[partition bool]] [eq] [mode [u64 '25']]]
       [s4 [[s u64] [at u64]] [call sy_prepare] [p n w e partition]]
       [s5 [[ok bool]] [eq] [s [u64 '0']]]
     ] [s6 if ok [select [ctl e w q mode partition]] [fail [ctl s [u64 '0'] at]]]]
     [select [[ctl ptr] [e ptr] [w ptr] [q ptr] [mode u64] [partition bool]] [
-      [s7 [[fixed bool]] [eq] [mode [u64 '26']]]
-    ] [s8 if fixed [tests [ctl]] [propose [ctl e w q partition]]]]
+      [s7 [[audit bool]] [le] [[u64 '27'] mode]]
+    ] [s8 if audit [audit [ctl w q mode]] [build [ctl e w q mode partition]]]]
+    [audit [[ctl ptr] [w ptr] [q ptr] [mode u64]] [
+      [s9 [[read bool]] [eq] [mode [u64 '28']]]
+    ] [s10 if read [load [ctl [u64 '43'] [u64 '4']]] [coverage [ctl w q mode]]]]
+    [coverage [[ctl ptr] [w ptr] [q ptr] [mode u64]] [
+      [s11 [[s u64] [at u64]] [call sy_coverage] [w q mode]]
+      [s12 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s13 if ok [done [ctl [u64 '3'] at]] [fail [ctl s [u64 '0'] at]]]]
+    [build [[ctl ptr] [e ptr] [w ptr] [q ptr] [mode u64] [partition bool]] [
+      [s14 [[fixed bool]] [eq] [mode [u64 '26']]]
+    ] [s15 if fixed [tests [ctl]] [propose [ctl e w q partition]]]]
     [propose [[ctl ptr] [e ptr] [w ptr] [q ptr] [partition bool]] [
-      [s9 [[s u64] [part u64] [at u64]] [call sy_propose] [w e q partition]]
-      [s10 [[ok bool]] [eq] [s [u64 '0']]]
-    ] [s11 if ok [done [ctl [u64 '3'] at]] [fail [ctl s part at]]]]
+      [s16 [[s u64] [part u64] [at u64]] [call sy_propose] [w e q partition]]
+      [s17 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s18 if ok [done [ctl [u64 '3'] at]] [fail [ctl s part at]]]]
     [tests [[ctl ptr]] [
-      [s12 [[which u64]] [call get_word] [ctl [u64 '31']]]
-      [s13 [[present bool]] [eq] [which [u64 '6']]]
-    ] [s14 if present [load [ctl [u64 '43'] [u64 '6']]] [load [ctl [u64 '44'] [u64 '4']]]]]
+      [s19 [[which u64]] [call get_word] [ctl [u64 '31']]]
+      [s20 [[present bool]] [eq] [which [u64 '6']]]
+    ] [s21 if present [load [ctl [u64 '43'] [u64 '6']]] [load [ctl [u64 '44'] [u64 '4']]]]]
     [load [[ctl ptr] [phase u64] [index u64]] [
-      [s15 [[path ptr]] [call byte_ptr] [ctl [u64 '4096']]]
-      [s16 [[len u64]] [call path_copy] [ctl path index [bool -]]]
-      [s17 [] [call set_word] [ctl [u64 '4'] phase]]
-    ] [s18 ret [[u64 '1'] [u64 '4194304'] [u64 '0'] [u64 '0']]]]
-    [next [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [phase u64]] [
-      [s19 [[tests bool]] [eq] [phase [u64 '43']]]
-    ] [s20 if tests [regression [ctl p n e w]] [candidate [ctl p n e w]]]]
-    [regression [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr]] [
-      [s21 [[s u64] [at u64]] [call sy_tests] [p n e w]]
-      [s22 [[ok bool]] [eq] [s [u64 '0']]]
-    ] [s23 if ok [load [ctl [u64 '44'] [u64 '4']]] [fail [ctl s [u64 '0'] at]]]]
+      [s22 [[path ptr]] [call byte_ptr] [ctl [u64 '4096']]]
+      [s23 [[len u64]] [call path_copy] [ctl path index [bool -]]]
+      [s24 [] [call set_word] [ctl [u64 '4'] phase]]
+    ] [s25 ret [[u64 '1'] [u64 '4194304'] [u64 '0'] [u64 '0']]]]
+    [next [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [phase u64]] [
+      [s26 [[tests bool]] [eq] [phase [u64 '43']]]
+    ] [s27 if tests [regression [ctl p n e w q]] [candidate [ctl p n e w]]]]
+    [regression [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr]] [
+      [s28 [[s u64] [at u64]] [call sy_tests] [p n e w]]
+      [s29 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s30 if ok [accepted [ctl w q]] [fail [ctl s [u64 '0'] at]]]]
+    [accepted [[ctl ptr] [w ptr] [q ptr]] [
+      [s31 [[mode u64]] [call get_word] [ctl [u64 '7']]]
+      [s32 [[inspect bool]] [eq] [mode [u64 '28']]]
+    ] [s33 if inspect [coverage [ctl w q mode]] [load [ctl [u64 '44'] [u64 '4']]]]]
     [candidate [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr]] [
-      [s24 [[s u64] [part u64] [at u64]] [call sy_verify] [p n w e]]
-      [s25 [[ok bool]] [eq] [s [u64 '0']]]
-    ] [s26 if ok [done [ctl [u64 '8'] at]] [fail [ctl s part at]]]]
+      [s34 [[s u64] [part u64] [at u64]] [call sy_verify] [p n w e]]
+      [s35 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s36 if ok [done [ctl [u64 '8'] at]] [fail [ctl s part at]]]]
     [done [[ctl ptr] [region u64] [n u64]] [
-      [s27 [] [call set_word] [ctl [u64 '4'] [u64 '99']]]
-      [s28 [] [call set_word] [ctl [u64 '15'] [u64 '0']]]
-    ] [s29 ret [[u64 '5'] region [u64 '0'] n]]]
+      [s37 [] [call set_word] [ctl [u64 '4'] [u64 '99']]]
+      [s38 [] [call set_word] [ctl [u64 '15'] [u64 '0']]]
+    ] [s39 ret [[u64 '5'] region [u64 '0'] n]]]
     [fail [[ctl ptr] [code u64] [part u64] [at u64]] [
-      [s30 [[nodes bool]] [eq] [code [u64 '237']]]
-      [s31 [[space bool]] [eq] [code [u64 '239']]]
-      [s32 [[unsupported bool]] [eq] [code [u64 '240']]]
-      [s33 [[bound bool]] [or] [nodes space]]
-      [s34 [[open bool]] [or] [bound unsupported]]
-      [s35 [[internal bool]] [eq] [code [u64 '246']]]
-      [s36 [[rejected u64]] [select] [internal [u64 '6'] [u64 '4']]]
-      [s37 [[exit u64]] [select] [open [u64 '5'] rejected]]
-      [s38 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl exit code part at]]
-    ] [s39 ret [a b c d]]]
+      [s40 [[nodes bool]] [eq] [code [u64 '237']]]
+      [s41 [[space bool]] [eq] [code [u64 '239']]]
+      [s42 [[unsupported bool]] [eq] [code [u64 '240']]]
+      [s43 [[bound bool]] [or] [nodes space]]
+      [s44 [[dead bool]] [eq] [code [u64 '247']]]
+      [s45 [[unclear bool]] [or] [dead unsupported]]
+      [s46 [[open bool]] [or] [bound unclear]]
+      [s47 [[internal bool]] [eq] [code [u64 '246']]]
+      [s48 [[rejected u64]] [select] [internal [u64 '6'] [u64 '4']]]
+      [s49 [[exit u64]] [select] [open [u64 '5'] rejected]]
+      [s50 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl exit code part at]]
+    ] [s51 ret [a b c d]]]
   ]]
 ])

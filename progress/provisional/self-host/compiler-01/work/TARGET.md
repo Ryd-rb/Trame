@@ -2773,3 +2773,22 @@ mismatch with return PC and input. Code 243 reports the first missing
 site or outcome, 244 and 245 are malformed or contradictory ordinary
 regressions, and 246 indicates internal translation disagreement.
 Bounded search exhaustion leaves the obligation unresolved.
+
+## Contract witnesses
+
+`audit-contract CONTRACT` evaluates the mathematical contract on all
+65,536 inputs. For every conditional term in source order, record the
+least input reaching each arm. An unevaluated arm has no witness. The
+default compact result is a list of ordinary regression records in
+increasing input order, with duplicate inputs removed. Include 0, 1
+and 65535 even when there are no conditionals. `--rows` instead emits
+the complete compact array of triples indexed by input. A missing arm
+on the entire domain leaves the obligation unresolved at diagnostic
+247 with the first affected term index.
+
+With `--tests FILE` confirm each supplied example against the contract,
+reset the branch witnesses and reevaluate only those inputs. Require a
+nonempty list covering both outcomes of every conditional. Diagnostic
+248 identifies an omitted arm by term index. Success returns the compact
+Boolean `!1 +`. This authoring check leaves the independent semantics,
+meaning, challenge and stage replay obligations in force.

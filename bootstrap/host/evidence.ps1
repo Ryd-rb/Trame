@@ -1,7 +1,7 @@
 # Process bindings for the trusted host. Start-Stage authenticates the
 # installation and each executable before launch. The caller supplies
 # only the fixed, private working directory and verified role snapshots.
-. (Join-Path $PSScriptRoot 'package.ps1')
+. (Join-Path $PSScriptRoot 'intake.ps1')
 function New-SubjectFrame([string] $Magic,[byte[][]] $Records) {
     $data = [IO.MemoryStream]::new()
     $writer = [IO.BinaryWriter]::new($data)
@@ -49,10 +49,7 @@ function Invoke-TechnicalObservation([string] $Name,[string] $Compiler,[string] 
     }
     $pair = Invoke-SubjectFrame $Name 'pair' @($Snapshot['contract'],$Snapshot['independent']) 0
     $agreement = Read-ServiceRecord $pair -Canonical
-    Assert-ServiceValue $agreement @{
-        format='trame.pair/1';status='agreement';checked=65536;code='alignment.equal';input=$null
-        author=(Get-ServiceHash $Snapshot['contract']);critic=(Get-ServiceHash $Snapshot['independent'])
-    } 'pair agreement'
+    Assert-PairAgreement $agreement $Snapshot['contract'] $Snapshot['independent']
     $prefix = @('preflight',$paths.contract,'--source',$paths.source,'--tests')
     Start-Stage "$Name-tests" $Compiler ($prefix + $paths.tests)
     Start-Stage "$Name-regressions" $Compiler ($prefix + $paths.regressions)

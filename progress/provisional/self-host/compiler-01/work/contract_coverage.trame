@@ -1,0 +1,144 @@
+!s1 (name ContractCoverage entry sy_coverage decls [
+  [import get_word procedure get_word_contract]
+  [import sy_term procedure sy_term_contract]
+  [import ap_mark procedure ap_mark_contract]
+  [import set_word procedure set_word_contract]
+  [import field procedure field_contract]
+  [import sy_expected procedure sy_expected_contract]
+  [import rec_text procedure rec_text_contract]
+  [import rec_uint procedure rec_uint_contract]
+  [import ap_present procedure ap_present_contract]
+  [import slot procedure slot_contract]
+  [import xzero procedure xzero_contract]
+  [fn sy_targets [ptr ptr bool] [u64] sy_targets_contract [
+    [entry [[w ptr] [target ptr] [clear bool]] [
+      [s0 [[end u64]] [call get_word] [w [u64 '0']]]
+    ] [s1 go [next [w target clear [u64 '1'] end]]]]
+    [next [[w ptr] [target ptr] [clear bool] [i u64] [end u64]] [
+      [s2 [[more bool]] [lt] [i end]]
+    ] [s3 if more [term [w target clear i end]] [done []]]]
+    [term [[w ptr] [target ptr] [clear bool] [i u64] [end u64]] [
+      [s4 [[t ptr]] [call sy_term] [w i]]
+      [s5 [[op u64]] [call get_word] [t [u64 '0']]]
+      [s6 [[branch bool]] [eq] [op [u64 '16']]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if branch [check [w target clear i end t]] [next [w target clear j end]]]]
+    [check [[w ptr] [target ptr] [clear bool] [i u64] [end u64] [t ptr]] [
+      [s9 [[a u64]] [call get_word] [t [u64 '5']]]
+      [s10 [[b u64]] [call get_word] [t [u64 '6']]]
+      [s11 [[true bool]] [lt] [[u64 '0'] a]]
+      [s12 [[false bool]] [lt] [[u64 '0'] b]]
+      [s13 [[both bool]] [and] [true false]]
+    ] [s14 if both [mark [w target clear i end t a b]] [missing [i]]]]
+    [mark [[w ptr] [target ptr] [clear bool] [i u64] [end u64] [t ptr] [a u64] [b u64]] [
+      [s15 [[yes u64]] [sub] [a [u64 '1']]]
+      [s16 [[no u64]] [sub] [b [u64 '1']]]
+      [s17 [[x bool]] [call ap_mark] [target yes]]
+      [s18 [[y bool]] [call ap_mark] [target no]]
+      [s19 [[j u64]] [add] [i [u64 '1']]]
+    ] [s20 if clear [reset [w target j end t]] [next [w target clear j end]]]]
+    [reset [[w ptr] [target ptr] [j u64] [end u64] [t ptr]] [
+      [s21 [] [call set_word] [t [u64 '5'] [u64 '0']]]
+      [s22 [] [call set_word] [t [u64 '6'] [u64 '0']]]
+    ] [s23 go [next [w target [bool +] j end]]]]
+    [missing [[i u64]] [
+    ] [s24 ret [i]]]
+    [done [] [
+    ] [s25 ret [[u64 '0']]]]
+  ]]
+  [fn sy_challenges [ptr] [bool] sy_challenges_contract [
+    [entry [[w ptr]] [
+      [s0 [[n u64]] [call get_word] [w [u64 '16']]]
+      [s1 [[any bool]] [lt] [[u64 '0'] n]]
+    ] [s2 if any [next [w n [u64 '0']]] [refuse []]]]
+    [next [[w ptr] [n u64] [i u64]] [
+      [s3 [[k u64]] [call field] [w [u64 '400000'] i]]
+      [s4 [[ok bool] [v u64]] [call sy_expected] [w k]]
+      [s5 [[j u64]] [add] [i [u64 '1']]]
+      [s6 [[more bool]] [lt] [j n]]
+    ] [s7 if ok [advance [w n j more]] [refuse []]]]
+    [advance [[w ptr] [n u64] [j u64] [more bool]] [
+    ] [s8 if more [next [w n j]] [done []]]]
+    [done [] [
+    ] [s9 ret [[bool +]]]]
+    [refuse [] [
+    ] [s10 ret [[bool -]]]]
+  ]]
+  [fn sy_outputs [ptr u64 u64] [u64] sy_outputs_contract [
+    [entry [[q ptr] [pos u64] [value u64]] [
+      [s0 [[a u64]] [and] [value [u64 '65535']]]
+      [s1 [[x u64]] [lsr] [value [u8 '16']]]
+      [s2 [[b u64]] [and] [x [u64 '65535']]]
+      [s3 [[c u64]] [lsr] [value [u8 '32']]]
+      [s4 [[i u64]] [call rec_text] [q pos [u128 '91']]]
+      [s5 [[j u64]] [call rec_uint] [q i a]]
+      [s6 [[k u64]] [call rec_text] [q j [u128 '32']]]
+      [s7 [[l u64]] [call rec_uint] [q k b]]
+      [s8 [[m u64]] [call rec_text] [q l [u128 '32']]]
+      [s9 [[n u64]] [call rec_uint] [q m c]]
+      [s10 [[end u64]] [call rec_text] [q n [u128 '93']]]
+    ] [s11 ret [end]]]
+  ]]
+  [fn sy_witness_rows [ptr ptr ptr bool] [u64] sy_witness_rows_contract [
+    [entry [[w ptr] [q ptr] [targets ptr] [full bool]] [
+      [s0 [[start u64]] [call rec_text] [q [u64 '0'] [u128 '1528836385']]]
+    ] [s1 go [next [w q targets full [u64 '0'] start]]]]
+    [next [[w ptr] [q ptr] [targets ptr] [full bool] [k u64] [pos u64]] [
+      [s2 [[bit bool]] [call ap_present] [targets k]]
+      [s3 [[chosen bool]] [or] [full bit]]
+    ] [s4 if chosen [row [w q targets full k pos]] [advance [w q targets full k pos]]]]
+    [row [[w ptr] [q ptr] [targets ptr] [full bool] [k u64] [pos u64]] [
+      [s5 [[first bool]] [eq] [k [u64 '0']]]
+      [s6 [[space u128]] [select] [first [u128 '0'] [u128 '32']]]
+      [s7 [[at u64]] [call rec_text] [q pos space]]
+      [s8 [[v u64]] [call field] [w [u64 '100000'] k]]
+    ] [s9 if full [value [w q targets k at v]] [sample [w q targets k at v]]]]
+    [value [[w ptr] [q ptr] [targets ptr] [k u64] [at u64] [v u64]] [
+      [s10 [[end u64]] [call sy_outputs] [q at v]]
+    ] [s11 go [advance [w q targets [bool +] k end]]]]
+    [sample [[w ptr] [q ptr] [targets ptr] [k u64] [at u64] [v u64]] [
+      [s12 [[a u64]] [call rec_text] [q at [u128 '152967712436582060942632']]]
+      [s13 [[b u64]] [call sy_outputs] [q a v]]
+      [s14 [[c u64]] [call rec_text] [q b [u128 '9135247001020704']]]
+      [s15 [[d u64]] [call rec_uint] [q c k]]
+      [s16 [[end u64]] [call rec_text] [q d [u128 '41']]]
+    ] [s17 go [advance [w q targets [bool -] k end]]]]
+    [advance [[w ptr] [q ptr] [targets ptr] [full bool] [k u64] [pos u64]] [
+      [s18 [[j u64]] [add] [k [u64 '1']]]
+      [s19 [[again bool]] [lt] [j [u64 '65536']]]
+    ] [s20 if again [next [w q targets full j pos]] [finish [q pos]]]]
+    [finish [[q ptr] [pos u64]] [
+      [s21 [[end u64]] [call rec_text] [q pos [u128 '93']]]
+    ] [s22 ret [end]]]
+  ]]
+  [fn sy_coverage [ptr ptr u64] [u64 u64] sy_coverage_contract [
+    [entry [[w ptr] [q ptr] [mode u64]] [
+      [s0 [[target ptr]] [call slot] [w [u64 '600000']]]
+      [s1 [] [call xzero] [target [u64 '8192'] [u64 '0'] [u64 '8192']]]
+      [s2 [[a bool]] [call ap_mark] [target [u64 '0']]]
+      [s3 [[b bool]] [call ap_mark] [target [u64 '1']]]
+      [s4 [[c bool]] [call ap_mark] [target [u64 '65535']]]
+      [s5 [[check bool]] [eq] [mode [u64 '28']]]
+      [s6 [[missing u64]] [call sy_targets] [w target check]]
+      [s7 [[ok bool]] [eq] [missing [u64 '0']]]
+    ] [s8 if ok [complete [w q mode target check]] [fail [[u64 '247'] missing]]]]
+    [complete [[w ptr] [q ptr] [mode u64] [target ptr] [check bool]] [
+    ] [s9 if check [verify [w q target]] [render [w q mode target]]]]
+    [verify [[w ptr] [q ptr] [target ptr]] [
+      [s10 [[ok bool]] [call sy_challenges] [w]]
+    ] [s11 if ok [seen [w q target]] [fail [[u64 '244'] [u64 '0']]]]]
+    [seen [[w ptr] [q ptr] [target ptr]] [
+      [s12 [[missing u64]] [call sy_targets] [w target [bool -]]]
+      [s13 [[ok bool]] [eq] [missing [u64 '0']]]
+    ] [s14 if ok [checked [q]] [fail [[u64 '248'] missing]]]]
+    [checked [[q ptr]] [
+      [s15 [[end u64]] [call rec_text] [q [u64 '0'] [u128 '723530017']]]
+    ] [s16 ret [[u64 '0'] end]]]
+    [render [[w ptr] [q ptr] [mode u64] [target ptr]] [
+      [s17 [[full bool]] [eq] [mode [u64 '29']]]
+      [s18 [[end u64]] [call sy_witness_rows] [w q target full]]
+    ] [s19 ret [[u64 '0'] end]]]
+    [fail [[s u64] [i u64]] [
+    ] [s20 ret [s i]]]
+  ]]
+])

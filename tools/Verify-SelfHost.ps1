@@ -54,7 +54,7 @@ function Get-InputManifest {
     $entries = [ordered]@{}
     $files = @($inputNames)
     foreach ($sub in 'bootstrap/recovery','bootstrap/verify','bootstrap/host','bootstrap/surface/sample','bootstrap/surface/compute',
-              'bootstrap/rivo/seed/controls',"$work/cases",'stdlib','implementation/wire/vectors') {
+              'bootstrap/rivo/seed/controls',"$work/cases",'stdlib','implementation/wire/vectors','implementation/formalizer-demo/development') {
         $dir = Join-Path $repo $sub
         foreach ($item in Get-ChildItem -LiteralPath $dir -File -Recurse | Sort-Object FullName) {
             if ($item.Extension -cin '.trame','.trc','.hpp','.cpp','.ps1','.cs') {
@@ -807,6 +807,13 @@ function Test-Programs {
         . (Join-Path $repo 'bootstrap/verify/synthesis.ps1')
         Test-Synthesis
     }
+    Invoke-Group 'public-readings' {
+        . (Join-Path $repo 'bootstrap/verify/storage.ps1')
+        . (Join-Path $repo 'bootstrap/verify/exchange.ps1')
+        . (Join-Path $repo 'bootstrap/verify/synthesis.ps1')
+        . (Join-Path $repo 'bootstrap/verify/reading.ps1')
+        Test-ReadingExample
+    }
     Invoke-Group 'authored-source' { . (Join-Path $repo 'bootstrap/verify/source.ps1'); Test-AuthoredSource }
     Invoke-Group 'rv64-regions' { . (Join-Path $repo 'bootstrap/verify/rv64.ps1'); Test-Regions }
     . (Join-Path $repo 'bootstrap/verify/seed.ps1')
@@ -871,6 +878,7 @@ function Test-Controls {
     Invoke-Group 'compiler-corpus' {
         Start-Stage 'corpus' $interpreter @('corpus','compiler.trc','bootstrap/rebuild/evidence/batch.trc')
     }
+    Invoke-Group 'port-library' { Start-Stage 'hardware' $interpreter @('hardware',$hardware) }
     Invoke-Group 'libraries' { Start-Stage 'libraries' $interpreter @('libraries','stdlib') }
     foreach ($case in Get-ChildItem -LiteralPath "$scope/$work/cases/zuno" -Filter '*.trc' -File) {
         Invoke-Group $case.Name {

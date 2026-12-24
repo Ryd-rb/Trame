@@ -292,10 +292,28 @@
       [s54 [] [call store_entry] [ctl [u64 '5'] [u64 '0'] [u64 '0'] [u64 '26'] [u64 '0']]]
     ] [s55 ret [ok]]]
     [stage [[ctl ptr] [argc u64] [verb u128]] [
-      [s56 [[valid bool]] [call command_stage] [ctl argc verb]]
-    ] [s57 ret [valid]]]
+      [s56 [[audit bool]] [eq] [verb [u128 '2360633260525833725308960027997537']]]
+    ] [s57 if audit [audit [ctl argc]] [otherstage [ctl argc verb]]]]
+    [audit [[ctl ptr] [argc u64]] [
+      [s58 [[key u128]] [call command_key] [ctl [u64 '3']]]
+      [s59 [[plain bool]] [eq] [argc [u64 '3']]]
+      [s60 [[rows bool]] [eq] [argc [u64 '4']]]
+      [s61 [[tests bool]] [eq] [argc [u64 '5']]]
+      [s62 [[list bool]] [eq] [key [u128 '126956808056109']]]
+      [s63 [[suite bool]] [eq] [key [u128 '32497661293899053']]]
+      [s64 [[all bool]] [and] [list rows]]
+      [s65 [[check bool]] [and] [suite tests]]
+      [s66 [[extended bool]] [or] [all check]]
+      [s67 [[known bool]] [or] [plain extended]]
+      [s68 [[value u64]] [select] [check [u64 '28'] [u64 '29']]]
+      [s69 [[mode u64]] [select] [plain [u64 '27'] value]]
+      [s70 [] [call store_entry] [ctl [u64 '5'] [u64 '0'] [u64 '0'] mode [u64 '0']]]
+    ] [s71 ret [known]]]
+    [otherstage [[ctl ptr] [argc u64] [verb u128]] [
+      [s72 [[valid bool]] [call command_stage] [ctl argc verb]]
+    ] [s73 ret [valid]]]
     [done [[valid bool]] [
-    ] [s58 ret [valid]]]
+    ] [s74 ret [valid]]]
   ]]
   [fn command_line [ptr] [bool] command_line_contract [
     [entry [[ctl ptr]] [
