@@ -1,0 +1,113 @@
+!s1 (name MigrateOrder entry mg_sort decls [
+  [import field procedure field_contract]
+  [import span_order procedure span_order_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import slot procedure slot_contract]
+  [import assign procedure assign_contract]
+  [import r2_next procedure r2_next_contract]
+  [fn mg_after [ptr ptr u64 u64] [bool] mg_after_contract [
+    [entry [[p ptr] [keys ptr] [a u64] [b u64]] [
+      [s0 [[x u64]] [call field] [keys a [u64 '1']]]
+      [s1 [[y u64]] [call field] [keys b [u64 '1']]]
+      [s2 [[cmp u64]] [call span_order] [p x p y]]
+      [s3 [[later bool]] [eq] [cmp [u64 '2']]]
+    ] [s4 ret [later]]]
+  ]]
+  [fn mg_heap [ptr ptr ptr u64 u64 u64] [] mg_heap_contract [
+    [entry [[p ptr] [keys ptr] [v ptr] [n u64] [i u64] [x u64]] [
+    ] [s0 go [down [p keys v n i x]]]]
+    [down [[p ptr] [keys ptr] [v ptr] [n u64] [i u64] [x u64]] [
+      [s1 [[d u64]] [mul] [i [u64 '2']]]
+      [s2 [[left u64]] [add] [d [u64 '1']]]
+      [s3 [[right u64]] [add] [d [u64 '2']]]
+      [s4 [[full bool]] [lt] [right n]]
+      [s5 [[some bool]] [lt] [left n]]
+    ] [s6 if full [both [p keys v n i x left right]] [single [p keys v n i x left some]]]]
+    [both [[p ptr] [keys ptr] [v ptr] [n u64] [i u64] [x u64] [left u64] [right u64]] [
+      [s7 [[l u64]] [call get_word] [v left]]
+      [s8 [[r u64]] [call get_word] [v right]]
+      [s9 [[greater bool]] [call mg_after] [p keys r l]]
+      [s10 [[j u64]] [select] [greater right left]]
+      [s11 [[child u64]] [select] [greater r l]]
+    ] [s12 go [compare [p keys v n i x j child]]]]
+    [single [[p ptr] [keys ptr] [v ptr] [n u64] [i u64] [x u64] [left u64] [some bool]] [
+    ] [s13 if some [one [p keys v n i x left]] [place [v i x]]]]
+    [one [[p ptr] [keys ptr] [v ptr] [n u64] [i u64] [x u64] [j u64]] [
+      [s14 [[child u64]] [call get_word] [v j]]
+    ] [s15 go [compare [p keys v n i x j child]]]]
+    [compare [[p ptr] [keys ptr] [v ptr] [n u64] [i u64] [x u64] [j u64] [child u64]] [
+      [s16 [[later bool]] [call mg_after] [p keys child x]]
+    ] [s17 if later [move [p keys v n i x j child]] [place [v i x]]]]
+    [move [[p ptr] [keys ptr] [v ptr] [n u64] [i u64] [x u64] [j u64] [child u64]] [
+      [s18 [] [call set_word] [v i child]]
+    ] [s19 go [down [p keys v n j x]]]]
+    [place [[v ptr] [i u64] [x u64]] [
+      [s20 [] [call set_word] [v i x]]
+    ] [s21 ret []]]
+  ]]
+  [fn mg_sort [ptr ptr ptr u64] [bool] mg_sort_contract [
+    [entry [[p ptr] [keys ptr] [v ptr] [count u64]] [
+      [s0 [[base u64]] [lsr] [count [u8 '1']]]
+    ] [s1 go [next [p keys v count base]]]]
+    [next [[p ptr] [keys ptr] [v ptr] [n u64] [base u64]] [
+      [s2 [[more bool]] [lt] [[u64 '0'] base]]
+    ] [s3 if more [build [p keys v n base]] [drain [p keys v n]]]]
+    [build [[p ptr] [keys ptr] [v ptr] [n u64] [base u64]] [
+      [s4 [[i u64]] [sub] [base [u64 '1']]]
+      [s5 [[x u64]] [call get_word] [v i]]
+      [s6 [] [call mg_heap] [p keys v n i x]]
+    ] [s7 go [next [p keys v n i]]]]
+    [drain [[p ptr] [keys ptr] [v ptr] [n u64]] [
+      [s8 [[more bool]] [lt] [[u64 '1'] n]]
+    ] [s9 if more [swap [p keys v n]] [done []]]]
+    [swap [[p ptr] [keys ptr] [v ptr] [n u64]] [
+      [s10 [[i u64]] [sub] [n [u64 '1']]]
+      [s11 [[last u64]] [call get_word] [v i]]
+      [s12 [[root u64]] [call get_word] [v [u64 '0']]]
+      [s13 [] [call set_word] [v i root]]
+      [s14 [] [call mg_heap] [p keys v i [u64 '0'] last]]
+      [s15 [[subroot u64]] [call get_word] [v [u64 '0']]]
+      [s16 [[distinct bool]] [call mg_after] [p keys root subroot]]
+    ] [s17 if distinct [drain [p keys v i]] [duplicate []]]]
+    [done [] [
+    ] [s18 ret [[bool +]]]]
+    [duplicate [] [
+    ] [s19 ret [[bool -]]]]
+  ]]
+  [fn mg_keys [ptr u64] [ptr] mg_keys_contract [
+    [entry [[e ptr] [node u64]] [
+      [s0 [[index u64]] [lsr] [node [u8 '1']]]
+      [s1 [[base u64]] [call field] [e [u64 '4250000'] index]]
+      [s2 [[v ptr]] [call slot] [e base]]
+    ] [s3 ret [v]]]
+  ]]
+  [fn mg_index [ptr ptr u64 u64] [bool] mg_index_contract [
+    [entry [[p ptr] [e ptr] [node u64] [count u64]] [
+      [s0 [[base u64]] [call get_word] [e [u64 '1']]]
+      [s1 [[end u64]] [add] [base count]]
+      [s2 [[fits bool]] [le] [end [u64 '8388608']]]
+    ] [s3 if fits [start [p e node count base end]] [fail []]]]
+    [start [[p ptr] [e ptr] [node u64] [count u64] [base u64] [end u64]] [
+      [s4 [[index u64]] [lsr] [node [u8 '1']]]
+      [s5 [] [call assign] [e [u64 '4250000'] index base]]
+      [s6 [] [call set_word] [e [u64 '1'] end]]
+      [s7 [[pos u64]] [add] [node [u64 '2']]]
+      [s8 [[v ptr]] [call slot] [e base]]
+    ] [s9 go [next [p e pos count v [u64 '0']]]]]
+    [next [[p ptr] [e ptr] [pos u64] [n u64] [v ptr] [i u64]] [
+      [s10 [[more bool]] [lt] [i n]]
+    ] [s11 if more [add [p e pos n v i]] [order [p e n v]]]]
+    [add [[p ptr] [e ptr] [pos u64] [n u64] [v ptr] [i u64]] [
+      [s12 [] [call set_word] [v i pos]]
+      [s13 [[child u64]] [add] [pos [u64 '2']]]
+      [s14 [[end u64]] [call r2_next] [e child]]
+      [s15 [[j u64]] [add] [i [u64 '1']]]
+    ] [s16 go [next [p e end n v j]]]]
+    [order [[p ptr] [e ptr] [n u64] [v ptr]] [
+      [s17 [[ok bool]] [call mg_sort] [p e v n]]
+    ] [s18 ret [ok]]]
+    [fail [] [
+    ] [s19 ret [[bool -]]]]
+  ]]
+])

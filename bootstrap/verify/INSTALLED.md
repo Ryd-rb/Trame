@@ -33,6 +33,17 @@ same source. The toolchain installation contains no compiler sources
 apart from required runtime and library files. Use the original frozen
 source revision for a self-build.
 
+Use `syntax PATH` for a revision 2 grammar check. Convert older CPU,
+shader, application or build source only by explicit request. Use a new
+destination. PowerShell 7.4 and later preserve native stdout bytes.
+
+```powershell
+& $c migrate old.trame > new.trame
+if ($LASTEXITCODE) { throw 'Conversion failed' }
+& "$kit\verify\recovery-verify.exe" migration old.trame new.trame
+if ($LASTEXITCODE) { throw 'Incorrect conversion' }
+```
+
 For a verified CPU or GPU application, use PowerShell 7.2 or newer.
 Independently verify the script and installation pin before use.
 The external Vulkan SDK validator checks the emitted SPIR-V.

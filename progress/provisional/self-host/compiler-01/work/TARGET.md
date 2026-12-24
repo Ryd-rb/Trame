@@ -2650,9 +2650,36 @@ The following numbers define the protocol.
   encodes op + 256*a + 65536*b. The EDX immediate is the patch field.
 * The five results are length u64, little-endian bytes u128, field offset
   u64, field width u64 and tail u64. Require 1..16 bytes, a width of
-  0, 4 or 8, an in-range zero field and zero padding. A single part
+  0, 4 or 8, an in-range zero field and zero padding. An absent field
+  has offset and width both zero. A single part
   returns tail 0. For a pair the first part has no field, returns 139
   and is followed by key (139,original op,0). The second must end the
   sequence and its field receives the patch. Insert the supplied field
   value little-endian. Reject every malformed or incomplete response.
   A distinct key may be reused only within the same predecessor image.
+
+### Explicit authored source conversion
+
+`migrate PATH` accepts a single legacy !k1, !g1, !a1 or !b1 source and
+writes revision 2 UTF-8 with a final LF to stdout on success. A caller
+must check the process exit before accepting stdout. Use distinct files.
+No build accepts an implicit conversion. The original source contracts
+in bootstrap/source/README.md govern the spellings, nesting and packing.
+The old compact reader checks the complete tree, decodes the names and
+sorts map keys in Unicode scalar order. It retains all original values.
+The emitted source is reparsed by the ordinary revision 2 parser, with
+every name, scalar, list element and nested record compared structurally.
+A malformed legacy value gives code 230, a capacity limit gives 231 and
+a failed round trip gives 232. The separate read-only verifier can compare
+original and converted files with `migration OLD NEW`.
+
+`syntax PATH` checks the selected revision 2 grammar directly, including
+the compute and device profiles. Success is silent with exit zero. Both
+commands consume a single bounded snapshot, without package creation or
+execution. Syntax alone confers no semantic admission.
+
+For a training player the full trame.feedback/1 response has no final LF.
+A tuned player's successful `--train` response is exactly the ASCII text
+`training matched` followed by one LF. It retains no instrumentation.
+The independent application-training check recomputes sums and branch
+counts from the immutable sources before accepting either form of tuning.

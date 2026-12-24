@@ -30,6 +30,7 @@
   [import first_change procedure first_change_contract]
   [import build_stage procedure build_stage_contract]
   [import stage_load_code procedure stage_load_code_contract]
+  [import mg_file procedure mg_file_contract]
   [fn private_status [u64] [u64] private_status_contract [
     [entry [[code u64]] [
       [s0 [[a bool]] [eq] [code [u64 '13']]]
@@ -256,20 +257,26 @@
     ] [s13 ret [action a b c]]]
     [native [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr]] [
       [s14 [[stage u64]] [call get_word] [ctl [u64 '4']]]
-      [s15 [[external bool]] [eq] [stage [u64 '41']]]
-    ] [s16 if external [codefile [ctl file exe]] [more [src sizes scratch joined code sites origins map exe info ctl file stage]]]]
-    [codefile [[ctl ptr] [file ptr] [exe ptr]] [
-      [s17 [[a u64] [b u64] [c u64] [d u64]] [call stage_load_code] [ctl file exe]]
+      [s15 [[migrate bool]] [eq] [stage [u64 '42']]]
+    ] [s16 if migrate [migrate [ctl file exe scratch joined]] [previous [src sizes scratch joined code sites origins map exe info ctl file stage]]]]
+    [migrate [[ctl ptr] [file ptr] [exe ptr] [scratch ptr] [joined ptr]] [
+      [s17 [[a u64] [b u64] [c u64] [d u64]] [call mg_file] [ctl file exe scratch joined]]
     ] [s18 ret [a b c d]]]
-    [more [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr] [stage u64]] [
-      [s19 [[web bool]] [eq] [stage [u64 '40']]]
-    ] [s20 if web [web [ctl src sizes file]] [service [src sizes scratch joined code sites origins map exe info ctl file]]]]
-    [web [[ctl ptr] [src ptr] [sizes ptr] [file ptr]] [
-      [s21 [[a u64] [b u64] [c u64] [d u64]] [call web_file] [ctl src sizes file]]
+    [previous [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr] [stage u64]] [
+      [s19 [[external bool]] [eq] [stage [u64 '41']]]
+    ] [s20 if external [codefile [ctl file exe]] [more [src sizes scratch joined code sites origins map exe info ctl file stage]]]]
+    [codefile [[ctl ptr] [file ptr] [exe ptr]] [
+      [s21 [[a u64] [b u64] [c u64] [d u64]] [call stage_load_code] [ctl file exe]]
     ] [s22 ret [a b c d]]]
+    [more [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr] [stage u64]] [
+      [s23 [[web bool]] [eq] [stage [u64 '40']]]
+    ] [s24 if web [web [ctl src sizes file]] [service [src sizes scratch joined code sites origins map exe info ctl file]]]]
+    [web [[ctl ptr] [src ptr] [sizes ptr] [file ptr]] [
+      [s25 [[a u64] [b u64] [c u64] [d u64]] [call web_file] [ctl src sizes file]]
+    ] [s26 ret [a b c d]]]
     [service [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr]] [
-      [s23 [[action u64] [a u64] [b u64] [c u64]] [call serve_files] [src sizes scratch joined code sites origins map exe info ctl file]]
-    ] [s24 ret [action a b c]]]
+      [s27 [[action u64] [a u64] [b u64] [c u64]] [call serve_files] [src sizes scratch joined code sites origins map exe info ctl file]]
+    ] [s28 ret [action a b c]]]
   ]]
   [fn file_step [ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u64 u64 u64 u64] WinFilesV1 [
     [entry [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr]] [

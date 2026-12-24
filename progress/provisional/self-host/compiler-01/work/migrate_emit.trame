@@ -1,0 +1,109 @@
+!s1 (name MigrateEmit entry mg_emit decls [
+  [import r2_kind procedure r2_kind_contract]
+  [import r2_data procedure r2_data_contract]
+  [import site_byte procedure site_byte_contract]
+  [import mg_keys procedure mg_keys_contract]
+  [import mg_space procedure mg_space_contract]
+  [import get_word procedure get_word_contract]
+  [import mg_scalar procedure mg_scalar_contract]
+  [import mg_dotted procedure mg_dotted_contract]
+  [import mg_function procedure mg_function_contract]
+  [import mg_layout procedure mg_layout_contract]
+  [import rec_text procedure rec_text_contract]
+  [import r2_next procedure r2_next_contract]
+  [import mg_reflow procedure mg_reflow_contract]
+  [import mg_prefix procedure mg_prefix_contract]
+  [fn mg_emit [ptr ptr ptr ptr u64 u64 u64 bool bool] [u64 bool] mg_emit_contract [
+    [entry [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64] [tail bool] [row bool]] [
+      [s0 [[room bool]] [lt] [pos [u64 '4194304']]]
+    ] [s1 if room [value [p e w q pos node indent tail row]] [full []]]]
+    [value [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64] [tail bool] [row bool]] [
+      [s2 [[k u64]] [call r2_kind] [e node]]
+      [s3 [[n u64]] [call r2_data] [e node]]
+      [s4 [[map bool]] [eq] [k [u64 '3']]]
+      [s5 [[list bool]] [eq] [k [u64 '1']]]
+    ] [s6 if map [map [p e w q pos node indent n]] [other [p e w q pos node indent tail row list n]]]]
+    [map [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64] [n u64]] [
+      [s7 [[a u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '40']]]
+      [s8 [[keys ptr]] [call mg_keys] [e node]]
+    ] [s9 go [fields [p e w q a indent n keys [u64 '0']]]]]
+    [fields [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [indent u64] [n u64] [keys ptr] [i u64]] [
+      [s10 [[more bool]] [lt] [i n]]
+      [s11 [[a u64]] [call mg_space] [q pos indent [bool +]]]
+    ] [s12 if more [field [p e w q a indent n keys i]] [close [q a]]]]
+    [field [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [indent u64] [n u64] [keys ptr] [i u64]] [
+      [s13 [[key u64]] [call get_word] [keys i]]
+      [s14 [[child u64]] [add] [key [u64 '2']]]
+      [s15 [[name u64]] [call mg_scalar] [p e w q pos key [u64 '1']]]
+      [s16 [[a u64]] [call site_byte] [q [u64 '4194304'] name [u8 '32']]]
+      [s17 [[j u64]] [add] [i [u64 '1']]]
+      [s18 [[end u64] [multi bool]] [call mg_emit] [p e w q a child indent [bool +] [bool -]]]
+      [s19 [[room bool]] [le] [end [u64 '4194304']]]
+    ] [s20 if room [fields [p e w q end indent n keys j]] [full []]]]
+    [close [[q ptr] [pos u64]] [
+      [s21 [[j u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '41']]]
+    ] [s22 ret [j [bool +]]]]
+    [other [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64] [tail bool] [row bool] [list bool] [n u64]] [
+    ] [s23 if list [list [p e w q pos node indent tail row n]] [scalar [p e w q pos node]]]]
+    [scalar [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64]] [
+      [s24 [[end u64]] [call mg_scalar] [p e w q pos node [u64 '0']]]
+    ] [s25 ret [end [bool -]]]]
+    [list [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64] [tail bool] [row bool] [n u64]] [
+    ] [s26 if row [short [p e w q pos node indent tail row n]] [dotted [p e w q pos node indent tail n]]]]
+    [dotted [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64] [tail bool] [n u64]] [
+      [s27 [[ok bool] [end u64]] [call mg_dotted] [p e q pos node]]
+    ] [s28 if ok [done [end [bool -]]] [function [p e w q pos node indent tail n]]]]
+    [function [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64] [tail bool] [n u64]] [
+      [s29 [[fn bool] [start u64] [body u64]] [call mg_function] [p e w q pos node]]
+    ] [s30 if fn [body [p e w q start body indent]] [layout [p e w q pos node indent tail n]]]]
+    [body [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64]] [
+      [s31 [[end u64] [multi bool]] [call mg_emit] [p e w q pos node indent [bool +] [bool -]]]
+    ] [s32 ret [end multi]]]
+    [layout [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64] [tail bool] [n u64]] [
+      [s33 [[mode u64]] [call mg_layout] [p e node]]
+      [s34 [[long bool]] [lt] [[u64 '0'] mode]]
+    ] [s35 if long [open [p e w q pos node indent mode]] [short [p e w q pos node indent tail [bool -] n]]]]
+    [open [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64] [mode u64]] [
+      [s36 [[rows bool]] [eq] [mode [u64 '2']]]
+      [s37 [[literal u128]] [select] [rows [u128 '14906'] [u128 '58']]]
+      [s38 [[a u64]] [call rec_text] [q pos literal]]
+      [s39 [[col u64]] [add] [indent [u64 '2']]]
+      [s40 [[start u64]] [add] [node [u64 '2']]]
+      [s41 [[end u64]] [call r2_next] [e node]]
+    ] [s42 go [rows [p e w q a col rows start end [u64 '100']]]]]
+    [rows [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [col u64] [rows bool] [i u64] [end u64] [width u64]] [
+      [s43 [[more bool]] [lt] [i end]]
+    ] [s44 if more [item [p e w q pos col rows i end width]] [done [pos [bool +]]]]]
+    [item [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [col u64] [rows bool] [i u64] [end u64] [width u64]] [
+      [s45 [[a u64]] [call rec_text] [q pos [u128 '8251']]]
+      [s46 [[j u64]] [call r2_next] [e i]]
+      [s47 [[b u64] [multi bool]] [call mg_emit] [p e w q a i col [bool +] rows]]
+      [s48 [[next u64] [cols u64]] [call mg_reflow] [q pos col width a b multi]]
+      [s49 [[room bool]] [le] [next [u64 '4194304']]]
+    ] [s50 if room [rows [p e w q next col rows j end cols]] [full []]]]
+    [short [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [indent u64] [tail bool] [row bool] [n u64]] [
+      [s51 [[a u64] [skip bool]] [call mg_prefix] [p e w q pos node n tail row]]
+      [s52 [[first u64]] [add] [node [u64 '2']]]
+      [s53 [[end u64]] [call r2_next] [e node]]
+    ] [s54 if skip [skipped [p e w q a indent tail first end]] [args [p e w q a indent tail first end [bool -] [bool -]]]]]
+    [skipped [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [indent u64] [tail bool] [first u64] [end u64]] [
+      [s55 [[j u64]] [call r2_next] [e first]]
+    ] [s56 go [args [p e w q pos indent tail j end [bool -] [bool -]]]]]
+    [args [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [indent u64] [tail bool] [i u64] [end u64] [split bool] [multi bool]] [
+      [s57 [[more bool]] [lt] [i end]]
+    ] [s58 if more [arg [p e w q pos indent tail i end split multi]] [done [pos multi]]]]
+    [arg [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [indent u64] [tail bool] [i u64] [end u64] [split bool] [multi bool]] [
+      [s59 [[a u64]] [call mg_space] [q pos indent split]]
+      [s60 [[j u64]] [call r2_next] [e i]]
+      [s61 [[last bool]] [eq] [j end]]
+      [s62 [[allow bool]] [and] [last tail]]
+      [s63 [[next u64] [newline bool]] [call mg_emit] [p e w q a i indent allow [bool -]]]
+      [s64 [[seen bool]] [or] [multi newline]]
+      [s65 [[room bool]] [le] [next [u64 '4194304']]]
+    ] [s66 if room [args [p e w q next indent tail j end newline seen]] [full []]]]
+    [done [[pos u64] [multi bool]] [
+    ] [s67 ret [pos multi]]]
+    [full [] [
+    ] [s68 ret [[u64 '4194305'] [bool -]]]]
+  ]]
+])

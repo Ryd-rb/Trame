@@ -222,12 +222,15 @@ function Confirm-Application([string] $Id,
     for ($i=0; $i -lt $count; ++$i) { Test-Shader "$Id-$i" "inputs/$Id-$i.spv" }
     if ($Device) { return }
     if ($Instrumented -or $Tuned) {
+        $feedback = if ($Instrumented) { "logs/$Id-train.out" } else { "$dir/input.trc" }
         Start-Stage "$Id-train" $exe @('--train')
+        Start-Stage "$Id-score" $checker @('application-training',"$dir/sources.bin","$dir/lengths.bin",
+            "$dir/input.trc",$player,"$dir/linked.trame",$feedback)
         if ($Instrumented) {
             Start-Stage "$Id-refuse" $exe @('--check') @(1)
             return
         }
-        if ([IO.File]::ReadAllText("$scope/logs/$Id-train.out",$utf8).TrimEnd() -cne 'training matched') {
+        if ([IO.File]::ReadAllText("$scope/logs/$Id-train.out",$utf8).Equals("training matched`n") -eq $false) {
             throw 'Tuning changed one or more workloads'
         }
     }

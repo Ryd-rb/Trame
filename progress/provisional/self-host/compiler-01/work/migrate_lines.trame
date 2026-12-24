@@ -1,0 +1,106 @@
+!s1 (name MigrateLines entry mg_reflow decls [
+  [import site_byte procedure site_byte_contract]
+  [import byte_at procedure byte_at_contract]
+  [import get_word procedure get_word_contract]
+  [import xbytes procedure xbytes_contract]
+  [import rec_text procedure rec_text_contract]
+  [import field procedure field_contract]
+  [import rec_name procedure rec_name_contract]
+  [import rec_uint procedure rec_uint_contract]
+  [fn mg_space [ptr u64 u64 bool] [u64] mg_space_contract [
+    [entry [[q ptr] [pos u64] [indent u64] [split bool]] [
+    ] [s0 if split [break [q pos indent]] [inline [q pos]]]]
+    [inline [[q ptr] [pos u64]] [
+      [s1 [[end u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '32']]]
+    ] [s2 ret [end]]]
+    [break [[q ptr] [pos u64] [indent u64]] [
+      [s3 [[j u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '10']]]
+    ] [s4 go [repeat [q j indent]]]]
+    [repeat [[q ptr] [pos u64] [count u64]] [
+      [s5 [[some bool]] [lt] [[u64 '0'] count]]
+    ] [s6 if some [space [q pos count]] [done [pos]]]]
+    [space [[q ptr] [pos u64] [count u64]] [
+      [s7 [[next u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '32']]]
+      [s8 [[n u64]] [sub] [count [u64 '1']]]
+    ] [s9 go [repeat [q next n]]]]
+    [done [[pos u64]] [
+    ] [s10 ret [pos]]]
+  ]]
+  [fn mg_reflow [ptr u64 u64 u64 u64 u64 bool] [u64 u64] mg_reflow_contract [
+    [entry [[q ptr] [pos u64] [indent u64] [prior u64] [start u64] [end u64] [multi bool]] [
+      [s0 [[room bool]] [le] [end [u64 '4194304']]]
+    ] [s1 if room [measure [q pos indent prior start end multi]] [full []]]]
+    [measure [[q ptr] [pos u64] [indent u64] [prior u64] [start u64] [end u64] [multi bool]] [
+      [s2 [[added u64]] [sub] [end pos]]
+      [s3 [[width u64]] [add] [prior added]]
+      [s4 [[fits bool]] [le] [width [u64 '100']]]
+      [s5 [[single bool]] [inv] [multi]]
+      [s6 [[pack bool]] [and] [single fits]]
+    ] [s7 if pack [done [end width]] [split [q pos indent start end multi]]]]
+    [split [[q ptr] [pos u64] [indent u64] [start u64] [end u64] [multi bool]] [
+      [s8 [[size u64]] [sub] [end start]]
+      [s9 [[cols u64]] [add] [indent size]]
+      [s10 [[width u64]] [select] [multi [u64 '100'] cols]]
+      [s11 [[new u64]] [add] [pos indent]]
+      [s12 [[target u64]] [add] [new [u64 '1']]]
+      [s13 [[after u64]] [add] [target size]]
+      [s14 [[room bool]] [le] [after [u64 '4194304']]]
+      [s15 [[same bool]] [eq] [start target]]
+    ] [s16 if room [place [q pos indent start end after width same]] [full []]]]
+    [place [[q ptr] [pos u64] [indent u64] [start u64] [end u64] [after u64] [width u64] [same bool]] [
+    ] [s17 if same [done [after width]] [move [q pos indent start end after width after]]]]
+    [move [[q ptr] [pos u64] [indent u64] [start u64] [i u64] [after u64] [width u64] [j u64]] [
+      [s18 [[more bool]] [lt] [start i]]
+    ] [s19 if more [byte [q pos indent start i after width j]] [finish [q pos indent after width]]]]
+    [byte [[q ptr] [pos u64] [indent u64] [start u64] [i u64] [after u64] [width u64] [j u64]] [
+      [s20 [[a u64]] [sub] [i [u64 '1']]]
+      [s21 [[b u64]] [sub] [j [u64 '1']]]
+      [s22 [[v u16]] [call byte_at] [q [u64 '4194304'] a]]
+      [s23 [[c u8]] [cast u8] [v]]
+      [s24 [[d u64]] [call site_byte] [q [u64 '4194304'] b c]]
+    ] [s25 go [move [q pos indent start a after width b]]]]
+    [finish [[q ptr] [pos u64] [indent u64] [after u64] [width u64]] [
+      [s26 [[k u64]] [call mg_space] [q pos indent [bool +]]]
+    ] [s27 ret [after width]]]
+    [done [[end u64] [width u64]] [
+    ] [s28 ret [end width]]]
+    [full [] [
+    ] [s29 ret [[u64 '4194305'] [u64 '100']]]]
+  ]]
+  [fn mg_prelude [ptr ptr ptr ptr] [u64] mg_prelude_contract [
+    [entry [[p ptr] [e ptr] [w ptr] [q ptr]] [
+      [s0 [[profile u64]] [call get_word] [e [u64 '0']]]
+      [s1 [[header u128]] [cast u128] [profile]]
+      [s2 [[v u128]] [shl] [header [u8 '8']]]
+      [s3 [[magic u128]] [or] [v [u128 '540147745']]]
+      [s4 [[pos u64]] [call xbytes] [q [u64 '4194304'] [u64 '0'] magic [u64 '4']]]
+      [s5 [[n u64]] [call get_word] [e [u64 '3']]]
+      [s6 [[any bool]] [lt] [[u64 '0'] n]]
+    ] [s7 if any [start [p e w q pos n]] [done [pos]]]]
+    [start [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [n u64]] [
+      [s8 [[k u64]] [call rec_text] [q pos [u128 '1936028533']]]
+      [s9 [[base u64]] [call get_word] [e [u64 '2']]]
+    ] [s10 go [next [p e w q k [u64 '8'] n base [u64 '0']]]]]
+    [next [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [width u64] [n u64] [base u64] [i u64]] [
+      [s11 [[more bool]] [lt] [i n]]
+    ] [s12 if more [item [p e w q pos width n base i]] [close [q pos]]]]
+    [item [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [width u64] [n u64] [base u64] [i u64]] [
+      [s13 [[ref u64]] [call field] [e base i]]
+      [s14 [[name u64]] [call field] [w ref [u64 '1']]]
+      [s15 [[value u64]] [call get_word] [w ref]]
+      [s16 [[arity u64]] [and] [value [u64 '65535']]]
+      [s17 [[a u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '32']]]
+      [s18 [[b u64]] [call rec_name] [q a p name]]
+      [s19 [[c u64]] [call site_byte] [q [u64 '4194304'] b [u8 '58']]]
+      [s20 [[d u64]] [call rec_uint] [q c arity]]
+      [s21 [[end u64] [cols u64]] [call mg_reflow] [q pos [u64 '2'] width a d [bool -]]]
+      [s22 [[room bool]] [le] [end [u64 '4194304']]]
+      [s23 [[j u64]] [add] [i [u64 '1']]]
+    ] [s24 if room [next [p e w q end cols n base j]] [done [end]]]]
+    [close [[q ptr] [pos u64]] [
+      [s25 [[end u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '10']]]
+    ] [s26 ret [end]]]
+    [done [[pos u64]] [
+    ] [s27 ret [pos]]]
+  ]]
+])

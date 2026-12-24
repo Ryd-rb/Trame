@@ -1,0 +1,161 @@
+!s1 (name Migrate entry mg_file decls [
+  [import span_equal procedure span_equal_contract]
+  [import span_parts procedure span_parts_contract]
+  [import wire_text procedure wire_text_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import span procedure span_contract]
+  [import r2_kind procedure r2_kind_contract]
+  [import r2_data procedure r2_data_contract]
+  [import mg_keys procedure mg_keys_contract]
+  [import get_word procedure get_word_contract]
+  [import r2_next procedure r2_next_contract]
+  [import mg_tree procedure mg_tree_contract]
+  [import mg_names procedure mg_names_contract]
+  [import mg_prelude procedure mg_prelude_contract]
+  [import mg_emit procedure mg_emit_contract]
+  [import site_byte procedure site_byte_contract]
+  [import revision_two procedure revision_two_contract]
+  [import set_word procedure set_word_contract]
+  [import report procedure report_contract]
+  [import byte_at procedure byte_at_contract]
+  [fn mg_text_match [ptr u64 ptr u64 u64] [bool] mg_text_match_contract [
+    [entry [[p ptr] [name u64] [q ptr] [k u64] [value u64]] [
+      [s0 [[text bool]] [eq] [k [u64 '5']]]
+      [s1 [[alias bool]] [eq] [k [u64 '6']]]
+      [s2 [[float bool]] [eq] [k [u64 '11']]]
+    ] [s3 if text [text [p name q value]] [other [p name q alias float value]]]]
+    [text [[p ptr] [name u64] [q ptr] [value u64]] [
+      [s4 [[same bool]] [call span_equal] [p name q value]]
+    ] [s5 ret [same]]]
+    [other [[p ptr] [name u64] [q ptr] [alias bool] [float bool] [value u64]] [
+      [s6 [[a u64] [b u64]] [call span_parts] [name]]
+    ] [s7 if alias [short [p a b value]] [float [p a b q float value]]]]
+    [short [[p ptr] [a u64] [b u64] [value u64]] [
+      [s8 [[tag u128]] [call wire_text] [p a b]]
+      [s9 [[expect u128]] [cast u128] [value]]
+      [s10 [[equal bool]] [eq] [tag expect]]
+      [s11 [[nonzero bool]] [lt] [[u64 '0'] value]]
+      [s12 [[same bool]] [and] [equal nonzero]]
+    ] [s13 ret [same]]]
+    [float [[p ptr] [a u64] [b u64] [q ptr] [float bool] [value u64]] [
+      [s14 [[some bool]] [lt] [a b]]
+      [s15 [[ok bool]] [and] [float some]]
+    ] [s16 if ok [decimal [p a b q value]] [fail []]]]
+    [decimal [[p ptr] [a u64] [b u64] [q ptr] [value u64]] [
+      [s17 [[prefix u32] [j u64]] [call key_scalar] [p b a]]
+      [s18 [[f bool]] [eq] [prefix [u32 '102']]]
+      [s19 [[digits u64]] [call span] [j b]]
+      [s20 [[same bool]] [call span_equal] [p digits q value]]
+      [s21 [[ok bool]] [and] [f same]]
+    ] [s22 ret [ok]]]
+    [fail [] [
+    ] [s23 ret [[bool -]]]]
+  ]]
+  [fn mg_equal [ptr ptr u64 ptr ptr u64] [bool] mg_equal_contract [
+    [entry [[p ptr] [e ptr] [i u64] [q ptr] [w ptr] [j u64]] [
+      [s0 [[a u64]] [call r2_kind] [e i]]
+      [s1 [[b u64]] [call r2_kind] [w j]]
+      [s2 [[x u64]] [call r2_data] [e i]]
+      [s3 [[y u64]] [call r2_data] [w j]]
+      [s4 [[text bool]] [eq] [a [u64 '5']]]
+      [s5 [[kind bool]] [eq] [a b]]
+    ] [s6 if text [text [p x q b y]] [typed [p e i q w j a x y kind]]]]
+    [text [[p ptr] [x u64] [q ptr] [k u64] [y u64]] [
+      [s7 [[ok bool]] [call mg_text_match] [p x q k y]]
+    ] [s8 ret [ok]]]
+    [typed [[p ptr] [e ptr] [i u64] [q ptr] [w ptr] [j u64] [k u64] [x u64] [y u64] [kind bool]] [
+      [s9 [[sign bool]] [le] [[u64 '8'] k]]
+      [s10 [[same bool]] [eq] [x y]]
+      [s11 [[valid bool]] [or] [sign same]]
+      [s12 [[ok bool]] [and] [kind valid]]
+    ] [s13 if ok [sequence [p e i q w j k x]] [fail []]]]
+    [sequence [[p ptr] [e ptr] [i u64] [q ptr] [w ptr] [j u64] [k u64] [count u64]] [
+      [s14 [[list bool]] [eq] [k [u64 '1']]]
+      [s15 [[map bool]] [eq] [k [u64 '3']]]
+      [s16 [[group bool]] [or] [list map]]
+      [s17 [[a u64]] [add] [i [u64 '2']]]
+      [s18 [[b u64]] [add] [j [u64 '2']]]
+    ] [s19 if group [items [p e i q w a b count [u64 '0'] map]] [done []]]]
+    [items [[p ptr] [e ptr] [i u64] [q ptr] [w ptr] [a u64] [b u64] [count u64] [n u64] [map bool]] [
+      [s20 [[more bool]] [lt] [n count]]
+    ] [s21 if more [locate [p e i q w a b count n map]] [done []]]]
+    [locate [[p ptr] [e ptr] [i u64] [q ptr] [w ptr] [a u64] [b u64] [count u64] [n u64] [map bool]] [
+    ] [s22 if map [field [p e i q w b count n]] [child [p e i q w a b count n [bool -]]]]]
+    [field [[p ptr] [e ptr] [i u64] [q ptr] [w ptr] [b u64] [count u64] [n u64]] [
+      [s23 [[keys ptr]] [call mg_keys] [e i]]
+      [s24 [[key u64]] [call get_word] [keys n]]
+      [s25 [[old u64]] [call r2_data] [e key]]
+      [s26 [[current u64]] [call r2_data] [w b]]
+      [s27 [[same bool]] [call span_equal] [p old q current]]
+      [s28 [[x u64]] [add] [key [u64 '2']]]
+      [s29 [[y u64]] [add] [b [u64 '2']]]
+    ] [s30 if same [child [p e i q w x y count n [bool +]]] [fail []]]]
+    [child [[p ptr] [e ptr] [i u64] [q ptr] [w ptr] [a u64] [b u64] [count u64] [n u64] [map bool]] [
+      [s31 [[match bool]] [call mg_equal] [p e a q w b]]
+      [s32 [[x u64]] [call r2_next] [e a]]
+      [s33 [[y u64]] [call r2_next] [w b]]
+      [s34 [[next u64]] [add] [n [u64 '1']]]
+    ] [s35 if match [items [p e i q w x y count next map]] [fail []]]]
+    [done [] [
+    ] [s36 ret [[bool +]]]]
+    [fail [] [
+    ] [s37 ret [[bool -]]]]
+  ]]
+  [fn mg_migrate [ptr u64 ptr ptr ptr] [u64 u64] mg_migrate_contract [
+    [entry [[p ptr] [n u64] [e ptr] [w ptr] [q ptr]] [
+      [s0 [[ok bool] [at u64]] [call mg_tree] [p n e w]]
+    ] [s1 if ok [names [p e w q]] [fail [[u64 '230'] at]]]]
+    [names [[p ptr] [e ptr] [w ptr] [q ptr]] [
+      [s2 [[ok bool]] [call mg_names] [p e w]]
+    ] [s3 if ok [emit [p e w q]] [fail [[u64 '231'] [u64 '0']]]]]
+    [emit [[p ptr] [e ptr] [w ptr] [q ptr]] [
+      [s4 [[pos u64]] [call mg_prelude] [p e w q]]
+      [s5 [[end u64] [multi bool]] [call mg_emit] [p e w q pos [u64 '64'] [u64 '0'] [bool +] [bool -]]]
+      [s6 [[size u64]] [call site_byte] [q [u64 '4194304'] end [u8 '10']]]
+      [s7 [[fits bool]] [le] [size [u64 '4194304']]]
+    ] [s8 if fits [parse [p e w q size]] [fail [[u64 '231'] size]]]]
+    [parse [[p ptr] [e ptr] [w ptr] [q ptr] [size u64]] [
+      [s9 [[profile u64]] [call get_word] [e [u64 '0']]]
+      [s10 [[s u8] [root u64]] [call revision_two] [q size profile w]]
+      [s11 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s12 if ok [equal [p e w q root size]] [fail [[u64 '232'] root]]]]
+    [equal [[p ptr] [e ptr] [w ptr] [q ptr] [root u64] [size u64]] [
+      [s13 [[same bool]] [call mg_equal] [p e [u64 '64'] q w root]]
+    ] [s14 if same [done [size]] [fail [[u64 '232'] [u64 '0']]]]]
+    [done [[size u64]] [
+    ] [s15 ret [[u64 '0'] size]]]
+    [fail [[status u64] [at u64]] [
+    ] [s16 ret [status at]]]
+  ]]
+  [fn mg_file [ptr ptr ptr ptr ptr] [u64 u64 u64 u64] mg_file_contract [
+    [entry [[ctl ptr] [p ptr] [e ptr] [w ptr] [q ptr]] [
+      [s0 [[n u64]] [call get_word] [ctl [u64 '1']]]
+      [s1 [[mode u64]] [call get_word] [ctl [u64 '7']]]
+      [s2 [[syntax bool]] [eq] [mode [u64 '18']]]
+    ] [s3 if syntax [syntax [ctl p n w]] [migrate [ctl p n e w q]]]]
+    [syntax [[ctl ptr] [p ptr] [n u64] [w ptr]] [
+      [s4 [[c u16]] [call byte_at] [p n [u64 '1']]]
+      [s5 [[profile u64]] [cast u64] [c]]
+      [s6 [[s u8] [at u64]] [call revision_two] [p n profile w]]
+      [s7 [[ok bool]] [eq] [s [u8 '0']]]
+      [s8 [[code u64]] [cast u64] [s]]
+    ] [s9 if ok [silent []] [fail [ctl code at]]]]
+    [silent [] [
+    ] [s10 ret [[u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [migrate [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr]] [
+      [s11 [[s u64] [size u64]] [call mg_migrate] [p n e w q]]
+      [s12 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s13 if ok [success [ctl size]] [fail [ctl s size]]]]
+    [success [[ctl ptr] [size u64]] [
+      [s14 [] [call set_word] [ctl [u64 '4'] [u64 '99']]]
+      [s15 [] [call set_word] [ctl [u64 '15'] [u64 '0']]]
+    ] [s16 ret [[u64 '5'] [u64 '3'] [u64 '0'] size]]]
+    [fail [[ctl ptr] [s u64] [size u64]] [
+      [s17 [[space bool]] [eq] [s [u64 '231']]]
+      [s18 [[nodes bool]] [eq] [s [u64 '171']]]
+      [s19 [[room bool]] [or] [space nodes]]
+      [s20 [[exit u64]] [select] [room [u64 '5'] [u64 '4']]]
+      [s21 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl exit s [u64 '0'] size]]
+    ] [s22 ret [a b c d]]]
+  ]]
+])

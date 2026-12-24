@@ -1,0 +1,157 @@
+!s1 (name MigrateTree entry mg_tree decls [
+  [import r2_size procedure r2_size_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import r2_kind procedure r2_kind_contract]
+  [import r2_data procedure r2_data_contract]
+  [import get_word procedure get_word_contract]
+  [import wire_take procedure wire_take_contract]
+  [import bw_value procedure bw_value_contract]
+  [import r2_push procedure r2_push_contract]
+  [import wire_expect procedure wire_expect_contract]
+  [import r2_put procedure r2_put_contract]
+  [import mg_index procedure mg_index_contract]
+  [import r2_define procedure r2_define_contract]
+  [import byte_at procedure byte_at_contract]
+  [import wire_scan procedure wire_scan_contract]
+  [import wire_end procedure wire_end_contract]
+  [import store_entry procedure store_entry_contract]
+  [import set_word procedure set_word_contract]
+  [import xzero procedure xzero_contract]
+  [fn mg_declaration [ptr ptr u64] [u64 u64] mg_declaration_contract [
+    [entry [[p ptr] [e ptr] [node u64]] [
+      [s0 [[n u64]] [call r2_size] [e node [u64 '1']]]
+      [s1 [[five bool]] [eq] [n [u64 '5']]]
+    ] [s2 if five [kind [p e node]] [miss []]]]
+    [kind [[p ptr] [e ptr] [node u64]] [
+      [s3 [[head u64]] [add] [node [u64 '2']]]
+      [s4 [[tag u128]] [call r2_tag] [p e head]]
+      [s5 [[fn bool]] [eq] [tag [u128 '28262']]]
+    ] [s6 if fn [name [e head]] [miss []]]]
+    [name [[e ptr] [head u64]] [
+      [s7 [[next u64]] [add] [head [u64 '2']]]
+      [s8 [[params u64]] [add] [head [u64 '4']]]
+      [s9 [[k u64]] [call r2_kind] [e next]]
+      [s10 [[name u64]] [call r2_data] [e next]]
+      [s11 [[len u64]] [call r2_size] [e params [u64 '1']]]
+      [s12 [[text bool]] [eq] [k [u64 '5']]]
+      [s13 [[present bool]] [lt] [len [u64 '2097153']]]
+      [s14 [[ok bool]] [and] [text present]]
+      [s15 [[arity u64]] [lsr] [len [u8 '1']]]
+    ] [s16 if ok [yes [name arity]] [miss []]]]
+    [yes [[name u64] [arity u64]] [
+    ] [s17 ret [name arity]]]
+    [miss [] [
+    ] [s18 ret [[u64 '0'] [u64 '0']]]]
+  ]]
+  [fn mg_read [ptr u64 ptr ptr u64] [bool u64] mg_read_contract [
+    [entry [[p ptr] [n u64] [e ptr] [w ptr] [pos u64]] [
+      [s0 [[node u64]] [call get_word] [e [u64 '8']]]
+      [s1 [[room bool]] [lt] [node [u64 '4194368']]]
+    ] [s2 if room [value [p n e w pos node]] [fail [pos]]]]
+    [value [[p ptr] [n u64] [e ptr] [w ptr] [pos u64] [node u64]] [
+      [s3 [[k u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n pos]]
+      [s4 [[list bool]] [eq] [k [u64 '1']]]
+      [s5 [[map bool]] [eq] [k [u64 '3']]]
+      [s6 [[group bool]] [or] [list map]]
+    ] [s7 if group [open [p n e w node k a j map]] [atom [p n e pos]]]]
+    [atom [[p ptr] [n u64] [e ptr] [pos u64]] [
+      [s8 [[ok bool] [end u64]] [call bw_value] [p n e pos]]
+    ] [s9 ret [ok end]]]
+    [open [[p ptr] [n u64] [e ptr] [w ptr] [node u64] [k u64] [a u64] [j u64] [map bool]] [
+      [s10 [[open bool]] [call r2_push] [e a k [u64 '0']]]
+    ] [s11 if open [next [p n e w node a j [u64 '0'] map]] [fail [a]]]]
+    [next [[p ptr] [n u64] [e ptr] [w ptr] [node u64] [a u64] [j u64] [count u64] [map bool]] [
+      [s12 [[kind u64]] [select] [map [u64 '4'] [u64 '2']]]
+      [s13 [[closed bool] [end u64]] [call wire_expect] [p n j kind]]
+    ] [s14 if closed [finish [p e w node a end count map]] [child [p n e w node a j count map]]]]
+    [child [[p ptr] [n u64] [e ptr] [w ptr] [node u64] [a u64] [j u64] [count u64] [map bool]] [
+    ] [s15 if map [field [p n e w node a j count]] [element [p n e w node a j count map]]]]
+    [field [[p ptr] [n u64] [e ptr] [w ptr] [node u64] [a u64] [j u64] [count u64]] [
+      [s16 [[valid bool] [end u64]] [call bw_value] [p n e j]]
+    ] [s17 if valid [element [p n e w node a end count [bool +]]] [fail [j]]]]
+    [element [[p ptr] [n u64] [e ptr] [w ptr] [node u64] [a u64] [j u64] [count u64] [map bool]] [
+      [s18 [[ok bool] [end u64]] [call mg_read] [p n e w j]]
+      [s19 [[next u64]] [add] [count [u64 '1']]]
+    ] [s20 if ok [next [p n e w node a end next map]] [fail [end]]]]
+    [finish [[p ptr] [e ptr] [w ptr] [node u64] [a u64] [end u64] [count u64] [map bool]] [
+      [s21 [[k u64]] [select] [map [u64 '3'] [u64 '1']]]
+      [s22 [] [call r2_put] [e node a k count]]
+    ] [s23 if map [index [p e node count end]] [array [p e w node end]]]]
+    [index [[p ptr] [e ptr] [node u64] [count u64] [end u64]] [
+      [s24 [[unique bool]] [call mg_index] [p e node count]]
+    ] [s25 ret [unique end]]]
+    [array [[p ptr] [e ptr] [w ptr] [node u64] [end u64]] [
+      [s26 [[name u64] [arity u64]] [call mg_declaration] [p e node]]
+      [s27 [[some bool]] [lt] [[u64 '0'] name]]
+    ] [s28 if some [define [p w name arity end]] [done [end]]]]
+    [define [[p ptr] [w ptr] [name u64] [arity u64] [end u64]] [
+      [s29 [[width u64]] [and] [arity [u64 '65535']]]
+      [s30 [[ok bool]] [call r2_define] [p w name width [bool -]]]
+    ] [s31 ret [ok end]]]
+    [done [[end u64]] [
+    ] [s32 ret [[bool +] end]]]
+    [fail [[at u64]] [
+    ] [s33 ret [[bool -] at]]]
+  ]]
+  [fn mg_tree [ptr u64 ptr ptr] [bool u64] mg_tree_contract [
+    [entry [[p ptr] [n u64] [e ptr] [w ptr]] [
+      [s0 [[x u16]] [call byte_at] [p n [u64 '0']]]
+      [s1 [[y u16]] [call byte_at] [p n [u64 '1']]]
+      [s2 [[z u16]] [call byte_at] [p n [u64 '2']]]
+      [s3 [[s u16]] [call byte_at] [p n [u64 '3']]]
+      [s4 [[a bool]] [eq] [x [u16 '33']]]
+      [s5 [[b bool]] [eq] [z [u16 '49']]]
+      [s6 [[c bool]] [eq] [s [u16 '32']]]
+      [s7 [[cpu bool]] [eq] [y [u16 '107']]]
+      [s8 [[gpu bool]] [eq] [y [u16 '103']]]
+      [s9 [[app bool]] [eq] [y [u16 '97']]]
+      [s10 [[build bool]] [eq] [y [u16 '98']]]
+      [s11 [[g bool]] [or] [cpu gpu]]
+      [s12 [[h bool]] [or] [app build]]
+      [s13 [[profile bool]] [or] [g h]]
+      [s14 [[ab bool]] [and] [a b]]
+      [s15 [[cs bool]] [and] [profile c]]
+      [s16 [[header bool]] [and] [ab cs]]
+      [s17 [[limit bool]] [le] [n [u64 '4194304']]]
+      [s18 [[ok bool]] [and] [header limit]]
+      [s19 [[tag u64]] [cast u64] [y]]
+    ] [s20 if ok [body [p n e w tag]] [fail [[u64 '0']]]]]
+    [body [[p ptr] [n u64] [e ptr] [w ptr] [tag u64]] [
+      [s21 [[k u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n [u64 '4']]]
+      [s22 [[map bool]] [eq] [k [u64 '3']]]
+      [s23 [[array bool]] [eq] [k [u64 '1']]]
+      [s24 [[group bool]] [or] [map array]]
+    ] [s25 if group [container [p n e w tag j map]] [scalar [p n e w tag k j]]]]
+    [scalar [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [k u64] [j u64]] [
+      [s26 [[lo bool]] [le] [[u64 '5'] k]]
+      [s27 [[hi bool]] [le] [k [u64 '10']]]
+      [s28 [[ok bool]] [and] [lo hi]]
+    ] [s29 if ok [end [p n e w tag j]] [fail [[u64 '4']]]]]
+    [container [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [j u64] [map bool]] [
+      [s30 [[ok bool] [end u64] [count u64]] [call wire_scan] [p n [u64 '2097152'] j map [u64 '1'] [u64 '1']]]
+    ] [s31 if ok [end [p n e w tag end]] [fail [end]]]]
+    [end [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [j u64]] [
+      [s32 [[done bool]] [call wire_end] [p n j]]
+      [s33 [[target u64]] [lsr] [n [u8 '1']]]
+    ] [s34 if done [size [p n e w tag target [u64 '16']]] [fail [j]]]]
+    [size [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [target u64] [size u64]] [
+      [s35 [[fits bool]] [le] [target size]]
+    ] [s36 if fits [parse [p n e w tag size]] [grow [p n e w tag target size]]]]
+    [grow [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [target u64] [size u64]] [
+      [s37 [[more u64]] [mul] [size [u64 '2']]]
+    ] [s38 go [size [p n e w tag target more]]]]
+    [parse [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [size u64]] [
+      [s39 [] [call store_entry] [e [u64 '0'] tag [u64 '6400000'] [u64 '0'] [u64 '0']]]
+      [s40 [] [call set_word] [e [u64 '8'] [u64 '64']]]
+      [s41 [] [call set_word] [w [u64 '9'] [u64 '10497152']]]
+      [s42 [[mask u64]] [sub] [size [u64 '1']]]
+      [s43 [] [call set_word] [w [u64 '12'] mask]]
+      [s44 [[slots u64]] [add] [size [u64 '8400000']]]
+      [s45 [[end u64]] [mul] [slots [u64 '8']]]
+      [s46 [] [call xzero] [w [u64 '100664832'] [u64 '67200000'] end]]
+      [s47 [[ok bool] [next u64]] [call mg_read] [p n e w [u64 '4']]]
+    ] [s48 ret [ok next]]]
+    [fail [[at u64]] [
+    ] [s49 ret [[bool -] at]]]
+  ]]
+])

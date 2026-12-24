@@ -735,6 +735,7 @@ function Test-Clients {
 function Test-Programs {
     foreach ($dir in 'bindings','products','inputs','replays') { New-PrivateDirectory "$scope/$dir" }
     Test-Native
+    Invoke-Group 'authored-source' { . (Join-Path $repo 'bootstrap/verify/source.ps1'); Test-AuthoredSource }
     Invoke-Group 'rv64-regions' { . (Join-Path $repo 'bootstrap/verify/rv64.ps1'); Test-Regions }
     . (Join-Path $repo 'bootstrap/verify/seed.ps1')
     $seedReceipt = [IO.File]::ReadAllText("$scope/bootstrap/rivo/seed/evidence/chain.trc",$utf8)

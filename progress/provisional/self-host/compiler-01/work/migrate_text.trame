@@ -1,0 +1,243 @@
+!s1 (name MigrateText entry mg_scalar decls [
+  [import key_scalar procedure key_scalar_contract]
+  [import lex_initial procedure lex_initial_contract]
+  [import lex_continue procedure lex_continue_contract]
+  [import site_byte procedure site_byte_contract]
+  [import xbytes procedure xbytes_contract]
+  [import rec_hex_value procedure rec_hex_value_contract]
+  [import ap_utf8 procedure ap_utf8_contract]
+  [import span_parts procedure span_parts_contract]
+  [import rec_name procedure rec_name_contract]
+  [import r2_operation procedure r2_operation_contract]
+  [import r2_lookup procedure r2_lookup_contract]
+  [import set_word procedure set_word_contract]
+  [import r2_special procedure r2_special_contract]
+  [import span procedure span_contract]
+  [import r2_kind procedure r2_kind_contract]
+  [import r2_data procedure r2_data_contract]
+  [import rec_uint procedure rec_uint_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [import get_word procedure get_word_contract]
+  [import rec_text procedure rec_text_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [fn mg_bare [ptr u64 u64] [bool] mg_bare_contract [
+    [entry [[p ptr] [a u64] [b u64]] [
+    ] [s0 go [next [p a b [bool +]]]]]
+    [next [[p ptr] [i u64] [end u64] [first bool]] [
+      [s1 [[more bool]] [lt] [i end]]
+    ] [s2 if more [read [p i end first]] [done [first]]]]
+    [read [[p ptr] [i u64] [end u64] [first bool]] [
+      [s3 [[x u32] [j u64]] [call key_scalar] [p end i]]
+      [s4 [[ascii bool]] [lt] [x [u32 '128']]]
+    ] [s5 if ascii [test [p j end first x]] [miss []]]]
+    [test [[p ptr] [j u64] [end u64] [first bool] [x u32]] [
+      [s6 [[c u16]] [cast u16] [x]]
+      [s7 [[initial bool]] [call lex_initial] [c]]
+      [s8 [[rest bool]] [call lex_continue] [c]]
+      [s9 [[ok bool]] [select] [first initial rest]]
+    ] [s10 if ok [next [p j end [bool -]]] [miss []]]]
+    [done [[first bool]] [
+      [s11 [[known bool]] [inv] [first]]
+    ] [s12 ret [known]]]
+    [miss [] [
+    ] [s13 ret [[bool -]]]]
+  ]]
+  [fn mg_escape [ptr u64 u64] [u64] mg_escape_contract [
+    [entry [[q ptr] [pos u64] [c u64]] [
+      [s0 [[single bool]] [eq] [c [u64 '39']]]
+      [s1 [[slash bool]] [eq] [c [u64 '92']]]
+      [s2 [[nl bool]] [eq] [c [u64 '10']]]
+      [s3 [[cr bool]] [eq] [c [u64 '13']]]
+      [s4 [[tab bool]] [eq] [c [u64 '9']]]
+      [s5 [[x bool]] [or] [single slash]]
+      [s6 [[y bool]] [or] [nl cr]]
+      [s7 [[z bool]] [or] [x y]]
+      [s8 [[special bool]] [or] [z tab]]
+    ] [s9 if special [simple [q pos c nl cr tab]] [other [q pos c]]]]
+    [simple [[q ptr] [pos u64] [c u64] [nl bool] [cr bool] [tab bool]] [
+      [s10 [[x u64]] [select] [nl [u64 '110'] c]]
+      [s11 [[y u64]] [select] [cr [u64 '114'] x]]
+      [s12 [[v u64]] [select] [tab [u64 '116'] y]]
+      [s13 [[code u8]] [cast u8] [v]]
+      [s14 [[i u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '92']]]
+      [s15 [[j u64]] [call site_byte] [q [u64 '4194304'] i code]]
+    ] [s16 ret [j]]]
+    [other [[q ptr] [pos u64] [c u64]] [
+      [s17 [[small bool]] [lt] [c [u64 '32']]]
+      [s18 [[del bool]] [eq] [c [u64 '127']]]
+      [s19 [[escape bool]] [or] [small del]]
+    ] [s20 if escape [hex [q pos c]] [plain [q pos c]]]]
+    [hex [[q ptr] [pos u64] [c u64]] [
+      [s21 [[a u64]] [call xbytes] [q [u64 '4194304'] pos [u128 '8090972'] [u64 '3']]]
+      [s22 [[high u64]] [lsr] [c [u8 '4']]]
+      [s23 [[low u64]] [and] [c [u64 '15']]]
+      [s24 [[more bool]] [lt] [[u64 '0'] high]]
+    ] [s25 if more [first [q a high low]] [last [q a low]]]]
+    [first [[q ptr] [a u64] [high u64] [low u64]] [
+      [s26 [[x u16]] [cast u16] [high]]
+      [s27 [[v u8]] [call rec_hex_value] [x]]
+      [s28 [[b u64]] [call site_byte] [q [u64 '4194304'] a v]]
+    ] [s29 go [last [q b low]]]]
+    [last [[q ptr] [b u64] [low u64]] [
+      [s30 [[x u16]] [cast u16] [low]]
+      [s31 [[v u8]] [call rec_hex_value] [x]]
+      [s32 [[i u64]] [call site_byte] [q [u64 '4194304'] b v]]
+      [s33 [[j u64]] [call site_byte] [q [u64 '4194304'] i [u8 '125']]]
+    ] [s34 ret [j]]]
+    [plain [[q ptr] [pos u64] [c u64]] [
+      [s35 [[j u64]] [call ap_utf8] [q [u64 '4194304'] pos c]]
+    ] [s36 ret [j]]]
+  ]]
+  [fn mg_literal [ptr u64 ptr u64 bool] [u64] mg_literal_contract [
+    [entry [[p ptr] [name u64] [q ptr] [pos u64] [force bool]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [name]]
+      [s1 [[bare bool]] [call mg_bare] [p a b]]
+    ] [s2 if bare [choice [p name a b q pos force]] [quoted [p a b q pos]]]]
+    [choice [[p ptr] [name u64] [a u64] [b u64] [q ptr] [pos u64] [quote bool]] [
+    ] [s3 if quote [quoted [p a b q pos]] [word [p name q pos]]]]
+    [word [[p ptr] [name u64] [q ptr] [pos u64]] [
+      [s4 [[end u64]] [call rec_name] [q pos p name]]
+    ] [s5 ret [end]]]
+    [quoted [[p ptr] [a u64] [b u64] [q ptr] [pos u64]] [
+      [s6 [[i u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '39']]]
+    ] [s7 go [next [p a b q i]]]]
+    [next [[p ptr] [i u64] [end u64] [q ptr] [pos u64]] [
+      [s8 [[more bool]] [lt] [i end]]
+    ] [s9 if more [read [p i end q pos]] [close [q pos]]]]
+    [read [[p ptr] [i u64] [end u64] [q ptr] [pos u64]] [
+      [s10 [[x u32] [j u64]] [call key_scalar] [p end i]]
+      [s11 [[c u64]] [cast u64] [x]]
+      [s12 [[k u64]] [call mg_escape] [q pos c]]
+    ] [s13 go [next [p j end q k]]]]
+    [close [[q ptr] [pos u64]] [
+      [s14 [[j u64]] [call site_byte] [q [u64 '4194304'] pos [u8 '39']]]
+    ] [s15 ret [j]]]
+  ]]
+  [fn mg_special [ptr ptr u64 u64 u128] [bool] mg_special_contract [
+    [entry [[p ptr] [w ptr] [name u64] [profile u64] [tag u128]] [
+      [s0 [[k u64] [alias u64]] [call r2_operation] [profile tag]]
+      [s1 [[operation bool]] [lt] [[u64 '0'] k]]
+      [s2 [[fn bool]] [eq] [tag [u128 '28262']]]
+      [s3 [[cpu bool]] [eq] [profile [u64 '107']]]
+      [s4 [[uses bool]] [eq] [tag [u128 '1936028533']]]
+      [s5 [[bits bool]] [eq] [tag [u128 '1937008994']]]
+      [s6 [[either bool]] [or] [uses bits]]
+      [s7 [[keyword bool]] [and] [cpu either]]
+      [s8 [[v2 bool]] [eq] [tag [u128 '845374838']]]
+      [s9 [[v3 bool]] [eq] [tag [u128 '862152054']]]
+      [s10 [[v4 bool]] [eq] [tag [u128 '878929270']]]
+      [s11 [[vec bool]] [or] [v2 v3]]
+      [s12 [[vector bool]] [or] [vec v4]]
+      [s13 [[key u64] [ref u64]] [call r2_lookup] [p w [u64 '0'] name]]
+      [s14 [[function bool]] [lt] [[u64 '0'] ref]]
+      [s15 [[ab bool]] [or] [operation fn]]
+      [s16 [[cd bool]] [or] [keyword vector]]
+      [s17 [[ef bool]] [or] [ab cd]]
+      [s18 [[force bool]] [or] [ef function]]
+    ] [s19 if force [yes []] [sugar [p w name profile tag]]]]
+    [sugar [[p ptr] [w ptr] [name u64] [profile u64] [tag u128]] [
+      [s20 [[a u64] [b u64]] [call span_parts] [name]]
+      [s21 [[bare bool]] [call mg_bare] [p a b]]
+    ] [s22 if bare [decoded [p w name profile tag]] [yes []]]]
+    [decoded [[p ptr] [w ptr] [name u64] [profile u64] [tag u128]] [
+      [s23 [[raw ptr]] [call byte_ptr] [w [u64 '4096']]]
+      [s24 [[end u64]] [call rec_name] [raw [u64 '0'] p name]]
+      [s25 [] [call set_word] [w [u64 '8'] [u64 '64']]]
+      [s26 [[s u64]] [call r2_special] [raw w profile [u64 '0'] end tag]]
+      [s27 [[ok bool]] [lt] [[u64 '0'] s]]
+    ] [s28 ret [ok]]]
+    [yes [] [
+    ] [s29 ret [[bool +]]]]
+  ]]
+  [fn mg_float [ptr u64 ptr u64] [bool u64] mg_float_contract [
+    [entry [[p ptr] [name u64] [q ptr] [pos u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [name]]
+      [s1 [[some bool]] [lt] [a b]]
+    ] [s2 if some [prefix [p a b q pos]] [miss []]]]
+    [prefix [[p ptr] [a u64] [b u64] [q ptr] [pos u64]] [
+      [s3 [[c u32] [start u64]] [call key_scalar] [p b a]]
+      [s4 [[f bool]] [eq] [c [u32 '102']]]
+      [s5 [[more bool]] [lt] [start b]]
+      [s6 [[ok bool]] [and] [f more]]
+    ] [s7 if ok [first [p start b q pos]] [miss []]]]
+    [first [[p ptr] [a u64] [b u64] [q ptr] [pos u64]] [
+      [s8 [[c u32] [j u64]] [call key_scalar] [p b a]]
+      [s9 [[d u32]] [subw] [c [u32 '48']]]
+      [s10 [[digit bool]] [lt] [d [u32 '10']]]
+      [s11 [[minus bool]] [eq] [c [u32 '45']]]
+      [s12 [[dot bool]] [eq] [c [u32 '46']]]
+      [s13 [[test bool]] [or] [digit minus]]
+      [s14 [[valid bool]] [or] [test dot]]
+    ] [s15 if valid [search [p a a b q pos [bool -]]] [miss []]]]
+    [search [[p ptr] [start u64] [i u64] [end u64] [q ptr] [pos u64] [found bool]] [
+      [s16 [[more bool]] [lt] [i end]]
+    ] [s17 if more [char [p start i end q pos found]] [check [p start end q pos found]]]]
+    [char [[p ptr] [start u64] [i u64] [end u64] [q ptr] [pos u64] [found bool]] [
+      [s18 [[c u32] [j u64]] [call key_scalar] [p end i]]
+      [s19 [[dot bool]] [eq] [c [u32 '46']]]
+      [s20 [[seen bool]] [or] [found dot]]
+      [s21 [[d u32]] [subw] [c [u32 '48']]]
+      [s22 [[digit bool]] [lt] [d [u32 '10']]]
+      [s23 [[minus bool]] [eq] [c [u32 '45']]]
+      [s24 [[other bool]] [or] [minus dot]]
+      [s25 [[valid bool]] [or] [digit other]]
+    ] [s26 if valid [search [p start j end q pos seen]] [miss []]]]
+    [check [[p ptr] [start u64] [end u64] [q ptr] [pos u64] [found bool]] [
+    ] [s27 if found [emit [p start end q pos]] [miss []]]]
+    [emit [[p ptr] [start u64] [end u64] [q ptr] [pos u64]] [
+      [s28 [[name u64]] [call span] [start end]]
+      [s29 [[j u64]] [call rec_name] [q pos p name]]
+    ] [s30 ret [[bool +] j]]]
+    [miss [] [
+    ] [s31 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn mg_scalar [ptr ptr ptr ptr u64 u64 u64] [u64] mg_scalar_contract [
+    [entry [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [usage u64]] [
+      [s0 [[k u64]] [call r2_kind] [e node]]
+      [s1 [[value u64]] [call r2_data] [e node]]
+      [s2 [[text bool]] [eq] [k [u64 '5']]]
+      [s3 [[nat bool]] [eq] [k [u64 '7']]]
+    ] [s4 if text [text [p e w q pos node value usage]] [basic [q pos k value nat]]]]
+    [basic [[q ptr] [pos u64] [k u64] [value u64] [nat bool]] [
+    ] [s5 if nat [number [q pos value]] [sign [q pos k]]]]
+    [number [[q ptr] [pos u64] [value u64]] [
+      [s6 [[j u64]] [call rec_uint] [q pos value]]
+    ] [s7 ret [j]]]
+    [sign [[q ptr] [pos u64] [k u64]] [
+      [s8 [[true bool]] [eq] [k [u64 '8']]]
+      [s9 [[false bool]] [eq] [k [u64 '9']]]
+      [s10 [[c u8]] [select] [false [u8 '45'] [u8 '126']]]
+      [s11 [[symbol u8]] [select] [true [u8 '43'] c]]
+      [s12 [[end u64]] [call site_byte] [q [u64 '4194304'] pos symbol]]
+    ] [s13 ret [end]]]
+    [text [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [name u64] [usage u64]] [
+      [s14 [[plain bool]] [eq] [usage [u64 '0']]]
+      [s15 [[force bool]] [eq] [usage [u64 '2']]]
+    ] [s16 if plain [expr [p e w q pos node name]] [print [p name q pos force]]]]
+    [expr [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [name u64]] [
+      [s17 [[tag u128]] [call r2_tag] [p e node]]
+      [s18 [[profile u64]] [call get_word] [e [u64 '0']]]
+      [s19 [[gpu bool]] [eq] [profile [u64 '103']]]
+    ] [s20 if gpu [gpu [p w q pos name tag]] [choice [p w q pos name profile tag]]]]
+    [gpu [[p ptr] [w ptr] [q ptr] [pos u64] [name u64] [tag u128]] [
+      [s21 [[zero bool]] [eq] [tag [u128 '12390']]]
+      [s22 [[one bool]] [eq] [tag [u128 '12646']]]
+      [s23 [[known bool]] [or] [zero one]]
+    ] [s24 if known [const [q pos one]] [float [p w q pos name tag]]]]
+    [const [[q ptr] [pos u64] [one bool]] [
+      [s25 [[text u128]] [select] [one [u128 '6647407'] [u128 '1869768058']]]
+      [s26 [[end u64]] [call rec_text] [q pos text]]
+    ] [s27 ret [end]]]
+    [float [[p ptr] [w ptr] [q ptr] [pos u64] [name u64] [tag u128]] [
+      [s28 [[done bool] [j u64]] [call mg_float] [p name q pos]]
+    ] [s29 if done [done [j]] [choice [p w q pos name [u64 '103'] tag]]]]
+    [choice [[p ptr] [w ptr] [q ptr] [pos u64] [name u64] [profile u64] [tag u128]] [
+      [s30 [[force bool]] [call mg_special] [p w name profile tag]]
+    ] [s31 go [print [p name q pos force]]]]
+    [print [[p ptr] [name u64] [q ptr] [pos u64] [force bool]] [
+      [s32 [[j u64]] [call mg_literal] [p name q pos force]]
+    ] [s33 ret [j]]]
+    [done [[j u64]] [
+    ] [s34 ret [j]]]
+  ]]
+])
