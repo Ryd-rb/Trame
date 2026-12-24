@@ -299,3 +299,25 @@ technical call. An exported caller, parser, database transaction, target adapter
 native guard, disclosure policy and deployment enforcement remain separate
 obligations. There is no physical or cost improvement claim. Every new term,
 rule, graph, scope source and control remains unexecuted.
+
+The approval bridge exposes the independent technical/approval APIs as a small
+Windows x64 C ABI for a separately pinned protected host. It obtains no roots,
+services or cryptographic provider from package bytes, CLI arguments or local
+configuration. The host supplies authenticated current configuration/Head/
+Subject and the approved Ed25519 verification callback while holding its lease.
+The bridge contains no signing, crypto implementation, service invocation or
+release capability. It bounds and copies input/callback views, requires canonical
+Head/Subject, rechecks original package/PINS and current state, and exposes only
+a non-releasing observation. Native pointer lifetimes/validity, callback purity,
+actual authentication/provider semantics and the protected transaction remain
+explicit embedding premises. No exception is intentionally allowed across the
+C boundary; arbitrary invalid native pointers are outside its trusted-call ABI.
+
+Its separate actual-DLL controls select a pinned independent checker DLL,
+constrain its loader search and verify callback/layout/message marshalling and
+denial paths. They use inert public byte placeholders and never return valid
+cryptographic verification. No signer, operational credential or fixture-derived
+authority was introduced. A real verification backend is exercised only by the
+separate trusted host. The private captured-values exception is confined to the
+explicit flat1000000-word scope list (6000005 bytes); ordinary compact readers
+are unchanged. Every bridge/scope edit and control remains unexecuted.

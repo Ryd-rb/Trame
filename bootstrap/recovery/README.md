@@ -40,6 +40,8 @@ cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-closure-tests.exe C:\path\t
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-approval-tests.exe C:\path\to\Trame\bootstrap\recovery\approval_tests.cpp
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-proof-tests.exe C:\path\to\Trame\bootstrap\recovery\proof_tests.cpp
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-scope-tests.exe C:\path\to\Trame\bootstrap\recovery\scope_tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /LD /Fe:trame-approval.dll C:\path\to\Trame\bootstrap\recovery\approval_bridge.cpp /link /OPT:REF
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:recovery-approval-bridge-tests.exe C:\path\to\Trame\bootstrap\recovery\approval_bridge_tests.cpp /link /OPT:REF
 recovery-tests.exe
 recovery-inventory-tests.exe
 recovery-service-tests.exe
@@ -727,6 +729,53 @@ keeps the check unresolved. The returned observation has released null;
 there is no Permit, acceptance, commit, rollback or publication operation.
 The host must hold its protected lease and recheck at its own transaction.
 
+approval_bridge.h supplies the separate Windows x64 C ABI for that host.
+Build approval_bridge.cpp as trame-approval.dll with C++17,/MT,/LD,/EHsc.
+Only MSVC's C++ standard library and Windows system libraries are linked;
+the DLL contains no crypto provider, signing code, runtime provider lookup
+or process/service selection. The host independently pins its absolute DLL
+path and supplies approved signature verification through callbacks.
+
+Exports are trame_approval_abi_v1() returning1, and
+trame_approval_check_v1(Request*,Callbacks*,diagnostic,capacity,written),
+using C calling convention and Pack8. Request is80 bytes, callbacks32 and
+state72. Byte/path views are16 bytes: pointer then u64 length. Request has
+u32 size/domain, directory and PINS UTF-16 views, approvals and trial byte
+views, u32 has_trial/reserved. Paths are absolute,1..32767 UTF-16 units
+without NUL. Domain0 is development and1 operational. Reserved is zero.
+Absent trial is has_trial0 with null pointer and zero length. Records retain
+the4MiB limit. Callback context may be null; function pointers may not.
+
+The current callback receives context and State*. State has u32 size/domain
+followed by authorities Artifact, exact configuration, canonical full Head
+and canonical expected Subject byte views. It returns0,4,5 or6. Five means
+withdrawn/unavailable. The verify callback receives context, public32,
+canonical message pointer/u64 length and signature64; only0 establishes
+validity,4 rejects,5 leaves unresolved and6 reports I/O. Other nonzero codes
+leave unresolved. C# uses sequential Pack8 structs, IntPtr pointers, ulong
+lengths and CallingConvention.Cdecl delegates. The host pins immutable
+views and delegate lifetimes for the whole call and never throws across
+the ABI. Verify input views are read-only and last only during that callback.
+
+The bridge freshly recomputes technical closure and every approval binding,
+then revalidates the package/PINS and obtains current state again before
+returning. It returns0/4/5/6 and optional canonical diagnostic bytes without
+LF or NUL. Null/zero output is allowed; written receives required bytes.
+A nonzero insufficient buffer returns6 without a partial record. All output
+has released null. Input, output and callback memory must be disjoint and
+valid, and the protected host retains its immutable tree and authority lease.
+Pointer validity, authenticated roots, provider correctness and the eventual
+protected transaction are host premises. There is no signing or release API.
+
+Actual adapter controls are separately built from approval_bridge_tests.cpp:
+`recovery-approval-bridge-tests.exe DLL SHA256 MODEL SEMANTICS`. They hold
+the selected independently built DLL against writes, verify its explicit pin,
+load only its absolute path with constrained dependency search and exercise
+actual exports, layouts, callbacks and refusal paths. Public placeholders and
+an unavailable/invalid/I/O callback never establish a valid signature. No
+private signer or service dependency enters the compiler kit. These controls
+remain unexecuted; the trusted host separately tests real provider integration.
+
 recovery-closure-tests.exe MODEL SEMANTICS and
 recovery-approval-tests.exe MODEL SEMANTICS are separate development-only
 controls, never dependencies of either checker. They independently build
@@ -773,7 +822,8 @@ unmodeled infinite-state or physical obligation.
 SOURCE and WORKER are complete !u1, VALUES is a nonempty !1 array of u16
 preserving all ordering and duplicates (at most1000000 rows), and MAP is
 the exact ordered !1 array of [workerPC,originalPC] pairs. Each input has
-the4MiB ordinary bound. All modes first independently check every65536
+the4MiB ordinary bound except this private VALUES list, which supports
+6000005 bytes for all1000000 longest u16 words. All modes check every65536
 source input, original word and branch outcome. Globally dead source sites
 or outcomes reject even in observe. Observation issues scoped findings
 with the smallest outside witness and always retains the general source.
