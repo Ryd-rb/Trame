@@ -16,6 +16,13 @@
   [import ap_stem procedure ap_stem_contract]
   [import span_parts procedure span_parts_contract]
   [import key_scalar procedure key_scalar_contract]
+  [import command_range procedure command_range_contract]
+  [import rec_text procedure rec_text_contract]
+  [import char_read procedure char_read_contract]
+  [import site_byte procedure site_byte_contract]
+  [import tp_head procedure tp_head_contract]
+  [import tp_root procedure tp_root_contract]
+  [import span procedure span_contract]
   [fn af_start [ptr ptr] [u64] af_start_contract [
     [entry [[ctl ptr] [dst ptr]] [
       [s0 [[pos u64]] [call path_copy] [ctl dst [u64 '2'] [bool -]]]
@@ -48,6 +55,46 @@
     [done [[dst ptr] [pos u64]] [
       [s11 [[len u64]] [call wide_string] [dst pos [u128 '111520460731438']]]
     ] [s12 ret []]]
+  ]]
+  [fn tp_device_path [ptr] [bool] tp_device_path_contract [
+    [entry [[ctl ptr]] [
+      [s0 [[arg u64]] [call get_word] [ctl [u64 '31']]]
+      [s1 [[cmd ptr] [a u64] [b u64]] [call command_range] [ctl arg]]
+      [s2 [[size u64]] [sub] [b a]]
+      [s3 [[fits bool]] [le] [size [u64 '64']]]
+    ] [s4 if fits [begin [ctl cmd a b]] [fail []]]]
+    [begin [[ctl ptr] [cmd ptr] [a u64] [b u64]] [
+      [s5 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s6 [[literal0 u64]] [call rec_text] [p [u64 '0'] [u128 '134819964393538376570196318251951075617']]]
+      [s7 [[start u64]] [call rec_text] [p literal0 [u128 '168514612129149499913626896419873838']]]
+    ] [s8 go [next [ctl cmd p a b start start]]]]
+    [next [[ctl ptr] [cmd ptr] [p ptr] [i u64] [end u64] [start u64] [pos u64]] [
+      [s9 [[more bool]] [lt] [i end]]
+    ] [s10 if more [read [ctl cmd p i end start pos]] [close [ctl p start pos]]]]
+    [read [[ctl ptr] [cmd ptr] [p ptr] [i u64] [end u64] [start u64] [pos u64]] [
+      [s11 [[v u16]] [call char_read] [cmd i]]
+      [s12 [[ascii bool]] [lt] [v [u16 '128']]]
+    ] [s13 if ascii [copy [ctl cmd p i end start pos v]] [fail []]]]
+    [copy [[ctl ptr] [cmd ptr] [p ptr] [i u64] [end u64] [start u64] [pos u64] [v u16]] [
+      [s14 [[byte u8]] [cast u8] [v]]
+      [s15 [[k u64]] [call site_byte] [p [u64 '4194304'] pos byte]]
+      [s16 [[j u64]] [add] [i [u64 '1']]]
+    ] [s17 go [next [ctl cmd p j end start k]]]]
+    [close [[ctl ptr] [p ptr] [start u64] [pos u64]] [
+      [s18 [[n u64]] [call rec_text] [p pos [u128 '41']]]
+      [s19 [] [call set_word] [ctl [u64 '10'] n]]
+      [s20 [[mode u64] [k u64]] [call tp_head] [p n]]
+      [s21 [[name u64]] [call tp_root] [p n k]]
+      [s22 [[expected u64]] [call span] [start pos]]
+      [s23 [[word bool]] [lt] [[u64 '0'] name]]
+      [s24 [[exact bool]] [eq] [name expected]]
+      [s25 [[ok bool]] [and] [word exact]]
+    ] [s26 if ok [path [ctl p name]] [fail []]]]
+    [path [[ctl ptr] [p ptr] [name u64]] [
+      [s27 [] [call af_module] [ctl p name]]
+    ] [s28 ret [[bool +]]]]
+    [fail [] [
+    ] [s29 ret [[bool -]]]]
   ]]
   [fn af_player [ptr] [u64 u64 u64 u64] af_player_contract [
     [entry [[ctl ptr]] [
@@ -140,6 +187,17 @@
   [fn app_load [ptr ptr ptr ptr ptr u64] [u64 u64 u64 u64] app_load_contract [
     [entry [[ctl ptr] [src ptr] [sizes ptr] [w ptr] [file ptr] [phase u64]] [
       [s0 [[n u64]] [call get_word] [ctl [u64 '1']]]
+      [training0 [[profile bool]] [eq] [phase [u64 '36']]]
+    ] [training1 if profile [descriptor [ctl file n]] [normal [ctl src sizes w file phase n]]]]
+    [descriptor [[ctl ptr] [file ptr] [n u64]] [
+      [training_0 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [training_1 [[s u8] [bytes u64]] [call copy_range] [file [u64 '0'] n p [u64 '4194304'] [u64 '0']]]
+      [training_2 [] [call set_word] [ctl [u64 '10'] bytes]]
+      [training_3 [[end u64]] [call get_word] [ctl [u64 '8']]]
+      [training_4 [[count u64]] [call get_word] [ctl [u64 '9']]]
+      [training_5 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [training2 if ok [ready [ctl end count]] [error [ctl [u64 '230'] [u64 '0'] n]]]]
+    [normal [[ctl ptr] [src ptr] [sizes ptr] [w ptr] [file ptr] [phase u64] [n u64]] [
       [s1 [[directory bool]] [eq] [phase [u64 '30']]]
     ] [s2 if directory [directory [ctl n]] [other [ctl src sizes w file phase n]]]]
     [directory [[ctl ptr] [attrs u64]] [
@@ -147,8 +205,17 @@
       [s4 [[valid bool]] [eq] [bits [u64 '16']]]
     ] [s5 if valid [first [ctl]] [error [ctl [u64 '83'] [u64 '0'] attrs]]]]
     [first [[ctl ptr]] [
+      [first0 [[mode u64]] [call get_word] [ctl [u64 '30']]]
+      [first1 [[custom bool]] [eq] [mode [u64 '3']]]
+    ] [first2 if custom [unit [ctl]] [main [ctl]]]]
+    [unit [[ctl ptr]] [
+      [first3 [[valid bool]] [call tp_device_path] [ctl]]
+    ] [first4 if valid [start [ctl]] [error [ctl [u64 '230'] [u64 '0'] [u64 '0']]]]]
+    [main [[ctl ptr]] [
       [s6 [] [call build_input] [ctl]]
       [s7 [] [call af_file] [ctl [u128 '478976731676380301451629']]]
+    ] [first5 go [start [ctl]]]
+    [start [[ctl ptr]] [
       [s8 [] [call set_word] [ctl [u64 '4'] [u64 '31']]]
       [s9 [] [call set_word] [ctl [u64 '8'] [u64 '0']]]
       [s10 [] [call set_word] [ctl [u64 '9'] [u64 '0']]]
@@ -204,6 +271,18 @@
       [s48 [[a u64] [b u64] [c u64] [d u64]] [call af_player] [ctl]]
     ] [s49 ret [a b c d]]]
     [build [[ctl ptr] [end u64] [count u64]] [
+      [trainer0 [[mode u64]] [call get_word] [ctl [u64 '30']]]
+      [trainer1 [[train bool]] [eq] [mode [u64 '1']]]
+      [trainer2 [[tune bool]] [eq] [mode [u64 '2']]]
+      [trainer3 [[required bool]] [or] [train tune]]
+    ] [trainer4 if required [profile [ctl]] [ready [ctl end count]]]]
+    [profile [[ctl ptr]] [
+      [trainer_path0 [[arg u64]] [call get_word] [ctl [u64 '31']]]
+      [trainer_path1 [[dst ptr]] [call byte_ptr] [ctl [u64 '4096']]]
+      [trainer_path2 [[len u64]] [call path_copy] [ctl dst arg [bool -]]]
+      [trainer_path3 [] [call set_word] [ctl [u64 '4'] [u64 '36']]]
+    ] [trainer5 ret [[u64 '1'] [u64 '4194304'] [u64 '0'] [u64 '0']]]]
+    [ready [[ctl ptr] [end u64] [count u64]] [
       [s50 [] [call set_word] [ctl [u64 '4'] [u64 '3']]]
     ] [s51 ret [[u64 '6'] end count [u64 '0']]]]
     [error [[ctl ptr] [reason u64] [part u64] [value u64]] [

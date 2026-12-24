@@ -15,6 +15,7 @@
   [import module_head procedure module_head_contract]
   [import text_match procedure text_match_contract]
   [import client_head procedure client_head_contract]
+  [import tp_head procedure tp_head_contract]
   [fn web_descriptor [ptr] [] web_descriptor_contract [
     [entry [[ctl ptr]] [
       [s0 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
@@ -113,7 +114,14 @@
     ] [wb1 if pair [save [ctl [u64 '12']]] [client [ctl p n]]]]
     [client [[ctl ptr] [p ptr] [n u64]] [
       [cl1 [[ok bool] [start u64] [path u64] [pin u64]] [call client_head] [p n]]
-    ] [cl2 if ok [save [ctl [u64 '13']]] [plain [ctl p n]]]]
+    ] [cl2 if ok [save [ctl [u64 '13']]] [extension [ctl p n]]]]
+    [extension [[ctl ptr] [p ptr] [n u64]] [
+      [ext0 [[mode u64] [k u64]] [call tp_head] [p n]]
+      [ext1 [[extra bool]] [lt] [[u64 '0'] mode]]
+      [ext2 [[gpu bool]] [eq] [mode [u64 '3']]]
+      [ext3 [[id u64]] [select] [gpu [u64 '10'] [u64 '11']]]
+      [ext4 [] [call set_word] [ctl [u64 '30'] mode]]
+    ] [extension_out if extra [save [ctl id]] [plain [ctl p n]]]]
     [plain [[ctl ptr] [p ptr] [n u64]] [
       [s7 [[a bool] [i u64]] [call wire_header] [p n]]
       [s8 [[b bool] [j u64]] [call wire_word] [p n i [u128 '127961796865894']]]

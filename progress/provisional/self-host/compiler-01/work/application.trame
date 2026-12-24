@@ -14,6 +14,8 @@
   [import c_graph procedure c_graph_contract]
   [import core_tables procedure core_tables_contract]
   [import ah_executable procedure ah_executable_contract]
+  [import tp_setup procedure tp_setup_contract]
+  [import tp_bind procedure tp_bind_contract]
   [fn ap_prepare [ptr u64 ptr u64 ptr ptr ptr ptr u64] [u8 u64 u64] ap_prepare_contract [
     [entry [[p ptr] [n u64] [sizes ptr] [count u64] [w ptr] [a ptr] [e ptr] [exe ptr] [target u64]] [
       [s0 [[s u8] [part u64] [value u64]] [call ap_base] [p n sizes count w a e exe target]]
@@ -58,19 +60,23 @@
     [fail [] [
     ] [s14 ret [[u64 '0'] [u64 '0']]]]
   ]]
-  [fn ap_program [ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr u64 u64 u64] [u8 u64 u64] ap_program_contract [
-    [entry [[joined ptr] [n u64] [e ptr] [w ptr] [c ptr] [sites ptr] [origins ptr] [map ptr] [info ptr] [payload ptr] [z u64] [functions u64] [target u64]] [
+  [fn ap_program [ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr u64 u64 u64 ptr] [u8 u64 u64] ap_program_contract [
+    [entry [[joined ptr] [n u64] [e ptr] [w ptr] [c ptr] [sites ptr] [origins ptr] [map ptr] [info ptr] [payload ptr] [z u64] [functions u64] [target u64] [ctl ptr]] [
       [s0 [[s u8] [value u64]] [call core_tables] [joined n e w [u64 '12583104'] c sites origins map [u64 '16777216'] info]]
       [s1 [[ok bool]] [eq] [s [u8 '0']]]
       [s2 [[cpu bool]] [eq] [target [u64 '11']]]
-    ] [s3 if ok [claims [c w map e info payload z functions target cpu]] [fail [s [u64 '0'] value]]]]
-    [claims [[c ptr] [w ptr] [map ptr] [e ptr] [info ptr] [payload ptr] [z u64] [functions u64] [target u64] [cpu bool]] [
-    ] [s4 if cpu [prove [c w map e info payload z functions target]] [emit [c w map e info payload z [u64 '0'] target]]]]
-    [prove [[c ptr] [w ptr] [map ptr] [e ptr] [info ptr] [payload ptr] [z u64] [functions u64] [target u64]] [
+    ] [s3 if ok [claims [c w map e info payload z functions target cpu ctl]] [fail [s [u64 '0'] value]]]]
+    [claims [[c ptr] [w ptr] [map ptr] [e ptr] [info ptr] [payload ptr] [z u64] [functions u64] [target u64] [cpu bool] [ctl ptr]] [
+    ] [s4 if cpu [prove [c w map e info payload z functions target ctl]] [emit [c w map e info payload z [u64 '0'] target]]]]
+    [prove [[c ptr] [w ptr] [map ptr] [e ptr] [info ptr] [payload ptr] [z u64] [functions u64] [target u64] [ctl ptr]] [
       [s5 [[q ptr]] [call slot] [payload [u64 '1']]]
       [s6 [[s u8] [part u64] [value u64]] [call fp_run] [c w map e q]]
       [s7 [[ok bool]] [eq] [s [u8 '0']]]
-    ] [s8 if ok [emit [c w map e info payload z functions target]] [fail [s part value]]]]
+    ] [s8 if ok [guide [c w map e info payload z functions target q ctl]] [fail [s part value]]]]
+    [guide [[c ptr] [w ptr] [map ptr] [e ptr] [info ptr] [payload ptr] [z u64] [functions u64] [target u64] [q ptr] [ctl ptr]] [
+      [guide0 [[s u8] [at u64]] [call tp_bind] [w map q functions ctl]]
+      [guide1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [guide2 if ok [emit [c w map e info payload z functions target]] [fail [s [u64 '0'] at]]]]
     [emit [[c ptr] [w ptr] [map ptr] [e ptr] [info ptr] [payload ptr] [z u64] [functions u64] [target u64]] [
       [s9 [[s u8] [size u64]] [call ah_executable] [c w map e payload z functions]]
       [s10 [[ok bool]] [eq] [s [u8 '0']]]
@@ -82,40 +88,44 @@
     [fail [[s u8] [part u64] [value u64]] [
     ] [s15 ret [s part value]]]
   ]]
-  [fn build_application [ptr u64 ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr u64] [u8 u64 u64] build_application_contract [
-    [entry [[p ptr] [n u64] [sizes ptr] [count u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64]] [
+  [fn build_application [ptr u64 ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr u64 ptr] [u8 u64 u64] build_application_contract [
+    [entry [[p ptr] [n u64] [sizes ptr] [count u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [ctl ptr]] [
       [s0 [[lo bool]] [le] [[u64 '4'] count]]
       [s1 [[hi bool]] [le] [count [u64 '68']]]
       [s2 [[bounds bool]] [and] [lo hi]]
       [s3 [[full bool]] [le] [n [u64 '4194304']]]
       [s4 [[ok bool]] [and] [bounds full]]
-    ] [s5 if ok [split [p n sizes count w joined c sites origins a exe info e target]] [fail [[u8 '179'] [u64 '0'] count]]]]
-    [split [[p ptr] [n u64] [sizes ptr] [count u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64]] [
+    ] [s5 if ok [split [p n sizes count w joined c sites origins a exe info e target ctl]] [fail [[u8 '179'] [u64 '0'] count]]]]
+    [split [[p ptr] [n u64] [sizes ptr] [count u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [ctl ptr]] [
       [s6 [[parts u64]] [sub] [count [u64 '1']]]
       [s7 [[len u64]] [call get_word] [sizes parts]]
       [s8 [[fits bool]] [lt] [len n]]
-    ] [s9 if fits [pin [p n sizes parts w joined c sites origins a exe info e target len]] [fail [[u8 '196'] parts len]]]]
-    [pin [[p ptr] [n u64] [sizes ptr] [parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [len u64]] [
+    ] [s9 if fits [pin [p n sizes parts w joined c sites origins a exe info e target ctl len]] [fail [[u8 '196'] parts len]]]]
+    [pin [[p ptr] [n u64] [sizes ptr] [parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [ctl ptr] [len u64]] [
       [s10 [[size u64]] [sub] [n len]]
       [s11 [[player ptr]] [call byte_ptr] [p size]]
       [s12 [[exact bool]] [call sf_pin] [player len e]]
-    ] [s13 if exact [prepare [p size sizes parts w joined c sites origins a exe info e target player len]] [fail [[u8 '196'] parts len]]]]
-    [prepare [[p ptr] [n u64] [sizes ptr] [parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [player ptr] [len u64]] [
+    ] [s13 if exact [prepare [p size sizes parts w joined c sites origins a exe info e target ctl player len]] [fail [[u8 '196'] parts len]]]]
+    [prepare [[p ptr] [n u64] [sizes ptr] [parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [ctl ptr] [player ptr] [len u64]] [
       [s14 [[s u8] [part u64] [value u64]] [call ap_prepare] [p n sizes parts w a e exe target]]
       [s15 [[ok bool]] [eq] [s [u8 '0']]]
-    ] [s16 if ok [link [p parts w joined c sites origins a exe info e target player len]] [fail [s part value]]]]
-    [link [[p ptr] [parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [player ptr] [len u64]] [
+    ] [s16 if ok [configure [p sizes parts w joined c sites origins a exe info e target ctl player len]] [fail [s part value]]]]
+    [configure [[p ptr] [sizes ptr] [parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [ctl ptr] [player ptr] [len u64]] [
+      [mode0 [[s u8]] [call tp_setup] [p sizes a ctl]]
+      [mode1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [mode2 if ok [link [p parts w joined c sites origins a exe info e target ctl player len]] [fail [s parts [u64 '0']]]]]
+    [link [[p ptr] [parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [ctl ptr] [player ptr] [len u64]] [
       [s17 [[s u8] [part u64] [size u64]] [call sf_link] [p w a e joined player len target]]
       [s18 [[ok bool]] [eq] [s [u8 '0']]]
-    ] [s19 if ok [payload [parts w joined c sites origins a exe info e target size]] [fail [s part size]]]]
-    [payload [[parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [size u64]] [
+    ] [s19 if ok [payload [parts w joined c sites origins a exe info e target ctl size]] [fail [s part size]]]]
+    [payload [[parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [ctl ptr] [size u64]] [
       [s20 [[functions u64]] [call get_word] [a [u64 '2']]]
       [s21 [[offset u64] [z u64]] [call ap_payload] [a exe]]
       [s22 [[fits bool]] [lt] [[u64 '0'] z]]
-    ] [s23 if fits [produce [parts w joined c sites origins a exe info e target size functions offset z]] [fail [[u8 '171'] [u64 '0'] [u64 '524288']]]]]
-    [produce [[parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [size u64] [functions u64] [offset u64] [z u64]] [
+    ] [s23 if fits [produce [parts w joined c sites origins a exe info e target ctl size functions offset z]] [fail [[u8 '171'] [u64 '0'] [u64 '524288']]]]]
+    [produce [[parts u64] [w ptr] [joined ptr] [c ptr] [sites ptr] [origins ptr] [a ptr] [exe ptr] [info ptr] [e ptr] [target u64] [ctl ptr] [size u64] [functions u64] [offset u64] [z u64]] [
       [s24 [[payload ptr]] [call byte_ptr] [exe offset]]
-      [s25 [[s u8] [part u64] [value u64]] [call ap_program] [joined size e w c sites origins a info payload z functions target]]
+      [s25 [[s u8] [part u64] [value u64]] [call ap_program] [joined size e w c sites origins a info payload z functions target ctl]]
       [s26 [[ok bool]] [eq] [s [u8 '0']]]
     ] [s27 if ok [finish [parts e exe value]] [fail [s part value]]]]
     [finish [[parts u64] [e ptr] [exe ptr] [value u64]] [

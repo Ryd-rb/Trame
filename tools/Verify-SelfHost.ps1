@@ -358,13 +358,23 @@ function New-ProgramBinding([string] $Id,[string] $Target,[string[]] $Parts,[str
 function Test-Program([string] $Id,[string] $Target,[string] $Source,
                       [string[]] $Parts = @(),[string[]] $Options = @(),[string] $Descriptor = '',
                       [int] $RunExit = -1,[string] $Compiler = 'C2/program.exe',[string[]] $Command = @()) {
-    if (!$Parts.Count) { $Parts = @($Source) }
-    New-ProgramBinding $Id $Target $Parts $Descriptor
     $dir = "products/$Id"
     $again = "replays/$Id"
-    $inputs = @("bindings/$Id/sources.bin","bindings/$Id/lengths.bin","bindings/$Id/input.trc")
+    $isApp = $Target -cin 'surface/1','device/1'
+    $namedOnly = $isApp -and !$Parts.Count
+    if ($namedOnly) {
+        if (!$Descriptor) {
+            $Descriptor = "inputs/$Id-plain.trc"
+            Write-Record "$scope/$Descriptor" "!1 (format trame.single/1 target $Target)"
+        }
+        $inputs = @("$dir/sources.bin","$dir/lengths.bin",$Descriptor)
+    } else {
+        if (!$Parts.Count) { $Parts = @($Source) }
+        New-ProgramBinding $Id $Target $Parts $Descriptor
+        $inputs = @("bindings/$Id/sources.bin","bindings/$Id/lengths.bin","bindings/$Id/input.trc")
+    }
     $runtime = @()
-    if ($Target -cin 'surface/1','device/1') { $runtime = @($player) }
+    if ($isApp) { $runtime = @($player) }
     if ($Target -ceq 'client/1') { $runtime = @($Descriptor) }
     $call = @('build',$Source,'--target',$Target,'--out',$dir) + $Options
     if ($Command.Count) { $call = $Command }
@@ -376,7 +386,10 @@ function Test-Program([string] $Id,[string] $Target,[string] $Source,
     $exec = "$dir/program.exe"
     $native = $Target -cin 'windows-x64','surface/1','device/1','client/1'
     if ($native) { $identity = Get-Pin "$scope/$exec" }
-    Start-Stage "$Id-independent" $checker (@('check-bound') + $inputs + @($dir) + $runtime)
+    if ($isApp) {
+        Start-Stage "$Id-named" $checker @('application-bound',$Source,$player,$inputs[2],$dir)
+    }
+    if (!$namedOnly) { Start-Stage "$Id-independent" $checker (@('check-bound') + $inputs + @($dir) + $runtime) }
     $hash = Get-Pin "$scope/$dir/manifest.trc"
     Start-Stage "$Id-check" $Compiler @('check',$dir,'--expect',$hash)
     Start-Stage "$Id-replay" $Compiler @('replay',$dir,'--out',$again,'--expect',$hash)
@@ -704,7 +717,124 @@ function Test-Shader([string] $Id,[string] $File) {
     $val = $Validator
     if (!$val -and $env:VULKAN_SDK) { $val = Join-Path $env:VULKAN_SDK 'Bin/spirv-val.exe' }
     if (!$val) { $val = (Get-Command -Name 'spirv-val.exe' -CommandType Application).Source }
+    $before = Get-Pin "$scope/$File"
     Invoke-Logged $val @('--target-env','vulkan1.2',"$scope/$File") $scope "$scope/logs/$Id-validator"
+    if ((Get-Pin "$scope/$File") -cne $before) { throw "Validator input changed $Id" }
+}
+function Get-SectionPin([byte[]] $Bytes,[int] $First,[int] $End) {
+    $sha = [Security.Cryptography.SHA256]::Create()
+    try { [Convert]::ToHexString($sha.ComputeHash($Bytes,$First,($End-$First))) }
+    finally { $sha.Dispose() }
+}
+function Confirm-Application([string] $Id,
+                             [switch] $Device,[switch] $Instrumented,[switch] $Tuned) {
+    $dir = "products/$Id"
+    $exe = "$dir/program.exe"
+    $count = Export-ShaderInputs $Id
+    if (($Device -and $count -lt 2) -or (!$Device -and $count -ne 1)) { throw "Shader count $Id" }
+    for ($i=0; $i -lt $count; ++$i) { Test-Shader "$Id-$i" "inputs/$Id-$i.spv" }
+    if ($Device) { return }
+    if ($Instrumented -or $Tuned) {
+        Start-Stage "$Id-train" $exe @('--train')
+        if ($Instrumented) {
+            Start-Stage "$Id-refuse" $exe @('--check') @(1)
+            return
+        }
+        if ([IO.File]::ReadAllText("$scope/logs/$Id-train.out",$utf8).TrimEnd() -cne 'training matched') {
+            throw 'Tuning changed one or more workloads'
+        }
+    }
+    Start-Stage "$Id-headless" $exe @('--check')
+    foreach ($op in 'predicates','witness','trials') {
+        $observe = @("surface-$op","$dir/sources.bin","$dir/lengths.bin",$player,"$dir/linked.trame")
+        if ($op -ne 'predicates') { $observe += "inputs/$Id-0.spv" }
+        Start-Stage "$Id-$op" $exe @("--$op") -Observe $observe
+    }
+    if ((Get-Pin "$scope/$exe") -cne $pins[$exe]) { throw "Player changed $Id" }
+}
+function Test-AppOptions {
+    $alt = 'inputs/alt'
+    New-PrivateDirectory "$scope/$alt"
+    foreach ($file in $compute[0..3]) {
+        $leaf = Split-Path -Leaf $file
+        if ($leaf -eq 'main.trame') { $leaf = 'compute2.trame' }
+        Copy-Bound "$scope/$file" "$scope/$alt/$leaf" $original[$file]
+    }
+    $path = 'inputs/alternate-root.trc'
+    Write-Record "$scope/$path" '!1 (format trame.device/1 unit compute2)'
+    $args2 = @('--player',$player,'--unit','compute2')
+    Test-Program 'alt-root' 'device/1' $alt -Options $args2 -Descriptor $path
+    Confirm-Application 'alt-root' -Device
+    foreach ($file in 'code.words','linked.trame','program.exe') {
+        if ((Get-Pin "$scope/products/alt-root/$file") -cne (Get-Pin "$scope/products/scan/$file")) {
+            throw "Root filename affected $file"
+        }
+    }
+    foreach ($entry in @(@('path','..\bad'),@('dot','file.name'),@('number','12'),@('device','LPT1'),
+                         @('long',('a'*65)))) {
+        Deny-Program "bad-unit-$($entry[0])" 'device/1' $alt @('--player',$player,'--unit',$entry[1])
+    }
+    Deny-Program 'surface-unit' 'surface/1' $sample @('--unit','main') @(2)
+    Deny-Program 'device-tune' 'device/1' $scan @('--tune',$path) @(2)
+    Start-Stage 'other-root' $checker @('application-bound',$alt,$player,'products/scan/input.trc','products/alt-root') @(2)
+}
+function Test-AppFeedback {
+    $app = 'inputs/feedback'
+    New-PrivateDirectory "$scope/$app"
+    foreach ($file in $clock[0..3]) {
+        $leaf = Split-Path -Leaf $file
+        if ($leaf -ceq 'clock.trame') {
+            New-Mutation $file "$app/$leaf" '    return */ a b c' ("    if eq a 0 ::" + [char]10 +
+                '      return 0' + [char]10 + '    return */ a b c')
+        } else { Copy-Bound "$scope/$file" "$scope/$app/$leaf" $original[$file] }
+    }
+    $request = 'inputs/training.trc'
+    Write-Record "$scope/$request" '!1 (format trame.training/1 runs [[812 0 60] [4294967172 1 245]])'
+    $option = @('--player',$player)
+    Test-Program 'trained' 'surface/1' $app -Options ($option + @('--train',$request)) -Descriptor $request
+    Confirm-Application 'trained' -Instrumented
+    $result = 'logs/trained-train.out'
+    $profile = [IO.File]::ReadAllText("$scope/$result",$utf8)
+    if (!$profile.Contains('branches [[0 305]') -or !$profile.Contains('runs [[812 0 60 3932160] [4294967172 1 245 16056320]]')) {
+        throw 'Training cases or branch counts'
+    }
+    Test-Program 'guided' 'surface/1' $app -Options ($option + @('--tune',$result)) -Descriptor $result
+    Confirm-Application 'guided' -Tuned
+    Test-Program 'unguided' 'surface/1' $app -Options $option
+    Confirm-Application 'unguided'
+    foreach ($member in 'code.words','origins.bin','sites.tsv','linked.trame','map.bin') {
+        $equal = (Get-Pin "$scope/products/guided/$member") -ceq (Get-Pin "$scope/products/unguided/$member")
+        if (!$equal) { throw "Tuning changed $member" }
+    }
+    $normal = [IO.File]::ReadAllBytes("$scope/products/unguided/program.exe")
+    $guided = [IO.File]::ReadAllBytes("$scope/products/guided/program.exe")
+    $start = 0x5000
+    $extent = [BitConverter]::ToUInt32($guided,0x1d8+12)
+    if ($extent -le $start -or $extent -gt $normal.Length -or
+        (Get-SectionPin $normal $start $extent) -ceq (Get-SectionPin $guided $start $extent)) {
+        throw 'No change to the selected instructions'
+    }
+    Start-Stage 'plain-cannot-train' 'products/unguided/program.exe' @('--train') @(1)
+    Deny-Program 'unbound-profile' 'surface/1' $sample ($option + @('--tune',$result))
+    Deny-Program 'wrong-mode' 'surface/1' $app ($option + @('--tune',$request))
+    foreach ($item in @(@('zero-steps',' 60]',' 0]'),@('step-cap',' 60]',' 4097]'),
+                         @('aggregate','812 0 60]','812 0 4096] [13 1 4096]'),
+                         @('seed','4294967172','4294967296'),@('unknown','runs','tasks'))) {
+        $file = "inputs/$($item[0]).trc"
+        New-Mutation $request $file $item[1] $item[2]
+        Deny-Program "train-$($item[0])" 'surface/1' $app ($option + @('--train',$file))
+    }
+    foreach ($item in @(@('lost','[0 305]',''),@('extra','[0 305]','[0 305] [0 0]'),
+                         @('budget','[0 305]','[0 18446744073709551615]'),
+                         @('signed','[0 305]','[0 -1]'))) {
+        $file = "inputs/count-$($item[0]).trc"
+        New-Mutation $result $file $item[1] $item[2]
+        Deny-Program "tune-$($item[0])" 'surface/1' $app ($option + @('--tune',$file))
+    }
+    $wrong = 'inputs/sum.trc'
+    New-Mutation $result $wrong '3932160]' '3932161]'
+    Test-Program 'changed-total' 'surface/1' $app -Options ($option + @('--tune',$wrong)) -Descriptor $wrong
+    Start-Stage 'detect-sum' 'products/changed-total/program.exe' @('--train') @(1)
 }
 function Test-Applications {
     $sample = 'bootstrap/surface/sample'
@@ -717,25 +847,11 @@ function Test-Applications {
         New-Mutation $player 'inputs/other-player.trame' 'WinPlayerV1' 'BadPlayerV1'
         Deny-Program 'other-player' 'device/1' $scan @('--player','inputs/other-player.trame') @(4,5)
     }
-    foreach ($id in 'clock','scan') {
-        Invoke-Group "$id-spirv" {
-            $count = Export-ShaderInputs $id
-            for ($i=0; $i -lt $count; ++$i) {
-                Invoke-Group "$id-$i" { Test-Shader "$id-$i" "inputs/$id-$i.spv" }
-            }
-        }
-    }
+    Invoke-Group 'clock-admission' { Confirm-Application 'clock' }
+    Invoke-Group 'scan-admission' { Confirm-Application 'scan' -Device }
+    Invoke-Group 'device-entry' { Test-AppOptions }
+    Invoke-Group 'cpu-guidance' { Test-AppFeedback }
     Invoke-Group 'independent-graphics' { Test-Shader 'standalone' 'products/graphics/graphics.spv' }
-    $exe = 'products/clock/program.exe'
-    Invoke-Group 'clock-check' { Start-Stage 'clock-headless' $exe @('--check') }
-    foreach ($op in 'predicates','witness','trials') {
-        Invoke-Group "clock-$op" {
-            $observe = @("surface-$op",'bindings/clock/sources.bin','bindings/clock/lengths.bin',
-                         $player,'products/clock/linked.trame')
-            if ($op -ne 'predicates') { $observe += 'inputs/clock-0.spv' }
-            Start-Stage "clock-$op" $exe @("--$op") -Observe $observe
-        }
-    }
     Write-Record "$scope/programs.json" ($pins | ConvertTo-Json)
 }
 function Test-ClientResult([string] $Label,[string] $Id,[string[]] $Tokens,

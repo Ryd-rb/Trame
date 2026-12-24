@@ -81,3 +81,24 @@ separate from building and running a standalone Windows program.
 For RV64I selection, [rv_build.trame](rv_build.trame) uses the original
 Trame selector and powers pass. [Public request controls](../../../../../bootstrap/verify/rv64.ps1)
 bind the subjects for separate full-domain checks.
+
+## Workload-guided surface builds
+
+The player can collect exact counts for CPU branches without a timer,
+a compiler plugin or a separate profile merger. Choose 1 to 16 runs.
+The [feedback contract](TARGET.md#device-root-and-surface-feedback)
+specifies the numeric fields and limits. Use `--train RUNS.trc` after
+the usual surface output arguments to build a counter-instrumented
+program. Have that product independently checked against its original
+directory and installed player before executing its sole command
+`--train`. Save stdout as a binary file. A second surface build with
+`--tune FEEDBACK.trc` consumes those exact bytes. Independently check
+the new product too, run its `--train` command to compare every sum
+and require the normal application replays before export.
+
+[feedback.trame](feedback.trame) binds the source and length table.
+[feedback_layout.trame](feedback_layout.trame) assigns the original
+logical branches to their counters. [transfer.trame](transfer.trame)
+places the more frequent arm first. The resulting program uses the
+same baseline x64 instruction set. No latency gain is assumed.
+Device builds also accept `--unit NAME` for a file other than main.trame.

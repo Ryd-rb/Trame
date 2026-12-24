@@ -1899,7 +1899,9 @@
       [s38 [[a1 bool]] [eq] [t [u128 '35713427228245315547850353965']]]
       [s39 [[v1 u64]] [select] [a1 [u64 '16386'] v0]]
       [l0 [[active bool]] [eq] [t [u128 '122613358335837157387414829']]]
-      [l1 [[option u64]] [select] [active [u64 '16383'] v1]]
+      [training0 [[training bool]] [eq] [t [u128 '31078114691132717']]]
+      [training1 [[extra u64]] [select] [training [u64 '16387'] v1]]
+      [training2 [[option u64]] [select] [active [u64 '16383'] extra]]
     ] [s40 ret [option]]]
     [done [[code u64]] [
     ] [s41 ret [code]]]
@@ -7631,6 +7633,133 @@
     [done [] [
     ] [s25 ret [[bool +]]]]
   ]]
+  [fn wp_training_sample [ptr ptr ptr u64 u64 u64] [u64] wp_training_sample_contract [
+    [entry [[p ptr] [q ptr] [data ptr] [seed u64] [which u64] [n u64]] [
+      [s0 [] [call wp_fresh] [p data seed which]]
+      [s1 [[events ptr]] [call wp_event_ptr] [p data]]
+      [s2 [[remaining u64]] [call wp_boot_cpu] [p q]]
+    ] [s3 go [next [p q events n [u64 '0'] [i64 '0']]]]]
+    [next [[p ptr] [q ptr] [events ptr] [n u64] [i u64] [sum i64]] [
+      [s4 [[more bool]] [lt] [i n]]
+    ] [s5 if more [item [p q events n i sum]] [done [sum]]]]
+    [item [[p ptr] [q ptr] [events ptr] [n u64] [i u64] [sum i64]] [
+      [s6 [] [call wp_put] [events [u64 '14'] i]]
+      [s7 [[result u64] [left u64]] [call wp_bench] [p q]]
+      [s8 [[v i64]] [call wp_signed] [result]]
+      [s9 [[new i64]] [add] [sum v]]
+      [s10 [[j u64]] [add] [i [u64 '1']]]
+    ] [s11 go [next [p q events n j new]]]]
+    [done [[sum i64]] [
+      [s12 [[bits u64]] [bits u64] [sum]]
+    ] [s13 ret [bits]]]
+  ]]
+  [fn wp_training_header [ptr ptr u64] [u64] wp_training_header_contract [
+    [entry [[q ptr] [dst ptr] [base u64]] [
+      [s0 [[off u64]] [mul] [base [u64 '8']]]
+      [s1 [[a u64]] [call wp_bytes] [dst [u64 '0'] [u128 '134819964393538376570196318251951075617']]]
+      [s2 [[b u64]] [call wp_bytes] [dst a [u128 '609759201116250919985532327799645742']]]
+      [s3 [[start u64]] [call wp_bytes] [dst b [u128 '168047240050']]]
+    ] [s4 go [next [q dst off start [u64 '0']]]]]
+    [next [[q ptr] [dst ptr] [off u64] [pos u64] [i u64]] [
+      [s5 [[more bool]] [lt] [i [u64 '128']]]
+    ] [s6 if more [copy [q dst off pos i]] [done [dst pos]]]]
+    [copy [[q ptr] [dst ptr] [off u64] [pos u64] [i u64]] [
+      [s7 [[index u64]] [add] [off i]]
+      [s8 [[byte u64]] [call wp_byte] [q index]]
+      [s9 [] [call wp_char] [dst pos byte]]
+      [s10 [[k u64]] [add] [pos [u64 '1']]]
+      [s11 [[j u64]] [add] [i [u64 '1']]]
+      [s12 [[separator bool]] [eq] [j [u64 '64']]]
+    ] [s13 if separator [gap [q dst off k j]] [next [q dst off k j]]]]
+    [gap [[q ptr] [dst ptr] [off u64] [pos u64] [i u64]] [
+      [s14 [[k u64]] [call wp_bytes] [dst pos [u128 '721761343082637500455']]]
+    ] [s15 go [next [q dst off k i]]]]
+    [done [[dst ptr] [pos u64]] [
+      [s16 [[k u64]] [call wp_bytes] [dst pos [u128 '6566375174960193575']]]
+    ] [s17 ret [k]]]
+  ]]
+  [fn wp_training_field [ptr u64 u64 u64] [u64] wp_training_field_contract [
+    [entry [[dst ptr] [pos u64] [delimiter u64] [value u64]] [
+      [s0 [] [call wp_char] [dst pos delimiter]]
+      [s1 [[at u64]] [add] [pos [u64 '1']]]
+      [s2 [[ok bool] [end u64]] [call wp_format] [dst [u64 '4194304'] at value [bool -] [u64 '1']]]
+    ] [s3 ret [end]]]
+  ]]
+  [fn wp_training_row [ptr u64 u64 u64 u64] [u64] wp_training_row_contract [
+    [entry [[dst ptr] [pos u64] [i u64] [x u64] [y u64]] [
+      [s0 [[first bool]] [eq] [i [u64 '0']]]
+      [s1 [] [call wp_char] [dst pos [u64 '32']]]
+      [s2 [[next u64]] [add] [pos [u64 '1']]]
+      [s3 [[start u64]] [select] [first pos next]]
+      [s4 [[a u64]] [call wp_training_field] [dst start [u64 '91'] x]]
+      [s5 [[b u64]] [call wp_training_field] [dst a [u64 '32'] y]]
+    ] [s6 ret [b]]]
+  ]]
+  [fn wp_training_output [ptr ptr u64 u64] [bool] wp_training_output_contract [
+    [entry [[p ptr] [dst ptr] [pos u64] [n u64]] [
+      [s0 [[start u64]] [call wp_bytes] [dst pos [u128 '28202366462758728008858738781']]]
+      [s1 [[counters ptr]] [call wp_ptr] [p [u64 '25165824']]]
+    ] [s2 go [next [p dst counters start n [u64 '0']]]]]
+    [next [[p ptr] [dst ptr] [counters ptr] [pos u64] [n u64] [i u64]] [
+      [s3 [[more bool]] [lt] [i n]]
+    ] [s4 if more [row [p dst counters pos n i]] [publish [p dst pos]]]]
+    [row [[p ptr] [dst ptr] [counters ptr] [pos u64] [n u64] [i u64]] [
+      [s5 [[r ptr]] [call wp_stride] [counters [u64 '0'] i [u64 '2']]]
+      [s6 [[yes u64]] [call wp_get] [r [u64 '0']]]
+      [s7 [[no u64]] [call wp_get] [r [u64 '1']]]
+      [s8 [[k u64]] [call wp_training_row] [dst pos i yes no]]
+      [s9 [[end u64]] [call wp_bytes] [dst k [u128 '93']]]
+      [s10 [[j u64]] [add] [i [u64 '1']]]
+    ] [s11 go [next [p dst counters end n j]]]]
+    [publish [[p ptr] [dst ptr] [pos u64]] [
+      [s12 [[end u64]] [call wp_bytes] [dst pos [u128 '10589']]]
+      [s13 [[raw u64]] [call wp_addr] [p [u64 '16777216']]]
+      [s14 [[ok bool]] [call wp_out] [p raw end]]
+    ] [s15 ret [ok]]]
+  ]]
+  [fn wp_training [ptr ptr ptr u64] [bool] wp_training_contract [
+    [entry [[p ptr] [q ptr] [data ptr] [mode u64]] [
+      [s0 [[base u64]] [call wp_get] [q [u64 '30']]]
+      [s1 [[count u64]] [call wp_get] [q [u64 '29']]]
+      [s2 [[n u64]] [call wp_get] [q [u64 '28']]]
+      [s3 [[dst ptr]] [call wp_ptr] [p [u64 '16777216']]]
+      [s4 [[pos u64]] [call wp_training_header] [q dst base]]
+      [s5 [[rows u64]] [add] [base [u64 '16']]]
+      [s6 [[tuned bool]] [eq] [mode [u64 '2']]]
+    ] [s7 go [next [p q data dst rows count n pos tuned [u64 '0']]]]]
+    [next [[p ptr] [q ptr] [data ptr] [dst ptr] [rows u64] [count u64] [n u64] [pos u64] [tuned bool] [i u64]] [
+      [s8 [[more bool]] [lt] [i count]]
+    ] [s9 if more [run [p q data dst rows count n pos tuned i]] [finish [p dst pos n tuned]]]]
+    [run [[p ptr] [q ptr] [data ptr] [dst ptr] [rows u64] [count u64] [n u64] [pos u64] [tuned bool] [i u64]] [
+      [s10 [[row ptr]] [call wp_stride] [q rows i [u64 '4']]]
+      [s11 [[seed u64]] [call wp_get] [row [u64 '0']]]
+      [s12 [[which u64]] [call wp_get] [row [u64 '1']]]
+      [s13 [[steps u64]] [call wp_get] [row [u64 '2']]]
+      [s14 [[prior u64]] [call wp_get] [row [u64 '3']]]
+      [s15 [[sum u64]] [call wp_training_sample] [p q data seed which steps]]
+      [s16 [[same bool]] [eq] [sum prior]]
+      [s17 [[different bool]] [inv] [same]]
+      [s18 [[bad bool]] [and] [tuned different]]
+      [s19 [[j u64]] [add] [i [u64 '1']]]
+    ] [s20 if bad [fail []] [emit [p q data dst rows count n pos tuned i j seed which steps sum]]]]
+    [emit [[p ptr] [q ptr] [data ptr] [dst ptr] [rows u64] [count u64] [n u64] [pos u64] [tuned bool] [i u64] [j u64] [seed u64] [which u64] [steps u64] [sum u64]] [
+      [s21 [[a u64]] [call wp_training_row] [dst pos i seed which]]
+      [s22 [[b u64]] [call wp_training_field] [dst a [u64 '32'] steps]]
+      [s23 [[c u64]] [call wp_training_field] [dst b [u64 '32'] sum]]
+      [s24 [[end u64]] [call wp_bytes] [dst c [u128 '93']]]
+    ] [s25 go [next [p q data dst rows count n end tuned j]]]]
+    [finish [[p ptr] [dst ptr] [pos u64] [n u64] [tuned bool]] [
+    ] [s26 if tuned [verified [p]] [output [p dst pos n]]]]
+    [verified [[p ptr]] [
+      [s27 [] [call wp_say] [p [u128 '133449338811408515846229898940605624948']]]
+      [s28 [] [call wp_lf] [p]]
+    ] [s29 ret [[bool +]]]]
+    [output [[p ptr] [dst ptr] [pos u64] [n u64]] [
+      [s30 [[ok bool]] [call wp_training_output] [p dst pos n]]
+    ] [s31 ret [ok]]]
+    [fail [] [
+    ] [s32 ret [[bool -]]]]
+  ]]
   [fn wp_main [ptr ptr ptr] [u32] WinPlayerV1 [
     [entry [[p ptr] [q ptr] [data ptr]] [
       [s0 [[code u64]] [call wp_options] [p q]]
@@ -7655,6 +7784,19 @@
     ] [s16 if ok [mode [p q data]] [fail []]]]
     [mode [[p ptr] [q ptr] [data ptr]] [
       [s17 [[special u64]] [call wp_get] [p [u64 '36']]]
+      [routing0 [[variant u64]] [call wp_get] [q [u64 '27']]]
+      [routing1 [[available bool]] [lt] [[u64 '0'] variant]]
+      [routing2 [[requested bool]] [eq] [special [u64 '4']]]
+      [routing3 [[allowed bool]] [and] [available requested]]
+      [routing4 [[private bool]] [eq] [variant [u64 '1']]]
+      [routing5 [[blocked bool]] [or] [private requested]]
+    ] [routing7 if allowed [training [p q data variant]] [original [p q data special blocked]]]]
+    [training [[p ptr] [q ptr] [data ptr] [variant u64]] [
+      [routing8 [[ok bool]] [call wp_training] [p q data variant]]
+    ] [routing9 go [finish [p ok]]]
+    [original [[p ptr] [q ptr] [data ptr] [special u64] [blocked bool]] [
+    ] [routing10 if blocked [fail []] [accepted [p q data special]]]]
+    [accepted [[p ptr] [q ptr] [data ptr] [special u64]] [
       [s18 [[normal bool]] [eq] [special [u64 '0']]]
     ] [s19 if normal [normal [p q data]] [special [p q data special]]]]
     [special [[p ptr] [q ptr] [data ptr] [mode u64]] [

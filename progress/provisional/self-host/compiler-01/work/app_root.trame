@@ -1,0 +1,96 @@
+!s1 (name ApplicationRoot entry tp_device decls [
+  [import wire_word procedure wire_word_contract]
+  [import next_token procedure next_token_contract]
+  [import wire_expect procedure wire_expect_contract]
+  [import wire_end procedure wire_end_contract]
+  [import span procedure span_contract]
+  [import r2_identifier procedure r2_identifier_contract]
+  [import ap_stem procedure ap_stem_contract]
+  [import span_parts procedure span_parts_contract]
+  [import key_scalar procedure key_scalar_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import text_put procedure text_put_contract]
+  [import get_word procedure get_word_contract]
+  [import tp_head procedure tp_head_contract]
+  [import field procedure field_contract]
+  [fn tp_root [ptr u64 u64] [u64] tp_root_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [s0 [[a bool] [j u64]] [call wire_word] [p n i [u128 '1953066613']]]
+      [s1 [[s u8] [k u8] [start u64] [end u64]] [call next_token] [p n j]]
+      [s2 [[b bool]] [eq] [s [u8 '0']]]
+      [s3 [[c bool]] [eq] [k [u8 '5']]]
+      [s4 [[d bool] [at u64]] [call wire_expect] [p n end [u64 '4']]]
+      [s5 [[e bool]] [call wire_end] [p n at]]
+      [s6 [[x bool]] [and] [a b]]
+      [s7 [[y bool]] [and] [c d]]
+      [s8 [[z bool]] [and] [x y]]
+      [s9 [[ok bool]] [and] [z e]]
+    ] [s10 if ok [stem [p start end]] [fail []]]]
+    [stem [[p ptr] [start u64] [end u64]] [
+      [s11 [[v u64]] [call span] [start end]]
+      [s12 [[yes bool]] [call r2_identifier] [p start end]]
+      [s13 [[safe bool]] [call ap_stem] [p v [u64 '10']]]
+      [s14 [[ok bool]] [and] [yes safe]]
+      [s15 [[name u64]] [select] [ok v [u64 '0']]]
+    ] [s16 ret [name]]]
+    [fail [] [
+    ] [s17 ret [[u64 '0']]]]
+  ]]
+  [fn tp_alias [ptr u64 ptr u64] [bool] tp_alias_contract [
+    [entry [[p ptr] [name u64] [d ptr] [stem u64]] [
+      [s0 [[a u64] [b u64]] [call span_parts] [name]]
+      [s1 [[c u64] [e u64]] [call span_parts] [stem]]
+    ] [s2 go [next [p d a b c e]]]]
+    [next [[p ptr] [d ptr] [a u64] [b u64] [c u64] [e u64]] [
+      [s3 [[left bool]] [lt] [a b]]
+      [s4 [[right bool]] [lt] [c e]]
+      [s5 [[more bool]] [and] [left right]]
+    ] [s6 if more [compare [p d a b c e]] [done [left right]]]]
+    [compare [[p ptr] [d ptr] [a u64] [b u64] [c u64] [e u64]] [
+      [s7 [[x u32] [i u64]] [call key_scalar] [p b a]]
+      [s8 [[y u32] [j u64]] [call key_scalar] [d e c]]
+      [s9 [[lo u32]] [or] [x [u32 '32']]]
+      [s10 [[hi u32]] [or] [y [u32 '32']]]
+      [s11 [[same bool]] [eq] [lo hi]]
+    ] [s12 if same [next [p d i b j e]] [no []]]]
+    [done [[left bool] [right bool]] [
+      [s13 [[same bool]] [eq] [left right]]
+    ] [s14 ret [same]]]
+    [no [] [
+    ] [s15 ret [[bool -]]]]
+  ]]
+  [fn tp_device [ptr ptr ptr u64] [bool] tp_device_contract [
+    [entry [[p ptr] [a ptr] [ctl ptr] [mode u64]] [
+      [s0 [[plain bool]] [eq] [mode [u64 '0']]]
+    ] [s1 if plain [default [p a ctl]] [selected [p a ctl]]]]
+    [default [[p ptr] [a ptr] [ctl ptr]] [
+      [s2 [[d ptr]] [call byte_ptr] [ctl [u64 '25100']]]
+      [s3 [[j u64]] [call text_put] [d [u64 '0'] [u128 '1852399981']]]
+      [s4 [[name u64]] [call span] [[u64 '0'] j]]
+    ] [s5 go [names [p a d name]]]]
+    [selected [[p ptr] [a ptr] [ctl ptr]] [
+      [s6 [[d ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s7 [[n u64]] [call get_word] [ctl [u64 '10']]]
+      [s8 [[mode u64] [k u64]] [call tp_head] [d n]]
+      [s9 [[id bool]] [eq] [mode [u64 '3']]]
+      [s10 [[name u64]] [call tp_root] [d n k]]
+      [s11 [[known bool]] [lt] [[u64 '0'] name]]
+      [s12 [[ok bool]] [and] [id known]]
+    ] [s13 if ok [names [p a d name]] [fail []]]]
+    [names [[p ptr] [a ptr] [d ptr] [name u64]] [
+      [s14 [[m u64]] [call get_word] [a [u64 '1']]]
+    ] [s15 go [next [p a d name m [u64 '0']]]]]
+    [next [[p ptr] [a ptr] [d ptr] [name u64] [m u64] [i u64]] [
+      [s16 [[more bool]] [le] [i m]]
+    ] [s17 if more [item [p a d name m i]] [done []]]]
+    [item [[p ptr] [a ptr] [d ptr] [name u64] [m u64] [i u64]] [
+      [s18 [[part u64]] [call field] [a [u64 '160'] i]]
+      [s19 [[same bool]] [call tp_alias] [p part d name]]
+      [s20 [[j u64]] [add] [i [u64 '1']]]
+    ] [s21 if same [fail []] [next [p a d name m j]]]]
+    [done [] [
+    ] [s22 ret [[bool +]]]]
+    [fail [] [
+    ] [s23 ret [[bool -]]]]
+  ]]
+])

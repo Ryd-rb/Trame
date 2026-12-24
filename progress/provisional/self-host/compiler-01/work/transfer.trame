@@ -168,6 +168,29 @@
       [s6 [[end u64]] [call xbranch] [q cap d [u64 '233'] target]]
     ] [s7 ret [end]]]
   ]]
+  [fn xplacement [ptr u64] [u64] xplacement_contract [
+    [entry [[w ptr] [pc u64]] [
+      [s0 [[mode u64]] [call get_word] [w [u64 '6']]]
+      [s1 [[normal bool]] [eq] [mode [u64 '0']]]
+    ] [s2 if normal [plain []] [read [w pc]]]]
+    [read [[w ptr] [pc u64]] [
+      [s3 [[choice u64]] [call nget] [w [u64 '11'] pc]]
+    ] [s4 ret [choice]]]
+    [plain [] [
+    ] [s5 ret [[u64 '0']]]]
+  ]]
+  [fn xcounter [ptr u64 u64 u64 u64] [u64] xcounter_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [choice u64] [offset u64]] [
+      [s0 [[counted bool]] [lt] [[u64 '1'] choice]]
+    ] [s1 if counted [emit [q cap pos choice offset]] [done [pos]]]]
+    [emit [[q ptr] [cap u64] [pos u64] [choice u64] [offset u64]] [
+      [s2 [[a u64]] [call xbytes] [q cap pos [u128 '8912713'] [u64 '3']]]
+      [s3 [[disp u64]] [add] [choice offset]]
+      [s4 [[end u64]] [call xnum] [q cap a disp [u64 '4']]]
+    ] [s5 ret [end]]]
+    [done [[pos u64]] [
+    ] [s6 ret [pos]]]
+  ]]
   [fn xtransfer [ptr u64 u64 ptr ptr ptr u64 u64] [u64 u64] xtransfer_contract [
     [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64]] [
       [s0 [[args u64]] [call nget] [w [u64 '9'] pc]]
@@ -177,11 +200,20 @@
       [s3 [[test u64]] [add] [pc [u64 '1']]]
       [s4 [[second u64]] [call nget] [w [u64 '10'] pc]]
       [s5 [[a u64]] [call xoperand] [q cap pos c test [u64 '0']]]
-      [s6 [[r u64]] [call xbytes] [q cap a [u128 '567199958344'] [u64 '5']]]
-      [s7 [[y u64]] [add] [r [u64 '4']]]
-      [s8 [[no u64]] [call xedge] [q cap y c w map args [u64 '1']]]
-      [s9 [] [call xpatch] [q cap r no]]
-      [s10 [[end u64]] [call xedge] [q cap no c w map second [u64 '2']]]
+      [choice0 [[choice u64]] [call xplacement] [w pc]]
+      [choice1 [[swap bool]] [eq] [choice [u64 '1']]]
+      [choice2 [[jump u128]] [select] [swap [u128 '571494925640'] [u128 '567199958344']]]
+      [choice3 [[r u64]] [call xbytes] [q cap a jump [u64 '5']]]
+      [choice4 [[y u64]] [add] [r [u64 '4']]]
+      [choice5 [[left u64]] [select] [swap second args]]
+      [choice6 [[right u64]] [select] [swap args second]]
+      [choice7 [[kind u64]] [select] [swap [u64 '2'] [u64 '1']]]
+      [choice8 [[other u64]] [select] [swap [u64 '1'] [u64 '2']]]
+      [choice9 [[yes u64]] [call xcounter] [q cap y choice [u64 '0']]]
+      [choice10 [[no u64]] [call xedge] [q cap yes c w map left kind]]
+      [choice11 [] [call xpatch] [q cap r no]]
+      [choice12 [[at u64]] [call xcounter] [q cap no choice [u64 '8']]]
+      [choice13 [[end u64]] [call xedge] [q cap at c w map right other]]
     ] [s11 ret [end no]]]
     [other [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [args u64] [op u64]] [
       [s12 [[jump bool]] [eq] [op [u64 '4']]]

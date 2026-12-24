@@ -1,0 +1,194 @@
+!s1 (name Feedback entry tp_setup decls [
+  [import wire_word procedure wire_word_contract]
+  [import next_token procedure next_token_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import byte_equal procedure byte_equal_contract]
+  [import slot procedure slot_contract]
+  [import wire_nat procedure wire_nat_contract]
+  [import wire_expect procedure wire_expect_contract]
+  [import ap_between procedure ap_between_contract]
+  [import store_entry procedure store_entry_contract]
+  [import wire_end procedure wire_end_contract]
+  [import set_word procedure set_word_contract]
+  [import get_word procedure get_word_contract]
+  [import tp_device procedure tp_device_contract]
+  [import tp_head procedure tp_head_contract]
+  [import ap_plan procedure ap_plan_contract]
+  [import sha256_hex procedure sha256_hex_contract]
+  [fn tp_digest [ptr u64 u64 u128 ptr] [bool u64] tp_digest_contract [
+    [entry [[p ptr] [n u64] [i u64] [key u128] [expected ptr]] [
+      [s0 [[a bool] [j u64]] [call wire_word] [p n i key]]
+      [s1 [[s u8] [k u8] [first u64] [last u64]] [call next_token] [p n j]]
+      [s2 [[b bool]] [eq] [s [u8 '0']]]
+      [s3 [[c bool]] [eq] [k [u8 '6']]]
+      [s4 [[end u64]] [add] [first [u64 '66']]]
+      [s5 [[d bool]] [eq] [end last]]
+      [s6 [[x bool]] [and] [a b]]
+      [s7 [[y bool]] [and] [c d]]
+      [s8 [[ok bool]] [and] [x y]]
+    ] [s9 if ok [compare [p first last expected]] [fail []]]]
+    [compare [[p ptr] [first u64] [last u64] [expected ptr]] [
+      [s10 [[at u64]] [add] [first [u64 '1']]]
+      [s11 [[q ptr]] [call byte_ptr] [p at]]
+      [s12 [[same bool]] [call byte_equal] [q expected [u64 '64']]]
+    ] [s13 ret [same last]]]
+    [fail [] [
+    ] [s14 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn tp_input [ptr u64 u64 ptr bool] [bool u64] tp_input_contract [
+    [entry [[p ptr] [n u64] [i u64] [pins ptr] [tuned bool]] [
+    ] [s0 if tuned [check [p n i pins]] [done [i]]]]
+    [check [[p ptr] [n u64] [i u64] [pins ptr]] [
+      [s1 [[sizes ptr]] [call slot] [pins [u64 '8']]]
+      [s2 [[a bool] [j u64]] [call tp_digest] [p n i [u128 '111477796466547'] pins]]
+      [s3 [[b bool] [k u64]] [call tp_digest] [p n j [u128 '495623760243'] sizes]]
+      [s4 [[ok bool]] [and] [a b]]
+    ] [s5 ret [ok k]]]
+    [done [[i u64]] [
+    ] [s6 ret [[bool +] i]]]
+  ]]
+  [fn tp_sum [ptr u64 u64 bool] [bool u64 u64] tp_sum_contract [
+    [entry [[p ptr] [n u64] [i u64] [tuned bool]] [
+    ] [s0 if tuned [read [p n i]] [zero [i]]]]
+    [read [[p ptr] [n u64] [i u64]] [
+      [s1 [[ok bool] [j u64] [v u64]] [call wire_nat] [p n i]]
+    ] [s2 ret [ok j v]]]
+    [zero [[i u64]] [
+    ] [s3 ret [[bool +] i [u64 '0']]]]
+  ]]
+  [fn tp_rows [ptr u64 u64 bool ptr u64] [bool u64 u64 u64] tp_rows_contract [
+    [entry [[p ptr] [n u64] [i u64] [tuned bool] [q ptr] [start u64]] [
+      [s0 [[a bool] [j u64]] [call wire_word] [p n i [u128 '1936618866']]]
+      [s1 [[b bool] [k u64]] [call wire_expect] [p n j [u64 '1']]]
+      [s2 [[ok bool]] [and] [a b]]
+    ] [s3 if ok [next [p n k tuned q start [u64 '0'] [u64 '0']]] [fail []]]]
+    [next [[p ptr] [n u64] [i u64] [tuned bool] [q ptr] [pos u64] [count u64] [steps u64]] [
+      [s4 [[s u8] [kind u8] [a u64] [b u64]] [call next_token] [p n i]]
+      [s5 [[have bool]] [eq] [s [u8 '0']]]
+      [s6 [[close bool]] [eq] [kind [u8 '2']]]
+      [s7 [[done bool]] [and] [have close]]
+    ] [s8 if done [done [b count steps]] [row [p n b tuned q pos count steps kind have]]]]
+    [row [[p ptr] [n u64] [i u64] [tuned bool] [q ptr] [pos u64] [count u64] [steps u64] [kind u8] [have bool]] [
+      [s9 [[open bool]] [eq] [kind [u8 '1']]]
+      [s10 [[row bool]] [and] [open have]]
+      [s11 [[fits bool]] [lt] [count [u64 '16']]]
+      [s12 [[space bool]] [le] [pos [u64 '65531']]]
+      [s13 [[bounded bool]] [and] [fits space]]
+      [s14 [[ok bool]] [and] [row bounded]]
+    ] [s15 if ok [values [p n i tuned q pos count steps]] [fail []]]]
+    [values [[p ptr] [n u64] [i u64] [tuned bool] [q ptr] [pos u64] [count u64] [steps u64]] [
+      [s16 [[a bool] [j u64] [seed u64]] [call wire_nat] [p n i]]
+      [s17 [[b bool] [k u64] [which u64]] [call wire_nat] [p n j]]
+      [s18 [[c bool] [l u64] [length u64]] [call wire_nat] [p n k]]
+      [s19 [[d bool] [m u64] [sum u64]] [call tp_sum] [p n l tuned]]
+      [s20 [[e bool] [next u64]] [call wire_expect] [p n m [u64 '2']]]
+      [s21 [[u bool]] [le] [seed [u64 '4294967295']]]
+      [s22 [[v bool]] [le] [which [u64 '4294967295']]]
+      [s23 [[w bool]] [call ap_between] [length [u64 '1'] [u64 '4096']]]
+      [s24 [[x bool]] [and] [a b]]
+      [s25 [[y bool]] [and] [c d]]
+      [s26 [[z bool]] [and] [e w]]
+      [s27 [[s bool]] [and] [x y]]
+      [s28 [[t bool]] [and] [u v]]
+      [s29 [[r bool]] [and] [t z]]
+      [s30 [[ok bool]] [and] [r s]]
+    ] [s31 if ok [record [p n next tuned q pos count steps seed which length sum]] [fail []]]]
+    [record [[p ptr] [n u64] [i u64] [tuned bool] [q ptr] [pos u64] [count u64] [steps u64] [seed u64] [which u64] [length u64] [sum u64]] [
+      [s32 [] [call store_entry] [q pos seed which length sum]]
+      [s33 [[k u64]] [add] [pos [u64 '4']]]
+      [s34 [[j u64]] [add] [count [u64 '1']]]
+      [s35 [[total u64]] [add] [steps length]]
+      [s36 [[ok bool]] [le] [total [u64 '8192']]]
+    ] [s37 if ok [next [p n i tuned q k j total]] [fail []]]]
+    [done [[pos u64] [count u64] [steps u64]] [
+      [s38 [[more bool]] [lt] [[u64 '0'] count]]
+    ] [s39 ret [more pos count steps]]]
+    [fail [] [
+    ] [s40 ret [[bool -] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn tp_close [ptr u64 u64] [bool] tp_close_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [s0 [[a bool] [j u64]] [call wire_expect] [p n i [u64 '4']]]
+      [s1 [[b bool]] [call wire_end] [p n j]]
+      [s2 [[valid bool]] [and] [a b]]
+    ] [s3 ret [valid]]]
+  ]]
+  [fn tp_table [ptr u64 u64 bool ptr] [bool] tp_table_contract [
+    [entry [[p ptr] [n u64] [i u64] [tuned bool] [ctl ptr]] [
+    ] [s0 if tuned [branches [p n i ctl]] [end [p n i]]]]
+    [end [[p ptr] [n u64] [i u64]] [
+      [s1 [[ok bool]] [call tp_close] [p n i]]
+    ] [s2 ret [ok]]]
+    [branches [[p ptr] [n u64] [i u64] [ctl ptr]] [
+      [s3 [[a bool] [j u64]] [call wire_word] [p n i [u128 '8315167063272419938']]]
+      [s4 [[b bool] [k u64]] [call wire_expect] [p n j [u64 '1']]]
+      [s5 [] [call set_word] [ctl [u64 '44'] k]]
+      [s6 [[ok bool]] [and] [a b]]
+    ] [s7 ret [ok]]]
+  ]]
+  [fn tp_setup [ptr ptr ptr ptr] [u8] tp_setup_contract [
+    [entry [[src ptr] [sizes ptr] [a ptr] [ctl ptr]] [
+      [s0 [[mode u64]] [call get_word] [ctl [u64 '30']]]
+      [s1 [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [s2 [[gpu bool]] [eq] [id [u64 '10']]]
+    ] [s3 if gpu [device [src a ctl mode]] [cpu [src sizes a ctl mode]]]]
+    [device [[src ptr] [a ptr] [ctl ptr] [mode u64]] [
+      [s4 [[ok bool]] [call tp_device] [src a ctl mode]]
+      [s5 [[status u8]] [select] [ok [u8 '0'] [u8 '230']]]
+    ] [s6 ret [status]]]
+    [cpu [[src ptr] [sizes ptr] [a ptr] [ctl ptr] [mode u64]] [
+      [s7 [[plain bool]] [eq] [mode [u64 '0']]]
+    ] [s8 if plain [done []] [profile [src sizes a ctl mode]]]]
+    [profile [[src ptr] [sizes ptr] [a ptr] [ctl ptr] [mode u64]] [
+      [s9 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s10 [[n u64]] [call get_word] [ctl [u64 '10']]]
+      [s11 [[kind u64] [i u64]] [call tp_head] [p n]]
+      [s12 [[same bool]] [eq] [mode kind]]
+      [s13 [[supported bool]] [le] [mode [u64 '2']]]
+      [s14 [[ok bool]] [and] [same supported]]
+    ] [s15 if ok [allocate [src sizes a ctl mode p n i]] [fail []]]]
+    [allocate [[src ptr] [sizes ptr] [a ptr] [ctl ptr] [mode u64] [p ptr] [n u64] [i u64]] [
+      [s16 [[q ptr]] [call ap_plan] [a]]
+      [s17 [[start u64]] [call get_word] [q [u64 '2']]]
+      [s18 [[room bool]] [le] [start [u64 '65515']]]
+    ] [s19 if room [hashes [src sizes q ctl mode p n i start]] [limit []]]]
+    [hashes [[src ptr] [sizes ptr] [q ptr] [ctl ptr] [mode u64] [p ptr] [n u64] [i u64] [start u64]] [
+      [s20 [[size u64]] [call get_word] [ctl [u64 '8']]]
+      [s21 [[parts u64]] [call get_word] [ctl [u64 '9']]]
+      [s22 [[bytes u64]] [mul] [parts [u64 '8']]]
+      [s23 [[pins ptr]] [call slot] [q start]]
+      [s24 [[tail ptr]] [call slot] [pins [u64 '8']]]
+      [s25 [[tmp ptr]] [call byte_ptr] [ctl [u64 '16384']]]
+      [s26 [[left u8] [x u64]] [call sha256_hex] [src size tmp [u64 '136'] pins [u64 '64']]]
+      [s27 [[right u8] [y u64]] [call sha256_hex] [sizes bytes tmp [u64 '136'] tail [u64 '64']]]
+      [s28 [[u bool]] [eq] [left [u8 '0']]]
+      [s29 [[v bool]] [eq] [right [u8 '0']]]
+      [s30 [[ok bool]] [and] [u v]]
+    ] [s31 if ok [read [q ctl mode p n i start pins]] [limit []]]]
+    [read [[q ptr] [ctl ptr] [mode u64] [p ptr] [n u64] [i u64] [start u64] [pins ptr]] [
+      [s32 [[tuned bool]] [eq] [mode [u64 '2']]]
+      [s33 [[valid bool] [j u64]] [call tp_input] [p n i pins tuned]]
+      [s34 [[rows u64]] [add] [start [u64 '16']]]
+    ] [s35 if valid [runs [q ctl mode p n j start rows tuned]] [fail []]]]
+    [runs [[q ptr] [ctl ptr] [mode u64] [p ptr] [n u64] [i u64] [start u64] [rows u64] [tuned bool]] [
+      [s36 [[ok bool] [j u64] [count u64] [steps u64]] [call tp_rows] [p n i tuned q rows]]
+    ] [s37 if ok [finish [q ctl mode p n j start rows tuned count steps]] [fail []]]]
+    [finish [[q ptr] [ctl ptr] [mode u64] [p ptr] [n u64] [j u64] [start u64] [rows u64] [tuned bool] [count u64] [steps u64]] [
+      [s38 [[ok bool]] [call tp_table] [p n j tuned ctl]]
+      [s39 [[u u64]] [mul] [steps [u64 '4000000000']]]
+      [s40 [[v u64]] [mul] [count [u64 '8000000000']]]
+      [s41 [[budget u64]] [add] [u v]]
+      [s42 [] [call set_word] [ctl [u64 '45'] budget]]
+      [s43 [] [call store_entry] [q [u64 '27'] mode [u64 '0'] count start]]
+      [s44 [[span u64]] [mul] [count [u64 '4']]]
+      [s45 [[end u64]] [add] [rows span]]
+      [s46 [] [call set_word] [q [u64 '2'] end]]
+    ] [s47 if ok [done []] [fail []]]]
+    [done [] [
+    ] [s48 ret [[u8 '0']]]]
+    [limit [] [
+    ] [s49 ret [[u8 '171']]]]
+    [fail [] [
+    ] [s50 ret [[u8 '230']]]]
+  ]]
+])

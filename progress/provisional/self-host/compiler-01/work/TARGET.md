@@ -2554,3 +2554,61 @@ products are unknown. Retain every PC and all other instructions. Render
 canonical !u1, one LF after the header and after each instruction, one
 space before each unsigned decimal operand. Check both this selection
 and independent complete-state equivalence.
+
+## Device root and surface feedback
+
+An optional `--unit NAME` for device/1 selects NAME.trame as the first
+source file, with `!1 (format trame.device/1 unit NAME)` as input.trc.
+Use an unquoted ASCII identifier of 1..64 bytes and exclude Windows
+device names. Check distinct sibling names case insensitively against
+that selected stem. A kernel named main can be used if the root changes.
+The default descriptor still selects main. This changes no device plan.
+
+Surface/1 can instead take `--train FILE` or `--tune FILE`. Both files
+use compact wire grammar in the stated key order and become input.trc.
+Either application option may follow `--player PATH` or appear on its own.
+
+```text
+!1 (format trame.training/1 runs [[SEED CASE STEPS] ...])
+!1 (format trame.feedback/1 source 'SOURCE' sizes 'SIZES' runs [[SEED CASE STEPS SUM] ...] branches [[YES NO] ...])
+```
+
+All numeric tokens are unsigned. The first two are the raw bits of i32
+values. Use 1..16 runs with 1..4096 steps each, at most 8192 total.
+SUM is the u64 bit pattern of the sum of signed i32 benchmark results.
+SOURCE and SIZES are the 64 lowercase hex digits of SHA-256 for the
+original sources.bin and lengths.bin, including the player. Always
+quote both. The rows of branch counts are ordered by ascending word
+offset of every if in a CPU kernel function (including predicates, no
+player instructions). Allow at most 65535 rows. The total counts must
+fit in 8 billion per run plus 4 billion per step. The ordinary 4 MiB
+and 250000 value limits apply. Feedback selects placement only and
+supplies no proof of the branch outcomes or program behavior.
+
+For both variants use the ordinary surface plan with header words 27..30
+set to mode (1 training, 2 tuned), branch count, run count and original
+plan word count. Append 128 ASCII bytes SOURCE then SIZES, without
+quotes, then four LE64 words per run, with zero SUM for training.
+Update total plan words. All other fields except predicate result ticks
+are unchanged. Predicate replay uses the same canonical code words.
+
+* Training emits the ordinary if, with `49 ff 87 disp32` (INC qword
+  [G+disp32]) inserted first on each arm. The displacement is 0x1a10000
+  plus 16 times the zero-based branch ordinal, plus 8 for the false arm.
+  This is the player's zero-initialized memory at C+0x1800000. These
+  private counters affect no application storage, registers or ticks.
+  The training executable accepts only `--train` and never uses probe
+  storage. It resets the application for every supplied row, calls init
+  and then bench with the same events, indices and budgets as --profile,
+  accumulates both counts and emits the feedback record to stdout.
+  No timing is part of this mode.
+* Tuned code reverses the physical order of the two arms exactly when
+  NO exceeds YES. Use JNZ true after TEST and put the complete logical
+  false arm (commit kind 2) first and the true arm (kind 1) second.
+  Equal counts retain the original layout. No counters remain. In both
+  variants the physical split in map.bin denotes the start of the second
+  sequence, including any counter. All edges and location bindings stay
+  associated with the same original logical arms. The tuned executable's
+  extra `--train` command repeats all selected workloads and checks all
+  sums. Ordinary candidate checks still apply to this final executable.
+  Training counts remain separate from any performance measurements.

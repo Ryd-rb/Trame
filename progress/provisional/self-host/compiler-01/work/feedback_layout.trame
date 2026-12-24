@@ -1,0 +1,99 @@
+!s1 (name FeedbackLayout entry tp_bind decls [
+  [import wire_expect procedure wire_expect_contract]
+  [import wire_nat procedure wire_nat_contract]
+  [import tp_close procedure tp_close_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import field procedure field_contract]
+  [import nget procedure nget_contract]
+  [import nput procedure nput_contract]
+  [fn tp_choice [ptr u64 u64 u64 u64 u64] [bool u64 u64 u64] tp_choice_contract [
+    [entry [[p ptr] [n u64] [i u64] [budget u64] [ord u64] [mode u64]] [
+      [s0 [[train bool]] [eq] [mode [u64 '1']]]
+    ] [s1 if train [slot [i budget ord]] [read [p n i budget]]]]
+    [slot [[i u64] [budget u64] [ord u64]] [
+      [s2 [[off u64]] [mul] [ord [u64 '16']]]
+      [s3 [[disp u64]] [add] [off [u64 '27328512']]]
+    ] [s4 ret [[bool +] i budget disp]]]
+    [read [[p ptr] [n u64] [i u64] [budget u64]] [
+      [s5 [[a bool] [j u64]] [call wire_expect] [p n i [u64 '1']]]
+      [s6 [[b bool] [k u64] [yes u64]] [call wire_nat] [p n j]]
+      [s7 [[c bool] [l u64] [no u64]] [call wire_nat] [p n k]]
+      [s8 [[d bool] [at u64]] [call wire_expect] [p n l [u64 '2']]]
+      [s9 [[x bool]] [and] [a b]]
+      [s10 [[y bool]] [and] [c d]]
+      [s11 [[z bool]] [and] [x y]]
+      [s12 [[t bool]] [le] [yes budget]]
+      [s13 [[ok bool]] [and] [z t]]
+    ] [s14 if ok [reduce [at budget yes no]] [fail []]]]
+    [reduce [[at u64] [budget u64] [yes u64] [no u64]] [
+      [s15 [[remain u64]] [sub] [budget yes]]
+      [s16 [[valid bool]] [le] [no remain]]
+      [s17 [[left u64]] [subw] [remain no]]
+      [s18 [[flip bool]] [lt] [yes no]]
+      [s19 [[slot u64]] [select] [flip [u64 '1'] [u64 '0']]]
+    ] [s20 ret [valid at left slot]]]
+    [fail [] [
+    ] [s21 ret [[bool -] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn tp_finish [ptr u64 u64 u64] [bool] tp_finish_contract [
+    [entry [[p ptr] [n u64] [i u64] [mode u64]] [
+      [s0 [[training bool]] [eq] [mode [u64 '1']]]
+    ] [s1 if training [done []] [last [p n i]]]]
+    [last [[p ptr] [n u64] [i u64]] [
+      [s2 [[a bool] [j u64]] [call wire_expect] [p n i [u64 '2']]]
+      [s3 [[b bool]] [call tp_close] [p n j]]
+      [s4 [[ok bool]] [and] [a b]]
+    ] [s5 ret [ok]]]
+    [done [] [
+    ] [s6 ret [[bool +]]]]
+  ]]
+  [fn tp_bind [ptr ptr ptr u64 ptr] [u8 u64] tp_bind_contract [
+    [entry [[w ptr] [map ptr] [q ptr] [functions u64] [ctl ptr]] [
+      [s0 [[mode u64]] [call get_word] [q [u64 '27']]]
+      [s1 [[plain bool]] [eq] [mode [u64 '0']]]
+    ] [s2 if plain [done []] [select [w map q functions ctl mode]]]]
+    [select [[w ptr] [map ptr] [q ptr] [functions u64] [ctl ptr] [mode u64]] [
+      [s3 [] [call set_word] [w [u64 '6'] mode]]
+      [s4 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s5 [[n u64]] [call get_word] [ctl [u64 '10']]]
+      [s6 [[at u64]] [call get_word] [ctl [u64 '44']]]
+      [s7 [[budget u64]] [call get_word] [ctl [u64 '45']]]
+      [s8 [[rows u64]] [call get_word] [w [u64 '3']]]
+    ] [s9 go [next [w map q functions mode p n at budget rows [u64 '0'] [u64 '0']]]]]
+    [next [[w ptr] [map ptr] [q ptr] [functions u64] [mode u64] [p ptr] [n u64] [at u64] [budget u64] [rows u64] [index u64] [ord u64]] [
+      [s10 [[more bool]] [lt] [index rows]]
+    ] [s11 if more [site [w map q functions mode p n at budget rows index ord]] [end [q mode p n at ord]]]]
+    [site [[w ptr] [map ptr] [q ptr] [functions u64] [mode u64] [p ptr] [n u64] [at u64] [budget u64] [rows u64] [index u64] [ord u64]] [
+      [s12 [[base u64]] [mul] [index [u64 '8']]]
+      [s13 [[op u64]] [call field] [map base [u64 '4']]]
+      [s14 [[j u64]] [add] [index [u64 '1']]]
+      [s15 [[branch bool]] [eq] [op [u64 '5']]]
+    ] [s16 if branch [branch [w map q functions mode p n at budget rows j ord base]] [next [w map q functions mode p n at budget rows j ord]]]]
+    [branch [[w ptr] [map ptr] [q ptr] [functions u64] [mode u64] [p ptr] [n u64] [at u64] [budget u64] [rows u64] [index u64] [ord u64] [base u64]] [
+      [s17 [[pc u64]] [call get_word] [map base]]
+      [s18 [[f u64]] [call nget] [w [u64 '8'] pc]]
+      [s19 [[cpu bool]] [lt] [f functions]]
+      [s20 [] [call nput] [w [u64 '11'] pc [u64 '0']]]
+    ] [s21 if cpu [cpu [w map q functions mode p n at budget rows index ord pc]] [next [w map q functions mode p n at budget rows index ord]]]]
+    [cpu [[w ptr] [map ptr] [q ptr] [functions u64] [mode u64] [p ptr] [n u64] [at u64] [budget u64] [rows u64] [index u64] [ord u64] [pc u64]] [
+      [s22 [[room bool]] [lt] [ord [u64 '65535']]]
+    ] [s23 if room [choose [w map q functions mode p n at budget rows index ord pc]] [limit [ord]]]]
+    [choose [[w ptr] [map ptr] [q ptr] [functions u64] [mode u64] [p ptr] [n u64] [at u64] [budget u64] [rows u64] [index u64] [ord u64] [pc u64]] [
+      [s24 [[ok bool] [j u64] [rest u64] [choice u64]] [call tp_choice] [p n at budget ord mode]]
+      [s25 [] [call nput] [w [u64 '11'] pc choice]]
+      [s26 [[k u64]] [add] [ord [u64 '1']]]
+    ] [s27 if ok [next [w map q functions mode p n j rest rows index k]] [fail [at]]]]
+    [end [[q ptr] [mode u64] [p ptr] [n u64] [at u64] [ord u64]] [
+      [s28 [[ok bool]] [call tp_finish] [p n at mode]]
+      [s29 [] [call set_word] [q [u64 '28'] ord]]
+    ] [s30 if ok [done []] [fail [at]]]]
+    [done [] [
+    ] [s31 ret [[u8 '0'] [u64 '0']]]]
+    [fail [[at u64]] [
+    ] [s32 ret [[u8 '230'] at]]]
+    [limit [[ord u64]] [
+    ] [s33 ret [[u8 '171'] ord]]]
+  ]]
+])
