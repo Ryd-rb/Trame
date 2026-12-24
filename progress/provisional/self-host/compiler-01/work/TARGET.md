@@ -417,6 +417,12 @@ All fields below are unpadded u64le except for the specified byte strings.
   decreases. The selected bytes and spans must be the outer subjects.
   A verifier must check every retained proposal, including its whole-input
   equivalence, byte constraints, costs, native register use and control.
+  In particular, the logical return tick comes from the original history
+  even for a longer branch-free post. Reconstruct the original steps for
+  each input, preserve the triple at that return and account for post
+  steps separately. A slow proposal can lose on aggregate cost while
+  still requiring full translation checks. See the [original cut
+  convention](../../../../../bootstrap/rivo/opt/INTERFACE.md#rewrites-and-observations).
 * map.bin lists maximal spans as triples of post PC, inclusive byte start
   and exclusive end. PC 64 owns setup. UM16 assigns the header to setup
   and four bytes per PC. W1 setup includes the open blocks. Each PC
@@ -437,7 +443,8 @@ legal adjacent swaps. Register facts at a join survive only by agreement.
 Dropping an assignment redirects every incoming edge to the next surviving
 row. Optional failures leave the original available. The selector checks
 every pin at final instruction boundaries and retries the packed strategy
-on a folded pin conflict. The RV, Arm and Intel modules share one global
+on a folded pin conflict. The original candidate must satisfy the pins.
+A pin matching only an optimized alternative cannot rescue the original. The RV, Arm and Intel modules share one global
 link namespace with the pinned hash library. Only conflicting helper
 names and matching development registry entries have been qualified.
 Historical receipts retain their original identities.

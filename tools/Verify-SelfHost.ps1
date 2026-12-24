@@ -602,15 +602,54 @@ function Test-Finite([string] $Target) {
             [BitConverter]::ToUInt64($paths,16*$x+8) -ne $taken) { throw "Wrong source history for $id at $x" }
     }
     if ($Target -notin 'rv64i/1','x86-64/1','aarch64/1') { return }
-    $code = [IO.File]::ReadAllBytes("$scope/products/$id/code.bin")
+    # The unoptimized candidate must satisfy the plan before alternatives
+    # are considered. Bind its entire instruction region, including setup.
+    $costs = [IO.File]::ReadAllBytes("$scope/products/$id/costs.bin")
+    $first = 2*136*8 + 16
+    $post = [int][BitConverter]::ToUInt64($costs,$first)
+    $map = [int][BitConverter]::ToUInt64($costs,$first+24)
+    $bytes = [int][BitConverter]::ToUInt64($costs,$first+32)
+    $body = $first + 40
+    if ($bytes -le 0 -or $post -ne $source.Length -or
+        [Convert]::ToHexString($costs,$body,$post) -cne [Convert]::ToHexString($source)) {
+        throw "Missing original candidate for $id"
+    }
+    $code = [byte[]]::new($bytes)
+    [array]::Copy($costs,($body+$post+$map),$code,0,$bytes)
     $pin = [Convert]::ToHexString($code).ToLowerInvariant()
     $plan = "inputs/$id-pin.trc"
     $wrong = "inputs/$id-stale.trc"
     Write-Record "$scope/$plan" "!1 (base '0000000000010000' format rivo.m2/1 pins [[0 '$pin']] profile $Target)"
     Test-Program "$id-pin" $Target 'examples/split.trame' -Options @('--plan',$plan) -Descriptor $plan
+    $pinned = [IO.File]::ReadAllBytes("$scope/products/$id-pin/code.bin")
+    if (![Linq.Enumerable]::SequenceEqual[byte]($code,$pinned)) { throw "Changed pinned region for $id" }
     $code[0] = $code[0] -bxor 1
     New-Mutation $plan $wrong $pin ([Convert]::ToHexString($code).ToLowerInvariant())
-    Deny-Program "$id-stale" $Target 'examples/split.trame' @('--plan',$wrong) @(4,5)
+    $rejects = @{'stale'=$wrong}
+    if ($id -ceq 'rv64i') {
+        # The shorter RV winner differs inside the mandatory baseline.
+        $winner = [IO.File]::ReadAllBytes("$scope/products/$id/code.bin")
+        $only = "inputs/$id-winner.trc"
+        New-Mutation $plan $only $pin ([Convert]::ToHexString($winner).ToLowerInvariant())
+        $rejects['winner-only'] = $only
+    }
+    foreach ($case in $rejects.Keys) {
+        $label = "$id-$case"
+        Deny-Program $label $Target 'examples/split.trame' @('--plan',$rejects[$case])
+        $why = [IO.File]::ReadAllText("$scope/logs/$label-deny.out",$utf8)
+        if ($why -cnotmatch '^!1 \(code 91 exit 4 format trame\.local/1 part 0 value \d+\)\s*\z') {
+            throw "Unexpected plan rejection in $label"
+        }
+    }
+    foreach ($change in @(@('source-history','paths.bin',32784),@('winner','costs.bin',2184),
+                         @('original-cost','costs.bin',($first+8)))) {
+        $label,$member,$offset = $change
+        $to = "inputs/$id-$label"
+        New-Tampered "products/$id" $to $member $offset
+        Start-Stage "$id-$label-refuse" $checker @('check-bound',"bindings/$id/sources.bin",
+            "bindings/$id/lengths.bin","bindings/$id/input.trc",$to) @(2)
+        Start-Stage "$id-$label-local" 'C3/program.exe' @('check',$to) @(4)
+    }
 }
 function Confirm-C0Build([string] $Id,[string] $Target,[string] $Source,[switch] $Device) {
     $out = "replays/c0-$Id"

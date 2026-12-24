@@ -202,10 +202,10 @@ fn source_target(source: &[u8], graphics: bool) -> (Run, Vec<Vec<u8>>) {
     }
     mem[8].initialized(56).unwrap();
     drop(mem);
-    let lengths: Vec<_> = data[7][..56]
-        .chunks_exact(8)
-        .map(|w| u64::from_le_bytes(w.try_into().unwrap()) as usize)
-        .collect();
+    let mut lengths = [0usize; 7];
+    for (length, word) in lengths.iter_mut().zip(data[7][..56].as_chunks::<8>().0) {
+        *length = usize::try_from(u64::from_le_bytes(*word)).unwrap();
+    }
     assert_eq!(lengths[6], if graphics { 9 } else { 7 });
     let mut files = vec![];
     for (i, (mut buf, bits)) in data.into_iter().zip(marks).enumerate().skip(1).take(6) {
