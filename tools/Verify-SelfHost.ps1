@@ -576,9 +576,9 @@ function New-Descriptor([string] $File,[string[]] $Parts) {
     Write-Record "$scope/$File" ("!1 (format trame.sources/1 modules [" + ($rows -join ' ') + '])')
 }
 function Deny-Program([string] $Id,[string] $Target,[string] $Source,
-                      [string[]] $Options = @(),[int[]] $Expected = @(4)) {
+                      [string[]] $Options = @(),[int[]] $Expected = @(4),[string] $Compiler = 'C2/program.exe') {
     $dir = "products/$Id"
-    Start-Stage "$Id-deny" 'C2/program.exe' (@('build',$Source,'--target',$Target,'--out',$dir) + $Options) $Expected
+    Start-Stage "$Id-deny" $Compiler (@('build',$Source,'--target',$Target,'--out',$dir) + $Options) $Expected
     if (Test-Path -LiteralPath "$scope/$dir") { throw "Unexpected publication $dir" }
 }
 function New-Mutation([string] $Source,[string] $Dest,[string] $Old,[string] $New) {
@@ -1113,6 +1113,7 @@ function Test-Programs {
     Test-NativeCollections
     . (Join-Path $repo 'bootstrap/verify/trials.ps1')
     Invoke-Group 'driver-grants' { Test-DriverGrants }
+    Invoke-Group 'driver-sites' { Test-DriverSites }
     Invoke-Group 'driver-sources' { Test-DriverSources }
     Invoke-Group 'kit-programs' {
         Import-Vault

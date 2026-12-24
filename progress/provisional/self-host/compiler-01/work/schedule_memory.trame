@@ -70,10 +70,11 @@
       [s7 [[valid bool]] [eq] [reason [u64 '0']]]
     ] [s8 if valid [check [d owner id off tag values out write obj n]] [fail []]]]
     [check [[d ptr] [owner u64] [id u64] [off u64] [tag u64] [values ptr] [out ptr] [write bool] [obj ptr] [n u64]] [
-      [s9 [[owns bool]] [call us_check] [d owner id off n write]]
-      [s12 [[disjoint bool]] [call us_dma_clear] [d id off n]]
-      [s13 [[valid bool]] [and] [owns disjoint]]
-    ] [s14 if valid [memory [d off tag values out write obj n]] [fail []]]]
+      [s9 [[disjoint bool]] [call us_dma_clear] [d id off n]]
+    ] [s10 if disjoint [rights [d owner id off tag values out write obj n]] [fail []]]]
+    [rights [[d ptr] [owner u64] [id u64] [off u64] [tag u64] [values ptr] [out ptr] [write bool] [obj ptr] [n u64]] [
+      [s11 [[owns bool]] [call us_check] [d owner id off n write]]
+    ] [s14 if owns [memory [d off tag values out write obj n]] [fail []]]]
     [memory [[d ptr] [off u64] [tag u64] [values ptr] [out ptr] [write bool] [obj ptr] [n u64]] [
       [s15 [[at u64]] [call get_word] [obj [u64 '6']]]
       [s16 [[pos u64]] [add] [at off]]
@@ -89,8 +90,10 @@
       [s24 [[bool bool]] [eq] [tag [u64 '11']]]
       [s25 [[bit bool]] [le] [v [u128 '1']]]
       [s26 [[ok bool]] [select] [bool bit [bool +]]]
+    ] [decode if ok [publish [out tag v]] [fail []]]]
+    [publish [[out ptr] [tag u64] [v u128]] [
       [s27 [] [call us_put] [out [u64 '0'] tag v]]
-    ] [s28 ret [ok]]]
+    ] [s28 ret [[bool +]]]]
     [fail [] [
     ] [s29 ret [[bool -]]]]
   ]]

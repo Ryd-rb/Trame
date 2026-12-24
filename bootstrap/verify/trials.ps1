@@ -579,6 +579,13 @@ function Test-ProducerDMA {
     $object = @(1,1,0,8,8,0,0,1)
     $loan = @{10=1;18=1;24=0;1183744=$object;1261568=@(2,7,1,4,3,1,0,0,0,1,2,0)}
     $read = New-TrialTable 1261580 $loan -ReadOnly
+    # Ignore nonmatching ticket bounds, even if those words are not readable.
+    Add-Trial us_excluded '[ptr 0 0] 1 1 0 1' '- 0' @(
+        (New-TrialTable 3 @{0=1;2=2} -ReadOnly)) -Trace @{length=2;once=@('0 0 8','0 16 8')}
+    foreach ($span in @(@(4,0),@([uint64]::MaxValue,2))) {
+        Add-Trial us_excluded '[ptr 0 0] 1 1 0 1' '+ 1' @(
+            (New-TrialTable 5 @{0=1;2=1;3=$span} -ReadOnly)) -Trace @{stores=0}
+    }
     # The half-open loan [4,7) is exclusive until finish, including
     # after completion or visibility. Refusal must not release object 1.
     foreach ($query in '1 0 4','1 7 1','2 4 1') {
@@ -598,18 +605,37 @@ function Test-ProducerDMA {
     Add-Trial us_dma_clear '[ptr 0 0] 1 0 1' '-' @((New-TrialTable 19 @{18=4097} -ReadOnly)) -Trace @{length=1}
     Add-Trial us_receive '[ptr 0 0] 1 5 7 [ptr 1 0] [ptr 2 0]' '-' @(
         (New-TrialTable 19 @{18=4097} -ReadOnly),(New-TrialWords @(0,1)),$hole)
-    # Force a conflicting ticket even with an otherwise sufficient grant.
-    # Only the permission workspace may change. Neither store nor submit
-    # may publish a byte, ticket, counter or result in this state.
+    # Even sufficient rights cannot override a loan. Refuse before
+    # touching the permission workspace, object bytes or result slots.
     $full = [uint64]::Parse('9223372036854775808')
     $owned = $loan.Clone()
     $owned[24] = 1
     $owned[3674112] = @(1,1,0,8,0,$full)
     $scratch = @{2625536=@(0,8,0,$full)}
-    $blocked = New-TrialTable 6817793 $owned $scratch
-    Add-Trial us_access_op '[ptr 0 0] 1 1 4 1 [ptr 1 0] [ptr 2 0] +' '-' @($blocked,$hole,$hole)
-    Add-Trial us_submit '[ptr 0 0] 1 5 7 1 [ptr 1 0] [ptr 2 0] 7' '-' @(
-        $blocked,(New-TrialWords @(12,3,1,7,2,0)),$hole)
+    $blocked = New-TrialTable 3674118 $owned -ReadOnly
+    foreach ($write in '+','-') {
+        Add-Trial us_access_op "[ptr 0 0] 1 1 4 1 [ptr 1 0] [ptr 2 0] $write" '-' @(
+            $blocked,$hole,$hole) -Trace @{stores=0}
+    }
+    $values = New-TrialWords @(12,3,1,7,2,0)
+    foreach ($direction in 0,1) {
+        Add-Trial us_submit "[ptr 0 0] 1 5 7 $direction [ptr 1 0] [ptr 2 0] 7" '-' @(
+            $blocked,$values,$hole) -Trace @{stores=0}
+    }
+    foreach ($pair in @(@(4096,1),@(0,2))) {
+        Add-Trial us_submit "[ptr 0 0] 1 5 7 $($pair[1]) [ptr 1 0] [ptr 2 0] 7" '-' @(
+            (New-TrialTable 19 @{18=$pair[0]} -ReadOnly),$values,$hole) -Trace @{stores=0}
+    }
+    $broken = @{10=1;18=1;1261570=@([uint64]::MaxValue,0,8)}
+    Add-Trial us_receive '[ptr 0 0] 1 5 7 [ptr 1 0] [ptr 2 0]' '-' @(
+        (New-TrialTable 1261573 $broken -ReadOnly),(New-TrialWords @(0,1)),$hole) -Trace @{stores=0}
+    # A noncanonical Boolean cannot reach its destination register.
+    $badBit = $owned.Clone()
+    $badBit[18] = 0
+    $badBit[5246976] = 2
+    $badBit[6817792] = 1
+    Add-Trial us_access_op '[ptr 0 0] 1 1 0 11 [ptr 1 0] [ptr 2 0] -' '-' @(
+        (New-TrialTable 6817793 $badBit $scratch),$hole,$hole)
     # A missing full share cannot retire the object or complete a ticket.
     $bare = @{10=1;18=0;24=0;1183744=$object}
     $gap = @{2625536=@(0,8,0,0)}
@@ -626,6 +652,20 @@ function Test-ProducerDMA {
     $both[3674112] = @(1,1,0,8,0,$full,2,1,0,8,0,$full)
     Add-Trial us_grant "[ptr 0 0] 1 2 1 0 8 [u128 0 $full] 1" '-' @((New-TrialTable 3674124 $both $scratch))
     Add-Trial us_grant "[ptr 0 0] 1 1 1 0 8 [u128 0 $full] 0" '-' @((New-TrialTable 2625540 $bare $gap))
+    # Compare complete scratch and persistent tables for both commit
+    # and refusal without relying on the caller's final publication.
+    $free = $owned.Clone()
+    $free[18] = 0
+    $free[1183744] = $pool[1183744]
+    $free[4138] = 12
+    $release = @{24=0;4138=4;1183744=0;1183751=0;2625536=@(0,8,0,0)}
+    Add-Trial us_free '[ptr 0 0] 1 1 0 2' '+' @((New-TrialTable 3674118 $free $release))
+    $moved = @{1183751=2;2625536=@(0,8,0,$full);3674112=@(2,1,0,8,0,$full)}
+    Add-Trial us_grant "[ptr 0 0] 1 2 1 0 8 [u128 0 $full] 1" '+' @(
+        (New-TrialTable 3674118 $free $moved))
+    $half = [uint64]::Parse('4611686018427387904')
+    Add-Trial us_adjust "[ptr 0 0] 1 1 0 8 [u128 0 $half] - 262144" '-' @(
+        (New-TrialTable 3674118 $free @{2625536=@(0,8,0,$half)}))
     Invoke-Trials 'dma'
 }
 
@@ -1164,6 +1204,40 @@ function Add-DriverTrial([int[]] $Capacity,[string[]] $Parts,[long] $Fuel=100000
     $expected = if ($Refuse) { 'denied' } else { "[u8 0] 2 $($files[5].Length)" }
     Add-Trial build_exe $values $expected $regions -Fuel $Fuel
 }
+function Test-DriverSites {
+    $base = "$work/cases/native"
+    $left = "$base/halve.trame"
+    $right = [IO.File]::ReadAllText("$scope/$base/choose.trame",$utf8)
+    # The cold arm cannot run on this input. The name give is already in
+    # halve, where it belongs to a different function's site index.
+    $all = $right.Replace("[hit [[u32 '0']]]","[cold [[u32 '0']]]").Replace('[end ret [res]]]',
+        '[end ret [res]]] [cold [[v u32]] [] [give ret [v]]]')
+    if (!$all.Contains('[cold [[v u32]]') -or !$all.Contains("[cold [[u32 '0']]]")) { throw 'Missing cold site' }
+    Invoke-Group 'c0-scoped-site' {
+        Write-Record "$scope/scoped-site.trame" $all
+        $list = @($left,'scoped-site.trame')
+        New-Descriptor 'scoped-site.trc' $list
+        Test-Program 'scoped-site' 'windows-x64' 'scoped-site.trc' -Compiler 'C0/program.exe' `
+            -Parts $list -Descriptor 'scoped-site.trc' -RunExit 42
+    }
+    foreach ($row in @(@('terminator','first'),@('step','again'),@('alias',"'ag\u{61}in'"))) {
+        $case,$spelling = $row
+        $label = "repeat-$case"
+        Invoke-Group $label {
+            $candidate = $all.Replace('[give ret [v]]',"[$spelling ret [v]]")
+            $start = $candidate.LastIndexOf("[$spelling ret [v]]",[StringComparison]::Ordinal) + 1
+            if ($start -lt 1) { throw 'Missing repeated site' }
+            Write-Record "$scope/$label.trame" $candidate
+            New-Descriptor "$label.trc" @($left,"$label.trame")
+            Deny-Program $label 'windows-x64' "$label.trc" -Compiler 'C0/program.exe'
+            $text = [IO.File]::ReadAllText("$scope/logs/$label-deny.out",$utf8)
+            if ($text.TrimEnd() -cne "!1 (code 30 exit 4 format trame.local/1 part 1 value $start)") {
+                throw "Duplicate site not attributed to the second original declaration in $case"
+            }
+        }
+    }
+}
+
 function Test-DriverGrants {
     $trials = [Collections.Generic.List[object]]::new()
     Add-Trial private_status '65' '5'

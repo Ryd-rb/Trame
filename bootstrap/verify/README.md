@@ -38,7 +38,10 @@ independent after Prepare. Programs needs all checked generations.
 Programs also asks C0 itself to compile the multi-module freight program
 and the GPU scan application. The independent verifier compares every
 member with the corresponding C2 product under the original source
-bindings, including the selected player for scan.
+bindings, including the selected player for scan. A C0 site-index test
+also reuses a name across functions and repeats it in an untaken arm.
+The second case must report the original module and byte and publish
+nothing, including when the spelling uses a compact text escape.
 Device needs the admitted applications. With the optional historical
 `-Stage0` executable the Bridge route can run alongside Recovery and
 Compare then checks all ten generation and replay directories together.
@@ -158,7 +161,10 @@ budget. The harness compares returned values, exact initialized bytes,
 ordered accesses and completed ticks where required. It covers the former
 Rust editor regressions, including bounded queues, integer transport,
 player options, service argument layouts and the driver's exact and
-one-short grants. The finite-machine and synthesis cases check exact
+one-short grants. DMA controls use read-only grants for conflicts. They
+cover interval edges, inactive and malformed tickets, unreadable bounds
+of an unrelated object, failed credit, pool accounting, invalid Boolean
+loads and successful transfers. The finite-machine and synthesis cases check exact
 integer carries, first witnesses, live ranges and branch traces. The
 domain group constructs separate expected results and ordered observation
 bytes for every one of the 65,536 inputs to a branch with a shared
