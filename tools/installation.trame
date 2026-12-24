@@ -1,0 +1,157 @@
+!s2 (name CheckedInstallation decls [
+  [fn x_dir_allowed b [name:m] [
+    [if [t_word_in name 'bin verify stdlib'] [[return +]]]
+    [if [not [t_first name 'stdlib/']] [[return -]]]
+    [for i 7 [len name] [
+      [let c [get8 name i]]
+      [if [not [or [t_lower c] [eq c 95]]] [[return -]]]
+    ]]
+    [return [gt [len name] 7]]
+  ]]
+  [fn x_install_names v [base:m rel:m names:m seen:m] [
+    [let children [d_list [d_sub base rel]]]
+    [d_try [ne [len children] 0] 'empty installation directory' rel]
+    [for i 0 [len children] [
+      [let leaf [getm children i]]
+      [let path [d_sub rel leaf]]
+      [d_try [t_safe_part leaf] 'unsafe installation member' path]
+      [for k 0 [len leaf] [
+        [let c [get8 leaf k]]
+        [let special [or [eq c 95] [and [ne k 0] [or [eq c 45] [eq c 46]]]]]
+        [d_try [or special [or [t_alpha c] [t_digit c]]] 'invalid installation member' path]
+      ]]
+      [t_insert seen [t_ascii_lower path] path]
+      [let kindcode [os_kind [d_sub base path]]]
+      [if [eq kindcode 2] [
+        [d_try [x_dir_allowed path] 'unexpected installation directory' path]
+        [x_install_names base path names seen]
+      ] [
+        [d_try [eq kindcode 1] 'irregular installation member' path]
+        [if [not [t_eq path 'install.trc']] [[t_push names path]]]
+      ]]
+    ]]
+  ]]
+  [fn x_manifest m [base:m] [
+    [let unsorted [t_list]] [x_install_names base '' unsorted [t_table]]
+    [let names [t_order [t_items unsorted]]]
+    [let pins [t_table]] [let out [t_buffer]]
+    [t_add out '!1 (files [']
+    [for i 0 [len names] [
+      [let path [getm names i]]
+      [let raw [d_read [d_sub base path] 268435456]]
+      [let pin [t_hash raw]]
+      [t_insert pins path pin]
+      [if [ne i 0] [[t_put out 32]]]
+      [t_put out 91] [t_add out path] [t_put out 32] [t_decimal out [len raw]]
+      [t_add out ' \''] [t_add out pin] [t_add out '\']']
+      [drop raw]
+    ]]
+    [t_add out '] format trame.install/1)']
+    [return [t_pair [t_take out] pins]]
+  ]]
+  [fn x_confirm m [base:m digest:m] [
+    [let file [d_sub base 'install.trc']]
+    [d_check [both [t_pin digest] [t_eq [d_hash file] digest]] 'installation pin mismatch']
+    [let inventory [x_manifest base]]
+    [let bytes [d_bytes file]]
+    [d_check [and [t_eq [getm inventory 0] bytes] [t_eq [t_hash bytes] digest]] 'installation content changed']
+    [drop bytes]
+    [return [getm inventory 1]]
+  ]]
+  [fn x_outside v [parent:m path:m] [
+    [d_try [not [or [d_equal_path parent path] [d_inside parent path]]] [t_cat 'unexpected nesting in ' parent] path]
+  ]]
+  [fn x_layout v [paths:m private:m dest:m] [
+    [let stage [t_cat dest '.pending']]
+    [let roots [t_triple private dest stage]]
+    [for i 0 [len roots] [
+      [let p [getm roots i]]
+      [for k 0 [len roots] [[if [ne i k] [[x_outside p [getm roots k]]]]]]
+      [for j 0 [len paths] [
+        [let source [getm paths j]]
+        [d_try [t_rooted source] 'absolute input required' source]
+        [let kindcode [os_kind source]]
+        [d_try [or [eq kindcode 1] [eq kindcode 2]] 'invalid input' source]
+        [x_outside source p]
+        [x_outside p source]
+      ]]
+    ]]
+    [d_check [eq [os_kind [t_parent dest]] 2] 'output parent directory required']
+    [d_check [and [eq [os_kind dest] 0] [eq [os_kind stage] 0]] 'use an unused product path']
+    [d_check [eq [os_kind private] 0] 'use a fresh evidence directory']
+  ]]
+  [fn x_inputs m [paths:m] [
+    [let table [t_table]] [let seen [t_table]]
+    [for i 0 [len paths] [
+      [let path [getm paths i]]
+      [if [eq [os_kind path] 2] [
+        [let leaves [d_list path]]
+        [d_try [le [add [len leaves] [len [t_keys table]]] 260] 'invalid source bundle' path]
+        [for j 0 [len leaves] [
+          [let leaf [getm leaves j]]
+          [d_try [t_safe_part leaf] 'invalid bundle member' leaf]
+          [let file [d_full [d_sub path leaf]]]
+          [t_insert seen [t_ascii_lower file] file]
+          [t_insert table file [d_hash file]]
+        ]]
+      ] [
+        [t_insert seen [t_ascii_lower path] path]
+        [t_insert table path [d_hash path]]
+      ]]
+    ]]
+    [return table]
+  ]]
+  [fn x_app_inputs m [base:m] [
+    [let files [t_table]] [let seen [t_table]]
+    [let names [d_list base]]
+    [for i 0 [len names] [
+      [let name [getm names i]] [let folded [t_ascii_lower name]]
+      [if [not [t_last folded '.trame']] [[continue]]]
+      [d_try [t_safe_part name] 'invalid application input' name]
+      [t_insert seen folded name]
+      [let raw [d_read [d_sub base name] 4194304]]
+      [t_insert files name [t_hash raw]]
+      [drop raw]
+    ]]
+    [return files]
+  ]]
+  [fn x_unchanged v [now:m before:m] [
+    [let names [t_keys before]]
+    [d_check [eq [len names] [len [t_keys now]]] 'input set changed during build']
+    [for i 0 [len names] [
+      [let key [getm names i]]
+      [d_try [t_eq [t_lookup now key] [t_fetch before key]] 'changed input' key]
+    ]]
+  ]]
+  [fn x_copy_index v [src:m dest:m expected:m] [
+    [let names [t_keys expected]]
+    [for i 0 [len names] [
+      [let name [getm names i]]
+      [d_try [t_relative name] 'invalid copy path' name]
+      [d_clone [d_sub src name] [d_sub dest name] [t_fetch expected name]]
+    ]]
+  ]]
+  [fn x_open_export m [kit:m digest:m private:m application:b] [
+    [let pins [x_confirm kit digest]]
+    [let installed [t_table]]
+    [let names [t_pair 'launch.exe' 'recovery-verify.exe']]
+    [for i 0 [len names] [
+      [let name [getm names i]]
+      [t_insert installed name [t_fetch pins [d_sub 'verify' name]]]
+    ]]
+    [d_dirs [t_parent private]] [d_mkdir private] [x_boundary private]
+    [let ctx [x_bind private [d_sub kit 'verify'] installed]]
+    [x_tools ctx [t_one 'recovery-verify.exe']]
+    [let compiler [t_fetch pins x_compiler]]
+    [d_clone [d_sub kit x_compiler] [x_path ctx x_compiler] compiler]
+    [x_add ctx x_compiler compiler]
+    [d_mkdir [x_path ctx 'products']] [d_mkdir [x_path ctx 'replays']]
+    [if application [
+      [set x_player 'bin/player.trame']
+      [d_clone [d_sub kit x_player] [x_path ctx x_player] [t_fetch pins x_player]]
+      [d_mkdir [x_path ctx 'app']] [d_mkdir [x_path ctx 'inputs']]
+    ]]
+    [let current [x_confirm kit digest]]
+    [return ctx]
+  ]]
+])

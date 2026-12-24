@@ -1,0 +1,44 @@
+!s2 (name CheckedArguments decls [
+  [fn x_flags m [args:m values:m switches:m] [
+    [let flags [t_table]] [let i 0]
+    [while [lt i [len args]] [
+      [let name [getm args i]] [set i [add i 1]]
+      [if [t_word_in name switches] [
+        [t_insert flags name '']
+      ] [
+        [d_try [t_word_in name values] 'unknown argument' name]
+        [d_try [lt i [len args]] 'missing value for' name]
+        [let value [getm args i]]
+        [d_try [and [ne [len value] 0] [not [t_first value '--']]] 'expected value for' name]
+        [t_insert flags name value]
+        [set i [add i 1]]
+      ]]
+    ]]
+    [return flags]
+  ]]
+  [fn x_any b [args:m names:m] [
+    [let keys [t_keys args]]
+    [for i 0 [len keys] [[if [t_word_in [getm keys i] names] [[return +]]]]]
+    [return -]
+  ]]
+  [fn x_request v [kit:m argv:m] [
+    [let fields '--source --target --product --job --image --plan --module --application --output-file --evidence --installation-pin --unit --tune --shader-validator']
+    [let args [x_flags argv fields '--device --portable']]
+    [let private [d_full [t_fetch args '--evidence']]]
+    [let digest [t_fetch args '--installation-pin']]
+    [set x_validator [t_lookup args '--shader-validator']]
+    [if [x_any args '--source --target --product'] [
+      [d_check [not [x_any args '--application --output-file --device --unit --tune']] 'mixed application and product options']
+      [let source [d_full [t_fetch args '--source']]]
+      [let dest [d_full [t_fetch args '--product']]]
+      [x_export_product kit digest source [t_fetch args '--target'] dest private args]
+    ] [
+      [d_check [not [x_any args '--job --image --plan --module']] 'product options on application']
+      [let dir [d_full [t_fetch args '--application']]]
+      [let dest [d_full [t_fetch args '--output-file']]]
+      [let tune [t_lookup args '--tune']]
+      [let training [select [ne tune nil] [x_training [t_split tune 44]] nil]]
+      [x_export_app kit digest dir dest private [t_contains_key args '--device'] [t_lookup args '--unit'] training]
+    ]]
+  ]]
+])

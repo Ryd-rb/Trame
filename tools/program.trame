@@ -1,0 +1,130 @@
+!s2 (name CheckedProgram decls [
+  [global x_player m]
+  [const x_compiler 'bin/tramec-native.exe']
+  [const x_products 'windows-x64 client/1 um16/1 web-um16/1 rv64i/1 x86-64/1 aarch64/1 rv64-lab/1 kernel/1 graphics/1 web-app/1 systems/1 rivo.sys-x64/1 rivo.fragments/1 rivo.chain/1 preview/1 colorfield/1']
+  [fn x_more m [a:m b:m] [
+    [if [eq b nil] [[return a]]]
+    [let r [t_list]] [t_extend r a] [t_extend r b]
+    [return [t_items r]]
+  ]]
+  [fn x_input m [ctx:m file:m] [
+    [if [t_rooted file] [[return file]]]
+    [d_try [t_relative file] 'invalid input' file]
+    [return [x_path ctx file]]
+  ]]
+  [fn x_plain m [target:m count] [
+    [if [t_eq target 'windows-x64'] [[return '!1 (format trame.single/1)']]]
+    [if [and [t_eq target 'web-app/1'] [eq count 2]] [
+      [return '!1 (format trame.web-source/1 target web-app/1)']
+    ]]
+    [if [t_eq target 'rv64-lab/1'] [
+      [return '!1 (base \'0000000000010000\' format trame.rv64/1 pins [] profile generic)']
+    ]]
+    [if [t_word_in target 'rv64i/1 x86-64/1 aarch64/1'] [
+      [return [t_three '!1 (base \'0000000000010000\' format rivo.m2/1 pins [] profile ' target ')']]
+    ]]
+    [return [t_three '!1 (format trame.single/1 target ' target ')']]
+  ]]
+  [fn x_parts m [dir:m description:m] [
+    [return [t_triple [d_sub dir 'sources.bin'] [d_sub dir 'lengths.bin'] description]]
+  ]]
+  [fn x_binding m [ctx:m id:m target:m parts:m descriptor:m] [
+    [let dir [t_cat 'bindings/' id]]
+    [d_mkdir [x_path ctx dir]]
+    [let lengths [new [mul 8 [len parts]]]] [let bytes [t_buffer]]
+    [for i 0 [len parts] [
+      [let name [getm parts i]]
+      [let raw [d_bytes [x_input ctx name]]]
+      [d_try [gt [len raw] 0] 'empty part' name]
+      [put64 lengths [mul 8 i] [len raw]]
+      [t_add bytes raw] [drop raw]
+    ]]
+    [let names [x_parts dir [d_sub dir 'input.trc']]]
+    [let source [t_take bytes]]
+    [d_save [x_path ctx [getm names 0]] source] [drop source]
+    [d_save [x_path ctx [getm names 1]] lengths] [drop lengths]
+    [let details [select [ne descriptor nil] [d_bytes [x_input ctx descriptor]] [x_plain target [len parts]]]]
+    [d_save [x_path ctx [getm names 2]] details]
+    [return names]
+  ]]
+  [fn x_extra v [ctx:m dir:m options:m] [
+    [if [eq options nil] [[ret]]]
+    [if [both [ge [len options] 2] [t_eq [getm options 0] '--job']] [
+      [d_compare [x_path ctx [d_sub dir 'job.trc']] [x_input ctx [getm options 1]]]
+    ]]
+    [if [both [eq [len options] 4] [t_eq [getm options 2] '--image']] [
+      [d_compare [x_path ctx [d_sub dir 'code.bin']] [x_input ctx [getm options 3]]]
+    ]]
+  ]]
+  [fn x_program v [ctx:m id:m target:m src:m parts:m options:m descriptor:m runexit:m compiler:m command:m direct:b] [
+    [d_try [d_ascii_name id 96] 'invalid product name' id]
+    [if [eq compiler nil] [[set compiler 'C2/program.exe']]]
+    [let dir [t_cat 'products/' id]]
+    [let again [t_cat 'replays/' id]]
+    [let app [t_word_in target 'surface/1 device/1']]
+    [let named [both app [either [eq parts nil] [eq [len parts] 0]]]]
+    [let inputs nil]
+    [if direct [
+      [set inputs [x_parts dir [d_sub dir 'input.trc']]]
+    ] [
+      [if named [
+        [if [eq descriptor nil] [
+          [set descriptor [t_three 'inputs/' id '-plain.trc']]
+          [d_save [x_path ctx descriptor] [x_plain target 1]]
+        ]]
+        [set inputs [x_parts dir descriptor]]
+      ] [
+        [if [either [eq parts nil] [eq [len parts] 0]] [[set parts [t_one src]]]]
+        [set inputs [x_binding ctx id target parts descriptor]]
+      ]]
+    ]]
+    [let runtime nil]
+    [if app [[d_check [ne x_player nil] 'application runtime required'] [set runtime [t_one x_player]]]]
+    [if [t_eq target 'client/1'] [
+      [d_check [ne descriptor nil] 'client descriptor required']
+      [set runtime [t_one descriptor]]
+    ]]
+    [if [eq command nil] [
+      [let base [refs 6]]
+      [putm base 0 'build']
+      [putm base 1 src]
+      [putm base 2 '--target']
+      [putm base 3 target]
+      [putm base 4 '--out']
+      [putm base 5 dir]
+      [set command [x_more base options]]
+    ]]
+    [x_run ctx [t_cat id '-build'] compiler command]
+    [x_extra ctx dir options]
+    [let exe [d_sub dir 'program.exe']]
+    [let native [t_word_in target 'windows-x64 surface/1 device/1 client/1']]
+    [let digest [select native [d_hash [x_path ctx exe]] nil]]
+    [let namedcall [x_more [t_four 'source-bound' target src dir] options]]
+    [if app [
+      [set namedcall [x_more [t_four 'application-bound' src x_player [getm inputs 2]] [t_one dir]]]
+    ]]
+    [x_run ctx [t_cat id '-named'] x_checker namedcall]
+    [if [not [or direct named]] [
+      [let bound [x_more [t_one 'check-bound'] inputs]]
+      [x_run ctx [t_cat id '-independent'] x_checker [x_more [x_more bound [t_one dir]] runtime]]
+    ]]
+    [let hash [d_hash [x_path ctx [d_sub dir 'manifest.trc']]]]
+    [x_run ctx [t_cat id '-check'] compiler [t_four 'check' dir '--expect' hash]]
+    [let replay [refs 6]]
+    [putm replay 0 'replay']
+    [putm replay 1 dir]
+    [putm replay 2 '--out']
+    [putm replay 3 again]
+    [putm replay 4 '--expect']
+    [putm replay 5 hash]
+    [x_run ctx [t_cat id '-replay'] compiler replay]
+    [let repeat [x_more [t_one 'compare-packages'] inputs]]
+    [x_run ctx [t_cat id '-repeat'] x_checker [x_more [x_more repeat [t_pair dir again]] runtime]]
+    [if native [
+      [x_add ctx exe digest]
+      [if [ne runexit nil] [
+        [let status [x_stage ctx [t_cat id '-run'] exe [t_empty] runexit 'audit' 3600000 nil nil]]
+      ]]
+    ]]
+  ]]
+])
