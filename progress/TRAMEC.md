@@ -2,6 +2,33 @@
 
 This note tracks ZUNO findings for the [self-hosting plan](0009-self-hosting.md). Paths refer to Trame at `1deb006` and the evolving draft identified in each review. Findings are source-level unless a verification result is explicitly recorded.
 
+## ZUNO-221 through ZUNO-240 · 24 December 2026
+
+All 20 original answers matched the complete prompts from the sources now in `e9c7ba6`. A targeted follow-up for 237 corrected the comparison and boolean syntax. These are reviewed source choices, with no speed or independent verification claim. Cases live in the public developer trial groups `finite-machine`, `synthesis-terms` and `finite-domain`. Queue SHA-256 `605b033c2197fd2246e7089e4e3f4ef587e998a01efa958b3b364cd21a19dfd5`.
+
+| Rank | Reply | Source decision | Pending regression or replay |
+|---:|---:|---|---|
+| 1 | 230 | Compare the four path words directly. Pass the candidate DAG pointer into the commit and keep the structural check on changes. | Cached extension, changed-but-equivalent path and 17-region limit |
+| 2 | 225 | Read the opcode through its byte grant, skip empty octets and retain the ordered PC and branch fields. | Same successor, different arms and every byte of 65,536 event rows |
+| 3 | 236 | Iterate over selected children. Defer exact-result indexing and read only the chosen arm. Preserve repeated witness writes. | Nested choice, retained witness and first hit on 65535 |
+| 4 | 222 | Jump before reading registers, skip unused sources on moves and shifts and keep the full return tuple. | Jump over a return, both outcomes and full scan |
+| 5 | 221 | Dispatch directly to the admitted UM16 arithmetic families, masking wrapping results. | All operators, minimum and maximum shifts, wrap and order |
+| 6 | 224 | Bypass both mark calls on an unchanged coverage pair. Retain the ledger rereads and failure order. | Exact first witnesses and a mismatch before the second path write |
+| 7 | 240 | Use word indices, two wrapping steps and explicit carry or borrow. Share one loop for short and long inputs. | Carry and borrow chains over 63 limbs and exact cancellation |
+| 8 | 239 | Split a one-limb product directly, advance indices together for longer inputs and preserve the initialized extent. | Maximum square, two-limb square, zero and full 64-limb extent |
+| 9 | 237 | Use signs to resolve opposite-sign predicates and lengths to order same-sign addition. Keep exact magnitude comparison for subtraction. | Negative predicates, zero, sign reversal and cancellation |
+| 10 | 228 | Walk the interning records in 48-byte steps and read keys only as needed. Keep the first match. | Existing key with no stores and swapped-key append order |
+| 11 | 229 | Share aligned word equality for roots and the three semantic fields. Exclude lifetime and scheduling scratch. | Different last use, changed operand and uninitialized padding |
+| 12 | 233 | Follow selected children iteratively and keep left-to-right recursion for arithmetic. | Selected literal with an unreadable other child |
+| 13 | 231 | Share the identity check for literal operands after constant folding and the same-node subtraction case. | Unit product, repeated child and zero interning |
+| 14 | 235 | Carry partition activity and the deferred overflow status in the loop. Avoid the proposed extra call per input. | Full unpartitioned domain and error precedence after partition exhaustion |
+| 15 | 232 | Walk six-word records backward and inspect last use before reading the opcode. | Duplicate roots, child at return and scratch outside the keys |
+| 16 | 238 | Start at the highest payload word and decrement in the advance block. Avoid a separate previous block per limb. | Unequal lengths without payloads and high, low and alias comparisons |
+| 17 | 234 | Stop on a bad length or sign before loading the next field. Keep packing and advancing together on success. | Negative and oversized first components with unreadable later roots |
+| 18 | 226 | Derive the second register bank from the first without folding either execution or replacing the ordered failure checks. | Result before time, unreadable second input, outcome and cost disagreement |
+| 19 | 223 | Skip an empty octet or advance one bit. Reject six consecutive gap probes on alternating masks. | Empty, low, octet boundary and high-bit witnesses in ascending order |
+| 20 | 227 | Keep the current regression and full-domain loops. An extra transfer per successful input outweighs saving one final increment. | Regression first failure, full outputs, coverage and terminal cursor |
+
 ## ZUNO-201 through ZUNO-220 · 24 December 2026
 
 All 20 original replies retrieved and compared with `cd2cf74`. Direct retrieval later matched all 20 prompts. Follow-ups clarified cases 205, 206, 207 and 215. Same-chat answers have no independent verification authority. Queue SHA-256 `ff2ee33da6e6b606c49d001dfd9253f4a23fd52442f31711b2645b1f296b140b`.

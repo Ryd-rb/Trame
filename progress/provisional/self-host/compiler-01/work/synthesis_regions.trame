@@ -4,7 +4,6 @@
   [import um_alu procedure um_alu_contract]
   [import sy_intern procedure sy_intern_contract]
   [import sy_term procedure sy_term_contract]
-  [import byte_equal procedure byte_equal_contract]
   [import slot procedure slot_contract]
   [import store_entry procedure store_entry_contract]
   [import sy_dag procedure sy_dag_contract]
@@ -12,70 +11,69 @@
   [import set_word procedure set_word_contract]
   [import sy_expected procedure sy_expected_contract]
   [import assign procedure assign_contract]
+  [import sp_equal procedure sp_equal_contract]
   [fn sy_fold [ptr u64 u64 u64] [u64] sy_fold_contract [
     [entry [[d ptr] [op u64] [x u64] [y u64]] [
       [s0 [[p ptr]] [call sy_node] [d x]]
       [s1 [[q ptr]] [call sy_node] [d y]]
       [s2 [[l u64]] [call get_word] [p [u64 '0']]]
       [s3 [[r u64]] [call get_word] [q [u64 '0']]]
-      [s4 [[a u64]] [call get_word] [p [u64 '1']]]
-      [s5 [[b u64]] [call get_word] [q [u64 '1']]]
-      [s6 [[left bool]] [eq] [l [u64 '1']]]
-      [s7 [[right bool]] [eq] [r [u64 '1']]]
-      [s8 [[both bool]] [and] [left right]]
-    ] [s9 if both [fold [d op a b]] [special [d op x y left right a b]]]]
-    [fold [[d ptr] [op u64] [a u64] [b u64]] [
+      [s4 [[left bool]] [eq] [l [u64 '1']]]
+      [s5 [[right bool]] [eq] [r [u64 '1']]]
+      [s6 [[both bool]] [and] [left right]]
+    ] [s7 if both [fold [d op p q]] [special [d op x y p q left right]]]]
+    [fold [[d ptr] [op u64] [p ptr] [q ptr]] [
+      [s8 [[a u64]] [call get_word] [p [u64 '1']]]
+      [s9 [[b u64]] [call get_word] [q [u64 '1']]]
       [s10 [[value u64]] [call um_alu] [op a b [u64 '0']]]
     ] [s11 go [constant [d value]]]]
-    [special [[d ptr] [op u64] [x u64] [y u64] [left bool] [right bool] [a u64] [b u64]] [
-      [s12 [[mul bool]] [eq] [op [u64 '12']]]
-      [s13 [[sub bool]] [eq] [op [u64 '4']]]
-      [s14 [[same bool]] [eq] [x y]]
-      [s15 [[diff bool]] [and] [sub same]]
-      [s16 [[one u64]] [select] [mul [u64 '1'] [u64 '0']]]
-      [s17 [[l bool]] [eq] [a one]]
-      [s18 [[r bool]] [eq] [b one]]
-      [s19 [[lz bool]] [eq] [a [u64 '0']]]
-      [s20 [[rz bool]] [eq] [b [u64 '0']]]
-      [s21 [[xzero bool]] [and] [left lz]]
-      [s22 [[yzero bool]] [and] [right rz]]
-      [s23 [[zero bool]] [or] [xzero yzero]]
-      [s24 [[product bool]] [and] [mul zero]]
-      [s25 [[nil bool]] [or] [product diff]]
-      [s26 [[identity bool]] [and] [right r]]
-      [s27 [[al bool]] [and] [left l]]
-      [s28 [[use bool]] [select] [sub [bool -] al]]
-    ] [s29 if nil [constant [d [u64 '0']]] [choices [d op x y identity use]]]]
-    [choices [[d ptr] [op u64] [x u64] [y u64] [right bool] [left bool]] [
-      [s30 [[fold bool]] [or] [right left]]
-      [s31 [[result u64]] [select] [right x y]]
-    ] [s32 if fold [done [result]] [application [d op x y]]]]
+    [special [[d ptr] [op u64] [x u64] [y u64] [p ptr] [q ptr] [left bool] [right bool]] [
+      [s12 [[sub bool]] [eq] [op [u64 '4']]]
+      [s13 [[same bool]] [eq] [x y]]
+      [s14 [[diff bool]] [and] [sub same]]
+    ] [s15 if diff [constant [d [u64 '0']]] [choices [d op x y p q left right sub]]]]
+    [choices [[d ptr] [op u64] [x u64] [y u64] [p ptr] [q ptr] [left bool] [right bool] [sub bool]] [
+      [s16 [[use bool]] [select] [sub [bool -] left]]
+    ] [s17 if right [identity [d op x y x q]] [other [d op x y p use]]]]
+    [other [[d ptr] [op u64] [x u64] [y u64] [p ptr] [use bool]] [
+    ] [s18 if use [identity [d op x y y p]] [application [d op x y]]]]
+    [identity [[d ptr] [op u64] [x u64] [y u64] [original u64] [p ptr]] [
+      [s19 [[v u64]] [call get_word] [p [u64 '1']]]
+      [s20 [[mul bool]] [eq] [op [u64 '12']]]
+      [s21 [[zero bool]] [eq] [v [u64 '0']]]
+      [s22 [[nil bool]] [and] [mul zero]]
+      [s23 [[one u64]] [select] [mul [u64 '1'] [u64 '0']]]
+      [s24 [[same bool]] [eq] [v one]]
+    ] [s25 if nil [constant [d [u64 '0']]] [result [d op x y original same]]]]
+    [result [[d ptr] [op u64] [x u64] [y u64] [original u64] [same bool]] [
+    ] [s26 if same [done [original]] [application [d op x y]]]]
     [application [[d ptr] [op u64] [x u64] [y u64]] [
-      [s33 [[node u64]] [call sy_intern] [d op x y]]
-    ] [s34 ret [node]]]
+      [s27 [[node u64]] [call sy_intern] [d op x y]]
+    ] [s28 ret [node]]]
     [constant [[d ptr] [v u64]] [
-      [s35 [[node u64]] [call sy_intern] [d [u64 '1'] v [u64 '0']]]
-    ] [s36 ret [node]]]
+      [s29 [[node u64]] [call sy_intern] [d [u64 '1'] v [u64 '0']]]
+    ] [s30 ret [node]]]
     [done [[v u64]] [
-    ] [s37 ret [v]]]
+    ] [s31 ret [v]]]
   ]]
   [fn sy_active [ptr ptr u64] [u64] sy_active_contract [
     [entry [[w ptr] [d ptr] [id u64]] [
-      [s0 [[term ptr]] [call sy_term] [w id]]
-      [s1 [[op u64]] [call get_word] [term [u64 '0']]]
-      [s2 [[x u64]] [call get_word] [term [u64 '1']]]
-      [s3 [[leaf bool]] [le] [op [u64 '1']]]
-    ] [s4 if leaf [leaf [d op x]] [test [w d term op x]]]]
-    [leaf [[d ptr] [op u64] [x u64]] [
-      [s5 [[node u64]] [call sy_intern] [d op x [u64 '0']]]
-    ] [s6 ret [node]]]
-    [test [[w ptr] [d ptr] [term ptr] [op u64] [x u64]] [
-      [s7 [[conditional bool]] [eq] [op [u64 '16']]]
-    ] [s8 if conditional [select [w d term]] [lower [w d term op x]]]]
+    ] [s0 go [walk [w d id]]]]
+    [walk [[w ptr] [d ptr] [id u64]] [
+      [s1 [[term ptr]] [call sy_term] [w id]]
+      [s2 [[op u64]] [call get_word] [term [u64 '0']]]
+      [s3 [[conditional bool]] [eq] [op [u64 '16']]]
+    ] [s4 if conditional [select [w d term]] [value [w d term op]]]]
     [select [[w ptr] [d ptr] [term ptr]] [
-      [s9 [[id u64]] [call get_word] [term [u64 '4']]]
-      [s10 [[v u64]] [call sy_active] [w d id]]
-    ] [s11 ret [v]]]
+      [s5 [[id u64]] [call get_word] [term [u64 '4']]]
+    ] [s6 go [walk [w d id]]]]
+    [value [[w ptr] [d ptr] [term ptr] [op u64]] [
+      [s7 [[x u64]] [call get_word] [term [u64 '1']]]
+      [s8 [[leaf bool]] [le] [op [u64 '1']]]
+    ] [s9 if leaf [leaf [d op x]] [lower [w d term op x]]]]
+    [leaf [[d ptr] [op u64] [x u64]] [
+      [s10 [[node u64]] [call sy_intern] [d op x [u64 '0']]]
+    ] [s11 ret [node]]]
     [lower [[w ptr] [d ptr] [term ptr] [op u64] [x u64]] [
       [s12 [[y u64]] [call get_word] [term [u64 '2']]]
       [s13 [[a u64]] [call sy_active] [w d x]]
@@ -85,7 +83,7 @@
   ]]
   [fn sy_equal [ptr ptr] [bool] sy_equal_contract [
     [entry [[a ptr] [b ptr]] [
-      [s0 [[same bool]] [call byte_equal] [a b [u64 '32']]]
+      [s0 [[same bool]] [call sp_equal] [a b [u64 '4']]]
     ] [s1 if same [start [a b]] [fail []]]]
     [start [[a ptr] [b ptr]] [
       [s2 [[n u64]] [call get_word] [a [u64 '0']]]
@@ -96,7 +94,7 @@
     [match [[a ptr] [b ptr] [i u64] [n u64]] [
       [s6 [[p ptr]] [call sy_node] [a i]]
       [s7 [[q ptr]] [call sy_node] [b i]]
-      [s8 [[same bool]] [call byte_equal] [p q [u64 '24']]]
+      [s8 [[same bool]] [call sp_equal] [p q [u64 '3']]]
       [s9 [[j u64]] [add] [i [u64 '1']]]
     ] [s10 if same [next [a b j n]] [fail []]]]
     [done [] [
@@ -112,7 +110,7 @@
     [path [[w ptr] [k u64] [n u64]] [
       [s3 [[a ptr]] [call slot] [w [u64 '8']]]
       [s4 [[b ptr]] [call slot] [w [u64 '12']]]
-      [s5 [[same bool]] [call byte_equal] [a b [u64 '32']]]
+      [s5 [[same bool]] [call sp_equal] [a b [u64 '4']]]
     ] [s6 if same [extend [w n k]] [start [w k n]]]]
     [start [[w ptr] [k u64] [n u64]] [
       [s7 [[a u64]] [call get_word] [w [u64 '8']]]
@@ -132,22 +130,24 @@
     ] [s20 if more [root [w k n d j]] [next [w k n d]]]]
     [next [[w ptr] [k u64] [n u64] [d ptr]] [
       [s21 [[first bool]] [eq] [n [u64 '0']]]
-    ] [s22 if first [add [w k n]] [compare [w k n d]]]]
+    ] [s22 if first [add [w k n d]] [compare [w k n d]]]]
     [compare [[w ptr] [k u64] [n u64] [d ptr]] [
       [s23 [[index u64]] [sub] [n [u64 '1']]]
       [s24 [[p ptr]] [call sy_dag] [w index]]
       [s25 [[same bool]] [call sy_equal] [p d]]
-    ] [s26 if same [extend [w n k]] [add [w k n]]]]
-    [add [[w ptr] [k u64] [n u64]] [
+    ] [s26 if same [record [p k]] [add [w k n d]]]]
+    [add [[w ptr] [k u64] [n u64] [d ptr]] [
       [s27 [[room bool]] [lt] [n [u64 '17']]]
       [s28 [[more u64]] [add] [n [u64 '1']]]
-    ] [s29 if room [save [w k more]] [fail []]]]
-    [save [[w ptr] [k u64] [n u64]] [
+    ] [s29 if room [save [w k more d]] [fail []]]]
+    [save [[w ptr] [k u64] [n u64] [d ptr]] [
       [s30 [] [call set_word] [w [u64 '6'] n]]
-    ] [s31 go [extend [w n k]]]]
+    ] [s31 go [record [d k]]]]
     [extend [[w ptr] [n u64] [k u64]] [
       [s32 [[index u64]] [sub] [n [u64 '1']]]
       [s33 [[d ptr]] [call sy_dag] [w index]]
+    ] [prior go [record [d k]]]]
+    [record [[d ptr] [k u64]] [
       [s34 [] [call set_word] [d [u64 '4'] k]]
     ] [s35 ret [[bool +]]]]
     [fail [] [
@@ -155,26 +155,24 @@
   ]]
   [fn sy_domain [ptr bool] [u64 u64] sy_domain_contract [
     [entry [[w ptr] [partition bool]] [
-    ] [s0 go [next [w partition [u64 '0'] [bool -]]]]]
-    [next [[w ptr] [partition bool] [k u64] [exhausted bool]] [
+    ] [s0 go [next [w partition [u64 '0'] [u64 '0']]]]]
+    [next [[w ptr] [active bool] [k u64] [status u64]] [
       [s1 [[valid bool] [v u64]] [call sy_expected] [w k]]
-    ] [s2 if valid [save [w partition k exhausted v]] [invalid [k]]]]
-    [save [[w ptr] [partition bool] [k u64] [exhausted bool] [v u64]] [
+    ] [s2 if valid [save [w active k status v]] [invalid [k]]]]
+    [save [[w ptr] [active bool] [k u64] [status u64] [v u64]] [
       [s3 [] [call assign] [w [u64 '100000'] k v]]
-      [s4 [[active bool]] [select] [exhausted [bool -] partition]]
-    ] [s5 if active [region [w partition k]] [advance [w partition k exhausted]]]]
-    [region [[w ptr] [partition bool] [k u64]] [
-      [s6 [[room bool]] [call sy_region] [w k]]
-      [s7 [[exhausted bool]] [inv] [room]]
-    ] [s8 go [advance [w partition k exhausted]]]]
-    [advance [[w ptr] [partition bool] [k u64] [exhausted bool]] [
-      [s9 [[i u64]] [add] [k [u64 '1']]]
-      [s10 [[more bool]] [lt] [i [u64 '65536']]]
-    ] [s11 if more [next [w partition i exhausted]] [done [exhausted]]]]
-    [done [[exhausted bool]] [
-      [s12 [[s u64]] [select] [exhausted [u64 '239'] [u64 '0']]]
-    ] [s13 ret [s [u64 '0']]]]
+    ] [s4 if active [region [w k]] [advance [w active k status]]]]
+    [region [[w ptr] [k u64]] [
+      [s5 [[room bool]] [call sy_region] [w k]]
+      [s6 [[status u64]] [select] [room [u64 '0'] [u64 '239']]]
+    ] [s7 go [advance [w room k status]]]]
+    [advance [[w ptr] [active bool] [k u64] [status u64]] [
+      [s8 [[i u64]] [add] [k [u64 '1']]]
+      [s9 [[more bool]] [lt] [i [u64 '65536']]]
+    ] [s10 if more [next [w active i status]] [done [status]]]]
+    [done [[status u64]] [
+    ] [s11 ret [status [u64 '0']]]]
     [invalid [[k u64]] [
-    ] [s14 ret [[u64 '238'] k]]]
+    ] [s12 ret [[u64 '238'] k]]]
   ]]
 ])

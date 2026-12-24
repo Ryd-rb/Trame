@@ -6,55 +6,74 @@
   [import xzero procedure xzero_contract]
   [fn um_alu [u64 u64 u64 u64] [u64] um_alu_contract [
     [entry [[op u64] [x u64] [y u64] [c u64]] [
-      [s0 [[a bool]] [eq] [op [u64 '3']]]
-      [s1 [[b bool]] [eq] [op [u64 '4']]]
-      [s2 [[sum u64]] [add] [x y]]
-      [s3 [[diff u64]] [subw] [x y]]
-      [s4 [[arith u64]] [select] [a sum diff]]
-      [s5 [[binary bool]] [or] [a b]]
-    ] [s6 if binary [mask [arith]] [test [op x y c]]]]
-    [test [[op u64] [x u64] [y u64] [c u64]] [
-      [s7 [[leq bool]] [eq] [op [u64 '5']]]
-      [s8 [[equal bool]] [eq] [op [u64 '6']]]
-      [s9 [[ult bool]] [eq] [op [u64 '13']]]
-      [s10 [[p bool]] [or] [leq equal]]
-      [s11 [[cmp bool]] [or] [p ult]]
-    ] [s12 if cmp [compare [x y leq equal]] [bits [op x y c]]]]
-    [compare [[x u64] [y u64] [leq bool] [equal bool]] [
-      [s13 [[a bool]] [le] [x y]]
-      [s14 [[b bool]] [eq] [x y]]
-      [s15 [[d bool]] [lt] [x y]]
-      [s16 [[t bool]] [select] [equal b d]]
-      [s17 [[v bool]] [select] [leq a t]]
-      [s18 [[z u64]] [select] [v [u64 '1'] [u64 '0']]]
-    ] [s19 ret [z]]]
-    [bits [[op u64] [x u64] [y u64] [c u64]] [
-      [s20 [[m bool]] [eq] [op [u64 '7']]]
-      [s21 [[n bool]] [eq] [op [u64 '8']]]
-      [s22 [[p bool]] [eq] [op [u64 '9']]]
-      [s23 [[ordinary bool]] [le] [op [u64 '9']]]
-    ] [s24 if ordinary [bitwise [x y m n p]] [shift [op x y c]]]]
-    [bitwise [[x u64] [y u64] [m bool] [n bool] [p bool]] [
-      [s25 [[a u64]] [and] [x y]]
-      [s26 [[b u64]] [xor] [x y]]
-      [s27 [[d u64]] [or] [x y]]
-      [s28 [[u u64]] [select] [m a x]]
-      [s29 [[v u64]] [select] [n b u]]
-      [s30 [[z u64]] [select] [p d v]]
-    ] [s31 ret [z]]]
-    [shift [[op u64] [x u64] [y u64] [c u64]] [
-      [s32 [[count u8]] [cast u8] [c]]
-      [s33 [[left u64]] [shl] [x count]]
-      [s34 [[right u64]] [lsr] [x count]]
-      [s35 [[prod u64]] [mul] [x y]]
-      [s36 [[l bool]] [eq] [op [u64 '11']]]
-      [s37 [[r bool]] [eq] [op [u64 '10']]]
-      [s38 [[step u64]] [select] [l left prod]]
-      [s39 [[v u64]] [select] [r right step]]
+      [s0 [[basic bool]] [le] [op [u64 '4']]]
+    ] [s1 if basic [arithmetic [op x y]] [rest [op x y c]]]]
+    [arithmetic [[op u64] [x u64] [y u64]] [
+      [s2 [[add bool]] [eq] [op [u64 '3']]]
+    ] [s3 if add [plus [x y]] [other [op x y]]]]
+    [plus [[x u64] [y u64]] [
+      [s4 [[v u64]] [add] [x y]]
+    ] [s5 go [mask [v]]]]
+    [other [[op u64] [x u64] [y u64]] [
+      [s6 [[sub bool]] [eq] [op [u64 '4']]]
+    ] [s7 if sub [minus [x y]] [done [x]]]]
+    [minus [[x u64] [y u64]] [
+      [s8 [[v u64]] [subw] [x y]]
+    ] [s9 go [mask [v]]]]
+    [rest [[op u64] [x u64] [y u64] [c u64]] [
+      [s10 [[low bool]] [le] [op [u64 '9']]]
+    ] [s11 if low [low [op x y]] [high [op x y c]]]]
+    [low [[op u64] [x u64] [y u64]] [
+      [s12 [[cmp bool]] [le] [op [u64 '6']]]
+    ] [s13 if cmp [compare [op x y]] [logical [op x y]]]]
+    [compare [[op u64] [x u64] [y u64]] [
+      [s14 [[strict bool]] [eq] [op [u64 '6']]]
+      [s15 [[a bool]] [le] [x y]]
+      [s16 [[b bool]] [eq] [x y]]
+      [s17 [[v bool]] [select] [strict b a]]
+    ] [s18 go [boolean [v]]]]
+    [logical [[op u64] [x u64] [y u64]] [
+      [s19 [[both bool]] [eq] [op [u64 '7']]]
+    ] [s20 if both [intersection [x y]] [union [op x y]]]]
+    [intersection [[x u64] [y u64]] [
+      [s21 [[v u64]] [and] [x y]]
+    ] [s22 ret [v]]]
+    [union [[op u64] [x u64] [y u64]] [
+      [s23 [[exclusive bool]] [eq] [op [u64 '8']]]
+      [s24 [[a u64]] [xor] [x y]]
+      [s25 [[b u64]] [or] [x y]]
+      [s26 [[v u64]] [select] [exclusive a b]]
+    ] [s27 ret [v]]]
+    [high [[op u64] [x u64] [y u64] [c u64]] [
+      [s28 [[shift bool]] [le] [op [u64 '11']]]
+    ] [s29 if shift [shift [op x c]] [test [op x y]]]]
+    [shift [[op u64] [x u64] [c u64]] [
+      [s30 [[count u8]] [cast u8] [c]]
+      [s31 [[left bool]] [eq] [op [u64 '11']]]
+    ] [s32 if left [left [x count]] [right [x count]]]]
+    [left [[x u64] [count u8]] [
+      [s33 [[v u64]] [shl] [x count]]
+    ] [s34 go [mask [v]]]]
+    [right [[x u64] [count u8]] [
+      [s35 [[v u64]] [lsr] [x count]]
+    ] [s36 ret [v]]]
+    [test [[op u64] [x u64] [y u64]] [
+      [s37 [[mul bool]] [eq] [op [u64 '12']]]
+    ] [s38 if mul [product [x y]] [less [x y]]]]
+    [product [[x u64] [y u64]] [
+      [s39 [[v u64]] [mul] [x y]]
     ] [s40 go [mask [v]]]]
+    [less [[x u64] [y u64]] [
+      [s41 [[v bool]] [lt] [x y]]
+    ] [s42 go [boolean [v]]]]
+    [boolean [[v bool]] [
+      [s43 [[bit u64]] [select] [v [u64 '1'] [u64 '0']]]
+    ] [s44 ret [bit]]]
     [mask [[v u64]] [
-      [s41 [[result u64]] [and] [v [u64 '65535']]]
-    ] [s42 ret [result]]]
+      [s45 [[result u64]] [and] [v [u64 '65535']]]
+    ] [s46 ret [result]]]
+    [done [[v u64]] [
+    ] [s47 ret [v]]]
   ]]
   [fn um_run [ptr ptr u64] [u64 u64 u64 u64] um_run_contract [
     [entry [[image ptr] [regs ptr] [k u64]] [
@@ -71,59 +90,76 @@
       [s9 [[ctrl bool]] [le] [[u64 '16'] op]]
     ] [s10 if ctrl [control [image regs i t seen taken op a b c bit]] [data [image regs i t seen taken op a b c]]]]
     [control [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [op u64] [a u64] [b u64] [c u64] [bit u64]] [
-      [s11 [[v u64]] [call get_word] [regs a]]
-      [s12 [[end bool]] [eq] [op [u64 '18']]]
-    ] [s13 if end [finish [regs t seen taken v b c]] [edge [image regs i t seen taken op v b bit]]]]
+      [s11 [[jump bool]] [eq] [op [u64 '17']]]
+    ] [s12 if jump [fetch [image regs b t seen taken]] [read [image regs i t seen taken op a b c bit]]]]
+    [read [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [op u64] [a u64] [b u64] [c u64] [bit u64]] [
+      [s13 [[v u64]] [call get_word] [regs a]]
+      [s14 [[end bool]] [eq] [op [u64 '18']]]
+    ] [s15 if end [finish [regs t seen taken v b c]] [edge [image regs i t seen taken v b bit]]]]
     [finish [[regs ptr] [t u64] [seen u64] [taken u64] [v u64] [b u64] [c u64]] [
-      [s14 [[y u64]] [call get_word] [regs b]]
-      [s15 [[z u64]] [call get_word] [regs c]]
-      [s16 [[m u64]] [shl] [y [u8 '16']]]
-      [s17 [[h u64]] [shl] [z [u8 '32']]]
-      [s18 [[p u64]] [or] [v m]]
-      [s19 [[result u64]] [or] [p h]]
-    ] [s20 ret [result t seen taken]]]
-    [edge [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [op u64] [v u64] [b u64] [bit u64]] [
-      [s21 [[jump bool]] [eq] [op [u64 '17']]]
-      [s22 [[zero bool]] [eq] [v [u64 '0']]]
-      [s23 [[branch bool]] [or] [jump zero]]
-      [s24 [[dest u64]] [select] [branch b i]]
+      [s16 [[y u64]] [call get_word] [regs b]]
+      [s17 [[z u64]] [call get_word] [regs c]]
+      [s18 [[m u64]] [shl] [y [u8 '16']]]
+      [s19 [[h u64]] [shl] [z [u8 '32']]]
+      [s20 [[p u64]] [or] [v m]]
+      [s21 [[result u64]] [or] [p h]]
+    ] [s22 ret [result t seen taken]]]
+    [edge [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [v u64] [b u64] [bit u64]] [
+      [s23 [[zero bool]] [eq] [v [u64 '0']]]
+      [s24 [[dest u64]] [select] [zero b i]]
       [s25 [[more u64]] [or] [taken bit]]
-      [s26 [[tag u64]] [select] [zero more taken]]
-      [s27 [[arms u64]] [select] [jump taken tag]]
-    ] [s28 go [fetch [image regs dest t seen arms]]]]
+      [s26 [[arms u64]] [select] [zero more taken]]
+    ] [s27 go [fetch [image regs dest t seen arms]]]]
     [data [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [op u64] [a u64] [b u64] [c u64]] [
-      [s29 [[imm bool]] [eq] [op [u64 '1']]]
-    ] [s30 if imm [constant [image regs i t seen taken a b c]] [compute [image regs i t seen taken op a b c]]]]
+      [s28 [[imm bool]] [eq] [op [u64 '1']]]
+    ] [s29 if imm [constant [image regs i t seen taken a b c]] [input [image regs i t seen taken op a b c]]]]
     [constant [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [a u64] [b u64] [c u64]] [
-      [s31 [[hi u64]] [shl] [c [u8 '8']]]
-      [s32 [[w u64]] [or] [hi b]]
-    ] [s33 go [store [image regs i t seen taken a w]]]]
-    [compute [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [op u64] [a u64] [b u64] [c u64]] [
-      [s34 [[x u64]] [call get_word] [regs b]]
-      [s35 [[y u64]] [call get_word] [regs c]]
-      [s36 [[z u64]] [call um_alu] [op x y c]]
-    ] [s37 go [store [image regs i t seen taken a z]]]]
+      [s30 [[hi u64]] [shl] [c [u8 '8']]]
+      [s31 [[w u64]] [or] [hi b]]
+    ] [s32 go [store [image regs i t seen taken a w]]]]
+    [input [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [op u64] [a u64] [b u64] [c u64]] [
+      [s33 [[x u64]] [call get_word] [regs b]]
+      [s34 [[move bool]] [eq] [op [u64 '2']]]
+    ] [s35 if move [store [image regs i t seen taken a x]] [test [image regs i t seen taken op a c x]]]]
+    [test [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [op u64] [a u64] [c u64] [x u64]] [
+      [s36 [[distance u64]] [subw] [op [u64 '10']]]
+      [s37 [[shift bool]] [lt] [distance [u64 '2']]]
+    ] [s38 if shift [compute [image regs i t seen taken op a c x [u64 '0']]] [second [image regs i t seen taken op a c x]]]]
+    [second [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [op u64] [a u64] [c u64] [x u64]] [
+      [s39 [[y u64]] [call get_word] [regs c]]
+    ] [s40 go [compute [image regs i t seen taken op a c x y]]]]
+    [compute [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [op u64] [a u64] [c u64] [x u64] [y u64]] [
+      [s41 [[z u64]] [call um_alu] [op x y c]]
+    ] [s42 go [store [image regs i t seen taken a z]]]]
     [store [[image ptr] [regs ptr] [i u64] [t u64] [seen u64] [taken u64] [a u64] [z u64]] [
-      [s38 [] [call set_word] [regs a z]]
-    ] [s39 go [fetch [image regs i t seen taken]]]]
+      [s43 [] [call set_word] [regs a z]]
+    ] [s44 go [fetch [image regs i t seen taken]]]]
   ]]
   [fn um_marks [ptr u64 u64 u64] [] um_marks_contract [
     [entry [[ledger ptr] [mask u64] [input u64] [start u64]] [
     ] [s0 go [next [ledger mask input start]]]]
     [next [[ledger ptr] [mask u64] [input u64] [i u64]] [
-      [s1 [[done bool]] [eq] [mask [u64 '0']]]
-    ] [s2 if done [done []] [inspect [ledger mask input i]]]]
+      [s1 [[empty bool]] [eq] [mask [u64 '0']]]
+    ] [s2 if empty [done []] [inspect [ledger mask input i]]]]
     [inspect [[ledger ptr] [mask u64] [input u64] [i u64]] [
       [s3 [[low u64]] [and] [mask [u64 '1']]]
-      [s4 [[mark bool]] [eq] [low [u64 '1']]]
-      [s5 [[high u64]] [lsr] [mask [u8 '1']]]
-      [s6 [[j u64]] [add] [i [u64 '1']]]
-    ] [s7 if mark [mark [ledger high input i j]] [next [ledger high input j]]]]
-    [mark [[ledger ptr] [high u64] [input u64] [i u64] [j u64]] [
-      [s8 [] [call set_word] [ledger i input]]
+      [s4 [[hit bool]] [eq] [low [u64 '1']]]
+    ] [s5 if hit [mark [ledger mask input i]] [gap [ledger mask input i]]]]
+    [mark [[ledger ptr] [mask u64] [input u64] [i u64]] [
+      [s6 [] [call set_word] [ledger i input]]
+      [s7 [[high u64]] [lsr] [mask [u8 '1']]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
     ] [s9 go [next [ledger high input j]]]]
+    [gap [[ledger ptr] [mask u64] [input u64] [i u64]] [
+      [s10 [[v u64]] [and] [mask [u64 '255']]]
+      [s11 [[clear bool]] [eq] [v [u64 '0']]]
+      [s12 [[step u8]] [select] [clear [u8 '8'] [u8 '1']]]
+      [s13 [[delta u64]] [cast u64] [step]]
+      [s14 [[high u64]] [lsr] [mask step]]
+      [s15 [[j u64]] [add] [i delta]]
+    ] [s16 go [inspect [ledger high input j]]]]
     [done [] [
-    ] [s10 ret []]]
+    ] [s17 ret []]]
   ]]
   [fn um_inventory [ptr u64 ptr] [u64 u64] um_inventory_contract [
     [entry [[image ptr] [n u64] [ledger ptr]] [
@@ -181,8 +217,14 @@
       [s21 [[z u64]] [or] [taken zeros]]
       [s22 [[newp u64]] [xor] [p pass]]
       [s23 [[newz u64]] [xor] [z zeros]]
+      [delta [[bits u64]] [or] [newp newz]]
+      [empty [[unchanged bool]] [eq] [bits [u64 '0']]]
+    ] [updates if unchanged [advance [image refs compare regs paths ledger input sum peak p z ticks]] [mark [image refs compare regs paths ledger input sum peak p z ticks newp newz]]]]
+    [mark [[image ptr] [refs ptr] [compare bool] [regs ptr] [paths ptr] [ledger ptr] [input u64] [sum u64] [peak u64] [p u64] [z u64] [ticks u64] [newp u64] [newz u64]] [
       [s24 [] [call um_marks] [ledger newp input [u64 '8']]]
       [s25 [] [call um_marks] [ledger newz input [u64 '72']]]
+    ] [marked go [advance [image refs compare regs paths ledger input sum peak p z ticks]]]]
+    [advance [[image ptr] [refs ptr] [compare bool] [regs ptr] [paths ptr] [ledger ptr] [input u64] [sum u64] [peak u64] [p u64] [z u64] [ticks u64]] [
       [s26 [[total u64]] [add] [sum ticks]]
       [s27 [[larger bool]] [lt] [peak ticks]]
       [s28 [[worst u64]] [select] [larger ticks peak]]

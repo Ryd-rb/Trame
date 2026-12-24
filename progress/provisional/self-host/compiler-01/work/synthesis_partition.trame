@@ -25,27 +25,34 @@
       [s4 [] [call sy_use] [d x end]]
       [s5 [] [call sy_use] [d y end]]
       [s6 [] [call sy_use] [d z end]]
-    ] [s7 go [next [d n]]]]
-    [next [[d ptr] [i u64]] [
-      [s8 [[more bool]] [lt] [[u64 '0'] i]]
-    ] [s9 if more [visit [d i]] [done []]]]
-    [visit [[d ptr] [i u64]] [
-      [s10 [[node ptr]] [call sy_node] [d i]]
-      [s11 [[op u64]] [call get_word] [node [u64 '0']]]
-      [s12 [[last u64]] [call get_word] [node [u64 '3']]]
+      [s7 [[stride u64]] [mul] [n [u64 '6']]]
+      [s8 [[base u64]] [add] [stride [u64 '32']]]
+      [s9 [[any bool]] [lt] [[u64 '0'] n]]
+    ] [s10 if any [visit [d n base]] [done []]]]
+    [visit [[d ptr] [i u64] [base u64]] [
+      [s11 [[at u64]] [add] [base [u64 '3']]]
+      [s12 [[last u64]] [call get_word] [d at]]
       [s13 [[used bool]] [lt] [[u64 '0'] last]]
-      [s14 [[apply bool]] [lt] [[u64 '1'] op]]
-      [s15 [[parents bool]] [and] [used apply]]
-      [s16 [[j u64]] [sub] [i [u64 '1']]]
-    ] [s17 if parents [mark [d i j node]] [next [d j]]]]
-    [mark [[d ptr] [i u64] [j u64] [node ptr]] [
-      [s18 [[a u64]] [call get_word] [node [u64 '1']]]
-      [s19 [[b u64]] [call get_word] [node [u64 '2']]]
-      [s20 [] [call sy_use] [d a i]]
-      [s21 [] [call sy_use] [d b i]]
-    ] [s22 go [next [d j]]]]
+    ] [s14 if used [kind [d i base]] [advance [d i base]]]]
+    [kind [[d ptr] [i u64] [base u64]] [
+      [s15 [[op u64]] [call get_word] [d base]]
+      [s16 [[apply bool]] [lt] [[u64 '1'] op]]
+    ] [s17 if apply [mark [d i base]] [advance [d i base]]]]
+    [mark [[d ptr] [i u64] [base u64]] [
+      [s18 [[ia u64]] [add] [base [u64 '1']]]
+      [s19 [[ib u64]] [add] [base [u64 '2']]]
+      [s20 [[a u64]] [call get_word] [d ia]]
+      [s21 [[b u64]] [call get_word] [d ib]]
+      [s22 [] [call sy_use] [d a i]]
+      [s23 [] [call sy_use] [d b i]]
+    ] [s24 go [advance [d i base]]]]
+    [advance [[d ptr] [i u64] [base u64]] [
+      [s25 [[j u64]] [sub] [i [u64 '1']]]
+      [s26 [[prev u64]] [sub] [base [u64 '6']]]
+      [s27 [[more bool]] [lt] [[u64 '0'] j]]
+    ] [s28 if more [visit [d j prev]] [done []]]]
     [done [] [
-    ] [s23 ret []]]
+    ] [s29 ret []]]
   ]]
   [fn sy_leaf [ptr u64] [bool] sy_leaf_contract [
     [entry [[w ptr] [index u64]] [

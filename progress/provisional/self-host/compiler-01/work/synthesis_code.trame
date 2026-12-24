@@ -23,28 +23,33 @@
   [fn sy_intern [ptr u64 u64 u64] [u64] sy_intern_contract [
     [entry [[d ptr] [op u64] [a u64] [b u64]] [
       [s0 [[n u64]] [call get_word] [d [u64 '0']]]
-    ] [s1 go [next [d op a b n [u64 '1']]]]]
-    [next [[d ptr] [op u64] [a u64] [b u64] [n u64] [i u64]] [
-      [s2 [[more bool]] [le] [i n]]
-      [s3 [[p ptr]] [call sy_node] [d i]]
-    ] [s4 if more [match [d op a b n i p]] [create [d op a b i p]]]]
-    [match [[d ptr] [op u64] [a u64] [b u64] [n u64] [i u64] [p ptr]] [
+      [s1 [[p ptr]] [call sy_node] [d [u64 '1']]]
+    ] [s2 go [next [d op a b n [u64 '1'] p]]]]
+    [next [[d ptr] [op u64] [a u64] [b u64] [n u64] [i u64] [p ptr]] [
+      [s3 [[more bool]] [le] [i n]]
+    ] [s4 if more [check [d op a b n i p]] [create [d op a b i p]]]]
+    [check [[d ptr] [op u64] [a u64] [b u64] [n u64] [i u64] [p ptr]] [
       [s5 [[j u64]] [call get_word] [p [u64 '0']]]
-      [s6 [[x u64]] [call get_word] [p [u64 '1']]]
-      [s7 [[y u64]] [call get_word] [p [u64 '2']]]
-      [s8 [[test bool]] [eq] [j op]]
-      [s9 [[left bool]] [eq] [x a]]
-      [s10 [[right bool]] [eq] [y b]]
-      [s11 [[both bool]] [and] [left right]]
-      [s12 [[same bool]] [and] [test both]]
-      [s13 [[next u64]] [add] [i [u64 '1']]]
-    ] [s14 if same [done [i]] [next [d op a b n next]]]]
+      [s6 [[same bool]] [eq] [j op]]
+    ] [s7 if same [first [d op a b n i p]] [advance [d op a b n i p]]]]
+    [first [[d ptr] [op u64] [a u64] [b u64] [n u64] [i u64] [p ptr]] [
+      [s8 [[x u64]] [call get_word] [p [u64 '1']]]
+      [s9 [[same bool]] [eq] [x a]]
+    ] [s10 if same [second [d op a b n i p]] [advance [d op a b n i p]]]]
+    [second [[d ptr] [op u64] [a u64] [b u64] [n u64] [i u64] [p ptr]] [
+      [s11 [[y u64]] [call get_word] [p [u64 '2']]]
+      [s12 [[same bool]] [eq] [y b]]
+    ] [s13 if same [done [i]] [advance [d op a b n i p]]]]
+    [advance [[d ptr] [op u64] [a u64] [b u64] [n u64] [i u64] [p ptr]] [
+      [s14 [[j u64]] [add] [i [u64 '1']]]
+      [s15 [[q ptr]] [off] [p [i128 '48']]]
+    ] [s16 go [next [d op a b n j q]]]]
     [create [[d ptr] [op u64] [a u64] [b u64] [i u64] [p ptr]] [
-      [s15 [] [call store_entry] [p [u64 '0'] op a b [u64 '0']]]
-      [s16 [] [call set_word] [d [u64 '0'] i]]
-    ] [s17 ret [i]]]
+      [s17 [] [call store_entry] [p [u64 '0'] op a b [u64 '0']]]
+      [s18 [] [call set_word] [d [u64 '0'] i]]
+    ] [s19 ret [i]]]
     [done [[i u64]] [
-    ] [s18 ret [i]]]
+    ] [s20 ret [i]]]
   ]]
   [fn sy_write [ptr u64 u64 u64 u64 u64] [] sy_write_contract [
     [entry [[w ptr] [pc u64] [op u64] [a u64] [b u64] [c u64]] [

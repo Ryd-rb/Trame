@@ -2,7 +2,7 @@
 
 [Verify-SelfHost.ps1](../../tools/Verify-SelfHost.ps1) drives the
 source bootstrap, independent checker, negative controls and application
-replays. This draft awaits the full implementation freeze. The legacy
+replays. Use the same frozen revision for every route. The legacy
 group `node tools/verify.mjs --self-host` also builds and tests the
 temporary stage zero in its own Cargo target, runs both chains and
 compares their complete packages. That historical route and its binary
@@ -145,6 +145,10 @@ budget. The harness compares returned values, exact initialized bytes,
 ordered accesses and completed ticks where required. It covers the former
 Rust editor regressions, including bounded queues, integer transport,
 player options, service argument layouts and the driver's exact and
-one-short grants. The verification-only executable must deny this command.
+one-short grants. The finite-machine and synthesis cases check exact
+integer carries, first witnesses, live ranges and branch traces. The
+domain group constructs separate expected results and ordered observation
+bytes for every one of the 65,536 inputs to a branch with a shared
+destination. The verification-only executable must deny this command.
 These are producer regression checks. Independent source and final-byte
 admission remain mandatory.

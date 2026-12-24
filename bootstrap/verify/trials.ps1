@@ -569,6 +569,191 @@ function Test-ProducerSchedule {
     Invoke-Trials 'scheduler'
 }
 
+function Test-ProducerUM16 {
+    $trials = [Collections.Generic.List[object]]::new()
+    foreach ($row in @('2 123 77 0 123','3 65535 1 4 0','4 0 1 1 65535','5 19 19 6 1',
+        '5 65535 0 0 0','6 0 65535 0 0','6 65535 65535 15 1','7 10 5 1 0','8 10 15 3 5',
+        '9 10 5 2 15','10 65535 1 15 1','10 321 0 0 321','11 3 9 15 32768','11 9 0 0 9',
+        '12 65535 65535 6 1','13 65535 1 0 0','13 0 1 2 1','13 5 5 2 0')) {
+        $split = $row.LastIndexOf(' ')
+        Add-Trial um_alu $row.Substring(0,$split) $row.Substring($split+1)
+    }
+    # Even a branch to its fallthrough has two distinct logical observations.
+    $image = New-TrialInput @(16,0,1,0,18,0,0,0) 4
+    foreach ($k in 0,65535) {
+        $v = if ($k) { [uint64]281474976710655 } else { [uint64]0 }
+        $taken = if ($k) { 0 } else { 1 }
+        $regs = @($k)+(@(0)*15)
+        $dest = New-TrialTable 16 @{} @{0=$regs}
+        Add-Trial um_run "[ptr 0 0] [ptr 1 0] $k" "$v 2 3 $taken" @($image,$dest)
+        $raw = [byte[]]$(if ($k) { @(255)*8 } else { @(0)*8 })
+        $bytes = $raw + @(2,0,(2-$taken),1,4)
+        Add-Trial observe_write "[ptr 0 0] [ptr 1 0] 1 $k $v 2 3 $taken" '14' @(
+            $image,(New-TrialRegion 15 1 -Exact -Written @{1=$bytes})) -Trace @{stores=13}
+    }
+    $jump = New-TrialInput @(17,0,2,0,18,1,0,1,18,0,1,1) 4
+    $regs = @(7)+(@(0)*15)
+    Add-Trial um_run '[ptr 0 0] [ptr 1 0] 7' '7 2 5 0' @($jump,(New-TrialTable 16 @{} @{0=$regs}))
+    $mask = '9223372036854776065'
+    Add-Trial um_marks "[ptr 0 0] $mask 17 72" '' @((New-TrialTable 136 @{} @{72=17;80=17;135=17})) -Trace @{
+        ordered=@('0 576 8 17 0','0 640 8 17 0','0 1080 8 17 0')}
+    Add-Trial um_marks '[ptr 0 0] 0 17 8' '' @((New-TrialRegion 0 -Exact)) -Trace @{length=0}
+    $arm = New-TrialInput @(16,0,2,0,18,0,1,1,18,0,1,1) 4
+    $ret = New-TrialInput @(18,0,1,1) 4
+    foreach ($row in @(@(42,1,'241 0 0 5 0'),@(7,1,'242 0 0 5 0'),@(7,2,'0 7 2 5 0'))) {
+        $after = @{21100=$regs}
+        $second = New-TrialRegion 0 -Exact
+        if ($row[1] -eq 2) { $after[21120]=$regs; $second=$jump }
+        Add-Trial sy_observation "[ptr 0 0] [ptr 1 0] [ptr 2 0] 7" $row[2] @(
+            (New-TrialTable 100008 @{4=$row[1];100007=$row[0]} $after),$jump,$second)
+    }
+    $board = New-TrialTable 100008 @{4=2;100007=7} @{21100=$regs;21120=$regs}
+    Add-Trial sy_observation '[ptr 0 0] [ptr 1 0] [ptr 2 0] 7' '246 7 2 5 0' @($board,$jump,$arm)
+    Add-Trial sy_observation '[ptr 0 0] [ptr 1 0] [ptr 2 0] 7' '246 7 2 5 0' @($board,$jump,$ret)
+    Invoke-Trials 'finite-machine'
+}
+
+function Test-ProducerSynthesis {
+    $trials = [Collections.Generic.List[object]]::new()
+    $terms = @{0=@(3,3,2,3);38=@(0,0,0,0);44=@(1,1,0,0);50=@(12,1,2,0)}
+    $dag = New-TrialTable 60 $terms
+    $raw = $terms.Clone()
+    $raw[44]=@(1,1,0,4)
+    Add-Trial sy_equal '[ptr 0 0] [ptr 1 0]' '+' @($dag,(New-TrialTable 60 $raw))
+    $different = $raw.Clone()
+    $different[50]=@(12,1,1,0)
+    Add-Trial sy_equal '[ptr 0 0] [ptr 1 0]' '-' @($dag,(New-TrialTable 60 $different))
+    Add-Trial sy_intern '[ptr 0 0] 12 1 2' '3' @($dag) -Trace @{stores=0}
+    Add-Trial sy_intern '[ptr 0 0] 12 2 1' '4' @((New-TrialTable 60 $terms @{0=4;56=@(12,2,1,0)})) -Trace @{
+        ordered=@('0 448 8 12 0','0 456 8 2 0','0 464 8 1 0','0 472 8 0 0','0 0 8 4 0')}
+    Add-Trial sy_live '[ptr 0 0] 3' '' @((New-TrialTable 60 $terms @{41=3;47=4;53=4}))
+    Add-Trial sy_fold '[ptr 0 0] 12 1 2' '1' @($dag)
+    Add-Trial sy_fold '[ptr 0 0] 4 1 1' '4' @((New-TrialTable 60 $terms @{0=4;56=@(1,0,0,0)}))
+    $bind = @{72=@(16,3,4,5,4);96=@(1,13)}
+    Add-Trial sy_active '[ptr 0 0] [ptr 1 0] 1' '1' @(
+        (New-TrialTable 98 $bind),(New-TrialTable 42 @{0=0} @{0=1;38=@(1,13,0,0)}))
+    $same = @{6=1;8=@(17,5,0,0,17,5,0,0)}
+    Add-Trial sy_region '[ptr 0 0] 65535' '+' @((New-TrialTable 30005 $same @{30004=65535})) -Trace @{stores=1}
+    $wide = [uint64]::MaxValue
+    $hole = New-TrialRegion 0 -Exact
+    Add-Trial sy_compare '[ptr 0 0] [ptr 1 0] 2 3' '1' @($hole,$hole)
+    Add-Trial sy_compare '[ptr 0 0] [ptr 1 0] 0 0' '0' @($hole,$hole)
+    Add-Trial sy_compare '[ptr 0 0] [ptr 1 0] 2 2' '2' @(
+        (New-TrialTable 4 @{3=7}),(New-TrialTable 4 @{3=6})) -Trace @{length=2}
+    $top = New-TrialWords @(1,0,$wide)
+    $one = New-TrialWords @(1,0,1)
+    $neg = New-TrialWords @(1,1,1)
+    $zero = New-TrialWords @(0,0,0,0)
+    $base = New-TrialWords @(2,0,0,1)
+    $squared = New-TrialTable 66 @{} @{0=@(2,0,1,([uint64]::Parse('18446744073709551614')))}
+    Add-Trial sy_product '[ptr 0 0] [ptr 1 0] [ptr 2 0] 1 1 0' '' @($squared,$top,$top)
+    Add-Trial sy_product '[ptr 0 0] [ptr 1 0] [ptr 2 0] 0 1 1' '' @(
+        (New-TrialTable 66 @{} @{0=@(0,0,0,0)}),$zero,$neg)
+    Add-Trial sy_sum '[ptr 0 0] [ptr 1 0] [ptr 2 0] 1 1 0 -' '' @(
+        (New-TrialTable 66 @{} @{0=@(2,0,0,1)}),$top,$one)
+    Add-Trial sy_sum '[ptr 0 0] [ptr 1 0] [ptr 2 0] 2 1 0 +' '' @(
+        (New-TrialTable 66 @{} @{0=@(1,0,$wide,0,0)}),$base,$one)
+    foreach ($row in @(@(3,$one,$neg,@(0,0,0,0)),@(4,$zero,$one,@(1,1,1,0)),
+            @(5,$neg,$one,@(1,0,1,0)),@(6,$one,$neg,@(0,0,0,0)),@(13,$one,$neg,@(0,0,0,0)))) {
+        Add-Trial sy_calculate "[ptr 0 0] [ptr 1 0] [ptr 2 0] $($row[0])" '' @(
+            (New-TrialTable 66 @{} @{0=$row[3]}),$row[1],$row[2])
+    }
+    # if (k < 1) k else 1, k, 1. The inactive arm must keep its old witness.
+    foreach ($k in 0,7) {
+        $raw = @{1=@(1,3,4);72=@(16,2,3,4,0,0,0);80=@(13,3,4);88=@(0,0);96=@(1,1)}
+        $after = @{8=@(0,0,0,0);76=4;78=8;2332=@(0,0,0,0);2398=@(1,0,7,0);2464=@(1,0,1,0)}
+        $want = '+ 4295426049'
+        if (!$k) {
+            $after = @{8=@(2,0,0,0);76=3;77=1;2332=@(1,0,1,0);2398=@(0,0,0,0);2464=@(1,0,1,0)}
+            $want = '+ 4294967296'
+        }
+        Add-Trial sy_expected "[ptr 0 0] $k" $want @((New-TrialTable 2468 $raw $after))
+    }
+    # Equal high limbs, terminal carry/borrow through a full 63-limb payload.
+    $all = New-TrialWords (@(63,0)+(@($wide)*63))
+    $full = @(64,0)+(@(0)*63)+@(1)
+    Add-Trial sy_compare '[ptr 0 0] [ptr 0 0] 63 63' '0' @($all) -Trace @{length=126}
+    Add-Trial sy_compare '[ptr 0 0] [ptr 1 0] 2 2' '1' @($base,(New-TrialWords @(2,0,1,1))) -Trace @{length=4}
+    Add-Trial sy_sum '[ptr 0 0] [ptr 1 0] [ptr 2 0] 63 1 0 -' '' @(
+        (New-TrialTable 66 @{} @{0=$full}),$all,$one)
+    $power = New-TrialWords (@(63,0)+(@(0)*62)+@(1))
+    $diff = @(62,1)+(@($wide)*62)+@(0,0)
+    Add-Trial sy_sum '[ptr 0 0] [ptr 1 0] [ptr 2 0] 63 1 1 +' '' @(
+        (New-TrialTable 66 @{} @{0=$diff}),$power,$one)
+    # (2^128 - 1)^2 = 2^256 - 2*2^128 + 1
+    $pair = New-TrialWords @(2,0,$wide,$wide)
+    $answer = @(4,1,1,0,([uint64]::Parse('18446744073709551614')),$wide)
+    Add-Trial sy_product '[ptr 0 0] [ptr 1 0] [ptr 1 0] 2 2 1' '' @(
+        (New-TrialTable 66 @{} @{0=$answer}),$pair)
+    Add-Trial sy_product '[ptr 0 0] [ptr 1 0] [ptr 2 0] 63 1 0' '' @(
+        (New-TrialTable 66 @{} @{0=(@(63,0)+(@($wide)*63)+@(0))}),$all,$one)
+    $initial = @{1=1;72=@(4,2,3);80=@(0);88=@(1,1)}
+    $expected = @{8=@(0,0,0,0);2266=@(1,1,1,0);2332=@(0,0,0,0);2398=@(1,0,1,0)}
+    Add-Trial sy_expected '[ptr 0 0] 0' '- 1' @((New-TrialTable 2402 $initial $expected))
+    $initial[72]=@(3,2,3)
+    $expected[2266]=@(1,0,65536,0)
+    $expected[2332]=@(1,0,65535,0)
+    Add-Trial sy_expected '[ptr 0 0] 65535' '- 1' @((New-TrialTable 2402 $initial $expected))
+    # Nested choices, an existing witness and the last possible first witness.
+    $initial = @{1=@(1,4,4);72=@(16,4,2,5,0,12,0);80=@(16,4,3,5,0,0,0);88=0;96=@(1,1)}
+    $expected = @{8=@(6,0,0,0);76=@(2,12);84=@(3,65536);2398=@(1,0,65535,0);2464=@(1,0,1,0)}
+    Add-Trial sy_expected '[ptr 0 0] 65535' '+ 4295098367' @((New-TrialTable 2468 $initial $expected))
+    Invoke-Trials 'synthesis-terms'
+}
+
+function Test-ProducerDomain {
+    # Two distinct br0 outcomes with the same destination. Independently
+    # construct every result, both path masks and the ordered byte stream.
+    $trials = [Collections.Generic.List[object]]::new()
+    $code = [byte[]]@(16,0,1,0,18,0,0,0)
+    $image = New-TrialInput $code 4
+    $raw = New-TrialInput ([byte[]]@(85,77,49,54,1,0,2,0)+$code) 8
+    $outputs = [uint64[]]::new(65536)
+    $paths = [uint64[]]::new(131072)
+    $bytes = [byte[]]::new(851968)
+    for ($k=0; $k -lt 65536; ++$k) {
+        $outputs[$k] = 4295032833L * $k
+        $paths[2*$k] = 3
+        $i = 13*$k
+        for ($j=0; $j -lt 8; $j+=2) {
+            $bytes[$i+$j] = $k -band 255
+            $bytes[$i+$j+1] = $k -shr 8
+        }
+        $bytes[$i+8] = 2
+        $bytes[$i+10] = 2
+        $bytes[$i+11] = 1
+        $bytes[$i+12] = 4
+    }
+    $bytes[10] = 1
+    $paths[1] = 1
+    $regs = @(65535)+(@(0)*15)
+    $witness = @(65536)*128
+    $witness[0]=1
+    $witness[1]=0
+    $witness[64]=0
+    $ledger = @(2,131072,2,1,3,3,1,0)+$witness
+    Add-Trial um_domain '[ptr 0 0] [ptr 1 0] - [ptr 2 0] [ptr 3 0] [ptr 4 0]' '+ 131072 0' @(
+        $raw,(New-TrialTable 65536 @{} @{0=$outputs}),(New-TrialTable 16 @{} @{0=$regs}),
+        (New-TrialTable 131072 @{} @{0=$paths}),(New-TrialTable 136 @{} @{0=$ledger})) -Fuel 100000000
+    $witness[0]=65536
+    Add-Trial um_domain '[ptr 0 0] [ptr 1 0] + [ptr 2 0] [ptr 3 0] [ptr 4 0]' '- 0 1' @(
+        $raw,(New-TrialWords @(0,0)),(New-TrialTable 16 @{} @{0=(@(1)+(@(0)*15))}),
+        (New-TrialTable 2 @{} @{0=@(3,1)}),(New-TrialTable 136 @{} @{0=2;3=@(1,3);8=$witness}))
+    $initial = @{1=@(1,2,3);72=@(0,0);80=@(0,0);88=@(0,0)}
+    $atom = @(1,0,65535,0)
+    $written = @{8=@(0,0,0,0);2266=$atom;2332=$atom;2398=$atom;100000=$outputs}
+    Add-Trial sy_domain '[ptr 0 0] -' '0 0' @((New-TrialTable 165536 $initial $written)) -Fuel 100000000
+    $setup = @{4=2;16=0;100000=$outputs}
+    $written = @{21100=$regs;21120=$regs;21208=(@(65536)*128)}
+    Add-Trial sy_scan '[ptr 0 0] [ptr 1 0] [ptr 2 0] [ptr 3 0] 2' '0 0 851968' @(
+        (New-TrialTable 165536 $setup $written),$image,$image,(New-TrialRegion 851968 1 -Exact -Written @{0=$bytes})) -Fuel 100000000
+    $setup = @{4=2;16=1;165535=0;400000=65535}
+    $hole = New-TrialRegion 0 -Exact
+    Add-Trial sy_scan '[ptr 0 0] [ptr 1 0] [ptr 2 0] [ptr 3 0] 2' '241 1 65535' @(
+        (New-TrialTable 400001 $setup @{21100=$regs}),$image,$hole,$hole)
+    Invoke-Trials 'finite-domain'
+}
+
 function Test-ProducerTables {
     $trials = [Collections.Generic.List[object]]::new()
     $seed = @{48=(Get-WordBytes @(64,64))}

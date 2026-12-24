@@ -143,20 +143,25 @@
   ]]
   [fn sp_equal [ptr ptr u64] [bool] sp_equal_contract [
     [entry [[a ptr] [b ptr] [n u64]] [
-    ] [s0 go [next [a b n [u64 '0']]]]]
-    [next [[a ptr] [b ptr] [n u64] [i u64]] [
-      [s1 [[more bool]] [lt] [i n]]
-    ] [s2 if more [check [a b n i]] [done []]]]
-    [check [[a ptr] [b ptr] [n u64] [i u64]] [
-      [s3 [[x u64]] [call get_word] [a i]]
-      [s4 [[y u64]] [call get_word] [b i]]
-      [s5 [[ok bool]] [eq] [x y]]
-      [s6 [[j u64]] [add] [i [u64 '1']]]
-    ] [s7 if ok [next [a b n j]] [fail []]]]
+      [s0 [[some bool]] [lt] [[u64 '0'] n]]
+    ] [s1 if some [check [a b n]] [done []]]]
+    [check [[a ptr] [b ptr] [n u64]] [
+      [s2 [[x u64]] [load u64] [a]]
+      [s3 [[y u64]] [load u64] [b]]
+      [s4 [[same bool]] [eq] [x y]]
+    ] [s5 if same [next [a b n]] [fail []]]]
+    [next [[a ptr] [b ptr] [n u64]] [
+      [s6 [[count u64]] [sub] [n [u64 '1']]]
+      [s7 [[more bool]] [lt] [[u64 '0'] count]]
+    ] [s8 if more [advance [a b count]] [done []]]]
+    [advance [[a ptr] [b ptr] [n u64]] [
+      [s9 [[p ptr]] [off] [a [i128 '8']]]
+      [s10 [[q ptr]] [off] [b [i128 '8']]]
+    ] [s11 go [check [p q n]]]]
     [done [] [
-    ] [s8 ret [[bool +]]]]
+    ] [s12 ret [[bool +]]]]
     [fail [] [
-    ] [s9 ret [[bool -]]]]
+    ] [s13 ret [[bool -]]]]
   ]]
   [fn sp_signature [ptr u64 ptr u64] [u64] sp_signature_contract [
     [entry [[e ptr] [result u64] [params ptr] [n u64]] [
