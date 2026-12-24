@@ -1,7 +1,7 @@
 # Process bindings for the trusted host. Start-Stage authenticates the
 # installation and each executable before launch. The caller supplies
 # only the fixed, private working directory and verified role snapshots.
-. (Join-Path $PSScriptRoot 'intake.ps1')
+. (Join-Path $PSScriptRoot 'search.ps1')
 function New-SubjectFrame([string] $Magic,[byte[][]] $Records) {
     $data = [IO.MemoryStream]::new()
     $writer = [IO.BinaryWriter]::new($data)
@@ -101,4 +101,59 @@ function Invoke-TechnicalInspection([string] $Name,[hashtable] $Bundle,[string] 
         released=$null;status='checked'
     } 'technical inspection'
     if ((Get-Item -LiteralPath "$scope/logs/$Name.err").Length) { throw 'Unexpected inspection diagnostic' }
+}
+
+function Invoke-HostCompiler([string] $Label,[string] $Compiler,[string] $Method,[byte[]] $Contract,
+                              [byte[]] $Source = $null,[byte[]] $Tests = $null) {
+    if ($Label -cnotmatch '^[a-z][a-z0-9-]{0,58}$') { throw 'Invalid compiler invocation name' }
+    $base = "inputs/$Label"
+    Write-PrivateBytes "$scope/$base-contract" $Contract
+    if ($Method -cin 'direct','partition') {
+        $params = @('propose',"$base-contract")
+        if ($Method -ceq 'partition') { $params += '--partition' }
+    } elseif ($Method -ceq 'audit') {
+        $params = @('audit-contract',"$base-contract")
+    } elseif ($Method -ceq 'preflight') {
+        Write-PrivateBytes "$scope/$base-source" $Source
+        $params = @('preflight',"$base-contract",'--source',"$base-source")
+    } else { throw 'Unexpected compiler operation' }
+    if ($null -ne $Tests) {
+        Write-PrivateBytes "$scope/$base-tests" $Tests
+        $params += @('--tests',"$base-tests")
+    }
+    Start-Stage $Label $Compiler $params @(0,4,5)
+    $exit = (Get-Content -LiteralPath "$scope/logs/$Label-launch.end" -Raw | ConvertFrom-Json).exit
+    $raw = [IO.File]::ReadAllBytes("$scope/logs/$Label.out")
+    if ((Get-Item -LiteralPath "$scope/logs/$Label.err").Length) { throw 'Unexpected compiler diagnostics' }
+    if (!$exit) {
+        if (!$raw.Length) { throw 'No compiler result' }
+        return @{state='proposed';source=$raw}
+    }
+    $reason = Read-ServiceRecord $raw
+    Assert-RecordFields $reason @('code','exit','format','part','value')
+    if ($reason.format -cne 'trame.local/1' -or $reason.exit -ne $exit -or !$reason.code) { throw 'Missing compiler diagnostic' }
+    @{state='unsupported';code="synthesis.$($reason.code)";detail=$recordUtf8.GetString($raw);diagnostic=$reason}
+}
+function Invoke-HostAssessment([string] $Label,[string] $Compiler,[byte[]] $Contract,$Outputs,[object[]] $Regressions) {
+    $record = @{outcome='retry';input=$null;pc=$null;expected=$null;observed=$null;diagnostics=@()}
+    try {
+        Assert-ServiceValue (Read-ServiceRecord $Outputs.derivations) @() 'derivation scheme'
+        $extra = Read-ServiceRecord $Outputs.tests
+        if ($extra -isnot [array]) { throw 'Tests must be a sequence' }
+        $cases = ConvertTo-ServiceRecord ($Regressions+$extra)
+    } catch {
+        $record.diagnostics = @(@{code='proposal.structure';detail='Malformed evidence';input=$null;witness=$null})
+        return $record
+    }
+    $reply = Invoke-HostCompiler $Label $Compiler 'preflight' $Contract $Outputs.source $cases
+    if ($reply.state -ceq 'proposed') {
+        $record.outcome = 'ready'
+        return $record
+    }
+    if ($reply.diagnostic.code -cin 241,242) {
+        $record.input = $reply.diagnostic.value
+        $record.pc = $reply.diagnostic.part
+    }
+    $record.diagnostics = @(@{code=$reply.code;detail=$reply.detail;input=$record.input;witness=$null})
+    $record
 }

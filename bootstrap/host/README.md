@@ -77,3 +77,21 @@ result before verifying an external meaning signature.
 The protected host supplies the intake and review keys and the isolated
 supervisor. Private exercise fixtures cannot establish human approval,
 independent sessions, a live trial or publication authority.
+
+## Charged selection and restart
+
+`search.ps1` accepts a trusted supervisor and installed compiler callbacks.
+It reserves each attempt before invoking the supervisor, enforces both
+per-job and cumulative limits, and records the exact reply and candidate
+assessment. A fixed source requires an ordinary run with no alternative.
+Direct and partition proposals are reconstructed by Trame. Prompt attempts
+also require the sealed role-local prompt and completion. A selection and
+the next reservation contend for the same immutable action slot.
+
+On replay, `Get-GenerationLog` reconstructs the distinct reading charges,
+each proposal and the chosen reply, including failures and their order.
+The generation log binds the adapter model separately from the machine
+specification in the technical package. A restart cannot replenish the
+allowance. Exhaustion retains the outstanding obligation in the vault.
+The [private exercise](../verify/closure.ps1) uses deliberately invalid
+attestations and a disposable database. It cannot confer release authority.

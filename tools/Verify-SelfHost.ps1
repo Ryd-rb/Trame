@@ -814,6 +814,12 @@ function Test-Programs {
         . (Join-Path $repo 'bootstrap/verify/reading.ps1')
         Test-ReadingExample
     }
+    Invoke-Group 'private-closure' {
+        Import-Vault
+        . (Join-Path $repo 'bootstrap/verify/storage.ps1')
+        . (Join-Path $repo 'bootstrap/verify/closure.ps1')
+        Test-PrivateClosure
+    }
     Invoke-Group 'authored-source' { . (Join-Path $repo 'bootstrap/verify/source.ps1'); Test-AuthoredSource }
     Invoke-Group 'rv64-regions' { . (Join-Path $repo 'bootstrap/verify/rv64.ps1'); Test-Regions }
     . (Join-Path $repo 'bootstrap/verify/seed.ps1')
