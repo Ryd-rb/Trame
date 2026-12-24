@@ -78,7 +78,7 @@
     [let begin [get64 state 16]] [let buffer [getm sink 2]]
     [if [ne [compare bytes consumed buffer begin take] [cast i64 0]] [
      [let matched 0]
-     [while [both [lt matched take] [eq [get8 bytes [add consumed matched]] [get8 buffer [add begin matched]]]]] [[set matched [add matched 1]]]]
+     [while [both [lt matched take] [eq [get8 bytes [add consumed matched]] [get8 buffer [add begin matched]]]] [[set matched [add matched 1]]]]
      [put64 state 16 [add begin [add matched 1]]]
      [r_event_difference sink word [get8 bytes [add consumed matched]] [get8 buffer [add begin matched]] - [add position [add consumed matched]]]
     ]]
@@ -104,5 +104,9 @@
    [r_need c [eq [r_event_fill sink] 0] r_divergence [get64 state 8] [get64 state 0] 'extra event-stream suffix']
   ]]
   [ret]
+ ]]
+ [fn r_event_drop v [sink:m] [
+  [drop [getm sink 1]] [drop [getm sink 2]] [drop [getm sink 3]] [drop [getm sink 4]]
+  [drop sink] [ret]
  ]]
 ])

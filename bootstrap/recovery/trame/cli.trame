@@ -1,0 +1,44 @@
+!s2 (name RecoveryCLI decls [
+ [fn r_usage v [c:m] [
+  [r_fail c r_invalid 0 0 'usage: recovery COMMAND ...; see the recovery README.md for the current command inventory and exact arguments']
+  [ret]
+ ]]
+ [fn r_success v [c:m operation:m ticks] [
+  [r_write_text c 1 '!1 (format trame.recovery-result/1 operation ']
+  [r_write_text c 1 operation] [r_write_text c 1 ' status development-pass completed ']
+  [r_write_nat c 1 ticks] [r_write_text c 1 ')\n']
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'cannot flush recovery result']
+  [ret]
+ ]]
+ [fn r_cli_common b [c:m command:m] [
+  [let count [os_argc]]
+  [if [r_bytes_equal command 'words'] [
+   [if [ne count 7] [[r_usage c]]]
+   [r_words_files c [os_arg 2] [os_arg 3] [os_arg 4] [os_arg 5] [os_arg 6]]
+   [r_success c 'words' 0] [return +]
+  ]]
+  [if [r_bytes_equal command 'target'] [
+   [if [ne count 7] [[r_usage c]]]
+   [r_target_files c [os_arg 2] [os_arg 3] [os_arg 4] [os_arg 5] [os_arg 6]]
+   [r_success c 'target' 0] [return +]
+  ]]
+  [if [r_bytes_equal command 'compare'] [
+   [if [ne count 4] [[r_usage c]]]
+   [r_success c command [r_compare_command c [os_arg 2] [os_arg 3]]] [return +]
+  ]]
+  [if [r_bytes_equal command 'check'] [
+   [if [ne count 3] [[r_usage c]]]
+   [r_check_package c [os_arg 2] nil] [r_success c 'check' 0] [return +]
+  ]]
+  [if [r_bytes_equal command 'check-bound'] [
+   [if [ne count 6] [[r_usage c]]]
+   [let originals [r_refs c 3]]
+   [putm originals 0 [r_file_read c [os_arg 2] 20971520]]
+   [putm originals 1 [r_file_read c [os_arg 3] 4194304]]
+   [putm originals 2 [r_file_read c [os_arg 4] 4194304]]
+   [r_check_package c [os_arg 5] originals]
+   [r_success c 'check-bound-original-inputs' 0] [return +]
+  ]]
+  [return -]
+ ]]
+])

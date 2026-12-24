@@ -5,7 +5,7 @@
   [putm vm 0 program] [putm vm 1 state] [putm vm 2 [r_alloc c 1048576]]
   [putm vm 3 [r_alloc c 4096]] [putm vm 4 [r_alloc c 16384]]
   [putm vm 5 [r_refvec c 0 65536]] [putm vm 6 sink] [putm vm 7 [r_alloc c 128]]
-  [putm vm 8 [getm sink 4]] [putm vm 9 [r_alloc c 0]] [putm vm 10 [r_alloc c 4096]]
+  [putm vm 8 [getm sink 4]] [putm vm 10 [r_alloc c 4096]]
   [return vm]
  ]]
  [fn r_vm_frame u64 [vm:m] [[return [mul [sub [get64 [getm vm 1] 32] 1] 64]]]]
@@ -195,5 +195,15 @@
    [let completed [r_vm_step vm frame instruction]]
   ]]
   [r_vm_terminal vm] [ret]
+ ]]
+ [fn r_vm_drop v [vm:m] [
+  [let regions [getm vm 5]] [let c [getm [getm vm 0] 0]]
+  [for index 0 [r_refvec_len regions] [
+   [let region [r_refvec_get c regions index]]
+   [drop [getm region 0]] [drop region]
+  ]]
+  [r_refvec_drop regions]
+  [drop [getm vm 1]] [drop [getm vm 2]] [drop [getm vm 3]]
+  [drop [getm vm 4]] [drop [getm vm 7]] [drop [getm vm 10]] [drop vm] [ret]
  ]]
 ])

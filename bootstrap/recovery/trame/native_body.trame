@@ -1,0 +1,98 @@
+!s2 (name RecoveryNativeBody decls [
+ [fn r_native_edge v [target:m function:m edge:m kind] [
+  [let operands [getm edge 1]] [let count [div [len operands] 32]]
+  [r_native_stage target operands] [r_native_guard target count] [r_native_copy target count]
+  [r_native_commit target kind]
+  [let block [r_block [getm target 0] function [get64 [getm edge 0] 0]]]
+  [r_native_jump target [get64 [getm block 0] r_block_ordinal] +] [ret]
+ ]]
+ [fn r_native_counted_edge v [target:m function:m instruction:m arm selected:b plan] [
+  [let state [getm target 5]]
+  [if [both selected [eq [get64 state 8] 1]] [
+   [r_native_hex target '49ff87']
+   [r_native_u32 target [add 0x1a10000 [add [mul [lsr plan 1] 16] [mul arm 8]]]]
+  ]]
+  [let edge [r_refvec_get [r_native_c target] [getm instruction 4] arm]]
+  [r_native_edge target function edge [select [eq arm 0] 1 2]] [ret]
+ ]]
+ [fn r_native_row v [target:m function:m instruction:m begin end falseArm] [
+  [let c [r_native_c target]] [let rows [getm target 2]] [let metadata [getm instruction 0]]
+  [r_buffer_u64 c rows [get64 metadata r_ins_word]]
+  [r_buffer_u64 c rows [r_function_part function]]
+  [r_buffer_u64 c rows [get64 metadata r_ins_begin]] [r_buffer_u64 c rows [get64 metadata r_ins_end]]
+  [r_buffer_u64 c rows [get64 metadata r_ins_opcode]]
+  [r_buffer_u64 c rows begin] [r_buffer_u64 c rows end] [r_buffer_u64 c rows falseArm]
+  [ret]
+ ]]
+ [fn r_native_body v [target:m] [
+  [let program [getm target 0]] [let c [r_native_c target]]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function bi]]
+    [put64 [getm target 3] [mul [get64 [getm block 0] r_block_ordinal] 8] [r_native_here target]]
+    [let instructions [getm block 3]]
+    [for ii 0 [r_refvec_len instructions] [
+     [let instruction [r_refvec_get c instructions ii]] [let metadata [getm instruction 0]]
+     [let begin [r_native_here target]] [let falseArm 0] [let opcode [get64 metadata r_ins_opcode]]
+     [r_native_byte target 0xbd] [r_native_u32 target [get64 metadata r_ins_word]]
+     [r_native_hex target '4885db'] [r_native_fail target 0x84 2]
+     [if [eq opcode 3] [
+      [let count [get64 metadata r_ins_arguments]]
+      [r_native_stage target [getm instruction 3]] [r_native_guard target count]
+      [r_native_copy target count] [r_native_commit target 0]
+      [r_native_hex target '4983ec104d8b342441ff642408']
+     ] [
+      [if [eq opcode 4] [
+       [r_native_edge target function [r_refvec_get c [getm instruction 4] 0] 0]
+      ] [
+       [if [eq opcode 5] [
+        [let plan r_none]
+        [if [ne [getm target 6] nil] [
+         [put64 [getm target 7] 0 [get64 metadata r_ins_word]]
+         [set plan [r_map_find c [getm target 6] [getm target 7]]]
+        ]]
+        [let selected [ne plan r_none]]
+        [let reverse [both selected [both [eq [get64 [getm target 5] 8] 2] [ne [and plan 1] 0]]]]
+        [r_native_load target [getm instruction 3] 0 0] [r_native_hex target '4885c0']
+        [let patch [r_native_branch target [select reverse 0x85 0x84]]]
+        [r_native_counted_edge target function instruction [select reverse 1 0] selected plan]
+        [set falseArm [r_native_here target]] [r_native_bind target patch]
+        [r_native_counted_edge target function instruction [select reverse 0 1] selected plan]
+       ] [
+        [if [eq opcode 33] [
+         [r_native_stage target [getm instruction 3]]
+         [r_native_hex target '4d8d9f004000004d39dc'] [r_native_fail target 0x83 3]
+         [r_native_hex target '4d8934244c8d1d'] [let continuation [r_native_relative target 0 -]]
+         [r_native_hex target '4d895c24084983c4104981c6']
+         [r_native_u32 target [mul [get64 metadata r_ins_destination] 16]]
+         [r_native_guard target [get64 metadata r_ins_arguments]]
+         [r_native_copy target [get64 metadata r_ins_arguments]] [r_native_commit target 0]
+         [let ordinal [get64 metadata r_ins_qualifier]]
+         [if [eq ordinal [get64 [getm target 5] 0]] [[r_native_jump target 0x2400 -]] [
+          [let callee [r_function program ordinal]] [let first [r_block program callee 0]]
+          [r_native_jump target [get64 [getm first 0] r_block_ordinal] +]
+         ]]
+         [r_native_bind target continuation]
+        ] [
+         [let results [get64 metadata r_ins_results]]
+         [if [ne results 0] [[r_native_guard target [add [get64 metadata r_ins_destination] results]]]]
+         [for ai 0 [get64 metadata r_ins_arguments] [[r_native_load target [getm instruction 3] [mul ai 32] ai]]]
+         [r_native_scalar target instruction]
+         [if [ne results 0] [[r_native_store target [get64 metadata r_ins_destination] -]]]
+         [r_native_commit target [select [eq opcode 31] 3 [select [eq opcode 32] 4 0]]]
+        ]]
+       ]]
+      ]]
+     ]]
+     [r_native_row target function instruction begin [r_native_here target] falseArm]
+    ]]
+   ]]
+  ]]
+  [r_native_resolve target] [ret]
+ ]]
+ [fn r_native_entry u64 [target:m ordinal] [
+  [let function [r_function [getm target 0] ordinal]] [let first [r_block [getm target 0] function 0]]
+  [return [get64 [getm target 3] [mul [get64 [getm first 0] r_block_ordinal] 8]]]
+ ]]
+])

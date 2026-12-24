@@ -1,0 +1,48 @@
+!s2 (name RecoveryOwnership decls [
+ [fn r_parser_drop v [parser:m] [
+  [let state [getm parser 1]] [let count [get64 state 16]]
+  [for id 1 [add count 1] [
+   [let kind [r_node_get parser id 0]] [let payload [r_node_payload parser id]]
+   [if [eq kind r_string] [[drop payload]]]
+   [if [eq kind r_record] [[r_map_drop payload]]]
+  ]]
+  [let nodes [getm parser 2]] [let payloads [getm parser 3]]
+  [for index 0 [len nodes] [
+   [drop [getm nodes index]] [drop [getm payloads index]]
+  ]]
+  [drop nodes] [drop payloads] [drop state] [drop parser] [ret]
+ ]]
+ [fn r_instruction_drop v [c:m instruction:m] [
+  [let edges [getm instruction 4]]
+  [for index 0 [r_refvec_len edges] [
+   [let edge [r_refvec_get c edges index]]
+   [drop [getm edge 0]] [drop [getm edge 1]] [drop edge]
+  ]]
+  [r_refvec_drop edges]
+  [drop [getm instruction 0]] [drop [getm instruction 2]] [drop [getm instruction 3]]
+  [drop instruction] [ret]
+ ]]
+ [fn r_program_drop v [program:m] [
+  [let c [getm program 0]] [let functions [getm program 4]]
+  [for fi 0 [r_refvec_len functions] [
+   [let function [r_function program fi]] [let blocks [getm function 6]]
+   [for bi 0 [r_refvec_len blocks] [
+    [let block [r_block program function bi]] [let instructions [getm block 3]]
+    [for ii 0 [r_refvec_len instructions] [[r_instruction_drop c [r_refvec_get c instructions ii]]]]
+    [r_refvec_drop instructions] [drop [getm block 0]] [drop [getm block 2]] [drop block]
+   ]]
+   [r_refvec_drop blocks] [drop [getm function 0]]
+   [drop [getm function 3]] [drop [getm function 4]] [drop function]
+  ]]
+  [r_refvec_drop functions] [r_map_drop [getm program 5]]
+  [let modules [getm program 3]]
+  [for part 0 [r_refvec_len modules] [
+   [let module [r_refvec_get c modules part]]
+   [r_map_drop [getm module 4]] [r_parser_drop [getm module 1]]
+   [drop [getm module 0]] [drop module]
+  ]]
+  [r_refvec_drop modules]
+  [drop [getm program 6]] [drop [getm program 7]] [drop [getm program 8]]
+  [drop [getm program 9]] [drop [getm program 10]] [drop program] [ret]
+ ]]
+])

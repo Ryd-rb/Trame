@@ -133,6 +133,7 @@
   ]]
   [let first [r_block program function 0]]
   [r_need c [r_bytes_equal [getm first 2] [getm function 3]] r_invalid part [r_node_get parser [get64 [getm first 0] r_block_node] 8] 'ordered type signature mismatch']
+  [r_map_drop sites]
   [return labels]
  ]]
  [fn r_source_edge m [program:m function:m node locals:m labels:m] [
@@ -203,7 +204,9 @@
    [r_refvec_push c instructions [r_source_term program function [r_child parser node 3] locals labels]]
    [put64 [getm block 0] r_block_registers next]
    [r_need c [le next 65536] r_unsupported part [r_node_get parser node 8] 'block register bound exceeded']
+   [r_map_drop locals]
   ]]
+  [r_map_drop labels]
   [ret]
  ]]
  [fn r_source_decode m [c:m sources:m lengths:m] [
@@ -224,6 +227,7 @@
    [r_source_module program [slice sources cursor n] part names]
    [set cursor [add cursor n]]
   ]]
+  [r_map_drop names]
   [for part 0 count [[r_source_imports program [r_refvec_get c [getm program 3] part] part]]]
   [let last [r_refvec_get c [getm program 3] [sub count 1]]]
   [put64 [getm program 6] 0 [r_map_find c [getm program 5] [getm last 3]]]

@@ -1,0 +1,72 @@
+!s2 (name RecoveryFixed decls [
+ [fn r_fixed_new m [c:m origin extent] [
+  [let result [r_refs c 4]] [let state [r_alloc c 16]]
+  [put64 state 0 origin] [put64 state 8 origin]
+  [putm result 0 c] [putm result 1 state]
+  [putm result 2 [r_alloc c extent]] [putm result 3 [r_alloc c extent]]
+  [return result]
+ ]]
+ [fn r_fixed_here u64 [fixed:m] [[return [get64 [getm fixed 1] 8]]]]
+ [fn r_fixed_at v [fixed:m position] [[put64 [getm fixed 1] 8 position] [ret]]]
+ [fn r_fixed_byte v [fixed:m value] [
+  [let state [getm fixed 1]] [let position [get64 state 8]] [let origin [get64 state 0]]
+  [r_need [getm fixed 0] [both [ge position origin] [lt [sub position origin] [len [getm fixed 2]]]] r_internal 0 position 'oversized fixed service contract']
+  [let offset [sub position origin]]
+  [r_need [getm fixed 0] [eq [get8 [getm fixed 3] offset] 0] r_internal 0 position 'overlapping fixed service contract']
+  [put8 [getm fixed 2] offset value] [put8 [getm fixed 3] offset 1]
+  [put64 state 8 [add position 1]] [ret]
+ ]]
+ [fn r_fixed_hex v [fixed:m spelling:m] [
+  [let high r_none]
+  [for index 0 [len spelling] [
+   [let byte [get8 spelling index]] [if [r_white byte] [[continue]]]
+   [let digit [r_hex_value byte]]
+   [r_need [getm fixed 0] [lt digit 16] r_internal 0 index 'invalid fixed encoding digit']
+   [if [eq high r_none] [[set high digit]] [
+    [r_fixed_byte fixed [or [shl high 4] digit]] [set high r_none]
+   ]]
+  ]]
+  [r_need [getm fixed 0] [eq high r_none] r_internal 0 [r_fixed_here fixed] 'odd fixed encoding']
+  [ret]
+ ]]
+ [fn r_fixed_imm v [fixed:m value count] [
+  [r_need [getm fixed 0] [le count 8] r_internal 0 count 'fixed immediate exceeds u64']
+  [for index 0 count [[r_fixed_byte fixed [and [lsr value [mul index 8]] 255]]]]
+  [ret]
+ ]]
+ [fn r_fixed_relative v [fixed:m destination] [
+  [let next [add [r_fixed_here fixed] 4]]
+  [r_need [getm fixed 0] [select [ge destination next] [le [sub destination next] 0x7fffffff] [le [sub next destination] 0x80000000]] r_internal 0 destination 'fixed service rel32']
+  [r_fixed_imm fixed [subw destination next] 4] [ret]
+ ]]
+ [fn r_fixed_jump v [fixed:m destination] [[r_fixed_byte fixed 0xe9] [r_fixed_relative fixed destination] [ret]]]
+ [fn r_fixed_jcc v [fixed:m condition destination] [
+  [r_fixed_byte fixed 0x0f] [r_fixed_byte fixed condition] [r_fixed_relative fixed destination] [ret]
+ ]]
+ [fn r_fixed_call v [fixed:m destination] [[r_fixed_byte fixed 0xe8] [r_fixed_relative fixed destination] [ret]]]
+ [fn r_fixed_os v [fixed:m index] [[r_fixed_hex fixed 'ff15'] [r_fixed_relative fixed [add 0x1200 [mul index 8]]] [ret]]]
+ [fn r_fixed_branch u64 [fixed:m condition] [
+  [r_fixed_byte fixed 0x0f] [r_fixed_byte fixed condition]
+  [let where [r_fixed_here fixed]] [r_fixed_imm fixed 0 4] [return where]
+ ]]
+ [fn r_fixed_unconditional u64 [fixed:m] [
+  [r_fixed_byte fixed 0xe9] [let where [r_fixed_here fixed]] [r_fixed_imm fixed 0 4] [return where]
+ ]]
+ [fn r_fixed_bind v [fixed:m where] [
+  [let origin [get64 [getm fixed 1] 0]]
+  [r_need [getm fixed 0] [ge where origin] r_internal 0 where 'fixed fixup before region']
+  [r_pe_put [getm fixed 0] [getm fixed 2] [sub where origin] 4 [subw [r_fixed_here fixed] [add where 4]]]
+  [ret]
+ ]]
+ [fn r_fixed_root v [fixed:m entry continuation] [
+  [r_fixed_hex fixed '4d8da7103000004d897424f04c8d1d'] [r_fixed_relative fixed continuation]
+  [r_fixed_hex fixed '4d895c24f848bb'] [r_fixed_imm fixed 100000000000 8]
+  [r_fixed_jump fixed entry] [ret]
+ ]]
+ [fn r_fixed_good_bool v [fixed:m] [[r_fixed_hex fixed '85c0'] [r_fixed_jcc fixed 0x84 0x2f30] [ret]]]
+ [fn r_fixed_good_handle v [fixed:m] [
+  [r_fixed_hex fixed '4883f8ff'] [r_fixed_jcc fixed 0x84 0x2f30] [r_fixed_hex fixed '4889c5'] [ret]
+ ]]
+ [fn r_fixed_path_p v [fixed:m] [[r_fixed_hex fixed '498d8f00102100'] [ret]]]
+ [fn r_fixed_path_q v [fixed:m] [[r_fixed_hex fixed '498d9700202100'] [ret]]]
+])

@@ -1,0 +1,152 @@
+!s2 (name RecoveryNativeScalar decls [
+ [fn r_native_shift v [target:m opcode code] [
+  [let width [r_type_width code]]
+  [r_native_hex target '80f9'] [r_native_byte target width] [r_native_fail target 0x83 11]
+  [if [eq opcode 18] [[r_native_extend target code 0]]]
+  [if [lt width 128] [
+   [r_native_hex target '48d3'] [r_native_byte target [select [eq opcode 16] 0xe0 [select [eq opcode 17] 0xe8 0xf8]]]
+   [r_native_trim target code] [ret]
+  ]]
+  [r_native_hex target 'f6c140'] [let large [r_native_branch target 0x85]]
+  [if [eq opcode 16] [[r_native_hex target '480fa5c248d3e0']] [
+   [r_native_hex target '480fadd048d3'] [r_native_byte target [select [eq opcode 17] 0xea 0xfa]]
+  ]]
+  [let done [r_native_unconditional target]] [r_native_bind target large]
+  [if [eq opcode 16] [[r_native_hex target '4889c231c048d3e2']] [
+   [if [eq opcode 17] [[r_native_hex target '4889d031d248d3e8']] [[r_native_hex target '4889d048c1fa3f48d3f8']]]
+  ]]
+  [r_native_bind target done] [ret]
+ ]]
+ [fn r_native_object v [target:m] [
+  [r_native_hex target '493b5710'] [r_native_fail target 0x83 5]
+  [r_native_hex target '4989d349c1e3054f8d9c1f00040000'] [ret]
+ ]]
+ [fn r_native_access v [target:m instruction:m] [
+  [let code [get64 [getm instruction 0] r_ins_qualifier]] [let width [r_type_bytes code]]
+  [let write [eq [get64 [getm instruction 0] r_ins_opcode] 32]]
+  [r_native_object target] [r_native_hex target '4989c14983c1'] [r_native_byte target width]
+  [r_native_fail target 0x82 8] [r_native_hex target '4d3b4b08'] [r_native_fail target 0x87 8]
+  [r_native_hex target '49837b18'] [r_native_byte target width] [r_native_fail target 0x82 7]
+  [r_native_byte target 0xa8] [r_native_byte target [sub width 1]] [r_native_fail target 0x85 7]
+  [r_native_hex target '4d8b4b104d85c9'] [let observed r_none]
+  [if write [[r_native_fail target 0x84 8]] [[set observed [r_native_branch target 0x84]]]]
+  [r_native_hex target '4d8d0c0149ba'] [r_native_u64 target 0x0101010101010101]
+  [if [eq width 1] [
+   [r_native_byte target 0x45] [r_native_byte target [select write 0x88 0x38]] [r_native_byte target 0x11]
+  ] [
+   [if [eq width 2] [[r_native_hex target '6645']] [[r_native_byte target [select [eq width 4] 0x45 0x4d]]]]
+   [r_native_byte target [select write 0x89 0x39]] [r_native_byte target 0x11]
+  ]]
+  [if [not write] [[r_native_fail target 0x85 9]]]
+  [if [eq width 16] [
+   [r_native_byte target 0x4d] [r_native_byte target [select write 0x89 0x39]] [r_native_hex target '5108']
+   [if [not write] [[r_native_fail target 0x85 9]]]
+  ]]
+  [if [not write] [[r_native_bind target observed]]]
+  [r_native_hex target '498957404989474849c74750'] [r_native_u32 target width] [r_native_hex target '490303']
+  [if write [
+   [if [eq width 1] [[r_native_hex target '8808']] [
+    [if [eq width 2] [[r_native_hex target '668908']] [
+     [r_native_hex target [select [eq width 4] '8908' '488908']]
+    ]]
+   ]]
+   [if [eq width 16] [[r_native_hex target '4c894008']]]
+   [r_native_hex target '49894f584d894760']
+  ] [
+   [if [eq width 1] [[r_native_hex target '0fb600']] [
+    [if [eq width 2] [[r_native_hex target '0fb700']] [
+     [if [eq width 4] [[r_native_hex target '8b00']] [
+      [r_native_hex target [select [eq width 8] '488b00' '488b5008488b00']]
+     ]]
+    ]]
+   ]]
+   [if [ne width 16] [[r_native_hex target '31d2']]]
+   [if [eq code 1] [[r_native_hex target '3c01'] [r_native_fail target 0x87 12]]]
+   [r_native_hex target '4989475849895760']
+  ]]
+  [ret]
+ ]]
+ [fn r_native_scalar v [target:m instruction:m] [
+  [let metadata [getm instruction 0]] [let opcode [get64 metadata r_ins_opcode]]
+  [let code [select [eq [get64 metadata r_ins_arguments] 0] 0 [r_argument_type instruction 0]]]
+  [let width [select [eq code 2] 128 [r_type_width code]]]
+  [if [either [either [eq opcode 8] [eq opcode 9]] [either [eq opcode 13] [eq opcode 14]]] [
+   [let checked [either [eq opcode 8] [eq opcode 9]]]
+   [if checked [[r_native_extend target code 0] [r_native_extend target code 1]]]
+   [r_native_hex target [select [either [eq opcode 8] [eq opcode 13]] '4801c84c11c2' '4829c84c19c2']]
+   [if checked [[r_native_fail target [select [r_type_signed code] 0x80 0x82] 10] [r_native_checked_width target code]] [[r_native_trim target code]]]
+   [ret]
+  ]]
+  [if [either [eq opcode 10] [eq opcode 15]] [
+   [let checked [eq opcode 10]]
+   [if [eq width 128] [
+    [if [both checked [r_type_signed code]] [[r_native_magnitudes target -]]]
+    [r_native_multiply target checked]
+    [if [both checked [r_type_signed code]] [[r_native_restore_sign target]]]
+   ] [
+    [if [not checked] [[r_native_hex target '480fafc1'] [r_native_trim target code]] [
+     [r_native_extend target code 0] [r_native_extend target code 1]
+     [r_native_hex target '48f7'] [r_native_byte target [select [r_type_signed code] 0xe9 0xe1]]
+     [r_native_checked_width target code]
+    ]]
+   ]]
+   [ret]
+  ]]
+  [if [either [eq opcode 11] [eq opcode 12]] [
+   [let remainder [eq opcode 12]]
+   [if [eq width 128] [
+    [if [r_type_signed code] [[r_native_magnitudes target remainder]]]
+    [r_native_divide target] [if [r_type_signed code] [[r_native_restore_sign target]]]
+    [if remainder [
+     [r_native_hex target '4c89c84c89d2']
+     [if [r_type_signed code] [[r_native_hex target '4885f6790a'] [r_native_negate target 0]]]
+    ]]
+   ] [
+    [r_native_hex target '4885c9'] [r_native_fail target 0x84 10]
+    [if [r_type_signed code] [
+     [r_native_extend target code 0] [r_native_extend target code 1]
+     [if [eq width 64] [
+      [r_native_hex target '4883f9ff'] [let safe [r_native_branch target 0x85]]
+      [r_native_hex target '49b9'] [r_native_u64 target 0x8000000000000000]
+      [r_native_hex target '4c39c8'] [r_native_fail target 0x84 10] [r_native_bind target safe]
+     ]]
+     [r_native_hex target '48f7f94889d64899'] [r_native_checked_width target code]
+     [if remainder [[r_native_hex target '4889f0'] [r_native_trim target code]]]
+    ] [
+     [r_native_hex target '48f7f1'] [if remainder [[r_native_hex target '4889d0']]]
+     [r_native_hex target '31d2']
+    ]]
+   ]]
+   [ret]
+  ]]
+  [if [both [ge opcode 16] [le opcode 18]] [[r_native_shift target opcode code] [ret]]]
+  [if [eq opcode 19] [[r_native_hex target '4821c84c21c2'] [ret]]]
+  [if [eq opcode 20] [[r_native_hex target '48f7d048f7d2'] [r_native_trim target code] [ret]]]
+  [if [eq opcode 21] [[r_native_hex target '4831c84c31c2'] [ret]]]
+  [if [eq opcode 22] [[r_native_hex target '4809c84c09c2'] [ret]]]
+  [if [either [eq opcode 23] [eq opcode 25]] [
+   [r_native_extend target code 0] [r_native_extend target code 1]
+   [if [eq opcode 23] [
+    [r_native_hex target '4829c84c19c2'] [r_native_set target [select [r_type_signed code] 0x9c 0x92]]
+   ] [[r_native_hex target '4829c14919d0'] [r_native_set target [select [r_type_signed code] 0x9d 0x93]]]]
+   [ret]
+  ]]
+  [if [eq opcode 24] [[r_native_hex target '4831c84c31c24809d0'] [r_native_set target 0x94] [ret]]]
+  [if [eq opcode 26] [[r_native_hex target '4885c0490f44c94d0f44c24889c84c89c2'] [ret]]]
+  [if [eq opcode 29] [
+   [let destination [get64 metadata r_ins_qualifier]] [r_native_extend target code 0]
+   [if [ne [r_type_signed code] [r_type_signed destination]] [[r_native_hex target '4885d2'] [r_native_fail target 0x88 10]]]
+   [r_native_checked_width target destination] [ret]
+  ]]
+  [if [eq opcode 30] [[ret]]]
+  [if [either [eq opcode 27] [eq opcode 28]] [
+   [r_native_object target]
+   [if [eq opcode 27] [[r_native_hex target '4801c84983d0004d85c0'] [r_native_fail target 0x85 6]]]
+   [r_native_hex target '493b4308'] [r_native_fail target 0x87 6]
+   [if [eq opcode 28] [[r_native_hex target '31d2']]] [ret]
+  ]]
+  [if [either [eq opcode 31] [eq opcode 32]] [[r_native_access target instruction] [ret]]]
+  [r_fail [r_native_c target] r_unsupported 0 [get64 metadata r_ins_word] 'target contract does not cover this scalar operation']
+  [ret]
+ ]]
+])

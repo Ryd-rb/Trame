@@ -1,0 +1,48 @@
+!s2 (name RecoveryReplay decls [
+ [fn r_build_signature v [program:m] [
+  [let c [getm program 0]] [let entry [r_function program [get64 [getm program 6] 0]]]
+  [let types [getm entry 3]] [let outputs [getm entry 4]]
+  [r_need c [eq [len types] 160] r_invalid [r_function_part entry] [r_function_begin entry] 'ordered type signature mismatch']
+  [for index 0 20 [
+   [r_need c [eq [get64 types [mul index 8]] [select [eq [rem index 2] 0] 2 6]] r_invalid [r_function_part entry] [r_function_begin entry] 'ordered type signature mismatch']
+  ]]
+  [r_need c [both [eq [len outputs] 24] [both [eq [get64 outputs 0] 3] [both [eq [get64 outputs 8] 6] [eq [get64 outputs 16] 6]]]] r_invalid [r_function_part entry] [r_function_begin entry] 'ordered type signature mismatch']
+  [ret]
+ ]]
+ [fn r_build_capacity u64 [index] [
+  [if [eq index 2] [[return 100664832]]]
+  [if [either [eq index 3] [either [eq index 4] [either [eq index 5] [eq index 6]]]] [[return 4194304]]]
+  [if [eq index 7] [[return 16777216]]]
+  [if [eq index 8] [[return 67108864]]]
+  [if [eq index 9] [[return 256]]]
+  [return 0]
+ ]]
+ [fn r_execute_build m [program:m sink:m] [
+  [r_build_signature program]
+  [let c [getm program 0]] [let vm [r_vm_new program sink 100000000000]]
+  [let sourceIndex [r_vm_region_add vm [getm program 1] 1 + - [len [getm program 1]] 0 nil]]
+  [let lengthIndex [r_vm_region_add vm [getm program 2] 8 + - [len [getm program 2]] 0 nil]]
+  [for index 2 10 [
+   [let capacity [r_build_capacity index]]
+   [let bytes [r_alloc c capacity]] [let marks [r_alloc c capacity]]
+   [let identity [r_vm_region_add vm bytes [select [either [eq index 3] [eq index 5]] 1 8] + + capacity capacity marks]]
+   [r_need c [eq identity index] r_internal 0 index 'build region order changed']
+  ]]
+  [let arguments [r_alloc c 320]]
+  [for index 0 10 [
+   [let region [r_refvec_get c [getm vm 5] index]]
+   [let capacity [len [getm region 1]]]
+   [if [either [eq index 1] [either [eq index 2] [eq index 4]]] [[set capacity [div capacity 8]]]]
+   [put64 arguments [mul index 32] 0] [put64 arguments [add [mul index 32] 8] index]
+   [put64 arguments [add [mul index 32] 16] capacity] [put64 arguments [add [mul index 32] 24] 0]
+  ]]
+  [r_vm_run vm [get64 [getm program 6] 0] arguments] [drop arguments]
+  [return vm]
+ ]]
+ [fn r_compare_command u64 [c:m sourcesPath:m lengthsPath:m] [
+  [let sources [r_file_read c sourcesPath 4194304]] [let lengths [r_lengths c lengthsPath]]
+  [let program [r_source_decode c sources lengths]]
+  [let vm [r_execute_build program [r_event_sink c 2]]]
+  [return [get64 [getm vm 1] 8]]
+ ]]
+])

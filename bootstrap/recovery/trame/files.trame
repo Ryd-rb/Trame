@@ -83,14 +83,16 @@
  ]]
  [fn r_compare_bytes v [c:m expected:m supplied:m label:m] [
   [let common [r_min [len expected] [len supplied]]]
-  [for i 0 common [
-   [let a [get8 expected i]] [let b [get8 supplied i]]
-   [if [ne a b] [
-    [let message [r_buffer c 64 [add [len label] 128]]]
-    [r_buffer_text c message label]
-    [r_buffer_text c message ' first byte differs: source '] [r_buffer_nat c message a]
-    [r_buffer_text c message ', supplied '] [r_buffer_nat c message b]
-    [r_fail c r_divergence 0 i [r_buffer_finish c message]]
+  [if [ne [compare expected 0 supplied 0 common] [cast i64 0]] [
+   [for i 0 common [
+    [let a [get8 expected i]] [let b [get8 supplied i]]
+    [if [ne a b] [
+     [let message [r_buffer c 64 [add [len label] 128]]]
+     [r_buffer_text c message label]
+     [r_buffer_text c message ' first byte differs: source '] [r_buffer_nat c message a]
+     [r_buffer_text c message ', supplied '] [r_buffer_nat c message b]
+     [r_fail c r_divergence 0 i [r_buffer_finish c message]]
+    ]]
    ]]
   ]]
   [if [ne [len expected] [len supplied]] [
@@ -145,16 +147,5 @@
   [putm result 0 source_bytes] [putm result 1 length_bytes] [putm result 2 raw]
   [putm result 3 [r_source_decode c source_bytes length_bytes]]
   [return result]
- ]]
- [fn r_freeze v [c:m manifest:m output:m] [
-  [let frozen [r_read_frozen c manifest]]
-  [r_fresh_directory c output]
-  [let source_path [r_path_join c output 'sources.bin']]
-  [let length_path [r_path_join c output 'lengths.bin']]
-  [let manifest_path [r_path_join c output 'compiler.trc']]
-  [r_file_write c source_path [getm frozen 0]]
-  [r_file_write c length_path [getm frozen 1]]
-  [r_file_write c manifest_path [getm frozen 2]]
-  [ret]
  ]]
 ])

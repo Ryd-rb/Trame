@@ -11,7 +11,7 @@
   [r_need c [lt index [r_refvec_len vector]] r_internal 0 index 'reference vector index outside bounds']
   [return [getm [getm vector 1] index]]
  ]]
- [fn r_refvec_push u64 [c:m vector:m value:m] [
+ [fn r_refvec_push v [c:m vector:m value:m] [
   [let header [getm vector 0]] [let used [get64 header 0]]
   [let capacity [get64 header 8]] [let maximum [get64 header 16]]
   [r_need c [lt used maximum] r_unsupported 0 used 'reference vector exceeds bound']
@@ -23,7 +23,7 @@
    [putm vector 1 replacement] [put64 header 8 grown] [drop previous]
   ]]
   [putm [getm vector 1] used value] [put64 header 0 [add used 1]]
-  [return used]
+  [ret]
  ]]
  [fn r_refvec_set v [c:m vector:m index value:m] [
   [r_need c [lt index [r_refvec_len vector]] r_internal 0 index 'reference vector update outside bounds']
@@ -109,5 +109,11 @@
    [r_need c inserted r_internal 0 0 'new map key unexpectedly changed']
   ] [[put64 [getm map 2] [mul index 8] value]]]
   [ret]
+ ]]
+ [fn r_refvec_drop v [vector:m] [
+  [drop [getm vector 0]] [drop [getm vector 1]] [drop vector] [ret]
+ ]]
+ [fn r_map_drop v [map:m] [
+  [drop [getm map 0]] [drop [getm map 1]] [drop [getm map 2]] [drop map] [ret]
  ]]
 ])
