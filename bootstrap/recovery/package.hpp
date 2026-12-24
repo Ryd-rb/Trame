@@ -197,7 +197,7 @@ inline void check_package_snapshot(const PackageSnapshot& snapshot,const std::ve
 inline void check_package(const fs::path& directory,const std::vector<uint8_t>* selected_player=nullptr,const PackageBindings* selected_inputs=nullptr){auto snapshot=read_package_snapshot(directory);check_package_snapshot(snapshot,selected_player,selected_inputs);}
 inline uint64_t bootstrap(const fs::path& descriptor,const fs::path& out) {
     auto frozen=read_frozen_sources(descriptor);auto lengths=word_file(frozen.lengths);auto p=SourceDecoder().decode(as_text(frozen.sources),lengths);uint64_t ticks=reproduce(p,out);
-    write_file(out/"sources.bin",frozen.sources);write_file(out/"lengths.bin",frozen.lengths);write_file(out/"input.trc",frozen.descriptor);auto manifest=manifest_bytes(out,"windows-x64");write_file(out/"manifest.trc",reinterpret_cast<const uint8_t*>(manifest.data()),manifest.size());check_package(out);return ticks;
+    write_file(out/"sources.bin",frozen.sources);write_file(out/"lengths.bin",frozen.lengths);write_file(out/"input.trc",frozen.descriptor);auto manifest=manifest_bytes(out,"windows-x64");write_file(out/"manifest.trc",reinterpret_cast<const uint8_t*>(manifest.data()),manifest.size());PackageBindings original{&frozen.sources,&frozen.lengths,&frozen.descriptor};check_package(out,nullptr,&original);return ticks;
 }
 inline void check_legacy(const fs::path& sources,const fs::path& lengths,const fs::path& directory) {
     plain_directory(directory);

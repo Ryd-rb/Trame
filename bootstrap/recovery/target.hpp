@@ -569,6 +569,14 @@ inline void verify_target(const Program& p,const fs::path& executable,const fs::
     auto image=read_file(executable,67108864), map=read_file(map_file,16777216), origins=read_file(origins_file,4194304);
     verify_target_bytes(p,image,map,origins);
 }
+inline const std::array<const char*,7>& recovery_product_names(){static const std::array<const char*,7> names={"linked.trame","code.words","sites.tsv","origins.bin","map.bin","program.exe","build.bin"};return names;}
+using RecoveryProductViews=std::array<std::pair<const uint8_t*,uint64_t>,7>;
+inline void verify_written_recovery(const fs::path& directory,const RecoveryProductViews& expected){
+    plain_directory(directory);std::set<std::string> missing;for(auto name:recovery_product_names())missing.insert(name);
+    for(auto& entry:fs::directory_iterator(directory))if(!missing.erase(entry.path().filename().u8string()))throw Error("invalid-output",0,0,"written recovery folder contains a surplus or differently named member");
+    if(!missing.empty())throw Error("invalid-output",0,0,"written recovery folder is missing a required member");
+    for(size_t j=0;j<expected.size();++j){auto bytes=read_file(directory/recovery_product_names()[j],67108864);compare_bytes(bytes,expected[j].first,static_cast<size_t>(expected[j].second),std::string("written recovery ")+recovery_product_names()[j]);}
+}
 inline uint64_t reproduce(const Program& p,const fs::path& out) {
     EventSink no_events; BuildRun build=execute_build(p,no_events);
     auto lengths=successful_lengths(p,build); check_build_core(p,build,lengths);
@@ -578,9 +586,10 @@ inline uint64_t reproduce(const Program& p,const fs::path& out) {
     };
     verify_target_bytes(p,product(5),product(4),product(3));
     fresh_directory(out);
-    static constexpr const char* filenames[6]={"linked.trame","code.words","sites.tsv","origins.bin","map.bin","program.exe"};
-    for (size_t i=0;i<6;++i) write_file(out/filenames[i],build.machine->regions[3+i].bytes.data(),lengths[i]);
+    RecoveryProductViews written;
+    for (size_t i=0;i<6;++i){auto data=build.machine->regions[3+i].bytes.data();write_file(out/recovery_product_names()[i],data,lengths[i]);written[i]={data,lengths[i]};}
     write_file(out/"build.bin",build.machine->regions[9].bytes.data(),56);
+    written[6]={build.machine->regions[9].bytes.data(),56};verify_written_recovery(out,written);
     return build.execution.completed;
 }
 } // namespace recovery

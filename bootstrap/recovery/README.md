@@ -43,6 +43,9 @@ cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-scope-tests.exe C:\path\to\
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /LD /Fe:trame-approval.dll C:\path\to\Trame\bootstrap\recovery\approval_bridge.cpp /link /OPT:REF
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:recovery-approval-bridge-tests.exe C:\path\to\Trame\bootstrap\recovery\approval_bridge_tests.cpp /link /OPT:REF
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-preview-tests.exe C:\path\to\Trame\bootstrap\recovery\preview_tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-historical-tests.exe C:\path\to\Trame\bootstrap\recovery\historical_tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-event-io-tests.exe C:\path\to\Trame\bootstrap\recovery\event_io_tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-bootstrap-io-tests.exe C:\path\to\Trame\bootstrap\recovery\bootstrap_io_tests.cpp
 recovery-tests.exe
 recovery-inventory-tests.exe
 recovery-service-tests.exe
@@ -62,6 +65,7 @@ recovery scope observe CONTRACT SOURCE VALUES
 recovery scope batch CONTRACT SOURCE VALUES WORKER MAP
 recovery scope guarded CONTRACT SOURCE VALUES WORKER MAP
 recovery preview TEMPLATE PROGRAM.WASM HTML
+recovery historical KITDIR VECTORS.trc
 recovery words SOURCES LENGTHS LINKED CODE SITES
 recovery reproduce SOURCES LENGTHS NEWDIR
 recovery reproduce SOURCES LENGTHS NEWDIR COMPILER.TRC
@@ -889,25 +893,76 @@ using a separately decoded/replayed one-return W1 control. It never opens
 or exercises the workshop, browser, pixels, colors or visual metadata.
 These source-only controls remain unexecuted.
 
+`recovery historical KITDIR VECTORS.trc` is available only in the full
+development runner. KITDIR is the exact ten-file private mirror listed by
+`historical_pins()` in historical.hpp; every original length/SHA-256 and the
+whole directory closure are checked. VECTORS is the canonical compact map
+with fields contract,lowering,products,traces: the original public JSON
+input structures, with only the proof fixture's products array. It has no
+LF, uses unsigned numbers and retains quoted decimal strings as strings.
+The checker binds that translation to manually reviewed public input data;
+there is no JSON fallback or legacy evaluator.
+
+The campaign replays all65536 original split inputs and four actual CPU
+regions, including full physical instruction paths, results and pins. It
+checks all12 published diagnostic mutations and separately admits the
+equal x86 move with its pin removed. It interprets original compact put
+for all8 traces, all2048 valid offsets and all256 bytes at offsets0,2047,
+2048,u64-max. Every site/outcome, branch/store/exit trace, no-op store,
+typed status, final byte/init mark and returned caller share is checked.
+Refusal controls cover wrong status/outcome, omitted store, actual bounds,
+fractional/incomplete grants and retired identity. All4 public fairness
+products are independently analyzed and their fresh witnesses replayed;
+they are also included directly in recovery-proof-tests.exe.
+
+Success is canonical LF trame.historical-result/1, status checked,
+released null, with exact inputs/vectors and bounded coverage counts;
+failures contain diagnostics. Exits are0/4/5/6. The separate
+`recovery-historical-tests.exe KITDIR VECTORS.trc` adds original-byte and
+typed/canonical translation refusal controls. No historical input is used
+as an installed admission authority or compiler product generator.
+
+Event transport distinguishes actual read/write failure from a genuine
+EOF, byte mismatch or suffix. It handles exception-enabled streams and
+retains the first failing byte position. `recovery-event-io-tests.exe`
+takes no arguments and supplies independent failing stream buffers for
+mid-record/end checks, failed writes, truncation and first divergence.
+The existing approval controls also check the exact7-role trial signature
+shape with inert placeholders; this does not authenticate signatures or
+admit a trial. All these sources and controls remain unexecuted.
+
 The closed source/TCODE path retains separate limits: original and joined
 source4MiB, TCODE524288 words, sites/origins4MiB each, transfer256,
 live registers65536, frames256 and fuel100000000000. Derivation checks
 each word/site append against its output grant; source size is never a
 substitute for output capacity. The pure source decoder imposes no new
 module-count rule. Monitored/scheduled profiles retain their explicit256
-module cap. A250-module source of roughly3.13MB fits those source bounds;
+module cap. A250-module source of roughly3.13MiB fits those source bounds;
 this fact alone does not establish that its generated outputs fit.
 
 The pure build grants total201328384 payload bytes before original source
 and its length table. The interpreter also keeps one initialization byte
 per payload byte, parsed source/IR and retained original snapshots. Frame
-vectors reserve their whole current block, so host allocation can exceed
-the65536 active-slot semantic bound (at most256 blocks of65536 slots).
-Memory exhaustion remains unresolved. Event comparison is streaming with
+vectors size their whole current block, so host allocation can exceed
+the65536 active-slot semantic bound (up to256 frame-vector sizes of65536
+slots, plus allocator capacity and overhead). Memory exhaustion remains
+unresolved. Event comparison is streaming with
 first divergence and exact EOF, retaining one record (at most6176 bytes),
 not the complete bounded run. These are storage bounds, not timing claims.
-The large source partition and exact/one-over output-grant controls remain
+The independently padded3282043-byte/250-module and exact4MiB partitions,
+one-over source refusal and exact/one-over output-grant controls remain
 unexecuted; no performance measurement or producer inspection was used.
+
+Reproduce rereads the exact seven-member written folder against the
+already verified in-memory bytes, including build.bin and full EOF.
+Bootstrap/produce and descriptor-bound reproduce pass their retained
+independent source/length/descriptor snapshots into the final11-file
+package check. A product cannot become its own original binding at that
+last check. `recovery-bootstrap-io-tests.exe NEW_PRIVATE_OUTDIR` exercises
+the post-write transport with deliberately non-executable literal bytes:
+every member's changed byte, short/suffixed bytes, missing member and
+contamination. Its retained private folders are control data, not compiler
+products. This source-only control remains unexecuted.
 
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import

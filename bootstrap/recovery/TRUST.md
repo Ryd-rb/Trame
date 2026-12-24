@@ -334,6 +334,38 @@ no workshop/image/color/visual control was added. No browser, script, Node,
 UI or automated image operation has occurred. All preview sources/controls
 remain unexecuted.
 
+Historical coverage uses the explicitly selected ten original public
+fixtures and compact sources, their byte pins and a manually transcribed
+compact input map. Source-binding hashes were captured using the lead's
+explicitly authorized Get-FileHash-only reads. Public lowering fixtures
+include published diagnostic labels, and the proof fixture includes four
+published product classifications; that exposure is retained. The new
+checker computes executions, paths, errors and finite-product witnesses
+with the independent decoders/UM-S/M1/progress APIs, not a legacy oracle.
+No design/tools evaluation bodies or producer implementation were read.
+Raw legacy JSON is pinned data, never an alternate live source language.
+
+The historical and event-I/O controls remain development evidence only.
+They neither execute attachments nor render images or invoke a browser,
+Rust, Cargo, Node, LLVM or a hidden helper. The stream follow-up checks
+transport failures before attributing source divergence, including failed
+final EOF checks. Trial signature additions exercise only7-role structural
+planning with inert public placeholders; no cryptographic validity, trusted
+TechnicalClosure or trial admission is synthesized. All work remains
+unbuilt and unexecuted pending the lead's complete-batch freeze.
+
+The follow-up review traced the full independent freeze/reproduce/produce
+and event/compare call paths. Final package checks now receive the retained
+external source snapshots, and legacy reproduce rereads every exact written
+member against bytes already checked from the independent VM and target
+representation. Its separate controls use only inert literal transport
+bytes, never a new compiler/PE producer. The250-module transport control is
+3282043 bytes (roughly3.13MiB), followed by an exact4MiB boundary control;
+whitespace padding does not prove that the actual compiler's IR, code,
+sites, native image or execution fits. Those separate grants and the100B
+fuel cap remain enforced and require the deferred original-source run.
+No throughput, available-memory or successful bootstrap claim is made.
+
 The source/word/event resource review used only the public capacities and
 the independent recovery sources. It neither opened the250-module compiler
 implementation nor ran it. Appending independently derived TCODE/sites now
