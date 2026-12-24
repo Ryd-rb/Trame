@@ -1126,9 +1126,10 @@ function Test-DriverGrants {
         if (!$i) { $short[0]=0 } elseif ($i -eq 2) { $short[$i]-=8 } else { --$short[$i] }
         Add-DriverTrial $short $pair -Refuse
     }
+    $import = $right.Replace('[import halve','[import bool procedure bool_contract] [import halve')
     $wrong = $right.Replace('floor_half','ceil_half')
     $cold = $right.Replace("u32 '0'","u64 '0'")
-    foreach ($parts in @(@($right),@($right,$left),@($left,$left,$right),@($left,$wrong),
+    foreach ($parts in @(@($right),@($right,$left),@($left,$left,$right),@($left,$wrong),@($left,$import),
         @($left,$cold),@($left,($right+' +')),@($left,'',$right))) {
         Add-DriverTrial $small $parts -Refuse
     }
