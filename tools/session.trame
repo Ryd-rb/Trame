@@ -1,0 +1,63 @@
+!s2 (name SessionCommands decls [
+  [fn p_help v [] [
+    [t_line 'session status | start | brief ID | history [ID]']
+    [t_line ' claim ID OWNER | transfer ID OWNER NEXT | checkpoint ID NOTE NEXT']
+    [t_line ' block ID REASON NEXT | unblock ID NEXT | reopen ID REASON']
+    [t_line ' submit ID | review-copy ID REVIEWER | accept ID REVIEWER REPORT']
+    [t_line ' dispatch ready [IDs] | dispatch brief ID | dispatch waves']
+    [t_line ' shared ID... | provisional list']
+    [t_line ' provisional reserve ID ATTEMPT OWNER SCOPE FIXTURE...']
+    [t_line ' provisional checkpoint|close ID ATTEMPT OWNER CHANGES CHECKS EVIDENCE LIMITS BLOCKERS NEXT']
+  ]]
+  [fn p_command v [] [
+    [let n [os_argc]]
+    [let op [select [eq n 1] 'status' [os_arg 1]]]
+    [let id [os_arg 2]]
+    [let args [select [ge n 3] [t_args 3 n] [t_empty]]]
+    [if [t_eq op 'help'] [[p_help] [ret]]]
+    [if [t_eq op 'dispatch'] [
+      [p_load_jobs [d_json 'design/tasks.json'] [d_json 'design/acceptance.json']]
+      [t_line [j_save [p_dispatch id args]]]
+      [ret]
+    ]]
+    [if [t_eq op 'start'] [
+      [d_check p_retained 'kit authority required']
+      [t_line [j_save [k_kit]]]
+    ]]
+    [p_open]
+    [if [p_in op 'start status'] [[t_line [j_save [p_summary]]] [ret]]]
+    [if [t_eq op 'history'] [
+      [if [ne id nil] [[let job [p_job id]]]]
+      [for i 0 [t_size p_events] [
+        [let row [t_get p_events i]]
+        [let match [either [eq id nil] [j_field row 'id' id]]]
+        [if [and [not match] [j_field row 'op' 'reopen']] [
+          [set match [t_has [p_consumers [j_str row 'id'] +] id]]
+        ]]
+        [if match [[t_line [j_save row]]]]
+      ]]
+      [ret]
+    ]]
+    [d_check [ne id nil] 'specify the task or action']
+    [if [t_eq op 'brief'] [[t_line [j_save [p_brief id]]] [ret]]]
+    [if [t_eq op 'shared'] [
+      [let shared [j_map]]
+      [for i 2 n [[let name [os_arg i]] [j_text shared name [p_shared name]]]]
+      [t_line [j_save [p_only 'shared' shared]]]
+      [ret]
+    ]]
+    [if [t_eq op 'review-copy'] [
+      [d_check [eq n 4] 'expected a reviewer ID']
+      [t_line [j_save [p_review_copy id [getm args 0]]]]
+      [ret]
+    ]]
+    [if [t_eq op 'provisional'] [[t_line [j_save [p_provision id args]]] [ret]]]
+    [t_line [j_save [p_save op id args]]]
+  ]]
+  [fn main u64 [] [
+    [let errors [refs 1]]
+    [attempt [p_command] errors]
+    [if [eq [getm errors 0] nil] [[attempt [os_history_finish] errors]]]
+    [return [test_status errors 0]]
+  ]]
+])

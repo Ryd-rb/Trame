@@ -1,0 +1,19 @@
+!s2 (name CheckedEdits decls [
+  [fn os_publish v [target:m stage:m before:m after:m] [
+    [d_pin stage after]
+    [d_pin target before]
+    [let src [rt_existing stage 1]]
+    [let dst [rt_existing target 1]]
+    [d_check [and [ne src nil] [ne dst nil]] 'unexpected file kind while publishing edit']
+    [let ok [rt_ok [MoveFileExW [address src] [address dst] 9]]]
+    [drop src] [drop dst]
+    [d_try ok 'unable to publish edit' target]
+    [d_pin target after]
+  ]]
+  [fn d_revise v [path:m before:m data:m] [
+    [let tmp [t_three path '.pending-' [t_hex [os_random 12]]]]
+    [d_pin path before]
+    [d_save tmp data]
+    [os_publish path tmp before [t_hash data]]
+  ]]
+])

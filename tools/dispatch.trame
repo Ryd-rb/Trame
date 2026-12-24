@@ -1,0 +1,55 @@
+!s2 (name WorkOrders decls [
+  [fn p_dispatch m [op:m ids:m] [
+    [let done [t_table]]
+    [for i 0 [len ids] [
+      [let id [getm ids i]]
+      [let job [p_job id]]
+      [t_store done id id]
+    ]]
+    [if [and [t_eq op 'brief'] [eq [len ids] 1]] [
+      [let id [getm ids 0]]
+      [let out [j_map]]
+      [j_text out 'policy' 'Read the root AGENTS.md first. Verify actual prerequisites and isolation before starting.']
+      [j_put out 'job' [p_job id]] [j_put out 'consumers' [j_strings [p_consumers id -]]]
+      [j_put out 'cases' [p_case_list id]]
+      [return out]
+    ]]
+    [d_check [or [t_eq op 'ready'] [and [t_eq op 'waves'] [eq [len ids] 0]]] 'expected ready [IDs], waves or brief ID']
+    [for i 0 [len ids] [
+      [let id [getm ids i]]
+      [let needs [p_strs [p_job id] 'needs']]
+      [for j 0 [len needs] [
+        [let need [getm needs j]]
+        [d_try [t_contains_key done need] [t_cat id ' requires accepted'] need]
+      ]]
+    ]]
+    [let waves [t_list]]
+    [while + [
+      [let step [t_list]]
+      [for i 0 [len p_ids] [
+        [let id [getm p_ids i]]
+        [if [t_contains_key done id] [[continue]]]
+        [let job [p_job id]]
+        [let needs [p_strs job 'needs']]
+        [let available +]
+        [for j 0 [len needs] [[if [not [t_contains_key done [getm needs j]]] [[set available -] [break]]]]]
+        [if [not available] [[continue]]]
+        [if [t_eq op 'ready'] [
+          [let row [j_map]]
+          [let fields [t_split 'id team phase owns' 32]]
+          [for j 0 [len fields] [[let k [getm fields j]] [j_put row k [j_get job k]]]]
+          [t_push step row]
+        ] [
+          [t_push step id]
+        ]]
+      ]]
+      [let ready [t_items step]]
+      [if [t_eq op 'ready'] [[return [j_a ready]]]]
+      [d_check [ne [len ready] 0] 'unresolvable dependencies']
+      [t_push waves [j_strings ready]]
+      [for i 0 [len ready] [[let id [getm ready i]] [t_insert done id id]]]
+      [if [eq [len [t_keys done]] [len p_ids]] [[break]]]
+    ]]
+    [return [j_a [t_items waves]]]
+  ]]
+])
