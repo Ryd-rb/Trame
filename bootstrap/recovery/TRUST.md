@@ -28,6 +28,15 @@ compiler remains bound by an independently supplied descriptor and is parsed
 and interpreted at command runtime. The worker has not opened that compiler
 implementation while writing this harness.
 
+The scalar standard-library campaign was written from public README/interface
+contracts and public CHECKS descriptions, without opening original `.trame`
+implementations or legacy test/checker code. Those exact original files are
+selected, snapshotted, linked, parsed and interpreted only at command runtime.
+The33-file identity includes paths, lengths and raw bytes. Independent C++
+models provide the public development expectations. Source branch inventory
+and concrete outcomes are reported separately from universal/path claims.
+No new campaign has been run, and there are no image or physical tests.
+
 The installed player.trame has not been opened. Application commands require
 a separately selected frozen player path and byte-for-byte equality with the
 last original input part. A product-local identity cannot select that trust.

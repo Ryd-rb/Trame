@@ -78,6 +78,7 @@ recovery systems SOURCES LENGTHS JOB RESULT EVENTS [INPUT.TRC]
 recovery systems-compare SOURCES LENGTHS JOB RESULT [INPUT.TRC]
 recovery exercise compiler.trc CASES.trc
 recovery corpus compiler.trc bootstrap/rebuild/evidence/batch.trc
+recovery libraries stdlib
 recovery web-rules-source SOURCE
 recovery web-rules-guards SOURCE
 recovery web-rules-correspondence SOURCE EXPANDED
@@ -301,6 +302,13 @@ next queued logical read. The model performs no physical I/O. Its source,
 resource, ordering, value and observation pools have explicit limits;
 exhaustion remains unresolved.
 
+Target8 also admits the explicit `trame.run/2` job version, whose ordered
+`entry NAME` follows format. This selects only the invocation root in one
+standalone original source. The original declared main, unused functions,
+contracts, sites and all static/effect checks remain required. Arguments and
+empty root TAKE/GIVE rules bind the selected defined function. Imported or
+unknown names, directories and mixed run/1/run/2 fields are rejected.
+
 `exercise` reads a separately selected public `trame.cases/1` development
 file. Every call starts with fresh regions and must return the exact typed
 tuple and complete expected writable contents within one million ticks.
@@ -321,6 +329,27 @@ are additionally decoded independently from their original UM16 sources.
 Faults or exhausted fuel remain unresolved. Historical Rust/pin fields in
 the batch confer no current compiler-source authority; that selection comes
 from the separately supplied compiler.trc. No admission path depends on it.
+
+`libraries` is full-recovery-only and selects33 original `.trame` files in
+the supplied standard-library directory, including calibration. It retains
+one original snapshot per file, reports their aggregate path/length/byte
+identity, resolves exact imports and validates every cold declaration before
+the campaign. The actual compact source runs through this C++ interpreter;
+no Rust library, source implementation or legacy checker supplies a result.
+Independent scalar/container/graph models exercise every documented public
+API across scanner/decoder, numbers/bits, collections, maps, dense trees,
+Patricia/radix, B+ pages, intervals, indexed heaps, ranges, graphs, rollback,
+rank/select and streaming minima. Calibration returns only caller estimates.
+Caller grants, initialization, alignment, ordinary no-store errors, guard
+words, ordered contents and untouched output tails remain explicit controls.
+
+The result reports completed source ticks, call count and observed conditional
+outcomes in each selected source closure. It does not assert complete feasible
+path coverage, universal library contracts or a physical result. Deliberate
+grant/initialization/alignment faults cannot become library status refusals.
+The separate hardware/device protocol campaign and newer proof/target profiles
+are outside this scalar library command. Every campaign remains unexecuted
+until the lead freezes the whole batch.
 
 `web-rules-source` independently parses and types the original compact
 `!w1` finite rules form. `web-rules-guards` additionally checks a bounded

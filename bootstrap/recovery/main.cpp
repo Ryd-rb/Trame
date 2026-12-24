@@ -1,4 +1,4 @@
-#include "client_target.hpp"
+#include "libraries.hpp"
 #include <cstdio>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -43,7 +43,9 @@ int main(int argc, char** argv) {
         static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","web-module-source","web-module-wasm","web-module-replay","generations","compare-packages"};
         if(!verification_commands.count(command))unsupported(0,0,"this separately built verification runner admits read-only verification commands only");
 #endif
-        if(command=="corpus") {
+        if(command=="libraries") {
+            if(argc!=3)usage();auto result=original_libraries(fs::u8path(argv[2]));std::cout<<"!1 (format trame.recovery-result/1 operation original-libraries status development-pass completed "<<result.ticks<<" calls "<<result.calls<<" source "<<atom(result.identity)<<" conditionals "<<result.conditionals<<" outcomes "<<result.outcomes<<")\n";
+        }else if(command=="corpus") {
             if(argc!=4)usage();success("original-compiler-corpus",original_corpus(fs::u8path(argv[2]),fs::u8path(argv[3])));
         }else if(command=="web-module-source" || command=="web-module-wasm" || command=="web-module-replay") {
             if(argc!=(command=="web-module-source"?4:command=="web-module-wasm"?7:8))usage();auto subject=web_module_source(read_file(fs::u8path(argv[2]),4194304),read_file(fs::u8path(argv[3]),4194304));uint64_t ticks=0;if(command!="web-module-source"){auto wasm=read_file(fs::u8path(argv[4]),4194304),map=read_file(fs::u8path(argv[5]),16777216),sites=read_file(fs::u8path(argv[6]),4194304);if(command=="web-module-wasm")verify_web_module_wasm(subject,wasm,map,sites);else{auto raw=read_file(fs::u8path(argv[7]),67108864);auto root=Parser(as_text(raw),0).record();web_fields(root,{"format","records"});if(string(root.field("format",0),0)!="trame.web-replay/1")reject(0,0,"module replay format differs");std::vector<std::vector<uint8_t>> records;std::vector<uint64_t> captures;for(auto& row:list(root.field("records",0),0)){arity(row,2,0);records.push_back(scheduled_hex(row.items[0]));captures.push_back(numeric(row.items[1]));}ticks=replay_web_module(subject,wasm,map,sites,records,captures);}}success(command,ticks);
