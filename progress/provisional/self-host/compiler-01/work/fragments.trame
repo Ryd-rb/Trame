@@ -8,6 +8,51 @@
   [import job_read procedure job_read_contract]
   [import sys_fragment procedure sys_fragment_contract]
   [import store_entry procedure store_entry_contract]
+  [fn fragment_fields [u64 u128 u64 u64 u64] [bool] fragment_fields_contract [
+    [entry [[length u64] [bytes u128] [offset u64] [width u64] [tail u64]] [
+      [s0 [[positive bool]] [lt] [[u64 '0'] length]]
+      [s1 [[small bool]] [le] [length [u64 '16']]]
+      [s2 [[position bool]] [le] [offset length]]
+      [s3 [[empty bool]] [eq] [width [u64 '0']]]
+      [s4 [[word bool]] [eq] [width [u64 '4']]]
+      [s5 [[wide bool]] [eq] [width [u64 '8']]]
+      [s6 [[field bool]] [or] [word wide]]
+      [s7 [[part bool]] [or] [empty field]]
+      [s8 [[last bool]] [eq] [tail [u64 '0']]]
+      [s9 [[another bool]] [eq] [tail [u64 '139']]]
+      [s10 [[prefix bool]] [and] [empty another]]
+      [s11 [[form bool]] [or] [last prefix]]
+      [s12 [[a bool]] [and] [positive small]]
+      [s13 [[b bool]] [and] [position part]]
+      [s14 [[c bool]] [and] [a b]]
+      [s15 [[d bool]] [and] [c form]]
+    ] [s16 if d [extent [length bytes offset width]] [fail []]]]
+    [extent [[length u64] [bytes u128] [offset u64] [width u64]] [
+      [s17 [[remaining u64]] [sub] [length offset]]
+      [s18 [[fits bool]] [le] [width remaining]]
+      [s19 [[end u64]] [add] [offset width]]
+    ] [s20 if fits [next [length bytes offset end [u64 '0']]] [fail []]]]
+    [next [[length u64] [bytes u128] [start u64] [end u64] [i u64]] [
+      [s21 [[left bool]] [le] [start i]]
+      [s22 [[right bool]] [lt] [i end]]
+      [s23 [[field bool]] [and] [left right]]
+      [s24 [[pad bool]] [le] [length i]]
+      [s25 [[clear bool]] [or] [field pad]]
+      [s26 [[value u128]] [and] [bytes [u128 '255']]]
+      [s27 [[zero bool]] [eq] [value [u128 '0']]]
+      [s28 [[ok bool]] [inv] [clear]]
+      [s29 [[valid bool]] [or] [ok zero]]
+    ] [s30 if valid [advance [length bytes start end i]] [fail []]]]
+    [advance [[length u64] [bytes u128] [start u64] [end u64] [i u64]] [
+      [s31 [[j u64]] [add] [i [u64 '1']]]
+      [s32 [[rest u128]] [lsr] [bytes [u8 '8']]]
+      [s33 [[more bool]] [lt] [j [u64 '16']]]
+    ] [s34 if more [next [length rest start end j]] [done []]]]
+    [done [] [
+    ] [s35 ret [[bool +]]]]
+    [fail [] [
+    ] [s36 ret [[bool -]]]]
+  ]]
   [fn fragment_run [ptr u64 u64 u64] [u64 u128 u64 u64 u64] fragment_run_contract [
     [entry [[q ptr] [op u64] [a u64] [b u64]] [
       [s0 [[w ptr]] [call byte_ptr] [q [u64 '20971520']]]
@@ -46,18 +91,12 @@
       [s29 [[offset u64]] [cast u64] [b]]
       [s30 [[width u64]] [cast u64] [c]]
       [s31 [[tail u64]] [cast u64] [d]]
-      [s32 [[positive bool]] [lt] [[u64 '0'] length]]
-      [s33 [[small bool]] [le] [length [u64 '16']]]
-      [s34 [[fits bool]] [le] [width [u64 '8']]]
-      [s35 [[position bool]] [le] [offset length]]
-      [s36 [[x bool]] [and] [positive small]]
-      [s37 [[y bool]] [and] [fits position]]
-      [s38 [[valid bool]] [and] [x y]]
-    ] [s39 if valid [done [length bytes offset width tail]] [fail []]]]
+      [s32 [[valid bool]] [call fragment_fields] [length bytes offset width tail]]
+    ] [s33 if valid [done [length bytes offset width tail]] [fail []]]]
     [done [[n u64] [v u128] [off u64] [width u64] [tail u64]] [
-    ] [s40 ret [n v off width tail]]]
+    ] [s34 ret [n v off width tail]]]
     [fail [] [
-    ] [s41 ret [[u64 '0'] [u128 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    ] [s35 ret [[u64 '0'] [u128 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
   ]]
   [fn previous_fragment [ptr u64 u64 u64] [u64 u128 u64 u64 u64] previous_fragment_contract [
     [entry [[q ptr] [op u64] [a u64] [b u64]] [

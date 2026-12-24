@@ -2612,3 +2612,47 @@ are unchanged. Predicate replay uses the same canonical code words.
   extra `--train` command repeats all selected workloads and checks all
   sums. Ordinary candidate checks still apply to this final executable.
   Training counts remain separate from any performance measurements.
+
+### Monitored fragment requests and canonical evidence
+
+The target 16 evidence is exactly
+`!1 (format rivo.chain/1 generations [ROW ROW ROW] source SOURCE_SHA)`.
+Substitute a bracketed row as defined above for each ROW. All digests in
+both evidence formats are 64 lowercase hex characters, quoted with a pair
+of ASCII apostrophes exactly when the first digit is 0 through 9. Use
+single ASCII spaces as shown and no trailing newline.
+
+For target 15 the key is (op,a,b), three u64 arguments in that order.
+Each component fits one byte. Zero a and b unless specified below. Use
+the exact instruction forms in the monitored ABI above. The request
+covers every fragment needed for the complete code including cold sites,
+both conditional arms, entry and fuel wrappers. Direct branches and calls
+are host relocations. No fragment request supplies a branch displacement.
+The following numbers define the protocol.
+
+* 0 sets the status slot to the supplied imm32, zero in the entry wrapper
+  and one for the final fuel fault. 132 tests fuel, 133 updates fuel and
+  ticks. 134 loads RAX from a local disp32, 135 stores it at disp32 and
+  136 loads imm64. Stage each operand from low to high, both halves,
+  with a load then store per half. 137 tests the staged branch condition.
+  138 returns. The general template 131 (call with a rel32 field) is
+  unnecessary for this request set because the host relocates calls.
+* 1 through 25 are add sub mul addw subw mulw div rem and or xor inv shl
+  lsr eq lt le asr cast bits select off pos load store in order.
+  a is the first argument type and b the result type (stored type for
+  store), numbered from zero in order bool ptr u8 u16 u32 u64 u128 i8
+  i16 i32 i64 i128. The field receives the destination offset.
+  For operations 9 through 11 and 15 through 17 on a in {0,2,3,4,5}
+  use the inline two-fragment form, otherwise the monitor service.
+* 128 rebinds a block, 129 prepares a call (a and b are input and output
+  counts), 130 returns. The field holds a count for 128 and 130 or the
+  first destination offset for 129. In a service the EAX immediate
+  encodes op + 256*a + 65536*b. The EDX immediate is the patch field.
+* The five results are length u64, little-endian bytes u128, field offset
+  u64, field width u64 and tail u64. Require 1..16 bytes, a width of
+  0, 4 or 8, an in-range zero field and zero padding. A single part
+  returns tail 0. For a pair the first part has no field, returns 139
+  and is followed by key (139,original op,0). The second must end the
+  sequence and its field receives the patch. Insert the supplied field
+  value little-endian. Reject every malformed or incomplete response.
+  A distinct key may be reused only within the same predecessor image.

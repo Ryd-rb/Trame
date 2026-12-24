@@ -14,7 +14,10 @@ Use Windows x64, PowerShell 7.2 or newer and a private, quiescent ordinary
 checkout. The one-time tool build uses MSVC x64 and the Windows SDK.
 Set `-VCVars` to an alternate absolute vcvars64.bat if needed. Build
 diagnostics include tool identities, compiler input paths, linker
-library output and maps. The Vulkan SDK's spirv-val checks the exact
+library output and maps. Prepare records SHA-256 identities for the actual
+source, included files, object, resolved libraries, map and executable of
+each tool. Compiler headers and libraries must come from the selected
+MSVC installation and Windows SDK. The Vulkan SDK's spirv-val checks the exact
 emitted modules outside the compiler, with the original Vulkan 1.2
 validation environment. Set `-Validator` to its absolute path as needed.
 Only Device needs a suitable GPU, installed driver, validation layer
@@ -26,6 +29,7 @@ $check = './tools/Verify-SelfHost.ps1'
 & $check -Session fresh01 -Mode Controls
 & $check -Session fresh01 -Mode Recovery
 & $check -Session fresh01 -Mode Programs
+& $check -Session fresh01 -Mode Install
 & $check -Session fresh01 -Mode Device
 ```
 
@@ -34,8 +38,22 @@ independent after Prepare. Programs needs all checked generations.
 Device needs the admitted applications. With the optional historical
 `-Stage0` executable the Bridge route can run alongside Recovery and
 Compare then checks all ten generation and replay directories together.
-All runs through Programs by default. Measure is a separate, explicit
+All runs through Install by default. Measure is a separate, explicit
 invocation after competing work has ended. Use the same frozen inputs.
+
+Install requires Controls, the selected route and Programs to pass with
+the same input and tool identities. It stages a kit in a new consumer
+directory, checks its inventory and repeats a complete self-build from
+source using only the installed executable and the read-only verifier.
+It compares that result and a replay with the checked C3, exercises an
+installed library and the service-free client, then uses the shipped
+export command for the clock, its tuned build and the device application.
+Each export has a separate input snapshot and evidence directory. The
+kit is published to `private/self-host-SESSION/installed-ROUTE/Trame`
+only after these checks. Keep the installation digest separately. See
+[installed instructions](INSTALLED.md) for export and replay details.
+The installation is a public development build. Device, the historical
+bridge comparison and protected release obligations remain separate.
 
 The launcher verifies the selected executable's SHA-256 through a held
 file handle and creates a single-process job before execution. It uses

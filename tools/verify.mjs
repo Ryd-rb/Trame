@@ -260,16 +260,19 @@ if(flags.includes('--self-host')){
   }
   const [ready,seed]=await both(()=>campaign('Prepare'),historical);
   if(ready){
+    let programs=false;
+    let controls=false;
     const [recovered,bridged]=await both(async()=>{
       const ok=await campaign('Recovery');
-      if(ok)await campaign('Programs');
+      if(ok)programs=await campaign('Programs');
       return ok;
     },async()=>{
-      await campaign('Controls');
+      controls=await campaign('Controls');
       if(seed)return campaign('Bridge','-Stage0',resolve('.trame-build/self-host/release/examples/stage0.exe'));
       return false;
     });
-    if(recovered && bridged)await campaign('Compare');
+    await both(async()=>{if(recovered && bridged)await campaign('Compare');},
+      async()=>{if(controls && programs)await campaign('Install');});
   }
   assert(!failures.length,'Self-host failures '+failures.join(', ')+' in '+logs);
 }
