@@ -34,17 +34,27 @@ app and `-Module PATH` for a separately pinned module. Use `systems/1` or
 Never execute region or monitor bytes as an operating system program.
 
 The raw compiler accepts a single source or an ordered, pinned module file.
-Use the following commands in the directory containing the source.
+These manual diagnostics bypass the isolated launcher. Run them in the
+directory containing the source. For audited rebuilds use Install in
+tools/Verify-SelfHost.ps1 from the frozen checkout. For checked
+application builds use Export-Trame.ps1 from the kit.
 Choose fresh output paths. Keep the original inputs for the independent
 check. Run a product only after that check.
 
 ```powershell
 $kit = 'C:\private\Trame'
 $c = "$kit\bin\tramec-native.exe"
+$manifest = (Get-FileHash -LiteralPath prior/manifest.trc -Algorithm SHA256).Hash.ToLowerInvariant()
 & $c build compiler.trc --target windows-x64 --out next
+if ($LASTEXITCODE) { throw 'Self-build failed' }
 & "$kit\verify\recovery-verify.exe" generations compiler.trc prior next
-& $c check next
-& $c replay next --out replay
+if ($LASTEXITCODE) { throw 'Generation mismatch' }
+& $c check next --expect $manifest
+if ($LASTEXITCODE) { throw 'Compiler check failed' }
+& $c replay next --out replay --expect $manifest
+if ($LASTEXITCODE) { throw 'Replay failed' }
+& "$kit\verify\recovery-verify.exe" generations compiler.trc prior next replay
+if ($LASTEXITCODE) { throw 'Replay mismatch' }
 ```
 
 Here `prior` is an independently admitted compiler package from the

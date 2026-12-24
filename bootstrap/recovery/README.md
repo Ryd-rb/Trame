@@ -26,13 +26,13 @@ two source exposures and their correction scope.
 The lead ran frozen development batches cd2cf74, d3d4b70 and 1e590543
 on2026-12-24. The earlier libraries campaign completed513722 calls and
 37647152 logical ticks. The lead reported that the actual Rust-free C0
-passed external check-bound on the full original source in the latest
+passed external check-bound on the full original source in the 1e590543
 wave. That wave also exposed source/migration, RV joint-evidence and
 fixed-point framing defects, and the C1 comparison reader's per-byte
 input overhead. Those findings and the revised public zero-byte file-write
-contract are addressed in the current source batch. This batch has not
-been built or run. Verification, timing and exact final artifact replay
-remain lead-coordinated; no complete integrated pass is claimed.
+contract were addressed in the subsequent source batch, which was unbuilt
+at its authoring freeze. Verification, timing and exact final artifact
+replay remained lead-coordinated.
 In the subsequent frozen fb45a42d wave, the lead reported successful
 interpreter/verifier and other tool builds, passing event, bootstrap,
 trials, proof, scope, service and inventory controls, and the expected
@@ -41,11 +41,20 @@ could not build because their RV helper and request vector shared the
 name cuts. The following focused batch corrected that collision and added
 duplicate-site indexing/position coverage. In the joined d6c8fb62 wave,
 named public split packages exposed a further verifier defect: a slower
-retained post was incorrectly charged as original logical time. The current
-source-only batch corrects that cost/time distinction and adds proposal
-controls; it has not been built or run. Prior tool passes are not a pass
-of these changed inputs.
-The following commands describe the available checks, not current results.
+retained post was incorrectly charged as original logical time. The next
+source-only batch corrected that cost/time distinction and added proposal
+controls; it was unbuilt at its authoring freeze.
+
+At checkpoint 43, the lead reported public checks on exact revision
+`38d482a31bf9d7e7791bc1f37767c46226208dfe`: 33 independent control families,
+failures 0. Both 250-module chains built and verified C0 through C3 plus
+confirmed replay; all 11 members matched across 10 directories. Each
+self-build completed 12647390553 steps. Programs, Install, Device and
+separate measurements passed on that exact revision. These are
+lead-reported development results, not protected-role or release claims.
+Clean reconstruction after retirement of the old bridge has yet to run.
+The following commands describe the available checks; later draft-time
+deferred statements retain their chronology and do not supersede this record.
 
 From a Visual Studio x64 developer prompt, with output and object files in
 a separate bounded build directory:

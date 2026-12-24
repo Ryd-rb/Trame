@@ -2,11 +2,7 @@
 
 [Verify-SelfHost.ps1](../../tools/Verify-SelfHost.ps1) drives the
 source bootstrap, independent checker, negative controls and application
-replays. Use the same frozen revision for every route. The legacy
-group `node tools/verify.mjs --self-host` also builds and tests the
-temporary stage zero in its own Cargo target, runs both chains and
-compares their complete packages. That historical route and its binary
-stay outside the recovery and application inputs.
+replays. Use the same frozen revision for every route. The [historical comparison driver](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/tools/verify.mjs) built a second stage zero and compared both complete chains. Reproduce that comparison in its original checkout. The current recovery and application routes have no dependency on that binary.
 
 ## Prerequisites and use
 
@@ -49,13 +45,17 @@ Pipeline creation and option failures go to stderr, as do the six
 expected fault masks. The formatter controls check every byte and
 initialization mark, including guard bytes and short buffers.
 
-With the optional historical
-`-Stage0` executable the Bridge route can run alongside Recovery and
-Compare then checks all ten generation and replay directories together.
+The current driver always starts at source. For a separate, read-only
+comparison, run `-Mode Compare -Reference DIRECTORY` on a completed
+recovery session. The reference directory must contain the same
+`compiler.trc` and the prior C0, C1, C2, C3 and confirmed packages.
+The current checker compares all ten directories. It never runs the
+prior executables. To run the original transition with its temporary
+predecessor, use the historical checkout linked above.
 All runs through Install by default. Measure is a separate, explicit
 invocation after competing work has ended. Use the same frozen inputs.
 
-Install requires Controls, the selected route and Programs to pass with
+Install requires Controls, Recovery and Programs to pass with
 the same input and tool identities. It stages a kit in a new consumer
 directory, checks its inventory and repeats a complete self-build from
 source using only the installed executable and the read-only verifier.
@@ -63,7 +63,7 @@ It compares that result and a replay with the checked C3, exercises an
 installed library and the service-free client, then uses the shipped
 export command for the clock, its tuned build and the device application.
 Each export has a separate input snapshot and evidence directory. The
-kit is published to `private/self-host-SESSION/installed-ROUTE/Trame`
+kit is published to `private/self-host-SESSION/installed-recovery/Trame`
 only after these checks. Keep the installation digest separately. See
 [installed instructions](INSTALLED.md) for export and replay details.
 The installation is a public development build. Device, the historical
@@ -93,12 +93,10 @@ This process and file isolation does not establish a separate OS install,
 adversarial containment or protected role separation.
 
 Each source bootstrap starts with the descriptor, its original modules,
-the source interpreter and the read-only verifier. Each route records
-this set in `logs/bootstrap-inputs.json`. The bridge adds its temporary
-predecessor for C0 and requires a separate `words` comparison before
-running its driver. Every C0 product is checked against the frozen
-source partition before use. The launcher then moves the seed binaries
-and any predecessor files to a separate evidence directory. It requires
+the source interpreter and the read-only verifier. The launcher records
+this set in `logs/bootstrap-inputs.json`. Every C0 product is checked
+against the frozen source partition before use. The launcher then moves
+the interpreter to a separate evidence directory. It requires
 exactly two executables in the working tree at this point, the admitted
 C0 and the read-only verifier. Each successor uses the preceding checked
 executable, a fresh directory and the same complete source manifest.

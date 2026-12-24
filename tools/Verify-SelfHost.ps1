@@ -3,14 +3,12 @@
 # new outputs. Only the separate verifier can validate a translation.
 [CmdletBinding()]
 param(
-    [ValidateSet('All','Prepare','Controls','Recovery','Bridge','Compare','Programs','Install','Device','Measure')]
+    [ValidateSet('All','Prepare','Controls','Recovery','Compare','Programs','Install','Device','Measure')]
     [string] $Mode = 'All',
     [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$')]
     [string] $Session = ('run-' + [guid]::NewGuid().ToString('N')),
     [ValidateRange(1,4)][int] $Jobs = 3,
-    [string] $Stage0,
-    [ValidateSet('recovery','bridge')]
-    [string] $Route = 'recovery',
+    [string] $Reference,
     [string] $VCVars,
     [string] $SignatureLibrary,
     [string] $Validator
@@ -18,6 +16,7 @@ param(
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows -or ![Environment]::Is64BitProcess) { throw 'Windows x64 is required' }
+if (($Mode -eq 'Compare') -ne [bool]$Reference) { throw 'Supply -Reference only with -Mode Compare' }
 $repo = Split-Path -Parent $PSScriptRoot
 $work = 'progress/provisional/self-host/compiler-01/work'
 $batch = Join-Path $repo "private/self-host-$Session"
@@ -38,6 +37,7 @@ $inputNames = $seedGrammar + @('bootstrap/rivo/seed/seed.trame','bootstrap/rivo/
     'examples/split.trame','examples/split.contract.trc','benchmarks/hardware/evidence/rv64.trc',
     'bootstrap/portable/evidence/powers.trc','examples/put.trame','examples/palette.trame',
     'tools/Verify-SelfHost.ps1','tools/Export-Trame.ps1','tools/History.ps1','tools/Session.ps1','tools/Project.ps1','tools/Compare.ps1',
+    'progress/retirement.json','KIT-SHA256','design/SHA256SUMS',
     'design/fixtures/lowering.json','design/examples/systems/put.trame','design/examples/systems/contract.json',
     'design/examples/systems/traces.json','design/examples/split/split.trame',
     'design/fixtures/isa.json','design/fixtures/proof.json','design/fixtures/split.json','design/examples/split/expected.json',
@@ -158,28 +158,19 @@ function Invoke-FullCampaign {
     $program = Join-Path $PSHOME 'pwsh.exe'
     $driver = Join-Path $repo 'tools/Verify-SelfHost.ps1'
     function New-CampaignStage([string] $Step) {
-        $call = @('-NoProfile','-NonInteractive','-File',$driver,'-Mode',$Step,'-Session',$Session,'-Route',$Route,'-Jobs',"$Jobs")
-        foreach ($option in 'Stage0','VCVars','SignatureLibrary','Validator') {
+        $call = @('-NoProfile','-NonInteractive','-File',$driver,'-Mode',$Step,'-Session',$Session,'-Jobs',"$Jobs")
+        foreach ($option in 'VCVars','SignatureLibrary','Validator') {
             $value = Get-Variable -Name $option -ValueOnly
             if ($value) { $call += @("-$option",[IO.Path]::GetFullPath($value,(Get-Location).ProviderPath)) }
         }
         @{label="campaign-$Step";program=$program;arguments=$call;dir=$repo}
     }
-    if ($Route -eq 'bridge' -and !$Stage0) { throw 'The bridge needs an explicit predecessor' }
-    # The independent recovery, storage tests and optional Rust bridge
-    # never share writable compiler products, logs, or temporary files.
+    # Each child has its own compiler products, logs and temporary files.
     $stages = @((New-CampaignStage 'Recovery'),(New-CampaignStage 'Controls'))
-    if ($Stage0) { $stages += New-CampaignStage 'Bridge' }
     $completed = Invoke-ParallelStages 'reconstruction' $stages
-    $follow = @()
-    if ($completed["campaign-$Route"]) { $follow += New-CampaignStage 'Programs' }
-    if ($completed['campaign-Recovery'] -and $Stage0 -and $completed['campaign-Bridge']) {
-        $follow += New-CampaignStage 'Compare'
-    }
-    if ($follow.Count) {
-        $outcomes = Invoke-ParallelStages 'consumers' $follow
-        if ($completed['campaign-Controls'] -and $outcomes['campaign-Programs'] -and
-            (!$Stage0 -or $outcomes['campaign-Compare'])) {
+    if ($completed['campaign-Recovery']) {
+        $outcomes = Invoke-ParallelStages 'consumers' @((New-CampaignStage 'Programs'))
+        if ($completed['campaign-Controls'] -and $outcomes['campaign-Programs']) {
             $null = Invoke-ParallelStages 'installation' @((New-CampaignStage 'Install'))
         }
     }
@@ -262,7 +253,7 @@ function Get-CampaignPin {
     [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($utf8.GetBytes(($config -join ' ')))).ToLowerInvariant()
 }
 function Confirm-Campaign([string] $Required) {
-    $marker = "$batch/logs/$Required-$Route-passed"
+    $marker = "$batch/logs/$Required-recovery-passed"
     if (!(Test-Path -LiteralPath $marker -PathType Leaf) -or
         [IO.File]::ReadAllText($marker,$utf8) -cne (Get-CampaignPin)) {
         throw "$Required needs to pass on these exact inputs first"
@@ -431,33 +422,21 @@ function Test-OriginalInputs($Sources = $original) {
         }
     }
 }
-function Close-Bootstrap([string] $Name) {
-    # Preserve the frozen seed separately. Only the admitted compiler and
-    # read-only verifier may remain executable for the successor builds.
-    $archive = "$batch/seed-$Name"
+function Close-Bootstrap {
+    # The interpreter leaves the successor workspace before C0 first runs.
+    $archive = "$batch/seed-recovery"
     New-PrivateDirectory $archive
-    $files = @($interpreter)
-    if ($Name -ceq 'bridge') {
-        if (@(Get-ChildItem -LiteralPath "$scope/installed" -Force).Count -ne 6) { throw 'Unexpected predecessor package' }
-        $files += 'bin/stage0.exe'
-        foreach ($member in 'sources.bin','lengths.bin','linked.trame','code.words','sites.tsv','input.trc') {
-            $files += "installed/$member"
-        }
-    }
-    foreach ($file in $files) {
-        $source = Join-Path $scope $file
-        Assert-PlainPath $source
-        if (![IO.File]::Exists($source)) { throw "Missing bootstrap file $file" }
-        if ($pins.ContainsKey($file) -and (Get-Pin $source) -cne $pins[$file]) { throw "Changed seed $file" }
-        Move-Item -LiteralPath $source -Destination (Join-Path $archive (Split-Path $file -Leaf)) -ErrorAction Stop
-        $pins.Remove($file)
-    }
+    $source = Join-Path $scope $interpreter
+    Assert-PlainPath $source
+    if ((Get-Pin $source) -cne $pins[$interpreter]) { throw 'Changed bootstrap interpreter' }
+    Move-Item -LiteralPath $source -Destination (Join-Path $archive 'recovery.exe') -ErrorAction Stop
+    $pins.Remove($interpreter)
 }
 function Confirm-GenerationTools([string] $Folder,[hashtable] $Expected) {
     $count = 0
     foreach ($file in Get-ChildItem -LiteralPath $Folder -Force -File -Recurse) {
-        if ($file.Extension -in '.dll','.lib','.a','.obj','.rlib','.rs','.js','.mjs','.cjs' -or
-            $file.Name -in 'Cargo.toml','Cargo.lock') { throw "Unexpected build input $($file.Name)" }
+        if ($file.Extension -in '.dll','.lib','.a','.obj','.rlib','.rmeta','.node','.rs','.js','.mjs','.cjs','.jsx' -or
+            $file.Name -in 'Cargo.toml','Cargo.lock','rust-toolchain','rust-toolchain.toml') { throw "Unexpected build input $($file.Name)" }
         if ($file.Extension -ine '.exe') { continue }
         $relative = [IO.Path]::GetRelativePath($Folder,$file.FullName).Replace('\','/')
         if (!$Expected.ContainsKey($relative)) { throw "Unexpected executable $relative" }
@@ -472,15 +451,23 @@ function Test-GenerationTools {
     $expected = @{'approved.exe'=$pins[$checker]}
     Copy-Bound "$scope/$checker" "$dir/approved.exe" $pins[$checker]
     Confirm-GenerationTools $dir $expected
-    foreach ($test in @(@('source.rs','Unexpected build input'),@('extra.exe','Unexpected executable'),
-                        @('ghost.dll','Unexpected build input'),@('Cargo.lock','Unexpected build input'))) {
-        $path = "$dir/$($test[0])"
+    foreach ($leaf in 'source.rs','extra.exe','ghost.dll','Cargo.lock','extra.rlib','metadata.rmeta',
+            'runtime.node','runner.js','loader.cjs','runner.mjs','preview.jsx','rust-toolchain.toml') {
+        $message = if ($leaf -ceq 'extra.exe') { 'Unexpected executable' } else { 'Unexpected build input' }
+        $path = "$dir/$leaf"
         Write-Record $path 'inert rejection control'
         try {
             Confirm-GenerationTools $dir $expected
             throw "Undeclared file accepted $path"
-        } catch { if (!$_.Exception.Message.StartsWith($test[1],[StringComparison]::Ordinal)) { throw } }
+        } catch { if (!$_.Exception.Message.StartsWith($message,[StringComparison]::Ordinal)) { throw } }
         [IO.File]::Delete($path)
+    }
+    # Retired selectors cannot inject a predecessor, even in a comparison.
+    $driver = Get-Command (Join-Path $repo 'tools/Verify-SelfHost.ps1') -CommandType ExternalScript
+    $modes = $driver.Parameters['Mode'].Attributes | Where-Object { $_ -is [Management.Automation.ValidateSetAttribute] }
+    if ($driver.Parameters.ContainsKey('Stage0') -or $driver.Parameters.ContainsKey('Route') -or
+        'Bridge' -in $modes.ValidValues -or 'Compare' -notin $modes.ValidValues) {
+        throw 'Bootstrap selector boundary'
     }
     $expected['approved.exe'] = '0'*64
     try {
@@ -504,30 +491,13 @@ function Save-Generation([string] $Name) {
     if ($products.Count -ne 11) { throw 'Compiler package membership' }
     Write-Record "$scope/logs/$Name-products.json" ($products | ConvertTo-Json)
 }
-function Invoke-Reconstruction([string] $Name) {
-    Copy-Inputs "$batch/$Name" -CompilerOnly
+function Invoke-Reconstruction {
+    Copy-Inputs "$batch/recovery" -CompilerOnly
     Start-Stage 'freeze' $interpreter @('freeze','compiler.trc','bound')
     $stream = @('compare','bound/sources.bin','bound/lengths.bin')
-    if ($Name -eq 'bridge') {
-        if (!$Stage0) { throw 'The bridge needs the external development stage-zero artifact' }
-        $pin = Get-Pin $Stage0
-        Copy-Bound $Stage0 "$scope/bin/stage0.exe" $pin
-        $script:pins['bin/stage0.exe'] = $pin
-        Start-Stage 'predecessor' 'bin/stage0.exe' @('prepare','installed')
-        foreach ($file in 'sources.bin','lengths.bin') {
-            if ((Get-Pin "$scope/installed/$file") -cne (Get-Pin "$scope/bound/$file")) {
-                throw "Predecessor binding $file"
-            }
-        }
-        if ((Get-Pin "$scope/installed/input.trc") -cne $original['compiler.trc']) { throw 'Predecessor descriptor' }
-        Start-Stage 'predecessor-words' $checker @('words','bound/sources.bin','bound/lengths.bin',
-            'installed/linked.trame','installed/code.words','installed/sites.tsv')
-        Start-Stage 'C0-build' 'bin/stage0.exe' @('events','installed','C0') -Observe $stream -Timeout 86400000
-    } else {
-        Start-Stage 'C0-build' $interpreter @('bootstrap','compiler.trc','C0') -Timeout 86400000
-    }
+    Start-Stage 'C0-build' $interpreter @('bootstrap','compiler.trc','C0') -Timeout 86400000
     Save-Generation 'C0'
-    Close-Bootstrap $Name
+    Close-Bootstrap
     foreach ($number in 1..3) {
         Confirm-GenerationTools $scope $pins
         Test-OriginalInputs $compilerInputs
@@ -549,7 +519,8 @@ function Invoke-Reconstruction([string] $Name) {
     Write-Record "$scope/generations.json" ($pins | ConvertTo-Json)
 }
 function Select-Generation([string] $Label = $Mode) {
-    Select-Scope "$batch/$Route"
+    Confirm-Campaign 'Recovery'
+    Select-Scope "$batch/recovery"
     Test-OriginalInputs $compilerInputs
     $chain = Get-Content -Raw -LiteralPath "$scope/generations.json" | ConvertFrom-Json -AsHashtable
     foreach ($number in 0..3) {
@@ -561,12 +532,24 @@ function Select-Generation([string] $Label = $Mode) {
     if ($Mode -eq 'Programs') { Copy-StageFiles $original -Additional }
     Test-OriginalInputs
 }
-function Compare-Routes {
-    Select-Scope $batch
-    Copy-Bound "$tools/recovery-verify.exe" "$batch/$checker" $installed['recovery-verify.exe']
-    Start-Stage 'cross-bootstrap' $checker @('generations','recovery/compiler.trc',
-        'recovery/C0','recovery/C1','recovery/C2','recovery/C3','recovery/confirmed',
-        'bridge/C0','bridge/C1','bridge/C2','bridge/C3','bridge/confirmed')
+function Compare-Generations {
+    Confirm-Campaign 'Recovery'
+    Select-Scope "$batch/recovery"
+    Test-OriginalInputs $compilerInputs
+    $prior = [IO.Path]::TrimEndingDirectorySeparator([IO.Path]::GetFullPath($Reference,(Get-Location).Path))
+    Assert-PlainPath $prior
+    if ($prior -eq $scope -or (Get-Pin "$prior/compiler.trc") -cne $original['compiler.trc']) {
+        throw 'Expected a separate run with the same compiler sources'
+    }
+    # The other run contributes data only. Always use this run's admitted checker.
+    $stages = @('C0','C1','C2','C3','confirmed')
+    $other = foreach ($step in $stages) {
+        $dir = Join-Path $prior $step
+        Assert-PlainPath $dir
+        $dir
+    }
+    Start-Stage 'cross-bootstrap' $checker (@('generations','compiler.trc') + $stages + @($other))
+    Test-OriginalInputs $compilerInputs
 }
 function New-Descriptor([string] $File,[string[]] $Parts) {
     $rows = foreach ($part in $Parts) {
@@ -1481,11 +1464,10 @@ function Test-InstalledRefusal([string] $Kit,[string] $Digest) {
 }
 function Install-DevelopmentTools {
     if ($failures.Count) { throw 'Earlier verification is incomplete' }
-    if ($Mode -ne 'All') {
-        foreach ($required in 'Controls',$Route,'Programs') { Confirm-Campaign $required }
-    }
+    Confirm-Campaign 'Controls'
+    Confirm-Campaign 'Programs'
     Select-Generation 'install'
-    $consumer = "$batch/installed-$Route"
+    $consumer = "$batch/installed-recovery"
     New-PrivateDirectory $consumer
     Initialize-Boundary $consumer
     $stage = "$consumer/Trame.pending"
@@ -1526,7 +1508,7 @@ function Install-DevelopmentTools {
     $kit = "$consumer/Trame"
     [IO.Directory]::Move($stage,$kit)
     Confirm-Installation $kit $digest
-    Write-Record "$batch/logs/install-$Route.trc" "!1 (format trame.installed/1 route $Route sha256 '$digest')"
+    Write-Record "$batch/logs/install-recovery.trc" "!1 (format trame.installed/1 route recovery sha256 '$digest')"
     Write-Host "Verified development installation $kit SHA-256 $digest"
 }
 function Select-Applications {
@@ -1652,7 +1634,7 @@ function Test-Devices {
         }
     }
     $lifecycle = '--lifecycle requires --probe 6 or longer, --workload, --validation and rendering'
-    $mode = 'select one mode, use --isa, --validation and --workload with --probe'
+    $modeMessage = 'select one mode, use --isa, --validation and --workload with --probe'
     $i=0
     foreach ($case in @(
         @($exe,$lifecycle,(@('--probe','5','--lifecycle') + $base)),
@@ -1660,9 +1642,9 @@ function Test-Devices {
         @($exe,'--kernel-totals and --frame-times select different timestamp scopes',
             (@('--probe','1','--kernel-totals','--frame-times') + $base)),
         @($exe,'device timing, samples and --fast-compile require --probe',@('--fast-compile')),
-        @($exe,$mode,@('--validation')),
+        @($exe,$modeMessage,@('--validation')),
         @('products/clock/program.exe','--samples requires --profile',@('--samples')),
-        @('products/clock/program.exe',$mode,@('--profile','2','--check')))) {
+        @('products/clock/program.exe',$modeMessage,@('--profile','2','--check')))) {
         Invoke-Group "bad-options-$i" {
             Start-Stage "bad-options-$i" $case[0] $case[2] @(1) -Policy device -Timeout 60000
             $text = [IO.File]::ReadAllText("$scope/logs/bad-options-$i.out",$utf8)
@@ -1690,13 +1672,10 @@ if ($Mode -eq 'Controls') {
     Invoke-Group 'public-controls' { Copy-Inputs "$batch/controls"; Test-Controls }
 }
 if ($Mode -eq 'Recovery') {
-    Invoke-Group 'recovery-chain' { Invoke-Reconstruction 'recovery' }
-}
-if ($Mode -eq 'Bridge') {
-    Invoke-Group 'bridge-chain' { Invoke-Reconstruction 'bridge' }
+    Invoke-Group 'recovery-chain' { Invoke-Reconstruction }
 }
 if ($Mode -eq 'Compare') {
-    Invoke-Group 'compare-routes' { Compare-Routes }
+    Invoke-Group 'compare-generations' { Compare-Generations }
 }
 if ($Mode -eq 'Programs') {
     Invoke-Group 'programs' { Select-Generation; Test-Programs }
@@ -1711,8 +1690,8 @@ if ($Mode -eq 'Measure') {
 }
 Test-SourceSelection
 if ($failures.Count) {
-    Write-Record "$batch/logs/$Mode-$Route-failures.txt" ($failures -join [Environment]::NewLine)
+    Write-Record "$batch/logs/$Mode-recovery-failures.txt" ($failures -join [Environment]::NewLine)
     throw "$($failures.Count) verification groups failed. See $batch"
 }
-Write-Record "$batch/logs/$Mode-$Route-passed" (Get-CampaignPin)
+Write-Record "$batch/logs/$Mode-recovery-passed" (Get-CampaignPin)
 Write-Host "Completed development campaign $Mode at $batch. Protected and release checks remain separate."

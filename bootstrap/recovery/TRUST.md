@@ -7,12 +7,18 @@ Cargo, Node, LLVM, external helper or generated host source. Separate binaries
 in one writable workspace do not establish protected role isolation.
 
 The lead ran frozen development batches cd2cf74, d3d4b70, 1e590543, fb45a42d and d6c8fb62 on2026-12-24.
-The latest correction batch has not been built, run, linted or tested.
-The lead owns all execution after the next freeze. No complete integrated
-pass or successful bootstrap is asserted. All controls are public development
-controls, not blind or official review. The later paragraphs retain the
-chronological pre-freeze design record; their draft-time statements that
-execution was deferred are not current verification results.
+Those corrections were source-only at their authoring freezes; the lead
+owns execution. At checkpoint 43 the lead reported public checks on exact
+revision `38d482a31bf9d7e7791bc1f37767c46226208dfe`: 33 independent control
+families, failures 0; both 250-module chains built and verified C0 through
+C3 plus confirmed replay; all 11 members matching across 10 directories;
+12647390553 completed steps on each self-build. Programs, Install, Device
+and separate measurements passed on that exact revision. Clean
+reconstruction after retirement of the old bridge has yet to run.
+These are lead-reported public development results, not blind or official
+review, protected role isolation, general correctness, admission or release
+authority. The later paragraphs retain the chronological pre-freeze design
+record; their draft-time deferred statements are not current results.
 
 The previous focused source-only correction renamed the broad-control RV
 helper after the lead's MSVC collision diagnostic. Its duplicate-site
@@ -35,9 +41,9 @@ subjects and manually encoded native bytes, with literal cost/path/peak
 assertions and rebound corruption controls. They do not reuse a positive
 checker verdict or a producer product as an expected answer. Candidate
 pin failures are not bypassed or converted into silent exclusions. M1/W1
-time and identity requirements are unchanged. The current source batch
-has not been built, run, linted or tested; complete native/product replay
-remains the lead's responsibility after freeze.
+time and identity requirements are unchanged. That source batch was
+unbuilt and unexecuted at its authoring freeze; the checkpoint 43 status
+above records the later lead-reported public checks.
 
 The original compact/specification contracts and parent-published TARGET.md
 are the semantic inputs. Public input subjects and ISA specifications are
