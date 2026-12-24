@@ -19,9 +19,18 @@ and no further legacy producer code will be consulted. Retain separate
 review of this new implementation and exact products; no isolated role
 or official audit result is asserted here.
 
-No build, test, lint, generator or produced program has been run for this work.
-The owner requires the lead to freeze the entire implementation before the
-first bulk verification. The following commands are deferred instructions.
+After the first frozen batch, authorized diagnosis also read the original
+public hardware and sparse-minimum library subjects. TRUST.md records those
+two source exposures and their correction scope.
+
+The lead ran the first frozen development batch, revision cd2cf74, on
+2026-12-24. Its independent diagnostics identified a standalone historical
+include dependency, a duplicate-site control fixture, scope diagnostic
+precedence, modeled GPIO flip observations and a sparse-table construction
+grant. The correction batch below has not been built or run. Verification
+and exact final artifact replay remain lead-coordinated after the next
+freeze; no complete integrated pass or successful bootstrap is claimed.
+The following commands describe the available checks, not current results.
 
 From a Visual Studio x64 developer prompt, with output and object files in
 a separate bounded build directory:
@@ -189,9 +198,9 @@ headers, read-only data, imports, relocations, unwind records, origins,
 native map, body extent and padding. It reconstructs every fixed startup,
 OS service, fault and event writer byte from the separate normative target
 contract; any deviation fails. A source-site comparison alone never passes
-this command. No supplied native image is loaded into the process. This
-complete checker implementation and the contract remain unexecuted and
-unreviewed development work until the deferred bulk pass.
+this command. No supplied native image is loaded into the process. The
+implementation remains development work; current verification status is
+recorded above and does not establish a complete checker review.
 
 The closed subset supports bool, pointers, all ten integer types, all
 26 closed scalar/call/memory operations, ordered block transfers and
@@ -401,9 +410,10 @@ alarm reachability is separately scoped to normal zero and at most one allowed
 bit flip. Excluding bit7 requires removal and invalidates the former witness.
 It performs no hardware access. Diagnostic schedule discovery runs privately
 against the original source during the deferred campaign, followed by a fresh
-exact replay. Reported counts concern successful replay cases, not timing or
-universal branch/path coverage. Every campaign remains unexecuted until the
-lead freezes the whole batch.
+exact replay. The full campaign requires357 successful calls, including32
+explicit flips. Initial FIFO values and post-flip observations are checked
+separately. Reported counts concern successful replay cases, not timing or
+universal branch/path coverage. The corrected campaign awaits lead replay.
 
 `web-rules-source` independently parses and types the original compact
 `!w1` finite rules form. `web-rules-guards` additionally checks a bounded
@@ -444,7 +454,8 @@ identity. Wire tickets alone do not authorize reused lifetimes. All services
 are explicitly denied in this development adapter. The model performs no
 host I/O and treats denied opaque requests as bytes; it does not establish
 image encoding validity, service authority, error relations or progress for
-an arbitrary module. All new code and controls remain unexecuted.
+an arbitrary module. These are development controls subject to the batch
+verification status above.
 
 `check-bound SOURCES LENGTHS INPUT.TRC PACKAGE [PLAYER]` additionally binds
 the package to externally selected original source, partition and exact input
@@ -685,7 +696,7 @@ are outside the standalone three-record service ABI and issue no authority.
 cover contract/result/constraint differences, first boundary witnesses,
 raw identity, framing, all-site versus outcome coverage, exact helper
 bindings, missing/stale evidence, lineage, revision and proof failures.
-It has not been built or run.
+Its correction-batch status is recorded above.
 
 The separate read-only immutable-package entry is:
 
@@ -781,8 +792,9 @@ the selected independently built DLL against writes, verify its explicit pin,
 load only its absolute path with constrained dependency search and exercise
 actual exports, layouts, callbacks and refusal paths. Public placeholders and
 an unavailable/invalid/I/O callback never establish a valid signature. No
-private signer or service dependency enters the compiler kit. These controls
-remain unexecuted; the trusted host separately tests real provider integration.
+private signer or service dependency enters the compiler kit. The trusted
+host separately tests real provider integration; development controls do
+not establish that integration.
 
 recovery-closure-tests.exe MODEL SEMANTICS and
 recovery-approval-tests.exe MODEL SEMANTICS are separate development-only
@@ -790,8 +802,8 @@ controls, never dependencies of either checker. They independently build
 their own public control records, retain a fresh private scratch tree and
 print its location for diagnosis and lead-owned bounded cleanup. Approval
 controls use inert public byte placeholders and an unavailable callback;
-they do not sign anything or establish any signature validity. Both remain
-unbuilt and unexecuted until the complete batch freeze.
+they do not sign anything or establish any signature validity. Their
+development results cannot grant approval authority.
 
 `derivation` is available in full and verification-only recovery. All three
 inputs are exact compact files, each at most4MiB. PROBLEM is the externally
@@ -865,7 +877,8 @@ an exported worker, native dispatch or OS enforcement. The host must bind
 those separately before any scoped artifact can be admitted. No outcome
 credits transfer from a sample to a new input or from one stage to another.
 `recovery-proof-tests.exe` and `recovery-scope-tests.exe` take no arguments
-and contain independent compact controls. Both remain unexecuted.
+and contain independent compact controls. The corrected scope diagnostic
+expectation awaits lead replay.
 
 `preview` checks byte transport only, in both full and verification-only
 recovery. It requires the exact reviewed template and a WebAssembly-v1
@@ -893,7 +906,7 @@ and no positive transport claim. `recovery-preview-tests.exe GENERIC-TEMPLATE`
 exercises only generic text/bit transport and canonical base64 refusal cases,
 using a separately decoded/replayed one-return W1 control. It never opens
 or exercises the workshop, browser, pixels, colors or visual metadata.
-These source-only controls remain unexecuted.
+These are technical transport controls, not browser execution evidence.
 
 `recovery historical KITDIR VECTORS.trc` is available only in the full
 development runner. KITDIR is the exact ten-file private mirror listed by
@@ -931,7 +944,7 @@ takes no arguments and supplies independent failing stream buffers for
 mid-record/end checks, failed writes, truncation and first divergence.
 The existing approval controls also check the exact7-role trial signature
 shape with inert placeholders; this does not authenticate signatures or
-admit a trial. All these sources and controls remain unexecuted.
+admit a trial. Current batch verification status is recorded above.
 
 The closed source/TCODE path retains separate limits: original and joined
 source4MiB, TCODE524288 words, sites/origins4MiB each, transfer256,
@@ -952,8 +965,9 @@ unresolved. Event comparison is streaming with
 first divergence and exact EOF, retaining one record (at most6176 bytes),
 not the complete bounded run. These are storage bounds, not timing claims.
 The independently padded3282043-byte/250-module and exact4MiB partitions,
-one-over source refusal and exact/one-over output-grant controls remain
-unexecuted; no performance measurement or producer inspection was used.
+one-over source refusal and exact/one-over output-grant controls exercise
+those bounds. No performance measurement or producer inspection was used;
+the actual original compiler run remains necessary.
 
 Reproduce rereads the exact seven-member written folder against the
 already verified in-memory bytes, including build.bin and full EOF.
@@ -964,7 +978,7 @@ last check. `recovery-bootstrap-io-tests.exe NEW_PRIVATE_OUTDIR` exercises
 the post-write transport with deliberately non-executable literal bytes:
 every member's changed byte, short/suffixed bytes, missing member and
 contamination. Its retained private folders are control data, not compiler
-products. This source-only control remains unexecuted.
+products. Current batch verification status is recorded above.
 
 `trials` is a full-runner-only raw development exercise. It does not
 check final compiler products or consult expected verdicts. The independently
@@ -1008,11 +1022,19 @@ unsupported/resource exhaustion exits3, and other legacy recovery exit
 classes are unchanged. No logical fault can produce status observed.
 `recovery-trials-tests.exe NEW_PRIVATE_OUTDIR` contains independently
 authored raw-codec, readiness,128-bit, pointer, fuel, capacity and folder
-controls. It takes no historical expected verdict as an input. All remain
-source-only and unexecuted.
+controls. It takes no historical expected verdict as an input. Current
+batch verification status is recorded above.
 
-`tests.cpp` contains unexecuted public controls for malformed compact
+`tests.cpp` contains public development controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import
 substitution, wide arithmetic and faults, pointer grants and memory,
 parallel transfers, fuel, exact words/sites and trace divergence.
+Its32 independent families run in their original order and collect failures
+instead of stopping at the first one. Each failure identifies its family,
+and recovery errors include kind, part and offset. A nonzero failure count
+keeps the executable unsuccessful. Scope controls likewise collect their
+independent groups and report actual versus expected diagnostic codes.
+Sparse-table controls preserve the original call grid while requiring
+read/write access during construction, exact valid-cell stores, unchanged
+source bytes and unchanged byte/initialization tails and invalid row cells.
 There are no image, raster, pixel, screenshot or visual tests.

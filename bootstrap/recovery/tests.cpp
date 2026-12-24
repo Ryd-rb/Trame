@@ -47,6 +47,10 @@ void compact_controls() {
     unquoted.replace(unquoted.find("'1'"),3,"1"); invalid(unquoted);
     invalid("!s1 (name T entry f decls [[fn f [] [] C [[b [] [] [s ret []]] [cold [] [[s [] [store u8] [unknown [u8 '1']]]] [r ret []]]]]])");
     invalid("!s1 (name T entry f decls [[fn f [] [] C [[b [] [] [s if [bool +] [b []] [missing []]]]]]])");
+    bool duplicate_rejected=false;
+    try{one("!s1 (name T entry f decls [[fn f [] [] C [[b [] [] [choose if [bool +] [yes []] [no []]]] [yes [] [] [done ret []]] [no [] [] [done ret []]]]]])");}
+    catch(const Error& error){duplicate_rejected=std::string(error.what())=="duplicate site in function";}
+    require(duplicate_rejected,"duplicate site in a cold branch was not rejected by the source rule");
 }
 void closed_resource_controls() {
     closed_image_budget(524288,4194304,4194304/32);
@@ -90,10 +94,10 @@ void memory_controls() {
     const std::string load = "!s1 (name T entry f decls [[fn f [ptr] [u64] C [[b [[p ptr]] [[s [[v u64]] [load u64] [p]]] [t ret [v]]]]]])";
     std::vector<Region> rs; rs.emplace_back(8,8,true);
     auto x = evaluate(load,{{0,0}},rs); require(x.fault == 9 && !x.completed,"uninitialized load");
-    std::fill(rs[0].initialized.begin(),rs[0].initialized.end(),1); rs[0].bytes[0]=42;
+    std::fill(rs[0].initialized.begin(),rs[0].initialized.end(),uint8_t{1}); rs[0].bytes[0]=42;
     x = evaluate(load,{{0,0}},rs); require(!x.fault && x.results[0] == Wide(42),"initialized little-endian load");
     x = evaluate(load,{{1,0}},rs); require(x.fault == 8,"load interval before alignment");
-    rs[0] = Region(16,8,true); std::fill(rs[0].initialized.begin(),rs[0].initialized.end(),1);
+    rs[0] = Region(16,8,true); std::fill(rs[0].initialized.begin(),rs[0].initialized.end(),uint8_t{1});
     x = evaluate(load,{{1,0}},rs); require(x.fault == 7,"misaligned load");
     x = evaluate(load,{{0,1}},rs); require(x.fault == 5,"pointer identity outside grants");
     const std::string store = "!s1 (name T entry f decls [[fn f [ptr] [] C [[b [[p ptr]] [[s [] [store u8] [p [u8 '1']]]] [t ret []]]]]])";
@@ -316,7 +320,21 @@ void surface_controls(){
     std::string guide="!b2 (name App target windows-x64-vulkan13 entry main sources :3 main C G requires :1 Required build :1 Build play :1 Play notes :1 Notes verify :\n  :4 1 0 1 0\n)";auto guide_bytes=bytes(guide);auto project=SurfaceReader().read(parts,&guide_bytes);require(project.workloads.size()==1 && project.workloads[0].steps==1,"surface exact project workload decoding");guide.replace(guide.find(":4 1 0 1 0"),10,":4 neg 0 0 1 0");guide_bytes=bytes(guide);refused=false;try{SurfaceReader().read(parts,&guide_bytes);}catch(const Error&){refused=true;}require(refused,"project negative zero accepted");
     std::string memory="!k2 (name M entry bump const () decls :\n  fn bump v target:m ::\n    put target 0 ++ target.0 1\n    ret\n)";auto memory_source=KernelChecker().check(Revision2Reader(memory).read());PureKernelEvaluator memory_machine(memory_source);SurfaceMemory buffers={{7}};require(memory_machine.invoke_buffers(0,{0},buffers)==0 && buffers[0][0]==8,"independent original CPU loan load/store replay");
     std::vector<uint8_t> originals,lengths;for(auto& part:full){append64(lengths,part.size());originals.insert(originals.end(),part.begin(),part.end());}auto training_descriptor=bytes("!1 (format trame.training/1 runs [[4294967295 3 2]])");configure_application(bound,training_descriptor,"surface/1",originals,lengths);auto extended=word_file(application_plan(surface_plan(subject),bound,expanded,subject.cpu.functions.size()));require(extended[27]==1 && extended[28]==0 && extended[29]==1 && extended[30]==plan.size() && extended.size()==plan.size()+20 && extended[extended.size()-4]==UINT32_MAX && extended.back()==0,"training plan extension lost mode, hashes, raw seed or zero sum");SurfaceReplay training_replay(subject,expanded);auto trained=training_replay.training(bound);auto feedback=bytes(application_feedback(bound,trained));require(application_training(originals,lengths,training_descriptor,bytes(runtime),bytes(linked),feedback)==1,"independent training workloads or exact feedback differ");require(application_training(originals,lengths,feedback,bytes(runtime),bytes(linked),feedback)==1,"tuned sums/counts do not revalidate original training");auto corrupted=feedback;corrupted.back()=' ';refused=false;try{application_training(originals,lengths,training_descriptor,bytes(runtime),bytes(linked),corrupted);}catch(const Error& e){refused=e.kind=="divergence";}require(refused,"training feedback suffix mutation accepted");
-    auto conditional_full=full;std::string conditional_cpu=cpu;auto body=conditional_cpu.find("fn constant_word i ::\n    return 0");conditional_cpu.replace(body,std::string("fn constant_word i ::\n    return 0").size(),"fn constant_word i ::\n    otherwise + ::\n      return 0\n    ::\n      return 1");conditional_full[1]=bytes(conditional_cpu);std::string conditional_linked=linked;auto declaration=conditional_linked.find(declarations[1]);conditional_linked.replace(declaration,declarations[1].size(),"[fn K_constant_word [] [i32] K_constant_word_contract [[b [] [] [choose if [bool +] [yes []] [no []]]] [yes [] [] [done ret [[i32 '0']]]] [no [] [] [done ret [[i32 '1']]]]]]");auto conditional_input=bound_application_inputs(conditional_full,bytes(runtime));originals.clear();lengths.clear();for(auto& part:conditional_full){append64(lengths,part.size());originals.insert(originals.end(),part.begin(),part.end());}configure_application(conditional_input,training_descriptor,"surface/1",originals,lengths);auto conditional_source=SurfaceReader().read(conditional_input.subjects);auto conditional_program=surface_expansion(conditional_source,bytes(conditional_linked),bytes(runtime));SurfaceReplay conditional_replay(conditional_source,conditional_program);auto counted=conditional_replay.training(conditional_input);require(counted.branches==std::vector<std::array<uint64_t,2>>{{2,0}},"training did not count canonical CPU branch outcomes in word order");auto conditional_feedback=bytes(application_feedback(conditional_input,counted));require(application_training(originals,lengths,conditional_feedback,bytes(runtime),bytes(conditional_linked),conditional_feedback)==1,"tuned source branch feedback did not replay independently");
+    auto conditional_full=full;std::string conditional_cpu=cpu;
+    auto body=conditional_cpu.find("fn constant_word i ::\n    return 0");
+    conditional_cpu.replace(body,std::string("fn constant_word i ::\n    return 0").size(),"fn constant_word i ::\n    otherwise + ::\n      return 0\n    ::\n      return 1");
+    conditional_full[1]=bytes(conditional_cpu);std::string conditional_linked=linked;
+    auto declaration=conditional_linked.find(declarations[1]);
+    conditional_linked.replace(declaration,declarations[1].size(),"[fn K_constant_word [] [i32] K_constant_word_contract [[b [] [] [choose if [bool +] [yes []] [no []]]] [yes [] [] [yes_done ret [[i32 '0']]]] [no [] [] [no_done ret [[i32 '1']]]]]]");
+    auto conditional_input=bound_application_inputs(conditional_full,bytes(runtime));originals.clear();lengths.clear();
+    for(auto& part:conditional_full){append64(lengths,part.size());originals.insert(originals.end(),part.begin(),part.end());}
+    configure_application(conditional_input,training_descriptor,"surface/1",originals,lengths);
+    auto conditional_source=SurfaceReader().read(conditional_input.subjects);
+    auto conditional_program=surface_expansion(conditional_source,bytes(conditional_linked),bytes(runtime));
+    SurfaceReplay conditional_replay(conditional_source,conditional_program);auto counted=conditional_replay.training(conditional_input);
+    require(counted.branches==std::vector<std::array<uint64_t,2>>{{2,0}},"training did not count canonical CPU branch outcomes in word order");
+    auto conditional_feedback=bytes(application_feedback(conditional_input,counted));
+    require(application_training(originals,lengths,conditional_feedback,bytes(runtime),bytes(conditional_linked),conditional_feedback)==1,"tuned source branch feedback did not replay independently");
 }
 void systems_controls(){
     auto bytes=[](const std::string& value){return std::vector<uint8_t>(value.begin(),value.end());};auto contract=[](std::vector<SystemType> input,std::vector<SystemType> output,uint64_t effects){SystemContract c;c.identity="public-control";c.authority="development-only";c.bytes=1;c.inputs=std::move(input);c.outputs=std::move(output);c.effects=effects;return c;};auto task=[](uint64_t actor){SystemChoice c;c.actor=actor;return c;};
@@ -483,12 +501,29 @@ void source_binding_controls(){
 }
 }
 int main() {
-    try {
-        compact_controls(); closed_resource_controls(); integer_controls(); memory_controls(); transfer_controls(); encoding_and_event_controls(); target_controls();
-        finite_controls(); native_finite_controls(); package_and_monitor_controls(); revision2_controls(); graphics_controls(); compute_controls();
-        surface_controls(); systems_controls(); scheduled_wire_controls(); exercise_controls(); scheduled_directory_controls(); named_scheduled_controls();
-        web_rules_controls(); web_target_controls(); web_module_controls(); original_corpus_controls(); generation_controls(); client_target_controls();
-        player_target_controls(); hardware_controls(); rv_controls(); monitor_vm_controls(); fixed_point_controls(); source_controls(); source_binding_controls();
-        std::cout << "recovery public development controls passed\n"; return 0;
-    } catch (const std::exception& e) { std::cerr << e.what() << '\n'; return 1; }
+    struct Family {const char* name;void (*run)();};
+    const Family families[]={
+        {"compact",compact_controls},{"closed-resource",closed_resource_controls},{"integer",integer_controls},
+        {"memory",memory_controls},{"transfer",transfer_controls},{"encoding-and-event",encoding_and_event_controls},
+        {"target",target_controls},{"finite",finite_controls},{"native-finite",native_finite_controls},
+        {"package-and-monitor",package_and_monitor_controls},{"revision2",revision2_controls},{"graphics",graphics_controls},
+        {"compute",compute_controls},{"surface",surface_controls},{"systems",systems_controls},
+        {"scheduled-wire",scheduled_wire_controls},{"exercise",exercise_controls},{"scheduled-directory",scheduled_directory_controls},
+        {"named-scheduled",named_scheduled_controls},{"web-rules",web_rules_controls},{"web-target",web_target_controls},
+        {"web-module",web_module_controls},{"original-corpus",original_corpus_controls},{"generation",generation_controls},
+        {"client-target",client_target_controls},{"player-target",player_target_controls},{"hardware",hardware_controls},
+        {"rv",rv_controls},{"monitor-vm",monitor_vm_controls},{"fixed-point",fixed_point_controls},
+        {"source",source_controls},{"source-binding",source_binding_controls}
+    };
+    size_t failures=0,completed=0;
+    for(const auto& family:families){
+        try{family.run();std::cout<<family.name<<" passed\n";}
+        catch(const Error& error){++failures;std::cerr<<family.name<<": "<<error.kind<<" part "<<error.part<<" offset "<<error.offset<<": "<<error.what()<<'\n';}
+        catch(const std::exception& error){++failures;std::cerr<<family.name<<": "<<error.what()<<'\n';}
+        catch(...){++failures;std::cerr<<family.name<<": unknown control failure\n";}
+        ++completed;
+    }
+    std::cout<<"completed "<<completed<<" independent control families; failures "<<failures<<'\n';
+    if(failures)return 1;
+    std::cout << "recovery public development controls passed\n";return 0;
 }

@@ -6,9 +6,13 @@ the Windows loader/OS. The delivered verification route requires no Rust,
 Cargo, Node, LLVM, external helper or generated host source. Separate binaries
 in one writable workspace do not establish protected role isolation.
 
-The implementation has not been built, run, linted or tested. The owner requires
-the lead to freeze the complete implementation before the first bulk pass.
-All controls are public development controls, not blind or official review.
+The lead ran the first frozen development batch cd2cf74 on2026-12-24.
+The subsequent correction batch has not been built, run, linted or tested.
+The lead owns all execution after the next freeze. No complete integrated
+pass or successful bootstrap is asserted. All controls are public development
+controls, not blind or official review. The later paragraphs retain the
+chronological pre-freeze design record; their draft-time statements that
+execution was deferred are not current verification results.
 
 The original compact/specification contracts and parent-published TARGET.md
 are the semantic inputs. Public input subjects and ISA specifications are
@@ -35,7 +39,28 @@ selected, snapshotted, linked, parsed and interpreted only at command runtime.
 The33-file identity includes paths, lengths and raw bytes. Independent C++
 models provide the public development expectations. Source branch inventory
 and concrete outcomes are reported separately from universal/path claims.
-No new campaign has been run, and there are no image or physical tests.
+That initial campaign implementation preceded the lead-run first frozen
+batch. There are no image or physical tests.
+
+After the first frozen batch, the lead explicitly authorized diagnosis reads
+of progress/provisional/devices/ports-01/work/library/hardware.trame and
+stdlib/indexes/sparse_min.trame, together with their public contracts and
+the named direct recovery diagnostics. These two source exposures occurred
+after the independent campaigns were written. They informed the corrections
+to post-flip FIFO observations and the sparse construction read/write grant.
+No other original library implementation, compiler/builder implementation,
+legacy evaluation body or answer key was consulted for this correction batch.
+
+The source-only correction batch also supplies standalone historical helper
+dependencies, distinct branch-site fixture labels, an explicit cold duplicate
+site refusal and scope-map diagnostic precedence. The hardware campaign
+retains all357 successful calls and32 explicit flips. Sparse controls retain
+the original workload and check valid-cell store counts, source preservation,
+invalid row cells, excess-capacity bytes and initialization tails. Independent
+control families now collect diagnostics after earlier family failures.
+MSVC warning corrections make existing byte types and unsigned comparisons
+explicit and remove shadowed names; they grant no additional accepted input.
+These changes await the lead's next frozen verification batch.
 
 The installed player.trame has not been opened. Application commands require
 a separately selected frozen player path and byte-for-byte equality with the

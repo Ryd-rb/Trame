@@ -1,6 +1,8 @@
 #pragma once
 #include "source_binding.hpp"
 #include "proof_progress.hpp"
+#include "m1_inventory.hpp"
+#include "service_transport.hpp"
 
 namespace recovery {
 struct HistoricalPin {const char* path;uint64_t bytes;const char* digest;};

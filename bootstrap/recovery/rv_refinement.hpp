@@ -47,7 +47,36 @@ inline std::vector<uint64_t> rv_numbers(const Node& n){std::vector<uint64_t> res
 inline const char* rv_um_name(uint8_t op){static const char* names[]={"","const","mov","addw","subw","ule","eq","and","xor","or","shr","shl","mulw","ult","","","br0","jmp","ret"};if(op>18 || !names[op][0])reject(0,op,"UM16 opcode has no RV source tuple spelling");return names[op];}
 inline void rv_source_tuples(const Node& n,const UProgram& source){const auto& rows=list(n,0);if(rows.size()!=source.code.size())reject(0,n.begin,"RV selected source inventory differs");for(size_t pc=0;pc<rows.size();++pc){auto i=source.code[pc];size_t arity_value=i.op==17?2:i.op==1 || i.op==2 || i.op==16?3:4;arity(rows[pc],arity_value,0);if(string(rows[pc].items[0],0)!=rv_um_name(i.op))reject(0,pc,"RV source operation differs");std::vector<uint64_t> expected=i.op==17?std::vector<uint64_t>{i.immediate()}:i.op==1 || i.op==16?std::vector<uint64_t>{i.a,i.immediate()}:i.op==2?std::vector<uint64_t>{i.a,i.b}:std::vector<uint64_t>{i.a,i.b,i.c};for(size_t j=0;j<expected.size();++j)if(rv_number(rows[pc].items[j+1])!=expected[j])reject(0,pc,"RV source operand differs");}}
 inline RVSelection rv_selection(const RVClosure& closure){
-    auto root=closure.record("selection.trc");rv_fields(root,{"base","cells","clobbers","end","entry","format","instructions","pins","profile","semantics","sha256","source_instructions","spans"});if(string(root.field("format",0),0)!="trame.rv64i-selection/1" || string(root.field("profile",0),0)!="rv64i/1" || rv_number(root.field("entry",0)) || !list(root.field("pins",0),0).empty() || string(root.field("semantics",0),0).empty())reject(0,0,"RV selected image profile/entry/internal pins differ");RVSelection out;out.base=rv_address(root.field("base",0));out.typed=rv_typed(root.field("instructions",0));auto& bytes=closure.file("code.bin");compare_bytes(bytes,out.typed.bytes.data(),out.typed.bytes.size(),"every RV typed instruction versus independent actual byte encoding");if(out.base%4 || out.base>UINT64_MAX-bytes.size() || rv_number(root.field("end",0))!=bytes.size() || string(root.field("sha256",0),0)!=sha256(bytes) || rv_numbers(root.field("clobbers",0))!=rv_clobbers())reject(0,0,"RV selected layout/digest/clobber set differs");out.binary=decode_rv64(bytes);out.source=um16_source(as_text(closure.file("source.trame")));rv_source_tuples(root.field("source_instructions",0),out.source);auto& cells=list(root.field("cells",0),0);auto& spans=list(root.field("spans",0),0);out.packed=!cells.empty();if(out.packed){if(cells.size()!=16 || spans.size()!=out.source.code.size() || out.typed.native.code.size()<4)reject(0,0,"RV packed map inventory differs");for(size_t cell=0;cell<16;++cell){rv_fields(cells[cell],{"bits","register","shift","source"});if(rv_number(cells[cell].field("bits",0))!=16 || rv_number(cells[cell].field("register",0))!=13+cell/4 || rv_number(cells[cell].field("shift",0))!=16*(cell%4) || rv_number(cells[cell].field("source",0))!=cell)reject(0,cell,"RV cell reconstruction differs");}for(size_t j=0;j<4;++j){auto i=out.typed.native.code[j];if(i.op!=NativeOp::Add || i.destination!=13+j || i.first!=(j?0:10) || i.second!=UINT32_MAX || i.immediate)reject(0,j*4,"RV packed prologue differs");}uint64_t cursor=16;for(size_t pc=0;pc<spans.size();++pc){auto& row=spans[pc];rv_fields(row,{"end","first","source_pc"});RVSpan span{rv_number(row.field("source_pc",0)),rv_number(row.field("first",0)),rv_number(row.field("end",0))};if(span.pc!=pc || span.first!=cursor || span.end<=span.first || span.first%4 || span.end%4 || span.end>bytes.size())reject(0,pc,"RV source spans are not complete positive contiguous rows");out.spans.push_back(span);cursor=span.end;}if(cursor!=bytes.size())reject(0,cursor,"RV packed spans omit the final bytes");}else if(!spans.empty())reject(0,0,"RV unmapped selection contains source spans");return out;
+    auto root=closure.record("selection.trc");
+    rv_fields(root,{"base","cells","clobbers","end","entry","format","instructions","pins","profile","semantics","sha256","source_instructions","spans"});
+    if(string(root.field("format",0),0)!="trame.rv64i-selection/1" || string(root.field("profile",0),0)!="rv64i/1" || rv_number(root.field("entry",0)) || !list(root.field("pins",0),0).empty() || string(root.field("semantics",0),0).empty())reject(0,0,"RV selected image profile/entry/internal pins differ");
+    RVSelection out;out.base=rv_address(root.field("base",0));out.typed=rv_typed(root.field("instructions",0));
+    auto& bytes=closure.file("code.bin");
+    compare_bytes(bytes,out.typed.bytes.data(),out.typed.bytes.size(),"every RV typed instruction versus independent actual byte encoding");
+    if(out.base%4 || out.base>UINT64_MAX-bytes.size() || rv_number(root.field("end",0))!=bytes.size() || string(root.field("sha256",0),0)!=sha256(bytes) || rv_numbers(root.field("clobbers",0))!=rv_clobbers())reject(0,0,"RV selected layout/digest/clobber set differs");
+    out.binary=decode_rv64(bytes);out.source=um16_source(as_text(closure.file("source.trame")));
+    rv_source_tuples(root.field("source_instructions",0),out.source);
+    auto& cells=list(root.field("cells",0),0);auto& spans=list(root.field("spans",0),0);out.packed=!cells.empty();
+    if(out.packed){
+        if(cells.size()!=16 || spans.size()!=out.source.code.size() || out.typed.native.code.size()<4)reject(0,0,"RV packed map inventory differs");
+        for(size_t cell=0;cell<16;++cell){
+            rv_fields(cells[cell],{"bits","register","shift","source"});
+            if(rv_number(cells[cell].field("bits",0))!=16 || rv_number(cells[cell].field("register",0))!=13+cell/4 || rv_number(cells[cell].field("shift",0))!=16*(cell%4) || rv_number(cells[cell].field("source",0))!=cell)reject(0,cell,"RV cell reconstruction differs");
+        }
+        for(size_t j=0;j<4;++j){
+            auto i=out.typed.native.code[j];
+            if(i.op!=NativeOp::Add || i.destination!=13+j || i.first!=(j?0u:10u) || i.second!=UINT32_MAX || i.immediate)reject(0,j*4,"RV packed prologue differs");
+        }
+        uint64_t cursor=16;
+        for(size_t pc=0;pc<spans.size();++pc){
+            auto& row=spans[pc];rv_fields(row,{"end","first","source_pc"});
+            RVSpan span{rv_number(row.field("source_pc",0)),rv_number(row.field("first",0)),rv_number(row.field("end",0))};
+            if(span.pc!=pc || span.first!=cursor || span.end<=span.first || span.first%4 || span.end%4 || span.end>bytes.size())reject(0,pc,"RV source spans are not complete positive contiguous rows");
+            out.spans.push_back(span);cursor=span.end;
+        }
+        if(cursor!=bytes.size())reject(0,cursor,"RV packed spans omit the final bytes");
+    }else if(!spans.empty())reject(0,0,"RV unmapped selection contains source spans");
+    return out;
 }
 using RVPath=std::vector<std::pair<uint64_t,uint64_t>>;
 struct RVCut {uint32_t lo=0,hi=0;RVPath left,right;std::vector<std::string> outputs;};

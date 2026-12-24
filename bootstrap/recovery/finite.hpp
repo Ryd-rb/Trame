@@ -158,7 +158,7 @@ struct WInstruction { uint8_t op; uint32_t immediate; size_t target=0; int owner
 inline std::vector<WInstruction> decode_w1(const std::vector<uint8_t>& bytes,const UProgram& source) {
     if (bytes.size()>4194304) unsupported(0,bytes.size(),"W1 module outside bound");
     WasmReader r{bytes,0,bytes.size()};
-    for (uint8_t b:{0x00,0x61,0x73,0x6d,0x01,0x00,0x00,0x00}) r.expect(b);
+    for (uint8_t b:std::array<uint8_t,8>{0x00,0x61,0x73,0x6d,0x01,0x00,0x00,0x00}) r.expect(b);
     auto type=r.section(1); type.expect(1); type.expect(0x60); type.expect(1); type.expect(0x7f); type.expect(4);
     for (unsigned i=0;i<4;++i) type.expect(0x7f); type.finish();
     auto functions=r.section(3); functions.expect(1); functions.expect(0); functions.finish();

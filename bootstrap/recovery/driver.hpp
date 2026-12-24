@@ -18,8 +18,8 @@ inline BuildRun execute_build(const Program& p, EventSink& sink, Limits limits =
     for (const auto& module : p.modules) {
         append64(lengths,module.bytes.size()); sources.insert(sources.end(),module.bytes.begin(),module.bytes.end());
     }
-    regions.emplace_back(sources.size(),1,false); regions[0].bytes = std::move(sources); std::fill(regions[0].initialized.begin(),regions[0].initialized.end(),1);
-    regions.emplace_back(lengths.size(),8,false); regions[1].bytes = std::move(lengths); std::fill(regions[1].initialized.begin(),regions[1].initialized.end(),1);
+    regions.emplace_back(sources.size(),1,false); regions[0].bytes = std::move(sources); std::fill(regions[0].initialized.begin(),regions[0].initialized.end(),uint8_t{1});
+    regions.emplace_back(lengths.size(),8,false); regions[1].bytes = std::move(lengths); std::fill(regions[1].initialized.begin(),regions[1].initialized.end(),uint8_t{1});
     static constexpr uint64_t capacities[8] = {UINT64_C(12583104)*8,4194304,UINT64_C(524288)*8,4194304,4194304,16777216,67108864,256};
     for (size_t i = 0; i < 8; ++i) regions.emplace_back(capacities[i],i == 1 || i == 3 ? 1 : 8,true);
     std::vector<Wide> arguments;

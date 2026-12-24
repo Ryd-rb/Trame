@@ -44,8 +44,8 @@ public:
     const Program& source;std::vector<Region> regions;uint64_t reads=0,writes=0;
     LibrarySession(LibraryInputs& inputs,const std::string& selected):path(selected),owner(inputs),report(inputs.report),source(inputs.program(selected)){}
     ~LibrarySession(){owner.observe(path,covered);}
-    size_t words(size_t count,bool initialized=false,uint64_t fill=0){if(count>524288 || regions.size()==4096)unsupported(0,0,"library region capacity exceeded");size_t id=regions.size();regions.emplace_back((count+2)*8,8,true);grants.push_back({8,8+count*8,true,true});for(size_t j=0;j<count+2;++j){uint64_t value=j==0 || j==count+1?UINT64_C(0xd0c0b0a090807060):fill;for(unsigned k=0;k<8;++k)regions.back().bytes[j*8+k]=static_cast<uint8_t>(value>>(k*8));if(initialized || j==0 || j==count+1)std::fill(regions.back().initialized.begin()+j*8,regions.back().initialized.begin()+(j+1)*8,1);}return id;}
-    size_t bytes(const std::vector<uint8_t>& value){if(value.size()>4194304)unsupported(0,0,"library byte input exceeds4MiB");size_t id=regions.size();regions.emplace_back(value.size(),1,false);regions.back().bytes=value;std::fill(regions.back().initialized.begin(),regions.back().initialized.end(),1);grants.push_back({0,value.size(),true,false});return id;}
+    size_t words(size_t count,bool initialized=false,uint64_t fill=0){if(count>524288 || regions.size()==4096)unsupported(0,0,"library region capacity exceeded");size_t id=regions.size();regions.emplace_back((count+2)*8,8,true);grants.push_back({8,8+count*8,true,true});for(size_t j=0;j<count+2;++j){uint64_t value=j==0 || j==count+1?UINT64_C(0xd0c0b0a090807060):fill;for(unsigned k=0;k<8;++k)regions.back().bytes[j*8+k]=static_cast<uint8_t>(value>>(k*8));if(initialized || j==0 || j==count+1)std::fill(regions.back().initialized.begin()+j*8,regions.back().initialized.begin()+(j+1)*8,uint8_t{1});}return id;}
+    size_t bytes(const std::vector<uint8_t>& value){if(value.size()>4194304)unsupported(0,0,"library byte input exceeds4MiB");size_t id=regions.size();regions.emplace_back(value.size(),1,false);regions.back().bytes=value;std::fill(regions.back().initialized.begin(),regions.back().initialized.end(),uint8_t{1});grants.push_back({0,value.size(),true,false});return id;}
     void access(size_t id,bool read,bool write){grants.at(id).read=read;grants.at(id).write=write;}
     void put(size_t id,size_t index,uint64_t value){uint64_t offset=8+index*8;if(offset+8>grants.at(id).end)reject(0,index,"library fixture write exceeds its logical region");for(unsigned j=0;j<8;++j){regions[id].bytes[offset+j]=static_cast<uint8_t>(value>>(j*8));regions[id].initialized[offset+j]=1;}}
     uint64_t get(size_t id,size_t index)const{uint64_t offset=8+index*8;if(offset+8>grants.at(id).end)reject(0,index,"library observation exceeds its logical region");for(unsigned j=0;j<8;++j)if(!regions[id].initialized[offset+j])reject(0,index,"library observation reads uninitialized output");return read64(regions[id].bytes.data()+offset);}
@@ -157,8 +157,40 @@ inline void library_rank_select(LibraryInputs& inputs){
     }
 }
 inline void library_sparse_min(LibraryInputs& inputs){
-    LibrarySession sparse(inputs,"indexes/sparse_min.trame");for(uint64_t n=0;n<=17;++n){uint64_t levels=0;for(uint64_t value=n;value;value>>=1)++levels;uint64_t needed=n*levels,capacity=needed+3;size_t p=sparse.words(static_cast<size_t>(n),true),t=sparse.words(static_cast<size_t>(capacity));std::vector<uint64_t> values;for(uint64_t j=0;j<n;++j){uint64_t value=j%7==0?UINT64_MAX:(j*13)%5;values.push_back(value);sparse.put(p,j,value);}sparse.access(p,n>1,false);sparse.access(t,false,true);sparse.expect("build",{lp(p),lp(t),lu(capacity),lu(n)},{ls(0),lu(needed)});sparse.access(p,true,false);sparse.access(t,true,false);for(uint64_t level=0;level<levels;++level){uint64_t width=UINT64_C(1)<<level;for(uint64_t start=0;start+width<=n;++start){uint64_t index=start;for(uint64_t j=start+1;j<start+width;++j)if(values[j]<values[index])index=j;if(sparse.get(t,level*n+start)!=index)reject(0,level*n+start,"sparse table leftmost argmin differs");}}
-        for(uint64_t left=0;left<=n+1;++left)for(uint64_t right=0;right<=n+1;++right){bool valid=left<right && right<=n;uint64_t index=left;if(valid)for(uint64_t j=left+1;j<right;++j)if(values[j]<values[index])index=j;sparse.expect("query",{lp(p),lp(t),lu(capacity),lu(n),lu(left),lu(right)},{ls(valid?0:1),lu(valid?values[index]:0),lu(valid?index:0)});}if(needed){sparse.access(p,false,false);sparse.access(t,false,false);sparse.expect("build",{lp(p),lp(t),lu(needed-1),lu(n)},{ls(2),lu(0)});}
+    LibrarySession sparse(inputs,"indexes/sparse_min.trame");
+    for(uint64_t n=0;n<=17;++n){
+        uint64_t levels=0;for(uint64_t value=n;value;value>>=1)++levels;
+        uint64_t needed=n*levels,capacity=needed+3;
+        size_t p=sparse.words(static_cast<size_t>(n),true),t=sparse.words(static_cast<size_t>(capacity));
+        std::vector<uint64_t> values;
+        for(uint64_t j=0;j<n;++j){uint64_t value=j%7==0?UINT64_MAX:(j*13)%5;values.push_back(value);sparse.put(p,j,value);}
+        auto source_before=sparse.regions[p],table_before=sparse.regions[t];
+        // Later rows read earlier initialized cells in the same caller table.
+        // Source reads remain unavailable for the empty/singleton fast paths.
+        sparse.access(p,n>1,false);sparse.access(t,true,true);
+        sparse.expect("build",{lp(p),lp(t),lu(capacity),lu(n)},{ls(0),lu(needed)});
+        if(!n && (sparse.reads || sparse.writes))reject(0,0,"empty sparse construction performed a data access");
+        if(sparse.regions[p].bytes!=source_before.bytes || sparse.regions[p].initialized!=source_before.initialized)reject(0,0,"sparse construction changed the original source words");
+        std::vector<uint8_t> written(static_cast<size_t>(capacity),0);uint64_t cells=0;
+        for(uint64_t level=0;level<levels;++level){
+            uint64_t width=UINT64_C(1)<<level;
+            for(uint64_t start=0;start+width<=n;++start){
+                uint64_t index=start;for(uint64_t j=start+1;j<start+width;++j)if(values[j]<values[index])index=j;
+                auto cell=level*n+start;written[static_cast<size_t>(cell)]=1;++cells;
+                if(sparse.get(t,cell)!=index)reject(0,cell,"sparse table leftmost argmin differs");
+            }
+        }
+        if(sparse.writes!=cells)reject(0,sparse.writes,"sparse construction did not write each valid table cell exactly once");
+        for(size_t cell=0;cell<written.size();++cell)if(!written[cell])for(size_t byte=8+8*cell;byte<16+8*cell;++byte)
+            if(sparse.regions[t].bytes[byte]!=table_before.bytes[byte] || sparse.regions[t].initialized[byte]!=table_before.initialized[byte])reject(0,byte,"sparse construction changed an invalid row cell or excess-capacity byte");
+        sparse.access(p,true,false);sparse.access(t,true,false);
+        for(uint64_t left=0;left<=n+1;++left)for(uint64_t right=0;right<=n+1;++right){
+            bool valid=left<right && right<=n;uint64_t index=left;
+            if(valid)for(uint64_t j=left+1;j<right;++j)if(values[j]<values[index])index=j;
+            sparse.expect("query",{lp(p),lp(t),lu(capacity),lu(n),lu(left),lu(right)},{ls(valid?0:1),lu(valid?values[index]:0),lu(valid?index:0)});
+            if(!valid && sparse.reads)reject(0,left,"invalid sparse query performed a data read");
+        }
+        if(needed){sparse.access(p,false,false);sparse.access(t,false,false);sparse.expect("build",{lp(p),lp(t),lu(needed-1),lu(n)},{ls(2),lu(0)});}
     }
 }
 inline void library_tail(const LibrarySession& session,const std::vector<Region>& before,size_t region,size_t first_word,const std::string& context){size_t begin=8+first_word*8;if(begin>session.regions.at(region).bytes.size())reject(0,begin,"library tail observation outside extent");for(size_t b=begin;b<before[region].bytes.size();++b)if(before[region].bytes[b]!=session.regions[region].bytes[b] || before[region].initialized[b]!=session.regions[region].initialized[b])throw Error("library-divergence",0,b,context+" changed an untouched output tail");}
