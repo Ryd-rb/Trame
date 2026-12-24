@@ -95,3 +95,18 @@ input/view and contiguous output initialization. Wide representation bounds
 are explicit private faults, outside unrestricted UM-S equivalence unless
 an additional range proof is supplied. Every new command and public control
 remains unexecuted. Source/host controls confer no protected browser verdict.
+
+The RV64I recovery path uses the public select-02/cuts-02 interfaces,
+chapter15 and the lead's normative target14/request contracts. The lead
+explicitly authorized the public wire-input builder functions
+Get-RegionFile, Add-RegionText and New-RegionRequest in bootstrap/verify/rv64.ps1;
+only those functions were read, with no producer implementation or checker.
+The official20260120 RV32I/RV64I2.1 manual text was reviewed separately.
+Typed IR and actual bytes enter independently decoded executions. All
+65536 original inputs, source/native inventories, retained histories,
+original mathematical contract and portable full-state relations are
+recomputed by this recovery path; producer reports are checked claims.
+The public attachments are identity-bound data, not authenticated intake,
+role isolation, approval, circuit/fault evidence or release authority.
+New RV controls and package checks remain wholly unexecuted until the
+lead freezes the complete implementation.

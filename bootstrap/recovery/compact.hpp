@@ -172,10 +172,14 @@ public:
         if (root.kind != Node::Record) reject(part, root.begin, "source root must be a named record");
         return root;
     }
-    Node record() {
+    Node data() {
         if (bytes.size() > 4194304 || bytes.substr(0, 3) != "!1 ") bad("expected bounded !1 record");
         cursor = 3; spaces(); Node root = value(0); spaces();
         if (cursor != bytes.size()) bad("trailing record data");
+        return root;
+    }
+    Node record() {
+        Node root=data();
         if (root.kind != Node::Record) reject(part, root.begin, "root must be a named record");
         return root;
     }

@@ -14,4 +14,7 @@ inline uint64_t generations(const fs::path& compiler,const std::vector<fs::path>
 inline uint64_t compare_packages(const std::vector<uint8_t>& sources,const std::vector<uint8_t>& lengths,const std::vector<uint8_t>& descriptor,const fs::path& expected,const fs::path& actual,const std::vector<uint8_t>* player=nullptr){
     distinct_generation_paths({expected,actual});PackageBindings binding{&sources,&lengths,&descriptor};auto first=read_package_snapshot(expected);check_package_snapshot(first,player,&binding);auto second=read_package_snapshot(actual);check_package_snapshot(second,player,&binding);compare_generation_bytes(first,second,1);return 2;
 }
+inline uint64_t generations_bound(const std::vector<uint8_t>& sources,const std::vector<uint8_t>& lengths,const std::vector<uint8_t>& descriptor,const std::vector<fs::path>& directories,const std::vector<uint8_t>* player=nullptr){
+    if(directories.size()<2 || directories.size()>10)reject(0,0,"bound generation comparison requires2..10 folders");distinct_generation_paths(directories);PackageBindings binding{&sources,&lengths,&descriptor};auto first=read_package_snapshot(directories[0]);check_package_snapshot(first,player,&binding);for(size_t j=1;j<directories.size();++j){auto next=read_package_snapshot(directories[j]);check_package_snapshot(next,player,&binding);compare_generation_bytes(first,next,j);}return directories.size();
+}
 } // namespace recovery

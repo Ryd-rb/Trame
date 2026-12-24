@@ -57,7 +57,10 @@ recovery check SOURCES LENGTHS LEGACY-DIRECTORY
 recovery bootstrap compiler.trc NEWDIR
 recovery produce compiler.trc NEWDIR
 recovery generations compiler.trc FOLDER1 FOLDER2 [FOLDER...]
+recovery generations-bound SOURCES LENGTHS INPUT.TRC FOLDER1 FOLDER2 [FOLDER...]
 recovery compare-packages SOURCES LENGTHS INPUT.TRC LEFT RIGHT [PLAYER]
+recovery rv-bundle DIR
+recovery rv-request REQUEST DIR
 recovery source-v2 SOURCE
 recovery kernel-source SOURCE
 recovery kernel-correspondence SOURCE EXPANDED
@@ -456,6 +459,33 @@ Intel SDM version093 index, and the Arm instruction field/pseudocode pages
 mirrored at finkmartin.com (aarchmrs2024-12). The official latest Arm landing
 page had no readable content. This residual manual-version gap is explicit;
 no processor-specific errata or physical claim is made.
+
+The RV selection/refinement commands parse a closed retained artifact set,
+bind every referenced original byte count and SHA-256, decode all selected
+typed instructions and actual RV64I bytes independently, and replay every
+u16 input. They check full-width outputs, arbitrary scratch initialization,
+protected registers, all source/native sites and both branch outcomes,
+maximal joint cut histories and smallest concrete witnesses. Request mode
+additionally checks the original mathematical contract, all five executable
+stages, all adjacent relations and mandatory exact byte pins. The circuit
+and fault stages remain the two explicitly named exclusions. Descriptive
+semantics strings and producer replay data supply no proof premise.
+
+`rv-bundle` reports completed 3 and `rv-request` reports completed 5. Their
+exit statuses are 0 for development pass, 4 for rejection, 5 for unresolved
+and 6 for I/O. Other commands retain their existing exit statuses. Limits
+are 256 closure objects, 4 MiB each, 64 MiB retained bytes, 16384 native
+instructions and 1048576 retained path steps. Target14 `rv64-lab/1` also
+enters ordinary package checking and full generation comparison, including
+the exact powers rewrite, cold selected instructions and complete claim
+framing. `generations-bound` checks 2..10 distinct folders under separately
+selected originals and descriptor before comparing every member byte.
+
+The independent RV64I decoding review consulted both official
+[RV32I](https://docs.riscv.org/reference/isa/v20260120/unpriv/rv32.html) and
+[RV64I](https://docs.riscv.org/reference/isa/v20260120/unpriv/rv64.html)
+20260120 version2.1 manuals, including full-width sign extension and
+six-bit RV64 shifts. No processor execution or physical claim is implied.
 
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import

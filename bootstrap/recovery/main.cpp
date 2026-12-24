@@ -1,4 +1,4 @@
-#include "libraries.hpp"
+#include "rv_refinement.hpp"
 #include <cstdio>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -36,14 +36,19 @@ std::vector<uint32_t> finite_bounds(int argc,char** argv,int start) {
 int main(int argc, char** argv) {
     using namespace recovery;
     bool binary_output = false;
+    bool rv_command = argc>1 && (std::string(argv[1])=="rv-bundle" || std::string(argv[1])=="rv-request");
     try {
         if (argc < 2) usage();
         std::string command = argv[1];
 #ifdef RECOVERY_VERIFY_ONLY
-        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","web-module-source","web-module-wasm","web-module-replay","generations","compare-packages"};
+        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","web-module-source","web-module-wasm","web-module-replay","generations","compare-packages","rv-bundle","rv-request","generations-bound"};
         if(!verification_commands.count(command))unsupported(0,0,"this separately built verification runner admits read-only verification commands only");
 #endif
-        if(command=="libraries") {
+        if(command=="rv-bundle" || command=="rv-request") {
+            if(argc!=(command=="rv-bundle"?3:4))usage();success(command,command=="rv-bundle"?rv_bundle(fs::u8path(argv[2])):rv_request(fs::u8path(argv[2]),fs::u8path(argv[3])));
+        }else if(command=="generations-bound") {
+            if(argc<7 || argc>15)usage();auto sources=read_file(fs::u8path(argv[2]),20971520),lengths=read_file(fs::u8path(argv[3]),4194304),descriptor=read_file(fs::u8path(argv[4]),4194304);std::vector<fs::path> paths;for(int j=5;j<argc;++j)paths.push_back(fs::u8path(argv[j]));success(command,generations_bound(sources,lengths,descriptor,paths));
+        }else if(command=="libraries") {
             if(argc!=3)usage();auto result=original_libraries(fs::u8path(argv[2]));std::cout<<"!1 (format trame.recovery-result/1 operation original-libraries status development-pass completed "<<result.ticks<<" calls "<<result.calls<<" source "<<atom(result.identity)<<" conditionals "<<result.conditionals<<" outcomes "<<result.outcomes<<")\n";
         }else if(command=="corpus") {
             if(argc!=4)usage();success("original-compiler-corpus",original_corpus(fs::u8path(argv[2]),fs::u8path(argv[3])));
@@ -151,10 +156,11 @@ int main(int argc, char** argv) {
         return 0;
     } catch (const Error& e) {
         std::cerr << "!1 (format trame.recovery-result/1 status " << e.kind << " part " << e.part << " offset " << e.offset << " message " << quote(e.what()) << ")\n";
+        if(rv_command)return e.kind=="io"?6:e.kind=="unsupported"?5:4;
         return e.kind == "unsupported" ? 3 : 2;
     } catch (const std::bad_alloc&) {
-        std::cerr << "!1 (format trame.recovery-result/1 status unresolved message 'host allocation exhausted')\n"; return 3;
+        std::cerr << "!1 (format trame.recovery-result/1 status unresolved message 'host allocation exhausted')\n"; return rv_command?5:3;
     } catch (const std::exception& e) {
-        std::cerr << "!1 (format trame.recovery-result/1 status internal message " << quote(e.what()) << ")\n"; return 4;
+        std::cerr << "!1 (format trame.recovery-result/1 status internal message " << quote(e.what()) << ")\n"; return rv_command?5:4;
     }
 }
