@@ -38,9 +38,13 @@ interpreter/verifier and other tool builds, passing event, bootstrap,
 trials, proof, scope, service and inventory controls, and the expected
 outcomes for the revisited public artifact/RV cases. The broad controls
 could not build because their RV helper and request vector shared the
-name cuts. The current focused source-only batch corrects that collision
-and adds duplicate-site indexing/position coverage; it has not been built
-or run. Prior tool passes are not a pass of these changed inputs.
+name cuts. The following focused batch corrected that collision and added
+duplicate-site indexing/position coverage. In the joined d6c8fb62 wave,
+named public split packages exposed a further verifier defect: a slower
+retained post was incorrectly charged as original logical time. The current
+source-only batch corrects that cost/time distinction and adds proposal
+controls; it has not been built or run. Prior tool passes are not a pass
+of these changed inputs.
 The following commands describe the available checks, not current results.
 
 From a Visual Studio x64 developer prompt, with output and object files in
@@ -245,6 +249,19 @@ Finite packages additionally bind original/post images, every path mask,
 both 136-word tick/coverage/first-witness ledgers and target maps. M2 checks
 every admitted candidate, its backward live-cell peak, pins and native
 translation before reconstructing the deterministic size/ticks winner.
+The original path supplies the logical return tick, including eliminated
+steps and the return. Post steps are independently counted as cost, never
+substituted for that original time. A valid unselected proposal may be
+slower; a winning proposal may cost more at one input while improving its
+aggregate cost and target size. Winner replacement still requires neither
+target bytes nor aggregate post steps to increase and at least one to fall;
+ties preserve admission order. Every retained proposal is checked in full.
+The original plan applies to the mandatory baseline and every retained
+alternative. A baseline pin failure rejects the package. An optional pin
+conflict may be excluded before admission; retaining it still rejects.
+Output mismatches identify the first ascending input, original return tick,
+ordered component and proposal context. CLI spellings, exits, bounds and
+the existing input/offset fields are unchanged.
 Packed maps are replayed at every full-bank source cut; folded guard owners
 are independently recovered; x86 register leaves carry fixed decoded
 register projections, copy aliases and live-cell checks.
@@ -1069,7 +1086,7 @@ batch verification status is recorded above.
 syntax, decoded duplicate keys, cold-code errors, unused import
 substitution, wide arithmetic and faults, pointer grants and memory,
 parallel transfers, fuel, exact words/sites and trace divergence.
-Its32 independent families run in their original order and collect failures
+Its33 independent families preserve the existing order and collect failures
 instead of stopping at the first one. Each failure identifies its family,
 and recovery errors include kind, part and offset. A nonzero failure count
 keeps the executable unsuccessful. Scope controls likewise collect their
@@ -1083,4 +1100,13 @@ checking within each function; a mixed-invalid control checks that order.
 Sparse-table controls preserve the original call grid while requiring
 read/write access during construction, exact valid-cell stores, unchanged
 source bytes and unchanged byte/initialization tails and invalid row cells.
+The finite-proposals family uses handwritten compact/native subjects and
+complete in-memory package envelopes. It covers slow retained alternatives,
+aggregate improvements with a costlier individual input, exact ties and
+size/cost tradeoffs, original histories and return-time evidence, tail
+framing, metrics, winning-byte association and pins. Wrong native control
+or a dead-but-mapped packed cell must fail even with unchanged terminal
+values. Protected writes, unknown scratch, cold bytes and unselected
+semantic/map/coverage errors remain negative controls. These new controls
+are unexecuted pending the lead's next complete batch.
 There are no image, raster, pixel, screenshot or visual tests.

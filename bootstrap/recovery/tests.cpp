@@ -273,6 +273,84 @@ void native_finite_controls() {
     std::vector<uint8_t> uninitialized={0x89,0xc0};auto raw=decode_x64_region(uninitialized);std::vector<uint8_t> hits(raw.code.size(),0);
     refused=false;try{run_native(raw,0,hits);}catch(const Error&){refused=true;}require(refused,"x86 arbitrary scratch dependence accepted");
 }
+// Test-only envelopes built from independent source/byte literals. No checker
+// verdict or native emitter supplies these fixtures or any admission metric.
+struct ProposalFixture {
+    std::string source;
+    std::vector<uint8_t> image,map,code;
+    uint64_t ticks=0,peak=0;
+};
+std::vector<uint8_t> proposal_image(const std::string& source){
+    auto program=um16_source(source);std::vector<uint8_t> image={'U','M','1','6',1,0,static_cast<uint8_t>(program.code.size()),0};
+    for(auto instruction:program.code)image.insert(image.end(),{instruction.op,instruction.a,instruction.b,instruction.c});return image;
+}
+ProposalFixture proposal_fixture(const std::string& source,const std::vector<uint8_t>& code,std::initializer_list<uint64_t> map,uint64_t ticks,uint64_t peak){
+    ProposalFixture result;result.source=source;result.image=proposal_image(source);result.code=code;result.ticks=ticks;result.peak=peak;for(auto word:map)append64(result.map,word);return result;
+}
+void proposal_reseal(PackageSnapshot& snapshot){
+    auto& files=snapshot.files;files["build.bin"].clear();for(auto size:{files.at("source.um16").size(),files.at("post.um16").size(),files.at("paths.bin").size(),files.at("costs.bin").size(),files.at("map.bin").size(),files.at("code.bin").size(),size_t(3)})append64(files["build.bin"],size);
+    auto manifest=manifest_snapshot(files,snapshot.profile);files["manifest.trc"]=std::vector<uint8_t>(manifest.begin(),manifest.end());
+}
+PackageSnapshot proposal_snapshot(const std::string& original,const std::vector<ProposalFixture>& proposals,size_t winner,const std::string& pins="[]"){
+    require(!proposals.empty() && winner<proposals.size(),"independent proposal fixture has no selected image");PackageSnapshot snapshot;snapshot.profile="x86-64/1";auto& files=snapshot.files;files["sources.bin"]=std::vector<uint8_t>(original.begin(),original.end());append64(files["lengths.bin"],original.size());files["source.um16"]=proposal_image(original);files["post.um16"]=proposals[winner].image;files["map.bin"]=proposals[winner].map;files["code.bin"]=proposals[winner].code;
+    // Enumerated tables are fixture inputs, never a reused positive verdict.
+    // Independent literal cost/peak assertions below constrain these tables.
+    auto source=ledger(um16_source(original)),post=ledger(um16_binary(proposals[winner].image));for(auto word:source.paths)append64(files["paths.bin"],word);for(auto word:post.paths)append64(files["paths.bin"],word);for(auto word:source.words)append64(files["costs.bin"],word);for(auto word:post.words)append64(files["costs.bin"],word);
+    append64(files["costs.bin"],proposals.size());append64(files["costs.bin"],winner);
+    for(const auto& proposal:proposals){for(auto word:{uint64_t(proposal.image.size()),proposal.ticks,proposal.peak,uint64_t(proposal.map.size()),uint64_t(proposal.code.size())})append64(files["costs.bin"],word);for(const auto* bytes:{&proposal.image,&proposal.map,&proposal.code})files["costs.bin"].insert(files["costs.bin"].end(),bytes->begin(),bytes->end());}
+    std::string plan="!1 (base '0000000000010000' format rivo.m2/1 pins "+pins+" profile x86-64/1)";files["input.trc"]=std::vector<uint8_t>(plan.begin(),plan.end());proposal_reseal(snapshot);return snapshot;
+}
+size_t proposal_offset(const std::vector<ProposalFixture>& proposals,size_t index){size_t offset=2192;for(size_t j=0;j<index;++j)offset+=40+proposals[j].image.size()+proposals[j].map.size()+proposals[j].code.size();return offset;}
+void proposal_word(std::vector<uint8_t>& bytes,size_t offset,uint64_t value){require(offset<=bytes.size() && bytes.size()-offset>=8,"independent proposal mutation exceeds its field");for(unsigned j=0;j<8;++j)bytes[offset+j]=static_cast<uint8_t>(value>>(j*8));}
+void finite_proposal_controls(){
+    const std::string zero="!u1\nret 1 1 1\n",slow="!u1\nconst 2 7\nret 1 1 1\n";
+    const std::vector<uint8_t> zero_code={0x31,0xf6,0x89,0xf0,0x89,0xf2,0x89,0xf1};
+    auto identity=proposal_fixture(zero,zero_code,{64,0,2,0,2,8},65536,1),alternative=proposal_fixture(slow,zero_code,{64,0,2,1,2,8},131072,1);
+    require(ledger(um16_source(zero)).words[1]==65536 && ledger(um16_source(slow)).words[1]==131072 && peak_live(um16_source(zero))==1 && peak_live(um16_source(slow))==1,"literal independent proposal costs or liveness differ");
+    auto check=[](const PackageSnapshot& snapshot){PackageBindings binding{&snapshot.files.at("sources.bin"),&snapshot.files.at("lengths.bin"),&snapshot.files.at("input.trc")};check_package_snapshot(snapshot,nullptr,&binding);};
+    auto reject_proposal=[&](PackageSnapshot snapshot,const char* detail){proposal_reseal(snapshot);bool denied=false;try{check(snapshot);}catch(const Error& error){require(error.kind!="unsupported" && error.kind!="io","bounded malformed proposal was reported as unavailable checking rather than rejected");denied=true;}require(denied,detail);};
+    const std::vector<ProposalFixture> proposals={identity,alternative};auto baseline=proposal_snapshot(zero,proposals,0);check(baseline);
+    check(proposal_snapshot(zero,proposals,0,"[[0 '31f6'] [2 '89f0']]"));
+    // A surviving slower proposal is checked even though it cannot win.
+    for(unsigned change=0;change<10;++change){auto altered=proposals;if(change==0){altered[1].source="!u1\nconst 2 7\nret 0 1 1\n";altered[1].image=proposal_image(altered[1].source);}if(change==1)--altered[1].ticks;if(change==2)++altered[1].peak;if(change==3)altered[1].code[3]=0xf8;if(change==4)proposal_word(altered[1].map,24,2);if(change==5){altered[1].code.push_back(0xcc);proposal_word(altered[1].map,40,9);}if(change==6){altered[1].source="!u1\nret 1 1 1\nret 1 1 1\n";altered[1].image=proposal_image(altered[1].source);altered[1].ticks=65536;}if(change==7)proposal_word(altered[1].map,32,3);if(change==8)altered[1].code[1]=0xe4;if(change==9){altered[1].code={0x31,0xf6,0x89,0xf0,0x44,0x89,0xc2,0x89,0xf1};proposal_word(altered[1].map,40,9);}auto malformed=proposal_snapshot(zero,altered,0);bool denied=false;try{check(malformed);}catch(const Error& error){denied=true;if(change==0)require(error.kind=="divergence" && error.part==1 && error.offset==0 && std::string(error.what()).find("admitted candidate 1")!=std::string::npos && std::string(error.what()).find("original logical tick 1, component 0")!=std::string::npos,"unselected semantic failure lost its first input, ordered component or candidate context");if(change==8)require(std::string(error.what()).find("protected register")!=std::string::npos,"unselected native clobber was not independently decoded");if(change==9)require(error.kind=="uninitialized" && error.part==0 && error.offset==4,"unselected native arbitrary-scratch read lost its first location");}require(denied,"unselected proposal escaped semantic, cost, peak, native, map, coverage or cold-byte validation");}
+    reject_proposal(proposal_snapshot(zero,proposals,1),"slower selected proposal escaped deterministic aggregate winner checking");
+    // The final output alone satisfying a pin is insufficient: identity is
+    // mandatory. Conversely, an unselected conflicting survivor cannot hide.
+    auto other_identity=identity;other_identity.code[0]=0x33;auto other_alternative=alternative;other_alternative.code[0]=0x33;
+    reject_proposal(proposal_snapshot(slow,{other_alternative,identity},1,"[[0 '31f6']]"),"chosen-output pin concealed a baseline pin failure");
+    reject_proposal(proposal_snapshot(zero,{identity,other_alternative},0,"[[0 '31f6']]"),"unselected admitted proposal bypassed an original pin");
+    check(proposal_snapshot(zero,{identity},0,"[[0 '31f6']]")); // conflicted optional proposal was not retained
+    check(proposal_snapshot(zero,{other_identity},0,"[[0 '33f6']]"));
+    for(auto pins:{"[[1 'f6']]","[[0 '31f689']]","[[0 '31f6'] [0 '31f6']]","[[8 '31f6']]","[[0 '31F6']]"})reject_proposal(proposal_snapshot(zero,proposals,0,pins),"finite plan accepted an unaligned, partial, overlapping, out-of-range or malformed pin");
+    for(unsigned change=0;change<11;++change){auto malformed=baseline;auto& files=malformed.files;auto at=proposal_offset(proposals,1);if(change==0)proposal_word(files["costs.bin"],8,65535);if(change==1)proposal_word(files["costs.bin"],16,2);if(change==2)files["paths.bin"][0]^=1;if(change==3)proposal_word(files["costs.bin"],1088+8,131072);if(change==4)files["costs.bin"].pop_back();if(change==5)files["costs.bin"].push_back(0);if(change==6)proposal_word(files["costs.bin"],2176,0);if(change==7)proposal_word(files["costs.bin"],2184,2);if(change==8)proposal_word(files["costs.bin"],at,UINT64_MAX);if(change==9)files["code.bin"][0]=0x33;if(change==10)proposal_word(files["costs.bin"],2176,10);reject_proposal(std::move(malformed),"finite proposal envelope lost original time/paths, exact post cost, framing, count, winner or exact winning bytes");}
+    auto nonidentity=proposals;nonidentity[0]=alternative;reject_proposal(proposal_snapshot(zero,nonidentity,0),"mandatory identity image was replaced by an equivalent proposal");
+    auto tie=proposal_fixture("!u1\nret 2 2 2\n",zero_code,{64,0,2,0,2,8},65536,1);check(proposal_snapshot(zero,{identity,tie},0));reject_proposal(proposal_snapshot(zero,{identity,tie},1),"equal metrics replaced the earlier admitted candidate");
+    const std::vector<uint8_t> immediate_zero={0xbe,0,0,0,0,0x89,0xf0,0x89,0xf2,0x89,0xf1};auto larger_identity=proposal_fixture(zero,immediate_zero,{64,0,5,0,5,11},65536,1),larger_fast=larger_identity;
+    check(proposal_snapshot(zero,{larger_identity,alternative},0));reject_proposal(proposal_snapshot(zero,{larger_identity,alternative},1),"smaller bytes alone overrode increased aggregate post cost");
+    check(proposal_snapshot(slow,{alternative,larger_fast},0));reject_proposal(proposal_snapshot(slow,{alternative,larger_fast},1),"lower aggregate cost alone overrode increased target bytes");
+    // This identity has a rare two-step arm and a common five-step arm.
+    // Its three-step winner is slower only at input0, yet improves aggregate
+    // cost and bytes. Four complete packed banks preserve every source cell.
+    const std::string branched="!u1\nbr0 0 5\nconst 2 1\nconst 3 1\nconst 4 1\nret 1 1 1\nret 1 1 1\n",improved="!u1\nconst 2 1\nconst 3 1\nret 1 1 1\n",dominated="!u1\nconst 2 1\nconst 3 1\nconst 4 1\nconst 5 1\nret 1 1 1\n";
+    const std::vector<uint8_t> packed={
+        0x49,0x89,0xf8,0x4d,0x31,0xc9,0x4d,0x31,0xd2,0x4d,0x31,0xdb,
+        0x4c,0x89,0xc0,0x48,0x81,0xe0,0xff,0xff,0,0,0x48,0x85,0xc0,0x0f,0x84,0x2f,0,0,0,
+        0x48,0xbe,0,0,0,0,1,0,0,0,0x49,0x09,0xf0,
+        0x48,0xbe,0,0,0,0,0,0,1,0,0x49,0x09,0xf0,
+        0x49,0xb9,1,0,0,0,0,0,0,0,
+        0x31,0xc0,0x31,0xd2,0x31,0xc9,0xe9,6,0,0,0,0x31,0xc0,0x31,0xd2,0x31,0xc9};
+    require(packed.size()==84,"independent packed identity byte count differs");
+    auto original=proposal_fixture(branched,packed,{64,0,12,0,12,31,1,31,44,2,44,57,3,57,67,4,67,78,5,78,84},327677,2),winner=proposal_fixture(improved,zero_code,{64,0,2,2,2,8},196608,1),loser=proposal_fixture(dominated,zero_code,{64,0,2,4,2,8},327680,1);
+    auto source_program=um16_source(branched),post_program=um16_source(improved);UState source_zero,post_zero;while(!source_zero.ended)um16_step(source_program,source_zero);while(!post_zero.ended)um16_step(post_program,post_zero);require(source_zero.ticks==2 && post_zero.ticks==3 && source_zero.outputs==post_zero.outputs,"aggregate-improvement control lost its costlier individual input");auto source_ledger=ledger(source_program);require(source_ledger.words[1]==327677 && source_ledger.words[2]==5 && source_ledger.paths[0]==33 && source_ledger.paths[1]==1 && source_ledger.paths[2]==31 && source_ledger.paths[3]==0 && ledger(post_program).words[1]==196608 && peak_live(source_program)==2 && peak_live(post_program)==1,"original logical paths/ticks or post cost changed in independent aggregate control");
+    auto aggregate=proposal_snapshot(branched,{original,winner,loser},1);check(aggregate);reject_proposal(proposal_snapshot(branched,{original,winner,loser},2),"aggregate costlier proposal was accepted as the winner");
+    for(unsigned change=0;change<2;++change){auto altered_original=original;altered_original.code[change==0?26:37]=static_cast<uint8_t>(change==0?0x85:2);auto malformed=proposal_snapshot(branched,{altered_original,winner,loser},1);bool denied=false;try{check(malformed);}catch(const Error& error){denied=error.kind=="divergence" && error.part==(change==0?0u:1u) && error.offset==(change==0?31u:44u);}require(denied,"packed baseline concealed wrong original control or a dead-but-mapped source cell behind equal return values");}
+    for(unsigned change=0;change<4;++change){auto malformed=aggregate;if(change==0)proposal_word(malformed.files["costs.bin"],8,196608);if(change==1)malformed.files["paths.bin"][0]=7;if(change==2)proposal_word(malformed.files["costs.bin"],1088+16,2);if(change==3)malformed.files["costs.bin"][72*8]=1;reject_proposal(std::move(malformed),"aggregate winner replaced original time/history or falsified cost/arm witnesses");}
+    // Public split semantics, including the inclusive boundary, also admit
+    // the complete mask even when it loses the independent cost comparison.
+    const std::string split="!u1\nconst 1 2048\nule 2 0 1\nbr0 2 6\nsubw 3 1 0\nmov 4 0\nret 6 4 3\nconst 5 1\nret 5 6 6\n",mask="!u1\nconst 1 2048\nule 2 0 1\neq 6 2 7\nconst 7 1\nsubw 6 6 7\nsubw 8 1 0\nconst 9 1\nxor 10 4 9\nand 10 10 6\nxor 10 10 9\nxor 11 0 3\nand 11 11 6\nxor 11 11 3\nxor 12 8 3\nand 12 12 6\nxor 12 12 3\nret 10 11 12\n";
+    auto split_program=um16_source(split),mask_program=um16_source(mask);equivalent_post(split_program,mask_program);require(ledger(split_program).words[1]==329729 && ledger(mask_program).words[1]==1114112,"public split mask cost was charged as original logical time");auto strict=split_program;strict.code[1].op=13;bool denied=false;try{equivalent_post(split_program,strict);}catch(const Error& error){denied=error.kind=="divergence" && error.part==2048 && error.offset==0 && std::string(error.what()).find("original logical tick 6, component 0")!=std::string::npos;}require(denied,"post equivalence lost the first inclusive-boundary counterexample and original return time");
+    auto stale_remainder=split_program;stale_remainder.code[5].c=1;denied=false;try{equivalent_post(split_program,stale_remainder);}catch(const Error& error){denied=error.kind=="divergence" && error.part==1 && error.offset==0 && std::string(error.what()).find("original logical tick 6, component 2")!=std::string::npos;}require(denied,"post equivalence lost the first input or later ordered return component");
+}
 void package_and_monitor_controls() {
     auto closed=one(module(returned_function("f","u8","7","C")));auto raw=std::vector<uint8_t>(closed.modules[0].bytes.begin(),closed.modules[0].bytes.end());auto descriptor="!1 (format trame.sources/1 modules [[f.trame "+atom(sha256(raw))+"]])";check_source_descriptor(closed,std::vector<uint8_t>(descriptor.begin(),descriptor.end()));auto substitute=one(module(returned_function("f","u8","8","C")));bool source_refused=false;try{check_source_descriptor(substitute,std::vector<uint8_t>(descriptor.begin(),descriptor.end()));}catch(const Error&){source_refused=true;}require(source_refused,"typed original compiler source replacement accepted under old descriptor");
     auto p=um16_source("!u1\nconst 1 7\nret 1 0 1\n");auto costs=ledger(p);
@@ -599,7 +677,7 @@ int main() {
     const Family families[]={
         {"compact",compact_controls},{"closed-resource",closed_resource_controls},{"integer",integer_controls},
         {"memory",memory_controls},{"transfer",transfer_controls},{"encoding-and-event",encoding_and_event_controls},
-        {"target",target_controls},{"finite",finite_controls},{"native-finite",native_finite_controls},
+        {"target",target_controls},{"finite",finite_controls},{"native-finite",native_finite_controls},{"finite-proposals",finite_proposal_controls},
         {"package-and-monitor",package_and_monitor_controls},{"revision2",revision2_controls},{"graphics",graphics_controls},
         {"compute",compute_controls},{"surface",surface_controls},{"systems",systems_controls},
         {"scheduled-wire",scheduled_wire_controls},{"exercise",exercise_controls},{"scheduled-directory",scheduled_directory_controls},
