@@ -27,6 +27,9 @@
   [import build_browser procedure build_browser_contract]
   [import build_client procedure build_client_contract]
   [import build_rv_lab procedure build_rv_lab_contract]
+  [import first_change procedure first_change_contract]
+  [import build_stage procedure build_stage_contract]
+  [import stage_load_code procedure stage_load_code_contract]
   [fn private_status [u64] [u64] private_status_contract [
     [entry [[code u64]] [
       [s0 [[a bool]] [eq] [code [u64 '13']]]
@@ -71,7 +74,11 @@
       [w7 [[unsupported bool]] [or] [early late]]
       [w8 [[older bool]] [or] [previous unsupported]]
       [rv1 [[retained bool]] [eq] [code [u64 '222']]]
-      [rv2 [[unknown bool]] [or] [older retained]]
+      [rv2 [[previous_mode bool]] [or] [older retained]]
+      [st1 [[closed bool]] [le] [[u64 '226'] code]]
+      [st2 [[stage bool]] [le] [code [u64 '228']]]
+      [st3 [[incomplete bool]] [and] [closed stage]]
+      [st4 [[unknown bool]] [or] [previous_mode incomplete]]
       [s13 [[exit u64]] [select] [unknown [u64 '5'] [u64 '4']]]
     ] [s14 ret [exit]]]
   ]]
@@ -114,23 +121,6 @@
     [fail [[ctl ptr] [status u64] [code u64]] [
       [s21 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl status code [u64 '0'] [u64 '0']]]
     ] [s22 ret [a b c d]]]
-  ]]
-  [fn first_change [ptr u64 ptr u64] [u64] first_change_contract [
-    [entry [[a ptr] [n u64] [b ptr] [m u64]] [
-      [s0 [[less bool]] [lt] [n m]]
-      [s1 [[size u64]] [select] [less n m]]
-    ] [s2 go [next [a b size [u64 '0']]]]]
-    [next [[a ptr] [b ptr] [size u64] [i u64]] [
-      [s3 [[more bool]] [lt] [i size]]
-    ] [s4 if more [read [a b size i]] [done [i]]]]
-    [read [[a ptr] [b ptr] [size u64] [i u64]] [
-      [s5 [[x u16]] [call byte_at] [a size i]]
-      [s6 [[y u16]] [call byte_at] [b size i]]
-      [s7 [[same bool]] [eq] [x y]]
-      [s8 [[j u64]] [add] [i [u64 '1']]]
-    ] [s9 if same [next [a b size j]] [done [i]]]]
-    [done [[i u64]] [
-    ] [s10 ret [i]]]
   ]]
   [fn private_success [ptr ptr] [u64 u64 u64 u64] private_success_contract [
     [entry [[ctl ptr] [info ptr]] [
@@ -266,14 +256,20 @@
     ] [s13 ret [action a b c]]]
     [native [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr]] [
       [s14 [[stage u64]] [call get_word] [ctl [u64 '4']]]
-      [s15 [[web bool]] [eq] [stage [u64 '40']]]
-    ] [s16 if web [web [ctl src sizes file]] [service [src sizes scratch joined code sites origins map exe info ctl file]]]]
-    [web [[ctl ptr] [src ptr] [sizes ptr] [file ptr]] [
-      [s17 [[a u64] [b u64] [c u64] [d u64]] [call web_file] [ctl src sizes file]]
+      [s15 [[external bool]] [eq] [stage [u64 '41']]]
+    ] [s16 if external [codefile [ctl file exe]] [more [src sizes scratch joined code sites origins map exe info ctl file stage]]]]
+    [codefile [[ctl ptr] [file ptr] [exe ptr]] [
+      [s17 [[a u64] [b u64] [c u64] [d u64]] [call stage_load_code] [ctl file exe]]
     ] [s18 ret [a b c d]]]
+    [more [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr] [stage u64]] [
+      [s19 [[web bool]] [eq] [stage [u64 '40']]]
+    ] [s20 if web [web [ctl src sizes file]] [service [src sizes scratch joined code sites origins map exe info ctl file]]]]
+    [web [[ctl ptr] [src ptr] [sizes ptr] [file ptr]] [
+      [s21 [[a u64] [b u64] [c u64] [d u64]] [call web_file] [ctl src sizes file]]
+    ] [s22 ret [a b c d]]]
     [service [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr]] [
-      [s19 [[action u64] [a u64] [b u64] [c u64]] [call serve_files] [src sizes scratch joined code sites origins map exe info ctl file]]
-    ] [s20 ret [action a b c]]]
+      [s23 [[action u64] [a u64] [b u64] [c u64]] [call serve_files] [src sizes scratch joined code sites origins map exe info ctl file]]
+    ] [s24 ret [action a b c]]]
   ]]
   [fn file_step [ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u64 u64 u64 u64] WinFilesV1 [
     [entry [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr]] [
@@ -369,31 +365,44 @@
       [s65 [[finite bool]] [le] [target [u64 '5']]]
     ] [s66 if finite [finite [src sizes scratch joined code sites origins map exe info ctl n]] [extra [src sizes scratch joined code sites origins map exe info ctl n target phase]]]]
     [extra [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [n u64] [target u64] [phase u64]] [
-      [s67 [[system bool]] [eq] [target [u64 '6']]]
-    ] [s68 if system [job [src sizes scratch joined code sites origins map exe info ctl n phase]] [other [src sizes scratch joined code sites origins map exe info ctl n target]]]]
+      [s67 [[monitored bool]] [eq] [target [u64 '6']]]
+      [s68 [[fragments bool]] [eq] [target [u64 '15']]]
+      [s69 [[chain bool]] [eq] [target [u64 '16']]]
+      [s70 [[fixed bool]] [or] [fragments chain]]
+      [s71 [[system bool]] [or] [monitored fixed]]
+    ] [s72 if system [job [src sizes scratch joined code sites origins map exe info ctl n phase]] [other [src sizes scratch joined code sites origins map exe info ctl n target]]]]
     [job [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [n u64] [phase u64]] [
-      [s69 [[loaded bool]] [eq] [phase [u64 '24']]]
-    ] [s70 if loaded [system [src sizes scratch joined code sites origins map exe info ctl n]] [load [src sizes scratch joined code sites origins map exe info ctl n]]]]
+      [s73 [[job_ready bool]] [eq] [phase [u64 '24']]]
+      [s74 [[code_ready bool]] [eq] [phase [u64 '41']]]
+      [s75 [[loaded bool]] [or] [job_ready code_ready]]
+    ] [s76 if loaded [system [src sizes scratch joined code sites origins map exe info ctl n]] [load [src sizes scratch joined code sites origins map exe info ctl n]]]]
     [load [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [n u64]] [
-      [s71 [[action u64] [a u64] [b u64] [c u64]] [call system_job] [ctl code]]
-      [s72 [[ready bool]] [eq] [action [u64 '6']]]
-    ] [s73 if ready [system [src sizes scratch joined code sites origins map exe info ctl n]] [pass [action a b c]]]]
+      [s77 [[action u64] [a u64] [b u64] [c u64]] [call system_job] [ctl code]]
+      [s78 [[ready bool]] [eq] [action [u64 '6']]]
+    ] [s79 if ready [system [src sizes scratch joined code sites origins map exe info ctl n]] [pass [action a b c]]]]
     [system [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [n u64]] [
-      [s74 [[count u64]] [call get_word] [ctl [u64 '9']]]
-      [s75 [[s u8] [part u64] [value u64]] [call build_system] [src n sizes count scratch joined code sites origins map exe info ctl]]
-    ] [s76 go [result [src sizes joined code sites origins map exe info ctl s part value]]]]
+      [s80 [[count u64]] [call get_word] [ctl [u64 '9']]]
+      [s81 [[target u64]] [call get_word] [ctl [u64 '7']]]
+      [s82 [[simple bool]] [eq] [target [u64 '6']]]
+    ] [s83 if simple [regular [src sizes scratch joined code sites origins map exe info ctl n count]] [fixed [src sizes scratch joined code sites origins map exe info ctl n count]]]]
+    [fixed [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [n u64] [count u64]] [
+      [s84 [[s u8] [part u64] [value u64]] [call build_stage] [src n sizes count scratch joined code sites origins map exe info ctl]]
+    ] [s85 go [result [src sizes joined code sites origins map exe info ctl s part value]]]]
+    [regular [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [n u64] [count u64]] [
+      [s86 [[s u8] [part u64] [value u64]] [call build_system] [src n sizes count scratch joined code sites origins map exe info ctl]]
+    ] [s87 go [result [src sizes joined code sites origins map exe info ctl s part value]]]]
     [finite [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [n u64]] [
-      [s77 [[s u8] [part u64] [value u64]] [call build_finite] [src n scratch joined code sites origins map exe info ctl]]
-    ] [s78 go [result [src sizes joined code sites origins map exe info ctl s part value]]]]
+      [s88 [[s u8] [part u64] [value u64]] [call build_finite] [src n scratch joined code sites origins map exe info ctl]]
+    ] [s89 go [result [src sizes joined code sites origins map exe info ctl s part value]]]]
     [other [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [n u64] [target u64]] [
-      [s79 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl [u64 '5'] [u64 '93'] [u64 '0'] target]]
-    ] [s80 ret [a b c d]]]
+      [s90 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl [u64 '5'] [u64 '93'] [u64 '0'] target]]
+    ] [s91 ret [a b c d]]]
     [result [[src ptr] [sizes ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [s u8] [part u64] [value u64]] [
-      [s81 [[status u64]] [cast u64] [s]]
-      [s82 [] [call set_word] [ctl [u64 '0'] status]]
-      [s83 [] [call set_word] [ctl [u64 '1'] part]]
-      [s84 [] [call set_word] [ctl [u64 '2'] value]]
-      [s85 [[a u64] [b u64] [c u64] [d u64]] [call build_result] [src sizes joined code sites origins map exe info ctl]]
-    ] [s86 ret [a b c d]]]
+      [s92 [[status u64]] [cast u64] [s]]
+      [s93 [] [call set_word] [ctl [u64 '0'] status]]
+      [s94 [] [call set_word] [ctl [u64 '1'] part]]
+      [s95 [] [call set_word] [ctl [u64 '2'] value]]
+      [s96 [[a u64] [b u64] [c u64] [d u64]] [call build_result] [src sizes joined code sites origins map exe info ctl]]
+    ] [s97 ret [a b c d]]]
   ]]
 ])

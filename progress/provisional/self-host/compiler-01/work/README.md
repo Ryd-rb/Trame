@@ -67,3 +67,17 @@ The manifests on the draft branch track implementation edits. Refresh
 source and partition identities when changing a client dependency and the
 player identity when changing the runtime. An accepted generation requires
 a separate freeze, independent checks and exact replay.
+
+## Earlier compiler experiments
+
+[stage_build.trame](stage_build.trame) retains the monitored fragment and
+scalar compiler experiments. Each successor consumes the preceding code
+bytes in the checked monitor. The raw `code.bin` contains service traps.
+Never launch it directly. The [seed campaign](../../../../../bootstrap/verify/seed.ps1)
+uses the retained original sources, fixed layout and evidence, with the
+actual last compiler output passed back through `--image`. This remains
+separate from building and running a standalone Windows program.
+
+For RV64I selection, [rv_build.trame](rv_build.trame) uses the original
+Trame selector and powers pass. [Public request controls](../../../../../bootstrap/verify/rv64.ps1)
+bind the subjects for separate full-domain checks.

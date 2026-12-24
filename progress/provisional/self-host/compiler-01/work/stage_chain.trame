@@ -1,0 +1,144 @@
+!s1 (name StageChain entry stage_closed decls [
+  [import get_word procedure get_word_contract]
+  [import job_desc procedure job_desc_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import byte_equal procedure byte_equal_contract]
+  [import job_prefix procedure job_prefix_contract]
+  [import first_change procedure first_change_contract]
+  [import copy_range procedure copy_range_contract]
+  [import monitor_decode procedure monitor_decode_contract]
+  [import job_parse procedure job_parse_contract]
+  [import monitor_run procedure monitor_run_contract]
+  [import job_result procedure job_result_contract]
+  [fn stage_grants [ptr ptr u64] [bool] stage_grants_contract [
+    [entry [[w ptr] [frame ptr] [size u64]] [
+      [s0 [[count u64]] [call get_word] [w [u64 '1']]]
+      [s1 [[pair bool]] [eq] [count [u64 '2']]]
+    ] [s2 if pair [buffers [w frame size]] [fail []]]]
+    [buffers [[w ptr] [frame ptr] [size u64]] [
+      [s3 [[a ptr]] [call job_desc] [w [u64 '0']]]
+      [s4 [[b ptr]] [call job_desc] [w [u64 '1']]]
+      [s5 [[capacity u64]] [call get_word] [a [u64 '1']]]
+      [s6 [[read u64]] [call get_word] [a [u64 '2']]]
+      [s7 [[write u64]] [call get_word] [a [u64 '3']]]
+      [s8 [[length u64]] [call get_word] [a [u64 '4']]]
+      [s9 [[out u64]] [call get_word] [b [u64 '1']]]
+      [s10 [[grant u64]] [call get_word] [b [u64 '3']]]
+      [s11 [[initial u64]] [call get_word] [b [u64 '4']]]
+      [s12 [[x bool]] [eq] [capacity size]]
+      [s13 [[y bool]] [eq] [read size]]
+      [s14 [[z bool]] [eq] [write [u64 '0']]]
+      [s15 [[r bool]] [eq] [length size]]
+      [s16 [[s bool]] [lt] [[u64 '0'] out]]
+      [s17 [[t bool]] [eq] [grant out]]
+      [s18 [[u bool]] [eq] [initial [u64 '0']]]
+      [s19 [[v bool]] [le] [size [u64 '2097152']]]
+      [s20 [[p bool]] [and] [x y]]
+      [s21 [[q bool]] [and] [z r]]
+      [s22 [[f bool]] [and] [s t]]
+      [s23 [[g bool]] [and] [u v]]
+      [s24 [[h bool]] [and] [p q]]
+      [s25 [[i bool]] [and] [f g]]
+      [s26 [[ok bool]] [and] [h i]]
+    ] [s27 if ok [compare [w frame size]] [fail []]]]
+    [compare [[w ptr] [frame ptr] [size u64]] [
+      [s28 [[input ptr]] [call byte_ptr] [w [u64 '131072']]]
+      [s29 [[valid bool]] [call byte_equal] [input frame size]]
+    ] [s30 ret [valid]]]
+    [fail [] [
+    ] [s31 ret [[bool -]]]]
+  ]]
+  [fn stage_successor [ptr ptr u64 ptr u64] [u8 u64] stage_successor_contract [
+    [entry [[w ptr] [code ptr] [length u64] [frame ptr] [size u64]] [
+      [s0 [[data ptr]] [call byte_ptr] [w [u64 '4325376']]]
+      [s1 [[equal bool]] [call byte_equal] [data frame size]]
+    ] [s2 if equal [prefix [w data code length size]] [fail [[u8 '226'] [u64 '0']]]]]
+    [prefix [[w ptr] [data ptr] [code ptr] [length u64] [size u64]] [
+      [s3 [[buf ptr]] [call job_desc] [w [u64 '1']]]
+      [s4 [[base u64]] [call get_word] [buf [u64 '0']]]
+      [s5 [[cap u64]] [call get_word] [buf [u64 '1']]]
+      [s6 [[valid bool] [n u64]] [call job_prefix] [w base cap]]
+      [s7 [[nonempty bool]] [lt] [[u64 '0'] n]]
+      [s8 [[ok bool]] [and] [valid nonempty]]
+    ] [s9 if ok [compare [data base n code length]] [fail [[u8 '226'] n]]]]
+    [compare [[data ptr] [base u64] [n u64] [code ptr] [length u64]] [
+      [s10 [[next ptr]] [call byte_ptr] [data base]]
+      [s11 [[at u64]] [call first_change] [code length next n]]
+      [s12 [[a bool]] [eq] [length at]]
+      [s13 [[b bool]] [eq] [n at]]
+      [s14 [[ok bool]] [and] [a b]]
+    ] [s15 if ok [save [code next n]] [fail [[u8 '227'] at]]]]
+    [save [[code ptr] [next ptr] [n u64]] [
+      [s16 [[s u8] [k u64]] [call copy_range] [next [u64 '0'] n code [u64 '4194304'] [u64 '0']]]
+    ] [s17 ret [s k]]]
+    [fail [[s u8] [v u64]] [
+    ] [s18 ret [s v]]]
+  ]]
+  [fn stage_turn [ptr ptr ptr u64 ptr ptr u64 ptr u64 ptr] [u8 u64] stage_turn_contract [
+    [entry [[src ptr] [w ptr] [job ptr] [len u64] [map ptr] [code ptr] [length u64] [frame ptr] [size u64] [q ptr]] [
+      [s0 [[g ptr]] [call byte_ptr] [w [u64 '16000000']]]
+      [s1 [[h ptr]] [call byte_ptr] [w [u64 '32000000']]]
+      [s2 [[c ptr]] [call byte_ptr] [w [u64 '43000000']]]
+      [s3 [[nw ptr]] [call byte_ptr] [w [u64 '48000000']]]
+      [s4 [[inner ptr]] [call byte_ptr] [map [u64 '4194304']]]
+      [s5 [[table ptr]] [call byte_ptr] [map [u64 '8388608']]]
+      [s6 [[rows u64]] [call get_word] [h [u64 '1']]]
+      [s7 [[valid bool] [at u64]] [call monitor_decode] [code length inner rows table]]
+    ] [s8 if valid [parse [src w job len code length frame size q g h c nw table]] [fail [[u8 '226'] at]]]]
+    [parse [[src ptr] [w ptr] [job ptr] [len u64] [code ptr] [length u64] [frame ptr] [size u64] [q ptr] [g ptr] [h ptr] [c ptr] [nw ptr] [table ptr]] [
+      [s9 [[s u8] [at u64]] [call job_parse] [job len w c nw]]
+      [s10 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s11 if ok [grants [src w code length frame size q g h c nw table]] [fail [s at]]]]
+    [grants [[src ptr] [w ptr] [code ptr] [length u64] [frame ptr] [size u64] [q ptr] [g ptr] [h ptr] [c ptr] [nw ptr] [table ptr]] [
+      [s12 [[ok bool]] [call stage_grants] [w frame size]]
+    ] [s13 if ok [run [src w code length frame size q g h c nw table]] [fail [[u8 '225'] size]]]]
+    [run [[src ptr] [w ptr] [code ptr] [length u64] [frame ptr] [size u64] [q ptr] [g ptr] [h ptr] [c ptr] [nw ptr] [table ptr]] [
+      [s14 [[status u64] [ticks u64] [count u64]] [call monitor_run] [w table nw]]
+      [s15 [[success bool]] [eq] [status [u64 '0']]]
+    ] [s16 if success [result [src w code length frame size q g h c ticks count]] [fail [[u8 '226'] ticks]]]]
+    [result [[src ptr] [w ptr] [code ptr] [length u64] [frame ptr] [size u64] [q ptr] [g ptr] [h ptr] [c ptr] [ticks u64] [count u64]] [
+      [s17 [[s u8] [bytes u64]] [call job_result] [src g h w c q [u64 '0'] ticks count]]
+      [s18 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s19 if ok [verify [w code length frame size bytes]] [fail [s bytes]]]]
+    [verify [[w ptr] [code ptr] [length u64] [frame ptr] [size u64] [bytes u64]] [
+      [s20 [[s u8] [at u64]] [call stage_successor] [w code length frame size]]
+      [s21 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s22 if ok [done [bytes]] [fail [s at]]]]
+    [done [[n u64]] [
+    ] [s23 ret [[u8 '0'] n]]]
+    [fail [[s u8] [v u64]] [
+    ] [s24 ret [s v]]]
+  ]]
+  [fn stage_closed [ptr ptr ptr ptr ptr ptr ptr ptr u64] [u8 u64 u64] stage_closed_contract [
+    [entry [[src ptr] [w ptr] [job ptr] [map ptr] [code ptr] [info ptr] [result ptr] [frame ptr] [size u64]] [
+      [s0 [[len u64]] [call get_word] [info [u64 '1']]]
+      [s1 [[length u64]] [call get_word] [info [u64 '5']]]
+      [s2 [[valid bool]] [le] [size [u64 '2097152']]]
+    ] [s3 if valid [step [src w job len map code length result frame size [u64 '0'] [u64 '0']]] [fail [[u8 '98'] [u64 '0'] size]]]]
+    [step [[src ptr] [w ptr] [job ptr] [len u64] [map ptr] [code ptr] [length u64] [result ptr] [frame ptr] [size u64] [i u64] [old u64]] [
+      [s4 [[q ptr]] [call byte_ptr] [code [u64 '41943040']]]
+      [s5 [[s u8] [n u64]] [call stage_turn] [src w job len map code length frame size q]]
+      [s6 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s7 if ok [inspect [src w job len map code length result frame size i old q n]] [fail [s i n]]]]
+    [inspect [[src ptr] [w ptr] [job ptr] [len u64] [map ptr] [code ptr] [length u64] [result ptr] [frame ptr] [size u64] [i u64] [old u64] [q ptr] [n u64]] [
+      [s8 [[first bool]] [eq] [i [u64 '0']]]
+    ] [s9 if first [store [src w job len map code length result frame size q n]] [compare [src w job len map code length result frame size i old q n]]]]
+    [store [[src ptr] [w ptr] [job ptr] [len u64] [map ptr] [code ptr] [length u64] [result ptr] [frame ptr] [size u64] [q ptr] [n u64]] [
+      [s10 [[s u8] [k u64]] [call copy_range] [q [u64 '0'] n result [u64 '4194304'] [u64 '0']]]
+    ] [s11 go [step [src w job len map code length result frame size [u64 '1'] k]]]]
+    [compare [[src ptr] [w ptr] [job ptr] [len u64] [map ptr] [code ptr] [length u64] [result ptr] [frame ptr] [size u64] [i u64] [old u64] [q ptr] [n u64]] [
+      [s12 [[at u64]] [call first_change] [result old q n]]
+      [s13 [[a bool]] [eq] [old at]]
+      [s14 [[b bool]] [eq] [n at]]
+      [s15 [[same bool]] [and] [a b]]
+    ] [s16 if same [advance [src w job len map code length result frame size i old]] [fail [[u8 '228'] i at]]]]
+    [advance [[src ptr] [w ptr] [job ptr] [len u64] [map ptr] [code ptr] [length u64] [result ptr] [frame ptr] [size u64] [i u64] [old u64]] [
+      [s17 [[j u64]] [add] [i [u64 '1']]]
+      [s18 [[more bool]] [lt] [j [u64 '3']]]
+    ] [s19 if more [step [src w job len map code length result frame size j old]] [done [old]]]]
+    [done [[n u64]] [
+    ] [s20 ret [[u8 '0'] [u64 '3'] n]]]
+    [fail [[s u8] [part u64] [v u64]] [
+    ] [s21 ret [s part v]]]
+  ]]
+])

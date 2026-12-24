@@ -3,7 +3,7 @@
   [import set_word procedure set_word_contract]
   [import field procedure field_contract]
   [import assign procedure assign_contract]
-  [import sys_fragment procedure sys_fragment_contract]
+  [import previous_fragment procedure previous_fragment_contract]
   [import xbytes procedure xbytes_contract]
   [import xplace procedure xplace_contract]
   [import xpatch procedure xpatch_contract]
@@ -30,18 +30,26 @@
   ]]
   [fn monitor_put [ptr u64 u64 u64 u64 u64 u64] [u64] monitor_put_contract [
     [entry [[q ptr] [cap u64] [pos u64] [op u64] [a u64] [b u64] [v u64]] [
-      [s0 [[n u64] [bytes u128] [offset u64] [width u64] [tail u64]] [call sys_fragment] [op a b]]
+      [s0 [[n u64] [bytes u128] [offset u64] [width u64] [tail u64]] [call previous_fragment] [q op a b]]
       [s1 [[end u64]] [call xbytes] [q cap pos bytes n]]
-      [s2 [[single bool]] [eq] [tail [u64 '0']]]
-    ] [s3 if single [patch [q cap pos end offset width v]] [tail [q cap end tail op v]]]]
+      [s2 [[valid bool]] [lt] [[u64 '0'] n]]
+    ] [s3 if valid [head [q cap pos end offset width tail op v]] [fail []]]]
+    [head [[q ptr] [cap u64] [pos u64] [end u64] [offset u64] [width u64] [tail u64] [op u64] [v u64]] [
+      [s4 [[single bool]] [eq] [tail [u64 '0']]]
+    ] [s5 if single [patch [q cap pos end offset width v]] [tail [q cap end tail op v]]]]
     [tail [[q ptr] [cap u64] [pos u64] [tag u64] [op u64] [v u64]] [
-      [s4 [[n u64] [bytes u128] [offset u64] [width u64] [next u64]] [call sys_fragment] [tag op [u64 '0']]]
-      [s5 [[end u64]] [call xbytes] [q cap pos bytes n]]
-    ] [s6 go [patch [q cap pos end offset width v]]]]
+      [s6 [[n u64] [bytes u128] [offset u64] [width u64] [next u64]] [call previous_fragment] [q tag op [u64 '0']]]
+      [s7 [[end u64]] [call xbytes] [q cap pos bytes n]]
+      [s8 [[some bool]] [lt] [[u64 '0'] n]]
+      [s9 [[last bool]] [eq] [next [u64 '0']]]
+      [s10 [[valid bool]] [and] [last some]]
+    ] [s11 if valid [patch [q cap pos end offset width v]] [fail []]]]
     [patch [[q ptr] [cap u64] [pos u64] [end u64] [offset u64] [width u64] [v u64]] [
-      [s7 [[at u64]] [add] [pos offset]]
-      [s8 [] [call xplace] [q cap at v width]]
-    ] [s9 ret [end]]]
+      [s12 [[at u64]] [add] [pos offset]]
+      [s13 [] [call xplace] [q cap at v width]]
+    ] [s14 ret [end]]]
+    [fail [] [
+    ] [s15 ret [[u64 '4194305']]]]
   ]]
   [fn monitor_pair [ptr u64] [u64 u64 u64] monitor_pair_contract [
     [entry [[c ptr] [i u64]] [

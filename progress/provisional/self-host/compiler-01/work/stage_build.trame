@@ -1,0 +1,41 @@
+!s1 (name StageBuild entry build_stage decls [
+  [import get_word procedure get_word_contract]
+  [import stage_prepare procedure stage_prepare_contract]
+  [import build_system procedure build_system_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import stage_frame procedure stage_frame_contract]
+  [import stage_fragments procedure stage_fragments_contract]
+  [import stage_closed procedure stage_closed_contract]
+  [import set_word procedure set_word_contract]
+  [import stage_evidence procedure stage_evidence_contract]
+  [fn build_stage [ptr u64 ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] build_stage_contract [
+    [entry [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [q ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [code ptr] [info ptr] [ctl ptr]] [
+      [s0 [[target u64]] [call get_word] [ctl [u64 '7']]]
+      [s1 [[s u8] [v u64]] [call stage_prepare] [src n sizes count w ctl target]]
+      [s2 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s3 if ok [compile [src n sizes count w q job sites result map code info ctl target]] [fail [s [u64 '0'] v]]]]
+    [compile [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [q ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [code ptr] [info ptr] [ctl ptr] [target u64]] [
+      [s4 [[s u8] [part u64] [v u64]] [call build_system] [src n sizes count w q job sites result map code info ctl]]
+      [s5 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s6 if ok [run [src n sizes count w q job sites result map code info ctl target]] [fail [s part v]]]]
+    [run [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [q ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [code ptr] [info ptr] [ctl ptr] [target u64]] [
+      [s7 [[frame ptr]] [call byte_ptr] [code [u64 '50331648']]]
+      [s8 [[size u64]] [call stage_frame] [src sizes count ctl frame]]
+      [s9 [[emitter bool]] [eq] [target [u64 '15']]]
+    ] [s10 if emitter [fragment [src n frame size w q job sites result map code info ctl]] [chain [src n frame size w q job sites result map code info ctl]]]]
+    [fragment [[src ptr] [n u64] [frame ptr] [size u64] [w ptr] [q ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [code ptr] [info ptr] [ctl ptr]] [
+      [s11 [[s u8] [part u64] [v u64]] [call stage_fragments] [src w map code sites info ctl]]
+      [s12 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s13 if ok [evidence [src n frame size q job sites result map code info ctl]] [fail [s part v]]]]
+    [chain [[src ptr] [n u64] [frame ptr] [size u64] [w ptr] [q ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [code ptr] [info ptr] [ctl ptr]] [
+      [s14 [[s u8] [part u64] [v u64]] [call stage_closed] [src w job map code info result frame size]]
+      [s15 [[ok bool]] [eq] [s [u8 '0']]]
+      [s16 [] [call set_word] [info [u64 '3'] v]]
+    ] [s17 if ok [evidence [src n frame size q job sites result map code info ctl]] [fail [s part v]]]]
+    [evidence [[src ptr] [n u64] [frame ptr] [size u64] [q ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [code ptr] [info ptr] [ctl ptr]] [
+      [s18 [[s u8] [part u64] [v u64]] [call stage_evidence] [src n frame size q job sites result map code info ctl]]
+    ] [s19 ret [s part v]]]
+    [fail [[s u8] [part u64] [v u64]] [
+    ] [s20 ret [s part v]]]
+  ]]
+])

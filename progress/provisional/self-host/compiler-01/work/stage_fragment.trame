@@ -1,0 +1,78 @@
+!s1 (name StageFragments entry stage_fragments decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import get_word procedure get_word_contract]
+  [import monitor_decode procedure monitor_decode_contract]
+  [import copy_range procedure copy_range_contract]
+  [import set_word procedure set_word_contract]
+  [import monitor_image procedure monitor_image_contract]
+  [import first_change procedure first_change_contract]
+  [import monitor_sites procedure monitor_sites_contract]
+  [fn stage_fragment_step [ptr ptr ptr ptr ptr ptr ptr] [u8 u64] stage_fragment_step_contract [
+    [entry [[src ptr] [w ptr] [map ptr] [code ptr] [sites ptr] [info ptr] [ctl ptr]] [
+      [s0 [[g ptr]] [call byte_ptr] [w [u64 '16000000']]]
+      [s1 [[h ptr]] [call byte_ptr] [w [u64 '32000000']]]
+      [s2 [[c ptr]] [call byte_ptr] [w [u64 '43000000']]]
+      [s3 [[nw ptr]] [call byte_ptr] [w [u64 '48000000']]]
+      [s4 [[inner ptr]] [call byte_ptr] [map [u64 '4194304']]]
+      [s5 [[table ptr]] [call byte_ptr] [code [u64 '8388608']]]
+      [s6 [[prior ptr]] [call byte_ptr] [code [u64 '37748736']]]
+      [s7 [[rows u64]] [call get_word] [h [u64 '1']]]
+      [s8 [[length u64]] [call get_word] [info [u64 '5']]]
+      [s9 [[valid bool] [at u64]] [call monitor_decode] [code length inner rows table]]
+    ] [s10 if valid [build [src g h c nw map inner code prior sites info ctl length]] [fail [[u8 '226'] at]]]]
+    [build [[src ptr] [g ptr] [h ptr] [c ptr] [nw ptr] [map ptr] [inner ptr] [code ptr] [prior ptr] [sites ptr] [info ptr] [ctl ptr] [length u64]] [
+      [s11 [[s u8] [k u64]] [call copy_range] [code [u64 '0'] length prior [u64 '4194304'] [u64 '0']]]
+      [s12 [] [call set_word] [code [u64 '524288'] [u64 '1']]]
+      [s13 [] [call set_word] [code [u64 '524289'] [u64 '0']]]
+      [s14 [[t u8] [n u64]] [call monitor_image] [c nw inner code [u64 '0'] [u64 '0']]]
+      [s15 [[valid bool]] [eq] [t [u8 '0']]]
+      [s16 [[same bool]] [eq] [n length]]
+      [s17 [[ok bool]] [and] [same valid]]
+    ] [s18 if ok [write [src g h c nw map inner code prior sites info ctl length]] [fail [[u8 '226'] n]]]]
+    [write [[src ptr] [g ptr] [h ptr] [c ptr] [nw ptr] [map ptr] [inner ptr] [code ptr] [prior ptr] [sites ptr] [info ptr] [ctl ptr] [length u64]] [
+      [s19 [[fuel u64]] [sub] [length [u64 '7']]]
+      [s20 [[s u8] [n u64]] [call monitor_image] [c nw inner code [u64 '4194304'] fuel]]
+      [s21 [[valid bool]] [eq] [s [u8 '0']]]
+      [s22 [[same bool]] [eq] [n length]]
+      [s23 [[ok bool]] [and] [same valid]]
+    ] [s24 if ok [compare [src g h map inner code prior sites info ctl length]] [fail [[u8 '226'] n]]]]
+    [compare [[src ptr] [g ptr] [h ptr] [map ptr] [inner ptr] [code ptr] [prior ptr] [sites ptr] [info ptr] [ctl ptr] [length u64]] [
+      [s25 [[at u64]] [call first_change] [prior length code length]]
+      [s26 [[identical bool]] [eq] [at length]]
+    ] [s27 if identical [index [src g h map inner code sites info ctl length]] [fail [[u8 '227'] at]]]]
+    [index [[src ptr] [g ptr] [h ptr] [map ptr] [inner ptr] [code ptr] [sites ptr] [info ptr] [ctl ptr] [length u64]] [
+      [s28 [[q ptr]] [call byte_ptr] [code [u64 '41943040']]]
+      [s29 [[s u8] [n u64]] [call monitor_sites] [src g h inner map q code length ctl]]
+      [s30 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s31 if ok [sites [q n sites info]] [fail [s n]]]]
+    [sites [[q ptr] [n u64] [sites ptr] [info ptr]] [
+      [s32 [[old u64]] [call get_word] [info [u64 '2']]]
+      [s33 [[at u64]] [call first_change] [sites old q n]]
+      [s34 [[x bool]] [eq] [at old]]
+      [s35 [[y bool]] [eq] [at n]]
+      [s36 [[ok bool]] [and] [x y]]
+    ] [s37 if ok [done []] [fail [[u8 '228'] at]]]]
+    [done [] [
+    ] [s38 ret [[u8 '0'] [u64 '0']]]]
+    [fail [[s u8] [v u64]] [
+    ] [s39 ret [s v]]]
+  ]]
+  [fn stage_fragments [ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] stage_fragments_contract [
+    [entry [[src ptr] [w ptr] [map ptr] [code ptr] [sites ptr] [info ptr] [ctl ptr]] [
+      [s0 [[size u64]] [call get_word] [ctl [u64 '21']]]
+      [s1 [[absent bool]] [eq] [size [u64 '4']]]
+    ] [s2 if absent [step [src w map code sites info ctl [u64 '0']]] [fail [[u8 '225'] [u64 '0'] size]]]]
+    [step [[src ptr] [w ptr] [map ptr] [code ptr] [sites ptr] [info ptr] [ctl ptr] [i u64]] [
+      [s3 [[s u8] [at u64]] [call stage_fragment_step] [src w map code sites info ctl]]
+      [s4 [[ok bool]] [eq] [s [u8 '0']]]
+      [s5 [[j u64]] [add] [i [u64 '1']]]
+    ] [s6 if ok [next [src w map code sites info ctl j]] [fail [s i at]]]]
+    [next [[src ptr] [w ptr] [map ptr] [code ptr] [sites ptr] [info ptr] [ctl ptr] [i u64]] [
+      [s7 [[more bool]] [lt] [i [u64 '3']]]
+    ] [s8 if more [step [src w map code sites info ctl i]] [done []]]]
+    [done [] [
+    ] [s9 ret [[u8 '0'] [u64 '3'] [u64 '0']]]]
+    [fail [[s u8] [part u64] [v u64]] [
+    ] [s10 ret [s part v]]]
+  ]]
+])

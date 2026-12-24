@@ -16,8 +16,35 @@
   [import job_parse procedure job_parse_contract]
   [import monitor_run procedure monitor_run_contract]
   [import job_result procedure job_result_contract]
+  [import first_change procedure first_change_contract]
+  [import copy_range procedure copy_range_contract]
+  [fn monitor_external [ptr ptr ptr ptr u64 u64] [u8 u64] monitor_external_contract [
+    [entry [[ctl ptr] [exe ptr] [inner ptr] [table ptr] [rows u64] [bytes u64]] [
+      [s0 [[arg u64]] [call get_word] [ctl [u64 '28']]]
+      [s1 [[given bool]] [eq] [arg [u64 '10']]]
+    ] [s2 if given [compare [ctl exe inner table rows bytes]] [success [bytes]]]]
+    [compare [[ctl ptr] [exe ptr] [inner ptr] [table ptr] [rows u64] [bytes u64]] [
+      [s3 [[n u64]] [call get_word] [ctl [u64 '29']]]
+      [s4 [[p ptr]] [call byte_ptr] [exe [u64 '58720256']]]
+      [s5 [[at u64]] [call first_change] [exe bytes p n]]
+      [s6 [[same bool]] [eq] [bytes n]]
+      [s7 [[whole bool]] [eq] [bytes at]]
+      [s8 [[match bool]] [and] [same whole]]
+    ] [s9 if match [decode [p exe inner table rows bytes]] [fail [at]]]]
+    [decode [[p ptr] [exe ptr] [inner ptr] [table ptr] [rows u64] [bytes u64]] [
+      [s10 [[ok bool] [at u64]] [call monitor_decode] [p bytes inner rows table]]
+    ] [s11 if ok [publish [p exe bytes]] [fail [at]]]]
+    [publish [[p ptr] [exe ptr] [bytes u64]] [
+      [s12 [[s u8] [n u64]] [call copy_range] [p [u64 '0'] bytes exe [u64 '4194304'] [u64 '0']]]
+    ] [s13 ret [s n]]]
+    [success [[bytes u64]] [
+    ] [s14 ret [[u8 '0'] bytes]]]
+    [fail [[at u64]] [
+    ] [s15 ret [[u8 '229'] at]]]
+  ]]
   [fn monitor_compile [ptr ptr ptr ptr ptr u64] [u8 u64] monitor_compile_contract [
     [entry [[c ptr] [nw ptr] [inner ptr] [exe ptr] [table ptr] [rows u64]] [
+      [templates [] [call set_word] [exe [u64 '524288'] [u64 '0']]]
       [s0 [[arity bool]] [call monitor_arity] [c nw]]
       [s1 [[have u64]] [call get_word] [nw [u64 '3']]]
       [s2 [[same bool]] [eq] [have rows]]
@@ -42,6 +69,12 @@
   ]]
   [fn monitor_result [ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64] monitor_result_contract [
     [entry [[src ptr] [w ptr] [g ptr] [h ptr] [c ptr] [nw ptr] [table ptr] [job ptr] [q ptr] [ctl ptr]] [
+      [stage_type [[profile u64]] [call get_word] [ctl [u64 '7']]]
+      [stage_mode [[staged bool]] [eq] [profile [u64 '16']]]
+    ] [stage_entry if staged [defer []] [job [src w g h c nw table job q ctl]]]]
+    [defer [] [
+    ] [stage_skip ret [[u8 '0'] [u64 '0']]]]
+    [job [[src ptr] [w ptr] [g ptr] [h ptr] [c ptr] [nw ptr] [table ptr] [job ptr] [q ptr] [ctl ptr]] [
       [s0 [[n u64]] [call get_word] [ctl [u64 '21']]]
       [s1 [[length bool]] [eq] [n [u64 '4']]]
       [s2 [[tag u64]] [call raw_le] [job n [u64 '0'] [u64 '4']]]
@@ -96,7 +129,11 @@
       [s18 [[rows u64]] [call get_word] [h [u64 '1']]]
       [s19 [[s u8] [bytes u64]] [call monitor_compile] [c nw inner exe table rows]]
       [s20 [[ok bool]] [eq] [s [u8 '0']]]
-    ] [s21 if ok [sites [src count w g h job sites result map exe info ctl length c nw inner table rows bytes]] [fail [s count bytes]]]]
+    ] [s21 if ok [compare [src count w g h job sites result map exe info ctl length c nw inner table rows bytes]] [fail [s count bytes]]]]
+    [compare [[src ptr] [count u64] [w ptr] [g ptr] [h ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [length u64] [c ptr] [nw ptr] [inner ptr] [table ptr] [rows u64] [bytes u64]] [
+      [given0 [[s u8] [n u64]] [call monitor_external] [ctl exe inner table rows bytes]]
+      [given1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [given2 if ok [sites [src count w g h job sites result map exe info ctl length c nw inner table rows bytes]] [fail [s count n]]]]
     [sites [[src ptr] [count u64] [w ptr] [g ptr] [h ptr] [job ptr] [sites ptr] [result ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [length u64] [c ptr] [nw ptr] [inner ptr] [table ptr] [rows u64] [bytes u64]] [
       [s22 [[s u8] [names u64]] [call monitor_sites] [src g h inner map sites exe bytes ctl]]
       [s23 [[ok bool]] [eq] [s [u8 '0']]]

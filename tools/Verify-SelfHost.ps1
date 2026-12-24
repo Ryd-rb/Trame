@@ -29,7 +29,9 @@ $player = "$work/player.trame"
 $hardware = 'progress/provisional/devices/ports-01/work/library/hardware.trame'
 $checker = 'bin/recovery-verify.exe'
 $interpreter = 'bin/recovery.exe'
-$inputNames = @($hardware,'compiler.trc','client.trc','bootstrap/rebuild/evidence/batch.trc',
+$seedGrammar = @('progress/0001-compact.md','design/spec/13-systems-format.md','design/spec/15-lowering.md')
+$inputNames = $seedGrammar + @('bootstrap/rivo/seed/seed.trame','bootstrap/rivo/seed/pins.trc',
+    'bootstrap/rivo/seed/evidence/chain.trc',$hardware,'compiler.trc','client.trc','bootstrap/rebuild/evidence/batch.trc',
     'examples/split.trame','examples/split.contract.trc','benchmarks/hardware/evidence/rv64.trc',
     'bootstrap/portable/evidence/powers.trc','examples/put.trame','examples/palette.trame',
     'tools/Verify-SelfHost.ps1','bootstrap/verify/launch.cpp')
@@ -69,10 +71,10 @@ function Copy-Bound([string] $Source,[string] $Target,[string] $Pin) {
     [IO.File]::Copy($Source,$Target,$false)
     if ((Get-Pin $Target) -cne $Pin) { throw "Input changed during staging $Source" }
 }
-function Invoke-Group([string] $Name,[scriptblock] $Body) {
-    try { & $Body }
+function Invoke-Group([string] $GroupLabel,[scriptblock] $GroupBody) {
+    try { & $GroupBody }
     catch {
-        $reason = "$Name $($_.Exception.Message) $($_.ScriptStackTrace)"
+        $reason = "$GroupLabel $($_.Exception.Message) $($_.ScriptStackTrace)"
         $script:failures.Add($reason)
         Write-Warning $reason
     }
@@ -355,7 +357,7 @@ function New-ProgramBinding([string] $Id,[string] $Target,[string[]] $Parts,[str
 }
 function Test-Program([string] $Id,[string] $Target,[string] $Source,
                       [string[]] $Parts = @(),[string[]] $Options = @(),[string] $Descriptor = '',
-                      [int] $RunExit = -1,[string] $Compiler = 'C2/program.exe') {
+                      [int] $RunExit = -1,[string] $Compiler = 'C2/program.exe',[string[]] $Command = @()) {
     if (!$Parts.Count) { $Parts = @($Source) }
     New-ProgramBinding $Id $Target $Parts $Descriptor
     $dir = "products/$Id"
@@ -365,9 +367,12 @@ function Test-Program([string] $Id,[string] $Target,[string] $Source,
     if ($Target -cin 'surface/1','device/1') { $runtime = @($player) }
     if ($Target -ceq 'client/1') { $runtime = @($Descriptor) }
     $call = @('build',$Source,'--target',$Target,'--out',$dir) + $Options
+    if ($Command.Count) { $call = $Command }
     Start-Stage "$Id-build" $Compiler $call
     if ($Options.Count -and $Options[0] -eq '--job' -and
           (Get-Pin "$scope/$dir/job.trc") -cne (Get-Pin "$scope/$($Options[1])")) { throw "Changed $Id job" }
+    if ($Options.Count -eq 4 -and $Options[2] -eq '--image' -and
+          (Get-Pin "$scope/$dir/code.bin") -cne (Get-Pin "$scope/$($Options[3])")) { throw "Changed $Id monitored code" }
     $exec = "$dir/program.exe"
     $native = $Target -cin 'windows-x64','surface/1','device/1','client/1'
     if ($native) { $identity = Get-Pin "$scope/$exec" }
@@ -450,13 +455,26 @@ function Test-SeedInvocation([string] $Name,[string] $Suffix,[bigint] $Word,
     $job = "inputs/$id.trc"
     Write-Record "$scope/$job" ("!1 (args [[ptr 0 0] [ptr 1 0]] buffers [[16 '$hex' $Read 0] " +
         "[16 '' 16 $Write]] format rivo.job/1 fuel $Fuel)")
-    Test-Program $id 'rivo.sys-x64/1' "bootstrap/rivo/seed/controls/$Name.trame" -Options @('--job',$job)
+    Invoke-SeedRun $id $Name $job "inputs/export-$Name.bin"
     $expected = if ($Fuel -eq 2) { 'fuel' }
                 elseif ($Read -lt 16 -or $Write -lt 16) { 'grant' }
                 elseif ($Name -eq 'division' -and ($Word % 64) -eq 0) { 'division-by-zero' }
                 else { 'ok' }
     $record = [IO.File]::ReadAllText("$scope/products/$id/result.trc",$utf8)
-    if ($record -cnotmatch ("\bstatus " + $expected + '(?:\s|\))')) { throw "Seed outcome $id" }
+    if ($record -cnotmatch ("\bstatus " + $expected + ' ticks (\d+) trace ')) { throw "Seed outcome $id" }
+    $ticks = [int]$Matches[1]
+    $digest = Get-CompactDigest (Get-Pin "$scope/products/$id/result.trc")
+    $prior = [regex]::Match($seedReceipt,'\['+$Name+' [^[]+\[((?:\[[^\]]+\] ?)+)\]')
+    if (!$prior.Success) { throw "Unbound seed series $Name" }
+    $rows = [regex]::Matches($prior.Groups[1].Value,'\[[^\]]+\]')
+    $ordinal = switch ($Suffix) {
+        'read' { $samples[$Name].Count+1 }
+        'write' { $samples[$Name].Count }
+        'fuel' { $samples[$Name].Count+2 }
+        'rollback' { $samples[$Name].Count+3 }
+        default { [int]$Suffix }
+    }
+    if ($rows[$ordinal].Value -cne "[$expected $ticks $digest]") { throw "Seed observation differs $id" }
 }
 function Test-Systems {
     $mask = [bigint]::Pow(2,128) - 1
@@ -807,7 +825,11 @@ function Test-Programs {
     foreach ($dir in 'bindings','products','inputs','replays') { New-PrivateDirectory "$scope/$dir" }
     Test-Native
     Invoke-Group 'rv64-regions' { . (Join-Path $repo 'bootstrap/verify/rv64.ps1'); Test-Regions }
+    . (Join-Path $repo 'bootstrap/verify/seed.ps1')
+    $seedReceipt = [IO.File]::ReadAllText("$scope/bootstrap/rivo/seed/evidence/chain.trc",$utf8)
+    Test-Stages
     Test-Systems
+    Invoke-Group 'seed-cold' { Test-SeedMutation }
     Invoke-Group 'ports' { Test-Ports }
     Test-Browser
     Test-Refusals

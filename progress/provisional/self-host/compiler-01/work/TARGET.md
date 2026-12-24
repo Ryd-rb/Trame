@@ -2435,3 +2435,122 @@ typed and binary stages, original, post, loader, contract, pins and model
 using the public [bundle](../../../rv64i/select-02/work/INTERFACE.md)
 and [request](../../../refinement/cuts-02/work/INTERFACE.md) contracts.
 As elsewhere, protected eligibility remains outside these private checks.
+
+## Bounded monitored fixed points
+
+These private commands keep the earlier scalar experiments separate from
+standalone PE self-hosting. Neither maps monitored code into the process.
+They use the same eleven-file envelope as rivo.sys-x64/1 with two changes.
+Slot 2 is `evidence.trc` and `map.bin` contains the exact site map first
+(64 bytes per non-wrapper site), followed by the complete linked source
+formerly in slot 2. All six product lengths count bytes. The exact
+rivo.systems/1 manifest is input.trc. Frame means the manifest then each
+source in order, each preceded by its own unsigned LE64 byte length.
+
+* `fragments --out NEW` reads emit.trame beside the program.
+  `build FILE --target rivo.fragments/1 --out NEW` selects it explicitly.
+  Target 15 admits only bootstrap/rivo/sys/emit.trame pinned at
+  29765eaee355121b3ad6564a33bc698665f8b2d85b07c58575a4c15351cea6db.
+  The compact manifest uses one module SysEmitter, filename emit.trame and
+  its declared signature, sorted keys without trailing whitespace.
+  Job and result are `!1 ~`. Generation zero uses the installed Trame
+  evaluator. Each of three successor generations obtains every requested
+  instruction fragment by running the prior decoded code with three u64
+  arguments, no buffers and 256 ticks per invocation. Compare complete
+  code, full site manifest and fixed source inputs. Evidence uses sorted
+  keys (format rivo.fragments/1 frame FRAME_SHA generations
+  [[0 CODE_SHA SITES_SHA CODE_SHA] [1 ...] [2 ...]] host
+  [binding lowering relocation services interpreter] scope
+  instruction-templates tools EMITTER_SHA). Only equal generations share
+  the final retained assets.
+* `bootstrap S --job JOB --out NEW` and
+  `build S --target rivo.chain/1 --out NEW --job JOB` use target 16.
+  A single-file source expands to a canonical rivo.systems/1 manifest with
+  unit.trame, the source module name and sorted unique signatures. A directory
+  preserves its original manifest. The ordinary rivo.job/1 grants exactly
+  two buffers. The first is the full initialized frame (at most 2 MiB),
+  completely readable and immutable. The second starts empty with full
+  positive write capacity. All existing monitor bounds remain in force.
+  Three monitor invocations must succeed with identical complete results,
+  each producing the entire compiler in the initialized output prefix.
+  Re-decode and run those actual bytes for the next invocation. Evidence
+  is the original compact rivo.chain/1 manifest. Each of the three rows is
+  [SITES_SHA JOB_SHA RESULT_SHA DEPS_SHA], where the exact dependency
+  record is `!1 (files [] format rivo.deps/1)` and source is the digest
+  of input.trc. Independently validate the observation against both
+  source and final bytes. A repeated wrong result is insufficient.
+
+The original seed pins at bootstrap/rivo/seed/pins.trc remain separate
+from producer claims. The archived multi-directory layout can be restored
+by expanding each equal row into its own copy of the exact bound bytes.
+These fixed points confer no broader correctness or release authority.
+
+## Public control bindings
+
+The RV request model has exactly the following ASCII bytes, with no LF.
+
+`trame.rv64i.register-model/1;isa=20260120;rv32i=2.1;rv64i=2.1;le;ialign=32;no-memory;no-traps;identity-loader`
+
+The environment, observations and features files are respectively
+`trame.rv64i-pure-region-environment/1`,
+`trame.um16-full-logical-observations/1` and
+`trame.rv64i-base-register-features/1`, also without LF. The ABI lists
+only scratch clobbers [5 6 7 13 14 15 16 17 28 29 30 31]. Selection lists
+all clobbers including each output 10, 11 and 12 once. Source and preopt
+refer to the original, postopt to source.trame, target to selection.trc
+and binary to package.trc. The final two stage rows are exactly
+
+```
+(artifact ~ exclusion 'Pure register CPU region without circuit implementation' stage circuit)
+(artifact ~ exclusion 'Healthy RV64I model without fault inputs' stage faults)
+```
+
+The public test request builder is New-RegionRequest in
+bootstrap/verify/rv64.ps1. The source/preopt and preopt/postopt edges
+use portable.trc, identity-source/1 in trame.rv64i-finite-proof/1
+unless the latter is rewritten, then full-state-u16/1 in
+trame.rv64i-finite-proof/2. Target and binary edges use their own cuts,
+exhaustive-u16/1 and version 1. No public attachment authorizes release.
+
+The device controls use cases/ports/gpio.trc and its PortsModel binding.
+Seven-bit I2C addresses shift left one bit for write. Status 1 denotes
+ACK, any other status denotes NACK (return 2). An invalid address returns
+1 without a port transaction. ADC channels 0 through 15 are valid. Invalid
+channels return (1,0) before any port transaction. Busy returns (2,0).
+For the GPIO fault case the entry is alarm, arguments empty, ports
+[[0 input read 0 0]], faults [[Model1 0 input 7]] and schedule
+[[flip Model1 0 input 7] [task 0 0] [task 0 0] [task 0 0] [task 0 0] [task 0 0]].
+All other fields match the original job.
+
+## Supplied monitored code
+
+For target rivo.sys-x64/1 alone a further `--image FILE` after
+`--job JOB` supplies up to 4 MiB of raw monitored code. The monitor
+demands byte equality with fresh emission from the independently selected
+sources, then decodes that supplied file into a fresh execution table
+before interpreting it. A mismatch returns diagnostic 229 and the first
+different offset. Retain the supplied bytes as code.bin. A replay without
+that option regenerates the same package. The separate invocation log
+binds the actual predecessor used by a bootstrap or seed run. The file
+is never loaded as an executable by the operating system.
+
+## Deterministic powers profile
+
+Follow the [portable rule](../../../../../bootstrap/portable/README.md)
+after full UM16 validation. Walk once in ascending PC order with r0 unknown
+and r1 through r15 known zero. Forget all facts immediately before any
+direct branch or jump destination, including PC 0 if targeted. br0 preserves
+fallthrough facts. jmp and ret clear all. Read operands before changing
+their destination. A const records zero, 2^k for k in 0..15, or unknown.
+A mov copies its source fact. All other data instructions except mulw
+clear their destination fact, including an original shl.
+
+For mulw d b c, either known zero rewrites to const d 0. Otherwise select c
+if known, then b if known, else leave the instruction unchanged. A selected
+factor 2^0 writes mov d OTHER, a higher power 2^k writes shl d OTHER k.
+Fact propagation uses the original multiplication. Either known zero
+gives zero, two powers add exponents (sum ≥16 gives zero), all other
+products are unknown. Retain every PC and all other instructions. Render
+canonical !u1, one LF after the header and after each instruction, one
+space before each unsigned decimal operand. Check both this selection
+and independent complete-state equivalence.
