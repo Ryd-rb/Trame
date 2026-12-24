@@ -129,3 +129,45 @@ as a second process under its parent. Device runs admit driver loads.
 Timing runs omit debug events and cannot include a second process.
 The [fixture](../verify/protocol.trame) has no approval authority.
 The [test callback adapter](probe.trame) is outside the DLL closure.
+
+## Cross-build of the startup program
+
+The initial executable is a distinct trust input. Freeze its digest
+and provenance outside each working installation. Keep it separate
+from the application compiler and from every candidate in the chain.
+After verifying the initial identity, create `start.in` by packing
+the nine original modules selected by the start program. Check their
+order and every source slice against a separately frozen file list.
+
+There are three reconstruction routes from that packet.
+
+1. Recompile `start` directly from its named sources with the initial
+   Trame tool in a new directory.
+2. Run `recovery host bootstrap/host/lower.trame start.in NEW`. The
+   separately authored interpreter processes [lower.trame](lower.trame)
+   as original compact, typed Trame. Its one grant is a zeroed 512 MiB
+   arena, aligned to eight and initialized with the packet prefix. It
+   calls `boot_emit` with that pointer, used bytes and capacity. A
+   returned zero or nonzero error word invalidates all outputs. The
+   successful interval begins at byte 444596224 (0x1a800000).
+3. Have the ordinary self-built `tramec` build [lift.trc](lift.trc)
+   for `windows-x64` and independently verify the complete result
+   before executing it. In a private empty directory with the original
+   `start.in`, this executable must create `start.exe`. The
+   [adapter](lift.trame) requests no command expansion or arbitrary
+   file operations. It stages a single input through WinFilesV1 and
+   the existing WinBuildV1 object grants. It explicitly initializes
+   96 MiB of the scratch loan. The smaller grant has a 32 MiB code
+   limit and an 8 MiB data limit. Neither bound affects successful
+   output layout. The adapter receives at most 4 MiB.
+
+The structured [host source](start.trame) and the compact
+[bootstrap form](lower.trame) describe the same emitter. The compact
+form exposes the block parameters, types, transfers and fault edges
+needed by the ordinary compiler and independent source interpreter.
+Preserve both as subjects of the cross-build. They share emitter logic
+and cannot serve as two independent checks of that logic. Require the
+complete products to agree with one another and the startup identity.
+Keep separate negative cases for bad operands, cold code, grants,
+output mutation and consistent miscompilation. No bootstrap agreement
+discharges the application verifier or protected review.

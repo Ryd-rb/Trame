@@ -1,0 +1,116 @@
+!s1 (name RebuildHost entry build_exe decls [
+  [import boot_emit procedure boot_emit_contract]
+  [fn lift_copy [ptr ptr u64] [] lift_copy_contract [
+    [entry [[dst ptr] [src ptr] [n u64]] [
+    ] [s0 go [next [dst src n [u64 '0']]]]]
+    [next [[dst ptr] [src ptr] [n u64] [i u64]] [
+      [s1 [[more bool]] [lt] [i n]]
+    ] [s2 if more [item [dst src n i]] [done []]]]
+    [item [[dst ptr] [src ptr] [n u64] [i u64]] [
+      [s3 [[di i128]] [cast i128] [i]]
+      [s4 [[read ptr]] [off] [src di]]
+      [s5 [[write ptr]] [off] [dst di]]
+      [s6 [[byte u8]] [load u8] [read]]
+      [s7 [] [store u8] [write byte]]
+      [s8 [[again u64]] [add] [i [u64 '1']]]
+    ] [s9 go [next [dst src n again]]]]
+    [done [] [
+    ] [s10 ret []]]
+  ]]
+  [fn lift_clear [ptr] [] lift_clear_contract [
+    [entry [[arena ptr]] [
+    ] [s0 go [block [arena [u64 '0']]]]]
+    [block [[arena ptr] [i u64]] [
+      [s1 [[k i128]] [cast i128] [i]]
+      [s2 [[ptrval ptr]] [off] [arena k]]
+      [s3 [] [store u64] [ptrval [u64 '0']]]
+      [s4 [[next u64]] [add] [i [u64 '8']]]
+      [s5 [[more bool]] [lt] [next [u64 '100663296']]]
+    ] [s6 if more [block [arena next]] [exit []]]]
+    [exit [] [
+    ] [s7 ret []]]
+  ]]
+  [fn build_exe [ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64] [u8 u64 u64] WinBuildV1 [
+    [entry [[src ptr] [used u64] [sizes ptr] [count u64] [tape ptr] [words u64] [joined ptr] [nj u64] [code ptr] [nc u64] [sites ptr] [ns u64] [origins ptr] [no u64] [map ptr] [nm u64] [exe ptr] [cap u64] [info ptr] [ni u64]] [
+      [s0 [[fits bool]] [le] [[u64 '12582912'] words]]
+      [s1 [[one bool]] [eq] [count [u64 '1']]]
+      [s2 [[valid bool]] [and] [one fits]]
+    ] [s3 if valid [input [src used sizes tape exe cap]] [bad []]]]
+    [input [[src ptr] [used u64] [sizes ptr] [tape ptr] [exe ptr] [cap u64]] [
+      [s4 [[n u64]] [load u64] [sizes]]
+      [s5 [[exact bool]] [eq] [n used]]
+      [s6 [[ok bool]] [le] [[u64 '4096'] used]]
+      [s7 [[bounded bool]] [le] [used [u64 '4194304']]]
+      [s8 [[shape bool]] [and] [exact ok]]
+      [s9 [[ready bool]] [and] [shape bounded]]
+    ] [s10 if ready [start [src used tape exe cap]] [bad []]]]
+    [start [[src ptr] [used u64] [tape ptr] [exe ptr] [cap u64]] [
+      [s11 [] [call lift_clear] [tape]]
+      [s12 [] [call lift_copy] [tape src used]]
+      [s13 [[len u64]] [call boot_emit] [tape used [u64 '100663296']]]
+      [s14 [[nonempty bool]] [lt] [[u64 '0'] len]]
+      [s15 [[enough bool]] [le] [len cap]]
+      [s16 [[ok bool]] [and] [nonempty enough]]
+    ] [s17 if ok [emit [tape exe len]] [bad []]]]
+    [emit [[tape ptr] [exe ptr] [len u64]] [
+      [s18 [[base ptr]] [off] [tape [i128 '58720256']]]
+      [s19 [] [call lift_copy] [exe base len]]
+    ] [s20 ret [[u8 '0'] [u64 '0'] len]]]
+    [bad [] [
+    ] [s21 ret [[u8 '4'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn file_step [ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u64 u64 u64 u64] WinFilesV1 [
+    [entry [[source ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [build ptr] [control ptr] [file ptr]] [
+      [s0 [[flag ptr]] [off] [control [i128 '32']]]
+      [s1 [[phase u64]] [load u64] [flag]]
+      [s2 [[fresh bool]] [eq] [phase [u64 '0']]]
+    ] [s3 if fresh [read [control flag]] [more [source sizes control file flag phase]]]]
+    [read [[control ptr] [flag ptr]] [
+      [s4 [] [store u64] [flag [u64 '1']]]
+      [s5 [[path0 ptr]] [off] [control [i128 '4096']]]
+      [s6 [] [store u64] [path0 [u64 '32088563964444787']]]
+      [s7 [[path4 ptr]] [off] [control [i128 '4104']]]
+      [s8 [] [store u64] [path4 [u64 '30962698412753012']]]
+      [s9 [[path8 ptr]] [off] [control [i128 '4112']]]
+      [s10 [] [store u64] [path8 [u64 '0']]]
+    ] [s11 ret [[u64 '1'] [u64 '4194304'] [u64 '0'] [u64 '0']]]]
+    [more [[source ptr] [sizes ptr] [control ptr] [file ptr] [flag ptr] [phase u64]] [
+      [s12 [[loaded bool]] [eq] [phase [u64 '1']]]
+    ] [s13 if loaded [pack [source sizes control file flag]] [check [control flag phase]]]]
+    [pack [[source ptr] [sizes ptr] [control ptr] [file ptr] [flag ptr]] [
+      [s14 [[countptr ptr]] [off] [control [i128 '8']]]
+      [s15 [[bytes u64]] [load u64] [countptr]]
+      [s16 [[ok bool]] [le] [[u64 '4096'] bytes]]
+    ] [s17 if ok [invoke [source sizes file flag bytes]] [bad []]]]
+    [invoke [[source ptr] [sizes ptr] [file ptr] [flag ptr] [bytes u64]] [
+      [s18 [] [store u64] [flag [u64 '2']]]
+      [s19 [] [store u64] [sizes bytes]]
+      [s20 [] [call lift_copy] [source file bytes]]
+    ] [s21 ret [[u64 '6'] bytes [u64 '1'] [u64 '0']]]]
+    [check [[control ptr] [flag ptr] [phase u64]] [
+      [s22 [[completed bool]] [eq] [phase [u64 '2']]]
+    ] [s23 if completed [write [control flag]] [exit [phase]]]]
+    [write [[control ptr] [flag ptr]] [
+      [s24 [[status u64]] [load u64] [control]]
+      [s25 [[ok bool]] [eq] [status [u64 '0']]]
+    ] [s26 if ok [save [control flag]] [bad []]]]
+    [save [[control ptr] [flag ptr]] [
+      [s27 [[slot ptr]] [off] [control [i128 '16']]]
+      [s28 [[len u64]] [load u64] [slot]]
+      [s29 [] [store u64] [flag [u64 '3']]]
+      [s30 [[path0 ptr]] [off] [control [i128 '4096']]]
+      [s31 [] [store u64] [path0 [u64 '32088563964444787']]]
+      [s32 [[path4 ptr]] [off] [control [i128 '4104']]]
+      [s33 [] [store u64] [path4 [u64 '33777430999990388']]]
+      [s34 [[path8 ptr]] [off] [control [i128 '4112']]]
+      [s35 [] [store u64] [path8 [u64 '101']]]
+    ] [s36 ret [[u64 '2'] [u64 '8'] [u64 '0'] len]]]
+    [exit [[phase u64]] [
+      [s37 [[ok bool]] [eq] [phase [u64 '3']]]
+    ] [s38 if ok [done []] [bad []]]]
+    [done [] [
+    ] [s39 ret [[u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [bad [] [
+    ] [s40 ret [[u64 '0'] [u64 '4'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

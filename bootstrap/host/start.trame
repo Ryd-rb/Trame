@@ -47,6 +47,7 @@
   [const host_PROFILE 1]
   [const host_RAISES 65]
   [const host_RC 12]
+  [const host_RDCAP 67]
   [const host_RELOCS 41]
   [const host_RETCHAIN 27]
   [const host_RO 11]
@@ -59,6 +60,7 @@
   [const host_TRAP 34]
   [const host_TRAPJUMPS 35]
   [const host_TRUST 31]
+  [const host_TXCAP 66]
   [const host_U16 6]
   [const host_U32 7]
   [const host_U64 1]
@@ -84,6 +86,7 @@
   [const key_borrow 0x776f72726f62]
   [const key_both 0x68746f62]
   [const key_break 0x6b61657262]
+  [const key_callback 0x6b6361626c6c6163]
   [const key_cast 0x74736163]
   [const key_const 0x74736e6f63]
   [const key_continue 0x65756e69746e6f63]
@@ -139,6 +142,7 @@
   [const key_return 0x6e7275746572]
   [const key_revoke 0x656b6f766572]
   [const key_rt5f_ 0x5f7472]
+  [const key_rt5f_abi5f_ 0x5f6962615f7472]
   [const key_select 0x7463656c6573]
   [const key_set 0x746573]
   [const key_shl 0x6c6873]
@@ -481,7 +485,7 @@
     [if [or [or [or [or [or [or [or [or [eq k key_and] [eq k key_or]] [eq k key_xor]] [eq k key_not]] [eq k key_inv]] [eq k key_both]] [eq k key_either]] [eq k key_select]] [eq k key_len]] [
       [return +]
     ]]
-    [if [or [or [or [or [or [or [eq k key_bits] [eq k key_cast]] [eq k key_indirect]] [eq k key_mount]] [eq k key_origin]] [eq k key_kind]] [eq k key_revoke]] [
+    [if [or [or [or [or [or [or [or [eq k key_bits] [eq k key_cast]] [eq k key_indirect]] [eq k key_callback]] [eq k key_mount]] [eq k key_origin]] [eq k key_kind]] [eq k key_revoke]] [
       [return +]
     ]]
     [return [or [or [or [or [seed_raw_decl k] [ne [seed_mem_width k] 0]] [seed_comparison k]] [seed_arith_op k]] [seed_shift_op k]]]
@@ -513,12 +517,33 @@
     ]]
     [return [lt x y]]
   ]]
+  [fn seed_foreign_proc b [t] [
+    [if [lt [seed_rq [add t 8]] 7] [
+      [return -]
+    ]]
+    [return [eq [seed_packed [seed_rq t] 7] key_rt5f_abi5f_]]
+  ]]
+  [fn seed_callback_address u64 [t] [
+    [seed_require_seed [and [ne [seed_state host_TRUST] 0] [seed_has_count t 2]] 97]
+    [let name [seed_nth t 1]]
+    [let s [seed_lookup name]]
+    [seed_require_seed [and [ne s 0] [seed_foreign_proc name]] 97]
+    [seed_require_seed [and [and [eq [seed_rq [add s 16]] host_FUNCTION] [ne [seed_rq [add s 24]] 0]] [eq [seed_rq [add s 48]] host_U64]] 97]
+    [let i 0]
+    [while [lt i [seed_rq [add s 72]]] [
+      [seed_require_seed [eq [seed_rq [add [add [seed_rq [add s 64]] [mul i 16]] 8]] host_U64] 97]
+      [set i [add i 1]]
+    ]]
+    [seed_out 3 0x058d48]
+    [seed_fix host_FUNCTION s]
+    [return host_U64]
+  ]]
   [fn seed_pc u64 [] [
     [return [seed_state host_PC]]
   ]]
   [fn seed_out v [n v] [
     [let at [seed_pc]]
-    [seed_require_seed [lt [add at n] 0x4000000] 14]
+    [seed_require_seed [lt [add at n] [seed_state host_TXCAP]] 14]
     [seed_little [add [seed_state host_IMAGE] at] n v]
     [seed_set host_PC [add at n]]
     [ret]
@@ -581,7 +606,7 @@
   ]]
   [fn seed_rdata u64 [n a] [
     [let at [seed_align [seed_state host_RC] a]]
-    [seed_require_seed [le [add at n] 0x1800000] 18]
+    [seed_require_seed [le [add at n] [seed_state host_RDCAP]] 18]
     [seed_set host_RC [add at n]]
     [return at]
   ]]
@@ -1363,10 +1388,14 @@
       [seed_require_seed [le [add at 16] used] 52]
       [let mode [seed_rq at]]
       [let n [seed_rq [add at 8]]]
-      [seed_require_seed [and [le mode 1] [le n [sub [sub used at] 16]]] 52]
+      [seed_require_seed [and [and [le mode 1] [gt n 0]] [le n [sub [sub used at] 16]]] 52]
       [seed_set host_TRUST mode]
       [seed_module_file [add at 16] n]
-      [set at [seed_align [add [add at 16] n] 8]]
+      [set at [add [add at 16] n]]
+      [while [ne [and at 7] 0] [
+        [seed_require_seed [eq [seed_rb at] 0] 52]
+        [set at [add at 1]]
+      ]]
       [set i [add i 1]]
     ]]
     [seed_require_seed [and [and [eq used at] [ne [seed_state host_ENTRY] 0]] [gt [seed_state host_FSIZE] 0]] 53]
@@ -1557,6 +1586,9 @@
     ]]
     [if [or [or [or [or [or [seed_comparison op] [seed_arith_op op]] [seed_shift_op op]] [eq op key_and]] [eq op key_or]] [eq op key_xor]] [
       [return [seed_binary t op]]
+    ]]
+    [if [eq op key_callback] [
+      [return [seed_callback_address t]]
     ]]
     [if [eq op key_len] [
       [return [seed_view_size t]]
@@ -1788,7 +1820,7 @@
     [if [ne [seed_state host_EXCEPT] 0] [
       [seed_out 2 0xd231]
       [seed_chain [seed_state host_RAISES] [seed_pc]]
-      [if [ne [seed_rq [add s 104]] 0] [
+      [if [or [ne [seed_rq [add s 104]] 0] [seed_foreign_proc [seed_rq s]]] [
         [seed_out 3 0xd28548]
         [seed_reject_if 133]
       ]]
@@ -2000,10 +2032,18 @@
     [ret]
   ]]
   [fn seed_boot_emit u64 [used cap] [
-    [seed_require_seed [and [and [and [ge used 4096] [le used 0x2000000]] [ge cap 0x10000000]] [eq [and cap 4095] 0]] 80]
+    [let small [eq cap 0x6000000]]
+    [seed_require_seed [and [and [and [ge used 4096] [le used 0x2000000]] [eq [and used 7] 0]] [or small [eq cap 0x20000000]]] 80]
+    [let i 16]
+    [while [lt i 4096] [
+      [seed_require_seed [eq [seed_rq i] 0] 80]
+      [set i [add i 8]]
+    ]]
     [seed_require_seed [and [le [seed_state host_PROFILE] 2] [gt [seed_state host_COUNT] 0]] 80]
-    [seed_set host_IMAGE [sub cap 0x5800000]]
-    [seed_set host_RO [sub cap 0x7000000]]
+    [seed_set host_TXCAP [select small 0x2000000 0x4000000]]
+    [seed_set host_RDCAP [select small 0x800000 0x1800000]]
+    [seed_set host_IMAGE [sub [sub cap [seed_state host_TXCAP]] [seed_state host_RDCAP]]]
+    [seed_set host_RO [sub [seed_state host_IMAGE] [seed_state host_RDCAP]]]
     [seed_set host_LIMIT [seed_state host_RO]]
     [seed_set host_TOP used]
     [seed_set host_PC 4096]
@@ -2019,7 +2059,7 @@
     [seed_little [seed_rd relocs] 4 4096]
     [seed_little [seed_rd [add relocs 4]] 4 12]
     [seed_set host_RELOCS relocs]
-    [let i 0]
+    [set i 0]
     [while [lt i [seed_state host_FSIZE]] [
       [let where [seed_rd [add [add [seed_state host_TABLE] [mul i 12]] 8]]]
       [seed_little where 4 [seed_rva [seed_packed where 4]]]
