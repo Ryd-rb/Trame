@@ -1,0 +1,43 @@
+!s2 (name HistoricalReplay decls [
+  [fn hist_main u64 [] [
+    [hist_begin]
+    [let op [os_arg 1]] [let n [os_argc]]
+    [if [and [eq n 2] [t_eq op 'reference']] [
+      [let all [hist_reference]]
+      [t_line [t_three hist_kit ' ' [t_number [len [t_keys all]]]]]
+      [return 0]
+    ]]
+    [if [and [eq n 3] [or [t_eq op 'export'] [t_eq op 'legacy']]] [
+      [let files [select [t_eq op 'export'] [hist_reference] [hist_tree hist_legacy [t_empty]]]]
+      [t_line [hist_export files [os_arg 2]]]
+      [return 0]
+    ]]
+    [if [and [eq n 2] [t_eq op 'list']] [
+      [let entries [hist_entries]] [let keys [t_keys entries]]
+      [for i 0 [len keys] [
+        [let key [getm keys i]]
+        [t_line [t_three key ' ' [t_number [len [t_keys [t_fetch entries key]]]]]]
+      ]]
+      [return 0]
+    ]]
+    [if [both [t_eq op 'check'] [either [eq n 2] [and [eq n 3] [t_eq [os_arg 2] '--git']]]] [
+      [let entries [hist_entries]]
+      [hist_check entries [eq n 3]]
+      [hist_controls entries]
+      [t_line [t_cat '18 attempts 244 files 221612 bytes ' hist_closed]]
+      [return 0]
+    ]]
+    [if [and [ge n 4] [t_eq op 'restore']] [
+      [t_line [hist_restore [hist_entries] [os_arg 2] [t_args 3 n]]]
+      [return 0]
+    ]]
+    [raise 'history list | check [--git] | reference | export NEW | legacy NEW | restore NEW TASK/ATTEMPT ...']
+  ]]
+  [fn main u64 [] [
+    [let errors [refs 1]]
+    [let result [attempt [hist_main] errors]]
+    [if [ne [getm errors 0] nil] [[return [test_status errors result]]]]
+    [attempt [os_history_finish] errors]
+    [return [test_status errors result]]
+  ]]
+])

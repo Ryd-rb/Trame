@@ -175,8 +175,31 @@
     [if [t_eq name 'raise'] [[raise nil] [return 12]]]
     [return 2]
   ]]
+  [fn test_tables v [] [
+    [let bindings [t_table]] [let a [refs 4096]]
+    [for i 0 [len a] [
+      [let s [t_number [add 10000 [rem [mul i 349] [len a]]]]]
+      [putm a i s] [t_insert bindings s [t_num i]]
+    ]]
+    [let sorted [t_order a]]
+    [for i 0 [len a] [
+      [test_true [t_eq [getm sorted i] [t_number [add 10000 i]]] 'string ordering']
+      [let item [getm a i]]
+      [test_true [eq [t_read_num [t_fetch bindings item]] i] 'table lookup']
+      [t_store bindings item nil]
+      [test_true [and [t_contains_key bindings item] [eq [t_lookup bindings item] nil]] 'null-valued key']
+    ]]
+    [test_true [t_element_eq a [t_keys bindings]] 'table insertion order']
+    [let errors [refs 1]]
+    [attempt [t_insert bindings '10001' 'duplicate'] errors]
+    [test_denied errors 'duplicate key in expanded table' 'duplicate key']
+  ]]
   [fn main u64 [] [
     [let caught [refs 1]]
+    [if [t_eq [os_arg 1] 'suite'] [
+      [attempt [test_tables] caught]
+      [if [ne [getm caught 0] nil] [[return [test_status caught 4]]]]
+    ]]
     [let result [attempt [test_modes] caught]]
     [return [test_status caught result]]
   ]]

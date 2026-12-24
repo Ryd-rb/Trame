@@ -1,0 +1,170 @@
+!s2 (name HostFilesets decls [
+  [fn d_check v [ok:b why:m] [[if [not ok] [[raise why]]]]]
+  [fn d_try v [ok:b why:m p:m] [[if [not ok] [[raise [t_three why ' ' p]]]]]]
+  [fn d_full m [p:m] [
+    [let path [os_full p]]
+    [d_try [ne path nil] 'invalid path' p]
+    [while [both [gt [len path] 3] [t_slash [get8 path [sub [len path] 1]]]] [
+      [set path [t_part path 0 [sub [len path] 1]]]
+    ]]
+    [return path]
+  ]]
+  [fn d_sub m [path:m tail:m] [
+    [if [either [eq path nil] [eq [len path] 0]] [[return tail]]]
+    [if [eq [len tail] 0] [[return path]]]
+    [return [t_three path '/' tail]]
+  ]]
+  [fn d_mkdir v [p:m] [[d_try [os_mkdir p] 'cannot create fresh directory' p]]]
+  [fn d_dirs v [p:m] [
+    [let k [os_kind p]]
+    [if [eq k 2] [[ret]]]
+    [d_try [eq k 0] 'directory redirected or inaccessible' p]
+    [let parent [t_parent p]]
+    [d_try [not [t_eq p parent]] 'invalid directory root' p]
+    [d_dirs parent]
+    [if [not [os_mkdir p]] [[d_try [eq [os_kind p] 2] 'cannot create directory' p]]]
+  ]]
+  [fn d_read m [p:m cap] [
+    [let b [os_read p cap]]
+    [if [eq b nil] [
+      [let code [os_error]]
+      [if [eq code 3] [[raise [t_three 'file exceeds limit ' p [t_cat ' size ' [t_number [os_error_count]]]]]]]
+      [raise [t_three 'cannot read ' p [t_cat ' error ' [t_number code]]]]
+    ]]
+    [return b]
+  ]]
+  [fn d_bytes m [p:m] [[return [d_read p 67108864]]]]
+  [fn d_utf8 m [p:m] [
+    [let data [d_bytes p]]
+    [d_try [os_utf8 data] 'invalid UTF-8' p]
+    [return data]
+  ]]
+  [fn d_json m [p:m] [[return [j_json [d_bytes p]]]]]
+  [fn d_record m [p:m] [[return [j_compact [d_read p 4194304]]]]]
+  [fn d_canonical m [p:m] [[return [j_canonical [d_read p 4194304]]]]]
+  [fn d_save v [p:m data:m] [[d_try [os_create p data] 'cannot create fresh file' p]]]
+  [fn d_new v [p:m data:m] [[d_dirs [t_parent p]] [d_save p data]]]
+  [fn d_write_json v [p:m obj:m] [[d_save p [t_cat [j_save obj] '\n']]]]
+  [fn d_hash m [p:m] [
+    [let data [d_read p 268435456]]
+    [let pin [t_hash data]]
+    [drop data]
+    [return pin]
+  ]]
+  [fn d_pin v [p:m expected:m] [
+    [let actual [d_hash p]]
+    [if [not [t_eq actual expected]] [
+      [raise [t_three [t_three 'changed input ' p ' expected '] expected [t_cat ' observed ' actual]]]
+    ]]
+  ]]
+  [fn d_clone v [src:m dst:m expected:m] [
+    [let bytes [d_read src 268435456]]
+    [let pin [t_hash bytes]]
+    [if [ne expected nil] [[d_try [t_eq expected pin] 'source changed' src]]]
+    [d_new dst bytes]
+    [drop bytes]
+    [d_pin dst pin]
+  ]]
+  [fn d_diff u64 [first:m second:m] [
+    [let limit [select [lt [len first] [len second]] [len first] [len second]]]
+    [let i 0]
+    [while [ge [sub limit i] 8192] [
+      [if [ne [compare first i second i 8192] [cast i64 0]] [[break]]]
+      [set i [add i 8192]]
+    ]]
+    [while [both [lt i limit] [eq [get8 first i] [get8 second i]]] [[set i [add i 1]]]]
+    [return i]
+  ]]
+  [fn d_identical v [first:m second:m label:m] [
+    [if [t_eq first second] [[ret]]]
+    [let at [d_diff first second]]
+    [let b [t_buffer]]
+    [t_add b label] [t_add b ' differs at byte '] [t_decimal b at]
+    [t_add b ', first '] [t_decimal b [len first]] [t_put b 32] [t_add b [t_hash first]]
+    [t_add b ', second '] [t_decimal b [len second]] [t_put b 32] [t_add b [t_hash second]]
+    [raise [t_take b]]
+  ]]
+  [fn d_compare v [a:m b:m] [
+    [let first [d_read a 268435456]]
+    [let second [d_read b 268435456]]
+    [d_identical first second [t_three a ' against ' b]]
+    [drop first] [drop second]
+  ]]
+  [fn d_list m [p:m] [
+    [let names [os_list p 1048576]]
+    [d_try [ne names nil] 'cannot enumerate' p]
+    [return [t_order names]]
+  ]]
+  [fn d_walk v [root:m prefix:m files:m depth] [
+    [d_try [lt depth 128] 'directory too deep' prefix]
+    [let names [d_list [d_sub root prefix]]]
+    [for i 0 [len names] [
+      [let leaf [getm names i]]
+      [d_try [t_safe_part leaf] 'unsafe component' leaf]
+      [let child [d_sub prefix leaf]]
+      [let k [os_kind [d_sub root child]]]
+      [if [eq k 2] [
+        [d_walk root child files [add depth 1]]
+      ] [
+        [d_try [eq k 1] 'redirected or inaccessible member' child]
+        [t_push files child]
+      ]]
+    ]]
+  ]]
+  [fn d_files m [root:m] [
+    [let result [t_list]]
+    [d_walk root '' result 0]
+    [return [t_items result]]
+  ]]
+  [fn d_index m [root:m] [
+    [let files [d_files root]]
+    [let pins [t_table]]
+    [for i 0 [len files] [
+      [let f [getm files i]]
+      [t_insert pins f [d_hash [d_sub root f]]]
+    ]]
+    [return pins]
+  ]]
+  [fn d_check_index v [root:m expected:m] [
+    [let names [d_files root]]
+    [d_try [eq [len names] [len [t_keys expected]]] 'file set changed' root]
+    [for i 0 [len names] [
+      [let name [getm names i]]
+      [d_pin [d_sub root name] [t_fetch expected name]]
+    ]]
+  ]]
+  [fn d_check_directory v [path:m names:m] [
+    [let found [d_list path]]
+    [d_try [t_element_eq found [t_order names]] 'unexpected directory members' path]
+  ]]
+  [fn d_line m [s:m] [
+    [let n [len s]]
+    [while [both [ne n 0] [j_space [get8 s [sub n 1]]]] [[set n [sub n 1]]]]
+    [return [slice s 0 n]]
+  ]]
+  [fn d_lines m [s:m] [[return [t_split [d_line [t_replace s '\r\n' '\n']] 10]]]]
+  [fn d_pad m [n digits] [
+    [let s [t_number n]]
+    [if [ge [len s] digits] [[return s]]]
+    [let r [new digits]]
+    [let prefix [sub digits [len s]]]
+    [fill r 0 48 prefix]
+    [copy r prefix s 0 [len s]]
+    [return r]
+  ]]
+  [fn d_ascii_name b [name:m max] [
+    [if [either [eq name nil] [or [eq [len name] 0] [gt [len name] max]]] [[return -]]]
+    [for i 0 [len name] [
+      [let c [get8 name i]]
+      [if [not [or [or [t_alpha c] [t_digit c]] [or [eq c 95] [eq c 45]]]] [[return -]]]
+    ]]
+    [return +]
+  ]]
+  [fn d_equal_path b [a:m b:m] [[return [t_eq [t_ascii_lower [d_full a]] [t_ascii_lower [d_full b]]]]]]
+  [fn d_inside b [root:m item:m] [
+    [let r [t_ascii_lower [d_full root]]]
+    [let path [t_ascii_lower [d_full item]]]
+    [if [not [t_last r '\\']] [[set r [t_cat r '\\']]]]
+    [return [t_first path r]]
+  ]]
+])

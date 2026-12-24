@@ -45,9 +45,37 @@
     [t_set a at item]
   ]]
   [fn t_order m [items:m] [
-    [let sorted [t_list]]
-    [for i 0 [len items] [[t_order_insert sorted [getm items i] 0]]]
-    [return [t_items sorted]]
+    [let n [len items]]
+    [if [le n 16] [
+      [let sorted [t_list]]
+      [for i 0 n [[t_order_insert sorted [getm items i] 0]]]
+      [return [t_items sorted]]
+    ]]
+    [let a [refs n]] [let b [refs n]]
+    [for i 0 n [[putm a i [getm items i]]]]
+    [let width 1]
+    [while [lt width n] [
+      [let base 0]
+      [while [lt base n] [
+        [let middle [add base width]]
+        [let past [add middle width]]
+        [if [gt middle n] [[set middle n]]]
+        [if [gt past n] [[set past n]]]
+        [let x base] [let y middle]
+        [for i base past [
+          [if [either [eq y past] [both [lt x middle] [not [t_before [getm a y] [getm a x]]]]] [
+            [putm b i [getm a x]] [set x [add x 1]]
+          ] [
+            [putm b i [getm a y]] [set y [add y 1]]
+          ]]
+        ]]
+        [set base past]
+      ]]
+      [let temp a] [set a b] [set b temp]
+      [set width [mul width 2]]
+    ]]
+    [drop b]
+    [return a]
   ]]
   [fn t_name b [s:m] [
     [if [either [eq s nil] [either [eq [len s] 0] [gt [len s] 96]]] [[return -]]]
@@ -58,11 +86,46 @@
     ]]
     [return +]
   ]]
-  [fn t_table m [] [[return [t_pair [t_list] [t_list]]]]]
+  [fn t_table m [] [[return [t_triple [t_list] [t_list] nil]]]]
+  [fn t_bucket u64 [keys:m index:m key:m] [
+    [let hash 14695981039346656037]
+    [for i 0 [len key] [[set hash [mulw [xor hash [get8 key i]] 1099511628211]]]]
+    [let mask [sub [len index] 4]]
+    [let pos [and [shl hash 2] mask]]
+    [while + [
+      [let k [get32 index pos]]
+      [if [either [eq k 0] [t_eq [t_get keys [sub k 1]] key]] [[return pos]]]
+      [set pos [and [add pos 4] mask]]
+    ]]
+    [return 0]
+  ]]
   [fn t_slot u64 [table:m key:m] [
     [let keys [getm table 0]]
+    [let index [getm table 2]]
+    [if [ne index nil] [
+      [let k [get32 index [t_bucket keys index key]]]
+      [return [select [eq k 0] [t_size keys] [sub k 1]]]
+    ]]
     [for i 0 [t_size keys] [[if [t_eq [t_get keys i] key] [[return i]]]]]
     [return [t_size keys]]
+  ]]
+  [fn t_enter v [table:m key:m value:m] [
+    [let keys [getm table 0]]
+    [t_push keys key] [t_push [getm table 1] value]
+    [let count [t_size keys]]
+    [if [lt count 16] [[ret]]]
+    [let index [getm table 2]]
+    [if [either [eq index nil] [gt [mul count 8] [len index]]] [
+      [let fresh [new [select [eq index nil] 128 [mul [len index] 2]]]]
+      [for i 0 count [
+        [let slot [t_bucket keys fresh [t_get keys i]]]
+        [put32 fresh slot [add i 1]]
+      ]]
+      [if [ne index nil] [[drop index]]]
+      [putm table 2 fresh]
+    ] [
+      [put32 index [t_bucket keys index key] count]
+    ]]
   ]]
   [fn t_keys m [table:m] [
     [let a [getm table 0]]
@@ -83,15 +146,13 @@
     [let i [t_slot table key]]
     [let data [getm table 1]]
     [if [eq i [t_size data]] [
-      [t_push [getm table 0] key]
-      [t_push data value]
+      [t_enter table key value]
     ] [
       [t_set data i value]
     ]]
   ]]
   [fn t_insert v [table:m key:m value:m] [
     [if [t_contains_key table key] [[raise [t_cat 'duplicate key ' key]]]]
-    [t_push [getm table 0] key]
-    [t_push [getm table 1] value]
+    [t_enter table key value]
   ]]
 ])
