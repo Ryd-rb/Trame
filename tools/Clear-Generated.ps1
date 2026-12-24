@@ -78,26 +78,33 @@ function Add-TrameToolCache([string] $Id) {
             throw "Unknown tool $image"
         }
         $name = if ($image -ceq 'Vault.dll') { 'private-storage' } else { [IO.Path]::GetFileNameWithoutExtension($image) }
-        $dir = Join-Path $folder $name
-        $receipt = "$logs/logs/build-$name"
-        Assert-PlainPath "$receipt.end"
-        if ((Get-Content -LiteralPath "$receipt.end" -Raw | ConvertFrom-Json).exit -ne 0 -or
-            (Get-Pin "$dir/$image") -cne $tools[$image] -or (Get-Pin "$logs/tools/$image") -cne $tools[$image]) {
-            throw "Unretained tool $image"
+        $keys = @($name)
+        if ($name -cin 'launch','recovery','recovery-verify' -and (Test-Path -LiteralPath "$folder/repeat-$name")) {
+            $keys += "repeat-$name"
         }
-        $members = @($image)
-        if ($image -cne 'Vault.dll') {
-            Assert-PlainPath "$receipt.inputs.json"
-            $facts = Get-Content -LiteralPath "$receipt.inputs.json" -Raw | ConvertFrom-Json
-            if ($facts.image -cne $tools[$image] -or (Get-Pin "$dir/$name.obj") -cne $facts.object -or
-                (Get-Pin "$dir/$name.map") -cne $facts.map -or (Get-Pin "$receipt.map") -cne $facts.map) {
-                throw "Changed tool intermediates $image"
+        foreach ($key in $keys) {
+            $dir = Join-Path $folder $key
+            $label = if ($key -ceq $name) { "build-$name" } else { $key }
+            $receipt = "$logs/logs/$label"
+            Assert-PlainPath "$receipt.end"
+            if ((Get-Content -LiteralPath "$receipt.end" -Raw | ConvertFrom-Json).exit -ne 0 -or
+                (Get-Pin "$dir/$image") -cne $tools[$image] -or (Get-Pin "$logs/tools/$image") -cne $tools[$image]) {
+                throw "Unretained tool $image"
             }
-            $members += @("$name.obj","$name.map","$name.includes.json")
-            if ($image -ceq 'trame-approval.dll') { $members += @("$name.lib","$name.exp") }
+            $members = @($image)
+            if ($image -cne 'Vault.dll') {
+                Assert-PlainPath "$receipt.inputs.json"
+                $facts = Get-Content -LiteralPath "$receipt.inputs.json" -Raw | ConvertFrom-Json
+                if ($facts.image -cne $tools[$image] -or (Get-Pin "$dir/$name.obj") -cne $facts.object -or
+                    (Get-Pin "$dir/$name.map") -cne $facts.map -or (Get-Pin "$receipt.map") -cne $facts.map) {
+                    throw "Changed tool intermediates $image"
+                }
+                $members += @("$name.obj","$name.map","$name.includes.json")
+                if ($image -ceq 'trame-approval.dll') { $members += @("$name.lib","$name.exp") }
+            }
+            Assert-TrameChildren $dir $members
+            $key
         }
-        Assert-TrameChildren $dir $members
-        $name
     }
     if (!$expected -or @($entries | Where-Object { $_.PSIsContainer -and $_.Parent.FullName -cne $folder }).Count) {
         throw 'Unexpected nested tool output'

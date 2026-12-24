@@ -12,7 +12,15 @@ Set `-VCVars` to an alternate absolute vcvars64.bat if needed. Build
 diagnostics include tool identities, compiler input paths, linker
 library output and maps. Prepare records SHA-256 identities for the actual
 source, included files, object, resolved libraries, map and executable of
-each tool. Compiler headers and libraries must come from the selected
+each tool. The native tool build uses the MSVC linker reproducibility
+option (`/Brepro`). See the [PE debug directory](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#debug-type).
+Prepare rebuilds the launcher, source interpreter and read-only checker
+in three other directories from the same sources. It checks the source,
+header and library bindings and compares every byte of each executable
+before using any of them. A binary mismatch records both hashes and
+the first differing offset. Compiler and linker logs, maps
+and per-run records stay separate from the installed kit.
+Compiler headers and libraries must come from the selected
 MSVC installation and Windows SDK. The Vulkan SDK's spirv-val checks the exact
 emitted modules outside the compiler, with the original Vulkan 1.2
 validation environment. Set `-Validator` to its absolute path as needed.

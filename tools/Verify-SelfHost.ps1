@@ -210,7 +210,25 @@ function Get-SourceParts([string] $Descriptor) {
     }
     $entries
 }
-function Save-ToolInputs([string] $Name,[string] $Source,[string] $Output,[string] $Directory) {
+function Confirm-ToolBytes([string] $Label,[byte[]] $First,[byte[]] $Second) {
+    if ([Linq.Enumerable]::SequenceEqual[byte]($First,$Second)) { return }
+    $i = 0
+    while ($i -lt $First.Length -and $i -lt $Second.Length -and $First[$i] -eq $Second[$i]) { ++$i }
+    $a = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($First))
+    $b = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($Second))
+    throw "$Label differs at byte $i, SHA-256 $a versus $b"
+}
+function Confirm-ToolInputs([string] $Label,[Collections.IDictionary] $First,[Collections.IDictionary] $Second) {
+    foreach ($set in 'inputs','libraries') {
+        $left = $First[$set]
+        $right = $Second[$set]
+        if (!$left.Count -or $left.Count -ne $right.Count) { throw "$Label changed $set count" }
+        foreach ($path in $left.Keys) {
+            if ($left[$path] -cne $right[$path]) { throw "$Label changed $set member $path" }
+        }
+    }
+}
+function Save-ToolInputs([string] $Name,[string] $Source,[string] $Output,[string] $Directory,[string] $Label) {
     $record = Get-Content -Raw -LiteralPath "$Directory/$Name.includes.json" | ConvertFrom-Json
     $vc = [IO.Path]::GetFullPath($env:VCToolsInstallDir).TrimEnd('\') + '\'
     $sdk = [IO.Path]::GetFullPath($env:WindowsSdkDir).TrimEnd('\') + '\'
@@ -234,7 +252,8 @@ function Save-ToolInputs([string] $Name,[string] $Source,[string] $Output,[strin
     }
     $libs = [ordered]@{}
     foreach ($log in 'stdout','stderr') {
-        foreach ($line in [IO.File]::ReadLines("$batch/logs/build-$Name.$log")) {
+        foreach ($line in [IO.File]::ReadLines("$batch/logs/$Label.$log")) {
+            if ($line -match '\b(D9002|LNK4044)\b') { throw "Ignored build option for $Name. $line" }
             if ($line -notmatch '(?i)\b([A-Z]:[\\/][^":\r\n]*?\.lib)\b') { continue }
             $lib = [IO.Path]::GetFullPath($Matches[1])
             if (!$lib.StartsWith($vc,[StringComparison]::OrdinalIgnoreCase) -and
@@ -245,8 +264,12 @@ function Save-ToolInputs([string] $Name,[string] $Source,[string] $Output,[strin
     if (!$libs.Count) { throw "No library records for $Name" }
     $facts = [ordered]@{source=$unit;inputs=$sources;libraries=$libs;object=(Get-Pin "$Directory/$Name.obj");
         map=(Get-Pin "$Directory/$Name.map");image=(Get-Pin "$Directory/$Output")}
-    Write-Record "$batch/logs/build-$Name.inputs.json" ($facts | ConvertTo-Json -Depth 4)
-    Copy-Bound "$Directory/$Name.map" "$batch/logs/build-$Name.map" $facts.map
+    Write-Record "$batch/logs/$Label.inputs.json" ($facts | ConvertTo-Json -Depth 4)
+    Copy-Bound "$Directory/$Name.map" "$batch/logs/$Label.map" $facts.map
+    if ($Label.StartsWith('repeat-',[StringComparison]::Ordinal)) {
+        $primary = Get-Content -Raw -LiteralPath "$batch/logs/build-$Name.inputs.json" | ConvertFrom-Json -AsHashtable
+        Confirm-ToolInputs $Name $primary $facts
+    }
 }
 function Get-CampaignPin {
     $config = @('inputs.json','build.json','tools.json') | ForEach-Object { Get-Pin "$batch/$_" }
@@ -339,7 +362,7 @@ function Build-Tools {
                      '/sourceDependencies',"$name.includes.json","/Fo$name.obj","/Fe$file")
         if ($library) { $options += '/LD' }
         if ($name -eq 'recovery-verify') { $options += '/DRECOVERY_VERIFY_ONLY' }
-        $options += @($source,'/link','/INCREMENTAL:NO','/OPT:REF','/VERBOSE:LIB',"/MAP:$name.map")
+        $options += @($source,'/link','/Brepro','/INCREMENTAL:NO','/OPT:REF','/VERBOSE:LIB',"/MAP:$name.map")
         @{label="build-$name";program=$cl;arguments=$options;dir="$build/$name";name=$name;source=$source;file=$file}
     })
     $command = 'Add-Type -Path $args[0] -OutputAssembly $args[1] -ErrorAction Stop'
@@ -347,20 +370,37 @@ function Build-Tools {
     $params = @('-NoProfile','-NonInteractive','-CommandWithArgs',$command,$source,"$build/private-storage/Vault.dll")
     $plans += @{label='build-private-storage';program=(Join-Path $PSHOME 'pwsh.exe');arguments=$params;
         dir="$build/private-storage";name='private-storage';source=$source;file='Vault.dll'}
+    # Recompile the root tools last, from source in separate directories.
+    # Keep both dependency records. Only the first set may enter the kit.
+    $again = foreach ($plan in $plans) {
+        if ($plan.name -cnotin 'launch','recovery','recovery-verify') { continue }
+        $copy = $plan.Clone()
+        $copy.label = "repeat-$($plan.name)"
+        $copy.dir = "$build/$($copy.label)"
+        $copy
+    }
+    if ($again.Count -ne 3) { throw 'Incomplete independent tool rebuild plan' }
+    $plans += $again
     $results = Invoke-ParallelStages 'tools' $plans
     foreach ($item in $plans) {
         if (!$results[$item.label]) { continue }
         $name = $item.name
         $file = $item.file
-        Invoke-Group "bind-$name" {
-            if ($file -cne 'Vault.dll') { Save-ToolInputs $name $item.source $file $item.dir }
+        Invoke-Group "bind-$($item.label)" {
+            if ($file -cne 'Vault.dll') { Save-ToolInputs $name $item.source $file $item.dir $item.label }
             $output = Join-Path $item.dir $file
             $pin = Get-Pin $output
-            Copy-Bound $output "$tools/$file" $pin
-            $installed[$file] = $pin
+            if ($item.label.StartsWith('repeat-',[StringComparison]::Ordinal)) {
+                if (!$installed.Contains($file)) { throw "Missing primary tool $file" }
+                Confirm-ToolBytes $name ([IO.File]::ReadAllBytes("$tools/$file")) ([IO.File]::ReadAllBytes($output))
+                if ($pin -cne $installed[$file]) { throw "Changed tool receipt $file" }
+            } else {
+                Copy-Bound $output "$tools/$file" $pin
+                $installed[$file] = $pin
+            }
         }
     }
-    if ($installed.Count -ne $recipe.Count+1) {
+    if ($failures.Count -or $installed.Count -ne $recipe.Count+1) {
         Write-Record "$batch/logs/failed-tools.txt" ($failures -join [Environment]::NewLine)
         throw "One or more verification tools failed to build. See $batch/logs/failed-tools.txt"
     }
@@ -461,6 +501,22 @@ function Test-GenerationTools {
             throw "Undeclared file accepted $path"
         } catch { if (!$_.Exception.Message.StartsWith($message,[StringComparison]::Ordinal)) { throw } }
         [IO.File]::Delete($path)
+    }
+    foreach ($bytes in @([byte[]](9,3,7),[byte[]](9,3),[byte[]](9,3,5,0))) {
+        $at = if ($bytes.Length -eq 4) { 3 } else { 2 }
+        try {
+            Confirm-ToolBytes 'probe' ([byte[]](9,3,5)) $bytes
+            throw 'Changed tool stream accepted'
+        } catch { if (!$_.Exception.Message.StartsWith("probe differs at byte $at,",[StringComparison]::Ordinal)) { throw } }
+    }
+    $expectedRoot = @{inputs=@{header='v1'};libraries=@{library='v1'}}
+    foreach ($bad in @(@{inputs=@{header='v2'};libraries=$expectedRoot.libraries},
+                      @{inputs=$expectedRoot.inputs;libraries=@{other='v1'}},
+                      @{inputs=$expectedRoot.inputs;libraries=@{}})) {
+        try {
+            Confirm-ToolInputs 'root' $expectedRoot $bad
+            throw 'Changed tool inputs accepted'
+        } catch { if (!$_.Exception.Message.StartsWith('root changed ',[StringComparison]::Ordinal)) { throw } }
     }
     # Retired selectors cannot inject a predecessor, even in a comparison.
     $driver = Get-Command (Join-Path $repo 'tools/Verify-SelfHost.ps1') -CommandType ExternalScript
