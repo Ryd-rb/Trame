@@ -310,7 +310,28 @@ function Get-ReferenceFiles {
     }
     $refs
 }
+function Confirm-RetainedAuthority([byte[]] $Bytes) {
+    # Bind the complete record, including key order, encoding and final LF.
+    # A permissive decoder could silently coalesce repeated keys.
+    $authority = [ordered]@{format='trame.retained/1';reference=$kitRevision;legacy=$legacyRevision;closed=$closedRevision}
+    $canonical = $historyUtf8.GetBytes(($authority | ConvertTo-Json -Compress) + [char]10)
+    if (![Collections.StructuralComparisons]::StructuralEqualityComparer.Equals($Bytes,$canonical)) { throw 'Unknown historical authority' }
+}
 function Test-HistoryControls([Collections.IDictionary] $Entries) {
+    if ($retainedLayout) {
+        $record = [IO.File]::ReadAllText($layoutFile,$historyUtf8)
+        foreach ($bad in @($record.Replace($legacyRevision,$closedRevision),
+                    $record.Insert(1,'"reference":"other",'),$record.Insert(1,'"extension":0,'),
+                    $record.TrimEnd(),([string][char]0xfeff + $record),
+                    $record.Replace([string][char]10,([string][char]13+[char]10)))) {
+            try { Confirm-RetainedAuthority ($historyUtf8.GetBytes($bad)) }
+            catch {
+                if ($_.Exception.Message -cne 'Unknown historical authority') { throw }
+                continue
+            }
+            throw 'Altered historical authority accepted'
+        }
+    }
     $changed = [IO.File]::ReadAllBytes((Join-Path $historyRoot 'progress/closed-01.tar.br'))
     $changed[0] = $changed[0] -bxor 1
     foreach ($bad in @($changed,([byte[]]::new(0)))) {
@@ -330,11 +351,7 @@ $layoutFile = Join-Path $historyRoot 'progress/retirement.json'
 $retainedLayout = Test-Path -LiteralPath $layoutFile
 if ($retainedLayout) {
     Assert-PlainHistoryPath $layoutFile
-    $layout = [IO.File]::ReadAllText($layoutFile,$historyUtf8) | ConvertFrom-Json -AsHashtable
-    if ($layout.Count -ne 4 -or $layout.format -cne 'trame.retained/1' -or $layout.reference -cne $kitRevision -or
-        $layout.legacy -cne $legacyRevision -or $layout.closed -cne $closedRevision) {
-        throw 'Unknown historical authority'
-    }
+    Confirm-RetainedAuthority ([IO.File]::ReadAllBytes($layoutFile))
 }
 if ($MyInvocation.InvocationName -eq '.') { return }
 switch ($Operation) {
