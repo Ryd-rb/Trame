@@ -4,7 +4,17 @@ Trame is a language and verification toolchain for turning a human objective int
 
 [Language guide](../COMPACT.md) · [Standard library](../stdlib/README.md) · [Rust comparisons](../benchmarks/collections/README.md) · [Build and verify](../DEVELOPMENT.md)
 
-## Try the compiler written in Trame
+## Full compiler draft
+
+The [Trame compiler source](../progress/provisional/self-host/compiler-01/work/README.md),
+[ordered input files](../compiler.trc) and
+[command inventory](../progress/provisional/self-host/compiler-01/work/COMMANDS.md)
+are on this draft branch. The [reconstruction guide](../bootstrap/verify/README.md)
+describes the independent bootstrap, Windows compiler generations,
+application checks and clean installation. The draft is awaiting bulk
+verification. Keep its artifacts separate from accepted work.
+
+## Earlier UM16 compiler
 
 The [UM16 compiler](../progress/provisional/self-host/encoder-01/work/encoder.trame) reads raw compact source and emits exact instruction bytes. It calls [five scanner routines](../stdlib/bytes/scan.trame) written in the same language. Rust currently runs the compiler and builds the independent checker.
 

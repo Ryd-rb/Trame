@@ -8,6 +8,12 @@ first verification run.
 
 ## Source guide
 
+The [command and dependency inventory](COMMANDS.md) links the old entry
+points to their implementations and controls. Start with the
+[reconstruction campaign](../../../../../bootstrap/verify/README.md) for
+the independent source bootstrap and the [installed guide](../../../../../bootstrap/verify/INSTALLED.md)
+for standalone application export.
+
 * [driver.trame](driver.trame) is the pure compiler entry. It links original
   modules and lowers the portable words. [shell.trame](shell.trame) handles
   file operations, dispatch and replay. [TARGET.md](TARGET.md) specifies

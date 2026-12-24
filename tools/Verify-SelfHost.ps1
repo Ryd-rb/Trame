@@ -307,6 +307,8 @@ function Build-Tools {
         'trame-pair'='recovery/pair_main.cpp';'trame-adversary'='recovery/adversary_main.cpp';
         'recovery-service-tests'='recovery/service_tests.cpp';
         'recovery-event-io-tests'='recovery/event_io_tests.cpp';
+        'recovery-bootstrap-io-tests'='recovery/bootstrap_io_tests.cpp';
+        'recovery-trials-tests'='recovery/trials_tests.cpp';
         'recovery-historical-tests'='recovery/historical_tests.cpp';
         'recovery-proof-tests'='recovery/proof_tests.cpp';'recovery-scope-tests'='recovery/scope_tests.cpp';
         'recovery-preview-tests'='recovery/preview_tests.cpp';
@@ -344,7 +346,10 @@ function Build-Tools {
             $installed[$file] = $pin
         }
     }
-    if ($installed.Count -ne $recipe.Count+1) { throw 'One or more verification tools failed to build' }
+    if ($installed.Count -ne $recipe.Count+1) {
+        Write-Record "$batch/logs/failed-tools.txt" ($failures -join [Environment]::NewLine)
+        throw "One or more verification tools failed to build. See $batch/logs/failed-tools.txt"
+    }
     Write-Record "$batch/tools.json" ($installed | ConvertTo-Json)
 }
 function Select-Scope([string] $Folder) {
@@ -858,7 +863,7 @@ function Test-Applications {
     Invoke-Group 'scan-admission' { Confirm-Application 'scan' -Device }
     Invoke-Group 'device-entry' { Test-AppOptions }
     Invoke-Group 'cpu-guidance' { Test-AppFeedback }
-    Invoke-Group 'independent-graphics' { Test-Shader 'standalone' 'products/graphics/graphics.spv' }
+    Invoke-Group 'independent-graphics' { Test-Shader 'standalone-graph' 'products/graph/graphics.spv' }
     Write-Record "$scope/programs.json" ($pins | ConvertTo-Json)
 }
 function Test-ClientResult([string] $Label,[string] $Id,[string[]] $Tokens,
@@ -949,6 +954,9 @@ function Test-Programs {
     Test-Native
     . (Join-Path $repo 'bootstrap/verify/library.ps1')
     Test-NativeCollections
+    . (Join-Path $repo 'bootstrap/verify/trials.ps1')
+    Invoke-Group 'driver-grants' { Test-DriverGrants }
+    Invoke-Group 'driver-sources' { Test-DriverSources }
     Invoke-Group 'kit-programs' {
         Import-Vault
         . (Join-Path $repo 'bootstrap/verify/kit.ps1')
@@ -1005,6 +1013,14 @@ function Import-Vault {
 function Test-Controls {
     Select-Scope "$batch/controls"
     Invoke-Group 'independent-controls' { Start-Stage 'controls' 'bin/recovery-tests.exe' }
+    Invoke-Group 'trial-transport' {
+        Start-Stage 'trial-io' 'bin/recovery-trials-tests.exe' @('trial-transport')
+        Start-Stage 'no-checker-trials' $checker @('trials','compiler.trc','inputs/not-used','no-trials') @(3)
+        if (Test-Path -LiteralPath "$scope/no-trials") { throw 'Read-only verifier admitted a developer run' }
+    }
+    Invoke-Group 'bootstrap-transport' {
+        Start-Stage 'bootstrap-io' 'bin/recovery-bootstrap-io-tests.exe' @('bootstrap-transport')
+    }
     Invoke-Group 'event-transport' { Start-Stage 'event-io' 'bin/recovery-event-io-tests.exe' }
     Invoke-Group 'independent-inference' { Start-Stage 'proof-controls' 'bin/recovery-proof-tests.exe' }
     Invoke-Group 'public-derivations' {
@@ -1075,6 +1091,10 @@ function Test-Controls {
     }
     Invoke-Group 'schedule' { Test-VerificationSchedule }
     Invoke-Group 'paired-arithmetic' { & (Join-Path $repo 'tools/Compare.ps1') -SelfTest }
+    Invoke-Group 'source-bindings' {
+        . (Join-Path $repo 'bootstrap/verify/project.ps1')
+        Test-SourceRefresh
+    }
     Invoke-Group 'coordinator-restart' {
         . (Join-Path $repo 'bootstrap/verify/project.ps1')
         Test-Coordinator
@@ -1088,6 +1108,11 @@ function Test-Controls {
     Invoke-Group 'no-creation' {
         Start-Stage 'checker-read-only' $checker @('freeze','compiler.trc','refused') @(3)
         if (Test-Path -LiteralPath "$scope/refused") { throw 'Check-only binary wrote a snapshot' }
+    }
+    . (Join-Path $repo 'bootstrap/verify/trials.ps1')
+    foreach ($case in 'Test-ProducerMemory','Test-ProducerTables','Test-ProducerIntern','Test-ProducerDecimal',
+             'Test-PlayerLimits','Test-PlayerCounters','Test-PlayerInputs','Test-PlayerRecords') {
+        Invoke-Group $case { & $case }
     }
     Invoke-Group 'compiler-corpus' {
         Start-Stage 'corpus' $interpreter @('corpus','compiler.trc','bootstrap/rebuild/evidence/batch.trc')

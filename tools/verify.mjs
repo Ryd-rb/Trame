@@ -79,22 +79,36 @@ if(flags.includes('--baseline')||flags.includes('--all')){
     ["'test-compiler','test-app','test-preview'","'test-compiler','test-preview'"]
   ]);
 }
+const failedProfiles = [];
+function checkProfile(id, exe, args) {
+  const start = performance.now();
+  const label = id+' '+JSON.stringify([exe,...args]);
+  console.log(new Date().toISOString(),label,'starting');
+  let exit=0;
+  try { run(exe,args); }
+  catch(error) {
+    exit=error.status??error.signal??'launch';
+    failedProfiles.push(label);
+    console.error(error.message);
+  }
+  console.log(new Date().toISOString(),label,'exit='+exit,'elapsed_ms='+Math.round(performance.now()-start));
+}
 function testCrate(id,path,...additionalFeatures) {
   console.log('Testing',id);
   const manifest=['--manifest-path',path+'/Cargo.toml'];
-  run('cargo',['fmt',...manifest,'--','--check']);
+  checkProfile(id,'cargo',['fmt',...manifest,'--','--check']);
   for(const features of [null,...additionalFeatures]){
     const args=[...manifest,'--locked','--offline','--target-dir','.trame-build/'+id,'--quiet'];
     if(features){
       console.log('Testing',id,'with',features);
       args.push('--features',features);
     }
-    // Collect failures across test executables in the same profile.
-    // A failed profile still stops the build before dependent checks.
+    // Collect independent failures in this freeze. A replay still has
+    // to build its own inputs and every failed check rejects the group.
     const test=['test','--no-fail-fast',...args];
-    run('cargo',test);
-    run('cargo',[...test,'--release']);
-    run('cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
+    checkProfile(id,'cargo',test);
+    checkProfile(id,'cargo',[...test,'--release']);
+    checkProfile(id,'cargo',['clippy',...args,'--all-targets','--','-D','warnings']);
   }
 }
 const libraries=flags.includes('--libraries')||flags.includes('--all');
@@ -276,4 +290,5 @@ if(flags.includes('--self-host')){
   }
   assert(!failures.length,'Self-host failures '+failures.join(', ')+' in '+logs);
 }
+assert(!failedProfiles.length,'Failed profiles:\n'+failedProfiles.join('\n'));
 console.log('Requested checks passed. No work-order or release status changed.');

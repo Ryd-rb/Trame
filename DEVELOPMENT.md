@@ -14,6 +14,13 @@ See [integer compute and device graphs](bootstrap/gpu/COMPUTE.md) for the `!c2` 
 
 For the owner's full self-hosting implementation, follow [Decision 0009](progress/0009-self-hosting.md). It defers the verifier below and all build and test commands until the full implementation and its checks are written.
 
+The [compiler draft](progress/provisional/self-host/compiler-01/work/README.md)
+and [command inventory](progress/provisional/self-host/compiler-01/work/COMMANDS.md)
+live on `draft/self-host` during migration. The [source list](compiler.trc)
+is the input to each generation. Use the [reconstruction campaign](bootstrap/verify/README.md)
+for the independent path and the optional temporary bootstrap comparison.
+Push draft commits to the draft branch. Keep unverified work off the default branch.
+
 Read [ASTRA_PROMPT.txt](ASTRA_PROMPT.txt), [the repository rules](AGENTS.override.md), [AGENTS.md](AGENTS.md), [START_HERE.md](START_HERE.md), [the language guide](design/GUIDE.md) and [the session handbook](handbook/SESSION.md). Honor the owner's current permissions and testing restrictions. In the persistent checkout, run
 
 ```powershell
@@ -73,7 +80,7 @@ The default verifier also inspects accepted components, their shared dependencie
 
 For a batch of fixes confined to the native backend and its collection users, `node tools/verify.mjs --native` runs the backend, all collection labs and the benchmark checks together. Use it to resume a library pass when the independent standard library and encoder checks have passed and their inputs are unchanged. Both `--libraries` and `--all` already include this group exactly once.
 
-The shared crate checks collect failures from all test executables in a profile with Cargo's `--no-fail-fast`. A failing profile still stops verification. Review all reported failures together before the next batch.
+The shared crate checks collect failures from all test executables in a profile with Cargo's `--no-fail-fast`. Formatting, debug, release and Clippy record their own results. Any failure rejects the group. Review all reported failures together before the next batch.
 
 See the [surface compiler](bootstrap/surface/README.md) for standalone Windows applications and the reusable CPU and GPU development profiles. With the Vulkan SDK, run `node tools/verify.mjs --surface` to opt into their offline compiler tests and the clock sample replay. The SDK is separate from the dependencies of `--all`. These checks leave the release gate and work-order journal unchanged.
 
@@ -108,6 +115,17 @@ The draft replacement tools use PowerShell 7.5 and Git. They share the original 
 ./tools/Project.ps1 all
 ./tools/History.ps1 check -WithGit
 ```
+
+`./tools/Project.ps1 sources` checks the compiler and service-free
+client lists and their embedded runtime identities. To edit a source set,
+keep its dependency order explicit. Use a quoted 64-digit zero digest as
+a placeholder for a new module. After reviewing the source changes, use
+`./tools/Project.ps1 sources -Refresh` to rewrite stale digests. It binds
+the client source and length table first, updates the runtime and client
+constants in Trame, then records the complete compiler inputs. Review
+and commit these changes together. This operation cannot approve any
+bytes and is never part of a build. Independent checker pins and
+historical receipts stay under their original authority.
 
 During transition keep writing with the existing coordinator until the replacement passes the deferred [bulk checks](bootstrap/verify/README.md). Those include a separate project for restart, corruption, stale report and dependency invalidation cases. Never point those cases at real reservations.
 

@@ -1,6 +1,6 @@
 #requires -Version 7.5
 [CmdletBinding()]
-param([ValidateSet('kit','inventory','all','legacy')][string] $Check = 'all')
+param([ValidateSet('kit','inventory','all','legacy','sources')][string] $Check = 'all',[switch] $Refresh)
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'Session.ps1')
@@ -273,7 +273,81 @@ function Confirm-ProjectInventory {
     Test-CompactInventory
     [pscustomobject]@{events=$summary.events;accepted=$accepted;checkedComponents=@($products);files=$count}
 }
+# Editing is a separate, explicit operation. No build invokes -Refresh.
+function Get-SourcePins([string] $File,[string] $Header,[Collections.IDictionary] $Pending) {
+    $old = $historyUtf8.GetString((Read-ProjectFile $File))
+    $lines = $old.Split([char]10)
+    if ($lines.Count -lt 20 -or $lines.Count -gt 259 -or
+        $lines[0] -cne "!1 (format $Header modules [" -or $lines[-2] -cne '])' -or
+        $lines[-1].Length) { throw "Unexpected source list envelope in $File" }
+    $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    $source = [Security.Cryptography.IncrementalHash]::CreateHash('SHA256')
+    $lengths = [Security.Cryptography.IncrementalHash]::CreateHash('SHA256')
+    $total = 0
+    try {
+        for ($i=1; $i -lt $lines.Count-2; ++$i) {
+            if ($lines[$i] -cnotmatch "^ \[([A-Za-z0-9._/-]+\.trame) '[a-f0-9]{64}'\]$") {
+                throw "Invalid source row $i in $File"
+            }
+            $name = $Matches[1]
+            Assert-RecordedName $name
+            if (!$seen.Add($name)) { throw "Duplicate source $name" }
+            $bytes = if ($Pending.Contains($name)) { ,$Pending[$name] } else { ,(Read-ProjectFile $name) }
+            $total += $bytes.Length
+            if (!$bytes.Length -or $total -gt 4194304) { throw "Source partition outside bounds in $File" }
+            $source.AppendData($bytes)
+            $lengths.AppendData([BitConverter]::GetBytes([uint64]$bytes.Length))
+            $lines[$i] = " [$name '$(Get-RecordedHash $bytes)']"
+        }
+        $Pending[$File] = $historyUtf8.GetBytes(($lines -join [char]10))
+        [pscustomobject]@{file=$File;modules=$seen.Count;bytes=$total
+            source=[Convert]::ToHexString($source.GetHashAndReset()).ToLowerInvariant()
+            lengths=[Convert]::ToHexString($lengths.GetHashAndReset()).ToLowerInvariant()}
+    } finally { $source.Dispose(); $lengths.Dispose() }
+}
+function Update-SourcePins([switch] $Write) {
+    $pending = [Collections.Specialized.OrderedDictionary]::new([StringComparer]::Ordinal)
+    $client = Get-SourcePins 'client.trc' 'trame.client/1 service ~' $pending
+    $work = 'progress/provisional/self-host/compiler-01/work'
+    $player = Get-RecordedHash (Read-ProjectFile "$work/player.trame")
+    foreach ($leaf in 'client_build','surface_link') {
+        $path = "$work/$leaf.trame"
+        $text = $historyUtf8.GetString((Read-ProjectFile $path))
+        for ($i=0; $i -lt 8; ++$i) {
+            if ($leaf -ceq 'client_build') {
+                $site = "[[v$i u64]] [select] [sizes "
+                $numbers = @($client.lengths,$client.source)
+            } else {
+                $site = "[[v$i bool]] [eq] [$('abcdefgh'[$i]) "
+                $numbers = @($player)
+            }
+            $pattern = [regex]::Escape($site) + (("\[u64 '[0-9]+'\] " * $numbers.Count).TrimEnd()) + '(?=\]\])'
+            $matchesHere = [regex]::Matches($text,$pattern)
+            if ($matchesHere.Count -ne 1) { throw "Unexpected digest layout in $path at word $i" }
+            $fields = foreach ($hash in $numbers) {
+                "[u64 '$([Convert]::ToUInt32($hash.Substring($i*8,8),16))']"
+            }
+            $text = $text.Replace($matchesHere[0].Value,($site+($fields -join ' ')))
+        }
+        $pending.Add($path,$historyUtf8.GetBytes($text))
+    }
+    $compiler = Get-SourcePins 'compiler.trc' 'trame.sources/1' $pending
+    $changed = @(foreach ($path in $pending.Keys) {
+        if (![Linq.Enumerable]::SequenceEqual[byte]((Read-ProjectFile $path),$pending[$path])) { $path }
+    })
+    if ($changed.Count -and !$Write) { throw "Stale source bindings in $($changed -join ', ')" }
+    foreach ($path in $changed) {
+        $file = Join-Path $historyRoot $path
+        $temp = $file + '.pending'
+        Write-ProjectFile $temp $pending[$path]
+        [IO.File]::Move($temp,$file,$true)
+    }
+    $client
+    $compiler
+}
 if ($MyInvocation.InvocationName -eq '.') { return }
+if ($Refresh -and $Check -ne 'sources') { throw 'Refresh applies only to the source lists' }
+if ($Check -in 'sources','all') { Update-SourcePins -Write:$Refresh }
 if ($Check -in 'kit','all') { Confirm-HandoffKit }
 if ($Check -in 'inventory','all') { Confirm-ProjectInventory }
 if ($Check -eq 'legacy') {

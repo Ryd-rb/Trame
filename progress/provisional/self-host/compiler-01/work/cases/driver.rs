@@ -11,22 +11,8 @@ fn lengths(parts: &[&[u8]]) -> Vec<u8> {
     parts.iter().flat_map(|p| (p.len() as u64).to_le_bytes()).collect()
 }
 
-const LIB: &[u8] = b"!s1 (name Left entry halve decls [
-  [fn halve [u32] [u32] floor_half [
-    [body [[arg u32]] [
-      [cut [[answer u32]] [lsr] [arg [u8 '1']]]
-    ] [give ret [answer]]]
-  ]]
-])";
-const MAIN: &[u8] = b"!s1 (name Right entry choose decls [
-  [import halve procedure floor_half]
-  [fn choose [] [u32] answer [
-    [start [] [] [first if [bool +] [hit [[u32 '84']]] [hit [[u32 '0']]]]]
-    [hit [[value u32]] [
-      [again [[res u32]] [call halve] [value]]
-    ] [end ret [res]]]
-  ]]
-])";
+const LIB: &[u8] = include_bytes!("native/halve.trame");
+const MAIN: &[u8] = include_bytes!("native/choose.trame");
 const SMALL: [usize; 8] = [131072, 4096, 4096, 4096, 4096, 8192, 131072, 56];
 
 #[test]

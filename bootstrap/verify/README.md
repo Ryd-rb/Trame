@@ -137,3 +137,14 @@ refusal. They also replay the original proof and lowering vectors, check
 the frozen systems examples and perform synthetic statistical checks with
 `tools/Compare.ps1 -SelfTest`. This last command measures no candidate.
 Use `tools/Compare.ps1 FILE` for arithmetic on the chapter 8 data format.
+
+The [procedure controls](trials.ps1) call the same original Trame
+definitions on the separate development interpreter. Each case supplies
+typed arguments, explicit grants, initialization patches and a finite
+budget. The harness compares returned values, exact initialized bytes,
+ordered accesses and completed ticks where required. It covers the former
+Rust editor regressions, including bounded queues, integer transport,
+player options, service argument layouts and the driver's exact and
+one-short grants. The verification-only executable must deny this command.
+These are producer regression checks. Independent source and final-byte
+admission remain mandatory.

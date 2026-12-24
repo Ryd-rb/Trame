@@ -114,3 +114,57 @@ function Test-Coordinator {
     Set-Fixture $first ([IO.File]::ReadAllText("$fixture/$first").Replace('"maker"','"forged"'))
     Invoke-Restart @('status') 'Corrupt event'
 }
+
+function Test-SourceRefresh {
+    $fixture = Join-Path $batch 'source-pins'
+    New-PrivateDirectory $fixture
+    $shell = Join-Path $PSHOME 'pwsh.exe'
+    foreach ($path in 'tools/History.ps1','tools/Session.ps1','tools/Project.ps1',"$work/client_build.trame","$work/surface_link.trame") {
+        Copy-Bound "$repo/$path" "$fixture/$path" $original[$path]
+    }
+    $program = @('-NoProfile','-NonInteractive','-File',"$fixture/tools/Project.ps1",'sources')
+    $zero = '0'*64
+    $nl = [char]10
+    $names = 0..16 | ForEach-Object {
+        Write-Record "$fixture/p$_.trame" "private fixture $_"
+        " [p$_.trame '$zero']"
+    }
+    Write-Record "$fixture/$work/player.trame" 'private player fixture'
+    $parts = @('client_build','surface_link','player') | ForEach-Object { " [$work/$_.trame '$zero']" }
+    $client = "!1 (format trame.client/1 service ~ modules [$nl$($names -join $nl)$nl])$nl"
+    $compiler = "!1 (format trame.sources/1 modules [$nl$(($names+$parts) -join $nl)$nl])$nl"
+    Write-Record "$fixture/client.trc" $client
+    Write-Record "$fixture/compiler.trc" $compiler
+    function Invoke-Pins([string] $Step,[int] $Status,[switch] $Write) {
+        $tokens = @($program)
+        if ($Write) { $tokens += '-Refresh' }
+        Invoke-Logged $shell $tokens $fixture "$batch/logs/pins-$Step" @($Status)
+    }
+    Invoke-Pins stale 1
+    if ([IO.File]::ReadAllText("$fixture/compiler.trc",$utf8) -cne $compiler) { throw 'Read-only source command wrote a manifest' }
+    Invoke-Pins refresh 0 -Write
+    Invoke-Pins current 0
+    $before = Get-Pin "$fixture/$work/client_build.trame"
+    $other = Get-Pin "$fixture/$work/surface_link.trame"
+    $initial = Get-Pin "$fixture/compiler.trc"
+    [IO.File]::AppendAllText("$fixture/p16.trame",' updated',$utf8)
+    Invoke-Pins changed 1
+    Invoke-Pins renew 0 -Write
+    Invoke-Pins checked 0
+    if ($before -ceq (Get-Pin "$fixture/$work/client_build.trame") -or
+        $other -cne (Get-Pin "$fixture/$work/surface_link.trame") -or
+        $initial -ceq (Get-Pin "$fixture/compiler.trc")) { throw 'Client pin propagation' }
+    $new = Get-Pin "$fixture/compiler.trc"
+    [IO.File]::AppendAllText("$fixture/$work/player.trame",' changed',$utf8)
+    Invoke-Pins player 0 -Write
+    Invoke-Pins repeat 0
+    if ($other -ceq (Get-Pin "$fixture/$work/surface_link.trame") -or $new -ceq (Get-Pin "$fixture/compiler.trc")) {
+        throw 'Player pin propagation'
+    }
+    [IO.File]::WriteAllText("$fixture/client.trc",$client.Replace('p1.trame','p0.trame'),$utf8)
+    Invoke-Pins duplicate 1 -Write
+    [IO.File]::WriteAllText("$fixture/client.trc",$client.Replace('p1.trame','../p1.trame'),$utf8)
+    Invoke-Pins escape 1 -Write
+    [IO.File]::WriteAllText("$fixture/client.trc",($client+'+'),$utf8)
+    Invoke-Pins suffix 1 -Write
+}
