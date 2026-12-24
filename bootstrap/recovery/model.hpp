@@ -41,6 +41,13 @@ struct Program {
     std::vector<uint64_t> words;
     std::string sites;
 };
+// These are the independent closed-compiler output grants, not a bound
+// inferred from the number of source bytes or modules.
+inline void closed_image_budget(uint64_t words,uint64_t sites,uint64_t functions) {
+    if(words>524288)unsupported(0,words,"TCODE01 exceeds 524288-word output grant");
+    if(sites>4194304)unsupported(0,sites,"sites exceed 4MiB output grant");
+    if(functions>4194304/32)unsupported(0,functions,"origins exceed 4MiB output grant");
+}
 inline std::vector<Binding> bindings(const Node& n, uint64_t part) {
     std::vector<Binding> result; std::set<std::string> seen;
     for (const auto& pair : list(n, part)) {
@@ -203,34 +210,37 @@ class SourceDecoder {
     }
     void bind_words() {
         auto& words = program.words;
+        closed_image_budget(2,0,program.functions.size());
         words = {UINT64_C(0x00313045444f4354), program.entry};
-        auto type_words = [&](const std::vector<Type>& ts) { for (auto t : ts) words.push_back(t.code); words.push_back(0); };
+        auto word = [&](uint64_t value) { closed_image_budget(words.size()+1,program.sites.size(),program.functions.size());words.push_back(value); };
+        auto site = [&](const std::string& value) { closed_image_budget(words.size(),program.sites.size()+value.size(),program.functions.size());program.sites+=value; };
+        auto type_words = [&](const std::vector<Type>& ts) { for (auto t : ts) word(t.code); word(0); };
         auto value = [&](Operand v) {
-            if (v.local != UINT64_MAX) { words.push_back(v.local + 16); return; }
-            words.push_back(v.type.code); Wide bits = extended(v.value, v.type);
-            words.push_back(bits.lo); if (v.type.integer() && v.type.width() == 128) words.push_back(bits.hi);
+            if (v.local != UINT64_MAX) { word(v.local + 16); return; }
+            word(v.type.code); Wide bits = extended(v.value, v.type);
+            word(bits.lo); if (v.type.integer() && v.type.width() == 128) word(bits.hi);
         };
-        auto values = [&](const std::vector<Operand>& vs) { for (auto v : vs) value(v); words.push_back(0); };
+        auto values = [&](const std::vector<Operand>& vs) { for (auto v : vs) value(v); word(0); };
         for (size_t fi = 0; fi < program.functions.size(); ++fi) {
-            auto& f = program.functions[fi]; words.push_back(1 | (static_cast<uint64_t>(fi) << 8));
-            type_words(f.inputs); type_words(f.outputs); program.sites += "F\t" + f.name + "\n";
+            auto& f = program.functions[fi]; word(1 | (static_cast<uint64_t>(fi) << 8));
+            type_words(f.inputs); type_words(f.outputs); site("F\t" + f.name + "\n");
             for (auto& b : f.blocks) {
-                words.push_back(2 | (b.ordinal << 8)); type_words(binding_types(b.parameters));
-                program.sites += "B\t" + b.name + "\n";
+                word(2 | (b.ordinal << 8)); type_words(binding_types(b.parameters));
+                site("B\t" + b.name + "\n");
                 for (auto& i : b.instructions) {
                     i.word = words.size();
-                    program.sites += "S\t" + std::to_string(i.word) + "\t" + i.site + "\n";
-                    words.push_back(i.opcode | (i.qualifier << 8));
+                    site("S\t" + std::to_string(i.word) + "\t" + i.site + "\n");
+                    word(i.opcode | (i.qualifier << 8));
                     if (i.opcode >= 8) { type_words(binding_types(i.results)); values(i.arguments); }
                     else if (i.opcode == 3) values(i.arguments);
                     else {
                         if (i.opcode == 5) value(i.arguments[0]);
-                        for (const auto& e : i.edges) { words.push_back(f.blocks.at(static_cast<size_t>(e.block)).ordinal); values(e.arguments); }
+                        for (const auto& e : i.edges) { word(f.blocks.at(static_cast<size_t>(e.block)).ordinal); values(e.arguments); }
                     }
                 }
             }
         }
-        words.push_back(0);
+        word(0);
     }
 public:
     Program decode(const std::string& concatenated, const std::vector<uint64_t>& lengths) {

@@ -48,6 +48,16 @@ void compact_controls() {
     invalid("!s1 (name T entry f decls [[fn f [] [] C [[b [] [] [s ret []]] [cold [] [[s [] [store u8] [unknown [u8 '1']]]] [r ret []]]]]])");
     invalid("!s1 (name T entry f decls [[fn f [] [] C [[b [] [] [s if [bool +] [b []] [missing []]]]]]])");
 }
+void closed_resource_controls() {
+    closed_image_budget(524288,4194304,4194304/32);
+    for(unsigned field=0;field<3;++field){bool refused=false;try{closed_image_budget(field==0?524289:524288,field==1?4194305:4194304,field==2?4194304/32+1:4194304/32);}catch(const Error& error){refused=error.kind=="unsupported";}require(refused,"closed output grant overflow was not unresolved");}
+    // Independent size control: all modules and cold declarations remain
+    // present. Padding is source whitespace, never generated compiler code.
+    std::string source;std::vector<uint64_t> lengths;
+    for(unsigned part=0;part<250;++part){auto id="f"+std::to_string(part);auto raw="!s1 (name M"+std::to_string(part)+" entry "+id+" decls ["+returned_function(id,"u8",std::to_string(part),"C"+std::to_string(part))+"])";if(part==0)raw.append(3130000-40000,' ');lengths.push_back(raw.size());source+=raw;}
+    require(source.size()<4194304 && source.size()>3000000,"large source control left the original source grant");auto parsed=SourceDecoder().decode(source,lengths);require(parsed.modules.size()==250 && parsed.functions.size()==250 && parsed.entry==249,"large source partition lost a module or cold function");require(parsed.modules.front().bytes.size()==lengths.front() && parsed.functions.back().name=="f249","large source original partition was not retained");
+    auto changed=lengths;++changed[0];bool refused=false;try{SourceDecoder().decode(source,changed);}catch(const Error&){refused=true;}require(refused,"large partition overrun was admitted");source.append(4194305-source.size(),' ');refused=false;try{SourceDecoder().decode(source,{source.size()});}catch(const Error&){refused=true;}require(refused,"source bytes beyond4MiB were admitted");
+}
 void integer_controls() {
     auto x = evaluate(binary("add","u128","18446744073709551615","1"));
     require(!x.fault && x.completed == 2 && x.results[0] == Wide(0,1),"u128 carry");
@@ -473,7 +483,7 @@ void source_binding_controls(){
 }
 int main() {
     try {
-        compact_controls(); integer_controls(); memory_controls(); transfer_controls(); encoding_and_event_controls(); target_controls();
+        compact_controls(); closed_resource_controls(); integer_controls(); memory_controls(); transfer_controls(); encoding_and_event_controls(); target_controls();
         finite_controls(); native_finite_controls(); package_and_monitor_controls(); revision2_controls(); graphics_controls(); compute_controls();
         surface_controls(); systems_controls(); scheduled_wire_controls(); exercise_controls(); scheduled_directory_controls(); named_scheduled_controls();
         web_rules_controls(); web_target_controls(); web_module_controls(); original_corpus_controls(); generation_controls(); client_target_controls();

@@ -333,3 +333,12 @@ new controls use only generic text/bit template bytes and a pure W1 return;
 no workshop/image/color/visual control was added. No browser, script, Node,
 UI or automated image operation has occurred. All preview sources/controls
 remain unexecuted.
+
+The source/word/event resource review used only the public capacities and
+the independent recovery sources. It neither opened the250-module compiler
+implementation nor ran it. Appending independently derived TCODE/sites now
+checks the existing grants before growth. No new pure module-count limit
+or enlarged profile was inferred from the reported3.13MB source. The large
+partition control is separately authored whitespace-padded compact source.
+Host storage overhead and whole-block frame allocation remain explicit;
+there is no measured memory or latency claim. All controls remain deferred.

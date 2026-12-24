@@ -889,6 +889,26 @@ using a separately decoded/replayed one-return W1 control. It never opens
 or exercises the workshop, browser, pixels, colors or visual metadata.
 These source-only controls remain unexecuted.
 
+The closed source/TCODE path retains separate limits: original and joined
+source4MiB, TCODE524288 words, sites/origins4MiB each, transfer256,
+live registers65536, frames256 and fuel100000000000. Derivation checks
+each word/site append against its output grant; source size is never a
+substitute for output capacity. The pure source decoder imposes no new
+module-count rule. Monitored/scheduled profiles retain their explicit256
+module cap. A250-module source of roughly3.13MB fits those source bounds;
+this fact alone does not establish that its generated outputs fit.
+
+The pure build grants total201328384 payload bytes before original source
+and its length table. The interpreter also keeps one initialization byte
+per payload byte, parsed source/IR and retained original snapshots. Frame
+vectors reserve their whole current block, so host allocation can exceed
+the65536 active-slot semantic bound (at most256 blocks of65536 slots).
+Memory exhaustion remains unresolved. Event comparison is streaming with
+first divergence and exact EOF, retaining one record (at most6176 bytes),
+not the complete bounded run. These are storage bounds, not timing claims.
+The large source partition and exact/one-over output-grant controls remain
+unexecuted; no performance measurement or producer inspection was used.
+
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import
 substitution, wide arithmetic and faults, pointer grants and memory,
