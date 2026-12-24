@@ -2669,8 +2669,8 @@ The old compact reader checks the complete tree, decodes the names and
 sorts map keys in Unicode scalar order. It retains all original values.
 The emitted source is reparsed by the ordinary revision 2 parser, with
 every name, scalar, list element and nested record compared structurally.
-A malformed legacy value gives code 230, a capacity limit gives 231 and
-a failed round trip gives 232. The separate read-only verifier can compare
+A malformed legacy value gives code 231, a capacity limit gives 232 and
+a failed round trip gives 233. The separate read-only verifier can compare
 original and converted files with `migration OLD NEW`.
 
 `syntax PATH` checks the selected revision 2 grammar directly, including

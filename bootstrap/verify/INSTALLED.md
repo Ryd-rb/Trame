@@ -14,7 +14,26 @@ Trust the installer, Windows and the verification tools separately.
 * `stdlib` contains the Trame library sources. Device imports require
   explicit grants and a suitable external model.
 
-The compiler accepts a single source or an ordered, pinned module file.
+Use PowerShell 7.2 or newer for checked exports. Independently verify the
+script and installation pin before use. Choose new output and evidence
+paths in a private directory. Keep the inputs and their ancestors
+unchanged. The export path checks the named inputs, replays the product
+and checks the exact staged copy before publication.
+
+```powershell
+$kit = 'C:\private\Trame'
+& "$kit\Export-Trame.ps1" -Source .\main.trame -Target windows-x64 -Product .\program -Evidence .\checks -InstallationPin $pin
+```
+
+The Windows output is `program/program.exe`. Select `kernel/1` for the
+expanded kernel or `graphics/1` for the validated shader. Finite profiles
+are `um16/1`, `web-um16/1`, `rv64i/1`, `aarch64/1` and `x86-64/1`.
+Use `-Plan PATH` for a pinned CPU region. Use `web-app/1` for a browser
+app and `-Module PATH` for a separately pinned module. Use `systems/1` or
+`rivo.sys-x64/1` with an optional `-Job PATH` for a systems observation.
+Never execute region or monitor bytes as an operating system program.
+
+The raw compiler accepts a single source or an ordered, pinned module file.
 Use the following commands in the directory containing the source.
 Choose fresh output paths. Keep the original inputs for the independent
 check. Run a product only after that check.
@@ -44,8 +63,7 @@ if ($LASTEXITCODE) { throw 'Conversion failed' }
 if ($LASTEXITCODE) { throw 'Incorrect conversion' }
 ```
 
-For a verified CPU or GPU application, use PowerShell 7.2 or newer.
-Independently verify the script and installation pin before use.
+For a verified CPU or GPU application use the application export form.
 The external Vulkan SDK validator checks the emitted SPIR-V.
 The player requires Windows, the corresponding fonts and Vulkan 1.3
 with dynamic rendering. New output and evidence paths must be outside

@@ -4,6 +4,13 @@
 [CmdletBinding()]
 param(
     [string] $Application,
+    [string] $Source,
+    [string] $Target,
+    [string] $Product,
+    [string] $Job,
+    [string] $Image,
+    [string] $Plan,
+    [string] $Module,
     [string] $OutputFile,
     [string] $Evidence,
     [string] $InstallationPin,
@@ -134,12 +141,14 @@ function New-ProgramBinding([string] $Id,[string] $Target,[string[]] $Parts,[str
 }
 function Test-Program([string] $Id,[string] $Target,[string] $Source,
                       [string[]] $Parts = @(),[string[]] $Options = @(),[string] $Descriptor = '',
-                      [int] $RunExit = -1,[string] $Compiler = 'C2/program.exe',[string[]] $Command = @()) {
+                      [int] $RunExit = -1,[string] $Compiler = 'C2/program.exe',[string[]] $Command = @(),[switch] $Direct) {
     $dir = "products/$Id"
     $again = "replays/$Id"
     $isApp = $Target -cin 'surface/1','device/1'
     $namedOnly = $isApp -and !$Parts.Count
-    if ($namedOnly) {
+    if ($Direct) {
+        $inputs = @("$dir/sources.bin","$dir/lengths.bin","$dir/input.trc")
+    } elseif ($namedOnly) {
         if (!$Descriptor) {
             $Descriptor = "inputs/$Id-plain.trc"
             Write-Record "$scope/$Descriptor" "!1 (format trame.single/1 target $Target)"
@@ -157,16 +166,18 @@ function Test-Program([string] $Id,[string] $Target,[string] $Source,
     if ($Command.Count) { $call = $Command }
     Start-Stage "$Id-build" $Compiler $call
     if ($Options.Count -and $Options[0] -eq '--job' -and
-          (Get-Pin "$scope/$dir/job.trc") -cne (Get-Pin "$scope/$($Options[1])")) { throw "Changed $Id job" }
+          (Get-Pin "$scope/$dir/job.trc") -cne (Get-Pin ([IO.Path]::GetFullPath($Options[1],$scope)))) { throw "Changed $Id job" }
     if ($Options.Count -eq 4 -and $Options[2] -eq '--image' -and
-          (Get-Pin "$scope/$dir/code.bin") -cne (Get-Pin "$scope/$($Options[3])")) { throw "Changed $Id monitored code" }
+          (Get-Pin "$scope/$dir/code.bin") -cne (Get-Pin ([IO.Path]::GetFullPath($Options[3],$scope)))) { throw "Changed $Id monitored code" }
     $exec = "$dir/program.exe"
     $native = $Target -cin 'windows-x64','surface/1','device/1','client/1'
     if ($native) { $identity = Get-Pin "$scope/$exec" }
     if ($isApp) {
         Start-Stage "$Id-named" $checker @('application-bound',$Source,$player,$inputs[2],$dir)
+    } else {
+        Start-Stage "$Id-named" $checker (@('source-bound',$Target,$Source,$dir) + $Options)
     }
-    if (!$namedOnly) { Start-Stage "$Id-independent" $checker (@('check-bound') + $inputs + @($dir) + $runtime) }
+    if (!$Direct -and !$namedOnly) { Start-Stage "$Id-independent" $checker (@('check-bound') + $inputs + @($dir) + $runtime) }
     $hash = Get-Pin "$scope/$dir/manifest.trc"
     Start-Stage "$Id-check" $Compiler @('check',$dir,'--expect',$hash)
     Start-Stage "$Id-replay" $Compiler @('replay',$dir,'--out',$again,'--expect',$hash)
@@ -321,6 +332,102 @@ function Assert-Outside([string] $Parent,[string] $Path) {
         throw "Keep $Path outside $Parent"
     }
 }
+function Get-SourcePins([string[]] $Paths) {
+    $values = [ordered]@{}
+    foreach ($path in $Paths) {
+        Assert-PlainPath $path
+        if ([IO.Directory]::Exists($path)) {
+            foreach ($child in [IO.Directory]::EnumerateFileSystemEntries($path)) {
+                if (![IO.File]::Exists($child) -or $values.Count -ge 260) { throw "Invalid source bundle $path" }
+                $values.Add($child,(Get-Pin $child))
+            }
+        } else { $values.Add($path,(Get-Pin $path)) }
+    }
+    $values
+}
+function Confirm-SourcePins([string[]] $Paths,[Collections.IDictionary] $Inputs) {
+    $current = Get-SourcePins $Paths
+    if ($current.Count -ne $Inputs.Count) { throw 'Input set changed during build' }
+    foreach ($file in $Inputs.Keys) {
+        if ($file -cnotin $current.Keys -or $Inputs[$file] -cne $current[$file]) { throw "Changed input $file" }
+    }
+}
+function Copy-ExportTools([string[]] $Files) {
+    New-PrivateDirectory $scope
+    Initialize-Boundary $scope
+    foreach ($file in $Files) {
+        $src = if ($file -ceq $checker) { "$tools/recovery-verify.exe" } else { "$Kit/$file" }
+        $pin = Get-Pin $src
+        Copy-Bound $src "$scope/$file" $pin
+        $pins[$file] = $pin
+    }
+    Confirm-Installation $Kit $Digest
+}
+function Export-CheckedProduct([string] $Kit,[string] $Digest,[string] $InputPath,[string] $Profile,
+                               [string] $Dest,[string] $Private,[string] $Validation,
+                               [Collections.IDictionary] $Arguments) {
+    $targets = @('windows-x64','client/1','um16/1','web-um16/1','rv64i/1','x86-64/1','aarch64/1',
+        'rv64-lab/1','kernel/1','graphics/1','web-app/1','systems/1','rivo.sys-x64/1',
+        'rivo.fragments/1','rivo.chain/1')
+    if ($Profile -cnotin $targets) { throw "Unsupported product profile $Profile" }
+    $paths = @($InputPath)
+    $options = @()
+    foreach ($key in $Arguments.Keys) {
+        if (!$Arguments[$key]) { continue }
+        $file = [IO.Path]::GetFullPath($Arguments[$key],(Get-Location).ProviderPath)
+        $paths += $file
+        $options += @($key,$file)
+    }
+    foreach ($path in @($Kit) + $paths) {
+        Assert-PlainPath $path
+        Assert-Outside $path $Private
+        Assert-Outside $path $Dest
+    }
+    Assert-Outside $Private $Dest
+    Assert-Outside $Dest $Private
+    Assert-PlainPath ([IO.Path]::GetDirectoryName($Dest))
+    $stage = $Dest + '.pending'
+    if ((Test-Path -LiteralPath $Dest) -or (Test-Path -LiteralPath $stage)) { throw 'Use an unused product path' }
+    $initial = Get-SourcePins $paths
+    Confirm-Installation $Kit $Digest
+    $scope = $Private
+    $tools = "$Kit/verify"
+    $validator = $Validation
+    $compiler = 'bin/tramec-native.exe'
+    $checker = 'bin/recovery-verify.exe'
+    $installed = @{'launch.exe'=(Get-Pin "$tools/launch.exe")}
+    $pins = @{}
+    Copy-ExportTools @($compiler,$checker)
+    foreach ($sub in 'products','replays') { New-PrivateDirectory "$scope/$sub" }
+    Write-Record "$scope/logs/sources.json" ($initial | ConvertTo-Json)
+    $descriptor = if ($Profile -ceq 'client/1') { $InputPath } else { '' }
+    Test-Program 'candidate' $Profile $InputPath -Options $options -Compiler $compiler -Descriptor $descriptor -Direct
+    $candidate = 'products/candidate'
+    if ($Profile -ceq 'graphics/1') { Test-Shader 'standalone' "$candidate/graphics.spv" }
+    Confirm-SourcePins $paths $initial
+    Confirm-Installation $Kit $Digest
+    $files = [IO.Directory]::GetFileSystemEntries("$scope/$candidate")
+    if ($files.Count -ne 11) { throw 'Unexpected product members' }
+    New-PrivateDirectory $stage
+    $saved = [ordered]@{}
+    foreach ($file in $files) {
+        $name = [IO.Path]::GetFileName($file)
+        $pin = Get-Pin $file
+        Copy-Bound $file "$stage/$name" $pin
+        $saved.Add($name,$pin)
+    }
+    Start-Stage 'delivery' $checker (@('source-bound',$Profile,$InputPath,$stage) + $options)
+    Confirm-SourcePins $paths $initial
+    Confirm-Installation $Kit $Digest
+    [IO.Directory]::Move($stage,$Dest)
+    if ([IO.Directory]::GetFileSystemEntries($Dest).Count -ne $saved.Count) { throw 'Product count changed' }
+    foreach ($file in $saved.Keys) {
+        if ((Get-Pin "$Dest/$file") -cne $saved[$file]) { throw "Product changed $file" }
+    }
+    $id = $saved['manifest.trc']
+    Write-Record "$scope/logs/export.trc" "!1 (format trame.product-export/1 installation '$Digest' manifest '$id' target $Profile)"
+    Write-Host "Exported $Dest manifest SHA-256 $id"
+}
 function Export-CheckedApp([string] $Kit,[string] $Digest,[string] $SourceDir,[string] $Dest,[string] $Private,
                            [bool] $Gpu,[string] $Entry,[int[]] $Training,[string] $Validation) {
     foreach ($base in $Kit,$SourceDir) {
@@ -346,17 +453,9 @@ function Export-CheckedApp([string] $Kit,[string] $Digest,[string] $SourceDir,[s
     $player = 'bin/player.trame'
     $installed = @{'launch.exe'=(Get-Pin "$tools/launch.exe")}
     $pins = @{}
-    New-PrivateDirectory $scope
-    Initialize-Boundary $scope
+    Copy-ExportTools @($compiler,$player,$checker)
     foreach ($sub in 'app','inputs','products','replays') { New-PrivateDirectory "$scope/$sub" }
     foreach ($file in $snapshot.Keys) { Copy-Bound "$SourceDir/$file" "$scope/app/$file" $snapshot[$file] }
-    foreach ($file in $compiler,$player,$checker) {
-        $src = if ($file -eq $checker) { "$tools/recovery-verify.exe" } else { "$Kit/$file" }
-        $pin = Get-Pin $src
-        Copy-Bound $src "$scope/$file" $pin
-        $pins[$file] = $pin
-    }
-    Confirm-Installation $Kit $Digest
     Confirm-AppInputs "$scope/app" $snapshot
     $target = if ($Gpu) { 'device/1' } else { 'surface/1' }
     $descriptor = ''
@@ -393,14 +492,24 @@ if ($MyInvocation.InvocationName -eq '.') { return }
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 if (!$IsWindows -or ![Environment]::Is64BitProcess) { throw 'Windows x64 is required' }
-if (!$Application -or !$OutputFile -or !$Evidence -or !$InstallationPin) {
-    throw 'Specify -Application DIR -OutputFile NEW.exe -Evidence NEW_DIRECTORY -InstallationPin SHA256'
-}
+if (!$Evidence -or !$InstallationPin) { throw 'Specify -Evidence NEW_DIRECTORY -InstallationPin SHA256' }
 $utf8 = [Text.UTF8Encoding]::new($false,$true)
 $Mode = 'Export'
 $Session = [guid]::NewGuid().ToString('N')
 $kit = [IO.Path]::GetFullPath($PSScriptRoot)
 $base = (Get-Location).ProviderPath
+if ($Source -or $Target -or $Product) {
+    if (!$Source -or !$Target -or !$Product -or $Application -or $OutputFile -or $Device -or $Unit -or $Tune.Count) {
+        throw 'Specify -Source PATH -Target PROFILE -Product NEW_DIRECTORY for a non-application package'
+    }
+    $opts = [ordered]@{'--job'=$Job;'--image'=$Image;'--plan'=$Plan;'--module'=$Module}
+    Export-CheckedProduct $kit $InstallationPin ([IO.Path]::GetFullPath($Source,$base)) $Target `
+        ([IO.Path]::GetFullPath($Product,$base)) ([IO.Path]::GetFullPath($Evidence,$base)) $ShaderValidator $opts
+    return
+}
+if (!$Application -or !$OutputFile -or $Job -or $Image -or $Plan -or $Module) {
+    throw 'Specify -Application DIR -OutputFile NEW.exe for application export'
+}
 # Baseline Windows x64 instructions are used in both portable and default builds.
 Export-CheckedApp $kit $InstallationPin ([IO.Path]::GetFullPath($Application,$base)) `
     ([IO.Path]::GetFullPath($OutputFile,$base)) ([IO.Path]::GetFullPath($Evidence,$base)) `
