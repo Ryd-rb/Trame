@@ -1,4 +1,0 @@
-import {readFile,writeFile} from 'node:fs/promises';
-import {negatives} from './negative-fixtures.mjs';
-const source=JSON.parse(await readFile(new URL('../fixtures/split.json',import.meta.url),'utf8'));
-await writeFile(new URL('../fixtures/negatives.json',import.meta.url),JSON.stringify({format:'trame.w1-negative-fixtures/1',authority:'development-only',base:'split.json',fixtures:negatives(source),coverageFixtures:[{name:'impossible-arm',source:{format:'um.program/1',profile:'UM16',code:[['const',1,1],['br0',1,3],['ret',0,0,0],['ret',0,0,0]]},expected:'independent checker rejects globally dead zero outcome and unreachable return'},{name:'missing-binary-witness',sourceWitness:{input:2048,site:2,outcome:'nonzero'},binaryWitness:null,expected:'independent checker refuses to inherit source hit'}]},null,2));
