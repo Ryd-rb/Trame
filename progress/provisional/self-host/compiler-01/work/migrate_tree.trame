@@ -81,17 +81,62 @@
       [s24 [[unique bool]] [call mg_index] [p e node count]]
     ] [s25 ret [unique end]]]
     [array [[p ptr] [e ptr] [w ptr] [node u64] [end u64]] [
-      [s26 [[name u64] [arity u64]] [call mg_declaration] [p e node]]
-      [s27 [[some bool]] [lt] [[u64 '0'] name]]
-    ] [s28 if some [define [p w name arity end]] [done [end]]]]
+      [s26 [[tag u64]] [call get_word] [e [u64 '0']]]
+      [s27 [[source bool]] [lt] [[u64 '0'] tag]]
+    ] [s28 if source [declaration [p e w node end]] [done [end]]]]
+    [declaration [[p ptr] [e ptr] [w ptr] [node u64] [end u64]] [
+      [s29 [[name u64] [arity u64]] [call mg_declaration] [p e node]]
+      [s30 [[some bool]] [lt] [[u64 '0'] name]]
+    ] [s31 if some [define [p w name arity end]] [done [end]]]]
     [define [[p ptr] [w ptr] [name u64] [arity u64] [end u64]] [
-      [s29 [[width u64]] [and] [arity [u64 '65535']]]
-      [s30 [[ok bool]] [call r2_define] [p w name width [bool -]]]
-    ] [s31 ret [ok end]]]
+      [s32 [[width u64]] [and] [arity [u64 '65535']]]
+      [s33 [[ok bool]] [call r2_define] [p w name width [bool -]]]
+    ] [s34 ret [ok end]]]
     [done [[end u64]] [
-    ] [s32 ret [[bool +] end]]]
+    ] [s35 ret [[bool +] end]]]
     [fail [[at u64]] [
-    ] [s33 ret [[bool -] at]]]
+    ] [s36 ret [[bool -] at]]]
+  ]]
+  [fn mg_body [ptr u64 ptr ptr u64 u64] [bool u64] mg_body_contract [
+    [entry [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [start u64]] [
+      [s0 [] [call set_word] [e [u64 '4'] start]]
+      [s1 [[k u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n start]]
+      [s2 [[map bool]] [eq] [k [u64 '3']]]
+      [s3 [[array bool]] [eq] [k [u64 '1']]]
+      [s4 [[group bool]] [or] [map array]]
+    ] [s5 if group [container [p n e w tag j map]] [scalar [p n e w tag k j]]]]
+    [scalar [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [k u64] [j u64]] [
+      [s6 [[lo bool]] [le] [[u64 '5'] k]]
+      [s7 [[hi bool]] [le] [k [u64 '10']]]
+      [s8 [[ok bool]] [and] [lo hi]]
+    ] [s9 if ok [end [p n e w tag j]] [fail [[u64 '4']]]]]
+    [container [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [j u64] [map bool]] [
+      [s10 [[ok bool] [end u64] [count u64]] [call wire_scan] [p n [u64 '2097152'] j map [u64 '1'] [u64 '1']]]
+    ] [s11 if ok [end [p n e w tag end]] [fail [end]]]]
+    [end [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [j u64]] [
+      [s12 [[done bool]] [call wire_end] [p n j]]
+      [s13 [[target u64]] [lsr] [n [u8 '1']]]
+    ] [s14 if done [size [p n e w tag target [u64 '16']]] [fail [j]]]]
+    [size [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [target u64] [size u64]] [
+      [s15 [[fits bool]] [le] [target size]]
+    ] [s16 if fits [parse [p n e w tag size]] [grow [p n e w tag target size]]]]
+    [grow [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [target u64] [size u64]] [
+      [s17 [[more u64]] [mul] [size [u64 '2']]]
+    ] [s18 go [size [p n e w tag target more]]]]
+    [parse [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [size u64]] [
+      [s19 [] [call store_entry] [e [u64 '0'] tag [u64 '6400000'] [u64 '0'] [u64 '0']]]
+      [s20 [] [call set_word] [e [u64 '8'] [u64 '64']]]
+      [s21 [] [call set_word] [w [u64 '9'] [u64 '10497152']]]
+      [s22 [[mask u64]] [sub] [size [u64 '1']]]
+      [s23 [] [call set_word] [w [u64 '12'] mask]]
+      [s24 [[slots u64]] [add] [size [u64 '8400000']]]
+      [s25 [[end u64]] [mul] [slots [u64 '8']]]
+      [s26 [] [call xzero] [w [u64 '100664832'] [u64 '67200000'] end]]
+      [s27 [[offset u64]] [call get_word] [e [u64 '4']]]
+      [s28 [[ok bool] [next u64]] [call mg_read] [p n e w offset]]
+    ] [s29 ret [ok next]]]
+    [fail [[at u64]] [
+    ] [s30 ret [[bool -] at]]]
   ]]
   [fn mg_tree [ptr u64 ptr ptr] [bool u64] mg_tree_contract [
     [entry [[p ptr] [n u64] [e ptr] [w ptr]] [
@@ -117,41 +162,9 @@
       [s19 [[tag u64]] [cast u64] [y]]
     ] [s20 if ok [body [p n e w tag]] [fail [[u64 '0']]]]]
     [body [[p ptr] [n u64] [e ptr] [w ptr] [tag u64]] [
-      [s21 [[k u64] [a u64] [b u64] [t u128] [j u64]] [call wire_take] [p n [u64 '4']]]
-      [s22 [[map bool]] [eq] [k [u64 '3']]]
-      [s23 [[array bool]] [eq] [k [u64 '1']]]
-      [s24 [[group bool]] [or] [map array]]
-    ] [s25 if group [container [p n e w tag j map]] [scalar [p n e w tag k j]]]]
-    [scalar [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [k u64] [j u64]] [
-      [s26 [[lo bool]] [le] [[u64 '5'] k]]
-      [s27 [[hi bool]] [le] [k [u64 '10']]]
-      [s28 [[ok bool]] [and] [lo hi]]
-    ] [s29 if ok [end [p n e w tag j]] [fail [[u64 '4']]]]]
-    [container [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [j u64] [map bool]] [
-      [s30 [[ok bool] [end u64] [count u64]] [call wire_scan] [p n [u64 '2097152'] j map [u64 '1'] [u64 '1']]]
-    ] [s31 if ok [end [p n e w tag end]] [fail [end]]]]
-    [end [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [j u64]] [
-      [s32 [[done bool]] [call wire_end] [p n j]]
-      [s33 [[target u64]] [lsr] [n [u8 '1']]]
-    ] [s34 if done [size [p n e w tag target [u64 '16']]] [fail [j]]]]
-    [size [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [target u64] [size u64]] [
-      [s35 [[fits bool]] [le] [target size]]
-    ] [s36 if fits [parse [p n e w tag size]] [grow [p n e w tag target size]]]]
-    [grow [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [target u64] [size u64]] [
-      [s37 [[more u64]] [mul] [size [u64 '2']]]
-    ] [s38 go [size [p n e w tag target more]]]]
-    [parse [[p ptr] [n u64] [e ptr] [w ptr] [tag u64] [size u64]] [
-      [s39 [] [call store_entry] [e [u64 '0'] tag [u64 '6400000'] [u64 '0'] [u64 '0']]]
-      [s40 [] [call set_word] [e [u64 '8'] [u64 '64']]]
-      [s41 [] [call set_word] [w [u64 '9'] [u64 '10497152']]]
-      [s42 [[mask u64]] [sub] [size [u64 '1']]]
-      [s43 [] [call set_word] [w [u64 '12'] mask]]
-      [s44 [[slots u64]] [add] [size [u64 '8400000']]]
-      [s45 [[end u64]] [mul] [slots [u64 '8']]]
-      [s46 [] [call xzero] [w [u64 '100664832'] [u64 '67200000'] end]]
-      [s47 [[ok bool] [next u64]] [call mg_read] [p n e w [u64 '4']]]
-    ] [s48 ret [ok next]]]
+      [s21 [[ok bool] [end u64]] [call mg_body] [p n e w tag [u64 '4']]]
+    ] [s22 ret [ok end]]]
     [fail [[at u64]] [
-    ] [s49 ret [[bool -] at]]]
+    ] [s23 ret [[bool -] at]]]
   ]]
 ])

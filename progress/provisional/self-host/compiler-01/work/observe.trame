@@ -1,0 +1,115 @@
+!s1 (name Observe entry observe_um decls [
+  [import compile procedure compile_contract]
+  [import xbytes procedure xbytes_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import lab_rows procedure lab_rows_contract]
+  [import first_change procedure first_change_contract]
+  [import um_run procedure um_run_contract]
+  [import fields procedure fields_contract]
+  [fn observe_subject [ptr u64 bool ptr ptr] [bool u64] observe_subject_contract [
+    [entry [[p ptr] [n u64] [binary bool] [raw ptr] [q ptr]] [
+    ] [s0 if binary [shape [p n raw q]] [source [p n raw]]]]
+    [source [[p ptr] [n u64] [raw ptr]] [
+      [s1 [[s u8] [size u64]] [call compile] [p n raw [u64 '264']]]
+      [s2 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s3 ret [ok size]]]
+    [shape [[p ptr] [n u64] [raw ptr] [q ptr]] [
+      [s4 [[small bool]] [le] [n [u64 '264']]]
+      [s5 [[full bool]] [le] [[u64 '12'] n]]
+      [s6 [[part u64]] [and] [n [u64 '3']]]
+      [s7 [[aligned bool]] [eq] [part [u64 '0']]]
+      [s8 [[range bool]] [and] [small full]]
+      [s9 [[ok bool]] [and] [range aligned]]
+    ] [s10 if ok [render [p n raw q]] [fail [[u64 '0']]]]]
+    [render [[p ptr] [n u64] [raw ptr] [q ptr]] [
+      [s11 [[header u64]] [call xbytes] [q [u64 '4194304'] [u64 '0'] [u128 '171013409'] [u64 '4']]]
+      [s12 [[bytes u64]] [sub] [n [u64 '8']]]
+      [s13 [[count u64]] [lsr] [bytes [u8 '2']]]
+      [s14 [[image ptr]] [call byte_ptr] [p [u64 '8']]]
+      [s15 [[end u64]] [call lab_rows] [q header image count [bool +]]]
+      [s16 [[s u8] [size u64]] [call compile] [q end raw [u64 '264']]]
+      [s17 [[legal bool]] [eq] [s [u8 '0']]]
+      [s18 [[length bool]] [eq] [size n]]
+      [s19 [[ok bool]] [and] [legal length]]
+    ] [s20 if ok [compare [p n raw]] [fail [[u64 '8']]]]]
+    [compare [[p ptr] [n u64] [raw ptr]] [
+      [s21 [[at u64]] [call first_change] [p n raw n]]
+      [s22 [[ok bool]] [eq] [at n]]
+    ] [s23 ret [ok at]]]
+    [fail [[at u64]] [
+    ] [s24 ret [[bool -] at]]]
+  ]]
+  [fn observe_row [ptr ptr ptr u64 u64] [u64] observe_row_contract [
+    [entry [[image ptr] [regs ptr] [q ptr] [pos u64] [k u64]] [
+      [s0 [[value u64] [ticks u64] [visited u64] [taken u64]] [call um_run] [image regs k]]
+      [s1 [[high u64]] [shl] [value [u8 '16']]]
+      [s2 [[row u64]] [or] [high k]]
+      [s3 [[data u128]] [cast u128] [row]]
+      [s4 [[length u128]] [cast u128] [ticks]]
+      [s5 [[tag u128]] [shl] [length [u8 '64']]]
+      [s6 [[header u128]] [or] [data tag]]
+      [s7 [[j u64]] [call xbytes] [q [u64 '8978432'] pos header [u64 '9']]]
+    ] [s8 go [next [image q j visited taken [u64 '0']]]]]
+    [next [[image ptr] [q ptr] [pos u64] [seen u64] [taken u64] [pc u64]] [
+      [s9 [[more bool]] [lt] [[u64 '0'] seen]]
+    ] [s10 if more [bit [image q pos seen taken pc]] [done [pos]]]]
+    [bit [[image ptr] [q ptr] [pos u64] [seen u64] [taken u64] [pc u64]] [
+      [s11 [[v u64]] [and] [seen [u64 '1']]]
+      [s12 [[used bool]] [eq] [v [u64 '1']]]
+    ] [s13 if used [outcome [image q pos seen taken pc]] [advance [image q pos seen taken pc]]]]
+    [outcome [[image ptr] [q ptr] [pos u64] [seen u64] [taken u64] [pc u64]] [
+      [s14 [[op u64] [a u64] [b u64] [c u64]] [call fields] [image pc]]
+      [s15 [[br bool]] [eq] [op [u64 '16']]]
+      [s16 [[jmp bool]] [eq] [op [u64 '17']]]
+      [s17 [[ret bool]] [eq] [op [u64 '18']]]
+      [s18 [[bit u64]] [and] [taken [u64 '1']]]
+      [s19 [[zero bool]] [eq] [bit [u64 '1']]]
+      [s20 [[arm u64]] [select] [zero [u64 '1'] [u64 '2']]]
+      [s21 [[edge u64]] [select] [jmp [u64 '3'] [u64 '0']]]
+      [s22 [[control u64]] [select] [ret [u64 '4'] edge]]
+      [s23 [[kind u64]] [select] [br arm control]]
+      [s24 [[high u64]] [shl] [kind [u8 '8']]]
+      [s25 [[pair u64]] [or] [pc high]]
+      [s26 [[packed u128]] [cast u128] [pair]]
+      [s27 [[j u64]] [call xbytes] [q [u64 '8978432'] pos packed [u64 '2']]]
+    ] [s28 go [advance [image q j seen taken pc]]]]
+    [advance [[image ptr] [q ptr] [pos u64] [seen u64] [taken u64] [pc u64]] [
+      [s29 [[v u64]] [lsr] [seen [u8 '1']]]
+      [s30 [[z u64]] [lsr] [taken [u8 '1']]]
+      [s31 [[n u64]] [add] [pc [u64 '1']]]
+    ] [s32 go [next [image q pos v z n]]]]
+    [done [[pos u64]] [
+    ] [s33 ret [pos]]]
+  ]]
+  [fn observe_um [ptr u64 ptr ptr ptr u64 u64] [u64 u64] observe_um_contract [
+    [entry [[p ptr] [n u64] [raw ptr] [q ptr] [stream ptr] [mode u64] [input u64]] [
+      [s0 [[encode bool]] [eq] [mode [u64 '23']]]
+    ] [s1 if encode [encode [p n stream]] [observe [p n raw q stream mode input]]]]
+    [encode [[p ptr] [n u64] [stream ptr]] [
+      [s2 [[s u8] [size u64]] [call compile] [p n stream [u64 '264']]]
+      [s3 [[ok bool]] [eq] [s [u8 '0']]]
+      [s4 [[code u64]] [select] [ok [u64 '0'] [u64 '235']]]
+    ] [s5 ret [code size]]]
+    [observe [[p ptr] [n u64] [raw ptr] [q ptr] [stream ptr] [mode u64] [input u64]] [
+      [s6 [[binary bool]] [eq] [mode [u64 '21']]]
+      [s7 [[ok bool] [at u64]] [call observe_subject] [p n binary raw q]]
+    ] [s8 if ok [prepare [raw stream mode input]] [fail [at]]]]
+    [prepare [[raw ptr] [stream ptr] [mode u64] [input u64]] [
+      [s9 [[image ptr]] [call byte_ptr] [raw [u64 '8']]]
+      [s10 [[regs ptr]] [call byte_ptr] [raw [u64 '272']]]
+      [s11 [[single bool]] [eq] [mode [u64 '22']]]
+      [s12 [[first u64]] [select] [single input [u64 '0']]]
+      [s13 [[end u64]] [add] [input [u64 '1']]]
+      [s14 [[last u64]] [select] [single end [u64 '65536']]]
+    ] [s15 go [row [image regs stream [u64 '0'] first last]]]]
+    [row [[image ptr] [regs ptr] [stream ptr] [pos u64] [k u64] [last u64]] [
+      [s16 [[j u64]] [call observe_row] [image regs stream pos k]]
+      [s17 [[i u64]] [add] [k [u64 '1']]]
+      [s18 [[more bool]] [lt] [i last]]
+    ] [s19 if more [row [image regs stream j i last]] [done [j]]]]
+    [done [[j u64]] [
+    ] [s20 ret [[u64 '0'] j]]]
+    [fail [[at u64]] [
+    ] [s21 ret [[u64 '235'] at]]]
+  ]]
+])

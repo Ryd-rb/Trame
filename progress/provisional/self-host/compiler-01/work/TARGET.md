@@ -2683,3 +2683,41 @@ A tuned player's successful `--train` response is exactly the ASCII text
 `training matched` followed by one LF. It retains no instrumentation.
 The independent application-training check recomputes sums and branch
 counts from the immutable sources before accepting either form of tuning.
+
+## Compact transport and finite observations
+
+The following private development commands take a single existing file.
+They use the same named file adapter as migration. They issue no authority
+for release, acceptance, identity or execution by a protected service.
+
+* `canonical FILE` structurally decodes exactly one version 1 compact value
+  and emits the canonical bytes to stdout. Only the dedicated source
+  headers can express UM16, UM-S and web application sources. Reject
+  duplicate decoded keys, invalid UTF-8, unsigned overflow, invalid
+  separators, more than 128 open containers and trailing values. Sort
+  named fields by the decoded scalar sequence and apply compact escapes.
+  The UM16 grammar allows one mnemonic and up to three unsigned fields
+  per line. Instruction admission is a separate step.
+* `encode-um16 SOURCE` returns the exact 8+4N bytes after admitting every
+  row, operand and edge, before contract or coverage checks.
+* `observe SOURCE` and `observe IMAGE --binary` produce the chapter 07
+  replay stream. Binary input is independently framed by length, rendered
+  from each four-byte instruction, re-encoded and compared at every byte
+  before execution. This includes reserved fields and unreachable words.
+  Each fresh run uses the initialized UM16 register file. In strictly
+  increasing unsigned input order, write a little-endian u16 input, three
+  little-endian u16 output words, one tick byte and exactly that many
+  (PC, outcome) byte pairs. The forward-only control flow puts these in
+  increasing PC order. Outcome codes are 0 next, 1 zero, 2 nonzero,
+  3 jump, 4 return. The capacity is 65536 times 137 bytes. No file header,
+  footer or textual terminator is present.
+* `run-um16 SOURCE K` emits the single row with canonical decimal K
+  between 0 and 65535. Bad command shapes or inputs outside this range
+  are usage errors. Invalid compact data has diagnostic 234 and rejected
+  executable UM16 subjects have diagnostic 235.
+
+The producer streams are observations only. The public exchange exercise
+requires complete independent execution of five bound subjects under both
+contracts. It compares all replay bytes and the frozen stage records.
+The separately pinned public verdict must still refuse release. See
+`bootstrap/verify/exchange.ps1` for the process and corruption controls.

@@ -194,6 +194,79 @@
       [s31 [] [call set_word] [ctl [u64 '31'] arg_out]]
     ] [s32 ret [allowed]]]
   ]]
+  [fn command_input [ptr] [bool] command_input_contract [
+    [entry [[ctl ptr]] [
+      [s0 [[p ptr] [a u64] [b u64]] [call command_range] [ctl [u64 '3']]]
+      [s1 [[more bool]] [lt] [a b]]
+      [s2 [[end u64]] [add] [a [u64 '5']]]
+      [s3 [[short bool]] [le] [b end]]
+      [s4 [[ok bool]] [and] [more short]]
+    ] [s5 if ok [next [ctl p a b [u64 '0'] [bool +]]] [fail []]]]
+    [next [[ctl ptr] [p ptr] [i u64] [end u64] [value u64] [first bool]] [
+      [s6 [[c u16]] [call char_read] [p i]]
+      [s7 [[d u16]] [subw] [c [u16 '48']]]
+      [s8 [[digit bool]] [lt] [d [u16 '10']]]
+      [s9 [[num u64]] [cast u64] [d]]
+      [s10 [[x u64]] [mul] [value [u64 '10']]]
+      [s11 [[v u64]] [add] [x num]]
+      [s12 [[room bool]] [le] [v [u64 '65535']]]
+      [s13 [[j u64]] [add] [i [u64 '1']]]
+      [s14 [[more bool]] [lt] [j end]]
+      [s15 [[zero bool]] [eq] [v [u64 '0']]]
+      [s16 [[leading bool]] [and] [zero more]]
+      [s17 [[bad bool]] [and] [first leading]]
+      [s18 [[canonical bool]] [inv] [bad]]
+      [s19 [[small bool]] [and] [digit room]]
+      [s20 [[valid bool]] [and] [small canonical]]
+    ] [s21 if valid [advance [ctl p j end v more]] [fail []]]]
+    [advance [[ctl ptr] [p ptr] [j u64] [end u64] [v u64] [more bool]] [
+    ] [s22 if more [next [ctl p j end v [bool -]]] [done [ctl v]]]]
+    [done [[ctl ptr] [v u64]] [
+      [s23 [] [call set_word] [ctl [u64 '31'] v]]
+    ] [s24 ret [[bool +]]]]
+    [fail [] [
+    ] [s25 ret [[bool -]]]]
+  ]]
+  [fn command_source [ptr u64 u128] [bool] command_source_contract [
+    [entry [[ctl ptr] [argc u64] [verb u128]] [
+      [s0 [[legacy bool]] [eq] [verb [u128 '28556934527805805']]]
+      [s1 [[syntax bool]] [eq] [verb [u128 '132359960557939']]]
+      [s2 [[canonical bool]] [eq] [verb [u128 '1999265928528041763171']]]
+      [s3 [[observe bool]] [eq] [verb [u128 '28559206348186223']]]
+      [s4 [[single bool]] [eq] [verb [u128 '3905022701947745650']]]
+      [s5 [[encode bool]] [eq] [verb [u128 '65515409355470980820201061']]]
+      [s6 [[forms bool]] [or] [legacy syntax]]
+      [s7 [[raw bool]] [or] [canonical observe]]
+      [s8 [[data bool]] [or] [raw encode]]
+      [s9 [[selected bool]] [or] [forms data]]
+      [s10 [[local bool]] [or] [selected single]]
+      [s11 [[a u64]] [select] [legacy [u64 '17'] [u64 '18']]]
+      [s12 [[basic u64]] [select] [canonical [u64 '19'] [u64 '20']]]
+      [s13 [[b u64]] [select] [encode [u64 '23'] basic]]
+      [s14 [[kind u64]] [select] [forms a b]]
+    ] [s15 if local [dispatch [ctl argc kind single observe]] [fixed [ctl argc verb]]]]
+    [dispatch [[ctl ptr] [argc u64] [kind u64] [single bool] [observe bool]] [
+      [s16 [[option u128]] [call command_key] [ctl [u64 '3']]]
+      [s17 [[binary bool]] [eq] [option [u128 '8751164152776633645']]]
+      [s18 [[image bool]] [and] [observe binary]]
+      [s19 [[extra bool]] [or] [image single]]
+      [s20 [[n u64]] [select] [extra [u64 '4'] [u64 '3']]]
+      [s21 [[exact bool]] [eq] [argc n]]
+      [s22 [[view u64]] [select] [image [u64 '21'] kind]]
+      [s23 [[mode u64]] [select] [single [u64 '22'] view]]
+      [s24 [] [call store_entry] [ctl [u64 '5'] [u64 '0'] [u64 '0'] mode [u64 '0']]]
+      [s25 [] [call set_word] [ctl [u64 '31'] [u64 '0']]]
+      [s26 [[number bool]] [and] [single exact]]
+    ] [s27 if number [input [ctl]] [done [exact]]]]
+    [input [[ctl ptr]] [
+      [s28 [[ok bool]] [call command_input] [ctl]]
+    ] [s29 ret [ok]]]
+    [fixed [[ctl ptr] [argc u64] [verb u128]] [
+      [s30 [[valid bool]] [call command_stage] [ctl argc verb]]
+    ] [s31 ret [valid]]]
+    [done [[valid bool]] [
+    ] [s32 ret [valid]]]
+  ]]
   [fn command_line [ptr] [bool] command_line_contract [
     [entry [[ctl ptr]] [
       [s0 [[argc u64]] [call command_spans] [ctl]]
@@ -206,17 +279,7 @@
       [cmd1 [[consumer bool]] [or] [check replay]]
     ] [cmd2 if consumer [other [ctl argc check replay]] [stage [ctl argc verb]]]]
     [stage [[ctl ptr] [argc u64] [verb u128]] [
-      [cmd5 [[legacy bool]] [eq] [verb [u128 '28556934527805805']]]
-      [cmd10 [[syntax bool]] [eq] [verb [u128 '132359960557939']]]
-      [cmd11 [[source bool]] [or] [legacy syntax]]
-      [cmd12 [[which u64]] [select] [legacy [u64 '17'] [u64 '18']]]
-    ] [cmd6 if source [legacy [ctl argc which]] [fixed [ctl argc verb]]]]
-    [legacy [[ctl ptr] [argc u64] [which u64]] [
-      [cmd7 [[exact bool]] [eq] [argc [u64 '3']]]
-      [cmd8 [] [call store_entry] [ctl [u64 '5'] [u64 '0'] [u64 '0'] which [u64 '0']]]
-    ] [cmd9 ret [exact]]]
-    [fixed [[ctl ptr] [argc u64] [verb u128]] [
-      [cmd3 [[valid bool]] [call command_stage] [ctl argc verb]]
+      [cmd3 [[valid bool]] [call command_source] [ctl argc verb]]
     ] [cmd4 ret [valid]]]
     [build [[ctl ptr] [argc u64]] [
       [s6 [[arg u128]] [call command_key] [ctl [u64 '3']]]

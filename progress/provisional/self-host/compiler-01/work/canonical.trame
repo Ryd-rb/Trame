@@ -1,0 +1,197 @@
+!s1 (name Canonical entry canonical_record decls [
+  [import r2_kind procedure r2_kind_contract]
+  [import mg_scalar procedure mg_scalar_contract]
+  [import site_byte procedure site_byte_contract]
+  [import r2_data procedure r2_data_contract]
+  [import rec_text procedure rec_text_contract]
+  [import mg_keys procedure mg_keys_contract]
+  [import get_word procedure get_word_contract]
+  [import mg_literal procedure mg_literal_contract]
+  [import r2_next procedure r2_next_contract]
+  [import skip_horizontal procedure skip_horizontal_contract]
+  [import byte_at procedure byte_at_contract]
+  [import line_end procedure line_end_contract]
+  [import wire_nat procedure wire_nat_contract]
+  [import lab_number procedure lab_number_contract]
+  [import xbytes procedure xbytes_contract]
+  [import mg_body procedure mg_body_contract]
+  [import r2_find procedure r2_find_contract]
+  [import r2_tag procedure r2_tag_contract]
+  [fn canonical_value [ptr ptr ptr ptr u64 u64] [u64] canonical_value_contract [
+    [entry [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64]] [
+      [s0 [[k u64]] [call r2_kind] [e node]]
+      [s1 [[map bool]] [eq] [k [u64 '3']]]
+      [s2 [[seq bool]] [eq] [k [u64 '1']]]
+      [s3 [[group bool]] [or] [map seq]]
+    ] [s4 if group [open [p e w q pos node map]] [atom [p e w q pos node]]]]
+    [atom [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64]] [
+      [s5 [[end u64]] [call mg_scalar] [p e w q pos node [u64 '1']]]
+    ] [s6 ret [end]]]
+    [open [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [map bool]] [
+      [s7 [[open u8]] [select] [map [u8 '40'] [u8 '91']]]
+      [s8 [[start u64]] [call site_byte] [q [u64 '4194304'] pos open]]
+      [s9 [[count u64]] [call r2_data] [e node]]
+      [s10 [[first u64]] [add] [node [u64 '2']]]
+    ] [s11 go [next [p e w q start node map count [u64 '0'] first]]]]
+    [next [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [map bool] [count u64] [i u64] [cur u64]] [
+      [s12 [[more bool]] [lt] [i count]]
+    ] [s13 if more [gap [p e w q pos node map count i cur]] [close [q pos map]]]]
+    [gap [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [map bool] [count u64] [i u64] [cur u64]] [
+      [s14 [[first bool]] [eq] [i [u64 '0']]]
+      [s15 [[sep u128]] [select] [first [u128 '0'] [u128 '32']]]
+      [s16 [[j u64]] [call rec_text] [q pos sep]]
+    ] [s17 if map [field [p e w q j node count i]] [value [p e w q j node [bool -] count i cur]]]]
+    [field [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [count u64] [i u64]] [
+      [s18 [[keys ptr]] [call mg_keys] [e node]]
+      [s19 [[key u64]] [call get_word] [keys i]]
+      [s20 [[name u64]] [call r2_data] [e key]]
+      [s21 [[a u64]] [call mg_literal] [p name q pos [bool -]]]
+      [s22 [[b u64]] [call site_byte] [q [u64 '4194304'] a [u8 '32']]]
+      [s23 [[value u64]] [add] [key [u64 '2']]]
+    ] [s24 go [value [p e w q b node [bool +] count i value]]]]
+    [value [[p ptr] [e ptr] [w ptr] [q ptr] [pos u64] [node u64] [map bool] [count u64] [i u64] [cur u64]] [
+      [s25 [[end u64]] [call canonical_value] [p e w q pos cur]]
+      [s26 [[next u64]] [call r2_next] [e cur]]
+      [s27 [[j u64]] [add] [i [u64 '1']]]
+    ] [s28 go [next [p e w q end node map count j next]]]]
+    [close [[q ptr] [pos u64] [map bool]] [
+      [s29 [[symbol u8]] [select] [map [u8 '41'] [u8 '93']]]
+      [s30 [[end u64]] [call site_byte] [q [u64 '4194304'] pos symbol]]
+    ] [s31 ret [end]]]
+  ]]
+  [fn canonical_line [ptr u64 u64 ptr u64] [bool u64 u64] canonical_line_contract [
+    [entry [[p ptr] [n u64] [pos u64] [q ptr] [out u64]] [
+      [s0 [[a u64]] [call skip_horizontal] [p n pos]]
+      [s1 [[c u16]] [call byte_at] [p n a]]
+      [s2 [[d u16]] [subw] [c [u16 '97']]]
+      [s3 [[ok bool]] [lt] [d [u16 '26']]]
+    ] [s4 if ok [word [p n a q out]] [fail [a]]]]
+    [word [[p ptr] [n u64] [pos u64] [q ptr] [out u64]] [
+      [s5 [[c u16]] [call byte_at] [p n pos]]
+      [s6 [[x u16]] [subw] [c [u16 '97']]]
+      [s7 [[y u16]] [subw] [c [u16 '48']]]
+      [s8 [[lower bool]] [lt] [x [u16 '26']]]
+      [s9 [[digit bool]] [lt] [y [u16 '10']]]
+      [s10 [[ok bool]] [or] [lower digit]]
+    ] [s11 if ok [letter [p n pos q out c]] [args [p n pos q out [u64 '0']]]]]
+    [letter [[p ptr] [n u64] [pos u64] [q ptr] [out u64] [c u16]] [
+      [s12 [[v u8]] [cast u8] [c]]
+      [s13 [[j u64]] [call site_byte] [q [u64 '4194304'] out v]]
+      [s14 [[i u64]] [add] [pos [u64 '1']]]
+    ] [s15 go [word [p n i q j]]]]
+    [args [[p ptr] [n u64] [pos u64] [q ptr] [out u64] [count u64]] [
+      [s16 [[a u64]] [call skip_horizontal] [p n pos]]
+      [s17 [[end bool] [j u64]] [call line_end] [p n a]]
+      [s18 [[gap bool]] [lt] [pos a]]
+    ] [s19 if end [done [q out j]] [operand [p n a q out count gap]]]]
+    [operand [[p ptr] [n u64] [a u64] [q ptr] [out u64] [count u64] [gap bool]] [
+      [s20 [[room bool]] [lt] [count [u64 '3']]]
+      [s21 [[c u16]] [call byte_at] [p n a]]
+      [s22 [[d u16]] [subw] [c [u16 '48']]]
+      [s23 [[digit bool]] [lt] [d [u16 '10']]]
+      [s24 [[more bool]] [and] [gap room]]
+      [s25 [[ok bool]] [and] [more digit]]
+    ] [s26 if ok [number [p n a q out count]] [fail [a]]]]
+    [number [[p ptr] [n u64] [a u64] [q ptr] [out u64] [count u64]] [
+      [s27 [[valid bool] [j u64] [value u64]] [call wire_nat] [p n a]]
+      [s28 [[i u64]] [add] [count [u64 '1']]]
+    ] [s29 if valid [add [p n j q out i value]] [fail [a]]]]
+    [add [[p ptr] [n u64] [pos u64] [q ptr] [out u64] [count u64] [value u64]] [
+      [s30 [[next u64]] [call lab_number] [q out value]]
+    ] [s31 go [args [p n pos q next count]]]]
+    [done [[q ptr] [out u64] [j u64]] [
+      [s32 [[size u64]] [call site_byte] [q [u64 '4194304'] out [u8 '10']]]
+    ] [s33 ret [[bool +] j size]]]
+    [fail [[at u64]] [
+    ] [s34 ret [[bool -] at [u64 '0']]]]
+  ]]
+  [fn canonical_program [ptr u64 ptr] [u64 u64] canonical_program_contract [
+    [entry [[p ptr] [n u64] [q ptr]] [
+      [s0 [[eol bool] [pos u64]] [call line_end] [p n [u64 '3']]]
+      [s1 [[start u64]] [call xbytes] [q [u64 '4194304'] [u64 '0'] [u128 '171013409'] [u64 '4']]]
+    ] [s2 if eol [next [p n pos q start [u64 '0']]] [fail [pos]]]]
+    [next [[p ptr] [n u64] [pos u64] [q ptr] [out u64] [count u64]] [
+      [s3 [[room bool]] [lt] [count [u64 '64']]]
+    ] [s4 if room [row [p n pos q out count]] [fail [pos]]]]
+    [row [[p ptr] [n u64] [pos u64] [q ptr] [out u64] [count u64]] [
+      [s5 [[ok bool] [j u64] [size u64]] [call canonical_line] [p n pos q out]]
+    ] [s6 if ok [decide [p n j q size count]] [fail [j]]]]
+    [decide [[p ptr] [n u64] [j u64] [q ptr] [size u64] [count u64]] [
+      [s7 [[more bool]] [lt] [j n]]
+      [s8 [[i u64]] [add] [count [u64 '1']]]
+    ] [s9 if more [next [p n j q size i]] [done [size]]]]
+    [done [[size u64]] [
+      [s10 [[fits bool]] [le] [size [u64 '4194304']]]
+      [s11 [[code u64]] [select] [fits [u64 '0'] [u64 '232']]]
+    ] [s12 ret [code size]]]
+    [fail [[at u64]] [
+    ] [s13 ret [[u64 '234'] at]]]
+  ]]
+  [fn canonical_record [ptr u64 ptr ptr ptr] [u64 u64] canonical_record_contract [
+    [entry [[p ptr] [n u64] [e ptr] [w ptr] [q ptr]] [
+      [s0 [[bang u16]] [call byte_at] [p n [u64 '0']]]
+      [s1 [[code u16]] [call byte_at] [p n [u64 '1']]]
+      [s2 [[version u16]] [call byte_at] [p n [u64 '2']]]
+      [s3 [[space u16]] [call byte_at] [p n [u64 '3']]]
+      [s4 [[ok bool]] [eq] [bang [u16 '33']]]
+      [s5 [[short bool]] [eq] [code [u16 '49']]]
+      [s6 [[plain bool]] [eq] [version [u16 '32']]]
+      [s7 [[record bool]] [and] [short plain]]
+      [s8 [[supported bool]] [eq] [version [u16 '49']]]
+      [s9 [[sp bool]] [eq] [space [u16 '32']]]
+      [s10 [[fits bool]] [le] [n [u64 '4194304']]]
+      [s11 [[valid bool]] [and] [ok fits]]
+    ] [s12 if valid [header [p n e w q record code supported sp]] [fail [[u64 '0']]]]]
+    [header [[p ptr] [n u64] [e ptr] [w ptr] [q ptr] [record bool] [code u16] [supported bool] [sp bool]] [
+    ] [s13 if record [body [p n e w q [u64 '3']]] [source [p n e w q code supported sp]]]]
+    [source [[p ptr] [n u64] [e ptr] [w ptr] [q ptr] [code u16] [supported bool] [sp bool]] [
+      [s14 [[um bool]] [eq] [code [u16 '117']]]
+      [s15 [[prog bool]] [and] [um supported]]
+      [s16 [[sys bool]] [eq] [code [u16 '115']]]
+      [s17 [[web bool]] [eq] [code [u16 '119']]]
+      [s18 [[profile bool]] [or] [sys web]]
+      [s19 [[ok bool]] [and] [supported sp]]
+      [s20 [[valid bool]] [and] [ok profile]]
+    ] [s21 if prog [program [p n q]] [dedicated [p n e w q valid]]]]
+    [program [[p ptr] [n u64] [q ptr]] [
+      [s22 [[s u64] [size u64]] [call canonical_program] [p n q]]
+    ] [s23 ret [s size]]]
+    [dedicated [[p ptr] [n u64] [e ptr] [w ptr] [q ptr] [valid bool]] [
+    ] [s24 if valid [body [p n e w q [u64 '4']]] [fail [[u64 '1']]]]]
+    [body [[p ptr] [n u64] [e ptr] [w ptr] [q ptr] [skip u64]] [
+      [s25 [[ok bool] [at u64]] [call mg_body] [p n e w [u64 '0'] skip]]
+    ] [s26 if ok [root [p e w q skip]] [fail [at]]]]
+    [root [[p ptr] [e ptr] [w ptr] [q ptr] [skip u64]] [
+      [s27 [[key u64]] [call r2_find] [p e [u64 '64'] [u128 '127961796865894']]]
+      [s28 [[plain bool]] [eq] [skip [u64 '3']]]
+    ] [s29 if plain [ordinary [p e w q key]] [check [p e w q key]]]]
+    [ordinary [[p ptr] [e ptr] [w ptr] [q ptr] [key u64]] [
+      [s30 [[tag u128]] [call r2_tag] [p e key]]
+      [s31 [[um bool]] [eq] [tag [u128 '15222101530292284060104289653']]]
+      [s32 [[sys bool]] [eq] [tag [u128 '255384964414784825653404005658882676']]]
+      [s33 [[web bool]] [eq] [tag [u128 '255384727653581005991008935778284148']]]
+      [s34 [[profile bool]] [or] [sys web]]
+      [s35 [[reserved bool]] [or] [profile um]]
+    ] [s36 if reserved [fail [[u64 '3']]] [write [p e w q [u128 '2109729']]]]]
+    [check [[p ptr] [e ptr] [w ptr] [q ptr] [key u64]] [
+      [s37 [[profile u64]] [call r2_find] [p e [u64 '64'] [u128 '28548172593721968']]]
+      [s38 [[k u64]] [call r2_kind] [e [u64 '64']]]
+      [s39 [[map bool]] [eq] [k [u64 '3']]]
+      [s40 [[a bool]] [eq] [key [u64 '0']]]
+      [s41 [[b bool]] [eq] [profile [u64 '0']]]
+      [s42 [[free bool]] [and] [a b]]
+      [s43 [[ok bool]] [and] [map free]]
+      [s44 [[c u16]] [call byte_at] [p [u64 '4'] [u64 '1']]]
+      [s45 [[sys bool]] [eq] [c [u16 '115']]]
+      [s46 [[prefix u128]] [select] [sys [u128 '540111649'] [u128 '540112673']]]
+    ] [s47 if ok [write [p e w q prefix]] [fail [[u64 '4']]]]]
+    [write [[p ptr] [e ptr] [w ptr] [q ptr] [prefix u128]] [
+      [s48 [[start u64]] [call rec_text] [q [u64 '0'] prefix]]
+      [s49 [[end u64]] [call canonical_value] [p e w q start [u64 '64']]]
+      [s50 [[fits bool]] [le] [end [u64 '4194304']]]
+      [s51 [[status u64]] [select] [fits [u64 '0'] [u64 '232']]]
+    ] [s52 ret [status end]]]
+    [fail [[at u64]] [
+    ] [s53 ret [[u64 '234'] at]]]
+  ]]
+])

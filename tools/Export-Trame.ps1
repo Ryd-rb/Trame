@@ -97,10 +97,14 @@ function Initialize-Boundary([string] $Path) {
 }
 function Start-Stage([string] $Label,[string] $Exe,[string[]] $Arguments = @(),
                      [int[]] $Expected = @(0),[string[]] $Observe = @(),
-                     [string] $Policy = 'audit',[int] $Timeout = 3600000) {
+                     [string] $Policy = 'audit',[int] $Timeout = 3600000,[string] $InputFile = '') {
     if (!$pins.ContainsKey($Exe)) { throw "No prior executable identity for $Exe" }
     if ((Get-Pin "$tools/launch.exe") -cne $installed['launch.exe']) { throw 'Launcher identity changed' }
     $call = @($scope,$Label,"$Timeout",$Policy,$pins[$Exe],$Exe) + $Arguments
+    if ($Policy -eq 'input') {
+        if ($Observe.Count -or $InputFile -cnotmatch '^[A-Za-z0-9_-]{1,127}$') { throw 'Expected a private input name' }
+        $call += @('::',(Get-Pin "$scope/$InputFile"),$InputFile)
+    } elseif ($InputFile) { throw 'Unexpected stdin file' }
     if ($Policy -eq 'service') {
         if ($Observe.Count -or $Exe -cne 'products/fixed-client/program.exe') { throw 'Unexpected service caller' }
         $call += @('::',$installed['protocol.exe'],'bin/protocol.exe')

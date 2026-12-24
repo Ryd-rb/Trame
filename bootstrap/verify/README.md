@@ -99,3 +99,21 @@ arguments, exact paths, command roles, stale nonce, malformed and excessive
 responses, pipe progress and mismatched exit codes. A protected deployment
 still requires the trusted service and immutable installation specified by
 [the original process contract](../../implementation/process/INTERFACE.md).
+
+## Public M1 exchange
+
+Prepare also needs Git and the local historical objects for commit
+`79a5362874dedf732e85b72ecbc31013fb75aef7`. It reads the published UM16
+model and three inert tool attachments by exact object name. These
+opaque bytes stay outside the installed tools and the clean compilation
+directories. There is no JavaScript execution step. The immutable public
+verdict binds the role graph including these bytes. The parent records
+the actual independently built inventory executable separately.
+
+Programs invokes the installed compiler on all five original roles,
+then sends the same inputs to the separate `trame-inventory` process by
+file and length-framed stdin. The two independent results must agree,
+including all streams and the original frozen stage records. The public
+report in `exchange.trc` must refuse release even after successful numeric
+verification. Rebinding every changed role cannot turn an example into
+an authenticated request. Timeout or malformed evidence fails the group.

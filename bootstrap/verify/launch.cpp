@@ -354,7 +354,7 @@ void audit_children(Child& writer, Child& reader, ULONGLONG until, bool device, 
 }
 
 int run(const Args& argv) {
-    require(argv.size() >= 6,"launch ROOT LABEL MS audit|device|measure|service PIN EXE [ARG...] [:: PIN READER ARG...]");
+    require(argv.size() >= 6,"launch ROOT LABEL MS audit|device|measure|service|input PIN EXE [ARG...] [:: PIN READER ARG...]");
     auto root = fs::absolute(fs::path(argv[0])).lexically_normal();
     auto label = argv[1];
     require(!label.empty() && label.size() < 128 && label.find_first_not_of(
@@ -368,19 +368,34 @@ int run(const Args& argv) {
     auto mode = argv[3];
     bool audit = mode != L"measure";
     bool service = mode == L"service";
-    require(!audit || service || mode == L"audit" || mode == L"device", "bad launch mode");
+    bool input = mode == L"input";
+    require(!audit || service || input || mode == L"audit" || mode == L"device", "bad launch mode");
     require(argv[2].find_first_not_of(L"0123456789") == W::npos,"bad time limit");
     auto ms = std::stoull(argv[2]);
     require(ms > 0 && ms <= 86400000,"time limit outside one day");
     record("start mode="+utf8(mode)+" timeout_ms="+utf8(argv[2])+" environment=private path=empty jobs="+(service?"fixture":"single"));
     auto marker = std::find(argv.begin()+4,argv.end(),L"::");
-    bool pipe = !service && marker != argv.end();
+    bool pipe = !service && !input && marker != argv.end();
     require(!pipe || audit,"measurement cannot include a second process");
     Handle in(CreateFileW(L"NUL",GENERIC_READ,FILE_SHARE_READ|FILE_SHARE_WRITE,&inherit,
                           OPEN_EXISTING,FILE_ATTRIBUTE_NORMAL,nullptr));
     Handle out(output(log.wstring()+L".out"));
     Handle read,write;
     Child writer,reader;
+    if (input) {
+        require(marker != argv.end() && argv.end()-marker == 3 && !marker[2].empty()
+                && marker[2].size() < 128 && marker[2].find_first_not_of(
+                L"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789_-") == W::npos,
+                "named input required");
+        auto data = root / marker[2];
+        ordinary(data,false);
+        in.reset(CreateFileW(data.c_str(),GENERIC_READ,FILE_SHARE_READ,&inherit,OPEN_EXISTING,
+                            FILE_FLAG_OPEN_REPARSE_POINT,nullptr));
+        require(Digest().file(in.get()) == marker[1],"stdin changed");
+        LARGE_INTEGER startOfFile{};
+        if (!SetFilePointerEx(in.get(),startOfFile,nullptr,FILE_BEGIN)) fail("rewind private input");
+        record("input pin="+utf8(marker[1]));
+    }
     if (service) {
         require(marker != argv.end() && argv.end()-marker == 3 && marker[2] == L"bin/protocol.exe",
                 "protocol fixture required");

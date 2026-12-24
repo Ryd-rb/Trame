@@ -50,7 +50,7 @@ function Get-InputManifest {
     $entries = [ordered]@{}
     $files = @($inputNames)
     foreach ($sub in 'bootstrap/recovery','bootstrap/verify','bootstrap/surface/sample','bootstrap/surface/compute',
-              'bootstrap/rivo/seed/controls',"$work/cases",'stdlib') {
+              'bootstrap/rivo/seed/controls',"$work/cases",'stdlib','implementation/wire/vectors') {
         $dir = Join-Path $repo $sub
         foreach ($item in Get-ChildItem -LiteralPath $dir -File -Recurse | Sort-Object FullName) {
             if ($item.Extension -cin '.trame','.trc','.hpp','.cpp','.ps1') {
@@ -129,6 +129,8 @@ function Build-Tools {
     New-PrivateDirectory $build
     New-PrivateDirectory $tools
     Initialize-Boundary $batch
+    . (Join-Path $repo 'bootstrap/verify/exchange.ps1')
+    Save-ExchangeArchive
     $inventory = Get-InputManifest
     Write-Record "$batch/inputs.json" ($inventory | ConvertTo-Json -Depth 4)
     if (!$VCVars) {
@@ -155,7 +157,7 @@ function Build-Tools {
         version=$env:VCToolsVersion; kit=$env:WindowsSDKVersion; include=$env:INCLUDE; lib=$env:LIB}
     Write-Record "$batch/build.json" ($toolset | ConvertTo-Json)
     $recipe = [ordered]@{ launch='verify/launch.cpp'; protocol='verify/protocol.cpp';'recovery-verify'='recovery/main.cpp';
-        recovery='recovery/main.cpp';'recovery-tests'='recovery/tests.cpp' }
+        recovery='recovery/main.cpp';'trame-inventory'='recovery/inventory_main.cpp';'recovery-tests'='recovery/tests.cpp' }
     $installed = [ordered]@{}
     foreach ($name in $recipe.Keys) {
         Invoke-Group "build-$name" {
@@ -775,6 +777,7 @@ function Test-Clients {
 function Test-Programs {
     foreach ($dir in 'bindings','products','inputs','replays') { New-PrivateDirectory "$scope/$dir" }
     Test-Native
+    Invoke-Group 'public-exchange' { . (Join-Path $repo 'bootstrap/verify/exchange.ps1'); Test-Exchange }
     Invoke-Group 'authored-source' { . (Join-Path $repo 'bootstrap/verify/source.ps1'); Test-AuthoredSource }
     Invoke-Group 'rv64-regions' { . (Join-Path $repo 'bootstrap/verify/rv64.ps1'); Test-Regions }
     . (Join-Path $repo 'bootstrap/verify/seed.ps1')
