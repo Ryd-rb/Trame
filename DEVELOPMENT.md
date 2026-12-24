@@ -94,3 +94,23 @@ The scoped `progress/.gitattributes` omits only those 18 closed duplicate direct
 To inspect an original, run `node tools/history.mjs restore NEW-EXTERNAL-DIRECTORY TASK/ATTEMPT ...`. The parent directory must already exist, be canonical and outside Git checkouts; the destination must be new. Restoration rejects links, unsafe paths and overwrites and checks every restored byte. These originals are historical inputs, never automatically live dependencies. Keep active provisional dependencies materialized until their reviewed successors replace every consumer.
 
 An original source snapshot is not a historical test replay. Reproduce in a separate external tree with the complete dependency closure, exact tested Git revision, locks and toolchain. The reservation's `claim.base` records its starting point, not necessarily its final tested revision. Archive-local dependencies include `refinement/cuts-01` to `isa-models/rvmodel-01`, `release/authority-02` to `release/closure-01`, `synthesis/repair-02` to `synthesis/direct-01`, and `tasks/transfers-01` to `symbolic/sequent-01`. Several originals also need the historical `implementation/` dependencies. Preserve the matching Git revision or full offline dependency snapshot; a shallow clone or these source originals alone cannot reproduce those dependencies. Keep the archive alongside any source export.
+
+## Coordination during the self-host migration
+
+The draft replacement tools use PowerShell 7.5 and Git. They share the original journal, reviewer exclusions, provisional reservations and byte bindings. Use one writer. The coordinator's JSON stays confined to project management. The compiler and its service protocol use compact records.
+
+```powershell
+./tools/Session.ps1 help
+./tools/Session.ps1 status
+./tools/Session.ps1 brief self-host
+./tools/Session.ps1 provisional list
+./tools/Session.ps1 dispatch waves
+./tools/Project.ps1 all
+./tools/History.ps1 check -WithGit
+```
+
+During transition keep writing with the existing coordinator until the replacement passes the deferred [bulk checks](bootstrap/verify/README.md). Those include a separate project for restart, corruption, stale report and dependency invalidation cases. Never point those cases at real reservations.
+
+`History.ps1 export -Destination OUT` reconstructs the original design and browser trees from `c39c94f`. `legacy` exports the pre-migration tree at `79a5362`. `restore -Destination OUT -Selection task/attempt` restores a closed experiment from the pinned archive. All three require a fresh location outside any checkout. Archived code is inert data. No command here installs a compiler, issues release permission or changes a prior approval. The full commits must be available locally for historical review.
+
+The retention marker is reserved for the verified cutover. It binds the historical revisions explicitly. Only those old submissions may draw retired files from Git for digest reconstruction. New claims, edits and reviews always cover their own live files.

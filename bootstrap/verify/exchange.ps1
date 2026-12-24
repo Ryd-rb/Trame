@@ -16,24 +16,13 @@ $exchangeCompiler = 'C3/program.exe'
 $inventoryReader = 'bin/trame-inventory.exe'
 
 function Save-ExchangeArchive {
-    $rev = '79a5362874dedf732e85b72ecbc31013fb75aef7'
+    . (Join-Path $repo 'tools/History.ps1')
     New-PrivateDirectory "$batch/archive"
+    $files = Get-RecordedTree $legacyRevision @($exampleOpaque.Values)
     foreach ($role in $exampleOpaque.Keys) {
-        $spec = [Diagnostics.ProcessStartInfo]::new((Get-Command git.exe -CommandType Application | Select-Object -First 1).Source)
-        $spec.UseShellExecute = $false
-        $spec.RedirectStandardOutput = $true
-        $spec.WorkingDirectory = $repo
-        foreach ($arg in @('--no-replace-objects','cat-file','blob',($rev + ':' + $exampleOpaque[$role]))) {
-            $spec.ArgumentList.Add($arg)
-        }
-        $proc = [Diagnostics.Process]::Start($spec)
-        $mem = [IO.MemoryStream]::new()
-        try {
-            $proc.StandardOutput.BaseStream.CopyTo($mem)
-            $proc.WaitForExit()
-            if ($proc.ExitCode -or $mem.Length -lt 1 -or $mem.Length -gt 16384) { throw "Missing $role at $rev" }
-            Write-Fresh "$batch/archive/$role" $mem.ToArray()
-        } finally { $mem.Dispose(); $proc.Dispose() }
+        $contents = $files[$exampleOpaque[$role]]
+        if (!$contents.Length -or $contents.Length -gt 16384) { throw "Invalid archived role $role" }
+        Write-Fresh "$batch/archive/$role" $contents
     }
 }
 function Get-ExchangeHash([byte[]] $Bytes) {

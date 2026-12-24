@@ -10,7 +10,7 @@ stay outside the recovery and application inputs.
 
 ## Prerequisites and use
 
-Use Windows x64, PowerShell 7.2 or newer and a private, quiescent ordinary
+Use Windows x64, PowerShell 7.5 or newer and a private, quiescent ordinary
 checkout. The one-time tool build uses MSVC x64 and the Windows SDK.
 Set `-VCVars` to an alternate absolute vcvars64.bat if needed. Build
 diagnostics include tool identities, compiler input paths, linker

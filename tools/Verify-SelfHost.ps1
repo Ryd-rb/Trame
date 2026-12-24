@@ -1,4 +1,4 @@
-#requires -Version 7.2
+#requires -Version 7.5
 # Public development campaign. This launcher selects original sources and
 # new outputs. Only the separate verifier can validate a translation.
 [CmdletBinding()]
@@ -34,7 +34,9 @@ $inputNames = $seedGrammar + @('bootstrap/rivo/seed/seed.trame','bootstrap/rivo/
     'bootstrap/rivo/seed/evidence/chain.trc',$hardware,'compiler.trc','client.trc','bootstrap/rebuild/evidence/batch.trc',
     'examples/split.trame','examples/split.contract.trc','benchmarks/hardware/evidence/rv64.trc',
     'bootstrap/portable/evidence/powers.trc','examples/put.trame','examples/palette.trame',
-    'tools/Verify-SelfHost.ps1','tools/Export-Trame.ps1','bootstrap/verify/INSTALLED.md','bootstrap/verify/launch.cpp')
+    'tools/Verify-SelfHost.ps1','tools/Export-Trame.ps1','tools/History.ps1','tools/Session.ps1','tools/Project.ps1',
+    'design/tasks.json','design/acceptance.json','design/spec/02-um16.md','progress/closed-01.tar.br',
+    'bootstrap/verify/INSTALLED.md','bootstrap/verify/launch.cpp')
 . (Join-Path $repo 'tools/Export-Trame.ps1')
 Write-Host "Self-host session $Session mode $Mode at $batch"
 
@@ -160,6 +162,7 @@ function Build-Tools {
         recovery='recovery/main.cpp';'trame-inventory'='recovery/inventory_main.cpp';
         'trame-pair'='recovery/pair_main.cpp';'trame-adversary'='recovery/adversary_main.cpp';
         'recovery-service-tests'='recovery/service_tests.cpp';
+        'trame-closure'='recovery/closure_main.cpp';'recovery-closure-tests'='recovery/closure_tests.cpp';
         'recovery-inventory-tests'='recovery/inventory_tests.cpp';'recovery-tests'='recovery/tests.cpp' }
     $installed = [ordered]@{}
     foreach ($name in $recipe.Keys) {
@@ -805,6 +808,20 @@ function Test-Controls {
     Invoke-Group 'independent-controls' { Start-Stage 'controls' 'bin/recovery-tests.exe' }
     Invoke-Group 'independent-um16' { Start-Stage 'um16-controls' 'bin/recovery-inventory-tests.exe' }
     Invoke-Group 'independent-services' { Start-Stage 'service-controls' 'bin/recovery-service-tests.exe' }
+    Invoke-Group 'independent-closure' {
+        Copy-Bound "$batch/archive/model" "$scope/model" '2743501937b003c641533550f4b1f51d8bdb3fb947b2637a778df61f604542ce'
+        Start-Stage 'closure-controls' 'bin/recovery-closure-tests.exe' @('model')
+    }
+    Invoke-Group 'coordinator-restart' {
+        . (Join-Path $repo 'bootstrap/verify/project.ps1')
+        Test-Coordinator
+    }
+    foreach ($check in 'all','legacy') {
+        Invoke-Group "project-$check" { & (Join-Path $repo 'tools/Project.ps1') $check }
+    }
+    Invoke-Group 'coordinator-reservations' { & (Join-Path $repo 'tools/Session.ps1') provisional list | Out-Null }
+    Invoke-Group 'closed-archive' { & (Join-Path $repo 'tools/History.ps1') check -WithGit }
+    Invoke-Group 'frozen-design' { & (Join-Path $repo 'tools/History.ps1') reference }
     Invoke-Group 'no-creation' {
         Start-Stage 'checker-read-only' $checker @('freeze','compiler.trc','refused') @(3)
         if (Test-Path -LiteralPath "$scope/refused") { throw 'Check-only binary wrote a snapshot' }
