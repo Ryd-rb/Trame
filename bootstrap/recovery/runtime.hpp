@@ -4,6 +4,7 @@
 #include <fstream>
 #include <iostream>
 #include <memory>
+#include <functional>
 
 namespace recovery {
 inline void append64(std::vector<uint8_t>& out, uint64_t v) {
@@ -107,6 +108,7 @@ class Interpreter {
         event.clear(); append64(event, (uint64_t(kind) << 56) | i.word);
     }
     void commit(const Instruction& i) {
+        if(completed_values){std::vector<Wide> values;if(i.opcode==3)values.assign(transfer.begin(),transfer.begin()+i.arguments.size());else if(i.opcode>=8 && i.opcode<=32)for(size_t j=0;j<i.results.size();++j)values.push_back(frames.back().registers[static_cast<size_t>(i.destination)+j]);completed_values(i.word,values);}
         ++completed; sink.record(event, i.word);
     }
     Region& region(Wide pointer) {
@@ -204,6 +206,7 @@ class Interpreter {
         return trim(neg ? negative(mag) : mag,to.width());
     }
 public:
+    std::function<void(uint64_t,const std::vector<Wide>&)> completed_values;
     static Wide scalar_arithmetic(uint8_t opcode,Wide a,Wide b,Type t){return arithmetic(opcode,a,b,t);}
     static Wide scalar_cast(Wide a,Type from,Type to){return convert(a,from,to);}
     std::vector<Region> regions;

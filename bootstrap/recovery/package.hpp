@@ -121,6 +121,7 @@ inline std::vector<std::string> package_names(const std::string& profile) {
     if(profile=="kernel/1")return {"sources.bin","lengths.bin","linked.trame","code.words","sites.tsv","origins.bin","map.bin","signatures.trc","build.bin","input.trc"};
     if(profile=="graphics/1")return {"sources.bin","lengths.bin","bindings.trc","entries.trc","functions.trc","reads.trc","map.bin","graphics.spv","build.bin","input.trc"};
     if(profile=="rivo.sys-x64/1")return {"sources.bin","lengths.bin","linked.trame","job.trc","sites.trc","result.trc","map.bin","code.bin","build.bin","input.trc"};
+    if(profile=="rivo.fragments/1" || profile=="rivo.chain/1")return {"sources.bin","lengths.bin","evidence.trc","job.trc","sites.trc","result.trc","map.bin","code.bin","build.bin","input.trc"};
     if(profile=="systems/1")return {"sources.bin","lengths.bin","linked.trame","job.trc","sites.trc","result.trc","map.bin","events.bin","build.bin","input.trc"};
     if(profile=="rv64-lab/1")return {"sources.bin","lengths.bin","selection.trc","cuts.trc","target-cuts.trc","binary-cuts.trc","claims.bin","code.bin","build.bin","input.trc"};
     if(profile=="web-app/1")return {"sources.bin","lengths.bin","linked.trame","program.wasm","sites.trc","index.html","map.bin","adapter.js","build.bin","input.trc"};
@@ -145,6 +146,7 @@ inline void check_graphics_files(const std::map<std::string,std::vector<uint8_t>
 inline void check_application_files(const std::map<std::string,std::vector<uint8_t>>& files,const std::string& profile,const std::vector<uint8_t>& selected_player);
 inline void check_client_files(const std::map<std::string,std::vector<uint8_t>>& files,const std::vector<uint8_t>& selected_descriptor);
 inline void check_rv_files(const std::map<std::string,std::vector<uint8_t>>& files);
+inline void check_fixed_point_files(const std::map<std::string,std::vector<uint8_t>>& files,const std::string& profile);
 struct PackageBindings {const std::vector<uint8_t>* sources;const std::vector<uint8_t>* lengths;const std::vector<uint8_t>* descriptor;};
 struct PackageSnapshot {std::string profile;std::map<std::string,std::vector<uint8_t>> files;};
 inline PackageSnapshot read_package_snapshot(const fs::path& directory){
@@ -161,6 +163,7 @@ inline void check_package_snapshot(const PackageSnapshot& snapshot,const std::ve
     if(profile=="client/1"){if(!selected_player)unsupported(0,0,"client verification requires the separately selected complete client descriptor");check_client_files(files,*selected_player);return;}
     if(profile=="device/1" || profile=="surface/1"){if(!selected_player)unsupported(0,0,"application verification requires separately selected frozen player source");check_application_files(files,profile,*selected_player);return;}
     if(profile=="rivo.sys-x64/1"){check_monitored_files(files);return;}
+    if(profile=="rivo.fragments/1" || profile=="rivo.chain/1"){check_fixed_point_files(files,profile);return;}
     if(profile=="systems/1"){check_scheduled_files(files);return;}
     if(profile=="rv64-lab/1"){check_rv_files(files);return;}
     if(profile=="web-app/1"){check_web_files(files);return;}

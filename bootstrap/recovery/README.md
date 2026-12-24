@@ -487,6 +487,28 @@ The independent RV64I decoding review consulted both official
 20260120 version2.1 manuals, including full-width sign extension and
 six-bit RV64 shifts. No processor execution or physical claim is implied.
 
+Monitored target6 now decodes every actual instruction, including cold
+sites. A supplied job executes those bytes in a separate private bank,
+staging and call-stack machine. It compares all completed source words,
+branch choices, memory events, intermediate scalar/return bits, first
+fault, ticks, pre-rollback buffers and complete initialization masks with
+original-source execution. Actual supplied bytes must first equal the
+entire independent source-derived image. This is a closed monitor with
+modeled UD2 services; it maps no executable memory and installs no trap
+handler or process callback.
+
+Target15 `rivo.fragments/1` pins the original SysEmitter source and
+derives the complete request inventory from every source site, including
+both arms and wrappers. Each of three predecessor images is interpreted
+with the documented three-u64 protocol and256-tick bound. Checked response
+parts reconstruct the complete successor, with exact host relocations and
+fresh per-generation caches. Target16 `rivo.chain/1` binds the original
+manifest/module length frame and independently replays three successors
+with immutable input and fresh output. Every successor must expose the
+entire exact compiler; stable echo or partial output fails. Both envelopes
+retain the canonical evidence and enter ordinary original-bound package
+and generation checks. Historical seed receipts supply no authority.
+
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import
 substitution, wide arithmetic and faults, pointer grants and memory,

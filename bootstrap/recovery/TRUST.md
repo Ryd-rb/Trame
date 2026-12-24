@@ -110,3 +110,22 @@ The public attachments are identity-bound data, not authenticated intake,
 role isolation, approval, circuit/fault evidence or release authority.
 New RV controls and package checks remain wholly unexecuted until the
 lead freezes the complete implementation.
+
+The monitored byte execution path is implemented separately from the
+original-source evaluator, using only the published closed monitor ABI,
+public sys/front/scheck/driver interface contracts and TARGET. No legacy
+decoder, interpreter or emitter implementation was read. The two paths
+share bounded two-limb arithmetic primitives and original type data, but
+not control flow, scalar operation dispatch, staging, frames or memory
+access evaluation. An optional source observation hook exposes completed
+scalar/return values; it does not affect execution when unused.
+
+Targets15/16 rederive cold code and full maps before actual-byte replay.
+The pinned emitter is read only as original runtime input; its source has
+not been opened during development. Fragment response bytes, patch fields,
+tail termination, all required keys and all reconstructed code bytes are
+checked independently. The whole-compiler chain checks actual observed
+successor bytes against original-source lowering, not fixed-point equality
+alone. Public seed pins remain separate historical identities; neither
+them nor producer receipts establish trusted isolation or correctness.
+These additions and their non-image controls remain unexecuted.
