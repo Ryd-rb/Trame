@@ -4,11 +4,13 @@
 
 namespace recovery {
 struct TargetMapRow { uint64_t word,part,begin,end,opcode,start,limit,false_arm; };
+struct TargetPlacement {unsigned mode=0;std::map<uint64_t,std::pair<uint64_t,bool>> branches;};
 // Independently reconstruct the contract's instruction grammar. Relocations are resolved
 // from original-source labels; supplied sites and map addresses never decide placement.
 class TargetBody {
     const Program& p;
     size_t redirected_service=SIZE_MAX;
+    const TargetPlacement* placement=nullptr;
     std::vector<uint8_t> bytes;
     std::vector<TargetMapRow> rows;
     std::map<uint64_t,uint64_t> blocks;
@@ -236,7 +238,7 @@ class TargetBody {
         else unsupported(0,i.word,"target contract does not yet cover this scalar operation");
     }
 public:
-    explicit TargetBody(const Program& source,size_t service=SIZE_MAX) : p(source),redirected_service(service) {}
+    explicit TargetBody(const Program& source,size_t service=SIZE_MAX,const TargetPlacement* selected=nullptr) : p(source),redirected_service(service),placement(selected) {}
     std::pair<std::vector<uint8_t>,std::vector<TargetMapRow>> derive() {
         for (const auto& f:p.functions) for (const auto& block:f.blocks) {
             blocks.emplace(block.ordinal,here());
@@ -252,12 +254,15 @@ public:
                     b({0x49,0x83,0xec,0x10,0x4d,0x8b,0x34,0x24,0x41,0xff,0x64,0x24,0x08});
                 } else if (i.opcode==4) edge(i.edges[0],0);
                 else if (i.opcode==5) {
+                    auto chosen=placement?placement->branches.find(i.word):std::map<uint64_t,std::pair<uint64_t,bool>>::const_iterator{};
+                    bool selected=placement && chosen!=placement->branches.end();bool reverse=selected && placement->mode==2 && chosen->second.second;
+                    auto counted_edge=[&](size_t arm){if(selected && placement->mode==1){b({0x49,0xff,0x87});u32(UINT64_C(0x1a10000)+16*chosen->second.first+(arm?8:0));}edge(i.edges[arm],arm?2:1);};
                     load(i.arguments[0],0); b({0x48,0x85,0xc0});
-                    b({0x0f,0x84}); size_t false_patch=bytes.size(); u32(0);
-                    edge(i.edges[0],1); row.false_arm=here();
+                    b({0x0f,static_cast<uint8_t>(reverse?0x85:0x84)}); size_t false_patch=bytes.size(); u32(0);
+                    counted_edge(reverse?1:0); row.false_arm=here();
                     uint64_t displacement=here()-(0x5000+false_patch+4);
                     for (unsigned j=0;j<4;++j) bytes[false_patch+j]=static_cast<uint8_t>(displacement>>(8*j));
-                    edge(i.edges[1],2);
+                    counted_edge(reverse?0:1);
                 } else if (i.opcode==33) {
                     stage(i.arguments);
                     b({0x4d,0x8d,0x9f,0x00,0x40,0x00,0x00,0x4d,0x39,0xdc}); fail(0x83,3);

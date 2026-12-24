@@ -57,11 +57,15 @@ recovery check SOURCES LENGTHS LEGACY-DIRECTORY
 recovery bootstrap compiler.trc NEWDIR
 recovery produce compiler.trc NEWDIR
 recovery generations compiler.trc FOLDER1 FOLDER2 [FOLDER...]
-recovery generations-bound SOURCES LENGTHS INPUT.TRC FOLDER1 FOLDER2 [FOLDER...]
+recovery generations-bound SOURCES LENGTHS INPUT.TRC FOLDER1 FOLDER2 [FOLDER...] [--binding PLAYER-OR-CLIENT.TRC]
 recovery compare-packages SOURCES LENGTHS INPUT.TRC LEFT RIGHT [PLAYER]
 recovery rv-bundle DIR
 recovery rv-request REQUEST DIR
 recovery source-v2 SOURCE
+recovery syntax SOURCE
+recovery migration OLD NEW
+recovery application-bound DIR PLAYER INPUT.TRC PRODUCT
+recovery application-training SOURCES LENGTHS INPUT.TRC PLAYER LINKED FEEDBACK
 recovery kernel-source SOURCE
 recovery kernel-correspondence SOURCE EXPANDED
 recovery finite-source SOURCE FUNCTION BOUND...
@@ -508,6 +512,40 @@ with immutable input and fresh output. Every successor must expose the
 entire exact compiler; stable echo or partial output fails. Both envelopes
 retain the canonical evidence and enter ordinary original-bound package
 and generation checks. Historical seed receipts supply no authority.
+
+`application-bound` selects original named files from a private flat staged
+tree: the descriptor-selected root, declared kernels in order, declared
+shader, optional surface README.trame and explicitly supplied player. It
+rejects case aliases, Windows device stems, links, reparse points,
+nonregular or unselected members. An explicitly supplied descriptor or
+player may reside in that tree. It revalidates the captured files and
+requires the product's exact positive source partition, descriptor and
+target before the full existing CPU, shader, plan, payload and PE check.
+It supplies no player default or filesystem authority outside those
+explicit names. The launcher must keep that private snapshot quiescent.
+
+Device unit selection accepts only its canonical explicit descriptor.
+Surface training/feedback binds source and length identities, all selected
+workloads and every CPU if in word order. The full PE check reconstructs
+counter-bearing training arms or the exact tuned JNZ/reversed placement,
+including the physical map split; the canonical words and semantics stay
+bound to original source. `application-training` independently runs init
+and bench on each reset state, compares original CPU and serialized UM-S,
+checks signed sums and branch counts and compares the complete feedback
+record. In mode1 pass original trame.training/1 as INPUT.TRC and captured
+stdout as FEEDBACK. In mode2 pass the trame.feedback/1 file in both
+positions; the launcher separately checks exact `training matched` plus
+LF stdout. Native predicates, gameplay witnesses and trials remain
+separate required observations. Counts justify placement only, without
+timing or physical performance credit.
+
+`syntax` admits only strict revision2 k/g/c/a/b/d grammar, with the
+documented aliases, imported syntax widths, indentation and bounded
+normalized values. It executes no source or semantic fallback. `migration`
+parses a strict legacy k1/g1/a1/b1 value and strict same-profile revision2
+source, comparing every decoded field and ordered nested value. Map key
+order and quoting do not change decoded values. Both commands are explicit
+read-only controls in recovery-verify and reject invalid input with exit2.
 
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import

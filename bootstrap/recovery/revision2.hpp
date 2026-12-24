@@ -61,7 +61,7 @@ class Revision2Reader {
                 if(at==start)bad(at,"invalid token");auto text=source.substr(start,at-start);
                 t.value=scalar(text,start);
             }
-            t.end=at;t.value.begin=t.begin;t.value.end=t.end;tokens.push_back(std::move(t));
+            t.end=at;t.value.begin=t.begin;t.value.end=t.end;tokens.push_back(std::move(t));if(tokens.size()>500000)bad(at,"source token capacity exceeds normalized value bound");
         }
     }
     Node literal() {if(cursor==tokens.size() || tokens[cursor].kind!=Token::Atom)bad(cursor==tokens.size()?source.size():tokens[cursor].begin,"expected scalar");return tokens[cursor++].value;}
@@ -112,7 +112,7 @@ public:
             ++cursor;while(cursor<tokens.size() && tokens[cursor].kind==Token::Atom){auto token=tokens[cursor++];auto spelling=string(token.value,0);size_t colon=spelling.find(':');if(colon==std::string::npos || !identifier(spelling.substr(0,colon)) || !decimal(spelling.substr(colon+1)))bad(token.begin,"expected name:arity signature");std::string id=spelling.substr(0,colon),number=spelling.substr(colon+1);if(number.size()>2)bad(token.begin,"signature exceeds64 arguments");size_t count=0;for(char c:number)count=count*10+c-'0';if(count>64 || operation(id).second>=0 || id=="bits" || !imports.emplace(id,count).second)bad(token.begin,"reserved, duplicate or oversized signature");}
         }
         Node root=value(false);if(cursor!=tokens.size() || root.kind!=Node::Record)bad(cursor==tokens.size()?source.size():tokens[cursor].begin,"expected one complete root map");for(const auto& item:imports)if(!used.count(item.first))bad(0,"unused imported syntax width");
-        std::function<void(const Node&,unsigned)> bounded=[&](const Node& n,unsigned open){if(n.kind==Node::List || n.kind==Node::Record){if(++open>128)unsupported(0,n.begin,"normalized revision2 nesting exceeds128");for(const auto& child:n.items)bounded(child,open);}};bounded(root,0);
+        size_t values=0;std::function<void(const Node&,unsigned)> bounded=[&](const Node& n,unsigned open){if(++values>250000)bad(n.begin,"normalized revision2 values exceed250000");if(n.kind==Node::List || n.kind==Node::Record){if(++open>128)unsupported(0,n.begin,"normalized revision2 nesting exceeds128");for(const auto& child:n.items)bounded(child,open);}};bounded(root,0);
         return {profile,std::move(root),std::move(imports)};
     }
 };

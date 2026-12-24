@@ -129,3 +129,21 @@ successor bytes against original-source lowering, not fixed-point equality
 alone. Public seed pins remain separate historical identities; neither
 them nor producer receipts establish trusted isolation or correctness.
 These additions and their non-image controls remain unexecuted.
+
+Application original binding uses only explicit descriptor-selected flat
+source names and separately supplied player bytes. The private verified
+tree is a launcher premise; a pathname scan or digest does not establish
+process isolation. Original source, ordered positive partition and all
+product members are checked together. Training source/UM-S sums and branch
+events are recomputed independently; supplied branch counts are never
+semantic proof or measurements. Native placement and the complete plan,
+PE and source occurrence map are checked against the published templates.
+Actual tuned stdout and all standard physical observation streams remain
+separate launcher inputs. No automated image control was added.
+
+The syntax and migration controls use the public source README and the
+independent revision2 reader. No historical Rust syntax tests or migrator
+implementation were read. Migration compares decoded source data only;
+its success does not imply semantic admission of either authored program.
+These commands, training controls and original application bindings remain
+unexecuted pending the complete lead freeze.

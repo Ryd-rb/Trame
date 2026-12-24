@@ -109,6 +109,7 @@ class Interpreter {
     }
     void commit(const Instruction& i) {
         if(completed_values){std::vector<Wide> values;if(i.opcode==3)values.assign(transfer.begin(),transfer.begin()+i.arguments.size());else if(i.opcode>=8 && i.opcode<=32)for(size_t j=0;j<i.results.size();++j)values.push_back(frames.back().registers[static_cast<size_t>(i.destination)+j]);completed_values(i.word,values);}
+        if(completed_record)completed_record(event);
         ++completed; sink.record(event, i.word);
     }
     Region& region(Wide pointer) {
@@ -207,6 +208,7 @@ class Interpreter {
     }
 public:
     std::function<void(uint64_t,const std::vector<Wide>&)> completed_values;
+    std::function<void(const std::vector<uint8_t>&)> completed_record;
     static Wide scalar_arithmetic(uint8_t opcode,Wide a,Wide b,Type t){return arithmetic(opcode,a,b,t);}
     static Wide scalar_cast(Wide a,Type from,Type to){return convert(a,from,to);}
     std::vector<Region> regions;

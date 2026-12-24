@@ -1,4 +1,4 @@
-#include "fixed_points.hpp"
+#include "source_controls.hpp"
 #include <cstdio>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -41,13 +41,21 @@ int main(int argc, char** argv) {
         if (argc < 2) usage();
         std::string command = argv[1];
 #ifdef RECOVERY_VERIFY_ONLY
-        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","web-module-source","web-module-wasm","web-module-replay","generations","compare-packages","rv-bundle","rv-request","generations-bound"};
+        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","web-module-source","web-module-wasm","web-module-replay","generations","compare-packages","rv-bundle","rv-request","generations-bound","application-bound","application-training","syntax","migration"};
         if(!verification_commands.count(command))unsupported(0,0,"this separately built verification runner admits read-only verification commands only");
 #endif
-        if(command=="rv-bundle" || command=="rv-request") {
+        if(command=="syntax") {
+            if(argc!=3)usage();source_syntax(read_file(fs::u8path(argv[2]),4194304));success("revision2-syntax");
+        }else if(command=="migration") {
+            if(argc!=4)usage();source_migration(read_file(fs::u8path(argv[2]),4194304),read_file(fs::u8path(argv[3]),4194304));success("exact-source-migration");
+        }else if(command=="application-bound") {
+            if(argc!=6)usage();success(command,application_bound(fs::u8path(argv[2]),fs::u8path(argv[3]),fs::u8path(argv[4]),fs::u8path(argv[5])));
+        }else if(command=="application-training") {
+            if(argc!=8)usage();auto sources=read_file(fs::u8path(argv[2]),20971520),lengths=read_file(fs::u8path(argv[3]),4194304),descriptor=read_file(fs::u8path(argv[4]),4194304),player=read_file(fs::u8path(argv[5]),4194304),linked=read_file(fs::u8path(argv[6]),4194304),feedback=read_file(fs::u8path(argv[7]),4194304);success(command,application_training(sources,lengths,descriptor,player,linked,feedback));
+        }else if(command=="rv-bundle" || command=="rv-request") {
             if(argc!=(command=="rv-bundle"?3:4))usage();success(command,command=="rv-bundle"?rv_bundle(fs::u8path(argv[2])):rv_request(fs::u8path(argv[2]),fs::u8path(argv[3])));
         }else if(command=="generations-bound") {
-            if(argc<7 || argc>15)usage();auto sources=read_file(fs::u8path(argv[2]),20971520),lengths=read_file(fs::u8path(argv[3]),4194304),descriptor=read_file(fs::u8path(argv[4]),4194304);std::vector<fs::path> paths;for(int j=5;j<argc;++j)paths.push_back(fs::u8path(argv[j]));success(command,generations_bound(sources,lengths,descriptor,paths));
+            if(argc<7 || argc>17)usage();auto sources=read_file(fs::u8path(argv[2]),20971520),lengths=read_file(fs::u8path(argv[3]),4194304),descriptor=read_file(fs::u8path(argv[4]),4194304);int end=argc;std::vector<uint8_t> binding;bool selected=argc>=9 && std::string(argv[argc-2])=="--binding";if(selected){binding=read_file(fs::u8path(argv[argc-1]),4194304);end-=2;}std::vector<fs::path> paths;for(int j=5;j<end;++j)paths.push_back(fs::u8path(argv[j]));success(command,generations_bound(sources,lengths,descriptor,paths,selected?&binding:nullptr));
         }else if(command=="libraries") {
             if(argc!=3)usage();auto result=original_libraries(fs::u8path(argv[2]));std::cout<<"!1 (format trame.recovery-result/1 operation original-libraries status development-pass completed "<<result.ticks<<" calls "<<result.calls<<" source "<<atom(result.identity)<<" conditionals "<<result.conditionals<<" outcomes "<<result.outcomes<<")\n";
         }else if(command=="corpus") {
