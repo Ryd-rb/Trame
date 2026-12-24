@@ -12,8 +12,8 @@ establish translation correctness.
 Use [compiler.trc](../../../../../compiler.trc) for the complete ordered
 set of compiler inputs, including the original library code, compiler
 procedures, target selectors, application runtime, driver and file
-service. Each row binds an exact file. Paths are relative to the build
-working directory. The [client](../../../../../client.trc) has a separate
+service. Each row binds an exact file. Module paths are relative to the directory
+containing the descriptor. The [client](../../../../../client.trc) has a separate
 entry, shares source files and grants no service by default. A caller
 must retain both the bytes and the partition. No downloaded crate,
 JavaScript engine, assembler, external linker or compiler plugin is an
@@ -21,7 +21,7 @@ input to the installed compiler.
 
 | Previous entry or input | Current boundary | Success and refusal cases |
 | --- | --- | --- |
-| Native lowering, portable seed, mapped compiler and generated Rust | Transitional stage zero uses the checked mapped predecessor on original files. The independent [recovery path](../../../../../bootstrap/recovery/README.md) starts at source. | Compare both C0 packages and C1 through C3 built by their checked predecessors. Reject substitutions before execution, missing entries, wrong contracts and shortened buffers. |
+| Native lowering, portable seed, mapped compiler and generated Rust | The [historical bridge](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/bootstrap/portable/examples/stage0.rs) used the mapped predecessor on original files. The independent [recovery path](../../../../../bootstrap/recovery/README.md) starts at source. | Compare both C0 packages and C1 through C3 built by their checked predecessors. Reject substitutions before execution, missing entries, wrong contracts and shortened buffers. |
 | Rebuild and recheck commands, mapped sites and audit probes | `recovery freeze`, `words`, `bootstrap`, `compare`, `check-bound`, `generations`, `corpus` and the separate verification-only build | All 18 original corpus entries, original source positions, untaken arms, terminal events, damaged maps, truncated streams, repeated wrong outputs and disabled production in the verification build. |
 | RIVO installer, environment and per-process peer selection | A pinned installation, internal Trame procedures and separate verification processes. Use [Export-Trame.ps1](../../../../../tools/Export-Trame.ps1) to deliver a checked product. | Verify named originals, admitted product, fresh replay and complete staged delivery. Reject stale pins, partial or additional members, replacement and output collisions. |
 | Protected `tramec` binary | `client/1` from its own descriptor. The installed `tramec.exe` and the development `tramec-native.exe` are distinct. | The private protocol fixture checks valid requests, changed installation, invalid labels, missing service, wrong nonce, excessive output and inconsistent exit. It cannot grant release. |

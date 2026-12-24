@@ -63,8 +63,8 @@ A token span grants no complete-record acceptance. Offsets beyond zero assume th
 caller has checked the preceding bytes. The scanner can be reused for ordinary
 compact bodies but does not recognize UM16's different line grammar.
 
-Development integration tests in
-[lex.rs](../../progress/provisional/self-host/encoder-01/work/tests/lex.rs) execute
+The [current controls](../../bootstrap/verify/trials.ps1) exercise the Trame compiler procedures. Historical integration tests in
+[lex.rs](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/progress/provisional/self-host/encoder-01/work/tests/lex.rs) execute
 the actual module with the UM-S interpreter and only the linked `byte_at` helper.
 They exercise real source, exact spans, malformed syntax, ASCII classes, Unicode
 boundaries and truncation with read-only effect bounds. The Rust compact parser
@@ -88,5 +88,5 @@ They supply positions into the same live read-only allocation.
   `profile`, including equivalent escaped spellings.
 
 The internal `decode_*` helpers inherit those entry conditions. The
-[interpreter controls](../../progress/provisional/self-host/encoder-01/work/tests/decode.rs)
+[interpreter controls](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/progress/provisional/self-host/encoder-01/work/tests/decode.rs)
 grant only the validated byte ranges. No string storage is allocated.

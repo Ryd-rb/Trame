@@ -1,24 +1,8 @@
-# tramec development draft
+# tramec development compiler
 
-This branch holds provisional work for [Decision 0009](../../../../0009-self-hosting.md).
-At [d1b591df](https://github.com/Ryd-rb/Trame/commit/d1b591df81354a4a41ee9f6017d854152cb6c901)
-the Windows x64 compiler built itself from all 250 original modules.
-The separate source interpreter and the temporary Rust bridge each
-produced a starting compiler. On each route the native compiler rebuilt
-itself three times and replayed the result. All eleven files matched in
-every directory. The independent development verifier checked each
-translation against the original inputs and compared every completed
-instruction during self-build. See [checkpoint 36](../checkpoint-0036.json)
-for the first self-build and [checkpoint 41](../checkpoint-0041.json)
-for both complete chains, native application packages and the installed
-compiler rebuilding itself.
+The [input list](../../../../../compiler.trc) specifies the complete Windows x64 compiler. Follow [Decision 0009](../../../../0009-self-hosting.md). The separate source interpreter builds C0. Each admitted compiler rebuilds every module from source. The independent development verifier compares ordered execution events and checks the resulting files and original inputs.
 
-**Keep this draft out of production.** C0 and C2 built the same freight
-and GPU scan packages. All six shaders passed validation and all eight
-positive probes ran on a physical GPU. The six negative cases produced
-the expected fault numbers on the wrong stream and in the wrong format.
-The diagnostic changes still need a full rerun. Matching compiler bytes
-alone cannot establish correctness or satisfy the release gates.
+See [checkpoint 36](../checkpoint-0036.json) for the first successful self-build and [the comparison record](../checkpoint-0043.json) for the last paired reconstruction. Matching generations alone cannot prove correctness or satisfy the protected release gates.
 
 ## Source guide
 
@@ -45,8 +29,8 @@ for standalone application export.
   [graphics.trame](graphics.trame) and [application.trame](application.trame)
   cover revision 2, CPU kernels, shaders and applications.
   [player.trame](player.trame) supplies the application runtime.
-* [Stage zero](../../../../../bootstrap/portable/examples/stage0.rs)
-  is the temporary Rust bridge. [Recovery](../../../../../bootstrap/recovery/)
+* [Historical stage zero](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/bootstrap/portable/examples/stage0.rs)
+  was the temporary Rust bridge. [Recovery](../../../../../bootstrap/recovery/)
   is a separately authored development interpreter and verifier.
 
 [Checkpoints](../) record implementation boundaries and outstanding work.
@@ -83,7 +67,7 @@ an eleven-member package. The protected command has its own entry
 one fixed in an externally approved descriptor. A development client cannot
 stand in for the protected service. No live service was selected here.
 
-The manifests on the draft branch track implementation edits. Refresh
+The compiler and client manifests track implementation edits. Refresh
 source and partition identities when changing a client dependency and the
 player identity when changing the runtime. An accepted generation requires
 a separate freeze, independent checks and exact replay.

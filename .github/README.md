@@ -1,32 +1,27 @@
 # Trame
 
-Trame is a language and verification toolchain for turning a human objective into a checked program. In the first profile, a program takes one unsigned 16-bit input and returns three unsigned 16-bit results. The verifier can check every input, including both sides of each branch.
+Trame is a language for building and checking programs. Its compiler is written in Trame. It emits standalone Windows x64 applications, browser modules and checked CPU regions. Windows x64 is the native host. The RV64I, x86-64 and AArch64 region formats do not provide a Linux executable or a Linux-hosted compiler.
 
-[Language guide](../COMPACT.md) · [Standard library](../stdlib/README.md) · [Rust comparisons](../benchmarks/collections/README.md) · [Build and verify](../DEVELOPMENT.md)
+[Language guide](../COMPACT.md) · [Standard library](../stdlib/README.md) · [Compiler source](../progress/provisional/self-host/compiler-01/work/README.md) · [Commands](../progress/provisional/self-host/compiler-01/work/COMMANDS.md)
 
-## Full compiler draft
+## Rebuild the compiler
 
-The [Trame compiler source](../progress/provisional/self-host/compiler-01/work/README.md),
-[ordered input files](../compiler.trc) and
-[command inventory](../progress/provisional/self-host/compiler-01/work/COMMANDS.md)
-are on this draft branch. The [reconstruction guide](../bootstrap/verify/README.md)
-describes the independent bootstrap, Windows compiler generations,
-application checks and clean installation. At [checkpoint 41](../progress/provisional/self-host/compiler-01/checkpoint-0041.json)
-both bootstrap routes reproduced the full Windows x64 compiler through C3.
-All eleven files matched across both chains and replays. C0 and C2 also
-produced identical freight and GPU scan packages. The installed compiler
-rebuilt itself and all eight positive device probes passed. The six fault
-cases exposed diagnostic errors. This draft has no release approval.
-
-## Earlier UM16 compiler
-
-The [UM16 compiler](../progress/provisional/self-host/encoder-01/work/encoder.trame) reads raw compact source and emits exact instruction bytes. It calls [five scanner routines](../stdlib/bytes/scan.trame) written in the same language. Rust currently runs the compiler and builds the independent checker.
+Use a clean checkout and the [reconstruction guide](../bootstrap/verify/README.md). PowerShell 7.5, Git, MSVC and the Windows SDK build and verify the separate recovery tools. The campaign also checks signature handling and validates generated shaders. Use a fresh session in a private directory.
 
 ```powershell
-cargo run --release --locked --offline --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml --target-dir .trame-build/encoder-01 -- examples/split.trame
+$run = 'run-' + [guid]::NewGuid().ToString('N')
+./tools/Verify-SelfHost.ps1 -Session $run -Mode All -Jobs 2
 ```
 
-This prints the candidate bytes and their identities. The [bootstrap guide](../progress/provisional/self-host/encoder-01/work/INTERFACE.md) shows how to write a new candidate and independently audit it. See [the complete 65,536-input replay](../progress/provisional/self-host/encoder-01/work/example/audit.trc). Self-rebuilding compiler generations and verified publication are still in development.
+The independent source interpreter builds C0 from [the ordered modules](../compiler.trc). Each admitted compiler builds the next one from the same sources through C3. The verifier checks the original inputs, compares ordered execution events and checks the full packages and replay. A negative control supplies the same incorrect result twice and requires rejection. Agreement alone cannot establish compiler correctness.
+
+[The comparison record](../progress/provisional/self-host/compiler-01/checkpoint-0043.json) preserves the results with the temporary bootstrap. See [historical replay](../DEVELOPMENT.md#historical-replay) for the corresponding revisions.
+
+## Build an application
+
+After the campaign passes, use the [installed tools](../bootstrap/verify/INSTALLED.md) in `private/self-host-SESSION/installed-recovery/Trame`. Retain the installation digest separately. The local compiler, `bin/tramec-native.exe`, writes PE32+ itself. It needs no Rust, Cargo, Node, LLVM or external linker. The separate `bin/tramec.exe` client requires a protected service.
+
+The checked examples include [freight pricing](../progress/provisional/self-host/compiler-01/work/cases/native/freight.trame), a [clock](../bootstrap/surface/sample) and a [GPU scan](../bootstrap/surface/compute). Physical GPU execution requires the appropriate Vulkan driver and presentation environment.
 
 ## A complete program
 
@@ -46,16 +41,7 @@ ret 5 6 6
 
 The [objective](../examples/split.objective.trc) carries the words. Its [contract](../examples/split.contract.trc) gives the exact output expression and a 16-tick limit. The source occupies 84 bytes and encodes to a 40-byte UM16 image. The compact successor preserves all instruction encodings and logical observations.
 
-## Reproduce the public check
-
-With Node, Rust and locked dependencies available, run these commands from the repository root.
-
-```powershell
-node tools/verify.mjs
-cargo run --release --locked --offline --manifest-path implementation/exchange/Cargo.toml --target-dir .trame-build/exchange
-```
-
-The second command checks the public example across five stages. Expect `verification checked`, `status reject` and `released ~`. The example lacks authenticated human intake and independent approval. This deliberate refusal is part of the exercise.
+The public exchange checks all 65,536 inputs across five stages. Its required outcome is refusal because the public case lacks authenticated human intake and independent approval.
 
 ## Project status
 

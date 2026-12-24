@@ -81,11 +81,4 @@ The source of `align_up` calls the actual Trame `div_rem` and `checked_add` func
 
 Running `align_up(17, 8)` yields `(24, true)`. Running `align_up(18446744073709551615, 8)` yields `(0, false)`. Running `extract(4660, 4, 8)` yields `(35, true)`. Running `insert(4660, 255, 4, 8)` yields `(8180, true)`.
 
-The development example executes checked multiplication through the bounded UM-S machine and prints an ordinary compact result:
-
-```powershell
-$env:CARGO_BUILD_JOBS='3'
-cargo run --locked --offline --manifest-path stdlib/numbers/checks/Cargo.toml --target-dir .trame-build/stdlib-numbers --example checked_mul -- 7 9
-```
-
-The expected result has value 63 and success `+`. See `CHECKS.md` for reproduction and the validation boundary. This resource carries no certification, live-trial, physical performance or exhaustive proof claim.
+The [freight client](../../progress/provisional/self-host/compiler-01/work/cases/native/freight.trame) calls `ceil_div`, `checked_mul` and `checked_add` and checks all three success flags. Packing 514 units in boxes of 24 takes 22 boxes. With a price of 3 per box and a fixed charge of 11 the result is 77. The [campaign](../../bootstrap/verify/README.md) checks both the source and the actual native exit code. See [the historical multiplication example](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/stdlib/numbers/README.md) for the earlier harness. These examples carry no certification, physical performance or exhaustive proof claim.

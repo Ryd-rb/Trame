@@ -1,6 +1,6 @@
 # Trame standard library
 
-The implementations are compact UM-S source files. A caller supplies typed inputs, explicit storage and access rights. The algorithms have no hidden allocator. The library is under development. The temporary host registers signatures and runs concrete tests. It cannot grant release approval.
+The implementations are compact UM-S source files. A caller supplies typed inputs, explicit storage and access rights. The algorithms have no hidden allocator. The library is under development. The independent interpreter checks library contracts on concrete inputs. Native clients exercise the same sources through the self-built compiler. Neither route grants release approval.
 
 | Library | Useful operations | Trame source |
 |---|---|---|
@@ -35,16 +35,12 @@ A call step names a site, its result bindings, the target function and its actua
 [append [[status u16] [length u64] [stored u64]] [call push] [p c n x]]
 ```
 
-Check the returned status before relying on the result. The vector's `push` returns the new length when successful. A full buffer returns status 2 and preserves both length and storage. The [stack example](collections/checks/examples/) runs the actual source through the typed development machine. The [Trame compiler](../progress/provisional/self-host/encoder-01/work/encoder.trame) shows how a larger module uses the scanner.
+Check the returned status before relying on the result. The vector's `push` returns the new length when successful. A full buffer returns status 2 and preserves both length and storage. The [freight pricing example](../progress/provisional/self-host/compiler-01/work/cases/native/freight.trame) links three checked arithmetic procedures. See [the collection clients](../progress/provisional/self-host/compiler-01/work/cases/library) and [the scanner in the compiler](../progress/provisional/self-host/encoder-01/work/encoder.trame).
 
-From the repository root, exercise an individual library with its matching checker.
-
-```powershell
-cargo test --manifest-path stdlib/trees/checks/Cargo.toml --target-dir .trame-build/stdlib-trees --locked --offline --release
-```
+Use the [reconstruction campaign](../bootstrap/verify/README.md) for the independent library controls and the [native regression suite](../bootstrap/verify/library.ps1). Individual CHECKS.md files preserve the original comparison commands. Their Rust sources and manifests belong to the [historical checkout](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/stdlib/README.md).
 
 Read each module's contract before use. A valid scalar capacity cannot establish the real buffer length or confer a permission. Existing structures require their documented invariants. Hardware routines currently run against modeled ports. A DMA timeout leaves the device loan outstanding until a matching completion or confirmed cancellation and memory visibility.
 
 ## Measurements
 
-[Paired Trame and Rust benchmarks](../benchmarks/collections/README.md) report both sizes, all comparisons and raw samples. The native bootstrap uses the same optimized host compiler on both sides. Timings are local development evidence. No physical target, safety proof or release approval follows from a benchmark.
+[Paired Trame and Rust benchmarks](../benchmarks/collections/README.md) report both sizes, all comparisons and raw samples. The original benchmark used the same optimized host compiler on both sides. Timings are local development evidence. No physical target, safety proof or release approval follows from a benchmark.
