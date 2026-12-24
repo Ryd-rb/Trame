@@ -18,7 +18,12 @@ inline void service_binary_stdin(){
     if(_setmode(_fileno(stdin),_O_BINARY)==-1)throw M1Diagnostic("checker.io","cannot select binary private service stdin",65536,6);
 #endif
 }
-inline bool service_stdout(const std::string& text,bool newline){std::cout.write(text.data(),static_cast<std::streamsize>(text.size()));if(newline)std::cout.put('\n');std::cout.flush();return static_cast<bool>(std::cout);}
+inline bool service_stdout(const std::string& text,bool newline){
+#ifdef _WIN32
+    if(_setmode(_fileno(stdout),_O_BINARY)==-1)return false;
+#endif
+    std::cout.write(text.data(),static_cast<std::streamsize>(text.size()));if(newline)std::cout.put('\n');std::cout.flush();return static_cast<bool>(std::cout);
+}
 inline std::string service_detail(const std::string& text,size_t maximum=4096){
     size_t cursor=0,count=0;while(cursor<text.size() && count<maximum){size_t start=cursor;unsigned char first=static_cast<unsigned char>(text[cursor++]);unsigned width=first<0x80?1:first>=0xc2 && first<=0xdf?2:first>=0xe0 && first<=0xef?3:first>=0xf0 && first<=0xf4?4:0;uint32_t scalar=width==1?first:first&((1u<<(7-width))-1);if(!width || width-1>text.size()-cursor)return "Checker diagnostic was not valid UTF-8.";for(unsigned j=1;j<width;++j){unsigned char next=static_cast<unsigned char>(text[cursor++]);if((next&0xc0)!=0x80)return "Checker diagnostic was not valid UTF-8.";scalar=(scalar<<6)|(next&63);}if((width==2 && scalar<0x80) || (width==3 && scalar<0x800) || (width==4 && scalar<0x10000) || scalar>0x10ffff || (scalar>=0xd800 && scalar<=0xdfff))return "Checker diagnostic was not valid UTF-8.";if(cursor<=start)throw std::logic_error("UTF-8 diagnostic cursor did not advance");++count;}return cursor?text.substr(0,cursor):"Checker diagnostic was empty.";
 }

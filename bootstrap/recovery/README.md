@@ -35,9 +35,14 @@ cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-inventory-tests.exe C:\path
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:trame-pair.exe C:\path\to\Trame\bootstrap\recovery\pair_main.cpp /link /OPT:REF
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:trame-adversary.exe C:\path\to\Trame\bootstrap\recovery\adversary_main.cpp /link /OPT:REF
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-service-tests.exe C:\path\to\Trame\bootstrap\recovery\service_tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:trame-closure.exe C:\path\to\Trame\bootstrap\recovery\closure_main.cpp /link /OPT:REF
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-closure-tests.exe C:\path\to\Trame\bootstrap\recovery\closure_tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-approval-tests.exe C:\path\to\Trame\bootstrap\recovery\approval_tests.cpp
 recovery-tests.exe
 recovery-inventory-tests.exe
 recovery-service-tests.exe
+recovery-closure-tests.exe C:\path\to\Trame\design\spec\02-um16.md C:\path\to\Trame\implementation\profile\um16.trc
+recovery-approval-tests.exe C:\path\to\Trame\design\spec\02-um16.md C:\path\to\Trame\implementation\profile\um16.trc
 ```
 
 The executable has these development interfaces:
@@ -647,6 +652,64 @@ cover contract/result/constraint differences, first boundary witnesses,
 raw identity, framing, all-site versus outcome coverage, exact helper
 bindings, missing/stale evidence, lineage, revision and proof failures.
 It has not been built or run.
+
+The separate read-only immutable-package entry is:
+
+```text
+trame-closure check DIR PINS.trc
+```
+
+PINS is supplied outside the candidate directory and has the closed
+trame.inspection/1 fields format, manifest, run and tools. The tools array
+contains exact Artifact roles model, compiler, generator, runner, checker,
+environment, policy and job.adversary in that order. The model must be the
+unchanged published chapter02 (7498 bytes, SHA-256
+2743501937b003c641533550f4b1f51d8bdb3fb947b2637a778df61f604542ce).
+The candidate has exactly manifest.trc and objects/<lowercase-sha256>.
+The manifest supports4MiB and the exact indexed objects at most512MiB.
+Every file must be regular, single-link and free of reparse points.
+
+The checker derives the entire known UM16 role closure, verifies original
+human-declared objective lineage and compact transcript structure, binds
+the unchanged solution-free worker semantics and all local audit slots,
+and independently recomputes all five65536-input stage ledgers, streams,
+coverage, inventory evidence, formal pair result and challenger responses
+including both required negative probes. It checks all decoded cold code.
+It rechecks the original complete directory and bytes before returning.
+Opaque pinned tools and audit documents are retained data and are never
+executed. Human origin, signatures, model isolation, natural-language
+grounding, charges and service registry facts remain separate obligations.
+
+Success is canonical compact without LF, format trame.inspection-result/1,
+status checked, the selected manifest and run, and released null. Failure
+has reject/unresolved, optional original manifest/run, released null and a
+nonempty Finding list. Exits are0/4/5/6. This process neither accepts nor
+publishes a package and has no service, key, credential or signing path.
+The caller must retain a protected private snapshot; path revalidation is
+not a transaction or protection against a hostile concurrent filesystem.
+
+approval_check.hpp is a separate embedding API, not a CLI approval flow.
+check_approvals requires a freshly minted TechnicalClosure, separately
+supplied exact trial bytes when applicable and an injected protected host.
+That host must independently authenticate the current domain, authorities
+pin and bytes, full nested Head and expected Subject. The code checks
+distinct role/actor/key shapes and invokes only the host's approved
+Ed25519 verification callback on exact canonical role messages. It contains
+no Ed25519 implementation or signing function. Ordinary mode requires six
+signatures and may retain a configured scorer; trial requires seven. The
+current state is read again after verification. Withdrawal or any change
+keeps the check unresolved. The returned observation has released null;
+there is no Permit, acceptance, commit, rollback or publication operation.
+The host must hold its protected lease and recheck at its own transaction.
+
+recovery-closure-tests.exe MODEL SEMANTICS and
+recovery-approval-tests.exe MODEL SEMANTICS are separate development-only
+controls, never dependencies of either checker. They independently build
+their own public control records, retain a fresh private scratch tree and
+print its location for diagnosis and lead-owned bounded cleanup. Approval
+controls use inert public byte placeholders and an unavailable callback;
+they do not sign anything or establish any signature validity. Both remain
+unbuilt and unexecuted until the complete batch freeze.
 
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import

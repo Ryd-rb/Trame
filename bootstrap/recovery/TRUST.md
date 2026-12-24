@@ -199,3 +199,44 @@ Installed process identity, protected inputs, framing/exit enforcement,
 agreement freshness and all external alignment/release obligations stay
 with the trusted caller. Their separate development controls remain
 unexecuted until the complete batch freeze.
+
+The immutable UM16 closure port was written from chapters07,16,17,18,
+compact successor0001, the public release/approval interfaces and explicit
+closed schemas supplied by the lead. No legacy package/release producer,
+approval implementation, expected manifest, key fixture, signed receipt or
+expected replay was read. The technical checker is a separate C++17 entry
+and reuses only this independent implementation's M1 primitives, ledgers,
+canonical transport and service response generation. It has no compiler
+producer, process launch, service lookup, approval or output-file command.
+The original published model and solution-free semantics have separate
+reviewed fixed length/digest pins. Development control constructors are
+excluded from production paths and create no authenticated human event.
+
+Technical inspection verifies exact bytes, scope and structure. Declared
+human origin, isolation, grounded meaning and signed transcript octets do
+not authenticate themselves. The independently pinned protected meaning
+service must recheck actual authorship, isolation, model context, claims,
+clarifications and current registry; those obligations are not discharged
+by the technical CLI. Historical contracts are checked for their closed
+grammar and immediate revision/objective binding; absent earlier subject
+streams cannot establish earlier execution or grounding. Opaque indexed
+audit/tool bytes are bound and retained without executing attachments.
+
+Approval checking is separate and accepts an injected trusted host only.
+No package bytes, local authorities file, command argument, synthetic
+control or callback selection can become an authority in the CLI. The
+host must authenticate the requested deployment domain, exact authorities
+configuration, current Head and expected Subject before invocation and
+hold its protected lease across its eventual transaction. Public-key
+point/signature validity belongs to its approved Ed25519 callback; no
+cryptographic implementation or signing was added. The checker rechecks
+current state after all callbacks and returns only a non-releasing
+observation. Its controls use no keys with signing material and never
+establish signature validity. No physical deployment, real scorer,
+authenticated acceptance or release claim follows.
+
+The RV request mathematics now reuses the independent M1 exact-integer
+evaluator, retaining its full255-node domain rather than truncating wide
+intermediates to128 bits. This is checker-local reuse only; no producer
+evaluator or expected target was consulted. These edits and all new
+closure/approval sources and controls remain unexecuted.
