@@ -171,3 +171,42 @@ complete products to agree with one another and the startup identity.
 Keep separate negative cases for bad operands, cold code, grants,
 output mutation and consistent miscompilation. No bootstrap agreement
 discharges the application verifier or protected review.
+
+## Repository tools
+
+Run these commands from the project root. Keep the source and Git object
+database quiescent. No build invokes a source refresh. The journal and
+history commands use a local Git for Windows installation with the pinned
+commits. They disable replacement objects, lazy fetching and credential
+prompts. The archive requires the Brotli decoder in the same distribution.
+Set `TRAME_GIT_BIN` to an absolute directory containing both tools when
+the standard installation is unavailable. Neither executable participates
+in compiling or running an installed application.
+
+| Command | Scope |
+|---|---|
+| `history check --git` | Read the compressed archive, validate every claim and checkpoint, compare any materialized runs and reproduce the tar bytes from the original commit. |
+| `history list`, `history reference` | List archived attempts or check frozen reference bytes. |
+| `history restore NEW TASK/ATTEMPT ...`, `history export NEW`, `history legacy NEW` | Restore selected closed attempts, both original reference trees or the predecessor. Require a fresh directory outside any checkout. |
+| `session help`, `session start`, `session brief ID` | List coordination operations, reopen the journal or inspect an order. A provisional reservation has no acceptance authority. |
+| `project kit`, `project inventory`, `project legacy` | Check the original handoff, the current tree or the archived product inventory. |
+| `project sources` | Bind the complete client, embedded digests and compiler manifest. Only `project sources --refresh` updates stale bindings. |
+| `compare FILE`, `compare --controls` | Evaluate the three-metric paired decision or exercise its synthetic controls. |
+| `focus`, `context-cost` | Derive and measure [development excerpts](../../benchmarks/tokens/README.md) with the checked source scanner. |
+
+The journal reads exact JSON bytes because existing event checksums,
+evidence and review subjects use that representation. New compiler and
+service exchanges use compact records. The disposable journal program
+has a different source list and refuses a live repository. Its fixture
+reader is absent from both coordination and inventory executables.
+
+The measurement evaluator represents nonnegative binary64 numbers by their
+bit patterns. It converts decimal inputs, adds and divides using integer
+words, rounding each result to nearest with ties to even. Finite binary64
+rounding boundaries are multiples of 2^-1075 and have fewer than 1100
+significant decimal digits. The parser retains that many digits and a flag
+for any subsequent nonzero digits. It uses exact integer binomial tails for
+the decision and divides the denominator before comparing the family bound.
+An interval that merely touches supplies no win. The output cannot qualify
+the machine, input selection, family size, uncertainty, independence or
+equivalence of a real experiment.

@@ -1,0 +1,32 @@
+!s2 (name ScalarFormattingCases decls [
+  [fn al_rejection v [raw:m] [
+    [let errors [refs 1]]
+    [let bytes [attempt [al_seed raw] errors]]
+    [test_denied errors 'invalid seed layout' nil]
+  ]]
+  [fn al_mutate v [source:m from:m to:m] [
+    [test_true [t_contains source from] 'missing layout mutation']
+    [al_rejection [t_replace source from to]]
+  ]]
+  [fn al_controls v [source:m] [
+    [al_mutate source 'entry f' 'entry q']
+    [al_mutate source 'spec [[BA' 'spec [[BB']
+    [al_mutate source 'CP ptr' 'AP ptr']
+    [al_mutate source 'aAA' 'bAA']
+    [al_mutate source '___FP' '___GP']
+    [al_mutate source 'store u16' 'store u32']
+    [al_mutate source 'load u128' 'load u16']
+    [al_mutate source '[cast i128]' '[bits i128]']
+    [al_mutate source '[div] [EP GP]' '[div] [EP KP]']
+    [al_mutate source '\'42\'' '\'65536\'']
+    [al_mutate source '\'42\'' '\'042\'']
+    [al_mutate source '\'0\'' '\'170141183460469231731687303715884105728\'']
+    [al_mutate source '[hAK ret []]' '[hAK ret [CP]]']
+    [let begin [t_seek source 0 '[cAB']] [let end [t_seek source begin '[bAJ']]
+    [test_true [and [lt begin end] [lt end [len source]]] 'tail mutation sites']
+    [let tail [t_part source end [len source]]]
+    [set tail [t_replace tail 'bAJ___MP' 'bAB___FP']]
+    [set tail [t_replace tail 'DP LP' 'DP EP']]
+    [al_rejection [t_cat [slice source 0 begin] [t_replace tail 'hAK' 'hAC']]]
+  ]]
+])
