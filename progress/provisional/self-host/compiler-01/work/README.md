@@ -1,10 +1,14 @@
 # tramec development draft
 
 This branch holds provisional work for [Decision 0009](../../../../0009-self-hosting.md).
-The first bulk run on `cd2cf74` found errors in the expanded source,
-the transition harness and several recovery controls before C0. This
-draft includes corrections awaiting the combined rerun. No compiler
-generation, dependency retirement, release or review verdict is claimed.
+The first bulk run on `cd2cf74` stopped before C0. On `d3d4b70` the
+baseline, portable, rebuild and RIVO suites passed. Both compiler routes
+rejected an unresolved procedure import. A local named `call` had been
+misread as a reference to a procedure named `bool` during source editing.
+This draft removes the three spurious imports and isolates the initial
+compiler from its bootstrap tools before a self-build. Verification of
+the corrections is pending. No compiler generation, dependency retirement,
+release or review verdict is claimed.
 
 ## Source guide
 
