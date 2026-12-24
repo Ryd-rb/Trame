@@ -1,0 +1,41 @@
+!s2 (name ApprovalInterface decls [
+  [api kernel32.dll ReadProcessMemory 5]
+  [entry rt_dll]
+  [export trame_approval_abi_v1 rt_abi]
+  [export trame_approval_check_v1 rt_check]
+  [fn rt_dll u64 [image reason reserved] [
+    [if [eq reason 1] [[return [select [rt_init] 1 0]]]]
+    [if [eq reason 0] [[let ok [TlsFree rt_tls]]]]
+    [return 1]
+  ]]
+  [fn rt_abi u64 [] [[return 1]]]
+  [fn rt_import_record m [addr n] [
+    [if [either [eq addr 0] [gt n [sub rt_invalid addr]]] [[return nil]]]
+    [let bytes [trynew n]]
+    [if [eq bytes nil] [[return nil]]]
+    [let done [new 8]]
+    [let ok [rt_ok [ReadProcessMemory [GetCurrentProcess] addr [address bytes] n [address done]]]]
+    [set ok [both ok [eq [get64 done 0] n]]]
+    [drop done]
+    [if [not ok] [[drop bytes] [return nil]]]
+    [return bytes]
+  ]]
+  [fn rt_import_field m [req:b offset addr n] [[return [rt_import_record addr n]]]]
+  [fn rt_do_current u64 [state:m target:m] [
+    [return [indirect [get64 state 144] [get64 state 136] [address target]]]
+  ]]
+  [fn rt_do_verify u64 [state:m key:m message:m signature:m] [
+    [return [indirect [get64 state 152] [get64 state 136] [address key] [address message] [len message] [address signature]]]
+  ]]
+  [fn rt_check u64 [rawreq rawcb diag capacity rawwritten] [
+    [if [not [rt_open]] [[return 6]]]
+    [let req [rt_import_record rawreq 80]]
+    [let cb [rt_import_record rawcb 32]]
+    [rt_authorize req cb]
+    [let output [rt_external diag capacity +]]
+    [let written [rt_external rawwritten 8 +]]
+    [let status [approval_check req cb output capacity written]]
+    [if [not [rt_finish]] [[return 6]]]
+    [return [rt_word status]]
+  ]]
+])

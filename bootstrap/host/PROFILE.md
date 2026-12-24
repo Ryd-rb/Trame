@@ -1,0 +1,131 @@
+# Trame host programs
+
+This private structured Trame profile builds the Windows x64 tools that
+surround the independent interpreter. It is separate from application
+inputs and the public compact `!s1` profile. The self-built compiler is
+still the complete [compiler.trc](../../compiler.trc) program. The
+interpreter reads that original source list. This host compiler does
+not supply linked source, a parse tree, placements, opcodes, maps or
+answers to the interpreter.
+
+## Inputs and trust
+
+[tools.trc](tools.trc) lists named groups and programs. Use a reviewed
+checkout and the project root as the working directory. All groups have
+one role. A `source` module cannot import or call an OS function
+directly, fabricate an address, write a host global, access a runtime
+private procedure or supply entry and export declarations. Only
+explicit `host` modules below `bootstrap/host/` have those rights.
+Review the manifest with the OS adapters. Selecting an unreviewed host
+module grants it native code authority. The compiler does not sandbox a
+host tool. Use it on the frozen development tools only.
+
+The compiler accepts `start build PROGRAM NEW [INPUT-SHA256]`.
+`check` reconstructs and compares a supplied product. `pack` writes
+the ordered source packet instead. No external assembler, object file,
+linker, SDK header or runtime library enters this mapping. `build` and
+`pack` require a new file. The receipt binds the manifest, packet and
+product independently. Keep expected hashes outside the installation.
+A match says nothing on its own about the correctness of a translation.
+
+A packet occupies the prefix of a zero-filled 512 MiB arena. Its first
+two little-endian u64 words count the modules and select command (0),
+verifier (1) or library (2). The verification-only executable selects
+its own explicit source closure. A profile number is never permission
+to include a producer. At offset 4096 each module supplies its authority
+word (0 source or 1 host), positive u64 byte length, unmodified UTF-8
+and zero padding to eight bytes. The entire packet must fit in 32 MiB.
+Error reports identify a zero-based module and original byte position.
+Reserved initial words 2 through 6 hold reason, module, position,
+output offset and byte size during compilation. Never execute an output
+after a fault or diagnostic.
+
+## Source
+
+A file is `!s2 (name Module decls [ ... ])`. Names use ASCII letters,
+digits and underscore and may not start with a digit. Files use space,
+LF or CRLF separators. Scope is the exact ordered module set. All
+declarations are bound before bodies. Names and module IDs must be
+unique. The word `nil`, operators and statement names cannot name
+declarations. Source modules cannot declare an `rt_` name. Every
+statement including cold code is checked.
+
+* Use `[fn name result [x y:type ...] [statements]]`, `[global name
+  type]` or `[const name literal]`. Parameters without an annotation
+  are u64. Types are u8, u16, u32, u64, i32, i64, b, m and v. The last
+  is only a void result. A constant is a decimal or hexadecimal u64,
+  boolean `+` or `-`, `nil`, or a single-quoted UTF-8 string.
+* Bind with `[let name value]`, assign with `[set name value]` and
+  return with `[return value]` or `[ret]`. Locals are block scoped,
+  initialized and mutable. No live local may be redeclared. A value
+  call must have a consumer. Void calls are statements.
+* Use `[if b [yes] [no]]`, `[while b [body]]`, `[for i from past
+  [body]]`, `[break]` and `[continue]`. The optional else may be
+  omitted. For bounds are evaluated once, with a checked u64 increment
+  and an exclusive upper limit. Evaluate left to right. Only `select`,
+  `both` and `either` skip unselected expression operands.
+* Checked add, sub, mul, div and rem reject overflow and zero divisors.
+  Append w to add, sub or mul for wraparound. Bitwise and, or, xor,
+  inv, boolean not, shl, lsr, asr, eq, ne, lt, le, gt and ge use the
+  declared type. Shift counts are u64 below the operand bit width.
+  `[cast type value]` checks the value. `[bits type value]` requires
+  equal integer widths. Comparisons of references use handle identity.
+* `[require condition exit]` is fatal. `[raise payload]` propagates a
+  nonnil m through direct Trame calls only. `[attempt [f args...] table]`
+  evaluates a refs table before the arguments, invokes f and writes
+  nil or the raised handle to slot zero. A raised call returns the zero
+  value of its type. Failures while evaluating the arguments propagate
+  to the enclosing caller. A trap cannot be caught. An uncaught raise
+  at an OS boundary is fatal.
+
+## Memory and transport
+
+All m references are opaque. `new` and `refs` make zeroed bytes and
+nil reference slots respectively. The try forms return nil on resource
+exhaustion. The per-call heap budget is 1536 MiB including slabs of
+stable 32-byte descriptors. `len` is bytes or slots. Use `get8` through
+`get64` and `put8` through `put64` with natural byte offsets, and
+`getm` and `putm` with slot indices. All byte operations use u64
+values with a fit check on write. `slice` keeps the root permissions,
+`drop` revokes the handle and releasing an owner revokes every view.
+String literals are immutable. Reference storage cannot be read as
+bytes. `copy` handles overlap. `compare` gives a signed i64. Each call
+to the DLL has a separate thread context and private heap.
+
+The console entry provides counted UTF-8 arguments. `os_input`,
+`os_output` and `os_file_output` return the transferred count or
+all ones on failure. A partial failed operation returns the valid
+prefix first and latches its error. Check `os_flush` or
+`os_close_output` at completion. For a pipe, require consumer EOF,
+ordered comparison and both process statuses. A successful write
+alone cannot confirm consumption. File reads require a local absolute
+drive after resolution, ordinary nonredirected ancestors, no hard
+links, a size bound, an open read-only snapshot, exact EOF and
+unchanged identity on that handle. Use quiescent private directories.
+Path checks do not protect a directory concurrently controlled by
+another principal.
+
+## Native layout
+
+[start.trame](start.trame) emits three disjoint sections with 4096-byte
+alignment and zero timestamp. Text starts at RVA 4096. RIP-relative
+references resolve to code, read-only literals and imports or writable
+zero-filled globals. The relocation block has only absolute padding.
+The read-only section also holds the ordered exception table, unwind
+codes, import names and any sorted DLL exports. The loader populates
+the IAT. Trame procedures use the Windows x64 register and stack
+convention with a fixed, aligned frame of at most 4048 bytes, a saved
+RBP and a separate outgoing area. Raised results use the private RDX
+channel between Trame procedures only. Calls across the OS boundary
+have no such channel. The compiler checks the module, expression,
+parameter, frame, text, read-only and arena bounds before publication.
+
+[launch.trame](launch.trame) pins the executable by a retained read
+handle, starts it suspended with a restricted environment, passes
+three handles and assigns the job before resuming. Audit runs retain
+actual loader events, process lineage, exit status, timeout and
+complete pipe comparison. Only the bound protocol fixture can start
+as a second process under its parent. Device runs admit driver loads.
+Timing runs omit debug events and cannot include a second process.
+The [fixture](../verify/protocol.trame) has no approval authority.
+The [test callback adapter](probe.trame) is outside the DLL closure.
