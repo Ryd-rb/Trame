@@ -174,9 +174,9 @@ impl<'a> Driver<'a> {
         regions[9].initialized(56).map_err(fail)?;
         drop(regions);
         let mut lengths = [0usize; 7];
-        for (length, value) in lengths.iter_mut().zip(data[7][..56].chunks_exact(8)) {
-            *length = usize::try_from(u64::from_le_bytes(value.try_into().unwrap()))
-                .map_err(|_| fail(Fault::Storage))?;
+        for (length, value) in lengths.iter_mut().zip(data[7][..56].as_chunks::<8>().0) {
+            let bytes = u64::from_le_bytes(*value);
+            *length = usize::try_from(bytes).map_err(|_| fail(Fault::Storage))?;
         }
         if lengths[6] != 1
             || lengths[5] as u64 != result.value

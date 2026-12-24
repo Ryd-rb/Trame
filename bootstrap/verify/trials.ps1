@@ -216,10 +216,14 @@ function Test-ProducerMemory {
 }
 
 # Word indexes below use the compiler's scratch and map layout, not byte offsets.
-function New-TrialTable([int] $Count,[hashtable] $Initial,[hashtable] $Expected=@{}) {
+function New-TrialTable([int] $Count,[hashtable] $Initial,[hashtable] $Expected=@{},[switch] $ReadOnly) {
     $seed = @{}
     $written = @{}
     foreach ($k in $Initial.Keys) { $seed[8*$k] = Get-WordBytes $Initial[$k] }
+    if ($ReadOnly) {
+        if ($Expected.Count) { throw 'Read-only trial cannot have expected stores' }
+        return New-TrialRegion (8*$Count) 8 $seed
+    }
     foreach ($k in $Expected.Keys) { $written[8*$k] = Get-WordBytes $Expected[$k] }
     New-TrialRegion (8*$Count) 8 $seed -Exact -Written $written
 }
@@ -567,6 +571,62 @@ function Test-ProducerSchedule {
     }
     Add-Trial us_move_regs '[ptr 0 0] 1 1 2' '' @($hole) -Trace @{length=0}
     Invoke-Trials 'scheduler'
+}
+
+function Test-ProducerDMA {
+    $trials = [Collections.Generic.List[object]]::new()
+    $hole = New-TrialRegion 0 -Exact
+    $object = @(1,1,0,8,8,0,0,1)
+    $loan = @{10=1;18=1;24=0;1183744=$object;1261568=@(2,7,1,4,3,1,0,0,0,1,2,0)}
+    $read = New-TrialTable 1261580 $loan -ReadOnly
+    # The half-open loan [4,7) is exclusive until finish, including
+    # after completion or visibility. Refusal must not release object 1.
+    foreach ($query in '1 0 4','1 7 1','2 4 1') {
+        Add-Trial us_dma_clear "[ptr 0 0] $query" '+' @($read)
+    }
+    foreach ($query in '1 3 2','1 4 1','1 6 2','1 0 8','1 0 0','1 18446744073709551615 1') {
+        Add-Trial us_dma_clear "[ptr 0 0] $query" '-' @($read)
+    }
+    Add-Trial us_retire '[ptr 0 0] 1 1' '-' @($read) -Trace @{stores=0}
+    $pool = $loan.Clone()
+    $pool[1183744] = @(1,4,0,8,8,2,0,1)
+    foreach ($bytes in 8,7) {
+        $pool[4138] = $bytes
+        Add-Trial us_free '[ptr 0 0] 1 1 0 2' '-' @((New-TrialTable 1261580 $pool -ReadOnly)) -Trace @{stores=0}
+    }
+    Add-Trial us_dma_clear '[ptr 0 0] 1 4 1' '+' @((New-TrialTable 1261580 @{18=1;1261568=0} -ReadOnly))
+    Add-Trial us_dma_clear '[ptr 0 0] 1 0 1' '-' @((New-TrialTable 19 @{18=4097} -ReadOnly)) -Trace @{length=1}
+    Add-Trial us_receive '[ptr 0 0] 1 5 7 [ptr 1 0] [ptr 2 0]' '-' @(
+        (New-TrialTable 19 @{18=4097} -ReadOnly),(New-TrialWords @(0,1)),$hole)
+    # Force a conflicting ticket even with an otherwise sufficient grant.
+    # Only the permission workspace may change. Neither store nor submit
+    # may publish a byte, ticket, counter or result in this state.
+    $full = [uint64]::Parse('9223372036854775808')
+    $owned = $loan.Clone()
+    $owned[24] = 1
+    $owned[3674112] = @(1,1,0,8,0,$full)
+    $scratch = @{2625536=@(0,8,0,$full)}
+    $blocked = New-TrialTable 6817793 $owned $scratch
+    Add-Trial us_access_op '[ptr 0 0] 1 1 4 1 [ptr 1 0] [ptr 2 0] +' '-' @($blocked,$hole,$hole)
+    Add-Trial us_submit '[ptr 0 0] 1 5 7 1 [ptr 1 0] [ptr 2 0] 7' '-' @(
+        $blocked,(New-TrialWords @(12,3,1,7,2,0)),$hole)
+    # A missing full share cannot retire the object or complete a ticket.
+    $bare = @{10=1;18=0;24=0;1183744=$object}
+    $gap = @{2625536=@(0,8,0,0)}
+    Add-Trial us_retire '[ptr 0 0] 1 1' '-' @((New-TrialTable 2625540 $bare $gap))
+    $visible = $bare.Clone()
+    $visible[18] = 1
+    $visible[1261568] = @(3,7,1,0,8,1,0,8,0,1,2,4)
+    Add-Trial us_receive '[ptr 0 0] 1 5 7 [ptr 1 0] [ptr 2 0]' '-' @(
+        (New-TrialTable 2625540 $visible $gap),(New-TrialWords @(0,1)),$hole)
+    # Reject an overflowing credit before debiting its sender. A transfer
+    # to the same holder must still prove that it owns the requested share.
+    $both = $bare.Clone()
+    $both[24] = 2
+    $both[3674112] = @(1,1,0,8,0,$full,2,1,0,8,0,$full)
+    Add-Trial us_grant "[ptr 0 0] 1 2 1 0 8 [u128 0 $full] 1" '-' @((New-TrialTable 3674124 $both $scratch))
+    Add-Trial us_grant "[ptr 0 0] 1 1 1 0 8 [u128 0 $full] 0" '-' @((New-TrialTable 2625540 $bare $gap))
+    Invoke-Trials 'dma'
 }
 
 function Test-ProducerUM16 {
@@ -1105,9 +1165,24 @@ function Add-DriverTrial([int[]] $Capacity,[string[]] $Parts,[long] $Fuel=100000
     Add-Trial build_exe $values $expected $regions -Fuel $Fuel
 }
 function Test-DriverGrants {
+    $trials = [Collections.Generic.List[object]]::new()
+    Add-Trial private_status '65' '5'
+    Add-Trial private_status '66' '4'
+    Add-Trial private_status '67' '4'
+    Add-Trial private_status '68' '5'
+    Invoke-Trials 'import-status'
     $paths = @("$work/cases/native/halve.trame","$work/cases/native/choose.trame")
     New-Descriptor 'choose.trc' $paths
     Test-Program 'choose' windows-x64 'choose.trc' -Parts $paths -Descriptor 'choose.trc' -RunExit 42
+    Invoke-Group 'unique-module-names' {
+        New-Mutation $paths[1] 'same-name.trame' 'name Right' 'name Left'
+        New-Descriptor 'same-name.trc' @($paths[0],'same-name.trame')
+        Deny-Program 'same-name' 'windows-x64' 'same-name.trc'
+        $diagnostic = [IO.File]::ReadAllText("$scope/logs/same-name-deny.out",$utf8)
+        if ($diagnostic.TrimEnd() -cne '!1 (code 66 exit 4 format trame.local/1 part 1 value 10)') {
+            throw 'Duplicate module name lost the original part or byte offset'
+        }
+    }
     $left,$right = @($paths | ForEach-Object { [IO.File]::ReadAllText("$scope/$_",$utf8) })
     $files = [Collections.Generic.List[byte[]]]::new()
     $exact = @(131072)

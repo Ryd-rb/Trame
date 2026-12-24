@@ -50,8 +50,8 @@ function Test-ScopeProjection {
     $key = [Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
     $v = [Trame.Storage.Vault]::Create($path,$key)
     try {
-        $sql = $v.GetType().Assembly.GetType('Trame.Storage.Sql').GetMethod('Query','NonPublic,Static')
-        $connection = $v.GetType().GetField('db','NonPublic,Instance').GetValue($v)
+        $sql = $v.GetType().Assembly.GetType('Trame.Storage.Sql').GetMethod('Query',[Reflection.BindingFlags]'NonPublic,Static')
+        $connection = $v.GetType().GetField('db',[Reflection.BindingFlags]'NonPublic,Instance').GetValue($v)
         $ddl = @('CREATE TABLE build_inputs(k)','INSERT INTO build_inputs VALUES (0),(1024),(1024),(2048)',
             'CREATE TABLE alternate(offset_value)','INSERT INTO alternate VALUES (65535)',
             'CREATE TABLE empty_set(k)','CREATE VIEW indirect AS SELECT * FROM build_inputs')

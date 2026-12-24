@@ -113,7 +113,6 @@ function Test-RequestMutation([string] $Variant) {
     $from = 'requests/fixed-generic'
     $dest = "requests/changed-$Variant"
     $request = [IO.File]::ReadAllText("$scope/$from.trc",$utf8)
-    $expected = 4
     if ($Variant -eq 'stale') {
         Copy-Region $from $dest @('loader.trc')
         Write-Record "$scope/$dest/loader.trc" ([IO.File]::ReadAllText("$scope/$from/loader.trc",$utf8) + ' ')
@@ -122,7 +121,6 @@ function Test-RequestMutation([string] $Variant) {
         Copy-Region $from $dest @($member,'plan.trc')
         if ($Variant -eq 'features') {
             Write-Record "$scope/$dest/$member" 'uninstalled-accelerator'
-            $expected = 5
         } else {
             $bytes = [IO.File]::ReadAllBytes("$scope/$from/$member")
             $bytes[0] = $bytes[0] -bxor 1
@@ -132,7 +130,15 @@ function Test-RequestMutation([string] $Variant) {
         $request = $request.Replace((Get-RegionFile $from 'plan.trc'),(Get-RegionFile $dest 'plan.trc'))
     }
     Write-Record "$scope/$dest.trc" $request
-    Start-Stage "region-$Variant" $checker @('rv-request',"$dest.trc",$dest) @($expected)
+    # The request still names the installed base profile. Changed bytes
+    # contradict that contract even if the new byte string names a feature.
+    Start-Stage "region-$Variant" $checker @('rv-request',"$dest.trc",$dest) @(4)
+    if ($Variant -eq 'features') {
+        $reason = [IO.File]::ReadAllText("$scope/logs/region-features.err",$utf8)
+        if ($reason.TrimEnd() -cne "!1 (format trame.recovery-result/1 status divergence part 0 offset 0 message 'RV base feature scope first byte differs: source 116, supplied 117')") {
+            throw 'Missing first differing RV feature byte'
+        }
+    }
 }
 function Test-ChangedJoin {
     $from = 'requests/join-optimized'

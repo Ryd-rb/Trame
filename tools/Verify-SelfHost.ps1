@@ -589,6 +589,18 @@ function New-Mutation([string] $Source,[string] $Dest,[string] $Old,[string] $Ne
 function Test-Finite([string] $Target) {
     $id = $Target.Split('/')[0]
     Test-Program $id $Target 'examples/split.trame'
+    # The source and history buffers have byte grants. The first table
+    # spans both arms of split, including its exact branch boundary.
+    $source = [IO.File]::ReadAllBytes("$scope/products/$id/source.um16")
+    $paths = [IO.File]::ReadAllBytes("$scope/products/$id/paths.bin")
+    if ($source.Length -ne 40 -or [BitConverter]::ToUInt16($source,6) -ne 8 -or $paths.Length -ne 2097152) {
+        throw "Unexpected finite source or history extent for $id"
+    }
+    foreach ($x in 0,2048,2049,65535) {
+        $seen,$taken = if ($x -le 2048) { 63,0 } else { 199,4 }
+        if ([BitConverter]::ToUInt64($paths,16*$x) -ne $seen -or
+            [BitConverter]::ToUInt64($paths,16*$x+8) -ne $taken) { throw "Wrong source history for $id at $x" }
+    }
     if ($Target -notin 'rv64i/1','x86-64/1','aarch64/1') { return }
     $code = [IO.File]::ReadAllBytes("$scope/products/$id/code.bin")
     $pin = [Convert]::ToHexString($code).ToLowerInvariant()
@@ -599,6 +611,21 @@ function Test-Finite([string] $Target) {
     $code[0] = $code[0] -bxor 1
     New-Mutation $plan $wrong $pin ([Convert]::ToHexString($code).ToLowerInvariant())
     Deny-Program "$id-stale" $Target 'examples/split.trame' @('--plan',$wrong) @(4,5)
+}
+function Confirm-C0Build([string] $Id,[string] $Target,[string] $Source,[switch] $Device) {
+    $out = "replays/c0-$Id"
+    $bound = "bindings/$Id"
+    $build = @('build',$Source,'--target',$Target,'--out',$out)
+    $compare = @('compare-packages',"$bound/sources.bin","$bound/lengths.bin","$bound/input.trc","products/$Id",$out)
+    if ($Device) {
+        $build += @('--player',$player)
+        $compare += @($player)
+    }
+    Start-Stage "c0-$Id-build" 'C0/program.exe' $build
+    Start-Stage "c0-$Id-compare" $checker $compare
+    if ((Get-Pin "$scope/$out/program.exe") -cne $pins["products/$Id/program.exe"]) {
+        throw "C0 application changed after admission for $Id"
+    }
 }
 function Test-Native {
     $case = "$work/cases/native"
@@ -611,10 +638,15 @@ function Test-Native {
         $parts = @('stdlib/numbers/scalar.trame',"$case/freight.trame")
         New-Descriptor 'freight.trc' $parts
         Test-Program 'freight' 'windows-x64' 'freight.trc' -Parts $parts -Descriptor 'freight.trc' -RunExit 77
+        Invoke-Group 'c0-library' { Confirm-C0Build 'freight' 'windows-x64' 'freight.trc' }
         New-Mutation 'freight.trc' 'stale.trc' (Get-Pin "$scope/$($parts[1])") ('0' * 64)
         Deny-Program 'stale' 'windows-x64' 'stale.trc'
         New-Descriptor 'forward.trc' @($parts[1],$parts[0])
         Deny-Program 'forward' 'windows-x64' 'forward.trc'
+        $diagnostic = [IO.File]::ReadAllText("$scope/logs/forward-deny.out",$utf8)
+        if ($diagnostic.TrimEnd() -cne '!1 (code 67 exit 4 format trame.local/1 part 0 value 48)') {
+            throw 'Forward reference did not identify its original import'
+        }
         New-Descriptor 'duplicate.trc' @($parts[0],$parts[0],$parts[1])
         Deny-Program 'duplicate' 'windows-x64' 'duplicate.trc'
         New-Mutation $parts[1] 'wrong.trame' 'ceil_div_contract' 'other_contract'
@@ -695,12 +727,21 @@ function Test-Systems {
     }
     Invoke-Group 'rollback' { Test-SeedInvocation 'division' 'rollback' 37 -Write 2 }
     Invoke-Group 'static' { Test-Program 'sys-static' 'rivo.sys-x64/1' 'examples/put.trame' }
-    Invoke-Group 'scheduled' { Test-Program 'scheduled-static' 'systems/1' 'examples/put.trame' }
+    Invoke-Group 'scheduled' {
+        Test-Program 'scheduled-static' 'systems/1' 'examples/put.trame'
+        foreach ($kind in 'products','replays') {
+            $events = [IO.FileInfo]::new("$scope/$kind/scheduled-static/events.bin")
+            if (!$events.Exists -or $events.Length -ne 0) { throw "Expected empty static event file in $kind" }
+        }
+    }
     foreach ($case in 'put','outside','denied','actor','short','overrun') {
         Invoke-Group "schedule-$case" {
             $job = @('--job',"$work/cases/systems/$case.trc")
             if ($case -in 'put','outside') {
                 Test-Program "schedule-$case" 'systems/1' 'examples/put.trame' -Options $job
+                if ([IO.FileInfo]::new("$scope/products/schedule-$case/events.bin").Length -eq 0) {
+                    throw "Missing scheduled execution history for $case"
+                }
             } else {
                 Deny-Program "schedule-$case" 'systems/1' 'examples/put.trame' $job @(4,5)
             }
@@ -802,9 +843,9 @@ function Test-Browser {
         Deny-Program 'web-hook' 'web-app/1' 'inputs/missing.trame' $pair @(4,5)
     }
     Invoke-Group 'web-cold' {
-        New-Mutation $module 'inputs/cold.trame' "[u16 '1']" "[u32 '1']"
-        New-Mutation $app 'inputs/cold-app.trame' (Get-Pin "$scope/$module") (Get-Pin "$scope/inputs/cold.trame")
-        Deny-Program 'web-cold' 'web-app/1' 'inputs/cold-app.trame' @('--module','inputs/cold.trame')
+        New-Mutation $module 'inputs/web-cold.trame' "[u16 '1']" "[u32 '1']"
+        New-Mutation $app 'inputs/cold-app.trame' (Get-Pin "$scope/$module") (Get-Pin "$scope/inputs/web-cold.trame")
+        Deny-Program 'web-cold' 'web-app/1' 'inputs/cold-app.trame' @('--module','inputs/web-cold.trame')
     }
     foreach ($row in @(@('queue','queue 1','queue 0',4),@('guards','guard arg','guard +',5),
         @('read','decimal left','decimal arg',4),@('duplicate','[left right]','[right right]',4))) {
@@ -963,7 +1004,10 @@ function Test-Applications {
     $clock = @("$sample/main.trame","$sample/clock.trame","$sample/dial.trame","$sample/README.trame",$player)
     $compute = @("$scan/main.trame","$scan/helper.trame","$scan/parallel.trame","$scan/graph.trame",$player)
     Invoke-Group 'clock' { Test-Program 'clock' 'surface/1' $sample $clock @('--player',$player) }
-    Invoke-Group 'scan' { Test-Program 'scan' 'device/1' $scan $compute @('--player',$player) }
+    Invoke-Group 'scan' {
+        Test-Program 'scan' 'device/1' $scan $compute @('--player',$player)
+        Invoke-Group 'c0-device' { Confirm-C0Build 'scan' 'device/1' $scan -Device }
+    }
     Invoke-Group 'runtime-pin' {
         New-Mutation $player 'inputs/other-player.trame' 'WinPlayerV1' 'BadPlayerV1'
         Deny-Program 'other-player' 'device/1' $scan @('--player','inputs/other-player.trame') @(4,5)
@@ -978,7 +1022,7 @@ function Test-Applications {
 function Test-ClientResult([string] $Label,[string] $Id,[string[]] $Tokens,
                            [int] $Status,[string] $Pattern,[switch] $Fixture) {
     $policy = if ($Fixture) { 'service' } else { 'audit' }
-    $name = "client-$Label"
+    $name = "client-command-$Label"
     Start-Stage $name "products/$Id/program.exe" $Tokens @($Status) -Policy $policy -Timeout 120000
     $text = [IO.File]::ReadAllText("$scope/logs/$name.out",$utf8)
     if ($text -cnotmatch '\A!1 \(diagnostics \[[^\r\n]*\] exit ([0-6]) format trame.result/1 run [^ \r\n]+ value .+\)\n\z' -or
@@ -992,7 +1036,11 @@ function Test-Clients {
         ForEach-Object { $_.Groups[1].Value })
     Invoke-Group 'client-default' {
         Test-Program 'client' 'client/1' 'client.trc' -Parts $parts -Descriptor 'client.trc'
-        Start-Stage 'client-no-authority' $checker @('check','products/client') @(2)
+        Start-Stage 'client-no-authority' $checker @('check','products/client') @(3)
+        $reason = [IO.File]::ReadAllText("$scope/logs/client-no-authority.err",$utf8)
+        if ($reason.TrimEnd() -cne "!1 (format trame.recovery-result/1 status unsupported part 0 offset 0 message 'client verification requires the separately selected complete client descriptor')") {
+            throw 'The checker must require a separately selected client descriptor'
+        }
     }
     $invalid = @(
         @('missing-target','build','o','--profile','UM-S','--out','dir'),
@@ -1222,7 +1270,7 @@ function Test-Controls {
     . (Join-Path $repo 'bootstrap/verify/trials.ps1')
     foreach ($case in 'Test-ProducerMemory','Test-ProducerTables','Test-ProducerIntern','Test-ProducerDecimal',
              'Test-ProducerDecode','Test-ProducerSizing','Test-ProducerStreams','Test-ProducerArguments',
-             'Test-ProducerTokens','Test-ProducerBindings','Test-ProducerShader','Test-ProducerSchedule',
+             'Test-ProducerTokens','Test-ProducerBindings','Test-ProducerShader','Test-ProducerSchedule','Test-ProducerDMA',
              'Test-ProducerUM16','Test-ProducerSynthesis','Test-ProducerDomain',
              'Test-PlayerLimits','Test-PlayerCounters','Test-PlayerInputs','Test-PlayerRecords') {
         Invoke-Group $case { & $case }

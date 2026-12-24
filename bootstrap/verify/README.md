@@ -35,6 +35,10 @@ $check = './tools/Verify-SelfHost.ps1'
 
 Choose a fresh session name each time. Controls and Recovery are
 independent after Prepare. Programs needs all checked generations.
+Programs also asks C0 itself to compile the multi-module freight program
+and the GPU scan application. The independent verifier compares every
+member with the corresponding C2 product under the original source
+bindings, including the selected player for scan.
 Device needs the admitted applications. With the optional historical
 `-Stage0` executable the Bridge route can run alongside Recovery and
 Compare then checks all ten generation and replay directories together.
