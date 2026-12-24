@@ -59,5 +59,16 @@ void progress_controls(){
     ProofFiniteProduct multiple;multiple.states=4;multiple.initial={0};multiple.edges={{0,1},{1,2},{2,1},{1,3},{3,1}};multiple.require_infinite={0,1,2,3};multiple.accepting={2};multiple.fairness={{1},{3}};auto combined=proof_finite_product(multiple);require(combined.kind==ProofProgressKind::InfiniteViolation && combined.cycle.size()>=4,"Generalized fairness confused different internal visits with one simple cycle.");proof_progress_replay(multiple,combined);auto stale=multiple;stale.fairness={{0}};refused([&]{proof_progress_replay(stale,combined);},"progress.witness");
     auto malformed=multiple;malformed.edges.push_back({4,0});refused([&]{proof_finite_product(malformed);},"progress.edge");malformed=multiple;malformed.fairness[0].push_back(malformed.fairness[0][0]);refused([&]{proof_finite_product(malformed);},"progress.fairness");malformed=multiple;malformed.initial.clear();refused([&]{proof_finite_product(malformed);},"progress.initial");
 }
+void public_product_controls(){
+    // The four original public finite products, supplied as graph inputs to
+    // the independent API. No historical evaluator or stored witness is used.
+    std::array<ProofFiniteProduct,4> graphs;
+    graphs[0].states=2;graphs[0].edges={{0,0},{0,1},{1,1}};graphs[0].fairness={{1,2}};graphs[0].accepting={0};
+    graphs[1].states=4;graphs[1].edges={{0,1},{1,2},{2,1},{1,3},{3,3}};graphs[1].fairness={{1,4},{2,4}};graphs[1].accepting={1};
+    graphs[2].states=2;graphs[2].edges={{0,0},{0,1},{1,1}};graphs[2].fairness={{0}};graphs[2].accepting={1};
+    graphs[3].states=2;graphs[3].edges={{0,0},{0,1}};graphs[3].accepting={1};
+    const std::array<ProofProgressKind,4> kinds={ProofProgressKind::Closed,ProofProgressKind::InfiniteViolation,ProofProgressKind::Unrealizable,ProofProgressKind::Deadlock};
+    for(size_t j=0;j<graphs.size();++j){auto& graph=graphs[j];graph.initial={0};for(uint32_t state=0;state<graph.states;++state)graph.require_infinite.push_back(state);auto result=proof_finite_product(graph);require(result.kind==kinds[j],"Original public fairness product differs from independent complete analysis.");proof_progress_replay(graph,result);}
+}
 } // namespace
-int main(){try{logic_controls();equality_controls();arithmetic_controls();malformed_controls();binding_controls();progress_controls();std::cout<<"independent typed proof and finite progress development controls passed\n";return 0;}catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}
+int main(){try{logic_controls();equality_controls();arithmetic_controls();malformed_controls();binding_controls();progress_controls();public_product_controls();std::cout<<"independent typed proof and finite progress development controls passed\n";return 0;}catch(const std::exception& error){std::cerr<<error.what()<<'\n';return 1;}}

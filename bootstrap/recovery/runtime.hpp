@@ -19,15 +19,27 @@ class EventSink {
     std::ostream* output;
     std::istream* expected;
     uint64_t position = 0, records = 0;
+    int comparison_byte(uint64_t at) {
+        int value;
+        try { value=expected->get(); }
+        catch (...) {
+            if(expected->eof() && !expected->bad())return std::char_traits<char>::eof();
+            throw Error("io",records,at,"cannot read event comparison");
+        }
+        if(expected->bad() || (expected->fail() && !expected->eof()))throw Error("io",records,at,"cannot read event comparison");
+        return value;
+    }
 public:
     EventSink(std::ostream* out = nullptr, std::istream* comparison = nullptr) : output(out), expected(comparison) {}
     void record(const std::vector<uint8_t>& bytes, uint64_t word) {
+        if(bytes.size()>UINT64_MAX-position || records==UINT64_MAX)unsupported(records,position,"event transport position exceeds u64");
         if (output) {
-            output->write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size()));
+            try { output->write(reinterpret_cast<const char*>(bytes.data()), static_cast<std::streamsize>(bytes.size())); }
+            catch (...) { throw Error("io",records,position,"cannot write event stream"); }
             if (!*output) throw Error("io", records, position, "cannot write event stream");
         }
         if (expected) for (size_t i = 0; i < bytes.size(); ++i) {
-            int b = expected->get();
+            int b = comparison_byte(position+i);
             if (b == std::char_traits<char>::eof() || static_cast<uint8_t>(b) != bytes[i])
                 throw Error("divergence", records, position + i,
                     "event stream first differs at word " + std::to_string(word) +
@@ -37,9 +49,8 @@ public:
         position += bytes.size(); ++records;
     }
     void finish() {
-        if (expected && expected->get() != std::char_traits<char>::eof())
+        if (expected && comparison_byte(position) != std::char_traits<char>::eof())
             throw Error("divergence", records, position, "extra event-stream suffix");
-        if (expected && expected->bad()) throw Error("io", records, position, "cannot read event comparison");
     }
 };
 struct Fault { uint8_t code; std::string reason; };
