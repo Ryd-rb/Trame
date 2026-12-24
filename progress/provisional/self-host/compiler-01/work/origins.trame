@@ -9,7 +9,6 @@
   [import decl_header procedure decl_header_contract]
   [import after_list procedure after_list_contract]
   [import punctuation procedure punctuation_contract]
-  [import byte_at procedure byte_at_contract]
   [import span procedure span_contract]
   [fn unique_module [ptr ptr u64 u64 u64 u64] [bool u64] unique_module_contract [
     [entry [[src ptr] [w ptr] [base u64] [part u64] [at u64] [name u64]] [
@@ -106,67 +105,118 @@
   ]]
   [fn row_end [ptr u64 u64] [u64] row_end_contract [
     [entry [[p ptr] [n u64] [start u64]] [
-    ] [s0 go [next [p n start]]]]
+      [s0 [[inside bool]] [lt] [start n]]
+    ] [s1 if inside [begin [p n start]] [missing [start]]]]
+    [begin [[p ptr] [n u64] [start u64]] [
+      [s2 [[d i128]] [cast i128] [start]]
+      [s3 [[q ptr]] [off] [p d]]
+    ] [s4 go [next [q n start]]]]
     [next [[p ptr] [n u64] [i u64]] [
-      [s1 [[c u16]] [call byte_at] [p n i]]
-      [s2 [[end bool]] [eq] [c [u16 '10']]]
-      [s3 [[over bool]] [eq] [c [u16 '256']]]
-      [s4 [[done bool]] [or] [end over]]
-      [s5 [[j u64]] [add] [i [u64 '1']]]
-    ] [s6 if done [finish [j]] [next [p n j]]]]
-    [finish [[j u64]] [
-    ] [s7 ret [j]]]
+      [s5 [[c u8]] [load u8] [p]]
+      [s6 [[line bool]] [eq] [c [u8 '10']]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if line [done [j]] [check [p n j]]]]
+    [check [[p ptr] [n u64] [j u64]] [
+      [s9 [[more bool]] [lt] [j n]]
+    ] [s10 if more [advance [p n j]] [missing [n]]]]
+    [advance [[p ptr] [n u64] [j u64]] [
+      [s11 [[q ptr]] [off] [p [i128 '1']]]
+    ] [s12 go [next [q n j]]]]
+    [missing [[i u64]] [
+      [s13 [[end u64]] [add] [i [u64 '1']]]
+    ] [s14 ret [end]]]
+    [done [[j u64]] [
+    ] [s15 ret [j]]]
   ]]
   [fn row_pc [ptr u64 u64] [u64 u64] row_pc_contract [
     [entry [[p ptr] [n u64] [cursor u64]] [
-    ] [s0 go [find [p n cursor]]]]
+      [s0 [[there bool]] [lt] [cursor n]]
+    ] [s1 if there [find [p n cursor]] [fail [n]]]]
     [find [[p ptr] [n u64] [i u64]] [
-      [s1 [[c u16]] [call byte_at] [p n i]]
-      [s2 [[site bool]] [eq] [c [u16 '83']]]
-      [s3 [[j u64]] [add] [i [u64 '2']]]
-    ] [s4 if site [digits [p n j [u64 '0']]] [skip [p n i]]]]
-    [skip [[p ptr] [n u64] [i u64]] [
-      [s5 [[j u64]] [call row_end] [p n i]]
-      [s6 [[more bool]] [lt] [j n]]
-    ] [s7 if more [find [p n j]] [fail [n]]]]
+      [s2 [[d i128]] [cast i128] [i]]
+      [s3 [[q ptr]] [off] [p d]]
+      [s4 [[c u8]] [load u8] [q]]
+      [s5 [[site bool]] [eq] [c [u8 '83']]]
+      [s6 [[line bool]] [eq] [c [u8 '10']]]
+      [s7 [[j u64]] [add] [i [u64 '1']]]
+    ] [s8 if site [start [p n j]] [skip [p n j line]]]]
+    [skip [[p ptr] [n u64] [j u64] [line bool]] [
+    ] [s9 if line [check [p n j]] [rest [p n j]]]]
+    [rest [[p ptr] [n u64] [j u64]] [
+      [s10 [[k u64]] [call row_end] [p n j]]
+    ] [s11 go [check [p n k]]]]
+    [check [[p ptr] [n u64] [j u64]] [
+      [s12 [[more bool]] [lt] [j n]]
+    ] [s13 if more [find [p n j]] [fail [n]]]]
+    [start [[p ptr] [n u64] [j u64]] [
+      [s14 [[i u64]] [add] [j [u64 '1']]]
+    ] [s15 go [digits [p n i [u64 '0']]]]]
     [digits [[p ptr] [n u64] [i u64] [acc u64]] [
-      [s8 [[c u16]] [call byte_at] [p n i]]
-      [s9 [[tab bool]] [eq] [c [u16 '9']]]
-      [s10 [[j u64]] [add] [i [u64 '1']]]
-    ] [s11 if tab [finish [p n j acc]] [range [p n j acc c]]]]
-    [range [[p ptr] [n u64] [j u64] [acc u64] [c u16]] [
-      [s12 [[lo bool]] [le] [[u16 '48'] c]]
-      [s13 [[hi bool]] [le] [c [u16 '57']]]
-      [s14 [[digit bool]] [and] [lo hi]]
-      [s15 [[small bool]] [le] [acc [u64 '524288']]]
-      [s16 [[ok bool]] [and] [digit small]]
-    ] [s17 if ok [add_digit [p n j acc c]] [fail [n]]]]
-    [add_digit [[p ptr] [n u64] [j u64] [acc u64] [c u16]] [
-      [s18 [[v u64]] [cast u64] [c]]
-      [s19 [[d u64]] [sub] [v [u64 '48']]]
-      [s20 [[t u64]] [mul] [acc [u64 '10']]]
-      [s21 [[next u64]] [add] [t d]]
-    ] [s22 go [digits [p n j next]]]]
+      [s16 [[more bool]] [lt] [i n]]
+    ] [s17 if more [read [p n i acc]] [fail [n]]]]
+    [read [[p ptr] [n u64] [i u64] [acc u64]] [
+      [s18 [[d i128]] [cast i128] [i]]
+      [s19 [[q ptr]] [off] [p d]]
+      [s20 [[c u8]] [load u8] [q]]
+      [s21 [[tab bool]] [eq] [c [u8 '9']]]
+      [s22 [[j u64]] [add] [i [u64 '1']]]
+    ] [s23 if tab [finish [p n j acc]] [range [p n j acc c]]]]
+    [range [[p ptr] [n u64] [j u64] [acc u64] [c u8]] [
+      [s24 [[value u8]] [subw] [c [u8 '48']]]
+      [s25 [[digit bool]] [le] [value [u8 '9']]]
+      [s26 [[small bool]] [le] [acc [u64 '524288']]]
+      [s27 [[ok bool]] [and] [digit small]]
+    ] [s28 if ok [add_digit [p n j acc value]] [fail [n]]]]
+    [add_digit [[p ptr] [n u64] [j u64] [acc u64] [value u8]] [
+      [s29 [[v u64]] [cast u64] [value]]
+      [s30 [[t u64]] [mul] [acc [u64 '10']]]
+      [s31 [[next u64]] [add] [t v]]
+    ] [s32 go [digits [p n j next]]]]
     [finish [[p ptr] [n u64] [j u64] [acc u64]] [
-      [s23 [[end u64]] [call row_end] [p n j]]
-    ] [s24 ret [acc end]]]
+      [s33 [[end u64]] [call row_end] [p n j]]
+    ] [s34 ret [acc end]]]
     [fail [[n u64]] [
-    ] [s25 ret [[u64 '0'] n]]]
+    ] [s35 ret [[u64 '0'] n]]]
+  ]]
+  [fn map_site_cached [ptr u64 u64 u64 u64 u64 u64 ptr u64 u64] [bool] map_site_cached_contract [
+    [entry [[q ptr] [size u64] [part u64] [lo u64] [joined u64] [bound u64] [at u64] [map ptr] [out u64] [pc u64]] [
+      [s0 [[low bool]] [le] [joined at]]
+      [s1 [[high bool]] [lt] [at bound]]
+      [s2 [[inside bool]] [and] [low high]]
+    ] [s3 if inside [parse [q size part lo joined bound at map out pc]] [fail []]]]
+    [parse [[q ptr] [size u64] [part u64] [lo u64] [joined u64] [bound u64] [at u64] [map ptr] [out u64] [pc u64]] [
+      [s4 [[valid bool] [end u64]] [call after_list] [q size at]]
+      [s5 [[fits bool]] [le] [end bound]]
+      [s6 [[ok bool]] [and] [valid fits]]
+    ] [s7 if ok [save [part lo joined at end map out pc]] [fail []]]]
+    [save [[part u64] [lo u64] [joined u64] [at u64] [end u64] [map ptr] [out u64] [pc u64]] [
+      [s8 [[delta u64]] [sub] [at joined]]
+      [s9 [[local u64]] [add] [lo delta]]
+      [s10 [[length u64]] [sub] [end at]]
+      [s11 [[stop u64]] [add] [local length]]
+      [s12 [] [call store_entry] [map out pc part local stop]]
+    ] [s13 ret [[bool +]]]]
+    [fail [] [
+    ] [s14 ret [[bool -]]]]
   ]]
   [fn map_site [ptr u64 ptr u64 u64 ptr u64 u64] [bool] map_site_contract [
     [entry [[q ptr] [size u64] [origins ptr] [k u64] [at u64] [map ptr] [out u64] [pc u64]] [
       [s0 [[one u64]] [add] [k [u64 '1']]]
-      [s1 [[three u64]] [add] [k [u64 '3']]]
-      [s2 [[part u64]] [call get_word] [origins k]]
-      [s3 [[lo u64]] [call get_word] [origins one]]
-      [s4 [[joined u64]] [call get_word] [origins three]]
-      [s5 [[valid bool] [end u64]] [call after_list] [q size at]]
-      [s6 [[delta u64]] [sub] [at joined]]
-      [s7 [[local u64]] [add] [lo delta]]
-      [s8 [[length u64]] [sub] [end at]]
-      [s9 [[stop u64]] [add] [local length]]
-      [s10 [] [call store_entry] [map out pc part local stop]]
-    ] [s11 ret [valid]]]
+      [s1 [[two u64]] [add] [k [u64 '2']]]
+      [s2 [[three u64]] [add] [k [u64 '3']]]
+      [s3 [[part u64]] [call get_word] [origins k]]
+      [s4 [[lo u64]] [call get_word] [origins one]]
+      [s5 [[hi u64]] [call get_word] [origins two]]
+      [s6 [[joined u64]] [call get_word] [origins three]]
+      [s7 [[valid bool]] [le] [lo hi]]
+    ] [s8 if valid [span [q size part lo hi joined at map out pc]] [fail []]]]
+    [span [[q ptr] [size u64] [part u64] [lo u64] [hi u64] [joined u64] [at u64] [map ptr] [out u64] [pc u64]] [
+      [s9 [[length u64]] [sub] [hi lo]]
+      [s10 [[bound u64]] [add] [joined length]]
+      [s11 [[ok bool]] [call map_site_cached] [q size part lo joined bound at map out pc]]
+    ] [s12 ret [ok]]]
+    [fail [] [
+    ] [s13 ret [[bool -]]]]
   ]]
   [fn source_map [ptr ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64] [u8 u64 u64 u64] source_map_contract [
     [entry [[src ptr] [sizes ptr] [count u64] [q ptr] [size u64] [w ptr] [cap u64] [sites ptr] [bytes u64] [origins ptr] [oc u64] [map ptr] [mc u64]] [
@@ -176,11 +226,11 @@
     [begin [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64]] [
       [s3 [[start u64]] [call get_word] [w [u64 '6']]]
       [s4 [[end u64]] [call get_word] [w [u64 '5']]]
-    ] [s5 go [next [count q size w sites bytes origins rows map mc start end [u64 '0'] [u64 '0'] [u64 '0']]]]]
-    [next [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64]] [
+    ] [s5 go [next [count q size w sites bytes origins rows map mc start end [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [next [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64] [part u64] [lo u64] [joined u64] [bound u64]] [
       [s6 [[more bool]] [lt] [i end]]
-    ] [s7 if more [body [count q size w sites bytes origins rows map mc i end k cursor out]] [finish [count rows bytes cursor out]]]]
-    [body [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64]] [
+    ] [s7 if more [body [count q size w sites bytes origins rows map mc i end k cursor out part lo joined bound]] [finish [count rows bytes cursor out]]]]
+    [body [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64] [part u64] [lo u64] [joined u64] [bound u64]] [
       [s8 [[raw u64]] [call get_word] [w i]]
       [s9 [[kind u64]] [lsr] [raw [u8 '32']]]
       [s10 [[at u64]] [and] [raw [u64 '4294967295']]]
@@ -188,41 +238,47 @@
       [s12 [[term bool]] [eq] [kind [u64 '5']]]
       [s13 [[site bool]] [or] [step term]]
       [s14 [[j u64]] [add] [i [u64 '1']]]
-    ] [s15 if site [locate [count q size w sites bytes origins rows map mc j end k cursor out at]] [next [count q size w sites bytes origins rows map mc j end k cursor out]]]]
+    ] [s15 if site [cached [count q size w sites bytes origins rows map mc j end k cursor out part lo joined bound at]] [next [count q size w sites bytes origins rows map mc j end k cursor out part lo joined bound]]]]
+    [cached [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64] [part u64] [lo u64] [joined u64] [bound u64] [at u64]] [
+      [s16 [[inside bool]] [lt] [at bound]]
+    ] [s17 if inside [room [count q size w sites bytes origins rows map mc i end k cursor out part lo joined bound at]] [locate [count q size w sites bytes origins rows map mc i end k cursor out at]]]]
     [locate [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64] [at u64]] [
-      [s16 [[bytepos u64]] [mul] [k [u64 '8']]]
-      [s17 [[more bool]] [lt] [bytepos rows]]
-    ] [s18 if more [range [count q size w sites bytes origins rows map mc i end k cursor out at]] [error [[u8 '70'] count at]]]]
+      [s18 [[bytepos u64]] [mul] [k [u64 '8']]]
+      [s19 [[more bool]] [lt] [bytepos rows]]
+    ] [s20 if more [range [count q size w sites bytes origins rows map mc i end k cursor out at]] [error [[u8 '70'] count at]]]]
     [range [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64] [at u64]] [
-      [s19 [[key u64]] [add] [k [u64 '3']]]
-      [s20 [[start u64]] [call get_word] [origins key]]
-      [s21 [[low u64]] [add] [k [u64 '1']]]
-      [s22 [[high u64]] [add] [k [u64 '2']]]
-      [s23 [[a u64]] [call get_word] [origins low]]
-      [s24 [[b u64]] [call get_word] [origins high]]
-      [s25 [[length u64]] [sub] [b a]]
-      [s26 [[bound u64]] [add] [start length]]
-      [s27 [[inside bool]] [lt] [at bound]]
-      [s28 [[j u64]] [add] [k [u64 '4']]]
-    ] [s29 if inside [room [count q size w sites bytes origins rows map mc i end k cursor out at]] [locate [count q size w sites bytes origins rows map mc i end j cursor out at]]]]
-    [room [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64] [at u64]] [
-      [s30 [[j u64]] [add] [out [u64 '8']]]
-      [s31 [[need u64]] [mul] [j [u64 '8']]]
-      [s32 [[fits bool]] [le] [need mc]]
-    ] [s33 if fits [write [count q size w sites bytes origins rows map mc i end k cursor out at j]] [error [[u8 '69'] count need]]]]
-    [write [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64] [at u64] [j u64]] [
-      [s34 [[pc u64] [pos u64]] [call row_pc] [sites bytes cursor]]
-      [s35 [[present bool]] [lt] [[u64 '0'] pc]]
-      [s36 [[valid bool]] [call map_site] [q size origins k at map out pc]]
-      [s37 [[ok bool]] [and] [present valid]]
-    ] [s38 if ok [next [count q size w sites bytes origins rows map mc i end k pos j]] [error [[u8 '70'] count cursor]]]]
+      [s21 [[key u64]] [add] [k [u64 '3']]]
+      [s22 [[joined u64]] [call get_word] [origins key]]
+      [s23 [[low u64]] [add] [k [u64 '1']]]
+      [s24 [[high u64]] [add] [k [u64 '2']]]
+      [s25 [[lo u64]] [call get_word] [origins low]]
+      [s26 [[hi u64]] [call get_word] [origins high]]
+      [s27 [[length u64]] [sub] [hi lo]]
+      [s28 [[bound u64]] [add] [joined length]]
+      [s29 [[inside bool]] [lt] [at bound]]
+      [s30 [[j u64]] [add] [k [u64 '4']]]
+    ] [s31 if inside [found [count q size w sites bytes origins rows map mc i end k cursor out lo joined bound at j]] [locate [count q size w sites bytes origins rows map mc i end j cursor out at]]]]
+    [found [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64] [lo u64] [joined u64] [bound u64] [at u64] [j u64]] [
+      [s32 [[part u64]] [call get_word] [origins k]]
+    ] [s33 go [room [count q size w sites bytes origins rows map mc i end j cursor out part lo joined bound at]]]]
+    [room [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64] [part u64] [lo u64] [joined u64] [bound u64] [at u64]] [
+      [s34 [[j u64]] [add] [out [u64 '8']]]
+      [s35 [[need u64]] [mul] [j [u64 '8']]]
+      [s36 [[fits bool]] [le] [need mc]]
+    ] [s37 if fits [write [count q size w sites bytes origins rows map mc i end k cursor out part lo joined bound at j]] [error [[u8 '69'] count need]]]]
+    [write [[count u64] [q ptr] [size u64] [w ptr] [sites ptr] [bytes u64] [origins ptr] [rows u64] [map ptr] [mc u64] [i u64] [end u64] [k u64] [cursor u64] [out u64] [part u64] [lo u64] [joined u64] [bound u64] [at u64] [j u64]] [
+      [s38 [[pc u64] [pos u64]] [call row_pc] [sites bytes cursor]]
+      [s39 [[present bool]] [lt] [[u64 '0'] pc]]
+      [s40 [[valid bool]] [call map_site_cached] [q size part lo joined bound at map out pc]]
+      [s41 [[ok bool]] [and] [present valid]]
+    ] [s42 if ok [next [count q size w sites bytes origins rows map mc i end k pos j part lo joined bound]] [error [[u8 '70'] count cursor]]]]
     [finish [[count u64] [rows u64] [bytes u64] [cursor u64] [out u64]] [
-      [s39 [[done bool]] [eq] [bytes cursor]]
-      [s40 [[size u64]] [mul] [out [u64 '8']]]
-    ] [s41 if done [success [count rows size]] [error [[u8 '70'] count cursor]]]]
+      [s43 [[done bool]] [eq] [bytes cursor]]
+      [s44 [[size u64]] [mul] [out [u64 '8']]]
+    ] [s45 if done [success [count rows size]] [error [[u8 '70'] count cursor]]]]
     [success [[count u64] [rows u64] [size u64]] [
-    ] [s42 ret [[u8 '0'] count rows size]]]
+    ] [s46 ret [[u8 '0'] count rows size]]]
     [error [[s u8] [part u64] [value u64]] [
-    ] [s43 ret [s part value [u64 '0']]]]
+    ] [s47 ret [s part value [u64 '0']]]]
   ]]
 ])

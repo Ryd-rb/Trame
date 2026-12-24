@@ -1,7 +1,6 @@
 !s1 (name ScheduledMemory entry us_memory decls [
   [import get_word procedure get_word_contract]
   [import set_word procedure set_word_contract]
-  [import byte_at procedure byte_at_contract]
   [import us_lo procedure us_lo_contract]
   [import us_pair procedure us_pair_contract]
   [import us_bits procedure us_bits_contract]
@@ -25,19 +24,26 @@
   [import us_power procedure us_power_contract]
   [fn us_load_bytes [ptr u64] [u128] us_load_bytes_contract [
     [entry [[bytes ptr] [n u64]] [
-    ] [s0 go [next [bytes n [u128 '0']]]]]
-    [next [[bytes ptr] [n u64] [value u128]] [
-      [s1 [[more bool]] [lt] [[u64 '0'] n]]
-    ] [s2 if more [item [bytes n value]] [done [value]]]]
-    [item [[bytes ptr] [n u64] [value u128]] [
-      [s3 [[i u64]] [sub] [n [u64 '1']]]
-      [s4 [[byte u16]] [call byte_at] [bytes n i]]
-      [s5 [[raw u128]] [cast u128] [byte]]
-      [s6 [[high u128]] [shl] [value [u8 '8']]]
-      [s7 [[v u128]] [or] [high raw]]
-    ] [s8 go [next [bytes i v]]]]
+      [s0 [[some bool]] [lt] [[u64 '0'] n]]
+    ] [s1 if some [first [bytes n]] [done [[u128 '0']]]]]
+    [first [[bytes ptr] [n u64]] [
+      [s2 [[i u64]] [sub] [n [u64 '1']]]
+      [s3 [[at i128]] [cast i128] [i]]
+      [s4 [[p ptr]] [off] [bytes at]]
+    ] [s5 go [read [p i [u128 '0']]]]]
+    [read [[p ptr] [i u64] [value u128]] [
+      [s6 [[x u8]] [load u8] [p]]
+      [s7 [[raw u128]] [cast u128] [x]]
+      [s8 [[high u128]] [shl] [value [u8 '8']]]
+      [s9 [[v u128]] [or] [high raw]]
+      [s10 [[more bool]] [lt] [[u64 '0'] i]]
+    ] [s11 if more [advance [p i v]] [done [v]]]]
+    [advance [[p ptr] [i u64] [v u128]] [
+      [s12 [[q ptr]] [off] [p [i128 '-1']]]
+      [s13 [[j u64]] [sub] [i [u64 '1']]]
+    ] [s14 go [read [q j v]]]]
     [done [[v u128]] [
-    ] [s9 ret [v]]]
+    ] [s15 ret [v]]]
   ]]
   [fn us_access_op [ptr u64 u64 u64 u64 ptr ptr bool] [bool] us_access_op_contract [
     [entry [[d ptr] [owner u64] [id u64] [off u64] [tag u64] [values ptr] [out ptr] [write bool]] [

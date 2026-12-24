@@ -17,16 +17,22 @@
   [import us_shape procedure us_shape_contract]
   [import r2_next procedure r2_next_contract]
   [import front_decl procedure front_decl_contract]
-  [import monitor_pair procedure monitor_pair_contract]
   [import nadvance_tag procedure nadvance_tag_contract]
+  [import us_copy_rows procedure us_copy_rows_contract]
+  [import monitor_literal procedure monitor_literal_contract]
+  [fn us_top_frame [ptr ptr u64] [ptr] us_top_frame_contract [
+    [entry [[d ptr] [task ptr] [actor u64]] [
+      [s0 [[depth u64]] [call get_word] [task [u64 '1']]]
+      [s1 [[at u64]] [mul] [actor [u64 '256']]]
+      [s2 [[index u64]] [add] [at depth]]
+      [s3 [[frame ptr]] [call us_frame] [d index]]
+    ] [s4 ret [frame]]]
+  ]]
   [fn us_top [ptr u64] [ptr ptr] us_top_contract [
     [entry [[d ptr] [actor u64]] [
       [s0 [[task ptr]] [call us_task] [d actor]]
-      [s1 [[depth u64]] [call get_word] [task [u64 '1']]]
-      [s2 [[at u64]] [mul] [actor [u64 '256']]]
-      [s3 [[index u64]] [add] [at depth]]
-      [s4 [[frame ptr]] [call us_frame] [d index]]
-    ] [s5 ret [task frame]]]
+      [s1 [[frame ptr]] [call us_top_frame] [d task actor]]
+    ] [s2 ret [task frame]]]
   ]]
   [fn us_locals [ptr ptr ptr] [ptr ptr] us_locals_contract [
     [entry [[d ptr] [task ptr] [frame ptr]] [
@@ -41,29 +47,23 @@
   ]]
   [fn us_move_regs [ptr u64 u64 u64] [] us_move_regs_contract [
     [entry [[d ptr] [start u64] [after u64] [n u64]] [
-      [s0 [[left bool]] [lt] [after start]]
-      [s1 [[same bool]] [eq] [after start]]
-    ] [s2 if same [done []] [move [d start after n left]]]]
-    [move [[d ptr] [start u64] [after u64] [n u64] [left bool]] [
-    ] [s3 if left [forward [d start after n]] [backward [d start after n]]]]
-    [forward [[d ptr] [start u64] [after u64] [n u64]] [
-      [s4 [[p ptr]] [call us_reg] [d start]]
-      [s5 [[q ptr]] [call us_reg] [d after]]
-      [s6 [] [call us_copy] [p q n]]
-    ] [s7 ret []]]
-    [backward [[d ptr] [start u64] [after u64] [n u64]] [
-      [s8 [[more bool]] [lt] [[u64 '0'] n]]
-    ] [s9 if more [item [d start after n]] [done []]]]
-    [item [[d ptr] [start u64] [after u64] [n u64]] [
-      [s10 [[k u64]] [sub] [n [u64 '1']]]
-      [s11 [[a u64]] [add] [start k]]
-      [s12 [[b u64]] [add] [after k]]
-      [s13 [[p ptr]] [call us_reg] [d a]]
-      [s14 [[q ptr]] [call us_reg] [d b]]
-      [s15 [] [call us_copy] [p q [u64 '1']]]
-    ] [s16 go [backward [d start after k]]]]
+      [s0 [[empty bool]] [eq] [n [u64 '0']]]
+      [s1 [[same bool]] [eq] [start after]]
+      [s2 [[skip bool]] [or] [empty same]]
+    ] [s3 if skip [done []] [move [d start after n]]]]
+    [move [[d ptr] [start u64] [after u64] [n u64]] [
+      [s4 [[left bool]] [lt] [after start]]
+      [s5 [[last u64]] [sub] [n [u64 '1']]]
+      [s6 [[k u64]] [select] [left [u64 '0'] last]]
+      [s7 [[step i128]] [select] [left [i128 '24'] [i128 '-24']]]
+      [s8 [[a u64]] [add] [start k]]
+      [s9 [[b u64]] [add] [after k]]
+      [s10 [[p ptr]] [call us_reg] [d a]]
+      [s11 [[q ptr]] [call us_reg] [d b]]
+      [s12 [] [call us_copy_rows] [p q n step]]
+    ] [s13 ret []]]
     [done [] [
-    ] [s17 ret []]]
+    ] [s14 ret []]]
   ]]
   [fn us_space [ptr u64 u64 u64 u64] [bool] us_space_contract [
     [entry [[d ptr] [actor u64] [need u64] [drop u64] [add u64]] [
@@ -184,22 +184,27 @@
       [s7 [[tag u64]] [select] [bit [u64 '11'] t]]
     ] [s8 ret [tag]]]
   ]]
+  [fn us_operand_tag [ptr u64 ptr ptr u64] [u64] us_operand_tag_contract [
+    [entry [[c ptr] [pos u64] [regs ptr] [dst ptr] [v u64]] [
+      [s0 [[next u64]] [call nadvance_tag] [pos v]]
+      [s1 [[local bool]] [le] [[u64 '16'] v]]
+    ] [s2 if local [local [regs dst v next]] [literal [c pos dst v next]]]]
+    [local [[regs ptr] [dst ptr] [v u64] [next u64]] [
+      [s3 [[i u64]] [sub] [v [u64 '16']]]
+      [s4 [[p ptr]] [call us_var] [regs i]]
+      [s5 [] [call us_copy] [p dst [u64 '1']]]
+    ] [s6 ret [next]]]
+    [literal [[c ptr] [pos u64] [dst ptr] [v u64] [next u64]] [
+      [s7 [[lo u64] [hi u64]] [call monitor_literal] [c pos v]]
+      [s8 [[tag u64]] [call us_literal] [v]]
+      [s9 [] [call us_set] [dst [u64 '0'] tag lo hi]]
+    ] [s10 ret [next]]]
+  ]]
   [fn us_operand [ptr u64 ptr ptr] [u64] us_operand_contract [
     [entry [[c ptr] [pos u64] [regs ptr] [dst ptr]] [
       [s0 [[v u64]] [call get_word] [c pos]]
-      [s1 [[next u64]] [call nadvance_tag] [pos v]]
-      [s2 [[local bool]] [le] [[u64 '16'] v]]
-    ] [s3 if local [local [regs dst v next]] [literal [c pos dst v next]]]]
-    [local [[regs ptr] [dst ptr] [v u64] [next u64]] [
-      [s4 [[i u64]] [sub] [v [u64 '16']]]
-      [s5 [[p ptr]] [call us_var] [regs i]]
-      [s6 [] [call us_copy] [p dst [u64 '1']]]
-    ] [s7 ret [next]]]
-    [literal [[c ptr] [pos u64] [dst ptr] [v u64] [next u64]] [
-      [s8 [[k u64] [lo u64] [hi u64]] [call monitor_pair] [c pos]]
-      [s9 [[tag u64]] [call us_literal] [v]]
-      [s10 [] [call us_set] [dst [u64 '0'] tag lo hi]]
-    ] [s11 ret [next]]]
+      [s1 [[next u64]] [call us_operand_tag] [c pos regs dst v]]
+    ] [s2 ret [next]]]
   ]]
   [fn us_stage [ptr u64 ptr ptr u64] [bool u64 u64] us_stage_contract [
     [entry [[c ptr] [pos u64] [regs ptr] [dst ptr] [start u64]] [
@@ -207,13 +212,13 @@
     [next [[c ptr] [pos u64] [regs ptr] [dst ptr] [n u64]] [
       [s1 [[word u64]] [call get_word] [c pos]]
       [s2 [[end bool]] [eq] [word [u64 '0']]]
-    ] [s3 if end [done [pos n]] [item [c pos regs dst n]]]]
-    [item [[c ptr] [pos u64] [regs ptr] [dst ptr] [n u64]] [
+    ] [s3 if end [done [pos n]] [item [c pos regs dst n word]]]]
+    [item [[c ptr] [pos u64] [regs ptr] [dst ptr] [n u64] [word u64]] [
       [s4 [[room bool]] [lt] [n [u64 '256']]]
-    ] [s5 if room [save [c pos regs dst n]] [fail []]]]
-    [save [[c ptr] [pos u64] [regs ptr] [dst ptr] [n u64]] [
+    ] [s5 if room [save [c pos regs dst n word]] [fail []]]]
+    [save [[c ptr] [pos u64] [regs ptr] [dst ptr] [n u64] [word u64]] [
       [s6 [[row ptr]] [call us_var] [dst n]]
-      [s7 [[k u64]] [call us_operand] [c pos regs row]]
+      [s7 [[k u64]] [call us_operand_tag] [c pos regs row word]]
       [s8 [[j u64]] [add] [n [u64 '1']]]
     ] [s9 go [next [c k regs dst j]]]]
     [done [[pos u64] [n u64]] [

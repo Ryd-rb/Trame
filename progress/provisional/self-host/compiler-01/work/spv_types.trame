@@ -8,7 +8,6 @@
   [import sp_a procedure sp_a_contract]
   [import sp_b procedure sp_b_contract]
   [import sp_c procedure sp_c_contract]
-  [import sp_d procedure sp_d_contract]
   [import sp_put procedure sp_put_contract]
   [import sp_begin procedure sp_begin_contract]
   [import sp_words procedure sp_words_contract]
@@ -64,27 +63,28 @@
   ]]
   [fn sp_constant [ptr u64 u64] [u64] sp_constant_contract [
     [entry [[e ptr] [t u64] [bits u64]] [
-      [s0 [[hi u64]] [shl] [t [u8 '32']]]
-      [s1 [[key u64]] [or] [bits hi]]
-      [s2 [[a u64]] [mulw] [key [u64 '11400714819323198485']]]
-      [s3 [[index u64]] [lsr] [a [u8 '46']]]
-    ] [s4 go [next [e t bits key index [u64 '0']]]]]
-    [next [[e ptr] [t u64] [bits u64] [key u64] [i u64] [probes u64]] [
-      [s5 [[base u64]] [add] [i [u64 '131072']]]
-      [s6 [[value u64]] [call get_word] [e base]]
-      [s7 [[empty bool]] [eq] [value [u64 '0']]]
-    ] [s8 if empty [add [e t bits key base]] [compare [e t bits key i probes value]]]]
-    [compare [[e ptr] [t u64] [bits u64] [key u64] [i u64] [probes u64] [value u64]] [
-      [s9 [[old u64]] [and] [value [u64 '1099511627775']]]
-      [s10 [[same bool]] [eq] [key old]]
-      [s11 [[id u64]] [lsr] [value [u8 '40']]]
-    ] [s12 if same [done [id]] [more [e t bits key i probes]]]]
-    [more [[e ptr] [t u64] [bits u64] [key u64] [i u64] [probes u64]] [
-      [s13 [[j u64]] [add] [i [u64 '1']]]
-      [s14 [[h u64]] [and] [j [u64 '262143']]]
-      [s15 [[count u64]] [add] [probes [u64 '1']]]
-      [s16 [[room bool]] [lt] [count [u64 '262144']]]
-    ] [s17 if room [next [e t bits key h count]] [fail [e]]]]
+      [probe0 [[hi u64]] [shl] [t [u8 '32']]]
+      [probe1 [[key u64]] [or] [bits hi]]
+      [probe2 [[a u64]] [mulw] [key [u64 '11400714819323198485']]]
+      [probe3 [[index u64]] [lsr] [a [u8 '46']]]
+    ] [probe4 go [next [e t bits key index index]]]]
+    [next [[e ptr] [t u64] [bits u64] [key u64] [i u64] [first u64]] [
+      [probe5 [[base u64]] [add] [i [u64 '131072']]]
+      [probe6 [[value u64]] [call get_word] [e base]]
+      [probe7 [[empty bool]] [eq] [value [u64 '0']]]
+    ] [probe8 if empty [add [e t bits key base]] [compare [e t bits key i first value]]]]
+    [compare [[e ptr] [t u64] [bits u64] [key u64] [i u64] [first u64] [value u64]] [
+      [probe9 [[old u64]] [and] [value [u64 '1099511627775']]]
+      [probe10 [[same bool]] [eq] [key old]]
+    ] [probe11 if same [found [value]] [more [e t bits key i first]]]]
+    [found [[value u64]] [
+      [probe12 [[id u64]] [lsr] [value [u8 '40']]]
+    ] [probe13 go [done [id]]]]
+    [more [[e ptr] [t u64] [bits u64] [key u64] [i u64] [first u64]] [
+      [probe14 [[j u64]] [add] [i [u64 '1']]]
+      [probe15 [[h u64]] [and] [j [u64 '262143']]]
+      [probe16 [[full bool]] [eq] [h first]]
+    ] [probe17 if full [fail [e]] [next [e t bits key h first]]]]
     [add [[e ptr] [t u64] [bits u64] [key u64] [base u64]] [
       [s18 [[type u64]] [call sp_type] [e t]]
       [s19 [[id u64]] [call sp_id] [e]]
@@ -160,27 +160,31 @@
   ]]
   [fn sp_signature [ptr u64 ptr u64] [u64] sp_signature_contract [
     [entry [[e ptr] [result u64] [params ptr] [n u64]] [
-      [s0 [[len u64]] [call get_word] [e [u64 '10']]]
-    ] [s1 go [next [e result params n len [u64 '0']]]]]
-    [next [[e ptr] [result u64] [params ptr] [n u64] [len u64] [i u64]] [
-      [s2 [[more bool]] [lt] [i len]]
-      [s3 [[stride u64]] [mul] [i [u64 '68']]]
-      [s4 [[base u64]] [add] [stride [u64 '16384']]]
-      [s5 [[row ptr]] [call slot] [e base]]
-    ] [s6 if more [check [e result params n len i row]] [new [e result params n len row]]]]
+      [lookup0 [[len u64]] [call get_word] [e [u64 '10']]]
+      [lookup1 [[row ptr]] [call slot] [e [u64 '16384']]]
+    ] [lookup2 go [next [e result params n len [u64 '0'] row]]]]
+    [next [[e ptr] [result u64] [params ptr] [n u64] [len u64] [i u64] [row ptr]] [
+      [lookup3 [[more bool]] [lt] [i len]]
+    ] [lookup4 if more [check [e result params n len i row]] [new [e result params n len row]]]]
     [check [[e ptr] [result u64] [params ptr] [n u64] [len u64] [i u64] [row ptr]] [
-      [s7 [[t u64]] [call get_word] [row [u64 '0']]]
-      [s8 [[m u64]] [call get_word] [row [u64 '1']]]
-      [s9 [[a bool]] [eq] [t result]]
-      [s10 [[b bool]] [eq] [m n]]
-      [s11 [[ok bool]] [and] [a b]]
-      [s12 [[j u64]] [add] [i [u64 '1']]]
-    ] [s13 if ok [compare [e result params n len j row]] [next [e result params n len j]]]]
-    [compare [[e ptr] [result u64] [params ptr] [n u64] [len u64] [j u64] [row ptr]] [
-      [s14 [[types ptr]] [call slot] [row [u64 '3']]]
-      [s15 [[equal bool]] [call sp_equal] [types params n]]
-      [s16 [[id u64]] [call get_word] [row [u64 '2']]]
-    ] [s17 if equal [done [id]] [next [e result params n len j]]]]
+      [lookup5 [[t u64]] [call get_word] [row [u64 '0']]]
+      [lookup6 [[match bool]] [eq] [t result]]
+    ] [lookup7 if match [size [e result params n len i row]] [advance [e result params n len i row]]]]
+    [size [[e ptr] [result u64] [params ptr] [n u64] [len u64] [i u64] [row ptr]] [
+      [lookup8 [[m u64]] [call get_word] [row [u64 '1']]]
+      [lookup9 [[same bool]] [eq] [m n]]
+    ] [lookup10 if same [compare [e result params n len i row]] [advance [e result params n len i row]]]]
+    [compare [[e ptr] [result u64] [params ptr] [n u64] [len u64] [i u64] [row ptr]] [
+      [lookup11 [[types ptr]] [off] [row [i128 '24']]]
+      [lookup12 [[equal bool]] [call sp_equal] [types params n]]
+    ] [lookup13 if equal [found [row]] [advance [e result params n len i row]]]]
+    [found [[row ptr]] [
+      [lookup14 [[id u64]] [call get_word] [row [u64 '2']]]
+    ] [lookup15 ret [id]]]
+    [advance [[e ptr] [result u64] [params ptr] [n u64] [len u64] [i u64] [row ptr]] [
+      [lookup16 [[j u64]] [add] [i [u64 '1']]]
+      [lookup17 [[following ptr]] [off] [row [i128 '544']]]
+    ] [lookup18 go [next [e result params n len j following]]]]
     [new [[e ptr] [result u64] [params ptr] [n u64] [len u64] [row ptr]] [
       [s18 [[small bool]] [le] [n [u64 '64']]]
       [s19 [[some bool]] [lt] [len [u64 '1024']]]

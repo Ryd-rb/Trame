@@ -3,7 +3,6 @@
   [import get_word procedure get_word_contract]
   [import set_word procedure set_word_contract]
   [import slot procedure slot_contract]
-  [import key_scalar procedure key_scalar_contract]
   [import span procedure span_contract]
   [import join_equal procedure join_equal_contract]
   [import key_hash procedure key_hash_contract]
@@ -11,6 +10,7 @@
   [import wire_expect procedure wire_expect_contract]
   [import code_type procedure code_type_contract]
   [import xzero procedure xzero_contract]
+  [import wire_scalar procedure wire_scalar_contract]
   [fn span_parts [u64] [u64 u64] span_parts_contract [
     [entry [[value u64]] [
       [s0 [[a u64]] [and] [value [u64 '4294967295']]]
@@ -48,8 +48,8 @@
       [s9 [[v u64]] [select] [same [u64 '0'] order]]
     ] [s10 ret [v]]]
     [read [[p ptr] [a u64] [b u64] [q ptr] [c u64] [d u64]] [
-      [s11 [[x u32] [i u64]] [call key_scalar] [p b a]]
-      [s12 [[y u32] [j u64]] [call key_scalar] [q d c]]
+      [s11 [[x u32] [i u64]] [call wire_scalar] [p b a]]
+      [s12 [[y u32] [j u64]] [call wire_scalar] [q d c]]
       [s13 [[same bool]] [eq] [x y]]
     ] [s14 if same [next [p i b q j d]] [decide [x y]]]]
     [decide [[x u32] [y u32]] [
@@ -147,50 +147,58 @@
   ]]
   [fn front_intern [ptr ptr u64] [u64] front_intern_contract [
     [entry [[h ptr] [items ptr] [n u64]] [
-      [empty [[none bool]] [eq] [n [u64 '0']]]
-    ] [start if none [done [[u64 '0']]] [lookup [h items n]]]]
+      [s0 [[none bool]] [eq] [n [u64 '0']]]
+    ] [s1 if none [done [[u64 '0']]] [lookup [h items n]]]]
     [lookup [[h ptr] [items ptr] [n u64]] [
-      [s0 [[table ptr]] [call byte_ptr] [h [u64 '10518528']]]
-      [s1 [[end u64]] [call get_word] [h [u64 '5']]]
-    ] [s2 go [next [h items n table end [u64 '1']]]]]
+      [s2 [[table ptr]] [call byte_ptr] [h [u64 '10518528']]]
+      [s3 [[end u64]] [call get_word] [h [u64 '5']]]
+    ] [s4 go [next [h items n table end [u64 '1']]]]]
     [next [[h ptr] [items ptr] [n u64] [table ptr] [end u64] [pos u64]] [
-      [s3 [[more bool]] [lt] [pos end]]
-      [s4 [[first u64]] [add] [pos [u64 '1']]]
-    ] [s5 if more [match [h items n table end pos first]] [extend [h items n table pos first]]]]
+      [s5 [[more bool]] [lt] [pos end]]
+      [s6 [[first u64]] [add] [pos [u64 '1']]]
+    ] [s7 if more [match [h items n table end pos first]] [extend [h items n table pos first]]]]
     [match [[h ptr] [items ptr] [n u64] [table ptr] [end u64] [pos u64] [first u64]] [
-      [s6 [[count u64]] [call get_word] [table pos]]
-      [s7 [[after u64]] [add] [first count]]
-      [s8 [[same bool]] [eq] [count n]]
-    ] [s9 if same [compare [h items n table end pos first after [u64 '0']]] [next [h items n table end after]]]]
-    [compare [[h ptr] [items ptr] [n u64] [table ptr] [end u64] [pos u64] [first u64] [after u64] [i u64]] [
-      [s10 [[done bool]] [eq] [i n]]
-    ] [s11 if done [done [pos]] [element [h items n table end pos first after i]]]]
-    [element [[h ptr] [items ptr] [n u64] [table ptr] [end u64] [pos u64] [first u64] [after u64] [i u64]] [
-      [s12 [[k u64]] [add] [first i]]
-      [s13 [[a u64]] [call get_word] [table k]]
-      [s14 [[b u64]] [call get_word] [items i]]
-      [s15 [[same bool]] [eq] [a b]]
-      [s16 [[j u64]] [add] [i [u64 '1']]]
-    ] [s17 if same [compare [h items n table end pos first after j]] [next [h items n table end after]]]]
+      [s8 [[count u64]] [call get_word] [table pos]]
+      [s9 [[after u64]] [add] [first count]]
+      [s10 [[same bool]] [eq] [count n]]
+    ] [s11 if same [begin [h items n table end pos first after]] [next [h items n table end after]]]]
+    [begin [[h ptr] [items ptr] [n u64] [table ptr] [end u64] [pos u64] [first u64] [after u64]] [
+      [s12 [[start ptr]] [call slot] [table first]]
+    ] [s13 go [compare [h items n table end pos after start items n]]]]
+    [compare [[h ptr] [items ptr] [n u64] [table ptr] [end u64] [pos u64] [after u64] [a ptr] [b ptr] [left u64]] [
+      [s14 [[x u64]] [load u64] [a]]
+      [s15 [[y u64]] [load u64] [b]]
+      [s16 [[same bool]] [eq] [x y]]
+    ] [s17 if same [checked [h items n table end pos after a b left]] [next [h items n table end after]]]]
+    [checked [[h ptr] [items ptr] [n u64] [table ptr] [end u64] [pos u64] [after u64] [a ptr] [b ptr] [left u64]] [
+      [s18 [[more bool]] [lt] [[u64 '1'] left]]
+    ] [s19 if more [advance [h items n table end pos after a b left]] [done [pos]]]]
+    [advance [[h ptr] [items ptr] [n u64] [table ptr] [end u64] [pos u64] [after u64] [a ptr] [b ptr] [left u64]] [
+      [s20 [[nexta ptr]] [off] [a [i128 '8']]]
+      [s21 [[nextb ptr]] [off] [b [i128 '8']]]
+      [s22 [[count u64]] [sub] [left [u64 '1']]]
+    ] [s23 go [compare [h items n table end pos after nexta nextb count]]]]
     [extend [[h ptr] [items ptr] [n u64] [table ptr] [pos u64] [first u64]] [
-      [s18 [[after u64]] [add] [first n]]
-      [s19 [[room bool]] [le] [after [u64 '524288']]]
-    ] [s20 if room [write [h items n table pos first after]] [done [[u64 '524288']]]]]
+      [s24 [[after u64]] [add] [first n]]
+      [s25 [[room bool]] [le] [after [u64 '524288']]]
+    ] [s26 if room [write [h items n table pos first after]] [done [[u64 '524288']]]]]
     [write [[h ptr] [items ptr] [n u64] [table ptr] [pos u64] [first u64] [after u64]] [
-      [s21 [] [call set_word] [h [u64 '5'] after]]
-      [s22 [] [call set_word] [table pos n]]
-    ] [s23 go [copy [items n table pos first [u64 '0']]]]]
-    [copy [[items ptr] [n u64] [table ptr] [pos u64] [first u64] [i u64]] [
-      [s24 [[more bool]] [lt] [i n]]
-    ] [s25 if more [save [items n table pos first i]] [done [pos]]]]
-    [save [[items ptr] [n u64] [table ptr] [pos u64] [first u64] [i u64]] [
-      [s26 [[v u64]] [call get_word] [items i]]
-      [s27 [[k u64]] [add] [first i]]
-      [s28 [] [call set_word] [table k v]]
-      [s29 [[j u64]] [add] [i [u64 '1']]]
-    ] [s30 go [copy [items n table pos first j]]]]
+      [s27 [] [call set_word] [h [u64 '5'] after]]
+      [s28 [] [call set_word] [table pos n]]
+      [s29 [[start ptr]] [call slot] [table first]]
+    ] [s30 go [copy [items start pos n]]]]
+    [copy [[items ptr] [row ptr] [pos u64] [n u64]] [
+      [s31 [[v u64]] [load u64] [items]]
+      [s32 [] [store u64] [row v]]
+      [s33 [[left u64]] [sub] [n [u64 '1']]]
+      [s34 [[more bool]] [lt] [[u64 '0'] left]]
+    ] [s35 if more [step [items row pos left]] [done [pos]]]]
+    [step [[items ptr] [row ptr] [pos u64] [left u64]] [
+      [s36 [[x ptr]] [off] [items [i128 '8']]]
+      [s37 [[y ptr]] [off] [row [i128 '8']]]
+    ] [s38 go [copy [x y pos left]]]]
     [done [[value u64]] [
-    ] [s31 ret [value]]]
+    ] [s39 ret [value]]]
   ]]
   [fn front_type [ptr u64 u64 ptr u64 u64] [u64 u64] front_type_contract [
     [entry [[p ptr] [n u64] [i u64] [h ptr] [cursor u64] [depth u64]] [

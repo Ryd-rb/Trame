@@ -11,7 +11,6 @@
   [import wire_nat procedure wire_nat_contract]
   [import wire_nibble procedure wire_nibble_contract]
   [import identifier procedure identifier_contract]
-  [import key_scalar procedure key_scalar_contract]
   [import r2_put procedure r2_put_contract]
   [import r2_at procedure r2_at_contract]
   [import r2_pos procedure r2_pos_contract]
@@ -19,6 +18,7 @@
   [import r2_kind procedure r2_kind_contract]
   [import r2_data procedure r2_data_contract]
   [import site_byte procedure site_byte_contract]
+  [import wire_scalar procedure wire_scalar_contract]
   [fn us_tree [ptr u64 ptr u64] [bool u64] us_tree_contract [
     [entry [[p ptr] [n u64] [w ptr] [pos u64]] [
       [s0 [[node u64]] [call get_word] [w [u64 '8']]]
@@ -200,19 +200,19 @@
       [s1 [[more bool]] [lt] [i end]]
     ] [s2 if more [high [p i end dst cap marks count]] [done [count]]]]
     [high [[p ptr] [i u64] [end u64] [dst ptr] [cap u64] [marks bool] [count u64]] [
-      [s3 [[a u32] [j u64]] [call key_scalar] [p end i]]
+      [s3 [[a u32] [j u64]] [call wire_scalar] [p end i]]
       [s4 [[room bool]] [lt] [count cap]]
       [s5 [[pair bool]] [lt] [j end]]
       [s6 [[ok bool]] [and] [pair room]]
     ] [s7 if ok [low [p j end dst cap marks count a]] [fail []]]]
     [low [[p ptr] [j u64] [end u64] [dst ptr] [cap u64] [marks bool] [count u64] [a u32]] [
-      [s8 [[b u32] [k u64]] [call key_scalar] [p end j]]
+      [s8 [[b u32] [k u64]] [call wire_scalar] [p end j]]
       [s9 [[x u64]] [call wire_nibble] [a]]
       [s10 [[y u64]] [call wire_nibble] [b]]
       [s11 [[u bool]] [lt] [x [u64 '16']]]
       [s12 [[v bool]] [lt] [y [u64 '16']]]
       [s13 [[both bool]] [and] [u v]]
-      [s14 [[z u64]] [mul] [x [u64 '16']]]
+      [s14 [[z u64]] [shl] [x [u8 '4']]]
       [s15 [[t u64]] [add] [z y]]
       [s16 [[mark bool]] [le] [t [u64 '1']]]
       [s17 [[valid bool]] [select] [marks mark [bool +]]]

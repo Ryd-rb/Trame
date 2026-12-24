@@ -2,7 +2,6 @@
   [import get_word procedure get_word_contract]
   [import set_word procedure set_word_contract]
   [import byte_ptr procedure byte_ptr_contract]
-  [import slot procedure slot_contract]
   [import us_var procedure us_var_contract]
   [import us_pair procedure us_pair_contract]
   [import us_lo procedure us_lo_contract]
@@ -19,6 +18,7 @@
   [import r2_at procedure r2_at_contract]
   [import r2_next procedure r2_next_contract]
   [import ap_tag procedure ap_tag_contract]
+  [import us_reg procedure us_reg_contract]
   [fn us_rule_number [ptr ptr u64 ptr] [u64] us_rule_number_contract [
     [entry [[j ptr] [w ptr] [node u64] [args ptr]] [
       [s0 [[t u128]] [call ap_tag] [j w node [u64 '0']]]
@@ -130,21 +130,26 @@
   ]]
   [fn us_refers [ptr u64 u64] [bool] us_refers_contract [
     [entry [[values ptr] [n u64] [id u64]] [
-    ] [s0 go [next [values n id [u64 '0']]]]]
-    [next [[values ptr] [n u64] [id u64] [i u64]] [
-      [s1 [[more bool]] [lt] [i n]]
-    ] [s2 if more [value [values n id i]] [done [[bool -]]]]]
-    [value [[values ptr] [n u64] [id u64] [i u64]] [
-      [s3 [[v ptr]] [call us_var] [values i]]
-      [s4 [[tag u64]] [call get_word] [v [u64 '0']]]
-      [s5 [[who u64]] [call get_word] [v [u64 '2']]]
-      [s6 [[ptr bool]] [eq] [tag [u64 '12']]]
+      [s0 [[some bool]] [lt] [[u64 '0'] n]]
+    ] [s1 if some [read [values n id]] [done [[bool -]]]]]
+    [read [[p ptr] [n u64] [id u64]] [
+      [s2 [[tag u64]] [load u64] [p]]
+      [s3 [[pointer bool]] [eq] [tag [u64 '12']]]
+    ] [s4 if pointer [object [p n id]] [next [p n id]]]]
+    [object [[p ptr] [n u64] [id u64]] [
+      [s5 [[field ptr]] [off] [p [i128 '16']]]
+      [s6 [[who u64]] [load u64] [field]]
       [s7 [[same bool]] [eq] [who id]]
-      [s8 [[hit bool]] [and] [ptr same]]
-      [s9 [[k u64]] [add] [i [u64 '1']]]
-    ] [s10 if hit [done [[bool +]]] [next [values n id k]]]]
+    ] [s8 if same [done [[bool +]]] [next [p n id]]]]
+    [next [[p ptr] [n u64] [id u64]] [
+      [s9 [[left u64]] [sub] [n [u64 '1']]]
+      [s10 [[more bool]] [lt] [[u64 '0'] left]]
+    ] [s11 if more [advance [p left id]] [done [[bool -]]]]]
+    [advance [[p ptr] [n u64] [id u64]] [
+      [s12 [[v ptr]] [off] [p [i128 '24']]]
+    ] [s13 go [read [v n id]]]]
     [done [[hit bool]] [
-    ] [s11 ret [hit]]]
+    ] [s14 ret [hit]]]
   ]]
   [fn us_payload [ptr u64] [ptr] us_payload_contract [
     [entry [[h ptr] [offset u64]] [
@@ -154,32 +159,47 @@
   ]]
   [fn us_stack_clear [ptr ptr u64 u64 u64] [bool] us_stack_clear_contract [
     [entry [[h ptr] [d ptr] [id u64] [lo u64] [hi u64]] [
-      [s0 [[n u64]] [call get_word] [d [u64 '15']]]
-      [s1 [[all ptr]] [call slot] [d [u64 '1839104']]]
-      [s2 [[tail ptr]] [call us_var] [all hi]]
-      [s3 [[left u64]] [sub] [n hi]]
-      [s4 [[a bool]] [call us_refers] [all lo id]]
-      [s5 [[b bool]] [call us_refers] [tail left id]]
-      [s6 [[live bool]] [or] [a b]]
-      [s7 [[count u64]] [call get_word] [d [u64 '17']]]
-    ] [s8 if live [done [[bool -]]] [next [h d id count [u64 '1']]]]]
-    [next [[h ptr] [d ptr] [id u64] [count u64] [i u64]] [
-      [s9 [[more bool]] [le] [i count]]
-    ] [s10 if more [channel [h d id count i]] [done [[bool +]]]]]
-    [channel [[h ptr] [d ptr] [id u64] [count u64] [i u64]] [
-      [s11 [[row ptr]] [call us_chan] [d i]]
-      [s12 [[phase u64]] [call get_word] [row [u64 '2']]]
-      [s13 [[posted bool]] [eq] [phase [u64 '1']]]
-      [s14 [[k u64]] [add] [i [u64 '1']]]
-    ] [s15 if posted [payload [h d id count k row]] [next [h d id count k]]]]
-    [payload [[h ptr] [d ptr] [id u64] [count u64] [k u64] [row ptr]] [
-      [s16 [[offset u64]] [call get_word] [row [u64 '6']]]
-      [s17 [[size u64]] [call get_word] [row [u64 '7']]]
-      [s18 [[values ptr]] [call us_payload] [h offset]]
-      [s19 [[live bool]] [call us_refers] [values size id]]
-    ] [s20 if live [done [[bool -]]] [next [h d id count k]]]]
+      [s0 [[prefix bool]] [lt] [[u64 '0'] lo]]
+    ] [s1 if prefix [prefix [h d id lo hi]] [tail [h d id hi]]]]
+    [prefix [[h ptr] [d ptr] [id u64] [lo u64] [hi u64]] [
+      [s2 [[all ptr]] [call us_reg] [d [u64 '0']]]
+      [s3 [[live bool]] [call us_refers] [all lo id]]
+    ] [s4 if live [done [[bool -]]] [tail [h d id hi]]]]
+    [tail [[h ptr] [d ptr] [id u64] [hi u64]] [
+      [s5 [[n u64]] [call get_word] [d [u64 '15']]]
+      [s6 [[left u64]] [sub] [n hi]]
+      [s7 [[more bool]] [lt] [[u64 '0'] left]]
+    ] [s8 if more [suffix [h d id hi left]] [channels [h d id]]]]
+    [suffix [[h ptr] [d ptr] [id u64] [hi u64] [left u64]] [
+      [s9 [[values ptr]] [call us_reg] [d hi]]
+      [s10 [[live bool]] [call us_refers] [values left id]]
+    ] [s11 if live [done [[bool -]]] [channels [h d id]]]]
+    [channels [[h ptr] [d ptr] [id u64]] [
+      [s12 [[count u64]] [call get_word] [d [u64 '17']]]
+      [s13 [[some bool]] [lt] [[u64 '0'] count]]
+    ] [s14 if some [start [h d id count]] [done [[bool +]]]]]
+    [start [[h ptr] [d ptr] [id u64] [count u64]] [
+      [s15 [[row ptr]] [call us_chan] [d [u64 '1']]]
+    ] [s16 go [channel [h id count row]]]]
+    [channel [[h ptr] [id u64] [count u64] [row ptr]] [
+      [s17 [[phase u64]] [call get_word] [row [u64 '2']]]
+      [s18 [[posted bool]] [eq] [phase [u64 '1']]]
+    ] [s19 if posted [payload [h id count row]] [next [h id count row]]]]
+    [payload [[h ptr] [id u64] [count u64] [row ptr]] [
+      [s20 [[offset u64]] [call get_word] [row [u64 '6']]]
+      [s21 [[size u64]] [call get_word] [row [u64 '7']]]
+      [s22 [[values ptr]] [call us_payload] [h offset]]
+      [s23 [[live bool]] [call us_refers] [values size id]]
+    ] [s24 if live [done [[bool -]]] [next [h id count row]]]]
+    [next [[h ptr] [id u64] [count u64] [row ptr]] [
+      [s25 [[left u64]] [sub] [count [u64 '1']]]
+      [s26 [[more bool]] [lt] [[u64 '0'] left]]
+    ] [s27 if more [advance [h id left row]] [done [[bool +]]]]]
+    [advance [[h ptr] [id u64] [left u64] [row ptr]] [
+      [s28 [[q ptr]] [off] [row [i128 '64']]]
+    ] [s29 go [channel [h id left q]]]]
     [done [[ok bool]] [
-    ] [s21 ret [ok]]]
+    ] [s30 ret [ok]]]
   ]]
   [fn us_reclaim [ptr ptr ptr ptr ptr u64] [bool] us_reclaim_contract [
     [entry [[h ptr] [d ptr] [task ptr] [frame ptr] [values ptr] [n u64]] [

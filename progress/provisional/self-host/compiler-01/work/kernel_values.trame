@@ -127,32 +127,31 @@
     [text [[p ptr] [w ptr] [node u64]] [
       [s3 [[name u64]] [call r2_data] [w node]]
       [s4 [[a u64] [b u64]] [call span_parts] [name]]
-    ] [s5 go [next [p a b [u64 '0'] [u64 '0']]]]]
-    [next [[p ptr] [i u64] [end u64] [count u64] [value u64]] [
-      [s6 [[more bool]] [lt] [i end]]
-    ] [s7 if more [digit [p i end count value]] [last [count value]]]]
-    [digit [[p ptr] [i u64] [end u64] [count u64] [value u64]] [
-      [s8 [[x u32] [j u64]] [call key_scalar] [p end i]]
-      [s9 [[room bool]] [lt] [count [u64 '8']]]
-      [s10 [[small bool]] [lt] [x [u32 '128']]]
-      [s11 [[ok bool]] [and] [room small]]
-    ] [s12 if ok [nibble [p j end count value x]] [fail []]]]
-    [nibble [[p ptr] [j u64] [end u64] [count u64] [value u64] [x u32]] [
-      [s13 [[byte u16]] [cast u16] [x]]
-      [s14 [[digit u32]] [call lex_hex] [byte]]
-      [s15 [[v u64]] [cast u64] [digit]]
-      [s16 [[ok bool]] [lt] [v [u64 '16']]]
-      [s17 [[high u64]] [shl] [value [u8 '4']]]
-      [s18 [[bits u64]] [or] [high v]]
-      [s19 [[k u64]] [add] [count [u64 '1']]]
-    ] [s20 if ok [next [p j end k bits]] [fail []]]]
-    [last [[count u64] [value u64]] [
-      [s21 [[some bool]] [lt] [[u64 '0'] count]]
+      [s5 [[some bool]] [lt] [a b]]
+    ] [s6 if some [digit [p a b [u64 '0'] [u32 '0']]] [fail []]]]
+    [digit [[p ptr] [i u64] [end u64] [count u64] [value u32]] [
+      [s7 [[x u32] [j u64]] [call key_scalar] [p end i]]
+      [s8 [[room bool]] [lt] [count [u64 '8']]]
+      [s9 [[small bool]] [lt] [x [u32 '128']]]
+      [s10 [[ok bool]] [and] [room small]]
+    ] [s11 if ok [nibble [p j end count value x]] [fail []]]]
+    [nibble [[p ptr] [j u64] [end u64] [count u64] [value u32] [x u32]] [
+      [s12 [[byte u16]] [cast u16] [x]]
+      [s13 [[digit u32]] [call lex_hex] [byte]]
+      [s14 [[ok bool]] [lt] [digit [u32 '16']]]
+      [s15 [[high u32]] [shl] [value [u8 '4']]]
+      [s16 [[bits u32]] [or] [high digit]]
+      [s17 [[k u64]] [add] [count [u64 '1']]]
+    ] [s18 if ok [next [p j end k bits]] [fail []]]]
+    [next [[p ptr] [j u64] [end u64] [count u64] [bits u32]] [
+      [s19 [[more bool]] [lt] [j end]]
+    ] [s20 if more [digit [p j end count bits]] [last [bits]]]]
+    [last [[bits u32]] [
+      [s21 [[value u64]] [cast u64] [bits]]
       [s22 [[atom u64]] [call k_atom] [[u64 '10'] [u64 '0'] value]]
-      [s23 [[v u64]] [select] [some atom [u64 '0']]]
-    ] [s24 ret [v]]]
+    ] [s23 ret [atom]]]
     [fail [] [
-    ] [s25 ret [[u64 '0']]]]
+    ] [s24 ret [[u64 '0']]]]
   ]]
   [fn k_const_pos [ptr ptr u64 u64] [u64] k_const_pos_contract [
     [entry [[p ptr] [w ptr] [table u64] [node u64]] [

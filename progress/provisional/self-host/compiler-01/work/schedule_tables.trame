@@ -193,21 +193,35 @@
       [s2 [] [call job_write] [v [u64 '8'] value]]
     ] [s3 ret []]]
   ]]
+  [fn us_copy_rows [ptr ptr u64 i128] [] us_copy_rows_contract [
+    [entry [[p ptr] [q ptr] [n u64] [step i128]] [
+      [s0 [[some bool]] [lt] [[u64 '0'] n]]
+    ] [s1 if some [row [p q n step]] [done []]]]
+    [row [[p ptr] [q ptr] [n u64] [step i128]] [
+      [s2 [[tag u64]] [load u64] [p]]
+      [s3 [[px ptr]] [off] [p [i128 '8']]]
+      [s4 [[lo u64]] [load u64] [px]]
+      [s5 [[py ptr]] [off] [p [i128 '16']]]
+      [s6 [[hi u64]] [load u64] [py]]
+      [s7 [] [store u64] [q tag]]
+      [s8 [[qx ptr]] [off] [q [i128 '8']]]
+      [s9 [] [store u64] [qx lo]]
+      [s10 [[qy ptr]] [off] [q [i128 '16']]]
+      [s11 [] [store u64] [qy hi]]
+      [s12 [[next u64]] [sub] [n [u64 '1']]]
+      [s13 [[more bool]] [lt] [[u64 '0'] next]]
+    ] [s14 if more [advance [p q next step]] [done []]]]
+    [advance [[p ptr] [q ptr] [n u64] [step i128]] [
+      [s15 [[a ptr]] [off] [p step]]
+      [s16 [[b ptr]] [off] [q step]]
+    ] [s17 go [row [a b n step]]]]
+    [done [] [
+    ] [s18 ret []]]
+  ]]
   [fn us_copy [ptr ptr u64] [] us_copy_contract [
     [entry [[p ptr] [q ptr] [n u64]] [
-    ] [s0 go [next [p q n [u64 '0']]]]]
-    [next [[p ptr] [q ptr] [n u64] [i u64]] [
-      [s1 [[more bool]] [lt] [i n]]
-    ] [s2 if more [item [p q n i]] [done []]]]
-    [item [[p ptr] [q ptr] [n u64] [i u64]] [
-      [s3 [[row ptr]] [call us_var] [p i]]
-      [s4 [[tag u64]] [call get_word] [row [u64 '0']]]
-      [s5 [[bits u128]] [call job_read] [row [u64 '8']]]
-      [s6 [] [call us_put] [q i tag bits]]
-      [s7 [[j u64]] [add] [i [u64 '1']]]
-    ] [s8 go [next [p q n j]]]]
-    [done [] [
-    ] [s9 ret []]]
+      [s0 [] [call us_copy_rows] [p q n [i128 '24']]]
+    ] [s1 ret []]]
   ]]
   [fn us_points [ptr u64 u64] [bool] us_points_contract [
     [entry [[d ptr] [id u64] [off u64]] [

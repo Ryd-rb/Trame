@@ -4,9 +4,11 @@
   [import ntypes procedure ntypes_contract]
   [import nadvance_tag procedure nadvance_tag_contract]
   [import nwidth procedure nwidth_contract]
+  [import bool procedure bool_contract]
   [fn same_sig [ptr u64 u64] [bool] same_sig_contract [
     [entry [[c ptr] [a u64] [b u64]] [
-    ] [s0 go [next [c a b]]]]
+      [identical [[same bool]] [eq] [a b]]
+    ] [s0 if same [finish []] [next [c a b]]]]
     [next [[c ptr] [a u64] [b u64]] [
       [s1 [[x u64]] [call get_word] [c a]]
       [s2 [[y u64]] [call get_word] [c b]]
@@ -24,23 +26,36 @@
   ]]
   [fn value_sig [ptr ptr u64 u64] [bool] value_sig_contract [
     [entry [[c ptr] [w ptr] [sig u64] [start u64]] [
-    ] [s0 go [next [c w sig start]]]]
-    [next [[c ptr] [w ptr] [sig u64] [i u64]] [
+    ] [s0 go [next [c w sig start [u64 '0']]]]]
+    [next [[c ptr] [w ptr] [sig u64] [i u64] [base u64]] [
       [s1 [[t u64]] [call get_word] [c sig]]
       [s2 [[v u64]] [call get_word] [c i]]
       [s3 [[end bool]] [eq] [v [u64 '0']]]
       [s4 [[done bool]] [eq] [t [u64 '0']]]
-      [stop [[either bool]] [or] [end done]]
-      [match [[both bool]] [and] [end done]]
-    ] [s5 if either [finish [both]] [test [c w sig i t v]]]]
-    [test [[c ptr] [w ptr] [sig u64] [i u64] [t u64] [v u64]] [
-      [s6 [[actual u64]] [call nget] [w [u64 '6'] i]]
-      [s7 [[ok bool]] [eq] [actual t]]
-      [s8 [[j u64]] [call nadvance_tag] [i v]]
-      [s9 [[k u64]] [add] [sig [u64 '1']]]
-    ] [s10 if ok [next [c w k j]] [finish [[bool -]]]]]
-    [finish [[ok bool]] [
-    ] [s11 ret [ok]]]
+      [s5 [[either bool]] [or] [end done]]
+    ] [s6 if either [finish [end done]] [value [c w sig i t v base]]]]
+    [value [[c ptr] [w ptr] [sig u64] [i u64] [t u64] [v u64] [base u64]] [
+      [s7 [[first bool]] [eq] [base [u64 '0']]]
+    ] [s8 if first [init [c w sig i t v]] [test [c w sig i t v base]]]]
+    [init [[c ptr] [w ptr] [sig u64] [i u64] [t u64] [v u64]] [
+      [s9 [[n u64]] [call get_word] [w [u64 '0']]]
+      [s10 [[col u64]] [mul] [n [u64 '6']]]
+      [s11 [[base u64]] [add] [col [u64 '64']]]
+    ] [s12 go [test [c w sig i t v base]]]]
+    [test [[c ptr] [w ptr] [sig u64] [i u64] [t u64] [v u64] [base u64]] [
+      [s13 [[slot u64]] [add] [base i]]
+      [s14 [[actual u64]] [call get_word] [w slot]]
+      [s15 [[ok bool]] [eq] [actual t]]
+    ] [s16 if ok [advance [c w sig i v base]] [fail []]]]
+    [advance [[c ptr] [w ptr] [sig u64] [i u64] [v u64] [base u64]] [
+      [s17 [[j u64]] [call nadvance_tag] [i v]]
+      [s18 [[k u64]] [add] [sig [u64 '1']]]
+    ] [s19 go [next [c w k j base]]]]
+    [finish [[end bool] [done bool]] [
+      [s20 [[both bool]] [and] [end done]]
+    ] [s21 ret [both]]]
+    [fail [] [
+    ] [s22 ret [[bool -]]]]
   ]]
   [fn edge_sig [ptr ptr u64 u64] [bool] edge_sig_contract [
     [entry [[c ptr] [w ptr] [f u64] [i u64]] [
@@ -77,30 +92,34 @@
       [s0 [[basic bool]] [le] [op [u64 '25']]]
     ] [s1 if basic [binary [op x y z result]] [other [op q x y z result]]]]
     [binary [[op u64] [x u64] [y u64] [z u64] [r u64]] [
-      [s2 [[a bool]] [le] [[u64 '16'] op]]
-      [s3 [[b bool]] [le] [op [u64 '18']]]
-      [s4 [[shift bool]] [and] [a b]]
-      [s5 [[inv bool]] [eq] [op [u64 '20']]]
-      [s6 [[second u64]] [select] [shift [u64 '3'] x]]
-      [s7 [[expected u64]] [select] [inv [u64 '0'] second]]
-      [s8 [[integer bool]] [le] [[u64 '3'] x]]
-      [s9 [[boolean bool]] [eq] [x [u64 '1']]]
-      [s10 [[isptr bool]] [eq] [x [u64 '2']]]
-      [s11 [[eqop bool]] [eq] [op [u64 '24']]]
-      [s12 [[p bool]] [and] [isptr eqop]]
-      [s13 [[lo bool]] [le] [[u64 '19'] op]]
-      [s14 [[hi bool]] [le] [op [u64 '22']]]
-      [s15 [[bits bool]] [and] [lo hi]]
-      [s16 [[logical bool]] [or] [bits eqop]]
-      [s17 [[boolok bool]] [and] [boolean logical]]
-      [s18 [[s bool]] [or] [p boolok]]
-      [s19 [[allowed bool]] [or] [s integer]]
-      [s20 [[asr bool]] [eq] [op [u64 '18']]]
-      [s21 [[signed bool]] [le] [[u64 '8'] x]]
-      [s22 [[flag bool]] [select] [asr signed allowed]]
-      [s23 [[cmp bool]] [le] [[u64 '23'] op]]
-      [s24 [[out u64]] [select] [cmp [u64 '1'] x]]
-    ] [s25 go [match [flag y z r expected [u64 '0'] out]]]]
+      [s2 [[arithmetic bool]] [lt] [op [u64 '16']]]
+    ] [s3 if arithmetic [pair [x y z r]] [classify [op x y z r]]]]
+    [pair [[x u64] [y u64] [z u64] [r u64]] [
+      [s4 [[integer bool]] [le] [[u64 '3'] x]]
+    ] [s5 go [match [integer y z r x [u64 '0'] x]]]]
+    [classify [[op u64] [x u64] [y u64] [z u64] [r u64]] [
+      [s6 [[shift bool]] [le] [op [u64 '18']]]
+    ] [s7 if shift [shift [op x y z r]] [otherbits [op x y z r]]]]
+    [shift [[op u64] [x u64] [y u64] [z u64] [r u64]] [
+      [s8 [[arithmetic bool]] [eq] [op [u64 '18']]]
+      [s9 [[minimum u64]] [select] [arithmetic [u64 '8'] [u64 '3']]]
+      [s10 [[valid bool]] [le] [minimum x]]
+    ] [s11 go [match [valid y z r [u64 '3'] [u64 '0'] x]]]]
+    [otherbits [[op u64] [x u64] [y u64] [z u64] [r u64]] [
+      [s12 [[logical bool]] [le] [op [u64 '22']]]
+    ] [s13 if logical [logic [op x y z r]] [compare [op x y z r]]]]
+    [logic [[op u64] [x u64] [y u64] [z u64] [r u64]] [
+      [s14 [[one bool]] [eq] [op [u64 '20']]]
+      [s15 [[second u64]] [select] [one [u64 '0'] x]]
+      [s16 [[integer bool]] [le] [[u64 '3'] x]]
+      [s17 [[boolean bool]] [eq] [x [u64 '1']]]
+      [s18 [[allowed bool]] [or] [integer boolean]]
+    ] [s19 go [match [allowed y z r second [u64 '0'] x]]]]
+    [compare [[op u64] [x u64] [y u64] [z u64] [r u64]] [
+      [s20 [[either bool]] [eq] [op [u64 '24']]]
+      [s21 [[minimum u64]] [select] [either [u64 '1'] [u64 '3']]]
+      [s22 [[valid bool]] [le] [minimum x]]
+    ] [s23 go [match [valid y z r x [u64 '0'] [u64 '1']]]]]
     [other [[op u64] [q u64] [x u64] [y u64] [z u64] [r u64]] [
       [s26 [[sel bool]] [eq] [op [u64 '26']]]
     ] [s27 if sel [select [x y z r]] [address [op q x y z r]]]]
@@ -161,11 +180,15 @@
       [s0 [[raw u64]] [call get_word] [c pc]]
       [s1 [[op u64]] [and] [raw [u64 '255']]]
       [s2 [[q u64]] [lsr] [raw [u8 '8']]]
-      [s3 [[args u64]] [call nget] [w [u64 '9'] pc]]
-      [s4 [[f u64]] [call nget] [w [u64 '8'] pc]]
+      [base [[offset u64]] [mul] [n [u64 '9']]]
+      [index [[key u64]] [add] [pc [u64 '64']]]
+      [field [[address u64]] [add] [key offset]]
+      [s3 [[args u64]] [call get_word] [w address]]
       [s5 [[term bool]] [le] [op [u64 '5']]]
-    ] [s6 if term [term [c n w f pc op args]] [step [c n w pc op q args]]]]
-    [term [[c ptr] [n u64] [w ptr] [f u64] [pc u64] [op u64] [args u64]] [
+    ] [s6 if term [term [c n w address pc op args]] [step [c n w pc op q args]]]]
+    [term [[c ptr] [n u64] [w ptr] [address u64] [pc u64] [op u64] [args u64]] [
+      [owner [[slot u64]] [sub] [address n]]
+      [s4 [[f u64]] [call get_word] [w slot]]
       [s7 [[retop bool]] [eq] [op [u64 '3']]]
     ] [s8 if retop [result [c n w f args]] [edge [c w f pc op args]]]]
     [result [[c ptr] [n u64] [w ptr] [f u64] [args u64]] [
@@ -198,51 +221,71 @@
       [s30 [[ok bool]] [and] [inputs outputs]]
     ] [s31 ret [ok]]]
     [prim [[c ptr] [w ptr] [out u64] [op u64] [q u64] [args u64]] [
-      [s32 [[r u64]] [call get_word] [c out]]
-      [s33 [[empty bool]] [eq] [r [u64 '0']]]
-      [s34 [[a u64]] [add] [out [u64 '1']]]
-      [s35 [[last u64]] [select] [empty out a]]
-      [s36 [[v u64]] [call get_word] [c last]]
-      [s37 [[single bool]] [eq] [v [u64 '0']]]
-      [s38 [[x u64] [b u64]] [call arg_type] [c w args]]
-      [s39 [[y u64] [d u64]] [call arg_type] [c w b]]
-      [s40 [[z u64] [e u64]] [call arg_type] [c w d]]
-      [s41 [[rest u64]] [call get_word] [c e]]
-      [s42 [[end bool]] [eq] [rest [u64 '0']]]
-      [s43 [[arity bool]] [and] [single end]]
-      [s44 [[matches bool]] [call simple_sig] [op q x y z r]]
-      [s45 [[ok bool]] [and] [arity matches]]
-    ] [s46 ret [ok]]]
+      [prim0 [[r u64]] [call get_word] [c out]]
+      [prim1 [[empty bool]] [eq] [r [u64 '0']]]
+    ] [prim2 if empty [first [c w op q args r]] [single [c w op q args r out]]]]
+    [single [[c ptr] [w ptr] [op u64] [q u64] [args u64] [r u64] [out u64]] [
+      [prim3 [[a u64]] [add] [out [u64 '1']]]
+      [prim4 [[v u64]] [call get_word] [c a]]
+      [prim5 [[only bool]] [eq] [v [u64 '0']]]
+    ] [prim6 if only [first [c w op q args r]] [done [[bool -]]]]]
+    [first [[c ptr] [w ptr] [op u64] [q u64] [args u64] [r u64]] [
+      [prim7 [[x u64] [b u64]] [call arg_type] [c w args]]
+      [prim8 [[any bool]] [lt] [[u64 '0'] x]]
+    ] [prim9 if any [second [c w op q b r x]] [done [[bool -]]]]]
+    [second [[c ptr] [w ptr] [op u64] [q u64] [b u64] [r u64] [x u64]] [
+      [prim10 [[y u64] [d u64]] [call arg_type] [c w b]]
+      [prim11 [[more bool]] [lt] [[u64 '0'] y]]
+    ] [prim12 if more [third [c w op q d r x y]] [match [op q x [u64 '0'] [u64 '0'] r]]]]
+    [third [[c ptr] [w ptr] [op u64] [q u64] [d u64] [r u64] [x u64] [y u64]] [
+      [prim13 [[z u64] [e u64]] [call arg_type] [c w d]]
+      [prim14 [[more bool]] [lt] [[u64 '0'] z]]
+    ] [prim15 if more [last [c op q e r x y z]] [match [op q x y [u64 '0'] r]]]]
+    [last [[c ptr] [op u64] [q u64] [e u64] [r u64] [x u64] [y u64] [z u64]] [
+      [prim16 [[rest u64]] [call get_word] [c e]]
+      [prim17 [[end bool]] [eq] [rest [u64 '0']]]
+    ] [prim18 if end [match [op q x y z r]] [done [[bool -]]]]]
+    [match [[op u64] [q u64] [x u64] [y u64] [z u64] [r u64]] [
+      [prim19 [[ok bool]] [call simple_sig] [op q x y z r]]
+    ] [prim20 ret [ok]]]
     [done [[ok bool]] [
-    ] [s47 ret [ok]]]
+    ] [prim21 ret [ok]]]
   ]]
   [fn native_shapes [ptr u64 ptr ptr] [u8 u64] native_shapes_contract [
     [entry [[c ptr] [n u64] [w ptr] [map ptr]] [
       [s0 [[functions u64]] [call get_word] [w [u64 '1']]]
       [s1 [[rows u64]] [call get_word] [w [u64 '3']]]
-    ] [s2 go [function [c n w map functions rows [u64 '0']]]]]
-    [function [[c ptr] [n u64] [w ptr] [map ptr] [functions u64] [rows u64] [f u64]] [
-      [s3 [[more bool]] [lt] [f functions]]
-    ] [s4 if more [header [c n w map functions rows f]] [next [c n w map rows [u64 '0']]]]]
-    [header [[c ptr] [n u64] [w ptr] [map ptr] [functions u64] [rows u64] [f u64]] [
-      [s5 [[start u64]] [call nget] [w [u64 '0'] f]]
-      [s6 [[b u64]] [call nget] [w [u64 '4'] f]]
-      [s7 [[params u64]] [call nget] [w [u64 '1'] b]]
-      [s8 [[matches bool]] [call same_sig] [c start params]]
-      [s9 [[j u64]] [add] [f [u64 '1']]]
-    ] [s10 if matches [function [c n w map functions rows j]] [bad [params]]]]
-    [next [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [i u64]] [
-      [s11 [[more bool]] [lt] [i rows]]
-    ] [s12 if more [site [c n w map rows i]] [done []]]]
-    [site [[c ptr] [n u64] [w ptr] [map ptr] [rows u64] [i u64]] [
-      [s13 [[k u64]] [mul] [i [u64 '8']]]
-      [s14 [[pc u64]] [call get_word] [map k]]
-      [s15 [[ok bool]] [call ins_sig] [c n w pc]]
-      [s16 [[j u64]] [add] [i [u64 '1']]]
-    ] [s17 if ok [next [c n w map rows j]] [bad [pc]]]]
+      [s2 [[col u64]] [mul] [n [u64 '4']]]
+      [s3 [[entry u64]] [add] [col [u64 '64']]]
+      [s4 [[param u64]] [add] [n [u64 '64']]]
+      [s5 [[limit u64]] [add] [functions [u64 '64']]]
+    ] [s6 go [function [c n w map limit rows entry param [u64 '64']]]]]
+    [function [[c ptr] [n u64] [w ptr] [map ptr] [limit u64] [rows u64] [entry u64] [param u64] [f u64]] [
+      [s7 [[more bool]] [lt] [f limit]]
+    ] [s8 if more [header [c n w map limit rows entry param f]] [walk [c n w map rows]]]]
+    [header [[c ptr] [n u64] [w ptr] [map ptr] [limit u64] [rows u64] [entry u64] [param u64] [f u64]] [
+      [s9 [[start u64]] [call get_word] [w f]]
+      [s10 [[b u64]] [call get_word] [w entry]]
+      [s11 [[slot u64]] [add] [param b]]
+      [s12 [[params u64]] [call get_word] [w slot]]
+      [s13 [[matches bool]] [call same_sig] [c start params]]
+      [s14 [[j u64]] [add] [f [u64 '1']]]
+      [s15 [[next u64]] [add] [entry [u64 '1']]]
+    ] [s16 if matches [function [c n w map limit rows next param j]] [bad [params]]]]
+    [walk [[c ptr] [n u64] [w ptr] [map ptr] [rows u64]] [
+      [s17 [[limit u64]] [mul] [rows [u64 '8']]]
+    ] [s18 go [next [c n w map limit [u64 '0']]]]]
+    [next [[c ptr] [n u64] [w ptr] [map ptr] [limit u64] [k u64]] [
+      [s19 [[more bool]] [lt] [k limit]]
+    ] [s20 if more [site [c n w map limit k]] [done []]]]
+    [site [[c ptr] [n u64] [w ptr] [map ptr] [limit u64] [k u64]] [
+      [s21 [[pc u64]] [call get_word] [map k]]
+      [s22 [[ok bool]] [call ins_sig] [c n w pc]]
+      [s23 [[j u64]] [add] [k [u64 '8']]]
+    ] [s24 if ok [next [c n w map limit j]] [bad [pc]]]]
     [done [] [
-    ] [s18 ret [[u8 '0'] [u64 '0']]]]
+    ] [s25 ret [[u8 '0'] [u64 '0']]]]
     [bad [[pc u64]] [
-    ] [s19 ret [[u8 '73'] pc]]]
+    ] [s26 ret [[u8 '73'] pc]]]
   ]]
 ])

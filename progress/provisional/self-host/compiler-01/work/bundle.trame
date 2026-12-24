@@ -8,7 +8,6 @@
   [import path_leaf procedure path_leaf_contract]
   [import text_match procedure text_match_contract]
   [import byte_ptr procedure byte_ptr_contract]
-  [import byte_at procedure byte_at_contract]
   [import get_word procedure get_word_contract]
   [import set_word procedure set_word_contract]
   [import store_entry procedure store_entry_contract]
@@ -82,17 +81,20 @@
       [s1 [[more bool]] [lt] [i n]]
     ] [s2 if more [read [p q n i]] [same []]]]
     [read [[p ptr] [q ptr] [n u64] [i u64]] [
-      [s3 [[x u16]] [call byte_at] [p n i]]
-      [s4 [[y u16]] [call byte_at] [q n i]]
-      [s5 [[a u16]] [or] [x [u16 '32']]]
-      [s6 [[b u16]] [or] [y [u16 '32']]]
-      [s7 [[eq bool]] [eq] [a b]]
-      [s8 [[j u64]] [add] [i [u64 '1']]]
-    ] [s9 if eq [next [p q n j]] [different []]]]
+      [s3 [[d i128]] [cast i128] [i]]
+      [s4 [[a ptr]] [off] [p d]]
+      [s5 [[x u8]] [load u8] [a]]
+      [s6 [[b ptr]] [off] [q d]]
+      [s7 [[y u8]] [load u8] [b]]
+      [s8 [[diff u8]] [xor] [x y]]
+      [s9 [[other u8]] [and] [diff [u8 '223']]]
+      [s10 [[eq bool]] [eq] [other [u8 '0']]]
+      [s11 [[j u64]] [add] [i [u64 '1']]]
+    ] [s12 if eq [next [p q n j]] [different []]]]
     [same [] [
-    ] [s10 ret [[bool +]]]]
+    ] [s13 ret [[bool +]]]]
     [different [] [
-    ] [s11 ret [[bool -]]]]
+    ] [s14 ret [[bool -]]]]
   ]]
   [fn bundle_distinct [ptr ptr u64 u64 ptr u64] [bool] bundle_distinct_contract [
     [entry [[p ptr] [h ptr] [index u64] [name u64] [leaf ptr] [size u64]] [
@@ -103,11 +105,11 @@
     [row [[p ptr] [h ptr] [index u64] [name u64] [leaf ptr] [size u64] [i u64]] [
       [s3 [[u ptr]] [call front_unit] [h i]]
       [s4 [[key u64]] [call get_word] [u [u64 '0']]]
-      [s5 [[other u64]] [call get_word] [u [u64 '1']]]
       [s6 [[same bool]] [call span_equal] [p name p key]]
+    ] [s8 if same [fail []] [file [p h index name leaf size i u]]]]
+    [file [[p ptr] [h ptr] [index u64] [name u64] [leaf ptr] [size u64] [i u64] [u ptr]] [
+      [s5 [[other u64]] [call get_word] [u [u64 '1']]]
       [s7 [[length bool]] [eq] [size other]]
-    ] [s8 if same [fail []] [file [p h index name leaf size i length]]]]
-    [file [[p ptr] [h ptr] [index u64] [name u64] [leaf ptr] [size u64] [i u64] [length bool]] [
       [s9 [[j u64]] [add] [i [u64 '1']]]
     ] [s10 if length [cmp [p h index name leaf size i j]] [next [p h index name leaf size j]]]]
     [cmp [[p ptr] [h ptr] [index u64] [name u64] [leaf ptr] [size u64] [i u64] [j u64]] [

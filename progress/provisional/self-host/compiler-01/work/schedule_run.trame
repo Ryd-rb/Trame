@@ -4,7 +4,6 @@
   [import byte_ptr procedure byte_ptr_contract]
   [import slot procedure slot_contract]
   [import front_site procedure front_site_contract]
-  [import us_top procedure us_top_contract]
   [import us_locals procedure us_locals_contract]
   [import us_row procedure us_row_contract]
   [import us_task procedure us_task_contract]
@@ -24,13 +23,15 @@
   [import us_shape procedure us_shape_contract]
   [import r2_next procedure r2_next_contract]
   [import ap_tag procedure ap_tag_contract]
+  [import us_top_frame procedure us_top_frame_contract]
   [fn us_ready [ptr ptr ptr u64] [u64] us_ready_contract [
     [entry [[g ptr] [h ptr] [d ptr] [actor u64]] [
-      [s0 [[task ptr] [frame ptr]] [call us_top] [d actor]]
+      [s0 [[task ptr]] [call us_task] [d actor]]
       [s1 [[state u64]] [call get_word] [task [u64 '0']]]
       [s2 [[active bool]] [eq] [state [u64 '0']]]
-    ] [s3 if active [active [g h d task frame]] [done [state]]]]
-    [active [[g ptr] [h ptr] [d ptr] [task ptr] [frame ptr]] [
+    ] [s3 if active [active [g h d task actor]] [done [state]]]]
+    [active [[g ptr] [h ptr] [d ptr] [task ptr] [actor u64]] [
+      [top [[frame ptr]] [call us_top_frame] [d task actor]]
       [s4 [[site u64]] [call get_word] [frame [u64 '2']]]
       [s5 [[row ptr]] [call us_row] [g site]]
       [s6 [[op u64]] [call get_word] [row [u64 '1']]]

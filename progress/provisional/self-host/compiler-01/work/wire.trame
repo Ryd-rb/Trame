@@ -3,6 +3,24 @@
   [import byte_at procedure byte_at_contract]
   [import key_scalar procedure key_scalar_contract]
   [import lex_space procedure lex_space_contract]
+  [import lex_delimiter procedure lex_delimiter_contract]
+  [fn wire_scalar [ptr u64 u64] [u32 u64] wire_scalar_contract [
+    [entry [[p ptr] [end u64] [i u64]] [
+      [s0 [[d i128]] [cast i128] [i]]
+      [s1 [[at ptr]] [off] [p d]]
+      [s2 [[c u8]] [load u8] [at]]
+      [s3 [[escape bool]] [eq] [c [u8 '92']]]
+      [s4 [[high bool]] [le] [[u8 '128'] c]]
+      [s5 [[decode bool]] [or] [escape high]]
+    ] [s6 if decode [decoded [p end i]] [ascii [c i]]]]
+    [ascii [[c u8] [i u64]] [
+      [s7 [[v u32]] [cast u32] [c]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+    ] [s9 ret [v j]]]
+    [decoded [[p ptr] [end u64] [i u64]] [
+      [s10 [[v u32] [j u64]] [call key_scalar] [p end i]]
+    ] [s11 ret [v j]]]
+  ]]
   [fn wire_text [ptr u64 u64] [u128] wire_text_contract [
     [entry [[p ptr] [a u64] [b u64]] [
     ] [s0 go [next [p a b [u64 '0'] [u128 '0']]]]]
@@ -10,7 +28,7 @@
       [s1 [[more bool]] [lt] [i end]]
     ] [s2 if more [read [p i end shift v]] [done [v]]]]
     [read [[p ptr] [i u64] [end u64] [shift u64] [v u128]] [
-      [s3 [[c u32] [j u64]] [call key_scalar] [p end i]]
+      [s3 [[c u32] [j u64]] [call wire_scalar] [p end i]]
       [s4 [[low bool]] [lt] [[u32 '0'] c]]
       [s5 [[high bool]] [lt] [c [u32 '128']]]
       [s6 [[ascii bool]] [and] [low high]]
@@ -86,27 +104,53 @@
     ] [s2 ret [end]]]
   ]]
   [fn wire_nat [ptr u64 u64] [bool u64 u64] wire_nat_contract [
-    [entry [[p ptr] [n u64] [i u64]] [
-      [s0 [[s u8] [k u8] [a u64] [b u64]] [call next_token] [p n i]]
-      [s1 [[ok bool]] [eq] [s [u8 '0']]]
-      [s2 [[num bool]] [eq] [k [u8 '7']]]
-      [s3 [[valid bool]] [and] [ok num]]
-    ] [s4 if valid [next [p a b [u64 '0']]] [fail [b]]]]
-    [next [[p ptr] [i u64] [b u64] [value u64]] [
-      [s5 [[more bool]] [lt] [i b]]
-    ] [s6 if more [digit [p i b value]] [done [b value]]]]
-    [digit [[p ptr] [i u64] [b u64] [value u64]] [
-      [s7 [[c u16]] [call byte_at] [p b i]]
-      [s8 [[x u16]] [sub] [c [u16 '48']]]
-      [s9 [[d u64]] [cast u64] [x]]
-      [s10 [[t u64]] [mul] [value [u64 '10']]]
-      [s11 [[v u64]] [add] [t d]]
+    [entry [[p ptr] [n u64] [start u64]] [
+    ] [s0 go [first [p n start]]]]
+    [first [[p ptr] [n u64] [i u64]] [
+      [s1 [[c u16]] [call byte_at] [p n i]]
+      [s2 [[d u16]] [subw] [c [u16 '48']]]
+      [s3 [[digit bool]] [lt] [d [u16 '10']]]
+    ] [s4 if digit [number [p n i d]] [other [p n i c]]]]
+    [other [[p ptr] [n u64] [i u64] [c u16]] [
+      [s5 [[white bool]] [call lex_space] [c]]
+    ] [s6 if white [space [p n i]] [token [p n i]]]]
+    [space [[p ptr] [n u64] [i u64]] [
+      [s7 [[next u64]] [add] [i [u64 '1']]]
+    ] [s8 go [first [p n next]]]]
+    [token [[p ptr] [n u64] [i u64]] [
+      [s9 [[s u8] [k u8] [a u64] [b u64]] [call next_token] [p n i]]
+    ] [s10 ret [[bool -] b [u64 '0']]]]
+    [number [[p ptr] [n u64] [i u64] [d u16]] [
+      [s11 [[v u64]] [cast u64] [d]]
       [s12 [[j u64]] [add] [i [u64 '1']]]
-    ] [s13 go [next [p j b v]]]]
-    [done [[b u64] [v u64]] [
-    ] [s14 ret [[bool +] b v]]]
-    [fail [[b u64]] [
-    ] [s15 ret [[bool -] b [u64 '0']]]]
+    ] [s13 go [scan [p n j v]]]]
+    [scan [[p ptr] [n u64] [i u64] [v u64]] [
+      [s14 [[c u16]] [call byte_at] [p n i]]
+      [s15 [[d u16]] [subw] [c [u16 '48']]]
+      [s16 [[digit bool]] [lt] [d [u16 '10']]]
+    ] [s17 if digit [digit [p n i v d]] [delimiter [i v c]]]]
+    [digit [[p ptr] [n u64] [i u64] [v u64] [d u16]] [
+      [s18 [[nonzero bool]] [lt] [[u64 '0'] v]]
+      [s19 [[small bool]] [lt] [v [u64 '1844674407370955161']]]
+      [s20 [[last bool]] [eq] [v [u64 '1844674407370955161']]]
+      [s21 [[low bool]] [le] [d [u16 '5']]]
+      [s22 [[fits bool]] [and] [last low]]
+      [s23 [[range bool]] [or] [small fits]]
+      [s24 [[ok bool]] [and] [nonzero range]]
+    ] [s25 if ok [append [p n i v d]] [fail [i]]]]
+    [append [[p ptr] [n u64] [i u64] [v u64] [d u16]] [
+      [s26 [[x u64]] [cast u64] [d]]
+      [s27 [[scaled u64]] [mul] [v [u64 '10']]]
+      [s28 [[value u64]] [add] [scaled x]]
+      [s29 [[j u64]] [add] [i [u64 '1']]]
+    ] [s30 go [scan [p n j value]]]]
+    [delimiter [[i u64] [v u64] [c u16]] [
+      [s31 [[ok bool]] [call lex_delimiter] [c]]
+    ] [s32 if ok [done [i v]] [fail [i]]]]
+    [done [[i u64] [v u64]] [
+    ] [s33 ret [[bool +] i v]]]
+    [fail [[i u64]] [
+    ] [s34 ret [[bool -] i [u64 '0']]]]
   ]]
   [fn wire_scan [ptr u64 u64 u64 bool u64 u64] [bool u64 u64] wire_scan_contract [
     [entry [[p ptr] [n u64] [limit u64] [start u64] [map bool] [depth u64] [count u64]] [
@@ -200,7 +244,7 @@
       [s1 [[more bool]] [lt] [i end]]
     ] [s2 if more [read [p i end v k]] [done [v k]]]]
     [read [[p ptr] [i u64] [end u64] [v u64] [k u64]] [
-      [s3 [[x u32] [j u64]] [call key_scalar] [p end i]]
+      [s3 [[x u32] [j u64]] [call wire_scalar] [p end i]]
       [s4 [[c u64]] [call wire_nibble] [x]]
       [s5 [[ok bool]] [lt] [c [u64 '16']]]
       [s6 [[room bool]] [lt] [k [u64 '16']]]

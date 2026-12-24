@@ -3,9 +3,9 @@
   [import set_word procedure set_word_contract]
   [import field procedure field_contract]
   [import assign procedure assign_contract]
-  [import key_scalar procedure key_scalar_contract]
   [import wire_text procedure wire_text_contract]
   [import span_parts procedure span_parts_contract]
+  [import wire_scalar procedure wire_scalar_contract]
   [fn r2_put [ptr u64 u64 u64 u64] [] r2_put_contract [
     [entry [[w ptr] [i u64] [at u64] [kind u64] [data u64]] [
       [s0 [[end u64]] [call get_word] [w [u64 '8']]]
@@ -73,18 +73,22 @@
   [fn r2_tag [ptr ptr u64] [u128] r2_tag_contract [
     [entry [[p ptr] [w ptr] [i u64]] [
       [s0 [[k u64]] [call r2_kind] [w i]]
-      [s1 [[name u64]] [call r2_data] [w i]]
-      [s2 [[text bool]] [eq] [k [u64 '5']]]
-    ] [s3 if text [text [p name]] [alias [k name]]]]
-    [text [[p ptr] [name u64]] [
+      [s1 [[text bool]] [eq] [k [u64 '5']]]
+    ] [s2 if text [text [p w i]] [alias [w i k]]]]
+    [text [[p ptr] [w ptr] [i u64]] [
+      [s3 [[name u64]] [call r2_data] [w i]]
       [s4 [[a u64] [b u64]] [call span_parts] [name]]
       [s5 [[v u128]] [call wire_text] [p a b]]
     ] [s6 ret [v]]]
-    [alias [[k u64] [name u64]] [
+    [alias [[w ptr] [i u64] [k u64]] [
       [s7 [[synthetic bool]] [eq] [k [u64 '6']]]
-      [s8 [[x u64]] [select] [synthetic name [u64 '0']]]
-      [s9 [[v u128]] [cast u128] [x]]
-    ] [s10 ret [v]]]
+    ] [s8 if synthetic [synthetic [w i]] [bad []]]]
+    [synthetic [[w ptr] [i u64]] [
+      [s9 [[name u64]] [call r2_data] [w i]]
+      [s10 [[v u128]] [cast u128] [name]]
+    ] [s11 ret [v]]]
+    [bad [] [
+    ] [s12 ret [[u128 '0']]]]
   ]]
   [fn r2_size [ptr u64 u64] [u64] r2_size_contract [
     [entry [[w ptr] [i u64] [kind u64]] [
@@ -127,8 +131,10 @@
       [s6 [[name u128]] [call r2_tag] [p w i]]
       [s7 [[value u64]] [add] [i [u64 '2']]]
       [s8 [[same bool]] [eq] [tag name]]
+    ] [s10 if same [done [value]] [skip [p w value end tag]]]]
+    [skip [[p ptr] [w ptr] [value u64] [end u64] [tag u128]] [
       [s9 [[j u64]] [call r2_next] [w value]]
-    ] [s10 if same [done [value]] [next [p w j end tag]]]]
+    ] [advance go [next [p w j end tag]]]]
     [done [[value u64]] [
     ] [s11 ret [value]]]
     [fail [] [
@@ -150,7 +156,7 @@
       [s1 [[more bool]] [lt] [i end]]
     ] [s2 if more [read [p i end count]] [done [count]]]]
     [read [[p ptr] [i u64] [end u64] [count u64]] [
-      [s3 [[c u32] [j u64]] [call key_scalar] [p end i]]
+      [s3 [[c u32] [j u64]] [call wire_scalar] [p end i]]
       [s4 [[name bool]] [call r2_letter] [c]]
       [s5 [[delta u32]] [subw] [c [u32 '48']]]
       [s6 [[digit bool]] [lt] [delta [u32 '10']]]

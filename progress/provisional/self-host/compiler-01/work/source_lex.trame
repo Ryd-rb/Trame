@@ -9,58 +9,66 @@
   [import next_token procedure next_token_contract]
   [import span procedure span_contract]
   [import wire_nat procedure wire_nat_contract]
+  [fn r2_end_byte [ptr u64 u64 u16] [bool u64] r2_end_byte_contract [
+    [entry [[p ptr] [n u64] [start u64] [c u16]] [
+      [s0 [[quote bool]] [eq] [c [u16 '39']]]
+      [s1 [[j u64]] [add] [start [u64 '1']]]
+    ] [s2 if quote [quote [p n j]] [first [p n start j c]]]]
+    [quote [[p ptr] [n u64] [j u64]] [
+      [s3 [[s u8] [k u64]] [call lex_quoted] [p n j]]
+      [s4 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s5 ret [ok k]]]
+    [first [[p ptr] [n u64] [start u64] [j u64] [c u16]] [
+      [s6 [[paren u16]] [subw] [c [u16 '40']]]
+      [s7 [[bracket bool]] [lt] [paren [u16 '2']]]
+      [s8 [[semi bool]] [eq] [c [u16 '59']]]
+      [s9 [[single bool]] [or] [semi bracket]]
+    ] [s10 if single [done [j]] [classify [p n start start c]]]]
+    [next [[p ptr] [n u64] [start u64] [i u64]] [
+      [s11 [[c u16]] [call byte_at] [p n i]]
+    ] [s12 go [classify [p n start i c]]]]
+    [classify [[p ptr] [n u64] [start u64] [i u64] [v u16]] [
+      [s13 [[letter u16]] [subw] [v [u16 '60']]]
+      [s14 [[lower u16]] [subw] [v [u16 '94']]]
+      [s15 [[a bool]] [lt] [letter [u16 '31']]]
+      [s16 [[b bool]] [lt] [lower [u16 '33']]]
+      [s17 [[fast bool]] [or] [a b]]
+    ] [s18 if fast [advance [p n start i]] [check [p n start i v]]]]
+    [check [[p ptr] [n u64] [start u64] [i u64] [v u16]] [
+      [s19 [[gap bool]] [le] [v [u16 '32']]]
+      [s20 [[eof bool]] [eq] [v [u16 '256']]]
+      [s21 [[paren u16]] [subw] [v [u16 '40']]]
+      [s22 [[stop bool]] [lt] [paren [u16 '2']]]
+      [s23 [[semi bool]] [eq] [v [u16 '59']]]
+      [s24 [[punct bool]] [or] [stop semi]]
+      [s25 [[end bool]] [or] [gap eof]]
+      [s26 [[done bool]] [or] [end punct]]
+    ] [s27 if done [finish [i start]] [byte [p n start i v]]]]
+    [byte [[p ptr] [n u64] [start u64] [i u64] [v u16]] [
+      [s28 [[small bool]] [lt] [v [u16 '59']]]
+    ] [s29 if small [advance [p n start i]] [unicode [p n start i v]]]]
+    [unicode [[p ptr] [n u64] [start u64] [i u64] [v u16]] [
+      [s30 [[high bool]] [le] [[u16 '128'] v]]
+    ] [s31 if high [utf8 [p n start i]] [fail [i]]]]
+    [utf8 [[p ptr] [n u64] [start u64] [i u64]] [
+      [s32 [[ok bool] [j u64]] [call lex_utf8] [p n i]]
+    ] [s33 if ok [next [p n start j]] [fail [i]]]]
+    [advance [[p ptr] [n u64] [start u64] [i u64]] [
+      [s34 [[j u64]] [add] [i [u64 '1']]]
+    ] [s35 go [next [p n start j]]]]
+    [finish [[i u64] [start u64]] [
+      [s36 [[ok bool]] [lt] [start i]]
+    ] [s37 ret [ok i]]]
+    [done [[i u64]] [
+    ] [s38 ret [[bool +] i]]]
+    [fail [[i u64]] [
+    ] [s39 ret [[bool -] i]]]
+  ]]
   [fn r2_end [ptr u64 u64] [bool u64] r2_end_contract [
     [entry [[p ptr] [n u64] [start u64]] [
       [s0 [[c u16]] [call byte_at] [p n start]]
-      [s1 [[quote bool]] [eq] [c [u16 '39']]]
-      [s2 [[j u64]] [add] [start [u64 '1']]]
-    ] [s3 if quote [quote [p n j]] [first [p n start j c]]]]
-    [quote [[p ptr] [n u64] [j u64]] [
-      [s4 [[s u8] [k u64]] [call lex_quoted] [p n j]]
-      [s5 [[ok bool]] [eq] [s [u8 '0']]]
-    ] [s6 ret [ok k]]]
-    [first [[p ptr] [n u64] [start u64] [j u64] [c u16]] [
-      [s7 [[open bool]] [eq] [c [u16 '40']]]
-      [s8 [[close bool]] [eq] [c [u16 '41']]]
-      [s9 [[semi bool]] [eq] [c [u16 '59']]]
-      [s10 [[paren bool]] [or] [open close]]
-      [s11 [[single bool]] [or] [semi paren]]
-    ] [s12 if single [done [j]] [next [p n start start]]]]
-    [next [[p ptr] [n u64] [start u64] [i u64]] [
-      [s13 [[v u16]] [call byte_at] [p n i]]
-      [s14 [[gap bool]] [le] [v [u16 '32']]]
-      [s15 [[eof bool]] [eq] [v [u16 '256']]]
-      [s16 [[a bool]] [eq] [v [u16 '40']]]
-      [s17 [[b bool]] [eq] [v [u16 '41']]]
-      [s18 [[c bool]] [eq] [v [u16 '59']]]
-      [s19 [[x bool]] [or] [a b]]
-      [s20 [[y bool]] [or] [c x]]
-      [s21 [[z bool]] [or] [gap eof]]
-      [s22 [[end bool]] [or] [y z]]
-    ] [s23 if end [finish [i start]] [byte [p n start i v]]]]
-    [byte [[p ptr] [n u64] [start u64] [i u64] [v u16]] [
-      [s24 [[left bool]] [eq] [v [u16 '91']]]
-      [s25 [[right bool]] [eq] [v [u16 '93']]]
-      [s26 [[slash bool]] [eq] [v [u16 '92']]]
-      [s27 [[ctrl bool]] [eq] [v [u16 '127']]]
-      [s28 [[a bool]] [or] [left right]]
-      [s29 [[b bool]] [or] [slash ctrl]]
-      [s30 [[bad bool]] [or] [a b]]
-    ] [s31 if bad [fail [i]] [valid [p n start i v]]]]
-    [valid [[p ptr] [n u64] [start u64] [i u64] [v u16]] [
-      [s32 [[ascii bool]] [lt] [v [u16 '128']]]
-      [s33 [[j u64]] [add] [i [u64 '1']]]
-    ] [s34 if ascii [next [p n start j]] [utf8 [p n start i]]]]
-    [utf8 [[p ptr] [n u64] [start u64] [i u64]] [
-      [s35 [[ok bool] [j u64]] [call lex_utf8] [p n i]]
-    ] [s36 if ok [next [p n start j]] [fail [i]]]]
-    [finish [[i u64] [start u64]] [
-      [s37 [[ok bool]] [lt] [start i]]
-    ] [s38 ret [ok i]]]
-    [done [[i u64]] [
-    ] [s39 ret [[bool +] i]]]
-    [fail [[i u64]] [
-    ] [s40 ret [[bool -] i]]]
+      [s1 [[ok bool] [end u64]] [call r2_end_byte] [p n start c]]
+    ] [s2 ret [ok end]]]
   ]]
   [fn r2_step [ptr ptr] [bool] r2_step_contract [
     [entry [[p ptr] [w ptr]] [
@@ -90,7 +98,7 @@
       [s18 [[end bool]] [eq] [i n]]
     ] [s19 if end [save [w i i line indent [u16 '256']]] [scan [p w n i line indent v]]]]
     [scan [[p ptr] [w ptr] [n u64] [i u64] [line u64] [indent u64] [v u16]] [
-      [s20 [[ok bool] [j u64]] [call r2_end] [p n i]]
+      [s20 [[ok bool] [j u64]] [call r2_end_byte] [p n i v]]
     ] [s21 if ok [save [w i j line indent v]] [fail [w j]]]]
     [save [[w ptr] [i u64] [j u64] [line u64] [indent u64] [v u16]] [
       [s22 [[col u64]] [sub] [i line]]

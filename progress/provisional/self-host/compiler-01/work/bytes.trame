@@ -3,43 +3,54 @@
   [import set_word procedure set_word_contract]
   [import sys_fragment procedure sys_fragment_contract]
   [fn xbytes [ptr u64 u64 u128 u64] [u64] xbytes_contract [
-    [entry [[q ptr] [cap u64] [pos u64] [bits u128] [len u64]] [
-      [s0 [[end u64]] [add] [pos len]]
+    [entry [[q ptr] [cap u64] [pos u64] [bits u128] [n u64]] [
+      [s0 [[end u64]] [add] [pos n]]
       [s1 [[fits bool]] [le] [end cap]]
-    ] [s2 if fits [next [q pos end bits]] [done [end]]]]
-    [next [[q ptr] [pos u64] [end u64] [bits u128]] [
-      [s3 [[more bool]] [lt] [pos end]]
-    ] [s4 if more [write [q pos end bits]] [done [end]]]]
-    [write [[q ptr] [pos u64] [end u64] [bits u128]] [
-      [s5 [[low u128]] [and] [bits [u128 '255']]]
-      [s6 [[byte u8]] [cast u8] [low]]
-      [s7 [[d i128]] [cast i128] [pos]]
-      [s8 [[p ptr]] [off] [q d]]
-      [s9 [] [store u8] [p byte]]
-      [s10 [[next u64]] [add] [pos [u64 '1']]]
-      [s11 [[rest u128]] [lsr] [bits [u8 '8']]]
-    ] [s12 go [next [q next end rest]]]]
+      [s2 [[some bool]] [lt] [[u64 '0'] n]]
+      [s3 [[write bool]] [and] [fits some]]
+    ] [s4 if write [start [q pos bits n end]] [done [end]]]]
+    [start [[q ptr] [pos u64] [bits u128] [n u64] [end u64]] [
+      [s5 [[d i128]] [cast i128] [pos]]
+      [s6 [[p ptr]] [off] [q d]]
+    ] [s7 go [byte [p bits n end]]]]
+    [byte [[p ptr] [bits u128] [n u64] [end u64]] [
+      [s8 [[low u128]] [and] [bits [u128 '255']]]
+      [s9 [[b u8]] [cast u8] [low]]
+      [s10 [] [store u8] [p b]]
+      [s11 [[remaining u64]] [sub] [n [u64 '1']]]
+      [s12 [[more bool]] [lt] [[u64 '0'] remaining]]
+    ] [s13 if more [advance [p bits remaining end]] [done [end]]]]
+    [advance [[p ptr] [bits u128] [n u64] [end u64]] [
+      [s14 [[q ptr]] [off] [p [i128 '1']]]
+      [s15 [[rest u128]] [lsr] [bits [u8 '8']]]
+    ] [s16 go [byte [q rest n end]]]]
     [done [[end u64]] [
-    ] [s13 ret [end]]]
+    ] [s17 ret [end]]]
   ]]
   [fn xnum [ptr u64 u64 u64 u64] [u64] xnum_contract [
-    [entry [[q ptr] [cap u64] [pos u64] [value u64] [len u64]] [
-      [s0 [[end u64]] [add] [pos len]]
+    [entry [[q ptr] [cap u64] [pos u64] [bits u64] [n u64]] [
+      [s0 [[end u64]] [add] [pos n]]
       [s1 [[fits bool]] [le] [end cap]]
-      [s2 [[some bool]] [lt] [[u64 '0'] len]]
+      [s2 [[some bool]] [lt] [[u64 '0'] n]]
       [s3 [[write bool]] [and] [fits some]]
-    ] [s4 if write [byte [q pos end value]] [done [end]]]]
-    [byte [[q ptr] [pos u64] [end u64] [value u64]] [
-      [s5 [[low u64]] [and] [value [u64 '255']]]
-      [s6 [[v u8]] [cast u8] [low]]
-      [s7 [[d i128]] [cast i128] [pos]]
-      [s8 [[p ptr]] [off] [q d]]
-      [s9 [] [store u8] [p v]]
-      [s10 [[j u64]] [add] [pos [u64 '1']]]
-      [s11 [[rest u64]] [lsr] [value [u8 '8']]]
-      [s12 [[more bool]] [lt] [j end]]
-    ] [s13 if more [byte [q j end rest]] [done [end]]]]
-    [done [[end u64]] [] [s14 ret [end]]]
+    ] [s4 if write [start [q pos bits n end]] [done [end]]]]
+    [start [[q ptr] [pos u64] [bits u64] [n u64] [end u64]] [
+      [s5 [[d i128]] [cast i128] [pos]]
+      [s6 [[p ptr]] [off] [q d]]
+    ] [s7 go [byte [p bits n end]]]]
+    [byte [[p ptr] [bits u64] [n u64] [end u64]] [
+      [s8 [[low u64]] [and] [bits [u64 '255']]]
+      [s9 [[b u8]] [cast u8] [low]]
+      [s10 [] [store u8] [p b]]
+      [s11 [[remaining u64]] [sub] [n [u64 '1']]]
+      [s12 [[more bool]] [lt] [[u64 '0'] remaining]]
+    ] [s13 if more [advance [p bits remaining end]] [done [end]]]]
+    [advance [[p ptr] [bits u64] [n u64] [end u64]] [
+      [s14 [[q ptr]] [off] [p [i128 '1']]]
+      [s15 [[rest u64]] [lsr] [bits [u8 '8']]]
+    ] [s16 go [byte [q rest n end]]]]
+    [done [[end u64]] [
+    ] [s17 ret [end]]]
   ]]
   [fn xrel [ptr u64 u64 u64] [u64] xrel_contract [
     [entry [[q ptr] [cap u64] [pos u64] [target u64]] [

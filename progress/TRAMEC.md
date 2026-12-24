@@ -2,6 +2,87 @@
 
 This note tracks ZUNO findings for the [self-hosting plan](0009-self-hosting.md). Paths refer to Trame at `1deb006` and the evolving draft identified in each review. Findings are source-level unless a verification result is explicitly recorded.
 
+## ZUNO-201 through ZUNO-220 · 24 December 2026
+
+All 20 original replies retrieved and compared with `cd2cf74`. Direct retrieval later matched all 20 prompts. Follow-ups clarified cases 205, 206, 207 and 215. Same-chat answers have no independent verification authority. Queue SHA-256 `ff2ee33da6e6b606c49d001dfd9253f4a23fd52442f31711b2645b1f296b140b`.
+
+| Rank | Reply | Source decision | Pending regression or replay |
+|---:|---:|---|---|
+| 1 | 201 | Return the sums of fixed field lengths for prologue, guard and commit when sizing. | Zero and positive counts, sized and exact output |
+| 2 | 202 | Measure register saves and copies without running the individual field writers. | Both save banks and zero or 256 copies |
+| 3 | 203 | Add fixed call and return lengths after variable operand staging, sharing the copy size. | Empty and local arguments, exact final native ranges |
+| 4 | 206 | Use the admitted code length to index local and operand columns directly. | A previously bound local with unreadable stride |
+| 5 | 207 | Preserve operand validation against the old count before binding results and storing both columns. | Invalid forward reference after zero or one valid prefix operand |
+| 6 | 204 | Load the common column stride once and request only the type and qualifier used by each operation. | Standalone and full-source cold opcode checks |
+| 7 | 205 | Avoid stride reads on an empty list and short-circuit identical validated signature offsets. | Empty side without scratch access and different offsets |
+| 8 | 210 | Use one ASCII reader with the original escape and UTF-8 fallback. | Zero, non-ASCII, sixteen and seventeen characters |
+| 9 | 211 | Reuse that reader without broadening the lower-case hexadecimal alphabet. | Partial value, exact width, uppercase and overflow |
+| 10 | 217 | Decode pairs in order and retain the accepted prefix when rejecting malformed data or marks. | Escapes, odd count, short grant and invalid mark |
+| 11 | 208 | Walk fixed native shape columns and map strides with the original failure order. | Bad later signatures and untaken edges |
+| 12 | 213 | Copy three-word values in row order with all reads before writes. | Exact initialization, empty input and event order |
+| 13 | 214 | Share the row walk using signed plus or minus 24-byte steps. | Both overlap directions and self move |
+| 14 | 215 | Reuse the loaded tag and monitor literal conversion without reading a rejected payload. | Local, wide operand at slot 255 and rejection of the next tag |
+| 15 | 220 | Read object identity only for pointers. Stop on a live prefix and inspect posted channels only. | Retiring span, prefix hit, nonpointer and channel payload |
+| 16 | 216 | Keep ascending byte fills and descending loads using exact byte permissions. | Empty, unaligned, high limb and access order |
+| 17 | 209 | Walk UTF-16 commands, strings and paths without repeated range conversions. | Parent separator, terminator and packed command width |
+| 18 | 219 | Read the frame only for active tasks. | Inactive actor without a frame and blocked synchronization cases |
+| 19 | 212 | Share folded-byte comparisons and read the earlier filename length only after a name miss. | Equal case pair and different final byte |
+| 20 | 218 | Advance the list only after accepting the current hit count. Keep distinct name buffers. | Same span in distinct sources, absence and duplicate |
+
+## ZUNO-181 through ZUNO-200 · 24 December 2026
+
+All 20 replies retrieved and reviewed against `cd2cf74`. The shader cases check words, cursors and grants only. Queue SHA-256 `cd759a28219b78dfc3799f27c0bfda0b4e9f2fbf235034efca64075d388edd63`.
+
+| Rank | Reply | Source decision | Pending regression or replay |
+|---:|---:|---|---|
+| 1 | 197 | Copy exactly the used u32 words of the disjoint shader sections. Keep the general byte copier unchanged. | Odd destination, full and empty sections |
+| 2 | 193 | Match positional kernel arguments first within the source count and fall back to name lookup. | Reordering, extra parameter and preserved prefix |
+| 3 | 181 | Scale decimal limbs in groups of nine digits. A base-2^32 limb times 10^9 plus carry fits u64. | Positive and negative powers around each group boundary |
+| 4 | 183 | Accumulate nine digits and flush at 128 significant digits. Retain the discarded nonzero flag. | Midpoint, cutoff, exponent and dots |
+| 5 | 185 | Pass the first byte to the token walk. Include lower-case ASCII and still reject brackets, backslash and DEL. | UTF-8 tail, invalid byte, punctuation and EOF |
+| 6 | 187 | Defer subtree advance and data loads until required by the node type and match. | Zero tag and matching key with unavailable value header |
+| 7 | 191 | Remember the first visible match but scan for all hidden collisions before writing. | Hidden match after a visible match and type mismatch |
+| 8 | 198 | Reject a name above the running minimum before the lower-bound comparison. Keep strict decoded order. | Unsorted and exhausted enumeration |
+| 9 | 190 | Compare identical packed names directly. Hidden and visible spellings stay distinct. | Alternate escapes and hidden flag |
+| 10 | 195 | Reuse the section limit and cursor. Full sections still consume input without narrowing rejected values. | Partial capacity and oversized rejected operand |
+| 11 | 199 | Avoid rereading count and term on duplicate insertion. Use decoded equality after exact keys. | Nonunit stride and duplicate without a readable term |
+| 12 | 194 | Walk 68-word signatures, reading ID only after matching result, length and types. | Mismatches with inaccessible tails |
+| 13 | 182 | Leave the normalized high suffix alone after borrow clears. Trim when it reaches the top. | Propagating borrow, cancellation and untouched high word |
+| 14 | 186 | Count decoded identifier characters using the same scalar reader. | Digit position, escaped 64th character and 65th rejection |
+| 15 | 192 | Append in-order pairs directly and retain stable sorted prefix insertion for earlier names. | Mixed-order bindings and parameter IDs |
+| 16 | 196 | End linear probes at the original slot, preserving multiplicative hashing and allocation order. | Collision then exact ID hit |
+| 17 | 200 | Use absolute term and lock offsets for cloning and outer-term transfer. | Order, untouched fields and extra inner binding |
+| 18 | 184 | After exponent saturation check every remaining character for syntax only. | Huge signed power and malformed suffix |
+| 19 | 189 | Accumulate at most eight decoded hexadecimal digits in u32 before widening. | High bit, all ones, escape and ninth digit |
+| 20 | 188 | Check owner first, then exact or decoded spelling and bounded wraparound. | Name resolution, duplicates and missing import in source builds |
+
+## ZUNO-161 through ZUNO-180 · 24 December 2026
+
+All 20 replies reviewed against `cd2cf74`, 19 retrieved and 163 supplied separately. This and the next two tables rank expected benefit against risk and implementation cost. The changes are adaptations in [compiler-01](provisional/self-host/compiler-01/work/). Execution and timing are pending. The [producer regressions](../bootstrap/verify/trials.ps1) supplement independent replay. Queue SHA-256 `e9120eb9a839361fcf79b40faeade8dcc28b92e2b88e9c9a1d582ab6e7335dcf`.
+
+| Rank | Reply | Source decision | Pending regression or replay |
+|---:|---:|---|---|
+| 1 | 161 | Carry the loaded operand tag through staging and argument walks. Restore the missing code pointer and imports. | Local, signed, wide, truncated and zero-capacity fields |
+| 2 | 163 | Cache source part, origin and exclusive bound. Advance four words on every visited row. | Adjacent and separated sites, crossing to a new part, original spans |
+| 3 | 169 | Read only complete 64-byte blocks directly, one byte at a time. Leave padding and encoded length to sh_byte. | Unaligned inputs, lengths 55, 56, 63, 64, 119 and 120 |
+| 4 | 170 | Use fixed u32 rotates and equivalent majority in the compression loop. Retain all rounds and checked reads. | Compare digests with platform SHA-256 |
+| 5 | 172 | Reuse a single forward prefix walk for equality and first difference. | First, last, shorter and empty sides |
+| 6 | 165 | Bound type lists including the terminator. Keep operand tag recording before rejection. | 256, 257, missing sentinel and prefix effects |
+| 7 | 166 | Derive index columns from the validated word count. Walk maps by eight words. | Nonzero row start and mismatching PC |
+| 8 | 167 | Split arithmetic, shift, logical and comparison signatures by opcode family. | Boolean, pointer, signed shift and conversion limits |
+| 9 | 168 | Load owner only for terminators. Preserve both edges, exact primitive arity and call results. | Too many arguments or results, bad second edge |
+| 10 | 164 | Read bounded row bytes and preserve the missing LF sentinel. | Intervening rows, malformed digit, overflow guard and final cursor |
+| 11 | 162 | Advance the destination only for whole fitting fields. Keep byte stores and zero extension. | Exact, short, unaligned and 16-byte fields |
+| 12 | 180 | Hoist native layout mode and advance by row stride. Validate actual end and arm after emission. | Both passes and altered cold arm |
+| 13 | 176 | Skip mismatched tuple lengths and stop on the first exact tuple. | Empty, duplicate and final occupied slot |
+| 14 | 178 | Parse decimal digits once, use the exact last-digit bound for u64, retain nondecimal token endpoints. | Leading zero, delimiter and overflow |
+| 15 | 177 | Compare decoded scalars through the shared ASCII reader. Raw bytes alone cannot order escaped keys. | Escaped spelling and prefix order |
+| 16 | 171 | Read each digest word once for its eight digits. | Eight loads and 64 byte stores |
+| 17 | 175 | Separate quoted and unquoted command endings while keeping the next cursor. | 12 and 13 arguments, malformed quotes and 1900-unit limit |
+| 18 | 173 | Read a prior separator only on adjacency. Check the closing record before the end token. | Adjacent rows, proper end and extra token |
+| 19 | 179 | Read the drive prefix once. Fold the ASCII suffix and keep UTF-16 unit accounting. | Escaped suffix, non-ASCII lookalike and invalid components |
+| 20 | 174 | Stop packing a device stem after four bytes, retaining all leaf checks. | COM9, COM10, reserved bases, double and final dots |
+
 ## ZUNO-141 through ZUNO-160 · 23 December 2026
 
 The nine-minute retrieval window returned all 20 IDs and zero unreadable items. The queue hash was `855e02752a5f88a71a263f04a814234722c55278bef01dcddd5f7a38a73934b1`. Review used the compiler-01 draft at `7da4e77`, chapters 03 and 13, typed-02 and ports-01. Every response needed at least one branch spelling corrected. The implementations in `work/scheduled.trame` use explicit `go` and `if` transfers. The ranking weighs first-error preservation, reuse and implementation cost. The final column identifies deferred cases in `work/cases/zuno/scheduled.trc`. These producer cases exercise the new helpers through the source interpreter and have no authority over independent judgments.

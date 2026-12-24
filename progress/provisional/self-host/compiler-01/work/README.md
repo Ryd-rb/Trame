@@ -1,10 +1,10 @@
 # tramec development draft
 
 This branch holds provisional work for [Decision 0009](../../../../0009-self-hosting.md).
-The sources are under active development. They have not yet been built or
-tested. No compiler generation, dependency retirement, release or review
-verdict is claimed. The owner requires one implementation batch before the
-first verification run.
+The first bulk run on `cd2cf74` found errors in the expanded source,
+the transition harness and several recovery controls before C0. This
+draft includes corrections awaiting the combined rerun. No compiler
+generation, dependency retirement, release or review verdict is claimed.
 
 ## Source guide
 

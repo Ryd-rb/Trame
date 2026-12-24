@@ -10,6 +10,7 @@
   [import k_local_index procedure k_local_index_contract]
   [import k_block procedure k_block_contract]
   [import k_var procedure k_var_contract]
+  [import k_name_equal procedure k_name_equal_contract]
   [fn k_emit [ptr ptr u128 u64 u64 ptr u64] [u64] k_emit_contract [
     [entry [[e ptr] [b ptr] [op u128] [qual u64] [type u64] [args ptr] [count u64]] [
       [s0 [[i u64]] [call get_word] [e [u64 '5']]]
@@ -70,20 +71,36 @@
     [entry [[p ptr] [e ptr] [src ptr] [dest u64] [args ptr] [first u64]] [
       [s0 [[b ptr]] [call k_block] [e dest]]
       [s1 [[n u64]] [call get_word] [b [u64 '1']]]
-      [s2 [[end u64]] [call k_local_index] [n]]
-    ] [s3 go [next [p b src args first end [u64 '8']]]]]
-    [next [[p ptr] [b ptr] [src ptr] [args ptr] [pos u64] [end u64] [i u64]] [
-      [s4 [[more bool]] [lt] [i end]]
-    ] [s5 if more [item [p b src args pos end i]] [done [pos]]]]
-    [item [[p ptr] [b ptr] [src ptr] [args ptr] [pos u64] [end u64] [i u64]] [
-      [s6 [[name u64]] [call get_word] [b i]]
-      [s7 [[index u64] [value u64]] [call k_var] [p src name]]
-      [s8 [] [call set_word] [args pos value]]
-      [s9 [[k u64]] [add] [pos [u64 '1']]]
-      [s10 [[j u64]] [add] [i [u64 '2']]]
-    ] [s11 go [next [p b src args k end j]]]]
+      [s2 [[some bool]] [lt] [[u64 '0'] n]]
+    ] [s3 if some [begin [p b src args first n]] [done [first]]]]
+    [begin [[p ptr] [b ptr] [src ptr] [args ptr] [first u64] [n u64]] [
+      [s4 [[end u64]] [call k_local_index] [n]]
+      [s5 [[count u64]] [call get_word] [src [u64 '0']]]
+      [s6 [[limit u64]] [call k_local_index] [count]]
+    ] [s7 go [item [p b src args first end limit [u64 '8']]]]]
+    [item [[p ptr] [b ptr] [src ptr] [args ptr] [pos u64] [end u64] [limit u64] [i u64]] [
+      [s8 [[name u64]] [call get_word] [b i]]
+      [s9 [[room bool]] [lt] [i limit]]
+    ] [s10 if room [match [p b src args pos end limit i name]] [lookup [p b src args pos end limit i name]]]]
+    [match [[p ptr] [b ptr] [src ptr] [args ptr] [pos u64] [end u64] [limit u64] [i u64] [name u64]] [
+      [s11 [[other u64]] [call get_word] [src i]]
+      [s12 [[eq bool]] [call k_name_equal] [p name other]]
+    ] [s13 if eq [direct [p b src args pos end limit i]] [lookup [p b src args pos end limit i name]]]]
+    [direct [[p ptr] [b ptr] [src ptr] [args ptr] [pos u64] [end u64] [limit u64] [i u64]] [
+      [s14 [[k u64]] [add] [i [u64 '1']]]
+      [s15 [[value u64]] [call get_word] [src k]]
+    ] [s16 go [save [p b src args pos end limit i value]]]]
+    [lookup [[p ptr] [b ptr] [src ptr] [args ptr] [pos u64] [end u64] [limit u64] [i u64] [name u64]] [
+      [s17 [[index u64] [value u64]] [call k_var] [p src name]]
+    ] [s18 go [save [p b src args pos end limit i value]]]]
+    [save [[p ptr] [b ptr] [src ptr] [args ptr] [pos u64] [end u64] [limit u64] [i u64] [value u64]] [
+      [s19 [] [call set_word] [args pos value]]
+      [s20 [[k u64]] [add] [pos [u64 '1']]]
+      [s21 [[j u64]] [add] [i [u64 '2']]]
+      [s22 [[more bool]] [lt] [j end]]
+    ] [s23 if more [item [p b src args k end limit j]] [done [k]]]]
     [done [[n u64]] [
-    ] [s12 ret [n]]]
+    ] [s24 ret [n]]]
   ]]
   [fn k_finish [ptr ptr ptr u128 u64 u64 u64] [bool] k_finish_contract [
     [entry [[p ptr] [e ptr] [b ptr] [op u128] [value u64] [yes u64] [no u64]] [

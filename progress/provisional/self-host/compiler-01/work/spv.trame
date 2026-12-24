@@ -2,7 +2,6 @@
   [import get_word procedure get_word_contract]
   [import set_word procedure set_word_contract]
   [import field procedure field_contract]
-  [import assign procedure assign_contract]
   [import byte_ptr procedure byte_ptr_contract]
   [import store_entry procedure store_entry_contract]
   [import xzero procedure xzero_contract]
@@ -115,17 +114,33 @@
   ]]
   [fn sp_words [ptr u64 ptr u64] [] sp_words_contract [
     [entry [[e ptr] [section u64] [p ptr] [n u64]] [
-    ] [s0 go [next [e section p n [u64 '0']]]]]
-    [next [[e ptr] [section u64] [p ptr] [n u64] [i u64]] [
-      [s1 [[more bool]] [lt] [i n]]
-    ] [s2 if more [word [e section p n i]] [done []]]]
-    [word [[e ptr] [section u64] [p ptr] [n u64] [i u64]] [
-      [s3 [[v u64]] [call get_word] [p i]]
-      [s4 [] [call sp_put] [e section v]]
-      [s5 [[j u64]] [add] [i [u64 '1']]]
-    ] [s6 go [next [e section p n j]]]]
+      [s0 [[some bool]] [lt] [[u64 '0'] n]]
+    ] [s1 if some [first [e section p n]] [done []]]]
+    [first [[e ptr] [section u64] [p ptr] [n u64]] [
+      [s2 [[v u64]] [call get_word] [p [u64 '0']]]
+      [s3 [[at u64]] [call get_word] [e section]]
+      [s4 [[limit u64]] [call field] [e [u64 '81'] section]]
+    ] [s5 go [check [e section p n [u64 '0'] at limit v]]]]
+    [check [[e ptr] [section u64] [p ptr] [n u64] [i u64] [at u64] [limit u64] [v u64]] [
+      [s6 [[room bool]] [lt] [at limit]]
+    ] [s7 if room [save [e section p n i at limit v]] [full [e section p n i at limit]]]]
+    [save [[e ptr] [section u64] [p ptr] [n u64] [i u64] [at u64] [limit u64] [v u64]] [
+      [s8 [] [call sp_u32] [e at v]]
+      [s9 [[next u64]] [add] [at [u64 '1']]]
+      [s10 [] [call set_word] [e section next]]
+    ] [s11 go [next [e section p n i next limit]]]]
+    [full [[e ptr] [section u64] [p ptr] [n u64] [i u64] [at u64] [limit u64]] [
+      [s12 [] [call set_word] [e [u64 '9'] [u64 '1']]]
+    ] [s13 go [next [e section p n i at limit]]]]
+    [next [[e ptr] [section u64] [p ptr] [n u64] [i u64] [at u64] [limit u64]] [
+      [s14 [[j u64]] [add] [i [u64 '1']]]
+      [s15 [[more bool]] [lt] [j n]]
+    ] [s16 if more [read [e section p n j at limit]] [done []]]]
+    [read [[e ptr] [section u64] [p ptr] [n u64] [i u64] [at u64] [limit u64]] [
+      [s17 [[v u64]] [call get_word] [p i]]
+    ] [s18 go [check [e section p n i at limit v]]]]
     [done [] [
-    ] [s7 ret []]]
+    ] [s19 ret []]]
   ]]
   [fn sp_header [ptr] [] sp_header_contract [
     [entry [[e ptr]] [
@@ -156,18 +171,33 @@
       [s3 [[size u64]] [sub] [end start]]
       [s4 [[next u64]] [add] [at size]]
       [s5 [[room bool]] [le] [next [u64 '12582912']]]
-    ] [s6 if room [write [e section start end at next]] [full [e]]]]
-    [write [[e ptr] [section u64] [start u64] [end u64] [at u64] [next u64]] [
-      [s7 [[a u64]] [mul] [start [u64 '4']]]
-      [s8 [[b u64]] [mul] [end [u64 '4']]]
-      [s9 [[c u64]] [mul] [at [u64 '4']]]
-      [s10 [[s u8] [k u64]] [call copy_range] [e a b e [u64 '67108864'] c]]
-      [s11 [] [call set_word] [e [u64 '6'] next]]
-      [s12 [] [call set_word] [e section start]]
-    ] [s13 ret []]]
+    ] [s6 if room [write [e section start size at next]] [full [e]]]]
+    [write [[e ptr] [section u64] [start u64] [size u64] [at u64] [next u64]] [
+      [s7 [[some bool]] [lt] [[u64 '0'] size]]
+    ] [s8 if some [begin [e section start size at next]] [commit [e section start next]]]]
+    [begin [[e ptr] [section u64] [start u64] [size u64] [at u64] [next u64]] [
+      [s9 [[a u64]] [mul] [start [u64 '4']]]
+      [s10 [[b u64]] [mul] [at [u64 '4']]]
+      [s11 [[p ptr]] [call byte_ptr] [e a]]
+      [s12 [[q ptr]] [call byte_ptr] [e b]]
+    ] [s13 go [copy [e section start next p q size]]]]
+    [copy [[e ptr] [section u64] [start u64] [next u64] [p ptr] [q ptr] [n u64]] [
+      [s14 [[v u32]] [load u32] [p]]
+      [s15 [] [store u32] [q v]]
+      [s16 [[left u64]] [sub] [n [u64 '1']]]
+      [s17 [[more bool]] [lt] [[u64 '0'] left]]
+    ] [s18 if more [advance [e section start next p q left]] [commit [e section start next]]]]
+    [advance [[e ptr] [section u64] [start u64] [next u64] [p ptr] [q ptr] [left u64]] [
+      [s19 [[x ptr]] [off] [p [i128 '4']]]
+      [s20 [[y ptr]] [off] [q [i128 '4']]]
+    ] [s21 go [copy [e section start next x y left]]]]
+    [commit [[e ptr] [section u64] [start u64] [next u64]] [
+      [s22 [] [call set_word] [e [u64 '6'] next]]
+      [s23 [] [call set_word] [e section start]]
+    ] [s24 ret []]]
     [full [[e ptr]] [
-      [s14 [] [call set_word] [e [u64 '9'] [u64 '1']]]
-    ] [s15 ret []]]
+      [s25 [] [call set_word] [e [u64 '9'] [u64 '1']]]
+    ] [s26 ret []]]
   ]]
   [fn sp_finish [ptr ptr u64] [u64 u64] sp_finish_contract [
     [entry [[e ptr] [q ptr] [cap u64]] [

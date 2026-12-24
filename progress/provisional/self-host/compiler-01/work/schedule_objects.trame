@@ -15,22 +15,23 @@
   [import us_right procedure us_right_contract]
   [import us_power procedure us_power_contract]
   [import xzero procedure xzero_contract]
-  [import site_byte procedure site_byte_contract]
   [import text_span procedure text_span_contract]
   [import abi_parts procedure abi_parts_contract]
   [import static_layout procedure static_layout_contract]
   [fn us_fill_bytes [ptr u64 u8] [] us_fill_bytes_contract [
     [entry [[p ptr] [n u64] [x u8]] [
-    ] [s0 go [next [p n x [u64 '0']]]]]
-    [next [[p ptr] [n u64] [x u8] [i u64]] [
-      [s1 [[more bool]] [lt] [i n]]
-    ] [s2 if more [item [p n x i]] [done []]]]
-    [item [[p ptr] [n u64] [x u8] [i u64]] [
-      [s3 [[written u64]] [call site_byte] [p n i x]]
-      [s4 [[k u64]] [add] [i [u64 '1']]]
-    ] [s5 go [next [p n x k]]]]
+      [s0 [[some bool]] [lt] [[u64 '0'] n]]
+    ] [s1 if some [write [p n x]] [done []]]]
+    [write [[p ptr] [n u64] [x u8]] [
+      [s2 [] [store u8] [p x]]
+      [s3 [[left u64]] [sub] [n [u64 '1']]]
+      [s4 [[more bool]] [lt] [[u64 '0'] left]]
+    ] [s5 if more [advance [p left x]] [done []]]]
+    [advance [[p ptr] [n u64] [x u8]] [
+      [s6 [[q ptr]] [off] [p [i128 '1']]]
+    ] [s7 go [write [q n x]]]]
     [done [] [
-    ] [s6 ret []]]
+    ] [s8 ret []]]
   ]]
   [fn us_new [ptr u64 u64 u64 u64 u64] [u64] us_new_contract [
     [entry [[d ptr] [owner u64] [kind u64] [n u64] [align u64] [svc u64]] [

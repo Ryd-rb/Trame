@@ -4,26 +4,32 @@
   [import byte_ptr procedure byte_ptr_contract]
   [import path_copy procedure path_copy_contract]
   [import char_write procedure char_write_contract]
-  [import get_word procedure get_word_contract]
   [import set_word procedure set_word_contract]
   [import xbytes procedure xbytes_contract]
   [import sha256_hex procedure sha256_hex_contract]
-  [fn byte_equal [ptr ptr u64] [bool] byte_equal_contract [
+  [fn byte_prefix [ptr ptr u64] [u64] byte_prefix_contract [
     [entry [[p ptr] [q ptr] [n u64]] [
     ] [s0 go [next [p q n [u64 '0']]]]]
     [next [[p ptr] [q ptr] [n u64] [i u64]] [
       [s1 [[more bool]] [lt] [i n]]
-    ] [s2 if more [read [p q n i]] [yes []]]]
+    ] [s2 if more [read [p q n i]] [done [i]]]]
     [read [[p ptr] [q ptr] [n u64] [i u64]] [
-      [s3 [[x u16]] [call byte_at] [p n i]]
-      [s4 [[y u16]] [call byte_at] [q n i]]
-      [s5 [[same bool]] [eq] [x y]]
-      [s6 [[j u64]] [add] [i [u64 '1']]]
-    ] [s7 if same [next [p q n j]] [no []]]]
-    [yes [] [
-    ] [s8 ret [[bool +]]]]
-    [no [] [
-    ] [s9 ret [[bool -]]]]
+      [s3 [[d i128]] [cast i128] [i]]
+      [s4 [[a ptr]] [off] [p d]]
+      [s5 [[x u8]] [load u8] [a]]
+      [s6 [[b ptr]] [off] [q d]]
+      [s7 [[y u8]] [load u8] [b]]
+      [s8 [[equal bool]] [eq] [x y]]
+      [s9 [[j u64]] [add] [i [u64 '1']]]
+    ] [s10 if equal [next [p q n j]] [done [i]]]]
+    [done [[i u64]] [
+    ] [s11 ret [i]]]
+  ]]
+  [fn byte_equal [ptr ptr u64] [bool] byte_equal_contract [
+    [entry [[p ptr] [q ptr] [n u64]] [
+      [s0 [[k u64]] [call byte_prefix] [p q n]]
+      [s1 [[same bool]] [eq] [k n]]
+    ] [s2 ret [same]]]
   ]]
   [fn text_match [ptr u64 u64 u128] [bool u64] text_match_contract [
     [entry [[p ptr] [n u64] [at u64] [text u128]] [
@@ -75,21 +81,24 @@
       [s6 [[zero bool]] [eq] [s [u8 '0']]]
       [s7 [[right bool]] [eq] [k [u8 '4']]]
       [s8 [[end bool]] [and] [zero right]]
+    ] [close_ok if end [tail [p n j b]] [fail [j]]]]
+    [tail [[p ptr] [n u64] [j u64] [b u64]] [
       [s9 [[x u8] [y u8] [pos u64] [next u64]] [call next_token] [p n b]]
       [s10 [[eof bool]] [eq] [x [u8 '1']]]
-      [s11 [[ok bool]] [and] [end eof]]
-    ] [s12 if ok [done []] [fail [j]]]]
+    ] [s12 if eof [done []] [fail [j]]]]
     [done [] [
     ] [s13 ret [[u8 '1'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
     [open [[p ptr] [n u64] [kind u8] [at u64] [j u64] [prev u64]] [
       [s14 [[list bool]] [eq] [kind [u8 '1']]]
-      [s15 [[prior u64]] [sub] [prev [u64 '1']]]
-      [s16 [[c u16]] [call byte_at] [p n prior]]
-      [s17 [[first bool]] [eq] [c [u16 '91']]]
-      [s18 [[gap bool]] [lt] [prev at]]
-      [s19 [[sep bool]] [or] [first gap]]
-      [s20 [[valid bool]] [and] [list sep]]
-    ] [s21 if valid [path [p n j]] [fail [at]]]]
+    ] [s15 if list [separator [p n at j prev]] [fail [at]]]]
+    [separator [[p ptr] [n u64] [at u64] [j u64] [prev u64]] [
+      [s16 [[gap bool]] [lt] [prev at]]
+    ] [s17 if gap [path [p n j]] [adjacent [p n at j prev]]]]
+    [adjacent [[p ptr] [n u64] [at u64] [j u64] [prev u64]] [
+      [s18 [[prior u64]] [sub] [prev [u64 '1']]]
+      [s19 [[c u16]] [call byte_at] [p n prior]]
+      [s20 [[first bool]] [eq] [c [u16 '91']]]
+    ] [s21 if first [path [p n j]] [fail [at]]]]
     [path [[p ptr] [n u64] [i u64]] [
       [s22 [[s u8] [k u8] [a u64] [b u64]] [call next_token] [p n i]]
       [s23 [[bare bool]] [eq] [k [u8 '5']]]
@@ -121,8 +130,9 @@
   ]]
   [fn device_stem [u64 u64] [bool] device_stem_contract [
     [entry [[stem u64] [length u64]] [
-      [s0 [[four bool]] [eq] [length [u64 '4']]]
-      [s1 [[three bool]] [eq] [length [u64 '3']]]
+      [s0 [[three bool]] [eq] [length [u64 '3']]]
+    ] [s1 if three [basic [stem]] [length [stem length]]]]
+    [basic [[stem u64]] [
       [s2 [[x bool]] [eq] [stem [u64 '7237475']]]
       [s3 [[y bool]] [eq] [stem [u64 '7238256']]]
       [s4 [[z bool]] [eq] [stem [u64 '7894369']]]
@@ -130,19 +140,22 @@
       [s6 [[p bool]] [or] [x y]]
       [s7 [[q bool]] [or] [z t]]
       [s8 [[r bool]] [or] [p q]]
-      [s9 [[basic bool]] [and] [r three]]
-      [s10 [[prefix u64]] [and] [stem [u64 '16777215']]]
-      [s11 [[suffix u64]] [lsr] [stem [u8 '24']]]
-      [s12 [[com bool]] [eq] [prefix [u64 '7171939']]]
-      [s13 [[lpt bool]] [eq] [prefix [u64 '7630956']]]
-      [s14 [[port bool]] [or] [com lpt]]
-      [s15 [[a bool]] [le] [[u64 '48'] suffix]]
-      [s16 [[b bool]] [le] [suffix [u64 '57']]]
-      [s17 [[digit bool]] [and] [a b]]
-      [s18 [[num bool]] [and] [four digit]]
-      [s19 [[line bool]] [and] [num port]]
-      [s20 [[bad bool]] [or] [basic line]]
-    ] [s21 ret [bad]]]
+    ] [s9 ret [r]]]
+    [length [[stem u64] [n u64]] [
+      [s10 [[four bool]] [eq] [n [u64 '4']]]
+    ] [s11 if four [port [stem]] [other []]]]
+    [port [[stem u64]] [
+      [s12 [[prefix u64]] [and] [stem [u64 '16777215']]]
+      [s13 [[suffix u64]] [lsr] [stem [u8 '24']]]
+      [s14 [[com bool]] [eq] [prefix [u64 '7171939']]]
+      [s15 [[lpt bool]] [eq] [prefix [u64 '7630956']]]
+      [s16 [[port bool]] [or] [com lpt]]
+      [s17 [[x u64]] [subw] [suffix [u64 '48']]]
+      [s18 [[digit bool]] [lt] [x [u64 '10']]]
+      [s19 [[bad bool]] [and] [port digit]]
+    ] [s20 ret [bad]]]
+    [other [] [
+    ] [s21 ret [[bool -]]]]
   ]]
   [fn path_leaf [ptr u64 u64] [bool] path_leaf_contract [
     [entry [[p ptr] [a u64] [b u64]] [
@@ -178,14 +191,14 @@
     ] [s25 if ok [pack [p j end stem count v]] [fail []]]]
     [pack [[p ptr] [j u64] [end u64] [stem u64] [count u64] [v u64]] [
       [s26 [[short bool]] [lt] [count [u64 '4']]]
-      [s27 [[place u64]] [and] [count [u64 '3']]]
-      [s28 [[s u64]] [mul] [place [u64 '8']]]
+      [s33 [[k u64]] [add] [count [u64 '1']]]
+    ] [s27 if short [field [p j end stem count k v]] [next [p j end stem k [bool -]]]]]
+    [field [[p ptr] [j u64] [end u64] [stem u64] [count u64] [k u64] [v u64]] [
+      [s28 [[s u64]] [mul] [count [u64 '8']]]
       [s29 [[bits u8]] [cast u8] [s]]
       [s30 [[field u64]] [shl] [v bits]]
       [s31 [[mix u64]] [or] [field stem]]
-      [s32 [[new u64]] [select] [short mix stem]]
-      [s33 [[k u64]] [add] [count [u64 '1']]]
-    ] [s34 go [next [p j end new k [bool -]]]]]
+    ] [s34 go [next [p j end mix k [bool -]]]]]
     [done [[stem u64] [count u64] [dot bool]] [
       [s35 [[empty bool]] [eq] [count [u64 '0']]]
       [s36 [[alias bool]] [call device_stem] [stem count]]
@@ -255,17 +268,7 @@
     [entry [[a ptr] [n u64] [b ptr] [m u64]] [
       [s0 [[less bool]] [lt] [n m]]
       [s1 [[size u64]] [select] [less n m]]
-    ] [s2 go [next [a b size [u64 '0']]]]]
-    [next [[a ptr] [b ptr] [size u64] [i u64]] [
-      [s3 [[more bool]] [lt] [i size]]
-    ] [s4 if more [read [a b size i]] [done [i]]]]
-    [read [[a ptr] [b ptr] [size u64] [i u64]] [
-      [s5 [[x u16]] [call byte_at] [a size i]]
-      [s6 [[y u16]] [call byte_at] [b size i]]
-      [s7 [[same bool]] [eq] [x y]]
-      [s8 [[j u64]] [add] [i [u64 '1']]]
-    ] [s9 if same [next [a b size j]] [done [i]]]]
-    [done [[i u64]] [
-    ] [s10 ret [i]]]
+      [s2 [[i u64]] [call byte_prefix] [a b size]]
+    ] [s3 ret [i]]]
   ]]
 ])

@@ -1,7 +1,6 @@
 !s1 (name NativeTransfers entry xtransfer decls [
   [import xbytes procedure xbytes_contract]
   [import xnum procedure xnum_contract]
-  [import xrel procedure xrel_contract]
   [import xbranch procedure xbranch_contract]
   [import xcall procedure xcall_contract]
   [import xpatch procedure xpatch_contract]
@@ -9,8 +8,15 @@
   [import nget procedure nget_contract]
   [import nwidth procedure nwidth_contract]
   [import nadvance_tag procedure nadvance_tag_contract]
+  [import bool procedure bool_contract]
   [fn xstart [ptr u64 u64 u64] [u64] xstart_contract [
     [entry [[q ptr] [cap u64] [pos u64] [pc u64]] [
+      [sizing [[measure bool]] [eq] [cap [u64 '0']]]
+    ] [mode if measure [size [pos]] [emit [q cap pos pc]]]]
+    [size [[pos u64]] [
+      [length [[end u64]] [add] [pos [u64 '14']]]
+    ] [sized ret [end]]]
+    [emit [[q ptr] [cap u64] [pos u64] [pc u64]] [
       [s0 [[a u64]] [call xbytes] [q cap pos [u128 '189'] [u64 '1']]]
       [s1 [[b u64]] [call xnum] [q cap a pc [u64 '4']]]
       [s2 [[c u64]] [call xbytes] [q cap b [u128 '14386504'] [u64 '3']]]
@@ -22,6 +28,12 @@
       [s0 [[empty bool]] [eq] [count [u64 '0']]]
     ] [s1 if empty [done [pos]] [guard [q cap pos count]]]]
     [guard [[q ptr] [cap u64] [pos u64] [count u64]] [
+      [sizing [[measure bool]] [eq] [cap [u64 '0']]]
+    ] [mode if measure [size [pos]] [emit [q cap pos count]]]]
+    [size [[pos u64]] [
+      [length [[end u64]] [add] [pos [u64 '17']]]
+    ] [sized ret [end]]]
+    [emit [[q ptr] [cap u64] [pos u64] [count u64]] [
       [s2 [[disp u64]] [mul] [count [u64 '16']]]
       [s3 [[a u64]] [call xbytes] [q cap pos [u128 '10390861'] [u64 '3']]]
       [s4 [[b u64]] [call xnum] [q cap a disp [u64 '4']]]
@@ -33,14 +45,19 @@
   ]]
   [fn xcommit [ptr u64 u64 u64] [u64] xcommit_contract [
     [entry [[q ptr] [cap u64] [pos u64] [kind u64]] [
+      [sizing [[measure bool]] [eq] [cap [u64 '0']]]
+    ] [mode if measure [size [pos]] [emit [q cap pos kind]]]]
+    [size [[pos u64]] [
+      [length [[end u64]] [add] [pos [u64 '19']]]
+    ] [sized ret [end]]]
+    [emit [[q ptr] [cap u64] [pos u64] [kind u64]] [
       [s0 [[a u64]] [call xbytes] [q cap pos [u128 '873830625522349951942472'] [u64 '10']]]
       [s1 [[b u64]] [call xnum] [q cap a kind [u64 '4']]]
       [s2 [[end u64]] [call xcall] [q cap b [u64 '16384']]]
     ] [s3 ret [end]]]
   ]]
-  [fn xoperand [ptr u64 u64 ptr u64 u64] [u64] xoperand_contract [
-    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [reg u64]] [
-      [s0 [[v u64]] [call get_word] [c i]]
+  [fn xoperand_tag [ptr u64 u64 ptr u64 u64 u64] [u64] xoperand_tag_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [reg u64] [v u64]] [
       [s1 [[local bool]] [le] [[u64 '16'] v]]
       [check [[sizing bool]] [eq] [cap [u64 '0']]]
     ] [mode if sizing [measure [pos local]] [emit [q cap pos c i reg v local]]]]
@@ -92,8 +109,20 @@
       [s37 [[end u64]] [call xnum] [q cap d high [u64 '8']]]
     ] [s38 ret [end]]]
   ]]
+  [fn xoperand [ptr u64 u64 ptr u64 u64] [u64] xoperand_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [reg u64]] [
+      [s0 [[v u64]] [call get_word] [c i]]
+      [s1 [[end u64]] [call xoperand_tag] [q cap pos c i reg v]]
+    ] [s2 ret [end]]]
+  ]]
   [fn xsave [ptr u64 u64 u64 bool] [u64] xsave_contract [
     [entry [[q ptr] [cap u64] [pos u64] [k u64] [staged bool]] [
+      [sizing [[measure bool]] [eq] [cap [u64 '0']]]
+    ] [mode if measure [size [pos]] [emit [q cap pos k staged]]]]
+    [size [[pos u64]] [
+      [length [[end u64]] [add] [pos [u64 '14']]]
+    ] [sized ret [end]]]
+    [emit [[q ptr] [cap u64] [pos u64] [k u64] [staged bool]] [
       [s0 [[disp u64]] [mul] [k [u64 '16']]]
       [s1 [[high u64]] [add] [disp [u64 '8']]]
       [s2 [[lo u64]] [select] [staged [u64 '8751433'] [u64 '8816969']]]
@@ -112,7 +141,7 @@
       [s2 [[done bool]] [eq] [v [u64 '0']]]
     ] [s3 if done [finish [pos k]] [move [q cap pos c i k v]]]]
     [move [[q ptr] [cap u64] [pos u64] [c ptr] [i u64] [k u64] [v u64]] [
-      [s4 [[a u64]] [call xoperand] [q cap pos c i [u64 '0']]]
+      [s4 [[a u64]] [call xoperand_tag] [q cap pos c i [u64 '0'] v]]
       [s5 [[b u64]] [call xsave] [q cap a k [bool +]]]
       [s6 [[j u64]] [call nadvance_tag] [i v]]
       [s7 [[next u64]] [add] [k [u64 '1']]]
@@ -125,6 +154,12 @@
       [s0 [[empty bool]] [eq] [count [u64 '0']]]
     ] [s1 if empty [done [pos]] [move [q cap pos count]]]]
     [move [[q ptr] [cap u64] [pos u64] [count u64]] [
+      [sizing [[measure bool]] [eq] [cap [u64 '0']]]
+    ] [mode if measure [size [pos]] [emit [q cap pos count]]]]
+    [size [[pos u64]] [
+      [length [[end u64]] [add] [pos [u64 '31']]]
+    ] [sized ret [end]]]
+    [emit [[q ptr] [cap u64] [pos u64] [count u64]] [
       [s2 [[words u64]] [mul] [count [u64 '2']]]
       [s3 [[start u64]] [call xguard] [q cap pos count]]
       [s4 [[a u64]] [call xbytes] [q cap start [u128 '52345039764752716'] [u64 '7']]]
@@ -224,6 +259,14 @@
     [function [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [args u64] [op u64]] [
       [s16 [[a u64] [count u64]] [call xstage] [q cap pos c args]]
       [s17 [[call bool]] [eq] [op [u64 '33']]]
+      [mode [[measure bool]] [eq] [cap [u64 '0']]]
+    ] [size if measure [length [q a count call]] [emit [q cap a c w map pc count call]]]]
+    [length [[q ptr] [pos u64] [count u64] [call bool]] [
+      [copy [[at u64]] [call xcopy] [q [u64 '0'] pos count]]
+      [fixed [[n u64]] [select] [call [u64 '67'] [u64 '32']]]
+      [total [[end u64]] [add] [at n]]
+    ] [sized ret [end [u64 '0']]]]
+    [emit [[q ptr] [cap u64] [a u64] [c ptr] [w ptr] [map ptr] [pc u64] [count u64] [call bool]] [
     ] [s18 if call [call [q cap a c w map pc count]] [return [q cap a count]]]]
     [call [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [count u64]] [
       [s19 [[raw u64]] [call get_word] [c pc]]

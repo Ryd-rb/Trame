@@ -107,6 +107,7 @@ function Confirm-TrialReply([string] $File,$Case) {
             if ($type -eq 6 -and $hi -eq 0) { "$lo" }
             elseif ($type -eq 1 -and $hi -eq 0 -and $lo -le 1) { if ($lo -eq 1) { '+' } else { '-' } }
             elseif ($type -eq 3 -and $hi -eq 0 -and $lo -le 255) { "[u8 $lo]" }
+            elseif ($type -eq 7) { "[u128 $lo $hi]" }
             else { throw "Unexpected guest result type $type bits $lo $hi" }
         }
         if ($Case.expected -ceq 'denied') {
@@ -214,6 +215,360 @@ function Test-ProducerMemory {
     Invoke-Trials 'operands'
 }
 
+# Word indexes below use the compiler's scratch and map layout, not byte offsets.
+function New-TrialTable([int] $Count,[hashtable] $Initial,[hashtable] $Expected=@{}) {
+    $seed = @{}
+    $written = @{}
+    foreach ($k in $Initial.Keys) { $seed[8*$k] = Get-WordBytes $Initial[$k] }
+    foreach ($k in $Expected.Keys) { $written[8*$k] = Get-WordBytes $Expected[$k] }
+    New-TrialRegion (8*$Count) 8 $seed -Exact -Written $written
+}
+function Test-ProducerDecode {
+    $trials = [Collections.Generic.List[object]]::new()
+    foreach ($row in @(@(@(),0,0),@(@(0),0,1),@(@(6,0),1,2),@(@(13,0),0,0),@(@(12),0,0),
+        @((@(6)*256+@(0)),0,257),@((@(6)*257+@(0)),0,0))) {
+        $raw,$start,$end = $row
+        Add-Trial ntypes "[ptr 0 0] $($raw.Length) $start" "$end" @((New-TrialWords $raw))
+    }
+    $hole = New-TrialRegion 0 -Exact
+    Add-Trial same_sig '[ptr 0 0] 0 0' '+' @((New-TrialWords @(0))) -Trace @{length=0}
+    Add-Trial value_sig '[ptr 0 0] [ptr 1 0] 0 1' '-' @((New-TrialWords @(16,0)),$hole)
+    Add-Trial nbind '[ptr 0 0] [ptr 1 0] 4 5 6' '4' @($hole,$hole)
+    Add-Trial nvalue_tag '[ptr 0 0] 10 [ptr 1 0] 2 4 17' '5' @(
+        ($hole),(New-TrialTable 129 @{115=8} @{128=8})) -Trace @{length=2;once=@('1 920 8');ordered=@('1 1024 8 8 0')}
+    # Referencing a result of the current instruction is invalid. The prefix effects
+    # (including already decoded operands) and result bindings must still be exact.
+    Add-Trial nstep '[ptr 0 0] 6 [ptr 1 0] 1 0 8' '0 3' @(
+        (New-TrialWords @(8,1,2,0,17,0)),(New-TrialTable 125 @{0=6} @{95=@(1,2);118=4;124=0})) -Trace @{
+            ordered=@('1 760 8 1 0','1 768 8 2 0','1 944 8 4 0','1 992 8 0 0')}
+    Add-Trial nstep '[ptr 0 0] 7 [ptr 1 0] 1 0 8' '0 3' @(
+        (New-TrialWords @(8,1,2,0,16,17,0)),(New-TrialTable 135 @{0=7;99=3} @{110=3;100=@(1,2);127=4;134=0})) -Trace @{
+            ordered=@('1 880 8 3 0','1 800 8 1 0','1 808 8 2 0','1 1016 8 4 0','1 1072 8 0 0')}
+    Add-Trial nstep '[ptr 0 0] 6 [ptr 1 0] 1 0 8' '6 2' @(
+        (New-TrialWords @(8,6,0,16,16,0)),(New-TrialTable 125 @{0=6;94=6} @{95=6;103=@(6,6);118=3;124=0}))
+    Add-Trial ins_sig '[ptr 0 0] 6 [ptr 1 0] 0' '+' @(
+        (New-TrialWords @(8,6,0,16,16,0)),(New-TrialTable 119 @{0=6;103=@(6,6);118=3}))
+    Add-Trial ins_sig '[ptr 0 0] 6 [ptr 1 0] 0' '-' @(
+        (New-TrialWords @(8,6,6,0,16,0)),(New-TrialTable 119 @{118=4}))
+    Add-Trial ins_sig '[ptr 0 0] 8 [ptr 1 0] 0' '-' @(
+        (New-TrialWords @(26,6,0,16,17,18,19,0)),(New-TrialTable 137 @{0=8;115=@(1,6,6);136=3}))
+    foreach ($pc in 1,2) {
+        $head = @{68=1;72=0;76=1}
+        $code = New-TrialWords @(2,0,3,0)
+        if ($pc -eq 1) {
+            Add-Trial nblock '[ptr 0 0] 4 [ptr 1 0] [ptr 2 0] 2 0 0 0 1' '[u8 71] 2 0' @(
+                $code,(New-TrialTable 107 @{0=4} $head),(New-TrialTable 13 @{8=$pc}))
+        } else {
+            Add-Trial nblock '[ptr 0 0] 4 [ptr 1 0] [ptr 2 0] 2 0 0 0 1' '[u8 0] 4 2' @(
+                $code,(New-TrialTable 107 @{0=4} ($head+@{94=0;98=0;102=3;106=0})),(New-TrialTable 13 @{8=$pc} @{12=3}))
+        }
+    }
+    foreach ($row in @('8 0 6 6 0 6 +','15 0 1 1 0 1 -','16 0 6 3 0 6 +','17 0 7 6 0 7 -',
+            '18 0 7 3 0 7 -','18 0 8 3 0 8 +','19 0 1 1 0 1 +','20 0 1 0 0 1 +','20 0 1 1 0 1 -',
+            '22 0 2 2 0 2 -','23 0 2 2 0 1 -','24 0 2 2 0 1 +','25 0 1 1 0 1 -','26 0 1 2 2 2 +',
+            '27 0 2 12 0 2 +','28 0 2 0 0 6 +','29 3 6 0 0 3 +','30 3 6 0 0 3 -','30 8 3 0 0 8 +',
+            '31 2 2 0 0 2 -','31 7 2 0 0 7 +','32 5 2 5 0 0 +','32 5 2 5 0 5 -')) {
+        Add-Trial simple_sig $row.Substring(0,$row.Length-2) $row.Substring($row.Length-1)
+    }
+    Invoke-Trials 'decoder'
+}
+function Test-ProducerSizing {
+    $trials = [Collections.Generic.List[object]]::new()
+    foreach ($row in @(@('xstart','1234',14),@('xguard','0',0),@('xguard','1',17),@('xcommit','2',19),
+            @('xsave','7 +',14),@('xsave','9 -',14),@('xcopy','0',0),@('xcopy','256',31))) {
+        $name,$values,$n = $row
+        Add-Trial $name "[ptr 0 0] 0 11 $values" "$(11+$n)" @((New-TrialRegion 0 -Exact)) -Trace @{length=0}
+        Add-Trial $name "[ptr 0 0] $n 0 $values" "$n" @((New-TrialRegion $n 1 -Full)) -Trace @{stores=$n}
+    }
+    $zero = New-TrialRegion 0 -Exact
+    foreach ($row in @(@(33,@(0),67),@(3,@(0),32),@(3,@(16,0),91),@(33,@(16,0),126))) {
+        $op,$argsList,$size = $row
+        $code = New-TrialWords (@($op)+$argsList)
+        $n = 1+$argsList.Length
+        $table = New-TrialTable (65+9*$n) @{0=$n;(64+9*$n)=1}
+        $trace = @{stores=0;once=@('1 8 8')}
+        Add-Trial xtransfer "[ptr 0 0] 0 0 [ptr 1 0] [ptr 2 0] [ptr 3 0] 0 $op" "$size 0" @($zero,$code,$table,$zero) -Trace $trace
+    }
+    $hi = [uint64]::Parse('0123456789abcdef',[Globalization.NumberStyles]::HexNumber)
+    $lo = [uint64]::Parse('fedcba9876543210',[Globalization.NumberStyles]::HexNumber)
+    foreach ($cap in 0,17,18) {
+        $bytes = if ($cap -eq 18) { @{2=(Get-WordBytes @($lo,$hi))} } else { @{} }
+        Add-Trial xbytes "[ptr 0 0] $cap 2 [u128 $lo $hi] 16" '18' @((New-TrialRegion 20 1 -Exact -Written $bytes))
+    }
+    Invoke-Trials 'sizing'
+}
+
+function Get-TrialSpan([int] $Start,[int] $End) {
+    ([uint64]$End -shl 32) -bor [uint64]$Start
+}
+function Test-ProducerStreams {
+    $trials = [Collections.Generic.List[object]]::new()
+    # Both padding thresholds, unaligned input, and carry into a further block.
+    foreach ($n in 0,1,3,55,56,63,64,65,119,120,127,128,129) {
+        $raw = [byte[]]::new($n)
+        for ($i=0; $i -lt $n; ++$i) { $raw[$i]=($i*73+101) -band 255 }
+        $digest = [Security.Cryptography.SHA256]::HashData($raw)
+        $expected = $utf8.GetBytes([Convert]::ToHexString($digest).ToLowerInvariant())
+        $inputBlock = New-TrialRegion ($n+1) 1 @{1=$raw}
+        $dst = New-TrialRegion 66 1 -Exact -Written @{1=$expected}
+        Add-Trial sha256_hex "[ptr 0 1] $n [ptr 1 0] 136 [ptr 2 1] 64" '[u8 0] 64' @(
+            $inputBlock,(New-TrialRegion 1088 -Mutable),$dst)
+        if ($n -eq 64) {
+            $head = for ($i=0; $i -lt 8; ++$i) { [Convert]::ToUInt64([Convert]::ToHexString($digest,4*$i,4),16) }
+            $loads = @(0..7 | ForEach-Object { "0 $($_*8) 8" })
+            Add-Trial sh_hex '[ptr 0 0] [ptr 1 1]' '' @((New-TrialWords $head),$dst) -Trace @{length=72;stores=64;once=$loads}
+        }
+    }
+    $hole = New-TrialRegion 0 -Exact
+    foreach ($row in @(@(135,64),@(136,63))) {
+        Add-Trial sha256_hex "[ptr 0 0] 0 [ptr 1 0] $($row[0]) [ptr 2 0] $($row[1])" '[u8 78] 0' @($hole,$hole,$hole)
+    }
+    $lf = [char]10
+    $tab = [char]9
+    foreach ($row in @(@("F$($tab)x$lf$($lf)B$($tab)a$($lf)S$($tab)27$($tab)b$lf",27,0),
+            @("S$($tab)7$($tab)no-lf",7,1),@("S$($tab)42x$tab$lf",0,0),
+            @("S$($tab)5242891$tab$lf",0,0),@('B',0,0),@('',0,0))) {
+        $bytes = $utf8.GetBytes($row[0])
+        $n = $bytes.Length
+        Add-Trial row_pc "[ptr 0 0] $n 0" "$($row[1]) $($n+$row[2])" @((New-TrialInput $bytes 1))
+        Add-Trial row_end "[ptr 0 0] $n $n" "$($n+1)" @((New-TrialInput $bytes 1)) -Trace @{length=0}
+    }
+    $src = New-TrialInput $utf8.GetBytes('  [a [b]]') 1
+    $dst = New-TrialTable 12 @{} @{8=@(27,4,91,98)}
+    Add-Trial map_site_cached '[ptr 0 0] 9 4 90 1 9 2 [ptr 1 0] 8 27' '+' @($src,$dst)
+    foreach ($row in @('1 8 2','3 9 2','1 9 3')) {
+        Add-Trial map_site_cached "[ptr 0 0] 9 4 90 $row [ptr 1 0] 8 27" '-' @($src,$hole) -Trace @{stores=0}
+    }
+    Add-Trial map_site '[ptr 0 0] 9 [ptr 1 0] 4 2 [ptr 2 0] 8 27' '+' @(
+        $src,(New-TrialTable 8 @{4=@(4,90,98,1)}),$dst)
+    $prefix = New-TrialInput $utf8.GetBytes('ABCd') 1
+    foreach ($row in @(@('ABCd',4,'+','+'),@('ABcD',2,'-','+'),@('ABCx',3,'-','-'),@('ZBCd',0,'-','-'))) {
+        $mem = @($prefix,(New-TrialInput $utf8.GetBytes($row[0]) 1))
+        Add-Trial byte_equal '[ptr 0 0] [ptr 1 0] 4' $row[2] $mem
+        Add-Trial first_change '[ptr 0 0] 4 [ptr 1 0] 4' "$($row[1])" $mem
+        Add-Trial bundle_fold '[ptr 0 0] [ptr 1 0] 4' $row[3] $mem
+    }
+    Add-Trial first_change '[ptr 0 0] 4 [ptr 1 0] 2' '2' @($prefix,(New-TrialInput $utf8.GetBytes('AB') 1))
+    Add-Trial byte_equal '[ptr 0 0] [ptr 1 0] 0' '+' @($hole,$hole)
+    $hash = 'a'*64
+    foreach ($row in @(@("[[x '$hash']",1,'[u8 0] 71 2 3 5'),@("][x '$hash']",1,'[u8 4] 1 0 0 0'),
+            @("] [x '$hash']",1,'[u8 0] 72 3 4 6'),@('])',0,'[u8 1] 0 0 0 0'),@(']) x',0,'[u8 4] 1 0 0 0'))) {
+        $bytes = $utf8.GetBytes($row[0])
+        Add-Trial module_row "[ptr 0 0] $($bytes.Length) $($row[1])" $row[2] @((New-TrialInput $bytes 1))
+    }
+    foreach ($row in @(@('con', '-'),@('AUX.trame','-'),@('coM9.more','-'),@('LPT0','-'),@('com10','+'),
+            @('abc.con','+'),@('.h','-'),@('a.','-'),@('a..x','-'),@('a-b_0.trame','+'),@('a:b','-'),@('','-'))) {
+        $bytes = $utf8.GetBytes($row[0])
+        Add-Trial path_leaf "[ptr 0 0] 0 $($bytes.Length)" $row[1] @((New-TrialInput $bytes 1))
+    }
+    Invoke-Trials 'streams'
+}
+
+function Test-ProducerArguments {
+    $trials = [Collections.Generic.List[object]]::new()
+    $wide = [Text.Encoding]::Unicode
+    foreach ($row in @(@('x','[u8 0] 0 1 1'),@('  "α β" q','[u8 0] 3 6 7'),
+        @(' "z"','[u8 0] 2 3 4'),@('','[u8 1] 0 0 0'),@('""','[u8 2] 0 0 0'),
+        @('"x"y','[u8 2] 0 0 0'),@('"x','[u8 2] 0 0 0'),@('x"','[u8 2] 0 0 0'),
+        @(('q'*1900),'[u8 0] 0 1900 1900'),@(('q'*1901),'[u8 2] 0 0 0'))) {
+        Add-Trial command_arg '[ptr 0 0] 0' $row[1] @((New-TrialInput $wide.GetBytes($row[0]+[char]0) 2))
+    }
+    foreach ($n in 12,13) {
+        $line = $wide.GetBytes(('x '*$n)+[char]0)
+        $ranges = foreach ($i in 0..11) { Get-TrialSpan (2*$i) (2*$i+1) }
+        $block = New-TrialRegion (65536+$line.Length) 8 @{65536=$line} -Exact -Written @{256=(Get-WordBytes $ranges)}
+        $expected = if ($n -eq 12) { '12' } else { '0' }
+        Add-Trial command_spans '[ptr 0 0]' $expected @($block) -Trace @{stores=12}
+    }
+    $line = $wide.GetBytes('  a/b\c')
+    $ctl = New-TrialRegion (65536+$line.Length) 8 @{65536=$line;256=(Get-WordBytes (Get-TrialSpan 2 7))} -Exact
+    foreach ($parent in '+','-') {
+        $len = if ($parent -eq '+') { 4 } else { 5 }
+        $bytes = $wide.GetBytes('a/b\c'.Substring(0,$len)+[char]0)
+        Add-Trial path_copy "[ptr 0 0] [ptr 1 0] 0 $parent" "$len" @(
+            $ctl,(New-TrialRegion 12 2 -Exact -Written @{0=$bytes})) -Trace @{stores=6}
+    }
+    Add-Trial wide_string '[ptr 0 0] 1 [u128 6513249 0]' '4' @(
+        (New-TrialRegion 12 2 -Exact -Written @{2=$wide.GetBytes('abc'+[char]0)}))
+    foreach ($row in @(@('abc','[u128 6513249 0]'),@('é','[u128 0 0]'),@(('a'*17),'[u128 0 0]'))) {
+        $line = $wide.GetBytes($row[0])
+        $ctl = New-TrialRegion (65536+$line.Length) 8 @{65536=$line;256=(Get-WordBytes (Get-TrialSpan 0 $row[0].Length))} -Exact
+        Add-Trial command_key '[ptr 0 0] 0' $row[1] @($ctl)
+    }
+    foreach ($row in @(@('c:\\x.EXE','+'),@('C:\\a b\\ä.Exe','+'),@('x:\\x.\u{65}Xe','+'),@('x:\\x.exť','-'),
+            @('x:\\foo.\\x.exe','-'),@('x:\\a \\\\x.exe','-'),@('C:/x.exe','-'),@('q:','-'),@('c:\\x.exe.','-'))) {
+        $bytes = $utf8.GetBytes($row[0])
+        Add-Trial cl_service_path "[ptr 0 0] $(Get-TrialSpan 0 $bytes.Length)" $row[1] @((New-TrialInput $bytes 1))
+    }
+    Invoke-Trials 'arguments'
+}
+
+function Test-ProducerTokens {
+    $trials = [Collections.Generic.List[object]]::new()
+    foreach ($row in @(@('zA_0;','+ 4'),@('(', '+ 1'),@("''",'+ 2'),@('abcé','+ 5'),@('','- 0'),
+            @('abc[','- 3'),@('d]','- 1'),@('\','- 0'),@('^^~','+ 3'),@(('a'+[char]127),'- 1'))) {
+        $raw = $utf8.GetBytes($row[0])
+        Add-Trial r2_end "[ptr 0 0] $($raw.Length) 0" $row[1] @((New-TrialInput $raw 1))
+    }
+    foreach ($row in @(@([byte[]]@(97,195),'- 1'),@([byte[]]@(255),'- 0'))) {
+        Add-Trial r2_end "[ptr 0 0] $($row[0].Length) 0" $row[1] @((New-TrialInput $row[0] 1))
+    }
+    foreach ($row in @(@('','-'),@('_','+'),@('4a','-'),@('a4','+'),@('a\u{34}','+'),@('aé','-'),
+            @(('x'*63+'\u{78}'),'+'),@(('x'*65),'-'))) {
+        $raw = $utf8.GetBytes($row[0])
+        Add-Trial r2_identifier "[ptr 0 0] 0 $($raw.Length)" $row[1] @((New-TrialInput $raw 1))
+    }
+    foreach ($row in @(@('a\u{62}c','[u128 6513249 0]'),@('é','[u128 0 0]'),
+            @('1234567812345678','[u128 4050765991979987505 4050765991979987505]'),@(('a'*17),'[u128 0 0]'))) {
+        $raw = $utf8.GetBytes($row[0])
+        Add-Trial wire_text "[ptr 0 0] 0 $($raw.Length)" $row[1] @((New-TrialInput $raw 1))
+    }
+    foreach ($row in @(@('1f','- 31'),@('A','- 0'),@('0123456789abcde\u{66}','+ 81985529216486895'),
+            @('ffffffffffffffff','+ 18446744073709551615'),@(('f'*17),'- 0'),@('fê','- 0'))) {
+        $raw = $utf8.GetBytes($row[0])
+        Add-Trial wire_hex "[ptr 0 0] 0 $($raw.Length)" $row[1] @((New-TrialInput $raw 1))
+    }
+    foreach ($row in @(@('80000000','9223372036854775818'),@('FffffFfF','18446744069414584330'),@('0','10'),
+            @('0x1','0'),@('123456789','0'),@('\u{61}','42949672970'),@('','0'))) {
+        $raw = $utf8.GetBytes($row[0])
+        Add-Trial k_hex '[ptr 0 0] [ptr 1 0] 1' $row[1] @(
+            (New-TrialInput $raw 1),(New-TrialTable 3 @{1=@(5,(Get-TrialSpan 0 $raw.Length))}))
+    }
+    # The value header of the hit is outside the read grant.
+    $key = Get-TrialSpan 0 1
+    $src = New-TrialInput $utf8.GetBytes('a') 1
+    $tree = New-TrialTable 7 @{1=1795;3=@(1285,$key)}
+    Add-Trial r2_find '[ptr 0 0] [ptr 1 0] 1 [u128 97 0]' '5' @($src,$tree)
+    Add-Trial r2_find '[ptr 0 0] [ptr 1 0] 1 [u128 0 0]' '5' @($src,(New-TrialTable 7 @{1=1795;3=1282}))
+    Invoke-Trials 'tokens'
+}
+function Test-ProducerBindings {
+    $trials = [Collections.Generic.List[object]]::new()
+    $src = New-TrialInput $utf8.GetBytes('cba\u{61}') 1
+    $c = Get-TrialSpan 0 1
+    $b = Get-TrialSpan 1 2
+    $a = Get-TrialSpan 2 3
+    $also = Get-TrialSpan 3 9
+    $hidden = ([uint64]1 -shl 63) -bor $a
+    Add-Trial span_order "[ptr 0 0] $a [ptr 0 0] $also" '0' @($src)
+    Add-Trial span_order "[ptr 0 0] $b [ptr 0 0] $also" '2' @($src)
+    Add-Trial k_name_equal "[ptr 0 0] $hidden $also" '-' @($src) -Trace @{length=0}
+    Add-Trial k_name_equal "[ptr 0 0] $also $a" '+' @($src)
+    $block = @{0=2;8=@($b,1,$a,10)}
+    Add-Trial k_rebind "[ptr 0 0] [ptr 1 0] $also 266" '+' @($src,(New-TrialTable 12 $block @{11=266}))
+    Add-Trial k_rebind "[ptr 0 0] [ptr 1 0] $b 266" '-' @($src,(New-TrialTable 12 $block))
+    Add-Trial k_rebind "[ptr 0 0] [ptr 1 0] $also 266" '-' @(
+        $src,(New-TrialTable 12 @{0=2;8=$a;10=$hidden})) -Trace @{stores=0}
+    $left = New-TrialTable 14 @{0=3;8=@($c,1,$a,10,$b,1)}
+    $right = New-TrialTable 16398 @{4=0} @{4=1;16384=@(3,3,0,0,0);16392=@($a,266,$b,4294967553,$c,8589934849)}
+    Add-Trial k_fresh '[ptr 0 0] [ptr 1 0] [ptr 2 0]' '0' @($src,$right,$left)
+    $dst = New-TrialTable 16398 @{16385=3;16392=$b;16394=$c;16396=$also}
+    Add-Trial k_edge_args '[ptr 0 0] [ptr 1 0] [ptr 2 0] 0 [ptr 3 0] 1' '4' @(
+        $src,$dst,(New-TrialTable 12 $block),(New-TrialTable 4 @{0=99} @{1=@(1,0,10)}))
+    $names = @{0=3;1=@($c,$a,$b)}
+    $table = New-TrialTable 4 $names
+    foreach ($row in @(@(0,"2 $a"),@($also,"3 $b"),@($b,"1 $c"),@($c,'0 0'))) {
+        Add-Trial g_after "[ptr 0 0] [ptr 1 0] $($row[0])" $row[1] @($src,$table)
+    }
+    Add-Trial g_find "[ptr 0 0] [ptr 1 0] $also 1 4 2" '5' @($src,(New-TrialTable 6 @{1=$b;5=$a}))
+    Add-Trial g_insert "[ptr 0 0] [ptr 1 0] $also 9 1" '-' @($src,$table) -Trace @{stores=0;once=@('1 0 8')}
+    Add-Trial g_insert "[ptr 0 0] [ptr 1 0] $a 9 1" '+' @(
+        $src,(New-TrialTable 258 @{0=0} @{0=@(1,$a);129=9;257=1}))
+    $env = $names+@{129=@(78,79,80);257=@(1,0,1)}
+    Add-Trial g_clone '[ptr 0 0] [ptr 1 0]' '' @((New-TrialTable 260 $env),(New-TrialTable 260 @{} $env)) -Trace @{stores=10}
+    Add-Trial g_carry '[ptr 0 0] [ptr 1 0]' '' @((New-TrialTable 260 $env),(New-TrialTable 131 @{0=2} @{129=@(78,79)})) -Trace @{
+        ordered=@('1 1032 8 78 0','1 1040 8 79 0')}
+    Invoke-Trials 'bindings'
+}
+
+function Test-ProducerShader {
+    $trials = [Collections.Generic.List[object]]::new()
+    $hole = New-TrialRegion 0 -Exact
+    Add-Trial sp_words '[ptr 0 0] 5 [ptr 1 0] 0' '' @($hole,$hole) -Trace @{length=0}
+    $before = @{40=(Get-WordBytes 201);688=(Get-WordBytes 202)}
+    $after = @{40=(Get-WordBytes 202);72=(Get-WordBytes 1);804=(Get-DwordBytes 777)}
+    Add-Trial sp_words '[ptr 0 0] 5 [ptr 1 0] 3' '' @(
+        (New-TrialRegion 808 8 $before -Exact -Written $after),(New-TrialWords @(777,[uint64]::MaxValue,11))) -Trace @{
+            once=@('1 0 8','1 8 8','1 16 8','0 40 8','0 688 8')
+            ordered=@('0 804 4 777 0','0 40 8 202 0','0 72 8 1 0','0 72 8 1 0')}
+    $signatures = @{10=3;16384=5;16452=@(6,1);16520=@(6,2,47,5,7)}
+    Add-Trial sp_signature '[ptr 0 0] 6 [ptr 1 0] 2' '47' @(
+        (New-TrialTable 16525 $signatures),(New-TrialWords @(5,7))) -Trace @{stores=0}
+    # t=2, bits=0. Only the low half of the multiplier survives the left shift.
+    $slot = 131072 + [int]((0x7f4a7c15L*2) -shr 14)
+    $cache = @{$slot=@((1L -shl 40),((9L -shl 40) + (2L -shl 32)))}
+    Add-Trial sp_constant '[ptr 0 0] 2 0' '9' @((New-TrialTable ($slot+2) $cache)) -Trace @{length=2;stores=0}
+    Add-Trial sp_flush '[ptr 0 0] 7' '' @((New-TrialTable 88 @{6=@(12582912,12582913);87=12582912} @{9=1})) -Trace @{stores=1}
+    Add-Trial sp_flush '[ptr 0 0] 8' '' @((New-TrialTable 89 @{6=12582912;8=16515072;88=16515072} @{6=12582912;8=16515072})) -Trace @{stores=2}
+    $v = Get-DwordBytes 12345678
+    $before = @{48=(Get-WordBytes @(12582911,12582913));696=(Get-WordBytes 12582912);50331648=$v}
+    $after = @{48=(Get-WordBytes @(12582912,12582912));50331644=$v}
+    Add-Trial sp_flush '[ptr 0 0] 7' '' @((New-TrialRegion 50331652 8 $before -Exact -Written $after)) -Trace @{
+        ordered=@('0 50331644 4 12345678 0','0 48 8 12582912 0','0 56 8 12582912 0')}
+    Invoke-Trials 'shader-words'
+}
+
+function Test-ProducerSchedule {
+    $trials = [Collections.Generic.List[object]]::new()
+    $hole = New-TrialRegion 0 -Exact
+    Add-Trial us_copy '[ptr 0 0] [ptr 1 0] 0' '' @($hole,$hole) -Trace @{length=0}
+    Add-Trial us_copy '[ptr 0 0] [ptr 1 0] 2' '' @(
+        (New-TrialWords (1..6)),(New-TrialTable 6 @{} @{0=(1..6)})) -Trace @{
+            length=12;index=3;event='4 1 0 8 1 0';stores=6}
+    $m = [uint64]::MaxValue
+    foreach ($next in 0,6) {
+        $dst = New-TrialTable 768 @{} @{765=@(9,$m,42)}
+        $want = if ($next) { '- 0 0' } else { '+ 4 256' }
+        Add-Trial us_stage '[ptr 0 0] 0 [ptr 1 0] [ptr 2 0] 255' $want @(
+            (New-TrialWords @(7,$m,42,$next)),$hole,$dst) -Trace @{
+                length=7;once=@('0 0 8','0 24 8');ordered=@('2 6120 8 9 0',"2 6128 8 $m 0",'2 6136 8 42 0')}
+    }
+    Add-Trial us_stage '[ptr 0 0] 0 [ptr 1 0] [ptr 2 0] 0' '+ 2 1' @(
+        (New-TrialWords @(16,0)),(New-TrialWords @(12,7,42)),(New-TrialTable 3 @{} @{0=@(12,7,42)})) -Trace @{once=@('0 0 8')}
+    Add-Trial us_load_bytes '[ptr 0 0] 0' '[u128 0 0]' @($hole)
+    Add-Trial us_load_bytes '[ptr 0 0] 16' "[u128 42 $m]" @((New-TrialInput (Get-WordBytes @(42,$m)) 1)) -Trace @{
+        length=16;index=0;event='3 0 15 1 255 0'}
+    Add-Trial us_fill_bytes '[ptr 0 1] 3 [u8 171]' '' @((New-TrialRegion 5 1 -Exact -Written @{1=@(171,171,171)})) -Trace @{
+        ordered=@('0 1 1 171 0','0 2 1 171 0','0 3 1 171 0')}
+    foreach ($row in @(@('0\u{31}00','+',2,'+ 2','0100'),@('0002','+',2,'- 0','00'),
+            @('ffF0','-',2,'- 0','ff'),@('ff0','-',2,'- 0','ff'),@('ff01','-',1,'- 0','ff'),@('ff01','-',2,'+ 2','ff01'))) {
+        $s,$marks,$cap,$expected,$hex = $row
+        $raw = $utf8.GetBytes($s)
+        Add-Trial us_hex_span "[ptr 0 0] 0 $($raw.Length) [ptr 1 0] $cap $marks" $expected @(
+            (New-TrialInput $raw 1),(New-TrialRegion $cap 1 -Exact -Written @{0=[Convert]::FromHexString($hex)}))
+    }
+    $name = Get-TrialSpan 0 1
+    $src = New-TrialInput $utf8.GetBytes('x') 1
+    $tree = New-TrialTable 11 @{1=@(2817,2,1793,1,1797,$name,2817,1,8589937413,(Get-TrialSpan 2 3))}
+    foreach ($row in @(@('y y','+ 0'),@('x y','+ 3'),@('y x','+ 7'),@('x x','- 0'))) {
+        Add-Trial us_find "[ptr 0 0] [ptr 1 0] 1 0 [ptr 2 0] $name" $row[1] @((New-TrialInput $utf8.GetBytes($row[0]) 1),$tree,$src)
+    }
+    Add-Trial us_refers '[ptr 0 0] 2 42' '+' @((New-TrialTable 6 @{0=11;3=12;5=42})) -Trace @{length=3}
+    Add-Trial us_refers '[ptr 0 0] 1 42' '-' @((New-TrialTable 3 @{0=11;2=42})) -Trace @{length=1}
+    Add-Trial us_stack_clear '[ptr 0 0] [ptr 1 0] 42 0 2' '+' @($hole,(New-TrialTable 18 @{15=2;17=0}))
+    Add-Trial us_stack_clear '[ptr 0 0] [ptr 1 0] 42 1 2' '-' @(
+        $hole,(New-TrialTable 1839107 @{1839104=@(12,0,42)})) -Trace @{length=2}
+    Add-Trial us_ready '[ptr 0 0] [ptr 1 0] [ptr 2 0] 1' '3' @(
+        $hole,$hole,(New-TrialTable 1310737 @{1310736=3})) -Trace @{length=1}
+    $reg = 1839104
+    $mem = @{$reg=(1..9)}
+    foreach ($start in 0,1) {
+        $dest = 1-$start
+        $values = if ($start) { 4..9 } else { 1..6 }
+        $layers = if ($start) { 0,1 } else { 1,0 }
+        $stores = foreach ($layer in $layers) {
+            foreach ($k in 0..2) {
+                $i = $layer*3+$k
+                "0 $(( $reg + 3*$dest + $i )*8) 8 $($values[$i]) 0"
+            }
+        }
+        $block = New-TrialTable ($reg+9) $mem @{($reg+3*$dest)=$values}
+        Add-Trial us_move_regs "[ptr 0 0] $start $dest 2" '' @($block) -Trace @{length=12;ordered=$stores}
+    }
+    Add-Trial us_move_regs '[ptr 0 0] 1 1 2' '' @($hole) -Trace @{length=0}
+    Invoke-Trials 'scheduler'
+}
+
 function Test-ProducerTables {
     $trials = [Collections.Generic.List[object]]::new()
     $seed = @{48=(Get-WordBytes @(64,64))}
@@ -274,13 +629,28 @@ function Test-ProducerDecimal {
         '1.00000005960464477539062500000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000001',
         '1e-46','-1e-45','7.006492321624085354618647916449581e-46','1.17549435e-38',
         '3.40282346638528859811704183484516925440e38','3.4028236e38','0e+999999999',
-        '-1e999999999999999','6e-99999999999','.','+','1..0','.e1','2e','1e--1','1_2','1.2.3') {
+        '-1e999999999999999','6e-99999999999','.','+','1..0','.e1','2e','1e--1','1_2','1.2.3',
+        '1e10000000x','1e-1000000000x','1.999999999999999998','0.000000000123456789e10') {
         $number = [single]0
         $expected = if ([single]::TryParse($text,[Globalization.NumberStyles]::Float,
             [Globalization.CultureInfo]::InvariantCulture,[ref]$number)) {
             "+ $([BitConverter]::SingleToUInt32Bits($number))"
         } else { '- 0' }
         Add-Trial binary32 "[ptr 0 0] 0 $($text.Length) [ptr 1 0]" $expected @(
+            (New-TrialInput $utf8.GetBytes($text) 1),(New-TrialRegion 384 -Mutable)) -Fuel 5000000
+    }
+    $m = [uint64]4294967295
+    # Propagating the borrow into the top limb may shorten the value. With an
+    # untouched nonzero suffix the normalized length must not shrink.
+    Add-Trial dp_sub '[ptr 0 0] [ptr 1 0]' '' @(
+        (New-TrialTable 4 @{0=@(3,0,0,1)} @{0=@(2,$m,$m,0)}),(New-TrialWords @(1,1)))
+    Add-Trial dp_sub '[ptr 0 0] [ptr 1 0]' '' @(
+        (New-TrialTable 4 @{0=@(3,4,0,1)} @{1=3}),(New-TrialWords @(1,1))) -Trace @{stores=1}
+    Add-Trial dp_sub '[ptr 0 0] [ptr 1 0]' '' @(
+        (New-TrialTable 3 @{0=@(2,7,9)} @{0=@(0,0,0)}),(New-TrialWords @(2,7,9)))
+    foreach ($power in 0,1,8,9,10,17,18,19,37,127,128,129) {
+        $text = '1'+('0'*$power)+'e-'+$power
+        Add-Trial binary32 "[ptr 0 0] 0 $($text.Length) [ptr 1 0]" '+ 1065353216' @(
             (New-TrialInput $utf8.GetBytes($text) 1),(New-TrialRegion 384 -Mutable)) -Fuel 5000000
     }
     Invoke-Trials 'decimal'

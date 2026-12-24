@@ -21,29 +21,31 @@
       [s1 [[hash u64]] [call key_hash] [p a b owner]]
       [s2 [[mask u64]] [call get_word] [w [u64 '12']]]
       [s3 [[i u64]] [and] [hash mask]]
-    ] [s4 go [next [p w owner name mask i [u64 '0']]]]]
-    [next [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [probes u64]] [
+    ] [s4 go [next [p w owner name mask i i]]]]
+    [next [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [start u64]] [
       [s5 [[key u64]] [add] [i [u64 '8400000']]]
       [s6 [[value u64]] [call get_word] [w key]]
       [s7 [[free bool]] [eq] [value [u64 '0']]]
-    ] [s8 if free [done [key [u64 '0']]] [owner [p w owner name mask i probes key value]]]]
-    [owner [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [probes u64] [key u64] [value u64]] [
+    ] [s8 if free [done [key [u64 '0']]] [owner [p w owner name mask i start key value]]]]
+    [owner [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [start u64] [key u64] [value u64]] [
       [s9 [[parent u64]] [lsr] [value [u8 '32']]]
       [s10 [[same bool]] [eq] [parent owner]]
-    ] [s11 if same [item [p w owner name mask i probes key value]] [advance [p w owner name mask i probes]]]]
-    [item [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [probes u64] [key u64] [value u64]] [
+    ] [s11 if same [item [p w owner name mask i start key value]] [advance [p w owner name mask i start]]]]
+    [item [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [start u64] [key u64] [value u64]] [
       [s12 [[ref u64]] [and] [value [u64 '4294967295']]]
       [s13 [[word u64]] [call field] [w ref [u64 '1']]]
-      [s14 [[equal bool]] [call span_equal] [p word p name]]
-    ] [s15 if equal [done [key ref]] [advance [p w owner name mask i probes]]]]
-    [advance [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [probes u64]] [
-      [s16 [[next u64]] [add] [i [u64 '1']]]
-      [s17 [[index u64]] [and] [next mask]]
-      [s18 [[room bool]] [lt] [probes mask]]
-      [s19 [[count u64]] [add] [probes [u64 '1']]]
-    ] [s20 if room [next [p w owner name mask index count]] [done [[u64 '0'] [u64 '0']]]]]
+      [s14 [[same bool]] [eq] [word name]]
+    ] [s15 if same [done [key ref]] [compare [p w owner name mask i start key ref word]]]]
+    [compare [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [start u64] [key u64] [ref u64] [word u64]] [
+      [s16 [[equal bool]] [call span_equal] [p word p name]]
+    ] [s17 if equal [done [key ref]] [advance [p w owner name mask i start]]]]
+    [advance [[p ptr] [w ptr] [owner u64] [name u64] [mask u64] [i u64] [start u64]] [
+      [s18 [[next u64]] [add] [i [u64 '1']]]
+      [s19 [[index u64]] [and] [next mask]]
+      [s20 [[full bool]] [eq] [index start]]
+    ] [s21 if full [done [[u64 '0'] [u64 '0']]] [next [p w owner name mask index start]]]]
     [done [[key u64] [ref u64]] [
-    ] [s21 ret [key ref]]]
+    ] [s22 ret [key ref]]]
   ]]
   [fn r2_key [ptr ptr u64 u64 u64] [bool] r2_key_contract [
     [entry [[p ptr] [w ptr] [owner u64] [node u64] [name u64]] [

@@ -232,17 +232,20 @@
     ] [s0 go [next [p e name start size count]]]]
     [next [[p ptr] [e ptr] [name u64] [at u64] [size u64] [count u64]] [
       [s1 [[some bool]] [lt] [[u64 '0'] count]]
-    ] [s2 if some [compare [p e name at size count]] [miss []]]]
-    [compare [[p ptr] [e ptr] [name u64] [at u64] [size u64] [count u64]] [
+    ] [s2 if some [key [p e name at size count]] [miss []]]]
+    [key [[p ptr] [e ptr] [name u64] [at u64] [size u64] [count u64]] [
       [s3 [[key u64]] [call get_word] [e at]]
-      [s4 [[same bool]] [call span_equal] [p name p key]]
-      [s5 [[next u64]] [add] [at size]]
-      [s6 [[left u64]] [sub] [count [u64 '1']]]
-    ] [s7 if same [done [at]] [next [p e name next size left]]]]
+      [s4 [[same bool]] [eq] [name key]]
+    ] [s5 if same [done [at]] [compare [p e name key at size count]]]]
+    [compare [[p ptr] [e ptr] [name u64] [key u64] [at u64] [size u64] [count u64]] [
+      [s6 [[same bool]] [call span_equal] [p name p key]]
+      [s7 [[next u64]] [add] [at size]]
+      [s8 [[left u64]] [sub] [count [u64 '1']]]
+    ] [s9 if same [done [at]] [next [p e name next size left]]]]
     [done [[at u64]] [
-    ] [s8 ret [at]]]
+    ] [s10 ret [at]]]
     [miss [] [
-    ] [s9 ret [[u64 '0']]]]
+    ] [s11 ret [[u64 '0']]]]
   ]]
   [fn g_binding [ptr ptr u64] [u64] g_binding_contract [
     [entry [[p ptr] [e ptr] [name u64]] [
@@ -271,7 +274,7 @@
   [fn g_insert [ptr ptr u64 u64 u64] [bool] g_insert_contract [
     [entry [[p ptr] [env ptr] [name u64] [term u64] [locked u64]] [
       [s0 [[n u64]] [call get_word] [env [u64 '0']]]
-      [s1 [[at u64] [v u64]] [call g_local] [p env name]]
+      [s1 [[at u64]] [call g_find] [p env name [u64 '1'] [u64 '1'] n]]
       [s2 [[fresh bool]] [eq] [at [u64 '0']]]
       [s3 [[room bool]] [lt] [n [u64 '128']]]
       [s4 [[nonzero bool]] [lt] [[u64 '0'] name]]

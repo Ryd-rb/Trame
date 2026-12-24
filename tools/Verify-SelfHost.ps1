@@ -1128,6 +1128,8 @@ function Test-Controls {
     }
     . (Join-Path $repo 'bootstrap/verify/trials.ps1')
     foreach ($case in 'Test-ProducerMemory','Test-ProducerTables','Test-ProducerIntern','Test-ProducerDecimal',
+             'Test-ProducerDecode','Test-ProducerSizing','Test-ProducerStreams','Test-ProducerArguments',
+             'Test-ProducerTokens','Test-ProducerBindings','Test-ProducerShader','Test-ProducerSchedule',
              'Test-PlayerLimits','Test-PlayerCounters','Test-PlayerInputs','Test-PlayerRecords') {
         Invoke-Group $case { & $case }
     }
