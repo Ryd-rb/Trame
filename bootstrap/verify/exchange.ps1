@@ -181,20 +181,10 @@ function Test-ExchangeChanges([hashtable] $Baseline,[hashtable] $Authority) {
     }
 }
 
+. (Join-Path $repo 'bootstrap/host/evidence.ps1')
 function New-ExchangeFrame([byte[][]] $Records) {
-    $data = [IO.MemoryStream]::new()
-    $writer = [IO.BinaryWriter]::new($data)
-    try {
-        $writer.Write([byte[]](84,82,73,78,86,49,0,0))
-        if ($Records.Count -ne 8) { throw 'Eight inputs required' }
-        foreach ($record in $Records) {
-            if ($record.Length -gt 4194304) { throw 'Inventory record bound' }
-            $writer.Write([uint32]$record.Length)
-            $writer.Write($record)
-        }
-        $writer.Flush()
-        return ,$data.ToArray()
-    } finally { $writer.Dispose(); $data.Dispose() }
+    if ($Records.Count -ne 8) { throw 'Eight inputs required' }
+    New-SubjectFrame 'TRINV1' $Records
 }
 function Invoke-ExchangeFrame([string] $Label,[byte[]] $Frame,[int] $Expected) {
     $file = "frame-$Label"

@@ -1,0 +1,65 @@
+# Private host boundary
+
+These modules are the service side of the protected client. No module
+here is linked to a Trame program or required by the local compiler.
+Only a protected host may install service paths, verifier identities,
+vault keys, an authenticated registry or a policy lease. Nothing in this
+directory provisions actors, sends prompts, reconfigures a machine or
+creates a release service. Use development controls on synthetic data.
+
+## Storage
+
+The host loads its reviewed `Vault.cs` assembly on Windows x64 with
+PowerShell 7.5. The [development verifier](../../tools/Verify-SelfHost.ps1)
+builds it separately in Prepare and checks its SHA-256 on load. The
+storage API preserves the four strict tables, field lengths, actor
+numbers, write-once slots and selection seal of `trame.vault/1`. Its
+[Windows SQLite](https://learn.microsoft.com/en-us/dotnet/standard/data/sqlite/custom-versions)
+installation must support strict tables. Host inputs include the system
+SQLite library, PowerShell and .NET. Calls use a private [connection](https://www.sqlite.org/c3ref/open.html),
+[bound values](https://www.sqlite.org/c3ref/bind_blob.html) and
+[full synchronization](https://www.sqlite.org/pragma.html#pragma_synchronous).
+A private local directory, database, external random 32-byte key and
+outside protection against rollback are host responsibilities.
+
+`Vault.Create` exclusively creates the file. `Open` authenticates it.
+`Reserve` binds a run and destination once. Use `Grant` only after actor
+authentication. Give an adapter approved byte copies, never the vault,
+workspace, secret, ticket, privileged callback or an in-process session.
+`Prepare` freezes selected objects. The host retains its exact ticket
+outside the package. `Commit` invokes the installed publication gate on
+the checked immutable view inside the transaction. It must not reenter
+the vault. The caller holds the trusted policy lease throughout the call.
+A negative decision rolls back the transaction. `Recover` handles a lost
+acknowledgement. `Cancel` withdraws visibility and retains evidence.
+Every read or execution still requires current authority and replay.
+
+## Technical assembly
+
+`records.ps1` binds compact records to typed host fields without
+normalizing original subjects. `jobs.ps1` charges before dispatch,
+retains receipts before reply checks and separates worker namespaces.
+A trusted supervisor enforces resource limits, isolation, exit and EOF.
+There is no default model, network connection or implicit retry.
+
+`evidence.ps1` uses the pinned launcher to invoke Trame, pair, inventory,
+adversary and closure tools. `package.ps1` assembles an in-memory proposal
+and a private content-addressed transport. Technical inspection always
+leaves the release field null. Human provenance, full charged history,
+protected trial outcome where required and all current approvals must
+be authenticated separately before any publication decision.
+
+## Detached verification
+
+The trusted host supplies an absolute path and an independently installed
+SHA-256 for its OpenSSL 3 library. The adapter verifies Ed25519 signatures
+with the [one-shot EVP API](https://docs.openssl.org/3.5/man7/EVP_SIGNATURE-ED25519/)
+in a separate library context. It has no signing interface. No package
+or run record selects that library or a trust root. The environment
+must protect the loaded library, its dependencies and their directories.
+For the developer interoperability control only, `-SignatureLibrary`
+selects an installed library at Prepare. The default development location
+is the Git for Windows distribution's libcrypto DLL. That local binding
+has no operational authority. The [public control](../verify/storage.ps1)
+uses [RFC 8032 section 7.1](https://www.rfc-editor.org/rfc/rfc8032#section-7.1).
+No DLL is shipped with the compiler.

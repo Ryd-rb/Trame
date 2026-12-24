@@ -1,18 +1,6 @@
 # Finite proposal and preflight controls. The pair and challenge ports
 # receive exact original bytes through the independent process boundary.
-function New-SubjectFrame([string] $Magic,[byte[][]] $Records) {
-    $data = [IO.MemoryStream]::new()
-    $writer = [IO.BinaryWriter]::new($data)
-    try {
-        $writer.Write([Text.Encoding]::ASCII.GetBytes($Magic.PadRight(8,[char]0)))
-        foreach ($record in $Records) {
-            $writer.Write([uint32]$record.Length)
-            $writer.Write($record)
-        }
-        $writer.Flush()
-        return ,$data.ToArray()
-    } finally { $writer.Dispose(); $data.Dispose() }
-}
+. (Join-Path $repo 'bootstrap/host/evidence.ps1')
 function Invoke-SubjectService([string] $Name,[string] $Service,[byte[]] $Frame,[int] $Expected) {
     $id = "$Service-$Name"
     $file = "subject-$id"

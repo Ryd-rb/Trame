@@ -11,6 +11,7 @@ param(
     [ValidateSet('recovery','bridge')]
     [string] $Route = 'recovery',
     [string] $VCVars,
+    [string] $SignatureLibrary,
     [string] $Validator
 )
 Set-StrictMode -Version Latest
@@ -36,6 +37,7 @@ $inputNames = $seedGrammar + @('bootstrap/rivo/seed/seed.trame','bootstrap/rivo/
     'bootstrap/portable/evidence/powers.trc','examples/put.trame','examples/palette.trame',
     'tools/Verify-SelfHost.ps1','tools/Export-Trame.ps1','tools/History.ps1','tools/Session.ps1','tools/Project.ps1',
     'design/tasks.json','design/acceptance.json','design/spec/02-um16.md','progress/closed-01.tar.br',
+    'implementation/profile/um16.trc',
     'bootstrap/verify/INSTALLED.md','bootstrap/verify/launch.cpp')
 . (Join-Path $repo 'tools/Export-Trame.ps1')
 Write-Host "Self-host session $Session mode $Mode at $batch"
@@ -51,11 +53,11 @@ function Invoke-Group([string] $GroupLabel,[scriptblock] $GroupBody) {
 function Get-InputManifest {
     $entries = [ordered]@{}
     $files = @($inputNames)
-    foreach ($sub in 'bootstrap/recovery','bootstrap/verify','bootstrap/surface/sample','bootstrap/surface/compute',
+    foreach ($sub in 'bootstrap/recovery','bootstrap/verify','bootstrap/host','bootstrap/surface/sample','bootstrap/surface/compute',
               'bootstrap/rivo/seed/controls',"$work/cases",'stdlib','implementation/wire/vectors') {
         $dir = Join-Path $repo $sub
         foreach ($item in Get-ChildItem -LiteralPath $dir -File -Recurse | Sort-Object FullName) {
-            if ($item.Extension -cin '.trame','.trc','.hpp','.cpp','.ps1') {
+            if ($item.Extension -cin '.trame','.trc','.hpp','.cpp','.ps1','.cs') {
                 $files += [IO.Path]::GetRelativePath($repo,$item.FullName).Replace('\','/')
             }
         }
@@ -157,11 +159,20 @@ function Build-Tools {
     $env:VSLANG = '1033'
     $toolset = @{compiler=(Get-Pin $cl); linker=(Get-Pin $link); setup=(Get-Pin $VCVars);
         version=$env:VCToolsVersion; kit=$env:WindowsSDKVersion; include=$env:INCLUDE; lib=$env:LIB}
+    # Detached verification is exercised by trusted-host controls only.
+    # The system and installed compiler PATHs are never searched.
+    if (!$SignatureLibrary) { $SignatureLibrary = Join-Path $env:ProgramFiles 'Git/mingw64/bin/libcrypto-3-x64.dll' }
+    $toolset.signatureLibrary = [IO.Path]::GetFullPath($SignatureLibrary)
+    $toolset.signatureHash = if (Test-Path -LiteralPath $toolset.signatureLibrary -PathType Leaf) {
+        Get-Pin $toolset.signatureLibrary
+    } else { $null }
+    $toolset.sqlite = Get-Pin (Join-Path ([Environment]::SystemDirectory) 'winsqlite3.dll')
     Write-Record "$batch/build.json" ($toolset | ConvertTo-Json)
     $recipe = [ordered]@{ launch='verify/launch.cpp'; protocol='verify/protocol.cpp';'recovery-verify'='recovery/main.cpp';
         recovery='recovery/main.cpp';'trame-inventory'='recovery/inventory_main.cpp';
         'trame-pair'='recovery/pair_main.cpp';'trame-adversary'='recovery/adversary_main.cpp';
         'recovery-service-tests'='recovery/service_tests.cpp';
+        'recovery-approval-tests'='recovery/approval_tests.cpp';
         'trame-closure'='recovery/closure_main.cpp';'recovery-closure-tests'='recovery/closure_tests.cpp';
         'recovery-inventory-tests'='recovery/inventory_tests.cpp';'recovery-tests'='recovery/tests.cpp' }
     $installed = [ordered]@{}
@@ -180,7 +191,14 @@ function Build-Tools {
             $installed[$file] = $pin
         }
     }
-    if ($installed.Count -ne $recipe.Count) { throw 'One or more verification tools failed to build' }
+    Invoke-Group 'build-private-storage' {
+        $command = 'Add-Type -Path $args[0] -OutputAssembly $args[1] -ErrorAction Stop'
+        $params = @('-NoProfile','-NonInteractive','-CommandWithArgs',$command,"$repo/bootstrap/host/Vault.cs","$build/Vault.dll")
+        Invoke-Logged (Join-Path $PSHOME 'pwsh.exe') $params $build "$batch/logs/build-private-storage"
+        $installed['Vault.dll'] = Get-Pin "$build/Vault.dll"
+        Copy-Bound "$build/Vault.dll" "$tools/Vault.dll" $installed['Vault.dll']
+    }
+    if ($installed.Count -ne $recipe.Count+1) { throw 'One or more verification tools failed to build' }
     Write-Record "$batch/tools.json" ($installed | ConvertTo-Json)
 }
 function Select-Scope([string] $Folder) {
@@ -188,7 +206,7 @@ function Select-Scope([string] $Folder) {
     Assert-PlainPath $scope
     $script:pins = @{}
     foreach ($name in $installed.Keys) {
-        if ($name -ne 'launch.exe') { $script:pins["bin/$name"] = $installed[$name] }
+        if ($name -cnotin 'launch.exe','Vault.dll') { $script:pins["bin/$name"] = $installed[$name] }
     }
 }
 function Test-SourceSelection {
@@ -201,7 +219,7 @@ function Copy-Inputs([string] $Destination) {
     New-PrivateDirectory $Destination
     Initialize-Boundary $Destination
     foreach ($name in $installed.Keys) {
-        if ($name -ne 'launch.exe') {
+        if ($name -cnotin 'launch.exe','Vault.dll') {
             Copy-Bound "$tools/$name" "$Destination/bin/$name" $installed[$name]
         }
     }
@@ -803,6 +821,15 @@ function Test-Programs {
     Test-Applications
     Test-OriginalInputs
 }
+function Import-Vault {
+    $record = Get-Content -LiteralPath "$batch/build.json" -Raw | ConvertFrom-Json -AsHashtable
+    $sqlite = Join-Path ([Environment]::SystemDirectory) 'winsqlite3.dll'
+    if ((Get-Pin $sqlite) -cne $record.sqlite) { throw 'System storage library changed' }
+    if ((Get-Pin "$tools/Vault.dll") -cne $installed['Vault.dll']) { throw 'Storage implementation changed' }
+    $loaded = 'Trame.Storage.Vault' -as [type]
+    if (!$loaded) { Add-Type -LiteralPath "$tools/Vault.dll"; $loaded = 'Trame.Storage.Vault' -as [type] }
+    if (!$loaded -or (Get-Pin $loaded.Assembly.Location) -cne $installed['Vault.dll']) { throw 'Unexpected storage implementation' }
+}
 function Test-Controls {
     Select-Scope "$batch/controls"
     Invoke-Group 'independent-controls' { Start-Stage 'controls' 'bin/recovery-tests.exe' }
@@ -810,7 +837,22 @@ function Test-Controls {
     Invoke-Group 'independent-services' { Start-Stage 'service-controls' 'bin/recovery-service-tests.exe' }
     Invoke-Group 'independent-closure' {
         Copy-Bound "$batch/archive/model" "$scope/model" '2743501937b003c641533550f4b1f51d8bdb3fb947b2637a778df61f604542ce'
-        Start-Stage 'closure-controls' 'bin/recovery-closure-tests.exe' @('model')
+        Start-Stage 'closure-controls' 'bin/recovery-closure-tests.exe' @('model','implementation/profile/um16.trc')
+    }
+    Invoke-Group 'approval-controls' {
+        Copy-Bound "$batch/archive/model" "$scope/approval-model" '2743501937b003c641533550f4b1f51d8bdb3fb947b2637a778df61f604542ce'
+        Start-Stage 'approval-controls' 'bin/recovery-approval-tests.exe' @('approval-model','implementation/profile/um16.trc')
+    }
+    Invoke-Group 'signature-interface' {
+        Import-Vault
+        . (Join-Path $repo 'bootstrap/verify/storage.ps1')
+        Test-DetachedVerification
+    }
+    Invoke-Group 'private-storage' {
+        Import-Vault
+        . (Join-Path $repo 'bootstrap/host/package.ps1')
+        . (Join-Path $repo 'bootstrap/verify/storage.ps1')
+        Test-Vault
     }
     Invoke-Group 'coordinator-restart' {
         . (Join-Path $repo 'bootstrap/verify/project.ps1')
