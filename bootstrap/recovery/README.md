@@ -52,7 +52,9 @@ confirmed replay; all 11 members matched across 10 directories. Each
 self-build completed 12647390553 steps. Programs, Install, Device and
 separate measurements passed on that exact revision. These are
 lead-reported development results, not protected-role or release claims.
-Clean reconstruction after retirement of the old bridge has yet to run.
+The lead reported the first clean public run after retiring the old bridge
+on `83ca45aaf1280d9e0c2594ee86844224d6da7cda`. [TRUST.md](TRUST.md) records
+the results and separate findings for that revision.
 The following commands describe the available checks; later draft-time
 deferred statements retain their chronology and do not supersede this record.
 

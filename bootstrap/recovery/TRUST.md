@@ -13,8 +13,21 @@ revision `38d482a31bf9d7e7791bc1f37767c46226208dfe`: 33 independent control
 families, failures 0; both 250-module chains built and verified C0 through
 C3 plus confirmed replay; all 11 members matching across 10 directories;
 12647390553 completed steps on each self-build. Programs, Install, Device
-and separate measurements passed on that exact revision. Clean
-reconstruction after retirement of the old bridge has yet to run.
+and separate measurements passed on that exact revision.
+
+On `83ca45aaf1280d9e0c2594ee86844224d6da7cda`, the lead reported the first
+clean public run after retiring the old bridge. It used a fresh detached
+checkout without development language tools on PATH. MSVC 14.44 and the
+SDK built the independent root tools. The campaign passed. All 250 modules
+passed C0 through C3 and confirmed replay. All 11 members matched the
+transition, with 12647390553 compared steps per self-build. Independent
+admission checks, 33 controls, Programs, installed self-build/replay,
+read-only cross-bootstrap comparison of 10 directories, 5 application
+package comparisons, Device and separate Measure passed. Separate checks
+on that revision found a whitespace failure in the retirement marker and
+timestamp-field differences in native root tools. Those findings were
+recorded for correction in a later freeze.
+
 These are lead-reported public development results, not blind or official
 review, protected role isolation, general correctness, admission or release
 authority. The later paragraphs retain the chronological pre-freeze design
