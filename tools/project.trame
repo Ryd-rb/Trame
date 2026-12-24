@@ -1,0 +1,22 @@
+!s2 (name ProjectChecks decls [
+  [fn project_run v [] [
+    [let n [os_argc]]
+    [let mode [select [eq n 1] 'all' [os_arg 1]]]
+    [d_check [t_word_in mode 'sources kit inventory all legacy'] 'project sources [--refresh] | kit | inventory | all | legacy']
+    [let write [and [eq n 3] [t_eq [os_arg 2] '--refresh']]]
+    [d_check [or [le n 2] [and [t_eq mode 'sources'] write]] 'refresh applies only to the source lists']
+    [if [t_word_in mode 'sources all'] [
+      [let bindings [j_items [pin_refresh write]]]
+      [for i 0 [len bindings] [[t_line [j_save [getm bindings i]]]]]
+    ]]
+    [if [t_word_in mode 'kit all'] [[t_line [j_save [k_kit]]]]]
+    [if [t_word_in mode 'inventory all'] [[t_line [j_save [inv_project]]]]]
+    [if [t_eq mode 'legacy'] [[t_line [j_save [inv_legacy]]]]]
+  ]]
+  [fn main u64 [] [
+    [let errors [refs 1]]
+    [attempt [project_run] errors]
+    [if [eq [getm errors 0] nil] [[attempt [os_history_finish] errors]]]
+    [return [test_status errors 0]]
+  ]]
+])

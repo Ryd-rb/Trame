@@ -1,0 +1,152 @@
+!s1 (name FocusScanner entry build_exe decls [
+  [import check_headers procedure check_headers_contract]
+  [import check_flow procedure check_flow_contract]
+  [import get_word procedure get_word_contract]
+  [fn view_copy [ptr ptr u64] [] view_copy_contract [
+    [entry [[dst ptr] [src ptr] [n u64]] [
+    ] [s0 go [next [dst src n [u64 '0']]]]]
+    [next [[dst ptr] [src ptr] [n u64] [i u64]] [
+      [s1 [[more bool]] [lt] [i n]]
+    ] [s2 if more [item [dst src n i]] [done []]]]
+    [item [[dst ptr] [src ptr] [n u64] [i u64]] [
+      [s3 [[di i128]] [cast i128] [i]]
+      [s4 [[read ptr]] [off] [src di]]
+      [s5 [[write ptr]] [off] [dst di]]
+      [s6 [[byte u8]] [load u8] [read]]
+      [s7 [] [store u8] [write byte]]
+      [s8 [[again u64]] [add] [i [u64 '1']]]
+    ] [s9 go [next [dst src n again]]]]
+    [done [] [
+    ] [s10 ret []]]
+  ]]
+  [fn build_exe [ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64] [u8 u64 u64] WinBuildV1 [
+    [entry [[src ptr] [used u64] [sizes ptr] [count u64] [tape ptr] [words u64] [joined ptr] [nj u64] [code ptr] [nc u64] [sites ptr] [ns u64] [origins ptr] [no u64] [map ptr] [nm u64] [exe ptr] [cap u64] [info ptr] [ni u64]] [
+      [s0 [[fits bool]] [le] [used [u64 '4194304']]]
+      [s1 [[headers bool]] [eq] [count [u64 '1']]]
+      [s2 [[flow bool]] [eq] [count [u64 '2']]]
+      [s3 [[known bool]] [or] [headers flow]]
+      [s4 [[ok bool]] [and] [known fits]]
+    ] [s5 if ok [query [src used tape words exe cap flow]] [bad []]]]
+    [query [[src ptr] [used u64] [tape ptr] [words u64] [exe ptr] [cap u64] [flow bool]] [
+      [s6 [[status u8] [need u64]] [call check_headers] [src used tape [u64 '0']]]
+      [s7 [[a bool]] [eq] [status [u8 '15']]]
+      [s8 [[b bool]] [le] [need words]]
+      [s9 [[twice u64]] [mul] [used [u64 '2']]]
+      [s10 [[limit u64]] [add] [twice [u64 '129']]]
+      [s11 [[c bool]] [le] [need limit]]
+      [s12 [[ab bool]] [and] [a b]]
+      [s13 [[ok bool]] [and] [ab c]]
+    ] [s14 if ok [ready [src used tape need exe cap flow]] [bad []]]]
+    [ready [[src ptr] [used u64] [tape ptr] [need u64] [exe ptr] [cap u64] [flow bool]] [
+    ] [s15 if flow [scoped [src used tape need exe cap]] [outline [src used tape need exe cap]]]]
+    [scoped [[src ptr] [used u64] [tape ptr] [need u64] [exe ptr] [cap u64]] [
+      [s16 [[status u8] [value u64]] [call check_flow] [src used tape need]]
+      [s17 [[ok bool]] [eq] [status [u8 '0']]]
+    ] [s18 if ok [index [tape need exe cap]] [bad []]]]
+    [outline [[src ptr] [used u64] [tape ptr] [need u64] [exe ptr] [cap u64]] [
+      [s19 [[status u8] [value u64]] [call check_headers] [src used tape need]]
+      [s20 [[ok bool]] [eq] [status [u8 '0']]]
+    ] [s21 if ok [index [tape need exe cap]] [bad []]]]
+    [index [[tape ptr] [need u64] [exe ptr] [cap u64]] [
+      [s22 [[entryno u64]] [call get_word] [tape [u64 '2']]]
+      [s23 [[base u64]] [call get_word] [tape [u64 '3']]]
+      [s24 [[count u64]] [call get_word] [tape [u64 '4']]]
+      [s25 [[width u64]] [mul] [count [u64 '32']]]
+      [s26 [[total u64]] [add] [width [u64 '16']]]
+      [s27 [[slots u64]] [mul] [count [u64 '4']]]
+      [s28 [[end u64]] [add] [base slots]]
+      [s29 [[a bool]] [le] [total cap]]
+      [s30 [[b bool]] [le] [end need]]
+      [s31 [[c bool]] [lt] [entryno count]]
+      [s32 [[d bool]] [le] [[u64 '5'] base]]
+      [s33 [[ab bool]] [and] [a b]]
+      [s34 [[cd bool]] [and] [c d]]
+      [s35 [[ok bool]] [and] [ab cd]]
+    ] [s36 if ok [copyindex [tape exe entryno count base width total]] [bad []]]]
+    [copyindex [[tape ptr] [exe ptr] [entryno u64] [count u64] [base u64] [width u64] [total u64]] [
+      [s37 [] [store u64] [exe entryno]]
+      [s38 [[slot ptr]] [off] [exe [i128 '8']]]
+      [s39 [] [store u64] [slot count]]
+      [s40 [[bytepos u64]] [mul] [base [u64 '8']]]
+      [s41 [[position i128]] [cast i128] [bytepos]]
+      [s42 [[table ptr]] [off] [tape position]]
+      [s43 [[dest ptr]] [off] [exe [i128 '16']]]
+      [s44 [] [call view_copy] [dest table width]]
+    ] [s45 ret [[u8 '0'] [u64 '0'] total]]]
+    [bad [] [
+    ] [s46 ret [[u8 '4'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn file_step [ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u64 u64 u64 u64] WinFilesV1 [
+    [entry [[source ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [build ptr] [control ptr] [file ptr]] [
+      [s0 [[flag ptr]] [off] [control [i128 '32']]]
+      [s1 [[phase u64]] [load u64] [flag]]
+      [s2 [[fresh bool]] [eq] [phase [u64 '0']]]
+    ] [s3 if fresh [read [control flag]] [more [source sizes control file flag phase]]]]
+    [read [[control ptr] [flag ptr]] [
+      [s4 [] [store u64] [flag [u64 '1']]]
+      [s5 [[path0 ptr]] [off] [control [i128 '4096']]]
+      [s6 [] [store u64] [path0 [u64 '32932997484183654']]]
+      [s7 [[path4 ptr]] [off] [control [i128 '4104']]]
+      [s8 [] [store u64] [path4 [u64 '30962698412753011']]]
+      [s9 [[path8 ptr]] [off] [control [i128 '4112']]]
+      [s10 [] [store u64] [path8 [u64 '0']]]
+    ] [s11 ret [[u64 '1'] [u64 '4194305'] [u64 '0'] [u64 '0']]]]
+    [more [[source ptr] [sizes ptr] [control ptr] [file ptr] [flag ptr] [phase u64]] [
+      [s12 [[loaded bool]] [eq] [phase [u64 '1']]]
+    ] [s13 if loaded [pack [source sizes control file flag]] [check [control flag phase]]]]
+    [pack [[source ptr] [sizes ptr] [control ptr] [file ptr] [flag ptr]] [
+      [s14 [[countptr ptr]] [off] [control [i128 '8']]]
+      [s15 [[bytes u64]] [load u64] [countptr]]
+      [s16 [[ok bool]] [le] [[u64 '5'] bytes]]
+    ] [s17 if ok [invoke [source sizes file flag bytes]] [bad []]]]
+    [invoke [[source ptr] [sizes ptr] [file ptr] [flag ptr] [bytes u64]] [
+      [s18 [] [store u64] [flag [u64 '2']]]
+      [s19 [[n u64]] [sub] [bytes [u64 '1']]]
+      [s20 [[mode u8]] [load u8] [file]]
+      [s21 [[src ptr]] [off] [file [i128 '1']]]
+      [s22 [] [call view_copy] [source src n]]
+      [s23 [[headers bool]] [eq] [mode [u8 '0']]]
+    ] [s24 if headers [ordinary [sizes n]] [scoped [sizes n mode]]]]
+    [ordinary [[sizes ptr] [n u64]] [
+      [s25 [] [store u64] [sizes n]]
+    ] [s26 ret [[u64 '6'] n [u64 '1'] [u64 '0']]]]
+    [scoped [[sizes ptr] [n u64] [mode u8]] [
+      [s27 [[flow bool]] [eq] [mode [u8 '1']]]
+    ] [s28 if flow [bothparts [sizes n]] [bad []]]]
+    [bothparts [[sizes ptr] [n u64]] [
+      [s29 [] [store u64] [sizes [u64 '3']]]
+      [s30 [[rest u64]] [sub] [n [u64 '3']]]
+      [s31 [[part ptr]] [off] [sizes [i128 '8']]]
+      [s32 [] [store u64] [part rest]]
+    ] [s33 ret [[u64 '6'] n [u64 '2'] [u64 '0']]]]
+    [check [[control ptr] [flag ptr] [phase u64]] [
+      [s34 [[completed bool]] [eq] [phase [u64 '2']]]
+    ] [s35 if completed [write [control flag]] [exit [phase]]]]
+    [write [[control ptr] [flag ptr]] [
+      [s36 [[status u64]] [load u64] [control]]
+      [s37 [[ok bool]] [eq] [status [u64 '0']]]
+      [s38 [[timeptr ptr]] [off] [control [i128 '24']]]
+      [s39 [[ticks u64]] [load u64] [timeptr]]
+      [s40 [[small bool]] [le] [ticks [u64 '1000000000']]]
+      [s41 [[allowed bool]] [and] [ok small]]
+    ] [s42 if allowed [save [control flag]] [bad []]]]
+    [save [[control ptr] [flag ptr]] [
+      [s43 [[slot ptr]] [off] [control [i128 '16']]]
+      [s44 [[len u64]] [load u64] [slot]]
+      [s45 [] [store u64] [flag [u64 '3']]]
+      [s46 [[path0 ptr]] [off] [control [i128 '4096']]]
+      [s47 [] [store u64] [path0 [u64 '32932997484183654']]]
+      [s48 [[path4 ptr]] [off] [control [i128 '4104']]]
+      [s49 [] [store u64] [path4 [u64 '28147948645646451']]]
+      [s50 [[path8 ptr]] [off] [control [i128 '4112']]]
+      [s51 [] [store u64] [path8 [u64 '120']]]
+    ] [s52 ret [[u64 '2'] [u64 '8'] [u64 '0'] len]]]
+    [exit [[phase u64]] [
+      [s53 [[ok bool]] [eq] [phase [u64 '3']]]
+    ] [s54 if ok [done []] [bad []]]]
+    [done [] [
+    ] [s55 ret [[u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [bad [] [
+    ] [s56 ret [[u64 '0'] [u64 '4'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

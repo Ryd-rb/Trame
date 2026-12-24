@@ -77,6 +77,31 @@
     [drop b]
     [return a]
   ]]
+  [fn t_between m [items:m first past] [
+    [require [and [le first past] [le past [len items]]] 125]
+    [let out [refs [sub past first]]]
+    [for i first past [[putm out [sub i first] [getm items i]]]]
+    [return out]
+  ]]
+  [fn t_word_in b [word:m names:m] [
+    [if [either [eq word nil] [eq [len word] 0]] [[return -]]]
+    [let i 0]
+    [while [lt i [len names]] [
+      [let end [t_find names i 32]]
+      [if [both [eq [sub end i] [len word]] [t_at names i word]] [[return +]]]
+      [set i [add end 1]]
+    ]]
+    [return -]
+  ]]
+  [fn t_ident b [word:m] [
+    [if [either [eq word nil] [eq [len word] 0]] [[return -]]]
+    [for i 0 [len word] [
+      [let c [get8 word i]]
+      [if [or [eq c 95] [t_alpha c]] [[continue]]]
+      [if [or [eq i 0] [not [t_digit c]]] [[return -]]]
+    ]]
+    [return +]
+  ]]
   [fn t_name b [s:m] [
     [if [either [eq s nil] [either [eq [len s] 0] [gt [len s] 96]]] [[return -]]]
     [for i 0 [len s] [

@@ -1,0 +1,29 @@
+!s2 (name FocusCommand decls [
+  [fn cv_main v [] [
+    [d_check [ge [os_argc] 2] 'focus SOURCE [--check CONTEXT] [[--local] DECL ... | --block FUNCTION LABEL]']
+    [let names [t_list]] [let check nil] [let local -] [let block -]
+    [let i 2]
+    [while [lt i [os_argc]] [
+      [let value [os_arg i]]
+      [set i [add i 1]]
+      [if [and [not [or local block]] [t_eq value '--local']] [[set local +] [continue]]]
+      [if [and [not [or local block]] [t_eq value '--block']] [[set block +] [continue]]]
+      [if [and [eq check nil] [t_eq value '--check']] [
+        [d_check [lt i [os_argc]] 'missing context path']
+        [set check [os_arg i]] [set i [add i 1]] [continue]
+      ]]
+      [d_try [not [t_first value '-']] 'duplicate or unknown option' value]
+      [t_push names value]
+    ]]
+    [let raw [d_read [os_arg 1] 4194304]]
+    [let bytes [cv_view raw [t_items names] local block]]
+    [if [ne check nil] [[d_identical bytes [d_read check 4194304] 'stale or modified context'] [ret]]]
+    [t_print bytes]
+    [d_check [eq [os_flush 1] 0] 'view output failed']
+  ]]
+  [fn main u64 [] [
+    [let errors [refs 1]]
+    [attempt [cv_main] errors]
+    [return [test_status errors 0]]
+  ]]
+])

@@ -17,7 +17,6 @@
   [const p_event_folder 'progress/events']
   [const p_provisional 'progress/provisional']
   [const p_shared_names 'jobs process data checker-data profile']
-  [fn p_in b [word:m names:m] [[return [t_has [t_split names 32] word]]]]
   [fn p_set v [obj:m name:m value:m] [[j_set obj name [j_s value]]]]
   [fn p_only m [key:m value:m] [[let obj [j_map]] [j_put obj key value] [return obj]]]
   [fn p_omit m [obj:m skipped:m] [
@@ -95,7 +94,7 @@
   [fn p_state m [id:m] [[return [t_fetch p_states id]]]]
   [fn p_status b [id:m status:m] [[return [j_field [p_state id] 'status' status]]]]
   [fn p_historical b [state:m] [
-    [return [both p_retained [both [p_in [j_str state 'status'] 'review accepted'] [le [j_num state 'submission'] 197]]]]
+    [return [both p_retained [both [t_word_in [j_str state 'status'] 'review accepted'] [le [j_num state 'submission'] 197]]]]
   ]]
   [fn p_outstanding m [id:m] [
     [let needs [p_strs [p_job id] 'needs']]
@@ -171,7 +170,7 @@
     [return [t_hash raw]]
   ]]
   [fn p_shared m [name:m] [
-    [d_try [p_in name p_shared_names] 'undeclared shared component' name]
+    [d_try [t_word_in name p_shared_names] 'undeclared shared component' name]
     [let cached [t_lookup p_shared_cache name]]
     [if [ne cached nil] [[return cached]]]
     [let files [p_files [d_sub 'implementation' name] +]]
@@ -211,7 +210,7 @@
           [if [t_eq op 'accept'] [[set active 'review']] [
             [if [t_eq op 'reopen'] [[set active 'active blocked review accepted'] [set arity 1]] [
               [if [t_eq op 'transfer'] [[set active 'active blocked']] [
-                [d_try [p_in op 'block checkpoint'] 'unknown journal command' op]
+                [d_try [t_word_in op 'block checkpoint'] 'unknown journal command' op]
               ]]
             ]]
           ]]
@@ -222,7 +221,7 @@
     [for i 0 arity [[p_text [getm data i]]]]
     [d_try [either [t_eq op 'reopen'] [eq [len [p_outstanding id]] 0]] 'pending prerequisites for' id]
     [let status [j_str state 'status']]
-    [d_try [p_in status active] [t_three [t_cat 'cannot ' op] ' ' [t_cat id ' while']] status]
+    [d_try [t_word_in status active] [t_three [t_cat 'cannot ' op] ' ' [t_cat id ' while']] status]
     [if [t_eq op 'reopen'] [
       [let affected [p_consumers id +]]
       [for i 0 [len affected] [
@@ -245,7 +244,7 @@
       ]]
       [ret]
     ]]
-    [if [p_in op 'checkpoint block'] [
+    [if [t_word_in op 'checkpoint block'] [
       [p_set state 'status' [select [t_eq op 'block'] 'blocked' 'active']]
       [p_set state 'note' [getm data 0]] [p_set state 'next' [getm data 1]]
       [ret]
@@ -285,7 +284,7 @@
     [let changed [t_list]] [let errors [refs 1]]
     [for i 0 [len p_ids] [
       [let id [getm p_ids i]]
-      [if [not [p_in [j_str [p_state id] 'status'] 'review accepted']] [[continue]]]
+      [if [not [t_word_in [j_str [p_state id] 'status'] 'review accepted']] [[continue]]]
       [attempt [p_check_subject id] errors]
       [if [ne [getm errors 0] nil] [
         [t_warn [t_three [t_cat id ' '] [getm errors 0] '\n']]
@@ -508,7 +507,7 @@
     [let files [p_files folder old]]
     [d_try [t_eq [p_digest files] pin] 'changed subject' id]
     [p_copy_files [d_sub dest [p_short_folder folder]] files]
-    [if [p_in id p_shared_names] [[ret]]]
+    [if [t_word_in id p_shared_names] [[ret]]]
     [let ev [j_json [t_fetch files 'evidence.json']]]
     [p_bindings ev]
     [if [j_has ev 'shared'] [
