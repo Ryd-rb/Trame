@@ -1,0 +1,72 @@
+!s2 (name RecoveryBinary decls [
+ [fn r_reader m [c:m bytes:m first past] [
+  [r_need c [both [le first past] [le past [len bytes]]] r_internal 0 first 'binary reader outside retained bytes']
+  [let reader [r_refs c 3]] [let state [r_alloc c 16]]
+  [put64 state 0 first] [put64 state 8 past]
+  [putm reader 0 c] [putm reader 1 bytes] [putm reader 2 state] [return reader]
+ ]]
+ [fn r_reader_at u64 [reader:m] [[return [get64 [getm reader 2] 0]]]]
+ [fn r_reader_end u64 [reader:m] [[return [get64 [getm reader 2] 8]]]]
+ [fn r_reader_byte u64 [reader:m] [
+  [let state [getm reader 2]] [let position [get64 state 0]]
+  [r_need [getm reader 0] [lt position [get64 state 8]] r_invalid 0 position 'truncated W1 binary']
+  [put64 state 0 [add position 1]] [return [get8 [getm reader 1] position]]
+ ]]
+ [fn r_reader_expect v [reader:m expected] [
+  [let actual [r_reader_byte reader]]
+  [r_need [getm reader 0] [eq actual expected] r_invalid 0 [sub [r_reader_at reader] 1] 'W1 binary field differs from profile']
+  [ret]
+ ]]
+ [fn r_reader_finish v [reader:m] [
+  [r_need [getm reader 0] [eq [r_reader_at reader] [r_reader_end reader]] r_invalid 0 [r_reader_at reader] 'unconsumed W1 section or body bytes']
+  [ret]
+ ]]
+ [fn r_reader_uleb u64 [reader:m] [
+  [let c [getm reader 0]] [let value 0] [let count 0] [let byte 0]
+  [while + [
+   [r_need c [lt count 5] r_invalid 0 [r_reader_at reader] 'W1 u32 LEB too long']
+   [set byte [r_reader_byte reader]]
+   [set value [or value [shl [and byte 127] [mul count 7]]]]
+   [set count [add count 1]]
+   [if [eq [and byte 128] 0] [[break]]]
+  ]]
+  [r_need c [both [le value 0xffffffff] [not [both [gt count 1] [eq [and byte 127] 0]]]] r_invalid 0 [r_reader_at reader] 'noncanonical or overflowing W1 u32 LEB']
+  [return value]
+ ]]
+ [fn r_reader_sleb u64 [reader:m] [
+  [let c [getm reader 0]] [let first [r_reader_at reader]]
+  [let bits 0] [let count 0] [let byte 0]
+  [while + [
+   [r_need c [lt count 5] r_invalid 0 [r_reader_at reader] 'W1 i32 LEB too long']
+   [set byte [r_reader_byte reader]]
+   [set bits [or bits [shl [and byte 127] [mul count 7]]]]
+   [set count [add count 1]]
+   [if [eq [and byte 128] 0] [[break]]]
+  ]]
+  [if [ne [and byte 64] 0] [[set bits [or bits [inv [sub [shl 1 [mul count 7]] 1]]]]]]
+  [let value [bits i64 bits]]
+  [r_need c [both [ge value [bits i64 0xffffffff80000000]] [le value [cast i64 2147483647]]] r_invalid 0 first 'W1 signed integer outside i32']
+  [let remainder value] [let cursor first]
+  [while + [
+   [let low [and [bits u64 remainder] 127]]
+   [let next [asr remainder 7]]
+   [let done [either [both [eq next [cast i64 0]] [eq [and low 64] 0]] [both [eq next [bits i64 r_none]] [ne [and low 64] 0]]]]
+   [let expected [or low [select done 0 128]]]
+   [r_need c [both [lt cursor [r_reader_at reader]] [eq [get8 [getm reader 1] cursor] expected]] r_invalid 0 first 'noncanonical W1 signed LEB']
+   [if done [
+    [r_need c [eq [add cursor 1] [r_reader_at reader]] r_invalid 0 first 'redundant signed LEB bytes']
+    [break]
+   ]]
+   [set remainder next] [set cursor [add cursor 1]]
+  ]]
+  [return [and bits 0xffffffff]]
+ ]]
+ [fn r_reader_section m [reader:m id] [
+  [r_reader_expect reader id] [let count [r_reader_uleb reader]]
+  [let first [r_reader_at reader]]
+  [r_need [getm reader 0] [le count [sub [r_reader_end reader] first]] r_invalid 0 first 'W1 section extends beyond module']
+  [put64 [getm reader 2] 0 [add first count]]
+  [return [r_reader [getm reader 0] [getm reader 1] first [add first count]]]
+ ]]
+ [fn r_reader_drop v [reader:m] [[drop [getm reader 2]] [drop reader] [ret]]]
+])

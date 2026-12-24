@@ -1,0 +1,108 @@
+!s2 (name RecoveryFiniteARM decls [
+ [fn r_a_condition u64 [c:m encoded at] [
+  [if [eq encoded 0] [[return 0]]]
+  [if [eq encoded 1] [[return 1]]]
+  [if [eq encoded 2] [[return 3]]]
+  [if [eq encoded 3] [[return 2]]]
+  [if [eq encoded 8] [[return 4]]]
+  [if [eq encoded 9] [[return 5]]]
+  [if [eq encoded 10] [[return 7]]]
+  [if [eq encoded 11] [[return 6]]]
+  [if [eq encoded 12] [[return 8]]]
+  [if [eq encoded 13] [[return 9]]]
+  [r_fail c r_invalid 0 at 'AArch64 condition outside admitted comparison subset'] [return 0]
+ ]]
+ [fn r_a_mask u64 [c:m rotation length] [
+  [let encoded [and [inv length] 63]] [let level 0]
+  [for bit 0 6 [[if [ne [and encoded [shl 1 bit]] 0] [[set level bit]]]]]
+  [r_need c [ne level 0] r_invalid 0 0 'AArch64 invalid logical immediate']
+  [let size [shl 1 level]] [let levels [sub size 1]]
+  [let s [and length levels]] [let r [and rotation levels]]
+  [r_need c [ne s levels] r_invalid 0 0 'AArch64 reserved logical immediate']
+  [let element [sub [shl 1 [add s 1]] 1]]
+  [if [ne r 0] [[set element [and [or [lsr element r] [shl element [sub size r]]] [r_n_mask size]]]]]
+  [let value 0] [let at 0]
+  [while [lt at 32] [[set value [or value [shl element at]]] [set at [add at size]]]]
+  [return value]
+ ]]
+ [fn r_a_instruction v [c:m record:m word at] [
+  [if [eq [and word 0xff800000] 0x52800000] [
+   [r_need c [eq [and word 0x00400000] 0] r_invalid 0 at 'AArch64 32-bit MOVZ has reserved high halfword selector']
+   [put64 record 0 r_n_imm]
+   [put64 record 48 [shl [and [lsr word 5] 65535] [mul [and [lsr word 21] 1] 16]]]
+   [ret]
+  ]]
+  [if [both [eq [and word 0x7c000000] 0x14000000] [eq [and word 0x80000000] 0]] [
+   [put64 record 0 r_n_jump]
+   [put64 record 72 [r_n_target c at [and word 0x3ffffff] 26 4 at 'negative AArch64 branch']] [ret]
+  ]]
+  [if [eq [and word 0xff000010] 0x54000000] [
+   [put64 record 0 r_n_branch] [put64 record 40 [r_a_condition c [and word 15] at]]
+   [put64 record 72 [r_n_target c at [and [lsr word 5] 0x7ffff] 19 4 at 'negative AArch64 condition destination']] [ret]
+  ]]
+  [if [both [eq [and word 0x7e000000] 0x34000000] [eq [and word 0x80000000] 0]] [
+   [put64 record 0 r_n_branch] [put64 record 88 1] [put64 record 16 [and word 31]]
+   [put64 record 40 [and [lsr word 24] 1]]
+   [put64 record 72 [r_n_target c at [and [lsr word 5] 0x7ffff] 19 4 at 'negative AArch64 CBZ destination']] [ret]
+  ]]
+  [if [both [eq [and word 0x7fe00c00] 0x1a800400] [both [eq [and [lsr word 16] 31] 31] [both [eq [get64 record 16] 31] [eq [and word 0x80000000] 0]]]] [
+   [put64 record 0 r_n_set] [put64 record 40 [r_a_condition c [xor [and [lsr word 12] 15] 1] at]] [ret]
+  ]]
+  [if [both [eq [and word 0xffe08000] 0x1b000000] [eq [and [lsr word 10] 31] 31]] [
+   [put64 record 0 r_n_mul] [put64 record 24 [and [lsr word 16] 31]] [ret]
+  ]]
+  [if [either [eq [and word 0xffc00000] 0x53000000] [eq [and word 0xffc00000] 0xd3400000]] [
+   [let width [select [ne [and word 0x80000000] 0] 64 32]]
+   [let r [and [lsr word 16] 63]] [let s [and [lsr word 10] 63]]
+   [r_need c [both [lt r width] [lt s width]] r_invalid 0 at 'AArch64 UBFM field outside width']
+   [put64 record 32 width] [put64 record 0 r_n_extract] [put64 record 48 [or r [shl s 8]]] [ret]
+  ]]
+  [if [eq [and word 0xffc00000] 0xb3400000] [
+   [let r [and [lsr word 16] 63]] [let s [and [lsr word 10] 63]]
+   [r_need c [both [eq s 15] [eq [rem r 16] 0]] r_invalid 0 at 'AArch64 BFM outside checked16-bit lane replacement']
+   [put64 record 32 64] [put64 record 0 r_n_insert] [put64 record 48 [rem [sub 64 r] 64]] [ret]
+  ]]
+  [if [both [eq [and word 0x1f800000] 0x12000000] [eq [and word 0x80400000] 0]] [
+   [let opcode [and [lsr word 29] 3]]
+   [r_need c [both [ne opcode 3] [ne [get64 record 8] 31]] r_invalid 0 at 'AArch64 flag/SP logical immediate outside subset']
+   [put64 record 0 [select [eq opcode 0] r_n_and [select [eq opcode 1] r_n_or r_n_xor]]]
+   [put64 record 48 [r_a_mask c [and [lsr word 16] 63] [and [lsr word 10] 63]]] [ret]
+  ]]
+  [if [both [eq [and word 0x1f800000] 0x11000000] [eq [and word 0x80000000] 0]] [
+   [let subtract [ne [and word 0x40000000] 0]] [let flags [ne [and word 0x20000000] 0]]
+   [r_need c [not [either [eq [get64 record 16] 31] [both [eq [get64 record 8] 31] [not flags]]]] r_invalid 0 at 'AArch64 stack pointer is forbidden']
+   [r_need c [not [both flags [both [not subtract] [eq [get64 record 8] 31]]]] r_invalid 0 at 'AArch64 CMN outside subset']
+   [put64 record 0 [select [both flags [eq [get64 record 8] 31]] r_n_compare [select subtract r_n_sub r_n_add]]]
+   [put64 record 80 [select flags 1 0]]
+   [put64 record 48 [shl [and [lsr word 10] 4095] [select [ne [and word 0x00400000] 0] 12 0]]] [ret]
+  ]]
+  [if [both [eq [and word 0x1f200000] 0x0b000000] [eq [and word 0x80000000] 0]] [
+   [r_need c [eq [and word 0x00c0fc00] 0] r_invalid 0 at 'AArch64 shifted arithmetic outside baseline']
+   [let subtract [ne [and word 0x40000000] 0]] [let flags [ne [and word 0x20000000] 0]]
+   [put64 record 24 [and [lsr word 16] 31]] [put64 record 80 [select flags 1 0]]
+   [if [both flags [eq [get64 record 8] 31]] [
+    [r_need c subtract r_invalid 0 at 'AArch64 CMN outside subset'] [put64 record 0 r_n_compare]
+   ] [[put64 record 0 [select subtract r_n_sub r_n_add]]]]
+   [ret]
+  ]]
+  [if [both [eq [and word 0x1f200000] 0x0a000000] [eq [and word 0x80000000] 0]] [
+   [r_need c [eq [and word 0x00c0fc00] 0] r_invalid 0 at 'AArch64 shifted/inverted logical form outside baseline']
+   [let opcode [and [lsr word 29] 3]]
+   [r_need c [ne opcode 3] r_invalid 0 at 'AArch64 ANDS outside baseline']
+   [put64 record 24 [and [lsr word 16] 31]]
+   [put64 record 0 [select [eq opcode 0] r_n_and [select [eq opcode 1] r_n_or r_n_xor]]] [ret]
+  ]]
+  [r_fail c r_invalid 0 at 'AArch64 unknown, memory, trap or excluded instruction'] [ret]
+ ]]
+ [fn r_n_arm m [c:m bytes:m] [
+  [r_need c [both [gt [len bytes] 0] [both [eq [rem [len bytes] 4] 0] [le [len bytes] 1048576]]] r_invalid 0 0 'AArch64 region must be bounded and word aligned']
+  [let program [r_n_new c 4 bytes]] [let record [r_alloc c 112]]
+  [for index 0 [div [len bytes] 4] [
+   [let at [mul index 4]] [let word [r_n_word bytes at]]
+   [r_n_reset record at [add at 4] 32]
+   [put64 record 8 [and word 31]] [put64 record 16 [and [lsr word 5] 31]]
+   [r_a_instruction c record word at] [r_n_append program record]
+  ]]
+  [drop record] [r_n_finish program] [return program]
+ ]]
+])

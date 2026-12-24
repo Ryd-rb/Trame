@@ -1,0 +1,150 @@
+!s2 (name RecoveryFiniteNative decls [
+ [const r_n_imm 1] [const r_n_move 2] [const r_n_add 3] [const r_n_sub 4]
+ [const r_n_mul 5] [const r_n_and 6] [const r_n_or 7] [const r_n_xor 8]
+ [const r_n_left 9] [const r_n_right 10] [const r_n_extract 11] [const r_n_insert 12]
+ [const r_n_less 13] [const r_n_compare 14] [const r_n_test 15]
+ [const r_n_set 16] [const r_n_zero 17] [const r_n_branch 18] [const r_n_jump 19]
+ [fn r_n_mask u64 [width] [[return [select [eq width 64] r_none [sub [shl 1 width] 1]]]]]
+ [fn r_n_sign u64 [value width] [
+  [return [select [ne [and value [shl 1 [sub width 1]]] 0] [or value [inv [r_n_mask width]]] value]]
+ ]]
+ [fn r_n_word u64 [bytes:m offset] [
+  [let value 0]
+  [for index 0 4 [[set value [or value [shl [get8 bytes [add offset index]] [mul index 8]]]]]]
+  [return value]
+ ]]
+ [fn r_n_get u64 [program:m index field] [[return [get64 [getm program 2] [add [mul index 112] field]]]]]
+ [fn r_n_put v [program:m index field value] [[put64 [getm program 2] [add [mul index 112] field] value] [ret]]]
+ [fn r_n_count u64 [program:m] [[return [div [len [getm program 2]] 112]]]]
+ [fn r_n_new m [c:m profile bytes:m] [
+  [let program [r_refs c 4]] [let metadata [r_alloc c 16]]
+  [put64 metadata 0 profile] [put64 metadata 8 [len bytes]]
+  [putm program 0 c] [putm program 1 metadata]
+  [putm program 2 [r_buffer c 4096 117440512]] [putm program 3 bytes]
+  [return program]
+ ]]
+ [fn r_n_reset v [record:m first past width] [
+  [fill record 0 0 112] [put64 record 24 r_none] [put64 record 32 width]
+  [put64 record 56 first] [put64 record 64 past] [ret]
+ ]]
+ [fn r_n_append v [program:m record:m] [[r_buffer_bytes [getm program 0] [getm program 2] record 0 112] [ret]]]
+ [fn r_n_write_allowed b [profile register] [
+  [if [eq profile 2] [
+   [if [eq register 0] [[return +]]]
+   [if [both [ge register 5] [le register 7]] [[return +]]]
+   [if [both [ge register 10] [le register 17]] [[return +]]]
+   [return [ge register 28]]
+  ]]
+  [if [eq profile 3] [
+   [if [le register 2] [[return +]]]
+   [if [either [eq register 6] [eq register 7]] [[return +]]]
+   [return [both [ge register 8] [le register 11]]]
+  ]]
+  [return [either [le register 15] [eq register 31]]]
+ ]]
+ [fn r_n_target u64 [c:m at immediate width scale where detail:m] [
+  [let extended [r_n_sign immediate width]]
+  [let negative [ne [and extended 0x8000000000000000] 0]]
+  [let magnitude [mul [select negative [subw 0 extended] extended] scale]]
+  [if negative [
+   [r_need c [le magnitude at] r_invalid 0 where detail]
+   [return [sub at magnitude]]
+  ]]
+  [return [add at magnitude]]
+ ]]
+ [fn r_n_finish v [program:m] [
+  [let c [getm program 0]] [let bytes [getm program 3]]
+  [putm program 2 [r_buffer_finish c [getm program 2]]]
+  [let boundaries [r_alloc c [mul [add [len bytes] 1] 8]]]
+  [fill boundaries 0 255 [len boundaries]]
+  [put64 boundaries [mul [len bytes] 8] [r_n_count program]]
+  [for index 0 [r_n_count program] [
+   [let start [r_n_get program index 56]] [let opcode [r_n_get program index 0]]
+   [put64 boundaries [mul start 8] index]
+   [if [not [either [eq opcode r_n_compare] [either [eq opcode r_n_test] [either [eq opcode r_n_branch] [eq opcode r_n_jump]]]]] [
+    [r_need c [r_n_write_allowed [get64 [getm program 1] 0] [r_n_get program index 8]] r_invalid 0 start 'native instruction clobbers a protected register']
+   ]]
+  ]]
+  [for index 0 [r_n_count program] [
+   [let opcode [r_n_get program index 0]]
+   [if [either [eq opcode r_n_branch] [eq opcode r_n_jump]] [
+    [let target [r_n_get program index 72]] [let start [r_n_get program index 56]]
+    [r_need c [both [gt target start] [le target [len bytes]]] r_invalid 0 start 'native branch is not forward to a complete instruction or end']
+    [let destination [get64 boundaries [mul target 8]]]
+    [r_need c [ne destination r_none] r_invalid 0 start 'native branch is not forward to a complete instruction or end']
+    [r_n_put program index 72 destination]
+   ]]
+  ]]
+  [drop boundaries] [ret]
+ ]]
+ [fn r_n_rv m [c:m bytes:m] [
+  [r_need c [both [gt [len bytes] 0] [both [eq [rem [len bytes] 4] 0] [le [len bytes] 1048576]]] r_invalid 0 0 'RV64I region must be bounded and word aligned']
+  [let program [r_n_new c 2 bytes]] [let record [r_alloc c 112]]
+  [for index 0 [div [len bytes] 4] [
+   [let at [mul index 4]] [let word [r_n_word bytes at]]
+   [let opcode [and word 127]] [let rd [and [lsr word 7] 31]]
+   [let f3 [and [lsr word 12] 7]] [let rs1 [and [lsr word 15] 31]]
+   [let rs2 [and [lsr word 20] 31]] [let f7 [lsr word 25]]
+   [r_n_reset record at [add at 4] 64]
+   [put64 record 8 rd] [put64 record 16 rs1]
+   [if [eq opcode 0x37] [
+    [put64 record 0 r_n_imm] [put64 record 48 [r_n_sign [and word 0xfffff000] 32]]
+   ] [
+    [if [eq opcode 0x13] [
+     [put64 record 48 [r_n_sign [lsr word 20] 12]]
+     [if [eq f3 0] [[put64 record 0 r_n_add]]]
+     [if [eq f3 3] [[put64 record 0 r_n_less]]]
+     [if [eq f3 4] [[put64 record 0 r_n_xor]]]
+     [if [eq f3 6] [[put64 record 0 r_n_or]]]
+     [if [eq f3 7] [[put64 record 0 r_n_and]]]
+     [if [both [either [eq f3 1] [eq f3 5]] [eq [lsr word 26] 0]] [
+      [put64 record 0 [select [eq f3 1] r_n_left r_n_right]] [put64 record 48 [and [lsr word 20] 63]]
+     ]]
+     [r_need c [ne [get64 record 0] 0] r_invalid 0 at 'RV64I immediate form outside admitted scalar subset']
+    ] [
+     [if [eq opcode 0x33] [
+      [put64 record 24 rs2]
+      [if [both [eq f7 0] [eq f3 0]] [[put64 record 0 r_n_add]]]
+      [if [both [eq f7 0x20] [eq f3 0]] [[put64 record 0 r_n_sub]]]
+      [if [eq f7 0] [
+       [if [eq f3 1] [[put64 record 0 r_n_left]]]
+       [if [eq f3 3] [[put64 record 0 r_n_less]]]
+       [if [eq f3 4] [[put64 record 0 r_n_xor]]]
+       [if [eq f3 5] [[put64 record 0 r_n_right]]]
+       [if [eq f3 6] [[put64 record 0 r_n_or]]]
+       [if [eq f3 7] [[put64 record 0 r_n_and]]]
+      ]]
+      [r_need c [ne [get64 record 0] 0] r_invalid 0 at 'RV64I register form, extension or trap outside admitted subset']
+     ] [
+      [if [eq opcode 0x63] [
+       [put64 record 0 r_n_branch] [put64 record 88 1] [put64 record 16 rs1] [put64 record 24 rs2]
+       [let condition r_none]
+       [if [eq f3 0] [[set condition 0]]]
+       [if [eq f3 1] [[set condition 1]]]
+       [if [eq f3 6] [[set condition 2]]]
+       [if [eq f3 7] [[set condition 3]]]
+       [if [eq f3 4] [[set condition 6]]]
+       [if [eq f3 5] [[set condition 7]]]
+       [r_need c [ne condition r_none] r_invalid 0 at 'reserved RV64I branch']
+       [put64 record 40 condition]
+       [let immediate [or [shl [lsr word 31] 12] [or [shl [and [lsr word 7] 1] 11] [or [shl [and [lsr word 25] 63] 5] [shl [and [lsr word 8] 15] 1]]]]]
+       [let target [r_n_target c at immediate 13 1 at 'misaligned RV64I branch']]
+       [r_need c [eq [rem target 4] 0] r_invalid 0 at 'misaligned RV64I branch'] [put64 record 72 target]
+      ] [
+       [r_need c [both [eq opcode 0x6f] [eq rd 0]] r_invalid 0 at 'RV64I unknown, memory, indirect, system or extension instruction']
+       [put64 record 0 r_n_jump]
+       [let immediate [or [shl [lsr word 31] 20] [or [shl [and [lsr word 12] 255] 12] [or [shl [and [lsr word 20] 1] 11] [shl [and [lsr word 21] 1023] 1]]]]]
+       [let target [r_n_target c at immediate 21 1 at 'misaligned RV64I jump']]
+       [r_need c [eq [rem target 4] 0] r_invalid 0 at 'misaligned RV64I jump'] [put64 record 72 target]
+      ]]
+     ]]
+    ]]
+   ]]
+   [r_n_append program record]
+  ]]
+  [drop record] [r_n_finish program] [return program]
+ ]]
+ [fn r_n_drop v [program:m] [
+  [drop [getm program 1]] [drop [getm program 2]] [drop program] [ret]
+ ]]
+])

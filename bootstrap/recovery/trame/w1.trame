@@ -1,0 +1,230 @@
+!s2 (name RecoveryW1 decls [
+ [fn r_w1_get u64 [code:m index field] [[return [get64 code [add [mul index 40] field]]]]]
+ [fn r_w1_put v [code:m index field value] [[put64 code [add [mul index 40] field] value] [ret]]]
+ [fn r_w1_allowed b [opcode] [
+  [if [eq opcode 0x0f] [[return +]]]
+  [if [eq opcode 0x45] [[return +]]]
+  [if [eq opcode 0x46] [[return +]]]
+  [if [eq opcode 0x49] [[return +]]]
+  [if [eq opcode 0x4d] [[return +]]]
+  [return [either [both [ge opcode 0x6a] [le opcode 0x6c]] [either [both [ge opcode 0x71] [le opcode 0x74]] [eq opcode 0x76]]]]
+ ]]
+ [fn r_w1_decode m [c:m bytes:m source:m] [
+  [r_need c [le [len bytes] 4194304] r_unsupported 0 [len bytes] 'W1 module outside bound']
+  [let reader [r_reader c bytes 0 [len bytes]]]
+  [let magic '\u{0}asm\u{1}\u{0}\u{0}\u{0}']
+  [for index 0 8 [[r_reader_expect reader [get8 magic index]]]]
+  [let types [r_reader_section reader 1]]
+  [r_reader_expect types 1] [r_reader_expect types 0x60] [r_reader_expect types 1]
+  [r_reader_expect types 0x7f] [r_reader_expect types 4]
+  [for index 0 4 [[r_reader_expect types 0x7f]]]
+  [r_reader_finish types] [r_reader_drop types]
+  [let functions [r_reader_section reader 3]]
+  [r_reader_expect functions 1] [r_reader_expect functions 0] [r_reader_finish functions] [r_reader_drop functions]
+  [let exports [r_reader_section reader 7]]
+  [r_reader_expect exports 1] [r_reader_expect exports 3]
+  [r_reader_expect exports 114] [r_reader_expect exports 117] [r_reader_expect exports 110]
+  [r_reader_expect exports 0] [r_reader_expect exports 0] [r_reader_finish exports] [r_reader_drop exports]
+  [let body [r_reader_section reader 10]] [r_reader_expect body 1]
+  [let bodySize [r_reader_uleb body]]
+  [r_need c [eq bodySize [sub [r_reader_end body] [r_reader_at body]]] r_invalid 0 [r_reader_at body] 'W1 function body size is not exact']
+  [let groups [r_reader_uleb body]] [let locals 0]
+  [r_need c [both [gt groups 0] [le groups 16]] r_invalid 0 [r_reader_at body] 'W1 local group count outside baseline']
+  [for group 0 groups [
+   [let count [r_reader_uleb body]]
+   [r_need c [both [gt count 0] [le count [sub 16 locals]]] r_invalid 0 [r_reader_at body] 'W1 must have exactly16 i32 locals']
+   [set locals [add locals count]] [r_reader_expect body 0x7f]
+  ]]
+  [r_need c [eq locals 16] r_invalid 0 [r_reader_at body] 'W1 requires16 zeroed i32 locals']
+  [let result [r_buffer c 4096 163840]] [let record [r_alloc c 40]]
+  [let blocks [r_alloc c 512]] [let depth 0]
+  [while [lt [r_reader_at body] [r_reader_end body]] [
+   [let index [div [r_buffer_len result] 40]] [let at [r_reader_at body]]
+   [r_need c [lt index 4096] r_unsupported 0 at 'W1 instruction bound exceeded']
+   [let opcode [r_reader_byte body]]
+   [fill record 0 0 40] [put64 record 0 opcode] [put64 record 24 r_none] [put64 record 32 at]
+   [if [eq opcode 2] [
+    [r_reader_expect body 0x40]
+    [r_need c [lt depth 64] r_invalid 0 at 'W1 excessive block nesting']
+    [put64 blocks [mul depth 8] index] [set depth [add depth 1]]
+   ] [
+    [if [either [eq opcode 0x20] [eq opcode 0x21]] [
+     [let immediate [r_reader_uleb body]]
+     [r_need c [le immediate 16] r_invalid 0 at 'W1 local index outside mapping']
+     [put64 record 8 immediate]
+    ] [
+     [if [eq opcode 0x41] [[put64 record 8 [r_reader_sleb body]]] [
+      [if [either [eq opcode 0x0c] [eq opcode 0x0d]] [
+       [let immediate [r_reader_uleb body]]
+       [r_need c [lt immediate depth] r_invalid 0 at 'W1 branch does not target an empty forward block']
+       [put64 record 8 immediate] [put64 record 16 [get64 blocks [mul [sub [sub depth 1] immediate] 8]]]
+      ] [
+       [if [eq opcode 0x0b] [
+        [if [eq depth 0] [
+         [r_need c [eq [r_reader_at body] [r_reader_end body]] r_invalid 0 at 'extra W1 instructions after function end']
+        ] [
+         [set depth [sub depth 1]]
+         [r_w1_put [getm result 1] [get64 blocks [mul depth 8]] 16 index]
+        ]]
+       ] [[r_need c [r_w1_allowed opcode] r_invalid 0 at 'opcode outside W1 closed subset']]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [r_buffer_bytes c result record 0 40]
+  ]]
+  [let count [div [r_buffer_len result] 40]]
+  [r_need c [both [eq depth 0] [both [gt count 0] [eq [r_w1_get [getm result 1] [sub count 1] 0] 0x0b]]] r_invalid 0 [r_reader_at body] 'unclosed W1 control structure']
+  [r_reader_finish body] [r_reader_finish reader]
+  [r_reader_drop body] [r_reader_drop reader] [drop blocks] [drop record]
+  [let code [r_buffer_finish c result]]
+  [let opening [sub [r_u_count source] 1]]
+  [for index 0 count [
+   [r_need c [select [lt index opening] [eq [r_w1_get code index 0] 2] [ne [r_w1_get code index 0] 2]] r_invalid 0 [r_w1_get code index 32] 'W1 mapping must use exactly N-1 initial nested blocks']
+  ]]
+  [let owner 0] [let segment -] [let starts [r_alloc c [mul [r_u_count source] 8]]]
+  [put64 starts 0 opening]
+  [for index opening [sub count 1] [
+   [if [eq [r_w1_get code index 0] 0x0b] [
+    [r_need c [both segment [lt [add owner 1] [r_u_count source]]] r_invalid 0 [r_w1_get code index 32] 'W1 block/source row partition mismatch']
+    [set owner [add owner 1]] [put64 starts [mul owner 8] [add index 1]] [set segment -]
+   ] [[r_w1_put code index 24 owner] [set segment +]]]
+  ]]
+  [r_need c [both segment [eq [add owner 1] [r_u_count source]]] r_invalid 0 0 'W1 must cover all original source rows']
+  [let counters [r_alloc c [mul [r_u_count source] 8]]]
+  [let transfers [r_alloc c [mul [r_u_count source] 8]]]
+  [for index opening [sub count 1] [
+   [let pc [r_w1_get code index 24]] [if [eq pc r_none] [[continue]]]
+   [let opcode [r_w1_get code index 0]] [let at [r_w1_get code index 32]]
+   [let original [get8 source [add 8 [mul pc 4]]]]
+   [if [both [eq opcode 0x21] [eq [r_w1_get code index 8] 16]] [
+    [put64 counters [mul pc 8] [add [get64 counters [mul pc 8]] 1]]
+   ]]
+   [if [either [eq opcode 0x74] [eq opcode 0x76]] [
+    [r_need c [both [gt index 0] [both [eq [r_w1_get code [sub index 1] 0] 0x41] [le [r_w1_get code [sub index 1] 8] 15]]] r_invalid 0 at 'W1 shift lacks immediate0..15 count']
+   ]]
+   [if [either [eq opcode 0x0c] [eq opcode 0x0d]] [
+    [let destination [add [r_w1_get code [r_w1_get code index 16] 16] 1]]
+    [r_w1_put code index 16 destination]
+    [put64 transfers [mul pc 8] [add [get64 transfers [mul pc 8]] 1]]
+    [r_need c [lt destination count] r_invalid 0 at 'W1 edge differs from original source']
+    [let successor [r_w1_get code destination 24]]
+    [r_need c [both [ne successor r_none] [both [gt successor pc] [both [eq original [select [eq opcode 0x0c] 17 16]] [eq successor [r_u_immediate source pc]]]]] r_invalid 0 at 'W1 edge differs from original source']
+   ] [
+    [if [eq opcode 0x0f] [
+     [put64 transfers [mul pc 8] [add [get64 transfers [mul pc 8]] 1]]
+     [r_need c [eq original 18] r_invalid 0 at 'W1 early return does not match source']
+    ]]
+   ]]
+   [if [both [either [eq opcode 0x0c] [either [eq opcode 0x0d] [eq opcode 0x0f]]] [lt [add index 1] [sub count 1]]] [
+    [r_need c [eq [r_w1_get code [add index 1] 0] 0x0b] r_invalid 0 at 'W1 transfer must end its source row']
+   ]]
+  ]]
+  [for pc 0 [r_u_count source] [
+   [r_need c [both [eq [get64 counters [mul pc 8]] 1] [eq [get64 transfers [mul pc 8]] [select [ge [get8 source [add 8 [mul pc 4]]] 16] 1 0]]] r_invalid 0 pc 'W1 source row counter or transfer inventory differs']
+  ]]
+  [drop counters] [drop transfers]
+  [let decoded [r_refs c 2]] [putm decoded 0 code] [putm decoded 1 starts] [return decoded]
+ ]]
+ [fn r_w1_pop u64 [c:m stack:m pointer:m input pc] [
+  [let used [get64 pointer 0]]
+  [r_need c [ne used 0] r_invalid input pc 'W1 stack underflow']
+  [put64 pointer 0 [sub used 1]] [return [get64 stack [mul [sub used 1] 8]]]
+ ]]
+ [fn r_w1_push v [c:m stack:m pointer:m value input byte] [
+  [let used [get64 pointer 0]]
+  [r_need c [lt used 256] r_unsupported input byte 'W1 stack bound exceeded']
+  [put64 stack [mul used 8] [and value 0xffffffff]] [put64 pointer 0 [add used 1]] [ret]
+ ]]
+ [fn r_w1_boundary v [c:m original:m locals:m input pc] [
+  [for reg 0 16 [
+   [r_need c [eq [get64 locals [mul reg 8]] [get16 original [mul reg 2]]] r_divergence input pc 'W1 source-cut register differs']
+  ]]
+  [r_need c [eq [get64 locals 128] [get64 original 40]] r_divergence input pc 'W1 logical counter differs at source cut']
+  [ret]
+ ]]
+ [fn r_w1_binary u64 [c:m opcode a b input byte] [
+  [if [eq opcode 0x46] [[return [select [eq a b] 1 0]]]]
+  [if [eq opcode 0x49] [[return [select [lt a b] 1 0]]]]
+  [if [eq opcode 0x4d] [[return [select [le a b] 1 0]]]]
+  [if [eq opcode 0x6a] [[return [and [add a b] 0xffffffff]]]]
+  [if [eq opcode 0x6b] [[return [and [subw a b] 0xffffffff]]]]
+  [if [eq opcode 0x6c] [[return [and [mul a b] 0xffffffff]]]]
+  [if [eq opcode 0x71] [[return [and a b]]]]
+  [if [eq opcode 0x72] [[return [or a b]]]]
+  [if [eq opcode 0x73] [[return [xor a b]]]]
+  [if [eq opcode 0x74] [[return [and [shl a [and b 31]] 0xffffffff]]]]
+  [if [eq opcode 0x76] [[return [lsr a [and b 31]]]]]
+  [r_fail c r_invalid input byte 'unmodeled W1 operation'] [return 0]
+ ]]
+ [fn r_w1_replay v [c:m source:m decoded:m] [
+  [r_u_coverage c source]
+  [let code [getm decoded 0]] [let count [div [len code] 40]]
+  [let original [r_alloc c 96]] [let locals [r_alloc c 136]]
+  [let stack [r_alloc c 2048]] [let pointer [r_alloc c 8]]
+  [for input 0 65536 [
+   [fill original 0 0 96] [fill locals 0 0 136] [put64 pointer 0 0]
+   [put16 original 0 input] [put64 locals 0 input]
+   [let pc [sub [r_u_count source] 1]] [let steps 0] [let current r_none] [let ended -]
+   [while [not ended] [
+    [r_need c [lt pc count] r_invalid input pc 'W1 execution exceeds acyclic bound']
+    [set steps [add steps 1]]
+    [r_need c [le steps [add count 1]] r_invalid input pc 'W1 execution exceeds acyclic bound']
+    [let opcode [r_w1_get code pc 0]] [let immediate [r_w1_get code pc 8]]
+    [let owner [r_w1_get code pc 24]] [let byte [r_w1_get code pc 32]]
+    [if [both [ne owner r_none] [ne current owner]] [
+     [if [ne current r_none] [[r_w1_boundary c original locals input pc]]]
+     [r_need c [both [eq [get64 original 48] 0] [both [eq [get64 original 32] owner] [eq [get64 pointer 0] 0]]] r_divergence input byte 'W1 reconstructed source path or stack differs']
+     [set current owner] [r_u_step c source original]
+    ]]
+    [if [eq opcode 0x20] [[r_w1_push c stack pointer [get64 locals [mul immediate 8]] input byte]] [
+     [if [eq opcode 0x21] [[put64 locals [mul immediate 8] [r_w1_pop c stack pointer input pc]]] [
+      [if [eq opcode 0x41] [[r_w1_push c stack pointer immediate input byte]] [
+       [if [eq opcode 0x45] [
+        [let value [r_w1_pop c stack pointer input pc]]
+        [r_w1_push c stack pointer [select [eq value 0] 1 0] input byte]
+       ] [
+        [if [eq opcode 0x0c] [
+         [r_need c [eq [get64 pointer 0] 0] r_invalid input byte 'W1 nonempty branch stack']
+         [set pc [r_w1_get code pc 16]] [continue]
+        ] [
+         [if [eq opcode 0x0d] [
+          [let condition [r_w1_pop c stack pointer input pc]]
+          [r_need c [eq [get64 pointer 0] 0] r_invalid input byte 'W1 nonempty conditional edge stack']
+          [if [ne condition 0] [[set pc [r_w1_get code pc 16]] [continue]]]
+         ] [
+          [if [eq opcode 0x0f] [
+           [r_w1_boundary c original locals input pc]
+           [r_need c [both [ne [get64 original 48] 0] [eq [get64 pointer 0] 4]] r_divergence input byte 'W1 terminal tuple/time differs from source']
+           [for index 0 3 [[r_need c [eq [get64 stack [mul index 8]] [get64 original [add 56 [mul index 8]]]] r_divergence input byte 'W1 terminal tuple/time differs from source']]]
+           [r_need c [eq [get64 stack 24] [get64 original 40]] r_divergence input byte 'W1 terminal tuple/time differs from source']
+           [set ended +] [continue]
+          ] [
+           [if [eq opcode 0x0b] [
+            [r_need c [both [eq [get64 pointer 0] 0] [ne [add pc 1] count]] r_invalid input byte 'W1 function must terminate through explicit source return']
+           ] [
+            [if [ne opcode 2] [
+             [let b [r_w1_pop c stack pointer input pc]] [let a [r_w1_pop c stack pointer input pc]]
+             [r_w1_push c stack pointer [r_w1_binary c opcode a b input byte] input byte]
+            ]]
+           ]]
+          ]]
+         ]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+    [set pc [add pc 1]]
+   ]]
+  ]]
+  [drop original] [drop locals] [drop stack] [drop pointer] [ret]
+ ]]
+ [fn r_w1_files v [c:m sourcePath:m wasmPath:m] [
+  [let raw [r_file_read c sourcePath 4194304]] [let source [r_u_source c raw]]
+  [let bytes [r_file_read c wasmPath 4194304]] [let decoded [r_w1_decode c bytes source]]
+  [r_w1_replay c source decoded]
+  [drop [getm decoded 0]] [drop [getm decoded 1]] [drop decoded]
+  [drop raw] [drop source] [drop bytes] [ret]
+ ]]
+])

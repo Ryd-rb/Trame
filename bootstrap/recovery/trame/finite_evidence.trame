@@ -1,0 +1,147 @@
+!s2 (name RecoveryFiniteEvidence decls [
+ [fn r_u_ledger m [c:m image:m] [
+  [let words [r_alloc c 1088]] [let paths [r_alloc c 1048576]]
+  [let state [r_alloc c 96]] [let count [r_u_count image]]
+  [put64 words 0 count] [put64 words 32 [r_n_mask count]]
+  [for index 8 136 [[put64 words [mul index 8] 65536]]]
+  [for pc 0 count [
+   [if [eq [get8 image [add 8 [mul pc 4]]] 16] [[put64 words 24 [or [get64 words 24] [shl 1 pc]]]]]
+  ]]
+  [for input 0 65536 [
+   [fill state 0 0 96] [put16 state 0 input]
+   [while [eq [get64 state 48] 0] [
+    [let pc [get64 state 32]] [let offset [add 8 [mul pc 4]]] [let bit [shl 1 pc]]
+    [let taken [both [eq [get8 image offset] 16] [eq [get16 state [mul [get8 image [add offset 1]] 2]] 0]]]
+    [let witness [mul [add [select taken 72 8] pc] 8]]
+    [let maskOffset [select taken 48 40]]
+    [put64 words maskOffset [or [get64 words maskOffset] bit]]
+    [if [eq [get64 words witness] 65536] [[put64 words witness input]]]
+    [r_u_step c image state]
+   ]]
+   [put64 words 8 [add [get64 words 8] [get64 state 40]]]
+   [put64 words 16 [r_max [get64 words 16] [get64 state 40]]]
+   [put64 paths [mul input 16] [get64 state 80]]
+   [put64 paths [add [mul input 16] 8] [get64 state 88]]
+  ]]
+  [r_need c [both [eq [get64 words 40] [get64 words 32]] [eq [get64 words 48] [get64 words 24]]] r_invalid 0 0 'incomplete finite source instruction/arm coverage']
+  [drop state]
+  [let result [r_refs c 2]] [putm result 0 words] [putm result 1 paths] [return result]
+ ]]
+ [fn r_u_ledger_drop v [ledger:m] [[drop [getm ledger 0]] [drop [getm ledger 1]] [drop ledger] [ret]]]
+ [fn r_u_live m [c:m image:m] [
+  [let count [r_u_count image]] [let live [r_alloc c [mul [add count 1] 8]]]
+  [let pc count]
+  [while [gt pc 0] [
+   [set pc [sub pc 1]]
+   [let offset [add 8 [mul pc 4]]] [let opcode [get8 image offset]]
+   [let a [get8 image [add offset 1]]] [let b [get8 image [add offset 2]]] [let d [get8 image [add offset 3]]]
+   [let out [get64 live [mul [add pc 1] 8]]] [let value out]
+   [if [eq opcode 18] [[set value [or [shl 1 a] [or [shl 1 b] [shl 1 d]]]]] [
+    [if [eq opcode 17] [[set value [get64 live [mul [r_u_immediate image pc] 8]]]] [
+     [if [eq opcode 16] [
+      [set value [or out [or [get64 live [mul [r_u_immediate image pc] 8]] [shl 1 a]]]]
+     ] [
+      [if [ne [and out [shl 1 a]] 0] [
+       [let used [select [eq opcode 1] 0 [shl 1 b]]]
+       [if [both [both [ge opcode 3] [le opcode 13]] [both [ne opcode 10] [ne opcode 11]]] [[set used [or used [shl 1 d]]]]]
+       [set value [or [and out [inv [shl 1 a]]] used]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [put64 live [mul pc 8] value]
+  ]]
+  [return live]
+ ]]
+ [fn r_u_peak u64 [c:m image:m] [
+  [let live [r_u_live c image]] [let peak 0]
+  [for index 0 [div [len live] 8] [
+   [let mask [get64 live [mul index 8]]] [let count 0]
+   [while [ne mask 0] [[set mask [and mask [sub mask 1]]] [set count [add count 1]]]]
+   [set peak [r_max peak count]]
+  ]]
+  [drop live] [return peak]
+ ]]
+ [fn r_u_equivalent v [c:m source:m post:m context:m] [
+  [let a [r_alloc c 96]] [let b [r_alloc c 96]]
+  [for input 0 65536 [
+   [fill a 0 0 96] [fill b 0 0 96] [put16 a 0 input] [put16 b 0 input]
+   [while [eq [get64 a 48] 0] [[r_u_step c source a]]]
+   [while [eq [get64 b 48] 0] [[r_u_step c post b]]]
+   [for component 0 3 [
+    [let expected [get64 a [add 56 [mul component 8]]]] [let supplied [get64 b [add 56 [mul component 8]]]]
+    [if [ne expected supplied] [
+     [let message [r_buffer c 256 1024]]
+     [r_buffer_text c message context] [r_buffer_text c message ' changes source exit at original logical tick ']
+     [r_buffer_nat c message [get64 a 40]] [r_buffer_text c message ', component ']
+     [r_buffer_nat c message component] [r_buffer_text c message ', expected ']
+     [r_buffer_nat c message expected] [r_buffer_text c message ', supplied '] [r_buffer_nat c message supplied]
+     [r_fail c r_divergence input 0 [r_buffer_finish c message]]
+    ]]
+   ]]
+  ]]
+  [drop a] [drop b] [ret]
+ ]]
+ [fn r_u_spans v [c:m raw:m extent rows] [
+  [r_need c [both [gt [len raw] 0] [eq [rem [len raw] 24] 0]] r_invalid 0 0 'map requires positive contiguous triples']
+  [let cursor 0] [let last r_none]
+  [for index 0 [div [len raw] 24] [
+   [let offset [mul index 24]] [let owner [r_load64 c raw offset]]
+   [let begin [r_load64 c raw [add offset 8]]] [let end [r_load64 c raw [add offset 16]]]
+   [r_need c [either [eq owner 64] [lt owner rows]] r_invalid 0 offset 'map owner outside source']
+   [r_need c [both [eq begin cursor] [both [gt end begin] [both [le end extent] [ne owner last]]]] r_invalid 0 offset 'map has a gap, overlap, empty or nonmaximal span']
+   [set cursor end] [set last owner]
+  ]]
+  [r_need c [eq cursor extent] r_invalid 0 cursor 'map does not consume full target']
+  [ret]
+ ]]
+ [fn r_n_boundary b [program:m offset] [
+  [if [eq offset [get64 [getm program 1] 8]] [[return +]]]
+  [let low 0] [let high [r_n_count program]]
+  [while [lt low high] [
+   [let middle [add low [div [sub high low] 2]]]
+   [let start [r_n_get program middle 56]]
+   [if [eq start offset] [[return +]]]
+   [if [lt start offset] [[set low [add middle 1]]] [[set high middle]]]
+  ]]
+  [return -]
+ ]]
+ [fn r_lower_hex b [text:m] [
+  [for index 0 [len text] [
+   [let byte [get8 text index]]
+   [if [not [either [both [ge byte 48] [le byte 57]] [both [ge byte 97] [le byte 102]]]] [[return -]]]
+  ]]
+  [return +]
+ ]]
+ [fn r_n_plan v [c:m parser:m profile:m target:m bytes:m] [
+  [let root [r_root parser]]
+  [r_need c [both [eq [r_node_get parser root 48] 8] [both [r_bytes_equal [r_text parser [r_field parser root 'format']] 'rivo.m2/1'] [r_bytes_equal [r_text parser [r_field parser root 'profile']] profile]]] r_invalid 0 0 'native plan schema/profile mismatch']
+  [let baseText [r_text parser [r_field parser root 'base']]]
+  [r_need c [both [eq [len baseText] 16] [r_lower_hex baseText]] r_invalid 0 0 'native base must be16 lowercase hex digits']
+  [let base 0]
+  [for index 0 16 [[set base [or [shl base 4] [r_hex_value [get8 baseText index]]]]]]
+  [r_need c [le [len bytes] [sub r_none base]] r_invalid 0 0 'native address extent wraps']
+  [let end [add base [len bytes]]]
+  [if [not [r_bytes_equal profile 'x86-64/1']] [
+   [r_need c [eq [rem base 4] 0] r_invalid 0 0 'native base is misaligned']
+  ] [
+   [r_need c [either [both [lt base 0x800000000000] [le end 0x800000000000]] [ge base 0xffff800000000000]] r_invalid 0 0 'x86 region crosses canonical address range']
+  ]]
+  [let pins [r_field parser root 'pins']] [r_list_node parser pins]
+  [let item [r_node_get parser pins 32]] [let previous 0]
+  [while [ne item 0] [
+   [r_arity parser item 2] [let number [r_child parser item 0]]
+   [r_need c [eq [r_node_get parser number 0] r_unsigned] r_invalid 0 [r_node_get parser item 8] 'pin offset must be unsigned']
+   [let offset [r_node_get parser number 24]] [let hex [r_text parser [r_child parser item 1]]]
+   [r_need c [both [gt [len hex] 0] [both [eq [rem [len hex] 2] 0] [r_lower_hex hex]]] r_invalid 0 [r_node_get parser item 8] 'pin bytes must be positive lowercase hex']
+   [let count [div [len hex] 2]]
+   [r_need c [both [ge offset previous] [both [le offset [len bytes]] [both [le count [sub [len bytes] offset]] [both [r_n_boundary target offset] [r_n_boundary target [add offset count]]]]]] r_invalid 0 [r_node_get parser item 8] 'pin is overlapping or not instruction aligned']
+   [for index 0 count [
+    [let byte [or [shl [r_hex_value [get8 hex [mul index 2]]] 4] [r_hex_value [get8 hex [add [mul index 2] 1]]]]]
+    [r_need c [eq [get8 bytes [add offset index]] byte] r_invalid 0 [add offset index] 'final native pin mismatch']
+   ]]
+   [set previous [add offset count]] [set item [r_node_get parser item 56]]
+  ]]
+  [ret]
+ ]]
+])

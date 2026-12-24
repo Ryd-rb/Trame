@@ -89,7 +89,7 @@
  ]]
  [fn r_fail_named v [c:m kind status:m part offset detail:m] [
   [let problem [tryrefs 3]] [let fields [trynew 24]]
-  [if [either [eq problem nil] [eq fields nil]] [[r_stop [r_exit c r_unsupported]]]]
+  [if [either [eq problem nil] [eq fields nil]] [[r_resource_fail c 0 'host diagnostic allocation exhausted']]]
   [put64 fields 0 kind] [put64 fields 8 part] [put64 fields 16 offset]
   [putm problem 0 fields] [putm problem 1 status] [putm problem 2 detail]
   [raise problem]
@@ -110,14 +110,19 @@
   [if [not condition] [[r_fail c kind part offset detail]]]
   [ret]
  ]]
+ [fn r_resource_fail v [c:m amount detail:m] [
+  [r_write_text c 2 '!1 (format trame.recovery-result/1 status unresolved part 0 offset ']
+  [r_write_nat c 2 amount] [r_write_text c 2 ' message '] [r_write_quoted c 2 detail]
+  [r_write_text c 2 ')\n'] [r_stop [r_exit c r_unsupported]] [ret]
+ ]]
  [fn r_alloc m [c:m bytes] [
   [let memory [trynew bytes]]
-  [if [eq memory nil] [[r_fail c r_unsupported 0 bytes 'host allocation exhausted']]]
+  [if [eq memory nil] [[r_resource_fail c bytes 'host allocation exhausted']]]
   [return memory]
  ]]
  [fn r_refs m [c:m count] [
   [let table [tryrefs count]]
-  [if [eq table nil] [[r_fail c r_unsupported 0 count 'host reference allocation exhausted']]]
+  [if [eq table nil] [[r_resource_fail c count 'host reference allocation exhausted']]]
   [return table]
  ]]
  [fn r_min u64 [a b] [[return [select [lt a b] a b]]]]

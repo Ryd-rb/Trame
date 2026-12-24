@@ -1,14 +1,46 @@
 !s2 (name RecoveryEvents decls [
  [fn r_event_sink m [c:m mode] [
   [r_need c [le mode 2] r_internal 0 mode 'unknown event transport mode']
-  [let sink [r_refs c 6]] [let state [r_alloc c 64]]
+  [let sink [r_refs c 8]] [let state [r_alloc c 88]]
   [put64 state 32 mode] [putm sink 0 c] [putm sink 1 state]
   [putm sink 2 [r_alloc c 65536]] [putm sink 3 [r_alloc c 196608]]
   [putm sink 4 [r_alloc c 6176]] [return sink]
  ]]
+ [fn r_event_memory v [sink:m source:m transfer failureAt] [
+  [let state [getm sink 1]] [let c [getm sink 0]]
+  [r_need c [both [eq [get64 state 32] 2] [both [eq [get64 state 8] 0] [eq [getm sink 6] nil]]] r_internal 0 0 'comparison input ownership already selected']
+  [r_need c [ne source nil] r_internal 0 0 'comparison memory transport requires a byte owner']
+  [r_need c [both [eq [get64 state 80] 0] [both [gt transfer 0] [either [eq failureAt r_none] [le failureAt [len source]]]]] r_internal 0 failureAt 'invalid bounded comparison memory transport']
+  [putm sink 6 source] [put64 state 64 failureAt] [put64 state 72 transfer] [ret]
+ ]]
+ [fn r_event_memory_output v [sink:m maximum transfer failureAt kind flushFailure:b] [
+  [let c [getm sink 0]] [let state [getm sink 1]]
+  [r_need c [both [eq [get64 state 32] 1] [both [eq [get64 state 80] 0] [both [eq [get64 state 8] 0] [both [eq [getm sink 5] nil] [eq [getm sink 7] nil]]]]] r_internal 0 0 'output ownership already selected']
+  [r_need c [both [le kind 2] [either [eq failureAt r_none] [le failureAt maximum]]] r_internal 0 failureAt 'invalid bounded output memory transport']
+  [let specification [r_refs c 2]] [let fields [r_alloc c 32]]
+  [put64 fields 0 failureAt] [put64 fields 8 transfer] [put64 fields 16 kind]
+  [put64 fields 24 [select flushFailure 1 0]]
+  [putm specification 0 [r_buffer c 0 maximum]] [putm specification 1 fields]
+  [putm sink 7 specification] [ret]
+ ]]
+ [fn r_event_write u64 [sink:m buffer:m offset count] [
+  [let specification [getm sink 7]]
+  [if [ne specification nil] [
+   [let fields [getm specification 1]] [let kind [get64 fields 16]]
+   [if [eq kind 1] [[return 0]]]
+   [if [eq kind 2] [[return [add count 1]]]]
+   [let output [getm specification 0]] [let used [r_buffer_len output]] [let failureAt [get64 fields 0]]
+   [if [eq used failureAt] [[return r_none]]]
+   [let take [r_min count [get64 fields 8]]]
+   [if [ne failureAt r_none] [[set take [r_min take [sub failureAt used]]]]]
+   [r_buffer_bytes [getm sink 0] output buffer offset take] [return take]
+  ]]
+  [let handle [getm sink 5]]
+  [return [select [eq handle nil] [os_output 1 buffer offset count] [os_file_output handle buffer offset count]]]
+ ]]
  [fn r_event_file v [sink:m path:m] [
   [let c [getm sink 0]] [let state [getm sink 1]]
-  [r_need c [both [eq [get64 state 32] 1] [eq [getm sink 5] nil]] r_internal 0 0 'event output ownership already selected']
+  [r_need c [both [eq [get64 state 32] 1] [both [eq [get64 state 80] 0] [both [eq [get64 state 8] 0] [both [eq [getm sink 5] nil] [eq [getm sink 7] nil]]]]] r_internal 0 0 'event output ownership already selected']
   [let handle [os_open_output path]]
   [r_need c [ne handle nil] r_io 0 0 'cannot create fresh event output']
   [putm sink 5 handle] [ret]
@@ -21,15 +53,17 @@
    [while [both [lt [add index 1] count] [le [get64 boundaries [mul [add index 1] 24]] relative]] [[set index [add index 1]]]]
    [set ordinal [get64 boundaries [add [mul index 24] 8]]]
   ]]
+  [put64 state 80 1]
   [r_fail [getm sink 0] r_io ordinal [add [get64 state 40] relative] 'cannot write event stream']
   [ret]
  ]]
  [fn r_event_flush v [sink:m] [
   [let state [getm sink 1]] [let buffer [getm sink 2]] [let count [get64 state 24]]
+  [r_need [getm sink 0] [eq [get64 state 80] 0] r_internal [get64 state 8] [get64 state 0] 'event transport cannot resume after failure or completion']
+  [r_need [getm sink 0] [eq [get64 state 32] 1] r_internal 0 0 'only output transports can be flushed']
   [let offset 0]
   [while [lt offset count] [
-   [let handle [getm sink 5]]
-   [let transferred [select [eq handle nil] [os_output 1 buffer offset [sub count offset]] [os_file_output handle buffer offset [sub count offset]]]]
+   [let transferred [r_event_write sink buffer offset [sub count offset]]]
    [if [either [eq transferred r_none] [either [eq transferred 0] [gt transferred [sub count offset]]]] [[r_event_output_error sink offset]]]
    [set offset [add offset transferred]]
   ]]
@@ -38,9 +72,18 @@
  ]]
  [fn r_event_fill u64 [sink:m] [
   [let state [getm sink 1]]
+  [r_need [getm sink 0] [both [eq [get64 state 80] 0] [eq [get64 state 32] 2]] r_internal [get64 state 8] [get64 state 0] 'only active comparison input can be filled']
   [if [lt [get64 state 16] [get64 state 24]] [[return [sub [get64 state 24] [get64 state 16]]]]]
-  [let count [os_input [getm sink 2] 0 65536]]
+  [let count 0] [let source [getm sink 6]]
+  [if [eq source nil] [[set count [os_input [getm sink 2] 0 65536]]] [
+   [let position [get64 state 56]] [let failureAt [get64 state 64]]
+   [if [eq position failureAt] [[put64 state 80 1] [r_fail [getm sink 0] r_io [get64 state 8] [get64 state 0] 'cannot read event comparison']]]
+   [set count [r_min [sub [len source] position] [r_min 65536 [get64 state 72]]]]
+   [if [ne failureAt r_none] [[set count [r_min count [sub failureAt position]]]]]
+   [copy [getm sink 2] 0 source position count] [put64 state 56 [add position count]]
+  ]]
   [if [either [eq count r_none] [gt count 65536]] [
+   [put64 state 80 1]
    [r_fail [getm sink 0] r_io [get64 state 8] [get64 state 0] 'cannot read event comparison']
   ]]
   [put64 state 16 0] [put64 state 24 count] [return count]
@@ -51,11 +94,13 @@
   [r_buffer_text c message ', expected-source byte '] [r_buffer_nat c message expected]
   [r_buffer_text c message ', supplied byte ']
   [if ended [[r_buffer_text c message 'EOF']] [[r_buffer_nat c message supplied]]]
+  [put64 [getm sink 1] 80 1]
   [r_fail c r_divergence [get64 [getm sink 1] 8] position [r_buffer_finish c message]] [ret]
  ]]
  [fn r_event_record v [sink:m bytes:m count word] [
   [let c [getm sink 0]] [let state [getm sink 1]] [let mode [get64 state 32]]
   [let position [get64 state 0]] [let ordinal [get64 state 8]]
+  [r_need c [eq [get64 state 80] 0] r_internal ordinal position 'event transport cannot resume after failure or completion']
   [r_need c [both [le count [len bytes]] [le count [sub r_none position]]] r_unsupported ordinal position 'event transport position exceeds u64']
   [r_need c [ne ordinal r_none] r_unsupported ordinal position 'event record ordinal exceeds u64']
   [if [eq mode 1] [
@@ -90,22 +135,47 @@
  ]]
  [fn r_event_finish v [sink:m] [
   [let state [getm sink 1]] [let mode [get64 state 32]] [let c [getm sink 0]]
+  [r_need c [eq [get64 state 80] 0] r_internal [get64 state 8] [get64 state 0] 'event transport cannot resume after failure or completion']
   [if [eq mode 1] [
    [r_event_flush sink]
-   [let handle [getm sink 5]]
-   [if [eq handle nil] [
-    [r_need c [eq [os_flush 1] 0] r_io [get64 state 8] [get64 state 0] 'cannot flush event stream']
+   [let specification [getm sink 7]]
+   [if [ne specification nil] [
+    [let fields [getm specification 1]] [let used [r_buffer_len [getm specification 0]]]
+    [if [not [both [eq [get64 fields 24] 0] [ne used [get64 fields 0]]]] [[r_event_final_failure sink 'cannot flush event stream']]]
    ] [
-    [r_need c [eq [os_flush_output handle] 0] r_io [get64 state 8] [get64 state 0] 'cannot flush event stream']
-    [r_need c [eq [os_close_output handle] 0] r_io [get64 state 8] [get64 state 0] 'cannot close event stream']
+    [let handle [getm sink 5]]
+    [if [eq handle nil] [
+     [if [ne [os_flush 1] 0] [[r_event_final_failure sink 'cannot flush event stream']]]
+    ] [
+     [if [ne [os_flush_output handle] 0] [[r_event_final_failure sink 'cannot flush event stream']]]
+     [if [ne [os_close_output handle] 0] [[r_event_final_failure sink 'cannot close event stream']]]
+    ]]
    ]]
   ]]
   [if [eq mode 2] [
-   [r_need c [eq [r_event_fill sink] 0] r_divergence [get64 state 8] [get64 state 0] 'extra event-stream suffix']
+   [if [ne [r_event_fill sink] 0] [
+    [put64 state 80 1]
+    [r_fail c r_divergence [get64 state 8] [get64 state 0] 'extra event-stream suffix']
+   ]]
   ]]
+  [put64 state 80 2]
   [ret]
  ]]
+ [fn r_event_final_failure v [sink:m detail:m] [
+  [let state [getm sink 1]] [put64 state 80 1]
+  [r_fail [getm sink 0] r_io [get64 state 8] [get64 state 0] detail] [ret]
+ ]]
+ [fn r_event_memory_bytes m [sink:m] [
+  [let c [getm sink 0]] [let specification [getm sink 7]]
+  [r_need c [both [ne specification nil] [ne [get64 [getm sink 1] 80] 0]] r_internal 0 0 'memory output is not sealed']
+  [let output [getm specification 0]]
+  [return [slice [getm output 1] 0 [r_buffer_len output]]]
+ ]]
  [fn r_event_drop v [sink:m] [
+  [let specification [getm sink 7]]
+  [if [ne specification nil] [
+   [r_buffer_drop [getm specification 0]] [drop [getm specification 1]] [drop specification]
+  ]]
   [drop [getm sink 1]] [drop [getm sink 2]] [drop [getm sink 3]] [drop [getm sink 4]]
   [drop sink] [ret]
  ]]

@@ -1,0 +1,87 @@
+!s2 (name RecoveryControlCore decls [
+ [fn r_test v [c:m condition:b detail:m] [
+  [if [not condition] [[r_fail_named c r_internal 'control' 0 0 detail]]]
+  [ret]
+ ]]
+ [fn r_test_hex m [c:m text:m] [
+  [let bytes [r_buffer c 0 [div [len text] 2]]] [let high r_none]
+  [for index 0 [len text] [
+   [let byte [get8 text index]] [if [r_white byte] [[continue]]]
+   [let digit [r_hex_value byte]] [r_test c [lt digit 16] 'control contains an invalid hex digit']
+   [if [eq high r_none] [[set high digit]] [
+    [r_buffer_byte c bytes [or [shl high 4] digit]] [set high r_none]
+   ]]
+  ]]
+  [r_test c [eq high r_none] 'control contains a partial hex byte']
+  [return [r_buffer_finish c bytes]]
+ ]]
+ [fn r_test_problem v [c:m problem:m status:m part offset detail:m] [
+  [r_test c [ne problem nil] 'required negative control was admitted']
+  [r_test c [r_bytes_equal [getm problem 1] status] 'negative control diagnostic class differs']
+  [r_test c [eq [get64 [getm problem 0] 8] part] 'negative control part differs']
+  [r_test c [eq [get64 [getm problem 0] 16] offset] 'negative control offset differs']
+  [r_test c [r_bytes_equal [getm problem 2] detail] 'negative control detail differs']
+  [ret]
+ ]]
+ [fn r_test_find u64 [c:m bytes:m needle:m first] [
+  [r_test c [both [gt [len needle] 0] [le first [len bytes]]] 'invalid control search domain']
+  [let position first]
+  [while [le [len needle] [sub [len bytes] position]] [
+   [if [eq [compare bytes position needle 0 [len needle]] [cast i64 0]] [[return position]]]
+   [set position [add position 1]]
+  ]]
+  [r_fail_named c r_internal 'control' 0 first 'control subject does not contain its declared occurrence']
+  [return 0]
+ ]]
+ [fn r_test_one m [c:m raw:m] [
+  [let lengths [r_alloc c 8]] [put64 lengths 0 [len raw]]
+  [return [r_source_decode c raw lengths]]
+ ]]
+ [fn r_test_source_bad v [c:m raw:m part offset status:m detail:m] [
+  [let caught [r_refs c 1]] [let ignored [attempt [r_test_one c raw] caught]]
+  [let problem [getm caught 0]]
+  [r_test c [ne problem nil] 'malformed or unsupported source accepted']
+  [r_test c [r_bytes_equal [getm problem 1] status] 'source refusal diagnostic class differs']
+  [let fields [getm problem 0]]
+  [r_test c [eq [get64 fields 8] part] 'source refusal lost original part']
+  [r_test c [eq [get64 fields 16] offset] 'source refusal lost exact original opening offset']
+  [r_test c [r_bytes_equal [getm problem 2] detail] 'source refusal diagnostic detail differs']
+  [ret]
+ ]]
+ [fn r_test_value v [c:m vm:m low high fault ticks] [
+  [let state [getm vm 1]]
+  [r_test c [eq [get64 state 0] fault] 'independent execution fault differs']
+  [r_test c [eq [get64 state 8] ticks] 'independent completed instruction count differs']
+  [if [eq fault 0] [
+   [r_test c [eq [get64 state 56] 1] 'independent execution return count differs']
+   [r_test c [r_w_equal [get64 [getm vm 10] 0] [get64 [getm vm 10] 8] low high] 'independent execution return bits differ']
+   [r_test c [eq [get64 state 16] r_none] 'successful execution acquired a fault location']
+  ] [
+   [r_test c [eq [get64 state 56] 0] 'fault exposed successful result count']
+  ]]
+  [ret]
+ ]]
+ [fn r_test_evaluate m [c:m raw:m fuel] [
+  [let program [r_test_one c raw]] [let vm [r_vm_new program [r_event_sink c 0] fuel]]
+  [r_vm_run vm [get64 [getm program 6] 0] [r_alloc c 0]]
+  [return vm]
+ ]]
+ [fn r_test_vm_drop v [vm:m] [
+  [let program [getm vm 0]] [let sources [getm program 1]] [let lengths [getm program 2]]
+  [let sink [getm vm 6]]
+  [r_vm_drop vm] [r_event_drop sink] [r_program_drop program]
+  [drop sources] [drop lengths] [ret]
+ ]]
+ [fn r_test_binary m [c:m operation:m type:m left:m right:m rightType:m resultType:m] [
+  [let result [r_buffer c 256 4096]]
+  [r_buffer_text c result '!s1 (name T entry f decls [[fn f [] [']
+  [r_buffer_text c result resultType] [r_buffer_text c result '] C [[b [] [[s [[r ']
+  [r_buffer_text c result resultType] [r_buffer_text c result ']] ['] [r_buffer_text c result operation]
+  [r_buffer_text c result '] [['] [r_buffer_text c result type] [r_buffer_byte c result 32]
+  [r_buffer_byte c result 39] [r_buffer_text c result left] [r_buffer_byte c result 39]
+  [r_buffer_text c result '] ['] [r_buffer_text c result rightType] [r_buffer_byte c result 32]
+  [r_buffer_byte c result 39] [r_buffer_text c result right] [r_buffer_byte c result 39]
+  [r_buffer_text c result ']]]] [t ret [r]]]]]])']
+  [return [r_buffer_finish c result]]
+ ]]
+])

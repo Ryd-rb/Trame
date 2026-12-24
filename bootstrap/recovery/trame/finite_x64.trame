@@ -1,0 +1,145 @@
+!s2 (name RecoveryFiniteX64 decls [
+ [fn r_x_byte u64 [c:m bytes:m cursor:m] [
+  [let position [get64 cursor 0]]
+  [r_need c [lt position [len bytes]] r_invalid 0 position 'truncated x86 instruction']
+  [put64 cursor 0 [add position 1]] [return [get8 bytes position]]
+ ]]
+ [fn r_x_u32 u64 [c:m bytes:m cursor:m] [
+  [let value 0]
+  [for index 0 4 [[set value [or value [shl [r_x_byte c bytes cursor] [mul index 8]]]]]]
+  [return value]
+ ]]
+ [fn r_x_condition u64 [c:m condition at] [
+  [if [eq condition 4] [[return 0]]]
+  [if [eq condition 5] [[return 1]]]
+  [if [eq condition 2] [[return 2]]]
+  [if [eq condition 3] [[return 3]]]
+  [if [eq condition 7] [[return 4]]]
+  [if [eq condition 6] [[return 5]]]
+  [if [eq condition 12] [[return 6]]]
+  [if [eq condition 13] [[return 7]]]
+  [if [eq condition 15] [[return 8]]]
+  [if [eq condition 14] [[return 9]]]
+  [r_fail c r_invalid 0 at 'x86 condition outside admitted integer subset'] [return 0]
+ ]]
+ [fn r_x_modrm u64 [c:m bytes:m cursor:m rex start] [
+  [let byte [r_x_byte c bytes cursor]]
+  [r_need c [eq [lsr byte 6] 3] r_invalid 0 start 'x86 data memory operand is forbidden']
+  [let reg [add [and [lsr byte 3] 7] [select [ne [and rex 4] 0] 8 0]]]
+  [let rm [add [and byte 7] [select [ne [and rex 1] 0] 8 0]]]
+  [return [or [shl reg 8] rm]]
+ ]]
+ [fn r_x_group_op u64 [c:m extension start] [
+  [if [eq extension 0] [[return r_n_add]]]
+  [if [eq extension 1] [[return r_n_or]]]
+  [if [eq extension 4] [[return r_n_and]]]
+  [if [eq extension 5] [[return r_n_sub]]]
+  [if [eq extension 6] [[return r_n_xor]]]
+  [if [eq extension 7] [[return r_n_compare]]]
+  [r_fail c r_invalid 0 start 'x86 immediate opcode extension outside subset'] [return 0]
+ ]]
+ [fn r_x_register_op u64 [c:m first start] [
+  [if [either [eq first 0x89] [eq first 0x8b]] [[return r_n_move]]]
+  [if [either [eq first 0x01] [eq first 0x03]] [[return r_n_add]]]
+  [if [either [eq first 0x29] [eq first 0x2b]] [[return r_n_sub]]]
+  [if [either [eq first 0x21] [eq first 0x23]] [[return r_n_and]]]
+  [if [either [eq first 0x09] [eq first 0x0b]] [[return r_n_or]]]
+  [if [either [eq first 0x31] [eq first 0x33]] [[return r_n_xor]]]
+  [if [either [eq first 0x39] [eq first 0x3b]] [[return r_n_compare]]]
+  [if [eq first 0x85] [[return r_n_test]]]
+  [r_fail c r_invalid 0 start 'x86 unknown, trap, data memory or excluded instruction'] [return 0]
+ ]]
+ [fn r_n_x64 m [c:m bytes:m] [
+  [r_need c [both [gt [len bytes] 0] [le [len bytes] 1048576]] r_invalid 0 0 'x86-64 region outside bound']
+  [let program [r_n_new c 3 bytes]] [let record [r_alloc c 112]] [let cursor [r_alloc c 8]]
+  [while [lt [get64 cursor 0] [len bytes]] [
+   [let start [get64 cursor 0]] [r_n_reset record start 0 32]
+   [let first [r_x_byte c bytes cursor]] [let rex 0]
+   [if [both [ge first 0x40] [le first 0x4f]] [
+    [set rex first]
+    [r_need c [eq [and rex 2] 0] r_invalid 0 start 'x86 index prefix outside register subset']
+    [put64 record 32 [select [ne [and rex 8] 0] 64 32]]
+    [set first [r_x_byte c bytes cursor]]
+   ]]
+   [if [both [ge first 0xb8] [le first 0xbf]] [
+    [r_need c [eq [and rex 4] 0] r_invalid 0 start 'unused x86 REX.R']
+    [put64 record 0 r_n_imm] [put64 record 8 [add [sub first 0xb8] [select [ne [and rex 1] 0] 8 0]]]
+    [let immediate [r_x_u32 c bytes cursor]]
+    [if [eq [get64 record 32] 64] [[set immediate [or immediate [shl [r_x_u32 c bytes cursor] 32]]]]]
+    [put64 record 48 immediate]
+   ] [
+    [if [either [eq first 0xe9] [either [eq first 0xeb] [both [ge first 0x70] [le first 0x7f]]]] [
+     [r_need c [eq rex 0] r_invalid 0 start 'prefix on native transfer']
+     [let immediate [select [eq first 0xe9] [r_x_u32 c bytes cursor] [r_x_byte c bytes cursor]]]
+     [let target [r_n_target c [get64 cursor 0] immediate [select [eq first 0xe9] 32 8] 1 start 'negative x86 destination']]
+     [put64 record 72 target]
+     [if [either [eq first 0xe9] [eq first 0xeb]] [[put64 record 0 r_n_jump]] [
+      [put64 record 0 r_n_branch] [put64 record 40 [r_x_condition c [and first 15] start]]
+     ]]
+    ] [
+     [if [eq first 0x0f] [
+      [let second [r_x_byte c bytes cursor]]
+      [if [both [ge second 0x80] [le second 0x8f]] [
+       [r_need c [eq rex 0] r_invalid 0 start 'prefix on native conditional transfer']
+       [let immediate [r_x_u32 c bytes cursor]]
+       [put64 record 0 r_n_branch] [put64 record 40 [r_x_condition c [and second 15] start]]
+       [put64 record 72 [r_n_target c [get64 cursor 0] immediate 32 1 start 'negative x86 destination']]
+      ] [
+       [if [both [ge second 0x90] [le second 0x9f]] [
+        [let pair [r_x_modrm c bytes cursor rex start]] [let reg [lsr pair 8]] [let rm [and pair 255]]
+        [r_need c [eq reg 0] r_invalid 0 start 'noncanonical x86 SETcc ModRM extension']
+        [r_need c [not [both [eq rex 0] [ge [and rm 7] 4]]] r_invalid 0 start 'high-byte registers are outside native subset']
+        [put64 record 0 r_n_set] [put64 record 8 rm] [put64 record 32 8]
+        [put64 record 96 1] [put64 record 40 [r_x_condition c [and second 15] start]]
+       ] [
+        [if [either [eq second 0xb6] [eq second 0xb7]] [
+         [let pair [r_x_modrm c bytes cursor rex start]] [let reg [lsr pair 8]] [let rm [and pair 255]]
+         [r_need c [not [both [eq second 0xb6] [both [eq rex 0] [ge [and rm 7] 4]]]] r_invalid 0 start 'high-byte MOVZX outside subset']
+         [put64 record 0 r_n_zero] [put64 record 8 reg] [put64 record 16 rm]
+         [put64 record 48 [select [eq second 0xb6] 8 16]]
+        ] [
+         [r_need c [eq second 0xaf] r_invalid 0 start 'x86 two-byte opcode outside admitted subset']
+         [let pair [r_x_modrm c bytes cursor rex start]] [let reg [lsr pair 8]] [let rm [and pair 255]]
+         [put64 record 0 r_n_mul] [put64 record 8 reg] [put64 record 16 reg] [put64 record 24 rm]
+         [put64 record 80 1]
+        ]]
+       ]]
+      ]]
+     ] [
+      [if [either [eq first 0x81] [either [eq first 0x83] [either [eq first 0xc1] [eq first 0xd1]]]] [
+       [let pair [r_x_modrm c bytes cursor rex start]] [let extension [lsr pair 8]] [let rm [and pair 255]]
+       [r_need c [eq [and rex 4] 0] r_invalid 0 start 'REX.R is not an opcode extension']
+       [put64 record 8 rm] [put64 record 16 rm] [put64 record 80 1]
+       [if [either [eq first 0xc1] [eq first 0xd1]] [
+        [put64 record 48 [select [eq first 0xc1] [r_x_byte c bytes cursor] 1]]
+        [r_need c [either [eq extension 4] [eq extension 5]] r_invalid 0 start 'x86 shift outside logical subset']
+        [put64 record 0 [select [eq extension 4] r_n_left r_n_right]]
+       ] [
+        [let immediate [select [eq first 0x81] [r_n_sign [r_x_u32 c bytes cursor] 32] [r_n_sign [r_x_byte c bytes cursor] 8]]]
+        [put64 record 48 immediate] [put64 record 0 [r_x_group_op c extension start]]
+       ]]
+      ] [
+       [let accumulator [either [eq first 0x05] [either [eq first 0x0d] [either [eq first 0x25] [either [eq first 0x2d] [either [eq first 0x35] [eq first 0x3d]]]]]]]
+       [if accumulator [
+        [r_need c [eq [and rex 7] 0] r_invalid 0 start 'register-extension prefix on accumulator immediate']
+        [put64 record 8 0] [put64 record 16 0] [put64 record 80 1]
+        [put64 record 48 [r_n_sign [r_x_u32 c bytes cursor] 32]]
+        [put64 record 0 [r_x_group_op c [lsr first 3] start]]
+       ] [
+        [let pair [r_x_modrm c bytes cursor rex start]] [let reg [lsr pair 8]] [let rm [and pair 255]]
+        [let opcode [r_x_register_op c first start]]
+        [put64 record 0 opcode] [put64 record 8 rm] [put64 record 16 rm] [put64 record 24 reg]
+        [put64 record 80 [select [eq opcode r_n_move] 0 1]]
+        [let reverse [both [ne opcode r_n_test] [ne [and first 2] 0]]]
+        [if reverse [[put64 record 8 reg] [put64 record 16 reg] [put64 record 24 rm]]]
+        [if [eq opcode r_n_move] [[put64 record 16 [get64 record 24]] [put64 record 24 r_none]]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [put64 record 64 [get64 cursor 0]] [r_n_append program record]
+  ]]
+  [drop cursor] [drop record] [r_n_finish program] [return program]
+ ]]
+])

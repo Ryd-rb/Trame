@@ -17,6 +17,26 @@ checking remain this worker's separate implementation. The old code and
 all controls are retained. The draft has not been built or executed and
 does not yet replace any complete admission or recovery command.
 
+The source-only port now contains closed original-source decoding,
+TCODE/sites/origins binding, bounded scalar execution, event comparison,
+PE reconstruction and finite UM16/W1/M2 checking. Every retained M2
+proposal is checked independently of winner selection. Original logical
+return time and post execution cost stay separate. The full-only host
+command interprets the supplied original boot_emit source and validates
+the specified output envelope. It does not prove the shared host
+compiler's emitted native semantics. The initial Trame control entry
+contains eight draft families and is not the retained 33-family campaign.
+No new Trame source has been compiled, checked or executed.
+
+During this port, the public bootstrap/rivo/rv/INTERFACE.md bank and branch
+contract read also exposed its demonstration output bytes/digests. Those
+values are not used in the new checker or controls. An independent source
+review found that the retained C++ MOVZ mask ignores a reserved AArch64
+halfword bit. Arm's published MOVZ rule makes that 32-bit encoding
+undefined. The new Trame decoder refuses it and has a separate negative
+control. The retained C++ code remains unchanged under the preservation
+instruction. This finding has not been tested.
+
 The lead ran frozen development batches cd2cf74, d3d4b70, 1e590543, fb45a42d and d6c8fb62 on2026-12-24.
 Those corrections were source-only at their authoring freezes; the lead
 owns execution. At checkpoint 43 the lead reported public checks on exact
