@@ -1,6 +1,6 @@
 # Explicitly named component outputs only. Run after the final test and push.
 [CmdletBinding(SupportsShouldProcess)]
-param([Parameter(Mandatory)][string[]] $Task, [switch] $RejectedReview)
+param([Parameter(Mandatory)][string[]] $Task, [switch] $RejectedReview, [string[]] $Session = @())
 $ErrorActionPreference = 'Stop'
 Set-StrictMode -Version Latest
 $root = (Get-Item -LiteralPath (Join-Path $PSScriptRoot '..')).FullName
@@ -31,6 +31,65 @@ function Assert-TrameScratchSet([string] $Path, [string[]] $Names) {
         if (-not (Test-Path -LiteralPath (Join-Path $Path $n) -PathType Leaf)) { throw "Expected file $Path / $n" }
     }
 }
+function Get-TrameCacheEntries([string] $Folder) {
+    Assert-TrameDirectory $Folder
+    $pending = [Collections.Generic.Stack[string]]::new()
+    $pending.Push($Folder)
+    while ($pending.Count) {
+        foreach ($child in Get-ChildItem -Force -LiteralPath ($pending.Pop())) {
+            if ($child.Name -ieq '.git' -or ($child.Attributes -band [IO.FileAttributes]::ReparsePoint)) {
+                throw "Worktree or redirected cache member $($child.FullName)"
+            }
+            if ($child.PSIsContainer) { $pending.Push($child.FullName) }
+            $child
+        }
+    }
+}
+function Add-TrameToolCache([string] $Id) {
+    if ($Id -cnotmatch '^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$') { throw 'Invalid build session' }
+    . (Join-Path $PSScriptRoot 'Export-Trame.ps1')
+    $parent = Join-Path $cache 'self-host-tools'
+    $folder = Join-Path $parent $Id
+    if (!(Test-Path -LiteralPath $parent)) { return }
+    Assert-TrameDirectory $parent
+    if (!(Test-Path -LiteralPath $folder)) { return }
+    $entries = @(Get-TrameCacheEntries $folder)
+    $logs = Join-Path $root "private/self-host-$Id"
+    Assert-PlainPath "$logs/tools.json"
+    $tools = Get-Content -LiteralPath "$logs/tools.json" -Raw | ConvertFrom-Json -AsHashtable
+    $expected = foreach ($image in $tools.Keys) {
+        if ($image -cnotmatch '^(Vault\.dll|trame-approval\.dll|(?:launch|protocol|recovery|recovery-verify|recovery(?:-[a-z]+)*-tests|trame-(?:pair|closure|inventory|adversary))\.exe)$') {
+            throw "Unknown tool $image"
+        }
+        $name = if ($image -ceq 'Vault.dll') { 'private-storage' } else { [IO.Path]::GetFileNameWithoutExtension($image) }
+        $dir = Join-Path $folder $name
+        $receipt = "$logs/logs/build-$name"
+        Assert-PlainPath "$receipt.end"
+        if ((Get-Content -LiteralPath "$receipt.end" -Raw | ConvertFrom-Json).exit -ne 0 -or
+            (Get-Pin "$dir/$image") -cne $tools[$image] -or (Get-Pin "$logs/tools/$image") -cne $tools[$image]) {
+            throw "Unretained tool $image"
+        }
+        $members = @($image)
+        if ($image -cne 'Vault.dll') {
+            Assert-PlainPath "$receipt.inputs.json"
+            $facts = Get-Content -LiteralPath "$receipt.inputs.json" -Raw | ConvertFrom-Json
+            if ($facts.image -cne $tools[$image] -or (Get-Pin "$dir/$name.obj") -cne $facts.object -or
+                (Get-Pin "$dir/$name.map") -cne $facts.map -or (Get-Pin "$receipt.map") -cne $facts.map) {
+                throw "Changed tool intermediates $image"
+            }
+            $members += @("$name.obj","$name.map","$name.includes.json")
+            if ($image -ceq 'trame-approval.dll') { $members += @("$name.lib","$name.exp") }
+        }
+        Assert-TrameChildren $dir $members
+        $name
+    }
+    if (!$expected -or @($entries | Where-Object { $_.PSIsContainer -and $_.Parent.FullName -cne $folder }).Count) {
+        throw 'Unexpected nested tool output'
+    }
+    Assert-TrameChildren $folder $expected
+    $files = @($entries | Where-Object { !$_.PSIsContainer })
+    $script:plan.Add([pscustomobject]@{Path=$folder; Files=$files.Count; LogicalBytes=($files | Measure-Object Length -Sum).Sum})
+}
 Assert-TrameDirectory $root
 Assert-TrameDirectory $cache
 $origin = git rev-parse --verify origin/main
@@ -38,7 +97,21 @@ if ($LASTEXITCODE -ne 0) { throw 'Missing durable upstream' }
 $remote = git ls-remote --exit-code origin refs/heads/main
 if ($LASTEXITCODE -ne 0 -or ($remote -split '\s+')[0] -ne $origin) { throw 'Verify origin/main before cleanup' }
 $plan = [Collections.Generic.List[object]]::new()
+if ($Session.Count -or $Task -contains 'self-host-tools') {
+    if ($Task.Count -ne 1 -or $Task[0] -cne 'self-host-tools' -or !$Session.Count -or $RejectedReview) {
+        throw 'Give self-host-tools a separate explicit list of completed sessions'
+    }
+    foreach ($source in 'bootstrap/recovery','bootstrap/verify','bootstrap/host','tools/Verify-SelfHost.ps1','compiler.trc') {
+        git cat-file -e "${origin}:$source"
+        if ($LASTEXITCODE) { throw "Unretained source $source" }
+        git diff --exit-code --quiet $origin -- $source
+        if ($LASTEXITCODE) { throw "Changed tool source $source" }
+    }
+    foreach ($run in ($Session | Sort-Object -Unique)) { Add-TrameToolCache $run }
+    $Task = @()
+}
 $standalone = @{
+    'self-host' = @('bootstrap/portable', 'README.md')
     'cuts-02' = @('progress/provisional/refinement/cuts-02', 'checkpoint-0001.json')
     'select-02' = @('progress/provisional/rv64i/select-02', 'checkpoint-0001.json')
     'events-02' = @('progress/provisional/web-events/events-02', 'checkpoint-0001.json')
@@ -127,6 +200,12 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         $sourceDir,$evidence = $standalone[$id]
         Assert-TrameDirectory (Join-Path $root $sourceDir)
         $requiredEvidence = @($evidence)
+        if ($id -ceq 'self-host') {
+            foreach ($binding in 'compiler.trc','bootstrap/verify','progress/provisional/self-host/compiler-01/checkpoint-0039.json') {
+                git cat-file -e "${origin}:$binding"
+                if ($LASTEXITCODE) { throw "No retained compiler evidence $binding" }
+            }
+        }
         if ($id -ceq 'compiler-portable') {
             $requiredEvidence = @('Cargo.toml','Cargo.lock','seed/Cargo.toml','evidence/rebuild.trc','evidence/powers.trc','evidence/sites.trc','README.md')
             $emitter = 'progress/provisional/self-host/encoder-01/work/emitter.trame'
@@ -220,9 +299,9 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         $review = $null
         $allow = @($id)
     } else {
-        $brief = node session.mjs brief $id | ConvertFrom-Json
+        $brief = & (Join-Path $PSScriptRoot 'Session.ps1') brief $id | ConvertFrom-Json
         $required = if ($RejectedReview) { 'review' } else { 'accepted' }
-        if ($LASTEXITCODE -ne 0 -or $brief.state.status -ne $required -or $brief.changedSubmissions.Count) {
+        if (!$brief -or $brief.id -cne $id -or $brief.state.status -cne $required -or $brief.changedSubmissions.Count) {
             throw "Unexpected state or stale component $id"
         }
         $record = $brief.state
@@ -259,10 +338,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         if (-not (Test-Path -LiteralPath $path)) { continue }
         Assert-TrameDirectory $path
         if ((Get-Item -LiteralPath $path).FullName -cne $path) { throw "Unexpected target $path" }
-        $items = @(Get-ChildItem -Force -LiteralPath $path -Recurse)
-        foreach ($child in $items) {
-            if ($child.Attributes -band [IO.FileAttributes]::ReparsePoint) { throw "Link $($child.FullName)" }
-        }
+        $items = @(Get-TrameCacheEntries $path)
         $target = $path
         $priorReview = $name -ceq 'review-inventory-123-sol-inv-review2'
         if ($priorReview) {
@@ -548,7 +624,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                         $profileExtra += @('libtrame_hardware_lab.d','libtrame_hardware_lab.rlib',
                             'trame-hardware-lab.exe','trame-hardware-lab.d','trame_hardware_lab.pdb')
                     }
-                    if ($id -ceq 'compiler-portable') {
+                    if ($id -cin 'compiler-portable','self-host') {
                         $profileExtra += @('libtrame_portable.d','libtrame_portable.rlib','trame-portable.exe','trame-portable.d','trame_portable.pdb')
                     }
                     if ($id -ceq 'compiler-rebuild') {
@@ -628,8 +704,22 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         $plan.Add([pscustomobject]@{Path=$path; Files=$files.Count; LogicalBytes=($files | Measure-Object Length -Sum).Sum})
     }
 }
+$trees = @(git worktree list --porcelain)
+if ($LASTEXITCODE) { throw 'Cannot identify registered worktrees' }
 foreach ($item in $plan) {
     $path = $item.Path
+    foreach ($tree in $trees) {
+        if (!$tree.StartsWith('worktree ')) { continue }
+        $worktree = [IO.Path]::GetFullPath($tree.Substring(9))
+        if ($worktree -eq $path -or $worktree.StartsWith(($path+'\'),[StringComparison]::OrdinalIgnoreCase)) {
+            throw "Protected worktree $worktree"
+        }
+    }
+    foreach ($job in Get-CimInstance Win32_Process -Filter "Name='pwsh.exe' OR Name='powershell.exe' OR Name='node.exe'") {
+        if ($job.ProcessId -ne $PID -and $job.CommandLine -match 'Verify-SelfHost\.ps1|verify(-parallel)?\.mjs') {
+            throw 'Verification may still be active'
+        }
+    }
     $fragment = [IO.Path]::GetRelativePath($root,$path).Replace('/','\')
     foreach ($writer in (Get-CimInstance Win32_Process -Filter "Name='cargo.exe' OR Name='rustc.exe' OR Name='clippy-driver.exe' OR Name='rustdoc.exe' OR Name='trame-inventory.exe' OR Name='tramec.exe' OR Name='trame-exchange.exe' OR ExecutablePath LIKE '%.trame-build%'")) {
         if (-not $writer.CommandLine -or $writer.CommandLine.Replace('/','\').Contains($fragment,[StringComparison]::OrdinalIgnoreCase)) {
@@ -638,8 +728,14 @@ foreach ($item in $plan) {
     }
     if ($PSCmdlet.ShouldProcess($path, "Retire $($item.Files) regenerable files ($($item.LogicalBytes) logical bytes)")) {
         Assert-TrameDirectory $path
-        if ([IO.Path]::GetDirectoryName((Resolve-Path -LiteralPath $path).Path) -cne $cache) {
+        $parent = if ($Session.Count) { Join-Path $cache 'self-host-tools' } else { $cache }
+        Assert-TrameDirectory $parent
+        if ([IO.Path]::GetDirectoryName((Resolve-Path -LiteralPath $path).Path) -cne $parent) {
             throw "Unexpected resolved target $path"
+        }
+        $current = @(Get-TrameCacheEntries $path | Where-Object { !$_.PSIsContainer })
+        if ($current.Count -ne $item.Files -or ($current | Measure-Object Length -Sum).Sum -ne $item.LogicalBytes) {
+            throw "Output changed after inventory $path"
         }
         Remove-Item -LiteralPath $path -Recurse -ErrorAction Stop
         if (Test-Path -LiteralPath $path) { throw "Incomplete cleanup $path" }
