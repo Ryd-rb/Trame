@@ -193,7 +193,7 @@ function Close-TechnicalProposal([hashtable] $Draft,[Collections.IDictionary] $I
         $Installed[$name]
     })
     $pins = ConvertTo-ServiceRecord @{format='trame.inspection/1';run=$a.run;manifest=$anchor;tools=$tools}
-    @{manifest=$manifest;subject=$subject;objects=$store;pins=$pins}
+    @{manifest=$manifest;subject=$subject;objects=$store;pins=$pins;roles=$objects}
 }
 function Write-PrivateBytes([string] $Path,[byte[]] $Bytes) {
     $output = [IO.File]::Open($Path,'CreateNew','Write','None')

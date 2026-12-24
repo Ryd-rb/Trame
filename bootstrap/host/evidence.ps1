@@ -103,6 +103,7 @@ function Invoke-TechnicalInspection([string] $Name,[hashtable] $Bundle,[string] 
     if ((Get-Item -LiteralPath "$scope/logs/$Name.err").Length) { throw 'Unexpected inspection diagnostic' }
 }
 
+
 function Invoke-HostCompiler([string] $Label,[string] $Compiler,[string] $Method,[byte[]] $Contract,
                               [byte[]] $Source = $null,[byte[]] $Tests = $null) {
     if ($Label -cnotmatch '^[a-z][a-z0-9-]{0,58}$') { throw 'Invalid compiler invocation name' }
@@ -147,6 +148,14 @@ function Invoke-HostAssessment([string] $Label,[string] $Compiler,[byte[]] $Cont
     }
     $reply = Invoke-HostCompiler $Label $Compiler 'preflight' $Contract $Outputs.source $cases
     if ($reply.state -ceq 'proposed') {
+        $encoded = "$Label-encode"
+        Start-Stage $encoded $Compiler @('encode-um16',"inputs/$Label-source")
+        $binary = [IO.File]::ReadAllBytes("$scope/logs/$encoded.out")
+        $check = Read-ServiceRecord (Invoke-SubjectFrame $Label 'adversary' @($Contract,$Outputs.source,$binary) 0)
+        Assert-ServiceValue $check.inputs @((Get-RolePin 'contract' $Contract),(Get-RolePin 'source' $Outputs.source),
+            (Get-RolePin 'binary' $binary)) 'pre-selection challenge'
+        if ($check.status -cne 'checked' -or $check.format -cne 'trame.adversary-result/1' -or
+            $check.value.format -cne 'trame.challenge-result/1' -or $check.diagnostics.Count) { throw 'Unresolved candidate challenge' }
         $record.outcome = 'ready'
         return $record
     }

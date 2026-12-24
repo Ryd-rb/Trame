@@ -95,3 +95,32 @@ specification in the technical package. A restart cannot replenish the
 allowance. Exhaustion retains the outstanding obligation in the vault.
 The [private exercise](../verify/closure.ps1) uses deliberately invalid
 attestations and a disposable database. It cannot confer release authority.
+
+## Protected command service
+
+`commands.ps1` exposes the typed `Invoke-ProtectedOperation` entry for an
+installed service. It accepts OS arguments, a bounded private invocation
+record and a trusted lease. Keep the original argument labels. The service
+must independently bind the exact labels to authenticated grants, reserve
+the run and freeze the signed intake and policy before calling this entry.
+An invocation nonce only correlates the private reply. No client command
+selects a service, trust root or worker. The public installation has no
+such service. Unsupported target and scope obligations remain unresolved.
+
+`publication.ps1` takes the immutable registry snapshot and current head,
+verified authority configuration and external signatures from the lease.
+Every claimed approval must cover that exact subject and authority domain.
+The host also requires a fresh independent approval check. Keep these
+trust roots and the active installation pinned across the visibility
+transaction. The protected reader repeats replay and current approval
+validation for every read. A run response uses the row just executed by
+the binary replay and independently compared on the entire domain.
+Explanations retain the report in the host and return its identity only.
+
+A private trial reserves one scoring attempt before contacting the isolated
+evaluator. The separate evidence sink retains the receipt before it can
+be admitted. Generation closes permanently at reservation. Any error
+quarantines the trial. A lost acknowledgement permits publication recovery
+only, using the existing immutable selection and original private receipt.
+The host boundary contains no operational lease, signer, scoring service
+or hidden inputs. All storage and scoring exercises use disposable data.

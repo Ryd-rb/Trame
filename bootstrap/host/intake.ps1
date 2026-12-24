@@ -115,8 +115,13 @@ function Read-SignedContext($Identity,[Collections.IDictionary] $Objects,$Intake
         Assert-ServiceValue $e.parent $eventRef 'signed history link'
         Assert-Attestation $Intake (ConvertTo-ServiceRecord $e) $row.signature
         $slot = Get-IntakeSlot $o.id
-        $registered = $Intake.vault.Binding($Intake.registry,$slot)
-        $entry = $Intake.vault.Copy($Intake.registry,@($registered)).Get($slot)
+        if ($Intake.Contains('snapshot')) {
+            if ($Intake.snapshot -isnot [Trame.Storage.Snapshot]) { throw 'No authenticated registry view' }
+            $entry = $Intake.snapshot.Get($slot)
+        } else {
+            $registered = $Intake.vault.Binding($Intake.registry,$slot)
+            $entry = $Intake.vault.Copy($Intake.registry,@($registered)).Get($slot)
+        }
         $signed = ConvertTo-ServiceRecord $row
         if ($entry.Role -ne 'Intake' -or ![Linq.Enumerable]::SequenceEqual[byte]($entry.Read(),$signed)) {
             throw 'Different registry entry'

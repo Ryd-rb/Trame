@@ -139,3 +139,109 @@ function Test-DetachedVerification {
         [Trame.Storage.DetachedVerifier]::Install($configuration.signatureLibrary,('0'*64))
     }
 }
+
+function Test-HostCommands {
+    $request = ConvertTo-ServiceRecord @{format='trame.invoke/1';nonce='private-call'}
+    $failure = {
+        param($op)
+        New-HostFailure 'trial-case' 5 'review.missing' 'Private exercise, no authority.'
+    }
+    foreach ($row in @(@('explain','trial-case'),@('run','C:\sealed',65535),@('replay','C:\sealed'),
+        @('build','X','--out','Z','--source','Y','--profile','UM16'),
+        @('build','X','--target','web','--out','Z'),@('build','X','--target','web-um16','--out','Z'),
+        @('build','X','--out','Z','--profile','UM-S','--target','windows-x64'),
+        @('analyze','trial-case','--scope','S','--out','Z'))) {
+        $answer = Invoke-HostService $row $request $failure
+        $result = Read-ServiceRecord $answer.bytes -Canonical
+        if ($answer.exit -ne 5 -or $result.format -cne 'trame.host-result/1' -or
+            $result.nonce -cne 'private-call' -or $result.outcome.run -cne 'trial-case') { throw 'Wrong invocation response' }
+    }
+    foreach ($invalid in @(@('run','x','01'),@('run','x','65536'),@('run','x','-1'),@('run','-x','1'),
+        @('build','x','--out','o','--out','p','--profile','UM16'),
+        @('build','x','--profile','UM16','--target','web','--out','o'),@('build','x','--out','y'),
+        @('analyze','x','--out','d'),@('explain','Wrong'),@('check','x'))) {
+        Assert-Denied 'invalid invocation' { Read-HostCommand $invalid }
+    }
+    Assert-Denied 'wrong request run' { Invoke-HostService @('explain','different') $request $failure } 'identity'
+    Assert-Denied 'surplus envelope' { Invoke-HostService @('explain','test') ([byte[]]($request+120)) $failure } 'Trailing'
+    Assert-Denied 'huge request' { Invoke-HostService @('explain','test') ([byte[]]::new(1025)) $failure } 'Oversized'
+    $sample = [byte[]]@(0,0,9,0,0,1,1,0,1,0,4, 1,0,12,0,0,0,255,255,1,0,4)
+    Assert-ServiceValue (Get-VerifiedObservation $sample 1) @{ticks=1;result=@(12,0,65535)} 'run result'
+    $sample[8]=2
+    Assert-Denied 'mismatched path' { Get-VerifiedObservation $sample 1 } 'Missing verified input'
+    $plan = @{fixed=(Get-RolePin 'source' $sample);allowPartition=$false;allowPrompt=$false;verificationReserved=$true}
+    if ((Get-BuilderMethod $plan 'ordinary' 1) -cne 'fixed') { throw 'Missing fixed method' }
+    Assert-Denied 'trial source injection' { Get-BuilderMethod $plan 'trial' 1 } 'fixed'
+    Assert-Denied 'fixed retry' { Get-BuilderMethod $plan 'ordinary' 2 } 'exhausted'
+    $plan.fixed = $null
+    $plan.allowPartition = $true
+    $plan.allowPrompt = $true
+    $selected = @(foreach ($n in 1,2,3) { Get-BuilderMethod $plan 'trial' $n })
+    if (($selected -join ',') -cne 'direct,partition,prompt') { throw 'Unexpected search order' }
+    $roster = @(foreach ($name in 'intake','meaning','challenger','checker','replay','publisher','scorer') {
+        # Byte patterns for configuration validation only. No signing material.
+        $key = [byte[]]::new(32)
+        $key[0] = [byte]$name[0]
+        $key[1] = [byte]$name.Length
+        @{role=$name;actor="actor-$name";public=$key}
+    })
+    $roots = @{format='trame.authorities/1';domain='development';workers=@('worker');principals=$roster}
+    $configuration = ConvertTo-ServiceRecord $roots
+    $gate = @{identity=(Get-RolePin 'authorities' $configuration);configuration=$configuration;domain='development';verifier=$null}
+    $parsed = Get-PublicationAuthorities $gate
+    if ($parsed.roles.Count -ne 7 -or $parsed.required.Count -ne 6) { throw 'Unexpected authority roles' }
+    $gate.domain = 'operational'
+    Assert-Denied 'wrong authority domain' { Get-PublicationAuthorities $gate } 'authority scope'
+    $gate.domain = 'development'
+    $roots.workers = @('actor-meaning')
+    $gate.configuration = ConvertTo-ServiceRecord $roots
+    $gate.identity = Get-RolePin 'authorities' $gate.configuration
+    Assert-Denied 'worker is approver' { Get-PublicationAuthorities $gate } 'Overlapping'
+    $roots.workers = @('worker')
+    $roster[4].public = $roster[2].public
+    $gate.configuration = ConvertTo-ServiceRecord $roots
+    $gate.identity = Get-RolePin 'authorities' $gate.configuration
+    Assert-Denied 'credential collision' { Get-PublicationAuthorities $gate } 'Overlapping'
+}
+function Test-ScoringBoundary {
+    $secret = [Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+    $v = [Trame.Storage.Vault]::Create("$scope/score-controls.db",$secret)
+    try {
+        foreach ($kind in 'receipt','withheld','control','repeat','throw') {
+            $r = $v.Reserve("trial-$kind","target-$kind",'Trial',5)
+            $objects = New-ObjectTable
+            foreach ($slot in @('request','verdict','binary','replay','policy','objective')+@($machineSteps | ForEach-Object { "$_-stream" })) {
+                $objects[$slot] = $recordUtf8.GetBytes("private-fixture-$slot")
+            }
+            $a = @{run=$r.Id;mode='trial';request=(Get-RolePin 'request' $objects.request)
+                verdict=(Get-RolePin 'verdict' $objects.verdict);subject=(Get-RolePin 'binary' $objects.binary)}
+            $case = @{admission=$a;objects=$objects}
+            $calls = @{score=0;sink=0}
+            $evaluate = {
+                param($view)
+                ++$calls.score
+                if ($view.Pins.Length -ne 11) { throw 'Leaked scorer input' }
+                if ($kind -ceq 'throw') { throw 'deliberately withheld' }
+                $answer = @{format='trame.trial/1';run=$r.Id;request=$a.request;verdict=$a.verdict;subject=$a.subject
+                    agreed=$true;isolated=$true;inputs=65536;scoreCommitment=('a'*64)
+                    ambiguity=@{commitment=('b'*64);disposition='ask_human';synthesized=$false;published=$false}
+                    contradiction=@{commitment=('c'*64);disposition='stop';synthesized=$false;published=$false}}
+                if ($kind -ceq 'control') { $answer.ambiguity.synthesized=$true }
+                if ($kind -ceq 'repeat') { $answer.ambiguity.commitment=$answer.contradiction.commitment }
+                $answer
+            }
+            $sink = { param($raw) ++$calls.sink; $kind -cne 'withheld' }
+            if ($kind -ceq 'receipt') {
+                Invoke-PrivateScore $v $r $case $evaluate $sink
+                [void](Read-TrialReceipt $v $r $a)
+                if ($v.Status($r) -ne 'Open' -or $calls.sink -ne 1) { throw 'Missing private receipt' }
+            } else {
+                Assert-Denied 'scoring refusal' { Invoke-PrivateScore $v $r $case $evaluate $sink } 'Private trial quarantined'
+                if ($v.Status($r) -ne 'Cancelled' -or $v.Optional($r,'trial')) { throw 'Failed score still available' }
+            }
+            Assert-Denied 'repeat scoring request' { Invoke-PrivateScore $v $r $case $evaluate $sink } 'scoring unavailable'
+            if ($calls.score -ne 1 -or $v.Installed($r.Destination)) { throw 'Repeated or published scoring attempt' }
+            Assert-Denied 'charge after score' { Set-HostSlot $v $r 'Coordinator' 'attempt.jobs.1' $objects.request }
+        }
+    } finally { $v.Dispose(); [Array]::Clear($secret) }
+}

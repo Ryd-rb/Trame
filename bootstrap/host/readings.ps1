@@ -252,8 +252,10 @@ function Get-MeaningStatement($Identity,$History,$Documents,$Log,$Roots,$Report)
         throw 'Unexpected formalizer semantics'
     }
     $roles = @($History.refs | ForEach-Object { $_.name }) + @($History.questions.Keys) + @(
-        'history','semantics','author-reply','critic-reply','translation','author-clauses',
-        'independent','critic-clauses','challenge-log')
+        'history','semantics','author-reply','critic-reply')
+    foreach ($optional in 'translation','author-clauses','independent','critic-clauses','challenge-log') {
+        if ($Log.Contains($optional) -or $Documents.Contains($optional)) { $roles += $optional }
+    }
     [Array]::Sort($roles,[StringComparer]::Ordinal)
     $given = @(foreach ($name in $roles) {
         if ($Documents.Contains($name)) { Get-RolePin $name $Documents[$name] }
@@ -314,4 +316,48 @@ function Get-ReviewedAgreement($Identity,$History,$Documents,$Log,$Roots,$Policy
     $seal = ConvertTo-ServiceRecord @{format='trame.alignment/1';statement=$statement;signature=$Signature;
         comparison=$pair;contract=(Get-RolePin 'contract' $author);review=(Get-RolePin 'review' $review)}
     @{alignment=$seal;contract=$author;review=$review}
+}
+
+function Save-ReviewedDecision($Vault,$Run,$History,$Roots,$Policy,$Report,[byte[]] $Signature,
+                               [scriptblock] $Compare,[scriptblock] $Audit) {
+    $identity = Get-IntakeIdentity $Run
+    $documents = New-ObjectTable
+    foreach ($name in $History.documents.psbase.Keys) { $documents[$name] = $History.documents[$name] }
+    $documents.policy = Read-HostSlot $Vault $Run 'policy'
+    $log = New-ObjectTable
+    foreach ($slot in 'job.author.request','job.author.prompt','job.author.completion','job.critic.request',
+        'job.critic.prompt','job.critic.completion','semantics','author-reply','critic-reply','translation',
+        'author-clauses','independent','critic-clauses','challenge-log','job.prior-contract') {
+        if ($Vault.Optional($Run,$slot)) { $log.Add($slot,(Read-HostSlot $Vault $Run $slot)) }
+    }
+    $statement = Get-MeaningStatement $identity $History $documents $log $Roots $Report
+    Assert-Attestation $Roots (ConvertTo-ServiceRecord $statement) $Signature
+    $decision = $Report.decision
+    if ($decision.kind -ceq 'question') {
+        Assert-RecordFields $decision @('kind','words','question','alternatives','example')
+        if ($decision.words -isnot [string] -or !$decision.words.Trim() -or $decision.question -isnot [string] -or
+            !$decision.question.Trim() -or $decision.example -isnot [string] -or $decision.alternatives -isnot [array] -or
+            $decision.alternatives.Count -ne 2 -or $decision.alternatives[0] -isnot [string] -or
+            $decision.alternatives[1] -isnot [string]) { throw 'Malformed review question' }
+        $quoted = $false
+        foreach ($entry in $History.entries) {
+            if ($entry.text.Contains($decision.words,[StringComparison]::Ordinal)) { $quoted = $true }
+        }
+        if (!$quoted) { throw 'Unbound review question' }
+        $text = [string][char]0x201c+$decision.words+[char]0x201d+' '+$decision.question+' '+$decision.example
+        Save-HumanQuestion $Vault $Run $text $decision.alternatives
+        return
+    }
+    if ($decision.kind -ceq 'open') {
+        Assert-RecordFields $decision @('kind','goal')
+        Save-RunStop $Vault $Run 'unresolved' @(@{code='intent.disputed';detail=$decision.goal;input=$null})
+        return
+    }
+    if ($decision.kind -ceq 'defect') {
+        Assert-RecordFields $decision @('kind','detail')
+        Save-RunStop $Vault $Run 'reject' @(@{code='intent.defect';detail=$decision.detail;input=$null})
+        return
+    }
+    $answer = Get-ReviewedAgreement $identity $History $documents $log $Roots $Policy $Report $Signature $Compare $Audit
+    foreach ($slot in 'contract','review','alignment') { Confirm-HostSlot $Vault $Run 'Alignment' $slot $answer[$slot] }
 }

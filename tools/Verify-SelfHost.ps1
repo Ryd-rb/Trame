@@ -867,6 +867,14 @@ function Test-Controls {
         . (Join-Path $repo 'bootstrap/verify/storage.ps1')
         Test-Vault
     }
+    foreach ($case in 'Test-HostCommands','Test-ScoringBoundary') {
+        Invoke-Group $case {
+            Import-Vault
+            . (Join-Path $repo 'bootstrap/host/commands.ps1')
+            . (Join-Path $repo 'bootstrap/verify/storage.ps1')
+            & $case
+        }
+    }
     Invoke-Group 'coordinator-restart' {
         . (Join-Path $repo 'bootstrap/verify/project.ps1')
         Test-Coordinator

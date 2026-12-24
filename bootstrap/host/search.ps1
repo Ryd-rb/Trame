@@ -383,6 +383,7 @@ function Invoke-BuilderSearch($Vault,$Run,$Policy,$History,$Plan,[byte[]] $Fixed
             Save-BuilderSelection $Vault $Run $paid $record
             return Get-RolePin $slot $record
         }
+        if ($method -ceq 'fixed') { throw 'The pinned source failed its obligations' }
         if ($null -ne $a.input -and $null -ne $a.expected) {
             $regressions += @{input=$a.input;expected=$a.expected}
         }
