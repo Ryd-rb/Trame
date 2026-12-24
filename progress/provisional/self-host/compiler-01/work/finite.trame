@@ -11,6 +11,7 @@
   [import m2_plan procedure m2_plan_contract]
   [import wasm_emit procedure wasm_emit_contract]
   [import um_copy procedure um_copy_contract]
+  [import copy_range procedure copy_range_contract]
   [fn finite_target [u64 ptr u64 ptr ptr ptr ptr ptr ptr u64] [bool u64 u64 u64] finite_target_contract [
     [entry [[target u64] [plan ptr] [len u64] [w ptr] [raw ptr] [post ptr] [costs ptr] [map ptr] [dst ptr] [total u64]] [
       [s0 [[n u64]] [call search_count] [raw]]
@@ -38,7 +39,7 @@
     [fail [[detail u64]] [
     ] [s17 ret [[bool -] detail [u64 '0'] [u64 '0']]]]
   ]]
-  [fn build_finite [ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] build_finite_contract [
+  [fn finite_images [ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] finite_images_contract [
     [entry [[src ptr] [n u64] [w ptr] [raw ptr] [post ptr] [paths ptr] [costs ptr] [map ptr] [dst ptr] [info ptr] [ctl ptr]] [
       [s0 [[target u64]] [call get_word] [ctl [u64 '7']]]
       [s1 [[plan ptr]] [call byte_ptr] [ctl [u64 '131072']]]
@@ -79,5 +80,24 @@
     ] [s30 ret [[u8 '0'] [u64 '1'] length]]]
     [fail [[s u8] [part u64] [v u64]] [
     ] [s31 ret [s part v]]]
+  ]]
+  [fn build_finite [ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] build_finite_contract [
+    [entry [[src ptr] [n u64] [w ptr] [raw ptr] [post ptr] [paths ptr] [costs ptr] [map ptr] [dst ptr] [info ptr] [ctl ptr]] [
+      [s0 [[rows ptr]] [call byte_ptr] [w [u64 '2097152']]]
+      [s1 [[image ptr]] [call byte_ptr] [w [u64 '4194304']]]
+      [s2 [[s u8] [part u64] [value u64]] [call finite_images] [src n w image post rows costs map dst info ctl]]
+      [s3 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s4 if ok [source [raw paths image rows info part value]] [done [s part value]]]]
+    [source [[raw ptr] [paths ptr] [image ptr] [rows ptr] [info ptr] [part u64] [value u64]] [
+      [s5 [[size u64]] [call get_word] [info [u64 '0']]]
+      [s6 [[s u8] [end u64]] [call copy_range] [image [u64 '0'] size raw [u64 '264'] [u64 '0']]]
+      [s7 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s8 if ok [traces [paths rows part value]] [done [s [u64 '0'] end]]]]
+    [traces [[paths ptr] [rows ptr] [part u64] [value u64]] [
+      [s9 [[s u8] [end u64]] [call copy_range] [rows [u64 '0'] [u64 '2097152'] paths [u64 '2097152'] [u64 '0']]]
+      [s10 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s11 if ok [done [s part value]] [done [s [u64 '0'] end]]]]
+    [done [[s u8] [part u64] [value u64]] [
+    ] [s12 ret [s part value]]]
   ]]
 ])

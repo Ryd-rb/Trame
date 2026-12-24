@@ -332,9 +332,10 @@ fixed by the caller. Open a file only once and consume the retained bytes.
   48c744242000000000 call ReadFile, require BOOL. 39742438 JNE 0x2f30
   JMP 0x29c0.
 * Write at 0x2800 uses 498b4510 4883f80c JAE 0x2f20 48c1e005
-  4d8d9c0700040000 498b7520 498b5d30 4885db JZ 0x2f20 4889f2
-  4801da JC 0x2f20 493b5308 JA 0x2f20 498b7b10 4885ff JZ ready
-  4801f7 4889d9 b001 f3ae JNE 0x2f20. Ready: 490333 49837d0005
+  4d8d9c0700040000 498b7520 498b5d30 4889f2 4801da JC 0x2f20
+  493b5308 JA 0x2f20 4885db JNZ marks 49837d0002 JNE 0x2f20
+  JMP ready. Marks uses 498b7b10 4885ff JZ ready 4801f7 4889d9
+  b001 f3ae JNE 0x2f20. Ready uses 490333 49837d0005
   JE 0x28e0 P ba00000040 4531c0 4531c9 48c744242001000000
   48c744242880000000 48c744243000000000 call CreateFileW, check handle,
   JMP 0x2900. 0x28e0 loads stdout with 498b6f20 JMP 0x2900.
@@ -342,6 +343,12 @@ fixed by the caller. Open a file only once and consume the retained bytes.
   call WriteFile, require BOOL. 395c2438 JNE 0x2f30 4889de 49837d0005
   JE 0x2a80 4889e9 call FlushFileBuffers, require BOOL, JMP 0x29c0.
   0x29c0 uses 4889e9 call CloseHandle, require BOOL, JMP 0x2a80.
+  An empty member such as the static schedule's events.bin still requires
+  a valid object and a bounded offset. Only action 2 may submit an empty
+  interval. There are no initialization bytes to scan. Use the same
+  [fresh file creation](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-createfilew),
+  [exact write count](https://learn.microsoft.com/en-us/windows/win32/api/fileapi/nf-fileapi-writefile),
+  flush and close checks as for every other member.
 * 0x2a00 uses P 31d2 call CreateDirectoryW, require BOOL, 31f6
   JMP 0x2a80. 0x2a40 uses P Q 41b808000000 call MoveFileExW,
   require BOOL, 31f6 JMP 0x2a80. Reply at 0x2a80 is
@@ -383,6 +390,12 @@ u64le fields in build.bin are the byte counts of members 2 through 7
 (zero based), followed by the identifier. The source length vector has one
 element. The source image must match original text. W1 and UM16 retain the
 identity post program.
+
+The caller grants byte alignment for source and history output. In the
+driver, build both histories in aligned scratch bytes [2097152,4194304)
+and the source at 4194304 with capacity 264. Earlier scratch bytes remain
+available to search and validation. Copy exactly the reported source
+length and both complete histories to their byte buffers only on success.
 
 All fields below are unpadded u64le except for the specified byte strings.
 
@@ -1357,7 +1370,14 @@ to the new frame. Return and join transfer GIVE to the caller. A channel
 row identifies the global declaration and global creation site. Its
 rules refer to the payload tuple. No row means no transferred grants.
 Post transfers to the channel and take receives exactly that publication.
-Every transfer is atomic. Prevent disposal loss, retained rights at frame
+Every transfer is atomic. Before debiting a holder, validate the credit
+and reserve room for any growth after merging its segments. A same-holder
+transfer must prove the debit even though its net change is zero. Reject a
+memory access, retirement or submission that overlaps any outstanding
+loan to the same object. Treat the two endpoints as a half-open interval.
+Completion and visibility alone do not release that loan. Update pool
+usage, disposal rights and ticket state only after the operation succeeds.
+Prevent disposal loss, retained rights at frame
 exit and stack escape. Frame stack storage requires full recovery.
 Cell and channel identities, nonroot task numbers and tickets start at one
 and never repeat. The task group cannot leak handles.

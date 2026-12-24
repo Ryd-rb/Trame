@@ -33,43 +33,45 @@
       [s8 [[v u64]] [select] [gap [u64 '262145'] n]]
     ] [s9 ret [v]]]
   ]]
-  [fn us_gather [ptr u64 u64] [u64] us_gather_contract [
+  [fn us_gather [ptr u64 u64] [u64 u64] us_gather_contract [
     [entry [[d ptr] [owner u64] [id u64]] [
       [s0 [[rows ptr]] [call slot] [d [u64 '2625536']]]
       [s1 [[count u64]] [call get_word] [d [u64 '24']]]
-    ] [s2 go [next [d rows owner id count [u64 '0'] [u64 '0'] [u64 '0']]]]]
-    [next [[d ptr] [rows ptr] [owner u64] [id u64] [count u64] [i u64] [end u64] [n u64]] [
-      [s3 [[more bool]] [lt] [i count]]
-    ] [s4 if more [match [d rows owner id count i end n]] [tail [d rows id end n]]]]
-    [match [[d ptr] [rows ptr] [owner u64] [id u64] [count u64] [i u64] [end u64] [n u64]] [
-      [s5 [[p ptr]] [call us_right] [d i]]
-      [s6 [[a u64]] [call get_word] [p [u64 '0']]]
-      [s7 [[b u64]] [call get_word] [p [u64 '1']]]
-      [s8 [[own bool]] [eq] [a owner]]
-      [s9 [[same bool]] [eq] [b id]]
-      [s10 [[hit bool]] [and] [own same]]
-      [s11 [[k u64]] [add] [i [u64 '1']]]
-    ] [s12 if hit [item [d rows owner id count k end n p]] [next [d rows owner id count k end n]]]]
-    [item [[d ptr] [rows ptr] [owner u64] [id u64] [count u64] [k u64] [end u64] [n u64] [p ptr]] [
-      [s13 [[a u64]] [call get_word] [p [u64 '2']]]
-      [s14 [[b u64]] [call get_word] [p [u64 '3']]]
-      [s15 [[lo u64]] [call get_word] [p [u64 '4']]]
-      [s16 [[hi u64]] [call get_word] [p [u64 '5']]]
-      [s17 [[ix u64]] [call us_fill_gap] [rows n end a]]
-      [s18 [[room bool]] [lt] [ix [u64 '262144']]]
-    ] [s19 if room [save [d rows owner id count k ix a b lo hi]] [fail []]]]
-    [save [[d ptr] [rows ptr] [owner u64] [id u64] [count u64] [k u64] [ix u64] [a u64] [b u64] [lo u64] [hi u64]] [
-      [s20 [[r ptr]] [call us_segment] [rows ix]]
-      [s21 [] [call store_entry] [r [u64 '0'] a b lo hi]]
-      [s22 [[j u64]] [add] [ix [u64 '1']]]
-    ] [s23 go [next [d rows owner id count k b j]]]]
-    [tail [[d ptr] [rows ptr] [id u64] [end u64] [n u64]] [
-      [s24 [[o ptr]] [call us_obj] [d id]]
-      [s25 [[len u64]] [call get_word] [o [u64 '3']]]
-      [s26 [[m u64]] [call us_fill_gap] [rows n end len]]
-    ] [s27 ret [m]]]
+      [s2 [[bounded bool]] [le] [count [u64 '262144']]]
+    ] [s3 if bounded [next [d rows owner id count [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]] [fail []]]]
+    [next [[d ptr] [rows ptr] [owner u64] [id u64] [count u64] [i u64] [end u64] [n u64] [used u64]] [
+      [s4 [[more bool]] [lt] [i count]]
+    ] [s5 if more [match [d rows owner id count i end n used]] [tail [d rows id end n used]]]]
+    [match [[d ptr] [rows ptr] [owner u64] [id u64] [count u64] [i u64] [end u64] [n u64] [used u64]] [
+      [s6 [[p ptr]] [call us_right] [d i]]
+      [s7 [[a u64]] [call get_word] [p [u64 '0']]]
+      [s8 [[b u64]] [call get_word] [p [u64 '1']]]
+      [s9 [[own bool]] [eq] [a owner]]
+      [s10 [[same bool]] [eq] [b id]]
+      [s11 [[hit bool]] [and] [own same]]
+      [s12 [[k u64]] [add] [i [u64 '1']]]
+    ] [s13 if hit [item [d rows owner id count k end n used p]] [next [d rows owner id count k end n used]]]]
+    [item [[d ptr] [rows ptr] [owner u64] [id u64] [count u64] [k u64] [end u64] [n u64] [used u64] [p ptr]] [
+      [s14 [[a u64]] [call get_word] [p [u64 '2']]]
+      [s15 [[b u64]] [call get_word] [p [u64 '3']]]
+      [s16 [[lo u64]] [call get_word] [p [u64 '4']]]
+      [s17 [[hi u64]] [call get_word] [p [u64 '5']]]
+      [s18 [[ix u64]] [call us_fill_gap] [rows n end a]]
+      [s19 [[room bool]] [lt] [ix [u64 '262144']]]
+    ] [s20 if room [save [d rows owner id count k ix used a b lo hi]] [fail []]]]
+    [save [[d ptr] [rows ptr] [owner u64] [id u64] [count u64] [k u64] [ix u64] [used u64] [a u64] [b u64] [lo u64] [hi u64]] [
+      [s21 [[r ptr]] [call us_segment] [rows ix]]
+      [s22 [] [call store_entry] [r [u64 '0'] a b lo hi]]
+      [s23 [[j u64]] [add] [ix [u64 '1']]]
+      [s24 [[taken u64]] [add] [used [u64 '1']]]
+    ] [s25 go [next [d rows owner id count k b j taken]]]]
+    [tail [[d ptr] [rows ptr] [id u64] [end u64] [n u64] [used u64]] [
+      [s26 [[o ptr]] [call us_obj] [d id]]
+      [s27 [[len u64]] [call get_word] [o [u64 '3']]]
+      [s28 [[m u64]] [call us_fill_gap] [rows n end len]]
+    ] [s29 ret [m used]]]
     [fail [] [
-    ] [s28 ret [[u64 '262145']]]]
+    ] [s30 ret [[u64 '262145'] [u64 '0']]]]
   ]]
   [fn us_replace [ptr u64 u64 u64] [bool] us_replace_contract [
     [entry [[d ptr] [owner u64] [id u64] [n u64]] [
@@ -125,35 +127,53 @@
     [fail [] [
     ] [s42 ret [[bool -]]]]
   ]]
-  [fn us_adjust [ptr u64 u64 u64 u64 u128 bool] [bool] us_adjust_contract [
+  [fn us_plan_rights [ptr u64 u64 u64 u64 u128 bool] [bool u64 u64] us_plan_rights_contract [
     [entry [[d ptr] [owner u64] [id u64] [begin u64] [end u64] [amount u128] [credit bool]] [
-      [s0 [[n u64]] [call us_gather] [d owner id]]
+      [s0 [[n u64] [used u64]] [call us_gather] [d owner id]]
       [s1 [[room bool]] [le] [n [u64 '262144']]]
-    ] [s2 if room [split [d owner id begin end amount credit n]] [fail []]]]
-    [split [[d ptr] [owner u64] [id u64] [begin u64] [end u64] [amount u128] [credit bool] [n u64]] [
+    ] [s2 if room [split [d begin end amount credit n used]] [fail []]]]
+    [split [[d ptr] [begin u64] [end u64] [amount u128] [credit bool] [n u64] [used u64]] [
       [s3 [[rows ptr]] [call slot] [d [u64 '2625536']]]
       [s4 [[a u64] [m u64] [first u64]] [call us_split] [rows n [u64 '262144'] begin]]
-      [s5 [[b u64] [k u64] [last u64]] [call us_split] [rows m [u64 '262144'] end]]
-      [s6 [[err u64]] [or] [a b]]
-      [s7 [[ok bool]] [eq] [err [u64 '0']]]
-    ] [s8 if ok [shift [d owner id amount credit rows k first last]] [fail []]]]
-    [shift [[d ptr] [owner u64] [id u64] [amount u128] [credit bool] [rows ptr] [k u64] [first u64] [last u64]] [
-      [s9 [[s u64] [pos u64]] [call us_shift] [rows k first last amount credit]]
-      [s10 [[ok bool]] [eq] [s [u64 '0']]]
-    ] [s11 if ok [commit [d owner id rows k]] [fail []]]]
-    [commit [[d ptr] [owner u64] [id u64] [rows ptr] [k u64]] [
-      [s12 [[count u64]] [call us_merge] [rows k]]
-      [s13 [[ok bool]] [call us_replace] [d owner id count]]
-    ] [s14 ret [ok]]]
+      [s5 [[ok bool]] [eq] [a [u64 '0']]]
+    ] [s6 if ok [right [rows m first end amount credit used]] [fail []]]]
+    [right [[rows ptr] [m u64] [first u64] [end u64] [amount u128] [credit bool] [used u64]] [
+      [s7 [[b u64] [k u64] [last u64]] [call us_split] [rows m [u64 '262144'] end]]
+      [s8 [[ok bool]] [eq] [b [u64 '0']]]
+    ] [s9 if ok [shift [rows k first last amount credit used]] [fail []]]]
+    [shift [[rows ptr] [k u64] [first u64] [last u64] [amount u128] [credit bool] [used u64]] [
+      [s10 [[s u64] [pos u64]] [call us_shift] [rows k first last amount credit]]
+      [s11 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s12 if ok [compact [rows k used]] [fail []]]]
+    [compact [[rows ptr] [k u64] [used u64]] [
+      [s13 [[count u64]] [call us_merge] [rows k]]
+    ] [s14 ret [[bool +] used count]]]
     [fail [] [
-    ] [s15 ret [[bool -]]]]
+    ] [s15 ret [[bool -] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn us_adjust [ptr u64 u64 u64 u64 u128 bool u64] [bool] us_adjust_contract [
+    [entry [[d ptr] [owner u64] [id u64] [begin u64] [end u64] [amount u128] [credit bool] [reserve u64]] [
+      [s0 [[valid bool] [used u64] [count u64]] [call us_plan_rights] [d owner id begin end amount credit]]
+    ] [s1 if valid [capacity [d owner id used count reserve]] [fail []]]]
+    [capacity [[d ptr] [owner u64] [id u64] [used u64] [count u64] [reserve u64]] [
+      [s2 [[live u64]] [call get_word] [d [u64 '24']]]
+      [s3 [[other u64]] [sub] [live used]]
+      [s4 [[after u64]] [add] [other count]]
+      [s5 [[limit u64]] [add] [after reserve]]
+      [s6 [[fits bool]] [le] [limit [u64 '262144']]]
+    ] [s7 if fits [commit [d owner id count]] [fail []]]]
+    [commit [[d ptr] [owner u64] [id u64] [count u64]] [
+      [s8 [[ok bool]] [call us_replace] [d owner id count]]
+    ] [s9 ret [ok]]]
+    [fail [] [
+    ] [s10 ret [[bool -]]]]
   ]]
   [fn us_check [ptr u64 u64 u64 u64 bool] [bool] us_check_contract [
     [entry [[d ptr] [owner u64] [id u64] [begin u64] [n u64] [write bool]] [
       [s0 [[valid bool]] [call us_points] [d id begin]]
     ] [s1 if valid [collect [d owner id begin n write]] [fail []]]]
     [collect [[d ptr] [owner u64] [id u64] [begin u64] [n u64] [write bool]] [
-      [s2 [[count u64]] [call us_gather] [d owner id]]
+      [s2 [[count u64] [used u64]] [call us_gather] [d owner id]]
       [s3 [[fits bool]] [le] [count [u64 '262144']]]
     ] [s4 if fits [check [d id begin n write count]] [fail []]]]
     [check [[d ptr] [id u64] [begin u64] [n u64] [write bool] [count u64]] [
@@ -192,21 +212,33 @@
     [transfer [[d ptr] [from u64] [to u64] [id u64] [begin u64] [n u64] [amount u128] [obj ptr] [pass bool]] [
       [s18 [[end u64]] [add] [begin n]]
       [s19 [[positive bool]] [lt] [[u128 '0'] amount]]
-    ] [s20 if positive [debit [d from to id begin end amount obj pass]] [finish [obj to pass]]]]
-    [debit [[d ptr] [from u64] [to u64] [id u64] [begin u64] [end u64] [amount u128] [obj ptr] [pass bool]] [
-      [s21 [[ok bool]] [call us_adjust] [d from id begin end amount [bool -]]]
-    ] [s22 if ok [credit [d to id begin end amount obj pass]] [fail []]]]
+    ] [s20 if positive [prepare [d from to id begin end amount obj pass]] [finish [obj to pass]]]]
+    [prepare [[d ptr] [from u64] [to u64] [id u64] [begin u64] [end u64] [amount u128] [obj ptr] [pass bool]] [
+      [s21 [[same bool]] [eq] [from to]]
+    ] [s22 if same [verify [d from id begin end amount obj pass]] [reserve [d from to id begin end amount obj pass]]]]
+    [verify [[d ptr] [owner u64] [id u64] [begin u64] [end u64] [amount u128] [obj ptr] [pass bool]] [
+      [s23 [[ok bool] [used u64] [count u64]] [call us_plan_rights] [d owner id begin end amount [bool -]]]
+    ] [s24 if ok [finish [obj owner pass]] [fail []]]]
+    [reserve [[d ptr] [from u64] [to u64] [id u64] [begin u64] [end u64] [amount u128] [obj ptr] [pass bool]] [
+      [s25 [[ok bool] [used u64] [count u64]] [call us_plan_rights] [d to id begin end amount [bool +]]]
+      [s26 [[growth bool]] [lt] [used count]]
+      [s27 [[need u64]] [subw] [count used]]
+      [s28 [[extra u64]] [select] [growth need [u64 '0']]]
+    ] [s29 if ok [debit [d from to id begin end amount obj pass extra]] [fail []]]]
+    [debit [[d ptr] [from u64] [to u64] [id u64] [begin u64] [end u64] [amount u128] [obj ptr] [pass bool] [extra u64]] [
+      [s30 [[ok bool]] [call us_adjust] [d from id begin end amount [bool -] extra]]
+    ] [s31 if ok [credit [d to id begin end amount obj pass]] [fail []]]]
     [credit [[d ptr] [to u64] [id u64] [begin u64] [end u64] [amount u128] [obj ptr] [pass bool]] [
-      [s23 [[ok bool]] [call us_adjust] [d to id begin end amount [bool +]]]
-    ] [s24 if ok [finish [obj to pass]] [fail []]]]
+      [s32 [[ok bool]] [call us_adjust] [d to id begin end amount [bool +] [u64 '0']]]
+    ] [s33 if ok [finish [obj to pass]] [fail []]]]
     [finish [[obj ptr] [to u64] [pass bool]] [
-    ] [s25 if pass [dispose [obj to]] [done []]]]
+    ] [s34 if pass [dispose [obj to]] [done []]]]
     [dispose [[obj ptr] [to u64]] [
-      [s26 [] [call set_word] [obj [u64 '7'] to]]
-    ] [s27 ret [[bool +]]]]
+      [s35 [] [call set_word] [obj [u64 '7'] to]]
+    ] [s36 ret [[bool +]]]]
     [done [] [
-    ] [s28 ret [[bool +]]]]
+    ] [s37 ret [[bool +]]]]
     [fail [] [
-    ] [s29 ret [[bool -]]]]
+    ] [s38 ret [[bool -]]]]
   ]]
 ])

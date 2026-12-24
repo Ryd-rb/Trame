@@ -45,6 +45,19 @@
     [done [[v u128]] [
     ] [s15 ret [v]]]
   ]]
+  [fn us_dma_clear [ptr u64 u64 u64] [bool] us_dma_clear_contract [
+    [entry [[d ptr] [id u64] [off u64] [n u64]] [
+      [s0 [[count u64]] [call get_word] [d [u64 '18']]]
+      [s1 [[room bool]] [le] [count [u64 '4096']]]
+    ] [s2 if room [inspect [d id off n count]] [fail []]]]
+    [inspect [[d ptr] [id u64] [off u64] [n u64] [count u64]] [
+      [s3 [[tickets ptr]] [call us_ticket] [d [u64 '1']]]
+      [s4 [[blocked bool] [first u64]] [call us_excluded] [tickets count id off n]]
+      [s5 [[clear bool]] [inv] [blocked]]
+    ] [s6 ret [clear]]]
+    [fail [] [
+    ] [s7 ret [[bool -]]]]
+  ]]
   [fn us_access_op [ptr u64 u64 u64 u64 ptr ptr bool] [bool] us_access_op_contract [
     [entry [[d ptr] [owner u64] [id u64] [off u64] [tag u64] [values ptr] [out ptr] [write bool]] [
       [s0 [[obj ptr]] [call us_obj] [d id]]
@@ -58,9 +71,7 @@
     ] [s8 if valid [check [d owner id off tag values out write obj n]] [fail []]]]
     [check [[d ptr] [owner u64] [id u64] [off u64] [tag u64] [values ptr] [out ptr] [write bool] [obj ptr] [n u64]] [
       [s9 [[owns bool]] [call us_check] [d owner id off n write]]
-      [s10 [[count u64]] [call get_word] [d [u64 '18']]]
-      [s11 [[tickets ptr]] [call us_ticket] [d [u64 '1']]]
-      [s12 [[disjoint bool] [ix u64]] [call us_excluded] [tickets count id off n]]
+      [s12 [[disjoint bool]] [call us_dma_clear] [d id off n]]
       [s13 [[valid bool]] [and] [owns disjoint]]
     ] [s14 if valid [memory [d off tag values out write obj n]] [fail []]]]
     [memory [[d ptr] [off u64] [tag u64] [values ptr] [out ptr] [write bool] [obj ptr] [n u64]] [
@@ -87,18 +98,18 @@
     [entry [[d ptr] [owner u64] [id u64]] [
       [s0 [[obj ptr]] [call us_obj] [d id]]
       [s1 [[n u64]] [call get_word] [obj [u64 '3']]]
-      [s2 [[count u64]] [call get_word] [d [u64 '18']]]
-      [s3 [[tickets ptr]] [call us_ticket] [d [u64 '1']]]
-      [s4 [[clear bool] [at u64]] [call us_excluded] [tickets count id [u64 '0'] n]]
-    ] [s5 if clear [retire [d obj owner id n]] [fail []]]]
+      [s2 [[clear bool]] [call us_dma_clear] [d id [u64 '0'] n]]
+    ] [s3 if clear [retire [d obj owner id n]] [fail []]]]
     [retire [[d ptr] [obj ptr] [owner u64] [id u64] [n u64]] [
-      [s6 [[full u128]] [shl] [[u128 '1'] [u8 '127']]]
-      [s7 [[ok bool]] [call us_adjust] [d owner id [u64 '0'] n full [bool -]]]
-      [s8 [] [call set_word] [obj [u64 '0'] [u64 '0']]]
-      [s9 [] [call set_word] [obj [u64 '7'] [u64 '0']]]
-    ] [s10 ret [ok]]]
+      [s4 [[full u128]] [shl] [[u128 '1'] [u8 '127']]]
+      [s5 [[ok bool]] [call us_adjust] [d owner id [u64 '0'] n full [bool -] [u64 '0']]]
+    ] [s6 if ok [release [obj]] [fail []]]]
+    [release [[obj ptr]] [
+      [s7 [] [call set_word] [obj [u64 '0'] [u64 '0']]]
+      [s8 [] [call set_word] [obj [u64 '7'] [u64 '0']]]
+    ] [s9 ret [[bool +]]]]
     [fail [] [
-    ] [s11 ret [[bool -]]]]
+    ] [s10 ret [[bool -]]]]
   ]]
   [fn us_free [ptr u64 u64 u64 u64] [bool] us_free_contract [
     [entry [[d ptr] [owner u64] [id u64] [off u64] [svc u64]] [
@@ -118,10 +129,15 @@
       [s12 [[data ptr]] [call us_dcl] [d svc]]
       [s13 [[total u64]] [call get_word] [data [u64 '10']]]
       [s14 [[size u64]] [call get_word] [obj [u64 '3']]]
+      [room [[fits bool]] [le] [size total]]
+    ] [check if fits [retire [d owner id data total size]] [fail []]]]
+    [retire [[d ptr] [owner u64] [id u64] [data ptr] [total u64] [size u64]] [
       [s15 [[left u64]] [sub] [total size]]
       [s16 [[ok bool]] [call us_retire] [d owner id]]
+    ] [permit if ok [commit [data left]] [fail []]]]
+    [commit [[data ptr] [left u64]] [
       [s17 [] [call set_word] [data [u64 '10'] left]]
-    ] [s18 ret [ok]]]
+    ] [s18 ret [[bool +]]]]
     [fail [] [
     ] [s19 ret [[bool -]]]]
   ]]
