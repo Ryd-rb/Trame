@@ -1,0 +1,28 @@
+!s2 (name ServiceControls decls [
+  [fn test_service_main v [] [
+    [let n [os_argc]] [let mode [os_arg 1]]
+    [if [and [eq n 3] [t_eq mode 'core']] [
+      [let root [d_full [os_arg 2]]]
+      [d_mkdir root]
+      [test_commands]
+      [test_protocols root]
+      [ret]
+    ]]
+    [d_check [ge n 4] 'service_cases core NEW | reading STAGE PIN EXE | closure STAGE PIN MODEL SIGNATURE PIN']
+    [let ctx [x_decode [os_arg 2] [os_arg 3]]]
+    [if [and [eq n 5] [t_eq mode 'reading']] [
+      [test_examples ctx [os_arg 4]]
+      [ret]
+    ]]
+    [d_check [and [eq n 7] [t_eq mode 'closure']] 'expected closure STAGE PIN MODEL SIGNATURE PIN']
+    [let model [d_bytes [os_arg 4]]]
+    [test_true [t_eq [t_hash model] '2743501937b003c641533550f4b1f51d8bdb3fb947b2637a778df61f604542ce'] 'retained machine model']
+    [os_install_signature [os_arg 5] [os_arg 6]]
+    [test_closure ctx model]
+  ]]
+  [fn main u64 [] [
+    [let errors [refs 1]]
+    [attempt [test_service_main] errors]
+    [return [test_status errors 0]]
+  ]]
+])

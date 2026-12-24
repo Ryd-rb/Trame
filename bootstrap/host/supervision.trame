@@ -1,0 +1,13 @@
+!s2 (name LocalSupervision decls [
+  [fn os_job m [program:m pin:m args:m dir:m stem:m limit tmp:m children:b input:m] [
+    [rt_ensure [and [t_rooted program] [t_pin pin]] 'a bound program is required']
+    [rt_ensure [and [t_rooted dir] [t_rooted stem]] 'absolute evidence paths required']
+    [rt_ensure [both [t_rooted tmp] [eq [os_kind tmp] 2]] 'private temporary directory required']
+    [let env [rt_environment dir tmp -]]
+    [let child [rt_spawn program pin args dir stem limit env children input]]
+    [drop env]
+    [return child]
+  ]]
+  [fn os_finished b [child:m] [[return [rt_finished child]]]]
+  [fn os_join u64 [child:m] [[return [rt_wait child]]]]
+])

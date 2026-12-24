@@ -192,6 +192,7 @@ in compiling or running an installed application.
 | `project kit`, `project inventory`, `project legacy` | Check the original handoff, the current tree or the archived product inventory. |
 | `project sources` | Bind the complete client, embedded digests and compiler manifest. Only `project sources --refresh` updates stale bindings. |
 | `compare FILE`, `compare --controls` | Evaluate the three-metric paired decision or exercise its synthetic controls. |
+| `clean --plan component ID ...`, `clean --plan tools SESSION ...` | Show the named predecessor caches with complete upstream proofs. Use `rejected` for rejected reviews. Only an explicit `--apply` permits retirement. |
 | `focus`, `context-cost` | Derive and measure [development excerpts](../../benchmarks/tokens/README.md) with the checked source scanner. |
 
 The journal reads exact JSON bytes because existing event checksums,

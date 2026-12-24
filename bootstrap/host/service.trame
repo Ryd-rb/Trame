@@ -1,0 +1,144 @@
+!s2 (name ServiceRecords decls [
+  [fn s_equal v [actual:m expected:m label:m] [
+    [d_try [j_same actual expected] 'different' label]
+  ]]
+  [fn s_expect v [v:m field:m value:m] [
+    [d_try [j_field v field value] 'unexpected' field]
+  ]]
+  [fn s_format v [v:m expected:m] [[s_expect v 'format' expected]]]
+  [fn s_id m [item:m key:m] [
+    [let name [j_str item key]] [v_validate name]
+    [return name]
+  ]]
+  [fn s_ids v [item:m names:m] [
+    [let fields [t_split names 32]]
+    [for i 0 [len fields] [[let id [s_id item [getm fields i]]]]]
+  ]]
+  [fn s_counter u64 [n floor ceiling] [
+    [d_check [and [ge n floor] [le n ceiling]] 'counter range']
+    [return n]
+  ]]
+  [fn s_count u64 [item:m field:m floor] [[return [s_counter [j_num item field] floor 2147483647]]]]
+  [fn s_limit v [item:m max] [[let n [s_counter [j_u64 item] 0 max]]]]
+  [fn s_pin v [pin:m] [
+    [j_fields pin 'name bytes sha256']
+    [let name [s_id pin 'name']]
+    [let n [s_count pin 'bytes' 0]]
+    [d_try [t_pin [j_str pin 'sha256']] 'invalid digest' name]
+  ]]
+  [fn s_binding v [pin:m name:m] [
+    [s_pin pin] [s_expect pin 'name' name]
+    [d_try [gt [j_num pin 'bytes'] 0] 'empty binding' name]
+  ]]
+  [fn s_exact m [value:m n] [
+    [let raw [j_bytes value n]]
+    [d_check [eq [len raw] n] 'wrong byte length']
+    [return raw]
+  ]]
+  [fn s_space b [c] [
+    [if [or [eq c 32] [and [ge c 9] [le c 13]]] [[return +]]]
+    [if [or [eq c 0x85] [eq c 0xa0]] [[return +]]]
+    [if [or [eq c 0x1680] [and [ge c 0x2000] [le c 0x200a]]] [[return +]]]
+    [if [or [eq c 0x2028] [eq c 0x2029]] [[return +]]]
+    [return [or [eq c 0x202f] [or [eq c 0x205f] [eq c 0x3000]]]]
+  ]]
+  [fn s_next u64 [s:m i] [
+    [let c [get8 s i]]
+    [return [add i [select [lt c 128] 1 [select [lt c 224] 2 [select [lt c 240] 3 4]]]]]
+  ]]
+  [fn s_scalar u64 [s:m i past] [
+    [let c [get8 s i]]
+    [if [lt c 128] [[return c]]]
+    [set c [and c [lsr 127 [sub past i]]]]
+    [for j [add i 1] past [[set c [or [shl c 6] [and [get8 s j] 63]]]]]
+    [return c]
+  ]]
+  [fn s_trim m [s:m] [
+    [d_check [os_utf8 s] 'expected UTF-8 text']
+    [let lo [len s]] [let hi 0] [let i 0]
+    [while [lt i [len s]] [
+      [let past [s_next s i]]
+      [if [not [s_space [s_scalar s i past]]] [
+        [if [eq hi 0] [[set lo i]]]
+        [set hi past]
+      ]]
+      [set i past]
+    ]]
+    [d_check [gt hi lo] 'nonempty text required']
+    [return [t_part s lo hi]]
+  ]]
+  [fn s_copy v [out:m src:m names:m] [
+    [let keys [t_split names 32]]
+    [for i 0 [len keys] [
+      [let k [getm keys i]]
+      [j_put out k [j_get src k]]
+    ]]
+  ]]
+  [fn s_subset m [src:m names:m] [
+    [let out [j_map]]
+    [s_copy out src names]
+    [return out]
+  ]]
+  [fn s_merge v [dest:m source:m] [
+    [let names [t_keys source]]
+    [for i 0 [len names] [
+      [let key [getm names i]]
+      [t_insert dest key [t_lookup source key]]
+    ]]
+  ]]
+  [fn s_clone m [source:m] [
+    [let out [t_table]] [s_merge out source]
+    [return out]
+  ]]
+  [fn s_frame m [value:m] [
+    [let raw [j_encode value]]
+    [return [t_cat [t_dword [len raw]] raw]]
+  ]]
+  [fn s_unframe m [frame:m] [
+    [d_check [and [ge [len frame] 4] [le [len frame] 4194308]] 'frame limit']
+    [let n [get32 frame 0]]
+    [d_check [eq [add n 4] [len frame]] 'missing or trailing frame bytes']
+    [return [j_compact [slice frame 4 n]]]
+  ]]
+  [fn s_read m [db:m run:m name:m] [
+    [return [v_contents [v_copy db run [t_one [v_binding db run name]]] name]]
+  ]]
+  [fn s_optional m [db:m run:m name:m] [
+    [let pin [v_optional db run name]]
+    [return [select [eq pin nil] nil [v_contents [v_copy db run [t_one pin]] name]]]
+  ]]
+  [fn s_present b [db:m run:m name:m] [[return [ne [v_optional db run name] nil]]]]
+  [fn s_absent v [db:m run:m names:m] [
+    [let keys [t_split names 32]]
+    [for i 0 [len keys] [
+      [let name [getm keys i]]
+      [d_try [not [s_present db run name]] 'closed by' name]
+    ]]
+  ]]
+  [fn s_write v [db:m run:m role name:m bytes:m] [
+    [let grant [v_grant db run role [t_empty] [t_one name]]]
+    [let result [v_put grant name bytes]]
+  ]]
+  [fn s_existing v [db:m run:m role name:m bytes:m] [
+    [let copy [v_copy db run [t_one [v_binding db run name]]]]
+    [let item [v_object copy name]]
+    [d_try [eq [t_nth item 1] role] 'wrong producer' name]
+    [d_try [t_eq [getm item 2] bytes] 'different retained slot' name]
+  ]]
+  [fn s_confirm v [db:m run:m role name:m bytes:m] [
+    [if [not [s_present db run name]] [[s_write db run role name bytes]]]
+    [s_existing db run role name bytes]
+  ]]
+  [fn s_find m [code:m detail:m input:m witness:m] [
+    [return [j_record 'code detail input witness' [t_four [j_s code] [j_s detail] input witness]]]
+  ]]
+  [fn s_diagnostic v [d:m witnessed:b] [
+    [j_fields d [select witnessed 'code detail input witness' 'code detail input']]
+    [let code [s_id d 'code']]
+    [let detail [s_trim [j_str d 'detail']]]
+    [let input [j_get d 'input']]
+    [if [ne input nil] [[s_limit input 65535]]]
+    [let pin [j_opt d 'witness']]
+    [if [ne pin nil] [[s_pin pin]]]
+  ]]
+])
