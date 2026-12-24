@@ -4510,6 +4510,14 @@
     [fail [] [
     ] [s33 ret [[bool -]]]]
   ]]
+  [fn wp_make_sampler [ptr] [bool] wp_make_sampler_contract [
+    [entry [[p ptr]] [
+      [s0 [[dst ptr] [addr u64]] [call wp_tmp] [p]]
+      [s1 [] [call wp_sampler_info] [dst]]
+      [s2 [[ok bool] [handle u64]] [call wp_vk_create] [p [u64 '114'] addr]]
+      [s3 [] [call wp_set] [p [u64 '403'] handle]]
+    ] [s4 ret [ok]]]
+  ]]
   [fn wp_images [ptr ptr u64 u64] [bool] wp_images_contract [
     [entry [[p ptr] [q ptr] [width u64] [height u64]] [
       [s0 [[ok bool]] [call wp_chain] [p width height]]
@@ -4523,18 +4531,15 @@
       [s6 [[j u64]] [add] [i [u64 '1']]]
     ] [s7 if ok [next [p q n j]] [fail []]]]
     [sampler [[p ptr]] [
-      [s8 [[dst ptr] [addr u64]] [call wp_tmp] [p]]
-      [s9 [] [call wp_sampler_info] [dst]]
-      [s10 [[ok bool] [handle u64]] [call wp_vk_create] [p [u64 '113'] addr]]
-      [s11 [] [call wp_set] [p [u64 '403'] handle]]
-    ] [s12 ret [ok]]]
+      [s8 [[ok bool]] [call wp_make_sampler] [p]]
+    ] [s9 ret [ok]]]
     [fail [] [
-    ] [s13 ret [[bool -]]]]
+    ] [s10 ret [[bool -]]]]
   ]]
   [fn wp_images_drop [ptr ptr] [] wp_images_drop_contract [
     [entry [[p ptr] [q ptr]] [
       [s0 [[sampler u64]] [call wp_get] [p [u64 '403']]]
-      [s1 [] [call wp_vk_free] [p [u64 '114'] sampler]]
+      [s1 [] [call wp_vk_free] [p [u64 '115'] sampler]]
       [s2 [] [call wp_set] [p [u64 '403'] [u64 '0']]]
       [s3 [[count u64]] [call wp_get] [q [u64 '7']]]
       [s4 [[n u64]] [call wp_get] [p [u64 '402']]]

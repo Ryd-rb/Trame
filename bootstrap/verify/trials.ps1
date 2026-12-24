@@ -574,6 +574,8 @@ function Test-ProducerSchedule {
 }
 
 function Test-ProducerDMA {
+    # Replies contain the entire writable grant plus its initialization
+    # bytes. Keep each group below the 128 MiB transport bound.
     $trials = [Collections.Generic.List[object]]::new()
     $hole = New-TrialRegion 0 -Exact
     $object = @(1,1,0,8,8,0,0,1)
@@ -629,6 +631,9 @@ function Test-ProducerDMA {
     $broken = @{10=1;18=1;1261570=@([uint64]::MaxValue,0,8)}
     Add-Trial us_receive '[ptr 0 0] 1 5 7 [ptr 1 0] [ptr 2 0]' '-' @(
         (New-TrialTable 1261573 $broken -ReadOnly),(New-TrialWords @(0,1)),$hole) -Trace @{stores=0}
+    Invoke-Group 'dma-guard' { Invoke-Trials 'dma-guard' }
+    $trials.Clear()
+
     # A noncanonical Boolean cannot reach its destination register.
     $badBit = $owned.Clone()
     $badBit[18] = 0
@@ -636,6 +641,9 @@ function Test-ProducerDMA {
     $badBit[6817792] = 1
     Add-Trial us_access_op '[ptr 0 0] 1 1 0 11 [ptr 1 0] [ptr 2 0] -' '-' @(
         (New-TrialTable 6817793 $badBit $scratch),$hole,$hole)
+    Invoke-Group 'dma-boolean' { Invoke-Trials 'dma-boolean' }
+    $trials.Clear()
+
     # A missing full share cannot retire the object or complete a ticket.
     $bare = @{10=1;18=0;24=0;1183744=$object}
     $gap = @{2625536=@(0,8,0,0)}
@@ -645,6 +653,9 @@ function Test-ProducerDMA {
     $visible[1261568] = @(3,7,1,0,8,1,0,8,0,1,2,4)
     Add-Trial us_receive '[ptr 0 0] 1 5 7 [ptr 1 0] [ptr 2 0]' '-' @(
         (New-TrialTable 2625540 $visible $gap),(New-TrialWords @(0,1)),$hole)
+    Invoke-Group 'dma-missing' { Invoke-Trials 'dma-missing' }
+    $trials.Clear()
+
     # Reject an overflowing credit before debiting its sender. A transfer
     # to the same holder must still prove that it owns the requested share.
     $both = $bare.Clone()
@@ -652,6 +663,9 @@ function Test-ProducerDMA {
     $both[3674112] = @(1,1,0,8,0,$full,2,1,0,8,0,$full)
     Add-Trial us_grant "[ptr 0 0] 1 2 1 0 8 [u128 0 $full] 1" '-' @((New-TrialTable 3674124 $both $scratch))
     Add-Trial us_grant "[ptr 0 0] 1 1 1 0 8 [u128 0 $full] 0" '-' @((New-TrialTable 2625540 $bare $gap))
+    Invoke-Group 'dma-credit' { Invoke-Trials 'dma-credit' }
+    $trials.Clear()
+
     # Compare complete scratch and persistent tables for both commit
     # and refusal without relying on the caller's final publication.
     $free = $owned.Clone()
@@ -663,10 +677,13 @@ function Test-ProducerDMA {
     $moved = @{1183751=2;2625536=@(0,8,0,$full);3674112=@(2,1,0,8,0,$full)}
     Add-Trial us_grant "[ptr 0 0] 1 2 1 0 8 [u128 0 $full] 1" '+' @(
         (New-TrialTable 3674118 $free $moved))
+    Invoke-Group 'dma-commit' { Invoke-Trials 'dma-commit' }
+    $trials.Clear()
+
     $half = [uint64]::Parse('4611686018427387904')
     Add-Trial us_adjust "[ptr 0 0] 1 1 0 8 [u128 0 $half] - 262144" '-' @(
         (New-TrialTable 3674118 $free @{2625536=@(0,8,0,$half)}))
-    Invoke-Trials 'dma'
+    Invoke-Trials 'dma-capacity'
 }
 
 function Test-ProducerUM16 {
@@ -1162,6 +1179,17 @@ function Test-PlayerRecords {
     Add-PlayerBlock wp_sampler_info 80 '' '' @{
         20=(Get-DwordBytes @(1,1,1,2,2,2));68=(Get-DwordBytes ([BitConverter]::SingleToUInt32Bits(1000)))
     }
+    # No native service runs here. wp_reply reads a preloaded failure.
+    # Check every argument and the exact handle slot on both paths.
+    $device = @{0=(Get-WordBytes 5);128=(Get-WordBytes $a);328=(Get-WordBytes 11);3224=(Get-WordBytes 77)}
+    $sampler = Get-DwordBytes @(31,0,0,0,0,1,1,1,2,2,2,0,0,0,0,0,0,([BitConverter]::SingleToUInt32Bits(1000)),0,0)
+    $created = @{8=(Get-WordBytes @(114,11,($a+393216),0,($a+508000)));3224=(Get-WordBytes 0)
+        393216=$sampler;508000=(Get-WordBytes 0)}
+    Add-Trial wp_make_sampler '[ptr 0 0]' '-' @((New-TrialRegion 508008 8 $device -Exact -Written $created))
+    $release = @{0=0;41=11;398=0;402=0;403=77}
+    $done = @{1=@(115,11,77,0,0);398=0;402=0;403=0;2784=[uint64[]]::new(64)}
+    Add-Trial wp_images_drop '[ptr 0 0] [ptr 1 0]' '' @(
+        (New-TrialTable 2848 $release $done),(New-TrialTable 8 @{7=0} -ReadOnly))
     Add-PlayerBlock wp_dependency 160 "$a $($a+512) 1 3 2 5" '+' @{
         56=(Get-WordBytes ($a+64));104=(Get-WordBytes 4294967296);120=(Get-WordBytes @([uint64]::MaxValue,($a+512)))
     }
