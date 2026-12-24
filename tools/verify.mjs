@@ -227,10 +227,11 @@ if(flags.includes('--self-host')){
   const logs=mkdtempSync('private/host-');
   const session=logs.slice('private/'.length);
   const failures=[];
-  const parallel=availableParallelism()>=6 && freemem()>=4*1024**3;
+  const parallel=availableParallelism()>=6 && freemem()>=5*1024**3;
+  const overlap=parallel && availableParallelism()>=8 && freemem()>=7*1024**3;
   const env={...process.env,CARGO_NET_OFFLINE:'true',CARGO_INCREMENTAL:'0',CARGO_BUILD_JOBS:'1',
     CARGO_BUILD_BUILD_DIR:resolve('.trame-build/self-host'),RUST_TEST_THREADS:'1'};
-  console.log('Self-host session',session,'logs',logs,'dual lanes',parallel);
+  console.log('Self-host session',session,'logs',logs,'dual lanes',parallel,'overlap bridge checks',overlap);
   async function stage(name,program,args){
     const fd=openSync(logs+'/'+name+'.log','wx',0o600);
     const start=performance.now();
@@ -240,9 +241,11 @@ if(flags.includes('--self-host')){
       console.log(line);
     };
     try {
-      record(JSON.stringify([program,...args])+' jobs=1 threads=1');
+      const tmp=resolve(logs,name+'-tmp');
+      mkdirSync(tmp);
+      record(JSON.stringify([program,...args])+' jobs=1 threads=1 temp='+tmp);
       const code=await new Promise((done,reject)=>{
-        const child=spawn(program,args,{cwd:root,env,windowsHide:true,stdio:['ignore',fd,fd]});
+        const child=spawn(program,args,{cwd:root,env:{...env,TMP:tmp,TEMP:tmp},windowsHide:true,stdio:['ignore',fd,fd]});
         child.once('error',reject);
         child.once('close',(code,signal)=>done(code??signal??'unknown'));
       });
@@ -272,22 +275,27 @@ if(flags.includes('--self-host')){
     for(const row of rows)if(row.status==='rejected')failures.push(row.reason);
     return rows.map(row=>row.status==='fulfilled' && row.value);
   }
-  const [ready,seed]=await both(()=>campaign('Prepare'),historical);
-  if(ready){
-    let programs=false;
-    let controls=false;
-    const [recovered,bridged]=await both(async()=>{
-      const ok=await campaign('Recovery');
-      if(ok)programs=await campaign('Programs');
-      return ok;
-    },async()=>{
-      controls=await campaign('Controls');
-      if(seed)return campaign('Bridge','-Stage0',resolve('.trame-build/self-host/release/examples/stage0.exe'));
-      return false;
-    });
-    await both(async()=>{if(recovered && bridged)await campaign('Compare');},
-      async()=>{if(controls && programs)await campaign('Install');});
-  }
+  // Start recovery directly after its own prerequisites. Only the transition
+  // route consumes stage0. Always join historical even when Prepare fails.
+  const prior=overlap ? historical().catch(e=>{failures.push(e);return false;}) : null;
+  try {
+    const [ready,seed]=await both(()=>campaign('Prepare'),async()=>prior?false:historical());
+    if(ready){
+      let controls=false,programs=false;
+      const [recovered,bridged]=await both(async()=>{
+        const ok=await campaign('Recovery');
+        if(ok)programs=await campaign('Programs');
+        return ok;
+      },async()=>{
+        controls=await campaign('Controls');
+        if(prior?await prior:seed)return campaign('Bridge','-Stage0',resolve('.trame-build/self-host/release/examples/stage0.exe'));
+        return false;
+      });
+      if(recovered && bridged && await campaign('Compare') && controls && programs){
+        await campaign('Install');
+      }
+    }
+  } finally { if(prior)await prior; }
   assert(!failures.length,'Self-host failures '+failures.join(', ')+' in '+logs);
 }
 assert(!failedProfiles.length,'Failed profiles:\n'+failedProfiles.join('\n'));

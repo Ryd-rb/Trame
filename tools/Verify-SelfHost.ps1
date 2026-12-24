@@ -277,10 +277,27 @@ function Build-Tools {
     Assert-PlainPath $VCVars
     if ($VCVars -match '["&|%!\r\n]') { throw 'Use an ordinary Visual Studio path' }
     # Import the compiler environment for this process only.
-    $lines = & $env:ComSpec /d /s /c ('"call "' + $VCVars + '" >nul && set"')
-    if ($LASTEXITCODE) { throw 'Developer toolchain unavailable' }
-    foreach ($row in $lines) {
-        if ($row -match '^([^=]+)=(.*)$') { [Environment]::SetEnvironmentVariable($Matches[1],$Matches[2],'Process') }
+    $processInfo = [Diagnostics.ProcessStartInfo]::new($env:ComSpec)
+    $processInfo.UseShellExecute = $false
+    $processInfo.RedirectStandardOutput = $true
+    $processInfo.CreateNoWindow = $true
+    $processInfo.Arguments = '/d /c call "' + $VCVars + '" >nul && set'
+    $setup = [Diagnostics.Process]::Start($processInfo)
+    try {
+        $lines = $setup.StandardOutput.ReadToEnd()
+        $setup.WaitForExit()
+        if ($setup.ExitCode) { throw 'Developer toolchain unavailable' }
+    } finally { $setup.Dispose() }
+    $variables = 'PATH','VCToolsInstallDir','WindowsSdkDir','WindowsSDKVersion','VCToolsVersion'
+    $values = @{}
+    foreach ($row in $lines.Split([char]10)) {
+        if ($row.TrimEnd() -match '^([^=]+)=(.*)$' -and $Matches[1] -in $variables) {
+            $values[$Matches[1]] = $Matches[2]
+        }
+    }
+    foreach ($key in $variables) {
+        if (!$values[$key]) { throw "Missing $key in developer environment" }
+        [Environment]::SetEnvironmentVariable($key,$values[$key],'Process')
     }
     foreach ($name in 'CL','_CL_','LINK','_LINK_') { [Environment]::SetEnvironmentVariable($name,$null,'Process') }
     $cl = Join-Path $env:VCToolsInstallDir 'bin/Hostx64/x64/cl.exe'
@@ -1457,4 +1474,3 @@ if ($failures.Count) {
 }
 Write-Record "$batch/logs/$Mode-$Route-passed" (Get-CampaignPin)
 Write-Host "Completed development campaign $Mode at $batch. Protected and release checks remain separate."
-

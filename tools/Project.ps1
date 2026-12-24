@@ -49,7 +49,8 @@ function Test-ReferenceSchema([Collections.IDictionary] $Rule,[object] $Item) {
 function Confirm-ReferenceGraph([Collections.IDictionary] $Files) {
     $json = [hashtable]::new([StringComparer]::Ordinal)
     foreach ($path in $Files.Keys) {
-        if (!$path.StartsWith('design/')) { continue }
+        if (!$path.StartsWith('design/',[StringComparison]::Ordinal)) { continue }
+        if ([IO.Path]::GetExtension($path) -cnotin '.json','.md') { continue }
         $name = $path.Substring(7)
         $text = $historyUtf8.GetString($Files[$path])
         if ($path.EndsWith('.json')) {
@@ -58,10 +59,10 @@ function Confirm-ReferenceGraph([Collections.IDictionary] $Files) {
             if ($text.Contains([char]0xfffd) -or ([regex]::Matches($text,'(?m)^\x60{3}').Count % 2)) { throw "Invalid text $path" }
             foreach ($link in [regex]::Matches($text,'\]\(([^)#]+)(?:#[^)]*)?\)')) {
                 $target = $link.Groups[1].Value
-                if ($target.StartsWith('https://')) { continue }
+                if ($target.StartsWith('https://',[StringComparison]::Ordinal)) { continue }
                 $parent = [IO.Path]::GetDirectoryName((Join-Path $historyRoot $path))
                 $file = [IO.Path]::GetRelativePath($historyRoot,[IO.Path]::GetFullPath($target,$parent)).Replace('\','/')
-                if (!$file.StartsWith('design/') -or !$Files.Contains($file)) { throw "Unresolved design link $file" }
+                if (!$file.StartsWith('design/',[StringComparison]::Ordinal) -or !$Files.Contains($file)) { throw "Unresolved design link $file" }
             }
         }
     }
@@ -98,8 +99,10 @@ function Confirm-ReferenceGraph([Collections.IDictionary] $Files) {
     foreach ($row in $cases + $work) {
         foreach ($id in $row.requirements) { if ($id -cnotin $reqs) { throw "Unrecognized decision $id" } }
     }
+    $acceptance = @($cases | ForEach-Object { $_.requirements })
+    $coverage = @($work | ForEach-Object { $_.requirements })
     foreach ($id in $reqs) {
-        if ($id -cnotin $cases.requirements -or $id -cnotin $work.requirements) { throw "Uncovered decision $id" }
+        if ($id -cnotin $acceptance -or $id -cnotin $coverage) { throw "Uncovered decision $id" }
     }
     foreach ($id in $json['fixtures/split.json'].cases) { if ($id -cnotin $cases.id) { throw "Missing case $id" } }
     $completed = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
@@ -124,7 +127,8 @@ function Confirm-ReferenceGraph([Collections.IDictionary] $Files) {
     }
     $chapters = @($Files.Keys | Where-Object { $_ -cmatch '^design/spec/\d\d-.*\.md$' })
     if ($chapters.Count -ne 18) { throw 'Expected eighteen original chapters' }
-    foreach ($name in $chapters) { if ($name.Substring(7) -cnotin $tasks.read) { throw "Missing chapter $name" } }
+    $read = @($tasks | ForEach-Object { $_.read })
+    foreach ($name in $chapters) { if ($name.Substring(7) -cnotin $read) { throw "Missing chapter $name" } }
     $ready = Get-Dispatch 'ready' @()
     $waves = Get-Dispatch 'waves' @()
     $first = @($tasks | Where-Object { !$_.needs.Count } | ForEach-Object { $_.id })
@@ -145,7 +149,7 @@ function Confirm-HandoffKit {
         Assert-RecordedName $file
         $pins.Add($file,$pin)
         if (!$kit.Contains($file) -or (Get-RecordedHash $kit[$file]) -cne $pin) { throw "Original kit bytes missing for $file" }
-        if ($file.StartsWith('implementation/')) { continue }
+        if ($file.StartsWith('implementation/',[StringComparison]::Ordinal)) { continue }
         if ($retainedLayout -and $file -cmatch '\.[cm]?js$') { continue }
         if ((Get-RecordedHash (Read-ProjectFile $file)) -cne $pin) { throw "Altered handoff file $file" }
     }
@@ -153,14 +157,14 @@ function Confirm-HandoffKit {
         if (!$pins.ContainsKey($name)) { throw "Missing $name in handoff" }
     }
     foreach ($name in $pins.Keys) {
-        if (!$name.EndsWith('.md') -or $name.StartsWith('design/')) { continue }
+        if (!$name.EndsWith('.md') -or $name.StartsWith('design/',[StringComparison]::Ordinal)) { continue }
         $doc = $historyUtf8.GetString($kit[$name])
         if ($doc.Contains([char]0xfffd) -or ([regex]::Matches($doc,'(?m)^\x60{3}').Count % 2)) {
             throw "Invalid handoff document $name"
         }
         foreach ($link in [regex]::Matches($doc,'\]\(([^)#]+)(?:#[^)]*)?\)')) {
             $to = $link.Groups[1].Value
-            if ($to.StartsWith('https://')) { continue }
+            if ($to.StartsWith('https://',[StringComparison]::Ordinal)) { continue }
             $folder = [IO.Path]::GetDirectoryName((Join-Path $historyRoot $name))
             $leaf = [IO.Path]::GetRelativePath($historyRoot,[IO.Path]::GetFullPath($to,$folder)).Replace('\','/')
             if (!$pins.ContainsKey($leaf)) { throw "Unresolved handoff link $name to $to" }
@@ -193,12 +197,12 @@ function Assert-CompactProduct([string] $Path,[byte[]] $Bytes) {
             if ($text -match '\.json[l5]?\b') { throw "Legacy runtime filename $Path" }
         }
     } elseif ($Path.EndsWith('.trc')) {
-        if (!$historyUtf8.GetString($Bytes).StartsWith('!1 ')) { throw "Missing compact record header $Path" }
+        if (!$historyUtf8.GetString($Bytes).StartsWith('!1 ',[StringComparison]::Ordinal)) { throw "Missing compact record header $Path" }
     } elseif ($Path.EndsWith('.trame')) {
         $text = $historyUtf8.GetString($Bytes)
         if ($Path -cmatch '^bootstrap/(kernel|gpu|surface)/' -and $text -cmatch '^![kga]2 ') { return }
-        if ($Path.StartsWith('bootstrap/surface/compute/') -and $text -cmatch '^![cd]2 ') { return }
-        if ($Path -ceq 'bootstrap/surface/sample/README.trame' -and $text.StartsWith('!b2 ')) { return }
+        if ($Path.StartsWith('bootstrap/surface/compute/',[StringComparison]::Ordinal) -and $text -cmatch '^![cd]2 ') { return }
+        if ($Path -ceq 'bootstrap/surface/sample/README.trame' -and $text.StartsWith('!b2 ',[StringComparison]::Ordinal)) { return }
         if ($text -cnotmatch '^!(u1\r?\n|[sw]1 )') { throw "Missing compact source header $Path" }
     }
 }
@@ -211,7 +215,8 @@ function Test-CompactInventory {
         @('reply.json','!1 ()'),@('fixtures/legacy.jsonl','{}'),@('payload.trc','{}'),
         @('payload.trc',([string][char]0xfeff+'!1 ()')),@('source.trame','!1 (format um.program/1)'),
         @('source.trame','!k2 (name demo)'),@('source.trame','!g1 (name demo)'),@('source.trame','!a1 (name demo)'),
-        @('source.trame','!u1 ret 0 0 0')
+        @('source.trame','!u1 ret 0 0 0'),@('payload.trc',([string][char]0+'!1 ()')),
+        @('source.trame',([string][char]0xfeff+'!s1 (name demo)'))
     )
     foreach ($case in $refusals) {
         try { Assert-CompactProduct "implementation/probe/$($case[0])" ($historyUtf8.GetBytes($case[1])) }

@@ -226,7 +226,9 @@ struct Child {
         attrs.set(handles,service);
         si.lpAttributeList = attrs.list;
         PROCESS_INFORMATION pi{};
-        DWORD flags = CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED | CREATE_NO_WINDOW | EXTENDED_STARTUPINFO_PRESENT;
+        // Use the three explicit streams without asking Windows to start a
+        // console host. The child-process restriction must hold during DLL init.
+        DWORD flags = CREATE_UNICODE_ENVIRONMENT | CREATE_SUSPENDED | DETACHED_PROCESS | EXTENDED_STARTUPINFO_PRESENT;
         if (audit) flags |= service ? DEBUG_PROCESS : DEBUG_ONLY_THIS_PROCESS;
         if (!CreateProcessW(path.c_str(),cmd.data(),nullptr,nullptr,TRUE,flags,env.data(),
                             root.c_str(),&si.StartupInfo,&pi)) fail("start pinned executable");

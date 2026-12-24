@@ -258,11 +258,13 @@ function Test-PrivateTransitions {
             Critic=@('independent');Coordinator=@('request','policy');Encoder=@('binary')
             Checker=@('verdict');Replay=@('replay');Scorer=@('trial');Publisher=@('admission','manifest')
         }
+        Assert-Denied 'uppercase run' { $store.Reserve('sample-Ordinary-0','private-ordinary-0','Ordinary',7) } 'identifier'
         foreach ($modeName in 'Ordinary','Trial') {
+            $id = $modeName.ToLowerInvariant()
             $roles = @($phases.Keys | Where-Object { $modeName -eq 'Trial' -or $_ -ne 'Scorer' })
             foreach ($stop in 0..($roles.Count+1)) {
-                $destination = "private-$modeName-$stop"
-                $run = $store.Reserve("sample-$modeName-$stop",$destination,$modeName,7)
+                $destination = "private-$id-$stop"
+                $run = $store.Reserve("sample-$id-$stop",$destination,$modeName,7)
                 $pins = [Collections.Generic.List[Trame.Storage.Pin]]::new()
                 $entered = 0
                 foreach ($role in $roles) {

@@ -72,8 +72,13 @@ int wmain(int argc, wchar_t** argv) {
                && W(argv[5])==L"--out" && absolute(argv[6],L"my report")) {
         run = "task1";
         value = artifact("report");
-    } else if (cmd==L"explain" && argc==3 && arg.size() < 96) {
-        run.assign(arg.begin(),arg.end());
+    } else if (cmd==L"explain" && argc==3 && !arg.empty() && arg.size() <= 96) {
+        run.clear();
+        for (wchar_t ch : arg) {
+            bool ordinary = (ch >= L'a' && ch <= L'z') || (ch >= L'0' && ch <= L'9');
+            if (!ordinary && (run.empty() || (ch != L'.' && ch != L'_' && ch != L'-'))) return 93;
+            run.push_back(static_cast<char>(ch));
+        }
         value = artifact(arg==L"role" ? "manifest" : "report");
         if (arg==L"nonce") nonce = "stale";
         if (arg==L"wrong") run = "different";
