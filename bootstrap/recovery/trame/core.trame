@@ -6,14 +6,28 @@
  [const r_internal 5]
  [const r_none 0xffffffffffffffff]
  [fn r_stop v [code] [[os_exit code] [require - code] [ret]]]
- [fn r_context m [mode] [
-  [let c [tryrefs 3]]
+ [fn r_try_context m [mode] [
+  [let c [tryrefs 4]]
   [let state [trynew 32]]
   [let digits [trynew 20]]
   [let one [trynew 1]]
-  [require [both [ne c nil] [both [ne state nil] [both [ne digits nil] [ne one nil]]]] 3]
+  [let emergency [tryrefs 3]] [let fields [trynew 24]]
+  [let complete [both [ne c nil] [both [ne state nil] [both [ne digits nil] [both [ne one nil] [both [ne emergency nil] [ne fields nil]]]]]]]
+  [if [not complete] [
+   [drop fields] [drop emergency] [drop one] [drop digits] [drop state] [drop c]
+   [return nil]
+  ]]
   [put64 state 0 mode]
+  [put64 fields 0 r_unsupported]
+  [putm emergency 0 fields] [putm emergency 1 'unresolved']
+  [putm emergency 2 'host allocation exhausted']
   [putm c 0 state] [putm c 1 digits] [putm c 2 one]
+  [putm c 3 emergency]
+  [return c]
+ ]]
+ [fn r_context m [mode] [
+  [let c [r_try_context mode]]
+  [require [ne c nil] [select [eq mode 0] 3 5]]
   [return c]
  ]]
  [fn r_exit u64 [c:m kind] [
@@ -69,13 +83,19 @@
    [if [either [eq value 39] [eq value 92]] [
     [r_write_byte c channel 92] [r_write_byte c channel value]
    ] [
-    [if [either [lt value 32] [eq value 127]] [
+    [if [eq value 10] [[r_write_byte c channel 92] [r_write_byte c channel 110]] [
+     [if [eq value 13] [[r_write_byte c channel 92] [r_write_byte c channel 114]] [
+      [if [eq value 9] [[r_write_byte c channel 92] [r_write_byte c channel 116]] [
+       [if [either [lt value 32] [eq value 127]] [
      [r_write_byte c channel 92]
      [r_write_text c channel 'u{']
      [if [ge value 16] [[r_write_byte c channel [r_hex_byte [lsr value 4]]]]]
      [r_write_byte c channel [r_hex_byte [and value 15]]]
      [r_write_byte c channel 125]
-    ] [[r_write_byte c channel value]]]
+       ] [[r_write_byte c channel value]]]
+      ]]
+     ]]
+    ]]
    ]]
   ]]
   [r_write_byte c channel 39] [ret]
@@ -111,9 +131,10 @@
   [ret]
  ]]
  [fn r_resource_fail v [c:m amount detail:m] [
-  [r_write_text c 2 '!1 (format trame.recovery-result/1 status unresolved part 0 offset ']
-  [r_write_nat c 2 amount] [r_write_text c 2 ' message '] [r_write_quoted c 2 detail]
-  [r_write_text c 2 ')\n'] [r_stop [r_exit c r_unsupported]] [ret]
+  [let problem [getm c 3]] [let fields [getm problem 0]]
+  [put64 fields 0 r_unsupported] [put64 fields 8 0] [put64 fields 16 amount]
+  [putm problem 1 'unresolved'] [putm problem 2 detail]
+  [raise problem]
  ]]
  [fn r_alloc m [c:m bytes] [
   [let memory [trynew bytes]]

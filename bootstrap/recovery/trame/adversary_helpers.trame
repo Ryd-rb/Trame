@@ -1,0 +1,132 @@
+!s2 (name RecoveryAdversaryHelpers decls [
+ [fn r_adversary_check_proof m [c:m contract_raw:m binary_raw:m proof:m kind:m] [
+  [if [not [r_bytes_equal kind 'um16-finite/1']] [[r_m1_unresolved c 'proof.rule' 'Finite proof rule is not installed.']]]
+  [if [eq proof nil] [[r_m1_unresolved c 'proof.missing' 'A complete finite trace proof is required.']]]
+  [let contract [r_m1_contract c contract_raw]] [let image [r_m1_subject c binary_raw +]]
+  [let reference [r_m1_reference c 'binary' binary_raw]]
+  [let ledger [r_m1_validate_stream c 'binary' reference image contract proof]]
+  [let result [r_refs c 4]] [putm result 0 ledger] [putm result 1 contract]
+  [putm result 2 image] [putm result 3 reference] [return result]
+ ]]
+ [fn r_adversary_proof_drop v [c:m proof:m] [
+  [r_m1_ledger_drop c [getm proof 0]] [r_m1_contract_drop [getm proof 1]]
+  [drop [getm proof 2]] [r_m1_artifact_drop [getm proof 3]] [drop proof] [ret]
+ ]]
+ [fn r_adversary_check_identity_map v [c:m source_raw:m binary_raw:m parser:m mapping] [
+  [let source [r_m1_subject c source_raw -]] [let binary [r_m1_subject c binary_raw +]]
+  [r_m1_need c [r_bytes_equal source binary] 'subject.identity' 'Every decoded source/binary instruction, including cold words, must agree.']
+  [r_m1_list c parser mapping]
+  [r_m1_need c [eq [r_node_get parser mapping 48] [r_u_count source]] 'proof.identity' 'Identity map does not cover every retained instruction.']
+  [let row [r_node_get parser mapping 32]] [let pc 0]
+  [while [ne row 0] [
+   [r_m1_list c parser row]
+   [r_m1_need c [eq [r_node_get parser row 48] 2] 'proof.identity' 'Identity map must contain exactly ordered [i,i] pairs.']
+   [let first [r_m1_number c parser [r_child parser row 0] 63]]
+   [let second [r_m1_number c parser [r_child parser row 1] 63]]
+   [r_m1_need c [both [eq first pc] [eq second pc]] 'proof.identity' 'Identity map must contain exactly ordered [i,i] pairs.']
+   [set row [r_node_get parser row 56]] [set pc [add pc 1]]
+  ]]
+  [drop source] [drop binary] [ret]
+ ]]
+ [fn r_adversary_evidence_set m [c:m parser:m rows] [
+  [r_m1_list c parser rows]
+  [let result [r_refs c 2]] [let references [r_refvec c [r_min 16 [r_node_get parser rows 48]] [r_node_get parser rows 48]]]
+  [let names [r_map c [r_node_get parser rows 48]]] [let row [r_node_get parser rows 32]]
+  [while [ne row 0] [
+   [let reference [r_m1_artifact c parser row]] [let name [getm reference 1]]
+   [let inserted [r_map_insert c names name [r_refvec_len references]]]
+   [if [not inserted] [[r_m1_reject c 'evidence.duplicate' [r_m1_message c 'Named evidence artifact occurs more than once: ' name] 65536]]]
+   [r_refvec_push c references reference] [set row [r_node_get parser row 56]]
+  ]]
+  [putm result 0 names] [putm result 1 references] [return result]
+ ]]
+ [fn r_adversary_evidence_drop v [c:m inventory:m] [
+  [let rows [getm inventory 1]]
+  [for index 0 [r_refvec_len rows] [[r_m1_artifact_drop [r_refvec_get c rows index]]]]
+  [r_refvec_drop rows] [r_map_drop [getm inventory 0]] [drop inventory] [ret]
+ ]]
+ [fn r_adversary_check_evidence v [c:m required_parser:m required supplied_parser:m supplied] [
+  [let expected [r_adversary_evidence_set c required_parser required]]
+  [let actual [r_adversary_evidence_set c supplied_parser supplied]]
+  [let rows [getm actual 1]]
+  [for index 0 [r_refvec_len rows] [
+   [let reference [r_refvec_get c rows index]] [let name [getm reference 1]]
+   [let found [r_map_find c [getm expected 0] name]]
+   [if [eq found r_none] [[r_m1_reject c 'evidence.surplus' [r_m1_message c 'Evidence has an unrequested named artifact: ' name] 65536]]]
+   [let previous [r_refvec_get c [getm expected 1] found]]
+   [if [not [both [eq [get64 [getm previous 0] 0] [get64 [getm reference 0] 0]] [r_bytes_equal [getm previous 2] [getm reference 2]]]] [
+    [r_m1_reject c 'evidence.stale' [r_m1_message c 'Evidence count/digest differs for named artifact: ' name] 65536]
+   ]]
+  ]]
+  [set rows [getm expected 1]]
+  [for index 0 [r_refvec_len rows] [
+   [let reference [r_refvec_get c rows index]] [let name [getm reference 1]]
+   [if [eq [r_map_find c [getm actual 0] name] r_none] [
+    [r_m1_unresolved c 'evidence.missing' [r_m1_message c 'Required named evidence is missing: ' name]]
+   ]]
+  ]]
+  [r_adversary_evidence_drop c expected] [r_adversary_evidence_drop c actual] [ret]
+ ]]
+ [fn r_adversary_check_history m [c:m parser:m references raw:m] [
+  [r_m1_list c parser references] [let count [r_node_get parser references 48]]
+  [r_m1_need c [ne count 0] 'history.empty' 'Objective history must be nonempty.']
+  [r_m1_need c [eq count [len raw]] 'history.binding' 'Objective reference/raw history lengths differ.']
+  [if [gt count 65536] [[r_m1_unresolved c 'history.size' 'Objective history exceeds65536 retained records.']]]
+  [let history [r_refvec c [r_min 16 count] count]] [let ids [r_map c count]] [let total 0]
+  [let row [r_node_get parser references 32]] [let previous nil]
+  [for index 0 count [
+   [let bytes [getm raw index]]
+   [if [gt [len bytes] 1048576] [[r_m1_unresolved c 'transport.size' 'An original objective exceeds its1MiB receiver bound.']]]
+   [if [gt [len bytes] [sub 67108864 total]] [[r_m1_unresolved c 'history.size' 'Retained original objective history exceeds64MiB.']]]
+   [set total [add total [len bytes]]]
+   [let reference [r_m1_artifact c parser row]] [r_m1_bind c reference 'objective' bytes]
+   [let value [r_m1_parse c bytes]] [let root [r_root value]]
+   [r_m1_fields c value root 'format id parent origin text']
+   [if [not [r_bytes_equal [r_m1_string c value [r_m1_field c value root 'format']] 'um.objective/1']] [
+    [r_m1_unresolved c 'history.version' 'Objective semantic version is not installed.']
+   ]]
+   [let id [r_m1_id c value [r_m1_field c value root 'id']]]
+   [let inserted [r_map_insert c ids id index]]
+   [r_m1_need c inserted 'history.cycle' 'Objective ID occurs more than once in retained history.']
+   [let parent_node [r_m1_field c value root 'parent']] [let parent nil]
+   [if [eq index 0] [
+    [r_m1_need c [eq [r_node_get value parent_node 0] r_null] 'history.parent' 'First objective must have an explicit null parent.']
+   ] [
+    [set parent [r_m1_id c value parent_node]]
+    [r_m1_need c [r_bytes_equal parent previous] 'history.parent' 'Objective parent is not its immediately preceding immutable ID.']
+   ]]
+   [let origin [r_m1_string c value [r_m1_field c value root 'origin']]]
+   [r_m1_need c [either [r_bytes_equal origin 'human'] [r_bytes_equal origin 'example']] 'history.origin' 'Objective origin is outside the declared schema.']
+   [let text [r_m1_string c value [r_m1_field c value root 'text']]]
+   [r_m1_need c [ne [len text] 0] 'history.text' 'Objective text must be nonempty.']
+   [let objective [r_refs c 7]]
+   [putm objective 0 reference] [putm objective 1 bytes] [putm objective 2 value]
+   [putm objective 3 id] [putm objective 4 parent] [putm objective 5 origin] [putm objective 6 text]
+   [r_refvec_push c history objective] [set previous id] [set row [r_node_get parser row 56]]
+  ]]
+  [r_map_drop ids] [return history]
+ ]]
+ [fn r_adversary_history_drop v [c:m history:m] [
+  [for index 0 [r_refvec_len history] [
+   [let objective [r_refvec_get c history index]]
+   [r_m1_artifact_drop [getm objective 0]] [r_parser_drop [getm objective 2]] [drop objective]
+  ]]
+  [r_refvec_drop history] [ret]
+ ]]
+ [fn r_adversary_check_revision v [c:m frozen:m proposed:m] [
+  [let first [r_m1_contract c frozen]] [let second [r_m1_contract c proposed]]
+  [if [not [r_bytes_equal [getm first 3] [getm second 3]]] [
+   [r_m1_unresolved c 'revision.objective' 'Changed objective needs separate authenticated reauthorization.']
+  ]]
+  [r_m1_need c [eq [get64 [getm first 2] 8] [get64 [getm second 2] 8]] 'revision.ticks' 'A revision must preserve the exact frozen logical bound.']
+  [if [not [r_bytes_equal frozen proposed]] [
+   [r_m1_need c [gt [get64 [getm second 2] 0] [get64 [getm first 2] 0]] 'revision.order' 'Changed contract bytes require a strictly increasing revision.']
+  ]]
+  [let a [r_alloc c 24]] [let b [r_alloc c 24]]
+  [for input 0 65536 [
+   [r_m1_evaluate c first input a 0] [r_m1_evaluate c second input b 0]
+   [if [not [r_bytes_equal a b]] [[r_m1_reject c 'revision.result' 'Proposed revision changes an original full-domain result.' input]]]
+  ]]
+  [drop a] [drop b] [r_m1_contract_drop first] [r_m1_contract_drop second] [ret]
+ ]]
+])

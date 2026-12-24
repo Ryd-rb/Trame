@@ -28,6 +28,26 @@ compiler's emitted native semantics. The initial Trame control entry
 contains twelve draft families and is not the retained 33-family campaign.
 No new Trame source has been compiled, checked or executed.
 
+The standalone Trame M1 inventory, pair and adversary sources retain the
+existing bounded frames, exact raw bindings, canonical replies and
+0/4/5/6 exit contract. Mathematical terms use signed exact integers in a
+fixed workspace. Every contract arm is checked, while evaluation selects
+only the required arm. Inventory and adversary independently decode all
+retained UM16 words, enumerate the complete domain, retain ordered path
+and outcome evidence, and rerun the entire final stream through EOF.
+The inventory writes only fresh observation evidence after those checks.
+They have no compiler interpreter or product-generation dependency.
+
+Six additional draft control families cover mathematical limits and
+counterexamples, partial framing and I/O faults, duplicate/missing inputs,
+cold identity, dead sites and outcomes, full stream tampering, canonical
+responses, proof streams, named evidence, objective history and revisions.
+The helper APIs return technical evidence only. A human-origin label is
+not authentication, and neither mathematical agreement nor inventory
+completion grants release authority. These sources were written from
+this worker's retained implementation and the public interfaces, without
+producer/test-body reads. They remain entirely unbuilt and unexecuted.
+
 Development-only exercise and trials are drafted separately from the
 verification-only source set. Trials preserve initialized patches,
 uninitialized zero holes, complete writable bytes and per-byte marks,

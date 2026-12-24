@@ -285,4 +285,17 @@
  [fn r_parse_data m [c:m raw:m part] [[return [r_parse_document c raw part '!1 ' -]]]]
  [fn r_parse_web m [c:m raw:m part] [[return [r_parse_document c raw part '!w1 ' +]]]]
  [fn r_root u64 [parser:m] [[return [get64 [getm parser 1] 32]]]]
+ [fn r_parser_drop v [parser:m] [
+  [let state [getm parser 1]] [let count [get64 state 16]]
+  [for id 1 [add count 1] [
+   [let kind [r_node_get parser id 0]] [let payload [r_node_payload parser id]]
+   [if [eq kind r_string] [[drop payload]]]
+   [if [eq kind r_record] [[r_map_drop payload]]]
+  ]]
+  [let nodes [getm parser 2]] [let payloads [getm parser 3]]
+  [for index 0 [len nodes] [
+   [drop [getm nodes index]] [drop [getm payloads index]]
+  ]]
+  [drop nodes] [drop payloads] [drop state] [drop parser] [ret]
+ ]]
 ])

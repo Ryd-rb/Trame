@@ -1,0 +1,112 @@
+!s2 (name RecoveryM1Records decls [
+ [fn r_m1_parse m [c:m raw:m] [
+  [if [gt [len raw] 4194304] [[r_m1_unresolved c 'transport.size' 'ordinary compact record exceeds4MiB']]]
+  [let caught [r_refs c 1]] [let parser [attempt [r_parse_data c raw 0] caught]]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [
+   [if [r_m1_problem problem] [[raise problem]]]
+   [if [eq [get64 [getm problem 0] 0] r_unsupported] [[raise problem]]]
+   [let detail [getm problem 2]]
+   [if [r_bytes_equal detail 'container depth exceeds 128'] [
+    [r_m1_unresolved c 'transport.depth' 'opening a129th compact container exceeds the checking limit']
+   ]]
+   [r_m1_reject c 'transport.syntax' detail 65536]
+  ]]
+  [let root [r_root parser]]
+  [if [eq [r_node_get parser root 0] r_record] [
+   [let field [r_map_find c [r_node_payload parser root] 'format']]
+   [if [ne field r_none] [
+    [let node [r_node_get parser field 56]]
+    [if [eq [r_node_get parser node 0] r_string] [
+     [let format [r_text parser node]]
+     [if [either [r_bytes_equal format 'um.program/1'] [either [r_bytes_equal format 'trame.systems/1'] [r_bytes_equal format 'trame.web-app/1']]] [
+      [r_m1_reject c 'transport.source' 'ordinary compact records cannot substitute for source syntax' 65536]
+     ]]
+    ]]
+   ]]
+  ]]
+  [return parser]
+ ]]
+ [fn r_m1_fields v [c:m parser:m node shape:m] [
+  [let count [select [eq [len shape] 0] 0 1]]
+  [for index 0 [len shape] [[if [eq [get8 shape index] 32] [[set count [add count 1]]]]]
+  [r_m1_need c [both [eq [r_node_get parser node 0] r_record] [eq [r_node_get parser node 48] [mul count 2]]] 'transport.shape' 'closed named record fields differ']
+  [let first 0]
+  [while [lt first [len shape]] [
+   [let past first]
+   [while [both [lt past [len shape]] [ne [get8 shape past] 32]] [[set past [add past 1]]]]
+   [let key [slice shape first [sub past first]]]
+   [if [eq [r_map_find c [r_node_payload parser node] key] r_none] [
+    [r_m1_reject c 'transport.shape' [r_m1_message c 'required record field missing: ' key] 65536]
+   ]]
+   [drop key] [set first [add past 1]]
+  ]]
+  [ret]
+ ]]
+ [fn r_m1_field u64 [c:m parser:m node key:m] [
+  [r_m1_need c [eq [r_node_get parser node 0] r_record] 'transport.shape' 'closed named record fields differ']
+  [let found [r_map_find c [r_node_payload parser node] key]]
+  [if [eq found r_none] [[r_m1_reject c 'transport.shape' [r_m1_message c 'record field missing: ' key] 65536]]]
+  [return [r_node_get parser found 56]]
+ ]]
+ [fn r_m1_string m [c:m parser:m node] [
+  [r_m1_need c [eq [r_node_get parser node 0] r_string] 'transport.type' 'expected a string value']
+  [return [r_node_payload parser node]]
+ ]]
+ [fn r_m1_number u64 [c:m parser:m node maximum] [
+  [r_m1_need c [both [eq [r_node_get parser node 0] r_unsigned] [le [r_node_get parser node 24] maximum]] 'transport.range' 'unsigned record number outside field range']
+  [return [r_node_get parser node 24]]
+ ]]
+ [fn r_m1_list v [c:m parser:m node] [
+  [r_m1_need c [eq [r_node_get parser node 0] r_list] 'transport.type' 'expected an ordered list']
+  [ret]
+ ]]
+ [fn r_m1_id_digit b [byte] [[return [either [both [ge byte 97] [le byte 122]] [both [ge byte 48] [le byte 57]]]]]]
+ [fn r_m1_id m [c:m parser:m node] [
+  [let text [r_m1_string c parser node]]
+  [r_m1_need c [both [both [gt [len text] 0] [le [len text] 96]] [r_m1_id_digit [get8 text 0]]] 'binding.id' 'role-local identifier spelling invalid']
+  [for index 0 [len text] [
+   [let byte [get8 text index]]
+   [r_m1_need c [either [r_m1_id_digit byte] [either [eq byte 46] [either [eq byte 95] [eq byte 45]]]] 'binding.id' 'role-local identifier has a forbidden character']
+  ]]
+  [return text]
+ ]]
+ [fn r_m1_artifact m [c:m parser:m node] [
+  [r_m1_fields c parser node 'name bytes sha256']
+  [let name [r_m1_id c parser [r_m1_field c parser node 'name']]]
+  [let digest [r_m1_string c parser [r_m1_field c parser node 'sha256']]]
+  [let bytes [r_m1_number c parser [r_m1_field c parser node 'bytes'] 2147483647]]
+  [r_m1_need c [r_digest_spelling digest] 'binding.digest' 'artifact digest must be64 lowercase hex characters']
+  [let result [r_refs c 3]] [let fields [r_alloc c 16]] [put64 fields 0 bytes]
+  [putm result 0 fields] [putm result 1 name] [putm result 2 digest]
+  [return result]
+ ]]
+ [fn r_m1_reference m [c:m name:m bytes:m] [
+  [let result [r_refs c 3]] [let fields [r_alloc c 16]]
+  [put64 fields 0 [len bytes]] [put64 fields 8 1]
+  [putm result 0 fields] [putm result 1 name] [putm result 2 [r_sha256_hex c bytes]]
+  [return result]
+ ]]
+ [fn r_m1_bind v [c:m artifact:m role:m raw:m] [
+  [if [not [r_bytes_equal [getm artifact 1] role]] [
+   [r_m1_reject c 'binding.role' [r_m1_message c 'artifact name does not equal its exact role: ' role] 65536]
+  ]]
+  [if [ne [get64 [getm artifact 0] 0] [len raw]] [
+   [r_m1_reject c 'binding.bytes' [r_m1_message c 'original artifact bytes/count/digest differ for ' role] 65536]
+  ]]
+  [let digest [r_sha256_hex c raw]] [let equal [r_bytes_equal digest [getm artifact 2]]]
+  [drop digest]
+  [if [not equal] [[r_m1_reject c 'binding.bytes' [r_m1_message c 'original artifact bytes/count/digest differ for ' role] 65536]]]
+  [ret]
+ ]]
+ [fn r_m1_write_artifact v [c:m output:m artifact:m] [
+  [r_buffer_text c output '(bytes '] [r_buffer_nat c output [get64 [getm artifact 0] 0]]
+  [r_buffer_text c output ' name '] [r_atom c output [getm artifact 1]]
+  [r_buffer_text c output ' sha256 '] [r_atom c output [getm artifact 2]]
+  [r_buffer_byte c output 41] [ret]
+ ]]
+ [fn r_m1_artifact_drop v [artifact:m] [
+  [if [ne [get64 [getm artifact 0] 8] 0] [[drop [getm artifact 2]]]]
+  [drop [getm artifact 0]] [drop artifact] [ret]
+ ]]
+])

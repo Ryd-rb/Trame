@@ -1,0 +1,59 @@
+!s2 (name RecoveryM1Trace decls [
+ [fn r_m1_subject m [c:m raw:m binary:b] [
+  [if [gt [len raw] 4194304] [[r_m1_unresolved c 'transport.size' 'stage subject exceeds4MiB']]]
+  [let caught [r_refs c 1]] [let image nil]
+  [if binary [
+   [attempt [r_u_validate c raw] caught]
+   [if [eq [getm caught 0] nil] [[set image [r_bytes_copy c raw 0 [len raw]]]]]
+  ] [[set image [attempt [r_u_source c raw] caught]]]]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [
+   [if [r_m1_problem problem] [[raise problem]]]
+   [if [eq [get64 [getm problem 0] 0] r_unsupported] [[raise problem]]]
+   [r_m1_reject c 'subject.invalid' [getm problem 2] 65536]
+  ]]
+  [return image]
+ ]]
+ [fn r_m1_word u64 [bytes:m offset] [
+  [return [add [get8 bytes offset] [shl [get8 bytes [add offset 1]] 8]]]
+ ]]
+ [fn r_m1_put_word v [bytes:m offset value] [
+  [put8 bytes offset [and value 255]] [put8 bytes [add offset 1] [lsr value 8]]
+  [ret]
+ ]]
+ [fn r_m1_trace u64 [c:m image:m input state:m record:m] [
+  [if [gt input 65535] [[r_m1_reject c 'replay.input' 'replay input outside0..65535' 65536]]]
+  [fill state 0 0 96] [put16 state 0 input]
+  [r_m1_put_word record 0 input]
+  [while [eq [get64 state 48] 0] [
+   [let pc [get64 state 32]] [let ticks [get64 state 40]]
+   [r_need c [both [lt pc [r_u_count image]] [lt ticks 64]] r_internal 0 pc 'validated forward UM16 subject escaped its execution bound']
+   [let opcode [get8 image [add 8 [mul pc 4]]]] [let outcome 0]
+   [if [eq opcode 16] [
+    [let register [get8 image [add 9 [mul pc 4]]]]
+    [set outcome [select [eq [get16 state [mul register 2]] 0] 1 2]]
+   ]]
+   [if [eq opcode 17] [[set outcome 3]]]
+   [if [eq opcode 18] [[set outcome 4]]]
+   [put8 record [add 9 [mul ticks 2]] pc]
+   [put8 record [add 10 [mul ticks 2]] outcome]
+   [r_u_step c image state]
+  ]]
+  [for index 0 3 [[r_m1_put_word record [add 2 [mul index 2]] [get64 state [add 56 [mul index 8]]]]]]
+  [let ticks [get64 state 40]] [put8 record 8 ticks]
+  [return [add 9 [mul ticks 2]]]
+ ]]
+ [fn r_m1_check_trace v [c:m contract:m record:m expected:m] [
+  [let input [r_m1_word record 0]]
+  [r_m1_evaluate c contract input expected 0]
+  [for index 0 3 [
+   [if [ne [r_m1_word record [add 2 [mul index 2]]] [get64 expected [mul index 8]]] [
+    [r_m1_reject c 'contract.result' 'actual ordered UM16 results differ from the original mathematical contract' input]
+   ]]
+  ]]
+  [if [gt [get8 record 8] [get64 [getm contract 2] 8]] [
+   [r_m1_reject c 'ticks.exceeded' 'actual logical steps exceed the original contract timing' input]
+  ]]
+  [ret]
+ ]]
+])

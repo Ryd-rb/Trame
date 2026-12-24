@@ -1,0 +1,62 @@
+!s2 (name RecoveryPairProcess decls [
+ [fn r_pair_magic m [] [[return 'TRPAIR1\u{0}']]]
+ [fn r_pair_record m [c:m author:m critic:m status:m checked code:m detail:m input] [
+  [let out [r_buffer c 1024 4194304]] [r_buffer_text c out '!1 (author ']
+  [if [eq author nil] [[r_buffer_byte c out 126]] [[r_atom c out author]]]
+  [r_buffer_text c out ' checked '] [r_buffer_nat c out checked]
+  [r_buffer_text c out ' code '] [r_atom c out code]
+  [r_buffer_text c out ' critic ']
+  [if [eq critic nil] [[r_buffer_byte c out 126]] [[r_atom c out critic]]]
+  [r_buffer_text c out ' detail '] [r_atom c out detail]
+  [r_buffer_text c out ' format trame.pair/1 input ']
+  [if [ge input 65536] [[r_buffer_byte c out 126]] [[r_buffer_nat c out input]]]
+  [r_buffer_text c out ' status '] [r_atom c out status] [r_buffer_byte c out 41]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_pair_contracts v [c:m author:m critic:m] [
+  [let first [r_m1_contract c author]] [let second [r_m1_contract c critic]]
+  [r_m1_compare_constraints c first second]
+  [let a [r_alloc c 24]] [let b [r_alloc c 24]]
+  [for input 0 65536 [
+   [r_m1_evaluate c first input a 0] [r_m1_evaluate c second input b 0]
+   [if [not [r_bytes_equal a b]] [[r_m1_reject c 'contract.independent' 'Author and critic mathematical results differ.' input]]]
+  ]]
+  [drop a] [drop b] [r_m1_contract_drop first] [r_m1_contract_drop second]
+  [ret]
+ ]]
+ [fn r_pair_reply m [c:m frame:m] [
+  [r_need c [eq [len frame] 2] r_internal 0 [len frame] 'pair private frame record count differs']
+  [let author [r_sha256_hex c [getm frame 0]]] [let critic [r_sha256_hex c [getm frame 1]]]
+  [r_pair_contracts c [getm frame 0] [getm frame 1]]
+  [let text [r_pair_record c author critic 'agreement' 65536 'alignment.equal' 'All 65536 inputs and contract constraints agree.' 65536]]
+  [drop author] [drop critic] [return text]
+ ]]
+ [fn r_pair_cli u64 [c:m state:m] [
+  [if [not [both [eq [os_argc] 2] [r_bytes_equal [os_arg 1] '--stdin']]] [
+   [r_m1_reject c 'transport.arguments' 'usage: trame-pair --stdin' 65536]
+  ]]
+  [let reader [r_service_reader c]] [let frame [r_service_frame c reader [r_pair_magic] 2]]
+  [r_service_reader_drop reader] [putm state 0 frame]
+  [putm state 1 [r_sha256_hex c [getm frame 0]]]
+  [putm state 2 [r_sha256_hex c [getm frame 1]]]
+  [r_pair_contracts c [getm frame 0] [getm frame 1]]
+  [let text [r_pair_record c [getm state 1] [getm state 2] 'agreement' 65536 'alignment.equal' 'All 65536 inputs and contract constraints agree.' 65536]]
+  [if [not [r_service_stdout c text -]] [[return 6]]]
+  [return 0]
+ ]]
+ [fn r_pair_failure u64 [c:m state:m problem:m] [
+  [let translated [r_m1_translate c problem -]]
+  [if [not [r_m1_problem translated]] [[return 6]]]
+  [if [both [not [r_m1_problem problem]] [eq [get64 [getm problem 0] 0] r_internal]] [
+   [put64 [getm translated 0] 0 6]
+  ]]
+  [if [ne [getm state 0] nil] [
+   [if [eq [getm state 1] nil] [[putm state 1 [r_sha256_hex c [getm [getm state 0] 0]]]]]
+   [if [eq [getm state 2] nil] [[putm state 2 [r_sha256_hex c [getm [getm state 0] 1]]]]]
+  ]]
+  [let status [select [eq [get64 [getm translated 0] 0] 4] 'reject' 'unresolved']]
+  [let text [r_pair_record c [getm state 1] [getm state 2] status 0 [getm translated 1] [getm translated 2] [get64 [getm translated 0] 8]]]
+  [if [not [r_service_stdout c text -]] [[return 6]]]
+  [return [get64 [getm translated 0] 0]]
+ ]]
+])

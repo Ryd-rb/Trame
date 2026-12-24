@@ -1,0 +1,46 @@
+!s2 (name RecoveryM1ControlMain decls [
+ [fn r_m1_control_name m [index] [
+  [if [eq index 0] [[return 'contract']]]
+  [if [eq index 1] [[return 'transport']]]
+  [if [eq index 2] [[return 'inventory']]]
+  [if [eq index 3] [[return 'pair']]]
+  [if [eq index 4] [[return 'adversary']]]
+  [return 'helpers']
+ ]]
+ [fn r_m1_control_invoke v [c:m index] [
+  [if [eq index 0] [[r_m1_control_contract c] [ret]]]
+  [if [eq index 1] [[r_m1_control_transport c] [ret]]]
+  [if [eq index 2] [[r_m1_control_inventory c] [ret]]]
+  [if [eq index 3] [[r_m1_control_pair c] [ret]]]
+  [if [eq index 4] [[r_m1_control_adversary c] [ret]]]
+  [r_m1_control_helpers c] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]]
+  [let argc [os_argc]]
+  [if [not [either [eq argc 1] [eq argc 2]]] [[return 4]]]
+  [let selected [select [eq argc 2] [os_arg 1] nil]]
+  [let completed 0] [let failures 0]
+  [for index 0 6 [
+   [let name [r_m1_control_name index]]
+   [if [either [eq selected nil] [r_bytes_equal selected name]] [
+    [attempt [r_m1_control_invoke c index] caught]
+    [let problem [getm caught 0]]
+    [if [eq problem nil] [
+     [r_write_text c 1 name] [r_write_text c 1 ' passed\n']
+    ] [
+     [set failures [add failures 1]] [r_write_text c 2 name] [r_write_text c 2 ': ']
+     [r_write_text c 2 [getm problem 1]] [r_write_text c 2 ': ']
+     [r_write_text c 2 [getm problem 2]] [r_write_byte c 2 10]
+    ]]
+    [set completed [add completed 1]]
+   ]]
+  ]]
+  [if [eq completed 0] [[return 4]]]
+  [r_write_text c 1 'completed '] [r_write_nat c 1 completed]
+  [r_write_text c 1 ' independent M1 Trame draft families; failures '] [r_write_nat c 1 failures]
+  [r_write_byte c 1 10]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [return [select [eq failures 0] 0 1]]
+ ]]
+])

@@ -1,0 +1,127 @@
+!s2 (name RecoveryServiceTransport decls [
+ [fn r_service_reader m [c:m] [
+  [let reader [r_refs c 4]] [let fields [r_alloc c 64]]
+  [put64 fields 40 r_none] [put64 fields 48 65536]
+  [putm reader 0 c] [putm reader 1 fields] [putm reader 2 [r_alloc c 65536]]
+  [return reader]
+ ]]
+ [fn r_service_memory v [c:m reader:m raw:m cap failure] [
+  [r_need c [both [ne raw nil] [both [gt cap 0] [le cap 65536]]] r_internal 0 cap 'invalid private framing memory transport']
+  [let fields [getm reader 1]]
+  [r_need c [eq [get64 fields 24] 0] r_internal 0 0 'private framing transport already consumed']
+  [put64 fields 32 1] [put64 fields 40 failure] [put64 fields 48 cap]
+  [putm reader 3 raw] [ret]
+ ]]
+ [fn r_service_fill b [c:m reader:m checking_eof:b] [
+  [let fields [getm reader 1]]
+  [if [lt [get64 fields 0] [get64 fields 8]] [[return +]]]
+  [if [eq [get64 fields 56] 1] [[return -]]]
+  [if [eq [get64 fields 56] 2] [[r_m1_fail c 'checker.io' 'private framing transport cannot resume after failure' 65536 6]]]
+  [let count 0] [let failed -] [let buffer [getm reader 2]]
+  [if [eq [get64 fields 32] 0] [
+   [set count [os_input buffer 0 65536]]
+   [set failed [either [eq count r_none] [gt count 65536]]]
+  ] [
+   [let position [get64 fields 16]] [let failure [get64 fields 40]]
+   [if [ge position failure] [[set failed +]] [
+    [let raw [getm reader 3]]
+    [set count [r_min [get64 fields 48] [r_min [sub [len raw] position] [sub failure position]]]]
+    [copy buffer 0 raw position count] [put64 fields 16 [add position count]]
+   ]]
+  ]]
+  [if failed [
+   [put64 fields 56 2]
+   [r_m1_fail c 'checker.io' [select checking_eof 'cannot check private service frame EOF' 'cannot read complete private service frame'] 65536 6]
+  ]]
+  [put64 fields 0 0] [put64 fields 8 count]
+  [if [eq count 0] [[put64 fields 56 1] [return -]]]
+  [return +]
+ ]]
+ [fn r_service_byte u64 [c:m reader:m checking_eof:b] [
+  [if [not [r_service_fill c reader checking_eof]] [[return 256]]]
+  [let fields [getm reader 1]] [let offset [get64 fields 0]]
+  [let value [get8 [getm reader 2] offset]]
+  [put64 fields 0 [add offset 1]] [put64 fields 24 [add [get64 fields 24] 1]]
+  [return value]
+ ]]
+ [fn r_service_exact v [c:m reader:m bytes:m count] [
+  [let copied 0] [let fields [getm reader 1]]
+  [while [lt copied count] [
+   [if [not [r_service_fill c reader -]] [[r_m1_reject c 'transport.frame' 'private service frame is truncated' 65536]]]
+   [let first [get64 fields 0]] [let width [r_min [sub count copied] [sub [get64 fields 8] first]]]
+   [copy bytes copied [getm reader 2] first width]
+   [put64 fields 0 [add first width]] [put64 fields 24 [add [get64 fields 24] width]]
+   [set copied [add copied width]]
+  ]]
+  [ret]
+ ]]
+ [fn r_service_frame m [c:m reader:m magic:m count] [
+  [r_need c [eq [len magic] 8] r_internal 0 [len magic] 'private framing magic is not eight bytes']
+  [for index 0 8 [
+   [let byte [r_service_byte c reader -]]
+   [if [eq byte 256] [[r_m1_reject c 'transport.frame' 'private service frame is truncated' 65536]]]
+   [if [ne byte [get8 magic index]] [[r_m1_reject c 'transport.frame' 'private service frame has the wrong fixed header' 65536]]]
+  ]]
+  [let result [r_refs c count]]
+  [for index 0 count [
+   [let size 0]
+   [for byte_index 0 4 [
+    [let byte [r_service_byte c reader -]]
+    [if [eq byte 256] [[r_m1_reject c 'transport.frame' 'private service frame is truncated' 65536]]]
+    [set size [or size [shl byte [mul byte_index 8]]]]
+   ]]
+   [if [gt size 4194304] [[r_m1_unresolved c 'transport.size' 'private service record exceeds4MiB']]]
+   [let raw [r_alloc c size]] [r_service_exact c reader raw size] [putm result index raw]
+  ]]
+  [if [ne [r_service_byte c reader +] 256] [[r_m1_reject c 'transport.suffix' 'private service frame has trailing bytes' 65536]]]
+  [return result]
+ ]]
+ [fn r_service_frame_bytes m [c:m frame:m magic:m] [
+  [r_need c [eq [len magic] 8] r_internal 0 [len magic] 'private framing magic is not eight bytes']
+  [let out [r_buffer c 4096 [add 8 [mul [len frame] 4194308]]]]
+  [r_buffer_text c out magic]
+  [for index 0 [len frame] [
+   [let raw [getm frame index]]
+   [if [gt [len raw] 4194304] [[r_m1_unresolved c 'transport.size' 'private service record exceeds4MiB']]]
+   [for byte 0 4 [[r_buffer_byte c out [and [lsr [len raw] [mul byte 8]] 255]]]]
+   [r_buffer_text c out raw]
+  ]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_service_stdout b [c:m text:m newline:b] [
+  [let done 0]
+  [while [lt done [len text]] [
+   [let count [os_output 1 text done [sub [len text] done]]]
+   [if [either [eq count r_none] [either [eq count 0] [gt count [sub [len text] done]]]] [[return -]]]
+   [set done [add done count]]
+  ]]
+  [if newline [
+   [let one [getm c 2]] [put8 one 0 10]
+   [if [ne [os_output 1 one 0 1] 1] [[return -]]]
+  ]]
+  [return [eq [os_flush 1] 0]]
+ ]]
+ [fn r_service_reader_drop v [reader:m] [
+  [drop [getm reader 1]] [drop [getm reader 2]] [drop reader] [ret]
+ ]]
+ [fn r_service_detail m [c:m text:m] [
+  [let cursor 0] [let scalars 0]
+  [while [both [lt cursor [len text]] [lt scalars 4096]] [
+   [let byte [get8 text cursor]] [set cursor [add cursor 1]]
+   [let width [select [lt byte 128] 1 [select [both [ge byte 194] [le byte 223]] 2 [select [both [ge byte 224] [le byte 239]] 3 [select [both [ge byte 240] [le byte 244]] 4 0]]]]]
+   [if [either [eq width 0] [gt [sub width 1] [sub [len text] cursor]]] [[return 'Checker diagnostic was not valid UTF-8.']]]
+   [let scalar [select [eq width 1] byte [and byte [sub [shl 1 [sub 7 width]] 1]]]]
+   [for index 1 width [
+    [let next [get8 text cursor]] [set cursor [add cursor 1]]
+    [if [ne [and next 192] 128] [[return 'Checker diagnostic was not valid UTF-8.']]]
+    [set scalar [or [shl scalar 6] [and next 63]]]
+   ]]
+   [if [either [either [both [eq width 2] [lt scalar 128]] [both [eq width 3] [lt scalar 2048]]] [either [both [eq width 4] [lt scalar 65536]] [either [gt scalar 1114111] [both [ge scalar 55296] [le scalar 57343]]]]]] [
+    [return 'Checker diagnostic was not valid UTF-8.']
+   ]]
+   [set scalars [add scalars 1]]
+  ]]
+  [if [eq cursor 0] [[return 'Checker diagnostic was empty.']]]
+  [return [r_bytes_copy c text 0 cursor]]
+ ]]
+])

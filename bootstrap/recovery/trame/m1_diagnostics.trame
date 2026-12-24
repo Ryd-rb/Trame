@@ -1,0 +1,48 @@
+!s2 (name RecoveryM1Diagnostics decls [
+ [const r_m1_tag 0x3147414944314d54]
+ [fn r_m1_problem b [problem:m] [
+  [if [eq problem nil] [[return -]]]
+  [if [ne [len problem] 8] [[return -]]]
+  [let metadata [getm problem 0]]
+  [return [both [ne metadata nil] [both [eq [len metadata] 24] [eq [get64 metadata 16] r_m1_tag]]]]
+ ]]
+ [fn r_m1_fail v [c:m code:m detail:m input exit] [
+  [let problem [tryrefs 8]] [let fields [trynew 24]]
+  [if [either [eq problem nil] [eq fields nil]] [[r_resource_fail c 0 'host diagnostic allocation exhausted']]]
+  [put64 fields 0 exit] [put64 fields 8 input] [put64 fields 16 r_m1_tag]
+  [putm problem 0 fields] [putm problem 1 code] [putm problem 2 detail]
+  [raise problem]
+ ]]
+ [fn r_m1_reject v [c:m code:m detail:m input] [[r_m1_fail c code detail input 4] [ret]]]
+ [fn r_m1_unresolved v [c:m code:m detail:m] [[r_m1_fail c code detail 65536 5] [ret]]]
+ [fn r_m1_need v [c:m condition:b code:m detail:m] [
+  [if [not condition] [[r_m1_reject c code detail 65536]]]
+  [ret]
+ ]]
+ [fn r_m1_message m [c:m prefix:m suffix:m] [
+  [let out [r_buffer c [add [len prefix] [len suffix]] [add [len prefix] [len suffix]]]]
+  [r_buffer_text c out prefix] [r_buffer_text c out suffix] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_m1_translate m [c:m problem:m writing:b] [
+  [if [r_m1_problem problem] [[return problem]]]
+  [let caught [r_refs c 1]]
+  [let kind [get64 [getm problem 0] 0]] [let detail [getm problem 2]]
+  [let io [either writing [eq kind r_io]]]
+  [let exit [select io 6 [select [either [eq kind r_unsupported] [eq kind r_internal]] 5 4]]]
+  [let code [select io 'checker.io' [select [eq kind r_internal] 'checker.internal' 'checker.input']]]
+  [if [r_bytes_equal [getm problem 1] 'unresolved'] [[set code [select io 'checker.io' 'checker.memory']]]]
+  [attempt [r_m1_fail c code detail 65536 exit] caught]
+  [let result [getm caught 0]] [drop caught] [return result]
+ ]]
+ [fn r_m1_with_stage v [c:m problem:m stage:m] [
+  [if [not [r_m1_problem problem]] [
+   [let translated [r_m1_translate c problem -]]
+   [if [r_m1_problem translated] [
+    [if [eq [getm translated 3] nil] [[putm translated 3 stage]]]
+   ]]
+   [raise translated]
+  ]]
+  [if [eq [getm problem 3] nil] [[putm problem 3 stage]]]
+  [raise problem]
+ ]]
+])

@@ -28,6 +28,14 @@ Its initial control entry is trame/control_main.trame, with an optional
 family name. Development exercise/trials code is also drafted. The
 remaining commands and control families are still being ported.
 
+The separate Trame inventory, pair and adversary entries are now drafted
+with their existing process interfaces and exit classes. They use the
+independent compact, mathematical-contract and UM16 code without the
+compiler interpreter or native emitter. The additional control entry
+trame/m1_control_main.trame is intended for trame-m1-tests.exe, optionally
+selecting contract, transport, inventory, pair, adversary or helpers.
+These six new families and the service entries remain unbuilt and unrun.
+
 After the first frozen batch, authorized diagnosis also read the original
 public hardware and sparse-minimum library subjects. TRUST.md records those
 two source exposures and their correction scope.

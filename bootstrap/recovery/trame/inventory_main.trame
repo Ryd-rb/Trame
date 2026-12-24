@@ -1,0 +1,15 @@
+!s2 (name RecoveryInventoryMain decls [
+ [fn main u64 [] [
+  [let c [r_try_context 1]]
+  [if [eq c nil] [[return [r_inventory_emergency nil -]]]]
+  [let caught [tryrefs 1]]
+  [if [eq caught nil] [[return [r_inventory_emergency c -]]]]
+  [let status [attempt [r_inventory_cli c] caught]]
+  [let problem [getm caught 0]]
+  [if [ne problem nil] [
+   [set status [attempt [r_inventory_failure c problem] caught]]
+   [if [ne [getm caught 0] nil] [[return [r_inventory_emergency c [ne [get64 [getm c 0] 8] 0]]]]]
+  ]]
+  [return status]
+ ]]
+])

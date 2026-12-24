@@ -1,0 +1,102 @@
+!s2 (name RecoveryInventoryProcess decls [
+ [fn r_inventory_magic m [] [[return 'TRINV1\u{0}\u{0}']]]
+ [fn r_inventory_verify_frame m [c:m frame:m] [
+  [r_need c [eq [len frame] 8] r_internal 0 [len frame] 'inventory private frame has an incorrect record count']
+  [let subjects [r_refs c 7]]
+  [for index 0 7 [[putm subjects index [getm frame [add index 1]]]]]
+  [return [r_m1_verify c [getm frame 0] subjects]]
+ ]]
+ [fn r_inventory_name m [c:m index] [
+  [if [eq index 5] [[return [r_bytes_copy c 'stage-results.trc' 0 17]]]]
+  [return [r_m1_message c [r_m1_stage_name index] '-stream']]
+ ]]
+ [fn r_inventory_write v [c:m verified:m summary:m directory:m] [
+  [r_fresh_directory c directory]
+  [let ledgers [getm verified 4]]
+  [for index 0 6 [
+   [let name [r_inventory_name c index]] [let path [r_path_join c directory name]]
+   [let bytes [select [eq index 5] summary [getm [getm ledgers index] 15]]]
+   [r_file_write c path bytes]
+   [let actual [r_file_read c path [select [eq index 5] 4194304 8978432]]]
+   [r_compare_bytes c bytes actual 'complete newly written independent inventory evidence']
+   [drop actual] [drop path] [drop name]
+  ]]
+  [let names [os_list directory 6]]
+  [r_need c [both [ne names nil] [eq [len names] 6]] r_io 0 0 'inventory private output inventory changed']
+  [let seen 0]
+  [for index 0 [len names] [
+   [let name [getm names index]] [let found r_none]
+   [for expected 0 6 [
+    [let spelling [r_inventory_name c expected]]
+    [let same [r_bytes_equal name spelling]] [drop spelling]
+    [if same [[set found expected] [break]]]
+   ]]
+   [r_need c [ne found r_none] r_io 0 index 'inventory private output has an unexpected file']
+   [r_need c [eq [and seen [shl 1 found]] 0] r_io 0 index 'inventory private output contains a duplicate name']
+   [set seen [or seen [shl 1 found]]]
+   [let path [r_path_join c directory name]]
+   [r_need c [eq [os_kind path] 1] r_io 0 index 'inventory private output is not a unique ordinary file']
+   [drop path] [drop name]
+  ]]
+  [drop names]
+  [r_need c [eq seen 63] r_io 0 0 'inventory private output lost a required file']
+  [ret]
+ ]]
+ [fn r_inventory_cli u64 [c:m] [
+  [let argc [os_argc]] [let frame nil] [let paths nil] [let directory nil]
+  [if [both [eq argc 11] [r_bytes_equal [os_arg 1] '--files']] [
+   [set frame [r_refs c 8]] [set paths [r_refs c 8]]
+   [for index 0 8 [
+    [let path [os_arg [add index 2]]]
+    [putm paths index path] [putm frame index [r_file_read c path 4194304]]
+   ]]
+   [set directory [os_arg 10]]
+  ] [
+   [if [both [eq argc 3] [r_bytes_equal [os_arg 1] '--stdin']] [
+    [let reader [r_service_reader c]]
+    [set frame [r_service_frame c reader [r_inventory_magic] 8]]
+    [r_service_reader_drop reader] [set directory [os_arg 2]]
+   ] [
+    [r_m1_reject c 'transport.arguments' 'usage: trame-inventory --files BINDINGS CONTRACT INDEPENDENT SOURCE PREOPT POSTOPT TARGET BINARY NEW_PRIVATE_OUTDIR | --stdin NEW_PRIVATE_OUTDIR' 65536]
+   ]]
+  ]]
+  [let checked [r_inventory_verify_frame c frame]] [let summary [r_m1_output c checked]]
+  [if [ne paths nil] [
+   [for index 0 8 [
+    [let actual [r_file_read c [getm paths index] 4194304]]
+    [let same [r_bytes_equal actual [getm frame index]]] [drop actual]
+    [if [not same] [[r_m1_reject c 'binding.changed' 'original explicit input changed before inventory output creation' 65536]]]
+   ]]
+  ]]
+  [put64 [getm c 0] 8 1]
+  [r_inventory_write c checked summary directory]
+  [if [not [r_service_stdout c summary -]] [[return 6]]]
+  [r_m1_verified_drop c checked]
+  [for index 0 8 [[drop [getm frame index]]]] [drop frame] [drop paths] [drop summary]
+  [return 0]
+ ]]
+ [fn r_inventory_failure u64 [c:m problem:m] [
+  [let writing [ne [get64 [getm c 0] 8] 0]]
+  [let translated [r_m1_translate c problem writing]]
+  [let caught [r_refs c 1]] [let text nil]
+  [if [r_m1_problem translated] [
+   [set text [attempt [r_m1_failure c 'trame.inventory-result/1' translated] caught]]
+  ]]
+  [if [either [eq text nil] [ne [getm caught 0] nil]] [
+   [set text [select writing
+    '!1 (diagnostics [(code checker.io detail \'independent checker failure output allocation exhausted\' duplicates [] input ~ missing [] stage ~ status unresolved)] format trame.inventory-result/1 stages [] status unresolved)'
+    '!1 (diagnostics [(code checker.memory detail \'independent checker allocation limit exhausted\' duplicates [] input ~ missing [] stage ~ status unresolved)] format trame.inventory-result/1 stages [] status unresolved)']]
+   [if [not [r_service_stdout c text -]] [[return 6]]]
+   [return [select writing 6 5]]
+  ]]
+  [if [not [r_service_stdout c text -]] [[return 6]]]
+  [return [get64 [getm translated 0] 0]]
+ ]]
+ [fn r_inventory_emergency u64 [c:m writing:b] [
+  [let text [select writing
+   '!1 (diagnostics [(code checker.io detail \'independent checker failure output allocation exhausted\' duplicates [] input ~ missing [] stage ~ status unresolved)] format trame.inventory-result/1 stages [] status unresolved)'
+   '!1 (diagnostics [(code checker.memory detail \'independent checker allocation limit exhausted\' duplicates [] input ~ missing [] stage ~ status unresolved)] format trame.inventory-result/1 stages [] status unresolved)']]
+  [if [not [r_service_stdout c text -]] [[return 6]]]
+  [return [select writing 6 5]]
+ ]]
+])

@@ -1,0 +1,180 @@
+!s2 (name RecoveryM1Output decls [
+ [fn r_m1_first v [c:m out:m input] [
+  [if [ge input 65536] [[r_buffer_byte c out 126]] [[r_buffer_nat c out input]]]
+  [ret]
+ ]]
+ [fn r_m1_path_order m [c:m ledger:m] [
+  [let paths [getm ledger 10]] [let count [r_refvec_len paths]]
+  [let source [r_alloc c [mul count 8]]] [let destination [r_alloc c [mul count 8]]]
+  [for index 0 count [[put64 source [mul index 8] index]]]
+  [let width 1]
+  [while [lt width count] [
+   [let first 0]
+   [while [lt first count] [
+    [let middle [r_min count [add first width]]] [let past [r_min count [add middle width]]]
+    [let left first] [let right middle] [let target first]
+    [while [lt target past] [
+     [let take_left [eq right past]]
+     [if [both [lt left middle] [lt right past]] [
+      [let a [getm [r_refvec_get c paths [get64 source [mul left 8]]] 1]]
+      [let b [getm [r_refvec_get c paths [get64 source [mul right 8]]] 1]]
+      [set take_left [le [r_bytes_order a b] [cast i64 0]]]
+     ]]
+     [if [both [lt left middle] take_left] [
+      [put64 destination [mul target 8] [get64 source [mul left 8]]] [set left [add left 1]]
+     ] [
+      [put64 destination [mul target 8] [get64 source [mul right 8]]] [set right [add right 1]]
+     ]]
+     [set target [add target 1]]
+    ]]
+    [set first past]
+   ]]
+   [let previous source] [set source destination] [set destination previous]
+   [set width [mul width 2]]
+  ]]
+  [drop destination] [return source]
+ ]]
+ [fn r_m1_stream_name m [c:m ledger:m] [
+  [return [r_m1_message c [getm ledger 4] '-stream']]
+ ]]
+ [fn r_m1_stage_result v [c:m out:m ledger:m] [
+  [let image [getm ledger 2]] [let counts [getm ledger 8]]
+  [r_buffer_text c out '(edges ['] [let emitted -]
+  [for pc 0 [r_u_count image] [
+   [let opcode [get8 image [add 8 [mul pc 4]]]]
+   [if [ne opcode 18] [
+    [let first [select [eq opcode 16] 1 [select [eq opcode 17] 3 0]]]
+    [for kind first [add first [select [eq opcode 16] 2 1]] [
+     [if emitted [[r_buffer_byte c out 32]]] [set emitted +]
+     [let offset [mul [add [mul pc 5] kind] 16]]
+     [r_buffer_text c out '(count '] [r_buffer_nat c out [get64 counts offset]]
+     [r_buffer_text c out ' first '] [r_m1_first c out [get64 counts [add offset 8]]]
+     [r_buffer_text c out ' kind '] [r_atom c out [r_m1_edge_name kind]]
+     [r_buffer_text c out ' pc '] [r_buffer_nat c out pc]
+     [r_buffer_text c out ' to ']
+     [r_buffer_nat c out [select [either [eq kind 1] [eq kind 3]] [r_u_immediate image pc] [add pc 1]]]
+     [r_buffer_byte c out 41]
+    ]]
+   ]]
+  ]]
+  [r_buffer_text c out '] inputs '] [r_buffer_nat c out [get64 [getm ledger 5] 0]]
+  [r_buffer_text c out ' instructions '] [r_buffer_nat c out [r_u_count image]]
+  [r_buffer_text c out ' maxTicks '] [r_buffer_nat c out [get64 [getm ledger 5] 24]]
+  [r_buffer_text c out ' paths '] [r_buffer_nat c out [r_refvec_len [getm ledger 10]]]
+  [r_buffer_text c out ' replay ']
+  [let name [r_m1_stream_name c ledger]]
+  [let reference [r_m1_reference c name [getm ledger 15]]]
+  [r_m1_write_artifact c out reference] [r_m1_artifact_drop reference] [drop name]
+  [r_buffer_text c out ' stage '] [r_atom c out [getm ledger 4]]
+  [r_buffer_byte c out 41] [ret]
+ ]]
+ [fn r_m1_stage_evidence v [c:m out:m ledger:m] [
+  [r_buffer_text c out '(bitmap_bytes 8192 executed_paths [']
+  [let paths [getm ledger 10]] [let order [r_m1_path_order c ledger]]
+  [for index 0 [r_refvec_len paths] [
+   [if [ne index 0] [[r_buffer_byte c out 32]]]
+   [let path [r_refvec_get c paths [get64 order [mul index 8]]]]
+   [let fields [getm path 0]] [let steps [getm path 1]]
+   [r_buffer_text c out '(count '] [r_buffer_nat c out [get64 fields 0]]
+   [r_buffer_text c out ' first '] [r_m1_first c out [get64 fields 8]]
+   [r_buffer_text c out ' steps [']
+   [for step 0 [get64 fields 16] [
+    [if [ne step 0] [[r_buffer_byte c out 32]]]
+    [r_buffer_byte c out 91] [r_buffer_nat c out [get8 steps [mul step 2]]]
+    [r_buffer_byte c out 32] [r_buffer_nat c out [get8 steps [add [mul step 2] 1]]]
+    [r_buffer_byte c out 93]
+   ]]
+   [r_buffer_text c out '])']
+  ]]
+  [drop order]
+  [r_buffer_text c out '] sites ['] [let image [getm ledger 2]]
+  [for pc 0 [r_u_count image] [
+   [if [ne pc 0] [[r_buffer_byte c out 32]]]
+   [r_buffer_nat c out [get64 [getm ledger 7] [mul pc 8]]]
+  ]]
+  [r_buffer_text c out '] subject '] [r_m1_write_artifact c out [getm ledger 3]]
+  [r_buffer_text c out ' terminals ['] [let emitted -]
+  [for pc 0 [r_u_count image] [
+   [if [eq [get8 image [add 8 [mul pc 4]]] 18] [
+    [if emitted [[r_buffer_byte c out 32]]] [set emitted +]
+    [let offset [mul [add [mul pc 5] 4] 16]] [let counts [getm ledger 8]]
+    [r_buffer_text c out '(count '] [r_buffer_nat c out [get64 counts offset]]
+    [r_buffer_text c out ' first '] [r_m1_first c out [get64 counts [add offset 8]]]
+    [r_buffer_text c out ' pc '] [r_buffer_nat c out pc] [r_buffer_byte c out 41]
+   ]]
+  ]]
+  [r_buffer_text c out '])'] [ret]
+ ]]
+ [fn r_m1_minimum_evidence v [c:m ledgers:m] [
+  [let minimum 0]
+  [for index 0 [len ledgers] [
+   [let paths [getm [getm ledgers index] 10]]
+   [for path 0 [r_refvec_len paths] [
+    [set minimum [add minimum [mul [get64 [getm [r_refvec_get c paths path] 0] 16] 5]]]
+    [if [gt minimum 4194304] [[r_m1_unresolved c 'transport.size' 'complete executed-path evidence cannot fit the4MiB ordinary result']]]
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn r_m1_output_impl m [c:m verified:m] [
+  [let bindings [getm verified 0]] [let ledgers [getm verified 4]]
+  [r_m1_minimum_evidence c ledgers]
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 (bindings ']
+  [r_canonical_value c out [getm bindings 1] [r_root [getm bindings 1]] 0]
+  [r_buffer_text c out ' evidence [']
+  [for index 0 5 [
+   [if [ne index 0] [[r_buffer_byte c out 32]]]
+   [r_m1_stage_evidence c out [getm ledgers index]]
+  ]]
+  [r_buffer_text c out '] format trame.inventory-result/1 run '] [r_atom c out [getm bindings 2]]
+  [r_buffer_text c out ' stages [']
+  [for index 0 5 [
+   [if [ne index 0] [[r_buffer_byte c out 32]]]
+   [r_m1_stage_result c out [getm ledgers index]]
+  ]]
+  [r_buffer_text c out '] status checked)'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_m1_output m [c:m verified:m] [
+  [let caught [r_refs c 1]] [let text [attempt [r_m1_output_impl c verified] caught]]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [
+   [if [not [r_m1_problem problem]] [
+    [if [r_bytes_equal [getm problem 2] 'bounded byte output exceeds grant'] [
+     [r_m1_unresolved c 'transport.size' 'canonical inventory result exceeds4MiB']
+    ]]
+   ]]
+   [raise problem]
+  ]]
+  [return text]
+ ]]
+ [fn r_m1_write_numbers v [c:m out:m words:m] [
+  [r_buffer_byte c out 91]
+  [if [ne words nil] [
+   [for index 0 [div [len words] 8] [
+    [if [ne index 0] [[r_buffer_byte c out 32]]]
+    [r_buffer_nat c out [get64 words [mul index 8]]]
+   ]]
+  ]]
+  [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn r_m1_finding v [c:m out:m problem:m] [
+  [r_buffer_text c out '(code '] [r_atom c out [getm problem 1]]
+  [r_buffer_text c out ' detail '] [r_atom c out [getm problem 2]]
+  [r_buffer_text c out ' duplicates '] [r_m1_write_numbers c out [getm problem 4]]
+  [r_buffer_text c out ' input '] [r_m1_first c out [get64 [getm problem 0] 8]]
+  [r_buffer_text c out ' missing '] [r_m1_write_numbers c out [getm problem 5]]
+  [r_buffer_text c out ' stage ']
+  [if [eq [getm problem 3] nil] [[r_buffer_byte c out 126]] [[r_atom c out [getm problem 3]]]]
+  [r_buffer_text c out ' status ']
+  [r_buffer_text c out [select [eq [get64 [getm problem 0] 0] 4] 'reject' 'unresolved']]
+  [r_buffer_byte c out 41] [ret]
+ ]]
+ [fn r_m1_failure m [c:m format:m problem:m] [
+  [let out [r_buffer c 4096 4194304]]
+  [r_buffer_text c out '!1 (diagnostics ['] [r_m1_finding c out problem]
+  [r_buffer_text c out '] format '] [r_atom c out format]
+  [r_buffer_text c out ' stages [] status ']
+  [r_buffer_text c out [select [eq [get64 [getm problem 0] 0] 4] 'reject' 'unresolved']]
+  [r_buffer_byte c out 41] [return [r_buffer_finish c out]]
+ ]]
+])

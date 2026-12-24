@@ -1,0 +1,104 @@
+!s2 (name RecoveryCanonical decls [
+ [fn r_atom v [c:m builder:m value:m] [
+  [let bare [gt [len value] 0]]
+  [if bare [
+   [set bare [r_initial [get8 value 0]]]
+   [for index 1 [len value] [[if [not [r_continued [get8 value index]]] [[set bare -]]]]]
+  ]]
+  [if bare [[r_buffer_text c builder value] [ret]]]
+  [r_buffer_byte c builder 39]
+  [for index 0 [len value] [
+   [let byte [get8 value index]]
+   [if [either [eq byte 39] [eq byte 92]] [[r_buffer_byte c builder 92] [r_buffer_byte c builder byte]] [
+    [if [eq byte 10] [[r_buffer_byte c builder 92] [r_buffer_byte c builder 110]] [
+     [if [eq byte 13] [[r_buffer_byte c builder 92] [r_buffer_byte c builder 114]] [
+      [if [eq byte 9] [[r_buffer_byte c builder 92] [r_buffer_byte c builder 116]] [
+       [if [either [lt byte 32] [eq byte 127]] [
+        [r_buffer_byte c builder 92] [r_buffer_text c builder 'u{']
+        [if [ge byte 16] [[r_buffer_byte c builder [r_hex_byte [lsr byte 4]]]]]
+        [r_buffer_byte c builder [r_hex_byte [and byte 15]]] [r_buffer_byte c builder 125]
+       ] [[r_buffer_byte c builder byte]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [r_buffer_byte c builder 39] [ret]
+ ]]
+ [fn r_bytes_order i64 [a:m b:m] [
+  [let common [r_min [len a] [len b]]] [let order [compare a 0 b 0 common]]
+  [if [ne order [cast i64 0]] [[return order]]]
+  [if [lt [len a] [len b]] [[return [bits i64 r_none]]]]
+  [if [gt [len a] [len b]] [[return [cast i64 1]]]]
+  [return [cast i64 0]]
+ ]]
+ [fn r_canonical_keys m [c:m parser:m node] [
+  [let children [r_node_get parser node 48]]
+  [r_need c [eq [rem children 2] 0] r_invalid 0 [r_node_get parser node 8] 'manually constructed record has an odd field list']
+  [let count [div children 2]] [let source [r_alloc c [mul count 8]]]
+  [let destination [r_alloc c [mul count 8]]] [let item [r_node_get parser node 32]]
+  [for index 0 count [
+   [r_need c [eq [r_node_get parser item 0] r_string] r_invalid 0 [r_node_get parser item 8] 'manually constructed record keys are invalid or duplicate']
+   [put64 source [mul index 8] item]
+   [set item [r_node_get parser [r_node_get parser item 56] 56]]
+  ]]
+  [let width 1]
+  [while [lt width count] [
+   [let first 0]
+   [while [lt first count] [
+    [let middle [r_min count [add first width]]] [let past [r_min count [add middle width]]]
+    [let left first] [let right middle] [let output first]
+    [while [lt output past] [
+     [let takeLeft [lt left middle]]
+     [if [both takeLeft [lt right past]] [
+      [set takeLeft [le [r_bytes_order [r_text parser [get64 source [mul left 8]]] [r_text parser [get64 source [mul right 8]]]] [cast i64 0]]]
+     ]]
+     [if takeLeft [[put64 destination [mul output 8] [get64 source [mul left 8]]] [set left [add left 1]]] [
+      [put64 destination [mul output 8] [get64 source [mul right 8]]] [set right [add right 1]]
+     ]]
+     [set output [add output 1]]
+    ]]
+    [set first past]
+   ]]
+   [let previous source] [set source destination] [set destination previous]
+   [set width [mul width 2]]
+  ]]
+  [for index 1 count [
+   [r_need c [not [r_bytes_equal [r_text parser [get64 source [mul [sub index 1] 8]]] [r_text parser [get64 source [mul index 8]]]]] r_invalid 0 [r_node_get parser node 8] 'manually constructed record keys are invalid or duplicate']
+  ]]
+  [drop destination] [return source]
+ ]]
+ [fn r_canonical_value v [c:m output:m parser:m node depth] [
+  [let kind [r_node_get parser node 0]]
+  [if [eq kind r_string] [[r_atom c output [r_text parser node]] [ret]]]
+  [if [eq kind r_unsigned] [[r_buffer_nat c output [r_node_get parser node 24]] [ret]]]
+  [if [eq kind r_boolean] [[r_buffer_byte c output [select [eq [r_node_get parser node 24] 0] 45 43]] [ret]]]
+  [if [eq kind r_null] [[r_buffer_byte c output 126] [ret]]]
+  [r_need c [lt depth 128] r_unsupported 0 [r_node_get parser node 8] 'canonical result exceeds128 containers']
+  [r_need c [either [eq kind r_list] [eq kind r_record]] r_internal 0 node 'unknown compact value kind']
+  [r_buffer_byte c output [select [eq kind r_list] 91 40]]
+  [if [eq kind r_record] [
+   [let keys [r_canonical_keys c parser node]]
+   [for index 0 [div [len keys] 8] [
+    [if [ne index 0] [[r_buffer_byte c output 32]]]
+    [let key [get64 keys [mul index 8]]]
+    [r_atom c output [r_text parser key]] [r_buffer_byte c output 32]
+    [r_canonical_value c output parser [r_node_get parser key 56] [add depth 1]]
+   ]]
+   [drop keys]
+  ] [
+   [let item [r_node_get parser node 32]] [let first +]
+   [while [ne item 0] [
+    [if [not first] [[r_buffer_byte c output 32]]]
+    [r_canonical_value c output parser item [add depth 1]]
+    [set first -] [set item [r_node_get parser item 56]]
+   ]]
+  ]]
+  [r_buffer_byte c output [select [eq kind r_list] 93 41]] [ret]
+ ]]
+ [fn r_canonical_document m [c:m parser:m] [
+  [let output [r_buffer c 4096 4194304]] [r_buffer_text c output '!1 ']
+  [r_canonical_value c output parser [r_root parser] 0]
+  [return [r_buffer_finish c output]]
+ ]]
+])

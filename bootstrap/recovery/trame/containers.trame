@@ -75,6 +75,23 @@
   [if [eq [getm [getm map 1] index] nil] [[return r_none]]]
   [return [get64 [getm map 2] [mul index 8]]]
  ]]
+ [fn r_map_find_span u64 [c:m map:m bytes:m first count] [
+  [r_need c [both [le first [len bytes]] [le count [sub [len bytes] first]]] r_internal 0 first 'map lookup span outside its source']
+  [let hash 0xcbf29ce484222325]
+  [for index first [add first count] [[set hash [mulw [xor hash [get8 bytes index]] 0x100000001b3]]]]
+  [let capacity [get64 [getm map 0] 8]] [let table [getm map 1]]
+  [let index [and hash [sub capacity 1]]]
+  [for probe 0 capacity [
+   [let key [getm table index]]
+   [if [eq key nil] [[return r_none]]]
+   [if [both [eq [len key] count] [eq [compare key 0 bytes first count] [cast i64 0]]] [
+    [return [get64 [getm map 2] [mul index 8]]]
+   ]]
+   [set index [and [add index 1] [sub capacity 1]]]
+  ]]
+  [r_fail c r_internal 0 capacity 'map span probe exhausted retained capacity']
+  [return r_none]
+ ]]
  [fn r_map_insert b [c:m map:m key:m value] [
   [let header [getm map 0]] [let used [get64 header 0]]
   [let capacity [get64 header 8]] [let maximum [get64 header 16]]

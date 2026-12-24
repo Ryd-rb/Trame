@@ -1,0 +1,102 @@
+!s2 (name RecoveryM1Integer decls [
+ [const r_big_stride 1040]
+ [fn r_big_used u64 [pool:m slot] [[return [get64 pool [mul slot r_big_stride]]]]]
+ [fn r_big_negative b [pool:m slot] [[return [ne [get64 pool [add [mul slot r_big_stride] 8]] 0]]]]
+ [fn r_big_limb u64 [pool:m slot index] [[return [get32 pool [add [add [mul slot r_big_stride] 16] [mul index 4]]]]]]
+ [fn r_big_put v [pool:m slot index value] [[put32 pool [add [add [mul slot r_big_stride] 16] [mul index 4]] [and value 0xffffffff]] [ret]]]
+ [fn r_big_header v [pool:m slot count negative:b] [
+  [put64 pool [mul slot r_big_stride] count]
+  [put64 pool [add [mul slot r_big_stride] 8] [select negative 1 0]] [ret]
+ ]]
+ [fn r_big_normalize v [c:m pool:m slot] [
+  [let count [r_big_used pool slot]]
+  [while [both [ne count 0] [eq [r_big_limb pool slot [sub count 1]] 0]] [[set count [sub count 1]]]]
+  [if [gt count 128] [[r_m1_unresolved c 'contract.integer' 'independent exact-integer bound exhausted']]]
+  [put64 pool [mul slot r_big_stride] count]
+  [if [eq count 0] [[put64 pool [add [mul slot r_big_stride] 8] 0]]]
+  [ret]
+ ]]
+ [fn r_big_small v [pool:m slot value] [
+  [r_big_header pool slot [select [eq value 0] 0 1] -]
+  [r_big_put pool slot 0 value] [ret]
+ ]]
+ [fn r_big_copy v [pool:m destination source] [
+  [copy pool [mul destination r_big_stride] pool [mul source r_big_stride] [add 16 [mul [r_big_used pool source] 4]]]
+  [ret]
+ ]]
+ [fn r_big_magnitude_order i64 [pool:m a b] [
+  [let ac [r_big_used pool a]] [let bc [r_big_used pool b]]
+  [if [lt ac bc] [[return [bits i64 r_none]]]]
+  [if [gt ac bc] [[return [cast i64 1]]]]
+  [let index ac]
+  [while [gt index 0] [
+   [set index [sub index 1]]
+   [let av [r_big_limb pool a index]] [let bv [r_big_limb pool b index]]
+   [if [lt av bv] [[return [bits i64 r_none]]]]
+   [if [gt av bv] [[return [cast i64 1]]]]
+  ]]
+  [return [cast i64 0]]
+ ]]
+ [fn r_big_order i64 [pool:m a b] [
+  [let an [r_big_negative pool a]] [let bn [r_big_negative pool b]]
+  [if [ne an bn] [[return [select an [bits i64 r_none] [cast i64 1]]]]]
+  [let order [r_big_magnitude_order pool a b]]
+  [return [select an [sub [cast i64 0] order] order]]
+ ]]
+ [fn r_big_sum v [c:m pool:m destination a b negative:b] [
+  [let ac [r_big_used pool a]] [let bc [r_big_used pool b]]
+  [let count [r_max ac bc]] [let carry 0]
+  [for index 0 count [
+   [let av [select [lt index ac] [r_big_limb pool a index] 0]]
+   [let bv [select [lt index bc] [r_big_limb pool b index] 0]]
+   [let value [add [add av bv] carry]]
+   [r_big_put pool destination index value] [set carry [lsr value 32]]
+  ]]
+  [if [ne carry 0] [[r_big_put pool destination count carry] [set count [add count 1]]]]
+  [r_big_header pool destination count negative] [r_big_normalize c pool destination] [ret]
+ ]]
+ [fn r_big_difference v [c:m pool:m destination a b negative:b] [
+  [let ac [r_big_used pool a]] [let bc [r_big_used pool b]] [let borrow 0]
+  [for index 0 ac [
+   [let av [r_big_limb pool a index]]
+   [let bv [add [select [lt index bc] [r_big_limb pool b index] 0] borrow]]
+   [r_big_put pool destination index [subw av bv]]
+   [set borrow [select [lt av bv] 1 0]]
+  ]]
+  [r_need c [eq borrow 0] r_internal 0 0 'exact-integer magnitude subtraction reversed']
+  [r_big_header pool destination ac negative] [r_big_normalize c pool destination] [ret]
+ ]]
+ [fn r_big_add v [c:m pool:m destination a b subtract:b] [
+  [let an [r_big_negative pool a]]
+  [let bn [ne [r_big_negative pool b] [both subtract [ne [r_big_used pool b] 0]]]]
+  [if [eq an bn] [[r_big_sum c pool destination a b an] [ret]]]
+  [let order [r_big_magnitude_order pool a b]]
+  [if [lt order [cast i64 0]] [[r_big_difference c pool destination b a bn]] [[r_big_difference c pool destination a b an]]]
+  [ret]
+ ]]
+ [fn r_big_product v [c:m pool:m destination a b] [
+  [let ac [r_big_used pool a]] [let bc [r_big_used pool b]]
+  [if [either [eq ac 0] [eq bc 0]] [[r_big_small pool destination 0] [ret]]]
+  [let count [add ac bc]]
+  [r_need c [le count 256] r_internal 0 count 'exact-integer product exceeds physical limb workspace']
+  [for index 0 count [[r_big_put pool destination index 0]]]
+  [for left 0 ac [
+   [let av [r_big_limb pool a left]] [let carry 0]
+   [for right 0 bc [
+    [let index [add left right]]
+    [let value [add [add [mul av [r_big_limb pool b right]] [r_big_limb pool destination index]] carry]]
+    [r_big_put pool destination index value] [set carry [lsr value 32]]
+   ]]
+   [r_big_put pool destination [add left bc] carry]
+  ]]
+  [r_big_header pool destination count [ne [r_big_negative pool a] [r_big_negative pool b]]]
+  [r_big_normalize c pool destination] [ret]
+ ]]
+ [fn r_big_u16 u64 [c:m pool:m slot input] [
+  [let count [r_big_used pool slot]]
+  [if [either [r_big_negative pool slot] [either [gt count 1] [both [ne count 0] [gt [r_big_limb pool slot 0] 65535]]]] [
+   [r_m1_reject c 'contract.range' 'selected mathematical result is outside0..65535' input]
+  ]]
+  [return [select [eq count 0] 0 [r_big_limb pool slot 0]]]
+ ]]
+])

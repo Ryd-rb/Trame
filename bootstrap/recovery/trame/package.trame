@@ -1,30 +1,4 @@
 !s2 (name RecoveryPackage decls [
- [fn r_atom v [c:m builder:m value:m] [
-  [let bare [gt [len value] 0]]
-  [if bare [
-   [set bare [r_initial [get8 value 0]]]
-   [for index 1 [len value] [[if [not [r_continued [get8 value index]]] [[set bare -]]]]]
-  ]]
-  [if bare [[r_buffer_text c builder value] [ret]]]
-  [r_buffer_byte c builder 39]
-  [for index 0 [len value] [
-   [let byte [get8 value index]]
-   [if [either [eq byte 39] [eq byte 92]] [[r_buffer_byte c builder 92] [r_buffer_byte c builder byte]] [
-    [if [eq byte 10] [[r_buffer_byte c builder 92] [r_buffer_byte c builder 110]] [
-     [if [eq byte 13] [[r_buffer_byte c builder 92] [r_buffer_byte c builder 114]] [
-      [if [eq byte 9] [[r_buffer_byte c builder 92] [r_buffer_byte c builder 116]] [
-       [if [either [lt byte 32] [eq byte 127]] [
-        [r_buffer_byte c builder 92] [r_buffer_text c builder 'u{']
-        [if [ge byte 16] [[r_buffer_byte c builder [r_hex_byte [lsr byte 4]]]]]
-        [r_buffer_byte c builder [r_hex_byte [and byte 15]]] [r_buffer_byte c builder 125]
-       ] [[r_buffer_byte c builder byte]]]
-      ]]
-     ]]
-    ]]
-   ]]
-  ]]
-  [r_buffer_byte c builder 39] [ret]
- ]]
  [fn r_windows_names m [c:m] [
   [let names [r_refs c 10]]
   [putm names 0 'sources.bin'] [putm names 1 'lengths.bin']
