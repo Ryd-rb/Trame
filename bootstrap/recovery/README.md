@@ -25,8 +25,8 @@ intact until the complete replacement passes. See [TRUST.md](TRUST.md).
 The draft currently covers the closed source bootstrap, bounded event
 comparison, Windows PE checks and finite profiles 1–5. It has not been run.
 Its initial control entry is trame/control_main.trame, with an optional
-family name. The remaining commands and control families are still being
-ported.
+family name. Development exercise/trials code is also drafted. The
+remaining commands and control families are still being ported.
 
 After the first frozen batch, authorized diagnosis also read the original
 public hardware and sparse-minimum library subjects. TRUST.md records those

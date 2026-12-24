@@ -7,6 +7,19 @@
    [if [ne count 5] [[r_usage c]]]
    [r_success c command [r_host_command c [os_arg 2] [os_arg 3] [os_arg 4]]] [ret]
   ]]
+  [if [r_bytes_equal command 'exercise'] [
+   [if [ne count 4] [[r_usage c]]]
+   [r_success c command [r_exercise_command c [os_arg 2] [os_arg 3]]] [ret]
+  ]]
+  [if [r_bytes_equal command 'trials'] [
+   [if [ne count 5] [[r_usage c]]]
+   [let result [r_trials_command c [os_arg 2] [os_arg 3] [os_arg 4]]]
+   [r_write_text c 1 '!1 (format trame.recovery-result/1 operation trials status observed calls ']
+   [r_write_nat c 1 [get64 result 0]] [r_write_text c 1 ' completed '] [r_write_nat c 1 [get64 result 8]]
+   [r_write_text c 1 ' bytes '] [r_write_nat c 1 [get64 result 16]] [r_write_text c 1 ')\n']
+   [r_need c [eq [os_flush 1] 0] r_io 0 0 'cannot write trials observation summary']
+   [drop result] [ret]
+  ]]
   [if [r_bytes_equal command 'freeze'] [
    [if [ne count 4] [[r_usage c]]]
    [r_freeze c [os_arg 2] [os_arg 3]] [r_success c 'freeze' 0] [ret]

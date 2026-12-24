@@ -25,8 +25,15 @@ return time and post execution cost stay separate. The full-only host
 command interprets the supplied original boot_emit source and validates
 the specified output envelope. It does not prove the shared host
 compiler's emitted native semantics. The initial Trame control entry
-contains eight draft families and is not the retained 33-family campaign.
+contains twelve draft families and is not the retained 33-family campaign.
 No new Trame source has been compiled, checked or executed.
+
+Development-only exercise and trials are drafted separately from the
+verification-only source set. Trials preserve initialized patches,
+uninitialized zero holes, complete writable bytes and per-byte marks,
+ordered memory records and final completed ticks. Their controls include
+exact and short fuel, partial trace budgets, overlap refusal and
+zero-length objects. These are observation tools, not artifact admission.
 
 During this port, the public bootstrap/rivo/rv/INTERFACE.md bank and branch
 contract read also exposed its demonstration output bytes/digests. Those

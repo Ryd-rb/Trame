@@ -74,21 +74,34 @@
   [for i 0 index [[set current [r_node_get parser current 56]]]]
   [return current]
  ]]
- [fn r_text m [parser:m id] [
-  [r_need [getm parser 4] [eq [r_node_get parser id 0] r_string] r_invalid [get64 [getm parser 1] 8] [r_node_get parser id 8] 'expected string']
+ [fn r_text_part m [parser:m id part] [
+  [r_need [getm parser 4] [eq [r_node_get parser id 0] r_string] r_invalid part [r_node_get parser id 8] 'expected string']
   [return [r_node_payload parser id]]
  ]]
- [fn r_name m [parser:m id] [
-  [let text [r_text parser id]]
-  [r_need [getm parser 4] [r_identifier text] r_invalid [get64 [getm parser 1] 8] [r_node_get parser id 8] 'invalid identifier']
+ [fn r_text m [parser:m id] [[return [r_text_part parser id [get64 [getm parser 1] 8]]]]]
+ [fn r_name_part m [parser:m id part] [
+  [let text [r_text_part parser id part]]
+  [r_need [getm parser 4] [r_identifier text] r_invalid part [r_node_get parser id 8] 'invalid identifier']
   [return text]
+ ]]
+ [fn r_name m [parser:m id] [
+  [return [r_name_part parser id [get64 [getm parser 1] 8]]]
  ]]
  [fn r_uint u64 [parser:m id] [
   [r_need [getm parser 4] [eq [r_node_get parser id 0] r_unsigned] r_invalid [get64 [getm parser 1] 8] [r_node_get parser id 8] 'expected unsigned record field']
   [return [r_node_get parser id 24]]
  ]]
+ [fn r_list_part v [parser:m id part] [
+  [r_need [getm parser 4] [eq [r_node_get parser id 0] r_list] r_invalid part [r_node_get parser id 8] 'expected ordered tuple']
+  [ret]
+ ]]
+ [fn r_arity_part v [parser:m id count part] [
+  [r_list_part parser id part]
+  [r_need [getm parser 4] [eq [r_node_get parser id 48] count] r_invalid part [r_node_get parser id 8] 'incorrect tuple arity']
+  [ret]
+ ]]
  [fn r_arity v [parser:m id count] [
-  [r_need [getm parser 4] [both [eq [r_node_get parser id 0] r_list] [eq [r_node_get parser id 48] count]] r_invalid [get64 [getm parser 1] 8] [r_node_get parser id 8] 'incorrect tuple arity']
+  [r_arity_part parser id count [get64 [getm parser 1] 8]]
   [ret]
  ]]
  [fn r_field u64 [parser:m record key:m] [

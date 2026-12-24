@@ -1,0 +1,58 @@
+!s2 (name RecoveryDevelopmentValues decls [
+ [fn r_development_value u64 [c:m parser:m node extents:m output:m offset trial:b] [
+  [let kind [r_node_get parser node 0]]
+  [if [eq kind r_unsigned] [
+   [r_w_set output offset [r_node_get parser node 24] 0] [return 6]
+  ]]
+  [if [eq kind r_boolean] [
+   [r_w_set output offset [r_node_get parser node 24] 0] [return 1]
+  ]]
+  [r_list_node parser node]
+  [r_need c [ne [r_node_get parser node 48] 0] r_invalid 0 [r_node_get parser node 8] 'exercise value is empty']
+  [let tag [r_text parser [r_child parser node 0]]]
+  [if [r_bytes_equal tag 'ptr'] [
+   [r_arity parser node 3]
+   [let identity [r_uint parser [r_child parser node 1]]]
+   [let position [r_uint parser [r_child parser node 2]]]
+   [r_need c [both [lt identity [div [len extents] 8]] [le position [get64 extents [mul identity 8]]]] r_invalid 0 [r_node_get parser node 8] [select trial 'trials pointer identity or position invalid' 'exercise pointer identity or position invalid']]
+   [r_w_set output offset position identity] [return 2]
+  ]]
+  [let code [r_type_code parser [r_child parser node 0]]]
+  [r_need c [both [ge code 3] [le code 12]] r_invalid 0 [r_node_get parser node 8] 'exercise typed value must be integer']
+  [if [eq [r_type_width code] 128] [
+   [r_arity parser node 3]
+   [r_w_set output offset [r_uint parser [r_child parser node 1]] [r_uint parser [r_child parser node 2]]]
+  ] [
+   [r_arity parser node 2]
+   [let low [r_uint parser [r_child parser node 1]]]
+   [r_need c [le low [r_n_mask [r_type_width code]]] r_invalid 0 [r_node_get parser node 8] 'exercise integer bits exceed declared width']
+   [r_w_set output offset low 0]
+  ]]
+  [return code]
+ ]]
+ [fn r_development_values m [c:m parser:m node extents:m types:m caseIndex trial:b message:m] [
+  [r_list_node parser node]
+  [let count [r_node_get parser node 48]]
+  [r_need c [eq count [div [len types] 8]] r_invalid caseIndex [r_node_get parser node 8] 'development ordered tuple width differs']
+  [let values [r_alloc c [mul count 16]]] [let item [r_node_get parser node 32]] [let index 0]
+  [while [ne item 0] [
+   [let code [r_development_value c parser item extents values [mul index 16] trial]]
+   [r_need c [eq code [get64 types [mul index 8]]] r_invalid caseIndex [r_node_get parser item 8] message]
+   [set item [r_node_get parser item 56]] [set index [add index 1]]
+  ]]
+  [return values]
+ ]]
+ [fn r_trial_boolean b [c:m parser:m node] [
+  [r_need c [eq [r_node_get parser node 0] r_boolean] r_invalid 0 [r_node_get parser node 8] 'trials flag must be a Boolean']
+  [return [ne [r_node_get parser node 24] 0]]
+ ]]
+ [fn r_trial_hex m [c:m parser:m node] [
+  [let text [r_text parser node]]
+  [r_need c [both [eq [rem [len text] 2] 0] [r_lower_hex text]] r_invalid 0 [r_node_get parser node 8] 'trials patch must contain whole lowercase hexadecimal bytes']
+  [let bytes [r_alloc c [div [len text] 2]]]
+  [for index 0 [len bytes] [
+   [put8 bytes index [or [shl [r_hex_value [get8 text [mul index 2]]] 4] [r_hex_value [get8 text [add [mul index 2] 1]]]]]
+  ]]
+  [return bytes]
+ ]]
+])

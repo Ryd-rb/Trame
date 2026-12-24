@@ -1,0 +1,65 @@
+!s2 (name RecoveryIntervals decls [
+ [fn r_interval_tree m [c:m maximum] [
+  [r_need c [le maximum 0x0666666666666665] r_internal 0 maximum 'interval arena size is not representable']
+  [let tree [r_refs c 2]] [putm tree 0 [r_alloc c 16]]
+  [let arena [r_buffer c 40 [mul [add maximum 1] 40]]]
+  [for index 0 5 [[r_buffer_u64 c arena 0]]]
+  [putm tree 1 arena] [return tree]
+ ]]
+ [fn r_interval_get u64 [tree:m node field] [[return [get64 [getm [getm tree 1] 1] [add [mul node 40] field]]]]]
+ [fn r_interval_put v [tree:m node field value] [[put64 [getm [getm tree 1] 1] [add [mul node 40] field] value] [ret]]]
+ [fn r_interval_height u64 [tree:m node] [[return [select [eq node 0] 0 [r_interval_get tree node 32]]]]]
+ [fn r_interval_update v [tree:m node] [
+  [r_interval_put tree node 32 [add 1 [r_max [r_interval_height tree [r_interval_get tree node 16]] [r_interval_height tree [r_interval_get tree node 24]]]]]
+  [ret]
+ ]]
+ [fn r_interval_right u64 [tree:m root] [
+  [let next [r_interval_get tree root 16]] [let middle [r_interval_get tree next 24]]
+  [r_interval_put tree root 16 middle] [r_interval_put tree next 24 root]
+  [r_interval_update tree root] [r_interval_update tree next] [return next]
+ ]]
+ [fn r_interval_left u64 [tree:m root] [
+  [let next [r_interval_get tree root 24]] [let middle [r_interval_get tree next 16]]
+  [r_interval_put tree root 24 middle] [r_interval_put tree next 16 root]
+  [r_interval_update tree root] [r_interval_update tree next] [return next]
+ ]]
+ [fn r_interval_insert u64 [c:m tree:m root first past] [
+  [if [eq root 0] [
+   [let arena [getm tree 1]] [let node [div [r_buffer_len arena] 40]]
+   [r_buffer_u64 c arena first] [r_buffer_u64 c arena past]
+   [r_buffer_u64 c arena 0] [r_buffer_u64 c arena 0] [r_buffer_u64 c arena 1]
+   [return node]
+  ]]
+  [let low [r_interval_get tree root 0]] [let high [r_interval_get tree root 8]]
+  [if [le past low] [
+   [let child [r_interval_insert c tree [r_interval_get tree root 16] first past]]
+   [r_interval_put tree root 16 child]
+  ] [
+   [if [ge first high] [
+    [let child [r_interval_insert c tree [r_interval_get tree root 24] first past]]
+    [r_interval_put tree root 24 child]
+   ] [[put64 [getm tree 0] 8 1] [return root]]]
+  ]]
+  [if [ne [get64 [getm tree 0] 8] 0] [[return root]]]
+  [r_interval_update tree root]
+  [let left [r_interval_get tree root 16]] [let right [r_interval_get tree root 24]]
+  [let lh [r_interval_height tree left]] [let rh [r_interval_height tree right]]
+  [if [gt lh [add rh 1]] [
+   [if [gt first [r_interval_get tree left 0]] [[r_interval_put tree root 16 [r_interval_left tree left]]]]
+   [return [r_interval_right tree root]]
+  ]]
+  [if [gt rh [add lh 1]] [
+   [if [lt first [r_interval_get tree right 0]] [[r_interval_put tree root 24 [r_interval_right tree right]]]]
+   [return [r_interval_left tree root]]
+  ]]
+  [return root]
+ ]]
+ [fn r_interval_add b [c:m tree:m first past] [
+  [r_need c [lt first past] r_internal 0 first 'interval must be positive and half open']
+  [put64 [getm tree 0] 8 0]
+  [let root [r_interval_insert c tree [get64 [getm tree 0] 0] first past]]
+  [put64 [getm tree 0] 0 root]
+  [return [eq [get64 [getm tree 0] 8] 0]]
+ ]]
+ [fn r_interval_drop v [tree:m] [[r_buffer_drop [getm tree 1]] [drop [getm tree 0]] [drop tree] [ret]]]
+])
