@@ -7,7 +7,6 @@ use std::{
     fs,
     io::Write,
     path::{Path, PathBuf},
-    sync::atomic::{AtomicU64, Ordering},
 };
 use trame_wire::compact::{Value, value};
 
@@ -137,18 +136,27 @@ impl Stage {
         })
     }
     fn create(parent: &Path, guard: &Path) -> Result<PathBuf> {
-        static ID: AtomicU64 = AtomicU64::new(0);
         output::directory(parent)?;
-        let p = parent.join(format!(
-            ".rivo-stage-{}-{}",
-            std::process::id(),
-            ID.fetch_add(1, Ordering::Relaxed)
-        ));
-        if p == guard {
-            return Err(reject("driver.path", "reserved stage"));
+        // A previous process can have the same PID. Its failed output
+        // belongs to that attempt. Never open it or clear it for reuse.
+        for slot in 0..64 {
+            let name = format!(".rivo-stage-{}-{slot}", std::process::id());
+            let p = parent.join(&name);
+            if p == guard
+                || (cfg!(windows)
+                    && guard
+                        .file_name()
+                        .is_some_and(|s| s.eq_ignore_ascii_case(std::ffi::OsStr::new(&name))))
+            {
+                return Err(reject("driver.path", "reserved stage"));
+            }
+            match fs::create_dir(&p) {
+                Ok(()) => return Ok(p),
+                Err(e) if e.kind() == std::io::ErrorKind::AlreadyExists => continue,
+                Err(e) => return Err(e.into()),
+            }
         }
-        fs::create_dir(&p)?;
-        Ok(p)
+        Err(pending("driver.stage", "no fresh stage slot"))
     }
     pub fn dir(&self) -> &Path {
         &self.root
@@ -176,6 +184,37 @@ impl Stage {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn retained_stages_survive_pid_reuse() {
+        let pid = std::process::id();
+        let base = std::env::temp_dir().join(format!("rivo-peer-test-{pid}"));
+        fs::create_dir(&base).unwrap();
+        let path = |slot| base.join(format!(".rivo-stage-{pid}-{slot}"));
+        assert!(Stage::new(&path(0), &[]).is_err());
+        #[cfg(windows)]
+        assert!(Stage::new(&base.join(format!(".RIVO-STAGE-{pid}-0")), &[]).is_err());
+        fs::create_dir(path(0)).unwrap();
+        let evidence = path(0).join("failure");
+        write(&evidence, b"preserve").unwrap();
+        let out = base.join("output");
+        let s = Stage::new(&out, &[]).unwrap();
+        assert_eq!(s.dir(), path(1));
+        s.commit(&Tree::new()).unwrap();
+        let s = Stage::replay(&out).unwrap();
+        assert_eq!(s.dir(), path(1));
+        s.commit(&Tree::new()).unwrap();
+        for slot in 1..64 {
+            fs::create_dir(path(slot)).unwrap();
+        }
+        assert!(Stage::replay(&out).is_err());
+        assert_eq!(output::read(&evidence).unwrap(), b"preserve");
+        fs::remove_file(evidence).unwrap();
+        for slot in 0..64 {
+            fs::remove_dir(path(slot)).unwrap();
+        }
+        fs::remove_dir(out).unwrap();
+        fs::remove_dir(base).unwrap();
+    }
     #[test]
     fn caller_and_failed_stages_survive_collisions_and_unknown_writes() {
         let t = std::env::temp_dir().join(format!("rivo-stage-test-{}", std::process::id()));

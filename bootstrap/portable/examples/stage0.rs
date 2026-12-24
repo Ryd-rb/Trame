@@ -1,8 +1,15 @@
 //! Development only. Prepare and independently check the source binding
 //! in a separate process before invoking the installed pure driver.
 #![forbid(unsafe_code)]
-use std::{env, fs, io::{self, Write}, path::Path};
-use trame_portable::{difference, hosted::{self, CAPACITIES, Driver, FILES, LENGTHS, LIMIT, LINKED, SOURCES}};
+use std::{
+    env, fs,
+    io::{self, Write},
+    path::Path,
+};
+use trame_portable::{
+    difference,
+    hosted::{self, CAPACITIES, Driver, FILES, LENGTHS, LIMIT, LINKED, SOURCES},
+};
 
 fn publish(path: &Path, names: &[&str], data: &[Vec<u8>]) -> io::Result<()> {
     assert_eq!(names.len(), data.len());
@@ -23,9 +30,24 @@ fn main() -> Result<(), String> {
         let [linked, words, sites] = hosted::prepare()?;
         return publish(
             Path::new(dir),
-            &["sources.bin", "lengths.bin", "linked.trame", "code.words", "sites.tsv", "input.trc"],
-            &[SOURCES.to_vec(), LENGTHS.to_vec(), linked, words, sites, hosted::INPUT.to_vec()],
-        ).map_err(|e| e.to_string());
+            &[
+                "sources.bin",
+                "lengths.bin",
+                "linked.trame",
+                "code.words",
+                "sites.tsv",
+                "input.trc",
+            ],
+            &[
+                SOURCES.to_vec(),
+                LENGTHS.to_vec(),
+                linked,
+                words,
+                sites,
+                hosted::INPUT.to_vec(),
+            ],
+        )
+        .map_err(|e| e.to_string());
     }
     let [op, dir, out] = args.as_slice() else {
         return Err("prepare NEW | produce BINDING NEW | events BINDING NEW".into());
@@ -35,7 +57,12 @@ fn main() -> Result<(), String> {
         return Err("unknown stage".into());
     }
     let read = |name| fs::read(Path::new(dir).join(name)).map_err(|e| format!("{name}: {e}"));
-    for (name, expected) in [("sources.bin", SOURCES), ("lengths.bin", LENGTHS), ("linked.trame", LINKED), ("input.trc", hosted::INPUT)] {
+    for (name, expected) in [
+        ("sources.bin", SOURCES),
+        ("lengths.bin", LENGTHS),
+        ("linked.trame", LINKED),
+        ("input.trc", hosted::INPUT),
+    ] {
         if let Some(d) = difference(expected, &read(name)?) {
             return Err(format!("{name}: {d:?}"));
         }
@@ -63,7 +90,9 @@ fn main() -> Result<(), String> {
             return Err(format!("C0 {}: {d:?}", FILES[i]));
         }
     }
-    let (ticks, manifest) = driver.package(&files).map_err(|e| format!("package {e:?}"))?;
+    let (ticks, manifest) = driver
+        .package(&files)
+        .map_err(|e| format!("package {e:?}"))?;
     eprintln!("pack_installed ticks={ticks}");
     let mut members = vec!["sources.bin", "lengths.bin"];
     members.extend(FILES);

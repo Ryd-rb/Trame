@@ -40,7 +40,7 @@ export function testDriver(site){
     const p=spawnSync(binary,args,{cwd:runs,env,windowsHide:true,stdio:['ignore','pipe','pipe'],
       timeout:1200000,maxBuffer:4<<20,encoding:'utf8'});
     if(p.error) throw p.error;
-    assert.equal(p.status,rc,JSON.stringify([args,p.status,p.stdout,p.stderr]));
+    assert.equal(p.status,rc,JSON.stringify([args,p.pid,p.status,p.stdout,p.stderr]));
     assert.equal(p.stderr,'');
     assert.match(p.stdout,/^!1 [^\r\n]+\n?$/);
     const v=parse(p.stdout);

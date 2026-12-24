@@ -30,11 +30,9 @@ fn describe_rejection(
                 .iter()
                 .enumerate()
                 .map(|(index, item)| match item {
-                    Decl::Function(peer) if index != i => Decl::Import(
-                        peer.name.clone(),
-                        Kind::Procedure,
-                        peer.contract.clone(),
-                    ),
+                    Decl::Function(peer) if index != i => {
+                        Decl::Import(peer.name.clone(), Kind::Procedure, peer.contract.clone())
+                    }
                     _ => item.clone(),
                 })
                 .collect(),
@@ -67,7 +65,11 @@ pub fn install(
         assert_eq!(fields.len(), 2);
         let path = fields[0].as_str().unwrap();
         assert!(path.ends_with(".trame"));
-        assert!(Path::new(path).components().all(|c| matches!(c, Component::Normal(_))));
+        assert!(
+            Path::new(path)
+                .components()
+                .all(|c| matches!(c, Component::Normal(_)))
+        );
         println!("cargo:rerun-if-changed=../../{path}");
         let bytes = fs::read(Path::new("../..").join(path)).unwrap();
         assert!(!bytes.is_empty() && bytes.len() <= 4 * 1024 * 1024 - source.len());
@@ -97,16 +99,14 @@ pub fn install(
         }
         for d in &module.decls {
             match d {
-                Decl::Import(symbol, Kind::Procedure, id) => {
-                    match model.function(symbol) {
-                        Ok(f) if &f.contract == id => {}
-                        Ok(f) => errors.push(format!(
-                            "{path}: imported {symbol} as {id}, declared as {}",
-                            f.contract
-                        )),
-                        Err(_) => errors.push(format!("{path}: no earlier provider of {symbol}")),
-                    }
-                }
+                Decl::Import(symbol, Kind::Procedure, id) => match model.function(symbol) {
+                    Ok(f) if &f.contract == id => {}
+                    Ok(f) => errors.push(format!(
+                        "{path}: imported {symbol} as {id}, declared as {}",
+                        f.contract
+                    )),
+                    Err(_) => errors.push(format!("{path}: no earlier provider of {symbol}")),
+                },
                 Decl::Function(f) => {
                     let abi = Contract {
                         inputs: f.inputs.clone(),
@@ -129,9 +129,18 @@ pub fn install(
         }
         model.entry = module.entry;
         model.name = module.name;
-        model.decls.extend(module.decls.into_iter().filter(|d| matches!(d, Decl::Function(_))));
+        model.decls.extend(
+            module
+                .decls
+                .into_iter()
+                .filter(|d| matches!(d, Decl::Function(_))),
+        );
     }
-    assert!(errors.is_empty(), "driver source diagnostics:\n{}", errors.join("\n"));
+    assert!(
+        errors.is_empty(),
+        "driver source diagnostics:\n{}",
+        errors.join("\n")
+    );
     assert_eq!(model.entry, "build_exe");
     assert_eq!(model.decls.len(), signatures.len());
     model.validate(&signatures).expect("installed driver");

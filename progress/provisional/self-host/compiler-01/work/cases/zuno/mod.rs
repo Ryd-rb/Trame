@@ -84,7 +84,14 @@ fn field_capacity_and_zero_ranges() {
             assert_eq!(out, want);
         }
     }
-    for (a, b, cap) in [(3, 20, 20), (7, 8, 8), (8, 24, 24), (3, 20, 19), (9, 9, 9), (9, 5, 5)] {
+    for (a, b, cap) in [
+        (3, 20, 20),
+        (7, 8, 8),
+        (8, 24, 24),
+        (3, 20, 19),
+        (9, 9, 9),
+        (9, 5, 5),
+    ] {
         let mut out = [0xa5; 32];
         let mut marks = [0; 4];
         let trace = call(
@@ -110,14 +117,22 @@ fn operand_layout_and_emission() {
     // One local, signed i8 -1, then a two-limb u128. The second pair is RCX/R8.
     let code = words(&[17, 8, u64::MAX, 7, 5, 9, 0]);
     let mut expected = vec![0x49, 0x8b, 0x86, 16, 0, 0, 0, 0x49, 0x8b, 0x96, 24, 0, 0, 0];
-    for (op, bits) in [([0x48, 0xb9], 255u64), ([0x49, 0xb8], 0), ([0x49, 0xb9], 5), ([0x49, 0xba], 9)] {
+    for (op, bits) in [
+        ([0x48, 0xb9], 255u64),
+        ([0x49, 0xb8], 0),
+        ([0x49, 0xb9], 5),
+        ([0x49, 0xba], 9),
+    ] {
         expected.extend(op);
         expected.extend(bits.to_le_bytes());
     }
     for cap in [0, 104, 154] {
         let mut out = [0xa5; 160];
         let mut marks = [0; 20];
-        let mut mem = [Region::input(&code, 8), work(&mut out, &mut marks, 1).unwrap()];
+        let mut mem = [
+            Region::input(&code, 8),
+            work(&mut out, &mut marks, 1).unwrap(),
+        ];
         for (reg, i, start, end) in [(0, 0, 100, 114), (1, 1, 114, 134), (2, 3, 134, 154)] {
             let trace = call(
                 "xoperand",
@@ -158,15 +173,30 @@ fn decoder_records_only_operand_starts_before_count_rejection() {
         (vec![8, 255, 0], 0, vec![]),
         (vec![17, 0], 0, vec![]),
         (vec![16], 0, vec![(0, 6)]),
-        (vec![16, 8, u64::MAX, 7, 2, 3, 0], 7, vec![(0, 6), (1, 8), (3, 7)]),
-        ([vec![16; 256], vec![0]].concat(), 257, (0..256).map(|i| (i, 6)).collect()),
-        ([vec![16; 257], vec![0]].concat(), 0, (0..257).map(|i| (i, 6)).collect()),
+        (
+            vec![16, 8, u64::MAX, 7, 2, 3, 0],
+            7,
+            vec![(0, 6), (1, 8), (3, 7)],
+        ),
+        (
+            [vec![16; 256], vec![0]].concat(),
+            257,
+            (0..256).map(|i| (i, 6)).collect(),
+        ),
+        (
+            [vec![16; 257], vec![0]].concat(),
+            0,
+            (0..257).map(|i| (i, 6)).collect(),
+        ),
     ] {
         let code = words(&stream);
         let n = stream.len() as u64;
         let mut scratch = vec![0; 8 * (64 + 7 * 258)];
         let mut marks = vec![0; scratch.len() / 8];
-        let mut mem = [Region::input(&code, 8), work(&mut scratch, &mut marks, 8).unwrap()];
+        let mut mem = [
+            Region::input(&code, 8),
+            work(&mut scratch, &mut marks, 8).unwrap(),
+        ];
         put(&mut mem, 1, 0, n);
         put(&mut mem, 1, 64 + 5 * n, 6);
         let args = [base(0), w(n), base(1), w(1), w(0)];
@@ -189,7 +219,12 @@ fn decoder_records_only_operand_starts_before_count_rejection() {
             assert_eq!(reads, 1);
         }
         if end == 7 {
-            call("nvalue", &[base(0), w(n), base(1), w(1), w(1)], &mut mem, &[w(3)]);
+            call(
+                "nvalue",
+                &[base(0), w(n), base(1), w(1), w(1)],
+                &mut mem,
+                &[w(3)],
+            );
             call("nadvance", &[base(0), w(3)], &mut mem, &[w(6)]);
         }
     }
@@ -201,22 +236,45 @@ fn edge_checks_owner_and_both_terminators() {
     let code = words(&[1, 16, 7, 5, 6, 0, 6, 7, 0, 6, 0]);
     let mut scratch = [0; 8 * 144];
     let mut marks = [0; 144];
-    let mut mem = [Region::input(&code, 8), work(&mut scratch, &mut marks, 8).unwrap()];
+    let mut mem = [
+        Region::input(&code, 8),
+        work(&mut scratch, &mut marks, 8).unwrap(),
+    ];
     for (i, value) in [(0, 11), (2, 2), (64 + 22 + 1, 3)] {
         put(&mut mem, 1, i, value);
     }
     // A foreign edge must fail even before the parameter pointer is initialized.
-    call("edge_sig", &[base(0), base(1), w(2), w(0)], &mut mem, &[Slot::flag(false)]);
+    call(
+        "edge_sig",
+        &[base(0), base(1), w(2), w(0)],
+        &mut mem,
+        &[Slot::flag(false)],
+    );
     put(&mut mem, 1, 64 + 11 + 1, 6);
     put(&mut mem, 1, 64 + 66 + 1, 6);
     let args = [base(0), base(1), w(9), w(1)];
     call("value_sig", &args, &mut mem, &[Slot::flag(false)]);
     put(&mut mem, 1, 64 + 66 + 2, 7);
-    call("edge_sig", &[base(0), base(1), w(3), w(0)], &mut mem, &[Slot::flag(true)]);
+    call(
+        "edge_sig",
+        &[base(0), base(1), w(3), w(0)],
+        &mut mem,
+        &[Slot::flag(true)],
+    );
     for (sig, start, ok) in [(8, 5, true), (6, 5, false), (6, 2, false), (7, 2, true)] {
-        call("value_sig", &[base(0), base(1), w(sig), w(start)], &mut mem, &[Slot::flag(ok)]);
+        call(
+            "value_sig",
+            &[base(0), base(1), w(sig), w(start)],
+            &mut mem,
+            &[Slot::flag(ok)],
+        );
     }
-    call("arg_type", &[base(0), base(1), w(2)], &mut mem, &[w(7), w(5)]);
+    call(
+        "arg_type",
+        &[base(0), base(1), w(2)],
+        &mut mem,
+        &[w(7), w(5)],
+    );
 }
 
 #[test]
@@ -228,10 +286,22 @@ fn queue_and_candidate_boundaries() {
     put(&mut mem, 0, 7, 64);
     call("search_enqueue", &[base(0), w(0), w(0)], &mut mem, &[]);
     put(&mut mem, 0, 6, 63); // Pop the first task.
-    call("search_enqueue", &[base(0), w(1), w((1 << 63) | 5)], &mut mem, &[]);
+    call(
+        "search_enqueue",
+        &[base(0), w(1), w((1 << 63) | 5)],
+        &mut mem,
+        &[],
+    );
     for (i, value) in [
-        (6, 61), (7, 68), (61, 256), (62, 257), (63, 1),
-        (64, 2), (65, 259), (66, 261), (67, 322),
+        (6, 61),
+        (7, 68),
+        (61, 256),
+        (62, 257),
+        (63, 1),
+        (64, 2),
+        (65, 259),
+        (66, 261),
+        (67, 322),
     ] {
         call("get_word", &[base(0), w(i)], &mut mem, &[w(value)]);
     }
@@ -263,12 +333,22 @@ fn fact_disagreement_is_absorbing() {
     let a = words(&[11; 16]);
     let mut b = a.clone();
     b[8] = 12;
-    let mut mem = [work(&mut facts, &mut marks, 8).unwrap(), Region::input(&a, 8), Region::input(&b, 8)];
+    let mut mem = [
+        work(&mut facts, &mut marks, 8).unwrap(),
+        Region::input(&a, 8),
+        Region::input(&b, 8),
+    ];
     let row = 63 * 17;
     put(&mut mem, 0, row + 16, 0);
     for (env, stores) in [(1, 17), (1, 0), (2, 1), (1, 0)] {
         let trace = call("fact_merge", &[base(0), base(env), w(63)], &mut mem, &[]);
-        assert_eq!(trace.iter().filter(|x| matches!(x, Observation::Store(..))).count(), stores);
+        assert_eq!(
+            trace
+                .iter()
+                .filter(|x| matches!(x, Observation::Store(..)))
+                .count(),
+            stores
+        );
     }
     for i in 0..17 {
         let value = match i {
@@ -286,17 +366,34 @@ fn tuple_zero_and_full_table() {
     let mut scratch = vec![0; 10_518_528 + 8 * 524_288];
     let mut marks = vec![0; scratch.len() / 8];
     let input = words(&[7, 8, 9]);
-    let mut mem = [work(&mut scratch, &mut marks, 8).unwrap(), Region::input(&input, 8)];
+    let mut mem = [
+        work(&mut scratch, &mut marks, 8).unwrap(),
+        Region::input(&input, 8),
+    ];
     // The empty record and one long, unequal-length record leave room for exactly two items.
     put(&mut mem, 0, 5, 524285);
     put(&mut mem, 0, TABLE, 0);
     put(&mut mem, 0, TABLE + 1, 524283);
     for (offset, n, expected) in [
-        (0, 0, 0), (0, 2, 524285), (0, 2, 524285), (8, 2, 524288), (0, 0, 0),
+        (0, 0, 0),
+        (0, 2, 524285),
+        (0, 2, 524285),
+        (8, 2, 524288),
+        (0, 0, 0),
     ] {
-        call("front_intern", &[base(0), Slot::pointer(1, offset), w(n)], &mut mem, &[w(expected)]);
+        call(
+            "front_intern",
+            &[base(0), Slot::pointer(1, offset), w(n)],
+            &mut mem,
+            &[w(expected)],
+        );
     }
-    for (i, value) in [(5, 524288), (TABLE + 524285, 2), (TABLE + 524286, 7), (TABLE + 524287, 8)] {
+    for (i, value) in [
+        (5, 524288),
+        (TABLE + 524285, 2),
+        (TABLE + 524286, 7),
+        (TABLE + 524287, 8),
+    ] {
         call("get_word", &[base(0), w(i)], &mut mem, &[w(value)]);
     }
 }

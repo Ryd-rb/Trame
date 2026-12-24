@@ -124,7 +124,10 @@ mod tests {
                             .iter()
                             .chain(decls[0][3].as_array().unwrap())
                         {
-                            assert!(matches!(item.as_str(), Some("i32" | "bool" | "u16" | "u64")));
+                            assert!(matches!(
+                                item.as_str(),
+                                Some("i32" | "bool" | "u16" | "u64")
+                            ));
                         }
                         continue;
                     }

@@ -78,7 +78,11 @@ pub(crate) fn run(entry: &str, bytes: &[u8]) -> Result<Vec<u8>> {
         module.entry == "lower" && module.name == "Arm" && module.decls.len() == contracts.len(),
         "module.identity",
     )?;
-    module.entry = match entry { "assemble" => "arm_assemble", other => other }.to_owned();
+    module.entry = match entry {
+        "assemble" => "arm_assemble",
+        other => other,
+    }
+    .to_owned();
     module.validate(&contracts).map_err(unresolved)?;
     let ptr = |allocation| {
         Data::Ptr(Pointer {
