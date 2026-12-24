@@ -37,7 +37,8 @@ $inputNames = $seedGrammar + @('bootstrap/rivo/seed/seed.trame','bootstrap/rivo/
     'bootstrap/portable/evidence/powers.trc','examples/put.trame','examples/palette.trame',
     'tools/Verify-SelfHost.ps1','tools/Export-Trame.ps1','tools/History.ps1','tools/Session.ps1','tools/Project.ps1',
     'design/tasks.json','design/acceptance.json','design/spec/02-um16.md','progress/closed-01.tar.br',
-    'implementation/profile/um16.trc',
+    'implementation/profile/um16.trc','design/examples/external/offsets.sqlite','design/examples/external/observe.json',
+    'design/examples/external/batch.json','design/examples/external/guarded.json',
     'bootstrap/verify/INSTALLED.md','bootstrap/verify/launch.cpp')
 . (Join-Path $repo 'tools/Export-Trame.ps1')
 Write-Host "Self-host session $Session mode $Mode at $batch"
@@ -172,6 +173,7 @@ function Build-Tools {
         recovery='recovery/main.cpp';'trame-inventory'='recovery/inventory_main.cpp';
         'trame-pair'='recovery/pair_main.cpp';'trame-adversary'='recovery/adversary_main.cpp';
         'recovery-service-tests'='recovery/service_tests.cpp';
+        'recovery-proof-tests'='recovery/proof_tests.cpp';'recovery-scope-tests'='recovery/scope_tests.cpp';
         'recovery-approval-tests'='recovery/approval_tests.cpp';
         'trame-closure'='recovery/closure_main.cpp';'recovery-closure-tests'='recovery/closure_tests.cpp';
         'recovery-inventory-tests'='recovery/inventory_tests.cpp';'recovery-tests'='recovery/tests.cpp' }
@@ -814,6 +816,12 @@ function Test-Programs {
         . (Join-Path $repo 'bootstrap/verify/reading.ps1')
         Test-ReadingExample
     }
+    Invoke-Group 'specialization' {
+        Import-Vault
+        . (Join-Path $repo 'bootstrap/verify/storage.ps1')
+        . (Join-Path $repo 'bootstrap/verify/scope.ps1')
+        Test-Specialization
+    }
     Invoke-Group 'private-closure' {
         Import-Vault
         . (Join-Path $repo 'bootstrap/verify/storage.ps1')
@@ -846,6 +854,8 @@ function Import-Vault {
 function Test-Controls {
     Select-Scope "$batch/controls"
     Invoke-Group 'independent-controls' { Start-Stage 'controls' 'bin/recovery-tests.exe' }
+    Invoke-Group 'independent-inference' { Start-Stage 'proof-controls' 'bin/recovery-proof-tests.exe' }
+    Invoke-Group 'independent-scope' { Start-Stage 'scope-controls' 'bin/recovery-scope-tests.exe' }
     Invoke-Group 'independent-um16' { Start-Stage 'um16-controls' 'bin/recovery-inventory-tests.exe' }
     Invoke-Group 'independent-services' { Start-Stage 'service-controls' 'bin/recovery-service-tests.exe' }
     Invoke-Group 'independent-closure' {

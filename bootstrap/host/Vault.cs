@@ -93,6 +93,55 @@ namespace Trame.Storage
         }
     }
 
+    // Read one ordinary column under a single read-only transaction.
+    // The projected rows, including duplicates, are the entire grant.
+    public static class ScopeInputs
+    {
+        public static byte[] Project(string file, string table = "build_inputs", string column = "k")
+        {
+            foreach (var id in new [] {table, column})
+                if (!Regex.IsMatch(id, @"\A[A-Za-z_][A-Za-z0-9_]{0,62}\z"))
+                    throw new ArgumentException("Expected a simple identifier");
+            if (table.StartsWith("sqlite_", StringComparison.OrdinalIgnoreCase) || !Path.IsPathFullyQualified(file)
+                || file.IndexOf('\0') >= 0) throw new ArgumentException();
+            file = Path.GetFullPath(file);
+            for (var p = file; p != null; p = Path.GetDirectoryName(p))
+                if ((File.GetAttributes(p) & FileAttributes.ReparsePoint) != 0) throw new UnauthorizedAccessException();
+            IntPtr db = IntPtr.Zero;
+            try {
+                Sql.Verify(Sql.sqlite3_open_v2(Sql.Text(file), out db, 0x01040001, IntPtr.Zero));
+                Sql.Verify(Sql.sqlite3_busy_timeout(db, 5000));
+                Sql.Query(db, "PRAGMA trusted_schema=OFF");
+                Sql.Query(db, "PRAGMA query_only=ON");
+                Sql.Query(db, "BEGIN");
+                if ((long)Sql.Query(db, "PRAGMA trusted_schema").Single()[0] != 0 ||
+                    (long)Sql.Query(db, "PRAGMA query_only").Single()[0] != 1 ||
+                    Sql.Query(db, "SELECT type FROM pragma_table_list WHERE schema='main' AND name=? AND type='table'", table).Count != 1 ||
+                    Sql.Query(db, "SELECT name FROM pragma_table_xinfo(?, 'main') WHERE name=? AND hidden=0", table, column).Count != 1)
+                    throw new InvalidDataException("Expected an ordinary table and column");
+                string select = "SELECT \"" + column + "\" FROM main.\"" + table + "\"";
+                Sql.Verify(Sql.sqlite3_prepare_v2(db, Sql.Text(select), -1, out var stmt, IntPtr.Zero));
+                var text = new StringBuilder("!1 [");
+                int rows = 0;
+                try {
+                    for (;;) {
+                        int code = Sql.sqlite3_step(stmt);
+                        if (code == 101) break;
+                        if (code != 100 || Sql.sqlite3_column_type(stmt, 0) != 1 || rows == 1000000)
+                            throw new InvalidDataException("Expected a bounded integer projection");
+                        long k = Sql.sqlite3_column_int64(stmt, 0);
+                        if (k < 0 || k > 65535) throw new InvalidDataException("Input outside u16");
+                        if (rows++ > 0) text.Append(' ');
+                        text.Append(k.ToString(System.Globalization.CultureInfo.InvariantCulture));
+                    }
+                } finally { Sql.sqlite3_finalize(stmt); }
+                if (rows == 0) throw new InvalidDataException("Empty snapshot");
+                Sql.Query(db, "COMMIT");
+                return Encoding.ASCII.GetBytes(text.Append(']').ToString());
+            } finally { if (db != IntPtr.Zero) Sql.sqlite3_close_v2(db); }
+        }
+    }
+
     public enum Mode : byte { Example, Ordinary, Trial }
     public enum Role : byte {
         Intake = 1, Author, Critic, Alignment, Builder, Encoder, Challenger,

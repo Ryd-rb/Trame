@@ -1,0 +1,58 @@
+!s1 (name ScopeFiles entry sc_file decls [
+  [import get_word procedure get_word_contract]
+  [import slot procedure slot_contract]
+  [import observe_subject procedure observe_subject_contract]
+  [import copy_range procedure copy_range_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import path_copy procedure path_copy_contract]
+  [import sc_profile procedure sc_profile_contract]
+  [import sc_plan procedure sc_plan_contract]
+  [import sc_replay procedure sc_replay_contract]
+  [import sc_report procedure sc_report_contract]
+  [import report procedure report_contract]
+  [fn sc_file [ptr ptr u64 ptr ptr ptr u64] [u64 u64 u64 u64] sc_file_contract [
+    [entry [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
+      [s0 [[phase u64]] [call get_word] [ctl [u64 '4']]]
+      [s1 [[first bool]] [eq] [phase [u64 '42']]]
+    ] [s2 if first [subject [ctl p n w q]] [values [ctl p n e w q mode]]]]
+    [subject [[ctl ptr] [p ptr] [n u64] [w ptr] [q ptr]] [
+      [s3 [[flag u64]] [call get_word] [ctl [u64 '30']]]
+      [s4 [[binary bool]] [eq] [flag [u64 '1']]]
+      [s5 [[raw ptr]] [call slot] [w [u64 '400']]]
+      [s6 [[accepted bool] [size u64]] [call observe_subject] [p n binary raw q]]
+    ] [s7 if accepted [save [ctl p n w]] [fail [ctl [u64 '4'] [u64 '235'] size]]]]
+    [save [[ctl ptr] [p ptr] [n u64] [w ptr]] [
+      [s8 [[snapshot ptr]] [call slot] [w [u64 '3000000']]]
+      [s9 [[s u8] [end u64]] [call copy_range] [p [u64 '0'] n snapshot [u64 '4194304'] [u64 '0']]]
+      [s10 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s11 if ok [load [ctl w n]] [fail [ctl [u64 '5'] [u64 '232'] n]]]]
+    [load [[ctl ptr] [w ptr] [n u64]] [
+      [s12 [] [call set_word] [w [u64 '0'] n]]
+      [s13 [[path ptr]] [call byte_ptr] [ctl [u64 '4096']]]
+      [s14 [[len u64]] [call path_copy] [ctl path [u64 '4'] [bool -]]]
+      [s15 [] [call set_word] [ctl [u64 '4'] [u64 '43']]]
+    ] [s16 ret [[u64 '1'] [u64 '6000005'] [u64 '0'] [u64 '0']]]]
+    [values [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
+      [s17 [[valid bool] [at u64]] [call sc_profile] [p n w]]
+    ] [s18 if valid [reduce [ctl p n w q mode]] [fail [ctl [u64 '4'] [u64 '249'] at]]]]
+    [reduce [[ctl ptr] [p ptr] [n u64] [w ptr] [q ptr] [mode u64]] [
+      [s19 [[probe u64]] [call get_word] [ctl [u64 '31']]]
+      [s20 [[ok bool] [count u64]] [call sc_plan] [w mode probe]]
+    ] [s21 if ok [replay [ctl p n w q]] [fail [ctl [u64 '4'] [u64 '250'] count]]]]
+    [replay [[ctl ptr] [p ptr] [n u64] [w ptr] [q ptr]] [
+      [s22 [[valid bool] [k u64]] [call sc_replay] [w q]]
+    ] [s23 if valid [output [ctl p n w q]] [fail [ctl [u64 '6'] [u64 '251'] k]]]]
+    [output [[ctl ptr] [p ptr] [n u64] [w ptr] [q ptr]] [
+      [s24 [[size u64]] [call sc_report] [ctl w q p n]]
+      [s25 [[room bool]] [le] [size [u64 '4194304']]]
+    ] [s26 if room [done [ctl size]] [fail [ctl [u64 '5'] [u64 '232'] size]]]]
+    [done [[ctl ptr] [size u64]] [
+      [s27 [] [call set_word] [ctl [u64 '4'] [u64 '99']]]
+      [s28 [] [call set_word] [ctl [u64 '15'] [u64 '0']]]
+    ] [s29 ret [[u64 '5'] [u64 '3'] [u64 '0'] size]]]
+    [fail [[ctl ptr] [exit u64] [code u64] [at u64]] [
+      [s30 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl exit code [u64 '0'] at]]
+    ] [s31 ret [a b c d]]]
+  ]]
+])

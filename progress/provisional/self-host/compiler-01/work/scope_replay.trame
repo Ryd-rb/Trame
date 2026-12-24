@@ -1,0 +1,158 @@
+!s1 (name ScopeReplay entry sc_replay decls [
+  [import xbytes procedure xbytes_contract]
+  [import lab_rows procedure lab_rows_contract]
+  [import slot procedure slot_contract]
+  [import get_word procedure get_word_contract]
+  [import compile procedure compile_contract]
+  [import search_count procedure search_count_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import first_change procedure first_change_contract]
+  [import field procedure field_contract]
+  [import ap_bit procedure ap_bit_contract]
+  [import ap_present procedure ap_present_contract]
+  [import um_run procedure um_run_contract]
+  [import set_word procedure set_word_contract]
+  [fn sc_source [ptr u64 ptr] [u64] sc_source_contract [
+    [entry [[image ptr] [n u64] [q ptr]] [
+      [s0 [[start u64]] [call xbytes] [q [u64 '4194304'] [u64 '0'] [u128 '171013409'] [u64 '4']]]
+      [s1 [[end u64]] [call lab_rows] [q start image n [bool +]]]
+    ] [s2 ret [end]]]
+  ]]
+  [fn sc_admit [ptr ptr] [bool] sc_admit_contract [
+    [entry [[w ptr] [q ptr]] [
+      [s0 [[image ptr]] [call slot] [w [u64 '20000']]]
+      [s1 [[n u64]] [call get_word] [w [u64 '13']]]
+      [s2 [[end u64]] [call sc_source] [image n q]]
+      [s3 [[raw ptr]] [call slot] [w [u64 '448']]]
+      [s4 [[s u8] [size u64]] [call compile] [q end raw [u64 '264']]]
+      [s5 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s6 if ok [compare [image raw n]] [fail []]]]
+    [compare [[image ptr] [raw ptr] [n u64]] [
+      [s7 [[count u64]] [call search_count] [raw]]
+      [s8 [[size u64]] [mul] [n [u64 '4']]]
+      [s9 [[candidate ptr]] [call byte_ptr] [raw [u64 '8']]]
+      [s10 [[change u64]] [call first_change] [image size candidate size]]
+      [s11 [[length bool]] [eq] [count n]]
+      [s12 [[bytes bool]] [eq] [size change]]
+      [s13 [[ok bool]] [and] [length bytes]]
+    ] [s14 ret [ok]]]
+    [fail [] [
+    ] [s15 ret [[bool -]]]]
+  ]]
+  [fn sc_project [ptr u64 u64] [u64 u64] sc_project_contract [
+    [entry [[w ptr] [hits u64] [arms u64]] [
+    ] [s0 go [next [w hits arms [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [next [[w ptr] [hits u64] [arms u64] [i u64] [seen u64] [taken u64]] [
+      [s1 [[hit u64]] [and] [hits [u64 '1']]]
+      [s2 [[used bool]] [eq] [hit [u64 '1']]]
+    ] [s3 if used [insert [w hits arms i seen taken]] [advance [w hits arms i seen taken]]]]
+    [insert [[w ptr] [hits u64] [arms u64] [i u64] [seen u64] [taken u64]] [
+      [s4 [[pc u64]] [call field] [w [u64 '128'] i]]
+      [s5 [[bit u64]] [call ap_bit] [pc]]
+      [s6 [[zero u64]] [and] [arms [u64 '1']]]
+      [s7 [[branch bool]] [eq] [zero [u64 '1']]]
+      [s8 [[mask u64]] [select] [branch bit [u64 '0']]]
+      [s9 [[a u64]] [or] [seen bit]]
+      [s10 [[b u64]] [or] [taken mask]]
+    ] [s11 go [advance [w hits arms i a b]]]]
+    [advance [[w ptr] [hits u64] [arms u64] [i u64] [seen u64] [taken u64]] [
+      [s12 [[x u64]] [lsr] [hits [u8 '1']]]
+      [s13 [[y u64]] [lsr] [arms [u8 '1']]]
+      [s14 [[j u64]] [add] [i [u64 '1']]]
+      [s15 [[more bool]] [lt] [[u64 '0'] x]]
+    ] [s16 if more [next [w x y j seen taken]] [finish [w seen taken]]]]
+    [finish [[w ptr] [seen u64] [taken u64]] [
+      [s17 [[fold u64]] [call get_word] [w [u64 '11']]]
+      [s18 [[zeros u64]] [call get_word] [w [u64 '9']]]
+      [s19 [[masked u64]] [and] [fold zeros]]
+      [s20 [[folded u64]] [and] [seen masked]]
+      [s21 [[result u64]] [or] [folded taken]]
+    ] [s22 ret [seen result]]]
+  ]]
+  [fn sc_row [ptr u64] [bool u64 u64 u64] sc_row_contract [
+    [entry [[w ptr] [k u64]] [
+      [s0 [[active u64]] [call get_word] [w [u64 '4']]]
+      [s1 [[enabled bool]] [eq] [active [u64 '1']]]
+      [s2 [[bitmap ptr]] [call slot] [w [u64 '1024']]]
+      [s3 [[inside bool]] [call ap_present] [bitmap k]]
+      [s4 [[take bool]] [and] [enabled inside]]
+      [s5 [[start u64]] [select] [take [u64 '449'] [u64 '401']]]
+      [s6 [[other u64]] [select] [enabled [u64 '2'] [u64 '0']]]
+      [s7 [[route u64]] [select] [take [u64 '1'] other]]
+      [s8 [[image ptr]] [call slot] [w start]]
+      [s9 [[regs ptr]] [call slot] [w [u64 '512']]]
+      [s10 [[value u64] [ticks u64] [seen u64] [taken u64]] [call um_run] [image regs k]]
+    ] [s11 if take [expand [w k route value ticks seen taken]] [check [w k route value ticks seen taken]]]]
+    [expand [[w ptr] [k u64] [route u64] [value u64] [ticks u64] [seen u64] [taken u64]] [
+      [s12 [[x u64] [y u64]] [call sc_project] [w seen taken]]
+    ] [s13 go [check [w k route value ticks x y]]]]
+    [check [[w ptr] [k u64] [route u64] [value u64] [ticks u64] [seen u64] [taken u64]] [
+      [s14 [[expected u64]] [call field] [w [u64 '32768'] k]]
+      [s15 [[off u64]] [mul] [k [u64 '2']]]
+      [s16 [[index u64]] [add] [off [u64 '98304']]]
+      [s17 [[visits u64]] [call get_word] [w index]]
+      [s18 [[arms u64]] [call field] [w index [u64 '1']]]
+      [s19 [[v bool]] [eq] [value expected]]
+      [s20 [[left bool]] [eq] [visits seen]]
+      [s21 [[right bool]] [eq] [arms taken]]
+      [s22 [[path bool]] [and] [left right]]
+      [s23 [[match bool]] [and] [path v]]
+    ] [s24 ret [match route value ticks]]]
+  ]]
+  [fn sc_replay [ptr ptr] [bool u64] sc_replay_contract [
+    [entry [[w ptr] [q ptr]] [
+      [s0 [[admitted bool]] [call sc_admit] [w q]]
+    ] [s1 if admitted [scope [w]] [fail [[u64 '65536']]]]]
+    [scope [[w ptr]] [
+      [s2 [[mode u64]] [call get_word] [w [u64 '3']]]
+      [s3 [[active u64]] [call get_word] [w [u64 '4']]]
+      [s4 [[request bool]] [eq] [mode [u64 '32']]]
+      [s5 [[enabled bool]] [eq] [active [u64 '1']]]
+      [s6 [[guard bool]] [and] [request enabled]]
+      [s7 [[count u64]] [call get_word] [w [u64 '1']]]
+      [s8 [[limit u64]] [select] [guard [u64 '65536'] count]]
+    ] [s9 go [next [w guard limit [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [next [[w ptr] [guard bool] [limit u64] [i u64] [selected u64] [fallback u64]] [
+    ] [s10 if guard [run [w guard limit i selected fallback i]] [row [w guard limit i selected fallback]]]]
+    [row [[w ptr] [guard bool] [limit u64] [i u64] [selected u64] [fallback u64]] [
+      [s11 [[k u64]] [call field] [w [u64 '300000'] i]]
+    ] [s12 go [run [w guard limit i selected fallback k]]]]
+    [run [[w ptr] [guard bool] [limit u64] [i u64] [selected u64] [fallback u64] [k u64]] [
+      [s13 [[ok bool] [route u64] [value u64] [ticks u64]] [call sc_row] [w k]]
+    ] [s14 if ok [advance [w guard limit i selected fallback route]] [fail [k]]]]
+    [advance [[w ptr] [guard bool] [limit u64] [i u64] [selected u64] [fallback u64] [route u64]] [
+      [s15 [[worker bool]] [eq] [route [u64 '1']]]
+      [s16 [[generic bool]] [eq] [route [u64 '2']]]
+      [s17 [[x u64]] [add] [selected [u64 '1']]]
+      [s18 [[y u64]] [add] [fallback [u64 '1']]]
+      [s19 [[first u64]] [select] [worker x selected]]
+      [s20 [[second u64]] [select] [generic y fallback]]
+      [s21 [[j u64]] [add] [i [u64 '1']]]
+      [s22 [[more bool]] [lt] [j limit]]
+    ] [s23 if more [next [w guard limit j first second]] [complete [w guard first second]]]]
+    [complete [[w ptr] [guard bool] [selected u64] [fallback u64]] [
+      [s24 [] [call set_word] [w [u64 '16'] selected]]
+      [s25 [] [call set_word] [w [u64 '17'] fallback]]
+      [s26 [[distinct u64]] [call get_word] [w [u64 '2']]]
+      [s27 [[exact bool]] [eq] [distinct selected]]
+      [s28 [[other bool]] [lt] [[u64 '0'] fallback]]
+      [s29 [[both bool]] [and] [exact other]]
+      [s30 [[batch bool]] [inv] [guard]]
+      [s31 [[ok bool]] [or] [batch both]]
+      [s32 [[k u64]] [call get_word] [w [u64 '5']]]
+      [s33 [[present bool]] [lt] [k [u64 '65536']]]
+    ] [s34 if ok [probe [w k present]] [fail [[u64 '65536']]]]]
+    [probe [[w ptr] [k u64] [present bool]] [
+    ] [s35 if present [observe [w k]] [done []]]]
+    [observe [[w ptr] [k u64]] [
+      [s36 [[matched bool] [route u64] [value u64] [ticks u64]] [call sc_row] [w k]]
+      [s37 [] [call set_word] [w [u64 '6'] route]]
+      [s38 [] [call set_word] [w [u64 '14'] value]]
+      [s39 [] [call set_word] [w [u64 '15'] ticks]]
+    ] [s40 ret [matched k]]]
+    [done [] [
+    ] [s41 ret [[bool +] [u64 '0']]]]
+    [fail [[k u64]] [
+    ] [s42 ret [[bool -] k]]]
+  ]]
+])

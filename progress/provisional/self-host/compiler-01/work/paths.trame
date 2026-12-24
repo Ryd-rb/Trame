@@ -194,9 +194,9 @@
       [s31 [] [call set_word] [ctl [u64 '31'] arg_out]]
     ] [s32 ret [allowed]]]
   ]]
-  [fn command_input [ptr] [bool] command_input_contract [
-    [entry [[ctl ptr]] [
-      [s0 [[p ptr] [a u64] [b u64]] [call command_range] [ctl [u64 '3']]]
+  [fn command_input [ptr u64] [bool] command_input_contract [
+    [entry [[ctl ptr] [index u64]] [
+      [s0 [[p ptr] [a u64] [b u64]] [call command_range] [ctl index]]
       [s1 [[more bool]] [lt] [a b]]
       [s2 [[end u64]] [add] [a [u64 '5']]]
       [s3 [[short bool]] [le] [b end]]
@@ -226,6 +226,62 @@
     ] [s24 ret [[bool +]]]]
     [fail [] [
     ] [s25 ret [[bool -]]]]
+  ]]
+  [fn command_specialize [ptr u64] [bool] command_specialize_contract [
+    [entry [[ctl ptr] [argc u64]] [
+      [s0 [[flag u128]] [call command_key] [ctl [u64 '3']]]
+      [s1 [[values bool]] [eq] [flag [u128 '8315181395361541421']]]
+      [s2 [[enough bool]] [le] [[u64 '5'] argc]]
+      [s3 [[valid bool]] [and] [values enough]]
+      [s4 [] [call set_word] [ctl [u64 '31'] [u64 '65536']]]
+    ] [s5 if valid [next [ctl argc [u64 '5'] [u64 '0'] [u64 '0'] [bool -]]] [fail []]]]
+    [next [[ctl ptr] [argc u64] [i u64] [mode u64] [binary u64] [probe bool]] [
+      [s6 [[more bool]] [lt] [i argc]]
+    ] [s7 if more [flag [ctl argc i mode binary probe]] [done [ctl mode binary probe]]]]
+    [flag [[ctl ptr] [argc u64] [i u64] [mode u64] [binary u64] [probe bool]] [
+      [s8 [[key u128]] [call command_key] [ctl i]]
+      [s9 [[image bool]] [eq] [key [u128 '8751164152776633645']]]
+      [s10 [[source bool]] [eq] [binary [u64 '0']]]
+      [s11 [[has bool]] [and] [image source]]
+      [s12 [[j u64]] [add] [i [u64 '1']]]
+      [s13 [[value bool]] [lt] [j argc]]
+    ] [s14 if has [next [ctl argc j mode [u64 '1'] probe]] [value [ctl argc j mode binary probe key value]]]]
+    [value [[ctl ptr] [argc u64] [j u64] [mode u64] [binary u64] [probe bool] [key u128] [present bool]] [
+    ] [s15 if present [choice [ctl argc j mode binary probe key]] [fail []]]]
+    [choice [[ctl ptr] [argc u64] [j u64] [mode u64] [binary u64] [probe bool] [key u128]] [
+      [s16 [[select bool]] [eq] [key [u128 '111482040560941']]]
+      [s17 [[open bool]] [eq] [mode [u64 '0']]]
+      [s18 [[choose bool]] [and] [select open]]
+      [s19 [[test bool]] [eq] [key [u128 '28537203448622381']]]
+      [s20 [[fresh bool]] [inv] [probe]]
+      [s21 [[show bool]] [and] [test fresh]]
+      [s22 [[k u64]] [add] [j [u64 '1']]]
+    ] [s23 if choose [mode [ctl argc j binary probe k]] [test [ctl argc j mode binary k show]]]]
+    [mode [[ctl ptr] [argc u64] [j u64] [binary u64] [probe bool] [k u64]] [
+      [s24 [[tag u128]] [call command_key] [ctl j]]
+      [s25 [[observe bool]] [eq] [tag [u128 '28559206348186223']]]
+      [s26 [[batch bool]] [eq] [tag [u128 '448345170274']]]
+      [s27 [[guard bool]] [eq] [tag [u128 '28258979761190247']]]
+      [s28 [[other u64]] [select] [batch [u64 '31'] [u64 '32']]]
+      [s29 [[mode u64]] [select] [observe [u64 '30'] other]]
+      [s30 [[special bool]] [or] [batch guard]]
+      [s31 [[valid bool]] [or] [observe special]]
+    ] [s32 if valid [next [ctl argc k mode binary probe]] [fail []]]]
+    [test [[ctl ptr] [argc u64] [j u64] [mode u64] [binary u64] [k u64] [show bool]] [
+      [s33 [[ok bool]] [call command_input] [ctl j]]
+      [s34 [[valid bool]] [and] [ok show]]
+    ] [s35 if valid [next [ctl argc k mode binary [bool +]]] [fail []]]]
+    [done [[ctl ptr] [mode u64] [binary u64] [probe bool]] [
+      [s36 [[plain bool]] [eq] [mode [u64 '0']]]
+      [s37 [[kind u64]] [select] [plain [u64 '30'] mode]]
+      [s38 [] [call store_entry] [ctl [u64 '5'] [u64 '0'] [u64 '0'] kind [u64 '0']]]
+      [s39 [] [call set_word] [ctl [u64 '30'] binary]]
+      [s40 [[guard bool]] [eq] [kind [u64 '32']]]
+      [s41 [[none bool]] [inv] [probe]]
+      [s42 [[ok bool]] [or] [guard none]]
+    ] [s43 ret [ok]]]
+    [fail [] [
+    ] [s44 ret [[bool -]]]]
   ]]
   [fn command_source [ptr u64 u128] [bool] command_source_contract [
     [entry [[ctl ptr] [argc u64] [verb u128]] [
@@ -259,7 +315,7 @@
       [s26 [[number bool]] [and] [single exact]]
     ] [s27 if number [input [ctl]] [done [exact]]]]
     [input [[ctl ptr]] [
-      [s28 [[ok bool]] [call command_input] [ctl]]
+      [s28 [[ok bool]] [call command_input] [ctl [u64 '3']]]
     ] [s29 ret [ok]]]
     [fixed [[ctl ptr] [argc u64] [verb u128]] [
       [s30 [[propose bool]] [eq] [verb [u128 '28555895112692336']]]
@@ -310,10 +366,16 @@
       [s70 [] [call store_entry] [ctl [u64 '5'] [u64 '0'] [u64 '0'] mode [u64 '0']]]
     ] [s71 ret [known]]]
     [otherstage [[ctl ptr] [argc u64] [verb u128]] [
-      [s72 [[valid bool]] [call command_stage] [ctl argc verb]]
-    ] [s73 ret [valid]]]
+      [s72 [[specialize bool]] [eq] [verb [u128 '479217114100603466117235']]]
+    ] [s73 if specialize [scope [ctl argc]] [original [ctl argc verb]]]]
+    [scope [[ctl ptr] [argc u64]] [
+      [s74 [[valid bool]] [call command_specialize] [ctl argc]]
+    ] [s75 ret [valid]]]
+    [original [[ctl ptr] [argc u64] [verb u128]] [
+      [s76 [[valid bool]] [call command_stage] [ctl argc verb]]
+    ] [s77 ret [valid]]]
     [done [[valid bool]] [
-    ] [s74 ret [valid]]]
+    ] [s78 ret [valid]]]
   ]]
   [fn command_line [ptr] [bool] command_line_contract [
     [entry [[ctl ptr]] [

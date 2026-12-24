@@ -21,6 +21,7 @@
   [import byte_at procedure byte_at_contract]
   [import set_word procedure set_word_contract]
   [import report procedure report_contract]
+  [import sc_file procedure sc_file_contract]
   [fn mg_text_match [ptr u64 ptr u64 u64] [bool] mg_text_match_contract [
     [entry [[p ptr] [name u64] [q ptr] [k u64] [value u64]] [
       [s0 [[text bool]] [eq] [k [u64 '5']]]
@@ -134,52 +135,58 @@
     [entry [[ctl ptr] [p ptr] [e ptr] [w ptr] [q ptr]] [
       [s0 [[n u64]] [call get_word] [ctl [u64 '1']]]
       [s1 [[mode u64]] [call get_word] [ctl [u64 '7']]]
-      [s2 [[sy bool]] [le] [[u64 '24'] mode]]
-    ] [s3 if sy [synthesis [ctl p n e w q mode]] [sources [ctl p n e w q mode]]]]
-    [synthesis [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
-      [s4 [[a u64] [b u64] [c u64] [d u64]] [call sy_file] [ctl p n e w q mode]]
+      [s2 [[special bool]] [le] [[u64 '30'] mode]]
+    ] [s3 if special [scope [ctl p n e w q mode]] [prior [ctl p n e w q mode]]]]
+    [scope [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
+      [s4 [[a u64] [b u64] [c u64] [d u64]] [call sc_file] [ctl p n e w q mode]]
     ] [s5 ret [a b c d]]]
+    [prior [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
+      [s6 [[sy bool]] [le] [[u64 '24'] mode]]
+    ] [s7 if sy [synthesis [ctl p n e w q mode]] [sources [ctl p n e w q mode]]]]
+    [synthesis [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
+      [s8 [[a u64] [b u64] [c u64] [d u64]] [call sy_file] [ctl p n e w q mode]]
+    ] [s9 ret [a b c d]]]
     [sources [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
-      [s6 [[syntax bool]] [eq] [mode [u64 '18']]]
-    ] [s7 if syntax [syntax [ctl p n w]] [other [ctl p n e w q mode]]]]
+      [s10 [[syntax bool]] [eq] [mode [u64 '18']]]
+    ] [s11 if syntax [syntax [ctl p n w]] [other [ctl p n e w q mode]]]]
     [other [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
-      [s8 [[legacy bool]] [eq] [mode [u64 '17']]]
-    ] [s9 if legacy [migrate [ctl p n e w q]] [record [ctl p n e w q mode]]]]
+      [s12 [[legacy bool]] [eq] [mode [u64 '17']]]
+    ] [s13 if legacy [migrate [ctl p n e w q]] [record [ctl p n e w q mode]]]]
     [record [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
-      [s10 [[canonical bool]] [eq] [mode [u64 '19']]]
-    ] [s11 if canonical [canonical [ctl p n e w q]] [observe [ctl p n e w q mode]]]]
+      [s14 [[canonical bool]] [eq] [mode [u64 '19']]]
+    ] [s15 if canonical [canonical [ctl p n e w q]] [observe [ctl p n e w q mode]]]]
     [canonical [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr]] [
-      [s12 [[s u64] [size u64]] [call canonical_record] [p n e w q]]
-      [s13 [[ok bool]] [eq] [s [u64 '0']]]
-    ] [s14 if ok [success [ctl size [u64 '3']]] [fail [ctl s size]]]]
-    [observe [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
-      [s15 [[input u64]] [call get_word] [ctl [u64 '31']]]
-      [s16 [[s u64] [size u64]] [call observe_um] [p n w q e mode input]]
+      [s16 [[s u64] [size u64]] [call canonical_record] [p n e w q]]
       [s17 [[ok bool]] [eq] [s [u64 '0']]]
-    ] [s18 if ok [success [ctl size [u64 '8']]] [fail [ctl s size]]]]
+    ] [s18 if ok [success [ctl size [u64 '3']]] [fail [ctl s size]]]]
+    [observe [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr] [mode u64]] [
+      [s19 [[input u64]] [call get_word] [ctl [u64 '31']]]
+      [s20 [[s u64] [size u64]] [call observe_um] [p n w q e mode input]]
+      [s21 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s22 if ok [success [ctl size [u64 '8']]] [fail [ctl s size]]]]
     [syntax [[ctl ptr] [p ptr] [n u64] [w ptr]] [
-      [s19 [[c u16]] [call byte_at] [p n [u64 '1']]]
-      [s20 [[profile u64]] [cast u64] [c]]
-      [s21 [[s u8] [at u64]] [call revision_two] [p n profile w]]
-      [s22 [[ok bool]] [eq] [s [u8 '0']]]
-      [s23 [[code u64]] [cast u64] [s]]
-    ] [s24 if ok [silent []] [fail [ctl code at]]]]
+      [s23 [[c u16]] [call byte_at] [p n [u64 '1']]]
+      [s24 [[profile u64]] [cast u64] [c]]
+      [s25 [[s u8] [at u64]] [call revision_two] [p n profile w]]
+      [s26 [[ok bool]] [eq] [s [u8 '0']]]
+      [s27 [[code u64]] [cast u64] [s]]
+    ] [s28 if ok [silent []] [fail [ctl code at]]]]
     [silent [] [
-    ] [s25 ret [[u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    ] [s29 ret [[u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
     [migrate [[ctl ptr] [p ptr] [n u64] [e ptr] [w ptr] [q ptr]] [
-      [s26 [[s u64] [size u64]] [call mg_migrate] [p n e w q]]
-      [s27 [[ok bool]] [eq] [s [u64 '0']]]
-    ] [s28 if ok [success [ctl size [u64 '3']]] [fail [ctl s size]]]]
+      [s30 [[s u64] [size u64]] [call mg_migrate] [p n e w q]]
+      [s31 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s32 if ok [success [ctl size [u64 '3']]] [fail [ctl s size]]]]
     [success [[ctl ptr] [size u64] [region u64]] [
-      [s29 [] [call set_word] [ctl [u64 '4'] [u64 '99']]]
-      [s30 [] [call set_word] [ctl [u64 '15'] [u64 '0']]]
-    ] [s31 ret [[u64 '5'] region [u64 '0'] size]]]
+      [s33 [] [call set_word] [ctl [u64 '4'] [u64 '99']]]
+      [s34 [] [call set_word] [ctl [u64 '15'] [u64 '0']]]
+    ] [s35 ret [[u64 '5'] region [u64 '0'] size]]]
     [fail [[ctl ptr] [s u64] [size u64]] [
-      [s32 [[space bool]] [eq] [s [u64 '232']]]
-      [s33 [[nodes bool]] [eq] [s [u64 '171']]]
-      [s34 [[room bool]] [or] [space nodes]]
-      [s35 [[exit u64]] [select] [room [u64 '5'] [u64 '4']]]
-      [s36 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl exit s [u64 '0'] size]]
-    ] [s37 ret [a b c d]]]
+      [s36 [[space bool]] [eq] [s [u64 '232']]]
+      [s37 [[nodes bool]] [eq] [s [u64 '171']]]
+      [s38 [[room bool]] [or] [space nodes]]
+      [s39 [[exit u64]] [select] [room [u64 '5'] [u64 '4']]]
+      [s40 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl exit s [u64 '0'] size]]
+    ] [s41 ret [a b c d]]]
   ]]
 ])

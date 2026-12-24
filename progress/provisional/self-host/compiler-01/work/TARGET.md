@@ -2792,3 +2792,43 @@ nonempty list covering both outcomes of every conditional. Diagnostic
 248 identifies an omitted arm by term index. Success returns the compact
 Boolean `!1 +`. This authoring check leaves the independent semantics,
 meaning, challenge and stage replay obligations in force.
+
+## Finite specialization
+
+`specialize SUBJECT --values VALUES [--mode observe|batch|guarded]
+[--binary] [--probe K]` reads a UM16 program or, with `--binary`, a
+complete little-endian UM16 image. The compact input list preserves
+duplicate words and order. The list alone has a limit of 1,000,000 rows
+and 6,000,005 bytes. A probe requires guarded mode. The default is
+observation. Source and list hashes bind their exact original bytes.
+
+The compact private `trame.scope-proposal/1` result includes the canonical
+source, original-to-worker correspondence as ordered pairs of worker and
+original PCs, original PCs omitted from the sample with their least
+outside input, and single-outcome branch PCs with the removed label and
+its least witness. A missing witness is null. The global dead-PC bitmap
+uses bit zero for PC 0. Global missing branch outcomes on reached PCs
+are listed separately. Every original input is evaluated before any
+specialization. Observation leaves the whole program intact. A globally
+missing site or outcome requires source repair and blocks reduction.
+
+A candidate retains the original instructions visited in scope, remaps
+every jump and changes single-outcome branches into explicit one-tick
+jumps including fallthrough. The compiler reparses the worker, compares
+all encoded instructions and reconstructs the original path including
+folded outcomes. Batch replay consumes the original ordered rows.
+Guarded replay dispatches on the same immutable k that it executes for
+all 65,536 inputs and uses the general version on the complement. With no
+reduction there is no guard. The worker and map are technical evidence
+only. A null release field is mandatory. Diagnostic 249 identifies a bad
+projection, 250 rejects ineligible reduction and 251 indicates a failed
+correspondence.
+
+Use the separate checker with `scope observe CONTRACT SOURCE VALUES`
+for general inputs or `scope MODE CONTRACT SOURCE VALUES WORKER MAP`
+for a batch or guarded variant. The worker is an ordinary compact
+program and MAP is the compact sequence of PC pairs. The private
+[exercise](../../../../../bootstrap/verify/scope.ps1) includes the
+read-only Windows SQLite projection, duplicate rows, stale values,
+altered maps, coincident targets and the original public database.
+No specialization is eligible for ordinary M1 release.
