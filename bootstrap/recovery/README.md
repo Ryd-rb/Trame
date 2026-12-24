@@ -23,13 +23,15 @@ After the first frozen batch, authorized diagnosis also read the original
 public hardware and sparse-minimum library subjects. TRUST.md records those
 two source exposures and their correction scope.
 
-The lead ran the first frozen development batch, revision cd2cf74, on
-2026-12-24. Its independent diagnostics identified a standalone historical
-include dependency, a duplicate-site control fixture, scope diagnostic
-precedence, modeled GPIO flip observations and a sparse-table construction
-grant. The correction batch below has not been built or run. Verification
-and exact final artifact replay remain lead-coordinated after the next
-freeze; no complete integrated pass or successful bootstrap is claimed.
+The lead ran frozen development batches cd2cf74 and d3d4b70 on2026-12-24.
+In the second batch,31 of32 broad control families passed and the original
+libraries campaign completed513722 calls and37647152 logical ticks. Its
+remaining recovery diagnostics identified a malformed positive source
+fixture, a historical hex-transport helper mismatch and an early DMA
+completion refusal expectation. The latest correction batch has not been
+built or run. Verification and exact final artifact replay remain
+lead-coordinated after the next freeze; no complete integrated pass or
+successful bootstrap is claimed.
 The following commands describe the available checks, not current results.
 
 From a Visual Studio x64 developer prompt, with output and object files in
@@ -414,6 +416,11 @@ exact replay. The full campaign requires357 successful calls, including32
 explicit flips. Initial FIFO values and post-flip observations are checked
 separately. Reported counts concern successful replay cases, not timing or
 universal branch/path coverage. The corrected campaign awaits lead replay.
+Completion before submit is refused as an invalid schedule choice: no
+external transition is enabled before a transfer exists. Separate controls
+retain identity refusal for a live ticket naming a different declared
+device and for a finished ticket reused before source return. No ticket
+execution or grant rule is changed by those diagnostic expectations.
 
 `web-rules-source` independently parses and types the original compact
 `!w1` finite rules form. `web-rules-guards` additionally checks a bounded
@@ -917,6 +924,11 @@ input structures, with only the proof fixture's products array. It has no
 LF, uses unsigned numbers and retains quoted decimal strings as strings.
 The checker binds that translation to manually reviewed public input data;
 there is no JSON fallback or legacy evaluator.
+Hex fields use ordinary canonical compact strings, including bare values
+beginning with a letter and quoted digit strings. Whole-vector canonical
+and exact structural binding remain mandatory; scheduled-job quotation
+rules do not apply to these public historical vectors. Focused controls
+cover both forms, malformed hex, redundant quoting and escaped spellings.
 
 The campaign replays all65536 original split inputs and four actual CPU
 regions, including full physical instruction paths, results and pins. It

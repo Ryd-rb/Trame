@@ -6,8 +6,8 @@ the Windows loader/OS. The delivered verification route requires no Rust,
 Cargo, Node, LLVM, external helper or generated host source. Separate binaries
 in one writable workspace do not establish protected role isolation.
 
-The lead ran the first frozen development batch cd2cf74 on2026-12-24.
-The subsequent correction batch has not been built, run, linted or tested.
+The lead ran frozen development batches cd2cf74 and d3d4b70 on2026-12-24.
+The latest correction batch has not been built, run, linted or tested.
 The lead owns all execution after the next freeze. No complete integrated
 pass or successful bootstrap is asserted. All controls are public development
 controls, not blind or official review. The later paragraphs retain the
@@ -60,7 +60,34 @@ invalid row cells, excess-capacity bytes and initialization tails. Independent
 control families now collect diagnostics after earlier family failures.
 MSVC warning corrections make existing byte types and unsigned comparisons
 explicit and remove shadowed names; they grant no additional accepted input.
-These changes await the lead's next frozen verification batch.
+Those changes were included in the lead's d3d4b70 frozen batch.
+
+That second batch completed31 of32 broad control families and the complete
+original libraries campaign:513722 calls,37647152 logical ticks,705 source
+conditionals and1202 witnessed outcomes. These are bounded development
+observations, not universal branch coverage or a complete bootstrap result.
+The remaining source-family fixture counted the scalar data head neg and4
+but left a Boolean outside its list; the correction explicitly nests the
+unary value and preserves the malformed spelling as a refusal control.
+
+The supplied historical vector transport passed exact canonical and public
+structure binding. Its failure came from applying scheduled-job quotation
+rules to ordinary compact hex strings. The historical adapter now decodes
+the bound lowercase string content, while whole-input canonicality and
+exact immutable public structure remain required. New controls cover bare
+letter-prefixed and quoted digit-prefixed byte strings, malformed hex and
+noncanonical quoted/escaped spellings. Scheduled-job rules are unchanged.
+
+The DMA diagnostic distinction follows chapter03 sections2 and7: a choice
+must name an enabled transition, and a completion must match the transfer
+created by submit. A completion before submit is outside the schedule domain;
+a live ticket naming another declared device or a finished ticket reused
+before return instead violates identity. All those refusal controls remain,
+including an explicit no-completed-event check for the pre-submit case.
+No runtime ticket, visibility, initialization, grant or ownership rule was
+changed. All357 successful hardware calls and32 explicit flips remain required.
+The final two MSVC warning sites use explicit opcode byte/word constants.
+This correction batch remains source-reviewed only and awaits lead execution.
 
 The installed player.trame has not been opened. Application commands require
 a separately selected frozen player path and byte-for-byte equality with the

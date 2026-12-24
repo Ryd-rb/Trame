@@ -80,7 +80,13 @@ inline Node historical_vectors(const std::vector<uint8_t>& raw){
     if(m1_encode(parsed)!=as_text(raw))m1_reject("historical.canonical","Historical translated input must have exact canonical bytes and no suffix.");
     if(m1_encode(parsed)!=m1_encode(expected))m1_reject("historical.translation","Translated public input differs from its reviewed original fixture structure.");return parsed;
 }
-inline std::vector<uint8_t> historical_hex(const Node& text){return scheduled_hex(text);}
+inline std::vector<uint8_t> historical_hex(const Node& text){
+    // Historical vectors use canonical compact strings: a leading letter is
+    // bare, while a leading digit is quoted. The whole vector is already
+    // bound canonically and exactly by historical_vectors(). Job-specific
+    // scheduled_hex quotation rules do not apply to this transport.
+    try{return unhex(text);}catch(const Error& error){m1_reject("historical.hex",error.what());}
+}
 inline uint64_t historical_decimal(const Node& node){auto text=m1_string(node);if(text.empty() || (text.size()>1 && text[0]=='0'))m1_reject("historical.decimal","Public decimal string is not canonical.");uint64_t value=0;for(unsigned char c:text){if(c<'0' || c>'9' || value>(UINT64_MAX-(c-'0'))/10)m1_reject("historical.decimal","Public decimal string exceeds u64.");value=value*10+c-'0';}return value;}
 inline std::vector<uint64_t> historical_numbers(const Node& row){std::vector<uint64_t> out;for(auto& n:m1_list(row))out.push_back(m1_number(n));return out;}
 inline void historical_native_check(const UProgram& original,const Node& fixture,const std::vector<uint8_t>& bytes,const Node& ticks,bool pins){
