@@ -1,0 +1,113 @@
+!s2 (name RecoveryContainers decls [
+ [fn r_refvec m [c:m initial maximum] [
+  [r_need c [le initial maximum] r_internal 0 initial 'reference vector initial capacity exceeds bound']
+  [let result [r_refs c 2]] [let header [r_alloc c 24]]
+  [put64 header 8 initial] [put64 header 16 maximum]
+  [putm result 0 header] [putm result 1 [r_refs c initial]]
+  [return result]
+ ]]
+ [fn r_refvec_len u64 [vector:m] [[return [get64 [getm vector 0] 0]]]]
+ [fn r_refvec_get m [c:m vector:m index] [
+  [r_need c [lt index [r_refvec_len vector]] r_internal 0 index 'reference vector index outside bounds']
+  [return [getm [getm vector 1] index]]
+ ]]
+ [fn r_refvec_push u64 [c:m vector:m value:m] [
+  [let header [getm vector 0]] [let used [get64 header 0]]
+  [let capacity [get64 header 8]] [let maximum [get64 header 16]]
+  [r_need c [lt used maximum] r_unsupported 0 used 'reference vector exceeds bound']
+  [if [eq used capacity] [
+   [let grown [r_min maximum [r_max 16 [mul capacity 2]]]]
+   [if [le grown capacity] [[set grown maximum]]]
+   [let replacement [r_refs c grown]] [let previous [getm vector 1]]
+   [for i 0 used [[putm replacement i [getm previous i]]]]
+   [putm vector 1 replacement] [put64 header 8 grown] [drop previous]
+  ]]
+  [putm [getm vector 1] used value] [put64 header 0 [add used 1]]
+  [return used]
+ ]]
+ [fn r_refvec_set v [c:m vector:m index value:m] [
+  [r_need c [lt index [r_refvec_len vector]] r_internal 0 index 'reference vector update outside bounds']
+  [putm [getm vector 1] index value] [ret]
+ ]]
+ [fn r_words m [c:m initial maximum] [
+  [r_need c [both [le initial maximum] [le maximum 0x1fffffffffffffff]] r_internal 0 maximum 'word vector size is not representable']
+  [return [r_buffer c [mul initial 8] [mul maximum 8]]]
+ ]]
+ [fn r_words_len u64 [vector:m] [[return [div [r_buffer_len vector] 8]]]]
+ [fn r_words_get u64 [c:m vector:m index] [
+  [r_need c [lt index [r_words_len vector]] r_internal 0 index 'word vector index outside bounds']
+  [return [get64 [getm vector 1] [mul index 8]]]
+ ]]
+ [fn r_words_set v [c:m vector:m index value] [
+  [r_need c [lt index [r_words_len vector]] r_internal 0 index 'word vector update outside bounds']
+  [put64 [getm vector 1] [mul index 8] value] [ret]
+ ]]
+ [fn r_words_push u64 [c:m vector:m value] [
+  [let index [r_words_len vector]] [r_buffer_u64 c vector value] [return index]
+ ]]
+ [fn r_hash_bytes u64 [bytes:m] [
+  [let value 0xcbf29ce484222325]
+  [for i 0 [len bytes] [[set value [mulw [xor value [get8 bytes i]] 0x100000001b3]]]]
+  [return value]
+ ]]
+ [fn r_map m [c:m maximum] [
+  [r_need c [le maximum 0x0fffffffffffffff] r_internal 0 maximum 'map size is not representable']
+  [let result [r_refs c 3]] [let header [r_alloc c 24]]
+  [put64 header 8 8] [put64 header 16 maximum]
+  [putm result 0 header] [putm result 1 [r_refs c 8]]
+  [putm result 2 [r_alloc c 64]]
+  [return result]
+ ]]
+ [fn r_map_slot u64 [c:m map:m key:m] [
+  [r_need c [ne key nil] r_internal 0 0 'nil map key']
+  [let header [getm map 0]] [let capacity [get64 header 8]]
+  [let table [getm map 1]] [let index [and [r_hash_bytes key] [sub capacity 1]]]
+  [for probe 0 capacity [
+   [let existing [getm table index]]
+   [if [either [eq existing nil] [r_bytes_equal existing key]] [[return index]]]
+   [set index [and [add index 1] [sub capacity 1]]]
+  ]]
+  [r_fail c r_internal 0 capacity 'map probe exhausted its retained capacity']
+  [return 0]
+ ]]
+ [fn r_map_find u64 [c:m map:m key:m] [
+  [let index [r_map_slot c map key]]
+  [if [eq [getm [getm map 1] index] nil] [[return r_none]]]
+  [return [get64 [getm map 2] [mul index 8]]]
+ ]]
+ [fn r_map_insert b [c:m map:m key:m value] [
+  [let header [getm map 0]] [let used [get64 header 0]]
+  [let capacity [get64 header 8]] [let maximum [get64 header 16]]
+  [let prior [r_map_slot c map key]]
+  [if [ne [getm [getm map 1] prior] nil] [[return -]]]
+  [r_need c [lt used maximum] r_unsupported 0 used 'map exceeds bounded key count']
+  [if [ge [add used 1] [div capacity 2]] [
+   [r_need c [le capacity 0x0fffffffffffffff] r_unsupported 0 capacity 'map storage exceeds representable capacity']
+   [let grown [mul capacity 2]] [let old_keys [getm map 1]]
+   [let old_values [getm map 2]]
+   [putm map 1 [r_refs c grown]] [putm map 2 [r_alloc c [mul grown 8]]]
+   [put64 header 8 grown]
+   [for i 0 capacity [
+    [let old_key [getm old_keys i]]
+    [if [ne old_key nil] [
+     [let target [r_map_slot c map old_key]]
+     [putm [getm map 1] target old_key]
+     [put64 [getm map 2] [mul target 8] [get64 old_values [mul i 8]]]
+    ]]
+   ]]
+   [drop old_keys] [drop old_values]
+  ]]
+  [let target [r_map_slot c map key]]
+  [putm [getm map 1] target key]
+  [put64 [getm map 2] [mul target 8] value]
+  [put64 header 0 [add used 1]] [return +]
+ ]]
+ [fn r_map_set v [c:m map:m key:m value] [
+  [let index [r_map_slot c map key]]
+  [if [eq [getm [getm map 1] index] nil] [
+   [let inserted [r_map_insert c map key value]]
+   [r_need c inserted r_internal 0 0 'new map key unexpectedly changed']
+  ] [[put64 [getm map 2] [mul index 8] value]]]
+  [ret]
+ ]]
+])

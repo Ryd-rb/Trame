@@ -1,0 +1,108 @@
+!s2 (name RecoveryEvents decls [
+ [fn r_event_sink m [c:m mode] [
+  [r_need c [le mode 2] r_internal 0 mode 'unknown event transport mode']
+  [let sink [r_refs c 6]] [let state [r_alloc c 64]]
+  [put64 state 32 mode] [putm sink 0 c] [putm sink 1 state]
+  [putm sink 2 [r_alloc c 65536]] [putm sink 3 [r_alloc c 196608]]
+  [putm sink 4 [r_alloc c 6176]] [return sink]
+ ]]
+ [fn r_event_file v [sink:m path:m] [
+  [let c [getm sink 0]] [let state [getm sink 1]]
+  [r_need c [both [eq [get64 state 32] 1] [eq [getm sink 5] nil]] r_internal 0 0 'event output ownership already selected']
+  [let handle [os_open_output path]]
+  [r_need c [ne handle nil] r_io 0 0 'cannot create fresh event output']
+  [putm sink 5 handle] [ret]
+ ]]
+ [fn r_event_output_error v [sink:m relative] [
+  [let state [getm sink 1]] [let boundaries [getm sink 3]]
+  [let count [get64 state 48]] [let ordinal [get64 state 8]]
+  [if [ne count 0] [
+   [let index 0]
+   [while [both [lt [add index 1] count] [le [get64 boundaries [mul [add index 1] 24]] relative]] [[set index [add index 1]]]]
+   [set ordinal [get64 boundaries [add [mul index 24] 8]]]
+  ]]
+  [r_fail [getm sink 0] r_io ordinal [add [get64 state 40] relative] 'cannot write event stream']
+  [ret]
+ ]]
+ [fn r_event_flush v [sink:m] [
+  [let state [getm sink 1]] [let buffer [getm sink 2]] [let count [get64 state 24]]
+  [let offset 0]
+  [while [lt offset count] [
+   [let handle [getm sink 5]]
+   [let transferred [select [eq handle nil] [os_output 1 buffer offset [sub count offset]] [os_file_output handle buffer offset [sub count offset]]]]
+   [if [either [eq transferred r_none] [either [eq transferred 0] [gt transferred [sub count offset]]]] [[r_event_output_error sink offset]]]
+   [set offset [add offset transferred]]
+  ]]
+  [put64 state 40 [add [get64 state 40] count]]
+  [put64 state 24 0] [put64 state 48 0] [ret]
+ ]]
+ [fn r_event_fill u64 [sink:m] [
+  [let state [getm sink 1]]
+  [if [lt [get64 state 16] [get64 state 24]] [[return [sub [get64 state 24] [get64 state 16]]]]]
+  [let count [os_input [getm sink 2] 0 65536]]
+  [if [either [eq count r_none] [gt count 65536]] [
+   [r_fail [getm sink 0] r_io [get64 state 8] [get64 state 0] 'cannot read event comparison']
+  ]]
+  [put64 state 16 0] [put64 state 24 count] [return count]
+ ]]
+ [fn r_event_difference v [sink:m word expected supplied ended:b position] [
+  [let c [getm sink 0]] [let message [r_buffer c 128 512]]
+  [r_buffer_text c message 'event stream first differs at word '] [r_buffer_nat c message word]
+  [r_buffer_text c message ', expected-source byte '] [r_buffer_nat c message expected]
+  [r_buffer_text c message ', supplied byte ']
+  [if ended [[r_buffer_text c message 'EOF']] [[r_buffer_nat c message supplied]]]
+  [r_fail c r_divergence [get64 [getm sink 1] 8] position [r_buffer_finish c message]] [ret]
+ ]]
+ [fn r_event_record v [sink:m bytes:m count word] [
+  [let c [getm sink 0]] [let state [getm sink 1]] [let mode [get64 state 32]]
+  [let position [get64 state 0]] [let ordinal [get64 state 8]]
+  [r_need c [both [le count [len bytes]] [le count [sub r_none position]]] r_unsupported ordinal position 'event transport position exceeds u64']
+  [r_need c [ne ordinal r_none] r_unsupported ordinal position 'event record ordinal exceeds u64']
+  [if [eq mode 1] [
+   [r_need c [le count 65536] r_internal ordinal position 'event record exceeds bounded transport buffer']
+   [if [gt count [sub 65536 [get64 state 24]]] [[r_event_flush sink]]]
+   [let index [get64 state 48]] [let start [get64 state 24]] [let metadata [getm sink 3]]
+   [r_need c [lt index 8192] r_internal ordinal position 'event boundary table exceeds buffer bound']
+   [put64 metadata [mul index 24] start]
+   [put64 metadata [add [mul index 24] 8] ordinal]
+   [put64 metadata [add [mul index 24] 16] word]
+   [copy [getm sink 2] start bytes 0 count]
+   [put64 state 24 [add start count]] [put64 state 48 [add index 1]]
+  ]]
+  [if [eq mode 2] [
+   [let consumed 0]
+   [while [lt consumed count] [
+    [let available [r_event_fill sink]]
+    [if [eq available 0] [[r_event_difference sink word [get8 bytes consumed] 0 + [add position consumed]]]]
+    [let take [r_min available [sub count consumed]]]
+    [let begin [get64 state 16]] [let buffer [getm sink 2]]
+    [if [ne [compare bytes consumed buffer begin take] [cast i64 0]] [
+     [let matched 0]
+     [while [both [lt matched take] [eq [get8 bytes [add consumed matched]] [get8 buffer [add begin matched]]]]] [[set matched [add matched 1]]]]
+     [put64 state 16 [add begin [add matched 1]]]
+     [r_event_difference sink word [get8 bytes [add consumed matched]] [get8 buffer [add begin matched]] - [add position [add consumed matched]]]
+    ]]
+    [put64 state 16 [add begin take]] [set consumed [add consumed take]]
+    [put64 state 0 [add position consumed]]
+   ]]
+  ]]
+  [put64 state 0 [add position count]] [put64 state 8 [add ordinal 1]] [ret]
+ ]]
+ [fn r_event_finish v [sink:m] [
+  [let state [getm sink 1]] [let mode [get64 state 32]] [let c [getm sink 0]]
+  [if [eq mode 1] [
+   [r_event_flush sink]
+   [let handle [getm sink 5]]
+   [if [eq handle nil] [
+    [r_need c [eq [os_flush 1] 0] r_io [get64 state 8] [get64 state 0] 'cannot flush event stream']
+   ] [
+    [r_need c [eq [os_flush_output handle] 0] r_io [get64 state 8] [get64 state 0] 'cannot flush event stream']
+    [r_need c [eq [os_close_output handle] 0] r_io [get64 state 8] [get64 state 0] 'cannot close event stream']
+   ]]
+  ]]
+  [if [eq mode 2] [
+   [r_need c [eq [r_event_fill sink] 0] r_divergence [get64 state 8] [get64 state 0] 'extra event-stream suffix']
+  ]]
+  [ret]
+ ]]
+])

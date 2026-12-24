@@ -6,6 +6,17 @@ the Windows loader/OS. The delivered verification route requires no Rust,
 Cargo, Node, LLVM, external helper or generated host source. Separate binaries
 in one writable workspace do not establish protected role isolation.
 
+The independent Trame port began on2026-12-24 under the owner's timing
+hold. Only targeted reads of this worker's old sources and light writes
+have been authorized. New !s2 modules use the parent's published typed
+authoring and generic Windows transport contracts. The parent owns the
+trusted initial loader/emitter and runtime, including a pinned Trame hash
+primitive. Those are explicit common trust dependencies, not independent
+semantic verdicts. Parsing, source binding, interpretation and translation
+checking remain this worker's separate implementation. The old code and
+all controls are retained. The draft has not been built or executed and
+does not yet replace any complete admission or recovery command.
+
 The lead ran frozen development batches cd2cf74, d3d4b70, 1e590543, fb45a42d and d6c8fb62 on2026-12-24.
 Those corrections were source-only at their authoring freezes; the lead
 owns execution. At checkpoint 43 the lead reported public checks on exact

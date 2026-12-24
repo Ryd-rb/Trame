@@ -19,6 +19,10 @@ and no further legacy producer code will be consulted. Retain separate
 review of this new implementation and exact products; no isolated role
 or official audit result is asserted here.
 
+The independent Trame replacement is being written under [trame/](trame/).
+It is a source-only draft. The existing implementation and controls remain
+intact until the complete replacement passes. See [TRUST.md](TRUST.md).
+
 After the first frozen batch, authorized diagnosis also read the original
 public hardware and sparse-minimum library subjects. TRUST.md records those
 two source exposures and their correction scope.

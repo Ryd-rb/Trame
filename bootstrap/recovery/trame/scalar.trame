@@ -1,0 +1,82 @@
+!s2 (name RecoveryScalar decls [
+ [fn r_vm_fault v [vm:m code] [[put64 [getm vm 1] 0 code] [ret]]]
+ [fn r_vm_arithmetic b [vm:m opcode al ah bl bh code] [
+  [let scratch [getm vm 7]] [let width [r_type_width code]]
+  [r_w_trim scratch 0 al ah width] [r_w_trim scratch 16 bl bh width]
+  [set al [get64 scratch 0]] [set ah [get64 scratch 8]]
+  [set bl [get64 scratch 16]] [set bh [get64 scratch 24]]
+  [let sa [r_w_sign al ah code]] [let sb [r_w_sign bl bh code]]
+  [if [either [either [eq opcode 8] [eq opcode 9]] [either [eq opcode 13] [eq opcode 14]]] [
+   [if [either [eq opcode 8] [eq opcode 13]] [[r_w_plus scratch 0 al ah bl bh]] [[r_w_minus scratch 0 al ah bl bh]]]
+   [r_w_trim scratch 0 [get64 scratch 0] [get64 scratch 8] width]
+   [if [either [eq opcode 8] [eq opcode 9]] [
+    [let overflow -]
+    [if [r_type_signed code] [
+     [let sr [r_w_sign [get64 scratch 0] [get64 scratch 8] code]]
+     [set overflow [select [eq opcode 8] [both [eq sa sb] [ne sr sa]] [both [ne sa sb] [ne sr sa]]]]
+    ] [[set overflow [select [eq opcode 8] [r_w_less [get64 scratch 0] [get64 scratch 8] al ah] [r_w_less al ah bl bh]]]]]
+    [if overflow [[r_vm_fault vm 10] [return -]]]
+   ]]
+   [return +]
+  ]]
+  [if [either [eq opcode 10] [eq opcode 15]] [
+   [if [eq opcode 10] [
+    [r_w_magnitude scratch 32 al ah code] [r_w_magnitude scratch 48 bl bh code]
+    [if [r_type_signed code] [
+     [r_w_left scratch 64 1 0 [sub width 1]]
+     [if [eq sa sb] [[r_w_minus scratch 64 [get64 scratch 64] [get64 scratch 72] 1 0]]]
+    ] [[r_w_mask scratch 64 width]]]
+    [if [not [r_w_zero [get64 scratch 48] [get64 scratch 56]]] [
+     [r_w_divide scratch 64 [get64 scratch 64] [get64 scratch 72] [get64 scratch 48] [get64 scratch 56]]
+     [if [r_w_less [get64 scratch 64] [get64 scratch 72] [get64 scratch 32] [get64 scratch 40]] [[r_vm_fault vm 10] [return -]]]
+    ]]
+   ]]
+   [r_w_product scratch 0 al ah bl bh]
+   [r_w_trim scratch 0 [get64 scratch 0] [get64 scratch 8] width] [return +]
+  ]]
+  [if [either [eq opcode 11] [eq opcode 12]] [
+   [if [r_w_zero bl bh] [[r_vm_fault vm 10] [return -]]]
+   [r_w_magnitude scratch 32 al ah code] [r_w_magnitude scratch 48 bl bh code]
+   [r_w_divide scratch 64 [get64 scratch 32] [get64 scratch 40] [get64 scratch 48] [get64 scratch 56]]
+   [if [both [r_type_signed code] [both [eq sa sb] [r_w_bit [get64 scratch 64] [get64 scratch 72] [sub width 1]]]] [[r_vm_fault vm 10] [return -]]]
+   [let offset [select [eq opcode 11] 64 80]]
+   [let low [get64 scratch offset]] [let high [get64 scratch [add offset 8]]]
+   [if [select [eq opcode 11] [ne sa sb] sa] [[r_w_negative scratch 0 low high]] [[r_w_set scratch 0 low high]]]
+   [r_w_trim scratch 0 [get64 scratch 0] [get64 scratch 8] width] [return +]
+  ]]
+  [if [both [ge opcode 16] [le opcode 18]] [
+   [if [either [ne bh 0] [ge bl width]] [[r_vm_fault vm 11] [return -]]]
+   [if [eq opcode 16] [[r_w_left scratch 0 al ah bl]] [[r_w_right scratch 0 al ah bl]]]
+   [if [both [eq opcode 18] [both sa [ne bl 0]]] [
+    [r_w_mask scratch 32 width] [r_w_right scratch 48 [get64 scratch 32] [get64 scratch 40] bl]
+    [put64 scratch 0 [or [get64 scratch 0] [xor [get64 scratch 32] [get64 scratch 48]]]]
+    [put64 scratch 8 [or [get64 scratch 8] [xor [get64 scratch 40] [get64 scratch 56]]]]
+   ]]
+   [r_w_trim scratch 0 [get64 scratch 0] [get64 scratch 8] width] [return +]
+  ]]
+  [if [eq opcode 19] [[r_w_set scratch 0 [and al bl] [and ah bh]] [return +]]]
+  [if [eq opcode 20] [[r_w_trim scratch 0 [inv al] [inv ah] width] [return +]]]
+  [if [eq opcode 21] [[r_w_set scratch 0 [xor al bl] [xor ah bh]] [return +]]]
+  [if [eq opcode 22] [[r_w_set scratch 0 [or al bl] [or ah bh]] [return +]]]
+  [let value -]
+  [if [eq opcode 23] [[set value [r_w_signed_less al ah bl bh code]]] [
+   [if [eq opcode 24] [[set value [r_w_equal al ah bl bh]]] [
+    [if [eq opcode 25] [[set value [not [r_w_signed_less bl bh al ah code]]]] [[r_vm_fault vm 4] [return -]]]
+   ]]
+  ]]
+  [r_w_set scratch 0 [select value 1 0] 0] [return +]
+ ]]
+ [fn r_vm_cast b [vm:m low high source target] [
+  [let scratch [getm vm 7]] [let negative [r_w_sign low high source]]
+  [if [both negative [not [r_type_signed target]]] [[r_vm_fault vm 10] [return -]]]
+  [r_w_magnitude scratch 32 low high source]
+  [if [r_type_signed target] [
+   [r_w_left scratch 48 1 0 [sub [r_type_width target] 1]]
+   [if [not negative] [[r_w_minus scratch 48 [get64 scratch 48] [get64 scratch 56] 1 0]]]
+  ] [[r_w_mask scratch 48 [r_type_width target]]]]
+  [if [r_w_less [get64 scratch 48] [get64 scratch 56] [get64 scratch 32] [get64 scratch 40]] [[r_vm_fault vm 10] [return -]]]
+  [if negative [[r_w_negative scratch 0 [get64 scratch 32] [get64 scratch 40]]] [[r_w_set scratch 0 [get64 scratch 32] [get64 scratch 40]]]]
+  [r_w_trim scratch 0 [get64 scratch 0] [get64 scratch 8] [r_type_width target]]
+  [return +]
+ ]]
+])
