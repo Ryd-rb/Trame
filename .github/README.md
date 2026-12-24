@@ -11,10 +11,11 @@ The [Trame compiler source](../progress/provisional/self-host/compiler-01/work/R
 [command inventory](../progress/provisional/self-host/compiler-01/work/COMMANDS.md)
 are on this draft branch. The [reconstruction guide](../bootstrap/verify/README.md)
 describes the independent bootstrap, Windows compiler generations,
-application checks and clean installation. Both bootstrap routes detected a
-source binding error before C0 on `d3d4b70`. The updated draft awaits
-the combined rerun. Keep its
-artifacts separate from accepted work.
+application checks and clean installation. At [checkpoint 36](../progress/provisional/self-host/compiler-01/checkpoint-0036.json)
+both bootstrap routes reproduced the full compiler through C3 on Windows
+x64. All eleven files matched across both chains and replays. The wider
+program and safety checks still have failures. Keep this draft out of
+production.
 
 ## Earlier UM16 compiler
 

@@ -1,14 +1,20 @@
 # tramec development draft
 
 This branch holds provisional work for [Decision 0009](../../../../0009-self-hosting.md).
-The first bulk run on `cd2cf74` stopped before C0. On `d3d4b70` the
-baseline, portable, rebuild and RIVO suites passed. Both compiler routes
-rejected an unresolved procedure import. A local named `call` had been
-misread as a reference to a procedure named `bool` during source editing.
-This draft removes the three spurious imports and isolates the initial
-compiler from its bootstrap tools before a self-build. Verification of
-the corrections is pending. No compiler generation, dependency retirement,
-release or review verdict is claimed.
+At [1e590543](https://github.com/Ryd-rb/Trame/commit/1e590543a54c5d62f754971c95314bc2da853ba1)
+the Windows x64 compiler built itself from all 250 original modules.
+The separate source interpreter and the temporary Rust bridge each
+produced a starting compiler. On each route the native compiler rebuilt
+itself three times and replayed the result. All eleven files matched in
+every directory. The independent development verifier checked each
+translation against the original inputs and compared every completed
+instruction during self-build. See [checkpoint 36](../checkpoint-0036.json)
+for the hashes and remaining failures.
+
+**Do not install this revision.** The wider checks found defects in finite
+target storage, scheduled I/O, DMA exclusion, sampler configuration,
+diagnostics and independent verification. Repeating the compiler bytes
+alone cannot establish correctness or satisfy the release gates.
 
 ## Source guide
 
