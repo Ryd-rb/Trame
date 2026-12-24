@@ -1,7 +1,6 @@
 # Exercise the unchanged public kit against the installed language tools.
 # The separate translation checker covers the complete W1 execution domain.
 . (Join-Path $PSScriptRoot 'scope.ps1')
-. (Join-Path $PSScriptRoot '../host/commands.ps1')
 
 function Read-KitData([string] $File) {
     $relative = "design/$File.json"
@@ -151,8 +150,95 @@ function Test-WasmInvalid {
 }
 
 function Test-KitPrograms {
+    . (Join-Path $PSScriptRoot '../host/commands.ps1')
+    Invoke-Group 'kit-put' { Test-PutMutations }
     Invoke-Group 'isa' { Test-Instructions }
     Invoke-Group 'split' { Test-SplitKit }
     Invoke-Group 'forward-branches' { Test-WasmBranches }
     Invoke-Group 'invalid-programs' { Test-WasmInvalid }
+}
+
+function Test-KitDerivations {
+    $fixture = Read-KitData 'fixtures/proof'
+    $source = [IO.File]::ReadAllBytes("$repo/design/fixtures/proof.json")
+    $goals = ConvertTo-ServiceRecord $fixture.goals
+    $problem = ConvertTo-ServiceRecord @((Get-RolePin 'fixture' $source),(Get-RolePin 'goals' $goals))
+    $certificate = @{format='trame.derivation/1';problem=(Get-RolePin 'problem' $problem);body=$fixture.body}
+    $parameters = @('derivation','inputs/problem.trc','inputs/goals.trc')
+    Write-Fresh "$scope/inputs/goals.trc" $goals
+    Write-Fresh "$scope/inputs/problem.trc" $problem
+    Write-Fresh "$scope/inputs/derivation.trc" (ConvertTo-ServiceRecord $certificate)
+    Start-Stage 'public-induction' $checker ($parameters + 'inputs/derivation.trc')
+    $actual = [IO.File]::ReadAllText("$scope/logs/public-induction.out",$utf8)
+    if ($actual -cne "!1 (format trame.derivation-result/1 released ~ status checked)`n") {
+        throw 'Proof fixture was not checked'
+    }
+    $index = 0
+    foreach ($mutation in $fixture.invalid) {
+        $id = "induction-mutant-$index"
+        Invoke-Group $id {
+            $fresh = Read-KitData 'fixtures/proof'
+            $target = $fresh.body
+            $path = $mutation[1]
+            for ($n=0; $n -lt $path.Length-1; ++$n) { $target = $target[$path[$n]] }
+            $target[$path[-1]] = $mutation[2]
+            $certificate.body = $fresh.body
+            Write-Fresh "$scope/inputs/$id.trc" (ConvertTo-ServiceRecord $certificate)
+            $exit = if ($mutation[3] -ceq 'unsupported') { 5 } else { 4 }
+            Start-Stage $id $checker ($parameters + "inputs/$id.trc") @($exit)
+            $record = Read-ServiceRecord ([IO.File]::ReadAllBytes("$scope/logs/$id.out"))
+            $required = if ($exit -eq 5) { 'unresolved' } else { 'reject' }
+            if ($record.status -cne $required -or $null -ne $record.released) { throw "Unexpected proof result $id" }
+        }
+        ++$index
+    }
+    $substitution = $fixture.goals
+    $substitution[0][0] = 'replacement'
+    Write-Fresh "$scope/inputs/unbound.trc" (ConvertTo-ServiceRecord $substitution)
+    Start-Stage 'unbound-goals' $checker @('derivation','inputs/problem.trc','inputs/unbound.trc','inputs/derivation.trc') @(4)
+}
+
+function Test-PutMutations {
+    $source = 'examples/put.trame'
+    $changes = [ordered]@{
+        numeral = @("[u64 '2048']",'[u64 2048]')
+        over = @("[u64 '2048']","[u64 '18446744073709551616']")
+        signature = @('[yes [p i x]]','[yes [x i p]]')
+        missing = @('[no []]','[lost []]')
+        undefined = @('[off] [p d]','[off] [p d_later]')
+        site = @('[locate [[q','[check [[q')
+        local = @('[locate [[q','[locate [[p')
+        output = @("[invalid ret [[u16 '1']","[invalid ret [[u8 '1']")
+        store = @('[store u8] [q x]','[store u8] [q i]')
+    }
+    foreach ($name in $changes.Keys) {
+        $path = "inputs/put-$name.trame"
+        $from,$to = $changes[$name]
+        New-Mutation $source $path $from $to
+        foreach ($target in 'systems/1','rivo.sys-x64/1') {
+            $id = "put-$name-$($target.Split('/')[0].Replace('.','-'))"
+            Invoke-Group $id { Deny-Program $id $target $path }
+        }
+    }
+}
+
+function Test-HistoricalSubjects {
+    $directory = 'kit'
+    New-PrivateDirectory "$scope/$directory"
+    $files = @('design/fixtures/lowering.json','design/fixtures/proof.json',
+        'design/examples/systems/put.trame','design/examples/systems/contract.json','design/examples/systems/traces.json',
+        'design/examples/split/split.trame','design/examples/split/contract.json',
+        'examples/put.trame','examples/split.trame','examples/split.contract.trc')
+    foreach ($file in $files) { Copy-Bound "$repo/$file" "$scope/$directory/$file" $original[$file] }
+    $vectors = @{
+        contract=(Read-KitData 'examples/systems/contract')
+        lowering=(Read-KitData 'fixtures/lowering')
+        products=(Read-KitData 'fixtures/proof').products
+        traces=(Read-KitData 'examples/systems/traces')
+    }
+    Write-Fresh "$scope/historical.trc" (ConvertTo-ServiceRecord $vectors)
+    Start-Stage 'historical' $interpreter @('historical',$directory,'historical.trc')
+    foreach ($file in $files) {
+        if ((Get-Pin "$scope/$directory/$file") -cne $original[$file]) { throw "Historical subject changed $file" }
+    }
 }

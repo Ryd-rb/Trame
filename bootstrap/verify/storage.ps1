@@ -245,3 +245,70 @@ function Test-ScoringBoundary {
         }
     } finally { $v.Dispose(); [Array]::Clear($secret) }
 }
+
+function Test-PrivateTransitions {
+    # Use ordinary private rows and opaque values in an isolated store.
+    # This exercises storage visibility and never calls protected publication.
+    $path = "$batch/visibility.db"
+    $key = [Security.Cryptography.RandomNumberGenerator]::GetBytes(32)
+    $store = [Trame.Storage.Vault]::Create($path,$key)
+    try {
+        $phases = [ordered]@{
+            Intake=@('objective','history','provenance');Alignment=@('contract','review')
+            Critic=@('independent');Coordinator=@('request','policy');Encoder=@('binary')
+            Checker=@('verdict');Replay=@('replay');Scorer=@('trial');Publisher=@('admission','manifest')
+        }
+        foreach ($modeName in 'Ordinary','Trial') {
+            $roles = @($phases.Keys | Where-Object { $modeName -eq 'Trial' -or $_ -ne 'Scorer' })
+            foreach ($stop in 0..($roles.Count+1)) {
+                $destination = "private-$modeName-$stop"
+                $run = $store.Reserve("sample-$modeName-$stop",$destination,$modeName,7)
+                $pins = [Collections.Generic.List[Trame.Storage.Pin]]::new()
+                $entered = 0
+                foreach ($role in $roles) {
+                    Assert-Denied 'missing contributor' { $store.Prepare($run,$pins.ToArray()) }
+                    Assert-Denied 'no frozen selection' { $store.Prepared($run) }
+                    if ($store.Installed($destination)) { throw 'Private row became visible' }
+                    if ($entered -eq $stop) { break }
+                    $grant = $store.Grant($run,$role,@(),$phases[$role])
+                    foreach ($slot in $phases[$role]) {
+                        $pins.Add($grant.Put($slot,$utf8.GetBytes("private-$slot")))
+                    }
+                    ++$entered
+                }
+                if ($stop -lt $roles.Count) {
+                    $store.Cancel($run)
+                    Assert-Denied 'cancelled selection' { $store.Prepare($run,$pins.ToArray()) }
+                    if ($store.Installed($destination)) { throw 'Cancelled row became visible' }
+                    continue
+                }
+                foreach ($omit in $pins) {
+                    $partial = @($pins | Where-Object { $_.Name -cne $omit.Name })
+                    Assert-Denied "missing $($omit.Name)" { $store.Prepare($run,$partial) }
+                }
+                $ticket = $store.Prepare($run,$pins.ToArray())
+                if ($store.Recover($ticket) -or $store.Installed($destination)) { throw 'Prepared selection visible' }
+                if ($stop -eq $roles.Count) {
+                    $store.Cancel($run)
+                    Assert-Denied 'recovery after cancellation' { $store.Recover($ticket) }
+                    Assert-Denied 'late commit' { $store.Commit($ticket,7,{ $true }) }
+                    continue
+                }
+                $altered = [Trame.Storage.Pin]::Of('manifest',$utf8.GetBytes('changed after check'))
+                $forged = [Trame.Storage.Ticket]::new($run,$altered,$ticket.Seal)
+                Assert-Denied 'replacement after preparation' { $store.Commit($forged,7,{ $true }) }
+                Assert-Denied 'unrelated acknowledgement' { $store.Recover($forged) }
+                Assert-Denied 'refused gate' { $store.Commit($ticket,7,{ $false }) }
+                $store.Commit($ticket,7,{param($view) $view.Ticket.Equals($ticket)})
+                $store.Dispose()
+                $store = [Trame.Storage.Vault]::Open($path,$key)
+                if (!$store.Recover($ticket).Ticket.Equals($ticket) -or
+                    !$store.Installed($destination).Ticket.Equals($ticket)) { throw 'Lost acknowledged publication' }
+                Assert-Denied 'second commit' { $store.Commit($ticket,7,{ $true }) }
+                Assert-Denied 'recovery conflict' { $store.Recover($forged) }
+                $store.Cancel($run)
+                if ($store.Installed($destination) -or $store.Status($run) -ne 'Withdrawn') { throw 'Withdrawal failed' }
+            }
+        }
+    } finally { $store.Dispose(); [Array]::Clear($key) }
+}

@@ -117,3 +117,23 @@ including all streams and the original frozen stage records. The public
 report in `exchange.trc` must refuse release even after successful numeric
 verification. Rebinding every changed role cannot turn an example into
 an authenticated request. Timeout or malformed evidence fails the group.
+
+## Scheduling and campaign boundaries
+
+The default `-Mode All` first freezes the input inventory and builds
+the external tools, then starts independent child campaigns. Pass
+`-Jobs 1` through `-Jobs 4` to cap workers (default 3). The driver also
+reserves three GiB for other work and allows 2500 MiB per tool build or
+two GiB per campaign worker. It uses one worker if it cannot estimate
+free memory. Each process receives a fresh temporary directory. Each
+native compilation also has a separate working directory. The log
+prefix retains the exact invocation, binary identity, stdout, stderr,
+exit and elapsed time. All started processes must be joined, including
+after a failed stage. Compiler generations remain serial within a route.
+
+The controls exercise scheduler overlap where two workers fit, an
+intentional nonzero exit, distinct output streams and duplicate-label
+refusal. They also replay the original proof and lowering vectors, check
+the frozen systems examples and perform synthetic statistical checks with
+`tools/Compare.ps1 -SelfTest`. This last command measures no candidate.
+Use `tools/Compare.ps1 FILE` for arithmetic on the chapter 8 data format.

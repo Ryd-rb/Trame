@@ -55,8 +55,25 @@ function Copy-Bound([string] $Source,[string] $Target,[string] $Pin) {
     [IO.File]::Copy($Source,$Target,$false)
     if ((Get-Pin $Target) -cne $Pin) { throw "Input changed during staging $Source" }
 }
+function Complete-Logged([object] $Task) {
+    $status = -1
+    try {
+        $Task.process.WaitForExit()
+        [Threading.Tasks.Task]::WaitAll($Task.copies)
+        $status = $Task.process.ExitCode
+        if ((Get-Pin $Task.program) -cne $Task.identity) { throw "Tool changed during $($Task.log)" }
+    } finally {
+        $Task.process.Dispose()
+        $Task.stdout.Dispose()
+        $Task.stderr.Dispose()
+        $end = [DateTime]::UtcNow
+        $meta = @{end=$end.ToString('o');elapsedMs=[long]($end-$Task.start).TotalMilliseconds;exit=$status}
+        Write-Record "$($Task.log).end" ($meta | ConvertTo-Json -Compress)
+    }
+    if ($Task.expected -notcontains $status) { throw "$($Task.program) exited $status, see $($Task.log)" }
+}
 function Invoke-Logged([string] $Program,[string[]] $Parameters,[string] $Directory,
-                       [string] $Log,[int[]] $Expected = @(0)) {
+                       [string] $Log,[int[]] $Expected = @(0),[switch] $Background,[string] $Temporary) {
     $start = [DateTime]::UtcNow
     $identity = Get-Pin $Program
     $settings = [Diagnostics.ProcessStartInfo]::new($Program)
@@ -65,32 +82,46 @@ function Invoke-Logged([string] $Program,[string[]] $Parameters,[string] $Direct
     $settings.WorkingDirectory = $Directory
     $settings.RedirectStandardOutput = $true
     $settings.RedirectStandardError = $true
+    if ($Temporary) {
+        Assert-PlainPath $Temporary
+        $settings.Environment['TMP'] = $Temporary
+        $settings.Environment['TEMP'] = $Temporary
+    }
     foreach ($arg in $Parameters) { $settings.ArgumentList.Add($arg) }
-    $status = -1
     $info = [ordered]@{start=$start.ToString('o'); path=$Program; sha256=$identity; arguments=$Parameters;
-        directory=$Directory; session=$Session; mode=$Mode}
+        directory=$Directory; session=$Session; mode=$Mode; temporary=$Temporary}
     Write-Record "$Log.start" ($info | ConvertTo-Json -Depth 4 -Compress)
     $child = [Diagnostics.Process]::new()
     $child.StartInfo = $settings
-    $stdout = [IO.File]::Open("$Log.stdout",'CreateNew','Write','Read')
+    $stdout = $stderr = $null
+    $started = $false
     try {
+        $stdout = [IO.File]::Open("$Log.stdout",'CreateNew','Write','Read')
         $stderr = [IO.File]::Open("$Log.stderr",'CreateNew','Write','Read')
-        try {
-            if (!$child.Start()) { throw "Cannot launch $Program" }
-            $output = $child.StandardOutput.BaseStream.CopyToAsync($stdout)
-            $errors = $child.StandardError.BaseStream.CopyToAsync($stderr)
+        $started = $child.Start()
+        if (!$started) { throw "Cannot launch $Program" }
+        $outCopy = $child.StandardOutput.BaseStream.CopyToAsync($stdout)
+        $errCopy = $child.StandardError.BaseStream.CopyToAsync($stderr)
+        $task = [pscustomobject]@{
+            start=$start;identity=$identity;program=$Program;log=$Log;expected=$Expected
+            process=$child;stdout=$stdout;stderr=$stderr;copies=[Threading.Tasks.Task[]]@($outCopy,$errCopy)
+            finished=$child.WaitForExitAsync()
+        }
+    } catch {
+        if ($started) {
+            if (!$child.HasExited) { $child.Kill($true) }
             $child.WaitForExit()
-            [Threading.Tasks.Task]::WaitAll([Threading.Tasks.Task[]]@($output,$errors))
-            $status = $child.ExitCode
-        } finally { $stderr.Dispose() }
-    } finally {
+        }
         $child.Dispose()
-        $stdout.Dispose()
+        if ($stdout) { $stdout.Dispose() }
+        if ($stderr) { $stderr.Dispose() }
         $end = [DateTime]::UtcNow
-        $meta = @{end=$end.ToString('o');elapsedMs=[long]($end-$start).TotalMilliseconds;exit=$status}
+        $meta = @{end=$end.ToString('o');elapsedMs=[long]($end-$start).TotalMilliseconds;exit=-1;error=$_.Exception.Message}
         Write-Record "$Log.end" ($meta | ConvertTo-Json -Compress)
+        throw
     }
-    if ($Expected -notcontains $status) { throw "$Program exited $status, see $Log" }
+    if ($Background) { return $task }
+    Complete-Logged $task
 }
 function Initialize-Boundary([string] $Path) {
     foreach ($name in 'logs','tmp','empty','bin') { New-PrivateDirectory (Join-Path $Path $name) }

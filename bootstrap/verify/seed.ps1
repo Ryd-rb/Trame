@@ -392,6 +392,8 @@ function Test-Fragments {
         'signatures [[sys_fragment_contract [u64 u64 u64] [u64 u128 u64 u64 u64]]])')
     Test-Program 'fragments' 'rivo.fragments/1' $source -Descriptor $descriptor -Compiler $program `
         -Command @('fragments','--out','products/fragments')
+    if ((Get-Pin "$scope/products/fragments/code.bin") -cne
+        'acad0941b53e2f3cfc8009834ee2dc8b6e57225c470135a878fd97cc027ffa64') { throw 'Historical emitter mismatch' }
     Test-Program 'explicit-fragments' 'rivo.fragments/1' $source -Descriptor $descriptor
     Start-Stage 'emitter-both' $checker @('compare-packages','bindings/fragments/sources.bin',
         'bindings/fragments/lengths.bin',$descriptor,'products/fragments','products/explicit-fragments')
@@ -399,6 +401,11 @@ function Test-Fragments {
     Deny-Program 'emitter-other' 'rivo.fragments/1' 'inputs/other-emitter.trame'
 }
 function Test-Stages {
+    . (Join-Path $repo 'bootstrap/host/records.ps1')
+    Invoke-Group 'monitor-echo' { Test-MonitorEcho }
+    Invoke-Group 'monitor-encoder' { Test-MonitorEncoder }
+    Invoke-Group 'monitor-binding' { Test-MonitorBinding }
+    Invoke-Group 'driver-targets' { Test-DriverTargets }
     Invoke-Group 'emitter-stages' { Test-Fragments }
     Invoke-Group 'seed-layout' { Test-SeedLayout }
     Invoke-Group 'seed-chain' { Test-SeedChain }
@@ -408,4 +415,114 @@ function Test-Stages {
         }
     }
     Invoke-Group 'tail-layout' { Test-SeedTails }
+}
+
+function Test-MonitorEcho {
+    $source = 'inputs/echo.trame'
+    $job = 'inputs/echo.trc'
+    Write-Record "$scope/$source" '!s1 (name Echo entry run decls [[fn run [u8] [u8] echo_contract [[start [[x u8]] [] [done ret [x]]]]]])'
+    Write-Record "$scope/$job" "!1 (args [[int '37']] buffers [] format rivo.job/1 fuel 1)"
+    Test-Program 'echo' 'rivo.sys-x64/1' $source -Options @('--job',$job)
+    $result = Read-ServiceRecord ([IO.File]::ReadAllBytes("$scope/products/echo/result.trc"))
+    if ($result.status -cne 'ok' -or $result.ticks -ne 1 -or $result.returns.Length -ne 1 -or
+        ($result.returns[0] -join ',') -cne 'int,37') { throw 'Monitored echo' }
+    $limited = 'inputs/echo-no-fuel.trc'
+    New-Mutation $job $limited 'fuel 1' 'fuel 0'
+    Test-Program 'echo-limited' 'rivo.sys-x64/1' $source -Options @('--job',$limited)
+    $stop = Read-ServiceRecord ([IO.File]::ReadAllBytes("$scope/products/echo-limited/result.trc"))
+    if ($stop.status -cne 'fuel' -or $stop.ticks) { throw 'Zero-fuel completion' }
+    $dir = 'inputs/false-echo'
+    New-PrivateDirectory "$scope/$dir"
+    foreach ($item in Get-ChildItem -LiteralPath "$scope/products/echo" -File) {
+        if ($item.Name -cnotin 'manifest.trc','result.trc') {
+            Copy-Bound $item.FullName "$scope/$dir/$($item.Name)" (Get-Pin $item.FullName)
+        }
+    }
+    New-Mutation 'products/echo/result.trc' "$dir/result.trc" "returns [[int '37']]" "returns [[int '38']]"
+    $before = Get-CompactDigest (Get-Pin "$scope/products/echo/result.trc")
+    $after = Get-CompactDigest (Get-Pin "$scope/$dir/result.trc")
+    New-Mutation 'products/echo/manifest.trc' "$dir/manifest.trc" $before $after
+    Start-Stage 'echo-rebound' 'C3/program.exe' @('check',$dir) @(4)
+    Start-Stage 'echo-rebound-peer' $checker @('check',$dir) @(2)
+}
+
+function Test-MonitorEncoder {
+    $dir = 'inputs/monitor-encoder'
+    New-PrivateDirectory "$scope/$dir"
+    $units = [ordered]@{
+        'scan.trame'='stdlib/bytes/scan.trame'
+        'encoder.trame'='progress/provisional/self-host/encoder-01/work/encoder.trame'
+    }
+    $signatures = [Collections.Generic.SortedDictionary[string,object]]::new([StringComparer]::Ordinal)
+    $parts = @()
+    $modules = @()
+    foreach ($leaf in $units.Keys) {
+        $path = $units[$leaf]
+        $hash = $original[$path]
+        Copy-Bound "$scope/$path" "$scope/$dir/$leaf" $hash
+        $text = [IO.File]::ReadAllText("$scope/$dir/$leaf",$utf8)
+        if (!$text.StartsWith('!s1 ')) { throw 'Unexpected encoder profile' }
+        $unit = Read-ServiceRecord ($utf8.GetBytes('!1 '+$text.Substring(4)))
+        $modules += ,@($unit.name,$leaf,$hash)
+        $parts += "$dir/$leaf"
+        foreach ($decl in $unit.decls) {
+            if ($decl[0] -cne 'fn') { continue }
+            $key = $decl[4]
+            $row = @($key,$decl[2],$decl[3])
+            if ($signatures.ContainsKey($key)) { Assert-ServiceValue $signatures[$key] $row $key }
+            else { $signatures.Add($key,$row) }
+        }
+    }
+    $descriptor = "$dir/manifest.trc"
+    $spec = @{format='rivo.systems/1';main='Um16Encoder';modules=$modules;signatures=@($signatures.Values)}
+    Write-Fresh "$scope/$descriptor" (ConvertTo-ServiceRecord $spec)
+    $source = [IO.File]::ReadAllBytes("$scope/examples/split.trame")
+    $hex = Get-CompactDigest ([Convert]::ToHexString($source).ToLowerInvariant())
+    $n = $source.Length
+    $job = 'inputs/monitor-encode.trc'
+    Write-Record "$scope/$job" ("!1 (args [[ptr 0 0] [int '$n'] [ptr 1 0] [int '40']] buffers " +
+        "[[$n $hex $n 0] [40 '' 40 40]] format rivo.job/1 fuel 10000)")
+    Test-Program 'monitor-encoder' 'rivo.sys-x64/1' $dir -Parts $parts -Descriptor $descriptor -Options @('--job',$job)
+    $record = Read-ServiceRecord ([IO.File]::ReadAllBytes("$scope/products/monitor-encoder/result.trc"))
+    if ($record.status -cne 'ok' -or $record.returns.Count -ne 2 -or
+        ($record.returns[0] -join ',') -cne 'int,0' -or ($record.returns[1] -join ',') -cne 'int,40' -or
+        (Get-ServiceHash ([Convert]::FromHexString($record.buffers[1][1]))) -cne
+        '431fea184b7db20a3a9935b4a901002a85718d95fd76f519afb0000243774d34') {
+        throw 'Two-module monitored encoder output'
+    }
+}
+
+function Test-MonitorBinding {
+    foreach ($number in 37008,37009) {
+        $name = "probe-$number"
+        $dir = "inputs/$name"
+        New-PrivateDirectory "$scope/$dir"
+        Write-Record "$scope/$dir/a.trame" ("!s1 (name Probe entry emit decls [[fn emit [ptr ptr] [] spec " +
+            "[[start [[src ptr] [out ptr]] [[write [] [store u16] [out [u16 '$number']]]] [done ret []]]]]])")
+        $hash = Get-CompactDigest (Get-Pin "$scope/$dir/a.trame")
+        Write-Record "$scope/$dir/manifest.trc" ("!1 (format rivo.systems/1 main Probe modules [[Probe a.trame $hash]] " +
+            'signatures [[spec [ptr ptr] []]])')
+        $null = New-SeedJob $name 2
+        Invoke-SeedRun $name $name "inputs/$name-2.trc"
+        $result = Read-ServiceRecord ([IO.File]::ReadAllBytes("$scope/products/$name/result.trc"))
+        $hex = [Convert]::ToHexString([BitConverter]::GetBytes([uint16]$number)).ToLowerInvariant()
+        if ($result.ticks -ne 2 -or $result.status -cne 'ok' -or $result.buffers[1][1] -cne $hex) {
+            throw 'Immediate was not replayed'
+        }
+        Deny-Program "not-compiler-$number" 'rivo.chain/1' $dir @('--job',"inputs/$name-2.trc") @(5)
+    }
+    Deny-Program 'immediate-substitution' 'rivo.sys-x64/1' 'inputs/probe-37009' @(
+        '--job','inputs/probe-37009-2.trc','--image','products/probe-37008/code.bin')
+    Deny-Program 'stale-frame' 'rivo.chain/1' 'inputs/probe-37009' @('--job','inputs/probe-37008-2.trc')
+    Start-Stage 'rebound-immediate' $checker @('source-bound','rivo.sys-x64/1','inputs/probe-37009',
+        'products/probe-37008','--job','inputs/probe-37009-2.trc') @(2)
+}
+
+function Test-DriverTargets {
+    Write-Record "$scope/inputs/unseen.trame" "!u1`nconst 2 9`nsubw 1 2 0`nret 1 0 2`n"
+    Write-Record "$scope/inputs/bad-register.trame" "!u1`nret 0 0 0`nconst 42 0`n"
+    foreach ($type in 'rv64i','x86-64','aarch64') {
+        Invoke-Group "unseen-$type" { Test-Program "unseen-$type" "$type/1" 'inputs/unseen.trame' }
+        Invoke-Group "bad-register-$type" { Deny-Program "bad-register-$type" "$type/1" 'inputs/bad-register.trame' }
+    }
 }

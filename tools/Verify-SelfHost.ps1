@@ -7,6 +7,7 @@ param(
     [string] $Mode = 'All',
     [ValidatePattern('^[a-zA-Z0-9][a-zA-Z0-9_-]{0,62}$')]
     [string] $Session = ('run-' + [guid]::NewGuid().ToString('N')),
+    [ValidateRange(1,4)][int] $Jobs = 3,
     [string] $Stage0,
     [ValidateSet('recovery','bridge')]
     [string] $Route = 'recovery',
@@ -36,8 +37,10 @@ $inputNames = $seedGrammar + @('bootstrap/rivo/seed/seed.trame','bootstrap/rivo/
     "$work/preview.html.in",'browser/Colorfield.html','examples/rgb565.trame',
     'examples/split.trame','examples/split.contract.trc','benchmarks/hardware/evidence/rv64.trc',
     'bootstrap/portable/evidence/powers.trc','examples/put.trame','examples/palette.trame',
-    'tools/Verify-SelfHost.ps1','tools/Export-Trame.ps1','tools/History.ps1','tools/Session.ps1','tools/Project.ps1',
-    'design/fixtures/isa.json','design/fixtures/split.json','design/examples/split/expected.json',
+    'tools/Verify-SelfHost.ps1','tools/Export-Trame.ps1','tools/History.ps1','tools/Session.ps1','tools/Project.ps1','tools/Compare.ps1',
+    'design/fixtures/lowering.json','design/examples/systems/put.trame','design/examples/systems/contract.json',
+    'design/examples/systems/traces.json','design/examples/split/split.trame',
+    'design/fixtures/isa.json','design/fixtures/proof.json','design/fixtures/split.json','design/examples/split/expected.json',
     'design/examples/split/contract.json','design/tasks.json','design/acceptance.json','design/spec/02-um16.md','progress/closed-01.tar.br',
     'implementation/profile/um16.trc','design/examples/external/offsets.sqlite','design/examples/external/observe.json',
     'design/examples/external/batch.json','design/examples/external/guarded.json',
@@ -51,6 +54,134 @@ function Invoke-Group([string] $GroupLabel,[scriptblock] $GroupBody) {
         $reason = "$GroupLabel $($_.Exception.Message) $($_.ScriptStackTrace)"
         $script:failures.Add($reason)
         Write-Warning $reason
+    }
+}
+function Get-VerificationWidth([string] $Activity) {
+    $free = 0L
+    try { $free = [int64](Get-CimInstance Win32_OperatingSystem -ErrorAction Stop).FreePhysicalMemory * 1024L }
+    catch { Write-Warning 'No memory estimate available. Using one worker.' }
+    $cpus = [Environment]::ProcessorCount
+    $reserve = 3GB
+    $perJob = if ($Activity -ceq 'tools') { 2500MB } else { 2GB }
+    $byMemory = [int][math]::Max(1.0,[math]::Floor(($free-$reserve)/$perJob))
+    $byCpu = [math]::Max(1,[int][math]::Floor($cpus/3))
+    $width = [math]::Min([math]::Min($byMemory,$byCpu),$Jobs)
+    Write-Host "Scheduling $Activity at $width workers with $free bytes free and $cpus processors"
+    $width
+}
+function Invoke-ParallelStages([string] $Activity,[array] $Plans,[int] $Width = 0) {
+    $labels = [Collections.Generic.HashSet[string]]::new([StringComparer]::OrdinalIgnoreCase)
+    foreach ($spec in $Plans) {
+        if ($spec.label -cnotmatch '^[A-Za-z0-9][A-Za-z0-9_-]{0,62}$' -or !$labels.Add($spec.label)) {
+            throw 'Need distinct stage names'
+        }
+    }
+    if ($Width -eq 0) { $width = Get-VerificationWidth $Activity }
+    elseif ($Width -lt 1 -or $Width -gt $Jobs) { throw 'Worker count outside the campaign limit' }
+    $running = [Collections.Generic.List[object]]::new()
+    $results = [ordered]@{}
+    $next = 0
+    try {
+        while ($next -lt $Plans.Count -or $running.Count) {
+            while ($next -lt $Plans.Count -and $running.Count -lt $width) {
+                $plan = $Plans[$next++]
+                $label = $plan.label
+                $results.Add($label,$false)
+                Invoke-Group "launch-$label" {
+                    $tmp = "$batch/tmp/$label"
+                    New-PrivateDirectory $tmp
+                    if ($Activity -ceq 'tools') { New-PrivateDirectory $plan.dir }
+                    $expected = if ($Activity -ceq 'scheduler-control') { $plan.exit } else { 0 }
+                    $active = Invoke-Logged $plan.program $plan.arguments $plan.dir "$batch/logs/$label" `
+                        -Background -Temporary $tmp -Expected @($expected)
+                    $running.Add(@{task=$active;spec=$plan})
+                }
+            }
+            if (!$running.Count) { continue }
+            $pending = [Threading.Tasks.Task[]]@(foreach ($item in $running) { $item.task.finished })
+            $index = [Threading.Tasks.Task]::WaitAny($pending)
+            $item = $running[$index]
+            $running.RemoveAt($index)
+            $label = $item.spec.label
+            Invoke-Group "join-$label" {
+                Complete-Logged $item.task
+                $results[$label] = $true
+            }
+        }
+    } finally {
+        foreach ($item in $running) { Invoke-Group "drain-$($item.spec.label)" { Complete-Logged $item.task } }
+    }
+    $results
+}
+function Test-VerificationSchedule {
+    $count = [math]::Min(2,(Get-VerificationWidth 'scheduler-control'))
+    $command = @'
+$ErrorActionPreference = 'Stop'
+$root = $args[0]
+$id = $args[1]
+$name = "probe-$id"
+if ($env:TEMP -cne $env:TMP -or (Split-Path -Leaf $env:TEMP) -cne $name) { throw 'Shared temporary directory' }
+[IO.File]::WriteAllText("$root/$name.ready",$env:TEMP)
+if ($args[2] -eq '2' -and [int]$id -lt 2) {
+    $peer = 1-[int]$id
+    $until = [DateTime]::UtcNow.AddSeconds(30)
+    while (![IO.File]::Exists("$root/probe-$peer.ready")) {
+        if ([DateTime]::UtcNow -gt $until) { throw 'Parallel stage missing' }
+        [Threading.Thread]::Sleep(10)
+    }
+}
+[Console]::Write("probe-$id")
+[Console]::Error.Write("observed-$id")
+exit ([int]$args[3])
+'@
+    $plans = @(foreach ($id in 0..3) {
+        $exit = if ($id -eq 0) { 7 } else { 0 }
+        $call = @('-NoProfile','-NonInteractive','-CommandWithArgs',$command,"$scope/tmp","$id","$count","$exit")
+        @{label="probe-$id";program=(Join-Path $PSHOME 'pwsh.exe');dir=$scope;arguments=$call;exit=$exit}
+    })
+    $refused = $false
+    try { $null = Invoke-ParallelStages 'scheduler-control' @($plans[0],$plans[0]) $count }
+    catch { if ($_.Exception.Message -cne 'Need distinct stage names') { throw }; $refused = $true }
+    if (!$refused) { throw 'Scheduled two writers on one log' }
+    $observed = Invoke-ParallelStages 'scheduler-control' $plans $count
+    foreach ($plan in $plans) {
+        $log = "$batch/logs/$($plan.label)"
+        $meta = [IO.File]::ReadAllText("$log.end",$utf8) | ConvertFrom-Json
+        if (!$observed[$plan.label] -or $meta.exit -ne $plan.exit -or $meta.elapsedMs -lt 0 -or
+            [IO.File]::ReadAllText("$log.stdout",$utf8) -cne $plan.label -or
+            [IO.File]::ReadAllText("$log.stderr",$utf8) -cne $plan.label.Replace('probe','observed')) {
+            throw "Lost stage result $log"
+        }
+    }
+}
+function Invoke-FullCampaign {
+    $program = Join-Path $PSHOME 'pwsh.exe'
+    $driver = Join-Path $repo 'tools/Verify-SelfHost.ps1'
+    function New-CampaignStage([string] $Step) {
+        $call = @('-NoProfile','-NonInteractive','-File',$driver,'-Mode',$Step,'-Session',$Session,'-Route',$Route,'-Jobs',"$Jobs")
+        foreach ($option in 'Stage0','VCVars','SignatureLibrary','Validator') {
+            $value = Get-Variable -Name $option -ValueOnly
+            if ($value) { $call += @("-$option",[IO.Path]::GetFullPath($value,(Get-Location).ProviderPath)) }
+        }
+        @{label="campaign-$Step";program=$program;arguments=$call;dir=$repo}
+    }
+    if ($Route -eq 'bridge' -and !$Stage0) { throw 'The bridge needs an explicit predecessor' }
+    # The independent recovery, storage tests and optional Rust bridge
+    # never share writable compiler products, logs, or temporary files.
+    $stages = @((New-CampaignStage 'Recovery'),(New-CampaignStage 'Controls'))
+    if ($Stage0) { $stages += New-CampaignStage 'Bridge' }
+    $completed = Invoke-ParallelStages 'reconstruction' $stages
+    $follow = @()
+    if ($completed["campaign-$Route"]) { $follow += New-CampaignStage 'Programs' }
+    if ($completed['campaign-Recovery'] -and $Stage0 -and $completed['campaign-Bridge']) {
+        $follow += New-CampaignStage 'Compare'
+    }
+    if ($follow.Count) {
+        $outcomes = Invoke-ParallelStages 'consumers' $follow
+        if ($completed['campaign-Controls'] -and $outcomes['campaign-Programs'] -and
+            (!$Stage0 -or $outcomes['campaign-Compare'])) {
+            $null = Invoke-ParallelStages 'installation' @((New-CampaignStage 'Install'))
+        }
     }
 }
 function Get-InputManifest {
@@ -82,8 +213,8 @@ function Get-InputManifest {
     }
     $entries
 }
-function Save-ToolInputs([string] $Name,[string] $Source,[string] $Output) {
-    $record = Get-Content -Raw -LiteralPath "$build/$Name.includes.json" | ConvertFrom-Json
+function Save-ToolInputs([string] $Name,[string] $Source,[string] $Output,[string] $Directory) {
+    $record = Get-Content -Raw -LiteralPath "$Directory/$Name.includes.json" | ConvertFrom-Json
     $vc = [IO.Path]::GetFullPath($env:VCToolsInstallDir).TrimEnd('\') + '\'
     $sdk = [IO.Path]::GetFullPath($env:WindowsSdkDir).TrimEnd('\') + '\'
     $root = [IO.Path]::GetFullPath($repo).TrimEnd('\') + '\'
@@ -115,10 +246,10 @@ function Save-ToolInputs([string] $Name,[string] $Source,[string] $Output) {
         }
     }
     if (!$libs.Count) { throw "No library records for $Name" }
-    $facts = [ordered]@{source=$unit;inputs=$sources;libraries=$libs;object=(Get-Pin "$build/$Name.obj");
-        map=(Get-Pin "$build/$Name.map");image=(Get-Pin "$build/$Output")}
+    $facts = [ordered]@{source=$unit;inputs=$sources;libraries=$libs;object=(Get-Pin "$Directory/$Name.obj");
+        map=(Get-Pin "$Directory/$Name.map");image=(Get-Pin "$Directory/$Output")}
     Write-Record "$batch/logs/build-$Name.inputs.json" ($facts | ConvertTo-Json -Depth 4)
-    Copy-Bound "$build/$Name.map" "$batch/logs/build-$Name.map" $facts.map
+    Copy-Bound "$Directory/$Name.map" "$batch/logs/build-$Name.map" $facts.map
 }
 function Get-CampaignPin {
     $config = @('inputs.json','build.json','tools.json') | ForEach-Object { Get-Pin "$batch/$_" }
@@ -182,29 +313,34 @@ function Build-Tools {
         'trame-closure'='recovery/closure_main.cpp';'recovery-closure-tests'='recovery/closure_tests.cpp';
         'recovery-inventory-tests'='recovery/inventory_tests.cpp';'recovery-tests'='recovery/tests.cpp' }
     $installed = [ordered]@{}
-    foreach ($name in $recipe.Keys) {
-        Invoke-Group "build-$name" {
-            $source = Join-Path $repo ("bootstrap/" + $recipe[$name])
-            $library = $name -ceq 'trame-approval'
-            $file = if ($library) { "$name.dll" } else { "$name.exe" }
-            $options = @('/nologo','/std:c++17','/MT','/O2','/EHsc','/utf-8','/W4','/bigobj','/showIncludes',
-                         '/sourceDependencies',"$name.includes.json","/Fo$name.obj","/Fe$file")
-            if ($library) { $options += '/LD' }
-            if ($name -eq 'recovery-verify') { $options += '/DRECOVERY_VERIFY_ONLY' }
-            $options += @($source,'/link','/INCREMENTAL:NO','/VERBOSE:LIB',"/MAP:$name.map")
-            Invoke-Logged $cl $options $build "$batch/logs/build-$name"
-            Save-ToolInputs $name $source $file
-            $pin = Get-Pin "$build/$file"
-            Copy-Bound "$build/$file" "$tools/$file" $pin
+    $plans = @(foreach ($name in $recipe.Keys) {
+        $source = Join-Path $repo ("bootstrap/" + $recipe[$name])
+        $library = $name -ceq 'trame-approval'
+        $file = if ($library) { "$name.dll" } else { "$name.exe" }
+        $options = @('/nologo','/std:c++17','/MT','/O2','/EHsc','/utf-8','/W4','/Gy','/bigobj','/showIncludes',
+                     '/sourceDependencies',"$name.includes.json","/Fo$name.obj","/Fe$file")
+        if ($library) { $options += '/LD' }
+        if ($name -eq 'recovery-verify') { $options += '/DRECOVERY_VERIFY_ONLY' }
+        $options += @($source,'/link','/INCREMENTAL:NO','/OPT:REF','/VERBOSE:LIB',"/MAP:$name.map")
+        @{label="build-$name";program=$cl;arguments=$options;dir="$build/$name";name=$name;source=$source;file=$file}
+    })
+    $command = 'Add-Type -Path $args[0] -OutputAssembly $args[1] -ErrorAction Stop'
+    $source = "$repo/bootstrap/host/Vault.cs"
+    $params = @('-NoProfile','-NonInteractive','-CommandWithArgs',$command,$source,"$build/private-storage/Vault.dll")
+    $plans += @{label='build-private-storage';program=(Join-Path $PSHOME 'pwsh.exe');arguments=$params;
+        dir="$build/private-storage";name='private-storage';source=$source;file='Vault.dll'}
+    $results = Invoke-ParallelStages 'tools' $plans
+    foreach ($item in $plans) {
+        if (!$results[$item.label]) { continue }
+        $name = $item.name
+        $file = $item.file
+        Invoke-Group "bind-$name" {
+            if ($file -cne 'Vault.dll') { Save-ToolInputs $name $item.source $file $item.dir }
+            $output = Join-Path $item.dir $file
+            $pin = Get-Pin $output
+            Copy-Bound $output "$tools/$file" $pin
             $installed[$file] = $pin
         }
-    }
-    Invoke-Group 'build-private-storage' {
-        $command = 'Add-Type -Path $args[0] -OutputAssembly $args[1] -ErrorAction Stop'
-        $params = @('-NoProfile','-NonInteractive','-CommandWithArgs',$command,"$repo/bootstrap/host/Vault.cs","$build/Vault.dll")
-        Invoke-Logged (Join-Path $PSHOME 'pwsh.exe') $params $build "$batch/logs/build-private-storage"
-        $installed['Vault.dll'] = Get-Pin "$build/Vault.dll"
-        Copy-Bound "$build/Vault.dll" "$tools/Vault.dll" $installed['Vault.dll']
     }
     if ($installed.Count -ne $recipe.Count+1) { throw 'One or more verification tools failed to build' }
     Write-Record "$batch/tools.json" ($installed | ConvertTo-Json)
@@ -866,6 +1002,15 @@ function Test-Controls {
     Select-Scope "$batch/controls"
     Invoke-Group 'independent-controls' { Start-Stage 'controls' 'bin/recovery-tests.exe' }
     Invoke-Group 'independent-inference' { Start-Stage 'proof-controls' 'bin/recovery-proof-tests.exe' }
+    Invoke-Group 'public-derivations' {
+        New-PrivateDirectory "$scope/inputs"
+        . (Join-Path $repo 'bootstrap/verify/kit.ps1')
+        Test-KitDerivations
+    }
+    Invoke-Group 'historical-subjects' {
+        . (Join-Path $repo 'bootstrap/verify/kit.ps1')
+        Test-HistoricalSubjects
+    }
     Invoke-Group 'independent-scope' { Start-Stage 'scope-controls' 'bin/recovery-scope-tests.exe' }
     Invoke-Group 'independent-preview' {
         Copy-Bound "$repo/$work/preview.html.in" "$scope/preview-template" $original["$work/preview.html.in"]
@@ -915,7 +1060,7 @@ function Test-Controls {
         . (Join-Path $repo 'bootstrap/verify/storage.ps1')
         Test-Vault
     }
-    foreach ($case in 'Test-HostCommands','Test-ScoringBoundary') {
+    foreach ($case in 'Test-HostCommands','Test-ScoringBoundary','Test-PrivateTransitions') {
         Invoke-Group $case {
             Import-Vault
             . (Join-Path $repo 'bootstrap/host/commands.ps1')
@@ -923,6 +1068,8 @@ function Test-Controls {
             & $case
         }
     }
+    Invoke-Group 'schedule' { Test-VerificationSchedule }
+    Invoke-Group 'paired-arithmetic' { & (Join-Path $repo 'tools/Compare.ps1') -SelfTest }
     Invoke-Group 'coordinator-restart' {
         . (Join-Path $repo 'bootstrap/verify/project.ps1')
         Test-Coordinator
@@ -1249,22 +1396,23 @@ foreach ($file in $installed.Keys) {
     if ((Get-Pin "$tools/$file") -cne $installed[$file]) { throw "Tool identity changed $file" }
 }
 Test-SourceSelection
-if ($Mode -in 'All','Controls') {
+if ($Mode -eq 'All') { Invoke-FullCampaign }
+if ($Mode -eq 'Controls') {
     Invoke-Group 'public-controls' { Copy-Inputs "$batch/controls"; Test-Controls }
 }
-if ($Mode -in 'All','Recovery') {
+if ($Mode -eq 'Recovery') {
     Invoke-Group 'recovery-chain' { Invoke-Reconstruction 'recovery' }
 }
-if ($Mode -eq 'Bridge' -or ($Mode -eq 'All' -and $Stage0)) {
+if ($Mode -eq 'Bridge') {
     Invoke-Group 'bridge-chain' { Invoke-Reconstruction 'bridge' }
 }
-if ($Mode -eq 'Compare' -or ($Mode -eq 'All' -and $Stage0)) {
+if ($Mode -eq 'Compare') {
     Invoke-Group 'compare-routes' { Compare-Routes }
 }
-if ($Mode -in 'All','Programs') {
+if ($Mode -eq 'Programs') {
     Invoke-Group 'programs' { Select-Generation; Test-Programs }
 }
-if ($Mode -in 'All','Install') { Invoke-Group 'installation' { Install-DevelopmentTools } }
+if ($Mode -eq 'Install') { Invoke-Group 'installation' { Install-DevelopmentTools } }
 if ($Mode -eq 'Device') { Invoke-Group 'physical-application' { Test-Devices } }
 if ($Mode -eq 'Measure') {
     # Explicit, isolated command. Do not mix with builds, debuggers or other probes.

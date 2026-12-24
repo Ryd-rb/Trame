@@ -105,6 +105,23 @@ function New-ContractCase([string] $Name,[string] $Outputs,[int] $Ticks = 64) {
         "objective $Name outputs [$Outputs] profile UM16 revision 1)")
     $file
 }
+function Confirm-PublicPaths([string] $Name,[int[]] $Counts) {
+    $stream = [IO.File]::ReadAllBytes("$scope/logs/plan-$Name-preflight.out")
+    $paths = [ordered]@{}
+    $offset = 0
+    for ($k=0; $k -lt 65536; ++$k) {
+        if ([BitConverter]::ToUInt16($stream,$offset) -ne $k) { throw "Path input $k" }
+        $ticks = [int]$stream[$offset+8]
+        if ($ticks -lt 1 -or $ticks -gt 64) { throw "Invalid path length for $Name" }
+        $key = [Convert]::ToHexString($stream,$offset+9,2*$ticks)
+        if (!$paths.Contains($key)) { $paths[$key] = 0 }
+        ++$paths[$key]
+        $offset += 9 + 2*$ticks
+    }
+    if ($offset -ne $stream.Length -or ($paths.Values -join ',') -cne ($Counts -join ',')) {
+        throw "Changed path distribution for $Name"
+    }
+}
 function Test-Proposal([string] $Name,[string] $Contract,[switch] $Partition) {
     $label = "produce-$Name"
     $call = @('propose',$Contract)
@@ -114,6 +131,12 @@ function Test-Proposal([string] $Name,[string] $Contract,[switch] $Partition) {
     Confirm-ExchangeBytes ([IO.File]::ReadAllBytes("$scope/logs/$label.out")) (
         [IO.File]::ReadAllBytes("$scope/logs/$label-repeat.out")) "$label fixed point"
     Confirm-Preflight $Name $Contract "logs/$label.out"
+    switch -CaseSensitive ($Name) {
+        'direct' { Confirm-PublicPaths $Name @(2049,63487) }
+        'square' { Confirm-PublicPaths $Name @(256,65280) }
+        'equal' { Confirm-PublicPaths $Name @(1,65535) }
+        'large' { Confirm-PublicPaths $Name @(65536) }
+    }
 }
 function Test-Synthesis {
     Test-PairPort
@@ -155,10 +178,33 @@ function Test-Synthesis {
     for ($i=0; $i -lt 4; ++$i) { $big = "[mul $big $big]" }
     $wide = "[if [lt [sub 0 $big] 0] k [sub 0 1]] [sub $big $big] 0"
     $simple = [ordered]@{
+        equal='[if [eq k 0] 10 1] [if [eq k 0] 20 2] [if [eq k 0] 30 3]'
+        large="$term 0 k"
         square=$square; singleton=$single; cancellation="$term $term [add [sub 0 k] k]"; full=$full
     }
     foreach ($case in $simple.Keys) {
         Invoke-Group "direct-$case" { Test-Proposal $case (New-ContractCase $case $simple[$case]) }
+    }
+    Invoke-Group 'kit-generation' {
+        $test = '[lt [add k 1] 2]'
+        $broken = New-ContractCase 'wrap' "[if $test 1 0] [if $test 1 0] [if $test 1 0]" 16
+        Confirm-SynthesisError 'kit-wrap' @('propose',$broken) 4 241 65535
+        $always = '[le 0 k]'
+        $dead = New-ContractCase 'always' "[if $always 1 0] [if $always 0 1] [if $always 0 0]" 16
+        Confirm-SynthesisError 'kit-dead' @('propose',$dead) 4 243
+        $cut = 'inputs/contract-short.trc'
+        New-Mutation $public $cut 'maxTicks 16' 'maxTicks 1'
+        Confirm-SynthesisError 'kit-ticks' @('preflight',$cut,'--source',$example) 4 242 0
+        $shape = New-ContractCase 'shape' '[if [lt k 256] [mul k k] 65535] 0 1'
+        Confirm-SynthesisError 'kit-shape' @('propose',$shape) 5 240
+        $tree = 'k'
+        for ($i=1; $i -lt 12; ++$i) { $tree = "[sub $tree $i]" }
+        # The mathematical value at zero is already invalid. The same
+        # expression with an offset then isolates the register bound.
+        $negative = New-ContractCase 'negative' "$tree 0 1"
+        Confirm-SynthesisError 'kit-negative' @('propose',$negative) 4 238 0
+        $pool = New-ContractCase 'exhausted' "[add $tree 66] 0 1"
+        Confirm-SynthesisError 'kit-budget' @('propose',$pool) 5 239
     }
     Invoke-Group 'synthesis-constant-zero' { Test-Proposal 'constant-zero' (New-ContractCase 'constant-zero' '0 0 0' 1) }
     Invoke-Group 'synthesis-big-integers' { Test-Proposal 'big-integers' (New-ContractCase 'big-integers' $wide) -Partition }
