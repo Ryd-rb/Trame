@@ -1,4 +1,5 @@
 #include "source_binding.hpp"
+#include "hardware.hpp"
 #include <cstdio>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -58,6 +59,8 @@ int main(int argc, char** argv) {
             if(argc!=(command=="rv-bundle"?3:4))usage();success(command,command=="rv-bundle"?rv_bundle(fs::u8path(argv[2])):rv_request(fs::u8path(argv[2]),fs::u8path(argv[3])));
         }else if(command=="generations-bound") {
             if(argc<7 || argc>17)usage();auto sources=read_file(fs::u8path(argv[2]),20971520),lengths=read_file(fs::u8path(argv[3]),4194304),descriptor=read_file(fs::u8path(argv[4]),4194304);int end=argc;std::vector<uint8_t> binding;bool selected=argc>=9 && std::string(argv[argc-2])=="--binding";if(selected){binding=read_file(fs::u8path(argv[argc-1]),4194304);end-=2;}std::vector<fs::path> paths;for(int j=5;j<end;++j)paths.push_back(fs::u8path(argv[j]));success(command,generations_bound(sources,lengths,descriptor,paths,selected?&binding:nullptr));
+        }else if(command=="hardware") {
+            if(argc!=3)usage();auto result=original_hardware(fs::u8path(argv[2]));std::cout<<"!1 (format trame.recovery-result/1 operation original-hardware status development-pass completed "<<result.ticks<<" calls "<<result.calls<<" ports "<<result.ports<<" faults "<<result.faults<<" source "<<atom(hardware_digest())<<")\n";
         }else if(command=="libraries") {
             if(argc!=3)usage();auto result=original_libraries(fs::u8path(argv[2]));std::cout<<"!1 (format trame.recovery-result/1 operation original-libraries status development-pass completed "<<result.ticks<<" calls "<<result.calls<<" source "<<atom(result.identity)<<" conditionals "<<result.conditionals<<" outcomes "<<result.outcomes<<")\n";
         }else if(command=="corpus") {

@@ -49,6 +49,7 @@ The executable has these development interfaces:
 
 ```text
 recovery freeze compiler.trc NEWDIR
+recovery hardware ORIGINAL-HARDWARE.trame
 recovery words SOURCES LENGTHS LINKED CODE SITES
 recovery reproduce SOURCES LENGTHS NEWDIR
 recovery reproduce SOURCES LENGTHS NEWDIR COMPILER.TRC
@@ -368,8 +369,23 @@ outcomes in each selected source closure. It does not assert complete feasible
 path coverage, universal library contracts or a physical result. Deliberate
 grant/initialization/alignment faults cannot become library status refusals.
 The separate hardware/device protocol campaign and newer proof/target profiles
-are outside this scalar library command. Every campaign remains unexecuted
-until the lead freezes the whole batch.
+are outside this scalar library command. `hardware` is a separate full-recovery
+development command requiring exactly the original3993-byte source with SHA-256
+f12f500183a94d118cc258e46e4a79d9be2388013fcc8fb7c663d96889f77264.
+It executes the original nine public functions with separately declared typed
+ports, arguments and expected protocol/results. Cases cover GPIO merge, UART
+bounded polling, wrapping timers, SPI busy/read order, I2C start1/stop2,
+ADC trigger1/masked samples, and inbound/outbound DMA. DMA checks distinguish
+completion, visibility and finish; preserve timeout/cancellation ownership;
+check initialized prefixes and unchanged suffixes; and refuse stale, repeated,
+premature or oversized events and uninitialized outbound data. Finite GPIO
+alarm reachability is separately scoped to normal zero and at most one allowed
+bit flip. Excluding bit7 requires removal and invalidates the former witness.
+It performs no hardware access. Diagnostic schedule discovery runs privately
+against the original source during the deferred campaign, followed by a fresh
+exact replay. Reported counts concern successful replay cases, not timing or
+universal branch/path coverage. Every campaign remains unexecuted until the
+lead freezes the whole batch.
 
 `web-rules-source` independently parses and types the original compact
 `!w1` finite rules form. `web-rules-guards` additionally checks a bounded
@@ -673,7 +689,8 @@ The checker derives the entire known UM16 role closure, verifies original
 human-declared objective lineage and compact transcript structure, binds
 the unchanged solution-free worker semantics and all local audit slots,
 and independently recomputes all five65536-input stage ledgers, streams,
-coverage, inventory evidence, formal pair result and challenger responses
+coverage, inventory evidence, the sealed alignment wrapper and its exact fresh
+formal pair result, and challenger responses
 including both required negative probes. It checks all decoded cold code.
 It rechecks the original complete directory and bytes before returning.
 Opaque pinned tools and audit documents are retained data and are never

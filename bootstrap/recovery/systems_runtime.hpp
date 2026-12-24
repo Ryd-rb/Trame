@@ -137,6 +137,7 @@ public:
         }
     }
     const SystemResources& resources()const{return memory;}
+    const std::vector<SystemEvent>& observations()const{return events;}
     Wide wire_value(const SystemValue& value)const{if(value.type.kind==SystemKind::Scalar)return value.type.scalar.code==2?Wide(value.bits.lo,value.bits.hi+1):value.bits;if(value.type.kind==SystemKind::Cell)return {value.bits.lo+1,0};if(value.bits.hi!=1 || value.bits.lo>=handles.size())throw Error("identity",0,0,"recorded handle identity is invalid");const auto& h=handles[value.bits.lo];if(h.type!=value.type)throw Error("identity",0,0,"recorded handle type differs");return {h.type.kind==SystemKind::Task?h.instance:h.instance+1,0};}
 };
 inline void SystemsMachine::step(uint64_t actor,const SystemChoice& choice){

@@ -240,3 +240,23 @@ evaluator, retaining its full255-node domain rather than truncating wide
 intermediates to128 bits. This is checker-local reuse only; no producer
 evaluator or expected target was consulted. These edits and all new
 closure/approval sources and controls remain unexecuted.
+
+The original hardware campaign is separate from scalar standard libraries.
+Its source/ABI/ports come only from the public ports-01 INTERFACE, the public
+GPIO input job, chapters03/13 and the lead's explicit start1/stop2/trigger1
+contract. The original3993-byte hardware implementation has not been opened
+during development. The command selects and checks those exact bytes only
+at deferred runtime, runs their actual source and compares independently
+declared effects/results. DMA diagnostics derive a bounded scheduler prefix
+from that source and then replay an exact fresh full schedule. All supplied
+external transitions remain modeled data, with no physical device or new
+authority. Normal GPIO evidence and the finite normal-zero/one-flip fault
+domain are kept separate. The observed bit7 witness is rejected under changed
+revision or excluded bit and absent fault reachability requires removal.
+
+The sealed meaning attachment admits only trame.alignment/1 with its exact
+statement/signature/comparison/contract/review fields. Its comparison is
+recomputed by the independent pair implementation; the superseded two-field
+statement wrapper has no compatibility path. The signing input stays the
+inner statement, authenticated only by the protected host. All these edits
+and controls are still source-only and unexecuted.

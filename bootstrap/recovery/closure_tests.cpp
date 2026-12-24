@@ -31,6 +31,8 @@ void semantic_controls(const Inputs& inputs,const fs::path& root){
         {"missing-meaning-input",[](Mutations& m){m.missing_context=true;},"alignment.context"},
         {"wrong-worker-model",[](Mutations& m){m.wrong_semantics=true;},"alignment.semantics"},
         {"wrong-current-epoch",[](Mutations& m){m.wrong_epoch=true;},"alignment.scope"},
+        {"legacy-alignment-wrapper",[](Mutations& m){m.legacy_alignment=true;},"transport.shape"},
+        {"changed-agreement-detail",[](Mutations& m){m.wrong_comparison=true;},"package.evidence"},
         {"unexpected-root-question",[](Mutations& m){m.root_question=true;},"intake.root"},
         {"public-example-origin",[](Mutations& m){m.example=true;},"intent.example"}};
     for(auto& test:cases){Mutations mutation;test.change(mutation);auto changed=fixture(inputs,mutation);auto finding=refused([&]{inspect(changed,root/test.name);},test.code);if(mutation.duplicate_input)require(finding.duplicates==std::vector<uint32_t>{2047} && finding.missing==std::vector<uint32_t>{2048},"Package A31 discarded duplicate and missing-input evidence.");if(mutation.wrong_math)require(finding.input==65535,"Rebound wrong meaning lost its first full-domain counterexample.");}
