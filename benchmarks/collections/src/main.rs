@@ -109,6 +109,25 @@ mod tests {
                         // caller bytes. No container storage belongs to them.
                         continue;
                     }
+                    ("devices", "calibration") => {
+                        // The calibration boundary is a scalar predicate. If
+                        // it ever gains storage it needs its own workload.
+                        let source = fs::read(&path).unwrap();
+                        let module = trame_wire::compact::parse(&source).unwrap();
+                        assert_eq!(module["entry"].as_str(), Some("energy"));
+                        let decls = module["decls"].as_array().unwrap();
+                        assert_eq!(decls.len(), 1);
+                        assert_eq!(decls[0][0].as_str(), Some("fn"));
+                        for item in decls[0][2]
+                            .as_array()
+                            .unwrap()
+                            .iter()
+                            .chain(decls[0][3].as_array().unwrap())
+                        {
+                            assert!(matches!(item.as_str(), Some("i32" | "bool" | "u16" | "u64")));
+                        }
+                        continue;
+                    }
                     ("collections", "vector") => {
                         expected.insert("stack".to_owned());
                         expected.insert("ordered_set".to_owned());

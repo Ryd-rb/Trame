@@ -1,0 +1,48 @@
+!s1 (name HeapTrial entry trial_work decls [
+  [import push procedure push_contract]
+  [import peek procedure peek_contract]
+  [import pop procedure pop_contract]
+  [fn trial_work [ptr u64] [u16 u64 u64] trial_work_contract [
+    [entry [[p ptr] [c u64]] [
+    ] [s0 go [insert [p c [u64 '0']]]]]
+    [insert [[p ptr] [c u64] [n u64]] [
+      [s1 [[key u64]] [sub] [c n]]
+      [s2 [[s u16] [m u64] [value u64]] [call push] [p c n key]]
+      [s3 [[next u64]] [add] [n [u64 '1']]]
+      [s4 [[a bool]] [eq] [s [u16 '0']]]
+      [s5 [[b bool]] [eq] [m next]]
+      [s6 [[d bool]] [eq] [value key]]
+      [s7 [[e bool]] [and] [a b]]
+      [s8 [[ok bool]] [and] [d e]]
+    ] [s9 if ok [advance [p c m]] [fail [[u16 '1']]]]]
+    [advance [[p ptr] [c u64] [n u64]] [
+      [s10 [[more bool]] [lt] [n c]]
+    ] [s11 if more [insert [p c n]] [drain [p c n [u64 '0']]]]]
+    [drain [[p ptr] [c u64] [n u64] [sum u64]] [
+      [s12 [[i u64]] [sub] [c n]]
+      [s13 [[key u64]] [add] [i [u64 '1']]]
+      [s14 [[s u16] [k u64] [first u64]] [call peek] [p c n]]
+      [s15 [[t u16] [m u64] [removed u64]] [call pop] [p c n]]
+      [s16 [[prev u64]] [sub] [n [u64 '1']]]
+      [s17 [[both u16]] [or] [s t]]
+      [s18 [[a bool]] [eq] [both [u16 '0']]]
+      [s19 [[b bool]] [eq] [k n]]
+      [s20 [[d bool]] [eq] [m prev]]
+      [s21 [[e bool]] [eq] [first key]]
+      [s22 [[f bool]] [eq] [removed key]]
+      [s23 [[g bool]] [and] [a b]]
+      [s24 [[h bool]] [and] [d e]]
+      [s25 [[j bool]] [and] [g h]]
+      [s26 [[ok bool]] [and] [j f]]
+      [s27 [[total u64]] [add] [sum removed]]
+    ] [s28 if ok [check [p c m total]] [fail [[u16 '2']]]]]
+    [check [[p ptr] [c u64] [n u64] [sum u64]] [
+      [s29 [[more bool]] [lt] [[u64 '0'] n]]
+    ] [s30 if more [drain [p c n sum]] [done [c sum]]]]
+    [done [[c u64] [sum u64]] [
+      [s31 [[ops u64]] [mul] [c [u64 '3']]]
+    ] [s32 ret [[u16 '0'] ops sum]]]
+    [fail [[s u16]] [
+    ] [s33 ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+])

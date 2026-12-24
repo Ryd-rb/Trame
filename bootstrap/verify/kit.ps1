@@ -237,6 +237,7 @@ function Test-HistoricalSubjects {
         traces=(Read-KitData 'examples/systems/traces')
     }
     Write-Fresh "$scope/historical.trc" (ConvertTo-ServiceRecord $vectors)
+    Start-Stage 'historical-controls' 'bin/recovery-historical-tests.exe' @($directory,'historical.trc')
     Start-Stage 'historical' $interpreter @('historical',$directory,'historical.trc')
     foreach ($file in $files) {
         if ((Get-Pin "$scope/$directory/$file") -cne $original[$file]) { throw "Historical subject changed $file" }

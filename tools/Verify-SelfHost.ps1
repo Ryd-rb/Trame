@@ -306,6 +306,8 @@ function Build-Tools {
         recovery='recovery/main.cpp';'trame-inventory'='recovery/inventory_main.cpp';
         'trame-pair'='recovery/pair_main.cpp';'trame-adversary'='recovery/adversary_main.cpp';
         'recovery-service-tests'='recovery/service_tests.cpp';
+        'recovery-event-io-tests'='recovery/event_io_tests.cpp';
+        'recovery-historical-tests'='recovery/historical_tests.cpp';
         'recovery-proof-tests'='recovery/proof_tests.cpp';'recovery-scope-tests'='recovery/scope_tests.cpp';
         'recovery-preview-tests'='recovery/preview_tests.cpp';
         'recovery-approval-bridge-tests'='recovery/approval_bridge_tests.cpp';
@@ -945,6 +947,8 @@ function Test-Clients {
 function Test-Programs {
     foreach ($dir in 'bindings','products','inputs','replays') { New-PrivateDirectory "$scope/$dir" }
     Test-Native
+    . (Join-Path $repo 'bootstrap/verify/library.ps1')
+    Test-NativeCollections
     Invoke-Group 'kit-programs' {
         Import-Vault
         . (Join-Path $repo 'bootstrap/verify/kit.ps1')
@@ -1001,6 +1005,7 @@ function Import-Vault {
 function Test-Controls {
     Select-Scope "$batch/controls"
     Invoke-Group 'independent-controls' { Start-Stage 'controls' 'bin/recovery-tests.exe' }
+    Invoke-Group 'event-transport' { Start-Stage 'event-io' 'bin/recovery-event-io-tests.exe' }
     Invoke-Group 'independent-inference' { Start-Stage 'proof-controls' 'bin/recovery-proof-tests.exe' }
     Invoke-Group 'public-derivations' {
         New-PrivateDirectory "$scope/inputs"

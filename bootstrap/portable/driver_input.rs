@@ -11,6 +11,40 @@ use trame_systems_ir_provisional::{
 };
 use trame_wire::compact;
 
+// Report failures for every independent body in a rejected module. Replace
+// its peers by their typed declarations for diagnosis only. A successful
+// installation always needs the original module and the full closed model.
+fn describe_rejection(
+    path: &str,
+    module: &Module,
+    signatures: &Contracts,
+    errors: &mut Vec<String>,
+) {
+    for (i, decl) in module.decls.iter().enumerate() {
+        let Decl::Function(f) = decl else { continue };
+        let local = Module {
+            entry: f.name.clone(),
+            name: module.name.clone(),
+            decls: module
+                .decls
+                .iter()
+                .enumerate()
+                .map(|(index, item)| match item {
+                    Decl::Function(peer) if index != i => Decl::Import(
+                        peer.name.clone(),
+                        Kind::Procedure,
+                        peer.contract.clone(),
+                    ),
+                    _ => item.clone(),
+                })
+                .collect(),
+        };
+        if let Err(e) = local.validate(signatures) {
+            errors.push(format!("{path}: {}: {e}", f.name));
+        }
+    }
+}
+
 pub fn install(
     out: &Path,
     old_source: &[u8],
@@ -26,6 +60,7 @@ pub fn install(
     let mut source = Vec::new();
     let mut lengths = Vec::new();
     let mut seen = BTreeSet::new();
+    let mut errors = Vec::new();
     assert!((17..=256).contains(&parts.len()));
     for (i, row) in parts.iter().enumerate() {
         let fields = row.as_array().unwrap();
@@ -41,10 +76,18 @@ pub fn install(
             fields[1].as_str().unwrap(),
             "{path}"
         );
-        let module = Module::decode(&bytes).unwrap_or_else(|e| panic!("{path}: {e}"));
-        assert!(seen.insert(module.name.clone()), "duplicate module {path}");
         lengths.extend_from_slice(&(bytes.len() as u64).to_le_bytes());
         source.extend_from_slice(&bytes);
+        let module = match Module::decode(&bytes) {
+            Ok(module) => module,
+            Err(e) => {
+                errors.push(format!("{path}: {e}"));
+                continue;
+            }
+        };
+        if !seen.insert(module.name.clone()) {
+            errors.push(format!("{path}: repeated module {}", module.name));
+        }
         if i < 16 {
             if i == 15 {
                 assert_eq!(source, old_source);
@@ -55,8 +98,14 @@ pub fn install(
         for d in &module.decls {
             match d {
                 Decl::Import(symbol, Kind::Procedure, id) => {
-                    let f = model.function(symbol).expect("earlier provider");
-                    assert_eq!(&f.contract, id, "{path}: {symbol}");
+                    match model.function(symbol) {
+                        Ok(f) if &f.contract == id => {}
+                        Ok(f) => errors.push(format!(
+                            "{path}: imported {symbol} as {id}, declared as {}",
+                            f.contract
+                        )),
+                        Err(_) => errors.push(format!("{path}: no earlier provider of {symbol}")),
+                    }
                 }
                 Decl::Function(f) => {
                     let abi = Contract {
@@ -64,16 +113,25 @@ pub fn install(
                         outputs: f.outputs.clone(),
                         ..Contract::default()
                     };
-                    assert!(signatures.insert(f.contract.clone(), abi).is_none());
+                    if model.function(&f.name).is_ok() {
+                        errors.push(format!("{path}: repeated definition {}", f.name));
+                    }
+                    if signatures.insert(f.contract.clone(), abi).is_some() {
+                        errors.push(format!("{path}: repeated contract {}", f.contract));
+                    }
                 }
-                _ => panic!("service outside the closed installation: {path}"),
+                _ => errors.push(format!("{path}: service outside the closed installation")),
             }
         }
-        module.validate(&signatures).unwrap_or_else(|e| panic!("{path}: {e}"));
+        if let Err(e) = module.validate(&signatures) {
+            errors.push(format!("{path}: {e}"));
+            describe_rejection(path, &module, &signatures, &mut errors);
+        }
         model.entry = module.entry;
         model.name = module.name;
         model.decls.extend(module.decls.into_iter().filter(|d| matches!(d, Decl::Function(_))));
     }
+    assert!(errors.is_empty(), "driver source diagnostics:\n{}", errors.join("\n"));
     assert_eq!(model.entry, "build_exe");
     assert_eq!(model.decls.len(), signatures.len());
     model.validate(&signatures).expect("installed driver");

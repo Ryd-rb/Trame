@@ -1,0 +1,109 @@
+!s1 (name CollectionRunner entry build_exe decls [
+  [import trial_work procedure trial_work_contract]
+  [fn trial_byte [ptr u64] [u64] trial_byte_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[d i128]] [cast i128] [i]]
+      [s1 [[a ptr]] [off] [p d]]
+      [s2 [[c u8]] [load u8] [a]]
+      [s3 [[v u64]] [cast u64] [c]]
+    ] [s4 ret [v]]]
+  ]]
+  [fn trial_pair [ptr u64] [u64] trial_pair_contract [
+    [entry [[p ptr] [i u64]] [
+      [s0 [[next u64]] [add] [i [u64 '1']]]
+      [s1 [[a u64]] [call trial_byte] [p i]]
+      [s2 [[b u64]] [call trial_byte] [p next]]
+      [s3 [[h u64]] [shl] [b [u8 '8']]]
+      [s4 [[v u64]] [or] [a h]]
+    ] [s5 ret [v]]]
+  ]]
+  [fn build_exe [ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64] [u8 u64 u64] WinBuildV1 [
+    [entry [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [cap u64] [out ptr] [lim u64] [code ptr] [cw u64] [sites ptr] [sc u64] [origins ptr] [oc u64] [map ptr] [mc u64] [exe ptr] [ec u64] [info ptr] [ic u64]] [
+      [s0 [[length bool]] [eq] [n [u64 '4']]]
+      [s1 [[single bool]] [eq] [count [u64 '1']]]
+      [s2 [[space bool]] [le] [[u64 '65536'] cap]]
+      [s3 [[exact bool]] [and] [length single]]
+      [s4 [[ok bool]] [and] [exact space]]
+    ] [s5 if ok [decode [src sizes w]] [refuse []]]]
+    [decode [[src ptr] [sizes ptr] [w ptr]] [
+      [s6 [[len u64]] [load u64] [sizes]]
+      [s7 [[size u64]] [call trial_pair] [src [u64 '0']]]
+      [s8 [[rounds u64]] [call trial_pair] [src [u64 '2']]]
+      [s9 [[full bool]] [eq] [len [u64 '4']]]
+      [s10 [[a bool]] [lt] [[u64 '0'] size]]
+      [s11 [[b bool]] [le] [size [u64 '512']]]
+      [s12 [[c bool]] [lt] [[u64 '0'] rounds]]
+      [s13 [[d bool]] [le] [rounds [u64 '128']]]
+      [s14 [[e bool]] [and] [a b]]
+      [s15 [[f bool]] [and] [c d]]
+      [s16 [[g bool]] [and] [e f]]
+      [s17 [[valid bool]] [and] [full g]]
+    ] [s18 if valid [repeat [w size rounds [u64 '0'] [u64 '0']]] [refuse []]]]
+    [repeat [[w ptr] [size u64] [rounds u64] [ops u64] [sum u64]] [
+      [s19 [[s u16] [used u64] [value u64]] [call trial_work] [w size]]
+      [s20 [[ok bool]] [eq] [s [u16 '0']]]
+    ] [s21 if ok [count [w size rounds ops sum used value]] [error [s]]]]
+    [count [[w ptr] [size u64] [rounds u64] [ops u64] [sum u64] [used u64] [value u64]] [
+      [s22 [[total u64]] [add] [ops used]]
+      [s23 [[new u64]] [add] [sum value]]
+      [s24 [[left u64]] [sub] [rounds [u64 '1']]]
+      [s25 [[more bool]] [lt] [[u64 '0'] left]]
+    ] [s26 if more [repeat [w size left total new]] [done [total new]]]]
+    [done [[ops u64] [sum u64]] [
+    ] [s27 ret [[u8 '0'] ops sum]]]
+    [error [[s u16]] [
+      [s28 [[code u64]] [cast u64] [s]]
+    ] [s29 ret [[u8 '2'] [u64 '0'] code]]]
+    [refuse [] [
+    ] [s30 ret [[u8 '1'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn file_step [ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u64 u64 u64 u64] WinFilesV1 [
+    [entry [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr]] [
+      [s0 [[s ptr]] [off] [ctl [i128 '32']]]
+      [s1 [[phase u64]] [load u64] [s]]
+      [s2 [[start bool]] [eq] [phase [u64 '0']]]
+    ] [s3 if start [open [ctl s]] [advance [phase src sizes ctl file s]]]]
+    [open [[ctl ptr] [s ptr]] [
+      [s4 [[p ptr]] [off] [ctl [i128 '4096']]]
+      [s5 [[q ptr]] [off] [ctl [i128 '4104']]]
+      [s6 [[r ptr]] [off] [ctl [i128 '4112']]]
+      [s7 [] [store u64] [p [u64 '32933057613070450']]]
+      [s8 [] [store u64] [q [u64 '12948347152433253']]]
+      [s9 [] [store u64] [r [u64 '472453283938']]]
+      [s10 [] [store u64] [s [u64 '1']]]
+    ] [s11 ret [[u64 '1'] [u64 '4'] [u64 '0'] [u64 '0']]]]
+    [advance [[phase u64] [src ptr] [sizes ptr] [ctl ptr] [file ptr] [s ptr]] [
+      [s12 [[read bool]] [eq] [phase [u64 '1']]]
+    ] [s13 if read [length [src sizes ctl file s]] [result [phase ctl s]]]]
+    [length [[src ptr] [sizes ptr] [ctl ptr] [file ptr] [s ptr]] [
+      [s14 [[a ptr]] [off] [ctl [i128 '8']]]
+      [s15 [[n u64]] [load u64] [a]]
+      [s16 [[ok bool]] [eq] [n [u64 '4']]]
+    ] [s17 if ok [copy [src sizes file s [u64 '0']]] [exit [[u64 '4']]]]]
+    [copy [[src ptr] [sizes ptr] [file ptr] [s ptr] [i u64]] [
+      [s18 [[d i128]] [cast i128] [i]]
+      [s19 [[a ptr]] [off] [file d]]
+      [s20 [[b ptr]] [off] [src d]]
+      [s21 [[v u8]] [load u8] [a]]
+      [s22 [] [store u8] [b v]]
+      [s23 [[j u64]] [add] [i [u64 '1']]]
+      [s24 [[more bool]] [lt] [j [u64 '4']]]
+    ] [s25 if more [copy [src sizes file s j]] [run [sizes s]]]]
+    [run [[sizes ptr] [s ptr]] [
+      [s26 [] [store u64] [sizes [u64 '4']]]
+      [s27 [] [store u64] [s [u64 '2']]]
+    ] [s28 ret [[u64 '6'] [u64 '4'] [u64 '1'] [u64 '0']]]]
+    [result [[phase u64] [ctl ptr] [s ptr]] [
+      [s29 [[show bool]] [eq] [phase [u64 '2']]]
+    ] [s30 if show [status [ctl s]] [exit [[u64 '0']]]]]
+    [status [[ctl ptr] [s ptr]] [
+      [s31 [[v u64]] [load u64] [ctl]]
+      [s32 [[ok bool]] [eq] [v [u64 '0']]]
+      [s33 [] [store u64] [s [u64 '3']]]
+    ] [s34 if ok [show []] [exit [[u64 '4']]]]]
+    [show [] [
+    ] [s35 ret [[u64 '5'] [u64 '10'] [u64 '0'] [u64 '32']]]]
+    [exit [[status u64]] [
+    ] [s36 ret [[u64 '0'] status [u64 '0'] [u64 '0']]]]
+  ]]
+])

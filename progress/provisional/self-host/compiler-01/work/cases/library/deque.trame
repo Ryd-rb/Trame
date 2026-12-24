@@ -1,0 +1,45 @@
+!s1 (name DequeTrial entry trial_work decls [
+  [import push_back procedure push_back_contract]
+  [import pop_front procedure pop_front_contract]
+  [fn trial_work [ptr u64] [u16 u64 u64] trial_work_contract [
+    [entry [[p ptr] [c u64]] [
+      [s0 [[last u64]] [sub] [c [u64 '1']]]
+    ] [s1 go [insert [p c [u64 '0'] last]]]]
+    [insert [[p ptr] [c u64] [n u64] [head u64]] [
+      [s2 [[key u64]] [add] [n [u64 '1']]]
+      [s3 [[s u16] [h u64] [m u64] [value u64]] [call push_back] [p c n head key]]
+      [s4 [[a bool]] [eq] [s [u16 '0']]]
+      [s5 [[b bool]] [eq] [m key]]
+      [s6 [[d bool]] [eq] [value key]]
+      [s7 [[e bool]] [eq] [head h]]
+      [s8 [[f bool]] [and] [a b]]
+      [s9 [[g bool]] [and] [d e]]
+      [s10 [[ok bool]] [and] [f g]]
+    ] [s11 if ok [advance [p c m h]] [fail [[u16 '1']]]]]
+    [advance [[p ptr] [c u64] [n u64] [head u64]] [
+      [s12 [[more bool]] [lt] [n c]]
+    ] [s13 if more [insert [p c n head]] [drain [p c n head [u64 '0']]]]]
+    [drain [[p ptr] [c u64] [n u64] [head u64] [sum u64]] [
+      [s14 [[i u64]] [sub] [c n]]
+      [s15 [[key u64]] [add] [i [u64 '1']]]
+      [s16 [[s u16] [h u64] [m u64] [removed u64]] [call pop_front] [p c n head]]
+      [s17 [[prev u64]] [sub] [n [u64 '1']]]
+      [s18 [[a bool]] [eq] [s [u16 '0']]]
+      [s19 [[b bool]] [eq] [m prev]]
+      [s20 [[d bool]] [eq] [h i]]
+      [s21 [[e bool]] [eq] [removed key]]
+      [s22 [[f bool]] [and] [a b]]
+      [s23 [[g bool]] [and] [d e]]
+      [s24 [[ok bool]] [and] [f g]]
+      [s25 [[total u64]] [add] [sum removed]]
+    ] [s26 if ok [check [p c m h total]] [fail [[u16 '2']]]]]
+    [check [[p ptr] [c u64] [n u64] [head u64] [sum u64]] [
+      [s27 [[more bool]] [lt] [[u64 '0'] n]]
+    ] [s28 if more [drain [p c n head sum]] [done [c sum]]]]
+    [done [[c u64] [sum u64]] [
+      [s29 [[ops u64]] [mul] [c [u64 '2']]]
+    ] [s30 ret [[u16 '0'] ops sum]]]
+    [fail [[s u16]] [
+    ] [s31 ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+])

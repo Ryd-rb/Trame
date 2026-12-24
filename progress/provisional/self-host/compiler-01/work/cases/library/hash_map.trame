@@ -1,0 +1,63 @@
+!s1 (name HashTrial entry trial_work decls [
+  [import clear procedure clear_contract]
+  [import put procedure put_contract]
+  [import get procedure get_contract]
+  [import remove procedure remove_contract]
+  [fn trial_work [ptr u64] [u16 u64 u64] trial_work_contract [
+    [entry [[p ptr] [n u64]] [
+      [s0 [[c u64]] [add] [n [u64 '1']]]
+      [s1 [[s u16]] [call clear] [p c]]
+      [s2 [[valid bool]] [eq] [s [u16 '0']]]
+    ] [s3 if valid [insert [p c n]] [fail [[u16 '1']]]]]
+    [insert [[p ptr] [c u64] [key u64]] [
+      [s4 [[value u64]] [mul] [key key]]
+      [s5 [[s u16] [added u64] [previous u64]] [call put] [p c key value]]
+      [s6 [[a bool]] [eq] [s [u16 '0']]]
+      [s7 [[b bool]] [eq] [added [u64 '1']]]
+      [s8 [[d bool]] [eq] [previous [u64 '0']]]
+      [s9 [[e bool]] [and] [a b]]
+      [s10 [[valid bool]] [and] [d e]]
+      [s11 [[next u64]] [sub] [key [u64 '1']]]
+    ] [s12 if valid [written [p c next]] [fail [[u16 '2']]]]]
+    [written [[p ptr] [c u64] [left u64]] [
+      [s13 [[more bool]] [lt] [[u64 '0'] left]]
+    ] [s14 if more [insert [p c left]] [query [p c [u64 '1'] [u64 '0']]]]]
+    [query [[p ptr] [c u64] [key u64] [sum u64]] [
+      [s15 [[value u64]] [mul] [key key]]
+      [s16 [[s u16] [added u64] [previous u64]] [call put] [p c key key]]
+      [s17 [[a bool]] [eq] [s [u16 '0']]]
+      [s18 [[b bool]] [eq] [added [u64 '0']]]
+      [s19 [[d bool]] [eq] [previous value]]
+      [s20 [[e bool]] [and] [a b]]
+      [s21 [[valid bool]] [and] [d e]]
+    ] [s22 if valid [inspect [p c key sum]] [fail [[u16 '3']]]]]
+    [inspect [[p ptr] [c u64] [key u64] [sum u64]] [
+      [s23 [[s u16] [value u64]] [call get] [p c key]]
+      [s24 [[t u16] [removed u64]] [call remove] [p c key]]
+      [s25 [[u u16] [empty u64]] [call get] [p c key]]
+      [s26 [[a bool]] [eq] [s [u16 '0']]]
+      [s27 [[b bool]] [eq] [t [u16 '0']]]
+      [s28 [[d bool]] [eq] [u [u16 '1']]]
+      [s29 [[e bool]] [eq] [value key]]
+      [s30 [[f bool]] [eq] [removed key]]
+      [s31 [[g bool]] [eq] [empty [u64 '0']]]
+      [s32 [[x bool]] [and] [a b]]
+      [s33 [[y bool]] [and] [d e]]
+      [s34 [[z bool]] [and] [f g]]
+      [s35 [[xy bool]] [and] [x y]]
+      [s36 [[ok bool]] [and] [xy z]]
+      [s37 [[total u64]] [add] [sum removed]]
+      [s38 [[next u64]] [add] [key [u64 '1']]]
+    ] [s39 if ok [test [p c next total]] [fail [[u16 '4']]]]]
+    [test [[p ptr] [c u64] [next u64] [total u64]] [
+      [s40 [[more bool]] [lt] [next c]]
+    ] [s41 if more [query [p c next total]] [done [c total]]]]
+    [done [[c u64] [total u64]] [
+      [s42 [[n u64]] [sub] [c [u64 '1']]]
+      [s43 [[ops u64]] [mul] [n [u64 '5']]]
+      [s44 [[all u64]] [add] [ops [u64 '1']]]
+    ] [s45 ret [[u16 '0'] all total]]]
+    [fail [[status u16]] [
+    ] [s46 ret [status [u64 '0'] [u64 '0']]]]
+  ]]
+])
