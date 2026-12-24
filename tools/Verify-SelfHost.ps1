@@ -1542,7 +1542,10 @@ function Select-Applications {
 }
 function Test-Report([string] $Text,[int] $N) {
     $reports = [regex]::Matches($Text,'(?m)^retired (\d+) ([-\d ]+)\r?$')
-    if ($reports.Count -ne $N -or !$Text.Contains("submitted=$N retries=")) { throw 'Incomplete retirement' }
+    $submission = [regex]::Matches($Text,'(?m)^submitted=(\d+) retries=\d+\r?$')
+    if ($reports.Count -ne $N -or $submission.Count -ne 1 -or $submission[0].Groups[1].Value -cne "$N") {
+        throw 'Incomplete retirement'
+    }
     for ($i=0; $i -lt $N; ++$i) {
         $k = $i + 1
         $sum = [int]([Math]::Ceiling($k / 2.0) * 64)
@@ -1551,7 +1554,22 @@ function Test-Report([string] $Text,[int] $N) {
             throw "Wrong retired state at $i"
         }
     }
-    if (!$Text.Contains("device report $wanted")) { throw 'Missing final state' }
+    $final = [regex]::Matches($Text,'(?m)^device report ([-\d ]+)\r?$')
+    if ($final.Count -ne 1 -or $final[0].Groups[1].Value -cne $wanted) { throw 'Missing final state' }
+    if ($Text -cnotmatch '(?m)^host run through drain us=\d+\r?$' -or
+        $Text -cnotmatch "(?m)^host command recording n=$N ") { throw 'Missing host timing' }
+}
+function Test-Pipelines([string] $Diagnostics,[int] $N) {
+    $quick = if ($N -eq 33) { 'true' } else { 'false' }
+    if ($Diagnostics -cnotmatch "(?m)^Vulkan pipeline workers=[1-3] disable_optimization=$quick\r?$") {
+        throw 'Missing pipeline configuration'
+    }
+    foreach ($kernel in 'init','control','prefix','inspect','TrameDraw') {
+        if ($Diagnostics -cnotmatch "(?m)^Vulkan pipeline $kernel bytes=[1-9]\d*\r?$" -or
+            $Diagnostics -cnotmatch "(?m)^Vulkan created $kernel us=\d+\r?$") {
+            throw "Missing pipeline creation for $kernel"
+        }
+    }
 }
 function Test-Frames([string] $Text,[int] $N) {
     $rows = [regex]::Matches($Text,'(?m)^frame_time ([^\r\n]+)\r?$')
@@ -1586,18 +1604,36 @@ function Test-Devices {
             if ($n -ge 29) { $flags += '--frame-times' }
             Start-Stage "device-$n" $exe $flags -Policy device -Timeout 120000
             $text = [IO.File]::ReadAllText("$scope/logs/device-$n.out",$utf8)
+            $diagnostics = [IO.File]::ReadAllText("$scope/logs/device-$n.err",$utf8)
+            Test-Pipelines $diagnostics $n
+            if ($text -cmatch '(?m)^Vulkan (pipeline|created) ' -or
+                $diagnostics -cmatch '(?m)^(retired |device report |frame_time |Vulkan validation reports=)') {
+                throw 'Unexpected player diagnostic or stream'
+            }
             Test-Report $text $n
-            if ($n -ge 29) { Test-Frames $text $n }
-            elseif ($text -cmatch '(?m)^frame_time ') { throw 'Unexpected frame detail' }
+            if ($n -ge 29) {
+                Test-Frames $text $n
+                if ($text -cmatch '(?m)^GPU (prefix|pass \d+) ') { throw 'Unexpected kernel or pass detail' }
+            } elseif ($text -cmatch '(?m)^frame_time ') { throw 'Unexpected frame detail' }
             if ($n -eq 30) {
-                foreach ($message in 'lifecycle rejected missing features','1919x1080','1920x1080') {
-                    if (!$text.Contains($message)) { throw "Missing lifecycle evidence $message" }
+                foreach ($message in 'lifecycle rejected missing features, insufficient limits and unavailable memory',
+                    'Vulkan presentation rebuilt for 1919x1080','Vulkan presentation rebuilt for 1920x1080') {
+                    if ($text -cnotmatch ('(?m)^' + [regex]::Escape($message) + '\r?$')) {
+                        throw "Missing lifecycle evidence $message"
+                    }
                 }
             }
             if ($n -eq 24 -and $text -cmatch '(?m)^GPU frame execution ') {
                 foreach ($pattern in '^GPU kernel total init n=1 ','^GPU kernel total prefix n=24 ',
                                       '^kernel_us prefix 0( \d+){24}\r?$') {
                     if ($text -cnotmatch ('(?m)' + $pattern)) { throw "Missing aggregate $pattern" }
+                }
+                if ($text -cmatch '(?m)^(GPU prefix |kernel_us init )') { throw 'Unexpected aggregate detail' }
+            }
+            if ($text -cmatch '(?m)^GPU prefix ') {
+                foreach ($pass in '00 triangle / plot target=image-0','01 triangle / composite target=display',
+                    '02 triangle / plot target=display') {
+                    if ($text -cnotmatch "(?m)^GPU pass $pass n=") { throw "Missing GPU pass $pass" }
                 }
             }
         }
@@ -1607,14 +1643,34 @@ function Test-Devices {
         Invoke-Group "scan-fault-$i" {
             Start-Stage "device-fault-$i" $exe (@('--probe','1','--case',"$i") + $base) @(1) -Policy device -Timeout 120000
             $text = [IO.File]::ReadAllText("$scope/logs/device-fault-$i.out",$utf8)
+            $diagnostics = [IO.File]::ReadAllText("$scope/logs/device-fault-$i.err",$utf8)
             $mask = 'device compute fault mask 0x' + $faults[$i-1].ToString('x8')
-            if (!$text.Contains($mask)) { throw "Missing fault $mask" }
+            $lines = [regex]::Matches($diagnostics,'(?m)^device compute fault mask [^\r\n]*')
+            if ($lines.Count -ne 1 -or $lines[0].Value -cne $mask -or $text.Contains('device compute fault mask ')) {
+                throw "Incorrect fault diagnostic, expected $mask on stderr"
+            }
         }
     }
+    $lifecycle = '--lifecycle requires --probe 6 or longer, --workload, --validation and rendering'
+    $mode = 'select one mode, use --isa, --validation and --workload with --probe'
     $i=0
-    foreach ($opts in @(@('--probe','5','--lifecycle'),@('--probe','6','--compute-only','--lifecycle'),
-                        @('--probe','1','--kernel-totals','--frame-times'))) {
-        Invoke-Group "bad-options-$i" { Start-Stage "bad-options-$i" $exe ($opts + $base) @(1) -Policy device }
+    foreach ($case in @(
+        @($exe,$lifecycle,(@('--probe','5','--lifecycle') + $base)),
+        @($exe,$lifecycle,(@('--probe','6','--compute-only','--lifecycle') + $base)),
+        @($exe,'--kernel-totals and --frame-times select different timestamp scopes',
+            (@('--probe','1','--kernel-totals','--frame-times') + $base)),
+        @($exe,'device timing, samples and --fast-compile require --probe',@('--fast-compile')),
+        @($exe,$mode,@('--validation')),
+        @('products/clock/program.exe','--samples requires --profile',@('--samples')),
+        @('products/clock/program.exe',$mode,@('--profile','2','--check')))) {
+        Invoke-Group "bad-options-$i" {
+            Start-Stage "bad-options-$i" $case[0] $case[2] @(1) -Policy device -Timeout 60000
+            $text = [IO.File]::ReadAllText("$scope/logs/bad-options-$i.out",$utf8)
+            $diagnostics = [IO.File]::ReadAllText("$scope/logs/bad-options-$i.err",$utf8)
+            if ($text.Length -ne 0 -or $diagnostics -cnotmatch ('(?m)^' + [regex]::Escape($case[1]) + '\r?$')) {
+                throw "Missing option diagnostic $($case[1]) on stderr"
+            }
+        }
         ++$i
     }
     Start-Stage 'clock-probe' 'products/clock/program.exe' (@('--probe','8','--case','0') + $base) -Policy device -Timeout 120000

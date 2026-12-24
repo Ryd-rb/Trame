@@ -1063,6 +1063,16 @@ function Test-PlayerCounters {
         Add-Trial wp_format "[ptr 0 0] $end 1 $($row[0])" "+ $end" @((New-TrialRegion $end 1 -Exact -Written @{1=$bytes}))
         Add-Trial wp_format "[ptr 0 0] $len 1 $($row[0])" '- 1' @((New-TrialRegion $len 1 -Exact))
     }
+    # A complete diagnostic is atomic with respect to the caller's span.
+    foreach ($row in @(@('0','00000000'),@('1','00000001'),@('2','00000002'),
+        @('4','00000004'),@('8','00000008'),@('16','00000010'),@('3735928559','deadbeef'),
+        @('4294967295','ffffffff'))) {
+        $bytes = $utf8.GetBytes("device compute fault mask 0x$($row[1])" + [char]10)
+        Add-Trial wp_fault_line "[ptr 0 1] 37 $($row[0])" '37' @((New-TrialRegion 39 1 -Exact -Written @{1=$bytes}))
+        Add-Trial wp_fault_line "[ptr 0 0] 36 $($row[0])" '0' @((New-TrialRegion 37 1 -Exact))
+    }
+    Add-Trial wp_fault_line '[ptr 0 0] 37 4294967296' '0' @((New-TrialRegion 37 1 -Exact))
+    Add-Trial wp_fault_line "[ptr 0 0] 37 $m" '0' @((New-TrialRegion 37 1 -Exact))
     Add-Trial wp_percentiles '[ptr 0 0] 20' '+ 10 19 20 20 210 0' @((New-TrialWords (1..20)))
     Add-Trial wp_percentiles '[ptr 0 0] 2' "+ $m $m $m $m 18446744073709551614 1" @((New-TrialWords @($m,$m)))
     Add-Trial wp_percentiles '[ptr 0 0] 2' '- 0 0 0 0 0 0' @((New-TrialWords @($m,0)))

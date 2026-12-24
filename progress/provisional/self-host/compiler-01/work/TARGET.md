@@ -1271,6 +1271,14 @@ System32. Resolve an extension only after binding the associated Vulkan
 resolver. Words 16..23 hold C, plan, D, standard output, window procedure,
 validation callback, image base, D marks. Words 24..26 hold CPU ordinal,
 arity and remaining fuel. Words 40 and 41 are Vulkan instance and device.
+Word 442 selects the output handle. Start on word 19. For option errors,
+validation failures, device faults and probe pipeline diagnostics, use
+GetStdHandle with STD_ERROR_HANDLE, then restore word 19. A short write
+or clock failure sets word 28 and fails the invocation. The fault line
+is 37 bytes including the LF, with an unsigned 32-bit mask in eight
+lowercase hexadecimal digits after 0x. Measure each successful compute
+pipeline from shader creation through module release on the actual
+serial worker, using the same clock as the host probe.
 The validation report counter is at C+0x308. Reject any report during a
 validation run.
 

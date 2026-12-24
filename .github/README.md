@@ -11,11 +11,12 @@ The [Trame compiler source](../progress/provisional/self-host/compiler-01/work/R
 [command inventory](../progress/provisional/self-host/compiler-01/work/COMMANDS.md)
 are on this draft branch. The [reconstruction guide](../bootstrap/verify/README.md)
 describes the independent bootstrap, Windows compiler generations,
-application checks and clean installation. At [checkpoint 39](../progress/provisional/self-host/compiler-01/checkpoint-0039.json)
+application checks and clean installation. At [checkpoint 41](../progress/provisional/self-host/compiler-01/checkpoint-0041.json)
 both bootstrap routes reproduced the full Windows x64 compiler through C3.
 All eleven files matched across both chains and replays. C0 and C2 also
-produced identical freight and GPU scan packages. The physical device
-runs failed. This draft is under correction and has no release approval.
+produced identical freight and GPU scan packages. The installed compiler
+rebuilt itself and all eight positive device probes passed. The six fault
+cases exposed diagnostic errors. This draft has no release approval.
 
 ## Earlier UM16 compiler
 

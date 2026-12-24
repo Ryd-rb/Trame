@@ -1,7 +1,7 @@
 # tramec development draft
 
 This branch holds provisional work for [Decision 0009](../../../../0009-self-hosting.md).
-At [d6c8fb62](https://github.com/Ryd-rb/Trame/commit/d6c8fb624b76a32476a10dd2f2365b960e9cdff4)
+At [d1b591df](https://github.com/Ryd-rb/Trame/commit/d1b591df81354a4a41ee9f6017d854152cb6c901)
 the Windows x64 compiler built itself from all 250 original modules.
 The separate source interpreter and the temporary Rust bridge each
 produced a starting compiler. On each route the native compiler rebuilt
@@ -9,15 +9,16 @@ itself three times and replayed the result. All eleven files matched in
 every directory. The independent development verifier checked each
 translation against the original inputs and compared every completed
 instruction during self-build. See [checkpoint 36](../checkpoint-0036.json)
-for the first self-build and [checkpoint 39](../checkpoint-0039.json)
-for the repeat, package digests and failures.
+for the first self-build and [checkpoint 41](../checkpoint-0041.json)
+for both complete chains, native application packages and the installed
+compiler rebuilding itself.
 
 **Keep this draft out of production.** C0 and C2 built the same freight
-and GPU scan packages, and six scan shaders passed validation. Physical
-execution exposed an incorrect call to the Vulkan memory service while
-creating a sampler. Corrected runtime calls and the remaining verifier
-changes need a full rerun. Matching compiler bytes alone cannot establish
-correctness or satisfy the release gates.
+and GPU scan packages. All six shaders passed validation and all eight
+positive probes ran on a physical GPU. The six negative cases produced
+the expected fault numbers on the wrong stream and in the wrong format.
+The diagnostic changes still need a full rerun. Matching compiler bytes
+alone cannot establish correctness or satisfy the release gates.
 
 ## Source guide
 

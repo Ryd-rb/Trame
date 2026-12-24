@@ -42,7 +42,14 @@ bindings, including the selected player for scan. A C0 site-index test
 also reuses a name across functions and repeats it in an untaken arm.
 The second case must report the original module and byte and publish
 nothing, including when the spelling uses a compact text escape.
-Device needs the admitted applications. With the optional historical
+Device needs the admitted applications. It runs the scan workload on a
+physical queue and checks retirement, host and GPU timings, pass names,
+lifecycle transitions and invalid invocations. Reports go to stdout.
+Pipeline creation and option failures go to stderr, as do the six
+expected fault masks. The formatter controls check every byte and
+initialization mark, including guard bytes and short buffers.
+
+With the optional historical
 `-Stage0` executable the Bridge route can run alongside Recovery and
 Compare then checks all ten generation and replay directories together.
 All runs through Install by default. Measure is a separate, explicit

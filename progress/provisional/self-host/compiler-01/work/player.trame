@@ -1181,7 +1181,7 @@
       [s0 [[empty bool]] [eq] [size [u64 '0']]]
     ] [s1 if empty [empty []] [send [p raw size]]]]
     [send [[p ptr] [raw u64] [size u64]] [
-      [s2 [[handle u64]] [call wp_get] [p [u64 '19']]]
+      [s2 [[handle u64]] [call wp_get] [p [u64 '442']]]
       [s3 [[out u64]] [call wp_addr] [p [u64 '216']]]
       [s4 [] [call wp_set] [p [u64 '27'] [u64 '0']]]
       [s5 [] [call wp_set] [p [u64 '6'] [u64 '0']]]
@@ -4738,6 +4738,72 @@
       [s11 [] [call wp_vk_free] [p [u64 '122'] handle]]
     ] [s12 ret [[bool -] [u64 '0']]]]
   ]]
+  [fn wp_pipeline_workers [ptr bool] [] wp_pipeline_workers_contract [
+    [entry [[p ptr] [quick bool]] [
+      [s0 [[probe bool]] [call wp_test] [p [u64 '16']]]
+    ] [s1 if probe [log [p quick]] [done []]]]
+    [log [[p ptr] [quick bool]] [
+      [s2 [] [call wp_channel] [p [bool +]]]
+      [s3 [] [call wp_say] [p [u128 '43061957265389804623425620782862857558']]]
+      [s4 [] [call wp_say] [p [u128 '144067445174494541370885712504012566391']]]
+      [s5 [] [call wp_say] [p [u128 '318970000389687006393456000888692581']]]
+    ] [s6 if quick [yes [p]] [no [p]]]]
+    [yes [[p ptr]] [
+      [s7 [] [call wp_say] [p [u128 '1702195828']]]
+    ] [s8 go [lf [p]]]]
+    [no [[p ptr]] [
+      [s9 [] [call wp_say] [p [u128 '435728179558']]]
+    ] [s10 go [lf [p]]]]
+    [lf [[p ptr]] [
+      [s11 [] [call wp_lf] [p]]
+      [s12 [] [call wp_channel] [p [bool -]]]
+    ] [s13 ret []]]
+    [done [] [
+    ] [s14 ret []]]
+  ]]
+  [fn wp_pipeline_begin [ptr ptr u64 u64] [u64] wp_pipeline_begin_contract [
+    [entry [[p ptr] [q ptr] [i u64] [off u64]] [
+      [s0 [[probe bool]] [call wp_test] [p [u64 '16']]]
+    ] [s1 if probe [log [p q i off]] [skip []]]]
+    [log [[p ptr] [q ptr] [i u64] [off u64]] [
+      [s2 [[size u64]] [call wp_read_le] [q off [u64 '8']]]
+      [s3 [] [call wp_channel] [p [bool +]]]
+      [s4 [] [call wp_say] [p [u128 '43061957265389804623425620782862857558']]]
+      [s5 [] [call wp_kernel_name] [p q i]]
+      [s6 [] [call wp_say] [p [u128 '17296853162353184']]]
+      [s7 [] [call wp_uint] [p size]]
+      [s8 [] [call wp_lf] [p]]
+      [s9 [] [call wp_channel] [p [bool -]]]
+      [s10 [[start u64]] [call wp_clock] [p]]
+    ] [s11 ret [start]]]
+    [skip [] [
+    ] [s12 ret [[u64 '0']]]]
+  ]]
+  [fn wp_pipeline_done [ptr ptr u64 u64 bool] [] wp_pipeline_done_contract [
+    [entry [[p ptr] [q ptr] [i u64] [stamp u64] [ok bool]] [
+      [s0 [[probe bool]] [call wp_test] [p [u64 '16']]]
+      [s1 [[report bool]] [and] [ok probe]]
+    ] [s2 if report [clock [p q i stamp]] [skip []]]]
+    [clock [[p ptr] [q ptr] [i u64] [stamp u64]] [
+      [s3 [[end u64]] [call wp_clock] [p]]
+      [s4 [[valid bool]] [le] [stamp end]]
+    ] [s5 if valid [log [p q i stamp end]] [bad [p]]]]
+    [bad [[p ptr]] [
+      [s6 [] [call wp_set] [p [u64 '28'] [u64 '1']]]
+    ] [s7 ret []]]
+    [log [[p ptr] [q ptr] [i u64] [stamp u64] [end u64]] [
+      [s8 [[us u64]] [call wp_elapsed] [p stamp end]]
+      [s9 [] [call wp_channel] [p [bool +]]]
+      [s10 [] [call wp_say] [p [u128 '168189778495899604718539168381957462']]]
+      [s11 [] [call wp_kernel_name] [p q i]]
+      [s12 [] [call wp_say] [p [u128 '1030976800']]]
+      [s13 [] [call wp_uint] [p us]]
+      [s14 [] [call wp_lf] [p]]
+      [s15 [] [call wp_channel] [p [bool -]]]
+    ] [s16 ret []]]
+    [skip [] [
+    ] [s17 ret []]]
+  ]]
   [fn wp_compute_build [ptr ptr u64] [bool] wp_compute_build_contract [
     [entry [[p ptr] [q ptr] [offset u64]] [
       [s0 [[record ptr]] [call wp_set_record] [p [bool +]]]
@@ -4745,14 +4811,16 @@
       [s2 [[n u64]] [call wp_get] [q [u64 '12']]]
       [s3 [[quick bool]] [call wp_test] [p [u64 '2048']]]
       [s4 [[base u64]] [call wp_get] [q [u64 '23']]]
+      [workers [] [call wp_pipeline_workers] [p quick]]
     ] [s5 go [next [p q layout n quick base offset [u64 '0']]]]]
     [next [[p ptr] [q ptr] [layout u64] [n u64] [quick bool] [base u64] [off u64] [i u64]] [
       [s6 [[more bool]] [lt] [i n]]
     ] [s7 if more [item [p q layout n quick base off i]] [done []]]]
     [item [[p ptr] [q ptr] [layout u64] [n u64] [quick bool] [base u64] [off u64] [i u64]] [
+      [timing [[stamp u64]] [call wp_pipeline_begin] [p q i off]]
       [s8 [[ok bool] [shader u64] [end u64]] [call wp_shader] [p q off]]
-    ] [s9 if ok [build [p q layout n quick base end i shader]] [fail []]]]
-    [build [[p ptr] [q ptr] [layout u64] [n u64] [quick bool] [base u64] [end u64] [i u64] [shader u64]] [
+    ] [s9 if ok [build [p q layout n quick base end i shader stamp]] [fail []]]]
+    [build [[p ptr] [q ptr] [layout u64] [n u64] [quick bool] [base u64] [end u64] [i u64] [shader u64] [stamp u64]] [
       [s10 [[k u64]] [mul] [i [u64 '14']]]
       [s11 [[at u64]] [add] [base k]]
       [s12 [[start u64]] [mul] [at [u64 '8']]]
@@ -4761,6 +4829,7 @@
       [s15 [] [call wp_compute_info] [r shader layout name quick]]
       [s16 [[ok bool] [pipe u64]] [call wp_pipeline] [p [bool +] raw]]
       [s17 [] [call wp_vk_free] [p [u64 '117'] shader]]
+      [created [] [call wp_pipeline_done] [p q i stamp ok]]
       [s18 [[index u64]] [add] [[u64 '4608'] i]]
       [s19 [] [call wp_set] [p index pipe]]
       [s20 [[j u64]] [add] [i [u64 '1']]]
@@ -5992,10 +6061,12 @@
     ] [s19 ret [[bool +]]]]
     [fail [[p ptr] [fault u64]] [
       [s20 [] [call wp_set] [p [u64 '420'] fault]]
-      [s21 [] [call wp_say] [p [u128 '168211249655597591061212374123308388']]]
-      [s22 [] [call wp_say] [p [u128 '39193047837206740775297382']]]
-      [s23 [] [call wp_uint] [p fault]]
-      [s24 [] [call wp_lf] [p]]
+      [errout [] [call wp_channel] [p [bool +]]]
+      [s21 [[dst ptr]] [call wp_ptr] [p [u64 '4096']]]
+      [s22 [[pos u64]] [call wp_addr] [p [u64 '4096']]]
+      [s23 [[n u64]] [call wp_fault_line] [dst [u64 '37'] fault]]
+      [s24 [[written bool]] [call wp_out] [p pos n]]
+      [restore [] [call wp_channel] [p [bool -]]]
     ] [s25 ret [[bool -]]]]
   ]]
   [fn wp_interval [ptr ptr u64 u64 u64 u64] [] wp_interval_contract [
@@ -7493,10 +7564,12 @@
       [s27 [[clean bool]] [eq] [count [u64 '0']]]
     ] [s28 if clean [done [ok]] [validation [p count]]]]
     [validation [[p ptr] [count u64]] [
+      [errout [] [call wp_channel] [p [bool +]]]
       [s29 [] [call wp_say] [p [u128 '148091859177993556277348502928353949014']]]
       [s30 [] [call wp_say] [p [u128 '290194121915109230125166']]]
       [s31 [] [call wp_uint] [p count]]
       [s32 [] [call wp_lf] [p]]
+      [restore [] [call wp_channel] [p [bool -]]]
     ] [s33 ret [[bool -]]]]
     [done [[ok bool]] [
     ] [s34 ret [ok]]]
@@ -7630,10 +7703,12 @@
     ] [s18 if ok [done []] [error [p]]]]
     [error [[p ptr]] [
       [s19 [[code u64]] [call wp_get] [p [u64 '421']]]
+      [errout [] [call wp_channel] [p [bool +]]]
       [s20 [] [call wp_say] [p [u128 '140074663729178783692616043818062541396']]]
       [s21 [] [call wp_say] [p [u128 '2566684166025501871119618303340']]]
       [s22 [] [call wp_uint] [p code]]
       [s23 [] [call wp_lf] [p]]
+      [restore [] [call wp_channel] [p [bool -]]]
     ] [s24 ret [[bool -]]]]
     [done [] [
     ] [s25 ret [[bool +]]]]
@@ -7767,15 +7842,18 @@
   ]]
   [fn wp_main [ptr ptr ptr] [u32] WinPlayerV1 [
     [entry [[p ptr] [q ptr] [data ptr]] [
+      [stdout [] [call wp_channel] [p [bool -]]]
       [s0 [[code u64]] [call wp_options] [p q]]
       [s1 [[ok bool]] [eq] [code [u64 '0']]]
     ] [s2 if ok [layout [p q data]] [invalid [p code]]]]
     [invalid [[p ptr] [code u64]] [
-      [l0 [] [call wp_lifecycle_usage] [p code]]
+      [errout [] [call wp_channel] [p [bool +]]]
+      [l0 [] [call wp_option_usage] [p code]]
       [s3 [] [call wp_say] [p [u128 '129103589324914648463743652608209219145']]]
       [s4 [] [call wp_say] [p [u128 '168209980132006411274291691490994034']]]
       [s5 [] [call wp_uint] [p code]]
       [s6 [] [call wp_lf] [p]]
+      [restore [] [call wp_channel] [p [bool -]]]
     ] [s7 ret [[u32 '1']]]]
     [layout [[p ptr] [q ptr] [data ptr]] [
       [s8 [[address u64]] [call wp_addr] [p [u64 '296']]]
@@ -8037,19 +8115,96 @@
     [failed [] [
     ] [s19 ret [[bool -]]]]
   ]]
-  [fn wp_lifecycle_usage [ptr u64] [] wp_lifecycle_usage_contract [
+  [fn wp_channel [ptr bool] [] wp_channel_contract [
+    [entry [[p ptr] [error bool]] [
+    ] [s0 if error [error [p]] [normal [p]]]]
+    [error [[p ptr]] [
+      [s1 [[h u64]] [call wp_call] [p [u64 '28'] [u64 '4294967284'] [u64 '0'] [u64 '0'] [u64 '0']]]
+    ] [s2 go [use [p h]]]]
+    [normal [[p ptr]] [
+      [s3 [[h u64]] [call wp_get] [p [u64 '19']]]
+    ] [s4 go [use [p h]]]]
+    [use [[p ptr] [h u64]] [
+      [s5 [] [call wp_set] [p [u64 '442'] h]]
+    ] [s6 ret []]]
+  ]]
+  [fn wp_fault_line [ptr u64 u64] [u64] wp_fault_line_contract [
+    [entry [[dst ptr] [cap u64] [v u64]] [
+      [s0 [[fits bool]] [le] [[u64 '37'] cap]]
+      [s1 [[word bool]] [le] [v [u64 '4294967295']]]
+      [s2 [[ok bool]] [and] [fits word]]
+    ] [s3 if ok [begin [dst v]] [fail []]]]
+    [begin [[dst ptr] [v u64]] [
+      [s4 [[j u64]] [call wp_bytes] [dst [u64 '0'] [u128 '135749466819717016627249532522718455140']]]
+      [s5 [[start u64]] [call wp_bytes] [dst j [u128 '37196382715746024536190776673']]]
+    ] [s6 go [next [dst start [u64 '35'] v]]]]
+    [next [[dst ptr] [start u64] [i u64] [v u64]] [
+      [s7 [[d u64]] [and] [v [u64 '15']]]
+      [s8 [[digit bool]] [lt] [d [u64 '10']]]
+      [s9 [[base u64]] [select] [digit [u64 '48'] [u64 '87']]]
+      [s10 [[c u64]] [add] [d base]]
+      [s11 [] [call wp_char] [dst i c]]
+      [s12 [[more bool]] [lt] [start i]]
+      [s13 [[a u64]] [sub] [i [u64 '1']]]
+      [s14 [[r u64]] [lsr] [v [u8 '4']]]
+    ] [s15 if more [next [dst start a r]] [done [dst]]]]
+    [done [[dst ptr]] [
+      [s16 [] [call wp_char] [dst [u64 '36'] [u64 '10']]]
+    ] [s17 ret [[u64 '37']]]]
+    [fail [] [
+    ] [s18 ret [[u64 '0']]]]
+  ]]
+  [fn wp_option_usage [ptr u64] [] wp_option_usage_contract [
     [entry [[p ptr] [code u64]] [
-      [s0 [[selected bool]] [call wp_lifecycle] [p]]
-    ] [s1 if selected [usage [p]] [done []]]]
+      [s0 [[lifecycle bool]] [eq] [code [u64 '8']]]
+    ] [s1 if lifecycle [usage [p]] [scope [p code]]]]
     [usage [[p ptr]] [
       [s2 [] [call wp_say] [p [u128 '156108462617256221769235555830972820781']]]
       [s3 [] [call wp_say] [p [u128 '147711558848395561039066930776058983017']]]
       [s4 [] [call wp_say] [p [u128 '142821578180457692322703549702479814770']]]
       [s5 [] [call wp_say] [p [u128 '140173221342180962567553705842372079468']]]
       [s6 [] [call wp_say] [p [u128 '137483774936683475905334747239614017135']]]
-      [s7 [] [call wp_lf] [p]]
-    ] [s8 ret []]]
+    ] [s7 go [lf [p]]]]
+    [scope [[p ptr] [code u64]] [
+      [s8 [[conflict bool]] [eq] [code [u64 '2']]]
+    ] [s9 if conflict [scopes [p]] [timing [p code]]]]
+    [scopes [[p ptr]] [
+      [s10 [] [call wp_say] [p [u128 '43134608225252771911928884456325852461']]]
+      [s11 [] [call wp_say] [p [u128 '134820126789381477940117751920886836833']]]
+      [s12 [] [call wp_say] [p [u128 '134846006052486899834779731727534465139']]]
+      [s13 [] [call wp_say] [p [u128 '148060679968320784458119625524824274030']]]
+      [s14 [] [call wp_say] [p [u128 '7562608']]]
+    ] [s15 go [lf [p]]]]
+    [timing [[p ptr] [code u64]] [
+      [s16 [[need bool]] [eq] [code [u64 '3']]]
+    ] [s17 if need [probe [p]] [sampling [p code]]]]
+    [probe [[p ptr]] [
+      [s18 [] [call wp_say] [p [u128 '153028273635432544485406267368059331940']]]
+      [s19 [] [call wp_say] [p [u128 '153366944695556074617160756404442656097']]]
+      [s20 [] [call wp_say] [p [u128 '152079564715728514291391878469798538612']]]
+      [s21 [] [call wp_say] [p [u128 '1870214165208916369509']]]
+    ] [s22 go [lf [p]]]]
+    [sampling [[p ptr] [code u64]] [
+      [s23 [[need bool]] [eq] [code [u64 '4']]]
+    ] [s24 if need [samples [p]] [modes [p code]]]]
+    [samples [[p ptr]] [
+      [s25 [] [call wp_say] [p [u128 '152079564715728514549142736768163065133']]]
+      [s26 [] [call wp_say] [p [u128 '31389047718553433148080812901']]]
+    ] [s27 go [lf [p]]]]
+    [modes [[p ptr] [code u64]] [
+      [s28 [[bad bool]] [eq] [code [u64 '5']]]
+    ] [s29 if bad [mode [p]] [done []]]]
+    [mode [[p ptr]] [
+      [s30 [] [call wp_say] [p [u128 '59012490866307750941551385064619402611']]]
+      [s31 [] [call wp_say] [p [u128 '129548722904100600047749408829989942560']]]
+      [s32 [] [call wp_say] [p [u128 '158412700131854362390559252939035404652']]]
+      [s33 [] [call wp_say] [p [u128 '149108104162605184252610671559828009583']]]
+      [s34 [] [call wp_say] [p [u128 '1700949874']]]
+    ] [s35 go [lf [p]]]]
+    [lf [[p ptr]] [
+      [s36 [] [call wp_lf] [p]]
+    ] [s37 ret []]]
     [done [] [
-    ] [s9 ret []]]
+    ] [s38 ret []]]
   ]]
 ])
