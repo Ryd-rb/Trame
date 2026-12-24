@@ -1,0 +1,106 @@
+!s1 (name SynthesisVerify entry sy_verify decls [
+  [import slot procedure slot_contract]
+  [import um_run procedure um_run_contract]
+  [import field procedure field_contract]
+  [import get_word procedure get_word_contract]
+  [import observe_write procedure observe_write_contract]
+  [import um_inventory procedure um_inventory_contract]
+  [import sy_end_pc procedure sy_end_pc_contract]
+  [import compile procedure compile_contract]
+  [import observe_subject procedure observe_subject_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import search_count procedure search_count_contract]
+  [fn sy_observation [ptr ptr ptr u64] [u64 u64 u64 u64 u64] sy_observation_contract [
+    [entry [[w ptr] [image ptr] [other ptr] [k u64]] [
+      [s0 [[regs ptr]] [call slot] [w [u64 '21100']]]
+      [s1 [[value u64] [ticks u64] [seen u64] [taken u64]] [call um_run] [image regs k]]
+      [s2 [[want u64]] [call field] [w [u64 '100000'] k]]
+      [s3 [[bound u64]] [call get_word] [w [u64 '4']]]
+      [s4 [[match bool]] [eq] [value want]]
+      [s5 [[time bool]] [le] [ticks bound]]
+      [s6 [[good bool]] [and] [time match]]
+    ] [s7 if good [binary [w other k value ticks seen taken]] [fail [match seen]]]]
+    [binary [[w ptr] [other ptr] [k u64] [v u64] [t u64] [seen u64] [taken u64]] [
+      [s8 [[regs ptr]] [call slot] [w [u64 '21120']]]
+      [s9 [[val u64] [cost u64] [pcs u64] [arms u64]] [call um_run] [other regs k]]
+      [s10 [[a bool]] [eq] [val v]]
+      [s11 [[b bool]] [eq] [cost t]]
+      [s12 [[c bool]] [eq] [pcs seen]]
+      [s13 [[d bool]] [eq] [arms taken]]
+      [s14 [[ab bool]] [and] [a b]]
+      [s15 [[cd bool]] [and] [c d]]
+      [s16 [[same bool]] [and] [ab cd]]
+      [s17 [[status u64]] [select] [same [u64 '0'] [u64 '246']]]
+    ] [s18 ret [status v t seen taken]]]
+    [fail [[match bool] [seen u64]] [
+      [s19 [[s u64]] [select] [match [u64 '242'] [u64 '241']]]
+    ] [s20 ret [s [u64 '0'] [u64 '0'] seen [u64 '0']]]]
+  ]]
+  [fn sy_scan [ptr ptr ptr ptr u64] [u64 u64 u64] sy_scan_contract [
+    [entry [[w ptr] [image ptr] [other ptr] [e ptr] [n u64]] [
+      [s0 [[tests u64]] [call get_word] [w [u64 '16']]]
+    ] [s1 go [regression [w image other e n tests [u64 '0']]]]]
+    [regression [[w ptr] [image ptr] [other ptr] [e ptr] [n u64] [tests u64] [i u64]] [
+      [s2 [[more bool]] [lt] [i tests]]
+    ] [s3 if more [test [w image other e n tests i]] [next [w image other e n [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [test [[w ptr] [image ptr] [other ptr] [e ptr] [n u64] [tests u64] [i u64]] [
+      [s4 [[k u64]] [call field] [w [u64 '400000'] i]]
+      [s5 [[s u64] [v u64] [t u64] [seen u64] [taken u64]] [call sy_observation] [w image other k]]
+      [s6 [[ok bool]] [eq] [s [u64 '0']]]
+      [s7 [[next u64]] [add] [i [u64 '1']]]
+    ] [s8 if ok [regression [w image other e n tests next]] [fail [s seen k]]]]
+    [next [[w ptr] [image ptr] [other ptr] [e ptr] [n u64] [k u64] [pos u64] [passed u64] [zeros u64]] [
+      [s9 [[s u64] [v u64] [t u64] [seen u64] [taken u64]] [call sy_observation] [w image other k]]
+      [s10 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s11 if ok [row [w image other e n k pos passed zeros v t seen taken]] [fail [s seen k]]]]
+    [row [[w ptr] [image ptr] [other ptr] [e ptr] [n u64] [k u64] [pos u64] [passed u64] [zeros u64] [v u64] [t u64] [seen u64] [taken u64]] [
+      [s12 [[end u64]] [call observe_write] [image e pos k v t seen taken]]
+      [s13 [[others u64]] [xor] [seen taken]]
+      [s14 [[x u64]] [or] [passed others]]
+      [s15 [[y u64]] [or] [zeros taken]]
+      [s16 [[i u64]] [add] [k [u64 '1']]]
+      [s17 [[more bool]] [lt] [i [u64 '65536']]]
+    ] [s18 if more [next [w image other e n i end x y]] [coverage [w image n x y end]]]]
+    [coverage [[w ptr] [image ptr] [n u64] [passed u64] [zeros u64] [end u64]] [
+      [s19 [[ledger ptr]] [call slot] [w [u64 '21200']]]
+      [s20 [[branches u64] [all u64]] [call um_inventory] [image n ledger]]
+      [s21 [[missing u64]] [xor] [passed all]]
+      [s22 [[unseen u64]] [xor] [branches zeros]]
+      [s23 [[bad u64]] [or] [missing unseen]]
+      [s24 [[ok bool]] [eq] [bad [u64 '0']]]
+    ] [s25 if ok [done [end]] [dead [bad [u64 '0']]]]]
+    [dead [[mask u64] [pc u64]] [
+      [s26 [[low u64]] [and] [mask [u64 '1']]]
+      [s27 [[first bool]] [eq] [low [u64 '1']]]
+      [s28 [[hi u64]] [lsr] [mask [u8 '1']]]
+      [s29 [[next u64]] [add] [pc [u64 '1']]]
+    ] [s30 if first [missing [pc]] [dead [hi next]]]]
+    [missing [[pc u64]] [
+    ] [s31 ret [[u64 '243'] pc [u64 '0']]]]
+    [done [[end u64]] [
+    ] [s32 ret [[u64 '0'] [u64 '0'] end]]]
+    [fail [[s u64] [seen u64] [k u64]] [
+      [s33 [[pc u64]] [call sy_end_pc] [seen]]
+    ] [s34 ret [s pc k]]]
+  ]]
+  [fn sy_verify [ptr u64 ptr ptr] [u64 u64 u64] sy_verify_contract [
+    [entry [[p ptr] [n u64] [w ptr] [e ptr]] [
+      [s0 [[raw ptr]] [call slot] [w [u64 '21000']]]
+      [s1 [[s u8] [size u64]] [call compile] [p n raw [u64 '264']]]
+      [s2 [[ok bool]] [eq] [s [u8 '0']]]
+      [s3 [[code u64]] [cast u64] [s]]
+    ] [s4 if ok [decode [raw size w e]] [fail [[u64 '235'] code size]]]]
+    [decode [[raw ptr] [size u64] [w ptr] [e ptr]] [
+      [s5 [[binary ptr]] [call slot] [w [u64 '21040']]]
+      [s6 [[ok bool] [at u64]] [call observe_subject] [raw size [bool +] binary e]]
+    ] [s7 if ok [run [raw binary w e]] [fail [[u64 '246'] [u64 '0'] at]]]]
+    [run [[raw ptr] [binary ptr] [w ptr] [e ptr]] [
+      [s8 [[image ptr]] [call byte_ptr] [raw [u64 '8']]]
+      [s9 [[other ptr]] [call byte_ptr] [binary [u64 '8']]]
+      [s10 [[n u64]] [call search_count] [raw]]
+      [s11 [[s u64] [pc u64] [detail u64]] [call sy_scan] [w image other e n]]
+    ] [s12 ret [s pc detail]]]
+    [fail [[s u64] [part u64] [v u64]] [
+    ] [s13 ret [s part v]]]
+  ]]
+])

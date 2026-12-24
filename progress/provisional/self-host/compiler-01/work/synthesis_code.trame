@@ -1,0 +1,145 @@
+!s1 (name SynthesisCode entry sy_emit decls [
+  [import slot procedure slot_contract]
+  [import get_word procedure get_word_contract]
+  [import store_entry procedure store_entry_contract]
+  [import set_word procedure set_word_contract]
+  [import arm_slot procedure arm_slot_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [fn sy_dag [ptr u64] [ptr] sy_dag_contract [
+    [entry [[w ptr] [index u64]] [
+      [s0 [[stride u64]] [mul] [index [u64 '2048']]]
+      [s1 [[i u64]] [add] [stride [u64 '30000']]]
+      [s2 [[r ptr]] [call slot] [w i]]
+    ] [s3 ret [r]]]
+  ]]
+  [fn sy_node [ptr u64] [ptr] sy_node_contract [
+    [entry [[d ptr] [id u64]] [
+      [s0 [[stride u64]] [mul] [id [u64 '6']]]
+      [s1 [[i u64]] [add] [stride [u64 '32']]]
+      [s2 [[r ptr]] [call slot] [d i]]
+    ] [s3 ret [r]]]
+  ]]
+  [fn sy_intern [ptr u64 u64 u64] [u64] sy_intern_contract [
+    [entry [[d ptr] [op u64] [a u64] [b u64]] [
+      [s0 [[n u64]] [call get_word] [d [u64 '0']]]
+    ] [s1 go [next [d op a b n [u64 '1']]]]]
+    [next [[d ptr] [op u64] [a u64] [b u64] [n u64] [i u64]] [
+      [s2 [[more bool]] [le] [i n]]
+      [s3 [[p ptr]] [call sy_node] [d i]]
+    ] [s4 if more [match [d op a b n i p]] [create [d op a b i p]]]]
+    [match [[d ptr] [op u64] [a u64] [b u64] [n u64] [i u64] [p ptr]] [
+      [s5 [[j u64]] [call get_word] [p [u64 '0']]]
+      [s6 [[x u64]] [call get_word] [p [u64 '1']]]
+      [s7 [[y u64]] [call get_word] [p [u64 '2']]]
+      [s8 [[test bool]] [eq] [j op]]
+      [s9 [[left bool]] [eq] [x a]]
+      [s10 [[right bool]] [eq] [y b]]
+      [s11 [[both bool]] [and] [left right]]
+      [s12 [[same bool]] [and] [test both]]
+      [s13 [[next u64]] [add] [i [u64 '1']]]
+    ] [s14 if same [done [i]] [next [d op a b n next]]]]
+    [create [[d ptr] [op u64] [a u64] [b u64] [i u64] [p ptr]] [
+      [s15 [] [call store_entry] [p [u64 '0'] op a b [u64 '0']]]
+      [s16 [] [call set_word] [d [u64 '0'] i]]
+    ] [s17 ret [i]]]
+    [done [[i u64]] [
+    ] [s18 ret [i]]]
+  ]]
+  [fn sy_write [ptr u64 u64 u64 u64 u64] [] sy_write_contract [
+    [entry [[w ptr] [pc u64] [op u64] [a u64] [b u64] [c u64]] [
+      [s0 [[image ptr]] [call slot] [w [u64 '20000']]]
+      [s1 [[addr ptr]] [call arm_slot] [image pc [u64 '4']]]
+      [s2 [[x u64]] [shl] [a [u8 '8']]]
+      [s3 [[y u64]] [shl] [b [u8 '16']]]
+      [s4 [[z u64]] [shl] [c [u8 '24']]]
+      [s5 [[lo u64]] [or] [op x]]
+      [s6 [[hi u64]] [or] [y z]]
+      [s7 [[all u64]] [or] [lo hi]]
+      [s8 [[word u32]] [cast u32] [all]]
+      [s9 [] [store u32] [addr word]]
+    ] [s10 ret []]]
+  ]]
+  [fn sy_emit [ptr u64 u64 u64 u64] [bool] sy_emit_contract [
+    [entry [[w ptr] [op u64] [a u64] [b u64] [c u64]] [
+      [s0 [[pc u64]] [call get_word] [w [u64 '5']]]
+      [s1 [[room bool]] [lt] [pc [u64 '64']]]
+    ] [s2 if room [write [w pc op a b c]] [fail []]]]
+    [write [[w ptr] [pc u64] [op u64] [a u64] [b u64] [c u64]] [
+      [s3 [] [call sy_write] [w pc op a b c]]
+      [s4 [[next u64]] [add] [pc [u64 '1']]]
+      [s5 [] [call set_word] [w [u64 '5'] next]]
+    ] [s6 ret [[bool +]]]]
+    [fail [] [
+    ] [s7 ret [[bool -]]]]
+  ]]
+  [fn sy_close [ptr ptr] [bool] sy_close_contract [
+    [entry [[w ptr] [d ptr]] [
+      [s0 [[x u64]] [call get_word] [d [u64 '1']]]
+      [s1 [[y u64]] [call get_word] [d [u64 '2']]]
+      [s2 [[z u64]] [call get_word] [d [u64 '3']]]
+      [s3 [[p ptr]] [call sy_node] [d x]]
+      [s4 [[q ptr]] [call sy_node] [d y]]
+      [s5 [[r ptr]] [call sy_node] [d z]]
+      [s6 [[a u64]] [call get_word] [p [u64 '4']]]
+      [s7 [[b u64]] [call get_word] [q [u64 '4']]]
+      [s8 [[c u64]] [call get_word] [r [u64 '4']]]
+      [s9 [[ok bool]] [call sy_emit] [w [u64 '18'] a b c]]
+    ] [s10 ret [ok]]]
+  ]]
+  [fn sy_free [ptr u64] [u64] sy_free_contract [
+    [entry [[d ptr] [i u64]] [
+    ] [s0 go [next [d i [u64 '1']]]]]
+    [next [[d ptr] [i u64] [r u64]] [
+      [s1 [[valid bool]] [lt] [r [u64 '15']]]
+    ] [s2 if valid [read [d i r]] [fail []]]]
+    [read [[d ptr] [i u64] [r u64]] [
+      [s3 [[last u64]] [call field] [d [u64 '8'] r]]
+      [s4 [[free bool]] [le] [last i]]
+      [s5 [[j u64]] [add] [r [u64 '1']]]
+    ] [s6 if free [done [r]] [next [d i j]]]]
+    [done [[r u64]] [
+    ] [s7 ret [r]]]
+    [fail [] [
+    ] [s8 ret [[u64 '0']]]]
+  ]]
+  [fn sy_assign [ptr ptr ptr u64 bool] [u64] sy_assign_contract [
+    [entry [[w ptr] [d ptr] [n ptr] [i u64] [reuse bool]] [
+      [s0 [[op u64]] [call get_word] [n [u64 '0']]]
+      [s1 [[x u64]] [call get_word] [n [u64 '1']]]
+      [s2 [[y u64]] [call get_word] [n [u64 '2']]]
+      [s3 [[input bool]] [eq] [op [u64 '0']]]
+      [s4 [[constant bool]] [eq] [op [u64 '1']]]
+      [s5 [[nil bool]] [eq] [x [u64 '0']]]
+      [s6 [[zero bool]] [and] [constant nil]]
+      [s7 [[noalloc bool]] [or] [input zero]]
+    ] [s8 if noalloc [fixed [n zero]] [allocate [w d n i reuse op x y constant]]]]
+    [fixed [[n ptr] [zero bool]] [
+      [s9 [[r u64]] [select] [zero [u64 '15'] [u64 '0']]]
+      [s10 [] [call set_word] [n [u64 '4'] r]]
+    ] [s11 ret [[u64 '0']]]]
+    [allocate [[w ptr] [d ptr] [n ptr] [i u64] [reuse bool] [op u64] [x u64] [y u64] [constant bool]] [
+      [s12 [[time u64]] [select] [reuse i [u64 '0']]]
+      [s13 [[r u64]] [call sy_free] [d time]]
+      [s14 [[good bool]] [lt] [[u64 '0'] r]]
+    ] [s15 if good [reserve [w d n r reuse op x y constant]] [fail []]]]
+    [reserve [[w ptr] [d ptr] [n ptr] [r u64] [reuse bool] [op u64] [x u64] [y u64] [constant bool]] [
+      [s16 [[last u64]] [call get_word] [n [u64 '3']]]
+      [s17 [[until u64]] [select] [reuse last [u64 '1']]]
+      [s18 [] [call assign] [d [u64 '8'] r until]]
+      [s19 [] [call set_word] [n [u64 '4'] r]]
+    ] [s20 if constant [write [w op r x [u64 '0']]] [fields [w d op r x y]]]]
+    [fields [[w ptr] [d ptr] [op u64] [r u64] [x u64] [y u64]] [
+      [s21 [[left ptr]] [call sy_node] [d x]]
+      [s22 [[right ptr]] [call sy_node] [d y]]
+      [s23 [[a u64]] [call get_word] [left [u64 '4']]]
+      [s24 [[b u64]] [call get_word] [right [u64 '4']]]
+    ] [s25 go [write [w op r a b]]]]
+    [write [[w ptr] [op u64] [r u64] [x u64] [y u64]] [
+      [s26 [[ok bool]] [call sy_emit] [w op r x y]]
+      [s27 [[s u64]] [select] [ok [u64 '0'] [u64 '239']]]
+    ] [s28 ret [s]]]
+    [fail [] [
+    ] [s29 ret [[u64 '239']]]]
+  ]]
+])

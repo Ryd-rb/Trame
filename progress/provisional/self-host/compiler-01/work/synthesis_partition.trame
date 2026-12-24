@@ -1,0 +1,111 @@
+!s1 (name SynthesisPartition entry sy_partition decls [
+  [import sy_node procedure sy_node_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import sy_dag procedure sy_dag_contract]
+  [import sy_assign procedure sy_assign_contract]
+  [import sy_close procedure sy_close_contract]
+  [import sy_emit procedure sy_emit_contract]
+  [import sy_write procedure sy_write_contract]
+  [fn sy_use [ptr u64 u64] [] sy_use_contract [
+    [entry [[d ptr] [id u64] [when u64]] [
+      [s0 [[v ptr]] [call sy_node] [d id]]
+      [s1 [[prev u64]] [call get_word] [v [u64 '3']]]
+      [s2 [[first bool]] [eq] [prev [u64 '0']]]
+      [s3 [[until u64]] [select] [first when prev]]
+      [s4 [] [call set_word] [v [u64 '3'] until]]
+    ] [s5 ret []]]
+  ]]
+  [fn sy_live [ptr u64] [] sy_live_contract [
+    [entry [[d ptr] [n u64]] [
+      [s0 [[x u64]] [call get_word] [d [u64 '1']]]
+      [s1 [[y u64]] [call get_word] [d [u64 '2']]]
+      [s2 [[z u64]] [call get_word] [d [u64 '3']]]
+      [s3 [[end u64]] [add] [n [u64 '1']]]
+      [s4 [] [call sy_use] [d x end]]
+      [s5 [] [call sy_use] [d y end]]
+      [s6 [] [call sy_use] [d z end]]
+    ] [s7 go [next [d n]]]]
+    [next [[d ptr] [i u64]] [
+      [s8 [[more bool]] [lt] [[u64 '0'] i]]
+    ] [s9 if more [visit [d i]] [done []]]]
+    [visit [[d ptr] [i u64]] [
+      [s10 [[node ptr]] [call sy_node] [d i]]
+      [s11 [[op u64]] [call get_word] [node [u64 '0']]]
+      [s12 [[last u64]] [call get_word] [node [u64 '3']]]
+      [s13 [[used bool]] [lt] [[u64 '0'] last]]
+      [s14 [[apply bool]] [lt] [[u64 '1'] op]]
+      [s15 [[parents bool]] [and] [used apply]]
+      [s16 [[j u64]] [sub] [i [u64 '1']]]
+    ] [s17 if parents [mark [d i j node]] [next [d j]]]]
+    [mark [[d ptr] [i u64] [j u64] [node ptr]] [
+      [s18 [[a u64]] [call get_word] [node [u64 '1']]]
+      [s19 [[b u64]] [call get_word] [node [u64 '2']]]
+      [s20 [] [call sy_use] [d a i]]
+      [s21 [] [call sy_use] [d b i]]
+    ] [s22 go [next [d j]]]]
+    [done [] [
+    ] [s23 ret []]]
+  ]]
+  [fn sy_leaf [ptr u64] [bool] sy_leaf_contract [
+    [entry [[w ptr] [index u64]] [
+      [s0 [[d ptr]] [call sy_dag] [w index]]
+      [s1 [[n u64]] [call get_word] [d [u64 '0']]]
+      [s2 [] [call sy_live] [d n]]
+    ] [s3 go [next [w d n [u64 '1']]]]]
+    [next [[w ptr] [d ptr] [n u64] [i u64]] [
+      [s4 [[more bool]] [le] [i n]]
+    ] [s5 if more [visit [w d n i]] [end [w d]]]]
+    [visit [[w ptr] [d ptr] [n u64] [i u64]] [
+      [s6 [[p ptr]] [call sy_node] [d i]]
+      [s7 [[last u64]] [call get_word] [p [u64 '3']]]
+      [s8 [[used bool]] [lt] [[u64 '0'] last]]
+      [s9 [[next u64]] [add] [i [u64 '1']]]
+    ] [s10 if used [emit [w d n i next p]] [next [w d n next]]]]
+    [emit [[w ptr] [d ptr] [n u64] [i u64] [next u64] [p ptr]] [
+      [s11 [[s u64]] [call sy_assign] [w d p i [bool +]]]
+      [s12 [[valid bool]] [eq] [s [u64 '0']]]
+    ] [s13 if valid [next [w d n next]] [fail []]]]
+    [end [[w ptr] [d ptr]] [
+      [s14 [[ok bool]] [call sy_close] [w d]]
+    ] [s15 ret [ok]]]
+    [fail [] [
+    ] [s16 ret [[bool -]]]]
+  ]]
+  [fn sy_partition [ptr u64 u64] [bool] sy_partition_contract [
+    [entry [[w ptr] [lo u64] [hi u64]] [
+      [s0 [[len u64]] [sub] [hi lo]]
+      [s1 [[single bool]] [eq] [len [u64 '1']]]
+    ] [s2 if single [leaf [w lo]] [divide [w lo hi len]]]]
+    [leaf [[w ptr] [index u64]] [
+      [s3 [[ok bool]] [call sy_leaf] [w index]]
+    ] [s4 ret [ok]]]
+    [divide [[w ptr] [lo u64] [hi u64] [len u64]] [
+      [s5 [[half u64]] [lsr] [len [u8 '1']]]
+      [s6 [[middle u64]] [add] [lo half]]
+      [s7 [[index u64]] [sub] [middle [u64 '1']]]
+      [s8 [[d ptr]] [call sy_dag] [w index]]
+      [s9 [[key u64]] [call get_word] [d [u64 '4']]]
+      [s10 [[zero bool]] [eq] [key [u64 '0']]]
+    ] [s11 if zero [split [w [u64 '0'] middle hi lo middle]] [compare [w key lo middle hi]]]]
+    [compare [[w ptr] [key u64] [lo u64] [middle u64] [hi u64]] [
+      [s12 [[value bool]] [call sy_emit] [w [u64 '1'] [u64 '1'] key [u64 '0']]]
+      [s13 [[test bool]] [call sy_emit] [w [u64 '5'] [u64 '1'] [u64 '0'] [u64 '1']]]
+      [s14 [[ok bool]] [and] [value test]]
+    ] [s15 if ok [split [w [u64 '1'] lo middle middle hi]] [fail []]]]
+    [split [[w ptr] [cond u64] [a u64] [b u64] [c u64] [d u64]] [
+      [s16 [[pos u64]] [call get_word] [w [u64 '5']]]
+      [s17 [[ok bool]] [call sy_emit] [w [u64 '16'] cond [u64 '0'] [u64 '0']]]
+    ] [s18 if ok [first [w cond a b c d pos]] [fail []]]]
+    [first [[w ptr] [cond u64] [a u64] [b u64] [c u64] [d u64] [pos u64]] [
+      [s19 [[ok bool]] [call sy_partition] [w a b]]
+    ] [s20 if ok [second [w cond c d pos]] [fail []]]]
+    [second [[w ptr] [cond u64] [c u64] [d u64] [pos u64]] [
+      [s21 [[target u64]] [call get_word] [w [u64 '5']]]
+      [s22 [] [call sy_write] [w pos [u64 '16'] cond target [u64 '0']]]
+      [s23 [[ok bool]] [call sy_partition] [w c d]]
+    ] [s24 ret [ok]]]
+    [fail [] [
+    ] [s25 ret [[bool -]]]]
+  ]]
+])

@@ -1,0 +1,128 @@
+!s1 (name SynthesisDirect entry sy_direct decls [
+  [import sy_term procedure sy_term_contract]
+  [import get_word procedure get_word_contract]
+  [import sy_intern procedure sy_intern_contract]
+  [import sy_node procedure sy_node_contract]
+  [import sy_assign procedure sy_assign_contract]
+  [import set_word procedure set_word_contract]
+  [import sy_close procedure sy_close_contract]
+  [import sy_dag procedure sy_dag_contract]
+  [import xzero procedure xzero_contract]
+  [import sy_emit procedure sy_emit_contract]
+  [import sy_write procedure sy_write_contract]
+  [fn sy_direct_term [ptr ptr u64] [u64 u64] sy_direct_term_contract [
+    [entry [[w ptr] [d ptr] [id u64]] [
+      [s0 [[term ptr]] [call sy_term] [w id]]
+      [s1 [[op u64]] [call get_word] [term [u64 '0']]]
+      [s2 [[x u64]] [call get_word] [term [u64 '1']]]
+      [s3 [[leaf bool]] [le] [op [u64 '1']]]
+    ] [s4 if leaf [intern [w d op x [u64 '0']]] [application [w d term op x]]]]
+    [application [[w ptr] [d ptr] [term ptr] [op u64] [x u64]] [
+      [s5 [[conditional bool]] [eq] [op [u64 '16']]]
+      [s6 [[y u64]] [call get_word] [term [u64 '2']]]
+    ] [s7 if conditional [fail [[u64 '240']]] [left [w d op x y]]]]
+    [left [[w ptr] [d ptr] [op u64] [x u64] [y u64]] [
+      [s8 [[s u64] [a u64]] [call sy_direct_term] [w d x]]
+      [s9 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s10 if ok [right [w d op a y]] [fail [s]]]]
+    [right [[w ptr] [d ptr] [op u64] [a u64] [y u64]] [
+      [s11 [[s u64] [b u64]] [call sy_direct_term] [w d y]]
+      [s12 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s13 if ok [intern [w d op a b]] [fail [s]]]]
+    [intern [[w ptr] [d ptr] [op u64] [x u64] [y u64]] [
+      [s14 [[prev u64]] [call get_word] [d [u64 '0']]]
+      [s15 [[id u64]] [call sy_intern] [d op x y]]
+      [s16 [[fresh bool]] [lt] [prev id]]
+    ] [s17 if fresh [assign [w d id]] [done [id]]]]
+    [assign [[w ptr] [d ptr] [id u64]] [
+      [s18 [[node ptr]] [call sy_node] [d id]]
+      [s19 [[s u64]] [call sy_assign] [w d node id [bool -]]]
+    ] [s20 ret [s id]]]
+    [done [[id u64]] [
+    ] [s21 ret [[u64 '0'] id]]]
+    [fail [[s u64]] [
+    ] [s22 ret [s [u64 '0']]]]
+  ]]
+  [fn sy_direct_return [ptr ptr u64] [u64] sy_direct_return_contract [
+    [entry [[w ptr] [d ptr] [field u64]] [
+    ] [s0 go [next [w d field [u64 '1']]]]]
+    [next [[w ptr] [d ptr] [field u64] [i u64]] [
+      [s1 [[id u64]] [call get_word] [w i]]
+      [s2 [[outer bool]] [lt] [[u64 '0'] field]]
+    ] [s3 if outer [arm [w d field i id]] [lower [w d field i id]]]]
+    [arm [[w ptr] [d ptr] [field u64] [i u64] [id u64]] [
+      [s4 [[term ptr]] [call sy_term] [w id]]
+      [s5 [[child u64]] [call get_word] [term field]]
+    ] [s6 go [lower [w d field i child]]]]
+    [lower [[w ptr] [d ptr] [field u64] [i u64] [id u64]] [
+      [s7 [[s u64] [node u64]] [call sy_direct_term] [w d id]]
+      [s8 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s9 if ok [save [w d field i node]] [fail [s]]]]
+    [save [[w ptr] [d ptr] [field u64] [i u64] [node u64]] [
+      [s10 [] [call set_word] [d i node]]
+      [s11 [[next u64]] [add] [i [u64 '1']]]
+      [s12 [[more bool]] [le] [next [u64 '3']]]
+    ] [s13 if more [next [w d field next]] [close [w d]]]]
+    [close [[w ptr] [d ptr]] [
+      [s14 [[ok bool]] [call sy_close] [w d]]
+      [s15 [[s u64]] [select] [ok [u64 '0'] [u64 '239']]]
+    ] [s16 ret [s]]]
+    [fail [[s u64]] [
+    ] [s17 ret [s]]]
+  ]]
+  [fn sy_direct [ptr] [u64] sy_direct_contract [
+    [entry [[w ptr]] [
+      [s0 [[d ptr]] [call sy_dag] [w [u64 '18']]]
+      [s1 [] [call xzero] [d [u64 '16384'] [u64 '0'] [u64 '256']]]
+      [s2 [[id u64]] [call get_word] [w [u64 '1']]]
+      [s3 [[root ptr]] [call sy_term] [w id]]
+      [s4 [[op u64]] [call get_word] [root [u64 '0']]]
+      [s5 [[condition bool]] [eq] [op [u64 '16']]]
+    ] [s6 if condition [predicate [w d [u64 '1'] [u64 '0']]] [simple [w d]]]]
+    [simple [[w ptr] [d ptr]] [
+      [s7 [[s u64]] [call sy_direct_return] [w d [u64 '0']]]
+    ] [s8 ret [s]]]
+    [predicate [[w ptr] [d ptr] [i u64] [prior u64]] [
+      [s9 [[id u64]] [call get_word] [w i]]
+      [s10 [[term ptr]] [call sy_term] [w id]]
+      [s11 [[op u64]] [call get_word] [term [u64 '0']]]
+      [s12 [[x u64]] [call get_word] [term [u64 '1']]]
+      [s13 [[condition bool]] [eq] [op [u64 '16']]]
+    ] [s14 if condition [compare [w d i prior x]] [fail [[u64 '240']]]]]
+    [compare [[w ptr] [d ptr] [i u64] [prior u64] [x u64]] [
+      [s15 [[s u64] [node u64]] [call sy_direct_term] [w d x]]
+      [s16 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s17 if ok [test [w d i prior node]] [fail [s]]]]
+    [test [[w ptr] [d ptr] [i u64] [prior u64] [node u64]] [
+      [s18 [[first bool]] [eq] [prior [u64 '0']]]
+      [s19 [[same bool]] [eq] [prior node]]
+      [s20 [[valid bool]] [or] [first same]]
+    ] [s21 if valid [advance [w d i node]] [fail [[u64 '240']]]]]
+    [advance [[w ptr] [d ptr] [i u64] [node u64]] [
+      [s22 [[j u64]] [add] [i [u64 '1']]]
+      [s23 [[more bool]] [le] [j [u64 '3']]]
+    ] [s24 if more [predicate [w d j node]] [branch [w d node]]]]
+    [branch [[w ptr] [d ptr] [node u64]] [
+      [s25 [[value ptr]] [call sy_node] [d node]]
+      [s26 [[cond u64]] [call get_word] [value [u64 '4']]]
+      [s27 [[pc u64]] [call get_word] [w [u64 '5']]]
+      [s28 [[n u64]] [call get_word] [d [u64 '0']]]
+      [s29 [[ok bool]] [call sy_emit] [w [u64 '16'] cond [u64 '0'] [u64 '0']]]
+    ] [s30 if ok [true [w d cond pc n]] [fail [[u64 '239']]]]]
+    [true [[w ptr] [d ptr] [cond u64] [pc u64] [n u64]] [
+      [s31 [[s u64]] [call sy_direct_return] [w d [u64 '2']]]
+      [s32 [[ok bool]] [eq] [s [u64 '0']]]
+    ] [s33 if ok [false [w d cond pc n]] [fail [s]]]]
+    [false [[w ptr] [d ptr] [cond u64] [pc u64] [n u64]] [
+      [s34 [[target u64]] [call get_word] [w [u64 '5']]]
+      [s35 [] [call sy_write] [w pc [u64 '16'] cond target [u64 '0']]]
+      [s36 [] [call set_word] [d [u64 '0'] n]]
+      [s37 [[start u64]] [add] [cond [u64 '9']]]
+      [s38 [[first u64]] [mul] [start [u64 '8']]]
+      [s39 [] [call xzero] [d [u64 '16384'] first [u64 '184']]]
+      [s40 [[s u64]] [call sy_direct_return] [w d [u64 '3']]]
+    ] [s41 ret [s]]]
+    [fail [[s u64]] [
+    ] [s42 ret [s]]]
+  ]]
+])

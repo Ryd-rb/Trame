@@ -2721,3 +2721,55 @@ requires complete independent execution of five bound subjects under both
 contracts. It compares all replay bytes and the frozen stage records.
 The separately pinned public verdict must still refuse release. See
 `bootstrap/verify/exchange.ps1` for the process and corruption controls.
+
+## UM16 proposals and private preflight
+
+`propose CONTRACT` attempts direct generation. `propose CONTRACT --partition`
+is a distinct attempt. Both emit canonical !u1 source only after producer
+preflight. Neither invokes a worker or chooses a repair on behalf of a
+protected job. A controller charging attempts must do so before dispatch.
+
+The compact contract is a closed chapter 02 record. Decode all terms,
+including unselected arms. Enforce 255 nodes over all outputs, 32 nodes on
+any path including predicates and the complete 65536-input domain. Evaluate
+signed mathematical integers with normalized sign and 64-bit limbs. Each
+literal or input contributes fewer than 2^16 in magnitude. For two
+nonempty subtrees, sums, differences and products fit within the sum of
+the corresponding bit bounds. The largest arithmetic subtree has at
+most 127 active leaves because two other outputs are required and
+combining two values costs one operator. This leaves ample room in the
+64 limbs for carries and trimming. Evaluate only the chosen
+arm of a conditional. Reject any output outside u16.
+
+The direct route assigns r0 to k and r15 to zero. Allocate r1 through
+r14 monotonically. Share identical dominating expressions. For one
+common outer comparison checkpoint the pool and expression table before
+emitting either of the mutually exclusive arms. Private candidate words
+are always printed, parsed again and checked against the exact arithmetic.
+
+The partition route records mathematical decisions at each input. When
+they change, build the selected arithmetic DAG, fold constant residues and
+identity operations and merge equal adjacent DAGs. Keep at most 17
+regions. Emit balanced comparisons at the actual inclusive endpoints,
+using a direct zero branch for an endpoint of zero. Trim unreachable DAG
+nodes and reuse a temporary only after its last read. A failed fold,
+substitution or rewrite cannot relax a single output or timing constraint.
+
+`preflight CONTRACT --source PROGRAM [--tests FILE]` checks supplied !u1
+source. Tests are an ordered compact array of closed records with an
+`input` word and `expected` triple. Confirm them against the exact terms,
+then run them in order before full replay. Success emits the complete
+binary observation stream. For either proposal or supplied source,
+compare a separately decoded binary against the source result, tick count,
+PCs and branch outcomes on every input. Require all PCs and all labeled
+outcomes, even when both successors are the same. The check is additional
+producer evidence. Separate inventory, challenger, intent, review, charge,
+admission and publication requirements remain in force.
+
+Diagnostic 236 indicates invalid contract shape, 237 a term limit, 238
+an out-of-range contract result, 239 a proposal resource limit and 240
+an unsupported direct form. Codes 241 and 242 indicate result or tick
+mismatch with return PC and input. Code 243 reports the first missing
+site or outcome, 244 and 245 are malformed or contradictory ordinary
+regressions, and 246 indicates internal translation disagreement.
+Bounded search exhaustion leaves the obligation unresolved.

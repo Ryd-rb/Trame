@@ -262,10 +262,40 @@
       [s28 [[ok bool]] [call command_input] [ctl]]
     ] [s29 ret [ok]]]
     [fixed [[ctl ptr] [argc u64] [verb u128]] [
-      [s30 [[valid bool]] [call command_stage] [ctl argc verb]]
-    ] [s31 ret [valid]]]
+      [s30 [[propose bool]] [eq] [verb [u128 '28555895112692336']]]
+      [s31 [[preflight bool]] [eq] [verb [u128 '2147345410167148999280']]]
+    ] [s32 if propose [propose [ctl argc]] [other [ctl argc verb preflight]]]]
+    [propose [[ctl ptr] [argc u64]] [
+      [s33 [[option u128]] [call command_key] [ctl [u64 '3']]]
+      [s34 [[plain bool]] [eq] [argc [u64 '3']]]
+      [s35 [[extra bool]] [eq] [argc [u64 '4']]]
+      [s36 [[flag bool]] [eq] [option [u128 '133507968133699294903414061']]]
+      [s37 [[extended bool]] [and] [extra flag]]
+      [s38 [[ok bool]] [or] [plain extended]]
+      [s39 [[mode u64]] [select] [plain [u64 '24'] [u64 '25']]]
+      [s40 [] [call store_entry] [ctl [u64 '5'] [u64 '0'] [u64 '0'] mode [u64 '0']]]
+    ] [s41 ret [ok]]]
+    [other [[ctl ptr] [argc u64] [verb u128] [preflight bool]] [
+    ] [s42 if preflight [preflight [ctl argc]] [stage [ctl argc verb]]]]
+    [preflight [[ctl ptr] [argc u64]] [
+      [s43 [[src u128]] [call command_key] [ctl [u64 '3']]]
+      [s44 [[tests u128]] [call command_key] [ctl [u64 '5']]]
+      [s45 [[program bool]] [eq] [src [u128 '7305808869231635757']]]
+      [s46 [[plain bool]] [eq] [argc [u64 '5']]]
+      [s47 [[extra bool]] [eq] [argc [u64 '7']]]
+      [s48 [[flag bool]] [eq] [tests [u128 '32497661293899053']]]
+      [s49 [[extended bool]] [and] [extra flag]]
+      [s50 [[args bool]] [or] [plain extended]]
+      [s51 [[ok bool]] [and] [program args]]
+      [s52 [[slot u64]] [select] [extended [u64 '6'] [u64 '0']]]
+      [s53 [] [call set_word] [ctl [u64 '31'] slot]]
+      [s54 [] [call store_entry] [ctl [u64 '5'] [u64 '0'] [u64 '0'] [u64 '26'] [u64 '0']]]
+    ] [s55 ret [ok]]]
+    [stage [[ctl ptr] [argc u64] [verb u128]] [
+      [s56 [[valid bool]] [call command_stage] [ctl argc verb]]
+    ] [s57 ret [valid]]]
     [done [[valid bool]] [
-    ] [s32 ret [valid]]]
+    ] [s58 ret [valid]]]
   ]]
   [fn command_line [ptr] [bool] command_line_contract [
     [entry [[ctl ptr]] [

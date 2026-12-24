@@ -158,6 +158,8 @@ function Build-Tools {
     Write-Record "$batch/build.json" ($toolset | ConvertTo-Json)
     $recipe = [ordered]@{ launch='verify/launch.cpp'; protocol='verify/protocol.cpp';'recovery-verify'='recovery/main.cpp';
         recovery='recovery/main.cpp';'trame-inventory'='recovery/inventory_main.cpp';
+        'trame-pair'='recovery/pair_main.cpp';'trame-adversary'='recovery/adversary_main.cpp';
+        'recovery-service-tests'='recovery/service_tests.cpp';
         'recovery-inventory-tests'='recovery/inventory_tests.cpp';'recovery-tests'='recovery/tests.cpp' }
     $installed = [ordered]@{}
     foreach ($name in $recipe.Keys) {
@@ -779,6 +781,11 @@ function Test-Programs {
     foreach ($dir in 'bindings','products','inputs','replays') { New-PrivateDirectory "$scope/$dir" }
     Test-Native
     Invoke-Group 'public-exchange' { . (Join-Path $repo 'bootstrap/verify/exchange.ps1'); Test-Exchange }
+    Invoke-Group 'synthesis' {
+        . (Join-Path $repo 'bootstrap/verify/exchange.ps1')
+        . (Join-Path $repo 'bootstrap/verify/synthesis.ps1')
+        Test-Synthesis
+    }
     Invoke-Group 'authored-source' { . (Join-Path $repo 'bootstrap/verify/source.ps1'); Test-AuthoredSource }
     Invoke-Group 'rv64-regions' { . (Join-Path $repo 'bootstrap/verify/rv64.ps1'); Test-Regions }
     . (Join-Path $repo 'bootstrap/verify/seed.ps1')
@@ -797,6 +804,7 @@ function Test-Controls {
     Select-Scope "$batch/controls"
     Invoke-Group 'independent-controls' { Start-Stage 'controls' 'bin/recovery-tests.exe' }
     Invoke-Group 'independent-um16' { Start-Stage 'um16-controls' 'bin/recovery-inventory-tests.exe' }
+    Invoke-Group 'independent-services' { Start-Stage 'service-controls' 'bin/recovery-service-tests.exe' }
     Invoke-Group 'no-creation' {
         Start-Stage 'checker-read-only' $checker @('freeze','compiler.trc','refused') @(3)
         if (Test-Path -LiteralPath "$scope/refused") { throw 'Check-only binary wrote a snapshot' }

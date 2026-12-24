@@ -1,0 +1,86 @@
+!s1 (name SynthesisTests entry sy_tests decls [
+  [import r2_size procedure r2_size_contract]
+  [import r2_at procedure r2_at_contract]
+  [import sy_number procedure sy_number_contract]
+  [import raw_le procedure raw_le_contract]
+  [import mg_body procedure mg_body_contract]
+  [import r2_find procedure r2_find_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [import r2_next procedure r2_next_contract]
+  [import set_word procedure set_word_contract]
+  [fn sy_triple [ptr u64] [bool u64] sy_triple_contract [
+    [entry [[e ptr] [row u64]] [
+      [s0 [[n u64]] [call r2_size] [e row [u64 '1']]]
+      [s1 [[triple bool]] [eq] [n [u64 '3']]]
+    ] [s2 if triple [next [e row [u64 '0'] [u64 '0'] [u8 '0']]] [fail []]]]
+    [next [[e ptr] [row u64] [i u64] [packed u64] [shift u8]] [
+      [s3 [[node u64]] [call r2_at] [e row i]]
+      [s4 [[ok bool] [x u64]] [call sy_number] [e node [u64 '0'] [u64 '65535']]]
+    ] [s5 if ok [save [e row i packed shift x]] [fail []]]]
+    [save [[e ptr] [row u64] [i u64] [packed u64] [shift u8] [x u64]] [
+      [s6 [[v u64]] [shl] [x shift]]
+      [s7 [[r u64]] [or] [v packed]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+      [s9 [[s u8]] [add] [shift [u8 '16']]]
+      [s10 [[more bool]] [lt] [j [u64 '3']]]
+    ] [s11 if more [next [e row j r s]] [done [r]]]]
+    [done [[r u64]] [
+    ] [s12 ret [[bool +] r]]]
+    [fail [] [
+    ] [s13 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn sy_tests [ptr u64 ptr ptr] [u64 u64] sy_tests_contract [
+    [entry [[p ptr] [n u64] [e ptr] [w ptr]] [
+      [s0 [[head u64]] [call raw_le] [p n [u64 '0'] [u64 '3']]]
+      [s1 [[known bool]] [eq] [head [u64 '2109729']]]
+    ] [s2 if known [body [p n e w]] [fail [[u64 '0']]]]]
+    [body [[p ptr] [n u64] [e ptr] [w ptr]] [
+      [s3 [[ok bool] [at u64]] [call mg_body] [p n e w [u64 '0'] [u64 '3']]]
+    ] [s4 if ok [shape [p e w]] [fail [at]]]]
+    [shape [[p ptr] [e ptr] [w ptr]] [
+      [s5 [[count u64]] [call r2_size] [e [u64 '64'] [u64 '1']]]
+      [s6 [[list bool]] [le] [count [u64 '2097152']]]
+    ] [s7 if list [next [p e w count [u64 '66'] [u64 '0']]] [fail [[u64 '3']]]]]
+    [next [[p ptr] [e ptr] [w ptr] [count u64] [row u64] [i u64]] [
+      [s8 [[more bool]] [lt] [i count]]
+    ] [s9 if more [item [p e w count row i]] [done [w count]]]]
+    [item [[p ptr] [e ptr] [w ptr] [count u64] [row u64] [i u64]] [
+      [s10 [[size u64]] [call r2_size] [e row [u64 '3']]]
+      [s11 [[input u64]] [call r2_find] [p e row [u128 '500186508905']]]
+      [s12 [[expected u64]] [call r2_find] [p e row [u128 '7234316346693023845']]]
+      [s13 [[number bool] [k u64]] [call sy_number] [e input [u64 '0'] [u64 '65535']]]
+      [s14 [[data bool] [value u64]] [call sy_triple] [e expected]]
+      [s15 [[pair bool]] [eq] [size [u64 '2']]]
+      [s16 [[fields bool]] [and] [number data]]
+      [s17 [[valid bool]] [and] [pair fields]]
+    ] [s18 if valid [check [p e w count row i k value]] [fail [i]]]]
+    [check [[p ptr] [e ptr] [w ptr] [count u64] [row u64] [i u64] [k u64] [value u64]] [
+      [s19 [[actual u64]] [call field] [w [u64 '100000'] k]]
+      [s20 [[same bool]] [eq] [value actual]]
+    ] [s21 if same [save [p e w count row i k]] [mismatch [k]]]]
+    [save [[p ptr] [e ptr] [w ptr] [count u64] [row u64] [i u64] [k u64]] [
+      [s22 [] [call assign] [w [u64 '400000'] i k]]
+      [s23 [[next u64]] [call r2_next] [e row]]
+      [s24 [[j u64]] [add] [i [u64 '1']]]
+    ] [s25 go [next [p e w count next j]]]]
+    [done [[w ptr] [count u64]] [
+      [s26 [] [call set_word] [w [u64 '16'] count]]
+    ] [s27 ret [[u64 '0'] count]]]
+    [mismatch [[k u64]] [
+    ] [s28 ret [[u64 '245'] k]]]
+    [fail [[at u64]] [
+    ] [s29 ret [[u64 '244'] at]]]
+  ]]
+  [fn sy_end_pc [u64] [u64] sy_end_pc_contract [
+    [entry [[seen u64]] [
+    ] [s0 go [next [seen [u64 '0']]]]]
+    [next [[v u64] [n u64]] [
+      [s1 [[bits u64]] [lsr] [v [u8 '1']]]
+      [s2 [[more bool]] [lt] [[u64 '0'] bits]]
+      [s3 [[j u64]] [add] [n [u64 '1']]]
+    ] [s4 if more [next [bits j]] [done [n]]]]
+    [done [[n u64]] [
+    ] [s5 ret [n]]]
+  ]]
+])

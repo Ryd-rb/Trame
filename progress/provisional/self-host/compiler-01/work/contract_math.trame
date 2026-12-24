@@ -1,0 +1,186 @@
+!s1 (name ContractMath entry sy_calculate decls [
+  [import slot procedure slot_contract]
+  [import store_entry procedure store_entry_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import xzero procedure xzero_contract]
+  [import field procedure field_contract]
+  [import assign procedure assign_contract]
+  [fn sy_int [ptr u64] [ptr] sy_int_contract [
+    [entry [[w ptr] [i u64]] [
+      [s0 [[stride u64]] [mul] [i [u64 '66']]]
+      [s1 [[index u64]] [add] [stride [u64 '2200']]]
+      [s2 [[p ptr]] [call slot] [w index]]
+    ] [s3 ret [p]]]
+  ]]
+  [fn sy_small [ptr u64] [] sy_small_contract [
+    [entry [[q ptr] [n u64]] [
+      [s0 [[zero bool]] [eq] [n [u64 '0']]]
+      [s1 [[size u64]] [select] [zero [u64 '0'] [u64 '1']]]
+      [s2 [] [call store_entry] [q [u64 '0'] size [u64 '0'] n [u64 '0']]]
+    ] [s3 ret []]]
+  ]]
+  [fn sy_trim [ptr u64 u64] [] sy_trim_contract [
+    [entry [[q ptr] [n u64] [sign u64]] [
+    ] [s0 go [next [q n sign]]]]
+    [next [[q ptr] [n u64] [sign u64]] [
+      [s1 [[more bool]] [lt] [[u64 '0'] n]]
+    ] [s2 if more [last [q n sign]] [zero [q]]]]
+    [last [[q ptr] [n u64] [sign u64]] [
+      [s3 [[i u64]] [add] [n [u64 '1']]]
+      [s4 [[v u64]] [call get_word] [q i]]
+      [s5 [[used bool]] [lt] [[u64 '0'] v]]
+      [s6 [[less u64]] [sub] [n [u64 '1']]]
+    ] [s7 if used [done [q n sign]] [next [q less sign]]]]
+    [zero [[q ptr]] [
+      [s8 [] [call sy_small] [q [u64 '0']]]
+    ] [s9 ret []]]
+    [done [[q ptr] [n u64] [sign u64]] [
+      [s10 [] [call set_word] [q [u64 '0'] n]]
+      [s11 [] [call set_word] [q [u64 '1'] sign]]
+    ] [s12 ret []]]
+  ]]
+  [fn sy_compare [ptr ptr u64 u64] [u64] sy_compare_contract [
+    [entry [[a ptr] [b ptr] [la u64] [lb u64]] [
+      [s0 [[same bool]] [eq] [la lb]]
+    ] [s1 if same [next [a b la]] [order [la lb]]]]
+    [next [[a ptr] [b ptr] [n u64]] [
+      [s2 [[more bool]] [lt] [[u64 '0'] n]]
+    ] [s3 if more [last [a b n]] [equal []]]]
+    [last [[a ptr] [b ptr] [n u64]] [
+      [s4 [[i u64]] [add] [n [u64 '1']]]
+      [s5 [[x u64]] [call get_word] [a i]]
+      [s6 [[y u64]] [call get_word] [b i]]
+      [s7 [[same bool]] [eq] [x y]]
+      [s8 [[less u64]] [sub] [n [u64 '1']]]
+    ] [s9 if same [next [a b less]] [order [x y]]]]
+    [order [[x u64] [y u64]] [
+      [s10 [[lt bool]] [lt] [x y]]
+      [s11 [[result u64]] [select] [lt [u64 '1'] [u64 '2']]]
+    ] [s12 ret [result]]]
+    [equal [] [
+    ] [s13 ret [[u64 '0']]]]
+  ]]
+  [fn sy_product [ptr ptr ptr u64 u64 u64] [] sy_product_contract [
+    [entry [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [sign u64]] [
+      [s0 [[n u64]] [add] [la lb]]
+      [s1 [[end u64]] [add] [n [u64 '2']]]
+      [s2 [[bytes u64]] [mul] [end [u64 '8']]]
+      [s3 [] [call xzero] [q [u64 '528'] [u64 '16'] bytes]]
+    ] [s4 go [outer [q a b la lb n sign [u64 '0']]]]]
+    [outer [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [n u64] [sign u64] [i u64]] [
+      [s5 [[more bool]] [lt] [i la]]
+    ] [s6 if more [left [q a b la lb n sign i]] [finish [q n sign]]]]
+    [left [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [n u64] [sign u64] [i u64]] [
+      [s7 [[v u64]] [call field] [a [u64 '2'] i]]
+      [s8 [[x u128]] [cast u128] [v]]
+    ] [s9 go [inner [q a b la lb n sign i x [u64 '0'] [u128 '0']]]]]
+    [inner [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [n u64] [sign u64] [i u64] [x u128] [j u64] [carry u128]] [
+      [s10 [[pos u64]] [add] [i j]]
+      [s11 [[more bool]] [lt] [j lb]]
+    ] [s12 if more [add [q a b la lb n sign i x j carry pos]] [write [q a b la lb n sign i carry pos]]]]
+    [add [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [n u64] [sign u64] [i u64] [x u128] [j u64] [carry u128] [pos u64]] [
+      [s13 [[r u64]] [call field] [b [u64 '2'] j]]
+      [s14 [[v u64]] [call field] [q [u64 '2'] pos]]
+      [s15 [[y u128]] [cast u128] [r]]
+      [s16 [[c u128]] [cast u128] [v]]
+      [s17 [[z u128]] [mul] [x y]]
+      [s18 [[base u128]] [add] [c carry]]
+      [s19 [[sum u128]] [add] [base z]]
+      [s20 [[low u128]] [and] [sum [u128 '18446744073709551615']]]
+      [s21 [[digit u64]] [cast u64] [low]]
+      [s22 [] [call assign] [q [u64 '2'] pos digit]]
+      [s23 [[hi u128]] [lsr] [sum [u8 '64']]]
+      [s24 [[next u64]] [add] [j [u64 '1']]]
+    ] [s25 go [inner [q a b la lb n sign i x next hi]]]]
+    [write [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [n u64] [sign u64] [i u64] [carry u128] [pos u64]] [
+      [s26 [[digit u64]] [cast u64] [carry]]
+      [s27 [] [call assign] [q [u64 '2'] pos digit]]
+      [s28 [[next u64]] [add] [i [u64 '1']]]
+    ] [s29 go [outer [q a b la lb n sign next]]]]
+    [finish [[q ptr] [n u64] [sign u64]] [
+      [s30 [] [call sy_trim] [q n sign]]
+    ] [s31 ret []]]
+  ]]
+  [fn sy_sum [ptr ptr ptr u64 u64 u64 bool] [] sy_sum_contract [
+    [entry [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [sign u64] [diff bool]] [
+    ] [s0 go [next [q a b la lb sign diff [u64 '0'] [u128 '0']]]]]
+    [next [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [sign u64] [diff bool] [i u64] [carry u128]] [
+      [s1 [[more bool]] [lt] [i la]]
+    ] [s2 if more [read [q a b la lb sign diff i carry]] [finish [q la sign diff carry]]]]
+    [read [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [sign u64] [diff bool] [i u64] [carry u128]] [
+      [s3 [[x u64]] [call field] [a [u64 '2'] i]]
+      [s4 [[both bool]] [lt] [i lb]]
+    ] [s5 if both [right [q a b la lb sign diff i carry x]] [add [q a b la lb sign diff i carry x [u64 '0']]]]]
+    [right [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [sign u64] [diff bool] [i u64] [carry u128] [x u64]] [
+      [s6 [[y u64]] [call field] [b [u64 '2'] i]]
+    ] [s7 go [add [q a b la lb sign diff i carry x y]]]]
+    [add [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [sign u64] [diff bool] [i u64] [carry u128] [x u64] [y u64]] [
+      [s8 [[p u128]] [cast u128] [x]]
+      [s9 [[r u128]] [cast u128] [y]]
+      [s10 [[v u128]] [add] [r carry]]
+      [s11 [[t u128]] [add] [p v]]
+      [s12 [[s u128]] [subw] [p v]]
+      [s13 [[num u128]] [select] [diff s t]]
+      [s14 [[low u128]] [and] [num [u128 '18446744073709551615']]]
+      [s15 [[digit u64]] [cast u64] [low]]
+      [s16 [] [call assign] [q [u64 '2'] i digit]]
+      [s17 [[hi u128]] [lsr] [num [u8 '64']]]
+      [s18 [[c u128]] [and] [hi [u128 '1']]]
+      [s19 [[next u64]] [add] [i [u64 '1']]]
+    ] [s20 go [next [q a b la lb sign diff next c]]]]
+    [finish [[q ptr] [n u64] [sign u64] [diff bool] [carry u128]] [
+      [s21 [[digit u64]] [cast u64] [carry]]
+      [s22 [] [call assign] [q [u64 '2'] n digit]]
+      [s23 [[end u64]] [add] [n [u64 '1']]]
+      [s24 [] [call sy_trim] [q end sign]]
+    ] [s25 ret []]]
+  ]]
+  [fn sy_calculate [ptr ptr ptr u64] [] sy_calculate_contract [
+    [entry [[q ptr] [a ptr] [b ptr] [op u64]] [
+      [s0 [[la u64]] [call get_word] [a [u64 '0']]]
+      [s1 [[lb u64]] [call get_word] [b [u64 '0']]]
+      [s2 [[sa u64]] [call get_word] [a [u64 '1']]]
+      [s3 [[sb u64]] [call get_word] [b [u64 '1']]]
+      [s4 [[mul bool]] [eq] [op [u64 '12']]]
+      [s5 [[sign u64]] [xor] [sa sb]]
+    ] [s6 if mul [product [q a b la lb sign]] [compare [q a b op la lb sa sb]]]]
+    [product [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [sign u64]] [
+      [s7 [] [call sy_product] [q a b la lb sign]]
+    ] [s8 ret []]]
+    [compare [[q ptr] [a ptr] [b ptr] [op u64] [la u64] [lb u64] [sa u64] [sb u64]] [
+      [s9 [[order u64]] [call sy_compare] [a b la lb]]
+      [s10 [[less bool]] [eq] [order [u64 '1']]]
+      [s11 [[condition bool]] [le] [[u64 '5'] op]]
+    ] [s12 if condition [predicate [q op sa sb order]] [sum [q a b op la lb sa sb less]]]]
+    [predicate [[q ptr] [op u64] [sa u64] [sb u64] [order u64]] [
+      [s13 [[same bool]] [eq] [sa sb]]
+      [s14 [[neg bool]] [eq] [sa [u64 '1']]]
+      [s15 [[smaller u64]] [select] [neg [u64 '2'] [u64 '1']]]
+      [s16 [[lt bool]] [eq] [order smaller]]
+      [s17 [[less bool]] [select] [same lt neg]]
+      [s18 [[equal bool]] [eq] [order [u64 '0']]]
+      [s19 [[eq bool]] [and] [same equal]]
+      [s20 [[le bool]] [or] [less eq]]
+      [s21 [[only bool]] [eq] [op [u64 '6']]]
+      [s22 [[strict bool]] [eq] [op [u64 '13']]]
+      [s23 [[pick bool]] [select] [strict less le]]
+      [s24 [[truth bool]] [select] [only eq pick]]
+      [s25 [[value u64]] [select] [truth [u64 '1'] [u64 '0']]]
+      [s26 [] [call sy_small] [q value]]
+    ] [s27 ret []]]
+    [sum [[q ptr] [a ptr] [b ptr] [op u64] [la u64] [lb u64] [sa u64] [sb u64] [less bool]] [
+      [s28 [[sub bool]] [eq] [op [u64 '4']]]
+      [s29 [[inverse u64]] [xor] [sb [u64 '1']]]
+      [s30 [[effective u64]] [select] [sub inverse sb]]
+      [s31 [[same bool]] [eq] [sa effective]]
+      [s32 [[diff bool]] [inv] [same]]
+    ] [s33 if less [right [q a b la lb effective diff]] [left [q a b la lb sa diff]]]]
+    [left [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [sign u64] [diff bool]] [
+      [s34 [] [call sy_sum] [q a b la lb sign diff]]
+    ] [s35 ret []]]
+    [right [[q ptr] [a ptr] [b ptr] [la u64] [lb u64] [sign u64] [diff bool]] [
+      [s36 [] [call sy_sum] [q b a lb la sign diff]]
+    ] [s37 ret []]]
+  ]]
+])
