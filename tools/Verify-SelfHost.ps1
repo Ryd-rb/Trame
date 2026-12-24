@@ -198,18 +198,24 @@ function Get-InputManifest {
     }
     foreach ($file in $files) { $entries[$file] = Get-Pin (Join-Path $repo $file) }
     foreach ($descriptor in 'compiler.trc','client.trc') {
-        $raw = [IO.File]::ReadAllText((Join-Path $repo $descriptor),$utf8)
-        $modules = [regex]::Matches($raw,"\[([A-Za-z0-9._/-]+\.trame) '([0-9a-f]{64})'\]")
-        if ($modules.Count -lt 17 -or $modules.Count -gt 256) { throw 'Compiler part count' }
-        foreach ($row in $modules) {
-            $file = $row.Groups[1].Value
-            if ($file -notmatch '^[A-Za-z0-9_][a-zA-Z0-9._-]*(/[a-zA-Z0-9_][a-zA-Z0-9._-]*)*\.trame$') {
-                throw "Noncanonical source location $file"
-            }
-            $hash = Get-Pin (Join-Path $repo $file)
-            if ($hash -cne $row.Groups[2].Value) { throw "Compiler source mismatch $file" }
-            $entries[$file] = $hash
+        $parts = Get-SourceParts $descriptor
+        foreach ($file in $parts.Keys) { $entries[$file] = $parts[$file] }
+    }
+    $entries
+}
+function Get-SourceParts([string] $Descriptor) {
+    $entries = [ordered]@{}
+    $raw = [IO.File]::ReadAllText((Join-Path $repo $descriptor),$utf8)
+    $modules = [regex]::Matches($raw,"\[([A-Za-z0-9._/-]+\.trame) '([0-9a-f]{64})'\]")
+    if ($modules.Count -lt 17 -or $modules.Count -gt 256) { throw 'Compiler part count' }
+    foreach ($row in $modules) {
+        $file = $row.Groups[1].Value
+        if ($file -notmatch '^[A-Za-z0-9_][a-zA-Z0-9._-]*(/[a-zA-Z0-9_][a-zA-Z0-9._-]*)*\.trame$') {
+            throw "Noncanonical source location $file"
         }
+        $hash = Get-Pin (Join-Path $repo $file)
+        if ($hash -cne $row.Groups[2].Value) { throw "Compiler source mismatch $file" }
+        $entries.Add($file,$hash)
     }
     $entries
 }
@@ -383,32 +389,104 @@ function Test-SourceSelection {
         if ($pin -cne $original[$file]) { throw "Source changed after freeze $file" }
     }
 }
-function Copy-Inputs([string] $Destination) {
+function Copy-StageFiles($Sources,[switch] $Additional) {
+    foreach ($file in $pins.Keys) {
+        if (!$file.StartsWith('bin/',[StringComparison]::Ordinal)) { continue }
+        if ($Additional -and $file -ceq $checker) { continue }
+        Copy-Bound (Join-Path $tools (Split-Path $file -Leaf)) "$scope/$file" $pins[$file]
+    }
+    foreach ($file in $Sources.Keys) {
+        if ($Additional -and $compilerInputs.Contains($file)) { continue }
+        if ([IO.Path]::GetExtension($file) -cin '.trame','.trc') {
+            Copy-Bound (Join-Path $repo $file) (Join-Path $scope $file) $original[$file]
+        }
+    }
+}
+function Copy-Inputs([string] $Destination,[switch] $CompilerOnly) {
     New-PrivateDirectory $Destination
     Initialize-Boundary $Destination
-    foreach ($name in $installed.Keys) {
-        if ($name -cnotin 'launch.exe','Vault.dll','trame-approval.dll') {
-            Copy-Bound "$tools/$name" "$Destination/bin/$name" $installed[$name]
-        }
-    }
-    foreach ($file in $original.Keys) {
-        if ([IO.Path]::GetExtension($file) -cin '.trame','.trc') {
-            Copy-Bound (Join-Path $repo $file) (Join-Path $Destination $file) $original[$file]
-        }
-    }
     Select-Scope $Destination
+    $subjects = $original
+    if ($CompilerOnly) {
+        $subjects = $compilerInputs
+        $script:pins = @{$interpreter=$pins[$interpreter]; $checker=$pins[$checker]}
+    }
+    Copy-StageFiles $subjects
+    $seen = [ordered]@{}
     foreach ($file in Get-ChildItem -LiteralPath $Destination -File -Recurse -Force) {
         if ($file.Extension -cnotin '.trame','.trc','.exe') { throw "Unexpected installed file $file" }
         $relative = [IO.Path]::GetRelativePath($Destination,$file.FullName).Replace('\','/')
-        if (!$original.Contains($relative) -and !$pins.ContainsKey($relative)) { throw "Unexpected input $relative" }
+        if (!$subjects.Contains($relative) -and !$pins.ContainsKey($relative)) { throw "Unexpected input $relative" }
+        $seen.Add($relative,(Get-Pin $file.FullName))
+    }
+    if ($CompilerOnly) {
+        if ($seen.Count -ne $subjects.Count+2) { throw 'Unexpected bootstrap input count' }
+        Write-Record "$scope/logs/bootstrap-inputs.json" ($seen | ConvertTo-Json)
     }
 }
-function Test-OriginalInputs {
-    foreach ($file in $original.Keys) {
+function Test-OriginalInputs($Sources = $original) {
+    foreach ($file in $Sources.Keys) {
         if ([IO.Path]::GetExtension($file) -cin '.trame','.trc' -and (Get-Pin "$scope/$file") -cne $original[$file]) {
             throw "Attempted source substitution $file"
         }
     }
+}
+function Close-Bootstrap([string] $Name) {
+    # Preserve the frozen seed separately. Only the admitted compiler and
+    # read-only verifier may remain executable for the successor builds.
+    $archive = "$batch/seed-$Name"
+    New-PrivateDirectory $archive
+    $files = @($interpreter)
+    if ($Name -ceq 'bridge') {
+        if (@(Get-ChildItem -LiteralPath "$scope/installed" -Force).Count -ne 6) { throw 'Unexpected predecessor package' }
+        $files += 'bin/stage0.exe'
+        foreach ($member in 'sources.bin','lengths.bin','linked.trame','code.words','sites.tsv','input.trc') {
+            $files += "installed/$member"
+        }
+    }
+    foreach ($file in $files) {
+        $source = Join-Path $scope $file
+        Assert-PlainPath $source
+        if (![IO.File]::Exists($source)) { throw "Missing bootstrap file $file" }
+        if ($pins.ContainsKey($file) -and (Get-Pin $source) -cne $pins[$file]) { throw "Changed seed $file" }
+        Move-Item -LiteralPath $source -Destination (Join-Path $archive (Split-Path $file -Leaf)) -ErrorAction Stop
+        $pins.Remove($file)
+    }
+}
+function Confirm-GenerationTools([string] $Folder,[hashtable] $Expected) {
+    $count = 0
+    foreach ($file in Get-ChildItem -LiteralPath $Folder -Force -File -Recurse) {
+        if ($file.Extension -in '.dll','.lib','.a','.obj','.rlib','.rs','.js','.mjs','.cjs' -or
+            $file.Name -in 'Cargo.toml','Cargo.lock') { throw "Unexpected build input $($file.Name)" }
+        if ($file.Extension -ine '.exe') { continue }
+        $relative = [IO.Path]::GetRelativePath($Folder,$file.FullName).Replace('\','/')
+        if (!$Expected.ContainsKey($relative)) { throw "Unexpected executable $relative" }
+        if ((Get-Pin $file.FullName) -cne $Expected[$relative]) { throw "Changed executable $relative" }
+        ++$count
+    }
+    if ($count -ne $Expected.Count) { throw 'Incomplete executable set' }
+}
+function Test-GenerationTools {
+    $dir = "$scope/tmp/tools-probe"
+    New-PrivateDirectory $dir
+    $expected = @{'approved.exe'=$pins[$checker]}
+    Copy-Bound "$scope/$checker" "$dir/approved.exe" $pins[$checker]
+    Confirm-GenerationTools $dir $expected
+    foreach ($test in @(@('source.rs','Unexpected build input'),@('extra.exe','Unexpected executable'),
+                        @('ghost.dll','Unexpected build input'),@('Cargo.lock','Unexpected build input'))) {
+        $path = "$dir/$($test[0])"
+        Write-Record $path 'inert rejection control'
+        try {
+            Confirm-GenerationTools $dir $expected
+            throw "Undeclared file accepted $path"
+        } catch { if (!$_.Exception.Message.StartsWith($test[1],[StringComparison]::Ordinal)) { throw } }
+        [IO.File]::Delete($path)
+    }
+    $expected['approved.exe'] = '0'*64
+    try {
+        Confirm-GenerationTools $dir $expected
+        throw 'Substituted executable accepted'
+    } catch { if ($_.Exception.Message -cne 'Changed executable approved.exe') { throw } }
 }
 function Save-Generation([string] $Name) {
     $file = "$Name/program.exe"
@@ -427,7 +505,7 @@ function Save-Generation([string] $Name) {
     Write-Record "$scope/logs/$Name-products.json" ($products | ConvertTo-Json)
 }
 function Invoke-Reconstruction([string] $Name) {
-    Copy-Inputs "$batch/$Name"
+    Copy-Inputs "$batch/$Name" -CompilerOnly
     Start-Stage 'freeze' $interpreter @('freeze','compiler.trc','bound')
     $stream = @('compare','bound/sources.bin','bound/lengths.bin')
     if ($Name -eq 'bridge') {
@@ -449,26 +527,30 @@ function Invoke-Reconstruction([string] $Name) {
         Start-Stage 'C0-build' $interpreter @('bootstrap','compiler.trc','C0') -Timeout 86400000
     }
     Save-Generation 'C0'
+    Close-Bootstrap $Name
     foreach ($number in 1..3) {
-        Test-OriginalInputs
+        Confirm-GenerationTools $scope $pins
+        Test-OriginalInputs $compilerInputs
         $source = 'C' + ($number - 1)
         $next = "C$number"
         Start-Stage "$next-build" "$source/program.exe" @('build','compiler.trc','--target','windows-x64',
             '--out',$next,'--events') -Observe $stream -Timeout 86400000
         Save-Generation $next
     }
+    Confirm-GenerationTools $scope $pins
     Start-Stage 'all-generations' $checker @('generations','compiler.trc','C0','C1','C2','C3')
     $digest = Get-Pin "$scope/C3/manifest.trc"
     Start-Stage 'compiler-check' 'C2/program.exe' @('check','C3','--expect',$digest)
     Start-Stage 'compiler-replay' 'C3/program.exe' @('replay','C3','--out','confirmed','--expect',$digest)
     Save-Generation 'confirmed'
+    Confirm-GenerationTools $scope $pins
     Start-Stage 'compiler-refuse-pin' 'C2/program.exe' @('check','C3','--expect',('0' * 64)) @(4)
-    Test-OriginalInputs
+    Test-OriginalInputs $compilerInputs
     Write-Record "$scope/generations.json" ($pins | ConvertTo-Json)
 }
 function Select-Generation([string] $Label = $Mode) {
     Select-Scope "$batch/$Route"
-    Test-OriginalInputs
+    Test-OriginalInputs $compilerInputs
     $chain = Get-Content -Raw -LiteralPath "$scope/generations.json" | ConvertFrom-Json -AsHashtable
     foreach ($number in 0..3) {
         $file = "C$number/program.exe"
@@ -476,6 +558,8 @@ function Select-Generation([string] $Label = $Mode) {
         $script:pins[$file] = $chain[$file]
     }
     Start-Stage "$Label-identity" $checker @('generations','compiler.trc','C0','C1','C2','C3','confirmed')
+    if ($Mode -eq 'Programs') { Copy-StageFiles $original -Additional }
+    Test-OriginalInputs
 }
 function Compare-Routes {
     Select-Scope $batch
@@ -536,6 +620,14 @@ function Test-Native {
         New-Mutation $parts[1] 'wrong.trame' 'ceil_div_contract' 'other_contract'
         New-Descriptor 'wrong.trc' @($parts[0],'wrong.trame')
         Deny-Program 'contract' 'windows-x64' 'wrong.trc'
+    }
+    Invoke-Group 'local-call' {
+        # The operand named call is a local. Only a declaration can require
+        # an imported procedure, even when that procedure is never called.
+        New-Mutation "$case/pairs.trame" 'local.trame' 'ready' 'call'
+        Test-Program 'local' 'windows-x64' 'local.trame' -RunExit 31
+        New-Mutation 'local.trame' 'unresolved.trame' 'decls [' 'decls [ [import bool procedure bool_contract]'
+        Deny-Program 'unresolved' 'windows-x64' 'unresolved.trame'
     }
     Invoke-Group 'rename' {
         New-Mutation "$case/pairs.trame" 'renamed.trame' 'product' 'multiplyPair'
@@ -1107,6 +1199,7 @@ function Test-Controls {
         }
     }
     Invoke-Group 'schedule' { Test-VerificationSchedule }
+    Invoke-Group 'generation-tools' { Test-GenerationTools }
     Invoke-Group 'paired-arithmetic' { & (Join-Path $repo 'tools/Compare.ps1') -SelfTest }
     Invoke-Group 'source-bindings' {
         . (Join-Path $repo 'bootstrap/verify/project.ps1')
@@ -1446,6 +1539,8 @@ foreach ($file in $installed.Keys) {
     if ((Get-Pin "$tools/$file") -cne $installed[$file]) { throw "Tool identity changed $file" }
 }
 Test-SourceSelection
+$compilerInputs = Get-SourceParts 'compiler.trc'
+$compilerInputs.Add('compiler.trc',$original['compiler.trc'])
 if ($Mode -eq 'All') { Invoke-FullCampaign }
 if ($Mode -eq 'Controls') {
     Invoke-Group 'public-controls' { Copy-Inputs "$batch/controls"; Test-Controls }

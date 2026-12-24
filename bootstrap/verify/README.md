@@ -60,7 +60,11 @@ file handle and creates a single-process job before execution. It uses
 a fresh working tree, empty PATH directory, private temporary directory,
 an explicit standard handle list and a child process restriction.
 [Windows loader events](https://learn.microsoft.com/en-us/windows/win32/debug/debugging-events)
-record loaded modules. Compiler and checker runs reject dependencies
+record loaded modules. Audited children request the
+[standard Windows heap](https://learn.microsoft.com/en-us/windows-hardware/drivers/debugger/debugging-a-user-mode-process-using-cdb)
+with `_NO_DEBUG_HEAP=1` in the private process environment. The audit
+still observes every loader event. Guest access, lifetime and initialization
+checks run in every mode. Compiler and checker runs reject dependencies
 outside the Windows tree. Device runs record other driver and validation
 libraries. The measurement mode omits debugger attachment. Preserve the
 per-stage logs, source and binary identities and exit statuses in the
@@ -68,12 +72,17 @@ private session. The stage directory must be protected by the caller.
 This process and file isolation does not establish a separate OS install,
 adversarial containment or protected role separation.
 
-Each source bootstrap starts from the original files. The temporary
-predecessor also needs a successful independent `words` comparison
-before running its driver. Every C0 product is checked against the
-frozen source partition before use. Each successor uses the preceding
-checked executable, a fresh directory and the same complete source
-manifest. A bounded binary pipe connects the producer to original-source
+Each source bootstrap starts with the descriptor, its original modules,
+the source interpreter and the read-only verifier. Each route records
+this set in `logs/bootstrap-inputs.json`. The bridge adds its temporary
+predecessor for C0 and requires a separate `words` comparison before
+running its driver. Every C0 product is checked against the frozen
+source partition before use. The launcher then moves the seed binaries
+and any predecessor files to a separate evidence directory. It requires
+exactly two executables in the working tree at this point, the admitted
+C0 and the read-only verifier. Each successor uses the preceding checked
+executable, a fresh directory and the same complete source manifest.
+Application fixtures and their tools enter only at the Programs stage. A bounded binary pipe connects the producer to original-source
 interpretation. Both process exits and exact stream completion are
 required. Each checked package is compared with C0 before becoming the
 next compiler. Rebuilding the same error still fails independent

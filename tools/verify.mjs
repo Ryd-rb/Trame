@@ -227,7 +227,8 @@ if(flags.includes('--self-host')){
   const logs=mkdtempSync('private/host-');
   const session=logs.slice('private/'.length);
   const failures=[];
-  const parallel=availableParallelism()>=6 && freemem()>=5*1024**3;
+  // Each heavy lane is single-job. Leave at least 2.5 GiB beyond two 1 GiB working sets.
+  const parallel=availableParallelism()>=6 && freemem()>=4608*1024**2;
   const overlap=parallel && availableParallelism()>=8 && freemem()>=7*1024**3;
   const env={...process.env,CARGO_NET_OFFLINE:'true',CARGO_INCREMENTAL:'0',CARGO_BUILD_JOBS:'1',
     CARGO_BUILD_BUILD_DIR:resolve('.trame-build/self-host'),RUST_TEST_THREADS:'1'};
@@ -275,26 +276,31 @@ if(flags.includes('--self-host')){
     for(const row of rows)if(row.status==='rejected')failures.push(row.reason);
     return rows.map(row=>row.status==='fulfilled' && row.value);
   }
-  // Start recovery directly after its own prerequisites. Only the transition
-  // route consumes stage0. Always join historical even when Prepare fails.
-  const prior=overlap ? historical().catch(e=>{failures.push(e);return false;}) : null;
+  // Keep the clean recovery path off the Cargo critical path. On a
+  // single worker run it first. On two workers the second can build the
+  // bridge during Prepare and Recovery. Controls needs no stage zero.
+  const prior=parallel ? historical().catch(e=>{failures.push(e);return false;}) : null;
   try {
-    const [ready,seed]=await both(()=>campaign('Prepare'),async()=>prior?false:historical());
+    const ready=await campaign('Prepare');
     if(ready){
-      let controls=false,programs=false;
+      let controls,programs=false;
+      const check=()=>controls??=campaign('Controls');
       const [recovered,bridged]=await both(async()=>{
         const ok=await campaign('Recovery');
         if(ok)programs=await campaign('Programs');
+        else await check();
         return ok;
       },async()=>{
-        controls=await campaign('Controls');
-        if(prior?await prior:seed)return campaign('Bridge','-Stage0',resolve('.trame-build/self-host/release/examples/stage0.exe'));
+        if(overlap)await check();
+        const seed=await (prior??historical());
+        await check();
+        if(seed)return campaign('Bridge','-Stage0',resolve('.trame-build/self-host/release/examples/stage0.exe'));
         return false;
       });
-      if(recovered && bridged && await campaign('Compare') && controls && programs){
+      if(recovered && bridged && await campaign('Compare') && await controls && programs){
         await campaign('Install');
       }
-    }
+    } else if(!prior)await historical();
   } finally { if(prior)await prior; }
   assert(!failures.length,'Self-host failures '+failures.join(', ')+' in '+logs);
 }

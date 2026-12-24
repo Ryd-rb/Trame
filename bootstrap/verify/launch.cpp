@@ -155,7 +155,7 @@ struct Attributes {
             &policy,sizeof policy,nullptr,nullptr)) fail("child process policy");
     }
 };
-W environment(const fs::path& root, const fs::path& tmp) {
+W environment(const fs::path& root, const fs::path& tmp, bool audit) {
     wchar_t system[MAX_PATH + 1]{};
     auto n = GetWindowsDirectoryW(system, MAX_PATH);
     if (!n || n >= MAX_PATH) fail("Windows root");
@@ -164,6 +164,12 @@ W environment(const fs::path& root, const fs::path& tmp) {
             L"SystemRoot="+W(system),L"TEMP="+tmp.wstring(),L"TMP="+tmp.wstring(),
             L"USERPROFILE="+tmp.wstring(),L"WINDIR="+W(system)}) {
         env += pair;
+        env.push_back(0);
+    }
+    // Observe loader events with the same standard heap as an ordinary run.
+    // Debugging a child otherwise enables heap-wide fill checks on allocation.
+    if (audit) {
+        env += L"_NO_DEBUG_HEAP=1";
         env.push_back(0);
     }
     env.push_back(0);
@@ -207,7 +213,7 @@ struct Child {
         err.reset(output(log.wstring()+L".err"));
         auto tmp = root / "tmp" / log.filename();
         if (!CreateDirectoryW(tmp.c_str(),nullptr)) fail("create private temporary directory");
-        auto env = environment(root,tmp);
+        auto env = environment(root,tmp,audit);
         job.reset(CreateJobObjectW(nullptr,nullptr));
         JOBOBJECT_EXTENDED_LIMIT_INFORMATION limits{};
         limits.BasicLimitInformation.LimitFlags = JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE | JOB_OBJECT_LIMIT_ACTIVE_PROCESS;
@@ -375,7 +381,8 @@ int run(const Args& argv) {
     require(argv[2].find_first_not_of(L"0123456789") == W::npos,"bad time limit");
     auto ms = std::stoull(argv[2]);
     require(ms > 0 && ms <= 86400000,"time limit outside one day");
-    record("start mode="+utf8(mode)+" timeout_ms="+utf8(argv[2])+" environment=private path=empty jobs="+(service?"fixture":"single"));
+    record("start mode="+utf8(mode)+" timeout_ms="+utf8(argv[2])+" environment=private path=empty jobs="+(service?"fixture":"single")+
+           (audit?" debug-events=on _NO_DEBUG_HEAP=1":" debug-events=off"));
     auto marker = std::find(argv.begin()+4,argv.end(),L"::");
     bool pipe = !service && !input && marker != argv.end();
     require(!pipe || audit,"measurement cannot include a second process");
