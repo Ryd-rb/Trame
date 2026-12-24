@@ -38,11 +38,15 @@ cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-service-tests.exe C:\path\t
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:trame-closure.exe C:\path\to\Trame\bootstrap\recovery\closure_main.cpp /link /OPT:REF
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-closure-tests.exe C:\path\to\Trame\bootstrap\recovery\closure_tests.cpp
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-approval-tests.exe C:\path\to\Trame\bootstrap\recovery\approval_tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-proof-tests.exe C:\path\to\Trame\bootstrap\recovery\proof_tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-scope-tests.exe C:\path\to\Trame\bootstrap\recovery\scope_tests.cpp
 recovery-tests.exe
 recovery-inventory-tests.exe
 recovery-service-tests.exe
 recovery-closure-tests.exe C:\path\to\Trame\design\spec\02-um16.md C:\path\to\Trame\implementation\profile\um16.trc
 recovery-approval-tests.exe C:\path\to\Trame\design\spec\02-um16.md C:\path\to\Trame\implementation\profile\um16.trc
+recovery-proof-tests.exe
+recovery-scope-tests.exe
 ```
 
 The executable has these development interfaces:
@@ -50,6 +54,10 @@ The executable has these development interfaces:
 ```text
 recovery freeze compiler.trc NEWDIR
 recovery hardware ORIGINAL-HARDWARE.trame
+recovery derivation PROBLEM GOALS DERIVATION
+recovery scope observe CONTRACT SOURCE VALUES
+recovery scope batch CONTRACT SOURCE VALUES WORKER MAP
+recovery scope guarded CONTRACT SOURCE VALUES WORKER MAP
 recovery words SOURCES LENGTHS LINKED CODE SITES
 recovery reproduce SOURCES LENGTHS NEWDIR
 recovery reproduce SOURCES LENGTHS NEWDIR COMPILER.TRC
@@ -727,6 +735,79 @@ print its location for diagnosis and lead-owned bounded cleanup. Approval
 controls use inert public byte placeholders and an unavailable callback;
 they do not sign anything or establish any signature validity. Both remain
 unbuilt and unexecuted until the complete batch freeze.
+
+`derivation` is available in full and verification-only recovery. All three
+inputs are exact compact files, each at most4MiB. PROBLEM is the externally
+selected ordered Artifact array ending in the exact goals Artifact. GOALS
+is the independently generated ordered [id,sequent] list. DERIVATION is
+the closed trame.derivation/1 certificate binding problem and body. The
+checker implements every chapter12 inference rule, all typed scalar,
+word, product and map terms, capture-avoiding binder operations, exact
+linear combinations, natural induction and exhaustive word cases. It
+checks every node and exact root and refuses unused nodes. Unknown rules
+remain unresolved; a malformed known rule rejects. Bounds are131072 nodes,
+4096 variables/hypotheses per context,100000000 proof operations and4096
+exact integer bits. A bound never truncates an integer or proves a goal.
+
+Success is canonical `!1 (format trame.derivation-result/1 released ~ status checked)`
+plus LF. Failure replaces status with reject/unresolved and adds diagnostics.
+Exits are0/4/5/6. The CLI proves those supplied formal judgments only. It
+does not authenticate the preceding problem inputs or generate universal
+UM-S obligations, machine transitions, invariants, an environment model or
+a human contract. A protected caller must independently resolve the entire
+problem and regenerate every goal before using the kernel. No arbitrary
+goal list can establish program correctness. An empty goal list proves
+no claims and cannot replace profile non-vacuity obligations.
+
+proof_progress.hpp separately checks finite independently derived products
+with at most65536 states,1048576 edges/fairness memberships and64 recurring
+edge sets. It checks safety, reachable deadlock and pending finite exits
+before fairness, requires fair continuation from every required continuing
+state, and derives replayable accepting closed walks covering all recurring
+sets. Witness checking reruns finite analysis; a claimed closed flag does
+not suffice. The API does not authenticate a candidate-supplied graph or
+translate arbitrary temporal formulas. No finite graph discharges an
+unmodeled infinite-state or physical obligation.
+
+`scope` also runs in both binaries. CONTRACT is an original um.contract/1,
+SOURCE and WORKER are complete !u1, VALUES is a nonempty !1 array of u16
+preserving all ordering and duplicates (at most1000000 rows), and MAP is
+the exact ordered !1 array of [workerPC,originalPC] pairs. Each input has
+the4MiB ordinary bound. All modes first independently check every65536
+source input, original word and branch outcome. Globally dead source sites
+or outcomes reject even in observe. Observation issues scoped findings
+with the smallest outside witness and always retains the general source.
+
+Batch and guarded require the actual proposed worker; recovery generates
+and exports no code. The permitted transformation retains exact original
+scalar/return instructions, drops unvisited sites, remaps targets and folds
+each single-domain br0 into a one-tick explicit jmp, including fallthrough.
+Every remaining worker site/outcome needs a scoped witness. Batch freshly
+executes the original captured sequence, including repeats. Guarded checks
+all65536 values, selects by exact immutable membership on the same k passed
+to the worker and retains the original fallback. Its new guard has separate
+selected/fallback counts and smallest witnesses; an impossible fallback
+rejects. An unchanged worker may be checked semantically, without a cost or
+usefulness claim; a producer can retain the generic original via observe.
+
+Scope success has format trame.scope-result/1, status checked, released null,
+mode/model, exact contract/source/values/worker/map bindings, captured,
+distinct and composed counts, source_inventory, scope_inventory,
+worker_inventory, guard and findings. An inventory has inputs,instructions,
+paths,maxTicks, sites [pc,count,first], outcomes [pc,zero|nonzero,count,first]
+and terminals [pc,count,first]. Guard contains selected/fallback [count,first]
+or is null. Findings contain pc,kind,outcome,outside,evidence,recommendation.
+Failures have status reject/unresolved, released null and diagnostics.
+Canonical stdout ends in LF; exits are0/4/5/6. Original snapshots and the
+full source stream are available in the private library result for replay.
+
+These are finite in-process technical analyses. They do not authenticate
+argv parsing, database schemas/snapshots/visibility, arbitrary UM-S effects,
+an exported worker, native dispatch or OS enforcement. The host must bind
+those separately before any scoped artifact can be admitted. No outcome
+credits transfer from a sample to a new input or from one stage to another.
+`recovery-proof-tests.exe` and `recovery-scope-tests.exe` take no arguments
+and contain independent compact controls. Both remain unexecuted.
 
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import

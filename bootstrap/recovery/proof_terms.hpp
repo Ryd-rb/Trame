@@ -1,0 +1,74 @@
+#pragma once
+#include "m1_core.hpp"
+#include <optional>
+
+namespace recovery {
+struct ProofBudget {
+    uint64_t remaining=100000000;
+    void use(uint64_t amount=1){if(amount>remaining)m1_unresolved("proof.limit","Independent proof operation budget exhausted.");remaining-=amount;}
+};
+inline bool proof_equal(const Node& a,const Node& b){if(a.kind!=b.kind)return false;if(a.kind==Node::String)return a.text==b.text;if(a.kind==Node::Unsigned || a.kind==Node::Boolean)return a.number==b.number;if(a.kind==Node::Null)return true;if(a.items.size()!=b.items.size())return false;for(size_t j=0;j<a.items.size();++j)if(!proof_equal(a.items[j],b.items[j]))return false;return true;}
+inline Node proof_bool(bool truth){Node out;out.kind=Node::Boolean;out.number=truth?1:0;return out;}
+inline bool proof_truth(const Node& node,bool truth){return node.kind==Node::Boolean && node.number==(truth?1u:0u);}
+inline bool proof_form(const Node& node,const std::string& tag,size_t size){return node.kind==Node::List && node.items.size()==size && node.items[0].kind==Node::String && node.items[0].text==tag;}
+inline Node proof_apply(const std::string& tag,std::initializer_list<Node> arguments){Node out=m1_array();out.items.push_back(m1_text(tag));out.items.insert(out.items.end(),arguments.begin(),arguments.end());return out;}
+inline void proof_shape(const Node& node,const std::string& tag,size_t size){if(!proof_form(node,tag,size))m1_reject("proof.shape","Expected exact proof term shape: "+tag);}
+inline uint32_t proof_index(const Node& node){return static_cast<uint32_t>(m1_number(node,UINT32_MAX));}
+inline unsigned proof_width(const Node& node){auto width=m1_number(node,128);if(width!=8 && width!=16 && width!=32 && width!=64 && width!=128)m1_reject("proof.sort","Word sort requires width8,16,32,64 or128.");return static_cast<unsigned>(width);}
+inline M1Integer proof_decimal(const Node& node,bool natural){
+    auto text=m1_string(node);bool negative=!text.empty() && text[0]=='-';size_t begin=negative?1:0;if(text.empty() || begin==text.size() || (natural && negative) || (text[begin]=='0' && text.size()-begin!=1) || (negative && text.substr(begin)=="0"))m1_reject("proof.literal","Mathematical decimal literal is not canonical for its sort.");if(text.size()-begin>1234)m1_unresolved("proof.integer","Exact proof integer exceeds the independent4096-bit resource bound.");M1Integer value;for(size_t j=begin;j<text.size();++j){unsigned char digit=static_cast<unsigned char>(text[j]);if(digit<'0' || digit>'9')m1_reject("proof.literal","Mathematical decimal has a sign, whitespace or non-digit suffix.");value=value.multiply(M1Integer(10)).add(M1Integer(digit-'0'));}return negative?value.negate():value;
+}
+inline M1Integer proof_power(unsigned width){M1Integer value(1);for(unsigned j=0;j<width;++j)value=value.multiply(M1Integer(2));return value;}
+inline M1Integer proof_word_integer(Wide value){M1Integer result;for(unsigned j=128;j-->0;)result=result.multiply(M1Integer(2)).add(M1Integer(bit(value,j)?1:0));return result;}
+inline Node proof_word(unsigned width,const std::string& decimal){return proof_apply("word",{m1_unsigned(width),m1_text(decimal)});}
+inline void proof_sort(const Node& sort,ProofBudget& budget,unsigned depth=0){
+    budget.use();if(depth>128)m1_unresolved("proof.depth","Proof sort depth exceeds128.");if(sort.kind==Node::String){if(sort.text!="Bool" && sort.text!="Nat" && sort.text!="Int")m1_reject("proof.sort","Unknown primitive proof sort.");return;}auto& row=m1_list(sort);if(row.empty() || row[0].kind!=Node::String)m1_reject("proof.sort","Proof sort has no constructor.");auto tag=row[0].text;if(tag=="Word"){proof_shape(sort,tag,2);proof_width(row[1]);}else if(tag=="Tuple"){if(row.size()<2)m1_reject("proof.sort","Tuple sort cannot be empty.");for(size_t j=1;j<row.size();++j)proof_sort(row[j],budget,depth+1);}else if(tag=="Map"){proof_shape(sort,tag,3);proof_sort(row[1],budget,depth+1);proof_sort(row[2],budget,depth+1);}else m1_reject("proof.sort","Unknown proof sort constructor.");
+}
+inline bool proof_scalar_sort(const Node& sort,const std::string& name){return sort.kind==Node::String && sort.text==name;}
+inline void proof_require_sort(const Node& actual,const Node& expected){if(!proof_equal(actual,expected))m1_reject("proof.type","Proof term or instantiated witness has a different exact sort.");}
+inline Node proof_type(const Node& term,const std::vector<Node>& domains,ProofBudget& budget,unsigned depth=0){
+    budget.use();if(depth>128)m1_unresolved("proof.depth","Proof term depth exceeds128.");if(term.kind==Node::Boolean)return m1_text("Bool");auto& row=m1_list(term);if(row.empty() || row[0].kind!=Node::String)m1_reject("proof.term","Proof term has no operation.");auto tag=row[0].text;auto shape=[&](size_t size){proof_shape(term,tag,size);};auto type_of=[&](size_t j){return proof_type(row[j],domains,budget,depth+1);};auto scalar=[&](size_t j,const char* sort){proof_require_sort(type_of(j),m1_text(sort));};
+    if(tag=="v"){shape(2);auto index=proof_index(row[1]);if(index>=domains.size())m1_reject("proof.index","Proof variable escapes its declared domain context.");return domains[domains.size()-1-index];}
+    if(tag=="z" || tag=="n"){shape(2);proof_decimal(row[1],tag=="n");return m1_text(tag=="n"?"Nat":"Int");}
+    if(tag=="word"){shape(3);unsigned width=proof_width(row[1]);auto value=proof_decimal(row[2],true);if(value.compare(proof_power(width))>=0)m1_reject("proof.literal","Word literal is outside its exact width.");return proof_apply("Word",{m1_unsigned(width)});}
+    if(tag=="succ" || tag=="toZ"){shape(2);scalar(1,"Nat");return m1_text(tag=="succ"?"Nat":"Int");}
+    if(tag=="add" || tag=="sub" || tag=="mul" || tag=="lt" || tag=="le"){shape(3);scalar(1,"Int");scalar(2,"Int");return m1_text(tag=="lt" || tag=="le"?"Bool":"Int");}
+    if(tag=="uint" || tag=="sint"){shape(2);auto sort=type_of(1);if(!proof_form(sort,"Word",2))m1_reject("proof.type","Word interpretation requires a fixed-width word.");return m1_text("Int");}
+    if(tag=="wrap"){shape(3);unsigned width=proof_width(row[1]);scalar(2,"Int");return proof_apply("Word",{m1_unsigned(width)});}
+    if(tag=="eq"){shape(3);proof_require_sort(type_of(1),type_of(2));return m1_text("Bool");}
+    if(tag=="ite"){shape(4);scalar(1,"Bool");auto result=type_of(2);proof_require_sort(type_of(3),result);return result;}
+    if(tag=="and" || tag=="or" || tag=="imp"){shape(3);scalar(1,"Bool");scalar(2,"Bool");return m1_text("Bool");}
+    if(tag=="all" || tag=="some"){shape(3);proof_sort(row[1],budget);if(domains.size()==4096)m1_unresolved("proof.context","Proof variable context exceeds4096 entries.");auto extended=domains;extended.push_back(row[1]);proof_require_sort(proof_type(row[2],extended,budget,depth+1),m1_text("Bool"));return m1_text("Bool");}
+    if(tag=="tuple"){if(row.size()<2)m1_reject("proof.term","Tuple term cannot be empty.");Node sort=m1_array({m1_text("Tuple")});for(size_t j=1;j<row.size();++j)sort.items.push_back(type_of(j));return sort;}
+    if(tag=="get"){shape(3);auto sort=type_of(1);auto index=proof_index(row[2]);if(sort.kind!=Node::List || sort.items.size()<2 || sort.items[0].text!="Tuple" || index>=sort.items.size()-1)m1_reject("proof.type","Tuple projection has a non-product or out-of-range index.");return sort.items[index+1];}
+    if(tag=="read" || tag=="put"){shape(tag=="read"?3:4);auto sort=type_of(1);if(!proof_form(sort,"Map",3))m1_reject("proof.type","Map operation requires a total map.");proof_require_sort(type_of(2),sort.items[1]);if(tag=="put")proof_require_sort(type_of(3),sort.items[2]);return tag=="read"?sort.items[2]:sort;}
+    m1_reject("proof.term","Unknown term is outside the installed typed proof grammar.");
+}
+inline Node proof_lift(const Node& term,ProofBudget& budget,uint32_t cutoff=0,uint32_t amount=1){
+    budget.use();if(proof_form(term,"v",2)){auto index=proof_index(term.items[1]);if(index>=cutoff){if(index>UINT32_MAX-amount)m1_reject("proof.index","Lifting overflows the declared u32 variable index.");return proof_apply("v",{m1_unsigned(index+amount)});}return term;}if(term.kind!=Node::List)return term;Node out=m1_array();if(proof_form(term,"all",3) || proof_form(term,"some",3)){if(cutoff==UINT32_MAX)m1_reject("proof.index","Binder depth overflows u32.");out.items={term.items[0],term.items[1],proof_lift(term.items[2],budget,cutoff+1,amount)};}else for(auto& child:term.items)out.items.push_back(proof_lift(child,budget,cutoff,amount));return out;
+}
+inline Node proof_open(const Node& term,const Node& replacement,ProofBudget& budget,uint32_t depth=0){
+    budget.use();if(proof_form(term,"v",2)){auto index=proof_index(term.items[1]);if(index==depth)return proof_lift(replacement,budget,0,depth);return index>depth?proof_apply("v",{m1_unsigned(index-1)}):term;}if(term.kind!=Node::List)return term;Node out=m1_array();if(proof_form(term,"all",3) || proof_form(term,"some",3)){if(depth==UINT32_MAX)m1_reject("proof.index","Binder opening depth overflows u32.");out.items={term.items[0],term.items[1],proof_open(term.items[2],replacement,budget,depth+1)};}else for(auto& child:term.items)out.items.push_back(proof_open(child,replacement,budget,depth));return out;
+}
+struct ProofSequent {const Node *domains,*hypotheses,*conclusion;};
+inline ProofSequent proof_sequent(const Node& node,ProofBudget& budget){auto& row=m1_list(node);if(row.size()!=3)m1_reject("proof.sequent","Sequent requires exact D,H,B triple.");auto& domains=m1_list(row[0]);auto& hypotheses=m1_list(row[1]);if(domains.size()>4096 || hypotheses.size()>4096)m1_unresolved("proof.context","Proof context exceeds4096 domains or hypotheses.");for(auto& sort:domains)proof_sort(sort,budget);for(auto& hypothesis:hypotheses)proof_require_sort(proof_type(hypothesis,domains,budget),m1_text("Bool"));proof_require_sort(proof_type(row[2],domains,budget),m1_text("Bool"));return {&row[0],&row[1],&row[2]};}
+inline void proof_same_context(const ProofSequent& first,const ProofSequent& second){if(!proof_equal(*first.domains,*second.domains) || !proof_equal(*first.hypotheses,*second.hypotheses))m1_reject("proof.context","Inference silently changes the ordered variable/hypothesis context.");}
+inline void proof_conclusion(const ProofSequent& actual,const Node& expected){if(!proof_equal(*actual.conclusion,expected))m1_reject("proof.conclusion","Claimed proof conclusion differs from the exact reconstructed term.");}
+inline void proof_context(const ProofSequent& actual,const Node& domains,const Node& hypotheses){if(!proof_equal(*actual.domains,domains) || !proof_equal(*actual.hypotheses,hypotheses))m1_reject("proof.context","Inference leaks or changes a local binder/hypothesis.");}
+inline Node proof_append(const Node& list,const Node& item){auto out=list;m1_list(list);out.items.push_back(item);return out;}
+inline Node proof_lift_hypotheses(const Node& hypotheses,ProofBudget& budget){Node out=m1_array();for(auto& hypothesis:m1_list(hypotheses))out.items.push_back(proof_lift(hypothesis,budget));return out;}
+struct ProofValue {Node sort;M1Integer integer;bool truth=false;Wide word;std::vector<ProofValue> tuple;};
+inline void proof_closed_formula(const Node& term,ProofBudget& budget){budget.use();if(term.kind!=Node::List)return;if(proof_form(term,"v",2) || proof_form(term,"all",3) || proof_form(term,"some",3))m1_reject("proof.eval","Eval requires a syntactically closed quantifier-free formula, including untaken arms.");for(auto& child:term.items)proof_closed_formula(child,budget);}
+inline bool proof_value_equal(const ProofValue& a,const ProofValue& b){if(!proof_equal(a.sort,b.sort))m1_reject("proof.type","Closed equality operands differ in sort.");if(proof_scalar_sort(a.sort,"Bool"))return a.truth==b.truth;if(proof_scalar_sort(a.sort,"Int") || proof_scalar_sort(a.sort,"Nat"))return a.integer.compare(b.integer)==0;if(proof_form(a.sort,"Word",2))return a.word==b.word;if(a.sort.kind==Node::List && a.sort.items[0].text=="Tuple"){if(a.tuple.size()!=b.tuple.size())throw std::logic_error("typed product arity changed");for(size_t j=0;j<a.tuple.size();++j)if(!proof_value_equal(a.tuple[j],b.tuple[j]))return false;return true;}m1_unresolved("proof.eval","Closed evaluation does not support equality for this sort.");}
+inline ProofValue proof_evaluate(const Node& term,ProofBudget& budget){
+    budget.use();ProofValue result;if(term.kind==Node::Boolean){result.sort=m1_text("Bool");result.truth=term.number!=0;return result;}auto& row=m1_list(term);auto tag=m1_string(row[0]);auto value=[&](size_t index){return proof_evaluate(row[index],budget);};auto truth=[&](bool answer){ProofValue out;out.sort=m1_text("Bool");out.truth=answer;return out;};
+    if(tag=="v" || tag=="all" || tag=="some")m1_reject("proof.eval","Eval requires a closed quantifier-free formula.");
+    if(tag=="z" || tag=="n"){result.sort=m1_text(tag=="z"?"Int":"Nat");result.integer=proof_decimal(row[1],tag=="n");return result;}if(tag=="word"){result.sort=proof_apply("Word",{row[1]});result.word=proof_decimal(row[2],true).residue(proof_width(row[1]));return result;}
+    if(tag=="tuple"){result.sort=m1_array({m1_text("Tuple")});for(size_t j=1;j<row.size();++j){auto item=value(j);result.sort.items.push_back(item.sort);result.tuple.push_back(std::move(item));}return result;}if(tag=="get"){auto product=value(1);return product.tuple.at(proof_index(row[2]));}
+    if(tag=="ite"){auto condition=value(1);return value(condition.truth?2:3);}if(tag=="wrap"){auto number=value(2);result.sort=proof_apply("Word",{row[1]});result.word=number.integer.residue(proof_width(row[1]));return result;}
+    if(tag=="uint" || tag=="sint"){auto word=value(1);unsigned width=proof_width(word.sort.items[1]);result.sort=m1_text("Int");result.integer=proof_word_integer(word.word);if(tag=="sint" && bit(word.word,width-1))result.integer=result.integer.add(proof_power(width).negate());return result;}
+    if(tag=="succ" || tag=="toZ"){auto number=value(1);number.sort=m1_text(tag=="succ"?"Nat":"Int");if(tag=="succ")number.integer=number.integer.add(M1Integer(1));return number;}
+    if(tag=="read" || tag=="put")m1_unresolved("proof.eval","Closed total-map evaluation is outside the scalar/tuple literal rule.");
+    auto first=value(1),second=value(2);if(tag=="eq")return truth(proof_value_equal(first,second));if(tag=="lt")return truth(first.integer.compare(second.integer)<0);if(tag=="le")return truth(first.integer.compare(second.integer)<=0);if(tag=="and")return truth(first.truth && second.truth);if(tag=="or")return truth(first.truth || second.truth);if(tag=="imp")return truth(!first.truth || second.truth);result.sort=m1_text("Int");if(tag=="add")result.integer=first.integer.add(second.integer);else if(tag=="sub")result.integer=first.integer.add(second.integer.negate());else if(tag=="mul")result.integer=first.integer.multiply(second.integer);else m1_reject("proof.eval","Unknown operation in closed evaluation.");return result;
+}
+} // namespace recovery

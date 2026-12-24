@@ -260,3 +260,42 @@ recomputed by the independent pair implementation; the superseded two-field
 statement wrapper has no compatibility path. The signing input stays the
 inner statement, authenticated only by the protected host. All these edits
 and controls are still source-only and unexecuted.
+
+Public proof-fixture exposure (2026-12-24): the requested55-line prefix of
+design/fixtures/proof.json contained its entire shorter public record,
+including published mutation reason labels and four finite-product expected
+classifications. This was reported before writing the new chapter12 kernel.
+No existing proof checker, solver, producer or expected executable was read.
+Those fixture labels cannot support a blind-controls claim. The independent
+implementation and new controls must instead follow chapters04/05/10/12,
+and the frozen fixture remains an external public development input only.
+
+The chapter12 typed kernel and finite-product implementation were written
+from the normative chapters04/05/12 and parent-supplied external binding
+contract. No design/tool oracle or production proof implementation was read.
+All full inference-table rules are present, including scoped binder discharge,
+exact linear coefficients, natural induction and exhaustive word instances.
+Closed eval inspects every arm for free variables and quantifiers before any
+conditional evaluation. Exact arithmetic has an explicit4096-bit resource cap;
+exhaustion remains unresolved and never wraps. The caller must independently
+generate and bind the actual original goals/problem. This port does not yet
+provide a universal UM-S symbolic obligation generator or certify arbitrary
+transition systems, environment premises or infinite-state temporal monitors.
+
+Finite progress is computed over the complete independently derived relation,
+with safety/deadlock before fairness and a fair continuation requirement at
+every relevant reachable state. Its replayable generalized accepting walks
+include all required recurrence sets. A proposed graph or favorable status
+alone supplies no machine relation or proof. Independent controls use new
+compact theorem records and finite graphs, with public-fixture expectation
+exposure retained above and no blind-controls claim.
+
+Finite scope checking uses chapter10, the public scope schema/example README
+and explicit parent-approved original !u1/values/map wire rules. No optimizer,
+database adapter, design/tool implementation or expected worker was read.
+Supplied actual workers are decoded and checked in full; the checker emits no
+variant. Exact membership/ordered capture checks apply only inside this finite
+technical call. An exported caller, parser, database transaction, target adapter,
+native guard, disclosure policy and deployment enforcement remain separate
+obligations. There is no physical or cost improvement claim. Every new term,
+rule, graph, scope source and control remains unexecuted.
