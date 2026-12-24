@@ -55,8 +55,24 @@ function Add-TrameToolCache([string] $Id) {
     if (!(Test-Path -LiteralPath $folder)) { return }
     $entries = @(Get-TrameCacheEntries $folder)
     $logs = Join-Path $root "private/self-host-$Id"
-    Assert-PlainPath "$logs/tools.json"
-    $tools = Get-Content -LiteralPath "$logs/tools.json" -Raw | ConvertFrom-Json -AsHashtable
+    Assert-PlainPath "$logs/inputs.json"
+    if (!$entries.Count) {
+        $script:plan.Add([pscustomobject]@{Path=$folder; Files=0; LogicalBytes=0})
+        return
+    }
+    $incomplete = !(Test-Path -LiteralPath "$logs/tools.json")
+    if ($incomplete) {
+        # An interrupted Prepare can have successful, individually bound
+        # products but no aggregate receipt. Never synthesize a pass marker.
+        $tools = @{}
+        Assert-PlainPath "$logs/tools"
+        foreach ($file in Get-ChildItem -LiteralPath "$logs/tools" -File -Force) {
+            $tools[$file.Name] = Get-Pin $file.FullName
+        }
+    } else {
+        Assert-PlainPath "$logs/tools.json"
+        $tools = Get-Content -LiteralPath "$logs/tools.json" -Raw | ConvertFrom-Json -AsHashtable
+    }
     $expected = foreach ($image in $tools.Keys) {
         if ($image -cnotmatch '^(Vault\.dll|trame-approval\.dll|(?:launch|protocol|recovery|recovery-verify|recovery(?:-[a-z]+)*-tests|trame-(?:pair|closure|inventory|adversary))\.exe)$') {
             throw "Unknown tool $image"
@@ -85,6 +101,27 @@ function Add-TrameToolCache([string] $Id) {
     }
     if (!$expected -or @($entries | Where-Object { $_.PSIsContainer -and $_.Parent.FullName -cne $folder }).Count) {
         throw 'Unexpected nested tool output'
+    }
+    if ($incomplete) {
+        foreach ($dir in $entries | Where-Object { $_.PSIsContainer -and $_.Name -cnotin $expected }) {
+            $name = $dir.Name
+            if ($name -cnotmatch '^recovery(?:-[a-z]+)*-tests$') { throw "Unknown partial build $name" }
+            $receipt = "$logs/logs/build-$name"
+            Assert-PlainPath "$receipt.start"
+            Assert-PlainPath "$receipt.end"
+            $start = Get-Content -LiteralPath "$receipt.start" -Raw | ConvertFrom-Json
+            $status = Get-Content -LiteralPath "$receipt.end" -Raw | ConvertFrom-Json
+            $leaf = "$name.includes.json"
+            if ($status.exit -eq 0 -or $start.mode -cne 'Prepare' -or $start.session -cne $Id -or
+                [IO.Path]::GetFullPath($start.directory) -cne $dir.FullName -or $leaf -cnotin $start.arguments) {
+                throw "Missing failed build record $name"
+            }
+            Assert-TrameChildren $dir.FullName @($leaf)
+            if ((Get-Pin "$($dir.FullName)/$leaf") -cne (Get-Pin "$receipt.includes.json")) {
+                throw "Retain the failed tool diagnostic $name"
+            }
+            $expected = @($expected) + $name
+        }
     }
     Assert-TrameChildren $folder $expected
     $files = @($entries | Where-Object { !$_.PSIsContainer })
@@ -143,6 +180,7 @@ $standalone = @{
     'surface-kernel' = @('bootstrap/kernel', 'README.md')
     'surface-finite' = @('bootstrap/finite', 'README.md')
     'surface-gpu' = @('bootstrap/gpu', 'README.md')
+    'device-player' = @('bootstrap/surface', 'README.md')
     'surface-player' = @('bootstrap/surface', 'README.md')
     'ports-01' = @('progress/provisional/devices/ports-01', 'checkpoint-0001.json')
     'stdlib-collections' = @('stdlib/collections', 'CHECKS.md')
@@ -192,6 +230,13 @@ foreach ($collection in $collections) {
     $standalone["stdlib-$collection"] = @("stdlib/$collection", 'CHECKS.md')
     $standalone["lab-$collection"] = @("stdlib/$collection", 'lab/Cargo.lock')
 }
+# Cargo and the comparison drivers only built the retained predecessor.
+# The build inputs must remain reachable through the verified default branch.
+$buildRevision = '38d482a31bf9d7e7791bc1f37767c46226208dfe'
+git merge-base --is-ancestor $buildRevision $origin
+if ($LASTEXITCODE) { throw 'Comparison build revision unavailable upstream' }
+git cat-file -e "${origin}:progress/retirement.json"
+if ($LASTEXITCODE) { throw 'Unretained retirement binding' }
 foreach ($id in ($Task | Sort-Object -Unique)) {
     # Underscores are allowed only for the explicitly registered packet targets.
     if ($id -cnotmatch '^[a-z0-9][a-z0-9-]{0,62}$' -and $id -cnotin $collectionTargets) { throw 'Invalid task name' }
@@ -202,20 +247,20 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
         $requiredEvidence = @($evidence)
         if ($id -ceq 'self-host') {
             foreach ($binding in 'compiler.trc','bootstrap/verify','progress/provisional/self-host/compiler-01/checkpoint-0039.json') {
-                git cat-file -e "${origin}:$binding"
+                git cat-file -e "${buildRevision}:$binding"
                 if ($LASTEXITCODE) { throw "No retained compiler evidence $binding" }
             }
         }
         if ($id -ceq 'compiler-portable') {
             $requiredEvidence = @('Cargo.toml','Cargo.lock','seed/Cargo.toml','evidence/rebuild.trc','evidence/powers.trc','evidence/sites.trc','README.md')
             $emitter = 'progress/provisional/self-host/encoder-01/work/emitter.trame'
-            git cat-file -e "$($origin):$emitter"
+            git cat-file -e "$($buildRevision):$emitter"
             if ($LASTEXITCODE -ne 0) { throw 'Unretained Trame emitter' }
             $pass = 'progress/provisional/self-host/encoder-01/work/powers.trame'
-            git cat-file -e "$($origin):$pass"
+            git cat-file -e "$($buildRevision):$pass"
             if ($LASTEXITCODE -ne 0) { throw 'Unretained Trame optimizer' }
             $locations = 'progress/provisional/self-host/encoder-01/work/sites.trame'
-            git cat-file -e "$($origin):$locations"
+            git cat-file -e "$($buildRevision):$locations"
             if ($LASTEXITCODE -ne 0) { throw 'Unretained Trame location generator' }
             git diff --exit-code --quiet $origin -- $emitter $pass $locations bootstrap/rebuild tools/power-check.mjs
             if ($LASTEXITCODE -ne 0) { throw 'Unretained portable compiler inputs' }
@@ -231,7 +276,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             # Both builds contributed to the same public numeric replays.
             $cases = 'progress/provisional/wasm/module-03/work/results'
             foreach ($proof in @('binary.wasm','target.trc','maps.trc','rows.tsv','tools.tsv','split-replay.trc')) {
-                git cat-file -e "$($origin):$cases/$proof"
+                git cat-file -e "$($buildRevision):$cases/$proof"
                 if ($LASTEXITCODE -ne 0) { throw "Unretained numeric replay $proof" }
             }
             git diff --exit-code --quiet $origin -- $cases
@@ -245,7 +290,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 'progress/provisional/bootstrap-audit/audit-01/work','progress/provisional/self-host/encoder-01/work',
                 'progress/provisional/rv64i/select-02/work','progress/provisional/isa-models/rvmodel-02/work')
             foreach ($proof in ($sources + 'bootstrap/rivo/driver/evidence/driver.trc' + 'bootstrap/rivo/driver/evidence/audit.trc')) {
-                git cat-file -e "${origin}:$proof"
+                git cat-file -e "${buildRevision}:$proof"
                 if ($LASTEXITCODE -ne 0) { throw "Unretained RIVO dependency $proof" }
             }
             git diff --exit-code --quiet $origin -- @sources
@@ -259,7 +304,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                 'tools/rv-proof.mjs','tools/verify.mjs','implementation/wire','implementation/vm',
                 'progress/provisional/rv64i/select-02/work','progress/provisional/refinement/cuts-02/work')
             foreach ($proof in $sources) {
-                git cat-file -e "${origin}:$proof"
+                git cat-file -e "${buildRevision}:$proof"
                 if ($LASTEXITCODE -ne 0) { throw "Unretained hardware dependency $proof" }
             }
             git diff --exit-code --quiet $origin -- @sources
@@ -267,14 +312,14 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             $other = git ls-files --others -- @sources
             if ($LASTEXITCODE -ne 0 -or $other) { throw 'Untracked hardware dependency' }
         }
-        if ($id -cin @('surface-kernel','surface-finite','surface-gpu','surface-player')) {
+        if ($id -cin @('surface-kernel','surface-finite','surface-gpu','surface-player','device-player')) {
             $requiredEvidence += @('Cargo.lock','Cargo.toml')
             foreach ($proof in @('bootstrap/surface/sample/main.trame','bootstrap/surface/sample/dial.trame',
                 'bootstrap/surface/sample/clock.trame','bootstrap/surface/sample/README.trame',
                 'bootstrap/gpu/Cargo.lock','bootstrap/kernel/Cargo.lock','bootstrap/finite/Cargo.lock',
                 'bootstrap/surface/Cargo.lock','bootstrap/source/Cargo.toml','bootstrap/source/Cargo.lock',
                 'bootstrap/source/README.md','tools/tramec-surface.mjs','tools/verify.mjs')) {
-                git cat-file -e "${origin}:$proof"
+                git cat-file -e "${buildRevision}:$proof"
                 if ($LASTEXITCODE -ne 0) { throw "Unretained surface dependency $proof" }
             }
             $sources = @('bootstrap/source','bootstrap/kernel','bootstrap/gpu','bootstrap/finite','bootstrap/surface',
@@ -289,7 +334,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
             $requiredEvidence = @('CHECKS.md','checks/Cargo.toml','checks/Cargo.lock','lab/Cargo.toml','lab/Cargo.lock')
         }
         foreach ($proof in $requiredEvidence) {
-            git cat-file -e "${origin}:$sourceDir/$proof"
+            git cat-file -e "${buildRevision}:$sourceDir/$proof"
             if ($LASTEXITCODE -ne 0) { throw "Unretained evidence $sourceDir/$proof" }
         }
         git diff --exit-code --quiet $origin -- $sourceDir
@@ -642,7 +687,7 @@ foreach ($id in ($Task | Sort-Object -Unique)) {
                     if ($id -ceq 'surface-gpu') {
                         $profileExtra += @('tramec-gpu.exe','tramec-gpu.d','tramec_gpu.pdb','libtrame_gpu.d','libtrame_gpu.rlib')
                     }
-                    if ($id -ceq 'surface-player') {
+                    if ($id -cin 'surface-player','device-player') {
                         $profileExtra += @('trame-player.exe','trame-player.d','trame_player.pdb','libtrame_native.d','libtrame_native.rlib')
                     }
                     if ($id -cin $collectionLabs) {
@@ -734,7 +779,8 @@ foreach ($item in $plan) {
             throw "Unexpected resolved target $path"
         }
         $current = @(Get-TrameCacheEntries $path | Where-Object { !$_.PSIsContainer })
-        if ($current.Count -ne $item.Files -or ($current | Measure-Object Length -Sum).Sum -ne $item.LogicalBytes) {
+        if ($current.Count -ne $item.Files -or ($current.Count -and ($current | Measure-Object Length -Sum).Sum -ne $item.LogicalBytes) -or
+            (!$item.Files -and (Get-ChildItem -LiteralPath $path -Force))) {
             throw "Output changed after inventory $path"
         }
         Remove-Item -LiteralPath $path -Recurse -ErrorAction Stop

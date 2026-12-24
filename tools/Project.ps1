@@ -243,6 +243,9 @@ function Test-CompactInventory {
     Assert-CompactProduct 'implementation/probe/evidence.json' ($historyUtf8.GetBytes('{}'))
     Assert-CompactProduct 'implementation/probe/record.trc' ($historyUtf8.GetBytes('!1 ()'))
 }
+function Test-RetiredDependency([string] $File) {
+    $File -match '(\.(rs|[cm]?js|jsx|rlib|rmeta|node)$|(^|/)Cargo\.(lock|toml)$|(^|/)rust-toolchain(\.toml)?$|(^|/)node_modules/)'
+}
 function Confirm-ProjectInventory {
     $session = New-ProjectSession
     if ($session.changed.Count) { throw "Changed submissions $($session.changed -join ', ')" }
@@ -270,9 +273,19 @@ function Confirm-ProjectInventory {
         }
     }
     if ($retainedLayout) {
+        foreach ($bad in 'calc.rs','a/b.CJS','front.jsx','deep/tool.js','helper.mjs','rust-toolchain',
+                'proj/rust-toolchain.toml','Cargo.toml','aux/Cargo.lock','lib.rlib','code.rmeta','addon.node','node_modules/pkg/run') {
+            if (!(Test-RetiredDependency $bad)) { throw "Missed dependency $bad" }
+        }
+        foreach ($good in 'source.trame','Cargo.toml.txt','project/data.json','site.wasm','node.trc','lib.rs.md') {
+            if (Test-RetiredDependency $good) { throw "Refused valid member $good" }
+        }
+        if (!(Test-HistoricalSubmission @{status='accepted';submission=197}) -or
+             (Test-HistoricalSubmission @{status='review';submission=198}) -or
+             (Test-HistoricalSubmission @{status='claimed';submission=197})) { throw 'Historical submission boundary' }
         $paths = $historyUtf8.GetString((Read-RecordedGit @('ls-files','-z')))
         foreach ($path in $paths.Split([char]0)) {
-            if ($path -match '(\.(rs|[cm]?js|jsx)$|(^|/)Cargo\.(lock|toml)$)') { throw "Remaining dependency file $path" }
+            if (Test-RetiredDependency $path) { throw "Remaining dependency file $path" }
         }
     }
     Test-CompactInventory

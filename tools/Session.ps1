@@ -258,6 +258,7 @@ function Get-ChangedSubmissions {
         if ($s.status -cnotin 'review','accepted') { continue }
         try {
             $files = Get-ProjectFiles $job.owns -Historical:(Test-HistoricalSubmission $s)
+            Confirm-SharedBindings (Read-JournalObject $files['evidence.json'])
             if ((Get-ProjectDigest $files) -cne $s.tree -or ($s.status -ceq 'accepted' -and
                 (Get-ReviewDigest $job.id $s.reviewer $s.review) -cne $s.report)) { $job.id }
         } catch { $job.id }
@@ -273,6 +274,7 @@ function Save-ProjectEvent([string] $Op,[string] $Id,[string[]] $Data) {
         if ($state.status -cne 'active') { throw 'Submit only an active task' }
         $files = Get-ProjectFiles $job.owns
         $evidence = Get-TaskEvidence $Id $files
+        Confirm-SharedBindings $evidence
         $entry.tree = Get-ProjectDigest $files
         $entry.contributors = @()
         if ($evidence.Contains('contributors')) { $entry.contributors = $evidence.contributors }
@@ -327,6 +329,7 @@ function Get-ProjectBrief([string] $Id) {
     foreach ($key in $job.Keys) { $out[$key] = $job[$key] }
     $out.read = @($job.read | ForEach-Object { "design/$_" })
     $out.state = $session.states[$Id]
+    if (Test-HistoricalSubmission $out.state) { $out.retainedRevision = $legacyRevision }
     $out.contributors = $session.actors[$Id].ToArray()
     $out.needsOutstanding = @(Get-OutstandingTasks $Id)
     $out.consumers = @($session.jobs.Values | Where-Object { $Id -cin $_.needs } | ForEach-Object { $_.id })
@@ -337,7 +340,9 @@ function Get-ProjectBrief([string] $Id) {
 function Get-SharedBinding([string] $Name) {
     if ($Name -cnotin $sharedIds) { throw "Undeclared shared component $Name" }
     $files = Get-ProjectFiles "implementation/$Name" -Historical
-    if (!$files.Contains('Cargo.lock') -or !$files.Contains('Cargo.toml')) { throw 'Incomplete shared subject' }
+    # These five registered subjects belong to the comparison revision.
+    # The lock and manifest are data for the original digest only.
+    if (!$files.Contains('evidence.json') -or !$files.Contains('Cargo.lock') -or !$files.Contains('Cargo.toml')) { throw 'Incomplete shared subject' }
     Get-ProjectDigest $files
 }
 function Confirm-SharedBindings([Collections.IDictionary] $Evidence) {

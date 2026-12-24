@@ -331,7 +331,7 @@ $retainedLayout = Test-Path -LiteralPath $layoutFile
 if ($retainedLayout) {
     Assert-PlainHistoryPath $layoutFile
     $layout = [IO.File]::ReadAllText($layoutFile,$historyUtf8) | ConvertFrom-Json -AsHashtable
-    if ($layout.format -cne 'trame.retained/1' -or $layout.reference -cne $kitRevision -or
+    if ($layout.Count -ne 4 -or $layout.format -cne 'trame.retained/1' -or $layout.reference -cne $kitRevision -or
         $layout.legacy -cne $legacyRevision -or $layout.closed -cne $closedRevision) {
         throw 'Unknown historical authority'
     }

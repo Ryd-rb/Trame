@@ -5,7 +5,7 @@ function Test-Coordinator {
     New-PrivateDirectory $fixture
     $sequence = [ref]0
     $shell = Join-Path $PSHOME 'pwsh.exe'
-    foreach ($path in 'tools/History.ps1','tools/Session.ps1','design/tasks.json','design/acceptance.json','progress/closed-01.tar.br') {
+    foreach ($path in 'tools/History.ps1','tools/Session.ps1','progress/0001-compact.md','design/tasks.json','design/acceptance.json','progress/closed-01.tar.br') {
         Copy-Bound "$repo/$path" "$fixture/$path" $original[$path]
     }
     function Set-Fixture([string] $File,[string] $Text) {
@@ -32,6 +32,14 @@ function Test-Coordinator {
         $evidence = @{task=$Name;owner=$Owner;contributors=$Helpers;summary='synthetic';
             checks=@(@{command='synthetic';result='passed'});cases=$coverage;limitations=@('test only')}
         Set-Fixture "$folder/probe.txt" 'synthetic test payload'
+        if ($Name -ceq 'wire') {
+            $spec = 'progress/0001-compact.md'
+            $evidence.successor = @{spec=$spec;sha256=(Get-Pin "$fixture/$spec")}
+            $evidence.shared = @{unregistered=('0'*64)}
+            Set-Fixture "$folder/evidence.json" ($evidence | ConvertTo-Json -Depth 6 -Compress)
+            Invoke-Restart @('submit',$Name) 'Undeclared shared component'
+            $evidence.Remove('shared')
+        }
         Set-Fixture "$folder/evidence.json" ($evidence | ConvertTo-Json -Depth 6 -Compress)
         (Invoke-Restart @('submit',$Name)).state
     }
@@ -89,6 +97,13 @@ function Test-Coordinator {
     New-PrivateDirectory "$fixture/implementation/wire"
     Set-Fixture 'implementation/wire/target' 'included'
     $w = Submit-Fixture 'wire' 'author'
+    $spec = "$fixture/progress/0001-compact.md"
+    $originalBytes = [IO.File]::ReadAllBytes($spec)
+    try {
+        [IO.File]::AppendAllText($spec,' changed',$utf8)
+        if (((Invoke-Restart @('status')).changed -join ',') -cne 'wire') { throw 'Changed successor accepted' }
+        Invoke-Restart @('accept','wire','reviewer',$rw) 'Changed submissions'
+    } finally { [IO.File]::WriteAllBytes($spec,$originalBytes) }
     Set-Fixture $rw (Get-FixtureReport 'wire' $w)
     $null = Invoke-Restart @('accept','wire','reviewer',$rw)
     if ('intake' -cnotin (Invoke-Restart @('status')).ready) { throw 'Readiness does not follow acceptance' }
