@@ -47,10 +47,15 @@ void compact_controls() {
     unquoted.replace(unquoted.find("'1'"),3,"1"); invalid(unquoted);
     invalid("!s1 (name T entry f decls [[fn f [] [] C [[b [] [] [s ret []]] [cold [] [[s [] [store u8] [unknown [u8 '1']]]] [r ret []]]]]])");
     invalid("!s1 (name T entry f decls [[fn f [] [] C [[b [] [] [s if [bool +] [b []] [missing []]]]]]])");
-    bool duplicate_rejected=false;
-    try{one("!s1 (name T entry f decls [[fn f [] [] C [[b [] [] [choose if [bool +] [yes []] [no []]]] [yes [] [] [done ret []]] [no [] [] [done ret []]]]]])");}
-    catch(const Error& error){duplicate_rejected=std::string(error.what())=="duplicate site in function";}
-    require(duplicate_rejected,"duplicate site in a cold branch was not rejected by the source rule");
+    auto duplicate_at=[](const std::string& raw,const std::string& repeated){size_t at=raw.rfind(repeated);require(at!=std::string::npos,"independent duplicate-site control lost its repeated bracket");bool denied=false;try{one(raw);}catch(const Error& error){denied=error.kind=="invalid-input" && error.part==0 && error.offset==at && std::string(error.what())=="duplicate site in function";}require(denied,"duplicate site did not retain its class, function scope or exact original bracket offset");};
+    duplicate_at("!s1 (name T entry f decls [[fn f [] [] C [[b [] [] [choose if [bool +] [yes []] [no []]]] [yes [] [] [done ret []]] [no [] [] [done ret []]]]]])","[done ret");
+    duplicate_at("!s1 (name T entry f decls [[fn f [] [u8] C [[b [] [[s [[x u8]] [addw] [[u8 '1'] [u8 '2']]] ['\\u{73}' [[y u8]] [addw] [[u8 '3'] [u8 '4']]]] [end ret [y]]]]]])","['\\u{73}'");
+    duplicate_at("!s1 (name T entry f decls [[fn f [] [u8] C [[b [] [[s [[x u8]] [addw] [[u8 '1'] [u8 '2']]]] [s ret [x]]]]]])","[s ret");
+    // Site indexing is chapter13 step1; the later operand error must not
+    // hide a duplicate in an untaken arm during step2.
+    duplicate_at("!s1 (name T entry f decls [[fn f [] [] C [[b [] [[bad [] [store u8] [unknown [u8 '1']]]] [choose if [bool +] [yes []] [no []]]] [yes [] [] [done ret []]] [no [] [] [done ret []]]]]])","[done ret");
+    auto separate=one(module(returned_function("f","u8","7","C")+' '+returned_function("cold","u8","9","D")));require(separate.functions.size()==2 && separate.functions[0].blocks[0].instructions[0].site=="s" && separate.functions[1].blocks[0].instructions[0].site=="s","same site and block names were not independent in different functions");
+    one("!s1 (name T entry f decls [[fn f [] [u8] C [[b [] [[S [[x u8]] [addw] [[u8 '1'] [u8 '2']]] [s [[y u8]] [addw] [[u8 '3'] [u8 '4']]]] [end ret [y]]]]]])");
 }
 void closed_resource_controls() {
     closed_image_budget(524288,4194304,4194304/32);
@@ -61,6 +66,13 @@ void closed_resource_controls() {
     for(unsigned part=0;part<250;++part){auto id="f"+std::to_string(part);auto raw="!s1 (name M"+std::to_string(part)+" entry "+id+" decls ["+returned_function(id,"u8",std::to_string(part),"C"+std::to_string(part))+"])";lengths.push_back(raw.size());source+=raw;}
     require(source.size()<3282043,"large source control requires positive independent padding");size_t padding=3282043-source.size();source.insert(static_cast<size_t>(lengths.front()),padding,' ');lengths.front()+=padding;
     require(source.size()==3282043,"large source control is not approximately3.13MiB");auto parsed=SourceDecoder().decode(source,lengths);require(parsed.modules.size()==250 && parsed.functions.size()==250 && parsed.entry==249,"large source partition lost a module or cold function");require(parsed.modules.front().bytes.size()==lengths.front() && parsed.functions.back().name=="f249","large source original partition was not retained");
+    {
+        const std::string step="[s [[x u8]] [addw] [[u8 '1'] [u8 '2']]]",term="[s ret [[u8 '248']]]",block="[b [] ["+step+"] "+term+"]";
+        const std::string repeated="!s1 (name M248 entry f248 decls [[fn f248 [] [u8] C248 ["+block+"]]])";
+        size_t begin=0;for(size_t part=0;part<248;++part)begin+=static_cast<size_t>(lengths[part]);auto malformed=source;malformed.replace(begin,static_cast<size_t>(lengths[248]),repeated);auto partition=lengths;partition[248]=repeated.size();bool denied=false;
+        try{SourceDecoder().decode(malformed,partition);}catch(const Error& error){denied=error.kind=="invalid-input" && error.part==248 && error.offset==repeated.find(term) && std::string(error.what())=="duplicate site in function";}
+        require(denied,"cold duplicate in part248 lost its original local byte offset or was omitted by the large-source decoder");
+    }
     auto changed=lengths;++changed[0];bool refused=false;try{SourceDecoder().decode(source,changed);}catch(const Error&){refused=true;}require(refused,"large partition overrun was admitted");padding=4194304-source.size();source.append(padding,' ');lengths.back()+=padding;auto exact=SourceDecoder().decode(source,lengths);require(exact.modules.size()==250,"exact4MiB positive partition was not retained");source.push_back(' ');refused=false;try{SourceDecoder().decode(source,{source.size()});}catch(const Error&){refused=true;}require(refused,"source bytes beyond4MiB were admitted");
 }
 void integer_controls() {
@@ -491,13 +503,13 @@ void hardware_controls(){
 void rv_controls(){
     // The logical split remains observed even when both native projections
     // have the same path. Maximality belongs to their joint history.
-    auto cuts=[](const std::string& raw,bool left,bool right){return rv_cuts(Parser(raw,0).data(),left,right);};
-    auto logical=cuts("!1 [[0 2048 [[0 0] [1 2] [2 4]] [[code 0 next] [code 4 end]] [x10 x11 x12]] [2049 65535 [[0 0] [1 1] [3 4]] [[code 0 next] [code 4 end]] [x10 x11 x12]]]",false,true);
+    auto parse_cuts=[](const std::string& raw,bool left,bool right){return rv_cuts(Parser(raw,0).data(),left,right);};
+    auto logical=parse_cuts("!1 [[0 2048 [[0 0] [1 2] [2 4]] [[code 0 next] [code 4 end]] [x10 x11 x12]] [2049 65535 [[0 0] [1 1] [3 4]] [[code 0 next] [code 4 end]] [x10 x11 x12]]]",false,true);
     auto typed=logical;typed[0].right={{0,0},{1,4}};typed[1].right=typed[0].right;
-    auto binary=cuts("!1 [[0 2048 [[code 0 next] [code 1 end]] [[code 0 next] [code 4 end]] [x10 x11 x12]] [2049 65535 [[code 0 next] [code 1 end]] [[code 0 next] [code 4 end]] [x10 x11 x12]]]",true,true);
+    auto binary=parse_cuts("!1 [[0 2048 [[code 0 next] [code 1 end]] [[code 0 next] [code 4 end]] [x10 x11 x12]] [2049 65535 [[code 0 next] [code 1 end]] [[code 0 next] [code 4 end]] [x10 x11 x12]]]",true,true);
     rv_joint_partition(logical,typed,binary);
     for(unsigned change=0;change<4;++change){auto a=logical,b=typed,c=binary;if(change==0){a[1].left=a[0].left;b[1].left=b[0].left;}if(change==1)--c[0].hi;if(change==2)c.pop_back();if(change==3)++c[1].lo;bool denied=false;try{rv_joint_partition(a,b,c);}catch(const Error&){denied=true;}require(denied,"RV accepted nonmaximal joint histories or different projection boundaries");}
-    for(auto raw:{"!1 [[0 2048 [[0 4]] [[0 4]] [r0 r0 r0]] [2050 65535 [[0 4]] [[0 4]] [r0 r0 r0]]]","!1 [[0 2048 [[0 4]] [[0 4]] [r0 r0 r0]] [2048 65535 [[0 4]] [[0 4]] [r0 r0 r0]]]","!1 [[0 65534 [[0 4]] [[0 4]] [r0 r0 r0]]]"}){bool denied=false;try{cuts(raw,false,false);}catch(const Error&){denied=true;}require(denied,"RV projected partition lost exact domain coverage");}
+    for(auto raw:{"!1 [[0 2048 [[0 4]] [[0 4]] [r0 r0 r0]] [2050 65535 [[0 4]] [[0 4]] [r0 r0 r0]]]","!1 [[0 2048 [[0 4]] [[0 4]] [r0 r0 r0]] [2048 65535 [[0 4]] [[0 4]] [r0 r0 r0]]]","!1 [[0 65534 [[0 4]] [[0 4]] [r0 r0 r0]]]"}){bool denied=false;try{parse_cuts(raw,false,false);}catch(const Error&){denied=true;}require(denied,"RV projected partition lost exact domain coverage");}
     auto files=rv_public_control();rv_verify_bundle(RVClosure(files));auto bad=files;bad["code.bin"][0]^=1;bool refused=false;try{rv_verify_bundle(RVClosure(bad));}catch(const Error&){refused=true;}require(refused,"RV changed original artifact was not bound before replay");bad=files;bad["hidden-code.bin"]={0};refused=false;try{rv_verify_bundle(RVClosure(bad));}catch(const Error&){refused=true;}require(refused,"RV bundle accepted contamination");bad=files;bad.erase("loader.trc");refused=false;try{rv_verify_bundle(RVClosure(bad));}catch(const Error&){refused=true;}require(refused,"RV bundle accepted missing loader");
     {
         auto joint=rv_public_control();auto put_joint=[&](const std::string& filename,const std::string& text){joint[filename]=std::vector<uint8_t>(text.begin(),text.end());};

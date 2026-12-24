@@ -33,6 +33,14 @@ input overhead. Those findings and the revised public zero-byte file-write
 contract are addressed in the current source batch. This batch has not
 been built or run. Verification, timing and exact final artifact replay
 remain lead-coordinated; no complete integrated pass is claimed.
+In the subsequent frozen fb45a42d wave, the lead reported successful
+interpreter/verifier and other tool builds, passing event, bootstrap,
+trials, proof, scope, service and inventory controls, and the expected
+outcomes for the revisited public artifact/RV cases. The broad controls
+could not build because their RV helper and request vector shared the
+name cuts. The current focused source-only batch corrects that collision
+and adds duplicate-site indexing/position coverage; it has not been built
+or run. Prior tool passes are not a pass of these changed inputs.
 The following commands describe the available checks, not current results.
 
 From a Visual Studio x64 developer prompt, with output and object files in
@@ -1066,6 +1074,12 @@ instead of stopping at the first one. Each failure identifies its family,
 and recovery errors include kind, part and offset. A nonzero failure count
 keeps the executable unsuccessful. Scope controls likewise collect their
 independent groups and report actual versus expected diagnostic codes.
+Duplicate-site controls cover decoded aliases, steps versus terms, cold
+arms/functions and an independently authored250-part source with a repeated
+site in part248. They require the original local opening-bracket offset,
+permit identical site/block names in separate functions and preserve
+case-sensitive identifiers. Chapter13 site indexing precedes operand/type
+checking within each function; a mixed-invalid control checks that order.
 Sparse-table controls preserve the original call grid while requiring
 read/write access during construction, exact valid-cell stores, unchanged
 source bytes and unchanged byte/initialization tails and invalid row cells.

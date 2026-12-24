@@ -6,13 +6,22 @@ the Windows loader/OS. The delivered verification route requires no Rust,
 Cargo, Node, LLVM, external helper or generated host source. Separate binaries
 in one writable workspace do not establish protected role isolation.
 
-The lead ran frozen development batches cd2cf74, d3d4b70 and 1e590543 on2026-12-24.
+The lead ran frozen development batches cd2cf74, d3d4b70, 1e590543 and fb45a42d on2026-12-24.
 The latest correction batch has not been built, run, linted or tested.
 The lead owns all execution after the next freeze. No complete integrated
 pass or successful bootstrap is asserted. All controls are public development
 controls, not blind or official review. The later paragraphs retain the
 chronological pre-freeze design record; their draft-time statements that
 execution was deferred are not current verification results.
+
+The latest focused source-only correction renames the broad-control RV
+helper after the lead's MSVC collision diagnostic. Its duplicate-site
+checks derive from chapter13 section2, not from compiler verdicts or the
+lead's malformed source. New tiny sources and a separately authored250-part
+subject check function-local decoded uniqueness, cold declarations, exact
+original part/bracket offsets and site-indexing precedence over operand
+errors. No producer subject, implementation, author test or answer key was
+read for this batch. The current changes remain unbuilt and unexecuted.
 
 The original compact/specification contracts and parent-published TARGET.md
 are the semantic inputs. Public input subjects and ISA specifications are

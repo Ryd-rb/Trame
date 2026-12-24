@@ -164,6 +164,19 @@ class SourceDecoder {
             if (block.parameters.size()>256) unsupported(f.part,bn.begin,"block tuple exceeds transfer bound");
             f.blocks.push_back(std::move(block));
         }
+        // Chapter13 validator order indexes every decoded site before
+        // operand/type checking, including cold steps and terminators.
+        // Occurrence identity is function-local, with the original part
+        // and opening bracket retained for a repeated declaration.
+        auto index_site = [&](const Node& n) {
+            const auto& tuple=list(n,f.part);
+            if(tuple.empty())reject(f.part,n.begin,"malformed site");
+            if(!sites.insert(name(tuple[0],f.part)).second)reject(f.part,n.begin,"duplicate site in function");
+        };
+        for(const auto& bn:body){
+            for(const auto& sn:list(bn.items[2],f.part)){arity(sn,4,f.part);index_site(sn);}
+            const Node& tn=bn.items[3];if(list(tn,f.part).size()<2)reject(f.part,tn.begin,"malformed terminator");index_site(tn);
+        }
         require_types(binding_types(f.blocks[0].parameters), f.inputs, f.part, body[0].begin);
         for (size_t bi = 0; bi < body.size(); ++bi) {
             Block& block = f.blocks[bi]; const auto& bn = body[bi];
@@ -172,7 +185,6 @@ class SourceDecoder {
             for (const auto& b : block.parameters) locals.emplace(b.name, std::make_pair(b.type, next++));
             auto head = [&](const Node& n) {
                 Instruction i; i.begin = n.begin; i.end = n.end; i.site = name(n.items[0], f.part);
-                if (!sites.insert(i.site).second) reject(f.part, n.begin, "duplicate site in function");
                 return i;
             };
             for (const auto& sn : list(bn.items[2], f.part)) {
