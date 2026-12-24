@@ -1,5 +1,10 @@
 !s2 (name HostChannels decls [
   [fn rt_min u64 [a b] [[return [select [lt a b] a b]]]]
+  [fn os_utf8 b [text:m] [
+    [if [not [rt_fit text 0 0]] [[return -]]]
+    [if [eq [len text] 0] [[return +]]]
+    [return [rt_ok [MultiByteToWideChar 65001 8 [address text] [len text] 0 0]]]
+  ]]
   [fn rt_wide m [text:m] [
     [if [either [eq text nil] [gt [len text] 131068]] [[return nil]]]
     [if [eq [len text] 0] [[return [new 2]]]]

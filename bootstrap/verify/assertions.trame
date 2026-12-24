@@ -1,0 +1,17 @@
+!s2 (name Assertions decls [
+  [fn test_true v [ok:b label:m] [
+    [if [not ok] [[raise [t_cat 'failed control ' label]]]]
+  ]]
+  [fn test_denied v [errors:m label:m mention:m] [
+    [let reason [getm errors 0]]
+    [if [eq reason nil] [[raise [t_cat 'accepted negative case ' label]]]]
+    [if [both [ne mention nil] [not [t_contains reason mention]]] [
+      [raise [t_three [t_cat 'unexpected error for ' label] ' received ' reason]]
+    ]]
+  ]]
+  [fn test_status u64 [caught:m result] [
+    [let problem [getm caught 0]]
+    [if [ne problem nil] [[t_warn problem] [t_warn '\n'] [return 4]]]
+    [return result]
+  ]]
+])

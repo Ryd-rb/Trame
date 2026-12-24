@@ -1,0 +1,97 @@
+!s2 (name HostTables decls [
+  [fn t_four m [a:m b:m c:m d:m] [
+    [let r [refs 4]]
+    [putm r 0 a] [putm r 1 b] [putm r 2 c] [putm r 3 d]
+    [return r]
+  ]]
+  [fn t_triple m [a:m b:m c:m] [
+    [let r [refs 3]]
+    [putm r 0 a] [putm r 1 b] [putm r 2 c]
+    [return r]
+  ]]
+  [fn t_one m [a:m] [[let r [refs 1]] [putm r 0 a] [return r]]]
+  [fn t_empty m [] [[return [refs 0]]]]
+  [fn t_byte m [n] [[let t [new 1]] [put8 t 0 n] [return t]]]
+  [fn t_dword m [n] [[let t [new 4]] [put32 t 0 n] [return t]]]
+  [fn t_read_num u64 [t:m] [
+    [if [eq [len t] 1] [[return [get8 t 0]]]]
+    [if [eq [len t] 4] [[return [get32 t 0]]]]
+    [require [eq [len t] 8] 125]
+    [return [get64 t 0]]
+  ]]
+  [fn t_nth u64 [r:m i] [[return [t_read_num [getm r i]]]]]
+  [fn t_element_eq b [a:m b:m] [
+    [if [eq a b] [[return +]]]
+    [if [either [eq a nil] [either [eq b nil] [ne [len a] [len b]]]] [[return -]]]
+    [for i 0 [len a] [[if [not [t_eq [getm a i] [getm b i]]] [[return -]]]]]
+    [return +]
+  ]]
+  [fn t_copy_items m [a:m] [
+    [let b [refs [len a]]]
+    [for i 0 [len a] [[putm b i [t_copy [getm a i]]]]]
+    [return b]
+  ]]
+  [fn t_order_insert v [a:m item:m slot] [
+    [let at [t_size a]]
+    [let key [select [eq slot 0] item [getm item [sub slot 1]]]]
+    [t_push a item]
+    [while [gt at 0] [
+      [let prev [t_get a [sub at 1]]]
+      [let name [select [eq slot 0] prev [getm prev [sub slot 1]]]]
+      [if [not [t_before key name]] [[break]]]
+      [t_set a at prev]
+      [set at [sub at 1]]
+    ]]
+    [t_set a at item]
+  ]]
+  [fn t_order m [items:m] [
+    [let sorted [t_list]]
+    [for i 0 [len items] [[t_order_insert sorted [getm items i] 0]]]
+    [return [t_items sorted]]
+  ]]
+  [fn t_name b [s:m] [
+    [if [either [eq s nil] [either [eq [len s] 0] [gt [len s] 96]]] [[return -]]]
+    [for i 0 [len s] [
+      [let c [get8 s i]]
+      [if [or [t_lower c] [t_digit c]] [[continue]]]
+      [if [or [eq i 0] [and [ne c 46] [and [ne c 95] [ne c 45]]]] [[return -]]]
+    ]]
+    [return +]
+  ]]
+  [fn t_table m [] [[return [t_pair [t_list] [t_list]]]]]
+  [fn t_slot u64 [table:m key:m] [
+    [let keys [getm table 0]]
+    [for i 0 [t_size keys] [[if [t_eq [t_get keys i] key] [[return i]]]]]
+    [return [t_size keys]]
+  ]]
+  [fn t_keys m [table:m] [
+    [let a [getm table 0]]
+    [return [t_load a 0 [t_size a]]]
+  ]]
+  [fn t_contains_key b [table:m key:m] [[return [lt [t_slot table key] [t_size [getm table 0]]]]]]
+  [fn t_lookup m [table:m key:m] [
+    [let index [t_slot table key]]
+    [let data [getm table 1]]
+    [return [select [ge index [t_size data]] nil [t_get data index]]]
+  ]]
+  [fn t_fetch m [table:m key:m] [
+    [let value [t_lookup table key]]
+    [if [eq value nil] [[raise [t_cat 'missing key ' key]]]]
+    [return value]
+  ]]
+  [fn t_store v [table:m key:m value:m] [
+    [let i [t_slot table key]]
+    [let data [getm table 1]]
+    [if [eq i [t_size data]] [
+      [t_push [getm table 0] key]
+      [t_push data value]
+    ] [
+      [t_set data i value]
+    ]]
+  ]]
+  [fn t_insert v [table:m key:m value:m] [
+    [if [t_contains_key table key] [[raise [t_cat 'duplicate key ' key]]]]
+    [t_push [getm table 0] key]
+    [t_push [getm table 1] value]
+  ]]
+])
