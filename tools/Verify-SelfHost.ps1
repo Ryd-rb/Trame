@@ -58,7 +58,7 @@ function Get-InputManifest {
               'bootstrap/rivo/seed/controls',"$work/cases",'stdlib','implementation/wire/vectors','implementation/formalizer-demo/development') {
         $dir = Join-Path $repo $sub
         foreach ($item in Get-ChildItem -LiteralPath $dir -File -Recurse | Sort-Object FullName) {
-            if ($item.Extension -cin '.trame','.trc','.hpp','.cpp','.ps1','.cs') {
+            if ($item.Extension -cin '.trame','.trc','.hpp','.h','.cpp','.ps1','.cs') {
                 $files += [IO.Path]::GetRelativePath($repo,$item.FullName).Replace('\','/')
             }
         }
@@ -80,7 +80,7 @@ function Get-InputManifest {
     }
     $entries
 }
-function Save-ToolInputs([string] $Name,[string] $Source) {
+function Save-ToolInputs([string] $Name,[string] $Source,[string] $Output) {
     $record = Get-Content -Raw -LiteralPath "$build/$Name.includes.json" | ConvertFrom-Json
     $vc = [IO.Path]::GetFullPath($env:VCToolsInstallDir).TrimEnd('\') + '\'
     $sdk = [IO.Path]::GetFullPath($env:WindowsSdkDir).TrimEnd('\') + '\'
@@ -92,7 +92,7 @@ function Save-ToolInputs([string] $Name,[string] $Source) {
         $path = [IO.Path]::GetFullPath($item)
         if ($path.StartsWith($root,[StringComparison]::OrdinalIgnoreCase)) {
             $relative = $path.Substring($root.Length).Replace('\','/')
-            if ($relative -notmatch '^bootstrap/(recovery|verify)/[^/]+\.(cpp|hpp)$' -or
+            if ($relative -notmatch '^bootstrap/(recovery|verify)/[^/]+\.(cpp|hpp|h)$' -or
                 !$inventory.Contains($relative) -or $inventory[$relative] -cne (Get-Pin $path)) {
                 throw "Undeclared verification input $path"
             }
@@ -114,7 +114,7 @@ function Save-ToolInputs([string] $Name,[string] $Source) {
     }
     if (!$libs.Count) { throw "No library records for $Name" }
     $facts = [ordered]@{source=$unit;inputs=$sources;libraries=$libs;object=(Get-Pin "$build/$Name.obj");
-        map=(Get-Pin "$build/$Name.map");image=(Get-Pin "$build/$Name.exe")}
+        map=(Get-Pin "$build/$Name.map");image=(Get-Pin "$build/$Output")}
     Write-Record "$batch/logs/build-$Name.inputs.json" ($facts | ConvertTo-Json -Depth 4)
     Copy-Bound "$build/$Name.map" "$batch/logs/build-$Name.map" $facts.map
 }
@@ -174,20 +174,23 @@ function Build-Tools {
         'trame-pair'='recovery/pair_main.cpp';'trame-adversary'='recovery/adversary_main.cpp';
         'recovery-service-tests'='recovery/service_tests.cpp';
         'recovery-proof-tests'='recovery/proof_tests.cpp';'recovery-scope-tests'='recovery/scope_tests.cpp';
-        'recovery-approval-tests'='recovery/approval_tests.cpp';
+        'recovery-approval-bridge-tests'='recovery/approval_bridge_tests.cpp';
+        'recovery-approval-tests'='recovery/approval_tests.cpp';'trame-approval'='recovery/approval_bridge.cpp';
         'trame-closure'='recovery/closure_main.cpp';'recovery-closure-tests'='recovery/closure_tests.cpp';
         'recovery-inventory-tests'='recovery/inventory_tests.cpp';'recovery-tests'='recovery/tests.cpp' }
     $installed = [ordered]@{}
     foreach ($name in $recipe.Keys) {
         Invoke-Group "build-$name" {
             $source = Join-Path $repo ("bootstrap/" + $recipe[$name])
+            $library = $name -ceq 'trame-approval'
+            $file = if ($library) { "$name.dll" } else { "$name.exe" }
             $options = @('/nologo','/std:c++17','/MT','/O2','/EHsc','/utf-8','/W4','/bigobj','/showIncludes',
-                         '/sourceDependencies',"$name.includes.json","/Fo$name.obj","/Fe$name.exe")
+                         '/sourceDependencies',"$name.includes.json","/Fo$name.obj","/Fe$file")
+            if ($library) { $options += '/LD' }
             if ($name -eq 'recovery-verify') { $options += '/DRECOVERY_VERIFY_ONLY' }
             $options += @($source,'/link','/INCREMENTAL:NO','/VERBOSE:LIB',"/MAP:$name.map")
             Invoke-Logged $cl $options $build "$batch/logs/build-$name"
-            Save-ToolInputs $name $source
-            $file = "$name.exe"
+            Save-ToolInputs $name $source $file
             $pin = Get-Pin "$build/$file"
             Copy-Bound "$build/$file" "$tools/$file" $pin
             $installed[$file] = $pin
@@ -208,7 +211,7 @@ function Select-Scope([string] $Folder) {
     Assert-PlainPath $scope
     $script:pins = @{}
     foreach ($name in $installed.Keys) {
-        if ($name -cnotin 'launch.exe','Vault.dll') { $script:pins["bin/$name"] = $installed[$name] }
+        if ($name -cnotin 'launch.exe','Vault.dll','trame-approval.dll') { $script:pins["bin/$name"] = $installed[$name] }
     }
 }
 function Test-SourceSelection {
@@ -221,7 +224,7 @@ function Copy-Inputs([string] $Destination) {
     New-PrivateDirectory $Destination
     Initialize-Boundary $Destination
     foreach ($name in $installed.Keys) {
-        if ($name -cnotin 'launch.exe','Vault.dll') {
+        if ($name -cnotin 'launch.exe','Vault.dll','trame-approval.dll') {
             Copy-Bound "$tools/$name" "$Destination/bin/$name" $installed[$name]
         }
     }
@@ -866,6 +869,29 @@ function Test-Controls {
         Copy-Bound "$batch/archive/model" "$scope/approval-model" '2743501937b003c641533550f4b1f51d8bdb3fb947b2637a778df61f604542ce'
         Start-Stage 'approval-controls' 'bin/recovery-approval-tests.exe' @('approval-model','implementation/profile/um16.trc')
     }
+    Invoke-Group 'approval-adapter' {
+        Import-Vault
+        $path = "$tools/trame-approval.dll"
+        $pin = $installed['trame-approval.dll']
+        $adapter = [Trame.Storage.ApprovalVerifier]::Install($path,$pin)
+        . (Join-Path $repo 'bootstrap/verify/storage.ps1')
+        Assert-Denied 'changed approval verifier' {
+            [Trame.Storage.ApprovalVerifier]::Install($path,('0'*64))
+        } 'already bound'
+        $zero = [byte[]]@(0)
+        $missing = [IO.Path]::GetFullPath("$scope/absent")
+        $answer = $adapter.Confirm($missing,"$missing.trc",'development',$zero,$zero,$zero,$zero,$zero,$null,$null)
+        if ($answer -notin 4,5,6) { throw 'Malformed approval input accepted' }
+    }
+    Invoke-Group 'approval-ffi' {
+        $path = "$tools/trame-approval.dll"
+        $pin = $installed['trame-approval.dll']
+        $test = 'recovery-approval-bridge-tests.exe'
+        if ((Get-Pin "$tools/$test") -cne $installed[$test] -or (Get-Pin $path) -cne $pin) { throw 'Verifier tool mismatch' }
+        # The trusted host control deliberately loads the separate verifier
+        # library. Keep this boundary outside compiler process admission.
+        Invoke-Logged "$tools/$test" @($path,$pin,"$batch/archive/model","$scope/implementation/profile/um16.trc") $scope "$scope/logs/approval-ffi"
+    }
     Invoke-Group 'signature-interface' {
         Import-Vault
         . (Join-Path $repo 'bootstrap/verify/storage.ps1')
@@ -1229,3 +1255,4 @@ if ($failures.Count) {
 }
 Write-Record "$batch/logs/$Mode-$Route-passed" (Get-CampaignPin)
 Write-Host "Completed development campaign $Mode at $batch. Protected and release checks remain separate."
+

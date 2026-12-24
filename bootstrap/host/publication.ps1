@@ -215,9 +215,12 @@ function Assert-PublicationSubject($Bundle,$Services,$Gate) {
     Invoke-TechnicalInspection $label $Bundle $directory
     # The separately built verifier must consume the complete directory
     # and protected current state in the same verification operation.
-    $verifyApproval = $Services.verifyApproval
-    $accepted = & $verifyApproval "$scope/$directory" "$scope/bindings/$label-inspection.trc" $Gate $Bundle.subject
-    if ($accepted -isnot [bool] -or !$accepted) { throw 'Missing independent approval confirmation' }
+    if ($Services.approval -isnot [Trame.Storage.ApprovalVerifier]) { throw 'Independent verifier unavailable' }
+    $status = $Services.approval.Confirm([IO.Path]::GetFullPath("$scope/$directory"),
+        [IO.Path]::GetFullPath("$scope/bindings/$label-inspection.trc"),$Gate.domain,
+        (ConvertTo-ServiceRecord $Gate.identity),$Gate.configuration,(ConvertTo-ServiceRecord $Gate.current),
+        (ConvertTo-ServiceRecord $Bundle.subject),$Gate.approvals,$trial,$Gate.verifier)
+    if ($status -ne 0) { throw 'Missing independent approval confirmation' }
 }
 function Get-PublicationTicket($Vault,$Run,$Services,$Gate) {
     if ($Vault.Status($Run) -ne 'Open' -or $Vault.Optional($Run,'stop') -or $Vault.Optional($Run,'job.unresolved')) {

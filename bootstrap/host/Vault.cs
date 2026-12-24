@@ -530,28 +530,19 @@ namespace Trame.Storage
 // generation or signing interface. Its lifetime is the host process.
 namespace Trame.Storage
 {
-    public sealed class DetachedVerifier
+    internal sealed class PinnedModule
     {
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true, SetLastError=true)]
         static extern IntPtr LoadLibraryExW(string path, IntPtr reserved, uint flags);
         [DllImport("kernel32.dll", CharSet=CharSet.Unicode, ExactSpelling=true)]
         static extern uint GetModuleFileNameW(IntPtr image, StringBuilder name, uint size);
 
-        delegate IntPtr Allocate();
-        delegate void Release(IntPtr handle);
-        delegate int Configure(ulong flags, IntPtr settings);
-        delegate IntPtr ReadKey(IntPtr library, byte[] algorithm, IntPtr options, byte[] key, nuint count);
-        delegate int Begin(IntPtr context, IntPtr pctx, IntPtr digest, IntPtr library, IntPtr options, IntPtr key, IntPtr parameters);
-        delegate int Finish(IntPtr context, byte[] signature, nuint signatureSize, byte[] body, nuint size);
         readonly IntPtr image;
-        readonly string identity;
-        readonly string path;
-        static readonly object sync = new object();
-        static DetachedVerifier instance;
-        T Symbol<T>(string name) where T : Delegate =>
+        internal readonly string identity;
+        internal readonly string path;
+        internal T Symbol<T>(string name) where T : Delegate =>
             Marshal.GetDelegateForFunctionPointer<T>(NativeLibrary.GetExport(image, name));
-
-        DetachedVerifier(string absolute, string pin) {
+        internal PinnedModule(string absolute, string pin) {
             if (!OperatingSystem.IsWindows() || IntPtr.Size != 8 || !Path.IsPathFullyQualified(absolute))
                 throw new PlatformNotSupportedException();
             path = Path.GetFullPath(absolute);
@@ -566,6 +557,24 @@ namespace Trame.Storage
             uint length = GetModuleFileNameW(image, name, (uint)name.Capacity);
             if (length == 0 || length >= name.Capacity || !String.Equals(path, name.ToString(), StringComparison.OrdinalIgnoreCase))
                 throw new InvalidDataException("Unexpected verifier mapping");
+        }
+    }
+
+    public sealed class DetachedVerifier
+    {
+        delegate IntPtr Allocate();
+        delegate void Release(IntPtr handle);
+        delegate int Configure(ulong flags, IntPtr settings);
+        delegate IntPtr ReadKey(IntPtr library, byte[] algorithm, IntPtr options, byte[] key, nuint count);
+        delegate int Begin(IntPtr context, IntPtr pctx, IntPtr digest, IntPtr library, IntPtr options, IntPtr key, IntPtr parameters);
+        delegate int Finish(IntPtr context, byte[] signature, nuint signatureSize, byte[] body, nuint size);
+        readonly PinnedModule library;
+        static readonly object sync = new object();
+        static DetachedVerifier instance;
+        T Symbol<T>(string name) where T : Delegate => library.Symbol<T>(name);
+
+        DetachedVerifier(string absolute, string pin) {
+            library = new PinnedModule(absolute, pin);
             // OPENSSL_INIT_NO_LOAD_CONFIG. No configuration or provider
             // selection is read from model data or sent by a package.
             if (Symbol<Configure>("OPENSSL_init_crypto")(0x80, IntPtr.Zero) != 1)
@@ -574,7 +583,7 @@ namespace Trame.Storage
         public static DetachedVerifier Install(string absolute, string pin) {
             lock (sync) {
                 if (instance == null) instance = new DetachedVerifier(absolute, pin);
-                if (instance.identity != pin || instance.path != Path.GetFullPath(absolute))
+                if (instance.library.identity != pin || instance.library.path != Path.GetFullPath(absolute))
                     throw new InvalidOperationException("Verifier already bound");
                 return instance;
             }
@@ -599,6 +608,121 @@ namespace Trame.Storage
                     } finally { Symbol<Release>("EVP_MD_CTX_free")(ctx); }
                 } finally { Symbol<Release>("EVP_PKEY_free")(pk); }
             } finally { Symbol<Release>("OSSL_LIB_CTX_free")(lib); }
+        }
+    }
+}
+
+namespace Trame.Storage
+{
+    // Match bootstrap/recovery/approval_bridge.h. Trusted application
+    // state is borrowed under a read lease for this single call only.
+    public sealed class ApprovalVerifier
+    {
+        [StructLayout(LayoutKind.Sequential, Pack=8)]
+        struct View { public IntPtr address; public ulong length; }
+        [StructLayout(LayoutKind.Sequential, Pack=8)]
+        struct State {
+            public uint size, domain;
+            public View authorities, configuration, head, subject;
+        }
+        [StructLayout(LayoutKind.Sequential, Pack=8)]
+        struct Request {
+            public uint size, domain;
+            public View directory, pins, approvals, trial;
+            public uint hasTrial, reserved;
+        }
+        [StructLayout(LayoutKind.Sequential, Pack=8)]
+        struct Callbacks {
+            public uint size, version;
+            public IntPtr context, current, verify;
+        }
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate uint Version();
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate int Check(ref Request request, ref Callbacks callbacks, IntPtr diagnostics, ulong capacity, out ulong written);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate int Current(IntPtr context, out State state);
+        [UnmanagedFunctionPointer(CallingConvention.Cdecl)]
+        delegate int VerifyBytes(IntPtr context, IntPtr key, IntPtr message, ulong size, IntPtr signature);
+
+        sealed class Inputs : IDisposable {
+            readonly List<GCHandle> handles = new List<GCHandle>(8);
+            View Keep(byte[] data, ulong count) {
+                var h = GCHandle.Alloc(data, GCHandleType.Pinned);
+                handles.Add(h);
+                return new View { address=h.AddrOfPinnedObject(), length=count };
+            }
+            public View Copy(byte[] bytes) {
+                if (bytes == null || bytes.Length == 0 || bytes.Length > 4194304) throw new InvalidDataException();
+                return Keep((byte[])bytes.Clone(), (ulong)bytes.Length);
+            }
+            public View PathView(string file) {
+                if (!Path.IsPathFullyQualified(file) || file.Length > 32767 || file.IndexOf('\0') >= 0)
+                    throw new InvalidDataException();
+                return Keep(new UnicodeEncoding(false,false,true).GetBytes(file), (ulong)file.Length);
+            }
+            public void Dispose() {
+                foreach (var h in handles) h.Free();
+                handles.Clear();
+            }
+        }
+        readonly PinnedModule library;
+        readonly Check check;
+        static ApprovalVerifier instance;
+        static readonly object sync = new object();
+        ApprovalVerifier(string file, string sha256) {
+            library = new PinnedModule(file,sha256);
+            if (Marshal.SizeOf<State>() != 72 || Marshal.SizeOf<Request>() != 80 || Marshal.SizeOf<Callbacks>() != 32 ||
+                library.Symbol<Version>("trame_approval_abi_v1")() != 1)
+                throw new InvalidDataException("Approval ABI");
+            check = library.Symbol<Check>("trame_approval_check_v1");
+        }
+        public static ApprovalVerifier Install(string file, string sha256) {
+            lock (sync) {
+                if (instance == null) instance = new ApprovalVerifier(file,sha256);
+                if (instance.library.identity != sha256 || instance.library.path != Path.GetFullPath(file))
+                    throw new InvalidOperationException("Approval verifier already bound");
+                return instance;
+            }
+        }
+        static byte[] Read(IntPtr source, int length) {
+            if (source == IntPtr.Zero || length < 1 || length > 4194304) throw new InvalidDataException();
+            var data = new byte[length];
+            Marshal.Copy(source,data,0,length);
+            return data;
+        }
+        public int Confirm(string directory, string pins, string domain, byte[] authorities, byte[] configuration,
+            byte[] head, byte[] subject, byte[] approvals, byte[] trial, DetachedVerifier verifier) {
+            uint code = domain switch { "development" => 0u, "operational" => 1u, _ => throw new InvalidDataException() };
+            using var memory = new Inputs();
+            var state = new State { size=72, domain=code, authorities=memory.Copy(authorities),
+                configuration=memory.Copy(configuration), head=memory.Copy(head), subject=memory.Copy(subject) };
+            var request = new Request { size=80, domain=code, directory=memory.PathView(directory),
+                pins=memory.PathView(pins), approvals=memory.Copy(approvals) };
+            if (trial != null) { request.trial = memory.Copy(trial); request.hasTrial = 1; }
+            int confirmations = 0, verifications = 0;
+            Current current = (IntPtr context, out State destination) => {
+                destination = state;
+                ++confirmations;
+                return 0;
+            };
+            VerifyBytes verify = (context,key,body,count,signature) => {
+                try {
+                    if (verifier == null) return 5;
+                    if (count == 0 || count > 4194304) return 4;
+                    if (!verifier.Verify(Read(key,32),Read(body,(int)count),Read(signature,64))) return 4;
+                    ++verifications;
+                    return 0;
+                } catch { return 6; }
+            };
+            var callbacks = new Callbacks { size=32, version=1, current=Marshal.GetFunctionPointerForDelegate(current),
+                verify=Marshal.GetFunctionPointerForDelegate(verify) };
+            try {
+                int status = check(ref request,ref callbacks,IntPtr.Zero,0,out _);
+                if (status == 0 && (confirmations < 2 || verifications < (trial == null ? 6 : 7)))
+                    throw new InvalidDataException("Incomplete verification callbacks");
+                return status;
+            } finally { GC.KeepAlive(current); GC.KeepAlive(verify); }
         }
     }
 }
