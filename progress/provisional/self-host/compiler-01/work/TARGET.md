@@ -2832,3 +2832,23 @@ program and MAP is the compact sequence of PC pairs. The private
 read-only Windows SQLite projection, duplicate rows, stale values,
 altered maps, coincident targets and the original public database.
 No specialization is eligible for ordinary M1 release.
+
+## W1 offline preview
+
+`preview SOURCE --template FILE` (file operation 33) runs the complete
+`web-um16/1` path and returns a single offline HTML document on stdout.
+The template selects one immutable host. In `preview.html.in` replace
+[6247,6256) with standard padded base64 of the entire emitted module,
+without line breaks. The 7261-byte template has SHA-256
+`208b78acdc3c78c8d4ca89e4a8701d0b14ee0b04b6761c356cde1204dd171a01`.
+The optional workshop in the original `browser/Colorfield.html` replaces
+[8792,9224) by the same rule. It requires the exact 164-byte
+`examples/rgb565.trame` with SHA-256
+`09857dbd9b42c73ede1449151ac27551e41c607cada18fd01dd2d88031d215a0`
+and the 20369-byte original document with SHA-256
+`0cdb689d9610ad4e028b65821325ac6671bc6e9d53fb337ca3b8cf858e94d57d`.
+Reject other templates and workshop source mismatches (252, part 1).
+The checked export verifies the named input against the complete W1
+product and the transport against its module, again on the staged
+file. This authenticates neither a browser nor its display. The workshop
+is for manual use only.

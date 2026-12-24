@@ -83,3 +83,10 @@ All builds use baseline x64 instructions, including `-Portable`.
 The application executable is standalone. Keep its verification evidence
 separate. Local development checks grant no protected or release authority.
 Never run a monitored code.bin file as an operating-system executable.
+
+For a standalone browser preview, use a compact `!u1` file with
+`-Target preview/1 -Product NEW.html`. The exporter checks the complete
+WebAssembly product and the exact offline document. The optional
+`-Target colorfield/1` workshop accepts only the original
+`examples/rgb565.trame` from the source distribution. Both use a
+browser with WebAssembly support. Open them manually.

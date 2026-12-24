@@ -372,7 +372,7 @@ function Export-CheckedProduct([string] $Kit,[string] $Digest,[string] $InputPat
                                [Collections.IDictionary] $Arguments) {
     $targets = @('windows-x64','client/1','um16/1','web-um16/1','rv64i/1','x86-64/1','aarch64/1',
         'rv64-lab/1','kernel/1','graphics/1','web-app/1','systems/1','rivo.sys-x64/1',
-        'rivo.fragments/1','rivo.chain/1')
+        'rivo.fragments/1','rivo.chain/1','preview/1','colorfield/1')
     if ($Profile -cnotin $targets) { throw "Unsupported product profile $Profile" }
     $paths = @($InputPath)
     $options = @()
@@ -404,6 +404,34 @@ function Export-CheckedProduct([string] $Kit,[string] $Digest,[string] $InputPat
     Copy-ExportTools @($compiler,$checker)
     foreach ($sub in 'products','replays') { New-PrivateDirectory "$scope/$sub" }
     Write-Record "$scope/logs/sources.json" ($initial | ConvertTo-Json)
+    if ($Profile -cin 'preview/1','colorfield/1') {
+        if ($options.Count -or ![IO.File]::Exists($InputPath)) { throw 'Preview takes a single UM16 source file' }
+        $template = "$Kit/bin/preview.html.in"
+        if ($Profile -ceq 'colorfield/1') {
+            if ($initial[$InputPath] -cne '09857dbd9b42c73ede1449151ac27551e41c607cada18fd01dd2d88031d215a0') {
+                throw 'The workshop requires the exact published example'
+            }
+            $template = "$Kit/bin/Colorfield.html"
+        }
+        Test-Program 'candidate' 'web-um16/1' $InputPath -Compiler $compiler -Direct
+        Start-Stage 'preview' $compiler @('preview',$InputPath,'--template',$template)
+        $wasm = 'products/candidate/program.wasm'
+        $html = 'logs/preview.out'
+        $pin = Get-Pin "$scope/$html"
+        Start-Stage 'transport' $checker @('preview',$template,$wasm,$html)
+        Copy-Bound "$scope/$html" $stage $pin
+        Start-Stage 'delivery-subject' $checker @('source-bound','web-um16/1',$InputPath,'products/candidate')
+        Start-Stage 'delivery-page' $checker @('preview',$template,$wasm,$stage)
+        Confirm-SourcePins $paths $initial
+        Confirm-Installation $Kit $Digest
+        if ((Get-Pin $stage) -cne $pin) { throw 'Preview changed before delivery' }
+        [IO.File]::Move($stage,$Dest)
+        if ((Get-Pin $Dest) -cne $pin) { throw 'Preview changed during delivery' }
+        $subject = Get-Pin "$scope/products/candidate/manifest.trc"
+        Write-Record "$scope/logs/export.trc" "!1 (format trame.preview-export/1 installation '$Digest' manifest '$subject' page '$pin' target $Profile)"
+        Write-Host "Exported $Dest SHA-256 $pin"
+        return
+    }
     $descriptor = if ($Profile -ceq 'client/1') { $InputPath } else { '' }
     Test-Program 'candidate' $Profile $InputPath -Options $options -Compiler $compiler -Descriptor $descriptor -Direct
     $candidate = 'products/candidate'
@@ -504,7 +532,7 @@ $kit = [IO.Path]::GetFullPath($PSScriptRoot)
 $base = (Get-Location).ProviderPath
 if ($Source -or $Target -or $Product) {
     if (!$Source -or !$Target -or !$Product -or $Application -or $OutputFile -or $Device -or $Unit -or $Tune.Count) {
-        throw 'Specify -Source PATH -Target PROFILE -Product NEW_DIRECTORY for a non-application package'
+        throw 'Specify -Source PATH -Target PROFILE -Product NEW_PATH for a non-application package or preview'
     }
     $opts = [ordered]@{'--job'=$Job;'--image'=$Image;'--plan'=$Plan;'--module'=$Module}
     Export-CheckedProduct $kit $InstallationPin ([IO.Path]::GetFullPath($Source,$base)) $Target `

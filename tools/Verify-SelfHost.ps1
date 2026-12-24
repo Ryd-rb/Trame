@@ -33,10 +33,12 @@ $interpreter = 'bin/recovery.exe'
 $seedGrammar = @('progress/0001-compact.md','design/spec/13-systems-format.md','design/spec/15-lowering.md')
 $inputNames = $seedGrammar + @('bootstrap/rivo/seed/seed.trame','bootstrap/rivo/seed/pins.trc',
     'bootstrap/rivo/seed/evidence/chain.trc',$hardware,'compiler.trc','client.trc','bootstrap/rebuild/evidence/batch.trc',
+    "$work/preview.html.in",'browser/Colorfield.html','examples/rgb565.trame',
     'examples/split.trame','examples/split.contract.trc','benchmarks/hardware/evidence/rv64.trc',
     'bootstrap/portable/evidence/powers.trc','examples/put.trame','examples/palette.trame',
     'tools/Verify-SelfHost.ps1','tools/Export-Trame.ps1','tools/History.ps1','tools/Session.ps1','tools/Project.ps1',
-    'design/tasks.json','design/acceptance.json','design/spec/02-um16.md','progress/closed-01.tar.br',
+    'design/fixtures/isa.json','design/fixtures/split.json','design/examples/split/expected.json',
+    'design/examples/split/contract.json','design/tasks.json','design/acceptance.json','design/spec/02-um16.md','progress/closed-01.tar.br',
     'implementation/profile/um16.trc','design/examples/external/offsets.sqlite','design/examples/external/observe.json',
     'design/examples/external/batch.json','design/examples/external/guarded.json',
     'bootstrap/verify/INSTALLED.md','bootstrap/verify/launch.cpp')
@@ -174,6 +176,7 @@ function Build-Tools {
         'trame-pair'='recovery/pair_main.cpp';'trame-adversary'='recovery/adversary_main.cpp';
         'recovery-service-tests'='recovery/service_tests.cpp';
         'recovery-proof-tests'='recovery/proof_tests.cpp';'recovery-scope-tests'='recovery/scope_tests.cpp';
+        'recovery-preview-tests'='recovery/preview_tests.cpp';
         'recovery-approval-bridge-tests'='recovery/approval_bridge_tests.cpp';
         'recovery-approval-tests'='recovery/approval_tests.cpp';'trame-approval'='recovery/approval_bridge.cpp';
         'trame-closure'='recovery/closure_main.cpp';'recovery-closure-tests'='recovery/closure_tests.cpp';
@@ -806,6 +809,11 @@ function Test-Clients {
 function Test-Programs {
     foreach ($dir in 'bindings','products','inputs','replays') { New-PrivateDirectory "$scope/$dir" }
     Test-Native
+    Invoke-Group 'kit-programs' {
+        Import-Vault
+        . (Join-Path $repo 'bootstrap/verify/kit.ps1')
+        Test-KitPrograms
+    }
     Invoke-Group 'public-exchange' { . (Join-Path $repo 'bootstrap/verify/exchange.ps1'); Test-Exchange }
     Invoke-Group 'synthesis' {
         . (Join-Path $repo 'bootstrap/verify/exchange.ps1')
@@ -859,6 +867,10 @@ function Test-Controls {
     Invoke-Group 'independent-controls' { Start-Stage 'controls' 'bin/recovery-tests.exe' }
     Invoke-Group 'independent-inference' { Start-Stage 'proof-controls' 'bin/recovery-proof-tests.exe' }
     Invoke-Group 'independent-scope' { Start-Stage 'scope-controls' 'bin/recovery-scope-tests.exe' }
+    Invoke-Group 'independent-preview' {
+        Copy-Bound "$repo/$work/preview.html.in" "$scope/preview-template" $original["$work/preview.html.in"]
+        Start-Stage 'preview-controls' 'bin/recovery-preview-tests.exe' @('preview-template')
+    }
     Invoke-Group 'independent-um16' { Start-Stage 'um16-controls' 'bin/recovery-inventory-tests.exe' }
     Invoke-Group 'independent-services' { Start-Stage 'service-controls' 'bin/recovery-service-tests.exe' }
     Invoke-Group 'independent-closure' {
@@ -948,6 +960,8 @@ function New-Installation([string] $Kit) {
         @('bin/tramec-native.exe',"$scope/C3/program.exe",$pins['C3/program.exe']),
         @('bin/tramec.exe',"$scope/$client",$apps[$client]),
         @('bin/emit.trame',"$scope/bootstrap/rivo/sys/emit.trame",$original['bootstrap/rivo/sys/emit.trame']),
+        @('bin/preview.html.in',"$repo/$work/preview.html.in",$original["$work/preview.html.in"]),
+        @('bin/Colorfield.html',"$repo/browser/Colorfield.html",$original['browser/Colorfield.html']),
         @('bin/player.trame',"$scope/$player",$original[$player]),
         @('verify/launch.exe',"$tools/launch.exe",$installed['launch.exe']),
         @('verify/recovery-verify.exe',"$tools/recovery-verify.exe",$installed['recovery-verify.exe']),
@@ -1111,6 +1125,16 @@ function Install-DevelopmentTools {
     }
     Invoke-Group 'fresh-web' {
         Test-InstalledProduct $stage $digest 'web-um16' 'web-um16/1' 'examples/split.trame' 'program.wasm'
+    }
+    Invoke-Group 'fresh-preview' {
+        $script = "$stage/Export-Trame.ps1"
+        if ((Get-Pin $script) -cne $original['tools/Export-Trame.ps1']) { throw 'Unbound installation script' }
+        $dest = "$consumer/preview.html"
+        & $script -Source "$scope/examples/split.trame" -Target 'preview/1' -Product $dest `
+            -Evidence "$consumer/preview-evidence" -InstallationPin $digest
+        Start-Stage 'fresh-transport' $checker @('preview',"$stage/bin/preview.html.in",'products/web-um16/program.wasm',$dest)
+        Start-Stage 'reject-template' 'C3/program.exe' @('preview','examples/split.trame','--template','compiler.trc') @(4)
+        Start-Stage 'reject-truncated' $checker @('preview',"$stage/bin/preview.html.in",'products/web-um16/program.wasm',"$stage/bin/preview.html.in") @(4)
     }
     Invoke-Group 'fresh-refusals' { Test-InstalledRefusal $stage $digest }
     Invoke-Group 'fresh-cpu' { Test-InstalledExport $stage $digest 'clock' 'bootstrap/surface/sample' $false }
