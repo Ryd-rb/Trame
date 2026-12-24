@@ -180,3 +180,22 @@ premises, alongside alignment, role isolation and all release obligations.
 The healthy UM16 circuit/fault exclusions are checked exactly; no physical,
 symbolic component or hardware fault proof is asserted by this port.
 Every M1 source edit and public control remains unexecuted.
+
+The pair/adversary processes and helper APIs use only their public
+INTERFACE.md contracts, normative M1/compact specifications and the lead's
+explicit closed wire/schema additions. No legacy implementation, expected
+process response or fixture evaluator was read. Stdio framing is shared
+only inside this independent recovery implementation. Pair uses the full
+exact-integer contract comparison; adversary creates independent source
+and binary ledgers, streams, witnesses and subject identities. All hashes
+bind the original complete bytes. No input metadata authorizes a path,
+command, tool, process capability, publication or model substitution.
+
+The proof, identity-map, evidence, objective-history and revision helpers
+check bounded structural/formal obligations only. A supplied human origin
+or successful formal comparison cannot authenticate intake or critic
+isolation. Unknown rules and missing evidence never become positive proof.
+Installed process identity, protected inputs, framing/exit enforcement,
+agreement freshness and all external alignment/release obligations stay
+with the trusted caller. Their separate development controls remain
+unexecuted until the complete batch freeze.

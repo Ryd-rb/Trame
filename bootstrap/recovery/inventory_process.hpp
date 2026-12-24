@@ -1,5 +1,6 @@
 #pragma once
 #include "m1_inventory.hpp"
+#include "service_transport.hpp"
 #ifdef _WIN32
 #include <fcntl.h>
 #include <io.h>
@@ -12,12 +13,9 @@
 namespace recovery {
 using M1Frame=std::array<std::vector<uint8_t>,8>;
 inline M1Frame m1_read_frame(std::istream& input){
-    auto byte=[&](){int value=input.get();if(value==std::char_traits<char>::eof()){if(input.bad())throw M1Diagnostic("checker.io","cannot read inventory frame",65536,6);m1_reject("transport.frame","inventory frame is truncated");}return static_cast<uint8_t>(value);};
-    const uint8_t magic[]={0x54,0x52,0x49,0x4e,0x56,0x31,0,0};for(auto expected:magic)if(byte()!=expected)m1_reject("transport.frame","inventory frame header must be TRINV1 plus two zero bytes");M1Frame frame;
-    for(auto& raw:frame){uint32_t count=0;for(unsigned j=0;j<4;++j)count|=uint32_t(byte())<<(8*j);if(count>4194304)m1_unresolved("transport.size","inventory framed input exceeds4MiB");raw.resize(count);for(auto& value:raw)value=byte();}
-    int extra=input.get();if(extra!=std::char_traits<char>::eof())m1_reject("transport.suffix","inventory frame has bytes after its eighth record");if(input.bad())throw M1Diagnostic("checker.io","cannot check inventory frame end",65536,6);return frame;
+    return service_frame<8>(input,{0x54,0x52,0x49,0x4e,0x56,0x31,0,0});
 }
-inline std::vector<uint8_t> m1_frame_bytes(const M1Frame& frame){std::vector<uint8_t> bytes={0x54,0x52,0x49,0x4e,0x56,0x31,0,0};for(auto& raw:frame){if(raw.size()>4194304)m1_unresolved("transport.size","inventory framed input exceeds4MiB");for(unsigned j=0;j<4;++j)bytes.push_back(static_cast<uint8_t>(raw.size()>>(8*j)));bytes.insert(bytes.end(),raw.begin(),raw.end());}return bytes;}
+inline std::vector<uint8_t> m1_frame_bytes(const M1Frame& frame){return service_frame_bytes<8>(frame,{0x54,0x52,0x49,0x4e,0x56,0x31,0,0});}
 inline M1Verified m1_verify_frame(M1Frame frame){std::array<std::vector<uint8_t>,7> subjects;for(size_t j=0;j<7;++j)subjects[j]=std::move(frame[j+1]);return m1_verify(std::move(frame[0]),std::move(subjects));}
 inline void m1_exclusive_write(const fs::path& path,const uint8_t* bytes,size_t count){
     plain_directory(fs::absolute(path).parent_path());

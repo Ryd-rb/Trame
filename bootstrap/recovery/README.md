@@ -32,8 +32,12 @@ cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /DRECOVERY_VERIFY_ONLY /Fe:recovery-veri
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-tests.exe C:\path\to\Trame\bootstrap\recovery\tests.cpp
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:trame-inventory.exe C:\path\to\Trame\bootstrap\recovery\inventory_main.cpp /link /OPT:REF
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-inventory-tests.exe C:\path\to\Trame\bootstrap\recovery\inventory_tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:trame-pair.exe C:\path\to\Trame\bootstrap\recovery\pair_main.cpp /link /OPT:REF
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:trame-adversary.exe C:\path\to\Trame\bootstrap\recovery\adversary_main.cpp /link /OPT:REF
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-service-tests.exe C:\path\to\Trame\bootstrap\recovery\service_tests.cpp
 recovery-tests.exe
 recovery-inventory-tests.exe
+recovery-service-tests.exe
 ```
 
 The executable has these development interfaces:
@@ -602,6 +606,47 @@ ISA/math/metadata/identity/coverage, poisoned ledgers, all final stream fields,
 duplicates/missing inputs and framing. Real process modes, no-replace and
 host integration controls are scheduled by the lead's existing public
 exchange harness. No command or control has been executed in this batch.
+
+Two additional independent stdio services have no compiler or file-output
+command:
+
+```text
+trame-pair --stdin
+trame-adversary --stdin
+```
+
+Pair receives TRPAIR1 plus NUL and two u32-length-framed original contracts,
+then exact EOF. It binds both raw digests after complete framing, preserves
+them on contract errors, compares objective/revision/exact tick constraints
+and all65536 mathematical triples, and emits the closed trame.pair/1 record
+without LF. Agreement uses alignment.equal and checked65536. Every failure
+uses checked0. Formal agreement supplies no human-intent or role authority.
+
+Adversary receives TRADV1 plus two NULs and the original contract, !u1
+source and UM16 binary in three u32-length-framed records. It independently
+checks complete source/binary identity, full-domain behavior, actual steps,
+every labeled outcome and terminal, and returns fresh source/binary
+StageResults and evidence. Its canonical trame.adversary-result/1 record
+ends in one LF. Invalid framing has null inputs; otherwise exact input
+artifacts remain bound even on failure. Failure has one bounded Finding and
+null value. Detail truncation counts4096 Unicode scalars, without splitting
+UTF-8. Both processes use exits0/4/5/6 and treat stdout failure as6.
+
+The separate helper APIs in adversary_helpers.hpp admit only
+um16-finite/1 complete finite proofs; check every ordered [i,i] instruction
+map including cold code; require exact named evidence sets; bind nonempty
+objective history to each original objective artifact and immediate parent;
+and preserve frozen objective, tick bound and every full-domain result
+across byte-changing strictly increasing revisions. Unknown/missing proofs
+or evidence remain unresolved. Objectives retain a1MiB individual bound;
+history is bounded to65536 entries and64MiB retained bytes. These helpers
+are outside the standalone three-record service ABI and issue no authority.
+
+`recovery-service-tests.exe` takes no arguments. Its source-only controls
+cover contract/result/constraint differences, first boundary witnesses,
+raw identity, framing, all-site versus outcome coverage, exact helper
+bindings, missing/stale evidence, lineage, revision and proof failures.
+It has not been built or run.
 
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import
