@@ -1,0 +1,142 @@
+!s1 (name RegionBuild entry build_rv_lab decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import compile procedure compile_contract]
+  [import search_count procedure search_count_contract]
+  [import set_word procedure set_word_contract]
+  [import copy_range procedure copy_range_contract]
+  [import optimize procedure optimize_contract]
+  [import rec_text procedure rec_text_contract]
+  [import site_byte procedure site_byte_contract]
+  [import lab_rows procedure lab_rows_contract]
+  [import byte_equal procedure byte_equal_contract]
+  [import lab_selection procedure lab_selection_contract]
+  [import lab_cuts procedure lab_cuts_contract]
+  [import store_entry procedure store_entry_contract]
+  [import lab_report procedure lab_report_contract]
+  [import lab_bundle procedure lab_bundle_contract]
+  [import get_word procedure get_word_contract]
+  [import m2_plan procedure m2_plan_contract]
+  [import lab_select procedure lab_select_contract]
+  [import plan_gate procedure plan_gate_contract]
+  [import lab_decode procedure lab_decode_contract]
+  [import lab_domain procedure lab_domain_contract]
+  [fn lab_compile [ptr u64 ptr u64] [u8 u64] lab_compile_contract [
+    [entry [[src ptr] [n u64] [w ptr] [choice u64]] [
+      [s0 [[raw ptr]] [call byte_ptr] [w [u64 '1024']]]
+      [s1 [[post ptr]] [call byte_ptr] [w [u64 '2048']]]
+      [s2 [[text ptr]] [call byte_ptr] [w [u64 '33554432']]]
+      [s3 [[s u8] [size u64]] [call compile] [src n raw [u64 '264']]]
+      [s4 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s5 if ok [source [src n w choice raw post text size]] [fail [s size]]]]
+    [source [[src ptr] [n u64] [w ptr] [choice u64] [raw ptr] [post ptr] [text ptr] [size u64]] [
+      [s6 [[count u64]] [call search_count] [raw]]
+      [s7 [] [call set_word] [w [u64 '2'] count]]
+      [s8 [[opt bool]] [eq] [choice [u64 '19']]]
+    ] [s9 if opt [powers [src n w post text count]] [plain [src n w raw post text size count]]]]
+    [plain [[src ptr] [n u64] [w ptr] [raw ptr] [post ptr] [text ptr] [size u64] [count u64]] [
+      [s10 [[s u8] [a u64]] [call copy_range] [src [u64 '0'] n text [u64 '4194304'] [u64 '0']]]
+      [s11 [[t u8] [b u64]] [call copy_range] [raw [u64 '0'] size post [u64 '264'] [u64 '0']]]
+      [s12 [] [call set_word] [w [u64 '6'] n]]
+    ] [s13 ret [[u8 '0'] count]]]
+    [powers [[src ptr] [n u64] [w ptr] [post ptr] [text ptr] [count u64]] [
+      [s14 [[s u8] [size u64]] [call optimize] [src n post [u64 '264']]]
+      [s15 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s16 if ok [render [w post text count size]] [fail [s size]]]]
+    [render [[w ptr] [post ptr] [text ptr] [count u64] [size u64]] [
+      [s17 [[image ptr]] [call byte_ptr] [post [u64 '8']]]
+      [s18 [[a u64]] [call rec_text] [text [u64 '0'] [u128 '3241249']]]
+      [s19 [[b u64]] [call site_byte] [text [u64 '4194304'] a [u8 '10']]]
+      [s20 [[length u64]] [call lab_rows] [text b image count [bool +]]]
+      [s21 [] [call set_word] [w [u64 '6'] length]]
+      [s22 [[fresh ptr]] [call byte_ptr] [w [u64 '5120']]]
+      [s23 [[s u8] [k u64]] [call compile] [text length fresh [u64 '264']]]
+      [s24 [[valid bool]] [eq] [s [u8 '0']]]
+      [s25 [[equal bool]] [eq] [k size]]
+      [s26 [[ok bool]] [and] [valid equal]]
+    ] [s27 if ok [check [post fresh size count]] [fail [[u8 '89'] k]]]]
+    [check [[post ptr] [fresh ptr] [size u64] [count u64]] [
+      [s28 [[match bool]] [call byte_equal] [post fresh size]]
+    ] [s29 if match [done [count]] [fail [[u8 '89'] count]]]]
+    [done [[n u64]] [
+    ] [s30 ret [[u8 '0'] n]]]
+    [fail [[s u8] [detail u64]] [
+    ] [s31 ret [s detail]]]
+  ]]
+  [fn lab_export [ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] lab_export_contract [
+    [entry [[w ptr] [sel ptr] [cuts ptr] [target ptr] [binary ptr] [map ptr] [code ptr] [info ptr]] [
+      [s0 [[portable ptr]] [call byte_ptr] [w [u64 '37748736']]]
+      [s1 [[a u64]] [call lab_selection] [sel w code]]
+      [s2 [[b u64]] [call lab_cuts] [cuts w [u64 '0']]]
+      [s3 [[c u64]] [call lab_cuts] [target w [u64 '1']]]
+      [s4 [[d u64]] [call lab_cuts] [binary w [u64 '2']]]
+      [s5 [[e u64]] [call lab_cuts] [portable w [u64 '3']]]
+      [s6 [] [call set_word] [w [u64 '12'] e]]
+      [s7 [] [call store_entry] [info [u64 '0'] a b c d]]
+      [s8 [[p bool]] [le] [a [u64 '4194304']]]
+      [s9 [[q bool]] [le] [b [u64 '4194304']]]
+      [s10 [[r bool]] [le] [c [u64 '4194304']]]
+      [s11 [[s bool]] [le] [d [u64 '4194304']]]
+      [s12 [[t bool]] [le] [e [u64 '4194304']]]
+      [s13 [[x bool]] [and] [p q]]
+      [s14 [[y bool]] [and] [r s]]
+      [s15 [[z bool]] [and] [x y]]
+      [s16 [[room bool]] [and] [z t]]
+    ] [s17 if room [replay [w sel cuts target binary map code info b]] [full [[u64 '4194304']]]]]
+    [replay [[w ptr] [sel ptr] [cuts ptr] [target ptr] [binary ptr] [map ptr] [code ptr] [info ptr] [b u64]] [
+      [s18 [[s u8] [size u64]] [call lab_report] [w cuts b]]
+      [s19 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s20 if ok [bundle [w sel cuts target binary map code info size]] [fail [s size]]]]
+    [bundle [[w ptr] [sel ptr] [cuts ptr] [target ptr] [binary ptr] [map ptr] [code ptr] [info ptr] [size u64]] [
+      [s21 [] [call set_word] [w [u64 '8'] size]]
+      [s22 [[length u64]] [call lab_bundle] [w info sel cuts target binary code map]]
+      [s23 [[ok bool]] [le] [length [u64 '16777216']]]
+    ] [s24 if ok [finish [w info length]] [full [length]]]]
+    [finish [[w ptr] [info ptr] [length u64]] [
+      [s25 [[bytes u64]] [call get_word] [w [u64 '7']]]
+      [s26 [] [call set_word] [info [u64 '4'] length]]
+      [s27 [] [call set_word] [info [u64 '5'] bytes]]
+      [s28 [] [call set_word] [info [u64 '6'] [u64 '14']]]
+    ] [s29 ret [[u8 '0'] [u64 '1'] bytes]]]
+    [full [[n u64]] [
+    ] [s30 ret [[u8 '222'] [u64 '1'] n]]]
+    [fail [[s u8] [n u64]] [
+    ] [s31 ret [s [u64 '1'] n]]]
+  ]]
+  [fn build_rv_lab [ptr u64 ptr ptr ptr ptr ptr ptr ptr ptr ptr] [u8 u64 u64] build_rv_lab_contract [
+    [entry [[src ptr] [n u64] [w ptr] [sel ptr] [cuts ptr] [target ptr] [binary ptr] [map ptr] [code ptr] [info ptr] [ctl ptr]] [
+      [s0 [[plan ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s1 [[len u64]] [call get_word] [ctl [u64 '10']]]
+      [s2 [[choice u64] [base u64] [pins u64] [last u64]] [call m2_plan] [plan len]]
+      [s3 [[lab bool]] [le] [[u64 '14'] choice]]
+    ] [s4 if lab [source [src n w sel cuts target binary map code info plan len choice base pins]] [fail [[u8 '91'] base]]]]
+    [source [[src ptr] [n u64] [w ptr] [sel ptr] [cuts ptr] [target ptr] [binary ptr] [map ptr] [code ptr] [info ptr] [plan ptr] [len u64] [choice u64] [base u64] [pins u64]] [
+      [s5 [] [call set_word] [w [u64 '0'] choice]]
+      [s6 [] [call set_word] [w [u64 '1'] base]]
+      [s7 [[s u8] [count u64]] [call lab_compile] [src n w choice]]
+      [s8 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s9 if ok [select [w sel cuts target binary map code info plan len choice base pins count]] [fail [s count]]]]
+    [select [[w ptr] [sel ptr] [cuts ptr] [target ptr] [binary ptr] [map ptr] [code ptr] [info ptr] [plan ptr] [len u64] [choice u64] [base u64] [pins u64] [count u64]] [
+      [s10 [[image ptr]] [call byte_ptr] [w [u64 '2056']]]
+      [s11 [[words u64]] [call lab_select] [image count w code choice]]
+      [s12 [[match bool]] [lt] [[u64 '0'] words]]
+    ] [s13 if match [gate [w sel cuts target binary map code info plan len base pins words]] [fail [[u8 '221'] choice]]]]
+    [gate [[w ptr] [sel ptr] [cuts ptr] [target ptr] [binary ptr] [map ptr] [code ptr] [info ptr] [plan ptr] [len u64] [base u64] [pins u64] [words u64]] [
+      [s14 [[bytes u64]] [mul] [words [u64 '4']]]
+      [s15 [] [call set_word] [w [u64 '3'] words]]
+      [s16 [] [call set_word] [w [u64 '7'] bytes]]
+      [s17 [[valid bool] [detail u64]] [call plan_gate] [plan len [u64 '2'] base pins code bytes w]]
+    ] [s18 if valid [decode [w sel cuts target binary map code info words]] [fail [[u8 '91'] detail]]]]
+    [decode [[w ptr] [sel ptr] [cuts ptr] [target ptr] [binary ptr] [map ptr] [code ptr] [info ptr] [words u64]] [
+      [s19 [[ok bool] [at u64]] [call lab_decode] [code words w]]
+    ] [s20 if ok [domain [w sel cuts target binary map code info]] [fail [[u8 '223'] at]]]]
+    [domain [[w ptr] [sel ptr] [cuts ptr] [target ptr] [binary ptr] [map ptr] [code ptr] [info ptr]] [
+      [s21 [[s u8] [n u64]] [call lab_domain] [w]]
+      [s22 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s23 if ok [export [w sel cuts target binary map code info]] [fail [s n]]]]
+    [export [[w ptr] [sel ptr] [cuts ptr] [target ptr] [binary ptr] [map ptr] [code ptr] [info ptr]] [
+      [s24 [[s u8] [part u64] [v u64]] [call lab_export] [w sel cuts target binary map code info]]
+    ] [s25 ret [s part v]]]
+    [fail [[s u8] [detail u64]] [
+    ] [s26 ret [s [u64 '0'] detail]]]
+  ]]
+])

@@ -1,0 +1,149 @@
+!s1 (name RegionChoice entry lab_select decls [
+  [import rv_put procedure rv_put_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import rv_get procedure rv_get_contract]
+  [import xzero procedure xzero_contract]
+  [import assemble procedure assemble_contract]
+  [import set_word procedure set_word_contract]
+  [import lab_threshold procedure lab_threshold_contract]
+  [fn lab_bound [ptr u32] [u32] lab_bound_contract [
+    [entry [[t ptr] [n u32]] [
+      [s0 [[small bool]] [lt] [n [u32 '2048']]]
+    ] [s1 if small [tiny [t n]] [large [t n]]]]
+    [tiny [[t ptr] [n u32]] [
+      [s2 [[r0 u32]] [call rv_put] [t [u32 '0'] [u32 '2'] [u32 '5'] [u32 '0'] n]]
+    ] [s3 ret [r0]]]
+    [large [[t ptr] [n u32]] [
+      [s4 [[prev u32]] [sub] [n [u32 '1']]]
+      [s5 [[m u32]] [and] [prev n]]
+      [s6 [[power bool]] [eq] [m [u32 '0']]]
+    ] [s7 if power [power [t n [u32 '0']]] [wide [t n]]]]
+    [power [[t ptr] [n u32] [exp u32]] [
+      [s8 [[one bool]] [eq] [n [u32 '1']]]
+      [s9 [[half u32]] [lsr] [n [u8 '1']]]
+      [s10 [[next u32]] [add] [exp [u32 '1']]]
+    ] [s11 if one [scale [t exp]] [power [t half next]]]]
+    [scale [[t ptr] [exp u32]] [
+      [s12 [[r0 u32]] [call rv_put] [t [u32 '0'] [u32 '2'] [u32 '5'] [u32 '0'] [u32 '1']]]
+      [s13 [[r1 u32]] [call rv_put] [t r0 [u32 '6'] [u32 '5'] [u32 '5'] exp]]
+    ] [s14 ret [r1]]]
+    [wide [[t ptr] [n u32]] [
+      [s15 [[biased u32]] [add] [n [u32 '2048']]]
+      [s16 [[hi u32]] [lsr] [biased [u8 '12']]]
+      [s17 [[high u32]] [shl] [hi [u8 '12']]]
+      [s18 [[lo u32]] [subw] [n high]]
+      [s19 [[zero bool]] [eq] [lo [u32 '0']]]
+      [s20 [[first u32]] [call rv_put] [t [u32 '0'] [u32 '1'] [u32 '5'] [u32 '0'] hi]]
+    ] [s21 if zero [done [first]] [tail [t lo first]]]]
+    [tail [[t ptr] [lo u32] [first u32]] [
+      [s22 [[r0 u32]] [call rv_put] [t first [u32 '2'] [u32 '5'] [u32 '5'] lo]]
+    ] [s23 ret [r0]]]
+    [done [[k u32]] [
+    ] [s24 ret [k]]]
+  ]]
+  [fn lab_manual [ptr u64 u64] [u32] lab_manual_contract [
+    [entry [[t ptr] [choice u64] [bound u64]] [
+      [s0 [[n u32]] [cast u32] [bound]]
+      [s1 [[short bool]] [le] [[u64 '17'] choice]]
+    ] [s2 if short [short [t n choice]] [long [t n choice]]]]
+    [long [[t ptr] [n u32] [choice u64]] [
+      [s3 [[head u32]] [call lab_bound] [t n]]
+      [s4 [[branch bool]] [eq] [choice [u64 '15']]]
+    ] [s5 if branch [reference [t head]] [mask [t head]]]]
+    [reference [[t ptr] [head u32]] [
+      [s6 [[r0 u32]] [call rv_put] [t head [u32 '16'] [u32 '5'] [u32 '10'] [u32 '20']]]
+      [s7 [[r1 u32]] [call rv_put] [t r0 [u32 '9'] [u32 '12'] [u32 '5'] [u32 '10']]]
+      [s8 [[r2 u32]] [call rv_put] [t r1 [u32 '2'] [u32 '11'] [u32 '10'] [u32 '0']]]
+      [s9 [[r3 u32]] [call rv_put] [t r2 [u32 '2'] [u32 '10'] [u32 '0'] [u32 '0']]]
+      [s10 [[r4 u32]] [call rv_put] [t r3 [u32 '17'] [u32 '0'] [u32 '0'] [u32 '16']]]
+      [s11 [[r5 u32]] [call rv_put] [t r4 [u32 '2'] [u32 '10'] [u32 '0'] [u32 '1']]]
+      [s12 [[r6 u32]] [call rv_put] [t r5 [u32 '2'] [u32 '11'] [u32 '0'] [u32 '0']]]
+      [s13 [[r7 u32]] [call rv_put] [t r6 [u32 '2'] [u32 '12'] [u32 '0'] [u32 '0']]]
+    ] [s14 ret [r7]]]
+    [mask [[t ptr] [head u32]] [
+      [s15 [[r0 u32]] [call rv_put] [t head [u32 '13'] [u32 '6'] [u32 '5'] [u32 '10']]]
+      [s16 [[r1 u32]] [call rv_put] [t r0 [u32 '2'] [u32 '7'] [u32 '6'] [u32 '4294967295']]]
+      [s17 [[r2 u32]] [call rv_put] [t r1 [u32 '10'] [u32 '11'] [u32 '10'] [u32 '7']]]
+      [s18 [[r3 u32]] [call rv_put] [t r2 [u32 '9'] [u32 '12'] [u32 '5'] [u32 '10']]]
+      [s19 [[r4 u32]] [call rv_put] [t r3 [u32 '10'] [u32 '12'] [u32 '12'] [u32 '7']]]
+      [s20 [[r5 u32]] [call rv_put] [t r4 [u32 '2'] [u32 '10'] [u32 '6'] [u32 '0']]]
+    ] [s21 ret [r5]]]
+    [short [[t ptr] [n u32] [choice u64]] [
+      [s22 [[ok bool]] [le] [n [u32 '2048']]]
+    ] [s23 if ok [delta [t n choice]] [fail []]]]
+    [delta [[t ptr] [n u32] [choice u64]] [
+      [s24 [[neg u32]] [subw] [[u32 '0'] n]]
+      [s25 [[head u32]] [call rv_put] [t [u32 '0'] [u32 '2'] [u32 '5'] [u32 '10'] neg]]
+      [s26 [[branch bool]] [eq] [choice [u64 '17']]]
+    ] [s27 if branch [shortbranch [t head]] [shortmask [t head]]]]
+    [shortbranch [[t ptr] [head u32]] [
+      [s28 [[r0 u32]] [call rv_put] [t head [u32 '2'] [u32 '11'] [u32 '10'] [u32 '0']]]
+      [s29 [[r1 u32]] [call rv_put] [t r0 [u32 '9'] [u32 '12'] [u32 '0'] [u32 '5']]]
+      [s30 [[r2 u32]] [call rv_put] [t r1 [u32 '7'] [u32 '10'] [u32 '12'] [u32 '63']]]
+      [s31 [[r3 u32]] [call rv_put] [t r2 [u32 '14'] [u32 '10'] [u32 '0'] [u32 '12']]]
+      [s32 [[r4 u32]] [call rv_put] [t r3 [u32 '2'] [u32 '11'] [u32 '0'] [u32 '0']]]
+      [s33 [[r5 u32]] [call rv_put] [t r4 [u32 '2'] [u32 '12'] [u32 '0'] [u32 '0']]]
+    ] [s34 ret [r5]]]
+    [shortmask [[t ptr] [head u32]] [
+      [s35 [[r0 u32]] [call rv_put] [t head [u32 '9'] [u32 '5'] [u32 '0'] [u32 '5']]]
+      [s36 [[r1 u32]] [call rv_put] [t r0 [u32 '7'] [u32 '6'] [u32 '5'] [u32 '63']]]
+      [s37 [[r2 u32]] [call rv_put] [t r1 [u32 '2'] [u32 '7'] [u32 '6'] [u32 '4294967295']]]
+      [s38 [[r3 u32]] [call rv_put] [t r2 [u32 '10'] [u32 '11'] [u32 '10'] [u32 '7']]]
+      [s39 [[r4 u32]] [call rv_put] [t r3 [u32 '10'] [u32 '12'] [u32 '5'] [u32 '7']]]
+      [s40 [[r5 u32]] [call rv_put] [t r4 [u32 '2'] [u32 '10'] [u32 '6'] [u32 '0']]]
+    ] [s41 ret [r5]]]
+    [fail [] [
+    ] [s42 ret [[u32 '0']]]]
+  ]]
+  [fn lab_packed [u64] [bool] lab_packed_contract [
+    [entry [[choice u64]] [
+      [s0 [[gen bool]] [eq] [choice [u64 '14']]]
+      [s1 [[opt bool]] [eq] [choice [u64 '19']]]
+      [s2 [[ok bool]] [or] [gen opt]]
+    ] [s3 ret [ok]]]
+  ]]
+  [fn lab_label [ptr u64] [u64] lab_label_contract [
+    [entry [[w ptr] [i u64]] [
+      [s0 [[labels ptr]] [call byte_ptr] [w [u64 '90144']]]
+      [s1 [[index u32]] [cast u32] [i]]
+      [s2 [[word u32]] [call rv_get] [labels index]]
+      [s3 [[v u64]] [cast u64] [word]]
+    ] [s4 ret [v]]]
+  ]]
+  [fn lab_select [ptr u64 ptr ptr u64] [u64] lab_select_contract [
+    [entry [[p ptr] [n u64] [w ptr] [dst ptr] [choice u64]] [
+      [s0 [[t ptr]] [call byte_ptr] [w [u64 '32768']]]
+      [s1 [[l ptr]] [call byte_ptr] [w [u64 '90144']]]
+      [s2 [[spans ptr]] [call byte_ptr] [w [u64 '98304']]]
+      [s3 [] [call xzero] [spans [u64 '65536'] [u64 '0'] [u64 '65536']]]
+      [s4 [[packed bool]] [call lab_packed] [choice]]
+    ] [s5 if packed [auto [p n w dst t l spans]] [manual [p w dst t l choice]]]]
+    [auto [[p ptr] [n u64] [w ptr] [dst ptr] [t ptr] [l ptr] [spans ptr]] [
+      [s6 [[count u32]] [cast u32] [n]]
+      [s7 [[m u32]] [call assemble] [p count t l dst [bool -]]]
+    ] [s8 go [span [w n m spans [u64 '0']]]]]
+    [span [[w ptr] [n u64] [m u32] [spans ptr] [i u64]] [
+      [s9 [[k u64]] [call lab_label] [w i]]
+      [s10 [[j u64]] [add] [i [u64 '1']]]
+      [s11 [] [call set_word] [spans k j]]
+      [s12 [[last bool]] [eq] [j n]]
+    ] [s13 if last [done [m]] [span [w n m spans j]]]]
+    [manual [[p ptr] [w ptr] [dst ptr] [t ptr] [l ptr] [choice u64]] [
+      [s14 [[state ptr]] [call byte_ptr] [w [u64 '8192']]]
+      [s15 [[bound u64]] [call lab_threshold] [p state]]
+      [s16 [[matched bool]] [lt] [bound [u64 '65536']]]
+    ] [s17 if matched [form [p dst t l choice bound]] [fail []]]]
+    [form [[p ptr] [dst ptr] [t ptr] [l ptr] [choice u64] [bound u64]] [
+      [s18 [[m u32]] [call lab_manual] [t choice bound]]
+      [s19 [[some bool]] [lt] [[u32 '0'] m]]
+    ] [s20 if some [output [p dst t l m]] [fail []]]]
+    [output [[p ptr] [dst ptr] [t ptr] [l ptr] [m u32]] [
+      [s21 [[count u32]] [call assemble] [p m t l dst [bool +]]]
+    ] [s22 go [done [count]]]]
+    [done [[m u32]] [
+      [s23 [[v u64]] [cast u64] [m]]
+    ] [s24 ret [v]]]
+    [fail [] [
+    ] [s25 ret [[u64 '0']]]]
+  ]]
+])

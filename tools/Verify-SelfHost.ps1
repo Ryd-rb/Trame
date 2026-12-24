@@ -30,7 +30,8 @@ $hardware = 'progress/provisional/devices/ports-01/work/library/hardware.trame'
 $checker = 'bin/recovery-verify.exe'
 $interpreter = 'bin/recovery.exe'
 $inputNames = @($hardware,'compiler.trc','client.trc','bootstrap/rebuild/evidence/batch.trc',
-    'examples/split.trame','examples/put.trame','examples/palette.trame',
+    'examples/split.trame','examples/split.contract.trc','benchmarks/hardware/evidence/rv64.trc',
+    'bootstrap/portable/evidence/powers.trc','examples/put.trame','examples/palette.trame',
     'tools/Verify-SelfHost.ps1','bootstrap/verify/launch.cpp')
 Write-Host "Self-host session $Session mode $Mode at $batch"
 
@@ -345,6 +346,7 @@ function New-ProgramBinding([string] $Id,[string] $Target,[string[]] $Parts,[str
         $text = "!1 (format trame.single/1 target $Target)"
         if ($Target -eq 'windows-x64') { $text = '!1 (format trame.single/1)' }
         if ($Target -ceq 'web-app/1' -and $Parts.Count -eq 2) { $text = '!1 (format trame.web-source/1 target web-app/1)' }
+        if ($Target -ceq 'rv64-lab/1') { $text = "!1 (base '0000000000010000' format trame.rv64/1 pins [] profile generic)" }
         if ($Target -cin 'rv64i/1','x86-64/1','aarch64/1') {
             $text = "!1 (base '0000000000010000' format rivo.m2/1 pins [] profile $Target)"
         }
@@ -804,6 +806,7 @@ function Test-Clients {
 function Test-Programs {
     foreach ($dir in 'bindings','products','inputs','replays') { New-PrivateDirectory "$scope/$dir" }
     Test-Native
+    Invoke-Group 'rv64-regions' { . (Join-Path $repo 'bootstrap/verify/rv64.ps1'); Test-Regions }
     Test-Systems
     Invoke-Group 'ports' { Test-Ports }
     Test-Browser

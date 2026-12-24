@@ -1,0 +1,119 @@
+!s1 (name RegionPattern entry lab_threshold decls [
+  [import fields procedure fields_contract]
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import xzero procedure xzero_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import copy_range procedure copy_range_contract]
+  [fn lab_fact [u64 u64 u64] [u64] lab_fact_contract [
+    [entry [[tag u64] [x u64] [y u64]] [
+      [s0 [[copy bool]] [eq] [tag [u64 '2']]]
+    ] [s1 if copy [done [x]] [pair [tag x y]]]]
+    [pair [[tag u64] [x u64] [y u64]] [
+      [s2 [[sub bool]] [eq] [tag [u64 '4']]]
+    ] [s3 if sub [sub [x y]] [compare [tag x y]]]]
+    [sub [[x u64] [y u64]] [
+      [s4 [[literal bool]] [lt] [x [u64 '65536']]]
+      [s5 [[input bool]] [eq] [y [u64 '65536']]]
+      [s6 [[valid bool]] [and] [literal input]]
+      [s7 [[z u64]] [add] [x [u64 '196608']]]
+    ] [s8 if valid [done [z]] [fail []]]]
+    [compare [[tag u64] [x u64] [y u64]] [
+      [s9 [[equal bool]] [eq] [tag [u64 '5']]]
+      [s10 [[strict bool]] [eq] [tag [u64 '13']]]
+      [s11 [[known bool]] [or] [equal strict]]
+      [s12 [[input bool]] [eq] [x [u64 '65536']]]
+      [s13 [[literal bool]] [lt] [y [u64 '65536']]]
+      [s14 [[dec u64]] [select] [strict [u64 '1'] [u64 '0']]]
+      [s15 [[room bool]] [le] [dec y]]
+      [s16 [[a bool]] [and] [known input]]
+      [s17 [[b bool]] [and] [literal room]]
+      [s18 [[yes bool]] [and] [a b]]
+    ] [s19 if yes [bound [y dec]] [fail []]]]
+    [bound [[y u64] [dec u64]] [
+      [s20 [[n u64]] [sub] [y dec]]
+      [s21 [[z u64]] [add] [n [u64 '131072']]]
+    ] [s22 ret [z]]]
+    [done [[z u64]] [
+    ] [s23 ret [z]]]
+    [fail [] [
+    ] [s24 ret [[u64 '262144']]]]
+  ]]
+  [fn lab_straight [ptr ptr u64] [u64 u64 u64 u64] lab_straight_contract [
+    [entry [[p ptr] [state ptr] [pc u64]] [
+    ] [s0 go [visit [p state pc]]]]
+    [visit [[p ptr] [state ptr] [pc u64]] [
+      [s1 [[tag u64] [a u64] [b u64] [c u64]] [call fields] [p pc]]
+      [s2 [[next u64]] [add] [pc [u64 '1']]]
+      [s3 [[lit bool]] [eq] [tag [u64 '1']]]
+    ] [s4 if lit [literal [p state next a b c]] [other [p state next tag a b c]]]]
+    [literal [[p ptr] [state ptr] [next u64] [a u64] [b u64] [c u64]] [
+      [s5 [[hi u64]] [mul] [c [u64 '256']]]
+      [s6 [[v u64]] [add] [b hi]]
+    ] [s7 go [save [p state next a v]]]]
+    [other [[p ptr] [state ptr] [next u64] [tag u64] [a u64] [b u64] [c u64]] [
+      [s8 [[branch bool]] [eq] [tag [u64 '16']]]
+    ] [s9 if branch [branch [state next a b]] [plain [p state next tag a b c]]]]
+    [branch [[state ptr] [next u64] [a u64] [b u64]] [
+      [s10 [[condition u64]] [call get_word] [state a]]
+      [s11 [[low bool]] [le] [[u64 '131072'] condition]]
+      [s12 [[high bool]] [lt] [condition [u64 '196607']]]
+      [s13 [[valid bool]] [and] [low high]]
+      [s14 [[bound u64]] [and] [condition [u64 '65535']]]
+    ] [s15 if valid [branchret [bound next b]] [fail []]]]
+    [branchret [[bound u64] [next u64] [b u64]] [
+    ] [s16 ret [[u64 '1'] bound next b]]]
+    [plain [[p ptr] [state ptr] [next u64] [tag u64] [a u64] [b u64] [c u64]] [
+      [s17 [[jump bool]] [eq] [tag [u64 '17']]]
+    ] [s18 if jump [fail []] [values [p state next tag a b c]]]]
+    [values [[p ptr] [state ptr] [next u64] [tag u64] [a u64] [b u64] [c u64]] [
+      [s19 [[x u64]] [call get_word] [state b]]
+      [s20 [[y u64]] [call get_word] [state c]]
+      [s21 [[end bool]] [eq] [tag [u64 '18']]]
+    ] [s22 if end [done [state a x y]] [update [p state next tag a x y]]]]
+    [done [[state ptr] [a u64] [x u64] [y u64]] [
+      [s23 [[b u64]] [call get_word] [state a]]
+    ] [s24 ret [[u64 '2'] b x y]]]
+    [update [[p ptr] [state ptr] [next u64] [tag u64] [a u64] [x u64] [y u64]] [
+      [s25 [[z u64]] [call lab_fact] [tag x y]]
+      [s26 [[valid bool]] [lt] [z [u64 '262144']]]
+    ] [s27 if valid [save [p state next a z]] [fail []]]]
+    [save [[p ptr] [state ptr] [next u64] [a u64] [z u64]] [
+      [s28 [] [call set_word] [state a z]]
+    ] [s29 go [visit [p state next]]]]
+    [fail [] [
+    ] [s30 ret [[u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn lab_threshold [ptr ptr] [u64] lab_threshold_contract [
+    [entry [[p ptr] [state ptr]] [
+      [s0 [] [call xzero] [state [u64 '128'] [u64 '8'] [u64 '128']]]
+      [s1 [] [call set_word] [state [u64 '0'] [u64 '65536']]]
+      [s2 [[tag u64] [n u64] [yes u64] [no u64]] [call lab_straight] [p state [u64 '0']]]
+      [s3 [[branch bool]] [eq] [tag [u64 '1']]]
+    ] [s4 if branch [arms [p state n yes no]] [fail []]]]
+    [arms [[p ptr] [state ptr] [n u64] [yes u64] [no u64]] [
+      [s5 [[backup ptr]] [call byte_ptr] [state [u64 '128']]]
+      [s6 [[s u8] [copied u64]] [call copy_range] [state [u64 '0'] [u64 '128'] backup [u64 '128'] [u64 '0']]]
+      [s7 [[ltag u64] [a u64] [b u64] [c u64]] [call lab_straight] [p state yes]]
+      [s8 [[htag u64] [d u64] [e u64] [f u64]] [call lab_straight] [p backup no]]
+      [s9 [[diff u64]] [add] [[u64 '196608'] n]]
+      [s10 [[l bool]] [eq] [ltag [u64 '2']]]
+      [s11 [[h bool]] [eq] [htag [u64 '2']]]
+      [s12 [[zero u64]] [or] [e f]]
+      [s13 [[all u64]] [or] [zero a]]
+      [s14 [[za bool]] [eq] [all [u64 '0']]]
+      [s15 [[lb bool]] [eq] [b [u64 '65536']]]
+      [s16 [[lc bool]] [eq] [c diff]]
+      [s17 [[hd bool]] [eq] [d [u64 '1']]]
+      [s18 [[one bool]] [and] [l h]]
+      [s19 [[two bool]] [and] [za lb]]
+      [s20 [[three bool]] [and] [lc hd]]
+      [s21 [[u bool]] [and] [one two]]
+      [s22 [[ok bool]] [and] [u three]]
+    ] [s23 if ok [done [n]] [fail []]]]
+    [done [[n u64]] [
+    ] [s24 ret [n]]]
+    [fail [] [
+    ] [s25 ret [[u64 '65536']]]]
+  ]]
+])

@@ -43,11 +43,28 @@
       [s13 [[ok bool]] [and] [all z]]
     ] [s14 ret [ok]]]
   ]]
+  [fn rv_descriptor [ptr] [] rv_descriptor_contract [
+    [entry [[ctl ptr]] [
+      [s0 [[q ptr]] [call byte_ptr] [ctl [u64 '131072']]]
+      [s1 [[p0 u64]] [call text_put] [q [u64 '0'] [u128 '64053151420411903271085758143835156769']]]
+      [s2 [[p1 u64]] [call text_put] [q p0 [u128 '145480032821118278270302174252238909488']]]
+      [s3 [[p2 u64]] [call text_put] [q p1 [u128 '42790675821156719839680340032640545889']]]
+      [s4 [[p3 u64]] [call text_put] [q p2 [u128 '43061916698725786087465564303801608560']]]
+      [s5 [[p4 u64]] [call text_put] [q p3 [u128 '2982343318298322279']]]
+      [s6 [] [call set_word] [ctl [u64 '10'] p4]]
+    ] [s7 ret []]]
+  ]]
   [fn build_input [ptr] [] build_input_contract [
     [entry [[ctl ptr]] [
       [s0 [[id u64]] [call get_word] [ctl [u64 '7']]]
       [s1 [[win bool]] [eq] [id [u64 '0']]]
-    ] [s2 if win [win [ctl]] [other [ctl id]]]]
+    ] [s2 if win [win [ctl]] [finite [ctl id]]]]
+    [finite [[ctl ptr] [id u64]] [
+      [lab1 [[lab bool]] [eq] [id [u64 '14']]]
+    ] [lab2 if lab [proposal [ctl]] [other [ctl id]]]]
+    [proposal [[ctl ptr]] [
+      [lab3 [] [call rv_descriptor] [ctl]]
+    ] [lab4 ret []]]
     [win [[ctl ptr]] [
       [s3 [] [call single_input] [ctl]]
     ] [s4 ret []]]
@@ -86,7 +103,11 @@
     [plan [[ctl ptr] [p ptr] [n u64]] [
       [s4 [[profile u64] [base u64] [pins u64] [last u64]] [call m2_plan] [p n]]
       [s5 [[valid bool]] [lt] [[u64 '0'] profile]]
-    ] [s6 if valid [save [ctl profile]] [web [ctl p n]]]]
+    ] [s6 if valid [finite [ctl profile]] [web [ctl p n]]]]
+    [finite [[ctl ptr] [profile u64]] [
+      [lab1 [[lab bool]] [le] [[u64 '14'] profile]]
+      [lab2 [[target u64]] [select] [lab [u64 '14'] profile]]
+    ] [lab3 go [save [ctl target]]]]
     [web [[ctl ptr] [p ptr] [n u64]] [
       [wb0 [[pair bool]] [call web_identity] [p n [u64 '2']]]
     ] [wb1 if pair [save [ctl [u64 '12']]] [client [ctl p n]]]]

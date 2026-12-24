@@ -1,0 +1,142 @@
+!s1 (name RegionEvidence entry lab_report decls [
+  [import byte_ptr procedure byte_ptr_contract]
+  [import fields procedure fields_contract]
+  [import lab_outcome procedure lab_outcome_contract]
+  [import get_word procedure get_word_contract]
+  [import rec_open procedure rec_open_contract]
+  [import rec_uint procedure rec_uint_contract]
+  [import lab_number procedure lab_number_contract]
+  [import lab_edge_name procedure lab_edge_name_contract]
+  [import rec_text procedure rec_text_contract]
+  [import field procedure field_contract]
+  [import copy_range procedure copy_range_contract]
+  [fn lab_endpoints [ptr bool u64 u64] [u64 u64] lab_endpoints_contract [
+    [entry [[w ptr] [native bool] [pc u64] [n u64]] [
+    ] [s0 if native [target [w pc n]] [source [w pc]]]]
+    [source [[w ptr] [pc u64]] [
+      [s1 [[p ptr]] [call byte_ptr] [w [u64 '1032']]]
+      [s2 [[op u64] [a u64] [b u64] [c u64]] [call fields] [p pc]]
+      [s3 [[tag u64]] [call lab_outcome] [op [bool +]]]
+      [s4 [[br bool]] [eq] [op [u64 '16']]]
+      [s5 [[last u64]] [select] [br [u64 '1'] [u64 '0']]]
+    ] [s6 ret [tag last]]]
+    [target [[w ptr] [pc u64] [n u64]] [
+      [s7 [[ops ptr]] [call byte_ptr] [w [u64 '262144']]]
+      [s8 [[offset u64]] [mul] [pc [u64 '4']]]
+      [s9 [[tag u64]] [call get_word] [ops offset]]
+      [s10 [[next u64]] [add] [pc [u64 '1']]]
+      [s11 [[end bool]] [eq] [next n]]
+      [s12 [[jump bool]] [eq] [tag [u64 '17']]]
+      [s13 [[flow bool]] [le] [[u64 '14'] tag]]
+      [s14 [[edge u64]] [select] [end [u64 '1'] [u64 '0']]]
+      [s15 [[singleton u64]] [select] [jump [u64 '2'] edge]]
+      [s16 [[br bool]] [lt] [tag [u64 '17']]]
+      [s17 [[both bool]] [and] [flow br]]
+      [s18 [[first u64]] [select] [both [u64 '3'] singleton]]
+      [s19 [[last u64]] [select] [both [u64 '1'] [u64 '0']]]
+    ] [s20 ret [first last]]]
+  ]]
+  [fn lab_witness_row [ptr u64 bool u64 u64 u64 u64] [u64] lab_witness_row_contract [
+    [entry [[q ptr] [pos u64] [native bool] [pc u64] [tag u64] [key u64] [ordinal u64]] [
+      [s0 [[missing bool]] [eq] [key [u64 '0']]]
+    ] [s1 if missing [fail []] [begin [q pos native pc tag key ordinal]]]]
+    [begin [[q ptr] [pos u64] [native bool] [pc u64] [tag u64] [key u64] [ordinal u64]] [
+      [s2 [[k u64]] [sub] [key [u64 '1']]]
+      [s3 [[a u64]] [call rec_open] [q pos ordinal]]
+    ] [s4 if native [target [q a pc tag k]] [source [q a pc tag k]]]]
+    [source [[q ptr] [pos u64] [pc u64] [tag u64] [k u64]] [
+      [s5 [[a u64]] [call rec_uint] [q pos pc]]
+      [s6 [[b u64]] [call lab_number] [q a tag]]
+    ] [s7 go [input [q b k]]]]
+    [target [[q ptr] [pos u64] [pc u64] [tag u64] [k u64]] [
+      [s8 [[name u128]] [call lab_edge_name] [tag]]
+      [s9 [[offset u64]] [mul] [pc [u64 '4']]]
+      [s10 [[a u64]] [call rec_uint] [q pos offset]]
+      [s11 [[b u64]] [call rec_text] [q a [u128 '32']]]
+      [s12 [[c u64]] [call rec_text] [q b name]]
+    ] [s13 go [input [q c k]]]]
+    [input [[q ptr] [pos u64] [k u64]] [
+      [s14 [[a u64]] [call lab_number] [q pos k]]
+      [s15 [[b u64]] [call rec_text] [q a [u128 '93']]]
+    ] [s16 ret [b]]]
+    [fail [] [
+    ] [s17 ret [[u64 '0']]]]
+  ]]
+  [fn lab_witnesses [ptr u64 ptr bool] [u64 u64] lab_witnesses_contract [
+    [entry [[q ptr] [pos u64] [w ptr] [native bool]] [
+      [s0 [[where u64]] [select] [native [u64 '1048576'] [u64 '2097152']]]
+      [s1 [[index u64]] [select] [native [u64 '3'] [u64 '2']]]
+      [s2 [[n u64]] [call get_word] [w index]]
+      [s3 [[table ptr]] [call byte_ptr] [w where]]
+    ] [s4 go [next [q pos w native n table [u64 '0']]]]]
+    [next [[q ptr] [pos u64] [w ptr] [native bool] [n u64] [table ptr] [pc u64]] [
+      [s5 [[first u64] [second u64]] [call lab_endpoints] [w native pc n]]
+      [s6 [[base u64]] [mul] [pc [u64 '2']]]
+      [s7 [[pair bool]] [eq] [second [u64 '1']]]
+      [s8 [[source bool]] [eq] [native [bool -]]]
+      [s9 [[taken bool]] [and] [source pair]]
+      [s10 [[start u64]] [select] [taken [u64 '1'] [u64 '0']]]
+      [s11 [[key u64]] [call field] [table base start]]
+      [s12 [[a u64]] [call lab_witness_row] [q pos native pc first key pc]]
+      [s13 [[ok bool]] [lt] [[u64 '0'] a]]
+    ] [s14 if ok [last [q a w native n table pc base pair first]] [fail [pc]]]]
+    [last [[q ptr] [pos u64] [w ptr] [native bool] [n u64] [table ptr] [pc u64] [base u64] [pair bool] [first u64]] [
+    ] [s15 if pair [pair [q pos w native n table pc base first]] [advance [q pos w native n table pc]]]]
+    [pair [[q ptr] [pos u64] [w ptr] [native bool] [n u64] [table ptr] [pc u64] [base u64] [first u64]] [
+      [s16 [[offset u64]] [select] [native [u64 '1'] [u64 '0']]]
+      [s17 [[key u64]] [call field] [table base offset]]
+      [s18 [[tag u64]] [add] [first [u64 '1']]]
+      [s19 [[i u64]] [add] [pc [u64 '1']]]
+      [s20 [[b u64]] [call lab_witness_row] [q pos native pc tag key i]]
+      [s21 [[ok bool]] [lt] [[u64 '0'] b]]
+    ] [s22 if ok [advance [q b w native n table pc]] [fail [pc]]]]
+    [advance [[q ptr] [pos u64] [w ptr] [native bool] [n u64] [table ptr] [pc u64]] [
+      [s23 [[j u64]] [add] [pc [u64 '1']]]
+      [s24 [[more bool]] [lt] [j n]]
+    ] [s25 if more [next [q pos w native n table j]] [done [pos]]]]
+    [done [[pos u64]] [
+    ] [s26 ret [pos [u64 '0']]]]
+    [fail [[pc u64]] [
+    ] [s27 ret [[u64 '0'] pc]]]
+  ]]
+  [fn lab_report [ptr ptr u64] [u8 u64] lab_report_contract [
+    [entry [[w ptr] [cuts ptr] [size u64]] [
+      [s0 [[q ptr]] [call byte_ptr] [w [u64 '20971520']]]
+      [s1 [[a u64]] [call rec_text] [q [u64 '0'] [u128 '598615213839101210913']]]
+      [s2 [[s u8] [b u64]] [call copy_range] [cuts [u64 '3'] size q [u64 '4194304'] a]]
+      [s3 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s4 if ok [source [q b w]] [budget [size]]]]
+    [source [[q ptr] [pos u64] [w ptr]] [
+      [s5 [[literal0 u64]] [call rec_text] [q pos [u128 '157441766371230897636808500656131237408']]]
+      [s6 [[literal1 u64]] [call rec_text] [q literal0 [u128 '149400273305988587095233897629269701686']]]
+      [s7 [[literal2 u64]] [call rec_text] [q literal1 [u128 '70725373331254250890275324149206966636']]]
+      [s8 [[literal3 u64]] [call rec_text] [q literal2 [u128 '134825541344130497727628641319711159859']]]
+      [s9 [[a u64]] [call rec_text] [q literal3 [u128 '100194933109619']]]
+      [s10 [[b u64] [pc u64]] [call lab_witnesses] [q a w [bool -]]]
+      [s11 [[ok bool]] [lt] [[u64 '0'] b]]
+    ] [s12 if ok [target [q b w]] [sourcegap [pc]]]]
+    [target [[q ptr] [pos u64] [w ptr]] [
+      [s13 [[literal4 u64]] [call rec_text] [q pos [u128 '134866857477212326229123397207800488029']]]
+      [s14 [[literal5 u64]] [call rec_text] [q literal4 [u128 '153408624032251752180850190485390978911']]]
+      [s15 [[literal6 u64]] [call rec_text] [q literal5 [u128 '132198259884070024817649107905433987443']]]
+      [s16 [[literal7 u64]] [call rec_text] [q literal6 [u128 '158673457604895564529507428076188167535']]]
+      [s17 [[a u64]] [call rec_text] [q literal7 [u128 '430333960930722889757801']]]
+      [s18 [[b u64] [pc u64]] [call lab_witnesses] [q a w [bool +]]]
+      [s19 [[ok bool]] [lt] [[u64 '0'] b]]
+    ] [s20 if ok [end [q b]] [nativegap [pc]]]]
+    [end [[q ptr] [pos u64]] [
+      [s21 [[literal8 u64]] [call rec_text] [q pos [u128 '154696338929131112525526699802199662685']]]
+      [s22 [[literal9 u64]] [call rec_text] [q literal8 [u128 '134856714926781795412709147983800006249']]]
+      [s23 [[a u64]] [call rec_text] [q literal9 [u128 '12801745836850868696615444324']]]
+      [s24 [[room bool]] [le] [a [u64 '4194304']]]
+    ] [s25 if room [done [a]] [budget [a]]]]
+    [done [[pos u64]] [
+    ] [s26 ret [[u8 '0'] pos]]]
+    [sourcegap [[pc u64]] [
+    ] [s27 ret [[u8 '90'] pc]]]
+    [nativegap [[pc u64]] [
+    ] [s28 ret [[u8 '224'] pc]]]
+    [budget [[n u64]] [
+    ] [s29 ret [[u8 '222'] n]]]
+  ]]
+])

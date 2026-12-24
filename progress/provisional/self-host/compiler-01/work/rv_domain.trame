@@ -1,0 +1,145 @@
+!s1 (name RegionDomain entry lab_domain decls [
+  [import get_word procedure get_word_contract]
+  [import set_word procedure set_word_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import slot procedure slot_contract]
+  [import xzero procedure xzero_contract]
+  [import um_run procedure um_run_contract]
+  [import lab_play procedure lab_play_contract]
+  [import store_entry procedure store_entry_contract]
+  [fn lab_hit [ptr u64 bool u64] [] lab_hit_contract [
+    [entry [[witness ptr] [pc u64] [other bool] [input u64]] [
+      [s0 [[base u64]] [mul] [pc [u64 '2']]]
+      [s1 [[slot u64]] [select] [other [u64 '1'] [u64 '0']]]
+      [s2 [[at u64]] [add] [base slot]]
+      [s3 [[old u64]] [call get_word] [witness at]]
+      [s4 [[fresh bool]] [eq] [old [u64 '0']]]
+      [s5 [[key u64]] [add] [input [u64 '1']]]
+      [s6 [[value u64]] [select] [fresh key old]]
+      [s7 [] [call set_word] [witness at value]]
+    ] [s8 ret []]]
+  ]]
+  [fn lab_witness [ptr u64 u64 u64 ptr u64] [u64] lab_witness_contract [
+    [entry [[w ptr] [input u64] [seen u64] [arms u64] [trace ptr] [count u64]] [
+      [s0 [[logical ptr]] [call byte_ptr] [w [u64 '2097152']]]
+      [s1 [[native ptr]] [call byte_ptr] [w [u64 '1048576']]]
+    ] [s2 go [physical [native logical input seen arms trace count [u64 '0']]]]]
+    [physical [[native ptr] [logical ptr] [input u64] [seen u64] [arms u64] [trace ptr] [count u64] [i u64]] [
+      [s3 [[v u64]] [call get_word] [trace i]]
+      [s4 [[edge u64]] [and] [v [u64 '7']]]
+      [s5 [[pc u64]] [lsr] [v [u8 '3']]]
+      [s6 [[take bool]] [eq] [edge [u64 '4']]]
+      [s7 [] [call lab_hit] [native pc take input]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+      [s9 [[last bool]] [eq] [j count]]
+    ] [s10 if last [source [logical input seen arms [u64 '0']]] [physical [native logical input seen arms trace count j]]]]
+    [source [[logical ptr] [input u64] [seen u64] [arms u64] [pc u64]] [
+      [s11 [[x u64]] [and] [seen [u64 '1']]]
+      [s12 [[y u64]] [and] [arms [u64 '1']]]
+      [s13 [[visited bool]] [eq] [x [u64 '1']]]
+      [s14 [[take bool]] [eq] [y [u64 '1']]]
+    ] [s15 if visited [mark [logical input seen arms pc take]] [next [logical input seen arms pc]]]]
+    [mark [[logical ptr] [input u64] [seen u64] [arms u64] [pc u64] [take bool]] [
+      [s16 [] [call lab_hit] [logical pc take input]]
+    ] [s17 go [next [logical input seen arms pc]]]]
+    [next [[logical ptr] [input u64] [seen u64] [arms u64] [pc u64]] [
+      [s18 [[a u64]] [lsr] [seen [u8 '1']]]
+      [s19 [[b u64]] [lsr] [arms [u8 '1']]]
+      [s20 [[j u64]] [add] [pc [u64 '1']]]
+      [s21 [[more bool]] [lt] [[u64 '0'] a]]
+    ] [s22 if more [source [logical input a b j]] [done [pc]]]]
+    [done [[pc u64]] [
+    ] [s23 ret [pc]]]
+  ]]
+  [fn lab_cut [ptr u64] [ptr] lab_cut_contract [
+    [entry [[w ptr] [index u64]] [
+      [s0 [[base u64]] [mul] [index [u64 '8']]]
+      [s1 [[p ptr]] [call byte_ptr] [w [u64 '3145728']]]
+      [s2 [[q ptr]] [call slot] [p base]]
+    ] [s3 ret [q]]]
+  ]]
+  [fn lab_trace [ptr u64] [ptr] lab_trace_contract [
+    [entry [[w ptr] [first u64]] [
+      [s0 [[p ptr]] [call byte_ptr] [w [u64 '8388608']]]
+      [s1 [[q ptr]] [call slot] [p first]]
+    ] [s2 ret [q]]]
+  ]]
+  [fn lab_repeat [ptr ptr u64 u64 ptr u64] [bool] lab_repeat_contract [
+    [entry [[w ptr] [row ptr] [seen u64] [arms u64] [trace ptr] [count u64]] [
+      [s0 [[s u64]] [call get_word] [row [u64 '2']]]
+      [s1 [[a u64]] [call get_word] [row [u64 '3']]]
+      [s2 [[first u64]] [call get_word] [row [u64 '4']]]
+      [s3 [[n u64]] [call get_word] [row [u64 '5']]]
+      [s4 [[x bool]] [eq] [s seen]]
+      [s5 [[y bool]] [eq] [a arms]]
+      [s6 [[z bool]] [eq] [n count]]
+      [s7 [[pair bool]] [and] [x y]]
+      [s8 [[all bool]] [and] [pair z]]
+    ] [s9 if all [same [w first trace count]] [fail []]]]
+    [same [[w ptr] [first u64] [trace ptr] [count u64]] [
+      [s10 [[last ptr]] [call lab_trace] [w first]]
+    ] [s11 go [compare [last trace count [u64 '0']]]]]
+    [compare [[last ptr] [trace ptr] [count u64] [j u64]] [
+      [s12 [[a u64]] [call get_word] [last j]]
+      [s13 [[b u64]] [call get_word] [trace j]]
+      [s14 [[same bool]] [eq] [a b]]
+      [s15 [[next u64]] [add] [j [u64 '1']]]
+    ] [s16 if same [advance [last trace count next]] [fail []]]]
+    [advance [[last ptr] [trace ptr] [count u64] [next u64]] [
+      [s17 [[end bool]] [eq] [next count]]
+    ] [s18 if end [done []] [compare [last trace count next]]]]
+    [done [] [
+    ] [s19 ret [[bool +]]]]
+    [fail [] [
+    ] [s20 ret [[bool -]]]]
+  ]]
+  [fn lab_domain [ptr] [u8 u64] lab_domain_contract [
+    [entry [[w ptr]] [
+      [s0 [[raw ptr]] [call byte_ptr] [w [u64 '1032']]]
+      [s1 [[regs ptr]] [call byte_ptr] [w [u64 '4608']]]
+      [s2 [[native ptr]] [call byte_ptr] [w [u64 '1048576']]]
+      [s3 [[logical ptr]] [call byte_ptr] [w [u64 '2097152']]]
+      [s4 [] [call xzero] [native [u64 '131072'] [u64 '0'] [u64 '131072']]]
+      [s5 [] [call xzero] [logical [u64 '1024'] [u64 '0'] [u64 '1024']]]
+    ] [s6 go [next [w raw regs [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [next [[w ptr] [raw ptr] [regs ptr] [k u64] [cuts u64] [kept u64]] [
+      [s7 [[expected u64] [ticks u64] [seen u64] [arms u64]] [call um_run] [raw regs k]]
+      [s8 [[trace ptr]] [call lab_trace] [w kept]]
+      [s9 [[valid bool] [count u64]] [call lab_play] [w k trace expected seen arms]]
+    ] [s10 if valid [replay [w raw regs k cuts kept trace count seen arms]] [fail [k]]]]
+    [replay [[w ptr] [raw ptr] [regs ptr] [k u64] [cuts u64] [kept u64] [trace ptr] [count u64] [seen u64] [arms u64]] [
+      [s11 [[empty bool]] [eq] [cuts [u64 '0']]]
+    ] [s12 if empty [insert [w raw regs k cuts kept trace count seen arms]] [previous [w raw regs k cuts kept trace count seen arms]]]]
+    [previous [[w ptr] [raw ptr] [regs ptr] [k u64] [cuts u64] [kept u64] [trace ptr] [count u64] [seen u64] [arms u64]] [
+      [s13 [[index u64]] [sub] [cuts [u64 '1']]]
+      [s14 [[row ptr]] [call lab_cut] [w index]]
+      [s15 [[same bool]] [call lab_repeat] [w row seen arms trace count]]
+    ] [s16 if same [extend [w raw regs k cuts kept row]] [insert [w raw regs k cuts kept trace count seen arms]]]]
+    [extend [[w ptr] [raw ptr] [regs ptr] [k u64] [cuts u64] [kept u64] [row ptr]] [
+      [s17 [] [call set_word] [row [u64 '1'] k]]
+    ] [s18 go [advance [w raw regs k cuts kept]]]]
+    [insert [[w ptr] [raw ptr] [regs ptr] [k u64] [cuts u64] [kept u64] [trace ptr] [count u64] [seen u64] [arms u64]] [
+      [s19 [[total u64]] [add] [kept count]]
+      [s20 [[room bool]] [le] [total [u64 '1048576']]]
+    ] [s21 if room [write [w raw regs k cuts kept trace count seen arms total]] [budget [k]]]]
+    [write [[w ptr] [raw ptr] [regs ptr] [k u64] [cuts u64] [kept u64] [trace ptr] [count u64] [seen u64] [arms u64] [total u64]] [
+      [s22 [[pc u64]] [call lab_witness] [w k seen arms trace count]]
+      [s23 [[row ptr]] [call lab_cut] [w cuts]]
+      [s24 [] [call store_entry] [row [u64 '0'] k k seen arms]]
+      [s25 [] [call store_entry] [row [u64 '4'] kept count pc [u64 '0']]]
+      [s26 [[j u64]] [add] [cuts [u64 '1']]]
+    ] [s27 go [advance [w raw regs k j total]]]]
+    [advance [[w ptr] [raw ptr] [regs ptr] [k u64] [cuts u64] [kept u64]] [
+      [s28 [[next u64]] [add] [k [u64 '1']]]
+      [s29 [[more bool]] [lt] [next [u64 '65536']]]
+    ] [s30 if more [next [w raw regs next cuts kept]] [done [w cuts kept]]]]
+    [done [[w ptr] [cuts u64] [kept u64]] [
+      [s31 [] [call set_word] [w [u64 '4'] cuts]]
+      [s32 [] [call set_word] [w [u64 '5'] kept]]
+    ] [s33 ret [[u8 '0'] cuts]]]
+    [fail [[k u64]] [
+    ] [s34 ret [[u8 '223'] k]]]
+    [budget [[k u64]] [
+    ] [s35 ret [[u8 '222'] k]]]
+  ]]
+])

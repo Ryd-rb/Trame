@@ -2393,3 +2393,45 @@ service check, site and origin, even outside the call graph. Reject
 a directory, import, static, unknown entry or mixed versions. A named
 job grants no additional permissions. This allows running each public
 library routine against its original source identity.
+
+## RV64I selection and refinement subjects
+
+`build FILE --target rv64-lab/1 --out NEW [--plan PLAN]` consumes one
+original !u1 file and a compact record. The default bytes are
+`!1 (base '0000000000010000' format trame.rv64/1 pins [] profile generic)`.
+Base and sorted [offset hex] pins follow rivo.m2/1 with whole instructions
+and exact final bytes. Allowed profiles are generic, reference, mask,
+short-branch, short-mask and powers. Any unrecognized or inapplicable choice
+fails. All modes require every source and native site and decision to have
+a witness. This is a private producer boundary with no execution grant.
+
+The eleven-member envelope uses target 14. Slots 2 through 7 contain
+`selection.trc`, `cuts.trc`, `target-cuts.trc`, `binary-cuts.trc`,
+`claims.bin`, `code.bin` with lengths in bytes. Claims contain six
+successive uint64 little-endian lengths each immediately followed by its
+exact bytes. The order is `producer-replay.trc`, `loader.trc`, `package.trc`,
+`bundle.trc`, `source.trame`, `portable.trc`. Each member is at most 4 MiB,
+the aggregate at most 16 MiB. Source.trame is byte-identical to sources.bin
+except for powers, which applies the existing portable power-of-two pass
+and writes one !u1 instruction per LF-terminated line. The four named
+.trc slots, code.bin and first five claims form the ten-file select-02
+bundle. The selection has no internal pins. All outer pins are mandatory
+and each travels as a specific byte contract in refinement requests.
+Portable.trc has the same inclusive intervals as target-cuts.trc, the
+two original portable histories per row and ordered terminal r-register
+names. The powers relation requires complete equality at every tick.
+
+The generic selector uses the packed lanes, prologue and byte spans of
+select-02. Powers uses that same selection on the rewritten source. The
+other choices use empty lane and span lists. They require a straight
+prefix of exact copies, constants, input comparisons (ule or ult) and
+constant-minus-input terms, ending in br0 on input <= b with b < 65535.
+Two straight returns must yield (0,input,b-input) and (1,0,0) respectively.
+Short forms require b <= 2048. All six modes retain the selected UM16
+tuples. Producer replay retains maximal identical joint histories,
+smallest witnesses, no missing observations and no unexecuted sites.
+Evidence overflow is unresolved. The independent replay binds the actual
+typed and binary stages, original, post, loader, contract, pins and model
+using the public [bundle](../../../rv64i/select-02/work/INTERFACE.md)
+and [request](../../../refinement/cuts-02/work/INTERFACE.md) contracts.
+As elsewhere, protected eligibility remains outside these private checks.
