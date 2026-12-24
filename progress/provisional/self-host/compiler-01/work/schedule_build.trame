@@ -21,6 +21,41 @@
   [import us_faults procedure us_faults_contract]
   [import us_run procedure us_run_contract]
   [import us_result procedure us_result_contract]
+  [import front_decl procedure front_decl_contract]
+  [import us_gdecl procedure us_gdecl_contract]
+  [import span_equal procedure span_equal_contract]
+  [fn us_invocation [ptr ptr ptr ptr ptr] [bool] us_invocation_contract [
+    [entry [[p ptr] [j ptr] [g ptr] [h ptr] [d ptr]] [
+      [s0 [[name u64]] [call get_word] [d [u64 '31']]]
+      [s1 [[default bool]] [eq] [name [u64 '0']]]
+    ] [s2 if default [done []] [profile [p j g h name]]]]
+    [profile [[p ptr] [j ptr] [g ptr] [h ptr] [name u64]] [
+      [s3 [[mode u64]] [call get_word] [h [u64 '18']]]
+      [s4 [[count u64]] [call get_word] [h [u64 '0']]]
+      [s5 [[single bool]] [eq] [mode [u64 '1']]]
+    ] [s6 if single [next [p j g h name count [u64 '0']]] [bad []]]]
+    [next [[p ptr] [j ptr] [g ptr] [h ptr] [name u64] [count u64] [i u64]] [
+      [s7 [[more bool]] [lt] [i count]]
+    ] [s8 if more [match [p j g h name count i]] [bad []]]]
+    [match [[p ptr] [j ptr] [g ptr] [h ptr] [name u64] [count u64] [i u64]] [
+      [s9 [[meta ptr]] [call front_decl] [h i]]
+      [s10 [[candidate u64]] [call get_word] [meta [u64 '0']]]
+      [s11 [[same bool]] [call span_equal] [p candidate j name]]
+      [s12 [[k u64]] [add] [i [u64 '1']]]
+    ] [s13 if same [kind [g h i]] [next [p j g h name count k]]]]
+    [kind [[g ptr] [h ptr] [i u64]] [
+      [s14 [[decl ptr]] [call us_gdecl] [g i]]
+      [s15 [[kind u64]] [call get_word] [decl [u64 '0']]]
+      [s16 [[defined bool]] [eq] [kind [u64 '1']]]
+    ] [s17 if defined [set [h i]] [bad []]]]
+    [set [[h ptr] [i u64]] [
+      [s18 [] [call set_word] [h [u64 '19'] i]]
+    ] [s19 ret [[bool +]]]]
+    [done [] [
+    ] [s20 ret [[bool +]]]]
+    [bad [] [
+    ] [s21 ret [[bool -]]]]
+  ]]
   [fn us_source [ptr u64 ptr u64 ptr ptr ptr ptr ptr] [u8 u64 u64] us_source_contract [
     [entry [[p ptr] [n u64] [sizes ptr] [count u64] [g ptr] [h ptr] [d ptr] [linked ptr] [ctl ptr]] [
       [s0 [[ok bool] [at u64]] [call system_bind] [p sizes count h ctl]]
@@ -58,7 +93,10 @@
     ] [s5 if empty [contracts [p n j w g h d]] [parse [p n j size w g h d]]]]
     [parse [[p ptr] [n u64] [j ptr] [size u64] [w ptr] [g ptr] [h ptr] [d ptr]] [
       [s6 [[ok bool] [at u64]] [call us_job] [j size w d]]
-    ] [s7 if ok [contracts [p n j w g h d]] [fail [[u8 '200'] at]]]]
+    ] [s7 if ok [invoke [p n j w g h d at]] [fail [[u8 '200'] at]]]]
+    [invoke [[p ptr] [n u64] [j ptr] [w ptr] [g ptr] [h ptr] [d ptr] [at u64]] [
+      [resolve [[match bool]] [call us_invocation] [p j g h d]]
+    ] [selected if match [contracts [p n j w g h d]] [fail [[u8 '200'] at]]]]
     [contracts [[p ptr] [n u64] [j ptr] [w ptr] [g ptr] [h ptr] [d ptr]] [
       [s8 [[ok bool] [at u64]] [call us_contracts] [p n j w g h d]]
     ] [s9 if ok [graph [p n j w g h d]] [fail [[u8 '201'] at]]]]

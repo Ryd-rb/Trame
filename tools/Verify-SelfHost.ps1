@@ -26,9 +26,10 @@ $script:pins = @{}
 $script:scope = $batch
 $utf8 = [Text.UTF8Encoding]::new($false,$true)
 $player = "$work/player.trame"
+$hardware = 'progress/provisional/devices/ports-01/work/library/hardware.trame'
 $checker = 'bin/recovery-verify.exe'
 $interpreter = 'bin/recovery.exe'
-$inputNames = @('compiler.trc','client.trc','bootstrap/rebuild/evidence/batch.trc',
+$inputNames = @($hardware,'compiler.trc','client.trc','bootstrap/rebuild/evidence/batch.trc',
     'examples/split.trame','examples/put.trame','examples/palette.trame',
     'tools/Verify-SelfHost.ps1','bootstrap/verify/launch.cpp')
 Write-Host "Self-host session $Session mode $Mode at $batch"
@@ -487,6 +488,82 @@ function Test-Systems {
         }
     }
 }
+function Test-PortJob([string] $Label,[string] $Entry,[string] $Values,[string] $Ports,
+                      [string] $Objects = '',[string] $Schedule = '',[string] $Faults = '',
+                      [switch] $Reject,[string] $Change = '',[string] $Replacement = '') {
+    Invoke-Group "port-$Label" {
+        $id = "port-$Label"
+        $job = "inputs/$id.trc"
+        $text = $portModel.Replace('entry gpio_update args [[15 0] [3 0]] objects []',
+            "entry $Entry args [$Values] objects [$Objects]")
+        $events = if ($Faults) { "faults [$Faults] " } else { '' }
+        $text = $text.Replace('ports [[0 input read 165 0] [0 output write 163 0]] schedule []',
+            "ports [$Ports] " + $events + "schedule [$Schedule]")
+        if ($Change) {
+            if (!$text.Contains($Change)) { throw "Missing $id mutation" }
+            $text = $text.Replace($Change,$Replacement)
+        }
+        Write-Record "$scope/$job" $text
+        if ($Reject) { Deny-Program $id 'systems/1' $hardware @('--job',$job) @(4,5) }
+        else { Test-Program $id 'systems/1' $hardware -Options @('--job',$job) }
+    }
+}
+function Test-Ports {
+    $portModel = [IO.File]::ReadAllText("$scope/$work/cases/ports/gpio.trc",$utf8)
+    $source = [IO.File]::ReadAllBytes("$scope/$hardware")
+    $binding = 'PortsModel ' + $source.Length + " '" + (Get-Pin "$scope/$hardware") + "'"
+    if ($portModel.Split($binding,[StringSplitOptions]::None).Length -ne 17) { throw 'Device registry binding' }
+    Invoke-Group 'ports-default' {
+        Test-Program 'port-gpio' 'systems/1' $hardware -Options @('--job',"$work/cases/ports/gpio.trc")
+    }
+    $normal = '[0 input read 0 0]'
+    $task = '[task 0 0]'
+    $arm = "[flip Model1 0 input 7] $task $task $task $task $task"
+    $grant = '[Model1 0 input 7]'
+    Test-PortJob 'alarm' 'alarm' '' $normal
+    Test-PortJob 'escaped' "'al\u{61}rm'" '' $normal
+    Test-PortJob 'alarm-fault' 'alarm' '' $normal -Schedule $arm -Faults $grant
+    Test-PortJob 'other-revision' 'alarm' '' $normal -Schedule $arm -Faults '[Model2 0 input 7]' -Reject
+    Test-PortJob 'location' 'alarm' '' $normal -Schedule $arm -Faults '[Model1 0 input 6]' -Reject
+    Test-PortJob 'write-fault' 'alarm' '' $normal -Faults '[Model1 0 output 7]' -Reject
+    Test-PortJob 'range' 'alarm' '' $normal -Faults '[Model1 0 input 32]' -Reject
+    Test-PortJob 'unbound' 'alarm' '' $normal -Change '[device 2]' -Replacement '' -Reject
+    Test-PortJob 'port-width' 'alarm' '' $normal -Change 'sample read u16' -Replacement 'sample read u8' -Reject
+    Test-PortJob 'queue' 'alarm' '' "$normal $normal" -Reject
+    Test-PortJob 'import' 'gpio' '' $normal -Reject
+    Test-PortJob 'unknown' 'inexistent' '' $normal -Reject
+    Test-PortJob 'old-format' 'alarm' '' $normal -Change 'trame.run/2' -Replacement 'trame.run/1' -Reject
+    Test-PortJob 'uart' 'uart_send' '[65 0] [3 0]' '[1 status read 0 0] [1 status read 1 0] [1 tx write 65 0]'
+    Test-PortJob 'uart-stall' 'uart_send' '[65 0] [2 0]' '[1 status read 0 0] [1 status read 0 0]'
+    Test-PortJob 'uart-none' 'uart_send' '[65 0] [0 0]' ''
+    Test-PortJob 'uart-lost' 'uart_send' '[65 0] [1 0]' '[1 status read 1 0] [1 tx write 66 0]' -Reject
+    Test-PortJob 'elapsed' 'timer_elapsed' '[18446744073709551614 0]' '[2 counter read 3 0]'
+    Test-PortJob 'spi' 'spi_exchange' '[37 0]' '[3 tx write 37 0] [3 status read 1 0] [3 rx read 255 0]'
+    Test-PortJob 'spi-busy' 'spi_exchange' '[37 0]' '[3 tx write 37 0] [3 status read 0 0]'
+    foreach ($ack in 1,0) {
+        Test-PortJob "i2c-$ack" 'i2c_write' '[127 0] [42 0]' (
+            "[4 control write 1 0] [4 address write 254 0] [4 tx write 42 0] [4 status read $ack 0] [4 control write 2 0]")
+    }
+    Test-PortJob 'i2c-invalid' 'i2c_write' '[128 0] [42 0]' ''
+    Test-PortJob 'adc' 'adc_sample' '[15 0]' '[5 channel write 15 0] [5 control write 1 0] [5 status read 1 0] [5 sample read 61699 0]'
+    Test-PortJob 'adc-busy' 'adc_sample' '[15 0]' '[5 channel write 15 0] [5 control write 1 0] [5 status read 0 0]'
+    Test-PortJob 'adc-invalid' 'adc_sample' '[16 0]' ''
+    $buf = "[1 '00000000' '00000000']"
+    $dma = '[1 1] [3 0]'
+    $close = "[visible 6 1] $task $task"
+    $complete = "[complete 6 1 0 2 '6162']"
+    Test-PortJob 'dma' 'dma_receive' $dma '' $buf "$task [timeout 6 1] $complete $close"
+    Test-PortJob 'dma-cancel' 'dma_receive' $dma '' $buf "$task [cancel 6 1] [cancelled 6 1] $close"
+    Test-PortJob 'dma-race' 'dma_receive' $dma '' $buf "$task [cancel 6 1] $complete $close"
+    Test-PortJob 'dma-no-return' 'dma_receive' $dma '' $buf "$task [timeout 6 1] $task $task" -Reject
+    Test-PortJob 'dma-early' 'dma_receive' $dma '' $buf "$task $complete $task $task" -Reject
+    Test-PortJob 'dma-long' 'dma_receive' $dma '' $buf "$task [complete 6 1 0 4 '01020304'] $close" -Reject
+    Test-PortJob 'dma-stale' 'dma_receive' $dma '' $buf "$task $complete $complete $close" -Reject
+    Test-PortJob 'dma-wrong' 'dma_receive' $dma '' $buf "$task [complete 6 2 0 2 '6162'] $close" -Reject
+    $send = "$task [complete 6 1 0 3 ''] $close"
+    Test-PortJob 'send' 'dma_send' $dma '' "[1 '00616263' '00010101']" $send
+    Test-PortJob 'uninitialized' 'dma_send' $dma '' "[1 '00616263' '00010001']" $send -Reject
+}
 function Test-Browser {
     $base = "$work/cases/web"
     $app = "$base/clicks-app.trame"
@@ -728,6 +805,7 @@ function Test-Programs {
     foreach ($dir in 'bindings','products','inputs','replays') { New-PrivateDirectory "$scope/$dir" }
     Test-Native
     Test-Systems
+    Invoke-Group 'ports' { Test-Ports }
     Test-Browser
     Test-Refusals
     Invoke-Group 'client-campaign' { Test-Clients }

@@ -2380,3 +2380,16 @@ This development transport assumes a trusted installation directory,
 OS process and file services, and an independently approved service.
 A service-free build must refuse protected commands. Testing a
 separately pinned protocol fixture grants no protected trial authority.
+
+## Named scheduled invocation
+
+For a single original module only, job format `trame.run/2` accepts
+`!1 (format trame.run/2 entry NAME args ...)`. The remaining fields
+and limits are exactly those of `trame.run/1`. The chosen identifier
+has to resolve to a defined function in that module. This selects only
+the invocation root, including its inputs and empty TAKE and GIVE.
+Validate the original source entry too. Preserve every declaration,
+service check, site and origin, even outside the call graph. Reject
+a directory, import, static, unknown entry or mixed versions. A named
+job grants no additional permissions. This allows running each public
+library routine against its original source identity.
