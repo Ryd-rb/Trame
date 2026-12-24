@@ -157,7 +157,8 @@ function Build-Tools {
         version=$env:VCToolsVersion; kit=$env:WindowsSDKVersion; include=$env:INCLUDE; lib=$env:LIB}
     Write-Record "$batch/build.json" ($toolset | ConvertTo-Json)
     $recipe = [ordered]@{ launch='verify/launch.cpp'; protocol='verify/protocol.cpp';'recovery-verify'='recovery/main.cpp';
-        recovery='recovery/main.cpp';'trame-inventory'='recovery/inventory_main.cpp';'recovery-tests'='recovery/tests.cpp' }
+        recovery='recovery/main.cpp';'trame-inventory'='recovery/inventory_main.cpp';
+        'recovery-inventory-tests'='recovery/inventory_tests.cpp';'recovery-tests'='recovery/tests.cpp' }
     $installed = [ordered]@{}
     foreach ($name in $recipe.Keys) {
         Invoke-Group "build-$name" {
@@ -795,6 +796,7 @@ function Test-Programs {
 function Test-Controls {
     Select-Scope "$batch/controls"
     Invoke-Group 'independent-controls' { Start-Stage 'controls' 'bin/recovery-tests.exe' }
+    Invoke-Group 'independent-um16' { Start-Stage 'um16-controls' 'bin/recovery-inventory-tests.exe' }
     Invoke-Group 'no-creation' {
         Start-Stage 'checker-read-only' $checker @('freeze','compiler.trc','refused') @(3)
         if (Test-Path -LiteralPath "$scope/refused") { throw 'Check-only binary wrote a snapshot' }

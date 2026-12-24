@@ -157,3 +157,26 @@ Original and option paths inside the produced package are refused. Full
 static, cold-byte, replay and complete-member checks remain the same fresh
 independent implementation. No stored verdict or producer receipt is used.
 Source-bound and its refusal controls remain unexecuted.
+
+The dedicated M1 inventory process uses only the public inventory and
+checker-core interface contracts, chapters02/07, compact decision0001 and
+the lead's explicit result/failure schema. The original contract and
+independent-translation input fixtures were read as public input data;
+no legacy implementation, replay report, expected stream or expected
+StageResult was read. The new controls use independently authored subjects
+and mathematical obligations. The process shares this recovery checker's
+independent UM16 decoder/transition primitives, compact reader, file checks
+and SHA-256, with no producer dependency or compiler interpreter invocation.
+
+Its own signed base-2^32 integer evaluator covers all admitted mathematical
+intermediates: a term of n nodes is bounded below65536^n and n<=255. No
+128-bit truncation or arbitrary-precision library is substituted. Each of
+five stage ledgers independently replays all inputs and retains its own
+completion bits, paths, branch/terminal witnesses and uncompressed stream.
+Only the process's fresh complete call can mint its result. Copied summary
+data, a model label or a digest supplies no authority. The installed binary,
+artifact identities and private caller-protected tree remain launcher
+premises, alongside alignment, role isolation and all release obligations.
+The healthy UM16 circuit/fault exclusions are checked exactly; no physical,
+symbolic component or hardware fault proof is asserted by this port.
+Every M1 source edit and public control remains unexecuted.

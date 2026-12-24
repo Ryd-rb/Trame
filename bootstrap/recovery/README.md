@@ -30,7 +30,10 @@ a separate bounded build directory:
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery.exe C:\path\to\Trame\bootstrap\recovery\main.cpp
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /DRECOVERY_VERIFY_ONLY /Fe:recovery-verify.exe C:\path\to\Trame\bootstrap\recovery\main.cpp
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-tests.exe C:\path\to\Trame\bootstrap\recovery\tests.cpp
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:trame-inventory.exe C:\path\to\Trame\bootstrap\recovery\inventory_main.cpp /link /OPT:REF
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-inventory-tests.exe C:\path\to\Trame\bootstrap\recovery\inventory_tests.cpp
 recovery-tests.exe
+recovery-inventory-tests.exe
 ```
 
 The executable has these development interfaces:
@@ -560,6 +563,45 @@ options, implicit null jobs, directory surplus and source/option paths
 inside PRODUCT. No product file selects its own original source or job.
 All captured originals are revalidated after the complete package check.
 Use application-bound for device and surface.
+
+The separate `trame-inventory.exe` is the M1 observation-evidence process:
+
+```text
+trame-inventory --files BINDINGS CONTRACT INDEPENDENT SOURCE PREOPT POSTOPT TARGET BINARY NEW_PRIVATE_OUTDIR
+trame-inventory --stdin NEW_PRIVATE_OUTDIR
+```
+
+The stdin mode accepts exactly TRINV1 plus two zero bytes and eight
+u32-length-prefixed original records, then EOF. Each input is at most4MiB.
+It binds exact role-local artifacts, full original/independent mathematical
+contracts and all five independently decoded stage subjects. Mathematical
+integers are exact throughout the admitted255-node/32-depth grammar. M1
+requires identical decoded instructions across stages; nonidentity passes
+require a separate refinement interface.
+
+Every stage gets its own8192-byte bitmap, site/outcome/terminal counts,
+smallest witnesses, path ledger and complete ascending65536-record stream.
+Every claimed record is replayed before credit. Rejected observations poison
+completion. Duplicate/missing diagnostics retain both identities, including
+duplicate2047 with missing2048. First failing inputs and distinct same-target
+zero/nonzero outcomes are preserved. No stage transfers completion credit.
+
+Only complete success creates the fresh caller-selected private directory.
+It writes the five STAGE-stream files and stage-results.trc using native
+create-new operations, rechecks every written byte, and emits the same
+canonical result on stdout without LF. Failures contain diagnostics and no
+successful stages. Exit codes are0 checked,4 reject,5 unresolved and6 I/O.
+Partial storage failures retain unusable private files. Existing output is
+never replaced. This executable has no compiler command or compiler
+interpreter invocation and writes no compiler product. Build/pin it directly
+with the independent MSVC route; no recovery compiler or Rust tool is needed
+in its installed kit. Its result has no release or eligibility field.
+
+`recovery-inventory-tests.exe` takes no arguments and covers independent
+ISA/math/metadata/identity/coverage, poisoned ledgers, all final stream fields,
+duplicates/missing inputs and framing. Real process modes, no-replace and
+host integration controls are scheduled by the lead's existing public
+exchange harness. No command or control has been executed in this batch.
 
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import
