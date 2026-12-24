@@ -63,13 +63,14 @@
     [drop w]
     [return r]
   ]]
-  [fn rt_type u64 [h info:m] [
+  [fn rt_type u64 [h info:m] [[return [rt_file_type h info -]]]
+  [fn rt_file_type u64 [h info:m system:b] [
     [if [ne [rt_word [GetFileType h]] 1] [[return 3]]]
     [if [not [rt_ok [GetFileInformationByHandle h [address info]]]] [[return 4]]]
     [let attr [get32 info 0]]
     [if [ne [and attr 0x440] 0] [[return 3]]]
     [if [ne [and attr 16] 0] [[return 2]]]
-    [return [select [eq [get32 info 40] 1] 1 3]]
+    [return [select [or system [eq [get32 info 40] 1]] 1 3]]
   ]]
   [fn rt_stat u64 [p:m info:m] [
     [let h [CreateFileW [address p] 128 7 0 3 0x02200000 0]]
@@ -131,7 +132,8 @@
     [if [either [not [rt_close h]] [not ok]] [[drop id] [return [rt_problem [select [eq kindcode 3] 2 4]]]]]
     [return id]
   ]]
-  [fn rt_read_body m [h info:m cap] [
+  [fn rt_read_body m [h info:m cap] [[return [rt_snapshot h info cap -]]]
+  [fn rt_snapshot m [h info:m cap system:b] [
     [let size [or [shl [get32 info 32] 32] [get32 info 36]]]
     [if [gt size cap] [[rt_set_error 3 size] [return nil]]]
     [let data [trynew size]]
@@ -145,7 +147,7 @@
     [let end [new 56]]
     [let last [rt_io h - end 0 1]]
     [let ok [both [eq last 0] [eq [get64 [rt_context] 96] 0]]]
-    [set ok [both ok [eq [rt_type h end] 1]]]
+    [set ok [both ok [eq [rt_file_type h end system] 1]]]
     [set ok [both ok [eq [compare info 20 end 20 32] [cast i64 0]]]]
     [drop end]
     [if [not ok] [[drop data] [return [rt_problem 4]]]]

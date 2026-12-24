@@ -128,12 +128,23 @@
     [drop w] [drop pair]
   ]]
   [fn rt_environment m [root:m tmp:m audit:b] [
+    [return [rt_environment_for root tmp audit -]]
+  ]]
+  [fn rt_environment_for m [root:m tmp:m audit:b project:b] [
     [let w [os_windows]]
     [let b [t_buffer]]
     [rt_env_item b 'PATH' [t_path root 'empty']]
+    [if project [
+      [let base [os_env 'ProgramFiles']]
+      [if [ne base nil] [[rt_env_item b 'ProgramFiles' base]]]
+    ]]
     [rt_env_item b 'SystemRoot' w]
     [rt_env_item b 'TEMP' tmp]
     [rt_env_item b 'TMP' tmp]
+    [if project [
+      [let git [os_env 'TRAME_GIT_BIN']]
+      [if [ne git nil] [[rt_env_item b 'TRAME_GIT_BIN' git]]]
+    ]]
     [rt_env_item b 'USERPROFILE' tmp]
     [rt_env_item b 'WINDIR' w]
     [if audit [[rt_env_item b '_NO_DEBUG_HEAP' '1']]]
