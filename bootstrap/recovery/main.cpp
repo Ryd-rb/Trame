@@ -2,6 +2,7 @@
 #include "hardware.hpp"
 #include "derivation_process.hpp"
 #include "scope.hpp"
+#include "preview.hpp"
 #include <cstdio>
 #ifdef _WIN32
 #include <fcntl.h>
@@ -44,10 +45,12 @@ int main(int argc, char** argv) {
         if (argc < 2) usage();
         std::string command = argv[1];
 #ifdef RECOVERY_VERIFY_ONLY
-        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","web-module-source","web-module-wasm","web-module-replay","generations","compare-packages","rv-bundle","rv-request","generations-bound","application-bound","application-training","syntax","migration","source-bound","derivation","scope"};
+        static const std::set<std::string> verification_commands={"check","check-bound","words","target","um16","w1","m2","compare","source-v2","kernel-source","kernel-correspondence","finite-source","finite-kernel","graphics","device","device-source","surface-source","surface-correspondence","surface-predicates","surface-witness","surface-trials","surface","application-target","systems-source","systems","systems-compare","web-rules-source","web-rules-guards","web-rules-correspondence","web-rules-wasm","web-module-source","web-module-wasm","web-module-replay","generations","compare-packages","rv-bundle","rv-request","generations-bound","application-bound","application-training","syntax","migration","source-bound","derivation","scope","preview"};
         if(!verification_commands.count(command))unsupported(0,0,"this separately built verification runner admits read-only verification commands only");
 #endif
-        if(command=="scope") {
+        if(command=="preview") {
+            return preview_cli(argc,argv);
+        }else if(command=="scope") {
             return scope_cli(argc,argv);
         }else if(command=="derivation") {
             return derivation_cli(argc,argv);

@@ -42,6 +42,7 @@ cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-proof-tests.exe C:\path\to\
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-scope-tests.exe C:\path\to\Trame\bootstrap\recovery\scope_tests.cpp
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /LD /Fe:trame-approval.dll C:\path\to\Trame\bootstrap\recovery\approval_bridge.cpp /link /OPT:REF
 cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Gy /Fe:recovery-approval-bridge-tests.exe C:\path\to\Trame\bootstrap\recovery\approval_bridge_tests.cpp /link /OPT:REF
+cl /nologo /std:c++17 /EHsc /O2 /MT /W4 /Fe:recovery-preview-tests.exe C:\path\to\Trame\bootstrap\recovery\preview_tests.cpp
 recovery-tests.exe
 recovery-inventory-tests.exe
 recovery-service-tests.exe
@@ -60,6 +61,7 @@ recovery derivation PROBLEM GOALS DERIVATION
 recovery scope observe CONTRACT SOURCE VALUES
 recovery scope batch CONTRACT SOURCE VALUES WORKER MAP
 recovery scope guarded CONTRACT SOURCE VALUES WORKER MAP
+recovery preview TEMPLATE PROGRAM.WASM HTML
 recovery words SOURCES LENGTHS LINKED CODE SITES
 recovery reproduce SOURCES LENGTHS NEWDIR
 recovery reproduce SOURCES LENGTHS NEWDIR COMPILER.TRC
@@ -858,6 +860,34 @@ those separately before any scoped artifact can be admitted. No outcome
 credits transfer from a sample to a new input or from one stage to another.
 `recovery-proof-tests.exe` and `recovery-scope-tests.exe` take no arguments
 and contain independent compact controls. Both remain unexecuted.
+
+`preview` checks byte transport only, in both full and verification-only
+recovery. It requires the exact reviewed template and a WebAssembly-v1
+header, then compares every prefix/suffix byte and strictly decodes standard
+RFC4648 padded base64 against every original module byte. Padding bits,
+alphabet, length, whitespace and end of all inputs are checked. Inputs are
+retained and reread before output. Limits are4MiB template/module and8MiB
+HTML. Source-to-W1 approval is a separate required trusted-host check.
+
+The generic public text/bit template is7261 bytes with SHA-256
+208b78acdc3c78c8d4ca89e4a8701d0b14ee0b04b6761c356cde1204dd171a01;
+replace only [6247,6256). The separately user-invoked frozen workshop
+template is20369 bytes with SHA-256
+0cdb689d9610ad4e028b65821325ac6671bc6e9d53fb337ca3b8cf858e94d57d;
+replace only [8792,9224). Its host must additionally bind the original
+examples/rgb565.trame through the existing independent W1 source gate.
+No implicit template lookup, delivery, script execution or browser action
+occurs here. Whole HTML bytes are data; there is no rendering or image test.
+
+Success is canonical trame.preview-result/1 with status checked, released
+null, exact template/program/html Artifacts, requires_source null for the
+generic template (examples/rgb565.trame for workshop), and w1_approval
+host-required. It ends in LF and uses0/4/5/6. Failures contain diagnostics
+and no positive transport claim. `recovery-preview-tests.exe GENERIC-TEMPLATE`
+exercises only generic text/bit transport and canonical base64 refusal cases,
+using a separately decoded/replayed one-return W1 control. It never opens
+or exercises the workshop, browser, pixels, colors or visual metadata.
+These source-only controls remain unexecuted.
 
 `tests.cpp` contains unexecuted public controls for malformed compact
 syntax, decoded duplicate keys, cold-code errors, unused import

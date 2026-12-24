@@ -321,3 +321,15 @@ authority was introduced. A real verification backend is exercised only by the
 separate trusted host. The private captured-values exception is confined to the
 explicit flat1000000-word scope list (6000005 bytes); ordinary compact readers
 are unchanged. Every bridge/scope edit and control remains unexecuted.
+
+Preview transport uses only the lead's explicit public template length/hash/
+replacement-span contracts and RFC4648 standard padded base64. Neither the
+legacy preview producer nor a browser evaluator was read or invoked. The
+checker compares the entire byte envelope and decoded exact module, with no
+HTML/JavaScript semantic, source-equivalence, rendering or physical claim.
+The protected host separately requires W1 approval, and the explicitly invoked
+workshop path additionally requires the original rgb565 source binding. The
+new controls use only generic text/bit template bytes and a pure W1 return;
+no workshop/image/color/visual control was added. No browser, script, Node,
+UI or automated image operation has occurred. All preview sources/controls
+remain unexecuted.
