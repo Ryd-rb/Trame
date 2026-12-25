@@ -1,0 +1,65 @@
+!s2 (name TransferCommon decls [
+ [const t_root 'proofs/compiler/transfer_obligations']
+ [const t_compiler_sha '1345b6e96ea9939645e591467bd791b960eaa0b415ad126abc4d30377727fdff']
+ [fn t_need v [c:m ok:b text:m] [[r_need c ok r_invalid 0 0 text] [ret]]]
+ [fn t_nat m [c:m n] [
+  [let b [r_buffer c 20 20]] [r_buffer_nat c b n] [return [r_buffer_finish c b]]
+ ]]
+ [fn t_id m [c:m prefix:m n] [
+  [let b [r_buffer c 96 96]] [r_buffer_text c b prefix] [r_buffer_nat c b n]
+  [return [r_buffer_finish c b]]
+ ]]
+ [fn t_doc m [c:m proof:m node] [
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 ']
+  [r_canonical_value c out [getm proof 1] node 0] [return [r_buffer_finish c out]]
+ ]]
+ [fn t_u128 m [c:m low high] [
+  [let scratch [r_alloc c 32]] [let reverse [r_alloc c 39]] [let count 0]
+  [while + [
+   [r_w_divide scratch 0 low high 10 0]
+   [put8 reverse count [add 48 [get64 scratch 16]]]
+   [set count [add count 1]] [set low [get64 scratch 0]] [set high [get64 scratch 8]]
+   [if [both [eq low 0] [eq high 0]] [[break]]]
+  ]]
+  [let out [r_alloc c count]]
+  [for i 0 count [[put8 out i [get8 reverse [sub [sub count 1] i]]]]]
+  [drop reverse] [drop scratch] [return out]
+ ]]
+ [fn t_edges_drop v [c:m edges:m] [
+  [for i 0 [r_refvec_len edges] [
+   [let e [r_refvec_get c edges i]] [drop [getm e 0]] [drop [getm e 1]] [drop e]
+  ]]
+  [r_refvec_drop edges] [ret]
+ ]]
+ [fn t_record_operand v [c:m out:m operands:m offset] [
+  [r_buffer_byte c out 91]
+  [for j 0 4 [
+   [if [ne j 0] [[r_buffer_byte c out 32]]]
+   [r_buffer_nat c out [get64 operands [add offset [mul j 8]]]]
+  ]]
+  [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn t_record_operands v [c:m out:m operands:m] [
+  [r_buffer_byte c out 91]
+  [for i 0 [div [len operands] 32] [
+   [if [ne i 0] [[r_buffer_byte c out 32]]]
+   [t_record_operand c out operands [mul i 32]]
+  ]]
+  [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn t_phase v [c:m enabled:b phase:m] [
+  [if enabled [
+   [r_write_text c 2 '!1 (format trame.transfer-diagnostic/1 phase ']
+   [r_write_text c 2 phase] [r_write_text c 2 ')\n']
+  ]]
+  [ret]
+ ]]
+ [fn t_diagnostic_buffer v [c:m record:m identity:m before buffer:m] [
+  [let header [getm buffer 0]]
+  [r_write_text c 2 '!1 (bytes-before '] [r_write_nat c 2 before]
+  [r_write_text c 2 ' bytes-used '] [r_write_nat c 2 [get64 header 0]]
+  [r_write_text c 2 ' format trame.transfer-diagnostic/1 grant '] [r_write_nat c 2 [get64 header 16]]
+  [r_write_text c 2 ' identity '] [r_write_text c 2 identity]
+  [r_write_text c 2 ' record '] [r_write_text c 2 record] [r_write_text c 2 ')\n'] [ret]
+ ]]
+])

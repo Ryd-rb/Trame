@@ -1,0 +1,29 @@
+!s2 (name TransferMain decls [
+ [fn t_cli v [c:m] [
+  [t_need c [ge [os_argc] 2] 'usage: transfer_obligations emit|check PIN KIND SELECTED DIRECTORY; diagnose PIN KIND SELECTED']
+  [let mode [os_arg 1]]
+  [if [r_bytes_equal mode 'diagnose'] [
+   [t_need c [eq [os_argc] 5] 'usage: transfer_obligations diagnose PIN reconstruction-only|selected-product SELECTED']
+   [let b [t_prepare_inner c [os_arg 2] [os_arg 3] [os_arg 4] +]] [t_bundle_drop b]
+   [r_write_text c 1 '!1 (format trame.transfer-result/2 kind '] [r_write_text c 1 [os_arg 3]] [r_write_text c 1 ' released ~ status diagnosed-unresolved)\n'] [ret]
+  ]]
+  [t_need c [both [eq [os_argc] 6] [either [r_bytes_equal mode 'emit'] [r_bytes_equal mode 'check']]] 'usage: transfer_obligations emit|check PIN reconstruction-only|selected-product SELECTED DIRECTORY']
+  [let b [t_prepare c [os_arg 2] [os_arg 3] [os_arg 4]]]
+  [if [r_bytes_equal mode 'emit'] [[t_bundle_write b [os_arg 5]]] [[t_bundle_check b [os_arg 5]]]]
+  [t_bundle_drop b]
+  [r_write_text c 1 '!1 (format trame.transfer-result/2 kind '] [r_write_text c 1 [os_arg 3]] [r_write_text c 1 ' released ~ status generated-unresolved)\n'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [attempt [t_cli c] caught]
+  [let error [getm caught 0]]
+  [if [ne error nil] [
+   [if [r_m1_problem error] [
+    [r_write_text c 2 [getm error 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm error 2]] [r_write_byte c 2 10]
+    [return [get64 [getm error 0] 0]]
+   ]]
+   [r_report c error]
+  ]]
+  [t_need c [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]] 'output flush failed']
+  [drop caught] [return 0]
+ ]]
+])
