@@ -1,0 +1,89 @@
+!s2 (name PointerStepTerms decls [
+ [fn ps_member b [op args:m results:m] [
+  [if [ne [len results] 8] [[return -]]]
+  [if [eq op 27] [[return [both [eq [len args] 64] [both [eq [get64 args 0] 2] [both [eq [get64 args 32] 12] [eq [get64 results 0] 2]]]]]]]
+  [if [eq op 28] [[return [both [eq [len args] 32] [both [eq [get64 args 0] 2] [eq [get64 results 0] 6]]]]]]
+  [if [eq op 24] [[return [both [eq [len args] 64] [both [eq [get64 args 0] 2] [both [eq [get64 args 32] 2] [eq [get64 results 0] 1]]]]]]]
+  [if [eq op 26] [[return [both [eq [len args] 96] [both [eq [get64 args 0] 1] [both [eq [get64 args 32] 2] [both [eq [get64 args 64] 2] [eq [get64 results 0] 2]]]]]]]]
+  [return -]
+ ]]
+ [fn ps_width u64 [args:m first] [[let n 0] [for i 0 first [[set n [add n [select [eq [get64 args [mul i 32]] 2] 2 1]]]]] [return n]]]
+ [fn ps_var m [c:m args:m side index component] [[let n [ps_width args [div [len args] 32]]] [return [ss_v c [sub [add [mul n 2] 9] [add [mul side n] [add [ps_width args index] component]]]]]]]
+ [fn ps_ite m [c:m p:m a:m z:m] [[return [ss_expr c 'ite' p [r_concat c [r_concat c a ' '] z]]]]]
+ [fn ps_defined m [c:m op args:m side] [
+  [if [either [eq op 24] [eq op 26]] [[return '+']]]
+  [let id [ps_var c args side 0 0]] [let live [ss_expr c 'read' [ss_v c [sub 7 side]] id]]
+  [if [eq op 28] [[return live]]]
+  [let sum [ps_sum c args side]] [let length [ss_expr c 'uint' [ss_expr c 'read' [ss_v c [sub 9 side]] id] nil]]
+  [return [ss_expr c 'and' live [ss_expr c 'and' [ss_expr c 'le' '[z \'0\']' sum] [ss_expr c 'le' sum length]]]]
+ ]]
+ [fn ps_sum m [c:m args:m side] [[return [ss_expr c 'add' [ss_expr c 'uint' [ps_var c args side 0 1] nil] [ss_expr c 'sint' [ps_var c args side 1 0] nil]]]]]
+ [fn ps_result m [c:m op args:m side component] [
+  [if [eq op 27] [[if [eq component 0] [[return [ps_var c args side 0 0]]]] [return [ss_expr c 'wrap' '64' [ps_sum c args side]]]]]
+  [if [eq op 28] [[return [ps_var c args side 0 1]]]]
+  [if [eq op 24] [[return [ss_expr c 'and' [ss_expr c 'eq' [ps_var c args side 0 0] [ps_var c args side 1 0]] [ss_expr c 'eq' [ps_var c args side 0 1] [ps_var c args side 1 1]]]]]]
+  [return [ps_ite c [ps_var c args side 0 0] [ps_var c args side 1 component] [ps_var c args side 2 component]]]
+ ]]
+ [fn ps_sequent_mode m [c:m op args:m results:m target target_args:m target_results:m component branches:b] [
+  [ss_need c [both [ps_member op args results] [ps_member target target_args target_results]] 'unsupported pointer signature']
+  [ss_need c [both [r_bytes_equal args target_args] [r_bytes_equal results target_results]] 'pointer source/target fields differ']
+  [let count [div [len args] 32]] [let pointer [eq [get64 results 0] 2]] [ss_need c [lt component [select pointer 2 1]] 'invalid pointer result component']
+  [let sort 'Bool']
+  [if [either [eq op 27] [eq op 26]] [
+   [set sort [select [eq component 0] 'Nat' '[Word 64]']]
+  ]]
+  [if [eq op 28] [[set sort '[Word 64]']]]
+  [let out [r_buffer c 4096 1048576]] [ss_text c out '[[']
+  [for side 0 2 [[for i 0 count [[if [either [ne side 0] [ne i 0]] [[ss_space c out]]] [let type [get64 args [mul i 32]]] [ss_text c out [select [eq type 2] 'Nat [Word 64]' [ss_sort c [select [eq type 2] 6 type]]]]]]]]
+  [ss_text c out ' [Map Nat [Word 64]] [Map Nat [Word 64]] [Map Nat Bool] [Map Nat Bool] [Map Nat Nat] [Map Nat Nat] [Map Nat ']
+  [ss_text c out sort] [ss_text c out '] [Map Nat '] [ss_text c out sort] [ss_text c out '] Nat Nat] [']
+  [let first +]
+  [for i 0 count [
+   [for part 0 [select [eq [get64 args [mul i 32]] 2] 2 1] [
+    [if [not first] [[ss_space c out]]] [set first -]
+    [ss_text c out [ss_expr c 'eq' [ps_var c args 0 i part] [ps_var c args 1 i part]]]
+   ]]
+  ]]
+  [for side 0 2 [
+   [for i 0 count [
+    [let at [mul i 32]] [let local [get64 args [add at 8]]] [let parts [select [eq [get64 args at] 2] 2 1]]
+    [if [eq local r_none] [
+     [ss_need c [ne [get64 args at] 2] 'pointer literal forbidden'] [ss_space c out]
+     [ss_text c out [ss_expr c 'eq' [ps_var c args side i 0] [ss_literal c args i]]]
+    ] [
+     [for j 0 i [
+      [if [eq local [get64 args [add [mul j 32] 8]]] [
+       [for part 0 parts [[ss_space c out] [ss_text c out [ss_expr c 'eq' [ps_var c args side i part] [ps_var c args side j part]]]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [ss_text c out ' [eq [v 9] [v 8]] [eq [v 7] [v 6]] [eq [v 5] [v 4]] [eq [v 3] [v 2]]] ']
+  [let sd [ps_defined c op args 0]] [let td [ps_defined c target target_args 1]] [let sv [ps_result c op args 0 component]] [let tv [ps_result c target target_args 1 component]]
+  [let sp [ss_expr c 'put' '[v 3]' [r_concat c '[v 0] ' sv]]] [let tp [ss_expr c 'put' '[v 2]' [r_concat c '[v 0] ' tv]]]
+  [let so [ps_ite c sd sp '[v 3]']] [let to [ps_ite c td tp '[v 2]']]
+  [let ok [ss_expr c 'eq' sd td]] [let fault [ss_expr c 'eq' [ss_expr c 'imp' sd '-'] [ss_expr c 'imp' td '-']]]
+  [let value [ss_expr c 'imp' [ss_expr c 'and' sd td] [ss_expr c 'eq' sv tv]]]
+  [let frames [ss_expr c 'eq' so to]]
+  [let other [ss_expr c 'imp' [ss_expr c 'eq' '[v 1]' '[v 0]'] '-']]
+  [let frame [ss_expr c 'imp' other [ss_expr c 'and' [ss_expr c 'eq' [ss_expr c 'read' so '[v 1]'] [ss_expr c 'read' '[v 3]' '[v 1]']] [ss_expr c 'eq' [ss_expr c 'read' to '[v 1]'] [ss_expr c 'read' '[v 2]' '[v 1]']]]]]
+  [if branches [
+   [set other [ss_expr c 'imp' [ss_expr c 'eq' '[v 0]' '[v 1]'] '-']]
+   [let source_read [ss_expr c 'eq' [ss_expr c 'read' so '[v 1]'] [ss_expr c 'read' '[v 3]' '[v 1]']]]
+   [let target_read [ss_expr c 'eq' [ss_expr c 'read' to '[v 1]'] [ss_expr c 'read' '[v 2]' '[v 1]']]]
+   [let source_cases [ss_expr c 'and' [ss_expr c 'imp' sd source_read] [ss_expr c 'imp' [ss_expr c 'imp' sd '-'] source_read]]]
+   [let target_cases [ss_expr c 'and' [ss_expr c 'imp' td target_read] [ss_expr c 'imp' [ss_expr c 'imp' td '-'] target_read]]]
+   [set frame [ss_expr c 'imp' other [ss_expr c 'and' source_cases target_cases]]]
+  ]]
+  [let ledgers '[and [eq [v 9] [v 8]] [and [eq [v 7] [v 6]] [eq [v 5] [v 4]]]]']
+  [ss_text c out [ss_expr c 'and' ok [ss_expr c 'and' fault [ss_expr c 'and' value [ss_expr c 'and' frames [ss_expr c 'and' frame ledgers]]]]]]
+  [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn ps_sequent m [c:m op args:m results:m target target_args:m target_results:m component] [
+  [return [ps_sequent_mode c op args results target target_args target_results component +]]
+ ]]
+ [fn ps_join_sequent m [c:m op args:m results:m target target_args:m target_results:m component] [
+  [return [ps_sequent_mode c op args results target target_args target_results component -]]
+ ]]
+])
