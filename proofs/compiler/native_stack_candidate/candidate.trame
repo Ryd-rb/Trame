@@ -1,0 +1,83 @@
+!s2 (name CompilerNativeStackCandidate decls [
+ [fn r_nsc_ite b [q:m term depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]]
+  [if [r_p_form proof term 'ite' 4] [[return +]]]
+  [if [eq [r_p_kind proof term] r_list] [
+   [for index 0 [r_p_count proof term] [[if [r_nsc_ite q [r_p_at proof term index] [add depth 1]] [[return +]]]]]
+  ]] [return -]
+ ]]
+ [fn r_nsc_derive u64 [q:m domains hypotheses conclusion depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let cached [r_sel_cached q domains hypotheses conclusion]] [if [ne cached r_none] [[return cached]]]
+  [let given [r_ssc_assume q domains hypotheses conclusion]] [if [ne given r_none] [[return given]]]
+  [if [r_p_form proof conclusion 'and' 3] [
+   [let a [r_nsc_derive q domains hypotheses [r_p_at proof conclusion 1] [add depth 1]]]
+   [let b [r_nsc_derive q domains hypotheses [r_p_at proof conclusion 2] [add depth 1]]]
+   [return [r_sel_emit q 'andI' [r_cg_references proof a b] empty domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'imp' 3] [
+   [let extended [r_nmc_append q hypotheses [r_p_at proof conclusion 1]]]
+   [let body [r_nsc_prove q domains extended [r_p_at proof conclusion 2]]]
+   [return [r_sel_emit q 'impI' [r_cg_reference proof body] empty domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'all' 3] [
+   [let sort [r_p_at proof conclusion 1]]
+   [if [r_p_scalar proof sort 'Int'] [
+    [let extended [r_nmc_append q domains sort]] [let lifted [r_p_list proof]]
+    [for index 0 [r_p_count proof hypotheses] [[r_p_push proof lifted [r_ssc_shift q [r_p_at proof hypotheses index] 0 0]]]]
+    [let body [r_nsc_derive q extended lifted [r_p_at proof conclusion 2] [add depth 1]]]
+    [return [r_sel_emit q 'allI' [r_cg_reference proof body] empty domains hypotheses conclusion]]
+   ]]
+   [r_need [getm proof 0] [r_p_scalar proof sort 'Nat'] r_unsupported 0 0 'stack quantification supports Nat or Int']
+   [let zero [r_p_apply1 proof 'n' [r_p_text proof '0']]]
+   [let old [get64 [getm q 1] 24]] [put64 [getm q 1] 24 1]
+   [let before [r_nfc_open q [r_p_at proof conclusion 2] zero 0]]
+   [let base [r_nsc_derive q domains hypotheses before [add depth 1]]]
+   [let extended [r_nmc_append q domains sort]] [let lifted [r_p_list proof]]
+   [for index 0 [r_p_count proof hypotheses] [[r_p_push proof lifted [r_ssc_shift q [r_p_at proof hypotheses index] 0 0]]]]
+   [r_p_push proof lifted [r_p_at proof conclusion 2]]
+   [let universal [r_ssc_shift q conclusion 0 0]]
+   [let after [r_nfc_open q [r_p_at proof universal 2] [r_p_apply1 proof 'succ' [r_cg_variable proof 0]] 0]]
+   [let step [r_nsc_derive q extended lifted after [add depth 1]]]
+   [put64 [getm q 1] 24 old]
+   [return [r_sel_emit q 'ind' [r_cg_references proof base step] empty domains hypotheses conclusion]]
+  ]]
+  [if [either [r_p_truth proof conclusion -] [either [r_p_form proof conclusion 'le' 3] [r_p_form proof conclusion 'lt' 3]]] [
+   [let result [r_nsc_linear q domains hypotheses conclusion]]
+   [if [eq result r_none] [[r_nsc_trace_leaf q conclusion]]]
+   [r_need [getm proof 0] [ne result r_none] r_unsupported 0 0 'stack arithmetic exceeds bounded coefficients'] [return result]
+  ]]
+  [if [both [r_p_form proof conclusion 'eq' 3] [r_nsc_ite q conclusion 0]] [
+   [let a [r_nbc_normal q domains hypotheses [r_p_at proof conclusion 1] depth]]
+   [let b [r_nbc_normal q domains hypotheses [r_p_at proof conclusion 2] depth]]
+   [let middle [r_p_apply2 proof 'eq' [r_p_at proof [r_sel_conclusion q a] 2] [r_p_at proof [r_sel_conclusion q b] 2]]]
+   [let result [r_nmc_derive q domains hypotheses middle depth]]
+   [return [r_sel_transitive q domains hypotheses [r_sel_transitive q domains hypotheses a result] [r_sel_symmetry q domains hypotheses b]]]
+  ]]
+  [if [r_p_form proof conclusion 'eq' 3] [
+   [let boundary [r_nsc_bound_equal q domains hypotheses conclusion]]
+   [if [ne boundary r_none] [[return boundary]]]
+  ]]
+  [return [r_nmc_derive q domains hypotheses conclusion depth]]
+ ]]
+ [fn r_nsc_prove u64 [q:m domains hypotheses conclusion] [
+  [let proof [getm q 0]] [let lemmas [r_nsc_profiles q domains hypotheses conclusion]]
+  [let current [r_p_copy proof hypotheses]]
+  [for index 0 [r_p_count proof lemmas] [
+   [let node [r_sel_unsigned q [r_p_at proof lemmas index]]]
+   [r_p_push proof current [r_sel_conclusion q node]]
+  ]]
+  [let result [r_nsc_derive q domains current conclusion 0]] [let remaining [r_p_count proof lemmas]]
+  [while [gt remaining 0] [
+   [set remaining [sub remaining 1]] [let prefix [r_p_list proof]]
+   [for index 0 [add [r_p_count proof hypotheses] remaining] [[r_p_push proof prefix [r_p_at proof current index]]]]
+   [let node [r_sel_unsigned q [r_p_at proof lemmas remaining]]]
+   [set result [r_sel_emit q 'impI' [r_cg_reference proof result] [r_p_list proof] domains prefix [r_p_apply2 proof 'imp' [r_sel_conclusion q node] [r_sel_conclusion q result]]]]
+  ]]
+  [for index 0 [r_p_count proof lemmas] [
+   [let node [r_sel_unsigned q [r_p_at proof lemmas index]]]
+   [let consequent [r_p_at proof [r_sel_conclusion q result] 2]]
+   [set result [r_sel_emit q 'impE' [r_cg_references proof result node] [r_p_list proof] domains hypotheses consequent]]
+  ]] [return result]
+ ]]
+])
