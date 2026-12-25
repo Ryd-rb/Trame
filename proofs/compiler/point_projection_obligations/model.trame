@@ -1,0 +1,57 @@
+!s2 (name PointProjectionModel decls [
+ [fn pp_id m [c:m i suffix:m] [
+  [return [r_concat c [r_concat c [r_concat c 'point.i' [r_decimal c i]] '.'] suffix]]
+ ]]
+ [fn pp_rel m [c:m i n q b l] [
+  [let a [dv_z c [bs_pow2 c i]]] [let t [dv_z c [bs_pow2 c [add i 1]]]]
+  [let low [dv_form c 'add' [dv_form c 'mul' a [dv_nat c b]] [dv_nat c l]]]
+  [let sum [dv_form c 'add' [dv_form c 'mul' t [dv_nat c q]] low]]
+  [return [rc_and c [dv_eq c [dv_nat c n] sum]
+   [rc_and c [dv_form c 'lt' [dv_nat c b] [dv_z c '2']] [dv_form c 'lt' [dv_nat c l] a]]]]
+ ]]
+ [fn pp_position v [c:m out:m i] [
+  [dv_goal c out [pp_id c i 'exist'] '[]' '[]'
+   [dv_form c 'all' 'Nat' [dv_form c 'some' 'Nat' [dv_form c 'some' 'Nat' [dv_form c 'some' 'Nat' [pp_rel c i 3 2 1 0]]]]]]
+  [dv_goal c out [pp_id c i 'unique'] '[Nat Nat Nat Nat Nat Nat Nat]'
+   [rc_h c [pp_rel c i 6 5 4 3] [pp_rel c i 6 2 1 0] nil nil]
+   [rc_and c [dv_eq c [dv_nat c 5] [dv_nat c 2]]
+    [rc_and c [dv_eq c [dv_nat c 4] [dv_nat c 1]] [dv_eq c [dv_nat c 3] [dv_nat c 0]]]]]
+  [dv_goal c out [pp_id c i 'endpoint'] '[Nat Nat Nat Nat]'
+   [rc_h c [pp_rel c i 3 2 1 0] [dv_form c 'lt' [dv_nat c 3] [dv_z c [bs_pow2 c [add i 1]]]] nil nil]
+   [dv_eq c [dv_nat c 2] [dv_z c '0']]]
+  [ret]
+ ]]
+ [fn pp_goals m [c:m first past] [
+  [r_need c [both [lt first past] [both [le past 128] [le [sub past first] 8]]] r_invalid 0 first 'point shard must contain 1..8 positions within 0..127']
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 [']
+  [for i first past [[pp_position c out i]]]
+  [r_buffer_byte c out 93] [return [dv_canon c [r_buffer_finish c out]]]
+ ]]
+ [fn pp_name m [c:m shard suffix:m] [
+  [return [r_concat c [r_concat c [r_concat c 'shard-' [r_decimal c shard]] '-'] suffix]]
+ ]]
+ [fn pp_use v [c:m out:m site kind:m operand width] [
+  [r_buffer_text c out ' ['] [r_buffer_nat c out site] [r_buffer_byte c out 32]
+  [r_atom c out kind] [r_buffer_byte c out 32] [r_buffer_nat c out operand]
+  [r_buffer_byte c out 32] [r_buffer_nat c out width] [r_buffer_text c out ' 0 ']
+  [r_buffer_nat c out width] [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn pp_coverage m [c:m scan:m maximum] [
+  [let p [r_parse_data c [getm scan 0] 0]] [let out [r_buffer c 4096 4194304]]
+  [r_buffer_text c out '!1 (format trame.point-coverage/1 maximum-width ']
+  [r_buffer_nat c out maximum] [r_buffer_text c out ' status correspondence-open uses [']
+  [for j 0 [r_node_get p [r_root p] 48] [
+   [let row [r_child p [r_root p] j]] [let args [r_field p row 'operands']]
+   [for a 0 [r_node_get p args 48] [
+    [let code [r_uint p [r_child p [r_child p args a] 0]]]
+    [if [bs_integer code] [[pp_use c out j 'operand' a [r_type_width code]]]]
+    [let mask [r_uint p [r_child p [r_field p row 'low-mask-bits'] a]]]
+    [if [gt mask 0] [[pp_use c out j 'mask' a mask]]]
+   ]]
+   [let code [r_uint p [r_child p [r_field p row 'result'] 1]]]
+   [if [bs_integer code] [[pp_use c out j 'result' 0 [r_type_width code]]]]
+  ]]
+  [r_buffer_text c out '])'] [r_parser_drop p]
+  [return [dv_canon c [r_buffer_finish c out]]]
+ ]]
+])
