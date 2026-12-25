@@ -1,0 +1,24 @@
+!s2 (name RecoveryLibraryCalibration decls [
+ [fn r_library_calibration v [owner:m] [
+  [let c [getm owner 0]] [let energy [r_l_session owner 'devices/calibration.trame']] [let values [r_l_list c '!1 [2147483648 4294967279 0 17 2147483647]']] [let estimates [r_l_list c '!1 [0 1 18446744073709551615]']] [let uncertainties [r_l_list c '!1 [0 7 18446744073709551615]']]
+  [for ti 0 5 [
+   [let temperature [r_l_at values ti]] [let tv [bits i32 [cast u32 temperature]]]
+   [for li 0 5 [
+    [let low [r_l_at values li]] [let lv [bits i32 [cast u32 low]]]
+    [for hi 0 5 [
+     [let high [r_l_at values hi]] [let hv [bits i32 [cast u32 high]]]
+     [for calibrated 0 2 [
+      [for ei 0 3 [
+       [let estimate [r_l_at estimates ei]]
+       [for ui 0 3 [
+        [let uncertainty [r_l_at uncertainties ui]] [let status [select [eq calibrated 0] 1 [select [either [gt lv hv] [either [lt tv lv] [gt tv hv]]] 2 0]]]
+        [r_l_in energy 'energy' 'nbnnuu' temperature calibrated low high estimate uncertainty 0 0] [r_l_e energy 'suu' status [select [ne status 0] 0 estimate] [select [ne status 0] 0 uncertainty] 0]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [drop values] [drop estimates] [drop uncertainties] [r_l_drop energy] [ret]
+ ]]
+])

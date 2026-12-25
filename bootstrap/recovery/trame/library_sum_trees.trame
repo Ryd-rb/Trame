@@ -1,0 +1,22 @@
+!s2 (name RecoveryLibrarySumTrees decls [
+ [fn r_library_sum_trees v [owner:m] [
+  [let c [getm owner 0]] [for kind 0 2 [
+   [let segment [ne kind 0]] [let tree [r_l_session owner [select segment 'trees/segment_tree.trame' 'trees/fenwick.trame']]]
+   [for n 0 14 [
+    [let p [r_l_words tree [mul [select segment 2 1] n] - 0]] [let model [r_alloc c [mul n 8]]]
+    [r_l_access tree p - +] [r_l_in tree 'clear' 'pu' p n 0 0 0 0 0 0] [r_l_e tree 'su' 0 0 0 0] [r_l_access tree p + +]
+    [for turn 0 80 [
+     [let index [select [ne n 0] [rem [mul turn 11] [add n 1]] 0]] [let value [select [eq [rem turn 11] 0] r_none [mul turn 13]]] [let valid [lt index n]] [let old [select valid [r_l_at model index] 0]]
+     [if valid [[put64 model [mul index 8] [select segment value [addw old value]]]]]
+     [r_l_in tree [select segment 'set' 'add'] 'puuu' p n index value 0 0 0 0] [r_l_e tree 'su' [select valid 0 1] [select [both segment valid] old 0] 0 0]
+     [for begin 0 [add n 2] [[for end begin [add n 2] [
+      [let range [le end n]] [let sum 0] [if range [[for j begin end [[set sum [addw sum [r_l_at model j]]]]]]]
+      [r_l_access tree p + -] [r_l_in tree 'range' 'puuu' p n begin end 0 0 0 0] [r_l_e tree 'su' [select range 0 1] sum 0 0]
+      [if [both [not segment] [eq begin 0]] [[r_l_in tree 'prefix' 'puu' p n end 0 0 0 0 0] [r_l_e tree 'su' [select range 0 1] sum 0 0]]] [r_l_access tree p + +]
+     ]]]]
+    ]] [drop model]
+   ]]
+   [let p [r_l_words tree 1 - 0]] [r_l_access tree p - -] [r_l_in tree 'clear' 'pu' p r_none 0 0 0 0 0 0] [r_l_e tree 'su' 3 0 0 0] [r_l_drop tree]
+  ]] [ret]
+ ]]
+])

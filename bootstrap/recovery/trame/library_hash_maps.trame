@@ -1,0 +1,39 @@
+!s2 (name RecoveryLibraryHashMaps decls [
+ [fn r_l_clear v [s:m p capacity] [[r_l_access s p - +] [r_l_in s 'clear' 'pu' p capacity 0 0 0 0 0 0] [r_l_e s 's' 0 0 0 0] [r_l_access s p + +] [ret]]]
+ [fn r_library_hash_maps v [owner:m] [
+  [let c [getm owner 0]] [let capacities [r_l_list c '!1 [0 1 3 7 11]']]
+  [for kind 0 3 [
+   [let map [r_l_session owner [select [eq kind 0] 'hash/hash_map.trame' [select [eq kind 1] 'hash/chain_map.trame' 'robin_map/robin_map.trame']]]] [let chain [eq kind 1]] [let robin [eq kind 2]] [let stride [select [eq kind 0] 3 4]]
+   [for ci 0 5 [
+    [let capacity [r_l_at capacities ci]] [let p [r_l_words map [add [mul capacity stride] [r_l_b chain]] - 0]] [r_l_clear map p capacity] [let model [r_l_model c capacity]] [let random [add capacity 1]]
+    [for turn 0 420 [
+     [set random [r_l_rng random 1442695040888963407]] [let key [select [eq [rem turn 31] 0] r_none [select [eq [rem turn 29] 0] 0 [rem random [add [mul capacity 3] 5]]]]] [let value [select [eq [rem turn 23] 0] r_none random]] [let at [r_l_lower model key]] [let exists [r_l_found model at key]] [let old [select exists [r_l_payload model at] 0]]
+     [if [lt [rem turn 5] 3] [
+      [let status [select [both [not exists] [eq [r_l_count model] capacity]] 2 0]] [if [eq status 0] [[r_l_model_put model key value]]]
+      [r_l_in map 'put' 'puuu' p capacity key value 0 0 0 0] [r_l_e map 'suu' status [r_l_b [both [eq status 0] [not exists]]] [select [eq status 0] old 0] 0]
+     ] [
+      [if [eq [rem turn 5] 3] [[r_l_model_remove model key] [r_l_in map 'remove' 'puu' p capacity key 0 0 0 0 0] [r_l_e map 'su' [select exists 0 1] old 0 0]] [
+       [r_l_access map p + -] [r_l_in map 'get' 'puu' p capacity key 0 0 0 0 0] [r_l_e map 'su' [select exists 0 1] old 0 0] [r_l_access map p + +]
+      ]]
+     ]]
+     [if [eq [rem turn 41] 0] [[r_l_access map p + -] [for index 0 [r_l_count model] [[r_l_in map 'get' 'puu' p capacity [r_l_key model index] 0 0 0 0 0] [r_l_e map 'su' 0 [r_l_payload model index] 0 0]]] [r_l_access map p + +]]]
+    ]]
+    [r_l_clear map p capacity] [r_l_in map 'get' 'puu' p capacity 0 0 0 0 0 0] [r_l_e map 'su' 1 0 0 0]
+    [r_l_access map p - -] [r_l_in map 'put' 'puuu' p r_none 0 1 0 0 0 0] [r_l_e map 'suu' 3 0 0 0] [r_l_access map p + +] [drop model]
+   ]]
+   [let capacity 7] [let p [r_l_words map [add [mul capacity stride] [r_l_b chain]] - 0]] [let collisions [r_alloc c 40]] [let count 0] [let key 0]
+   [while [both [lt key 4096] [lt count 5]] [
+    [r_l_clear map p capacity] [r_l_in map 'put' 'puuu' p capacity key [add key 100] 0 0 0 0] [r_l_e map 'suu' 0 1 0 0]
+    [let last [select chain [ne [r_l_get map p 6] 0] [eq [r_l_get map p [mul 6 [select robin 4 3]]] 1]]]
+    [if last [[put64 collisions [mul count 8] key] [set count [add count 1]]]] [set key [add key 1]]
+   ]]
+   [r_need c [eq count 5] r_unsupported 0 0 'original hash map did not supply bounded last-bucket collision campaign'] [r_l_clear map p capacity]
+   [for index 0 5 [[let value [r_l_at collisions index]] [r_l_in map 'put' 'puuu' p capacity value [add value 100] 0 0 0 0] [r_l_e map 'suu' 0 1 0 0]]]
+   [r_l_in map 'remove' 'puu' p capacity [r_l_at collisions 2] 0 0 0 0 0] [r_l_e map 'su' 0 [add [r_l_at collisions 2] 100] 0 0]
+   [r_l_in map 'put' 'puuu' p capacity [r_l_at collisions 4] r_none 0 0 0 0] [r_l_e map 'suu' 0 0 [add [r_l_at collisions 4] 100] 0]
+   [r_l_in map 'put' 'puuu' p capacity [r_l_at collisions 2] 9 0 0 0 0] [r_l_e map 'suu' 0 1 0 0]
+   [for index 0 5 [[r_l_in map 'get' 'puu' p capacity [r_l_at collisions index] 0 0 0 0 0] [r_l_e map 'su' 0 [select [eq index 2] 9 [select [eq index 4] r_none [add [r_l_at collisions index] 100]]] 0 0]]]
+   [drop collisions] [r_l_drop map]
+  ]] [drop capacities] [ret]
+ ]]
+])

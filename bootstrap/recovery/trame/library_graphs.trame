@@ -1,0 +1,93 @@
+!s2 (name RecoveryLibraryGraphs decls [
+ [fn r_l_from u64 [s:m values:m count] [[let p [r_l_words s count + 0]] [for index 0 count [[r_l_put s p index [r_l_at values index]]]] [return p]]]
+ [fn r_l_fill v [values:m count value] [[for index 0 count [[put64 values [mul index 8] value]]] [ret]]]
+ [fn r_l_csr_edge v [edges:m weights:m cursor to weight] [[put64 edges [mul cursor 8] to] [if [ne weights nil] [[put64 weights [mul cursor 8] weight]]] [ret]]]
+ [fn r_library_csr v [owner:m] [
+  [let c [getm owner 0]] [let graph [r_l_session owner 'graphs/csr.trame']]
+  [for n 0 10 [
+   [let offsets [r_alloc c [mul [add n 1] 8]]] [let edges [r_alloc c 320]] [let count 0]
+   [for u 0 n [
+    [if [eq [rem u 3] 0] [[r_l_csr_edge edges nil count u 0] [set count [add count 1]]]]
+    [if [both [lt [add u 1] n] [ne [rem u 3] 2]] [[r_l_csr_edge edges nil count [add u 1] 0] [set count [add count 1]] [r_l_csr_edge edges nil count [add u 1] 0] [set count [add count 1]]]]
+    [if [both [gt u 0] [eq [rem u 4] 1]] [[r_l_csr_edge edges nil count 0 0] [set count [add count 1]]]] [put64 offsets [mul [add u 1] 8] count]
+   ]]
+   [let o [r_l_from graph offsets [add n 1]]] [let e [r_l_from graph edges count]] [let d [r_l_words graph [add n 2] - 0]] [let q [r_l_words graph [add n 2] - 0]]
+   [r_l_access graph o + -] [r_l_access graph e + -] [r_l_in graph 'validate' 'ppuu' o e n count 0 0 0 0] [r_l_e graph 's' 0 0 0 0]
+   [for vertex 0 [add n 1] [[let valid [lt vertex n]] [r_l_in graph 'neighbors' 'ppuuu' o e n count vertex 0 0 0] [r_l_e graph 'suu' [select valid 0 1] [select valid [r_l_at offsets vertex] 0] [select valid [r_l_at offsets [add vertex 1]] 0] 0]]]
+   [let distance [r_alloc c [mul n 8]]] [let queue [r_alloc c [mul n 8]]]
+   [for start 0 [add n 1] [
+    [r_l_fill distance n r_none] [let reached 0]
+    [if [lt start n] [[put64 distance [mul start 8] 0] [put64 queue 0 start] [set reached 1] [let head 0] [while [lt head reached] [
+     [let u [r_l_at queue head]] [for edge [r_l_at offsets u] [r_l_at offsets [add u 1]] [[let to [r_l_at edges edge]] [if [eq [r_l_at distance to] r_none] [[put64 distance [mul to 8] [add [r_l_at distance u] 1]] [put64 queue [mul reached 8] to] [set reached [add reached 1]]]]]] [set head [add head 1]]
+    ]]]]
+    [let before [r_l_snapshot graph]] [r_l_in graph 'bfs' 'ppuuuppu' o e n count start d q [add n 2]] [r_l_e graph 'su' [select [lt start n] 0 1] reached 0 0]
+    [if [lt start n] [[r_l_buffer graph d distance n] [r_l_buffer graph q queue reached] [r_l_tail graph before d n] [r_l_tail graph before q reached]]] [r_l_snapshot_drop before]
+   ]]
+   [if [ne n 0] [[r_l_access graph o - -] [r_l_access graph e - -] [r_l_in graph 'bfs' 'ppuuuppu' o e n count 0 d q [sub n 1]] [r_l_e graph 'su' 3 0 0 0] [r_l_access graph o + -] [r_l_access graph e + -]]]
+   [r_l_put graph o 0 1] [r_l_in graph 'validate' 'ppuu' o e n count 0 0 0 0] [r_l_e graph 's' 3 0 0 0] [r_l_in graph 'bfs' 'ppuuuppu' o e n count 0 d q [add n 2]] [r_l_e graph 'su' 3 0 0 0]
+   [drop offsets] [drop edges] [drop distance] [drop queue]
+  ]] [r_l_drop graph] [ret]
+ ]]
+ [fn r_library_dense_graph v [owner:m] [
+  [let c [getm owner 0]] [let graph [r_l_session owner 'graphs/dense_graph.trame']] [let lengths [r_l_list c '!1 [0 1 2 7 8 64]']]
+  [for ni 0 6 [
+   [let n [r_l_at lengths ni]] [let p [r_l_words graph n - 0]] [let rows [r_alloc c [mul n 8]]]
+   [r_l_access graph p - +] [r_l_in graph 'init' 'pu' p n 0 0 0 0 0 0] [r_l_e graph 's' 0 0 0 0] [r_l_access graph p + +]
+   [for u 0 [add n 1] [[for v 0 [add n 1] [
+    [let valid [both [lt u n] [lt v n]]] [let set_edge [lt [rem [add [mul u 13] [mul v 7]] 5] 2]] [let old [select valid [and [lsr [r_l_at rows u] v] 1] 0]]
+    [if valid [[let bit [shl 1 v]] [put64 rows [mul u 8] [select set_edge [or [r_l_at rows u] bit] [and [r_l_at rows u] [inv bit]]]]]]
+    [r_l_in graph 'assign' 'puuub' p n u v [r_l_b set_edge] 0 0 0] [r_l_e graph 'su' [select valid 0 1] old 0 0] [r_l_access graph p + -] [r_l_in graph 'has' 'puuu' p n u v 0 0 0 0] [r_l_e graph 'su' [select valid 0 1] [r_l_b [both valid set_edge]] 0 0] [r_l_access graph p + +]
+   ]]]] [r_l_buffer graph p rows n]
+   [let relation [r_alloc c [mul n n]]] [for u 0 n [[for v 0 n [[put8 relation [add [mul u n] v] [and [lsr [r_l_at rows u] v] 1]]]]]]
+   [for k 0 n [
+    [for u 0 n [
+     [for v 0 n [
+      [let at [add [mul u n] v]] [put8 relation at [r_l_b [either [ne [get8 relation at] 0] [both [ne [get8 relation [add [mul u n] k]] 0] [ne [get8 relation [add [mul k n] v]] 0]]]]]
+     ]]
+    ]]
+   ]]
+   [for u 0 n [[let row 0] [for v 0 n [[if [ne [get8 relation [add [mul u n] v]] 0] [[set row [or row [shl 1 v]]]]]]] [put64 rows [mul u 8] row]]]
+   [r_l_in graph 'closure' 'pu' p n 0 0 0 0 0 0] [r_l_e graph 's' 0 0 0 0] [r_l_buffer graph p rows n]
+   [let before [r_l_snapshot graph]] [r_l_in graph 'closure' 'pu' p n 0 0 0 0 0 0] [r_l_e graph 's' 0 0 0 0] [r_l_unchanged graph before] [r_l_snapshot_drop before]
+   [let count 0] [for index 0 n [[set count [add count [r_l_pop [r_l_at rows index]]]]]] [r_l_access graph p + -] [r_l_in graph 'edge_count' 'pu' p n 0 0 0 0 0 0] [r_l_e graph 'su' 0 count 0 0] [r_l_access graph p + +]
+   [if [both [ne n 0] [lt n 64]] [[r_l_put graph p 0 [or [r_l_at rows 0] [shl r_none n]]] [r_l_access graph p + -] [r_l_in graph 'edge_count' 'pu' p n 0 0 0 0 0 0] [r_l_e graph 'su' 0 count 0 0] [r_l_access graph p + +]]]
+   [r_l_access graph p - -] [r_l_in graph 'init' 'pu' p 65 0 0 0 0 0 0] [r_l_e graph 's' 3 0 0 0] [drop rows] [drop relation]
+  ]] [drop lengths] [r_l_drop graph] [ret]
+ ]]
+ [fn r_l_dsu_find u64 [parents:m vertex] [
+  [let root vertex] [while [ne [r_l_at parents root] root] [[set root [r_l_at parents root]]]] [while [ne vertex root] [[let next [r_l_at parents vertex]] [put64 parents [mul vertex 8] root] [set vertex next]]] [return root]
+ ]]
+ [fn r_library_union_find v [owner:m] [
+  [let c [getm owner 0]] [let dsu [r_l_session owner 'graphs/union_find.trame']] [let lengths [r_l_list c '!1 [0 1 2 7 17]']]
+  [for ni 0 5 [
+   [let n [r_l_at lengths ni]] [let p [r_l_words dsu n - 0]] [let s [r_l_words dsu n - 0]] [r_l_access dsu p - +] [r_l_access dsu s - +] [r_l_in dsu 'init' 'ppu' p s n 0 0 0 0 0] [r_l_e dsu 's' 0 0 0 0] [r_l_access dsu p + +] [r_l_access dsu s + +]
+   [let parents [r_alloc c [mul n 8]]] [let sizes [r_alloc c [mul n 8]]] [for index 0 n [[put64 parents [mul index 8] index] [put64 sizes [mul index 8] 1]]] [let random [add n 1]]
+   [for turn 0 240 [
+    [set random [r_l_rng random 1]] [let a [rem [lsr random 16] [add n 1]]] [let b [rem [lsr random 32] [add n 1]]] [let valid [both [lt a n] [lt b n]]] [let op [rem turn 4]]
+    [if [eq op 0] [
+     [let root 0] [let merged 0]
+     [if valid [
+      [let x [r_l_dsu_find parents a]] [let y [r_l_dsu_find parents b]] [set root x]
+      [if [ne x y] [
+       [if [lt [r_l_at sizes x] [r_l_at sizes y]] [[let temporary x] [set x y] [set y temporary]]]
+       [put64 parents [mul y 8] x] [put64 sizes [mul x 8] [add [r_l_at sizes x] [r_l_at sizes y]]] [set root x] [set merged 1]
+      ]]
+     ]]
+     [r_l_in dsu 'union' 'ppuuu' p s n a b 0 0 0] [r_l_e dsu 'suu' [select valid 0 1] root merged 0]
+    ]]
+    [if [eq op 1] [
+     [let inside [lt a n]] [let root [select inside [r_l_dsu_find parents a] 0]] [r_l_in dsu 'find' 'ppuu' p s n a 0 0 0 0] [r_l_e dsu 'su' [select inside 0 1] root 0 0]
+    ]]
+    [if [eq op 2] [
+     [let same 0] [if valid [[let first [r_l_dsu_find parents a]] [let second [r_l_dsu_find parents b]] [set same [r_l_b [eq first second]]]]]
+     [r_l_in dsu 'same' 'ppuuu' p s n a b 0 0 0] [r_l_e dsu 'su' [select valid 0 1] same 0 0]
+    ]]
+    [if [eq op 3] [
+     [let inside [lt a n]] [let size [select inside [r_l_at sizes [r_l_dsu_find parents a]] 0]] [r_l_in dsu 'component_size' 'ppuu' p s n a 0 0 0 0] [r_l_e dsu 'su' [select inside 0 1] size 0 0]
+    ]]
+    [r_l_buffer dsu p parents n] [r_l_buffer dsu s sizes n]
+   ]]
+   [r_l_access dsu p - -] [r_l_access dsu s - -] [r_l_in dsu 'init' 'ppu' p s r_none 0 0 0 0 0] [r_l_e dsu 's' 3 0 0 0] [drop parents] [drop sizes]
+  ]] [drop lengths] [r_l_drop dsu] [ret]
+ ]]
+])

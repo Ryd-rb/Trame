@@ -1,0 +1,77 @@
+!s2 (name RecoveryLibraryBplus decls [
+ [fn r_l_bp_field u64 [s:m p capacity identity field] [[r_l_need s [both [ne identity 0] [le identity capacity]] identity 'B+ page link outside pool'] [return [r_l_get s p [add 4 [add [mul [sub identity 1] 64] field]]]]]]
+ [fn r_l_bp_visit v [s:m p capacity identity parent depth model:m seen:m metrics:m leaves:m totals:m] [
+  [r_l_need s [both [ne identity 0] [le identity capacity]] identity 'B+ page link outside pool'] [r_l_need s [eq [get8 seen identity] 0] identity 'B+ page repeated/cyclic'] [put8 seen identity 1]
+  [put64 totals 0 [add [get64 totals 0] 1]] [r_l_need s [eq [r_l_bp_field s p capacity identity 2] parent] identity 'B+ page parent invariant failed']
+  [let kind [r_l_bp_field s p capacity identity 0]] [let count [r_l_bp_field s p capacity identity 1]] [r_l_need s [both [ne count 0] [le count 15]] identity 'B+ live page count invalid']
+  [if [eq kind 1] [
+   [r_l_need s [either [eq parent 0] [ge count 8]] identity 'B+ nonroot leaf underfull']
+   [if [eq [get64 totals 24] r_none] [[put64 totals 24 depth]] [[r_l_need s [eq [get64 totals 24] depth] identity 'B+ leaves unequal depth']]]
+   [let leaf_index [get64 totals 8]] [r_l_need s [lt leaf_index capacity] identity 'B+ leaf inventory overflow'] [put64 leaves [mul leaf_index 8] identity] [put64 totals 8 [add leaf_index 1]]
+   [let first [r_l_bp_field s p capacity identity 4]] [let last first]
+   [for j 0 count [
+    [let key [r_l_bp_field s p capacity identity [add 4 j]]] [let value [r_l_bp_field s p capacity identity [add 19 j]]] [if [ne j 0] [[r_l_need s [gt key last] identity 'B+ leaf keys not strictly ordered']]] [set last key]
+    [let ordinal [get64 totals 16]] [r_l_need s [lt ordinal [r_l_count model]] identity 'B+ has excess ordered contents'] [r_l_need s [both [eq key [r_l_key model ordinal]] [eq value [r_l_payload model ordinal]]] identity 'B+ complete ordered contents differs'] [put64 totals 16 [add ordinal 1]]
+   ]]
+   [put64 metrics [mul identity 16] first] [put64 metrics [add [mul identity 16] 8] last] [ret]
+  ]]
+  [r_l_need s [both [eq kind 2] [both [either [eq parent 0] [ge count 7]] [eq [r_l_bp_field s p capacity identity 3] 0]]] identity 'B+ internal kind/occupancy/temporary invariant failed']
+  [let child [r_l_bp_field s p capacity identity 19]] [r_l_bp_visit s p capacity child identity [add depth 1] model seen metrics leaves totals] [let first [get64 metrics [mul child 16]]] [let last [get64 metrics [add [mul child 16] 8]]]
+  [for j 0 count [
+   [let separator [r_l_bp_field s p capacity identity [add 4 j]]] [set child [r_l_bp_field s p capacity identity [add 20 j]]] [r_l_bp_visit s p capacity child identity [add depth 1] model seen metrics leaves totals]
+   [let next_first [get64 metrics [mul child 16]]] [r_l_need s [both [eq separator next_first] [lt last next_first]] identity 'B+ separator not exact right-child minimum'] [set last [get64 metrics [add [mul child 16] 8]]]
+  ]]
+  [put64 metrics [mul identity 16] first] [put64 metrics [add [mul identity 16] 8] last] [ret]
+ ]]
+ [fn r_l_bplus_tree m [s:m p capacity model:m] [
+  [let c [getm [getm s 0] 0]] [let state [r_alloc c 32]] [for field 0 4 [[put64 state [mul field 8] [r_l_get s p field]]]] [let root [get64 state 0]] [let free_head [get64 state 8]] [let live [get64 state 16]] [let length [get64 state 24]]
+  [r_l_need s [both [le root capacity] [both [le free_head capacity] [both [le live capacity] [both [eq length [r_l_count model]] [both [eq [eq root 0] [eq length 0]] [eq [eq free_head 0] [eq live capacity]]]]]]] 0 'B+ header does not bind independent map/page counts']
+  [let seen [r_alloc c [add capacity 1]]] [let metrics [r_alloc c [mul [add capacity 1] 16]]] [let leaves [r_alloc c [mul capacity 8]]] [let totals [r_alloc c 32]] [put64 totals 24 r_none]
+  [if [ne root 0] [[r_l_bp_visit s p capacity root 0 0 model seen metrics leaves totals]]]
+  [r_l_need s [both [eq [get64 totals 0] live] [eq [get64 totals 16] [r_l_count model]]] 0 'B+ complete ordered contents or live inventory differs']
+  [for index 0 [get64 totals 8] [[let identity [r_l_at leaves index]] [r_l_need s [eq [r_l_bp_field s p capacity identity 3] [select [lt [add index 1] [get64 totals 8]] [r_l_at leaves [add index 1]] 0]] identity 'B+ leaf chain differs from tree order']]]
+  [let free_count 0] [let identity free_head] [while [ne identity 0] [
+   [r_l_need s [le identity capacity] identity 'B+ free link outside pool'] [r_l_need s [both [eq [get8 seen identity] 0] [eq [r_l_bp_field s p capacity identity 0] 0]] identity 'B+ free list cyclic overlapping or not free'] [put8 seen identity 2] [set free_count [add free_count 1]] [set identity [r_l_bp_field s p capacity identity 3]]
+  ]]
+  [r_l_need s [eq [add free_count live] capacity] 0 'B+ pages do not partition live/free ownership']
+  [let marks [getm [r_l_region s p] 1]] [for page 1 [add capacity 1] [[for field 35 64 [[let offset [mul [add 1 [add 4 [add [mul [sub page 1] 64] field]]] 8]] [for byte 0 8 [[r_l_need s [eq [get8 marks [add offset byte]] 0] offset 'B+ reserved page words written']]]]]]]
+  [drop seen] [drop metrics] [drop leaves] [drop totals] [return state]
+ ]]
+ [fn r_library_bplus v [owner:m] [
+  [let c [getm owner 0]] [let tree [r_l_session owner 'bplus/bplus.trame']] [let capacities [r_l_list c '!1 [0 1 2 3 7 35]']] [let ranges [r_l_list c '!1 [0 18446744073709551615 17 31 18446744073709551615 18446744073709551615 1 0]']]
+  [for ci 0 6 [
+   [let capacity [r_l_at capacities ci]] [let p [r_l_words tree [add 4 [mul capacity 64]] - 0]] [let keys [r_l_words tree 512 - 0]] [let values [r_l_words tree 512 - 0]]
+   [r_l_access tree p - +] [r_l_in tree 'init' 'pu' p capacity 0 0 0 0 0 0] [r_l_e tree 's' 0 0 0 0] [r_l_access tree p + +]
+   [let model [r_l_model c 512]] [let state [r_l_bplus_tree tree p capacity model]] [let random [add capacity 1]] [let out_keys [r_alloc c 4096]] [let out_values [r_alloc c 4096]]
+   [for turn 0 600 [
+    [set random [r_l_rng random 1442695040888963407]] [let key [select [lt turn 280] turn [select [eq [rem turn 37] 0] r_none [rem [lsr random 32] 317]]]] [let value [select [eq [rem turn 23] 0] r_none random]] [let removing [both [ge turn 280] [eq [rem turn 4] 2]]]
+    [if [both removing [both [ne [r_l_count model] 0] [eq [rem turn 8] 2]]] [[set key [r_l_key model 0]]]]
+    [let at [r_l_lower model key]] [let exists [r_l_found model at key]] [let old [select exists [r_l_payload model at] 0]] [let needed 0]
+    [if [both [not removing] [not exists]] [
+     [if [eq [get64 state 0] 0] [[set needed 1]] [
+      [let identity [get64 state 0]] [while [eq [r_l_bp_field tree p capacity identity 0] 2] [
+       [let count [r_l_bp_field tree p capacity identity 1]] [let child 0] [while [both [lt child count] [ge key [r_l_bp_field tree p capacity identity [add 4 child]]]] [[set child [add child 1]]]] [set identity [r_l_bp_field tree p capacity identity [add 19 child]]]
+      ]]
+      [while [both [ne identity 0] [eq [r_l_bp_field tree p capacity identity 1] 15]] [[set needed [add needed 1]] [set identity [r_l_bp_field tree p capacity identity 2]]]] [if [eq identity 0] [[set needed [add needed 1]]]]
+     ]]
+    ]]
+    [let status [select removing [select exists 0 1] [select [gt needed [sub capacity [get64 state 16]]] 2 0]]]
+    [if removing [[if [eq status 0] [[r_l_model_remove model key]]] [r_l_in tree 'remove' 'puu' p capacity key 0 0 0 0 0] [r_l_e tree 'su' status [select [eq status 0] old 0] 0 0]] [
+     [if [eq status 0] [[r_l_model_put model key value]]] [r_l_in tree 'put' 'puuu' p capacity key value 0 0 0 0] [r_l_e tree 'suu' status [r_l_b [both [eq status 0] [not exists]]] [select [eq status 0] old 0] 0]
+    ]]
+    [drop state] [set state [r_l_bplus_tree tree p capacity model]] [r_l_access tree p + -] [set at [r_l_lower model key]] [set exists [r_l_found model at key]]
+    [r_l_in tree 'get' 'puu' p capacity key 0 0 0 0 0] [r_l_e tree 'su' [select exists 0 1] [select exists [r_l_payload model at] 0] 0 0]
+    [let bound [lt at [r_l_count model]]] [r_l_in tree 'lower_bound' 'puu' p capacity key 0 0 0 0 0] [r_l_e tree 'suu' [select bound 0 1] [select bound [r_l_key model at] 0] [select bound [r_l_payload model at] 0] 0]
+    [if [eq [rem turn 7] 0] [[for ri 0 4 [
+     [let begin [r_l_at ranges [mul ri 2]]] [let end [r_l_at ranges [add [mul ri 2] 1]]] [let valid [le begin end]] [let count 0]
+     [if valid [[let index [r_l_lower model begin]] [while [both [lt index [r_l_count model]] [le [r_l_key model index] end]] [[put64 out_keys [mul count 8] [r_l_key model index]] [put64 out_values [mul count 8] [r_l_payload model index]] [set count [add count 1]] [set index [add index 1]]]]]]
+     [let before [r_l_snapshot tree]] [r_l_in tree 'range' 'puuuppu' p capacity begin end keys values 512 0] [r_l_e tree 'su' [select valid 0 1] count 0 0]
+     [if valid [[r_l_buffer tree keys out_keys count] [r_l_buffer tree values out_values count] [r_l_tail tree before keys count] [r_l_tail tree before values count] [if [ne count 0] [[r_l_in tree 'range' 'puuuppu' p capacity begin end keys values [sub count 1] 0] [r_l_e tree 'su' 2 0 0 0]]]]]
+     [r_l_snapshot_drop before]
+    ]]]]
+    [r_l_access tree p + +]
+   ]]
+   [r_l_access tree p - -] [r_l_in tree 'init' 'pu' p r_none 0 0 0 0 0 0] [r_l_e tree 's' 3 0 0 0] [drop state] [drop model] [drop out_keys] [drop out_values]
+  ]] [drop capacities] [drop ranges] [r_l_drop tree] [ret]
+ ]]
+])

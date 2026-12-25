@@ -1,0 +1,72 @@
+!s2 (name RecoveryLibraryScanning decls [
+ [fn r_l_digit b [byte] [[return [both [ge byte 48] [le byte 57]]]]]
+ [fn r_l_word b [byte] [[return [either [both [ge byte 97] [le byte 122]] [r_l_digit byte]]]]]
+ [fn r_l_token v [session:m text:m offset status kind start end] [
+  [let identity [r_l_bytes session text]] [r_l_in session 'next_token' 'quu' identity [len text] offset 0 0 0 0 0] [r_l_run session]
+  [r_l_tuple session '88uu' status [select [eq status 0] kind [r_l_value session 1]] start end 0 0] [ret]
+ ]]
+ [fn r_l_keycase v [session:m text:m reserved:b] [
+  [let quoted [both [ne [len text] 0] [eq [get8 text 0] 39]]] [let begin [r_l_b quoted]] [let end [sub [len text] begin]] [let identity [r_l_bytes session text]]
+  [r_l_in session 'key_reserved' 'quu' identity begin end 0 0 0 0 0] [r_l_e session 'b' [r_l_b reserved] 0 0 0]
+  [r_l_in session 'key_equal' 'quuuu' identity begin end begin end 0 0 0] [r_l_e session 'b' 1 0 0 0] [ret]
+ ]]
+ [fn r_library_scanning v [owner:m] [
+  [let c [getm owner 0]] [let scan [r_l_session owner 'bytes/scan.trame']]
+  [let samples [r_parse_data c '!1 [\'\' \'a\' \' \\t\\tword\\r\\n\' \'0\' \'00\' \'01\' \'65535;\' \'65536;\' \'123456789012345678901\' \'\\n\' \'\\r\' \'\\r\\n\' \'abc123456\' \'ABC_\']' 0]]
+  [for ti 0 14 [
+   [let text [r_text samples [r_child samples [r_root samples] ti]]] [let size [len text]] [let identity [r_l_bytes scan text]]
+   [for cursor 0 [add size 2] [
+    [r_l_in scan 'byte_at' 'quu' identity size cursor 0 0 0 0 0] [r_l_e scan 's' [select [lt cursor size] [get8 text cursor] 256] 0 0 0]
+    [let horizontal cursor] [while [both [lt horizontal size] [either [eq [get8 text horizontal] 32] [eq [get8 text horizontal] 9]]] [[set horizontal [add horizontal 1]]]]
+    [r_l_in scan 'skip_horizontal' 'quu' identity size cursor 0 0 0 0 0] [r_l_e scan 'u' horizontal 0 0 0]
+    [let at_end [eq cursor size]] [let next cursor]
+    [if [both [lt cursor size] [eq [get8 text cursor] 10]] [[set at_end +] [set next [add next 1]]] [
+     [if [both [lt [add cursor 1] size] [both [eq [get8 text cursor] 13] [eq [get8 text [add cursor 1]] 10]]] [[set at_end +] [set next [add next 2]]]]
+    ]]
+    [r_l_in scan 'line_end' 'quu' identity size cursor 0 0 0 0 0] [r_l_e scan 'bu' [r_l_b at_end] next 0 0]
+    [let at cursor] [let number 0] [let valid [both [lt at size] [r_l_digit [get8 text at]]]]
+    [if valid [[let initial_zero [eq [get8 text at] 48]] [while [both [lt at size] [r_l_digit [get8 text at]]] [
+     [let digit [sub [get8 text at] 48]] [if [either [both initial_zero [ne at cursor]] [gt number [div [sub 65535 digit] 10]]] [[set valid -] [break]]]
+     [set number [add [mul number 10] digit]] [set at [add at 1]]
+    ]]]]
+    [r_l_in scan 'decimal16' 'quu' identity size cursor 0 0 0 0 0] [r_l_e scan 'bus' [r_l_b valid] at [select valid number 0] 0]
+    [let word_end cursor] [let word 1] [while [both [lt word_end size] [both [lt [sub word_end cursor] 5] [r_l_word [get8 text word_end]]]] [[set word [add [mul word 256] [get8 text word_end]]] [set word_end [add word_end 1]]]]
+    [r_l_in scan 'short_word' 'quu' identity size cursor 0 0 0 0 0] [r_l_e scan 'uu' word_end word 0 0]
+   ]]
+  ]] [r_parser_drop samples] [r_l_drop scan]
+  [let lex [r_l_session owner 'bytes/lex.trame']] [r_l_token lex '' 0 1 0 0 0] [r_l_token lex ' \t\r\n' 0 1 0 4 4] [r_l_token lex 'a' 2 2 0 2 2]
+  [let single [r_alloc c 1]]
+  [for byte 0 128 [
+   [put8 single 0 byte] [let status 0] [let kind 0] [let start 0] [let end 1]
+   [if [either [either [eq byte 32] [eq byte 9]] [either [eq byte 13] [eq byte 10]]] [[set status 1] [set start 1]] [
+    [if [either [either [eq byte 91] [eq byte 93]] [either [eq byte 40] [eq byte 41]]] [[set kind [select [eq byte 91] 1 [select [eq byte 93] 2 [select [eq byte 40] 3 4]]]]] [
+     [if [r_initial byte] [[set kind 5]] [
+      [if [r_l_digit byte] [[set kind 7]] [
+       [if [either [eq byte 43] [either [eq byte 45] [eq byte 126]]] [[set kind [select [eq byte 43] 8 [select [eq byte 45] 9 10]]]] [
+        [if [eq byte 39] [[set status 5]] [[set status 3] [set end 0]]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [r_l_token lex single 0 status kind start end]
+  ]] [drop single]
+  [r_l_token lex 'alpha' 0 0 5 0 5] [r_l_token lex 'name_42' 0 0 5 0 7] [r_l_token lex 'path/to-value' 0 0 5 0 13]
+  [r_l_token lex '\'plain\'' 0 0 6 0 7] [r_l_token lex '\'\\u{10ffff}\'' 0 0 6 0 12]
+  [let escaped [r_l_list c '!1 [39 92 110 92 114 92 116 92 92 92 39 39]']] [let escaped_text [r_alloc c 12]] [for index 0 12 [[put8 escaped_text index [r_l_at escaped index]]]] [r_l_token lex escaped_text 0 0 6 0 12] [drop escaped_text] [drop escaped]
+  [r_l_token lex '18446744073709551615' 0 0 7 0 20] [r_l_token lex '+' 0 0 8 0 1] [r_l_token lex '-' 0 0 9 0 1] [r_l_token lex '~' 0 0 10 0 1]
+  [r_l_token lex '00' 0 4 0 0 1] [r_l_token lex '18446744073709551616' 0 4 0 0 19] [r_l_token lex '12x' 0 4 0 0 2] [r_l_token lex '+x' 0 3 0 0 1] [r_l_token lex '\'a' 0 5 0 0 2] [r_l_token lex '\'\\q\'' 0 6 0 0 2]
+  [let invalid [r_alloc c 4]] [put8 invalid 0 39] [put8 invalid 1 192] [put8 invalid 2 128] [put8 invalid 3 39] [r_l_token lex invalid 0 7 0 0 1] [drop invalid] [r_l_drop lex]
+  [let decode [r_l_session owner 'bytes/decode.trame']] [let scalars [r_l_list c '!1 [0 127 128 2047 2048 55295 57344 65535 65536 1114111]']]
+  [for index 0 10 [
+   [let scalar [r_l_at scalars index]] [let buffer [r_buffer c 16 32]] [r_buffer_text c buffer '\'\\u{'] [let shift 20] [let started -]
+   [while + [[let digit [and [lsr scalar shift] 15]] [if [either started [either [ne digit 0] [eq shift 0]]] [[r_buffer_byte c buffer [r_hex_byte digit]] [set started +]]] [if [eq shift 0] [[break]]] [set shift [sub shift 4]]]]
+   [r_buffer_text c buffer '}\''] [let text [r_buffer_finish c buffer]] [let identity [r_l_bytes decode text]] [r_l_in decode 'key_scalar' 'quu' identity [sub [len text] 1] 1 0 0 0 0 0] [r_l_e decode '4u' scalar [sub [len text] 1] 0 0] [drop text]
+  ]] [drop scalars]
+  [r_l_keycase decode 'format' +] [r_l_keycase decode 'profile' +] [r_l_keycase decode 'Format' -] [r_l_keycase decode 'formatx' -] [r_l_keycase decode '' -]
+  [r_l_keycase decode '\'\\u{66}ormat\'' +] [r_l_keycase decode '\'profi\\u{6c}e\'' +] [r_l_keycase decode '\'plain\'' -]
+  [let equal [r_l_bytes decode '\'format\' \'\\u{66}ormat\' \'Format\'']]
+  [r_l_in decode 'key_equal' 'quuuu' equal 1 7 10 21 0 0 0] [r_l_e decode 'b' 1 0 0 0] [r_l_in decode 'key_equal' 'quuuu' equal 1 7 24 30 0 0 0] [r_l_e decode 'b' 0 0 0 0]
+  [r_l_drop decode] [ret]
+ ]]
+])

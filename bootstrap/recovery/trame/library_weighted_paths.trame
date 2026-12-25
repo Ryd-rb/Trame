@@ -1,0 +1,45 @@
+!s2 (name RecoveryLibraryWeightedPaths decls [
+ [fn r_l_dijkstra_in v [s:m o e w n count start d p state capacity] [[r_l_in s 'dijkstra' 'pppuuupp' o e w n count start d p] [r_l_arg s 112 state] [r_l_arg s 117 capacity] [ret]]]
+ [fn r_library_weighted_paths v [owner:m] [
+  [let c [getm owner 0]] [let graph [r_l_session owner 'paths/weighted_csr.trame']]
+  [for variant 0 12 [
+   [let n [select [lt variant 10] variant 3]] [let offsets [r_alloc c [mul [add n 1] 8]]] [let edges [r_alloc c 320]] [let weights [r_alloc c 320]] [let count 0]
+   [for u 0 n [
+    [if [ge variant 10] [
+     [if [lt u 2] [[r_l_csr_edge edges weights count [add u 1] [select [eq u 0] r_none [select [eq variant 10] 0 1]]] [set count [add count 1]]]]
+    ] [
+     [if [lt [add u 1] n] [[r_l_csr_edge edges weights count [add u 1] [rem [mul u 7] 11]] [set count [add count 1]]]]
+     [if [lt [add u 2] n] [[r_l_csr_edge edges weights count [add u 2] [rem [mul u 13] 17]] [set count [add count 1]]]]
+     [if [both [ne u 0] [eq [rem variant 3] 0]] [[r_l_csr_edge edges weights count 0 0] [set count [add count 1]]]]
+     [if [both [lt [add u 1] n] [eq [rem u 2] 0]] [[r_l_csr_edge edges weights count [add u 1] [rem [mul u 7] 11]] [set count [add count 1]]]]
+    ]] [put64 offsets [mul [add u 1] 8] count]
+   ]]
+   [let o [r_l_from graph offsets [add n 1]]] [let e [r_l_from graph edges count]] [let w [r_l_from graph weights count]] [let d [r_l_words graph [add n 2] - 0]] [let p [r_l_words graph [add n 2] - 0]] [let state [r_l_words graph [add n 2] - 0]] [let indegree [r_l_words graph [add n 2] - 0]] [let q [r_l_words graph [add n 2] - 0]]
+   [r_l_access graph o + -] [r_l_access graph e + -] [r_l_access graph w + -] [r_l_in graph 'validate' 'ppuu' o e n count 0 0 0 0] [r_l_e graph 's' 0 0 0 0]
+   [let distances [r_alloc c [mul n 8]]] [let parents [r_alloc c [mul n 8]]] [let states [r_alloc c [mul n 8]]]
+   [for start 0 [add n 1] [
+    [r_l_fill distances n r_none] [r_l_fill parents n r_none] [r_l_fill states n 0] [let status [select [lt start n] 0 1]] [let settled 0]
+    [if [lt start n] [[put64 distances [mul start 8] 0] [put64 parents [mul start 8] start] [put64 states [mul start 8] 1]]]
+    [while [eq status 0] [
+     [let selected r_none] [for vertex 0 n [[if [eq [r_l_at states vertex] 1] [[if [either [eq selected r_none] [lt [r_l_at distances vertex] [r_l_at distances selected]]] [[set selected vertex]]]]]]]
+     [if [eq selected r_none] [[break]]] [put64 states [mul selected 8] 2] [set settled [add settled 1]]
+     [for edge [r_l_at offsets selected] [r_l_at offsets [add selected 1]] [
+      [let v [r_l_at edges edge]] [if [eq [r_l_at states v] 2] [[continue]]] [let weight [r_l_at weights edge]] [let distance [r_l_at distances selected]]
+      [if [gt weight [sub r_none distance]] [[set status 4] [break]]] [let candidate [add distance weight]]
+      [if [either [eq [r_l_at states v] 0] [lt candidate [r_l_at distances v]]] [[put64 distances [mul v 8] candidate] [put64 parents [mul v 8] selected] [put64 states [mul v 8] 1]]]
+     ]]
+    ]]
+    [let before [r_l_snapshot graph]] [r_l_dijkstra_in graph o e w n count start d p state [add n 2]] [r_l_expect graph 'su' status settled 0 0 0 0 [ne status 4]]
+    [if [lt start n] [[r_l_buffer graph d distances n] [r_l_buffer graph p parents n] [r_l_buffer graph state states n] [r_l_tail graph before d n] [r_l_tail graph before p n] [r_l_tail graph before state n]]] [r_l_snapshot_drop before]
+   ]]
+   [let degrees [r_alloc c [mul n 8]]] [let queue [r_alloc c [mul n 8]]] [for edge 0 count [[let v [r_l_at edges edge]] [put64 degrees [mul v 8] [add [r_l_at degrees v] 1]]]]
+   [let reached 0] [for u 0 n [[if [eq [r_l_at degrees u] 0] [[put64 queue [mul reached 8] u] [set reached [add reached 1]]]]]]
+   [let head 0] [while [lt head reached] [[let u [r_l_at queue head]] [for edge [r_l_at offsets u] [r_l_at offsets [add u 1]] [[let v [r_l_at edges edge]] [let next [sub [r_l_at degrees v] 1]] [put64 degrees [mul v 8] next] [if [eq next 0] [[put64 queue [mul reached 8] v] [set reached [add reached 1]]]]]] [set head [add head 1]]]]
+   [let blocked 0] [let status [select [eq reached n] 0 2]] [if [ne status 0] [[while [both [lt blocked n] [eq [r_l_at degrees blocked] 0]] [[set blocked [add blocked 1]]]]]]
+   [let before [r_l_snapshot graph]] [r_l_in graph 'topo' 'ppuuppu' o e n count indegree q [add n 2] 0] [r_l_expect graph 'suu' status reached blocked 0 0 0 -] [r_l_buffer graph indegree degrees n] [r_l_buffer graph q queue reached] [r_l_tail graph before indegree n] [r_l_tail graph before q reached] [r_l_snapshot_drop before]
+   [if [ne n 0] [[r_l_access graph o - -] [r_l_access graph e - -] [r_l_access graph w - -] [r_l_dijkstra_in graph o e w n count 0 d p state [sub n 1]] [r_l_e graph 'su' 3 0 0 0] [r_l_in graph 'topo' 'ppuuppu' o e n count indegree q [sub n 1] 0] [r_l_e graph 'suu' 3 0 0 0] [r_l_access graph o + -] [r_l_access graph e + -] [r_l_access graph w + -]]]
+   [r_l_put graph o 0 1] [r_l_dijkstra_in graph o e w n count 0 d p state [add n 2]] [r_l_e graph 'su' 3 0 0 0]
+   [drop offsets] [drop edges] [drop weights] [drop distances] [drop parents] [drop states] [drop degrees] [drop queue]
+  ]] [r_l_drop graph] [ret]
+ ]]
+])

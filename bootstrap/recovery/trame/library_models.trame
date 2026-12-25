@@ -1,0 +1,36 @@
+!s2 (name RecoveryLibraryModels decls [
+ [fn r_l_list m [c:m text:m] [
+  [let parser [r_parse_data c text 0]] [let root [r_root parser]] [let count [r_node_get parser root 48]] [let result [r_alloc c [mul count 8]]]
+  [for index 0 count [[put64 result [mul index 8] [r_uint parser [r_child parser root index]]]]]
+  [r_parser_drop parser] [return result]
+ ]]
+ [fn r_l_at u64 [values:m index] [[return [get64 values [mul index 8]]]]]
+ [fn r_l_model m [c:m capacity] [[return [r_alloc c [mul [add [mul capacity 2] 1] 8]]]]]
+ [fn r_l_count u64 [model:m] [[return [get64 model 0]]]]
+ [fn r_l_key u64 [model:m index] [[return [get64 model [mul [add [mul index 2] 1] 8]]]]]
+ [fn r_l_payload u64 [model:m index] [[return [get64 model [mul [add [mul index 2] 2] 8]]]]]
+ [fn r_l_lower u64 [model:m key] [
+  [let index 0] [while [both [lt index [r_l_count model]] [lt [r_l_key model index] key]] [[set index [add index 1]]]] [return index]
+ ]]
+ [fn r_l_found b [model:m index key] [[return [both [lt index [r_l_count model]] [eq [r_l_key model index] key]]]]]
+ [fn r_l_model_put v [model:m key value] [
+  [let index [r_l_lower model key]] [let count [r_l_count model]] [if [not [r_l_found model index key]] [
+   [copy model [mul [add [mul index 2] 3] 8] model [mul [add [mul index 2] 1] 8] [mul [sub count index] 16]] [put64 model 0 [add count 1]]
+  ]]
+  [put64 model [mul [add [mul index 2] 1] 8] key] [put64 model [mul [add [mul index 2] 2] 8] value] [ret]
+ ]]
+ [fn r_l_model_remove v [model:m key] [
+  [let index [r_l_lower model key]] [if [r_l_found model index key] [[let count [r_l_count model]] [copy model [mul [add [mul index 2] 1] 8] model [mul [add [mul index 2] 3] 8] [mul [sub [sub count index] 1] 16]] [put64 model 0 [sub count 1]]]] [ret]
+ ]]
+ [fn r_l_pop u64 [value] [[let result 0] [for bit 0 64 [[set result [add result [and [lsr value bit] 1]]]]] [return result]]]
+ [fn r_l_sqrt u64 [value] [[let low 0] [let high 4294967296] [while [lt [add low 1] high] [[let middle [add low [div [sub high low] 2]]] [if [le middle [div value middle]] [[set low middle]] [[set high middle]]]]] [return low]]]
+ [fn r_l_min u64 [a b] [[return [select [lt a b] a b]]]]
+ [fn r_l_max u64 [a b] [[return [select [gt a b] a b]]]]
+ [fn r_l_abs u64 [a b] [[return [select [ge a b] [sub a b] [sub b a]]]]]
+ [fn r_l_rng u64 [value increment] [[return [addw [mulw value 6364136223846793005] increment]]]]
+ [fn r_l_signed u64 [negative:b magnitude] [[return [select negative [subw 0 magnitude] magnitude]]]]
+ [fn r_l_tail v [session:m before:m identity first] [
+  [let region [r_l_region session identity]] [let begin [mul [add first 1] 8]] [r_l_need session [le begin [len [getm region 0]]] begin 'library tail observation outside extent']
+  [for index begin [len [getm region 0]] [[r_l_need session [both [eq [get8 [getm before [mul identity 2]] index] [get8 [getm region 0] index]] [eq [get8 [getm before [add [mul identity 2] 1]] index] [get8 [getm region 1] index]]] index 'untouched output tail changed']]] [ret]
+ ]]
+])

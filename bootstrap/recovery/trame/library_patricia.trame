@@ -1,0 +1,50 @@
+!s2 (name RecoveryLibraryPatricia decls [
+ [fn r_l_patricia_visit v [s:m p n identity parent previous mask prefix model:m seen:m metrics:m order:m] [
+  [r_l_need s [both [ne identity 0] [le identity n]] identity 'Patricia link outside active arena'] [r_l_need s [eq [get8 seen identity] 0] identity 'Patricia reachability repeated'] [put8 seen identity 1]
+  [r_l_need s [eq [r_l_tree_field s p n 7 identity 5] parent] identity 'Patricia parent invariant failed'] [let kind [r_l_tree_field s p n 7 identity 0]]
+  [if [eq kind 0] [
+   [let key [r_l_tree_field s p n 7 identity 1]] [let value [r_l_tree_field s p n 7 identity 2]] [let at [r_l_lower model key]]
+   [r_l_need s [both [r_l_found model at key] [both [eq value [r_l_payload model at]] [both [eq [r_l_tree_field s p n 7 identity 3] 0] [eq [r_l_tree_field s p n 7 identity 4] 0]]]] identity 'Patricia leaf payload differs']
+   [r_l_need s [eq [and key mask] prefix] identity 'Patricia descendant has wrong discriminator bit']
+   [if [ne [get64 order 0] 0] [[r_l_need s [lt [get64 order 8] key] identity 'Patricia leaves not in exact unsigned order']]] [put64 order 0 [add [get64 order 0] 1]] [put64 order 8 key]
+   [put64 metrics [mul identity 16] key] [put64 metrics [add [mul identity 16] 8] key] [ret]
+  ]]
+  [r_l_need s [eq kind 1] identity 'Patricia node kind invalid'] [let bit [r_l_tree_field s p n 7 identity 6]] [r_l_need s [both [lt bit 64] [ge bit previous]] identity 'Patricia branch bits do not strictly increase'] [let discriminator [shl 1 [sub 63 bit]]]
+  [let left [r_l_tree_field s p n 7 identity 3]] [let right [r_l_tree_field s p n 7 identity 4]]
+  [r_l_patricia_visit s p n left identity [add bit 1] [or mask discriminator] prefix model seen metrics order]
+  [r_l_patricia_visit s p n right identity [add bit 1] [or mask discriminator] [or prefix discriminator] model seen metrics order]
+  [let minimum [r_l_min [get64 metrics [mul left 16]] [get64 metrics [mul right 16]]]] [let maximum [r_l_max [get64 metrics [add [mul left 16] 8]] [get64 metrics [add [mul right 16] 8]]]] [let difference [xor minimum maximum]] [let first 0]
+  [while [both [lt first 64] [eq [and difference [shl 1 [sub 63 first]]] 0]] [[set first [add first 1]]]] [r_l_need s [eq first bit] identity 'Patricia branch not first differing key bit']
+  [put64 metrics [mul identity 16] minimum] [put64 metrics [add [mul identity 16] 8] maximum] [ret]
+ ]]
+ [fn r_l_patricia_tree v [s:m p n root model:m] [
+  [let count [r_l_count model]] [let expected [select [eq count 0] 0 [sub [mul count 2] 1]]]
+  [r_l_need s [both [eq n expected] [both [le root n] [eq [eq root 0] [eq n 0]]]] root 'Patricia root/node count differs from independent map']
+  [let c [getm [getm s 0] 0]] [let seen [r_alloc c [add n 1]]] [let metrics [r_alloc c [mul [add n 1] 16]]] [let order [r_alloc c 16]]
+  [if [ne root 0] [[r_l_patricia_visit s p n root 0 0 0 0 model seen metrics order]]]
+  [r_l_need s [eq [get64 order 0] count] root 'Patricia complete leaf inventory differs from model']
+  [for identity 1 [add n 1] [[r_l_need s [ne [get8 seen identity] 0] identity 'Patricia omitted active nodes']]] [drop seen] [drop metrics] [drop order] [ret]
+ ]]
+ [fn r_library_patricia v [owner:m] [
+  [let c [getm owner 0]] [let tree [r_l_session owner 'patricia/patricia.trame']] [let capacities [r_l_list c '!1 [0 1 2 3 7 23]']]
+  [for ci 0 6 [
+   [let capacity [r_l_at capacities ci]] [let p [r_l_words tree [mul capacity 7] - 0]] [let n 0] [let root 0] [let random [add capacity 1]] [let model [r_l_model c [add capacity 1]]]
+   [for turn 0 360 [
+    [set random [r_l_rng random 1]] [let key [select [eq [rem turn 37] 0] r_none [select [eq [rem turn 31] 0] 0 [rem [lsr random 32] 23]]]] [let value [select [eq [rem turn 29] 0] r_none random]] [let at [r_l_lower model key]] [let exists [r_l_found model at key]]
+    [if [lt [rem turn 4] 3] [
+     [let removing [eq [rem turn 4] 2]] [let needed [select [ne n 0] 2 1]] [let status [select removing [select exists 0 1] [select [both [not exists] [gt needed [sub capacity n]]] 2 0]]] [let old [select exists [r_l_payload model at] 0]] [let next_n [select [ne status 0] n [select removing [select [eq [r_l_count model] 1] 0 [sub n 2]] [select exists n [add n needed]]]]]
+     [let before [r_l_snapshot tree]] [r_l_in tree [select removing 'remove' 'put'] [select removing 'puuuu' 'puuuuu'] p capacity n root key value 0 0] [r_l_run tree] [let next_root [r_l_value tree 2]]
+     [r_l_tuple tree [select removing 'suuu' 'suuuu'] status next_n [select [ne status 0] root next_root] [select removing [select [ne status 0] 0 old] [r_l_b [both [eq status 0] [not exists]]]] [select [ne status 0] 0 old] 0]
+     [if [ne status 0] [[r_l_need tree [eq [get64 [getm tree 3] 40] 0] 0 'Patricia refusal performed store'] [r_l_unchanged tree before]]] [r_l_snapshot_drop before]
+     [if [eq status 0] [[if removing [[r_l_model_remove model key]] [[r_l_model_put model key value]]] [set n next_n] [set root next_root]]]
+     [r_l_patricia_tree tree p n root model]
+    ] [
+     [r_l_access tree p + -] [r_l_in tree 'get' 'puuuu' p capacity n root key 0 0 0] [r_l_e tree 'su' [select exists 0 1] [select exists [r_l_payload model at] 0] 0 0]
+     [let count [r_l_count model]] [r_l_in tree 'first' 'puuu' p capacity n root 0 0 0 0] [r_l_e tree 'suu' [select [eq count 0] 1 0] [select [ne count 0] [r_l_key model 0] 0] [select [ne count 0] [r_l_payload model 0] 0] 0]
+     [r_l_in tree 'last' 'puuu' p capacity n root 0 0 0 0] [r_l_e tree 'suu' [select [eq count 0] 1 0] [select [ne count 0] [r_l_key model [sub count 1]] 0] [select [ne count 0] [r_l_payload model [sub count 1]] 0] 0] [r_l_access tree p + +]
+    ]]
+   ]]
+   [r_l_access tree p - -] [r_l_in tree 'put' 'puuuuu' p r_none n root 0 0 0 0] [r_l_expect tree 'suuuu' 3 n root 0 0 0 +] [drop model]
+  ]] [drop capacities] [r_l_drop tree] [ret]
+ ]]
+])

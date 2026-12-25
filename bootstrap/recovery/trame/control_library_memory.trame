@@ -1,0 +1,18 @@
+!s2 (name RecoveryControlLibraryMemory decls [
+ [fn r_l_fault_control v [session:m message:m] [
+  [let c [getm [getm session 0] 0]] [let caught [r_refs c 1]] [attempt [r_l_run session] caught] [let problem [getm caught 0]]
+  [r_l_need session [both [ne problem nil] [r_bytes_equal [getm problem 1] 'library-fault']] 0 message]
+  [drop [getm problem 0]] [drop problem] [drop caught] [ret]
+ ]]
+ [fn r_library_memory_controls v [owner:m] [
+  [let vector [r_l_session owner 'collections/vector.trame']] [let p [r_l_words vector 1 - 0]] [r_l_access vector p - -]
+  [r_l_in vector 'push' 'puuu' p r_none 0 1 0 0 0 0] [r_l_e vector 'suu' 3 0 0 0]
+  [r_l_in vector 'push' 'puuu' p 1 0 1 0 0 0 0] [r_l_fault_control vector 'original vector write without caller grant accepted']
+  [r_l_access vector p + -] [r_l_in vector 'get' 'puuu' p 1 1 0 0 0 0 0] [r_l_fault_control vector 'original vector uninitialized read accepted']
+  [r_l_put vector p 0 9] [r_l_in vector 'get' 'puuu' p 1 1 0 0 0 0 0] [put64 [getm vector 4] 0 9] [r_l_fault_control vector 'original vector misaligned typed access accepted'] [r_l_drop vector]
+  [let deque [r_l_session owner 'collections/deque.trame']] [set p [r_l_words deque 1 - 0]] [r_l_access deque p - -] [r_l_in deque 'push_back' 'puuuu' p r_none 0 0 1 0 0 0] [r_l_e deque 'suuu' 3 0 0 0] [r_l_drop deque]
+  [let heap [r_l_session owner 'collections/heap.trame']] [set p [r_l_words heap 1 - 0]] [r_l_access heap p - -] [r_l_in heap 'push' 'puuu' p r_none 0 1 0 0 0 0] [r_l_e heap 'suu' 3 0 0 0] [r_l_drop heap]
+  [let map [r_l_session owner 'collections/ordered_map.trame']] [set p [r_l_words map 1 - 0]] [let q [r_l_words map 1 - 0]] [r_l_access map p - -] [r_l_access map q - -] [r_l_in map 'put' 'ppuuuu' p q r_none 0 1 1 0 0] [r_l_e map 'suu' 3 0 0 0] [r_l_drop map]
+  [let bitset [r_l_session owner 'collections/bitset.trame']] [set p [r_l_words bitset 1 - 0]] [r_l_access bitset p - -] [r_l_in bitset 'count' 'pu' p r_none 0 0 0 0 0 0] [r_l_e bitset 'su' 3 0 0 0] [r_l_drop bitset] [ret]
+ ]]
+])

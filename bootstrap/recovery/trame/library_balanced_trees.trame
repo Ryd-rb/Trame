@@ -1,0 +1,62 @@
+!s2 (name RecoveryLibraryBalancedTrees decls [
+ [fn r_l_tree_field u64 [s:m p n stride identity field] [[r_l_need s [both [ne identity 0] [le identity n]] identity 'tree link outside active dense prefix'] [return [r_l_get s p [add [mul [sub identity 1] stride] field]]]]]
+ [fn r_l_dense_visit v [s:m p n model:m kind identity parent seen:m metrics:m order:m] [
+  [if [eq identity 0] [[ret]]] [let rb [eq kind 2]] [let avl [eq kind 1]] [let stride [select rb 5 [select avl 7 6]]]
+  [r_l_need s [le identity n] identity 'tree link outside active prefix'] [r_l_need s [eq [get8 seen identity] 0] identity 'tree link repeated or cyclic'] [put8 seen identity 1]
+  [let key [r_l_tree_field s p n stride identity 0]] [let left [r_l_tree_field s p n stride identity [select rb 1 2]]] [let right [r_l_tree_field s p n stride identity [select rb 2 3]]]
+  [r_l_need s [eq [r_l_tree_field s p n stride identity [select rb 3 4]] parent] identity 'tree parent does not reciprocate incoming link']
+  [let at [r_l_lower model key]] [r_l_need s [r_l_found model at key] identity 'tree key differs from independent ordered model']
+  [if [not rb] [[r_l_need s [eq [r_l_tree_field s p n stride identity 1] [r_l_payload model at]] identity 'tree payload differs from model']]]
+  [r_l_dense_visit s p n model kind left identity seen metrics order]
+  [let ordinal [get64 order 0]] [if [ne ordinal 0] [[r_l_need s [lt [get64 order 8] key] identity 'tree keys not strictly ordered']]] [put64 order 0 [add ordinal 1]] [put64 order 8 key]
+  [r_l_dense_visit s p n model kind right identity seen metrics order]
+  [let lh [get64 metrics [mul left 16]]] [let rh [get64 metrics [mul right 16]]] [let size [add 1 [add [get64 metrics [add [mul left 16] 8]] [get64 metrics [add [mul right 16] 8]]]]] [let height [add [r_l_max lh rh] 1]]
+  [if avl [[r_l_need s [both [eq [r_l_tree_field s p n stride identity 5] height] [both [eq [r_l_tree_field s p n stride identity 6] size] [le [r_l_abs lh rh] 1]]] identity 'AVL height subtree size or balance invariant failed']]]
+  [if rb [
+   [let color [r_l_tree_field s p n stride identity 4]] [r_l_need s [both [le color 1] [both [either [ne parent 0] [eq color 0]] [both [eq lh rh] [either [eq color 0] [both [either [eq left 0] [eq [r_l_tree_field s p n stride left 4] 0]] [either [eq right 0] [eq [r_l_tree_field s p n stride right 4] 0]]]]]]] identity 'red-black color or black-height invariant failed'] [set height [add lh [r_l_b [eq color 0]]]]
+  ] [
+   [if [not avl] [[let priority [r_l_tree_field s p n stride identity 5]] [r_l_need s [both [either [eq left 0] [ge [r_l_tree_field s p n stride left 5] priority]] [either [eq right 0] [ge [r_l_tree_field s p n stride right 5] priority]]] identity 'treap priority heap invariant failed']]]
+  ]]
+  [put64 metrics [mul identity 16] height] [put64 metrics [add [mul identity 16] 8] size] [ret]
+ ]]
+ [fn r_l_dense_tree v [s:m p n root model:m kind] [
+  [r_l_need s [both [eq n [r_l_count model]] [both [le root n] [eq [eq root 0] [eq n 0]]]] root 'tree root/length differs from model']
+  [let c [getm [getm s 0] 0]] [let seen [r_alloc c [add n 1]]] [let metrics [r_alloc c [mul [add n 1] 16]]] [let order [r_alloc c 16]] [put64 metrics 0 [select [eq kind 2] 1 0]]
+  [r_l_dense_visit s p n model kind root 0 seen metrics order] [r_l_need s [eq [get64 order 0] n] root 'tree does not contain every active key exactly once'] [drop seen] [drop metrics] [drop order] [ret]
+ ]]
+ [fn r_library_balanced_trees v [owner:m] [
+  [let c [getm owner 0]] [let capacities [r_l_list c '!1 [0 1 2 7 23]']] [let queries [r_l_list c '!1 [0 1 17 18446744073709551615]']]
+  [for kind 0 3 [
+   [let rb [eq kind 2]] [let avl [eq kind 1]] [let tree [r_l_session owner [select rb 'red_black/red_black.trame' [select avl 'avl/avl.trame' 'trees/treap.trame']]]]
+   [for ci 0 5 [
+    [let capacity [r_l_at capacities ci]] [let p [r_l_words tree [mul capacity [select rb 5 [select avl 7 6]]] - 0]] [let n 0] [let root 0] [let model [r_l_model c capacity]] [let random [add capacity 1]]
+    [for turn 0 420 [
+     [set random [r_l_rng random 1442695040888963407]] [let key [select [eq [rem turn 43] 0] r_none [select [lt turn 36] turn [rem [lsr random 16] 37]]]] [let value [select [eq [rem turn 31] 0] r_none [mul turn 71]]] [let op [select [lt turn 36] 0 [rem [lsr random 32] 4]]] [let at [r_l_lower model key]] [let exists [r_l_found model at key]]
+     [if [lt op 2] [
+      [let removing [eq op 1]] [let status [select removing [select exists 0 1] [select [both [not exists] [eq n capacity]] 2 0]]] [let old [select exists [r_l_payload model at] 0]] [let next_n [select [ne status 0] n [select removing [sub n 1] [select exists n [add n 1]]]]]
+      [let before [r_l_snapshot tree]] [let signature [select [both [not removing] [not rb]] [select avl 'puuuuu' 'puuuuuu'] 'puuuu']]
+      [r_l_in tree [select removing 'remove' [select rb 'insert' 'put']] signature p capacity n root key value [select [eq [rem turn 17] 0] 0 [rem random 97]] 0] [r_l_run tree]
+      [let next_root [r_l_value tree 2]] [r_l_tuple tree 'suuu' status next_n [select [ne status 0] root next_root] [select [ne status 0] 0 [select rb [r_l_b [either removing [not exists]]] old]] 0 0]
+      [if [either [ne status 0] [both [not removing] [both rb exists]]] [[r_l_need tree [eq [get64 [getm tree 3] 40] 0] 0 'ordered arena refusal/duplicate performed store'] [r_l_unchanged tree before]]]
+      [r_l_snapshot_drop before]
+      [if [eq status 0] [[if removing [[r_l_model_remove model key]] [[r_l_model_put model key [select rb 0 value]]]] [set n next_n] [set root next_root]]]
+      [r_l_dense_tree tree p n root model kind]
+     ] [
+      [r_l_access tree p + -]
+      [if [eq op 2] [
+       [r_l_in tree [select rb 'contains' 'get'] 'puuuu' p capacity n root key 0 0 0] [r_l_e tree [select rb 'su' 'suu'] [select exists 0 1] [select exists [select rb 1 key] 0] [select [both exists [not rb]] [r_l_payload model at] 0] 0]
+      ] [
+       [let present [lt at n]] [r_l_in tree 'lower_bound' 'puuuu' p capacity n root key 0 0 0] [r_l_e tree [select rb 'su' 'suu'] [select present 0 1] [select present [r_l_key model at] 0] [select [both present [not rb]] [r_l_payload model at] 0] 0]
+      ]] [r_l_access tree p + +]
+     ]]
+     [if [eq [rem turn 23] 0] [
+      [r_l_access tree p + -] [if rb [[r_l_in tree 'first' 'puuu' p capacity n root 0 0 0 0] [r_l_e tree 'su' [select [eq n 0] 1 0] [select [ne n 0] [r_l_key model 0] 0] 0 0] [r_l_in tree 'last' 'puuu' p capacity n root 0 0 0 0] [r_l_e tree 'su' [select [eq n 0] 1 0] [select [ne n 0] [r_l_key model [sub n 1]] 0] 0 0]]]
+      [if avl [[for qi 0 4 [[let query [r_l_at queries qi]] [r_l_in tree 'rank' 'puuuu' p capacity n root query 0 0 0] [r_l_e tree 'su' 0 [r_l_lower model query] 0 0]]] [for index 0 [add n 1] [[r_l_in tree 'select' 'puuuu' p capacity n root index 0 0 0] [r_l_e tree 'suu' [select [lt index n] 0 1] [select [lt index n] [r_l_key model index] 0] [select [lt index n] [r_l_payload model index] 0] 0]]]]]
+      [r_l_access tree p + +]
+     ]]
+    ]]
+    [r_l_access tree p - -] [r_l_in tree [select rb 'insert' 'put'] [select rb 'puuuu' [select avl 'puuuuu' 'puuuuuu']] p r_none n root 0 0 0 0] [r_l_e tree 'suuu' 3 n root 0] [r_l_access tree p + +] [drop model]
+   ]] [r_l_drop tree]
+  ]] [drop capacities] [drop queries] [ret]
+ ]]
+])

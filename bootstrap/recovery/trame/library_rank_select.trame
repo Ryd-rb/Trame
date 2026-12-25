@@ -1,0 +1,22 @@
+!s2 (name RecoveryLibraryRankSelect decls [
+ [fn r_l_array_lower u64 [values:m count value] [[let index 0] [while [both [lt index count] [lt [r_l_at values index] value]] [[set index [add index 1]]]] [return index]]]
+ [fn r_library_rank_select v [owner:m] [
+  [let c [getm owner 0]] [let rank [r_l_session owner 'rank_select/rank_select.trame']] [let lengths [r_l_list c '!1 [0 1 2 63 64 65 511 512 513 1024]']]
+  [for bi 0 10 [
+   [let bit_length [r_l_at lengths bi]] [let words [div [add bit_length 63] 64]] [let blocks [div [add bit_length 511] 512]] [let needed [add [mul blocks 2] 1]] [let capacity [add needed 3]] [let p [r_l_words rank words + 0]] [let q [r_l_words rank capacity - 0]]
+   [let one [r_alloc c [mul bit_length 8]]] [let zero [r_alloc c [mul bit_length 8]]] [let ones 0] [let zeros 0]
+   [for j 0 words [[r_l_put rank p j [xor 0x8124000100000081 [lsr r_none [rem j 17]]]]]]
+   [for bit 0 bit_length [[let set_bit [ne [and [lsr [r_l_get rank p [div bit 64]] [rem bit 64]] 1] 0]] [if set_bit [[put64 one [mul ones 8] bit] [set ones [add ones 1]]] [[put64 zero [mul zeros 8] bit] [set zeros [add zeros 1]]]]]]
+   [r_l_access rank p + -] [r_l_access rank q - +] [r_l_in rank 'build' 'ppuu' p q bit_length capacity 0 0 0 0] [r_l_e rank 'su' 0 ones 0 0] [r_l_need rank [eq [get64 [getm rank 3] 40] needed] 0 'rank directory did not initialize exactly required words'] [r_l_access rank q + -]
+   [for block 0 blocks [
+    [let begin [mul block 512]] [let prefix [r_l_array_lower one ones begin]] [let packed 0]
+    [for j 0 7 [[let end [r_l_min bit_length [add begin [mul [add j 1] 64]]]] [let count [sub [r_l_array_lower one ones end] prefix]] [set packed [or packed [shl count [mul j 9]]]]]]
+    [r_l_need rank [both [eq [r_l_get rank q [mul block 2]] prefix] [eq [r_l_get rank q [add [mul block 2] 1]] packed]] block 'rank directory prefix or packed boundary differs']
+   ]]
+   [r_l_need rank [eq [r_l_get rank q [mul blocks 2]] ones] 0 'rank sentinel total differs']
+   [for position 0 [add bit_length 2] [[let valid [le position bit_length]] [let count [select valid [r_l_array_lower one ones position] 0]] [r_l_in rank 'rank1' 'ppuuu' p q bit_length capacity position 0 0 0] [r_l_e rank 'su' [select valid 0 1] count 0 0] [r_l_in rank 'rank0' 'ppuuu' p q bit_length capacity position 0 0 0] [r_l_e rank 'su' [select valid 0 1] [select valid [sub position count] 0] 0 0]]]
+   [for ordinal 0 [add bit_length 1] [[r_l_in rank 'select1' 'ppuuu' p q bit_length capacity ordinal 0 0 0] [r_l_e rank 'su' [select [lt ordinal ones] 0 1] [select [lt ordinal ones] [r_l_at one ordinal] 0] 0 0] [r_l_in rank 'select0' 'ppuuu' p q bit_length capacity ordinal 0 0 0] [r_l_e rank 'su' [select [lt ordinal zeros] 0 1] [select [lt ordinal zeros] [r_l_at zero ordinal] 0] 0 0]]]
+   [r_l_access rank p - -] [r_l_access rank q - -] [r_l_in rank 'build' 'ppuu' p q bit_length [sub needed 1] 0 0 0 0] [r_l_e rank 'su' 2 0 0 0] [r_l_in rank 'rank1' 'ppuuu' p q bit_length [sub needed 1] r_none 0 0 0] [r_l_e rank 'su' 2 0 0 0] [drop one] [drop zero]
+  ]] [drop lengths] [r_l_drop rank] [ret]
+ ]]
+])

@@ -1,0 +1,140 @@
+!s2 (name RecoveryLibraryCollections decls [
+ [fn r_l_array_insert v [values:m count index value] [[copy values [mul [add index 1] 8] values [mul index 8] [mul [sub count index] 8]] [put64 values [mul index 8] value] [ret]]]
+ [fn r_l_array_remove v [values:m count index] [[copy values [mul index 8] values [mul [add index 1] 8] [mul [sub [sub count index] 1] 8]] [ret]]]
+ [fn r_library_collections v [owner:m] [
+  [let c [getm owner 0]] [let vector [r_l_session owner 'collections/vector.trame']]
+  [for capacity 0 9 [
+   [let p [r_l_words vector capacity - 0]] [let model [r_alloc c [mul capacity 8]]] [let n 0] [let random [add capacity 1]]
+   [for turn 0 240 [
+    [set random [r_l_rng random 1]] [let op [rem [lsr random 32] 7]] [let index [rem [lsr random 8] [add n 2]]] [let value [select [eq [rem turn 17] 0] r_none [rem random 19]]] [let status 0] [let result 0] [let previous n]
+    [if [eq op 0] [
+     [if [eq n capacity] [[set status 2]] [[put64 model [mul n 8] value] [set n [add n 1]] [set result value]]]
+     [r_l_in vector 'push' 'puuu' p capacity previous value 0 0 0 0]
+    ]]
+    [if [eq op 1] [
+     [if [eq n 0] [[set status 1]] [[set n [sub n 1]] [set result [r_l_at model n]]]] [r_l_in vector 'pop' 'puu' p capacity previous 0 0 0 0 0]
+    ]]
+    [if [eq op 2] [
+     [if [gt index n] [[set status 1]] [[if [eq n capacity] [[set status 2]] [[r_l_array_insert model n index value] [set n [add n 1]] [set result value]]]]]
+     [r_l_in vector 'insert' 'puuuu' p capacity previous index value 0 0 0]
+    ]]
+    [if [eq op 3] [
+     [if [ge index n] [[set status 1]] [[set result [r_l_at model index]] [r_l_array_remove model n index] [set n [sub n 1]]]] [r_l_in vector 'remove' 'puuu' p capacity previous index 0 0 0 0]
+    ]]
+    [if [eq op 4] [
+     [if [ge index n] [[set status 1]] [[set result [r_l_at model index]] [put64 model [mul index 8] value]]] [r_l_in vector 'set' 'puuuu' p capacity previous index value 0 0 0]
+    ]]
+    [if [eq op 5] [
+     [r_l_access vector p + -] [set status [select [lt index n] 0 1]] [set result [select [lt index n] [r_l_at model index] 0]] [r_l_in vector 'get' 'puuu' p capacity n index 0 0 0 0]
+    ]]
+    [if [eq op 6] [
+     [r_l_access vector p + -] [let found 0] [while [both [lt found n] [ne [r_l_at model found] value]] [[set found [add found 1]]]] [set status [select [eq found n] 1 0]] [set result found] [r_l_in vector 'find' 'puuu' p capacity n value 0 0 0 0]
+    ]]
+    [r_l_e vector 'suu' status n result 0] [r_l_access vector p + +] [r_l_buffer vector p model n]
+   ]]
+   [r_l_access vector p - -] [r_l_in vector 'push' 'puuu' p capacity [add capacity 1] 1 0 0 0 0] [r_l_e vector 'suu' 3 [add capacity 1] 0 0] [r_l_access vector p + +]
+   [let ordered [r_l_model c capacity]] [for turn 0 120 [
+    [let value [select [eq [rem turn 13] 0] r_none [rem [mul turn 11] 17]]] [let old_n [r_l_count ordered]] [let at [r_l_lower ordered value]] [let exists [r_l_found ordered at value]] [let status 0] [let result 0]
+    [if [ne [rem turn 3] 0] [
+     [set status [select [both [not exists] [eq old_n capacity]] 2 0]]
+     [if [eq status 0] [[r_l_model_put ordered value 0] [set result [r_l_b [not exists]]]]]
+     [r_l_in vector 'set_insert' 'puuu' p capacity old_n value 0 0 0 0]
+    ] [
+     [set status [select exists 0 1]] [set result [r_l_b exists]] [r_l_model_remove ordered value] [r_l_in vector 'set_remove' 'puuu' p capacity old_n value 0 0 0 0]
+    ]]
+    [r_l_e vector 'suu' status [r_l_count ordered] result 0] [set n [r_l_count ordered]] [for index 0 n [[r_l_need vector [eq [r_l_get vector p index] [r_l_key ordered index]] index 'ordered vector set differs']]]
+    [let queries [r_l_list c '!1 [0 1 7 16 18446744073709551615]']] [for qi 0 5 [[let query [r_l_at queries qi]] [let bound [r_l_lower ordered query]] [let contains [r_l_found ordered bound query]] [r_l_access vector p + -] [r_l_in vector 'lower_bound' 'puuu' p capacity n query 0 0 0 0] [r_l_e vector 'suu' 0 n bound 0] [r_l_in vector 'set_contains' 'puuu' p capacity n query 0 0 0 0] [r_l_e vector 'suu' [select contains 0 1] n [r_l_b contains] 0] [r_l_access vector p + +]]] [drop queries]
+   ]] [drop ordered] [drop model]
+  ]] [r_l_drop vector]
+  [let deque [r_l_session owner 'collections/deque.trame']]
+  [for capacity 0 7 [
+   [let p [r_l_words deque capacity - 0]] [let model [r_alloc c [mul capacity 8]]] [let n 0] [let head 0] [let random 17]
+   [for turn 0 280 [
+    [set random [addw [mulw random 2862933555777941757] 3037000493]] [let op [rem [lsr random 32] 5]] [let index [rem [lsr random 9] [add n 2]]] [let value [select [eq [rem turn 23] 0] r_none [rem random 31]]] [let previous n] [let next_head head] [let status 0] [let result 0]
+    [if [lt op 2] [
+     [if [eq n capacity] [[set status 2]] [
+      [if [eq op 1] [[set next_head [select [ne head 0] [sub head 1] [sub capacity 1]]] [r_l_array_insert model n 0 value]] [[put64 model [mul n 8] value]]]
+      [set n [add n 1]] [set result value]
+     ]]
+     [r_l_in deque [select [eq op 1] 'push_front' 'push_back'] 'puuuu' p capacity previous head value 0 0 0]
+    ]]
+    [if [both [ge op 2] [lt op 4]] [
+     [if [eq n 0] [[set status 1]] [
+      [if [eq op 2] [[set result [r_l_at model 0]] [r_l_array_remove model n 0] [set next_head [select [eq [add head 1] capacity] 0 [add head 1]]]] [[set result [r_l_at model [sub n 1]]]]]
+      [set n [sub n 1]]
+     ]]
+     [r_l_in deque [select [eq op 2] 'pop_front' 'pop_back'] 'puuu' p capacity previous head 0 0 0 0]
+    ]]
+    [if [eq op 4] [
+     [r_l_access deque p + -] [set status [select [lt index n] 0 1]] [set result [select [lt index n] [r_l_at model index] 0]] [r_l_in deque 'get' 'puuuu' p capacity n head index 0 0 0]
+    ]]
+    [r_l_e deque 'suuu' status next_head n result] [r_l_access deque p + +] [set head next_head] [for j 0 n [[r_l_need deque [eq [r_l_get deque p [rem [add head j] capacity]] [r_l_at model j]] j 'deque ring order differs']]]
+   ]] [drop model]
+  ]] [r_l_drop deque]
+  [let heap [r_l_session owner 'collections/heap.trame']]
+  [for capacity 0 10 [
+   [let p [r_l_words heap capacity - 0]] [let model [r_alloc c [mul capacity 8]]] [let stored [r_alloc c [mul capacity 8]]] [let n 0] [let random [add capacity 99]]
+   [for turn 0 240 [
+    [set random [r_l_rng random 1]] [let op [rem [lsr random 32] 4]] [let previous n] [let value [select [eq [rem turn 19] 0] r_none [rem random 23]]] [let status 0] [let result 0]
+    [if [eq op 0] [
+     [if [eq n capacity] [[set status 2]] [[let index 0] [while [both [lt index n] [le [r_l_at model index] value]] [[set index [add index 1]]]] [r_l_array_insert model n index value] [set n [add n 1]] [set result value]]]
+     [r_l_in heap 'push' 'puuu' p capacity previous value 0 0 0 0]
+    ] [
+     [if [eq n 0] [[set status 1]] [
+      [set result [r_l_at model 0]]
+      [if [ne op 2] [
+       [r_l_array_remove model n 0] [set n [sub n 1]]
+       [if [eq op 3] [
+        [let index 0] [while [both [lt index n] [le [r_l_at model index] value]] [[set index [add index 1]]]]
+        [r_l_array_insert model n index value] [set n [add n 1]]
+       ]]
+      ]]
+     ]]
+     [if [eq op 2] [[r_l_access heap p + -]]] [r_l_in heap [select [eq op 1] 'pop' [select [eq op 2] 'peek' 'replace']] [select [eq op 3] 'puuu' 'puu'] p capacity previous value 0 0 0 0]
+    ]]
+    [r_l_e heap 'suu' status n result 0] [r_l_access heap p + +]
+    [for j 0 n [[let value_at [r_l_get heap p j]] [if [ne j 0] [[r_l_need heap [le [r_l_get heap p [div [sub j 1] 2]] value_at] j 'heap parent order violated']]] [let index 0] [while [both [lt index j] [le [r_l_at stored index] value_at]] [[set index [add index 1]]]] [r_l_array_insert stored j index value_at]]]
+    [for j 0 n [[r_l_need heap [eq [r_l_at stored j] [r_l_at model j]] j 'heap active multiset differs']]]
+   ]] [drop model] [drop stored]
+  ]] [r_l_drop heap]
+  [let map [r_l_session owner 'collections/ordered_map.trame']]
+  [for capacity 0 9 [
+   [let keys [r_l_words map capacity - 0]] [let values [r_l_words map capacity - 0]] [let model [r_l_model c capacity]]
+   [for turn 0 200 [
+    [let key [select [eq [rem turn 29] 0] r_none [rem [mul turn 13] 19]]] [let value [select [eq [rem turn 31] 0] r_none [mul turn 71]]] [let n [r_l_count model]] [let at [r_l_lower model key]] [let exists [r_l_found model at key]] [let old [select exists [r_l_payload model at] 0]] [let status 0]
+    [if [lt [rem turn 4] 2] [[set status [select [both [not exists] [eq n capacity]] 2 0]] [if [eq status 0] [[r_l_model_put model key value]]] [r_l_in map 'put' 'ppuuuu' keys values capacity n key value 0 0] [r_l_e map 'suu' status [r_l_count model] [select [eq status 0] old 0] 0]] [
+     [if [eq [rem turn 4] 2] [[r_l_model_remove model key] [r_l_in map 'remove' 'ppuuu' keys values capacity n key 0 0 0] [r_l_e map 'suu' [select exists 0 1] [r_l_count model] old 0]] [
+      [r_l_access map keys + -] [r_l_access map values + -] [r_l_in map 'get' 'ppuuu' keys values capacity n key 0 0 0] [r_l_e map 'suu' [select exists 0 1] n old 0] [r_l_access map keys + +] [r_l_access map values + +]
+     ]]
+    ]]
+    [for index 0 [r_l_count model] [[r_l_need map [both [eq [r_l_get map keys index] [r_l_key model index]] [eq [r_l_get map values index] [r_l_payload model index]]] index 'ordered map complete active columns differ']]]
+   ]] [drop model]
+  ]] [r_l_drop map]
+  [r_library_bitsets owner] [ret]
+ ]]
+ [fn r_library_bitsets v [owner:m] [
+  [let c [getm owner 0]] [let bitset [r_l_session owner 'collections/bitset.trame']] [let positions [r_l_list c '!1 [0 1 31 63 64 65 127 128 255 256 18446744073709551615]']]
+  [for capacity 0 5 [
+   [let p [r_l_words bitset capacity - 0]] [let q [r_l_words bitset capacity + r_none]] [let model [r_alloc c [mul capacity 8]]]
+   [r_l_access bitset p - +] [r_l_in bitset 'clear' 'pu' p capacity 0 0 0 0 0 0] [r_l_e bitset 'su' 0 0 0 0] [r_l_access bitset p + +]
+   [for bi 0 11 [
+    [let bit [r_l_at positions bi]] [let word [div bit 64]] [let shift [rem bit 64]] [let valid [lt word capacity]] [let old [select valid [and [lsr [r_l_at model word] shift] 1] 0]]
+    [r_l_access bitset p + -] [r_l_in bitset 'test' 'puu' p capacity bit 0 0 0 0 0] [r_l_e bitset 'su' [select valid 0 1] old 0 0] [r_l_access bitset p + +]
+    [if valid [[put64 model [mul word 8] [or [r_l_at model word] [shl 1 shift]]]]]
+    [r_l_in bitset 'assign' 'puub' p capacity bit 1 0 0 0 0] [r_l_e bitset 'su' [select valid 0 1] old 0 0]
+    [if valid [[put64 model [mul word 8] [and [r_l_at model word] [inv [shl 1 shift]]]]]]
+    [r_l_in bitset 'assign' 'puub' p capacity bit 0 0 0 0 0] [r_l_e bitset 'su' [select valid 0 1] [r_l_b valid] 0 0] [r_l_buffer bitset p model capacity]
+    [r_l_in bitset 'assign' 'puub' p capacity bit 0 0 0 0 0] [r_l_e bitset 'su' [select valid 0 1] 0 0 0]
+    [if valid [[put64 model [mul word 8] [xor [r_l_at model word] [shl 1 shift]]]]]
+    [r_l_in bitset 'toggle' 'puu' p capacity bit 0 0 0 0 0] [r_l_e bitset 'su' [select valid 0 1] 0 0 0] [r_l_buffer bitset p model capacity]
+   ]]
+   [let count 0] [for j 0 capacity [[let value [xor 81985529216486895 [lsr r_none [mul j 7]]]] [put64 model [mul j 8] value] [r_l_put bitset p j value] [set count [add count [r_l_pop value]]]]]
+   [r_l_access bitset p + -] [r_l_in bitset 'count' 'pu' p capacity 0 0 0 0 0 0] [r_l_e bitset 'su' 0 count 0 0] [r_l_access bitset p + +]
+   [for op 0 4 [[for alias 0 2 [
+    [let changed 0] [for j 0 capacity [[let previous [r_l_at model j]] [let rhs [select [ne alias 0] previous r_none]] [let next [select [eq op 0] [or previous rhs] [select [eq op 1] [and previous rhs] [select [eq op 2] [and previous [inv rhs]] [xor previous rhs]]]]] [set changed [add changed [r_l_b [ne next previous]]]] [put64 model [mul j 8] next]]]
+    [if [eq alias 0] [[r_l_access bitset q + -]]] [r_l_in bitset [select [eq op 0] 'union' [select [eq op 1] 'intersection' [select [eq op 2] 'difference' 'symmetric_difference']]] 'ppu' p [select [ne alias 0] p q] capacity 0 0 0 0 0] [r_l_e bitset 'su' 0 changed 0 0] [r_l_buffer bitset p model capacity]
+    [if [eq alias 0] [[for j 0 capacity [[r_l_need bitset [eq [r_l_get bitset q j] r_none] j 'bitset readonly right column changed']]] [r_l_access bitset q + +]]]
+   ]]]] [drop model]
+  ]] [drop positions] [r_l_drop bitset] [ret]
+ ]]
+])

@@ -1,0 +1,21 @@
+!s2 (name RecoveryLibraryMonotone decls [
+ [fn r_library_monotone v [owner:m] [
+  [let c [getm owner 0]] [let queue [r_l_session owner 'monotone_queue/monotone_queue.trame']] [let capacities [r_l_list c '!1 [1 2 7 17]']]
+  [for ci 0 4 [[let capacity [r_l_at capacities ci]] [for width 1 [add capacity 1] [
+   [let p [r_l_words queue [mul capacity 2] - 0]] [r_l_in queue 'reset' 'uu' capacity width 0 0 0 0 0 0] [r_l_e queue 'suuu' 0 0 0 0]
+   [let head 0] [let n 0] [let next 0] [let samples [r_alloc c 1920]] [let candidates [r_alloc c 1920]]
+   [r_l_access queue p + -] [r_l_in queue 'peek' 'puuuuu' p capacity width head n next 0 0] [r_l_e queue 'suu' 1 0 0 0] [r_l_access queue p + +]
+   [for turn 0 240 [
+    [let value [select [eq [rem turn 37] 0] r_none [select [eq [rem turn 4] 0] 9 [select [eq [rem turn 4] 1] [sub 240 turn] [rem [mul turn 11] 23]]]]]
+    [put64 samples [mul turn 8] value] [let start [select [gt [add turn 1] width] [sub [add turn 1] width] 0]] [let minimum start]
+    [for j [add start 1] [add turn 1] [[if [lt [r_l_at samples j] [r_l_at samples minimum]] [[set minimum j]]]]]
+    [let count 0] [for j start [add turn 1] [[let dominated -] [for k [add j 1] [add turn 1] [[if [lt [r_l_at samples k] [r_l_at samples j]] [[set dominated +]]]]] [if [not dominated] [[put64 candidates [mul count 8] j] [set count [add count 1]]]]]]
+    [r_l_in queue 'push' 'puuuuuu' p capacity width head n next value 0] [r_l_run queue] [let new_head [r_l_value queue 1]] [r_l_tuple queue 'suuuuu' 0 new_head count [add next 1] minimum [r_l_at samples minimum]]
+    [r_l_need queue [both [lt new_head capacity] [eq [get64 [getm queue 3] 40] 2]] new_head 'monotone push head or exact pair-store count differs'] [set head new_head] [set n count] [set next [add next 1]]
+    [for j 0 count [[let slot [rem [add head j] capacity]] [let candidate [r_l_at candidates j]] [r_l_need queue [both [eq [r_l_get queue p [mul slot 2]] candidate] [eq [r_l_get queue p [add [mul slot 2] 1]] [r_l_at samples candidate]]] j 'monotone active candidate sequence differs']]]
+    [r_l_access queue p + -] [r_l_in queue 'peek' 'puuuuu' p capacity width head n next 0 0] [r_l_e queue 'suu' 0 minimum [r_l_at samples minimum] 0] [r_l_access queue p + +]
+   ]]
+   [r_l_access queue p - -] [r_l_in queue 'push' 'puuuuuu' p capacity width head n r_none 0 0] [r_l_expect queue 'suuuuu' 3 head n r_none 0 0 +] [r_l_access queue p + +] [drop samples] [drop candidates]
+  ]]]] [r_l_in queue 'reset' 'uu' 0 0 0 0 0 0 0 0] [r_l_e queue 'suuu' 3 0 0 0] [drop capacities] [r_l_drop queue] [ret]
+ ]]
+])

@@ -1,0 +1,23 @@
+!s2 (name RecoveryLibraryLink decls [
+ [fn r_library_subject m [c:m raw:m lengths:m] [
+  [let count [div [len lengths] 8]]
+  [r_need c [both [both [ne count 0] [le count 256]] [le [len raw] 4194304]] r_unsupported 0 0 'monitored source bounds exceeded']
+  [r_need c [eq [rem [len lengths] 8] 0] r_invalid 0 0 'invalid monitored source partition']
+  [let subject [r_refs c 6]] [putm subject 0 c] [putm subject 1 [r_refvec c count count]] [putm subject 2 [r_alloc c 8]] [putm subject 3 [r_refvec c 0 0]] [putm subject 4 [r_words c 0 0]] [let cursor 0]
+  [for index 0 count [
+   [let size [get64 lengths [mul index 8]]] [r_need c [both [ne size 0] [le size [sub [len raw] cursor]]] r_invalid index cursor 'invalid monitored source partition']
+   [let bytes [r_bytes_copy c raw cursor size]] [set cursor [add cursor size]] [let parser [r_parse_source c bytes index]] [let root [r_root parser]]
+   [r_need c [eq [r_node_get parser root 48] 6] r_invalid index 0 'monitored module schema mismatch']
+   [let part [r_refs c 9]] [putm part 0 bytes] [putm part 1 parser] [putm part 2 [r_name parser [r_field parser root 'name']]] [putm part 3 [r_name parser [r_field parser root 'entry']]]
+   [putm part 4 [r_map c 1048576]] [putm part 5 [r_alloc c 8]] [putm part 6 [r_map c 1048576]] [putm part 7 [r_map c 1048576]] [putm part 8 [r_words c 0 1048576]]
+   [let declarations [r_field parser root 'decls']] [r_list_node parser declarations] [let row [r_node_get parser declarations 32]]
+   [while [ne row 0] [
+    [r_list_node parser row] [r_need c [ge [r_node_get parser row 48] 2] r_invalid index [r_node_get parser row 8] 'malformed monitored declaration']
+    [let added [r_map_insert c [getm part 4] [r_name parser [r_child parser row 1]] row]] [r_need c added r_invalid index [r_node_get parser row 8] 'duplicate local declaration']
+    [set row [r_node_get parser row 56]]
+   ]]
+   [r_refvec_push c [getm subject 1] part]
+  ]]
+  [r_need c [eq cursor [len raw]] r_invalid 0 cursor 'monitored partition suffix'] [return subject]
+ ]]
+])

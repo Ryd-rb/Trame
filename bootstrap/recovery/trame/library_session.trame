@@ -1,0 +1,131 @@
+!s2 (name RecoveryLibrarySession decls [
+ [fn r_l_need v [session:m condition:b offset message:m] [
+  [if [not condition] [[let owner [getm session 0]] [r_fail_named [getm owner 0] r_divergence 'library-divergence' [get64 [getm owner 3] 8] offset message]]] [ret]
+ ]]
+ [fn r_l_session m [owner:m path:m] [
+  [let c [getm owner 0]] [let index r_none] [for ordinal 0 33 [[if [r_bytes_equal path [getm [r_refvec_get c [getm owner 1] ordinal] 0]] [[set index ordinal]]]]]
+  [r_need c [ne index r_none] r_invalid 0 0 'library is outside independently selected inventory']
+  [let session [r_refs c 10]] [putm session 0 owner] [putm session 1 [r_library_program owner index]] [putm session 2 [r_refvec c 0 4096]] [putm session 3 [r_alloc c 80]] [put64 [getm session 3] 0 index]
+  [putm session 4 [r_alloc c 4096]] [putm session 5 [r_alloc c 2048]] [putm session 6 [r_alloc c 6144]] [putm session 8 [r_refs c 2]] [putm session 9 [r_refvec c 0 4096]] [return session]
+ ]]
+ [fn r_l_region m [session:m identity] [[return [r_refvec_get [getm [getm session 0] 0] [getm session 2] identity]]]]
+ [fn r_l_register_region u64 [session:m region:m] [
+  [let c [getm [getm session 0] 0]] [let record [r_refs c 3]] [let metadata [r_alloc c 40]] [let grant [getm region 2]]
+  [r_l_need session [both [le [get64 grant 8] [len [getm region 0]]] [eq [len [getm region 1]] [len [getm region 0]]]] 0 'library region grant/initialization exceeds extent']
+  [let alignment [get64 grant 32]] [r_l_need session [both [ne alignment 0] [eq [and alignment [sub alignment 1]] 0]] alignment 'library region alignment is not a power of two']
+  [put64 metadata 0 [get64 grant 32]] [put64 metadata 8 [get64 grant 16]] [put64 metadata 16 [get64 grant 24]] [put64 metadata 24 [select [ne [get64 grant 16] 0] [get64 grant 8] 0]] [put64 metadata 32 [select [ne [get64 grant 24] 0] [get64 grant 8] 0]]
+  [putm record 0 metadata] [putm record 1 [getm region 0]] [putm record 2 [getm region 1]] [putm region 3 record]
+  [let identity [r_refvec_len [getm session 2]]] [r_refvec_push c [getm session 2] region] [r_refvec_push c [getm session 9] record] [return identity]
+ ]]
+ [fn r_l_words u64 [session:m count initialized:b fill] [
+  [let c [getm [getm session 0] 0]] [r_need c [le count 524288] r_unsupported 0 count 'library region capacity exceeded']
+  [let region [r_refs c 4]] [let size [mul [add count 2] 8]] [let bytes [r_alloc c size]] [let marks [r_alloc c size]] [let grant [r_alloc c 40]]
+  [put64 grant 0 8] [put64 grant 8 [mul [add count 1] 8]] [put64 grant 16 1] [put64 grant 24 1] [put64 grant 32 8]
+  [for index 0 [add count 2] [
+   [let guard [either [eq index 0] [eq index [add count 1]]]] [put64 bytes [mul index 8] [select guard 0xd0c0b0a090807060 fill]]
+   [if [either guard initialized] [[put64 marks [mul index 8] 0x0101010101010101]]]
+  ]]
+  [putm region 0 bytes] [putm region 1 marks] [putm region 2 grant] [return [r_l_register_region session region]]
+ ]]
+ [fn r_l_bytes u64 [session:m value:m] [
+  [let c [getm [getm session 0] 0]] [r_need c [le [len value] 4194304] r_unsupported 0 0 'library byte input exceeds4MiB']
+  [let region [r_refs c 4]] [putm region 0 [r_bytes_copy c value 0 [len value]]] [let marks [r_alloc c [len value]]] [for index 0 [len value] [[put8 marks index 1]]]
+  [putm region 1 marks] [let grant [r_alloc c 40]] [put64 grant 8 [len value]] [put64 grant 16 1] [put64 grant 32 1] [putm region 2 grant]
+  [return [r_l_register_region session region]]
+ ]]
+ [fn r_l_access v [session:m identity readable:b writable:b] [
+  [let region [r_l_region session identity]] [let grant [getm region 2]] [put64 grant 16 [select readable 1 0]] [put64 grant 24 [select writable 1 0]]
+  [let metadata [getm [getm region 3] 0]] [put64 metadata 8 [select readable 1 0]] [put64 metadata 16 [select writable 1 0]] [put64 metadata 24 [select readable [get64 grant 8] 0]] [put64 metadata 32 [select writable [get64 grant 8] 0]] [ret]
+ ]]
+ [fn r_l_put v [session:m identity index value] [
+  [let region [r_l_region session identity]] [let offset [mul [add index 1] 8]] [r_l_need session [le [add offset 8] [get64 [getm region 2] 8]] index 'library fixture write exceeds logical region']
+  [put64 [getm region 0] offset value] [put64 [getm region 1] offset 0x0101010101010101] [ret]
+ ]]
+ [fn r_l_get u64 [session:m identity index] [
+  [let region [r_l_region session identity]] [let offset [mul [add index 1] 8]] [r_l_need session [le [add offset 8] [get64 [getm region 2] 8]] index 'library observation exceeds logical region']
+  [for byte 0 8 [[r_l_need session [ne [get8 [getm region 1] [add offset byte]] 0] index 'library observation reads uninitialized output']]] [return [get64 [getm region 0] offset]]
+ ]]
+ [fn r_l_type u64 [symbol] [
+  [if [eq symbol 117] [[return 6]]] [if [eq symbol 115] [[return 4]]] [if [eq symbol 56] [[return 3]]] [if [eq symbol 52] [[return 5]]] [if [eq symbol 98] [[return 1]]] [if [eq symbol 105] [[return 11]]] [if [eq symbol 110] [[return 10]]] [if [either [eq symbol 112] [eq symbol 113]] [[return 2]]] [return 0]
+ ]]
+ [fn r_l_arg v [session:m symbol value] [
+  [let state [getm session 3]] [let index [get64 state 16]] [r_l_need session [lt index 256] index 'library transfer bound exceeded'] [let pointer [either [eq symbol 112] [eq symbol 113]]]
+  [r_l_need session [ne [r_l_type symbol] 0] index 'unknown library typed argument symbol']
+  [put64 [getm session 5] [mul index 8] [r_l_type symbol]] [put64 [getm session 4] [mul index 16] [select pointer [select [eq symbol 112] 8 0] value]] [put64 [getm session 4] [add [mul index 16] 8] [select pointer value 0]] [put64 state 16 [add index 1]] [ret]
+ ]]
+ [fn r_l_in v [session:m name:m types:m a b c d e f g h] [
+  [putm session 7 name] [put64 [getm session 3] 16 0]
+  [if [gt [len types] 0] [[r_l_arg session [get8 types 0] a]]] [if [gt [len types] 1] [[r_l_arg session [get8 types 1] b]]] [if [gt [len types] 2] [[r_l_arg session [get8 types 2] c]]] [if [gt [len types] 3] [[r_l_arg session [get8 types 3] d]]]
+  [if [gt [len types] 4] [[r_l_arg session [get8 types 4] e]]] [if [gt [len types] 5] [[r_l_arg session [get8 types 5] f]]] [if [gt [len types] 6] [[r_l_arg session [get8 types 6] g]]] [if [gt [len types] 7] [[r_l_arg session [get8 types 7] h]]]
+  [r_l_need session [le [len types] 8] 0 'library input helper exceeds eight arguments'] [ret]
+ ]]
+ [fn r_l_run v [session:m] [
+  [let owner [getm session 0]] [let c [getm owner 0]] [let program [getm session 1]] [let state [getm session 3]] [let name [getm session 7]] [let function_index r_none]
+  [for index 0 [r_refvec_len [getm program 4]] [[if [r_bytes_equal [getm [r_function program index] 1] name] [[r_l_need session [eq function_index r_none] index 'ambiguous original public library API'] [set function_index index]]]]]
+  [r_l_need session [ne function_index r_none] 0 'original library lacks public API'] [let function [r_function program function_index]] [let inputs [getm function 3]] [let count [get64 state 16]]
+  [r_l_need session [eq [len inputs] [mul count 8]] 0 'library input arity differs'] [for index 0 count [[r_l_need session [eq [get64 inputs [mul index 8]] [get64 [getm session 5] [mul index 8]]] index 'library input type differs']]]
+  [put64 state 32 0] [put64 state 40 0]
+  [let sink [r_event_sink c 1]] [r_event_memory_output sink 48006176 65536 r_none 0 -] [let vm [r_vm_new program sink 1000000]]
+  [let private_regions [getm vm 5]] [putm vm 5 [getm session 9]]
+  [let args [slice [getm session 4] 0 [mul count 16]]] [r_vm_run vm function_index args] [drop args] [let execution [getm vm 1]]
+  [if [ne [get64 execution 0] 0] [[let fault_word [get64 execution 16]] [putm vm 5 private_regions] [r_vm_drop vm] [r_event_drop sink] [r_fail_named c r_divergence 'library-fault' [get64 [getm owner 3] 8] fault_word 'original library source fault']]]
+  [let events [r_event_memory_bytes sink]] [let cursor 0] [let observed [getm [getm [getm owner 2] [get64 state 0]] 3]]
+  [while [le [add cursor 8] [len events]] [
+   [let event [get64 events cursor]] [set cursor [add cursor 8]] [let kind [lsr event 56]] [if [eq kind 255] [[break]]]
+   [if [either [eq kind 1] [eq kind 2]] [
+    [let word [and event 0x00ffffffffffffff]] [r_l_need session [lt word [len observed]] word 'conditional observation outside decoded source'] [let mask [shl 1 kind]]
+    [if [eq [and [get8 observed word] mask] 0] [[put8 observed word [or [get8 observed word] mask]] [put64 [getm owner 3] 24 [add [get64 [getm owner 3] 24] 1]]]]
+   ]]
+   [if [either [eq kind 3] [eq kind 4]] [
+    [r_l_need session [le [add cursor 40] [len events]] cursor 'truncated library source observation'] [let identity [get64 events cursor]] [let offset [get64 events [add cursor 8]]] [let width [get64 events [add cursor 16]]]
+    [r_l_need session [lt identity [r_refvec_len [getm session 2]]] identity 'source observation has unknown region'] [let grant [getm [r_l_region session identity] 2]]
+    [r_l_need session [both [ge offset [get64 grant 0]] [both [le offset [get64 grant 8]] [both [le width [sub [get64 grant 8] offset]] [ne [get64 grant [select [eq kind 3] 16 24]] 0]]]] offset 'source observation exceeds explicit caller read/write interval']
+    [let counter [select [eq kind 3] 32 40]] [put64 state counter [add [get64 state counter] 1]] [set cursor [add cursor 40]]
+   ]]
+  ]]
+  [let report [getm owner 3]] [r_need c [le [get64 execution 8] [sub r_none [get64 report 0]]] r_unsupported 0 0 'library accumulated source ticks overflow'] [put64 report 0 [add [get64 report 0] [get64 execution 8]]] [put64 report 8 [add [get64 report 8] 1]]
+  [let results [get64 execution 56]] [put64 state 24 results] [for index 0 results [[let at [mul index 24]] [put64 [getm session 6] at [get64 [getm vm 9] [mul index 8]]] [copy [getm session 6] [add at 8] [getm vm 10] [mul index 16] 16]]]
+  [drop events] [putm vm 5 private_regions] [r_vm_drop vm] [r_event_drop sink] [ret]
+ ]]
+ [fn r_l_value u64 [session:m index] [[r_l_need session [lt index [get64 [getm session 3] 24]] index 'library result observation outside returned tuple'] [return [get64 [getm session 6] [add [mul index 24] 8]]]]]
+ [fn r_l_tuple v [session:m types:m a b c d e f] [
+  [r_l_need session [le [len types] 6] 0 'library expected tuple exceeds six fields']
+  [r_l_need session [eq [get64 [getm session 3] 24] [len types]] 0 'returned library tuple arity differs']
+  [for index 0 [len types] [
+   [let expected [select [eq index 0] a [select [eq index 1] b [select [eq index 2] c [select [eq index 3] d [select [eq index 4] e f]]]]]] [let at [mul index 24]]
+   [r_l_need session [both [eq [get64 [getm session 6] at] [r_l_type [get8 types index]]] [both [eq [get64 [getm session 6] [add at 8]] expected] [eq [get64 [getm session 6] [add at 16]] 0]]] index 'returned library typed field differs']
+  ]]
+  [ret]
+ ]]
+ [fn r_l_snapshot m [session:m] [
+  [let c [getm [getm session 0] 0]] [let count [r_refvec_len [getm session 2]]] [let pool [getm session 8]] [let selected r_none]
+  [for index 0 2 [[let retained [getm pool index]] [if [either [eq retained nil] [eq [get64 [getm retained [sub [len retained] 1]] 0] 0]] [[set selected index] [break]]]]]
+  [r_l_need session [ne selected r_none] 0 'library snapshot nesting exceeds two live owners'] [let result [getm pool selected]]
+  [if [both [ne result nil] [ne [len result] [add [mul count 2] 1]]] [[r_l_snapshot_free result] [set result nil]]]
+  [if [eq result nil] [
+   [set result [r_refs c [add [mul count 2] 1]]]
+   [for index 0 count [[let region [r_l_region session index]] [putm result [mul index 2] [r_alloc c [len [getm region 0]]]] [putm result [add [mul index 2] 1] [r_alloc c [len [getm region 1]]]]]]
+   [putm result [mul count 2] [r_alloc c 8]] [putm pool selected result]
+  ]]
+  [for index 0 count [[let region [r_l_region session index]] [copy [getm result [mul index 2]] 0 [getm region 0] 0 [len [getm region 0]]] [copy [getm result [add [mul index 2] 1]] 0 [getm region 1] 0 [len [getm region 1]]]]]
+  [put64 [getm result [mul count 2]] 0 1] [return result]
+ ]]
+ [fn r_l_unchanged v [session:m before:m] [
+  [for index 0 [r_refvec_len [getm session 2]] [[let region [r_l_region session index]] [r_l_need session [both [r_bytes_equal [getm before [mul index 2]] [getm region 0]] [r_bytes_equal [getm before [add [mul index 2] 1]] [getm region 1]]] index 'preserving path changed caller bytes or initialization']]] [ret]
+ ]]
+ [fn r_l_snapshot_drop v [before:m] [[put64 [getm before [sub [len before] 1]] 0 0] [ret]]]
+ [fn r_l_snapshot_free v [before:m] [[for index 0 [len before] [[drop [getm before index]]]] [drop before] [ret]]]
+ [fn r_l_expect v [session:m types:m a b c d e f transactional:b] [
+  [let preserve [both transactional [both [gt [len types] 0] [both [eq [get8 types 0] 115] [ne a 0]]]]] [let before nil] [if preserve [[set before [r_l_snapshot session]]]]
+  [r_l_run session] [r_l_tuple session types a b c d e f]
+  [if preserve [[r_l_need session [eq [get64 [getm session 3] 40] 0] 0 'ordinary error performed a store including an identical write'] [r_l_unchanged session before] [r_l_snapshot_drop before]]]
+  [for index 0 [r_refvec_len [getm session 2]] [[let region [r_l_region session index]] [let grant [getm region 2]] [if [eq [get64 grant 0] 8] [[r_l_need session [both [eq [get64 [getm region 0] 0] 0xd0c0b0a090807060] [eq [get64 [getm region 0] [get64 grant 8]] 0xd0c0b0a090807060]] index 'caller guard word changed']]]]] [ret]
+ ]]
+ [fn r_l_e v [session:m types:m a b c d] [[r_l_expect session types a b c d 0 0 +] [ret]]]
+ [fn r_l_buffer v [session:m identity model:m count] [[for index 0 count [[r_l_need session [eq [r_l_get session identity index] [get64 model [mul index 8]]] index 'logical word first differs']]] [ret]]]
+ [fn r_l_drop v [session:m] [
+  [for index 0 [r_refvec_len [getm session 2]] [[let region [r_l_region session index]] [drop [getm [getm region 3] 0]] [drop [getm region 3]] [drop [getm region 0]] [drop [getm region 1]] [drop [getm region 2]] [drop region]]]
+  [r_refvec_drop [getm session 2]] [for index 0 2 [[let retained [getm [getm session 8] index]] [if [ne retained nil] [[r_l_need session [eq [get64 [getm retained [sub [len retained] 1]] 0] 0] 0 'library snapshot owner remains live at session close'] [r_l_snapshot_free retained]]]]]
+  [r_refvec_drop [getm session 9]] [drop [getm session 8]] [drop [getm session 3]] [drop [getm session 4]] [drop [getm session 5]] [drop [getm session 6]] [drop session] [ret]
+ ]]
+])

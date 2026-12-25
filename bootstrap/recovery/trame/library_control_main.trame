@@ -1,0 +1,10 @@
+!s2 (name RecoveryLibraryControlMain decls [
+ [fn main u64 [] [
+  [if [ne [os_argc] 3] [[return 4]]] [let c [r_context 1]] [let command [os_arg 1]] [let caught [r_refs c 1]]
+  [if [r_bytes_equal command 'library-suite'] [[let report [attempt [r_original_libraries c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[r_library_report_drop report]]]] [
+   [if [r_bytes_equal command 'library-memory'] [[let owner [attempt [r_library_inputs c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[attempt [r_library_memory_controls owner] caught] [r_library_inputs_drop owner]]]] [[drop caught] [return 4]]]
+  ]]
+  [if [ne [getm caught 0] nil] [[r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_text c 2 '\n'] [drop caught] [return 1]]]
+  [r_write_text c 1 command] [r_write_text c 1 ' passed; development only\n'] [drop caught] [return [select [eq [os_flush 1] 0] 0 6]]
+ ]]
+])

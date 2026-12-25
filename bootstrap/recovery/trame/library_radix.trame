@@ -1,0 +1,34 @@
+!s2 (name RecoveryLibraryRadix decls [
+ [fn r_l_prefix u64 [address width] [[return [select [ne width 0] [and address [shl 0xffffffff [sub 32 width]]] 0]]]]
+ [fn r_l_prefix_key u64 [address width] [[return [or [shl width 32] [r_l_prefix address width]]]]]
+ [fn r_l_radix_walk v [s:m p n identity depth prefix nodes:m model:m seen:m tally:m] [
+  [r_l_need s [both [ne identity 0] [le identity n]] identity 'radix link outside active arena'] [r_l_need s [eq [get8 seen identity] 0] identity 'radix node repeated'] [put8 seen identity 1] [put64 tally 0 [add [get64 tally 0] 1]]
+  [let key [or [shl depth 32] prefix]] [r_l_need s [r_l_found nodes [r_l_lower nodes key] key] identity 'radix topology differs from independent prefix paths']
+  [let base [mul [sub identity 1] 4]] [let zero [r_l_get s p base]] [let one [r_l_get s p [add base 1]]] [let present [r_l_get s p [add base 2]]] [let stored [r_l_get s p [add base 3]]] [let at [r_l_lower model key]] [let exists [r_l_found model at key]]
+  [r_l_need s [both [le present 1] [both [eq [ne present 0] exists] [either [eq present 0] [eq stored [r_l_payload model at]]]]] identity 'radix present flag/value differs']
+  [if [eq depth 32] [[r_l_need s [both [eq zero 0] [eq one 0]] identity 'radix child exceeds depth32'] [ret]]]
+  [r_l_need s [both [either [eq zero 0] [both [gt zero identity] [le zero n]]] [either [eq one 0] [both [gt one identity] [le one n]]]] identity 'radix child ID does not increase within active prefix']
+  [if [ne zero 0] [[r_l_radix_walk s p n zero [add depth 1] prefix nodes model seen tally]]]
+  [if [ne one 0] [[r_l_radix_walk s p n one [add depth 1] [or prefix [shl 1 [sub 31 depth]]] nodes model seen tally]]] [ret]
+ ]]
+ [fn r_library_radix v [owner:m] [
+  [let c [getm owner 0]] [let radix [r_l_session owner 'indexes/radix_prefix.trame']] [let capacities [r_l_list c '!1 [0 1 2 9 33 97]']] [let updates [r_l_list c '!1 [0 0 9 2147483648 1 7 2882400000 24 3 4294967295 32 18446744073709551615 0 32 1 2882400015 24 11]']] [let queries [r_l_list c '!1 [0 1 2147483649 2882400015 4294967295]']] [let widths [r_l_list c '!1 [0 1 8 24 32]']]
+  [for ci 0 6 [
+   [let capacity [r_l_at capacities ci]] [let p [r_l_words radix [mul capacity 4] - 0]] [r_l_access radix p - +] [r_l_in radix 'init' 'pu' p capacity 0 0 0 0 0 0] [r_l_e radix 'su' [select [ne capacity 0] 0 2] [select [ne capacity 0] 1 0] 0 0] [r_l_access radix p + +] [if [eq capacity 0] [[continue]]]
+   [let n 1] [let nodes [r_l_model c 200]] [let proposed [r_l_model c 200]] [let model [r_l_model c 18]] [r_l_model_put nodes 0 0]
+   [for cycle 0 3 [[for ui 0 6 [
+    [let address [r_l_at updates [mul ui 3]]] [let width [r_l_at updates [add [mul ui 3] 1]]] [let value [addw [r_l_at updates [add [mul ui 3] 2]] cycle]] [let key [r_l_prefix_key address width]] [let at [r_l_lower model key]] [let previous [select [r_l_found model at key] [r_l_payload model at] 0]]
+    [copy proposed 0 nodes 0 [len nodes]] [for depth 1 [add width 1] [[r_l_model_put proposed [r_l_prefix_key address depth] 0]]] [let room [le [r_l_count proposed] capacity]]
+    [if room [[copy nodes 0 proposed 0 [len nodes]] [r_l_model_put model key value]]]
+    [r_l_in radix 'put' 'puuuuu' p capacity n address width value 0 0] [r_l_e radix 'suu' [select room 0 2] [select room [r_l_count nodes] n] [select room previous 0] 0] [if room [[set n [r_l_count nodes]]]]
+    [let seen [r_alloc c [add n 1]]] [let tally [r_alloc c 8]] [r_l_radix_walk radix p n 1 0 0 nodes model seen tally] [r_l_need radix [eq [get64 tally 0] n] 0 'radix omitted active nodes'] [drop seen] [drop tally]
+    [r_l_access radix p + -] [for qi 0 5 [
+     [let query [r_l_at queries qi]] [let matched 0] [let found -] [let result 0]
+     [for mi 0 [r_l_count model] [[let model_key [r_l_key model mi]] [let depth [lsr model_key 32]] [let prefix [and model_key 0xffffffff]] [if [both [eq [r_l_prefix query depth] prefix] [either [not found] [gt depth matched]]] [[set matched depth] [set result [r_l_payload model mi]] [set found +]]]]]
+     [r_l_in radix 'longest' 'puuu' p capacity n query 0 0 0 0] [r_l_e radix 'suu' [select found 0 1] result [select found matched 0] 0]
+     [for wi 0 5 [[let exact_width [r_l_at widths wi]] [let exact_key [r_l_prefix_key query exact_width]] [let exact_at [r_l_lower model exact_key]] [let exists [r_l_found model exact_at exact_key]] [r_l_in radix 'get' 'puuuu' p capacity n query exact_width 0 0 0] [r_l_e radix 'suu' [select exists 0 1] [select exists [r_l_payload model exact_at] 0] [select exists exact_width 0] 0]]]
+    ]] [r_l_access radix p + +]
+   ]]]] [r_l_access radix p - -] [r_l_in radix 'init' 'pu' p r_none 0 0 0 0 0 0] [r_l_e radix 'su' 3 0 0 0] [drop nodes] [drop proposed] [drop model]
+  ]] [drop capacities] [drop updates] [drop queries] [drop widths] [r_l_drop radix] [ret]
+ ]]
+])

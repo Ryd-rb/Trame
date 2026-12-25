@@ -1,0 +1,12 @@
+!s2 (name RecoveryLibraryCLI decls [
+ [fn r_library_cli b [c:m command:m] [
+  [if [not [r_bytes_equal command 'libraries']] [[return -]]]
+  [if [ne [os_argc] 3] [[r_usage c]]]
+  [let report [r_original_libraries c [os_arg 2]]] [let totals [getm report 0]]
+  [r_write_text c 1 '!1 (format trame.recovery-result/1 operation original-libraries status development-pass completed '] [r_write_nat c 1 [get64 totals 0]]
+  [r_write_text c 1 ' calls '] [r_write_nat c 1 [get64 totals 8]] [r_write_text c 1 ' source ']
+  [if [r_initial [get8 [getm report 1] 0]] [[r_write_text c 1 [getm report 1]]] [[r_write_quoted c 1 [getm report 1]]]]
+  [r_write_text c 1 ' conditionals '] [r_write_nat c 1 [get64 totals 16]] [r_write_text c 1 ' outcomes '] [r_write_nat c 1 [get64 totals 24]] [r_write_text c 1 ')\n'] [r_library_report_drop report]
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'cannot flush recovery result'] [return +]
+ ]]
+])

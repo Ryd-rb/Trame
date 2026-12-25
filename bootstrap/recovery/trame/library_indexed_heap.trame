@@ -1,0 +1,41 @@
+!s2 (name RecoveryLibraryIndexedHeap decls [
+ [fn r_l_indexed_in v [s:m name:m h pos keys capacity universe n arity identity value extra] [
+  [r_l_in s name 'pppuuuu' h pos keys capacity universe n arity 0] [if [ne extra 0] [[r_l_arg s 117 identity]]] [if [eq extra 2] [[r_l_arg s 117 value]]] [ret]
+ ]]
+ [fn r_library_indexed_heap v [owner:m] [
+  [let c [getm owner 0]] [let heap [r_l_session owner 'indexed_heap/indexed_heap.trame']] [let universes [r_l_list c '!1 [0 1 7 17]']] [let capacities [r_l_list c '!1 [0 1 7]']] [let arities [r_l_list c '!1 [2 3 16]']]
+  [for mi 0 4 [[let universe [r_l_at universes mi]] [for ci 0 3 [[let capacity [r_l_at capacities ci]] [if [gt capacity universe] [[continue]]] [for ai 0 3 [
+   [let arity [r_l_at arities ai]] [let h [r_l_words heap capacity - 0]] [let pos [r_l_words heap universe - 0]] [let keys [r_l_words heap universe - 0]] [r_l_access heap pos - +] [r_l_in heap 'init' 'pu' pos universe 0 0 0 0 0 0] [r_l_e heap 's' 0 0 0 0] [r_l_access heap pos + +]
+   [let model [r_l_model c capacity]] [let random [add [add universe capacity] 1]] [let seen [r_alloc c universe]]
+   [for turn 0 240 [
+    [set random [r_l_rng random 1]] [let identity [rem [lsr random 16] [add universe 1]]] [let value [select [eq [rem turn 37] 0] r_none [rem [lsr random 32] 31]]] [let n [r_l_count model]] [let at [r_l_lower model identity]] [let exists [r_l_found model at identity]] [let op [rem turn 6]] [let minimum_id 0] [let minimum_value 0]
+    [if [ne n 0] [[let minimum 0] [for index 1 n [[if [lt [r_l_payload model index] [r_l_payload model minimum]] [[set minimum index]]]]] [set minimum_id [r_l_key model minimum]] [set minimum_value [r_l_payload model minimum]]]]
+    [if [eq op 0] [
+     [let status [select [either [ge identity universe] exists] 1 [select [eq n capacity] 2 0]]] [if [eq status 0] [[r_l_model_put model identity value]]] [r_l_indexed_in heap 'insert' h pos keys capacity universe n arity identity value 2] [r_l_e heap 'su' status [r_l_count model] 0 0]
+    ]]
+    [if [eq op 1] [
+     [let old [select exists [r_l_payload model at] 0]] [let status [select [either [not exists] [gt value old]] 1 0]] [if [eq status 0] [[r_l_model_put model identity value]]] [r_l_indexed_in heap 'decrease' h pos keys capacity universe n arity identity value 2] [r_l_e heap 'suu' status n [select [eq status 0] old 0] 0]
+    ]]
+    [if [eq op 2] [
+     [r_l_access heap h + -] [r_l_access heap pos - -] [r_l_access heap keys + -] [r_l_indexed_in heap 'peek' h pos keys capacity universe n arity identity value 0] [r_l_e heap 'suu' [select [ne n 0] 0 1] minimum_id minimum_value 0]
+    ]]
+    [if [eq op 3] [
+     [if [ne n 0] [[r_l_model_remove model minimum_id]]] [r_l_indexed_in heap 'pop' h pos keys capacity universe n arity identity value 0] [r_l_e heap 'suuu' [select [ne n 0] 0 1] [r_l_count model] minimum_id minimum_value]
+    ]]
+    [if [eq op 4] [
+     [let old [select exists [r_l_payload model at] 0]] [r_l_model_remove model identity] [r_l_indexed_in heap 'remove' h pos keys capacity universe n arity identity value 1] [r_l_e heap 'suu' [select exists 0 1] [r_l_count model] old 0]
+    ]]
+    [if [eq op 5] [
+     [r_l_access heap h - -] [r_l_access heap pos + -] [r_l_access heap keys - -] [r_l_indexed_in heap 'contains' h pos keys capacity universe n arity identity value 1] [r_l_e heap 'su' [select exists 0 1] [r_l_b exists] 0 0]
+    ]]
+    [r_l_access heap h + +] [r_l_access heap pos + +] [r_l_access heap keys + +] [for index 0 universe [[put8 seen index 0]]]
+    [for j 0 [r_l_count model] [
+     [let stored [r_l_get heap h j]] [let found [r_l_lower model stored]] [r_l_need heap [both [r_l_found model found stored] [lt stored universe]] j 'indexed heap live ID absent from model']
+     [r_l_need heap [both [eq [get8 seen stored] 0] [both [eq [r_l_get heap pos stored] [add j 1]] [eq [r_l_get heap keys stored] [r_l_payload model found]]]] j 'indexed heap inverse/live key invariant failed'] [put8 seen stored 1]
+     [if [ne j 0] [[let parent [r_l_get heap h [div [sub j 1] arity]]] [let parent_at [r_l_lower model parent]] [r_l_need heap [r_l_found model parent_at parent] j 'indexed heap parent absent from model'] [let parent_key [r_l_payload model parent_at]] [let child_key [r_l_payload model found]] [r_l_need heap [either [lt parent_key child_key] [both [eq parent_key child_key] [le parent stored]]] j 'indexed heap pair order failed']]]
+    ]]
+    [for stored 0 universe [[if [not [r_l_found model [r_l_lower model stored] stored]] [[r_l_need heap [eq [r_l_get heap pos stored] 0] stored 'indexed heap retired ID remained present']]]]]
+   ]] [drop model] [drop seen]
+  ]]]]]] [drop universes] [drop capacities] [drop arities] [r_l_drop heap] [ret]
+ ]]
+])
