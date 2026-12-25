@@ -1,0 +1,140 @@
+!s2 (name HistoryCoverPublicTerms decls [
+ [fn r_hc_read u64 [p:m map index] [[return [r_p_apply2 p 'read' [r_cg_variable p map] index]]]]
+ [fn r_hc_nat u64 [p:m text:m] [
+  [return [r_p_apply1 p 'n' [r_p_text p text]]]
+ ]]
+ [fn r_hc_dec u64 [p:m atom] [
+  [return [r_p_apply2 p 'or' atom [r_p_apply2 p 'imp' atom [r_p_bool p -]]]]
+ ]]
+ [fn r_hc_event_sort u64 [p:m] [
+  [let result [r_cg_list1 p [r_p_text p 'Tuple']]]
+  [for index 0 2 [[r_p_push p result [r_p_text p 'Nat']]]]
+  [r_p_push p result [r_p_text p 'Int']] [for index 0 2 [[r_p_push p result [r_p_text p 'Bool']]]]
+  [r_p_push p result [r_p_text p 'Nat']] [return result]
+ ]]
+ [fn r_hc_domains u64 [p:m local:b] [
+  [let nat [r_p_text p 'Nat']] [let integer [r_p_text p 'Int']] [let event [r_hc_event_sort p]]
+  [let nat_int [r_p_apply2 p 'Map' nat integer]] [let nat_nat [r_p_apply2 p 'Map' nat nat]]
+  [let nat_event [r_p_apply2 p 'Map' nat event]] [let result [r_cg_list1 p nat]]
+  [for index 0 2 [[r_p_push p result nat_int]]]
+  [r_p_push p result [r_p_apply2 p 'Map' [r_p_apply2 p 'Tuple' integer integer] [r_p_text p 'Bool']]]
+  [for index 0 2 [[r_p_push p result nat_event]]]
+  [for index 0 2 [[r_p_push p result [r_p_apply2 p 'Map' [r_p_apply2 p 'Tuple' integer event] integer]]]]
+  [for index 0 2 [[r_p_push p result nat_int]]]
+  [for index 0 2 [[r_p_push p result nat_nat]]]
+  [for index 0 2 [[r_p_push p result [r_p_apply2 p 'Map' nat [r_p_text p 'Bool']]]]]
+  [for index 0 2 [[r_p_push p result nat_event]]]
+  [r_p_push p result nat_nat] [if local [[r_p_push p result nat]]] [return result]
+ ]]
+ [fn r_hc_field u64 [p:m side field] [
+  [return [r_p_apply2 p 'get' [r_hc_read p side [r_cg_variable p 0]] [r_p_number p field]]]
+ ]]
+ [fn r_hc_lt u64 [p:m] [
+  [return [r_p_apply2 p 'lt' [r_p_apply1 p 'toZ' [r_cg_variable p 0]] [r_p_apply1 p 'toZ' [r_cg_variable p 17]]]]
+ ]]
+ [fn r_hc_active u64 [p:m] [
+  [let n [r_cg_variable p 0]] [let ds [r_hc_read p 5 n]] [let dt [r_hc_read p 4 n]]
+  [return [r_p_apply2 p 'and' [r_p_apply2 p 'imp' ds [r_p_bool p -]] [r_p_apply2 p 'imp' dt [r_p_bool p -]]]]
+ ]]
+ [fn r_hc_terminal u64 [p:m side] [
+  [return [r_p_apply2 p 'or' [r_hc_field p side 3] [r_hc_field p side 4]]]
+ ]]
+ [fn r_hc_case u64 [p:m kind] [
+  [r_need [getm p 0] [le kind 6] r_internal 0 kind 'history coverage case index is outside the public seven cases']
+  [if [eq kind 6] [[return [r_p_apply2 p 'and' [r_hc_read p 5 [r_cg_variable p 0]] [r_hc_read p 4 [r_cg_variable p 0]]]]]]
+  [let source [r_hc_field p 13 0]] [let target [r_hc_field p 12 0]] [let payload 0]
+  [if [eq kind 0] [
+   [let lo [r_p_apply1 p 'z' [r_p_text p '8']]] [let hi [r_p_apply1 p 'z' [r_p_text p '30']]]
+   [let a [r_p_apply1 p 'toZ' source]] [let b [r_p_apply1 p 'toZ' target]]
+   [set payload [r_p_apply2 p 'and' [r_p_apply2 p 'and' [r_p_apply2 p 'le' lo a] [r_p_apply2 p 'le' a hi]] [r_p_apply2 p 'and' [r_p_apply2 p 'le' lo b] [r_p_apply2 p 'le' b hi]]]]
+  ] [
+   [if [eq kind 5] [
+    [let load [r_hc_nat p '31']] [let store [r_hc_nat p '32']]
+    [set payload [r_p_apply2 p 'and' [r_p_apply2 p 'or' [r_p_apply2 p 'eq' source load] [r_p_apply2 p 'eq' source store]] [r_p_apply2 p 'or' [r_p_apply2 p 'eq' target load] [r_p_apply2 p 'eq' target store]]]]
+   ] [
+    [let text '4'] [if [eq kind 2] [[set text '5']]] [if [eq kind 3] [[set text '3']]] [if [eq kind 4] [[set text '33']]]
+    [let opcode [r_hc_nat p text]] [set payload [r_p_apply2 p 'and' [r_p_apply2 p 'eq' source opcode] [r_p_apply2 p 'eq' target opcode]]]
+   ]]
+  ]]
+  [return [r_p_apply2 p 'and' [r_hc_active p] payload]]
+ ]]
+ [fn r_hc_fold u64 [p:m tag:m terms first count] [
+  [r_need [getm p 0] [both [gt count 0] [le count 64]] r_internal 0 count 'history public fold count is outside its finite profile']
+  [if [eq count 1] [[return [r_p_at p terms first]]]]
+  [let left [div count 2]]
+  [return [r_p_apply2 p tag [r_hc_fold p tag terms first left] [r_hc_fold p tag terms [add first left] [sub count left]]]]
+ ]]
+ [fn r_hc_family u64 [p:m opcode] [
+  [if [not [r_p_form p opcode 'n' 2]] [[return r_none]]]
+  [let text [r_p_string p [r_p_at p opcode 1]]]
+  [if [r_p_one_of text '8 9 10 11 12 13 14 15 16 17 18 19 20 21 22 23 24 25 26 27 28 29 30'] [[return 0]]]
+  [if [r_bytes_equal text '4'] [[return 1]]] [if [r_bytes_equal text '5'] [[return 2]]]
+  [if [r_bytes_equal text '3'] [[return 3]]] [if [r_bytes_equal text '33'] [[return 4]]]
+  [if [r_p_one_of text '31 32'] [[return 5]]] [return r_none]
+ ]]
+ [fn r_hc_pair_h u64 [p:m source target] [
+  [let n [r_cg_variable p 0]] [let ds [r_hc_read p 5 n]] [let dt [r_hc_read p 4 n]]
+  [let result [r_cg_list2 p [r_hc_lt p] [r_p_apply2 p 'eq' ds dt]]]
+  [r_p_push p result [r_hc_dec p ds]]
+  [let literals [r_p_apply2 p 'and' [r_p_apply2 p 'eq' [r_hc_field p 13 0] source] [r_p_apply2 p 'eq' [r_hc_field p 12 0] target]]]
+  [r_p_push p result [r_p_apply2 p 'imp' [r_hc_active p] literals]] [return result]
+ ]]
+ [fn r_hc_exclude u64 [p:m cases enabled] [
+  [let negatives [r_p_list p]]
+  [for index 0 7 [[if [ne index enabled] [[r_p_push p negatives [r_p_apply2 p 'imp' [r_p_at p cases index] [r_p_bool p -]]]]]]]
+  [return [r_p_apply2 p 'imp' [r_p_at p cases enabled] [r_hc_fold p 'and' negatives 0 6]]]
+ ]]
+ [fn r_hc_pair_b u64 [p:m family] [
+  [let cases [r_p_list p]] [for index 0 7 [[r_p_push p cases [r_hc_case p index]]]]
+  [let parts [r_cg_list2 p [r_hc_fold p 'or' cases 0 7] [r_p_apply2 p 'or' [r_p_at p cases family] [r_p_at p cases 6]]]]
+  [r_p_push p parts [r_hc_exclude p cases family]] [r_p_push p parts [r_hc_exclude p cases 6]]
+  [return [r_hc_fold p 'and' parts 0 4]]
+ ]]
+ [fn r_hc_terminal_h u64 [p:m] [
+  [let result [r_cg_list1 p [r_hc_lt p]]]
+  [for side 0 2 [
+   [let event [sub 13 side]]
+   [r_p_push p result [r_hc_dec p [r_hc_field p event 3]]] [r_p_push p result [r_hc_dec p [r_hc_field p event 4]]]
+  ]] [return result]
+ ]]
+ [fn r_hc_terminal_b u64 [p:m] [
+  [return [r_p_apply2 p 'and' [r_hc_dec p [r_hc_terminal p 13]] [r_hc_dec p [r_hc_terminal p 12]]]]
+ ]]
+ [fn r_hc_successor_h u64 [p:m source:b] [
+  [let map [select source 5 4]] [let event [select source 13 12]] [let n [r_cg_variable p 0]]
+  [let done [r_hc_read p map n]] [let next [r_hc_read p map [r_p_apply1 p 'succ' n]]]
+  [let result [r_cg_list2 p [r_hc_lt p] [r_p_apply2 p 'eq' next [r_p_apply2 p 'or' done [r_hc_terminal p event]]]]]
+  [r_p_push p result [r_hc_dec p done]] [r_p_push p result [r_hc_dec p [r_hc_field p event 3]]]
+  [r_p_push p result [r_hc_dec p [r_hc_field p event 4]]] [return result]
+ ]]
+ [fn r_hc_successor_b u64 [p:m source:b] [
+  [return [r_hc_dec p [r_hc_read p [select source 5 4] [r_p_apply1 p 'succ' [r_cg_variable p 0]]]]]
+ ]]
+ [fn r_hc_initial_h u64 [p:m] [
+  [let zero [r_hc_nat p '0']] [let falsity [r_p_bool p -]]
+  [let pair [r_p_apply2 p 'tuple' [r_hc_read p 15 zero] [r_hc_read p 14 zero]]]
+  [let related [r_p_apply2 p 'read' [r_cg_variable p 13] pair]]
+  [let observations [r_p_apply2 p 'eq' [r_hc_read p 8 zero] [r_hc_read p 7 zero]]]
+  [let source_clock [r_p_apply2 p 'eq' [r_hc_read p 6 zero] zero]]
+  [let source_done [r_p_apply2 p 'eq' [r_hc_read p 4 zero] falsity]]
+  [let target_clock [r_p_apply2 p 'eq' [r_hc_read p 5 zero] zero]]
+  [let target_done [r_p_apply2 p 'eq' [r_hc_read p 3 zero] falsity]]
+  [return [r_cg_list1 p [r_p_apply2 p 'and' [r_p_apply2 p 'and' related [r_p_apply2 p 'and' observations source_clock]] [r_p_apply2 p 'and' source_done [r_p_apply2 p 'and' target_clock target_done]]]]]
+ ]]
+ [fn r_hc_initial_b u64 [p:m] [
+  [let zero [r_hc_nat p '0']]
+  [return [r_p_apply2 p 'and' [r_hc_dec p [r_hc_read p 4 zero]] [r_hc_dec p [r_hc_read p 3 zero]]]]
+ ]]
+ [fn r_hc_conjuncts v [p:m formula result depth] [
+  [r_tc_depth p depth]
+  [if [r_p_form p formula 'and' 3] [
+   [r_hc_conjuncts p [r_p_at p formula 1] result [add depth 1]]
+   [r_hc_conjuncts p [r_p_at p formula 2] result [add depth 1]] [ret]
+  ]]
+  [r_p_push p result formula] [ret]
+ ]]
+ [fn r_hc_same_conjuncts b [p:m first second] [
+  [let a [r_p_list p]] [let b [r_p_list p]] [r_hc_conjuncts p first a 0] [r_hc_conjuncts p second b 0]
+  [return [r_p_equal p a b]]
+ ]]
+])

@@ -1,0 +1,76 @@
+!s2 (name HistoryCoverDiagnostics decls [
+ [fn r_hc_stage v [q:m phase] [[put64 [getm q 5] 8 phase] [ret]]]
+ [fn r_hc_miss u64 [q:m domains hypotheses target depth] [
+  [let fields [getm q 5]]
+  [if [ge depth [get64 fields 40]] [
+   [put64 fields 16 target] [put64 fields 24 domains] [put64 fields 32 hypotheses]
+   [put64 fields 40 depth] [put64 fields 48 [get64 fields 8]]
+  ]] [return r_none]
+ ]]
+ [fn r_hc_phase m [phase] [
+  [if [eq phase 1] [[return 'fact collection']]] [if [eq phase 2] [[return 'implication saturation']]]
+  [if [eq phase 3] [[return 'direct goal construction']]] [if [eq phase 4] [[return 'contradiction construction']]]
+  [if [eq phase 5] [[return 'conjunction introduction']]] [if [eq phase 6] [[return 'implication introduction']]]
+  [if [eq phase 7] [[return 'universal introduction']]] [if [eq phase 8] [[return 'supplied disjunction elimination']]]
+  [if [eq phase 9] [[return 'disjunction introduction search']]] [if [eq phase 10] [[return 'raw literal conflict']]]
+  [if [eq phase 11] [[return 'raw closed-bound conflict']]]
+  [if [eq phase 12] [[return 'direct paired-case construction']]]
+  [if [eq phase 13] [[return 'shared intrinsic family exclusion']]]
+  [if [eq phase 14] [[return 'component decidability composition']]]
+  [if [eq phase 15] [[return 'successor equality transport']]]
+  [if [eq phase 16] [[return 'initial false-flag decidability']]]
+  [if [eq phase 17] [[return 'exact root conjunction assembly']]] [return 'selected root']
+ ]]
+ [fn r_hc_goal_name m [q:m domains hypotheses] [
+  [let p [getm q 0]] [let c [getm p 0]] [let name 'history-cover-initial-decidable']
+  [if [eq [r_p_count p domains] 18] [
+   [if [eq [r_p_count p hypotheses] 4] [
+    [let literals [r_p_at p [r_p_at p hypotheses 3] 2]]
+    [let source [r_p_at p [r_p_at p literals 1] 2]] [let target [r_p_at p [r_p_at p literals 2] 2]]
+    [let prefix [r_concat c 'history-cover-s' [r_p_string p [r_p_at p source 1]]]]
+    [let middle [r_concat c prefix '-t']] [drop prefix]
+    [let result [r_concat c middle [r_p_string p [r_p_at p target 1]]]] [drop middle] [return result]
+   ]]
+   [set name 'history-cover-terminal-decidable']
+   [if [r_p_form p [r_p_at p hypotheses 1] 'eq' 3] [
+    [set name 'history-cover-target-successor-decidable']
+    [let next [r_p_at p [r_p_at p hypotheses 1] 1]]
+    [let map [r_p_at p next 1]]
+    [if [eq [r_p_index p [r_p_at p map 1]] 5] [[set name 'history-cover-source-successor-decidable']]]
+   ]]
+  ]]
+  [return [r_bytes_copy c name 0 [len name]]]
+ ]]
+ [fn r_hc_explain_impl v [q:m name:m domains hypotheses target failure:m state:m] [
+  [let p [getm q 0]] [let c [getm p 0]] [let fields [getm q 5]]
+  [let output [r_buffer c 1024 16384]] [putm state 1 output]
+  [r_buffer_text c output 'history coverage goal '] [r_buffer_text c output name]
+  [r_buffer_text c output ' (shard ordinal '] [r_buffer_nat c output [get64 fields 0]]
+  [r_buffer_text c output '), phase '] [r_buffer_text c output [r_hc_phase [get64 fields 8]]]
+  [if [ne [get64 fields 16] 0] [
+   [set target [get64 fields 16]] [set domains [get64 fields 24]] [set hypotheses [get64 fields 32]]
+   [r_buffer_text c output '; last deepest attempted frontier phase '] [r_buffer_text c output [r_hc_phase [get64 fields 48]]]
+  ]]
+  [r_buffer_text c output ', D='] [r_buffer_nat c output [r_p_count p domains]]
+  [r_buffer_text c output ', H='] [r_buffer_nat c output [r_p_count p hypotheses]]
+  [r_buffer_text c output ', depth='] [r_buffer_nat c output [get64 fields 40]]
+  [r_buffer_text c output ', B='] [r_canonical_value c output [getm p 1] target 0]
+  [if [gt [r_p_count p hypotheses] 0] [
+   [r_buffer_text c output ', last hypothesis=']
+   [r_canonical_value c output [getm p 1] [r_p_at p hypotheses [sub [r_p_count p hypotheses] 1]] 0]
+  ]]
+  [r_buffer_text c output '; '] [r_buffer_text c output [getm failure 2]]
+  [putm state 2 [r_buffer_finish c output]] [putm state 1 nil] [ret]
+ ]]
+ [fn r_hc_explain m [q:m name:m domains hypotheses target failure:m] [
+  [let c [getm [getm q 0] 0]] [let state [r_refs c 3]]
+  [attempt [r_hc_explain_impl q name domains hypotheses target failure state] state]
+  [let error [getm state 0]] [let detail [getm state 2]]
+  [if [ne [getm state 1] nil] [[r_buffer_drop [getm state 1]]]] [drop state]
+  [if [ne error nil] [[drop detail] [raise error]]] [return detail]
+ ]]
+ [fn r_hc_attempt v [q:m domains hypotheses conclusion result:m] [
+  [let proof [r_hc_build q domains hypotheses conclusion 0]] [put64 result 0 proof]
+  [r_need [getm [getm q 0] 0] [ne proof r_none] r_unsupported 0 0 'no constructed installed-rule derivation; no root is skipped'] [ret]
+ ]]
+])

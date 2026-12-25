@@ -1,0 +1,52 @@
+!s2 (name HistoryCoverControls decls [
+ [fn r_hc_control_impl v [c:m kind state:m] [
+  [let p [r_p_context c]] [putm state 0 p] [put64 [getm [getm p 1] 1] 24 8000000] [put64 [getm p 2] 0 r_sel_work]
+  [let domains [r_hc_domains p +]] [let eight [r_hc_nat p '8']]
+  [let hypotheses [r_hc_pair_h p eight eight]] [let conclusion [r_hc_pair_b p 0]] [let name 'history-cover-s8-t8']
+  [if [eq kind 0] [[set hypotheses [r_hc_pair_h p [r_hc_nat p '9'] eight]]]]
+  [if [eq kind 1] [
+   [let bad [r_p_list p]] [for index 0 3 [[r_p_push p bad [r_p_at p hypotheses index]]]]
+   [let literals [r_p_apply2 p 'and' [r_p_apply2 p 'eq' [r_hc_field p 12 0] eight] [r_p_apply2 p 'eq' [r_hc_field p 12 0] eight]]]
+   [r_p_push p bad [r_p_apply2 p 'imp' [r_hc_active p] literals]] [set hypotheses bad]
+  ]]
+  [if [eq kind 2] [
+   [set name 'history-cover-terminal-decidable'] [set conclusion [r_hc_terminal_b p]]
+   [let original [r_hc_terminal_h p]] [set hypotheses [r_cg_list1 p [r_p_at p original 0]]]
+   [r_p_push p hypotheses [r_hc_dec p [r_hc_field p 13 4]]]
+   [for index 2 5 [[r_p_push p hypotheses [r_p_at p original index]]]]
+  ]]
+  [if [eq kind 3] [
+   [let bad [r_cg_list2 p [r_p_at p hypotheses 0] [r_p_at p hypotheses 1]]]
+   [r_p_push p bad [r_p_at p hypotheses 3]] [set hypotheses bad]
+  ]]
+  [if [eq kind 4] [
+   [let bad [r_p_list p]] [for index 0 3 [[r_p_push p bad [r_p_at p hypotheses index]]]]
+   [let cases [r_p_list p]] [for index 0 7 [[r_p_push p cases [r_hc_case p index]]]]
+   [r_p_push p bad [r_hc_fold p 'or' cases 0 7]] [set hypotheses bad]
+  ]]
+  [if [eq kind 5] [
+   [set name 'history-cover-s8-t33'] [set hypotheses [r_hc_pair_h p eight [r_hc_nat p '33']]]
+  ]]
+  [if [eq kind 6] [
+   [set name 'history-cover-terminal-decidable'] [set hypotheses [r_hc_terminal_h p]]
+   [let wrong [r_p_apply2 p 'or' [r_hc_field p 13 4] [r_hc_field p 13 4]]]
+   [set conclusion [r_p_apply2 p 'and' [r_hc_dec p wrong] [r_hc_dec p [r_hc_terminal p 12]]]]
+  ]]
+  [let goals [r_p_list p]] [r_cg_goal p goals name [r_cg_sequent p domains hypotheses conclusion]]
+  [let raw [r_sel_serialize p goals]] [putm state 1 raw]
+  [let reference [r_sel_artifact p 'goals' raw]] [let problem [r_cg_list1 p reference]]
+  [let bound [r_sel_serialize p problem]] [putm state 2 bound]
+  [r_sim_reject c bound raw 5] [ret]
+ ]]
+ [fn r_hc_control_one v [c:m kind] [
+  [let state [r_refs c 3]] [let caught [r_refs c 1]] [attempt [r_hc_control_impl c kind state] caught]
+  [drop [getm state 1]] [drop [getm state 2]] [if [ne [getm state 0] nil] [[r_p_drop [getm state 0]]]] [drop state]
+  [let failure [getm caught 0]] [drop caught] [if [ne failure nil] [[raise failure]]] [ret]
+ ]]
+ [fn r_hc_controls_impl v [c:m] [[for kind 0 7 [[r_hc_control_one c kind]]] [ret]]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [attempt [r_hc_controls_impl c] caught]
+  [let failure [getm caught 0]] [drop caught] [if [ne failure nil] [[r_gc_failure c failure]]]
+  [return [r_sim_run +]]
+ ]]
+])

@@ -1,0 +1,25 @@
+!s2 (name HistoryCoverLinearWitnesses decls [
+ [fn r_hc_integer m [q:m term] [
+  [let p [getm q 0]]
+  [if [r_p_form p term 'z' 2] [[return [r_sc_integer q term]]]]
+  [if [not [r_p_form p term 'toZ' 2]] [[return nil]]]
+  [let natural [r_p_at p term 1]]
+  [if [not [both [r_p_form p natural 'n' 2] [r_hc_literal p natural]]] [[return nil]]]
+  [return [r_sc_integer q [r_p_apply1 p 'z' [r_p_at p natural 1]]]]
+ ]]
+ [fn r_hc_slack m [q:m formula] [
+  [let p [getm q 0]] [let strict [r_p_form p formula 'lt' 3]]
+  [if [not [either strict [r_p_form p formula 'le' 3]]] [[return nil]]]
+  [let a [r_hc_integer q [r_p_at p formula 1]]] [let b [r_hc_integer q [r_p_at p formula 2]]]
+  [if [either [eq a nil] [eq b nil]] [[drop a] [drop b] [return nil]]]
+  [let slack [r_sc_difference q b a strict]] [drop a] [drop b] [return slack]
+ ]]
+ [fn r_hc_closed_bound u64 [q:m domains hypotheses formula] [
+  [let p [getm q 0]] [let slack [r_hc_slack q formula]]
+  [if [eq slack nil] [[return r_none]]]
+  [if [r_big_negative slack 0] [[drop slack] [return r_none]]]
+  [let text [r_sc_big_text q slack]] [drop slack]
+  [let arguments [r_cg_list1 p [r_p_text p text]]] [drop text]
+  [return [r_sim_emit q 'lin' [r_p_list p] arguments domains hypotheses formula]]
+ ]]
+])
