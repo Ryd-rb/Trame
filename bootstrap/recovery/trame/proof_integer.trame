@@ -1,0 +1,79 @@
+!s2 (name RecoveryProofInteger decls [
+ [fn r_p_big_small m [proof:m value] [
+  [let result [r_alloc [getm proof 0] r_big_stride]] [r_big_small result 0 value] [return result]
+ ]]
+ [fn r_p_big_copy m [proof:m value:m] [[return [r_bytes_copy [getm proof 0] value 0 r_big_stride]]]]
+ [fn r_p_big_order i64 [proof:m first:m second:m] [
+  [let pool [getm proof 3]] [copy pool 0 first 0 r_big_stride] [copy pool r_big_stride second 0 r_big_stride]
+  [return [r_big_order pool 0 1]]
+ ]]
+ [fn r_p_big_add m [proof:m first:m second:m subtract:b] [
+  [let pool [getm proof 3]] [copy pool 0 first 0 r_big_stride] [copy pool r_big_stride second 0 r_big_stride]
+  [r_big_add [getm proof 0] pool 2 0 1 subtract]
+  [return [r_bytes_copy [getm proof 0] pool [mul 2 r_big_stride] r_big_stride]]
+ ]]
+ [fn r_p_big_product m [proof:m first:m second:m] [
+  [let pool [getm proof 3]] [copy pool 0 first 0 r_big_stride] [copy pool r_big_stride second 0 r_big_stride]
+  [r_big_product [getm proof 0] pool 2 0 1]
+  [return [r_bytes_copy [getm proof 0] pool [mul 2 r_big_stride] r_big_stride]]
+ ]]
+ [fn r_p_big_negative m [proof:m value:m] [
+  [let result [r_p_big_copy proof value]]
+  [if [ne [r_big_used result 0] 0] [[put64 result 8 [select [r_big_negative result 0] 0 1]]]]
+  [return result]
+ ]]
+ [fn r_p_decimal m [proof:m node natural:b] [
+  [let c [getm proof 0]] [let text [r_p_string proof node]]
+  [let negative [both [ne [len text] 0] [eq [get8 text 0] 45]]]
+  [let begin [select negative 1 0]] [let valid [gt [len text] begin]]
+  [set valid [both valid [not [both natural negative]]]]
+  [if valid [
+   [if [both [eq [get8 text begin] 48] [ne [sub [len text] begin] 1]] [[set valid -]]]
+   [if [both negative [both [eq [sub [len text] begin] 1] [eq [get8 text begin] 48]]] [[set valid -]]]
+  ]]
+  [r_m1_need c valid 'proof.literal' 'Mathematical decimal literal is not canonical for its sort.']
+  [if [gt [sub [len text] begin] 1234] [[r_m1_unresolved c 'proof.integer' 'Exact proof integer exceeds the independent4096-bit resource bound.']]]
+  [let result [r_p_big_small proof 0]] [let pool [getm proof 3]]
+  [r_big_small pool 1 10]
+  [for index begin [len text] [
+   [let digit [get8 text index]]
+   [r_m1_need c [both [ge digit 48] [le digit 57]] 'proof.literal' 'Mathematical decimal has a sign, whitespace or non-digit suffix.']
+   [copy pool 0 result 0 r_big_stride] [r_big_small pool 2 [sub digit 48]]
+   [r_big_product c pool 3 0 1] [r_big_add c pool 0 3 2 -]
+   [copy result 0 pool 0 r_big_stride]
+  ]]
+  [if [both negative [ne [r_big_used result 0] 0]] [[put64 result 8 1]]]
+  [return result]
+ ]]
+ [fn r_p_power m [proof:m width] [
+  [let result [r_alloc [getm proof 0] r_big_stride]] [let limb [div width 32]]
+  [r_big_header result 0 [add limb 1] -] [r_big_put result 0 limb [shl 1 [rem width 32]]]
+  [return result]
+ ]]
+ [fn r_p_word_integer m [proof:m low high] [
+  [let result [r_alloc [getm proof 0] r_big_stride]]
+  [r_big_header result 0 4 -]
+  [r_big_put result 0 0 [and low 0xffffffff]] [r_big_put result 0 1 [lsr low 32]]
+  [r_big_put result 0 2 [and high 0xffffffff]] [r_big_put result 0 3 [lsr high 32]]
+  [r_big_normalize [getm proof 0] result 0] [return result]
+ ]]
+ [fn r_p_residue v [proof:m value:m width output:m] [
+  [let low 0] [let high 0] [let count [r_min 4 [r_big_used value 0]]]
+  [for index 0 count [
+   [let limb [r_big_limb value 0 index]]
+   [if [lt index 2] [[set low [or low [shl limb [mul index 32]]]]] [
+    [set high [or high [shl limb [mul [sub index 2] 32]]]]
+   ]]
+  ]]
+  [if [r_big_negative value 0] [
+   [r_w_negative output 0 low high] [set low [get64 output 0]] [set high [get64 output 8]]
+  ]]
+  [r_w_trim output 0 low high width] [ret]
+ ]]
+ [fn r_p_word u64 [proof:m width value] [
+  [let c [getm proof 0]] [let out [r_buffer c 24 24]] [r_buffer_nat c out value]
+  [let decimal [r_buffer_finish c out]]
+  [let result [r_p_apply2 proof 'word' [r_p_number proof width] [r_p_text proof decimal]]]
+  [drop decimal] [return result]
+ ]]
+])

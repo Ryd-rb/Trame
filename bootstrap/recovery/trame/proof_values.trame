@@ -1,0 +1,144 @@
+!s2 (name RecoveryProofValues decls [
+ [fn r_p_new u64 [proof:m kind] [
+  [let c [getm proof 0]] [let arena [getm proof 1]]
+  [let next [add [get64 [getm arena 1] 16] 1]] [let chunk [div next 1024]]
+  [let capacity [len [getm arena 2]]]
+  [if [ge chunk capacity] [
+   [let grown [mul capacity 2]]
+   [while [le grown chunk] [[set grown [mul grown 2]]]]
+   [let nodes [r_refs c grown]] [let payloads [r_refs c grown]]
+   [let old_nodes [getm arena 2]] [let old_payloads [getm arena 3]]
+   [for index 0 capacity [[putm nodes index [getm old_nodes index]] [putm payloads index [getm old_payloads index]]]]
+   [putm arena 2 nodes] [putm arena 3 payloads] [drop old_nodes] [drop old_payloads]
+  ]]
+  [return [r_node_new arena kind 0]]
+ ]]
+ [fn r_p_context m [c:m] [
+  [let proof [r_refs c 5]] [putm proof 0 c]
+  [let arena [r_refs c 5]] [let fields [r_alloc c 40]] [put64 fields 24 100000000]
+  [putm arena 0 ''] [putm arena 1 fields] [putm arena 2 [r_refs c 16]]
+  [putm arena 3 [r_refs c 16]] [putm arena 4 c] [putm proof 1 arena]
+  [let budget [r_alloc c 8]] [put64 budget 0 100000000] [putm proof 2 budget]
+  [putm proof 3 [r_alloc c [mul 4 r_big_stride]]] [putm proof 4 [r_alloc c 24]]
+  [put64 [getm proof 4] 0 [r_p_text proof 'Bool']]
+  [put64 [getm proof 4] 8 [r_p_text proof 'Nat']]
+  [put64 [getm proof 4] 16 [r_p_text proof 'Int']]
+  [return proof]
+ ]]
+ [fn r_p_drop v [proof:m] [
+  [r_parser_drop [getm proof 1]] [drop [getm proof 2]] [drop [getm proof 3]]
+  [drop [getm proof 4]] [drop proof] [ret]
+ ]]
+ [fn r_p_use v [proof:m amount] [
+  [let budget [getm proof 2]]
+  [if [gt amount [get64 budget 0]] [[r_m1_unresolved [getm proof 0] 'proof.limit' 'Independent proof operation budget exhausted.']]]
+  [put64 budget 0 [sub [get64 budget 0] amount]] [ret]
+ ]]
+ [fn r_p_text u64 [proof:m value:m] [
+  [let node [r_p_new proof r_string]]
+  [r_node_payload_set [getm proof 1] node [r_bytes_copy [getm proof 0] value 0 [len value]]]
+  [return node]
+ ]]
+ [fn r_p_number u64 [proof:m value] [
+  [let node [r_p_new proof r_unsigned]] [r_node_put [getm proof 1] node 24 value] [return node]
+ ]]
+ [fn r_p_bool u64 [proof:m value:b] [
+  [let node [r_p_new proof r_boolean]]
+  [r_node_put [getm proof 1] node 24 [select value 1 0]] [return node]
+ ]]
+ [fn r_p_list u64 [proof:m] [[return [r_p_new proof r_list]]]]
+ [fn r_p_kind u64 [proof:m node] [[return [r_node_get [getm proof 1] node 0]]]]
+ [fn r_p_count u64 [proof:m node] [[return [r_node_get [getm proof 1] node 48]]]]
+ [fn r_p_at u64 [proof:m node index] [[return [r_child [getm proof 1] node index]]]]
+ [fn r_p_string m [proof:m node] [[return [r_m1_string [getm proof 0] [getm proof 1] node]]]]
+ [fn r_p_one_of b [text:m words:m] [
+  [let first 0]
+  [while [lt first [len words]] [
+   [let past first] [while [both [lt past [len words]] [ne [get8 words past] 32]] [[set past [add past 1]]]]
+   [if [both [eq [len text] [sub past first]] [eq [compare text 0 words first [len text]] [cast i64 0]]] [[return +]]]
+   [set first [add past 1]]
+  ]]
+  [return -]
+ ]]
+ [fn r_p_copy_from u64 [proof:m source:m node depth] [
+  [let c [getm proof 0]] [let arena [getm proof 1]] [let kind [r_node_get source node 0]]
+  [if [gt depth 256] [[r_m1_unresolved c 'proof.depth' 'Independent proof value copying exceeds bounded structural depth.']]]
+  [let result [r_p_new proof kind]]
+  [if [eq kind r_string] [
+   [let text [r_text source node]] [r_node_payload_set arena result [r_bytes_copy c text 0 [len text]]]
+   [return result]
+  ]]
+  [if [either [eq kind r_unsigned] [eq kind r_boolean]] [[r_node_put arena result 24 [r_node_get source node 24]] [return result]]]
+  [if [eq kind r_null] [[return result]]]
+  [if [eq kind r_record] [[r_node_payload_set arena result [r_map c 100000000]]]]
+  [let child [r_node_get source node 32]]
+  [while [ne child 0] [
+   [let copied [r_p_copy_from proof source child [add depth 1]]]
+   [if [both [eq kind r_record] [eq [rem [r_node_get arena result 48] 2] 0]] [
+    [let added [r_map_insert c [r_node_payload arena result] [r_text arena copied] copied]]
+    [r_need c added r_internal 0 copied 'checked proof value duplicates a record key']
+   ]]
+   [r_node_add arena result copied] [set child [r_node_get source child 56]]
+  ]]
+  [return result]
+ ]]
+ [fn r_p_copy u64 [proof:m node] [[return [r_p_copy_from proof [getm proof 1] node 0]]]]
+ [fn r_p_push v [proof:m list node] [[r_node_add [getm proof 1] list [r_p_copy proof node]] [ret]]]
+ [fn r_p_apply1 u64 [proof:m tag:m a] [
+  [let node [r_p_list proof]] [r_p_push proof node [r_p_text proof tag]] [r_p_push proof node a] [return node]
+ ]]
+ [fn r_p_apply2 u64 [proof:m tag:m a b] [
+  [let node [r_p_apply1 proof tag a]] [r_p_push proof node b] [return node]
+ ]]
+ [fn r_p_apply3 u64 [proof:m tag:m a b d] [
+  [let node [r_p_apply2 proof tag a b]] [r_p_push proof node d] [return node]
+ ]]
+ [fn r_p_truth b [proof:m node value:b] [
+  [return [both [eq [r_p_kind proof node] r_boolean] [eq [r_node_get [getm proof 1] node 24] [select value 1 0]]]]
+ ]]
+ [fn r_p_form b [proof:m node tag:m count] [
+  [if [ne [r_p_kind proof node] r_list] [[return -]]]
+  [if [either [eq count 0] [ne [r_p_count proof node] count]] [[return -]]]
+  [let first [r_p_at proof node 0]]
+  [return [both [eq [r_p_kind proof first] r_string] [r_bytes_equal [r_p_string proof first] tag]]]
+ ]]
+ [fn r_p_shape v [proof:m node tag:m count] [
+  [r_m1_need [getm proof 0] [r_p_form proof node tag count] 'proof.shape' [r_concat [getm proof 0] 'Expected exact proof term shape: ' tag]]
+  [ret]
+ ]]
+ [fn r_p_equal b [proof:m first second] [
+  [let arena [getm proof 1]] [let kind [r_p_kind proof first]]
+  [if [ne kind [r_p_kind proof second]] [[return -]]]
+  [if [eq kind r_string] [[return [r_bytes_equal [r_p_string proof first] [r_p_string proof second]]]]]
+  [if [either [eq kind r_unsigned] [eq kind r_boolean]] [[return [eq [r_node_get arena first 24] [r_node_get arena second 24]]]]]
+  [if [eq kind r_null] [[return +]]]
+  [if [ne [r_p_count proof first] [r_p_count proof second]] [[return -]]]
+  [let a [r_node_get arena first 32]] [let b [r_node_get arena second 32]]
+  [while [ne a 0] [
+   [if [not [r_p_equal proof a b]] [[return -]]]
+   [set a [r_node_get arena a 56]] [set b [r_node_get arena b 56]]
+  ]]
+  [return +]
+ ]]
+ [fn r_p_list_need v [proof:m node] [[r_m1_list [getm proof 0] [getm proof 1] node] [ret]]]
+ [fn r_p_index u64 [proof:m node] [[return [r_m1_number [getm proof 0] [getm proof 1] node 4294967295]]]]
+ [fn r_p_width u64 [proof:m node] [
+  [let width [r_m1_number [getm proof 0] [getm proof 1] node 128]]
+  [let valid [either [eq width 8] [either [eq width 16] [either [eq width 32] [either [eq width 64] [eq width 128]]]]]]
+  [r_m1_need [getm proof 0] valid 'proof.sort' 'Word sort requires width8,16,32,64 or128.'] [return width]
+ ]]
+ [fn r_p_scalar b [proof:m node name:m] [
+  [return [both [eq [r_p_kind proof node] r_string] [r_bytes_equal [r_p_string proof node] name]]]
+ ]]
+ [fn r_p_sort_id u64 [proof:m name:m] [
+  [if [r_bytes_equal name 'Bool'] [[return [get64 [getm proof 4] 0]]]]
+  [if [r_bytes_equal name 'Nat'] [[return [get64 [getm proof 4] 8]]]]
+  [return [get64 [getm proof 4] 16]]
+ ]]
+ [fn r_p_require_sort v [proof:m actual expected] [
+  [r_m1_need [getm proof 0] [r_p_equal proof actual expected] 'proof.type' 'Proof term or instantiated witness has a different exact sort.'] [ret]
+ ]]
+ [fn r_p_append u64 [proof:m list item] [
+  [r_p_list_need proof list] [let result [r_p_copy proof list]] [r_p_push proof result item] [return result]
+ ]]
+])

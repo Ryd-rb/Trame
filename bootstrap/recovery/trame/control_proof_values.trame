@@ -1,0 +1,57 @@
+!s2 (name RecoveryControlProofValues decls [
+ [fn r_pc_value u64 [proof:m text:m] [
+  [let c [getm proof 0]] [let raw [r_concat c '!1 ' text]] [let parser [r_m1_parse c raw]]
+  [let value [r_p_copy_from proof parser [r_root parser] 0]] [r_parser_drop parser] [drop raw] [return value]
+ ]]
+ [fn r_pc_record u64 [proof:m] [
+  [let node [r_p_new proof r_record]] [r_node_payload_set [getm proof 1] node [r_map [getm proof 0] 16]] [return node]
+ ]]
+ [fn r_pc_field v [proof:m record key:m value] [
+  [let key_node [r_p_text proof key]] [let arena [getm proof 1]]
+  [let inserted [r_map_insert [getm proof 0] [r_node_payload arena record] [r_p_string proof key_node] key_node]]
+  [r_test [getm proof 0] inserted 'proof control record duplicated a field']
+  [r_node_add arena record key_node] [r_p_push proof record value] [ret]
+ ]]
+ [fn r_pc_goals u64 [proof:m sequent] [
+  [let goal [r_p_list proof]] [r_p_push proof goal [r_p_text proof 'goal']] [r_p_push proof goal sequent]
+  [let goals [r_p_list proof]] [r_p_push proof goals goal] [return goals]
+ ]]
+ [fn r_pc_body u64 [proof:m nodes root] [
+  [let body [r_pc_record proof]] [r_pc_field proof body 'nodes' nodes]
+  [let root_row [r_p_list proof]] [r_p_push proof root_row [r_p_text proof 'goal']] [r_p_push proof root_row [r_p_number proof root]]
+  [let roots [r_p_list proof]] [r_p_push proof roots root_row] [r_pc_field proof body 'roots' roots] [return body]
+ ]]
+ [fn r_pc_step u64 [proof:m rule:m refs args claim] [
+  [let row [r_p_list proof]] [r_p_push proof row [r_p_text proof rule]] [r_p_push proof row refs]
+  [r_p_push proof row args] [r_p_push proof row claim] [return row]
+ ]]
+ [fn r_pc_check_impl v [proof:m nodes_text:m goal_text:m] [
+  [let c [getm proof 0]] [let nodes [r_pc_value proof nodes_text]] [let goal [r_pc_value proof goal_text]]
+  [let body [r_pc_body proof nodes [sub [r_p_count proof nodes] 1]]]
+  [let count [r_p_body proof [r_pc_goals proof goal] body]]
+  [r_test c [eq count [r_p_count proof nodes]] 'typed proof node closure differs'] [ret]
+ ]]
+ [fn r_pc_check v [c:m nodes_text:m goal_text:m] [
+  [let proof [r_p_context c]] [let caught [r_refs c 1]]
+  [attempt [r_pc_check_impl proof nodes_text goal_text] caught]
+  [let problem [getm caught 0]] [drop caught] [r_p_drop proof]
+  [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+ [fn r_pc_error v [c:m problem:m code:m status] [
+  [r_test c [r_m1_problem problem] 'invalid proof control did not obtain a semantic refusal']
+  [r_test c [eq [get64 [getm problem 0] 0] status] 'proof refusal returned a different exit class']
+  [if [ne [len code] 0] [[r_test c [r_bytes_equal [getm problem 1] code] 'proof refusal returned a different diagnostic code']]] [ret]
+ ]]
+ [fn r_pc_refuse v [c:m nodes:m goal:m code:m status] [
+  [let caught [r_refs c 1]] [attempt [r_pc_check c nodes goal] caught]
+  [r_pc_error c [getm caught 0] code status] [drop caught] [ret]
+ ]]
+ [fn r_pc_formula v [c:m formula:m code:m status] [
+  [let out [r_buffer c 1024 4194304]] [r_buffer_text c out '[[eval [] [] [[] [] ']
+  [r_buffer_text c out formula] [r_buffer_text c out ']]]'] [let nodes [r_buffer_finish c out]]
+  [let goal_out [r_buffer c 1024 4194304]] [r_buffer_text c goal_out '[[] [] ']
+  [r_buffer_text c goal_out formula] [r_buffer_byte c goal_out 93] [let goal [r_buffer_finish c goal_out]]
+  [if [eq status 0] [[r_pc_check c nodes goal]] [[r_pc_refuse c nodes goal code status]]]
+  [drop goal] [drop nodes] [ret]
+ ]]
+])

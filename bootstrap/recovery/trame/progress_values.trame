@@ -1,0 +1,46 @@
+!s2 (name RecoveryProgressValues decls [
+ [const r_pg_closed 0] [const r_pg_unsafe 1] [const r_pg_deadlock 2]
+ [const r_pg_pending 3] [const r_pg_infinite 4] [const r_pg_unrealizable 5]
+ [fn r_pg_member b [set:m state] [[return [ne [get8 set state] 0]]]]
+ [fn r_pg_edge u64 [graph:m edge side] [[return [get64 [getm graph 1] [add [mul edge 16] [mul side 8]]]]]]
+ [fn r_pg_count u64 [graph:m] [[return [get64 [getm graph 0] 0]]]]
+ [fn r_pg_edges u64 [graph:m] [[return [get64 [getm graph 0] 8]]]]
+ [fn r_pg_begin u64 [graph:m state reverse:b] [[return [get64 [getm graph [select reverse 7 5]] [mul state 8]]]]]
+ [fn r_pg_end u64 [graph:m state reverse:b] [[return [get64 [getm graph [select reverse 7 5]] [mul [add state 1] 8]]]]]
+ [fn r_pg_adj u64 [graph:m index reverse:b] [[return [get64 [getm graph [select reverse 8 6]] [mul index 8]]]]]
+ [fn r_pg_state_set m [c:m parser:m node states] [
+  [r_m1_list c parser node] [let set [r_alloc c states]]
+  [let child [r_node_get parser node 32]]
+  [while [ne child 0] [
+   [let state [r_m1_number c parser child 4294967295]]
+   [r_m1_need c [both [lt state states] [not [r_pg_member set state]]] 'progress.state' 'Finite product state set is duplicate or out of range.']
+   [put8 set state 1] [set child [r_node_get parser child 56]]
+  ]]
+  [return set]
+ ]]
+ [fn r_pg_result m [c:m graph:m kind state parent:m] [
+  [let result [r_refs c 3]] [let fields [r_alloc c 16]]
+  [put64 fields 0 kind] [put64 fields 8 state] [putm result 0 fields]
+  [let backwards [r_words c 16 65536]] [let prefix [r_words c 16 1048576]]
+  [if [ne state r_none] [
+   [let current state]
+   [while [not [r_pg_member [getm [getm graph 2] 0] current]] [
+    [let edge [get64 parent [mul current 8]]]
+    [r_need c [ne edge r_none] r_internal 0 current 'reachable progress state lacks original predecessor']
+    [let added [r_words_push c backwards edge]] [set current [r_pg_edge graph edge 0]]
+   ]]
+   [let at [r_words_len backwards]]
+   [while [ne at 0] [[set at [sub at 1]] [let added [r_words_push c prefix [r_words_get c backwards at]]]]
+  ]]
+  [r_buffer_drop backwards] [putm result 1 prefix] [putm result 2 [r_words c 16 1048576]] [return result]
+ ]]
+ [fn r_pg_result_drop v [result:m] [
+  [drop [getm result 0]] [r_buffer_drop [getm result 1]] [r_buffer_drop [getm result 2]] [drop result] [ret]
+ ]]
+ [fn r_pg_drop v [graph:m] [
+  [for index 0 6 [[drop [getm [getm graph 2] index]]]] [drop [getm graph 2]]
+  [let fairness [getm graph 4]] [for index 0 [len fairness] [[drop [getm fairness index]]]] [drop fairness]
+  [drop [getm graph 0]] [drop [getm graph 1]] [drop [getm graph 3]]
+  [for index 5 9 [[drop [getm graph index]]]] [drop graph] [ret]
+ ]]
+])

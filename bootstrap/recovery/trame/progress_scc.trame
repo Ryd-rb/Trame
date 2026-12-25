@@ -1,0 +1,113 @@
+!s2 (name RecoveryProgressSCC decls [
+ [fn r_pg_reachable m [c:m graph:m] [
+  [let states [r_pg_count graph]] [let analysis [r_refs c 4]]
+  [let reachable [r_alloc c states]] [let parent [r_alloc c [mul states 8]]]
+  [fill parent 0 255 [len parent]] [putm analysis 0 reachable] [putm analysis 1 parent]
+  [let queue [r_alloc c [mul states 8]]] [let head 0] [let tail 0] [let starts [getm graph 3]]
+  [for index 0 [div [len starts] 8] [
+   [let state [get64 starts [mul index 8]]] [put8 reachable state 1]
+   [put64 queue [mul tail 8] state] [set tail [add tail 1]]
+  ]]
+  [while [lt head tail] [
+   [let state [get64 queue [mul head 8]]] [set head [add head 1]]
+   [for index [r_pg_begin graph state -] [r_pg_end graph state -] [
+    [let edge [r_pg_adj graph index -]] [let next [r_pg_edge graph edge 1]]
+    [if [eq [get8 reachable next] 0] [
+     [put8 reachable next 1] [put64 parent [mul next 8] edge]
+     [put64 queue [mul tail 8] next] [set tail [add tail 1]]
+    ]]
+   ]]
+  ]]
+  [drop queue] [return analysis]
+ ]]
+ [fn r_pg_components u64 [c:m graph:m analysis:m] [
+  [let states [r_pg_count graph]] [let reachable [getm analysis 0]]
+  [let seen [r_alloc c states]] [let stack [r_alloc c [mul states 16]]]
+  [let order [r_alloc c [mul states 8]]] [let finished 0]
+  [for start 0 states [
+   [if [either [eq [get8 reachable start] 0] [ne [get8 seen start] 0]] [[continue]]]
+   [put8 seen start 1] [let depth 1] [put64 stack 0 start] [put64 stack 8 [r_pg_begin graph start -]]
+   [while [ne depth 0] [
+    [let top [mul [sub depth 1] 16]] [let state [get64 stack top]] [let index [get64 stack [add top 8]]]
+    [if [eq index [r_pg_end graph state -]] [
+     [put64 order [mul finished 8] state] [set finished [add finished 1]] [set depth [sub depth 1]] [continue]
+    ]]
+    [put64 stack [add top 8] [add index 1]] [let next [r_pg_edge graph [r_pg_adj graph index -] 1]]
+    [if [eq [get8 seen next] 0] [
+     [put8 seen next 1] [put64 stack [mul depth 16] next]
+     [put64 stack [add [mul depth 16] 8] [r_pg_begin graph next -]] [set depth [add depth 1]]
+    ]]
+   ]]
+  ]]
+  [drop seen] [let component [r_alloc c [mul states 8]]] [fill component 0 255 [len component]]
+  [let count 0] [let at finished]
+  [while [ne at 0] [
+   [set at [sub at 1]] [let start [get64 order [mul at 8]]]
+   [if [ne [get64 component [mul start 8]] r_none] [[continue]]]
+   [put64 component [mul start 8] count] [put64 stack 0 start] [let depth 1]
+   [while [ne depth 0] [
+    [set depth [sub depth 1]] [let state [get64 stack [mul depth 8]]]
+    [for index [r_pg_begin graph state +] [r_pg_end graph state +] [
+     [let next [r_pg_edge graph [r_pg_adj graph index +] 0]]
+     [if [both [ne [get8 reachable next] 0] [eq [get64 component [mul next 8]] r_none]] [
+      [put64 component [mul next 8] count] [put64 stack [mul depth 8] next] [set depth [add depth 1]]
+     ]]
+    ]]
+   ]]
+   [set count [add count 1]]
+  ]]
+  [drop order] [drop stack] [putm analysis 2 component]
+  [let flags [r_alloc c count]] [let sizes [r_alloc c [mul count 8]]]
+  [for state 0 states [
+   [let id [get64 component [mul state 8]]] [if [eq id r_none] [[continue]]]
+   [put64 sizes [mul id 8] [add [get64 sizes [mul id 8]] 1]]
+   [if [r_pg_member [getm [getm graph 2] 1] state] [[put8 flags id [or [get8 flags id] 4]]]]
+  ]]
+  [for id 0 count [[if [gt [get64 sizes [mul id 8]] 1] [[put8 flags id [or [get8 flags id] 1]]]]]]
+  [drop sizes]
+  [for edge 0 [r_pg_edges graph] [
+   [let first [r_pg_edge graph edge 0]] [let second [r_pg_edge graph edge 1]]
+   [if [both [eq first second] [ne [get8 reachable first] 0]] [
+    [let id [get64 component [mul first 8]]] [put8 flags id [or [get8 flags id] 1]]
+   ]]
+  ]]
+  [for id 0 count [[put8 flags id [or [get8 flags id] 2]]]]
+  [let hit [r_alloc c count]] [let fairness [getm graph 4]]
+  [for index 0 [len fairness] [
+   [fill hit 0 0 count] [let set [getm fairness index]]
+   [for member 0 [div [len set] 8] [
+    [let edge [get64 set [mul member 8]]] [let first [r_pg_edge graph edge 0]] [let second [r_pg_edge graph edge 1]]
+    [let id [get64 component [mul first 8]]]
+    [if [both [ne id r_none] [eq id [get64 component [mul second 8]]]] [[put8 hit id 1]]]
+   ]]
+   [for id 0 count [[if [eq [get8 hit id] 0] [[put8 flags id [and [get8 flags id] 5]]]]]]
+  ]]
+  [drop hit] [for id 0 count [[if [eq [and [get8 flags id] 1] 0] [[put8 flags id [and [get8 flags id] 5]]]]]]
+  [putm analysis 3 flags] [return count]
+ ]]
+ [fn r_pg_nonvacuous u64 [c:m graph:m analysis:m] [
+  [let states [r_pg_count graph]] [let continuation [r_alloc c states]] [let queue [r_alloc c [mul states 8]]]
+  [let head 0] [let tail 0] [let component [getm analysis 2]] [let flags [getm analysis 3]]
+  [for state 0 states [
+   [let id [get64 component [mul state 8]]]
+   [if [both [ne id r_none] [ne [and [get8 flags id] 2] 0]] [
+    [put8 continuation state 1] [put64 queue [mul tail 8] state] [set tail [add tail 1]]
+   ]]
+  ]]
+  [while [lt head tail] [
+   [let state [get64 queue [mul head 8]]] [set head [add head 1]]
+   [for index [r_pg_begin graph state +] [r_pg_end graph state +] [
+    [let prior [r_pg_edge graph [r_pg_adj graph index +] 0]]
+    [if [both [ne [get8 [getm analysis 0] prior] 0] [eq [get8 continuation prior] 0]] [
+     [put8 continuation prior 1] [put64 queue [mul tail 8] prior] [set tail [add tail 1]]
+    ]]
+   ]]
+  ]]
+  [let missing r_none]
+  [for state 0 states [
+   [if [both [ne [get8 [getm analysis 0] state] 0] [both [r_pg_member [getm [getm graph 2] 5] state] [eq [get8 continuation state] 0]]] [[set missing state] [break]]]
+  ]]
+  [drop continuation] [drop queue] [return missing]
+ ]]
+ [fn r_pg_analysis_drop v [analysis:m] [[for index 0 4 [[drop [getm analysis index]]]] [drop analysis] [ret]]]
+])

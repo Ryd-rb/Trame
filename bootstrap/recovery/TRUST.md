@@ -707,3 +707,18 @@ image tests. Reviewed template identities remain a public transport allowlist,
 not approval or source correspondence. Both commands revalidate retained input
 bytes and file identities before output; filesystem protection remains external.
 No build, lint, test, replay, generator or benchmark was run for this slice.
+
+The typed proof/progress continuation is ported only from this independent
+worker's existing `proof_terms.hpp`, `proof_kernel.hpp`, `proof_progress.hpp`,
+`derivation_process.hpp`, their controls and public contracts. No producer
+implementation or candidate-selected expected verdict is a checking authority.
+The proof arena owns transformed terms and uses independent bounded exact
+integers. Inference validity for supplied original goals does not establish that
+those goals completely formalize a human objective or program. Finite-product
+closure similarly applies only to the independently selected complete graph;
+it cannot authenticate graph generation, environmental assumptions or hidden
+inputs. Both APIs preserve unresolved resource/version outcomes and confer no
+release or approval authority. Shared compact transport, standard SHA-256 and
+ordinary file/host services retain their previously stated trust boundaries.
+All new proof/progress control fixtures are non-image. This continuation remains
+uncompiled and untested pending the lead's coordinated frozen-input batch.

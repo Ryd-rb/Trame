@@ -1,0 +1,142 @@
+!s2 (name RecoveryProgressWitness decls [
+ [fn r_pg_cycle_push v [c:m cycle:m edge] [
+  [if [eq [r_words_len cycle] 1048576] [[r_m1_unresolved c 'progress.limit' 'Replayable generalized fair closed walk exceeds1048576 edges.']]]
+  [let added [r_words_push c cycle edge]] [ret]
+ ]]
+ [fn r_pg_connect v [c:m graph:m component:m id current destination cycle:m] [
+  [if [eq current destination] [[ret]]]
+  [let states [r_pg_count graph]] [let parent [r_alloc c [mul states 8]]]
+  [let visited [r_alloc c states]] [let queue [r_alloc c [mul states 8]]]
+  [put8 visited current 1] [put64 queue 0 current] [let head 0] [let tail 1]
+  [while [both [lt head tail] [eq [get8 visited destination] 0]] [
+   [let state [get64 queue [mul head 8]]] [set head [add head 1]]
+   [for index [r_pg_begin graph state -] [r_pg_end graph state -] [
+    [let edge [r_pg_adj graph index -]] [let next [r_pg_edge graph edge 1]]
+    [if [both [eq [get64 component [mul next 8]] id] [eq [get8 visited next] 0]] [
+     [put8 visited next 1] [put64 parent [mul next 8] edge]
+     [put64 queue [mul tail 8] next] [set tail [add tail 1]]
+    ]]
+   ]]
+  ]]
+  [r_need c [ne [get8 visited destination] 0] r_internal 0 destination 'SCC does not connect its chosen witness states']
+  [let state destination] [let depth 0]
+  [while [ne state current] [
+   [let edge [get64 parent [mul state 8]]] [put64 queue [mul depth 8] edge]
+   [set depth [add depth 1]] [set state [r_pg_edge graph edge 0]]
+  ]]
+  [while [ne depth 0] [[set depth [sub depth 1]] [r_pg_cycle_push c cycle [get64 queue [mul depth 8]]]]]
+  [drop parent] [drop visited] [drop queue] [ret]
+ ]]
+ [fn r_pg_infinite_result m [c:m graph:m analysis:m id] [
+  [let component [getm analysis 2]] [let entry r_none]
+  [for state 0 [r_pg_count graph] [
+   [if [both [eq [get64 component [mul state 8]] id] [r_pg_member [getm [getm graph 2] 1] state]] [[set entry state] [break]]]
+  ]]
+  [r_need c [ne entry r_none] r_internal 0 id 'accepting SCC lacks an accepting entry']
+  [let result [r_pg_result c graph r_pg_infinite entry [getm analysis 1]]]
+  [let cycle [getm result 2]] [let current entry] [let fairness [getm graph 4]]
+  [for index 0 [len fairness] [
+   [let chosen r_none] [let set [getm fairness index]]
+   [for member 0 [div [len set] 8] [
+    [let edge [get64 set [mul member 8]]] [let first [r_pg_edge graph edge 0]] [let second [r_pg_edge graph edge 1]]
+    [if [both [eq [get64 component [mul first 8]] id] [eq [get64 component [mul second 8]] id]] [[set chosen [r_min chosen edge]]]]
+   ]]
+   [r_need c [ne chosen r_none] r_internal 0 id 'fair SCC lacks a selected internal recurring edge']
+   [r_pg_connect c graph component id current [r_pg_edge graph chosen 0] cycle]
+   [r_pg_cycle_push c cycle chosen] [set current [r_pg_edge graph chosen 1]]
+  ]]
+  [if [eq [r_words_len cycle] 0] [
+   [let chosen r_none]
+   [for edge 0 [r_pg_edges graph] [
+    [let first [r_pg_edge graph edge 0]] [let second [r_pg_edge graph edge 1]]
+    [if [both [eq [get64 component [mul first 8]] id] [eq [get64 component [mul second 8]] id]] [[set chosen edge] [break]]]
+   ]]
+   [r_need c [ne chosen r_none] r_internal 0 id 'cyclic SCC lacks an internal edge']
+   [r_pg_connect c graph component id current [r_pg_edge graph chosen 0] cycle]
+   [r_pg_cycle_push c cycle chosen] [set current [r_pg_edge graph chosen 1]]
+  ]]
+  [r_pg_connect c graph component id current entry cycle] [return result]
+ ]]
+ [fn r_proof_finite_product m [c:m graph:m] [
+  [let analysis [r_pg_reachable c graph]] [let result nil]
+  [for state 0 [r_pg_count graph] [
+   [if [eq [get8 [getm analysis 0] state] 0] [[continue]]]
+   [let kind r_pg_closed]
+   [if [r_pg_member [getm [getm graph 2] 4] state] [[set kind r_pg_unsafe]]] [
+    [if [both [not [r_pg_member [getm [getm graph 2] 2] state]] [eq [r_pg_begin graph state -] [r_pg_end graph state -]]] [[set kind r_pg_deadlock]]] [
+     [if [r_pg_member [getm [getm graph 2] 3] state] [[set kind r_pg_pending]]]
+    ]]
+   ]]
+   [if [ne kind r_pg_closed] [[set result [r_pg_result c graph kind state [getm analysis 1]]] [break]]]
+  ]]
+  [if [eq result nil] [
+   [let count [r_pg_components c graph analysis]] [let missing [r_pg_nonvacuous c graph analysis]]
+   [if [ne missing r_none] [[set result [r_pg_result c graph r_pg_unrealizable missing [getm analysis 1]]]] [
+    [for id 0 count [
+     [if [eq [and [get8 [getm analysis 3] id] 6] 6] [[set result [r_pg_infinite_result c graph analysis id]] [break]]]
+    ]]
+   ]]
+  ]]
+  [if [eq result nil] [[set result [r_pg_result c graph r_pg_closed r_none [getm analysis 1]]]]]
+  [r_pg_analysis_drop analysis] [return result]
+ ]]
+ [fn r_pg_walk u64 [c:m graph:m steps:m current recurring:m] [
+  [for index 0 [r_words_len steps] [
+   [let edge [r_words_get c steps index]]
+   [r_m1_need c [both [lt edge [r_pg_edges graph]] [eq [r_pg_edge graph edge 0] current]] 'progress.witness' 'Counterexample step is not an admitted adjacent successor.']
+   [if [ne recurring nil] [[put8 recurring edge 1]]]
+   [set current [r_pg_edge graph edge 1]]
+  ]]
+  [return current]
+ ]]
+ [fn r_pg_replay_impl v [c:m graph:m witness:m fresh:m cleanup:m] [
+  [let fields [getm witness 0]]
+  [let kind [get64 fields 0]] [let state [get64 fields 8]] [let prefix [getm witness 1]] [let cycle [getm witness 2]]
+  [if [eq kind r_pg_closed] [
+   [let valid [both [eq [get64 [getm fresh 0] 0] r_pg_closed] [eq state r_none]]]
+   [set valid [both valid [both [eq [r_words_len prefix] 0] [eq [r_words_len cycle] 0]]]]
+   [r_m1_need c valid 'progress.witness' 'Claimed closed result differs from fresh complete finite analysis.'] [ret]
+  ]]
+  [r_m1_need c [lt state [r_pg_count graph]] 'progress.witness' 'Counterexample state is absent.']
+  [let current state]
+  [if [ne [r_words_len prefix] 0] [
+   [let edge [r_words_get c prefix 0]]
+   [r_m1_need c [lt edge [r_pg_edges graph]] 'progress.witness' 'Counterexample prefix starts with an absent edge.']
+   [set current [r_pg_edge graph edge 0]]
+  ]]
+  [r_m1_need c [r_pg_member [getm [getm graph 2] 0] current] 'progress.witness' 'Counterexample prefix does not start in an actual initial state.']
+  [set current [r_pg_walk c graph prefix current nil]]
+  [r_m1_need c [eq current state] 'progress.witness' 'Counterexample prefix ends at a different state.']
+  [if [ne kind r_pg_infinite] [
+   [r_m1_need c [eq [r_words_len cycle] 0] 'progress.witness' 'Finite counterexample has an infinite witness suffix.']
+   [let valid -]
+   [if [eq kind r_pg_unsafe] [[set valid [r_pg_member [getm [getm graph 2] 4] state]]]]
+   [if [eq kind r_pg_pending] [[set valid [r_pg_member [getm [getm graph 2] 3] state]]]]
+   [if [eq kind r_pg_deadlock] [[set valid [both [not [r_pg_member [getm [getm graph 2] 2] state]] [eq [r_pg_begin graph state -] [r_pg_end graph state -]]]]]]
+   [if [eq kind r_pg_unrealizable] [[set valid [both [eq [get64 [getm fresh 0] 0] r_pg_unrealizable] [eq [get64 [getm fresh 0] 8] state]]]]]
+   [r_m1_need c valid 'progress.witness' 'Finite counterexample does not establish its claimed property.'] [ret]
+  ]]
+  [r_m1_need c [ne [r_words_len cycle] 0] 'progress.witness' 'Infinite counterexample has an empty cycle.']
+  [let accepting [r_pg_member [getm [getm graph 2] 1] state]] [let recurring [r_alloc c [r_pg_edges graph]]] [putm cleanup 0 recurring]
+  [for index 0 [r_words_len cycle] [
+   [let edge [r_words_get c cycle index]]
+   [r_m1_need c [both [lt edge [r_pg_edges graph]] [eq [r_pg_edge graph edge 0] current]] 'progress.witness' 'Counterexample step is not an admitted adjacent successor.']
+   [put8 recurring edge 1] [set current [r_pg_edge graph edge 1]]
+   [set accepting [either accepting [r_pg_member [getm [getm graph 2] 1] current]]]
+  ]]
+  [r_m1_need c [both [eq current state] accepting] 'progress.witness' 'Infinite witness is not a closed accepting walk.']
+  [let fairness [getm graph 4]]
+  [for index 0 [len fairness] [
+   [let hit -] [let set [getm fairness index]]
+   [for member 0 [div [len set] 8] [[set hit [either hit [ne [get8 recurring [get64 set [mul member 8]]] 0]]]]]
+   [r_m1_need c hit 'progress.witness' 'Infinite witness omits a required recurring edge set.']
+  ]]
+  [ret]
+ ]]
+ [fn r_proof_progress_replay v [c:m graph:m witness:m] [
+  [let fresh [r_proof_finite_product c graph]] [let cleanup [r_refs c 1]] [let caught [r_refs c 1]]
+  [attempt [r_pg_replay_impl c graph witness fresh cleanup] caught]
+  [let problem [getm caught 0]] [drop caught] [drop [getm cleanup 0]] [drop cleanup] [r_pg_result_drop fresh]
+  [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+])

@@ -1,0 +1,132 @@
+!s2 (name RecoveryProofAffine decls [
+ [fn r_p_affine_new m [proof:m] [
+  [let c [getm proof 0]] [let affine [r_refs c 4]]
+  [putm affine 0 [r_p_big_small proof 0]] [putm affine 1 [r_map c 100000000]]
+  [putm affine 2 [r_refvec c 0 100000000]] [putm affine 3 [r_refvec c 0 100000000]] [return affine]
+ ]]
+ [fn r_p_affine_count u64 [proof:m affine:m] [
+  [return [r_refvec_len [getm affine 2]]]
+ ]]
+ [fn r_p_affine_remove v [proof:m affine:m ordinal] [
+  [let c [getm proof 0]] [let atoms [getm affine 2]] [let map [getm affine 1]]
+  [let atom [r_refvec_get c atoms ordinal]] [let key [getm atom 0]]
+  [let table_slot [r_map_slot c map key]] [let retained_key [getm [getm map 1] table_slot]]
+  [r_map_set c map key r_none]
+  [if [eq retained_key key] [[r_refvec_push c [getm affine 3] key]] [[drop key]]]
+  [let last [sub [r_refvec_len atoms] 1]]
+  [if [ne ordinal last] [
+   [let moved [r_refvec_get c atoms last]] [r_refvec_set c atoms ordinal moved]
+   [r_map_set c map [getm moved 0] ordinal]
+  ]]
+  [putm [getm atoms 1] last nil] [put64 [getm atoms 0] 0 last]
+  [drop [getm atom 1]] [drop atom] [ret]
+ ]]
+ [fn r_p_affine_put v [proof:m affine:m key:m coefficient:m] [
+  [let c [getm proof 0]] [let atoms [getm affine 2]] [let known [r_map_find c [getm affine 1] key]]
+  [if [ne known r_none] [
+   [if [eq [r_big_used coefficient 0] 0] [[drop coefficient] [r_p_affine_remove proof affine known] [ret]]]
+   [let atom [r_refvec_get c atoms known]] [drop [getm atom 1]] [putm atom 1 coefficient] [ret]
+  ]]
+  [if [eq [r_big_used coefficient 0] 0] [[drop coefficient] [ret]]]
+  [let atom [r_refs c 2]] [putm atom 0 [r_bytes_copy c key 0 [len key]]] [putm atom 1 coefficient]
+  [r_map_set c [getm affine 1] [getm atom 0] [r_refvec_len atoms]]
+  [r_refvec_push c atoms atom] [ret]
+ ]]
+ [fn r_p_affine_add v [proof:m target:m source:m factor:m] [
+  [r_need [getm proof 0] [ne target source] r_internal 0 0 'proof affine addition requires disjoint source ownership']
+  [r_p_use proof [add 1 [r_p_affine_count proof source]]]
+  [let product [r_p_big_product proof [getm source 0] factor]]
+  [let constant [r_p_big_add proof [getm target 0] product -]]
+  [drop product] [drop [getm target 0]] [putm target 0 constant]
+  [let atoms [getm source 2]] [let c [getm proof 0]]
+  [for index 0 [r_refvec_len atoms] [
+   [let atom [r_refvec_get c atoms index]]
+   [let value [r_p_big_product proof [getm atom 1] factor]]
+   [let prior [r_map_find c [getm target 1] [getm atom 0]]]
+   [if [ne prior r_none] [
+    [let sum [r_p_big_add proof [getm [r_refvec_get c [getm target 2] prior] 1] value -]]
+    [drop value] [set value sum]
+   ]]
+   [r_p_affine_put proof target [getm atom 0] value]
+  ]]
+  [ret]
+ ]]
+ [fn r_p_integer_literal m [proof:m term] [
+  [if [r_p_form proof term 'z' 2] [[return [r_p_decimal proof [r_p_at proof term 1] -]]]]
+  [if [r_p_form proof term 'toZ' 2] [
+   [let natural [r_p_at proof term 1]]
+   [if [r_p_form proof natural 'n' 2] [[return [r_p_decimal proof [r_p_at proof natural 1] +]]]]
+  ]]
+  [return nil]
+ ]]
+ [fn r_p_term_bytes m [proof:m term] [
+  [let c [getm proof 0]] [let out [r_buffer c 1024 1073741824]] [r_buffer_text c out '!1 ']
+  [r_canonical_value c out [getm proof 1] term 0] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_p_affine m [proof:m term] [
+  [r_p_use proof 1] [let result [r_p_affine_new proof]] [let literal [r_p_integer_literal proof term]]
+  [if [ne literal nil] [[drop [getm result 0]] [putm result 0 literal] [return result]]]
+  [if [either [r_p_form proof term 'add' 3] [r_p_form proof term 'sub' 3]] [
+   [r_p_affine_drop proof result] [set result [r_p_affine proof [r_p_at proof term 1]]]
+   [let other [r_p_affine proof [r_p_at proof term 2]]] [let factor [r_p_big_small proof 1]]
+   [if [r_p_scalar proof [r_p_at proof term 0] 'sub'] [[put64 factor 8 1]]]
+   [r_p_affine_add proof result other factor] [drop factor] [r_p_affine_drop proof other] [return result]
+  ]]
+  [if [r_p_form proof term 'mul' 3] [
+   [let first [r_p_integer_literal proof [r_p_at proof term 1]]]
+   [if [ne first nil] [
+    [let other [r_p_affine proof [r_p_at proof term 2]]]
+    [r_p_affine_add proof result other first] [drop first] [r_p_affine_drop proof other] [return result]
+   ]]
+   [let second [r_p_integer_literal proof [r_p_at proof term 2]]]
+   [if [ne second nil] [
+    [let other [r_p_affine proof [r_p_at proof term 1]]]
+    [r_p_affine_add proof result other second] [drop second] [r_p_affine_drop proof other] [return result]
+   ]]
+  ]]
+  [if [r_p_form proof term 'toZ' 2] [
+   [let natural [r_p_at proof term 1]]
+   [if [r_p_form proof natural 'succ' 2] [
+    [r_p_affine_drop proof result]
+    [set result [r_p_affine proof [r_p_apply1 proof 'toZ' [r_p_at proof natural 1]]]]
+    [let one [r_p_big_small proof 1]] [let constant [r_p_big_add proof [getm result 0] one -]]
+    [drop one] [drop [getm result 0]] [putm result 0 constant] [return result]
+   ]]
+  ]]
+  [let key [r_p_term_bytes proof term]] [r_p_affine_put proof result key [r_p_big_small proof 1]]
+  [drop key] [return result]
+ ]]
+ [fn r_p_order m [proof:m formula] [
+  [let valid [either [r_p_form proof formula 'le' 3] [r_p_form proof formula 'lt' 3]]]
+  [r_m1_need [getm proof 0] valid 'proof.lin' 'Linear premise/conclusion is not an integer order formula.']
+  [let result [r_p_affine proof [r_p_at proof formula 2]]] [let other [r_p_affine proof [r_p_at proof formula 1]]]
+  [let negative_one [r_p_big_small proof 1]] [put64 negative_one 8 1]
+  [r_p_affine_add proof result other negative_one] [r_p_affine_drop proof other]
+  [if [r_p_scalar proof [r_p_at proof formula 0] 'lt'] [
+   [let constant [r_p_big_add proof [getm result 0] negative_one -]]
+   [drop [getm result 0]] [putm result 0 constant]
+  ]]
+  [drop negative_one] [return result]
+ ]]
+ [fn r_p_affine_equal b [proof:m first:m second:m] [
+  [if [ne [r_p_big_order proof [getm first 0] [getm second 0]] [cast i64 0]] [[return -]]]
+  [if [ne [r_p_affine_count proof first] [r_p_affine_count proof second]] [[return -]]]
+  [let atoms [getm first 2]] [let c [getm proof 0]]
+  [for index 0 [r_refvec_len atoms] [
+   [let atom [r_refvec_get c atoms index]]
+   [let right [r_map_find c [getm second 1] [getm atom 0]]]
+   [if [eq right r_none] [[return -]]]
+   [if [ne [r_p_big_order proof [getm atom 1] [getm [r_refvec_get c [getm second 2] right] 1]] [cast i64 0]] [[return -]]]
+  ]]
+  [return +]
+ ]]
+ [fn r_p_affine_drop v [proof:m affine:m] [
+  [r_map_drop [getm affine 1]] [let atoms [getm affine 2]]
+  [for index 0 [r_refvec_len atoms] [
+   [let atom [r_refvec_get [getm proof 0] atoms index]] [drop [getm atom 0]] [drop [getm atom 1]] [drop atom]
+  ]]
+  [r_refvec_drop atoms] [let retired [getm affine 3]]
+  [for index 0 [r_refvec_len retired] [[drop [r_refvec_get [getm proof 0] retired index]]]]
+  [r_refvec_drop retired] [drop [getm affine 0]] [drop affine] [ret]
+ ]]
+])

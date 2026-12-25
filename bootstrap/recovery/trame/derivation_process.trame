@@ -1,0 +1,57 @@
+!s2 (name RecoveryDerivationProcess decls [
+ [const r_derivation_checked 0x31565245444d5254]
+ [fn r_verify_derivation_impl m [c:m problem_raw:m goals_raw:m derivation_raw:m state:m] [
+  [let facts [r_refs c 4]] [putm state 0 facts] [putm facts 0 [r_m1_reference c 'problem' problem_raw]]
+  [putm facts 1 [r_m1_reference c 'goals' goals_raw]] [putm facts 2 [r_m1_reference c 'derivation' derivation_raw]]
+  [let problem [r_m1_parse c problem_raw]] [putm state 1 problem] [let inputs [r_root problem]] [r_m1_list c problem inputs]
+  [let count [r_node_get problem inputs 48]]
+  [r_m1_need c [ne count 0] 'proof.problem' 'Frozen proof problem omits the final generated goals Artifact.']
+  [for index 0 count [
+   [let input [r_m1_artifact c problem [r_child problem inputs index]]]
+   [let name [getm input 1]]
+   [if [eq [add index 1] count] [
+    [let same [r_bytes_equal name 'goals']]
+    [set same [both same [eq [get64 [getm input 0] 0] [len goals_raw]]]]
+    [set same [both same [r_bytes_equal [getm input 2] [getm [getm facts 1] 2]]]]
+    [r_m1_need c same 'proof.problem' 'Final problem member does not bind the exact independently selected goals bytes.']
+   ] [
+    [r_m1_need c [not [r_p_one_of name 'derivation verdict problem']] 'proof.problem' 'Proof problem includes a circular derivation/verdict/container role.']
+   ]]
+   [r_m1_artifact_drop input]
+  ]]
+  [let goals [r_m1_parse c goals_raw]] [putm state 2 goals]
+  [let certificate [r_m1_parse c derivation_raw]] [putm state 3 certificate] [let root [r_root certificate]]
+  [r_m1_fields c certificate root 'format problem body']
+  [let format [r_m1_string c certificate [r_m1_field c certificate root 'format']]]
+  [if [not [r_bytes_equal format 'trame.derivation/1']] [[r_m1_unresolved c 'proof.version' 'Derivation version is not installed.']]]
+  [let bound_problem [r_m1_artifact c certificate [r_m1_field c certificate root 'problem']]]
+  [r_m1_bind c bound_problem 'problem' problem_raw] [r_m1_artifact_drop bound_problem]
+  [let nodes [r_proof_body c goals [r_root goals] certificate [r_m1_field c certificate root 'body']]]
+  [let fields [r_alloc c 16]] [put64 fields 0 nodes] [put64 fields 8 r_derivation_checked] [putm facts 3 fields]
+  [return facts]
+ ]]
+ [fn r_verify_derivation m [c:m problem_raw:m goals_raw:m derivation_raw:m] [
+  [let state [r_refs c 4]] [let caught [r_refs c 1]]
+  [let facts [attempt [r_verify_derivation_impl c problem_raw goals_raw derivation_raw state] caught]]
+  [for index 1 4 [[if [ne [getm state index] nil] [[r_parser_drop [getm state index]]]]]]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [
+   [let partial [getm state 0]]
+   [if [ne partial nil] [
+    [for index 0 3 [[if [ne [getm partial index] nil] [[r_m1_artifact_drop [getm partial index]]]]]]
+    [drop [getm partial 3]] [drop partial]
+   ]]
+   [drop state] [raise problem]
+  ]]
+  [drop state] [return facts]
+ ]]
+ [fn r_derivation_result m [c:m facts:m] [
+  [r_need c [eq [get64 [getm facts 3] 8] r_derivation_checked] r_internal 0 0 'derivation result lacks complete independent inference checking']
+  [let text '!1 (format trame.derivation-result/1 released ~ status checked)']
+  [return [r_bytes_copy c text 0 [len text]]]
+ ]]
+ [fn r_derivation_drop v [facts:m] [
+  [for index 0 3 [[r_m1_artifact_drop [getm facts index]]]]
+  [drop [getm facts 3]] [drop facts] [ret]
+ ]]
+])

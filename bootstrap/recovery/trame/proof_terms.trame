@@ -1,0 +1,186 @@
+!s2 (name RecoveryProofTerms decls [
+ [fn r_p_sort v [proof:m sort depth] [
+  [r_p_use proof 1] [let c [getm proof 0]]
+  [if [gt depth 128] [[r_m1_unresolved c 'proof.depth' 'Proof sort depth exceeds128.']]]
+  [if [eq [r_p_kind proof sort] r_string] [
+   [r_m1_need c [r_p_one_of [r_p_string proof sort] 'Bool Nat Int'] 'proof.sort' 'Unknown primitive proof sort.'] [ret]
+  ]]
+  [r_p_list_need proof sort]
+  [r_m1_need c [ne [r_p_count proof sort] 0] 'proof.sort' 'Proof sort has no constructor.']
+  [let first [r_p_at proof sort 0]]
+  [r_m1_need c [eq [r_p_kind proof first] r_string] 'proof.sort' 'Proof sort has no constructor.']
+  [let tag [r_p_string proof first]]
+  [if [r_bytes_equal tag 'Word'] [
+   [r_p_shape proof sort tag 2] [let width [r_p_width proof [r_p_at proof sort 1]]] [ret]
+  ]]
+  [if [r_bytes_equal tag 'Tuple'] [
+   [r_m1_need c [ge [r_p_count proof sort] 2] 'proof.sort' 'Tuple sort cannot be empty.']
+   [for index 1 [r_p_count proof sort] [[r_p_sort proof [r_p_at proof sort index] [add depth 1]]]] [ret]
+  ]]
+  [if [r_bytes_equal tag 'Map'] [
+   [r_p_shape proof sort tag 3]
+   [r_p_sort proof [r_p_at proof sort 1] [add depth 1]] [r_p_sort proof [r_p_at proof sort 2] [add depth 1]] [ret]
+  ]]
+  [r_m1_reject c 'proof.sort' 'Unknown proof sort constructor.' 65536] [ret]
+ ]]
+ [fn r_p_type_scalar v [proof:m node domains depth name:m] [
+  [r_p_require_sort proof [r_p_type proof node domains depth] [r_p_sort_id proof name]] [ret]
+ ]]
+ [fn r_p_type u64 [proof:m term domains depth] [
+  [r_p_use proof 1] [let c [getm proof 0]]
+  [if [gt depth 128] [[r_m1_unresolved c 'proof.depth' 'Proof term depth exceeds128.']]]
+  [if [eq [r_p_kind proof term] r_boolean] [[return [r_p_sort_id proof 'Bool']]]]
+  [r_p_list_need proof term] [let count [r_p_count proof term]]
+  [r_m1_need c [ne count 0] 'proof.term' 'Proof term has no operation.']
+  [let first [r_p_at proof term 0]]
+  [r_m1_need c [eq [r_p_kind proof first] r_string] 'proof.term' 'Proof term has no operation.']
+  [let tag [r_p_string proof first]] [let next [add depth 1]]
+  [if [r_bytes_equal tag 'v'] [
+   [r_p_shape proof term tag 2] [let index [r_p_index proof [r_p_at proof term 1]]]
+   [r_m1_need c [lt index [r_p_count proof domains]] 'proof.index' 'Proof variable escapes its declared domain context.']
+   [return [r_p_at proof domains [sub [sub [r_p_count proof domains] 1] index]]]
+  ]]
+  [if [r_p_one_of tag 'z n'] [
+   [r_p_shape proof term tag 2] [let value [r_p_decimal proof [r_p_at proof term 1] [r_bytes_equal tag 'n']]] [drop value]
+   [return [r_p_sort_id proof [select [r_bytes_equal tag 'n'] 'Nat' 'Int']]]
+  ]]
+  [if [r_bytes_equal tag 'word'] [
+   [r_p_shape proof term tag 3] [let width [r_p_width proof [r_p_at proof term 1]]]
+   [let value [r_p_decimal proof [r_p_at proof term 2] +]] [let bound [r_p_power proof width]]
+   [r_m1_need c [lt [r_p_big_order proof value bound] [cast i64 0]] 'proof.literal' 'Word literal is outside its exact width.']
+   [drop value] [drop bound] [return [r_p_apply1 proof 'Word' [r_p_number proof width]]]
+  ]]
+  [if [r_p_one_of tag 'succ toZ'] [
+   [r_p_shape proof term tag 2] [r_p_type_scalar proof [r_p_at proof term 1] domains next 'Nat']
+   [return [r_p_sort_id proof [select [r_bytes_equal tag 'succ'] 'Nat' 'Int']]]
+  ]]
+  [if [r_p_one_of tag 'add sub mul lt le'] [
+   [r_p_shape proof term tag 3] [r_p_type_scalar proof [r_p_at proof term 1] domains next 'Int']
+   [r_p_type_scalar proof [r_p_at proof term 2] domains next 'Int']
+   [return [r_p_sort_id proof [select [r_p_one_of tag 'lt le'] 'Bool' 'Int']]]
+  ]]
+  [if [r_p_one_of tag 'uint sint'] [
+   [r_p_shape proof term tag 2] [let sort [r_p_type proof [r_p_at proof term 1] domains next]]
+   [r_m1_need c [r_p_form proof sort 'Word' 2] 'proof.type' 'Word interpretation requires a fixed-width word.']
+   [return [r_p_sort_id proof 'Int']]
+  ]]
+  [if [r_bytes_equal tag 'wrap'] [
+   [r_p_shape proof term tag 3] [let width [r_p_width proof [r_p_at proof term 1]]]
+   [r_p_type_scalar proof [r_p_at proof term 2] domains next 'Int']
+   [return [r_p_apply1 proof 'Word' [r_p_number proof width]]]
+  ]]
+  [if [r_bytes_equal tag 'eq'] [
+   [r_p_shape proof term tag 3]
+   [let first_sort [r_p_type proof [r_p_at proof term 1] domains next]]
+   [let second_sort [r_p_type proof [r_p_at proof term 2] domains next]]
+   [r_p_require_sort proof first_sort second_sort] [return [r_p_sort_id proof 'Bool']]
+  ]]
+  [if [r_bytes_equal tag 'ite'] [
+   [r_p_shape proof term tag 4] [r_p_type_scalar proof [r_p_at proof term 1] domains next 'Bool']
+   [let sort [r_p_type proof [r_p_at proof term 2] domains next]]
+   [r_p_require_sort proof [r_p_type proof [r_p_at proof term 3] domains next] sort] [return sort]
+  ]]
+  [if [r_p_one_of tag 'and or imp'] [
+   [r_p_shape proof term tag 3] [r_p_type_scalar proof [r_p_at proof term 1] domains next 'Bool']
+   [r_p_type_scalar proof [r_p_at proof term 2] domains next 'Bool'] [return [r_p_sort_id proof 'Bool']]
+  ]]
+  [if [r_p_one_of tag 'all some'] [
+   [r_p_shape proof term tag 3] [let sort [r_p_at proof term 1]] [r_p_sort proof sort 0]
+   [if [eq [r_p_count proof domains] 4096] [[r_m1_unresolved c 'proof.context' 'Proof variable context exceeds4096 entries.']]]
+   [let extended [r_p_append proof domains sort]]
+   [r_p_type_scalar proof [r_p_at proof term 2] extended next 'Bool'] [return [r_p_sort_id proof 'Bool']]
+  ]]
+  [if [r_bytes_equal tag 'tuple'] [
+   [r_m1_need c [ge count 2] 'proof.term' 'Tuple term cannot be empty.']
+   [let sort [r_p_list proof]] [r_p_push proof sort [r_p_text proof 'Tuple']]
+   [for index 1 count [[r_p_push proof sort [r_p_type proof [r_p_at proof term index] domains next]]]]
+   [return sort]
+  ]]
+  [if [r_bytes_equal tag 'get'] [
+   [r_p_shape proof term tag 3] [let sort [r_p_type proof [r_p_at proof term 1] domains next]]
+   [let index [r_p_index proof [r_p_at proof term 2]]]
+   [let valid [both [eq [r_p_kind proof sort] r_list] [ge [r_p_count proof sort] 2]]]
+   [set valid [both valid [r_p_scalar proof [r_p_at proof sort 0] 'Tuple']]]
+   [set valid [both valid [lt index [sub [r_p_count proof sort] 1]]]]
+   [r_m1_need c valid 'proof.type' 'Tuple projection has a non-product or out-of-range index.']
+   [return [r_p_at proof sort [add index 1]]]
+  ]]
+  [if [r_p_one_of tag 'read put'] [
+   [r_p_shape proof term tag [select [r_bytes_equal tag 'read'] 3 4]]
+   [let sort [r_p_type proof [r_p_at proof term 1] domains next]]
+   [r_m1_need c [r_p_form proof sort 'Map' 3] 'proof.type' 'Map operation requires a total map.']
+   [r_p_require_sort proof [r_p_type proof [r_p_at proof term 2] domains next] [r_p_at proof sort 1]]
+   [if [r_bytes_equal tag 'put'] [[r_p_require_sort proof [r_p_type proof [r_p_at proof term 3] domains next] [r_p_at proof sort 2]]]]
+   [return [select [r_bytes_equal tag 'read'] [r_p_at proof sort 2] sort]]
+  ]]
+  [r_m1_reject c 'proof.term' 'Unknown term is outside the installed typed proof grammar.' 65536]
+  [return 0]
+ ]]
+ [fn r_p_lift u64 [proof:m term cutoff amount] [
+  [r_p_use proof 1] [let c [getm proof 0]]
+  [if [r_p_form proof term 'v' 2] [
+   [let index [r_p_index proof [r_p_at proof term 1]]]
+   [if [ge index cutoff] [
+    [r_m1_need c [both [le amount 4294967295] [le index [sub 4294967295 amount]]] 'proof.index' 'Lifting overflows the declared u32 variable index.']
+    [return [r_p_apply1 proof 'v' [r_p_number proof [add index amount]]]]
+   ]]
+   [return term]
+  ]]
+  [if [ne [r_p_kind proof term] r_list] [[return term]]]
+  [if [either [r_p_form proof term 'all' 3] [r_p_form proof term 'some' 3]] [
+   [r_m1_need c [ne cutoff 4294967295] 'proof.index' 'Binder depth overflows u32.']
+   [return [r_p_apply2 proof [r_p_string proof [r_p_at proof term 0]] [r_p_at proof term 1] [r_p_lift proof [r_p_at proof term 2] [add cutoff 1] amount]]]
+  ]]
+  [let result [r_p_list proof]]
+  [for index 0 [r_p_count proof term] [[r_p_push proof result [r_p_lift proof [r_p_at proof term index] cutoff amount]]]]
+  [return result]
+ ]]
+ [fn r_p_open u64 [proof:m term replacement depth] [
+  [r_p_use proof 1] [let c [getm proof 0]]
+  [if [r_p_form proof term 'v' 2] [
+   [let index [r_p_index proof [r_p_at proof term 1]]]
+   [if [eq index depth] [[return [r_p_lift proof replacement 0 depth]]]]
+   [if [gt index depth] [[return [r_p_apply1 proof 'v' [r_p_number proof [sub index 1]]]]]]
+   [return term]
+  ]]
+  [if [ne [r_p_kind proof term] r_list] [[return term]]]
+  [if [either [r_p_form proof term 'all' 3] [r_p_form proof term 'some' 3]] [
+   [r_m1_need c [ne depth 4294967295] 'proof.index' 'Binder opening depth overflows u32.']
+   [return [r_p_apply2 proof [r_p_string proof [r_p_at proof term 0]] [r_p_at proof term 1] [r_p_open proof [r_p_at proof term 2] replacement [add depth 1]]]]
+  ]]
+  [let result [r_p_list proof]]
+  [for index 0 [r_p_count proof term] [[r_p_push proof result [r_p_open proof [r_p_at proof term index] replacement depth]]]]
+  [return result]
+ ]]
+ [fn r_p_d u64 [proof:m sequent] [[return [r_p_at proof sequent 0]]]]
+ [fn r_p_h u64 [proof:m sequent] [[return [r_p_at proof sequent 1]]]]
+ [fn r_p_b u64 [proof:m sequent] [[return [r_p_at proof sequent 2]]]]
+ [fn r_p_sequent u64 [proof:m node] [
+  [let c [getm proof 0]] [r_p_list_need proof node]
+  [r_m1_need c [eq [r_p_count proof node] 3] 'proof.sequent' 'Sequent requires exact D,H,B triple.']
+  [let domains [r_p_d proof node]] [let hypotheses [r_p_h proof node]]
+  [r_p_list_need proof domains] [r_p_list_need proof hypotheses]
+  [if [either [gt [r_p_count proof domains] 4096] [gt [r_p_count proof hypotheses] 4096]] [
+   [r_m1_unresolved c 'proof.context' 'Proof context exceeds4096 domains or hypotheses.']
+  ]]
+  [for index 0 [r_p_count proof domains] [[r_p_sort proof [r_p_at proof domains index] 0]]]
+  [for index 0 [r_p_count proof hypotheses] [[r_p_type_scalar proof [r_p_at proof hypotheses index] domains 0 'Bool']]]
+  [r_p_type_scalar proof [r_p_b proof node] domains 0 'Bool'] [return node]
+ ]]
+ [fn r_p_same_context v [proof:m first second] [
+  [let same [both [r_p_equal proof [r_p_d proof first] [r_p_d proof second]] [r_p_equal proof [r_p_h proof first] [r_p_h proof second]]]]
+  [r_m1_need [getm proof 0] same 'proof.context' 'Inference silently changes the ordered variable/hypothesis context.'] [ret]
+ ]]
+ [fn r_p_conclusion v [proof:m actual expected] [
+  [r_m1_need [getm proof 0] [r_p_equal proof [r_p_b proof actual] expected] 'proof.conclusion' 'Claimed proof conclusion differs from the exact reconstructed term.'] [ret]
+ ]]
+ [fn r_p_context_check v [proof:m actual domains hypotheses] [
+  [let same [both [r_p_equal proof [r_p_d proof actual] domains] [r_p_equal proof [r_p_h proof actual] hypotheses]]]
+  [r_m1_need [getm proof 0] same 'proof.context' 'Inference leaks or changes a local binder/hypothesis.'] [ret]
+ ]]
+ [fn r_p_lift_hypotheses u64 [proof:m hypotheses] [
+  [let result [r_p_list proof]]
+  [for index 0 [r_p_count proof hypotheses] [[r_p_push proof result [r_p_lift proof [r_p_at proof hypotheses index] 0 1]]]]
+  [return result]
+ ]]
+])

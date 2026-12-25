@@ -1,0 +1,134 @@
+!s2 (name RecoveryProofEval decls [
+ [fn r_p_closed v [proof:m term] [
+  [r_p_use proof 1]
+  [if [ne [r_p_kind proof term] r_list] [[ret]]]
+  [if [either [r_p_form proof term 'v' 2] [either [r_p_form proof term 'all' 3] [r_p_form proof term 'some' 3]]] [
+   [r_m1_reject [getm proof 0] 'proof.eval' 'Eval requires a syntactically closed quantifier-free formula, including untaken arms.' 65536]
+  ]]
+  [for index 0 [r_p_count proof term] [[r_p_closed proof [r_p_at proof term index]]]] [ret]
+ ]]
+ [fn r_p_value m [proof:m sort] [
+  [let value [r_refs [getm proof 0] 3]] [let fields [r_alloc [getm proof 0] 32]]
+  [put64 fields 0 sort] [putm value 0 fields] [return value]
+ ]]
+ [fn r_p_value_truth m [proof:m truth:b] [
+  [let value [r_p_value proof [r_p_sort_id proof 'Bool']]]
+  [put64 [getm value 0] 8 [select truth 1 0]] [return value]
+ ]]
+ [fn r_p_value_drop v [value:m] [
+  [let tuple [getm value 2]]
+  [if [ne tuple nil] [
+   [for index 0 [len tuple] [[if [ne [getm tuple index] nil] [[r_p_value_drop [getm tuple index]]]]]]
+   [drop tuple]
+  ]]
+  [drop [getm value 1]] [drop [getm value 0]] [drop value] [ret]
+ ]]
+ [fn r_p_value_equal b [proof:m first:m second:m] [
+  [let sort [get64 [getm first 0] 0]]
+  [r_m1_need [getm proof 0] [r_p_equal proof sort [get64 [getm second 0] 0]] 'proof.type' 'Closed equality operands differ in sort.']
+  [if [r_p_scalar proof sort 'Bool'] [[return [eq [get64 [getm first 0] 8] [get64 [getm second 0] 8]]]]]
+  [if [either [r_p_scalar proof sort 'Int'] [r_p_scalar proof sort 'Nat']] [[return [eq [r_p_big_order proof [getm first 1] [getm second 1]] [cast i64 0]]]]]
+  [if [r_p_form proof sort 'Word' 2] [
+   [return [both [eq [get64 [getm first 0] 16] [get64 [getm second 0] 16]] [eq [get64 [getm first 0] 24] [get64 [getm second 0] 24]]]]
+  ]]
+  [if [both [eq [r_p_kind proof sort] r_list] [r_p_scalar proof [r_p_at proof sort 0] 'Tuple']] [
+   [let a [getm first 2]] [let b [getm second 2]]
+   [r_need [getm proof 0] [eq [len a] [len b]] r_internal 0 0 'typed product arity changed']
+   [for index 0 [len a] [[if [not [r_p_value_equal proof [getm a index] [getm b index]]] [[return -]]]]]
+   [return +]
+  ]]
+  [r_m1_unresolved [getm proof 0] 'proof.eval' 'Closed evaluation does not support equality for this sort.'] [return -]
+ ]]
+ [fn r_p_evaluate m [proof:m term] [
+  [r_p_use proof 1] [let c [getm proof 0]] [let arena [getm proof 1]]
+  [if [eq [r_p_kind proof term] r_boolean] [[return [r_p_value_truth proof [ne [r_node_get arena term 24] 0]]]]]
+  [r_p_list_need proof term]
+  [r_m1_need c [ne [r_p_count proof term] 0] 'proof.eval' 'Closed evaluation has no operation.']
+  [let tag [r_p_string proof [r_p_at proof term 0]]]
+  [if [r_p_one_of tag 'v all some'] [[r_m1_reject c 'proof.eval' 'Eval requires a closed quantifier-free formula.' 65536]]]
+  [if [r_p_one_of tag 'z n'] [
+   [let result [r_p_value proof [r_p_sort_id proof [select [r_bytes_equal tag 'n'] 'Nat' 'Int']]]]
+   [putm result 1 [r_p_decimal proof [r_p_at proof term 1] [r_bytes_equal tag 'n']]] [return result]
+  ]]
+  [if [r_bytes_equal tag 'word'] [
+   [let width [r_p_width proof [r_p_at proof term 1]]]
+   [let result [r_p_value proof [r_p_apply1 proof 'Word' [r_p_number proof width]]]]
+   [let integer [r_p_decimal proof [r_p_at proof term 2] +]] [let bits [r_alloc c 16]]
+   [r_p_residue proof integer width bits]
+   [put64 [getm result 0] 16 [get64 bits 0]] [put64 [getm result 0] 24 [get64 bits 8]]
+   [drop integer] [drop bits] [return result]
+  ]]
+  [if [r_bytes_equal tag 'tuple'] [
+   [let count [sub [r_p_count proof term] 1]] [let items [r_refs c count]]
+   [let sort [r_p_list proof]] [r_p_push proof sort [r_p_text proof 'Tuple']]
+   [for index 0 count [
+    [let item [r_p_evaluate proof [r_p_at proof term [add index 1]]]] [putm items index item]
+    [r_p_push proof sort [get64 [getm item 0] 0]]
+   ]]
+   [let result [r_p_value proof sort]] [putm result 2 items] [return result]
+  ]]
+  [if [r_bytes_equal tag 'get'] [
+   [let product [r_p_evaluate proof [r_p_at proof term 1]]]
+   [let index [r_p_index proof [r_p_at proof term 2]]] [let items [getm product 2]]
+   [r_need c [both [ne items nil] [lt index [len items]]] r_internal 0 index 'typed product projection escaped its value']
+   [let result [getm items index]] [putm items index nil] [r_p_value_drop product] [return result]
+  ]]
+  [if [r_bytes_equal tag 'ite'] [
+   [let condition [r_p_evaluate proof [r_p_at proof term 1]]]
+   [let selected [select [ne [get64 [getm condition 0] 8] 0] 2 3]]
+   [r_p_value_drop condition] [return [r_p_evaluate proof [r_p_at proof term selected]]]
+  ]]
+  [if [r_bytes_equal tag 'wrap'] [
+   [let number [r_p_evaluate proof [r_p_at proof term 2]]] [let width [r_p_width proof [r_p_at proof term 1]]]
+   [let result [r_p_value proof [r_p_apply1 proof 'Word' [r_p_number proof width]]]]
+   [let bits [r_alloc c 16]] [r_p_residue proof [getm number 1] width bits]
+   [put64 [getm result 0] 16 [get64 bits 0]] [put64 [getm result 0] 24 [get64 bits 8]]
+   [drop bits] [r_p_value_drop number] [return result]
+  ]]
+  [if [r_p_one_of tag 'uint sint'] [
+   [let word [r_p_evaluate proof [r_p_at proof term 1]]]
+   [let fields [getm word 0]] [let width [r_p_width proof [r_p_at proof [get64 fields 0] 1]]]
+   [let integer [r_p_word_integer proof [get64 fields 16] [get64 fields 24]]]
+   [if [both [r_bytes_equal tag 'sint'] [r_w_bit [get64 fields 16] [get64 fields 24] [sub width 1]]] [
+    [let power [r_p_power proof width]] [let signed [r_p_big_add proof integer power +]]
+    [drop integer] [drop power] [set integer signed]
+   ]]
+   [let result [r_p_value proof [r_p_sort_id proof 'Int']]] [putm result 1 integer]
+   [r_p_value_drop word] [return result]
+  ]]
+  [if [r_p_one_of tag 'succ toZ'] [
+   [let number [r_p_evaluate proof [r_p_at proof term 1]]]
+   [put64 [getm number 0] 0 [r_p_sort_id proof [select [r_bytes_equal tag 'succ'] 'Nat' 'Int']]]
+   [if [r_bytes_equal tag 'succ'] [
+    [let one [r_p_big_small proof 1]] [let sum [r_p_big_add proof [getm number 1] one -]]
+    [drop one] [drop [getm number 1]] [putm number 1 sum]
+   ]]
+   [return number]
+  ]]
+  [if [r_p_one_of tag 'read put'] [[r_m1_unresolved c 'proof.eval' 'Closed total-map evaluation is outside the scalar/tuple literal rule.']]]
+  [let first [r_p_evaluate proof [r_p_at proof term 1]]] [let second [r_p_evaluate proof [r_p_at proof term 2]]]
+  [let result nil]
+  [if [r_bytes_equal tag 'eq'] [[set result [r_p_value_truth proof [r_p_value_equal proof first second]]]] [
+   [if [r_p_one_of tag 'lt le'] [
+    [let comparison [r_p_big_order proof [getm first 1] [getm second 1]]]
+    [set result [r_p_value_truth proof [select [r_bytes_equal tag 'lt'] [lt comparison [cast i64 0]] [le comparison [cast i64 0]]]]]
+   ] [
+    [if [r_p_one_of tag 'and or imp'] [
+     [let a [ne [get64 [getm first 0] 8] 0]] [let b [ne [get64 [getm second 0] 8] 0]]
+     [let answer [select [r_bytes_equal tag 'and'] [both a b] [select [r_bytes_equal tag 'or'] [either a b] [either [not a] b]]]]
+     [set result [r_p_value_truth proof answer]]
+    ] [
+     [set result [r_p_value proof [r_p_sort_id proof 'Int']]]
+     [if [r_bytes_equal tag 'add'] [[putm result 1 [r_p_big_add proof [getm first 1] [getm second 1] -]]] [
+      [if [r_bytes_equal tag 'sub'] [[putm result 1 [r_p_big_add proof [getm first 1] [getm second 1] +]]] [
+       [if [r_bytes_equal tag 'mul'] [[putm result 1 [r_p_big_product proof [getm first 1] [getm second 1]]]] [
+        [r_m1_reject c 'proof.eval' 'Unknown operation in closed evaluation.' 65536]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [r_p_value_drop first] [r_p_value_drop second] [return result]
+ ]]
+])

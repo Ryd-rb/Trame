@@ -1,0 +1,44 @@
+!s2 (name RecoveryProofControlMain decls [
+ [fn r_pc_family m [index] [
+  [if [eq index 0] [[return 'proof-logic']]]
+  [if [eq index 1] [[return 'proof-equality']]]
+  [if [eq index 2] [[return 'proof-arithmetic']]]
+  [if [eq index 3] [[return 'proof-refusals']]]
+  [if [eq index 4] [[return 'proof-binding']]]
+  [if [eq index 5] [[return 'progress']]]
+  [if [eq index 6] [[return 'progress-refusals']]]
+  [return 'progress-public']
+ ]]
+ [fn r_pc_invoke v [c:m index] [
+  [if [eq index 0] [[r_control_proof_logic c] [ret]]]
+  [if [eq index 1] [[r_control_proof_equality c] [ret]]]
+  [if [eq index 2] [[r_control_proof_arithmetic c] [ret]]]
+  [if [eq index 3] [[r_control_proof_refusals c] [ret]]]
+  [if [eq index 4] [[r_control_proof_binding c] [ret]]]
+  [if [eq index 5] [[r_control_progress c] [ret]]]
+  [if [eq index 6] [[r_control_progress_refusals c] [ret]]]
+  [r_test c [eq index 7] 'unknown typed proof control family'] [r_control_progress_public c] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [let failures 0] [let completed 0]
+  [if [not [either [eq [os_argc] 1] [eq [os_argc] 2]]] [[return 4]]]
+  [let selected [select [eq [os_argc] 2] [os_arg 1] nil]]
+  [for index 0 8 [
+   [let name [r_pc_family index]]
+   [if [both [ne selected nil] [not [r_bytes_equal selected name]]] [[continue]]]
+   [attempt [r_pc_invoke c index] caught] [set completed [add completed 1]]
+   [if [ne [getm caught 0] nil] [
+    [set failures [add failures 1]] [r_write_text c 2 name] [r_write_text c 2 ': ']
+    [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': ']
+    [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_byte c 2 10]
+   ] [
+    [r_write_text c 1 name] [r_write_text c 1 ' passed\n']
+   ]]
+  ]]
+  [if [eq completed 0] [[return 4]]]
+  [r_write_text c 1 'independent typed proof and complete finite progress development controls; failures ']
+  [r_write_nat c 1 failures] [r_write_byte c 1 10]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [drop caught] [return [select [eq failures 0] 0 1]]
+ ]]
+])

@@ -1,0 +1,25 @@
+!s2 (name RecoveryDerivationCLI decls [
+ [fn r_derivation_cli_impl m [c:m] [
+  [r_m1_need c [eq [os_argc] 5] 'transport.arguments' 'usage: recovery derivation PROBLEM GOALS DERIVATION']
+  [let inputs [r_refs c 3]] [let identities [r_refs c 3]]
+  [for index 0 3 [
+   [let path [os_arg [add index 2]]] [let identity [os_identity path]]
+   [r_need c [ne identity nil] r_io 0 index 'cannot bind original proof input identity']
+   [putm identities index identity] [putm inputs index [r_file_read c path 4194304]]
+  ]]
+  [let checked [r_verify_derivation c [getm inputs 0] [getm inputs 1] [getm inputs 2]]]
+  [for index 0 3 [
+   [let path [os_arg [add index 2]]] [let current [r_file_read c path 4194304]] [let identity [os_identity path]]
+   [r_m1_need c [both [r_bytes_equal current [getm inputs index]] [both [ne identity nil] [r_bytes_equal identity [getm identities index]]]] 'proof.changed' 'Original frozen problem, goals or derivation changed before result output.']
+   [drop current] [drop identity]
+  ]]
+  [let result [r_derivation_result c checked]] [r_derivation_drop checked]
+  [for index 0 3 [[drop [getm inputs index]] [drop [getm identities index]]]]
+  [drop inputs] [drop identities] [return result]
+ ]]
+ [fn r_derivation_command v [c:m] [
+  [let caught [r_refs c 1]] [let result [attempt [r_derivation_cli_impl c] caught]]
+  [r_semantic_response c result [getm caught 0] 'trame.derivation-result/1' 'proof.input' 'proof.limit' 'Independent proof memory exhausted.']
+  [drop caught] [ret]
+ ]]
+])

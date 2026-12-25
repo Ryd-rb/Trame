@@ -1222,3 +1222,35 @@ families total). Preview transport controls use only the generic text/bit
 HTML template and a tiny scalar W1 module, not the frozen color workshop.
 There are no image, raster, pixel, screenshot, visual or rendering tests.
 These additions remain unbuilt/unexecuted pending coordinated verification.
+
+## Typed proof and finite progress Trame source continuation
+
+The independent source modules `proof_values`, `proof_integer`, `proof_terms`,
+`proof_eval`, `proof_affine`, `proof_rules`, `proof_inference` and `proof_kernel`
+port the existing typed derivation checker, including exact arbitrary-precision
+integer arithmetic, de Bruijn lifting/opening, all installed logical rules,
+coefficient-exact linear certificates, Nat induction, ascending Word enumeration,
+and complete topological/root-closure checking. `derivation_process` retains
+exact original problem/goals/derivation identities. The command-only
+`derivation_cli` rechecks bytes and filesystem identities before emitting a
+non-release result. Command: `recovery derivation PROBLEM GOALS DERIVATION`.
+
+The `progress_values`, `progress_graph`, `progress_scc` and `progress_witness`
+modules perform complete bounded finite-product analysis and fresh witness
+replay. They validate state/edge/fairness inventories, inspect every reachable
+safety/deadlock/pending-exit state before fairness, compute SCCs, check fair
+continuation from every reachable state required to continue, and construct a
+closed accepting walk through every generalized fairness set. This internal
+API does not authenticate a candidate-selected transition relation or generate
+program obligations. Its bounds remain 65,536 states, 1,048,576 edges and total
+fairness memberships, 64 fairness sets, and a 1,048,576-edge replayable walk.
+
+`proof_control_main` runs eight non-image development families: proof-logic,
+proof-equality, proof-arithmetic, proof-refusals, proof-binding, progress,
+progress-refusals and progress-public. They retain the original independent
+controls for every installed inference rule, exact wide arithmetic, malformed
+literals/types, variable capture, unused/forward nodes, changed inputs, unknown
+versions, finite progress counterexamples and the four public fairness products.
+The optional single argument selects one family. These are source-only drafts:
+no build, lint, test, replay, generator or benchmark was run for this continuation.
+The earlier C++ results do not validate the replacement.
