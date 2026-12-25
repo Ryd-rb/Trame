@@ -14,6 +14,9 @@
   [fn v_fixture_pin m [file:m] [[return [d_hash [v_fixture_file file]]]]]
   [fn v_fixture_data m [file:m] [[return [d_bytes [v_fixture_file file]]]]]
   [fn v_restart m [tokens:m rejection:m] [
+    [return [v_restart_expected tokens rejection nil]]
+  ]]
+  [fn v_restart_expected m [tokens:m rejection:m warning:m] [
     [set v_sequence [add v_sequence 1]]
     [let label [v_label 'session' v_sequence]]
     [v_call label 'session_cases.exe' tokens v_fixture [select [eq rejection nil] '0' '4'] -]
@@ -23,13 +26,18 @@
       [d_try [eq [len [v_stdout label]] 0] 'published result on journal refusal' label]
       [return nil]
     ]]
+    [if [ne warning nil] [
+      [d_identical [v_stderr label] [t_cat warning '\n'] label]
+      [return [j_json [v_stdout label]]]
+    ]]
     [return [j_json [v_job_output label]]]
   ]]
   [fn v_session_action m [tokens:m] [[return [v_restart [v_words tokens] nil]]]]
   [fn v_session_step v [tokens:m] [[let result [v_session_action tokens]]]]
   [fn v_session_denied v [tokens:m message:m] [[let result [v_restart [v_words tokens] message]]]]
-  [fn v_session_changed v [id:m] [
-    [s_equal [j_get [v_session_action 'status'] 'changed'] [j_words id] 'submission change']
+  [fn v_session_changed v [id:m warning:m] [
+    [let result [v_restart_expected [t_one 'status'] nil warning]]
+    [s_equal [j_get result 'changed'] [j_words id] 'submission change']
   ]]
   [fn v_session_checks m [] [
     [let item [j_record 'command result' [t_pair [j_s 'synthetic'] [j_s 'passed']]]]
@@ -149,7 +157,7 @@
     [v_fixture_write v_platform_report good]
     [v_session_step 'accept platform reviewer progress/reviews/platform-1.json']
     [v_fixture_write v_platform_report [t_cat good '\n']]
-    [v_session_changed 'platform']
+    [v_session_changed 'platform' 'platform changed review platform']
     [v_session_denied 'claim wire author' 'changed submissions']
     [v_fixture_write v_platform_report good]
   ]]
