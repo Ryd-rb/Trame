@@ -1,0 +1,57 @@
+!s2 (name SimulationCandidateConstructors decls [
+ [fn r_sim_emit u64 [q:m rule:m premises arguments domains hypotheses conclusion] [
+  [return [r_sel_emit q rule premises arguments domains hypotheses conclusion]]
+ ]]
+ [fn r_sim_pair u64 [q:m domains hypotheses left right] [
+  [let p [getm q 0]]
+  [let conclusion [r_p_apply2 p 'and' [r_sel_conclusion q left] [r_sel_conclusion q right]]]
+  [return [r_sim_emit q 'andI' [r_cg_references p left right] [r_p_list p] domains hypotheses conclusion]]
+ ]]
+ [fn r_sim_component u64 [q:m domains hypotheses source right:b] [
+  [let p [getm q 0]] [let conjunction [r_sel_conclusion q source]] [r_p_shape p conjunction 'and' 3]
+  [return [r_sim_emit q [select right 'andR' 'andL'] [r_cg_reference p source] [r_p_list p] domains hypotheses [r_p_at p conjunction [select right 2 1]]]]
+ ]]
+ [fn r_sim_intro u64 [q:m domains hypotheses premise conclusion proof] [
+  [let p [getm q 0]]
+  [return [r_sim_emit q 'impI' [r_cg_reference p proof] [r_p_list p] domains hypotheses [r_p_apply2 p 'imp' premise conclusion]]]
+ ]]
+ [fn r_sim_apply u64 [q:m domains hypotheses implication antecedent] [
+  [let p [getm q 0]] [let formula [r_sel_conclusion q implication]] [r_p_shape p formula 'imp' 3]
+  [return [r_sim_emit q 'impE' [r_cg_references p implication antecedent] [r_p_list p] domains hypotheses [r_p_at p formula 2]]]
+ ]]
+ [fn r_sim_instantiate u64 [q:m domains hypotheses universal witness] [
+  [let p [getm q 0]] [let formula [r_sel_conclusion q universal]] [r_p_shape p formula 'all' 3]
+  [let conclusion [r_tc_open p [r_p_at p formula 2] witness 0 0]]
+  [return [r_sim_emit q 'allE' [r_cg_reference p universal] [r_cg_list1 p witness] domains hypotheses conclusion]]
+ ]]
+ [fn r_sim_generalize u64 [q:m domains hypotheses sort body premise] [
+  [let p [getm q 0]]
+  [return [r_sim_emit q 'allI' [r_cg_reference p premise] [r_p_list p] domains hypotheses [r_p_apply2 p 'all' sort body]]]
+ ]]
+ [fn r_sim_cases u64 [q:m domains hypotheses disjunction left right conclusion] [
+  [let p [getm q 0]] [r_p_shape p [r_sel_conclusion q disjunction] 'or' 3]
+  [let premises [r_cg_references p disjunction left]] [r_p_push p premises [r_p_number p right]]
+  [return [r_sim_emit q 'orE' premises [r_p_list p] domains hypotheses conclusion]]
+ ]]
+ [fn r_sim_induction_parts u64 [q:m domains hypotheses universal] [
+  [let p [getm q 0]] [r_p_shape p universal 'all' 3]
+  [r_need [getm p 0] [r_p_scalar p [r_p_at p universal 1] 'Nat'] r_unsupported 0 0 'simulation induction requires exact Nat binder']
+  [let body [r_p_at p universal 2]] [let zero [r_p_apply1 p 'n' [r_p_text p '0']]]
+  [let base [r_tc_open p body zero 0 0]]
+  [let step_domains [r_tc_append p domains [r_p_text p 'Nat']]]
+  [let step_hypotheses [r_tc_shift_hypotheses p hypotheses]] [r_p_push p step_hypotheses body]
+  [let lifted [r_tc_shift p universal 0 0]]
+  [let next [r_p_apply1 p 'succ' [r_cg_variable p 0]]]
+  [let step [r_tc_open p [r_p_at p lifted 2] next 0 0]]
+  [let result [r_cg_list2 p base step_domains]]
+  [r_p_push p result step_hypotheses] [r_p_push p result step] [return result]
+ ]]
+ [fn r_sim_induction u64 [q:m domains hypotheses universal base step] [
+  [let p [getm q 0]] [let parts [r_sim_induction_parts q domains hypotheses universal]]
+  [return [r_sim_emit q 'ind' [r_cg_references p base step] [r_p_list p] domains hypotheses universal]]
+ ]]
+ [fn r_sim_substitute u64 [q:m domains hypotheses equality instance predicate conclusion] [
+  [let p [getm q 0]]
+  [return [r_sim_emit q 'subst' [r_cg_references p equality instance] [r_cg_list1 p predicate] domains hypotheses conclusion]]
+ ]]
+])
