@@ -1,0 +1,26 @@
+!s2 (name EdgePointerMain decls [
+ [fn ep_cli v [c:m] [
+  [t_need c [ge [os_argc] 2] 'usage: edge_pointer_obligations generate|compare compiler.trc CODE DIRECTORY; cases']
+  [let mode [os_arg 1]]
+  [if [r_bytes_equal mode 'cases'] [
+   [t_need c [eq [os_argc] 2] 'cases takes no file arguments'] [ep_cases c]
+   [r_write_text c 1 '!1 (format trame.edge-pointer-result/1 released ~ status cases-completed)\n'] [ret]
+  ]]
+  [t_need c [both [eq [os_argc] 5] [either [r_bytes_equal mode 'generate'] [r_bytes_equal mode 'compare']]] 'usage: edge_pointer_obligations generate|compare compiler.trc CODE DIRECTORY']
+  [let packet [ep_prepare c [os_arg 2] [os_arg 3]]]
+  [if [r_bytes_equal mode 'generate'] [[t_bundle_write [getm packet 0] [os_arg 4]]] [[t_bundle_check [getm packet 0] [os_arg 4]]]]
+  [ep_drop packet] [r_write_text c 1 '!1 (format trame.edge-pointer-result/1 released ~ status generated-unresolved)\n'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [attempt [ep_cli c] caught] [let error [getm caught 0]]
+  [if [ne error nil] [
+   [if [r_m1_problem error] [
+    [r_write_text c 2 [getm error 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm error 2]] [r_write_byte c 2 10]
+    [return [get64 [getm error 0] 0]]
+   ]]
+   [r_report c error]
+  ]]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [drop caught] [return 0]
+ ]]
+])
