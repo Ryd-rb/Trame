@@ -215,6 +215,17 @@ Set `TRAME_GIT_BIN` to an absolute directory containing both tools when
 the standard installation is unavailable. Neither executable participates
 in compiling or running an installed application.
 
+Git for Windows installs hard links to its own executables and OpenSSL
+library. Only the two named Git executables and the default OpenSSL DLL
+under Program Files can use this installed-file rule. Ancestors and the
+leaf must still be free of redirection. The history tool holds the selected
+Git executable open for read only through the last child exit. The campaign
+binds both history tools and stages a private single-link copy of the
+default DLL after reading it from one open handle. A supplied
+`--signature-library` and all project, compiler and application files
+retain the ordinary single-link requirement. The kit contains none of
+these external tools.
+
 | Command | Scope |
 |---|---|
 | `history check --git` | Read the compressed archive, validate every claim and checkpoint, compare any materialized runs and reproduce the tar bytes from the original commit. |

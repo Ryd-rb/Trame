@@ -132,12 +132,23 @@
     [d_try [t_eq [t_hash data] [j_str [j_get v_config 'archive'] role]] 'opaque example role changed' role]
     [return data]
   ]]
+  [fn v_history_identity v [expected:m] [
+    [let tools [os_history_tools]]
+    [os_history_finish]
+    [d_check [t_element_eq tools expected] 'history tool selection changed']
+  ]]
   [fn v_selected v [] [
     [x_unchanged [v_selection] v_inputs]
     [d_pin v_self v_self_pin]
     [d_pin v_start v_start_pin]
     [d_pin [v_b v_start_input] [v_packet_pin]]
     [d_compare [v_b v_start_input] [v_b 'start.packed']]
+    [v_history_identity [j_texts [j_get v_config 'historyTools']]]
+    [if [j_flag v_config 'signatureFromGit'] [
+      [let lib [os_git_signature]]
+      [d_check [t_eq [t_hash lib] v_signature_pin] 'installed signature library changed']
+      [drop lib]
+    ]]
     [d_pin v_signature v_signature_pin]
     [d_check [t_eq [os_sqlite_pin] [j_str v_config 'sqlite']] 'Windows SQLite changed']
     [if [ne x_validator_pin nil] [[d_pin x_validator x_validator_pin]]]
