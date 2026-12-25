@@ -1,0 +1,81 @@
+!s2 (name CompilerNativeEqualityArithmetic decls [
+ [fn r_nec_linear u64 [q:m facts d h b] [
+  [let p [getm q 0]] [let c [getm p 0]] [let zero [r_cg_integer p 0]]
+  [let order [r_p_apply2 p 'le' zero zero]]
+  [let identity [r_nsc_emit q 'lin' [r_p_list p] [r_cg_list1 p [r_p_text p '0']] d h order]]
+  [let count 1] [let forms [r_refs c 65]] [let ids [r_alloc c 520]]
+  [putm forms 0 [r_xbc_order q order]] [put64 ids 0 identity]
+  [for i 0 [r_p_count p facts] [
+   [let k [r_p_index p [r_p_at p facts i]]] [let f [r_nsc_formula q k]]
+   [if [either [r_p_form p f 'le' 3] [r_p_form p f 'lt' 3]] [
+    [r_need c [lt count 65] r_unsupported 0 count 'equality order budget exhausted']
+    [putm forms count [r_xbc_order q f]] [put64 ids [mul count 8] k] [set count [add count 1]]
+   ]]
+  ]]
+  [let contradiction [r_p_equal p b [r_p_bool p -]]] [let target [r_xbc_vec q]]
+  [if [not contradiction] [[r_xbc_vec_drop target] [set target [r_xbc_order q b]]]]
+  [let weights [r_alloc c 24]] [for i 0 3 [[put64 weights [mul i 8] 1]]]
+  [let sources [r_refs c 3]] [let result r_none]
+  [for i 0 count [
+   [if [ne result r_none] [[break]]] [putm sources 0 [getm forms i]]
+   [for j i count [
+    [if [ne result r_none] [[break]]] [putm sources 1 [getm forms j]]
+    [for k j count [
+     [if [ne result r_none] [[break]]] [putm sources 2 [getm forms k]]
+     [let slack [r_xbc_slack q target sources weights contradiction]]
+     [if [ne slack nil] [
+      [let ps [r_cg_references p [get64 ids [mul i 8]] [get64 ids [mul j 8]]]]
+      [r_p_push p ps [r_p_number p [get64 ids [mul k 8]]]]
+      [let args [r_cg_list2 p [r_p_text p '1'] [r_p_text p '1']]] [r_p_push p args [r_p_text p '1']]
+      [let text [r_xbc_decimal q slack]] [drop slack] [r_p_push p args [r_p_text p text]] [drop text]
+      [set result [r_nsc_emit q 'lin' ps args d h b]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [drop sources] [drop weights] [for i 0 count [[r_xbc_vec_drop [getm forms i]]]]
+  [drop forms] [drop ids] [r_xbc_vec_drop target] [return result]
+ ]]
+ [fn r_nec_literal v [q:m facts d h b] [
+  [let p [getm q 0]] [let k [r_nsc_emit q 'eval' [r_p_list p] [r_p_list p] d h b]]
+  [r_p_push p facts [r_p_number p k]] [ret]
+ ]]
+ [fn r_nec_facts u64 [q:m d h] [
+  [let p [getm q 0]] [let facts [r_nsc_facts q d h]]
+  [for a 0 2 [
+   [for b 0 2 [
+    [let x [r_cg_integer p a]] [let y [r_cg_integer p b]]
+    [let sum [r_p_apply2 p 'add' x y]] [let product [r_p_apply2 p 'mul' x y]]
+    [let xor_value [r_cg_integer p [select [ne a b] 1 0]]]
+    [let or_value [r_cg_integer p [select [either [eq a 1] [eq b 1]] 1 0]]]
+    [let doubled [r_p_apply2 p 'mul' [r_cg_integer p 2] product]]
+    [r_nec_literal q facts d h [r_p_apply2 p 'eq' [r_p_apply2 p 'sub' sum doubled] xor_value]]
+    [let left_product [r_p_apply2 p 'mul' [r_p_apply2 p 'mul' [r_cg_integer p 2] x] y]]
+    [r_nec_literal q facts d h [r_p_apply2 p 'eq' [r_p_apply2 p 'sub' sum left_product] xor_value]]
+    [r_nec_literal q facts d h [r_p_apply2 p 'eq' [r_p_apply2 p 'sub' sum product] or_value]]
+    [let scaled_or [r_p_apply2 p 'mul' [r_cg_integer p 1] product]]
+    [r_nec_literal q facts d h [r_p_apply2 p 'eq' [r_p_apply2 p 'sub' sum scaled_or] or_value]]
+   ]]
+  ]]
+  [for a 0 5 [
+   [for b 0 5 [
+    [let e [r_p_apply2 p 'eq' [r_cg_word p 64 a] [r_cg_word p 64 b]]]
+    [r_nec_literal q facts d h [r_p_apply2 p 'eq' e [r_p_bool p [eq a b]]]]
+   ]]
+  ]]
+  [for a 0 2 [
+   [for b 0 2 [
+    [let formula [r_p_apply2 p 'and' [r_p_bool p [eq a 1]] [r_p_bool p [eq b 1]]]]
+    [r_nec_literal q facts d h [r_p_apply2 p 'eq' formula [r_p_bool p [both [eq a 1] [eq b 1]]]]]
+   ]]
+  ]]
+  [for a 0 5 [
+   [for b 0 5 [
+    [let x [r_cg_integer p a]] [let y [r_cg_integer p b]]
+    [r_nec_literal q facts d h [r_p_apply2 p 'eq' [r_p_apply2 p 'le' x y] [r_p_bool p [le a b]]]]
+    [r_nec_literal q facts d h [r_p_apply2 p 'eq' [r_p_apply2 p 'lt' x y] [r_p_bool p [lt a b]]]]
+   ]]
+  ]]
+  [return facts]
+ ]]
+])
