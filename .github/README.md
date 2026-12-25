@@ -1,22 +1,16 @@
 # Trame
 
-Trame is a language and verification toolchain for turning a human objective into a checked program. In the first profile, a program takes one unsigned 16-bit input and returns three unsigned 16-bit results. The verifier can check every input, including both sides of each branch.
+Trame is a low-level language for AI-written programs. Its design separates the human objective, the formal contract and the executable. An independent checker tests the compiled bytes against the contract. If the objective is ambiguous, the system must ask the human rather than guess.
 
-[Language guide](../COMPACT.md) · [Standard library](../stdlib/README.md) · [Rust comparisons](../benchmarks/collections/README.md) · [Build and verify](../DEVELOPMENT.md)
+The [UM16 encoder](../progress/provisional/self-host/encoder-01/work/encoder.trame) is written in Trame. Rust hosts the encoder and builds the independent checker.
 
-## Try the compiler written in Trame
+[Language guide](../COMPACT.md) · [Standard library](../stdlib/README.md) · [Development guide](../DEVELOPMENT.md)
 
-The [UM16 compiler](../progress/provisional/self-host/encoder-01/work/encoder.trame) reads raw compact source and emits exact instruction bytes. It calls [five scanner routines](../stdlib/bytes/scan.trame) written in the same language. Rust currently runs the compiler and builds the independent checker.
+## A complete program in eight instructions
 
-```powershell
-cargo run --release --locked --offline --manifest-path progress/provisional/self-host/encoder-01/work/Cargo.toml --target-dir .trame-build/encoder-01 -- examples/split.trame
-```
+The [objective](../examples/split.objective.trc) asks `split` to divide 2,048 units into two parts. Given an unsigned 16-bit input `k`, return `(0, k, 2048 - k)` if `k ≤ 2048` and `(1, 0, 0)` otherwise. The [contract](../examples/split.contract.trc) sets a limit of 16 logical ticks and forbids data memory and external services.
 
-This prints the candidate bytes and their identities. The [bootstrap guide](../progress/provisional/self-host/encoder-01/work/INTERFACE.md) shows how to write a new candidate and independently audit it. See [the complete 65,536-input replay](../progress/provisional/self-host/encoder-01/work/example/audit.trc). Self-rebuilding compiler generations and verified publication are still in development.
-
-## A complete program
-
-This [split program](../examples/split.trame) returns `(0, k, 2048 - k)` for inputs up to 2048 and `(1, 0, 0)` for larger inputs. Register 0 starts with the input. The other registers start at zero.
+In the 84-byte [`split.trame`](../examples/split.trame) program, `!u1` selects UM16, the finite profile of TrameVM. Register 0 holds `k`; the other 15 registers start at zero.
 
 ```text
 !u1
@@ -30,21 +24,49 @@ const 5 1
 ret 5 6 6
 ```
 
-The [objective](../examples/split.objective.trc) carries the words. Its [contract](../examples/split.contract.trc) gives the exact output expression and a 16-tick limit. The source occupies 84 bytes and encodes to a 40-byte UM16 image. The compact successor preserves all instruction encodings and logical observations.
+`ule` tests whether `k ≤ 2048`. When `k` is larger, `br0` jumps to instruction 6 (counting from zero), skipping the subtraction that would wrap around.
 
-## Reproduce the public check
+| Input | Returned values | Logical ticks |
+| ---: | --- | ---: |
+| 100 | `(0, 100, 1948)` | 6 |
+| 2048 | `(0, 2048, 0)` | 6 |
+| 2049 | `(1, 0, 0)` | 5 |
 
-With Node, Rust and locked dependencies available, run these commands from the repository root.
+## Run the public check
+
+The [public exchange](../implementation/exchange/INTERFACE.md) uses a fixed copy of this example. A Rust producer builds the 40-byte UM16 image. A separate checker replays **all 65,536 inputs** at five stages: source, before and after optimization, target and binary. It compares results, control flow and logical ticks.
+
+Run from the repository root in PowerShell. The reference setup uses Rust 1.98.1, Cargo and the Windows x64 MSVC linker. The two `cargo fetch` commands cache the locked dependencies for the exchange and its checker. Skip them if both are already cached.
 
 ```powershell
-node tools/verify.mjs
-cargo run --release --locked --offline --manifest-path implementation/exchange/Cargo.toml --target-dir .trame-build/exchange
+$exchange = 'implementation/exchange/Cargo.toml'
+cargo fetch --locked --manifest-path $exchange
+cargo fetch --locked --manifest-path implementation/inventory/Cargo.toml
+cargo run --release --locked --offline --manifest-path $exchange --target-dir .trame-build/exchange
 ```
 
-The second command checks the public example across five stages. Expect `verification checked`, `status reject` and `released ~`. The example lacks authenticated human intake and independent approval. This deliberate refusal is part of the exercise.
+**Why does a successful run say `status reject`?** The program meets its numerical contract (`verification checked`), but a public example lacks authenticated human intake and independent approval. The check passes only if publication is refused (`refusalVerified +`, `released ~`). A [blind trial](../handbook/TRIAL.md) requires a fresh objective.
 
-## Project status
+## Compile a file yourself
 
-The [development guide](../DEVELOPMENT.md) explains how to inspect accepted work, outstanding tasks and independent reviews. Compact transport 1 is the only live language and exchange format. The [successor decision](../progress/0001-compact.md) defines it. The original delivery, coordinator records and historical reviews retain their exact bytes for audit.
+Unlike the fixed exchange, the Trame encoder reads the file you pass it. To try your own instructions, change the last argument to point to a copy of the example.
 
-Development checks confer no permission to release an executable. A protected live trial and physical performance claims require separate evidence.
+```powershell
+$encoder = 'progress/provisional/self-host/encoder-01/work/Cargo.toml'
+cargo fetch --locked --manifest-path $encoder
+cargo run --release --locked --offline --manifest-path $encoder --target-dir .trame-build/encoder-01 -- examples/split.trame
+```
+
+This prints the candidate bytes in hexadecimal. See the [encoder guide](../progress/provisional/self-host/encoder-01/work/INTERFACE.md) to save and independently audit a candidate, or inspect the [recorded audit](../progress/provisional/self-host/encoder-01/work/example/audit.trc) without building anything.
+
+## Explore the repository
+
+| Start here | What to look for |
+| --- | --- |
+| [Guarded store](../examples/put.trame) · [Standard library](../stdlib/README.md) | How the UM-S systems profile handles bounds checks and caller-provided storage. |
+| [Application syntax](../bootstrap/source/README.md) · [Clock](../bootstrap/surface/sample/main.trame) | A Windows application loop that handles input, updates state and draws a clock. |
+| [Vulkan compute](../bootstrap/gpu/COMPUTE.md) · [Scan](../bootstrap/surface/compute/main.trame) | A device graph that schedules work on GPU buffers. Running it requires Windows and Vulkan 1.3. |
+| [Portable compiler](../bootstrap/portable/README.md) · [Self-hosting plan](../progress/0009-self-hosting.md) | Two generations rebuild the linker and emitter. The checks still share the host parser and type checker. |
+| [Native targets](../bootstrap/rivo/README.md) · [Collection benchmarks](../benchmarks/collections/README.md) | Checked CPU regions for RV64I, x86-64 and AArch64, and separate measurements against Rust. |
+
+Trame 1.5 uses `.trame` for programs and `.trc` for [compact records](../progress/0001-compact.md). The [root README](../README.md) preserves the original 1.4 handoff. For current repository checks (`node tools/verify.mjs` with Node.js 24), follow the [development guide](../DEVELOPMENT.md) and its self-hosting verification schedule.
