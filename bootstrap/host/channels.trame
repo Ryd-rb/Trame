@@ -11,7 +11,10 @@
       [t_insert grants name name]
     ]]
     [d_pin program pin]
-    @tendpoint program|pin|root|grants|timeout=[t_num timeout]
+    [let endpoint [t_table]]
+    [t_insert endpoint 'program' program] [t_insert endpoint 'pin' pin]
+    [t_insert endpoint 'root' root] [t_insert endpoint 'grants' grants]
+    [t_insert endpoint 'timeout' [t_num timeout]]
     [return endpoint]
   ]]
   [fn s_send_files v [dir:m format:m operation:m nonce:m values:m] [
@@ -29,7 +32,7 @@
       [putm bindings i [j_pin name raw]]
       [d_save [t_path path [d_pad i 8]] raw]
     ]]
-    @jindex format=:format|operation=:operation|nonce=:nonce|objects=*bindings
+    [let index [j_record 'format operation nonce objects' [t_four [j_s format] [j_s operation] [j_s nonce] [j_a bindings]]]]
     [d_save [t_path dir 'bindings.trc'] [j_encode index]]
   ]]
   [fn s_received m [dir:m format:m operation:m nonce:m] [
