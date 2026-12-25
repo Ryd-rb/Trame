@@ -238,7 +238,7 @@ these external tools.
 | `collections 7945hx`, `collections z2 [--csv]` | Recalculate the public [collection tables](../../benchmarks/collections/results/report.trame) from the four pinned archives, not new measurements. |
 | `wire_cases` | Recheck the public compact vectors against the original records and schema. This development regression does not replace the historical review. |
 | `disasm` | Compare fresh [native regions](../rivo/x64/INTERFACE.md) with a pinned external static disassembler, without executing the regions. |
-| `clean --plan component ID ...`, `clean --plan tools SESSION ...` | Show the named predecessor caches with complete upstream proofs. Use `rejected` for rejected reviews. Only an explicit `--apply` permits retirement. |
+| `clean --plan component ID ...`, `clean --plan tools SESSION ...` | Show named caches with complete upstream proofs. Use `rejected` for rejected reviews. Only an explicit `--apply` permits retirement. |
 | `focus`, `context-cost` | Derive and measure [development excerpts](../../benchmarks/tokens/README.md) with the checked source scanner. |
 
 The journal reads exact JSON bytes because existing event checksums,
@@ -246,6 +246,13 @@ evidence and review subjects use that representation. New compiler and
 service exchanges use compact records. The disposable journal program
 has a different source list and refuses a live repository. Its fixture
 reader is absent from both coordination and inventory executables.
+
+Retire a campaign's tool builds only after all steps and comparisons
+have finished. The plan checks the exact recipe, originals, build
+receipts, executable identities and retained copies. It refuses unknown
+members. It leaves the installation, logs, receipts and private tools
+alone. After retiring the default signature snapshot, use a fresh
+campaign for any further verification.
 
 The measurement evaluator represents nonnegative binary64 numbers by their
 bit patterns. It converts decimal inputs, adds and divides using integer

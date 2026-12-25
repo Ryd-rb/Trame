@@ -1,0 +1,34 @@
+!s2 (name HostToolContract decls [
+  [fn v_tool_name m [name:m role:m] [
+    [if [t_eq role 'library'] [
+      [d_check [t_eq name 'approval'] 'undeclared library tool']
+      [return 'trame-approval.dll']
+    ]]
+    [if [t_eq name 'verify'] [[return 'recovery-verify.exe']]]
+    [if [t_eq name 'm1_cases'] [[return 'trame-m1-tests.exe']]]
+    [if [t_eq name 'context_cost'] [[return 'context-cost.exe']]]
+    [if [t_word_in name 'export inventory pair closure adversary'] [[return [t_three 'trame-' name '.exe']]]]
+    [return [t_cat name '.exe']]
+  ]]
+  [fn v_index m [rows:m] [
+    [let index [t_table]]
+    [for i 0 [len rows] [
+      [let row [j_items [getm rows i]]]
+      [d_check [eq [len row] 3] 'host declaration width']
+      [let name [j_string [getm row 0]]]
+      [d_try [and [t_ident name] [le [len name] 50]] 'host declaration name' name]
+      [t_insert index name [t_pair [j_string [getm row 1]] [j_texts [getm row 2]]]]
+    ]]
+    [return index]
+  ]]
+  [fn v_host_record m [receipt:m name:m manifest:m packet:m bytes:m] [
+    [j_fields receipt 'format name manifest inputs bytes sha256']
+    [d_check [j_field receipt 'format' 'trame.host.output/1'] 'host receipt format']
+    [d_check [j_field receipt 'name' name] 'host receipt name']
+    [d_check [j_field receipt 'manifest' manifest] 'host receipt recipe']
+    [d_check [j_field receipt 'inputs' packet] 'host receipt packet']
+    [let pin [t_hash bytes]]
+    [d_try [and [eq [len bytes] [j_num receipt 'bytes']] [j_field receipt 'sha256' pin]] 'changed host product' name]
+    [return pin]
+  ]]
+])

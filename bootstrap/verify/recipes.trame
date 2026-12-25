@@ -1,26 +1,4 @@
 !s2 (name HostRecipes decls [
-  [fn v_tool_name m [name:m role:m] [
-    [if [t_eq role 'library'] [
-      [d_check [t_eq name 'approval'] 'undeclared library tool']
-      [return 'trame-approval.dll']
-    ]]
-    [if [t_eq name 'verify'] [[return 'recovery-verify.exe']]]
-    [if [t_eq name 'm1_cases'] [[return 'trame-m1-tests.exe']]]
-    [if [t_eq name 'context_cost'] [[return 'context-cost.exe']]]
-    [if [t_word_in name 'export inventory pair closure adversary'] [[return [t_three 'trame-' name '.exe']]]]
-    [return [t_cat name '.exe']]
-  ]]
-  [fn v_index m [rows:m] [
-    [let index [t_table]]
-    [for i 0 [len rows] [
-      [let row [j_items [getm rows i]]]
-      [d_check [eq [len row] 3] 'host declaration width']
-      [let name [j_string [getm row 0]]]
-      [d_try [and [t_ident name] [le [len name] 50]] 'host declaration name' name]
-      [t_insert index name [t_pair [j_string [getm row 1]] [j_texts [getm row 2]]]]
-    ]]
-    [return index]
-  ]]
   [fn v_verify_part v [group:m path:m host:b] [
     [if [t_word_in group 'system entry'] [
       [d_try [and host [t_word_in path 'bootstrap/host/memory.trame bootstrap/host/io.trame bootstrap/host/files.trame bootstrap/host/output.trame bootstrap/host/digest.trame bootstrap/host/entry.trame']] 'unexpected verifier runtime' path]
@@ -134,13 +112,8 @@
   [fn v_receipt m [name:m label:m path:m] [
     [let entry [j_get v_recipe name]]
     [let receipt [j_compact [d_line [v_job_output label]]]]
-    [j_fields receipt 'format name manifest inputs bytes sha256']
-    [d_check [j_field receipt 'format' 'trame.host.output/1'] 'host receipt format']
-    [d_check [j_field receipt 'name' name] 'host receipt name']
-    [d_check [j_field receipt 'manifest' [v_original v_manifest]] 'host receipt recipe']
-    [d_check [j_field receipt 'inputs' [j_str entry 'inputs']] 'host receipt packet']
-    [let bytes [d_read path 92274688]] [let pin [t_hash bytes]]
-    [d_try [and [eq [len bytes] [j_num receipt 'bytes']] [j_field receipt 'sha256' pin]] 'changed host product' path]
+    [let bytes [d_read path 92274688]]
+    [let pin [v_host_record receipt name [v_original v_manifest] [j_str entry 'inputs'] bytes]]
     [drop bytes]
     [return pin]
   ]]

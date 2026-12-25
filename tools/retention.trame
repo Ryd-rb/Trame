@@ -225,6 +225,14 @@
     [if [eq root nil] [[ret]]]
     [let logs [t_cat 'private/self-host-' id]]
     [let inputs [d_json [d_sub logs 'inputs.json']]]
+    [let configuration [d_sub logs 'build.json']]
+    [if [ne [os_kind configuration] 0] [
+      [let config [d_json configuration]]
+      [if [j_field config 'format' 'trame.reconstruction/1'] [
+        [cl_host_cache root logs id inputs config]
+        [ret]
+      ]]
+    ]]
     [let names [cl_paths root]]
     [if [eq [len names] 0] [[ret]]]
     [let path [d_sub logs 'tools.json']]
