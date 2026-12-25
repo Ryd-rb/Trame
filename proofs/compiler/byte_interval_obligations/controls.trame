@@ -1,0 +1,26 @@
+!s2 (name ByteIntervalControls decls [
+ [fn bi_need v [c:m ok:b detail:m] [[r_need c ok r_internal 0 0 detail] [ret]]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [ss_need c [eq [os_argc] 4] 'usage: byte_interval_cases compiler.trc CODE DEPENDENCIES'] [let frozen [r_read_frozen c [os_arg 1]]] [ss_need c [r_bytes_equal [r_sha256_hex c [getm frozen 2]] ss_manifest_pin] 'interval controls manifest pin differs']
+  [let code [r_file_read c [os_arg 2] 4194304]] [let deps [r_file_read c [os_arg 3] 4194304]] [ss_need c [r_bytes_equal deps [bi_dependencies c]] 'interval controls dependencies differ'] [let tool [r_file_read c [os_arg 0] 33554432]]
+  [let a [bi_bundle c frozen code deps tool]] [let b [bi_bundle c frozen code deps tool]] [bi_need c [eq [r_refvec_len a] 60] 'interval mandatory artifacts omitted']
+  [for j 0 60 [[bi_need c [r_bytes_equal [getm [r_refvec_get c a j] 2] [getm [r_refvec_get c b j] 2]] 'interval regeneration differs']]]
+  [let expected [r_parse_data c '!1 [grant-at-key-0 sum-domain-0 all-stages-0 read-return-0 map-key-equality-0 map-key-transport-0 faults-without-grant-0 grant-at-key-1 sum-domain-1 all-stages-1 read-return-1 map-key-equality-1 map-key-transport-1 faults-without-grant-1 byte-upper-256 quotient-nonnegative residue-128 existence-128 uniqueness-128 residue-64 existence-64 uniqueness-64 logical-nonvacuity-0 logical-nonvacuity-1 logical-nonvacuity-2]' 0]]
+  [for j 0 25 [
+   [let at [add 9 [mul j 2]]] [let raw [getm [r_refvec_get c a at] 2]] [let p [r_parse_data c raw 0]] [bi_need c [eq [r_node_get p [r_root p] 48] 1] 'interval shard not single-root'] [let row [r_child p [r_root p] 0]] [let seq [r_child p row 1]]
+   [bi_need c [r_bytes_equal [r_text p [r_child p row 0]] [r_text expected [r_child expected [r_root expected] j]]] 'interval mandatory root order differs'] [bi_need c [eq [r_node_get p seq 48] 3] 'interval D/H/B malformed']
+   [if [lt j 14] [[let baseline [either [eq [rem j 7] 4] [either [eq [rem j 7] 5] [eq [rem j 7] 6]]]] [bi_need c [eq [r_node_get p [r_child p seq 1] 48] [select baseline 29 30]] 'grant or no-grant hypotheses changed']]]
+   [let problem [r_parse_data c [getm [r_refvec_get c a [add at 1]] 2] 0]] [bi_need c [eq [r_node_get problem [r_root problem] 48] 10] 'interval problem input omitted'] [let last [r_child problem [r_root problem] 9]]
+   [bi_need c [r_bytes_equal [r_text problem [r_field problem last 'name']] 'goals'] 'interval final role differs'] [bi_need c [r_bytes_equal [r_text problem [r_field problem last 'sha256']] [r_sha256_hex c raw]] 'interval goals pin differs'] [r_parser_drop p] [r_parser_drop problem]
+  ]]
+  [let capture [bt_capture c frozen code]]
+  [for word 2 [div [get64 [getm capture 2] 0] 8] [
+   [let bad [r_bytes_copy c code 0 [len code]]] [let at [mul word 8]] [put8 bad at [xor [get8 bad at] 1]] [let caught [r_refs c 1]] [let unused [attempt [bt_capture c frozen bad] caught]] [bi_need c [ne [getm caught 0] nil] 'altered selected byte_at word accepted'] [bi_need c [eq [get64 [getm [getm caught 0] 0] 0] r_divergence] 'interval word mutation failed for unrelated reason'] [drop bad]
+  ]]
+  [let state [bt_state c 0 0]] [putm state 0 [ms_z c 0]] [putm state 1 [ms_z c 1]] [putm state 3 [ms_z c 0]] [putm state 4 [ms_z c 1]] [putm state 5 '+'] [putm state 6 '+'] [putm state 7 [ms_put c [getm state 7] [ms_z c 0] '+']] [putm state 10 [ms_z c 1]] [let old_p [getm state 8]]
+  [putm state 8 [ms_put c old_p [ms_z c 0] [ms_z c 0]]] [let bad_model [bi_model c state '[word 16 \'256\']']] [putm state 8 [ms_put c old_p [ms_z c 0] [ms_z c 1]]] [let good_model [bi_model c state '[word 16 \'256\']']]
+  [bi_need c [not [r_bytes_equal [getm bad_model 6] [getm good_model 6]]] 'permission mutation did not change first-fault expression'] [bi_need c [not [r_bytes_equal [getm bad_model 5] [getm good_model 5]]] 'permission mutation did not change definedness']
+  [let changed [bi_roots c '[word 16 \'255\']' '[word 16 \'256\']']] [let normal [bi_roots c '[word 16 \'256\']' '[word 16 \'256\']']] [bi_need c [not [r_bytes_equal [getm [r_refvec_get c changed 3] 1] [getm [r_refvec_get c normal 3] 1]]] 'literal mutation did not change return goal']
+  [r_write_text c 1 '!1 (format trame.byte-interval-controls/1 status development-pass)'] [ss_need c [eq [os_flush 1] 0] 'interval control flush failed'] [return 0]
+ ]]
+])

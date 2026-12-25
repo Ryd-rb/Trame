@@ -1,0 +1,46 @@
+!s2 (name ByteIntervalDriver decls [
+ [const bi_tools 'proofs/compiler/byte_interval_obligations/tools.trc']
+ [fn bi_dependencies m [c:m] [
+  [let bytes [r_file_read c bi_tools 4194304]] [let parser [r_parse_record c bytes 0]]
+  [ss_need c [r_bytes_equal [r_canonical_document c parser] '!1 (format trame.host/1 groups [[system host [bootstrap/host/memory.trame bootstrap/host/io.trame bootstrap/host/files.trame bootstrap/host/output.trame bootstrap/host/digest.trame]] [entry host [bootstrap/host/entry.trame]] [independent source [bootstrap/recovery/trame/core.trame bootstrap/recovery/trame/containers.trame bootstrap/recovery/trame/compact.trame bootstrap/recovery/trame/canonical.trame bootstrap/recovery/trame/wide.trame bootstrap/recovery/trame/files.trame bootstrap/recovery/trame/program.trame bootstrap/recovery/trame/source.trame bootstrap/recovery/trame/words.trame bootstrap/recovery/trame/source_files.trame]] [scalar_step_library source [proofs/compiler/scalar_step_obligations/decode.trame proofs/compiler/scalar_step_obligations/terms.trame proofs/compiler/scalar_step_obligations/driver.trame]] [pointer_library source [proofs/compiler/pointer_step_obligations/terms.trame proofs/compiler/pointer_step_obligations/driver.trame]] [memory_terms source [proofs/compiler/memory_step_obligations/terms.trame]] [byte_at_library source [proofs/compiler/byte_at_trace_obligations/decode.trame proofs/compiler/byte_at_trace_obligations/model.trame proofs/compiler/byte_at_trace_obligations/driver.trame]] [interval_library source [proofs/compiler/byte_interval_obligations/terms.trame proofs/compiler/byte_interval_obligations/driver.trame]] [interval_cli source [proofs/compiler/byte_interval_obligations/cli.trame]] [interval_controls source [proofs/compiler/byte_interval_obligations/controls.trame]]] programs [[byte_interval_library library [system independent scalar_step_library pointer_library memory_terms byte_at_library interval_library]] [byte_interval command [system entry independent scalar_step_library pointer_library memory_terms byte_at_library interval_library interval_cli]] [byte_interval_cases command [system entry independent scalar_step_library pointer_library memory_terms byte_at_library interval_library interval_controls]]])'] 'interval admitted tool closure changed']
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 (files ['] [ps_dep_row c out bi_tools bytes]
+  [let groups [r_field parser [r_root parser] 'groups']] [let group [r_node_get parser groups 32]] [let seen [r_map c 512]]
+  [while [ne group 0] [
+   [let paths [r_child parser group 2]] [let item [r_node_get parser paths 32]]
+   [while [ne item 0] [[let path [r_text parser item]] [ss_need c [r_path_relative path] 'unsafe interval dependency'] [let raw [r_file_read c path 4194304]] [let id [os_identity path]] [ss_need c [ne id nil] 'interval dependency has no identity'] [let fresh [r_map_insert c seen id 1]] [ss_need c fresh 'interval dependency alias'] [ss_space c out] [ps_dep_row c out path raw] [set item [r_node_get parser item 56]]]] [set group [r_node_get parser group 56]]
+  ]]
+  [let specs [r_refs c 8]] [putm specs 0 'design/spec/03-systems.md'] [putm specs 1 'design/spec/12-proof-kernel.md'] [putm specs 2 'design/spec/13-systems-format.md'] [putm specs 3 'progress/0001-compact.md'] [putm specs 4 'proofs/compiler/scalar_step_obligations/INTERFACE.md'] [putm specs 5 'proofs/compiler/memory_step_obligations/INTERFACE.md'] [putm specs 6 'proofs/compiler/pointer_step_obligations/INTERFACE.md'] [putm specs 7 'proofs/compiler/byte_at_trace_obligations/INTERFACE.md']
+  [for j 0 8 [[let path [getm specs j]] [ss_space c out] [ps_dep_row c out path [r_file_read c path 4194304]]]] [ss_text c out '] format trame.byte-interval-dependencies/1)'] [return [r_buffer_finish c out]]
+ ]]
+ [fn bi_bundle m [c:m frozen:m code:m deps:m tool:m] [
+  [let base [bt_bundle c frozen code deps tool]] [let capture [bt_capture c frozen code]] [let program [getm frozen 3]] [let eof [r_refvec_get c [getm [r_block program [r_function program 0] 2] 3] 0]]
+  [let roots [bi_roots c [ss_literal c [getm eof 3] 0] [ss_literal c [getm capture 1] 0]]] [let artifacts [r_refvec c 64 64]]
+  [for j 0 9 [[let row [r_refvec_get c base j]] [ss_art c artifacts [getm row 0] [getm row 1] [getm row 2]]]]
+  [putm [r_refvec_get c artifacts 7] 2 '!1 (format trame.byte-interval-scope/1 function byte_at model bounded-int/1 ordinal 0 p68-gaps open status open)']
+  [for j 0 25 [
+   [let row [r_refvec_get c roots j]] [let out [r_buffer c 4096 16777216]] [ss_text c out '!1 [['] [r_atom c out [getm row 0]] [ss_space c out] [ss_text c out [getm row 1]] [ss_text c out ']]']
+   [let goal [ss_id c 'goals-' j]] [let problem [ss_id c 'problem-' j]] [ss_art c artifacts goal [r_concat c goal '.trc'] [r_buffer_finish c out]] [ss_art c artifacts problem [r_concat c problem '.trc'] nil]
+  ]]
+  [let roles [r_buffer c 2048 1048576]] [ss_text c roles '!1 (format trame.byte-interval-roles/1 roles [']
+  [for j 0 [r_refvec_len artifacts] [[if [ne j 0] [[ss_space c roles]]] [let row [r_refvec_get c artifacts j]] [ss_text c roles '['] [r_atom c roles [getm row 0]] [ss_space c roles] [r_atom c roles [getm row 1]] [ss_text c roles ']']]] [ss_text c roles '])'] [putm [r_refvec_get c artifacts 8] 2 [r_buffer_finish c roles]]
+  [let prefix [ss_problem_prefix c artifacts]] [for j 0 25 [[let at [add 9 [mul j 2]]] [putm [r_refvec_get c artifacts [add at 1]] 2 [ss_problem_with_prefix c prefix [getm [r_refvec_get c artifacts at] 2]]]]]
+  [let manifest [r_buffer c 2048 1048576]] [ss_text c manifest '!1 (artifacts [']
+  [for j 0 [r_refvec_len artifacts] [[if [ne j 0] [[ss_space c manifest]]] [let row [r_refvec_get c artifacts j]] [ss_text c manifest '['] [r_atom c manifest [getm row 0]] [ss_space c manifest] [ss_text c manifest [ss_pin c [getm row 2]]] [ss_text c manifest ']']]]
+  [ss_text c manifest '] format trame.byte-interval-bundle/1 status open unproved [physical-word-int euclidean-interpretation order-to-key-equality caller-grants allocation-representation p68-judgments operational-coverage])'] [ss_art c artifacts 'manifest' 'manifest.trc' [r_buffer_finish c manifest]] [return artifacts]
+ ]]
+ [fn bi_revalidate v [c:m frozen:m code:m deps:m tool:m] [
+  [let again [r_read_frozen c [os_arg 2]]] [ss_need c [both [r_bytes_equal [getm frozen 0] [getm again 0]] [both [r_bytes_equal [getm frozen 1] [getm again 1]] [r_bytes_equal [getm frozen 2] [getm again 2]]]] 'interval originals changed']
+  [ss_need c [r_bytes_equal code [r_file_read c [os_arg 3] 4194304]] 'interval code changed'] [ss_need c [r_bytes_equal deps [r_file_read c [os_arg 4] 4194304]] 'interval descriptor changed'] [ss_need c [r_bytes_equal deps [bi_dependencies c]] 'interval dependencies changed'] [ss_need c [r_bytes_equal tool [r_file_read c [os_arg 0] 33554432]] 'interval tool changed'] [ret]
+ ]]
+ [fn bi_cli v [c:m] [
+  [if [eq [os_argc] 3] [[ss_need c [r_bytes_equal [os_arg 1] 'dependencies'] 'unknown interval command'] [r_file_write c [os_arg 2] [bi_dependencies c]] [ret]]]
+  [ss_need c [eq [os_argc] 6] 'usage: byte_interval emit|check compiler.trc CODE DEPENDENCIES DIRECTORY'] [let emit [r_bytes_equal [os_arg 1] 'emit']] [ss_need c [either emit [r_bytes_equal [os_arg 1] 'check']] 'unknown interval command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [ss_need c [r_bytes_equal [r_sha256_hex c [getm frozen 2]] ss_manifest_pin] 'interval compiler manifest pin differs'] [let code [r_file_read c [os_arg 3] 4194304]] [let deps [r_file_read c [os_arg 4] 4194304]] [ss_need c [r_bytes_equal deps [bi_dependencies c]] 'interval dependency bytes differ'] [let tool [r_file_read c [os_arg 0] 33554432]] [let artifacts [bi_bundle c frozen code deps tool]] [let dir [os_arg 5]]
+  [bi_revalidate c frozen code deps tool] [if emit [[r_fresh_directory c dir]]]
+  [for pass 0 2 [
+   [if [either [not emit] [eq pass 1]] [[let names [os_list dir 64]] [ss_need c [ne names nil] 'interval directory cannot be listed'] [ss_need c [eq [len names] [r_refvec_len artifacts]] 'interval directory not closed']]]
+   [for j 0 [r_refvec_len artifacts] [[let row [r_refvec_get c artifacts j]] [let path [r_path_join c dir [getm row 1]]] [if [both emit [eq pass 0]] [[r_file_write c path [getm row 2]]] [[r_compare_bytes c [getm row 2] [r_file_read c path 33554432] [getm row 0]]]]]]
+  ]]
+  [bi_revalidate c frozen code deps tool] [r_write_text c 1 '!1 (format trame.byte-interval-result/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'interval flush failed'] [ret]
+ ]]
+])
