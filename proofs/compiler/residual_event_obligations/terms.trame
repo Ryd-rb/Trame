@@ -1,0 +1,85 @@
+!s2 (name ResidualEventTerms decls [
+ [fn re_copy v [c:m out:m p:m node lift slots:m] [
+  [if [ne [r_node_get p node 0] r_list] [[r_canonical_value c out p node 0] [ret]]]
+  [let count [r_node_get p node 48]]
+  [if [gt count 0] [
+   [let head [r_child p node 0]]
+   [if [eq [r_node_get p head 0] r_string] [
+    [let tag [r_text p head]]
+    [if [r_bytes_equal tag 'v'] [
+     [r_arity p node 2] [let index [r_uint p [r_child p node 1]]]
+     [ss_need c [le index [sub 4294967295 lift]] 'lifted variable outside kernel index range']
+     [if [ne slots nil] [
+      [ss_need c [lt index [len slots]] 'substitution index outside bridge context'] [ss_text c out [getm slots index]]
+     ] [[ss_text c out [ss_v c [add index lift]]]]]
+     [ret]
+    ]]
+    [ss_need c [not [either [r_bytes_equal tag 'all'] [r_bytes_equal tag 'some']]] 'unexpected binder in first-order conversion/bridge substitution']
+   ]]
+  ]]
+  [ss_text c out '[']
+  [for j 0 count [[if [ne j 0] [[ss_space c out]]] [re_copy c out p [r_child p node j] lift slots]]]
+  [ss_text c out ']'] [ret]
+ ]]
+ [fn re_lift m [c:m expression:m] [
+  [let p [r_parse_data c [r_concat c '!1 ' expression] 0]] [let out [r_buffer c 256 4194304]]
+  [re_copy c out p [r_root p] 5 nil] [r_parser_drop p] [return [r_buffer_finish c out]]
+ ]]
+ [fn re_slots m [c:m item:m] [
+  [let op [get64 [getm item 0] 0]] [let target [get64 [getm item 0] 8]] [let slots [r_refs c 14]]
+  [ss_need c [eq op target] 'P103 shared-opcode constructor requires actual source/target opcode equality']
+  [putm slots 13 [re_lift c [cv_defined c op [getm item 1] [getm item 2] 0]]]
+  [putm slots 12 [re_lift c [cv_defined c target [getm item 3] [getm item 4] 1]]]
+  [putm slots 11 [re_lift c [cv_result c op [getm item 1] [getm item 2] 0]]]
+  [putm slots 10 [re_lift c [cv_result c target [getm item 3] [getm item 4] 1]]]
+  [putm slots 9 '[v 8]'] [putm slots 8 '[v 7]'] [putm slots 7 '[v 5]']
+  [putm slots 6 [si_nat c op]] [putm slots 5 '[v 1]'] [putm slots 4 '[v 0]']
+  [putm slots 3 '[v 4]'] [putm slots 2 '[v 3]'] [putm slots 1 '[v 2]'] [putm slots 0 '[v 6]']
+  [return slots]
+ ]]
+ [fn re_seq m [c:m item:m fault:b] [
+  [let op [get64 [getm item 0] 0]] [let target [get64 [getm item 0] 8]]
+  [let raw [cv_sequent c op [getm item 1] [getm item 2] target [getm item 3] [getm item 4]]]
+  [let p [r_parse_data c [r_concat c '!1 ' raw] 0]] [let root [r_root p]] [r_arity p [r_child p root 0] 6]
+  [let slots [re_slots c item]]
+  [let bridge [r_parse_data c [r_concat c '!1 ' [se_sequent c [ss_sort c [get64 [getm item 2] 0]] fault]] 0]]
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '[[']
+  [let d [r_child p root 0]]
+  [for j 0 6 [[if [ne j 0] [[ss_space c out]]] [r_canonical_value c out p [r_child p d j] 0]]]
+  [ss_text c out ' [Map Nat Nat] Nat Int Nat Nat] ['] [let h [r_child p root 1]]
+  [for j 0 [r_node_get p h 48] [[if [ne j 0] [[ss_space c out]]] [re_copy c out p [r_child p h j] 5 nil]]]
+  [ss_text c out ' [eq [read [v 4] [v 1]] [v 0]] ']
+  [ss_text c out [select fault [si_not c [getm slots 13]] [getm slots 13]]] [ss_text c out '] ']
+  [re_copy c out bridge [r_child bridge [r_root bridge] 2] 0 slots] [ss_text c out ']']
+  [r_parser_drop bridge] [r_parser_drop p] [return [r_buffer_finish c out]]
+ ]]
+ [fn re_id m [c:m index fault:b] [[return [r_concat c [ss_id c 'residual.conversion-' index] [select fault '.fault' '.success']]]]]
+ [fn re_feasibility m [c:m item:m] [
+  [if [eq [get64 [getm item 0] 0] 30] [[return 'total-bits-fault-infeasible']]]
+  [let args [getm item 1]] [let input [get64 args 0]] [let output [get64 [getm item 2] 0]]
+  [let iw [r_type_width input]] [let ow [r_type_width output]] [let ins [r_type_signed input]] [let outs [r_type_signed output]]
+  [if [eq [get64 args 8] r_none] [
+   [let lo [get64 args 16]] [let hi [get64 args 24]] [let negative [r_w_sign lo hi input]] [let allowed -]
+   [if [either [not negative] outs] [
+    [let scratch [r_alloc c 32]] [r_w_magnitude scratch 0 lo hi input]
+    [if outs [
+     [r_w_left scratch 16 1 0 [sub ow 1]]
+     [if [not negative] [[r_w_minus scratch 16 [get64 scratch 16] [get64 scratch 24] 1 0]]]
+    ] [[r_w_mask scratch 16 ow]]]
+    [set allowed [not [r_w_less [get64 scratch 16] [get64 scratch 24] [get64 scratch 0] [get64 scratch 8]]]] [drop scratch]
+   ]]
+   [return [select allowed 'cast-literal-fault-infeasible' 'cast-literal-success-infeasible']]
+  ]]
+  [if [either [both [eq ins outs] [ge ow iw]] [both [both [not ins] outs] [gt ow iw]]] [[return 'cast-type-range-fault-infeasible']]]
+  [return 'cast-branch-feasibility-open']
+ ]]
+ [fn re_goals m [c:m item:m index] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 [']
+  [for branch 0 2 [
+   [if [ne branch 0] [[ss_space c out]]] [ss_text c out '[']
+   [r_atom c out [re_id c index [eq branch 1]]]
+   [ss_space c out] [ss_text c out [re_seq c item [eq branch 1]]] [ss_text c out ']']
+  ]]
+  [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+])
