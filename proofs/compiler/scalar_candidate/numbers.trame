@@ -1,0 +1,60 @@
+!s2 (name CompilerScalarCandidateNumbers decls [
+ [fn r_sc_big_copy m [proof:m value:m] [
+  [return [r_bytes_copy [getm proof 0] value 0 r_big_stride]]
+ ]]
+ [fn r_sc_big_order i64 [proof:m first:m second:m] [
+  [let pool [getm proof 3]] [copy pool 0 first 0 r_big_stride]
+  [copy pool r_big_stride second 0 r_big_stride] [return [r_big_order pool 0 1]]
+ ]]
+ [fn r_sc_integer m [q:m term] [
+  [let proof [getm q 0]] [let c [getm proof 0]]
+  [if [not [r_p_form proof term 'z' 2]] [[return nil]]]
+  [let atom [r_p_at proof term 1]]
+  [if [ne [r_p_kind proof atom] r_string] [[return nil]]]
+  [let text [r_p_string proof atom]] [let count [len text]]
+  [if [either [eq count 0] [gt count 1235]] [[return nil]]]
+  [let negative [eq [get8 text 0] 45]] [let begin [select negative 1 0]]
+  [if [le count begin] [[return nil]]]
+  [if [both [eq [get8 text begin] 48] [either negative [ne [sub count begin] 1]]] [[return nil]]]
+  [let result [r_alloc c r_big_stride]] [let pool [getm proof 3]]
+  [r_big_small result 0 0] [r_big_small pool 1 10]
+  [for index begin count [
+   [r_sc_tick q 1] [let digit [get8 text index]]
+   [if [not [both [ge digit 48] [le digit 57]]] [[drop result] [return nil]]]
+   [copy pool 0 result 0 r_big_stride] [r_big_small pool 2 [sub digit 48]]
+   [r_big_product c pool 3 0 1] [r_big_add c pool 0 3 2 -]
+   [copy result 0 pool 0 r_big_stride]
+  ]]
+  [if [both negative [ne [r_big_used result 0] 0]] [[put64 result 8 1]]]
+  [return result]
+ ]]
+ [fn r_sc_difference m [q:m first:m second:m strict:b] [
+  [let proof [getm q 0]] [let c [getm proof 0]] [let pool [getm proof 3]]
+  [copy pool 0 first 0 r_big_stride] [copy pool r_big_stride second 0 r_big_stride]
+  [r_big_add c pool 2 0 1 +]
+  [if strict [
+   [r_big_copy pool 0 2] [r_big_small pool 1 1] [r_big_add c pool 2 0 1 +]
+  ]]
+  [return [r_bytes_copy c pool [mul 2 r_big_stride] r_big_stride]]
+ ]]
+ [fn r_sc_big_text m [q:m value:m] [
+  [let proof [getm q 0]] [let c [getm proof 0]]
+  [r_need c [not [r_big_negative value 0]] r_internal 0 0 'candidate slack must be nonnegative before serialization']
+  [if [eq [r_big_used value 0] 0] [[return [r_bytes_copy c '0' 0 1]]]]
+  [let current [r_sc_big_copy proof value]] [let digits [r_alloc c 1234]] [let used 0]
+  [while [ne [r_big_used current 0] 0] [
+   [r_sc_tick q 1] [let carry 0] [let index [r_big_used current 0]]
+   [while [gt index 0] [
+    [set index [sub index 1]]
+    [let combined [add [shl carry 32] [r_big_limb current 0 index]]]
+    [r_big_put current 0 index [div combined 10]] [set carry [rem combined 10]]
+   ]]
+   [r_big_normalize c current 0]
+   [r_need c [lt used 1234] r_unsupported 0 used 'candidate decimal slack exceeds integer budget']
+   [put8 digits used [add 48 carry]] [set used [add used 1]]
+  ]]
+  [let result [r_alloc c used]]
+  [for index 0 used [[put8 result index [get8 digits [sub [sub used 1] index]]]]]
+  [drop current] [drop digits] [return result]
+ ]]
+])
