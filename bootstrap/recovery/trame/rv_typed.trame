@@ -1,0 +1,93 @@
+!s2 (name RecoveryRVTyped decls [
+ [fn r_rv_reg u64 [p:m n] [[return [r_rv_num p n 31]]]]
+ [fn r_rv_typed m [c:m p:m rows] [
+  [let count [r_rv_list p rows]] [r_need c [both [gt count 0] [le count 16384]] r_unsupported 0 0 'RV typed instruction inventory exceeds1..16384']
+  [let bytes [r_alloc c [mul count 4]]] [let native [r_n_new c 2 bytes]] [let record [r_alloc c 112]]
+  [let row [r_node_get p rows 32]]
+  [for pc 0 count [
+   [r_need c [both [eq [r_node_get p row 0] r_record] [eq [r_node_get p row 48] 2]] r_invalid 0 pc 'RV instruction requires one externally tagged field']
+   [let op [r_text p [r_child p row 0]]] [let args [r_child p row 1]] [let at [mul pc 4]] [let encoded 0]
+   [r_n_reset record at [add at 4] 64]
+   [if [r_bytes_equal op 'Jal'] [
+    [let displacement [r_rv_num p args 4294967295]]
+    [r_need c [both [either [le displacement 1048574] [ge displacement 4293918720]] [eq [rem displacement 4] 0]] r_invalid 0 pc 'RV JAL displacement invalid']
+    [let value [and displacement 0x1fffff]]
+    [set encoded [or 0x6f [or [shl [lsr value 20] 31] [or [shl [and [lsr value 1] 1023] 21] [or [shl [and [lsr value 11] 1] 20] [shl [and [lsr value 12] 255] 12]]]]]]
+    [put64 record 0 r_n_jump] [put64 record 72 [r_n_target c at displacement 32 1 at 'RV JAL displacement invalid']]
+   ] [
+    [let upper [r_bytes_equal op 'Lui']] [r_arity p args [select upper 2 3]]
+    [let destination [r_rv_reg p [r_child p args 0]]] [let first [select upper 0 [r_rv_reg p [r_child p args 1]]]]
+    [put64 record 8 destination] [put64 record 16 first]
+    [if upper [
+     [let immediate [r_rv_num p [r_child p args 1] 1048575]] [set encoded [or 0x37 [or [shl destination 7] [shl immediate 12]]]]
+     [put64 record 0 r_n_imm] [put64 record 48 [r_n_sign [shl immediate 12] 32]]
+    ] [
+     [let branch [either [r_bytes_equal op 'Beq'] [either [r_bytes_equal op 'Bne'] [either [r_bytes_equal op 'Bltu'] [either [r_bytes_equal op 'Bgeu'] [either [r_bytes_equal op 'Blt'] [r_bytes_equal op 'Bge']]]]]]]
+     [if branch [
+      [let second first] [set first destination] [let displacement [r_rv_num p [r_child p args 2] 4294967295]]
+      [r_need c [both [either [le displacement 4094] [ge displacement 4294963200]] [eq [rem displacement 4] 0]] r_invalid 0 pc 'RV branch displacement invalid']
+      [let f3 [select [r_bytes_equal op 'Beq'] 0 [select [r_bytes_equal op 'Bne'] 1 [select [r_bytes_equal op 'Blt'] 4 [select [r_bytes_equal op 'Bge'] 5 [select [r_bytes_equal op 'Bltu'] 6 7]]]]]]
+      [let value [and displacement 8191]]
+      [set encoded [or 0x63 [or [shl f3 12] [or [shl first 15] [or [shl second 20] [or [shl [lsr value 12] 31] [or [shl [and [lsr value 5] 63] 25] [or [shl [and [lsr value 1] 15] 8] [shl [and [lsr value 11] 1] 7]]]]]]]]]
+      [put64 record 0 r_n_branch] [put64 record 88 1] [put64 record 16 first] [put64 record 24 second]
+      [put64 record 40 [select [le f3 1] f3 [select [ge f3 6] [sub f3 4] [add f3 2]]]]
+      [put64 record 72 [r_n_target c at displacement 32 1 at 'RV branch displacement invalid']]
+     ] [
+      [let shift [either [r_bytes_equal op 'Slli'] [r_bytes_equal op 'Srli']]]
+      [if shift [
+       [let amount [r_rv_num p [r_child p args 2] 63]] [let left [r_bytes_equal op 'Slli']]
+       [set encoded [or 0x13 [or [shl destination 7] [or [shl [select left 1 5] 12] [or [shl first 15] [shl amount 20]]]]]]
+       [put64 record 0 [select left r_n_left r_n_right]] [put64 record 48 amount]
+      ] [
+       [let immediateForm [either [r_bytes_equal op 'Addi'] [either [r_bytes_equal op 'Andi'] [either [r_bytes_equal op 'Ori'] [either [r_bytes_equal op 'Xori'] [r_bytes_equal op 'Sltiu']]]]]]
+       [if immediateForm [
+        [let immediate [r_rv_num p [r_child p args 2] 4294967295]]
+        [r_need c [either [le immediate 2047] [ge immediate 4294965248]] r_invalid 0 pc 'RV signed I-immediate out of range']
+        [let f3 [select [r_bytes_equal op 'Addi'] 0 [select [r_bytes_equal op 'Sltiu'] 3 [select [r_bytes_equal op 'Xori'] 4 [select [r_bytes_equal op 'Ori'] 6 7]]]]]
+        [set encoded [or 0x13 [or [shl destination 7] [or [shl f3 12] [or [shl first 15] [shl [and immediate 4095] 20]]]]]]
+        [put64 record 0 [select [eq f3 0] r_n_add [select [eq f3 3] r_n_less [select [eq f3 4] r_n_xor [select [eq f3 6] r_n_or r_n_and]]]]]
+        [put64 record 48 [r_n_sign immediate 32]]
+       ] [
+        [let second [r_rv_reg p [r_child p args 2]]] [let f3 0] [let f7 0] [let operation 0]
+        [if [r_bytes_equal op 'Add'] [[set operation r_n_add]]]
+        [if [r_bytes_equal op 'Sub'] [[set operation r_n_sub] [set f7 32]]]
+        [if [r_bytes_equal op 'Sll'] [[set operation r_n_left] [set f3 1]]]
+        [if [r_bytes_equal op 'Sltu'] [[set operation r_n_less] [set f3 3]]]
+        [if [r_bytes_equal op 'Xor'] [[set operation r_n_xor] [set f3 4]]]
+        [if [r_bytes_equal op 'Srl'] [[set operation r_n_right] [set f3 5]]]
+        [if [r_bytes_equal op 'Or'] [[set operation r_n_or] [set f3 6]]]
+        [if [r_bytes_equal op 'And'] [[set operation r_n_and] [set f3 7]]]
+        [r_need c [ne operation 0] r_unsupported 0 pc 'RV typed operation outside reviewed pure subset']
+        [set encoded [or 0x33 [or [shl destination 7] [or [shl f3 12] [or [shl first 15] [or [shl second 20] [shl f7 25]]]]]]]
+        [put64 record 0 operation] [put64 record 24 second]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [put32 bytes at encoded] [r_n_append native record] [set row [r_node_get p row 56]]
+  ]]
+  [drop record] [r_n_finish native] [return native]
+ ]]
+ [fn r_rv_um_name m [opcode] [
+  [if [eq opcode 1] [[return 'const']]] [if [eq opcode 2] [[return 'mov']]] [if [eq opcode 3] [[return 'addw']]]
+  [if [eq opcode 4] [[return 'subw']]] [if [eq opcode 5] [[return 'ule']]] [if [eq opcode 6] [[return 'eq']]]
+  [if [eq opcode 7] [[return 'and']]] [if [eq opcode 8] [[return 'xor']]] [if [eq opcode 9] [[return 'or']]]
+  [if [eq opcode 10] [[return 'shr']]] [if [eq opcode 11] [[return 'shl']]] [if [eq opcode 12] [[return 'mulw']]]
+  [if [eq opcode 13] [[return 'ult']]] [if [eq opcode 16] [[return 'br0']]] [if [eq opcode 17] [[return 'jmp']]] [return 'ret']
+ ]]
+ [fn r_rv_source_tuples v [c:m p:m rows source:m] [
+  [r_arity p rows [r_u_count source]] [let row [r_node_get p rows 32]]
+  [for pc 0 [r_u_count source] [
+   [let at [add 8 [mul pc 4]]] [let opcode [get8 source at]]
+   [let short [either [eq opcode 1] [either [eq opcode 2] [eq opcode 16]]]]
+   [let count [select [eq opcode 17] 2 [select short 3 4]]] [r_arity p row count]
+   [r_need c [r_bytes_equal [r_text p [r_child p row 0]] [r_rv_um_name opcode]] r_invalid 0 pc 'RV source operation differs']
+   [for index 1 count [
+    [let expected [get8 source [add at index]]]
+    [if [either [eq opcode 17] [both [ne opcode 2] [both short [eq index 2]]]] [[set expected [r_u_immediate source pc]]]]
+    [r_need c [eq [r_rv_num p [r_child p row index] 2147483647] expected] r_invalid 0 pc 'RV source operand differs']
+   ]] [set row [r_node_get p row 56]]
+  ]] [ret]
+ ]]
+])

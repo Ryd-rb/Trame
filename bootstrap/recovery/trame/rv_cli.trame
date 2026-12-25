@@ -1,0 +1,42 @@
+!s2 (name RecoveryRVCLI decls [
+ [fn r_rv_disk m [c:m directory:m] [
+  [r_need c [eq [os_kind directory] 2] r_io 0 0 'RV closure path is not a plain ordinary directory']
+  [let names [os_list directory 257]] [r_need c [ne names nil] r_invalid 0 0 'RV closure contains linked/nonregular/excess objects']
+  [r_need c [le [len names] 256] r_invalid 0 0 'RV closure contains linked/nonregular/excess objects']
+  [let bytes [r_refs c [len names]]] [let total 0]
+  [for index 0 [len names] [
+   [let path [r_path_join c directory [getm names index]]]
+   [r_need c [eq [os_kind path] 1] r_invalid 0 0 'RV closure contains linked/nonregular/excess objects']
+   [let raw [r_file_read c path 4194304]] [drop path]
+   [r_need c [le [len raw] [sub 67108864 total]] r_unsupported 0 0 'RV closure aggregate exceeds64MiB'] [set total [add total [len raw]]] [putm bytes index raw]
+  ]] [return [r_rv_closure c names bytes]]
+ ]]
+ [fn r_rv_revalidate v [closure:m directory:m] [
+  [let c [getm closure 0]] [r_need c [eq [os_kind directory] 2] r_io 0 0 'RV closure directory changed while checking']
+  [let names [os_list directory 257]] [r_need c [ne names nil] r_invalid 0 0 'RV closure inventory changed while checking']
+  [r_need c [eq [len names] [len [getm closure 1]]] r_invalid 0 0 'RV closure member disappeared while checking']
+  [let seen [r_map c 256]]
+  [for index 0 [len names] [
+   [let name [getm names index]] [let found [r_map_find c [getm closure 3] name]] [let added [r_map_insert c seen name index]]
+   [r_need c [both [ne found r_none] added] r_invalid 0 0 'RV closure inventory changed while checking']
+   [let path [r_path_join c directory name]] [r_need c [eq [os_kind path] 1] r_invalid 0 0 'RV closure inventory changed while checking']
+   [let fresh [r_file_read c path 4194304]] [drop path] [r_compare_bytes c [getm [getm closure 2] found] fresh 'RV closure revalidation'] [drop fresh]
+  ]] [r_map_drop seen] [for index 0 [len names] [[drop [getm names index]]]] [drop names] [ret]
+ ]]
+ [fn r_rv_disk_drop v [closure:m] [
+  [let names [getm closure 1]] [let bytes [getm closure 2]] [r_rv_closure_drop closure]
+  [for index 0 [len names] [[drop [getm names index]] [drop [getm bytes index]]]] [drop names] [drop bytes] [ret]
+ ]]
+ [fn r_rv_cli b [c:m command:m] [
+  [let bundle [r_bytes_equal command 'rv-bundle']] [let request [r_bytes_equal command 'rv-request']]
+  [if [not [either bundle request]] [[return -]]]
+  [put64 [getm c 0] 0 1]
+  [if [ne [os_argc] [select bundle 3 4]] [[r_usage c]]]
+  [let raw [select request [r_file_read c [os_arg 2] 4194304] nil]] [let directory [os_arg [select bundle 2 3]]]
+  [let closure [r_rv_disk c directory]] [let completed 3]
+  [if bundle [[let selection [r_rv_verify_bundle closure +]] [r_rv_selection_drop selection]] [[set completed [r_rv_verify_request c raw closure]]]]
+  [r_rv_revalidate closure directory]
+  [if request [[let fresh [r_file_read c [os_arg 2] 4194304]] [r_compare_bytes c raw fresh 'complete external RV request revalidation'] [drop fresh] [drop raw]]]
+  [r_rv_disk_drop closure] [r_success c command completed] [return +]
+ ]]
+])

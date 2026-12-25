@@ -1,0 +1,32 @@
+!s2 (name RecoveryControlRVBundle decls [
+ [fn r_rv_control_joint v [fixture:m] [
+  [let c [getm fixture 0]] [r_rv_control_put fixture 'source.trame' '!u1\nconst 1 2048\nule 2 0 1\nbr0 2 4\nret 3 3 3\nret 3 3 3\n']
+  [r_rv_control_select fixture '[[const 1 2048] [ule 2 0 1] [br0 2 4] [ret 3 3 3] [ret 3 3 3]]']
+  [r_rv_control_put fixture 'cuts.trc' '!1 [[0 2048 [[0 0] [1 0] [2 2] [3 4]] [[code 0 next] [code 4 next] [code 8 end]] [x10 x11 x12]] [2049 65535 [[0 0] [1 0] [2 1] [4 4]] [[code 0 next] [code 4 next] [code 8 end]] [x10 x11 x12]]]']
+  [r_rv_control_put fixture 'target-cuts.trc' '!1 [[0 2048 [[0 0] [1 0] [2 2] [3 4]] [[code 0 next] [code 1 next] [code 2 end]] [x10 x11 x12]] [2049 65535 [[0 0] [1 0] [2 1] [4 4]] [[code 0 next] [code 1 next] [code 2 end]] [x10 x11 x12]]]']
+  [r_rv_control_put fixture 'binary-cuts.trc' '!1 [[0 2048 [[code 0 next] [code 1 next] [code 2 end]] [[code 0 next] [code 4 next] [code 8 end]] [x10 x11 x12]] [2049 65535 [[code 0 next] [code 1 next] [code 2 end]] [[code 0 next] [code 4 next] [code 8 end]] [x10 x11 x12]]]']
+  [r_rv_control_put fixture 'producer-replay.trc' '!1 (cuts [[0 2048 [[0 0] [1 0] [2 2] [3 4]] [[code 0 next] [code 4 next] [code 8 end]] [x10 x11 x12]] [2049 65535 [[0 0] [1 0] [2 1] [4 4]] [[code 0 next] [code 4 next] [code 8 end]] [x10 x11 x12]]] format trame.rv64i-producer-replay/1 inputs 65536 logical_witnesses [[0 0 0] [1 0 0] [2 1 2049] [2 2 0] [3 4 0] [4 4 2049]] missing_native_outcomes [] missing_source_outcomes [] native_witnesses [[0 next 0] [4 next 0] [8 end 0]] unexecuted_native [] unexecuted_source [])']
+  [r_rv_control_bind fixture] [ret]
+ ]]
+ [fn r_control_rv_bundle v [c:m] [
+  [let fixture [r_rv_control_public c]] [r_rv_control_bundle fixture nil -] [let caught [r_refs c 1]]
+  [let code [r_rv_control_get fixture 'code.bin']] [put8 code 0 [xor [get8 code 0] 1]]
+  [attempt [r_rv_control_bundle fixture nil -] caught] [r_rv_control_bad c [getm caught 0] -] [put8 code 0 [xor [get8 code 0] 1]]
+  [attempt [r_rv_control_bundle fixture nil +] caught] [r_rv_control_bad c [getm caught 0] -]
+  [attempt [r_rv_control_bundle fixture 'loader.trc' -] caught] [r_rv_control_bad c [getm caught 0] -]
+  [r_rv_control_joint fixture] [r_rv_control_bundle fixture nil -]
+  [for mutation 0 4 [
+   [r_rv_control_joint fixture]
+   [if [eq mutation 0] [[r_rv_control_replace fixture 'cuts.trc' '[2 2]' '[2 1]']]]
+   [if [either [eq mutation 1] [eq mutation 3]] [[r_rv_control_replace fixture 'cuts.trc' '2048' '2047'] [r_rv_control_replace fixture 'cuts.trc' '2049' '2048']]]
+   [if [eq mutation 2] [[r_rv_control_replace fixture 'cuts.trc' '[3 4]' '[4 4]']]]
+   [if [eq mutation 3] [
+    [for projection 0 2 [
+     [let name [select [eq projection 0] 'target-cuts.trc' 'binary-cuts.trc']]
+     [r_rv_control_replace fixture name '2048' '2047'] [r_rv_control_replace fixture name '2049' '2048']
+    ]]
+   ]]
+   [r_rv_control_bind fixture] [attempt [r_rv_control_bundle fixture nil -] caught] [r_rv_control_bad c [getm caught 0] [eq mutation 3]]
+  ]] [drop caught] [r_rv_control_drop fixture] [ret]
+ ]]
+])

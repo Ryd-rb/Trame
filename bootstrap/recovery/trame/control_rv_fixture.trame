@@ -1,0 +1,81 @@
+!s2 (name RecoveryControlRVFixture decls [
+ [fn r_rv_control_fixture m [c:m] [
+  [let fixture [r_refs c 3]] [putm fixture 0 c] [putm fixture 1 [r_refvec c 32 256]] [putm fixture 2 [r_refvec c 32 256]] [return fixture]
+ ]]
+ [fn r_rv_control_find u64 [fixture:m name:m] [
+  [let c [getm fixture 0]] [let names [getm fixture 1]]
+  [for index 0 [r_refvec_len names] [[if [r_bytes_equal [r_refvec_get c names index] name] [[return index]]]]]
+  [return r_none]
+ ]]
+ [fn r_rv_control_get m [fixture:m name:m] [
+  [let c [getm fixture 0]] [let index [r_rv_control_find fixture name]] [r_test c [ne index r_none] 'RV public control member missing']
+  [return [r_refvec_get c [getm fixture 2] index]]
+ ]]
+ [fn r_rv_control_put v [fixture:m name:m raw:m] [
+  [let c [getm fixture 0]] [let names [getm fixture 1]] [let bytes [getm fixture 2]] [let index [r_rv_control_find fixture name]]
+  [let owned [r_bytes_copy c raw 0 [len raw]]]
+  [if [eq index r_none] [[r_refvec_push c names [r_bytes_copy c name 0 [len name]]] [r_refvec_push c bytes owned]] [
+   [drop [r_refvec_get c bytes index]] [r_refvec_set c bytes index owned]
+  ]] [ret]
+ ]]
+ [fn r_rv_control_drop v [fixture:m] [
+  [let c [getm fixture 0]] [let names [getm fixture 1]] [let bytes [getm fixture 2]]
+  [for index 0 [r_refvec_len names] [[drop [r_refvec_get c names index]] [drop [r_refvec_get c bytes index]]]]
+  [r_refvec_drop names] [r_refvec_drop bytes] [drop fixture] [ret]
+ ]]
+ [fn r_rv_control_closure m [fixture:m omitted:m surplus:b] [
+  [let c [getm fixture 0]] [let count [r_refvec_len [getm fixture 1]]]
+  [let size [add [sub count [select [ne omitted nil] 1 0]] [select surplus 1 0]]]
+  [let names [r_refs c size]] [let bytes [r_refs c size]] [let next 0]
+  [for index 0 count [
+   [let name [r_refvec_get c [getm fixture 1] index]]
+   [if [both [ne omitted nil] [r_bytes_equal name omitted]] [[continue]]]
+   [putm names next name] [putm bytes next [r_refvec_get c [getm fixture 2] index]] [set next [add next 1]]
+  ]]
+  [if surplus [[putm names next 'hidden-code.bin'] [putm bytes next 'x']]] [return [r_rv_closure c names bytes]]
+ ]]
+ [fn r_rv_control_closure_drop v [closure:m] [[drop [getm closure 1]] [drop [getm closure 2]] [r_rv_closure_drop closure] [ret]]]
+ [fn r_rv_control_ref v [fixture:m out:m name:m] [
+  [let c [getm fixture 0]] [let raw [r_rv_control_get fixture name]] [let digest [r_sha256_hex c raw]]
+  [r_buffer_text c out '(bytes '] [r_buffer_nat c out [len raw]] [r_buffer_text c out ' name '] [r_atom c out name]
+  [r_buffer_text c out ' sha256 '] [r_atom c out digest] [r_buffer_byte c out 41] [drop digest] [ret]
+ ]]
+ [fn r_rv_control_bind v [fixture:m] [
+  [let c [getm fixture 0]] [let out [r_buffer c 2048 8192]]
+  [r_buffer_text c out '!1 (format trame.rv64i-producer-bundle/1 purpose candidate-only relations [(cuts target-cuts.trc from source.trame to selection.trc) (cuts binary-cuts.trc from selection.trc to code.bin)] subjects (']
+  [for index 0 9 [[if [ne index 0] [[r_buffer_byte c out 32]]] [let name [r_rv_subject index]] [r_atom c out name] [r_buffer_byte c out 32] [r_rv_control_ref fixture out name]]]
+  [r_buffer_text c out ') unresolved [development-only])'] [let raw [r_buffer_finish c out]] [r_rv_control_put fixture 'bundle.trc' raw] [drop raw] [ret]
+ ]]
+ [fn r_rv_control_select v [fixture:m tuples:m] [
+  [let c [getm fixture 0]] [let digest [r_sha256_hex c [r_rv_control_get fixture 'code.bin']]] [let out [r_buffer c 1024 4096]]
+  [r_buffer_text c out '!1 (base \'0000000000010000\' cells [] clobbers [5 6 7 10 11 12 13 14 15 16 17 28 29 30 31] end 12 entry 0 format trame.rv64i-selection/1 instructions [(Addi [10 0 0]) (Addi [11 0 0]) (Addi [12 0 0])] pins [] profile rv64i/1 semantics independent-public-control sha256 ']
+  [r_atom c out digest] [r_buffer_text c out ' source_instructions '] [r_buffer_text c out tuples] [r_buffer_text c out ' spans [])']
+  [let raw [r_buffer_finish c out]] [r_rv_control_put fixture 'selection.trc' raw] [drop raw] [drop digest] [ret]
+ ]]
+ [fn r_rv_control_public m [c:m] [
+  [let fixture [r_rv_control_fixture c]] [r_rv_control_put fixture 'source.trame' '!u1\nret 1 1 1\n']
+  [let code [r_test_hex c '130500009305000013060000']] [r_rv_control_put fixture 'code.bin' code] [drop code] [r_rv_control_select fixture '[[ret 1 1 1]]']
+  [r_rv_control_put fixture 'cuts.trc' '!1 [[0 65535 [[0 4]] [[code 0 next] [code 4 next] [code 8 end]] [x10 x11 x12]]]']
+  [r_rv_control_put fixture 'target-cuts.trc' '!1 [[0 65535 [[0 4]] [[code 0 next] [code 1 next] [code 2 end]] [x10 x11 x12]]]']
+  [r_rv_control_put fixture 'binary-cuts.trc' '!1 [[0 65535 [[code 0 next] [code 1 next] [code 2 end]] [[code 0 next] [code 4 next] [code 8 end]] [x10 x11 x12]]]']
+  [r_rv_control_put fixture 'producer-replay.trc' '!1 (cuts [[0 65535 [[0 4]] [[code 0 next] [code 4 next] [code 8 end]] [x10 x11 x12]]] format trame.rv64i-producer-replay/1 inputs 65536 logical_witnesses [[0 4 0]] missing_native_outcomes [] missing_source_outcomes [] native_witnesses [[0 next 0] [4 next 0] [8 end 0]] unexecuted_native [] unexecuted_source [])']
+  [r_rv_control_put fixture 'loader.trc' '!1 (continuation exclusive-end-runner-boundary effects [] format trame.rv64i-identity-loader/1 operation identity)']
+  [let out [r_buffer c 512 2048]] [r_buffer_text c out '!1 (assets [(alignment 4 base \'0000000000010000\' content ']
+  [r_rv_control_ref fixture out 'code.bin'] [r_buffer_text c out ' id code kind code)] entry code format trame.target-package/1 loader ']
+  [r_rv_control_ref fixture out 'loader.trc'] [r_buffer_text c out ' profile rv64i/1)'] [let raw [r_buffer_finish c out]]
+  [r_rv_control_put fixture 'package.trc' raw] [drop raw] [r_rv_control_bind fixture] [return fixture]
+ ]]
+ [fn r_rv_control_bundle v [fixture:m omitted:m surplus:b] [
+  [let closure [r_rv_control_closure fixture omitted surplus]] [let selection [r_rv_verify_bundle closure +]]
+  [r_rv_selection_drop selection] [r_rv_control_closure_drop closure] [ret]
+ ]]
+ [fn r_rv_control_bad v [c:m problem:m divergence:b] [
+  [r_test c [ne problem nil] 'RV negative control was admitted']
+  [if divergence [[r_test c [eq [get64 [getm problem 0] 0] r_divergence] 'RV replay refusal lost divergence outcome']]] [ret]
+ ]]
+ [fn r_rv_control_replace v [fixture:m name:m before:m after:m] [
+  [let c [getm fixture 0]] [let raw [r_rv_control_get fixture name]] [let at [r_test_find c raw before 0]] [let out [r_buffer c [len raw] [add [len raw] [len after]]]]
+  [r_buffer_bytes c out raw 0 at] [r_buffer_text c out after] [r_buffer_bytes c out raw [add at [len before]] [sub [len raw] [add at [len before]]]]
+  [let changed [r_buffer_finish c out]] [r_rv_control_put fixture name changed] [drop changed] [ret]
+ ]]
+])

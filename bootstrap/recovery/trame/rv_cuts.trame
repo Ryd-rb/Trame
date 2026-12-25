@@ -1,0 +1,91 @@
+!s2 (name RecoveryRVCuts decls [
+ [fn r_rv_edge m [edge] [
+  [if [eq edge 0] [[return 'next']]] [if [eq edge 1] [[return 'taken']]] [if [eq edge 2] [[return 'fallthrough']]] [if [eq edge 3] [[return 'jump']]] [return 'end']
+ ]]
+ [fn r_rv_edge_id u64 [p:m n] [
+  [let value [r_text p n]] [for edge 0 5 [[if [r_bytes_equal value [r_rv_edge edge]] [[return edge]]]]]
+  [r_fail [getm p 4] r_invalid 0 [r_node_get p n 8] 'RV native path edge unknown'] [return 0]
+ ]]
+ [fn r_rv_path m [p:m n native:b] [
+  [let count [r_rv_list p n]] [let c [getm p 4]] [r_need c [ne count 0] r_invalid 0 [r_node_get p n 8] 'RV finite path cannot be empty']
+  [r_need c [le count 1048576] r_unsupported 0 [r_node_get p n 8] 'RV retained cut path budget exceeds1048576 steps']
+  [let result [r_alloc c [mul count 16]]] [let row [r_node_get p n 32]]
+  [for index 0 count [
+   [r_arity p row [select native 3 2]]
+   [if native [
+    [r_need c [r_bytes_equal [r_text p [r_child p row 0]] 'code'] r_invalid 0 [r_node_get p row 8] 'RV path names a non-code asset']
+    [put64 result [mul index 16] [r_rv_num p [r_child p row 1] 2147483647]]
+    [put64 result [add [mul index 16] 8] [r_rv_edge_id p [r_child p row 2]]]
+   ] [
+    [put64 result [mul index 16] [r_rv_num p [r_child p row 0] 63]]
+    [put64 result [add [mul index 16] 8] [r_rv_num p [r_child p row 1] 4]]
+   ]] [set row [r_node_get p row 56]]
+  ]] [return result]
+ ]]
+ [fn r_rv_cuts m [p:m n leftNative:b rightNative:b] [
+  [let c [getm p 4]] [let count [r_rv_list p n]] [r_need c [le count 65536] r_invalid 0 0 'RV cut partition has too many rows']
+  [let result [r_refs c count]] [let cursor 0] [let budget 0] [let row [r_node_get p n 32]]
+  [for index 0 count [
+   [r_arity p row 5] [let lo [r_rv_num p [r_child p row 0] 65535]] [let hi [r_rv_num p [r_child p row 1] 65535]]
+   [r_need c [both [eq lo cursor] [ge hi lo]] r_invalid 0 [r_node_get p row 8] 'RV cut partition has a gap/overlap/reversed row']
+   [let entry [r_refs c 4]] [let fields [r_alloc c 16]] [put64 fields 0 lo] [put64 fields 8 hi] [putm entry 0 fields]
+   [putm entry 1 [r_rv_path p [r_child p row 2] leftNative]] [putm entry 2 [r_rv_path p [r_child p row 3] rightNative]]
+   [let outputs [r_child p row 4]] [r_arity p outputs 3] [let labels [r_refs c 3]]
+   [for ordinal 0 3 [[let text [r_text p [r_child p outputs ordinal]]] [putm labels ordinal [r_bytes_copy c text 0 [len text]]]]]
+   [putm entry 3 labels] [let cost [div [add [len [getm entry 1]] [len [getm entry 2]]] 16]]
+   [r_need c [le cost [sub 1048576 budget]] r_unsupported 0 [r_node_get p row 8] 'RV retained cut path budget exceeds1048576 steps']
+   [set budget [add budget cost]] [putm result index entry] [set cursor [add hi 1]] [set row [r_node_get p row 56]]
+  ]]
+  [r_need c [eq cursor 65536] r_invalid 0 0 'RV cut partition does not cover every u16 input'] [return result]
+ ]]
+ [fn r_rv_read_cuts m [closure:m name:m leftNative:b rightNative:b] [
+  [let c [getm closure 0]] [let p [r_parse_document c [r_rv_file closure name] 0 '!1 ' -]]
+  [let result [r_rv_cuts p [r_root p] leftNative rightNative]] [r_parser_drop p] [return result]
+ ]]
+ [fn r_rv_cuts_drop v [cuts:m] [
+  [for index 0 [len cuts] [
+   [let row [getm cuts index]] [for ordinal 0 3 [[drop [getm [getm row 3] ordinal]]]] [drop [getm row 3]]
+   [drop [getm row 0]] [drop [getm row 1]] [drop [getm row 2]] [drop row]
+  ]] [drop cuts] [ret]
+ ]]
+ [fn r_rv_histories_equal b [a:m b:m] [
+  [if [not [both [r_bytes_equal [getm a 1] [getm b 1]] [r_bytes_equal [getm a 2] [getm b 2]]]] [[return -]]]
+  [for index 0 3 [[if [not [r_bytes_equal [getm [getm a 3] index] [getm [getm b 3] index]]] [[return -]]]]]
+  [return +]
+ ]]
+ [fn r_rv_partition v [c:m a:m b:m] [
+  [r_need c [eq [len a] [len b]] r_invalid 0 0 'RV stage cuts use different joint partitions']
+  [for index 0 [len a] [[r_need c [r_bytes_equal [getm [getm a index] 0] [getm [getm b index] 0]] r_invalid 0 index 'RV stage cut interval differs']]] [ret]
+ ]]
+ [fn r_rv_joint v [c:m a:m b:m d:m] [
+  [r_rv_partition c a b] [r_rv_partition c a d]
+  [for index 1 [len a] [
+   [let previous [sub index 1]]
+   [r_need c [not [both [r_rv_histories_equal [getm a previous] [getm a index]] [both [r_rv_histories_equal [getm b previous] [getm b index]] [r_rv_histories_equal [getm d previous] [getm d index]]]]] r_invalid 0 index 'RV adjacent equal joint histories were not merged']
+  ]] [ret]
+ ]]
+ [fn r_rv_same_cuts b [a:m b:m] [
+  [if [ne [len a] [len b]] [[return -]]]
+  [for index 0 [len a] [[if [not [both [r_bytes_equal [getm [getm a index] 0] [getm [getm b index] 0]] [r_rv_histories_equal [getm a index] [getm b index]]]] [[return -]]]]]
+  [return +]
+ ]]
+ [fn r_rv_path_equal v [c:m expected:m actual:m count stage input] [
+  [let common [r_min [div [len expected] 16] count]] [let at 0]
+  [while [lt at common] [
+   [if [ne [compare expected [mul at 16] actual [mul at 16] 16] [cast i64 0]] [[break]]]
+   [set at [add at 1]]
+  ]]
+  [r_need c [both [eq at count] [eq at [div [len expected] 16]]] r_divergence stage at 'RV cut history first differs for concrete u16 input'] [ret]
+ ]]
+ [fn r_rv_cut_equal v [c:m cut:m left:m leftCount right:m rightCount portable:m stage input] [
+  [r_rv_path_equal c [getm cut 1] left leftCount stage input] [r_rv_path_equal c [getm cut 2] right rightCount stage input]
+  [for index 0 3 [
+   [let label [getm [getm cut 3] index]] [let okay -]
+   [if [eq portable nil] [[set okay [r_bytes_equal label [select [eq index 0] 'x10' [select [eq index 1] 'x11' 'x12']]]]] [
+    [let number [get64 portable [add 104 [mul index 8]]]]
+    [set okay [both [eq [len label] [select [lt number 10] 2 3]] [both [eq [get8 label 0] 114] [select [lt number 10] [eq [get8 label 1] [add 48 number]] [both [eq [get8 label 1] 49] [eq [get8 label 2] [add 48 [sub number 10]]]]]]]]
+   ]]
+   [r_need c okay r_divergence stage input 'RV cut ordered return locations differ']
+  ]] [ret]
+ ]]
+])

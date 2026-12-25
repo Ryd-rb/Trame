@@ -1,0 +1,128 @@
+!s2 (name RecoveryRVProfiles decls [
+ [fn r_rv_powers m [c:m original:m] [
+  [let result [r_bytes_copy c original 0 [len original]]] [let facts [r_alloc c 128]] [let targets [r_alloc c [r_u_count original]]]
+  [for cell 0 16 [[put64 facts [mul cell 8] 17]]] [put64 facts 0 16]
+  [for pc 0 [r_u_count original] [
+   [let opcode [get8 original [add 8 [mul pc 4]]]]
+   [if [either [eq opcode 16] [eq opcode 17]] [[put8 targets [r_u_immediate original pc] 1]]]
+  ]]
+  [for pc 0 [r_u_count original] [
+   [if [ne [get8 targets pc] 0] [[for cell 0 16 [[put64 facts [mul cell 8] 16]]]]]
+   [let at [add 8 [mul pc 4]]] [let opcode [get8 original at]] [let a [get8 original [add at 1]]] [let b [get8 original [add at 2]]] [let d [get8 original [add at 3]]] [let next 16]
+   [if [eq opcode 1] [
+    [let value [r_u_immediate original pc]]
+    [if [eq value 0] [[set next 17]] [
+     [if [eq [and value [sub value 1]] 0] [[set next 0] [while [gt value 1] [[set next [add next 1]] [set value [lsr value 1]]]]]
+    ]]
+   ]]
+   [if [eq opcode 2] [[set next [get64 facts [mul b 8]]]]]
+   [if [eq opcode 12] [
+    [let left [get64 facts [mul b 8]]] [let right [get64 facts [mul d 8]]]
+    [if [either [eq left 17] [eq right 17]] [[put8 result at 1] [put8 result [add at 2] 0] [put8 result [add at 3] 0] [set next 17]] [
+     [let factor [select [lt right 16] right [select [lt left 16] left 16]]] [let other [select [lt right 16] b d]]
+     [if [eq factor 0] [[put8 result at 2] [put8 result [add at 2] other] [put8 result [add at 3] 0]]]
+     [if [both [gt factor 0] [lt factor 16]] [[put8 result at 11] [put8 result [add at 2] other] [put8 result [add at 3] factor]]]
+     [if [both [lt left 16] [lt right 16]] [[let sum [add left right]] [set next [select [ge sum 16] 17 sum]]]]
+    ]]
+   ]]
+   [if [le opcode 13] [[put64 facts [mul a 8] next]] [
+    [if [either [eq opcode 17] [eq opcode 18]] [[for cell 0 16 [[put64 facts [mul cell 8] 16]]]]]
+   ]]
+  ]] [drop facts] [drop targets] [return result]
+ ]]
+ [fn r_rv_um_spelling m [c:m image:m] [
+  [let text [r_buffer c 256 4096]] [r_buffer_text c text '!u1\n']
+  [for pc 0 [r_u_count image] [
+   [let at [add 8 [mul pc 4]]] [let opcode [get8 image at]] [r_buffer_text c text [r_rv_um_name opcode]] [r_buffer_byte c text 32]
+   [if [eq opcode 17] [[r_buffer_nat c text [r_u_immediate image pc]]] [
+    [r_buffer_nat c text [get8 image [add at 1]]] [r_buffer_byte c text 32]
+    [if [either [eq opcode 1] [eq opcode 16]] [[r_buffer_nat c text [r_u_immediate image pc]]] [
+     [r_buffer_nat c text [get8 image [add at 2]]]
+     [if [ne opcode 2] [[r_buffer_byte c text 32] [r_buffer_nat c text [get8 image [add at 3]]]]]
+    ]]
+   ]] [r_buffer_byte c text 10]
+  ]] [return [r_buffer_finish c text]]
+ ]]
+ [fn r_rv_guard_leaf v [c:m source:m first] [
+  [for pc first [r_u_count source] [
+   [let opcode [get8 source [add 8 [mul pc 4]]]] [if [eq opcode 18] [[ret]]]
+   [r_need c [either [eq opcode 1] [either [eq opcode 2] [either [eq opcode 4] [either [eq opcode 5] [eq opcode 13]]]]] r_invalid 0 pc 'RV specialized arm is not a straight scalar return']
+  ]] [r_fail c r_invalid 0 [r_u_count source] 'RV specialized arm has no return'] [ret]
+ ]]
+ [fn r_rv_guard_shape u64 [c:m source:m shortForm:b] [
+  [let values [r_alloc c 256]] [put64 values 0 1] [let branch r_none] [let bound 0]
+  [for pc 0 [r_u_count source] [
+   [let at [add 8 [mul pc 4]]] [let opcode [get8 source at]] [let a [get8 source [add at 1]]] [let b [get8 source [add at 2]]] [let d [get8 source [add at 3]]]
+   [if [eq opcode 16] [
+    [set branch pc] [set bound [get64 values [add [mul a 16] 8]]]
+    [r_need c [both [eq [get64 values [mul a 16]] 2] [ne bound 65535]] r_invalid 0 pc 'RV specialized prefix does not end in a nonconstant input <= bound decision'] [break]
+   ]]
+   [let kind 0] [let constant 0]
+   [if [eq opcode 1] [[set constant [r_u_immediate source pc]]] [
+    [if [eq opcode 2] [[set kind [get64 values [mul b 16]]] [set constant [get64 values [add [mul b 16] 8]]]] [
+     [if [either [eq opcode 5] [eq opcode 13]] [
+      [let right [get64 values [add [mul d 16] 8]]]
+      [r_need c [both [eq [get64 values [mul b 16]] 1] [both [eq [get64 values [mul d 16]] 0] [either [ne opcode 13] [ne right 0]]]] r_invalid 0 pc 'RV specialized comparison is not input against a positive constant']
+      [set kind 2] [set constant [sub right [select [eq opcode 13] 1 0]]]
+     ] [
+      [r_need c [eq opcode 4] r_invalid 0 pc 'RV specialized prefix contains an inapplicable operation']
+      [r_need c [both [eq [get64 values [mul b 16]] 0] [eq [get64 values [mul d 16]] 1]] r_invalid 0 pc 'RV specialized subtraction is not constant minus input'] [set kind 3]
+     ]]
+    ]]
+   ]]
+   [put64 values [mul a 16] kind] [put64 values [add [mul a 16] 8] constant]
+  ]]
+  [drop values] [r_need c [both [ne branch r_none] [either [not shortForm] [le bound 2048]]] r_invalid 0 0 'RV specialized profile lacks its eligible bounded split']
+  [r_rv_guard_leaf c source [add branch 1]] [r_rv_guard_leaf c source [r_u_immediate source branch]]
+  [let run [r_rv_run_new c 0]]
+  [for input 0 65536 [
+   [r_rv_portable c source input run nil] [let state [getm run 0]]
+   [r_need c [both [eq [get64 state 56] [select [le input bound] 0 1]] [both [eq [get64 state 64] [select [le input bound] input 0]] [eq [get64 state 72] [select [le input bound] [sub bound input] 0]]]] r_divergence 0 input 'RV specialized source does not compute its declared split']
+  ]] [r_rv_run_drop run] [return bound]
+ ]]
+ [fn r_check_rv_files v [c:m files:m] [
+  [let originalRaw [getm files 0]] [let lengths [getm files 1]]
+  [r_need c [both [eq [len lengths] 8] [both [gt [len originalRaw] 0] [eq [r_load64 c lengths 0] [len originalRaw]]]] r_invalid 0 0 'RV package needs one positive original source part']
+  [let evidence [getm files 8]] [r_need c [eq [len evidence] 56] r_invalid 0 0 'RV package evidence differs']
+  [for index 0 6 [[r_need c [eq [r_load64 c evidence [mul index 8]] [len [getm files [add index 2]]]] r_invalid 0 index 'RV package evidence differs']]]
+  [r_need c [eq [r_load64 c evidence 48] 14] r_invalid 0 6 'RV package evidence differs']
+  [let names [r_refs c 11]] [let members [r_refs c 11]]
+  [putm names 0 'selection.trc'] [putm names 1 'cuts.trc'] [putm names 2 'target-cuts.trc'] [putm names 3 'binary-cuts.trc'] [putm names 4 'code.bin']
+  [for index 0 4 [[putm members index [getm files [add index 2]]]]] [putm members 4 [getm files 7]]
+  [putm names 5 'producer-replay.trc'] [putm names 6 'loader.trc'] [putm names 7 'package.trc'] [putm names 8 'bundle.trc'] [putm names 9 'source.trame'] [putm names 10 'portable.trc']
+  [let claims [getm files 6]] [r_need c [le [len claims] 16777216] r_unsupported 0 0 'RV claims exceed16MiB'] [let cursor 0]
+  [for index 5 11 [
+   [r_need c [both [le cursor [len claims]] [le 8 [sub [len claims] cursor]]] r_invalid 0 cursor 'RV claim length truncated']
+   [let size [r_load64 c claims cursor]] [set cursor [add cursor 8]]
+   [r_need c [both [le size 4194304] [le size [sub [len claims] cursor]]] r_invalid 0 cursor 'RV claim exceeds bound or retained bytes']
+   [putm members index [slice claims cursor size]] [set cursor [add cursor size]]
+  ]]
+  [r_need c [eq cursor [len claims]] r_invalid 0 cursor 'RV claims have trailing bytes']
+  [let closure [r_rv_closure c names members]] [let p [r_parse_record c [getm files 9] 0]] [let root [r_root p]] [r_rv_fields p root 'base format pins profile']
+  [r_need c [r_rv_is p root 'format' 'trame.rv64/1'] r_invalid 0 0 'RV outer plan format differs'] [let profile [r_rv_s p root 'profile']]
+  [r_need c [r_s_one_of profile 'generic powers reference mask short-branch short-mask'] r_invalid 0 0 'RV outer profile unknown']
+  [let original [r_u_source c originalRaw]]
+  [if [r_bytes_equal profile 'powers'] [
+   [let rewritten [r_rv_powers c original]] [let spelling [r_rv_um_spelling c rewritten]]
+   [r_compare_bytes c spelling [r_rv_file closure 'source.trame'] 'RV exact deterministic power rewrite spelling'] [drop spelling] [drop rewritten]
+  ] [[r_compare_bytes c originalRaw [r_rv_file closure 'source.trame'] 'RV original unmodified selected source']]]
+  [let selection [r_rv_verify_bundle closure -]] [let packed [ne [get64 [getm selection 1] 8] 0]]
+  [r_need c [both [eq [get64 [getm selection 1] 0] [r_rv_address p [r_field p root 'base']]] [eq packed [r_s_one_of profile 'generic powers']]] r_invalid 0 0 'RV outer plan base/profile differs from selected representation']
+  [if [not packed] [[let bound [r_rv_guard_shape c original [r_s_one_of profile 'short-branch short-mask']]]]]
+  [let plan [r_buffer c 256 4194304]] [r_buffer_text c plan '!1 (format rivo.m2/1 profile rv64i/1 base '] [r_atom c plan [r_rv_s p root 'base']] [r_buffer_text c plan ' pins ']
+  [let pins [r_field p root 'pins']] [r_buffer_bytes c plan [getm p 0] [r_node_get p pins 8] [sub [r_node_get p pins 16] [r_node_get p pins 8]]]
+  [r_buffer_byte c plan 41] [let raw [r_buffer_finish c plan]] [let nativePlan [r_parse_record c raw 0]]
+  [r_n_plan c nativePlan 'rv64i/1' [getm selection 3] [r_rv_file closure 'code.bin']] [r_parser_drop nativePlan] [drop raw]
+  [let portableCuts [r_rv_read_cuts closure 'portable.trc' - -]] [let targetCuts [r_rv_read_cuts closure 'target-cuts.trc' - +]] [r_rv_partition c portableCuts targetCuts]
+  [let first [r_rv_run_new c 0]] [let post [r_rv_run_new c 0]] [let left [r_alloc c 96]] [let right [r_alloc c 96]] [let row 0]
+  [for input 0 65536 [
+   [while [gt input [get64 [getm [getm portableCuts row] 0] 8]] [[set row [add row 1]]]]
+   [r_rv_portable c original input first nil] [r_rv_portable c [getm selection 4] input post nil]
+   [r_rv_full_state c original [getm selection 4] input left right]
+   [r_rv_cut_equal c [getm portableCuts row] [getm first 1] [get64 [getm first 0] 40] [getm post 1] [get64 [getm post 0] 40] [getm post 0] 1 input]
+  ]]
+  [drop left] [drop right] [r_rv_run_drop first] [r_rv_run_drop post] [r_rv_cuts_drop portableCuts] [r_rv_cuts_drop targetCuts]
+  [r_rv_selection_drop selection] [drop original] [r_parser_drop p] [r_rv_closure_drop closure]
+  [for index 5 11 [[drop [getm members index]]]] [drop members] [drop names] [ret]
+ ]]
+])

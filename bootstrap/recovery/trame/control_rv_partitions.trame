@@ -1,0 +1,42 @@
+!s2 (name RecoveryControlRVPartitions decls [
+ [fn r_rv_control_cuts m [c:m raw:m leftNative:b rightNative:b] [
+  [let p [r_parse_document c raw 0 '!1 ' -]] [let cuts [r_rv_cuts p [r_root p] leftNative rightNative]] [r_parser_drop p] [return cuts]
+ ]]
+ [fn r_control_rv_partitions v [c:m] [
+  [let logical '!1 [[0 2048 [[0 0] [1 2] [2 4]] [[code 0 next] [code 4 end]] [x10 x11 x12]] [2049 65535 [[0 0] [1 1] [3 4]] [[code 0 next] [code 4 end]] [x10 x11 x12]]]']
+  [let typed '!1 [[0 2048 [[0 0] [1 2] [2 4]] [[code 0 next] [code 1 end]] [x10 x11 x12]] [2049 65535 [[0 0] [1 1] [3 4]] [[code 0 next] [code 1 end]] [x10 x11 x12]]]']
+  [let binary '!1 [[0 2048 [[code 0 next] [code 1 end]] [[code 0 next] [code 4 end]] [x10 x11 x12]] [2049 65535 [[code 0 next] [code 1 end]] [[code 0 next] [code 4 end]] [x10 x11 x12]]]']
+  [let caught [r_refs c 1]]
+  [for change 0 5 [
+   [let a [r_rv_control_cuts c logical - +]] [let b [r_rv_control_cuts c typed - +]] [let d [r_rv_control_cuts c binary + +]] [let reduced nil]
+   [if [eq change 1] [
+    [let old [getm [getm a 1] 1]] [let history [getm [getm a 0] 1]] [putm [getm a 1] 1 [r_bytes_copy c history 0 [len history]]] [drop old]
+    [set old [getm [getm b 1] 1]] [set history [getm [getm b 0] 1]] [putm [getm b 1] 1 [r_bytes_copy c history 0 [len history]]] [drop old]
+   ]]
+   [if [eq change 2] [[put64 [getm [getm d 0] 0] 8 2047]]]
+   [if [eq change 3] [[set reduced [r_refs c 1]] [putm reduced 0 [getm d 0]]]]
+   [if [eq change 4] [[put64 [getm [getm d 1] 0] 0 2050]]]
+   [attempt [r_rv_joint c a b [select [eq reduced nil] d reduced]] caught]
+   [if [eq change 0] [[r_test c [eq [getm caught 0] nil] 'RV joint partition ignored a logical split shared by equal native paths']] [[r_rv_control_bad c [getm caught 0] -]]]
+   [drop reduced] [r_rv_cuts_drop a] [r_rv_cuts_drop b] [r_rv_cuts_drop d]
+  ]]
+  [for change 0 3 [
+   [let raw [select [eq change 0] '!1 [[0 2048 [[0 4]] [[0 4]] [r0 r0 r0]] [2050 65535 [[0 4]] [[0 4]] [r0 r0 r0]]]' [select [eq change 1] '!1 [[0 2048 [[0 4]] [[0 4]] [r0 r0 r0]] [2048 65535 [[0 4]] [[0 4]] [r0 r0 r0]]]' '!1 [[0 65534 [[0 4]] [[0 4]] [r0 r0 r0]]]']]]
+   [let ignored [attempt [r_rv_control_cuts c raw - -] caught]] [r_rv_control_bad c [getm caught 0] -]
+  ]] [drop caught] [ret]
+ ]]
+ [fn r_rv_control_typed m [c:m raw:m] [
+  [let p [r_parse_document c raw 0 '!1 ' -]] [let native [r_rv_typed c p [r_root p]]] [r_parser_drop p] [return native]
+ ]]
+ [fn r_control_rv_typed v [c:m] [
+  [let caught [r_refs c 1]]
+  [for change 0 6 [
+   [let raw [select [eq change 0] '!1 [(Slli [5 10 64])]' [select [eq change 1] '!1 [(Addi [5 10 4294965247])]' [select [eq change 2] '!1 [(Addi [5 10 -1])]' [select [eq change 3] '!1 [(Addi [5 10 \'0\'])]' [select [eq change 4] '!1 [(Jal 2)]' '!1 [(Addi [8 0 0])]']]]]]]
+   [let ignored [attempt [r_rv_control_typed c raw] caught]] [r_rv_control_bad c [getm caught 0] -]
+  ]]
+  [let narrow [r_rv_control_typed c '!1 [(Addi [10 0 4294967295]) (Addi [11 0 0]) (Addi [12 0 0])]']]
+  [let decoded [r_n_rv c [getm narrow 3]]] [let coverage [r_alloc c [r_n_count decoded]]] [let state [r_alloc c 624]]
+  [r_n_run decoded 0 coverage state nil] [r_test c [eq [get64 state 600] r_none] 'RV signed I-immediate lost64-bit sign extension']
+  [drop state] [drop coverage] [r_n_drop decoded] [drop [getm narrow 3]] [r_n_drop narrow] [drop caught] [ret]
+ ]]
+])

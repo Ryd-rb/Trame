@@ -1,0 +1,82 @@
+!s2 (name RecoveryRVValues decls [
+ [fn r_rv_fields v [p:m n shape:m] [
+  [let c [getm p 4]] [let count 0] [let begin 0]
+  [for at 0 [add [len shape] 1] [
+   [if [either [eq at [len shape]] [eq [get8 shape at] 32]] [
+    [let key [slice shape begin [sub at begin]]] [let value [r_field p n key]] [drop key]
+    [set count [add count 1]] [set begin [add at 1]]
+   ]]
+  ]]
+  [r_need c [both [eq [r_node_get p n 0] r_record] [eq [r_node_get p n 48] [mul count 2]]] r_invalid 0 [r_node_get p n 8] 'RV record field set differs'] [ret]
+ ]]
+ [fn r_rv_num u64 [p:m n maximum] [
+  [let value [r_uint p n]] [r_need [getm p 4] [le value maximum] r_invalid 0 [r_node_get p n 8] 'RV unsigned field exceeds its exact wire range'] [return value]
+ ]]
+ [fn r_rv_n u64 [p:m n key:m] [[return [r_rv_num p [r_field p n key] 2147483647]]]]
+ [fn r_rv_s m [p:m n key:m] [[return [r_text p [r_field p n key]]]]]
+ [fn r_rv_is b [p:m n key:m expected:m] [[return [r_bytes_equal [r_rv_s p n key] expected]]]]
+ [fn r_rv_list u64 [p:m n] [[r_list_part p n 0] [return [r_node_get p n 48]]]]
+ [fn r_rv_empty v [p:m n] [[r_arity p n 0] [ret]]]
+ [fn r_rv_id m [p:m n] [
+  [let text [r_text p n]] [let c [getm p 4]]
+  [r_need c [both [gt [len text] 0] [le [len text] 96]] r_invalid 0 0 'RV artifact/run identifier invalid']
+  [for at 0 [len text] [
+   [let byte [get8 text at]] [let initial [either [both [ge byte 97] [le byte 122]] [both [ge byte 48] [le byte 57]]]]
+   [r_need c [either initial [both [ne at 0] [either [eq byte 46] [either [eq byte 95] [eq byte 45]]]]] r_invalid 0 at 'RV identifier contains a forbidden character']
+  ]] [return text]
+ ]]
+ [fn r_rv_address u64 [p:m n] [
+  [let text [r_text p n]] [let c [getm p 4]] [r_need c [eq [len text] 16] r_invalid 0 0 'RV address requires exactly16 lowercase hex digits'] [let value 0]
+  [for at 0 16 [
+   [let byte [get8 text at]] [r_need c [either [both [ge byte 48] [le byte 57]] [both [ge byte 97] [le byte 102]]] r_invalid 0 at 'RV address requires exactly16 lowercase hex digits']
+   [set value [or [shl value 4] [select [le byte 57] [sub byte 48] [sub byte 87]]]]
+  ]] [return value]
+ ]]
+ [fn r_rv_numbers v [p:m n expected:m] [
+  [r_arity p n [div [len expected] 8]]
+  [for index 0 [div [len expected] 8] [[r_need [getm p 4] [eq [r_rv_num p [r_child p n index] 2147483647] [get64 expected [mul index 8]]] r_invalid 0 index 'RV ordered numeric inventory differs']]] [ret]
+ ]]
+ [fn r_rv_clobber v [p:m n abi:b] [
+  [let count [select abi 12 15]] [r_arity p n count]
+  [for index 0 count [
+   [let ordinal [select [both abi [ge index 3]] [add index 3] index]]
+   [let expected [select [lt ordinal 3] [add 5 ordinal] [select [lt ordinal 11] [add 7 ordinal] [add 17 ordinal]]]]
+   [r_need [getm p 4] [eq [r_rv_num p [r_child p n index] 31] expected] r_invalid 0 index 'RV clobber inventory differs']
+  ]] [ret]
+ ]]
+ [fn r_rv_closure m [c:m names:m bytes:m] [
+  [r_need c [eq [len names] [len bytes]] r_internal 0 0 'RV closure tables differ']
+  [r_need c [le [len names] 256] r_unsupported 0 0 'RV closure exceeds256 objects']
+  [let total 0] [let map [r_map c 256]]
+  [for index 0 [len names] [
+   [let raw [getm bytes index]] [r_need c [both [le [len raw] 4194304] [le [len raw] [sub 67108864 total]]] r_unsupported 0 index 'RV closure object/aggregate capacity exhausted']
+   [set total [add total [len raw]]] [let added [r_map_insert c map [getm names index] index]]
+   [r_need c added r_invalid 0 index 'RV closure member name repeats']
+  ]]
+  [let result [r_refs c 4]] [putm result 0 c] [putm result 1 names] [putm result 2 bytes] [putm result 3 map] [return result]
+ ]]
+ [fn r_rv_file m [closure:m name:m] [
+  [let c [getm closure 0]] [let index [r_map_find c [getm closure 3] name]]
+  [r_need c [ne index r_none] r_unsupported 0 0 'RV closure lacks referenced member'] [return [getm [getm closure 2] index]]
+ ]]
+ [fn r_rv_record m [closure:m name:m] [[return [r_parse_record [getm closure 0] [r_rv_file closure name] 0]]]]
+ [fn r_rv_bind m [closure:m p:m n] [
+  [let c [getm closure 0]] [r_rv_fields p n 'bytes name sha256']
+  [let name [r_rv_id p [r_field p n 'name']]] [let size [r_rv_n p n 'bytes']] [let digest [r_rv_s p n 'sha256']]
+  [r_need c [r_digest_spelling digest] r_invalid 0 [r_node_get p n 8] 'RV artifact digest spelling differs']
+  [let raw [r_rv_file closure name]] [let actual [r_sha256_hex c raw]]
+  [r_need c [both [eq size [len raw]] [r_bytes_equal digest actual]] r_invalid 0 [r_node_get p n 8] 'RV original artifact bytes differ'] [drop actual] [return name]
+ ]]
+ [fn r_rv_bind_field m [closure:m p:m n key:m] [[return [r_rv_bind closure p [r_field p n key]]]]]
+ [fn r_rv_closure_drop v [closure:m] [[r_map_drop [getm closure 3]] [drop closure] [ret]]]
+ [fn r_rv_names m [c:m] [
+  [let names [r_refs c 10]] [putm names 0 'sources.bin'] [putm names 1 'lengths.bin']
+  [putm names 2 'selection.trc'] [putm names 3 'cuts.trc'] [putm names 4 'target-cuts.trc'] [putm names 5 'binary-cuts.trc']
+  [putm names 6 'claims.bin'] [putm names 7 'code.bin'] [putm names 8 'build.bin'] [putm names 9 'input.trc'] [return names]
+ ]]
+ [fn r_rv_subject m [index] [
+  [if [eq index 0] [[return 'binary-cuts.trc']]] [if [eq index 1] [[return 'code.bin']]] [if [eq index 2] [[return 'cuts.trc']]]
+  [if [eq index 3] [[return 'loader.trc']]] [if [eq index 4] [[return 'package.trc']]] [if [eq index 5] [[return 'producer-replay.trc']]]
+  [if [eq index 6] [[return 'selection.trc']]] [if [eq index 7] [[return 'source.trame']]] [return 'target-cuts.trc']
+ ]]
+])
