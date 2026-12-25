@@ -1,5 +1,14 @@
 # Tramec migration ideas
 
+## Queued · Compiler speed, memory and shared incremental builds · 25 December 2026
+
+> Trame must have a faster compiler than rust with very low memory footprint and fast incremental builds that many agents developing the same codebase can trigger
+
+Owner: compiler lead. Base: `1174183`. Queued after the Trame-only cutover, not yet measured.
+Next: fix equivalent Rust and Trame workloads, toolchain versions, build profiles, memory and latency budgets and concurrent request counts. Compare isolated clean, no-op and edited builds, including shared-codebase contention. Require faster compilation, low peak process-tree memory, and correct incremental outputs matching clean builds for each caller’s inputs, with no cross-request state leaks or lost verification.
+
+## Migration findings
+
 This note tracks ZUNO findings for the [self-hosting plan](0009-self-hosting.md). Paths refer to Trame at `1deb006` and the evolving draft identified in each review. Findings are source-level unless a verification result is explicitly recorded.
 
 ## ZUNO-221 through ZUNO-240 · 24 December 2026
