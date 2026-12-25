@@ -9,7 +9,7 @@
     [let prep [t_word_in mode 'Prepare All']]
     [let names '--session --jobs']
     [if prep [[set names [t_cat names ' --start-pin --signature-library --validator --vocabulary']]]]
-    [if [t_eq mode 'Recheck'] [[set names [t_cat names ' --recovery-pin']]]]
+    [if [t_eq mode 'Recheck'] [[set names [t_cat names ' --recovery-pin --programs-pin']]]]
     [if [t_eq mode 'Compare'] [[set names [t_cat names ' --reference']]]]
     [let args [x_flags [t_between argv 1 [len argv]] names '']]
     [let session [t_fetch args '--session']]
@@ -18,8 +18,14 @@
     [d_check [or [t_alpha c] [t_digit c]] 'invalid session prefix']
     [if prep [[d_check [t_pin [t_fetch args '--start-pin']] 'explicit startup SHA-256 required']]]
     [if [t_eq mode 'Compare'] [[d_check [t_contains_key args '--reference'] 'reference required']]]
+    [if [t_eq mode 'Recheck'] [
+      [d_check [ne [t_contains_key args '--programs-pin'] [t_contains_key args '--recovery-pin']] 'Recheck requires exactly one of --recovery-pin or --programs-pin']
+    ]]
     [let jobs [t_lookup args '--jobs']]
-    [if [ne jobs nil] [[d_check [t_word_in jobs '1 2 3 4'] 'jobs outside 1..4']]]
+    [if [ne jobs nil] [
+      [let limits [select [t_eq mode 'Programs'] '1 2 3 4 5 6 7 8' '1 2 3 4']]
+      [d_check [t_word_in jobs limits] 'jobs outside campaign limit']
+    ]]
     [return args]
   ]]
   [fn v_select_paths v [args:m] [
@@ -147,7 +153,12 @@
     [if preparing [[v_prepare args]] [[v_load]]]
     [if [t_eq v_mode 'Recheck'] [
       [set v_owned_log -]
-      [v_cached_recheck [t_fetch args '--recovery-pin']] [ret]
+      [if [t_contains_key args '--programs-pin'] [
+        [v_programs_recheck [t_fetch args '--programs-pin']]
+      ] [
+        [v_cached_recheck [t_fetch args '--recovery-pin']]
+      ]]
+      [ret]
     ]]
     [let subject [v_identity]]
     [v_selected] [v_toolset]
@@ -165,15 +176,23 @@
     [if [not [v_ok]] [[ret]]]
     [let cache_pin nil]
     [if [t_eq v_mode 'Recovery'] [[set cache_pin [v_recovery_pin]]]]
+    [if [t_eq v_mode 'Programs'] [[set cache_pin [v_programs_pin]]]]
     [if [not [t_eq v_mode 'Prepare']] [[d_save [v_marker v_mode] subject]]]
-    [if [ne cache_pin nil] [[t_line [t_cat 'Keep this recovery pin outside the session: ' cache_pin]]]]
+    [if [ne cache_pin nil] [
+      [let what [select [t_eq v_mode 'Recovery'] 'recovery' 'Programs']]
+      [t_line [t_three [t_cat 'Keep this ' what] ' pin outside the session: ' cache_pin]]
+    ]]
     [t_line [t_three 'Completed public development step ' v_mode '. Protected review and release checks remain separate.']]
   ]]
   [fn v_entry u64 [] [
     [if [t_eq [os_arg 1] 'probe'] [[return [v_probe]]]]
     [set v_failures [t_list]]
     [let errors [refs 1]]
-    [attempt [v_campaign] errors]
+    [if [t_eq [os_arg 1] 'program-group'] [
+      [attempt [v_group_entry] errors]
+    ] [
+      [attempt [v_campaign] errors]
+    ]]
     [v_observe 'campaign' errors]
     [if [not [v_ok]] [
       [if [both v_owned_log [eq [os_kind [v_b 'logs']] 2]] [

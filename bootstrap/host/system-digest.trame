@@ -1,0 +1,38 @@
+!s2 (name WindowsDigest decls [
+  [api bcrypt.dll BCryptCreateHash 7]
+  [api bcrypt.dll BCryptHashData 4]
+  [api bcrypt.dll BCryptFinishHash 4]
+  [api bcrypt.dll BCryptDestroyHash 1]
+  [const rt_sha256_alg 0x41]
+  [fn rt_digest_begin m [] [
+    [let state [new 16]]
+    [let status [BCryptCreateHash rt_sha256_alg [address state] 0 0 0 0 0]]
+    [require [and [eq [rt_word status] 0] [ne [get64 state 0] 0]] 125]
+    [return state]
+  ]]
+  [fn rt_digest_feed v [state:m src:m off n] [
+    [require [rt_fit src off n] 125]
+    [put64 state 8 [add [get64 state 8] n]]
+    [while [ne n 0] [
+      [let take [rt_min n 0x7ffff000]]
+      [let status [BCryptHashData [get64 state 0] [add [address src] off] take 0]]
+      [require [eq [rt_word status] 0] 125]
+      [set off [add off take]] [set n [sub n take]]
+    ]]
+  ]]
+  [fn rt_digest_end m [state:m] [
+    [let h [get64 state 0]]
+    [require [le [get64 state 8] 0x1fffffffffffffff] 125]
+    [let out [new 32]]
+    [let result [BCryptFinishHash h [address out] 32 0]]
+    [let closed [BCryptDestroyHash h]]
+    [fill state 0 0 [len state]] [drop state]
+    [require [eq [rt_word [or result closed]] 0] 125]
+    [return out]
+  ]]
+  [fn sha256 m [src:m off n] [
+    [let state [rt_digest_begin]]
+    [rt_digest_feed state src off n]
+    [return [rt_digest_end state]]
+  ]]
+])

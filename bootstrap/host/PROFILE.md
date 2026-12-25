@@ -20,6 +20,14 @@ Review the manifest with the OS adapters. Selecting an unreviewed host
 module grants it native code authority. The compiler does not sandbox a
 host tool. Use it on the frozen development tools only.
 
+The `native_system` group uses Windows CNG for SHA-256 on the
+orchestration, launch, focus, context-cost, export and host-test
+paths. It requires the Windows 10 or later SHA-256 pseudo-handle.
+The startup, interpreter and read-only verifier still select the
+Trame digest implementation. Both implementations use the same
+one-shot and streaming contracts; the launcher tests a segmented
+million-byte vector as well as a one-shot digest.
+
 The compiler accepts `start build PROGRAM NEW [INPUT-SHA256]`.
 `check` reconstructs and compares a supplied product. `pack` writes
 the ordered source packet instead. No external assembler, object file,

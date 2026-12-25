@@ -8,6 +8,13 @@
     [drop state]
     [return n]
   ]]
+  [fn os_program_memory u64 [] [
+    [let state [new 64]] [put32 state 0 64]
+    [let ok [rt_ok [GlobalMemoryStatusEx [address state]]]]
+    [let n [select ok [rt_min [get64 state 16] [get64 state 32]] 0]]
+    [drop state]
+    [return n]
+  ]]
   [fn os_processors u64 [] [[return [rt_word [GetActiveProcessorCount 65535]]]]]
   [fn os_project_job m [program:m pin:m args:m dir:m stem:m limit tmp:m children:b] [
     [rt_ensure [and [t_rooted program] [t_pin pin]] 'a bound tool is required']

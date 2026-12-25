@@ -44,8 +44,7 @@
     [rt_ensure [ne path nil] 'select --signature-library']
     [return [rt_history_snapshot path -]]
   ]]
-  [fn rt_history_start v [] [
-    [if [ne rt_history_tmp nil] [[ret]]]
+  [fn rt_history_paths m [] [
     [let dir [os_env 'TRAME_GIT_BIN']]
     [if [eq dir nil] [
       [let base [os_env 'ProgramFiles']]
@@ -53,12 +52,26 @@
       [set dir [t_path base 'Git\\mingw64\\bin']]
     ]]
     [rt_ensure [t_rooted dir] 'expected an absolute Git for Windows bin directory']
-    [set rt_git_dir [d_full dir]]
-    [set rt_git_exe [t_path rt_git_dir 'git.exe']]
-    [if [and [eq [os_env 'TRAME_GIT_BIN'] nil] [eq [os_kind rt_git_exe] 0]] [
-      [set rt_git_exe [t_path [os_env 'ProgramFiles'] 'Git\\cmd\\git.exe']]
+    [let home [d_full dir]]
+    [let git [t_path home 'git.exe']]
+    [if [and [eq [os_env 'TRAME_GIT_BIN'] nil] [eq [os_kind git] 0]] [
+      [set git [t_path [os_env 'ProgramFiles'] 'Git\\cmd\\git.exe']]
     ]]
-    [set rt_brotli_exe [t_path rt_git_dir 'brotli.exe']]
+    [return [t_triple home git [t_path home 'brotli.exe']]]
+  ]]
+  [fn os_history_tools_readonly m [] [
+    [let paths [rt_history_paths]]
+    [let git [getm paths 1]] [let brotli [getm paths 2]]
+    [let data [rt_history_snapshot git -]]
+    [let digest [t_hash data]] [drop data]
+    [return [t_four git digest brotli [d_hash brotli]]]
+  ]]
+  [fn rt_history_start v [] [
+    [if [ne rt_history_tmp nil] [[ret]]]
+    [let paths [rt_history_paths]]
+    [set rt_git_dir [getm paths 0]]
+    [set rt_git_exe [getm paths 1]]
+    [set rt_brotli_exe [getm paths 2]]
     [let basepath [d_full 'private']]
     [d_dirs basepath]
     [let dirpath [t_path basepath [t_cat 'read-' [t_hex [os_random 12]]]]]

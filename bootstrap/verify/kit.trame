@@ -20,7 +20,8 @@
     [v_roundtrip [t_cat id '-encode'] source path]
     [v_candidate [t_cat id '-wasm'] 'web-um16/1' source]
   ]]
-  [fn v_instructions v [] [
+  [fn v_instructions v [lane] [
+    [d_check [lt lane v_isa_lanes] 'invalid instruction lane']
     [let vectors [j_list [v_kit 'fixtures/isa'] 'vectors']]
     [let ids [t_table]] [let seen [new 256]]
     [let positive 0] [let opcodes 0]
@@ -45,6 +46,7 @@
           [set pc [add pc 4]]
         ]]
       ]]
+      [if [ne [rem i v_isa_lanes] lane] [[continue]]]
       [let id [t_cat 'isa-' name]]
       [attempt [v_instruction vector id image] errors]
       [v_observe id errors]

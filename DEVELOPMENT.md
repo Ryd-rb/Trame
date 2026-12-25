@@ -104,6 +104,13 @@ dependencies or an untrusted pin require a fresh cold run. This does
 not check changed tools, rerun executions, create pass markers, alter
 the release policy or replace a required fresh campaign.
 
+After a successful Programs step the separate command
+`campaign Recheck --session NAME --programs-pin PIN` covers the broader
+[application evidence](bootstrap/verify/README.md#scheduling-and-campaign-boundaries).
+Retain its externally recorded pin, the full session and both build
+outputs. Use the same checkout and tool selections. A changed input
+requires a new run; a cache hit never authorizes release.
+
 ### First encoder proof
 
 [Packing obligations](bootstrap/verify/packing.trame) bind the actual

@@ -1,4 +1,16 @@
 !s2 (name BoundedVerification decls [
+  [fn v_program_slots u64 [free threads limit] [
+    [let reserve 1610612736]
+    [let ram [select [gt free reserve] [div [sub free reserve] 805306368] 0]]
+    [let n [v_count [v_count ram [div threads 2]] limit]]
+    [return [select [eq n 0] 1 n]]
+  ]]
+  [fn v_program_width u64 [] [
+    [let free [os_program_memory]] [let threads [os_processors]]
+    [let n [v_program_slots free threads v_jobs]]
+    [t_line [t_three [t_cat 'programs jobs=' [t_number n]] [t_cat ' free=' [t_number free]] [t_cat ' processors=' [t_number threads]]]]
+    [return n]
+  ]]
   [fn v_width u64 [activity:m] [
     [let free [os_free_memory]] [let threads [os_processors]]
     [let unit [select [t_eq activity 'tools'] 2621440000 2147483648]]
@@ -93,8 +105,38 @@
     [t_print name] [t_warn [t_cat 'observed-' id]]
     [return [select [t_eq id '0'] 7 0]]
   ]]
-  [fn v_schedule v [] [
+  [fn v_schedule_groups v [] [
+    [let jobs [v_groups]] [let groups [t_table]] [let writers [t_table]]
+    [for i 0 [len jobs] [
+      [let unit [getm jobs i]]
+      [t_insert groups [t_ascii_lower [v_group_label unit]] unit]
+      [let ids [v_words [v_group_exports unit]]]
+      [for k 0 [len ids] [
+        [let path [v_group_file [getm ids k]]]
+        [t_insert writers [t_ascii_lower path] unit]
+      ]]
+    ]]
+    [let families [v_words [t_three v_power_groups ' ' v_region_groups]]]
+    [for i 0 [len families] [[test_true [t_has jobs [getm families i]] 'missing region replay']]]
+    [for i 0 v_isa_lanes [[test_true [t_has jobs [v_label 'isa' i]] 'missing instruction group']]]
+    [test_true [eq [len [t_keys writers]] 25] 'missing staged program']
+    [test_true [t_eq [t_fetch writers 'bin/fragments.exe'] 'stages'] 'missing emitter binding']
+    [test_true [t_eq [t_fetch writers 'products/focus-scan/program.exe'] 'views'] 'missing scanner binding']
     [let errors [refs 1]]
+    [let args [v_options [v_words 'Programs --session example --jobs 8']]]
+    [test_true [t_eq [t_fetch args '--jobs'] '8'] 'bounded application jobs']
+    [let large [attempt [v_options [v_words 'Programs --session example --jobs 9']] errors]]
+    [test_denied errors 'too many application jobs' 'outside campaign limit']
+    [let other [attempt [v_options [v_words 'Controls --session example --jobs 8']] errors]]
+    [test_denied errors 'large job limit outside Programs' 'outside campaign limit']
+  ]]
+  [fn v_schedule v [] [
+    [v_schedule_groups]
+    [let errors [refs 1]]
+    [test_true [eq [v_program_slots 0 16 8] 1] 'program memory unavailable']
+    [test_true [eq [v_program_slots 3221225472 16 8] 2] 'program memory bound']
+    [test_true [eq [v_program_slots 17179869184 6 8] 3] 'program processor bound']
+    [test_true [eq [v_program_slots 17179869184 16 1] 1] 'single worker']
     [let count [v_count 2 [v_width 'scheduler-control']]]
     [let plans [refs 4]]
     [for i 0 4 [

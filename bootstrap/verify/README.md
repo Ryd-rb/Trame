@@ -43,7 +43,7 @@ For staged diagnosis, use a *different* fresh name:
 campaign Prepare --session fresh02 --start-pin STARTUP --vocabulary FILE
 campaign Controls --session fresh02
 campaign Recovery --session fresh02
-campaign Programs --session fresh02
+campaign Programs --session fresh02 --jobs 8
 campaign Install --session fresh02
 ```
 
@@ -236,6 +236,34 @@ native compilation also has a separate working directory. The log
 prefix retains the exact invocation, binary identity, stdout, stderr,
 exit and elapsed time. All started processes must be joined, including
 after a failed stage. Compiler generations remain serial within a route.
+
+The standalone Programs step accepts up to eight jobs. Its workers
+run one stage at a time; the cap is also limited to half the logical
+processors and 768 MiB per worker after a 1.5 GiB reserve, using the
+lesser of available physical and commit space. If the estimate is
+unavailable, it uses one worker. Use `--jobs 1` for serialized diagnosis.
+An All run preserves its smaller overall cap.
+
+Programs checks the generation chain and stages the originals once,
+then dispatches independent groups to fresh processes with private
+temporary directories and distinct log and output names. Each group
+binds the session and selected tools. The coordinator joins every
+worker and checks its receipt and actual exported executables. It
+runs dependent mutations after the relevant groups, transfers only
+the original staged prefix to the service exercises, and assembles
+the application receipt in the original order, excluding the separate
+view scanner. Build, independent checks and replay for a given product
+stay together. A failed group prevents publication of a pass marker.
+
+Keep the pin printed by a successful Programs run outside the session.
+`campaign Recheck --session fresh02 --programs-pin PIN` re-reads the
+retained evidence without launching a target. It binds the Recovery
+pin, selected originals, tools, external inputs, archive, staged tree,
+products, replays and diagnostics, including directory membership.
+Logs and scratch that belong to later independent steps are separate.
+Use exactly one pin type. This is a local check for unchanged evidence,
+not an execution, replacement for a required fresh run, or approval.
+Keep the checkout and retained session private and quiescent.
 
 The controls exercise scheduler overlap where two workers fit, an
 intentional nonzero exit, distinct output streams and duplicate-label
