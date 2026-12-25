@@ -1,0 +1,156 @@
+!s2 (name MaskObligations decls [
+ [fn mo_need v [c:m yes:b message:m] [[r_need c yes r_invalid 0 0 message] [ret]]]
+ [fn mo_type m [code] [
+  [if [eq code 3] [[return 'u8']]] [if [eq code 4] [[return 'u16']]]
+  [if [eq code 5] [[return 'u32']]] [if [eq code 6] [[return 'u64']]]
+  [if [eq code 7] [[return 'u128']]] [if [eq code 8] [[return 'i8']]]
+  [if [eq code 9] [[return 'i16']]] [if [eq code 10] [[return 'i32']]]
+  [if [eq code 11] [[return 'i64']]] [return 'i128']
+ ]]
+ [fn mo_id m [c:m prefix:m index] [
+  [let out [r_buffer c 48 256]] [r_buffer_text c out prefix] [r_buffer_nat c out index] [return [r_buffer_finish c out]]
+ ]]
+ [fn mo_low u64 [low high width] [
+  [let k 0] [while [both [lt k width] [r_w_bit low high k]] [[set k [add k 1]]]]
+  [for index k width [[if [r_w_bit low high index] [[return r_none]]]]]
+  [return k]
+ ]]
+ [fn mo_non_total b [source target] [
+  [if [both [r_type_signed source] [not [r_type_signed target]]] [[return +]]]
+  [if [gt [r_type_width source] [r_type_width target]] [[return +]]]
+  [return [both [not [r_type_signed source]] [both [r_type_signed target] [eq [r_type_width source] [r_type_width target]]]]]
+ ]]
+ [fn mo_power m [c:m exponent minus:b negative:b] [
+  [let digits [r_alloc c 40]] [put8 digits 0 1] [let used 1]
+  [for round 0 exponent [
+   [let carry 0]
+   [for index 0 used [
+    [let n [add [mul [get8 digits index] 2] carry]] [put8 digits index [rem n 10]] [set carry [div n 10]]
+   ]]
+   [if [ne carry 0] [[put8 digits used carry] [set used [add used 1]]]]
+  ]]
+  [if minus [
+   [let at 0] [while [eq [get8 digits at] 0] [[put8 digits at 9] [set at [add at 1]]]]
+   [put8 digits at [sub [get8 digits at] 1]]
+   [while [both [gt used 1] [eq [get8 digits [sub used 1]] 0]] [[set used [sub used 1]]]]
+  ]]
+  [let out [r_buffer c 48 128]] [r_buffer_text c out '[z '] [r_buffer_byte c out 39]
+  [if negative [[r_buffer_byte c out 45]]]
+  [while [gt used 0] [[set used [sub used 1]] [r_buffer_byte c out [add 48 [get8 digits used]]]]]
+  [r_buffer_text c out '\']'] [drop digits] [return [r_buffer_finish c out]]
+ ]]
+ [fn mo_term v [c:m out:m k first past mode] [
+  [if [eq first past] [[r_buffer_text c out '[z \'0\']'] [ret]]]
+  [if [gt [sub past first] 1] [
+   [let middle [add first [div [sub past first] 2]]]
+   [r_buffer_text c out '[add '] [mo_term c out k first middle mode] [r_buffer_byte c out 32]
+   [mo_term c out k middle past mode] [r_buffer_byte c out 93] [ret]
+  ]]
+  [let weight [mo_power c first - -]] [r_buffer_text c out '[mul '] [r_buffer_text c out weight] [drop weight]
+  [r_buffer_text c out ' [ite [eq ']
+  [if [eq mode 0] [[r_buffer_text c out '[v '] [r_buffer_nat c out [sub [sub k 1] first]] [r_buffer_byte c out 93]] [
+   [r_buffer_text c out '[word 8 '] [r_atom c out [select [eq mode 1] '0' '1']] [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_text c out ' [word 8 \'0\']] [z \'0\'] [z \'1\']]]'] [ret]
+ ]]
+ [fn mo_class_id m [c:m k target] [
+  [let out [r_buffer c 48 256]] [r_buffer_text c out 'mask.k'] [r_buffer_nat c out k]
+  [r_buffer_text c out '.t'] [r_buffer_text c out [mo_type target]] [return [r_buffer_finish c out]]
+ ]]
+ [fn mo_goal_start v [c:m goals:m key:m suffix:m ordinal count] [
+  [if [gt [r_buffer_len goals] 4] [[r_buffer_byte c goals 32]]]
+  [r_buffer_byte c goals 91] [r_buffer_text c goals key] [r_buffer_text c goals suffix]
+  [if [ne ordinal r_none] [[r_buffer_nat c goals ordinal]]]
+  [r_buffer_text c goals ' [[']
+  [for index 0 count [[if [ne index 0] [[r_buffer_byte c goals 32]]] [r_buffer_text c goals '[Word 8]']]]
+  [r_buffer_text c goals '] [] '] [ret]
+ ]]
+ [fn mo_class v [c:m goals:m key:m k target] [
+  [for lane 0 k [
+   [mo_goal_start c goals key '.lane.' lane 1]
+   [let weight [mo_power c lane - -]]
+   [r_buffer_text c goals '[and [le [z \'0\'] [mul '] [r_buffer_text c goals weight]
+   [r_buffer_text c goals ' [ite [eq [v 0] [word 8 \'0\']] [z \'0\'] [z \'1\']]]] [le [mul ']
+   [r_buffer_text c goals weight] [r_buffer_text c goals ' [ite [eq [v 0] [word 8 \'0\']] [z \'0\'] [z \'1\']]] ']
+   [r_buffer_text c goals weight] [r_buffer_text c goals ']]]]'] [drop weight]
+  ]]
+  [let width [r_type_width target]] [let bits [sub width [select [r_type_signed target] 1 0]]]
+  [let maximum [mo_power c bits + -]] [let minimum '[z \'0\']']
+  [if [r_type_signed target] [[set minimum [mo_power c bits - +]]]]
+  [mo_goal_start c goals key '.range' r_none k]
+  [r_buffer_text c goals '[and [le '] [r_buffer_text c goals minimum] [r_buffer_byte c goals 32]
+  [mo_term c goals k 0 k 0] [r_buffer_text c goals '] [le '] [mo_term c goals k 0 k 0]
+  [r_buffer_byte c goals 32] [r_buffer_text c goals maximum] [r_buffer_text c goals ']]]]']
+  [if [r_type_signed target] [[drop minimum]]] [drop maximum]
+  [mo_goal_start c goals key '.nonvacuity' r_none 0]
+  [r_buffer_text c goals '[and [eq '] [mo_term c goals k 0 k 1] [r_buffer_text c goals ' [z \'0\']] [eq ']
+  [mo_term c goals k 0 k 2] [r_buffer_byte c goals 32]
+  [let mask [mo_power c k + -]] [r_buffer_text c goals mask] [drop mask] [r_buffer_text c goals ']]]]'] [ret]
+ ]]
+ [fn mo_collect m [c:m program:m] [
+  [let goals [r_buffer c 4096 4194304]] [r_buffer_text c goals '!1 [']
+  [let sites [r_buffer c 4096 4194304]] [let classes [r_map c 2048]] [let keys [r_refvec c 0 2048]]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm f 6]] [
+    [let block [r_block program f bi]] [let instructions [getm block 3]]
+    [for si 0 [get64 [getm block 0] r_block_steps] [
+     [let conversion [r_refvec_get c instructions si]] [let meta [getm conversion 0]]
+     [if [ne [get64 meta r_ins_opcode] 29] [[continue]]]
+     [let source [r_argument_type conversion 0]] [let target [get64 meta r_ins_qualifier]]
+     [if [not [mo_non_total source target]] [[continue]]]
+     [let local [get64 [getm conversion 3] 8]] [let definition nil]
+     [if [ne local r_none] [
+      [for previous 0 si [
+       [let item [r_refvec_get c instructions previous]]
+       [if [both [eq [get64 [getm item 0] r_ins_results] 1] [eq [get64 [getm item 0] r_ins_destination] local]] [[set definition item]]]
+      ]]
+     ]]
+     [let k r_none] [let operand r_none] [let low 0] [let high 0]
+     [let status 'open-no-direct-low-mask'] [let key nil]
+     [if [both [ne definition nil] [eq [get64 [getm definition 0] r_ins_opcode] 19]] [
+      [for index 0 2 [
+       [let offset [mul index 32]] [let args [getm definition 3]]
+       [if [eq [get64 args [add offset 8]] r_none] [
+        [let maskbits [mo_low [get64 args [add offset 16]] [get64 args [add offset 24]] [r_type_width source]]]
+        [if [both [eq k r_none] [ne maskbits r_none]] [
+         [set k maskbits] [set operand [sub 1 index]] [set low [get64 args [add offset 16]]] [set high [get64 args [add offset 24]]]
+        ]]
+       ]]
+      ]]
+     ]]
+     [if [ne k r_none] [
+      [set status 'open-mask-exceeds-value-bits']
+      [if [both [lt k [r_type_width source]] [le k [sub [r_type_width target] [select [r_type_signed target] 1 0]]]] [
+       [set status 'open-operand-bit-bridge-and-eager-definedness'] [set key [mo_class_id c k target]]
+       [let classindex [r_map_find c classes key]]
+       [if [eq classindex r_none] [
+        [let inserted [r_map_insert c classes key [r_refvec_len keys]]] [r_refvec_push c keys key] [mo_class c goals key k target]
+       ] [[drop key] [set key [r_refvec_get c keys classindex]]]]
+      ]]
+     ]]
+     [if [gt [r_buffer_len sites] 0] [[r_buffer_byte c sites 32]]]
+     [r_buffer_byte c sites 91] [r_buffer_nat c sites [r_function_part f]] [r_buffer_byte c sites 32]
+     [r_atom c sites [getm f 1]] [r_buffer_byte c sites 32] [r_atom c sites [getm block 1]]
+     [r_buffer_byte c sites 32] [r_atom c sites [getm conversion 1]] [r_buffer_byte c sites 32]
+     [r_buffer_nat c sites [get64 meta r_ins_begin]] [r_buffer_byte c sites 32] [r_buffer_nat c sites [get64 meta r_ins_end]]
+     [r_buffer_byte c sites 32] [r_atom c sites [mo_type source]] [r_buffer_byte c sites 32] [r_atom c sites [mo_type target]]
+     [r_buffer_byte c sites 32] [r_atom c sites status] [r_buffer_byte c sites 32]
+     [if [eq key nil] [[r_buffer_byte c sites 126]] [[r_atom c sites key]]]
+     [r_buffer_byte c sites 32]
+     [if [eq definition nil] [[r_buffer_text c sites '~ ~']] [
+      [r_buffer_nat c sites [get64 [getm definition 0] r_ins_begin]] [r_buffer_byte c sites 32]
+      [r_buffer_nat c sites [get64 [getm definition 0] r_ins_end]]
+     ]]
+     [r_buffer_byte c sites 32] [r_buffer_nat c sites k] [r_buffer_byte c sites 32] [r_buffer_nat c sites operand]
+     [r_buffer_byte c sites 32] [r_buffer_nat c sites low] [r_buffer_byte c sites 32] [r_buffer_nat c sites high]
+     [r_buffer_byte c sites 93]
+    ]]
+   ]]
+  ]]
+  [r_buffer_byte c goals 93] [let result [r_refs c 2]]
+  [putm result 0 [r_buffer_finish c goals]] [putm result 1 [r_buffer_finish c sites]]
+  [r_map_drop classes] [for i 0 [r_refvec_len keys] [[drop [r_refvec_get c keys i]]]] [r_refvec_drop keys]
+  [return result]
+ ]]
+])
