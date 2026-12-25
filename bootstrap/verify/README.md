@@ -89,7 +89,11 @@ directory, checks its inventory and repeats a complete self-build from
 source using only the installed executable and the read-only verifier.
 It compares that result and a replay with the checked C3, exercises an
 installed library and the service-free client, then uses the shipped
-export command for the clock, its tuned build and the device application.
+export command for single-source and multi-module programs, the scheduled
+store, the WebAssembly package and preview, the clock, its tuned build
+and the device application. The freight export compares both physical
+source files, their descriptor and the ordered byte and length records.
+Stale module pins and repeated paths must leave the destination absent.
 Each export has a separate input snapshot and evidence directory. The
 kit is published to `private/self-host-SESSION/installed-recovery/Trame`
 only after these checks. Keep the installation digest separately. See
@@ -192,6 +196,9 @@ refusal. They also replay the original proof and lowering vectors, check
 the frozen systems examples and perform synthetic statistical checks with
 `compare --controls`. This last command measures no candidate.
 Use `compare FILE` for arithmetic on the chapter 8 data format.
+The [collection replay](../../benchmarks/collections/results/report.trame)
+uses retained public archives, not new timing runs. The campaign checks
+both summary tables and the order and extent of all 12,288 CSV rows.
 
 The [procedure controls](driver-cases.trame) call the same original Trame
 definitions on the separate development interpreter. Each case supplies
@@ -213,4 +220,7 @@ domain group constructs separate expected results and ordered observation
 bytes for every one of the 65,536 inputs to a branch with a shared
 destination. The verification-only executable must deny this command.
 These are producer regression checks. Independent source and final-byte
-admission remain mandatory.
+admission remain mandatory. The verifier must deny every development-only
+command at dispatch. A resource failure with the same exit code does not
+count. The [proof suite](../recovery/trame/proof_control_main.trame)
+runs separately from the public fixture and its fourteen mutations.

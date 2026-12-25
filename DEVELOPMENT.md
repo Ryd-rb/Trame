@@ -1,6 +1,6 @@
 # Trame development checkout
 
-**Mandatory testing rule** — [Batch changes before testing](AGENTS.override.md#batch-changes-before-testing). Finish all work that can proceed before running the checks together. Group follow-up fixes the same way. [Run independent verification in parallel](#verification-scheduling) and continue useful work while it runs.
+**Mandatory testing rule** — [Batch changes before testing](AGENTS.override.md). Finish all work that can proceed before running the checks together. Group follow-up fixes the same way. [Run independent verification in parallel](#verification-scheduling) and continue useful work while it runs.
 
 **Standing owner rule** — Minimize the total tokens needed to produce a correct, independently checked result. Apply [Decision 0007](progress/0007-token-efficiency.md) to every change, including Trame code, proofs, agent inputs, responses, diagnostics and retries. Keep every guarantee and exact artifact binding.
 
@@ -40,7 +40,7 @@ historical receipts stay under their original authority.
 
 ## Verification scheduling
 
-Follow the [parallel verification rules](AGENTS.override.md#run-verification-in-parallel-with-useful-work). Finish the whole batch including affected callers, embedded sources, refusal cases, device bindings and replay. Freeze the revision before building. Run independent checks with distinct writable targets, logs and temporary paths. Keep one writer for each session. Run no automated image checks.
+Follow the [parallel verification rules](AGENTS.override.md). Finish the whole batch including affected callers, embedded sources, refusal cases, device bindings and replay. Freeze the revision before building. Run independent checks with distinct writable targets, logs and temporary paths. Keep one writer for each session. Run no automated image checks.
 
 Record the commit and any uncommitted diff, toolchain, profiles, features and input identities with the logs. Inspect the first failures while the other jobs continue. A test-only import fix normally needs the affected test configurations. A changed emitter also needs regenerated products and their consumers checked again. When a binding is uncertain, repeat the affected check. A successful build alone cannot replace replay.
 
