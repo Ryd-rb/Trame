@@ -1,0 +1,31 @@
+!s2 (name RecoverySystemsFiles decls [
+ [fn r_scheduled_names m [c:m] [
+  [let names [r_windows_names c]] [putm names 3 'job.trc'] [putm names 4 'sites.trc']
+  [putm names 5 'result.trc'] [putm names 7 'events.bin'] [return names]
+ ]]
+ [fn r_check_scheduled_files v [c:m files:m] [
+  [let source [r_scheduled_bound_subject c [getm files 0] [getm files 1] [getm files 9]]]
+  [r_compare_bytes c [getm source 5] [getm files 2] 'complete original scheduled source linking']
+  [let product [r_scheduled_product source [getm files 3] [getm files 9]]]
+  [r_compare_bytes c [getm product 2] [getm files 4] 'scheduled sites.trc']
+  [r_compare_bytes c [getm product 1] [getm files 5] 'scheduled result.trc']
+  [r_compare_bytes c [getm product 3] [getm files 6] 'complete original scheduled occurrence/effect map']
+  [r_compare_bytes c [getm product 4] [getm files 7] 'scheduled ordered effects and first divergence']
+  [let evidence [r_alloc c 56]] [for index 0 6 [[put64 evidence [mul index 8] [len [getm files [add index 2]]]]]] [put64 evidence 48 8]
+  [r_compare_bytes c evidence [getm files 8] 'scheduled systems build evidence']
+  [drop evidence] [r_scheduled_product_drop product] [r_scheduled_subject_drop source] [ret]
+ ]]
+ [fn r_s_capture v [c:m raw:m paths:m identities:m slot path:m maximum] [
+  [let identity [os_identity path]] [r_need c [ne identity nil] r_io 0 slot 'cannot bind original systems input identity']
+  [putm identities slot identity] [putm paths slot path] [putm raw slot [r_file_read c path maximum]] [ret]
+ ]]
+ [fn r_s_revalidate v [c:m raw:m paths:m identities:m] [
+  [for index 0 [len paths] [
+   [let path [getm paths index]] [if [eq path nil] [[continue]]] [let fresh [r_file_read c path 67108864]]
+   [r_compare_bytes c [getm raw index] fresh 'independently selected original systems input revalidation'] [drop fresh]
+   [let identity [os_identity path]]
+   [r_need c [both [ne identity nil] [r_bytes_equal identity [getm identities index]]] r_io 0 index 'original systems input filesystem identity changed'] [drop identity]
+  ]]
+  [ret]
+ ]]
+])

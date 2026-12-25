@@ -1,0 +1,70 @@
+!s2 (name RecoverySystemsShares decls [
+ [const r_sh_frame 0] [const r_sh_channel 1] [const r_sh_device 2] [const r_sh_completion 3] [const r_sh_external 4]
+ [fn r_s_fault v [c:m code:m allocation offset detail:m] [[r_fail_named c r_invalid code allocation offset detail] [ret]]]
+ [fn r_s_share_canonical v [c:m share:m] [
+  [let low [get64 share 0]] [let high [get64 share 8]] [let exponent [get64 share 16]]
+  [r_need c [le exponent 127] r_unsupported 0 0 'dyadic exponent exceeds independent127-bit capacity']
+  [let scratch [r_alloc c 16]] [r_w_left scratch 0 1 0 exponent]
+  [r_need c [not [r_w_less [get64 scratch 0] [get64 scratch 8] low high]] r_invalid 0 0 'dyadic permission exceeds full share']
+  [if [r_w_zero low high] [[set exponent 0]] [
+   [while [both [ne exponent 0] [eq [and low 1] 0]] [
+    [r_w_right scratch 0 low high 1] [set low [get64 scratch 0]] [set high [get64 scratch 8]] [set exponent [sub exponent 1]]
+   ]]
+  ]]
+  [r_w_set share 0 low high] [put64 share 16 exponent] [drop scratch] [ret]
+ ]]
+ [fn r_s_share_less b [c:m al ah ae bl bh be] [
+  [let exponent [r_max ae be]] [let scratch [r_alloc c 32]]
+  [r_w_left scratch 0 al ah [sub exponent ae]] [r_w_left scratch 16 bl bh [sub exponent be]]
+  [let result [r_w_less [get64 scratch 0] [get64 scratch 8] [get64 scratch 16] [get64 scratch 24]]]
+  [drop scratch] [return result]
+ ]]
+ [fn r_s_share_add v [c:m output:m al ah ae bl bh be subtract:b] [
+  [let exponent [r_max ae be]] [let scratch [r_alloc c 64]]
+  [r_w_left scratch 0 al ah [sub exponent ae]] [r_w_left scratch 16 bl bh [sub exponent be]]
+  [let xl [get64 scratch 0]] [let xh [get64 scratch 8]] [let yl [get64 scratch 16]] [let yh [get64 scratch 24]]
+  [if subtract [
+   [r_need c [not [r_w_less xl xh yl yh]] r_invalid 0 0 'permission transfer exceeds sender share'] [r_w_minus output 0 xl xh yl yh]
+  ] [
+   [r_w_left scratch 32 1 0 exponent] [r_w_minus scratch 48 [get64 scratch 32] [get64 scratch 40] xl xh]
+   [r_need c [not [r_w_less [get64 scratch 48] [get64 scratch 56] yl yh]] r_invalid 0 0 'permission sum exceeds one without modular reduction']
+   [r_w_plus output 0 xl xh yl yh]
+  ]]
+  [put64 output 16 exponent] [drop scratch] [r_s_share_canonical c output] [ret]
+ ]]
+ [fn r_s_holder_find u64 [shares:m kind id] [
+  [let data [getm shares 1]]
+  [for index 0 [div [r_buffer_len shares] 40] [
+   [let at [mul index 40]] [if [both [eq [get64 data at] kind] [eq [get64 data [add at 8]] id]] [[return index]]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_s_holder_set v [c:m shares:m kind id low high exponent] [
+  [let index [r_s_holder_find shares kind id]] [let count [div [r_buffer_len shares] 40]]
+  [if [r_w_zero low high] [
+   [if [ne index r_none] [
+    [let data [getm shares 1]]
+    [for ordinal [add index 1] count [[copy data [mul [sub ordinal 1] 40] data [mul ordinal 40] 40]]]
+    [put64 [getm shares 0] 0 [mul [sub count 1] 40]]
+   ]]
+   [ret]
+  ]]
+  [if [eq index r_none] [
+   [r_buffer_room c shares 40] [let data [getm shares 1]] [set index count]
+   [for ordinal 0 count [
+    [let at [mul ordinal 40]] [let earlier [get64 data at]] [let earlier_id [get64 data [add at 8]]]
+    [if [either [lt kind earlier] [both [eq kind earlier] [lt id earlier_id]]] [[set index ordinal] [break]]]
+   ]]
+   [let ordinal count]
+   [while [gt ordinal index] [[copy data [mul ordinal 40] data [mul [sub ordinal 1] 40] 40] [set ordinal [sub ordinal 1]]]]
+   [put64 [getm shares 0] 0 [mul [add count 1] 40]]
+  ]]
+  [let data [getm shares 1]] [let at [mul index 40]] [put64 data at kind] [put64 data [add at 8] id]
+  [put64 data [add at 16] low] [put64 data [add at 24] high] [put64 data [add at 32] exponent] [ret]
+ ]]
+ [fn r_s_holder_read v [shares:m kind id output:m] [
+  [let index [r_s_holder_find shares kind id]]
+  [if [eq index r_none] [[fill output 0 0 24] [ret]]]
+  [copy output 0 [getm shares 1] [add [mul index 40] 16] 24] [ret]
+ ]]
+])

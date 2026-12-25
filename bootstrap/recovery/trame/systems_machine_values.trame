@@ -1,0 +1,122 @@
+!s2 (name RecoverySystemsMachineValues decls [
+ [fn r_s_machine_c m [machine:m] [[return [getm [getm machine 0] 0]]]]
+ [fn r_s_value v [c:m out:m type low high] [[r_buffer_u64 c out type] [r_buffer_u64 c out low] [r_buffer_u64 c out high] [ret]]]
+ [fn r_s_type_bytes u64 [types:m type] [
+  [let bytes 64] [let kind [r_stype_kind types type]]
+  [if [ne kind 0] [[set bytes [add bytes [len [r_stype_service types type]]]]]]
+  [if [both [ge kind r_s_task] [le kind r_s_rx]] [
+   [let tuple [r_stype_tuple types type]]
+   [for index 0 [div [len tuple] 8] [[set bytes [r_s_add [getm types 0] bytes [r_s_type_bytes types [get64 tuple [mul index 8]]] 0]]]]
+  ]]
+  [return bytes]
+ ]]
+ [fn r_s_tuple_bytes u64 [machine:m values:m] [
+  [let program [getm machine 0]] [let c [getm program 0]] [let bytes [mul [div [len values] 24] 16]]
+  [for index 0 [div [len values] 24] [[set bytes [r_s_add c bytes [r_s_type_bytes [r_s_types program] [get64 values [mul index 24]]] 0]]]] [return bytes]
+ ]]
+ [fn r_s_clock_size u64 [machine:m] [[return [add [get64 [getm machine 2] 16] [r_refvec_len [getm [getm machine 0] 4]]]]]]
+ [fn r_s_claim_clock v [machine:m] [
+  [let c [r_s_machine_c machine]] [let state [getm machine 4]] [let bytes [r_s_product c [r_s_clock_size machine] 8 0]]
+  [r_need c [le bytes [sub [get64 [getm machine 2] 8] [get64 state 32]]] r_unsupported 0 [get64 state 0] 'systems ordering clock byte capacity exhausted']
+  [put64 state 32 [add [get64 state 32] bytes]] [ret]
+ ]]
+ [fn r_s_release_clock v [machine:m clock:m] [[put64 [getm machine 4] 32 [sub [get64 [getm machine 4] 32] [len clock]]] [drop clock] [ret]]]
+ [fn r_s_merge v [c:m into:m source:m] [
+  [r_need c [eq [len into] [len source]] r_internal 0 0 'systems clock dimensions differ']
+  [for index 0 [div [len into] 8] [[let at [mul index 8]] [put64 into at [r_max [get64 into at] [get64 source at]]]]] [ret]
+ ]]
+ [fn r_s_model_bind v [machine:m declaration identity:m] [
+  [let program [getm machine 0]] [let c [getm program 0]]
+  [r_need c [lt declaration [r_refvec_len [getm program 4]]] r_invalid 0 0 'systems model names non-import']
+  [let selected [r_s_declaration program declaration]]
+  [r_need c [eq [get64 [getm selected 0] 0] 2] r_invalid 0 0 'systems model names non-import']
+  [let contract [r_s_contract [getm program 2] [getm selected 2] 0]]
+  [r_need c [r_bytes_equal identity [getm contract 1]] r_unsupported 0 0 'systems service model identity differs from selected contract'] [ret]
+ ]]
+ [fn r_s_policy m [machine:m function] [
+  [let program [getm machine 0]] [let c [getm program 0]] [let models [getm machine 1]] [let fn [r_s_function program function]]
+  [let index [r_map_find c [getm models 2] [getm fn 2]]]
+  [r_need c [ne index r_none] r_unsupported function 0 'systems call lacks independently bound resource policy']
+  [let policy [r_refvec_get c [getm models 3] index]] [let contract [r_s_contract [getm program 2] [getm fn 2] 0]]
+  [r_need c [r_bytes_equal [getm policy 1] [getm contract 1]] r_unsupported function 0 'systems call lacks independently bound resource policy'] [return policy]
+ ]]
+ [fn r_s_check_value v [machine:m type low high] [
+  [let c [r_s_machine_c machine]]
+  [if [either [ge type 16] [eq type 2]] [[ret]]]
+  [if [eq type 1] [
+   [r_need c [both [eq high 0] [le low 1]] r_invalid 0 0 'systems runtime Boolean invalid']
+  ] [
+   [let scratch [r_alloc c 16]] [r_w_trim scratch 0 low high [r_type_width type]]
+   [let valid [r_w_equal low high [get64 scratch 0] [get64 scratch 8]]] [drop scratch]
+   [r_need c valid r_invalid 0 0 'systems runtime integer has nonzero padding']
+  ]]
+  [if [both [ne [get64 [getm [getm machine 1] 1] 0] 0] [either [eq type 6] [eq type 12]]] [
+   [let scratch [r_alloc c 16]]
+   [if [both [eq type 12] [r_w_bit low high 127]] [[r_w_negative scratch 0 low high]] [[r_w_set scratch 0 low high]]]
+   [let valid [both [eq [get64 scratch 8] 0] [le [get64 scratch 0] 16777216]]] [drop scratch]
+   [if [not valid] [[r_s_fault c 'representation' 0 0 'private module bounded wide value exceeds its guarded representation']]]
+  ]]
+  [ret]
+ ]]
+ [fn r_s_evaluate m [machine:m operands:m frame:m] [
+  [let c [r_s_machine_c machine]] [let count [div [len operands] 32]] [let values [r_alloc c [mul count 24]]]
+  [for index 0 count [
+   [let at [mul index 32]] [let destination [mul index 24]] [let type [get64 operands at]] [let local [get64 operands [add at 8]]]
+   [if [eq local r_none] [
+    [put64 values destination type] [copy values [add destination 8] operands [add at 16] 16]
+   ] [
+    [r_need c [both [lt local [get64 [getm frame 0] 32]] [eq [get64 [getm [getm frame 1] 1] [mul local 24]] type]] r_invalid 0 0 'systems runtime local/type invalid']
+    [copy values destination [getm [getm frame 1] 1] [mul local 24] 24]
+   ]]
+  ]]
+  [return values]
+ ]]
+ [fn r_s_handle m [machine:m type low high owner_kind owner kind] [
+  [let c [r_s_machine_c machine]] [let types [r_s_types [getm machine 0]]]
+  [if [either [ne [r_stype_kind types type] kind] [either [ne high 1] [ge low [r_refvec_len [getm machine 6]]]]] [
+   [r_s_fault c 'identity' 0 0 'systems linear handle identity invalid']
+  ]]
+  [let handle [r_refvec_get c [getm machine 6] low]]
+  [let valid [both [ne [get64 handle 32] 0] [both [eq [get64 handle 16] owner_kind] [both [eq [get64 handle 24] owner] [eq [get64 handle 0] type]]]]]
+  [if [not valid] [[r_s_fault c 'identity' 0 0 'systems handle generation or holder invalid']]] [return handle]
+ ]]
+ [fn r_s_create_handle u64 [machine:m type instance owner_kind owner] [
+  [let c [r_s_machine_c machine]] [let id [r_refvec_len [getm machine 6]]]
+  [r_need c [ne id r_none] r_unsupported 0 0 'systems handle identity space exhausted']
+  [let handle [r_alloc c 40]] [put64 handle 0 type] [put64 handle 8 instance] [put64 handle 16 owner_kind] [put64 handle 24 owner] [put64 handle 32 1]
+  [r_refvec_push c [getm machine 6] handle] [return id]
+ ]]
+ [fn r_s_move_values v [machine:m values:m from_kind from to_kind to] [
+  [let c [r_s_machine_c machine]] [let types [r_s_types [getm machine 0]]] [let ids [r_words c 0 256]]
+  [for index 0 [div [len values] 24] [
+   [let at [mul index 24]] [let type [get64 values at]]
+   [if [r_stype_linear types type] [
+    [let id [get64 values [add at 8]]] [let handle [r_s_handle machine type id [get64 values [add at 16]] from_kind from [r_stype_kind types type]]]
+    [for ordinal 0 [r_words_len ids] [[if [eq id [r_words_get c ids ordinal]] [[r_s_fault c 'identity' 0 0 'systems dynamic linear tuple duplicates handle']]]]]
+    [let added [r_words_push c ids id]]
+   ]]
+  ]]
+  [for index 0 [r_words_len ids] [
+   [let handle [r_refvec_get c [getm machine 6] [r_words_get c ids index]]] [put64 handle 16 to_kind] [put64 handle 24 to]
+  ]]
+  [r_buffer_drop ids] [ret]
+ ]]
+ [fn r_s_task_at m [machine:m id] [[return [r_refvec_get [r_s_machine_c machine] [getm machine 5] id]]]]
+ [fn r_s_frame m [machine:m task:m] [
+  [let frames [getm task 1]] [return [r_refvec_get [r_s_machine_c machine] frames [sub [r_refvec_len frames] 1]]]
+ ]]
+ [fn r_s_next m [machine:m task:m] [
+  [let frame [r_s_frame machine task]] [let fields [getm frame 0]] [let program [getm machine 0]]
+  [let function [r_s_function program [get64 fields 8]]] [let block [r_s_block program function [get64 fields 16]]]
+  [return [r_refvec_get [r_s_machine_c machine] [getm block 3] [get64 fields 24]]]
+ ]]
+ [fn r_s_wire_value v [machine:m type low high output:m] [
+  [let c [r_s_machine_c machine]] [let types [r_s_types [getm machine 0]]] [let kind [r_stype_kind types type]]
+  [if [eq kind 0] [[r_w_set output 0 low [select [eq type 2] [add high 1] high]] [ret]]]
+  [if [eq kind r_s_cell] [[r_w_set output 0 [add low 1] 0] [ret]]]
+  [if [either [ne high 1] [ge low [r_refvec_len [getm machine 6]]]] [[r_s_fault c 'identity' 0 0 'recorded handle identity is invalid']]]
+  [let handle [r_refvec_get c [getm machine 6] low]]
+  [if [ne [get64 handle 0] type] [[r_s_fault c 'identity' 0 0 'recorded handle type differs']]]
+  [r_w_set output 0 [select [eq kind r_s_task] [get64 handle 8] [add [get64 handle 8] 1]] 0] [ret]
+ ]]
+])

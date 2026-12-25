@@ -1,0 +1,54 @@
+!s2 (name RecoveryControlSystemsValues decls [
+ [fn r_sc_error v [c:m problem:m code:m] [
+  [r_test c [ne problem nil] 'invalid independent systems control was accepted']
+  [if [ne [len code] 0] [[r_test c [r_bytes_equal [getm problem 1] code] 'systems refusal returned a different diagnostic class']]] [ret]
+ ]]
+ [fn r_sc_contracts m [c:m definitions:m] [
+  [let parser [r_parse_data c definitions 0]] [let root [r_root parser]] [r_list_part parser root 0]
+  [let out [r_buffer c 2048 4194304]] [r_buffer_byte c out 91] [let row [r_node_get parser root 32]] [let first +]
+  [while [ne row 0] [
+   [r_arity parser row 8] [if [not first] [[r_buffer_byte c out 32]]] [set first -] [r_buffer_byte c out 91]
+   [r_atom c out [r_name parser [r_child parser row 0]]] [r_buffer_byte c out 32] [r_atom c out [r_text parser [r_child parser row 1]]]
+   [r_buffer_text c out ' Development 1 \'0000000000000000000000000000000000000000000000000000000000000000\' ']
+   [for slot 2 8 [[if [ne slot 2] [[r_buffer_byte c out 32]]] [r_canonical_value c out parser [r_child parser row slot] 0]]]
+   [r_buffer_byte c out 93] [set row [r_node_get parser row 56]]
+  ]]
+  [r_buffer_byte c out 93] [r_parser_drop parser] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_sc_job_impl m [c:m args:m objects:m bindings:m channels:m services:m ports:m faults:m schedule:m entry:m] [
+  [let contracts [r_sc_contracts c bindings]] [let out [r_buffer c 4096 4194304]]
+  [r_buffer_text c out '!1 (format '] [r_buffer_text c out [select [eq entry nil] 'trame.run/1' 'trame.run/2']]
+  [if [ne entry nil] [[r_buffer_text c out ' entry '] [r_atom c out entry]]]
+  [r_buffer_text c out ' args '] [r_buffer_text c out args] [r_buffer_text c out ' objects '] [r_buffer_text c out objects]
+  [r_buffer_text c out ' contracts '] [r_buffer_text c out contracts] [drop contracts]
+  [r_buffer_text c out ' channels '] [r_buffer_text c out channels] [r_buffer_text c out ' services '] [r_buffer_text c out services]
+  [r_buffer_text c out ' ports '] [r_buffer_text c out ports]
+  [if [ne faults nil] [[r_buffer_text c out ' faults '] [r_buffer_text c out faults]]]
+  [r_buffer_text c out ' schedule '] [r_buffer_text c out schedule] [r_buffer_text c out ' fuel 1000)'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_sc_job m [c:m args:m objects:m bindings:m channels:m services:m ports:m schedule:m] [
+  [return [r_sc_job_impl c args objects bindings channels services ports nil schedule nil]]
+ ]]
+ [fn r_sc_subject m [c:m source:m] [
+  [let lengths [r_alloc c 8]] [put64 lengths 0 [len source]] [let subject [r_scheduled_subject c source lengths]] [drop lengths] [return subject]
+ ]]
+ [fn r_sc_product m [c:m source:m job:m] [
+  [let subject [r_sc_subject c source]] [let caught [r_refs c 1]] [let result [attempt [r_scheduled_product subject job nil] caught]]
+  [let problem [getm caught 0]] [drop caught] [r_scheduled_subject_drop subject]
+  [if [ne problem nil] [[raise problem]]] [return result]
+ ]]
+ [fn r_sc_bad_product v [c:m source:m job:m code:m] [
+  [let caught [r_refs c 1]] [let product [attempt [r_sc_product c source job] caught]]
+  [if [eq [getm caught 0] nil] [[r_scheduled_product_drop product]]]
+  [r_sc_error c [getm caught 0] code] [drop caught] [ret]
+ ]]
+ [fn r_sc_setup m [c:m source:m raw_job:m] [
+  [let bundle [r_refs c 3]] [putm bundle 0 [r_sc_subject c source]]
+  [let job [r_scheduled_job [getm bundle 0] raw_job -]] [putm bundle 1 job] [let limits [r_s_limits c]] [put64 limits 0 [get64 [getm job 0] 0]]
+  [putm bundle 2 [r_systems_machine [getm job 8] [getm job 3] limits]] [drop limits] [return bundle]
+ ]]
+ [fn r_sc_run u64 [bundle:m] [
+  [let job [getm bundle 1]] [return [r_systems_run [getm bundle 2] [getm job 4] [getm job 5] [getm job 6] [get64 [getm job 0] 8]]]
+ ]]
+ [fn r_sc_drop v [bundle:m] [[r_systems_machine_drop [getm bundle 2]] [r_scheduled_job_drop [getm bundle 1]] [r_scheduled_subject_drop [getm bundle 0]] [drop bundle] [ret]]]
+])

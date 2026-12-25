@@ -1,0 +1,72 @@
+!s2 (name RecoverySystemsObservations decls [
+ [fn r_s_event m [machine:m actor function block site:m opcode:m] [
+  [let c [r_s_machine_c machine]] [let event [r_refs c 5]] [let fields [r_alloc c 40]]
+  [put64 fields 0 [add [get64 [getm machine 4] 0] 1]] [put64 fields 8 actor] [put64 fields 16 function] [put64 fields 24 block] [put64 fields 32 r_none]
+  [putm event 0 fields] [putm event 1 site] [putm event 2 opcode]
+  [putm event 3 [r_refvec c 0 1048576]] [putm event 4 [r_alloc c 0]] [return event]
+ ]]
+ [fn r_s_event_values v [machine:m event:m values:m] [
+  [drop [getm event 4]] [putm event 4 [r_bytes_copy [r_s_machine_c machine] values 0 [len values]]] [ret]
+ ]]
+ [fn r_s_effect m [machine:m kind object offset width service detail] [
+  [let c [r_s_machine_c machine]] [let effect [r_refs c 3]] [let fields [r_alloc c 120]]
+  [put64 fields 0 kind] [put64 fields 8 object] [put64 fields 16 offset] [put64 fields 24 width]
+  [put64 fields 32 service] [put64 fields 40 detail] [put64 fields 48 r_none] [put64 fields 56 r_sh_external] [put64 fields 72 r_sh_external]
+  [putm effect 0 fields] [putm effect 1 ''] [putm effect 2 [r_alloc c 0]]
+  [let event [getm machine 13]] [r_need c [ne event nil] r_internal 0 0 'systems effect lacks an active original transition']
+  [r_refvec_push c [getm event 3] effect] [return effect]
+ ]]
+ [fn r_s_handoff v [machine:m allocation begin end from_kind from to_kind to low high exponent disposal:b] [
+  [r_s_transfer [getm machine 3] allocation begin end from_kind from to_kind to low high exponent disposal]
+  [if [ne [getm machine 13] nil] [
+   [let effect [r_s_effect machine r_s_synchronize allocation begin [sub end begin] r_none 0]] [let fields [getm effect 0]]
+   [put64 fields 56 from_kind] [put64 fields 64 from] [put64 fields 72 to_kind] [put64 fields 80 to]
+   [put64 fields 88 low] [put64 fields 96 high] [put64 fields 104 exponent] [put64 fields 112 [select disposal 1 0]]
+  ]]
+  [ret]
+ ]]
+ [fn r_s_handoff_all v [machine:m from_kind from to_kind to] [
+  [let c [r_s_machine_c machine]] [let memory [getm machine 3]]
+  [if [ne [getm machine 13] nil] [
+   [let objects [getm memory 2]]
+   [for index 0 [r_refvec_len objects] [
+    [let object [r_refvec_get c objects index]] [let fields [getm object 0]] [if [eq [get64 fields 24] 0] [[continue]]]
+    [let segments [getm object 3]]
+    [for ordinal 0 [r_refvec_len segments] [
+     [let segment [r_refvec_get c segments ordinal]] [let shares [getm segment 1]] [let at [r_s_holder_find shares from_kind from]]
+     [if [ne at r_none] [
+      [let effect [r_s_effect machine r_s_synchronize index [get64 [getm segment 0] 0] [sub [get64 [getm segment 0] 8] [get64 [getm segment 0] 0]] r_none 0]]
+      [let metadata [getm effect 0]] [put64 metadata 56 from_kind] [put64 metadata 64 from] [put64 metadata 72 to_kind] [put64 metadata 80 to]
+      [copy metadata 88 [getm shares 1] [add [mul at 40] 16] 24]
+     ]]
+    ]]
+    [if [both [eq [get64 fields 48] from_kind] [eq [get64 fields 56] from]] [
+     [let effect [r_s_effect machine r_s_synchronize index 0 [len [getm object 1]] r_none 0]] [let metadata [getm effect 0]]
+     [put64 metadata 56 from_kind] [put64 metadata 64 from] [put64 metadata 72 to_kind] [put64 metadata 80 to] [put64 metadata 112 1]
+    ]]
+   ]]
+  ]]
+  [r_s_transfer_all memory from_kind from to_kind to] [ret]
+ ]]
+ [fn r_s_publish v [machine:m event:m] [
+  [let c [r_s_machine_c machine]] [let bytes [add 152 [add [len [getm event 1]] [len [getm event 2]]]]]
+  [set bytes [r_s_add c bytes [r_s_tuple_bytes machine [getm event 4]] 0]] [let effects [getm event 3]]
+  [for index 0 [r_refvec_len effects] [
+   [let effect [r_refvec_get c effects index]] [set bytes [r_s_add c bytes [add 176 [add [len [getm effect 2]] [len [getm effect 1]]]] 0]]
+  ]]
+  [let state [getm machine 4]]
+  [r_need c [le bytes [sub [get64 [getm machine 2] 8] [get64 state 24]]] r_unsupported 0 [get64 state 0] 'systems observation byte capacity exhausted']
+  [put64 state 24 [add [get64 state 24] bytes]] [r_refvec_push c [getm machine 12] event] [ret]
+ ]]
+ [fn r_s_effect_bytes v [machine:m kind allocation offset code low high] [
+  [let c [r_s_machine_c machine]] [let width [r_type_bytes code]] [let effect [r_s_effect machine kind allocation offset width r_none 0]]
+  [let bytes [r_alloc c width]]
+  [for index 0 width [[put8 bytes index [and [select [lt index 8] [lsr low [mul index 8]] [lsr high [mul [sub index 8] 8]]] 255]]]]
+  [drop [getm effect 2]] [putm effect 2 bytes] [ret]
+ ]]
+ [fn r_s_event_drop v [c:m event:m] [
+  [let effects [getm event 3]]
+  [for index 0 [r_refvec_len effects] [[let effect [r_refvec_get c effects index]] [drop [getm effect 0]] [drop [getm effect 2]] [drop effect]]]
+  [r_refvec_drop effects] [drop [getm event 0]] [drop [getm event 4]] [drop event] [ret]
+ ]]
+])

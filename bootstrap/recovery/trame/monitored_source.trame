@@ -1,0 +1,153 @@
+!s2 (name RecoveryMonitoredSource decls [
+ [fn r_ms_name v [c:m value:m] [[r_need c [le [len value] 128] r_unsupported 0 0 'monitored identifier exceeds128 ASCII characters'] [ret]]]
+ [fn r_ms_validate v [subject:m linked:m definitions:m limits:b] [
+  [let c [getm subject 0]] [let lengths [r_alloc c 8]] [put64 lengths 0 [len linked]] [let program [r_source_decode c linked lengths]]
+  [let signatures [r_map c 1048576]]
+  [for index 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program index]] [let prior [r_map_find c signatures [getm function 2]]]
+   [if [eq prior r_none] [[let added [r_map_insert c signatures [getm function 2] index]]] [
+    [let previous [r_function program prior]]
+    [r_need c [both [r_bytes_equal [getm previous 3] [getm function 3]] [r_bytes_equal [getm previous 4] [getm function 4]]] r_invalid 0 [r_function_begin function] 'same monitored contract has inconsistent signatures']
+   ]]
+   [if [not limits] [[continue]]]
+   [r_need c [both [le [len [getm function 3]] 128] [le [len [getm function 4]] 128]] r_unsupported 0 [r_function_begin function] 'monitored signature exceeds16 values']
+   [for block_index 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function block_index]] [r_need c [le [get64 [getm block 0] r_block_registers] 240] r_unsupported 0 [r_function_begin function] 'monitored block exceeds240 locals']
+    [let parser [getm function 5]] [let node [get64 [getm block 0] r_block_node]] [r_ms_name c [getm block 1]]
+    [let params [r_child parser node 1]] [let child [r_node_get parser params 32]]
+    [while [ne child 0] [[r_ms_name c [r_name parser [r_child parser child 0]]] [set child [r_node_get parser child 56]]]]
+    [let steps [r_child parser node 2]] [set child [r_node_get parser steps 32]]
+    [while [ne child 0] [
+     [let results [r_child parser child 1]] [let result [r_node_get parser results 32]]
+     [while [ne result 0] [[r_ms_name c [r_name parser [r_child parser result 0]]] [set result [r_node_get parser result 56]]]]
+     [set child [r_node_get parser child 56]]
+    ]]
+    [for ordinal 0 [r_refvec_len [getm block 3]] [
+     [let instruction [r_refvec_get c [getm block 3] ordinal]] [r_ms_name c [getm instruction 1]]
+     [r_need c [both [le [get64 [getm instruction 0] r_ins_arguments] 16] [le [get64 [getm instruction 0] r_ins_results] 16]] r_unsupported 0 [get64 [getm instruction 0] r_ins_begin] 'monitored transfer exceeds16 values']
+    ]]
+   ]]
+  ]]
+  [if limits [
+   [for index 0 [r_refvec_len [getm subject 1]] [
+    [let part [r_ss_part subject index]] [r_ms_name c [getm part 2]] [r_ms_name c [getm part 3]] [let imports 0]
+    [let parser [getm part 1]] [let declarations [r_field parser [r_root parser] 'decls']] [let row [r_node_get parser declarations 32]]
+    [while [ne row 0] [
+     [r_ms_name c [r_name parser [r_child parser row 1]]]
+     [if [r_bytes_equal [r_text parser [r_child parser row 0]] 'import'] [[set imports [add imports 1]]]] [set row [r_node_get parser row 56]]
+    ]]
+    [r_need c [le imports 256] r_unsupported 0 0 'monitored import count exceeds256']
+   ]]
+   [for index 0 [r_refvec_len definitions] [[let definition [r_refvec_get c definitions index]] [r_ms_name c [getm definition 1]] [r_ms_name c [getm definition 2]]]]
+   [r_need c [le [r_refvec_len [getm subject 3]] 16384] r_unsupported 0 0 'monitored source site limit exceeded']
+  ]]
+  [r_map_drop signatures] [r_program_drop program] [drop lengths] [ret]
+ ]]
+ [fn r_ms_replacement v [c:m replacements:m parser:m node definition] [
+  [let added [r_words_push c replacements [r_node_get parser node 8]]]
+  [set added [r_words_push c replacements [r_node_get parser node 16]]] [set added [r_words_push c replacements definition]] [ret]
+ ]]
+ [fn r_monitored_link m [subject:m module_limit limits:b] [
+  [let c [getm subject 0]] [let count [r_refvec_len [getm subject 1]]]
+  [r_need c [both [ne count 0] [le count module_limit]] r_unsupported 0 0 'monitored source bounds exceeded']
+  [let modules [r_map c count]] [let definitions [r_refvec c 16 1048576]] [let root_names [r_map c 1048576]]
+  [for index 0 count [
+   [let part [r_ss_part subject index]] [let parser [getm part 1]] [let added [r_map_insert c modules [getm part 2] index]]
+   [r_need c added r_invalid index 0 'duplicate monitored module']
+   [r_map_drop [getm part 6]] [r_map_drop [getm part 7]] [putm part 6 [r_map c 1048576]] [putm part 7 [r_map c 1048576]] [put64 [getm [getm part 8] 0] 0 0]
+   [let decls [r_field parser [r_root parser] 'decls']] [r_need c [ne [r_node_get parser decls 48] 0] r_invalid index 0 'empty monitored module']
+   [let row [r_node_get parser decls 32]] [let ordinal 0]
+   [while [ne row 0] [
+    [let name [r_name parser [r_child parser row 1]]] [let tag [r_text parser [r_child parser row 0]]]
+    [if [eq [add index 1] count] [[let added [r_map_insert c root_names name 0]]]]
+    [if [r_bytes_equal tag 'fn'] [
+     [r_arity parser row 6] [let definition [r_refs c 4]] [let fields [r_alloc c 24]] [put64 fields 0 index] [put64 fields 8 ordinal] [put64 fields 16 row]
+     [putm definition 0 fields] [putm definition 1 name] [putm definition 2 [r_name parser [r_child parser row 4]]]
+     [let added [r_map_insert c [getm part 6] name [r_refvec_len definitions]]] [r_refvec_push c definitions definition]
+    ] [
+     [r_need c [r_bytes_equal tag 'import'] r_unsupported index [r_node_get parser row 8] 'monitored closed scalar source excludes this declaration']
+     [r_arity parser row 4] [r_need c [r_bytes_equal [r_text parser [r_child parser row 2]] 'procedure'] r_unsupported index [r_node_get parser row 8] 'monitored service import denied']
+     [let contract [r_name parser [r_child parser row 3]]]
+    ]]
+    [set ordinal [add ordinal 1]] [set row [r_node_get parser row 56]]
+   ]]
+   [let entry [r_map_find c [getm part 4] [getm part 3]]]
+   [r_need c [both [ne entry r_none] [r_bytes_equal [r_text parser [r_child parser entry 0]] 'fn']] r_invalid index 0 'module entry is not a local definition']
+  ]]
+  [let counter 0]
+  [for index 0 [r_refvec_len definitions] [
+   [let definition [r_refvec_get c definitions index]]
+   [if [eq [add [get64 [getm definition 0] 0] 1] count] [
+    [putm definition 3 [r_bytes_copy c [getm definition 1] 0 [len [getm definition 1]]]]
+   ] [
+    [while + [
+     [let out [r_buffer c 24 48]] [r_buffer_text c out 'rivo_'] [r_buffer_nat c out counter] [set counter [add counter 1]] [let alias [r_buffer_finish c out]]
+     [if [eq [r_map_find c root_names alias] r_none] [[putm definition 3 alias] [break]]] [drop alias]
+    ]]
+   ]]
+  ]]
+  [for index 0 count [
+   [let part [r_ss_part subject index]] [let parser [getm part 1]] [let decls [r_field parser [r_root parser] 'decls']] [let row [r_node_get parser decls 32]]
+   [while [ne row 0] [
+    [if [r_bytes_equal [r_text parser [r_child parser row 0]] 'import'] [
+     [let name [r_name parser [r_child parser row 1]]] [let contract [r_name parser [r_child parser row 3]]] [let found r_none]
+     [for ordinal 0 [r_refvec_len definitions] [
+      [let definition [r_refvec_get c definitions ordinal]]
+      [if [both [r_bytes_equal [getm definition 1] name] [r_bytes_equal [getm definition 2] contract]] [
+       [r_need c [eq found r_none] r_invalid index [r_node_get parser row 8] 'ambiguous monitored provider'] [set found ordinal]
+      ]]
+     ]]
+     [r_need c [both [ne found r_none] [lt [get64 [getm [r_refvec_get c definitions found] 0] 0] index]] r_invalid index [r_node_get parser row 8] 'monitored provider missing or not earlier']
+     [let added [r_map_insert c [getm part 7] name found]] [let stored [r_words_push c [getm part 8] [get64 [getm [r_refvec_get c definitions found] 0] 0]]]
+    ]]
+    [set row [r_node_get parser row 56]]
+   ]]
+  ]]
+  [let reached [r_alloc c count]] [let pending [r_words c count count]] [let added [r_words_push c pending [sub count 1]]] [put8 reached [sub count 1] 1] [let head 0]
+  [while [lt head [r_words_len pending]] [
+   [let part [r_ss_part subject [r_words_get c pending head]]] [set head [add head 1]] [let dependencies [getm part 8]]
+   [for index 0 [r_words_len dependencies] [
+    [let provider [r_words_get c dependencies index]]
+    [if [eq [get8 reached provider] 0] [[put8 reached provider 1] [let added [r_words_push c pending provider]]]]
+   ]]
+  ]]
+  [for index 0 count [[r_need c [ne [get8 reached index] 0] r_invalid index 0 'monitored source module disconnected from root imports']]]
+  [drop reached] [r_buffer_drop pending]
+  [let last [r_ss_part subject [sub count 1]]] [let last_parser [getm last 1]] [let last_decls [r_field last_parser [r_root last_parser] 'decls']]
+  [let linked [r_buffer c 4096 4194304]] [r_buffer_bytes c linked [getm last 0] 0 [r_node_get last_parser [r_node_get last_parser last_decls 32] 8]]
+  [for index 0 [r_refvec_len definitions] [
+   [let definition [r_refvec_get c definitions index]] [let fields [getm definition 0]] [let part_index [get64 fields 0]]
+   [let part [r_ss_part subject part_index]] [let parser [getm part 1]] [let node [get64 fields 16]] [let replacements [r_words c 0 1048576]]
+   [if [not [r_bytes_equal [getm definition 3] [getm definition 1]]] [[r_ms_replacement c replacements parser [r_child parser node 1] index]]]
+   [let blocks [r_child parser node 5]] [let block [r_node_get parser blocks 32]]
+   [while [ne block 0] [
+    [let steps [r_child parser block 2]] [let step [r_node_get parser steps 32]]
+    [while [ne step 0] [
+     [r_arity parser step 4] [let op [r_child parser step 2]] [r_list_part parser op part_index]
+     [r_need c [ne [r_node_get parser op 48] 0] r_invalid part_index [r_node_get parser step 8] 'empty source operation']
+     [if [r_s_one_of [r_text parser [r_child parser op 0]] 'call spawn global'] [
+      [r_arity parser op 2] [let target_node [r_child parser op 1]] [let target [r_name parser target_node]]
+      [let resolved [r_map_find c [getm part 6] target]] [if [eq resolved r_none] [[set resolved [r_map_find c [getm part 7] target]]]]
+      [r_need c [ne resolved r_none] r_invalid part_index [r_node_get parser target_node 8] 'target lacks a local definition/import']
+      [let provider [r_refvec_get c definitions resolved]]
+      [if [not [r_bytes_equal [getm provider 3] target]] [[r_ms_replacement c replacements parser target_node resolved]]]
+     ]]
+     [set step [r_node_get parser step 56]]
+    ]]
+    [set block [r_node_get parser block 56]]
+   ]]
+   [if [ne index 0] [[r_buffer_byte c linked 32]]] [let position [r_node_get parser node 8]]
+   [for ordinal 0 [div [r_words_len replacements] 3] [
+    [let begin [r_words_get c replacements [mul ordinal 3]]] [let end [r_words_get c replacements [add [mul ordinal 3] 1]]]
+    [r_need c [le position begin] r_internal part_index begin 'monitored replacements lost source order']
+    [r_buffer_bytes c linked [getm part 0] position [sub begin position]]
+    [r_buffer_text c linked [getm [r_refvec_get c definitions [r_words_get c replacements [add [mul ordinal 3] 2]]] 3]] [set position end]
+   ]]
+   [r_buffer_bytes c linked [getm part 0] position [sub [r_node_get parser node 16] position]] [r_buffer_drop replacements]
+  ]]
+  [let suffix [r_node_get last_parser [r_node_get last_parser last_decls 40] 16]] [r_buffer_bytes c linked [getm last 0] suffix [sub [len [getm last 0]] suffix]]
+  [let result [r_buffer_finish c linked]] [r_ms_validate subject result definitions limits]
+  [for index 0 [r_refvec_len definitions] [[let definition [r_refvec_get c definitions index]] [drop [getm definition 0]] [drop [getm definition 3]] [drop definition]]]
+  [r_refvec_drop definitions] [r_map_drop modules] [r_map_drop root_names] [return result]
+ ]]
+])

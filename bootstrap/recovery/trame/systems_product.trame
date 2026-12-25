@@ -1,0 +1,38 @@
+!s2 (name RecoverySystemsProduct decls [
+ [fn r_scheduled_product_impl m [subject:m job_bytes:m descriptor:m state:m] [
+  [let c [getm subject 0]] [let absent [r_bytes_equal job_bytes '!1 ~']] [let directory -]
+  [if [ne descriptor nil] [
+   [let parser [r_parse_record c descriptor 0]] [set directory [r_bytes_equal [r_text parser [r_field parser [r_root parser] 'format']] 'rivo.systems/1']] [r_parser_drop parser]
+  ]]
+  [let job [select absent [r_scheduled_inferred subject] [r_scheduled_job subject job_bytes directory]]] [putm state 0 job] [let program [getm job 8]]
+  [let effects [r_scheduled_masks program [getm job 7]]] [drop effects] [if [ne descriptor nil] [[r_scheduled_descriptor subject program descriptor]]]
+  [let product [r_refs c 5]] [putm product 0 [r_alloc c 8]] [putm state 2 product]
+  [putm product 2 [r_scheduled_sites subject]] [putm product 3 [r_scheduled_map subject program]]
+  [if absent [
+   [putm product 1 [r_bytes_copy c '!1 ~' 0 4]] [putm product 4 [r_alloc c 0]] [return product]
+  ]]
+  [let limits [r_s_limits c]] [put64 limits 0 [get64 [getm job 0] 0]] [let machine [r_systems_machine program [getm job 3] limits]] [putm state 1 machine] [drop limits]
+  [let ticks [r_systems_run machine [getm job 4] [getm job 5] [getm job 6] [get64 [getm job 0] 8]]]
+  [put64 [getm product 0] 0 ticks] [let result [r_buffer c 4096 4194304]] [r_buffer_text c result '!1 (format trame.result/1 returns [']
+  [let returned [getm [r_s_task_at machine 0] 2]] [let scratch [r_alloc c 16]]
+  [for index 0 [div [len returned] 24] [
+   [if [ne index 0] [[r_buffer_byte c result 32]]] [let at [mul index 24]]
+   [r_s_wire_value machine [get64 returned at] [get64 returned [add at 8]] [get64 returned [add at 16]] scratch]
+   [r_buffer_byte c result 91] [r_buffer_nat c result [get64 scratch 0]] [r_buffer_byte c result 32] [r_buffer_nat c result [get64 scratch 8]] [r_buffer_byte c result 93]
+  ]]
+  [drop scratch] [r_buffer_text c result '] ticks '] [r_buffer_nat c result ticks] [r_buffer_byte c result 41]
+  [putm product 1 [r_buffer_finish c result]] [putm product 4 [r_scheduled_events subject machine]] [return product]
+ ]]
+ [fn r_scheduled_product m [subject:m job_bytes:m descriptor:m] [
+  [let c [getm subject 0]] [let state [r_refs c 3]] [let caught [r_refs c 1]]
+  [let product [attempt [r_scheduled_product_impl subject job_bytes descriptor state] caught]]
+  [if [ne [getm state 1] nil] [[r_systems_machine_drop [getm state 1]]]] [if [ne [getm state 0] nil] [[r_scheduled_job_drop [getm state 0]]]]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [
+   [let partial [getm state 2]] [if [ne partial nil] [[for slot 0 5 [[drop [getm partial slot]]]] [drop partial]]]
+   [drop state] [raise problem]
+  ]]
+  [drop state] [return product]
+ ]]
+ [fn r_scheduled_product_drop v [product:m] [[for index 0 5 [[drop [getm product index]]]] [drop product] [ret]]]
+])

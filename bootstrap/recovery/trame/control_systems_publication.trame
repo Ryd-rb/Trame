@@ -1,0 +1,20 @@
+!s2 (name RecoveryControlSystemsPublication decls [
+ [fn r_sc_publication m [c:m stale:b] [
+  [let out [r_buffer c 2048 8192]]
+  [r_buffer_text c out '!s1 (name Publish entry root decls [[fn root [ptr] [] RC [[b [[p ptr]] [[make [[tx [tx [ptr]]] [rx [rx [ptr]]]] [channel [ptr]] []] [spawn [[child [task [ptr]]]] [spawn receiver] [rx]] [publish [] [post] [tx p]] [offset [[q ptr]] [off] [p [i128 \'2\']]] [write [] [store u8] [']
+  [r_buffer_text c out [select stale 'p' 'q']]
+  [r_buffer_text c out ' [u8 \'7\']]] [join [[returned ptr]] [join] [child]]] [done ret []]]]] [fn receiver [[rx [ptr]]] [ptr] CC [[b [[rx [rx [ptr]]]] [[take [[p ptr]] [take] [rx]] [write [] [store u8] [p [u8 \'9\']]]] [done ret [p]]]]]])']
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_sc_publication_job m [c:m schedule:m] [
+  [return [r_sc_job c '[[0 1]]' '[[4 \'a5a5a5a5\' \'01010101\']]' '!1 [[RC fn [ptr] [] 2047 [] [] []] [CC fn [[rx [ptr]]] [ptr] 2047 [] [[result 0 [constant 0] [constant 2] 1 0 0 0]] []]]' '[[0 0 [[arg 0 [constant 0] [constant 2] 1 0 0 0]]]]' '[]' '[]' schedule]]
+ ]]
+ [fn r_control_systems_publication v [c:m] [
+  [let source [r_sc_publication c -]] [let job [r_sc_publication_job c '[[task 0 0] [task 0 0] [task 0 0] [task 1 0] [task 1 0] [task 1 0] [task 0 0] [task 0 0] [task 0 0] [task 0 0]]']]
+  [let bundle [r_sc_setup c source job]] [let ticks [r_sc_run bundle]] [let object [r_s_object [getm [getm bundle 2] 3] 0]] [let bytes [getm object 1]]
+  [r_test c [both [eq ticks 10] [both [eq [get8 bytes 0] 9] [both [eq [get8 bytes 1] 165] [both [eq [get8 bytes 2] 7] [eq [get8 bytes 3] 165]]]]] 'ordered partial publication or joined rights return changed']
+  [r_sc_drop bundle] [drop source] [drop job]
+  [set source [r_sc_publication c +]] [set job [r_sc_publication_job c '[[task 0 0] [task 0 0] [task 0 0] [task 0 0] [task 0 0]]']]
+  [r_sc_bad_product c source job 'grant'] [drop source] [drop job] [ret]
+ ]]
+])

@@ -1,0 +1,121 @@
+!s2 (name RecoverySystemsMachine decls [
+ [fn r_systems_run u64 [machine:m arguments:m initial:m schedule:m entry] [
+  [let c [r_s_machine_c machine]] [let program [getm machine 0]] [let models [getm machine 1]] [let limits [getm machine 2]]
+  [r_need c [eq [r_refvec_len [getm machine 5]] 0] r_internal 0 0 'systems machine is single invocation']
+  [r_need c [either [eq entry r_none] [lt entry [r_refvec_len [getm program 5]]]] r_invalid 0 entry 'selected invocation root is not a defined function']
+  [let private_abi [ne [get64 [getm models 1] 0] 0]] [let memory [getm machine 3]]
+  [for index 0 [r_refvec_len initial] [
+   [let input [r_refvec_get c initial index]] [let fields [getm input 0]] [let bytes [getm input 1]] [let marks [getm input 2]]
+   [r_need c [both [either [ne [len bytes] 0] [ne [get64 fields 8] 0]] [eq [len marks] [len bytes]]] r_invalid 0 0 'systems initial object extent/init mask differs']
+   [r_need c [either private_abi [both [eq [get64 fields 8] 0] [both [ne [get64 fields 16] 0] [eq [get64 fields 24] 0]]]] r_invalid 0 0 'private initial object flags require selected module ABI']
+   [let id [r_s_create memory [len bytes] [get64 fields 0] r_sh_external 0 r_so_initial r_none r_none [ne [get64 fields 8] 0]]]
+   [let object [r_s_object memory id]] [let metadata [getm object 0]]
+   [copy [getm object 1] 0 bytes 0 [len bytes]] [copy [getm object 2] 0 marks 0 [len marks]]
+   [put64 metadata 64 [get64 fields 16]] [put64 metadata 72 [get64 fields 24]]
+   [for at 0 [len marks] [[r_need c [le [get8 marks at] 1] r_invalid 0 0 'systems initialization mask is not Boolean']]]
+   [let prefix 0] [while [both [lt prefix [len marks]] [ne [get8 marks prefix] 0]] [[set prefix [add prefix 1]]]] [put64 metadata 80 prefix]
+   [if [ne [get64 fields 24] 0] [
+    [for at prefix [len marks] [[r_need c [eq [get8 marks at] 0] r_invalid 0 at 'selected output initialization is not a prefix']]]
+   ]]
+  ]]
+  [for index 0 [len [getm models 9]] [
+   [let raw [getm [getm models 9] index]] [if [eq raw nil] [[continue]]]
+   [let declaration [r_s_declaration program index]]
+   [r_need c [both [eq [get64 [getm declaration 0] 0] 1] [eq [len raw] [len [getm declaration 4]]]] r_invalid 0 index 'private static snapshot extent/binding differs']
+  ]]
+  [for index 0 [r_refvec_len [getm program 4]] [
+   [let declaration [r_s_declaration program index]] [if [ne [get64 [getm declaration 0] 0] 1] [[continue]]]
+   [let bytes [getm declaration 4]] [let id [r_s_create memory [len bytes] [get64 [getm [getm declaration 3] 0] 24] r_sh_external 0 r_so_static r_none r_none -]]
+   [let object [r_s_object memory id]] [let selected [getm [getm models 9] index]] [let raw [select [eq selected nil] bytes selected]]
+   [copy [getm object 1] 0 raw 0 [len raw]] [put64 [getm object 0] 64 [select [eq [get64 [getm models 1] 8] 0] 1 0]]
+   [fill [getm object 2] 0 1 [len [getm object 2]]] [put64 [getm machine 10] [mul index 8] id]
+  ]]
+  [r_s_claim_clock machine] [let root [r_s_new_task machine 0 + [r_alloc c [mul [r_s_clock_size machine] 8]]]]
+  [r_refvec_push c [getm machine 5] root] [r_s_enter machine root [select [eq entry r_none] [get64 [getm program 6] 0] entry] arguments r_sh_external 0]
+  [let index 0] [let ready [r_words c [get64 limits 16] [get64 limits 16]]] [putm machine 16 ready]
+  [while + [
+   [put64 [getm ready 0] 0 0] [let terminal +] [let external -]
+   [for task_id 0 [r_refvec_len [getm machine 5]] [
+    [let task [r_s_task_at machine task_id]]
+    [if [eq [get64 [getm task 0] 16] 0] [[set terminal -] [if [r_s_enabled machine task] [[let added [r_words_push c ready task_id]]]]]]
+   ]]
+   [for ticket_id 0 [r_refvec_len [getm machine 9]] [
+    [if [eq [get64 [getm [r_refvec_get c [getm machine 9] ticket_id] 0] 88] 0] [[set external +]]]
+   ]]
+   [if terminal [
+    [for task_id 0 [r_refvec_len [getm machine 5]] [[if [eq [get64 [getm [r_s_task_at machine task_id] 0] 24] 0] [[r_s_fault c 'resource' task_id 0 'task group terminates with unjoined child']]]]]
+    [for channel_id 0 [r_refvec_len [getm machine 7]] [
+     [let fields [getm [r_refvec_get c [getm machine 7] channel_id] 0]]
+     [if [either [eq [get64 fields 16] 0] [eq [get64 fields 24] 0]] [[r_s_fault c 'resource' 0 0 'task group leaves channel outstanding']]]
+    ]]
+    [for ticket_id 0 [r_refvec_len [getm machine 9]] [[if [eq [get64 [getm [r_refvec_get c [getm machine 9] ticket_id] 0] 88] 0] [[r_s_fault c 'resource' 0 0 'task group leaves device transfer outstanding']]]]]
+    [for service 0 [len [getm models 6]] [
+     [let device [getm [getm models 6] service]]
+     [if [both [ne device nil] [ne [get64 [getm device 0] 0] [r_refvec_len [getm device 2]]]] [[r_s_fault c 'environment' service 0 'port FIFO not consumed exactly']]]
+    ]]
+    [if [both [ne [r_refvec_len schedule] 0] [ne index [r_refvec_len schedule]]] [[r_s_fault c 'schedule' index 0 'systems schedule contains transitions after terminal state']]]
+    [r_buffer_drop ready] [putm machine 16 nil] [return [get64 [getm machine 4] 0]]
+   ]]
+   [if [both [eq [r_words_len ready] 0] [not external]] [[r_s_fault c 'deadlock' index 0 'nonterminal systems state has no enabled transition']]]
+   [let ticks [get64 [getm machine 4] 0]]
+   [if [both [eq ticks [get64 limits 0]] private_abi] [[r_s_fault c 'module-fuel' index ticks 'private module shared source fuel exhausted']]]
+   [r_need c [both [lt ticks [get64 limits 0]] [lt [r_refvec_len [getm machine 12]] [get64 limits 72]]] r_unsupported index 0 'systems tick/event bound exhausted']
+   [let choice nil] [let automatic nil]
+   [if [eq [r_refvec_len schedule] 0] [
+    [if [ne [r_words_len ready] 1] [[r_s_fault c 'schedule' index 0 'automatic schedule lacks a sole enabled task']]]
+    [set automatic [r_alloc c 56]] [putm machine 17 automatic] [set choice automatic] [put64 choice 8 [r_words_get c ready 0]] [put64 choice 32 1] [put64 choice 40 1]
+    [let task [r_s_task_at machine [get64 choice 8]]] [let instruction [r_s_next machine task]]
+    [if [r_bytes_equal [getm instruction 2] 'try_alloc'] [
+     [let pool [getm [getm models 4] [get64 [getm instruction 0] 40]]]
+     [r_need c [ne pool nil] r_unsupported 0 [get64 [getm instruction 0] 0] 'automatic pool outcome lacks selected model']
+     [let args [r_s_evaluate machine [getm instruction 4] [r_s_frame machine task]]]
+     [if [gt [get64 args 8] [sub [get64 [getm pool 0] 0] [get64 [getm pool 0] 8]]] [[put64 choice 48 [get64 [getm pool 0] 24]] [put64 choice 32 0]]]
+     [drop args]
+    ]]
+   ] [
+    [r_need c [lt index [r_refvec_len schedule]] r_unsupported index 0 'systems schedule ends before terminal state']
+    [set choice [getm [r_refvec_get c schedule index] 0]]
+   ]]
+   [put64 [getm machine 4] 56 index]
+   [if [eq [get64 choice 0] 0] [
+    [let actor [get64 choice 8]]
+    [if [either [ge actor [r_refvec_len [getm machine 5]]] [not [r_s_enabled machine [r_s_task_at machine actor]]]] [[r_s_fault c 'schedule' index 0 'chosen systems task is not enabled']]]
+    [r_s_step machine actor choice]
+   ] [
+    [r_s_completion machine [r_refvec_get c schedule index]]
+   ]]
+   [drop automatic] [putm machine 17 nil] [set index [add index 1]]
+  ]]
+  [return 0]
+ ]]
+ [fn r_systems_machine_drop v [machine:m] [
+  [let c [r_s_machine_c machine]]
+  [for index 0 [r_refvec_len [getm machine 5]] [
+   [let task [r_s_task_at machine index]] [let frames [getm task 1]]
+   [for ordinal 0 [r_refvec_len frames] [[r_s_frame_drop [r_refvec_get c frames ordinal]]]] [r_refvec_drop frames]
+   [drop [getm task 0]] [drop [getm task 2]] [drop [getm task 3]] [drop task]
+  ]]
+  [r_refvec_drop [getm machine 5]]
+  [for index 0 [r_refvec_len [getm machine 6]] [[drop [r_refvec_get c [getm machine 6] index]]]] [r_refvec_drop [getm machine 6]]
+  [for slot 7 10 [
+   [for index 0 [r_refvec_len [getm machine slot]] [
+    [let value [r_refvec_get c [getm machine slot] index]] [drop [getm value 0]]
+    [if [eq slot 7] [
+     [drop [getm value 2]] [drop [getm value 3]]
+    ] [
+     [drop [getm value 1]]
+    ]]
+    [drop value]
+   ]]
+   [r_refvec_drop [getm machine slot]]
+  ]]
+  [for index 0 [len [getm machine 11]] [[drop [getm [getm machine 11] index]]]] [drop [getm machine 11]] [drop [getm machine 10]]
+  [for index 0 [r_refvec_len [getm machine 12]] [[r_s_event_drop c [r_refvec_get c [getm machine 12] index]]]] [r_refvec_drop [getm machine 12]]
+  [if [ne [getm machine 13] nil] [[r_s_event_drop c [getm machine 13]]]]
+  [let scalar [getm machine 14]] [drop [getm scalar 1]] [drop [getm scalar 7]] [drop scalar]
+  [let temporaries [getm machine 15]] [drop [getm temporaries 0]] [drop [getm temporaries 1]] [drop [getm temporaries 3]]
+  [if [ne [getm temporaries 2] nil] [[r_buffer_drop [getm temporaries 2]]]] [drop temporaries]
+  [if [ne [getm machine 16] nil] [[r_buffer_drop [getm machine 16]]]] [drop [getm machine 17]]
+  [r_s_resources_drop [getm machine 3]] [r_s_models_drop [getm machine 1]] [drop [getm machine 2]] [drop [getm machine 4]] [drop machine] [ret]
+ ]]
+])

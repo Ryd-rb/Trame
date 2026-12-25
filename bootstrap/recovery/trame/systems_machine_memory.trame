@@ -1,0 +1,112 @@
+!s2 (name RecoverySystemsMachineMemory decls [
+ [fn r_s_allocation u64 [machine:m service size alignment owner success:b] [
+  [let c [r_s_machine_c machine]] [let model [getm [getm [getm machine 1] 4] service]]
+  [r_need c [ne model nil] r_unsupported 0 0 'pool lacks selected capacity/failure model'] [r_s_model_bind machine service [getm model 1]]
+  [if [either [eq size 0] [either [eq alignment 0] [ne [and alignment [sub alignment 1]] 0]]] [[r_s_fault c 'storage' 0 0 'pool request size/alignment invalid']]]
+  [let fields [getm model 0]]
+  [if [not success] [
+   [if [eq [get64 fields 16] 0] [[r_s_fault c 'environment' 0 0 'pool failure outside selected model']]] [return r_none]
+  ]]
+  [if [gt size [sub [get64 fields 0] [get64 fields 8]]] [[r_s_fault c 'environment' 0 0 'pool success exceeds selected capacity']]]
+  [let id [r_s_create [getm machine 3] size alignment r_sh_frame owner r_so_heap service r_none -]]
+  [put64 fields 8 [add [get64 fields 8] size]] [return id]
+ ]]
+ [fn r_s_step_memory b [machine:m frame:m instruction:m arguments:m output:m choice:m] [
+  [let c [r_s_machine_c machine]] [let fields [getm instruction 0]] [let op [getm instruction 2]] [let owner [get64 [getm frame 0] 0]]
+  [let service [get64 fields 40]] [let memory [getm machine 3]] [let function [get64 [getm frame 0] 8]] [let at [get64 fields 0]]
+  [if [r_bytes_equal op 'global'] [
+   [let id [get64 [getm machine 10] [mul service 8]]] [r_need c [ne id r_none] r_invalid 0 at 'systems static identity missing']
+   [r_s_value c output 2 0 id] [return +]
+  ]]
+  [if [r_bytes_equal op 'stack'] [
+   [let size [get64 arguments 8]] [let id [r_s_create memory size [get64 fields 32] r_sh_frame owner r_so_stack r_none owner -]]
+   [r_s_value c output 2 0 id] [let effect [r_s_effect machine [or r_s_stack r_s_allocate] id 0 size r_none 0]] [return +]
+  ]]
+  [if [r_bytes_equal op 'alloc'] [
+   [r_need c [ne [get64 choice 32] 0] r_unsupported function at 'guaranteed allocation success precondition failed']
+   [let size [get64 arguments 8]] [let id [r_s_allocation machine service size [get64 arguments 32] owner +]]
+   [r_s_value c output 2 0 id] [let effect [r_s_effect machine r_s_allocate id 0 size service 0]] [return +]
+  ]]
+  [if [r_bytes_equal op 'free'] [
+   [let low [get64 arguments 8]] [let allocation [get64 arguments 16]] [let object [r_s_object memory allocation]] [let metadata [getm object 0]]
+   [if [either [ne low 0] [either [ne [get64 metadata 0] r_so_heap] [ne [get64 metadata 32] service]]] [[r_s_fault c 'identity' allocation low 'pool disposal must name its live heap base']]]
+   [let size [len [getm object 1]]] [let pool [getm [getm [getm machine 1] 4] service]]
+   [if [either [eq pool nil] [lt [get64 [getm pool 0] 8] size]] [[r_s_fault c 'storage' allocation 0 'pool accounting inconsistent']]]
+   [r_s_retire memory allocation r_sh_frame owner] [put64 [getm pool 0] 8 [sub [get64 [getm pool 0] 8] size]]
+   [let effect [r_s_effect machine r_s_free allocation 0 size service 0]] [return +]
+  ]]
+  [if [r_s_one_of op 'off pos'] [
+   [let low [get64 arguments 8]] [let allocation [get64 arguments 16]] [let object [r_s_object memory allocation]] [let size [len [getm object 1]]]
+   [if [gt low size] [[r_s_fault c 'bounds' allocation low 'systems pointer position invalid']]]
+   [if [r_bytes_equal op 'pos'] [[r_s_value c output 6 low 0] [return +]]]
+   [let dl [get64 arguments 32]] [let dh [get64 arguments 40]] [let negative [r_w_bit dl dh 127]] [let magnitude [r_alloc c 16]]
+   [if negative [[r_w_negative magnitude 0 dl dh]] [[r_w_set magnitude 0 dl dh]]]
+   [let extent [select negative low [sub size low]]]
+   [if [either [ne [get64 magnitude 8] 0] [gt [get64 magnitude 0] extent]] [[r_s_fault c 'bounds' allocation low 'systems pointer displacement outside extent']]]
+   [r_s_value c output 2 [select negative [sub low [get64 magnitude 0]] [add low [get64 magnitude 0]]] allocation] [drop magnitude] [return +]
+  ]]
+  [if [r_s_one_of op 'load store'] [
+   [let low [get64 arguments 8]] [let allocation [get64 arguments 16]] [let code [get64 fields 48]]
+   [if [r_bytes_equal op 'load'] [
+    [let bits [r_alloc c 16]] [r_s_load memory allocation low code r_sh_frame owner bits]
+    [r_s_value c output code [get64 bits 0] [get64 bits 8]] [r_s_effect_bytes machine r_s_read allocation low code [get64 bits 0] [get64 bits 8]] [drop bits]
+   ] [
+    [let vl [get64 arguments 32]] [let vh [get64 arguments 40]]
+    [r_s_store memory allocation low code vl vh r_sh_frame owner] [r_s_effect_bytes machine r_s_write allocation low code vl vh]
+   ]]
+   [return +]
+  ]]
+  [if [r_s_one_of op 'map addr'] [
+   [let window [getm [getm [getm machine 1] 5] service]]
+   [r_need c [ne window nil] r_unsupported function at 'RAM window model absent'] [r_s_model_bind machine service [getm window 1]]
+   [let metadata [getm window 0]] [let address [get64 metadata 0]] [let length [get64 metadata 8]]
+   [let allocation [get64 metadata 16]] [let offset [get64 metadata 24]]
+   [r_need c [le address [sub r_none length]] r_invalid 0 0 'RAM window physical interval wraps']
+   [let object [r_s_object memory allocation]] [let size [len [getm object 1]]]
+   [r_need c [both [le offset size] [le length [sub size offset]]] r_invalid 0 0 'RAM window exceeds underlying identity']
+   [if [r_bytes_equal op 'map'] [
+    [let selected [get64 arguments 8]] [let extent [get64 arguments 32]]
+    [if [either [lt selected address] [either [gt [sub selected address] length] [gt extent [sub length [sub selected address]]]]] [
+     [r_s_fault c 'bounds' allocation selected 'map outside authorized physical interval']
+    ]]
+    [r_s_value c output 2 [add offset [sub selected address]] allocation]
+   ] [
+    [let low [get64 arguments 8]] [let high [get64 arguments 16]]
+    [if [either [ne high allocation] [either [lt low offset] [gt [sub low offset] length]]] [[r_s_fault c 'identity' high low 'addr pointer outside exact window alias']]]
+    [r_s_value c output 6 [add address [sub low offset]] 0]
+   ]]
+   [let effect [r_s_effect machine r_s_map allocation offset length service 0]] [return +]
+  ]]
+  [return -]
+ ]]
+ [fn r_s_scalar_fault v [machine:m code] [
+  [let c [r_s_machine_c machine]] [let out [r_buffer c 48 128]] [r_buffer_text c out 'systems scalar fault ']
+  [r_buffer_nat c out code] [let detail [r_buffer_finish c out]]
+  [r_s_fault c 'systems-fault' [get64 [getm machine 4] 56] [get64 [getm machine 4] 0] detail] [ret]
+ ]]
+ [fn r_s_step_scalar v [machine:m instruction:m arguments:m output:m] [
+  [let c [r_s_machine_c machine]] [let op [getm instruction 2]] [let opcode [r_opcode op]] [let scalar [getm machine 14]]
+  [let scratch [getm scalar 7]] [let type [get64 arguments 0]] [let low [get64 arguments 8]] [let high [get64 arguments 16]]
+  [put64 [getm scalar 1] 0 0]
+  [if [both [ge opcode 8] [le opcode 25]] [
+   [if [both [r_bytes_equal op 'eq'] [eq type 2]] [
+    [r_w_set scratch 0 [select [r_w_equal low high [get64 arguments 32] [get64 arguments 40]] 1 0] 0]
+   ] [
+    [let bl [select [ge [len arguments] 48] [get64 arguments 32] 0]] [let bh [select [ge [len arguments] 48] [get64 arguments 40] 0]]
+    [if [not [r_vm_arithmetic scalar opcode low high bl bh type]] [[r_s_scalar_fault machine [get64 [getm scalar 1] 0]]]]
+   ]]
+   [r_s_value c output [get64 [getm [getm instruction 3] 1] 0] [get64 scratch 0] [get64 scratch 8]] [ret]
+  ]]
+  [if [r_s_one_of op 'cast bits'] [
+   [let target [get64 [getm instruction 0] 48]]
+   [if [r_bytes_equal op 'cast'] [
+    [if [not [r_vm_cast scalar low high type target]] [[r_s_scalar_fault machine [get64 [getm scalar 1] 0]]]]
+   ] [[r_w_set scratch 0 low high]]]
+   [r_s_value c output target [get64 scratch 0] [get64 scratch 8]] [ret]
+  ]]
+  [if [r_bytes_equal op 'select'] [
+   [r_s_check_value machine type low high] [let at [select [ne low 0] 24 48]] [r_buffer_bytes c output arguments at 24] [ret]
+  ]]
+  [r_fail c r_invalid 0 [get64 [getm instruction 0] 0] 'systems operation has no independent transition'] [ret]
+ ]]
+])

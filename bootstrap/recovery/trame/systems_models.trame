@@ -1,0 +1,99 @@
+!s2 (name RecoverySystemsModels decls [
+ [fn r_s_models_new m [c:m declarations] [
+  [let models [r_refs c 10]] [putm models 0 c] [putm models 1 [r_alloc c 16]]
+  [putm models 2 [r_map c 1048576]] [putm models 3 [r_refvec c 0 1048576]]
+  [for index 4 7 [[putm models index [r_refs c declarations]]]]
+  [putm models 7 [r_refvec c 0 1048576]] [putm models 8 [r_refvec c 0 1048576]]
+  [putm models 9 [r_refs c declarations]] [return models]
+ ]]
+ [fn r_s_rules_copy m [c:m rules:m] [
+  [let out [r_refvec c [r_refvec_len rules] [r_refvec_len rules]]]
+  [for index 0 [r_refvec_len rules] [[let rule [r_refvec_get c rules index]] [r_refvec_push c out [r_bytes_copy c rule 0 [len rule]]]]]
+  [return out]
+ ]]
+ [fn r_s_rules_drop v [c:m rules:m] [
+  [for index 0 [r_refvec_len rules] [[drop [r_refvec_get c rules index]]]] [r_refvec_drop rules] [ret]
+ ]]
+ [fn r_s_model_function v [models:m name:m identity:m take:m give:m ambient:b] [
+  [let c [getm models 0]] [let model [r_refs c 5]] [let fields [r_alloc c 8]] [put64 fields 0 [select ambient 1 0]]
+  [putm model 0 fields] [putm model 1 [r_bytes_copy c identity 0 [len identity]]]
+  [putm model 2 [r_s_rules_copy c take]] [putm model 3 [r_s_rules_copy c give]] [putm model 4 [r_bytes_copy c name 0 [len name]]]
+  [let added [r_map_insert c [getm models 2] [getm model 4] [r_refvec_len [getm models 3]]]]
+  [r_need c added r_invalid 0 0 'duplicate function resource policy'] [r_refvec_push c [getm models 3] model] [ret]
+ ]]
+ [fn r_s_models_copy m [models:m] [
+  [let c [getm models 0]] [let out [r_s_models_new c [len [getm models 4]]]] [copy [getm out 1] 0 [getm models 1] 0 16]
+  [for index 0 [r_refvec_len [getm models 3]] [
+   [let model [r_refvec_get c [getm models 3] index]]
+   [r_s_model_function out [getm model 4] [getm model 1] [getm model 2] [getm model 3] [ne [get64 [getm model 0] 0] 0]]
+  ]]
+  [for slot 4 7 [
+   [for index 0 [len [getm models slot]] [
+    [let source [getm [getm models slot] index]] [if [eq source nil] [[continue]]]
+    [let model [r_refs c [select [eq slot 6] 4 2]]]
+    [putm model 0 [r_bytes_copy c [getm source 0] 0 [len [getm source 0]]]]
+    [putm model 1 [r_bytes_copy c [getm source 1] 0 [len [getm source 1]]]]
+    [if [eq slot 6] [
+     [let ports [r_refvec c [r_refvec_len [getm source 2]] [r_refvec_len [getm source 2]]]] [putm model 2 ports]
+     [for ordinal 0 [r_refvec_len [getm source 2]] [
+      [let old [r_refvec_get c [getm source 2] ordinal]] [let port [r_refs c 2]]
+      [putm port 0 [r_bytes_copy c [getm old 0] 0 [len [getm old 0]]]] [putm port 1 [r_bytes_copy c [getm old 1] 0 [len [getm old 1]]]]
+      [r_refvec_push c ports port]
+     ]]
+     [putm model 3 [r_bytes_copy c [getm source 3] 0 [len [getm source 3]]]]
+    ]]
+    [putm [getm out slot] index model]
+   ]]
+  ]]
+  [for index 0 [r_refvec_len [getm models 7]] [
+   [let source [r_refvec_get c [getm models 7] index]] [let channel [r_refs c 3]]
+   [putm channel 0 [r_bytes_copy c [getm source 0] 0 [len [getm source 0]]]]
+   [putm channel 1 [r_bytes_copy c [getm source 1] 0 [len [getm source 1]]]] [putm channel 2 [r_s_rules_copy c [getm source 2]]]
+   [r_refvec_push c [getm out 7] channel]
+  ]]
+  [for index 0 [r_refvec_len [getm models 8]] [
+   [let source [r_refvec_get c [getm models 8] index]] [let fault [r_refs c 3]]
+   [for slot 0 3 [[putm fault slot [r_bytes_copy c [getm source slot] 0 [len [getm source slot]]]]]]
+   [r_refvec_push c [getm out 8] fault]
+  ]]
+  [for index 0 [len [getm models 9]] [
+   [let raw [getm [getm models 9] index]] [if [ne raw nil] [[putm [getm out 9] index [r_bytes_copy c raw 0 [len raw]]]]]
+  ]]
+  [return out]
+ ]]
+ [fn r_s_models_drop v [models:m] [
+  [let c [getm models 0]] [r_map_drop [getm models 2]]
+  [for index 0 [r_refvec_len [getm models 3]] [
+   [let model [r_refvec_get c [getm models 3] index]] [drop [getm model 0]] [drop [getm model 1]]
+   [r_s_rules_drop c [getm model 2]] [r_s_rules_drop c [getm model 3]] [drop [getm model 4]] [drop model]
+  ]]
+  [r_refvec_drop [getm models 3]]
+  [for slot 4 7 [
+   [for index 0 [len [getm models slot]] [
+    [let model [getm [getm models slot] index]] [if [eq model nil] [[continue]]]
+    [if [eq slot 6] [
+     [let ports [getm model 2]]
+     [for ordinal 0 [r_refvec_len ports] [[let port [r_refvec_get c ports ordinal]] [drop [getm port 0]] [drop [getm port 1]] [drop port]]]
+     [r_refvec_drop ports] [drop [getm model 3]]
+    ]]
+    [drop [getm model 0]] [drop [getm model 1]] [drop model]
+   ]]
+   [drop [getm models slot]]
+  ]]
+  [for index 0 [r_refvec_len [getm models 7]] [
+   [let channel [r_refvec_get c [getm models 7] index]] [drop [getm channel 0]] [drop [getm channel 1]] [r_s_rules_drop c [getm channel 2]] [drop channel]
+  ]]
+  [r_refvec_drop [getm models 7]]
+  [for index 0 [r_refvec_len [getm models 8]] [
+   [let fault [r_refvec_get c [getm models 8] index]] [for slot 0 3 [[drop [getm fault slot]]]] [drop fault]
+  ]]
+  [r_refvec_drop [getm models 8]]
+  [for index 0 [len [getm models 9]] [[drop [getm [getm models 9] index]]]] [drop [getm models 9]]
+  [drop [getm models 1]] [drop models] [ret]
+ ]]
+ [fn r_s_limits m [c:m] [
+  [let limits [r_alloc c 80]] [put64 limits 0 100000000] [put64 limits 8 67108864]
+  [put64 limits 16 256] [put64 limits 24 256] [put64 limits 32 65536]
+  [put64 limits 40 4096] [put64 limits 48 4096] [put64 limits 56 4096] [put64 limits 64 4096] [put64 limits 72 1000000] [return limits]
+ ]]
+])

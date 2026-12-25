@@ -1,0 +1,79 @@
+!s2 (name RecoverySystemsJobServices decls [
+ [fn r_s_job_services v [job:m parser:m root mapping:m extents:m] [
+  [let c [getm parser 4]] [let program [getm job 8]] [let models [getm job 3]] [let seen [r_alloc c [r_refvec_len [getm program 4]]]]
+  [let rows [r_field parser root 'services']] [r_list_part parser rows 0] [let row [r_node_get parser rows 32]]
+  [while [ne row 0] [
+   [r_list_part parser row 0] [let at [r_node_get parser row 8]] [r_need c [ge [r_node_get parser row 48] 2] r_invalid 0 at 'scheduled service row incomplete']
+   [let kind [r_text parser [r_child parser row 0]]] [let index [r_s_job_internal c mapping [r_uint parser [r_child parser row 1]]]]
+   [let declaration [r_s_declaration program index]] [let fields [getm declaration 0]]
+   [r_need c [both [eq [get8 seen index] 0] [eq [get64 fields 0] 2]] r_invalid 0 at 'scheduled service duplicate/nonimport'] [put8 seen index 1]
+   [let contract [r_s_contract [getm program 2] [getm declaration 2] 0]] [let identity [getm contract 1]]
+   [if [r_bytes_equal kind 'pool'] [
+    [r_arity parser row 4] [let status [r_uint parser [r_child parser row 3]]]
+    [r_need c [both [eq [get64 fields 8] r_s_pool] [both [ne status 0] [le status 65535]]] r_invalid 0 at 'pool kind/failure status invalid']
+    [let model [r_refs c 2]] [let state [r_alloc c 32]] [put64 state 0 [r_uint parser [r_child parser row 2]]] [put64 state 16 1] [put64 state 24 status]
+    [putm model 0 state] [putm model 1 [r_bytes_copy c identity 0 [len identity]]] [putm [getm models 4] index model]
+   ] [
+    [if [r_bytes_equal kind 'window'] [
+     [r_arity parser row 6] [let object [r_uint parser [r_child parser row 2]]] [let address [r_uint parser [r_child parser row 3]]]
+     [let begin [r_uint parser [r_child parser row 4]]] [let length [r_uint parser [r_child parser row 5]]]
+     [let valid [both [eq [get64 fields 8] r_s_window] [both [ne object 0] [both [le object [r_words_len extents]] [ne length 0]]]]]
+     [set valid [both valid [both [le begin [r_words_get c extents [sub object 1]]] [le length [sub [r_words_get c extents [sub object 1]] begin]]]]]
+     [set valid [both valid [le address [sub r_none length]]]] [r_need c valid r_invalid 0 at 'window alias interval invalid']
+     [let model [r_refs c 2]] [let state [r_alloc c 32]] [put64 state 0 address] [put64 state 8 length] [put64 state 16 [sub object 1]] [put64 state 24 begin]
+     [for prior 0 [len [getm models 5]] [
+      [let previous [getm [getm models 5] prior]] [if [eq previous nil] [[continue]]] [let old [getm previous 0]]
+      [let low [r_max address [get64 old 0]]] [let high [r_min [add address length] [add [get64 old 0] [get64 old 8]]]]
+      [if [lt low high] [
+       [let same [both [eq [get64 state 16] [get64 old 16]] [eq [add begin [sub low address]] [add [get64 old 24] [sub low [get64 old 0]]]]]]
+       [r_need c same r_invalid 0 at 'physical window aliases disagree']
+      ]]
+     ]]
+     [putm model 0 state] [putm model 1 [r_bytes_copy c identity 0 [len identity]]] [putm [getm models 5] index model]
+    ] [
+     [r_need c [r_bytes_equal kind 'device'] r_invalid 0 at 'scheduled service kind unknown'] [r_arity parser row 2]
+     [r_need c [eq [get64 fields 8] r_s_device] r_invalid 0 at 'device service kind invalid']
+     [let model [r_refs c 4]] [let state [r_alloc c 48]] [for slot 1 5 [[put64 state [mul slot 8] 1]]] [put64 state 40 r_none]
+     [putm model 0 state] [putm model 1 [r_bytes_copy c identity 0 [len identity]]] [putm model 2 [r_refvec c 0 1048576]] [putm model 3 [r_alloc c 0]]
+     [putm [getm models 6] index model]
+    ]]
+   ]]
+   [set row [r_node_get parser row 56]]
+  ]]
+  [for index 0 [r_refvec_len [getm program 4]] [
+   [let declaration [r_s_declaration program index]] [let fields [getm declaration 0]]
+   [r_need c [either [ne [get64 fields 0] 2] [either [eq [get64 fields 8] r_s_procedure] [ne [get8 seen index] 0]]] r_invalid 0 index 'scheduled service binding omitted']
+  ]]
+  [drop seen] [set rows [r_field parser root 'ports']] [r_list_part parser rows 0] [set row [r_node_get parser rows 32]]
+  [while [ne row 0] [
+   [r_arity parser row 5] [let at [r_node_get parser row 8]] [let index [r_s_job_internal c mapping [r_uint parser [r_child parser row 0]]]]
+   [let device [getm [getm models 6] index]] [r_need c [ne device nil] r_invalid 0 at 'queued port has no device service']
+   [let direction [r_text parser [r_child parser row 2]]] [r_need c [r_s_one_of direction 'read write'] r_invalid 0 at 'queued port direction unknown']
+   [let name [r_name parser [r_child parser row 1]]] [let observation [r_refs c 2]] [let fields [r_alloc c 24]]
+   [put64 fields 0 [select [r_bytes_equal direction 'write'] 1 0]] [put64 fields 8 [r_uint parser [r_child parser row 3]]] [put64 fields 16 [r_uint parser [r_child parser row 4]]]
+   [putm observation 0 fields] [putm observation 1 [r_bytes_copy c name 0 [len name]]] [r_refvec_push c [getm device 2] observation]
+   [set row [r_node_get parser row 56]]
+  ]]
+  [ret]
+ ]]
+ [fn r_s_job_channels v [job:m subject:m parser:m root mapping:m] [
+  [let c [getm parser 4]] [let program [getm job 8]] [let channels [getm [getm job 3] 7]]
+  [let rows [r_field parser root 'channels']] [r_list_part parser rows 0] [let row [r_node_get parser rows 32]]
+  [while [ne row 0] [
+   [r_arity parser row 3] [let at [r_node_get parser row 8]] [let original [r_uint parser [r_child parser row 0]]]
+   [let index [r_s_job_internal c mapping original]] [let declaration [r_s_declaration program index]]
+   [r_need c [eq [get64 [getm declaration 0] 0] 0] r_invalid 0 at 'channel policy declaration not function']
+   [let site_index [r_uint parser [r_child parser row 1]]]
+   [r_need c [both [lt site_index [r_refvec_len [getm subject 3]]] [eq [get64 [getm [r_ss_site subject site_index] 0] 48] original]] r_invalid 0 at 'channel policy global site mismatch']
+   [let function [get64 [getm declaration 0] 16]] [let site [getm [r_ss_site subject site_index] 3]]
+   [for prior 0 [r_refvec_len channels] [
+    [let previous [r_refvec_get c channels prior]]
+    [r_need c [not [both [eq [get64 [getm previous 0] 0] function] [r_bytes_equal [getm previous 1] site]]] r_invalid 0 at 'duplicate channel transfer binding']
+   ]]
+   [let channel [r_refs c 3]] [let fields [r_alloc c 8]] [put64 fields 0 function] [putm channel 0 fields]
+   [putm channel 1 [r_bytes_copy c site 0 [len site]]] [putm channel 2 [r_s_job_rules parser [r_child parser row 2] mapping]] [r_refvec_push c channels channel]
+   [set row [r_node_get parser row 56]]
+  ]]
+  [ret]
+ ]]
+])

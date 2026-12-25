@@ -1254,3 +1254,43 @@ versions, finite progress counterexamples and the four public fairness products.
 The optional single argument selects one family. These are source-only drafts:
 no build, lint, test, replay, generator or benchmark was run for this continuation.
 The earlier C++ results do not validate the replacement.
+## Independent UM-S and scheduled source Trame continuation
+
+The new `systems_*` modules and `monitored_source.trame` port the existing
+independent UM-S decoder, layouts, exact linear-use checks, transitive effects,
+dyadic per-byte resource ledger, task/frame/channel/cell/device execution,
+selected scheduling and ordered event transport. Original source declarations,
+cold operations, original occurrence IDs, explicit imported model identities,
+partial initialization, disposal rights, delayed visibility, cancellation,
+FIFO port observations and first-divergence/EOF checks remain checking inputs.
+The internal private module ABI flags are not enabled by ordinary run jobs.
+Logical resource charges are explicit independent counters, not measurements of
+physical Trame heap consumption or a performance claim.
+
+Read-only commands now drafted:
+
+- `recovery systems-source SOURCES LENGTHS [JOB]`
+- `recovery systems SOURCES LENGTHS JOB RESULT EVENTS [DESCRIPTOR]`
+- `recovery systems-compare SOURCES LENGTHS JOB RESULT [DESCRIPTOR]`
+
+The last command compares the original replay against binary stdin. With no job,
+`systems-source` performs complete static source checking and emits no execution
+claim. It never infers an imported service's authority. Selected run/2 named
+roots retain the original declared main and every cold source site. Directory
+sources retain earlier-provider binding, exact original byte partitions and
+sorted signature registries. `check`, bound checks and generation comparison
+also dispatch the exact ten-member `systems/1` package. Command transports retain
+and revalidate every selected file's bytes and filesystem identity before their
+summary; they do not publish or authenticate an objective.
+
+`systems_control_main` contains nine non-image development families:
+`systems-resources`, `systems-source`, `systems-channels`, `systems-dma`,
+`systems-publication`, `scheduled-wire`, `scheduled-directory`, `scheduled-named`
+and `scheduled-package`. They retain the prior independent systems/scheduled
+controls, including permission reclamation, stale pointers/handles, blocked
+receives, mutual waits, stack escape, partial DMA, pre-submit and retired ticket
+failures, selected port flips, cancellation and visibility, stream mutations,
+named-root/version refusals and complete package comparison. An optional single
+argument selects one family. All of these files are still source-only drafts.
+No compiler, lint, test, replay, generator or benchmark was run for this batch.
+The original-language evidence does not validate these replacements.

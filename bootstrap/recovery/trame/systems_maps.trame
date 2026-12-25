@@ -1,0 +1,85 @@
+!s2 (name RecoverySystemsMaps decls [
+ [fn r_scheduled_direct u64 [op:m] [
+  [if [r_bytes_equal op 'load'] [[return 1]]] [if [r_bytes_equal op 'store'] [[return 2]]]
+  [if [r_bytes_equal op 'global'] [[return 4]]] [if [r_bytes_equal op 'stack'] [[return 8]]]
+  [if [r_s_one_of op 'spawn join'] [[return 16]]] [if [r_s_one_of op 'channel post take'] [[return 32]]]
+  [if [r_s_one_of op 'cell read write cas'] [[return 64]]] [if [r_s_one_of op 'alloc free try_alloc'] [[return 128]]]
+  [if [r_s_one_of op 'map addr'] [[return 256]]] [if [r_s_one_of op 'io_read io_write'] [[return 512]]]
+  [if [r_s_one_of op 'submit finish'] [[return 1024]]] [return 0]
+ ]]
+ [fn r_scheduled_masks m [program:m masks:m] [
+  [let c [getm program 0]] [let count [r_refvec_len [getm program 5]]] [let effects [r_alloc c [mul count 8]]]
+  [let callers [r_refs c count]] [let pending [r_words c count [mul [r_max count 1] 12]]] [let queued [r_alloc c count]] [fill queued 0 1 count]
+  [for index 0 count [[putm callers index [r_words c 0 1048576]]]]
+  [for index 0 count [
+   [let function [r_s_function program index]] [let added [r_words_push c pending index]]
+   [for block_index 0 [r_refvec_len [getm function 5]] [
+    [let block [r_s_block program function block_index]]
+    [for ordinal 0 [r_refvec_len [getm block 3]] [
+     [let instruction [r_refvec_get c [getm block 3] ordinal]] [let direct [r_scheduled_direct [getm instruction 2]]]
+     [put64 effects [mul index 8] [or [get64 effects [mul index 8]] direct]] [let target [get64 [getm instruction 0] 40]]
+     [if [both [ne target r_none] [lt target [r_refvec_len [getm program 4]]]] [
+      [let declaration [r_s_declaration program target]] [let fields [getm declaration 0]]
+      [if [eq [get64 fields 0] 2] [
+       [let allowed [r_map_find c masks [getm declaration 2]]]
+       [r_need c [both [ne allowed r_none] [eq [and direct [inv allowed]] 0]] r_invalid 0 [get64 [getm instruction 0] 0] 'cold service operation exceeds selected inclusive effect mask']
+       [if [r_bytes_equal [getm instruction 2] 'call'] [[put64 effects [mul index 8] [or [get64 effects [mul index 8]] allowed]]]]
+      ] [
+       [if [both [eq [get64 fields 0] 0] [r_s_one_of [getm instruction 2] 'call spawn']] [[let added [r_words_push c [getm callers [get64 fields 16]] index]]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [let head 0]
+  [while [lt head [r_words_len pending]] [
+   [let callee [r_words_get c pending head]] [set head [add head 1]] [put8 queued callee 0] [let parents [getm callers callee]]
+   [for ordinal 0 [r_words_len parents] [
+    [let caller [r_words_get c parents ordinal]] [let combined [or [get64 effects [mul caller 8]] [get64 effects [mul callee 8]]]]
+    [if [ne combined [get64 effects [mul caller 8]]] [
+     [put64 effects [mul caller 8] combined] [if [eq [get8 queued caller] 0] [[put8 queued caller 1] [let added [r_words_push c pending caller]]]]
+    ]]
+   ]]
+  ]]
+  [for index 0 count [
+   [let function [r_s_function program index]] [let allowed [r_map_find c masks [getm function 2]]]
+   [r_need c [both [ne allowed r_none] [eq [and [get64 effects [mul index 8]] [inv allowed]] 0]] r_invalid 0 0 'systems transitive effects exceed selected inclusive function mask']
+   [r_buffer_drop [getm callers index]]
+  ]]
+  [drop callers] [drop queued] [r_buffer_drop pending] [return effects]
+ ]]
+ [fn r_scheduled_originals m [subject:m program:m] [
+  [let c [getm subject 0]] [let count [r_refvec_len [getm program 4]]] [let out [r_alloc c [mul count 8]]]
+  [for index 0 count [[put64 out [mul index 8] [select [eq [r_refvec_len [getm subject 1]] 1] index [r_words_get c [getm subject 4] index]]]]]
+  [return out]
+ ]]
+ [fn r_scheduled_sites m [subject:m] [
+  [let c [getm subject 0]] [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 (format trame.sites/1 sites [']
+  [for index 0 [r_refvec_len [getm subject 3]] [
+   [if [ne index 0] [[r_buffer_byte c out 32]]] [let site [r_ss_site subject index]]
+   [r_buffer_byte c out 91] [r_atom c out [getm site 1]] [r_buffer_byte c out 32] [r_atom c out [getm site 2]] [r_buffer_byte c out 32] [r_atom c out [getm site 3]] [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_text c out '])'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_scheduled_map m [subject:m program:m] [
+  [let c [getm subject 0]] [let original [r_scheduled_originals subject program]] [let out [r_buffer c 4096 67108864]] [let index 0]
+  [for fn 0 [r_refvec_len [getm program 5]] [
+   [let function [r_s_function program fn]]
+   [for block_index 0 [r_refvec_len [getm function 5]] [
+    [let block [r_s_block program function block_index]]
+    [for ordinal 0 [r_refvec_len [getm block 3]] [
+     [let instruction [r_refvec_get c [getm block 3] ordinal]]
+     [r_need c [lt index [r_refvec_len [getm subject 3]]] r_invalid 0 [get64 [getm instruction 0] 0] 'systems source closure gained sites']
+     [let site [r_ss_site subject index]] [let fields [getm site 0]] [set index [add index 1]]
+     [r_need c [r_bytes_equal [getm site 3] [getm instruction 1]] r_invalid [get64 fields 0] [get64 fields 32] 'systems source site declaration order differs']
+     [let target [get64 [getm instruction 0] 40]]
+     [for slot 0 6 [[r_buffer_u64 c out [get64 fields [mul slot 8]]]]]
+     [r_buffer_u64 c out [select [eq target r_none] 0 [add [get64 original [mul target 8]] 1]]]
+     [r_buffer_u64 c out [r_scheduled_direct [getm instruction 2]]]
+    ]]
+   ]]
+  ]]
+  [r_need c [eq index [r_refvec_len [getm subject 3]]] r_invalid 0 index 'systems source closure lost sites']
+  [drop original] [return [r_buffer_finish c out]]
+ ]]
+])

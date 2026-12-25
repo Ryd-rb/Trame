@@ -59,8 +59,9 @@
   [let profile [r_text parser [r_field parser root 'target']]]
   [let finite [r_finite_id profile]]
   [let kernel [r_bytes_equal profile 'kernel/1']]
-  [r_need c [either kernel [either [r_bytes_equal profile 'windows-x64'] [ne finite 0]]] r_unsupported 0 0 'package profile has not yet been ported in this source-only draft']
-  [let names [select [eq finite 0] [r_windows_names c] [r_finite_names c finite]]]
+  [let scheduled [r_bytes_equal profile 'systems/1']]
+  [r_need c [either scheduled [either kernel [either [r_bytes_equal profile 'windows-x64'] [ne finite 0]]]] r_unsupported 0 0 'package profile has not yet been ported in this source-only draft']
+  [let names [select scheduled [r_scheduled_names c] [select [eq finite 0] [r_windows_names c] [r_finite_names c finite]]]]
   [if kernel [[putm names 7 'signatures.trc']]]
   [r_closed_folder c directory names +]
   [let files [r_refs c 11]] [let total [len manifest]]
@@ -178,7 +179,9 @@
    [r_compare_bytes c [getm originals 2] [getm files 9] 'bound original input descriptor']
   ]]
   [if [r_bytes_equal [getm snapshot 0] 'windows-x64'] [[r_check_windows c files]] [
-   [if [r_bytes_equal [getm snapshot 0] 'kernel/1'] [[r_check_kernel_package c files -]] [[r_check_finite c files [getm snapshot 0]]]]
+   [if [r_bytes_equal [getm snapshot 0] 'kernel/1'] [[r_check_kernel_package c files -]] [
+    [if [r_bytes_equal [getm snapshot 0] 'systems/1'] [[r_check_scheduled_files c files]] [[r_check_finite c files [getm snapshot 0]]]]
+   ]]
   ]]
   [ret]
  ]]

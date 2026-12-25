@@ -1,0 +1,132 @@
+!s2 (name RecoverySystemsPolicy decls [
+ [fn r_s_validate_rules v [machine:m rules:m inputs:m outputs:m returning:b] [
+  [let c [r_s_machine_c machine]] [let program [getm machine 0]] [let share [r_alloc c 24]]
+  [for index 0 [r_refvec_len rules] [
+   [let rule [r_refvec_get c rules index]] [copy share 0 rule 48 24] [r_s_share_canonical c share]
+   [r_need c [eq [compare share 0 rule 48 24] [cast i64 0]] r_invalid 0 0 'resource policy share is not reduced dyadic']
+   [let reference [get64 rule 0]] [let pointer [get64 rule 8]]
+   [if [eq reference 2] [
+    [let valid [lt pointer [r_refvec_len [getm program 4]]]]
+    [set valid [both valid [eq [get64 [getm [r_s_declaration program pointer] 0] 0] 1]]]
+    [r_need c valid r_invalid 0 0 'resource policy static declaration missing']
+   ] [
+    [r_need c [either returning [ne reference 1]] r_invalid 0 0 'incoming policy references unavailable results']
+    [let tuple [select [eq reference 0] inputs outputs]]
+    [r_need c [both [lt pointer [div [len tuple] 8]] [eq [get64 tuple [mul pointer 8]] 2]] r_invalid 0 0 'resource policy does not bind pointer type']
+   ]]
+   [for slot 2 4 [
+    [let argument [get64 rule [mul slot 8]]]
+    [r_need c [either [eq argument r_none] [both [lt argument [div [len inputs] 8]] [eq [get64 inputs [mul argument 8]] 6]]] r_invalid 0 0 'resource policy extent parameter is not u64']
+   ]]
+  ]]
+  [drop share] [ret]
+ ]]
+ [fn r_s_validate_models v [machine:m] [
+  [let c [r_s_machine_c machine]] [let program [getm machine 0]] [let models [getm machine 1]]
+  [for index 0 [r_refvec_len [getm program 5]] [
+   [let function [r_s_function program index]] [let policy [r_s_policy machine index]]
+   [let valid [either [eq [get64 [getm policy 0] 0] 0] [both [ne [get64 [getm models 1] 0] 0] [both [eq [r_refvec_len [getm policy 2]] 0] [eq [r_refvec_len [getm policy 3]] 0]]]]]
+   [r_need c valid r_invalid 0 0 'ambient borrowing is restricted to the selected synchronous module ABI']
+   [r_s_validate_rules machine [getm policy 2] [getm function 3] [getm function 4] -]
+   [r_s_validate_rules machine [getm policy 3] [getm function 3] [getm function 4] +]
+  ]]
+  [for index 0 [r_refvec_len [getm models 7]] [
+   [let channel [r_refvec_get c [getm models 7] index]] [let fn [get64 [getm channel 0] 0]]
+   [r_need c [lt fn [r_refvec_len [getm program 5]]] r_invalid 0 0 'channel policy function missing']
+   [let function [r_s_function program fn]] [let creation nil]
+   [for block_index 0 [r_refvec_len [getm function 5]] [
+    [let block [r_s_block program function block_index]]
+    [for ordinal 0 [r_refvec_len [getm block 3]] [
+     [let instruction [r_refvec_get c [getm block 3] ordinal]]
+     [if [both [r_bytes_equal [getm instruction 1] [getm channel 1]] [r_bytes_equal [getm instruction 2] 'channel']] [[set creation instruction]]]
+    ]]
+   ]]
+   [r_need c [ne creation nil] r_invalid 0 0 'channel resource model lacks exact creation site']
+   [r_s_validate_rules machine [getm channel 2] [getm creation 6] '' -]
+  ]]
+  [for index 0 [len [getm models 4]] [
+   [let pool [getm [getm models 4] index]]
+   [if [ne pool nil] [
+    [r_s_model_bind machine index [getm pool 1]]
+    [let valid [both [eq [get64 [getm [r_s_declaration program index] 0] 8] r_s_pool] [le [get64 [getm pool 0] 8] [get64 [getm pool 0] 0]]]]
+    [r_need c valid r_invalid 0 0 'selected pool kind/capacity invalid']
+   ]]
+   [let window [getm [getm models 5] index]]
+   [if [ne window nil] [
+    [r_s_model_bind machine index [getm window 1]] [let fields [getm window 0]]
+    [let valid [both [eq [get64 [getm [r_s_declaration program index] 0] 8] r_s_window] [le [get64 fields 0] [sub r_none [get64 fields 8]]]]]
+    [r_need c valid r_invalid 0 0 'selected window kind/physical interval invalid']
+   ]]
+   [let device [getm [getm models 6] index]]
+   [if [ne device nil] [
+    [r_s_model_bind machine index [getm device 1]] [let declaration [r_s_declaration program index]]
+    [r_need c [eq [get64 [getm declaration 0] 8] r_s_device] r_invalid 0 0 'selected device has wrong import kind']
+    [let contract [r_s_contract [getm program 2] [getm declaration 2] 0]] [let ports [getm contract 5]]
+    [for ordinal 0 [r_refvec_len [getm device 2]] [
+     [let observation [r_refvec_get c [getm device 2] ordinal]] [let selected nil]
+     [if [ne ports nil] [
+      [for port_index 0 [r_refvec_len ports] [
+       [let port [r_refvec_get c ports port_index]] [if [r_bytes_equal [getm port 1] [getm observation 1]] [[set selected port]]]
+      ]]
+     ]]
+     [r_need c [ne selected nil] r_invalid 0 0 'selected port transition direction missing']
+     [let fields [getm observation 0]] [let access [select [ne [get64 fields 0] 0] 16 8]]
+     [r_need c [ne [get64 [getm selected 0] access] 0] r_invalid 0 0 'selected port transition direction missing']
+     [r_s_check_value machine [get64 [getm selected 0] 0] [get64 fields 8] [get64 fields 16]]
+    ]]
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn r_s_grants v [machine:m rules:m input:m output:m from_kind from to_kind to] [
+  [let c [r_s_machine_c machine]]
+  [for index 0 [r_refvec_len rules] [
+   [let rule [r_refvec_get c rules index]] [let reference [get64 rule 0]] [let pointer [get64 rule 8]]
+   [let low 0] [let high 0]
+   [if [eq reference 2] [
+    [r_need c [both [lt pointer [div [len [getm machine 10]] 8]] [ne [get64 [getm machine 10] [mul pointer 8]] r_none]] r_invalid 0 0 'resource policy static binding missing']
+    [set high [get64 [getm machine 10] [mul pointer 8]]]
+   ] [
+    [let tuple [select [eq reference 0] input output]]
+    [r_need c [both [lt pointer [div [len tuple] 24]] [eq [get64 tuple [mul pointer 24]] 2]] r_invalid 0 0 'resource policy pointer binding invalid']
+    [set low [get64 tuple [add [mul pointer 24] 8]]] [set high [get64 tuple [add [mul pointer 24] 16]]]
+   ]]
+   [let offset [get64 rule 32]] [let length [get64 rule 40]] [let argument [get64 rule 24]]
+   [if [ne argument r_none] [
+    [let valid [both [lt argument [div [len input] 24]] [both [eq [get64 input [mul argument 24]] 6] [eq [get64 input [add [mul argument 24] 16]] 0]]]]
+    [r_need c valid r_invalid 0 0 'resource offset parameter is not u64'] [set offset [r_s_add c offset [get64 input [add [mul argument 24] 8]] 0]]
+   ]]
+   [set argument [get64 rule 16]]
+   [if [ne argument r_none] [
+    [let valid [both [lt argument [div [len input] 24]] [both [eq [get64 input [mul argument 24]] 6] [eq [get64 input [add [mul argument 24] 16]] 0]]]]
+    [r_need c valid r_invalid 0 0 'resource length parameter is not u64'] [set length [get64 input [add [mul argument 24] 8]]]
+   ]]
+   [if [eq length 0] [[r_s_fault c 'grant' high low 'resource transfer requires a positive evaluated byte length']]]
+   [let begin [r_s_add c low offset 0]] [let end [r_s_add c begin length 0]]
+   [r_s_handoff machine high begin end from_kind from to_kind to [get64 rule 48] [get64 rule 56] [get64 rule 64] [ne [get64 rule 72] 0]]
+  ]]
+  [ret]
+ ]]
+ [fn r_systems_machine m [program:m models:m limits:m] [
+  [let c [getm program 0]] [let capacity [r_refvec_len [getm program 4]]]
+  [let valid [both [ne [get64 limits 16] 0] [both [ne [get64 limits 24] 0] [ne [get64 limits 32] 0]]]]
+  [r_need c valid r_invalid 0 0 'systems execution capacities must be positive']
+  [let private_abi [ne [get64 [getm models 1] 0] 0]]
+  [set valid [both [le [get64 limits 16] 256] [both [le [get64 limits 24] 256] [le [get64 limits 32] [select private_abi 262144 65536]]]]]
+  [r_need c valid r_unsupported 0 0 'systems task/frame/register model capacity exceeded']
+  [r_need c [eq [len [getm models 4]] capacity] r_invalid 0 0 'systems selected model declaration inventory differs']
+  [if [not private_abi] [
+   [r_need c [eq [get64 [getm models 1] 8] 0] r_invalid 0 0 'private module memory model requires explicit module ABI selection']
+   [for index 0 [len [getm models 9]] [[r_need c [eq [getm [getm models 9] index] nil] r_invalid 0 0 'private module memory model requires explicit module ABI selection']]]
+  ]]
+  [let machine [r_refs c 18]] [putm machine 0 program] [putm machine 1 [r_s_models_copy models]] [putm machine 2 [r_bytes_copy c limits 0 80]]
+  [putm machine 3 [r_s_resources c [get64 limits 8] [get64 limits 40] 262144 262144]] [putm machine 4 [r_alloc c 64]]
+  [putm machine 5 [r_refvec c 0 [get64 limits 16]]] [putm machine 6 [r_refvec c 0 [mul [get64 limits 72] 2]]]
+  [putm machine 7 [r_refvec c 0 [get64 limits 48]]] [putm machine 8 [r_refvec c 0 [get64 limits 56]]]
+  [putm machine 9 [r_refvec c 0 [get64 limits 64]]] [let statics [r_alloc c [mul capacity 8]]] [fill statics 0 255 [len statics]]
+  [putm machine 10 statics] [putm machine 11 [r_refs c capacity]] [putm machine 12 [r_refvec c 0 [get64 limits 72]]]
+  [let scalar [r_refs c 8]] [putm scalar 1 [r_alloc c 8]] [putm scalar 7 [r_alloc c 128]] [putm machine 14 scalar]
+  [putm machine 15 [r_refs c 4]]
+  [r_s_validate_models machine] [return machine]
+ ]]
+])

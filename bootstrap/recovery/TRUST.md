@@ -722,3 +722,16 @@ release or approval authority. Shared compact transport, standard SHA-256 and
 ordinary file/host services retain their previously stated trust boundaries.
 All new proof/progress control fixtures are non-image. This continuation remains
 uncompiled and untested pending the lead's coordinated frozen-input batch.
+The UM-S continuation is translated only from this worker's prior independent
+systems.hpp, systems_runtime.hpp, systems_wire.hpp, the original-source linking
+portion of monitor.hpp, their independent controls and public contracts. It
+shares this independent tree's compact reader, ordinary host/file services,
+standard SHA-256, wide scalar operations and byte/event comparison primitives.
+It does not use producer lowering, scheduling, application code or expected
+producer verdicts as a checking authority. Selected service digests bind model
+identity, not authenticity. A supplied run closes only its exact original-source
+and explicit model/schedule observation; it is not universal proof, hidden-trial
+admission, approval or release. No new privileges, environment assumptions or
+private module ABI rights follow from a job. New controls are all non-image and
+perform no UI, capture, browser or physical device automation. Source review is
+not a substitute for the lead's pending frozen-input verification batch.

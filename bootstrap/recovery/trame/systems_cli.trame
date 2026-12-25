@@ -1,0 +1,33 @@
+!s2 (name RecoverySystemsCLI decls [
+ [fn r_systems_cli b [c:m command:m] [
+  [if [not [r_s_one_of command 'systems systems-source systems-compare']] [[return -]]]
+  [let count [os_argc]] [let source_only [r_bytes_equal command 'systems-source']] [let file_events [r_bytes_equal command 'systems']]
+  [let valid [select source_only [either [eq count 4] [eq count 5]] [select file_events [either [eq count 7] [eq count 8]] [either [eq count 6] [eq count 7]]]]]
+  [if [not valid] [[r_usage c]]]
+  [let raw [r_refs c 6]] [let paths [r_refs c 6]] [let identities [r_refs c 6]]
+  [r_s_capture c raw paths identities 0 [os_arg 2] 4194304] [r_s_capture c raw paths identities 1 [os_arg 3] 33554432]
+  [putm raw 2 '!1 ~'] [if [gt count 4] [[r_s_capture c raw paths identities 2 [os_arg 4] 67108864]]]
+  [if [not source_only] [
+   [r_s_capture c raw paths identities 3 [os_arg 5] 4194304]
+   [if file_events [[r_s_capture c raw paths identities 4 [os_arg 6] 67108864]]]
+  ]]
+  [let descriptor [both [not source_only] [eq count [select file_events 8 7]]]]
+  [if descriptor [[r_s_capture c raw paths identities 5 [os_arg [sub count 1]] 4194304]]]
+  [let source [select descriptor [r_scheduled_bound_subject c [getm raw 0] [getm raw 1] [getm raw 5]] [r_scheduled_subject c [getm raw 0] [getm raw 1]]]]
+  [let product [r_scheduled_product source [getm raw 2] [getm raw 5]]]
+  [if [not source_only] [
+   [r_compare_bytes c [getm product 1] [getm raw 3] 'canonical independently replayed scheduled result']
+   [if file_events [
+    [r_compare_bytes c [getm product 4] [getm raw 4] 'scheduled ordered event stream and exact end']
+   ] [
+    [let sink [r_event_sink c 2]] [r_compare_scheduled_events c [getm product 4] sink] [r_event_drop sink]
+   ]]
+  ]]
+  [r_s_revalidate c raw paths identities] [let ticks [get64 [getm product 0] 0]]
+  [r_scheduled_product_drop product] [r_scheduled_subject_drop source]
+  [for index 0 6 [
+   [if [ne [getm paths index] nil] [[drop [getm raw index]]]] [drop [getm identities index]]
+  ]]
+  [drop raw] [drop paths] [drop identities] [r_success c command ticks] [return +]
+ ]]
+])

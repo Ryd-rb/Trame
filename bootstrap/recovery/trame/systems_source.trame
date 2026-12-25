@@ -1,0 +1,159 @@
+!s2 (name RecoverySystemsSource decls [
+ [fn r_s_validate_type v [program:m type] [
+  [let c [getm program 0]] [let types [r_s_types program]] [let kind [r_stype_kind types type]]
+  [if [eq kind r_s_ticket] [
+   [let id [r_map_find c [getm program 3] [r_stype_service types type]]]
+   [r_need c [ne id r_none] r_invalid 0 0 'ticket type lacks exact device binding'] [let declaration [r_s_declaration program id]]
+   [r_need c [both [eq [get64 [getm declaration 0] 0] 2] [eq [get64 [getm declaration 0] 8] r_s_device]] r_invalid 0 0 'ticket type lacks exact device binding']
+  ]]
+  [if [both [ge kind r_s_task] [le kind r_s_rx]] [
+   [let tuple [r_stype_tuple types type]] [for index 0 [div [len tuple] 8] [[r_s_validate_type program [get64 tuple [mul index 8]]]]]
+  ]]
+  [ret]
+ ]]
+ [fn r_s_validate_types v [program:m values:m] [
+  [for index 0 [div [len values] 8] [[r_s_validate_type program [get64 values [mul index 8]]]]]
+  [ret]
+ ]]
+ [fn r_s_effects v [program:m] [
+  [let c [getm program 0]] [let count [r_refvec_len [getm program 5]]] [let callers [r_refs c count]]
+  [let queued [r_alloc c count]] [fill queued 0 1 count] [let pending [r_words c count [mul [r_max count 1] 65]]]
+  [for index 0 count [[putm callers index [r_words c 0 1048576]]]]
+  [for index 0 count [
+   [let function [r_s_function program index]] [let fields [getm function 0]] [put64 fields 24 [get64 fields 16]]
+   [let added [r_words_push c pending index]]
+   [for block_index 0 [r_refvec_len [getm function 5]] [
+    [let block [r_s_block program function block_index]] [let instructions [getm block 3]]
+    [for ordinal 0 [r_refvec_len instructions] [
+     [let instruction [r_refvec_get c instructions ordinal]]
+     [if [r_s_one_of [getm instruction 2] 'call spawn'] [
+      [let declaration [r_s_declaration program [get64 [getm instruction 0] 40]]]
+      [if [eq [get64 [getm declaration 0] 0] 0] [
+       [let added [r_words_push c [getm callers [get64 [getm declaration 0] 16]] index]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [let head 0]
+  [while [lt head [r_words_len pending]] [
+   [let callee [r_words_get c pending head]] [set head [add head 1]] [put8 queued callee 0]
+   [let parents [getm callers callee]] [let effects [get64 [getm [r_s_function program callee] 0] 24]]
+   [for ordinal 0 [r_words_len parents] [
+    [let caller [r_words_get c parents ordinal]] [let fields [getm [r_s_function program caller] 0]]
+    [let combined [or [get64 fields 24] effects]]
+    [if [ne combined [get64 fields 24]] [
+     [put64 fields 24 combined]
+     [if [eq [get8 queued caller] 0] [[put8 queued caller 1] [let added [r_words_push c pending caller]]]]
+    ]]
+   ]]
+  ]]
+  [for index 0 count [
+   [let function [r_s_function program index]] [let contract [r_s_contract [getm program 2] [getm function 2] 0]]
+   [r_need c [eq [and [get64 [getm function 0] 24] [inv [get64 [getm contract 0] 8]]] 0] r_invalid 0 0 'derived systems transitive effects exceed bound contract']
+   [r_buffer_drop [getm callers index]]
+  ]]
+  [drop callers] [drop queued] [r_buffer_drop pending] [ret]
+ ]]
+ [fn r_systems_decode m [c:m bytes:m contracts:m] [
+  [r_need c [le [len bytes] 4194304] r_unsupported 0 0 'systems source exceeds4MiB']
+  [let parser [r_parse_source c bytes 0]] [let root [r_root parser]]
+  [r_need c [eq [r_node_get parser root 48] 6] r_invalid 0 0 'systems source requires exact name,entry,decls']
+  [let program [r_refs c 8]] [putm program 0 c] [putm program 1 parser] [putm program 2 contracts]
+  [putm program 3 [r_map c 1048576]] [putm program 4 [r_refvec c 16 1048576]]
+  [putm program 5 [r_refvec c 16 1048576]] [putm program 6 [r_alloc c 8]] [putm program 7 [r_name parser [r_field parser root 'name']]]
+  [let types [getm contracts 0]] [let declarations [r_field parser root 'decls']] [r_list_part parser declarations 0]
+  [r_need c [ne [r_node_get parser declarations 48] 0] r_invalid 0 0 'systems declarations empty']
+  [let row [r_node_get parser declarations 32]]
+  [while [ne row 0] [
+   [r_list_part parser row 0] [let at [r_node_get parser row 8]]
+   [r_need c [ge [r_node_get parser row 48] 2] r_invalid 0 at 'systems declaration incomplete']
+   [let declaration [r_refs c 5]] [let fields [r_alloc c 32]] [put64 fields 16 r_none] [put64 fields 24 row]
+   [putm declaration 0 fields] [putm declaration 1 [r_name parser [r_child parser row 1]]] [putm declaration 2 '']
+   [let index [r_refvec_len [getm program 4]]] [let added [r_map_insert c [getm program 3] [getm declaration 1] index]]
+   [r_need c added r_invalid 0 at 'systems declaration name collision']
+   [let tag [r_text parser [r_child parser row 0]]]
+   [if [r_bytes_equal tag 'fn'] [
+    [r_arity parser row 6] [let name [r_name parser [r_child parser row 4]]] [putm declaration 2 name]
+    [let function_index [r_refvec_len [getm program 5]]] [put64 fields 16 function_index]
+    [let function [r_refs c 8]] [let fn_fields [r_alloc c 32]] [put64 fn_fields 0 index] [put64 fn_fields 8 [r_child parser row 5]]
+    [putm function 0 fn_fields] [putm function 1 [getm declaration 1]] [putm function 2 name]
+    [putm function 3 [r_stype_list types parser [r_child parser row 2]]] [putm function 4 [r_stype_list types parser [r_child parser row 3]]]
+    [putm function 5 [r_refvec c 16 1048576]] [putm function 6 [r_map c 1048576]] [putm function 7 [r_map c 1048576]]
+    [let contract [r_s_contract contracts name at]]
+    [r_need c [eq [get64 [getm contract 0] 16] r_s_procedure] r_invalid 0 at 'function contract has service kind']
+    [r_s_same c [getm function 3] [getm contract 3] at] [r_s_same c [getm function 4] [getm contract 4] at]
+    [r_refvec_push c [getm program 5] function]
+   ] [
+    [if [r_bytes_equal tag 'static'] [
+     [r_arity parser row 4] [put64 fields 0 1] [let layout [r_s_layout parser [r_child parser row 2] 0]] [putm declaration 3 layout]
+     [let size [get64 [getm layout 0] 16]] [r_need c [le size 4194304] r_unsupported 0 at 'systems static byte capacity exhausted']
+     [let hex [r_text parser [r_child parser row 3]]] [r_need c [eq [len hex] [mul size 2]] r_invalid 0 at 'systems static hex extent/encoding invalid']
+     [let raw [r_alloc c size]]
+     [for byte 0 size [
+      [let first [get8 hex [mul byte 2]]] [let second [get8 hex [add [mul byte 2] 1]]]
+      [let valid [both [either [both [ge first 48] [le first 57]] [both [ge first 97] [le first 102]]] [either [both [ge second 48] [le second 57]] [both [ge second 97] [le second 102]]]]]
+      [r_need c valid r_invalid 0 at 'systems static hex extent/encoding invalid']
+      [put8 raw byte [or [shl [r_hex_value first] 4] [r_hex_value second]]]
+     ]]
+     [r_s_layout_bytes c layout raw 0] [putm declaration 4 raw]
+    ] [
+     [r_need c [r_bytes_equal tag 'import'] r_invalid 0 at 'unknown systems declaration including cold data'] [r_arity parser row 4]
+     [put64 fields 0 2] [let name [r_name parser [r_child parser row 3]]] [putm declaration 2 name]
+     [let kind [r_text parser [r_child parser row 2]]]
+     [let service [select [r_bytes_equal kind 'pool'] r_s_pool [select [r_bytes_equal kind 'window'] r_s_window [select [r_bytes_equal kind 'device'] r_s_device [select [r_bytes_equal kind 'procedure'] r_s_procedure r_s_none]]]]]
+     [r_need c [both [ne service r_s_none] [eq [get64 [getm [r_s_contract contracts name at] 0] 16] service]] r_invalid 0 at 'systems import kind/contract binding mismatch']
+     [put64 fields 8 service]
+    ]]
+   ]]
+   [r_refvec_push c [getm program 4] declaration] [set row [r_node_get parser row 56]]
+  ]]
+  [let entry [r_s_declaration program [r_s_declaration_id program [r_field parser root 'entry']]]]
+  [r_need c [eq [get64 [getm entry 0] 0] 0] r_invalid 0 0 'systems entry must be defined function']
+  [put64 [getm program 6] 0 [get64 [getm entry 0] 16]]
+  [let output [getm [r_s_function program [get64 [getm program 6] 0]] 4]]
+  [for index 0 [div [len output] 8] [[r_need c [not [r_stype_group types [get64 output [mul index 8]]]] r_invalid 0 0 'root signature exports task-group handle']]]
+  [for index 0 [r_refvec_len [getm program 5]] [
+   [let function [r_s_function program index]] [r_s_validate_types program [getm function 3]] [r_s_validate_types program [getm function 4]] [r_s_body program index]
+  ]]
+  [for index 0 [r_refvec_len [getm program 5]] [
+   [let function [r_s_function program index]]
+   [for block_index 0 [r_refvec_len [getm function 5]] [
+    [let block [r_s_block program function block_index]] [r_s_validate_types program [getm [getm block 2] 1]] [let instructions [getm block 3]]
+    [for ordinal 0 [r_refvec_len instructions] [
+     [let instruction [r_refvec_get c instructions ordinal]]
+     [if [ne [getm instruction 3] nil] [[r_s_validate_types program [getm [getm instruction 3] 1]]]]
+     [if [ne [getm instruction 6] nil] [[r_s_validate_types program [getm instruction 6]]]]
+     [let qualified [get64 [getm instruction 0] 48]] [if [ne qualified 0] [[r_s_validate_type program qualified]]]
+    ]]
+   ]]
+  ]]
+  [r_s_effects program] [return program]
+ ]]
+ [fn r_systems_drop v [program:m] [
+  [let c [getm program 0]] [let functions [getm program 5]]
+  [for index 0 [r_refvec_len functions] [
+   [let function [r_s_function program index]] [let blocks [getm function 5]]
+   [for block_index 0 [r_refvec_len blocks] [
+    [let block [r_s_block program function block_index]] [let instructions [getm block 3]]
+    [for ordinal 0 [r_refvec_len instructions] [
+     [let instruction [r_refvec_get c instructions ordinal]] [let edges [getm instruction 5]]
+     [for edge_index 0 [r_refvec_len edges] [
+      [let edge [r_refvec_get c edges edge_index]] [drop [getm edge 0]] [drop [getm edge 1]] [drop edge]
+     ]]
+     [r_refvec_drop edges] [if [ne [getm instruction 3] nil] [[r_s_binding_drop [getm instruction 3]]]]
+     [drop [getm instruction 4]] [drop [getm instruction 6]] [drop [getm instruction 0]] [drop instruction]
+    ]]
+    [r_refvec_drop instructions] [r_s_binding_drop [getm block 2]] [drop [getm block 0]] [drop block]
+   ]]
+   [r_refvec_drop blocks] [r_map_drop [getm function 6]] [r_map_drop [getm function 7]]
+   [drop [getm function 0]] [drop [getm function 3]] [drop [getm function 4]] [drop function]
+  ]]
+  [r_refvec_drop functions] [let declarations [getm program 4]]
+  [for index 0 [r_refvec_len declarations] [
+   [let declaration [r_s_declaration program index]]
+   [if [ne [getm declaration 3] nil] [[r_s_layout_drop c [getm declaration 3]]]] [drop [getm declaration 4]] [drop [getm declaration 0]] [drop declaration]
+  ]]
+  [r_refvec_drop declarations] [r_map_drop [getm program 3]] [drop [getm program 6]] [r_parser_drop [getm program 1]] [drop program] [ret]
+ ]]
+])

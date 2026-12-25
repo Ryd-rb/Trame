@@ -1,0 +1,74 @@
+!s2 (name RecoverySystemsSubject decls [
+ [fn r_ss_part m [subject:m index] [[return [r_refvec_get [getm subject 0] [getm subject 1] index]]]]
+ [fn r_ss_site m [subject:m index] [[return [r_refvec_get [getm subject 0] [getm subject 3] index]]]]
+ [fn r_scheduled_subject m [c:m raw:m lengths:m] [
+  [let count [div [len lengths] 8]]
+  [r_need c [both [both [ne count 0] [le count 256]] [le [len raw] 4194304]] r_unsupported 0 0 'scheduled source bounds exceeded']
+  [r_need c [eq [rem [len lengths] 8] 0] r_invalid 0 0 'scheduled original partition invalid']
+  [let subject [r_refs c 6]] [putm subject 0 c] [putm subject 1 [r_refvec c count count]] [putm subject 2 [r_alloc c 8]]
+  [putm subject 3 [r_refvec c 0 1048576]] [putm subject 4 [r_words c 0 1048576]] [let cursor 0] [let base 0]
+  [for index 0 count [
+   [let size [get64 lengths [mul index 8]]]
+   [r_need c [both [ne size 0] [le size [sub [len raw] cursor]]] r_invalid index cursor 'scheduled original partition invalid']
+   [let bytes [r_bytes_copy c raw cursor size]] [set cursor [add cursor size]] [let parser [r_parse_source c bytes index]] [let root [r_root parser]]
+   [r_need c [eq [r_node_get parser root 48] 6] r_invalid index 0 'scheduled source fields differ']
+   [let part [r_refs c 9]] [putm part 0 bytes] [putm part 1 parser]
+   [putm part 2 [r_name parser [r_field parser root 'name']]] [putm part 3 [r_name parser [r_field parser root 'entry']]]
+   [putm part 4 [r_map c 1048576]] [let fields [r_alloc c 8]] [put64 fields 0 base] [putm part 5 fields]
+   [putm part 6 [r_map c 1048576]] [putm part 7 [r_map c 1048576]] [putm part 8 [r_words c 0 1048576]]
+   [r_refvec_push c [getm subject 1] part] [let declarations [r_field parser root 'decls']] [r_list_part parser declarations index]
+   [let row [r_node_get parser declarations 32]] [let ordinal 0]
+   [while [ne row 0] [
+    [r_list_part parser row index] [r_need c [ge [r_node_get parser row 48] 2] r_invalid index [r_node_get parser row 8] 'scheduled declaration incomplete']
+    [let added [r_map_insert c [getm part 4] [r_name parser [r_child parser row 1]] row]]
+    [r_need c added r_invalid index [r_node_get parser row 8] 'duplicate local declaration']
+    [if [r_bytes_equal [r_text parser [r_child parser row 0]] 'fn'] [
+     [r_arity parser row 6] [let added [r_words_push c [getm subject 4] [add base ordinal]]]
+     [let blocks [r_child parser row 5]] [r_list_part parser blocks index] [let block [r_node_get parser blocks 32]] [let block_index 0]
+     [while [ne block 0] [
+      [r_arity parser block 4] [let steps [r_child parser block 2]] [r_list_part parser steps index]
+      [let step [r_node_get parser steps 32]] [let step_index 0] [let total [r_node_get parser steps 48]]
+      [for position 0 [add total 1] [
+       [let site [select [eq position total] [r_child parser block 3] step]] [r_list_part parser site index]
+       [r_need c [ne [r_node_get parser site 48] 0] r_invalid index [r_node_get parser site 8] 'scheduled site empty']
+       [let record [r_refs c 4]] [let metadata [r_alloc c 56]]
+       [put64 metadata 0 index] [put64 metadata 8 ordinal] [put64 metadata 16 block_index] [put64 metadata 24 position]
+       [put64 metadata 32 [r_node_get parser site 8]] [put64 metadata 40 [r_node_get parser site 16]] [put64 metadata 48 [add base ordinal]]
+       [putm record 0 metadata] [putm record 1 [getm part 2]] [putm record 2 [r_name parser [r_child parser row 1]]]
+       [putm record 3 [r_name parser [r_child parser site 0]]] [r_refvec_push c [getm subject 3] record]
+       [if [ne position total] [[set step [r_node_get parser step 56]]]]
+      ]]
+      [set block [r_node_get parser block 56]] [set block_index [add block_index 1]]
+     ]]
+    ]]
+    [set ordinal [add ordinal 1]] [set row [r_node_get parser row 56]]
+   ]]
+   [set base [add base [r_node_get parser declarations 48]]]
+  ]]
+  [r_need c [eq cursor [len raw]] r_invalid 0 cursor 'scheduled source partition suffix'] [put64 [getm subject 2] 0 base]
+  [if [eq count 1] [
+   [let part [r_ss_part subject 0]] [putm subject 5 [r_bytes_copy c [getm part 0] 0 [len [getm part 0]]]]
+  ] [
+   [putm subject 5 [r_monitored_link subject 256 +]]
+  ]]
+  [return subject]
+ ]]
+ [fn r_scheduled_bound_subject m [c:m raw:m lengths:m descriptor:m] [
+  [let subject [r_scheduled_subject c raw lengths]] [let parser [r_parse_record c descriptor 0]]
+  [let format [r_text parser [r_field parser [r_root parser] 'format']]]
+  [if [r_bytes_equal format 'rivo.systems/1'] [
+   [let linked [r_monitored_link subject 256 +]] [drop [getm subject 5]] [putm subject 5 linked]
+  ]]
+  [r_parser_drop parser] [return subject]
+ ]]
+ [fn r_scheduled_subject_drop v [subject:m] [
+  [let c [getm subject 0]]
+  [for index 0 [r_refvec_len [getm subject 3]] [[let site [r_ss_site subject index]] [drop [getm site 0]] [drop site]]]
+  [r_refvec_drop [getm subject 3]] [r_buffer_drop [getm subject 4]] [drop [getm subject 5]]
+  [for index 0 [r_refvec_len [getm subject 1]] [
+   [let part [r_ss_part subject index]] [r_map_drop [getm part 4]] [r_map_drop [getm part 6]] [r_map_drop [getm part 7]]
+   [r_buffer_drop [getm part 8]] [drop [getm part 5]] [r_parser_drop [getm part 1]] [drop [getm part 0]] [drop part]
+  ]]
+  [r_refvec_drop [getm subject 1]] [drop [getm subject 2]] [drop subject] [ret]
+ ]]
+])

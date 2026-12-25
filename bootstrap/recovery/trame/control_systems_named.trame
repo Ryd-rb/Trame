@@ -1,0 +1,23 @@
+!s2 (name RecoveryControlSystemsNamed decls [
+ [fn r_sc_named_source m [] [[return '!s1 (name T entry main decls [[fn main [] [] MC [[b [] [] [done ret []]]]] [fn next [ptr] [u8] NC [[b [[p ptr]] [[read [[x u8]] [load u8] [p]] [increment [[y u8]] [addw] [x [u8 \'1\']]]] [done ret [y]]]]]])']]]
+ [fn r_sc_named_job m [c:m entry:m bindings:m] [
+  [return [r_sc_job_impl c '[[0 1]]' '[[1 \'07\' \'01\']]' bindings '[]' '[]' '[]' nil '[]' entry]]
+ ]]
+ [fn r_control_systems_named v [c:m] [
+  [let bindings '!1 [[MC fn [] [] 0 [] [] []] [NC fn [ptr] [u8] 1 [] [] []]]'] [let job [r_sc_named_job c 'next' bindings]]
+  [let product [r_sc_product c [r_sc_named_source] job]]
+  [r_test c [both [r_bytes_equal [getm product 1] '!1 (format trame.result/1 returns [[8 0]] ticks 3)'] [both [eq [len [getm product 3]] 256] [eq [get64 [getm product 4] 16] 2]]] 'named root changed original main, cold inventory or selected entry replay']
+  [r_scheduled_product_drop product]
+  [let mixed [r_bytes_copy c job 0 [len job]]] [let format [r_test_find c mixed 'trame.run/2' 0]] [put8 mixed [add format 10] 49]
+  [r_sc_bad_product c [r_sc_named_source] mixed 'invalid-input'] [drop mixed] [drop job]
+  [set job [r_sc_named_job c 'missing' bindings]] [r_sc_bad_product c [r_sc_named_source] job 'invalid-input'] [drop job]
+  [set job [r_sc_named_job c 'main' bindings]] [r_sc_bad_product c [r_sc_named_source] job 'invalid-input'] [drop job]
+  [set job [r_sc_named_job c nil bindings]] [r_sc_bad_product c [r_sc_named_source] job 'invalid-input'] [drop job]
+  [set job [r_sc_named_job c 'next' bindings]] [let subject [r_sc_subject c [r_sc_named_source]]] [let caught [r_refs c 1]]
+  [attempt [r_scheduled_job subject job +] caught] [r_sc_error c [getm caught 0] 'invalid-input'] [r_scheduled_subject_drop subject]
+  [let bad_main '!s1 (name T entry missing decls [[fn main [] [] MC [[b [] [] [done ret []]]]] [fn next [ptr] [u8] NC [[b [[p ptr]] [[read [[x u8]] [load u8] [p]] [increment [[y u8]] [addw] [x [u8 \'1\']]]] [done ret [y]]]]]])']
+  [r_sc_bad_product c bad_main job 'invalid-input'] [drop job]
+  [set job [r_sc_named_job c 'next' '!1 [[MC fn [] [] 0 [] [] []] [NC fn [ptr] [u8] 1 [[arg 0 [constant 0] [constant 1] 1 0 0 0]] [] []]]']]
+  [r_sc_bad_product c [r_sc_named_source] job 'invalid-input'] [drop job] [drop caught] [ret]
+ ]]
+])

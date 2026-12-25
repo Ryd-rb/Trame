@@ -1,0 +1,91 @@
+!s2 (name RecoverySystemsStep decls [
+ [fn r_s_enabled b [machine:m task:m] [
+  [if [ne [get64 [getm task 0] 16] 0] [[return -]]]
+  [let c [r_s_machine_c machine]] [let frame [r_s_frame machine task]] [let instruction [r_s_next machine task]]
+  [let op [getm instruction 2]] [let owner [get64 [getm frame 0] 0]]
+  [if [r_s_one_of op 'join take finish'] [
+   [let arguments [r_s_evaluate machine [getm instruction 4] frame]]
+   [let kind [select [r_bytes_equal op 'join'] r_s_task [select [r_bytes_equal op 'take'] r_s_rx r_s_ticket]]]
+   [let handle [r_s_handle machine [get64 arguments 0] [get64 arguments 8] [get64 arguments 16] r_sh_frame owner kind]] [drop arguments]
+   [let id [get64 handle 8]]
+   [if [eq kind r_s_task] [[return [ne [get64 [getm [r_s_task_at machine id] 0] 16] 0]]]]
+   [if [eq kind r_s_rx] [[return [ne [get64 [getm [r_refvec_get c [getm machine 7] id] 0] 16] 0]]]]
+   [let fields [getm [r_refvec_get c [getm machine 9] id] 0]] [return [both [ne [get64 fields 40] 0] [ne [get64 fields 48] 0]]]
+  ]]
+  [if [r_s_one_of op 'io_read io_write'] [
+   [let service [get64 [getm instruction 0] 40]] [let model [getm [getm [getm machine 1] 6] service]]
+   [r_need c [ne model nil] r_unsupported 0 [get64 [getm instruction 0] 0] 'device operation lacks selected transition model'] [r_s_model_bind machine service [getm model 1]]
+   [let next [get64 [getm model 0] 0]] [if [ge next [r_refvec_len [getm model 2]]] [[return -]]]
+   [let port [r_refvec_get c [getm model 2] next]]
+   [return [both [r_bytes_equal [getm port 1] [getm instruction 7]] [eq [ne [get64 [getm port 0] 0] 0] [r_bytes_equal op 'io_write']]]]
+  ]]
+  [return +]
+ ]]
+ [fn r_s_step v [machine:m actor choice:m] [
+  [let c [r_s_machine_c machine]] [let program [getm machine 0]] [let task [r_s_task_at machine actor]]
+  [let frame [r_s_frame machine task]] [let frame_fields [getm frame 0]] [let instruction [r_s_next machine task]] [let fields [getm instruction 0]]
+  [let temporaries [getm machine 15]] [let arguments [r_s_evaluate machine [getm instruction 4] frame]] [putm temporaries 0 arguments]
+  [let owner [get64 frame_fields 0]] [let clock [r_bytes_copy c [getm task 3] 0 [len [getm task 3]]]] [putm temporaries 1 clock]
+  [put64 clock [mul actor 8] [add [get64 [getm machine 4] 0] 1]]
+  [let event [r_s_event machine actor [get64 frame_fields 8] [get64 frame_fields 16] [getm instruction 1] [getm instruction 2]]] [putm machine 13 event]
+  [let op [getm instruction 2]] [let output [r_buffer c 0 6144]] [putm temporaries 2 output] [let transferred -]
+  [if [r_s_one_of op 'post submit'] [[r_s_claim_clock machine]]]
+  [if [both [ne [get64 choice 48] 0] [not [r_bytes_equal op 'try_alloc']]] [[r_s_fault c 'schedule' actor [get64 fields 0] 'task status only belongs to try_alloc failure']]]
+  [if [r_s_one_of op 'go if'] [
+   [let arm 0]
+   [if [r_bytes_equal op 'if'] [
+    [r_s_check_value machine [get64 arguments 0] [get64 arguments 8] [get64 arguments 16]] [set arm [select [ne [get64 arguments 8] 0] 0 1]]
+    [put64 [getm event 0] 32 [select [eq arm 0] 1 0]]
+   ]]
+   [let edge [r_refvec_get c [getm instruction 5] arm]] [let values [r_s_evaluate machine [getm edge 1] frame]]
+   [r_s_event_values machine event values] [drop values] [r_s_jump machine frame edge ''] [set transferred +]
+  ] [
+   [if [r_bytes_equal op 'try_alloc'] [
+    [let service [get64 fields 40]] [let pool [getm [getm [getm machine 1] 4] service]]
+    [r_need c [ne pool nil] r_unsupported 0 [get64 fields 0] 'try_alloc lacks pool model'] [let success [eq [get64 choice 48] 0]]
+    [if [both [not success] [ne [get64 choice 48] [get64 [getm pool 0] 24]]] [[r_s_fault c 'environment' actor [get64 fields 0] 'try_alloc status differs from selected pool failure']]]
+    [let id [r_s_allocation machine service [get64 arguments 8] [get64 arguments 32] owner success]]
+    [let prefix_out [r_buffer c 24 24]] [r_s_value c prefix_out [select success 2 4] [select success 0 [get64 choice 48]] [select success id 0]]
+    [let prefix [r_buffer_finish c prefix_out]] [let edge [r_refvec_get c [getm instruction 5] [select success 0 1]]]
+    [let explicit [r_s_evaluate machine [getm edge 1] frame]] [let values [r_concat c prefix explicit]] [drop explicit]
+    [r_s_event_values machine event values] [drop values]
+    [if success [[let effect [r_s_effect machine r_s_allocate id 0 [get64 arguments 8] service 0]]]]
+    [r_s_jump machine frame edge prefix] [drop prefix] [put64 [getm event 0] 32 [select success 1 0]] [set transferred +]
+   ] [
+    [if [r_bytes_equal op 'ret'] [
+     [r_s_event_values machine event arguments] [r_s_finish_task machine task frame arguments clock] [set transferred +]
+    ] [
+     [if [r_bytes_equal op 'call'] [
+      [let target [r_s_declaration program [get64 fields 40]]]
+      [r_need c [eq [get64 [getm target 0] 0] 0] r_unsupported [get64 frame_fields 8] [get64 fields 0] 'foreign procedure relation is not supplied by the selected private model']
+      [r_s_event_values machine event arguments] [put64 frame_fields 24 [add [get64 frame_fields 24] 1]]
+      [r_s_enter machine task [get64 [getm target 0] 16] arguments r_sh_frame owner] [set transferred +]
+     ] [
+      [if [not [r_s_step_concurrency machine frame instruction arguments output clock]] [
+       [if [not [r_s_step_memory machine frame instruction arguments output choice]] [
+        [if [not [r_s_step_device machine frame instruction arguments output clock]] [[r_s_step_scalar machine instruction arguments output]]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [not transferred] [
+   [let values [r_bytes_copy c [getm output 1] 0 [r_buffer_len output]]] [putm temporaries 3 values]
+   [r_s_results machine frame instruction values]
+   [if [r_s_one_of op 'post store io_write free write'] [
+    [r_s_event_values machine event arguments]
+   ] [
+    [if [r_s_one_of op 'load submit finish join take read cas'] [
+     [let observed [r_concat c arguments values]] [r_s_event_values machine event observed] [drop observed]
+    ] [
+     [if [not [r_bytes_equal op 'spawn']] [[r_s_event_values machine event values]]]
+    ]]
+   ]]
+  ]]
+  [put64 [getm machine 4] 0 [add [get64 [getm machine 4] 0] 1]]
+  [drop [getm task 3]] [putm task 3 clock] [putm temporaries 1 nil] [r_s_publish machine event] [putm machine 13 nil]
+  [drop [getm temporaries 0]] [putm temporaries 0 nil] [r_buffer_drop [getm temporaries 2]] [putm temporaries 2 nil]
+  [drop [getm temporaries 3]] [putm temporaries 3 nil] [ret]
+ ]]
+])

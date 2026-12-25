@@ -1,0 +1,18 @@
+!s2 (name RecoveryControlSystemsChannels decls [
+ [fn r_sc_channels_source m [] [[return '!s1 (name Channels entry root decls [[fn root [] [u32] RC [[b [] [[create [[tx [tx [u32]]] [rx [rx [u32]]]] [channel [u32]] []] [spawn [[child [task [u32]]]] [spawn receive] [rx]] [publish [] [post] [tx [u32 \'9\']]] [join [[result u32]] [join] [child]]] [done ret [result]]]]] [fn receive [[rx [u32]]] [u32] CC [[b [[rx [rx [u32]]]] [[take [[value u32]] [take] [rx]]] [done ret [value]]]]]])']]]
+ [fn r_control_systems_channels v [c:m] [
+  [let bindings '!1 [[RC fn [] [u32] 2047 [] [] []] [CC fn [[rx [u32]]] [u32] 2047 [] [] []]]']
+  [let job [r_sc_job c '[]' '[]' bindings '[]' '[]' '[]' '[[task 0 0] [task 0 0] [task 0 0] [task 1 0] [task 1 0] [task 0 0] [task 0 0]]']]
+  [let bundle [r_sc_setup c [r_sc_channels_source] job]] [let ticks [r_sc_run bundle]] [let machine [getm bundle 2]] [let returned [getm [r_s_task_at machine 0] 2]]
+  [r_test c [both [eq ticks 7] [both [eq [len returned] 24] [r_w_equal [get64 returned 8] [get64 returned 16] 9 0]]] 'scheduled channel/spawn/join values or ticks differ']
+  [r_sc_drop bundle] [drop job]
+  [set job [r_sc_job c '[]' '[]' bindings '[]' '[]' '[]' '[[task 0 0] [task 0 0] [task 1 0]]']]
+  [r_sc_bad_product c [r_sc_channels_source] job 'schedule'] [drop job]
+  [let deadlock '!s1 (name Deadlock entry root decls [[fn root [] [] RC [[b [] [[c1 [[t1 [tx []]] [r1 [rx []]]] [channel []] []] [c2 [[t2 [tx []]] [r2 [rx []]]] [channel []] []] [a [[a [task []]]] [spawn worker] [r1 t2]] [b [[b [task []]]] [spawn worker] [r2 t1]] [ja [] [join] [a]] [jb [] [join] [b]]] [done ret []]]]] [fn worker [[rx []] [tx []]] [] CC [[b [[rx [rx []]] [tx [tx []]]] [[take [] [take] [rx]] [post [] [post] [tx]]] [done ret []]]]]])']
+  [set job [r_sc_job c '[]' '[]' '!1 [[RC fn [] [] 2047 [] [] []] [CC fn [[rx []] [tx []]] [] 2047 [] [] []]]' '[]' '[]' '[]' '[[task 0 0] [task 0 0] [task 0 0] [task 0 0]]']]
+  [r_sc_bad_product c deadlock job 'deadlock'] [drop job]
+  [let escape '!s1 (name Escape entry f decls [[fn f [] [ptr] FC [[b [] [[stack [[p ptr]] [stack \'8\'] [[u64 \'1\']]]] [done ret [p]]]]]])']
+  [set job [r_sc_job c '[]' '[]' '!1 [[FC fn [] [ptr] 2047 [] [] []]]' '[]' '[]' '[]' '[[task 0 0] [task 0 0]]']]
+  [r_sc_bad_product c escape job 'lifetime'] [drop job] [ret]
+ ]]
+])

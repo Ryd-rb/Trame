@@ -1,0 +1,65 @@
+!s2 (name RecoverySystemsLayout decls [
+ [fn r_s_layout m [parser:m node depth] [
+  [let c [getm parser 4]] [let at [r_node_get parser node 8]]
+  [r_need c [le depth 128] r_unsupported 0 at 'systems layout nesting exhausted']
+  [let layout [r_refs c 3]] [let fields [r_alloc c 40]] [put64 fields 24 1] [putm layout 0 fields]
+  [putm layout 1 [r_refvec c 0 65536]] [putm layout 2 [r_words c 0 65536]]
+  [if [eq [r_node_get parser node 0] r_string] [
+   [let code [r_type_code parser node]] [r_need c [ne code 2] r_invalid 0 at 'raw layouts exclude pointers']
+   [put64 fields 8 code] [put64 fields 16 [r_type_bytes code]] [put64 fields 24 [r_type_bytes code]] [return layout]
+  ]]
+  [r_list_part parser node 0] [r_need c [ne [r_node_get parser node 48] 0] r_invalid 0 at 'empty systems layout']
+  [let tag [r_text parser [r_child parser node 0]]]
+  [if [r_bytes_equal tag 'pad'] [
+   [r_arity parser node 2] [put64 fields 0 1] [put64 fields 16 [r_s_count parser [r_child parser node 1]]] [return layout]
+  ]]
+  [if [r_bytes_equal tag 'array'] [
+   [r_arity parser node 3] [put64 fields 0 2] [let count [r_s_count parser [r_child parser node 1]]]
+   [let child [r_s_layout parser [r_child parser node 2] [add depth 1]]]
+   [put64 fields 32 count] [put64 fields 24 [get64 [getm child 0] 24]]
+   [put64 fields 16 [r_s_product c count [get64 [getm child 0] 16] at]] [r_refvec_push c [getm layout 1] child] [return layout]
+  ]]
+  [r_need c [r_bytes_equal tag 'record'] r_invalid 0 at 'unknown systems layout constructor'] [r_arity parser node 2]
+  [put64 fields 0 3] [let rows [r_child parser node 1]] [r_list_part parser rows 0]
+  [r_need c [ne [r_node_get parser rows 48] 0] r_invalid 0 at 'empty systems record layout']
+  [let names [r_map c [r_node_get parser rows 48]]] [let row [r_node_get parser rows 32]] [let size 0] [let alignment 1]
+  [while [ne row 0] [
+   [r_arity parser row 2] [let added [r_map_insert c names [r_name parser [r_child parser row 0]] 0]]
+   [r_need c added r_invalid 0 [r_node_get parser row 8] 'duplicate decoded layout field']
+   [let child [r_s_layout parser [r_child parser row 1] [add depth 1]]] [let child_fields [getm child 0]]
+   [let child_alignment [get64 child_fields 24]] [let rest [rem size child_alignment]]
+   [if [ne rest 0] [[set size [r_s_add c size [sub child_alignment rest] at]]]]
+   [let ordinal [r_words_push c [getm layout 2] size]]
+   [set size [r_s_add c size [get64 child_fields 16] at]] [set alignment [r_max alignment child_alignment]]
+   [r_refvec_push c [getm layout 1] child] [set row [r_node_get parser row 56]]
+  ]]
+  [let rest [rem size alignment]] [if [ne rest 0] [[set size [r_s_add c size [sub alignment rest] at]]]]
+  [put64 fields 16 size] [put64 fields 24 alignment] [r_map_drop names] [return layout]
+ ]]
+ [fn r_s_padding v [c:m bytes:m first past] [
+  [for index first past [[r_need c [eq [get8 bytes index] 0] r_invalid 0 index 'static padding is not zero']]] [ret]
+ ]]
+ [fn r_s_layout_bytes v [c:m layout:m bytes:m begin] [
+  [let fields [getm layout 0]] [let kind [get64 fields 0]] [let children [getm layout 1]]
+  [r_need c [both [le begin [len bytes]] [le [get64 fields 16] [sub [len bytes] begin]]] r_internal 0 begin 'systems layout escapes its exact static byte extent']
+  [if [eq kind 0] [
+   [r_need c [either [ne [get64 fields 8] 1] [le [get8 bytes begin] 1]] r_invalid 0 begin 'static Boolean encoding invalid'] [ret]
+  ]]
+  [if [eq kind 1] [[r_s_padding c bytes begin [add begin [get64 fields 16]]] [ret]]]
+  [if [eq kind 2] [
+   [let child [r_refvec_get c children 0]]
+   [for index 0 [get64 fields 32] [[r_s_layout_bytes c child bytes [add begin [mul index [get64 [getm child 0] 16]]]]]] [ret]
+  ]]
+  [let end 0]
+  [for index 0 [r_refvec_len children] [
+   [let offset [r_words_get c [getm layout 2] index]] [let child [r_refvec_get c children index]]
+   [r_s_padding c bytes [add begin end] [add begin offset]] [r_s_layout_bytes c child bytes [add begin offset]]
+   [set end [add offset [get64 [getm child 0] 16]]]
+  ]]
+  [r_s_padding c bytes [add begin end] [add begin [get64 fields 16]]] [ret]
+ ]]
+ [fn r_s_layout_drop v [c:m layout:m] [
+  [let children [getm layout 1]] [for index 0 [r_refvec_len children] [[r_s_layout_drop c [r_refvec_get c children index]]]]
+  [r_refvec_drop children] [r_buffer_drop [getm layout 2]] [drop [getm layout 0]] [drop layout] [ret]
+ ]]
+])

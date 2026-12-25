@@ -1,0 +1,50 @@
+!s2 (name RecoverySystemsScalar decls [
+ [fn r_s_qual v [program:m node count] [
+  [let parser [getm program 1]]
+  [r_need [getm program 0] [eq [r_node_get parser node 48] [add count 1]] r_invalid 0 [r_node_get parser node 8] 'systems static qualifier count differs'] [ret]
+ ]]
+ [fn r_s_op_scalar m [program:m instruction:m node] [
+  [let c [getm program 0]] [let parser [getm program 1]] [let types [r_s_types program]]
+  [let op [getm instruction 2]] [let count [div [len [getm instruction 4]] 32]]
+  [let first [select [ne count 0] [r_s_arg instruction 0] 0]] [let at [get64 [getm instruction 0] 0]]
+  [if [r_s_one_of op 'add sub mul div rem addw subw mulw'] [
+   [r_s_qual program node 0]
+   [let valid [both [eq count 2] [r_stype_integer types first]]]
+   [set valid [both valid [eq [r_s_arg instruction 1] first]]]
+   [r_need c valid r_invalid 0 at 'systems arithmetic signature invalid'] [return [r_s_one c first]]
+  ]]
+  [if [r_s_one_of op 'and or xor inv'] [
+   [r_s_qual program node 0]
+   [let valid [both [eq count [select [r_bytes_equal op 'inv'] 1 2]] [r_stype_ordinary types first]]]
+   [if [eq count 2] [[set valid [both valid [eq [r_s_arg instruction 1] first]]]]]
+   [r_need c valid r_invalid 0 at 'systems logical signature invalid'] [return [r_s_one c first]]
+  ]]
+  [if [r_s_one_of op 'shl lsr asr'] [
+   [r_s_qual program node 0]
+   [let valid [both [eq count 2] [r_stype_integer types first]]]
+   [set valid [both valid [eq [r_s_arg instruction 1] 3]]]
+   [set valid [both valid [either [not [r_bytes_equal op 'asr']] [r_type_signed first]]]]
+   [r_need c valid r_invalid 0 at 'systems shift signature invalid'] [return [r_s_one c first]]
+  ]]
+  [if [r_s_one_of op 'lt le eq'] [
+   [r_s_qual program node 0] [let valid [eq count 2]]
+   [set valid [both valid [eq first [r_s_arg instruction 1]]]]
+   [set valid [both valid [select [r_bytes_equal op 'eq'] [either [r_stype_ordinary types first] [eq first 2]] [r_stype_integer types first]]]]
+   [r_need c valid r_invalid 0 at 'systems comparison signature invalid'] [return [r_s_one c 1]]
+  ]]
+  [if [r_s_one_of op 'cast bits'] [
+   [r_s_qual program node 1] [let qualified [r_stype types parser [r_child parser node 1] 0]]
+   [put64 [getm instruction 0] 48 qualified]
+   [let valid [both [eq count 1] [both [r_stype_integer types first] [r_stype_integer types qualified]]]]
+   [set valid [both valid [either [not [r_bytes_equal op 'bits']] [eq [r_type_width first] [r_type_width qualified]]]]]
+   [r_need c valid r_invalid 0 at 'systems integer conversion signature invalid'] [return [r_s_one c qualified]]
+  ]]
+  [if [r_bytes_equal op 'select'] [
+   [r_s_qual program node 0] [let valid [both [eq count 3] [eq first 1]]]
+   [set valid [both valid [eq [r_s_arg instruction 1] [r_s_arg instruction 2]]]]
+   [set valid [both valid [not [r_stype_linear types [r_s_arg instruction 1]]]]]
+   [r_need c valid r_invalid 0 at 'systems select requires copyable equal candidates'] [return [r_s_one c [r_s_arg instruction 1]]]
+  ]]
+  [return nil]
+ ]]
+])

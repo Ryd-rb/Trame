@@ -1,0 +1,44 @@
+!s2 (name RecoverySystemsJobSchedule decls [
+ [fn r_s_fault_drop v [fault:m] [[for slot 0 3 [[drop [getm fault slot]]]] [drop fault] [ret]]]
+ [fn r_s_job_schedule v [job:m parser:m root mapping:m faults:b] [
+  [let c [getm parser 4]] [let selected [getm [getm job 3] 8]]
+  [if faults [
+   [let rows [r_field parser root 'faults']] [r_list_part parser rows 0] [let row [r_node_get parser rows 32]]
+   [while [ne row 0] [
+    [let fault [r_s_job_fault job parser row 0 mapping]]
+    [for index 0 [r_refvec_len selected] [
+     [r_need c [not [r_s_fault_equal fault [r_refvec_get c selected index]]] r_invalid 0 [r_node_get parser row 8] 'duplicate modeled port flip authorization']
+    ]]
+    [r_refvec_push c selected fault] [set row [r_node_get parser row 56]]
+   ]]
+  ]]
+  [let rows [r_field parser root 'schedule']] [r_list_part parser rows 0] [let row [r_node_get parser rows 32]]
+  [while [ne row 0] [
+   [r_list_part parser row 0] [let at [r_node_get parser row 8]] [r_need c [ne [r_node_get parser row 48] 0] r_invalid 0 at 'scheduled choice empty']
+   [let kind [r_text parser [r_child parser row 0]]] [let choice [r_refs c 3]] [let fields [r_alloc c 56]]
+   [put64 fields 32 1] [put64 fields 40 1] [putm choice 0 fields] [putm choice 1 [r_alloc c 0]]
+   [if [r_bytes_equal kind 'task'] [
+    [r_arity parser row 3] [put64 fields 8 [r_uint parser [r_child parser row 1]]] [let status [r_uint parser [r_child parser row 2]]]
+    [r_need c [le status 65535] r_invalid 0 at 'task status exceedsu16'] [put64 fields 48 status] [put64 fields 32 [select [eq status 0] 1 0]]
+   ] [
+    [if [r_bytes_equal kind 'flip'] [
+     [put64 fields 0 6] [let fault [r_s_job_fault job parser row 1 mapping]] [putm choice 2 fault] [let authorized -]
+     [for index 0 [r_refvec_len selected] [[if [r_s_fault_equal fault [r_refvec_get c selected index]] [[set authorized +] [break]]]]]
+     [r_need c authorized r_invalid 0 at 'scheduled flip lacks exact authorization']
+    ] [
+     [let code [select [r_bytes_equal kind 'complete'] 1 [select [r_bytes_equal kind 'visible'] 2 [select [r_bytes_equal kind 'timeout'] 3 [select [r_bytes_equal kind 'cancel'] 4 [select [r_bytes_equal kind 'cancelled'] 5 0]]]]]]
+     [r_need c [ne code 0] r_invalid 0 at 'external choice kind unknown'] [r_arity parser row [select [eq code 1] 6 3]] [put64 fields 0 code]
+     [put64 fields 8 [r_s_job_internal c mapping [r_uint parser [r_child parser row 1]]]] [let ticket [r_uint parser [r_child parser row 2]]]
+     [r_need c [both [ne ticket 0] [le ticket 4096]] r_invalid 0 at 'external ticket identity outside1..4096'] [put64 fields 16 [sub ticket 1]] [put64 fields 40 0]
+     [if [eq code 1] [
+      [let status [r_uint parser [r_child parser row 3]]] [r_need c [le status 65535] r_invalid 0 at 'completion status exceedsu16']
+      [put64 fields 48 status] [put64 fields 24 [r_uint parser [r_child parser row 4]]] [drop [getm choice 1]] [putm choice 1 [r_scheduled_hex parser [r_child parser row 5]]]
+     ]]
+    ]]
+   ]]
+   [r_need c [lt [r_refvec_len [getm job 6]] 1000000] r_unsupported 0 at 'scheduled event bound exceeded'] [r_refvec_push c [getm job 6] choice]
+   [set row [r_node_get parser row 56]]
+  ]]
+  [ret]
+ ]]
+])

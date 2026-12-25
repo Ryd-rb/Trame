@@ -1,0 +1,209 @@
+!s2 (name RecoverySystemsResources decls [
+ [const r_so_initial 0] [const r_so_static 1] [const r_so_stack 2] [const r_so_heap 3] [const r_so_window 4]
+ [fn r_s_resources m [c:m bytes count segments nodes] [
+  [let memory [r_refs c 3]] [let fields [r_alloc c 48]] [putm memory 0 c] [putm memory 1 fields]
+  [put64 fields 8 bytes] [put64 fields 16 count] [put64 fields 24 segments] [put64 fields 32 nodes]
+  [putm memory 2 [r_refvec c 0 count]] [return memory]
+ ]]
+ [fn r_s_object m [memory:m id] [
+  [let c [getm memory 0]]
+  [if [ge id [r_refvec_len [getm memory 2]]] [[r_s_fault c 'identity' id 0 'systems pointer names absent or retired allocation']]]
+  [let object [r_refvec_get c [getm memory 2] id]]
+  [if [eq [get64 [getm object 0] 24] 0] [[r_s_fault c 'identity' id 0 'systems pointer names absent or retired allocation']]] [return object]
+ ]]
+ [fn r_s_segment m [memory:m begin end owner_kind owner] [
+  [let c [getm memory 0]] [let segment [r_refs c 2]] [let fields [r_alloc c 16]]
+  [put64 fields 0 begin] [put64 fields 8 end] [putm segment 0 fields]
+  [let shares [r_buffer c 40 [mul [get64 [getm memory 1] 32] 40]]] [putm segment 1 shares]
+  [r_s_holder_set c shares owner_kind owner 1 0 0] [return segment]
+ ]]
+ [fn r_s_create u64 [memory:m size alignment owner_kind owner kind service frame allow_empty:b] [
+  [let c [getm memory 0]] [let state [getm memory 1]] [let objects [getm memory 2]]
+  [if [either [both [eq size 0] [not allow_empty]] [either [eq alignment 0] [ne [and alignment [sub alignment 1]] 0]]] [
+   [r_s_fault c 'storage' 0 0 'systems allocation length/alignment invalid']
+  ]]
+  [let valid [both [le size [sub [get64 state 8] [get64 state 0]]] [both [lt [r_refvec_len objects] [get64 state 16]] [ge [sub [get64 state 32] [get64 state 40]] 2]]]]
+  [r_need c valid r_unsupported 0 0 'systems object/byte/permission node capacity exhausted']
+  [let object [r_refs c 4]] [let fields [r_alloc c 88]] [let id [r_refvec_len objects]]
+  [put64 fields 0 kind] [put64 fields 8 id] [put64 fields 16 alignment] [put64 fields 24 1]
+  [put64 fields 32 service] [put64 fields 40 frame] [put64 fields 48 owner_kind] [put64 fields 56 owner] [put64 fields 64 1]
+  [putm object 0 fields] [putm object 1 [r_alloc c size]] [putm object 2 [r_alloc c size]]
+  [let segments [r_refvec c 1 [get64 state 24]]] [putm object 3 segments]
+  [r_refvec_push c segments [r_s_segment memory 0 size owner_kind owner]] [r_refvec_push c objects object]
+  [put64 state 0 [add [get64 state 0] size]] [put64 state 40 [add [get64 state 40] 2]] [return id]
+ ]]
+ [fn r_s_split v [memory:m object:m at] [
+  [if [either [eq at 0] [eq at [len [getm object 1]]]] [[ret]]]
+  [let c [getm memory 0]] [let state [getm memory 1]] [let segments [getm object 3]]
+  [for index 0 [r_refvec_len segments] [
+   [let segment [r_refvec_get c segments index]] [let fields [getm segment 0]]
+   [if [both [lt [get64 fields 0] at] [lt at [get64 fields 8]]] [
+    [let cost [add 1 [div [r_buffer_len [getm segment 1]] 40]]]
+    [let valid [both [lt [r_refvec_len segments] [get64 state 24]] [le cost [sub [get64 state 32] [get64 state 40]]]]
+    [r_need c valid r_unsupported 0 at 'permission segment/node capacity exhausted']
+    [let suffix [r_refs c 2]] [let suffix_fields [r_alloc c 16]] [put64 suffix_fields 0 at] [put64 suffix_fields 8 [get64 fields 8]]
+    [putm suffix 0 suffix_fields] [let original [getm segment 1]] [let shares [r_buffer c [r_buffer_len original] [mul [get64 state 32] 40]]]
+    [r_buffer_bytes c shares [getm original 1] 0 [r_buffer_len original]] [putm suffix 1 shares]
+    [put64 fields 8 at] [let count [r_refvec_len segments]] [r_refvec_push c segments nil] [let ordinal count]
+    [while [gt ordinal [add index 1]] [[r_refvec_set c segments ordinal [r_refvec_get c segments [sub ordinal 1]]] [set ordinal [sub ordinal 1]]]]
+    [r_refvec_set c segments [add index 1] suffix] [put64 state 40 [add [get64 state 40] cost]] [ret]
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn r_s_require_memory v [memory:m allocation offset width owner_kind owner write:b initialize:b] [
+  [let c [getm memory 0]] [let object [r_s_object memory allocation]] [let size [len [getm object 1]]]
+  [if [either [gt offset size] [gt width [sub size offset]]] [[r_s_fault c 'bounds' allocation offset 'systems access outside allocation']]]
+  [if [eq width 0] [[ret]]]
+  [let end [add offset width]] [let covered offset] [let segments [getm object 3]] [let share [r_alloc c 24]]
+  [for index 0 [r_refvec_len segments] [
+   [let segment [r_refvec_get c segments index]] [let fields [getm segment 0]]
+   [if [both [gt [get64 fields 8] offset] [lt [get64 fields 0] end]] [
+    [if [gt [get64 fields 0] covered] [[r_s_fault c 'grant' allocation covered 'systems permission partition has gap']]]
+    [r_s_holder_read [getm segment 1] owner_kind owner share]
+    [let whole [both [eq [get64 share 0] 1] [both [eq [get64 share 8] 0] [eq [get64 share 16] 0]]]]
+    [if [either [r_w_zero [get64 share 0] [get64 share 8]] [both write [not whole]]] [[r_s_fault c 'grant' allocation offset 'systems access lacks exact byte shares']]]
+    [set covered [r_max covered [r_min [get64 fields 8] end]]]
+   ]]
+  ]]
+  [drop share] [if [ne covered end] [[r_s_fault c 'grant' allocation offset 'systems permission partition incomplete']]]
+  [if initialize [
+   [for index offset end [[if [eq [get8 [getm object 2] index] 0] [[r_s_fault c 'uninitialized' allocation index 'systems read touches uninitialized byte']]]]]
+  ]]
+  [ret]
+ ]]
+ [fn r_s_transfer v [memory:m allocation begin end from_kind from to_kind to low high exponent disposal:b] [
+  [let c [getm memory 0]] [let object [r_s_object memory allocation]] [let fields [getm object 0]]
+  [let share [r_alloc c 24]] [r_w_set share 0 low high] [put64 share 16 exponent] [r_s_share_canonical c share]
+  [set low [get64 share 0]] [set high [get64 share 8]] [set exponent [get64 share 16]]
+  [if [either [gt begin end] [gt end [len [getm object 1]]]] [[r_s_fault c 'bounds' allocation begin 'systems grant interval invalid']]]
+  [let same [both [eq from_kind to_kind] [eq from to]]]
+  [if [both disposal [either [ne begin 0] [either [ne end [len [getm object 1]]] [either [ne [get64 fields 48] from_kind] [ne [get64 fields 56] from]]]]] [
+   [r_s_fault c 'grant' allocation begin 'whole-allocation disposal right transfer invalid']
+  ]]
+  [if [both [not same] [both [ne begin end] [not [r_w_zero low high]]]] [
+   [r_s_split memory object begin] [r_s_split memory object end]
+   [let segments [getm object 3]] [let old [r_alloc c 24]] [let target [r_alloc c 24]] [let result [r_alloc c 24]] [let delta [cast i64 0]]
+   [for index 0 [r_refvec_len segments] [
+    [let segment [r_refvec_get c segments index]] [let bounds [getm segment 0]] [let shares [getm segment 1]]
+    [if [both [ge [get64 bounds 0] begin] [le [get64 bounds 8] end]] [
+     [r_s_holder_read shares from_kind from old]
+     [if [either [eq [r_s_holder_find shares from_kind from] r_none] [r_s_share_less c [get64 old 0] [get64 old 8] [get64 old 16] low high exponent]] [
+      [r_s_fault c 'grant' allocation [get64 bounds 0] 'systems transfer consumes missing share']
+     ]]
+     [r_s_holder_read shares to_kind to target]
+     [r_s_share_add c result [get64 target 0] [get64 target 8] [get64 target 16] low high exponent -]
+     [if [eq [r_s_holder_find shares to_kind to] r_none] [[set delta [add delta [cast i64 1]]]]]
+     [r_s_share_add c result [get64 old 0] [get64 old 8] [get64 old 16] low high exponent +]
+     [if [r_w_zero [get64 result 0] [get64 result 8]] [[set delta [sub delta [cast i64 1]]]]]
+    ]]
+   ]]
+   [let state [getm memory 1]]
+   [r_need c [either [le delta [cast i64 0]] [le [cast u64 delta] [sub [get64 state 32] [get64 state 40]]]] r_unsupported 0 begin 'permission holder node capacity exhausted']
+   [for index 0 [r_refvec_len segments] [
+    [let segment [r_refvec_get c segments index]] [let bounds [getm segment 0]] [let shares [getm segment 1]]
+    [if [both [ge [get64 bounds 0] begin] [le [get64 bounds 8] end]] [
+     [r_s_holder_read shares from_kind from old] [r_s_holder_read shares to_kind to target]
+     [r_s_share_add c result [get64 old 0] [get64 old 8] [get64 old 16] low high exponent +]
+     [r_s_holder_set c shares from_kind from [get64 result 0] [get64 result 8] [get64 result 16]]
+     [r_s_share_add c result [get64 target 0] [get64 target 8] [get64 target 16] low high exponent -]
+     [r_s_holder_set c shares to_kind to [get64 result 0] [get64 result 8] [get64 result 16]]
+    ]]
+   ]]
+   [if [lt delta [cast i64 0]] [
+    [put64 state 40 [sub [get64 state 40] [cast u64 [sub [cast i64 0] delta]]]]
+   ] [
+    [put64 state 40 [add [get64 state 40] [cast u64 delta]]]
+   ]]
+   [drop old] [drop target] [drop result]
+  ]]
+  [if disposal [[put64 fields 48 to_kind] [put64 fields 56 to]]]
+  [drop share] [ret]
+ ]]
+ [fn r_s_transfer_all v [memory:m from_kind from to_kind to] [
+  [if [both [eq from_kind to_kind] [eq from to]] [[ret]]]
+  [let c [getm memory 0]] [let state [getm memory 1]] [let objects [getm memory 2]]
+  [let source [r_alloc c 24]] [let target [r_alloc c 24]] [let sum [r_alloc c 24]]
+  [for index 0 [r_refvec_len objects] [
+   [let object [r_refvec_get c objects index]] [let fields [getm object 0]] [if [eq [get64 fields 24] 0] [[continue]]]
+   [let segments [getm object 3]]
+   [for ordinal 0 [r_refvec_len segments] [
+    [let shares [getm [r_refvec_get c segments ordinal] 1]]
+    [if [ne [r_s_holder_find shares from_kind from] r_none] [
+     [r_s_holder_read shares from_kind from source] [r_s_holder_read shares to_kind to target]
+     [if [ne [r_s_holder_find shares to_kind to] r_none] [[put64 state 40 [sub [get64 state 40] 1]]]]
+     [r_s_share_add c sum [get64 target 0] [get64 target 8] [get64 target 16] [get64 source 0] [get64 source 8] [get64 source 16] -]
+     [r_s_holder_set c shares from_kind from 0 0 0] [r_s_holder_set c shares to_kind to [get64 sum 0] [get64 sum 8] [get64 sum 16]]
+    ]]
+   ]]
+   [if [both [eq [get64 fields 48] from_kind] [eq [get64 fields 56] from]] [[put64 fields 48 to_kind] [put64 fields 56 to]]]
+  ]]
+  [drop source] [drop target] [drop sum] [ret]
+ ]]
+ [fn r_s_owns_any b [memory:m kind holder] [
+  [let c [getm memory 0]] [let objects [getm memory 2]]
+  [for index 0 [r_refvec_len objects] [
+   [let object [r_refvec_get c objects index]] [let fields [getm object 0]] [if [eq [get64 fields 24] 0] [[continue]]]
+   [if [both [eq [get64 fields 48] kind] [eq [get64 fields 56] holder]] [[return +]]]
+   [let segments [getm object 3]]
+   [for ordinal 0 [r_refvec_len segments] [
+    [let shares [getm [r_refvec_get c segments ordinal] 1]] [let at [r_s_holder_find shares kind holder]]
+    [if [both [ne at r_none] [not [r_w_zero [get64 [getm shares 1] [add [mul at 40] 16]] [get64 [getm shares 1] [add [mul at 40] 24]]]]] [[return +]]]
+   ]]
+  ]]
+  [return -]
+ ]]
+ [fn r_s_retire v [memory:m allocation owner_kind owner] [
+  [let c [getm memory 0]] [let object [r_s_object memory allocation]] [let fields [getm object 0]] [let state [getm memory 1]]
+  [if [not [both [eq [get64 fields 48] owner_kind] [eq [get64 fields 56] owner]]] [[r_s_fault c 'grant' allocation 0 'systems disposal right missing']]]
+  [r_s_require_memory memory allocation 0 [len [getm object 1]] owner_kind owner + -]
+  [put64 state 0 [sub [get64 state 0] [len [getm object 1]]]] [let segments [getm object 3]]
+  [for index 0 [r_refvec_len segments] [
+   [let segment [r_refvec_get c segments index]] [put64 state 40 [sub [get64 state 40] [add 1 [div [r_buffer_len [getm segment 1]] 40]]]]
+   [r_buffer_drop [getm segment 1]] [drop [getm segment 0]] [drop segment]
+  ]]
+  [put64 [getm segments 0] 0 0] [drop [getm object 1]] [drop [getm object 2]]
+  [putm object 1 [r_alloc c 0]] [putm object 2 [r_alloc c 0]] [put64 fields 24 0] [ret]
+ ]]
+ [fn r_s_load v [memory:m allocation offset code owner_kind owner output:m] [
+  [let c [getm memory 0]] [let object [r_s_object memory allocation]] [let width [r_type_bytes code]] [let size [len [getm object 1]]]
+  [if [either [gt offset size] [gt width [sub size offset]]] [[r_s_fault c 'bounds' allocation offset 'systems load outside allocation']]]
+  [if [either [lt [get64 [getm object 0] 16] width] [ne [rem offset width] 0]] [[r_s_fault c 'alignment' allocation offset 'systems load alignment invalid']]]
+  [r_s_require_memory memory allocation offset width owner_kind owner - +]
+  [let low 0] [let high 0]
+  [for index 0 width [
+   [let byte [get8 [getm object 1] [add offset index]]]
+   [if [lt index 8] [
+    [set low [or low [shl byte [mul index 8]]]]
+   ] [
+    [set high [or high [shl byte [mul [sub index 8] 8]]]]
+   ]]
+  ]]
+  [if [both [eq code 1] [gt low 1]] [[r_s_fault c 'boolean' allocation offset 'systems stored Boolean invalid']]]
+  [r_w_set output 0 low high] [ret]
+ ]]
+ [fn r_s_store v [memory:m allocation offset code low high owner_kind owner] [
+  [let c [getm memory 0]] [let object [r_s_object memory allocation]] [let fields [getm object 0]] [let width [r_type_bytes code]] [let size [len [getm object 1]]]
+  [if [either [gt offset size] [gt width [sub size offset]]] [[r_s_fault c 'bounds' allocation offset 'systems store outside allocation']]]
+  [if [either [eq [get64 fields 64] 0] [both [ne [get64 fields 72] 0] [gt offset [get64 fields 80]]]] [[r_s_fault c 'access' allocation offset 'selected private memory is read-only or initialization would leave a gap']]]
+  [if [either [lt [get64 fields 16] width] [ne [rem offset width] 0]] [[r_s_fault c 'alignment' allocation offset 'systems store alignment invalid']]]
+  [r_s_require_memory memory allocation offset width owner_kind owner + -]
+  [if [both [eq code 1] [either [ne high 0] [gt low 1]]] [[r_s_fault c 'boolean' allocation offset 'systems Boolean store invalid']]]
+  [let scratch [r_alloc c 16]] [r_w_trim scratch 0 low high [r_type_width code]] [set low [get64 scratch 0]] [set high [get64 scratch 8]] [drop scratch]
+  [for index 0 width [
+   [put8 [getm object 1] [add offset index] [and [select [lt index 8] [lsr low [mul index 8]] [lsr high [mul [sub index 8] 8]]] 255]]
+   [put8 [getm object 2] [add offset index] 1]
+  ]]
+  [if [ne [get64 fields 72] 0] [[put64 fields 80 [r_max [get64 fields 80] [add offset width]]]]]
+  [ret]
+ ]]
+ [fn r_s_resources_drop v [memory:m] [
+  [let c [getm memory 0]] [let objects [getm memory 2]]
+  [for index 0 [r_refvec_len objects] [
+   [let object [r_refvec_get c objects index]] [let segments [getm object 3]]
+   [for ordinal 0 [r_refvec_len segments] [[let segment [r_refvec_get c segments ordinal]] [drop [getm segment 0]] [r_buffer_drop [getm segment 1]] [drop segment]]]
+   [r_refvec_drop segments] [drop [getm object 0]] [drop [getm object 1]] [drop [getm object 2]] [drop object]
+  ]]
+  [r_refvec_drop objects] [drop [getm memory 1]] [drop memory] [ret]
+ ]]
+])

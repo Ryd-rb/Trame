@@ -1,0 +1,94 @@
+!s2 (name RecoverySystemsJobValues decls [
+ [fn r_scheduled_hex m [parser:m node] [
+  [let c [getm parser 4]] [let fields [getm parser 1]] [let at [r_node_get parser node 8]]
+  [let valid [both [eq [r_node_get parser node 0] r_string] [ne [r_node_get parser node 24] 0]]]
+  [set valid [both valid [eq [sub [r_node_get parser node 16] at] [add [len [r_text parser node]] 2]]]]
+  [r_need c valid r_invalid 0 at 'scheduled hex must be quoted lowercase without escapes']
+  [let text [r_text parser node]] [r_need c [both [eq [rem [len text] 2] 0] [r_lower_hex text]] r_invalid 0 at 'invalid lowercase byte hex']
+  [let result [r_alloc c [div [len text] 2]]]
+  [for index 0 [len result] [[put8 result index [or [shl [r_hex_value [get8 text [mul index 2]]] 4] [r_hex_value [get8 text [add [mul index 2] 1]]]]]]]
+  [return result]
+ ]]
+ [fn r_s_job_order v [parser:m root shape:m] [
+  [let c [getm parser 4]] [let count 1] [for index 0 [len shape] [[if [eq [get8 shape index] 32] [[set count [add count 1]]]]]]
+  [r_need c [eq [r_node_get parser root 48] [mul count 2]] r_invalid 0 0 'scheduled job field count differs']
+  [let key [r_node_get parser root 32]] [let first 0]
+  [while [lt first [len shape]] [
+   [let past first] [while [both [lt past [len shape]] [ne [get8 shape past] 32]] [[set past [add past 1]]]]
+   [let expected [slice shape first [sub past first]]] [let same [r_bytes_equal [r_text parser key] expected]] [drop expected]
+   [r_need c same r_invalid 0 [r_node_get parser key 8] 'scheduled job field order differs']
+   [set key [r_node_get parser [r_node_get parser key 56] 56]] [set first [add past 1]]
+  ]]
+  [ret]
+ ]]
+ [fn r_s_job_internal u64 [c:m mapping:m original] [
+  [r_need c [both [lt original [div [len mapping] 8]] [ne [get64 mapping [mul original 8]] r_none]] r_invalid 0 original 'scheduled original declaration missing']
+  [return [get64 mapping [mul original 8]]]
+ ]]
+ [fn r_s_job_rule m [parser:m node mapping:m] [
+  [let c [getm parser 4]] [let at [r_node_get parser node 8]] [r_arity parser node 8] [let rule [r_alloc c 80]]
+  [put64 rule 16 r_none] [put64 rule 24 r_none]
+  [let base [r_text parser [r_child parser node 0]]] [r_need c [r_s_one_of base 'arg result static'] r_invalid 0 at 'scheduled rule base unknown']
+  [let reference [select [r_bytes_equal base 'arg'] 0 [select [r_bytes_equal base 'result'] 1 2]]] [put64 rule 0 reference]
+  [let index [r_uint parser [r_child parser node 1]]]
+  [if [eq reference 2] [
+   [r_need c [both [lt index [div [len mapping] 8]] [ne [get64 mapping [mul index 8]] r_none]] r_invalid 0 at 'scheduled static rule declaration missing']
+   [set index [get64 mapping [mul index 8]]]
+  ]]
+  [put64 rule 8 index]
+  [for slot 2 4 [
+   [let extent [r_child parser node slot]] [r_arity parser extent 2] [let kind [r_text parser [r_child parser extent 0]]]
+   [let value [r_uint parser [r_child parser extent 1]]]
+   [if [r_bytes_equal kind 'constant'] [
+    [r_need c [either [ne slot 3] [ne value 0]] r_invalid 0 [r_node_get parser extent 8] 'scheduled grant length must be positive']
+    [put64 rule [select [eq slot 2] 32 40] value]
+   ] [
+    [r_need c [r_bytes_equal kind 'arg'] r_invalid 0 [r_node_get parser extent 8] 'scheduled extent selector unknown']
+    [put64 rule [select [eq slot 2] 24 16] value]
+   ]]
+  ]]
+  [put64 rule 48 [r_uint parser [r_child parser node 4]]] [put64 rule 56 [r_uint parser [r_child parser node 5]]]
+  [let exponent [r_uint parser [r_child parser node 6]]] [r_need c [le exponent 127] r_unsupported 0 at 'scheduled dyadic exponent exceeds127'] [put64 rule 64 exponent]
+  [let reduced [r_bytes_copy c rule 48 24]] [r_s_share_canonical c reduced]
+  [let same [eq [compare reduced 0 rule 48 24] [cast i64 0]]] [drop reduced] [r_need c same r_invalid 0 at 'scheduled dyadic share not reduced']
+  [let disposal [r_uint parser [r_child parser node 7]]] [r_need c [le disposal 1] r_invalid 0 at 'scheduled disposal flag outside0..1'] [put64 rule 72 disposal] [return rule]
+ ]]
+ [fn r_s_job_rules m [parser:m node mapping:m] [
+  [let c [getm parser 4]] [r_list_part parser node 0] [let count [r_node_get parser node 48]] [let rules [r_refvec c count count]]
+  [let child [r_node_get parser node 32]]
+  [while [ne child 0] [[r_refvec_push c rules [r_s_job_rule parser child mapping]] [set child [r_node_get parser child 56]]]] [return rules]
+ ]]
+ [fn r_s_job_validate_rules v [parser:m declarations rules:m inputs:m outputs:m returning:b] [
+  [let c [getm parser 4]]
+  [for index 0 [r_refvec_len rules] [
+   [let rule [r_refvec_get c rules index]] [let pointer [get64 rule 8]] [let reference [get64 rule 0]]
+   [if [eq reference 2] [
+    [let row [r_child parser declarations pointer]]
+    [r_need c [r_bytes_equal [r_text parser [r_child parser row 0]] 'static'] r_invalid 0 0 'scheduled rule static is not static']
+   ] [
+    [r_need c [either returning [ne reference 1]] r_invalid 0 0 'scheduled TAKE uses result'] [let tuple [select [eq reference 0] inputs outputs]]
+    [r_need c [both [lt pointer [div [len tuple] 8]] [eq [get64 tuple [mul pointer 8]] 2]] r_invalid 0 0 'scheduled grant base is not a pointer']
+   ]]
+   [for slot 2 4 [
+    [let argument [get64 rule [mul slot 8]]]
+    [r_need c [either [eq argument r_none] [both [lt argument [div [len inputs] 8]] [eq [get64 inputs [mul argument 8]] 6]]] r_invalid 0 0 'scheduled grant extent is not u64']
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn r_s_job_fault m [job:m parser:m row begin mapping:m] [
+  [let c [getm parser 4]] [r_arity parser row [add begin 4]] [let program [getm job 8]] [let models [getm job 3]] [let at [r_node_get parser row 8]]
+  [let model [r_name parser [r_child parser row begin]]] [let service [r_s_job_internal c mapping [r_uint parser [r_child parser row [add begin 1]]]]]
+  [let port_name [r_name parser [r_child parser row [add begin 2]]]] [let bit [r_uint parser [r_child parser row [add begin 3]]]]
+  [let device [getm [getm models 6] service]] [r_need c [ne device nil] r_invalid 0 at 'modeled flip lacks device binding']
+  [let declaration [r_s_declaration program service]] [let contract [r_s_contract [getm program 2] [getm declaration 2] 0]] [let ports [getm contract 5]] [let selected nil]
+  [if [ne ports nil] [
+   [for index 0 [r_refvec_len ports] [
+    [let port [r_refvec_get c ports index]] [if [both [r_bytes_equal [getm port 1] port_name] [ne [get64 [getm port 0] 8] 0]] [[set selected port]]]
+   ]]
+  ]]
+  [r_need c [both [ne selected nil] [lt bit [r_type_width [get64 [getm selected 0] 0]]]] r_invalid 0 at 'modeled flip lacks declared in-range read bit']
+  [let fault [r_refs c 3]] [let fields [r_alloc c 16]] [put64 fields 0 service] [put64 fields 8 bit] [putm fault 0 fields]
+  [putm fault 1 [r_bytes_copy c model 0 [len model]]] [putm fault 2 [r_bytes_copy c port_name 0 [len port_name]]] [return fault]
+ ]]
+])

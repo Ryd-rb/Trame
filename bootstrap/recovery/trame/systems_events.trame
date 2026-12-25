@@ -1,0 +1,64 @@
+!s2 (name RecoverySystemsEvents decls [
+ [fn r_scheduled_events m [subject:m machine:m] [
+  [let c [getm subject 0]] [let program [getm machine 0]] [let original [r_scheduled_originals subject program]]
+  [let sites [r_refs c [r_refvec_len [getm program 5]]]] [let total 0]
+  [for fn 0 [r_refvec_len [getm program 5]] [
+   [let function [r_s_function program fn]] [let names [r_map c 1048576]] [putm sites fn names]
+   [for block_index 0 [r_refvec_len [getm function 5]] [
+    [let block [r_s_block program function block_index]]
+    [for ordinal 0 [r_refvec_len [getm block 3]] [
+     [let instruction [r_refvec_get c [getm block 3] ordinal]] [set total [add total 1]] [let added [r_map_insert c names [getm instruction 1] total]]
+     [r_need c added r_internal 0 total 'scheduled original site duplicates after source checking']
+    ]]
+   ]]
+  ]]
+  [let out [r_buffer c 65536 67108864]] [let scratch [r_alloc c 16]] [let events [getm machine 12]]
+  [for index 0 [r_refvec_len events] [
+   [let event [r_refvec_get c events index]] [let fields [getm event 0]] [let actor [get64 fields 8]]
+   [let operation 0] [let values [r_buffer c 0 8192]] [let bytes ''] [let observed [getm event 4]]
+   [if [ne actor r_none] [
+    [r_need c [lt [get64 fields 16] [len sites]] r_internal 0 index 'scheduled event original function missing']
+    [set operation [r_map_find c [getm sites [get64 fields 16]] [getm event 1]]]
+    [r_need c [ne operation r_none] r_internal 0 index 'scheduled event original site missing']
+    [for ordinal 0 [div [len observed] 24] [
+     [let at [mul ordinal 24]] [r_s_wire_value machine [get64 observed at] [get64 observed [add at 8]] [get64 observed [add at 16]] scratch]
+     [r_buffer_u64 c values [get64 scratch 0]] [r_buffer_u64 c values [get64 scratch 8]]
+    ]]
+   ] [
+    [if [r_bytes_equal [getm event 2] 'flip'] [
+     [set operation [add total 6]] [r_need c [eq [len observed] 72] r_internal 0 index 'modeled port flip tuple missing']
+     [r_buffer_u64 c values [get64 original [mul [get64 observed 8] 8]]] [r_buffer_u64 c values [get64 observed 16]]
+     [r_buffer_u64 c values [get64 observed 32]] [r_buffer_u64 c values [get64 observed 40]]
+     [r_buffer_u64 c values [get64 observed 56]] [r_buffer_u64 c values [get64 observed 64]]
+    ] [
+     [let opcode [getm event 2]] [let delta [select [r_bytes_equal opcode 'completion'] 1 [select [r_bytes_equal opcode 'visibility'] 2 [select [r_bytes_equal opcode 'timeout'] 3 [select [r_bytes_equal opcode 'cancel'] 4 [select [r_bytes_equal opcode 'cancelled'] 5 0]]]]]]
+     [r_need c [both [ne delta 0] [eq [r_refvec_len [getm event 3]] 1]] r_internal 0 index 'scheduled external observation malformed']
+     [set operation [add total delta]] [let effect [r_refvec_get c [getm event 3] 0]] [let metadata [getm effect 0]]
+     [r_buffer_u64 c values [get64 metadata 48]] [r_buffer_u64 c values [get64 original [mul [get64 metadata 32] 8]]]
+     [r_buffer_u64 c values [get64 metadata 40]] [r_buffer_u64 c values [get64 metadata 24]]
+     [if [eq delta 1] [[set bytes [getm effect 2]]]]
+    ]]
+   ]]
+   [let needed [add 48 [add [r_buffer_len values] [len bytes]]]]
+   [r_need c [le needed [sub 67108864 [r_buffer_len out]]] r_unsupported 0 [get64 fields 0] 'scheduled serialized observation pool exhausted']
+   [r_buffer_u64 c out [get64 fields 0]] [r_buffer_u64 c out actor] [r_buffer_u64 c out operation]
+   [r_buffer_u64 c out [select [eq [get64 fields 32] r_none] 0 [select [eq [get64 fields 32] 0] 2 1]]]
+   [r_buffer_u64 c out [div [r_buffer_len values] 16]] [r_buffer_u64 c out [len bytes]]
+   [r_buffer_bytes c out [getm values 1] 0 [r_buffer_len values]] [r_buffer_bytes c out bytes 0 [len bytes]] [r_buffer_drop values]
+  ]]
+  [drop scratch] [for index 0 [len sites] [[r_map_drop [getm sites index]]]] [drop sites] [drop original]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_compare_scheduled_events v [c:m reconstructed:m sink:m] [
+  [let cursor 0]
+  [while [lt cursor [len reconstructed]] [
+   [r_need c [ge [sub [len reconstructed] cursor] 48] r_internal 0 cursor 'internal scheduled record header truncated']
+   [let values [get64 reconstructed [add cursor 32]]] [let bytes [get64 reconstructed [add cursor 40]]] [let operation [get64 reconstructed [add cursor 16]]]
+   [r_need c [le values [div [sub [sub [len reconstructed] cursor] 48] 16]] r_internal 0 cursor 'internal scheduled value count invalid']
+   [let length [add 48 [mul values 16]]]
+   [r_need c [le bytes [sub [sub [len reconstructed] cursor] length]] r_internal 0 cursor 'internal scheduled payload count invalid'] [set length [add length bytes]]
+   [let record [slice reconstructed cursor length]] [r_event_record sink record length operation] [drop record] [set cursor [add cursor length]]
+  ]]
+  [r_event_finish sink] [ret]
+ ]]
+])
