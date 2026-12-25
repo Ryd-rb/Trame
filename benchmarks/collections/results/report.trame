@@ -1,6 +1,13 @@
 !s2 (name CollectionReport decls [
   [fn cr_trials v [] [
     [let errors [refs 1]]
+    [let packed [t_unhex '00504b0506']]
+    [test_true [eq [zip_u32 packed 1] 0x06054b50] 'unaligned ZIP directory field']
+    [let tail [slice packed 1 4]]
+    [test_true [eq [zip_u16 tail 0] 0x4b50] 'unaligned ZIP member field']
+    [let short [attempt [zip_u32 tail 1] errors]]
+    [test_denied errors 'short ZIP field' 'truncated ZIP field']
+    [drop tail] [drop packed]
     [test_true [t_eq [zip_inflate [t_unhex '730400'] 1] 'A'] 'fixed deflate']
     [test_true [t_eq [zip_inflate [t_unhex '010200fdff4142'] 2] 'AB'] 'stored deflate']
     [let bad [attempt [zip_inflate [t_unhex '07'] 0] errors]]
