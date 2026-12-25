@@ -1,0 +1,83 @@
+!s2 (name ScalarCFGTerms decls [
+ [fn cg_size v [p:m node state:m depth] [
+  [r_need [getm p 0] [both [lt depth 48] [both [lt [get64 state 0] 500000] [lt [get64 state 8] 8192]]] r_unsupported 0 0 'scalar trace expansion capacity']
+  [put64 state 0 [add [get64 state 0] 1]] [put64 state 8 [add [get64 state 8] 1]]
+  [if [eq [r_p_kind p node] r_list] [[for i 0 [r_p_count p node] [[cg_size p [r_p_at p node i] state [add depth 1]]]]]]
+  [ret]
+ ]]
+ [fn cg_check v [p:m state:m node] [[put64 state 8 0] [cg_size p node state 0] [ret]]]
+ [fn cg_one u64 [p:m state:m tag:m a] [[cg_check p state a] [return [r_p_apply1 p tag a]]]]
+ [fn cg_two u64 [p:m state:m tag:m a b] [
+  [put64 state 8 0] [cg_size p a state 0] [cg_size p b state 0]
+  [return [r_p_apply2 p tag a b]]
+ ]]
+ [fn cg_ite u64 [p:m state:m test yes no] [
+  [put64 state 8 0] [cg_size p test state 0] [cg_size p yes state 0] [cg_size p no state 0]
+  [return [r_p_apply3 p 'ite' test yes no]]
+ ]]
+ [fn cg_push v [p:m state:m list node] [[cg_check p state node] [r_p_push p list node] [ret]]]
+ [fn cg_not u64 [p:m state:m a] [[return [cg_two p state 'imp' a [r_p_bool p -]]]]]
+ [fn cg_zero u64 [p:m code] [[return [sr_literal p code 0 0]]]]
+ [fn cg_operand u64 [p:m args:m index env:m] [
+  [let at [mul index 32]] [let local [get64 args [add at 8]]]
+  [if [eq local r_none] [
+   [return [sr_literal p [get64 args at] [get64 args [add at 16]] [get64 args [add at 24]]]]
+  ]]
+  [ss_need [getm p 0] [lt local [div [len env] 8]] 'trace operand outside block bank']
+  [let node [get64 env [mul local 8]]] [ss_need [getm p 0] [ne node 0] 'trace operand unavailable'] [return node]
+ ]]
+ [fn cg_source_op u64 [name:m] [
+  [if [r_bytes_equal name 'add'] [[return 8]]] [if [r_bytes_equal name 'sub'] [[return 9]]] [if [r_bytes_equal name 'mul'] [[return 10]]]
+  [if [r_bytes_equal name 'addw'] [[return 13]]] [if [r_bytes_equal name 'subw'] [[return 14]]] [if [r_bytes_equal name 'mulw'] [[return 15]]]
+  [if [r_bytes_equal name 'and'] [[return 19]]] [if [r_bytes_equal name 'inv'] [[return 20]]] [if [r_bytes_equal name 'xor'] [[return 21]]] [if [r_bytes_equal name 'or'] [[return 22]]]
+  [if [r_bytes_equal name 'lt'] [[return 23]]] [if [r_bytes_equal name 'eq'] [[return 24]]] [if [r_bytes_equal name 'le'] [[return 25]]] [if [r_bytes_equal name 'select'] [[return 26]]]
+  [if [r_bytes_equal name 'cast'] [[return 29]]] [if [r_bytes_equal name 'bits'] [[return 30]]] [return 0]
+ ]]
+ [fn cg_integer u64 [p:m state:m code value] [[return [cg_one p state [select [r_type_signed code] 'sint' 'uint'] value]]]]
+ [fn cg_bounds u64 [p:m state:m code math] [
+  [let c [getm p 0]] [let scratch [r_alloc c 32]] [let width [r_type_width code]]
+  [let minimum [r_p_apply1 p 'z' [r_p_text p '0']]]
+  [if [r_type_signed code] [
+   [r_w_left scratch 0 1 0 [sub width 1]]
+   [set minimum [cg_integer p state code [sr_literal p code [get64 scratch 0] [get64 scratch 8]]]]
+   [r_w_minus scratch 16 [get64 scratch 0] [get64 scratch 8] 1 0]
+  ] [[r_w_mask scratch 16 width]]]
+  [let maximum [cg_integer p state code [sr_literal p code [get64 scratch 16] [get64 scratch 24]]]]
+  [let lo [cg_two p state 'le' minimum math]] [let hi [cg_two p state 'le' math maximum]]
+  [drop scratch] [return [cg_two p state 'and' lo hi]]
+ ]]
+ [fn cg_eval m [p:m state:m op qualifier args:m results:m env:m] [
+  [let c [getm p 0]] [let result [r_alloc c 16]] [let defined [r_p_bool p +]] [let value 0]
+  [let a [cg_operand p args 0 env]] [let b 0]
+  [if [ne op 20] [[if [both [ne op 29] [ne op 30]] [[set b [cg_operand p args 1 env]]]]]]
+  [if [eq op 20] [[set value [cg_not p state a]]] [
+   [if [either [eq op 19] [eq op 22]] [[set value [cg_two p state [select [eq op 19] 'and' 'or'] a b]]] [
+    [if [eq op 21] [[set value [cg_not p state [cg_two p state 'eq' a b]]]] [
+     [if [eq op 24] [[set value [cg_two p state 'eq' a b]]] [
+      [if [eq op 26] [[set value [cg_ite p state a b [cg_operand p args 2 env]]]] [
+       [let type [get64 args 0]] [let x [cg_integer p state type a]]
+       [if [either [eq op 29] [eq op 30]] [
+        [if [eq op 30] [
+         [set x [cg_one p state 'uint' a]]
+        ] [
+         [set defined [cg_bounds p state qualifier x]]
+        ]]
+        [set value [cg_two p state 'wrap' [r_p_number p [r_type_width qualifier]] x]]
+       ] [
+        [let y [cg_integer p state [get64 args 32] b]]
+        [if [either [eq op 23] [eq op 25]] [[set value [cg_two p state [select [eq op 23] 'lt' 'le'] x y]]] [
+         [let tag 'add'] [if [either [eq op 9] [eq op 14]] [[set tag 'sub']]] [if [either [eq op 10] [eq op 15]] [[set tag 'mul']]]
+         [ss_need c [either [both [ge op 8] [le op 10]] [both [ge op 13] [le op 15]]] 'unsupported trace math opcode']
+         [let math [cg_two p state tag x y]]
+         [if [le op 10] [[set defined [cg_bounds p state [get64 results 0] math]]]]
+         [set value [cg_two p state 'wrap' [r_p_number p [r_type_width [get64 results 0]]] math]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [put64 result 0 defined] [put64 result 8 value] [return result]
+ ]]
+])

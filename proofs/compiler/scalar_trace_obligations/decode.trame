@@ -1,0 +1,65 @@
+!s2 (name ScalarCFGDecode decls [
+ [fn cg_decode m [c:m frozen:m code:m] [
+  [let program [getm frozen 3]] [r_compare_bytes c [getm program 8] code 'complete scalar CFG trace subject']
+  [let reader [ss_reader c code]] [ss_expect reader 0x00313045444f4354] [ss_expect reader [get64 [getm program 6] 0]]
+  [let functions [r_refvec c 0 131072]]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program fi]] [ss_expect reader [or 1 [shl fi 8]]]
+   [let inputs [ss_types reader]] [let outputs [ss_types reader]]
+   [r_compare_bytes c [getm function 3] inputs 'trace input signature'] [r_compare_bytes c [getm function 4] outputs 'trace output signature'] [drop inputs] [drop outputs]
+   [let blocks [r_refvec c 0 65536]] [r_refvec_push c functions blocks]
+   [let block_count [r_refvec_len [getm function 6]]] [let label_map [r_map c block_count]] [let label_keys [r_refs c block_count]]
+   [for bi 0 block_count [
+    [let key [r_decimal c [get64 [getm [r_block program function bi] 0] r_block_ordinal]]]
+    [putm label_keys bi key] [let fresh [r_map_insert c label_map key bi]] [ss_need c fresh 'duplicate trace target ordinal']
+   ]]
+   [for bi 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function bi]] [ss_expect reader [or 2 [shl [get64 [getm block 0] r_block_ordinal] 8]]]
+    [let types [ss_types reader]] [r_compare_bytes c [getm block 2] types 'trace block signature']
+    [let registers [r_words c 16 65536]]
+    [for i 0 [div [len types] 8] [[let added [r_words_push c registers [get64 types [mul i 8]]]]]] [drop types]
+    [let instructions [r_refvec c 0 65536]] [r_refvec_push c blocks instructions]
+    [for ii 0 [r_refvec_len [getm block 3]] [
+     [let source [r_refvec_get c [getm block 3] ii]] [let sm [getm source 0]] [let op [get64 sm r_ins_opcode]]
+     [let ins [r_refs c 4]] [putm ins 3 [r_refvec c 0 2]] [r_refvec_push c instructions ins]
+     [if [ge op 8] [
+      [let decoded [ss_decode_step reader registers source]] [putm ins 0 [getm decoded 0]]
+      [put64 [getm ins 0] 16 [lsr [r_load64 c code [mul [get64 sm r_ins_word] 8]] 8]]
+      [putm ins 1 [getm decoded 1]] [putm ins 2 [getm decoded 2]] [drop decoded]
+     ] [
+      [ss_need c [eq [get64 [getm reader 2] 0] [mul [get64 sm r_ins_word] 8]] 'trace terminal boundary changed']
+      [let actual_op [ss_take reader]] [ss_need c [eq actual_op op] 'trace terminal opcode or qualifier changed']
+      [let metadata [r_alloc c 24]] [put64 metadata 0 actual_op] [putm ins 0 metadata]
+      [if [eq op 3] [
+       [let values [ss_values reader registers]] [putm ins 2 values]
+       [r_compare_bytes c [getm source 3] values 'trace ordered return operands']
+      ] [
+       [ss_need c [either [eq op 4] [eq op 5]] 'trace terminal unsupported']
+       [if [eq op 5] [
+        [let out [r_buffer c 32 32]] [ss_value reader registers out [ss_take reader]]
+        [putm ins 2 [r_buffer_finish c out]] [r_compare_bytes c [getm source 3] [getm ins 2] 'trace IF condition']
+        [ss_need c [eq [get64 [getm ins 2] 0] 1] 'trace IF condition not Bool']
+       ]]
+       [ss_need c [eq [r_refvec_len [getm source 4]] [select [eq op 4] 1 2]] 'trace edge count']
+       [for ei 0 [r_refvec_len [getm source 4]] [
+        [let edge [r_refvec_get c [getm source 4] ei]] [let actual [ss_take reader]] [let key [r_decimal c actual]]
+        [let local [r_map_find c label_map key]] [drop key]
+        [ss_need c [eq local [get64 [getm edge 0] 0]] 'trace ordered branch polarity/target changed']
+        [let values [ss_values reader registers]] [r_compare_bytes c [getm edge 1] values 'trace simultaneous payload identity/order']
+        [let wanted [getm [r_block program function local] 2]]
+        [ss_need c [eq [len values] [mul [div [len wanted] 8] 32]] 'trace payload arity']
+        [for ai 0 [div [len wanted] 8] [[ss_need c [eq [get64 values [mul ai 32]] [get64 wanted [mul ai 8]]] 'trace payload type']]]
+        [let transfer [r_refs c 2]] [let target [r_alloc c 8]] [put64 target 0 local]
+        [putm transfer 0 target] [putm transfer 1 values] [r_refvec_push c [getm ins 3] transfer]
+       ]]
+      ]]
+     ]]
+    ]]
+    [r_buffer_drop registers]
+   ]]
+   [r_map_drop label_map] [for bi 0 block_count [[drop [getm label_keys bi]]]] [drop label_keys]
+  ]]
+  [ss_expect reader 0] [ss_need c [eq [get64 [getm reader 2] 0] [len code]] 'trace final EOF']
+  [drop [getm reader 2]] [drop reader] [return functions]
+ ]]
+])
