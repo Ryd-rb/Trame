@@ -1,0 +1,123 @@
+!s2 (name HistoryControls decls [
+ [const hi_domains '[Nat [Map Nat Int] [Map Nat Int] [Map [Tuple Int Int] Bool] [Map Nat [Tuple Nat Nat Int Bool Bool Nat]] [Map Nat [Tuple Nat Nat Int Bool Bool Nat]] [Map [Tuple Int [Tuple Nat Nat Int Bool Bool Nat]] Int] [Map [Tuple Int [Tuple Nat Nat Int Bool Bool Nat]] Int] [Map Nat Int] [Map Nat Int] [Map Nat Nat] [Map Nat Nat] [Map Nat Bool] [Map Nat Bool] [Map Nat [Tuple Nat Nat Int Bool Bool Nat]] [Map Nat [Tuple Nat Nat Int Bool Bool Nat]] [Map Nat Nat]]']
+ [const hi_fixture '!s1 (name HistoryControl entry f decls [[fn f [u8] [u8] fc [[start [[x u8]] [] [done ret [x]]] [cold [] [] [end ret [[u8 \'0\']]]]]]])']
+ [fn hi_test v [c:m ok:b text:m] [[r_need c ok r_internal 0 0 text] [ret]]]
+ [fn hi_expanded_law m [c:m side] [
+  [let n '[v 0]'] [let next '[succ [v 0]]'] [let done [si_read c [add 12 side] n 1]]
+  [let event [si_read c [add 4 side] n 1]] [let first [si_read c [add 14 side] n 1]] [let terminal [si_terminal c event]]
+  [let obs [si_read c [add 8 side] n 1]] [let paid [si_read c [add 10 side] n 1]] [let rows [r_refvec c 8 8]]
+  [r_refvec_push c rows [si_step c side n 1]]
+  [r_refvec_push c rows [ss_expr c 'eq' [si_read c [add 12 side] next 1] [ss_expr c 'or' done terminal]]]
+  [r_refvec_push c rows [ss_expr c 'eq' [si_read c [add 8 side] next 1] [si_ite c done obs [si_get c event 2]]]]
+  [r_refvec_push c rows [ss_expr c 'eq' [si_read c [add 10 side] next 1] [si_ite c done paid [ss_expr c 'succ' paid nil]]]]
+  [r_refvec_push c rows [ss_expr c 'eq' [si_read c [add 14 side] next 1] [si_ite c done first [si_ite c terminal event first]]]]
+  [r_refvec_push c rows [ss_expr c 'eq' [si_get c event 5] [si_read c [add 10 side] next 1]]]
+  [let same [ss_expr c 'eq' [si_read c [add 1 side] next 1] [si_read c [add 1 side] n 1]]]
+  [r_refvec_push c rows [ss_expr c 'imp' done [ss_expr c 'and' same [ss_expr c 'eq' event first]]]]
+  [return [si_join c 'and' rows 0 7]]
+ ]]
+ [fn hi_open_zero v [c:m out:m p:m node depth] [
+  [let kind [r_node_get p node 0]]
+  [if [ne kind r_list] [[r_canonical_value c out p node 0] [ret]]]
+  [let count [r_node_get p node 48]] [hi_test c [ne count 0] 'empty term in binder-opening control']
+  [let tag [r_text p [r_child p node 0]]]
+  [if [r_bytes_equal tag 'v'] [
+   [r_arity p node 2] [let index [r_uint p [r_child p node 1]]]
+   [if [eq index depth] [
+    [ss_text c out '[n \'0\']']
+   ] [
+    [let shifted index] [if [gt index depth] [[set shifted [sub index 1]]]]
+    [ss_text c out [ss_v c shifted]]
+   ]]
+   [ret]
+  ]]
+  [ss_text c out '[']
+  [for i 0 count [
+   [if [ne i 0] [[ss_space c out]]] [let nested depth]
+   [if [both [eq i 2] [either [r_bytes_equal tag 'all'] [r_bytes_equal tag 'some']]] [[set nested [add depth 1]]]]
+   [hi_open_zero c out p [r_child p node i] nested]
+  ]]
+  [ss_text c out ']'] [ret]
+ ]]
+ [fn hi_expected m [c:m mode] [
+  [hi_test c [lt mode 4] 'unknown history component']
+  [let n '[v 0]'] [let inv [si_invariant c n 1]] [let next [si_invariant c '[succ [v 0]]' 1]]
+  [let match [si_event_relation c [si_read c 4 n 1] [si_read c 5 n 1] 1]] [let h [r_refvec c 8 8]] [let d hi_domains]
+  [let b [ss_expr c 'and' next match]]
+  [if [lt mode 2] [
+   [let out [r_buffer c 2048 4194304]] [r_buffer_bytes c out d 0 [sub [len d] 1]] [ss_text c out ' Nat]'] [set d [r_buffer_finish c out]]
+   [r_refvec_push c h inv] [r_refvec_push c h [hi_expanded_law c 0]] [r_refvec_push c h [hi_expanded_law c 1]]
+   [let ds [si_read c 12 n 1]] [let dt [si_read c 13 n 1]]
+   [if [eq mode 0] [
+    [r_refvec_push c h [ss_expr c 'and' [si_not c ds] [si_not c dt]]]
+    [r_refvec_push c h [ss_expr c 'and' [si_relation c '[succ [v 0]]' 1] match]]
+    [let es [si_terminal c [si_read c 4 n 1]]] [let et [si_terminal c [si_read c 5 n 1]]]
+    [r_refvec_push c h [ss_expr c 'and' [ss_expr c 'or' es [si_not c es]] [ss_expr c 'or' et [si_not c et]]]]
+   ] [[r_refvec_push c h [ss_expr c 'and' ds dt]]]]
+  ] [
+   [r_refvec_push c h [si_initial c]]
+   [if [eq mode 2] [
+    [let p [r_parse_document c inv 0 '' -]] [let out [r_buffer c 2048 4194304]] [hi_open_zero c out p [r_root p] 0]
+    [set b [r_buffer_finish c out]] [r_parser_drop p]
+   ] [
+    [let bound [ss_expr c 'le' [ss_expr c 'toZ' n nil] [ss_expr c 'toZ' [si_var c 0 1] nil]]]
+    [let inst [si_all c [ss_expr c 'and' [ss_expr c 'imp' bound inv] [ss_expr c 'imp' [si_within c n 1] match]]]]
+    [let step [si_all c [ss_expr c 'imp' [si_within c n 1] [ss_expr c 'imp' inv b]]]]
+    [set b [ss_expr c 'imp' step inst]]
+   ]]
+  ]]
+  [return [hi_sequent c d h b]]
+ ]]
+ [fn hi_role_bytes m [c:m a:m name:m] [
+  [for i 0 [r_refvec_len a] [
+   [let row [r_refvec_get c a i]] [if [r_bytes_equal [getm row 0] name] [[return [getm row 2]]]]
+  ]]
+  [ss_need c - 'missing descriptor role'] [return nil]
+ ]]
+ [fn hi_controls v [c:m] [
+  [let order [r_parse_data c '!1 [originals partition compiler-manifest dependencies generator code sites shapes roles p59-manifest component-roles open-link history-step-goals history-instantiation-goals goals]' 0]]
+  [let step [si_concrete c +]] [let inst [si_concrete c -]] [let rows [hi_components c step inst]]
+  [for i 0 4 [
+   [let raw [r_refvec_get c rows i]] [let expected [hi_expected c i]] [r_compare_bytes c expected raw 'independent literal D/H/B expansion']
+   [let p [r_parse_document c raw 0 '' -]] [let root [r_root p]] [r_arity p root 3]
+   [for slot 0 3 [
+    [let out [r_buffer c 2048 4194304]] [ss_text c out '[']
+    [for j 0 3 [
+     [if [ne j 0] [[ss_space c out]]]
+     [if [eq j slot] [
+      [ss_text c out [select [eq j 2] '-' '[]']]
+     ] [
+      [r_canonical_value c out p [r_child p root j] 0]
+     ]]
+    ]]
+    [ss_text c out ']'] [let bad [r_buffer_finish c out]] [let caught [r_refs c 1]]
+    [attempt [r_compare_bytes c raw bad 'mutated component'] caught] [hi_test c [ne [getm caught 0] nil] 'D/H/B mutation accepted']
+   ]]
+   [r_parser_drop p]
+  ]]
+  [let lengths [r_alloc c 8]] [put64 lengths 0 [len hi_fixture]] [let program [r_source_decode c hi_fixture lengths]] [let frozen [r_refs c 4]]
+  [putm frozen 0 hi_fixture] [putm frozen 1 lengths] [putm frozen 2 '!1 (format control)'] [putm frozen 3 program]
+  [let a [hi_bundle c frozen [getm program 8] 'control-dependencies' 'control-tool']]
+  [hi_test c [eq [r_refvec_len a] 27] 'mandatory history artifact count differs']
+  [for i 0 4 [
+   [let goal [getm [r_refvec_get c a [add 16 [mul i 2]]] 2]] [let p [r_parse_data c goal 0]] [r_arity p [r_root p] 1]
+   [let goal_row [r_child p [r_root p] 0]] [r_arity p goal_row 2]
+   [hi_test c [r_bytes_equal [r_text p [r_child p goal_row 0]] [hi_id i]] 'mandatory root order differs']
+   [r_compare_bytes c goal [r_canonical_document c p] 'canonical bare goals'] [r_parser_drop p]
+   [let raw [getm [r_refvec_get c a [add 17 [mul i 2]]] 2]] [set p [r_parse_data c raw 0]] [r_arity p [r_root p] 15]
+   [for j 0 15 [
+    [let name [r_text order [r_child order [r_root order] j]]]
+    [let descriptor_row [r_child p [r_root p] j]]
+    [hi_test c [both [eq [r_node_get p descriptor_row 0] r_record] [eq [r_node_get p descriptor_row 48] 6]] 'problem descriptor is not a closed three-field record']
+    [let descriptor_bytes goal]
+    [if [ne j 14] [[set descriptor_bytes [hi_role_bytes c a name]]]]
+    [hi_test c [r_bytes_equal name [r_text p [r_field p descriptor_row 'name']]] 'problem role order differs']
+    [hi_test c [eq [len descriptor_bytes] [r_uint p [r_field p descriptor_row 'bytes']]] 'problem byte count differs']
+    [hi_test c [r_bytes_equal [r_sha256_hex c descriptor_bytes] [r_text p [r_field p descriptor_row 'sha256']]] 'problem digest differs']
+   ]]
+   [r_compare_bytes c raw [r_canonical_document c p] 'canonical bare problem'] [r_parser_drop p]
+  ]]
+  [r_write_text c 1 '!1 (format trame.history-controls/1 status completed)'] [ret]
+ ]]
+ [fn main u64 [] [[let c [r_context 0]] [let caught [r_refs c 1]] [attempt [hi_controls c] caught] [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]] [return 0]]]
+])
