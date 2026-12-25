@@ -1,0 +1,52 @@
+!s2 (name ByteAtDriver decls [
+ [const bt_tools 'proofs/compiler/byte_at_trace_obligations/tools.trc']
+ [fn bt_dependencies m [c:m] [
+  [let bytes [r_file_read c bt_tools 4194304]] [let parser [r_parse_record c bytes 0]] [let groups [r_field parser [r_root parser] 'groups']]
+  [ss_need c [r_bytes_equal [r_canonical_document c parser] '!1 (format trame.host/1 groups [[system host [bootstrap/host/memory.trame bootstrap/host/io.trame bootstrap/host/files.trame bootstrap/host/output.trame bootstrap/host/digest.trame]] [entry host [bootstrap/host/entry.trame]] [independent source [bootstrap/recovery/trame/core.trame bootstrap/recovery/trame/containers.trame bootstrap/recovery/trame/compact.trame bootstrap/recovery/trame/canonical.trame bootstrap/recovery/trame/wide.trame bootstrap/recovery/trame/files.trame bootstrap/recovery/trame/program.trame bootstrap/recovery/trame/source.trame bootstrap/recovery/trame/words.trame bootstrap/recovery/trame/source_files.trame]] [scalar_step_library source [proofs/compiler/scalar_step_obligations/decode.trame proofs/compiler/scalar_step_obligations/terms.trame proofs/compiler/scalar_step_obligations/driver.trame]] [pointer_library source [proofs/compiler/pointer_step_obligations/terms.trame proofs/compiler/pointer_step_obligations/driver.trame]] [memory_terms source [proofs/compiler/memory_step_obligations/terms.trame]] [byte_at_library source [proofs/compiler/byte_at_trace_obligations/decode.trame proofs/compiler/byte_at_trace_obligations/model.trame proofs/compiler/byte_at_trace_obligations/driver.trame]] [byte_at_cli source [proofs/compiler/byte_at_trace_obligations/cli.trame]] [byte_at_controls source [proofs/compiler/byte_at_trace_obligations/controls.trame]]] programs [[byte_at_trace_library library [system independent scalar_step_library pointer_library memory_terms byte_at_library]] [byte_at_trace command [system entry independent scalar_step_library pointer_library memory_terms byte_at_library byte_at_cli]] [byte_at_cases command [system entry independent scalar_step_library pointer_library memory_terms byte_at_library byte_at_controls]]])'] 'byte_at tool closure changed or omitted']
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 (files ['] [ps_dep_row c out bt_tools bytes] [let seen [r_map c 512]] [let group [r_node_get parser groups 32]]
+  [while [ne group 0] [
+   [let paths [r_child parser group 2]] [let item [r_node_get parser paths 32]]
+   [while [ne item 0] [[let path [r_text parser item]] [ss_need c [r_path_relative path] 'unsafe byte_at dependency'] [let raw [r_file_read c path 4194304]] [let id [os_identity path]] [ss_need c [ne id nil] 'byte_at dependency identity missing'] [let fresh [r_map_insert c seen id 1]] [ss_need c fresh 'aliased byte_at dependency'] [ss_space c out] [ps_dep_row c out path raw] [set item [r_node_get parser item 56]]]]
+   [set group [r_node_get parser group 56]]
+  ]]
+  [let specifications [r_refs c 7]] [putm specifications 0 'design/spec/03-systems.md'] [putm specifications 1 'design/spec/12-proof-kernel.md'] [putm specifications 2 'design/spec/13-systems-format.md'] [putm specifications 3 'progress/0001-compact.md'] [putm specifications 4 'proofs/compiler/scalar_step_obligations/INTERFACE.md'] [putm specifications 5 'proofs/compiler/memory_step_obligations/INTERFACE.md'] [putm specifications 6 'proofs/compiler/pointer_step_obligations/INTERFACE.md']
+  [for spec 0 7 [[let path [getm specifications spec]] [let raw [r_file_read c path 4194304]] [ss_space c out] [ps_dep_row c out path raw]]]
+  [ss_text c out '] format trame.byte-at-dependencies/1)'] [r_parser_drop parser] [return [r_buffer_finish c out]]
+ ]]
+ [fn bt_bundle m [c:m frozen:m code:m dependencies:m tool:m] [
+  [let capture [bt_capture c frozen code]] [let program [getm frozen 3]] [let source_end [r_refvec_get c [getm [r_block program [r_function program 0] 2] 3] 0]]
+  [let roots [bt_roots c [ss_literal c [getm source_end 3] 0] [ss_literal c [getm capture 1] 0]]]
+  [ss_need c [eq [r_refvec_len roots] 14] 'byte_at mandatory judgment count changed']
+  [let artifacts [r_refvec c 16 64]] [ss_art c artifacts 'originals' 'originals.bin' [getm frozen 0]] [ss_art c artifacts 'partition' 'partition.bin' [getm frozen 1]] [ss_art c artifacts 'compiler-manifest' 'compiler.trc' [getm frozen 2]] [ss_art c artifacts 'dependencies' 'dependencies.trc' dependencies] [ss_art c artifacts 'generator' 'generator.bin' tool] [ss_art c artifacts 'code' 'code.bin' code] [ss_art c artifacts 'sites' 'sites.trc' [getm capture 0]]
+  [ss_art c artifacts 'shapes' 'scope.trc' '!1 (format trame.byte-at-scope/1 function byte_at ordinal 0 path-model guarded-extensional/1 status open)'] [ss_art c artifacts 'roles' 'roles.trc' nil]
+  [for shard 0 14 [
+   [let row [r_refvec_get c roots shard]] [let goals [r_buffer c 4096 16777216]] [ss_text c goals '!1 [['] [r_atom c goals [getm row 0]] [ss_space c goals] [ss_text c goals [getm row 1]] [ss_text c goals ']]']
+   [let goal_id [ss_id c 'goals-' shard]] [ss_art c artifacts goal_id [r_concat c goal_id '.trc'] [r_buffer_finish c goals]]
+   [let problem_id [ss_id c 'problem-' shard]] [ss_art c artifacts problem_id [r_concat c problem_id '.trc'] nil]
+  ]]
+  [let roles [r_buffer c 1024 1048576]] [ss_text c roles '!1 (format trame.byte-at-roles/1 roles [']
+  [for j 0 [r_refvec_len artifacts] [[if [ne j 0] [[ss_space c roles]]] [let row [r_refvec_get c artifacts j]] [ss_text c roles '['] [r_atom c roles [getm row 0]] [ss_space c roles] [r_atom c roles [getm row 1]] [ss_text c roles ']']]] [ss_text c roles '])'] [putm [r_refvec_get c artifacts 8] 2 [r_buffer_finish c roles]]
+  [let prefix [ss_problem_prefix c artifacts]]
+  [for shard 0 14 [[let goal_index [add 9 [mul shard 2]]] [putm [r_refvec_get c artifacts [add goal_index 1]] 2 [ss_problem_with_prefix c prefix [getm [r_refvec_get c artifacts goal_index] 2]]]]]
+  [drop prefix]
+  [let manifest [r_buffer c 1024 1048576]] [ss_text c manifest '!1 (artifacts [']
+  [for j 0 [r_refvec_len artifacts] [[if [ne j 0] [[ss_space c manifest]]] [let row [r_refvec_get c artifacts j]] [ss_text c manifest '['] [r_atom c manifest [getm row 0]] [ss_space c manifest] [ss_text c manifest [ss_pin c [getm row 2]]] [ss_text c manifest ']']]]
+  [ss_text c manifest '] format trame.byte-at-bundle/1 status open unproved [word-int-word-normalization boolean-join physical-address allocation-representation entry-grants operational-fault coverage complete-compiler])'] [ss_art c artifacts 'manifest' 'manifest.trc' [r_buffer_finish c manifest]] [return artifacts]
+ ]]
+ [fn bt_revalidate v [c:m frozen:m code:m deps:m tool:m] [
+  [let again [r_read_frozen c [os_arg 2]]] [ss_need c [both [r_bytes_equal [getm frozen 0] [getm again 0]] [both [r_bytes_equal [getm frozen 1] [getm again 1]] [r_bytes_equal [getm frozen 2] [getm again 2]]]] 'byte_at originals changed']
+  [ss_need c [r_bytes_equal code [r_file_read c [os_arg 3] 4194304]] 'byte_at selected code changed'] [ss_need c [r_bytes_equal deps [r_file_read c [os_arg 4] 4194304]] 'byte_at descriptor changed'] [ss_need c [r_bytes_equal deps [bt_dependencies c]] 'byte_at dependencies changed'] [ss_need c [r_bytes_equal tool [r_file_read c [os_arg 0] 33554432]] 'byte_at runtime changed'] [ret]
+ ]]
+ [fn bt_cli v [c:m] [
+  [if [eq [os_argc] 3] [[ss_need c [r_bytes_equal [os_arg 1] 'dependencies'] 'unknown byte_at command'] [r_file_write c [os_arg 2] [bt_dependencies c]] [ret]]]
+  [ss_need c [eq [os_argc] 6] 'usage: byte_at_trace emit|check compiler.trc CODE DEPENDENCIES DIRECTORY'] [let emit [r_bytes_equal [os_arg 1] 'emit']] [ss_need c [either emit [r_bytes_equal [os_arg 1] 'check']] 'unknown byte_at command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [ss_need c [r_bytes_equal [r_sha256_hex c [getm frozen 2]] ss_manifest_pin] 'byte_at compiler manifest pin differs']
+  [let deps [r_file_read c [os_arg 4] 4194304]] [ss_need c [r_bytes_equal deps [bt_dependencies c]] 'byte_at dependency descriptor differs'] [let code [r_file_read c [os_arg 3] 4194304]] [let tool [r_file_read c [os_arg 0] 33554432]] [let artifacts [bt_bundle c frozen code deps tool]] [let directory [os_arg 5]]
+  [bt_revalidate c frozen code deps tool] [if emit [[r_fresh_directory c directory]]]
+  [for pass 0 2 [
+   [if [either [not emit] [eq pass 1]] [[let names [os_list directory 64]] [ss_need c [ne names nil] 'byte_at directory listing failed'] [ss_need c [eq [len names] [r_refvec_len artifacts]] 'byte_at directory not closed']]]
+   [for j 0 [r_refvec_len artifacts] [[let row [r_refvec_get c artifacts j]] [let path [r_path_join c directory [getm row 1]]] [if [both emit [eq pass 0]] [[r_file_write c path [getm row 2]]] [[r_compare_bytes c [getm row 2] [r_file_read c path 33554432] [getm row 0]]]]]]
+  ]]
+  [bt_revalidate c frozen code deps tool] [r_write_text c 1 '!1 (format trame.byte-at-result/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'byte_at flush failed'] [ret]
+ ]]
+])
