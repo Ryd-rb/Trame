@@ -1,0 +1,84 @@
+!s2 (name ControlJoinBase decls [
+ [fn p98_format v [c:m p:m node format:m] [
+  [t_need c [r_bytes_equal [r_text p [r_field p node 'format']] format] 'wrong control coverage profile'] [ret]
+ ]]
+ [fn p98_ref_need v [c:m p:m node item:m name:m] [
+  [r_m1_fields c p node 'bytes name sha256'] [let ref [getm item 3]]
+  [t_need c [r_bytes_equal [r_text p [r_field p node 'name']] name] 'artifact role or ordered problem role differs']
+  [t_need c [eq [r_uint p [r_field p node 'bytes']] [get64 [getm ref 0] 0]] 'artifact byte count differs']
+  [t_need c [r_bytes_equal [r_text p [r_field p node 'sha256']] [getm ref 2]] 'artifact digest differs'] [ret]
+ ]]
+ [fn p98_pool m [c:m name:m total] [[return [t_pool_new c name '!1 [' ']' t_shard_cap total]]]]
+ [fn p98_append v [pool:m bytes:m] [[t_pool_append pool bytes nil] [drop bytes] [ret]]]
+ [fn p98_stream m [c:m b:m ip:m group:m body:m format:m] [
+  [let s [r_refs c 9]] [putm s 0 c] [putm s 1 b] [putm s 2 ip] [putm s 3 group] [putm s 4 body] [putm s 5 format]
+  [putm s 7 [r_alloc c 32]] [let parts [r_field ip [r_root ip] group]] [r_list_node ip parts]
+  [put64 [getm s 7] 0 [r_node_get ip parts 32]] [p98_next s] [return s]
+ ]]
+ [fn p98_next v [s:m] [
+  [let c [getm s 0]] [let state [getm s 7]] [let node [get64 state 24]] [let p [getm s 6]]
+  [if [ne node 0] [
+   [set node [r_node_get p node 56]]
+   [if [ne node 0] [[put64 state 24 node] [put64 state 16 [add [get64 state 16] 1]] [ret]]]
+  ]]
+  [if [ne p nil] [[r_parser_drop p] [putm s 6 nil]]]
+  [let ip [getm s 2]] [let part [get64 state 0]]
+  [if [eq part 0] [[put64 state 24 0] [ret]]]
+  [r_arity ip part 4]
+  [t_need c [eq [r_uint ip [r_child ip part 0]] [get64 state 8]] 'fragment ordinal gap or reordering']
+  [t_need c [eq [r_uint ip [r_child ip part 1]] [get64 state 16]] 'fragment row gap or overlap']
+  [let count [r_uint ip [r_child ip part 2]]] [t_need c [gt count 0] 'empty indexed data fragment']
+  [let ref [r_child ip part 3]] [let name [r_text ip [r_field ip ref 'name']]]
+  [let expected [t_id c [select [r_bytes_equal [getm s 3] 'coverage'] 'coverage-' 'schemas-'] [get64 state 8]]]
+  [t_need c [r_bytes_equal name expected] 'wrong data fragment role'] [drop expected]
+  [let item [t_item [getm s 1] name]] [p98_ref_need c ip ref item name] [putm s 8 item]
+  [t_need c [le [len [getm item 1]] t_shard_cap] 'oversized peer data fragment']
+  [set p [r_parse_record c [getm item 1] 0]] [putm s 6 p] [p98_format c p [r_root p] [getm s 5]]
+  [let rows [r_field p [r_root p] [getm s 4]]] [r_list_node p rows]
+  [t_need c [eq [r_node_get p rows 48] count] 'fragment row count differs from index']
+  [put64 state 0 [r_node_get ip part 56]] [put64 state 8 [add [get64 state 8] 1]]
+  [put64 state 24 [r_node_get p rows 32]] [put64 state 16 [add [get64 state 16] 1]] [ret]
+ ]]
+ [fn p98_node u64 [s:m] [[return [get64 [getm s 7] 24]]]]
+ [fn p98_row_ref v [c:m out:m family:m s:m] [
+  [let item [getm s 8]] [let p [getm s 6]] [let node [p98_node s]] [t_need c [ne node 0] 'missing selected data row']
+  [ss_text c out '['] [r_atom c out family] [ss_space c out] [r_m1_write_artifact c out [getm item 3]] [ss_space c out] [r_atom c out [getm item 2]]
+  [ss_space c out] [ss_num c out [sub [get64 [getm s 7] 16] 1]] [ss_space c out] [ss_num c out [r_node_get p node 8]]
+  [ss_space c out] [ss_num c out [r_node_get p node 16]] [ss_text c out ']'] [ret]
+ ]]
+ [fn p98_stream_drop v [s:m] [
+  [if [ne [getm s 6] nil] [[r_parser_drop [getm s 6]]]] [drop [getm s 7]] [drop s] [ret]
+ ]]
+ [fn p98_lookup m [c:m] [
+  [let map [r_refs c 3]] [putm map 0 c] [putm map 1 [r_map c 32768]] [putm map 2 [r_refvec c 0 24576]] [return map]
+ ]]
+ [fn p98_insert v [map:m key:m value] [
+  [let c [getm map 0]] [let copy [r_bytes_copy c key 0 [len key]]]
+  [t_need c [r_map_insert c [getm map 1] copy value] 'duplicate global control root or schema'] [r_refvec_push c [getm map 2] copy] [ret]
+ ]]
+ [fn p98_get u64 [map:m key:m] [
+  [let found [r_map_find [getm map 0] [getm map 1] key]] [t_need [getm map 0] [ne found r_none] 'missing exact control root or schema'] [return found]
+ ]]
+ [fn p98_lookup_drop v [map:m] [
+  [let c [getm map 0]] [r_map_drop [getm map 1]]
+  [for i 0 [r_refvec_len [getm map 2]] [[drop [r_refvec_get c [getm map 2] i]]]] [r_refvec_drop [getm map 2]] [drop map] [ret]
+ ]]
+ [fn p98_receipts v [c:m b:m family:m pool:m] [
+  [for i 0 [add [r_refvec_len [getm b 1]] 1] [
+   [let out [r_buffer c 256 1024]] [ss_text c out '['] [r_atom c out family] [ss_space c out]
+   [if [eq i [r_refvec_len [getm b 1]]] [
+    [let ref [r_m1_reference c 'manifest' [getm b 4]]] [r_m1_write_artifact c out ref] [r_m1_artifact_drop ref] [ss_text c out ' manifest.trc]']
+   ] [
+    [let item [r_refvec_get c [getm b 1] i]] [r_m1_write_artifact c out [getm item 3]] [ss_space c out] [r_atom c out [getm item 2]] [ss_text c out ']']
+   ]]
+   [p98_append pool [r_buffer_finish c out]]
+  ]] [ret]
+ ]]
+ [fn p98_number v [c:m p:m row position expected] [
+  [t_need c [eq [r_uint p [r_child p row position]] expected] 'control row has wrong exact source key or arm'] [ret]
+ ]]
+ [fn p98_text v [c:m p:m row position expected:m] [
+  [t_need c [r_bytes_equal [r_text p [r_child p row position]] expected] 'control row source binding or status differs'] [ret]
+ ]]
+ [fn p98_bit b [c:m p:m node] [[t_need c [eq [r_node_get p node 0] r_boolean] 'schema feasibility is not Boolean'] [return [ne [r_node_get p node 24] 0]]]]
+])

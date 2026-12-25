@@ -1,0 +1,60 @@
+!s2 (name ControlJoinDependencies decls [
+ [const p98_tools 'proofs/compiler/control_coverage_join/tools.trc']
+ [const p98_docs '!1 [proofs/compiler/control_coverage_join/INTERFACE.md proofs/compiler/transfer_obligations/README.md proofs/compiler/transfer_obligations/tools.trc proofs/compiler/edge_pointer_obligations/README.md proofs/compiler/edge_pointer_obligations/tools.trc proofs/compiler/edge_pointer_obligations/scope.trc proofs/compiler/scalar_step_obligations/INTERFACE.md proofs/compiler/simulation_obligations/INTERFACE.md design/spec/02-um16.md design/spec/03-systems.md design/spec/12-proof-kernel.md design/spec/13-systems-format.md progress/0001-compact.md bootstrap/host/PROFILE.md bootstrap/recovery/TRUST.md]']
+ [fn p98_dep_take m [c:m out:m path:m paths:m identities:m] [
+  [t_need c [r_path_relative path] 'unsafe tool dependency path']
+  [if [ne [r_map_find c paths path] r_none] [[return nil]]]
+  [let first [eq [get64 [getm paths 0] 0] 0]] [let copy [r_bytes_copy c path 0 [len path]]] [t_need c [r_map_insert c paths copy 1] 'duplicate dependency path']
+  [let identity [os_identity path]] [t_need c [ne identity nil] 'dependency identity unavailable']
+  [t_need c [r_map_insert c identities identity 1] 'aliased tool dependency paths']
+  [let raw [r_file_read c path 4194304]] [let after [os_identity path]]
+  [t_need c [both [ne after nil] [r_bytes_equal identity after]] 'dependency changed while reading'] [drop after]
+  [if [not first] [[ss_space c out]]] [ss_text c out '['] [r_atom c out path] [ss_space c out] [ss_text c out [ss_pin c raw]] [ss_text c out ']'] [return raw]
+ ]]
+ [fn p98_dep_file v [c:m out:m path:m paths:m identities:m] [[drop [p98_dep_take c out path paths identities]] [ret]]]
+ [fn p98_dep_peer v [c:m out:m path:m format:m paths:m identities:m] [
+  [let raw [p98_dep_take c out path paths identities]] [t_need c [ne raw nil] 'peer dependency descriptor selected twice']
+  [let p [r_parse_record c raw 0]] [p98_format c p [r_root p] format]
+  [let rows [r_field p [r_root p] 'files']] [r_list_node p rows] [let row [r_node_get p rows 32]]
+  [while [ne row 0] [
+   [r_arity p row 4] [p98_dep_file c out [r_text p [r_child p row 1]] paths identities] [set row [r_node_get p row 56]]
+  ]]
+  [r_parser_drop p] [drop raw] [ret]
+ ]]
+ [fn p98_owned_map_drop v [map:m] [
+  [let keys [getm map 1]] [for i 0 [len keys] [[drop [getm keys i]]]] [r_map_drop map] [ret]
+ ]]
+ [fn p98_dependencies m [c:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (files ['] [let paths [r_map c 2048]] [let identities [r_map c 2048]]
+  [let raw [p98_dep_take c out p98_tools paths identities]] [let p [r_parse_record c raw 0]] [let groups [r_field p [r_root p] 'groups']]
+  [r_list_node p groups] [let group [r_node_get p groups 32]]
+  [while [ne group 0] [
+   [r_arity p group 3] [let files [r_child p group 2]] [r_list_node p files] [let file [r_node_get p files 32]]
+   [while [ne file 0] [[p98_dep_file c out [r_text p file] paths identities] [set file [r_node_get p file 56]]]] [set group [r_node_get p group 56]]
+  ]]
+  [p98_dep_peer c out 'proofs/compiler/transfer_obligations/dependencies.trc' 'trame.transfer-dependencies/1' paths identities]
+  [p98_dep_peer c out 'proofs/compiler/edge_pointer_obligations/dependencies.trc' 'trame.edge-pointer-dependencies/1' paths identities]
+  [let docs [r_parse_data c p98_docs 0]] [let file [r_node_get docs [r_root docs] 32]]
+  [while [ne file 0] [[p98_dep_file c out [r_text docs file] paths identities] [set file [r_node_get docs file 56]]]]
+  [ss_text c out '] format trame.control-coverage-dependencies/1)'] [r_parser_drop docs] [r_parser_drop p] [drop raw]
+  [p98_owned_map_drop paths] [p98_owned_map_drop identities] [return [r_buffer_finish c out]]
+ ]]
+ [fn p98_watch v [b:m path:m expected:m] [
+  [let c [getm b 0]] [let identity [os_identity path]] [t_need c [ne identity nil] 'original file identity unavailable']
+  [let raw [r_file_read c path 4194304]] [let after [os_identity path]]
+  [t_need c [both [ne after nil] [r_bytes_equal identity after]] 'original file changed while binding'] [drop after]
+  [r_compare_bytes c expected raw 'retained original snapshot'] [drop raw]
+  [let snap [r_refs c 3]] [putm snap 0 [r_bytes_copy c path 0 [len path]]] [putm snap 1 identity] [putm snap 2 [slice expected 0 [len expected]]]
+  [r_refvec_push c [getm b 2] snap] [ret]
+ ]]
+ [fn p98_watch_originals v [b:m frozen:m] [
+  [let c [getm b 0]] [p98_watch b 'compiler.trc' [getm frozen 2]] [let p [r_parse_record c [getm frozen 2] 0]]
+  [let rows [r_field p [r_root p] 'modules']] [let row [r_node_get p rows 32]] [let index 0] [let first 0]
+  [while [ne row 0] [
+   [let count [get64 [getm frozen 1] [mul index 8]]] [let view [slice [getm frozen 0] first count]]
+   [p98_watch b [r_text p [r_child p row 0]] view] [drop view] [set first [add first count]] [set index [add index 1]] [set row [r_node_get p row 56]]
+  ]]
+  [t_need c [both [eq first [len [getm frozen 0]]] [eq index [div [len [getm frozen 1]] 8]]] 'original partition snapshot is incomplete']
+  [r_parser_drop p] [ret]
+ ]]
+])
