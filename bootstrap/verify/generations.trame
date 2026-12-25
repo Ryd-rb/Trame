@@ -113,6 +113,32 @@
     [d_write_json [v_p [t_three 'logs/' name '-imports.json']] [pe_record [v_p exe] pin +]]
   ]]
   [fn v_chain_args m [] [[return [v_words 'generations compiler.trc C0 C1 C2 C3 confirmed']]]]
+  [fn v_build_steps u64 [raw:m operation:m expected] [
+    [let record [j_compact [d_line raw]]]
+    [j_fields record 'format operation status completed']
+    [d_check [j_field record 'format' 'trame.recovery-result/1'] 'unexpected build report']
+    [d_check [j_field record 'operation' operation] 'wrong build operation']
+    [d_check [j_field record 'status' 'development-pass'] 'incomplete build observation']
+    [let steps [j_num record 'completed']]
+    [d_check [ne steps 0] 'empty build observation']
+    [d_check [or [eq expected 0] [eq expected steps]] 'different self-build step count']
+    [return steps]
+  ]]
+  [fn v_stage_steps u64 [ctx:m label:m expected] [
+    [x_silent ctx label]
+    [if [ne expected 0] [
+      [d_try [eq [len [d_read [x_log ctx label '.reader.err'] 65536]] 0] 'unexpected stream diagnostic' label]
+    ]]
+    [let raw [d_read [x_log ctx label '.out'] 4096]]
+    [return [v_build_steps raw [select [eq expected 0] 'bootstrap' 'compare'] expected]]
+  ]]
+  [fn v_chain_steps u64 [] [
+    [let steps [v_stage_steps v_ctx 'C0-build' 0]]
+    [for i 1 4 [
+      [let matched [v_stage_steps v_ctx [t_three 'C' [t_number i] '-build'] steps]]
+    ]]
+    [return steps]
+  ]]
   [fn v_build_generation v [label:m exe:m dest:m sources:m lengths:m] [
     [let args [x_more [v_words 'build compiler.trc --target windows-x64 --out'] [t_pair dest '--events']]]
     [let stream [t_triple 'compare' sources lengths]]
@@ -124,6 +150,7 @@
     [v_interpret 'freeze' [v_words 'freeze compiler.trc bound']]
     [v_clean]
     [let status [x_stage v_ctx 'C0-build' x_recovery [v_words 'bootstrap compiler.trc C0'] '0' 'audit' v_day nil nil]]
+    [let steps [v_stage_steps v_ctx 'C0-build' 0]]
     [v_admit_generation 'C0']
     [v_close_bootstrap]
     [for n 1 4 [
@@ -131,6 +158,7 @@
       [let producer [t_three 'C' [t_number [sub n 1]] '/program.exe']]
       [let name [t_cat 'C' [t_number n]]]
       [v_build_generation [t_cat name '-build'] producer name 'bound/sources.bin' 'bound/lengths.bin']
+      [let matched [v_stage_steps v_ctx [t_cat name '-build'] steps]]
       [v_admit_generation name]
     ]]
     [v_clean]
@@ -148,6 +176,7 @@
   [fn v_select_chain v [label:m additional:b] [
     [v_require 'Recovery']
     [v_scope_at [v_b 'recovery']]
+    [let steps [v_chain_steps]]
     [v_originals v_modules]
     [let pins [x_pins [d_json [v_p 'generations.json']]]]
     [d_check [eq [len [t_keys pins]] 6] 'incomplete generation receipt']
@@ -172,6 +201,7 @@
   [fn v_compare v [] [
     [v_require 'Recovery']
     [v_scope_at [v_b 'recovery']]
+    [let steps [v_chain_steps]]
     [v_originals v_modules]
     [x_add v_ctx x_checker [t_fetch v_installed 'recovery-verify.exe']]
     [let prior [d_full v_reference]]

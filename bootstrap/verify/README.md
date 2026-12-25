@@ -134,9 +134,12 @@ C0 and the read-only verifier. Each successor uses the preceding checked
 executable, a fresh directory and the same complete source manifest.
 Application fixtures and their tools enter only at the Programs stage. A bounded binary pipe connects the producer to original-source
 interpretation. Both process exits and exact stream completion are
-required. Each checked package is compared with C0 before becoming the
-next compiler. Rebuilding the same error still fails independent
-admission. Only the toolchain's local development contracts are exercised.
+required. The complete observation count must be nonzero and identical
+for C0, each successor and the installed self-build. Matching counts do
+not replace the ordered stream comparison. Each checked package is compared
+with C0 before becoming the next compiler. Rebuilding the same error still
+fails independent admission. Only the toolchain's local development
+contracts are exercised.
 No image observations, hidden trials or release authority are involved.
 
 ## Protected client controls
