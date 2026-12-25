@@ -143,7 +143,7 @@
   [if [eq index 21] [[put32 [getm [getm [getm setup 3] 0] 0] 0 71]]]
   [if [eq index 23] [[put32 [getm [getm [getm setup 3] 0] 0] 4 2]]]
   [if [eq index 24] [[put32 request 72 2]]]
-  [if [eq index 25] [[put64 request 56 1]]]
+  [if [eq index 25] [[put64 request 56 1] [putm fields 3 [getm fields 2]]]]
   [if [eq index 27] [[put64 request 48 4194305]]]
   [if [eq index 28] [[put16 [getm fields 0] 0 0]]]
   [if [eq index 29] [[put16 [getm fields 0] 0 55296]]]
@@ -157,6 +157,11 @@
   [if [ge index 35] [
    [let success [r_alloc c 48]] [r_dev_probe_script c setup 1 success]
    [if [either [eq index 36] [eq index 39]] [
+    [if [eq index 36] [
+     [let prior [getm setup 3]] [let reads [r_refs c 2]]
+     [putm reads 0 [getm prior 0]] [putm reads 1 [r_dev_current c records]]
+     [drop prior] [putm setup 3 reads]
+    ]]
     [let script [r_alloc c [select [eq index 36] 24 16]]]
     [put64 script [select [eq index 36] 16 8] 5] [r_dev_probe_script c setup 0 script]
    ] [

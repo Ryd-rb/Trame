@@ -1,5 +1,18 @@
 !s2 (name RecoveryControlHardware decls [
+ [fn r_control_port_copy v [c:m] [
+  [let original [r_s_models_new c 1]] [let device [r_refs c 4]] [putm [getm original 6] 0 device]
+  [putm device 0 [r_alloc c 48]] [putm device 1 [r_alloc c 64]]
+  [putm device 2 [r_refvec c 0 1]] [putm device 3 [r_alloc c 0]]
+  [let duplicate [r_s_models_copy original]] [let queue [getm [getm [getm duplicate 6] 0] 2]]
+  [let port [r_refs c 2]] [putm port 0 [r_alloc c 24]] [putm port 1 [r_bytes_copy c 'input' 0 5]]
+  [r_refvec_push c queue port]
+  [r_test c [both [eq [r_refvec_len queue] 1] [eq [r_refvec_len [getm device 2]] 0]] 'copied port queue changed original']
+  [let caught [r_refs c 1]] [attempt [r_refvec_push c queue port] caught]
+  [r_test_problem c [getm caught 0] 'unsupported' 0 1 'reference vector exceeds bound']
+  [drop caught] [r_s_models_drop duplicate] [r_s_models_drop original] [ret]
+ ]]
  [fn r_control_hardware v [c:m] [
+  [r_control_port_copy c]
   [let allowed [r_alloc c 24]] [put64 allowed 0 0] [put64 allowed 8 7] [put64 allowed 16 31] [let witnesses [r_alloc c 8]] [put64 witnesses 0 7]
   [r_hardware_alarm_coverage c allowed witnesses] [drop allowed] [let caught [r_refs c 1]]
   [set allowed [r_alloc c 0]] [attempt [r_hardware_alarm_coverage c allowed witnesses] caught]
