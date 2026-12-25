@@ -1,0 +1,58 @@
+!s2 (name BitSplitIO decls [
+ [fn bs_frozen m [c:m repo:m] [
+  [let frozen [dv_frozen c repo]]
+  [r_need c [eq [div [len [getm frozen 1]] 8] 250] r_invalid 0 0 'bit-split source closure must retain exactly 250 original parts']
+  [return frozen]
+ ]]
+ [fn bs_inputs m [c:m repo:m frozen:m] [
+  [let inputs [r_refvec c 32 128]]
+  [dv_add c inputs 'compiler.trc' [getm frozen 2]]
+  [dv_add c inputs 'compiler-source-parts' [getm frozen 0]]
+  [dv_add c inputs 'compiler-part-lengths' [getm frozen 1]]
+  [let assets [r_parse_data c '!1 [proofs/compiler/bit_split_obligations/tools.trc proofs/compiler/bit_split_obligations/README.md proofs/compiler/division_obligations/README.md design/spec/03-systems.md design/spec/12-proof-kernel.md design/spec/13-systems-format.md progress/0001-compact.md]' 0]]
+  [for j 0 [r_node_get assets [r_root assets] 48] [
+   [dv_capture c inputs repo [r_text assets [r_child assets [r_root assets] j]]]
+  ]]
+  [let tools [r_parse_record c [getm [r_refvec_get c inputs 3] 1] 0]]
+  [let groups [r_field tools [r_root tools] 'groups']]
+  [r_need c [r_bytes_equal [r_text tools [r_field tools [r_root tools] 'format']] 'trame.host/1'] r_invalid 0 0 'local tool manifest format differs']
+  [let seen [r_map c 128]]
+  [for j 0 [r_node_get tools groups 48] [
+   [let group [r_child tools groups j]] [r_arity tools group 3]
+   [let files [r_child tools group 2]] [r_list_part tools files 0]
+   [for k 0 [r_node_get tools files 48] [
+    [let relative [r_text tools [r_child tools files k]]]
+    [r_need c [r_path_relative relative] r_invalid 0 k 'unsafe tool source path']
+    [r_need c [r_map_insert c seen relative k] r_invalid 0 k 'duplicate local tool source path']
+    [dv_capture c inputs repo relative]
+   ]]
+  ]]
+  [r_map_drop seen] [r_parser_drop tools] [r_parser_drop assets] [return inputs]
+ ]]
+ [fn bs_open m [c:m] [
+  [return [dv_canon c '!1 (format trame.bit-split-open/1 items [kernel-proofs carrier-existence-not-given-bits full-recursive-instantiation word-uint-sint-bridge signed-representation-bridge mask-operation-correspondence bitwise-operation-execution shift-operation-execution shift-count-definedness eager-input-validity source-state-admission reachability-callers native-lowering host-executable-provenance] status unresolved)']]
+ ]]
+ [fn bs_emit v [c:m repo:m dir:m] [
+  [let frozen [bs_frozen c repo]] [let inputs [bs_inputs c repo frozen]]
+  [let scan [bs_scan c [getm frozen 3]]] [let goals [bs_goals c [getm scan 1]]]
+  [let widths [bs_widths c scan]] [let bindings [dv_bindings c inputs frozen]] [let opened [bs_open c]]
+  [let problem [r_buffer c 4096 4194304]] [r_buffer_text c problem '!1 [']
+  [for j 0 [r_refvec_len inputs] [
+   [if [ne j 0] [[r_buffer_byte c problem 32]]]
+   [dv_artifact c problem [dv_role c j] [getm [r_refvec_get c inputs j] 1]]
+  ]]
+  [r_buffer_byte c problem 32] [dv_artifact c problem 'bindings' bindings]
+  [r_buffer_byte c problem 32] [dv_artifact c problem 'inventory' [getm scan 0]]
+  [r_buffer_byte c problem 32] [dv_artifact c problem 'widths' widths]
+  [r_buffer_byte c problem 32] [dv_artifact c problem 'open' opened]
+  [r_buffer_byte c problem 32] [dv_artifact c problem 'goals' goals]
+  [r_buffer_byte c problem 93] [let problembytes [dv_canon c [r_buffer_finish c problem]]]
+  [r_fresh_directory c dir]
+  [for j 0 [r_refvec_len inputs] [[dv_write c dir [dv_snapshot c j] [getm [r_refvec_get c inputs j] 1]]]]
+  [dv_write c dir 'bindings.trc' bindings] [dv_write c dir 'inventory.trc' [getm scan 0]]
+  [dv_write c dir 'widths.trc' widths] [dv_write c dir 'open.trc' opened]
+  [dv_write c dir 'goals.trc' goals] [dv_write c dir 'problem.trc' problembytes]
+  [r_write_text c 1 'fixed-width radix split obligations emitted; all proofs and source/machine bridges remain open\n']
+  [ret]
+ ]]
+])
