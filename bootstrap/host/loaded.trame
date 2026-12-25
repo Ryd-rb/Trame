@@ -33,7 +33,7 @@
       [if [both [rt_fit part 0 0] [le count [div [len part] units]]] [[put64 header offset [address part]]]]
     ]]
   ]]
-  [fn rt_probe_current u64 [context dst] [
+  [fn rt_abi_probe_current u64 [context dst] [
     [let state [rt_context]]
     [if [either [not rt_probe_active] [ne context [get64 state 208]]] [[return 6]]]
     [let target [rt_external dst 72 +]]
@@ -43,7 +43,7 @@
     [drop target]
     [return result]
   ]]
-  [fn rt_probe_verify u64 [context pk data size sig] [
+  [fn rt_abi_probe_verify u64 [context pk data size sig] [
     [let state [rt_context]]
     [if [either [not rt_probe_active] [ne context [get64 state 208]]] [[return 6]]]
     [if [or [eq size 0] [gt size 4194304]] [[return 4]]]
@@ -66,8 +66,8 @@
     [if [ne cb nil] [
       [if [ne [get64 cb 8] 0] [[put64 cb 8 [handle state]]]]
       [put64 state 208 [get64 cb 8]]
-      [if [ne [get64 cb 16] 0] [[put64 cb 16 [callback rt_probe_current]]]]
-      [if [ne [get64 cb 24] 0] [[put64 cb 24 [callback rt_probe_verify]]]]
+      [if [ne [get64 cb 16] 0] [[put64 cb 16 [callback rt_abi_probe_current]]]]
+      [if [ne [get64 cb 24] 0] [[put64 cb 24 [callback rt_abi_probe_verify]]]]
     ]]
     [rt_script state fields currents log status]
     [set rt_probe_active +]

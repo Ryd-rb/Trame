@@ -38,9 +38,17 @@
     [if [eq full nil] [[drop w] [return [rt_problem 4]]]]
     [let count [rt_word [GetFullPathNameW [address w] cap [address full] 0]]]
     [drop w]
-    [if [either [ne [add count 1] cap] [not [rt_allowed_path full]]] [
+    [if [either [eq count 0] [ge count cap]] [
       [drop full] [return [rt_problem 2]]
     ]]
+    [let bytes [mul [add count 1] 2]]
+    [if [lt bytes [len full]] [
+      [let exact [trynew bytes]]
+      [if [eq exact nil] [[drop full] [return [rt_problem 4]]]]
+      [copy exact 0 full 0 bytes]
+      [drop full] [set full exact]
+    ]]
+    [if [not [rt_allowed_path full]] [[drop full] [return [rt_problem 2]]]]
     [rt_set_error 0 0]
     [return full]
   ]]
