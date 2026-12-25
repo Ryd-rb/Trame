@@ -18,11 +18,14 @@
     [putm args 5 dir]
     [return args]
   ]]
-  [fn v_deny v [name:m target:m source:m options:m status:m] [
+  [fn v_deny_with v [name:m target:m source:m options:m status:m compiler:m] [
     [let dir [d_sub 'products' name]]
     [let args [x_more [v_build_args source target dir] options]]
-    [v_exit [t_cat name '-deny'] v_compiler args [select [eq status nil] '4' status]]
+    [v_exit [t_cat name '-deny'] compiler args [select [eq status nil] '4' status]]
     [d_try [eq [os_kind [v_p dir]] 0] 'unexpected publication' dir]
+  ]]
+  [fn v_deny v [name:m target:m source:m options:m status:m] [
+    [v_deny_with name target source options status v_compiler]
   ]]
   [fn v_descriptor v [file:m parts:m] [[x_descriptor v_ctx file parts]]]
   [fn v_mutate v [source:m dest:m old:m replacement:m] [
