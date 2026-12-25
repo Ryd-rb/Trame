@@ -1,0 +1,71 @@
+!s2 (name RadixChainModel decls [
+ [fn rc_and m [c:m a:m b:m] [[return [dv_form c 'and' a b]]]]
+ [fn rc_h m [c:m a:m b:m d:m e:m] [
+  [let out [r_buffer c 256 4194304]] [r_buffer_byte c out 91]
+  [r_buffer_text c out a]
+  [if [ne b nil] [[r_buffer_byte c out 32] [r_buffer_text c out b]]]
+  [if [ne d nil] [[r_buffer_byte c out 32] [r_buffer_text c out d]]]
+  [if [ne e nil] [[r_buffer_byte c out 32] [r_buffer_text c out e]]]
+  [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+ [fn rc_exist m [c:m] [
+  [return [dv_form c 'all' 'Nat' [dv_form c 'some' 'Nat' [dv_form c 'some' 'Nat' [dv_rel c '2' 2 1 0]]]]]
+ ]]
+ [fn rc_unique m [c:m] [
+  [let body [dv_form c 'imp' [dv_rel c '2' 4 3 2]
+   [dv_form c 'imp' [dv_rel c '2' 4 1 0]
+    [rc_and c [dv_eq c [dv_nat c 3] [dv_nat c 1]] [dv_eq c [dv_nat c 2] [dv_nat c 0]]]]]]
+  [for j 0 5 [[set body [dv_form c 'all' 'Nat' body]]]] [return body]
+ ]]
+ [fn rc_binary m [c:m b] [
+  [return [dv_form c 'or' [dv_eq c [dv_nat c b] [dv_z c '0']] [dv_eq c [dv_nat c b] [dv_z c '1']]]]
+ ]]
+ [fn rc_sum m [c:m a:m q r] [
+  [return [dv_form c 'add' [dv_form c 'mul' [dv_z c a] [dv_nat c q]] [dv_nat c r]]]
+ ]]
+ [fn rc_pair m [c:m n h b a] [
+  [let sum [dv_form c 'add' [dv_form c 'add' [dv_form c 'mul' [dv_z c '4'] [dv_nat c h]] [dv_form c 'mul' [dv_z c '2'] [dv_nat c b]]] [dv_nat c a]]]
+  [return [rc_and c [dv_eq c [dv_nat c n] sum]
+   [rc_and c [dv_form c 'lt' [dv_nat c b] [dv_z c '2']] [dv_form c 'lt' [dv_nat c a] [dv_z c '2']]]]]
+ ]]
+ [fn rc_link_id m [c:m i] [[return [r_concat c 'chain.link.i' [r_decimal c i]]]]]
+ [fn rc_goals m [c:m maximum] [
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 [']
+  [let existence [rc_exist c]] [let uniqueness [rc_unique c]] [let leaf [bs_leaf c]]
+  [dv_goal c out 'chain.div2.exist' '[]' '[]' existence]
+  [dv_goal c out 'chain.div2.unique' '[]' '[]' uniqueness]
+  [dv_goal c out 'chain.bit' '[]' '[]' leaf]
+  [let limit [dv_form c 'lt' [dv_nat c 1] [dv_form c 'mul' [dv_z c '2'] [dv_nat c 0]]]]
+  [let constructed [rc_and c [dv_rel c '2' 3 1 0]
+   [rc_and c [dv_form c 'lt' [dv_nat c 1] [dv_nat c 2]] [rc_binary c 0]]]]
+  [dv_goal c out 'chain.peel' '[Nat Nat]' [rc_h c existence leaf limit nil]
+   [dv_form c 'some' 'Nat' [dv_form c 'some' 'Nat' constructed]]]
+  [dv_goal c out 'chain.seed' '[Nat]' '[]'
+   [rc_and c [dv_eq c [dv_nat c 0] [dv_form c 'add' [dv_form c 'mul' [dv_z c '1'] [dv_nat c 0]] [dv_z c '0']]] [dv_form c 'lt' [dv_z c '0'] [dv_z c '1']]]]
+  [dv_goal c out 'chain.zero' '[Nat]'
+   [rc_h c [dv_form c 'lt' [dv_nat c 0] [dv_z c '1']] nil nil nil]
+   [dv_eq c [dv_nat c 0] [dv_z c '0']]]
+  [let pair_a [rc_pair c 6 5 4 3]] [let pair_b [rc_pair c 6 2 1 0]]
+  [dv_goal c out 'chain.pair.unique' '[Nat Nat Nat Nat Nat Nat Nat]'
+   [rc_h c uniqueness leaf pair_a pair_b]
+   [rc_and c [dv_eq c [dv_nat c 5] [dv_nat c 2]]
+    [rc_and c [dv_eq c [dv_nat c 4] [dv_nat c 1]] [dv_eq c [dv_nat c 3] [dv_nat c 0]]]]]
+  [let overlap [rc_and c [rc_pair c 8 6 5 4]
+   [rc_and c [rc_pair c 7 3 2 1] [dv_rel c '2' 8 7 0]]]]
+  [dv_goal c out 'chain.neighbor' '[Nat Nat Nat Nat Nat Nat Nat Nat Nat]'
+   [rc_h c uniqueness leaf overlap nil]
+   [rc_and c [dv_eq c [dv_nat c 4] [dv_nat c 0]]
+    [rc_and c [dv_eq c [dv_nat c 6] [rc_sum c '2' 3 2]] [dv_eq c [dv_nat c 5] [dv_nat c 1]]]]]
+  [for i 0 maximum [
+   [let weight [bs_pow2 c i]] [let next [bs_pow2 c [add i 1]]]
+   [let frame [dv_eq c [dv_nat c 4] [rc_sum c weight 3 0]]]
+   [let step [rc_and c [dv_rel c '2' 3 2 1] [dv_form c 'lt' [dv_nat c 0] [dv_z c weight]]]]
+   [let low [rc_sum c weight 1 0]]
+   [let joined [dv_form c 'add' [dv_form c 'mul' [dv_z c next] [dv_nat c 2]] low]]
+   [dv_goal c out [rc_link_id c i] '[Nat Nat Nat Nat Nat]'
+    [rc_h c leaf frame step nil]
+    [rc_and c [dv_eq c [dv_nat c 4] joined] [dv_form c 'lt' low [dv_z c next]]]]
+  ]]
+  [r_buffer_byte c out 93] [return [dv_canon c [r_buffer_finish c out]]]
+ ]]
+])
