@@ -1,0 +1,41 @@
+!s2 (name ByteAtDecode decls [
+ [fn bt_capture m [c:m frozen:m code:m] [
+  [let ignored_classes [r_refvec c 16 65536]] [let whole [ps_walk c frozen code ignored_classes]]
+  [let program [getm frozen 3]] [let function [r_function program 0]] [ss_need c [eq [r_function_part function] 0] 'byte_at is not original part0']
+  [let parser [getm function 5]] [let declaration [get64 [getm function 0] r_fn_declaration]] [let rendered [r_buffer c 2048 4194304]] [r_canonical_value c rendered parser declaration 0]
+  [let expected '[fn byte_at [ptr u64 u64] [u16] byte_at_contract [[start [[s ptr] [n u64] [i u64]] [[bound [[inside bool]] [lt] [i n]]] [readable if inside [read [s i]] [eof []]]] [read [[s ptr] [i u64]] [[widen [[d i128]] [cast i128] [i]] [locate [[p ptr]] [off] [s d]] [fetch [[b u8]] [load u8] [p]] [extend [[v u16]] [cast u16] [b]]] [found ret [v]]] [eof [] [] [end ret [[u16 \'256\']]]]]]']
+  [ss_need c [r_bytes_equal [r_buffer_finish c rendered] expected] 'byte_at source graph, sites, literal or linkage changed']
+  [let reader [ss_reader c code]] [ss_expect reader 0x00313045444f4354] [ss_expect reader [get64 [getm program 6] 0]] [ss_expect reader 1]
+  [ss_need c [r_bytes_equal [ss_types reader] [getm function 3]] 'byte_at target input sorts differ'] [ss_need c [r_bytes_equal [ss_types reader] [getm function 4]] 'byte_at target return sorts differ']
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (format trame.byte-at-sites/1 sites ['] [let count 0] [let eof nil]
+  [for bi 0 [r_refvec_len [getm function 6]] [
+   [let block [r_block program function bi]] [ss_expect reader [or 2 [shl [get64 [getm block 0] r_block_ordinal] 8]]]
+   [let types [ss_types reader]] [ss_need c [r_bytes_equal types [getm block 2]] 'byte_at target block parameters differ'] [let registers [r_words c 8 65536]]
+   [for j 0 [div [len types] 8] [[let added [r_words_push c registers [get64 types [mul j 8]]]]]]
+   [for ii 0 [r_refvec_len [getm block 3]] [
+    [let source [r_refvec_get c [getm block 3] ii]] [let h [getm source 0]] [let op [get64 h r_ins_opcode]] [let at [get64 [getm reader 2] 0]] [let target_args nil] [let result_types nil]
+    [if [ge op 8] [
+     [let decoded [ss_decode_step reader registers source]] [set target_args [getm decoded 2]] [set result_types [getm decoded 1]]
+    ] [
+     [ss_need c [eq at [mul [get64 h r_ins_word] 8]] 'byte_at terminator boundary differs'] [ss_expect reader [or op [shl [get64 h r_ins_qualifier] 8]]]
+     [if [eq op 3] [[set target_args [ss_values reader registers]]]]
+     [if [eq op 5] [[let arg [r_buffer c 32 32]] [ss_value reader registers arg [ss_take reader]] [set target_args [r_buffer_finish c arg]]]]
+     [ss_need c [r_bytes_equal target_args [getm source 3]] 'byte_at return or branch operand differs']
+    ]]
+    [if [ne count 0] [[ss_space c out]]] [set count [add count 1]] [ss_text c out '['] [ss_num c out bi] [ss_space c out] [ss_num c out ii]
+    [for field 3 8 [[ss_space c out] [ss_num c out [get64 h [mul field 8]]]]]
+    [ss_space c out] [ss_num c out [get64 h r_ins_opcode]] [ss_space c out] [ss_num c out [get64 h r_ins_qualifier]] [ss_space c out] [ss_num c out [get64 h r_ins_destination]]
+    [ss_text c out ' ['] [for q 0 [div [len [getm source 2]] 8] [[if [ne q 0] [[ss_space c out]]] [ss_num c out [get64 [getm source 2] [mul q 8]]]]] [ss_text c out '] [']
+    [if [ne result_types nil] [[for q 0 [div [len result_types] 8] [[if [ne q 0] [[ss_space c out]]] [ss_num c out [get64 result_types [mul q 8]]]]]]] [ss_text c out ']']
+    [ss_space c out] [ss_args c out [getm source 3]] [ss_space c out] [ss_args c out target_args] [ss_text c out ' [']
+    [for ei 0 [r_refvec_len [getm source 4]] [
+     [let edge [r_refvec_get c [getm source 4] ei]] [let target [ss_take reader]] [let args [ss_values reader registers]] [let wanted [r_block program function [get64 [getm edge 0] 0]]]
+     [ss_need c [eq target [get64 [getm wanted 0] r_block_ordinal]] 'byte_at successor differs'] [ss_need c [r_bytes_equal args [getm edge 1]] 'byte_at simultaneous edge payload differs']
+     [if [ne ei 0] [[ss_space c out]]] [ss_text c out '['] [ss_num c out target] [ss_space c out] [ss_args c out args] [ss_text c out ']']
+    ]]
+    [ss_text c out ']]'] [if [both [eq bi 2] [eq op 3]] [[set eof target_args]]]
+   ]]
+  ]]
+  [ss_text c out '] status open)'] [let result [r_refs c 3]] [let extent [r_alloc c 8]] [put64 extent 0 [get64 [getm reader 2] 0]] [putm result 2 extent] [putm result 0 [r_buffer_finish c out]] [putm result 1 eof] [return result]
+ ]]
+])
