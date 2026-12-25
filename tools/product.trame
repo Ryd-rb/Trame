@@ -25,6 +25,11 @@
   [fn inv_archive b [path:m] [
     [return [t_word_in [inv_extension path] '.um16 .wasm .bin .spv .sqlite .zip']]
   ]]
+  [fn inv_supplement b [path:m] [
+    [if [not [t_word_in [inv_extension path] '.trame .trc']] [[return -]]]
+    [if [eq [t_find path 0 47] [len path]] [[return +]]]
+    [return [or [t_first path 'tools/'] [t_first path 'progress/provisional/self-host/']]]
+  ]]
   [fn inv_evidence b [path:m] [
     [let parts [t_split path 47]]
     [if [not [or [eq [len parts] 3] [eq [len parts] 4]]] [[return -]]]
@@ -232,6 +237,11 @@
     [let extra [t_split 'tools/old.py bootstrap/host/hidden.cs scripts/run.ps1 bootstrap/verify/launch.cpp source/empty.s benchmarks/paired/fast.asm benchmarks/compare.hpp benchmarks/rust.rs benchmark.cc other.lua script.VBS tool.html new.wasm fake.sh source.trame.in' 32]]
     [for i 0 [len extra] [[let k [getm extra i]] [d_try [inv_foreign k] 'missed implementation dependency' k]]]
     [test_true [not [inv_foreign 'benchmarks/collections/results/report.trame']] 'Trame comparison']
+    [test_true [inv_supplement 'compiler.trc'] 'top-level descriptor']
+    [test_true [inv_supplement 'tools/history.trame'] 'maintenance source']
+    [test_true [inv_supplement 'progress/provisional/self-host/compiler-01/work/driver.trame'] 'self-host source']
+    [test_true [not [inv_supplement 'progress/provisional/self-host/compiler-01/checkpoint-0001.json']] 'journal as source']
+    [test_true [not [inv_supplement 'design/examples/split/split.trame']] 'frozen design as current source']
     [test_true [p_historical [j_json '{"status":"accepted","submission":197}']] 'historical submission']
     [test_true [not [p_historical [j_json '{"status":"review","submission":198}']]] 'new review']
     [test_true [not [p_historical [j_json '{"status":"claimed","submission":197}']]] 'invalid submission state']
@@ -263,9 +273,10 @@
       [t_insert seen [t_ascii_lower f] f]
       [if [inv_archive f] [[t_push archived f] [continue]]]
       [d_try [not [inv_foreign f]] 'remaining dependency file' f]
-      [if [t_first f 'tools/'] [
-        [let ext [inv_extension f]]
-        [if [t_word_in ext '.trame .trc'] [[inv_product f [d_bytes f]]]]
+      [if [inv_supplement f] [
+        [let bytes [d_bytes f]]
+        [inv_product f bytes]
+        [drop bytes]
       ]]
     ]]
     [let names [t_items archived]]
