@@ -1,0 +1,73 @@
+!s2 (name NativeEqualityGoals decls [
+ [const ne_zero '[z \'0\']']
+ [const ne_one '[z \'1\']']
+ [fn ne_neg m [p:m] [[return [ns_bin 'imp' p '-']]]]
+ [fn ne_z m [n] [[return [t_three '[z \'' [t_number n] '\']']]]]
+ [fn ne_join m [items:m] [
+  [let value '[']
+  [for i 0 [t_size items] [
+   [if [ne i 0] [[set value [t_cat value ' ']]]]
+   [set value [t_cat value [t_get items i]]]
+  ]]
+  [return [t_cat value ']']]
+ ]]
+ [fn ne_h m [branch lift] [
+  [let e0 [ns_bin 'eq' [t_three '[v ' [t_number [add lift 5]] ']'] [t_three '[v ' [t_number [add lift 3]] ']']]]
+  [let e1 [ns_bin 'eq' [t_three '[v ' [t_number [add lift 4]] ']'] [t_three '[v ' [t_number [add lift 2]] ']']]]
+  [let x [t_three '[v ' [t_number [add lift 1]] ']']] [let y [t_three '[v ' [t_number lift] ']']]
+  [let h [t_list]] [t_push h [ns_bin 'le' ne_zero x]] [t_push h [ns_bin 'le' ne_zero y]]
+  [if [eq branch 0] [
+   [t_push h e0] [t_push h e1] [t_push h [ns_bin 'le' x ne_zero]] [t_push h [ns_bin 'le' y ne_zero]]
+  ] [
+   [if [eq branch 1] [[t_push h [ne_neg e0]] [t_push h [ns_bin 'lt' ne_zero x]]] [
+    [t_push h e0] [t_push h [ne_neg e1]] [t_push h [ns_bin 'le' x ne_zero]] [t_push h [ns_bin 'lt' ne_zero y]]
+   ]]
+  ]]
+  [return [ne_join h]]
+ ]]
+ [fn ne_terms m [lift] [
+  [let p [t_three '[v ' [t_number [add lift 5]] ']']] [let q [t_three '[v ' [t_number [add lift 4]] ']']]
+  [let a [t_three '[v ' [t_number [add lift 3]] ']']] [let b [t_three '[v ' [t_number [add lift 2]] ']']]
+  [let x [t_three '[v ' [t_number [add lift 1]] ']']] [let y [t_three '[v ' [t_number lift] ']']]
+  [let result [refs 3]]
+  [putm result 0 [ns_tuple [ns_ite [ns_bin 'and' [ns_bin 'eq' p a] [ns_bin 'eq' q b]] [ns_word 1] [ns_word 0]] [ns_word 0]]]
+  [putm result 1 [ns_tuple [ns_ite [ns_bin 'le' [ns_bin 'add' x y] ne_zero] [ns_word 1] [ns_word 0]] [ns_word 0]]]
+  [putm result 2 [ns_bin 'and' [ns_bin 'eq' p a] [ns_bin 'eq' q b]]] [return result]
+ ]]
+ [fn ne_goals m [c:m] [
+  [let out [r_buffer c 16384 4194304]] [r_buffer_text c out '!1 [']
+  [for op 0 2 [
+   [for ai 0 2 [
+    [for bi 0 2 [
+     [let a '[v 1]'] [let b '[v 0]'] [let product [ns_bin 'mul' a b]]
+     [let residual [ns_bin 'sub' [ns_bin 'add' a b] [ns_bin 'mul' [ne_z [select [eq op 0] 2 1]] product]]]
+     [let want [select [eq op 0] [xor ai bi] [or ai bi]]]
+     [let h [t_three '[' [ns_bin 'eq' a [ne_z ai]] [t_three ' ' [ns_bin 'eq' b [ne_z bi]] ']']]]
+     [let conclusion [ns_bin 'and' [ns_bin 'eq' residual [ne_z want]] [ns_bin 'and' [ns_bin 'le' ne_zero residual] [ns_bin 'le' residual ne_one]]]]
+     [ns_goal c out [t_cat [select [eq op 0] 'eq-xor-bit-' 'eq-or-bit-'] [t_cat [t_number ai] [t_number bi]]] '[Int Int]' h conclusion]
+    ]]
+   ]]
+  ]]
+  [let d '[[Word 64] [Word 64] [Word 64] [Word 64] Int Int]'] [let terms [ne_terms 0]]
+  [let labels [t_split 'equal low high' 32]]
+  [for branch 0 3 [
+   [let expected [ns_tuple [ns_word [select [eq branch 0] 1 0]] [ns_word 0]]]
+   [ns_goal c out [t_cat 'eq-result-' [getm labels branch]] d [ne_h branch 0] [ns_bin 'and' [ns_bin 'eq' [getm terms 1] [getm terms 0]] [ns_bin 'eq' [getm terms 1] expected]]]
+  ]]
+  [let db '[[Word 64] [Word 64] [Word 64] [Word 64] Int Int [Map Nat [Tuple [Word 64] [Word 64]]] Nat Nat]'] [let lifted [ne_terms 3]]
+  [for branch 0 3 [[ns_goal c out [t_cat 'eq-bank-' [getm labels branch]] db [ne_h branch 3] [ns_bin 'eq' [ns_put '[v 2]' '[v 1]' [getm lifted 1]] [ns_put '[v 2]' '[v 1]' [getm lifted 0]]]]]]
+  [ns_goal c out 'eq-frame' db '[[imp [eq [v 1] [v 0]] -]]' [ns_bin 'eq' [ns_bin 'read' [ns_put '[v 2]' '[v 1]' [getm lifted 1]] '[v 0]'] '[read [v 2] [v 0]]']]
+  [for branch 0 3 [
+   [let lo [select [eq branch 1] 1 0]] [let hi [select [eq branch 2] 1 0]]
+   [let source [ns_tuple [ns_ite [ns_bin 'and' [ns_bin 'eq' [ns_word 0] [ns_word lo]] [ns_bin 'eq' [ns_word 0] [ns_word hi]]] [ns_word 1] [ns_word 0]] [ns_word 0]]]
+   [let target [ns_tuple [ns_ite [ns_bin 'le' [ns_bin 'add' [ne_z lo] [ne_z hi]] ne_zero] [ns_word 1] [ns_word 0]] [ns_word 0]]]
+   [let low_equal [ns_bin 'eq' [ns_word 0] [ns_word lo]]] [let high_equal [ns_bin 'eq' [ns_word 0] [ns_word hi]]]
+   [let predicate [select [eq branch 0] [ns_bin 'and' low_equal high_equal] [select [eq branch 1] [ne_neg low_equal] [ns_bin 'and' low_equal [ne_neg high_equal]]]]]
+   [ns_goal c out [t_cat 'eq-witness-' [getm labels branch]] '[]' '[]' [ns_bin 'and' predicate [ns_bin 'and' [ns_bin 'eq' target source] [ns_bin 'eq' target [ns_tuple [ns_word [select [eq branch 0] 1 0]] [ns_word 0]]]]]]
+  ]]
+  [let e0 '[eq [v 5] [v 3]]'] [let e1 '[eq [v 4] [v 2]]']
+  [let cases [ns_bin 'or' [ns_bin 'and' e0 e1] [ns_bin 'or' [ne_neg e0] [ns_bin 'and' e0 [ne_neg e1]]]]]
+  [ns_goal c out 'eq-source-coverage' d '[]' [ne_neg [ne_neg cases]]]
+  [r_buffer_byte c out 93] [return [ns_canonical c [r_buffer_finish c out]]]
+ ]]
+])

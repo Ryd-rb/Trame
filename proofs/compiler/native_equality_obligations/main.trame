@@ -1,0 +1,60 @@
+!s2 (name NativeEqualityMain decls [
+ [fn ne_core_check u64 [c:m bytes:m] [
+  [let r [ns_reader c bytes 0 [len bytes]]] [ne_core r] [ns_need c [eq [get64 [getm r 2] 0] [len bytes]] 0 'equality: core surplus bytes'] [return 0]
+ ]]
+ [fn ne_bad_core v [c:m bytes:m] [
+  [let caught [refs 1]] [let ignored [attempt [ne_core_check c bytes] caught]] [let failure [getm caught 0]]
+  [r_need c [both [ne failure nil] [eq [get64 [getm failure 0] 0] r_invalid]] r_internal 0 0 'equality: core negative control failed']
+ ]]
+ [fn ne_frame m [c:m image:m operands:m end] [[return [ne_decode c image 0x5000 end 7 3 operands]]]]
+ [fn ne_bad_frame v [c:m image:m operands:m end] [
+  [let caught [refs 1]] [let ignored [attempt [ne_frame c image operands end] caught]] [let failure [getm caught 0]]
+  [r_need c [both [ne failure nil] [eq [get64 [getm failure 0] 0] r_invalid]] r_internal 0 0 'equality: frame negative control failed']
+ ]]
+ [fn ne_controls v [c:m] [
+  [let core [t_unhex '4831c84c31c24809d00f94c00fb6c031d2']] [let good [ne_core_check c core]]
+  [for i 0 [len core] [[let mutant [t_copy core]] [put8 mutant i [xor [get8 mutant i] 1]] [ne_bad_core c mutant]]]
+  [ne_bad_core c [slice core 0 16]] [ne_bad_core c [t_cat core 'x']]
+  [let bytes [t_unhex 'bd070000004885db0f84000000004d8d9e400000004d3b5f080f8700000000498b8600000000498b9608000000498b8e100000004d8b86180000004831c84c31c24809d00f94c00fb6c031d2498986300000004989963800000048ffcb41803f00740ab900000000e800000000']]
+  [r_need c [eq [len bytes] 109] r_internal 0 0 'equality: fixture size']
+  [let image [new 0x506d]] [copy image 0x5000 bytes 0 109]
+  [ns_write_u32_le c image 0x500a [and [subw 0x3020 0x500e] 0xffffffff]]
+  [ns_write_u32_le c image 0x501b [and [subw 0x3030 0x501f] 0xffffffff]]
+  [ns_write_u32_le c image 0x5069 [and [subw 0x4000 0x506d] 0xffffffff]]
+  [let operands [new 64]] [put64 operands 40 1] [let cuts [ne_frame c image operands 0x506d]]
+  [let positions [new 48]] [put64 positions 0 1] [put64 positions 8 34] [put64 positions 16 48] [put64 positions 24 79] [put64 positions 32 86] [put64 positions 40 105]
+  [for i 0 6 [[let mutant [t_copy image]] [let at [add 0x5000 [get64 positions [mul i 8]]]] [put8 mutant at [xor [get8 mutant at] 1]] [ne_bad_frame c mutant operands 0x506d]]]
+  [ne_bad_frame c image operands 0x506c]
+  [put64 operands 40 0] [ns_write_u32_le c image 0x5030 0] [ns_write_u32_le c image 0x5037 8]
+  [let alias [ne_frame c image operands 0x506d]] [drop image]
+  [r_need c [eq [get64 alias 88] 0x506d] r_internal 0 0 'equality: repeated local alias or owned boundary result']
+  [let literal [t_unhex '48b9010000000000000049b80200000000000000']] [put64 operands 40 r_none] [put64 operands 48 1] [put64 operands 56 2]
+  [let r [ns_reader c literal 0 [len literal]]] [ns_load r operands 1]
+  [r_need c [eq [get64 [getm r 2] 0] [len literal]] r_internal 0 0 'equality: literal pair binding']
+  [let goals [ne_goals c]] [let p [r_parse_data c goals 0]] [r_arity p [r_root p] 19]
+  [r_need c [t_eq goals [ns_canonical c goals]] r_internal 0 0 'equality: canonical goals']
+  [t_print '!1 (format trame.native-equality-controls/1 released ~ status passed)']
+ ]]
+ [fn ne_output_name m [i] [
+  [let names [t_split 'goals.trc problem.trc mapping.trc lengths.bin' 32]] [return [getm names i]]
+ ]]
+ [fn ne_run u64 [c:m] [
+  [if [both [eq [os_argc] 2] [t_eq [os_arg 1] 'controls']] [[ne_controls c] [return [select [eq [os_flush 1] 0] 0 6]]]]
+  [if [ne [os_argc] 5] [[t_fail 'native_equality_obligations emit|check compiler.trc VERIFIED_PRODUCT_DIR DIR | controls' 2]]]
+  [let checking [t_eq [os_arg 1] 'check']] [if [not [either checking [t_eq [os_arg 1] 'emit']]] [[t_fail 'unknown equality command' 2]]]
+  [let result [ne_generate c [os_arg 2] [os_arg 3]]] [let directory [os_arg 4]] [if [not checking] [[r_fresh_directory c directory]]]
+  [for order 0 4 [
+   [let i [select [eq order 3] 1 [select [eq order 1] 2 [select [eq order 2] 3 0]]]]
+   [let path [r_path_join c directory [ne_output_name i]]]
+   [if checking [
+    [r_compare_bytes c [getm result i] [r_file_read c path 4194304] 'exact regenerated equality artifact']
+   ] [
+    [r_file_write c path [getm result i]]
+   ]]
+  ]]
+  [t_print '!1 (format trame.native-equality-result/1 provenance unverified released ~ status conditional)'] [return [select [eq [os_flush 1] 0] 0 6]]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [refs 1]] [let code [attempt [ne_run c] caught]] [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]] [return code]
+ ]]
+])
