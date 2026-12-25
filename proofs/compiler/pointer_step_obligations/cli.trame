@@ -1,0 +1,28 @@
+!s2 (name PointerStepCLI decls [
+ [fn ps_revalidate v [c:m frozen:m code:m dep:m tool:m] [
+  [let again [r_read_frozen c [os_arg 2]]] [ss_need c [both [r_bytes_equal [getm again 0] [getm frozen 0]] [both [r_bytes_equal [getm again 1] [getm frozen 1]] [r_bytes_equal [getm again 2] [getm frozen 2]]]] 'original pointer source changed']
+  [ss_need c [r_bytes_equal code [r_file_read c [os_arg 3] 4194304]] 'selected pointer code changed']
+  [ss_need c [r_bytes_equal dep [r_file_read c [os_arg 4] 4194304]] 'pointer dependencies changed']
+  [ss_need c [r_bytes_equal dep [ps_dependencies c]] 'pointer dependency closure changed']
+  [ss_need c [r_bytes_equal tool [r_file_read c [os_arg 0] 33554432]] 'pointer generator changed'] [ret]
+ ]]
+ [fn ps_cli v [c:m] [
+  [if [eq [os_argc] 3] [[ss_need c [r_bytes_equal [os_arg 1] 'dependencies'] 'unknown pointer command'] [r_file_write c [os_arg 2] [ps_dependencies c]] [ret]]]
+  [ss_need c [eq [os_argc] 6] 'usage: pointer_steps generate|compare compiler.trc CODE DEPENDENCIES DIRECTORY']
+  [let generate [r_bytes_equal [os_arg 1] 'generate']] [ss_need c [either generate [r_bytes_equal [os_arg 1] 'compare']] 'unknown pointer command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [ss_need c [r_bytes_equal [r_sha256_hex c [getm frozen 2]] ss_manifest_pin] 'pointer compiler manifest pin differs']
+  [let dep [r_file_read c [os_arg 4] 4194304]] [ss_need c [r_bytes_equal dep [ps_dependencies c]] 'pointer dependency descriptor differs from checked closure']
+  [let code [r_file_read c [os_arg 3] 4194304]] [let tool [r_file_read c [os_arg 0] 33554432]] [let artifacts [ps_bundle c frozen code dep tool]] [let directory [os_arg 5]]
+  [ps_revalidate c frozen code dep tool]
+  [if generate [[r_fresh_directory c directory]]]
+  [for pass 0 2 [
+   [if [either [not generate] [eq pass 1]] [[let names [os_list directory 16384]] [ss_need c [ne names nil] 'pointer directory listing failed'] [ss_need c [eq [len names] [r_refvec_len artifacts]] 'pointer bundle contains missing or extra members']]]
+   [for i 0 [r_refvec_len artifacts] [
+    [let row [r_refvec_get c artifacts i]] [let path [r_path_join c directory [getm row 1]]]
+    [if [both generate [eq pass 0]] [[r_file_write c path [getm row 2]]] [[r_compare_bytes c [getm row 2] [r_file_read c path 67108864] [getm row 0]]]]
+   ]]
+  ]]
+  [ps_revalidate c frozen code dep tool] [r_write_text c 1 '!1 (format trame.pointer-result/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'pointer stdout flush failed'] [ret]
+ ]]
+ [fn main u64 [] [[let c [r_context 0]] [let caught [r_refs c 1]] [attempt [ps_cli c] caught] [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]] [return 0]]]
+])
