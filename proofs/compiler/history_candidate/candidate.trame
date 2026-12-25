@@ -1,0 +1,55 @@
+!s2 (name HistoryCandidateDispatch decls [
+ [fn r_sel_prepare v [q:m domains hypotheses conclusion] [
+  [let p [getm q 0]] [let c [getm p 0]]
+  [let d [r_p_count p domains]] [let h [r_p_count p hypotheses]]
+  [let expanded [both [eq d 17] [eq h 11]]]
+  [let component [either [both [eq d 18] [either [eq h 6] [eq h 4]]] [both [eq d 17] [eq h 1]]]]
+  [r_need c [either expanded component] r_unsupported 0 0 'history input is outside expanded17/11 or local18/6,18/4,17/1 profiles']
+  [r_need c [eq [getm q 5] nil] r_unsupported 0 0 'history CLI accepts one independently selected root at a time']
+  [putm q 5 [r_alloc c 8]] [ret]
+ ]]
+ [fn r_sel_prove u64 [q:m domains hypotheses conclusion] [
+  [let p [getm q 0]] [let d [r_p_count p domains]] [let h [r_p_count p hypotheses]]
+  [if [eq d 18] [
+   [if [eq h 6] [[return [r_ha_prove q domains hypotheses conclusion]]]]
+   [return [r_ht_prove q domains hypotheses conclusion]]
+  ]]
+  [if [eq h 1] [
+   [if [r_p_form p conclusion 'imp' 3] [
+    [r_h_stage q 14]
+    [return [r_h_induction_lemma q domains [r_p_at p hypotheses 0] [r_p_at p conclusion 1] [r_p_at p conclusion 2]]]
+   ]]
+   [return [r_h_initial q domains hypotheses conclusion 0]]
+  ]]
+  [r_p_shape p conclusion 'all' 3] [let body [r_p_at p conclusion 2]]
+  [if [r_p_form p body 'imp' 3] [[return [r_h_step_prove q domains hypotheses conclusion]]]]
+  [r_p_shape p body 'and' 3]
+  [let shape [r_h_inst_shape p conclusion]] [let step [r_h_step_formula p shape]]
+  [let step_proof [r_h_step_prove q domains hypotheses step]]
+  [r_h_stage q 14]
+  [return [r_h_cut_instantiation q domains hypotheses step conclusion step_proof]]
+ ]]
+ [fn r_h_inputs v [c:m problem:m goals:m state:m] [
+  [r_need c [both [le [len problem] r_sel_max_bytes] [le [len goals] r_sel_max_bytes]] r_unsupported 0 0 'history input exceeds four MiB']
+  [let original [r_m1_parse c problem]] [putm state 0 original] [r_sel_binding c original goals]
+  [let parser [r_m1_parse c goals]] [putm state 1 parser] [let root [r_root parser]] [r_m1_list c parser root]
+  [let valid [eq [r_node_get parser root 48] 1]]
+  [if valid [
+   [let row [r_child parser root 0]] [r_m1_list c parser row]
+   [r_need c [eq [r_node_get parser row 48] 2] r_invalid 0 0 'history selected row is not a pair']
+   [let name [r_m1_string c parser [r_child parser row 0]]]
+   [set valid [r_p_one_of name 'simulation-history-step simulation-history-instantiation history-component.active-update history-component.terminal-stutter history-component.initial history-component.induction']]
+  ]]
+  [r_need c valid r_unsupported 0 0 'history CLI requires exactly one supported independently selected history root']
+  [ret]
+ ]]
+ [fn r_sim_package m [c:m problem:m goals:m] [
+  [let state [r_refs c 2]] [let caught [r_refs c 1]]
+  [attempt [r_h_inputs c problem goals state] caught]
+  [for index 0 2 [[if [ne [getm state index] nil] [[r_parser_drop [getm state index]]]]]]
+  [drop state] [let failure [getm caught 0]] [drop caught]
+  [if [ne failure nil] [[raise failure]]]
+  [return [r_h_generate c problem goals]]
+ ]]
+ [fn r_sim_package_drop v [package:m] [[r_sel_package_drop package] [ret]]]
+])

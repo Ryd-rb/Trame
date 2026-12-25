@@ -1,0 +1,32 @@
+!s2 (name HistoryInitialConstruction decls [
+ [fn r_h_initial u64 [q:m domains hypotheses conclusion depth] [
+  [let p [getm q 0]] [let nodes [get64 [getm q 1] 0]] [let c [getm p 0]]
+  [r_need c [lt depth 64] r_unsupported 0 depth 'history initial construction exceeds depth']
+  [if [r_tc_available p hypotheses conclusion] [[return [r_tc_assume p nodes domains hypotheses conclusion]]]]
+  [if [r_p_form p conclusion 'and' 3] [
+   [let left [r_h_initial q domains hypotheses [r_p_at p conclusion 1] [add depth 1]]]
+   [let right [r_h_initial q domains hypotheses [r_p_at p conclusion 2] [add depth 1]]]
+   [return [r_sim_pair q domains hypotheses left right]]
+  ]]
+  [if [r_p_form p conclusion 'imp' 3] [
+   [let premise [r_p_at p conclusion 1]] [let target [r_p_at p conclusion 2]]
+   [let negative [r_p_apply2 p 'eq' premise [r_p_bool p -]]]
+   [r_need c [r_tc_available p hypotheses negative] r_unsupported 0 0 'history initial conditional lacks actual false-done equality']
+   [let local [r_tc_append p hypotheses premise]]
+   [let eq [r_tc_assume p nodes domains local negative]]
+   [let fact [r_tc_assume p nodes domains local premise]]
+   [let false_proof [r_sim_substitute q domains local eq fact [r_cg_variable p 0] [r_p_bool p -]]]
+   [let absurd [r_sim_emit q 'absurd' [r_cg_reference p false_proof] [r_p_list p] domains local target]]
+   [return [r_sim_intro q domains hypotheses premise target absurd]]
+  ]]
+  [r_p_shape p conclusion 'eq' 3]
+  [let first [r_p_at p conclusion 1]] [let second [r_p_at p conclusion 2]]
+  [let zero [r_p_apply1 p 'n' [r_p_text p '0']]] [let constant zero]
+  [if [not [r_tc_available p hypotheses [r_p_apply2 p 'eq' first zero]]] [[set constant [r_p_bool p -]]]]
+  [let a [r_p_apply2 p 'eq' first constant]] [let b [r_p_apply2 p 'eq' second constant]]
+  [r_need c [both [r_tc_available p hypotheses a] [r_tc_available p hypotheses b]] r_unsupported 0 0 'history initial equality lacks its two literal equations']
+  [let pa [r_tc_assume p nodes domains hypotheses a]] [let pb [r_tc_assume p nodes domains hypotheses b]]
+  [let reverse [r_tc_symmetric p nodes domains hypotheses second constant pb]]
+  [return [r_tc_transitive p nodes domains hypotheses first constant second pa reverse]]
+ ]]
+])
