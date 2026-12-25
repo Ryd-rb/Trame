@@ -1,0 +1,80 @@
+!s2 (name RecoveryMonitorServices decls [
+ [fn r_mo_object m [machine:m identity] [
+  [if [ge identity [r_refvec_len [getm machine 5]]] [[let failed [r_mo_fault machine 5 '']] [return nil]]]
+  [return [r_refvec_get [r_mo_c machine] [getm machine 5] identity]]
+ ]]
+ [fn r_mo_memory b [machine:m identity offset low high type store:b] [
+  [let c [r_mo_c machine]] [let region [r_mo_object machine identity]] [if [eq region nil] [[return -]]]
+  [let bytes [getm region 1]] [let marks [getm region 2]] [let fields [getm region 0]] [let width [r_type_bytes type]]
+  [if [either [gt offset [len bytes]] [gt width [sub [len bytes] offset]]] [[return [r_mo_fault machine 8 'bounds']]]]
+  [if [either [lt [get64 fields 0] width] [ne [rem offset width] 0]] [[return [r_mo_fault machine 7 '']]]]
+  [let grant [get64 fields [select store 32 24]]] [let permission [get64 fields [select store 16 8]]]
+  [if [either [eq permission 0] [either [gt offset grant] [gt width [sub grant offset]]]] [[return [r_mo_fault machine 8 'grant']]]]
+  [let scratch [getm machine 13]]
+  [if store [
+   [if [both [eq type 1] [either [ne high 0] [gt low 1]]] [[return [r_mo_fault machine 12 '']]]]
+   [r_w_trim scratch 0 low high [r_type_width type]] [set low [get64 scratch 0]] [set high [get64 scratch 8]]
+  ] [
+   [set low 0] [set high 0]
+   [for index 0 width [
+    [if [eq [get8 marks [add offset index]] 0] [[return [r_mo_fault machine 9 '']]]]
+    [let byte [shl [get8 bytes [add offset index]] [mul [rem index 8] 8]]]
+    [if [lt index 8] [[set low [or low byte]]] [[set high [or high byte]]]]
+   ]]
+   [if [both [eq type 1] [gt low 1]] [[return [r_mo_fault machine 12 '']]]]
+   [r_w_set scratch 0 low high]
+  ]]
+  [if store [
+   [for index 0 width [
+    [let value [select [lt index 8] low high]] [put8 bytes [add offset index] [and [lsr value [mul [rem index 8] 8]] 255]] [put8 marks [add offset index] 1]
+   ]]
+  ]]
+  [put64 [getm machine 3] 112 [select store 4 3]] [let event [getm machine 10]] [put64 [getm event 0] 0 0]
+  [r_buffer_u64 c event identity] [r_buffer_u64 c event offset] [r_buffer_u64 c event width] [r_buffer_u64 c event low] [r_buffer_u64 c event high] [return +]
+ ]]
+ [fn r_mo_cast b [machine:m low high from to] [
+  [let scratch [getm machine 13]] [let negative [r_w_sign low high from]] [r_w_magnitude scratch 32 low high from]
+  [if [both negative [not [r_type_signed to]]] [[return [r_mo_fault machine 10 'cast']]]]
+  [if [r_type_signed to] [
+   [r_w_left scratch 48 1 0 [sub [r_type_width to] 1]] [if [not negative] [[r_w_minus scratch 48 [get64 scratch 48] [get64 scratch 56] 1 0]]]
+  ] [
+   [r_w_mask scratch 48 [r_type_width to]]
+  ]]
+  [if [r_w_less [get64 scratch 48] [get64 scratch 56] [get64 scratch 32] [get64 scratch 40]] [[return [r_mo_fault machine 10 'cast']]]]
+  [if negative [[r_w_negative scratch 0 [get64 scratch 32] [get64 scratch 40]]] [[r_w_set scratch 0 [get64 scratch 32] [get64 scratch 40]]]]
+  [r_w_trim scratch 0 [get64 scratch 0] [get64 scratch 8] [r_type_width to]] [return +]
+ ]]
+ [fn r_mo_service_value b [machine:m operation from to] [
+  [let state [getm machine 3]] [let scratch [getm machine 13]]
+  [let al [r_mo_read machine 4096]] [let ah [r_mo_read machine 4104]] [let bl [r_mo_read machine 4112]] [let bh [r_mo_read machine 4120]]
+  [if [ne [get64 state 0] 0] [[return -]]]
+  [if [le operation 18] [
+   [if [eq from 2] [
+    [if [ne operation 15] [[return [r_mo_fault machine 4 '']]]]
+    [r_w_set scratch 0 [select [r_w_equal al ah bl bh] 1 0] 0] [return +]
+   ]]
+   [return [r_mo_integer machine operation al ah bl bh from]]
+  ]]
+  [if [eq operation 19] [[return [r_mo_cast machine al ah from to]]]]
+  [if [eq operation 20] [[r_w_trim scratch 0 al ah [r_type_width to]] [return +]]]
+  [if [eq operation 21] [
+   [if [either [ne ah 0] [gt al 1]] [[return [r_mo_fault machine 12 '']]]]
+   [let at [select [ne al 0] 4112 4128]] [r_w_set scratch 0 [r_mo_read machine at] [r_mo_read machine [add at 8]]] [return [eq [get64 state 0] 0]]
+  ]]
+  [if [eq operation 22] [
+   [let region [r_mo_object machine al]] [if [eq region nil] [[return -]]] [let size [len [getm region 1]]] [let negative [r_w_bit bl bh 127]]
+   [if negative [[r_w_negative scratch 32 bl bh]] [[r_w_set scratch 32 bl bh]]]
+   [let amount [get64 scratch 32]] [let valid [both [le ah size] [eq [get64 scratch 40] 0]]]
+   [if valid [[set valid [select negative [le amount ah] [le amount [sub size ah]]]]]]
+   [if [not valid] [[return [r_mo_fault machine 6 '']]]]
+   [r_w_set scratch 0 al [select negative [sub ah amount] [add ah amount]]] [return +]
+  ]]
+  [if [eq operation 23] [
+   [let region [r_mo_object machine al]] [if [eq region nil] [[return -]]]
+   [if [gt ah [len [getm region 1]]] [[return [r_mo_fault machine 6 '']]]]
+   [r_w_set scratch 0 ah 0] [return +]
+  ]]
+  [if [either [eq operation 24] [eq operation 25]] [[return [r_mo_memory machine al ah bl bh to [eq operation 25]]]]]
+  [return [r_mo_fault machine 4 '']]
+ ]]
+])

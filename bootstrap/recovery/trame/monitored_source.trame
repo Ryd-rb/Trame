@@ -59,11 +59,11 @@
    [let row [r_node_get parser decls 32]] [let ordinal 0]
    [while [ne row 0] [
     [let name [r_name parser [r_child parser row 1]]] [let tag [r_text parser [r_child parser row 0]]]
-    [if [eq [add index 1] count] [[let added [r_map_insert c root_names name 0]]]]
+    [if [eq [add index 1] count] [[let root_added [r_map_insert c root_names name 0]]]]
     [if [r_bytes_equal tag 'fn'] [
      [r_arity parser row 6] [let definition [r_refs c 4]] [let fields [r_alloc c 24]] [put64 fields 0 index] [put64 fields 8 ordinal] [put64 fields 16 row]
      [putm definition 0 fields] [putm definition 1 name] [putm definition 2 [r_name parser [r_child parser row 4]]]
-     [let added [r_map_insert c [getm part 6] name [r_refvec_len definitions]]] [r_refvec_push c definitions definition]
+     [let defined [r_map_insert c [getm part 6] name [r_refvec_len definitions]]] [r_refvec_push c definitions definition]
     ] [
      [r_need c [r_bytes_equal tag 'import'] r_unsupported index [r_node_get parser row 8] 'monitored closed scalar source excludes this declaration']
      [r_arity parser row 4] [r_need c [r_bytes_equal [r_text parser [r_child parser row 2]] 'procedure'] r_unsupported index [r_node_get parser row 8] 'monitored service import denied']
@@ -108,7 +108,7 @@
    [let part [r_ss_part subject [r_words_get c pending head]]] [set head [add head 1]] [let dependencies [getm part 8]]
    [for index 0 [r_words_len dependencies] [
     [let provider [r_words_get c dependencies index]]
-    [if [eq [get8 reached provider] 0] [[put8 reached provider 1] [let added [r_words_push c pending provider]]]]
+    [if [eq [get8 reached provider] 0] [[put8 reached provider 1] [set added [r_words_push c pending provider]]]]
    ]]
   ]]
   [for index 0 count [[r_need c [ne [get8 reached index] 0] r_invalid index 0 'monitored source module disconnected from root imports']]]

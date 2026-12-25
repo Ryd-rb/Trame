@@ -1,0 +1,73 @@
+!s2 (name RecoveryMonitorResult decls [
+ [fn r_monitor_wide_decimal m [c:m low high type] [
+  [let negative [r_w_sign low high type]] [let scratch [r_alloc c 64]] [r_w_magnitude scratch 0 low high type]
+  [set low [get64 scratch 0]] [set high [get64 scratch 8]] [let reversed [r_alloc c 40]] [let count 0]
+  [while + [
+   [r_w_divide scratch 16 low high 10 0] [put8 reversed count [add 48 [get64 scratch 32]]] [set count [add count 1]]
+   [set low [get64 scratch 16]] [set high [get64 scratch 24]] [if [r_w_zero low high] [[break]]]
+  ]]
+  [let out [r_buffer c 41 41]] [if negative [[r_buffer_byte c out 45]]]
+  [for index 0 count [[r_buffer_byte c out [get8 reversed [sub [sub count 1] index]]]]]
+  [drop reversed] [drop scratch] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_monitor_fault_name m [code] [
+  [if [eq code 0] [[return 'ok']]] [if [eq code 1] [[return 'image']]] [if [eq code 2] [[return 'fuel']]] [if [eq code 3] [[return 'storage']]]
+  [if [eq code 4] [[return 'type']]] [if [eq code 5] [[return 'identity']]] [if [eq code 6] [[return 'bounds']]] [if [eq code 7] [[return 'alignment']]]
+  [if [eq code 8] [[return 'grant']]] [if [eq code 9] [[return 'uninitialized']]] [if [eq code 10] [[return 'overflow']]] [if [eq code 11] [[return 'shift']]] [return 'boolean']
+ ]]
+ [fn r_monitor_hex_prefix v [c:m out:m bytes:m count] [
+  [let text [r_alloc c [mul count 2]]]
+  [for index 0 count [[let byte [get8 bytes index]] [put8 text [mul index 2] [r_hex_byte [lsr byte 4]]] [put8 text [add [mul index 2] 1] [r_hex_byte [and byte 15]]]]]
+  [r_atom c out text] [drop text] [ret]
+ ]]
+ [fn r_monitor_initialized_prefix u64 [c:m region:m index] [
+  [let marks [getm region 2]] [let prefix 0] [while [both [lt prefix [len marks]] [ne [get8 marks prefix] 0]] [[set prefix [add prefix 1]]]]
+  [for at prefix [len marks] [[r_need c [eq [get8 marks at] 0] r_unsupported index at 'sparse final initialization mask cannot be represented']]] [return prefix]
+ ]]
+ [fn r_monitored_result m [source:m raw:m] [
+  [let program [getm source 1]] [let c [getm program 0]] [let input [r_monitor_job_mode source raw +]] [let vm [r_monitor_original source input -]] [let state [getm vm 1]] [let fault [get64 state 0]]
+  [r_need c [not [either [eq fault 1] [either [eq fault 3] [eq fault 4]]]] r_unsupported 0 [get64 state 16] 'monitored invocation exceeds supported image/frame/type resources']
+  [let prefixes [r_alloc c [mul [r_refvec_len [getm vm 5]] 8]]]
+  [for index 0 [r_refvec_len [getm vm 5]] [[put64 prefixes [mul index 8] [r_monitor_initialized_prefix c [r_refvec_get c [getm vm 5] index] index]]]]
+  [let status [r_monitor_fault_name fault]] [if [both [ne fault 0] [ne [getm vm 13] nil]] [[set status [getm vm 13]]]]
+  [let out [r_buffer c 4096 67108864]] [r_buffer_text c out '!1 (buffers [']
+  [for index 0 [r_refvec_len [getm vm 5]] [
+   [if [ne index 0] [[r_buffer_byte c out 32]]]
+   [let region [r_refvec_get c [getm vm 5] index]] [let prefix [get64 prefixes [mul index 8]]]
+   [if [ne fault 0] [[set region [r_refvec_get c [getm input 2] index]] [set prefix [r_monitor_initialized_prefix c region index]]]]
+   [let metadata [getm region 0]] [r_buffer_byte c out 91] [r_buffer_nat c out [len [getm region 1]]] [r_buffer_byte c out 32] [r_monitor_hex_prefix c out [getm region 1] prefix]
+   [r_buffer_byte c out 32] [r_buffer_nat c out [get64 metadata 24]] [r_buffer_byte c out 32] [r_buffer_nat c out [get64 metadata 32]] [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_text c out '] format rivo.result/1 returns [']
+  [if [eq fault 0] [
+   [for index 0 [get64 state 56] [
+    [if [ne index 0] [[r_buffer_byte c out 32]]] [let type [get64 [getm vm 9] [mul index 8]]] [let low [get64 [getm vm 10] [mul index 16]]] [let high [get64 [getm vm 10] [add [mul index 16] 8]]]
+    [if [eq type 1] [[r_buffer_text c out [select [ne low 0] '[bool +]' '[bool -]']]] [
+     [if [eq type 2] [
+      [r_buffer_text c out '[ptr '] [r_buffer_nat c out high] [r_buffer_byte c out 32] [r_buffer_nat c out low] [r_buffer_byte c out 93]
+     ] [
+      [let text [r_monitor_wide_decimal c low high type]] [r_buffer_text c out '[int '] [r_atom c out text] [r_buffer_byte c out 93] [drop text]
+     ]]
+    ]]
+   ]]
+  ]]
+  [r_buffer_text c out '] status '] [r_buffer_text c out status] [r_buffer_text c out ' ticks '] [r_buffer_nat c out [get64 state 8]] [r_buffer_text c out ' trace [']
+  [let logical [r_monitor_logical source]] [let words [r_map c [r_refvec_len logical]]] [let keys [r_refs c [r_refvec_len logical]]]
+  [for index 0 [r_refvec_len logical] [
+   [let instruction [r_refvec_get c logical index]] [let key [r_alloc c 8]] [put64 key 0 [get64 [getm instruction 0] r_ins_word]] [putm keys index key] [let added [r_map_insert c words key index]]
+   [r_need c added r_internal 0 index 'monitored source trace word repeats']
+  ]]
+  [let events [getm [getm [getm vm 6] 7] 0]] [let bytes [getm events 1]] [let cursor 0] [let ticks 0] [let key [r_alloc c 8]] [let subject [getm source 0]]
+  [while [le [add cursor 8] [r_buffer_len events]] [
+   [let word [get64 bytes cursor]] [set cursor [add cursor 8]] [let kind [lsr word 56]] [if [eq kind 255] [[break]]]
+   [r_need c [le kind 4] r_internal 0 cursor 'source event kind outside monitored observation'] [put64 key 0 [and word 0x00ffffffffffffff]] [let index [r_map_find c words key]]
+   [r_need c [ne index r_none] r_internal 0 cursor 'source trace word lacks original site'] [let site [r_ss_site subject index]]
+   [if [ne ticks 0] [[r_buffer_byte c out 32]]] [set ticks [add ticks 1]] [r_buffer_byte c out 91]
+   [r_atom c out [getm site 1]] [r_buffer_byte c out 32] [r_atom c out [getm site 2]] [r_buffer_byte c out 32] [r_atom c out [getm site 3]] [r_buffer_byte c out 93]
+   [if [ge kind 3] [[r_need c [le 40 [sub [r_buffer_len events] cursor]] r_internal 0 cursor 'monitored memory observation is truncated'] [set cursor [add cursor 40]]]]
+  ]]
+  [r_need c [eq ticks [get64 state 8]] r_internal 0 ticks 'source trace tick count mismatch'] [r_buffer_text c out '])']
+  [drop key] [r_map_drop words] [for index 0 [len keys] [[drop [getm keys index]]]] [drop keys] [r_refvec_drop logical]
+  [drop prefixes] [r_monitor_original_drop vm] [r_monitor_input_drop c input] [return [r_buffer_finish c out]]
+ ]]
+])

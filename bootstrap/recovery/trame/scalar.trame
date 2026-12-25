@@ -1,5 +1,8 @@
 !s2 (name RecoveryScalar decls [
  [fn r_vm_fault v [vm:m code] [[put64 [getm vm 1] 0 code] [ret]]]
+ [fn r_vm_fault_named v [vm:m code reason:m] [
+  [r_vm_fault vm code] [if [gt [len vm] 13] [[putm vm 13 reason]]] [ret]
+ ]]
  [fn r_vm_arithmetic b [vm:m opcode al ah bl bh code] [
   [let scratch [getm vm 7]] [let width [r_type_width code]]
   [r_w_trim scratch 0 al ah width] [r_w_trim scratch 16 bl bh width]
@@ -35,7 +38,7 @@
    [r_w_trim scratch 0 [get64 scratch 0] [get64 scratch 8] width] [return +]
   ]]
   [if [either [eq opcode 11] [eq opcode 12]] [
-   [if [r_w_zero bl bh] [[r_vm_fault vm 10] [return -]]]
+   [if [r_w_zero bl bh] [[r_vm_fault_named vm 10 'division-by-zero'] [return -]]]
    [r_w_magnitude scratch 32 al ah code] [r_w_magnitude scratch 48 bl bh code]
    [r_w_divide scratch 64 [get64 scratch 32] [get64 scratch 40] [get64 scratch 48] [get64 scratch 56]]
    [if [both [r_type_signed code] [both [eq sa sb] [r_w_bit [get64 scratch 64] [get64 scratch 72] [sub width 1]]]] [[r_vm_fault vm 10] [return -]]]
@@ -68,13 +71,13 @@
  ]]
  [fn r_vm_cast b [vm:m low high source target] [
   [let scratch [getm vm 7]] [let negative [r_w_sign low high source]]
-  [if [both negative [not [r_type_signed target]]] [[r_vm_fault vm 10] [return -]]]
+  [if [both negative [not [r_type_signed target]]] [[r_vm_fault_named vm 10 'cast'] [return -]]]
   [r_w_magnitude scratch 32 low high source]
   [if [r_type_signed target] [
    [r_w_left scratch 48 1 0 [sub [r_type_width target] 1]]
    [if [not negative] [[r_w_minus scratch 48 [get64 scratch 48] [get64 scratch 56] 1 0]]]
   ] [[r_w_mask scratch 48 [r_type_width target]]]]
-  [if [r_w_less [get64 scratch 48] [get64 scratch 56] [get64 scratch 32] [get64 scratch 40]] [[r_vm_fault vm 10] [return -]]]
+  [if [r_w_less [get64 scratch 48] [get64 scratch 56] [get64 scratch 32] [get64 scratch 40]] [[r_vm_fault_named vm 10 'cast'] [return -]]]
   [if negative [[r_w_negative scratch 0 [get64 scratch 32] [get64 scratch 40]]] [[r_w_set scratch 0 [get64 scratch 32] [get64 scratch 40]]]]
   [r_w_trim scratch 0 [get64 scratch 0] [get64 scratch 8] [r_type_width target]]
   [return +]

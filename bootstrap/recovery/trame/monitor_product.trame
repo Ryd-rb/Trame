@@ -1,0 +1,78 @@
+!s2 (name RecoveryMonitorProduct decls [
+ [fn r_monitor_site v [c:m sites:m first end] [[let added [r_words_push c sites first]] [set added [r_words_push c sites end]] [ret]]]
+ [fn r_monitor_product m [source:m] [
+  [let subject [getm source 0]] [let program [getm source 1]] [let c [getm program 0]] [let blocks_count 0]
+  [for index 0 [r_refvec_len [getm program 4]] [[set blocks_count [add blocks_count [r_refvec_len [getm [r_function program index] 6]]]]]]
+  [let blocks [r_alloc c [mul blocks_count 8]]] [let code [r_buffer c 4096 4194304]] [let map [r_buffer c 4096 1048576]]
+  [let fixes [r_words c 256 524288]] [let sites [r_words c 256 32772]] [let occurrence 0]
+  [r_monitor_hex c code '48c70700000000e8'] [let entry [r_function program [get64 [getm program 6] 0]]]
+  [r_monitor_relative c code fixes [get64 [getm [r_block program entry 0] 0] r_block_ordinal] 1] [r_monitor_jump c code fixes 0 2] [r_monitor_site c sites 0 [r_buffer_len code]]
+  [for index 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program index]]
+   [for block_index 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function block_index]] [put64 blocks [mul [get64 [getm block 0] r_block_ordinal] 8] [r_buffer_len code]]
+    [for ordinal 0 [r_refvec_len [getm block 3]] [
+     [let instruction [r_refvec_get c [getm block 3] ordinal]] [let fields [getm instruction 0]] [let opcode [get64 fields r_ins_opcode]]
+     [let start [r_buffer_len code]] [let operands [getm instruction 3]] [let count [get64 fields r_ins_arguments]] [let results [get64 fields r_ins_results]]
+     [r_monitor_hex c code '48837f10000f84'] [r_monitor_relative c code fixes 0 3]
+     [if [eq opcode 3] [
+      [r_monitor_stage c code operands] [r_monitor_tick c code] [r_monitor_service c code 130 count] [r_buffer_byte c code 195]
+     ] [
+      [if [eq opcode 4] [
+       [r_monitor_edge c code fixes program function [r_refvec_get c [getm instruction 4] 0]]
+      ] [
+       [if [eq opcode 5] [
+        [r_monitor_stage c code operands] [r_monitor_hex c code '80bf00100000000f84'] [let false_fix [r_words_len fixes]] [r_monitor_relative c code fixes 0 0]
+        [r_monitor_edge c code fixes program function [r_refvec_get c [getm instruction 4] 0]] [r_words_set c fixes [add false_fix 1] [r_buffer_len code]]
+        [r_monitor_edge c code fixes program function [r_refvec_get c [getm instruction 4] 1]]
+       ] [
+        [if [eq opcode 33] [
+         [r_monitor_stage c code operands] [r_monitor_tick c code]
+         [r_monitor_service c code [add 129 [add [mul count 256] [mul results 65536]]] [add 48 [mul [get64 fields r_ins_destination] 16]]]
+         [r_buffer_byte c code 232] [let callee [r_function program [get64 fields r_ins_qualifier]]]
+         [r_monitor_relative c code fixes [get64 [getm [r_block program callee 0] 0] r_block_ordinal] 1] [r_monitor_jump c code fixes [add occurrence 1] 4]
+        ] [
+         [r_monitor_stage c code operands] [let first_type [r_argument_type instruction 0]]
+         [let inline_value [either [eq first_type 1] [both [ge first_type 3] [le first_type 6]]]]
+         [set inline_value [both inline_value [either [eq opcode 19] [either [eq opcode 21] [either [eq opcode 22] [both [ge opcode 23] [le opcode 25]]]]]]]
+         [if inline_value [
+          [r_monitor_hex c code '488b87'] [r_monitor_u32 c code 4096]
+          [let op [select [eq opcode 19] 35 [select [eq opcode 21] 51 [select [eq opcode 22] 11 59]]]]
+          [r_buffer_byte c code 72] [r_buffer_byte c code op] [r_buffer_byte c code 135] [r_monitor_u32 c code 4112]
+          [if [ge opcode 23] [
+           [r_buffer_byte c code 15] [r_buffer_byte c code [select [eq opcode 24] 148 [select [eq opcode 23] 146 150]]] [r_monitor_hex c code 'c00fb6c0']
+          ]]
+          [r_monitor_hex c code '488987'] [r_monitor_u32 c code [add 48 [mul [get64 fields r_ins_destination] 16]]]
+         ] [
+          [let result_type [select [eq opcode 32] [sub [get64 fields r_ins_qualifier] 1] [sub [get64 [getm instruction 2] 0] 1]]]
+          [let id [add [r_monitor_service_id c opcode] [add [mul [sub first_type 1] 256] [mul result_type 65536]]]]
+          [r_monitor_service c code id [add 48 [mul [get64 fields r_ins_destination] 16]]]
+         ]]
+         [r_monitor_tick c code] [r_monitor_jump c code fixes [add occurrence 1] 4]
+        ]]
+       ]]
+      ]]
+     ]]
+     [r_need c [lt occurrence [r_refvec_len [getm subject 3]]] r_internal 0 occurrence 'monitored source occurrence inventory mismatch']
+     [let origin [getm [r_ss_site subject occurrence] 0]] [for slot 0 5 [[r_buffer_u64 c map [get64 origin [mul slot 8]]]]]
+     [r_buffer_u64 c map start] [r_buffer_u64 c map [r_buffer_len code]] [r_buffer_u64 c map [select [eq opcode 31] 1 [select [eq opcode 32] 2 0]]]
+     [r_monitor_site c sites start [r_buffer_len code]] [set occurrence [add occurrence 1]]
+    ]]
+   ]]
+  ]]
+  [r_need c [eq occurrence [r_refvec_len [getm subject 3]]] r_internal 0 occurrence 'monitored source occurrence inventory has surplus']
+  [let fuel [r_buffer_len code]] [r_monitor_hex c code '48c70701000000'] [r_monitor_site c sites fuel [r_buffer_len code]]
+  [for index 0 [div [r_words_len fixes] 3] [
+   [let at [r_words_get c fixes [mul index 3]]] [let target [r_words_get c fixes [add [mul index 3] 1]]] [let kind [r_words_get c fixes [add [mul index 3] 2]]]
+   [if [eq kind 1] [[set target [get64 blocks [mul target 8]]]]]
+   [if [eq kind 2] [[set target [r_buffer_len code]]]]
+   [if [eq kind 3] [[set target fuel]]]
+   [if [eq kind 4] [[set target [r_words_get c sites [mul [add target 1] 2]]]]]
+   [let delta [sub [cast i64 target] [cast i64 [add at 4]]]]
+   [r_need c [both [ge delta [bits i64 0xffffffff80000000]] [le delta [cast i64 2147483647]]] r_unsupported 0 at 'monitor rel32 exceeds bound']
+   [let encoded [bits u64 delta]] [for byte 0 4 [[put8 [getm code 1] [add at byte] [and [lsr encoded [mul byte 8]] 255]]]]
+  ]]
+  [drop blocks] [r_buffer_drop fixes] [let result [r_refs c 3]] [putm result 0 [r_buffer_finish c code]] [putm result 1 [r_buffer_finish c map]] [putm result 2 [r_buffer_finish c sites]] [return result]
+ ]]
+ [fn r_monitor_product_drop v [product:m] [[drop [getm product 0]] [drop [getm product 1]] [drop [getm product 2]] [drop product] [ret]]]
+])

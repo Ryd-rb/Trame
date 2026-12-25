@@ -1,6 +1,6 @@
 !s2 (name RecoveryInterpreter decls [
  [fn r_vm_new m [program:m sink:m fuel] [
-  [let c [getm program 0]] [let vm [r_refs c 12]] [let state [r_alloc c 112]]
+  [let c [getm program 0]] [let vm [r_refs c 14]] [let state [r_alloc c 112]]
   [put64 state 16 r_none] [put64 state 24 fuel] [put64 state 48 r_none]
   [put64 state 64 256] [put64 state 72 65536] [put64 state 80 256]
   [putm vm 0 program] [putm vm 1 state] [putm vm 2 [r_alloc c 1048576]]
@@ -23,11 +23,29 @@
  [fn r_vm_commit v [vm:m instruction:m] [
   [let state [getm vm 1]]
   [if [ne [getm vm 11] nil] [[r_vm_trace_record vm]]]
+  [if [both [gt [len vm] 12] [ne [getm vm 12] nil]] [[r_vm_values_record vm instruction]]]
   [put64 state 8 [add [get64 state 8] 1]]
   [if [ne [getm vm 6] nil] [
    [r_event_record [getm vm 6] [getm vm 8] [get64 state 104] [get64 [getm instruction 0] r_ins_word]]
   ]]
   [ret]
+ ]]
+ [fn r_vm_values v [vm:m maximum] [
+  [let c [getm [getm vm 0] 0]]
+  [r_need c [both [gt [len vm] 12] [both [eq [get64 [getm vm 1] 96] 0] [eq [getm vm 12] nil]]] r_internal 0 0 'completed-value observation must be selected before invocation']
+  [putm vm 12 [r_buffer c [r_min maximum 4096] maximum]] [ret]
+ ]]
+ [fn r_vm_values_record v [vm:m instruction:m] [
+  [let c [getm [getm vm 0] 0]] [let output [getm vm 12]] [let fields [getm instruction 0]]
+  [let op [get64 fields r_ins_opcode]] [let count 0] [let source [getm vm 2]] [let offset 0]
+  [if [eq op 3] [[set count [get64 fields r_ins_arguments]] [set source [getm vm 3]]]]
+  [if [both [ge op 8] [le op 32]] [
+   [set count [get64 fields r_ins_results]] [let frame [r_vm_frame vm]]
+   [set offset [mul [add [get64 [getm vm 4] [add frame 32]] [get64 fields r_ins_destination]] 16]]
+  ]]
+  [r_buffer_room c output [add 16 [mul count 16]]]
+  [r_buffer_u64 c output [get64 fields r_ins_word]] [r_buffer_u64 c output count]
+  [r_buffer_bytes c output source offset [mul count 16]] [ret]
  ]]
  [fn r_vm_trace v [vm:m capacity caseIndex] [
   [let c [getm [getm vm 0] 0]]
@@ -234,6 +252,7 @@
   [r_refvec_drop regions]
   [let trace [getm vm 11]]
   [if [ne trace nil] [[r_buffer_drop [getm trace 1]] [drop [getm trace 0]] [drop trace]]]
+  [if [both [gt [len vm] 12] [ne [getm vm 12] nil]] [[r_buffer_drop [getm vm 12]]]]
   [drop [getm vm 1]] [drop [getm vm 2]] [drop [getm vm 3]]
   [drop [getm vm 4]] [drop [getm vm 7]] [drop [getm vm 10]] [drop vm] [ret]
  ]]

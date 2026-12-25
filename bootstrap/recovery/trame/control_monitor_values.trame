@@ -1,0 +1,72 @@
+!s2 (name RecoveryControlMonitorValues decls [
+ [fn r_mc_source m [c:m raw:m] [[let lengths [r_alloc c 8]] [put64 lengths 0 [len raw]] [let source [r_monitor_source c raw lengths]] [drop lengths] [return source]]]
+ [fn r_mc_run m [c:m raw:m job:m] [
+  [let bundle [r_refs c 4]] [let source [r_mc_source c raw]] [putm bundle 0 source] [let product [r_monitor_product source]] [putm bundle 1 product]
+  [let input [r_monitor_job source job]] [putm bundle 2 input] [putm bundle 3 [r_monitor_correspondence source product [getm product 0] input]] [return bundle]
+ ]]
+ [fn r_mc_drop v [c:m bundle:m] [[r_mo_drop [getm bundle 3]] [r_monitor_input_drop c [getm bundle 2]] [r_monitor_product_drop [getm bundle 1]] [r_monitor_source_drop [getm bundle 0]] [drop bundle] [ret]]]
+ [fn r_mc_assert v [c:m bundle:m fault ticks] [
+  [let machine [getm bundle 3]] [let state [getm machine 3]] [r_test c [both [eq [get64 state 0] fault] [eq [get64 state 8] ticks]] 'actual monitor fault or committed logical prefix differs']
+  [if [ne fault 0] [[r_test c [both [eq [len [getm machine 11]] 0] [eq [getm machine 12] nil]] 'fault exposed successful typed monitor results']]] [ret]
+ ]]
+ [fn r_mc_echo m [] [[return '!s1 (name Echo entry echo decls [[fn echo [u8] [u8] C [[b [[x u8]] [] [s ret [x]]]]]])']]]
+ [fn r_mc_package m [c:m raw:m job:m descriptor:m] [
+  [let source [r_mc_source c raw]] [let product [r_monitor_product source]] [let files [r_refs c 11]] [putm files 0 [r_bytes_copy c raw 0 [len raw]]]
+  [let lengths [r_alloc c 8]] [put64 lengths 0 [len raw]] [putm files 1 lengths]
+  [let linked [getm [getm source 0] 5]] [putm files 2 [r_bytes_copy c linked 0 [len linked]]] [putm files 3 [r_bytes_copy c job 0 [len job]]]
+  [putm files 4 [r_monitor_sites source product descriptor]]
+  [if [r_bytes_equal job '!1 ~'] [
+   [putm files 5 [r_bytes_copy c '!1 ~' 0 4]]
+  ] [
+   [putm files 5 [r_monitored_result source job]]
+  ]]
+  [putm files 6 [r_bytes_copy c [getm product 1] 0 [len [getm product 1]]]] [putm files 7 [r_bytes_copy c [getm product 0] 0 [len [getm product 0]]]]
+  [let evidence [r_alloc c 56]] [for index 0 6 [[put64 evidence [mul index 8] [len [getm files [add index 2]]]]]] [put64 evidence 48 6] [putm files 8 evidence]
+  [putm files 9 [r_bytes_copy c descriptor 0 [len descriptor]]] [let names [r_monitor_names c -]] [putm files 10 [r_package_manifest c 'rivo.sys-x64/1' names files]] [drop names]
+  [r_monitor_product_drop product] [r_monitor_source_drop source] [return files]
+ ]]
+ [fn r_mc_files_drop v [files:m] [[for index 0 [len files] [[drop [getm files index]]]] [drop files] [ret]]]
+ [fn r_control_monitor_envelope v [c:m] [
+  [let source [r_mc_source c [r_mc_echo]]] [r_test c [r_bytes_equal [getm [getm source 0] 5] [r_mc_echo]] 'single monitored source bytes were normalized']
+  [let product [r_monitor_product source]] [r_test c [both [eq [len [getm product 0]] 84] [both [eq [len [getm product 2]] 48] [eq [len [getm product 1]] 64]]] 'public84-byte monitored echo template differs']
+  [let result [r_monitored_result source '!1 (args [[int \'255\']] buffers [] format rivo.job/1 fuel 1)']]
+  [r_test c [r_bytes_equal result '!1 (buffers [] format rivo.result/1 returns [[int \'255\']] status ok ticks 1 trace [[Echo echo s]])'] 'independent monitored echo result differs'] [drop result]
+  [set result [r_monitored_result source '!1 (args [[int \'255\']] buffers [] format rivo.job/1 fuel 0)']]
+  [r_test c [r_bytes_equal result '!1 (buffers [] format rivo.result/1 returns [] status fuel ticks 0 trace [])'] 'monitored fuel completed an unobserved instruction'] [drop result]
+  [let input [r_monitor_job source '!1 (args [[int \'1\']] buffers [] format rivo.job/1 fuel 1)']] [let caught [r_refs c 1]]
+  [for index 0 2 [
+   [let bytes [r_bytes_copy c [getm product 0] 0 [len [getm product 0]]]] [let at [select [eq index 0] 0 [sub [len bytes] 1]]] [put8 bytes at [xor [get8 bytes at] 1]]
+   [let observed [attempt [r_monitor_correspondence source product bytes input] caught]] [r_test c [both [ne [getm caught 0] nil] [r_bytes_equal [getm [getm caught 0] 1] 'divergence']] 'actual monitor cold wrapper/suffix mutation accepted'] [drop bytes]
+  ]]
+  [let bytes [r_concat c [getm product 0] '\u{0}']] [let decoded [attempt [r_monitor_decode c bytes] caught]] [r_test c [ne [getm caught 0] nil] 'monitor decoder ignored trailing byte'] [drop bytes]
+  [let vm [r_monitor_original source input -]] [r_test c [both [eq [getm vm 11] nil] [eq [getm vm 12] nil]] 'default original replay allocated a memory/value trace'] [r_monitor_original_drop vm]
+  [r_monitor_input_drop c input] [r_monitor_product_drop product] [r_monitor_source_drop source] [drop caught] [ret]
+ ]]
+ [fn r_control_monitor_echo v [c:m] [
+  [let raw '!s1 (name NativeEcho entry echo decls [[fn echo [u8] [u8] C [[b [[x u8]] [] [done ret [x]]]]]])']
+  [let source [r_mc_source c raw]] [let product [r_monitor_product source]]
+  [for value 0 256 [
+   [for fuel 0 2 [
+    [let job [r_buffer c 128 256]] [r_buffer_text c job '!1 (args [[int \''] [r_buffer_nat c job value] [r_buffer_text c job '\']] buffers [] format rivo.job/1 fuel '] [r_buffer_nat c job fuel] [r_buffer_byte c job 41]
+    [let raw [r_buffer_finish c job]] [let input [r_monitor_job source raw]] [let observed [r_monitor_correspondence source product [getm product 0] input]]
+    [r_test c [both [eq [get64 [getm observed 3] 0] [select [eq fuel 0] 2 0]] [eq [get64 [getm observed 3] 8] fuel]] 'actual monitor echo/fuel prefix differs']
+    [if [ne fuel 0] [[r_test c [both [eq [len [getm observed 11]] 16] [r_w_equal [get64 [getm observed 11] 0] [get64 [getm observed 11] 8] value 0]] 'actual monitor changed a u8 result']]]
+    [r_mo_drop observed] [r_monitor_input_drop c input] [drop raw]
+   ]]
+  ]]
+  [r_monitor_product_drop product] [r_monitor_source_drop source] [ret]
+ ]]
+ [fn r_control_monitor_calls v [c:m] [
+  [let raw '!s1 (name NativeCalls entry main decls [[fn swap [u8 u8] [u8 u8] C [[b [[x u8] [y u8]] [] [move go [next [y x]]]] [next [[a u8] [b u8]] [] [done ret [a b]]]]] [fn main [u8 u8] [u8 u8] D [[b [[x u8] [y u8]] [[call [[a u8] [b u8]] [call swap] [x y]]] [done ret [a b]]]]]])']
+  [let run [r_mc_run c raw '!1 (args [[int \'7\'] [int \'19\']] buffers [] format rivo.job/1 fuel 4)']] [r_mc_assert c run 0 4]
+  [let values [getm [getm run 3] 11]] [r_test c [both [eq [len values] 32] [both [r_w_equal [get64 values 0] [get64 values 8] 19 0] [r_w_equal [get64 values 16] [get64 values 24] 7 0]]] 'actual monitor call/return/parallel rebind differs']
+  [let observed [getm [getm run 3] 9]] [r_test c [eq [r_buffer_len observed] 128] 'completed-value hook omitted call/edge/return prefixes'] [r_mc_drop c run]
+  [let decision '!s1 (name NativeDecision entry choose decls [[fn choose [bool u8] [u8] C [[b [[test bool] [value u8]] [] [branch if test [done [value]] [done [value]]]] [done [[answer u8]] [] [ret ret [answer]]]]]])']
+  [for flag 0 2 [
+   [let out [r_buffer c 128 256]] [r_buffer_text c out '!1 (args [[bool '] [r_buffer_byte c out [select [eq flag 0] 43 45]] [r_buffer_text c out '] [int \'23\']] buffers [] format rivo.job/1 fuel 2)'] [let job [r_buffer_finish c out]]
+   [set run [r_mc_run c decision job]] [r_mc_assert c run 0 2] [let machine [getm run 3]] [r_test c [eq [get64 [getm machine 11] 0] 23] 'same-successor branch changed its returned value']
+   [r_test c [eq [lsr [get64 [getm [getm machine 8] 1] 0] 56] [select [eq flag 0] 1 2]] 'same-successor logical branch choice was erased'] [r_mc_drop c run] [drop job]
+  ]]
+  [ret]
+ ]]
+])

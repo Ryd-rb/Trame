@@ -1,0 +1,67 @@
+!s2 (name RecoveryMonitorSource decls [
+ [fn r_monitor_source m [c:m raw:m lengths:m] [
+  [r_need c [both [le [div [len lengths] 8] 64] [le [len raw] 4194304]] r_unsupported 0 0 'monitored source bounds exceeded']
+  [let subject [r_scheduled_subject c raw lengths]] [let linked [r_monitored_link subject 64 +]] [drop [getm subject 5]] [putm subject 5 linked]
+  [let size [r_alloc c 8]] [put64 size 0 [len linked]] [let result [r_refs c 3]] [putm result 0 subject] [putm result 1 [r_source_decode c linked size]] [putm result 2 size] [return result]
+ ]]
+ [fn r_monitor_source_drop v [source:m] [
+  [r_program_drop [getm source 1]] [drop [getm source 2]] [r_scheduled_subject_drop [getm source 0]] [drop source] [ret]
+ ]]
+ [fn r_monitor_logical m [source:m] [
+  [let program [getm source 1]] [let c [getm program 0]] [let instructions [r_refvec c 0 16384]]
+  [for index 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program index]]
+   [for block_index 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function block_index]]
+    [for ordinal 0 [r_refvec_len [getm block 3]] [[r_refvec_push c instructions [r_refvec_get c [getm block 3] ordinal]]]]
+   ]]
+  ]]
+  [return instructions]
+ ]]
+ [fn r_monitor_hex v [c:m output:m text:m] [
+  [for index 0 [div [len text] 2] [
+   [let high [r_hex_value [get8 text [mul index 2]]]] [let low [r_hex_value [get8 text [add [mul index 2] 1]]]]
+   [r_buffer_byte c output [or [shl high 4] low]]
+  ]]
+  [ret]
+ ]]
+ [fn r_monitor_u32 v [c:m output:m value] [
+  [r_need c [le value 0xffffffff] r_unsupported 0 value 'monitor immediate outsideu32']
+  [for index 0 4 [[r_buffer_byte c output [and [lsr value [mul index 8]] 255]]]] [ret]
+ ]]
+ [fn r_monitor_relative v [c:m code:m fixes:m target kind] [
+  [let added [r_words_push c fixes [r_buffer_len code]]] [set added [r_words_push c fixes target]] [set added [r_words_push c fixes kind]] [r_monitor_u32 c code 0] [ret]
+ ]]
+ [fn r_monitor_jump v [c:m code:m fixes:m target kind] [
+  [r_buffer_byte c code 233] [r_monitor_relative c code fixes target kind] [ret]
+ ]]
+ [fn r_monitor_tick v [c:m code:m] [[r_monitor_hex c code '48ff4f1048ff4720'] [ret]]]
+ [fn r_monitor_service v [c:m code:m id destination] [
+  [r_buffer_byte c code 184] [r_monitor_u32 c code id] [r_buffer_byte c code 186] [r_monitor_u32 c code destination] [r_monitor_hex c code '0f0b'] [ret]
+ ]]
+ [fn r_monitor_stage v [c:m code:m operands:m] [
+  [for index 0 [div [len operands] 32] [
+   [let at [mul index 32]] [let local [get64 operands [add at 8]]]
+   [for half 0 2 [
+    [if [ne local r_none] [
+     [r_monitor_hex c code '488b87'] [r_monitor_u32 c code [add 48 [add [mul local 16] [mul half 8]]]]
+    ] [
+     [r_monitor_hex c code '48b8'] [r_buffer_u64 c code [get64 operands [add [add at 16] [mul half 8]]]]
+    ]]
+    [r_monitor_hex c code '488987'] [r_monitor_u32 c code [add 4096 [add [mul index 16] [mul half 8]]]]
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn r_monitor_edge v [c:m code:m fixes:m program:m function:m edge:m] [
+  [r_monitor_stage c code [getm edge 1]] [r_monitor_tick c code] [r_monitor_service c code 128 [div [len [getm edge 1]] 32]]
+  [let block [r_block program function [get64 [getm edge 0] 0]]] [r_monitor_jump c code fixes [get64 [getm block 0] r_block_ordinal] 1] [ret]
+ ]]
+ [fn r_monitor_service_id u64 [c:m opcode] [
+  [if [eq opcode 8] [[return 1]]] [if [eq opcode 9] [[return 2]]] [if [eq opcode 10] [[return 3]]] [if [eq opcode 11] [[return 7]]] [if [eq opcode 12] [[return 8]]]
+  [if [eq opcode 13] [[return 4]]] [if [eq opcode 14] [[return 5]]] [if [eq opcode 15] [[return 6]]] [if [eq opcode 16] [[return 13]]] [if [eq opcode 17] [[return 14]]] [if [eq opcode 18] [[return 18]]]
+  [if [eq opcode 19] [[return 9]]] [if [eq opcode 20] [[return 12]]] [if [eq opcode 21] [[return 11]]] [if [eq opcode 22] [[return 10]]] [if [eq opcode 23] [[return 16]]] [if [eq opcode 24] [[return 15]]] [if [eq opcode 25] [[return 17]]]
+  [if [eq opcode 26] [[return 21]]] [if [eq opcode 27] [[return 22]]] [if [eq opcode 28] [[return 23]]] [if [eq opcode 29] [[return 19]]] [if [eq opcode 30] [[return 20]]] [if [eq opcode 31] [[return 24]]] [if [eq opcode 32] [[return 25]]]
+  [r_fail c r_internal 0 opcode 'monitored source opcode lacks independent service identity'] [return 0]
+ ]]
+])

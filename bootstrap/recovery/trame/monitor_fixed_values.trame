@@ -1,0 +1,52 @@
+!s2 (name RecoveryMonitorFixedValues decls [
+ [fn r_monitor_canonical_descriptor m [source:m raw:m] [
+  [let program [getm source 1]] [let c [getm program 0]] [r_monitor_descriptor source raw] [let parser [r_parse_record c raw 0]] [let root [r_root parser]]
+  [r_need c [both [eq [r_node_get parser root 48] 8] [r_bytes_equal [r_text parser [r_field parser root 'format']] 'rivo.systems/1']] r_invalid 0 0 'fixed point requires a complete original systems manifest']
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 (format rivo.systems/1 main '] [r_atom c out [r_text parser [r_field parser root 'main']]] [r_buffer_text c out ' modules [']
+  [let modules [r_field parser root 'modules']] [r_list_node parser modules] [let row [r_node_get parser modules 32]] [let first +]
+  [while [ne row 0] [
+   [r_arity parser row 3] [if [not first] [[r_buffer_byte c out 32]]] [set first -] [r_buffer_byte c out 91]
+   [for slot 0 3 [[if [ne slot 0] [[r_buffer_byte c out 32]]] [r_atom c out [r_text parser [r_child parser row slot]]]]]
+   [r_buffer_byte c out 93] [set row [r_node_get parser row 56]]
+  ]]
+  [let signatures [r_map c 1048576]] [let unique [r_refvec c 0 1048576]]
+  [for index 0 [r_refvec_len [getm program 4]] [[let function [r_function program index]] [let added [r_map_insert c signatures [getm function 2] index]] [if added [[r_refvec_push c unique function]]]]]
+  [let order [r_original_order c unique 2]] [r_buffer_text c out '] signatures [']
+  [for index 0 [r_refvec_len unique] [
+   [if [ne index 0] [[r_buffer_byte c out 32]]] [let function [r_refvec_get c unique [get64 order [mul index 8]]]]
+   [r_buffer_byte c out 91] [r_atom c out [getm function 2]] [r_buffer_byte c out 32] [r_original_types c out [getm function 3]] [r_buffer_byte c out 32] [r_original_types c out [getm function 4]] [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_text c out '])'] [let text [r_buffer_finish c out]] [r_compare_bytes c text raw 'canonical expanded original fixed-point manifest']
+  [drop order] [r_map_drop signatures] [r_refvec_drop unique] [r_parser_drop parser] [return text]
+ ]]
+ [fn r_monitor_frame m [c:m descriptor:m sources:m lengths:m] [
+  [r_need c [both [ne [len lengths] 0] [eq [rem [len lengths] 8] 0]] r_invalid 0 0 'fixed-point frame requires original positive source parts']
+  [let cursor 0]
+  [for part 0 [div [len lengths] 8] [
+   [let size [get64 lengths [mul part 8]]] [r_need c [both [ne size 0] [le size [sub [len sources] cursor]]] r_invalid part cursor 'fixed-point source frame partition is invalid'] [set cursor [add cursor size]]
+  ]]
+  [r_need c [eq cursor [len sources]] r_invalid 0 cursor 'fixed-point source frame has an unbound suffix']
+  [let size [add [add [len descriptor] [len sources]] [add 8 [len lengths]]]] [let out [r_buffer c size size]] [r_buffer_u64 c out [len descriptor]] [r_buffer_text c out descriptor] [set cursor 0]
+  [for part 0 [div [len lengths] 8] [[let length [get64 lengths [mul part 8]]] [r_buffer_u64 c out length] [r_buffer_bytes c out sources cursor length] [set cursor [add cursor length]]]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_fragment_expected m [c:m image:m first end field width tail] [
+  [let valid [both [gt end first] [both [le end [len image]] [le [sub end first] 16]]]]
+  [if valid [[set valid [both [le field [sub end first]] [le width [sub [sub end first] field]]]]]]
+  [r_need c valid r_internal 0 first 'independent fragment span outside protocol bounds']
+  [let part [r_refs c 2]] [let fields [r_alloc c 24]] [put64 fields 0 field] [put64 fields 8 width] [put64 fields 16 tail] [putm part 0 fields]
+  [let bytes [r_bytes_copy c image first [sub end first]]] [fill bytes field 0 width] [putm part 1 bytes] [return part]
+ ]]
+ [fn r_fragment_part_drop v [part:m] [[drop [getm part 0]] [drop [getm part 1]] [drop part] [ret]]]
+ [fn r_fragment_use m [c:m op a b at value] [
+  [let use [r_refs c 2]] [let fields [r_alloc c 24]] [put64 fields 0 [add op [add [shl a 8] [shl b 16]]]] [put64 fields 8 at] [put64 fields 16 value]
+  [putm use 0 fields] [putm use 1 [r_refvec c 1 2]] [return use]
+ ]]
+ [fn r_fragment_uses_drop v [c:m uses:m] [
+  [for index 0 [r_refvec_len uses] [
+   [let use [r_refvec_get c uses index]] [let expected [getm use 1]] [for part 0 [r_refvec_len expected] [[r_fragment_part_drop [r_refvec_get c expected part]]]]
+   [r_refvec_drop expected] [drop [getm use 0]] [drop use]
+  ]]
+  [r_refvec_drop uses] [ret]
+ ]]
+])

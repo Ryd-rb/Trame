@@ -1,0 +1,34 @@
+!s2 (name RecoveryMonitorControlMain decls [
+ [fn r_mc_name m [index] [
+  [if [eq index 0] [[return 'monitor-envelope']]] [if [eq index 1] [[return 'monitor-echo']]] [if [eq index 2] [[return 'monitor-calls']]]
+  [if [eq index 3] [[return 'monitor-memory']]] [if [eq index 4] [[return 'monitor-scalar']]] [if [eq index 5] [[return 'monitor-package']]]
+  [if [eq index 6] [[return 'fragment-response']]] [if [eq index 7] [[return 'fragment-inventory']]] [if [eq index 8] [[return 'fixed-point-frame']]]
+  [if [eq index 9] [[return 'monitor-resources']]] [if [eq index 10] [[return 'monitor-decode']]] [if [eq index 11] [[return 'monitor-rollback']]]
+  [if [eq index 12] [[return 'monitor-link']]] [return 'monitor-chain']
+ ]]
+ [fn r_mc_invoke v [c:m index] [
+  [if [eq index 0] [[r_control_monitor_envelope c] [ret]]] [if [eq index 1] [[r_control_monitor_echo c] [ret]]] [if [eq index 2] [[r_control_monitor_calls c] [ret]]]
+  [if [eq index 3] [[r_control_monitor_memory c] [ret]]] [if [eq index 4] [[r_control_monitor_scalar c] [ret]]] [if [eq index 5] [[r_control_monitor_package c] [ret]]]
+  [if [eq index 6] [[r_control_monitor_fragment_response c] [ret]]] [if [eq index 7] [[r_control_monitor_fragment_inventory c] [ret]]] [if [eq index 8] [[r_control_monitor_frames c] [ret]]]
+  [if [eq index 9] [[r_control_monitor_resources c] [ret]]] [if [eq index 10] [[r_control_monitor_decode c] [ret]]] [if [eq index 11] [[r_control_monitor_rollback c] [ret]]]
+  [if [eq index 12] [[r_control_monitor_link c] [ret]]] [r_control_monitor_chain c] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let failures 0] [let completed 0] [let caught [r_refs c 1]]
+  [if [not [either [eq [os_argc] 1] [eq [os_argc] 2]]] [[return 4]]]
+  [let selected [select [eq [os_argc] 2] [os_arg 1] nil]]
+  [for index 0 14 [
+   [let name [r_mc_name index]] [if [both [ne selected nil] [not [r_bytes_equal selected name]]] [[continue]]]
+   [attempt [r_mc_invoke c index] caught] [set completed [add completed 1]]
+   [if [eq [getm caught 0] nil] [
+    [r_write_text c 1 name] [r_write_text c 1 ' passed\n']
+   ] [
+    [set failures [add failures 1]] [r_write_text c 2 name] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_byte c 2 10]
+   ]]
+  ]]
+  [if [eq completed 0] [[return 4]]]
+  [r_write_text c 1 'independent monitor/fixed-point controls; failures '] [r_write_nat c 1 failures] [r_write_byte c 1 10]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [drop caught] [return [select [eq failures 0] 0 1]]
+ ]]
+])

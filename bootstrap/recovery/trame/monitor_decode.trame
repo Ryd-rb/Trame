@@ -1,0 +1,96 @@
+!s2 (name RecoveryMonitorDecode decls [
+ [const r_mo_status 0] [const r_mo_guard 1] [const r_mo_predicate 2] [const r_mo_load 3] [const r_mo_immediate 4] [const r_mo_store 5]
+ [const r_mo_and 6] [const r_mo_or 7] [const r_mo_xor 8] [const r_mo_compare 9] [const r_mo_set 10] [const r_mo_tick 11] [const r_mo_service 12] [const r_mo_call 13] [const r_mo_jump 14] [const r_mo_return 15]
+ [fn r_monitor_match b [raw:m at text:m] [
+  [let size [div [len text] 2]] [if [either [gt at [len raw]] [gt size [sub [len raw] at]]] [[return -]]]
+  [for index 0 size [
+   [let high [r_hex_value [get8 text [mul index 2]]]] [let low [r_hex_value [get8 text [add [mul index 2] 1]]]]
+   [if [ne [get8 raw [add at index]] [or [shl high 4] low]] [[return -]]]
+  ]]
+  [return +]
+ ]]
+ [fn r_monitor_read32 u64 [c:m raw:m at] [
+  [r_need c [both [le at [len raw]] [ge [sub [len raw] at] 4]] r_invalid 0 at 'truncated monitor instruction field'] [let value 0]
+  [for index 0 4 [[set value [or value [shl [get8 raw [add at index]] [mul index 8]]]]]] [return value]
+ ]]
+ [fn r_monitor_displacement u64 [c:m raw:m at next] [
+  [let value [r_monitor_read32 c raw at]] [let negative [ge value 0x80000000]] [let magnitude [select negative [sub 0x100000000 value] value]]
+  [r_need c [either [not negative] [le magnitude next]] r_invalid 0 at 'monitor relative target underflows']
+  [let target [select negative [sub next magnitude] [add next magnitude]]]
+  [r_need c [le target [len raw]] r_invalid 0 at 'monitor relative target leaves actual image'] [return target]
+ ]]
+ [fn r_monitor_decoded_count u64 [decoded:m] [[return [div [len [getm decoded 2]] 48]]]]
+ [fn r_monitor_decoded_get u64 [decoded:m index field] [[return [get64 [getm decoded 2] [add [mul index 48] field]]]]]
+ [fn r_monitor_boundary u64 [decoded:m offset] [
+  [let count [r_monitor_decoded_count decoded]] [if [eq offset [len [getm decoded 1]]] [[return count]]]
+  [let first 0] [let end count]
+  [while [lt first end] [
+   [let middle [add first [div [sub end first] 2]]] [let at [r_monitor_decoded_get decoded middle 8]]
+   [if [lt at offset] [[set first [add middle 1]]] [[set end middle]]]
+  ]]
+  [if [both [lt first count] [eq [r_monitor_decoded_get decoded first 8] offset]] [[return first]]] [return r_none]
+ ]]
+ [fn r_monitor_decode m [c:m raw:m] [
+  [r_need c [both [ne [len raw] 0] [le [len raw] 4194304]] r_unsupported 0 0 'monitored actual image exceeds4MiB']
+  [let decoded [r_refs c 3]] [putm decoded 0 c] [putm decoded 1 raw] [let records [r_buffer c 4096 201326592]] [let at 0] [let row [r_alloc c 48]]
+  [while [lt at [len raw]] [
+   [fill row 0 0 48] [put64 row 8 at] [let kind r_none] [let end at]
+   [if [r_monitor_match raw at '48c707'] [
+    [set kind r_mo_status] [let value [r_monitor_read32 c raw [add at 3]]] [put64 row 24 value] [set end [add at 7]]
+    [r_need c [le value 1] r_invalid 0 at 'monitor status immediate outside closed wrapper']
+   ] [
+    [if [r_monitor_match raw at '48837f1000'] [[set kind r_mo_guard] [set end [add at 5]]] [
+     [if [r_monitor_match raw at '80bf0010000000'] [[set kind r_mo_predicate] [set end [add at 7]]] [
+      [if [r_monitor_match raw at '0f84'] [
+       [set kind r_mo_jump] [put64 row 24 1] [set end [add at 6]] [put64 row 40 [r_monitor_displacement c raw [add at 2] end]]
+      ] [
+       [if [r_monitor_match raw at '488b87'] [[set kind r_mo_load] [put64 row 24 [r_monitor_read32 c raw [add at 3]]] [set end [add at 7]]] [
+        [if [r_monitor_match raw at '48b8'] [
+         [r_need c [ge [sub [len raw] at] 10] r_invalid 0 at 'truncated monitor movabs'] [set kind r_mo_immediate] [put64 row 24 [get64 raw [add at 2]]] [set end [add at 10]]
+        ] [
+         [if [r_monitor_match raw at '488987'] [[set kind r_mo_store] [put64 row 24 [r_monitor_read32 c raw [add at 3]]] [set end [add at 7]]] [
+          [if [r_monitor_match raw at '48ff4f1048ff4720'] [[set kind r_mo_tick] [set end [add at 8]]] [
+           [let arithmetic [either [r_monitor_match raw at '482387'] [either [r_monitor_match raw at '480b87'] [either [r_monitor_match raw at '483387'] [r_monitor_match raw at '483b87']]]]]
+           [if arithmetic [
+            [let op [get8 raw [add at 1]]] [set kind [select [eq op 35] r_mo_and [select [eq op 11] r_mo_or [select [eq op 51] r_mo_xor r_mo_compare]]]]
+            [put64 row 24 [r_monitor_read32 c raw [add at 3]]] [set end [add at 7]]
+           ] [
+            [let comparison [either [r_monitor_match raw at '0f94c00fb6c0'] [either [r_monitor_match raw at '0f92c00fb6c0'] [r_monitor_match raw at '0f96c00fb6c0']]]]
+            [if comparison [[set kind r_mo_set] [put64 row 24 [get8 raw [add at 1]]] [set end [add at 6]]] [
+             [if [r_monitor_match raw at 'b8'] [
+              [r_need c [both [r_monitor_match raw [add at 5] 'ba'] [r_monitor_match raw [add at 10] '0f0b']] r_invalid 0 at 'monitor service requires complete MOV EAX, MOV EDX, UD2 form']
+              [set kind r_mo_service] [put64 row 24 [r_monitor_read32 c raw [add at 1]]] [put64 row 32 [r_monitor_read32 c raw [add at 6]]] [set end [add at 12]]
+             ] [
+              [if [either [r_monitor_match raw at 'e8'] [r_monitor_match raw at 'e9']] [
+               [set kind [select [eq [get8 raw at] 232] r_mo_call r_mo_jump]] [set end [add at 5]] [put64 row 40 [r_monitor_displacement c raw [add at 1] end]]
+              ] [
+               [if [r_monitor_match raw at 'c3'] [[set kind r_mo_return] [set end [add at 1]]]]
+              ]]
+             ]]
+            ]]
+           ]]
+          ]]
+         ]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [r_need c [ne kind r_none] r_invalid 0 at 'unrecognized actual instruction in closed monitor image']
+   [r_need c [le end [len raw]] r_invalid 0 at 'monitor instruction crosses actual image end']
+   [put64 row 0 kind] [put64 row 16 end] [r_buffer_bytes c records row 0 48] [set at end]
+  ]]
+  [drop row] [putm decoded 2 [r_buffer_finish c records]]
+  [for index 0 [r_monitor_decoded_count decoded] [
+   [let kind [r_monitor_decoded_get decoded index 0]]
+   [if [either [eq kind r_mo_call] [eq kind r_mo_jump]] [
+    [let target [r_monitor_boundary decoded [r_monitor_decoded_get decoded index 40]]]
+    [r_need c [both [ne target r_none] [either [ne kind r_mo_call] [ne target [r_monitor_decoded_count decoded]]]] r_invalid 0 [r_monitor_decoded_get decoded index 8] 'monitor target does not name a complete instruction']
+    [put64 [getm decoded 2] [add [mul index 48] 40] target]
+   ]]
+  ]]
+  [return decoded]
+ ]]
+ [fn r_monitor_decode_drop v [decoded:m] [[drop [getm decoded 2]] [drop decoded] [ret]]]
+])

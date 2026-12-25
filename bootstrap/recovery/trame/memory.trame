@@ -19,11 +19,12 @@
  [fn r_vm_interval m [vm:m identity offset width write:b] [
   [let region [r_vm_region vm identity]] [if [eq region nil] [[return nil]]]
   [let bytes [getm region 1]] [let metadata [getm region 0]]
-  [if [either [gt offset [len bytes]] [gt width [sub [len bytes] offset]]] [[r_vm_fault vm 8] [return nil]]]
+  [if [either [gt offset [len bytes]] [gt width [sub [len bytes] offset]]] [[r_vm_fault_named vm 8 'bounds'] [return nil]]]
   [if [either [lt [get64 metadata 0] width] [ne [rem offset width] 0]] [[r_vm_fault vm 7] [return nil]]]
   [let permitted [get64 metadata [select write 16 8]]]
   [let limit [get64 metadata [select write 32 24]]]
-  [if [either [eq permitted 0] [either [gt offset limit] [gt width [sub limit offset]]]] [[r_vm_fault vm 8] [return nil]]]
+  [if [eq permitted 0] [[r_vm_fault vm 8] [return nil]]]
+  [if [either [gt offset limit] [gt width [sub limit offset]]] [[r_vm_fault_named vm 8 'grant'] [return nil]]]
   [let marks [getm region 2]]
   [if [both [not write] [ne marks nil]] [
    [for index 0 width [[if [eq [get8 marks [add offset index]] 0] [[r_vm_fault vm 9] [return nil]]]]]

@@ -60,8 +60,9 @@
   [let finite [r_finite_id profile]]
   [let kernel [r_bytes_equal profile 'kernel/1']]
   [let scheduled [r_bytes_equal profile 'systems/1']]
-  [r_need c [either scheduled [either kernel [either [r_bytes_equal profile 'windows-x64'] [ne finite 0]]]] r_unsupported 0 0 'package profile has not yet been ported in this source-only draft']
-  [let names [select scheduled [r_scheduled_names c] [select [eq finite 0] [r_windows_names c] [r_finite_names c finite]]]]
+  [let monitored [r_bytes_equal profile 'rivo.sys-x64/1']] [let fixed_point [r_s_one_of profile 'rivo.fragments/1 rivo.chain/1']]
+  [r_need c [either [either monitored fixed_point] [either scheduled [either kernel [either [r_bytes_equal profile 'windows-x64'] [ne finite 0]]]]] r_unsupported 0 0 'package profile has not yet been ported in this source-only draft']
+  [let names [select [either monitored fixed_point] [r_monitor_names c fixed_point] [select scheduled [r_scheduled_names c] [select [eq finite 0] [r_windows_names c] [r_finite_names c finite]]]]]
   [if kernel [[putm names 7 'signatures.trc']]]
   [r_closed_folder c directory names +]
   [let files [r_refs c 11]] [let total [len manifest]]
@@ -173,11 +174,14 @@
  ]]
  [fn r_check_package_snapshot v [c:m snapshot:m originals:m] [
   [let files [getm snapshot 2]]
+  [if [r_s_one_of [getm snapshot 0] 'rivo.sys-x64/1 rivo.fragments/1 rivo.chain/1'] [[r_monitor_validate_snapshot c snapshot]]]
   [if [ne originals nil] [
    [r_compare_bytes c [getm originals 0] [getm files 0] 'bound original source bytes']
    [r_compare_bytes c [getm originals 1] [getm files 1] 'bound original source partition']
    [r_compare_bytes c [getm originals 2] [getm files 9] 'bound original input descriptor']
   ]]
+  [if [r_bytes_equal [getm snapshot 0] 'rivo.sys-x64/1'] [[r_check_monitored_files c files] [ret]]]
+  [if [r_s_one_of [getm snapshot 0] 'rivo.fragments/1 rivo.chain/1'] [[r_check_fixed_point_files c files [getm snapshot 0]] [ret]]]
   [if [r_bytes_equal [getm snapshot 0] 'windows-x64'] [[r_check_windows c files]] [
    [if [r_bytes_equal [getm snapshot 0] 'kernel/1'] [[r_check_kernel_package c files -]] [
     [if [r_bytes_equal [getm snapshot 0] 'systems/1'] [[r_check_scheduled_files c files]] [[r_check_finite c files [getm snapshot 0]]]]
