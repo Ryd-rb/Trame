@@ -1,0 +1,63 @@
+!s2 (name NativeBranchGoals decls [
+ [fn nb_z m [c:m n] [
+  [let out [r_buffer c 48 128]] [r_buffer_text c out '[z '] [let digits [r_decimal c n]] [r_atom c out digits]
+  [r_buffer_byte c out 93] [drop digits] [return [r_buffer_finish c out]]
+ ]]
+ [fn nb_word m [c:m width n] [
+  [let out [r_buffer c 48 128]] [r_buffer_text c out '[word '] [r_buffer_nat c out width] [r_buffer_byte c out 32]
+  [let digits [r_decimal c n]] [r_atom c out digits] [r_buffer_byte c out 93] [drop digits] [return [r_buffer_finish c out]]
+ ]]
+ [fn nb_ite m [c:m test:m yes:m no:m] [
+  [let tail [r_concat c yes ' ']] [set tail [r_concat c tail no]] [return [nf_two c 'ite' test tail]]
+ ]]
+ [fn nb_truth m [c:m code:m] [[return [nf_two c 'eq' code [nb_word c 8 1]]]]]
+ [fn nb_zero m [c:m code:m] [
+  [let unsigned [r_buffer c 32 128]] [r_buffer_text c unsigned '[uint '] [r_buffer_text c unsigned code] [r_buffer_byte c unsigned 93]
+  [return [nf_two c 'eq' [r_buffer_finish c unsigned] [nb_z c 0]]]
+ ]]
+ [fn nb_all m [c:m items:m first past] [
+  [if [eq first past] [[return '+']]] [if [eq [add first 1] past] [[return [r_refvec_get c items first]]]]
+  [let middle [add first [div [sub past first] 2]]]
+  [return [nf_two c 'and' [nb_all c items first middle] [nb_all c items middle past]]]
+ ]]
+ [fn nb_tuple m [c:m a:m b:m d:m] [
+  [let out [r_buffer c 128 4096]] [r_buffer_text c out '[tuple '] [r_buffer_text c out a] [r_buffer_byte c out 32]
+  [r_buffer_text c out b] [r_buffer_byte c out 32] [r_buffer_text c out d] [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+ [fn nb_goals m [c:m] [
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 [']
+  [let choice [nb_ite c '[v 2]' '[v 1]' '[v 0]']]
+  [let positive [nf_two c 'imp' '[v 2]' [nf_two c 'eq' choice '[v 1]']]]
+  [let negative [nf_two c 'imp' '[imp [v 2] -]' [nf_two c 'eq' choice '[v 0]']]]
+  [nf_goal c out 'native-branch.bool-arms' '[Bool Int Int]' '[]' [nf_two c 'and' positive negative]]
+  [let canonical '[le [uint [v 0]] [z \'1\']]']
+  [let logical [nb_truth c '[v 0]']] [let zero [nb_zero c '[v 0]']]
+  [let source [nb_ite c logical '[v 2]' '[v 1]']] [let target [nb_ite c zero '[v 1]' '[v 2]']]
+  [nf_goal c out 'native-branch.canonical-pc' '[Int Int]' '[]' [nf_two c 'all' '[Word 8]' [nf_two c 'imp' canonical [nf_two c 'eq' source target]]]]
+  [let delta '[sint [v 0]]']
+  [nf_goal c out 'native-branch.relative' '[Int [Word 32]]' '[]' [nf_equal c [nf_two c 'sub' [nf_two c 'add' '[v 1]' delta] '[v 1]'] delta]]
+  [let sourceEvent [nb_ite c logical [nb_z c 1] [nb_z c 2]]] [let targetEvent [nb_ite c zero [nb_z c 2] [nb_z c 1]]]
+  [nf_goal c out 'native-branch.event-choice' '[]' '[]' [nf_two c 'all' '[Word 8]' [nf_two c 'imp' canonical [nf_two c 'eq' sourceEvent targetEvent]]]]
+  [let fuelH '[[le [z \'1\'] [v 0]] [le [v 0] [z \'18446744073709551615\']]]']
+  [let after '[sub [v 0] [z \'1\']]']
+  [nf_goal c out 'native-branch.charge' '[Int]' fuelH [nf_two c 'and' [nf_two c 'le' [nb_z c 0] after] [nf_equal c [nf_two c 'add' after [nb_z c 1]] '[v 0]']]]
+  [let remaining '[sub [v 3] [z \'1\']]']
+  [let eventS [nb_tuple c remaining sourceEvent source]] [let eventT [nb_tuple c remaining targetEvent target]]
+  [nf_goal c out 'native-branch.ordered-observation' '[Int Int Int]' '[[le [z \'1\'] [v 2]] [le [v 2] [z \'18446744073709551615\']]]' [nf_two c 'all' '[Word 8]' [nf_two c 'imp' canonical [nf_two c 'eq' eventS eventT]]]]
+  [let witnesses [r_refvec c 0 16]]
+  [for code 0 2 [
+   [let bool [nb_truth c [nb_word c 8 code]]]
+   [r_refvec_push c witnesses [nf_two c 'eq' [nb_ite c bool [nb_z c 4096] [nb_z c 8192]] [nb_z c [select [eq code 1] 4096 8192]]]]
+   [r_refvec_push c witnesses [nf_two c 'eq' [nb_ite c bool [nb_z c 4096] [nb_z c 4096]] [nb_z c 4096]]]
+   [r_refvec_push c witnesses [nf_two c 'eq' [nb_ite c bool [nb_z c 1] [nb_z c 2]] [nb_z c [select [eq code 1] 1 2]]]]
+  ]]
+  [for kind 0 3 [
+   [let encoded [select [eq kind 0] 16 [select [eq kind 1] 0 4294967280]]]
+   [let result [select [eq kind 0] 20496 [select [eq kind 1] 20480 20464]]]
+   [let signed [r_buffer c 64 128]] [r_buffer_text c signed '[sint '] [r_buffer_text c signed [nb_word c 32 encoded]] [r_buffer_byte c signed 93]
+   [r_refvec_push c witnesses [nf_two c 'eq' [nf_two c 'add' [nb_z c 20480] [r_buffer_finish c signed]] [nb_z c result]]]
+  ]]
+  [nf_goal c out 'native-branch.nonvacuity' '[]' '[]' [nb_all c witnesses 0 [r_refvec_len witnesses]]]
+  [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+])
