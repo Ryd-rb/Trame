@@ -1,0 +1,80 @@
+!s2 (name CompilerXbytesCandidateTerms decls [
+ [fn r_xbc_shift u64 [p:m term cutoff depth] [
+  [r_need [getm p 0] [le depth 128] r_unsupported 0 depth 'xbytes construction term depth exhausted']
+  [if [ne [r_p_kind p term] r_list] [[return [r_p_copy p term]]]]
+  [if [r_p_form p term 'v' 2] [
+   [let index [r_p_index p [r_p_at p term 1]]]
+   [return [r_cg_variable p [add index [select [ge index cutoff] 1 0]]]]
+  ]]
+  [let result [r_p_list p]] [let binder [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]]]
+  [for index 0 [r_p_count p term] [
+   [r_p_push p result [r_xbc_shift p [r_p_at p term index] [add cutoff [select [both binder [eq index 2]] 1 0]] [add depth 1]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_xbc_open u64 [p:m term witness cutoff depth] [
+  [r_need [getm p 0] [le depth 128] r_unsupported 0 depth 'xbytes construction opening depth exhausted']
+  [if [ne [r_p_kind p term] r_list] [[return [r_p_copy p term]]]]
+  [if [r_p_form p term 'v' 2] [
+   [let index [r_p_index p [r_p_at p term 1]]]
+   [if [eq index cutoff] [
+    [let result [r_p_copy p witness]]
+    [for i 0 cutoff [[set result [r_xbc_shift p result 0 0]]]] [return result]
+   ]]
+   [return [r_cg_variable p [sub index [select [gt index cutoff] 1 0]]]]
+  ]]
+  [let result [r_p_list p]] [let binder [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]]]
+  [for index 0 [r_p_count p term] [
+   [r_p_push p result [r_xbc_open p [r_p_at p term index] witness [add cutoff [select [both binder [eq index 2]] 1 0]] [add depth 1]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_xbc_abstract u64 [p:m term needle depth] [
+  [r_need [getm p 0] [le depth 128] r_unsupported 0 depth 'xbytes construction abstraction depth exhausted']
+  [if [r_p_equal p term needle] [[return [r_cg_variable p depth]]]]
+  [if [ne [r_p_kind p term] r_list] [[return [r_p_copy p term]]]]
+  [if [r_p_form p term 'v' 2] [
+   [let index [r_p_index p [r_p_at p term 1]]]
+   [return [r_cg_variable p [add index [select [ge index depth] 1 0]]]]
+  ]]
+  [let result [r_p_list p]] [let binder [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]]]
+  [for index 0 [r_p_count p term] [
+   [let under [both binder [eq index 2]]]
+   [let selected [select under [r_xbc_shift p needle 0 0] needle]]
+   [r_p_push p result [r_xbc_abstract p [r_p_at p term index] selected [add depth [select under 1 0]]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_xbc_lift_h u64 [p:m h] [
+  [let result [r_p_list p]]
+  [for i 0 [r_p_count p h] [[r_p_push p result [r_xbc_shift p [r_p_at p h i] 0 0]]]] [return result]
+ ]]
+ [fn r_xbc_int b [p:m d term] [
+  [if [r_p_form p term 'v' 2] [
+   [let i [r_p_index p [r_p_at p term 1]]] [let count [r_p_count p d]]
+   [return [both [lt i count] [r_p_scalar p [r_p_at p d [sub [sub count 1] i]] 'Int']]]
+  ]]
+  [if [ne [r_p_kind p term] r_list] [[return -]]]
+  [if [eq [r_p_count p term] 0] [[return -]]]
+  [return [r_p_one_of [r_p_string p [r_p_at p term 0]] 'z add sub mul toZ uint sint']]
+ ]]
+ [fn r_xbc_match b [p:m pattern target state:m depth] [
+  [if [gt depth 128] [[return -]]]
+  [if [r_p_form p pattern 'v' 2] [
+   [let index [r_p_index p [r_p_at p pattern 1]]]
+   [if [eq index 0] [
+    [if [ne [get64 state 0] 0] [[return [r_p_equal p [get64 state 8] target]]]]
+    [put64 state 0 1] [put64 state 8 target] [return +]
+   ]]
+   [return [r_p_equal p [r_cg_variable p [sub index 1]] target]]
+  ]]
+  [if [ne [r_p_kind p pattern] [r_p_kind p target]] [[return -]]]
+  [if [ne [r_p_kind p pattern] r_list] [[return [r_p_equal p pattern target]]]]
+  [if [either [r_p_form p pattern 'all' 3] [r_p_form p pattern 'some' 3]] [[return -]]]
+  [if [ne [r_p_count p pattern] [r_p_count p target]] [[return -]]]
+  [for i 0 [r_p_count p pattern] [
+   [if [not [r_xbc_match p [r_p_at p pattern i] [r_p_at p target i] state [add depth 1]]] [[return -]]]
+  ]]
+  [return +]
+ ]]
+])

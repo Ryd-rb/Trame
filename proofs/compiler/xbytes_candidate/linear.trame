@@ -1,0 +1,160 @@
+!s2 (name CompilerXbytesCandidateLinear decls [
+ [fn r_xbc_number m [q:m term] [
+  [let p [getm q 0]] [let c [getm p 0]]
+  [if [not [either [r_p_form p term 'z' 2] [r_p_form p term 'n' 2]]] [[return nil]]]
+  [let atom [r_p_at p term 1]] [if [ne [r_p_kind p atom] r_string] [[return nil]]]
+  [let text [r_p_string p atom]] [let size [len text]]
+  [if [either [eq size 0] [gt size 1235]] [[return nil]]]
+  [let negative [eq [get8 text 0] 45]] [let begin [select negative 1 0]]
+  [if [le size begin] [[return nil]]]
+  [if [both [eq [get8 text begin] 48] [either negative [ne [sub size begin] 1]]] [[return nil]]]
+  [let result [r_alloc c r_big_stride]] [let pool [getm p 3]]
+  [r_big_small result 0 0] [r_big_small pool 1 10]
+  [for index begin size [
+   [r_xbc_tick q] [let byte [get8 text index]]
+   [if [not [both [ge byte 48] [le byte 57]]] [[drop result] [return nil]]]
+   [copy pool 0 result 0 r_big_stride] [r_big_small pool 2 [sub byte 48]]
+   [r_big_product c pool 3 0 1] [r_big_add c pool 0 3 2 -] [copy result 0 pool 0 r_big_stride]
+  ]]
+  [if [both negative [ne [r_big_used result 0] 0]] [[put64 result 8 1]]]
+  [return result]
+ ]]
+ [fn r_xbc_bigop m [q:m a:m b:m subtract:b] [
+  [let p [getm q 0]] [let pool [getm p 3]]
+  [copy pool 0 a 0 r_big_stride] [copy pool r_big_stride b 0 r_big_stride]
+  [r_big_add [getm p 0] pool 2 0 1 subtract]
+  [return [r_bytes_copy [getm p 0] pool [mul 2 r_big_stride] r_big_stride]]
+ ]]
+ [fn r_xbc_scale m [q:m a:m factor:i64] [
+  [let p [getm q 0]] [let pool [getm p 3]] [let negative [lt factor [cast i64 0]]]
+  [let magnitude [cast u64 [select negative [sub [cast i64 0] factor] factor]]]
+  [r_need [getm p 0] [le magnitude 2147483647] r_unsupported 0 magnitude 'xbytes construction coefficient exhausted']
+  [copy pool 0 a 0 r_big_stride] [r_big_small pool 1 magnitude]
+  [if [both negative [ne magnitude 0]] [[put64 pool [add r_big_stride 8] 1]]]
+  [r_big_product [getm p 0] pool 2 0 1]
+  [return [r_bytes_copy [getm p 0] pool [mul 2 r_big_stride] r_big_stride]]
+ ]]
+ [fn r_xbc_decimal m [q:m value:m] [
+  [let c [getm [getm q 0] 0]]
+  [r_need c [not [r_big_negative value 0]] r_internal 0 0 'xbytes candidate slack is negative']
+  [if [eq [r_big_used value 0] 0] [[return [r_bytes_copy c '0' 0 1]]]]
+  [let current [r_bytes_copy c value 0 r_big_stride]] [let digits [r_alloc c 1234]] [let used 0]
+  [while [ne [r_big_used current 0] 0] [
+   [r_xbc_tick q] [let carry 0] [let index [r_big_used current 0]]
+   [while [gt index 0] [
+    [set index [sub index 1]] [let combined [add [shl carry 32] [r_big_limb current 0 index]]]
+    [r_big_put current 0 index [div combined 10]] [set carry [rem combined 10]]
+   ]]
+   [r_big_normalize c current 0]
+   [r_need c [lt used 1234] r_unsupported 0 used 'xbytes candidate decimal budget exhausted']
+   [put8 digits used [add 48 carry]] [set used [add used 1]]
+  ]]
+  [let result [r_alloc c used]]
+  [for index 0 used [[put8 result index [get8 digits [sub [sub used 1] index]]]]]
+  [drop current] [drop digits] [return result]
+ ]]
+ [fn r_xbc_vec m [q:m] [
+  [let p [getm q 0]] [let c [getm p 0]] [let v [r_refs c 3]]
+  [putm v 0 [r_alloc c r_big_stride]] [putm v 1 [r_alloc c 8]] [putm v 2 [r_alloc c 512]]
+  [put64 [getm v 1] 0 [r_p_list p]] [r_big_small [getm v 0] 0 0] [return v]
+ ]]
+ [fn r_xbc_vec_drop v [v:m] [
+  [for i 0 3 [[drop [getm v i]]]] [drop v] [ret]
+ ]]
+ [fn r_xbc_atom v [q:m v:m term weight:i64] [
+  [let p [getm q 0]] [let terms [get64 [getm v 1] 0]] [let count [r_p_count p terms]]
+  [for i 0 count [
+   [if [r_p_equal p term [r_p_at p terms i]] [
+    [let old [bits i64 [get64 [getm v 2] [mul i 8]]]]
+    [put64 [getm v 2] [mul i 8] [bits u64 [add old weight]]] [ret]
+   ]]
+  ]]
+  [r_need [getm p 0] [lt count 64] r_unsupported 0 count 'xbytes candidate affine atom budget exhausted']
+  [r_p_push p terms term] [put64 [getm v 2] [mul count 8] [bits u64 weight]] [ret]
+ ]]
+ [fn r_xbc_constant v [q:m v:m number:m weight:i64] [
+  [let scaled [r_xbc_scale q number weight]] [let sum [r_xbc_bigop q [getm v 0] scaled -]]
+  [drop scaled] [drop [getm v 0]] [putm v 0 sum] [ret]
+ ]]
+ [fn r_xbc_small_factor i64 [p:m term] [
+  [if [not [r_p_form p term 'z' 2]] [[return [cast i64 1000]]]]
+  [let text [r_p_string p [r_p_at p term 1]]]
+  [if [either [eq [len text] 0] [gt [len text] 2]] [[return [cast i64 1000]]]]
+  [let n 0]
+  [for i 0 [len text] [
+   [let byte [get8 text i]] [if [not [both [ge byte 48] [le byte 57]]] [[return [cast i64 1000]]]]
+   [set n [add [mul n 10] [sub byte 48]]]
+  ]]
+  [return [cast i64 [select [le n 16] n 1000]]]
+ ]]
+ [fn r_xbc_walk v [q:m v:m term weight:i64 depth] [
+  [r_xbc_tick q] [let p [getm q 0]]
+  [r_need [getm p 0] [le depth 128] r_unsupported 0 depth 'xbytes candidate affine depth exhausted']
+  [let number [r_xbc_number q term]]
+  [if [ne number nil] [[r_xbc_constant q v number weight] [drop number] [ret]]]
+  [if [either [r_p_form p term 'add' 3] [r_p_form p term 'sub' 3]] [
+   [r_xbc_walk q v [r_p_at p term 1] weight [add depth 1]]
+   [let coefficient [select [r_p_form p term 'sub' 3] [sub [cast i64 0] weight] weight]]
+   [r_xbc_walk q v [r_p_at p term 2] coefficient [add depth 1]] [ret]
+  ]]
+  [if [r_p_form p term 'mul' 3] [
+   [let first [r_p_at p term 1]] [let second [r_p_at p term 2]] [let factor [r_xbc_small_factor p first]]
+   [if [eq factor [cast i64 1000]] [[set factor [r_xbc_small_factor p second]] [set second first]]]
+   [if [ne factor [cast i64 1000]] [[r_xbc_walk q v second [mul weight factor] [add depth 1]] [ret]]]
+  ]]
+  [if [r_p_form p term 'toZ' 2] [
+   [let nat [r_p_at p term 1]]
+   [if [r_p_form p nat 'succ' 2] [
+    [r_xbc_walk q v [r_p_apply1 p 'toZ' [r_p_at p nat 1]] weight [add depth 1]]
+    [let one [r_xbc_number q [r_cg_integer p 1]]] [r_xbc_constant q v one weight] [drop one] [ret]
+   ]]
+   [let literal [r_xbc_number q nat]]
+   [if [ne literal nil] [[r_xbc_constant q v literal weight] [drop literal] [ret]]]
+  ]]
+  [r_xbc_atom q v term weight] [ret]
+ ]]
+ [fn r_xbc_order m [q:m formula] [
+  [let p [getm q 0]] [let v [r_xbc_vec q]]
+  [r_xbc_walk q v [r_p_at p formula 2] [cast i64 1] 0]
+  [r_xbc_walk q v [r_p_at p formula 1] [bits i64 r_none] 0]
+  [if [r_p_form p formula 'lt' 3] [
+   [let one [r_xbc_number q [r_cg_integer p 1]]] [r_xbc_constant q v one [bits i64 r_none]] [drop one]
+  ]]
+  [return v]
+ ]]
+ [fn r_xbc_coefficient i64 [q:m v:m term] [
+  [let p [getm q 0]] [let terms [get64 [getm v 1] 0]]
+  [for i 0 [r_p_count p terms] [
+   [if [r_p_equal p term [r_p_at p terms i]] [
+    [return [bits i64 [get64 [getm v 2] [mul i 8]]]]
+   ]]
+  ]]
+  [return [cast i64 0]]
+ ]]
+ [fn r_xbc_slack m [q:m target:m sources:m weights:m contradiction:b] [
+  [r_xbc_tick q] [let p [getm q 0]] [let c [getm p 0]] [let all [r_refs c [add [len sources] 1]]]
+  [putm all 0 target] [for i 0 [len sources] [[putm all [add i 1] [getm sources i]]]]
+  [for v 0 [len all] [
+   [let terms [get64 [getm [getm all v] 1] 0]]
+   [for a 0 [r_p_count p terms] [
+    [let term [r_p_at p terms a]] [let sum [cast i64 0]]
+    [for i 0 [len sources] [
+     [set sum [add sum [mul [r_xbc_coefficient q [getm sources i] term] [cast i64 [get64 weights [mul i 8]]]]]]
+    ]]
+    [if [ne sum [r_xbc_coefficient q target term]] [[drop all] [return nil]]]
+   ]]
+  ]]
+  [drop all] [let total [r_alloc c r_big_stride]] [r_big_small total 0 0]
+  [for i 0 [len sources] [
+   [let scaled [r_xbc_scale q [getm [getm sources i] 0] [cast i64 [get64 weights [mul i 8]]]]]
+   [let sum [r_xbc_bigop q total scaled -]] [drop total] [drop scaled] [set total sum]
+  ]]
+  [if contradiction [
+   [let valid [r_big_negative total 0]] [drop total]
+   [if [not valid] [[return nil]]]
+   [let zero [r_alloc c r_big_stride]] [r_big_small zero 0 0] [return zero]
+  ]]
+  [let slack [r_xbc_bigop q [getm target 0] total +]] [drop total]
+  [if [r_big_negative slack 0] [[drop slack] [return nil]]] [return slack]
+ ]]
+])
