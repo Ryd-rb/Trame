@@ -7,6 +7,14 @@
   [global cl_heads m]
   [global cl_guard m]
   [global cl_pending m]
+  [fn cl_active_tool b [name:m] [
+    [let lower [t_ascii_lower name]]
+    [let legacy [t_word_in lower 'cargo.exe rustc.exe clippy-driver.exe rustdoc.exe trame-exchange.exe trame-verify.exe verify-selfhost.exe export-trame.exe trame-recovery.exe recover.exe']]
+    [let build [t_word_in lower 'campaign.exe start.exe recovery.exe recovery-verify.exe tramec.exe tramec-native.exe trame-export.exe']]
+    [let check [t_word_in lower 'trame-inventory.exe trame-pair.exe trame-adversary.exe trame-closure.exe trame-m1-tests.exe']]
+    [drop lower]
+    [return [or legacy [or build check]]]
+  ]]
   [fn cl_name v [s:m] [
     [d_try [both [d_ascii_name s 63] [or [t_alpha [get8 s 0]] [t_digit [get8 s 0]]]] 'invalid cache name' s]
     [hist_name s]
