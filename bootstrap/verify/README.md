@@ -81,7 +81,10 @@ The current driver always starts at source. For a separate, read-only
 comparison, run `campaign Compare --session NAME --reference DIRECTORY` on a completed
 recovery session. The reference directory must contain the same
 `compiler.trc` and the prior C0, C1, C2, C3 and confirmed packages.
-The current checker compares all ten directories. It never runs the
+Before comparing the receipts, the driver checks the eleven files in
+each pair byte for byte. A mismatch identifies both files, lengths,
+digests and the first differing offset. The independent checker also
+compares all ten directories. It never runs the
 prior executables. To run the original transition with its temporary
 predecessor, use the historical checkout linked above.
 Never apply a prior binary digest or step total to changed compiler

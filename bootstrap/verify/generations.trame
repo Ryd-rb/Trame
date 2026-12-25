@@ -91,7 +91,23 @@
     [d_try [eq [len names] 11] 'package membership' dir]
     [return members]
   ]]
+  [fn v_distinct_roots v [first:m second:m] [
+    [let a [os_identity first]] [let b [os_identity second]]
+    [d_check [and [ne a nil] [ne b nil]] 'unavailable product identity']
+    [d_check [not [t_eq a b]] 'distinct products required']
+  ]]
+  [fn v_match_members v [first:m second:m] [
+    [let names [d_list first]]
+    [d_try [eq [len names] 11] 'package membership' first]
+    [d_check_directory second names]
+    [v_distinct_roots first second]
+    [for i 0 [len names] [
+      [let name [getm names i]]
+      [d_compare [d_sub first name] [d_sub second name]]
+    ]]
+  ]]
   [fn v_admit_generation v [name:m] [
+    [if [not [t_eq name 'C0']] [[v_match_members [v_p 'C0'] [v_p name]]]]
     [let exe [d_sub name 'program.exe']]
     [let pin [v_hash exe]]
     [let bound [refs 5]]
@@ -206,7 +222,7 @@
     [x_add v_ctx x_checker [t_fetch v_installed 'recovery-verify.exe']]
     [let prior [d_full v_reference]]
     [d_check [eq [os_kind prior] 2] 'separate reconstruction required']
-    [d_check [not [t_eq [os_identity prior] [os_identity v_scope]]] 'distinct reconstruction required']
+    [v_distinct_roots prior v_scope]
     [d_pin [d_sub prior 'compiler.trc'] [v_original 'compiler.trc']]
     [let names [v_words 'C0 C1 C2 C3 confirmed']] [let other [t_list]]
     [for i 0 [len names] [
@@ -214,6 +230,7 @@
       [let dir [d_sub prior name]]
       [d_check [eq [os_kind dir] 2] 'missing reference generation']
       [t_push other dir]
+      [v_match_members dir [v_p name]]
       [x_unchanged [v_product dir] [v_product [v_p name]]]
     ]]
     [v_check 'cross-bootstrap' [x_more [v_chain_args] [t_items other]]]

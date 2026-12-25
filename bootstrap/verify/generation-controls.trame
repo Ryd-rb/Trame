@@ -1,5 +1,27 @@
 !s2 (name GenerationControls decls [
+  [fn v_member_cases v [] [
+    [let first [v_p 'tmp/original-members']] [let second [v_p 'tmp/changed-members']]
+    [d_mkdir first] [d_mkdir second]
+    [for i 0 10 [
+      [let name [t_number i]]
+      [d_save [d_sub first name] name]
+      [d_save [d_sub second name] name]
+    ]]
+    [let prefix [new 8192]] [let extended [new 8193]]
+    [d_save [d_sub first 'tail'] prefix]
+    [let errors [refs 1]]
+    [attempt [v_match_members first second] errors]
+    [test_denied errors 'absent last member' 'unexpected directory members']
+    [attempt [v_match_members first first] errors]
+    [test_denied errors 'same generation twice' 'distinct products required']
+    [d_save [d_sub second 'tail'] extended]
+    [attempt [v_match_members first second] errors]
+    [let message [getm errors 0]]
+    [test_denied errors 'extended generation' 'tail differs at byte 8192,']
+    [test_true [and [t_contains message [t_hash prefix]] [t_contains message [t_hash extended]]] 'both generation identities']
+  ]]
   [fn v_tool_controls v [] [
+    [v_member_cases]
     [let errors [refs 1]]
     [let sample [refs 7]] [putm sample 1 ''] [putm sample 2 [t_empty]] [putm sample 6 [t_num 2]]
     [let data [new 24]] [put64 data 16 2]
