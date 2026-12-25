@@ -22,6 +22,12 @@ standalone. Keep the evidence separately. The exporter checks named inputs,
 replays the product and compares the staged bytes before publication.
 A failed command does not authorize using any output.
 
+For a multi-module Windows program, use the same command with
+`--source modules.trc`. Keep the `trame.sources/1` descriptor and its
+original relative paths together. The exporter checks each digest,
+records every module and separately binds the ordered bytes and lengths.
+It refuses aliases, duplicate modules and stale source lists.
+
 * Finite targets: `um16/1`, `web-um16/1`, `rv64i/1`, `aarch64/1`,
   `x86-64/1`. Use `--plan PATH` for a pinned CPU region. Never execute
   a region or monitored `code.bin` as a native program.
