@@ -13,16 +13,17 @@ Use the [surface toolchain](../surface/README.md) with Vulkan 1.3,
 synchronization2, a graphics + compute queue, SPIRV-Tools and the validation
 layer. Provide an unused executable path outside the application's directory.
 
-```powershell
-node tools/verify.mjs --surface
-node tools/tramec-device.mjs bootstrap/surface/compute ../Scan.exe
-node tools/test-device.mjs ../Scan.exe
-../Scan.exe --probe 24 --validation --workload --samples | Out-String
+Use the [installed exporter](../verify/INSTALLED.md), replacing PIN with
+the external installation digest:
+
+```text
+trame-export.exe --application bootstrap/surface/compute --device --output-file ../Scan.exe --evidence ../Scan-checks --installation-pin PIN
+../Scan.exe --probe 24 --validation --workload --samples
 ```
 
-The optional third build argument selects a stem other than `main`. Builds
-are offline, locked and portable within the Win64 development target.
-The wrapper identifies the direct .trame files, checks the exact generated
+Use `--unit NAME` to select a stem other than `main`. Builds are offline
+and portable within the Win64 development target. The exporter identifies
+the direct .trame files, checks the exact generated
 SPIR-V against the executable, checks stable inputs and copies without
 overwriting an existing output. Run application checks on those same bytes.
 The older `!a2` compiler, replay, witness and CPU workload entry points stay
@@ -118,6 +119,11 @@ explicitly. A separate sticky fault mask terminates a run on retirement.
 Invalid memory operations never form out-of-range pointers or redirect
 stores. An invalid command component becomes zero. Faults invalidate the
 run and have no transactional rollback guarantee.
+
+An interactive development application with at least two report words
+can opt into [local review](../surface/README.md#optional-local-feedback-windows-device-development-builds).
+The last report word is a request only for a separately bound player.
+Without that binding there is no editor or readback capability.
 
 | Bit value | Meaning |
 |---:|---|

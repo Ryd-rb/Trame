@@ -85,9 +85,9 @@ retain their exact original spelling after reconstruction. `zero` and `one`
 represent `f0` and `f1`. Quoted identifiers distinguish variables with those
 names. GPU swizzles remain unchanged.
 
-The authored source entry points are `tramec-kernel`, `tramec-gpu`, and
-`tools/tramec-surface.mjs` (which reads app and build programs). Their library
-paths enforce the same revision boundary. Lower-level `!s1` typed UM-S
+Use [the development exporter](../verify/INSTALLED.md) for `kernel/1`,
+`graphics/1` and application exports (including build programs).
+These paths enforce the same revision boundary. Lower-level `!s1` typed UM-S
 modules and `!w1` application IR are compiler/checker interchange formats,
 including the existing stdlib and bootstrap corpus. They are not revision-1
 CPU/GPU/app/build source and are not rewritten by this migration. The `!1`

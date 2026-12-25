@@ -1359,6 +1359,18 @@ the locally trusted editor owns consent. Recheck the exact editor with a
 write/delete-denying open through process creation. The editor receives
 only its input pipe and null outputs, not the player or device handles.
 
+The display rows end at C+0xd0000 (4096 rows of ten words at C+0x80000).
+Reserve C+0xd0000..0x100000 exclusively for review. The first seven
+words are enabled, transfer available, remaining gesture lifetime, handled,
+acknowledgment, armed and retired request. Words 8..12 own the transient
+buffer. Word 16 starts file scratch. Words 32..66 hold pipe handles,
+inheritance lists, process state and the local header. The two 32768-unit
+UTF-16 paths start at C+0xd1000 and C+0xe1000. Compare 16384-byte chunks
+at C+0xf1000 and C+0xf5000. The process attribute list is bounded to
+4096 bytes at C+0xf9000. The anonymous pipe uses synchronous, nonblocking
+writes. Retry a partial write from its first unsent byte and continue to
+pump the application window while the editor is in control.
+
 ## Scheduled systems
 
 Target 8, `systems/1`, is a private UM-S interpreter and static graph

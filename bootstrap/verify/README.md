@@ -146,6 +146,16 @@ fails independent admission. Only the toolchain's local development
 contracts are exercised.
 No image observations, hidden trials or release authority are involved.
 
+For the [optional device review export](../surface/README.md#optional-local-feedback-windows-device-development-builds),
+check the ordinary application before binding an explicitly selected
+editor. Check the separate export again against those original inputs.
+The installed controls use an unrelated checked executable as opaque
+binding bytes. They never install or launch it as an editor. The controls
+reject a substituted binding, an unextended file and a changed call bound.
+Player trials exercise gesture expiry, one-shot acknowledgment, probe
+exclusion and byte comparison, not image transfer. Leave actual review
+and consent to the person running a supporting application.
+
 ## Protected client controls
 
 Programs also builds the service-free client, one client with an
