@@ -1,0 +1,178 @@
+!s2 (name RecoveryFastAssembler decls [
+ [const rf_asm_capacity 33554432]
+ [const rf_asm_exit_offset 27]
+ [fn rf_asm_need v [condition:b] [
+  [if [not condition] [[raise 'replay template shape']]] [ret]
+ ]]
+ [fn rf_here u64 [e:m] [[return [get64 [getm e 1] 0]]]]
+ [fn rf_emit v [e:m n x] [
+  [rf_asm_need [both [ge n 1] [le n 8]]]
+  [let bytes [getm e 0]] [let state [getm e 1]] [let cursor [get64 state 0]]
+  [if [either [ne [len bytes] rf_asm_capacity] [gt cursor rf_asm_capacity]] [[raise 'replay template capacity']]]
+  [if [gt n [sub rf_asm_capacity cursor]] [[raise 'replay template capacity']]]
+  [for index 0 n [[put8 bytes [add cursor index] [and [lsr x [mul index 8]] 255]]]]
+  [put64 state 0 [add cursor n]] [ret]
+ ]]
+ [fn rf_asm_site u64 [e:m word] [
+  [let sites [getm e 2]]
+  [rf_asm_need [both [lt word 524288] [eq [rem [len sites] 48] 0]]]
+  [rf_asm_need [lt word [div [len sites] 48]]]
+  [return [mul word 48]]
+ ]]
+ [fn rf_asm_word u64 [e:m] [
+  [let word [get64 [getm e 1] 8]]
+  [rf_asm_need [lt word 524288]] [return word]
+ ]]
+ [fn rf_asm_read_rel32 u64 [bytes:m at] [
+  [let value 0]
+  [for index 0 4 [[set value [or value [shl [get8 bytes [add at index]] [mul index 8]]]]]]
+  [return value]
+ ]]
+ [fn rf_asm_write_rel32 v [bytes:m at value] [
+  [rf_asm_need [le value 0xffffffff]]
+  [for index 0 4 [[put8 bytes [add at index] [and [lsr value [mul index 8]] 255]]]]
+  [ret]
+ ]]
+ [fn rf_asm_rel32 v [e:m at target] [
+  [let cursor [rf_here e]]
+  [rf_asm_need [both [le cursor rf_asm_capacity] [le at cursor]]]
+  [rf_asm_need [ge [sub cursor at] 4]]
+  [rf_asm_need [le target cursor]]
+  [let past [add at 4]] [let value 0]
+  [if [ge target past] [
+   [set value [sub target past]] [rf_asm_need [le value 0x7fffffff]]
+  ] [
+   [let distance [sub past target]] [rf_asm_need [le distance 0x80000000]]
+   [set value [sub 0x100000000 distance]]
+  ]]
+  [rf_asm_write_rel32 [getm e 0] at value] [ret]
+ ]]
+ [fn rf_cc u64 [e:m cc] [
+  [rf_asm_need [le cc 16]]
+  [if [eq cc 16] [[rf_emit e 1 0xe9]] [
+   [rf_emit e 1 0x0f] [rf_emit e 1 [add 0x80 cc]]
+  ]]
+  [let at [rf_here e]] [rf_emit e 4 0] [return at]
+ ]]
+ [fn rf_patch v [e:m at] [[rf_asm_rel32 e at [rf_here e]] [ret]]]
+ [fn rf_bind v [e:m word] [
+  [let sites [getm e 2]] [let offset [rf_asm_site e word]] [let target [rf_here e]]
+  [rf_asm_need [both [ne target 0] [eq [get64 sites offset] 0]]]
+  [put64 sites offset target]
+  [let pending [get64 sites [add offset 40]]]
+  [while [ne pending 0] [
+   [rf_asm_need [both [le pending target] [ge [sub target pending] 4]]]
+   [let next [rf_asm_read_rel32 [getm e 0] pending]]
+   [rf_asm_need [lt next pending]]
+   [rf_asm_rel32 e pending target] [set pending next]
+  ]]
+  [put64 sites [add offset 40] 0] [ret]
+ ]]
+ [fn rf_dest v [e:m word lea:b] [
+  [let sites [getm e 2]] [let offset [rf_asm_site e word]]
+  [if lea [[rf_emit e 3 0x058d48]] [[rf_emit e 1 0xe9]]]
+  [let at [rf_here e]] [let target [get64 sites offset]]
+  [if [ne target 0] [
+   [rf_emit e 4 0] [rf_asm_rel32 e at target]
+  ] [
+   [let pending [get64 sites [add offset 40]]]
+   [rf_asm_need [lt pending at]]
+   [rf_emit e 4 pending] [put64 sites [add offset 40] at]
+  ]]
+  [ret]
+ ]]
+ [fn rf_finish v [e:m] [
+  [let sites [getm e 2]] [rf_asm_need [eq [rem [len sites] 48] 0]]
+  [rf_asm_need [le [div [len sites] 48] 524288]]
+  [rf_asm_need [both [ge [rf_here e] 49] [le [rf_here e] rf_asm_capacity]]]
+  [for offset 0 [div [len sites] 48] [
+   [rf_asm_need [eq [get64 sites [add [mul offset 48] 40]] 0]]
+   [let target [get64 sites [mul offset 48]]]
+   [rf_asm_need [either [eq target 0] [both [ge target 49] [lt target [rf_here e]]]]]
+  ]]
+  [ret]
+ ]]
+ [fn rf_asm_exit v [e:m cc tag] [
+  [rf_asm_need [le cc 16]] [rf_asm_need [either [eq tag 0] [eq tag 0x10000000]]]
+  [let word [rf_asm_word e]]
+  [if [ne cc 16] [[rf_emit e 1 [add 0x70 [xor cc 1]]] [rf_emit e 1 10]]]
+  [rf_emit e 1 0xb8] [rf_emit e 4 [add word tag]]
+  [let at [rf_cc e 16]] [rf_asm_rel32 e at rf_asm_exit_offset]
+  [ret]
+ ]]
+ [fn rf_bail v [e:m cc] [[rf_asm_exit e cc 0] [ret]]]
+ [fn rf_pause v [e:m cc] [[rf_asm_exit e cc 0x10000000] [ret]]]
+ [fn rf_asm_register b [reg] [
+  [return [either [le reg 2] [both [ge reg 8] [le reg 11]]]]
+ ]]
+ [fn rf_asm_mov v [e:m reg base disp writing:b fixed:b] [
+  [rf_asm_need [both [rf_asm_register reg] [rf_asm_register base]]]
+  [rf_asm_need [le disp 0x7fffffff]]
+  [let rex [or 0x48 [or [shl [lsr reg 3] 2] [lsr base 3]]]]
+  [let opcode [select writing 0x89 0x8b]]
+  [let mode [select fixed 0x80 [select [eq disp 0] 0 [select [le disp 127] 0x40 0x80]]]]
+  [let modrm [or mode [or [shl [and reg 7] 3] [and base 7]]]]
+  [rf_emit e 1 rex] [rf_emit e 1 opcode] [rf_emit e 1 modrm]
+  [if [eq mode 0x80] [[rf_emit e 4 disp]] [[if [eq mode 0x40] [[rf_emit e 1 disp]]]]]
+  [ret]
+ ]]
+ [fn rf_get v [e:m reg base disp] [[rf_asm_mov e reg base disp - -] [ret]]]
+ [fn rf_put v [e:m reg base disp] [[rf_asm_mov e reg base disp + -] [ret]]]
+ [fn rf_imm v [e:m reg value] [
+  [rf_asm_need [rf_asm_register reg]]
+  [if [le value 0xffffffff] [
+   [if [ge reg 8] [[rf_emit e 1 0x41]]]
+   [rf_emit e 1 [add 0xb8 [and reg 7]]] [rf_emit e 4 value] [ret]
+  ]]
+  [rf_emit e 1 [or 0x48 [lsr reg 3]]]
+  [rf_emit e 1 [add 0xb8 [and reg 7]]] [rf_emit e 8 value] [ret]
+ ]]
+ [fn rf_entry v [e:m] [
+  [rf_asm_need [eq [rf_here e] 0]]
+  [rf_asm_mov e 2 1 0 - +] [rf_asm_mov e 9 1 32 - +] [rf_asm_mov e 10 1 48 - +]
+  [rf_emit e 2 0xa1ff] [rf_emit e 4 104]
+  [rf_asm_need [eq [rf_here e] rf_asm_exit_offset]]
+  [rf_asm_mov e 2 1 0 + +] [rf_asm_mov e 9 1 32 + +] [rf_asm_mov e 10 1 48 + +] [rf_emit e 1 0xc3]
+  [rf_asm_need [eq [rf_here e] 49]] [ret]
+ ]]
+ [fn rf_arg v [e:m args:m index high:b reg] [
+  [rf_asm_need [both [eq [rem [len args] 32] 0] [lt index [div [len args] 32]]]]
+  [let offset [mul index 32]] [let slot [get64 args [add offset 8]]]
+  [let half [select high 8 0]]
+  [if [eq slot 0xffffffffffffffff] [
+   [rf_imm e reg [get64 args [add [add offset 16] half]]]
+  ] [
+   [let site [rf_asm_site e [rf_asm_word e]]]
+   [rf_asm_need [lt slot [get64 [getm e 2] [add site 32]]]]
+   [rf_asm_need [le slot 134217727]]
+   [rf_get e reg 2 [add [mul slot 16] half]]
+  ]]
+  [ret]
+ ]]
+ [fn rf_asm_lea_rax_register_end v [e:m bytes] [
+  [if [le bytes 127] [[rf_emit e 3 0x428d48] [rf_emit e 1 bytes] [ret]]]
+  [rf_emit e 3 0x828d48] [rf_emit e 4 bytes] [ret]
+ ]]
+ [fn rf_asm_cmp_rax_register_limit v [e:m] [
+  [rf_emit e 4 0x08413b48] [ret]
+ ]]
+ [fn rf_room v [e:m count] [
+  [if [gt count 134217727] [[rf_bail e 16] [ret]]]
+  [rf_asm_lea_rax_register_end e [mul count 16]]
+  [rf_asm_cmp_rax_register_limit e] [rf_bail e 7] [ret]
+ ]]
+ [fn rf_asm_advance_event_cursor v [e:m bytes] [
+  [rf_asm_need [either [eq bytes 8] [eq bytes 48]]]
+  [rf_emit e 3 0xc28349] [rf_emit e 1 bytes] [ret]
+ ]]
+ [fn rf_asm_increment_completed v [e:m] [[rf_emit e 3 0xc1ff49] [ret]]]
+ [fn rf_event v [e:m kind] [
+  [rf_asm_need [le kind 254]] [let word [rf_asm_word e]]
+  [let writing [get64 [getm e 1] 16]] [rf_asm_need [le writing 1]]
+  [if [eq writing 1] [
+   [rf_imm e 0 [or [shl kind 56] word]] [rf_put e 0 10 0]
+  ]]
+  [let bytes [select [either [eq kind 3] [eq kind 4]] 48 8]]
+  [rf_asm_advance_event_cursor e bytes] [rf_asm_increment_completed e] [ret]
+ ]]
+])

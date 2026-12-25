@@ -88,6 +88,34 @@ For authorized physical checks use `campaign Device --session fresh01` after app
 
 Use [checked exports](bootstrap/verify/INSTALLED.md) for standalone CPU and GPU applications. The player runs on Windows x64 with Vulkan. Keep the application, kit, output path and evidence separate. Live authorization and device access are distinct from modeling ports or validating shaders.
 
+### Rechecking an unchanged recovery
+
+After a successful cold `campaign Recovery`, keep its recovery pin
+outside the session. For a local incremental check, use
+`campaign Recheck --session NAME --recovery-pin PIN` from the same
+private checkout. Retain the session, build products, logs, original
+driver and startup. This read-only operation recomputes the relevant
+tool packets and source bindings and checks the retained execution
+evidence and all five packages against that external pin. Unrelated
+tool edits need not invalidate recovery. Missing evidence, changed
+dependencies or an untrusted pin require a fresh cold run. This does
+not check changed tools, rerun executions, create pass markers, alter
+the release policy or replace a required fresh campaign.
+
+### First encoder proof
+
+[Packing obligations](bootstrap/verify/packing.trame) bind the actual
+`Um16Encoder.arguments/pack` block in the compiler to a reviewed
+integer model. The [certificate](bootstrap/verify/um16-pack.trc) proves
+five conditional inequalities: for opcode 0..255, register 0..15 and
+payload 0..65535, the low fields fit below 4096 and therefore below
+the first payload bit, and their sum with the shifted payload fits u32.
+The assumptions and goals are selected outside the certificate.
+Controls also reject a changed coefficient and substituted goals.
+This proves the arithmetic bounds, not that every path establishes
+those assumptions, the mapping of shifts and bitwise OR to integer
+arithmetic, general compiler correctness, or the bootstrap itself.
+
 ## Evidence and reviews
 
 For a submitted work order use `session review-copy ID REVIEWER` once as the assigned independent reviewer. Reproduce the checks using the copied subjects and a target directory under the review copy's `build` directory. Record the exact commands, limitations and decision under `progress/reviews`. Keep the lead as sole journal writer. Provisional code is private development work in the sense of release status. Use public synthetic cases there and never store a hidden trial input, answer, credential or private customer record anywhere in this repository.

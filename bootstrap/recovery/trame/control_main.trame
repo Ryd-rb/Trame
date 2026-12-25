@@ -27,7 +27,10 @@
   [if [eq index 24] [[return 'scope-modes']]]
   [if [eq index 25] [[return 'scope-refusals']]]
   [if [eq index 26] [[return 'scope-capture']]]
-  [return 'preview-codec']
+  [if [eq index 27] [[return 'preview-codec']]]
+  [if [eq index 28] [[return 'block-replay']]]
+  [if [eq index 29] [[return 'event-batches']]]
+  [return 'generation-reuse']
  ]]
  [fn r_control_invoke v [c:m index] [
   [if [eq index 0] [[r_control_compact c] [ret]]]
@@ -57,8 +60,11 @@
   [if [eq index 24] [[r_control_scope_modes c] [ret]]]
   [if [eq index 25] [[r_control_scope_refusals c] [ret]]]
   [if [eq index 26] [[r_control_scope_capture c] [ret]]]
-  [r_test c [eq index 27] 'unknown direct control family']
-  [r_control_preview_codec c] [ret]
+  [if [eq index 27] [[r_control_preview_codec c] [ret]]]
+  [if [eq index 28] [[rc_fast c] [ret]]]
+  [if [eq index 29] [[rc_fast_events c] [ret]]]
+  [r_test c [eq index 30] 'unknown direct control family']
+  [rc_fast_generations c] [ret]
  ]]
  [fn r_control_report v [c:m family:m problem:m] [
   [let fields [getm problem 0]]
@@ -72,7 +78,7 @@
   [r_need c [either [eq [os_argc] 1] [eq [os_argc] 2]] r_invalid 0 0 'usage: trame-recovery-tests [FAMILY]']
   [let selected [select [eq [os_argc] 2] [os_arg 1] nil]]
   [let failures 0] [let completed 0] [let caught [r_refs c 1]]
-  [for index 0 28 [
+  [for index 0 31 [
    [let name [r_control_name index]]
    [if [either [eq selected nil] [r_bytes_equal selected name]] [
     [attempt [r_control_invoke c index] caught]

@@ -1,5 +1,9 @@
 !s2 (name HostRecipes decls [
   [fn v_verify_part v [group:m path:m host:b] [
+    [if [t_eq group 'block_runtime'] [
+      [d_try [and host [t_word_in path 'bootstrap/host/replay_blocks.trame bootstrap/host/replay_stream.trame']] 'unexpected block interpreter runtime' path]
+      [ret]
+    ]]
     [if [t_word_in group 'system entry'] [
       [d_try [and host [t_word_in path 'bootstrap/host/memory.trame bootstrap/host/io.trame bootstrap/host/files.trame bootstrap/host/output.trame bootstrap/host/digest.trame bootstrap/host/entry.trame']] 'unexpected verifier runtime' path]
       [ret]
@@ -15,11 +19,11 @@
     [set campaign [or campaign [t_first leaf 'historical_']]]
     [d_try [not [or campaign [or [t_word_in leaf restricted] [or [t_first leaf 'control_'] [t_last leaf '_main.trame']]]]] 'producer in verifier' path]
   ]]
-  [fn v_packet m [name:m spec:m groups:m] [
+  [fn v_packet m [name:m spec:m groups:m write_start:b] [
     [let role [getm spec 0]] [let used [getm spec 1]]
     [let output [v_tool_name name role]]
     [if [t_eq name 'verify'] [
-      [d_check [t_element_eq used [v_words 'system entry recovery systems targets recovery_requests semantic proof verification_commands observe']] 'unexpected verifier closure']
+      [d_check [t_element_eq used [v_words 'system entry block_runtime recovery systems targets recovery_requests semantic proof verification_commands observe']] 'unexpected verifier closure']
     ]]
     [if [t_eq name 'start'] [
       [d_check [t_element_eq used [v_words 'system entry words compiler driver']] 'unexpected bootstrap closure']
@@ -58,7 +62,7 @@
     [let raw [t_take data]] [let pin [t_hash raw]]
     [if [t_eq name 'start'] [
       [d_check [eq [t_size identity] 9] 'startup module count']
-      [d_save [v_b 'start.in'] raw]
+      [if write_start [[d_save [v_b 'start.in'] raw]]]
     ]]
     [drop raw]
     [let record [j_record 'file role inputs sources' [t_four [j_s output] [j_s role] [j_s pin] [j_a [t_items identity]]]]]
@@ -74,7 +78,7 @@
     [let recipes [j_map]] [let seen [t_table]]
     [for i 0 [len names] [
       [let name [getm names i]]
-      [let spec [v_packet name [t_fetch programs name] groups]]
+      [let spec [v_packet name [t_fetch programs name] groups +]]
       [t_insert seen [t_ascii_lower [j_str spec 'file']] name]
       [j_put recipes name spec]
     ]]

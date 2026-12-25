@@ -1,4 +1,33 @@
 !s2 (name RecoveryCampaign decls [
+ [fn r_generation_same_subject b [expected:m actual:m] [
+  [if [either [eq expected nil] [eq actual nil]] [[return -]]]
+  [if [either [lt [len expected] 3] [lt [len actual] 3]] [[return -]]]
+  [let profile [getm expected 0]] [let other_profile [getm actual 0]]
+  [if [either [eq profile nil] [eq other_profile nil]] [[return -]]]
+  [if [not [r_bytes_equal profile other_profile]] [[return -]]]
+  [let names [getm expected 1]] [let other_names [getm actual 1]]
+  [let files [getm expected 2]] [let other_files [getm actual 2]]
+  [if [either [eq names nil] [eq other_names nil]] [[return -]]]
+  [if [either [eq files nil] [eq other_files nil]] [[return -]]]
+  [if [either [ne [len names] [len other_names]] [ne [len files] [len other_files]]] [[return -]]]
+  [if [ne [len files] [add [len names] 1]] [[return -]]]
+  [for index 0 [len names] [
+   [let name [getm names index]] [let other_name [getm other_names index]]
+   [if [either [eq name nil] [eq other_name nil]] [[return -]]]
+   [if [not [r_bytes_equal name other_name]] [[return -]]]
+  ]]
+  [for index 0 [len files] [
+   [let raw [getm files index]] [let other_raw [getm other_files index]]
+   [if [either [eq raw nil] [eq other_raw nil]] [[return -]]]
+   [if [not [r_bytes_equal raw other_raw]] [[return -]]]
+  ]]
+  [return +]
+ ]]
+ [fn r_generation_validate_compare v [c:m expected:m actual:m originals:m selected:m generation] [
+  [r_check_selected_snapshot c actual originals selected]
+  [r_generation_compare c expected actual generation]
+  [ret]
+ ]]
  [fn r_generation_compare v [c:m expected:m actual:m generation] [
   [r_need c [r_bytes_equal [getm expected 0] [getm actual 0]] r_divergence generation 0 'generation target profile differs']
   [let names [getm expected 1]] [let other_names [getm actual 1]]
@@ -53,8 +82,9 @@
   [for index 1 [len paths] [
    [let next [r_package_read c [getm paths index]]]
    [if windows [[r_need c [r_bytes_equal [getm next 0] 'windows-x64'] r_invalid index 0 'compiler generation target differs']]]
-   [r_check_selected_snapshot c next originals selected]
-   [r_generation_compare c first next index]
+   [if [not [r_generation_same_subject first next]] [
+    [r_generation_validate_compare c first next originals selected index]
+   ]]
    [r_package_revalidate c next] [r_package_drop next]
   ]]
   [r_package_revalidate c first] [r_package_drop first]

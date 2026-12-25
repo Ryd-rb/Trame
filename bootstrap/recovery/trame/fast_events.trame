@@ -1,0 +1,82 @@
+!s2 (name RecoveryFastEvents decls [
+ [fn rf_fe_width u64 [header] [
+  [let kind [lsr header 56]]
+  [return [select [either [eq kind 3] [eq kind 4]] 48 8]]
+ ]]
+ [fn rf_fe_reference v [sink:m buffer:m count] [
+  [let scratch [getm sink 4]] [let offset 0]
+  [while [lt offset count] [
+   [let header [get64 buffer offset]] [let width [rf_fe_width header]]
+   [copy scratch 0 buffer offset width]
+   [r_event_record sink scratch width [and header 0x00ffffffffffffff]]
+   [set offset [add offset width]]
+  ]]
+  [ret]
+ ]]
+ [fn rf_fe_locate u64 [sink:m buffer:m limit] [
+  [let state [getm sink 1]] [let ordinal [get64 state 8]] [let offset 0]
+  [while + [
+   [let past [add offset [rf_fe_width [get64 buffer offset]]]]
+   [if [lt limit past] [[break]]]
+   [set offset past] [set ordinal [add ordinal 1]]
+  ]]
+  [put64 state 8 ordinal] [return offset]
+ ]]
+ [fn rf_consume_buffered v [sink:m buffer:m count records caught:m] [
+  [let state [getm sink 1]] [let c [getm sink 0]]
+  [let position [get64 state 0]] [let ordinal [get64 state 8]]
+  [r_need c [eq [get64 state 80] 0] r_internal ordinal position 'event transport cannot resume after failure or completion']
+  [r_need c [eq [get64 state 32] 2] r_internal ordinal position 'bulk events require comparison input']
+  [r_need c [le count [len buffer]] r_internal ordinal position 'bulk event staging prefix exceeds storage']
+  [r_need c [both [eq [rem count 8] 0] [le records [div count 8]]] r_internal ordinal position 'bulk event record shape differs']
+  [let extra [sub [div count 8] records]]
+  [r_need c [both [eq [rem extra 5] 0] [le [div extra 5] records]] r_internal ordinal position 'bulk event record shape differs']
+  [if [eq count 0] [[ret]]]
+  [if [either [gt count [sub r_none position]] [gt records [sub r_none ordinal]]] [
+   [rf_fe_reference sink buffer count] [ret]
+  ]]
+  [if [eq caught nil] [[rf_fe_reference sink buffer count] [ret]]]
+  [r_need c [eq [len caught] 1] r_internal ordinal position 'bulk event exception table requires one slot']
+  [let consumed 0]
+  [while [lt consumed count] [
+   [let available [attempt [r_event_fill sink] caught]]
+   [let problem [getm caught 0]]
+   [if [ne problem nil] [
+    [let start [rf_fe_locate sink buffer consumed]]
+    [let fields [getm problem 0]]
+    [if [eq [get64 fields 0] r_io] [[put64 fields 8 [get64 state 8]]]]
+    [raise problem]
+   ]]
+   [if [eq available 0] [
+    [let start [rf_fe_locate sink buffer consumed]]
+    [let word [and [get64 buffer start] 0x00ffffffffffffff]]
+    [r_event_difference sink word [get8 buffer consumed] 0 + [add position consumed]]
+   ]]
+   [let take [r_min available [sub count consumed]]]
+   [let begin [get64 state 16]] [let supplied [getm sink 2]]
+   [if [not [os_replay_equal buffer consumed supplied begin take]] [
+    [let matched 0]
+    [while [both [lt matched take] [eq [get8 buffer [add consumed matched]] [get8 supplied [add begin matched]]]] [
+     [set matched [add matched 1]]
+    ]]
+    [let different [add consumed matched]]
+    [let start [rf_fe_locate sink buffer different]]
+    [let word [and [get64 buffer start] 0x00ffffffffffffff]]
+    [put64 state 0 [add position [r_max consumed start]]]
+    [put64 state 16 [add begin [add matched 1]]]
+    [r_event_difference sink word [get8 buffer different] [get8 supplied [add begin matched]] - [add position different]]
+   ]]
+   [put64 state 16 [add begin take]] [set consumed [add consumed take]]
+   [put64 state 0 [add position consumed]]
+  ]]
+  [put64 state 8 [add ordinal records]] [ret]
+ ]]
+ [fn rf_consume v [sink:m buffer:m count records] [
+  [let caught [tryrefs 1]]
+  [if [eq caught nil] [[rf_consume_buffered sink buffer count records nil] [ret]]]
+  [attempt [rf_consume_buffered sink buffer count records caught] caught]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[raise problem]]]
+  [ret]
+ ]]
+])

@@ -1,0 +1,288 @@
+!s2 (name RecoveryFastScalar decls [
+ [fn rf_sc_zero_high v [e:m] [[rf_emit e 3 0xc03145] [ret]]]
+ [fn rf_sc_trim v [e:m width] [
+  [if [eq width 128] [[ret]]]
+  [if [eq width 1] [[rf_emit e 3 0x01e083]]]
+  [if [eq width 8] [[rf_emit e 3 0xc0b60f]]]
+  [if [eq width 16] [[rf_emit e 3 0xc0b70f]]]
+  [if [eq width 32] [[rf_emit e 2 0xc089]]]
+  [rf_sc_zero_high e] [ret]
+ ]]
+ [fn rf_sc_signed_a v [e:m width] [
+  [if [eq width 8] [[rf_emit e 4 0xc0be0f48]]]
+  [if [eq width 16] [[rf_emit e 4 0xc0bf0f48]]]
+  [if [eq width 32] [[rf_emit e 3 0xc06348]]]
+  [ret]
+ ]]
+ [fn rf_sc_signed_b v [e:m width] [
+  [if [eq width 8] [[rf_emit e 4 0xc0be0f4d]]]
+  [if [eq width 16] [[rf_emit e 4 0xc0bf0f4d]]]
+  [if [eq width 32] [[rf_emit e 3 0xc0634d]]]
+  [ret]
+ ]]
+ [fn rf_sc_sign_high v [e:m] [
+  [rf_emit e 3 0xc08949] [rf_emit e 4 0x3ff8c149] [ret]
+ ]]
+ [fn rf_sc_signed_fit v [e:m width] [
+  [if [eq width 8] [[rf_emit e 4 0xd8be0f4c]]]
+  [if [eq width 16] [[rf_emit e 4 0xd8bf0f4c]]]
+  [if [eq width 32] [[rf_emit e 3 0xd8634c]]]
+  [rf_emit e 3 0xd8394c] [rf_bail e 5] [ret]
+ ]]
+ [fn rf_sc_unsigned_fit v [e:m width] [
+  [rf_imm e 11 [sub [shl 1 width] 1]]
+  [rf_emit e 3 0xd8394c] [rf_bail e 7] [ret]
+ ]]
+ [fn rf_sc_boolean v [e:m cc] [
+  [rf_emit e 1 0x0f] [rf_emit e 1 [add 0x90 cc]] [rf_emit e 1 0xc0]
+  [rf_emit e 3 0xc0b60f] [rf_sc_zero_high e] [ret]
+ ]]
+ [fn rf_sc_store v [e:m ins:m] [
+  [let offset [mul [get64 [getm ins 0] r_ins_destination] 16]]
+  [rf_put e 0 2 offset] [rf_put e 8 2 [add offset 8]]
+  [rf_event e 0] [ret]
+ ]]
+ [fn rf_sc_pair_arguments v [e:m args:m] [
+  [rf_arg e args 0 - 0] [rf_arg e args 0 + 8]
+  [rf_arg e args 1 + 11] [rf_put e 11 1 112]
+  [rf_arg e args 1 - 11] [ret]
+ ]]
+ [fn rf_sc_pair_math v [e:m args:m opcode signed:b] [
+  [rf_sc_pair_arguments e args]
+  [if [either [eq opcode 8] [eq opcode 13]] [
+   [rf_emit e 3 0xd8014c] [rf_emit e 4 0x7041134c]
+  ] [
+   [rf_emit e 3 0xd8294c] [rf_emit e 4 0x70411b4c]
+  ]]
+  [if [either [eq opcode 8] [eq opcode 9]] [[rf_bail e [select signed 0 2]]]]
+  [ret]
+ ]]
+ [fn rf_sc_pair_logic v [e:m args:m opcode] [
+  [rf_arg e args 0 - 0] [rf_arg e args 0 + 8]
+  [if [eq opcode 20] [
+   [rf_emit e 3 0xd0f748] [rf_emit e 3 0xd0f749] [ret]
+  ]]
+  [rf_arg e args 1 + 11] [rf_put e 11 1 112]
+  [rf_arg e args 1 - 11]
+  [if [eq opcode 19] [[rf_emit e 3 0xd8214c] [rf_emit e 4 0x7041234c]]]
+  [if [eq opcode 21] [[rf_emit e 3 0xd8314c] [rf_emit e 4 0x7041334c]]]
+  [if [eq opcode 22] [[rf_emit e 3 0xd8094c] [rf_emit e 4 0x70410b4c]]]
+  [ret]
+ ]]
+ [fn rf_sc_pair_compare v [e:m args:m opcode signed:b] [
+  [rf_arg e args 0 - 0] [rf_arg e args 0 + 8]
+  [rf_arg e args 1 - 11] [rf_put e 11 1 112]
+  [rf_arg e args 1 + 11]
+  [if [eq opcode 24] [
+   [rf_emit e 3 0xd8314d]
+   [rf_get e 11 1 112] [rf_emit e 3 0xd8314c]
+   [rf_emit e 3 0xc0094c] [rf_sc_boolean e 4] [ret]
+  ]]
+  [rf_emit e 3 0xd8394d]
+  [let different [rf_cc e 5]]
+  [rf_get e 11 1 112] [rf_emit e 3 0xd8394c]
+  [rf_sc_boolean e [select [eq opcode 23] 2 6]]
+  [let done [rf_cc e 16]]
+  [rf_patch e different]
+  [rf_sc_boolean e [select signed 12 2]]
+  [rf_patch e done] [ret]
+ ]]
+ [fn rf_sc_unsigned_product64 v [e:m] [
+  [rf_put e 2 1 112]
+  [rf_emit e 3 0xe0f749]
+  [rf_emit e 3 0xd28548]
+  [rf_get e 2 1 112] [rf_bail e 5] [ret]
+ ]]
+ [fn rf_sc_literal_product b [e:m args:m] [
+  [let literal 1] [let other 0]
+  [if [ne [get64 args 40] r_none] [
+   [if [ne [get64 args 8] r_none] [[return -]]]
+   [set literal 0] [set other 1]
+  ]]
+  [let factor [get64 args [add [mul literal 32] 16]]]
+  [rf_arg e args other - 0]
+  [if [eq factor 0] [[rf_imm e 0 0] [return +]]]
+  [if [eq factor 1] [[return +]]]
+  [rf_imm e 11 [div 0xffffffffffffffff factor]]
+  [rf_emit e 3 0xd8394c] [rf_bail e 7]
+  [rf_imm e 8 factor] [rf_emit e 4 0xc0af0f49] [return +]
+ ]]
+ [fn rf_sc_small_math v [e:m args:m opcode width signed:b] [
+  [if [both [eq opcode 10] [both [eq width 64] [not signed]]] [
+   [if [rf_sc_literal_product e args] [[rf_sc_zero_high e] [ret]]]
+   [rf_arg e args 0 - 0] [rf_arg e args 1 - 8]
+   [rf_sc_unsigned_product64 e] [rf_sc_zero_high e] [ret]
+  ]]
+  [rf_arg e args 0 - 0] [rf_arg e args 1 - 8]
+  [let checked [le opcode 10]]
+  [if [both checked signed] [[rf_sc_signed_a e width] [rf_sc_signed_b e width]]]
+  [if [either [eq opcode 8] [eq opcode 13]] [[rf_emit e 3 0xc0014c]]]
+  [if [either [eq opcode 9] [eq opcode 14]] [[rf_emit e 3 0xc0294c]]]
+  [if [either [eq opcode 10] [eq opcode 15]] [[rf_emit e 4 0xc0af0f49]]]
+  [if checked [
+   [if signed [
+    [if [eq width 64] [[rf_bail e 0]] [[rf_sc_signed_fit e width]]]
+   ] [
+    [if [eq opcode 9] [[rf_bail e 2]] [
+     [if [eq width 64] [[rf_bail e 2]] [[rf_sc_unsigned_fit e width]]]
+    ]]
+   ]]
+  ]]
+  [rf_sc_trim e width] [ret]
+ ]]
+ [fn rf_sc_cqo_idiv_r8 v [e:m] [
+  [rf_emit e 2 0x9948] [rf_emit e 3 0xf8f749] [ret]
+ ]]
+ [fn rf_sc_zero_rdx_div_r8 v [e:m] [
+  [rf_emit e 2 0xd231] [rf_emit e 3 0xf0f749] [ret]
+ ]]
+ [fn rf_sc_divide v [e:m args:m opcode width signed:b] [
+  [rf_arg e args 0 - 0] [rf_arg e args 1 - 8]
+  [if signed [[rf_sc_signed_a e width] [rf_sc_signed_b e width]]]
+  [rf_emit e 3 0xc0854d] [rf_bail e 4]
+  [if signed [
+   [rf_imm e 11 0xffffffffffffffff] [rf_emit e 3 0xd8394d]
+   [let notMinusOne [rf_cc e 5]]
+   [rf_imm e 11 [subw 0 [shl 1 [sub width 1]]]]
+   [rf_emit e 3 0xd8394c] [rf_bail e 4]
+   [rf_patch e notMinusOne]
+  ]]
+  [rf_put e 2 1 112]
+  [if signed [[rf_sc_cqo_idiv_r8 e]] [[rf_sc_zero_rdx_div_r8 e]]]
+  [if [eq opcode 12] [[rf_emit e 3 0xd08948]]]
+  [rf_get e 2 1 112]
+  [rf_sc_trim e width] [ret]
+ ]]
+ [fn rf_sc_small_logic v [e:m args:m opcode width] [
+  [rf_arg e args 0 - 0]
+  [if [eq opcode 20] [[rf_emit e 3 0xd0f748]] [
+   [rf_arg e args 1 - 8]
+   [if [eq opcode 19] [[rf_emit e 3 0xc0214c]]]
+   [if [eq opcode 21] [[rf_emit e 3 0xc0314c]]]
+   [if [eq opcode 22] [[rf_emit e 3 0xc0094c]]]
+  ]]
+  [rf_sc_trim e width] [ret]
+ ]]
+ [fn rf_sc_small_compare v [e:m args:m opcode width signed:b] [
+  [rf_arg e args 0 - 0] [rf_arg e args 1 - 8]
+  [if signed [[rf_sc_signed_a e width] [rf_sc_signed_b e width]]]
+  [rf_emit e 3 0xc0394c]
+  [let cc 4]
+  [if [eq opcode 23] [[set cc [select signed 12 2]]]]
+  [if [eq opcode 25] [[set cc [select signed 14 6]]]]
+  [rf_sc_boolean e cc] [ret]
+ ]]
+ [fn rf_sc_movq_value_count_to_xmm v [e:m] [
+  [rf_emit e 5 0xc06e0f4866] [rf_emit e 5 0xc86e0f4966] [ret]
+ ]]
+ [fn rf_sc_psllq_value v [e:m] [[rf_emit e 4 0xc1f30f66] [ret]]]
+ [fn rf_sc_psrlq_value v [e:m] [[rf_emit e 4 0xc1d30f66] [ret]]]
+ [fn rf_sc_psllq_sign_fill v [e:m] [
+  [rf_emit e 3 0xc38949] [rf_emit e 4 0x3ffbc149]
+  [rf_emit e 5 0xd36e0f4966]
+  [rf_imm e 11 64] [rf_emit e 3 0xc3294d]
+  [rf_emit e 5 0xdb6e0f4966]
+  [rf_emit e 4 0xd3f30f66] [rf_emit e 4 0xc2eb0f66] [ret]
+ ]]
+ [fn rf_sc_movq_value_from_xmm v [e:m] [[rf_emit e 5 0xc07e0f4866] [ret]]]
+ [fn rf_sc_shift v [e:m args:m opcode width] [
+  [rf_arg e args 0 - 0]
+  [if [eq opcode 18] [[rf_sc_signed_a e width]]]
+  [if [eq [get64 args 40] r_none] [
+   [let count [get64 args 48]]
+   [if [ge count width] [[rf_bail e 16] [ret]]]
+   [if [ne count 0] [
+    [rf_emit e 2 0xc148]
+    [rf_emit e 1 [select [eq opcode 16] 0xe0 [select [eq opcode 17] 0xe8 0xf8]]]
+    [rf_emit e 1 count]
+   ]]
+   [rf_sc_trim e width] [ret]
+  ]]
+  [rf_arg e args 1 - 8]
+  [rf_imm e 11 width] [rf_emit e 3 0xd8394d] [rf_bail e 3]
+  [rf_sc_movq_value_count_to_xmm e]
+  [if [eq opcode 16] [[rf_sc_psllq_value e]] [
+   [rf_sc_psrlq_value e]
+   [if [eq opcode 18] [[rf_sc_psllq_sign_fill e]]]
+  ]]
+  [rf_sc_movq_value_from_xmm e] [rf_sc_trim e width] [ret]
+ ]]
+ [fn rf_sc_select v [e:m args:m] [
+  [rf_arg e args 0 - 0] [rf_arg e args 0 + 8]
+  [rf_emit e 3 0xc0854d] [rf_bail e 5]
+  [rf_imm e 11 1] [rf_emit e 3 0xd8394c] [rf_bail e 7]
+  [rf_emit e 3 0xc08548] [let otherwise [rf_cc e 4]]
+  [rf_arg e args 1 - 0] [rf_arg e args 1 + 8]
+  [let done [rf_cc e 16]] [rf_patch e otherwise]
+  [rf_arg e args 2 - 0] [rf_arg e args 2 + 8]
+  [rf_patch e done] [ret]
+ ]]
+ [fn rf_sc_cast v [e:m args:m source target] [
+  [let sw [r_type_width source]] [let tw [r_type_width target]]
+  [let ss [r_type_signed source]] [let ts [r_type_signed target]]
+  [rf_arg e args 0 - 0] [rf_arg e args 0 + 8]
+  [if [both [ge tw sw] [either [eq ss ts] [both [not ss] [gt tw sw]]]] [
+   [if [both ss [lt sw 64]] [[rf_sc_signed_a e sw]]]
+   [if [both ss [both [le sw 64] [eq tw 128]]] [[rf_sc_sign_high e]]]
+   [rf_sc_trim e tw] [ret]
+  ]]
+  [if [le sw 64] [
+   [if ss [[rf_sc_signed_a e sw] [rf_sc_sign_high e]] [[rf_sc_zero_high e]]]
+  ]]
+  [if [either [both ss [not ts]] [both [not ss] [both ts [eq tw 128]]]] [
+   [rf_emit e 3 0xc0854d] [rf_bail e 8]
+  ]]
+  [if [eq tw 128] [[ret]]]
+  [rf_put e 0 1 112] [rf_put e 8 1 120]
+  [if ts [[rf_sc_signed_a e tw] [rf_sc_sign_high e]] [[rf_sc_trim e tw]]]
+  [rf_emit e 4 0x70413b48] [rf_bail e 5]
+  [rf_emit e 4 0x78413b4c] [rf_bail e 5]
+  [rf_sc_trim e tw] [ret]
+ ]]
+ [fn rf_scalar v [e:m ins:m] [
+  [let metadata [getm ins 0]] [let args [getm ins 3]]
+  [let opcode [get64 metadata r_ins_opcode]]
+  [if [eq opcode 26] [[rf_sc_select e args] [rf_sc_store e ins] [ret]]]
+  [let code [r_argument_type ins 0]]
+  [if [eq opcode 29] [
+   [rf_sc_cast e args code [get64 metadata r_ins_qualifier]]
+   [rf_sc_store e ins] [ret]
+  ]]
+  [if [eq opcode 30] [
+   [rf_arg e args 0 - 0] [rf_arg e args 0 + 8]
+   [rf_sc_store e ins] [ret]
+  ]]
+  [if [both [eq opcode 24] [eq code 2]] [
+   [rf_sc_pair_compare e args opcode -] [rf_sc_store e ins] [ret]
+  ]]
+  [let width [r_type_width code]] [let signed [r_type_signed code]]
+  [if [eq width 128] [
+   [if [either [either [eq opcode 8] [eq opcode 9]] [either [eq opcode 13] [eq opcode 14]]] [
+    [rf_sc_pair_math e args opcode signed] [rf_sc_store e ins] [ret]
+   ]]
+   [if [both [ge opcode 19] [le opcode 22]] [
+    [rf_sc_pair_logic e args opcode] [rf_sc_store e ins] [ret]
+   ]]
+   [if [both [ge opcode 23] [le opcode 25]] [
+    [rf_sc_pair_compare e args opcode signed] [rf_sc_store e ins] [ret]
+   ]]
+   [rf_bail e 16] [ret]
+  ]]
+  [if [either [eq opcode 11] [eq opcode 12]] [
+   [rf_sc_divide e args opcode width signed] [rf_sc_store e ins] [ret]
+  ]]
+  [if [both [ge opcode 8] [le opcode 15]] [
+   [rf_sc_small_math e args opcode width signed] [rf_sc_store e ins] [ret]
+  ]]
+  [if [both [ge opcode 16] [le opcode 18]] [
+   [rf_sc_shift e args opcode width] [rf_sc_store e ins] [ret]
+  ]]
+  [if [both [ge opcode 19] [le opcode 22]] [
+   [rf_sc_small_logic e args opcode width] [rf_sc_store e ins] [ret]
+  ]]
+  [if [both [ge opcode 23] [le opcode 25]] [
+   [rf_sc_small_compare e args opcode width signed] [rf_sc_store e ins] [ret]
+  ]]
+  [rf_bail e 16] [ret]
+ ]]
+])

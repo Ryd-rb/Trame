@@ -1,0 +1,125 @@
+!s2 (name RecoveryFastDecode decls [
+ [const rf_decode_cc_above_equal 3]
+ [const rf_decode_cc_above 7]
+ [const rf_decode_cc_always 16]
+ [fn rf_dispose v [e:m] [
+  [if [eq e nil] [[ret]]]
+  [for index 0 3 [
+   [let owned [getm e index]]
+   [if [ne owned nil] [[drop owned]]]
+   [putm e index nil]
+  ]]
+  [putm e 3 nil]
+  [drop e] [ret]
+ ]]
+ [fn rf_decode_capacity v [e:m] [
+  [if [gt [rf_here e] [len [getm e 0]]] [[raise 'replay template capacity']]]
+  [ret]
+ ]]
+ [fn rf_decode_cmp_r9_ctx_fuel v [e:m] [
+  [rf_emit e 4 0x28493b4c]
+  [ret]
+ ]]
+ [fn rf_decode_cmp_r10_ctx_last_event_start v [e:m] [
+  [rf_emit e 4 0x38513b4c]
+  [ret]
+ ]]
+ [fn rf_decode_fuel_before_instruction v [e:m] [
+  [rf_decode_cmp_r9_ctx_fuel e]
+  [rf_bail e rf_decode_cc_above_equal]
+  [ret]
+ ]]
+ [fn rf_decode_flush_before_instruction v [e:m] [
+  [if [ne [get64 [getm e 1] 16] 0] [
+   [rf_decode_cmp_r10_ctx_last_event_start e]
+   [rf_pause e rf_decode_cc_above]
+  ]]
+  [ret]
+ ]]
+ [fn rf_decode_instruction v [e:m ins:m fi bi ii active] [
+  [let fields [getm ins 0]] [let word [get64 fields r_ins_word]]
+  [let sites [getm e 2]] [let words [div [len sites] 48]]
+  [if [either [eq word 0] [ge word words]] [[raise 'replay template site']]]
+  [let at [mul word 48]]
+  [if [ne [get64 sites at] 0] [[raise 'replay template duplicate site']]]
+  [if [eq [rf_here e] 0] [[raise 'replay template entry']]]
+  [put64 sites [add at 8] fi] [put64 sites [add at 16] bi]
+  [put64 sites [add at 24] ii] [put64 sites [add at 32] active]
+  [put64 [getm e 1] 8 word]
+  [rf_bind e word]
+  [rf_decode_fuel_before_instruction e]
+  [rf_decode_flush_before_instruction e]
+  [let opcode [get64 fields r_ins_opcode]]
+  [let arguments [get64 fields r_ins_arguments]]
+  [let results [get64 fields r_ins_results]]
+  [if [either [gt arguments 256] [gt results 256]] [
+   [rf_bail e rf_decode_cc_always] [ret]
+  ]]
+  [let transfer [either [eq opcode 33] [both [ge opcode 3] [le opcode 5]]]]
+  [if [both [not transfer] [ne results 0]] [
+   [let destination [get64 fields r_ins_destination]]
+   [if [either [gt destination 65536] [gt results [sub 65536 destination]]] [
+    [rf_bail e rf_decode_cc_always] [ret]
+   ]]
+   [rf_room e [add destination results]]
+  ]]
+  [if transfer [
+   [rf_flow e ins fi bi ii]
+   [if [ne opcode 33] [[rf_bail e rf_decode_cc_always]]]
+  ] [
+   [if [either [both [ge opcode 8] [le opcode 26]] [either [eq opcode 29] [eq opcode 30]]] [
+    [rf_scalar e ins]
+   ] [
+    [if [either [eq opcode 27] [either [eq opcode 28] [either [eq opcode 31] [eq opcode 32]]]] [
+     [rf_memory e ins]
+    ] [[rf_bail e rf_decode_cc_always]]]
+   ]]
+  ]]
+  [rf_decode_capacity e] [ret]
+ ]]
+ [fn rf_decode_program v [e:m] [
+  [let program [getm e 3]] [let c [getm program 0]]
+  [rf_entry e] [rf_decode_capacity e]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function bi]] [let fields [getm block 0]]
+    [let instructions [getm block 3]] [let count [r_refvec_len instructions]]
+    [let steps [get64 fields r_block_steps]]
+    [if [either [eq count 0] [ne steps [sub count 1]]] [[raise 'replay template block']]]
+    [for ii 0 count [
+     [let ins [r_refvec_get c instructions ii]] [let metadata [getm ins 0]]
+     [let opcode [get64 metadata r_ins_opcode]]
+     [let terminal [eq ii steps]]
+     [if [ne terminal [both [ge opcode 3] [le opcode 5]]] [[raise 'replay template terminator']]]
+     [let active [select terminal [get64 fields r_block_registers] [get64 metadata r_ins_destination]]]
+     [if [gt active 65536] [[raise 'replay template registers']]]
+     [rf_decode_instruction e ins fi bi ii active]
+    ]]
+   ]]
+  ]]
+  [rf_finish e] [rf_decode_capacity e] [ret]
+ ]]
+ [fn rf_compile m [vm:m events:b] [
+  [let program [getm vm 0]] [let original [getm program 8]]
+  [let bytes [len original]]
+  [if [either [lt bytes 24] [either [gt bytes 4194304] [ne [rem bytes 8] 0]]] [[return nil]]]
+  [if [ne [get64 original 0] 0x00313045444f4354] [[return nil]]]
+  [let words [div bytes 8]]
+  [let e [tryrefs 4]] [if [eq e nil] [[return nil]]]
+  [putm e 3 program]
+  [let caught [tryrefs 1]]
+  [if [eq caught nil] [[rf_dispose e] [return nil]]]
+  [putm e 1 [trynew 24]]
+  [if [eq [getm e 1] nil] [[drop caught] [rf_dispose e] [return nil]]]
+  [put64 [getm e 1] 16 [select events 1 0]]
+  [putm e 2 [trynew [mul words 48]]]
+  [if [eq [getm e 2] nil] [[drop caught] [rf_dispose e] [return nil]]]
+  [putm e 0 [trynew 33554432]]
+  [if [eq [getm e 0] nil] [[drop caught] [rf_dispose e] [return nil]]]
+  [attempt [rf_decode_program e] caught]
+  [let failed [ne [getm caught 0] nil]] [drop caught]
+  [if failed [[rf_dispose e] [return nil]]]
+  [return e]
+ ]]
+])

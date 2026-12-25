@@ -118,6 +118,39 @@ earlier execution/grounding when their subject streams are absent. The healthy
 UM16 circuit/fault exclusions remain explicit, not unimplemented claims credited
 by a successful numeric check. Every release obligation remains separate.
 
+## Block replay trust and scope
+
+Only the two build interpreters and the recovery control executable
+select the [block adapter](../host/replay_blocks.trame) and its
+[stream predicate](../host/replay_stream.trame). These are additional
+reviewed host dependencies. They compile internal step templates from
+the independent typed source decode, never a submitted executable, map,
+event stream or candidate word stream. The templates and their x64
+encoding are trusted implementation code, not a proof of the interpreter.
+The host only invokes its own bounded code, written into private
+read/write pages, changed to execute/read and instruction-cache flushed.
+There is no writable executable mapping. Allocation counts against the
+host budget. No code pages, native continuations or predicates survive
+the invocation. If the OS prohibits this tier, execution uses the
+reference interpreter. The separate differential controls require the
+tier, so a fallback cannot silently qualify it.
+
+The fast path is limited to fresh, canonical build VMs with the usual
+frame, transfer and register limits, no tracing extension and a counting
+or comparing sink. Scalar bailouts resume at the same original word;
+flow, terminal and budget boundaries can resume the reference loop.
+The comparison transport can run ahead by one bounded event block.
+Only the first refusal or a fully sealed stream is externally observable.
+On divergence or I/O error the private execution state is discarded,
+not resumable, inspectable as a verified prefix, or publishable. The
+build comparison CLI returns no VM, effects or partial product.
+
+Equal-generation checking reuses a full semantic verdict only inside
+one call, for the same retained originals and selections, after exact
+comparison of all member names and bytes including the manifest. Each
+directory, identity and snapshot is still checked. Changed subjects take
+the full checking path before difference reporting.
+
 ## Control and privacy boundary
 
 Dedicated Trame controls use independently authored public subjects and explicit

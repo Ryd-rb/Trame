@@ -203,7 +203,7 @@
   [r_event_record [getm vm 6] event [add 32 [mul count 24]] faultWord]
   [r_event_finish [getm vm 6]] [ret]
  ]]
- [fn r_vm_run v [vm:m ordinal arguments:m] [
+ [fn r_vm_start v [vm:m ordinal arguments:m] [
   [let state [getm vm 1]] [let program [getm vm 0]] [let c [getm program 0]]
   [r_need c [eq [get64 state 96] 0] r_internal 0 0 'interpreter instance cannot be reset']
   [put64 state 96 1]
@@ -214,6 +214,10 @@
    [copy [getm vm 3] 0 arguments 0 [len arguments]]
    [let entered [r_vm_enter vm ordinal count 0 0]]
   ]]
+  [ret]
+ ]]
+ [fn r_vm_resume v [vm:m] [
+  [let state [getm vm 1]] [let program [getm vm 0]] [let c [getm program 0]]
   [while [both [eq [get64 state 0] 0] [ne [get64 state 32] 0]] [
    [let frame [r_vm_frame vm]] [let frames [getm vm 4]]
    [let function [r_function program [get64 frames frame]]]
@@ -242,6 +246,9 @@
    [let completed [r_vm_step vm frame instruction]]
   ]]
   [r_vm_terminal vm] [ret]
+ ]]
+ [fn r_vm_run v [vm:m ordinal arguments:m] [
+  [r_vm_start vm ordinal arguments] [r_vm_resume vm] [ret]
  ]]
  [fn r_vm_drop v [vm:m] [
   [let regions [getm vm 5]] [let c [getm [getm vm 0] 0]]
