@@ -21,6 +21,20 @@
     ]]
     [return index]
   ]]
+  [fn v_verify_part v [group:m path:m host:b] [
+    [if [t_word_in group 'system entry'] [
+      [d_try [and host [t_word_in path 'bootstrap/host/memory.trame bootstrap/host/io.trame bootstrap/host/files.trame bootstrap/host/output.trame bootstrap/host/digest.trame bootstrap/host/entry.trame']] 'unexpected verifier runtime' path]
+      [ret]
+    ]]
+    [d_try [and [not host] [t_first path 'bootstrap/recovery/trame/']] 'unexpected verifier authority' path]
+    [if [t_eq group 'observe'] [
+      [d_try [t_eq path 'bootstrap/recovery/trame/verify_main.trame'] 'unexpected verification entry' path]
+      [ret]
+    ]]
+    [let leaf [t_leaf path]]
+    [let restricted 'bootstrap.trame host.trame recovery_main.trame verify_main.trame trials.trame exercise.trame development_values.trame intervals.trame']
+    [d_try [not [or [t_word_in leaf restricted] [t_first leaf 'control_']]] 'producer in verifier' path]
+  ]]
   [fn v_packet m [name:m spec:m groups:m] [
     [let role [getm spec 0]] [let used [getm spec 1]]
     [d_try [t_word_in role 'command library verifier'] 'invalid program role' name]
@@ -46,8 +60,9 @@
         [hist_name f]
         [d_try [and [t_last f '.trame'] [le [len f] 256]] 'unexpected tool source' f]
         [if host [[d_try [t_first f 'bootstrap/host/'] 'unexpected host authority' f]]]
-        [if [t_eq name 'verify'] [
-          [d_try [not [t_word_in [t_leaf f] 'bootstrap.trame host.trame recovery_main.trame']] 'producer in verifier' f]
+        [if [t_eq name 'verify'] [[v_verify_part key f host]]]
+        [if [both [t_eq name 'campaign'] [either [t_first f 'bootstrap/verify/'] [t_first f 'tools/']]] [
+          [d_try [not host] 'elevated campaign source' f]
         ]]
         [t_insert seen [t_ascii_lower f] f]
         [let raw [v_frozen f]]
@@ -84,7 +99,7 @@
       [t_insert seen [t_ascii_lower [j_str spec 'file']] name]
       [j_put recipes name spec]
     ]]
-    [let required [v_words 'start campaign launch recovery verify protocol project history session export compare focus context_cost clean seed_cases host_cases recovery_cases export_cases service_cases channel_cases inventory pair adversary m1_cases']]
+    [let required [v_words 'start campaign launch recovery verify protocol project history session session_cases export compare focus context_cost clean clean_cases storage seed_cases host_cases recovery_cases export_cases service_cases channel_cases inventory pair adversary m1_cases']]
     [for i 0 [len required] [
       [let name [getm required i]]
       [d_try [j_has recipes name] 'missing mandatory tool' name]

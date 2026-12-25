@@ -139,6 +139,27 @@ After verifying the initial identity, create `start.in` by packing
 the nine original modules selected by the start program. Check their
 order and every source slice against a separately frozen file list.
 
+The [source packer](packet.trame) is ordinary compact Trame. It does
+not require an existing `start` executable. From a separately admitted
+Windows compiler and verifier, build and check `packet.trame` and
+`lift.trc` for `windows-x64` in a fresh directory containing the
+originals from this folder. Both the single source and the two-module
+descriptor use paths relative to that directory. Use the same named
+source, byte and length checks and package replay as any other program.
+Never use an unchecked stage just because it rebuilt itself.
+
+Run the admitted packer without arguments in a new directory containing
+`memory.trame`, `io.trame`, `files.trame`, `output.trame`,
+`digest.trame`, `entry.trame`, `text.trame`, `start.trame` and
+`driver.trame`. These names, in order, are the UTF-16LE words in
+`packet_name`. Only the first six records have host authority. The
+packer rejects empty modules and more than 4,190,000 source bytes.
+Even the maximum overhead (4096 + 9 × 23) leaves the packet within
+the lift's 4 MiB read grant. The packer writes a fresh `start.in`
+and never runs its contents. Compare the packet with the frozen
+inputs before using it. A prior compiler or a separately trusted
+startup binary is still a trust input, not a proof from nothing.
+
 There are three reconstruction routes from that packet.
 
 1. Recompile `start` directly from its named sources with the initial
@@ -171,6 +192,17 @@ complete products to agree with one another and the startup identity.
 Keep separate negative cases for bad operands, cold code, grants,
 output mutation and consistent miscompilation. No bootstrap agreement
 discharges the application verifier or protected review.
+
+The draft [campaign](../../tools/verify.trame) builds and checks
+the packet, startup tool and other tools twice. [Recovery](../verify/startup.trame)
+keeps interpreter and compiler workspaces separate. It requires the
+interpreter output to match the supplied startup before C0, and the
+ordinary C3-built packer and lift to reproduce both products before
+recording a completed chain. Empty input, occupied packet output and
+a nonzero reserved packet word are refusal cases. These are development
+checks, not a protected installation or an independent proof of the
+shared emitter. The earlier C++ campaign does not establish a pass for
+the new Trame tools.
 
 ## Repository tools
 

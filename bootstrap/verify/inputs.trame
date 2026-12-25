@@ -36,7 +36,7 @@
       [t_store pins file [d_hash [v_r file]]]
     ]]
   ]]
-  [fn v_subject b [p:m] [[return [or [t_last p '.trame'] [t_last p '.trc']]]]
+  [fn v_subject b [p:m] [[return [or [t_last p '.trame'] [t_last p '.trc']]]]]
   [fn v_merge v [table:m items:m] [
     [let names [t_keys items]]
     [for i 0 [len names] [
@@ -118,6 +118,8 @@
     [x_unchanged [v_selection] v_inputs]
     [d_pin v_self v_self_pin]
     [d_pin v_start v_start_pin]
+    [d_pin [v_b v_start_input] [v_packet_pin]]
+    [d_compare [v_b v_start_input] [v_b 'start.packed']]
     [d_pin v_signature v_signature_pin]
     [d_check [t_eq [os_sqlite_pin] [j_str v_config 'sqlite']] 'Windows SQLite changed']
     [if [ne x_validator_pin nil] [[d_pin x_validator x_validator_pin]]]
@@ -126,6 +128,13 @@
   ]]
   [fn v_toolset v [] [
     [let names [t_keys v_installed]]
+    [d_check_directory v_tools names]
+    [let recipes [j_keys v_recipe]]
+    [d_check [eq [len names] [len recipes]] 'incomplete installed tool set']
+    [for i 0 [len recipes] [
+      [let name [j_str [j_get v_recipe [getm recipes i]] 'file']]
+      [d_try [t_contains_key v_installed name] 'missing installed tool' name]
+    ]]
     [for i 0 [len names] [
       [let name [getm names i]]
       [d_try [t_safe_part name] 'invalid tool selection' name]

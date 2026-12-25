@@ -1,0 +1,58 @@
+!s2 (name CheckedDevelopmentViews decls [
+  [fn v_view_inputs m [] [
+    [let paths [v_sources 'focus.trc' 2]]
+    [v_originals paths]
+    [return [t_keys paths]]
+  ]]
+  [fn v_cost_report v [id:m focus:m] [
+    [let label [t_cat 'view-' id]]
+    [let args [t_triple v_vocab '--focus' focus]]
+    [if [not [t_eq id 'context']] [[set args [x_more args [t_one [t_cat '--' id]]]]]]
+    [let prior [t_three 'benchmarks/tokens/' id '.tsv']]
+    [if [not [t_eq id 'rebuild']] [
+      [d_pin [v_r prior] [v_original prior]]
+      [set args [x_more args [t_pair '--compare' prior]]]
+    ]]
+    [v_call label 'context-cost.exe' args v_repo '0' +]
+    [let rows [d_lines [v_stdout label]]]
+    [if [t_eq id 'rebuild'] [
+      [d_check [eq [len rows] 2] 'rebuild token report']
+      [ret]
+    ]]
+    [let previous [d_lines [v_frozen prior]]]
+    [d_check [eq [len previous] [len rows]] 'token workload count']
+    [d_identical [getm previous 0] [getm rows 0] 'token report columns']
+    [for i 1 [len rows] [
+      [let old [getm previous i]] [let fresh [getm rows i]]
+      [let before [t_split old 9]] [let after [t_split fresh 9]]
+      [d_check [and [eq [len before] 10] [eq [len after] 10]] 'measurement row width']
+      [for k 0 4 [
+        [if [ne k 1] [[d_identical [getm before k] [getm after k] 'token case selection']]]
+      ]]
+      [if [t_eq [getm before 1] [getm after 1]] [[d_identical old fresh label]]]
+    ]]
+  ]]
+  [fn v_views v [] [
+    [let descriptor 'focus.trc']
+    [x_program v_ctx 'focus-scan' v_win descriptor [v_view_inputs] nil descriptor nil nil nil -]
+    [let exe 'products/focus-scan/program.exe']
+    [let digest [v_pin exe]]
+    [let path 'bin/focus-scan/program.exe']
+    [d_clone [v_p exe] [v_p path] digest]
+    [v_store 'bin/focus-scan.sha256' digest]
+    [let focus [v_p 'bin/focus.exe']]
+    [d_pin focus [v_pin 'bin/focus.exe']]
+    [let errors [refs 1]]
+    [let ids [v_words 'context blocks compiler seed rebuild']]
+    [for i 0 [len ids] [
+      [let id [getm ids i]]
+      [d_pin [v_p path] digest]
+      [d_identical [v_raw 'bin/focus-scan.sha256'] digest 'installed scanner pin']
+      [attempt [v_cost_report id focus] errors]
+      [v_observe [t_cat 'view-' id] errors]
+    ]]
+    [d_pin focus [v_pin 'bin/focus.exe']]
+    [d_pin [v_p path] digest]
+    [d_identical [v_raw 'bin/focus-scan.sha256'] digest 'final scanner pin']
+  ]]
+])
