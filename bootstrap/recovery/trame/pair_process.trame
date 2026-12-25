@@ -31,19 +31,6 @@
   [let text [r_pair_record c author critic 'agreement' 65536 'alignment.equal' 'All 65536 inputs and contract constraints agree.' 65536]]
   [drop author] [drop critic] [return text]
  ]]
- [fn r_pair_cli u64 [c:m state:m] [
-  [if [not [both [eq [os_argc] 2] [r_bytes_equal [os_arg 1] '--stdin']]] [
-   [r_m1_reject c 'transport.arguments' 'usage: trame-pair --stdin' 65536]
-  ]]
-  [let reader [r_service_reader c]] [let frame [r_service_frame c reader [r_pair_magic] 2]]
-  [r_service_reader_drop reader] [putm state 0 frame]
-  [putm state 1 [r_sha256_hex c [getm frame 0]]]
-  [putm state 2 [r_sha256_hex c [getm frame 1]]]
-  [r_pair_contracts c [getm frame 0] [getm frame 1]]
-  [let text [r_pair_record c [getm state 1] [getm state 2] 'agreement' 65536 'alignment.equal' 'All 65536 inputs and contract constraints agree.' 65536]]
-  [if [not [r_service_stdout c text -]] [[return 6]]]
-  [return 0]
- ]]
  [fn r_pair_failure u64 [c:m state:m problem:m] [
   [let translated [r_m1_translate c problem -]]
   [if [not [r_m1_problem translated]] [[return 6]]]

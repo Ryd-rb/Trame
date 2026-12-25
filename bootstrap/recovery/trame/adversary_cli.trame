@@ -1,0 +1,14 @@
+!s2 (name RecoveryAdversaryCLI decls [
+ [fn r_adversary_cli u64 [c:m state:m] [
+  [if [not [both [eq [os_argc] 2] [r_bytes_equal [os_arg 1] '--stdin']]] [
+   [r_m1_reject c 'transport.arguments' 'usage: trame-adversary --stdin' 65536]
+  ]]
+  [let reader [r_service_reader c]] [let frame [r_service_frame c reader [r_adversary_magic] 3]]
+  [r_service_reader_drop reader] [putm state 0 frame]
+  [let references [r_adversary_references c frame]] [putm state 1 references]
+  [let checked [r_adversary_verify c frame references]]
+  [let text [r_adversary_success c checked]]
+  [if [not [r_service_stdout c text +]] [[return 6]]]
+  [return 0]
+ ]]
+])

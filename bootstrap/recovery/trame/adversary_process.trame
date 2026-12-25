@@ -129,18 +129,6 @@
   [for index 0 3 [[r_m1_artifact_drop [getm references index]]]]
   [drop references] [drop caught] [return result]
  ]]
- [fn r_adversary_cli u64 [c:m state:m] [
-  [if [not [both [eq [os_argc] 2] [r_bytes_equal [os_arg 1] '--stdin']]] [
-   [r_m1_reject c 'transport.arguments' 'usage: trame-adversary --stdin' 65536]
-  ]]
-  [let reader [r_service_reader c]] [let frame [r_service_frame c reader [r_adversary_magic] 3]]
-  [r_service_reader_drop reader] [putm state 0 frame]
-  [let references [r_adversary_references c frame]] [putm state 1 references]
-  [let checked [r_adversary_verify c frame references]]
-  [let text [r_adversary_success c checked]]
-  [if [not [r_service_stdout c text +]] [[return 6]]]
-  [return 0]
- ]]
  [fn r_adversary_drop v [c:m checked:m] [
   [let images [getm checked 2]] [let ledgers [getm checked 3]]
   [for index 0 2 [

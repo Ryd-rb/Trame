@@ -1,0 +1,22 @@
+!s2 (name RecoveryClosureCLI decls [
+ [fn r_inspection_cli u64 [c:m state:m] [
+  [if [not [both [eq [os_argc] 4] [r_bytes_equal [os_arg 1] 'check']]] [
+   [r_m1_reject c 'transport.arguments' 'usage: trame-closure check DIR PINS.trc' 65536]
+  ]]
+  [let directory [os_arg 2]] [let pin_path [os_arg 3]]
+  [r_inspection_external_pins c directory pin_path]
+  [let pin_identity [r_up_identity c pin_path]] [let raw [r_file_read c pin_path 4194304]]
+  [putm state 0 raw] [let pins [r_inspection_pins c raw]] [putm state 1 pins]
+  [let package [r_up_new c directory pins]] [putm state 2 package]
+  [let facts [r_inspect_um16 package]] [putm state 3 facts]
+  [let current [r_file_read c pin_path 4194304]]
+  [r_m1_need c [r_bytes_equal current raw] 'inspection.changed' 'External original inspection pins changed during technical verification.']
+  [let identity [r_up_identity c pin_path]]
+  [r_m1_need c [r_bytes_equal identity pin_identity] 'inspection.changed' 'External inspection pin filesystem identity changed during technical verification.']
+  [let text [r_inspection_result c facts]]
+  [let okay [r_service_stdout c text -]]
+  [drop text] [drop current] [drop identity] [drop pin_identity]
+  [r_up_facts_drop facts] [r_up_drop package] [r_inspection_pins_drop pins] [drop raw]
+  [return [select okay 0 6]]
+ ]]
+])

@@ -42,39 +42,6 @@
   [r_need c [eq seen 63] r_io 0 0 'inventory private output lost a required file']
   [ret]
  ]]
- [fn r_inventory_cli u64 [c:m] [
-  [let argc [os_argc]] [let frame nil] [let paths nil] [let directory nil]
-  [if [both [eq argc 11] [r_bytes_equal [os_arg 1] '--files']] [
-   [set frame [r_refs c 8]] [set paths [r_refs c 8]]
-   [for index 0 8 [
-    [let path [os_arg [add index 2]]]
-    [putm paths index path] [putm frame index [r_file_read c path 4194304]]
-   ]]
-   [set directory [os_arg 10]]
-  ] [
-   [if [both [eq argc 3] [r_bytes_equal [os_arg 1] '--stdin']] [
-    [let reader [r_service_reader c]]
-    [set frame [r_service_frame c reader [r_inventory_magic] 8]]
-    [r_service_reader_drop reader] [set directory [os_arg 2]]
-   ] [
-    [r_m1_reject c 'transport.arguments' 'usage: trame-inventory --files BINDINGS CONTRACT INDEPENDENT SOURCE PREOPT POSTOPT TARGET BINARY NEW_PRIVATE_OUTDIR | --stdin NEW_PRIVATE_OUTDIR' 65536]
-   ]]
-  ]]
-  [let checked [r_inventory_verify_frame c frame]] [let summary [r_m1_output c checked]]
-  [if [ne paths nil] [
-   [for index 0 8 [
-    [let actual [r_file_read c [getm paths index] 4194304]]
-    [let same [r_bytes_equal actual [getm frame index]]] [drop actual]
-    [if [not same] [[r_m1_reject c 'binding.changed' 'original explicit input changed before inventory output creation' 65536]]]
-   ]]
-  ]]
-  [put64 [getm c 0] 8 1]
-  [r_inventory_write c checked summary directory]
-  [if [not [r_service_stdout c summary -]] [[return 6]]]
-  [r_m1_verified_drop c checked]
-  [for index 0 8 [[drop [getm frame index]]]] [drop frame] [drop paths] [drop summary]
-  [return 0]
- ]]
  [fn r_inventory_failure u64 [c:m problem:m] [
   [let writing [ne [get64 [getm c 0] 8] 0]]
   [let translated [r_m1_translate c problem writing]]
