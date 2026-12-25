@@ -1,0 +1,36 @@
+!s2 (name RecoveryApprovalBridgeControlMain decls [
+ [fn r_approval_bridge_close v [state:m] [
+  [if [ne [get64 state 0] 0] [[os_close_probe] [put64 state 0 0]]]
+  [ret]
+ ]]
+ [fn r_approval_bridge_control_run u64 [c:m state:m] [
+  [r_need c [eq [os_argc] 6] r_invalid 0 0 'usage: approval_bridge_cases MODEL SEMANTICS NEW_OUTDIR DLL PIN']
+  [let inputs [r_dev_inputs c [os_arg 1] [os_arg 2]]]
+  [let root [os_full [os_arg 3]]] [r_need c [ne root nil] r_io 0 0 'cannot resolve explicit private approval bridge output']
+  [r_fresh_directory c root] [let fixture [r_dev_fixture c inputs 0]] [let caught [r_refs c 1]]
+  [let checked [r_dev_fixture_case c fixture root 'technical' 0 caught -]]
+  [if [ne [getm caught 0] nil] [[raise [getm caught 0]]]]
+  [let records [r_dev_approval_records c fixture]]
+  [let dll [os_full [os_arg 4]]] [r_need c [ne dll nil] r_io 0 0 'cannot resolve explicitly pinned approval DLL']
+  [os_open_probe dll [os_arg 5]] [put64 state 0 1] [drop dll]
+  [let failures [r_approval_boundary_controls c records [getm checked 4] [getm checked 5]]]
+  [r_approval_bridge_close state]
+  [r_dev_records_drop records] [r_dev_case_drop checked] [r_dev_fixture_drop c fixture]
+  [r_dev_inputs_drop c inputs] [drop caught]
+  [r_write_text c 1 'independent actual pinned approval adapter controls; no signature validity established; failures ']
+  [r_write_nat c 1 failures] [r_write_text c 1 '; retained '] [r_write_text c 1 root] [r_write_byte c 1 10]
+  [r_need c [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]] r_io 0 0 'cannot flush approval bridge control diagnostics']
+  [drop root] [return [select [eq failures 0] 0 1]]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let state [r_alloc c 8]] [let caught [r_refs c 1]]
+  [let status [attempt [r_approval_bridge_control_run c state] caught]] [let problem [getm caught 0]]
+  [if [ne problem nil] [
+   [let failed [r_dev_report c 'approval-bridge-controls' problem]]
+   [attempt [r_approval_bridge_close state] caught]
+   [if [ne [getm caught 0] nil] [[let close_failed [r_dev_report c 'approval-bridge-close' [getm caught 0]]]]]
+   [return 1]
+  ]]
+  [return status]
+ ]]
+])

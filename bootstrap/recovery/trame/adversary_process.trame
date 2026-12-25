@@ -82,29 +82,52 @@
   [r_buffer_text c out ' status checked value '] [r_adversary_report c out checked]
   [r_buffer_byte c out 41] [return [r_buffer_finish c out]]
  ]]
- [fn r_adversary_failure u64 [c:m state:m problem:m] [
+ [fn r_adversary_problem m [c:m problem:m] [
   [let translated [r_m1_translate c problem -]]
-  [if [not [r_m1_problem translated]] [[return 6]]]
+  [if [not [r_m1_problem translated]] [[return nil]]]
   [if [both [not [r_m1_problem problem]] [eq [get64 [getm problem 0] 0] r_internal]] [
    [put64 [getm translated 0] 0 6]
   ]]
   [if [both [not [r_m1_problem problem]] [r_bytes_equal [getm problem 2] 'bounded byte output exceeds grant']] [
    [putm translated 1 'transport.size'] [putm translated 2 'Complete challenge path evidence exceeds4MiB.']
   ]]
-  [if [both [ne [getm state 0] nil] [eq [getm state 1] nil]] [
-   [putm state 1 [r_adversary_references c [getm state 0]]]
-  ]]
   [putm translated 2 [r_service_detail c [getm translated 2]]]
+  [return translated]
+ ]]
+ [fn r_adversary_failure_record m [c:m references:m translated:m] [
   [let out [r_buffer c 4096 4194304]]
   [r_buffer_text c out '!1 (diagnostics ['] [r_m1_finding c out translated]
   [r_buffer_text c out '] format trame.adversary-result/1 inputs ']
-  [r_adversary_inputs c out [getm state 1]]
+  [r_adversary_inputs c out references]
   [r_buffer_text c out ' status ']
   [r_buffer_text c out [select [eq [get64 [getm translated 0] 0] 4] 'reject' 'unresolved']]
   [r_buffer_text c out ' value ~)']
-  [let text [r_buffer_finish c out]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_adversary_failure u64 [c:m state:m problem:m] [
+  [let translated [r_adversary_problem c problem]]
+  [if [eq translated nil] [[return 6]]]
+  [if [both [ne [getm state 0] nil] [eq [getm state 1] nil]] [
+   [putm state 1 [r_adversary_references c [getm state 0]]]
+  ]]
+  [let text [r_adversary_failure_record c [getm state 1] translated]]
   [if [not [r_service_stdout c text +]] [[return 6]]]
   [return [get64 [getm translated 0] 0]]
+ ]]
+ [fn r_adversary_reply m [c:m frame:m] [
+  [let references [r_adversary_references c frame]] [let caught [r_refs c 1]]
+  [let checked [attempt [r_adversary_verify c frame references] caught]]
+  [let result [r_refs c 2]] [let fields [r_alloc c 8]] [putm result 0 fields]
+  [if [eq [getm caught 0] nil] [
+   [putm result 1 [r_adversary_success c checked]] [r_adversary_drop c checked]
+  ] [
+   [let problem [r_adversary_problem c [getm caught 0]]]
+   [r_need c [ne problem nil] r_internal 0 0 'independent challenge diagnostic is unavailable']
+   [put64 fields 0 [get64 [getm problem 0] 0]]
+   [putm result 1 [r_adversary_failure_record c references problem]]
+  ]]
+  [for index 0 3 [[r_m1_artifact_drop [getm references index]]]]
+  [drop references] [drop caught] [return result]
  ]]
  [fn r_adversary_cli u64 [c:m state:m] [
   [if [not [both [eq [os_argc] 2] [r_bytes_equal [os_arg 1] '--stdin']]] [

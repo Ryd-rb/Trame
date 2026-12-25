@@ -1171,3 +1171,35 @@ values. Protected writes, unknown scratch, cold bytes and unselected
 semantic/map/coverage errors remain negative controls. These new controls
 are unexecuted pending the lead's next complete batch.
 There are no image, raster, pixel, screenshot or visual tests.
+
+## Technical closure and approval Trame draft continuation
+
+The next source-only checkpoint drafts the complete UM16 technical-closure
+path under trame/closure_*.trame and the protected callback approval semantics
+under trame/approval_{values,host,check}.trame. The latter provides only the
+approval_check procedure; the separately owned host adapter supplies exports,
+authenticated callback transport and actual DLL loading. The endpoint has no
+signer, release, commit, configuration selection or permit operation.
+
+Separate drafted development controls require explicit private outputs:
+
+- closure_cases MODEL SEMANTICS NEW_OUTDIR
+- approval_cases MODEL SEMANTICS NEW_OUTDIR
+- approval_bridge_cases MODEL SEMANTICS NEW_OUTDIR DLL PIN
+
+They refuse missing arguments and existing outputs. The bridge route calls the
+host's explicitly pinned actual-module probe rather than counting the in-process
+probe as a loaded-DLL check. The fixtures contain only public mathematical
+subjects and inert signature placeholders. Forty ABI/backend/freshness refusal
+cases are drafted for both callback routes. Roster, ordinary/trial signature
+shape, exact role-message, UTF-8 clause, immutable-package inventory, retained
+snapshot mutation and full-domain semantic controls are also drafted. Tests
+preserve originals before any authorized owned-file mutation; no cleanup or
+implicit temporary directory is performed. Mock nominal callback success is
+used only to reach later stale/withdrawn-state refusals, never to claim real
+signature validity or authorize a release.
+
+This checkpoint has not been built, linted, tested or replayed. A source audit,
+registration review and coordinated bulk verification are still required.
+Historical C++ remains pending equivalent coverage of the remaining profiles
+and exact integrated artifact checks.

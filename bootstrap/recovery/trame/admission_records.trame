@@ -1,0 +1,120 @@
+!s2 (name RecoveryAdmissionRecords decls [
+ [fn r_up_member b [value:m words:m] [
+  [let begin 0]
+  [while [lt begin [len words]] [
+   [let past begin]
+   [while [both [lt past [len words]] [ne [get8 words past] 32]] [[set past [add past 1]]]]
+   [if [both [eq [len value] [sub past begin]] [eq [compare value 0 words begin [len value]] [cast i64 0]]] [[return +]]]
+   [set begin [add past 1]]
+  ]]
+  [return -]
+ ]]
+ [fn r_up_same_artifact b [first:m second:m] [
+  [return [both [eq [get64 [getm first 0] 0] [get64 [getm second 0] 0]] [both [r_bytes_equal [getm first 1] [getm second 1]] [r_bytes_equal [getm first 2] [getm second 2]]]]]
+ ]]
+ [fn r_up_same_bytes v [c:m first:m second:m detail:m] [
+  [r_m1_need c [both [eq [get64 [getm first 0] 0] [get64 [getm second 0] 0]] [r_bytes_equal [getm first 2] [getm second 2]]] 'package.binding' detail]
+  [ret]
+ ]]
+ [fn r_up_numbered m [c:m prefix:m index] [
+  [let out [r_buffer c [add [len prefix] 24] [add [len prefix] 24]]]
+  [r_buffer_text c out prefix] [r_buffer_nat c out index]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_up_digest m [c:m parser:m node] [
+  [let digest [r_m1_string c parser node]]
+  [r_m1_need c [r_digest_spelling digest] 'package.digest' 'Object name must be64 lowercase hexadecimal digits.']
+  [return digest]
+ ]]
+ [fn r_up_role v [c:m artifact:m expected:m] [
+  [if [not [r_bytes_equal [getm artifact 1] expected]] [
+   [r_m1_reject c 'binding.role' [r_concat c 'Package artifact does not carry its exact role: ' expected] 65536]
+  ]]
+  [ret]
+ ]]
+ [fn r_up_tool_role m [index] [
+  [if [eq index 0] [[return 'model']]]
+  [if [eq index 1] [[return 'compiler']]]
+  [if [eq index 2] [[return 'generator']]]
+  [if [eq index 3] [[return 'runner']]]
+  [if [eq index 4] [[return 'checker']]]
+  [if [eq index 5] [[return 'environment']]]
+  [if [eq index 6] [[return 'policy']]]
+  [return 'job.adversary']
+ ]]
+ [fn r_inspection_pins m [c:m raw:m] [
+  [let parser [r_m1_parse c raw]] [let root [r_root parser]]
+  [r_m1_fields c parser root 'format manifest run tools']
+  [if [not [r_bytes_equal [r_m1_string c parser [r_m1_field c parser root 'format']] 'trame.inspection/1']] [
+   [r_m1_unresolved c 'inspection.version' 'Technical inspection pin version is not installed.']
+  ]]
+  [let manifest [r_m1_artifact c parser [r_m1_field c parser root 'manifest']]]
+  [r_up_role c manifest 'manifest']
+  [let run [r_m1_id c parser [r_m1_field c parser root 'run']]]
+  [let tools_node [r_m1_field c parser root 'tools']] [r_m1_list c parser tools_node]
+  [r_m1_need c [eq [r_node_get parser tools_node 48] 8] 'inspection.pins' 'Technical inspection requires eight externally selected tool/model pins.']
+  [let tools [r_refs c 8]]
+  [for index 0 8 [
+   [let reference [r_m1_artifact c parser [r_child parser tools_node index]]]
+   [r_up_role c reference [r_up_tool_role index]] [putm tools index reference]
+  ]]
+  [let model [getm tools 0]]
+  [r_m1_need c [both [eq [get64 [getm model 0] 0] 7498] [r_bytes_equal [getm model 2] '2743501937b003c641533550f4b1f51d8bdb3fb947b2637a778df61f604542ce']] 'inspection.model' 'Model pin is not the unchanged published UM16 specification.']
+  [let pins [r_refs c 5]] [putm pins 0 raw] [putm pins 1 parser]
+  [putm pins 2 manifest] [putm pins 3 run] [putm pins 4 tools]
+  [return pins]
+ ]]
+ [fn r_inspection_pins_drop v [pins:m] [
+  [r_m1_artifact_drop [getm pins 2]]
+  [for index 0 8 [[r_m1_artifact_drop [getm [getm pins 4] index]]]]
+  [drop [getm pins 4]] [r_parser_drop [getm pins 1]] [drop pins] [ret]
+ ]]
+ [fn r_up_format v [c:m parser:m node expected:m] [
+  [if [not [r_bytes_equal [r_m1_string c parser [r_m1_field c parser node 'format']] expected]] [
+   [r_m1_reject c 'package.format' [r_concat c 'Scoped object has an unexpected semantic format: ' expected] 65536]
+  ]]
+  [ret]
+ ]]
+ [fn r_up_boolean b [c:m parser:m node] [
+  [r_m1_need c [eq [r_node_get parser node 0] r_boolean] 'package.type' 'Declared Boolean must use compact + or -.']
+  [return [ne [r_node_get parser node 24] 0]]
+ ]]
+ [fn r_up_octets m [c:m parser:m node count] [
+  [r_m1_list c parser node]
+  [r_m1_need c [eq [r_node_get parser node 48] count] 'approval.bytes' 'Public key/signature has the wrong exact byte count.']
+  [let bytes [r_alloc c count]] [let item [r_node_get parser node 32]]
+  [for index 0 count [
+   [put8 bytes index [r_m1_number c parser item 255]]
+   [set item [r_node_get parser item 56]]
+  ]]
+  [return bytes]
+ ]]
+ [fn r_up_bytes_equal v [c:m actual:m expected:m detail:m] [
+  [let common [r_min [len actual] [len expected]]] [let at common]
+  [if [ne [compare actual 0 expected 0 common] [cast i64 0]] [
+   [set at 0]
+   [while [both [lt at common] [eq [get8 actual at] [get8 expected at]]] [[set at [add at 1]]]]
+  ]]
+  [if [either [ne at common] [ne [len actual] [len expected]]] [
+   [let out [r_buffer c 256 [r_max 256 [add [len detail] 80]]]]
+   [r_buffer_text c out detail] [r_buffer_text c out ' First divergence at byte ']
+   [r_buffer_nat c out at] [r_buffer_byte c out 46]
+   [r_m1_reject c 'package.evidence' [r_buffer_finish c out] 65536]
+  ]]
+  [ret]
+ ]]
+ [fn r_up_value_bytes m [c:m parser:m node] [
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 ']
+  [r_canonical_value c out parser node 0] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_up_value_equal v [c:m first:m first_node second:m second_node detail:m] [
+  [let actual [r_up_value_bytes c first first_node]] [let expected [r_up_value_bytes c second second_node]]
+  [if [not [r_bytes_equal actual expected]] [[r_m1_reject c 'package.evidence' detail 65536]]]
+  [drop actual] [drop expected] [ret]
+ ]]
+ [fn r_up_canonical m [c:m raw:m] [
+  [let parser [r_m1_parse c raw]] [let canonical [r_canonical_document c parser]]
+  [r_m1_need c [r_bytes_equal raw canonical] 'package.canonical' 'Protected transcript bytes are not canonical compact without a suffix.']
+  [drop canonical] [return parser]
+ ]]
+])

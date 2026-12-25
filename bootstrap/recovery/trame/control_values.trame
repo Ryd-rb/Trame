@@ -1,0 +1,116 @@
+!s2 (name RecoveryControlValues decls [
+ [fn r_dev_values m [c:m maximum] [
+  [let parser [r_refs c 5]] [let fields [r_alloc c 40]]
+  [put64 fields 24 maximum] [let chunks [div [add maximum 1024] 1024]]
+  [putm parser 0 ''] [putm parser 1 fields] [putm parser 2 [r_refs c chunks]]
+  [putm parser 3 [r_refs c chunks]] [putm parser 4 c] [return parser]
+ ]]
+ [fn r_dev_text u64 [values:m text:m] [
+  [let c [getm values 4]] [let node [r_node_new values r_string 0]]
+  [r_node_payload_set values node [r_bytes_copy c text 0 [len text]]] [return node]
+ ]]
+ [fn r_dev_number u64 [values:m number] [
+  [let node [r_node_new values r_unsigned 0]] [r_node_put values node 24 number] [return node]
+ ]]
+ [fn r_dev_boolean u64 [values:m value:b] [
+  [let node [r_node_new values r_boolean 0]]
+  [r_node_put values node 24 [select value 1 0]] [return node]
+ ]]
+ [fn r_dev_null u64 [values:m] [[return [r_node_new values r_null 0]]]]
+ [fn r_dev_list u64 [values:m] [[return [r_node_new values r_list 0]]]]
+ [fn r_dev_record u64 [values:m] [
+  [let node [r_node_new values r_record 0]]
+  [r_node_payload_set values node [r_map [getm values 4] [get64 [getm values 1] 24]]]
+  [return node]
+ ]]
+ [fn r_dev_copy u64 [values:m source:m node depth] [
+  [let c [getm values 4]] [r_need c [le depth 128] r_internal 0 depth 'development value exceeds compact depth']
+  [let kind [r_node_get source node 0]]
+  [if [eq kind r_string] [[return [r_dev_text values [r_m1_string c source node]]]]]
+  [if [eq kind r_unsigned] [[return [r_dev_number values [r_node_get source node 24]]]]]
+  [if [eq kind r_boolean] [[return [r_dev_boolean values [ne [r_node_get source node 24] 0]]]]]
+  [if [eq kind r_null] [[return [r_dev_null values]]]]
+  [let result [select [eq kind r_record] [r_dev_record values] [r_dev_list values]]]
+  [let child [r_node_get source node 32]]
+  [while [ne child 0] [
+   [if [eq kind r_record] [
+    [let key [r_dev_copy values source child [add depth 1]]]
+    [let old_value [r_node_get source child 56]]
+    [let value [r_dev_copy values source old_value [add depth 1]]]
+    [let inserted [r_map_insert c [r_node_payload values result] [r_text values key] key]]
+    [r_need c inserted r_internal 0 node 'development record duplicates a field']
+    [r_node_add values result key] [r_node_add values result value]
+    [set child [r_node_get source old_value 56]]
+   ] [
+    [r_node_add values result [r_dev_copy values source child [add depth 1]]]
+    [set child [r_node_get source child 56]]
+   ]]
+  ]]
+  [return result]
+ ]]
+ [fn r_dev_field v [values:m object key:m value] [
+  [let c [getm values 4]] [let key_node [r_dev_text values key]]
+  [let inserted [r_map_insert c [r_node_payload values object] [r_text values key_node] key_node]]
+  [r_need c inserted r_internal 0 object 'development record duplicates a field']
+  [r_node_add values object key_node] [r_node_add values object [r_dev_copy values values value 0]] [ret]
+ ]]
+ [fn r_dev_set v [values:m object key:m value] [
+  [let c [getm values 4]] [let key_node [r_map_find c [r_node_payload values object] key]]
+  [r_need c [ne key_node r_none] r_internal 0 object 'development replacement field is absent']
+  [let old [r_node_get values key_node 56]] [let replacement [r_dev_copy values values value 0]]
+  [r_node_put values replacement 56 [r_node_get values old 56]] [r_node_put values key_node 56 replacement]
+  [if [eq [r_node_get values object 40] old] [[r_node_put values object 40 replacement]]]
+  [ret]
+ ]]
+ [fn r_dev_push v [values:m list value] [[r_node_add values list [r_dev_copy values values value 0]] [ret]]]
+ [fn r_dev_artifact u64 [values:m reference:m] [
+  [let object [r_dev_record values]]
+  [r_dev_field values object 'name' [r_dev_text values [getm reference 1]]]
+  [r_dev_field values object 'bytes' [r_dev_number values [get64 [getm reference 0] 0]]]
+  [r_dev_field values object 'sha256' [r_dev_text values [getm reference 2]]]
+  [return object]
+ ]]
+ [fn r_dev_reference u64 [values:m name:m bytes:m] [
+  [let reference [r_m1_reference [getm values 4] name bytes]]
+  [let result [r_dev_artifact values reference]] [r_m1_artifact_drop reference] [return result]
+ ]]
+ [fn r_dev_encode m [values:m node] [[return [r_up_value_bytes [getm values 4] values node]]]]
+ [fn r_dev_literal u64 [values:m raw:m] [
+  [let parser [r_m1_parse [getm values 4] raw]]
+  [let node [r_dev_copy values parser [r_root parser] 0]] [r_parser_drop parser] [return node]
+ ]]
+ [fn r_dev_octets u64 [values:m count byte] [
+  [let list [r_dev_list values]]
+  [for index 0 count [[r_dev_push values list [r_dev_number values byte]]]]
+  [return list]
+ ]]
+ [fn r_dev_utf16 m [c:m text:m] [
+  [let parser [r_parser c text 0]] [let out [r_buffer c [mul [len text] 2] [mul [len text] 2]]]
+  [while [lt [get64 [getm parser 1] 0] [len text]] [
+   [let scalar [r_scalar parser]]
+   [if [ge scalar 65536] [
+    [let first [add 55296 [lsr [sub scalar 65536] 10]]]
+    [r_buffer_byte c out [and first 255]] [r_buffer_byte c out [lsr first 8]]
+    [set scalar [add 56320 [and [sub scalar 65536] 1023]]]
+   ]]
+   [r_buffer_byte c out [and scalar 255]] [r_buffer_byte c out [lsr scalar 8]]
+  ]]
+  [r_parser_drop parser] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_dev_require v [c:m condition:b detail:m] [
+  [if [not condition] [[r_fail_named c r_internal 'control' 0 0 detail]]]
+  [ret]
+ ]]
+ [fn r_dev_refusal v [c:m problem:m code:m status] [
+  [r_dev_require c [r_m1_problem problem] 'independent control did not obtain a semantic diagnostic']
+  [r_dev_require c [eq [get64 [getm problem 0] 0] status] 'independent control returned the wrong exit class']
+  [if [ne code nil] [[r_dev_require c [r_bytes_equal [getm problem 1] code] 'independent control returned the wrong diagnostic code']]]
+  [ret]
+ ]]
+ [fn r_dev_report u64 [c:m name:m problem:m] [
+  [if [eq problem nil] [[r_write_text c 1 name] [r_write_text c 1 ' passed\n'] [return 0]]]
+  [r_write_text c 2 name] [r_write_text c 2 ': ']
+  [r_write_text c 2 [getm problem 1]] [r_write_text c 2 ': ']
+  [r_write_text c 2 [getm problem 2]] [r_write_byte c 2 10] [return 1]
+ ]]
+])

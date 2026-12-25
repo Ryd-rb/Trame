@@ -1,0 +1,25 @@
+!s2 (name RecoveryApprovalControlMain decls [
+ [fn r_approval_control_run u64 [c:m] [
+  [r_need c [eq [os_argc] 4] r_invalid 0 0 'usage: approval_cases MODEL SEMANTICS NEW_OUTDIR']
+  [let inputs [r_dev_inputs c [os_arg 1] [os_arg 2]]]
+  [let root [os_full [os_arg 3]]] [r_need c [ne root nil] r_io 0 0 'cannot resolve explicit private approval control output']
+  [r_fresh_directory c root] [let fixture [r_dev_fixture c inputs 0]] [let caught [r_refs c 1]]
+  [let checked [r_dev_fixture_case c fixture root 'technical' 0 caught +]]
+  [if [ne [getm caught 0] nil] [[raise [getm caught 0]]]]
+  [let records [r_dev_approval_records c fixture]]
+  [let failures [r_approval_value_controls c [getm checked 3] records]]
+  [set failures [add failures [r_approval_boundary_controls c records [getm checked 4] [getm checked 5]]]]
+  [r_dev_records_drop records] [r_dev_case_drop checked] [r_dev_fixture_drop c fixture]
+  [r_dev_inputs_drop c inputs] [drop caught]
+  [r_write_text c 1 'independent approval boundary controls; no signature validity established; failures ']
+  [r_write_nat c 1 failures] [r_write_text c 1 '; retained '] [r_write_text c 1 root] [r_write_byte c 1 10]
+  [r_need c [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]] r_io 0 0 'cannot flush approval control diagnostics']
+  [drop root] [return [select [eq failures 0] 0 1]]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]]
+  [let status [attempt [r_approval_control_run c] caught]]
+  [if [ne [getm caught 0] nil] [[let failed [r_dev_report c 'approval-controls' [getm caught 0]]] [return 1]]]
+  [return status]
+ ]]
+])

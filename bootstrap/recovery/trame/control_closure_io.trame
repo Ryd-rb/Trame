@@ -1,0 +1,58 @@
+!s2 (name RecoveryControlClosureIO decls [
+ [fn r_dev_fixture_write v [c:m fixture:m directory:m mode] [
+  [r_fresh_directory c directory] [let object_path [r_path_join c directory 'objects']]
+  [r_fresh_directory c object_path] [let objects [getm fixture 2]] [let order [r_dev_order c objects 0]]
+  [for index 0 [r_refvec_len objects] [
+   [let object [r_refvec_get c objects [get64 order [mul index 8]]]]
+   [if [both [eq index 0] [eq mode 1]] [[continue]]]
+   [let original [getm object 1]] [let raw original]
+   [if [both [eq index 0] [either [eq mode 4] [eq mode 5]]] [
+    [set raw [r_alloc c [add [len original] [select [eq mode 5] 1 0]]]]
+    [copy raw 0 original 0 [len original]]
+    [if [eq mode 4] [[put8 raw 0 [xor [get8 raw 0] 1]]]]
+   ]]
+   [let path [r_path_join c object_path [getm object 0]]] [r_file_write c path raw] [drop path]
+   [if [ne raw original] [[drop raw]]]
+  ]]
+  [if [eq mode 2] [
+   [let path [r_path_join c directory 'extra.exe']]
+   [r_file_write c path 'Additional unindexed executable bytes.'] [drop path]
+  ]]
+  [if [eq mode 3] [
+   [let path [r_path_join c object_path 'AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA']]
+   [r_file_write c path 'Additional differently named immutable object.'] [drop path]
+  ]]
+  [let manifest [r_dev_encode [getm fixture 0] [get64 [getm fixture 4] 0]]]
+  [let path [r_path_join c directory 'manifest.trc']] [r_file_write c path manifest]
+  [drop manifest] [drop path] [drop order] [drop object_path] [ret]
+ ]]
+ [fn r_dev_fixture_case m [c:m fixture:m root:m name:m mode caught:m inspect:b] [
+  [let checked [r_refs c 6]] [let directory [r_path_join c root name]]
+  [putm checked 4 directory] [r_dev_fixture_write c fixture directory mode]
+  [let pin_name [r_concat c name '.pins.trc']] [let pin_path [r_path_join c root pin_name]] [drop pin_name]
+  [putm checked 5 pin_path]
+  [let raw [r_dev_encode [getm fixture 0] [get64 [getm fixture 4] 8]]]
+  [putm checked 2 raw] [r_file_write c pin_path raw]
+  [r_inspection_external_pins c directory pin_path]
+  [let pins [r_inspection_pins c raw]] [putm checked 1 pins]
+  [let package [attempt [r_up_new c directory pins] caught]] [putm checked 0 package]
+  [if [both inspect [eq [getm caught 0] nil]] [
+   [putm checked 3 [attempt [r_inspect_um16 package] caught]]
+  ]]
+  [return checked]
+ ]]
+ [fn r_dev_case_drop v [checked:m] [
+  [if [ne [getm checked 3] nil] [[r_up_facts_drop [getm checked 3]]]]
+  [if [ne [getm checked 0] nil] [[r_up_drop [getm checked 0]]]]
+  [if [ne [getm checked 1] nil] [[r_inspection_pins_drop [getm checked 1]]]]
+  [for index 2 6 [[if [ne index 3] [[drop [getm checked index]]]]]]
+  [drop checked] [ret]
+ ]]
+ [fn r_dev_replace_evidence v [c:m path:m preserved:m changed:m digest:m] [
+  [r_need c [both [eq [os_kind path] 1] [eq [os_kind preserved] 0]] r_io 0 0 'test mutation requires a new preserved evidence destination']
+  [r_need c [os_move path preserved] r_io 0 0 'cannot preserve original owned test file before mutation']
+  [let original [r_file_read c preserved 67108864]] [let actual [r_sha256_hex c original]]
+  [r_dev_require c [r_bytes_equal actual digest] 'preserved original test evidence digest differs']
+  [drop actual] [drop original] [r_file_write c path changed] [ret]
+ ]]
+])

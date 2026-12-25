@@ -106,7 +106,17 @@
   [r_buffer_byte c output 41] [ret]
  ]]
  [fn r_m1_artifact_drop v [artifact:m] [
-  [if [ne [get64 [getm artifact 0] 8] 0] [[drop [getm artifact 2]]]]
+  [let ownership [get64 [getm artifact 0] 8]]
+  [if [ne [and ownership 1] 0] [[drop [getm artifact 2]]]]
+  [if [ne [and ownership 2] 0] [[drop [getm artifact 1]]]]
   [drop [getm artifact 0]] [drop artifact] [ret]
+ ]]
+ [fn r_m1_artifact_copy m [c:m artifact:m] [
+  [let result [r_refs c 3]] [let fields [r_alloc c 16]]
+  [put64 fields 0 [get64 [getm artifact 0] 0]] [put64 fields 8 3]
+  [putm result 0 fields]
+  [putm result 1 [r_bytes_copy c [getm artifact 1] 0 [len [getm artifact 1]]]]
+  [putm result 2 [r_bytes_copy c [getm artifact 2] 0 [len [getm artifact 2]]]]
+  [return result]
  ]]
 ])

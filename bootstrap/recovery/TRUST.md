@@ -657,3 +657,40 @@ independent public subjects and non-image contracts. No build, test, replay,
 generator, benchmark or producer executable was run during this continuation.
 The historical C++ remains pending full equivalent Trame coverage and exact
 integrated verification.
+
+## Technical closure/approval source checkpoint (2026-12-25)
+
+The continuation drafts exact immutable object/role closure, original objective
+history and intake rows, canonical alignment/context/transcript scope,
+full-domain independent inventory and challenge replay, and the callback-only
+approval boundary in Trame. Public shared host transports are explicit trust
+inputs. The independently supplied roster, Head, Subject and Ed25519 backend
+come only through authenticated host callbacks, never a package-selected
+configuration. Fresh package/pin bytes and callback state are rechecked before
+an observation is returned; released remains null. There is no signing or
+publication operation.
+
+The new fixture builders are development-only and not in the service or DLL
+closure. They construct tiny public mathematical subjects using this worker's
+independent checker mechanisms to obtain complete package transcripts. That
+shared fixture construction is not an additional independent verdict. Inert
+signature bytes are neither credentials nor authenticated events. Pure trial
+signature-shape controls do not fabricate a TechnicalClosure or trial admission.
+The callback controls require unavailable/invalid/error or later stale/withdrawn
+outcomes. Nominal scripted backend success reaches only negative freshness
+checks, not a public signature-validity or approval-success claim.
+
+The lead authorized os_move only for freshly created files within the explicit
+caller-private control output: preserve each original at a fresh evidence path
+outside its test package, verify its original SHA-256 there, then create the
+changed file at the now-absent original path. Both versions remain. No cleanup,
+recursive deletion, external move or production mutation is authorized.
+The lead owns the actual pinned-DLL probe adapter (os_open_probe/os_close_probe)
+and its callback marshalling. Testing an in-process endpoint alone cannot
+replace that actual loaded-module obligation.
+
+All files in this checkpoint are source-only drafts. They still require a
+complete source audit and the lead's coordinated frozen-input checks; no lint,
+build, test, generator, replay or benchmark was run by this worker. No strict
+producer-blind, isolated-review, crypto-validity, admission or release claim is
+made. The full remaining C++ parity surface is not yet ported.
