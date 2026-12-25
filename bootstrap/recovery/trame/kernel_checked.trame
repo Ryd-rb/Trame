@@ -1,0 +1,63 @@
+!s2 (name RecoveryKernelChecked decls [
+ [fn r_kernel_checked m [c:m original:m expansion:m] [
+  [let reader [r_v2_decode c original]] [let kernel [r_k_check c reader]]
+  [let lengths [r_alloc c 8]] [put64 lengths 0 [len expansion]]
+  [let graph [r_source_decode c expansion lengths]]
+  [for index 0 [r_refvec_len [getm graph 4]] [
+   [let function [r_function graph index]] [let begin [r_function_begin function]]
+   [put64 [getm function 0] r_fn_joined begin]
+   [put64 [getm graph 10] [add [mul index 32] 24] begin]
+  ]]
+  [drop [getm graph 7]] [putm graph 7 [r_bytes_copy c expansion 0 [len expansion]]]
+  [r_kc_check kernel graph '' -]
+  [let checked [r_refs c 4]] [putm checked 0 kernel]
+  [putm checked 1 graph] [putm checked 2 reader] [putm checked 3 lengths]
+  [return checked]
+ ]]
+ [fn r_kernel_checked_drop v [checked:m] [
+  [r_program_drop [getm checked 1]] [r_k_drop [getm checked 0]]
+  [r_v2_drop [getm checked 2]] [drop [getm checked 3]] [drop checked] [ret]
+ ]]
+ [fn r_kernel_correspondence_files v [c:m original_path:m expansion_path:m] [
+  [let original [r_file_read c original_path 4194304]] [let expansion [r_file_read c expansion_path 4194304]]
+  [let checked [r_kernel_checked c original expansion]]
+  [r_kernel_checked_drop checked] [drop original] [drop expansion] [ret]
+ ]]
+ [fn r_kernel_prove u64 [checked:m predicate:m bounds:m] [
+  [let kernel [getm checked 0]] [let program [getm checked 1]] [let c [getm kernel 0]]
+  [let original [r_k_eval kernel 4000000000]] [let cases [r_k_prove original predicate bounds]]
+  [r_k_eval_drop original]
+  [let ordinal [r_map_find c [getm kernel 9] predicate]]
+  [r_need c [ne ordinal r_none] r_invalid 0 0 'expanded predicate missing']
+  [let visited [r_alloc c [r_refvec_len [getm program 4]]]]
+  [r_kvm_dependency program ordinal visited] [drop visited]
+  [let axes [div [len bounds] 8]] [let arguments [r_alloc c [mul axes 16]]]
+  [let workspace [r_kvm_workspace program]] [let total 0]
+  [for sample 0 cases [
+   [let vm [r_kvm_case workspace [sub 1000000000 total]]]
+   [r_vm_run vm ordinal arguments]
+   [let state [getm vm 1]] [let fault [get64 state 0]]
+   [let word [get64 state 16]] [let completed [get64 state 8]]
+   [let okay [both [eq fault 0] [eq [get64 state 56] 1]]]
+   [if okay [
+    [set okay [both [eq [get64 [getm vm 9] 0] 1] [both [eq [get64 [getm vm 10] 0] 1] [eq [get64 [getm vm 10] 8] 0]]]]
+   ]]
+   [r_kvm_consume workspace vm]
+   [if [either [eq fault 2] [eq fault 3]] [[r_fail c r_unsupported sample word 'finite expansion instruction/frame budget exhausted']]]
+   [if [not okay] [[r_fail_named c r_invalid 'predicate-fault' sample word 'expanded finite predicate faults or is false']]]
+   [set total [add total completed]]
+   [for axis 0 axes [
+    [let offset [mul axis 16]] [let next [add [get64 arguments offset] 1]]
+    [if [lt next [get64 bounds [mul axis 8]]] [[put64 arguments offset next] [break]]]
+    [put64 arguments offset 0]
+   ]]
+  ]]
+  [r_kvm_workspace_drop workspace] [drop arguments] [return total]
+ ]]
+ [fn r_finite_kernel_files u64 [c:m original_path:m expansion_path:m predicate:m bounds:m] [
+  [let original [r_file_read c original_path 4194304]] [let expansion [r_file_read c expansion_path 4194304]]
+  [let checked [r_kernel_checked c original expansion]]
+  [let total [r_kernel_prove checked predicate bounds]]
+  [r_kernel_checked_drop checked] [drop original] [drop expansion] [return total]
+ ]]
+])

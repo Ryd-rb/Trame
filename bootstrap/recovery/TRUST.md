@@ -25,7 +25,7 @@ return time and post execution cost stay separate. The full-only host
 command interprets the supplied original boot_emit source and validates
 the specified output envelope. It does not prove the shared host
 compiler's emitted native semantics. The initial Trame control entry
-contains seventeen draft families and is not the retained 33-family campaign.
+contains twenty-one draft families and is not the retained 33-family campaign.
 No new Trame source has been compiled, checked or executed.
 
 The revision-2 source port uses the public spelling and arity contract
@@ -47,9 +47,28 @@ per-step allocation. Root buffer arguments require an explicitly
 supplied whole initialized word object, including unused arguments.
 Faulted evaluators cannot be reused as successful roots. Source work is
 monotonic across calls and is not the expanded UM-S logical clock.
-Four additional control families cover those distinctions. Structural
-expansion, exact target bytes and kernel package admission remain
-separate pending ports. No new CPU source or control has been run.
+Four source control families cover those distinctions. The structural
+expansion matcher now follows every primitive, ordered operand, lexical
+environment, branch and loop transfer, and rejects unconsumed steps or
+blocks. Separate controls author compact UM-S subjects from the public
+sequences. Kernel/1 packaging checks the actual expansion, words, sites,
+original spans, zero native map fields, signatures and evidence. Windows
+kernels use the ordinary complete PE checker after correspondence.
+
+Finite expansion replay retains its24-frame,12288-cell,64-transfer and
+1B aggregate-tick limits. Each tuple gets a fresh consumed VM and state.
+A private sequential workspace lends only register/frame/scratch/result
+storage under one outstanding epoch-scoped lease. No VM can be reset,
+and no second instance can borrow that workspace concurrently. Consuming
+a case revokes its handles before the next case. Two retained32-byte
+descriptors per tuple cost about512MiB at the full8388608-tuple cap,
+without allocating buffers per instruction. This is a source-derived
+bound, not a measured memory result. The private finite path has no
+external event sink. Ordinary original-source event comparison still
+requires every record and terminal byte. Additional controls cover
+lease isolation, fresh faults/results, changed limits, exact logical
+ticks and all prescribed CPU lowering forms. No new CPU source or
+control has been built or run.
 
 The standalone Trame M1 inventory, pair and adversary sources retain the
 existing bounded frames, exact raw bindings, canonical replies and

@@ -2,11 +2,18 @@
  [fn r_vm_new m [program:m sink:m fuel] [
   [let c [getm program 0]] [let vm [r_refs c 12]] [let state [r_alloc c 112]]
   [put64 state 16 r_none] [put64 state 24 fuel] [put64 state 48 r_none]
+  [put64 state 64 256] [put64 state 72 65536] [put64 state 80 256]
   [putm vm 0 program] [putm vm 1 state] [putm vm 2 [r_alloc c 1048576]]
   [putm vm 3 [r_alloc c 4096]] [putm vm 4 [r_alloc c 16384]]
   [putm vm 5 [r_refvec c 0 65536]] [putm vm 6 sink] [putm vm 7 [r_alloc c 128]]
   [putm vm 8 [getm sink 4]] [putm vm 10 [r_alloc c 4096]]
   [return vm]
+ ]]
+ [fn r_vm_limits v [vm:m frames registers transfer] [
+  [let c [getm [getm vm 0] 0]] [let state [getm vm 1]]
+  [r_need c [eq [get64 state 96] 0] r_internal 0 0 'interpreter limits cannot change after invocation']
+  [r_need c [both [le frames 256] [both [le registers 65536] [le transfer 256]]] r_internal 0 0 'interpreter limits exceed fixed storage grants']
+  [put64 state 64 frames] [put64 state 72 registers] [put64 state 80 transfer] [ret]
  ]]
  [fn r_vm_frame u64 [vm:m] [[return [mul [sub [get64 [getm vm 1] 32] 1] 64]]]]
  [fn r_vm_observation v [vm:m instruction:m kind] [
@@ -17,7 +24,9 @@
   [let state [getm vm 1]]
   [if [ne [getm vm 11] nil] [[r_vm_trace_record vm]]]
   [put64 state 8 [add [get64 state 8] 1]]
-  [r_event_record [getm vm 6] [getm vm 8] [get64 state 104] [get64 [getm instruction 0] r_ins_word]]
+  [if [ne [getm vm 6] nil] [
+   [r_event_record [getm vm 6] [getm vm 8] [get64 state 104] [get64 [getm instruction 0] r_ins_word]]
+  ]]
   [ret]
  ]]
  [fn r_vm_trace v [vm:m capacity caseIndex] [
@@ -40,7 +49,7 @@
  ]]
  [fn r_vm_evaluate b [vm:m operands:m frame] [
   [let count [div [len operands] 32]]
-  [if [gt count 256] [[r_vm_fault vm 3] [return -]]]
+  [if [gt count [get64 [getm vm 1] 80]] [[r_vm_fault vm 3] [return -]]]
   [let frames [getm vm 4]] [let base [get64 frames [add frame 32]]]
   [let active [get64 frames [add frame 24]]]
   [let registers [getm vm 2]] [let transfer [getm vm 3]]
@@ -58,13 +67,13 @@
  [fn r_vm_enter b [vm:m ordinal count destination expected] [
   [let state [getm vm 1]] [let program [getm vm 0]] [let c [getm program 0]]
   [let depth [get64 state 32]] [let live [get64 state 40]]
-  [if [ge depth 256] [[r_vm_fault vm 3] [return -]]]
+  [if [ge depth [get64 state 64]] [[r_vm_fault vm 3] [return -]]]
   [if [ge ordinal [r_refvec_len [getm program 4]]] [[r_vm_fault vm 1] [return -]]]
   [let function [r_function program ordinal]]
   [if [ne count [div [len [getm function 3]] 8]] [[r_vm_fault vm 4] [return -]]]
   [if [eq [r_refvec_len [getm function 6]] 0] [[r_vm_fault vm 1] [return -]]]
   [let block [r_block program function 0]] [let parameters [div [len [getm block 2]] 8]]
-  [if [gt parameters [sub 65536 live]] [[r_vm_fault vm 3] [return -]]]
+  [if [gt parameters [sub [get64 state 72] live]] [[r_vm_fault vm 3] [return -]]]
   [let frames [getm vm 4]] [let frame [mul depth 64]]
   [put64 frames frame ordinal] [put64 frames [add frame 8] 0] [put64 frames [add frame 16] 0]
   [put64 frames [add frame 24] parameters] [put64 frames [add frame 32] live]
@@ -80,7 +89,7 @@
   [let block [r_block [getm vm 0] function target]]
   [let count [div [len [getm block 2]] 8]]
   [let others [sub [get64 state 40] [get64 frames [add frame 24]]]]
-  [if [gt count [sub 65536 others]] [[r_vm_fault vm 3] [return -]]]
+  [if [gt count [sub [get64 state 72] others]] [[r_vm_fault vm 3] [return -]]]
   [copy [getm vm 2] [mul [get64 frames [add frame 32]] 16] [getm vm 3] 0 [mul count 16]]
   [put64 frames [add frame 8] target] [put64 frames [add frame 16] 0]
   [put64 frames [add frame 24] count] [put64 state 40 [add others count]]
@@ -91,7 +100,7 @@
   [let state [getm vm 1]] [let frames [getm vm 4]]
   [let count [get64 [getm instruction 0] r_ins_arguments]]
   [let others [sub [get64 state 40] [get64 frames [add frame 24]]]]
-  [if [gt count [sub 65536 others]] [[r_vm_fault vm 3] [return -]]]
+  [if [gt count [sub [get64 state 72] others]] [[r_vm_fault vm 3] [return -]]]
   [r_vm_commit vm instruction]
   [let depth [sub [get64 state 32] 1]] [put64 state 32 depth] [put64 state 40 others]
   [if [eq depth 0] [
@@ -111,18 +120,18 @@
   [if [not [r_vm_evaluate vm [getm instruction 3] frame]] [[return -]]]
   [let count [get64 metadata r_ins_arguments]]
   [if [eq opcode 33] [
-   [if [ge [get64 state 32] 256] [[r_vm_fault vm 3] [return -]]]
+   [if [ge [get64 state 32] [get64 state 64]] [[r_vm_fault vm 3] [return -]]]
    [let ordinal [get64 metadata r_ins_qualifier]]
    [if [ge ordinal [r_refvec_len [getm program 4]]] [[r_vm_fault vm 1] [return -]]]
    [let callee [r_function program ordinal]]
    [let parameters [div [len [getm callee 3]] 8]]
-   [if [gt parameters [sub 65536 [get64 state 40]]] [[r_vm_fault vm 3] [return -]]]
+   [if [gt parameters [sub [get64 state 72] [get64 state 40]]] [[r_vm_fault vm 3] [return -]]]
    [put64 frames [add frame 16] [add [get64 frames [add frame 16]] 1]]
    [r_vm_commit vm instruction]
    [return [r_vm_enter vm ordinal count [get64 metadata r_ins_destination] [get64 metadata r_ins_results]]]
   ]]
   [let results [get64 metadata r_ins_results]]
-  [if [gt results [sub 65536 [get64 state 40]]] [[r_vm_fault vm 3] [return -]]]
+  [if [gt results [sub [get64 state 72] [get64 state 40]]] [[r_vm_fault vm 3] [return -]]]
   [let transfer [getm vm 3]] [let scratch [getm vm 7]]
   [let al [select [gt count 0] [get64 transfer 0] 0]]
   [let ah [select [gt count 0] [get64 transfer 8] 0]]
@@ -166,6 +175,7 @@
   [let fault [get64 state 0]] [let count [select [eq fault 0] [get64 state 56] 0]]
   [let faultWord [select [eq fault 0] r_none [get64 state 48]]]
   [put64 state 16 faultWord]
+  [if [eq [getm vm 6] nil] [[ret]]]
   [put64 event 0 [or 0xff00000000000000 fault]] [put64 event 8 [get64 state 8]]
   [put64 event 16 faultWord] [put64 event 24 count]
   [for index 0 count [
@@ -180,7 +190,7 @@
   [r_need c [eq [get64 state 96] 0] r_internal 0 0 'interpreter instance cannot be reset']
   [put64 state 96 1]
   [let count [div [len arguments] 16]]
-  [if [either [ne [rem [len arguments] 16] 0] [either [gt count 256] [ge ordinal [r_refvec_len [getm program 4]]]]] [
+  [if [either [ne [rem [len arguments] 16] 0] [either [gt count [get64 state 80]] [ge ordinal [r_refvec_len [getm program 4]]]]] [
    [r_vm_fault vm 4]
   ] [
    [copy [getm vm 3] 0 arguments 0 [len arguments]]

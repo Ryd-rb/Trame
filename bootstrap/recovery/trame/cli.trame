@@ -12,6 +12,17 @@
  ]]
  [fn r_cli_common b [c:m command:m] [
   [let count [os_argc]]
+  [if [r_bytes_equal command 'kernel-correspondence'] [
+   [if [ne count 4] [[r_usage c]]]
+   [r_kernel_correspondence_files c [os_arg 2] [os_arg 3]]
+   [r_success c 'kernel-correspondence' 0] [return +]
+  ]]
+  [if [r_bytes_equal command 'finite-kernel'] [
+   [if [either [lt count 6] [gt count 13]] [[r_usage c]]]
+   [let bounds [r_finite_bounds c 5]]
+   [let total [r_finite_kernel_files c [os_arg 2] [os_arg 3] [os_arg 4] bounds]]
+   [drop bounds] [r_success c 'finite-kernel-expansion' total] [return +]
+  ]]
   [if [r_bytes_equal command 'kernel-source'] [
    [if [ne count 3] [[r_usage c]]]
    [r_kernel_source_files c [os_arg 2]] [r_success c 'kernel-source-types' 0] [return +]

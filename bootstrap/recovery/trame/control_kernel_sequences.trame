@@ -1,0 +1,48 @@
+!s2 (name RecoveryControlKernelSequences decls [
+ [fn r_kc_test_sequence v [c:m result:m parameters:m inputs:m outputs:m bindings:m body:m steps:m returns:m] [
+  [let original [r_k_test_program c result parameters body]]
+  [let text [r_buffer c 2048 4194304]]
+  [r_buffer_text c text '!s1 (name K entry f decls [[fn f [']
+  [r_buffer_text c text inputs] [r_buffer_text c text '] [']
+  [r_buffer_text c text outputs] [r_buffer_text c text '] f_contract [[b [']
+  [r_buffer_text c text bindings] [r_buffer_text c text '] [']
+  [r_buffer_text c text steps] [r_buffer_text c text '] [ret ret [']
+  [r_buffer_text c text returns] [r_buffer_text c text ']]]]]])']
+  [let expansion [r_buffer_finish c text]]
+  [r_kc_test_check c original expansion]
+  [drop expansion] [drop original] [ret]
+ ]]
+ [fn r_kc_control_sequences v [c:m] [
+  [r_kc_test_sequence c 'v' '' '' '' '' 'ret' '' '']
+  [r_kc_test_sequence c 'i' 'x' 'i32' 'i32' '[p i32]' 'return abs x'
+   '[a [[d i32]] [sub] [[i32 \'0\'] p]] [b [[test bool]] [lt] [p [i32 \'0\']]] [c [[z i32]] [select] [test d p]]' 'z']
+  [r_kc_test_sequence c 'i' 'x y' 'i32 i32' 'i32' '[p i32] [q i32]' 'return min x y'
+   '[a [[test bool]] [lt] [p q]] [b [[z i32]] [select] [test p q]]' 'z']
+  [r_kc_test_sequence c 'i' 'x y' 'i32 i32' 'i32' '[p i32] [q i32]' 'return max x y'
+   '[a [[test bool]] [lt] [p q]] [b [[z i32]] [select] [test q p]]' 'z']
+  [r_kc_test_sequence c 'b' 'x y' 'i32 i32' 'bool' '[p i32] [q i32]' 'return ne x y'
+   '[a [[same bool]] [eq] [p q]] [b [[z bool]] [inv] [same]]' 'z']
+  [r_kc_test_sequence c 'b' 'x y' 'i32 i32' 'bool' '[p i32] [q i32]' 'return gt x y'
+   '[a [[z bool]] [lt] [q p]]' 'z']
+  [r_kc_test_sequence c 'b' 'x y' 'i32 i32' 'bool' '[p i32] [q i32]' 'return ge x y'
+   '[a [[z bool]] [le] [q p]]' 'z']
+  [r_kc_test_sequence c 'i' 'x' 'i32' 'i32' '[p i32]' 'return << x 1'
+   '[a [[z i32]] [shl] [p [u8 \'1\']]]' 'z']
+  [r_kc_test_sequence c 'i' 'x y' 'i32 i32' 'i32' '[p i32] [q i32]' 'return >>> x y'
+   '[a [[n u8]] [cast u8] [q]] [b [[z i32]] [lsr] [p n]]' 'z']
+  [r_kc_test_sequence c 'i' 'x y' 'i32 i32' 'i32' '[p i32] [q i32]' 'return :3 bits x y'
+   '[a [[n u8]] [cast u8] [p]] [b [[first i32]] [shl] [[i32 \'1\'] n]] [c [[m u8]] [cast u8] [q]] [d [[second i32]] [shl] [[i32 \'1\'] m]] [e [[z i32]] [or] [first second]]' 'z']
+  [r_kc_test_sequence c 'i' '' '' 'i32' '' 'return :3 bits 1 2'
+   '[a [[n u8]] [cast u8] [[i32 \'1\']]] [b [[first i32]] [shl] [[i32 \'1\'] n]] [c [[m u8]] [cast u8] [[i32 \'2\']]] [d [[second i32]] [shl] [[i32 \'1\'] m]] [e [[z i32]] [or] [first second]]' 'z']
+  [r_kc_test_sequence c 'i' 'x y d' 'i32 i32 i32' 'i32' '[p i32] [q i32] [r i32]' 'return */ x y d'
+   '[a [[first i64]] [cast i64] [p]] [b [[second i64]] [cast i64] [q]] [c [[third i64]] [cast i64] [r]] [d [[product i64]] [mulw] [first second]] [e [[quotient i64]] [div] [product third]] [f [[z i32]] [cast i32] [quotient]]' 'z']
+  [r_kc_test_sequence c 'i' 'a:m i' 'ptr i32' 'i32' '[p ptr] [q i32]' 'return get a i'
+   '[a [[index i128]] [cast i128] [q]] [b [[delta i128]] [mulw] [index [i128 \'4\']]] [c [[address ptr]] [off] [p delta]] [d [[z i32]] [load i32] [address]]' 'z']
+  [r_kc_test_sequence c 'v' 'a:m i x' 'ptr i32 i32' '' '[p ptr] [q i32] [r i32]' 'put a i add x 1; ret'
+   '[value [[data i32]] [add] [r [i32 \'1\']]] [a [[index i128]] [cast i128] [q]] [b [[delta i128]] [mulw] [index [i128 \'4\']]] [c [[address ptr]] [off] [p delta]] [d [] [store i32] [address data]]' '']
+  [r_kc_test_check c
+   '!k2 (name K entry f const () decls :\n  fn h i x ::\n    return add x 1\n  fn f i y ::\n    return h y\n)'
+   '!s1 (name K entry f decls [[fn h [i32] [i32] h_contract [[b [[p i32]] [[s [[z i32]] [add] [p [i32 \'1\']]]] [r ret [z]]]]] [fn f [i32] [i32] f_contract [[b [[q i32]] [[s [[z i32]] [call h] [q]]] [r ret [z]]]]]])']
+  [ret]
+ ]]
+])

@@ -1,0 +1,71 @@
+!s2 (name RecoveryKernelPackage decls [
+ [fn r_kc_type_text m [c:m type] [
+  [if [eq type 1] [[return 'bool']]]
+  [if [eq type 2] [[return 'ptr']]]
+  [r_need c [eq type 10] r_internal 0 type 'checked CPU signature contains an unmodeled type']
+  [return 'i32']
+ ]]
+ [fn r_kernel_signatures m [program:m] [
+  [let c [getm program 0]] [let out [r_buffer c 2048 4194304]]
+  [r_buffer_text c out '!1 (format trame.kernel/1 signatures [']
+  [for index 0 [r_refvec_len [getm program 4]] [
+   [if [ne index 0] [[r_buffer_byte c out 32]]]
+   [let function [r_function program index]]
+   [r_buffer_byte c out 91] [r_atom c out [getm function 1]]
+   [r_buffer_text c out ' [']
+   [let inputs [getm function 3]] [let outputs [getm function 4]]
+   [for parameter 0 [div [len inputs] 8] [
+    [if [ne parameter 0] [[r_buffer_byte c out 32]]]
+    [r_buffer_text c out [r_kc_type_text c [get64 inputs [mul parameter 8]]]]
+   ]]
+   [r_buffer_text c out '] [']
+   [for result 0 [div [len outputs] 8] [
+    [if [ne result 0] [[r_buffer_byte c out 32]]]
+    [r_buffer_text c out [r_kc_type_text c [get64 outputs [mul result 8]]]]
+   ]]
+   [r_buffer_text c out ']]']
+  ]]
+  [r_buffer_text c out '])'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_kernel_map m [program:m] [
+  [let c [getm program 0]] [let out [r_buffer c 4096 16777216]]
+  [for function_index 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program function_index]]
+   [for block_index 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function block_index]] [let instructions [getm block 3]]
+    [for index 0 [r_refvec_len instructions] [
+     [let instruction [r_refvec_get c instructions index]] [let fields [getm instruction 0]]
+     [r_buffer_u64 c out [get64 fields r_ins_word]] [r_buffer_u64 c out 0]
+     [r_buffer_u64 c out [get64 fields r_ins_begin]] [r_buffer_u64 c out [get64 fields r_ins_end]]
+     [r_buffer_u64 c out [get64 fields r_ins_opcode]]
+     [r_buffer_u64 c out 0] [r_buffer_u64 c out 0] [r_buffer_u64 c out 0]
+    ]]
+   ]]
+  ]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_check_kernel_package v [c:m files:m native:b] [
+  [let sources [getm files 0]] [let lengths [getm files 1]]
+  [r_need c [both [eq [len lengths] 8] [both [gt [len sources] 0] [eq [r_load64 c lengths 0] [len sources]]]] r_invalid 0 0 'kernel package requires one exact original source part']
+  [let checked [r_kernel_checked c sources [getm files 2]]] [let program [getm checked 1]]
+  [r_compare_bytes c [getm program 8] [getm files 3] 'kernel portable code']
+  [r_compare_bytes c [getm program 9] [getm files 4] 'kernel source sites']
+  [r_compare_bytes c [getm program 10] [getm files 5] 'kernel original expansion origins']
+  [let descriptor [select native '!1 (format trame.single/1)' '!1 (format trame.single/1 target kernel/1)']]
+  [r_compare_bytes c descriptor [getm files 9] 'canonical standalone kernel descriptor']
+  [if native [[r_check_pe program [getm files 6] [getm files 7]]] [
+   [let signatures [r_kernel_signatures program]] [let map [r_kernel_map program]]
+   [r_compare_bytes c signatures [getm files 7] 'kernel function signatures']
+   [r_compare_bytes c map [getm files 6] 'complete kernel map without native ranges']
+   [drop signatures] [drop map]
+  ]]
+  [let evidence [r_alloc c 56]]
+  [for index 0 6 [
+   [let size [len [getm files [add index 2]]]]
+   [put64 evidence [mul index 8] [select [eq index 1] [div size 8] size]]
+  ]]
+  [put64 evidence 48 [select native 1 7]]
+  [r_compare_bytes c evidence [getm files 8] 'kernel build evidence']
+  [drop evidence] [r_kernel_checked_drop checked] [ret]
+ ]]
+])

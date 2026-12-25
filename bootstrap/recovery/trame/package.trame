@@ -50,8 +50,10 @@
   [r_need c [both [eq [r_node_get parser root 48] 6] [r_bytes_equal [r_text parser [r_field parser root 'format']] 'trame.private/1']] r_invalid 0 0 'expected closed private package manifest']
   [let profile [r_text parser [r_field parser root 'target']]]
   [let finite [r_finite_id profile]]
-  [r_need c [either [r_bytes_equal profile 'windows-x64'] [ne finite 0]] r_unsupported 0 0 'package profile has not yet been ported in this source-only draft']
+  [let kernel [r_bytes_equal profile 'kernel/1']]
+  [r_need c [either kernel [either [r_bytes_equal profile 'windows-x64'] [ne finite 0]]] r_unsupported 0 0 'package profile has not yet been ported in this source-only draft']
   [let names [select [eq finite 0] [r_windows_names c] [r_finite_names c finite]]]
+  [if kernel [[putm names 7 'signatures.trc']]]
   [r_closed_folder c directory names +]
   [let files [r_refs c 11]] [let total [len manifest]]
   [for index 0 10 [
@@ -94,6 +96,10 @@
   [ret]
  ]]
  [fn r_check_windows v [c:m files:m] [
+  [let raw [getm files 0]]
+  [if [both [ge [len raw] 4] [eq [compare raw 0 '!k2 ' 0 4] [cast i64 0]]] [
+   [r_check_kernel_package c files +] [ret]
+  ]]
   [let program [r_source_decode c [getm files 0] [getm files 1]]]
   [r_compare_bytes c [getm program 7] [getm files 2] 'linked source']
   [r_compare_bytes c [getm program 8] [getm files 3] 'TCODE01']
@@ -124,7 +130,9 @@
    [r_compare_bytes c [getm originals 1] [getm files 1] 'bound original source partition']
    [r_compare_bytes c [getm originals 2] [getm files 9] 'bound original input descriptor']
   ]]
-  [if [r_bytes_equal [getm snapshot 0] 'windows-x64'] [[r_check_windows c files]] [[r_check_finite c files [getm snapshot 0]]]]
+  [if [r_bytes_equal [getm snapshot 0] 'windows-x64'] [[r_check_windows c files]] [
+   [if [r_bytes_equal [getm snapshot 0] 'kernel/1'] [[r_check_kernel_package c files -]] [[r_check_finite c files [getm snapshot 0]]]]
+  ]]
   [r_parser_drop [getm snapshot 3]]
   [for index 0 [len files] [[drop [getm files index]]]]
   [drop files] [drop [getm snapshot 1]] [drop snapshot] [ret]
