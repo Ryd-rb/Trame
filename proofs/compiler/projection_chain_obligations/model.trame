@@ -1,0 +1,89 @@
+!s2 (name ProjectionChainModel decls [
+ [fn pc_adj_id m [c:m i] [[return [r_concat c 'projection.adj.i' [r_decimal c i]]]]]
+ [fn pc_prefix_id m [c:m w reverse:b] [
+  [return [r_concat c [r_concat c [r_concat c 'projection.prefix.w' [r_decimal c w]] '.'] [select reverse 'reverse' 'forward']]]
+ ]]
+ [fn pc_adj_goals m [c:m first past] [
+  [r_need c [both [lt first past] [both [le past 127] [le [sub past first] 8]]] r_invalid 0 first 'adjacent shard must contain 1..8 positions within 0..126']
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 [']
+  [for i first past [
+   [let high [dv_form c 'add' [dv_form c 'mul' [dv_z c '2'] [dv_nat c 2]] [dv_nat c 1]]]
+   [let low [dv_form c 'add' [dv_form c 'mul' [dv_z c [bs_pow2 c i]] [dv_nat c 4]] [dv_nat c 3]]]
+   [dv_goal c out [pc_adj_id c i] '[Nat Nat Nat Nat Nat Nat Nat]'
+    [rc_h c [pp_rel c i 6 5 4 3] [pp_rel c [add i 1] 6 2 1 0] nil nil]
+    [rc_and c [dv_eq c [dv_nat c 5] high] [dv_eq c [dv_nat c 0] low]]]
+  ]]
+  [r_buffer_byte c out 93] [return [dv_canon c [r_buffer_finish c out]]]
+ ]]
+ [fn pc_read m [c:m map index] [
+  [let out [r_buffer c 32 128]] [r_buffer_text c out '[n ']
+  [r_atom c out [r_decimal c index]] [r_buffer_byte c out 93]
+  [let key [r_buffer_finish c out]]
+  [return [dv_form c 'toZ' [dv_form c 'read' [dv_v c map] key] nil]]
+ ]]
+ [fn pc_digit m [c:m i] [
+  [return [dv_form c 'mul' [dv_z c [bs_pow2 c i]] [pc_read c 0 i]]]
+ ]]
+ [fn pc_sum m [c:m first past] [
+  [if [eq [sub past first] 1] [[return [pc_digit c first]]]]
+  [let mid [add first [div [sub past first] 2]]]
+  [return [dv_form c 'add' [pc_sum c first mid] [pc_sum c mid past]]]
+ ]]
+ [fn pc_direction m [c:m reverse:b a:m b:m] [
+  [return [select reverse [dv_form c 'le' b a] [dv_form c 'le' a b]]]
+ ]]
+ [fn pc_prefix_goals m [c:m w reverse:b] [
+  [r_need c [both [ge w 1] [le w 128]] r_invalid 0 w 'prefix width outside 1..128']
+  [let h [r_buffer c 4096 4194304]] [r_buffer_byte c h 91]
+  [r_buffer_text c h [pc_direction c reverse [pc_read c 1 0] [dv_z c '0']]]
+  [for i 0 w [
+   [r_buffer_byte c h 32]
+   [r_buffer_text c h [pc_direction c reverse [pc_read c 1 [add i 1]]
+    [dv_form c 'add' [pc_digit c i] [pc_read c 1 i]]]]
+  ]]
+  [r_buffer_byte c h 32] [r_buffer_text c h [pc_direction c reverse [dv_nat c 2] [pc_read c 1 w]]]
+  [r_buffer_byte c h 93]
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 [']
+  [dv_goal c out [pc_prefix_id c w reverse] '[Nat [Map Nat Nat] [Map Nat Nat]]' [r_buffer_finish c h]
+   [pc_direction c reverse [dv_nat c 2] [pc_sum c 0 w]]]
+  [r_buffer_byte c out 93] [return [dv_canon c [r_buffer_finish c out]]]
+ ]]
+ [fn pc_plan m [c:m scan:m] [
+  [let plan [r_refvec c 48 256]] [let maximum [rc_maximum scan]]
+  [let adjacent [sub maximum 1]] [let count [div [add adjacent 7] 8]]
+  [for j 0 count [
+   [let row [r_alloc c 24]] [let first [mul j 8]]
+   [put64 row 0 0] [put64 row 8 first] [put64 row 16 [r_min adjacent [add first 8]]]
+   [r_refvec_push c plan row]
+  ]]
+  [for w 1 129 [
+   [if [either [ne [get8 [getm scan 2] w] 0] [ne [get8 [getm scan 3] w] 0]] [
+    [for direction 1 3 [
+     [let row [r_alloc c 24]] [put64 row 0 direction] [put64 row 8 w] [put64 row 16 w]
+     [r_refvec_push c plan row]
+    ]]
+   ]]
+  ]]
+  [return plan]
+ ]]
+ [fn pc_goals m [c:m row:m] [
+  [if [eq [get64 row 0] 0] [[return [pc_adj_goals c [get64 row 8] [get64 row 16]]]]]
+  [return [pc_prefix_goals c [get64 row 8] [eq [get64 row 0] 2]]]
+ ]]
+ [fn pc_name m [c:m j suffix:m] [[return [pp_name c j suffix]]]]
+ [fn pc_coverage m [c:m scan:m] [
+  [let p [r_parse_record c [pp_coverage c scan [rc_maximum scan]] 0]]
+  [let uses [r_field p [r_root p] 'uses']] [let out [r_buffer c 4096 4194304]]
+  [r_buffer_text c out '!1 (format trame.projection-chain-coverage/1 status instantiation-open uses [']
+  [for j 0 [r_node_get p uses 48] [
+   [let row [r_child p uses j]] [let w [r_uint p [r_child p row 3]]]
+   [if [ne j 0] [[r_buffer_byte c out 32]]]
+   [r_buffer_byte c out 91]
+   [for k 0 4 [[if [ne k 0] [[r_buffer_byte c out 32]]] [r_canonical_value c out p [r_child p row k] 0]]]
+   [r_buffer_text c out ' 0 '] [r_buffer_nat c out [sub w 1]] [r_buffer_byte c out 32]
+   [r_buffer_byte c out 91] [r_atom c out [pc_prefix_id c w -]] [r_buffer_byte c out 32]
+   [r_atom c out [pc_prefix_id c w +]] [r_buffer_text c out ']]']
+  ]]
+  [r_buffer_text c out '])'] [r_parser_drop p] [return [dv_canon c [r_buffer_finish c out]]]
+ ]]
+])
