@@ -1,0 +1,120 @@
+!s2 (name CompilerNativeFuelArithmetic decls [
+ [fn r_nfc_form m [c:m] [[return [r_alloc c 1040]]]]
+ [fn r_nfc_atom v [q:m form:m term coefficient:i64] [
+  [let proof [getm q 0]] [let count [get64 form 8]]
+  [for index 0 count [
+   [let offset [add 16 [mul index 16]]]
+   [if [r_p_equal proof [get64 form offset] term] [
+    [put64 form [add offset 8] [bits u64 [add [bits i64 [get64 form [add offset 8]]] coefficient]]] [ret]
+   ]]
+  ]]
+  [r_need [getm proof 0] [lt count 64] r_unsupported 0 count 'fuel affine atom budget exhausted']
+  [let offset [add 16 [mul count 16]]] [put64 form offset term]
+  [put64 form [add offset 8] [bits u64 coefficient]] [put64 form 8 [add count 1]] [ret]
+ ]]
+ [fn r_nfc_small i64 [q:m term] [
+  [let proof [getm q 0]] [let text [r_p_string proof [r_p_at proof term 1]]]
+  [let first 0] [let negative -]
+  [if [both [gt [len text] 0] [eq [get8 text 0] 45]] [[set first 1] [set negative +]]]
+  [if [either [le [len text] first] [gt [sub [len text] first] 6]] [[return [cast i64 1000001]]]]
+  [let value 0]
+  [for index first [len text] [
+   [let byte [get8 text index]]
+   [if [not [both [ge byte 48] [le byte 57]]] [[return [cast i64 1000001]]]]
+   [set value [add [mul value 10] [sub byte 48]]]
+  ]]
+  [return [select negative [sub [cast i64 0] [cast i64 value]] [cast i64 value]]]
+ ]]
+ [fn r_nfc_expand v [q:m form:m term factor:i64 depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]]
+  [if [either [r_p_form proof term 'add' 3] [r_p_form proof term 'sub' 3]] [
+   [r_nfc_expand q form [r_p_at proof term 1] factor [add depth 1]]
+   [r_nfc_expand q form [r_p_at proof term 2] [select [r_p_form proof term 'sub' 3] [sub [cast i64 0] factor] factor] [add depth 1]] [ret]
+  ]]
+  [if [r_p_form proof term 'toZ' 2] [
+   [let natural [r_p_at proof term 1]]
+   [if [r_p_form proof natural 'succ' 2] [
+    [r_nfc_expand q form [r_p_apply1 proof 'toZ' [r_p_at proof natural 1]] factor [add depth 1]]
+    [put64 form 0 [bits u64 [add [bits i64 [get64 form 0]] factor]]] [ret]
+   ]]
+   [if [r_p_form proof natural 'n' 2] [
+    [let literal [r_nfc_small q natural]]
+    [if [ne literal [cast i64 1000001]] [[put64 form 0 [bits u64 [add [bits i64 [get64 form 0]] [mul factor literal]]]] [ret]]]
+   ]]
+  ]]
+  [if [r_p_form proof term 'z' 2] [
+   [let literal [r_nfc_small q term]]
+   [if [ne literal [cast i64 1000001]] [[put64 form 0 [bits u64 [add [bits i64 [get64 form 0]] [mul factor literal]]]] [ret]]]
+  ]]
+  [if [r_p_form proof term 'mul' 3] [
+   [for side 1 3 [
+    [let operand [r_p_at proof term side]]
+    [if [r_p_form proof operand 'z' 2] [
+     [let literal [r_nfc_small q operand]]
+     [if [ne literal [cast i64 1000001]] [
+      [r_nfc_expand q form [r_p_at proof term [sub 3 side]] [mul factor literal] [add depth 1]] [ret]
+     ]]
+    ]]
+   ]]
+  ]]
+  [r_nfc_atom q form term factor] [ret]
+ ]]
+ [fn r_nfc_order m [q:m formula] [
+  [let proof [getm q 0]] [let form [r_nfc_form [getm proof 0]]]
+  [r_nfc_expand q form [r_p_at proof formula 2] [cast i64 1] 0]
+  [r_nfc_expand q form [r_p_at proof formula 1] [bits i64 r_none] 0]
+  [if [r_p_form proof formula 'lt' 3] [[put64 form 0 [bits u64 [sub [bits i64 [get64 form 0]] [cast i64 1]]]]]]
+  [return form]
+ ]]
+ [fn r_nfc_combine v [q:m target:m source:m factor:i64] [
+  [put64 target 0 [bits u64 [add [bits i64 [get64 target 0]] [mul [bits i64 [get64 source 0]] factor]]]]
+  [for index 0 [get64 source 8] [
+   [let offset [add 16 [mul index 16]]]
+   [r_nfc_atom q target [get64 source offset] [mul [bits i64 [get64 source [add offset 8]]] factor]]
+  ]] [ret]
+ ]]
+ [fn r_nfc_trial u64 [q:m domains hypotheses conclusion facts forms:m goal:m first second third] [
+  [r_sel_tick q 1] [let proof [getm q 0]] [let c [getm proof 0]]
+  [let residual [r_bytes_copy c goal 0 1040]] [let chosen [r_p_list proof]] [let args [r_p_list proof]]
+  [let selections [r_cg_list2 proof [r_p_number proof first] [r_p_number proof second]]]
+  [r_p_push proof selections [r_p_number proof third]]
+  [for index 0 3 [
+   [let selected [r_node_get [getm proof 1] [r_p_at proof selections index] 24]]
+   [if [ne selected r_none] [
+    [r_nfc_combine q residual [getm forms selected] [bits i64 r_none]]
+    [r_p_push proof chosen [r_p_at proof facts selected]] [r_p_push proof args [r_p_text proof '1']]
+   ]]
+  ]]
+  [let matching +]
+  [for index 0 [get64 residual 8] [[if [ne [get64 residual [add 24 [mul index 16]]] 0] [[set matching -]]]]]
+  [let slack [bits i64 [get64 residual 0]]] [drop residual]
+  [let impossible [r_p_truth proof conclusion -]]
+  [if [either [not matching] [select impossible [le slack [cast i64 0]] [lt slack [cast i64 0]]]] [[return r_none]]]
+  [let text [r_decimal c [select impossible 0 [cast u64 slack]]]] [r_p_push proof args [r_p_text proof text]] [drop text]
+  [return [r_sel_emit q 'lin' chosen args domains hypotheses conclusion]]
+ ]]
+ [fn r_nfc_linear u64 [q:m domains hypotheses conclusion facts] [
+  [let proof [getm q 0]] [let c [getm proof 0]] [let count [r_p_count proof facts]]
+  [r_need c [le count 32] r_unsupported 0 count 'fuel linear search has more than32 available orders']
+  [let forms [r_refs c [add count 1]]] [let goal [r_nfc_form c]] [putm forms count goal]
+  [if [not [r_p_truth proof conclusion -]] [[drop goal] [set goal [r_nfc_order q conclusion]] [putm forms count goal]]]
+  [for index 0 count [
+   [let node [r_node_get [getm proof 1] [r_p_at proof facts index] 24]]
+   [putm forms index [r_nfc_order q [r_sel_conclusion q node]]]
+  ]]
+  [let result [r_nfc_trial q domains hypotheses conclusion facts forms goal r_none r_none r_none]]
+  [for a 0 count [
+   [if [ne result r_none] [[break]]]
+   [set result [r_nfc_trial q domains hypotheses conclusion facts forms goal a r_none r_none]]
+   [for b a count [
+    [if [ne result r_none] [[break]]]
+    [set result [r_nfc_trial q domains hypotheses conclusion facts forms goal a b r_none]]
+    [for d b count [
+     [if [ne result r_none] [[break]]]
+     [set result [r_nfc_trial q domains hypotheses conclusion facts forms goal a b d]]
+    ]]
+   ]]
+  ]]
+  [for index 0 [add count 1] [[drop [getm forms index]]]] [drop forms] [return result]
+ ]]
+])
