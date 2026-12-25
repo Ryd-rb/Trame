@@ -1,0 +1,359 @@
+!s2 (name CompilerByteAtTraceCandidate decls [
+ [fn r_btc_lift u64 [q:m term cutoff amount depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p term 'v' 2] [
+   [let index [r_sel_unsigned q [r_p_at p term 1]]]
+   [return [r_cg_variable p [select [ge index cutoff] [add index amount] index]]]
+  ]]
+  [if [ne [r_p_kind p term] r_list] [[return term]]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [
+   [return [r_p_apply2 p [r_p_string p [r_p_at p term 0]] [r_p_at p term 1] [r_btc_lift q [r_p_at p term 2] [add cutoff 1] amount [add depth 1]]]]
+  ]]
+  [let result [r_p_list p]]
+  [for i 0 [r_p_count p term] [
+   [r_p_push p result [r_btc_lift q [r_p_at p term i] cutoff amount [add depth 1]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_btc_open u64 [q:m term witness bound depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p term 'v' 2] [
+   [let index [r_sel_unsigned q [r_p_at p term 1]]]
+   [if [eq index bound] [[return [r_btc_lift q witness 0 bound 0]]]]
+   [return [r_cg_variable p [select [gt index bound] [sub index 1] index]]]
+  ]]
+  [if [ne [r_p_kind p term] r_list] [[return term]]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [
+   [return [r_p_apply2 p [r_p_string p [r_p_at p term 0]] [r_p_at p term 1] [r_btc_open q [r_p_at p term 2] witness [add bound 1] [add depth 1]]]]
+  ]]
+  [let result [r_p_list p]]
+  [for i 0 [r_p_count p term] [
+   [r_p_push p result [r_btc_open q [r_p_at p term i] witness bound [add depth 1]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_btc_depends b [q:m term bound depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p term 'v' 2] [[return [eq [r_sel_unsigned q [r_p_at p term 1]] bound]]]]
+  [if [ne [r_p_kind p term] r_list] [[return -]]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [
+   [return [r_btc_depends q [r_p_at p term 2] [add bound 1] [add depth 1]]]
+  ]]
+  [for i 0 [r_p_count p term] [
+   [if [r_btc_depends q [r_p_at p term i] bound [add depth 1]] [[return +]]]
+  ]]
+  [return -]
+ ]]
+ [fn r_btc_hint u64 [q:m body depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p body 'eq' 3] [
+   [for side 1 3 [
+    [let variable [r_p_at p body side]] [let other [r_p_at p body [sub 3 side]]]
+    [if [both [r_p_equal p variable [r_cg_variable p 0]] [not [r_btc_depends q other 0 0]]] [
+     [return [r_btc_open q other [r_p_bool p -] 0 0]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p body 'and' 3] [
+   [let left [r_btc_hint q [r_p_at p body 1] [add depth 1]]] [if [ne left 0] [[return left]]]
+   [return [r_btc_hint q [r_p_at p body 2] [add depth 1]]]
+  ]]
+  [return 0]
+ ]]
+ [fn r_btc_witness u64 [q:m sort body] [
+  [let p [getm q 0]] [let hint [r_btc_hint q body 0]] [if [ne hint 0] [[return hint]]]
+  [r_fail [getm p 0] r_unsupported 0 0 'byte_at existential needs an exact constructive witness policy from the public body; no guessed witness'] [return 0]
+ ]]
+ [fn r_btc_closed b [q:m term depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [either [r_p_form p term 'v' 2] [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]]] [[return -]]]
+  [if [eq [r_p_kind p term] r_list] [
+   [for i 0 [r_p_count p term] [
+    [if [not [r_btc_closed q [r_p_at p term i] [add depth 1]]] [[return -]]]
+   ]]
+  ]]
+  [return +]
+ ]]
+ [fn r_btc_fact u64 [q:m d h formula] [
+  [let p [getm q 0]] [let assumed [r_ssc_assume q d h formula]] [if [ne assumed r_none] [[return assumed]]]
+  [let cached [r_sel_cached q d h formula]] [if [ne cached r_none] [[return cached]]]
+  [let nodes [get64 [getm q 1] 0]] [let count [r_p_count p nodes]]
+  [for index 0 count [
+   [r_sel_tick q 1] [let claim [r_p_at p [r_p_at p nodes index] 3]]
+   [if [not [r_p_equal p [r_p_at p claim 2] formula]] [[continue]]]
+   [if [not [r_p_equal p [r_p_at p claim 0] d]] [[continue]]]
+   [let old_h [r_p_at p claim 1]] [let old_count [r_p_count p old_h]]
+   [if [gt old_count [r_p_count p h]] [[continue]]]
+   [let matches +]
+   [for i 0 old_count [
+    [if [not [r_p_equal p [r_p_at p old_h i] [r_p_at p h i]]] [[set matches -] [break]]]
+   ]]
+   [if [not matches] [[continue]]]
+   [let result index] [let current old_h]
+   [for i old_count [r_p_count p h] [
+    [set current [r_p_append p current [r_p_at p h i]]]
+    [set result [r_sel_emit q 'weak' [r_cg_reference p result] [r_p_list p] d current formula]]
+   ]]
+   [return result]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_btc_conflict u64 [q:m d h source depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [let negative [r_p_apply2 p 'imp' source [r_p_bool p -]]]
+  [let denied [r_btc_fact q d h negative]]
+  [if [ne denied r_none] [
+   [let positive [r_ssc_assume q d h source]]
+   [if [ne positive r_none] [
+    [return [r_sel_emit q 'impE' [r_cg_references p denied positive] [r_p_list p] d h [r_p_bool p -]]]
+   ]]
+  ]]
+  [if [r_p_form p source 'and' 3] [
+   [let left [r_btc_conflict q d h [r_p_at p source 1] [add depth 1]]] [if [ne left r_none] [[return left]]]
+   [return [r_btc_conflict q d h [r_p_at p source 2] [add depth 1]]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_btc_false u64 [q:m d h] [
+  [let p [getm q 0]] [let falsity [r_p_bool p -]]
+  [let direct [r_ssc_assume q d h falsity]] [if [ne direct r_none] [[return direct]]]
+  [for i 0 [r_p_count p h] [
+   [let negative [r_p_at p h i]]
+   [if [r_p_form p negative 'imp' 3] [
+    [if [r_p_truth p [r_p_at p negative 2] -] [
+     [let positive [r_ssc_assume q d h [r_p_at p negative 1]]]
+     [if [ne positive r_none] [
+      [let denied [r_ssc_assume q d h negative]]
+      [return [r_sel_emit q 'impE' [r_cg_references p denied positive] [r_p_list p] d h falsity]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [for i 0 [r_p_count p h] [
+   [let source [r_p_at p h i]]
+   [if [r_p_form p source 'and' 3] [
+    [let found [r_btc_conflict q d h source 0]] [if [ne found r_none] [[return found]]]
+   ]]
+  ]]
+  [for i 0 [r_p_count p h] [
+   [let source [r_p_at p h i]]
+   [if [r_p_form p source 'ite' 4] [
+    [let reduced [r_btc_reduce q d h source 0]]
+    [if [ne reduced r_none] [
+     [let selected [r_p_at p [r_sel_conclusion q reduced] 2]]
+     [if [r_ssc_contains q selected falsity 0] [
+      [let assumed [r_ssc_assume q d h source]]
+      [let derived [r_sel_emit q 'subst' [r_cg_references p reduced assumed] [r_cg_list1 p [r_cg_variable p 0]] d h selected]]
+      [return [r_ssc_project q d h derived falsity 0]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_btc_reduce u64 [q:m d h term depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p term 'ite' 4] [
+   [let guard [r_p_at p term 1]] [let proof [r_ssc_assume q d h guard]] [let arm 2]
+   [if [eq proof r_none] [[set proof [r_sel_cached q d h guard]]]]
+   [if [eq proof r_none] [[set proof [r_btc_fact q d h guard]]]]
+   [if [eq proof r_none] [
+    [let negative [r_p_apply2 p 'imp' guard [r_p_bool p -]]]
+    [set proof [r_ssc_assume q d h negative]]
+    [if [eq proof r_none] [[set proof [r_sel_cached q d h negative]]]]
+    [if [eq proof r_none] [[set proof [r_btc_fact q d h negative]]]] [set arm 3]
+   ]]
+   [if [eq proof r_none] [
+    [if [r_ssc_contains q guard [r_p_bool p -] 0] [
+     [let extended [r_p_append p h guard]]
+     [let assumed [r_sel_emit q 'hyp' [r_p_list p] [r_cg_reference p [r_p_count p h]] d extended guard]]
+     [let rejected [r_ssc_project q d extended assumed [r_p_bool p -] 0]]
+     [set proof [r_sel_emit q 'impI' [r_cg_reference p rejected] [r_p_list p] d h [r_p_apply2 p 'imp' guard [r_p_bool p -]]]] [set arm 3]
+    ]]
+   ]]
+   [if [both [eq proof r_none] [both [r_p_form p guard 'and' 3] [r_btc_closed q guard 0]]] [
+    [set proof [r_sel_emit q 'eval' [r_p_list p] [r_p_list p] d h guard]] [set arm 2]
+   ]]
+   [if [ne proof r_none] [
+    [return [r_sel_emit q 'branch' [r_cg_reference p proof] [r_p_list p] d h [r_p_apply2 p 'eq' term [r_p_at p term arm]]]]
+   ]]
+  ]]
+  [return [r_psc_reduce q d h term depth]]
+ ]]
+ [fn r_btc_simplify u64 [q:m d h term depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [let branch [r_btc_reduce q d h term [add depth 1]]] [if [ne branch r_none] [[return branch]]]
+  [let loaded [r_ssc_lookup q d h term]] [if [ne loaded r_none] [[return loaded]]]
+  [if [r_p_form p term 'read' 3] [
+   [let update [r_p_at p term 1]]
+   [if [r_p_form p update 'put' 4] [
+    [let same_key [r_p_apply2 p 'eq' [r_p_at p update 2] [r_p_at p term 2]]]
+    [if [r_btc_closed q same_key 0] [
+     [let keys [r_sel_emit q 'eval' [r_p_list p] [r_p_list p] d h same_key]]
+     [return [r_sel_emit q 'lookup' [r_cg_reference p keys] [r_p_list p] d h [r_p_apply2 p 'eq' term [r_p_at p update 3]]]]
+    ]]
+   ]]
+  ]]
+  [if [ne [r_p_kind p term] r_list] [[return r_none]]]
+  [if [either [r_p_form p term 'v' 2] [either [r_p_form p term 'word' 3] [either [r_p_form p term 'z' 2] [r_p_form p term 'n' 2]]]] [[return r_none]]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [[return r_none]]]
+  [let current term] [let result r_none] [let first [select [r_p_form p term 'wrap' 3] 2 1]]
+  [for i first [r_p_count p term] [
+   [let reduced [r_btc_simplify q d h [r_p_at p current i] [add depth 1]]]
+   [if [ne reduced r_none] [
+    [if [eq result r_none] [[set result [r_sel_refl q d h term]]]]
+    [let replacement [r_p_at p [r_sel_conclusion q reduced] 2]]
+    [let template [r_sel_replace q [r_ssc_shift q current 0 0] i [r_cg_variable p 0]]]
+    [let predicate [r_p_apply2 p 'eq' [r_ssc_shift q term 0 0] template]]
+    [set current [r_sel_replace q current i replacement]]
+    [set result [r_sel_emit q 'subst' [r_cg_references p reduced result] [r_cg_list1 p predicate] d h [r_p_apply2 p 'eq' term current]]]
+   ]]
+  ]]
+  [return result]
+ ]]
+ [fn r_btc_byte_bound u64 [q:m d h conclusion] [
+  [let p [getm q 0]] [if [not [r_p_form p conclusion 'le' 3]] [[return r_none]]]
+  [let left [r_p_at p conclusion 1]] [let right [r_p_at p conclusion 2]] [let byte 0] [let arm 1]
+  [if [both [r_p_equal p left [r_cg_integer p 0]] [r_p_form p right 'uint' 2]] [[set byte [r_p_at p right 1]]]]
+  [if [both [r_p_form p left 'uint' 2] [r_p_equal p right [r_cg_integer p 65535]]] [[set byte [r_p_at p left 1]] [set arm 2]]]
+  [if [eq byte 0] [[return r_none]]]
+  [let sort [r_ssc_sort q d byte 0]] [if [not [r_p_equal p sort [r_cg_word_sort p 8]]] [[return r_none]]]
+  [let variable [r_p_apply1 p 'uint' [r_cg_variable p 0]]]
+  [let body [r_p_apply2 p 'and' [r_p_apply2 p 'le' [r_cg_integer p 0] variable] [r_p_apply2 p 'le' variable [r_cg_integer p 65535]]]]
+  [let formula [r_p_apply2 p 'all' [r_cg_word_sort p 8] body]] [let universal [r_sel_cached q d h formula]]
+  [if [eq universal r_none] [
+   [let premises [r_p_list p]]
+   [for i 0 256 [
+    [let instance [r_btc_open q body [r_cg_word p 8 i] 0 0]]
+    [r_p_push p premises [r_p_number p [r_sel_emit q 'eval' [r_p_list p] [r_p_list p] d h instance]]]
+   ]]
+   [set universal [r_sel_emit q 'enum' premises [r_p_list p] d h formula]]
+  ]]
+  [let instance [r_btc_open q body byte 0 0]]
+  [let instantiated [r_sel_emit q 'allE' [r_cg_reference p universal] [r_cg_list1 p byte] d h instance]]
+  [return [r_sel_emit q [select [eq arm 1] 'andL' 'andR'] [r_cg_reference p instantiated] [r_p_list p] d h conclusion]]
+ ]]
+ [fn r_btc_equal u64 [q:m d h left right depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [let conclusion [r_p_apply2 p 'eq' left right]] [let cached [r_sel_cached q d h conclusion]]
+  [if [ne cached r_none] [[return cached]]]
+  [if [r_p_equal p left right] [[return [r_sel_refl q d h left]]]]
+  [let assumed [r_ssc_assume q d h conclusion]] [if [ne assumed r_none] [[return assumed]]]
+  [let reversed [r_ssc_assume q d h [r_p_apply2 p 'eq' right left]]]
+  [if [ne reversed r_none] [[return [r_sel_symmetry q d h reversed]]]]
+  [let matching [both [eq [r_p_kind p left] r_list] [eq [r_p_kind p right] r_list]]]
+  [if matching [
+   [set matching [both [ge [r_p_count p left] 2] [eq [r_p_count p left] [r_p_count p right]]]]
+  ]]
+  [if matching [
+   [set matching [r_p_equal p [r_p_at p left 0] [r_p_at p right 0]]]
+  ]]
+  [if matching [
+   [let tag [r_p_string p [r_p_at p left 0]]]
+   [if [r_p_one_of tag 'v word z n all some'] [[set matching -]]]
+   [if [r_p_form p left 'read' 3] [
+    [let lm [r_p_at p left 1]] [let rm [r_p_at p right 1]]
+    [if [either [ne [r_p_form p lm 'ite' 4] [r_p_form p rm 'ite' 4]] [ne [r_p_form p lm 'put' 4] [r_p_form p rm 'put' 4]]] [[set matching -]]]
+   ]]
+   [if [r_p_form p left 'wrap' 3] [
+    [if [not [r_p_equal p [r_p_at p left 1] [r_p_at p right 1]]] [[set matching -]]]
+   ]]
+  ]]
+  [if matching [
+   [let first [select [r_p_form p left 'wrap' 3] 2 1]]
+   [let current left] [let result [r_sel_refl q d h left]]
+   [for position first [r_p_count p left] [
+    [let child [r_p_at p current position]] [let replacement [r_p_at p right position]]
+    [if [not [r_p_equal p child replacement]] [
+     [let related [r_btc_equal q d h child replacement [add depth 1]]]
+     [let template [r_sel_replace q [r_ssc_shift q current 0 0] position [r_cg_variable p 0]]]
+     [let predicate [r_p_apply2 p 'eq' [r_ssc_shift q left 0 0] template]]
+     [set current [r_sel_replace q current position replacement]]
+     [set result [r_sel_emit q 'subst' [r_cg_references p related result] [r_cg_list1 p predicate] d h [r_p_apply2 p 'eq' left current]]]
+    ]]
+   ]]
+   [return result]
+  ]]
+  [let reduced [r_btc_reduce q d h left [add depth 1]]]
+  [if [ne reduced r_none] [
+   [let tail [r_btc_equal q d h [r_p_at p [r_sel_conclusion q reduced] 2] right [add depth 1]]]
+   [return [r_sel_transitive q d h reduced tail]]
+  ]]
+  [let other [r_btc_reduce q d h right [add depth 1]]]
+  [if [ne other r_none] [
+   [let head [r_btc_equal q d h left [r_p_at p [r_sel_conclusion q other] 2] [add depth 1]]]
+   [return [r_sel_transitive q d h head [r_sel_symmetry q d h other]]]
+  ]]
+  [return [r_psc_equal q d h left right depth]]
+ ]]
+ [fn r_btc_derive u64 [q:m d h conclusion depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [r_ssc_prepare q d h [r_p_bool p +]]
+  [let cached [r_sel_cached q d h conclusion]] [if [ne cached r_none] [[return cached]]]
+  [let assumed [r_ssc_assume q d h conclusion]] [if [ne assumed r_none] [[return assumed]]]
+  [let contradiction [r_btc_false q d h]]
+  [if [ne contradiction r_none] [
+   [return [r_sel_emit q 'absurd' [r_cg_reference p contradiction] [r_p_list p] d h conclusion]]
+  ]]
+  [if [r_btc_closed q conclusion 0] [
+   [return [r_sel_emit q 'eval' [r_p_list p] [r_p_list p] d h conclusion]]
+  ]]
+  [if [r_p_form p conclusion 'some' 3] [
+   [let sort [r_p_at p conclusion 1]] [let body [r_p_at p conclusion 2]] [let witness [r_btc_witness q sort body]]
+   [let instance [r_btc_open q body witness 0 0]]
+   [let proof [r_btc_derive q d h instance [add depth 1]]]
+   [return [r_sel_emit q 'someI' [r_cg_reference p proof] [r_cg_list1 p witness] d h conclusion]]
+  ]]
+  [if [r_p_form p conclusion 'all' 3] [
+   [let extended [r_p_append p d [r_p_at p conclusion 1]]] [let lifted [r_p_list p]]
+   [for i 0 [r_p_count p h] [
+    [r_p_push p lifted [r_btc_lift q [r_p_at p h i] 0 1 0]]
+   ]]
+   [let proof [r_btc_derive q extended lifted [r_p_at p conclusion 2] [add depth 1]]]
+   [return [r_sel_emit q 'allI' [r_cg_reference p proof] [r_p_list p] d h conclusion]]
+  ]]
+  [if [r_p_form p conclusion 'and' 3] [
+   [let left [r_btc_derive q d h [r_p_at p conclusion 1] [add depth 1]]]
+   [let right [r_btc_derive q d h [r_p_at p conclusion 2] [add depth 1]]]
+   [return [r_sel_emit q 'andI' [r_cg_references p left right] [r_p_list p] d h conclusion]]
+  ]]
+  [if [r_p_form p conclusion 'imp' 3] [
+   [let extended [r_p_append p h [r_p_at p conclusion 1]]]
+   [let proof [r_btc_derive q d extended [r_p_at p conclusion 2] [add depth 1]]]
+   [return [r_sel_emit q 'impI' [r_cg_reference p proof] [r_p_list p] d h conclusion]]
+  ]]
+  [if [r_p_form p conclusion 'eq' 3] [
+   [r_ssc_prepare q d h conclusion]
+   [return [r_btc_equal q d h [r_p_at p conclusion 1] [r_p_at p conclusion 2] depth]]
+  ]]
+  [let byte_bound [r_btc_byte_bound q d h conclusion]] [if [ne byte_bound r_none] [[return byte_bound]]]
+  [let reduced [r_btc_simplify q d h conclusion [add depth 1]]]
+  [if [ne reduced r_none] [
+   [let selected [r_p_at p [r_sel_conclusion q reduced] 2]]
+   [let proved [r_btc_derive q d h selected [add depth 1]]]
+   [let reverse [r_sel_symmetry q d h reduced]]
+   [return [r_sel_emit q 'subst' [r_cg_references p reverse proved] [r_cg_list1 p [r_cg_variable p 0]] d h conclusion]]
+  ]]
+  [return [r_psc_prove q d h conclusion]]
+ ]]
+ [fn r_btc_prove u64 [q:m d h conclusion] [[return [r_btc_derive q d h conclusion 0]]]]
+ [fn r_btc_prove_named u64 [q:m d h conclusion id:m] [
+  [let p [getm q 0]] [let c [getm p 0]]
+  [if [r_p_one_of id 'nonvacuity-0 nonvacuity-1 nonvacuity-2'] [
+   [let expected [r_p_list p]] [let integer [r_p_text p 'Int']]
+   [r_p_push p expected [r_p_apply2 p 'Map' integer [r_cg_word_sort p 8]]]
+   [r_p_push p expected [r_p_apply2 p 'Map' integer [r_p_text p 'Bool']]]
+   [r_p_push p expected [r_p_apply2 p 'Map' integer integer]]
+   [r_p_push p expected [r_p_text p 'Nat']]
+   [r_p_push p expected [r_p_apply2 p 'Map' [r_p_text p 'Nat'] [r_cg_word_sort p 16]]]
+   [r_need c [both [r_p_equal p d expected] [eq [r_p_count p h] 0]] r_invalid 0 0 'byte_at nonvacuity context differs from public arbitrary-memory signature']
+   [r_need c [r_p_form p conclusion 'some' 3] r_invalid 0 0 'byte_at nonvacuity existential missing']
+   [r_need c [r_p_equal p [r_p_at p conclusion 1] [r_cg_word_sort p 64]] r_invalid 0 0 'byte_at nonvacuity witness is not Word64']
+   [let witness [r_cg_word p 64 0]]
+   [let instance [r_btc_open q [r_p_at p conclusion 2] witness 0 0]]
+   [let proof [r_btc_derive q d h instance 0]]
+   [return [r_sel_emit q 'someI' [r_cg_reference p proof] [r_cg_list1 p witness] d h conclusion]]
+  ]]
+  [return [r_btc_prove q d h conclusion]]
+ ]]
+])
