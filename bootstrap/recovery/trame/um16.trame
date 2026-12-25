@@ -131,13 +131,13 @@
  ]]
  [fn r_u_step v [c:m image:m state:m] [
   [let pc [get64 state 32]] [let ticks [get64 state 40]]
-  [r_need c [both [eq [get64 state 48] 0] [both [lt pc [r_u_count image]] [lt ticks 64]]] r_invalid 0 pc 'invalid UM16 execution state']
+  [if [not [both [eq [get64 state 48] 0] [both [lt pc [add [get8 image 6] [shl [get8 image 7] 8]]] [lt ticks 64]]]] [[r_fail c r_invalid 0 pc 'invalid UM16 execution state']]]
   [let offset [add 8 [mul pc 4]]] [let opcode [get8 image offset]]
   [let ai [get8 image [add offset 1]]] [let bi [get8 image [add offset 2]]] [let ci [get8 image [add offset 3]]]
   [let a [get16 state [mul ai 2]]] [let b [get16 state [mul [and bi 15] 2]]]
   [let d [get16 state [mul [and ci 15] 2]]] [let value 0] [let next [add pc 1]]
   [put64 state 80 [or [get64 state 80] [shl 1 pc]]]
-  [if [eq opcode 1] [[set value [r_u_immediate image pc]]]]
+  [if [eq opcode 1] [[set value [add [get8 image [add offset 2]] [shl [get8 image [add offset 3]] 8]]]]]
   [if [eq opcode 2] [[set value b]]]
   [if [eq opcode 3] [[set value [and [add b d] 65535]]]]
   [if [eq opcode 4] [[set value [and [subw b d] 65535]]]]
@@ -151,9 +151,9 @@
   [if [eq opcode 12] [[set value [and [mul b d] 65535]]]]
   [if [eq opcode 13] [[set value [select [lt b d] 1 0]]]]
   [if [eq opcode 16] [
-   [if [eq a 0] [[set next [r_u_immediate image pc]] [put64 state 88 [or [get64 state 88] [shl 1 pc]]]]]
+   [if [eq a 0] [[set next [add [get8 image [add offset 2]] [shl [get8 image [add offset 3]] 8]]] [put64 state 88 [or [get64 state 88] [shl 1 pc]]]]]
   ]]
-  [if [eq opcode 17] [[set next [r_u_immediate image pc]]]]
+  [if [eq opcode 17] [[set next [add [get8 image [add offset 2]] [shl [get8 image [add offset 3]] 8]]]]]
   [if [eq opcode 18] [
    [put64 state 48 1] [put64 state 56 a] [put64 state 64 b] [put64 state 72 d]
   ]]

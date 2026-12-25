@@ -138,9 +138,9 @@
  ]]
  [fn r_w1_boundary v [c:m original:m locals:m input pc] [
   [for reg 0 16 [
-   [r_need c [eq [get64 locals [mul reg 8]] [get16 original [mul reg 2]]] r_divergence input pc 'W1 source-cut register differs']
+   [if [ne [get64 locals [mul reg 8]] [get16 original [mul reg 2]]] [[r_fail c r_divergence input pc 'W1 source-cut register differs']]]
   ]]
-  [r_need c [eq [get64 locals 128] [get64 original 40]] r_divergence input pc 'W1 logical counter differs at source cut']
+  [if [ne [get64 locals 128] [get64 original 40]] [[r_fail c r_divergence input pc 'W1 logical counter differs at source cut']]]
   [ret]
  ]]
  [fn r_w1_binary u64 [c:m opcode a b input byte] [
@@ -161,51 +161,72 @@
   [r_u_coverage c source]
   [let code [getm decoded 0]] [let count [div [len code] 40]]
   [let original [r_alloc c 96]] [let locals [r_alloc c 136]]
-  [let stack [r_alloc c 2048]] [let pointer [r_alloc c 8]]
+  [let stack [r_alloc c 2048]]
+  [let opening [sub [r_u_count source] 1]] [let limit [add count 1]]
   [for input 0 65536 [
-   [fill original 0 0 96] [fill locals 0 0 136] [put64 pointer 0 0]
+   [fill original 0 0 96] [fill locals 0 0 136] [let used 0]
    [put16 original 0 input] [put64 locals 0 input]
-   [let pc [sub [r_u_count source] 1]] [let steps 0] [let current r_none] [let ended -]
+   [let pc opening] [let steps 0] [let current r_none] [let ended -]
    [while [not ended] [
-    [r_need c [lt pc count] r_invalid input pc 'W1 execution exceeds acyclic bound']
+    [if [ge pc count] [[r_fail c r_invalid input pc 'W1 execution exceeds acyclic bound']]]
     [set steps [add steps 1]]
-    [r_need c [le steps [add count 1]] r_invalid input pc 'W1 execution exceeds acyclic bound']
-    [let opcode [r_w1_get code pc 0]] [let immediate [r_w1_get code pc 8]]
-    [let owner [r_w1_get code pc 24]] [let byte [r_w1_get code pc 32]]
+    [if [gt steps limit] [[r_fail c r_invalid input pc 'W1 execution exceeds acyclic bound']]]
+    [let offset [mul pc 40]]
+    [let opcode [get64 code offset]] [let immediate [get64 code [add offset 8]]]
+    [let owner [get64 code [add offset 24]]] [let byte [get64 code [add offset 32]]]
     [if [both [ne owner r_none] [ne current owner]] [
      [if [ne current r_none] [[r_w1_boundary c original locals input pc]]]
-     [r_need c [both [eq [get64 original 48] 0] [both [eq [get64 original 32] owner] [eq [get64 pointer 0] 0]]] r_divergence input byte 'W1 reconstructed source path or stack differs']
+     [if [not [both [eq [get64 original 48] 0] [both [eq [get64 original 32] owner] [eq used 0]]]] [[r_fail c r_divergence input byte 'W1 reconstructed source path or stack differs']]]
      [set current owner] [r_u_step c source original]
     ]]
-    [if [eq opcode 0x20] [[r_w1_push c stack pointer [get64 locals [mul immediate 8]] input byte]] [
-     [if [eq opcode 0x21] [[put64 locals [mul immediate 8] [r_w1_pop c stack pointer input pc]]] [
-      [if [eq opcode 0x41] [[r_w1_push c stack pointer immediate input byte]] [
+    [if [eq opcode 0x20] [
+     [let value [get64 locals [mul immediate 8]]]
+     [if [ge used 256] [[r_fail c r_unsupported input byte 'W1 stack bound exceeded']]]
+     [put64 stack [mul used 8] [and value 0xffffffff]] [set used [add used 1]]
+    ] [
+     [if [eq opcode 0x21] [
+      [let destination [mul immediate 8]]
+      [if [eq used 0] [[r_fail c r_invalid input pc 'W1 stack underflow']]]
+      [set used [sub used 1]] [put64 locals destination [get64 stack [mul used 8]]]
+     ] [
+      [if [eq opcode 0x41] [
+       [if [ge used 256] [[r_fail c r_unsupported input byte 'W1 stack bound exceeded']]]
+       [put64 stack [mul used 8] [and immediate 0xffffffff]] [set used [add used 1]]
+      ] [
        [if [eq opcode 0x45] [
-        [let value [r_w1_pop c stack pointer input pc]]
-        [r_w1_push c stack pointer [select [eq value 0] 1 0] input byte]
+        [if [eq used 0] [[r_fail c r_invalid input pc 'W1 stack underflow']]]
+        [set used [sub used 1]] [let value [get64 stack [mul used 8]]]
+        [if [ge used 256] [[r_fail c r_unsupported input byte 'W1 stack bound exceeded']]]
+        [put64 stack [mul used 8] [select [eq value 0] 1 0]] [set used [add used 1]]
        ] [
         [if [eq opcode 0x0c] [
-         [r_need c [eq [get64 pointer 0] 0] r_invalid input byte 'W1 nonempty branch stack']
-         [set pc [r_w1_get code pc 16]] [continue]
+         [if [ne used 0] [[r_fail c r_invalid input byte 'W1 nonempty branch stack']]]
+         [set pc [get64 code [add offset 16]]] [continue]
         ] [
          [if [eq opcode 0x0d] [
-          [let condition [r_w1_pop c stack pointer input pc]]
-          [r_need c [eq [get64 pointer 0] 0] r_invalid input byte 'W1 nonempty conditional edge stack']
-          [if [ne condition 0] [[set pc [r_w1_get code pc 16]] [continue]]]
+          [if [eq used 0] [[r_fail c r_invalid input pc 'W1 stack underflow']]]
+          [set used [sub used 1]] [let condition [get64 stack [mul used 8]]]
+          [if [ne used 0] [[r_fail c r_invalid input byte 'W1 nonempty conditional edge stack']]]
+          [if [ne condition 0] [[set pc [get64 code [add offset 16]]] [continue]]]
          ] [
           [if [eq opcode 0x0f] [
            [r_w1_boundary c original locals input pc]
-           [r_need c [both [ne [get64 original 48] 0] [eq [get64 pointer 0] 4]] r_divergence input byte 'W1 terminal tuple/time differs from source']
-           [for index 0 3 [[r_need c [eq [get64 stack [mul index 8]] [get64 original [add 56 [mul index 8]]]] r_divergence input byte 'W1 terminal tuple/time differs from source']]]
-           [r_need c [eq [get64 stack 24] [get64 original 40]] r_divergence input byte 'W1 terminal tuple/time differs from source']
+           [if [not [both [ne [get64 original 48] 0] [eq used 4]]] [[r_fail c r_divergence input byte 'W1 terminal tuple/time differs from source']]]
+           [for index 0 3 [[if [ne [get64 stack [mul index 8]] [get64 original [add 56 [mul index 8]]]] [[r_fail c r_divergence input byte 'W1 terminal tuple/time differs from source']]]]]
+           [if [ne [get64 stack 24] [get64 original 40]] [[r_fail c r_divergence input byte 'W1 terminal tuple/time differs from source']]]
            [set ended +] [continue]
           ] [
            [if [eq opcode 0x0b] [
-            [r_need c [both [eq [get64 pointer 0] 0] [ne [add pc 1] count]] r_invalid input byte 'W1 function must terminate through explicit source return']
+            [if [not [both [eq used 0] [ne [add pc 1] count]]] [[r_fail c r_invalid input byte 'W1 function must terminate through explicit source return']]]
            ] [
             [if [ne opcode 2] [
-             [let b [r_w1_pop c stack pointer input pc]] [let a [r_w1_pop c stack pointer input pc]]
-             [r_w1_push c stack pointer [r_w1_binary c opcode a b input byte] input byte]
+             [if [eq used 0] [[r_fail c r_invalid input pc 'W1 stack underflow']]]
+             [set used [sub used 1]] [let b [get64 stack [mul used 8]]]
+             [if [eq used 0] [[r_fail c r_invalid input pc 'W1 stack underflow']]]
+             [set used [sub used 1]] [let a [get64 stack [mul used 8]]]
+             [let value [r_w1_binary c opcode a b input byte]]
+             [if [ge used 256] [[r_fail c r_unsupported input byte 'W1 stack bound exceeded']]]
+             [put64 stack [mul used 8] [and value 0xffffffff]] [set used [add used 1]]
             ]]
            ]]
           ]]
@@ -218,7 +239,7 @@
     [set pc [add pc 1]]
    ]]
   ]]
-  [drop original] [drop locals] [drop stack] [drop pointer] [ret]
+  [drop original] [drop locals] [drop stack] [ret]
  ]]
  [fn r_w1_files v [c:m sourcePath:m wasmPath:m] [
   [let raw [r_file_read c sourcePath 4194304]] [let source [r_u_source c raw]]
