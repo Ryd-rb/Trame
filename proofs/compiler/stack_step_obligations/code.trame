@@ -1,0 +1,34 @@
+!s2 (name StackStepCode decls [
+ [fn p72_code m [c:m package:m] [
+  [let files [r_refvec c 0 256]] [let path 'proofs/compiler/stack_step_obligations/tools.trc']
+  [p57_code_file c package files path 'code-manifest' 'code-manifest.trc']
+  [let raw [getm [r_refvec_get c files 0] 1]] [let parser [r_parse_record c raw 0]] [let root [r_root parser]]
+  [let programs [r_field parser root 'programs']] [let selected 0]
+  [for index 0 [r_node_get parser programs 48] [
+   [let row [r_child parser programs index]]
+   [if [r_bytes_equal [r_text parser [r_child parser row 0]] 'stack_step_obligations'] [[set selected [r_child parser row 2]]]]
+  ]]
+  [p27_need c [ne selected 0] 0 'stack program is absent from local code manifest']
+  [let groups [r_field parser root 'groups']] [let proof [r_p_context c]] [let rows [r_p_list proof]] [let ordinal 0]
+  [for index 0 [r_node_get parser selected 48] [
+   [let name [r_text parser [r_child parser selected index]]] [let found 0]
+   [for gi 0 [r_node_get parser groups 48] [
+    [let group [r_child parser groups gi]]
+    [if [r_bytes_equal [r_text parser [r_child parser group 0]] name] [[p27_need c [eq found 0] gi 'duplicate selected code group'] [set found [r_child parser group 2]]]]
+   ]]
+   [p27_need c [ne found 0] index 'missing selected code group']
+   [for fi 0 [r_node_get parser found 48] [
+    [let original [r_text parser [r_child parser found fi]]] [let own_path [r_bytes_copy c original 0 [len original]]]
+    [let role [p27_named c 'code-part-' ordinal '']] [let output [p27_named c 'code-part-' ordinal '.trame']]
+    [p57_code_file c package files own_path role output] [let member [p27_member package role]]
+    [let row [r_p_list proof]] [r_p_push proof row [r_p_text proof original]]
+    [r_p_push proof row [p27_reference_node proof [getm member 3]]] [r_p_push proof row [r_p_text proof output]] [r_p_push proof rows row]
+    [set ordinal [add ordinal 1]]
+   ]]
+  ]]
+  [let record [p27_record proof]] [p27_field proof record 'format' [r_p_text proof 'trame.stack-code/1']]
+  [p27_field proof record 'manifest' [p27_reference_node proof [getm [p27_member package 'code-manifest'] 3]]]
+  [p27_field proof record 'members' rows] [p27_field proof record 'program' [r_p_text proof 'stack_step_obligations']]
+  [p27_add package 'code-index' 'code-index.trc' [p27_bytes proof record]] [r_p_drop proof] [r_parser_drop parser] [return files]
+ ]]
+])
