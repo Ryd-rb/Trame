@@ -18,6 +18,14 @@
     ]]
     [return permitted]
   ]]
+  [fn cl_host_guard v [file:m] [
+    [let path file]
+    [while [not [t_eq path '.']] [
+      [if [t_contains_key cl_guard path] [[ret]]]
+      [set path [t_parent path]]
+    ]]
+    [cl_protect file]
+  ]]
   [fn cl_host_sources v [groups:m inputs:m] [
     [let names [t_keys groups]] [let seen [t_table]]
     [for i 0 [len names] [
@@ -28,6 +36,7 @@
         [hist_name f] [d_try [t_last f '.trame'] 'unexpected tool input' f]
         [d_pin f [j_str inputs f]]
         [cl_compare cl_origin f f]
+        [cl_host_guard f]
         [t_insert seen f f]
       ]]
     ]]
