@@ -1,0 +1,116 @@
+!s2 (name RecoveryGraphicsMatchValues decls [
+ [fn r_g_c m [q:m] [[return [getm q 0]]]]
+ [fn r_g_need v [q:m condition:b at text:m] [[r_need [r_g_c q] condition r_invalid 0 at text] [ret]]]
+ [fn r_g_a0 m [q:m] [[return [r_alloc [r_g_c q] 0]]]]
+ [fn r_g_a1 m [q:m a] [[let out [r_alloc [r_g_c q] 8]] [put64 out 0 a] [return out]]]
+ [fn r_g_a2 m [q:m a b] [[let out [r_alloc [r_g_c q] 16]] [put64 out 0 a] [put64 out 8 b] [return out]]]
+ [fn r_g_a3 m [q:m a b c] [[let out [r_alloc [r_g_c q] 24]] [put64 out 0 a] [put64 out 8 b] [put64 out 16 c] [return out]]]
+ [fn r_g_a4 m [q:m a b c d] [[let out [r_alloc [r_g_c q] 32]] [put64 out 0 a] [put64 out 8 b] [put64 out 16 c] [put64 out 24 d] [return out]]]
+ [fn r_g_pack u64 [typ id] [[return [or [shl id 8] typ]]]]
+ [fn r_g_vtype u64 [value] [[return [and value 255]]]]
+ [fn r_g_vid u64 [value] [[return [lsr value 8]]]]
+ [fn r_g_type_arity v [q:m id wanted] [[r_g_need q [eq [r_sp_argc [r_sp_type [getm q 2] id]] [add wanted 1]] id 'SPIR-V type arity outside graphics contract'] [ret]]]
+ [fn r_g_key m [q:m prefix:m a b two:b] [
+  [let c [r_g_c q]] [let out [r_buffer c 32 1024]] [r_buffer_text c out prefix] [r_buffer_nat c out a]
+  [if two [[r_buffer_byte c out 58] [r_buffer_nat c out b]]] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_g_normalize m [q:m id] [
+  [let c [r_g_c q]] [let module [getm q 2]] [let t [r_sp_type module id]] [let prior [getm [getm q 4] id]] [if [ne prior nil] [[return prior]]]
+  [r_g_need q [eq [get8 [getm q 5] id] 0] id 'recursive graphics SPIR-V type'] [put8 [getm q 5] id 1]
+  [let op [r_sp_opcode t]] [let key nil]
+  [if [either [eq op 19] [eq op 20]] [[r_g_type_arity q id 0] [set key [r_bytes_copy c [select [eq op 19] 'void' 'bool'] 0 [select [eq op 19] 4 4]]]] [
+   [if [eq op 21] [[r_g_type_arity q id 2] [r_g_need q [both [eq [r_sp_targ t 0] 32] [eq [r_sp_targ t 1] 1]] id 'graphics integer type must be signed32'] [set key [r_bytes_copy c 'i32' 0 3]]] [
+    [if [eq op 22] [[r_g_type_arity q id 1] [r_g_need q [eq [r_sp_targ t 0] 32] id 'graphics float type must be binary32'] [set key [r_bytes_copy c 'f32' 0 3]]] [
+     [if [eq op 23] [[r_g_type_arity q id 2] [r_g_need q [both [r_bytes_equal [r_g_normalize q [r_sp_targ t 0]] 'f32'] [both [ge [r_sp_targ t 1] 2] [le [r_sp_targ t 1] 4]]] id 'graphics vector must contain2..4 floats'] [set key [r_g_key q 'f' [r_sp_targ t 1] 0 -]]] [
+      [if [eq op 25] [
+       [r_g_type_arity q id 7] [r_g_need q [r_bytes_equal [r_g_normalize q [r_sp_targ t 0]] 'f32'] id 'graphics image must be combined float2D with exact flags']
+       [for index 1 7 [[r_g_need q [eq [r_sp_targ t index] [select [either [eq index 1] [eq index 5]] 1 0]] id 'graphics image must be combined float2D with exact flags']]] [set key [r_bytes_copy c 'image2D' 0 7]]
+      ] [
+       [if [eq op 27] [[r_g_type_arity q id 1] [r_g_need q [r_bytes_equal [r_g_normalize q [r_sp_targ t 0]] 'image2D'] id 'sampled-image type mismatch'] [set key [r_bytes_copy c 'sampled2D' 0 9]]] [
+        [if [eq op 28] [
+         [r_g_type_arity q id 2] [r_g_need q [r_bytes_equal [r_g_normalize q [r_sp_targ t 0]] 'i32'] id 'storage array must contain fixed i32 words'] [let literal [r_sp_constant module [r_sp_targ t 1]]] [set key [r_g_key q 'array#' id 0 -]]
+        ] [
+         [if [eq op 30] [[r_g_type_arity q id 1] [r_g_need q [eq [r_sp_opcode [r_sp_type module [r_sp_targ t 0]]] 28] id 'storage struct must have exactly one array member'] [let child [r_g_normalize q [r_sp_targ t 0]]] [set key [r_g_key q 'block#' id 0 -]]] [
+          [if [eq op 32] [
+           [r_g_type_arity q id 2] [let storage [r_sp_targ t 0]] [r_g_need q [either [eq storage 0] [either [eq storage 1] [either [eq storage 3] [eq storage 12]]]] id 'graphics storage class is forbidden'] [let child [r_g_normalize q [r_sp_targ t 1]]] [set key [r_g_key q 'ptr:' storage [r_sp_targ t 1] +]]
+          ] [
+           [r_g_need q [eq op 33] id 'unmodeled graphics type'] [r_g_need q [both [ge [r_sp_argc t] 2] [le [r_sp_argc t] 34]] id 'graphics function type arity invalid']
+           [let out [r_buffer c 32 1024]] [r_buffer_text c out 'fn'] [for index 1 [r_sp_argc t] [[let child [r_g_normalize q [r_sp_arg t index]]] [r_buffer_byte c out 58] [r_buffer_nat c out [r_sp_arg t index]]]] [set key [r_buffer_finish c out]]
+          ]]
+         ]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [put8 [getm q 5] id 0]
+  [if [not [either [eq op 28] [eq op 30]]] [[r_g_need q [r_map_insert c [getm q 8] key id] id 'graphics type was not interned']]]
+  [putm [getm q 4] id key] [return key]
+ ]]
+ [fn r_g_use_type v [q:m id] [
+  [let t [r_sp_type [getm q 2] id]] [if [ne [get8 [getm q 6] id] 0] [[ret]]] [put8 [getm q 6] id 1]
+  [let op [r_sp_opcode t]]
+  [if [either [eq op 23] [either [eq op 25] [eq op 27]]] [[r_g_use_type q [r_sp_targ t 0]]]]
+  [if [eq op 28] [[r_g_use_type q [r_sp_targ t 0]] [r_g_use_constant q [r_sp_targ t 1]]]]
+  [if [eq op 32] [[r_g_use_type q [r_sp_targ t 1]]]]
+  [if [either [eq op 30] [eq op 33]] [[for index 1 [r_sp_argc t] [[r_g_use_type q [r_sp_arg t index]]]]]] [ret]
+ ]]
+ [fn r_g_type_id u64 [q:m typ] [
+  [let id [r_map_find [r_g_c q] [getm q 8] [r_g_type_name typ]]] [r_g_need q [ne id r_none] 0 'source-demanded graphics type missing'] [r_g_use_type q id] [return id]
+ ]]
+ [fn r_g_pointer u64 [q:m storage child] [
+  [let key [r_g_key q 'ptr:' storage child +]] [let id [r_map_find [r_g_c q] [getm q 8] key]] [drop key] [r_g_need q [ne id r_none] child 'required graphics pointer type missing'] [r_g_use_type q id] [return id]
+ ]]
+ [fn r_g_use_constant v [q:m id] [[let literal [r_sp_constant [getm q 2] id]] [put8 [getm q 7] id 1] [r_g_use_type q [r_sp_arg literal 0]] [ret]]]
+ [fn r_g_constant u64 [q:m typ bits32] [
+  [let idtype [r_g_type_id q typ]] [let key [r_g_a2 q idtype bits32]] [let id [r_map_find [r_g_c q] [getm q 9] key]] [drop key] [r_g_need q [ne id r_none] bits32 'source literal bits are absent from actual SPIR-V'] [r_g_use_constant q id] [return id]
+ ]]
+ [fn r_g_next m [q:m wanted] [
+  [let fields [getm q 3]] [let module [getm q 2]] [let f [r_sp_function module [get64 fields 0]]] [let body [getm f 1]] [let position [get64 fields 8]]
+  [if [eq position 0] [[put64 fields 56 [add [get64 [getm f 0] 24] 5]]]]
+  [r_g_need q [lt position [r_refvec_len body]] [get64 [getm f 0] 32] 'graphics source operation/control differs from actual SPIR-V']
+  [let instruction [r_refvec_get [r_g_c q] body position]] [let word [get64 fields 56]]
+  [r_g_need q [eq [r_sp_opcode instruction] wanted] word 'graphics source operation/control differs from actual SPIR-V']
+  [put64 fields 64 word] [put64 fields 56 [add word [div [len instruction] 4]]] [put64 fields 8 [add position 1]] [return instruction]
+ ]]
+ [fn r_g_operands_equal b [instruction:m start operands:m] [
+  [if [ne [r_sp_argc instruction] [add start [div [len operands] 8]]] [[return -]]]
+  [for index 0 [div [len operands] 8] [[if [ne [r_sp_arg instruction [add start index]] [get64 operands [mul index 8]]] [[return -]]]]] [return +]
+ ]]
+ [fn r_g_exact v [q:m opcode operands:m] [[let instruction [r_g_next q opcode]] [let same [r_g_operands_equal instruction 0 operands]] [drop operands] [r_g_need q same [get64 [getm q 3] 64] 'graphics ordered instruction operands differ'] [ret]]]
+ [fn r_g_value u64 [q:m opcode typ operands:m] [
+  [let instruction [r_g_next q opcode]] [let same [both [r_g_operands_equal instruction 2 operands] [eq [r_sp_arg instruction 0] [r_g_type_id q typ]]]] [drop operands] [r_g_need q same [get64 [getm q 3] 64] 'graphics result type or ordered source operands differ'] [return [r_g_pack typ [r_sp_arg instruction 1]]]
+ ]]
+ [fn r_g_ids m [q:m values:m] [
+  [let out [r_alloc [r_g_c q] [len values]]] [for index 0 [div [len values] 8] [[put64 out [mul index 8] [r_g_vid [get64 values [mul index 8]]]]]] [return out]
+ ]]
+ [fn r_g_extended u64 [q:m opcode typ values:m] [
+  [let c [r_g_c q]] [let out [r_buffer c [add 16 [len values]] [add 16 [len values]]]] [r_buffer_u64 c out 1] [r_buffer_u64 c out opcode]
+  [for index 0 [div [len values] 8] [[r_buffer_u64 c out [r_g_vid [get64 values [mul index 8]]]]]] [return [r_g_value q 12 typ [r_buffer_finish c out]]]
+ ]]
+ [fn r_g_broadcast u64 [q:m value typ] [
+  [if [eq [r_g_vtype value] typ] [[return value]]]
+  [r_g_need q [both [eq [r_g_vtype value] 3] [gt [r_g_width typ] 0]] 0 'graphics broadcast type mismatch']
+  [let operands [r_alloc [r_g_c q] [mul [r_g_width typ] 8]]] [for index 0 [r_g_width typ] [[put64 operands [mul index 8] [r_g_vid value]]]] [return [r_g_value q 80 typ operands]]
+ ]]
+ [fn r_g_common u64 [q:m values:m] [
+  [let width 1] [for index 0 [div [len values] 8] [[let w [r_g_width [r_g_vtype [get64 values [mul index 8]]]]] [r_g_need q [gt w 0] 0 'floating graphics operation received nonfloat'] [r_g_need q [not [both [both [gt w 1] [gt width 1]] [ne w width]]] 0 'graphics nonscalar widths differ'] [set width [r_max width w]]]] [return [r_g_vector [r_g_c q] width]]
+ ]]
+ [fn r_g_promote v [q:m values:m typ] [[for index 0 [div [len values] 8] [[put64 values [mul index 8] [r_g_broadcast q [get64 values [mul index 8]] typ]]]] [ret]]]
+ [fn r_g_step v [q:m node depth] [
+  [let fields [getm q 3]] [let p [r_g_parser [getm q 1]]]
+  [r_need [r_g_c q] [both [le depth 32] [lt [get64 fields 24] 65536]] r_unsupported 0 [r_node_get p node 8] 'graphics expansion exceeds bounded checking profile'] [put64 fields 24 [add [get64 fields 24] 1]] [ret]
+ ]]
+ [fn r_g_env m [c:m] [[let e [r_refs c 2]] [putm e 0 [r_map c 129]] [putm e 1 [r_refvec c 8 129]] [return e]]]
+ [fn r_g_env_insert v [q:m e:m name:m value] [
+  [let c [r_g_c q]] [r_g_need q [r_map_insert c [getm e 0] name value] 0 'graphics binding shadows a live name']
+  [let names [getm e 1]] [let count [r_refvec_len names]] [r_refvec_push c names name] [let index count]
+  [while [gt index 0] [[let prior [r_refvec_get c names [sub index 1]]] [if [le [compare prior 0 name 0 [r_min [len prior] [len name]]] [cast i64 0]] [[if [not [both [eq [compare prior 0 name 0 [r_min [len prior] [len name]]] [cast i64 0]] [gt [len prior] [len name]]]] [[break]]]]] [r_refvec_set c names index prior] [set index [sub index 1]]]]
+  [r_refvec_set c names index name] [r_need c [le [r_refvec_len names] 128] r_unsupported 0 0 'graphics live names exceed128'] [ret]
+ ]]
+ [fn r_g_env_clone m [q:m e:m] [[let c [r_g_c q]] [let out [r_g_env c]] [let names [getm e 1]] [for index 0 [r_refvec_len names] [[let name [r_refvec_get c names index]] [r_g_env_insert q out name [r_map_find c [getm e 0] name]]]] [return out]]]
+ [fn r_g_env_drop v [e:m] [[r_map_drop [getm e 0]] [r_refvec_drop [getm e 1]] [drop e] [ret]]]
+ [fn r_g_counter b [q:m name:m] [[let counters [getm q 15]] [for index 0 [r_refvec_len counters] [[if [r_bytes_equal name [r_refvec_get [r_g_c q] counters index]] [[return +]]]]] [return -]]]
+])

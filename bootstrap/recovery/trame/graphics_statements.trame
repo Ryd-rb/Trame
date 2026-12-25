@@ -1,0 +1,55 @@
+!s2 (name RecoveryGraphicsStatements decls [
+ [fn r_g_statements b [q:m body e:m result depth] [
+  [let c [r_g_c q]] [let p [r_g_parser [getm q 1]]] [r_list_part p body 0] [let node [r_node_get p body 32]]
+  [while [ne node 0] [
+   [r_g_step q node depth] [r_list_part p node 0] [let count [r_node_get p node 48]] [let at [r_node_get p node 8]] [r_g_need q [gt count 0] at 'empty graphics statement'] [let op [r_text p [r_child p node 0]]]
+   [if [either [r_bytes_equal op 'let'] [r_bytes_equal op 'set']] [
+    [r_arity p node 3] [let name [r_g_identifier c p [r_child p node 1]]] [let value [r_g_expression q [r_child p node 2] e [add depth 1]]] [let prior [r_map_find c [getm e 0] name]]
+    [if [r_bytes_equal op 'let'] [[r_g_need q [both [eq prior r_none] [not [r_g_counter q name]]] at 'graphics binding shadows a live name'] [r_g_env_insert q e name value]] [
+     [r_g_need q [both [ne prior r_none] [both [not [r_g_counter q name]] [eq [r_g_vtype prior] [r_g_vtype value]]]] at 'graphics assignment is unavailable, immutable or mistyped'] [r_map_set c [getm e 0] name value]
+    ]]
+   ] [
+    [if [r_bytes_equal op 'ret'] [
+     [r_arity p node 2] [let value [r_g_expression q [r_child p node 1] e [add depth 1]]] [r_g_need q [eq [r_g_vtype value] result] at 'graphics return type differs'] [r_g_exact q 254 [r_g_a1 q [r_g_vid value]]]
+     [r_g_need q [eq [r_node_get p node 56] 0] at 'graphics statements after unconditional return'] [return +]
+    ] [
+     [if [r_bytes_equal op 'if'] [
+      [r_g_need q [either [eq count 3] [eq count 4]] at 'graphics conditional arity'] [let test [r_g_expression q [r_child p node 1] e [add depth 1]]] [r_g_need q [eq [r_g_vtype test] 1] at 'graphics condition requiresbool']
+      [let merge [r_g_next q 247]] [r_g_need q [both [eq [r_sp_argc merge] 2] [eq [r_sp_arg merge 1] 0]] at 'graphics SelectionMerge differs'] [let end_label [r_sp_arg merge 0]]
+      [let branch [r_g_next q 250]] [r_g_need q [both [eq [r_sp_argc branch] 3] [both [eq [r_sp_arg branch 0] [r_g_vid test]] [ne [r_sp_arg branch 1] [r_sp_arg branch 2]]]] at 'graphics branch operands differ']
+      [r_g_exact q 248 [r_g_a1 q [r_sp_arg branch 1]]] [put64 [getm q 3] 16 [r_sp_arg branch 1]] [let left [r_g_env_clone q e]] [let lret [r_g_statements q [r_child p node 2] left result [add depth 1]]] [let llabel [get64 [getm q 3] 16]] [if [not lret] [[r_g_exact q 249 [r_g_a1 q end_label]]]]
+      [r_g_exact q 248 [r_g_a1 q [r_sp_arg branch 2]]] [put64 [getm q 3] 16 [r_sp_arg branch 2]] [let right [r_g_env_clone q e]] [let rret -] [if [eq count 4] [[set rret [r_g_statements q [r_child p node 3] right result [add depth 1]]]]]
+      [let rlabel [get64 [getm q 3] 16]] [if [not rret] [[r_g_exact q 249 [r_g_a1 q end_label]]]] [r_g_need q [not [both lret rret]] at 'graphics conditional requires a continuing arm'] [r_g_exact q 248 [r_g_a1 q end_label]] [put64 [getm q 3] 16 end_label]
+      [let phis [r_map c 128]] [let keys [r_refvec c 8 128]] [let names [getm e 1]]
+      [for index 0 [r_refvec_len names] [
+       [let name [r_refvec_get c names index]] [let a [r_map_find c [getm left 0] name]] [let b [r_map_find c [getm right 0] name]] [let value a]
+       [if lret [[set value b]] [[if [not [either rret [eq [r_g_vid a] [r_g_vid b]]]] [
+        [let key [r_g_a2 q [r_g_vid a] [r_g_vid b]]] [let prior [r_map_find c phis key]]
+        [if [ne prior r_none] [[set value prior] [drop key]] [
+         [set value [r_g_value q 245 [r_g_vtype a] [r_g_a4 q [r_g_vid a] llabel [r_g_vid b] rlabel]]] [let inserted [r_map_insert c phis key value]] [r_g_need q inserted at 'graphics phi memo duplicated'] [r_refvec_push c keys key]
+        ]]
+       ]]]]
+       [r_map_set c [getm e 0] name value]
+      ]]
+      [r_map_drop phis] [for index 0 [r_refvec_len keys] [[drop [r_refvec_get c keys index]]]] [r_refvec_drop keys] [r_g_env_drop left] [r_g_env_drop right]
+     ] [
+      [if [r_bytes_equal op 'for'] [
+       [r_arity p node 5] [let name [r_g_identifier c p [r_child p node 1]]] [let first_node [r_child p node 2]] [let past_node [r_child p node 3]]
+       [r_g_need q [both [eq [r_map_find c [getm e 0] name] r_none] [both [not [r_g_counter q name]] [both [eq [r_node_get p first_node 0] r_unsigned] [eq [r_node_get p past_node 0] r_unsigned]]]] at 'graphics for requires1..64 literal iterations and fresh immutable counter']
+       [let first [r_uint p first_node]] [let past [r_uint p past_node]] [r_g_need q [both [le past 2147483647] [both [lt first past] [le [sub past first] 64]]] at 'graphics for requires1..64 literal iterations and fresh immutable counter']
+       [let counters [getm q 15]] [r_refvec_push c counters name]
+       [for iteration first past [
+        [r_g_step q node [add depth 1]] [let local [r_g_env_clone q e]] [r_g_env_insert q local name [r_g_pack 2 [r_g_constant q 2 iteration]]]
+        [let returned [r_g_statements q [r_child p node 4] local result [add depth 1]]] [r_g_need q [not returned] at 'graphics unrolled body cannot return unconditionally']
+        [let names [getm e 1]] [for index 0 [r_refvec_len names] [[let id [r_refvec_get c names index]] [r_map_set c [getm e 0] id [r_map_find c [getm local 0] id]]]] [r_g_env_drop local]
+       ]]
+       [let used [sub [r_refvec_len counters] 1]] [putm [getm counters 1] used nil] [put64 [getm counters 0] 0 used]
+      ] [[r_fail c r_invalid 0 at 'graphics statement outside lexical contract']]]
+     ]]
+    ]]
+   ]]
+   [set node [r_node_get p node 56]]
+  ]]
+  [return -]
+ ]]
+])

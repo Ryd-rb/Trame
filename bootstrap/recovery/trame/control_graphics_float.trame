@@ -1,0 +1,14 @@
+!s2 (name RecoveryControlGraphicsFloat decls [
+ [fn r_control_graphics_float_bad v [c:m spelling:m] [[let caught [r_refs c 1]] [let ignored [attempt [r_g_float_literal c spelling 0] caught]] [r_test c [ne [getm caught 0] nil] 'invalid/out-of-range graphics decimal accepted'] [drop caught] [ret]]]
+ [fn r_control_graphics_float v [c:m] [
+  [r_test c [eq [r_g_float_literal c 'f0' 0] 0] 'binary32 positive zero differs'] [r_test c [eq [r_g_float_literal c 'f-0' 0] 0x80000000] 'binary32 negative zero differs']
+  [r_test c [eq [r_g_float_literal c 'f+1' 0] 0x3f800000] 'binary32 optional plus differs'] [r_test c [eq [r_g_float_literal c 'f.5' 0] 0x3f000000] 'binary32 fraction differs']
+  [r_test c [eq [r_g_float_literal c 'f1.000000059604644775390625' 0] 0x3f800000] 'binary32 tie did not round to even lower']
+  [r_test c [eq [r_g_float_literal c 'f1.000000178813934326171875' 0] 0x3f800002] 'binary32 tie did not round to even upper']
+  [r_test c [eq [r_g_float_literal c 'f1.0000000596046447753906250000000000000000001' 0] 0x3f800001] 'binary32 exact decimal tail lost rounding direction']
+  [r_test c [eq [r_g_float_literal c 'f1.40129846432481707092372958328991613128026194187651577175706828388979108268586060148663818836212158203125e-45' 0] 1] 'binary32 least subnormal differs']
+  [r_test c [eq [r_g_float_literal c 'f340282346638528859811704183484516925440' 0] 0x7f7fffff] 'binary32 largest finite differs']
+  [r_control_graphics_float_bad c 'f340282356779733661637539395458142568448'] [r_control_graphics_float_bad c 'f1e-1000'] [r_control_graphics_float_bad c 'fNaN'] [r_control_graphics_float_bad c 'finf'] [r_control_graphics_float_bad c 'f1e'] [r_control_graphics_float_bad c 'f1.2x'] [r_control_graphics_float_bad c 'f.']
+  [ret]
+ ]]
+])

@@ -1,0 +1,10 @@
+!s2 (name RecoveryGraphicsCLI decls [
+ [fn r_graphics_cli b [c:m command:m] [
+  [if [not [r_bytes_equal command 'graphics']] [[return -]]]
+  [if [ne [os_argc] 4] [[r_usage c]]]
+  [let raw [r_file_read c [os_arg 2] 4194304]] [let binary [r_file_read c [os_arg 3] 4194304]] [r_verify_graphics c raw binary]
+  [let fresh_source [r_file_read c [os_arg 2] 4194304]] [let fresh_binary [r_file_read c [os_arg 3] 4194304]]
+  [r_compare_bytes c raw fresh_source 'complete external graphics source revalidation'] [r_compare_bytes c binary fresh_binary 'complete external graphics binary revalidation']
+  [drop fresh_source] [drop fresh_binary] [drop raw] [drop binary] [r_success c 'graphics-correspondence' 0] [return +]
+ ]]
+])

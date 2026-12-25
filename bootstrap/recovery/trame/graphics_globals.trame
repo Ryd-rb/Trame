@@ -1,0 +1,78 @@
+!s2 (name RecoveryGraphicsGlobals decls [
+ [fn r_g_global m [q:m opcode] [
+  [let globals [getm [getm q 2] 3]] [let fields [getm q 3]] [let cursor [get64 fields 32]]
+  [r_g_need q [lt cursor [r_refvec_len globals]] 0 'graphics global prelude/order differs'] [let instruction [r_refvec_get [r_g_c q] globals cursor]] [let word [get64 fields 72]]
+  [r_g_need q [eq [r_sp_opcode instruction] opcode] word 'graphics global prelude/order differs'] [put64 fields 80 word] [put64 fields 72 [add word [div [len instruction] 4]]] [put64 fields 32 [add cursor 1]] [return instruction]
+ ]]
+ [fn r_g_global_exact v [q:m opcode args:m] [[let instruction [r_g_global q opcode]] [let same [r_g_operands_equal instruction 0 args]] [drop args] [r_g_need q same [get64 [getm q 3] 80] 'graphics global prelude/order differs'] [ret]]]
+ [fn r_g_decorate v [q:m opcode args:m] [
+  [let c [r_g_c q]] [let argc [div [len args] 8]] [let key [r_alloc c [mul [add argc 1] 4]]] [put32 key 0 [or [shl [add argc 1] 16] opcode]]
+  [for index 0 argc [[put32 key [mul [add index 1] 4] [get64 args [mul index 8]]]]]
+  [drop args] [let inserted [r_map_insert c [getm q 18] key 0]] [if inserted [[r_refvec_push c [getm q 22] key]] [[drop key]]] [ret]
+ ]]
+ [fn r_g_take_variable u64 [q:m storage child] [
+  [let c [r_g_c q]] [let vars [getm q 16]] [let fields [getm q 3]] [let cursor [get64 fields 40]] [r_g_need q [lt cursor [r_refvec_len vars]] 0 'graphics global variable missing']
+  [let instruction [r_refvec_get c vars cursor]] [put64 fields 40 [add cursor 1]] [r_g_need q [both [eq [r_sp_argc instruction] 3] [both [eq [r_sp_arg instruction 2] storage] [eq [r_sp_arg instruction 0] [r_g_pointer q storage child]]]] cursor 'graphics variable storage or pointee type differs'] [return [r_sp_arg instruction 1]]
+ ]]
+ [fn r_g_prepare_globals v [q:m] [
+  [let c [r_g_c q]] [let g [getm q 1]] [let module [getm q 2]] [let bound [r_sp_bound module]] [let fields [getm q 3]] [let globals [getm module 3]]
+  [r_g_need q [eq [r_refvec_len [getm module 6]] [add [r_g_functions g] [r_g_entries g]]] 0 'graphics function/adaptor closure count differs']
+  [for id 1 bound [[if [ne [getm [getm module 4] id] nil] [[let normalized [r_g_normalize q id]]]]]]
+  [for id 1 bound [
+   [let literal [getm [getm module 5] id]] [if [ne literal nil] [
+    [let kind [r_g_normalize q [r_sp_arg literal 0]]] [let bits32 [r_sp_literal literal]]
+    [r_g_need q [either [r_bytes_equal kind 'bool'] [either [r_bytes_equal kind 'i32'] [r_bytes_equal kind 'f32']]] id 'graphics constant is not scalar']
+    [if [r_bytes_equal kind 'bool'] [[r_g_need q [le bits32 1] id 'invalid graphics boolean constant']]]
+    [if [r_bytes_equal kind 'f32'] [[r_g_need q [ne [and bits32 0x7f800000] 0x7f800000] id 'nonfinite graphics literal']]]
+    [let key [r_g_a2 q [r_sp_arg literal 0] bits32]] [r_g_need q [r_map_insert c [getm q 9] key id] id 'graphics scalar constant was not interned'] [r_refvec_push c [getm q 10] key]
+   ]]
+  ]]
+  [r_g_global_exact q 17 [r_g_a1 q 1]] [let import [r_g_global q 11]] [r_g_need q [both [gt [r_sp_argc import] 0] [eq [r_sp_arg import 0] 1]] 0 'GLSL.std.450 must be imported at ID1']
+  [let decoded [r_sp_string c import 1]] [r_g_need q [both [r_bytes_equal [getm decoded 0] 'GLSL.std.450'] [eq [get64 [getm decoded 1] 0] [r_sp_argc import]]] 0 'graphics extended instruction set differs'] [r_sp_string_drop decoded] [r_g_global_exact q 14 [r_g_a2 q 0 1]]
+  [for index 0 [r_g_entries g] [
+   [let record [r_g_global q 15]] [r_g_need q [both [ge [r_sp_argc record] 3] [both [eq [r_sp_arg record 0] [select [r_g_entry_fragment g index] 4 0]] [eq [r_sp_arg record 1] [r_sp_function_field module [add [r_g_functions g] index] 0]]]] index 'graphics entry model/adaptor differs']
+   [let name [r_sp_string c record 2]] [r_g_need q [r_bytes_equal [getm name 0] [r_g_entry_name g index]] index 'graphics exported name differs from original']
+   [let first [get64 [getm name 1] 0]] [let ports [r_alloc c [mul [sub [r_sp_argc record] first] 8]]]
+   [for operand first [r_sp_argc record] [[put64 ports [mul [sub operand first] 8] [r_sp_arg record operand]]]] [r_refvec_push c [getm q 19] ports] [r_sp_string_drop name]
+  ]]
+  [for index 0 [r_g_entries g] [[if [r_g_entry_fragment g index] [[r_g_global_exact q 16 [r_g_a2 q [r_sp_function_field module [add [r_g_functions g] index] 0] 7]]]]]]
+  [while [lt [get64 fields 32] [r_refvec_len globals]] [
+   [let i [r_refvec_get c globals [get64 fields 32]]] [let op [r_sp_opcode i]] [if [not [either [eq op 71] [eq op 72]]] [[break]]]
+   [r_g_need q [r_map_insert c [getm q 17] i 0] [get64 fields 72] 'duplicate graphics decoration'] [put64 fields 72 [add [get64 fields 72] [div [len i] 4]]] [put64 fields 32 [add [get64 fields 32] 1]]
+  ]]
+  [while [lt [get64 fields 32] [r_refvec_len globals]] [
+   [let i [r_refvec_get c globals [get64 fields 32]]] [let op [r_sp_opcode i]] [put64 fields 80 [get64 fields 72]] [put64 fields 72 [add [get64 fields 72] [div [len i] 4]]] [put64 fields 32 [add [get64 fields 32] 1]]
+   [if [eq op 59] [[r_refvec_push c [getm q 16] i]] [
+    [if [either [eq op 41] [either [eq op 42] [eq op 43]]] [[let kind [r_g_normalize q [r_sp_arg i 0]]] [r_g_need q [eq [r_bytes_equal kind 'bool'] [ne op 43]] [get64 fields 32] 'graphics literal opcode/type mismatch']] [
+     [r_g_need q [both [ge op 19] [le op 33]] [get64 fields 32] 'graphics globals have unmodeled instructions'
+     ]
+    ]]
+   ]]
+  ]]
+  [for index 0 [r_g_bindings g] [
+   [r_g_need q [lt [get64 fields 40] [r_refvec_len [getm q 16]]] index 'graphics resource variable missing'] [let raw [r_refvec_get c [getm q 16] [get64 fields 40]]] [let pointer [r_sp_type module [r_sp_arg raw 0]]]
+   [r_g_need q [both [eq [r_sp_opcode pointer] 32] [eq [r_sp_argc pointer] 3]] index 'graphics resource is not a pointer'] [let resource 0]
+   [if [r_g_binding_image g index] [[r_g_need q [r_bytes_equal [r_g_normalize q [r_sp_targ pointer 1]] 'sampled2D'] index 'graphics image resource type differs'] [set resource [r_g_take_variable q 0 [r_sp_targ pointer 1]]]] [
+    [let structure [r_sp_targ pointer 1]] [let record [r_sp_type module structure]] [r_g_need q [both [eq [r_sp_opcode record] 30] [both [eq [r_sp_argc record] 2] [eq [get8 [getm q 21] structure] 0]]] structure 'graphics words require a fresh single-member struct'] [put8 [getm q 21] structure 1]
+    [let array [r_sp_targ record 0]] [let layout [r_sp_type module array]] [r_g_need q [both [eq [r_sp_opcode layout] 28] [both [eq [r_sp_argc layout] 3] [both [eq [get8 [getm q 20] array] 0] [eq [r_sp_targ layout 0] [r_g_type_id q 2]]]]] array 'graphics words require a fresh i32 array'] [put8 [getm q 20] array 1]
+    [let count [r_g_constant q 2 [r_g_binding_count g index]]] [r_g_need q [eq [r_sp_targ layout 1] count] array 'graphics storage extent differs'] [set resource [r_g_take_variable q 12 structure]]
+    [r_g_decorate q 71 [r_g_a3 q array 6 4]] [r_g_decorate q 71 [r_g_a2 q structure 2]] [r_g_decorate q 72 [r_g_a4 q structure 0 35 0]] [r_g_decorate q 72 [r_g_a3 q structure 0 24]]
+   ]]
+   [put64 [getm q 11] [mul index 8] resource] [r_g_decorate q 71 [r_g_a3 q resource 34 0]] [r_g_decorate q 71 [r_g_a3 q resource 33 index]]
+  ]]
+  [for index 0 [r_g_entries g] [
+   [let fragment [r_g_entry_fragment g index]] [let ports [r_alloc c [select fragment 24 32]]]
+   [if fragment [
+    [put64 ports 0 [r_g_take_variable q 1 [r_g_type_id q 6]]] [put64 ports 8 [r_g_take_variable q 1 [r_g_type_id q 2]]] [put64 ports 16 [r_g_take_variable q 3 [r_g_type_id q 6]]]
+    [r_g_decorate q 71 [r_g_a3 q [get64 ports 0] 11 15]] [r_g_decorate q 71 [r_g_a3 q [get64 ports 8] 30 0]] [r_g_decorate q 71 [r_g_a2 q [get64 ports 8] 14]] [r_g_decorate q 71 [r_g_a3 q [get64 ports 16] 30 0]]
+   ] [
+    [put64 ports 0 [r_g_take_variable q 1 [r_g_type_id q 2]]] [put64 ports 8 [r_g_take_variable q 1 [r_g_type_id q 2]]] [put64 ports 16 [r_g_take_variable q 3 [r_g_type_id q 6]]] [put64 ports 24 [r_g_take_variable q 3 [r_g_type_id q 2]]]
+    [r_g_decorate q 71 [r_g_a3 q [get64 ports 0] 11 42]] [r_g_decorate q 71 [r_g_a3 q [get64 ports 8] 11 43]] [r_g_decorate q 71 [r_g_a3 q [get64 ports 16] 11 0]] [r_g_decorate q 71 [r_g_a3 q [get64 ports 24] 30 0]] [r_g_decorate q 71 [r_g_a2 q [get64 ports 24] 14]]
+   ]]
+   [r_g_need q [r_bytes_equal ports [r_refvec_get c [getm q 19] index]] index 'graphics entry interface ordering differs'] [r_refvec_push c [getm q 12] ports]
+  ]]
+  [r_g_need q [eq [get64 fields 40] [r_refvec_len [getm q 16]]] 0 'graphics has surplus variables, decorations or altered bindings']
+  [let actual [getm q 17]] [let expected [getm q 18]] [r_g_need q [eq [get64 [getm actual 0] 0] [get64 [getm expected 0] 0]] 0 'graphics has surplus variables, decorations or altered bindings']
+  [for index 0 [r_refvec_len [getm q 22]] [[r_g_need q [ne [r_map_find c actual [r_refvec_get c [getm q 22] index]] r_none] 0 'graphics has surplus variables, decorations or altered bindings']]] [ret]
+ ]]
+])

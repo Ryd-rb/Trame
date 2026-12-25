@@ -1,0 +1,50 @@
+!s2 (name RecoveryGraphicsPackage decls [
+ [fn r_graphics_names m [c:m] [
+  [let names [r_refs c 10]] [putm names 0 'sources.bin'] [putm names 1 'lengths.bin'] [putm names 2 'bindings.trc'] [putm names 3 'entries.trc'] [putm names 4 'functions.trc'] [putm names 5 'reads.trc'] [putm names 6 'map.bin'] [putm names 7 'graphics.spv'] [putm names 8 'build.bin'] [putm names 9 'input.trc'] [return names]
+ ]]
+ [fn r_g_bindings_record m [c:m g:m] [
+  [let out [r_buffer c 256 4194304]] [r_buffer_text c out '!1 (bindings [']
+  [for index 0 [r_g_bindings g] [
+   [if [ne index 0] [[r_buffer_byte c out 32]]] [r_buffer_byte c out 91] [r_buffer_text c out [select [r_g_binding_image g index] 'image ' 'words ']] [r_atom c out [r_g_binding_name g index]]
+   [if [not [r_g_binding_image g index]] [[r_buffer_byte c out 32] [r_buffer_nat c out [r_g_binding_count g index]]]] [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_text c out '] format trame.bindings/1 name '] [r_atom c out [r_g_name g]] [r_buffer_byte c out 41] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_g_entries_record m [c:m g:m] [
+  [let out [r_buffer c 256 4194304]] [r_buffer_text c out '!1 (entries [']
+  [for index 0 [r_g_entries g] [[if [ne index 0] [[r_buffer_byte c out 32]]] [r_buffer_byte c out 91] [r_buffer_text c out [select [r_g_entry_fragment g index] 'fragment ' 'vertex ']] [r_atom c out [r_g_entry_name g index]] [r_buffer_byte c out 93]]]
+  [r_buffer_text c out '] format trame.entries/1)'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_g_functions_record m [c:m g:m] [
+  [let out [r_buffer c 256 4194304]] [r_buffer_text c out '!1 (format trame.functions/1 functions [']
+  [for index 0 [r_g_functions g] [
+   [if [ne index 0] [[r_buffer_byte c out 32]]] [r_buffer_byte c out 91] [r_atom c out [r_g_function_name g index]] [r_buffer_text c out ' ['] [let params [getm [r_g_function g index] 2]]
+   [for parameter 0 [r_refvec_len params] [[if [ne parameter 0] [[r_buffer_byte c out 32]]] [r_buffer_text c out [r_g_type_name [get64 [getm [r_refvec_get c params parameter] 1] 0]]]]]
+   [r_buffer_text c out '] '] [r_buffer_text c out [r_g_type_name [r_g_function_result g index]]] [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_text c out '])'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_g_reads_record m [c:m g:m reads:m] [
+  [let out [r_buffer c 256 4194304]] [r_buffer_text c out '!1 (format trame.reads/1 reads [']
+  [for index 0 [r_g_entries g] [[if [ne index 0] [[r_buffer_byte c out 32]]] [r_buffer_byte c out 91] [r_atom c out [r_g_entry_name g index]] [r_buffer_byte c out 32] [r_buffer_nat c out [get64 reads [mul index 8]]] [r_buffer_byte c out 93]]]
+  [r_buffer_text c out '])'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_g_map_record m [c:m g:m module:m] [
+  [let count [r_refvec_len [getm module 6]]] [let out [r_alloc c [mul count 16]]]
+  [for index 0 count [
+   [let offset [select [lt index [r_g_functions g]] [get64 [getm [r_g_function g index] 1] 16] [get64 [getm [r_g_entry g [sub index [r_g_functions g]]] 1] 16]]]
+   [r_need c [le offset 0xffffffff] r_internal 0 offset 'graphics map u32 overflow']
+   [put32 out [mul index 16] [r_sp_function_field module index 0]] [put32 out [add [mul index 16] 4] offset] [put32 out [add [mul index 16] 8] [r_sp_function_field module index 24]] [put32 out [add [mul index 16] 12] [r_sp_function_field module index 32]]
+  ]] [return out]
+ ]]
+ [fn r_check_graphics_files v [c:m files:m] [
+  [r_compare_bytes c '!1 (format trame.single/1 target graphics/1)' [getm files 9] 'canonical standalone input descriptor']
+  [let raw [getm files 0]] [let lengths [getm files 1]] [r_need c [both [eq [len lengths] 8] [both [gt [len raw] 0] [eq [r_load64 c lengths 0] [len raw]]]] r_invalid 0 0 'graphics package requires one exact source part']
+  [let g [r_graphics_source c raw]] [let module [r_decode_spirv c [getm files 7] -]] [let reads [r_g_correspondence c g module]]
+  [let descriptor [r_parse_record c [getm files 9] 0]] [let root [r_root descriptor]] [r_need c [both [eq [r_node_get descriptor root 48] 4] [both [r_bytes_equal [r_text descriptor [r_field descriptor root 'format']] 'trame.single/1'] [r_bytes_equal [r_text descriptor [r_field descriptor root 'target']] 'graphics/1']]] r_invalid 0 0 'graphics input descriptor differs'] [r_parser_drop descriptor]
+  [let bindings [r_g_bindings_record c g]] [let entries [r_g_entries_record c g]] [let functions [r_g_functions_record c g]] [let read_record [r_g_reads_record c g reads]] [let map [r_g_map_record c g module]]
+  [r_compare_bytes c bindings [getm files 2] 'canonical graphics bindings.trc'] [r_compare_bytes c entries [getm files 3] 'canonical graphics entries.trc'] [r_compare_bytes c functions [getm files 4] 'canonical graphics functions.trc'] [r_compare_bytes c read_record [getm files 5] 'canonical graphics reads.trc'] [r_compare_bytes c map [getm files 6] 'graphics original function/stage map']
+  [let build [r_alloc c 56]] [for index 0 6 [[put64 build [mul index 8] [len [getm files [add index 2]]]]]] [put64 build 48 9] [r_compare_bytes c build [getm files 8] 'graphics build evidence']
+  [drop build] [drop bindings] [drop entries] [drop functions] [drop read_record] [drop map] [drop reads] [r_spirv_drop module] [r_graphics_drop g] [ret]
+ ]]
+])

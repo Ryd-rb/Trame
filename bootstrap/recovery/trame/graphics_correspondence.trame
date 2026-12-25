@@ -1,0 +1,57 @@
+!s2 (name RecoveryGraphicsCorrespondence decls [
+ [fn r_g_signature v [q:m index result params:m] [
+  [let module [getm q 2]] [let actual [r_sp_function module index]] [let fields [getm actual 0]] [r_g_need q [eq [get64 fields 8] [r_g_type_id q result]] [get64 fields 24] 'graphics function result type differs']
+  [let signature [r_sp_type module [get64 fields 16]]]
+  [r_g_need q [both [eq [r_sp_opcode signature] 33] [both [eq [r_sp_argc signature] [add [div [len params] 8] 2]] [eq [r_sp_targ signature 0] [get64 fields 8]]]] [get64 fields 24] 'graphics function signature differs']
+  [r_g_use_type q [get64 fields 16]] [for parameter 0 [div [len params] 8] [[r_g_need q [eq [r_sp_targ signature [add parameter 1]] [r_g_type_id q [get64 params [mul parameter 8]]]] [get64 fields 24] 'graphics parameter type/order differs']]] [drop params] [ret]
+ ]]
+ [fn r_g_complete_body v [q:m index detail:m] [
+  [r_g_need q [eq [get64 [getm q 3] 8] [r_refvec_len [getm [r_sp_function [getm q 2] index] 1]]] [get64 [getm q 3] 56] detail] [ret]
+ ]]
+ [fn r_g_match_new m [c:m g:m module:m] [
+  [let q [r_refs c 23]] [putm q 0 c] [putm q 1 g] [putm q 2 module] [putm q 3 [r_alloc c 88]] [put64 [getm q 3] 72 5] [let bound [r_sp_bound module]]
+  [putm q 4 [r_refs c bound]] [for slot 5 8 [[putm q slot [r_alloc c bound]]]] [putm q 8 [r_map c bound]] [putm q 9 [r_map c bound]] [putm q 10 [r_refvec c [r_min 16 bound] bound]] [putm q 11 [r_alloc c [mul [r_g_bindings g] 8]]] [putm q 12 [r_refvec c 8 32]]
+  [putm q 13 [r_alloc c [mul [r_g_functions g] 8]]] [putm q 14 [r_alloc c [mul [r_g_functions g] 8]]] [for index 0 [r_g_functions g] [[put64 [getm q 14] [mul index 8] 1]]]
+  [putm q 15 [r_refvec c 8 33]] [let words [div [len [getm module 1]] 4]] [putm q 16 [r_refvec c [r_min 16 words] words]] [putm q 17 [r_map c words]] [putm q 18 [r_map c words]] [putm q 19 [r_refvec c 8 32]] [putm q 20 [r_alloc c bound]] [putm q 21 [r_alloc c bound]] [putm q 22 [r_refvec c [r_min 16 words] words]] [return q]
+ ]]
+ [fn r_g_match_drop v [q:m] [
+  [let c [r_g_c q]] [for slot 8 10 [[r_map_drop [getm q slot]]]] [r_map_drop [getm q 17]] [r_map_drop [getm q 18]]
+  [for id 1 [r_sp_bound [getm q 2]] [[let text [getm [getm q 4] id]] [if [ne text nil] [[drop text]]]]]
+  [for slot 10 23 [
+   [if [either [eq slot 10] [either [eq slot 12] [either [eq slot 19] [eq slot 22]]]] [[let vector [getm q slot]] [for index 0 [r_refvec_len vector] [[drop [r_refvec_get c vector index]]]] [r_refvec_drop vector]]]
+  ]]
+  [r_refvec_drop [getm q 15]] [r_refvec_drop [getm q 16]] [drop [getm q 3]] [drop [getm q 4]] [for slot 5 8 [[drop [getm q slot]]]] [drop [getm q 11]] [drop [getm q 13]] [drop [getm q 14]] [drop [getm q 20]] [drop [getm q 21]] [drop q] [ret]
+ ]]
+ [fn r_g_correspondence m [c:m g:m module:m] [
+  [let q [r_g_match_new c g module]] [r_g_prepare_globals q] [let state [getm q 3]] [let p [r_g_parser g]]
+  [for index 0 [r_g_functions g] [
+   [put64 state 0 index] [put64 state 8 0] [let original [r_g_function g index]] [let params [getm original 2]] [let types [r_alloc c [mul [r_refvec_len params] 8]]]
+   [for parameter 0 [r_refvec_len params] [[put64 types [mul parameter 8] [get64 [getm [r_refvec_get c params parameter] 1] 0]]]]
+   [r_g_signature q index [r_g_function_result g index] types] [let env [r_g_env c]]
+   [for parameter 0 [r_refvec_len params] [
+    [let source [r_refvec_get c params parameter]] [let typ [get64 [getm source 1] 0]] [let instruction [r_g_next q 55]] [r_g_need q [both [eq [r_sp_argc instruction] 2] [eq [r_sp_arg instruction 0] [r_g_type_id q typ]]] [get64 state 64] 'graphics parameter declaration differs']
+    [r_g_env_insert q env [getm source 0] [r_g_pack typ [r_sp_arg instruction 1]]]
+   ]]
+   [let entry [r_g_next q 248]] [put64 state 16 [r_sp_arg entry 0]] [let returned [r_g_statements q [r_g_function_body g index] env [r_g_function_result g index] 0]]
+   [r_g_need q returned [get64 [getm original 1] 16] 'graphics function lacks explicit return'] [r_g_complete_body q index 'graphics has extra cold body instructions'] [r_g_env_drop env]
+  ]]
+  [for index 0 [r_g_entries g] [
+   [let current [add [r_g_functions g] index]] [put64 state 0 current] [put64 state 8 0] [r_g_signature q current 0 [r_g_a0 q]] [let entry [r_g_next q 248]] [put64 state 16 [r_sp_arg entry 0]] [let ports [r_refvec_get c [getm q 12] index]] [let first 0] [let second 0]
+   [if [r_g_entry_fragment g index] [
+    [let coordinates [r_g_value q 61 6 [r_g_a1 q [get64 ports 0]]]] [set first [r_g_value q 79 4 [r_g_a4 q [r_g_vid coordinates] [r_g_vid coordinates] 0 1]]] [set second [r_g_value q 61 2 [r_g_a1 q [get64 ports 8]]]]
+   ] [
+    [set first [r_g_value q 61 2 [r_g_a1 q [get64 ports 0]]]] [set second [r_g_value q 61 2 [r_g_a1 q [get64 ports 8]]]] [r_g_exact q 62 [r_g_a2 q [get64 ports 24] [r_g_vid second]]]
+   ]]
+   [let value [r_g_value q 57 6 [r_g_a3 q [r_sp_function_field module [r_g_entry_function g index] 0] [r_g_vid first] [r_g_vid second]]]] [r_g_exact q 62 [r_g_a2 q [get64 ports 16] [r_g_vid value]]] [r_g_exact q 253 [r_g_a0 q]] [r_g_complete_body q current 'graphics adapter has extra instructions']
+  ]]
+  [for id 1 [r_sp_bound module] [
+   [if [ne [getm [getm module 4] id] nil] [[r_g_need q [ne [get8 [getm q 6] id] 0] 0 'graphics has source-unjustified types or constants']]]
+   [if [ne [getm [getm module 5] id] nil] [[r_g_need q [ne [get8 [getm q 7] id] 0] 0 'graphics has source-unjustified types or constants']]]
+  ]]
+  [let reads [r_alloc c [mul [r_g_entries g] 8]]] [for index 0 [r_g_entries g] [[put64 reads [mul index 8] [get64 [getm q 13] [mul [r_g_entry_function g index] 8]]]]]
+  [r_g_match_drop q] [return reads]
+ ]]
+ [fn r_verify_graphics v [c:m raw:m spirv:m] [
+  [let g [r_graphics_source c raw]] [let module [r_decode_spirv c spirv -]] [let reads [r_g_correspondence c g module]] [drop reads] [r_spirv_drop module] [r_graphics_drop g] [ret]
+ ]]
+])

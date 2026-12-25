@@ -1,0 +1,28 @@
+!s2 (name RecoveryControlGraphicsSource decls [
+ [fn r_control_graphics_source_bad v [c:m raw:m] [
+  [let caught [r_refs c 1]] [let g [attempt [r_graphics_source c raw] caught]] [if [ne g nil] [[r_graphics_drop g]]]
+  [r_test c [ne [getm caught 0] nil] 'graphics source contract admitted a malformed declaration/interface'] [drop caught] [ret]
+ ]]
+ [fn r_control_graphics_source v [c:m] [
+  [let raw '!g2 (name G bindings ::\n  words data 4; image tex\ndecls :\n  fn v f4 vertex instance ::\n    return v4 zero zero zero one\n  fn f f4 uv:f2 instance ::\n    return v4 zero zero zero one\nentries ::\n  vertex \'v\'; fragment \'f\'\n)']
+  [let g [r_graphics_source c raw]]
+  [r_test c [both [r_bytes_equal [r_g_name g] 'G'] [eq [r_g_bindings g] 2]] 'graphics name/binding count getter differs']
+  [r_test c [both [r_bytes_equal [r_g_binding_name g 0] 'data'] [both [not [r_g_binding_image g 0]] [eq [r_g_binding_count g 0] 4]]] 'graphics words getter differs']
+  [r_test c [both [r_bytes_equal [r_g_binding_name g 1] 'tex'] [both [r_g_binding_image g 1] [eq [r_g_binding_count g 1] 0]]] 'graphics sampled binding getter differs']
+  [r_test c [both [eq [r_g_functions g] 2] [both [r_bytes_equal [r_g_function_name g 1] 'f'] [eq [r_node_get [r_g_parser g] [r_g_function_body g 0] 0] r_list]]] 'graphics borrowed function/parser/body getter differs']
+  [r_test c [both [eq [r_g_entries g] 2] [both [not [r_g_entry_fragment g 0]] [both [r_g_entry_fragment g 1] [both [r_bytes_equal [r_g_entry_name g 1] 'f'] [eq [r_g_entry_function g 1] 1]]]]] 'graphics entry getter differs']
+  [r_graphics_drop g]
+  [r_control_graphics_source_bad c '!g2 (name fNaN bindings :0 decls :0 entries :0)']
+  [r_control_graphics_source_bad c '!g2 (name G bindings ::\n  words data 0\ndecls :0 entries :0)']
+  [r_control_graphics_source_bad c '!g2 (name G bindings ::\n  image data; words data 1\ndecls :0 entries :0)']
+  [r_control_graphics_source_bad c '!g2 (name G bindings :0 decls :\n  fn add f4 a b ::\n    return v4 zero zero zero one\nentries ::\n  vertex \'add\'\n)']
+  [r_control_graphics_source_bad c '!g2 (name G bindings :0 decls :\n  fn v f4 a a ::\n    return v4 zero zero zero one\nentries ::\n  vertex \'v\'\n)']
+  [r_control_graphics_source_bad c '!g2 (name G bindings :0 decls :\n  fn v f4 a:f2 b ::\n    return v4 zero zero zero one\nentries ::\n  vertex \'v\'\n)']
+  [r_control_graphics_source_bad c '!g2 (name G bindings :0 decls :\n  fn v f4 a b ::\n    return v4 zero zero zero one\nentries ::\n  vertex \'v\'; vertex \'v\'\n)']
+  [let out [r_buffer c 1024 4096]] [r_buffer_text c out '!g2 (name G bindings ::\n']
+  [for index 0 17 [[r_buffer_text c out '  words data'] [r_buffer_nat c out index] [r_buffer_text c out ' 1\n']]] [r_buffer_text c out 'decls :0 entries :0)'] [let many [r_buffer_finish c out]] [r_control_graphics_source_bad c many] [drop many]
+  [let fixture [r_control_graphics_fixture c]] [let source '!g2 (name G bindings :0 decls :\n  fn v f4 a b ::\n    return v4 zero zero zero one\nentries ::\n  vertex \'v\'\n)']
+  [for iteration 0 64 [[r_verify_graphics c source [getm fixture 0]]]]
+  [drop [getm fixture 0]] [drop [getm fixture 1]] [drop fixture] [ret]
+ ]]
+])

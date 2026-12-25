@@ -1,0 +1,152 @@
+!s2 (name RecoverySpirvDecode decls [
+ [fn r_sp_word u64 [raw:m word] [[return [get32 raw [mul word 4]]]]]
+ [fn r_sp_opcode u64 [instruction:m] [[return [and [get32 instruction 0] 65535]]]]
+ [fn r_sp_argc u64 [instruction:m] [[return [sub [div [len instruction] 4] 1]]]]
+ [fn r_sp_arg u64 [instruction:m index] [[return [get32 instruction [mul [add index 1] 4]]]]]
+ [fn r_sp_targ u64 [instruction:m index] [[return [r_sp_arg instruction [add index 1]]]]]
+ [fn r_sp_bound u64 [module:m] [[return [get64 [getm module 2] 0]]]]
+ [fn r_sp_need v [module:m condition:b at text:m] [[r_need [getm module 0] condition r_invalid 0 at text] [ret]]]
+ [fn r_sp_arity v [module:m instruction:m wanted at] [[r_sp_need module [eq [r_sp_argc instruction] wanted] at 'SPIR-V instruction arity differs from profile'] [ret]]]
+ [fn r_sp_define v [module:m id typ] [
+  [r_sp_need module [both [gt id 0] [lt id [r_sp_bound module]]] id 'SPIR-V result ID duplicate or outside bound']
+  [r_sp_need module [eq [get8 [getm module 8] id] 0] id 'SPIR-V result ID duplicate or outside bound']
+  [put8 [getm module 8] id 1] [put64 [getm module 7] [mul id 8] typ]
+  [put64 [getm module 2] 8 [r_max id [get64 [getm module 2] 8]]] [ret]
+ ]]
+ [fn r_sp_type m [module:m id] [
+  [r_sp_need module [both [gt id 0] [lt id [r_sp_bound module]]] id 'SPIR-V type ID is absent']
+  [let value [getm [getm module 4] id]] [r_sp_need module [ne value nil] id 'SPIR-V type ID is absent'] [return value]
+ ]]
+ [fn r_sp_constant m [module:m id] [
+  [r_sp_need module [both [gt id 0] [lt id [r_sp_bound module]]] id 'expected scalar SPIR-V constant']
+  [let value [getm [getm module 5] id]] [r_sp_need module [ne value nil] id 'expected scalar SPIR-V constant'] [return value]
+ ]]
+ [fn r_sp_literal u64 [instruction:m] [
+  [if [eq [r_sp_opcode instruction] 41] [[return 1]]] [if [eq [r_sp_opcode instruction] 42] [[return 0]]]
+  [let value [r_sp_arg instruction 2]] [if [eq [r_sp_argc instruction] 4] [[set value [or value [shl [r_sp_arg instruction 3] 32]]]] [return value]
+ ]]
+ [fn r_sp_function m [module:m index] [[return [r_refvec_get [getm module 0] [getm module 6] index]]]]
+ [fn r_sp_function_field u64 [module:m index field] [[return [get64 [getm [r_sp_function module index] 0] field]]]]
+ [fn r_sp_globals u64 [module:m] [[return [r_refvec_len [getm module 3]]]]]
+ [fn r_sp_global m [module:m index] [[return [r_refvec_get [getm module 0] [getm module 3] index]]]]
+ [fn r_sp_global_word u64 [module:m index] [[return [r_words_get [getm module 0] [getm module 9] index]]]]
+ [fn r_sp_functions u64 [module:m] [[return [r_refvec_len [getm module 6]]]]]
+ [fn r_sp_body_count u64 [module:m function] [[return [r_refvec_len [getm [r_sp_function module function] 1]]]]]
+ [fn r_sp_body_instruction m [module:m function index] [[return [r_refvec_get [getm module 0] [getm [r_sp_function module function] 1] index]]]]
+ [fn r_sp_body_word u64 [module:m function index] [[return [r_words_get [getm module 0] [getm [r_sp_function module function] 2] index]]]]
+ [fn r_sp_defined b [module:m id] [[return [both [lt id [r_sp_bound module]] [ne [get8 [getm module 8] id] 0]]]]]
+ [fn r_sp_value_type u64 [module:m id] [[r_sp_need module [lt id [r_sp_bound module]] id 'SPIR-V value ID outside bound'] [return [get64 [getm module 7] [mul id 8]]]]]
+ [fn r_sp_type_or_nil m [module:m id] [[if [ge id [r_sp_bound module]] [[return nil]]] [return [getm [getm module 4] id]]]]
+ [fn r_sp_constant_or_nil m [module:m id] [[if [ge id [r_sp_bound module]] [[return nil]]] [return [getm [getm module 5] id]]]]
+ [fn r_sp_string m [c:m instruction:m first] [
+  [let out [r_buffer c [r_min 16 [len instruction]] [len instruction]]] [let result [r_refs c 2]] [putm result 1 [r_alloc c 8]]
+  [for index first [r_sp_argc instruction] [
+   [let word [r_sp_arg instruction index]] [for byte 0 4 [
+    [let ch [and [lsr word [mul byte 8]] 255]]
+    [if [eq ch 0] [
+     [r_need c [eq [lsr word [mul byte 8]] 0] r_invalid 0 0 'nonzero SPIR-V string padding']
+     [put64 [getm result 1] 0 [add index 1]] [putm result 0 [r_buffer_finish c out]] [return result]
+    ]]
+    [r_need c [both [ge ch 32] [lt ch 128]] r_invalid 0 0 'SPIR-V profile strings must be ASCII'] [r_buffer_byte c out ch]
+   ]]
+  ]]
+  [r_fail c r_invalid 0 0 'unterminated SPIR-V literal string'] [return nil]
+ ]]
+ [fn r_sp_string_drop v [decoded:m] [[drop [getm decoded 0]] [drop [getm decoded 1]] [drop decoded] [ret]]]
+ [fn r_sp_unary b [op compute:b] [
+  [if [either [eq op 110] [eq op 111]] [[return +]]]
+  [if [either [eq op 126] [either [eq op 127] [eq op 168]]] [[return +]]]
+  [return [both compute [either [eq op 114] [either [eq op 200] [eq op 205]]]]]
+ ]]
+ [fn r_sp_binary b [op compute:b] [
+  [if [both [ge op 128] [le op 133]] [[return +]]]
+  [if [either [eq op 136] [eq op 148]] [[return +]]]
+  [if [both [ge op 164] [le op 167]] [[return +]]]
+  [if [either [eq op 170] [either [eq op 171] [eq op 173]]] [[return +]]]
+  [if [either [eq op 175] [either [eq op 176] [eq op 177]]] [[return +]]]
+  [if [either [eq op 179] [either [eq op 180] [eq op 182]]] [[return +]]]
+  [if [either [eq op 184] [either [eq op 186] [eq op 188]]] [[return +]]]
+  [if [either [eq op 190] [both [ge op 194] [le op 199]]] [[return +]]]
+  [return [both compute [either [eq op 135] [either [eq op 138] [eq op 178]]]]]
+ ]]
+ [fn r_decode_spirv m [c:m raw:m compute:b] [
+  [let extent [len raw]] [r_need c [both [ge extent 20] [both [eq [rem extent 4] 0] [le extent [select compute 20971520 4194304]]]] r_invalid 0 0 'SPIR-V complete module extent invalid']
+  [r_need c [both [eq [r_sp_word raw 0] 0x07230203] [both [eq [r_sp_word raw 1] 0x00010300] [both [eq [r_sp_word raw 2] 0] [both [eq [r_sp_word raw 4] 0] [ge [r_sp_word raw 3] 2]]]]] r_invalid 0 0 'SPIR-V1.3 header/tool/schema mismatch']
+  [let bound [r_sp_word raw 3]] [r_need c [le bound [select compute 4194304 500000]] r_unsupported 0 3 'SPIR-V next-ID budget exhausted']
+  [let module [r_refs c 10]] [putm module 0 c] [putm module 1 raw] [putm module 2 [r_alloc c 16]] [put64 [getm module 2] 0 bound]
+  [let words [div extent 4]] [putm module 3 [r_refvec c [r_min 16 words] words]] [putm module 4 [r_refs c bound]] [putm module 5 [r_refs c bound]] [putm module 6 [r_refvec c [r_min 16 words] words]] [putm module 7 [r_alloc c [mul bound 8]]] [putm module 8 [r_alloc c bound]]
+  [putm module 9 [r_words c [r_min 16 words] words]]
+  [let inside -] [let started -] [let parameters -] [let current nil] [let at 5]
+  [while [lt at words] [
+   [let header [r_sp_word raw at]] [let count [lsr header 16]] [let op [and header 65535]]
+   [r_sp_need module [both [gt count 0] [le count [sub words at]]] at 'SPIR-V instruction exceeds complete module']
+   [let instruction [slice raw [mul at 4] [mul count 4]]] [let argc [sub count 1]]
+   [if [eq op 54] [
+    [r_sp_need module [not inside] at 'nested SPIR-V function'] [r_sp_arity module instruction 4 at] [r_sp_need module [eq [r_sp_arg instruction 2] 0] at 'SPIR-V function control must be zero']
+    [r_sp_define module [r_sp_arg instruction 1] [r_sp_arg instruction 0]] [set current [r_refs c 3]] [putm current 0 [r_alloc c 40]] [putm current 1 [r_refvec c [r_min 16 words] words]] [putm current 2 [r_words c [r_min 16 words] words]]
+    [let fields [getm current 0]] [put64 fields 0 [r_sp_arg instruction 1]] [put64 fields 8 [r_sp_arg instruction 0]] [put64 fields 16 [r_sp_arg instruction 3]] [put64 fields 24 at]
+    [r_refvec_push c [getm module 6] current] [set inside +] [set started +] [set parameters +] [drop instruction]
+   ] [
+    [if [eq op 56] [
+     [r_sp_arity module instruction 0 at] [r_sp_need module inside at 'SPIR-V FunctionEnd outside function'] [put64 [getm current 0] 32 [add at count]] [set inside -] [set parameters -] [drop instruction]
+    ] [
+     [if inside [
+      [if [eq op 55] [[r_sp_arity module instruction 2 at] [r_sp_need module parameters at 'late SPIR-V function parameter'] [r_sp_define module [r_sp_arg instruction 1] [r_sp_arg instruction 0]]] [
+       [set parameters -]
+       [if [eq op 248] [[r_sp_arity module instruction 1 at] [r_sp_define module [r_sp_arg instruction 0] 0]] [
+        [if [either [eq op 249] [eq op 254]] [[r_sp_arity module instruction 1 at]] [
+         [if [either [eq op 250] [both compute [either [eq op 246] [eq op 224]]]] [[r_sp_arity module instruction 3 at]] [
+          [if [either [eq op 247] [eq op 62]] [[r_sp_arity module instruction 2 at]] [
+           [if [either [eq op 253] [both compute [eq op 255]]] [[r_sp_arity module instruction 0 at]] [
+            [let wanted r_none]
+            [if [r_sp_unary op compute] [[set wanted 3]]] [if [r_sp_binary op compute] [[set wanted 4]]]
+            [if [both compute [eq op 59]] [[set wanted 3] [r_sp_arity module instruction 3 at] [r_sp_need module [eq [r_sp_arg instruction 2] 7] at 'body variable is not Function storage']]]
+            [if [both compute [either [eq op 234] [either [eq op 236] [either [eq op 238] [either [eq op 240] [either [eq op 241] [eq op 242]]]]]]] [[set wanted 6]]]
+            [if [eq op 169] [[set wanted 5]]] [if [eq op 61] [[set wanted 3]]] [if [eq op 81] [[set wanted 4]]] [if [eq op 88] [[set wanted 6]]] [if [eq op 245] [[set wanted 6]]]
+            [if [eq op 65] [[r_sp_need module [either [eq argc 5] [both compute [eq argc 4]]] at 'access chain arity differs'] [set wanted argc]]]
+            [if [eq op 12] [[r_sp_need module [both [ge argc 5] [eq [r_sp_arg instruction 2] [select compute 5 1]]] at 'invalid GLSL extended instruction'] [set wanted argc]]]
+            [if [eq op 57] [[r_sp_need module [ge argc 3] at 'invalid direct SPIR-V call'] [set wanted argc]]]
+            [if [eq op 80] [[r_sp_need module [both [ge argc 3] [le argc 6]] at 'invalid vector constructor'] [set wanted argc]]]
+            [if [eq op 79] [[r_sp_need module [both [ge argc 5] [le argc 8]] at 'invalid vector shuffle'] [set wanted argc]]]
+            [r_sp_need module [ne wanted r_none] at 'SPIR-V body opcode outside selected contract'] [r_sp_arity module instruction wanted at] [r_sp_define module [r_sp_arg instruction 1] [r_sp_arg instruction 0]]
+           ]]
+          ]]
+         ]]
+        ]]
+       ]]
+      ]]
+      [r_refvec_push c [getm current 1] instruction]
+      [let recorded [r_words_push c [getm current 2] at]]
+     ] [
+      [r_sp_need module [not started] at 'global SPIR-V instruction after functions']
+      [if [eq op 11] [[r_sp_need module [gt argc 0] at 'missing ExtInstImport ID'] [r_sp_define module [r_sp_arg instruction 0] 0]] [
+       [if [both [ge op 19] [le op 33]] [
+        [r_sp_need module [gt argc 0] at 'type has no result ID']
+        [r_sp_need module [either [eq op 19] [either [eq op 20] [either [eq op 21] [either [eq op 22] [either [eq op 23] [either [eq op 25] [either [eq op 27] [either [eq op 28] [either [eq op 30] [either [eq op 32] [eq op 33]]]]]]]]]]] at 'SPIR-V type outside graphics contract']
+        [r_sp_define module [r_sp_arg instruction 0] 0] [putm [getm module 4] [r_sp_arg instruction 0] instruction]
+       ] [
+        [if [either [eq op 41] [either [eq op 42] [eq op 43]]] [
+         [if [eq op 43] [[r_sp_need module [either [eq argc 3] [both compute [eq argc 4]]] at 'scalar constant extent differs']] [[r_sp_arity module instruction 2 at]]]
+         [r_sp_define module [r_sp_arg instruction 1] [r_sp_arg instruction 0]] [putm [getm module 5] [r_sp_arg instruction 1] instruction]
+        ] [
+         [if [eq op 59] [[r_sp_arity module instruction 3 at] [r_sp_define module [r_sp_arg instruction 1] [r_sp_arg instruction 0]]] [
+          [r_sp_need module [either [eq op 17] [either [eq op 14] [either [eq op 15] [either [eq op 16] [either [eq op 71] [eq op 72]]]]]] at 'SPIR-V global opcode outside graphics contract']
+         ]]
+        ]]
+       ]]
+      ]]
+      [r_refvec_push c [getm module 3] instruction]
+      [let recorded [r_words_push c [getm module 9] at]]
+     ]]
+    ]]
+   ]]
+   [set at [add at count]]
+  ]]
+  [r_sp_need module [both [not inside] [both [gt [r_refvec_len [getm module 6]] 0] [eq [add [get64 [getm module 2] 8] 1] bound]]] 0 'SPIR-V functions or exact exclusive ID inventory incomplete'] [return module]
+ ]]
+ [fn r_spirv_drop v [module:m] [
+  [let c [getm module 0]] [let globals [getm module 3]] [for index 0 [r_refvec_len globals] [[drop [r_refvec_get c globals index]]]] [r_refvec_drop globals]
+  [let functions [getm module 6]] [for index 0 [r_refvec_len functions] [[let f [r_refvec_get c functions index]] [let body [getm f 1]] [for j 0 [r_refvec_len body] [[drop [r_refvec_get c body j]]]] [r_refvec_drop body] [r_buffer_drop [getm f 2]] [drop [getm f 0]] [drop f]]]
+  [r_refvec_drop functions] [r_buffer_drop [getm module 9]] [drop [getm module 2]] [for slot 4 6 [[drop [getm module slot]]]] [drop [getm module 7]] [drop [getm module 8]] [drop module] [ret]
+ ]]
+])
