@@ -7,12 +7,13 @@ derivation artifacts. These packages do not modify compiler or checker
 executable sources. Root counts are local mathematical statements, not
 coverage counts.
 
-**Integrated checkpoint through `e2afa7db0af0f6df2e6480ecf9018f63a0ca0570`:**
-**24,989 replayed mathematical statements** (744 prior/local + 24,245
+**Integrated checkpoint through `bb4f421daba340f8be26c3e09e1385d2791981d7`:**
+**25,959 replayed local mathematical statements** (1,303 prior/local + 24,656
 C0-bound). This is not a percentage, a count of unique theorems, executable
 functions or whole-program site coverage. Aggregate assembly, concrete
-history joins and source/machine gates remain open. No C1, runtime
-qualification, certification or release claim follows.
+history joins and source/machine gates remain open. No runtime
+qualification, certification or release claim follows. C1 reconstruction is
+recorded below as development evidence only; no C2 or later claim is made.
 
 | Slice | Checked static roots | Scope |
 |---|---:|---|
@@ -93,8 +94,10 @@ any replay.
 The earlier 464-root checkpoint comprises the 119 static roots above plus
 36 opcode, 12 classifier, 72 safe scalar-envelope, 30 memory-helper,
 36 conditional xbytes and 159 mask-decomposition roots. The next five rows
-add 280, giving **744 prior/local mathematical roots**, including named
-premise links; aggregate assembly and source bridges remain open.
+add 280 to reach 744. P79 adds 384 roots in 16 arrays and P85 adds 175
+in 64 arrays, giving **1,303 prior/local mathematical statements**. These
+projection additions are **not C0-bound**. Named premise links do not close
+aggregate assembly or source bridges.
 Each linked guide supplies its exact commands, controls and exclusions.
 
 | Independent obligations / public scope | Untrusted constructor | Replayed roots |
@@ -110,6 +113,8 @@ Each linked guide supplies its exact commands, controls and exclusions.
 | [P35 arithmetic](arithmetic_obligations/README.md) | [arithmetic_candidate](arithmetic_candidate/README.md) | 10 |
 | [Bit splitting](bit_split_obligations/README.md) | [bit_split_candidate](bit_split_candidate/README.md) | 79 |
 | [Radix chains](radix_chain_obligations/README.md) | [radix_chain_candidate](radix_chain_candidate/README.md) | 136 |
+| [P79 point projections](point_projection_obligations/README.md) | [point_projection_candidate](point_projection_candidate/README.md) | 384 |
+| [P85 projection chains](projection_chain_obligations/README.md) | [projection_chain_candidate](projection_chain_candidate/README.md) | 175 |
 
 Scope is narrower than the inventories: the 72 safe scalar shapes have
 559 local instantiations; 17 generic negative goals remain unusable for the
@@ -124,8 +129,8 @@ five-root / 1,036-node bytes package and adds no roots to these totals.
 
 ## Separately selected development C0
 
-The following 24,245 local mathematical roots are bound to a separately
-selected development C0. Its external `check-bound` observation is
+The cumulative **24,656 local mathematical statements** here are bound to
+a separately selected development C0. Its external `check-bound` observation is
 `check-bound-original-inputs`, **development-pass only**. The source base
 remains `6080ea2d874b780df47a1633ca994de011b37029`.
 
@@ -134,6 +139,16 @@ remains `6080ea2d874b780df47a1633ca994de011b37029`.
 | compiler.trc | `1345b6e96ea9939645e591467bd791b960eaa0b415ad126abc4d30377727fdff` |
 | C0 code.words | `acf044e3c649ac01bfaa793881152860506bb21120d4b22b51f1b358da991378` |
 | C0 program.exe | `96784fd9eeb4c65a23473a120452d33bafab7f699f71ac85bc5c48019133b641` |
+
+C1 was recompiled from admitted C0, with a **12,776,779,773-step stream**
+independently compared and **all 11 exact product members** compared.
+`check-bound` and `generations-bound` gave development passes only. This is
+not a C2 or later result, execution coverage, certification or automatic
+rebinding of C0-specific mathematical statements to C1.
+
+The first table retains the earlier 24,245 C0-bound statements; the additions
+below contribute 411 more. No aggregate or replay under a second original
+binding is counted twice.
 
 Arrays are independently selected checked goal arrays; roots are their
 replayed statements, not distinct behaviors or complete source functions.
@@ -162,23 +177,64 @@ Constructor reuse does not merge their problem bindings or open gates.
 | [Native branches](native_branch_obligations/INTERFACE.md) | [native_branch_candidate](native_branch_candidate/README.md) | 1 | 7 |
 | [Direct-CALL traces](scalar_call_trace_obligations/README.md) | [selector_trace_candidate](selector_trace_candidate/README.md) | 3 | 6 |
 
+### C0-bound additions at this checkpoint
+
+Partial singleton rows state **checked / attempted**, not arrays / roots.
+Keep their omitted exact judgments and original aggregate records open;
+never replace them with a smaller purportedly complete family.
+
+| Independent component / interface | Constructor or trace route | Exact integrated replay |
+|---|---|---|
+| [P68 byte_at trace](byte_at_trace_obligations/INTERFACE.md) | [byte_at_trace_candidate](byte_at_trace_candidate/README.md) | 8 / 14 singletons checked; 6 Word gates OPEN |
+| [P73 native move](native_move_obligations/INTERFACE.md) | [native_move_candidate](native_move_candidate/README.md) | 1 array, 8 statements |
+| [P75 history](history_obligations/INTERFACE.md) | [history_candidate](history_candidate/README.md) | 6 singletons, including both expanded originals; counted once |
+| [P84 total traces](total_trace_obligations/README.md) | [trace candidate](selector_trace_candidate/README.md) | 5 arrays, 10 statements |
+| [P81 native Bool](native_bool_obligations/README.md) | [native_bool_candidate](native_bool_candidate/README.md) | 1 array, 31 statements |
+| [P93 guarded traces](guarded_trace_obligations/README.md) | [trace candidate](selector_trace_candidate/README.md) | 5 arrays, 10 statements; no checked arithmetic inside selected functions |
+| [P72 stack](stack_step_obligations/INTERFACE.md) | [stack_step_candidate](stack_step_candidate/README.md) | 8 / 10 exact singletons checked; shards 6 and 9 OPEN |
+| [P91 grants](grant_obligations/INTERFACE.md) | [grant_candidate](grant_candidate/README.md) | 16 / 19 singletons checked; 3 exact Int equality gaps and aggregate OPEN |
+| [P87 byte intervals](byte_interval_obligations/INTERFACE.md) | [byte_interval_candidate](byte_interval_candidate/README.md) | 23 / 25 exact singletons checked; 2 Int key equality gaps OPEN |
+| [P89 native stack](native_stack_obligations/INTERFACE.md) | [native_stack_candidate](native_stack_candidate/README.md) | 9 individual statements and the same aggregate; 9 counted once |
+| [P96 result banks](result_bank_obligations/README.md) | [result_bank_candidate](result_bank_candidate/README.md) | 58 arrays, 231 statements; aggregate data and conditional callee |
+| [P94 history coverage](history_cover_obligations/INTERFACE.md) | [history_cover_candidate](history_cover_candidate/README.md) | 2 arrays, 32 statements |
+| [P101 history flags](history_flag_obligations/INTERFACE.md) | [history_flag_candidate](history_flag_candidate/README.md) | 7 singletons, 7 statements |
+| [P103 scalar events](scalar_event_obligations/INTERFACE.md) | [scalar_event_candidate](scalar_event_candidate/README.md) | 1 array, 12 statements |
+
+P103's profile has 11,658 applicable, 60 excluded and 30,188 outside-profile
+sites. It is **not all 15,745 Case0 sites**, nor evidence that applicable
+sites actually execute safely. P84/P93 total/guarded model traces do not
+establish checked-arithmetic execution or whole-program traces.
+
+### Data-only joins: zero proof credit
+
+[P71 local coverage](coverage_join/INTERFACE.md),
+[P98 GO/IF coverage](control_coverage_join/INTERFACE.md) and
+[P99 CALL/RETURN coverage](call_coverage_join/README.md) are data joins,
+not extra mathematical roots or execution coverage. P98 accounts for
+6,023 GO/IF sites and 10,761 arms. P99 accounts for 16,369 CALL sites,
+3,674 RET sites and 50 exact adapters; retain its P27/P57 recheck process
+chain, exact source/CODE bindings and open provenance/composition fields.
 ### Boundaries that counts do not close
 
 * The 36 selector traces, 35 additional bounded pure scalar functions and
   three direct-CALL traces (`lex_delimiter`, `wp_review_opt`, `wm_type`)
   establish **model traces only**. The direct calls do not assume callee
   results; that does not make them concrete native execution histories.
-* P59 closes only the two compact simulation roots. Both expanded history
-  goal/problem pairs (`history-step` and `history-instantiation`) remain
-  open. Actual history instantiation, family composition and aggregate
-  simulation are not supplied by the compact lemmas.
+* P59's two compact roots remain in the earlier count. P75 now also checks
+  both expanded original `history-step` and `history-instantiation` claims,
+  including replay under **P59's original problem/goal bindings**. They are
+  counted once within P75's six, not extra credit for repeated replay.
+  These are **conditional mathematical judgments**, not established actual
+  state histories. Concrete instantiation, semantic premises, chronology,
+  global family composition and simulation still need their own evidence.
 * Pointer identity/offset transport and conditional joins do not establish
   unconditional pointer-frame joins, allocation validity, liveness,
   ownership, initialized memory or the required permissions.
 * Native inventories include 4,738 IF sites / 9,476 arms, 4,454 EQ sites and
-  1,735 SELECT sites. **Full native Bool-slot canonicality remains open**;
-  checking only a low byte is insufficient. These are boundary inventories,
-  not complete runtime-path or instruction-correctness coverage.
+  1,735 SELECT sites. P81 adds conditional whole-slot representation roots,
+  not global runtime Bool canonicality; checking only a low byte remains
+  insufficient. Actual carrier-state invariants remain open. These are not
+  complete runtime-path or instruction-correctness coverage inventories.
 * P56 inventories 7,309 pointer-bearing arms among 10,761 GO/IF arms;
   its local roots do not close whole-program pointer state or memory safety.
 * Mask/split/radix arithmetic, helper effects/frames, division witnesses and
@@ -215,11 +271,22 @@ emit/generate and check/regeneration commands against the independently
 selected original inputs and C0 where required. Preserve the complete site
 inventory, exclusions and open records. Freeze exact problem and goal bytes
 before candidate construction: a candidate does not select its own claims.
-For the externally selected C0, the existing independent interface is:
+For externally selected products, the existing independent interfaces are:
 
 ```text
 recovery-verify check-bound SOURCES LENGTHS ORIGINAL_INPUT PRODUCT
+recovery-verify generations-bound SOURCES LENGTHS ORIGINAL_INPUT C0 C1
 ```
+
+For data-only P99, follow its linked guide's **four separate invocations of
+one pinned executable**: `recheck-call`, `recheck-pointer`, `selected`, then
+`check_selected`, with unchanged original inputs and peer packages throughout.
+The first two independently recheck the complete P27/P57 packages and exit;
+the latter two do not substitute for those rechecks. Preserve each process
+exit and complete diagnostics, and repeat the entire chain after any mutation.
+This preserves the existing bounded process/heap separation, not a new
+certificate or a proof supplied by a count. P98 likewise requires its exact
+`generate`/`compare` cycle, retained original bundles and dependencies.
 
 Run the candidate with the guide's exact selected problem/goals, without
 normalization, rebinding, omitted roots or weakened hypotheses. Replay each
@@ -264,9 +331,10 @@ a complete live/granted state; `full-nonvacuity` and source denotation
 bridges remain separate obligations.
 
 Complete independently generated compiler obligations, actual caller/loop
-invariants, source-to-term and target refinement, concrete history joins,
-end-to-end bytes/first-error behavior, objective alignment and protected
-release authority remain open. Startup/compiler, shared host adapters,
+invariants, source-to-term and target refinement, concrete execution-history
+instantiation of conditional history claims, end-to-end bytes/first-error
+behavior, objective alignment and protected release authority remain open.
+Startup/compiler, shared host adapters,
 checker implementation and OS remain explicit trust premises. No local
 replay or matching generation removes those premises or proves the whole
 compiler. The reserved complete 32-bit instruction-packing lemma is not
