@@ -116,6 +116,10 @@
       [drop actual]
     ]]
   ]]
+  [fn hist_archive_only b [name:m] [
+    [if [or [t_last name '.js'] [or [t_last name '.mjs'] [t_last name '.cjs']]] [[return +]]]
+    [return [t_word_in name 'browser/Colorfield.html browser/shell.html.in']]
+  ]]
   [fn hist_reference m [] [
     [let sections [t_pair 'browser' 'design']]
     [let original [hist_tree hist_kit sections]]
@@ -127,8 +131,7 @@
       [for j 0 [len names] [
         [let name [getm names j]]
         [if [not [t_first name match]] [[continue]]]
-        [if [or [t_last name '.js'] [or [t_last name '.mjs'] [t_last name '.cjs']]] [[continue]]]
-        [if [t_word_in name 'browser/Colorfield.html browser/shell.html.in'] [[continue]]]
+        [if [hist_archive_only name] [[continue]]]
         [t_insert projected name [t_fetch original name]]
       ]]
       [hist_confirm '.' projected prefix]
@@ -334,6 +337,14 @@
   ]]
   [fn hist_controls v [entries:m] [
     [let errors [refs 1]]
+    [let archived [t_split 'browser/Colorfield.html browser/shell.html.in browser/host.js tools/test-session.mjs' 32]]
+    [for i 0 [len archived] [
+      [d_try [hist_archive_only [getm archived i]] 'missing archive projection' [getm archived i]]
+    ]]
+    [let retained [t_split 'browser/README.md browser/rgb565.trame browser/colorfield.json browser/other.html browser/other.html.in design/shell.html.in' 32]]
+    [for i 0 [len retained] [
+      [d_try [not [hist_archive_only [getm retained i]]] 'unexpected archive projection' [getm retained i]]
+    ]]
     [let bytes [d_read hist_record 4096]]
     [let changed [refs 6]]
     [putm changed 0 [t_replace bytes hist_legacy hist_closed]]
