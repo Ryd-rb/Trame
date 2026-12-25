@@ -1,0 +1,135 @@
+!s2 (name CallPointerExpansion decls [
+ [fn p57_width u64 [code] [[return [select [eq code 2] 2 1]]]]
+ [fn p57_pointer b [instruction:m] [
+  [for index 0 [div [len [getm instruction 2]] 8] [[if [eq [get64 [getm instruction 2] [mul index 8]] 2] [[return +]]]]]
+  [for index 0 [div [len [getm instruction 3]] 32] [[if [eq [get64 [getm instruction 3] [mul index 32]] 2] [[return +]]]]]
+  [return -]
+ ]]
+ [fn p57_start u64 [c:m types:m local] [
+  [p27_need c [le local [div [len types] 8]] local 'expanded local outside original typed block'] [let next 0]
+  [for index 0 local [[set next [add next [p57_width [get64 types [mul index 8]]]]]]] [return next]
+ ]]
+ [fn p57_types m [c:m types:m] [
+  [let out [r_buffer c 64 4096]]
+  [for index 0 [div [len types] 8] [
+   [let code [get64 types [mul index 8]]] [r_buffer_u64 c out code]
+   [if [eq code 2] [[r_buffer_u64 c out 6]]]
+  ]] [return [r_buffer_finish c out]]
+ ]]
+ [fn p57_expand m [c:m original:m locals:m] [
+  [let result [r_refs c 5]] [let meta [r_bytes_copy c [getm original 0] 0 80]] [putm result 0 meta]
+  [putm result 1 [getm original 1]] [putm result 2 [p57_types c [getm original 2]]]
+  [putm result 4 [getm original 4]] [let out [r_buffer c 64 16384]]
+  [let args [getm original 3]]
+  [for index 0 [div [len args] 32] [
+   [let offset [mul index 32]] [let code [get64 args offset]] [let local [get64 args [add offset 8]]]
+   [if [eq local r_none] [
+    [p27_need c [ne code 2] index 'pointer literals are not admitted'] [r_buffer_bytes c out args offset 32]
+   ] [
+    [p27_need c [lt local [div [len locals] 8]] local 'stale original local']
+    [p27_need c [eq code [get64 locals [mul local 8]]] local 'stale original local type']
+    [let start [p57_start c locals local]]
+    [for component 0 [p57_width code] [
+     [r_buffer_u64 c out [select [eq component 0] code 6]] [r_buffer_u64 c out [add start component]]
+     [r_buffer_u64 c out 0] [r_buffer_u64 c out 0]
+    ]]
+   ]]
+  ]]
+  [putm result 3 [r_buffer_finish c out]]
+  [if [eq [get64 meta r_ins_opcode] 33] [[put64 meta r_ins_destination [p57_start c locals [get64 meta r_ins_destination]]]]]
+  [put64 meta r_ins_results [div [len [getm result 2]] 8]] [put64 meta r_ins_arguments [div [len [getm result 3]] 32]]
+  [return result]
+ ]]
+ [fn p57_map u64 [proof:m locals:m] [
+  [let rows [r_p_list proof]] [let next 0]
+  [for index 0 [div [len locals] 8] [
+   [let code [get64 locals [mul index 8]]] [let row [r_p_list proof]]
+   [r_p_push proof row [r_p_number proof index]] [r_p_push proof row [r_p_number proof code]]
+   [r_p_push proof row [r_p_number proof next]] [r_p_push proof row [r_p_number proof [p57_width code]]]
+   [r_p_push proof rows row] [set next [add next [p57_width code]]]
+  ]] [return rows]
+ ]]
+ [fn p57_source_locals m [c:m block:m] [
+  [let out [r_buffer c 64 524288]] [r_buffer_text c out [getm block 2]]
+  [for index 0 [r_refvec_len [getm block 3]] [[r_buffer_text c out [getm [r_refvec_get c [getm block 3] index] 2]]]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn p57_adapter_reason m [c:m program:m function:m] [
+  [if [ne [r_refvec_len [getm function 6]] 1] [[return 'not-exact-forwarding-adapter']]]
+  [let steps [getm [r_block program function 0] 3]]
+  [if [ne [r_refvec_len steps] 2] [[return 'not-exact-forwarding-adapter']]]
+  [let a [r_refvec_get c steps 0]] [let b [r_refvec_get c steps 1]]
+  [if [not [both [eq [get64 [getm a 0] r_ins_opcode] 33] [eq [get64 [getm b 0] r_ins_opcode] 3]]] [[return 'not-exact-forwarding-adapter']]]
+  [return [select [either [p57_pointer a] [p57_pointer b]] 'eligible-pointer-adapter' 'omitted-scalar-only-adapter']]
+ ]]
+ [fn p57_expanded_drop v [instruction:m] [
+  [if [ne instruction nil] [
+   [drop [getm instruction 0]] [drop [getm instruction 2]] [drop [getm instruction 3]] [drop instruction]
+  ]] [ret]
+ ]]
+ [fn p57_intern u64 [bank:m proof:m sequent trace:m] [
+  [let owner [getm bank 0]] [let c [getm proof 0]]
+  [p27_mark trace 'schema-serialize'] [let bytes [p27_bytes proof sequent]]
+  [p27_mark trace 'schema-intern'] [let found [r_map_find c [getm bank 2] bytes]]
+  [if [ne found r_none] [
+   [p27_need c [lt found [r_refvec_len [getm bank 3]]] found 'stale schema binding'] [drop bytes] [return found]
+  ]]
+  [let index [r_refvec_len [getm bank 3]]] [let inserted [r_map_insert c [getm bank 2] bytes index]]
+  [p27_need c inserted index 'duplicate schema insertion'] [r_refvec_push c [getm bank 3] bytes]
+  [let row [r_p_list owner]] [let name [p27_goal_name c index]]
+  [p57_take owner row [r_p_text owner name]] [drop name]
+  [p57_take owner row [r_p_copy_from owner [getm proof 1] sequent 0]]
+  [p57_take owner [get64 [getm bank 1] 0] row] [return index]
+ ]]
+ [fn p57_goal_body u64 [bank:m proof:m kind a:m b:m ar:m br:m trace:m] [
+  [p27_mark trace [select [eq kind 2] 'adapter-model' [select [eq kind 1] 'return-model' 'call-model']]]
+  [let sequent [p27_model proof kind a b ar br]] [return [p57_intern bank proof sequent trace]]
+ ]]
+ [fn p57_goal u64 [bank:m kind source:m target:m source_return:m target_return:m locals:m target_locals:m trace:m] [
+  [let c [getm [getm bank 0] 0]] [p27_match c source target]
+  [let a [p57_expand c source locals]] [let b [p57_expand c target target_locals]] [let ar nil] [let br nil]
+  [if [eq kind 2] [[p27_match c source_return target_return] [set ar [p57_expand c source_return locals]] [set br [p57_expand c target_return target_locals]]]]
+  [let proof [r_p_context c]] [let caught [r_refs c 1]]
+  [let index [attempt [p57_goal_body bank proof kind a b ar br trace] caught]] [let problem [getm caught 0]]
+  [r_p_drop proof] [p57_expanded_drop a] [p57_expanded_drop b] [p57_expanded_drop ar] [p57_expanded_drop br] [drop caught]
+  [if [ne problem nil] [[raise problem]]] [return index]
+ ]]
+ [fn p57_take v [proof:m parent child] [[r_node_add [getm proof 1] parent child] [ret]]]
+ [fn p57_num v [proof:m parent value] [[p57_take proof parent [r_p_number proof value]] [ret]]]
+ [fn p57_text v [proof:m parent value:m] [[p57_take proof parent [r_p_text proof value]] [ret]]]
+ [fn p57_numbers u64 [proof:m bytes:m] [
+  [let list [r_p_list proof]]
+  [for index 0 [div [len bytes] 8] [[p57_num proof list [get64 bytes [mul index 8]]]]]
+  [return list]
+ ]]
+ [fn p57_operands u64 [proof:m bytes:m] [
+  [let list [r_p_list proof]]
+  [for index 0 [div [len bytes] 32] [
+   [let offset [mul index 32]] [let row [r_p_list proof]]
+   [for field 0 4 [
+    [let value [get64 bytes [add offset [mul field 8]]]]
+    [if [both [eq field 1] [eq value r_none]] [[p57_take proof row [r_p_new proof r_null]]] [[p57_num proof row value]]]
+   ]] [p57_take proof list row]
+  ]] [return list]
+ ]]
+ [fn p57_site u64 [proof:m program:m function:m fi bi ii source:m target:m schema block_id] [
+  [let row [r_p_list proof]] [let meta [getm source 0]] [let other [getm target 0]]
+  [p57_num proof row fi] [p57_num proof row bi] [p57_num proof row ii] [p57_num proof row [r_function_part function]]
+  [p57_text proof row [getm source 1]] [p57_num proof row [get64 meta r_ins_begin]] [p57_num proof row [get64 meta r_ins_end]]
+  [p57_num proof row [get64 other r_ins_word]] [p57_num proof row [get64 meta r_ins_opcode]]
+  [p57_num proof row [get64 meta r_ins_qualifier]] [p57_num proof row [get64 other r_ins_qualifier]]
+  [p57_num proof row [get64 meta r_ins_destination]] [p57_num proof row [get64 other r_ins_destination]]
+  [p57_take proof row [p57_numbers proof [getm source 2]]] [p57_take proof row [p57_numbers proof [getm target 2]]]
+  [p57_take proof row [p57_operands proof [getm source 3]]] [p57_take proof row [p57_operands proof [getm target 3]]]
+  [if [eq schema r_none] [
+   [p57_take proof row [r_p_new proof r_null]]
+   [p57_text proof row [select [either [eq [get64 meta r_ins_opcode] 33] [eq [get64 meta r_ins_opcode] 3]] 'omitted-scalar-only' 'open-other-class']]
+  ] [
+   [let name [p27_goal_name [getm proof 0] schema]] [p57_text proof row name] [drop name]
+   [p57_text proof row 'eligible-pointer-transport']
+  ]]
+  [p57_num proof row block_id] [p57_num proof row block_id]
+  [if [eq [get64 meta r_ins_opcode] 33] [[p57_take proof row [p27_identity proof program function source]]] [[p57_take proof row [r_p_new proof r_null]]]]
+  [return row]
+ ]]
+])
