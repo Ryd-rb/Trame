@@ -19,6 +19,12 @@ numbers, write-once slots and selection seal of `trame.vault/1`. Its Windows SQL
 A private local directory, database, external random 32-byte key and
 outside protection against rollback are host responsibilities.
 
+The storage control leaves a separate synthetic `format.db` for reader
+compatibility. It uses public bytes 0 through 31, the maximum u32 epoch,
+and fourteen synthetic objects. The selection is prepared, never installed.
+Only the test executable creates this vector. Never use its key or contents
+in a protected workspace.
+
 Call `v_open` with the fresh flag to create a database exclusively or
 without it to authenticate an existing database. `v_reserve` binds a run
 and destination once. Use `v_grant` only after actor authentication.
