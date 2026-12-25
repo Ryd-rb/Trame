@@ -1,0 +1,41 @@
+!s2 (name NativeAbortDecode decls [
+ [fn na_fault v [c:m image:m at code] [
+  [nf_hex c image at 'b8'] [nf_need c [eq [nf_le c image [add at 1] 4] code] 'fault-prefix EAX code differs']
+  [nf_hex c image [add at 5] 'e9'] [nf_need c [eq [nf_rel c image [add at 6] [add at 10]] 0x3100] 'fault-prefix transfer differs'] [ret]
+ ]]
+ [fn na_uint u64 [p:m row index] [[return [r_uint p [r_child p row index]]]]]
+ [fn na_sites m [c:m program:m map:m image:m] [
+  [let original [ns_sites c program map image]] [na_fault c image 0x3020 2] [na_fault c image 0x3030 3]
+  [let out [r_buffer c 4096 67108864]] [r_buffer_text c out 'NABORT01']
+  [let witness [r_alloc c 32]] [put64 witness 0 r_none] [let at 32] [let ordinal 0] [let count 0]
+  [while [lt at [len original]] [
+   [let n [nf_le c original at 8]] [set at [add at 8]] [nf_need c [both [le n 4194304] [le n [sub [len original] at]]] 'invalid independently decoded evidence frame']
+   [let raw [r_bytes_copy c original at n]] [let parser [r_parse_data c raw 0]] [let root [r_root parser]]
+   [let fields [r_child parser root 7]]
+   [if [eq [na_uint parser fields 4] 33] [
+    [r_arity parser root 15] [let typed [r_child parser root 8]] [let argc [na_uint parser typed 2]] [let destination [na_uint parser typed 0]]
+    [let saves [r_child parser root 11]] [let copies [r_child parser root 12]] [let commit [na_uint parser [r_child parser root 13] 0]]
+    [let capacity [na_uint parser saves 0]] [let save [na_uint parser saves 3]] [let guard [na_uint parser copies 1]] [let copying [na_uint parser copies 3]]
+    [nf_need c [eq save [add capacity 16]] 'capacity/save cut differs'] [nf_need c [eq guard [add save 27]] 'pointer advances/argument guard cut differs']
+    [nf_need c [eq copying [add guard [select [eq argc 0] 0 17]]] 'argument guard/copy cut differs']
+    [nf_need c [eq commit [add copying [select [eq argc 0] 0 14]]] 'copy/charge cut differs']
+    [if [both [eq [get64 witness 0] r_none] [gt argc 0]] [
+     [put64 witness 0 [na_uint parser root 0]] [put64 witness 8 argc] [put64 witness 16 destination] [put64 witness 24 [na_uint parser saves 9]]
+    ]]
+    [let row [r_buffer c 1024 4194304]] [r_buffer_text c row '!1 ['] [r_buffer_nat c row [na_uint parser root 0]]
+    [r_buffer_byte c row 32] [r_buffer_nat c row ordinal] [r_buffer_byte c row 32] [r_buffer_nat c row argc]
+    [r_buffer_byte c row 32] [r_buffer_nat c row destination] [r_buffer_byte c row 32] [r_buffer_nat c row capacity]
+    [r_buffer_byte c row 32] [r_buffer_nat c row save] [r_buffer_byte c row 32] [r_buffer_nat c row [add save 16]]
+    [r_buffer_byte c row 32] [r_buffer_nat c row [add save 20]] [r_buffer_byte c row 32] [r_buffer_nat c row guard]
+    [r_buffer_byte c row 32] [r_buffer_nat c row copying] [r_buffer_byte c row 32] [r_buffer_nat c row commit]
+    [r_buffer_text c row ' 12320 2 12336 3 12544 [0 '] [r_buffer_nat c row [select [eq argc 0] 1 2]]
+    [if [gt argc 0] [[r_buffer_text c row ' 3']]] [r_buffer_byte c row 32] [r_buffer_nat c row [select [eq argc 0] 4 5]] [r_buffer_text c row ']]']
+    [let bytes [r_buffer_finish c row]] [r_buffer_u64 c out [len bytes]] [r_buffer_text c out bytes] [drop bytes] [set count [add count 1]]
+   ]]
+   [r_parser_drop parser] [drop raw] [set at [add at n]] [set ordinal [add ordinal 1]]
+  ]]
+  [nf_need c [both [eq at [len original]] [eq count [nf_le c original 16 8]]] 'incomplete original CALL coverage']
+  [nf_need c [ne [get64 witness 0] r_none] 'no observed positive-arity CALL witness']
+  [let result [r_refs c 3]] [putm result 0 original] [putm result 1 [r_buffer_finish c out]] [putm result 2 witness] [return result]
+ ]]
+])
