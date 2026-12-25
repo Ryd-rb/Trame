@@ -80,7 +80,7 @@
   [for index 0 [r_refvec_len uses] [
    [let use [r_refvec_get c uses index]] [let fields [getm use 0]] [let expected_parts [getm use 1]] [let cursor [get64 fields 8]]
    [for part_index 0 [r_refvec_len expected_parts] [
-    [let key [get64 fields 0]] [if [ne part_index 0] [[set key [or [and key 0xffff00] 139]]]]
+    [let key [r_fragment_request_key [get64 fields 0] part_index]]
     [let actual [r_fragment_cached source product predecessor cache entries key]] [let expected [r_refvec_get c expected_parts part_index]]
     [r_need c [r_bytes_equal [getm expected 0] [getm actual 0]] r_invalid 0 [and key 255] 'monitored fragment shape or termination differs from independent instruction contract']
     [r_compare_bytes c [getm expected 1] [getm actual 1] 'complete monitored fragment instruction bytes for exact operation and types']
