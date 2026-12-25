@@ -1,0 +1,24 @@
+!s2 (name RecoveryDeviceReader decls [
+ [fn r_d_read_into v [source:m parts:m root_stem:m] [
+  [let c [getm source 0]] [let count [r_refvec_len parts]]
+  [r_need c [ge count 3] r_invalid 0 0 'application source needs app,kernel(s),graphics']
+  [let reader [r_v2_decode c [r_refvec_get c parts 0]]] [r_refvec_push c [getm source 2] reader]
+  [let parser [getm reader 2]] [let root [r_root parser]] [let profile [get64 [getm reader 4] 16]]
+  [r_need c [both [either [eq profile 100] [eq profile 97]] [eq [r_node_get parser root 48] 26]] r_invalid 0 0 'application root requires exact thirteen fields']
+  [put64 [getm source 1] 0 [select [eq profile 97] 1 0]]
+  [putm source 3 [r_d_id c parser [r_field parser root 'name']]]
+  [putm source 4 [r_d_text c parser [r_field parser root 'title'] 128]]
+  [putm source 5 [r_d_id c parser [r_field parser root 'graphics']]]
+  [r_d_modules source parts root_stem] [r_d_labels source] [r_d_storage source] [r_d_images source]
+  [r_d_graphics source [r_refvec_get c parts [sub count 1]]]
+  [if [not [r_d_surface source]] [[r_d_launches source] [r_d_entries source] [r_d_phases source]]]
+  [r_d_loop source] [ret]
+ ]]
+ [fn r_device_read m [c:m parts:m root_stem:m] [
+  [let source [r_d_new c]] [let caught [r_refs c 1]]
+  [attempt [r_d_read_into source parts root_stem] caught]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_device_drop source] [raise problem]]]
+  [r_d_temps_clear source] [return source]
+ ]]
+])

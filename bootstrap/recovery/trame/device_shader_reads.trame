@@ -1,0 +1,39 @@
+!s2 (name RecoveryDeviceShaderReads decls [
+ [fn r_d_shader_walk u64 [c:m graphics:m node ordinal reads:m names:m bindings:m] [
+  [let parser [r_g_parser graphics]]
+  [if [ne [r_node_get parser node 0] r_list] [[return 0]]]
+  [let mask 0] [let child [r_node_get parser node 32]]
+  [if [both [ne child 0] [eq [r_node_get parser child 0] r_string]] [
+   [let operation [r_text parser child]] [let at [r_node_get parser node 8]]
+   [if [r_v2_member operation 'sample get'] [
+    [r_need c [ge [r_node_get parser node 48] 2] r_invalid 0 at 'shader read operand missing']
+    [let binding [r_map_find c bindings [r_text parser [r_child parser node 1]]]]
+    [r_need c [ne binding r_none] r_invalid 0 at 'shader read binding absent']
+    [r_need c [lt binding 64] r_internal 0 at 'shader read mask binding exceeds64']
+    [set mask [or mask [shl 1 binding]]]
+   ]]
+   [let target [r_map_find c names operation]]
+   [if [ne target r_none] [
+    [r_need c [lt target ordinal] r_invalid 0 at 'shader call is not earlier']
+    [set mask [or mask [r_words_get c reads target]]]
+   ]]
+  ]]
+  [while [ne child 0] [
+   [set mask [or mask [r_d_shader_walk c graphics child ordinal reads names bindings]]]
+   [set child [r_node_get parser child 56]]
+  ]]
+  [return mask]
+ ]]
+ [fn r_d_shader_reads m [source:m] [
+  [let c [getm source 0]] [let graphics [getm source 17]]
+  [let count [r_g_functions graphics]] [let reads [r_d_keep source [r_words c count count] 2]]
+  [let names [r_d_keep source [r_map c 1024] 1]] [let bindings [r_d_keep source [r_map c 64] 1]]
+  [for index 0 count [[let inserted [r_map_insert c names [r_g_function_name graphics index] index]]]]
+  [for index 0 [r_g_bindings graphics] [[let inserted [r_map_insert c bindings [r_g_binding_name graphics index] index]]]]
+  [for ordinal 0 count [
+   [let mask [r_d_shader_walk c graphics [r_g_function_body graphics ordinal] ordinal reads names bindings]]
+   [let appended [r_words_push c reads mask]]
+  ]]
+  [r_d_temp_drop source names] [r_d_temp_drop source bindings] [return reads]
+ ]]
+])

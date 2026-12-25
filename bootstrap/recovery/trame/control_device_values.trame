@@ -1,0 +1,48 @@
+!s2 (name RecoveryControlDeviceValues decls [
+ [fn r_dc_app m [] [[return '!d2 (name App title Device kernels :1 C graphics G memory ::\n  events input; words status 1\nimages :0 labels :0 report status entries ::\n  main 1 1 1 0 0 :0 :0\nindirect :0 startup :0 frame ::\n  run main 1 1 1\nloop ::\n  poll input\n  draw vertex_main fragment_main display 3 1 opaque always\n  present\n)']]]
+ [fn r_dc_compute m [] [[return '!c2 (name C const () decls :\n  fn main v ::\n    ret\n)']]]
+ [fn r_dc_graphics m [] [[return '!g2 (name G bindings :0 decls :\n  fn vertex_main f4 vertex instance ::\n    return v4 zero zero zero one\n  fn fragment_main f4 uv:f2 instance ::\n    return v4 zero zero zero one\nentries ::\n  vertex \'vertex_main\'\n  fragment \'fragment_main\'\n)']]]
+ [fn r_dc_surface m [] [[return '!a2 (name App title Surface kernels :1 C graphics G memory ::\n  events input; words state 1\nimages :0 labels :0 init :2 call initialize check :2 call constant_word bench :2 call constant_word proofs ::\n  identity 2\nstate :1 state loop ::\n  poll input\n  draw vertex_main fragment_main display 3 1 opaque always\n  present\n)']]]
+ [fn r_dc_cpu m [] [[return '!k2 (name C entry initialize const () decls :\n  fn initialize v ::\n    ret\n  fn constant_word i ::\n    return 0\n  fn identity b x ::\n    return eq x x\n)']]]
+ [fn r_dc_unused_compute m [] [[return '!c2 (name C const () decls :\n  fn cold v ::\n    return 0\n  fn main v ::\n    ret\n)']]]
+ [fn r_dc_parts m [c:m app:m kernel:m graphics:m] [
+  [let parts [r_refvec c 3 66]] [r_refvec_push c parts app] [r_refvec_push c parts kernel] [r_refvec_push c parts graphics]
+  [return parts]
+ ]]
+ [fn r_dc_read m [c:m app:m kernel:m graphics:m] [
+  [let parts [r_dc_parts c app kernel graphics]] [let caught [r_refs c 1]]
+  [let source [attempt [r_device_read c parts 'main'] caught]]
+  [let problem [getm caught 0]] [drop caught] [r_refvec_drop parts]
+  [if [ne problem nil] [[raise problem]]]
+  [return source]
+ ]]
+ [fn r_dc_bad v [c:m app:m kernel:m graphics:m detail:m] [
+  [let caught [r_refs c 1]] [let source [attempt [r_dc_read c app kernel graphics] caught]]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne source nil] [[r_device_drop source]]]
+  [r_test c [ne problem nil] detail]
+  [r_test c [either [eq [get64 [getm problem 0] 0] r_invalid] [eq [get64 [getm problem 0] 0] r_unsupported]] 'device negative control did not return a source refusal']
+  [ret]
+ ]]
+ [fn r_dc_replace m [c:m original:m needle:m replacement:m] [
+  [let found r_none]
+  [if [le [len needle] [len original]] [
+   [for index 0 [add [sub [len original] [len needle]] 1] [
+    [if [eq [compare original index needle 0 [len needle]] [cast i64 0]] [[set found index] [break]]]
+   ]]
+  ]]
+  [r_test c [ne found r_none] 'device mutation anchor absent']
+  [let output [r_buffer c 0 [add [len original] [len replacement]]]]
+  [r_buffer_bytes c output original 0 found] [r_buffer_text c output replacement]
+  [let after [add found [len needle]]] [r_buffer_bytes c output original after [sub [len original] after]]
+  [return [r_buffer_finish c output]]
+ ]]
+ [fn r_dc_app_bad v [c:m needle:m replacement:m detail:m] [
+  [let app [r_dc_replace c [r_dc_app] needle replacement]]
+  [r_dc_bad c app [r_dc_compute] [r_dc_graphics] detail] [drop app] [ret]
+ ]]
+ [fn r_dc_kernel_bad v [c:m kernel:m detail:m] [[r_dc_bad c [r_dc_app] kernel [r_dc_graphics] detail] [ret]]]
+ [fn r_dc_good v [c:m app:m kernel:m graphics:m] [
+  [let source [r_dc_read c app kernel graphics]] [r_device_drop source] [ret]
+ ]]
+])

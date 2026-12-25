@@ -1,0 +1,56 @@
+!s2 (name RecoveryDevicePhases decls [
+ [fn r_d_phase v [source:m body output:m used_entries:m used_slots:m ready:m nesting] [
+  [let c [getm source 0]] [let parser [r_d_root_parser source]] [r_list parser body]
+  [for ordinal 0 [r_node_get parser body 48] [
+   [let node [r_child parser body ordinal]] [r_list parser node] [let at [r_node_get parser node 8]]
+   [r_need c [gt [r_node_get parser node 48] 0] r_invalid 0 at 'empty dispatch row']
+   [let operation [r_text parser [r_child parser node 0]]]
+   [if [r_bytes_equal operation 'repeat'] [
+    [r_arity parser node 3] [r_need c [lt nesting 4] r_invalid 0 at 'dispatch repeat nesting exceeds4']
+    [let count [r_d_natural source parser [r_child parser node 1] 1 1024]]
+    [let repeated [r_child parser node 2]] [r_list parser repeated]
+    [r_need c [gt [r_node_get parser repeated 48] 0] r_invalid 0 at 'empty repeated dispatch body']
+    [for iteration 0 count [[r_d_phase source repeated output used_entries used_slots ready [add nesting 1]]]]
+    [continue]
+   ]]
+   [let direct [r_bytes_equal operation 'run']]
+   [r_need c [either direct [r_bytes_equal operation 'via']] r_invalid 0 at 'unknown device dispatch']
+   [r_arity parser node [select direct 5 3]]
+   [let entry [r_d_named source parser [r_child parser node 1] 21 'dispatch entry missing']]
+   [let item [r_d_item source 12 entry]] [let declared [getm item 0]]
+   [let command [r_d_keep source [r_alloc c 40] 0]] [put64 command 0 entry] [put64 command 32 0xffffffff]
+   [if direct [
+    [for axis 0 3 [[put64 command [mul [add axis 1] 8] [r_d_natural source parser [r_child parser node [add axis 2]] 1 2147483647]]]]
+   ] [
+    [let slot [r_map_find c [getm source 22] [r_d_id c parser [r_child parser node 2]]]]
+    [r_need c [both [ne slot r_none] [ne [get8 ready slot] 0]] r_invalid 0 at 'indirect dispatch lacks earlier unconditional producer']
+    [put64 command 32 [mul slot 3]] [put8 used_slots slot 1]
+    [let maximum [getm [r_d_item source 13 slot] 0]]
+    [for axis 0 3 [[put64 command [mul [add axis 1] 8] [get64 maximum [mul axis 8]]]]]
+    [for index 0 [r_words_len [getm item 4]] [
+     [r_need c [ne [r_words_get c [getm item 4] index] slot] r_invalid 0 at 'indirect entry produces its consumed slot']
+    ]]
+   ]]
+   [r_need c [either [eq [get64 declared 56] 0] [both direct [both [eq [get64 command 8] 1] [both [eq [get64 command 16] 1] [eq [get64 command 24] 1]]]]] r_invalid 0 at 'single invocation entry used as multiple or indirect dispatch']
+   [for axis 0 3 [
+    [let offset [mul [add axis 1] 8]]
+    [r_need c [le [get64 command offset] [div 2147483647 [get64 declared offset]]] r_invalid 0 at 'global invocation coordinate exceeds i32']
+   ]]
+   [r_need c [lt [r_words_len output] 20480] r_invalid 0 at 'expanded phase exceeds4096 dispatches']
+   [r_buffer_bytes c output command 0 40] [r_d_temp_drop source command] [put8 used_entries entry 1]
+   [for index 0 [r_words_len [getm item 4]] [[put8 ready [r_words_get c [getm item 4] index] 1]]]
+  ]]
+  [ret]
+ ]]
+ [fn r_d_phases v [source:m] [
+  [let c [getm source 0]] [let parser [r_d_root_parser source]] [let root [r_root parser]]
+  [let used_entries [r_d_keep source [r_alloc c 256] 0]] [let used_slots [r_d_keep source [r_alloc c 256] 0]] [let ready [r_d_keep source [r_alloc c 256] 0]]
+  [r_d_phase source [r_field parser root 'startup'] [getm source 14] used_entries used_slots ready 0]
+  [fill ready 0 0 256]
+  [r_d_phase source [r_field parser root 'frame'] [getm source 15] used_entries used_slots ready 0]
+  [r_need c [gt [r_words_len [getm source 15]] 0] r_invalid 0 0 'empty frame or unused entry/launch slot']
+  [for index 0 [r_refvec_len [getm source 12]] [[r_need c [ne [get8 used_entries index] 0] r_invalid 0 0 'empty frame or unused entry/launch slot']]]
+  [for index 0 [r_refvec_len [getm source 13]] [[r_need c [ne [get8 used_slots index] 0] r_invalid 0 0 'empty frame or unused entry/launch slot']]]
+  [r_d_temp_drop source ready] [r_d_temp_drop source used_slots] [r_d_temp_drop source used_entries] [ret]
+ ]]
+])

@@ -1,0 +1,38 @@
+!s2 (name RecoveryDeviceControlMain decls [
+ [fn r_dc_family m [index] [
+  [if [eq index 0] [[return 'device-source']]]
+  [if [eq index 1] [[return 'device-plan']]]
+  [if [eq index 2] [[return 'device-constants']]]
+  [if [eq index 3] [[return 'device-resources']]]
+  [if [eq index 4] [[return 'device-entries']]]
+  [if [eq index 5] [[return 'device-phases']]]
+  [if [eq index 6] [[return 'device-shader-reads']]]
+  [return 'device-draw-contracts']
+ ]]
+ [fn r_dc_invoke v [c:m index] [
+  [if [eq index 0] [[r_control_device_source c] [ret]]]
+  [if [eq index 1] [[r_control_device_plan c] [ret]]]
+  [if [eq index 2] [[r_control_device_constants c] [ret]]]
+  [if [eq index 3] [[r_control_device_resources c] [ret]]]
+  [if [eq index 4] [[r_control_device_entries c] [ret]]]
+  [if [eq index 5] [[r_control_device_phases c] [ret]]]
+  [if [eq index 6] [[r_control_device_shader_reads c] [ret]]]
+  [r_test c [eq index 7] 'unknown device control family'] [r_control_device_draws c] [ret]
+ ]]
+ [fn main u64 [] [
+  [if [ne [os_argc] 1] [[return 4]]]
+  [let c [r_context 1]] [let caught [r_refs c 1]] [let failures 0]
+  [for index 0 8 [
+   [attempt [r_dc_invoke c index] caught]
+   [if [ne [getm caught 0] nil] [
+    [set failures [add failures 1]] [r_write_text c 2 [r_dc_family index]] [r_write_text c 2 ': ']
+    [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': ']
+    [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_byte c 2 10]
+   ]]
+  ]]
+  [r_write_text c 1 'independent device/surface source and plan contracts; no rendering; failures ']
+  [r_write_nat c 1 failures] [r_write_byte c 1 10] [drop caught]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [return [select [eq failures 0] 0 1]]
+ ]]
+])

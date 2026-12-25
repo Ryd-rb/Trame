@@ -1,0 +1,105 @@
+!s2 (name RecoveryDeviceConstants decls [
+ [fn r_d_const_type u64 [encoded] [[return [and encoded 255]]]]
+ [fn r_d_const_bits u64 [encoded] [[return [lsr encoded 8]]]]
+ [fn r_d_sorted_keys m [source:m table:m] [
+  [let c [getm source 0]] [let count [get64 [getm table 0] 0]]
+  [let current [r_d_keep source [r_refs c count] 0]] [let destination [r_d_keep source [r_refs c count] 0]]
+  [let keys [getm table 1]] [let used 0]
+  [for index 0 [len keys] [
+   [let key [getm keys index]]
+   [if [ne key nil] [[putm current used key] [set used [add used 1]]]]
+  ]]
+  [r_need c [eq used count] r_internal 0 0 'application constant map key count differs']
+  [let width 1]
+  [while [lt width count] [
+   [let first 0]
+   [while [lt first count] [
+    [let middle [r_min count [add first width]]] [let past [r_min count [add middle width]]]
+    [let left first] [let right middle] [let position first]
+    [while [lt position past] [
+     [let take_left [lt left middle]]
+     [if [both take_left [lt right past]] [[set take_left [le [r_bytes_order [getm current left] [getm current right]] [cast i64 0]]]]]
+     [if take_left [[putm destination position [getm current left]] [set left [add left 1]]] [
+      [putm destination position [getm current right]] [set right [add right 1]]
+     ]]
+     [set position [add position 1]]
+    ]]
+    [set first past]
+   ]]
+   [let previous current] [set current destination] [set destination previous] [set width [mul width 2]]
+  ]]
+  [r_d_temp_drop source destination] [return current]
+ ]]
+ [fn r_d_constant_add v [source:m parser:m node name:m synthetic:b value] [
+  [let c [getm source 0]] [let records [getm source 24]]
+  [let index [r_refvec_len records]]
+  [let inserted [r_map_insert c [getm source 23] name index]]
+  [r_need c inserted r_invalid 0 [select synthetic 0 [r_node_get parser node 8]] 'global application constant collision']
+  [let item [r_refs c 2]] [r_refvec_push c records item] [putm item 0 [r_alloc c 24]] [putm item 1 parser]
+  [put64 [getm item 0] 0 node] [put64 [getm item 0] 8 [select synthetic 1 0]]
+  [put64 [getm item 0] 16 value] [ret]
+ ]]
+ [fn r_d_constant u64 [source:m name:m] [
+  [let c [getm source 0]] [let prior [r_map_find c [getm source 11] name]]
+  [if [ne prior r_none] [[return prior]]]
+  [let index [r_map_find c [getm source 23] name]]
+  [r_need c [ne index r_none] r_invalid 0 0 'unresolved application constant']
+  [let item [r_d_item source 24 index]] [let header [getm item 0]] [let parser [getm item 1]]
+  [let node [get64 header 0]] [let value 0] [let type r_k_word]
+  [if [ne [get64 header 8] 0] [[set value [get64 header 16]]] [
+   [let at [r_node_get parser node 8]] [let kind [r_node_get parser node 0]]
+   [if [eq kind r_unsigned] [
+    [set value [r_node_get parser node 24]]
+    [r_need c [le value 2147483647] r_invalid 0 at 'application constant outside i32']
+   ] [
+    [if [eq kind r_boolean] [[set type r_k_bool] [set value [r_node_get parser node 24]]] [
+     [r_list parser node] [let count [r_node_get parser node 48]]
+     [r_need c [gt count 0] r_invalid 0 at 'empty application constant']
+     [let operation [r_text parser [r_child parser node 0]]]
+     [if [r_bytes_equal operation 'hex'] [
+      [r_arity parser node 2] [let digits [r_text parser [r_child parser node 1]]]
+      [r_need c [both [gt [len digits] 0] [le [len digits] 8]] r_invalid 0 at 'invalid application hex constant']
+      [for position 0 [len digits] [
+       [let digit [r_hex_value [get8 digits position]]]
+       [r_need c [ne digit r_none] r_invalid 0 at 'invalid application hex constant']
+       [set value [add [mul value 16] digit]]
+      ]]
+     ] [
+      [r_need c [r_bytes_equal operation 'bits'] r_invalid 0 at 'application constant operation differs']
+      [r_need c [both [ge count 2] [le count 33]] r_invalid 0 at 'application bit constant arity']
+      [for position 1 count [
+       [let operand [r_child parser node position]] [let operand_parser parser]
+       [if [eq [r_node_get parser operand 0] r_string] [
+        [let found [r_map_find c [getm source 23] [r_d_id c parser operand]]]
+        [r_need c [ne found r_none] r_invalid 0 [r_node_get parser operand 8] 'unknown plain bit position constant']
+        [let raw [r_d_item source 24 found]]
+        [if [ne [get64 [getm raw 0] 8] 0] [
+         [let bit [get64 [getm raw 0] 16]]
+         [r_need c [le bit 31] r_invalid 0 at 'constant bit position must be plain natural0..31']
+         [set value [or value [shl 1 bit]]] [continue]
+        ]]
+        [set operand_parser [getm raw 1]] [set operand [get64 [getm raw 0] 0]]
+       ]]
+       [r_need c [both [eq [r_node_get operand_parser operand 0] r_unsigned] [le [r_node_get operand_parser operand 24] 31]] r_invalid 0 [r_node_get operand_parser operand 8] 'constant bit position must be plain natural0..31']
+       [set value [or value [shl 1 [r_node_get operand_parser operand 24]]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [let encoded [or [shl value 8] type]]
+  [let inserted [r_map_insert c [getm source 11] name encoded]]
+  [r_need c inserted r_internal 0 0 'application constant insertion changed']
+  [return encoded]
+ ]]
+ [fn r_d_natural u64 [source:m parser:m node minimum maximum] [
+  [let c [getm source 0]] [let value 0] [let at [r_node_get parser node 8]]
+  [if [eq [r_node_get parser node 0] r_unsigned] [[set value [r_node_get parser node 24]]] [
+   [let encoded [r_d_constant source [r_d_id c parser node]]]
+   [r_need c [both [eq [r_d_const_type encoded] r_k_word] [le [r_d_const_bits encoded] 2147483647]] r_invalid 0 at 'application position is not natural-valued']
+   [set value [r_d_const_bits encoded]]
+  ]]
+  [r_need c [both [ge value minimum] [le value maximum]] r_invalid 0 at 'application natural outside declared range']
+  [return value]
+ ]]
+])

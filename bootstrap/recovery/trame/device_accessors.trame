@@ -1,0 +1,24 @@
+!s2 (name RecoveryDeviceAccessors decls [
+ [fn r_d_fn_name m [source:m index] [[return [getm [r_d_function source index] 1]]]]
+ [fn r_d_fn_result u64 [source:m index] [[return [get64 [getm [r_d_function source index] 0] 0]]]]
+ [fn r_d_fn_module u64 [source:m index] [[return [get64 [getm [r_d_function source index] 0] 8]]]]
+ [fn r_d_fn_kernel b [source:m index] [[return [ne [get64 [getm [r_d_function source index] 0] 16] 0]]]]
+ [fn r_d_fn_at u64 [source:m index] [[return [get64 [getm [r_d_function source index] 0] 24]]]]
+ [fn r_d_fn_body u64 [source:m index] [[return [get64 [getm [r_d_function source index] 0] 32]]]]
+ [fn r_d_fn_parameters u64 [source:m index] [[return [get64 [getm [r_d_function source index] 0] 48]]]]
+ [fn r_d_fn_parameter u64 [source:m index parameter] [
+  [let parser [r_d_function_parser source index]]
+  [return [r_child parser [get64 [getm [r_d_function source index] 0] 40] parameter]]
+ ]]
+ [fn r_d_fn_parameter_name m [source:m index parameter] [
+  [let parser [r_d_function_parser source index]]
+  [return [r_text parser [r_child parser [r_d_fn_parameter source index parameter] 0]]]
+ ]]
+ [fn r_d_fn_parameter_type u64 [source:m index parameter] [
+  [let parser [r_d_function_parser source index]]
+  [return [r_d_type [getm source 0] parser [r_child parser [r_d_fn_parameter source index parameter] 1]]]
+ ]]
+ [fn r_d_entry_int64 v [source:m index used:b] [
+  [put64 [getm [r_d_item source 12 index] 0] 48 [select used 1 0]] [ret]
+ ]]
+])
