@@ -1,9 +1,9 @@
 !s2 (name HostToolContract decls [
   [fn v_tool_name m [name:m role:m] [
-    [if [t_eq role 'library'] [
-      [d_check [t_eq name 'approval'] 'undeclared library tool']
-      [return 'trame-approval.dll']
-    ]]
+    [d_try [t_word_in role 'command library verifier'] 'invalid program role' name]
+    [d_try [eq [t_eq name 'verify'] [t_eq role 'verifier']] 'verification role mismatch' name]
+    [d_try [eq [t_eq name 'approval'] [t_eq role 'library']] 'library role mismatch' name]
+    [if [t_eq role 'library'] [[return 'trame-approval.dll']]]
     [if [t_eq name 'verify'] [[return 'recovery-verify.exe']]]
     [if [t_eq name 'm1_cases'] [[return 'trame-m1-tests.exe']]]
     [if [t_eq name 'context_cost'] [[return 'context-cost.exe']]]

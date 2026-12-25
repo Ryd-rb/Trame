@@ -15,8 +15,7 @@
   ]]
   [fn v_packet m [name:m spec:m groups:m] [
     [let role [getm spec 0]] [let used [getm spec 1]]
-    [d_try [t_word_in role 'command library verifier'] 'invalid program role' name]
-    [d_try [eq [t_eq name 'verify'] [t_eq role 'verifier']] 'verification role mismatch' name]
+    [let output [v_tool_name name role]]
     [if [t_eq name 'verify'] [
       [d_check [t_element_eq used [v_words 'system entry recovery recovery_requests semantic observe']] 'unexpected verifier closure']
     ]]
@@ -60,7 +59,7 @@
       [d_save [v_b 'start.in'] raw]
     ]]
     [drop raw]
-    [let record [j_record 'file role inputs sources' [t_four [j_s [v_tool_name name role]] [j_s role] [j_s pin] [j_a [t_items identity]]]]]
+    [let record [j_record 'file role inputs sources' [t_four [j_s output] [j_s role] [j_s pin] [j_a [t_items identity]]]]]
     [return record]
   ]]
   [fn v_recipes m [] [
