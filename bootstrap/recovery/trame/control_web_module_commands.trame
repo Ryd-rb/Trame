@@ -6,7 +6,7 @@
   [let app [r_wm_replace c expanded 'commands 4 tickets 0' 'commands 16 tickets 2']] [let source [r_web_module_source c app module]] [drop app] [drop expanded] [drop original_app] [return source]
  ]]
  [fn r_wm_command m [c:m tag destination ticket payload:m] [
-  [let out [r_buffer c 16 [add [len payload] 8]]] [r_web_emit_u32 c out destination]
+  [let out [r_buffer c 0 [add [len payload] 8]]] [r_web_emit_u32 c out destination]
   [if [both [ge tag 7] [le tag 10]] [[r_web_emit_u32 c out ticket]]] [r_buffer_text c out payload]
   [let raw [r_buffer_finish c out]] [let record [r_web_record c tag raw]] [drop raw] [return record]
  ]]
@@ -14,7 +14,23 @@
   [let caught [r_refs c 1]] [attempt [r_web_module_commands machine raw display_only release_only] caught] [r_wm_bad c caught nil 'malformed module command batch accepted'] [drop caught] [ret]
  ]]
  [fn r_wm_input_bad v [c:m machine:m raw:m] [[let caught [r_refs c 1]] [attempt [r_web_module_input machine raw] caught] [r_wm_bad c caught nil 'malformed module route/completion input accepted'] [drop caught] [ret]]]
+ [fn r_wm_command_framing v [c:m] [
+  [for sample 0 4 [
+   [let size [select [eq sample 0] 0 [select [eq sample 1] 1 [select [eq sample 2] 7 8]]]] [let payload [slice '12345678' 0 size]]
+   [for request 0 2 [
+    [let tag [select [eq request 0] 1 7]] [let destination [select [eq request 0] 4 0]] [let prefix [select [eq request 0] 4 8]]
+    [let record [r_wm_command c tag destination 5 payload]]
+    [r_test c [eq [len record] [add [add 8 prefix] size]] 'module control command extent differs at small payload boundary']
+    [r_test c [both [eq [r_web_u32 c record 0] tag] [eq [r_web_u32 c record 4] [add prefix size]]] 'module control command header differs']
+    [r_test c [eq [r_web_u32 c record 8] destination] 'module control command destination differs']
+    [if [ne request 0] [[r_test c [eq [r_web_u32 c record 12] 5] 'module control command ticket differs']]]
+    [let text [slice record [add 8 prefix] size]] [r_compare_bytes c payload text 'module control command exact payload'] [drop text] [drop record]
+   ]]
+   [drop payload]
+  ]] [ret]
+ ]]
  [fn r_control_web_module_commands v [c:m] [
+  [r_wm_command_framing c]
   [let original [r_wm_original c]] [let source [r_wm_boundary c original]] [let machine [r_web_module_machine source]] [let caught [r_refs c 1]] [let arbitrary [r_test_hex c 'ff']]
   [let copy_request [r_wm_command c 7 0 5 'A']] [r_web_module_commands machine copy_request - -] [let old_capture [r_web_module_callback_identity machine 5]]
   [r_test c [eq old_capture 1] 'module first callback identity differs'] [r_wm_commands_bad c machine copy_request - -]

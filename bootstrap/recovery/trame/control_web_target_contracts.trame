@@ -1,6 +1,10 @@
 !s2 (name RecoveryControlWebTargetContracts decls [
  [fn r_control_web_target v [c:m] [
   [let fixture [r_wt_fixture c]] [let p [getm fixture 0]] [let expansion [getm fixture 1]] [let graph [getm fixture 2]] [let target [getm fixture 3]] [let image [getm target 0]] [let map [getm target 1]] [let sites [getm target 2]]
+  [let source_caught [r_refs c 1]] [let trailing [r_concat c [r_wt_original] ')']]
+  [let parsed [attempt [r_web_rules_read c trailing -] source_caught]] [if [ne parsed nil] [[r_web_rules_drop parsed]]]
+  [r_wt_bad c source_caught 'invalid-input' 'web target source accepted an extra closing delimiter']
+  [r_test c [r_bytes_equal [getm [getm source_caught 0] 2] 'trailing compact data'] 'web target trailing-delimiter refusal lost its diagnostic'] [drop trailing] [drop source_caught]
   [r_wt_verify fixture expansion image map sites] [r_test c [both [eq [len map] 640] [eq [r_refvec_len [getm graph 4]] 4]] 'finite W2 complete expanded and physical site inventory']
   [let host [r_web_host p nil 1]] [r_web_host_initialize host r_none] [let raw [r_web_value c r_web_none 0 '']] [let queued [r_web_host_enqueue host 0 raw]] [let drained [r_web_host_drain_one host r_none]]
   [r_web_host_suspend host] [set queued [r_web_host_enqueue host 0 raw]] [r_web_host_resume host] [set drained [r_web_host_drain_one host r_none]] [r_web_host_dispose host] [r_web_value_drop raw]
