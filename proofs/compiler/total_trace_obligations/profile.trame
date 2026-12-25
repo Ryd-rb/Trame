@@ -1,0 +1,48 @@
+!s2 (name TotalTraceProfile decls [
+ [fn tt_operation b [ins:m] [
+  [let op [get64 [getm ins 0] r_ins_opcode]]
+  [if [not [sc_allowed ins]] [[return -]]]
+  [return [either [both [ge op 13] [le op 15]] [either [both [ge op 19] [le op 26]] [eq op 30]]]]
+ ]]
+ [fn tt_shape m [c:m program:m decoded:m fi leaf:b] [
+  [let f [r_function program fi]]
+  [if [ne [r_refvec_len [getm f 6]] 1] [[return 'open-control-flow']]]
+  [if [not [both [sc_types [getm f 3]] [sc_types [getm f 4]]]] [[return 'open-nonscalar-signature']]]
+  [let b [r_block program f 0]] [let instructions [getm b 3]] [let calls 0]
+  [if [gt [get64 [getm b 0] r_block_registers] 128] [[return 'open-static-capacity']]]
+  [if [gt [r_refvec_len instructions] 128] [[return 'open-static-capacity']]]
+  [let actuals [r_refvec_get c [r_refvec_get c decoded fi] 0]]
+  [for ii 0 [r_refvec_len instructions] [
+   [let ins [r_refvec_get c instructions ii]] [let op [get64 [getm ins 0] r_ins_opcode]]
+   [if [eq ii [sub [r_refvec_len instructions] 1]] [
+    [if [ne op 3] [[return 'open-terminator']]]
+   ] [
+    [if [eq op [cc_call]] [
+     [if leaf [[return 'open-nested-or-recursive-call']]]
+     [set calls [add calls 1]] [if [gt calls 4] [[return 'open-static-capacity']]]
+     [let target [cc_target c program f b ii [r_refvec_get c actuals ii]]]
+     [let reason [tt_shape c program decoded target +]]
+     [if [not [r_bytes_equal reason 'eligible']] [[return reason]]]
+    ] [
+     [if [not [tt_operation ins]] [[return 'open-not-unconditionally-total']]]
+    ]]
+   ]]
+  ]]
+  [if [both [gt calls 0] [gt [r_refvec_len instructions] 33]] [[return 'open-static-capacity']]]
+  [return 'eligible']
+ ]]
+ [fn tt_reason m [c:m program:m decoded:m fi] [
+  [let reason [tt_shape c program decoded fi -]] [if [not [r_bytes_equal reason 'eligible']] [[return reason]]]
+  [let f [r_function program fi]] [if [sc_p37 c f] [[return 'excluded-overlap-p37']]]
+  [if [r_bytes_equal [cg_reason c program f] 'eligible'] [
+   [let order [sc_order c program f]] [ss_need c [ne order nil] 'total shape unexpectedly cyclic']
+   [let prior [cg_function program decoded fi order]] [r_buffer_drop order]
+   [if [ne prior nil] [[drop [getm prior 0]] [drop [getm prior 1]] [drop prior] [return 'excluded-overlap-p51']]]
+  ]]
+  [if [r_bytes_equal [cc_reason c program decoded fi] 'eligible'] [
+   [let prior [cc_function program decoded fi]]
+   [if [ne prior nil] [[drop [getm prior 0]] [drop [getm prior 1]] [drop prior] [return 'excluded-overlap-p67']]]
+  ]]
+  [return 'eligible']
+ ]]
+])
