@@ -1,0 +1,61 @@
+!s2 (name ScalarCallProfile decls [
+ [fn cc_call u64 [] [[return [r_opcode 'call']]]]
+ [fn cc_leaf m [c:m program:m fi] [
+  [let f [r_function program fi]]
+  [if [not [both [sc_types [getm f 3]] [sc_types [getm f 4]]]] [[return 'open-callee-signature']]]
+  [if [gt [r_refvec_len [getm f 6]] 32] [[return 'open-callee-capacity']]]
+  [let sites 0]
+  [for bi 0 [r_refvec_len [getm f 6]] [
+   [let b [r_block program f bi]]
+   [if [not [sc_types [getm b 2]]] [[return 'open-callee-block-type']]]
+   [if [gt [get64 [getm b 0] r_block_registers] 128] [[return 'open-callee-capacity']]]
+   [let instructions [getm b 3]] [set sites [add sites [r_refvec_len instructions]]]
+   [for ii 0 [r_refvec_len instructions] [
+    [let ins [r_refvec_get c instructions ii]]
+    [if [eq [get64 [getm ins 0] r_ins_opcode] [cc_call]] [[return 'open-nested-or-recursive-call']]]
+    [if [not [sc_allowed ins]] [[return 'open-callee-operation']]]
+   ]]
+  ]]
+  [if [gt sites 128] [[return 'open-callee-capacity']]]
+  [let order [sc_order c program f]] [if [eq order nil] [[return 'open-callee-cycle']]]
+  [r_buffer_drop order] [return 'eligible']
+ ]]
+ [fn cc_target u64 [c:m program:m f:m block:m ii actual:m] [
+  [let parser [getm f 5]] [let bn [get64 [getm block 0] r_block_node]]
+  [let step [r_child parser [r_child parser bn 2] ii]] [let operation [r_child parser step 2]]
+  [ss_need c [r_bytes_equal [r_text parser [r_child parser operation 0]] 'call'] 'original CALL spelling changed']
+  [let name [r_text parser [r_child parser operation 1]]] [let target [r_map_find c [getm program 5] name]]
+  [ss_need c [ne target r_none] 'CALL name is not a defined function']
+  [ss_need c [eq target [get64 [getm actual 0] 16]] 'actual CALL qualifier differs from immutable source target']
+  [return target]
+ ]]
+ [fn cc_reason m [c:m program:m decoded:m fi] [
+  [let f [r_function program fi]] [let calls 0]
+  [for bi 0 [r_refvec_len [getm f 6]] [
+   [let b [r_block program f bi]]
+   [for ii 0 [r_refvec_len [getm b 3]] [
+    [if [eq [get64 [getm [r_refvec_get c [getm b 3] ii] 0] r_ins_opcode] [cc_call]] [[set calls [add calls 1]]]]
+   ]]
+  ]]
+  [if [eq calls 0] [[return 'excluded-no-call']]]
+  [if [ne [r_refvec_len [getm f 6]] 1] [[return 'open-multiblock-caller']]]
+  [if [not [both [sc_types [getm f 3]] [sc_types [getm f 4]]]] [[return 'open-caller-signature']]]
+  [let b [r_block program f 0]] [let instructions [getm b 3]]
+  [if [either [gt [r_refvec_len instructions] 33] [either [gt calls 4] [gt [get64 [getm b 0] r_block_registers] 128]]] [[return 'open-caller-capacity']]]
+  [let actuals [r_refvec_get c [r_refvec_get c decoded fi] 0]]
+  [for ii 0 [r_refvec_len instructions] [
+   [let ins [r_refvec_get c instructions ii]] [let op [get64 [getm ins 0] r_ins_opcode]]
+   [if [eq ii [sub [r_refvec_len instructions] 1]] [
+    [if [ne op 3] [[return 'open-caller-terminator']]]
+   ] [
+    [if [eq op [cc_call]] [
+     [let target [cc_target c program f b ii [r_refvec_get c actuals ii]]]
+     [let reason [cc_leaf c program target]] [if [not [r_bytes_equal reason 'eligible']] [[return reason]]]
+    ] [
+     [if [not [sc_allowed ins]] [[return 'open-caller-operation']]]
+    ]]
+   ]]
+  ]]
+  [return 'eligible']
+ ]]
+])
