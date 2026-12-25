@@ -1,0 +1,23 @@
+!s2 (name GuardedTraceAlgebra decls [
+ [fn gg_truth b [p:m node value:b] [
+  [return [both [eq [r_p_kind p node] r_boolean] [eq [r_node_get [getm p 1] node 24] [select value 1 0]]]]
+ ]]
+ [fn gg_and u64 [p:m budget:m a b] [
+  [if [either [gg_truth p a -] [gg_truth p b -]] [[return [r_p_bool p -]]]]
+  [if [gg_truth p a +] [[return b]]] [if [gg_truth p b +] [[return a]]]
+  [return [cg_two p budget 'and' a b]]
+ ]]
+ [fn gg_or u64 [p:m budget:m a b] [
+  [if [either [gg_truth p a +] [gg_truth p b +]] [[return [r_p_bool p +]]]]
+  [if [gg_truth p a -] [[return b]]] [if [gg_truth p b -] [[return a]]]
+  [return [cg_two p budget 'or' a b]]
+ ]]
+ [fn gg_not u64 [p:m budget:m a] [
+  [if [gg_truth p a +] [[return [r_p_bool p -]]]] [if [gg_truth p a -] [[return [r_p_bool p +]]]]
+  [return [cg_not p budget a]]
+ ]]
+ [fn gg_ite u64 [p:m budget:m guard yes no] [
+  [if [gg_truth p guard +] [[return yes]]] [if [gg_truth p guard -] [[return no]]]
+  [return [cg_ite p budget guard yes no]]
+ ]]
+])
