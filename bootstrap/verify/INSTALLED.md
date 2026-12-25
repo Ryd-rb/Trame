@@ -47,6 +47,20 @@ It refuses aliases, duplicate modules and stale source lists.
   count. Reproduce each sum and ordinary replay. All builds use baseline
   x64 instructions, including `--portable`.
 
+### Optional local review (device development only)
+
+To opt in, add `--feedback PATH_TO_TRUSTED_EDITOR.exe` to the device
+export. This embeds the exact editor bytes (1 byte through 2 MiB).
+Only use an editor you trust and are entitled to redistribute. Install
+that same file as `Feedback/Review.exe` beside the application. Without
+the option or a matching editor no review is available. The editor is
+external software; its behavior is not verified by Trame.
+
+In interactive play a supporting application can request a local review
+on a pointer press or F8. A probe cannot open the editor. The player
+pauses for the editor and passes the requested frame via standard input,
+not a file. Decide manually in the editor what, if anything, to share.
+
 ## Boundaries
 
 `bin/tramec-native.exe` is the raw local compiler. Its direct commands
