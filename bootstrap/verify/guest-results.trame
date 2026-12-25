@@ -1,0 +1,151 @@
+!s2 (name InterpreterResults decls [
+  [fn g_set_bytes v [data:m ready:m entries:m] [
+    [for i 0 [len entries] [
+      [let item [getm entries i]]
+      [let p [t_nth item 0]] [let bytes [getm item 1]]
+      [copy data p bytes 0 [len bytes]]
+      [fill ready p 1 [len bytes]]
+    ]]
+  ]]
+  [fn g_region_end u64 [bytes:m at region:m] [
+    [let mode [getm region 2]]
+    [if [t_eq mode 'read'] [[return at]]]
+    [let n [t_nth region 1]]
+    [let initialized [add at n]]
+    [let past [add initialized n]]
+    [d_check [le past [len bytes]] 'truncated guest observation']
+    [let patches [getm region 4]]
+    [if [t_eq mode 'exact'] [
+      [let data [new n]] [let marks [new n]]
+      [g_set_bytes data marks [getm region 3]]
+      [g_set_bytes data marks patches]
+      [let equal [eq [compare bytes at data 0 n] [cast i64 0]]]
+      [let same [eq [compare bytes initialized marks 0 n] [cast i64 0]]]
+      [drop data] [drop marks]
+      [d_check equal 'changed guest bytes']
+      [d_check same 'changed guest initialization']
+    ] [
+      [if [t_eq mode 'full'] [
+        [for p initialized past [[d_check [eq [get8 bytes p] 1] 'incomplete guest initialization']]]
+      ]]
+      [for i 0 [len patches] [
+        [let pair [getm patches i]] [let start [t_nth pair 0]] [let piece [getm pair 1]]
+        [d_check [eq [compare bytes [add at start] piece 0 [len piece]] [cast i64 0]] 'guest field value']
+        [for k 0 [len piece] [
+          [d_check [eq [get8 bytes [add [add initialized start] k]] 1] 'guest field not initialized']
+        ]]
+      ]]
+    ]]
+    [return past]
+  ]]
+  [fn g_expect_count v [n expected label:m] [
+    [if [and [ne expected g_any] [ne expected n]] [[raise [t_three label ' ' [t_number n]]]]]
+  ]]
+  [fn g_events_end u64 [data:m start trace:m] [
+    [let n [v_le data start 8]]
+    [let pos [add start 8]]
+    [if [eq trace nil] [[d_check [eq n 0] 'unexpected guest events'] [return pos]]]
+    [d_check [le n [div [sub [len data] pos] 48]] 'incomplete guest trace']
+    [g_expect_count n [t_nth trace 0] 'guest event count']
+    [let order [getm trace 2]] [let once [getm trace 3]]
+    [let witness [getm trace 5]]
+    [if [ne witness nil] [
+      [let index [t_nth trace 4]] [let row [g_w witness]]
+      [d_check [and [lt index n] [eq [len row] 48]] 'missing guest event']
+      [d_check [eq [compare data [add pos [mul index 48]] row 0 48] [cast i64 0]] 'different guest event']
+    ]]
+    [let loads [refs [select [eq once nil] 0 [len once]]]]
+    [let hits [new [mul 8 [len loads]]]]
+    [for k 0 [len loads] [
+      [let ref [g_w [getm once k]]]
+      [d_check [eq [len ref] 24] 'guest read reference shape']
+      [putm loads k ref]
+    ]]
+    [let stores 0]
+    [for i 0 n [
+      [let kind [get64 data pos]] [let address [add pos 8]]
+      [if [eq kind 4] [
+        [if [ne order nil] [
+          [let ref [g_w [cv_get order stores]]]
+          [d_check [eq [len ref] 40] 'guest write reference shape']
+          [d_check [eq [compare data address ref 0 40] [cast i64 0]] 'guest store order or value']
+        ]]
+        [set stores [add stores 1]]
+      ] [
+        [d_check [eq kind 3] 'unexpected guest memory event']
+        [for k 0 [len loads] [
+          [if [eq [compare data address [getm loads k] 0 24] [cast i64 0]] [
+            [let p [mul 8 k]] [put64 hits p [add [get64 hits p] 1]]
+          ]]
+        ]]
+      ]]
+      [set pos [add pos 48]]
+    ]]
+    [g_expect_count stores [t_nth trace 1] 'guest store count']
+    [if [ne order nil] [[g_expect_count stores [len order] 'guest ordered store count']]]
+    [for k 0 [len loads] [[d_try [eq [get64 hits [mul 8 k]] 1] 'expected one read of' [getm once k]]]]
+    [return pos]
+  ]]
+  [fn g_return m [kind lo hi] [
+    [if [eq kind 7] [[return [g2 '[u128 % %]' lo hi]]]]
+    [d_check [eq hi 0] 'nonzero high word']
+    [if [eq kind 6] [[return [t_number lo]]]]
+    [if [and [eq kind 1] [le lo 1]] [[return [select [eq lo 1] '+' '-']]]]
+    [if [and [eq kind 3] [le lo 255]] [[return [g1 '[u8 %]' lo]]]]
+    [raise [t_cat 'unexpected guest type ' [t_number kind]]]
+  ]]
+  [fn g_reply v [data:m item:m] [
+    [let n [s_counter [v_le data 0 8] 0 256]]
+    [let at 8] [let values [refs n]] [let expected [getm item 1]]
+    [let denied [t_eq expected 'denied']]
+    [d_check [le [add at [mul n 24]] [len data]] 'truncated trial results']
+    [if denied [[d_check [eq n 3] 'driver result count']]]
+    [for i 0 n [
+      [let kind [get64 data at]]
+      [let lo [get64 data [add at 8]]] [let hi [get64 data [add at 16]]]
+      [putm values i [g_return kind lo hi]]
+      [if denied [
+        [d_check [select [eq i 0] [and [eq kind 3] [gt lo 0]] [eq kind 6]] 'driver accepted a negative case']
+      ]]
+      [set at [add at 24]]
+    ]]
+    [if [not denied] [
+      [let received [t_join values ' ']]
+      [d_try [t_eq received expected] [t_three 'expected ' expected ', received'] received]
+    ]]
+    [set at [g_events_end data at [getm item 3]]]
+    [let regions [getm item 2]]
+    [for i 0 [len regions] [[set at [g_region_end data at [getm regions i]]]]]
+    [let completed [v_le data at 8]]
+    [d_check [and [ne completed 0] [eq [add at 8] [len data]]] 'guest reply framing']
+    [putm item 5 [t_num completed]]
+  ]]
+  [fn g_reply_file v [path:m item:m] [
+    [let data [d_read path 268435456]]
+    [let errors [refs 1]]
+    [attempt [g_reply data item] errors]
+    [drop data]
+    [if [ne [getm errors 0] nil] [[raise [getm errors 0]]]]
+  ]]
+  [fn g_finish v [group:m] [
+    [let folder [t_cat 'guest-' group]] [let file [t_cat folder '.trc']]
+    [let packet [g_request]]
+    [v_store file packet] [drop packet]
+    [v_interpret folder [t_four 'trials' 'compiler.trc' file folder]]
+    [let dir [v_p folder]]
+    [d_try [eq [len [d_list dir]] [t_size g_cases]] 'guest reply count' group]
+    [let errors [refs 1]]
+    [for i 0 [t_size g_cases] [
+      [let item [t_get g_cases i]]
+      [let id [t_three [v_label group i] '-' [getm item 0]]]
+      [let path [d_sub dir [t_cat [t_number i] '.bin']]]
+      [attempt [g_reply_file path item] errors]
+      [v_observe id errors]
+    ]]
+  ]]
+  [fn g_completed u64 [index] [
+    [let completed [getm [t_get g_cases index] 5]]
+    [d_check [ne completed nil] 'missing instruction count']
+    [return [t_read_num completed]]
+  ]]
+])
