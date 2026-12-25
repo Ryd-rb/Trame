@@ -1,0 +1,16 @@
+!s2 (name RecoveryWebAssetPackage decls [
+ [fn r_web_names m [c:m] [
+  [let names [r_refs c 10]] [putm names 0 'sources.bin'] [putm names 1 'lengths.bin'] [putm names 2 'linked.trame'] [putm names 3 'program.wasm'] [putm names 4 'sites.trc'] [putm names 5 'index.html'] [putm names 6 'map.bin'] [putm names 7 'adapter.js'] [putm names 8 'build.bin'] [putm names 9 'input.trc'] [return names]
+ ]]
+ [fn r_check_web_rules_files v [c:m files:m] [
+  [let lengths [getm files 1]] [let raw [getm files 0]]
+  [r_need c [eq [len lengths] 8] r_invalid 0 0 'W2 original source partition differs']
+  [r_need c [both [gt [r_load64 c lengths 0] 0] [eq [r_load64 c lengths 0] [len raw]]] r_invalid 0 0 'W2 original source partition differs']
+  [r_compare_bytes c '!1 (format trame.single/1 target web-app/1)' [getm files 9] 'canonical standalone input descriptor']
+  [let source [r_web_rules_read c raw -]] [let graph [r_verify_web_wasm source [getm files 2] [getm files 3] [getm files 6] [getm files 4]]] [r_web_graph_drop graph]
+  [let decoded [r_web_vm c [getm files 3] 100000000]] [r_web_vm_drop decoded]
+  [r_verify_web_assets source [getm files 3] [getm files 5] [getm files 7]]
+  [let evidence [r_alloc c 56]] [for j 0 6 [[put64 evidence [mul j 8] [len [getm files [add j 2]]]]]] [put64 evidence 48 12]
+  [r_compare_bytes c evidence [getm files 8] 'browser application evidence'] [drop evidence] [r_web_rules_drop source] [ret]
+ ]]
+])

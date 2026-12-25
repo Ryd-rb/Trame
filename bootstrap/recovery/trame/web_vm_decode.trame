@@ -1,0 +1,87 @@
+!s2 (name RecoveryWebVMDecode decls [
+ [fn r_web_vm_instruction u64 [code:m index field] [[return [get64 code [add [mul index 48] field]]]]]
+ [fn r_web_vm_patch v [buffer:m index field value] [[put64 [getm buffer 1] [add [mul index 48] field] value] [ret]]]
+ [fn r_web_vm_scalar_opcode b [opcode] [
+  [if [eq opcode 0x0f] [[return +]]]
+  [if [either [eq opcode 0x45] [eq opcode 0x46]] [[return +]]]
+  [if [either [eq opcode 0x49] [eq opcode 0x4d]] [[return +]]]
+  [if [both [ge opcode 0x6a] [le opcode 0x6c]] [[return +]]]
+  [if [both [ge opcode 0x71] [le opcode 0x74]] [[return +]]]
+  [return [eq opcode 0x76]]
+ ]]
+ [fn r_web_vm_memory_opcode b [opcode] [[return [either [eq opcode 0x28] [either [eq opcode 0x2d] [either [eq opcode 0x2f] [either [eq opcode 0x36] [either [eq opcode 0x3a] [eq opcode 0x3b]]]]]]]]]
+ [fn r_web_vm_decode_body m [machine:m reader:m inputs outputs count decoded:m] [
+  [let c [getm machine 0]] [let groups [r_reader_uleb reader]] [r_need c [le groups 1] r_invalid 0 [r_reader_at reader] 'W2 locals require zero or one group']
+  [let extra 0] [if [ne groups 0] [[set extra [r_reader_uleb reader]] [r_need c [ne extra 0] r_invalid 0 [r_reader_at reader] 'W2 empty local group is noncanonical'] [r_reader_expect reader 0x7f]]]
+  [r_need c [le [add extra inputs] 65536] r_unsupported 0 [r_reader_at reader] 'W2 function locals exceed65536']
+  [let out [r_refs c 2]] [let h [r_alloc c 24]] [put64 h 0 inputs] [put64 h 8 outputs] [put64 h 16 extra] [putm out 0 h]
+  [let code [r_buffer c 480 48000000]] [let open [r_alloc c 2040]] [let depth 0] [let ended -] [let record [r_alloc c 48]]
+  [while [lt [r_reader_at reader] [r_reader_end reader]] [
+   [r_need c [lt [get64 decoded 0] 1000000] r_unsupported 0 [r_reader_at reader] 'W2 decoded instruction pool exhausted'] [put64 decoded 0 [add [get64 decoded 0] 1]]
+   [let at [div [r_buffer_len code] 48]] [let byte_at [r_reader_at reader]] [let opcode [r_reader_byte reader]]
+   [put64 record 0 opcode] [put64 record 8 0] [put64 record 16 0] [put64 record 24 r_none] [put64 record 32 r_none] [put64 record 40 byte_at]
+   [if [either [eq opcode 3] [eq opcode 4]] [
+    [r_reader_expect reader 0x40] [r_need c [lt depth 255] r_unsupported 0 byte_at 'W2 decoded control nesting exhausted'] [put64 open [mul depth 8] at] [set depth [add depth 1]]
+   ] [
+    [if [eq opcode 5] [
+     [r_need c [gt depth 0] r_invalid 0 byte_at 'W2 unmatched/duplicate else'] [let start [get64 open [mul [sub depth 1] 8]]]
+     [r_need c [both [eq [r_web_vm_instruction [getm code 1] start 0] 4] [eq [r_web_vm_instruction [getm code 1] start 32] r_none]] r_invalid 0 byte_at 'W2 unmatched/duplicate else'] [r_web_vm_patch code start 32 at]
+    ] [
+     [if [eq opcode 0x0b] [
+      [if [eq depth 0] [[set ended +] [r_need c [eq [r_reader_at reader] [r_reader_end reader]] r_invalid 0 byte_at 'W2 bytes follow final function end']] [
+       [set depth [sub depth 1]] [let start [get64 open [mul depth 8]]] [r_web_vm_patch code start 24 at] [let alternate [r_web_vm_instruction [getm code 1] start 32]] [if [ne alternate r_none] [[r_web_vm_patch code alternate 24 at]]]
+      ]]
+     ] [
+      [if [either [eq opcode 0x20] [eq opcode 0x21]] [[let value [r_reader_uleb reader]] [put64 record 8 value] [r_need c [lt value [add inputs extra]] r_invalid 0 byte_at 'W2 local index outside declaration']] [
+       [if [eq opcode 0x41] [[put64 record 8 [r_reader_sleb reader]]] [
+        [if [eq opcode 0x10] [[let value [r_reader_uleb reader]] [put64 record 8 value] [r_need c [lt value count] r_invalid 0 byte_at 'W2 direct call index absent']] [
+         [if [either [eq opcode 0x0c] [eq opcode 0x0d]] [[let value [r_reader_uleb reader]] [put64 record 8 value] [r_need c [le value depth] r_invalid 0 byte_at 'W2 branch depth outside control stack']] [
+          [if [r_web_vm_memory_opcode opcode] [[let alignment [r_reader_uleb reader]] [r_need c [eq alignment 0] r_invalid 0 byte_at 'W2 memory alignment exponent differs'] [put64 record 16 [r_reader_uleb reader]]] [
+           [r_need c [r_web_vm_scalar_opcode opcode] r_invalid 0 byte_at 'W2 opcode outside selected scalar/control subset']
+          ]]
+         ]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]] [r_buffer_text c code record]
+  ]]
+  [r_reader_finish reader] [r_need c [both ended [eq depth 0]] r_invalid 0 [r_reader_end reader] 'W2 unclosed function/control']
+  [putm out 1 [r_buffer_finish c code]] [drop record] [drop open] [return out]
+ ]]
+ [fn r_web_vm m [c:m bytes:m fuel] [
+  [r_need c [both [le [len bytes] 4194304] [both [gt fuel 0] [le fuel 1000000000]]] r_unsupported 0 0 'W2 private image/fuel bound exceeded']
+  [let machine [r_refs c 4]] [putm machine 0 c] [let fields [r_alloc c 48]] [put64 fields 16 fuel] [putm machine 2 fields]
+  [let reader [r_reader c bytes 0 [len bytes]]] [let magic '\u{0}asm\u{1}\u{0}\u{0}\u{0}'] [for j 0 8 [[r_reader_expect reader [get8 magic j]]]]
+  [let types [r_reader_section reader 1]] [let count [r_reader_uleb types]] [r_need c [both [ge count 2] [le count 65538]] r_unsupported 0 [r_reader_at types] 'W2 function inventory outside private bounds']
+  [let signatures [r_alloc c [mul count 16]]]
+  [for j 0 count [
+   [r_reader_expect types 0x60] [let inputs [r_reader_uleb types]] [r_need c [le inputs 256] r_unsupported 0 [r_reader_at types] 'W2 parameter tuple exceeds256'] [for k 0 inputs [[r_reader_expect types 0x7f]]]
+   [let outputs [r_reader_uleb types]] [r_need c [le outputs 257] r_unsupported 0 [r_reader_at types] 'W2 physical result tuple exceeds257 including the guarded fault flag'] [for k 0 outputs [[r_reader_expect types 0x7f]]]
+   [put64 signatures [mul j 16] inputs] [put64 signatures [add [mul j 16] 8] outputs]
+  ]] [r_reader_finish types] [r_reader_drop types]
+  [let declarations [r_reader_section reader 3]] [let declared [r_reader_uleb declarations]] [r_need c [eq declared count] r_invalid 0 [r_reader_at declarations] 'W2 function/type count differs']
+  [for j 0 count [[let ordinal [r_reader_uleb declarations]] [r_need c [eq ordinal j] r_invalid 0 [r_reader_at declarations] 'W2 function type ordinal differs']]] [r_reader_finish declarations] [r_reader_drop declarations]
+  [let memories [r_reader_section reader 5]] [r_reader_expect memories 1] [r_reader_expect memories 1] [let pages [r_reader_uleb memories]]
+  [r_need c [both [gt pages 0] [le pages 256]] r_invalid 0 [r_reader_at memories] 'W2 memory is not bounded fixed private storage']
+  [let maximum [r_reader_uleb memories]] [r_need c [eq maximum pages] r_invalid 0 [r_reader_at memories] 'W2 memory is not bounded fixed private storage'] [r_reader_finish memories] [r_reader_drop memories] [putm machine 3 [r_alloc c [mul pages 65536]]]
+  [let exports [r_reader_section reader 7]] [r_reader_expect exports 2] [r_reader_expect exports 6] [for j 0 6 [[r_reader_expect exports [get8 'memory' j]]]] [r_reader_expect exports 2] [r_reader_expect exports 0] [r_reader_expect exports 8] [for j 0 8 [[r_reader_expect exports [get8 'dispatch' j]]]] [r_reader_expect exports 0]
+  [let dispatcher [r_reader_uleb exports]] [r_need c [eq dispatcher [sub count 1]] r_invalid 0 [r_reader_at exports] 'W2 dispatcher export/signature differs']
+  [r_need c [both [eq [get64 signatures [mul dispatcher 16]] 4] [eq [get64 signatures [add [mul dispatcher 16] 8]] 4]] r_invalid 0 [r_reader_at exports] 'W2 dispatcher export/signature differs']
+  [put64 fields 0 dispatcher] [r_reader_finish exports] [r_reader_drop exports]
+  [let code [r_reader_section reader 10]] [let bodies [r_reader_uleb code]] [r_need c [eq bodies count] r_invalid 0 [r_reader_at code] 'W2 code function count differs']
+  [let functions [r_refvec c 0 count]] [putm machine 1 functions] [let decoded [r_alloc c 8]]
+  [for j 0 count [
+   [let extent [r_reader_uleb code]] [let first [r_reader_at code]] [r_need c [le extent [sub [r_reader_end code] first]] r_invalid 0 first 'W2 body extends past code section']
+   [let body [r_reader c bytes first [add first extent]]] [put64 [getm code 2] 0 [add first extent]]
+   [r_refvec_push c functions [r_web_vm_decode_body machine body [get64 signatures [mul j 16]] [get64 signatures [add [mul j 16] 8]] count decoded]] [r_reader_drop body]
+  ]] [r_reader_finish code] [r_reader_finish reader] [r_reader_drop code] [r_reader_drop reader] [drop decoded] [drop signatures] [return machine]
+ ]]
+ [fn r_web_vm_drop v [machine:m] [
+  [let functions [getm machine 1]] [for j 0 [r_refvec_len functions] [[let function [getm [getm functions 1] j]] [drop [getm function 1]] [drop [getm function 0]] [drop function]]]
+  [r_refvec_drop functions] [drop [getm machine 3]] [drop [getm machine 2]] [drop machine] [ret]
+ ]]
+ [fn r_web_vm_memory m [machine:m] [[return [getm machine 3]]]]
+ [fn r_web_vm_steps u64 [machine:m] [[return [get64 [getm machine 2] 8]]]]
+])

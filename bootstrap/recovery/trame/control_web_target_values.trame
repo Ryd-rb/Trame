@@ -1,0 +1,34 @@
+!s2 (name RecoveryControlWebTargetValues decls [
+ [fn r_wt_original m [] [[return '!w1 (abi web-mailbox/1 bounds (pages 1 queue 2 input 32 output 128 commands 4 tickets 0) nodes [(id press kind button parent ~ label Press width 0 height 0) (id output kind output parent ~ label Output width 0 height 0)] routes [(from press trigger activate ok tick bad ~)] capabilities [] lifecycle (suspend pause overflow reject-new failure visible-stop stale ignore dispose revoke) logic (kind rules initial [[counter 3]] steps [(on tick guard + writes [[counter [addw counter 1]]] emit [[text output [decimal counter]]] redraw -)] view [[text output [hex4 counter]]]) observables [state tree accessibility effects focus commands logicalTicks] progress fair-drain))']]]
+ [fn r_wt_function m [c:m index inputs:m outputs:m parameters:m steps:m site returned:m] [
+  [let out [r_buffer c 256 4194304]] [r_buffer_text c out '[fn f'] [r_buffer_nat c out index] [r_buffer_text c out ' ['] [r_buffer_text c out inputs] [r_buffer_text c out '] ['] [r_buffer_text c out outputs] [r_buffer_text c out '] c'] [r_buffer_nat c out index]
+  [r_buffer_text c out ' [[b ['] [r_buffer_text c out parameters] [r_buffer_text c out '] ['] [r_buffer_text c out steps] [r_buffer_text c out '] [s'] [r_buffer_nat c out site] [r_buffer_text c out ' ret ['] [r_buffer_text c out returned] [r_buffer_text c out ']]]]]'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_wt_expansion m [c:m] [
+  [let pick '[s0 [[v0 bool]] [eq] [p0 [u32 \'0\']]] [s1 [[v1 bool]] [and] [v0 [bool +]]] [s2 [[v2 u32]] [select] [v1 [u32 \'1\'] [u32 \'0\']]]']
+  [let f0 [r_wt_function c 0 'u32 u16 u16' 'u32' '[p0 u32] [p1 u16] [p2 u16]' pick 3 'v2']]
+  [let f1 [r_wt_function c 1 'u32 u16 u16' 'u16' '[p0 u32] [p1 u16] [p2 u16]' '[s0 [[v0 u16]] [addw] [p2 [u16 \'1\']]]' 1 'v0']]
+  [let f2 [r_wt_function c 2 'u16' 'u16' '[p0 u16]' '' 0 'p0']] [let f3 [r_wt_function c 3 'u16' 'u16' '[p0 u16]' '' 0 'p0']]
+  [let out [r_buffer c 1024 4194304]] [r_buffer_text c out '!s1 (name Web entry f0 decls ['] [r_buffer_text c out f0] [r_buffer_byte c out 32] [r_buffer_text c out f1] [r_buffer_byte c out 32] [r_buffer_text c out f2] [r_buffer_byte c out 32] [r_buffer_text c out f3] [r_buffer_text c out '])']
+  [drop f0] [drop f1] [drop f2] [drop f3] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_wt_fixture m [c:m] [
+  [let out [r_refs c 4]] [let p [r_web_rules_read c [r_wt_original] -]] [let expansion [r_wt_expansion c]] [let graph [r_checked_web_expansion p expansion]] [let product [r_web_wasm_product p graph]]
+  [putm out 0 p] [putm out 1 expansion] [putm out 2 graph] [putm out 3 product] [return out]
+ ]]
+ [fn r_wt_drop v [fixture:m] [[r_web_product_drop [getm fixture 3]] [r_web_graph_drop [getm fixture 2]] [drop [getm fixture 1]] [r_web_rules_drop [getm fixture 0]] [drop fixture] [ret]]]
+ [fn r_wt_bad v [c:m caught:m status:m detail:m] [
+  [let problem [getm caught 0]] [r_test c [ne problem nil] detail] [if [ne status nil] [[r_test c [r_bytes_equal [getm problem 1] status] 'web target negative diagnostic class differs']]] [ret]
+ ]]
+ [fn r_wt_replace m [c:m raw:m needle:m replacement:m] [
+  [let at [r_test_find c raw needle 0]] [let out [r_buffer c 0 [add [sub [len raw] [len needle]] [len replacement]]]] [r_buffer_bytes c out raw 0 at] [r_buffer_text c out replacement] [let past [add at [len needle]]] [r_buffer_bytes c out raw past [sub [len raw] past]] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_wt_verify v [fixture:m expansion:m image:m map:m sites:m] [[let graph [r_verify_web_wasm [getm fixture 0] expansion image map sites]] [r_web_graph_drop graph] [ret]]]
+ [fn r_wt_checked v [p:m expansion:m] [[let graph [r_checked_web_expansion p expansion]] [r_web_graph_drop graph] [ret]]]
+ [fn r_wt_package m [c:m fixture:m] [
+  [let files [r_refs c 11]] [putm files 0 [r_wt_original]] [putm files 1 [r_alloc c 8]] [put64 [getm files 1] 0 [len [getm files 0]]]
+  [putm files 2 [getm fixture 1]] [let product [getm fixture 3]] [putm files 3 [getm product 0]] [putm files 4 [getm product 2]] [putm files 5 [r_web_page_pin]] [putm files 6 [getm product 1]] [putm files 7 [r_web_expected_adapter [getm fixture 0] [getm product 0]]]
+  [let evidence [r_alloc c 56]] [for j 0 6 [[put64 evidence [mul j 8] [len [getm files [add j 2]]]]]] [put64 evidence 48 12] [putm files 8 evidence] [putm files 9 '!1 (format trame.single/1 target web-app/1)'] [putm files 10 '!1 (format trame.package/1)'] [return files]
+ ]]
+ [fn r_wt_package_drop v [files:m] [[drop [getm files 1]] [drop [getm files 7]] [drop [getm files 8]] [drop files] [ret]]]
+])

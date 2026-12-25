@@ -1,0 +1,34 @@
+!s2 (name RecoveryWebTargetProduct decls [
+ [fn r_web_section v [c:m image:m id bytes:m] [
+  [r_buffer_byte c image id] [r_web_uleb c image [len bytes]] [r_buffer_text c image bytes]
+  [r_need c [le [r_buffer_len image] 4194304] r_unsupported 0 0 'W2 Wasm exceeds4MiB'] [ret]
+ ]]
+ [fn r_web_section_finish v [c:m image:m id buffer:m] [[let bytes [r_buffer_finish c buffer]] [r_web_section c image id bytes] [drop bytes] [ret]]]
+ [fn r_web_function_body v [c:m code:m bytes:m] [[r_web_uleb c code [len bytes]] [r_buffer_text c code bytes] [ret]]]
+ [fn r_web_wasm_product m [p:m graph:m] [
+  [let c [getm p 0]] [r_web_batch_bounds p] [let pure [r_web_pure_functions graph]] [let count [add [r_refvec_len pure] 2]] [let sites 0]
+  [for j 0 [r_refvec_len pure] [[set sites [add sites [div [len [getm [r_refvec_get c pure j] 3]] 16]]]]]
+  [r_need c [le sites 65536] r_unsupported 0 0 'W2 expanded site limit exceeded']
+  [let tickets [r_web_tickets_base p]] [r_need c [le [add tickets [mul [get64 [getm p 3] 40] 4]] [mul [get64 [getm p 3] 0] 65536]] r_invalid 0 0 'W2 fixed memory layout exceeds pages']
+  [let product [r_refs c 3]] [let image [r_buffer c 4096 8388608]] [r_buffer_text c image '\u{0}asm\u{1}\u{0}\u{0}\u{0}']
+  [let types [r_buffer c 256 8388608]] [r_web_uleb c types count] [for j 0 [r_refvec_len pure] [[r_buffer_text c types [getm [r_refvec_get c pure j] 0]]]]
+  [r_buffer_text c types '\u{60}\u{1}\u{7f}\u{1}\u{7f}\u{60}\u{4}\u{7f}\u{7f}\u{7f}\u{7f}\u{4}\u{7f}\u{7f}\u{7f}\u{7f}'] [r_web_section_finish c image 1 types]
+  [let declarations [r_buffer c 256 4194304]] [r_web_uleb c declarations count] [for j 0 count [[r_web_uleb c declarations j]]] [r_web_section_finish c image 3 declarations]
+  [let memory [r_buffer c 16 32]] [r_buffer_byte c memory 1] [r_buffer_byte c memory 1] [r_web_uleb c memory [get64 [getm p 3] 0]] [r_web_uleb c memory [get64 [getm p 3] 0]] [r_web_section_finish c image 5 memory]
+  [let exports [r_buffer c 32 64]] [r_buffer_text c exports '\u{2}\u{6}memory\u{2}\u{0}\u{8}dispatch\u{0}'] [r_web_uleb c exports [add [r_refvec_len pure] 1]] [r_web_section_finish c image 7 exports]
+  [let code [r_buffer c 4096 8388608]] [r_web_uleb c code count] [for j 0 [r_refvec_len pure] [[r_web_function_body c code [getm [r_refvec_get c pure j] 1]]]]
+  [let allocator [r_web_allocator c [get64 [getm p 3] 40] tickets]] [let dispatcher [r_web_dispatcher p [r_refvec_len pure]]]
+  [r_web_function_body c code allocator] [r_web_function_body c code dispatcher] [drop allocator] [drop dispatcher] [r_web_section_finish c image 10 code]
+  [putm product 0 [r_buffer_finish c image]] [putm product 1 [r_web_site_map graph pure]] [putm product 2 [r_web_sites_record graph]] [r_web_pure_drop pure] [return product]
+ ]]
+ [fn r_verify_web_wasm m [p:m expansion:m wasm:m map:m sites:m] [
+  [let c [getm p 0]] [let graph [r_checked_web_expansion p expansion]] [let expected [r_web_wasm_product p graph]]
+  [let actual [r_refs c 3]] [putm actual 0 wasm] [putm actual 1 map] [putm actual 2 sites] [let caught [r_refs c 1]]
+  [attempt [r_web_wasm_compare c expected actual] caught] [let problem [getm caught 0]] [drop caught] [drop actual] [r_web_product_drop expected]
+  [if [ne problem nil] [[r_web_graph_drop graph] [raise problem]]] [return graph]
+ ]]
+ [fn r_web_wasm_compare v [c:m expected:m actual:m] [
+  [r_compare_bytes c [getm expected 0] [getm actual 0] 'complete W2 Wasm cold functions allocator and dispatcher']
+  [r_compare_bytes c [getm expected 1] [getm actual 1] 'W2 expanded occurrence and physical instruction map'] [r_compare_bytes c [getm expected 2] [getm actual 2] 'W2 expanded site record'] [ret]
+ ]]
+])

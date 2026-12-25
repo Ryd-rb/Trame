@@ -1,0 +1,47 @@
+!s2 (name RecoveryWebTargetCommands decls [
+ [fn r_web_dispatch_command v [w:m p:m command:m function allocator] [
+  [let c [getm p 0]] [let input [get64 [getm p 3] 16]] [let output [get64 [getm p 3] 24]] [let e [getm command 1]] [let fields [getm command 0]] [let tag [get64 fields 0]] [let target [get64 fields 8]]
+  [let copying [eq tag 7]] [let header [select copying 16 12]] [let type [r_web_expr_type e]] [let op [r_web_expr_op e]] [let at [get64 fields 16]]
+  [r_need c [both [ge tag 1] [le tag 7]] r_invalid 0 at 'W2 dispatcher command outside finite binding']
+  [r_web_state w [r_refvec_len [getm p 9]]] [r_web_call w function] [r_web_S w 9]
+  [if [eq type r_web_bool] [[r_web_C w 1] [r_web_S w 10]] [
+   [if [eq tag 4] [[r_web_C w 3] [r_web_S w 10]] [
+    [if [eq type r_web_color] [[r_web_C w 7] [r_web_S w 10]] [
+     [if [eq op 13] [[r_web_C w 4] [r_web_S w 10]] [
+      [if [eq op 1] [[r_web_C w [len [getm [getm e 1] 1]]] [r_web_S w 10]] [
+       [r_need c [eq op 12] r_invalid 0 at 'W2 dispatcher expression format unknown'] [r_web_C w 1] [r_web_S w 10] [let power 10]
+       [for j 1 5 [[r_web_C w [sub power 1]] [r_web_G w 9] [r_web_lt w] [r_web_If w] [r_web_C w [add j 1]] [r_web_S w 10] [r_web_End w] [set power [mul power 10]]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [r_web_C w [add input output]] [r_web_G w 7] [r_web_G w 10] [r_web_add w] [r_web_C w header] [r_web_add w] [r_web_lt w] [r_web_fail w 2 input]
+  [if copying [[r_web_C w target] [r_web_call w allocator] [r_web_S w 8] [r_web_G w 8] [r_web_eqz w] [r_web_fail w 2 input]]]
+  [r_web_G w 7] [r_web_C w tag] [r_web_W w 0] [r_web_G w 7] [r_web_G w 10] [r_web_C w [sub header 8]] [r_web_add w] [r_web_W w 4] [r_web_G w 7] [r_web_C w target] [r_web_W w 8]
+  [if copying [[r_web_G w 7] [r_web_G w 8] [r_web_W w 12]]] [r_web_next w header]
+  [if [eq type r_web_bool] [[r_web_byte_local w 9]] [
+   [if [eq op 1] [[let text [getm [getm e 1] 1]] [for j 0 [len text] [[r_web_byte_constant w [get8 text j]]]]] [
+    [if [eq op 12] [
+     [let digit 5] [while [gt digit 0] [
+      [set digit [sub digit 1]] [if [ne digit 0] [[r_web_C w digit] [r_web_G w 10] [r_web_lt w] [r_web_If w]]]
+      [r_web_G w 9] [for j 0 digit [[r_web_quotient_code w]]] [r_web_S w 11]
+      [r_web_G w 7] [r_web_G w 11] [r_web_G w 11] [r_web_quotient_code w] [r_web_C w 10] [r_web_mul w] [r_web_sub w] [r_web_C w 48] [r_web_add w] [r_web_memory w 0x3a 0] [r_web_next w 1]
+      [if [ne digit 0] [[r_web_End w]]]
+     ]]
+    ] [
+     [if [eq op 13] [[for j 0 4 [[r_web_G w 9] [r_web_C w [mul [sub 3 j] 4]] [r_web_op w 0x76] [r_web_hex_finish w]]]] [
+      [r_need c [eq type r_web_color] r_invalid 0 at 'W2 dispatcher content has no selected format']
+      [if [ne tag 4] [[r_web_byte_constant w 35]]]
+      [for channel 0 3 [
+       [let width [select [eq channel 1] 6 5]] [let shift [select [eq channel 0] 11 [select [eq channel 1] 5 0]]]
+       [r_web_G w 9] [r_web_C w shift] [r_web_op w 0x76] [r_web_C w [sub [shl 1 width] 1]] [r_web_op w 0x71] [r_web_S w 11]
+       [r_web_G w 11] [r_web_C w [sub 8 width]] [r_web_op w 0x74] [r_web_G w 11] [r_web_C w [sub [mul 2 width] 8]] [r_web_op w 0x76] [r_web_add w] [r_web_S w 10]
+       [if [eq tag 4] [[r_web_byte_local w 10]] [[r_web_G w 10] [r_web_C w 4] [r_web_op w 0x76] [r_web_hex_finish w] [r_web_G w 10] [r_web_hex_finish w]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]] [ret]
+ ]]
+])

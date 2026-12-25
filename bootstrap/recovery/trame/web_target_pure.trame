@@ -1,0 +1,77 @@
+!s2 (name RecoveryWebTargetPure decls [
+ [fn r_web_pure_literal v [c:m code:m value] [[r_buffer_byte c code 0x41] [r_web_sleb32 c code value] [ret]]]
+ [fn r_web_pure_argument v [c:m code:m operands:m offset at] [
+  [let local [get64 operands [add offset 8]]]
+  [if [ne local r_none] [[r_buffer_byte c code 0x20] [r_web_uleb c code local]] [
+   [r_need c [both [eq [get64 operands [add offset 24]] 0] [le [get64 operands [add offset 16]] 4294967295]] r_invalid 0 at 'W2 pure Wasm literal exceedsi32']
+   [r_web_pure_literal c code [get64 operands [add offset 16]]]
+  ]] [ret]
+ ]]
+ [fn r_web_pure_store v [c:m code:m local] [[r_buffer_byte c code 0x21] [r_web_uleb c code local] [ret]]]
+ [fn r_web_quotient10 v [c:m code:m] [
+  [r_web_pure_literal c code 52429] [r_buffer_byte c code 0x6c] [r_web_pure_literal c code 10] [r_buffer_byte c code 0x76] [r_web_pure_literal c code 9] [r_buffer_byte c code 0x76] [ret]
+ ]]
+ [fn r_web_signature m [c:m inputs outputs] [
+  [let out [r_buffer c 32 4096]] [r_buffer_byte c out 0x60] [r_web_uleb c out inputs] [for j 0 inputs [[r_buffer_byte c out 0x7f]]] [r_web_uleb c out outputs] [for j 0 outputs [[r_buffer_byte c out 0x7f]]] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_web_pure_function m [graph:m fnindex] [
+  [let c [getm graph 0]] [let f [r_function graph fnindex]] [let out [r_refs c 4]]
+  [putm out 0 [r_web_signature c [div [len [getm f 3]] 8] [div [len [getm f 4]] 8]]]
+  [let code [r_buffer c 256 4194304]] [let spans [r_buffer c 64 1048576]] [let instructions [getm [r_block graph f 0] 3]]
+  [for j 0 [r_refvec_len instructions] [
+   [let i [r_refvec_get c instructions j]] [let h [getm i 0]] [let at [get64 h r_ins_begin]] [let opcode [get64 h r_ins_opcode]] [let operands [getm i 3]] [let dest [get64 h r_ins_destination]]
+   [r_buffer_u64 c spans [r_buffer_len code]]
+   [if [eq opcode 3] [
+    [for k 0 [div [len operands] 32] [[r_web_pure_argument c code operands [mul k 32] [r_function_begin f]]]] [r_buffer_byte c code 0x0b]
+   ] [
+    [if [eq opcode 26] [
+     [r_web_pure_argument c code operands 0 at] [r_buffer_byte c code 4] [r_buffer_byte c code 0x40] [r_web_pure_argument c code operands 32 at] [r_web_pure_store c code dest] [r_buffer_byte c code 5] [r_web_pure_argument c code operands 64 at] [r_web_pure_store c code dest] [r_buffer_byte c code 0x0b]
+    ] [
+     [if [eq opcode 11] [
+      [r_need c [eq [len operands] 64] r_invalid 0 at 'W2 division requires a selected constant divisor']
+      [r_need c [both [eq [get64 operands 40] r_none] [eq [get64 operands 56] 0]] r_invalid 0 at 'W2 division requires a selected constant divisor']
+      [let divisor [get64 operands 48]] [r_need c [either [eq divisor 1] [either [eq divisor 10] [either [eq divisor 100] [eq divisor 1000]]]] r_invalid 0 at 'W2 division constant outside decimal conversion']
+      [r_web_pure_argument c code operands 0 at] [while [gt divisor 1] [[r_web_quotient10 c code] [set divisor [div divisor 10]]]] [r_web_pure_store c code dest]
+     ] [
+      [if [eq opcode 12] [
+       [r_need c [eq [len operands] 64] r_invalid 0 at 'W2 remainder requires divisor10'] [r_need c [both [eq [get64 operands 40] r_none] [both [eq [get64 operands 48] 10] [eq [get64 operands 56] 0]]] r_invalid 0 at 'W2 remainder requires divisor10']
+       [r_web_pure_argument c code operands 0 at] [r_web_pure_argument c code operands 0 at] [r_web_quotient10 c code] [r_web_pure_literal c code 10] [r_buffer_byte c code 0x6c] [r_buffer_byte c code 0x6b] [r_web_pure_store c code dest]
+      ] [
+       [for k 0 [div [len operands] 32] [[r_web_pure_argument c code operands [mul k 32] at]]]
+       [let selected [select [eq opcode 13] 0x6a [select [eq opcode 14] 0x6b [select [eq opcode 15] 0x6c [select [eq opcode 19] 0x71 [select [eq opcode 20] 0x45 [select [eq opcode 21] 0x73 [select [eq opcode 22] 0x72 [select [eq opcode 23] 0x49 [select [eq opcode 24] 0x46 [select [eq opcode 25] 0x4d 0]]]]]]]]]]]
+       [r_need c [ne selected 0] r_invalid 0 at 'W2 pure Wasm opcode outside selected lowering'] [r_buffer_byte c code selected]
+       [if [both [ge opcode 13] [le opcode 15]] [[r_web_pure_literal c code 65535] [r_buffer_byte c code 0x71]]] [r_web_pure_store c code dest]
+      ]]
+     ]]
+    ]]
+   ]] [r_buffer_u64 c spans [r_buffer_len code]]
+  ]]
+  [let bytes [r_buffer_finish c code]] [putm out 2 bytes] [putm out 3 [r_buffer_finish c spans]]
+  [let body [r_buffer c 64 4194304]] [let steps [sub [r_refvec_len instructions] 1]] [r_buffer_byte c body [select [ne steps 0] 1 0]]
+  [if [ne steps 0] [[r_web_uleb c body steps] [r_buffer_byte c body 0x7f]]] [r_buffer_text c body bytes] [putm out 1 [r_buffer_finish c body]] [return out]
+ ]]
+ [fn r_web_pure_functions m [graph:m] [
+  [let c [getm graph 0]] [let out [r_refvec c 0 [r_refvec_len [getm graph 4]]]] [for fnindex 0 [r_refvec_len [getm graph 4]] [[r_refvec_push c out [r_web_pure_function graph fnindex]]]] [return out]
+ ]]
+ [fn r_web_pure_drop v [functions:m] [
+  [let data [getm functions 1]] [for j 0 [r_refvec_len functions] [[r_web_product_drop [getm data j]]]] [r_refvec_drop functions] [ret]
+ ]]
+ [fn r_web_site_map m [graph:m functions:m] [
+  [let c [getm graph 0]] [let out [r_buffer c 4096 16777216]]
+  [for fnindex 0 [r_refvec_len [getm graph 4]] [
+   [let f [r_function graph fnindex]] [let instructions [getm [r_block graph f 0] 3]]
+   [for j 0 [r_refvec_len instructions] [
+    [let h [getm [r_refvec_get c instructions j] 0]] [r_buffer_u64 c out 0] [r_buffer_u64 c out fnindex] [r_buffer_u64 c out 0] [r_buffer_u64 c out j]
+    [r_buffer_u64 c out [get64 h r_ins_begin]] [r_buffer_u64 c out [get64 h r_ins_end]] [r_buffer_u64 c out 0] [r_buffer_u64 c out 0]
+   ]]
+  ]]
+  [for j 0 [r_refvec_len functions] [[r_buffer_text c out [getm [r_refvec_get c functions j] 3]]]] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_web_sites_record m [graph:m] [
+  [let c [getm graph 0]] [let out [r_buffer c 2048 4194304]] [let first +] [r_buffer_text c out '!1 (format trame.sites/1 sites [']
+  [for fnindex 0 [r_refvec_len [getm graph 4]] [
+   [let f [r_function graph fnindex]] [let instructions [getm [r_block graph f 0] 3]]
+   [for j 0 [r_refvec_len instructions] [[if [not first] [[r_buffer_byte c out 32]]] [set first -] [r_buffer_text c out '[Web '] [r_buffer_text c out [getm f 1]] [r_buffer_byte c out 32] [r_buffer_text c out [getm [r_refvec_get c instructions j] 1]] [r_buffer_byte c out 93]]]
+  ]] [r_buffer_text c out '])'] [return [r_buffer_finish c out]]
+ ]]
+])

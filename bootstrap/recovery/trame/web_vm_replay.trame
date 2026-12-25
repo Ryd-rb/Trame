@@ -1,0 +1,19 @@
+!s2 (name RecoveryWebVMReplay decls [
+ [fn r_replay_web_observations u64 [p:m expansion:m wasm:m map:m sites:m events:m] [
+  [let c [getm p 0]] [let graph [r_verify_web_wasm p expansion wasm map sites]] [r_web_graph_drop graph] [let actual [r_web_vm c wasm 100000000]] [let memory [r_web_vm_memory actual]] [let arena [r_web_arena p]] [let expected_state [getm p 9]]
+  [for observation 0 [r_refvec_len events] [
+   [let event [r_refvec_get c events observation]] [let kind [getm event 1]] [let fields [getm event 0]]
+   [if [not [either [r_bytes_equal kind 'dispatch'] [either [r_bytes_equal kind 'suspend'] [either [r_bytes_equal kind 'resume'] [r_bytes_equal kind 'dispose-input']]]]] [[continue]]]
+   [let input [getm event 2]] [r_need c [le [len input] [get64 [getm p 3] 16]] r_invalid observation 0 'private web replay input exceeds grant']
+   [copy memory 0 input 0 [len input]] [let reply [r_web_vm_dispatch actual [get64 fields 40] 0 [len input] [get64 fields 32]]]
+   [let output [r_web_reply p memory reply [get64 fields 32]]] [r_need c [eq [get64 reply 0] 0] r_divergence observation 0 'actual W2 dispatcher rejected an admitted rules transition']
+   [r_compare_bytes c [getm event 3] output 'actual W2 reply versus original rules/host commands'] [drop output] [drop reply]
+   [if [r_bytes_equal kind 'dispatch'] [[set expected_state [getm event 5]]]]
+   [for j 0 [r_refvec_len expected_state] [
+    [let value [r_web_u32 c memory [add [add arena 4] [mul j 4]]]] [r_need c [eq value [r_web_number [r_refvec_get c expected_state j]]] r_divergence observation j 'actual W2 state differs from original rules transition']
+   ]]
+   [let tag [get64 fields 40]] [let expected [select [eq tag 2] 2 [select [eq tag 4] 3 1]]]
+   [r_need c [eq [r_web_u32 c memory arena] expected] r_divergence observation arena 'actual W2 lifecycle phase differs']
+  ]] [let steps [r_web_vm_steps actual]] [r_web_vm_drop actual] [return steps]
+ ]]
+])

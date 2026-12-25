@@ -1,0 +1,57 @@
+!s2 (name RecoveryWebAssetAdapter decls [
+ [fn r_web_node_kind u64 [c:m name:m] [
+  [if [r_bytes_equal name 'input'] [[return 1]]] [if [r_bytes_equal name 'button'] [[return 2]]] [if [r_bytes_equal name 'output'] [[return 3]]] [if [r_bytes_equal name 'status'] [[return 4]]] [if [r_bytes_equal name 'canvas'] [[return 5]]] [if [r_bytes_equal name 'group'] [[return 6]]] [if [r_bytes_equal name 'list'] [[return 7]]] [if [r_bytes_equal name 'item'] [[return 8]]] [if [r_bytes_equal name 'check'] [[return 9]]]
+  [r_fail c r_internal 0 0 'checked web node kind absent from reviewed adapter'] [return 0]
+ ]]
+ [fn r_web_trigger_kind u64 [c:m name:m] [
+  [if [r_bytes_equal name 'commitHex4'] [[return 1]]] [if [r_bytes_equal name 'inputU16'] [[return 2]]] [if [r_bytes_equal name 'activate'] [[return 3]]] [if [r_bytes_equal name 'toggle'] [[return 4]]] [if [r_bytes_equal name 'text'] [[return 5]]] [if [r_bytes_equal name 'resize'] [[return 6]]] [if [r_bytes_equal name 'focus'] [[return 7]]] [if [r_bytes_equal name 'submit'] [[return 8]]] [if [r_bytes_equal name 'key'] [[return 9]]] [if [r_bytes_equal name 'pointer'] [[return 10]]] [if [r_bytes_equal name 'composition'] [[return 11]]]
+  [r_fail c r_internal 0 0 'checked web trigger absent from reviewed adapter'] [return 0]
+ ]]
+ [fn r_web_port_kind u64 [c:m name:m] [
+  [if [r_bytes_equal name 'copy'] [[return 1]]] [if [r_bytes_equal name 'download'] [[return 2]]] [if [r_bytes_equal name 'fetch'] [[return 3]]] [if [r_bytes_equal name 'store'] [[return 4]]]
+  [r_fail c r_internal 0 0 'checked web port absent from reviewed adapter'] [return 0]
+ ]]
+ [fn r_web_label_scalars m [c:m text:m] [
+  [r_web_scalar_text c text] [let out [r_buffer c 64 33554432]] [let cursor 0]
+  [while [lt cursor [len text]] [
+   [let first [get8 text cursor]] [set cursor [add cursor 1]]
+   [if [lt first 128] [[r_buffer_u64 c out first] [continue]]]
+   [let count [select [lt first 224] 1 [select [lt first 240] 2 3]]] [let value [and first [select [eq count 1] 31 [select [eq count 2] 15 7]]]]
+   [for j 0 count [[set value [or [shl value 6] [and [get8 text cursor] 63]]] [set cursor [add cursor 1]]]] [r_buffer_u64 c out value]
+  ]] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_web_adapter_data m [p:m wasm:m] [
+  [let c [getm p 0]] [let out [r_buffer c 256 4194304]] [r_buffer_byte c out 91]
+  [for j 0 6 [[r_buffer_nat c out [get64 [getm p 3] [mul j 8]]] [r_buffer_byte c out 44]]] [r_buffer_nat c out [len wasm]] [r_buffer_text c out ',"']
+  [let digest [r_sha256_hex c wasm]] [r_buffer_text c out digest] [drop digest] [r_buffer_text c out '",[']
+  [for j 0 [r_refvec_len [getm p 4]] [
+   [if [ne j 0] [[r_buffer_byte c out 44]]] [let node [r_web_at p 4 j]] [let fields [getm node 0]] [r_buffer_byte c out 91] [r_buffer_nat c out [r_web_node_kind c [getm node 2]]] [r_buffer_byte c out 44]
+   [r_buffer_nat c out [select [eq [get64 fields 0] r_none] 0 [add [get64 fields 0] 1]]] [r_buffer_byte c out 44] [r_buffer_nat c out [get64 fields 8]] [r_buffer_byte c out 44] [r_buffer_nat c out [get64 fields 16]] [r_buffer_text c out ',[']
+   [let scalars [r_web_label_scalars c [getm node 3]]] [for k 0 [div [len scalars] 8] [[if [ne k 0] [[r_buffer_byte c out 44]]] [r_buffer_nat c out [get64 scalars [mul k 8]]]]] [drop scalars] [r_buffer_text c out ']]']
+  ]] [r_buffer_text c out '],[']
+  [for j 0 [r_refvec_len [getm p 6]] [
+   [if [ne j 0] [[r_buffer_byte c out 44]]] [let route [r_web_at p 6 j]] [let fields [getm route 0]] [r_buffer_byte c out 91] [r_buffer_nat c out [get64 fields 0]] [r_buffer_byte c out 44] [r_buffer_nat c out [r_web_trigger_kind c [getm route 1]]] [r_buffer_byte c out 44] [r_buffer_byte c out [select [eq [get64 fields 16] r_none] 48 49]] [r_buffer_byte c out 93]
+  ]] [r_buffer_text c out '],[']
+  [for j 0 [r_refvec_len [getm p 5]] [[if [ne j 0] [[r_buffer_byte c out 44]]] [r_buffer_nat c out [r_web_port_kind c [getm [r_web_at p 5 j] 1]]]]]
+  [r_buffer_text c out ']]'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_web_adapter_marker u64 [c:m text:m] [
+  [let found r_none] [if [ge [len text] 6] [
+   [for at 0 [add [sub [len text] 6] 1] [
+    [if [eq [compare text at '@DATA@' 0 6] [cast i64 0]] [[r_need c [eq found r_none] r_internal 0 at 'reviewed adapter substitution marker count differs'] [set found at]]]
+   ]]
+  ]] [r_need c [ne found r_none] r_internal 0 0 'reviewed adapter substitution marker count differs'] [return found]
+ ]]
+ [fn r_web_expected_adapter m [p:m wasm:m] [
+  [let c [getm p 0]] [let pin [r_web_adapter_pin]] [let at [r_web_adapter_marker c pin]] [let data [r_web_adapter_data p wasm]] [let count [add [sub [len pin] 6] [len data]]]
+  [r_need c [le count 4194304] r_unsupported 0 0 'W2 adapter exceeds4MiB'] [let out [r_buffer c count count]]
+  [r_buffer_bytes c out pin 0 at] [r_buffer_text c out data] [r_buffer_bytes c out pin [add at 6] [sub [len pin] [add at 6]]] [drop data] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_verify_web_assets v [p:m wasm:m page:m adapter:m] [
+  [let c [getm p 0]] [let expected [r_web_expected_adapter p wasm]] [let caught [r_refs c 1]]
+  [attempt [r_web_assets_compare c expected page adapter] caught] [let problem [getm caught 0]] [drop caught] [drop expected] [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+ [fn r_web_assets_compare v [c:m expected:m page:m adapter:m] [
+  [r_compare_bytes c [r_web_page_pin] page 'reviewed immutable browser page'] [r_compare_bytes c expected adapter 'reviewed adapter and independently reconstructed source/Wasm substitution'] [ret]
+ ]]
+])

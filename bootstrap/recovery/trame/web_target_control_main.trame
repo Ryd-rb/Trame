@@ -1,0 +1,17 @@
+!s2 (name RecoveryWebTargetControlMain decls [
+ [fn main u64 [] [
+  [if [ne [os_argc] 1] [[return 4]]] [let c [r_context 1]] [let caught [r_refs c 1]] [let failures 0]
+  [for family 0 4 [
+   [let name [select [eq family 0] 'web-target' [select [eq family 1] 'web-target-assets' [select [eq family 2] 'web-target-vm' 'web-target-vm-pools']]]]
+   [if [eq family 0] [[attempt [r_control_web_target c] caught]]]
+   [if [eq family 1] [[attempt [r_control_web_target_assets c] caught]]]
+   [if [eq family 2] [[attempt [r_control_web_target_vm c] caught]]]
+   [if [eq family 3] [[attempt [r_control_web_target_vm_pools c] caught]]]
+   [if [eq [getm caught 0] nil] [[r_write_text c 1 name] [r_write_text c 1 ' passed\n']] [
+    [set failures [add failures 1]] [r_write_text c 2 name] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_byte c 2 10]
+   ]]
+  ]]
+  [r_write_text c 1 'independent web target public controls; failures '] [r_write_nat c 1 failures] [r_write_text c 1 '; technical only\n']
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]] [drop caught] [return [select [eq failures 0] 0 1]]
+ ]]
+])

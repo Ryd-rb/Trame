@@ -1,0 +1,38 @@
+!s2 (name RecoveryWebTargetValues decls [
+ [fn r_web_scalar u64 [c:m type] [
+  [if [eq type r_web_bool] [[return 1]]]
+  [r_need c [either [eq type r_web_word] [either [eq type r_web_text] [eq type r_web_color]]] r_internal 0 type 'absent web value has no expanded scalar type'] [return 4]
+ ]]
+ [fn r_web_operand m [c:m type local low high] [
+  [let out [r_alloc c 32]] [put64 out 0 type] [put64 out 8 local] [put64 out 16 low] [put64 out 24 high] [return out]
+ ]]
+ [fn r_web_operand_equal b [a:m ai z:m zi] [
+  [if [either [ne [get64 a ai] [get64 z zi]] [ne [get64 a [add ai 8]] [get64 z [add zi 8]]]] [[return -]]]
+  [return [either [ne [get64 a [add ai 8]] r_none] [both [eq [get64 a [add ai 16]] [get64 z [add zi 16]]] [eq [get64 a [add ai 24]] [get64 z [add zi 24]]]]]]
+ ]]
+ [fn r_web_operand_tuple v [c:m actual:m expected:m at] [
+  [r_need c [eq [len actual] [len expected]] r_invalid 0 at 'W2 expanded operand tuple length differs']
+  [for j 0 [div [len actual] 32] [[r_need c [r_web_operand_equal actual [mul j 32] expected [mul j 32]] r_invalid 0 at 'W2 expanded ordered operand/value differs']]] [ret]
+ ]]
+ [fn r_web_uleb v [c:m out:m value] [
+  [let rest value] [while + [[let octet [and rest 127]] [set rest [lsr rest 7]] [r_buffer_byte c out [or octet [select [ne rest 0] 128 0]]] [if [eq rest 0] [[break]]]]] [ret]
+ ]]
+ [fn r_web_sleb32 v [c:m out:m value] [
+  [r_need c [le value 4294967295] r_internal 0 value 'W2 signed literal outside i32 bits']
+  [let rest [bits i64 [select [ge value 2147483648] [or value 0xffffffff00000000] value]]]
+  [while + [
+   [let octet [and [bits u64 rest] 127]] [set rest [asr rest 7]]
+   [let done [either [both [eq rest [cast i64 0]] [eq [and octet 64] 0]] [both [eq rest [bits i64 r_none]] [ne [and octet 64] 0]]]]
+   [r_buffer_byte c out [or octet [select done 0 128]]] [if done [[break]]]
+  ]] [ret]
+ ]]
+ [fn r_web_arena u64 [p:m] [[return [mul [div [add [add [get64 [getm p 3] 16] [get64 [getm p 3] 24]] 3] 4] 4]]]]
+ [fn r_web_tickets_base u64 [p:m] [[return [add [add [r_web_arena p] 4] [mul [r_refvec_len [getm p 9]] 4]]]]]
+ [fn r_web_batch_bounds v [p:m] [
+  [r_web_batch_check p [getm p 11] -]
+  [for j 0 [r_refvec_len [getm p 10]] [[let rule [r_web_at p 10 j]] [r_web_batch_check p [getm rule 3] [ne [get64 [getm rule 0] 8] 0]]]] [ret]
+ ]]
+ [fn r_web_product_drop v [product:m] [
+  [for j 0 [len product] [[drop [getm product j]]]] [drop product] [ret]
+ ]]
+])

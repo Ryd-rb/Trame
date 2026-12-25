@@ -1,0 +1,54 @@
+!s2 (name RecoveryWebTargetDispatch decls [
+ [fn r_web_dispatch_route v [w:m input tag event trigger:m bad:b] [
+  [r_web_G w 0] [r_web_C w tag] [r_web_eq w] [r_web_If w]
+  [r_web_size w [select [either bad [r_bytes_equal trigger 'activate']] 8 [select [r_bytes_equal trigger 'toggle'] 9 10]] input]
+  [r_web_C w [add event 1]] [r_web_S w 4]
+  [if [both [not bad] [not [r_bytes_equal trigger 'activate']]] [
+   [r_web_C w 8] [if [r_bytes_equal trigger 'toggle'] [[r_web_B w]] [[r_web_H w]]] [r_web_S w 5]
+   [if [r_bytes_equal trigger 'toggle'] [[r_web_C w 1] [r_web_G w 5] [r_web_lt w] [r_web_fail w 1 input]]]
+  ]] [r_web_End w] [ret]
+ ]]
+ [fn r_web_dispatcher m [p:m allocator] [
+  [let c [getm p 0]] [let input [get64 [getm p 3] 16]] [let cells [r_refvec_len [getm p 9]]] [let arena [r_web_arena p]] [let tickets [r_web_tickets_base p]] [let w [r_web_code c]]
+  [r_web_G w 1] [r_web_fail w 1 input] [r_web_G w 2] [r_web_C w 8] [r_web_lt w] [r_web_fail w 1 input] [r_web_C w input] [r_web_G w 2] [r_web_lt w] [r_web_fail w 1 input]
+  [r_web_C w 0] [r_web_L w] [r_web_G w 0] [r_web_eq w] [r_web_eqz w] [r_web_fail w 1 input] [r_web_C w 4] [r_web_L w] [r_web_G w 2] [r_web_C w 8] [r_web_sub w] [r_web_eq w] [r_web_eqz w] [r_web_fail w 1 input] [r_web_C w input] [r_web_S w 7]
+  [r_web_G w 0] [r_web_C w 1] [r_web_eq w] [r_web_If w] [r_web_size w 8 input] [r_web_C w arena] [r_web_L w] [r_web_fail w 1 input] [r_web_C w 1] [r_web_S w 12]
+  [for j 0 cells [[r_web_C w [r_web_number [r_web_at p 9 j]]] [r_web_S w [add 13 j]]]] [r_web_C w arena] [r_web_C w 1] [r_web_W w 0] [r_web_Else w]
+  [r_web_G w 0] [r_web_C w 4] [r_web_eq w] [r_web_If w] [r_web_size w 8 input] [r_web_C w arena] [r_web_L w] [r_web_C w 1] [r_web_eq w] [r_web_C w arena] [r_web_L w] [r_web_C w 2] [r_web_eq w] [r_web_op w 0x72] [r_web_eqz w] [r_web_fail w 1 input] [r_web_C w arena] [r_web_C w 3] [r_web_W w 0] [r_web_ok w input] [r_web_End w]
+  [r_web_G w 0] [r_web_C w 3] [r_web_eq w] [r_web_If w] [r_web_size w 8 input] [r_web_C w arena] [r_web_L w] [r_web_C w 2] [r_web_eq w] [r_web_eqz w] [r_web_fail w 1 input] [r_web_C w arena] [r_web_C w 1] [r_web_W w 0] [r_web_ok w input] [r_web_End w]
+  [r_web_C w arena] [r_web_L w] [r_web_C w 1] [r_web_eq w] [r_web_eqz w] [r_web_fail w 1 input] [r_web_G w 0] [r_web_C w 2] [r_web_eq w] [r_web_If w] [r_web_size w 8 input] [r_web_C w arena] [r_web_C w 2] [r_web_W w 0] [r_web_ok w input] [r_web_End w]
+  [for j 0 [r_refvec_len [getm p 6]] [
+   [let route [r_web_at p 6 j]] [let fields [getm route 0]] [let tag [add 256 [mul j 2]]]
+   [r_web_dispatch_route w input tag [get64 fields 8] [getm route 1] -]
+   [if [ne [get64 fields 16] r_none] [[r_web_dispatch_route w input [add tag 1] [get64 fields 16] [getm route 1] +]]]
+  ]]
+  [for j 0 [r_refvec_len [getm p 5]] [
+   [let capability [r_web_at p 5 j]] [let event r_none]
+   [for k 0 [r_refvec_len [getm p 7]] [[if [r_bytes_equal [getm [r_web_at p 7 k] 1] [getm capability 3]] [[set event k]]]]]
+   [r_need c [ne event r_none] r_internal 0 j 'W2 capability result event absent']
+   [r_web_G w 0] [r_web_C w [add 65536 j]] [r_web_eq w] [r_web_If w] [r_web_size w 14 input] [r_web_C w 8] [r_web_L w] [r_web_S w 8] [r_web_G w 8] [r_web_eqz w] [r_web_fail w 1 input]
+   [r_web_C w [get64 [getm p 3] 40]] [r_web_G w 8] [r_web_lt w] [r_web_fail w 1 input] [r_web_C w 12] [r_web_H w] [r_web_S w 5] [r_web_C w 5] [r_web_G w 5] [r_web_lt w] [r_web_fail w 1 input]
+   [r_web_G w 8] [r_web_C w 1] [r_web_sub w] [r_web_S w 8] [r_web_address w 8 tickets] [r_web_L w] [r_web_C w [add j 1]] [r_web_eq w] [r_web_eqz w] [r_web_fail w 1 input] [r_web_address w 8 tickets] [r_web_C w 0] [r_web_W w 0] [r_web_C w [add event 1]] [r_web_S w 4] [r_web_End w]
+  ]]
+  [r_web_G w 4] [r_web_eqz w] [r_web_fail w 1 input] [r_web_G w 4] [r_web_C w 1] [r_web_sub w] [r_web_S w 4]
+  [for j 0 cells [[r_web_C w [add [add arena 4] [mul j 4]]] [r_web_L w] [r_web_S w [add 13 j]]]]
+  [r_web_arguments w cells] [r_web_call w 0] [r_web_S w 6] [r_web_G w 6] [r_web_eqz w] [r_web_fail w 2 input]
+  [for j 0 [r_refvec_len [getm p 10]] [
+   [r_web_G w 6] [r_web_C w [add j 1]] [r_web_eq w] [r_web_If w] [r_web_arguments w cells] [r_web_call w [add j 1]]
+   [let k cells] [while [gt k 0] [[set k [sub k 1]] [r_web_S w [add 13 k]]]]
+   [r_web_C w [get64 [getm [r_web_at p 10 j] 0] 8]] [r_web_S w 12] [r_web_End w]
+  ]] [r_web_End w]
+  [for j 0 cells [[r_web_C w [add [add arena 4] [mul j 4]]] [r_web_G w [add 13 j]] [r_web_W w 0]]]
+  [let function [add 1 [r_refvec_len [getm p 10]]]]
+  [for j 0 [r_refvec_len [getm p 10]] [
+   [let emits [getm [r_web_at p 10 j] 3]] [if [ne [r_refvec_len emits] 0] [
+    [r_web_G w 6] [r_web_C w [add j 1]] [r_web_eq w] [r_web_If w]
+    [for k 0 [r_refvec_len emits] [[r_web_dispatch_command w p [r_refvec_get c emits k] function allocator] [set function [add function 1]]]] [r_web_End w]
+   ]]
+  ]]
+  [r_web_G w 12] [r_web_If w] [for j 0 [r_refvec_len [getm p 11]] [[r_web_dispatch_command w p [r_web_at p 11 j] function allocator] [set function [add function 1]]]] [r_web_End w]
+  [r_need c [eq function allocator] r_internal 0 0 'W2 command function inventory mismatch']
+  [r_web_C w 0] [r_web_C w input] [r_web_G w 7] [r_web_C w input] [r_web_sub w] [r_web_G w 3] [r_web_End w]
+  [let result [r_web_body w [add 9 cells]]] [r_web_code_drop w] [return result]
+ ]]
+])

@@ -1,0 +1,116 @@
+!s2 (name RecoveryWebVMExecute decls [
+ [fn r_wv_count u64 [frame:m] [[return [div [r_buffer_len [getm frame 2]] 8]]]]
+ [fn r_wv_push v [frame:m value] [
+  [let machine [getm frame 0]] [let fields [getm machine 2]] [let c [getm machine 0]]
+  [r_need c [lt [get64 fields 40] 65536] r_unsupported 0 [get64 [getm frame 4] 0] 'W2 private operand pool exhausted']
+  [r_buffer_u64 c [getm frame 2] value] [put64 fields 40 [add [get64 fields 40] 1]] [ret]
+ ]]
+ [fn r_wv_pop u64 [frame:m] [
+  [let machine [getm frame 0]] [let c [getm machine 0]] [let count [r_wv_count frame]]
+  [r_need c [ne count 0] r_invalid 0 [get64 [getm frame 4] 0] 'W2 operand underflow']
+  [let stack [getm frame 2]] [let offset [mul [sub count 1] 8]] [let value [get64 [getm stack 1] offset]] [put64 [getm stack 0] 0 offset]
+  [let fields [getm machine 2]] [put64 fields 40 [sub [get64 fields 40] 1]] [return value]
+ ]]
+ [fn r_wv_result m [frame:m outputs] [
+  [let machine [getm frame 0]] [let c [getm machine 0]] [let count [r_wv_count frame]]
+  [r_need c [ge count outputs] r_invalid 0 [get64 [getm frame 4] 0] 'W2 return tuple underflow']
+  [let result [r_bytes_copy c [getm [getm frame 2] 1] [mul [sub count outputs] 8] [mul outputs 8]]]
+  [let fields [getm machine 2]] [put64 fields 40 [sub [get64 fields 40] count]] [put64 fields 32 [sub [get64 fields 32] [div [len [getm frame 1]] 8]]] [put64 fields 24 [sub [get64 fields 24] 1]] [return result]
+ ]]
+ [fn r_wv_label v [frame:m opcode start finish height] [
+  [let depth [get64 [getm frame 4] 8]] [let labels [getm frame 3]] [let offset [mul depth 32]]
+  [put64 labels offset opcode] [put64 labels [add offset 8] start] [put64 labels [add offset 16] finish] [put64 labels [add offset 24] height] [put64 [getm frame 4] 8 [add depth 1]] [ret]
+ ]]
+ [fn r_wv_binary u64 [c:m opcode left right at] [
+  [if [eq opcode 0x46] [[return [select [eq left right] 1 0]]]] [if [eq opcode 0x49] [[return [select [lt left right] 1 0]]]] [if [eq opcode 0x4d] [[return [select [le left right] 1 0]]]]
+  [if [eq opcode 0x6a] [[return [and [add left right] 4294967295]]]] [if [eq opcode 0x6b] [[return [and [subw left right] 4294967295]]]] [if [eq opcode 0x6c] [[return [and [mul left right] 4294967295]]]]
+  [if [eq opcode 0x71] [[return [and left right]]]] [if [eq opcode 0x72] [[return [or left right]]]] [if [eq opcode 0x73] [[return [xor left right]]]]
+  [if [eq opcode 0x74] [[return [and [shl left [and right 31]] 4294967295]]]] [if [eq opcode 0x76] [[return [lsr left [and right 31]]]]]
+  [r_fail c r_invalid 0 at 'W2 execution opcode outside selected subset'] [return 0]
+ ]]
+ [fn r_wv_execute m [frame:m function:m] [
+  [let machine [getm frame 0]] [let c [getm machine 0]] [let counters [getm machine 2]] [let locals [getm frame 1]] [let code [getm function 1]] [let count [div [len code] 48]] [let outputs [get64 [getm function 0] 8]]
+  [let fields [getm frame 4]] [let labels [getm frame 3]] [r_wv_label frame 255 0 [sub count 1] 0]
+  [while [lt [get64 fields 0] count] [
+   [let pc [get64 fields 0]] [let opcode [r_web_vm_instruction code pc 0]] [let value [r_web_vm_instruction code pc 8]] [let at [r_web_vm_instruction code pc 40]]
+   [r_need c [lt [get64 counters 8] [get64 counters 16]] r_unsupported 0 at 'W2 private instruction bound exhausted'] [put64 counters 8 [add [get64 counters 8] 1]]
+   [let next_pc [add pc 1]] [let depth [get64 fields 8]] [let top [mul [sub depth 1] 32]]
+   [if [eq opcode 0x20] [[r_wv_push frame [get64 locals [mul value 8]]]] [
+    [if [eq opcode 0x21] [[put64 locals [mul value 8] [r_wv_pop frame]]] [
+     [if [eq opcode 0x41] [[r_wv_push frame value]] [
+      [if [eq opcode 3] [
+       [r_need c [lt depth 256] r_unsupported 0 at 'W2 control nesting exhausted'] [r_wv_label frame opcode pc [r_web_vm_instruction code pc 24] [r_wv_count frame]]
+      ] [
+       [if [eq opcode 4] [
+        [let condition [ne [r_wv_pop frame] 0]] [let alternate [r_web_vm_instruction code pc 32]]
+        [if [both [not condition] [eq alternate r_none]] [[set next_pc [add [r_web_vm_instruction code pc 24] 1]]] [
+         [r_need c [lt depth 256] r_unsupported 0 at 'W2 control nesting exhausted'] [r_wv_label frame opcode pc [r_web_vm_instruction code pc 24] [r_wv_count frame]] [set next_pc [select condition [add pc 1] [add alternate 1]]]
+        ]]
+       ] [
+        [if [eq opcode 5] [
+         [r_need c [both [ge depth 2] [both [eq [get64 labels top] 4] [eq [r_wv_count frame] [get64 labels [add top 24]]]]] r_invalid 0 at 'W2 else control/stack mismatch']
+         [put64 fields 8 [sub depth 1]] [set next_pc [add [r_web_vm_instruction code pc 24] 1]]
+        ] [
+         [if [eq opcode 0x0b] [
+          [if [eq depth 1] [[r_need c [eq [r_wv_count frame] outputs] r_invalid 0 at 'W2 final stack differs from result tuple'] [return [r_wv_result frame outputs]]]]
+          [r_need c [both [eq [r_wv_count frame] [get64 labels [add top 24]]] [eq pc [get64 labels [add top 16]]]] r_invalid 0 at 'W2 empty control result stack mismatch'] [put64 fields 8 [sub depth 1]]
+         ] [
+          [if [either [eq opcode 0x0c] [eq opcode 0x0d]] [
+           [let taken +] [if [eq opcode 0x0d] [[set taken [ne [r_wv_pop frame] 0]]]]
+           [if taken [
+            [r_need c [lt value depth] r_invalid 0 at 'W2 branch depth outside function'] [let index [sub [sub depth 1] value]] [let target [mul index 32]]
+            [if [eq index 0] [[return [r_wv_result frame outputs]]]]
+            [let height [get64 labels [add target 24]]] [r_need c [ge [r_wv_count frame] height] r_invalid 0 at 'W2 branch stack underflow']
+            [put64 counters 40 [sub [get64 counters 40] [sub [r_wv_count frame] height]]] [put64 [getm [getm frame 2] 0] 0 [mul height 8]] [put64 fields 8 [add index 1]]
+            [if [eq [get64 labels target] 3] [[set next_pc [add [get64 labels [add target 8]] 1]]] [[put64 fields 8 index] [set next_pc [add [get64 labels [add target 16]] 1]]]]
+           ]]
+          ] [
+           [if [eq opcode 0x0f] [[return [r_wv_result frame outputs]]] [
+            [if [eq opcode 0x10] [
+             [let callee [r_refvec_get c [getm machine 1] value]] [let argc [get64 [getm callee 0] 0]] [let args [r_alloc c [mul argc 8]]] [let cursor argc]
+             [while [gt cursor 0] [[set cursor [sub cursor 1]] [put64 args [mul cursor 8] [r_wv_pop frame]]]] [let returned [r_web_vm_evaluate machine value args]] [drop args]
+             [for j 0 [div [len returned] 8] [[r_wv_push frame [get64 returned [mul j 8]]]]] [drop returned]
+            ] [
+             [if [r_web_vm_memory_opcode opcode] [
+              [let writing [either [eq opcode 0x36] [either [eq opcode 0x3a] [eq opcode 0x3b]]]] [let stored 0] [if writing [[set stored [r_wv_pop frame]]]] [let address_value [r_wv_pop frame]]
+              [let address [add address_value [r_web_vm_instruction code pc 16]]] [let width [select [either [eq opcode 0x2d] [eq opcode 0x3a]] 1 [select [either [eq opcode 0x2f] [eq opcode 0x3b]] 2 4]]]
+              [let memory [getm machine 3]] [r_need c [both [le address [len memory]] [le width [sub [len memory] address]]] r_invalid 0 at 'W2 physical memory access outside fixed region']
+              [if writing [[for j 0 width [[put8 memory [add address j] [and [lsr stored [mul j 8]] 255]]]]] [
+               [for j 0 width [[set stored [or stored [shl [get8 memory [add address j]] [mul j 8]]]]]] [r_wv_push frame stored]
+              ]]
+             ] [
+              [if [eq opcode 0x45] [[let tested [r_wv_pop frame]] [r_wv_push frame [select [eq tested 0] 1 0]]] [
+               [let right [r_wv_pop frame]] [let left [r_wv_pop frame]] [r_wv_push frame [r_wv_binary c opcode left right at]]
+              ]]
+             ]]
+            ]]
+           ]]
+          ]]
+         ]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]] [put64 fields 0 next_pc]
+  ]] [r_fail c r_invalid 0 [get64 fields 16] 'W2 function falls beyond its final end'] [return nil]
+ ]]
+ [fn r_web_vm_evaluate m [machine:m ordinal arguments:m] [
+  [let c [getm machine 0]] [r_need c [lt ordinal [r_refvec_len [getm machine 1]]] r_invalid 0 ordinal 'W2 call target missing']
+  [let function [r_refvec_get c [getm machine 1] ordinal]] [let h [getm function 0]] [r_need c [eq [len arguments] [mul [get64 h 0] 8]] r_invalid 0 ordinal 'W2 call argument count differs']
+  [for j 0 [div [len arguments] 8] [[r_need c [le [get64 arguments [mul j 8]] 4294967295] r_invalid 0 ordinal 'W2 physical argument outside i32 bits']]]
+  [let slots [add [get64 h 0] [get64 h 16]]] [let counters [getm machine 2]]
+  [r_need c [both [lt [get64 counters 24] 256] [le slots [sub 262144 [get64 counters 32]]]] r_unsupported 0 ordinal 'W2 private frame/local pool exhausted']
+  [put64 counters 24 [add [get64 counters 24] 1]] [put64 counters 32 [add [get64 counters 32] slots]]
+  [let frame [r_refs c 5]] [putm frame 0 machine] [putm frame 1 [r_alloc c [mul slots 8]]] [copy [getm frame 1] 0 arguments 0 [len arguments]]
+  [putm frame 2 [r_buffer c 64 524288]] [putm frame 3 [r_alloc c 8192]] [putm frame 4 [r_alloc c 24]] [put64 [getm frame 4] 16 ordinal]
+  [let caught [r_refs c 1]] [let out [attempt [r_wv_execute frame function] caught]] [let problem [getm caught 0]] [drop caught]
+  [drop [getm frame 4]] [drop [getm frame 3]] [r_buffer_drop [getm frame 2]] [drop [getm frame 1]] [drop frame]
+  [if [ne problem nil] [[raise problem]]] [return out]
+ ]]
+ [fn r_web_vm_dispatch m [machine:m tag offset length sequence] [
+  [let args [r_alloc [getm machine 0] 32]] [put64 args 0 tag] [put64 args 8 offset] [put64 args 16 length] [put64 args 24 sequence]
+  [let out [r_web_vm_evaluate machine [get64 [getm machine 2] 0] args]] [drop args]
+  [r_need [getm machine 0] [eq [len out] 32] r_internal 0 0 'checked W2 dispatcher result count differs'] [return out]
+ ]]
+])

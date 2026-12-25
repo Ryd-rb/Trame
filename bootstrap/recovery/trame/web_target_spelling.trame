@@ -1,0 +1,59 @@
+!s2 (name RecoveryWebTargetSpelling decls [
+ [fn r_web_scalar_name m [c:m type] [
+  [if [eq type 1] [[return 'bool']]] [if [eq type 4] [[return 'u16']]] [r_need c [eq type 5] r_invalid 0 0 'W2 expansion literal outside its scalar subset'] [return 'u32']
+ ]]
+ [fn r_web_scalar_op m [c:m opcode at] [
+  [if [eq opcode 11] [[return 'div']]] [if [eq opcode 12] [[return 'rem']]]
+  [if [eq opcode 13] [[return 'addw']]] [if [eq opcode 14] [[return 'subw']]] [if [eq opcode 15] [[return 'mulw']]]
+  [if [eq opcode 19] [[return 'and']]] [if [eq opcode 20] [[return 'inv']]] [if [eq opcode 21] [[return 'xor']]] [if [eq opcode 22] [[return 'or']]]
+  [if [eq opcode 23] [[return 'lt']]] [if [eq opcode 24] [[return 'eq']]] [if [eq opcode 25] [[return 'le']]] [if [eq opcode 26] [[return 'select']]]
+  [r_fail c r_invalid 0 at 'W2 canonical step outside selected lowering'] [return nil]
+ ]]
+ [fn r_web_spell_types v [c:m out:m types:m] [
+  [r_buffer_byte c out 91] [for j 0 [div [len types] 8] [[if [ne j 0] [[r_buffer_byte c out 32]]] [r_buffer_text c out [r_web_scalar_name c [get64 types [mul j 8]]]]]] [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn r_web_spell_tuple v [c:m out:m operands:m parameters at] [
+  [r_buffer_byte c out 91]
+  [for j 0 [div [len operands] 32] [
+   [if [ne j 0] [[r_buffer_byte c out 32]]] [let offset [mul j 32]] [let type [get64 operands offset]] [let local [get64 operands [add offset 8]]]
+   [if [ne local r_none] [
+    [r_buffer_text c out [select [lt local parameters] 'p' 'v']] [r_buffer_nat c out [select [lt local parameters] local [sub local parameters]]]
+   ] [
+    [if [eq type 1] [[r_buffer_text c out [select [ne [get64 operands [add offset 16]] 0] '[bool +]' '[bool -]']]] [
+     [r_need c [both [eq [get64 operands [add offset 24]] 0] [either [eq type 4] [eq type 5]]] r_invalid 0 at 'W2 expansion literal outside its scalar subset']
+     [r_buffer_byte c out 91] [r_buffer_text c out [r_web_scalar_name c type]] [r_buffer_text c out ' \''] [r_buffer_nat c out [get64 operands [add offset 16]]] [r_buffer_text c out '\']']
+    ]]
+   ]]
+  ]] [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn r_web_expansion_spelling m [graph:m] [
+  [let c [getm graph 0]] [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!s1 (name Web entry f0 decls [']
+  [for fnindex 0 [r_refvec_len [getm graph 4]] [
+   [if [ne fnindex 0] [[r_buffer_byte c out 32]]] [let f [r_function graph fnindex]] [let at [r_function_begin f]]
+   [r_need c [eq [r_refvec_len [getm f 6]] 1] r_invalid 0 at 'W2 canonical function must have one block']
+   [let instructions [getm [r_block graph f 0] 3]] [let parameters [div [len [getm f 3]] 8]] [let count [r_refvec_len instructions]]
+   [r_buffer_text c out '[fn f'] [r_buffer_nat c out fnindex] [r_buffer_byte c out 32] [r_web_spell_types c out [getm f 3]] [r_buffer_byte c out 32] [r_web_spell_types c out [getm f 4]]
+   [r_buffer_text c out ' c'] [r_buffer_nat c out fnindex] [r_buffer_text c out ' [[b [']
+   [for j 0 parameters [[if [ne j 0] [[r_buffer_byte c out 32]]] [r_buffer_text c out '[p'] [r_buffer_nat c out j] [r_buffer_byte c out 32] [r_buffer_text c out [r_web_scalar_name c [get64 [getm f 3] [mul j 8]]]] [r_buffer_byte c out 93]]]
+   [r_buffer_text c out '] ['] [r_need c [ne count 0] r_invalid 0 at 'W2 canonical function lacks return']
+   [for j 0 [sub count 1] [
+    [if [ne j 0] [[r_buffer_byte c out 32]]] [let i [r_refvec_get c instructions j]] [let h [getm i 0]]
+    [r_need c [both [eq [len [getm i 2]] 8] [both [eq [get64 h r_ins_qualifier] 0] [eq [r_refvec_len [getm i 4]] 0]]] r_invalid 0 [get64 h r_ins_begin] 'W2 canonical step outside selected lowering']
+    [let opname [r_web_scalar_op c [get64 h r_ins_opcode] [get64 h r_ins_begin]]]
+    [r_buffer_text c out '[s'] [r_buffer_nat c out j] [r_buffer_text c out ' [[v'] [r_buffer_nat c out j] [r_buffer_byte c out 32] [r_buffer_text c out [r_web_scalar_name c [get64 [getm i 2] 0]]]
+    [r_buffer_text c out ']] ['] [r_buffer_text c out opname] [r_buffer_text c out '] '] [r_web_spell_tuple c out [getm i 3] parameters at] [r_buffer_byte c out 93]
+   ]]
+   [let term [r_refvec_get c instructions [sub count 1]]] [r_need c [eq [get64 [getm term 0] r_ins_opcode] 3] r_invalid 0 [get64 [getm term 0] r_ins_begin] 'W2 canonical terminator differs']
+   [r_buffer_text c out '] [s'] [r_buffer_nat c out [sub count 1]] [r_buffer_text c out ' ret '] [r_web_spell_tuple c out [getm term 3] parameters at] [r_buffer_text c out ']]]]']
+  ]] [r_buffer_text c out '])'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_web_expansion_check v [p:m graph:m raw:m] [
+  [let c [getm p 0]] [r_web_correspondence p graph] [let expected [r_web_expansion_spelling graph]] [let caught [r_refs c 1]]
+  [attempt [r_compare_bytes c expected raw 'canonical full W2 source expansion'] caught] [let problem [getm caught 0]] [drop caught] [drop expected] [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+ [fn r_checked_web_expansion m [p:m raw:m] [
+  [let c [getm p 0]] [let lengths [r_alloc c 8]] [put64 lengths 0 [len raw]] [let graph [r_source_decode c raw lengths]] [let caught [r_refs c 1]]
+  [attempt [r_web_expansion_check p graph raw] caught] [let problem [getm caught 0]] [drop caught] [if [ne problem nil] [[r_web_graph_drop graph] [raise problem]]] [return graph]
+ ]]
+ [fn r_web_graph_drop v [graph:m] [[let lengths [getm graph 2]] [r_program_drop graph] [drop lengths] [ret]]]
+])

@@ -1,0 +1,127 @@
+!s2 (name RecoveryWebTargetMatch decls [
+ [fn r_wc_constant m [matcher:m type value] [[return [r_web_operand [getm [getm matcher 0] 0] type r_none value 0]]]]
+ [fn r_wc_next m [matcher:m] [
+  [let p [getm matcher 0]] [let c [getm p 0]] [let graph [getm matcher 1]] [let fields [getm matcher 2]]
+  [let f [r_function graph [get64 fields 0]]] [let instructions [getm [r_block graph f 0] 3]] [let pc [get64 fields 8]]
+  [r_need c [lt pc [r_refvec_len instructions]] r_invalid 0 0 'W2 expansion omitted a source operation']
+  [put64 fields 8 [add pc 1]] [return [r_refvec_get c instructions pc]]
+ ]]
+ [fn r_wc_step m [matcher:m opcode type first:m second:m third:m] [
+  [let c [getm [getm matcher 0] 0]] [let i [r_wc_next matcher]] [let h [getm i 0]] [let at [get64 h r_ins_begin]]
+  [let valid [both [eq [get64 h r_ins_opcode] opcode] [both [eq [get64 h r_ins_qualifier] 0] [both [eq [r_refvec_len [getm i 4]] 0] [eq [len [getm i 2]] 8]]]]]
+  [if valid [[set valid [eq [get64 [getm i 2] 0] type]]]]
+  [r_need c valid r_invalid 0 at 'W2 expanded operator qualifier or result differs']
+  [let count [select [ne third nil] 3 [select [ne second nil] 2 1]]] [let args [r_alloc c [mul count 32]]]
+  [copy args 0 first 0 32] [if [ne second nil] [[copy args 32 second 0 32]]] [if [ne third nil] [[copy args 64 third 0 32]]]
+  [r_web_operand_tuple c [getm i 3] args at] [drop args]
+  [return [r_web_operand c type [get64 h r_ins_destination] 0 0]]
+ ]]
+ [fn r_wc_begin v [matcher:m inputs:m outputs:m event_parameters:b] [
+  [let p [getm matcher 0]] [let c [getm p 0]] [let graph [getm matcher 1]] [let fields [getm matcher 2]] [let ordinal [get64 fields 0]]
+  [r_need c [lt ordinal [r_refvec_len [getm graph 4]]] r_invalid 0 0 'W2 expansion omitted function'] [let f [r_function graph ordinal]]
+  [r_need c [both [r_bytes_equal [getm f 3] inputs] [both [r_bytes_equal [getm f 4] outputs] [eq [r_refvec_len [getm f 6]] 1]]] r_invalid 0 [r_function_begin f] 'W2 function signature or one-block structure differs']
+  [put64 fields 8 0] [let base [select event_parameters 2 0]] [let state [getm matcher 3]]
+  [for j 0 [r_refvec_len [getm p 9]] [
+   [let at [mul j 32]] [put64 state at [r_web_scalar c [r_web_type [r_web_at p 9 j]]]] [put64 state [add at 8] [add base j]] [put64 state [add at 16] 0] [put64 state [add at 24] 0]
+  ]] [ret]
+ ]]
+ [fn r_wc_finish v [matcher:m outputs:m] [
+  [let c [getm [getm matcher 0] 0]] [let i [r_wc_next matcher]] [let h [getm i 0]]
+  [r_need c [both [eq [get64 h r_ins_opcode] 3] [both [eq [get64 h r_ins_qualifier] 0] [both [eq [r_refvec_len [getm i 4]] 0] [eq [len [getm i 2]] 0]]]] r_invalid 0 [get64 h r_ins_begin] 'W2 expansion function does not return exactly once']
+  [r_web_operand_tuple c [getm i 3] outputs [get64 h r_ins_begin]]
+  [let graph [getm matcher 1]] [let fields [getm matcher 2]] [let f [r_function graph [get64 fields 0]]]
+  [r_need c [eq [get64 fields 8] [r_refvec_len [getm [r_block graph f 0] 3]]] r_invalid 0 [get64 h r_ins_end] 'W2 expansion has extra cold operations'] [put64 fields 0 [add [get64 fields 0] 1]] [ret]
+ ]]
+ [fn r_wc_literal_number u64 [text:m hexadecimal:b] [
+  [let valid [gt [len text] 0]] [let number 0]
+  [if hexadecimal [[set valid [eq [len text] 4]]] [[set valid [both valid [either [eq [len text] 1] [ne [get8 text 0] 48]]]]]]
+  [if [not valid] [[return r_none]]]
+  [for j 0 [len text] [
+   [let octet [get8 text j]] [let digit r_none]
+   [if [both [ge octet 48] [le octet 57]] [[set digit [sub octet 48]]]]
+   [if [both hexadecimal [both [ge octet 65] [le octet 70]]] [[set digit [add [sub octet 65] 10]]]]
+   [if [eq digit r_none] [[return r_none]]]
+   [if [both [not hexadecimal] [gt number [div [sub 65535 digit] 10]]] [[return r_none]]]
+   [set number [add [mul number [select hexadecimal 16 10]] digit]]
+  ]] [return number]
+ ]]
+ [fn r_wc_text_equal m [matcher:m e:m] [
+  [let c [getm [getm matcher 0] 0]] [let children [getm e 2]] [let a [r_refvec_get c children 0]] [let z [r_refvec_get c children 1]]
+  [let ao [r_web_expr_op a]] [let zo [r_web_expr_op z]] [let left [r_wc_expression matcher a]] [let right [r_wc_expression matcher z]] [let out nil]
+  [if [both [eq ao 1] [eq zo 1]] [
+   [set out [r_wc_constant matcher 1 [select [r_bytes_equal [getm [getm a 1] 1] [getm [getm z 1] 1]] 1 0]]]
+  ] [
+   [if [either [eq ao 1] [eq zo 1]] [
+    [let literal [select [eq ao 1] a z]] [let format [select [eq ao 1] zo ao]] [let scalar [select [eq ao 1] right left]]
+    [r_need c [either [eq format 12] [eq format 13]] r_invalid 0 [get64 [getm e 0] 24] 'W2 text equality format unknown']
+    [let number [r_wc_literal_number [getm [getm literal 1] 1] [eq format 13]]]
+    [if [eq number r_none] [[set out [r_wc_constant matcher 1 0]]] [
+     [let constant [r_wc_constant matcher 4 number]] [set out [r_wc_step matcher 24 1 scalar constant nil]] [drop constant]
+    ]]
+   ] [
+    [if [eq ao zo] [[set out [r_wc_step matcher 24 1 left right nil]]] [
+     [r_need c [both [either [eq ao 12] [eq ao 13]] [either [eq zo 12] [eq zo 13]]] r_invalid 0 [get64 [getm e 0] 24] 'W2 cross text format unknown']
+     [let decimal [select [eq ao 12] left right]] [let hex [select [eq ao 13] left right]]
+     [let low [r_wc_constant matcher 4 1000]] [let high [r_wc_constant matcher 4 9999]]
+     [let lower [r_wc_step matcher 25 1 low decimal nil]] [let upper [r_wc_step matcher 25 1 decimal high nil]] [let range [r_wc_step matcher 19 1 lower upper nil]]
+     [drop low] [drop high] [drop lower] [drop upper]
+     [let accumulated nil] [let divisor 1000]
+     [for j 0 4 [
+      [let divop [r_wc_constant matcher 4 divisor]] [let ten [r_wc_constant matcher 4 10]] [let quotient [r_wc_step matcher 11 4 decimal divop nil]] [let digit [r_wc_step matcher 12 4 quotient ten nil]]
+      [drop divop] [drop ten] [drop quotient]
+      [if [eq j 0] [[set accumulated digit]] [
+       [let sixteen [r_wc_constant matcher 4 16]] [let product [r_wc_step matcher 15 4 accumulated sixteen nil]] [let sum [r_wc_step matcher 13 4 product digit nil]] [drop sixteen] [drop product] [drop digit] [drop accumulated] [set accumulated sum]
+      ]] [set divisor [div divisor 10]]
+     ]]
+     [let same [r_wc_step matcher 24 1 accumulated hex nil]] [set out [r_wc_step matcher 19 1 range same nil]] [drop accumulated] [drop same] [drop range]
+    ]]
+   ]]
+  ]] [drop left] [drop right] [return out]
+ ]]
+ [fn r_wc_expression m [matcher:m e:m] [
+  [let p [getm matcher 0]] [let c [getm p 0]] [let op [r_web_expr_op e]] [let type [r_web_expr_type e]]
+  [if [eq op 0] [[return [r_wc_constant matcher [r_web_scalar c type] [r_web_number [getm e 1]]]]]]
+  [if [eq op 1] [[return [r_wc_constant matcher 4 0]]]]
+  [if [eq op 2] [[return [r_bytes_copy c [getm matcher 3] [mul [get64 [getm e 0] 16] 32] 32]]]]
+  [if [eq op 3] [
+   [let argument [r_web_operand c 4 1 0 0]]
+   [if [eq type r_web_bool] [[let one [r_wc_constant matcher 4 1]] [let result [r_wc_step matcher 24 1 argument one nil]] [drop argument] [drop one] [return result]]]
+   [r_need c [eq type r_web_word] r_invalid 0 [get64 [getm e 0] 24] 'W2 expanded arg has non-wire scalar type'] [return argument]
+  ]]
+  [let children [getm e 2]] [let first [r_refvec_get c children 0]]
+  [if [both [ge op 12] [le op 14]] [[return [r_wc_expression matcher first]]]]
+  [if [both [eq op 10] [eq [r_web_expr_type first] r_web_text]] [[return [r_wc_text_equal matcher e]]]]
+  [let a [r_wc_expression matcher first]] [let z nil] [if [gt [r_refvec_len children] 1] [[set z [r_wc_expression matcher [r_refvec_get c children 1]]]]]
+  [let opcode [select [eq op 4] 20 [select [eq op 5] 19 [select [eq op 6] 22 [select [eq op 7] 21 [select [eq op 8] 13 [select [eq op 9] 14 [select [eq op 10] 24 [select [eq op 11] 23 0]]]]]]]]]
+  [r_need c [ne opcode 0] r_invalid 0 [get64 [getm e 0] 24] 'W2 source expression has no selected scalar lowering']
+  [let result [r_wc_step matcher opcode [r_web_scalar c type] a z nil]] [drop a] [drop z] [return result]
+ ]]
+ [fn r_wc_command v [matcher:m command:m types:m] [
+  [let c [getm [getm matcher 0] 0]] [let result [r_alloc c 8]] [put64 result 0 [r_web_scalar c [r_web_expr_type [getm command 1]]]]
+  [r_wc_begin matcher types result -] [let operand [r_wc_expression matcher [getm command 1]]] [r_wc_finish matcher operand] [drop operand] [drop result] [ret]
+ ]]
+ [fn r_web_correspondence v [p:m graph:m] [
+  [let c [getm p 0]] [let cells [r_refvec_len [getm p 9]]] [let rules [r_refvec_len [getm p 10]]]
+  [r_need c [both [le cells 253] [le rules 4096]] r_unsupported 0 0 'W2 finite binding exceeds253 cells/4096 rules']
+  [let proved [r_prove_web_guards p 1000000]] [let commands [r_refvec_len [getm p 11]]]
+  [for j 0 rules [[set commands [add commands [r_refvec_len [getm [r_web_at p 10 j] 3]]]]]]
+  [r_need c [eq [r_refvec_len [getm graph 4]] [add [add 1 rules] commands]] r_invalid 0 0 'W2 complete function inventory differs']
+  [let matcher [r_refs c 4]] [putm matcher 0 p] [putm matcher 1 graph] [putm matcher 2 [r_alloc c 16]] [putm matcher 3 [r_alloc c [mul cells 32]]]
+  [let types [r_alloc c [mul cells 8]]] [for j 0 cells [[put64 types [mul j 8] [r_web_scalar c [r_web_type [r_web_at p 9 j]]]]]]
+  [let inputs [r_alloc c [add 16 [len types]]]] [put64 inputs 0 5] [put64 inputs 8 4] [copy inputs 16 types 0 [len types]] [let outputs [r_alloc c 8]] [put64 outputs 0 5]
+  [r_wc_begin matcher inputs outputs +] [let event [r_web_operand c 5 0 0 0]] [let choice [r_wc_constant matcher 5 0]]
+  [for j 0 rules [
+   [let rule [r_web_at p 10 j]] [let kind [r_wc_constant matcher 5 [get64 [getm rule 0] 0]]] [let matched [r_wc_step matcher 24 1 event kind nil]] [let guard [r_wc_expression matcher [getm rule 1]]] [let test [r_wc_step matcher 19 1 matched guard nil]] [let selected [r_wc_constant matcher 5 [add j 1]]]
+   [let next_choice [r_wc_step matcher 26 5 test selected choice]] [drop choice] [set choice next_choice] [drop selected] [drop test] [drop guard] [drop matched] [drop kind]
+  ]] [r_wc_finish matcher choice] [drop choice] [drop event]
+  [for j 0 rules [
+   [let rule [r_web_at p 10 j]] [r_wc_begin matcher inputs types +] [let result [r_bytes_copy c [getm matcher 3] 0 [mul cells 32]]] [let writes [getm rule 2]]
+   [for k 0 [r_refvec_len writes] [[let write [r_refvec_get c writes k]] [let value [r_wc_expression matcher [getm write 1]]] [copy result [mul [get64 [getm write 0] 0] 32] value 0 32] [drop value]]]
+   [r_wc_finish matcher result] [drop result]
+  ]]
+  [for j 0 rules [[let emits [getm [r_web_at p 10 j] 3]] [for k 0 [r_refvec_len emits] [[r_wc_command matcher [r_refvec_get c emits k] types]]]]]
+  [for j 0 [r_refvec_len [getm p 11]] [[r_wc_command matcher [r_web_at p 11 j] types]]]
+  [r_need c [eq [get64 [getm matcher 2] 0] [r_refvec_len [getm graph 4]]] r_internal 0 0 'W2 function walk incomplete']
+  [drop outputs] [drop inputs] [drop types] [drop [getm matcher 3]] [drop [getm matcher 2]] [drop matcher] [ret]
+ ]]
+])

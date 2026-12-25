@@ -1,0 +1,13 @@
+!s2 (name RecoveryWebTargetCLI decls [
+ [fn r_web_target_cli b [c:m command:m] [
+  [let correspondence [r_bytes_equal command 'web-rules-correspondence']] [let wasm_check [r_bytes_equal command 'web-rules-wasm']]
+  [if [not [either correspondence wasm_check]] [[return -]]]
+  [if [ne [os_argc] [select wasm_check 7 4]] [[r_usage c]]]
+  [let count [select wasm_check 5 2]] [let files [r_refs c count]]
+  [for j 0 count [[putm files j [r_file_read c [os_arg [add j 2]] [select [eq j 3] 16777216 4194304]]]]]
+  [let p [r_web_rules_read c [getm files 0] -]] [let graph nil]
+  [if wasm_check [[set graph [r_verify_web_wasm p [getm files 1] [getm files 2] [getm files 3] [getm files 4]]]] [[set graph [r_checked_web_expansion p [getm files 1]]]]]
+  [for j 0 count [[let fresh [r_file_read c [os_arg [add j 2]] [select [eq j 3] 16777216 4194304]]] [r_compare_bytes c [getm files j] fresh 'complete external web target input revalidation'] [drop fresh]]]
+  [r_web_graph_drop graph] [r_web_rules_drop p] [for j 0 count [[drop [getm files j]]]] [drop files] [r_success c command 0] [return +]
+ ]]
+])
