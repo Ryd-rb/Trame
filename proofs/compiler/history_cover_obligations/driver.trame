@@ -1,0 +1,96 @@
+!s2 (name HistoryCoverDriver decls [
+ [const hc_tools 'proofs/compiler/history_cover_obligations/tools.trc']
+ [const hc_guide 'proofs/compiler/history_cover_obligations/INTERFACE.md']
+ [fn hc_dependencies m [c:m root:m] [
+  [let path [r_path_join c root hc_tools]] [let raw [r_file_read c path 4194304]] [drop path] [let parser [r_parse_record c raw 0]]
+  [let groups [r_field parser [r_root parser] 'groups']] [let seen [r_map c 512]] [let out [r_buffer c 2048 4194304]]
+  [ss_text c out '!1 (format trame.sources/1 modules ['] [ss_dependency_row c out hc_tools raw] [let group [r_node_get parser groups 32]]
+  [while [ne group 0] [
+   [r_arity parser group 3] [let paths [r_child parser group 2]] [r_list_node parser paths] [let item [r_node_get parser paths 32]]
+   [while [ne item 0] [[si_dependency_file c out root [r_text parser item] seen] [set item [r_node_get parser item 56]]]]
+   [set group [r_node_get parser group 56]]
+  ]]
+  [si_dependency_file c out root hc_guide seen] [si_dependency_file c out root si_guide seen] [si_dependency_file c out root si_tools seen] [si_dependency_file c out root hi_tools seen] [si_dependency_file c out root hi_guide seen] [ss_text c out '])'] [r_parser_drop parser] [drop raw]
+  [let keys [getm seen 1]] [for i 0 [len keys] [[drop [getm keys i]]]] [r_map_drop seen] [return [r_buffer_finish c out]]
+ ]]
+ [fn hc_collect m [c:m frozen:m code:m roots:m] [
+  [let program [getm frozen 3]] [let pairs [r_map c 1156]] [let out [r_buffer c 4096 67108864]] [let ordinal 0]
+
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function bi]]
+    [for ii 0 [r_refvec_len [getm block 3]] [
+     [let step [r_refvec_get c [getm block 3] ii]] [let meta [getm step 0]]
+     [let sop [get64 meta r_ins_opcode]] [let word [get64 meta r_ins_word]] [let top [and [r_load64 c code [mul word 8]] 255]]
+     [let id [hc_id c sop top]]
+     [if [eq [r_map_find c pairs id] r_none] [
+      [let fresh [r_map_insert c pairs id [r_refvec_len roots]]]
+      [r_refvec_push c roots [hc_root c id [hc_cover c sop top]]]
+     ]]
+     [if [ne ordinal 0] [[ss_space c out]]] [ss_text c out '['] [ss_num c out ordinal]
+     [ss_space c out] [ss_num c out [r_function_part function]] [ss_space c out] [ss_num c out fi] [ss_space c out] [ss_num c out bi]
+     [ss_space c out] [ss_num c out [get64 [getm block 0] r_block_ordinal]] [ss_space c out] [ss_num c out ii]
+     [ss_space c out] [ss_num c out word] [ss_space c out] [ss_num c out [get64 meta r_ins_begin]] [ss_space c out] [ss_num c out [get64 meta r_ins_end]]
+     [ss_space c out] [r_atom c out [getm step 1]] [ss_space c out] [ss_num c out sop] [ss_space c out] [ss_num c out top] [ss_space c out] [r_atom c out id] [ss_text c out ']']
+     [set ordinal [add ordinal 1]]
+    ]]
+   ]]
+  ]]
+  [let record [r_buffer c 4096 67108864]] [ss_text c record '!1 (format trame.history-cover-uses/1 site-count '] [ss_num c record ordinal] [ss_text c record ' uses [']
+  [r_buffer_bytes c record [getm out 1] 0 [r_buffer_len out]] [ss_text c record '])']
+  [r_map_drop pairs] [r_buffer_drop out] [return [r_buffer_finish c record]]
+ ]]
+ [fn hc_bundle m [c:m frozen:m code:m dependencies:m tool:m] [
+  [let base [si_bundle c frozen code dependencies tool]] [let a [r_refvec c 40 40]]
+  [for i 0 16 [
+   [let row [r_refvec_get c base i]]
+   [if [eq i 15] [
+    [ss_art c a 'p59-manifest' 'p59-manifest.trc' [getm row 2]]
+   ] [
+    [ss_art c a [getm row 0] [getm row 1] [getm row 2]]
+   ]]
+  ]]
+  [let roots [r_refvec c 40 96]] [let uses [hc_collect c frozen code roots]]
+  [for mode 0 4 [[r_refvec_push c roots [hc_root c [hc_aux_id mode] [hc_aux c mode]]]]]
+  [let count [r_refvec_len roots]] [let shards [div [add count 15] 16]] [ss_need c [le shards 6] 'history cover exceeds six mandatory shards']
+  [ss_art c a 'cover-uses' 'cover-uses.trc' uses]
+  [let link [r_buffer c 2048 4194304]] [ss_text c link '!1 (format trame.history-cover-link/1 originals [']
+  [for i 0 2 [[if [ne i 0] [[ss_space c link]]] [let row [r_refvec_get c base [add 7 [mul i 4]]]] [ss_problem_row c link [getm row 0] [getm row 2]]]]
+  [ss_text c link '] premise-indexes [3 4] status open unproved [pc-to-site-binding correlated-opcode-reachability flag-representation ordered-transition-laws preservation global-history])']
+  [ss_art c a 'cover-link' 'cover-link.trc' [r_buffer_finish c link]] [ss_art c a 'cover-roles' 'cover-roles.trc' nil]
+  [for shard 0 shards [
+   [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 [']
+   [let first [ss_shard_begin count shards shard]] [let past [ss_shard_begin count shards [add shard 1]]]
+   [for i first past [[if [ne i first] [[ss_space c out]]] [ss_text c out [r_refvec_get c roots i]]]]
+   [ss_text c out ']'] [let role [ss_id c 'goals-' shard]] [ss_art c a role [r_concat c role '.trc'] [r_buffer_finish c out]]
+   [set role [ss_id c 'problem-' shard]] [ss_art c a role [r_concat c role '.trc'] nil]
+  ]]
+  [let roles [r_buffer c 2048 4194304]] [ss_text c roles '!1 (format trame.history-cover-roles/1 roles [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c roles]]] [let row [r_refvec_get c a i]] [ss_text c roles '['] [r_atom c roles [getm row 0]] [ss_space c roles] [r_atom c roles [getm row 1]] [ss_text c roles ']']]]
+  [ss_text c roles '])'] [putm [r_refvec_get c a 18] 2 [r_buffer_finish c roles]]
+  [for shard 0 shards [
+   [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 [']
+   [for j 0 13 [
+    [let index j] [if [both [ge j 9] [le j 11]] [[set index [add j 7]]]] [if [eq j 12] [[set index 11]]]
+    [if [ne j 0] [[ss_space c out]]] [let row [r_refvec_get c a index]] [ss_problem_row c out [getm row 0] [getm row 2]]
+   ]]
+   [let goal_index [add 19 [mul shard 2]]] [ss_space c out] [ss_problem_row c out 'goals' [getm [r_refvec_get c a goal_index] 2]] [ss_text c out ']']
+   [putm [r_refvec_get c a [add goal_index 1]] 2 [r_buffer_finish c out]]
+  ]]
+  [let manifest [r_buffer c 2048 4194304]] [ss_text c manifest '!1 (artifacts [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c manifest]]] [let row [r_refvec_get c a i]] [ss_text c manifest '['] [r_atom c manifest [getm row 0]] [ss_space c manifest] [ss_text c manifest [ss_pin c [getm row 2]]] [ss_text c manifest ']']]]
+  [ss_text c manifest '] format trame.history-cover-bundle/1 status open)'] [ss_art c a 'manifest' 'manifest.trc' [r_buffer_finish c manifest]] [return a]
+ ]]
+ [fn hc_cli v [c:m] [
+  [if [both [eq [os_argc] 3] [r_bytes_equal [os_arg 1] 'dependencies']] [[let bytes [hc_dependencies c '']] [r_file_write c [os_arg 2] bytes] [drop bytes] [ret]]]
+  [ss_need c [eq [os_argc] 6] 'usage: history_cover_obligations generate|compare compiler.trc CODE DEPS DIRECTORY']
+  [let generate [r_bytes_equal [os_arg 1] 'generate']] [ss_need c [either generate [r_bytes_equal [os_arg 1] 'compare']] 'unknown simulation command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [let pin [r_sha256_hex c [getm frozen 2]]] [ss_need c [r_bytes_equal pin ss_manifest_pin] 'compiler manifest not frozen original']
+  [let root [r_path_parent c [os_arg 2]]] [let expected [hc_dependencies c root]] [let dependencies [r_file_read c [os_arg 4] 4194304]] [r_compare_bytes c expected dependencies 'exact simulation docs/dependency closure'] [drop expected]
+  [let code [r_file_read c [os_arg 3] 4194304]] [let tool [r_file_read c [os_arg 0] 33554432]] [let artifacts [hc_bundle c frozen code dependencies tool]] [let directory [os_arg 5]]
+  [if generate [[r_fresh_directory c directory]]] [if [not generate] [[let names [os_list directory 40]] [ss_need c [both [ne names nil] [eq [len names] [r_refvec_len artifacts]]] 'simulation directory not closed']]]
+  [for i 0 [r_refvec_len artifacts] [[let row [r_refvec_get c artifacts i]] [let path [r_path_join c directory [getm row 1]]] [if generate [[r_file_write c path [getm row 2]]] [[let actual [r_file_read c path 67108864]] [r_compare_bytes c [getm row 2] actual [getm row 0]] [drop actual]]] [drop path]]]
+  [r_write_text c 1 '!1 (format trame.history-cover-result/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+])
