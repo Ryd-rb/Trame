@@ -70,7 +70,7 @@ once. Both measurements use the same Rust identity, 18 sources, results,
 positions, clocks and 440 image bytes. The saving is 1,551 tokens (45.8%)
 on this packet using tiktoken 0.12.0 with `o200k_base`.
 
-Reproduce with `python tools/context-cost.py VOCABULARY --rebuild` using
+Reproduce with `context-cost VOCABULARY --rebuild` using
 the [pinned offline vocabulary](../../benchmarks/tokens/README.md).
 The tool reconstructs the discarded draft only for this exact public
 fixture and checks both digests. The comparison excludes instructions,

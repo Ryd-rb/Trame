@@ -4,14 +4,17 @@ A development producer for M2 x86-64/1. This is a fixed-base, little-endian inst
 
 ## Use
 
-From the repository root, set CARGO_TARGET_DIR to an absolute .trame-build/rivo-x64. Use a fresh OUT adjacent to a frozen U in a private, exclusively controlled directory.
+Use the checked export command with target `x86-64/1`. For a separate, static comparison run the [Trame disassembly probe](tests/disasm.trame) from the repository root:
 
-```sh
-M=bootstrap/rivo/x64/Cargo.toml
-cargo run --manifest-path "$M" --locked --offline --release -- emit U OUT
-cargo run --manifest-path "$M" --locked --offline --release --example evidence -- U OUT2 EVIDENCE
-python3 bootstrap/rivo/x64/tests/disasm.py "$CARGO_TARGET_DIR/release/rivo-x64" /absolute/path/to/llvm-objdump
+```text
+disasm TRAMEC-NATIVE COMPILER-SHA256 LLVM-OBJDUMP TOOL-SHA256 NEW
 ```
+
+Select both tools by path and independent digest. The probe builds split and packed programs, checks the original UM16 bytes and wraps each region in a single non-executed COFF section. It compares all instruction addresses, bytes and normalized mnemonics from the recovery decoder with the LLVM listing. It keeps both products and logs under the new private directory. This is not a second application checker. Run `disasm --controls` to exercise listing errors without invoking either tool.
+
+## Predecessor interface
+
+The following describes the retired bootstrap API. Use `--legacy` as the last probe argument with the original `rivo-x64` executable instead of the current compiler to require the original producer rows as well.
 
 U contains only source.trame, its exact source.um16, post.trame and plan.trc. The caller supplies post.trame even for identity. The compact plan is, for example,
 

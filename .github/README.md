@@ -6,11 +6,10 @@ Trame is a language for building and checking programs. Its compiler is written 
 
 ## Rebuild the compiler
 
-Use a clean checkout and the [reconstruction guide](../bootstrap/verify/README.md). PowerShell 7.5, Git, MSVC and the Windows SDK build and verify the separate recovery tools. The campaign also checks signature handling and validates generated shaders. Use a fresh session in a private directory.
+Use a clean checkout and the [reconstruction guide](../bootstrap/verify/README.md). Use the Trame startup and campaign executables with their external identities, full Git history, the original token vocabulary, a signature verifier and a shader validator. Choose a fresh session in a private directory.
 
-```powershell
-$run = 'run-' + [guid]::NewGuid().ToString('N')
-./tools/Verify-SelfHost.ps1 -Session $run -Mode All -Jobs 2
+```text
+campaign All --session fresh01 --start-pin SHA256 --jobs 2 --vocabulary FILE
 ```
 
 The independent source interpreter builds C0 from [the ordered modules](../compiler.trc). Each admitted compiler builds the next one from the same sources through C3. The verifier checks the original inputs, compares ordered execution events and checks the full packages and replay. A negative control supplies the same incorrect result twice and requires rejection. Agreement alone cannot establish compiler correctness.

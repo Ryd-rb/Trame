@@ -63,7 +63,7 @@ A token span grants no complete-record acceptance. Offsets beyond zero assume th
 caller has checked the preceding bytes. The scanner can be reused for ordinary
 compact bodies but does not recognize UM16's different line grammar.
 
-The [current controls](../../bootstrap/verify/trials.ps1) exercise the Trame compiler procedures. Historical integration tests in
+The [current controls](../../bootstrap/verify/driver-cases.trame) exercise the Trame compiler procedures. Historical integration tests in
 [lex.rs](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/progress/provisional/self-host/encoder-01/work/tests/lex.rs) execute
 the actual module with the UM-S interpreter and only the linked `byte_at` helper.
 They exercise real source, exact spans, malformed syntax, ASCII classes, Unicode

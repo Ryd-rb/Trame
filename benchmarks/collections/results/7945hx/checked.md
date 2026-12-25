@@ -21,7 +21,7 @@ Each cell gives the median Trame time divided by Rust time, calculated within ea
 | interval_tree | 18 | 4.55× | 5.11× | 4.55× | 5.73× | 4.68× | 4.52× |
 | monotone_queue | 16 | 5.48× | 5.54× | 5.58× | 5.76× | 2.27× | 2.28× |
 
-The four f runs form a [separate profile-guided experiment](#separate-profile-guided-experiment). Training affected both languages. These ratios cannot isolate its effect on Trame. Run [`python ratios.py`](ratios.py) in this directory to reproduce the table from the [two archived batches](#records-and-replay). The script checks the ZIP hashes, matches workload identities and uses exact fractions until display.
+The four f runs form a [separate profile-guided experiment](#separate-profile-guided-experiment). Training affected both languages. These ratios cannot isolate its effect on Trame. Run [`collections 7945hx`](../report.trame) from the repository root to reproduce the table from the [two archived batches](#records-and-replay). The Trame reader checks the ZIP hashes, matches workload identities and uses exact fractions until display.
 
 ## Changes within Trame
 

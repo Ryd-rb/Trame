@@ -1,41 +1,61 @@
 # Clean development reconstruction
 
-[Verify-SelfHost.ps1](../../tools/Verify-SelfHost.ps1) drives the
+[The Trame campaign](../../tools/verify.trame) drives the
 source bootstrap, independent checker, negative controls and application
 replays. Use the same frozen revision for every route. The [historical comparison driver](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/tools/verify.mjs) built a second stage zero and compared both complete chains. Reproduce that comparison in its original checkout. The current recovery and application routes have no dependency on that binary.
 
 ## Prerequisites and use
 
-Use Windows x64, PowerShell 7.5 or newer and a private, quiescent ordinary
-checkout. The one-time tool build uses MSVC x64 and the Windows SDK.
-Set `-VCVars` to an alternate absolute vcvars64.bat if needed. Build
-diagnostics include tool identities, compiler input paths, linker
-library output and maps. Prepare records SHA-256 identities for the actual
-source, included files, object, resolved libraries, map and executable of
-each tool. The native tool build uses the MSVC linker reproducibility
-option (`/Brepro`). See the [PE debug directory](https://learn.microsoft.com/en-us/windows/win32/debug/pe-format#debug-type).
-Prepare rebuilds the launcher, source interpreter and read-only checker
-in three other directories from the same sources. It checks the source,
-header and library bindings and compares every byte of each executable
-before using any of them. A binary mismatch records both hashes and
-the first differing offset. Compiler and linker logs, maps
-and per-run records stay separate from the installed kit.
-Compiler headers and libraries must come from the selected
-MSVC installation and Windows SDK. The Vulkan SDK's spirv-val checks the exact
-emitted modules outside the compiler, with the original Vulkan 1.2
-validation environment. Set `-Validator` to its absolute path as needed.
-Only Device needs a suitable GPU, installed driver, validation layer
-and working presentation session.
+Use an ordinary, private, quiescent Windows x64 checkout with full
+history. The development entry points are [Trame programs](../host/PROFILE.md).
+Use a previously reviewed `start.exe` and an independent external record
+of its SHA-256. Keep a second copy of the exact source identities and
+verify the complete startup and driver binaries before executing them.
+The first executable is an explicit trust input, not a result of a clean
+source build. A fresh checkout alone cannot run it. An alternative path
+from a previously admitted application compiler uses the
+[packet writer and lift](../host/PROFILE.md#cross-build-of-the-startup-program).
 
-```powershell
-$check = './tools/Verify-SelfHost.ps1'
-& $check -Session fresh01 -Mode Prepare
-& $check -Session fresh01 -Mode Controls
-& $check -Session fresh01 -Mode Recovery
-& $check -Session fresh01 -Mode Programs
-& $check -Session fresh01 -Mode Install
-& $check -Session fresh01 -Mode Device
+The current tools require no MSVC compiler, SDK headers or external linker.
+For repository history use a local Git for Windows distribution with its
+Brotli utility. The signature controls exercise the selected OpenSSL
+verification DLL (`--signature-library PATH`) and record its digest;
+the default location is Git for Windows. Storage uses Windows SQLite.
+Select the pinned o200k_base vocabulary via `--vocabulary PATH`.
+The Vulkan SDK's spirv-val validates emitted modules in the Vulkan 1.2
+environment; supply `--validator PATH` if needed. Only Device needs
+a physical GPU, driver, validation layer and presentation session.
+
+Keep the selected startup tool beside the campaign. From the project
+root use a new session name. In these examples STARTUP is the
+independently obtained lowercase digest. To make the driver use
+`start build campaign PRIVATE/campaign.exe`, then verify it with
+`start check campaign PRIVATE/campaign.exe` and the external binding.
+Place the bound startup at `PRIVATE/start.exe`.
+
+```text
+campaign All --session fresh01 --start-pin STARTUP --jobs 2 --vocabulary FILE
 ```
+
+For staged diagnosis, use a *different* fresh name:
+
+```text
+campaign Prepare --session fresh02 --start-pin STARTUP --vocabulary FILE
+campaign Controls --session fresh02
+campaign Recovery --session fresh02
+campaign Programs --session fresh02
+campaign Install --session fresh02
+```
+
+Prepare freezes ordered module packets and complete source identities.
+The two tool builds use separate destinations. The second uses the
+rebuilt startup; both must match before admission. Keep failure logs,
+source and product pins, dependency records and replay evidence outside
+the installed kit. Review the [trust boundaries](../recovery/TRUST.md).
+The interpreter is independently authored, but it shares the structured
+host compiler and Windows adapters with other tools. Reconstructing the
+same startup through the interpreter and the ordinary Trame compiler
+does not independently validate their shared emitter.
 
 Choose a fresh session name each time. Controls and Recovery are
 independent after Prepare. Programs needs all checked generations.
@@ -54,13 +74,13 @@ expected fault masks. The formatter controls check every byte and
 initialization mark, including guard bytes and short buffers.
 
 The current driver always starts at source. For a separate, read-only
-comparison, run `-Mode Compare -Reference DIRECTORY` on a completed
+comparison, run `campaign Compare --session NAME --reference DIRECTORY` on a completed
 recovery session. The reference directory must contain the same
 `compiler.trc` and the prior C0, C1, C2, C3 and confirmed packages.
 The current checker compares all ten directories. It never runs the
 prior executables. To run the original transition with its temporary
 predecessor, use the historical checkout linked above.
-All runs through Install by default. Measure is a separate, explicit
+`All` runs through Install. Measure is a separate, explicit
 invocation after competing work has ended. Use the same frozen inputs.
 
 Install requires Controls, Recovery and Programs to pass with
@@ -119,7 +139,7 @@ No image observations, hidden trials or release authority are involved.
 
 Programs also builds the service-free client, one client with an
 intentionally wrong service digest and one pinned to [the public protocol
-fixture](protocol.cpp). Only the last client may run in the launcher's
+fixture](protocol.trame). Only the last client may run in the launcher's
 `service` mode. It gets a two-process job. The launcher holds the separately
 pinned fixture open and matches the child image by volume and file identity
 before continuing its initial loader event. It rejects missing, additional
@@ -155,9 +175,9 @@ an authenticated request. Timeout or malformed evidence fails the group.
 
 ## Scheduling and campaign boundaries
 
-The default `-Mode All` first freezes the input inventory and builds
+`campaign All` first freezes the input inventory and builds
 the external tools, then starts independent child campaigns. Pass
-`-Jobs 1` through `-Jobs 4` to cap workers (default 3). The driver also
+`--jobs 1` through `--jobs 4` to cap workers (default 3). The driver also
 reserves three GiB for other work and allows 2500 MiB per tool build or
 two GiB per campaign worker. It uses one worker if it cannot estimate
 free memory. Each process receives a fresh temporary directory. Each
@@ -170,10 +190,10 @@ The controls exercise scheduler overlap where two workers fit, an
 intentional nonzero exit, distinct output streams and duplicate-label
 refusal. They also replay the original proof and lowering vectors, check
 the frozen systems examples and perform synthetic statistical checks with
-`tools/Compare.ps1 -SelfTest`. This last command measures no candidate.
-Use `tools/Compare.ps1 FILE` for arithmetic on the chapter 8 data format.
+`compare --controls`. This last command measures no candidate.
+Use `compare FILE` for arithmetic on the chapter 8 data format.
 
-The [procedure controls](trials.ps1) call the same original Trame
+The [procedure controls](driver-cases.trame) call the same original Trame
 definitions on the separate development interpreter. Each case supplies
 typed arguments, explicit grants, initialization patches and a finite
 budget. The harness compares returned values, exact initialized bytes,

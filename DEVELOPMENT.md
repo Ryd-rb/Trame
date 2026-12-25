@@ -12,26 +12,26 @@ See [integer compute and device graphs](bootstrap/gpu/COMPUTE.md) for the `!c2` 
 
 ## Resume
 
-Follow [Decision 0004](progress/0004-trame-bootstrap.md) and [Decision 0009](progress/0009-self-hosting.md). Read [ASTRA_PROMPT.txt](ASTRA_PROMPT.txt), [the repository rules](AGENTS.override.md), [AGENTS.md](AGENTS.md), [START_HERE.md](START_HERE.md), [the language guide](design/GUIDE.md) and [the session handbook](handbook/SESSION.md). The lead is the sole journal writer. Use PowerShell 7.5 and Git for current coordination. The coordinator keeps its historical JSON records. Trame inputs and service messages use compact records.
+Follow [Decision 0004](progress/0004-trame-bootstrap.md) and [Decision 0009](progress/0009-self-hosting.md). Read [ASTRA_PROMPT.txt](ASTRA_PROMPT.txt), [the repository rules](AGENTS.override.md), [AGENTS.md](AGENTS.md), [START_HERE.md](START_HERE.md), [the language guide](design/GUIDE.md) and [the session handbook](handbook/SESSION.md). The lead is the sole journal writer. Use the [Trame host tools](bootstrap/host/PROFILE.md) and Git for current coordination. Commands below assume the verified development tools directory is on the path. The coordinator keeps its historical JSON records. Trame inputs and service messages use compact records.
 
-```powershell
+```text
 git status --short --branch
-./tools/Session.ps1 status
-./tools/Session.ps1 provisional list
-./tools/Session.ps1 brief self-host
-./tools/Session.ps1 brief bootstrap-audit
-./tools/Session.ps1 dispatch waves
+session status
+session provisional list
+session brief self-host
+session brief bootstrap-audit
+session dispatch waves
 ```
 
-The journal is the source of the current task state. Check active ownership, each recorded next action, pending review reports, dependencies and unfinished provisional reservations before editing. Inspect the requested work order with `./tools/Session.ps1 brief ID`. A changed shared source pin requires reopening its consumers just as a changed submitted task does. Prior reports, failed cases, submissions and corrections remain in Git. Never reset a working ledger to the archive copy.
+The journal is the source of the current task state. Check active ownership, each recorded next action, pending review reports, dependencies and unfinished provisional reservations before editing. Inspect the requested work order with `session brief ID`. A changed shared source pin requires reopening its consumers just as a changed submitted task does. Prior reports, failed cases, submissions and corrections remain in Git. Never reset a working ledger to the archive copy.
 
 The [compiler source](progress/provisional/self-host/compiler-01/work/README.md), [ordered input list](compiler.trc) and [command inventory](progress/provisional/self-host/compiler-01/work/COMMANDS.md) describe the public development toolchain. Use a draft branch for unfinished work. Keep the independent checker under its own author. Never supply that author with a producer implementation or expected verdict.
 
-`./tools/Project.ps1 sources` checks the compiler and service-free
+`project sources` checks the compiler and service-free
 client lists and their embedded runtime identities. To edit a source set,
 keep its dependency order explicit. Use a quoted 64-digit zero digest as
 a placeholder for a new module. After reviewing the source changes, use
-`./tools/Project.ps1 sources -Refresh` to rewrite stale digests. It binds
+`project sources --refresh` to rewrite stale digests. It binds
 the client source and length table first, updates the runtime and client
 constants in Trame, then records the complete compiler inputs. Review
 and commit these changes together. This operation cannot approve any
@@ -46,24 +46,15 @@ Record the commit and any uncommitted diff, toolchain, profiles, features and in
 
 ## Reproduce
 
-Start in a clean, private checkout on Windows x64. See [reconstruction prerequisites](bootstrap/verify/README.md) for the separate bootstrap and verifier build, signature verification library and shader validator. Choose a new session name for each attempt. The installed compiler emits Windows executables without an SDK, external linker, Rust, Cargo, Node or LLVM.
+Use the [reconstruction procedure](bootstrap/verify/README.md) on Windows x64. Start from an independently bound `start.exe` and `campaign.exe` in the same private directory. Use a fresh checkout, new session name and the original vocabulary. Validate the executable identities outside the installation. Do not copy a digest from an unverified candidate.
 
-```powershell
-$run = 'run-' + [guid]::NewGuid().ToString('N')
-./tools/Verify-SelfHost.ps1 -Session $run -Mode All -Jobs 2
+```text
+campaign All --session fresh01 --start-pin SHA256 --jobs 2 --vocabulary FILE
 ```
 
-The driver builds the independent tools, then schedules Controls alongside Recovery. It binds the original modules, checks C0 before execution and compares each complete C1, C2 and C3 package and its replay. The verifier consumes execution events in order. Separate controls cover rejected programs and altered outputs. Programs rebuilds real applications. Install depends on the preceding results and repeats the self-build with the installed compiler. Keep the reported installation digest outside the kit.
+The driver rebuilds the development tools, runs Controls alongside Recovery where capacity permits and checks the startup products across the development interpreter and ordinary compiler. It binds the original modules, checks C0 before execution and compares each complete C1, C2 and C3 package and its replay. Programs rebuilds real applications. Install depends on the preceding results and repeats the self-build with the installed compiler. Keep the installation digest outside the kit.
 
-Use the same session for physical checks after application admission. Device requires a suitable GPU, validation layer and presentation session. Run Measure only after successful device checks and after builds, profilers and competing work have ended.
-
-```powershell
-./tools/Verify-SelfHost.ps1 -Session $run -Mode Device
-```
-
-```powershell
-./tools/Verify-SelfHost.ps1 -Session $run -Mode Measure
-```
+For authorized physical checks use `campaign Device --session fresh01` after application admission. Device requires a suitable GPU, validation layer and presentation session. Only run `campaign Measure --session fresh01` after successful device checks and after builds, profilers and competing work have ended.
 
 ## Native surface development
 
@@ -71,19 +62,19 @@ Use [checked exports](bootstrap/verify/INSTALLED.md) for standalone CPU and GPU 
 
 ## Evidence and reviews
 
-For a submitted work order use `./tools/Session.ps1 review-copy ID REVIEWER` once as the assigned independent reviewer. Reproduce the checks using the copied subjects and a target directory under the review copy's `build` directory. Record the exact commands, limitations and decision under `progress/reviews`. Keep the lead as sole journal writer. Provisional code is private development work in the sense of release status. Use public synthetic cases there and never store a hidden trial input, answer, credential or private customer record anywhere in this repository.
+For a submitted work order use `session review-copy ID REVIEWER` once as the assigned independent reviewer. Reproduce the checks using the copied subjects and a target directory under the review copy's `build` directory. Record the exact commands, limitations and decision under `progress/reviews`. Keep the lead as sole journal writer. Provisional code is private development work in the sense of release status. Use public synthetic cases there and never store a hidden trial input, answer, credential or private customer record anywhere in this repository.
 
-The repository uses byte-preserving Git attributes. Normal pushes go to `origin/main`. Retire only named, regenerable builds after the relevant reports and sources are safely upstream and no writer remains. The bounded cleanup script supports a dry run with `-WhatIf`. Retain unfamiliar paths for diagnosis.
+The repository uses byte-preserving Git attributes. Normal pushes go to `origin/main`. Retire only named, regenerable builds after the relevant reports and sources are safely upstream and no writer remains. Use `clean --plan` before any authorized `clean --apply` operation. Retain unfamiliar paths for diagnosis.
 
 ## Repository weight
 
-The owner requires sustained low repository size and file count without sacrificing fidelity, verification or unfinished work. Delegate bounded cleanup to one supporting worker in parallel without slowing Trame implementation. Use no scheduled automations for this work.
+The owner requires sustained low repository size and file count without sacrificing fidelity, verification or unfinished work. Use no scheduled automations for this work.
 
-Use `./tools/History.ps1 check` to validate the 18 closed provisional attempts offline. Their 244 files are held byte for byte in `progress/closed-01.tar.br`. Add `-WithGit` to check the original Git tar at `c77b70571fe0645120ca7ef65b09e8eef4db9742`, including paths, modes and contents. These immutable reservations appear in `./tools/Session.ps1 provisional list`. New work uses a separate attempt.
+Use `history check` to validate the 18 closed provisional attempts offline. Their 244 files are held byte for byte in `progress/closed-01.tar.br`. Add `--git` to check the original Git tar at `c77b70571fe0645120ca7ef65b09e8eef4db9742`, including paths, modes and contents. These immutable reservations appear in `session provisional list`. New work uses a separate attempt.
 
 ## Historical replay
 
-`./tools/History.ps1 export -Destination OUT` reconstructs the original design and browser trees from `c39c94f`. `legacy` exports the pre-migration tree at `79a5362`. `restore -Destination OUT -Selection task/attempt` restores a closed experiment from the pinned archive. All three require a fresh location outside any checkout. Archived code is inert data. No command here installs a compiler, issues release permission or changes a prior approval. The full commits must be available locally for historical review.
+`history export OUT` reconstructs the original design and browser trees from `c39c94f`. `legacy` exports the pre-migration tree at `79a5362`. `restore OUT task/attempt` restores a closed experiment from the pinned archive. All three require a fresh location outside any checkout. Archived code is inert data. No command here installs a compiler, issues release permission or changes a prior approval. The full commits must be available locally for historical review.
 
 The [retention record](progress/retirement.json) binds the reference and original approvals. Only those old submissions may draw retired files from Git for digest reconstruction. New claims, edits and reviews cover their own live files. The final [comparison revision](https://github.com/Ryd-rb/Trame/tree/38d482a31bf9d7e7791bc1f37767c46226208dfe) contains the temporary bootstrap and its checks. Use that exact revision in a separate checkout to reproduce the bridge comparison. Older instructions for Rust and Node in evidence, benchmark reports and the frozen handbook refer to their respective historical revisions.
 

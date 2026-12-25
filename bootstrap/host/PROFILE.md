@@ -224,6 +224,9 @@ in compiling or running an installed application.
 | `project kit`, `project inventory`, `project legacy` | Check the original handoff, the current tree or the archived product inventory. |
 | `project sources` | Bind the complete client, embedded digests and compiler manifest. Only `project sources --refresh` updates stale bindings. |
 | `compare FILE`, `compare --controls` | Evaluate the three-metric paired decision or exercise its synthetic controls. |
+| `collections 7945hx`, `collections z2 [--csv]` | Recalculate the public [collection tables](../../benchmarks/collections/results/report.trame) from the four pinned archives, not new measurements. |
+| `wire_cases` | Recheck the public compact vectors against the original records and schema. This development regression does not replace the historical review. |
+| `disasm` | Compare fresh [native regions](../rivo/x64/INTERFACE.md) with a pinned external static disassembler, without executing the regions. |
 | `clean --plan component ID ...`, `clean --plan tools SESSION ...` | Show the named predecessor caches with complete upstream proofs. Use `rejected` for rejected reviews. Only an explicit `--apply` permits retirement. |
 | `focus`, `context-cost` | Derive and measure [development excerpts](../../benchmarks/tokens/README.md) with the checked source scanner. |
 

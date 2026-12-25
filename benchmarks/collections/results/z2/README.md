@@ -64,7 +64,7 @@ The three excluded warmups and every measured pair are part of the fixed harness
 
 ## Reproduction
 
-To recalculate the tables, run `python -B compare.py` from this directory. Use `python -B compare.py --csv` to export the observations for every row in every repeated run. Each archive contains the full timing records, build and run identities, control digests and receipts from the original executable and its peer. The [analysis script](compare.py) verifies the archive digest, executable and schedule bindings before summarizing. Replaying a workload still requires its original executable.
+To recalculate the tables, run `collections z2` from the repository root. Use `collections z2 --csv` to export the observations for every row in every repeated run. Each archive contains the full timing records, build and run identities, control digests and receipts from the original executable and its peer. The [Trame analysis](../observations.trame) verifies the archive digest, executable and schedule bindings before summarizing. Replaying a workload still requires its original executable.
 
 The script also checks workload sizes across archives and requires identical logical ticks and result digests for every matching round count. The final column of the group summary counts ratios that improved. A separated win requires a paired win in every new run and a slower Rust median time per operation in every run of **both** builds than the slowest new Trame median. A separated loss applies the reverse test. Rows that meet neither condition count toward neither total. This extra comparison helps identify wins that depend on the speed of the Rust control. It does not estimate statistical significance.
 

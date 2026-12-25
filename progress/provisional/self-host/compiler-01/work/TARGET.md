@@ -2541,7 +2541,7 @@ and binary to package.trc. The final two stage rows are exactly
 ```
 
 The public test request builder is New-RegionRequest in
-bootstrap/verify/rv64.ps1. The source/preopt and preopt/postopt edges
+bootstrap/verify/region.trame. The source/preopt and preopt/postopt edges
 use portable.trc, identity-source/1 in trame.rv64i-finite-proof/1
 unless the latter is rewritten, then full-state-u16/1 in
 trame.rv64i-finite-proof/2. Target and binary edges use their own cuts,
@@ -2755,7 +2755,7 @@ The producer streams are observations only. The public exchange exercise
 requires complete independent execution of five bound subjects under both
 contracts. It compares all replay bytes and the frozen stage records.
 The separately pinned public verdict must still refuse release. See
-`bootstrap/verify/exchange.ps1` for the process and corruption controls.
+`bootstrap/verify/exchange.trame` for the process and corruption controls.
 
 ## UM16 proposals and private preflight
 
@@ -2863,7 +2863,7 @@ Use the separate checker with `scope observe CONTRACT SOURCE VALUES`
 for general inputs or `scope MODE CONTRACT SOURCE VALUES WORKER MAP`
 for a batch or guarded variant. The worker is an ordinary compact
 program and MAP is the compact sequence of PC pairs. The private
-[exercise](../../../../../bootstrap/verify/scope.ps1) includes the
+[exercise](../../../../../bootstrap/verify/scope.trame) includes the
 read-only Windows SQLite projection, duplicate rows, stale values,
 altered maps, coincident targets and the original public database.
 No specialization is eligible for ordinary M1 release.

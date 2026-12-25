@@ -23,9 +23,9 @@ input to the installed compiler.
 | --- | --- | --- |
 | Native lowering, portable seed, mapped compiler and generated Rust | The [historical bridge](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/bootstrap/portable/examples/stage0.rs) used the mapped predecessor on original files. The independent [recovery path](../../../../../bootstrap/recovery/README.md) starts at source. | Compare both C0 packages and C1 through C3 built by their checked predecessors. Reject substitutions before execution, missing entries, wrong contracts and shortened buffers. |
 | Rebuild and recheck commands, mapped sites and audit probes | `recovery freeze`, `words`, `bootstrap`, `compare`, `check-bound`, `generations`, `corpus` and the separate verification-only build | All 18 original corpus entries, original source positions, untaken arms, terminal events, damaged maps, truncated streams, repeated wrong outputs and disabled production in the verification build. |
-| RIVO installer, environment and per-process peer selection | A pinned installation, internal Trame procedures and separate verification processes. Use [Export-Trame.ps1](../../../../../tools/Export-Trame.ps1) to deliver a checked product. | Verify named originals, admitted product, fresh replay and complete staged delivery. Reject stale pins, partial or additional members, replacement and output collisions. |
+| RIVO installer, environment and per-process peer selection | A pinned installation, internal Trame procedures and separate verification processes. Use [export.trame](../../../../../tools/export.trame) to deliver a checked product. | Verify named originals, admitted product, fresh replay and complete staged delivery. Reject stale pins, partial or additional members, replacement and output collisions. |
 | Protected `tramec` binary | `client/1` from its own descriptor. The installed `tramec.exe` and the development `tramec-native.exe` are distinct. | The private protocol fixture checks valid requests, changed installation, invalid labels, missing service, wrong nonce, excessive output and inconsistent exit. It cannot grant release. |
-| Rust library tests, native library calls, collection labs | The installed Trame sources, `recovery libraries`, `hardware`, [paired source clients](cases/library) and [the native campaign](../../../../../bootstrap/verify/library.ps1) | Exercise ordinary and boundary sizes, missing or short requests, storage reuse, rollback and type errors. The old Rust comparison data and its measurement program remain a separate historical experiment. |
+| Rust library tests, native library calls, collection labs | The installed Trame sources, `recovery libraries`, `hardware`, [paired source clients](cases/library) and [the native campaign](../../../../../bootstrap/verify/library.trame) | Exercise ordinary and boundary sizes, missing or short requests, storage reuse, rollback and type errors. The old Rust comparison data and its measurement program remain a separate historical experiment. |
 
 The default installation contains the compiler, protected client, player
 and fragment sources, two browser templates, the Trame library including
@@ -49,9 +49,9 @@ different tool installation and keeps its original reader and pins.
 | Native bootstrap, driver, portable scalar VM | `windows-x64` for a single closed program or ordered modules. The pure compiler is [build_exe](driver.trame). | Full compiler, calendar, wide pairs, freight, recursion limit, overflow, forward or duplicated dependencies and tampered files. |
 | UM16 encoder, UM16 oracle and observation tools | `um16/1`, `encode-um16 SOURCE`, `run-um16 SOURCE K`, `observe SOURCE` or `observe IMAGE --binary` | All instructions, split, invalid registers and targets, hidden invalid steps, wrong image and complete result, tick and edge streams. |
 | Front, optimizer, native selectors, packers and driver | `rv64i/1`, `x86-64/1`, `aarch64/1` with optional `--plan PLAN` | Re-evaluate the original and selected region for every u16 input. Accept exact pins and reject changed bits. Check the original whenever search finds no admissible improvement. |
-| RV model, hardware lab, powers example, cuts and refinement tools | `rv64-lab/1` and [region campaign](../../../../../bootstrap/verify/rv64.ps1) | Historical requests, alternate profiles, decoded operations, proof witnesses, false histories and changed requests. Region bytes never become OS executables. |
+| RV model, hardware lab, powers example, cuts and refinement tools | `rv64-lab/1` and [region campaign](../../../../../bootstrap/verify/region.trame) | Historical requests, alternate profiles, decoded operations, proof witnesses, false histories and changed requests. Region bytes never become OS executables. |
 | Systems front, scalar compiler, observer and systems checker | `rivo.sys-x64/1` with optional `--job JOB` and retained `--image CODE` | Standalone and linked subjects, scan, echo, encoder, stopped runs, rehashed substitution and mismatched observations. The monitor interprets the actual instruction bytes. |
-| Template evaluator, alignment helper, seed and chain driver | `fragments --out NEW` and `bootstrap SOURCE --job JOB --out NEW` | [Original seed campaign](../../../../../bootstrap/verify/seed.ps1), four programs, three generations, complete source framing, faulty layouts and missing successor. |
+| Template evaluator, alignment helper, seed and chain driver | `fragments --out NEW` and `bootstrap SOURCE --job JOB --out NEW` | [Original seed campaign](../../../../../bootstrap/verify/seed.trame), four programs, three generations, complete source framing, faulty layouts and missing successor. |
 | Scheduled UM-S, systems fixtures and hardware models | `systems/1` and optional `--job JOB`, including named `trame.run/2` entry | Put, task and port vectors, cold procedures, invalid masks, aliases, cancellation, timeout, rollback and faults. Port access stays modeled. |
 | Source migration and compact reader | `migrate FILE`, `syntax FILE`, `canonical FILE` | Exact typed conversion, malformed nested input, trailing data, duplicates and obsolete syntax. |
 | Kernel command, finite evaluator | `kernel/1` and application predicate enumeration | Expanded kernels, independent source and expansion correspondence, invalid signatures and failed predicate replay. |
@@ -66,17 +66,17 @@ different tool installation and keeps its original reader and pins.
 
 * The [independent tools](../../../../../bootstrap/recovery/TRUST.md)
   include the recovery interpreter, read-only checker, pair, adversary,
-  inventory, closure and approval verifiers. Their first compilation uses
-  MSVC C++17 and the Windows SDK. The campaign retains resolved headers,
-  link libraries, maps and identities. That build is separate from all
-  Trame generations. The checked installation needs no MSVC or SDK
-  compiler. The launcher checks process identities and records Windows
+  inventory, closure and approval verifiers. The Trame host compiler builds
+  these separate tools before the application compiler generations.
+  The campaign records the ordered packets and compares complete rebuilt
+  executables. These implementations share the host compiler and OS
+  runtime, not the application checker or producer logic. The launcher checks process identities and records Windows
   loader dependencies. The compiler programs rely on Windows x64, the OS
   loader and explicit OS calls.
 * [Private host functions](../../../../../bootstrap/host/README.md)
   replace the Rust storage, intake, model adapters, charged jobs,
-  assembly, inspection, publication and command handling. PowerShell,
-  .NET, system SQLite, independently installed verification libraries,
+  assembly, inspection, publication and command handling. Windows
+  SQLite, independently installed verification libraries,
   externally pinned services and separately protected roles apply only
   at their declared boundaries. The controls include disposable storage,
   malformed envelopes, interrupted publication and approval refusal.
@@ -86,18 +86,18 @@ different tool installation and keeps its original reader and pins.
   with WebAssembly is required for use of a web product. The adapter runs
   there. Host compilation, reconstruction and nonvisual verification
   require no browser. There are no automated image checks.
-* [Session.ps1](../../../../../tools/Session.ps1) handles the journal,
+* [session.trame](../../../../../tools/session.trame) handles the journal,
   dispatch, reservations, shared bindings and review copies.
-  [Project.ps1](../../../../../tools/Project.ps1) checks kit and product
-  inventories. [History.ps1](../../../../../tools/History.ps1) checks
+  [project.trame](../../../../../tools/project.trame) checks kit and product
+  inventories. [history.trame](../../../../../tools/history.trame) checks
   closed reservations and restores exact Git inputs. Restart, bad
   references, changed approvals, tampered archives and unsafe destinations
   are separate controls. Git is a project and history prerequisite.
   The archived JavaScript role attachments are opaque bytes needed by
   the public exchange receipt. They are never executed.
-* The [bulk runner](../../../../../tools/Verify-SelfHost.ps1) owns
+* The [bulk runner](../../../../../tools/verify.trame) owns
   reconstruction, independent controls, applications, installation and
-  optional physical checks. [Compare.ps1](../../../../../tools/Compare.ps1)
+  optional physical checks. [compare.trame](../../../../../tools/compare.trame)
   handles the paired chapter 8 arithmetic, including invalid data and
   exact sign tails. Run measurements alone. The Rust benchmark harness,
   Cargo manifest starter, generated Rust experiments, Node verification
