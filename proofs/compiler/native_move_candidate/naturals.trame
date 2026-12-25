@@ -1,0 +1,21 @@
+!s2 (name CompilerNativeMoveNaturals decls [
+ [fn r_nmc_append u64 [q:m list term] [
+  [let proof [getm q 0]] [let result [r_p_copy proof list]] [r_p_push proof result term] [return result]
+ ]]
+ [fn r_nmc_closed_in u64 [q:m domains hypotheses node] [
+  [let proof [getm q 0]] [let current [r_p_list proof]] [let empty [r_p_list proof]]
+  [let formula [r_sel_conclusion q node]] [let result node]
+  [for index 0 [r_p_count proof domains] [
+   [set current [r_nmc_append q current [r_p_at proof domains index]]]
+   [set result [r_sel_emit q 'lift' [r_cg_reference proof result] empty current empty formula]]
+  ]]
+  [return [r_msc_weaken q domains hypotheses result]]
+ ]]
+ [fn r_nmc_nonnegative u64 [q:m domains hypotheses natural] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let formula [r_p_apply2 proof 'all' [r_p_text proof 'Nat'] [r_p_apply2 proof 'le' [r_cg_integer proof 0] [r_p_apply1 proof 'toZ' [r_cg_variable proof 0]]]]]
+  [let closed [r_nfc_derive q empty empty formula 0]]
+  [let carried [r_nmc_closed_in q domains hypotheses closed]]
+  [return [r_sel_emit q 'allE' [r_cg_reference proof carried] [r_cg_list1 proof natural] domains hypotheses [r_p_apply2 proof 'le' [r_cg_integer proof 0] [r_p_apply1 proof 'toZ' natural]]]]
+ ]]
+])

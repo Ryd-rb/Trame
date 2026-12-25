@@ -1,0 +1,134 @@
+!s2 (name CompilerNativeMoveFacts decls [
+ [fn r_nmc_check v [q:m term variables depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let c [getm proof 0]]
+  [if [eq [r_p_kind proof term] r_boolean] [[ret]]]
+  [r_need c [eq [r_p_kind proof term] r_list] r_unsupported 0 term 'move term is unsupported']
+  [if [r_p_form proof term 'v' 2] [
+   [let index [r_sel_unsigned q [r_p_at proof term 1]]]
+   [r_need c [lt index variables] r_invalid 0 index 'move variable is absent'] [ret]
+  ]]
+  [if [either [r_p_form proof term 'z' 2] [r_p_form proof term 'n' 2]] [
+   [let text [r_p_string proof [r_p_at proof term 1]]] [ret]
+  ]]
+  [if [r_p_form proof term 'word' 3] [
+   [let width [r_sel_word_sort q [r_sel_unsigned q [r_p_at proof term 1]]]]
+   [r_sel_decimal q [r_p_string proof [r_p_at proof term 2]] -] [ret]
+  ]]
+  [if [r_p_form proof term 'all' 3] [
+   [r_need c [r_p_one_of [r_p_string proof [r_p_at proof term 1]] 'Nat Int'] r_unsupported 0 term 'move quantification supports Nat or Int only']
+   [r_nmc_check q [r_p_at proof term 2] [add variables 1] [add depth 1]] [ret]
+  ]]
+  [let tag [r_p_string proof [r_p_at proof term 0]]] [let count [r_p_count proof term]]
+  [let unary [both [eq count 2] [r_p_one_of tag 'toZ succ uint sint']]]
+  [let binary [both [eq count 3] [r_p_one_of tag 'add sub mul le lt eq and or imp read']]]
+  [let ternary [both [eq count 4] [r_p_one_of tag 'ite put']]]
+  [r_need c [either unary [either binary ternary]] r_unsupported 0 term 'move operator/arity unsupported']
+  [for index 1 count [[r_nmc_check q [r_p_at proof term index] variables [add depth 1]]]] [ret]
+ ]]
+ [fn r_nmc_prepare v [q:m domains hypotheses conclusion] [
+  [let proof [getm q 0]] [let c [getm proof 0]]
+  [r_need c [both [eq [r_p_kind proof domains] r_list] [eq [r_p_kind proof hypotheses] r_list]] r_invalid 0 0 'move D H must be lists']
+  [let count [r_p_count proof domains]]
+  [r_need c [both [le count r_sel_max_domain] [le [r_p_count proof hypotheses] r_sel_max_hypotheses]] r_unsupported 0 0 'move context exceeds limits']
+  [for index 0 count [[r_ssc_sort_shape q [r_p_at proof domains index] 0]]]
+  [for index 0 [r_p_count proof hypotheses] [[r_nmc_check q [r_p_at proof hypotheses index] count 0]]]
+  [r_nmc_check q conclusion count 0]
+  [drop [getm q 5]] [putm q 5 nil] [let definitions [r_alloc c [mul [add count 1] 16]]] [putm q 5 definitions]
+  [for index 0 count [[put64 definitions [mul index 16] r_none]]] [ret]
+ ]]
+ [fn r_nmc_fact u64 [q:m facts formula] [
+  [let proof [getm q 0]]
+  [for index 0 [r_p_count proof facts] [
+   [let node [r_sel_unsigned q [r_p_at proof facts index]]]
+   [if [r_p_equal proof [r_sel_conclusion q node] formula] [[return node]]]
+  ]] [return r_none]
+ ]]
+ [fn r_nmc_add v [q:m facts node] [
+  [let proof [getm q 0]] [let formula [r_sel_conclusion q node]]
+  [if [ne [r_nmc_fact q facts formula] r_none] [[ret]]]
+  [r_need [getm proof 0] [lt [r_p_count proof facts] 256] r_unsupported 0 0 'move derived-fact budget exhausted']
+  [r_p_push proof facts [r_p_number proof node]] [ret]
+ ]]
+ [fn r_nmc_orders u64 [q:m facts] [
+  [let proof [getm q 0]] [let result [r_p_list proof]] [let cursor [r_p_count proof facts]]
+  [while [both [gt cursor 0] [lt [r_p_count proof result] 32]] [
+   [set cursor [sub cursor 1]] [let node [r_sel_unsigned q [r_p_at proof facts cursor]]]
+   [let formula [r_sel_conclusion q node]]
+   [if [either [r_p_form proof formula 'le' 3] [r_p_form proof formula 'lt' 3]] [[r_p_push proof result [r_p_number proof node]]]]
+  ]] [return result]
+ ]]
+ [fn r_nmc_scaled u64 [q:m domains hypotheses conclusion facts] [
+  [let proof [getm q 0]] [let c [getm proof 0]] [let orders [r_nmc_orders q facts]]
+  [let ordinary [r_nfc_linear q domains hypotheses conclusion orders]] [if [ne ordinary r_none] [[return ordinary]]]
+  [if [r_p_truth proof conclusion -] [[return r_none]]]
+  [for index 0 [r_p_count proof orders] [
+   [let node [r_sel_unsigned q [r_p_at proof orders index]]]
+   [let source [r_nfc_order q [r_sel_conclusion q node]]]
+   [for factor 4 9 [
+    [let residual [r_nfc_order q conclusion]]
+    [r_nfc_combine q residual source [sub [cast i64 0] [cast i64 factor]]]
+    [let same +]
+    [for ordinal 0 [get64 residual 8] [[if [ne [get64 residual [add 24 [mul ordinal 16]]] 0] [[set same -]]]]]
+    [let slack [bits i64 [get64 residual 0]]] [drop residual]
+    [if [both same [ge slack [cast i64 0]]] [
+     [let coefficient [r_decimal c factor]] [let tail [r_decimal c [cast u64 slack]]]
+     [let arguments [r_cg_list2 proof [r_p_text proof coefficient] [r_p_text proof tail]]]
+     [drop coefficient] [drop tail] [drop source]
+     [return [r_sel_emit q 'lin' [r_cg_reference proof node] arguments domains hypotheses conclusion]]
+    ]]
+   ]] [drop source]
+  ]] [return r_none]
+ ]]
+ [fn r_nmc_witnesses u64 [q:m domains conclusion] [
+  [let proof [getm q 0]] [let result [r_cg_list1 proof [r_p_apply1 proof 'n' [r_p_text proof '0']]]]
+  [for index 0 [r_p_count proof domains] [
+   [if [r_p_scalar proof [r_p_at proof domains index] 'Nat'] [
+    [let variable [r_cg_variable proof [sub [sub [r_p_count proof domains] 1] index]]]
+    [r_p_push proof result variable]
+   ]]
+  ]]
+  [r_need [getm proof 0] [le [r_p_count proof result] 17] r_unsupported 0 0 'move Nat witness budget exhausted'] [return result]
+ ]]
+ [fn r_nmc_expand_fact v [q:m domains hypotheses facts witnesses node depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [r_nmc_add q facts node] [let formula [r_sel_conclusion q node]]
+  [if [r_p_form proof formula 'and' 3] [
+   [for side 1 3 [
+    [let arm [r_sel_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference proof node] empty domains hypotheses [r_p_at proof formula side]]]
+    [r_nmc_expand_fact q domains hypotheses facts witnesses arm [add depth 1]]
+   ]] [ret]
+  ]]
+  [if [r_p_form proof formula 'imp' 3] [
+   [let antecedent [r_p_at proof formula 1]] [let available [r_nmc_guard q domains hypotheses facts antecedent [add depth 1]]]
+   [if [ne available r_none] [
+    [let body [r_sel_emit q 'impE' [r_cg_references proof node available] empty domains hypotheses [r_p_at proof formula 2]]]
+    [r_nmc_expand_fact q domains hypotheses facts witnesses body [add depth 1]]
+   ]] [ret]
+  ]]
+  [if [both [ne [get64 [getm q 1] 24] 0] [both [lt depth 8] [r_p_form proof formula 'all' 3]]] [
+   [if [not [r_p_scalar proof [r_p_at proof formula 1] 'Nat']] [[ret]]]
+   [for index 0 [r_p_count proof witnesses] [
+    [let witness [r_p_at proof witnesses index]] [let instance [r_nfc_open q [r_p_at proof formula 2] witness 0]]
+    [let body [r_sel_emit q 'allE' [r_cg_reference proof node] [r_cg_list1 proof witness] domains hypotheses instance]]
+    [r_nmc_expand_fact q domains hypotheses facts witnesses body [add depth 1]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_nmc_facts u64 [q:m domains hypotheses conclusion] [
+  [let proof [getm q 0]] [let result [r_p_list proof]] [let witnesses [r_nmc_witnesses q domains conclusion]]
+  [if [ne [get64 [getm q 1] 24] 0] [
+   [for index 0 [r_p_count proof domains] [
+    [if [r_p_scalar proof [r_p_at proof domains index] 'Nat'] [
+     [let bound [r_nmc_nonnegative q domains hypotheses [r_cg_variable proof [sub [sub [r_p_count proof domains] 1] index]]]]
+     [r_nmc_add q result bound]
+    ]]
+   ]]
+  ]]
+  [for pass 0 3 [
+   [for index 0 [r_p_count proof hypotheses] [
+    [let node [r_sel_emit q 'hyp' [r_p_list proof] [r_cg_reference proof index] domains hypotheses [r_p_at proof hypotheses index]]]
+    [r_nmc_expand_fact q domains hypotheses result witnesses node 0]
+   ]]
+  ]] [return result]
+ ]]
+])
