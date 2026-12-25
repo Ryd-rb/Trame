@@ -87,6 +87,90 @@
   [rf_sc_boolean e [select signed 12 2]]
   [rf_patch e done] [ret]
  ]]
+ [fn rf_sc_u128_mul_low_limbs v [e:m args:m] [
+  [rf_arg e args 0 + 0] [rf_emit e 3 0xc08548] [rf_bail e 5]
+  [rf_arg e args 1 + 0] [rf_emit e 3 0xc08548] [rf_bail e 5]
+  [rf_arg e args 0 - 0] [rf_arg e args 1 - 8]
+  [rf_put e 2 1 112]
+  [rf_emit e 3 0xe0f749] [rf_emit e 3 0xd08949]
+  [rf_get e 2 1 112] [ret]
+ ]]
+ [fn rf_sc_u128_div_low_divisor v [e:m args:m] [
+  [rf_arg e args 1 + 11] [rf_emit e 3 0xdb854d] [rf_bail e 5]
+  [rf_arg e args 1 - 8] [rf_emit e 3 0xc0854d] [rf_bail e 4]
+  [rf_arg e args 0 - 11] [rf_put e 11 1 120]
+  [rf_arg e args 0 + 0] [rf_put e 2 1 112]
+  [rf_sc_zero_rdx_div_r8 e] [rf_put e 0 1 128]
+  [rf_get e 0 1 120] [rf_emit e 3 0xf0f749]
+  [rf_get e 8 1 128] [rf_get e 2 1 112] [ret]
+ ]]
+ [fn rf_sc_u128_shift_immediate v [e:m opcode count] [
+  [if [eq count 0] [[ret]]]
+  [if [lt count 64] [
+   [if [eq opcode 16] [
+    [rf_emit e 4 0xc0a40f49] [rf_emit e 1 count]
+    [rf_emit e 3 0xe0c148] [rf_emit e 1 count]
+   ] [
+    [rf_emit e 4 0xc0ac0f4c] [rf_emit e 1 count]
+    [rf_emit e 3 0xe8c149] [rf_emit e 1 count]
+   ]]
+   [ret]
+  ]]
+  [if [eq opcode 16] [
+   [rf_emit e 3 0xc08949]
+   [if [gt count 64] [[rf_emit e 3 0xe0c149] [rf_emit e 1 [sub count 64]]]]
+   [rf_emit e 2 0xc031]
+  ] [
+   [rf_emit e 3 0xc0894c]
+   [if [gt count 64] [[rf_emit e 3 0xe8c148] [rf_emit e 1 [sub count 64]]]]
+   [rf_sc_zero_high e]
+  ]]
+  [ret]
+ ]]
+ [fn rf_sc_u128_movq_pair_from_xmm v [e:m] [
+  [rf_emit e 5 0xc07e0f4866] [rf_emit e 5 0xd07e0f4966] [ret]
+ ]]
+ [fn rf_sc_u128_shift_lower v [e:m opcode] [
+  [rf_emit e 5 0xc06e0f4866] [rf_emit e 5 0xd06e0f4966]
+  [rf_emit e 5 0xcb6e0f4966]
+  [rf_imm e 0 64] [rf_emit e 3 0xd8294c]
+  [rf_emit e 5 0xd86e0f4866]
+  [if [eq opcode 16] [
+   [rf_emit e 4 0xe06f0f66]
+   [rf_emit e 4 0xc1f30f66] [rf_emit e 4 0xd1f30f66]
+   [rf_emit e 4 0xe3d30f66] [rf_emit e 4 0xd4eb0f66]
+  ] [
+   [rf_emit e 4 0xe26f0f66]
+   [rf_emit e 4 0xc1d30f66] [rf_emit e 4 0xd1d30f66]
+   [rf_emit e 4 0xe3f30f66] [rf_emit e 4 0xc4eb0f66]
+  ]]
+  [rf_sc_u128_movq_pair_from_xmm e] [ret]
+ ]]
+ [fn rf_sc_u128_shift_upper v [e:m opcode] [
+  [rf_emit e 4 0x40eb8349] [rf_emit e 5 0xcb6e0f4966]
+  [if [eq opcode 16] [
+   [rf_emit e 5 0xd06e0f4866] [rf_emit e 4 0xd1f30f66]
+   [rf_emit e 5 0xd07e0f4966] [rf_emit e 2 0xc031]
+  ] [
+   [rf_emit e 5 0xc06e0f4966] [rf_emit e 4 0xc1d30f66]
+   [rf_emit e 5 0xc07e0f4866] [rf_sc_zero_high e]
+  ]]
+  [ret]
+ ]]
+ [fn rf_sc_u128_shift v [e:m args:m opcode] [
+  [rf_arg e args 0 - 0] [rf_arg e args 0 + 8]
+  [if [eq [get64 args 40] r_none] [
+   [let count [get64 args 48]]
+   [if [ge count 128] [[rf_bail e 16] [ret]]]
+   [rf_sc_u128_shift_immediate e opcode count] [ret]
+  ]]
+  [rf_arg e args 1 - 11]
+  [rf_emit e 7 0x80fb8149] [rf_bail e 3]
+  [rf_emit e 4 0x40fb8349] [let upper [rf_cc e 3]]
+  [rf_sc_u128_shift_lower e opcode] [let done [rf_cc e 16]]
+  [rf_patch e upper] [rf_sc_u128_shift_upper e opcode]
+  [rf_patch e done] [ret]
+ ]]
  [fn rf_sc_unsigned_product64 v [e:m] [
   [rf_put e 2 1 112]
   [rf_emit e 3 0xe0f749]
@@ -257,6 +341,17 @@
   ]]
   [let width [r_type_width code]] [let signed [r_type_signed code]]
   [if [eq width 128] [
+   [if [eq code 7] [
+    [if [either [eq opcode 16] [eq opcode 17]] [
+     [rf_sc_u128_shift e args opcode] [rf_sc_store e ins] [ret]
+    ]]
+    [if [eq opcode 10] [
+     [rf_sc_u128_mul_low_limbs e args] [rf_sc_store e ins] [ret]
+    ]]
+    [if [eq opcode 11] [
+     [rf_sc_u128_div_low_divisor e args] [rf_sc_store e ins] [ret]
+    ]]
+   ]]
    [if [either [either [eq opcode 8] [eq opcode 9]] [either [eq opcode 13] [eq opcode 14]]] [
     [rf_sc_pair_math e args opcode signed] [rf_sc_store e ins] [ret]
    ]]
