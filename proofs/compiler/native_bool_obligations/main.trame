@@ -1,0 +1,48 @@
+!s2 (name NativeBoolMain decls [
+ [fn cb_value b [b:b low high] [
+  [return [either [both [not b] [both [eq low 0] [eq high 0]]] [both b [both [eq low 1] [eq high 0]]]]]
+ ]]
+ [fn cb_core_check u64 [c:m bytes:m opcode] [
+  [let r [ns_reader c bytes 0 [len bytes]]] [cb_op_core r opcode] [ns_need c [eq [get64 [getm r 2] 0] [len bytes]] 0 'bool: core surplus bytes'] [return 0]
+ ]]
+ [fn cb_bad v [c:m bytes:m opcode] [
+  [let caught [refs 1]] [let ignored [attempt [cb_core_check c bytes opcode] caught]] [let failure [getm caught 0]]
+  [r_need c [both [ne failure nil] [eq [get64 [getm failure 0] 0] r_invalid]] r_internal 0 0 'bool: negative byte control failed']
+ ]]
+ [fn cb_controls v [c:m] [
+  [r_need c [both [cb_value - 0 0] [cb_value + 1 0]] r_internal 0 0 'bool: positive canonical inputs']
+  [r_need c [both [not [cb_value - 256 0]] [both [eq [and 256 255] 0] [ne 256 0]]] r_internal 0 0 'bool: low-byte-only counterexample']
+  [r_need c [both [not [cb_value + 1 1]] [ne 1 0]] r_internal 0 0 'bool: high-limb counterexample']
+  [let hexes [t_split '4821c84c21c2 48f7d048f7d283e00131d2 4831c84c31c2 4809c84c09c2' 32]]
+  [for i 0 4 [
+   [let bytes [t_unhex [getm hexes i]]] [let op [add 19 i]] [let good [cb_core_check c bytes op]]
+   [for j 0 [len bytes] [[let mutant [t_copy bytes]] [put8 mutant j [xor [get8 mutant j] 1]] [cb_bad c mutant op]]]
+   [cb_bad c [slice bytes 0 [sub [len bytes] 1]] op] [cb_bad c [t_cat bytes 'x'] op]
+  ]]
+  [let goals [cb_goals c]] [let p [r_parse_data c goals 0]] [r_arity p [r_root p] 31]
+  [r_need c [t_eq goals [ns_canonical c goals]] r_internal 0 0 'bool: noncanonical goal bytes']
+  [t_print '!1 (format trame.native-bool-controls/1 released ~ status passed)']
+ ]]
+ [fn cb_output_name m [i] [
+  [let names [t_split 'goals.trc problem.trc mapping.trc lengths.bin eq-table.trc if-table.bin' 32]] [return [getm names i]]
+ ]]
+ [fn cb_run u64 [c:m] [
+  [if [both [eq [os_argc] 2] [t_eq [os_arg 1] 'controls']] [[cb_controls c] [return [select [eq [os_flush 1] 0] 0 6]]]]
+  [if [ne [os_argc] 5] [[t_fail 'native_bool_obligations emit|check compiler.trc VERIFIED_PRODUCT_DIR DIR | controls' 2]]]
+  [let checking [t_eq [os_arg 1] 'check']] [if [not [either checking [t_eq [os_arg 1] 'emit']]] [[t_fail 'unknown Bool command' 2]]]
+  [let outputs [cb_generate c [os_arg 2] [os_arg 3]]] [let directory [os_arg 4]] [if [not checking] [[r_fresh_directory c directory]]]
+  [let order [new 48]] [put64 order 0 0] [put64 order 8 4] [put64 order 16 5] [put64 order 24 3] [put64 order 32 2] [put64 order 40 1]
+  [for j 0 6 [
+   [let i [get64 order [mul j 8]]] [let path [r_path_join c directory [cb_output_name i]]]
+   [if checking [
+    [r_compare_bytes c [getm outputs i] [r_file_read c path [select [eq i 5] 67108864 4194304]] 'exact regenerated Bool artifact']
+   ] [
+    [r_file_write c path [getm outputs i]]
+   ]]
+  ]]
+  [t_print '!1 (format trame.native-bool-result/1 provenance unverified released ~ status conditional)'] [return [select [eq [os_flush 1] 0] 0 6]]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [refs 1]] [let code [attempt [cb_run c] caught]] [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]] [return code]
+ ]]
+])
