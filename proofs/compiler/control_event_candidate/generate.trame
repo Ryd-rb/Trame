@@ -1,0 +1,168 @@
+!s2 (name ControlEventCandidate decls [
+ [fn r_ce_lift u64 [proof:m term] [
+  [if [r_p_form proof term 'v' 2] [[return [r_cg_variable proof [add [r_p_index proof [r_p_at proof term 1]] 1]]]]]
+  [if [ne [r_p_kind proof term] r_list] [[return term]]]
+  [let result [r_p_list proof]] [for at 0 [r_p_count proof term] [[r_p_push proof result [r_ce_lift proof [r_p_at proof term at]]]]]
+  [return result]
+ ]]
+ [fn r_ce_replace u64 [proof:m term old replacement] [
+  [if [r_p_equal proof term old] [[return replacement]]]
+  [if [ne [r_p_kind proof term] r_list] [[return term]]]
+  [let result [r_p_list proof]] [for at 0 [r_p_count proof term] [[r_p_push proof result [r_ce_replace proof [r_p_at proof term at] old replacement]]]]
+  [return result]
+ ]]
+ [fn r_ce_reverse u64 [q:m domains hypotheses equality x y] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let refl [r_sc_emit q 'refl' empty empty domains hypotheses [r_p_apply2 proof 'eq' x x]]]
+  [let predicate [r_p_apply2 proof 'eq' [r_cg_variable proof 0] [r_ce_lift proof x]]]
+  [return [r_sc_emit q 'subst' [r_cg_references proof equality refl] [r_cg_list1 proof predicate] domains hypotheses [r_p_apply2 proof 'eq' y x]]]
+ ]]
+ [fn r_ce_back u64 [q:m domains hypotheses before x y equality prior] [
+  [let proof [getm q 0]] [let reverse [r_ce_reverse q domains hypotheses equality x y]]
+  [let predicate [r_ce_replace proof [r_ce_lift proof before] [r_ce_lift proof x] [r_cg_variable proof 0]]]
+  [return [r_sc_emit q 'subst' [r_cg_references proof reverse prior] [r_cg_list1 proof predicate] domains hypotheses before]]
+ ]]
+ [fn r_ce_guard_proof u64 [q:m domains hypotheses family target:b] [
+  [let proof [getm q 0]] [let source [r_sc_hyp q domains hypotheses 9]]
+  [if [not target] [[return source]]]
+  [let equality [r_sc_hyp q domains hypotheses 3]] [let predicate [r_cg_variable proof 0]]
+  [let expected [r_ce_guard proof +]]
+  [if [eq family 2] [[set predicate [r_ce_not proof predicate]] [set expected [r_ce_not proof expected]]]]
+  [return [r_sc_emit q 'subst' [r_cg_references proof equality source] [r_cg_list1 proof predicate] domains hypotheses expected]]
+ ]]
+ [fn r_ce_select_pair u64 [q:m domains hypotheses family goal source target base_proof] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let arm [select [eq family 1] 2 3]]
+  [let chosen_s [r_p_at proof source arm]] [let chosen_t [r_p_at proof target arm]]
+  [let source_guard [r_ce_guard_proof q domains hypotheses family -]]
+  [let target_guard [r_ce_guard_proof q domains hypotheses family +]]
+  [let source_eq [r_sc_emit q 'branch' [r_cg_reference proof source_guard] empty domains hypotheses [r_p_apply2 proof 'eq' source chosen_s]]]
+  [let target_eq [r_sc_emit q 'branch' [r_cg_reference proof target_guard] empty domains hypotheses [r_p_apply2 proof 'eq' target chosen_t]]]
+  [let middle [r_ce_replace proof goal source chosen_s]]
+  [let target_back r_none]
+  [if [r_p_equal proof chosen_s chosen_t] [
+   [set target_back [r_ce_reverse q domains hypotheses target_eq target chosen_t]]
+  ] [
+   [set target_back [r_ce_back q domains hypotheses middle target chosen_t target_eq base_proof]]
+  ]]
+  [return [r_ce_back q domains hypotheses goal source chosen_s source_eq target_back]]
+ ]]
+ [fn r_ce_clock u64 [q:m domains hypotheses family] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let source [r_p_apply1 proof 'succ' [r_cg_variable proof 3]]] [let target [r_p_apply1 proof 'succ' [r_cg_variable proof 2]]]
+  [let refl [r_sc_emit q 'refl' empty empty domains hypotheses [r_p_apply2 proof 'eq' source source]]]
+  [let equality [r_sc_hyp q domains hypotheses [select [eq family 0] 3 6]]]
+  [let predicate [r_p_apply2 proof 'eq' [r_p_apply1 proof 'succ' [r_cg_variable proof 4]] [r_p_apply1 proof 'succ' [r_cg_variable proof 0]]]]
+  [return [r_sc_emit q 'subst' [r_cg_references proof equality refl] [r_cg_list1 proof predicate] domains hypotheses [r_p_apply2 proof 'eq' source target]]]
+ ]]
+ [fn r_ce_assemble u64 [q:m domains hypotheses formulas nodes first count] [
+  [let proof [getm q 0]]
+  [if [eq count 1] [[return [r_p_index proof [r_p_at proof nodes first]]]]]
+  [let half [div count 2]]
+  [let left [r_ce_assemble q domains hypotheses formulas nodes first half]]
+  [let right [r_ce_assemble q domains hypotheses formulas nodes [add first half] [sub count half]]]
+  [return [r_sc_emit q 'andI' [r_cg_references proof left right] [r_p_list proof] domains hypotheses [r_ce_and proof formulas first count]]]
+ ]]
+ [fn r_ce_match_proof u64 [q:m domains hypotheses family] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let s [r_ce_event proof family -]] [let t [r_ce_event proof family +]]
+  [let formulas [r_p_list proof]] [let nodes [r_p_list proof]]
+  [for field 0 6 [
+   [let sg [r_p_apply2 proof 'get' s [r_p_number proof field]]] [let tg [r_p_apply2 proof 'get' t [r_p_number proof field]]]
+   [let sv [r_p_at proof s [add field 1]]] [let tv [r_p_at proof t [add field 1]]]
+   [let se [r_sc_emit q 'proj' empty empty domains hypotheses [r_p_apply2 proof 'eq' sg sv]]]
+   [let te [r_sc_emit q 'proj' empty empty domains hypotheses [r_p_apply2 proof 'eq' tg tv]]]
+   [let source sg] [if [eq field 1] [[set source [r_p_apply2 proof 'read' [r_cg_variable proof [select [eq family 0] 6 8]] sg]]]]
+   [let goal [r_p_apply2 proof 'eq' source tg]]
+   [let middle [r_ce_replace proof goal sg sv]] [let normal [r_ce_replace proof middle tg tv]] [let prior r_none]
+   [if [eq field 1] [[set prior [r_sc_hyp q domains hypotheses 0]]] [
+    [if [eq field 2] [
+     [set prior [r_sc_hyp q domains hypotheses [select [eq family 0] 2 [select [eq family 1] 4 5]]]]
+     [if [ne family 0] [[set prior [r_ce_select_pair q domains hypotheses family normal sv tv prior]]]]
+    ] [
+     [if [eq field 5] [[set prior [r_ce_clock q domains hypotheses family]]] [
+      [set prior [r_ce_reverse q domains hypotheses te tg tv]]
+     ]]
+    ]]
+   ]]
+   [if [either [eq field 1] [either [eq field 2] [eq field 5]]] [[set prior [r_ce_back q domains hypotheses middle tg tv te prior]]]]
+   [set prior [r_ce_back q domains hypotheses goal sg sv se prior]]
+   [r_p_push proof formulas goal] [r_p_push proof nodes [r_p_number proof prior]]
+  ]]
+  [return [r_ce_assemble q domains hypotheses formulas nodes 0 6]]
+ ]]
+ [fn r_ce_done_proof u64 [q:m domains hypotheses family side] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let event [r_ce_event proof family [ne side 0]]]
+  [let clauses [r_ce_clauses proof family]] [let goal [r_p_at proof clauses [add 3 side]]]
+  [let flag [r_cg_variable proof [sub 1 side]]] [let zero [r_p_bool proof -]]
+  [let g3 [r_p_apply2 proof 'get' event [r_p_number proof 3]]] [let g4 [r_p_apply2 proof 'get' event [r_p_number proof 4]]]
+  [let flag_eq [r_sc_hyp q domains hypotheses [add [select [eq family 0] 4 7] side]]]
+  [let e3 [r_sc_emit q 'proj' empty empty domains hypotheses [r_p_apply2 proof 'eq' g3 zero]]]
+  [let e4 [r_sc_emit q 'proj' empty empty domains hypotheses [r_p_apply2 proof 'eq' g4 zero]]]
+  [let m1 [r_ce_replace proof goal flag zero]] [let m2 [r_ce_replace proof m1 g3 zero]] [let closed [r_ce_replace proof m2 g4 zero]]
+  [let result [r_sc_emit q 'eval' empty empty domains hypotheses closed]]
+  [set result [r_ce_back q domains hypotheses m2 g4 zero e4 result]]
+  [set result [r_ce_back q domains hypotheses m1 g3 zero e3 result]]
+  [return [r_ce_back q domains hypotheses goal flag zero flag_eq result]]
+ ]]
+ [fn r_ce_construct u64 [q:m domains hypotheses family] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let clauses [r_ce_clauses proof family]] [let nodes [r_p_list proof]]
+  [let arm_goal [r_p_at proof clauses 0]]
+  [let arm_node r_none]
+  [if [eq family 0] [
+   [set arm_node [r_sc_emit q 'refl' empty empty domains hypotheses arm_goal]]
+  ] [
+   [set arm_node [r_ce_select_pair q domains hypotheses family arm_goal [r_ce_arm proof family -] [r_ce_arm proof family +] r_none]]
+  ]]
+  [r_p_push proof nodes [r_p_number proof arm_node]]
+  [let next_node [r_sc_hyp q domains hypotheses [select [eq family 2] 2 1]]]
+  [if [ne family 0] [[set next_node [r_ce_select_pair q domains hypotheses family [r_p_at proof clauses 1] [r_ce_next proof family -] [r_ce_next proof family +] next_node]]]]
+  [r_p_push proof nodes [r_p_number proof next_node]]
+  [r_p_push proof nodes [r_p_number proof [r_ce_match_proof q domains hypotheses family]]]
+  [r_p_push proof nodes [r_p_number proof [r_ce_done_proof q domains hypotheses family 0]]]
+  [r_p_push proof nodes [r_p_number proof [r_ce_done_proof q domains hypotheses family 1]]]
+  [for side 0 2 [[r_p_push proof nodes [r_p_number proof [r_sc_emit q 'proj' empty empty domains hypotheses [r_p_at proof clauses [add 5 side]]]]]]]
+  [return [r_ce_assemble q domains hypotheses clauses nodes 0 7]]
+ ]]
+ [fn r_ce_counter_proof u64 [q:m domains hypotheses] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let goal [r_ce_counter proof]]
+  [let equality [r_p_at proof goal 1]] [let source [r_p_at proof equality 1]] [let target [r_p_at proof equality 2]] [let value [r_cg_variable proof 0]]
+  [let true_guard [r_sc_emit q 'eval' empty empty domains hypotheses [r_p_bool proof +]]]
+  [let false_guard [r_sc_emit q 'eval' empty empty domains hypotheses [r_ce_not proof [r_p_bool proof -]]]]
+  [let source_eq [r_sc_emit q 'branch' [r_cg_reference proof true_guard] empty domains hypotheses [r_p_apply2 proof 'eq' source value]]]
+  [let target_eq [r_sc_emit q 'branch' [r_cg_reference proof false_guard] empty domains hypotheses [r_p_apply2 proof 'eq' target value]]]
+  [let target_reverse [r_ce_reverse q domains hypotheses target_eq target value]]
+  [let next_eq [r_ce_back q domains hypotheses equality source value source_eq target_reverse]]
+  [let arm_difference [r_sc_emit q 'eval' empty empty domains hypotheses [r_p_at proof goal 2]]]
+  [return [r_sc_emit q 'andI' [r_cg_references proof next_eq arm_difference] empty domains hypotheses goal]]
+ ]]
+ [fn r_ce_nv_proof u64 [q:m truth:b] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let word [r_cg_word proof 128 [select truth 1 0]]]
+  [let evaluated [r_sc_emit q 'eval' empty empty empty empty [r_ce_nv_body proof truth word word]]]
+  [let inner [r_p_apply2 proof 'some' [r_cg_word_sort proof 128] [r_ce_nv_body proof truth word [r_cg_variable proof 0]]]]
+  [let inner_proof [r_sc_emit q 'someI' [r_cg_reference proof evaluated] [r_cg_list1 proof word] empty empty inner]]
+  [return [r_sc_emit q 'someI' [r_cg_reference proof inner_proof] [r_cg_list1 proof word] empty empty [r_ce_nv_goal proof truth]]]
+ ]]
+ [fn r_sc_prove u64 [q:m domains hypotheses conclusion] [
+  [let proof [getm q 0]]
+  [for family 0 3 [
+   [if [r_p_equal proof domains [r_ce_domains proof family]] [
+    [if [r_p_equal proof hypotheses [r_ce_hypotheses proof family]] [
+     [if [r_p_equal proof conclusion [r_ce_goal proof family]] [[return [r_ce_construct q domains hypotheses family]]]]
+    ]]
+   ]]
+  ]]
+  [if [eq [r_p_count proof hypotheses] 0] [
+   [if [r_p_equal proof domains [r_cg_list1 proof [r_p_text proof 'Nat']]] [
+    [if [r_p_equal proof conclusion [r_ce_counter proof]] [[return [r_ce_counter_proof q domains hypotheses]]]]
+   ]]
+   [if [eq [r_p_count proof domains] 0] [
+    [for truth 0 2 [
+     [let witness_truth [ne truth 0]]
+     [if [r_p_equal proof conclusion [r_ce_nv_goal proof witness_truth]] [
+      [return [r_ce_nv_proof q witness_truth]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+])

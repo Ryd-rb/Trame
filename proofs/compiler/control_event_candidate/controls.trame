@@ -1,0 +1,119 @@
+!s2 (name ControlEventControls decls [
+ [fn r_sc_control_need v [c:m condition:b detail:m] [
+  [r_need c condition r_divergence 0 0 detail] [ret]
+ ]]
+ [fn r_sc_control_problem m [c:m goals:m circular:b] [
+  [let out [r_buffer c 1024 4194304]] [r_buffer_text c out '!1 [']
+  [if circular [
+   [let bad [r_m1_reference c 'derivation' '!1 ()']]
+   [r_m1_write_artifact c out bad] [r_m1_artifact_drop bad] [r_buffer_byte c out 32]
+  ]]
+  [let reference [r_m1_reference c 'goals' goals]]
+  [r_m1_write_artifact c out reference] [r_m1_artifact_drop reference]
+  [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_sc_control_error v [c:m problem:m expected] [
+  [r_sc_control_need c [ne problem nil] 'candidate unexpectedly constructed an unsupported selected shard']
+  [let code [select [r_m1_problem problem] [get64 [getm problem 0] 0] [r_exit c [get64 [getm problem 0] 0]]]]
+  [r_sc_control_need c [eq code expected] 'candidate refusal used the wrong failure class'] [ret]
+ ]]
+ [fn r_sc_control_refuse v [c:m goals:m expected] [
+  [let problem [r_sc_control_problem c goals -]] [let caught [r_refs c 1]]
+  [let package [attempt [r_sc_package c problem goals] caught]]
+  [r_sc_package_drop package] [drop problem]
+  [r_sc_control_error c [getm caught 0] expected] [drop caught] [ret]
+ ]]
+ [fn r_ce_control_pair v [c:m state:m problem:m goals:m] [
+  [let first [r_sc_package c problem goals]] [putm state 0 first]
+  [let second [r_sc_package c problem goals]] [putm state 1 second]
+  [r_sc_control_need c [ne first second] 'control event calls alias package objects']
+  [for index 0 3 [
+   [r_sc_control_need c [ne [getm first index] [getm second index]] 'control event calls alias buffers']
+   [r_sc_control_need c [r_bytes_equal [getm first index] [getm second index]] 'control event construction is nondeterministic']
+  ]]
+  [r_sc_control_need c [both [r_bytes_equal [getm first 0] problem] [r_bytes_equal [getm first 1] goals]] 'control event candidate changed original inputs']
+  [let raw [getm first 2]]
+  [r_sc_control_need c [both [ne [get8 raw [sub [len raw] 1]] 10] [ne [get8 raw [sub [len raw] 1]] 13]] 'control event candidate added final newline']
+  [let parsed [r_m1_parse c raw]] [putm state 2 parsed]
+  [let reference [r_m1_artifact c parsed [r_m1_field c parsed [r_root parsed] 'problem']]]
+  [r_m1_bind c reference 'problem' problem] [r_m1_artifact_drop reference]
+  [r_parser_drop parsed] [putm state 2 nil]
+  [for index 0 3 [[put8 [getm second index] 0 0]]]
+  [r_sc_control_need c [both [eq [get8 [getm first 0] 0] 33] [both [eq [get8 [getm first 1] 0] 33] [eq [get8 [getm first 2] 0] 33]]] 'control event output ownership leaked across calls']
+  [r_sc_package_drop second] [putm state 1 nil]
+  [r_sc_package_drop first] [putm state 0 nil] [ret]
+ ]]
+ [fn r_ce_control_goals m [c:m family variant nonce] [
+  [let q [r_sc_context c]] [let proof [getm q 0]] [let domains [r_p_list proof]] [let hypotheses [r_p_list proof]] [let conclusion r_none]
+  [if [lt family 3] [
+   [set domains [r_ce_domains proof family]] [set hypotheses [r_ce_hypotheses proof family]] [set conclusion [r_ce_goal proof family]]
+   [if [eq variant 1] [
+    [let reduced [r_p_list proof]]
+    [for at 0 [r_p_count proof hypotheses] [[if [ne at [select [eq family 0] 2 4]] [[r_p_push proof reduced [r_p_at proof hypotheses at]]]]]]
+    [set hypotheses reduced]
+   ]]
+   [if [eq variant 2] [
+    [if [ne family 0] [
+     [let short [r_p_list proof]] [for at 0 9 [[r_p_push proof short [r_p_at proof hypotheses at]]]] [set hypotheses short]
+    ] [[r_p_push proof hypotheses [r_p_bool proof +]]]]
+   ]]
+   [if [eq variant 3] [[set conclusion [r_p_apply2 proof 'eq' [r_p_apply2 proof 'get' [r_ce_event proof family -] [r_p_number proof 5]] [r_cg_variable proof 3]]]]]
+  ] [
+   [if [eq family 3] [
+    [r_p_push proof domains [r_p_text proof 'Nat']] [set conclusion [r_ce_counter proof]]
+   ] [
+    [set conclusion [r_ce_nv_goal proof [eq family 4]]]
+   ]]
+   [if [ne variant 0] [[set conclusion [r_p_bool proof -]]]]
+  ]]
+  [let goals [r_p_list proof]] [let number [r_decimal c nonce]] [let id [r_concat c 'control-event.control.' number]] [drop number]
+  [r_cg_goal proof goals id [r_cg_sequent proof domains hypotheses conclusion]] [drop id]
+  [let bytes [r_sc_serialize proof goals]] [r_sc_drop q] [return bytes]
+ ]]
+ [fn r_ce_control_run v [c:m state:m] [
+  [r_need c [eq [os_argc] 3] r_invalid 0 0 'usage: control_event_candidate_controls PROBLEM GOALS']
+  [putm state 3 [r_file_read c [os_arg 1] 4194304]] [putm state 4 [r_file_read c [os_arg 2] 4194304]]
+  [r_ce_control_pair c state [getm state 3] [getm state 4]]
+  [for family 0 6 [
+   [let goals [r_ce_control_goals c family 0 family]] [putm state 6 goals]
+   [let problem [r_sc_control_problem c goals -]] [putm state 5 problem]
+   [r_ce_control_pair c state problem goals]
+   [drop problem] [putm state 5 nil] [drop goals] [putm state 6 nil]
+  ]]
+  [for family 0 3 [[for variant 1 4 [
+   [let bad_goals [r_ce_control_goals c family variant family]] [putm state 6 bad_goals]
+   [r_sc_control_refuse c bad_goals 5] [drop bad_goals] [putm state 6 nil]
+  ]]]]
+  [for family 3 6 [
+   [let invalid_goal [r_ce_control_goals c family 1 family]] [putm state 6 invalid_goal]
+   [r_sc_control_refuse c invalid_goal 5] [drop invalid_goal] [putm state 6 nil]
+  ]]
+  [r_sc_control_refuse c '!1 [' 4]
+  [let seed 6080]
+  [for index 0 16 [
+   [set seed [rem [add [mul seed 48271] 1] 2147483647]]
+   [let random_goals [r_ce_control_goals c 4 0 seed]] [putm state 6 random_goals]
+   [let random_problem [r_sc_control_problem c random_goals -]] [putm state 5 random_problem]
+   [r_ce_control_pair c state random_problem random_goals]
+   [let changed [r_concat c random_goals ' ']] [let random_caught [r_refs c 1]]
+   [let random_package [attempt [r_sc_package c random_problem changed] random_caught]] [r_sc_package_drop random_package] [drop changed]
+   [r_sc_control_error c [getm random_caught 0] 4] [drop random_caught]
+   [drop random_problem] [putm state 5 nil] [drop random_goals] [putm state 6 nil]
+  ]]
+  [let caught [r_refs c 1]]
+  [let package [attempt [r_sc_package c '!1 []' [getm state 4]] caught]] [r_sc_package_drop package]
+  [r_sc_control_error c [getm caught 0] 4] [drop caught]
+  [r_write_text c 1 '!1 (format trame.control-event-controls/1 released ~ status passed)']
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'control event controls stdout flush failed'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let state [r_refs c 7]] [let caught [r_refs c 1]]
+  [attempt [r_ce_control_run c state] caught]
+  [r_sc_package_drop [getm state 0]] [r_sc_package_drop [getm state 1]]
+  [if [ne [getm state 2] nil] [[r_parser_drop [getm state 2]]]]
+  [for index 3 7 [[drop [getm state index]]]] [drop state]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_sc_failure c problem]]]
+  [return 0]
+ ]]
+])
