@@ -1,0 +1,25 @@
+!s2 (name RecoveryControlWebModuleSource decls [
+ [fn r_wm_bound_source_bad v [c:m module:m status:m detail:m] [
+  [let app [r_wm_app c module]] [let caught [r_refs c 1]] [attempt [r_wm_source_check c app module] caught] [r_wm_bad c caught status detail] [drop caught] [drop app] [ret]
+ ]]
+ [fn r_control_web_module_source v [c:m] [
+  [let original [r_wm_original c]] [let app [r_wm_app c original]] [let caught [r_refs c 1]]
+  [let wrong_role [r_wm_replace c app 'name counter' 'name Counter']] [attempt [r_wm_source_check c wrong_role original] caught] [r_wm_bad c caught nil 'uppercase module artifact role accepted'] [drop wrong_role]
+  [let absent [r_wm_replace c app 'init init' 'init absent']] [attempt [r_wm_source_check c absent original] caught] [r_wm_bad c caught nil 'absent module hook accepted'] [drop absent]
+  [let duplicate [r_wm_replace c original '[static state u8 \'00\']' '[static state u8 \'00\'] [static other u8 \'00\']']]
+  [r_wm_bound_source_bad c duplicate nil 'multiple module statics accepted'] [drop duplicate]
+  [let cold '[fn cold [u64] [u64] Cold [[b [[x u64]] [[s [[z u64]] [addw] [x [u64 \'0\']]]] [r ret [z]]]]] ']
+  [let cold_prefix [r_concat c cold '[fn view']] [let with_cold [r_wm_replace c original '[fn view' cold_prefix]]
+  [r_wm_bound_source_bad c with_cold nil 'cold wide arithmetic outside module subset accepted'] [drop with_cold] [drop cold_prefix]
+  [let init_hook [r_wm_hook c 'init' 'IC' '[write [] [call write] [output]]' '1']]
+  [let recursive_hook [r_wm_hook c 'init' 'IC' '[rec [[status u16] [used u32]] [call init] [input length output capacity]]' '1']]
+  [let recursive [r_wm_replace c original init_hook recursive_hook]] [r_wm_bound_source_bad c recursive nil 'recursive module call accepted'] [drop recursive] [drop init_hook] [drop recursive_hook]
+  [let literal [r_web_operand c 6 r_none 16777216 0]] [r_test c [eq [r_web_module_bits c literal 0] 16777216] 'module maximum bounded u64 literal differs']
+  [put64 literal 16 16777217] [let too_wide [attempt [r_web_module_bits c literal 0] caught]] [r_wm_bad c caught nil 'unbounded module u64 literal accepted']
+  [put64 literal 0 12] [put64 literal 16 [subw 0 16777216]] [put64 literal 24 r_none]
+  [r_test c [eq [r_web_module_bits c literal 0] 4278190080] 'negative bounded i128 module literal representation differs']
+  [put64 literal 16 [subw 0 16777217]] [set too_wide [attempt [r_web_module_bits c literal 0] caught]] [r_wm_bad c caught nil 'unbounded negative module i128 literal accepted']
+  [put64 literal 0 2] [put64 literal 16 0] [put64 literal 24 0] [set too_wide [attempt [r_web_module_bits c literal 0] caught]] [r_wm_bad c caught nil 'fabricated module pointer literal accepted']
+  [drop literal] [drop caught] [drop app] [drop original] [ret]
+ ]]
+])

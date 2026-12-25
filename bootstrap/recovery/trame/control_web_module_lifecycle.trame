@@ -1,0 +1,20 @@
+!s2 (name RecoveryControlWebModuleLifecycle decls [
+ [fn r_control_web_module_lifecycle v [c:m] [
+  [let original [r_wm_original c]]
+  [let step_hook [r_wm_hook c 'step' 'SC' '[address [[p ptr]] [global state] []] [read [[x u8]] [load u8] [p]] [increment [[y u8]] [addw] [x [u8 \'1\']]] [store [] [store u8] [p y]] [write [] [call write] [output]]' '1']]
+  [let rejecting [r_wm_hook c 'step' 'SC' '[address [[p ptr]] [global state] []] [store [] [store u8] [p [u8 \'9\']]]' '0']]
+  [let denied [r_wm_replace c rejecting '[done ret [[u16 \'0\']' '[done ret [[u16 \'1\']']] [drop rejecting]
+  [let module [r_wm_replace c original step_hook denied]] [let fixture [r_wm_fixture c module]] [let records [r_wm_records c +]] [let ticks [r_wm_replay fixture records nil]] [r_test c [gt ticks 0] 'actual module rejection rollback was not replayed']
+  [let machine [r_web_module_machine [getm fixture 0]]] [let cold [r_web_module_dispatch machine [r_refvec_get c records 1]]] [r_test c [eq [get64 [getm cold 0] 0] 1] 'module accepted event before initialization'] [r_web_module_reply_drop cold]
+  [let initialized [r_web_module_dispatch machine [r_refvec_get c records 0]]] [r_web_module_reply_drop initialized]
+  [let twice [r_web_module_dispatch machine [r_refvec_get c records 0]]] [r_test c [eq [get64 [getm twice 0] 0] 1] 'module accepted duplicate initialization'] [r_web_module_reply_drop twice]
+  [let stepped [r_web_module_dispatch machine [r_refvec_get c records 1]]] [r_test c [both [eq [get64 [getm stepped 0] 0] 1] [r_bytes_equal [getm stepped 2] '\u{0}']] 'source static mutation escaped rejected transition rollback'] [r_web_module_reply_drop stepped]
+  [let suspended [r_web_module_dispatch machine [r_refvec_get c records 2]]] [r_test c [eq [get64 [getm suspended 0] 8] 2] 'module suspend phase differs'] [r_web_module_reply_drop suspended]
+  [let paused [r_web_module_dispatch machine [r_refvec_get c records 1]]] [r_test c [eq [get64 [getm paused 0] 0] 1] 'module event admitted while suspended'] [r_web_module_reply_drop paused]
+  [let resumed [r_web_module_dispatch machine [r_refvec_get c records 3]]] [r_web_module_reply_drop resumed]
+  [let disposed [r_web_module_dispatch machine [r_refvec_get c records 5]]] [r_test c [both [eq [get64 [getm disposed 0] 8] 3] [eq [get64 [getm disposed 0] 24] 0]] 'module normal disposal confused with fault containment'] [r_web_module_reply_drop disposed]
+  [let caught [r_refs c 1]] [let after [attempt [r_web_module_dispatch machine [r_refvec_get c records 1]] caught]] [if [eq [getm caught 0] nil] [[r_web_module_reply_drop after]]] [r_wm_bad c caught nil 'disposed module instance reused']
+  [let captures [r_alloc c 48]] [put64 captures 0 1] [let wrong [attempt [r_wm_replay fixture records captures] caught]] [r_wm_bad c caught nil 'noncompletion replay admitted a callback capture'] [drop captures]
+  [drop caught] [r_web_module_machine_drop machine] [r_wm_records_drop c records] [r_wm_fixture_drop fixture] [drop module] [drop denied] [drop step_hook] [drop original] [ret]
+ ]]
+])

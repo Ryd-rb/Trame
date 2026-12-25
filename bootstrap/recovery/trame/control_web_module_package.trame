@@ -1,0 +1,23 @@
+!s2 (name RecoveryControlWebModulePackage decls [
+ [fn r_wm_package m [c:m fixture:m module:m] [
+  [let source [getm fixture 0]] [let product [getm fixture 1]] [let app [getm [getm source 0] 1]] [let files [r_refs c 11]]
+  [putm files 0 [r_concat c app module]] [putm files 1 [r_alloc c 16]] [put64 [getm files 1] 0 [len app]] [put64 [getm files 1] 8 [len module]]
+  [putm files 2 module] [putm files 3 [getm product 0]] [putm files 4 [getm product 2]] [putm files 5 [r_web_page_pin]] [putm files 6 [getm product 1]] [putm files 7 [r_web_expected_adapter [getm source 0] [getm product 0]]]
+  [let evidence [r_alloc c 56]] [for j 0 6 [[put64 evidence [mul j 8] [len [getm files [add j 2]]]]]] [put64 evidence 48 12] [putm files 8 evidence]
+  [putm files 9 '!1 (format trame.web-source/1 target web-app/1)'] [putm files 10 '!1 (format trame.package/1)'] [return files]
+ ]]
+ [fn r_wm_package_drop v [files:m] [[drop [getm files 0]] [drop [getm files 1]] [drop [getm files 7]] [drop [getm files 8]] [drop files] [ret]]]
+ [fn r_control_web_module_package v [c:m] [
+  [let original [r_wm_original c]] [let fixture [r_wm_fixture c original]] [let files [r_wm_package c fixture original]] [let caught [r_refs c 1]] [r_check_web_module_files c files]
+  [let first [get64 [getm files 1] 0]] [put64 [getm files 1] 0 0] [attempt [r_check_web_module_files c files] caught] [r_wm_bad c caught nil 'zero module source partition accepted'] [put64 [getm files 1] 0 first]
+  [let second [get64 [getm files 1] 8]] [put64 [getm files 1] 8 [sub second 1]] [attempt [r_check_web_module_files c files] caught] [r_wm_bad c caught nil 'module source partition suffix ignored'] [put64 [getm files 1] 8 second]
+  [let descriptor [getm files 9]] [putm files 9 '!1 (format trame.single/1 target web-app/1)'] [attempt [r_check_web_module_files c files] caught] [r_wm_bad c caught nil 'module package admitted standalone descriptor'] [putm files 9 descriptor]
+  [let changed [r_bytes_copy c original 0 [len original]]] [put8 changed 0 32] [putm files 2 changed] [attempt [r_check_web_module_files c files] caught] [r_wm_bad c caught nil 'module linked source differs from bound original'] [putm files 2 original] [drop changed]
+  [put64 [getm files 8] 48 11] [attempt [r_check_web_module_files c files] caught] [r_wm_bad c caught nil 'module browser build evidence tail ignored'] [put64 [getm files 8] 48 12]
+  [let map [getm files 6]] [set changed [r_bytes_copy c map 0 [len map]]] [let last [sub [len changed] 1]] [put8 changed last [xor [get8 changed last] 1]] [putm files 6 changed]
+  [attempt [r_check_web_module_files c files] caught] [r_wm_bad c caught nil 'module physical source map span corruption accepted'] [putm files 6 map] [drop changed]
+  [let sites [getm files 4]] [set changed [r_bytes_copy c sites 0 [len sites]]] [put8 changed [sub [len changed] 1] 32] [putm files 4 changed]
+  [attempt [r_check_web_module_files c files] caught] [r_wm_bad c caught nil 'module source sites suffix corruption accepted'] [putm files 4 sites] [drop changed]
+  [r_check_web_module_files c files] [drop caught] [r_wm_package_drop files] [r_wm_fixture_drop fixture] [drop original] [ret]
+ ]]
+])

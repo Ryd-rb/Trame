@@ -1,0 +1,38 @@
+!s2 (name RecoveryControlWebModuleValues decls [
+ [fn r_wm_hook m [c:m id:m contract:m steps:m used:m] [
+  [let out [r_buffer c 256 4194304]] [r_buffer_text c out '[fn '] [r_buffer_text c out id] [r_buffer_text c out ' [ptr u32 ptr u32] [u16 u32] '] [r_buffer_text c out contract]
+  [r_buffer_text c out ' [[b [[input ptr] [length u32] [output ptr] [capacity u32]] ['] [r_buffer_text c out steps] [r_buffer_text c out '] [done ret [[u16 \'0\'] [u32 \''] [r_buffer_text c out used] [r_buffer_text c out '\']]]]]]'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_wm_original m [c:m] [
+  [let out [r_buffer c 1024 4194304]] [r_buffer_text c out '!s1 (name Counter entry step decls [[static state u8 \'00\'] [fn write [ptr] [] WC [[b [[p ptr]] [[put [] [store u8] [p [u8 \'0\']]]] [done ret []]]]] ']
+  [let initialize [r_wm_hook c 'init' 'IC' '[write [] [call write] [output]]' '1']]
+  [let advance [r_wm_hook c 'step' 'SC' '[address [[p ptr]] [global state] []] [read [[x u8]] [load u8] [p]] [increment [[y u8]] [addw] [x [u8 \'1\']]] [store [] [store u8] [p y]] [write [] [call write] [output]]' '1']]
+  [let display [r_wm_hook c 'view' 'VC' '' '0']] [let completion [r_wm_hook c 'complete' 'CC' '' '0']] [let cleanup [r_wm_hook c 'dispose' 'DC' '' '0']]
+  [r_buffer_text c out initialize] [r_buffer_byte c out 32] [r_buffer_text c out advance] [r_buffer_byte c out 32] [r_buffer_text c out display] [r_buffer_byte c out 32] [r_buffer_text c out completion] [r_buffer_byte c out 32] [r_buffer_text c out cleanup] [r_buffer_text c out '])']
+  [drop initialize] [drop advance] [drop display] [drop completion] [drop cleanup] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_wm_app m [c:m module:m] [
+  [let digest [r_sha256_hex c module]] [let out [r_buffer c 1024 4194304]]
+  [r_buffer_text c out '!w1 (abi web-mailbox/1 bounds (pages 1 queue 2 input 64 output 128 commands 4 tickets 0) nodes [(id press kind button parent ~ label Press width 0 height 0) (id output kind output parent ~ label Output width 0 height 0)] routes [(from press trigger activate ok tick bad ~)] capabilities [] lifecycle (suspend pause overflow reject-new failure visible-stop stale ignore dispose revoke) logic (kind module module (name counter bytes ']
+  [r_buffer_nat c out [len module]] [r_buffer_text c out ' sha256 '] [r_atom c out digest]
+  [r_buffer_text c out ') init init step step view view complete complete dispose dispose) observables [state tree accessibility effects focus commands logicalTicks] progress fair-drain)'] [drop digest] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_wm_replace m [c:m raw:m needle:m replacement:m] [
+  [let at [r_test_find c raw needle 0]] [let out [r_buffer c 0 [add [sub [len raw] [len needle]] [len replacement]]]] [r_buffer_bytes c out raw 0 at] [r_buffer_text c out replacement] [let past [add at [len needle]]] [r_buffer_bytes c out raw past [sub [len raw] past]] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_wm_source m [c:m module:m] [[let app [r_wm_app c module]] [let source [r_web_module_source c app module]] [drop app] [return source]]]
+ [fn r_wm_source_check v [c:m app:m module:m] [[let source [r_web_module_source c app module]] [r_web_module_drop source] [ret]]]
+ [fn r_wm_bad v [c:m caught:m status:m detail:m] [
+  [let problem [getm caught 0]] [r_test c [ne problem nil] detail] [if [ne status nil] [[r_test c [r_bytes_equal [getm problem 1] status] 'web module negative diagnostic class differs']]]
+  [if [ne problem [getm c 3]] [[drop [getm problem 0]] [drop problem]]] [putm caught 0 nil] [ret]
+ ]]
+ [fn r_wm_records m [c:m full:b] [
+  [let records [r_refvec c 0 6]] [r_refvec_push c records [r_web_record c 1 '']]
+  [if full [[r_refvec_push c records [r_web_record c 256 '']] [r_refvec_push c records [r_web_record c 2 '']] [r_refvec_push c records [r_web_record c 3 '']] [r_refvec_push c records [r_web_record c 256 '']] [r_refvec_push c records [r_web_record c 4 '']]]]
+  [return records]
+ ]]
+ [fn r_wm_records_drop v [c:m records:m] [[for j 0 [r_refvec_len records] [[drop [r_refvec_get c records j]]]] [r_refvec_drop records] [ret]]]
+ [fn r_wm_fixture m [c:m module:m] [[let fixture [r_refs c 2]] [let source [r_wm_source c module]] [putm fixture 0 source] [putm fixture 1 [r_web_module_product source]] [return fixture]]]
+ [fn r_wm_fixture_drop v [fixture:m] [[r_web_product_drop [getm fixture 1]] [r_web_module_drop [getm fixture 0]] [drop fixture] [ret]]]
+ [fn r_wm_replay u64 [fixture:m records:m captures:m] [[let product [getm fixture 1]] [return [r_replay_web_module [getm fixture 0] [getm product 0] [getm product 1] [getm product 2] records captures]]]]
+])

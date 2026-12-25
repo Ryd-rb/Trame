@@ -1,0 +1,57 @@
+!s2 (name RecoveryWebModuleRuntime decls [
+ [fn r_web_module_reply m [machine:m status contained:b output:m before] [
+  [let c [r_web_module_context [getm machine 0]]] [let result [r_refs c 3]] [let fields [r_alloc c 32]]
+  [put64 fields 0 status] [put64 fields 8 [get64 [getm machine 2] 0]] [put64 fields 16 [sub [get64 [getm machine 2] 24] before]] [put64 fields 24 [select contained 1 0]]
+  [putm result 0 fields] [putm result 1 output] [putm result 2 [r_bytes_copy c [getm machine 1] 0 [len [getm machine 1]]]] [return result]
+ ]]
+ [fn r_web_module_reply_drop v [reply:m] [[for slot 0 3 [[drop [getm reply slot]]]] [drop reply] [ret]]]
+ [fn r_web_module_failed m [machine:m before] [[put64 [getm machine 2] 8 1] [return [r_web_module_reply machine 2 + [r_alloc [r_web_module_context [getm machine 0]] 0] before]]]]
+ [fn r_web_module_reset v [machine:m] [
+  [let source [getm machine 0]] [let static_index [get64 [getm source 4] 0]]
+  [if [ne static_index r_none] [[let bytes [getm [r_s_declaration [r_web_module_graph source] static_index] 4]] [copy [getm machine 1] 0 bytes 0 [len bytes]]]] [ret]
+ ]]
+ [fn r_web_module_dispatch m [machine:m record:m] [
+  [let source [getm machine 0]] [let c [r_web_module_context source]] [let state [getm machine 2]] [let capacity [get64 [getm [getm source 0] 3] 24]]
+  [r_need c [eq [get64 state 8] 0] r_invalid 0 0 'contained module instance cannot be reused'] [r_web_module_input machine record]
+  [let tag [r_web_u32 c record 0]] [put64 state 16 1000000] [let before [get64 state 24]] [let phase [get64 state 0]]
+  [if [eq tag 1] [
+   [if [ne phase 0] [[return [r_web_module_reply machine 1 - [r_alloc c 0] before]]]] [r_web_module_reset machine]
+  ] [
+   [if [eq tag 4] [
+    [if [not [either [eq phase 1] [eq phase 2]]] [[return [r_web_module_reply machine 1 - [r_alloc c 0] before]]]]
+    [let call [r_web_module_invoke machine 4 record capacity -]]
+    [if [either [ne [get64 [getm call 0] 8] 0] [ne [get64 [getm call 0] 0] 0]] [[r_web_module_hook_drop call] [return [r_web_module_failed machine before]]]]
+    [r_web_module_commands machine [getm call 1] - +] [let output [r_bytes_copy c [getm call 1] 0 [len [getm call 1]]]] [r_web_module_hook_drop call]
+    [put64 state 0 3] [r_web_module_pending_drop c [getm machine 3]] [putm machine 3 [r_refvec c 0 [get64 [getm [getm source 0] 3] 40]]] [put64 state 8 1]
+    [return [r_web_module_reply machine 0 - output before]]
+   ]]
+   [if [eq tag 3] [
+    [if [ne phase 2] [[return [r_web_module_reply machine 1 - [r_alloc c 0] before]]]] [put64 state 0 1] [return [r_web_module_reply machine 0 - [r_alloc c 0] before]]
+   ]]
+   [if [ne phase 1] [[return [r_web_module_reply machine 1 - [r_alloc c 0] before]]]]
+   [if [eq tag 2] [[put64 state 0 2] [return [r_web_module_reply machine 0 - [r_alloc c 0] before]]]]
+  ]]
+  [let rollback [r_bytes_copy c [getm machine 1] 0 [len [getm machine 1]]]]
+  [if [ge tag 65536] [
+   [let ticket [r_web_u32 c record 8]] [r_web_module_pending_remove c [getm machine 3] [r_web_module_pending_find c [getm machine 3] ticket]]
+   [let completion [r_web_module_invoke machine 3 record capacity -]]
+   [let bad [either [ne [get64 [getm completion 0] 8] 0] [either [ne [get64 [getm completion 0] 0] 0] [not [r_bytes_equal [getm completion 1] record]]]]]
+   [r_web_module_hook_drop completion] [if bad [[drop rollback] [return [r_web_module_failed machine before]]]]
+  ]]
+  [let call [r_web_module_invoke machine [select [eq tag 1] 0 1] record capacity -]] [let fields [getm call 0]]
+  [if [ne [get64 fields 8] 0] [[r_web_module_hook_drop call] [drop rollback] [return [r_web_module_failed machine before]]]]
+  [if [eq [get64 fields 0] 1] [
+   [if [ne [len [getm call 1]] 0] [[r_web_module_hook_drop call] [drop rollback] [return [r_web_module_failed machine before]]]]
+   [drop [getm machine 1]] [putm machine 1 rollback] [r_web_module_hook_drop call] [return [r_web_module_reply machine 1 - [r_alloc c 0] before]]
+  ]]
+  [drop rollback]
+  [if [either [ne [get64 fields 0] 0] [either [eq [len [getm call 1]] 0] [gt [get8 [getm call 1] 0] 1]]] [[r_web_module_hook_drop call] [return [r_web_module_failed machine before]]]]
+  [let redraw [ne [get8 [getm call 1] 0] 0]] [let output [r_bytes_copy c [getm call 1] 1 [sub [len [getm call 1]] 1]]] [r_web_module_hook_drop call]
+  [if redraw [
+   [let view [r_web_module_invoke machine 2 '' [sub capacity [len output]] +]]
+   [if [either [ne [get64 [getm view 0] 8] 0] [ne [get64 [getm view 0] 0] 0]] [[r_web_module_hook_drop view] [drop output] [return [r_web_module_failed machine before]]]]
+   [r_web_module_commands machine [getm view 1] + -] [let joined [r_concat c output [getm view 1]]] [r_web_module_hook_drop view] [drop output] [set output joined]
+  ]]
+  [r_web_module_commands machine output - -] [put64 state 0 1] [return [r_web_module_reply machine 0 - output before]]
+ ]]
+])

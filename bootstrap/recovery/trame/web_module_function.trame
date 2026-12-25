@@ -1,0 +1,118 @@
+!s2 (name RecoveryWebModuleFunction decls [
+ [fn r_web_module_scalar_value v [w:m instruction:m function_count base outputs] [
+  [let c [getm w 0]] [let fields [getm instruction 0]] [let opcode [getm instruction 2]] [let arguments [getm instruction 4]]
+  [let x [add base 1]] [let y [add base 2]] [let z [add base 3]] [let temporary [add base 4]]
+  [for j 0 [div [len arguments] 32] [[r_web_module_value w arguments [mul j 32]] [r_web_S w [add x j]]]]
+  [let code [get64 arguments 0]] [let maximum [select [eq code 2] 0 [r_web_module_max code]]]
+  [if [r_bytes_equal opcode 'add'] [
+   [r_web_G w x] [r_web_G w y] [r_web_add w] [r_web_S w temporary] [r_web_G w temporary] [r_web_G w x] [r_web_lt w] [r_web_module_guard w outputs]
+   [r_web_C w maximum] [r_web_G w temporary] [r_web_lt w] [r_web_module_guard w outputs] [r_web_G w temporary]
+   [ret]
+  ]]
+  [if [r_bytes_equal opcode 'sub'] [
+   [r_web_G w x] [r_web_G w y] [r_web_lt w] [r_web_module_guard w outputs] [r_web_G w x] [r_web_G w y] [r_web_sub w]
+   [ret]
+  ]]
+  [if [r_bytes_equal opcode 'mul'] [
+   [r_web_G w y] [r_web_If w] [r_web_C w maximum] [r_web_G w y] [r_web_call w [add function_count 1]] [r_web_S w z] [r_web_S w temporary]
+   [r_web_G w temporary] [r_web_G w x] [r_web_lt w] [r_web_module_guard w outputs] [r_web_End w] [r_web_G w x] [r_web_G w y] [r_web_mul w]
+   [ret]
+  ]]
+  [if [r_s_one_of opcode 'addw subw mulw'] [
+   [r_web_G w x] [r_web_G w y] [r_web_op w [select [r_bytes_equal opcode 'addw'] 0x6a [select [r_bytes_equal opcode 'subw'] 0x6b 0x6c]]] [r_web_module_mask w maximum]
+   [ret]
+  ]]
+  [if [r_s_one_of opcode 'div rem'] [
+   [r_web_G w y] [r_web_eqz w] [r_web_module_guard w outputs] [r_web_G w x] [r_web_G w y] [r_web_call w [add function_count 1]] [r_web_S w z] [r_web_S w temporary] [r_web_G w [select [r_bytes_equal opcode 'div'] temporary z]]
+   [ret]
+  ]]
+  [if [r_s_one_of opcode 'and or xor eq lt le'] [
+   [r_web_G w x] [r_web_G w y] [r_web_op w [select [r_bytes_equal opcode 'and'] 0x71 [select [r_bytes_equal opcode 'or'] 0x72 [select [r_bytes_equal opcode 'xor'] 0x73 [select [r_bytes_equal opcode 'eq'] 0x46 [select [r_bytes_equal opcode 'lt'] 0x49 0x4d]]]]]]
+   [ret]
+  ]]
+  [if [r_bytes_equal opcode 'inv'] [
+   [r_web_G w x] [r_web_C w maximum] [r_web_op w 0x73]
+   [ret]
+  ]]
+  [if [r_s_one_of opcode 'shl lsr'] [
+   [r_web_G w y] [r_web_C w [r_web_module_width code]] [r_web_lt w] [r_web_eqz w] [r_web_module_guard w outputs]
+   [r_web_G w x] [r_web_G w y] [r_web_op w [select [r_bytes_equal opcode 'shl'] 0x74 0x76]] [if [r_bytes_equal opcode 'shl'] [[r_web_module_mask w maximum]]]
+   [ret]
+  ]]
+  [if [r_bytes_equal opcode 'bits'] [
+   [r_web_G w x]
+   [ret]
+  ]]
+  [if [r_bytes_equal opcode 'select'] [
+   [r_web_G w x] [r_web_If w] [r_web_G w y] [r_web_S w temporary] [r_web_Else w] [r_web_G w z] [r_web_S w temporary] [r_web_End w] [r_web_G w temporary]
+   [ret]
+  ]]
+  [if [r_bytes_equal opcode 'off'] [
+   [r_web_C w 16777216] [r_web_G w x] [r_web_C w 33554431] [r_web_op w 0x71] [r_web_G w y] [r_web_add w] [r_web_lt w] [r_web_module_guard w outputs]
+   [r_web_G w x] [r_web_G w y] [r_web_add w] [r_web_S w temporary] [r_web_G w temporary] [r_web_C w 0] [r_web_C w 0] [r_web_call w function_count] [r_web_C w 4294967295] [r_web_eq w] [r_web_module_guard w outputs] [r_web_G w temporary]
+   [ret]
+  ]]
+  [if [r_bytes_equal opcode 'pos'] [
+   [r_web_G w x] [r_web_C w 33554431] [r_web_op w 0x71]
+   [ret]
+  ]]
+  [if [r_bytes_equal opcode 'cast'] [
+   [let target [get64 fields 48]]
+   [if [both [eq code 12] [ne target 12]] [[r_web_C w 16777216] [r_web_G w x] [r_web_lt w] [r_web_module_guard w outputs]]]
+   [if [either [ne code 12] [ne target 12]] [[r_web_C w [r_web_module_max target]] [r_web_G w x] [r_web_lt w] [r_web_module_guard w outputs]]] [r_web_G w x]
+   [ret]
+  ]]
+  [if [r_s_one_of opcode 'load store'] [
+   [let qualified [get64 fields 48]] [let bytes [select [either [eq qualified 1] [eq qualified 3]] 1 [select [eq qualified 4] 2 4]]]
+   [r_web_G w x] [r_web_C w bytes] [r_web_C w [select [r_bytes_equal opcode 'store'] 1 0]] [r_web_call w function_count] [r_web_S w temporary]
+   [r_web_G w temporary] [r_web_C w 4294967295] [r_web_eq w] [r_web_module_guard w outputs] [r_web_G w temporary]
+   [if [r_bytes_equal opcode 'load'] [
+    [r_web_memory w [select [eq bytes 1] 0x2d [select [eq bytes 2] 0x2f 0x28]] 0]
+    [if [eq qualified 1] [[r_web_S w temporary] [r_web_C w 1] [r_web_G w temporary] [r_web_lt w] [r_web_module_guard w outputs] [r_web_G w temporary]]]
+   ] [[r_web_G w y] [r_web_memory w [select [eq bytes 1] 0x3a [select [eq bytes 2] 0x3b 0x36]] 0]]]
+   [ret]
+  ]]
+  [r_fail c r_invalid 0 [get64 fields 0] 'module operation has no independent physical template'] [ret]
+ ]]
+ [fn r_web_module_scalar_code v [w:m instruction:m function_count base outputs] [
+  [r_web_module_scalar_value w instruction function_count base outputs]
+  [if [not [r_bytes_equal [getm instruction 2] 'store']] [[r_web_S w [get64 [getm instruction 0] 16]]]] [ret]
+ ]]
+ [fn r_web_module_instruction v [source:m w:m instruction:m pc outputs] [
+  [let c [r_web_module_context source]] [let graph [r_web_module_graph source]] [let fields [getm instruction 0]] [let opcode [getm instruction 2]] [let arguments [getm instruction 4]]
+  [if [r_bytes_equal opcode 'ret'] [[for j 0 [div [len arguments] 32] [[r_web_module_value w arguments [mul j 32]]]] [r_web_C w 0] [r_web_op w 0x0f] [ret]]]
+  [if [r_bytes_equal opcode 'go'] [[r_web_module_edge w [r_refvec_get c [getm instruction 5] 0] pc 1] [ret]]]
+  [if [r_bytes_equal opcode 'if'] [
+   [r_web_module_value w arguments 0] [r_web_If w] [r_web_module_edge w [r_refvec_get c [getm instruction 5] 0] pc 2]
+   [r_web_Else w] [r_web_module_edge w [r_refvec_get c [getm instruction 5] 1] pc 2] [r_web_End w] [ret]
+  ]]
+  [if [r_bytes_equal opcode 'call'] [
+   [for j 0 [div [len arguments] 32] [[r_web_module_value w arguments [mul j 32]]]]
+   [r_web_call w [get64 [getm [r_s_declaration graph [get64 fields 40]] 0] 16]] [r_web_module_guard w outputs]
+   [let j [get64 fields 56]] [while [gt j 0] [[set j [sub j 1]] [r_web_S w [add [get64 fields 16] j]]]] [ret]
+  ]]
+  [if [r_bytes_equal opcode 'global'] [[r_web_C w 67108864] [r_web_S w [get64 fields 16]] [ret]]]
+  [r_web_module_scalar_code w instruction [r_refvec_len [getm graph 5]] pc outputs] [ret]
+ ]]
+ [fn r_web_module_function m [source:m ordinal] [
+  [let c [r_web_module_context source]] [let graph [r_web_module_graph source]] [let function [r_s_function graph ordinal]]
+  [let inputs [div [len [getm function 3]] 8]] [let outputs [div [len [getm function 4]] 8]] [let maximum inputs]
+  [for block_index 0 [r_refvec_len [getm function 5]] [[set maximum [r_max maximum [get64 [getm [r_s_block graph function block_index] 0] 8]]]]]
+  [let w [r_web_code c]] [let result [r_refs c 4]] [putm result 0 [r_web_signature c inputs [add outputs 1]]] [let spans [r_buffer c 64 1048576]]
+  [let count [r_refvec_len [getm graph 5]]] [let arena [get64 [getm source 4] 8]] [r_web_op w 3] [r_web_op w 0x40]
+  [for block_index 0 [r_refvec_len [getm function 5]] [
+   [let block [r_s_block graph function block_index]] [r_web_G w maximum] [r_web_C w block_index] [r_web_eq w] [r_web_If w]
+   [for ordinal_index 0 [r_refvec_len [getm block 3]] [
+    [let instruction [r_refvec_get c [getm block 3] ordinal_index]] [let fields [getm instruction 0]] [let opcode [getm instruction 2]] [let arguments [getm instruction 4]]
+    [r_buffer_u64 c spans [r_web_code_len w]]
+    [r_web_C w [add arena 4]] [r_web_L w] [r_web_eqz w] [r_web_module_guard w outputs]
+    [r_web_C w [add arena 4]] [r_web_C w [add arena 4]] [r_web_L w] [r_web_C w 1] [r_web_sub w] [r_web_W w 0]
+    [r_web_module_instruction source w instruction maximum outputs]
+    [r_buffer_u64 c spans [r_web_code_len w]]
+   ]]
+   [r_web_End w]
+  ]]
+  [r_web_End w] [r_web_module_abort w outputs] [r_web_End w]
+  [putm result 2 [r_web_code_bytes w]] [putm result 1 [r_web_body w [add [sub maximum inputs] 5]]] [putm result 3 [r_buffer_finish c spans]] [r_web_code_drop w] [return result]
+ ]]
+])

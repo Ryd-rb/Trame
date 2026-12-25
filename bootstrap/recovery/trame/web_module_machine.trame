@@ -1,0 +1,71 @@
+!s2 (name RecoveryWebModuleMachine decls [
+ [fn r_web_module_machine m [source:m] [
+  [let c [r_web_module_context source]] [let machine [r_refs c 4]] [putm machine 0 source] [putm machine 2 [r_alloc c 40]] [put64 [getm machine 2] 32 1]
+  [let static_index [get64 [getm source 4] 0]] [let raw [select [eq static_index r_none] '' [getm [r_s_declaration [r_web_module_graph source] static_index] 4]]]
+  [putm machine 1 [r_bytes_copy c raw 0 [len raw]]] [putm machine 3 [r_refvec c 0 [get64 [getm [getm source 0] 3] 40]]] [return machine]
+ ]]
+ [fn r_web_module_pending_drop v [c:m pending:m] [[for j 0 [r_refvec_len pending] [[drop [r_refvec_get c pending j]]]] [r_refvec_drop pending] [ret]]]
+ [fn r_web_module_machine_drop v [machine:m] [[r_web_module_pending_drop [r_web_module_context [getm machine 0]] [getm machine 3]] [drop [getm machine 1]] [drop [getm machine 2]] [drop machine] [ret]]]
+ [fn r_web_module_pending_find u64 [c:m pending:m ticket] [
+  [for j 0 [r_refvec_len pending] [[if [eq [get64 [r_refvec_get c pending j] 0] ticket] [[return j]]]]] [return r_none]
+ ]]
+ [fn r_web_module_pending_remove v [c:m pending:m index] [
+  [drop [r_refvec_get c pending index]] [let last [sub [r_refvec_len pending] 1]]
+  [for j index last [[r_refvec_set c pending j [r_refvec_get c pending [add j 1]]]]]
+  [putm [getm pending 1] last nil] [put64 [getm pending 0] 0 last] [ret]
+ ]]
+ [fn r_web_module_callback_identity u64 [machine:m ticket] [
+  [let c [r_web_module_context [getm machine 0]]] [let index [r_web_module_pending_find c [getm machine 3] ticket]]
+  [r_need c [ne index r_none] r_invalid 0 ticket 'module wire ticket has no current capture'] [return [get64 [r_refvec_get c [getm machine 3] index] 16]]
+ ]]
+ [fn r_web_module_completion_identity v [machine:m ticket callback] [[r_need [r_web_module_context [getm machine 0]] [eq [r_web_module_callback_identity machine ticket] callback] r_invalid 0 ticket 'stale module callback lifetime'] [ret]]]
+ [fn r_web_module_initial m [c:m raw:m capacity output:b] [
+  [let object [r_refs c 3]] [let fields [r_alloc c 32]] [put64 fields 0 4] [put64 fields 8 1] [put64 fields 16 [select output 1 0]] [put64 fields 24 [select output 1 0]] [putm object 0 fields]
+  [let size [select output capacity [len raw]]] [putm object 1 [r_alloc c size]] [putm object 2 [r_alloc c size]]
+  [if [not output] [[copy [getm object 1] 0 raw 0 size] [fill [getm object 2] 0 1 size]]] [return object]
+ ]]
+ [fn r_web_module_hook_drop v [reply:m] [[drop [getm reply 0]] [drop [getm reply 1]] [drop reply] [ret]]]
+ [fn r_web_module_invoke m [host:m hook input:m capacity read_only:b] [
+  [let source [getm host 0]] [let c [r_web_module_context source]] [let graph [r_web_module_graph source]] [let state [getm host 2]] [let static_index [get64 [getm source 4] 0]]
+  [let models [r_s_models_new c [r_refvec_len [getm graph 4]]]] [put64 [getm models 1] 0 1] [put64 [getm models 1] 8 [select read_only 1 0]]
+  [if [ne static_index r_none] [[putm [getm models 9] static_index [r_bytes_copy c [getm host 1] 0 [len [getm host 1]]]]]]
+  [let empty [r_refvec c 0 0]]
+  [for j 0 [r_refvec_len [getm graph 5]] [
+   [let function [r_s_function graph j]] [let contract [r_s_contract [getm graph 2] [getm function 2] 0]]
+   [if [eq [r_map_find c [getm models 2] [getm function 2]] r_none] [[r_s_model_function models [getm function 2] [getm contract 1] empty empty +]]]
+  ]] [r_refvec_drop empty]
+  [let bounds [r_s_limits c]] [put64 bounds 0 [get64 state 16]] [put64 bounds 16 1] [put64 bounds 24 64] [put64 bounds 32 262144] [put64 bounds 40 3] [put64 bounds 72 1000000]
+  [let machine [r_systems_machine graph models bounds]] [drop bounds] [r_s_models_drop models]
+  [let initial [r_refvec c 2 2]] [r_refvec_push c initial [r_web_module_initial c input 0 -]] [r_refvec_push c initial [r_web_module_initial c '' capacity +]]
+  [let arguments_buffer [r_buffer c 96 96]] [r_s_value c arguments_buffer 2 0 0] [r_s_value c arguments_buffer 5 [len input] 0] [r_s_value c arguments_buffer 2 0 1] [r_s_value c arguments_buffer 5 capacity 0] [let arguments [r_buffer_finish c arguments_buffer]]
+  [let schedule [r_refvec c 0 0]] [let caught [r_refs c 1]] [let completed [attempt [r_systems_run machine arguments initial schedule [get64 [getm source 3] [mul hook 8]]] caught]]
+  [let problem [getm caught 0]] [drop caught] [r_refvec_drop schedule] [drop arguments]
+  [for j 0 2 [[let object [r_refvec_get c initial j]] [for slot 0 3 [[drop [getm object slot]]]] [drop object]]] [r_refvec_drop initial]
+  [let reply [r_refs c 2]] [putm reply 0 [r_alloc c 16]] [putm reply 1 [r_alloc c 0]]
+  [if [ne problem nil] [
+   [if [not [r_s_one_of [getm problem 1] 'module-fuel systems-fault bounds alignment access uninitialized boolean identity representation grant']] [[r_web_module_hook_drop reply] [r_systems_machine_drop machine] [raise problem]]]
+   [put64 [getm reply 0] 8 1] [drop [getm problem 0]] [drop problem]
+  ]]
+  [let memory [getm machine 3]]
+  [if [both [ne static_index r_none] [gt [r_refvec_len [getm memory 2]] 2]] [
+   [let bytes [getm [r_refvec_get c [getm memory 2] 2] 1]] [drop [getm host 1]] [putm host 1 [r_bytes_copy c bytes 0 [len bytes]]]
+  ]]
+  [if [eq [get64 [getm reply 0] 8] 0] [
+   [r_need c [le completed [get64 state 16]] r_internal 0 hook 'source module completed beyond shared fuel'] [put64 state 16 [sub [get64 state 16] completed]] [put64 state 24 [add [get64 state 24] completed]]
+   [let results [getm [r_s_task_at machine 0] 2]] [let valid [eq [len results] 48]]
+   [if valid [
+    [set valid [both [eq [get64 results 0] 4] [eq [get64 results 24] 5]]]
+    [set valid [both valid [both [eq [get64 results 16] 0] [eq [get64 results 40] 0]]]]
+   ]]
+   [r_need c valid r_invalid 0 hook 'module hook returned an invalid tuple']
+   [let used [get64 results 32]] [let output [r_s_object memory 1]]
+   [if [either [gt used [get64 [getm output 0] 80]] [gt used capacity]] [[put64 [getm reply 0] 8 1]] [
+    [put64 [getm reply 0] 0 [get64 results 8]] [drop [getm reply 1]] [putm reply 1 [r_bytes_copy c [getm output 1] 0 used]]
+   ]]
+  ]]
+  [r_systems_machine_drop machine] [return reply]
+ ]]
+ [fn r_web_module_text v [c:m bytes:m at size] [
+  [let text [slice bytes at size]] [let caught [r_refs c 1]] [attempt [r_web_scalar_text c text] caught] [let problem [getm caught 0]] [drop caught] [drop text] [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+])

@@ -1,0 +1,28 @@
+!s2 (name RecoveryWebModuleCLI decls [
+ [fn r_web_module_replay_record u64 [source:m image:m map:m sites:m raw:m] [
+  [let c [r_web_module_context source]] [let parser [r_parse_record c raw 0]] [let root [r_root parser]] [r_web_fields parser root 'format records']
+  [r_need c [r_bytes_equal [r_text parser [r_field parser root 'format']] 'trame.web-replay/1'] r_invalid 0 0 'module replay format differs']
+  [let rows [r_field parser root 'records']] [r_list_part parser rows 0]
+  [r_need c [both [gt [r_node_get parser rows 48] 0] [le [r_node_get parser rows 48] 4096]] r_unsupported 0 0 'module replay requires1..4096 records']
+  [let records [r_refvec c 0 4096]] [let captures [r_buffer c 0 32768]] [let row [r_node_get parser rows 32]]
+  [while [ne row 0] [
+   [r_arity parser row 2] [r_refvec_push c records [r_scheduled_hex parser [r_child parser row 0]]] [r_buffer_u64 c captures [r_uint parser [r_child parser row 1]]] [set row [r_node_get parser row 56]]
+  ]]
+  [let identities [r_buffer_finish c captures]] [let ticks [r_replay_web_module source image map sites records identities]] [drop identities]
+  [for j 0 [r_refvec_len records] [[drop [r_refvec_get c records j]]]] [r_refvec_drop records] [r_parser_drop parser] [return ticks]
+ ]]
+ [fn r_web_module_cli b [c:m command:m] [
+  [let source_only [r_bytes_equal command 'web-module-source']] [let wasm_only [r_bytes_equal command 'web-module-wasm']] [let replay [r_bytes_equal command 'web-module-replay']]
+  [if [not [either source_only [either wasm_only replay]]] [[return -]]]
+  [let argc [select source_only 4 [select wasm_only 7 8]]] [if [ne [os_argc] argc] [[r_usage c]]]
+  [let count [sub argc 2]] [let files [r_refs c count]]
+  [for j 0 count [[putm files j [r_file_read c [os_arg [add j 2]] [select [eq j 3] 16777216 [select [eq j 5] 67108864 4194304]]]]]]
+  [let source [r_web_module_source c [getm files 0] [getm files 1]]] [let ticks 0]
+  [if wasm_only [[r_verify_web_module_wasm source [getm files 2] [getm files 3] [getm files 4]]]]
+  [if replay [[set ticks [r_web_module_replay_record source [getm files 2] [getm files 3] [getm files 4] [getm files 5]]]]]
+  [for j 0 count [
+   [let fresh [r_file_read c [os_arg [add j 2]] [select [eq j 3] 16777216 [select [eq j 5] 67108864 4194304]]]] [r_compare_bytes c [getm files j] fresh 'complete external web module input revalidation'] [drop fresh]
+  ]]
+  [r_web_module_drop source] [for j 0 count [[drop [getm files j]]]] [drop files] [r_success c command ticks] [return +]
+ ]]
+])

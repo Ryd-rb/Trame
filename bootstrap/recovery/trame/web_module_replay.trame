@@ -1,0 +1,28 @@
+!s2 (name RecoveryWebModuleReplay decls [
+ [fn r_replay_web_module u64 [source:m image:m map:m sites:m records:m captures:m] [
+  [let c [r_web_module_context source]] [r_verify_web_module_wasm source image map sites] [let count [r_refvec_len records]]
+  [r_need c [both [gt count 0] [le count 4096]] r_unsupported 0 0 'module replay requires1..4096 records']
+  [r_need c [either [eq captures nil] [eq [len captures] [mul count 8]]] r_invalid 0 0 'module replay callback capture count differs']
+  [let reference [r_web_module_machine source]] [let actual [r_web_vm c image 1000000000]] [let memory [r_web_vm_memory actual]] [let layout [getm source 4]]
+  [let aggregate 0] [let sequence 1]
+  [for j 0 count [
+   [let record [r_refvec_get c records j]] [r_need c [both [ge [len record] 8] [le [len record] [get64 [getm [getm source 0] 3] 16]]] r_invalid j 0 'module replay record extent differs']
+   [r_need c [le [len record] [sub 67108864 aggregate]] r_unsupported j 0 'module replay records exceed64MiB'] [set aggregate [add aggregate [len record]]]
+   [let tag [r_web_u32 c record 0]] [let capture [select [eq captures nil] 0 [get64 captures [mul j 8]]]]
+   [if [ge tag 65536] [
+    [r_need c [both [ge [len record] 14] [ne capture 0]] r_invalid j 0 'completion replay needs its separately captured callback allocation identity'] [r_web_module_completion_identity reference [r_web_u32 c record 8] capture]
+   ] [[r_need c [eq capture 0] r_invalid j 0 'noncompletion replay carries a callback allocation identity']]]
+   [let expected [r_web_module_dispatch reference record]] [let fields [getm expected 0]] [copy memory 0 record 0 [len record]] [let reply [r_web_vm_dispatch actual tag 0 [len record] sequence]]
+   [r_need c [both [both [eq [get64 reply 0] [get64 fields 0]] [eq [get64 reply 8] [get64 [getm [getm source 0] 3] 16]]] [both [eq [get64 reply 16] [len [getm expected 1]]] [eq [get64 reply 24] sequence]]] r_divergence j 0 'actual module reply differs from independent source transition']
+   [r_need c [both [le [get64 reply 8] [len memory]] [le [get64 reply 16] [sub [len memory] [get64 reply 8]]]] r_divergence j 0 'actual module reply exceeds fixed memory']
+   [let output [slice memory [get64 reply 8] [get64 reply 16]]] [r_compare_bytes c [getm expected 1] output 'actual module ordered output versus original source'] [drop output] [drop reply]
+   [if [eq [get64 fields 24] 0] [
+    [r_need c [eq [r_web_u32 c memory [get64 layout 8]] [get64 fields 8]] r_divergence j [get64 layout 8] 'actual module lifecycle phase differs']
+    [for b_index 0 [len [getm expected 2]] [[r_need c [eq [get8 memory [add [get64 layout 16] b_index]] [get8 [getm expected 2] b_index]] r_divergence j b_index 'actual module static state first differs']]]
+   ]]
+   [set sequence [add sequence 1]] [let contained [ne [get64 fields 24] 0]] [r_web_module_reply_drop expected]
+   [r_need c [either [not contained] [eq [add j 1] count]] r_invalid [add j 1] 0 'replay continues after a contained module fault']
+  ]]
+  [let steps [r_web_vm_steps actual]] [r_web_vm_drop actual] [r_web_module_machine_drop reference] [return steps]
+ ]]
+])

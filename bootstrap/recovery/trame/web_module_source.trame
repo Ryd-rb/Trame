@@ -1,0 +1,118 @@
+!s2 (name RecoveryWebModuleSource decls [
+ [fn r_web_module_graph m [source:m] [[return [getm [getm source 2] 8]]]]
+ [fn r_web_module_context m [source:m] [[return [getm [getm source 0] 0]]]]
+ [fn r_web_module_type b [code] [[return [either [both [ge code 1] [le code 6]] [eq code 12]]]]
+ [fn r_web_module_wide b [code] [[return [either [eq code 6] [eq code 12]]]]
+ [fn r_web_module_bits u64 [c:m values:m at] [
+  [let code [get64 values at]] [let low [get64 values [add at 16]]] [let high [get64 values [add at 24]]]
+  [r_need c [eq [get64 values [add at 8]] r_none] r_internal 0 at 'module local is not a literal']
+  [r_need c [both [r_web_module_type code] [ne code 2]] r_invalid 0 at 'module literal type outside selected subset']
+  [if [r_web_module_wide code] [
+   [let magnitude low] [let upper high]
+   [if [both [eq code 12] [ne [and high 9223372036854775808] 0]] [
+    [set magnitude [subw 0 low]] [set upper [addw [inv high] [select [eq low 0] 1 0]]]
+   ]]
+   [r_need c [both [eq upper 0] [le magnitude 16777216]] r_unsupported 0 at 'module wide literal exceeds bounded position/displacement range']
+  ]]
+  [return [and low 4294967295]]
+ ]]
+ [fn r_web_module_operands b [c:m values:m at] [
+  [let wide -]
+  [for j 0 [div [len values] 32] [
+   [let offset [mul j 32]] [let code [get64 values offset]]
+   [r_need c [r_web_module_type code] r_unsupported 0 at 'browser module operand type outside subset']
+   [if [eq [get64 values [add offset 8]] r_none] [[let literal [r_web_module_bits c values offset]]]]
+   [set wide [either wide [r_web_module_wide code]]]
+  ]]
+  [return wide]
+ ]]
+ [fn r_web_module_types b [c:m types:m at] [
+  [let wide -] [for j 0 [div [len types] 8] [
+   [let code [get64 types [mul j 8]]] [r_need c [r_web_module_type code] r_unsupported 0 at 'browser module result/parameter type outside selected scalar subset']
+   [set wide [either wide [r_web_module_wide code]]]
+  ]] [return wide]
+ ]]
+ [fn r_web_module_validate v [source:m] [
+  [let c [r_web_module_context source]] [let graph [r_web_module_graph source]] [let layout [getm source 4]] [let count [r_refvec_len [getm graph 5]]]
+  [r_need c [le count 16384] r_unsupported 0 0 'browser module exceeds16384 functions'] [let sites 0] [let depth [r_alloc c [mul count 8]]]
+  [for j 0 [r_refvec_len [getm graph 4]] [
+   [let declaration [r_s_declaration graph j]] [let kind [get64 [getm declaration 0] 0]]
+   [r_need c [ne kind 2] r_unsupported 0 j 'browser module imports require another checked profile']
+   [if [eq kind 1] [
+    [let alignment [get64 [getm [getm declaration 3] 0] 24]] [let extent [len [getm declaration 4]]]
+    [r_need c [both [eq [get64 layout 0] r_none] [both [le extent 131072] [le alignment 16]]] r_unsupported 0 j 'browser module static inventory/layout exceeds selected bounds']
+    [put64 layout 0 j] [put64 layout 24 extent] [put64 layout 32 alignment]
+   ]]
+  ]]
+  [for fn_index 0 count [
+   [let function [r_s_function graph fn_index]] [let declaration_index [get64 [getm function 0] 0]] [put64 depth [mul fn_index 8] 1]
+   [let input_wide [r_web_module_types c [getm function 3] declaration_index]] [let output_wide [r_web_module_types c [getm function 4] declaration_index]]
+   [for block_index 0 [r_refvec_len [getm function 5]] [
+    [let block [r_s_block graph function block_index]]
+    [r_need c [le [get64 [getm block 0] 8] 4096] r_unsupported 0 declaration_index 'browser module block exceeds4096 locals']
+    [let parameter_wide [r_web_module_types c [getm [getm block 2] 1] declaration_index]]
+    [for ordinal 0 [r_refvec_len [getm block 3]] [
+     [let instruction [r_refvec_get c [getm block 3] ordinal]] [let fields [getm instruction 0]] [let at [get64 fields 0]] [let opcode [getm instruction 2]] [set sites [add sites 1]]
+     [r_need c [r_s_one_of opcode 'add sub mul div rem addw subw mulw and or xor inv eq lt le shl lsr bits cast select off pos load store call global go if ret'] r_unsupported 0 at 'browser module operation outside guarded physical subset']
+     [let wide [r_web_module_operands c [getm instruction 4] at]]
+     [for edge_index 0 [r_refvec_len [getm instruction 5]] [[let edge [r_refvec_get c [getm instruction 5] edge_index]] [let edge_wide [r_web_module_operands c [getm edge 1] at]] [set wide [either wide edge_wide]]]]
+     [if [ne [getm instruction 3] nil] [[let result_wide [r_web_module_types c [getm [getm instruction 3] 1] at]] [set wide [either wide result_wide]]]]
+     [r_need c [either [not wide] [r_s_one_of opcode 'off pos cast select eq call go if ret']] r_unsupported 0 at 'browser module arithmetic/load/store on bounded wide value is unsupported']
+     [let qualified [get64 fields 48]]
+     [if [r_s_one_of opcode 'load store'] [[r_need c [either [eq qualified 1] [both [ge qualified 3] [le qualified 5]]] r_unsupported 0 at 'browser module memory width outsidei32']]]
+     [if [r_bytes_equal opcode 'bits'] [[r_need c [not [either [r_web_module_wide qualified] [r_web_module_wide [get64 [getm instruction 4] 0]]]] r_unsupported 0 at 'browser module wide bit reinterpretation unsupported']]]
+     [if [r_bytes_equal opcode 'cast'] [[r_need c [r_web_module_type qualified] r_unsupported 0 at 'browser module cast target outside subset']]]
+     [if [r_bytes_equal opcode 'call'] [
+      [let target [r_s_declaration graph [get64 fields 40]]] [let target_function [get64 [getm target 0] 16]]
+      [r_need c [both [eq [get64 [getm target 0] 0] 0] [lt target_function fn_index]] r_unsupported 0 at 'browser module calls must name earlier definitions']
+      [let next_depth [r_max [get64 depth [mul fn_index 8]] [add [get64 depth [mul target_function 8]] 1]]] [put64 depth [mul fn_index 8] next_depth]
+      [r_need c [le next_depth 64] r_unsupported 0 at 'browser module active call bound exceeds64']
+     ]]
+    ]]
+   ]]
+  ]]
+  [drop depth] [r_need c [le sites 65536] r_unsupported 0 0 'browser module source sites exceed65536']
+  [let parser [getm [getm source 0] 2]] [let logic [r_field parser [r_root parser] 'logic']] [let names [r_refs c 5]]
+  [putm names 0 'init'] [putm names 1 'step'] [putm names 2 'view'] [putm names 3 'complete'] [putm names 4 'dispose']
+  [for h 0 5 [
+   [let name [r_web_name parser [r_field parser logic [getm names h]]]] [let match r_none]
+   [for fn_index 0 count [[if [r_bytes_equal [getm [r_s_function graph fn_index] 1] name] [[set match fn_index]]]]]
+   [r_need c [ne match r_none] r_invalid 0 [r_node_get parser logic 8] 'browser module hook is missing or has wrong exact ABI']
+   [let function [r_s_function graph match]] [let inputs [getm function 3]] [let outputs [getm function 4]]
+   [let valid [both [eq [len inputs] 32] [eq [len outputs] 16]]]
+   [if valid [
+    [set valid [both [eq [get64 inputs 0] 2] [eq [get64 inputs 8] 5]]]
+    [set valid [both valid [both [eq [get64 inputs 16] 2] [eq [get64 inputs 24] 5]]]]
+    [set valid [both valid [both [eq [get64 outputs 0] 4] [eq [get64 outputs 8] 5]]]]
+   ]]
+   [r_need c valid r_invalid 0 [r_node_get parser logic 8] 'browser module hook is missing or has wrong exact ABI'] [put64 [getm source 3] [mul h 8] match]
+  ]]
+  [drop names] [let bounds [getm [getm source 0] 3]] [let arena [mul [div [add [add [get64 bounds 16] [get64 bounds 24]] 3] 4] 4]]
+  [put64 layout 8 arena] [put64 layout 16 [add arena 32]]
+  [r_need c [le [add [get64 layout 16] [mul [get64 layout 24] 2]] [mul [get64 bounds 0] 65536]] r_invalid 0 0 'browser module static and rollback exceed fixed memory'] [ret]
+ ]]
+ [fn r_web_module_read v [source:m c:m original:m module:m] [
+  [putm source 0 [r_web_rules_read c original +]] [putm source 1 [r_bytes_copy c module 0 [len module]]]
+  [putm source 3 [r_alloc c 40]] [putm source 4 [r_alloc c 40]] [put64 [getm source 4] 0 r_none] [put64 [getm source 4] 32 1]
+  [let parser [getm [getm source 0] 2]] [let artifact [r_field parser [r_field parser [r_root parser] 'logic'] 'module']] [let role [r_text parser [r_field parser artifact 'name']]]
+  [r_need c [both [gt [len role] 0] [le [len role] 96]] r_invalid 0 [r_node_get parser artifact 8] 'module artifact role syntax invalid']
+  [for j 0 [len role] [
+   [let ch [get8 role j]] [let alphanumeric [either [both [ge ch 97] [le ch 122]] [both [ge ch 48] [le ch 57]]]]
+   [r_need c [either alphanumeric [both [gt j 0] [either [eq ch 46] [either [eq ch 95] [eq ch 45]]]]] r_invalid 0 [r_node_get parser artifact 8] 'module artifact role syntax invalid']
+  ]]
+  [let digest [r_text parser [r_field parser artifact 'sha256']]] [let actual [r_sha256_hex c module]]
+  [r_need c [both [eq [len digest] 64] [both [eq [r_uint parser [r_field parser artifact 'bytes']] [len module]] [r_bytes_equal digest actual]]] r_invalid 0 [r_node_get parser artifact 8] 'module artifact does not bind exact submitted source bytes'] [drop actual]
+  [let lengths [r_s_one c [len module]]] [let subject [r_scheduled_subject c module lengths]] [drop lengths] [putm source 5 subject] [let job [r_scheduled_inferred subject]] [putm source 2 job]
+  [let contracts [getm job 2]]
+  [for j 0 [r_refvec_len [getm contracts 2]] [[let contract [r_refvec_get c [getm contracts 2] j]] [drop [getm contract 1]] [drop [getm contract 2]] [putm contract 1 [r_bytes_copy c digest 0 [len digest]]] [putm contract 2 [r_bytes_copy c role 0 [len role]]] [put64 [getm contract 0] 0 [len module]]]]
+  [r_web_module_validate source] [ret]
+ ]]
+ [fn r_web_module_source m [c:m original:m module:m] [
+  [let source [r_refs c 6]] [let caught [r_refs c 1]] [attempt [r_web_module_read source c original module] caught] [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_web_module_drop source] [raise problem]]] [return source]
+ ]]
+ [fn r_web_module_drop v [source:m] [
+  [if [ne [getm source 2] nil] [[r_scheduled_job_drop [getm source 2]]]] [if [ne [getm source 5] nil] [[r_scheduled_subject_drop [getm source 5]]]]
+  [if [ne [getm source 0] nil] [[r_web_rules_drop [getm source 0]]]] [drop [getm source 1]] [drop [getm source 3]] [drop [getm source 4]] [drop source] [ret]
+ ]]
+])
