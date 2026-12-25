@@ -39,6 +39,14 @@ and SHA-256 `c01f2b385dfae083af462e469f91daad364043fbc19bfa3bc22354cc4af9a36e`.
 Its startup/compiler, host adapters and OS remain explicit trust inputs;
 this digest is not a protected installation or an emitter-correctness proof.
 
+## Local candidate generation
+
+The untrusted [byte certificate generator](generator/README.md) constructs
+the existing five-goal / 1,036-node bytes candidate. Its standalone CLI,
+exact-byte baseline comparison and separately trusted read-only checker
+replay are documented there. Generation adds no checked roots or compiler
+correctness/release claim; independent goal selection remains mandatory.
+
 ## Still open
 
 * Independently generated complete compiler obligations from the exact

@@ -1,0 +1,30 @@
+!s2 (name CompilerProofGeneratorTests decls [
+ [fn r_cg_test_impl v [c:m state:m] [
+  [r_need c [eq [os_argc] 1] r_invalid 0 0 'proof-gen-tests takes no arguments']
+  [r_cg_package_drop nil]
+  [let original [r_cg_byte_package c]] [putm state 0 original]
+  [for index 0 8 [
+   [let current [r_cg_byte_package c]] [putm state 1 current]
+   [r_need c [r_bytes_equal [getm original 0] [getm current 0]] r_divergence 0 index 'repeated generated goal bytes differ']
+   [r_need c [r_bytes_equal [getm original 1] [getm current 1]] r_divergence 0 index 'repeated generated body bytes differ']
+   [r_need c [both [ne original current] [both [ne [getm original 0] [getm current 0]] [ne [getm original 1] [getm current 1]]]] r_divergence 0 index 'generated packages share owned handles']
+   [r_need c [both [gt [len [getm current 0]] 3] [gt [len [getm current 1]] 3]] r_divergence 0 index 'generated document is empty']
+   [r_need c [both [eq [get8 [getm original 0] 0] 33] [eq [get8 [getm original 1] 0] 33]] r_divergence 0 index 'generated document prefix differs']
+   [put8 [getm current 0] 0 0] [put8 [getm current 1] 0 0]
+   [r_need c [both [eq [get8 [getm original 0] 0] 33] [eq [get8 [getm original 1] 0] 33]] r_divergence 0 index 'mutating one package changed another']
+   [r_cg_package_drop current] [putm state 1 nil]
+   [r_need c [both [eq [get8 [getm original 0] 0] 33] [eq [get8 [getm original 1] 0] 33]] r_divergence 0 index 'dropping one package invalidated another']
+  ]]
+  [r_write_text c 1 '!1 (calls 9 format trame.proof-generation-test/1 released ~ status passed)\n']
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'test receipt stdout flush failed']
+  [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let state [r_refs c 2]] [let caught [r_refs c 1]]
+  [attempt [r_cg_test_impl c state] caught]
+  [r_cg_package_drop [getm state 1]] [r_cg_package_drop [getm state 0]] [drop state]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_report c problem]]]
+  [return 0]
+ ]]
+])
