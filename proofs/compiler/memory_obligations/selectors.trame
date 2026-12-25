@@ -1,0 +1,77 @@
+!s2 (name MemorySelectors decls [
+ [fn mo_path m [which] [
+  [if [eq which 0] [[return 'stdlib/hash/hash_map.trame']]]
+  [return 'progress/provisional/self-host/compiler-01/work/paths.trame']
+ ]]
+ [fn mo_name m [which] [
+  [if [eq which 0] [[return 'slot']]]
+  [if [eq which 1] [[return 'get_word']]]
+  [if [eq which 2] [[return 'set_word']]]
+  [return 'byte_ptr']
+ ]]
+ [fn mo_spec m [which] [
+  [if [eq which 0] [[return '!1 [fn slot [ptr u64] [ptr] slot_contract [[start [[p ptr] [i u64]] [[offset [[b u64]] [mul] [i [u64 \'8\']]] [widen [[d i128]] [cast i128] [b]] [locate [[q ptr]] [off] [p d]]] [done ret [q]]]]]']]]
+  [if [eq which 1] [[return '!1 [fn get_word [ptr u64] [u64] get_word_contract [[start [[p ptr] [i u64]] [[locate [[q ptr]] [call slot] [p i]] [read [[v u64]] [load u64] [q]]] [done ret [v]]]]]']]]
+  [if [eq which 2] [[return '!1 [fn set_word [ptr u64 u64] [] set_word_contract [[start [[p ptr] [i u64] [v u64]] [[locate [[q ptr]] [call slot] [p i]] [write [] [store u64] [q v]]] [done ret []]]]]']]]
+  [return '!1 [fn byte_ptr [ptr u64] [ptr] byte_ptr_contract [[entry [[p ptr] [i u64]] [[s0 [[d i128]] [cast i128] [i]] [s1 [[q ptr]] [off] [p d]]] [s2 ret [q]]]]]']
+ ]]
+ [fn mo_canon_node m [c:m parser:m node] [
+  [let b [r_buffer c 256 4194304]] [r_buffer_text c b '!1 ']
+  [r_canonical_value c b parser node 0] [return [r_buffer_finish c b]]
+ ]]
+ [fn mo_equal_node b [c:m a:m an b:m bn] [
+  [let x [mo_canon_node c a an]] [let y [mo_canon_node c b bn]]
+  [let same [r_bytes_equal x y]] [drop x] [drop y] [return same]
+ ]]
+ [fn mo_select u64 [c:m parser:m name:m] [
+  [let decls [r_field parser [r_root parser] 'decls']] [r_list_part parser decls 0]
+  [let found 0]
+  [for j 0 [r_node_get parser decls 48] [
+   [let d [r_child parser decls j]] [r_list_part parser d 0]
+   [r_need c [ge [r_node_get parser d 48] 2] r_invalid 0 [r_node_get parser d 8] 'short declaration']
+   [if [r_bytes_equal [r_text parser [r_child parser d 1]] name] [
+    [r_need c [eq found 0] r_invalid 0 [r_node_get parser d 8] 'duplicate selected declaration']
+    [r_need c [r_bytes_equal [r_text parser [r_child parser d 0]] 'fn'] r_invalid 0 [r_node_get parser d 8] 'selected name is not a function']
+    [set found d]
+   ]]
+  ]]
+  [r_need c [ne found 0] r_invalid 0 0 'selected function missing'] [return found]
+ ]]
+ [fn mo_validate_source m [c:m raw:m which] [
+  [let p [r_parse_source c raw which]] [let root [r_root p]]
+  [r_need c [eq [r_node_get p root 48] 6] r_invalid which 0 'unexpected source envelope field']
+  [r_need c [r_bytes_equal [r_text p [r_field p root 'name']] [select [eq which 0] 'hash_map' 'NativePaths']] r_invalid which 0 'module identity differs']
+  [r_need c [r_bytes_equal [r_text p [r_field p root 'entry']] [select [eq which 0] 'put' 'command_line']] r_invalid which 0 'module entry differs']
+  [let first [select [eq which 0] 0 3]] [let past [select [eq which 0] 3 4]]
+  [for j first past [
+   [let selected [mo_select c p [mo_name j]]] [let expected [r_parse_data c [mo_spec j] 0]]
+   [let same [mo_equal_node c p selected expected [r_root expected]]]
+   [r_parser_drop expected]
+   [r_need c same r_invalid which [r_node_get p selected 8] 'selected function differs: signature, blocks, sites, types, operations, operands, calls or return']
+  ]]
+  [return p]
+ ]]
+ [fn mo_manifest v [c:m raw:m hash:m paths:m] [
+  [let p [r_parse_record c raw 2]] [let root [r_root p]]
+  [r_need c [eq [r_node_get p root 48] 4] r_invalid 2 0 'manifest has unexpected fields']
+  [r_need c [r_bytes_equal [r_text p [r_field p root 'format']] 'trame.sources/1'] r_invalid 2 0 'manifest format differs']
+  [let modules [r_field p root 'modules']] [r_list_part p modules 2]
+  [let seen [r_map c 65536]] [let counts [r_alloc c 16]]
+  [for j 0 [r_node_get p modules 48] [
+   [let row [r_child p modules j]] [r_arity p row 2]
+   [let path [r_text p [r_child p row 0]]] [let digest [r_text p [r_child p row 1]]]
+   [r_need c [r_path_relative path] r_invalid 2 j 'manifest path is not a safe relative path']
+   [r_need c [r_digest_spelling digest] r_invalid 2 j 'manifest digest spelling differs']
+   [r_need c [r_map_insert c seen path j] r_invalid 2 j 'duplicate manifest module path']
+   [for k 0 2 [
+    [if [r_bytes_equal path [mo_path k]] [
+     [let actual [r_sha256_hex c [select [eq k 0] hash paths]]]
+     [r_need c [r_bytes_equal digest actual] r_invalid 2 j 'selected manifest digest does not bind actual source bytes']
+     [drop actual] [put64 counts [mul k 8] [add [get64 counts [mul k 8]] 1]]
+    ]]
+   ]]
+  ]]
+  [r_need c [both [eq [get64 counts 0] 1] [eq [get64 counts 8] 1]] r_invalid 2 0 'manifest lacks a selected source']
+  [drop counts] [r_map_drop seen] [r_parser_drop p] [ret]
+ ]]
+])
