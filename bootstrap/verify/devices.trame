@@ -57,6 +57,10 @@
     [v_device_run label exe [v_words args] '1' 60000]
     [d_try [and [eq [len [v_bytes label]] 0] [t_has [d_lines [v_err label]] why]] 'missing diagnostic' why]
   ]]
+  [fn v_clock_probe v [] [
+    [v_device_run 'clock-probe' v_clock [v_words '--probe 8 --case 0 --validation --workload'] '0' 120000]
+    [v_clock_report [d_lines [v_bytes 'clock-probe']] 8 +]
+  ]]
   [fn v_devices v [] [
     [v_select_apps]
     [let errors [refs 1]]
@@ -85,19 +89,23 @@
     [v_observe 'options-5' errors]
     [attempt [v_bad_options 6 v_clock '--profile 2 --check' v_one_mode] errors]
     [v_observe 'options-6' errors]
-    [attempt [v_device_run 'clock-probe' v_clock [v_words '--probe 8 --case 0 --validation --workload'] '0' 120000] errors]
+    [attempt [v_clock_probe] errors]
     [v_observe 'clock-probe' errors]
   ]]
-  [fn v_profile v [label:m exe:m arguments:m] [
+  [fn v_profile v [label:m exe:m n] [
+    [let clock [t_eq exe v_clock]]
+    [let arguments [select clock [t_three '--profile ' [t_number n] ' --case 0 --seed 810'] [t_three '--probe ' [t_number n] ' --workload --case 0']]]
     [let status [x_stage v_ctx label exe [v_words arguments] '0' 'measure' 3600000 nil nil]]
     [d_pin [v_p exe] [v_pin exe]]
+    [let report [d_lines [v_bytes label]]]
+    [if clock [[v_clock_report report n -]] [[v_scan_report report n]]]
   ]]
   [fn v_measure v [] [
     [v_select_apps]
     [let errors [refs 1]]
-    [attempt [v_profile 'clock-profile' v_clock '--profile 241 --case 0 --seed 810'] errors]
+    [attempt [v_profile 'clock-profile' v_clock 241] errors]
     [v_observe 'clock-profile' errors]
-    [attempt [v_profile 'scan-profile' v_scan '--probe 120 --workload --case 0'] errors]
+    [attempt [v_profile 'scan-profile' v_scan 120] errors]
     [v_observe 'scan-profile' errors]
   ]]
 ])

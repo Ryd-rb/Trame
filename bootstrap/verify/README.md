@@ -91,6 +91,10 @@ only like-for-like generations. Replay the earlier list separately
 against its original products, counts and pins.
 `All` runs through Install. Measure is a separate, explicit
 invocation after competing work has ended. Use the same frozen inputs.
+The clock must report 65,536 per workload step, including when a probe
+retries a submission. The scan must submit all 120 requested steps and
+report a drain time. Check the sample counts, units and ordered timing
+summaries; these checks establish neither a speed target nor a performance win.
 
 Install requires Controls, Recovery and Programs to pass with
 the same input and tool identities. It stages a kit in a new consumer
