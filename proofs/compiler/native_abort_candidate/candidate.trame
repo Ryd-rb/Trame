@@ -1,0 +1,63 @@
+!s2 (name CompilerNativeAbortCandidate decls [
+ [fn r_nac_product u64 [q:m domains hypotheses left right depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let products [both [eq [r_p_kind proof left] r_list] [eq [r_p_kind proof right] r_list]]]
+  [if products [[set products [both [r_p_scalar proof [r_p_at proof left 0] 'tuple'] [r_p_scalar proof [r_p_at proof right 0] 'tuple']]]]]
+  [if [not products] [[return [r_nsc_prove q domains hypotheses [r_p_apply2 proof 'eq' left right]]]]]
+  [r_need [getm proof 0] [eq [r_p_count proof left] [r_p_count proof right]] r_unsupported 0 0 'abort tuple equality arities differ']
+  [let current left] [let result [r_sel_refl q domains hypotheses left]]
+  [for index 1 [r_p_count proof left] [
+   [let child [r_p_at proof current index]] [let value [r_p_at proof right index]]
+   [if [not [r_p_equal proof child value]] [
+    [let related [r_nac_derive q domains hypotheses [r_p_apply2 proof 'eq' child value] [add depth 1]]]
+    [let formula [r_p_apply2 proof 'eq' [r_ssc_shift q left 0 0] [r_sel_replace q [r_ssc_shift q current 0 0] index [r_cg_variable proof 0]]]]
+    [set current [r_sel_replace q current index value]]
+    [set result [r_sel_emit q 'subst' [r_cg_references proof related result] [r_cg_list1 proof formula] domains hypotheses [r_p_apply2 proof 'eq' left current]]]
+   ]]
+  ]] [return result]
+ ]]
+ [fn r_nac_derive u64 [q:m domains hypotheses conclusion depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let cached [r_sel_cached q domains hypotheses conclusion]] [if [ne cached r_none] [[return cached]]]
+  [let assumed [r_ssc_assume q domains hypotheses conclusion]] [if [ne assumed r_none] [[return assumed]]]
+  [if [r_p_form proof conclusion 'and' 3] [
+   [let a [r_nac_derive q domains hypotheses [r_p_at proof conclusion 1] [add depth 1]]]
+   [let b [r_nac_derive q domains hypotheses [r_p_at proof conclusion 2] [add depth 1]]]
+   [return [r_sel_emit q 'andI' [r_cg_references proof a b] empty domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'imp' 3] [
+   [if [both [r_p_form proof [r_p_at proof conclusion 1] 'eq' 3] [r_p_truth proof [r_p_at proof conclusion 2] -]] [
+    [let normalized [r_nac_normal q domains hypotheses conclusion depth]]
+    [let value [r_p_at proof [r_sel_conclusion q normalized] 2]]
+    [if [not [r_p_equal proof value conclusion]] [
+     [let body [r_nsc_prove q domains hypotheses value]]
+     [return [r_sel_emit q 'subst' [r_cg_references proof [r_sel_symmetry q domains hypotheses normalized] body] [r_cg_list1 proof [r_cg_variable proof 0]] domains hypotheses conclusion]]
+    ]]
+   ]]
+   [let extended [r_nmc_append q hypotheses [r_p_at proof conclusion 1]]]
+   [let body [r_nac_derive q domains extended [r_p_at proof conclusion 2] [add depth 1]]]
+   [return [r_sel_emit q 'impI' [r_cg_reference proof body] empty domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'all' 3] [
+   [if [r_p_scalar proof [r_p_at proof conclusion 1] 'Int'] [
+    [let extended [r_nmc_append q domains [r_p_at proof conclusion 1]]] [let lifted [r_p_list proof]]
+    [for index 0 [r_p_count proof hypotheses] [[r_p_push proof lifted [r_ssc_shift q [r_p_at proof hypotheses index] 0 0]]]]
+    [let body [r_nac_derive q extended lifted [r_p_at proof conclusion 2] [add depth 1]]]
+    [return [r_sel_emit q 'allI' [r_cg_reference proof body] empty domains hypotheses conclusion]]
+   ]]
+   [return [r_nsc_prove q domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'eq' 3] [
+   [let a [r_nac_normal q domains hypotheses [r_p_at proof conclusion 1] depth]]
+   [let b [r_nac_normal q domains hypotheses [r_p_at proof conclusion 2] depth]]
+   [let middle [r_nac_product q domains hypotheses [r_p_at proof [r_sel_conclusion q a] 2] [r_p_at proof [r_sel_conclusion q b] 2] [add depth 1]]]
+   [return [r_sel_transitive q domains hypotheses [r_sel_transitive q domains hypotheses a middle] [r_sel_symmetry q domains hypotheses b]]]
+  ]]
+  [let normalized [r_nac_normal q domains hypotheses conclusion depth]]
+  [let value [r_p_at proof [r_sel_conclusion q normalized] 2]]
+  [let body [r_nsc_prove q domains hypotheses value]]
+  [if [r_p_equal proof value conclusion] [[return body]]]
+  [return [r_sel_emit q 'subst' [r_cg_references proof [r_sel_symmetry q domains hypotheses normalized] body] [r_cg_list1 proof [r_cg_variable proof 0]] domains hypotheses conclusion]]
+ ]]
+ [fn r_nac_prove u64 [q:m domains hypotheses conclusion] [[return [r_nac_derive q domains hypotheses conclusion 0]]]]
+])

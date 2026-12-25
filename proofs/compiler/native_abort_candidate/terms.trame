@@ -1,0 +1,95 @@
+!s2 (name CompilerNativeAbortTerms decls [
+ [fn r_nac_sort v [q:m sort depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]]
+  [if [r_p_form proof sort 'Map' 3] [
+   [r_nac_sort q [r_p_at proof sort 1] [add depth 1]] [r_nac_sort q [r_p_at proof sort 2] [add depth 1]] [ret]
+  ]]
+  [if [both [eq [r_p_kind proof sort] r_list] [r_p_scalar proof [r_p_at proof sort 0] 'Tuple']] [
+   [r_need [getm proof 0] [gt [r_p_count proof sort] 1] r_invalid 0 sort 'abort Tuple sort must be nonempty']
+   [for index 1 [r_p_count proof sort] [[r_nac_sort q [r_p_at proof sort index] [add depth 1]]]] [ret]
+  ]]
+  [r_ssc_sort_shape q sort depth] [ret]
+ ]]
+ [fn r_nac_check v [q:m term variables depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let c [getm proof 0]]
+  [if [either [ne [r_p_kind proof term] r_list] [either [r_p_form proof term 'v' 2] [either [r_p_form proof term 'z' 2] [either [r_p_form proof term 'n' 2] [r_p_form proof term 'word' 3]]]]] [
+   [r_nmc_check q term variables depth] [ret]
+  ]]
+  [if [r_p_form proof term 'all' 3] [
+   [r_need c [r_p_one_of [r_p_string proof [r_p_at proof term 1]] 'Nat Int'] r_unsupported 0 term 'abort quantification supports Nat or Int']
+   [r_nac_check q [r_p_at proof term 2] [add variables 1] [add depth 1]] [ret]
+  ]]
+  [if [r_p_form proof term 'get' 3] [
+   [let index [r_sel_unsigned q [r_p_at proof term 2]]]
+   [r_nac_check q [r_p_at proof term 1] variables [add depth 1]] [ret]
+  ]]
+  [let tag [r_p_string proof [r_p_at proof term 0]]] [let count [r_p_count proof term]]
+  [let tuple [both [gt count 1] [r_bytes_equal tag 'tuple']]]
+  [let unary [both [eq count 2] [r_p_one_of tag 'toZ succ uint sint']]]
+  [let binary [both [eq count 3] [r_p_one_of tag 'add sub mul le lt eq and or imp read']]]
+  [let ternary [both [eq count 4] [r_p_one_of tag 'ite put']]]
+  [r_need c [either tuple [either unary [either binary ternary]]] r_unsupported 0 term 'abort operator/arity unsupported']
+  [for index 1 count [[r_nac_check q [r_p_at proof term index] variables [add depth 1]]]] [ret]
+ ]]
+ [fn r_nac_prepare v [q:m domains hypotheses conclusion] [
+  [let proof [getm q 0]] [let c [getm proof 0]]
+  [r_need c [both [eq [r_p_kind proof domains] r_list] [eq [r_p_kind proof hypotheses] r_list]] r_invalid 0 0 'abort D H must be lists']
+  [let count [r_p_count proof domains]]
+  [r_need c [both [le count r_sel_max_domain] [le [r_p_count proof hypotheses] r_sel_max_hypotheses]] r_unsupported 0 0 'abort context exceeds existing bounds']
+  [for index 0 count [[r_nac_sort q [r_p_at proof domains index] 0]]]
+  [for index 0 [r_p_count proof hypotheses] [[r_nac_check q [r_p_at proof hypotheses index] count 0]]]
+  [r_nac_check q conclusion count 0]
+  [drop [getm q 5]] [putm q 5 nil] [let definitions [r_alloc c [mul [add count 1] 16]]] [putm q 5 definitions]
+  [for index 0 count [[put64 definitions [mul index 16] r_none]]] [ret]
+ ]]
+ [fn r_nac_normal u64 [q:m domains hypotheses term depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let identity [r_sel_refl q domains hypotheses term]]
+  [if [r_p_form proof term 'v' 2] [[return identity]]]
+  [if [either [ne [r_p_kind proof term] r_list] [either [r_p_form proof term 'z' 2] [either [r_p_form proof term 'n' 2] [either [r_p_form proof term 'word' 3] [r_p_form proof term 'all' 3]]]]] [[return identity]]]
+  [if [r_p_form proof term 'get' 3] [
+   [let product [r_p_at proof term 1]]
+   [if [both [eq [r_p_kind proof product] r_list] [r_p_scalar proof [r_p_at proof product 0] 'tuple']] [
+    [let index [r_sel_unsigned q [r_p_at proof term 2]]]
+    [r_need [getm proof 0] [lt index [sub [r_p_count proof product] 1]] r_invalid 0 index 'abort projection out of range']
+    [let component [r_p_at proof product [add index 1]]]
+    [let projected [r_sel_emit q 'proj' empty empty domains hypotheses [r_p_apply2 proof 'eq' term component]]]
+    [return [r_sel_transitive q domains hypotheses projected [r_nac_normal q domains hypotheses component [add depth 1]]]]
+   ]]
+  ]]
+  [if [r_p_form proof term 'ite' 4] [
+   [let guard [r_p_at proof term 1]] [let fact [r_nbc_guard q domains hypotheses guard]]
+   [let positive [r_p_equal proof [r_sel_conclusion q fact] guard]]
+   [let selected [r_p_at proof term [select positive 2 3]]]
+   [let chosen [r_sel_emit q 'branch' [r_cg_reference proof fact] empty domains hypotheses [r_p_apply2 proof 'eq' term selected]]]
+   [return [r_sel_transitive q domains hypotheses chosen [r_nac_normal q domains hypotheses selected [add depth 1]]]]
+  ]]
+  [let current term] [let result identity] [let count [r_p_count proof term]]
+  [if [r_p_form proof term 'get' 3] [[set count 2]]]
+  [for index 1 count [
+   [let child [r_p_at proof current index]] [let normalized [r_nac_normal q domains hypotheses child [add depth 1]]]
+   [let value [r_p_at proof [r_sel_conclusion q normalized] 2]]
+   [if [not [r_p_equal proof child value]] [
+    [let formula [r_p_apply2 proof 'eq' [r_ssc_shift q term 0 0] [r_sel_replace q [r_ssc_shift q current 0 0] index [r_cg_variable proof 0]]]]
+    [set current [r_sel_replace q current index value]]
+    [set result [r_sel_emit q 'subst' [r_cg_references proof normalized result] [r_cg_list1 proof formula] domains hypotheses [r_p_apply2 proof 'eq' term current]]]
+   ]]
+  ]]
+  [if [r_p_form proof current 'get' 3] [
+   [let product [r_p_at proof current 1]]
+   [if [both [eq [r_p_kind proof product] r_list] [r_p_scalar proof [r_p_at proof product 0] 'tuple']] [
+    [let index [r_sel_unsigned q [r_p_at proof current 2]]]
+    [r_need [getm proof 0] [lt index [sub [r_p_count proof product] 1]] r_invalid 0 index 'abort projection out of range']
+    [let component [r_p_at proof product [add index 1]]]
+    [let projected [r_sel_emit q 'proj' empty empty domains hypotheses [r_p_apply2 proof 'eq' current component]]]
+    [return [r_sel_transitive q domains hypotheses result projected]]
+   ]]
+  ]]
+  [let loaded [r_nmc_lookup q domains hypotheses empty current depth]]
+  [if [ne loaded r_none] [
+   [let value [r_p_at proof [r_sel_conclusion q loaded] 2]]
+   [let rest [r_nac_normal q domains hypotheses value [add depth 1]]]
+   [return [r_sel_transitive q domains hypotheses result [r_sel_transitive q domains hypotheses loaded rest]]]
+  ]] [return result]
+ ]]
+])
