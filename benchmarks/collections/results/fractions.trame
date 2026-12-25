@@ -95,6 +95,15 @@
   ]]
   [fn cr_csv_number m [fraction:m] [
     [let s [j_save [fp_output [cr_float fraction]]]]
-    [return [select [t_contains s '.'] s [t_cat s '.0']]]
+    [if [t_contains s '.'] [[return s]]]
+    [let e [t_find s 0 101]]
+    [if [eq e [len s]] [[return [t_cat s '.0']]]]
+    [let start [add e 1]]
+    [if [t_at s start '-'] [[return s]]]
+    [let zeros [t_unsigned [t_part s start [len s]]]]
+    [if [gt [add e zeros] 16] [[return s]]]
+    [let b [t_buffer]]
+    [t_add b [slice s 0 e]] [t_repeat b 48 zeros] [t_add b '.0']
+    [return [t_take b]]
   ]]
 ])
