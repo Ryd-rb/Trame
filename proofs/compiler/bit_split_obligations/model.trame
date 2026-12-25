@@ -1,0 +1,63 @@
+!s2 (name BitSplitModel decls [
+ [fn bs_pow2 m [c:m width] [
+  [r_need c [le width 128] r_unsupported 0 width 'split power exceeds exact profile width']
+  [let digits [r_alloc c 40]] [let used 1] [put8 digits 0 1]
+  [for step 0 width [
+   [let carry 0]
+   [for j 0 used [
+    [let n [add [mul 2 [get8 digits j]] carry]]
+    [put8 digits j [rem n 10]] [set carry [div n 10]]
+   ]]
+   [if [ne carry 0] [[put8 digits used carry] [set used [add used 1]]]]
+  ]]
+  [let text [r_alloc c used]]
+  [for j 0 used [[put8 text j [add 48 [get8 digits [sub [sub used j] 1]]]]]]
+  [drop digits] [return text]
+ ]]
+ [fn bs_add_width v [c:m tree:m w] [
+  [r_need c [both [ge w 1] [le w 128]] r_invalid 0 w 'split tree width outside 1..128']
+  [if [ne [get8 tree w] 0] [[ret]]]
+  [put8 tree w 1]
+  [if [gt w 1] [
+   [let lo [div w 2]] [bs_add_width c tree lo] [bs_add_width c tree [sub w lo]]
+  ]]
+  [ret]
+ ]]
+ [fn bs_id m [c:m w suffix:m] [
+  [return [r_concat c [r_concat c [r_concat c 'split.w' [r_decimal c w]] '.'] suffix]]
+ ]]
+ [fn bs_split m [c:m m:m h:m n q r] [
+  [let sum [dv_form c 'add' [dv_form c 'mul' [dv_z c m] [dv_nat c q]] [dv_nat c r]]]
+  [return [dv_form c 'and' [dv_eq c [dv_nat c n] sum]
+   [dv_form c 'and' [dv_form c 'lt' [dv_nat c r] [dv_z c m]] [dv_form c 'lt' [dv_nat c q] [dv_z c h]]]]]
+ ]]
+ [fn bs_width_goals v [c:m out:m w] [
+  [let low [div w 2]] [let m [bs_pow2 c low]] [let h [bs_pow2 c [sub w low]]]
+  [let bound [dv_z c [bs_pow2 c w]]]
+  [let exist [dv_form c 'all' 'Nat' [dv_form c 'imp' [dv_form c 'lt' [dv_nat c 0] bound]
+   [dv_form c 'some' 'Nat' [dv_form c 'some' 'Nat' [bs_split c m h 2 1 0]]]]]]
+  [dv_goal c out [bs_id c w 'exist'] '[]' '[]' exist]
+  [let hypotheses [r_buffer c 256 4194304]] [r_buffer_byte c hypotheses 91]
+  [r_buffer_text c hypotheses [bs_split c m h 4 3 2]] [r_buffer_byte c hypotheses 32]
+  [r_buffer_text c hypotheses [bs_split c m h 4 1 0]] [r_buffer_byte c hypotheses 93]
+  [dv_goal c out [bs_id c w 'unique'] '[Nat Nat Nat Nat Nat]' [r_buffer_finish c hypotheses]
+   [dv_form c 'and' [dv_eq c [dv_nat c 3] [dv_nat c 1]] [dv_eq c [dv_nat c 2] [dv_nat c 0]]]]
+  [let joins [r_buffer c 256 4194304]] [r_buffer_byte c joins 91]
+  [r_buffer_text c joins [dv_form c 'lt' [dv_nat c 1] [dv_z c h]]] [r_buffer_byte c joins 32]
+  [r_buffer_text c joins [dv_form c 'lt' [dv_nat c 0] [dv_z c m]]] [r_buffer_byte c joins 93]
+  [dv_goal c out [bs_id c w 'join'] '[Nat Nat]' [r_buffer_finish c joins]
+   [dv_form c 'lt' [dv_form c 'add' [dv_form c 'mul' [dv_z c m] [dv_nat c 1]] [dv_nat c 0]] bound]]
+  [ret]
+ ]]
+ [fn bs_leaf m [c:m] [
+  [return [dv_form c 'all' 'Nat'
+   [dv_form c 'imp' [dv_form c 'lt' [dv_nat c 0] [dv_z c '2']]
+    [dv_form c 'or' [dv_eq c [dv_nat c 0] [dv_z c '0']] [dv_eq c [dv_nat c 0] [dv_z c '1']]]]]]
+ ]]
+ [fn bs_goals m [c:m tree:m] [
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 [']
+  [for w 2 129 [[if [ne [get8 tree w] 0] [[bs_width_goals c out w]]]]]
+  [dv_goal c out 'split.bit' '[]' '[]' [bs_leaf c]]
+  [r_buffer_byte c out 93] [return [dv_canon c [r_buffer_finish c out]]]
+ ]]
+])
