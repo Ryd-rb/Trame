@@ -1,0 +1,23 @@
+!s2 (name ClassifierObligationsMain decls [
+ [fn co_command v [c:m] [
+  [co_need c [ge [os_argc] 2] 0 'usage: classifier_obligations emit REPO NEW_OUTDIR | controls REPO']
+  [let mode [os_arg 1]]
+  [if [r_bytes_equal mode 'emit'] [
+   [co_need c [eq [os_argc] 4] 0 'emit requires REPO and a fresh output directory']
+   [co_emit c [os_arg 2] [os_arg 3]]
+   [r_write_text c 1 '!1 (format trame.classifier-status/1 goals 12 released ~ status generated)\n'] [ret]
+  ]]
+  [if [r_bytes_equal mode 'controls'] [
+   [co_need c [eq [os_argc] 3] 0 'controls requires the frozen REPO']
+   [co_controls c [os_arg 2]]
+   [r_write_text c 1 '!1 (format trame.classifier-status/1 released ~ status controls-passed)\n'] [ret]
+  ]]
+  [r_fail c r_invalid 0 0 'unknown classifier command; there is no proof or release command'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [attempt [co_command c] caught]
+  [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]]
+  [co_need c [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]] 0 'classifier console flush failed']
+  [drop caught] [return 0]
+ ]]
+])
