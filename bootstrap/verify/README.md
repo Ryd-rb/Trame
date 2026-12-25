@@ -52,6 +52,10 @@ The two tool builds use separate destinations. The second uses the
 rebuilt startup; both must match before admission. Keep failure logs,
 source and product pins, dependency records and replay evidence outside
 the installed kit. Review the [trust boundaries](../recovery/TRUST.md).
+For host tools, `imports.json` records each static DLL and function.
+Prepare compares both import tables with the `api` declarations in the
+selected host modules. Write one declaration per line with single spaces.
+This check does not describe dynamic loads or establish compiler correctness.
 The interpreter is independently authored, but it shares the structured
 host compiler and Windows adapters with other tools. Reconstructing the
 same startup through the interpreter and the ordinary Trame compiler
