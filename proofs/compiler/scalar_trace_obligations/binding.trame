@@ -1,0 +1,65 @@
+!s2 (name ScalarCFGPreflightBinding decls [
+ [const sc_tools 'proofs/compiler/scalar_trace_obligations/tools.trc']
+ [fn sc_extra m [i] [
+  [if [eq i 0] [[return 'proofs/compiler/scalar_step_obligations/INTERFACE.md']]]
+  [if [eq i 1] [[return 'design/spec/12-proof-kernel.md']]]
+  [if [eq i 2] [[return 'design/spec/03-systems.md']]]
+  [require [eq i 3] 4] [return 'progress/0001-compact.md']
+ ]]
+ [fn sc_make_dependencies v [c:m destination:m] [
+  [let raw [r_file_read c sc_tools 4194304]] [let parser [r_parse_record c raw 0]] [let groups [r_field parser [r_root parser] 'groups']]
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 (format trame.sources/1 modules ['] [ss_dependency_row c out sc_tools raw]
+  [let group [r_node_get parser groups 32]]
+  [while [ne group 0] [
+   [let paths [r_child parser group 2]] [let item [r_node_get parser paths 32]]
+   [while [ne item 0] [
+    [let path [r_text parser item]] [let bytes [r_file_read c path 4194304]] [ss_space c out] [ss_dependency_row c out path bytes] [drop bytes]
+    [set item [r_node_get parser item 56]]
+   ]]
+   [set group [r_node_get parser group 56]]
+  ]]
+  [for i 0 4 [[let path [sc_extra i]] [let bytes [r_file_read c path 4194304]] [ss_space c out] [ss_dependency_row c out path bytes] [drop bytes]]]
+  [ss_text c out '])'] [let bytes [r_buffer_finish c out]] [r_file_write c destination bytes] [drop bytes] [r_parser_drop parser] [drop raw] [ret]
+ ]]
+ [fn sc_dependencies v [c:m root:m descriptor:m] [
+  [let parser [r_parse_record c descriptor 0]] [let node [r_root parser]]
+  [ss_need c [both [eq [r_node_get parser node 48] 4] [r_bytes_equal [r_text parser [r_field parser node 'format']] 'trame.sources/1']] 'dependency descriptor requires trame.sources/1']
+  [let toolraw nil] [let rows [r_field parser node 'modules']] [r_list_node parser rows] [let seen [r_map c 512]] [let row [r_node_get parser rows 32]]
+  [while [ne row 0] [
+   [r_arity parser row 2] [let relative [r_text parser [r_child parser row 0]]] [ss_need c [r_path_relative relative] 'unsafe dependency path']
+   [let fresh [r_map_insert c seen relative 1]] [ss_need c fresh 'duplicate dependency path']
+   [let path [r_path_join c root relative]] [let raw [r_file_read c path 4194304]] [let digest [r_sha256_hex c raw]]
+   [ss_need c [r_bytes_equal digest [r_text parser [r_child parser row 1]]] 'dependency pin differs']
+   [drop digest] [if [r_bytes_equal relative sc_tools] [[set toolraw raw]] [[drop raw]]] [drop path] [set row [r_node_get parser row 56]]
+  ]]
+  [ss_need c [ne [r_map_find c seen sc_tools] r_none] 'dependency descriptor omits local manifest']
+  [let tools [r_parse_record c toolraw 0]]
+  [let required 1] [let groups [r_field tools [r_root tools] 'groups']] [let group [r_node_get tools groups 32]]
+  [while [ne group 0] [
+   [r_arity tools group 3] [let paths [r_child tools group 2]] [let item [r_node_get tools paths 32]]
+   [while [ne item 0] [[ss_need c [ne [r_map_find c seen [r_text tools item]] r_none] 'dependency descriptor omits selected tool source'] [set required [add required 1]] [set item [r_node_get tools item 56]]]]
+   [set group [r_node_get tools group 56]]
+  ]]
+  [for i 0 4 [[ss_need c [ne [r_map_find c seen [sc_extra i]] r_none] 'CFG dependencies omit interface/spec'] [set required [add required 1]]]]
+  [ss_need c [eq [get64 [getm seen 0] 0] required] 'dependency descriptor contains extra or aliased paths'] [r_parser_drop tools] [drop toolraw] [r_map_drop seen] [r_parser_drop parser] [ret]
+ ]]
+ [fn sc_capture m [c:m root:m descriptor:m] [
+  [sc_dependencies c root descriptor]
+  [let parser [r_parse_record c descriptor 0]] [let rows [r_field parser [r_root parser] 'modules']]
+  [let bytes [r_buffer c 4096 16777216]] [let parts [r_buffer c 1024 4194304]]
+  [ss_text c parts '!1 (files ['] [let row [r_node_get parser rows 32]] [let first +]
+  [while [ne row 0] [
+   [let name [r_text parser [r_child parser row 0]]] [let path [r_path_join c root name]]
+   [let raw [r_file_read c path 4194304]] [let hash [r_sha256_hex c raw]]
+   [ss_need c [r_bytes_equal hash [r_text parser [r_child parser row 1]]] 'runtime changed during capture']
+   [if [not first] [[ss_space c parts]]] [set first -]
+   [ss_text c parts '['] [r_atom c parts name] [ss_space c parts] [ss_num c parts [r_buffer_len bytes]]
+   [ss_space c parts] [ss_num c parts [len raw]] [ss_space c parts] [r_atom c parts hash] [ss_text c parts ']']
+   [r_buffer_text c bytes raw] [drop raw] [drop path] [drop hash] [set row [r_node_get parser row 56]]
+  ]]
+  [ss_text c parts '] format trame.scalar-cfg-preflight-runtime/1)'] [let result [r_refs c 2]]
+  [putm result 0 [r_buffer_finish c bytes]] [putm result 1 [r_buffer_finish c parts]]
+  [r_parser_drop parser] [return result]
+ ]]
+
+])
