@@ -1,0 +1,19 @@
+!s2 (name MemoryCommand decls [
+ [fn mo_run u64 [c:m] [
+  [if [eq [os_argc] 2] [
+   [if [r_bytes_equal [os_arg 1] 'controls'] [[mo_controls c] [return 0]]]
+  ]]
+  [if [eq [os_argc] 3] [
+   [if [r_bytes_equal [os_arg 1] 'emit'] [[mo_emit c [os_arg 2]] [return 0]]]
+  ]]
+  [r_write_text c 2 'usage: memory_obligations controls | memory_obligations emit NEW_OUTDIR\n']
+  [return 2]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]]
+  [let code [attempt [mo_run c] caught]]
+  [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]] [return 5]]]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [return code]
+ ]]
+])
