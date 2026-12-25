@@ -1,7 +1,7 @@
 !s2 (name RecoveryDeviceResources decls [
  [fn r_d_labels v [source:m] [
   [let c [getm source 0]] [let parser [r_d_root_parser source]] [let root [r_root parser]]
-  [let labels [r_field parser root 'labels']] [r_list parser labels]
+  [let labels [r_field parser root 'labels']] [r_list_node parser labels]
   [r_need c [le [r_node_get parser labels 48] 256] r_invalid 0 0 'labels exceed256']
   [for index 0 [r_node_get parser labels 48] [
    [let node [r_child parser labels index]] [r_arity parser node 4]
@@ -23,10 +23,10 @@
  ]]
  [fn r_d_storage v [source:m] [
   [let c [getm source 0]] [let parser [r_d_root_parser source]] [let root [r_root parser]]
-  [let memory [r_field parser root 'memory']] [r_list parser memory] [let total 0]
+  [let memory [r_field parser root 'memory']] [r_list_node parser memory] [let total 0]
   [r_need c [le [r_node_get parser memory 48] [select [r_d_surface source] 32 31]] r_invalid 0 0 'application public storage layout differs']
   [for index 0 [r_node_get parser memory 48] [
-   [let node [r_child parser memory index]] [r_list parser node] [let at [r_node_get parser node 8]]
+   [let node [r_child parser memory index]] [r_list_node parser node] [let at [r_node_get parser node 8]]
    [r_need c [gt [r_node_get parser node 48] 0] r_invalid 0 at 'empty public storage row']
    [let spelling [r_text parser [r_child parser node 0]]]
    [let kind [select [r_bytes_equal spelling 'words'] 0 [select [r_bytes_equal spelling 'events'] 1 [select [r_bytes_equal spelling 'metrics'] 2 3]]]]
@@ -52,10 +52,10 @@
  ]]
  [fn r_d_images v [source:m] [
   [let c [getm source 0]] [let parser [r_d_root_parser source]] [let root [r_root parser]]
-  [let images [r_field parser root 'images']] [r_list parser images] [let atlases 0]
+  [let images [r_field parser root 'images']] [r_list_node parser images] [let atlases 0]
   [r_need c [le [r_node_get parser images 48] 12] r_invalid 0 0 'image count or atlas/labels relation differs']
   [for index 0 [r_node_get parser images 48] [
-   [let node [r_child parser images index]] [r_list parser node] [let at [r_node_get parser node 8]]
+   [let node [r_child parser images index]] [r_list_node parser node] [let at [r_node_get parser node 8]]
    [r_need c [gt [r_node_get parser node 48] 0] r_invalid 0 at 'empty image row']
    [let spelling [r_text parser [r_child parser node 0]]]
    [let kind [select [r_bytes_equal spelling 'screen'] 0 [select [r_bytes_equal spelling 'texture'] 1 [select [r_bytes_equal spelling 'atlas'] 2 3]]]]

@@ -94,7 +94,7 @@
    [let name [r_d_id c p node]] [let local [r_map_find c env name]] [if [ne local r_none] [[if [r_c_loan [r_c_typ local]] [[return local]]] [return [r_c_value q 61 [r_c_typ local] [r_c_a1 q [r_c_id local]]]]]]
    [let constant [r_map_find c [getm source 11] name]] [r_c_need q [ne constant r_none] at 'compute source binding unavailable'] [return [r_c_literal q [r_d_const_type constant] [r_d_const_bits constant]]]
   ]]
-  [r_list p node] [let count [r_node_get p node 48]] [r_c_need q [both [gt count 0] [le count 65]] at 'compute operand count outside1..64'] [let op [r_text p [r_child p node 0]]]
+  [r_list_node p node] [let count [r_node_get p node 48]] [r_c_need q [both [gt count 0] [le count 65]] at 'compute operand count outside1..64'] [let op [r_text p [r_child p node 0]]]
   [if [r_bytes_equal op 'hex'] [[r_arity p node 2] [return [r_c_literal q r_k_word [r_c_hex q p [r_child p node 1]]]]]]
   [if [both [not [r_d_fn_kernel source active]] [r_v2_member op 'gid local group groups']] [
    [r_arity p node 2] [let axis [r_child p node 1]] [r_c_need q [both [eq [r_node_get p axis 0] r_unsigned] [le [r_uint p axis] 2]] at 'compute builtin axis must be literal0..2'] [let builtin_kind [select [r_bytes_equal op 'gid'] 28 [select [r_bytes_equal op 'local'] 27 [select [r_bytes_equal op 'group'] 26 24]]]] [let id [get64 [getm q 12] [mul builtin_kind 8]]] [r_c_need q [ne id 0] at 'source builtin interface absent'] [r_c_use_builtin q builtin_kind]

@@ -48,10 +48,10 @@
   [for value 0 256 [
    [for fuel 0 2 [
     [let job [r_buffer c 128 256]] [r_buffer_text c job '!1 (args [[int \''] [r_buffer_nat c job value] [r_buffer_text c job '\']] buffers [] format rivo.job/1 fuel '] [r_buffer_nat c job fuel] [r_buffer_byte c job 41]
-    [let raw [r_buffer_finish c job]] [let input [r_monitor_job source raw]] [let observed [r_monitor_correspondence source product [getm product 0] input]]
+    [let job_bytes [r_buffer_finish c job]] [let input [r_monitor_job source job_bytes]] [let observed [r_monitor_correspondence source product [getm product 0] input]]
     [r_test c [both [eq [get64 [getm observed 3] 0] [select [eq fuel 0] 2 0]] [eq [get64 [getm observed 3] 8] fuel]] 'actual monitor echo/fuel prefix differs']
     [if [ne fuel 0] [[r_test c [both [eq [len [getm observed 11]] 16] [r_w_equal [get64 [getm observed 11] 0] [get64 [getm observed 11] 8] value 0]] 'actual monitor changed a u8 result']]]
-    [r_mo_drop observed] [r_monitor_input_drop c input] [drop raw]
+    [r_mo_drop observed] [r_monitor_input_drop c input] [drop job_bytes]
    ]]
   ]]
   [r_monitor_product_drop product] [r_monitor_source_drop source] [ret]

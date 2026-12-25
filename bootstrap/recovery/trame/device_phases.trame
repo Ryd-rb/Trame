@@ -1,14 +1,14 @@
 !s2 (name RecoveryDevicePhases decls [
  [fn r_d_phase v [source:m body output:m used_entries:m used_slots:m ready:m nesting] [
-  [let c [getm source 0]] [let parser [r_d_root_parser source]] [r_list parser body]
+  [let c [getm source 0]] [let parser [r_d_root_parser source]] [r_list_node parser body]
   [for ordinal 0 [r_node_get parser body 48] [
-   [let node [r_child parser body ordinal]] [r_list parser node] [let at [r_node_get parser node 8]]
+   [let node [r_child parser body ordinal]] [r_list_node parser node] [let at [r_node_get parser node 8]]
    [r_need c [gt [r_node_get parser node 48] 0] r_invalid 0 at 'empty dispatch row']
    [let operation [r_text parser [r_child parser node 0]]]
    [if [r_bytes_equal operation 'repeat'] [
     [r_arity parser node 3] [r_need c [lt nesting 4] r_invalid 0 at 'dispatch repeat nesting exceeds4']
     [let count [r_d_natural source parser [r_child parser node 1] 1 1024]]
-    [let repeated [r_child parser node 2]] [r_list parser repeated]
+    [let repeated [r_child parser node 2]] [r_list_node parser repeated]
     [r_need c [gt [r_node_get parser repeated 48] 0] r_invalid 0 at 'empty repeated dispatch body']
     [for iteration 0 count [[r_d_phase source repeated output used_entries used_slots ready [add nesting 1]]]]
     [continue]

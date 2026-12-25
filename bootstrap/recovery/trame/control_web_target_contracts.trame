@@ -18,7 +18,7 @@
   [let wrong_sites [r_concat c sites '\n']] [attempt [r_wt_verify fixture expansion image map wrong_sites] caught] [r_wt_bad c caught nil 'W2 exact site record mutation accepted'] [drop wrong_sites]
   [let wrong [r_wt_replace c expansion '[addw]' '[subw]']] [attempt [r_wt_checked p wrong] caught] [r_wt_bad c caught nil 'typed wrong W2 state expansion accepted'] [drop wrong]
   [set wrong [r_bytes_copy c expansion 0 [len expansion]]] [let cursor 0]
-  [while [lt cursor [len wrong]] [[if [both [le 2 [sub [len wrong] cursor]] [eq [compare wrong cursor 'v2' 0 2] [cast i64 0]]] [[put8 wrong cursor 122] [set cursor [add cursor 2]]] [[set cursor [add cursor 1]]]]]
+  [while [lt cursor [len wrong]] [[if [both [le 2 [sub [len wrong] cursor]] [eq [compare wrong cursor 'v2' 0 2] [cast i64 0]]] [[put8 wrong cursor 122] [set cursor [add cursor 2]]] [[set cursor [add cursor 1]]]]]]
   [attempt [r_wt_checked p wrong] caught] [r_wt_bad c caught nil 'W2 noncanonical bound-name spelling accepted'] [drop wrong]
   [let extra [r_wt_function c 4 '' 'u16' '' '' 0 '[u16 \'0\']']] [let buffer [r_buffer c 1024 4194304]] [r_buffer_bytes c buffer expansion 0 [sub [len expansion] 2]] [r_buffer_byte c buffer 32] [r_buffer_text c buffer extra] [r_buffer_text c buffer '])'] [set wrong [r_buffer_finish c buffer]]
   [attempt [r_wt_checked p wrong] caught] [r_wt_bad c caught nil 'extra cold W2 function accepted'] [drop extra] [drop wrong]

@@ -6,7 +6,7 @@
   [r_need c [not [r_v2_member name 'let set ret if for while hex bits neg abs inv add sub mul div rem addw subw mulw shl lsr asr and or xor eq ne lt le gt ge min max muldiv select get put']] r_unsupported 0 at 'CPU function/primitive name collision requires an explicit disambiguation contract']
   [r_need c [eq [r_map_find c [getm kernel 9] name] r_none] r_invalid 0 at 'duplicate kernel function']
   [let result [r_k_type kernel [r_child parser declaration 2]]] [r_need c [either [r_k_scalar result] [eq result r_k_void]] r_invalid 0 at 'kernel cannot return a pointer']
-  [let parameters [r_child parser declaration 3]] [r_list parser parameters] [let parameter [r_node_get parser parameters 32]]
+  [let parameters [r_child parser declaration 3]] [r_list_node parser parameters] [let parameter [r_node_get parser parameters 32]]
   [while [ne parameter 0] [
    [r_arity parser parameter 2] [let binding [r_k_id kernel [r_child parser parameter 0]]] [let typ [r_k_type kernel [r_child parser parameter 1]]]
    [r_need c [both [ne typ r_k_void] [eq [r_map_find c [getm kernel 7] binding] r_none]] r_invalid 0 [r_node_get parser parameter 8] 'invalid, duplicate or shadowing kernel parameter']
@@ -47,7 +47,7 @@
   ]]
   [set key [r_node_get parser constants 32]] [while [ne key 0] [[let resolved [r_k_constant kernel [r_text parser key]]] [set key [r_node_get parser [r_node_get parser key 56] 56]]]]
   [put64 fields 40 constant_count]
-  [let declarations [r_field parser root 'decls']] [r_list parser declarations] [let count [r_node_get parser declarations 48]]
+  [let declarations [r_field parser root 'decls']] [r_list_node parser declarations] [let count [r_node_get parser declarations 48]]
   [r_need c [both [ge count 1] [le count 1024]] r_unsupported 0 [r_node_get parser root 8] 'kernel declaration bound1..1024']
   [let declaration [r_node_get parser declarations 32]] [let ordinal 0]
   [while [ne declaration 0] [[r_s_kernel_function surface ordinal declaration] [set declaration [r_node_get parser declaration 56]] [set ordinal [add ordinal 1]]]]

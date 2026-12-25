@@ -15,7 +15,7 @@
   [set bound [r_scheduled_bound_subject c source lengths '!1 (format trame.single/1 target systems/1)']]
   [r_test c [r_bytes_equal [getm bound 5] source] 'standalone systems source did not preserve original source bytes']
   [set product [r_scheduled_product bound '!1 ~' '!1 (format trame.single/1 target systems/1)']] [r_scheduled_product_drop product]
-  [let caught [r_refs c 1]] [attempt [r_scheduled_product bound '!1 ~' '!1 (format trame.single/1 target systems/1)\n'] caught] [r_sc_error c [getm caught 0] 'invalid-input']
+  [let caught [r_refs c 1]] [let refused_18 [attempt [r_scheduled_product bound '!1 ~' '!1 (format trame.single/1 target systems/1)\n'] caught]] [r_sc_error c [getm caught 0] 'invalid-input']
   [r_scheduled_subject_drop bound] [drop lengths] [drop descriptor]
   [let provider '!s1 (name Provider entry g decls [[fn g [] [u64] C [[b [] [] [s ret [[u64 \'9\']]]]]]])']
   [let root '!s1 (name T entry f decls [[import g procedure C] [fn f [] [u64] D [[b [] [[call [[v u64]] [call g] []]] [done ret [v]]]]]])']
@@ -26,7 +26,7 @@
   [r_test c [both [r_bytes_equal [getm product 1] '!1 (format trame.result/1 returns [[9 0]] ticks 3)'] [eq [get64 [getm product 3] 112] 1]] 'directory provider definitions or original call ordinals changed']
   [r_scheduled_product_drop product] [drop job]
   [set job [r_sc_job c '[]' '[]' '!1 [[C procedure [] [u64] 0 [] [] []] [D fn [] [u64] 0 [] [] []]]' '[]' '[]' '[]' '[]']]
-  [attempt [r_scheduled_product bound job nil] caught] [r_sc_error c [getm caught 0] 'invalid-input']
+  [let refused_29 [attempt [r_scheduled_product bound job nil] caught]] [r_sc_error c [getm caught 0] 'invalid-input']
   [drop job] [r_scheduled_subject_drop bound] [drop lengths] [drop packed] [drop caught] [ret]
  ]]
 ])

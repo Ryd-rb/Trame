@@ -41,9 +41,9 @@
   [for axis 0 3 [[let pointer [r_c_command_pointer q [add [mul 3 slot] axis]]] [r_c_store q pointer [get64 dimensions [mul axis 8]]]]] [r_c_release q dimensions] [ret]
  ]]
  [fn r_c_statements b [q:m body env:m result nesting uniform:b] [
-  [let source [getm q 1]] [let state [getm q 3]] [let active [get64 state 64]] [let p [r_d_function_parser source active]] [r_c_need q [le nesting 128] [r_node_get p body 8] 'compute lexical depth exceeds128'] [r_list p body] [let node [r_node_get p body 32]]
+  [let source [getm q 1]] [let state [getm q 3]] [let active [get64 state 64]] [let p [r_d_function_parser source active]] [r_c_need q [le nesting 128] [r_node_get p body 8] 'compute lexical depth exceeds128'] [r_list_node p body] [let node [r_node_get p body 32]]
   [while [ne node 0] [
-   [let at [r_node_get p node 8]] [r_list p node] [let count [r_node_get p node 48]] [r_c_need q [gt count 0] at 'empty compute statement']
+   [let at [r_node_get p node 8]] [r_list_node p node] [let count [r_node_get p node 48]] [r_c_need q [gt count 0] at 'empty compute statement']
    [if [gt [get64 state 8] 0] [[let previous [r_sp_body_word [getm q 2] [get64 state 0] [sub [get64 state 8] 1]]] [r_c_need q [le [sub previous [r_sp_function_field [getm q 2] [get64 state 0] 24]] 262144] at 'compute preceding function words exceed262144']]] [let op [r_text p [r_child p node 0]]]
    [if [r_v2_member op 'let set'] [
     [r_arity p node 3] [let name [r_d_id [getm q 0] p [r_child p node 1]]] [let value [r_c_expression q [r_child p node 2] env 0]] [let typ [r_c_typ value]] [r_c_need q [r_k_scalar typ] at 'compute lexical loan binding forbidden'] [let prior [r_map_find [getm q 0] env name]]

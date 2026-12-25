@@ -2,12 +2,12 @@
  [fn r_k_statements b [kernel:m body environment:m output nesting] [
   [let c [getm kernel 0]] [let parser [getm kernel 2]] [let fields [getm kernel 3]]
   [r_need c [le nesting 128] r_unsupported 0 [r_node_get parser body 8] 'kernel lexical nesting limit']
-  [r_list parser body] [let local [r_k_env_clone c environment]]
+  [r_list_node parser body] [let local [r_k_env_clone c environment]]
   [let names [getm local 0]] [let returned -] [let statement [r_node_get parser body 32]]
   [while [ne statement 0] [
    [let at [r_node_get parser statement 8]]
    [r_need c [not returned] r_invalid 0 at 'kernel statement follows unconditional return']
-   [r_list parser statement]
+   [r_list_node parser statement]
    [r_need c [gt [r_node_get parser statement 48] 0] r_invalid 0 at 'empty kernel statement']
    [let operation [r_text parser [r_child parser statement 0]]]
    [if [r_v2_member operation 'let set'] [
@@ -104,7 +104,7 @@
    [set key [r_node_get parser [r_node_get parser key 56] 56]]
   ]]
   [put64 fields 40 [div [r_node_get parser constants 48] 2]]
-  [let declarations [r_field parser root 'decls']] [r_list parser declarations]
+  [let declarations [r_field parser root 'decls']] [r_list_node parser declarations]
   [let count [r_node_get parser declarations 48]]
   [r_need c [both [ge count 1] [le count 1024]] r_unsupported 0 [r_node_get parser root 8] 'kernel declaration bound1..1024']
   [let declaration [r_node_get parser declarations 32]] [let ordinal 0]
@@ -117,7 +117,7 @@
    [let result [r_k_type kernel [r_child parser declaration 2]]]
    [r_need c [either [r_k_scalar result] [eq result r_k_void]] r_invalid 0 [r_node_get parser declaration 8] 'kernel cannot return a pointer']
    [let environment [r_k_env c]]
-   [let parameters [r_child parser declaration 3]] [r_list parser parameters]
+   [let parameters [r_child parser declaration 3]] [r_list_node parser parameters]
    [let parameter [r_node_get parser parameters 32]]
    [while [ne parameter 0] [
     [r_arity parser parameter 2]

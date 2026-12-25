@@ -8,7 +8,7 @@
    [let name [r_d_id c p node]] [let local [r_map_find c env name]] [if [ne local r_none] [[return [r_c_typ local]]]]
    [let constant [r_map_find c [getm source 11] name]] [r_c_need q [ne constant r_none] at 'compute source name unavailable'] [return [r_d_const_type constant]]
   ]]
-  [r_list p node] [let count [r_node_get p node 48]] [r_c_need q [both [gt count 0] [le count 65]] at 'compute source operand bound'] [let op [r_text p [r_child p node 0]]] [let kernel [r_d_fn_kernel source current]]
+  [r_list_node p node] [let count [r_node_get p node 48]] [r_c_need q [both [gt count 0] [le count 65]] at 'compute source operand bound'] [let op [r_text p [r_child p node 0]]] [let kernel [r_d_fn_kernel source current]]
   [if [r_bytes_equal op 'hex'] [[r_arity p node 2] [let literal [r_c_hex q p [r_child p node 1]]] [return r_k_word]]]
   [if [r_bytes_equal op 'bits'] [
    [r_c_need q [both [ge count 2] [le count 33]] at 'compute source bits arity']
@@ -47,9 +47,9 @@
  ]]
  [fn r_cs_statements u64 [q:m body env:m result nesting uniform:b] [
   [let c [getm q 0]] [let source [getm q 1]] [let current [get64 [getm q 2] 0]] [let p [r_d_function_parser source current]] [let entry [getm q 3]]
-  [r_c_need q [le nesting 128] [r_node_get p body 8] 'compute source lexical nesting exceeds128'] [r_list p body] [let node [r_node_get p body 32]] [let exits 0]
+  [r_c_need q [le nesting 128] [r_node_get p body 8] 'compute source lexical nesting exceeds128'] [r_list_node p body] [let node [r_node_get p body 32]] [let exits 0]
   [while [ne node 0] [
-   [let at [r_node_get p node 8]] [r_c_need q [eq [and exits 1] 0] at 'compute source statement after terminal'] [r_list p node] [let count [r_node_get p node 48]] [r_c_need q [gt count 0] at 'empty compute source statement'] [let op [r_text p [r_child p node 0]]]
+   [let at [r_node_get p node 8]] [r_c_need q [eq [and exits 1] 0] at 'compute source statement after terminal'] [r_list_node p node] [let count [r_node_get p node 48]] [r_c_need q [gt count 0] at 'empty compute source statement'] [let op [r_text p [r_child p node 0]]]
    [if [r_v2_member op 'let set'] [
     [r_arity p node 3] [let name [r_d_id c p [r_child p node 1]]] [let typ [r_cs_expression q [r_child p node 2] env 0]] [r_c_need q [r_k_scalar typ] at 'compute source loan local forbidden'] [let prior [r_map_find c env name]]
     [if [r_bytes_equal op 'let'] [[r_c_need q [eq [r_map_find c [getm source 11] name] r_none] at 'compute source let shadows constant'] [r_c_bind q env name [r_c_pack typ 0 0 - -] at]] [

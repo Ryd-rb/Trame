@@ -1,8 +1,8 @@
 !s2 (name RecoverySystemsDescriptor decls [
  [fn r_monitor_filename m [parser:m node] [
   [let c [getm parser 4]] [let file [r_text parser node]] [let at [r_node_get parser node 8]]
-  [let valid [both [ge [len file] 7] [eq [compare file [sub [len file] 6] '.trame' 0 6] [cast i64 0]]]]
-  [r_need c valid r_invalid 0 at 'monitored filename requires a .trame extension'] [let size [sub [len file] 6]]
+  [let suffix_ok [both [ge [len file] 7] [eq [compare file [sub [len file] 6] '.trame' 0 6] [cast i64 0]]]]
+  [r_need c suffix_ok r_invalid 0 at 'monitored filename requires a .trame extension'] [let size [sub [len file] 6]]
   [r_need c [both [ne size 0] [both [ne [get8 file 0] 46] [ne [get8 file [sub size 1]] 46]]] r_invalid 0 at 'monitored filename has invalid dots']
   [let lower [r_bytes_copy c file 0 [len file]]] [let first_dot size]
   [for index 0 size [
@@ -31,14 +31,14 @@
   [r_need c [both [r_bytes_equal format 'rivo.systems/1'] [eq [r_node_get parser root 48] 8]] r_invalid 0 0 'scheduled directory descriptor differs']
   [let modules [r_field parser root 'modules']] [r_list_part parser modules 0]
   [r_need c [eq [r_node_get parser modules 48] [r_refvec_len [getm subject 1]]] r_invalid 0 0 'scheduled directory partition differs']
-  [let paths [r_map c 256]] [let keys [r_refvec c 0 256]] [let row [r_node_get parser modules 32]] [let index 0]
+  [let paths [r_map c 256]] [let keys [r_refvec c 0 256]] [let row [r_node_get parser modules 32]] [let ordinal 0]
   [while [ne row 0] [
-   [r_arity parser row 3] [let path [r_monitor_filename parser [r_child parser row 1]]] [let added [r_map_insert c paths path index]] [r_refvec_push c keys path]
-   [r_need c added r_invalid index [r_node_get parser row 8] 'scheduled directory case-folded filename collision']
-   [let part [r_ss_part subject index]]
-   [r_need c [r_bytes_equal [r_name parser [r_child parser row 0]] [getm part 2]] r_invalid index 0 'scheduled directory module name differs']
+   [r_arity parser row 3] [let path [r_monitor_filename parser [r_child parser row 1]]] [let added [r_map_insert c paths path ordinal]] [r_refvec_push c keys path]
+   [r_need c added r_invalid ordinal [r_node_get parser row 8] 'scheduled directory case-folded filename collision']
+   [let part [r_ss_part subject ordinal]]
+   [r_need c [r_bytes_equal [r_name parser [r_child parser row 0]] [getm part 2]] r_invalid ordinal 0 'scheduled directory module name differs']
    [let digest [r_sha256_hex c [getm part 0]]] [let same [r_bytes_equal [r_text parser [r_child parser row 2]] digest]] [drop digest]
-   [r_need c same r_invalid index 0 'scheduled directory original digest differs'] [set index [add index 1]] [set row [r_node_get parser row 56]]
+   [r_need c same r_invalid ordinal 0 'scheduled directory original digest differs'] [set ordinal [add ordinal 1]] [set row [r_node_get parser row 56]]
   ]]
   [r_map_drop paths] [for index 0 [r_refvec_len keys] [[drop [r_refvec_get c keys index]]]] [r_refvec_drop keys]
   [r_need c [r_bytes_equal [r_name parser [r_field parser root 'main']] [getm [r_ss_part subject [sub [r_refvec_len [getm subject 1]] 1]] 2]] r_invalid 0 0 'scheduled main must be final original module']

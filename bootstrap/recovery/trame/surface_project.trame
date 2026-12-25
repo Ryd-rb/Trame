@@ -7,7 +7,7 @@
   [let expected [r_s_own scope [r_map c 66] 1]] [let actual [r_s_own scope [r_map c 66] 1]]
   [let added [r_map_insert c expected root_stem 0]] [set added [r_map_insert c expected [getm graph 5] 0]]
   [for index 0 [r_refvec_len [getm graph 6]] [[set added [r_map_insert c expected [r_refvec_get c [getm graph 6] index] 0]]]]
-  [let sources [r_field parser root 'sources']] [r_list parser sources] [let item [r_node_get parser sources 32]]
+  [let sources [r_field parser root 'sources']] [r_list_node parser sources] [let item [r_node_get parser sources 32]]
   [while [ne item 0] [
    [let name [r_d_id c parser item]] [r_need c [r_map_insert c actual name 0] r_invalid 0 [r_node_get parser item 8] 'duplicate project source']
    [r_need c [ne [r_map_find c expected name] r_none] r_invalid 0 0 'project exact source stem set differs'] [set item [r_node_get parser item 56]]
@@ -15,11 +15,11 @@
   [r_need c [eq [get64 [getm expected 0] 0] [get64 [getm actual 0] 0]] r_invalid 0 0 'project exact source stem set differs'] [r_s_release scope actual] [r_s_release scope expected]
   [for index 0 4 [
    [let key [select [eq index 0] 'requires' [select [eq index 1] 'build' [select [eq index 2] 'play' 'notes']]]]
-   [let rows [r_field parser root key]] [r_list parser rows] [let count [r_node_get parser rows 48]]
+   [let rows [r_field parser root key]] [r_list_node parser rows] [let count [r_node_get parser rows 48]]
    [r_need c [both [gt count 0] [le count [select [eq index 3] 128 64]]] r_invalid 0 0 'project prose row count differs']
    [set item [r_node_get parser rows 32]] [while [ne item 0] [[let text [r_d_text c parser item 1024]] [set item [r_node_get parser item 56]]]]
   ]]
-  [let rows [r_field parser root 'verify']] [r_list parser rows] [set item [r_node_get parser rows 32]] [let steps_total 0] [let workloads [getm surface 7]]
+  [let rows [r_field parser root 'verify']] [r_list_node parser rows] [set item [r_node_get parser rows 32]] [let steps_total 0] [let workloads [getm surface 7]]
   [while [ne item 0] [
    [r_arity parser item 4]
    [let seed [r_s_signed c parser [r_child parser item 0] [bits i64 0xffffffff80000000] [cast i64 2147483647]]]

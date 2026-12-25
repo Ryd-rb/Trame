@@ -19,7 +19,7 @@
   [putm machine 8 [r_buffer c 4096 67108864]] [putm machine 9 [r_buffer c 4096 67108864]] [putm machine 10 [r_buffer c 40 40]]
   [putm machine 11 [r_alloc c 0]] [putm machine 13 [r_alloc c 128]] [putm machine 14 ''] [return machine]
  ]]
- [fn r_mo_service b [machine:m id destination at] [
+ [fn r_mo_execute_service b [machine:m id destination at] [
   [let c [r_mo_c machine]] [let state [getm machine 3]] [let operation [and id 255]] [let first [and [lsr id 8] 255]] [let result [and [lsr id 16] 255]]
   [if [ne [lsr id 24] 0] [[return [r_mo_fault machine 4 '']]]]
   [if [eq operation 128] [
@@ -46,7 +46,7 @@
   [if [ne operation 25] [[r_mo_write machine destination [get64 [getm machine 13] 0]] [r_mo_write machine [add destination 8] [get64 [getm machine 13] 8]]]]
   [return [eq [get64 state 0] 0]]
  ]]
- [fn r_mo_call u64 [machine:m continuation target arguments:m entry:m at] [
+ [fn r_mo_execute_call u64 [machine:m continuation target arguments:m entry:m at] [
   [let c [r_mo_c machine]] [let state [getm machine 3]] [let frames [getm machine 4]] [let first [eq [r_refvec_len frames] 0]] [let incoming nil]
   [let outputs [div [len [getm entry 4]] 8]] [let destination 0]
   [if first [
@@ -67,7 +67,7 @@
   [put64 fields 0 continuation] [put64 fields 8 destination] [put64 fields 16 outputs] [putm frame 1 fields] [putm frame 2 nil]
   [copy [getm frame 0] 48 incoming 0 [len incoming]] [drop incoming] [r_refvec_push c frames frame] [return target]
  ]]
- [fn r_mo_return u64 [machine:m continuation entry:m] [
+ [fn r_mo_execute_return u64 [machine:m continuation entry:m] [
   [let c [r_mo_c machine]] [let state [getm machine 3]] [let frame [r_mo_frame machine]] [if [eq frame nil] [[return continuation]]]
   [let fields [getm frame 1]] [let returned [getm frame 2]] [let count [select [eq returned nil] 0 [div [len returned] 16]]]
   [if [either [eq [get64 fields 24] 0] [ne count [get64 fields 16]]] [[let failed [r_mo_fault machine 4 '']] [return continuation]]]
@@ -109,9 +109,9 @@
   ]]
   [if [eq kind r_mo_tick] [[let completed [r_mo_commit machine]] [return next]]]
   [if [eq kind r_mo_jump] [[return [select [either [eq a 0] [ne [get64 state 48] 0]] target next]]]]
-  [if [eq kind r_mo_service] [[let done [r_mo_service machine a b at]] [return next]]]
-  [if [eq kind r_mo_call] [[return [r_mo_call machine next target arguments entry at]]]]
-  [if [eq kind r_mo_return] [[return [r_mo_return machine next entry]]]]
+  [if [eq kind r_mo_service] [[let done [r_mo_execute_service machine a b at]] [return next]]]
+  [if [eq kind r_mo_call] [[return [r_mo_execute_call machine next target arguments entry at]]]]
+  [if [eq kind r_mo_return] [[return [r_mo_execute_return machine next entry]]]]
   [let failed [r_mo_fault machine 1 '']] [return next]
  ]]
  [fn r_mo_run v [machine:m arguments:m] [

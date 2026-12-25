@@ -12,7 +12,7 @@
   [return -]
  ]]
  [fn r_d_grants v [source:m parser:m node destination:m slots:m write:b] [
-  [let c [getm source 0]] [r_list parser node]
+  [let c [getm source 0]] [r_list_node parser node]
   [for index 0 [r_node_get parser node 48] [
    [let binding [r_child parser node index]] [let slot [r_d_array source parser binding]]
    [let item [r_d_item source 7 slot]]
@@ -25,7 +25,7 @@
  ]]
  [fn r_d_launches v [source:m] [
   [let c [getm source 0]] [let parser [r_d_root_parser source]] [let root [r_root parser]]
-  [let declarations [r_field parser root 'indirect']] [r_list parser declarations]
+  [let declarations [r_field parser root 'indirect']] [r_list_node parser declarations]
   [r_need c [le [r_node_get parser declarations 48] 256] r_invalid 0 0 'launch slots exceed256']
   [for index 0 [r_node_get parser declarations 48] [
    [let node [r_child parser declarations index]] [r_arity parser node 4]
@@ -40,7 +40,7 @@
  ]]
  [fn r_d_entries v [source:m] [
   [let c [getm source 0]] [let parser [r_d_root_parser source]] [let root [r_root parser]]
-  [let declarations [r_field parser root 'entries']] [r_list parser declarations]
+  [let declarations [r_field parser root 'entries']] [r_list_node parser declarations]
   [r_need c [both [gt [r_node_get parser declarations 48] 0] [le [r_node_get parser declarations 48] 256]] r_invalid 0 0 'compute entries outside1..256']
   [for index 0 [r_node_get parser declarations 48] [
    [let node [r_child parser declarations index]] [r_arity parser node 8] [let at [r_node_get parser node 8]]
@@ -63,10 +63,10 @@
    [let slots [r_d_keep source [r_alloc c 8] 0]]
    [r_d_grants source parser [r_child parser node 6] [getm item 2] slots -]
    [r_d_grants source parser [r_child parser node 7] [getm item 3] slots +] [r_d_temp_drop source slots]
-   [let current [r_d_function_parser source target]] [let body [get64 function 32]] [r_list current body]
+   [let current [r_d_function_parser source target]] [let body [get64 function 32]] [r_list_node current body]
    [let terminal -]
    [for ordinal 0 [r_node_get current body 48] [
-    [let statement [r_child current body ordinal]] [r_list current statement]
+    [let statement [r_child current body ordinal]] [r_list_node current statement]
     [let begin [r_node_get current statement 8]]
     [r_need c [gt [r_node_get current statement 48] 0] r_invalid 0 begin 'empty compute entry statement']
     [let operation [r_text current [r_child current statement 0]]]

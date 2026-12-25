@@ -36,7 +36,7 @@
   [for index 0 count [
    [r_arity p row [select training 3 4]] [let seed [r_uint p [r_child p row 0]]] [let which [r_uint p [r_child p row 1]]] [let steps [r_uint p [r_child p row 2]]]
    [r_need c [both [lt index 16] [both [le seed 0xffffffff] [both [le which 0xffffffff] [both [gt steps 0] [both [le steps 4096] [le steps [sub 8192 total]]]]]]] r_invalid 0 [r_node_get p row 8] 'application training workload bound differs'] [set total [add total steps]]
-   [let sum 0] [if feedback [[set sum [r_uint p [r_child p row 3]]] [let signed_sum [bits i64 sum]] [let low [neg [cast i64 [mul 2147483648 steps]]]] [let high [cast i64 [mul 2147483647 steps]]] [r_need c [both [ge signed_sum low] [le signed_sum high]] r_invalid 0 [r_node_get p row 8] 'feedback sum outside signed benchmark bounds']]]
+   [let sum 0] [if feedback [[set sum [r_uint p [r_child p row 3]]] [let signed_sum [bits i64 sum]] [let low [sub [cast i64 0] [cast i64 [mul 2147483648 steps]]]] [let high [cast i64 [mul 2147483647 steps]]] [r_need c [both [ge signed_sum low] [le signed_sum high]] r_invalid 0 [r_node_get p row 8] 'feedback sum outside signed benchmark bounds']]]
    [if [ne index 0] [[r_buffer_byte c out 32]]] [r_buffer_byte c out 91] [r_buffer_nat c out seed] [r_buffer_byte c out 32] [r_buffer_nat c out which] [r_buffer_byte c out 32] [r_buffer_nat c out steps] [if feedback [[r_buffer_byte c out 32] [r_buffer_nat c out sum]]] [r_buffer_byte c out 93]
    [r_a_word c [getm input 7] seed] [r_a_word c [getm input 7] which] [r_a_word c [getm input 7] steps] [r_a_word c [getm input 7] sum] [set row [r_node_get p row 56]]
   ]] [r_buffer_byte c out 93]

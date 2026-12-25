@@ -2,7 +2,7 @@
  [fn r_d_modules v [source:m parts:m root_stem:m] [
   [let c [getm source 0]] [let parser [r_d_root_parser source]] [let root [r_root parser]]
   [r_d_stem source root_stem 0] [r_d_stem source [getm source 5] 0]
-  [let modules [r_field parser root 'kernels']] [r_list parser modules]
+  [let modules [r_field parser root 'kernels']] [r_list_node parser modules]
   [r_need c [both [gt [r_node_get parser modules 48] 0] [le [r_node_get parser modules 48] 64]] r_invalid 0 0 'device ordered source count differs']
   [for index 0 [r_node_get parser modules 48] [
    [let node [r_child parser modules index]] [let name [r_d_id c parser node]]
@@ -30,7 +30,7 @@
     [set key [r_node_get current value 56]]
    ]]
    [let entry [select [eq profile 107] [r_d_id c current [r_field current top 'entry']] '']]
-   [let own_entry -] [let declarations [r_field current top 'decls']] [r_list current declarations]
+   [let own_entry -] [let declarations [r_field current top 'decls']] [r_list_node current declarations]
    [for ordinal 0 [r_node_get current declarations 48] [
     [let node [r_child current declarations ordinal]] [r_arity current node 5]
     [let at [r_node_get current node 8]]
@@ -42,7 +42,7 @@
     [r_need c [not [either [eq result r_k_buffer] [eq result r_k_view]]] r_invalid part at 'compute function returns a loan']
     [put64 header 0 result] [put64 header 8 module] [put64 header 16 [select [eq profile 107] 1 0]]
     [put64 header 24 at] [put64 header 32 [r_child current node 4]]
-    [let parameters [r_child current node 3]] [r_list current parameters]
+    [let parameters [r_child current node 3]] [r_list_node current parameters]
     [put64 header 40 parameters] [put64 header 48 [r_node_get current parameters 48]]
     [let names [r_d_keep source [r_map c 250000] 1]]
     [for position 0 [r_node_get current parameters 48] [

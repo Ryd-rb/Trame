@@ -53,8 +53,8 @@
    [while [ne binding 0] [
     [r_arity parser binding 3] [let port_name [r_name parser [r_child parser binding 0]]] [let direction [r_text parser [r_child parser binding 1]]]
     [let type [r_type_code parser [r_child parser binding 2]]] [let added [r_map_insert c names port_name 0]]
-    [let valid [both [eq role r_s_device] [both [both [ge type 3] [le type 12]] [both [r_s_one_of direction 'read write'] added]]]]
-    [r_need c valid r_invalid 0 [r_node_get parser binding 8] 'scheduled port binding invalid/duplicate']
+    [let binding_valid [both [eq role r_s_device] [both [both [ge type 3] [le type 12]] [both [r_s_one_of direction 'read write'] added]]]]
+    [r_need c binding_valid r_invalid 0 [r_node_get parser binding 8] 'scheduled port binding invalid/duplicate']
     [let port [r_refs c 2]] [let fields [r_alloc c 24]] [put64 fields 0 type]
     [put64 fields 8 [select [r_bytes_equal direction 'read'] 1 0]] [put64 fields 16 [select [r_bytes_equal direction 'write'] 1 0]]
     [putm port 0 fields] [putm port 1 [r_bytes_copy c port_name 0 [len port_name]]] [r_refvec_push c ports port]
