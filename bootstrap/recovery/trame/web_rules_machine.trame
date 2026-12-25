@@ -1,0 +1,150 @@
+!s2 (name RecoveryWebRulesMachine decls [
+ [fn r_web_runtime_command m [c:m tag target value:m] [
+  [let command [r_refs c 2]] [let fields [r_alloc c 24]] [put64 fields 0 tag] [put64 fields 8 target]
+  [putm command 0 fields] [putm command 1 value] [return command]
+ ]]
+ [fn r_web_command_copy m [c:m command:m] [[return [r_web_runtime_command c [get64 [getm command 0] 0] [get64 [getm command 0] 8] [r_web_value_copy c [getm command 1]]]]]]
+ [fn r_web_commands_copy m [c:m commands:m] [
+  [let out [r_refvec c 0 [r_refvec_len commands]]]
+  [for j 0 [r_refvec_len commands] [[r_refvec_push c out [r_web_command_copy c [r_refvec_get c commands j]]]]] [return out]
+ ]]
+ [fn r_web_commands_drop v [commands:m] [
+  [for j 0 [r_refvec_len commands] [[let command [getm [getm commands 1] j]] [r_web_value_drop [getm command 1]] [drop [getm command 0]] [drop command]]]
+  [r_refvec_drop commands] [ret]
+ ]]
+ [fn r_web_materialize v [p:m source:m state:m out:m] [
+  [let c [getm p 0]] [let argument [r_web_value c r_web_none 0 '']]
+  [for j 0 [r_refvec_len source] [
+   [let command [r_refvec_get c source j]] [let fields [getm command 0]]
+   [r_refvec_push c out [r_web_runtime_command c [get64 fields 0] [get64 fields 8] [r_web_evaluate p [getm command 1] state argument nil]]]
+  ]] [r_web_value_drop argument] [ret]
+ ]]
+ [fn r_web_command_size u64 [c:m command:m] [
+  [let tag [get64 [getm command 0] 0]]
+  [if [eq tag 4] [[return 15]]] [if [either [eq tag 3] [either [eq tag 5] [eq tag 6]]] [[return 13]]]
+  [let text [r_web_as_text c [getm command 1]]] [let size [add [select [eq tag 7] 16 12] [len text]]] [drop text] [return size]
+ ]]
+ [fn r_web_transition_bounds v [p:m commands:m] [
+  [let c [getm p 0]] [let bounds [getm p 3]] [r_need c [le [r_refvec_len commands] [get64 bounds 32]] r_invalid 0 0 'web transition exceeds command bound']
+  [let bytes 0] [for j 0 [r_refvec_len commands] [
+   [set bytes [add bytes [r_web_command_size c [r_refvec_get c commands j]]]]
+   [r_need c [le bytes [get64 bounds 24]] r_invalid 0 0 'web transition exceeds copied output mailbox']
+  ]] [ret]
+ ]]
+ [fn r_web_machine m [p:m] [
+  [let machine [r_refs [getm p 0] 2]] [putm machine 0 p] [putm machine 1 [r_web_values_copy [getm p 0] [getm p 9]]] [return machine]
+ ]]
+ [fn r_web_machine_drop v [machine:m] [[r_web_values_drop [getm machine 1]] [drop machine] [ret]]]
+ [fn r_web_transition m [p:m rule state:m commands:m] [
+  [let result [r_refs [getm p 0] 3]] [let fields [r_alloc [getm p 0] 8]] [put64 fields 0 rule]
+  [putm result 0 fields] [putm result 1 state] [putm result 2 commands] [return result]
+ ]]
+ [fn r_web_transition_drop v [transition:m] [[drop [getm transition 0]] [r_web_values_drop [getm transition 1]] [r_web_commands_drop [getm transition 2]] [drop transition] [ret]]]
+ [fn r_web_initialize m [machine:m] [
+  [let p [getm machine 0]] [let c [getm p 0]] [let state [getm machine 1]] [let commands [r_refvec c 0 8192]]
+  [r_web_materialize p [getm p 11] state commands] [r_web_transition_bounds p commands]
+  [return [r_web_transition p r_none [r_web_values_copy c state] commands]]
+ ]]
+ [fn r_web_event_value m [c:m kind value:m] [
+  [let out [r_refs c 2]] [let fields [r_alloc c 8]] [put64 fields 0 kind] [putm out 0 fields] [putm out 1 value] [return out]
+ ]]
+ [fn r_web_event_drop v [event:m] [[drop [getm event 0]] [r_web_value_drop [getm event 1]] [drop event] [ret]]]
+ [fn r_web_normalize m [p:m index raw:m] [
+  [let c [getm p 0]] [r_need c [lt index [r_refvec_len [getm p 6]]] r_invalid 0 index 'web route index invalid']
+  [let route [r_web_at p 6 index]] [let trigger [getm route 1]] [let valid +] [let type r_web_none] [let number 0]
+  [if [r_bytes_equal trigger 'activate'] [[set valid [eq [r_web_type raw] r_web_none]]] [
+   [if [r_bytes_equal trigger 'toggle'] [
+    [set valid [both [eq [r_web_type raw] r_web_bool] [le [r_web_number raw] 1]]] [if valid [[set type r_web_bool] [set number [r_web_number raw]]]]
+   ] [
+    [set valid [eq [r_web_type raw] r_web_text]] [let text [getm raw 1]]
+    [if valid [
+     [if [r_bytes_equal trigger 'commitHex4'] [
+      [set valid [eq [len text] 4]] [if valid [
+       [for j 0 4 [[let digit [r_hex_value [get8 text j]]] [if [ge digit 16] [[set valid -] [break]]] [set number [add [mul number 16] digit]]]]
+      ]]
+     ] [
+      [set valid [both [gt [len text] 0] [either [eq [len text] 1] [ne [get8 text 0] 48]]]]
+      [if valid [
+       [for j 0 [len text] [
+        [let byte [get8 text j]] [if [either [lt byte 48] [gt byte 57]] [[set valid -] [break]]]
+        [let digit [sub byte 48]] [if [gt number [div [sub 65535 digit] 10]] [[set valid -] [break]]]
+        [set number [add [mul number 10] digit]]
+       ]]
+      ]]
+     ]]
+     [if valid [[set type r_web_word]]]
+    ]]
+   ]]
+  ]]
+  [let fields [getm route 0]]
+  [if [not valid] [
+   [r_need c [ne [get64 fields 16] r_none] r_invalid 0 index 'infallible route received invalid typed host input']
+   [return [r_web_event_value c [get64 fields 16] [r_web_value c r_web_none 0 '']]]
+  ]]
+  [return [r_web_event_value c [get64 fields 8] [select [r_bytes_equal trigger 'toggle'] [r_web_value_copy c raw] [r_web_value c type number '']]]]
+ ]]
+ [fn r_web_step m [machine:m event:m] [
+  [let p [getm machine 0]] [let c [getm p 0]] [let kind [get64 [getm event 0] 0]] [let value [getm event 1]]
+  [r_need c [lt kind [r_refvec_len [getm p 7]]] r_invalid 0 kind 'web event identity invalid']
+  [let expected [getm [r_web_at p 7 kind] 0]] [let type [get64 expected 0]]
+  [r_need c [both [eq [r_web_type value] type] [either [not [either [eq type r_web_word] [eq type r_web_bool]]] [le [r_web_number value] [get64 expected 8]]]] r_invalid 0 kind 'web event payload outside declared domain']
+  [let selected r_none] [let current [getm machine 1]]
+  [for j 0 [r_refvec_len [getm p 10]] [
+   [let rule [r_web_at p 10 j]] [if [eq [get64 [getm rule 0] 0] kind] [
+    [let guard [r_web_evaluate p [getm rule 1] current value nil]] [let matches [ne [r_web_number guard] 0]] [r_web_value_drop guard]
+    [if matches [[r_need c [eq selected r_none] r_invalid 0 [get64 [getm rule 0] 16] 'web reachable state has multiple matching guards'] [set selected j]]]
+   ]]
+  ]]
+  [r_need c [ne selected r_none] r_invalid 0 kind 'web reachable state has no matching guard']
+  [let rule [r_web_at p 10 selected]] [let next [r_web_values_copy c current]] [let writes [getm rule 2]]
+  [for j 0 [r_refvec_len writes] [
+   [let pair [r_refvec_get c writes j]] [let destination [get64 [getm pair 0] 0]] [let computed [r_web_evaluate p [getm pair 1] current value nil]]
+   [r_web_value_drop [r_refvec_get c next destination]] [r_refvec_set c next destination computed]
+  ]]
+  [let commands [r_refvec c 0 8192]] [r_web_materialize p [getm rule 3] next commands]
+  [if [ne [get64 [getm rule 0] 8] 0] [[r_web_materialize p [getm p 11] next commands]]]
+  [r_web_transition_bounds p commands]
+  [for j 0 [r_refvec_len current] [
+   [r_web_value_drop [r_refvec_get c current j]] [r_refvec_set c current j [r_refvec_get c next j]] [putm [getm next 1] j nil]
+  ]] [r_refvec_drop next]
+  [return [r_web_transition p selected [r_web_values_copy c current] commands]]
+ ]]
+ [fn r_web_guard_collect v [expr:m used:m argument:m] [
+  [let code [r_web_expr_op expr]] [if [eq code 2] [[put8 used [get64 [getm expr 0] 16] 1]]]
+  [if [eq code 3] [[put8 argument 0 1]]]
+  [let children [getm expr 2]] [for j 0 [r_refvec_len children] [[r_web_guard_collect [getm [getm children 1] j] used argument]]] [ret]
+ ]]
+ [fn r_prove_web_guards u64 [p:m capacity] [
+  [let c [getm p 0]] [let completed 0] [let budget [r_alloc c 8]] [put64 budget 0 100000000] [let workspace [r_web_scalar_workspace c]]
+  [for event 0 [r_refvec_len [getm p 7]] [
+   [let used [r_alloc c [r_refvec_len [getm p 9]]]] [let argument [r_alloc c 1]] [let rules [r_words c 0 4096]]
+   [for j 0 [r_refvec_len [getm p 10]] [
+    [let rule [r_web_at p 10 j]] [if [eq [get64 [getm rule 0] 0] event] [[let index [r_words_push c rules j]] [r_web_guard_collect [getm rule 1] used argument]]]
+   ]]
+   [let indices [r_words c 0 4096]] [let extents [r_words c 0 4096]] [let cases 1]
+   [for j 0 [len used] [
+    [if [ne [get8 used j] 0] [
+     [let extent [select [eq [r_web_type [r_web_at p 9 j]] r_web_bool] 2 65536]]
+     [r_need c [le cases [div [sub capacity completed] extent]] r_unsupported 0 event 'web guard partition domain exceeds private proof bound']
+     [set cases [mul cases extent]] [let ix [r_words_push c indices j]] [let ex [r_words_push c extents extent]]
+    ]]
+   ]]
+   [let kind [getm [r_web_at p 7 event] 0]] [let arguments [select [eq [get8 argument 0] 0] 1 [add [get64 kind 8] 1]]]
+   [r_need c [le cases [div [sub capacity completed] arguments]] r_unsupported 0 event 'web argument guard partition exceeds private proof bound'] [set cases [mul cases arguments]]
+   [let state [r_web_values_copy c [getm p 9]]] [let arg [r_web_value c [get64 kind 0] 0 '']]
+   [for rank 0 cases [
+    [let rest rank] [for j 0 [r_words_len indices] [
+     [let extent [r_words_get c extents j]] [let cell [r_refvec_get c state [r_words_get c indices j]]]
+     [put64 [getm cell 0] 8 [rem rest extent]] [set rest [div rest extent]]
+    ]]
+    [put64 [getm arg 0] 8 [select [eq [get8 argument 0] 0] 0 rest]] [let matches 0]
+    [for j 0 [r_words_len rules] [
+     [let rule [r_web_at p 10 [r_words_get c rules j]]] [r_web_scalar_into p [getm rule 1] state arg budget workspace 0]
+     [if [ne [get64 [getm [getm workspace 0] 0] 8] 0] [[set matches [add matches 1]]]]
+    ]]
+    [r_need c [eq matches 1] r_unsupported event rank 'global web guard partition is not unique; reachability proof required'] [set completed [add completed 1]]
+   ]]
+   [r_web_values_drop state] [r_web_value_drop arg] [r_buffer_drop rules] [r_buffer_drop indices] [r_buffer_drop extents] [drop used] [drop argument]
+  ]] [r_web_scalar_workspace_drop workspace] [drop budget] [return completed]
+ ]]
+])

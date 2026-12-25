@@ -1,0 +1,26 @@
+!s2 (name RecoveryControlWebRulesBoundary decls [
+ [fn r_public_web_boundary m [] [[return '!w1 (abi web-mailbox/1 bounds (pages 1 queue 2 input 16 output 128 commands 4 tickets 1) nodes [(id field kind input parent ~ label Field width 0 height 0) (id press kind button parent ~ label Press width 0 height 0) (id surface kind canvas parent ~ label Surface width 1 height 1) (id choice kind check parent ~ label Choice width 0 height 0)] routes [(from field trigger text ok textok bad textbad) (from field trigger submit ok submitok bad submitbad) (from field trigger composition ok composeok bad composebad) (from surface trigger resize ok resizeok bad resizebad) (from surface trigger pointer ok pointerok bad pointerbad) (from press trigger focus ok focused bad ~) (from choice trigger key ok keyok bad keybad) (from choice trigger toggle ok toggled bad ~) (from field trigger commitHex4 ok hexok bad hexbad) (from field trigger inputU16 ok numok bad numbad) (from press trigger activate ok activated bad ~)] capabilities [(id clip kind copy scope selected result copied) (id save kind download scope selected result saved) (id read kind fetch scope selected result received) (id disk kind store scope selected result stored)] lifecycle (suspend pause overflow reject-new failure visible-stop stale ignore dispose revoke) logic (kind module module (name module.trame bytes 0 sha256 zeros) init initialize step advance view display complete completed dispose cleanup) observables [state tree accessibility effects focus commands logicalTicks] progress fair-drain))']]]
+ [fn r_web_c_source_bad v [c:m raw:m module:b status:m] [
+  [let caught [r_refs c 1]] [let p [attempt [r_web_rules_read c raw module] caught]]
+  [if [eq [getm caught 0] nil] [[r_web_rules_drop p]]] [r_web_c_bad c caught status 'malformed web boundary accepted'] [drop caught] [ret]
+ ]]
+ [fn r_control_web_rules_boundary v [c:m] [
+  [let raw [r_public_web_boundary]] [let p [r_web_rules_read c raw +]]
+  [r_test c [both [eq [get64 [getm p 3] 48] 1] [both [eq [r_refvec_len [getm p 6]] 11] [both [eq [r_refvec_len [getm p 5]] 4] [eq [r_refvec_len [getm p 7]] 0]]]] 'module boundary lost full routes/capabilities or invented rules events']
+  [r_web_rules_drop p]
+  [let changed [r_web_c_replace c raw 'input 16' 'input 15']]
+  [r_web_c_source_bad c changed + 'invalid-input'] [drop changed]
+  [set changed [r_web_c_replace c raw 'trigger focus ok focused bad ~' 'trigger focus ok focused bad failed']]
+  [r_web_c_source_bad c changed + 'invalid-input'] [drop changed]
+  [set changed [r_web_c_replace c raw 'kind module module' 'kind rules module']]
+  [r_web_c_source_bad c changed + 'invalid-input'] [drop changed]
+  [set changed [r_web_c_replace c raw 'kind fetch' 'kind network']]
+  [r_web_c_source_bad c changed + 'invalid-input'] [drop changed]
+  [for family 0 14 [
+   [let needle [select [eq family 0] 'pages 1' [select [eq family 1] 'queue 1' [select [eq family 2] 'input 32' [select [eq family 3] 'output 128' [select [eq family 4] 'commands 4' [select [eq family 5] 'tickets 1' [select [eq family 6] 'label Swap' [select [eq family 7] 'id word' [select [eq family 8] 'id swap' [select [eq family 9] 'progress fair-drain' [select [eq family 10] 'stale ignore' [select [eq family 11] 'effects focus' [select [eq family 12] 'from swap trigger activate' 'width 0 height 0']]]]]]]]]]]]]]
+   [let replacement [select [eq family 0] 'pages 257' [select [eq family 1] 'queue 0' [select [eq family 2] 'input 13' [select [eq family 3] 'output 8' [select [eq family 4] 'commands 1' [select [eq family 5] 'tickets 0' [select [eq family 6] 'label \'\'' [select [eq family 7] 'id swap' [select [eq family 8] 'id arg' [select [eq family 9] 'progress unfair' [select [eq family 10] 'stale apply' [select [eq family 11] 'effects effects' [select [eq family 12] 'from word trigger activate' 'width 1 height 0']]]]]]]]]]]]]]
+   [set changed [r_web_c_replace c [r_public_web_rules] needle replacement]]
+   [r_web_c_source_bad c changed - [select [either [eq family 0] [eq family 12]] 'unsupported' 'invalid-input']] [drop changed]
+  ]] [ret]
+ ]]
+])

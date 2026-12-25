@@ -1,0 +1,47 @@
+!s2 (name RecoveryWebHostLifecycle decls [
+ [fn r_web_host_complete b [host:m callback_instance callback_generation capability ticket callback status] [
+  [let p [getm host 0]] [let c [getm p 0]] [let state [getm host 3]] [let phase [get64 state 72]]
+  [r_need c [le status 5] r_invalid 0 status 'web completion status outside wire domain']
+  [r_need c [le ticket 4294967295] r_invalid 0 ticket 'web completion ticket outside u32 domain']
+  [let tickets [getm host 4]] [let request [select [lt ticket [len tickets]] [getm tickets ticket] nil]]
+  [let stale [either [either [eq phase 4] [eq phase 5]] [either [ne callback_instance [get64 state 0]] [either [ne callback_generation [get64 state 8]] [eq request nil]]]]]
+  [if [not stale] [
+   [let metadata [getm request 0]] [set stale [either [ne [get64 metadata 0] capability] [either [ne [get64 metadata 24] callback_generation] [either [ne [get64 metadata 32] callback] [ne [get64 metadata 16] 0]]]]]
+  ]]
+  [if stale [
+   [let observation [r_web_observation c 'stale']] [let fields [getm observation 0]] [put64 fields 48 ticket] [put64 fields 56 status] [put64 fields 24 callback] [r_web_observe host observation] [return -]
+  ]]
+  [let metadata [getm request 0]] [r_need c [either [ne [get64 metadata 8] 0] [eq status 1]] r_invalid 0 ticket 'ungranted copy must take explicit denial path']
+  [let payload [r_buffer c 0 6]] [r_web_emit_u32 c payload ticket] [r_buffer_byte c payload [and status 255]] [r_buffer_byte c payload [lsr status 8]]
+  [let bytes [r_buffer_finish c payload]] [let record [r_web_record c [add 65536 capability] bytes]] [drop bytes] [let input [r_web_input p record]]
+  [put64 metadata 16 1] [r_web_pending_push host input record +]
+  [let observation [r_web_observation c 'completion']] [let fields [getm observation 0]] [put64 fields 48 ticket] [put64 fields 56 status] [put64 fields 24 callback] [r_web_observe host observation] [return +]
+ ]]
+ [fn r_web_host_drain_one b [host:m fail_before] [
+  [let p [getm host 0]] [let c [getm p 0]] [let state [getm host 3]] [let phase [get64 state 72]] [let pending [getm host 5]] [let head [get64 state 104]]
+  [if [either [either [eq phase 2] [either [eq phase 4] [eq phase 5]]] [eq head [r_refvec_len pending]]] [[return -]]]
+  [r_need c [eq phase 1] r_invalid 0 0 'web queue drained before initialization']
+  [let event [r_refvec_get c pending head]] [putm [getm pending 1] head nil] [put64 state 104 [add head 1]]
+  [if [ne [get64 [getm event 0] 8] 0] [
+   [let ticket [get64 [getm [getm event 1] 0] 8]] [let tickets [getm host 4]] [let request [select [lt ticket [len tickets]] [getm tickets ticket] nil]]
+   [r_need c [both [ne request nil] [ne [get64 [getm request 0] 16] 0]] r_internal 0 ticket 'reserved web completion slot lost']
+   [put64 state 40 [sub [get64 state 40] [len [getm request 1]]]] [put64 state 112 [sub [get64 state 112] 1]] [r_web_ticket_drop request] [putm tickets ticket nil]
+  ] [[put64 state 80 [sub [get64 state 80] 1]]]]
+  [let caught [r_refs c 1]] [let observation [attempt [r_web_dispatch host [getm event 1] [getm event 2] fail_before] caught]] [let problem [getm caught 0]]
+  [drop caught] [r_web_pending_drop event] [if [ne problem nil] [[raise problem]]] [return +]
+ ]]
+ [fn r_web_host_lifecycle v [host:m tag expected next kind:m] [
+  [let p [getm host 0]] [let c [getm p 0]] [let state [getm host 3]]
+  [r_need c [eq [get64 state 72] expected] r_invalid 0 0 [select [eq tag 2] 'web suspend outside active phase' 'web resume outside suspended phase']] [put64 state 72 next]
+  [let observation [r_web_observation c kind]] [let fields [getm observation 0]] [put64 fields 32 [get64 state 56]] [put64 fields 40 tag] [put64 state 56 [add [get64 state 56] 1]]
+  [let record [r_web_record c tag '']] [drop [getm observation 2]] [putm observation 2 record] [r_web_observe host observation] [ret]
+ ]]
+ [fn r_web_host_suspend v [host:m] [[r_web_host_lifecycle host 2 1 2 'suspend'] [ret]]]
+ [fn r_web_host_resume v [host:m] [[r_web_host_lifecycle host 3 2 1 'resume'] [ret]]]
+ [fn r_web_host_dispose v [host:m] [
+  [let p [getm host 0]] [let c [getm p 0]] [let state [getm host 3]] [let phase [get64 state 72]]
+  [r_need c [either [eq phase 1] [eq phase 2]] r_invalid 0 0 'web dispose outside live phase']
+  [let observation [r_web_observation c 'dispose-input']] [let fields [getm observation 0]] [put64 fields 32 [get64 state 56]] [put64 fields 40 4] [put64 state 56 [add [get64 state 56] 1]]
+  [let record [r_web_record c 4 '']] [drop [getm observation 2]] [putm observation 2 record] [r_web_observe host observation] [r_web_cleanup host 'dispose'] [ret]
+ ]]
+])

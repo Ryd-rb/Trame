@@ -1,0 +1,133 @@
+!s2 (name RecoveryWebRulesExpressions decls [
+ [fn r_web_expr_type u64 [expr:m] [[return [get64 [getm expr 0] 0]]]]
+ [fn r_web_expr_op u64 [expr:m] [[return [get64 [getm expr 0] 8]]]]
+ [fn r_web_expression m [p:m n argument depth] [
+  [let c [getm p 0]] [let parser [getm p 2]] [let at [r_node_get parser n 8]]
+  [r_need c [le depth 128] r_unsupported 0 at 'web expression depth exhausted']
+  [let out [r_refs c 3]] [let fields [r_alloc c 32]] [put64 fields 16 r_none] [put64 fields 24 at] [putm out 0 fields]
+  [let children [r_refvec c 0 2]] [putm out 2 children] [let kind [r_node_get parser n 0]]
+  [if [either [eq kind r_boolean] [eq kind r_unsigned]] [
+   [let value [r_web_initial parser n]] [putm out 1 value] [put64 fields 0 [r_web_type value]] [return out]
+  ]]
+  [if [eq kind r_string] [
+   [let id [r_web_name parser n]]
+   [if [r_bytes_equal id 'arg'] [
+    [r_need c [ne argument r_web_none] r_invalid 0 at 'web arg is absent in this context'] [put64 fields 8 3] [put64 fields 0 argument] [return out]
+   ]]
+   [let cell [r_web_lookup p id 2]] [r_need c [ne cell r_none] r_invalid 0 at 'web expression has unresolved state cell']
+   [put64 fields 8 2] [put64 fields 16 cell] [put64 fields 0 [r_web_type [r_web_at p 9 cell]]] [return out]
+  ]]
+  [let count [r_web_list parser n]] [r_need c [gt count 0] r_invalid 0 at 'web expression empty']
+  [let spelling [r_text parser [r_child parser n 0]]]
+  [if [r_bytes_equal spelling 'literal'] [
+   [r_arity parser n 2] [let text [r_text parser [r_child parser n 1]]]
+   [r_need c [ne [len text] 0] r_invalid 0 at 'web literal text must be nonempty']
+   [put64 fields 8 1] [put64 fields 0 r_web_text] [putm out 1 [r_web_value c r_web_text 0 text]] [return out]
+  ]]
+  [let code r_none]
+  [if [r_bytes_equal spelling 'not'] [[set code 4]]] [if [r_bytes_equal spelling 'and'] [[set code 5]]]
+  [if [r_bytes_equal spelling 'or'] [[set code 6]]] [if [r_bytes_equal spelling 'xor'] [[set code 7]]]
+  [if [r_bytes_equal spelling 'addw'] [[set code 8]]] [if [r_bytes_equal spelling 'subw'] [[set code 9]]]
+  [if [r_bytes_equal spelling 'eq'] [[set code 10]]] [if [r_bytes_equal spelling 'lt'] [[set code 11]]]
+  [if [r_bytes_equal spelling 'decimal'] [[set code 12]]] [if [r_bytes_equal spelling 'hex4'] [[set code 13]]]
+  [if [r_bytes_equal spelling 'rgb565'] [[set code 14]]]
+  [r_need c [ne code r_none] r_invalid 0 at 'unknown web rule expression including cold rule']
+  [let unary [either [eq code 4] [ge code 12]]] [r_arity parser n [select unary 2 3]]
+  [for j 1 count [[r_refvec_push c children [r_web_expression p [r_child parser n j] argument [add depth 1]]]]]
+  [let first [r_web_expr_type [r_refvec_get c children 0]]]
+  [let second [select unary first [r_web_expr_type [r_refvec_get c children 1]]]]
+  [if [either [eq code 4] [either [eq code 5] [eq code 6]]] [
+   [r_need c [both [eq first r_web_bool] [eq second first]] r_invalid 0 at 'web Boolean expression type differs'] [put64 fields 0 r_web_bool]
+  ] [
+   [if [eq code 10] [
+    [r_need c [both [ne first r_web_none] [eq first second]] r_invalid 0 at 'web equality operand types differ'] [put64 fields 0 r_web_bool]
+   ] [
+    [r_need c [both [eq first r_web_word] [eq second first]] r_invalid 0 at 'web integer expression requires u16 operands']
+    [put64 fields 0 [select [eq code 11] r_web_bool [select [eq code 14] r_web_color [select [ge code 12] r_web_text r_web_word]]]]
+   ]]
+  ]]
+  [put64 fields 8 code] [return out]
+ ]]
+ [fn r_web_expr_drop v [expr:m] [
+  [let children [getm expr 2]] [for j 0 [r_refvec_len children] [[r_web_expr_drop [getm [getm children 1] j]]]]
+  [r_refvec_drop children] [r_web_value_drop [getm expr 1]] [drop [getm expr 0]] [drop expr] [ret]
+ ]]
+ [fn r_web_evaluate m [p:m expr:m state:m argument:m budget:m] [
+  [let c [getm p 0]] [let fields [getm expr 0]] [let code [get64 fields 8]]
+  [if [ne budget nil] [
+   [r_need c [gt [get64 budget 0] 0] r_unsupported 0 [get64 fields 24] 'web scalar proof work bound exhausted'] [put64 budget 0 [sub [get64 budget 0] 1]]
+  ]]
+  [if [le code 1] [[return [r_web_value_copy c [getm expr 1]]]]]
+  [if [eq code 2] [[return [r_web_value_copy c [r_refvec_get c state [get64 fields 16]]]]]]
+  [if [eq code 3] [
+   [r_need c [eq [r_web_type argument] [get64 fields 0]] r_invalid 0 [get64 fields 24] 'web event argument type differs'] [return [r_web_value_copy c argument]]
+  ]]
+  [r_need c [both [ge code 4] [le code 14]] r_internal 0 [get64 fields 24] 'unknown checked web expression']
+  [let children [getm expr 2]] [let a [r_web_evaluate p [r_refvec_get c children 0] state argument budget]]
+  [let z [select [gt [r_refvec_len children] 1] [r_web_evaluate p [r_refvec_get c children 1] state argument budget] nil]]
+  [let av [r_web_number a]] [let zv [select [eq z nil] 0 [r_web_number z]]] [let number 0] [let text nil]
+  [if [eq code 4] [[set number [select [eq av 0] 1 0]]]]
+  [if [eq code 5] [[set number [select [both [ne av 0] [ne zv 0]] 1 0]]]]
+  [if [eq code 6] [[set number [select [either [ne av 0] [ne zv 0]] 1 0]]]]
+  [if [eq code 7] [[set number [xor av zv]]]] [if [eq code 8] [[set number [and [add av zv] 65535]]]]
+  [if [eq code 9] [[set number [and [subw av zv] 65535]]]]
+  [if [eq code 10] [[set number [select [r_web_value_equal a z] 1 0]]]] [if [eq code 11] [[set number [select [lt av zv] 1 0]]]]
+  [if [eq code 12] [[set text [r_decimal c av]]]] [if [eq code 13] [[set text [r_web_hex c av 4]]]]
+  [if [eq code 14] [
+   [let red [and [lsr av 11] 31]] [let green [and [lsr av 5] 63]] [let blue [and av 31]]
+   [set number [or [shl [add [mul red 8] [div red 4]] 16] [or [shl [add [mul green 4] [div green 16]] 8] [add [mul blue 8] [div blue 4]]]]]
+  ]]
+  [let result [r_web_value c [get64 fields 0] number [select [eq text nil] '' text]]]
+  [drop text] [r_web_value_drop a] [r_web_value_drop z] [return result]
+ ]]
+ [fn r_web_command_valid b [tag kind:m type] [
+  [if [eq tag 1] [[return [both [either [r_bytes_equal kind 'output'] [r_bytes_equal kind 'status']] [either [eq type r_web_text] [eq type r_web_color]]]]]]
+  [if [eq tag 2] [[return [both [r_bytes_equal kind 'input'] [eq type r_web_text]]]]]
+  [if [eq tag 3] [[return [both [r_bytes_equal kind 'input'] [eq type r_web_bool]]]]]
+  [if [eq tag 4] [[return [both [r_bytes_equal kind 'canvas'] [eq type r_web_color]]]]]
+  [if [eq tag 5] [[return [both [either [r_bytes_equal kind 'input'] [either [r_bytes_equal kind 'button'] [r_bytes_equal kind 'check']]] [eq type r_web_bool]]]]]
+  [if [eq tag 6] [[return [both [r_bytes_equal kind 'check'] [eq type r_web_bool]]]]] [return -]
+ ]]
+ [fn r_web_read_commands m [p:m n] [
+  [let c [getm p 0]] [let parser [getm p 2]] [let count [r_web_list parser n]] [let out [r_refvec c 0 4096]]
+  [for j 0 count [
+   [let row [r_child parser n j]] [r_arity parser row 3] [let at [r_node_get parser row 8]]
+   [let spelling [r_text parser [r_child parser row 0]]] [let target [r_web_name parser [r_child parser row 1]]]
+   [let expr [r_web_expression p [r_child parser row 2] r_web_none 0]] [let type [r_web_expr_type expr]] [let tag 0]
+   [if [r_bytes_equal spelling 'text'] [[set tag 1]]] [if [r_bytes_equal spelling 'value'] [[set tag 2]]]
+   [if [r_bytes_equal spelling 'invalid'] [[set tag 3]]] [if [r_bytes_equal spelling 'fill'] [[set tag 4]]]
+   [if [r_bytes_equal spelling 'focusIf'] [[set tag 5]]] [if [r_bytes_equal spelling 'checked'] [[set tag 6]]] [if [r_bytes_equal spelling 'copy'] [[set tag 7]]]
+   [let destination [r_web_lookup p target [select [eq tag 7] 1 0]]]
+   [r_need c [ne destination r_none] r_invalid 0 at [select [eq tag 7] 'web copy requires declared copy port and text/color' 'web command references undeclared node']]
+   [if [eq tag 7] [
+    [r_need c [both [r_bytes_equal [getm [r_web_at p 5 destination] 1] 'copy'] [either [eq type r_web_text] [eq type r_web_color]]] r_invalid 0 at 'web copy requires declared copy port and text/color']
+   ] [[r_need c [r_web_command_valid tag [getm [r_web_at p 4 destination] 2] type] r_invalid 0 at 'web command operation, destination kind or result type differs']]]
+   [let command [r_refs c 2]] [let fields [r_alloc c 24]] [put64 fields 0 tag] [put64 fields 8 destination] [put64 fields 16 at]
+   [putm command 0 fields] [putm command 1 expr]
+   [r_need c [lt [r_refvec_len out] 4096] r_unsupported 0 [r_node_get parser n 8] 'web source command pool exhausted'] [r_refvec_push c out command]
+  ]] [return out]
+ ]]
+ [fn r_web_source_commands_drop v [commands:m] [
+  [for j 0 [r_refvec_len commands] [[let command [getm [getm commands 1] j]] [r_web_expr_drop [getm command 1]] [drop [getm command 0]] [drop command]]]
+  [r_refvec_drop commands] [ret]
+ ]]
+ [fn r_web_payload_bound u64 [command:m] [
+  [if [eq [get64 [getm command 0] 0] 4] [[return 3]]]
+  [let expr [getm command 1]] [let type [r_web_expr_type expr]] [let code [r_web_expr_op expr]]
+  [if [eq type r_web_bool] [[return 1]]] [if [eq type r_web_color] [[return 7]]]
+  [if [eq code 1] [[return [len [getm [getm expr 1] 1]]]]] [if [eq code 13] [[return 4]]] [if [eq code 12] [[return 5]]]
+  [require - 5] [return 0]
+ ]]
+ [fn r_web_batch_check v [p:m commands:m redraw:b] [
+  [let count 0] [let bytes 0] [let tickets 0] [let c [getm p 0]]
+  [for pass 0 [select redraw 2 1] [
+   [let selected [select [eq pass 0] commands [getm p 11]]]
+   [for j 0 [r_refvec_len selected] [
+    [let command [r_refvec_get c selected j]] [let is_copy [eq [get64 [getm command 0] 0] 7]]
+    [set count [add count 1]] [if is_copy [[set tickets [add tickets 1]]]]
+    [set bytes [add bytes [add [select is_copy 16 12] [r_web_payload_bound command]]]]
+   ]]
+  ]]
+  [let bounds [getm p 3]] [r_need c [both [le count [get64 bounds 32]] [both [le bytes [get64 bounds 24]] [le tickets [get64 bounds 40]]]] r_invalid 0 0 'web conservative command/ticket/output batch exceeds declared capacity'] [ret]
+ ]]
+])

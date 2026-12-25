@@ -1,0 +1,76 @@
+!s2 (name RecoveryWebRulesValues decls [
+ [const r_web_none 0] [const r_web_bool 1] [const r_web_word 2] [const r_web_text 3] [const r_web_color 4]
+ [fn r_web_fields v [p:m n shape:m] [
+  [let count [select [eq [len shape] 0] 0 1]]
+  [for at 0 [len shape] [[if [eq [get8 shape at] 32] [[set count [add count 1]]]]]]
+  [r_need [getm p 4] [both [eq [r_node_get p n 0] r_record] [eq [r_node_get p n 48] [mul count 2]]] r_invalid 0 [r_node_get p n 8] 'web record field set differs']
+  [let begin 0] [while [lt begin [len shape]] [
+   [let past begin] [while [both [lt past [len shape]] [ne [get8 shape past] 32]] [[set past [add past 1]]]]
+   [let key [slice shape begin [sub past begin]]] [let present [r_field p n key]] [drop key] [set begin [add past 1]]
+  ]] [ret]
+ ]]
+ [fn r_web_name m [p:m n] [
+  [let text [r_name p n]] [r_need [getm p 4] [le [len text] 64] r_invalid 0 [r_node_get p n 8] 'web identifier exceeds64 bytes'] [return text]
+ ]]
+ [fn r_web_list u64 [p:m n] [[r_list_part p n 0] [return [r_node_get p n 48]]]]
+ [fn r_web_boolean u64 [p:m n] [
+  [r_need [getm p 4] [eq [r_node_get p n 0] r_boolean] r_invalid 0 [r_node_get p n 8] 'web field requires bool'] [return [r_node_get p n 24]]
+ ]]
+ [fn r_web_s m [p:m n key:m] [[return [r_text p [r_field p n key]]]]]
+ [fn r_web_is b [p:m n key:m text:m] [[return [r_bytes_equal [r_web_s p n key] text]]]]
+ [fn r_web_value m [c:m type number text:m] [
+  [r_need c [both [le type r_web_color] [le number 4294967295]] r_invalid 0 0 'web value type/number outside checked representation']
+  [let value [r_refs c 2]] [let fields [r_alloc c 16]] [put64 fields 0 type] [put64 fields 8 number]
+  [putm value 0 fields] [putm value 1 [r_bytes_copy c text 0 [len text]]] [return value]
+ ]]
+ [fn r_web_word_value m [c:m number] [
+  [r_need c [le number 65535] r_invalid 0 0 'web u16 outside its domain'] [return [r_web_value c r_web_word number '']]
+ ]]
+ [fn r_web_boolean_value m [c:m value:b] [[return [r_web_value c r_web_bool [select value 1 0] '']]]]
+ [fn r_web_type u64 [value:m] [[return [get64 [getm value 0] 0]]]]
+ [fn r_web_number u64 [value:m] [[return [get64 [getm value 0] 8]]]]
+ [fn r_web_value_copy m [c:m value:m] [[return [r_web_value c [r_web_type value] [r_web_number value] [getm value 1]]]]]
+ [fn r_web_value_equal b [a:m z:m] [[return [both [eq [r_web_type a] [r_web_type z]] [both [eq [r_web_number a] [r_web_number z]] [r_bytes_equal [getm a 1] [getm z 1]]]]]]
+ [fn r_web_value_drop v [value:m] [[if [ne value nil] [[drop [getm value 1]] [drop [getm value 0]] [drop value]]] [ret]]]
+ [fn r_web_initial m [p:m n] [
+  [let kind [r_node_get p n 0]] [let number [r_node_get p n 24]]
+  [r_need [getm p 4] [either [eq kind r_boolean] [both [eq kind r_unsigned] [le number 65535]]] r_invalid 0 [r_node_get p n 8] 'web initial cell requires bool or u16']
+  [return [r_web_value [getm p 4] [select [eq kind r_boolean] r_web_bool r_web_word] number '']]
+ ]]
+ [fn r_web_hex m [c:m number count] [
+  [let out [r_alloc c count]] [for j 0 count [[let digit [and [lsr number [mul j 4]] 15]] [put8 out [sub [sub count j] 1] [select [lt digit 10] [add 48 digit] [add 55 digit]]]]] [return out]
+ ]]
+ [fn r_web_as_text m [c:m value:m] [
+  [if [eq [r_web_type value] r_web_text] [[return [r_bytes_copy c [getm value 1] 0 [len [getm value 1]]]]]]
+  [r_need c [eq [r_web_type value] r_web_color] r_invalid 0 0 'web command requires text or color']
+  [let digits [r_web_hex c [r_web_number value] 6]] [let text [r_concat c '#' digits]] [drop digits] [return text]
+ ]]
+ [fn r_web_at m [p:m slot index] [[return [r_refvec_get [getm p 0] [getm p slot] index]]]]
+ [fn r_web_lookup u64 [p:m name:m category] [
+  [let found [r_map_find [getm p 0] [getm p 12] name]]
+  [if [either [eq found r_none] [ne [rem found 3] category]] [[return r_none]]] [return [div found 3]]
+ ]]
+ [fn r_web_declare v [p:m name:m category index at] [
+  [let c [getm p 0]] [r_need c [not [r_bytes_equal name 'arg']] r_invalid 0 at 'web node, state and capability names must be distinct; arg is reserved']
+  [let inserted [r_map_insert c [getm p 12] name [add [mul index 3] category]]]
+  [r_need c inserted r_invalid 0 at 'web node, state and capability names must be distinct; arg is reserved'] [ret]
+ ]]
+ [fn r_web_event u64 [p:m name:m type maximum at] [
+  [let c [getm p 0]] [let old [r_map_find c [getm p 13] name]]
+  [if [ne old r_none] [
+   [let event [r_web_at p 7 old]] [let fields [getm event 0]]
+   [r_need c [eq [get64 fields 0] type] r_invalid 0 at 'web event has conflicting payload types']
+   [put64 fields 8 [r_max maximum [get64 fields 8]]] [return old]
+  ]]
+  [let index [r_refvec_len [getm p 7]]] [let event [r_refs c 2]] [let fields [r_alloc c 16]]
+  [put64 fields 0 type] [put64 fields 8 maximum] [putm event 0 fields] [putm event 1 name]
+  [let inserted [r_map_insert c [getm p 13] name index]] [r_refvec_push c [getm p 7] event] [return index]
+ ]]
+ [fn r_web_values_copy m [c:m values:m] [
+  [let out [r_refvec c 0 [r_refvec_len values]]]
+  [for j 0 [r_refvec_len values] [[r_refvec_push c out [r_web_value_copy c [r_refvec_get c values j]]]]] [return out]
+ ]]
+ [fn r_web_values_drop v [values:m] [
+  [let data [getm values 1]] [for j 0 [r_refvec_len values] [[r_web_value_drop [getm data j]]]] [r_refvec_drop values] [ret]
+ ]]
+])

@@ -1,0 +1,53 @@
+!s2 (name RecoveryWebRulesScalar decls [
+ [fn r_web_scalar_workspace m [c:m] [
+  [let workspace [r_refs c 260]] [for j 0 260 [
+   [let value [r_refs c 3]] [putm value 0 [r_alloc c 24]] [putm value 1 ''] [putm value 2 [r_alloc c 8]] [putm workspace j value]
+  ]] [return workspace]
+ ]]
+ [fn r_web_scalar_workspace_drop v [workspace:m] [
+  [for j 0 [len workspace] [[let value [getm workspace j]] [drop [getm value 0]] [drop [getm value 2]] [drop value]]] [drop workspace] [ret]
+ ]]
+ [fn r_web_scalar_from v [out:m value:m] [
+  [let fields [getm out 0]] [put64 fields 0 [r_web_type value]] [put64 fields 8 [r_web_number value]] [put64 fields 16 [len [getm value 1]]] [putm out 1 [getm value 1]] [ret]
+ ]]
+ [fn r_web_scalar_into v [p:m expr:m state:m argument:m budget:m workspace:m depth] [
+  [let c [getm p 0]] [let expression_fields [getm expr 0]] [let code [get64 expression_fields 8]]
+  [r_need c [gt [get64 budget 0] 0] r_unsupported 0 [get64 expression_fields 24] 'web scalar proof work bound exhausted'] [put64 budget 0 [sub [get64 budget 0] 1]]
+  [r_need c [lt depth [len workspace]] r_internal 0 depth 'checked web expression exceeds scalar workspace']
+  [let out [getm workspace depth]] [let fields [getm out 0]] [put64 fields 0 [get64 expression_fields 0]] [put64 fields 8 0] [put64 fields 16 0] [putm out 1 '']
+  [if [le code 1] [[r_web_scalar_from out [getm expr 1]] [ret]]]
+  [if [eq code 2] [[r_web_scalar_from out [r_refvec_get c state [get64 expression_fields 16]]] [ret]]]
+  [if [eq code 3] [[r_need c [eq [r_web_type argument] [get64 expression_fields 0]] r_invalid 0 [get64 expression_fields 24] 'web event argument type differs'] [r_web_scalar_from out argument] [ret]]]
+  [r_need c [both [ge code 4] [le code 14]] r_internal 0 [get64 expression_fields 24] 'unknown checked web expression']
+  [let children [getm expr 2]] [r_web_scalar_into p [r_refvec_get c children 0] state argument budget workspace [add depth 1]]
+  [let a [getm workspace [add depth 1]]] [let af [getm a 0]]
+  [let z nil] [let zv 0]
+  [if [gt [r_refvec_len children] 1] [
+   [r_web_scalar_into p [r_refvec_get c children 1] state argument budget workspace [add depth 2]] [set z [getm workspace [add depth 2]]] [set zv [get64 [getm z 0] 8]]
+  ]]
+  [let av [get64 af 8]] [let number 0]
+  [if [eq code 4] [[set number [select [eq av 0] 1 0]]]]
+  [if [eq code 5] [[set number [select [both [ne av 0] [ne zv 0]] 1 0]]]]
+  [if [eq code 6] [[set number [select [either [ne av 0] [ne zv 0]] 1 0]]]]
+  [if [eq code 7] [[set number [xor av zv]]]] [if [eq code 8] [[set number [and [add av zv] 65535]]]] [if [eq code 9] [[set number [and [subw av zv] 65535]]]]
+  [if [eq code 10] [
+   [let zf [getm z 0]] [set number [select [both [eq [get64 af 0] [get64 zf 0]] [both [eq av zv] [both [eq [get64 af 16] [get64 zf 16]] [eq [compare [getm a 1] 0 [getm z 1] 0 [get64 af 16]] [cast i64 0]]]]] 1 0]]
+  ]]
+  [if [eq code 11] [[set number [select [lt av zv] 1 0]]]]
+  [if [eq code 12] [
+   [let scratch [getm out 2]] [let used 0] [let rest av]
+   [while + [[put8 scratch used [add 48 [rem rest 10]]] [set used [add used 1]] [set rest [div rest 10]] [if [eq rest 0] [[break]]]]]
+   [for j 0 [div used 2] [[let opposite [sub [sub used 1] j]] [let old [get8 scratch j]] [put8 scratch j [get8 scratch opposite]] [put8 scratch opposite old]]]
+   [putm out 1 scratch] [put64 fields 16 used]
+  ]]
+  [if [eq code 13] [
+   [let scratch [getm out 2]] [for j 0 4 [[let digit [and [lsr av [mul [sub 3 j] 4]] 15]] [put8 scratch j [select [lt digit 10] [add 48 digit] [add 55 digit]]]]]
+   [putm out 1 scratch] [put64 fields 16 4]
+  ]]
+  [if [eq code 14] [
+   [let red [and [lsr av 11] 31]] [let green [and [lsr av 5] 63]] [let blue [and av 31]]
+   [set number [or [shl [add [mul red 8] [div red 4]] 16] [or [shl [add [mul green 4] [div green 16]] 8] [add [mul blue 8] [div blue 4]]]]]
+  ]]
+  [put64 fields 8 number] [ret]
+ ]]
+])

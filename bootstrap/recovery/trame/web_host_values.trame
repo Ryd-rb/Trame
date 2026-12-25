@@ -1,0 +1,128 @@
+!s2 (name RecoveryWebHostValues decls [
+ [fn r_web_command_name m [tag] [
+  [if [eq tag 1] [[return 'text']]] [if [eq tag 2] [[return 'value']]] [if [eq tag 3] [[return 'invalid']]]
+  [if [eq tag 4] [[return 'fill']]] [if [eq tag 5] [[return 'focusIf']]] [if [eq tag 6] [[return 'checked']]]
+  [if [eq tag 7] [[return 'copy']]] [if [eq tag 11] [[return 'revoke']]] [return '']
+ ]]
+ [fn r_web_host_model m [c:m transitions bytes] [
+  [let model [r_refs c 2]] [let fields [r_alloc c 16]] [put64 fields 0 transitions] [put64 fields 8 bytes]
+  [putm model 0 fields] [putm model 1 [r_refvec c 0 4096]] [return model]
+ ]]
+ [fn r_web_policy_less b [first:m second:m numeric:b] [
+  [if numeric [[return [lt [get64 [getm first 0] 0] [get64 [getm second 0] 0]]]]] [return [r_s_text_less first second]]
+ ]]
+ [fn r_web_policy_sift v [c:m rows:m root count numeric:b] [
+  [let cursor root] [while [lt [add [mul cursor 2] 1] count] [
+   [let child [add [mul cursor 2] 1]] [let right [add child 1]]
+   [if [both [lt right count] [r_web_policy_less [r_refvec_get c rows child] [r_refvec_get c rows right] numeric]] [[set child right]]]
+   [let parent [r_refvec_get c rows cursor]] [let selected [r_refvec_get c rows child]]
+   [if [not [r_web_policy_less parent selected numeric]] [[break]]]
+   [r_refvec_set c rows cursor selected] [r_refvec_set c rows child parent] [set cursor child]
+  ]] [ret]
+ ]]
+ [fn r_web_policy_sort v [c:m rows:m numeric:b] [
+  [let count [r_refvec_len rows]] [if [lt count 2] [[ret]]]
+  [let root [div count 2]] [while [gt root 0] [[set root [sub root 1]] [r_web_policy_sift c rows root count numeric]]]
+  [let past count] [while [gt past 1] [
+   [set past [sub past 1]] [let first [r_refvec_get c rows 0]] [r_refvec_set c rows 0 [r_refvec_get c rows past]] [r_refvec_set c rows past first]
+   [r_web_policy_sift c rows 0 past numeric]
+  ]] [ret]
+ ]]
+ [fn r_web_copy_grant m [c:m capability authority:m identity:m scope:m bytes requests:m] [
+  [let grant [r_refs c 5]] [let fields [r_alloc c 16]] [put64 fields 0 capability] [put64 fields 8 bytes] [putm grant 0 fields]
+  [putm grant 1 [r_bytes_copy c authority 0 [len authority]]] [putm grant 2 [r_bytes_copy c identity 0 [len identity]]] [putm grant 3 [r_bytes_copy c scope 0 [len scope]]]
+  [let texts [r_refvec c 0 [r_refvec_len requests]]] [let seen [r_map c [r_refvec_len requests]]]
+  [for j 0 [r_refvec_len requests] [
+   [let text [r_refvec_get c requests j]] [let added [r_map_insert c seen text j]]
+   [if added [[r_refvec_push c texts [r_bytes_copy c text 0 [len text]]]]]
+  ]] [r_map_drop seen] [r_web_policy_sort c texts -] [putm grant 4 texts] [return grant]
+ ]]
+ [fn r_web_host_model_drop v [model:m] [
+  [let grants [getm model 1]] [for j 0 [r_refvec_len grants] [
+   [let grant [getm [getm grants 1] j]] [let texts [getm grant 4]] [for k 0 [r_refvec_len texts] [[drop [getm [getm texts 1] k]]]] [r_refvec_drop texts]
+   [for slot 0 4 [[drop [getm grant slot]]]] [drop grant]
+  ]] [r_refvec_drop grants] [drop [getm model 0]] [drop model] [ret]
+ ]]
+ [fn r_web_host_model_copy m [c:m source:m] [
+  [let fields [getm source 0]] [let out [r_web_host_model c [get64 fields 0] [get64 fields 8]]] [let grants [getm source 1]]
+  [for j 0 [r_refvec_len grants] [
+   [let grant [r_refvec_get c grants j]] [let identity [getm grant 0]]
+   [r_refvec_push c [getm out 1] [r_web_copy_grant c [get64 identity 0] [getm grant 1] [getm grant 2] [getm grant 3] [get64 identity 8] [getm grant 4]]]
+  ]] [r_web_policy_sort c [getm out 1] +] [return out]
+ ]]
+ [fn r_web_observation m [c:m kind:m] [
+  [let out [r_refs c 7]] [let fields [r_alloc c 80]] [put64 fields 64 r_none]
+  [putm out 0 fields] [putm out 1 [r_bytes_copy c kind 0 [len kind]]] [putm out 2 [r_alloc c 0]] [putm out 3 [r_alloc c 0]]
+  [putm out 4 [r_refvec c 0 8192]] [putm out 5 [r_refvec c 0 4096]] [putm out 6 [r_refvec c 0 4096]] [return out]
+ ]]
+ [fn r_web_observation_drop v [observation:m] [
+  [for slot 0 4 [[drop [getm observation slot]]]] [r_web_commands_drop [getm observation 4]] [r_web_values_drop [getm observation 5]]
+  [let callbacks [getm observation 6]] [for j 0 [r_refvec_len callbacks] [[drop [getm [getm callbacks 1] j]]]] [r_refvec_drop callbacks] [drop observation] [ret]
+ ]]
+ [fn r_web_observe v [host:m observation:m] [
+  [let p [getm host 0]] [let c [getm p 0]] [let state [getm host 3]] [let limits [getm [getm host 2] 0]] [let count [get64 state 24]]
+  [if [eq count [get64 limits 0]] [[r_web_observation_drop observation] [r_fail c r_unsupported 0 count 'web host transition bound exhausted']]]
+  [let commands [getm observation 4]] [let values [getm observation 5]] [let callbacks [getm observation 6]]
+  [let bytes [add 216 [add [len [getm observation 1]] [add [len [getm observation 2]] [len [getm observation 3]]]]]]
+  [set bytes [add bytes [add [mul [r_refvec_len commands] 80] [add [mul [r_refvec_len values] 40] [mul [r_refvec_len callbacks] 16]]]]]
+  [for j 0 [r_refvec_len commands] [[let command [r_refvec_get c commands j]] [set bytes [add bytes [add [len [r_web_command_name [get64 [getm command 0] 0]]] [len [getm [getm command 1] 1]]]]]]]
+  [for j 0 [r_refvec_len values] [[set bytes [add bytes [len [getm [r_refvec_get c values j] 1]]]]]]
+  [if [gt bytes [sub [get64 limits 8] [get64 state 32]]] [[r_web_observation_drop observation] [r_fail c r_unsupported 0 count 'web host observation pool exhausted']]]
+  [put64 state 32 [add [get64 state 32] bytes]] [put64 state 24 [add count 1]]
+  [let fields [getm observation 0]] [put64 fields 0 [add count 1]] [put64 fields 8 [get64 state 0]] [put64 fields 16 [get64 state 8]]
+  [r_refvec_push c [getm host 7] observation] [ret]
+ ]]
+ [fn r_web_host m [p:m selected:m identity] [
+  [let c [getm p 0]] [let host [r_refs c 8]] [putm host 0 p] [putm host 1 [r_web_machine p]] [let state [r_alloc c 128]] [putm host 3 state]
+  [let model [select [eq selected nil] [r_web_host_model c 1000000 67108864] [r_web_host_model_copy c selected]]] [put64 state 120 1]
+  [putm host 2 model] [let limits [getm model 0]]
+  [r_need c [both [ne identity 0] [both [both [gt [get64 limits 0] 0] [le [get64 limits 0] 1000000]] [both [gt [get64 limits 8] 0] [le [get64 limits 8] 67108864]]]] r_unsupported 0 0 'web private host identity/bounds invalid']
+  [put64 state 0 identity] [put64 state 8 1] [put64 state 56 1] [put64 state 64 1] [put64 state 88 r_none]
+  [putm host 4 [r_refs c [add [get64 [getm p 3] 40] 1]]] [putm host 5 [r_refvec c 0 [add [get64 [getm p 3] 8] [get64 [getm p 3] 40]]]]
+  [let tree [r_refvec c 0 [r_refvec_len [getm p 4]]]] [putm host 6 tree]
+  [for j 0 [r_refvec_len [getm p 4]] [
+   [let node [r_refs c 3]] [putm node 0 [r_alloc c 24]] [putm node 1 [r_alloc c 0]] [putm node 2 [r_alloc c 0]] [r_refvec_push c tree node]
+  ]]
+  [putm host 7 [r_refvec c 0 [get64 limits 0]]] [let selected_bytes 0] [let seen [r_alloc c [r_refvec_len [getm p 5]]]] [let grants [getm model 1]]
+  [for j 0 [r_refvec_len grants] [
+   [let grant [r_refvec_get c grants j]] [let fields [getm grant 0]] [let index [get64 fields 0]] [let digest [getm grant 2]]
+   [r_need c [both [lt index [r_refvec_len [getm p 5]]] [both [ne [len [getm grant 1]] 0] [both [eq [len digest] 64] [both [ne [get64 fields 8] 0] [r_bytes_equal [getm grant 3] [getm [r_web_at p 5 index] 2]]]]]] r_invalid 0 index 'selected copy policy identity/scope incomplete']
+   [r_need c [eq [get8 seen index] 0] r_invalid 0 index 'selected copy policy repeats capability'] [put8 seen index 1]
+   [for k 0 64 [[let byte [get8 digest k]] [r_need c [either [both [ge byte 48] [le byte 57]] [both [ge byte 97] [le byte 102]]] r_invalid 0 index 'selected copy policy identity/scope incomplete']]]
+   [let requests [getm grant 4]] [for k 0 [r_refvec_len requests] [
+    [let text [r_refvec_get c requests k]] [r_web_scalar_text c text]
+    [r_need c [le [len text] [sub [get64 limits 8] selected_bytes]] r_unsupported 0 index 'web selected scope model pool exhausted'] [set selected_bytes [add selected_bytes [len text]]]
+   ]]
+  ]] [drop seen] [return host]
+ ]]
+ [fn r_web_granted b [host:m capability text:m] [
+  [let c [getm [getm host 0] 0]] [let grants [getm [getm host 2] 1]]
+  [for j 0 [r_refvec_len grants] [
+   [let grant [r_refvec_get c grants j]] [if [eq [get64 [getm grant 0] 0] capability] [
+    [let requests [getm grant 4]] [for k 0 [r_refvec_len requests] [[if [r_bytes_equal text [r_refvec_get c requests k]] [[return +]]]]] [return -]
+   ]]
+  ]] [return -]
+ ]]
+ [fn r_web_ticket_drop v [ticket:m] [[drop [getm ticket 0]] [drop [getm ticket 1]] [drop ticket] [ret]]]
+ [fn r_web_pending_drop v [event:m] [[drop [getm event 0]] [r_web_wire_drop [getm event 1]] [drop [getm event 2]] [drop event] [ret]]]
+ [fn r_web_host_drop v [host:m] [
+  [r_web_machine_drop [getm host 1]] [if [ne [get64 [getm host 3] 120] 0] [[r_web_host_model_drop [getm host 2]]]]
+  [let tickets [getm host 4]] [for j 1 [len tickets] [[if [ne [getm tickets j] nil] [[r_web_ticket_drop [getm tickets j]]]]]] [drop tickets]
+  [let pending [getm host 5]] [for j [get64 [getm host 3] 104] [r_refvec_len pending] [[r_web_pending_drop [getm [getm pending 1] j]]]] [r_refvec_drop pending]
+  [let tree [getm host 6]] [for j 0 [r_refvec_len tree] [[let node [getm [getm tree 1] j]] [for slot 0 3 [[drop [getm node slot]]]] [drop node]]] [r_refvec_drop tree]
+  [let history [getm host 7]] [for j 0 [r_refvec_len history] [[r_web_observation_drop [getm [getm history 1] j]]]] [r_refvec_drop history]
+  [drop [getm host 3]] [drop host] [ret]
+ ]]
+ [fn r_web_host_phase u64 [host:m] [[return [get64 [getm host 3] 72]]]]
+ [fn r_web_host_values m [host:m] [[return [getm [getm host 1] 1]]]]
+ [fn r_web_host_view m [host:m] [[return [getm host 6]]]]
+ [fn r_web_host_events m [host:m] [[return [getm host 7]]]]
+ [fn r_web_host_outstanding u64 [host:m] [[return [get64 [getm host 3] 112]]]]
+ [fn r_web_host_focused u64 [host:m] [[return [get64 [getm host 3] 88]]]]
+ [fn r_web_host_mounted b [host:m] [[return [ne [get64 [getm host 3] 96] 0]]]]
+ [fn r_web_callback_identity u64 [host:m ticket] [
+  [let c [getm [getm host 0] 0]] [let tickets [getm host 4]]
+  [r_need c [both [lt ticket [len tickets]] [ne [getm tickets ticket] nil]] r_invalid 0 ticket 'web callback capture names absent wire slot']
+  [return [get64 [getm [getm tickets ticket] 0] 32]]
+ ]]
+])

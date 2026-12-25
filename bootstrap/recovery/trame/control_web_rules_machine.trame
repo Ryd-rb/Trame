@@ -1,0 +1,20 @@
+!s2 (name RecoveryControlWebRulesMachine decls [
+ [fn r_control_web_rules_machine v [c:m] [
+  [let p [r_web_c_program c]] [r_test c [eq [r_prove_web_guards p 1000000] 11] 'finite independent web guard partitions']
+  [let machine [r_web_machine p]] [let initial [r_web_initialize machine]]
+  [r_test c [both [eq [r_refvec_len [getm initial 2]] 2] [r_web_c_command_text c initial 0 '0001']] 'web initial ordered semantic commands'] [r_web_transition_drop initial]
+  [let exchanged [r_web_c_step machine 0 r_web_none 0 '']]
+  [r_test c [both [eq [r_web_c_number c [getm exchanged 1] 0] 2] [both [eq [r_web_c_number c [getm exchanged 1] 1] 1] [r_web_c_command_text c exchanged 0 '2']]] 'web writes read old state simultaneously emit reads new state'] [r_web_transition_drop exchanged]
+  [let unchanged [r_web_c_step machine 1 r_web_text 0 '01']]
+  [r_test c [both [eq [r_web_c_number c [getm unchanged 1] 0] 2] [eq [get64 [getm [r_web_c_command c unchanged 0] 0] 0] 3]] 'noncanonical decimal takes declared bad route'] [r_web_transition_drop unchanged]
+  [let assigned [r_web_c_step machine 1 r_web_text 0 '65535']]
+  [r_test c [both [eq [r_web_c_number c [getm assigned 1] 0] 65535] [r_web_c_command_text c assigned 0 'FFFF']] 'web bounded decimal and redraw order'] [r_web_transition_drop assigned]
+  [let caught [r_refs c 1]] [let changed [r_web_c_replace c [r_public_web_rules] 'guard [not busy]' 'guard +']]
+  [let ambiguous [r_web_rules_read c changed -]] [let proof [attempt [r_prove_web_guards ambiguous 1000000] caught]]
+  [r_web_c_bad c caught 'unsupported' 'ambiguous web guard claimed a complete partition'] [r_web_rules_drop ambiguous] [drop changed]
+  [set changed [r_web_c_replace c [r_public_web_rules] '[decimal first]' 'arg']]
+  [let bad_program [attempt [r_web_rules_read c changed -] caught]] [if [eq [getm caught 0] nil] [[r_web_rules_drop bad_program]]]
+  [r_web_c_bad c caught nil 'web emission read event arg directly'] [drop changed]
+  [r_web_machine_drop machine] [r_web_rules_drop p] [drop caught] [ret]
+ ]]
+])

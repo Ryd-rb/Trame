@@ -1,0 +1,119 @@
+!s2 (name RecoveryWebHostMailbox decls [
+ [fn r_web_scalar_text v [c:m text:m] [
+  [let parser [r_parser c text 0]]
+  [while [lt [get64 [getm parser 1] 0] [len text]] [[let scalar [r_scalar parser]]]] [r_parser_drop parser] [ret]
+ ]]
+ [fn r_web_u32 u64 [c:m bytes:m at] [
+  [r_need c [both [le at [len bytes]] [le 4 [sub [len bytes] at]]] r_invalid 0 at 'web u32 truncated']
+  [let value 0] [for j 0 4 [[set value [or value [shl [get8 bytes [add at j]] [mul j 8]]]]]] [return value]
+ ]]
+ [fn r_web_emit_u32 v [c:m out:m value] [
+  [r_need c [le value 4294967295] r_invalid 0 0 'web u32 outside wire domain']
+  [for j 0 4 [[r_buffer_byte c out [and [lsr value [mul j 8]] 255]]]] [ret]
+ ]]
+ [fn r_web_record m [c:m tag payload:m] [
+  [r_need c [le [len payload] 4294967295] r_unsupported 0 0 'web record payload exceedsu32']
+  [let out [r_buffer c 0 [add 8 [len payload]]]] [r_web_emit_u32 c out tag] [r_web_emit_u32 c out [len payload]] [r_buffer_text c out payload] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_web_wire m [c:m tag ticket status event completion:b value:m] [
+  [r_need c [both [le tag 4294967295] [both [le ticket 4294967295] [le status 4294967295]]] r_invalid 0 0 'web wire field outside u32 domain']
+  [let out [r_refs c 2]] [let fields [r_alloc c 40]]
+  [put64 fields 0 tag] [put64 fields 8 ticket] [put64 fields 16 status] [put64 fields 24 event] [put64 fields 32 [select completion 1 0]] [putm out 0 fields] [putm out 1 value] [return out]
+ ]]
+ [fn r_web_wire_drop v [wire:m] [[r_web_value_drop [getm wire 1]] [drop [getm wire 0]] [drop wire] [ret]]]
+ [fn r_web_input m [p:m record:m] [
+  [let c [getm p 0]] [r_need c [both [ge [len record] 8] [le [len record] [get64 [getm p 3] 16]]] r_invalid 0 0 'web input record outside mailbox bound']
+  [let tag [r_web_u32 c record 0]] [let bytes [r_web_u32 c record 4]] [r_need c [eq bytes [sub [len record] 8]] r_invalid 0 4 'web input payload size/trailing bytes differ']
+  [if [both [ge tag 1] [le tag 4]] [
+   [r_need c [eq bytes 0] r_invalid 0 8 'web lifecycle record has payload'] [return [r_web_wire c tag 0 0 0 - [r_web_value c r_web_none 0 '']]]
+  ]]
+  [if [both [ge tag 256] [lt tag 65536]] [
+   [let ordinal [div [sub tag 256] 2]] [let bad [ne [rem [sub tag 256] 2] 0]]
+   [r_need c [lt ordinal [r_refvec_len [getm p 6]]] r_invalid 0 0 'web route record not declared']
+   [let route [r_web_at p 6 ordinal]] [let fields [getm route 0]]
+   [if bad [
+    [r_need c [both [ne [get64 fields 16] r_none] [eq bytes 0]] r_invalid 0 0 'web bad route record absent or has payload']
+    [return [r_web_wire c tag 0 0 [get64 fields 16] - [r_web_value c r_web_none 0 '']]]
+   ]]
+   [let type r_web_none] [let number 0] [let trigger [getm route 1]]
+   [if [r_bytes_equal trigger 'activate'] [[r_need c [eq bytes 0] r_invalid 0 8 'web activation has payload']] [
+    [if [r_bytes_equal trigger 'toggle'] [
+     [r_need c [both [eq bytes 1] [le [get8 record 8] 1]] r_invalid 0 8 'web toggle is not canonical bool'] [set type r_web_bool] [set number [get8 record 8]]
+    ] [
+     [r_need c [eq bytes 2] r_invalid 0 8 'web u16 route payload width differs'] [set type r_web_word] [set number [or [get8 record 8] [shl [get8 record 9] 8]]]
+    ]]
+   ]]
+   [return [r_web_wire c tag 0 0 [get64 fields 8] - [r_web_value c type number '']]]
+  ]]
+  [if [both [ge tag 65536] [lt [sub tag 65536] [r_refvec_len [getm p 5]]]] [
+   [r_need c [eq bytes 6] r_invalid 0 8 'web copy completion requires ticket/status only'] [let ticket [r_web_u32 c record 8]] [let status [or [get8 record 12] [shl [get8 record 13] 8]]]
+   [r_need c [both [ne ticket 0] [le status 5]] r_invalid 0 8 'web completion ticket/status invalid']
+   [let event [r_map_find c [getm p 13] [getm [r_web_at p 5 [sub tag 65536]] 3]]]
+   [r_need c [ne event r_none] r_internal 0 0 'checked capability result missing'] [return [r_web_wire c tag ticket status event + [r_web_value c r_web_word status '']]]
+  ]]
+  [r_fail c r_invalid 0 0 'unknown web input tag'] [return nil]
+ ]]
+ [fn r_web_command_record m [c:m command:m ticket] [
+  [let fields [getm command 0]] [let tag [get64 fields 0]] [let target [get64 fields 8]] [let value [getm command 1]]
+  [r_need c [both [either [both [ge tag 1] [le tag 7]] [eq tag 11]] [le target 4294967295]] r_invalid 0 0 'unsupported web output command']
+  [let payload [r_buffer c 0 4294967295]] [r_web_emit_u32 c payload target]
+  [if [either [eq tag 1] [either [eq tag 2] [eq tag 7]]] [
+   [let text [r_web_as_text c value]] [r_web_scalar_text c text]
+   [if [eq tag 7] [[r_need c [ne ticket 0] r_invalid 0 0 'web copy needs fresh nonzero wire ticket'] [r_web_emit_u32 c payload ticket]]]
+   [r_buffer_text c payload text] [drop text]
+  ] [
+   [if [either [eq tag 3] [either [eq tag 5] [eq tag 6]]] [
+    [r_need c [both [eq [r_web_type value] r_web_bool] [le [r_web_number value] 1]] r_invalid 0 0 'web output bool is not canonical'] [r_buffer_byte c payload [r_web_number value]]
+   ] [
+    [if [eq tag 4] [
+     [r_need c [both [eq [r_web_type value] r_web_color] [le [r_web_number value] 16777215]] r_invalid 0 0 'web fill requires color triple']
+     [r_buffer_byte c payload [and [lsr [r_web_number value] 16] 255]] [r_buffer_byte c payload [and [lsr [r_web_number value] 8] 255]] [r_buffer_byte c payload [and [r_web_number value] 255]]
+    ]]
+   ]]
+  ]]
+  [let bytes [r_buffer_finish c payload]] [let out [r_web_record c tag bytes]] [drop bytes] [return out]
+ ]]
+ [fn r_web_commands m [p:m bytes:m] [
+  [let c [getm p 0]] [r_need c [le [len bytes] [get64 [getm p 3] 24]] r_invalid 0 0 'web output exceeds mailbox']
+  [let out [r_refvec c 0 [get64 [getm p 3] 32]]] [let cursor 0]
+  [while [lt cursor [len bytes]] [
+   [r_need c [ge [sub [len bytes] cursor] 8] r_invalid 0 cursor 'web output record header truncated']
+   [let tag [r_web_u32 c bytes cursor]] [let length [r_web_u32 c bytes [add cursor 4]]] [set cursor [add cursor 8]]
+   [r_need c [both [ge length 4] [le length [sub [len bytes] cursor]]] r_invalid 0 cursor 'web command payload size invalid'] [let destination [r_web_u32 c bytes cursor]]
+   [r_need c [either [both [ge tag 1] [le tag 7]] [eq tag 11]] r_unsupported 0 [sub cursor 8] 'web command outside finite rule binding']
+   [if [either [eq tag 7] [eq tag 11]] [
+    [r_need c [both [lt destination [r_refvec_len [getm p 5]]] [r_bytes_equal [getm [r_web_at p 5 destination] 1] 'copy']] r_invalid 0 cursor 'web output capability missing']
+   ] [
+    [r_need c [lt destination [r_refvec_len [getm p 4]]] r_invalid 0 cursor 'web output node missing']
+    [let type [select [either [eq tag 1] [eq tag 2]] r_web_text [select [eq tag 4] r_web_color r_web_bool]]]
+    [r_need c [r_web_command_valid tag [getm [r_web_at p 4 destination] 2] type] r_invalid 0 cursor 'web output node kind differs']
+   ]]
+   [let value nil] [let ticket 0]
+   [if [either [eq tag 1] [either [eq tag 2] [eq tag 7]]] [
+    [let begin [select [eq tag 7] 8 4]] [r_need c [ge length begin] r_invalid 0 cursor 'web text/copy payload truncated']
+    [if [eq tag 7] [[set ticket [r_web_u32 c bytes [add cursor 4]]] [r_need c [ne ticket 0] r_invalid 0 [add cursor 4] 'web copy ticket zero']]]
+    [let text [slice bytes [add cursor begin] [sub length begin]]] [r_web_scalar_text c text] [set value [r_web_value c r_web_text 0 text]] [drop text]
+   ] [
+    [if [either [eq tag 3] [either [eq tag 5] [eq tag 6]]] [
+     [r_need c [both [eq length 5] [le [get8 bytes [add cursor 4]] 1]] r_invalid 0 cursor 'web command bool malformed'] [set value [r_web_value c r_web_bool [get8 bytes [add cursor 4]] '']]
+    ] [
+     [if [eq tag 4] [
+      [r_need c [eq length 7] r_invalid 0 cursor 'web fill payload width differs']
+      [set value [r_web_value c r_web_color [or [shl [get8 bytes [add cursor 4]] 16] [or [shl [get8 bytes [add cursor 5]] 8] [get8 bytes [add cursor 6]]]] '']]
+     ] [[r_need c [eq length 4] r_invalid 0 cursor 'web revoke has extra payload'] [set value [r_web_value c r_web_none 0 '']]]]
+    ]]
+   ]]
+   [let command [r_web_runtime_command c tag destination value]] [put64 [getm command 0] 16 ticket]
+   [r_need c [lt [r_refvec_len out] [get64 [getm p 3] 32]] r_invalid 0 [add cursor length] 'web output command count exceeded'] [r_refvec_push c out command] [set cursor [add cursor length]]
+  ]] [return out]
+ ]]
+ [fn r_web_reply m [p:m memory:m reply:m sequence] [
+  [let c [getm p 0]] [let bounds [getm p 3]]
+  [r_need c [eq [len memory] [mul [get64 bounds 0] 65536]] r_invalid 0 0 'web memory size changed from its fixed envelope']
+  [r_need c [eq [len reply] 32] r_invalid 0 0 'web reply requires four words']
+  [r_need c [both [le sequence 4294967295] [le [get64 reply 24] 4294967295]] r_invalid 0 0 'web reply sequence outside u32 domain']
+  [let status [get64 reply 0]] [let base [get64 reply 8]] [let extent [get64 reply 16]]
+  [r_need c [both [le status 2] [both [eq base [get64 bounds 16]] [both [le extent [get64 bounds 24]] [both [eq [get64 reply 24] sequence] [either [eq status 0] [eq extent 0]]]]]] r_invalid 0 0 'web dispatcher status range sequence or rejected payload invalid']
+  [let copied [r_bytes_copy c memory base extent]] [if [eq status 0] [[let decoded [r_web_commands p copied]] [r_web_commands_drop decoded]]] [return copied]
+ ]]
+])

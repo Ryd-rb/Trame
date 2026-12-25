@@ -1,0 +1,11 @@
+!s2 (name RecoveryWebRulesCLI decls [
+ [fn r_web_rules_cli b [c:m command:m] [
+  [let source_only [r_bytes_equal command 'web-rules-source']] [let guards [r_bytes_equal command 'web-rules-guards']]
+  [if [not [either source_only guards]] [[return -]]]
+  [if [ne [os_argc] 3] [[r_usage c]]]
+  [let raw [r_file_read c [os_arg 2] 4194304]] [let p [r_web_rules_read c raw -]]
+  [let completed [select guards [r_prove_web_guards p 1000000] 0]]
+  [let fresh [r_file_read c [os_arg 2] 4194304]] [r_compare_bytes c raw fresh 'complete external web rules source revalidation']
+  [drop fresh] [r_web_rules_drop p] [drop raw] [r_success c command completed] [return +]
+ ]]
+])
