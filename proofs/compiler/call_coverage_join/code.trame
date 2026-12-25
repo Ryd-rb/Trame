@@ -1,0 +1,44 @@
+!s2 (name CallJoinCode decls [
+ [fn p99_code m [c:m package:m] [
+  [let files [r_refvec c 0 256]] [let path 'proofs/compiler/call_coverage_join/tools.trc']
+  [p57_code_file c package files path 'code-manifest' 'code-manifest.trc']
+  [let parser [r_parse_record c [getm [r_refvec_get c files 0] 1] 0]] [let root [r_root parser]]
+  [let programs [r_field parser root 'programs']] [let selected 0]
+  [for index 0 [r_node_get parser programs 48] [
+   [let row [r_child parser programs index]]
+   [if [r_bytes_equal [r_text parser [r_child parser row 0]] 'call_coverage_join'] [
+    [p27_need c [eq selected 0] index 'duplicate join program'] [set selected [r_child parser row 2]]
+   ]]
+  ]]
+  [p27_need c [ne selected 0] 0 'join program missing from local manifest']
+  [let groups [r_field parser root 'groups']] [let p [r_p_context c]] [let rows [r_p_list p]] [let ordinal 0]
+  [for index 0 [r_node_get parser selected 48] [
+   [let name [r_text parser [r_child parser selected index]]] [let found 0]
+   [for gi 0 [r_node_get parser groups 48] [
+    [let group [r_child parser groups gi]]
+    [if [r_bytes_equal [r_text parser [r_child parser group 0]] name] [
+     [p27_need c [eq found 0] gi 'duplicate selected join group'] [set found [r_child parser group 2]]
+    ]]
+   ]]
+   [p27_need c [ne found 0] index 'missing selected join group']
+   [for fi 0 [r_node_get parser found 48] [
+    [let original [r_text parser [r_child parser found fi]]] [let own_path [r_bytes_copy c original 0 [len original]]]
+    [let role [p27_named c 'code-part-' ordinal '']] [let output [p27_named c 'code-part-' ordinal '.trame']]
+    [p57_code_file c package files own_path role output]
+    [let row [r_p_list p]] [p57_text p row original]
+    [p57_take p row [p27_reference_node p [getm [p27_member package role] 3]]] [p57_text p row output] [p57_take p rows row]
+    [set ordinal [add ordinal 1]]
+   ]]
+  ]]
+  [let record [p27_record p]] [p27_field p record 'format' [r_p_text p 'trame.call-join-code/1']]
+  [p27_field p record 'manifest' [p27_reference_node p [getm [p27_member package 'code-manifest'] 3]]]
+  [p27_field p record 'members' rows] [p27_field p record 'program' [r_p_text p 'call_coverage_join']]
+  [p27_add package 'code-index' 'code-index.trc' [p27_bytes p record]]
+  [p57_code_file c package files 'proofs/compiler/call_obligations/tools.trc' 'call-tools' 'call-tools.trc']
+  [p57_code_file c package files 'proofs/compiler/call_pointer_obligations/tools.trc' 'pointer-tools' 'pointer-tools.trc']
+  [p57_code_file c package files 'proofs/compiler/call_obligations/README.md' 'call-interface' 'call-interface.md']
+  [p57_code_file c package files 'proofs/compiler/call_pointer_obligations/README.md' 'pointer-interface' 'pointer-interface.md']
+  [p57_code_file c package files 'proofs/compiler/call_coverage_join/README.md' 'join-interface' 'join-interface.md']
+  [r_p_drop p] [r_parser_drop parser] [return files]
+ ]]
+])
