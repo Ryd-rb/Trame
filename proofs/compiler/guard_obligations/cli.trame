@@ -1,0 +1,45 @@
+!s2 (name GuardObligationCLI decls [
+ [fn gd_command u64 [c:m] [
+  [let argc [os_argc]] [r_need c [ge argc 2] r_invalid 0 0 'usage: guard_obligations generate|check MANIFEST SHA256 DIRECTORY; controls MANIFEST SHA256; site|check-site MANIFEST SHA256 ORDINAL DIRECTORY']
+  [let command [os_arg 1]] [let generate [r_bytes_equal command 'generate']] [let check [r_bytes_equal command 'check']] [let controls [r_bytes_equal command 'controls']]
+  [let site [r_bytes_equal command 'site']] [let check_site [r_bytes_equal command 'check-site']] [let scoped [either site check_site]]
+  [r_need c [either scoped [either generate [either check controls]]] r_invalid 0 0 'unknown guard obligation command']
+  [r_need c [eq argc [select scoped 6 [select controls 4 5]]] r_invalid 0 0 'wrong guard obligation argument count']
+  [let frozen [gd_freeze c [os_arg 2] [os_arg 3] [os_arg 0]]] [let flow [gd_flow c [getm frozen 1]]] [let files [gd_package c frozen flow]] [let completed 0]
+  [if scoped [
+   [let selected [gd_select_package c files [gd_ordinal c [os_arg 4]]]]
+   [if site [[gd_write c frozen selected [os_arg 5]]]]
+   [if check_site [[gd_check c selected [os_arg 5]] [so_revalidate [getm frozen 0]] [gd_check c selected [os_arg 5]]]]
+   [gd_package_drop selected]
+  ] [
+   [if generate [[gd_write c frozen files [os_arg 4]]]]
+   [if check [[gd_check c files [os_arg 4]] [so_revalidate [getm frozen 0]] [gd_check c files [os_arg 4]]]]
+   [if controls [[set completed [gd_controls c frozen flow files]]]]
+  ]]
+  [gd_package_drop files] [gd_flow_drop c flow] [gd_frozen_drop frozen] [return completed]
+ ]]
+ [fn gd_reply v [c:m completed] [
+  [let out [r_buffer c 256 1024]] [r_buffer_text c out '!1 (completed '] [r_buffer_nat c out completed]
+  [r_buffer_text c out ' format trame.guard-result/1 operation '] [r_atom c out [os_arg 1]]
+  [r_buffer_text c out ' released ~ status OPEN)'] [let raw [r_buffer_finish c out]]
+  [r_write_text c 1 raw] [drop raw] [ret]
+ ]]
+ [fn gd_diagnostic v [c:m problem:m] [
+  [let fields [getm problem 0]] [let out [r_buffer c 256 so_record_limit]]
+  [r_buffer_text c out '!1 (format trame.guard-result/1 message '] [r_atom c out [getm problem 2]]
+  [r_buffer_text c out ' offset '] [r_buffer_nat c out [get64 fields 16]]
+  [r_buffer_text c out ' part '] [r_buffer_nat c out [get64 fields 8]]
+  [r_buffer_text c out ' released ~ status '] [r_atom c out [getm problem 1]] [r_buffer_byte c out 41]
+  [let raw [r_buffer_finish c out]] [r_write_text c 2 raw] [drop raw] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [let completed [attempt [gd_command c] caught]]
+  [let problem [getm caught 0]]
+  [if [ne problem nil] [
+   [gd_diagnostic c problem] [if [ne [os_flush 2] 0] [[return 6]]]
+   [return [r_exit c [get64 [getm problem 0] 0]]]
+  ]]
+  [gd_reply c completed] [if [ne [os_flush 1] 0] [[return 6]]]
+  [drop caught] [return 0]
+ ]]
+])

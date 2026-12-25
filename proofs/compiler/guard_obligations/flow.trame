@@ -1,0 +1,111 @@
+!s2 (name GuardObligationFlow decls [
+ [fn gd_source_census v [c:m program:m] [
+  [let fi 0] [let global_block 0]
+  [for part 0 [r_refvec_len [getm program 3]] [
+   [let module [r_refvec_get c [getm program 3] part]] [let parser [getm module 1]] [let decls [r_field parser [r_root parser] 'decls']] [let node [r_node_get parser decls 32]]
+   [while [ne node 0] [
+    [if [r_bytes_equal [r_text parser [r_child parser node 0]] 'fn'] [
+     [r_need c [lt fi [r_refvec_len [getm program 4]]] r_internal part 0 'typed source omitted a function']
+     [let function [r_function program fi]] [let h [getm function 0]]
+     [r_need c [both [eq [r_function_part function] part] [both [eq [get64 h r_fn_declaration] node] [eq [get64 h r_fn_ordinal] fi]]] r_internal part 0 'typed source function order mismatch']
+     [let body [r_child parser node 5]] [r_need c [eq [r_node_get parser body 48] [r_refvec_len [getm function 6]]] r_internal part 0 'typed source block omission']
+     [let block_node [r_node_get parser body 32]]
+     [for bi 0 [r_refvec_len [getm function 6]] [
+      [let block [r_block program function bi]] [let bh [getm block 0]]
+      [r_need c [both [eq [get64 bh r_block_node] block_node] [eq [get64 bh r_block_ordinal] global_block]] r_internal part 0 'typed source block order mismatch']
+      [let steps [r_child parser block_node 2]] [let count [r_node_get parser steps 48]] [let ins [getm block 3]]
+      [r_need c [both [eq count [get64 bh r_block_steps]] [eq [r_refvec_len ins] [add count 1]]] r_internal part 0 'typed source instruction omission']
+      [let step [r_node_get parser steps 32]]
+      [for ii 0 [add count 1] [
+       [let original step] [if [eq ii count] [[set original [r_child parser block_node 3]]]] [let ih [getm [r_refvec_get c ins ii] 0]]
+       [r_need c [both [eq [get64 ih r_ins_begin] [r_node_get parser original 8]] [eq [get64 ih r_ins_end] [r_node_get parser original 16]]] r_internal part 0 'typed source instruction span mismatch']
+       [if [lt ii count] [[set step [r_node_get parser step 56]]]]
+      ]]
+      [set global_block [add global_block 1]] [set block_node [r_node_get parser block_node 56]]
+     ]]
+     [set fi [add fi 1]]
+    ]]
+    [set node [r_node_get parser node 56]]
+   ]]
+  ]]
+  [r_need c [both [eq fi [r_refvec_len [getm program 4]]] [eq global_block [get64 [getm program 6] 8]]] r_internal 0 0 'typed source has surplus functions or blocks'] [ret]
+ ]]
+ [fn gd_flow_add v [c:m program:m flow:m fi bi ei target polarity begin end limit] [
+  [let edges [getm flow 0]] [r_need c [lt [r_refvec_len edges] 131072] r_unsupported 0 0 'guard source ingress capacity exceeded']
+  [let fields [r_alloc c 72]] [put64 fields 0 [r_refvec_len edges]] [put64 fields 8 fi] [put64 fields 16 bi] [put64 fields 24 ei]
+  [put64 fields 32 target] [put64 fields 40 polarity] [put64 fields 48 begin] [put64 fields 56 end] [put64 fields 64 limit]
+  [let block [r_block program [r_function program fi] target]] [let ordinal [get64 [getm block 0] r_block_ordinal]] [let adj [getm flow 1]]
+  [if [eq [getm adj ordinal] nil] [[putm adj ordinal [r_refvec c 0 131072]]]]
+  [r_refvec_push c [getm adj ordinal] fields] [r_refvec_push c edges fields] [ret]
+ ]]
+ [fn gd_flow m [c:m program:m] [
+  [gd_source_census c program]
+  [let flow [r_refs c 3]] [putm flow 0 [r_refvec c 0 131072]] [putm flow 1 [r_refs c [get64 [getm program 6] 8]]]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program fi]] [gd_flow_add c program flow fi r_none r_none 0 3 [r_function_begin function] [get64 [getm function 0] r_fn_end] 0]
+   [for bi 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function bi]] [let limit [get64 [getm block 0] r_block_steps]] [let term [r_refvec_get c [getm block 3] limit]] [let h [getm term 0]] [let opcode [get64 h r_ins_opcode]]
+    [r_need c [both [ge opcode 3] [le opcode 5]] r_internal [r_function_part function] [get64 h r_ins_begin] 'unknown typed terminator']
+    [let expected 0] [if [eq opcode 4] [[set expected 1]]] [if [eq opcode 5] [[set expected 2]]]
+    [r_need c [eq [r_refvec_len [getm term 4]] expected] r_internal 0 0 'typed terminator alternatives omitted']
+    [for ei 0 expected [
+     [let edge [r_refvec_get c [getm term 4] ei]] [let polarity [select [eq opcode 4] 0 [add ei 1]]]
+     [gd_flow_add c program flow fi bi ei [get64 [getm edge 0] 0] polarity [get64 h r_ins_begin] [get64 h r_ins_end] limit]
+    ]]
+   ]]
+  ]]
+  [let out [r_buffer c 4096 so_record_limit]] [r_buffer_text c out '!1 (edges ['] [let edges [getm flow 0]]
+  [for index 0 [r_refvec_len edges] [
+   [let h [r_refvec_get c edges index]] [if [ne index 0] [[r_buffer_byte c out 32]]]
+   [r_buffer_byte c out 91] [r_buffer_nat c out [get64 h 0]] [r_buffer_byte c out 32] [r_buffer_nat c out [r_function_part [r_function program [get64 h 8]]]]
+   [for slot 1 9 [[r_buffer_byte c out 32] [r_buffer_nat c out [get64 h [mul slot 8]]]]]
+   [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_text c out '] format trame.guard-edges/1)'] [putm flow 2 [r_buffer_finish c out]] [return flow]
+ ]]
+ [fn gd_expect_ingress v [c:m adj:m at fi bi ei target polarity] [
+  [r_need c [ne adj nil] r_internal 0 0 'incoming predecessor inventory differs from typed source']
+  [r_need c [lt at [r_refvec_len adj]] r_internal 0 0 'incoming predecessor inventory differs from typed source']
+  [let h [r_refvec_get c adj at]]
+  [let same [both [eq [get64 h 8] fi] [both [eq [get64 h 16] bi] [eq [get64 h 24] ei]]]]
+  [set same [both same [both [eq [get64 h 32] target] [eq [get64 h 40] polarity]]]]
+  [r_need c same r_internal 0 0 'incoming predecessor inventory differs from typed source'] [ret]
+ ]]
+ [fn gd_incoming m [c:m program:m flow:m function:m target] [
+  [let block [r_block program function target]] [let adj [getm [getm flow 1] [get64 [getm block 0] r_block_ordinal]]]
+  [let fi [get64 [getm function 0] r_fn_ordinal]] [let at 0]
+  [if [eq target 0] [[gd_expect_ingress c adj at fi r_none r_none target 3] [set at [add at 1]]]]
+  [for bi 0 [r_refvec_len [getm function 6]] [
+   [let source [r_block program function bi]] [let term [r_refvec_get c [getm source 3] [get64 [getm source 0] r_block_steps]]]
+   [for ei 0 [r_refvec_len [getm term 4]] [
+    [let edge [r_refvec_get c [getm term 4] ei]] [if [ne [get64 [getm edge 0] 0] target] [[continue]]]
+    [let polarity [select [eq [get64 [getm term 0] r_ins_opcode] 4] 0 [add ei 1]]]
+    [gd_expect_ingress c adj at fi bi ei target polarity] [set at [add at 1]]
+   ]]
+  ]]
+  [let actual 0] [if [ne adj nil] [[set actual [r_refvec_len adj]]]]
+  [r_need c [eq at actual] r_internal 0 0 'incoming predecessor inventory differs from typed source'] [return adj]
+ ]]
+ [fn gd_relation m [state:m ingress:m target_roots] [
+  [let c [getm state 0]] [if [eq [get64 ingress 40] 3] [[return [gd_copy c '+']]]]
+  [let bi [get64 ingress 16]] [let bank [add [get64 ingress 0] 1]] [let limit [get64 ingress 64]]
+  [let block [r_block [getm state 1] [getm state 2] bi]] [let term [r_refvec_get c [getm block 3] limit]]
+  [let parts [r_refvec c 0 65]] [let condition [gd_copy c '+']]
+  [if [ne [get64 ingress 40] 0] [
+   [drop condition] [set condition [gd_operand state bank bi limit [getm term 3] 0 0]]
+   [if [eq [get64 ingress 40] 2] [[set condition [gd_not state condition]]]]
+  ]]
+  [r_refvec_push c parts condition] [let edge [r_refvec_get c [getm term 4] [get64 ingress 24]]]
+  [for index 0 target_roots [
+   [let h [getm [r_refvec_get c [getm state 3] index] 0]]
+   [if [ne [get64 h 32] r_none] [[continue]]]
+   [let value [gd_operand state bank bi limit [getm edge 1] [mul [get64 h 16] 32] 0]]
+   [r_refvec_push c parts [gd_pair state 'eq' [gd_projection state index] value]]
+  ]]
+  [let relation [gd_fold_range state 'and' parts 0 [r_refvec_len parts]]] [gd_terms_drop c parts] [return relation]
+ ]]
+ [fn gd_flow_drop v [c:m flow:m] [
+  [let adj [getm flow 1]] [for index 0 [len adj] [[if [ne [getm adj index] nil] [[r_refvec_drop [getm adj index]]]]]] [drop adj]
+  [let edges [getm flow 0]] [for index 0 [r_refvec_len edges] [[drop [r_refvec_get c edges index]]]] [r_refvec_drop edges] [drop [getm flow 2]] [drop flow] [ret]
+ ]]
+])
