@@ -1,0 +1,101 @@
+!s2 (name CompilerNativeCarrierCuts decls [
+ [fn r_ncc_atom u64 [q:m domains term depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]]
+  [if [ne [r_p_kind proof term] r_list] [[return r_none]]]
+  [if [r_p_form proof term 'all' 3] [[return r_none]]]
+  [if [r_p_form proof term 'imp' 3] [
+   [let equality [r_p_at proof term 1]]
+   [if [both [r_p_truth proof [r_p_at proof term 2] -] [r_p_form proof equality 'eq' 3]] [
+    [if [r_p_equal proof [r_p_at proof equality 2] [r_cg_word proof 8 0]] [
+     [let sort [r_ssc_sort q domains [r_p_at proof equality 1] 0]]
+     [r_need [getm proof 0] [r_p_equal proof sort [r_sel_word_sort q 8]] r_unsupported 0 term 'carrier NZ operand is not a raw Word8']
+     [return term]
+    ]]
+   ]]
+  ]]
+  [for index 1 [r_p_count proof term] [
+   [let found [r_ncc_atom q domains [r_p_at proof term index] [add depth 1]]]
+   [if [ne found r_none] [[return found]]]
+  ]] [return r_none]
+ ]]
+ [fn r_ncc_lookup u64 [q:m domains hypotheses term] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let direct [r_ssc_lookup q domains hypotheses term]] [if [ne direct r_none] [[return direct]]]
+  [if [not [r_p_form proof term 'read' 3]] [[return r_none]]]
+  [let update [r_p_at proof term 1]] [if [not [r_p_form proof update 'put' 4]] [[return r_none]]]
+  [let key [r_p_at proof update 2]] [let query [r_p_at proof term 2]]
+  [if [not [both [r_p_form proof key 'n' 2] [r_p_form proof query 'n' 2]]] [[return r_none]]]
+  [if [r_p_equal proof key query] [[return r_none]]]
+  [let negative [r_p_apply2 proof 'imp' [r_p_apply2 proof 'eq' key query] [r_p_bool proof -]]]
+  [let evidence [r_sel_emit q 'eval' empty empty domains hypotheses negative]]
+  [return [r_sel_emit q 'lookup' [r_cg_reference proof evidence] empty domains hypotheses [r_p_apply2 proof 'eq' term [r_p_apply2 proof 'read' [r_p_at proof update 1] query]]]]
+ ]]
+ [fn r_ncc_normal u64 [q:m domains hypotheses term depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let identity [r_sel_refl q domains hypotheses term]]
+  [if [either [ne [r_p_kind proof term] r_list] [either [r_p_form proof term 'v' 2] [either [r_p_form proof term 'word' 3] [either [r_p_form proof term 'n' 2] [either [r_p_form proof term 'z' 2] [r_p_form proof term 'all' 3]]]]]] [[return identity]]]
+  [let loaded [r_ncc_lookup q domains hypotheses term]]
+  [if [ne loaded r_none] [
+   [let value [r_p_at proof [r_sel_conclusion q loaded] 2]]
+   [return [r_sel_transitive q domains hypotheses loaded [r_ncc_normal q domains hypotheses value [add depth 1]]]]
+  ]]
+  [if [r_p_form proof term 'get' 3] [
+   [let product [r_p_at proof term 1]]
+   [if [both [eq [r_p_kind proof product] r_list] [r_p_scalar proof [r_p_at proof product 0] 'tuple']] [
+    [let index [r_sel_unsigned q [r_p_at proof term 2]]]
+    [r_need [getm proof 0] [lt index [sub [r_p_count proof product] 1]] r_invalid 0 index 'carrier projection out of range']
+    [let value [r_p_at proof product [add index 1]]]
+    [let projected [r_sel_emit q 'proj' empty empty domains hypotheses [r_p_apply2 proof 'eq' term value]]]
+    [return [r_sel_transitive q domains hypotheses projected [r_ncc_normal q domains hypotheses value [add depth 1]]]]
+   ]]
+  ]]
+  [let current term] [let result identity] [let first 1] [let count [r_p_count proof term]]
+  [if [r_p_form proof term 'wrap' 3] [[set first 2]]]
+  [if [r_p_form proof term 'get' 3] [[set count 2]]]
+  [for index first count [
+   [let child [r_p_at proof current index]] [let normalized [r_ncc_normal q domains hypotheses child [add depth 1]]]
+   [let value [r_p_at proof [r_sel_conclusion q normalized] 2]]
+   [if [not [r_p_equal proof child value]] [
+    [let formula [r_p_apply2 proof 'eq' [r_ssc_shift q term 0 0] [r_sel_replace q [r_ssc_shift q current 0 0] index [r_cg_variable proof 0]]]]
+    [set current [r_sel_replace q current index value]]
+    [set result [r_sel_emit q 'subst' [r_cg_references proof normalized result] [r_cg_list1 proof formula] domains hypotheses [r_p_apply2 proof 'eq' term current]]]
+   ]]
+  ]]
+  [if [not [r_p_equal proof term current]] [
+   [let rest [r_ncc_normal q domains hypotheses current [add depth 1]]]
+   [return [r_sel_transitive q domains hypotheses result rest]]
+  ]] [return result]
+ ]]
+ [fn r_ncc_changed u64 [q:m domains hypotheses term equality] [
+  [let proof [getm q 0]] [let equation [r_sel_conclusion q equality]]
+  [let from [r_p_at proof equation 1]] [let to [r_p_at proof equation 2]]
+  [let changed [r_msc_replace q term from to 0 0]]
+  [let template [r_msc_replace q [r_ssc_shift q term 0 0] [r_ssc_shift q from 0 0] [r_cg_variable proof 0] 0 0]]
+  [let formula [r_p_apply2 proof 'eq' [r_ssc_shift q term 0 0] template]]
+  [return [r_sel_emit q 'subst' [r_cg_references proof equality [r_sel_refl q domains hypotheses term]] [r_cg_list1 proof formula] domains hypotheses [r_p_apply2 proof 'eq' term changed]]]
+ ]]
+ [fn r_ncc_restore u64 [q:m domains hypotheses equality body conclusion] [
+  [let proof [getm q 0]]
+  [return [r_sel_emit q 'subst' [r_cg_references proof [r_sel_symmetry q domains hypotheses equality] body] [r_cg_list1 proof [r_cg_variable proof 0]] domains hypotheses conclusion]]
+ ]]
+ [fn r_ncc_split u64 [q:m domains hypotheses conclusion atom depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let raw [r_p_at proof [r_p_at proof atom 1] 1]]
+  [let template [r_p_apply2 proof 'imp' [r_p_apply2 proof 'eq' [r_cg_variable proof 0] [r_cg_word proof 8 0]] [r_p_bool proof -]]]
+  [let instance [r_ncc_seed_instance q domains hypotheses raw template]]
+  [let split [r_sel_emit q 'andL' [r_cg_reference proof instance] empty domains hypotheses [r_ncc_decision_term q atom]]]
+  [let cases [r_cg_reference proof split]]
+  [for side 0 2 [
+   [let guard [select [eq side 0] atom [r_p_apply2 proof 'imp' atom [r_p_bool proof -]]]]
+   [let extended [r_nmc_append q hypotheses guard]]
+   [let carried [r_msc_weaken q domains extended instance]]
+   [let present [r_sel_emit q 'hyp' empty [r_cg_reference proof [r_p_count proof hypotheses]] domains extended guard]]
+   [let reflected [r_ncc_reify q domains extended carried present]]
+   [let equation [r_ncc_changed q domains extended conclusion reflected]]
+   [let body [r_ncc_derive q domains extended [r_p_at proof [r_sel_conclusion q equation] 2] [add depth 1]]]
+   [let restored [r_ncc_restore q domains extended equation body conclusion]]
+   [r_p_push proof cases [r_p_number proof restored]]
+  ]]
+  [return [r_sel_emit q 'orE' cases empty domains hypotheses conclusion]]
+ ]]
+])
