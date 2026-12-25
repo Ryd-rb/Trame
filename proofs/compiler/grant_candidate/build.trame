@@ -1,0 +1,82 @@
+!s2 (name GrantCandidateBuild decls [
+ [fn r_gc_match_target b [p:m pattern target witness:m depth] [
+  [r_p_use p 1] [if [gt depth 64] [[return -]]]
+  [if [r_xbc_match p pattern target witness 0] [[return +]]]
+  [put64 witness 0 0]
+  [if [r_p_form p pattern 'and' 3] [
+   [if [r_gc_match_target p [r_p_at p pattern 1] target witness [add depth 1]] [[return +]]]
+   [put64 witness 0 0]
+   [return [r_gc_match_target p [r_p_at p pattern 2] target witness [add depth 1]]]
+  ]] [return -]
+ ]]
+ [fn r_gc_derive u64 [q:m d h b depth] [
+  [r_sel_depth q depth] [let p [getm q 0]] [let c [getm p 0]] [let empty [r_p_list p]]
+  [let cached [r_sel_cached q d h b]] [if [ne cached r_none] [[return cached]]]
+  [let facts [r_gc_facts q d h]] [let known [r_gc_known q facts b]] [if [ne known r_none] [[return known]]]
+  [if [r_p_form p b 'and' 3] [
+   [let l [r_gc_derive q d h [r_p_at p b 1] [add depth 1]]]
+   [let r [r_gc_derive q d h [r_p_at p b 2] [add depth 1]]]
+   [return [r_sel_emit q 'andI' [r_cg_references p l r] empty d h b]]
+  ]]
+  [if [r_p_form p b 'imp' 3] [
+   [let antecedent [r_p_at p b 1]] [let local [r_p_copy p h]] [r_p_push p local antecedent]
+   [let child [r_gc_derive q d local [r_p_at p b 2] [add depth 1]]]
+   [return [r_sel_emit q 'impI' [r_cg_reference p child] empty d h b]]
+  ]]
+  [if [r_p_form p b 'all' 3] [
+   [let domain [r_p_copy p d]] [r_p_push p domain [r_p_at p b 1]]
+   [let local [r_xbc_lift_h p h]]
+   [let child [r_gc_derive q domain local [r_p_at p b 2] [add depth 1]]]
+   [return [r_sel_emit q 'allI' [r_cg_reference p child] empty d h b]]
+  ]]
+  [for i 0 [r_p_count p facts] [
+   [let index [r_p_index p [r_p_at p facts i]]] [let universal [r_sel_conclusion q index]]
+   [if [r_p_form p universal 'all' 3] [
+    [let sort [r_p_at p universal 1]]
+    [if [either [r_p_scalar p sort 'Int'] [r_p_scalar p sort 'Nat']] [
+     [let body [r_p_at p universal 2]] [let pattern body] [let guarded [r_p_form p body 'imp' 3]]
+     [if guarded [[set pattern [r_p_at p body 2]]]]
+     [let witness [r_alloc c 16]] [let matches [r_gc_match_target p pattern b witness 0]]
+     [if [both matches [ne [get64 witness 0] 0]] [
+      [let argument [get64 witness 8]] [drop witness]
+      [let opened [r_xbc_open p body argument 0 0]]
+      [let instantiated [r_sel_emit q 'allE' [r_cg_reference p index] [r_cg_list1 p argument] d h opened]]
+      [let result instantiated]
+      [if guarded [
+       [let guard [r_gc_derive q d h [r_p_at p opened 1] [add depth 1]]]
+       [set result [r_sel_emit q 'impE' [r_cg_references p instantiated guard] empty d h [r_p_at p opened 2]]]
+      ]]
+      [return [r_ssc_project q d h result b 0]]
+     ]]
+     [drop witness]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p b 'eq' 3] [
+   [let left [r_gc_normal q d h facts [r_p_at p b 1]]]
+   [let right [r_gc_normal q d h facts [r_p_at p b 2]]]
+   [let a [r_p_at p [r_sel_conclusion q left] 2]] [let z [r_p_at p [r_sel_conclusion q right] 2]]
+   [let middle [r_msc_equal q d h a z 0]]
+   [let tail [r_sel_transitive q d h middle [r_sel_symmetry q d h right]]]
+   [return [r_sel_transitive q d h left tail]]
+  ]]
+  [let is_false [r_p_truth p b -]]
+  [if [either is_false [either [r_p_form p b 'le' 3] [r_p_form p b 'lt' 3]]] [
+   [let normalized [r_p_list p]]
+   [for i 0 [r_p_count p facts] [
+    [let index [r_p_index p [r_p_at p facts i]]] [let f [r_sel_conclusion q index]]
+    [if [either [r_p_form p f 'le' 3] [r_p_form p f 'lt' 3]] [
+     [let actual [r_gc_normal_fact q d h facts index]] [r_p_push p normalized [r_p_number p actual]]
+    ]]
+   ]]
+   [let equation [r_gc_normal q d h facts b]] [let target [r_p_at p [r_sel_conclusion q equation] 2]]
+   [let proof [r_gc_linear q normalized d h target]]
+   [r_need c [ne proof r_none] r_unsupported 0 depth 'grant linear witness search is unresolved']
+   [let reverse [r_sel_symmetry q d h equation]]
+   [return [r_sel_emit q 'subst' [r_cg_references p reverse proof] [r_cg_list1 p [r_cg_variable p 0]] d h b]]
+  ]]
+  [if [r_p_truth p b +] [[return [r_sel_emit q 'eval' empty empty d h b]]]]
+  [r_fail c r_unsupported 0 depth 'grant goal is outside available exact construction recipes'] [return 0]
+ ]]
+ [fn r_gc_prove u64 [q:m domains hypotheses conclusion] [[return [r_gc_derive q domains hypotheses conclusion 0]]]]
+])

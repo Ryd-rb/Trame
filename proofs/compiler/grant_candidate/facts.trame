@@ -1,0 +1,135 @@
+!s2 (name GrantCandidateFacts decls [
+ [fn r_gc_map_sort u64 [q:m d term depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p term 'v' 2] [
+   [let i [r_sel_unsigned q [r_p_at p term 1]]] [let count [r_p_count p d]]
+   [r_need [getm p 0] [lt i count] r_invalid 0 i 'grant map variable escapes D']
+   [return [r_p_at p d [sub [sub count 1] i]]]
+  ]]
+  [if [r_p_form p term 'put' 4] [[return [r_gc_map_sort q d [r_p_at p term 1] [add depth 1]]]]]
+  [if [r_p_form p term 'get' 3] [
+   [let tuple [r_p_at p term 1]]
+   [if [both [eq [r_p_kind p tuple] r_list] [gt [r_p_count p tuple] 1]] [
+    [if [r_p_scalar p [r_p_at p tuple 0] 'tuple'] [
+     [let i [r_sel_unsigned q [r_p_at p term 2]]]
+     [r_need [getm p 0] [lt [add i 1] [r_p_count p tuple]] r_invalid 0 i 'grant map projection escapes tuple']
+     [return [r_gc_map_sort q d [r_p_at p tuple [add i 1]] [add depth 1]]]
+    ]]
+   ]]
+  ]] [return 0]
+ ]]
+ [fn r_gc_int b [q:m d term] [
+  [let p [getm q 0]] [if [r_xbc_int p d term] [[return +]]]
+  [if [r_p_form p term 'read' 3] [
+   [let map [r_gc_map_sort q d [r_p_at p term 1] 0]]
+   [if [ne map 0] [[if [r_p_form p map 'Map' 3] [[return [r_p_scalar p [r_p_at p map 2] 'Int']]]]]]
+  ]] [return -]
+ ]]
+ [fn r_gc_fixed v [q:m facts d h left right] [
+  [let p [getm q 0]] [let eq [r_p_apply2 p 'eq' left [r_cg_integer p right]]]
+  [let node [r_sel_emit q 'eval' [r_p_list p] [r_p_list p] d h eq]] [r_p_push p facts [r_p_number p node]] [ret]
+ ]]
+ [fn r_gc_add v [q:m facts d h index depth] [
+  [r_sel_depth q depth] [let p [getm q 0]] [let b [r_sel_conclusion q index]]
+  [r_p_push p facts [r_p_number p index]]
+  [if [r_p_form p b 'and' 3] [
+   [for side 1 3 [
+    [let child [r_sel_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference p index] [r_p_list p] d h [r_p_at p b side]]]
+    [r_gc_add q facts d h child [add depth 1]]
+   ]]
+  ]]
+  [if [r_p_form p b 'eq' 3] [
+   [let a [r_p_at p b 1]] [let z [r_p_at p b 2]]
+   [if [r_gc_int q d a] [
+    [let identity [r_sel_emit q 'lin' [r_p_list p] [r_cg_list1 p [r_p_text p '0']] d h [r_p_apply2 p 'le' a a]]]
+    [let lower [r_p_apply2 p 'le' [r_ssc_shift q a 0 0] [r_cg_variable p 0]]]
+    [let upper [r_p_apply2 p 'le' [r_cg_variable p 0] [r_ssc_shift q a 0 0]]]
+    [let lo [r_sel_emit q 'subst' [r_cg_references p index identity] [r_cg_list1 p lower] d h [r_p_apply2 p 'le' a z]]]
+    [let hi [r_sel_emit q 'subst' [r_cg_references p index identity] [r_cg_list1 p upper] d h [r_p_apply2 p 'le' z a]]]
+    [r_p_push p facts [r_p_number p lo]] [r_p_push p facts [r_p_number p hi]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_gc_facts u64 [q:m d h] [
+  [let p [getm q 0]] [let facts [r_p_list p]]
+  [for i 0 [r_p_count p h] [
+   [let index [r_sel_emit q 'hyp' [r_p_list p] [r_cg_reference p i] d h [r_p_at p h i]]]
+   [r_gc_add q facts d h index 0]
+  ]]
+  [r_gc_fixed q facts d h [r_p_apply2 p 'sub' [r_cg_integer p 4] [r_cg_integer p 2]] 2]
+  [r_gc_fixed q facts d h [r_p_apply2 p 'add' [r_cg_integer p 0] [r_cg_integer p 2]] 2]
+  [r_gc_fixed q facts d h [r_p_apply2 p 'add' [r_cg_integer p 2] [r_cg_integer p 2]] 4]
+  [r_gc_fixed q facts d h [r_p_apply2 p 'sub' [r_cg_integer p 2] [r_cg_integer p 2]] 0]
+  [r_gc_fixed q facts d h [r_p_apply2 p 'add' [r_cg_integer p 0] [r_cg_integer p 4]] 4]
+  [return facts]
+ ]]
+ [fn r_gc_known u64 [q:m facts b] [
+  [let p [getm q 0]]
+  [for i 0 [r_p_count p facts] [
+   [let k [r_p_index p [r_p_at p facts i]]] [if [r_p_equal p [r_sel_conclusion q k] b] [[return k]]]
+  ]] [return r_none]
+ ]]
+ [fn r_gc_read_change u64 [q:m d h term depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [ne [r_p_kind p term] r_list] [[return r_none]]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [[return r_none]]]
+  [if [r_p_form p term 'get' 3] [
+   [let tuple [r_p_at p term 1]]
+   [if [both [eq [r_p_kind p tuple] r_list] [gt [r_p_count p tuple] 1]] [
+    [if [r_p_scalar p [r_p_at p tuple 0] 'tuple'] [
+     [let i [r_sel_unsigned q [r_p_at p term 2]]]
+     [r_need [getm p 0] [lt [add i 1] [r_p_count p tuple]] r_invalid 0 i 'grant projection escapes tuple']
+     [return [r_sel_emit q 'proj' [r_p_list p] [r_p_list p] d h [r_p_apply2 p 'eq' term [r_p_at p tuple [add i 1]]]]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p term 'read' 3] [
+   [let found [r_msc_lookup q d h term]] [if [ne found r_none] [[return found]]]
+  ]]
+  [for i 1 [r_p_count p term] [
+   [let found [r_gc_read_change q d h [r_p_at p term i] [add depth 1]]]
+   [if [ne found r_none] [[return found]]]
+  ]] [return r_none]
+ ]]
+ [fn r_gc_replace_proof u64 [q:m d h original current result equation] [
+  [let p [getm q 0]] [let e [r_sel_conclusion q equation]]
+  [let a [r_p_at p e 1]] [let b [r_p_at p e 2]]
+  [let changed [r_msc_replace q current a b 0 0]]
+  [let predicate [r_msc_replace q [r_ssc_shift q current 0 0] [r_ssc_shift q a 0 0] [r_cg_variable p 0] 0 0]]
+  [let formula [r_p_apply2 p 'eq' [r_ssc_shift q original 0 0] predicate]]
+  [return [r_sel_emit q 'subst' [r_cg_references p equation result] [r_cg_list1 p formula] d h [r_p_apply2 p 'eq' original changed]]]
+ ]]
+ [fn r_gc_normal u64 [q:m d h facts term] [
+  [let p [getm q 0]] [let current term] [let result [r_sel_refl q d h term]]
+  [for pass 0 32 [
+   [let before current] [let aliases [r_msc_normal q d h current]]
+   [set result [r_sel_transitive q d h result aliases]] [set current [r_p_at p [r_sel_conclusion q result] 2]]
+   [for i 0 [r_p_count p facts] [
+    [let k [r_p_index p [r_p_at p facts i]]] [let f [r_sel_conclusion q k]]
+    [if [r_p_form p f 'eq' 3] [
+     [let a [r_p_at p f 1]] [let b [r_p_at p f 2]]
+     [let rule [r_p_at p [r_p_at p [get64 [getm q 1] 0] k] 0]]
+     [let fixed [r_p_scalar p rule 'eval']]
+     [if [either fixed [both [r_p_form p a 'v' 2] [not [r_p_form p b 'v' 2]]]] [
+      [if [both [not [r_msc_has q b a 0 0]] [r_msc_has q current a 0 0]] [
+       [set result [r_gc_replace_proof q d h term current result k]]
+       [set current [r_p_at p [r_sel_conclusion q result] 2]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [let lookup [r_gc_read_change q d h current 0]]
+   [if [ne lookup r_none] [
+    [set result [r_gc_replace_proof q d h term current result lookup]]
+    [set current [r_p_at p [r_sel_conclusion q result] 2]]
+   ]]
+   [if [r_p_equal p before current] [[return result]]]
+  ]]
+  [r_fail [getm p 0] r_unsupported 0 0 'grant alias/lookup normalization budget exhausted'] [return 0]
+ ]]
+ [fn r_gc_normal_fact u64 [q:m d h facts index] [
+  [let p [getm q 0]] [let equation [r_gc_normal q d h facts [r_sel_conclusion q index]]]
+  [let normal [r_p_at p [r_sel_conclusion q equation] 2]]
+  [return [r_sel_emit q 'subst' [r_cg_references p equation index] [r_cg_list1 p [r_cg_variable p 0]] d h normal]]
+ ]]
+])

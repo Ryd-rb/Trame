@@ -1,0 +1,43 @@
+!s2 (name GrantCandidateLinear decls [
+ [fn r_gc_linear_try u64 [q:m target:m forms:m ids:m chosen:m weights:m d h b contradiction:b] [
+  [let p [getm q 0]] [let c [getm p 0]] [let sources [r_refs c 5]]
+  [for i 0 5 [[putm sources i [getm forms [get64 chosen [mul i 8]]]]]]
+  [let slack [r_xbc_slack q target sources weights contradiction]] [drop sources]
+  [if [eq slack nil] [[return r_none]]]
+  [let ps [r_p_list p]] [let args [r_p_list p]]
+  [for i 0 5 [
+   [r_p_push p ps [r_p_number p [get64 ids [mul [get64 chosen [mul i 8]] 8]]]]
+   [r_p_push p args [r_p_text p '1']]
+  ]]
+  [let text [r_xbc_decimal q slack]] [drop slack] [r_p_push p args [r_p_text p text]] [drop text]
+  [return [r_sel_emit q 'lin' ps args d h b]]
+ ]]
+ [fn r_gc_linear_walk u64 [q:m target:m forms:m ids:m chosen:m weights:m count start depth d h b contradiction:b] [
+  [r_sel_tick q 1]
+  [if [eq depth 5] [[return [r_gc_linear_try q target forms ids chosen weights d h b contradiction]]]]
+  [for i start count [
+   [put64 chosen [mul depth 8] i]
+   [let result [r_gc_linear_walk q target forms ids chosen weights count i [add depth 1] d h b contradiction]]
+   [if [ne result r_none] [[return result]]]
+  ]] [return r_none]
+ ]]
+ [fn r_gc_linear u64 [q:m facts d h b] [
+  [let p [getm q 0]] [let c [getm p 0]] [let z [r_cg_integer p 0]] [let zero [r_p_apply2 p 'le' z z]]
+  [let dummy [r_sel_emit q 'lin' [r_p_list p] [r_cg_list1 p [r_p_text p '0']] d h zero]]
+  [let forms [r_refs c 65]] [let ids [r_alloc c 520]] [let count 1]
+  [putm forms 0 [r_xbc_order q zero]] [put64 ids 0 dummy]
+  [for i 0 [r_p_count p facts] [
+   [let index [r_p_index p [r_p_at p facts i]]] [let f [r_sel_conclusion q index]]
+   [if [either [r_p_form p f 'le' 3] [r_p_form p f 'lt' 3]] [
+    [r_need c [lt count 65] r_unsupported 0 count 'grant linear order budget exhausted']
+    [putm forms count [r_xbc_order q f]] [put64 ids [mul count 8] index] [set count [add count 1]]
+   ]]
+  ]]
+  [let contradiction [r_p_equal p b [r_p_bool p -]]] [let target [r_xbc_vec q]]
+  [if [not contradiction] [[r_xbc_vec_drop target] [set target [r_xbc_order q b]]]]
+  [let chosen [r_alloc c 40]] [let weights [r_alloc c 40]] [for i 0 5 [[put64 weights [mul i 8] 1]]]
+  [let result [r_gc_linear_walk q target forms ids chosen weights count 0 0 d h b contradiction]]
+  [drop chosen] [drop weights] [r_xbc_vec_drop target]
+  [for i 0 count [[r_xbc_vec_drop [getm forms i]]]] [drop forms] [drop ids] [return result]
+ ]]
+])
