@@ -1,0 +1,162 @@
+!s2 (name CoverageJoinBase decls [
+ [fn cj_name m [i] [
+  [if [eq i 0] [[return 'scalar']]] [if [eq i 1] [[return 'conversion']]] [if [eq i 2] [[return 'logical']]] [if [eq i 3] [[return 'shift']]]
+  [if [eq i 4] [[return 'pointer']]] [if [eq i 5] [[return 'division']]] [require [eq i 6] 4] [return 'memory']
+ ]]
+ [fn cj_format m [i] [
+  [if [eq i 0] [[return 'trame.scalar-steps/1']]] [if [eq i 1] [[return 'trame.conversion-bundle/1']]] [if [eq i 2] [[return 'trame.logical-steps/1']]]
+  [if [eq i 3] [[return 'trame.shift-step-bundle/1']]] [if [eq i 4] [[return 'trame.pointer-steps/1']]] [if [eq i 5] [[return 'trame.division-bundle/1']]] [return 'trame.memory-steps/1']
+ ]]
+ [fn cj_roles_format m [i] [
+  [if [eq i 0] [[return 'trame.scalar-step-roles/1']]] [if [eq i 1] [[return 'trame.conversion-roles/1']]] [if [eq i 2] [[return 'trame.logical-step-roles/1']]]
+  [if [eq i 3] [[return 'trame.shift-step-roles/1']]] [if [eq i 4] [[return 'trame.pointer-roles/1']]] [if [eq i 5] [[return 'trame.division-roles/1']]] [return 'trame.memory-step-roles/1']
+ ]]
+ [fn cj_base_name m [family index] [
+  [if [lt index 9] [[return [ss_non_goal_name index]]]]
+  [require [both [eq family 2] [lt index 11]] 4] [return [select [eq index 9] 'runtime' 'runtime-parts']]
+ ]]
+ [fn cj_profile v [c:m family p:m] [
+  [let root [r_root p]] [ss_need c [r_bytes_equal [r_text p [r_field p root 'format']] [cj_format family]] 'wrong coverage component profile']
+  [ss_need c [r_bytes_equal [r_text p [r_field p root 'status']] 'open'] 'component claims a non-open status'] [ret]
+ ]]
+ [fn cj_role_order v [c:m family p:m rows] [
+  [r_list_node p rows] [let n [select [eq family 2] 11 9]] [let count [r_node_get p rows 48]]
+  [ss_need c [gt count n] 'component lacks goal/problem pairs']
+  [ss_need c [eq [rem [sub count n] 2] 0] 'orphan component goal/problem role'] [let pairs [div [sub count n] 2]]
+  [if [eq family 4] [[ss_need c [eq [rem pairs 2] 0] 'pointer primary/adjunct pair counts differ']]]
+  [for index 0 count [
+   [let expected nil]
+   [if [lt index n] [[set expected [cj_base_name family index]]] [
+    [let offset [sub index n]] [let pair [div offset 2]] [let adjunct [both [eq family 4] [ge pair [div pairs 2]]]]
+    [if adjunct [[set pair [sub pair [div pairs 2]]]]]
+    [let prefix [select [eq [rem offset 2] 0] 'goals-' 'problem-']]
+    [if adjunct [[set prefix [select [eq [rem offset 2] 0] 'join-goals-' 'join-problem-']]]]
+    [set expected [ss_id c prefix pair]]
+   ]]
+   [let row [r_child p rows index]] [r_arity p row 2]
+   [ss_need c [r_bytes_equal expected [r_text p [r_child p row 0]]] 'extra missing or reordered component artifact role']
+  ]] [ret]
+ ]]
+ [fn cj_word_gate v [c:m next word required:b] [
+  [ss_need c [either [eq next r_none] [ge next word]] 'extra family row before current exact source site']
+  [if required [[ss_need c [eq next word] 'missing required primary LOCAL signature row']]] [ret]
+ ]]
+ [fn cj_prefix b [text:m prefix:m] [[return [both [ge [len text] [len prefix]] [eq [compare text 0 prefix 0 [len prefix]] [bits i64 0]]]]]]
+ [fn cj_role b [text:m] [
+  [if [either [eq [len text] 0] [gt [len text] 96]] [[return -]]]
+  [for i 0 [len text] [
+   [let b [get8 text i]] [let plain [either [both [ge b 97] [le b 122]] [both [ge b 48] [le b 57]]]]
+   [if [not [either plain [both [both [ne i 0] [ne [add i 1] [len text]]] [eq b 45]]]] [[return -]]]
+  ]] [return +]
+ ]]
+ [fn cj_allowed b [family role:m] [
+  [for i 0 9 [[if [r_bytes_equal role [ss_non_goal_name i]] [[return +]]]]]
+  [if [both [eq family 2] [either [r_bytes_equal role 'runtime'] [r_bytes_equal role 'runtime-parts']]] [[return +]]]
+  [if [either [cj_prefix role 'goals-'] [cj_prefix role 'problem-']] [[return +]]]
+  [return [both [eq family 4] [either [cj_prefix role 'join-goals-'] [cj_prefix role 'join-problem-']]]]
+ ]]
+ [fn cj_filename m [c:m role:m] [
+  [if [r_bytes_equal role 'originals'] [[return 'originals.bin']]] [if [r_bytes_equal role 'partition'] [[return 'partition.bin']]]
+  [if [r_bytes_equal role 'compiler-manifest'] [[return 'compiler.trc']]] [if [r_bytes_equal role 'generator'] [[return 'generator.bin']]]
+  [if [r_bytes_equal role 'code'] [[return 'code.bin']]] [if [r_bytes_equal role 'runtime'] [[return 'runtime.bin']]]
+  [return [r_concat c role '.trc']]
+ ]]
+ [fn cj_ordinal u64 [f:m] [[return [get64 [getm f 1] 0]]]]
+ [fn cj_c m [f:m] [[return [getm f 0]]]]
+ [fn cj_pin_row u64 [f:m role:m] [
+  [let row [r_map_find [cj_c f] [getm f 7] role]] [ss_need [cj_c f] [ne row r_none] 'missing selected artifact role'] [return row]
+ ]]
+ [fn cj_path m [f:m role:m] [
+  [let node [r_map_find [cj_c f] [getm f 8] role]] [ss_need [cj_c f] [ne node r_none] 'missing selected role path']
+  [return [r_text [getm f 6] [r_child [getm f 6] node 1]]]
+ ]]
+ [fn cj_length u64 [f:m role:m] [[let p [getm f 4]] [return [r_uint p [r_child p [r_child p [cj_pin_row f role] 1] 0]]]]]
+ [fn cj_digest m [f:m role:m] [[let p [getm f 4]] [return [r_text p [r_child p [r_child p [cj_pin_row f role] 1] 1]]]]]
+ [fn cj_check_bytes v [f:m role:m bytes:m] [
+  [let c [cj_c f]] [ss_need c [eq [len bytes] [cj_length f role]] 'artifact length differs from external manifest']
+  [let digest [r_sha256_hex c bytes]] [ss_need c [r_bytes_equal digest [cj_digest f role]] 'artifact digest differs from external manifest'] [drop digest] [ret]
+ ]]
+ [fn cj_read m [f:m role:m] [[let path [r_path_join [cj_c f] [getm f 2] [cj_path f role]]] [let bytes [r_file_read [cj_c f] path 67108864]] [drop path] [cj_check_bytes f role bytes] [return bytes]]]
+ [fn cj_receipt v [c:m out:m family:m file:m bytes:m first:b] [
+  [if [not first] [[ss_space c out]]] [ss_text c out '['] [r_atom c out family] [ss_space c out] [r_atom c out file] [ss_space c out] [ss_text c out [ss_pin c bytes]] [ss_text c out ']'] [ret]
+ ]]
+ [fn cj_load m [c:m parent:m index frozen:m code:m receipts:m] [
+  [let f [r_refs c 18]] [putm f 0 c] [putm f 1 [r_alloc c 8]] [put64 [getm f 1] 0 index] [putm f 2 [r_path_join c parent [cj_name index]]]
+  [let path [r_path_join c [getm f 2] 'manifest.trc']] [let raw [r_file_read c path 4194304]] [let manifest_identity [os_identity path]] [ss_need c [ne manifest_identity nil] 'manifest identity unavailable'] [drop path] [putm f 3 raw]
+  [let p [r_parse_record c raw 0]] [putm f 4 p] [let root [r_root p]]
+  [cj_profile c index p]
+  [putm f 7 [r_map c 16384]] [let rows [r_field p root 'artifacts']] [cj_role_order c index p rows] [let node [r_node_get p rows 32]]
+  [while [ne node 0] [
+   [r_arity p node 2] [let role [r_text p [r_child p node 0]]] [ss_need c [cj_role role] 'invalid component artifact role'] [ss_need c [cj_allowed index role] 'extra or wrong-profile artifact role']
+   [r_arity p [r_child p node 1] 2] [let inserted [r_map_insert c [getm f 7] role node]] [ss_need c inserted 'duplicate component artifact role']
+   [ss_need c [r_digest_spelling [r_text p [r_child p [r_child p node 1] 1]]] 'invalid external artifact digest'] [set node [r_node_get p node 56]]
+  ]]
+  [let role_path [r_path_join c [getm f 2] 'roles.trc']] [let role_raw [r_file_read c role_path 4194304]] [drop role_path] [cj_check_bytes f 'roles' role_raw]
+  [putm f 5 role_raw] [let rp [r_parse_record c role_raw 0]] [putm f 6 rp] [putm f 8 [r_map c 16384]]
+  [ss_need c [both [eq [r_node_get rp [r_root rp] 48] 4] [r_bytes_equal [r_text rp [r_field rp [r_root rp] 'format']] [cj_roles_format index]]] 'wrong component role-table profile']
+  [let paths [r_field rp [r_root rp] 'roles']] [r_list_node rp paths] [ss_need c [eq [r_node_get rp paths 48] [r_node_get p rows 48]] 'role/path inventory count differs']
+  [let item [r_node_get rp paths 32]] [set node [r_node_get p rows 32]] [let identities [r_map c 16384]] [let manifest_fresh [r_map_insert c identities manifest_identity 1]]
+  [cj_receipt c receipts [cj_name index] 'manifest.trc' raw -]
+  [while [ne item 0] [
+   [r_arity rp item 2] [let role [r_text rp [r_child rp item 0]]] [let file [r_text rp [r_child rp item 1]]]
+   [ss_need c [r_bytes_equal role [r_text p [r_child p node 0]]] 'artifact/path role order differs']
+   [ss_need c [r_path_relative file] 'unsafe component member path'] [ss_need c [r_bytes_equal file [cj_filename c role]] 'component role/path spelling differs']
+   [for i 0 [len file] [[ss_need c [not [r_path_separator [get8 file i]]] 'component member must be flat']]]
+   [let fresh [r_map_insert c [getm f 8] role item]] [ss_need c fresh 'duplicate component role path']
+   [let full [r_path_join c [getm f 2] file]] [let identity [os_identity full]] [ss_need c [ne identity nil] 'component file identity unavailable']
+   [set fresh [r_map_insert c identities identity 1]] [ss_need c fresh 'aliased component files'] [drop full]
+   [set item [r_node_get rp item 56]] [set node [r_node_get p node 56]]
+  ]]
+  [for required 0 9 [[let pin [cj_pin_row f [ss_non_goal_name required]]] [let member [cj_path f [ss_non_goal_name required]]]]]
+  [let names [os_list [getm f 2] 16384]] [ss_need c [both [ne names nil] [eq [len names] [add [r_node_get p rows 48] 1]]] 'component folder is not closed']
+  [set node [r_node_get p rows 32]]
+  [while [ne node 0] [
+   [let role [r_text p [r_child p node 0]]] [let bytes [cj_read f role]] [cj_receipt c receipts [cj_name index] [cj_path f role] bytes -]
+   [if [r_bytes_equal role 'originals'] [[r_compare_bytes c [getm frozen 0] bytes 'component original source closure']]]
+   [if [r_bytes_equal role 'partition'] [[r_compare_bytes c [getm frozen 1] bytes 'component source partition']]]
+   [if [r_bytes_equal role 'compiler-manifest'] [[r_compare_bytes c [getm frozen 2] bytes 'component original compiler manifest']]]
+   [if [r_bytes_equal role 'code'] [[r_compare_bytes c code bytes 'component actual complete CODE']]]
+   [if [r_bytes_equal role 'sites'] [[putm f 9 bytes]] [
+    [if [r_bytes_equal role 'shapes'] [[putm f 10 bytes]] [[drop bytes]]]
+   ]]
+   [set node [r_node_get p node 56]]
+  ]]
+  [ss_need c [both [ne [getm f 9] nil] [ne [getm f 10] nil]] 'component sites/shapes are absent']
+  [putm f 11 [r_map c 65536]] [putm f 12 [r_refvec c 16 65536]] [putm f 13 [r_alloc c 48]] [put64 [getm f 13] 24 r_none]
+  [putm f 16 [r_map c 131072]] [putm f 17 [r_refvec c 16 131072]]
+  [let keys [getm identities 1]] [for i 0 [len keys] [[drop [getm keys i]]]] [r_map_drop identities] [return f]
+ ]]
+ [fn cj_find u64 [c:m raw:m needle:m] [
+  [ss_need c [ge [len raw] [len needle]] 'missing component row field']
+  [for i 0 [add [sub [len raw] [len needle]] 1] [
+   [if [eq [compare raw i needle 0 [len needle]] [bits i64 0]] [[return [add i [len needle]]]]]
+  ]]
+  [ss_need c - 'missing component row field'] [return 0]
+ ]]
+ [fn cj_row_end u64 [c:m raw:m begin] [
+  [ss_need c [both [lt begin [len raw]] [eq [get8 raw begin] 91]] 'component row is not a tuple']
+  [let depth 0] [let quoted -] [let escape -]
+  [for i begin [len raw] [
+   [let ch [get8 raw i]]
+   [if quoted [[if escape [[set escape -]] [[if [eq ch 92] [[set escape +]] [[if [eq ch 39] [[set quoted -]]]]]]]] [
+    [if [eq ch 39] [[set quoted +]] [
+     [if [either [eq ch 91] [eq ch 40]] [[set depth [add depth 1]]]]
+     [if [either [eq ch 93] [eq ch 41]] [[ss_need c [gt depth 0] 'unexpected row close'] [set depth [sub depth 1]] [if [eq depth 0] [[return [add i 1]]]]]]
+    ]]
+   ]]
+  ]]
+  [ss_need c - 'unterminated component row'] [return 0]
+ ]]
+ [fn cj_next v [f:m] [
+  [let c [cj_c f]] [if [ne [getm f 14] nil] [[r_parser_drop [getm f 14]] [drop [getm f 15]] [putm f 14 nil] [putm f 15 nil]]]
+  [let raw [getm f 9]] [let cursor [getm f 13]] [let at [get64 cursor 0]]
+  [while [both [lt at [len raw]] [eq [get8 raw at] 32]] [[set at [add at 1]]]]
+  [ss_need c [lt at [len raw]] 'truncated component row list']
+  [if [eq [get8 raw at] 93] [[put64 cursor 8 r_none] [ret]]]
+  [let end [cj_row_end c raw at]] [let view [slice raw at [sub end at]]] [putm f 15 view] [let p [r_parse_document c view 0 '' -]] [putm f 14 p]
+  [let index [select [eq [cj_ordinal f] 4] 6 [select [eq [cj_ordinal f] 5] 3 7]]]
+  [let word [r_uint p [r_child p [r_root p] index]]] [let previous [get64 cursor 24]]
+  [ss_need c [either [eq previous r_none] [gt word previous]] 'duplicate or out-of-order component row']
+  [put64 cursor 0 end] [put64 cursor 8 word] [put64 cursor 16 at] [put64 cursor 24 word] [put64 cursor 32 [sub end at]] [ret]
+ ]]
+])
