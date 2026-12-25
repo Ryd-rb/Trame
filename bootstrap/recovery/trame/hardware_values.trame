@@ -1,0 +1,57 @@
+!s2 (name RecoveryHardwareValues decls [
+ [fn r_hardware_digest m [] [[return 'f12f500183a94d118cc258e46e4a79d9be2388013fcc8fb7c663d96889f77264']]]
+ [fn r_hardware_need v [suite:m condition:b offset message:m] [
+  [if [not condition] [[r_fail_named [getm suite 0] r_invalid 'hardware-divergence' [get64 [getm suite 7] 0] offset message]]] [ret]
+ ]]
+ [fn r_hardware_contracts m [c:m types:m] [
+  [let definitions '!1 [[gpio_update_v1 [u32 u32] [u32] []] [alarm_v1 [] [bool] []] [uart_send_v1 [u8 u32] [u16] []] [timer_elapsed_v1 [u64] [u64] []] [spi_exchange_v1 [u8] [u16 u8] []] [i2c_write_v1 [u8 u8] [u16] []] [adc_sample_v1 [u8] [u16 u16] []] [dma_receive_v1 [ptr u64] [u16 u64] []] [dma_send_v1 [ptr u64] [u16 u64] []] [gpio_v1 [] [] [[input u32 1 0] [output u32 0 1]]] [uart_v1 [] [] [[status u8 1 0] [tx u8 0 1]]] [timer_v1 [] [] [[counter u64 1 0]]] [spi_v1 [] [] [[tx u8 0 1] [status u8 1 0] [rx u8 1 0]]] [i2c_v1 [] [] [[control u8 0 1] [address u8 0 1] [tx u8 0 1] [status u8 1 0]]] [adc_v1 [] [] [[channel u8 0 1] [control u8 0 1] [status u8 1 0] [sample u16 1 0]]] [dma_v1 [] [] []]]']
+  [let parser [r_parse_data c definitions 0]] [let root [r_root parser]] [let contracts [r_s_contracts_new types]]
+  [for index 0 16 [
+   [let row [r_child parser root index]] [let inputs [r_stype_list types parser [r_child parser row 1]]] [let outputs [r_stype_list types parser [r_child parser row 2]]]
+   [let rows [r_child parser row 3]] [let ports [r_refvec c 0 [r_node_get parser rows 48]]]
+   [for ordinal 0 [r_node_get parser rows 48] [
+    [let binding [r_child parser rows ordinal]] [let port [r_refs c 2]] [let fields [r_alloc c 24]] [putm port 0 fields]
+    [put64 fields 0 [r_type_code parser [r_child parser binding 1]]] [put64 fields 8 [r_uint parser [r_child parser binding 2]]] [put64 fields 16 [r_uint parser [r_child parser binding 3]]]
+    [let name [r_name parser [r_child parser binding 0]]] [putm port 1 [r_bytes_copy c name 0 [len name]]] [r_refvec_push c ports port]
+   ]]
+   [let added [r_s_contract_add contracts [r_name parser [r_child parser row 0]] [r_hardware_digest] 'PortsModel' 3993 [select [lt index 9] r_s_procedure r_s_device] inputs outputs ports r_none]]
+   [drop inputs] [drop outputs]
+  ]]
+  [r_parser_drop parser] [return contracts]
+ ]]
+ [fn r_hardware_suite m [c:m raw:m] [
+  [let digest [r_sha256_hex c raw]] [let bound [both [eq [len raw] 3993] [r_bytes_equal digest [r_hardware_digest]]]] [drop digest]
+  [r_need c bound r_invalid 0 0 'hardware campaign requires the exact original public source pin']
+  [let suite [r_refs c 8]] [putm suite 0 c] [let types [r_stypes_new c]] [putm suite 1 types]
+  [let contracts [r_hardware_contracts c types]] [putm suite 2 contracts] [let program [r_systems_decode c raw contracts]] [putm suite 3 program]
+  [let models [r_s_models_new c [r_refvec_len [getm program 4]]]] [putm suite 4 models] [putm suite 5 [r_map c 9]] [putm suite 6 [r_map c 7]] [putm suite 7 [r_alloc c 32]]
+  [let masks [r_map c 16]] [let empty [r_refvec c 0 0]]
+  [for index 0 [r_refvec_len [getm program 5]] [
+   [let function [r_s_function program index]] [let added [r_map_insert c [getm suite 5] [getm function 1] index]]
+   [r_need c added r_invalid 0 0 'hardware function name repeats']
+   [r_s_model_function models [getm function 2] [r_hardware_digest] empty empty -]
+   [let mask [select [r_s_one_of [getm function 1] 'dma_receive dma_send'] 1024 512]] [set added [r_map_insert c masks [getm function 2] mask]]
+  ]]
+  [let devices 0]
+  [for index 0 [r_refvec_len [getm program 4]] [
+   [let declaration [r_s_declaration program index]] [if [ne [get64 [getm declaration 0] 0] 2] [[continue]]]
+   [let added [r_map_insert c [getm suite 6] [getm declaration 2] index]]
+   [r_need c [both [eq [get64 [getm declaration 0] 8] r_s_device] added] r_invalid 0 index 'hardware import does not match the public device registry']
+   [let model [r_refs c 4]] [let fields [r_alloc c 48]] [let dma [r_bytes_equal [getm declaration 2] 'dma_v1']]
+   [put64 fields 8 [select dma 1 0]] [put64 fields 16 1] [put64 fields 24 1] [put64 fields 32 1] [put64 fields 40 4096]
+   [putm model 0 fields] [putm model 1 [r_bytes_copy c [r_hardware_digest] 0 64]] [putm model 2 [r_refvec c 0 1048576]] [putm model 3 [r_alloc c 0]] [putm [getm models 6] index model]
+   [set added [r_map_insert c masks [getm declaration 2] [select dma 1024 512]]] [set devices [add devices 1]]
+  ]]
+  [r_need c [both [eq [r_refvec_len [getm program 5]] 9] [eq devices 7]] r_invalid 0 0 'original hardware source does not close the declared nine-function/seven-device interface']
+  [let effects [r_scheduled_masks program masks]] [drop effects] [r_map_drop masks] [r_refvec_drop empty] [return suite]
+ ]]
+ [fn r_hardware_device u64 [suite:m name:m] [
+  [let c [getm suite 0]] [let index [r_map_find c [getm suite 6] name]] [r_need c [ne index r_none] r_invalid 0 0 'hardware device contract is absent'] [return index]
+ ]]
+ [fn r_hardware_function u64 [suite:m name:m] [
+  [let c [getm suite 0]] [let index [r_map_find c [getm suite 5] name]] [r_need c [ne index r_none] r_invalid 0 0 'hardware public function is absent'] [return index]
+ ]]
+ [fn r_hardware_suite_drop v [suite:m] [
+  [r_map_drop [getm suite 5]] [r_map_drop [getm suite 6]] [r_s_models_drop [getm suite 4]] [r_systems_drop [getm suite 3]] [r_s_contracts_drop [getm suite 2]] [r_stypes_drop [getm suite 1]] [drop [getm suite 7]] [drop suite] [ret]
+ ]]
+])

@@ -1,0 +1,25 @@
+!s2 (name RecoveryControlCorpus decls [
+ [fn r_cc_source m [c:m wrong:b] [
+  [let out [r_buffer c 1024 4096]]
+  [r_buffer_text c out '!s1 (name T entry unrelated decls [[fn unrelated [] [u8] Other [[b [] [] [done ret [[u8 \'99\']]]]]] [fn compile [ptr u64 ptr u64] [u8 u64] compile_contract [[b [[src ptr] [length u64] [dst ptr] [capacity u64]] [[header [] [store u64] [']
+  [r_buffer_text c out [select wrong 'src' 'dst']] [r_buffer_text c out ' [u64 '] [r_buffer_byte c out 39]
+  [r_buffer_nat c out 0x0002000136314d55]
+  [r_buffer_byte c out 39] [r_buffer_text c out ']]] [offset [[q ptr]] [off] [dst [i128 \'8\']]] [body [] [store u64] [q [u64 '] [r_buffer_byte c out 39]
+  [r_buffer_nat c out 0x0000001200010001]
+  [r_buffer_byte c out 39] [r_buffer_text c out ']]]] [done ret [[u8 \'0\'] [u64 \'16\']]]']
+  [r_buffer_text c out ']]]])']
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_control_original_corpus v [c:m] [
+  [let raw [r_cc_source c -]] [let lengths [r_alloc c 8]] [put64 lengths 0 [len raw]] [let program [r_source_decode c raw lengths]]
+  [let result [r_original_raw_compile program '!u1\nconst 0 1\nret 0 0 0']] [let fields [getm result 0]] [let image [getm result 1]]
+  [let expected [r_alloc c 16]] [put64 expected 0 0x0002000136314d55] [put64 expected 8 0x0000001200010001]
+  [r_test c [both [eq [get64 fields 0] 0] [both [eq [get64 fields 8] 16] [both [eq [get64 fields 16] 4] [r_bytes_equal image expected]]]] 'original corpus harness selected named compile with exact fresh output and source ticks']
+  [r_corpus_observation_drop result] [r_program_drop program] [drop raw] [drop expected]
+  [set raw [r_cc_source c +]] [put64 lengths 0 [len raw]] [set program [r_source_decode c raw lengths]] [let caught [r_refs c 1]]
+  [set result [attempt [r_original_raw_compile program 'x'] caught]] [if [eq [getm caught 0] nil] [[r_corpus_observation_drop result]]]
+  [r_test c [ne [getm caught 0] nil] 'raw source fault was treated as a compiler refusal']
+  [r_test c [r_bytes_equal [getm [getm caught 0] 1] 'corpus-unresolved'] 'raw source fault returned a compiler-refusal diagnostic']
+  [r_program_drop program] [drop raw] [drop lengths] [drop caught] [ret]
+ ]]
+])

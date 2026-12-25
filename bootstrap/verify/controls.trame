@@ -74,6 +74,8 @@
     [v_observe 'independent-systems' errors]
     [attempt [v_run 'monitor-controls' 'bin/monitor_cases.exe' [t_empty]] errors]
     [v_observe 'independent-monitor' errors]
+    [attempt [v_run 'hardware-controls' 'bin/hardware_cases.exe' [t_empty]] errors]
+    [v_observe 'independent-hardware-and-corpus' errors]
     [attempt [v_run 'source-controls' 'bin/trame-binding-tests.exe' [t_empty]] errors]
     [v_observe 'independent-source-binding' errors]
     [attempt [v_derivations] errors]
@@ -156,7 +158,7 @@
   ]]
   [fn v_completed v [label:m args:m operation:m] [
     [let report [v_result label x_recovery args]]
-    [let steps [v_build_steps report operation 0]]
+    [let steps [v_build_steps report operation [select [t_eq operation 'original-compiler-corpus'] 64605 0]]]
   ]]
   [fn v_library_observations v [hardware:b] [
     [let label [select hardware 'hardware' 'libraries']]
@@ -168,15 +170,14 @@
     [s_expect report 'status' 'development-pass']
     [let extra [select hardware 'ports faults' 'conditionals outcomes']]
     [j_fields report [t_cat 'format operation status completed calls source ' extra]]
-    [let counters [v_words [t_cat 'completed calls ' extra]]]
-    [for i 0 [len counters] [
-      [let name [getm counters i]]
-      [d_try [ne [j_num report name] 0] [t_cat label ' empty observation'] name]
-    ]]
     [if hardware [
       [s_expect report 'source' [v_original v_hardware]]
+      [d_check [and [eq [j_num report 'completed'] 3635] [eq [j_num report 'calls'] 357]] 'hardware execution totals differ']
+      [d_check [and [eq [j_num report 'ports'] 826] [eq [j_num report 'faults'] 32]] 'hardware port or fault totals differ']
     ] [
-      [d_check [t_pin [j_str report 'source']] 'missing library source identity']
+      [s_expect report 'source' '4ab9a52196f01da27d00544a9af237546b715887dbafb21663af123e986e2629']
+      [d_check [and [eq [j_num report 'completed'] 37647152] [eq [j_num report 'calls'] 513722]] 'library execution totals differ']
+      [d_check [and [eq [j_num report 'conditionals'] 705] [eq [j_num report 'outcomes'] 1202]] 'library observation totals differ']
     ]]
   ]]
   [fn v_exercises v [] [

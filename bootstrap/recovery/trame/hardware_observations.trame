@@ -1,0 +1,78 @@
+!s2 (name RecoveryHardwareObservations decls [
+ [fn r_h_ordered_ports v [suite:m machine:m expected:m] [
+  [let c [getm suite 0]] [let cursor 0]
+  [for index 0 [r_refvec_len [getm machine 12]] [
+   [let event [r_refvec_get c [getm machine 12] index]]
+   [for ordinal 0 [r_refvec_len [getm event 3]] [
+    [let effect [r_refvec_get c [getm event 3] ordinal]] [let fields [getm effect 0]] [if [ne [get64 fields 0] r_s_io] [[continue]]]
+    [r_hardware_need suite [lt cursor [r_refvec_len expected]] [get64 [getm event 0] 0] 'source emitted an extra modeled port effect']
+    [let wanted [r_refvec_get c expected cursor]] [set cursor [add cursor 1]] [let shape [getm wanted 0]] [let bytes [getm effect 2]] [let value 0]
+    [for byte 0 [r_min [len bytes] 8] [[set value [or value [shl [get8 bytes byte] [mul byte 8]]]]]]
+    [let valid [both [eq [get64 fields 32] [get64 shape 0]] [both [r_bytes_equal [getm effect 1] [getm wanted 1]] [both [eq [get64 fields 40] [get64 shape 8]] [both [eq [get64 fields 24] [r_type_bytes [get64 shape 16]]] [both [eq [len bytes] [get64 fields 24]] [eq value [get64 shape 24]]]]]]]]
+    [r_hardware_need suite valid [get64 [getm event 0] 0] 'first ordered typed hardware port effect differs']
+   ]]
+  ]]
+  [r_hardware_need suite [eq cursor [r_refvec_len expected]] cursor 'source omitted a required modeled port effect'] [ret]
+ ]]
+ [fn r_h_pending_loan v [suite:m machine:m offset length] [
+  [let c [getm suite 0]] [let memory [getm machine 3]] [r_s_require_memory memory 0 offset length r_sh_device 0 + -]
+  [let caught [r_refs c 1]] [attempt [r_s_require_memory memory 0 offset length r_sh_frame 0 - -] caught]
+  [r_hardware_need suite [both [ne [getm caught 0] nil] [r_bytes_equal [getm [getm caught 0] 1] 'grant']] 0 'pending DMA still grants CPU read access']
+  [let fields [getm [r_s_object memory 0] 0]]
+  [r_hardware_need suite [both [eq [get64 fields 48] r_sh_external] [eq [get64 fields 56] 0]] 0 'DMA changed caller allocation disposal ownership'] [drop caught] [ret]
+ ]]
+ [fn r_h_dma_phase m [kind] [
+  [if [eq kind 1] [[return 'completion']]] [if [eq kind 2] [[return 'visibility']]] [if [eq kind 3] [[return 'timeout']]] [if [eq kind 4] [[return 'cancel']]] [return 'cancelled']
+ ]]
+ [fn r_h_dma_observations v [suite:m run:m service offset length inbound:b initial:m external:m status count payload:m] [
+  [let c [getm suite 0]] [let machine [getm run 0]] [let phase 0] [let external_index 0] [let tick 0] [let types [getm suite 1]]
+  [for index 0 [r_refvec_len [getm machine 12]] [
+   [let event [r_refvec_get c [getm machine 12] index]] [set tick [add tick 1]] [let fields [getm event 0]] [let opcode [getm event 2]]
+   [r_hardware_need suite [eq [get64 fields 0] tick] [get64 fields 0] 'hardware source/external event ticks are not contiguous']
+   [if [not [either [r_s_one_of opcode 'submit finish'] [eq [get64 fields 8] r_none]]] [[continue]]]
+   [r_hardware_need suite [lt phase [add [r_refvec_len external] 2]] tick 'first DMA protocol phase differs']
+   [let wanted 'submit']
+   [if [ne phase 0] [[set wanted [select [eq phase [add [r_refvec_len external] 1]] 'finish' [r_h_dma_phase [get64 [getm [r_refvec_get c external [sub phase 1]] 0] 0]]]]]]
+   [r_hardware_need suite [r_bytes_equal opcode wanted] tick 'first DMA protocol phase differs'] [set phase [add phase 1]] [let observed nil]
+   [for ordinal 0 [r_refvec_len [getm event 3]] [
+    [let effect [r_refvec_get c [getm event 3] ordinal]]
+    [if [ne [and [get64 [getm effect 0] 0] r_s_dma] 0] [[r_hardware_need suite [eq observed nil] tick 'DMA phase has duplicate device effects'] [set observed effect]]]
+   ]]
+   [r_hardware_need suite [ne observed nil] tick 'DMA effect refers to the wrong service/allocation/range']
+   [let effect [getm observed 0]] [let values [getm event 4]]
+   [r_hardware_need suite [both [eq [get64 effect 32] service] [both [eq [get64 effect 8] 0] [eq [get64 effect 16] offset]]] tick 'DMA effect refers to the wrong service/allocation/range']
+   [if [r_bytes_equal opcode 'submit'] [
+    [let valid [both [eq [get64 effect 24] length] [both [eq [get64 effect 40] 0] [eq [len values] 72]]]]
+    [if valid [[set valid [both [r_w_equal [get64 values 8] [get64 values 16] offset 0] [both [r_w_equal [get64 values 32] [get64 values 40] length 0] [both [eq [r_stype_kind types [get64 values 48]] r_s_ticket] [r_w_equal [get64 values 56] [get64 values 64] 0 1]]]]]]]
+    [r_hardware_need suite valid tick 'submitted range or fresh ticket differs']
+   ] [
+    [if [r_bytes_equal opcode 'finish'] [
+     [let valid [both [eq [get64 effect 24] count] [both [eq [get64 effect 40] 0] [eq [len values] 72]]]]
+     [if valid [[set valid [both [eq [r_stype_kind types [get64 values 0]] r_s_ticket] [both [r_w_equal [get64 values 8] [get64 values 16] 0 1] [both [r_w_equal [get64 values 32] [get64 values 40] status 0] [r_w_equal [get64 values 56] [get64 values 64] count 0]]]]]]]
+     [r_hardware_need suite valid tick 'finish did not consume the matching result and count']
+    ] [
+     [r_hardware_need suite [lt external_index [r_refvec_len external]] tick 'external DMA status/count/bytes or original ticket differs']
+     [let choice [r_refvec_get c external external_index]] [set external_index [add external_index 1]] [let selected [getm choice 0]]
+     [let valid [both [eq [get64 effect 48] 1] [both [eq [get64 effect 24] [select [eq [get64 selected 0] 1] [get64 selected 24] 0]] [both [eq [get64 effect 40] [select [eq [get64 selected 0] 5] 2 [get64 selected 48]]] [r_bytes_equal [getm observed 2] [getm choice 1]]]]]]
+     [r_hardware_need suite valid tick 'external DMA status/count/bytes or original ticket differs']
+    ]]
+   ]]
+  ]]
+  [let objects [getm [getm machine 3] 2]]
+  [r_hardware_need suite [both [eq phase [add [r_refvec_len external] 2]] [both [eq tick [get64 [getm machine 4] 0]] [eq [r_refvec_len objects] 1]]] phase 'DMA event stream or original object inventory is incomplete']
+  [let expected_bytes [r_bytes_copy c [getm initial 1] 0 [len [getm initial 1]]]] [let expected_marks [r_bytes_copy c [getm initial 2] 0 [len [getm initial 2]]]]
+  [if inbound [
+   [r_need c [eq [len payload] count] r_internal 0 0 'independent DMA payload count differs']
+   [for index 0 count [[put8 expected_bytes [add offset index] [get8 payload index]] [put8 expected_marks [add offset index] 1]]]
+  ]]
+  [let actual [r_refvec_get c objects 0]] [let fields [getm actual 0]]
+  [r_hardware_need suite [both [r_bytes_equal [getm actual 1] expected_bytes] [both [r_bytes_equal [getm actual 2] expected_marks] [both [ne [get64 fields 24] 0] [both [eq [get64 fields 48] r_sh_external] [eq [get64 fields 56] 0]]]]] 0 'DMA changed bytes/marks outside the completed prefix or caller lifetime']
+  [for index 0 [r_refvec_len [getm actual 3]] [
+   [let segment [r_refvec_get c [getm actual 3] index]] [let shares [getm segment 1]]
+   [r_hardware_need suite [eq [r_buffer_len shares] 40] [get64 [getm segment 0] 0] 'DMA finish/return did not restore complete caller ownership']
+   [let raw [getm shares 1]] [let valid [both [eq [get64 raw 0] r_sh_external] [both [eq [get64 raw 8] 0] [both [eq [get64 raw 16] 1] [both [eq [get64 raw 24] 0] [eq [get64 raw 32] 0]]]]]]
+   [r_hardware_need suite valid [get64 [getm segment 0] 0] 'DMA finish/return did not restore complete caller ownership']
+  ]]
+  [drop expected_bytes] [drop expected_marks] [ret]
+ ]]
+])

@@ -1,0 +1,20 @@
+!s2 (name RecoveryHardwareControlMain decls [
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [let failures 0] [let completed 0]
+  [if [not [either [eq [os_argc] 1] [eq [os_argc] 2]]] [[return 4]]]
+  [let selected [select [eq [os_argc] 2] [os_arg 1] nil]]
+  [for index 0 2 [
+   [let name [select [eq index 0] 'hardware-controls' 'original-corpus-controls']]
+   [if [both [ne selected nil] [not [r_bytes_equal selected name]]] [[continue]]]
+   [if [eq index 0] [[attempt [r_control_hardware c] caught]] [[attempt [r_control_original_corpus c] caught]]]
+   [set completed [add completed 1]]
+   [if [ne [getm caught 0] nil] [
+    [set failures [add failures 1]] [r_write_text c 2 name] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_byte c 2 10]
+   ] [[r_write_text c 1 name] [r_write_text c 1 ' passed\n']]]
+  ]]
+  [if [eq completed 0] [[return 4]]]
+  [r_write_text c 1 'independent hardware and original corpus public controls; failures '] [r_write_nat c 1 failures] [r_write_text c 1 '; technical only\n']
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [drop caught] [return [select [eq failures 0] 0 1]]
+ ]]
+])

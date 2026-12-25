@@ -1,0 +1,18 @@
+!s2 (name RecoveryHardwareCLI decls [
+ [fn r_hardware_cli b [c:m command:m] [
+  [if [r_bytes_equal command 'hardware'] [
+   [if [ne [os_argc] 3] [[r_usage c]]]
+   [let report [r_original_hardware c [os_arg 2]]]
+   [r_write_text c 1 '!1 (format trame.recovery-result/1 operation original-hardware status development-pass completed ']
+   [r_write_nat c 1 [get64 report 8]] [r_write_text c 1 ' calls '] [r_write_nat c 1 [get64 report 0]]
+   [r_write_text c 1 ' ports '] [r_write_nat c 1 [get64 report 16]] [r_write_text c 1 ' faults '] [r_write_nat c 1 [get64 report 24]]
+   [r_write_text c 1 ' source '] [r_write_text c 1 [r_hardware_digest]] [r_write_text c 1 ')\n'] [drop report]
+   [r_need c [eq [os_flush 1] 0] r_io 0 0 'cannot flush recovery result'] [return +]
+  ]]
+  [if [r_bytes_equal command 'corpus'] [
+   [if [ne [os_argc] 4] [[r_usage c]]]
+   [r_success c 'original-compiler-corpus' [r_original_corpus c [os_arg 2] [os_arg 3]]] [return +]
+  ]]
+  [return -]
+ ]]
+])

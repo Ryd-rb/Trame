@@ -1,0 +1,19 @@
+!s2 (name RecoveryControlHardware decls [
+ [fn r_control_hardware v [c:m] [
+  [let allowed [r_alloc c 24]] [put64 allowed 0 0] [put64 allowed 8 7] [put64 allowed 16 31] [let witnesses [r_alloc c 8]] [put64 witnesses 0 7]
+  [r_hardware_alarm_coverage c allowed witnesses] [drop allowed] [let caught [r_refs c 1]]
+  [set allowed [r_alloc c 0]] [attempt [r_hardware_alarm_coverage c allowed witnesses] caught]
+  [r_test c [ne [getm caught 0] nil] 'modeled alarm coverage admitted an empty authority']
+  [r_test c [r_bytes_equal [getm [getm caught 0] 1] 'removal-required'] 'empty alarm authority returned wrong refusal'] [drop allowed]
+  [set allowed [r_alloc c 40]] [put64 allowed 0 0] [put64 allowed 8 1] [put64 allowed 16 6] [put64 allowed 24 8] [put64 allowed 32 31]
+  [attempt [r_hardware_alarm_coverage c allowed witnesses] caught]
+  [r_test c [ne [getm caught 0] nil] 'modeled alarm coverage admitted missing bit authority']
+  [r_test c [r_bytes_equal [getm [getm caught 0] 1] 'removal-required'] 'missing alarm authority returned wrong refusal'] [drop allowed]
+  [set allowed [r_alloc c 8]] [put64 allowed 0 32] [attempt [r_hardware_alarm_coverage c allowed witnesses] caught]
+  [r_test c [ne [getm caught 0] nil] 'modeled alarm coverage admitted out-of-range bit authority']
+  [r_test c [r_bytes_equal [getm [getm caught 0] 1] 'invalid-input'] 'out-of-range alarm authority returned wrong refusal']
+  [let suite [attempt [r_hardware_suite c '!s1 '] caught]] [if [eq [getm caught 0] nil] [[r_hardware_suite_drop suite]]]
+  [r_test c [ne [getm caught 0] nil] 'hardware campaign admitted an unbound original source']
+  [drop allowed] [drop witnesses] [drop caught] [ret]
+ ]]
+])

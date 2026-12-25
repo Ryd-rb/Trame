@@ -1,0 +1,60 @@
+!s2 (name RecoveryHardwarePorts decls [
+ [fn r_h_domain u64 [parser:m domain index] [[return [r_uint parser [r_child parser [r_child parser [r_root parser] domain] index]]]]]
+ [fn r_hardware_ports v [suite:m] [
+  [let c [getm suite 0]]
+  [let domains [r_parse_data c '!1 [[0 1 127 128 255 4294967295] [0 1 15 128 4294967295] [0 3 128 4294967295] [0 65 255] [0 1 2 4 8] [0 1 18446744073709551614 18446744073709551615] [0 1 17 18446744073709551615] [0 1 2 255] [0 1 127 128 255] [0 1 15 16 255] [0 1] [0 4095 4096 65535]]' 0]]
+  [for a 0 6 [[for bidx 0 5 [[for didx 0 4 [
+   [let input [r_h_domain domains 0 a]] [let mask [r_h_domain domains 1 bidx]] [let value [r_h_domain domains 2 didx]] [let merged [or [and input [inv mask]] [and value mask]]]
+   [let ports [r_h_ports c]] [r_h_port suite ports 'gpio_v1' 'input' - 5 input] [r_h_port suite ports 'gpio_v1' 'output' + 5 merged]
+   [r_h_port_case suite 'gpio_update' [r_h_values c 2 5 mask 5 value] ports [r_h_values c 1 5 merged 0 0]]
+  ]]]]]]
+  [for index 0 6 [
+   [let input [r_h_domain domains 0 index]] [let ports [r_h_ports c]] [r_h_port suite ports 'gpio_v1' 'input' - 5 input]
+   [r_h_port_case suite 'alarm' [r_h_values c 0 0 0 0 0] ports [r_h_values c 1 1 [and [lsr input 7] 1] 0 0]]
+  ]]
+  [for a 0 3 [[for bidx 0 5 [
+   [let byte [r_h_domain domains 3 a]] [let attempts [r_h_domain domains 4 bidx]] [let ports [r_h_ports c]]
+   [for index 0 attempts [[r_h_port suite ports 'uart_v1' 'status' - 3 2]]]
+   [r_h_port_case suite 'uart_send' [r_h_values c 2 3 byte 5 attempts] ports [r_h_values c 1 4 1 0 0]]
+   [for ready 0 attempts [
+    [set ports [r_h_ports c]] [for index 0 ready [[r_h_port suite ports 'uart_v1' 'status' - 3 2]]]
+    [r_h_port suite ports 'uart_v1' 'status' - 3 3] [r_h_port suite ports 'uart_v1' 'tx' + 3 byte]
+    [r_h_port_case suite 'uart_send' [r_h_values c 2 3 byte 5 attempts] ports [r_h_values c 1 4 0 0 0]]
+   ]]
+  ]]]]
+  [for a 0 4 [[for bidx 0 4 [
+   [let before [r_h_domain domains 5 a]] [let now [r_h_domain domains 6 bidx]] [let ports [r_h_ports c]] [r_h_port suite ports 'timer_v1' 'counter' - 6 now]
+   [r_h_port_case suite 'timer_elapsed' [r_h_values c 1 6 before 0 0] ports [r_h_values c 1 6 [subw now before] 0 0]]
+  ]]]]
+  [for a 0 3 [[for bidx 0 4 [
+   [let byte [r_h_domain domains 3 a]] [let status [r_h_domain domains 7 bidx]] [let ports [r_h_ports c]]
+   [r_h_port suite ports 'spi_v1' 'tx' + 3 byte] [r_h_port suite ports 'spi_v1' 'status' - 3 status]
+   [if [eq status 1] [[r_h_port suite ports 'spi_v1' 'rx' - 3 [sub 255 byte]]]]
+   [r_h_port_case suite 'spi_exchange' [r_h_values c 1 3 byte 0 0] ports [r_h_values c 2 4 [select [eq status 1] 0 1] 3 [select [eq status 1] [sub 255 byte] 0]]]
+  ]]]]
+  [for a 0 5 [[for bidx 0 3 [[for didx 0 4 [
+   [let address [r_h_domain domains 8 a]] [let byte [r_h_domain domains 3 bidx]] [let status [r_h_domain domains 7 didx]] [let ports [r_h_ports c]]
+   [if [le address 127] [
+    [r_h_port suite ports 'i2c_v1' 'control' + 3 1] [r_h_port suite ports 'i2c_v1' 'address' + 3 [mul address 2]]
+    [r_h_port suite ports 'i2c_v1' 'tx' + 3 byte] [r_h_port suite ports 'i2c_v1' 'status' - 3 status] [r_h_port suite ports 'i2c_v1' 'control' + 3 2]
+   ]]
+   [r_h_port_case suite 'i2c_write' [r_h_values c 2 3 address 3 byte] ports [r_h_values c 1 4 [select [gt address 127] 1 [select [eq status 1] 0 2]] 0 0]]
+  ]]]]]]
+  [for a 0 5 [[for bidx 0 2 [[for didx 0 4 [
+   [let channel [r_h_domain domains 9 a]] [let status [r_h_domain domains 10 bidx]] [let sample [r_h_domain domains 11 didx]] [let ports [r_h_ports c]]
+   [if [le channel 15] [
+    [r_h_port suite ports 'adc_v1' 'channel' + 3 channel] [r_h_port suite ports 'adc_v1' 'control' + 3 1] [r_h_port suite ports 'adc_v1' 'status' - 3 status]
+    [if [eq status 1] [[r_h_port suite ports 'adc_v1' 'sample' - 4 sample]]]
+   ]]
+   [let ok [both [le channel 15] [eq status 1]]]
+   [r_h_port_case suite 'adc_sample' [r_h_values c 1 3 channel 0 0] ports [r_h_values c 2 4 [select [gt channel 15] 1 [select [eq status 1] 0 2]] 4 [select ok [and sample 4095] 0]]]
+  ]]]]]]
+  [r_parser_drop domains]
+  [let ports [r_h_ports c]] [r_h_port suite ports 'gpio_v1' 'input' - 5 0] [let args [r_h_values c 0 0 0 0 0]] [let objects [r_refvec c 0 0]] [let schedule [r_h_schedule c]]
+  [r_h_denied suite [r_h_run suite 'alarm' args ports objects schedule 1 0] 'unsupported']
+  [r_h_denied suite [r_h_run suite 'alarm' args ports objects schedule 2 0] 'unsupported']
+  [r_h_ports_drop c ports] [drop args] [set ports [r_h_ports c]] [r_h_port suite ports 'gpio_v1' 'input' - 5 165] [r_h_port suite ports 'gpio_v1' 'output' + 5 0]
+  [set args [r_h_values c 2 5 15 5 3]] [r_h_denied suite [r_h_run suite 'gpio_update' args ports objects schedule 0 0] 'device-value']
+  [r_h_ports_drop c ports] [drop args] [r_refvec_drop objects] [r_h_schedule_drop c schedule] [ret]
+ ]]
+])

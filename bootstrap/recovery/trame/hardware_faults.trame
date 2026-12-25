@@ -1,0 +1,41 @@
+!s2 (name RecoveryHardwareFaults decls [
+ [fn r_hardware_alarm_coverage v [c:m allowed:m witnesses:m] [
+  [let reachable -]
+  [for index 0 [div [len allowed] 8] [
+   [let bit [get64 allowed [mul index 8]]] [r_need c [lt bit 32] r_invalid 0 bit 'modeled GPIO fault bit is outside u32']
+   [for ordinal 0 [div [len witnesses] 8] [[if [eq bit [get64 witnesses [mul ordinal 8]]] [[set reachable +]]]]]
+  ]]
+  [if [not reachable] [[r_fail_named c r_invalid 'removal-required' 0 0 'alarm true outcome is unreachable for normal GPIO zero and at most one allowed flip']]] [ret]
+ ]]
+ [fn r_h_fault_schedule m [c:m device bit revision:m] [
+  [let schedule [r_h_schedule c]] [let flip [r_h_choice c 6 0 0 '']] [putm flip 2 [r_h_fault c device bit revision]] [r_refvec_push c schedule flip]
+  [for index 0 5 [[r_refvec_push c schedule [r_h_choice c 0 0 0 '']]]] [return schedule]
+ ]]
+ [fn r_hardware_faults v [suite:m] [
+  [let c [getm suite 0]] [let gpio [r_hardware_device suite 'gpio_v1']] [let ports [r_h_ports c]] [r_h_port suite ports 'gpio_v1' 'input' - 5 0]
+  [let args [r_h_values c 0 0 0 0 0]] [let expected [r_h_values c 1 1 0 0 0]] [let objects [r_refvec c 0 0]] [let schedule [r_h_schedule c]]
+  [let normal [r_h_expect suite 'alarm' args ports expected objects schedule 0 0 ports]] [let normal_events [r_refvec_len [getm [getm normal 0] 12]]] [r_h_run_drop normal] [drop expected] [r_h_schedule_drop c schedule]
+  [let witnesses [r_words c 1 32]]
+  [for bit 0 32 [
+   [set schedule [r_h_fault_schedule c gpio bit 'Model1']] [let observed [r_h_ports c]] [r_h_port suite observed 'gpio_v1' 'input' - 5 [shl 1 bit]]
+   [set expected [r_h_values c 1 1 [select [eq bit 7] 1 0] 0 0]] [let run [r_h_expect suite 'alarm' args ports expected objects schedule 3 bit observed]]
+   [let machine [getm run 0]] [let events [getm machine 12]] [let flip [r_refvec_get c events 0]] [let values [getm flip 4]]
+   [r_hardware_need suite [both [eq [r_refvec_len events] [add normal_events 1]] [r_bytes_equal [getm flip 2] 'flip']] 0 'modeled fault was merged with ordinary source evidence']
+   [let valid [eq [len values] 72]]
+   [if valid [[set valid [both [r_w_equal [get64 values 8] [get64 values 16] gpio bit] [both [r_w_zero [get64 values 32] [get64 values 40]] [r_w_equal [get64 values 56] [get64 values 64] [shl 1 bit] 0]]]]]]
+   [r_hardware_need suite valid 0 'fault witness revision/location/before/after does not replay']
+   [if [ne [get64 [getm [r_s_task_at machine 0] 2] 8] 0] [[let added [r_words_push c witnesses bit]]]]
+   [r_h_run_drop run] [drop expected] [r_h_ports_drop c observed] [r_h_schedule_drop c schedule]
+  ]]
+  [r_hardware_need suite [both [eq [r_words_len witnesses] 1] [eq [r_words_get c witnesses 0] 7]] 0 'normal-zero/one-flip alarm domain has an unexpected reachable bit']
+  [let allowed [r_alloc c 256]] [let revised [r_alloc c 248]] [let cursor 0]
+  [for bit 0 32 [[put64 allowed [mul bit 8] bit] [if [ne bit 7] [[put64 revised [mul cursor 8] bit] [set cursor [add cursor 1]]]]]]
+  [let witness [r_alloc c 8]] [put64 witness 0 7] [r_hardware_alarm_coverage c allowed witness]
+  [let caught [r_refs c 1]] [attempt [r_hardware_alarm_coverage c revised witness] caught]
+  [r_hardware_need suite [both [ne [getm caught 0] nil] [r_bytes_equal [getm [getm caught 0] 1] 'removal-required']] 0 'revised fault domain admitted unreachable alarm true outcome']
+  [set schedule [r_h_fault_schedule c gpio 7 'Model1']]
+  [r_h_denied suite [r_h_run suite 'alarm' args ports objects schedule 4 7] 'environment']
+  [r_h_denied suite [r_h_run suite 'alarm' args ports objects schedule 3 6] 'environment']
+  [r_h_schedule_drop c schedule] [drop caught] [drop allowed] [drop revised] [drop witness] [r_buffer_drop witnesses] [r_h_ports_drop c ports] [drop args] [r_refvec_drop objects] [ret]
+ ]]
+])

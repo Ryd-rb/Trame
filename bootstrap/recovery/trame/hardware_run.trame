@@ -1,0 +1,98 @@
+!s2 (name RecoveryHardwareRun decls [
+ [fn r_h_values m [c:m count type0 value0 type1 value1] [
+  [r_need c [le count 2] r_internal 0 count 'hardware tuple helper exceeds two values']
+  [let out [r_alloc c [mul count 24]]]
+  [if [ne count 0] [[put64 out 0 type0] [put64 out 8 value0]]]
+  [if [eq count 2] [[put64 out 24 type1] [put64 out 32 value1]]] [return out]
+ ]]
+ [fn r_h_ports m [c:m] [[return [r_refvec c 0 64]]]]
+ [fn r_h_port v [suite:m ports:m contract:m name:m write:b type value] [
+  [let c [getm suite 0]] [let device [r_hardware_device suite contract]] [let declaration [r_s_contract [getm suite 2] contract 0]] [let selected nil]
+  [for index 0 [r_refvec_len [getm declaration 5]] [[let port [r_refvec_get c [getm declaration 5] index]] [if [r_bytes_equal [getm port 1] name] [[set selected port]]]]]
+  [let valid [ne selected nil]]
+  [if valid [[set valid [both [eq [get64 [getm selected 0] 0] type] [ne [get64 [getm selected 0] [select write 16 8]] 0]]]]]
+  [r_need c valid r_invalid 0 0 'independent hardware port case violates the public typed interface']
+  [let port [r_refs c 2]] [let fields [r_alloc c 32]] [putm port 0 fields] [put64 fields 0 device] [put64 fields 8 [select write 1 0]] [put64 fields 16 type] [put64 fields 24 value]
+  [putm port 1 [r_bytes_copy c name 0 [len name]]] [r_refvec_push c ports port] [ret]
+ ]]
+ [fn r_h_ports_drop v [c:m ports:m] [
+  [for index 0 [r_refvec_len ports] [[let port [r_refvec_get c ports index]] [drop [getm port 0]] [drop [getm port 1]] [drop port]]] [r_refvec_drop ports] [ret]
+ ]]
+ [fn r_h_fault m [c:m service bit revision:m] [
+  [let fault [r_refs c 3]] [let fields [r_alloc c 16]] [put64 fields 0 service] [put64 fields 8 bit] [putm fault 0 fields]
+  [putm fault 1 [r_bytes_copy c revision 0 [len revision]]] [putm fault 2 [r_bytes_copy c 'input' 0 5]] [return fault]
+ ]]
+ [fn r_h_choice m [c:m kind service count payload:m] [
+  [let choice [r_refs c 3]] [let fields [r_alloc c 56]] [put64 fields 0 kind] [put64 fields 8 service] [put64 fields 24 count] [put64 fields 32 1] [put64 fields 40 [select [eq kind 0] 1 0]]
+  [putm choice 0 fields] [putm choice 1 [r_bytes_copy c payload 0 [len payload]]] [return choice]
+ ]]
+ [fn r_h_schedule m [c:m] [[return [r_refvec c 0 1024]]]]
+ [fn r_h_choice_copy m [c:m old:m] [
+  [let out [r_refs c 3]] [putm out 0 [r_bytes_copy c [getm old 0] 0 56]] [putm out 1 [r_bytes_copy c [getm old 1] 0 [len [getm old 1]]]]
+  [if [ne [getm old 2] nil] [[let fault [getm old 2]] [putm out 2 [r_h_fault c [get64 [getm fault 0] 0] [get64 [getm fault 0] 8] [getm fault 1]]]]]
+  [return out]
+ ]]
+ [fn r_h_schedule_copy m [c:m source:m] [
+  [let out [r_h_schedule c]] [for index 0 [r_refvec_len source] [[r_refvec_push c out [r_h_choice_copy c [r_refvec_get c source index]]]]] [return out]
+ ]]
+ [fn r_h_schedule_drop v [c:m schedule:m] [
+  [for index 0 [r_refvec_len schedule] [[let choice [r_refvec_get c schedule index]] [drop [getm choice 0]] [drop [getm choice 1]] [if [ne [getm choice 2] nil] [[r_s_fault_drop [getm choice 2]]]] [drop choice]]]
+  [r_refvec_drop schedule] [ret]
+ ]]
+ [fn r_h_selected m [suite:m ports:m mode bit] [
+  [let c [getm suite 0]] [let models [r_s_models_copy [getm suite 4]]]
+  [for index 0 [r_refvec_len ports] [
+   [let port [r_refvec_get c ports index]] [let fields [getm port 0]] [let selected [getm [getm models 6] [get64 fields 0]]]
+   [let observation [r_refs c 2]] [let values [r_alloc c 24]] [putm observation 0 values] [put64 values 0 [get64 fields 8]] [put64 values 8 [get64 fields 24]]
+   [putm observation 1 [r_bytes_copy c [getm port 1] 0 [len [getm port 1]]]] [r_refvec_push c [getm selected 2] observation]
+  ]]
+  [let gpio [r_hardware_device suite 'gpio_v1']]
+  [if [eq mode 1] [
+   [let device [getm [getm models 6] gpio]] [let queued [getm device 2]]
+   [for index 0 [r_refvec_len queued] [[let port [r_refvec_get c queued index]] [drop [getm port 0]] [drop [getm port 1]] [drop port]]]
+   [r_refvec_drop queued] [drop [getm device 0]] [drop [getm device 1]] [drop [getm device 3]] [drop device] [putm [getm models 6] gpio nil]
+  ]]
+  [if [eq mode 2] [[let device [getm [getm models 6] gpio]] [drop [getm device 1]] [putm device 1 [r_bytes_copy c 'changed-model' 0 13]]]]
+  [if [ge mode 3] [[r_refvec_push c [getm models 8] [r_h_fault c gpio bit [select [eq mode 4] 'Model2' 'Model1']]]]]
+  [return models]
+ ]]
+ [fn r_h_run_into u64 [suite:m run:m name:m args:m ports:m objects:m schedule:m mode bit fuel] [
+  [let c [getm suite 0]] [let models [r_h_selected suite ports mode bit]] [putm run 2 models]
+  [let limits [r_s_limits c]] [put64 limits 0 fuel] [putm run 3 limits]
+  [let machine [r_systems_machine [getm suite 3] models limits]] [putm run 0 machine]
+  [return [r_systems_run machine args objects schedule [r_hardware_function suite name]]]
+ ]]
+ [fn r_h_run_limit m [suite:m name:m args:m ports:m objects:m schedule:m mode bit fuel] [
+  [let c [getm suite 0]] [let run [r_refs c 4]] [let caught [r_refs c 1]]
+  [let ticks [attempt [r_h_run_into suite run name args ports objects schedule mode bit fuel] caught]] [putm run 1 [getm caught 0]] [drop caught]
+  [if [ne [getm run 2] nil] [[r_s_models_drop [getm run 2]] [putm run 2 nil]]] [drop [getm run 3]] [putm run 3 nil] [return run]
+ ]]
+ [fn r_h_run m [suite:m name:m args:m ports:m objects:m schedule:m mode bit] [
+  [return [r_h_run_limit suite name args ports objects schedule mode bit 100000]]
+ ]]
+ [fn r_h_run_drop v [run:m] [[if [ne [getm run 0] nil] [[r_systems_machine_drop [getm run 0]]]] [drop run] [ret]]]
+ [fn r_h_denied v [suite:m run:m expected:m] [
+  [let problem [getm run 1]] [let accepted [eq problem nil]] [let matching -]
+  [if [not accepted] [[set matching [r_bytes_equal [getm problem 1] expected]]]] [r_h_run_drop run]
+  [r_hardware_need suite [both [not accepted] matching] 0 'invalid modeled protocol or grant returned a different diagnostic class or was accepted'] [ret]
+ ]]
+ [fn r_h_expect m [suite:m name:m args:m ports:m expected:m objects:m schedule:m mode bit observed:m] [
+  [let c [getm suite 0]] [let run [r_h_run suite name args ports objects schedule mode bit]] [let problem [getm run 1]]
+  [if [ne problem nil] [[r_h_run_drop run] [raise problem]]]
+  [let machine [getm run 0]] [let actual [getm [r_s_task_at machine 0] 2]]
+  [r_hardware_need suite [eq [len actual] [len expected]] 0 'returned tuple width differs']
+  [for index 0 [div [len expected] 24] [[r_hardware_need suite [eq [compare actual [mul index 24] expected [mul index 24] 24] [cast i64 0]] index 'typed return first differs']]]
+  [r_h_ordered_ports suite machine observed] [let report [getm suite 7]] [let ticks [get64 [getm machine 4] 0]]
+  [r_need c [le ticks [sub r_none [get64 report 8]]] r_unsupported 0 0 'hardware accumulated tick count overflows']
+  [put64 report 8 [add [get64 report 8] ticks]] [put64 report 0 [add [get64 report 0] 1]]
+  [for index 0 [r_refvec_len [getm machine 12]] [
+   [let event [r_refvec_get c [getm machine 12] index]] [if [r_bytes_equal [getm event 2] 'flip'] [[put64 report 24 [add [get64 report 24] 1]]]]
+   [for ordinal 0 [r_refvec_len [getm event 3]] [[let effect [r_refvec_get c [getm event 3] ordinal]] [if [eq [get64 [getm effect 0] 0] r_s_io] [[put64 report 16 [add [get64 report 16] 1]]]]]]
+  ]]
+  [return run]
+ ]]
+ [fn r_h_port_case v [suite:m name:m args:m ports:m expected:m] [
+  [let c [getm suite 0]] [let objects [r_refvec c 0 0]] [let schedule [r_h_schedule c]] [let run [r_h_expect suite name args ports expected objects schedule 0 0 ports]]
+  [r_h_run_drop run] [r_refvec_drop objects] [r_h_schedule_drop c schedule] [r_h_ports_drop c ports] [drop args] [drop expected] [ret]
+ ]]
+])
