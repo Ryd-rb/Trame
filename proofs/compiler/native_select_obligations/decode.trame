@@ -1,0 +1,70 @@
+!s2 (name NativeSelectDecode decls [
+ [fn ns_need v [c:m ok:b at message:m] [[r_need c ok r_invalid 0 at message]]]
+ [fn ns_canonical m [c:m raw:m] [
+  [let p [r_parse_data c raw 0]] [let out [r_canonical_document c p]] [r_parser_drop p] [return out]
+ ]]
+ [fn ns_reader m [c:m image:m first past] [
+  [ns_need c [both [le first past] [le past [len image]]] first 'select: invalid native row extent']
+  [let r [refs 3]] [putm r 0 c] [putm r 1 image] [let s [new 16]] [put64 s 0 first] [put64 s 8 past] [putm r 2 s] [return r]
+ ]]
+ [fn ns_read_le u64 [c:m raw:m at bytes] [
+  [ns_need c [both [ge bytes 1] [le bytes 8]] at 'select: invalid little-endian field width']
+  [ns_need c [both [le at [len raw]] [le bytes [sub [len raw] at]]] at 'select: truncated little-endian field']
+  [let value 0]
+  [for i 0 bytes [[set value [or value [shl [get8 raw [add at i]] [mul i 8]]]]]]
+  [return value]
+ ]]
+ [fn ns_write_u32_le v [c:m raw:m at value] [
+  [ns_need c [le value 0xffffffff] at 'select: little-endian u32 does not fit']
+  [ns_need c [both [le at [len raw]] [le 4 [sub [len raw] at]]] at 'select: little-endian u32 write outside bytes']
+  [for i 0 4 [[put8 raw [add at i] [and [lsr value [mul i 8]] 255]]]]
+ ]]
+ [fn ns_uint u64 [r:m bytes] [
+  [let s [getm r 2]] [let at [get64 s 0]]
+  [ns_need [getm r 0] [le bytes [sub [get64 s 8] at]] at 'select: truncated instruction field']
+  [let value [ns_read_le [getm r 0] [getm r 1] at bytes]]
+  [put64 s 0 [add at bytes]] [return value]
+ ]]
+ [fn ns_hex v [r:m text:m] [
+  [for i 0 [div [len text] 2] [
+   [let hi [r_hex_value [get8 text [mul i 2]]]] [let lo [r_hex_value [get8 text [add [mul i 2] 1]]]]
+   [let actual [ns_uint r 1]] [ns_need [getm r 0] [eq actual [add [mul hi 16] lo]] [sub [get64 [getm r 2] 0] 1] 'select: actual x64 opcode/register/polarity differs']
+  ]]
+ ]]
+ [fn ns_number v [r:m bytes value] [[let actual [ns_uint r bytes]] [ns_need [getm r 0] [eq actual value] [get64 [getm r 2] 0] 'select: immediate/local-slot displacement differs']]]
+ [fn ns_relative v [r:m destination] [
+  [let actual [ns_uint r 4]] [let next [get64 [getm r 2] 0]]
+  [ns_need [getm r 0] [eq actual [and [subw destination next] 0xffffffff]] next 'select: callout or guard target differs']
+ ]]
+ [fn ns_load v [r:m operands:m index] [
+  [let at [mul index 32]] [let local [get64 operands [add at 8]]]
+  [if [ne local r_none] [
+   [ns_hex r [select [eq index 0] '498b86' [select [eq index 1] '498b8e' '4d8b8e']]] [ns_number r 4 [mul local 16]]
+   [ns_hex r [select [eq index 0] '498b96' [select [eq index 1] '4d8b86' '4d8b96']]] [ns_number r 4 [add [mul local 16] 8]]
+  ] [
+   [ns_hex r [select [eq index 0] '48b8' [select [eq index 1] '48b9' '49b9']]] [ns_number r 8 [get64 operands [add at 16]]]
+   [ns_hex r [select [eq index 0] '48ba' [select [eq index 1] '49b8' '49ba']]] [ns_number r 8 [get64 operands [add at 24]]]
+  ]]
+ ]]
+ [fn ns_select v [r:m] [
+  [ns_hex r '4885c0']
+  [ns_hex r '490f44c9'] [ns_hex r '4d0f44c2']
+  [ns_hex r '4889c8'] [ns_hex r '4c89c2']
+ ]]
+ [fn ns_decode m [c:m image:m first past word destination operands:m] [
+  [let r [ns_reader c image first past]] [let offsets [new 96]]
+  [ns_hex r 'bd'] [ns_number r 4 word] [ns_hex r '4885db0f84'] [ns_relative r 0x3020]
+  [ns_hex r '4d8d9e'] [ns_number r 4 [mul [add destination 1] 16]] [ns_hex r '4d3b5f080f87'] [ns_relative r 0x3030]
+  [for i 0 3 [[put64 offsets [mul i 8] [get64 [getm r 2] 0]] [ns_load r operands i]]]
+  [let central [get64 [getm r 2] 0]] [put64 offsets 24 central]
+  [put64 offsets 32 [add central 3]] [put64 offsets 40 [add central 7]] [put64 offsets 48 [add central 11]] [put64 offsets 56 [add central 14]]
+  [ns_select r] [put64 offsets 64 [get64 [getm r 2] 0]]
+  [ns_hex r '498986'] [ns_number r 4 [mul destination 16]] [put64 offsets 72 [get64 [getm r 2] 0]]
+  [ns_hex r '498996'] [ns_number r 4 [add [mul destination 16] 8]]
+  [put64 offsets 80 [get64 [getm r 2] 0]]
+  [ns_hex r '48ffcb41803f00740ab9'] [ns_number r 4 0] [ns_hex r 'e8'] [ns_relative r 0x4000]
+  [put64 offsets 88 [get64 [getm r 2] 0]]
+  [ns_need c [eq [get64 [getm r 2] 0] past] past 'select: surplus bytes or incomplete row consumption']
+  [drop [getm r 2]] [drop r] [return offsets]
+ ]]
+])
