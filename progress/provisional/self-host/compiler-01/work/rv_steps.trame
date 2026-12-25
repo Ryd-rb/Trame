@@ -1,6 +1,5 @@
 !s1 (name RegionOperations entry lab_native decls [
   [import get_word procedure get_word_contract]
-  [import field procedure field_contract]
   [import set_word procedure set_word_contract]
   [import fields procedure fields_contract]
   [import um_alu procedure um_alu_contract]
@@ -61,11 +60,20 @@
   [fn lab_native [ptr ptr u64 u64] [u64 u64] lab_native_contract [
     [entry [[ops ptr] [regs ptr] [pc u64] [n u64]] [
       [s0 [[row u64]] [mul] [pc [u64 '4']]]
-      [s1 [[tag u64]] [call get_word] [ops row]]
-      [s2 [[x u64]] [call field] [ops row [u64 '1']]]
-      [s3 [[y u64]] [call field] [ops row [u64 '2']]]
-      [s4 [[z u64]] [call field] [ops row [u64 '3']]]
-      [s5 [[b u64]] [call get_word] [regs y]]
+      [row_bytes [[bytes u64]] [mul] [row [u64 '8']]]
+      [row_delta [[delta i128]] [cast i128] [bytes]]
+      [row_ptr [[p ptr]] [off] [ops delta]]
+      [s1 [[tag u64]] [load u64] [p]]
+      [x_ptr [[px ptr]] [off] [p [i128 '8']]]
+      [s2 [[x u64]] [load u64] [px]]
+      [y_ptr [[py ptr]] [off] [p [i128 '16']]]
+      [s3 [[y u64]] [load u64] [py]]
+      [z_ptr [[pz ptr]] [off] [p [i128 '24']]]
+      [s4 [[z u64]] [load u64] [pz]]
+      [b_bytes [[offset u64]] [mul] [y [u64 '8']]]
+      [b_delta [[distance i128]] [cast i128] [offset]]
+      [b_ptr [[pb ptr]] [off] [regs distance]]
+      [s5 [[b u64]] [load u64] [pb]]
       [s6 [[next u64]] [add] [pc [u64 '1']]]
       [s7 [[flow bool]] [le] [[u64 '14'] tag]]
     ] [s8 if flow [transfer [regs pc next tag x b z]] [value [regs next n tag x b z]]]]
@@ -150,15 +158,22 @@
     [entry [[r ptr] [s ptr] [packed bool]] [
     ] [s0 go [next [r s packed [u64 '0']]]]]
     [next [[r ptr] [s ptr] [packed bool] [i u64]] [
-      [s1 [[v u64]] [call get_word] [r i]]
-    ] [s2 if packed [lane [r s packed i v]] [plain [r s packed i v]]]]
-    [plain [[r ptr] [s ptr] [packed bool] [i u64] [v u64]] [
-      [s3 [[x u64]] [call get_word] [s i]]
+      [cell_bytes [[bytes u64]] [mul] [i [u64 '8']]]
+      [cell_delta [[delta i128]] [cast i128] [bytes]]
+      [cell_ptr [[p ptr]] [off] [r delta]]
+      [s1 [[v u64]] [load u64] [p]]
+    ] [s2 if packed [lane [r s packed i v]] [plain [r s packed i v delta]]]]
+    [plain [[r ptr] [s ptr] [packed bool] [i u64] [v u64] [delta i128]] [
+      [plain_ptr [[p ptr]] [off] [s delta]]
+      [s3 [[x u64]] [load u64] [p]]
     ] [s4 go [compare [r s packed i v x]]]]
     [lane [[r ptr] [s ptr] [packed bool] [i u64] [v u64]] [
       [s5 [[a u64]] [lsr] [i [u8 '2']]]
       [s6 [[b u64]] [add] [a [u64 '13']]]
-      [s7 [[reg u64]] [call get_word] [s b]]
+      [lane_bytes [[bytes u64]] [mul] [b [u64 '8']]]
+      [lane_delta [[delta i128]] [cast i128] [bytes]]
+      [lane_ptr [[p ptr]] [off] [s delta]]
+      [s7 [[reg u64]] [load u64] [p]]
       [s8 [[c u64]] [and] [i [u64 '3']]]
       [s9 [[d u64]] [mul] [c [u64 '16']]]
       [s10 [[e u8]] [cast u8] [d]]
@@ -168,20 +183,20 @@
     [compare [[r ptr] [s ptr] [packed bool] [i u64] [v u64] [x u64]] [
       [s14 [[equal bool]] [eq] [x v]]
       [s15 [[j u64]] [add] [i [u64 '1']]]
-    ] [s16 if equal [test [r s packed j]] [fail []]]]
-    [test [[r ptr] [s ptr] [packed bool] [j u64]] [
       [s17 [[more bool]] [lt] [j [u64 '16']]]
-    ] [s18 if more [next [r s packed j]] [done []]]]
-    [done [] [
-    ] [s19 ret [[bool +]]]]
-    [fail [] [
-    ] [s20 ret [[bool -]]]]
+      [repeat [[again bool]] [and] [equal more]]
+    ] [s16 if again [next [r s packed j]] [done [equal]]]]
+    [done [[equal bool]] [
+    ] [s19 ret [equal]]]
   ]]
   [fn lab_outputs [ptr u64] [bool] lab_outputs_contract [
     [entry [[regs ptr] [expected u64]] [
-      [s0 [[x u64]] [call get_word] [regs [u64 '10']]]
-      [s1 [[y u64]] [call get_word] [regs [u64 '11']]]
-      [s2 [[z u64]] [call get_word] [regs [u64 '12']]]
+      [x_ptr [[px ptr]] [off] [regs [i128 '80']]]
+      [s0 [[x u64]] [load u64] [px]]
+      [y_ptr [[py ptr]] [off] [regs [i128 '88']]]
+      [s1 [[y u64]] [load u64] [py]]
+      [z_ptr [[pz ptr]] [off] [regs [i128 '96']]]
+      [s2 [[z u64]] [load u64] [pz]]
       [s3 [[lo u64]] [and] [expected [u64 '65535']]]
       [s4 [[m u64]] [lsr] [expected [u8 '16']]]
       [s5 [[mid u64]] [and] [m [u64 '65535']]]
