@@ -1,0 +1,25 @@
+!s2 (name FirstFaultCLI decls [
+ [fn ff_cli v [c:m] [
+  [let inputs [ff_inputs c]]
+  [if [both [eq [os_argc] 3] [r_bytes_equal [os_arg 1] 'dependencies']] [[r_file_write c [os_arg 2] [getm inputs 0]] [ret]]]
+  [ss_need c [ge [os_argc] 2] 'first-fault command required'] [let mode [os_arg 1]]
+  [let pilot [either [r_bytes_equal mode 'pilot-generate'] [r_bytes_equal mode 'pilot-compare']]]
+  [let generate [either [r_bytes_equal mode 'generate'] [r_bytes_equal mode 'pilot-generate']]]
+  [ss_need c [either pilot [either generate [r_bytes_equal mode 'compare']]] 'unknown first-fault command']
+  [ss_need c [eq [os_argc] [select pilot 5 6]] 'generate|compare MANIFEST CODE DEPENDENCIES DIRECTORY; pilot-* MANIFEST DEPENDENCIES DIRECTORY']
+  [let frozen [r_read_frozen c [os_arg 2]]]
+  [let dependencies [r_file_read c [os_arg [select pilot 3 4]] 4194304]]
+  [r_compare_bytes c [getm inputs 0] dependencies 'fresh first-fault dependency closure']
+  [let runtime [r_refs c 2]] [putm runtime 0 [getm inputs 1]] [putm runtime 1 [getm inputs 2]]
+  [let code [getm [getm frozen 3] 8]] [if [not pilot] [[set code [r_file_read c [os_arg 3] 4194304]]]]
+  [let tool [r_file_read c [os_arg 0] 33554432]] [let artifacts [ff_bundle c frozen code dependencies tool runtime pilot]]
+  [sc_store c artifacts [os_arg [select pilot 4 5]] generate]
+  [r_write_text c 1 '!1 (format trame.first-fault-result/2 status open)']
+  [ss_need c [eq [os_flush 1] 0] 'first-fault output flush failed'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let caught [r_refs c 1]] [attempt [ff_cli c] caught]
+  [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]] [return 2]]]
+  [return 0]
+ ]]
+])
