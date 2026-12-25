@@ -33,6 +33,28 @@ The journal is the source of the current task state. Check active ownership, eac
 
 The [compiler source](progress/provisional/self-host/compiler-01/work/README.md), [ordered input list](compiler.trc) and [command inventory](progress/provisional/self-host/compiler-01/work/COMMANDS.md) describe the public development toolchain. Use a draft branch for unfinished work. Keep the independent checker under its own author. Never supply that author with a producer implementation or expected verdict.
 
+The [host manifest](bootstrap/host/tools.trc) is the build list for the
+Trame tools, not an installed compiler. Use `campaign` for reconstruction,
+`project`, `history`, `session` and `clean` for checkout work, and
+`collections`, `compare`, `context-cost` and `disasm` for analyses.
+The [read-only checker](bootstrap/recovery/README.md) has its own source
+selection. In an [installed kit](bootstrap/verify/INSTALLED.md),
+`tramec-native` builds locally, `tramec` is the protected client and
+`trame-export` delivers checked products. No retired compiler or wrapper
+is a fallback for any of these commands.
+
+Trame-only implementation does not mean every *output* is Trame text.
+For example, the [Web target](progress/provisional/self-host/compiler-01/work/web_adapter.trame)
+emits a WebAssembly program, markup and JavaScript for the browser ABI.
+Its fixed target fragments are byte constants in the Trame emitter.
+The two legacy preview modes also require their original HTML targets:
+[Prepare](bootstrap/verify/inputs.trame) reads the exact workshop and
+preview bytes from the pinned Git trees and verifies both before staging.
+Neither build nor verification invokes a JavaScript engine. The frozen
+workshop, including its original scripts, remains available through
+`history export`. Do not edit the kit README or its archived entry points
+to describe today's toolchain.
+
 `project sources` checks the compiler and service-free
 client lists and their embedded runtime identities. To edit a source set,
 keep its dependency order explicit. Use a quoted 64-digit zero digest as

@@ -19,6 +19,10 @@
   ]]
   [fn v_client_original v [parts:m] [
     [v_client_program 'client' 'client.trc' parts]
+    [let pair [v_words 'generations-bound bindings/client/sources.bin bindings/client/lengths.bin client.trc products/client replays/client --binding']]
+    [v_check 'client-selected' [x_more pair [t_one 'client.trc']]]
+    [v_exit 'client-self-selected' x_checker [x_more pair [t_one 'products/client/input.trc']] '2']
+    [d_check [t_contains [v_err 'client-self-selected'] 'cannot come from a generation package'] 'client served as its own selection']
     [v_exit 'client-no-authority' x_checker [t_pair 'check' 'products/client'] '3']
     [let reason '!1 (format trame.recovery-result/1 status unsupported part 0 offset 0 message \'client verification requires the separately selected complete client descriptor\')']
     [d_identical [d_line [v_err 'client-no-authority']] reason 'separately selected client descriptor']

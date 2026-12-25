@@ -70,6 +70,10 @@ bindings, including the selected player for scan. A C0 site-index test
 also reuses a name across functions and repeats it in an untaken arm.
 The second case must report the original module and byte and publish
 nothing, including when the spelling uses a compact text escape.
+For direct exports and applications without a separate parts list, the
+verifier checks both builds against the named originals. Neither product
+may act as the other's input selection. The shared export and campaign
+path also checks the distinct directories and compares all eleven members.
 Device needs the admitted applications. It runs the scan workload on a
 physical queue and checks retirement, host and GPU timings, pass names,
 lifecycle transitions and invalid invocations. Reports go to stdout.
