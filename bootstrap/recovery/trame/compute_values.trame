@@ -1,0 +1,62 @@
+!s2 (name RecoveryComputeValues decls [
+ [fn r_c_need v [q:m condition:b at detail:m] [[r_need [getm q 0] condition r_invalid 0 at detail] [ret]]]
+ [fn r_c_primitive b [op:m kernel:b] [
+  [return [either [r_v2_member op 'let set ret if for while hex bits neg abs inv add sub mul div rem addw subw mulw shl lsr asr and or xor eq ne lt le gt ge min max muldiv select get put'] [both [not kernel] [r_v2_member op 'gid group local groups popcount firstbit atomAdd atomMin atomMax atomAnd atomOr atomXor launch barrier syncFor']]]]
+ ]]
+ [fn r_c_pack u64 [typ id slot writable:b immutable:b] [
+  [return [or typ [or [shl id 8] [or [shl slot 40] [or [select writable 0x8000000000000000 0] [select immutable 0x4000000000000000 0]]]]]]
+ ]]
+ [fn r_c_typ u64 [value] [[return [and value 255]]]]
+ [fn r_c_id u64 [value] [[return [and [lsr value 8] 0xffffffff]]]]
+ [fn r_c_slot u64 [value] [[return [and [lsr value 40] 0x3fffff]]]]
+ [fn r_c_write b [value] [[return [ne [and value 0x8000000000000000] 0]]]]
+ [fn r_c_immutable b [value] [[return [ne [and value 0x4000000000000000] 0]]]]
+ [fn r_c_loan b [typ] [[return [either [eq typ r_k_buffer] [eq typ r_k_view]]]]]
+ [fn r_c_env m [c:m] [[return [r_map c 129]]]]
+ [fn r_c_clone m [c:m env:m] [
+  [let out [r_c_env c]] [for index 0 [len [getm env 1]] [
+   [let name [getm [getm env 1] index]] [if [ne name nil] [[let added [r_map_insert c out name [get64 [getm env 2] [mul index 8]]]]]]
+  ]] [return out]
+ ]]
+ [fn r_c_bind v [q:m env:m name:m value at] [
+  [let c [getm q 0]] [let added [r_map_insert c env name value]]
+  [r_c_need q [both added [le [get64 [getm env 0] 0] 128]] at 'compute binding shadows a name or scope exceeds128'] [ret]
+ ]]
+ [fn r_c_hex u64 [q:m p:m node] [
+  [let digits [r_text p node]] [r_c_need q [both [gt [len digits] 0] [le [len digits] 8]] [r_node_get p node 8] 'compute hex requires1..8 hex digits']
+  [let value 0] [for index 0 [len digits] [[let digit [r_hex_value [get8 digits index]]] [r_c_need q [lt digit 16] [r_node_get p node 8] 'invalid compute hex digit'] [set value [add [mul value 16] digit]]]] [return value]
+ ]]
+ [fn r_c_same v [q:m actual wanted at] [[r_c_need q [eq actual wanted] at 'compute source operand type differs'] [ret]]]
+ [fn r_c_own m [q:m owner:m kind] [
+  [let c [getm q 0]] [let record [r_refs c 2]] [putm record 0 [r_alloc c 8]] [put64 [getm record 0] 0 kind] [putm record 1 owner] [r_refvec_push c [getm q 25] record] [return owner]
+ ]]
+ [fn r_c_release v [q:m owner:m] [
+  [let c [getm q 0]] [let records [getm q 25]] [let count [r_refvec_len records]]
+  [for position 0 count [
+   [let index [sub [sub count 1] position]] [let record [r_refvec_get c records index]] [if [eq [getm record 1] owner] [
+    [let kind [get64 [getm record 0] 0]] [let last [sub count 1]] [if [ne index last] [[r_refvec_set c records index [r_refvec_get c records last]]]] [putm [getm records 1] last nil] [put64 [getm records 0] 0 last] [drop [getm record 0]] [drop record]
+    [if [eq kind 1] [[r_map_drop owner]] [
+     [if [eq kind 2] [[r_buffer_drop owner]] [
+      [if [eq kind 3] [[r_sp_string_drop owner]] [
+       [if [eq kind 4] [[r_refvec_drop owner]] [[if [eq kind 5] [[r_spirv_drop owner]] [[drop owner]]]]]
+      ]]
+     ]]
+    ]] [ret]
+   ]]
+  ]] [r_need c - r_internal 0 0 'compute temporary owner missing'] [ret]
+ ]]
+ [fn r_c_clear v [q:m] [
+  [let c [getm q 0]] [let records [getm q 25]] [while [gt [r_refvec_len records] 0] [[let record [r_refvec_get c records [sub [r_refvec_len records] 1]]] [r_c_release q [getm record 1]]]] [r_refvec_drop records] [ret]
+ ]]
+ [fn r_c_owned_env m [q:m] [[return [r_c_own q [r_c_env [getm q 0]] 1]]]]
+ [fn r_c_owned_clone m [q:m env:m] [[return [r_c_own q [r_c_clone [getm q 0] env] 1]]]]
+ [fn r_c_a0 m [q:m] [[return [r_alloc [getm q 0] 0]]]]
+ [fn r_c_a1 m [q:m a] [[let out [r_alloc [getm q 0] 8]] [put64 out 0 a] [return out]]]
+ [fn r_c_a2 m [q:m a b] [[let out [r_alloc [getm q 0] 16]] [put64 out 0 a] [put64 out 8 b] [return out]]]
+ [fn r_c_a3 m [q:m a b c] [[let out [r_alloc [getm q 0] 24]] [put64 out 0 a] [put64 out 8 b] [put64 out 16 c] [return out]]]
+ [fn r_c_a4 m [q:m a b c d] [[let out [r_alloc [getm q 0] 32]] [put64 out 0 a] [put64 out 8 b] [put64 out 16 c] [put64 out 24 d] [return out]]]
+ [fn r_c_key m [q:m prefix:m a b two:b] [
+  [let c [getm q 0]] [let out [r_buffer c 32 1024]] [r_buffer_text c out prefix] [r_buffer_nat c out a]
+  [if two [[r_buffer_byte c out 58] [r_buffer_nat c out b]]] [return [r_buffer_finish c out]]
+ ]]
+])

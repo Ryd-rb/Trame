@@ -1,0 +1,119 @@
+!s2 (name RecoveryComputeSource decls [
+ [fn r_cs_expression u64 [q:m node env:m depth] [
+  [let c [getm q 0]] [let source [getm q 1]] [let current [get64 [getm q 2] 0]] [let p [r_d_function_parser source current]] [let at [r_node_get p node 8]]
+  [r_c_need q [le depth 128] at 'compute source expression depth exceeds128'] [let kind [r_node_get p node 0]]
+  [if [eq kind r_unsigned] [[r_c_need q [le [r_uint p node] 2147483647] at 'compute source literal outside i32'] [return r_k_word]]]
+  [if [eq kind r_boolean] [[return r_k_bool]]]
+  [if [eq kind r_string] [
+   [let name [r_d_id c p node]] [let local [r_map_find c env name]] [if [ne local r_none] [[return [r_c_typ local]]]]
+   [let constant [r_map_find c [getm source 11] name]] [r_c_need q [ne constant r_none] at 'compute source name unavailable'] [return [r_d_const_type constant]]
+  ]]
+  [r_list p node] [let count [r_node_get p node 48]] [r_c_need q [both [gt count 0] [le count 65]] at 'compute source operand bound'] [let op [r_text p [r_child p node 0]]] [let kernel [r_d_fn_kernel source current]]
+  [if [r_bytes_equal op 'hex'] [[r_arity p node 2] [let literal [r_c_hex q p [r_child p node 1]]] [return r_k_word]]]
+  [if [r_bytes_equal op 'bits'] [
+   [r_c_need q [both [ge count 2] [le count 33]] at 'compute source bits arity']
+   [for index 1 count [[let child [r_child p node index]] [r_c_same q [r_cs_expression q child env [add depth 1]] r_k_word at] [if [eq [r_node_get p child 0] r_unsigned] [[r_c_need q [le [r_uint p child] 31] at 'compute literal bit position outside0..31']]]]] [return r_k_word]
+  ]]
+  [if [both [not kernel] [r_v2_member op 'gid local group groups']] [[r_arity p node 2] [let axis [r_child p node 1]] [r_c_need q [both [eq [r_node_get p axis 0] r_unsigned] [le [r_uint p axis] 2]] at 'compute builtin axis/module differs'] [return r_k_word]]]
+  [if [either [r_v2_member op 'get put'] [both [not kernel] [r_v2_member op 'atomAdd atomMin atomMax atomOr atomAnd atomXor']]] [
+   [let read [r_bytes_equal op 'get']] [r_arity p node [select read 3 4]] [let typ [r_cs_expression q [r_child p node 1] env [add depth 1]]]
+   [r_c_need q [r_c_loan typ] at 'compute source access requires loan'] [r_c_same q [r_cs_expression q [r_child p node 2] env [add depth 1]] r_k_word at]
+   [if read [[return r_k_word]]] [r_c_same q typ r_k_buffer at] [r_c_same q [r_cs_expression q [r_child p node 3] env [add depth 1]] r_k_word at] [return r_k_void]
+  ]]
+  [if [r_bytes_equal op 'select'] [
+   [r_arity p node 4] [r_c_same q [r_cs_expression q [r_child p node 1] env [add depth 1]] r_k_bool at] [let typ [r_cs_expression q [r_child p node 2] env [add depth 1]]]
+   [r_c_need q [r_k_scalar typ] at 'compute select loan forbidden'] [r_c_same q [r_cs_expression q [r_child p node 3] env [add depth 1]] typ at] [return typ]
+  ]]
+  [if [r_v2_member op 'inv and or xor eq ne'] [
+   [let unary [r_bytes_equal op 'inv']] [r_arity p node [select unary 2 3]] [let typ [r_cs_expression q [r_child p node 1] env [add depth 1]]] [r_c_need q [r_k_scalar typ] at 'compute logical source type differs']
+   [if [not unary] [[r_c_same q [r_cs_expression q [r_child p node 2] env [add depth 1]] typ at]]] [return [select [r_v2_member op 'eq ne'] r_k_bool typ]]
+  ]]
+  [let arithmetic [r_v2_member op 'lt le gt ge add sub mul div rem addw subw mulw shl lsr asr min max neg abs muldiv']]
+  [if [either arithmetic [both [not kernel] [r_v2_member op 'popcount firstbit']]] [
+   [let arity [select [r_v2_member op 'neg abs popcount firstbit'] 2 [select [r_bytes_equal op 'muldiv'] 4 3]]] [r_arity p node arity]
+   [for index 1 count [[r_c_same q [r_cs_expression q [r_child p node index] env [add depth 1]] r_k_word at]]]
+   [if [r_v2_member op 'shl lsr asr'] [[let amount [r_child p node 2]] [if [eq [r_node_get p amount 0] r_unsigned] [[r_c_need q [le [r_uint p amount] 31] at 'compute literal shift outside0..31']]]]]
+   [return [select [r_v2_member op 'lt le gt ge'] r_k_bool r_k_word]]
+  ]]
+  [let callee [r_map_find c [getm source 20] op]] [r_c_need q [both [ne callee r_none] [both [lt callee current] [either [not kernel] [r_d_fn_kernel source callee]]]] at 'compute source call violates original declaration order']
+  [let parameters [r_d_fn_parameters source callee]] [r_arity p node [add parameters 1]] [let loans [r_c_own q [r_map c 64] 1]]
+  [for index 0 parameters [
+   [let child [r_child p node [add index 1]]] [let actual [r_cs_expression q child env [add depth 1]]] [let wanted [r_d_fn_parameter_type source callee index]]
+   [if [r_c_loan wanted] [
+    [r_c_need q [r_c_loan actual] at 'compute source call loan is scalar'] [if [eq wanted r_k_buffer] [[r_c_same q actual wanted at]]]
+    [let name [r_d_id c p child]] [let prior [r_map_find c loans name]] [r_c_need q [either [eq prior r_none] [both [eq prior 1] [eq wanted r_k_view]]] at 'compute source write loan alias'] [r_map_set c loans name [select [eq wanted r_k_view] 1 0]]
+   ] [[r_c_same q actual wanted at]]]
+  ]] [r_c_release q loans] [return [r_d_fn_result source callee]]
+ ]]
+ [fn r_cs_statements u64 [q:m body env:m result nesting uniform:b] [
+  [let c [getm q 0]] [let source [getm q 1]] [let current [get64 [getm q 2] 0]] [let p [r_d_function_parser source current]] [let entry [getm q 3]]
+  [r_c_need q [le nesting 128] [r_node_get p body 8] 'compute source lexical nesting exceeds128'] [r_list p body] [let node [r_node_get p body 32]] [let exits 0]
+  [while [ne node 0] [
+   [let at [r_node_get p node 8]] [r_c_need q [eq [and exits 1] 0] at 'compute source statement after terminal'] [r_list p node] [let count [r_node_get p node 48]] [r_c_need q [gt count 0] at 'empty compute source statement'] [let op [r_text p [r_child p node 0]]]
+   [if [r_v2_member op 'let set'] [
+    [r_arity p node 3] [let name [r_d_id c p [r_child p node 1]]] [let typ [r_cs_expression q [r_child p node 2] env 0]] [r_c_need q [r_k_scalar typ] at 'compute source loan local forbidden'] [let prior [r_map_find c env name]]
+    [if [r_bytes_equal op 'let'] [[r_c_need q [eq [r_map_find c [getm source 11] name] r_none] at 'compute source let shadows constant'] [r_c_bind q env name [r_c_pack typ 0 0 - -] at]] [
+     [r_c_need q [both [ne prior r_none] [not [r_c_immutable prior]]] at 'compute source set binding immutable/missing'] [r_c_same q typ [r_c_typ prior] at]
+    ]]
+   ] [
+    [if [r_bytes_equal op 'ret'] [
+     [r_c_need q [not uniform] at 'compute phase can return'] [r_arity p node [select [eq result r_k_void] 1 2]] [if [ne result r_k_void] [[r_c_same q [r_cs_expression q [r_child p node 1] env 0] result at]]] [set exits 3]
+    ] [
+     [if [r_bytes_equal op 'if'] [
+      [r_c_need q [either [eq count 3] [eq count 4]] at 'compute source selection shape'] [r_c_same q [r_cs_expression q [r_child p node 1] env 0] r_k_bool at]
+      [let left [r_c_owned_clone q env]] [let yes [r_cs_statements q [r_child p node 2] left result [add nesting 1] uniform]] [r_c_release q left] [let no 0]
+      [if [eq count 4] [[let right [r_c_owned_clone q env]] [set no [r_cs_statements q [r_child p node 3] right result [add nesting 1] uniform]] [r_c_release q right]]]
+      [set exits [or [and [and yes no] 1] [and [or exits [or yes no]] 2]]]
+     ] [
+      [if [r_v2_member op 'while for'] [
+       [let counted [r_bytes_equal op 'for']] [r_arity p node [select counted 5 3]] [let inner [r_c_owned_clone q env]]
+       [if counted [
+        [let name [r_d_id c p [r_child p node 1]]] [r_c_need q [eq [r_map_find c [getm source 11] name] r_none] at 'compute source counter shadows constant']
+        [r_c_same q [r_cs_expression q [r_child p node 2] env 0] r_k_word at] [r_c_same q [r_cs_expression q [r_child p node 3] env 0] r_k_word at] [r_c_bind q inner name [r_c_pack r_k_word 0 0 - +] at]
+       ] [[r_c_same q [r_cs_expression q [r_child p node 1] env 0] r_k_bool at]]]
+       [let nested [r_cs_statements q [r_child p node [select counted 4 2]] inner result [add nesting 1] uniform]] [r_c_release q inner] [set exits [or exits [and nested 2]]]
+      ] [
+       [if [both [not [r_d_fn_kernel source current]] [r_bytes_equal op 'barrier']] [
+        [r_arity p node 1] [r_c_need q [both [ne entry nil] [both [eq [and exits 2] 0] [both [either [eq nesting 0] uniform] [either [not uniform] [eq nesting 1]]]]] at 'compute barrier outside uniform pre-return entry sequence']
+       ] [
+        [if [both [not [r_d_fn_kernel source current]] [r_bytes_equal op 'syncFor']] [
+         [r_arity p node 5] [r_c_need q [both [ne entry nil] [both [eq nesting 0] [both [not uniform] [both [eq [and exits 2] 0] [gt [get64 [getm entry 0] 32] 0]]]]] at 'compute syncFor outside uniform entry']
+         [let name [r_d_id c p [r_child p node 1]]] [let bound [r_child p node 2]] [let flag [r_child p node 3]] [let header [getm entry 0]]
+         [r_c_need q [both [eq [r_map_find c [getm source 11] name] r_none] [both [eq [r_node_get p bound 0] r_unsigned] [both [gt [r_uint p bound] 0] [both [le [r_uint p bound] [get64 header 40]] [both [eq [r_node_get p flag 0] r_unsigned] [lt [r_uint p flag] [get64 header 32]]]]]]] at 'compute phase name/bound/shared index invalid']
+         [let inner [r_c_owned_clone q env]] [r_c_bind q inner name [r_c_pack r_k_word 0 0 - +] at] [let nested [r_cs_statements q [r_child p node 4] inner result [add nesting 1] +]] [r_c_release q inner]
+        ] [
+         [if [both [not [r_d_fn_kernel source current]] [r_bytes_equal op 'launch']] [
+          [r_arity p node 5] [r_c_need q [both [ne entry nil] [both [eq nesting 0] [both [not uniform] [both [eq [and exits 2] 0] [both [ne [get64 [getm entry 0] 56] 0] [ne [r_map_find c [getm source 22] [r_d_id c p [r_child p node 1]]] r_none]]]]]] at 'compute launch outside single entry pre-return sequence']
+          [for axis 2 5 [[r_c_same q [r_cs_expression q [r_child p node axis] env 0] r_k_word at]]]
+         ] [[r_c_same q [r_cs_expression q node env 0] r_k_void at]]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]] [set node [r_node_get p node 56]]
+  ]] [return exits]
+ ]]
+ [fn r_cs_check v [q:m] [
+  [let c [getm q 0]] [let source [getm q 1]]
+  [for current 0 [r_refvec_len [getm source 10]] [
+   [put64 [getm q 2] 0 current] [let at [r_d_fn_at source current]] [r_c_need q [not [r_c_primitive [r_d_fn_name source current] [r_d_fn_kernel source current]]] at 'compute function name is primitive']
+   [let entry nil] [for index 0 [r_refvec_len [getm source 12]] [[let candidate [r_d_item source 12 index]] [if [eq [get64 [getm candidate 0] 0] current] [[set entry candidate]]]]]
+   [putm q 3 entry] [let env [r_c_owned_env q]]
+   [for index 0 [r_d_fn_parameters source current] [
+    [let name [r_d_fn_parameter_name source current index]] [let typ [r_d_fn_parameter_type source current index]] [r_c_need q [eq [r_map_find c [getm source 11] name] r_none] at 'compute parameter shadows constant'] [r_c_bind q env name [r_c_pack typ 0 0 - [r_c_loan typ]] at]
+   ]]
+   [if [ne entry nil] [
+    [for field 2 4 [[let slots [getm entry field]] [for index 0 [r_words_len slots] [
+     [let slot [r_words_get c slots index]] [let name [getm [r_d_item source 7 slot] 1]] [r_c_need q [eq [r_map_find c [getm source 11] name] r_none] at 'compute grant shadows constant'] [r_c_bind q env name [r_c_pack [select [eq field 2] r_k_view r_k_buffer] 0 slot [eq field 3] +] at]
+    ]]]]
+    [if [gt [get64 [getm entry 0] 32] 0] [[r_c_need q [eq [r_map_find c [getm source 11] 'shared'] r_none] at 'shared shadows constant'] [r_c_bind q env 'shared' [r_c_pack r_k_buffer 0 [r_refvec_len [getm source 7]] + +] at]]]
+   ]]
+   [let exits [r_cs_statements q [r_d_fn_body source current] env [r_d_fn_result source current] 0 -]] [r_c_need q [ne [and exits 1] 0] at 'compute source lacks explicit exit'] [r_c_release q env]
+  ]] [ret]
+ ]]
+ [fn r_compute_source v [source:m] [
+  [let c [getm source 0]] [let q [r_refs c 26]] [putm q 0 c] [putm q 1 source] [putm q 2 [r_alloc c 8]] [putm q 25 [r_refvec c 8 2048]] [let caught [r_refs c 1]]
+  [attempt [r_cs_check q] caught] [let problem [getm caught 0]] [drop caught] [r_c_clear q] [drop [getm q 2]] [drop q] [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+])

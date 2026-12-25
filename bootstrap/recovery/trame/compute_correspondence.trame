@@ -1,0 +1,86 @@
+!s2 (name RecoveryComputeCorrespondence decls [
+ [fn r_c_clear_shared v [q:m] [
+  [let state [getm q 3]] [let entry [getm [getm q 4] 0]] [let built [get64 [getm q 12] 216]] [r_c_need q [ne built 0] 0 'shared clear lacks local builtin'] [r_c_use_builtin q 27] [let coordinates [r_c_own q [r_alloc [getm q 0] 24] 0]]
+  [for axis 0 3 [[let vector [r_c_emit q 61 4 [r_c_a1 q built]]] [put64 coordinates [mul axis 8] [r_c_id [r_c_value q 81 r_k_word [r_c_a2 q vector axis]]]]]]
+  [let base [r_c_value q 132 r_k_word [r_c_a2 q [get64 coordinates 16] [r_c_integer q [get64 entry 16]]]]] [let row [r_c_value q 128 r_k_word [r_c_a2 q [r_c_id base] [get64 coordinates 8]]]] [let offset [r_c_value q 132 r_k_word [r_c_a2 q [r_c_id row] [r_c_integer q [get64 entry 8]]]]] [let lane [r_c_value q 128 r_k_word [r_c_a2 q [r_c_id offset] [get64 coordinates 0]]]] [r_c_release q coordinates]
+  [let counter [r_c_variable q r_k_word]] [r_c_store q counter [r_c_id lane]] [let first [r_c_next q 249]] [let head [r_sp_arg first 0]] [r_c_block q head] [let index [r_c_value q 61 r_k_word [r_c_a1 q counter]]] [let inside [r_c_value q 176 r_k_bool [r_c_a2 q [r_c_id index] [r_c_integer q [get64 entry 32]]]]]
+  [let merge [r_c_merge q 246 'shared clear loop merge differs']] [let end_label [r_sp_arg merge 0]] [let continuation [r_sp_arg merge 1]] [let branch [r_c_next q 250]] [r_c_need q [both [eq [r_sp_argc branch] 3] [both [eq [r_sp_arg branch 0] [r_c_id inside]] [eq [r_sp_arg branch 2] end_label]]] [get64 state 96] 'shared clear branch differs'] [r_c_block q [r_sp_arg branch 1]]
+  [let safe [r_c_value q 169 r_k_word [r_c_a3 q [r_c_id inside] [r_c_id index] [r_c_integer q 0]]]] [let pointer [r_c_emit q 65 [r_c_pointer q 4 2] [r_c_a2 q [get64 state 40] [r_c_id safe]]]] [r_c_store q pointer [r_c_integer q 0]] [r_c_exact q 249 [r_c_a1 q continuation]] [r_c_block q continuation]
+  [let lanes [mul [mul [get64 entry 8] [get64 entry 16]] [get64 entry 24]]] [let advanced [r_c_value q 128 r_k_word [r_c_a2 q [r_c_id index] [r_c_integer q lanes]]]] [r_c_store q counter [r_c_id advanced]] [r_c_exact q 249 [r_c_a1 q head]] [r_c_block q end_label] [r_c_barrier q] [ret]
+ ]]
+ [fn r_c_function v [q:m spec:m] [
+  [let c [getm q 0]] [let source [getm q 1]] [let module [getm q 2]] [let state [getm q 3]] [let function [get64 spec 0]] [put64 state 64 function] [let result [r_d_fn_result source function]] [let actual [r_sp_function module [get64 state 0]]] [let header [getm actual 0]] [let at [get64 header 24]]
+  [r_c_need q [both [eq [get64 header 0] [get64 spec 8]] [eq [get64 header 8] [r_c_scalar q result]]] at 'compute specialization emission order/result differs']
+  [let signature [r_c_own q [r_words c 4 65] 2]] [let appended [r_words_push c signature [get64 header 8]]] [let parameters [r_d_fn_parameters source function]]
+  [for index 0 parameters [[let typ [r_d_fn_parameter_type source function index]] [if [not [r_c_loan typ]] [[let added [r_words_push c signature [r_c_scalar q typ]]]]]]]
+  [let sig [r_sp_type module [get64 header 16]]] [r_c_need q [both [eq [r_sp_opcode sig] 33] [eq [r_sp_argc sig] [add [r_words_len signature] 1]]] at 'compute scalar-only function signature differs']
+  [for index 0 [r_words_len signature] [[r_c_need q [eq [r_sp_targ sig index] [r_words_get c signature index]] at 'compute scalar-only function signature differs']]] [r_c_release q signature] [r_c_use_type q [get64 header 16]] [put64 state 8 0]
+  [let env [r_c_owned_env q]] [let values [r_c_own q [r_alloc c [mul parameters 8]] 0]] [let loan 0] [let loans [div [sub [len spec] 16] 8]]
+  [for index 0 parameters [
+   [let name [r_d_fn_parameter_name source function index]] [let typ [r_d_fn_parameter_type source function index]] [r_c_need q [eq [r_map_find c [getm source 11] name] r_none] at 'compute formal shadows constant']
+   [if [r_c_loan typ] [
+    [r_c_need q [lt loan loans] at 'specialization loan count differs'] [r_c_bind q env name [r_c_pack typ 0 [get64 spec [mul [add loan 2] 8]] [eq typ r_k_buffer] +] at] [set loan [add loan 1]]
+   ] [
+    [let instruction [r_c_next q 55]] [r_c_need q [eq [r_sp_arg instruction 0] [r_c_scalar q typ]] [get64 state 96] 'compute scalar parameter type differs'] [put64 values [mul index 8] [r_sp_arg instruction 1]] [r_c_bind q env name [r_c_pack typ 0 0 - -] at]
+   ]]
+  ]]
+  [r_c_need q [eq loan loans] at 'specialization has surplus loans'] [r_c_first_block q] [put64 [getm [getm q 18] 0] 0 0] [put64 state 112 [get64 state 8]]
+  [while [lt [get64 state 8] [r_refvec_len [getm actual 1]]] [[let instruction [r_sp_body_instruction module [get64 state 0] [get64 state 8]]] [if [ne [r_sp_opcode instruction] 59] [[break]]] [let variable [r_c_next q 59]] [r_refvec_push c [getm q 18] variable]]] [put64 state 24 0]
+  [for index 0 parameters [
+   [let value [get64 values [mul index 8]]] [if [ne value 0] [
+    [let name [r_d_fn_parameter_name source function index]] [let typ [r_d_fn_parameter_type source function index]] [let variable [r_c_variable q typ]] [r_map_set c env name [r_c_pack typ variable 0 - -]] [r_c_store q variable value]
+   ]]
+  ]] [r_c_release q values]
+  [let entry [getm q 4]] [let entry_header [getm entry 0]]
+  [if [eq function [get64 entry_header 0]] [
+   [for field 2 4 [[let slots [getm entry field]] [for index 0 [r_words_len slots] [[let slot [r_words_get c slots index]] [r_c_bind q env [getm [r_d_item source 7 slot] 1] [r_c_pack [select [eq field 2] r_k_view r_k_buffer] 0 slot [eq field 3] +] at]]]]]
+   [if [gt [get64 entry_header 32] 0] [[r_c_bind q env 'shared' [r_c_pack r_k_buffer 0 [r_refvec_len [getm source 7]] + +] at]]]
+   [let reserved 0] [let p [r_d_function_parser source function]] [let body [r_d_fn_body source function]] [let statement [r_node_get p body 32]]
+   [while [ne statement 0] [
+    [if [both [eq [r_node_get p statement 0] r_list] [gt [r_node_get p statement 48] 0]] [
+     [let head [r_child p statement 0]] [if [both [eq [r_node_get p head 0] r_string] [r_bytes_equal [r_text p head] 'syncFor']] [
+      [r_arity p statement 5] [let bound [r_child p statement 2]] [r_c_need q [both [eq [r_node_get p bound 0] r_unsigned] [both [le reserved [get64 entry_header 40]] [le [r_uint p bound] [sub [get64 entry_header 40] reserved]]]] [r_node_get p statement 8] 'syncFor reservations exceed source fuel'] [set reserved [add reserved [r_uint p bound]]]
+     ]]
+    ]] [set statement [r_node_get p statement 56]]
+   ]]
+   [r_c_store q [get64 state 48] [r_c_integer q [sub [get64 entry_header 40] reserved]]] [if [gt [get64 entry_header 32] 0] [[r_c_clear_shared q]]]
+  ]]
+  [let returned [r_c_statements q [r_d_fn_body source function] env result 0 -]] [r_c_need q returned [r_node_get [r_d_function_parser source function] [r_d_fn_body source function] 8] 'compute function lacks explicit return'] [r_c_release q env]
+  [r_c_need q [both [eq [get64 state 8] [r_refvec_len [getm actual 1]]] [eq [get64 state 24] [r_refvec_len [getm q 18]]]] [get64 header 32] 'compute has extra cold instructions or locals'] [ret]
+ ]]
+ [fn r_c_draw v [q:m] [
+  [let source [getm q 1]] [let module [getm q 2]] [let state [getm q 3]] [let c [getm q 0]]
+  [r_c_need q [both [eq [r_refvec_len [getm module 6]] 1] [eq [r_sp_function_field module 0 8] 1]] 0 'TrameDraw must contain one void function'] [let reads [getm [getm q 4] 2]]
+  [for index 0 [r_words_len reads] [[let slot [r_words_get c reads index]] [r_c_need q [eq [r_map_find c [getm source 11] [getm [r_d_item source 7 slot] 1]] r_none] 0 'TrameDraw binding shadows constant']]]
+  [r_c_fixed q [r_sp_function_field module 0 16] 33 [r_c_a1 q 1]] [put64 state 0 0] [put64 state 8 0] [r_c_first_block q]
+  [for index 0 [r_refvec_len [getm source 16]] [
+   [let pass [getm [r_d_item source 16 index] 0]] [if [ne [get64 pass 72] 0xffffffff] [
+    [let loan [r_c_pack r_k_view 0 [get64 pass 40] - -]] [let count [r_c_access q 'get' loan [r_c_literal q r_k_word [get64 pass 48]] [r_c_pack r_k_void 0 0 - -] 0]] [let safe [r_c_bound q count [get64 pass 16] 16]] [let first [add [mul 3 [r_refvec_len [getm source 13]]] [mul 4 [get64 pass 72]]]]
+    [r_c_store q [r_c_command_pointer q first] [r_c_integer q [get64 pass 8]]] [r_c_store q [r_c_command_pointer q [add first 1]] [r_c_id safe]] [r_c_store q [r_c_command_pointer q [add first 2]] [r_c_integer q 0]] [r_c_store q [r_c_command_pointer q [add first 3]] [r_c_integer q 0]]
+   ]]
+  ]] [r_c_exact q 253 [r_c_a0 q]] [r_c_need q [eq [get64 state 8] [r_refvec_len [getm [r_sp_function module 0] 1]]] 0 'TrameDraw has extra cold instructions'] [ret]
+ ]]
+ [fn r_c_check v [q:m] [
+  [let c [getm q 0]] [let source [getm q 1]] [let module [getm q 2]] [let state [getm q 3]] [r_c_prepare_globals q]
+  [if [ne [get64 state 88] 0] [[r_c_draw q]] [
+   [let function [get64 [getm [getm q 4] 0] 0]] [let id [r_sp_function_field module 0 0]] [let key [r_c_a1 q function]] [let kept [r_c_keep q key]] [let added [r_map_insert c [getm q 16] key id]] [let root [r_c_keep q [r_c_a2 q function id]]] [r_c_function q root] [put64 state 0 1]
+   [while [gt [r_refvec_len [getm q 17]] 0] [
+    [let pending [getm q 17]] [let last [sub [r_refvec_len pending] 1]] [let spec [r_refvec_get c pending last]] [put64 [getm pending 0] 0 last] [putm [getm pending 1] last nil]
+    [r_c_need q [lt [get64 state 0] [r_refvec_len [getm module 6]]] 0 'compute specialization body missing'] [r_c_function q spec] [put64 state 0 [add [get64 state 0] 1]]
+   ]]
+   [r_c_need q [eq [get64 state 0] [r_refvec_len [getm module 6]]] 0 'compute has unrequested specialization bodies'] [r_d_entry_int64 source [get64 state 80] [ne [get64 state 56] 0]]
+  ]]
+  [r_c_need q [eq [ne [get64 state 56] 0] [ne [r_sp_type_or_nil module 6] nil]] 0 'compute Int64 demand mismatch'] [r_c_need q [eq [r_words_len [getm q 14]] [r_words_len [getm q 15]]] 0 'compute surplus Builtins']
+  [for index 0 [r_words_len [getm q 14]] [[r_c_need q [eq [r_words_get c [getm q 14] index] [r_words_get c [getm q 15] index]] 0 'compute Builtin use/declaration order differs']]]
+  [for id 1 [r_sp_bound module] [
+   [if [ne [r_sp_type_or_nil module id] nil] [[r_c_need q [ne [get8 [getm q 7] id] 0] id 'compute surplus type']]] [if [ne [r_sp_constant_or_nil module id] nil] [[r_c_need q [ne [get8 [getm q 8] id] 0] id 'compute surplus constant']]]
+  ]] [ret]
+ ]]
+ [fn r_compute_correspondence v [source:m which module:m] [
+  [let q [r_c_match_new source which module]] [let caught [r_refs [getm q 0] 1]] [attempt [r_c_check q] caught] [let problem [getm caught 0]] [drop caught] [r_c_match_drop q] [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+ [fn r_verify_compute_modules v [source:m modules:m] [
+  [let c [getm source 0]] [r_compute_source source] [let count [add [r_refvec_len [getm source 12]] [select [ne [get64 [getm source 1] 32] 0] 1 0]]] [r_need c [eq [r_refvec_len modules] count] r_invalid 0 0 'compute entry module count differs']
+  [for index 0 count [[let module [r_decode_spirv c [r_refvec_get c modules index] +]] [let caught [r_refs c 1]] [attempt [r_compute_correspondence source index module] caught] [let problem [getm caught 0]] [drop caught] [r_spirv_drop module] [if [ne problem nil] [[raise problem]]]]] [ret]
+ ]]
+])

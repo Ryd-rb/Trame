@@ -1,0 +1,74 @@
+!s2 (name RecoveryComputeStatements decls [
+ [fn r_c_merge m [q:m opcode detail:m] [
+  [let instruction [r_c_next q opcode]] [let count [select [eq opcode 247] 2 3]] [r_c_need q [both [eq [r_sp_argc instruction] count] [eq [r_sp_arg instruction [sub count 1]] 0]] [get64 [getm q 3] 96] detail] [return instruction]
+ ]]
+ [fn r_c_selection b [q:m p:m node env:m result nesting uniform:b] [
+  [let c [getm q 0]] [let at [r_node_get p node 8]] [let count [r_node_get p node 48]] [r_c_need q [either [eq count 3] [eq count 4]] at 'compute conditional shape differs']
+  [let test [r_c_expression q [r_child p node 1] env 0]] [r_c_same q [r_c_typ test] r_k_bool at] [let merge [r_c_merge q 247 'compute source selection merge differs']] [let end_label [r_sp_arg merge 0]] [let branch [r_c_next q 250]]
+  [r_c_need q [both [eq [r_sp_argc branch] 3] [both [eq [r_sp_arg branch 0] [r_c_id test]] [ne [r_sp_arg branch 1] [r_sp_arg branch 2]]]] [get64 [getm q 3] 96] 'compute source conditional differs']
+  [r_c_block q [r_sp_arg branch 1]] [let left [r_c_owned_clone q env]] [let yes [r_c_statements q [r_child p node 2] left result [add nesting 1] uniform]] [r_c_release q left] [if [not yes] [[r_c_exact q 249 [r_c_a1 q end_label]]]]
+  [r_c_block q [r_sp_arg branch 2]] [let no -] [if [eq count 4] [[let right [r_c_owned_clone q env]] [set no [r_c_statements q [r_child p node 3] right result [add nesting 1] uniform]] [r_c_release q right]]] [if [not no] [[r_c_exact q 249 [r_c_a1 q end_label]]]] [r_c_block q end_label]
+  [if [both yes no] [[r_c_exact q 255 [r_c_a0 q]] [r_c_need q [eq [r_node_get p node 56] 0] at 'compute statement follows both-return selection'] [return +]]] [return -]
+ ]]
+ [fn r_c_loop v [q:m p:m node env:m result nesting uniform:b counted:b] [
+  [let c [getm q 0]] [let source [getm q 1]] [let state [getm q 3]] [let at [r_node_get p node 8]] [r_arity p node [select counted 5 3]] [let inner [r_c_owned_clone q env]] [let counter 0] [let limit 0]
+  [if counted [
+   [let name [r_d_id c p [r_child p node 1]]] [r_c_need q [both [eq [r_map_find c env name] r_none] [eq [r_map_find c [getm source 11] name] r_none]] at 'compute loop counter shadows name']
+   [let first [r_c_expression q [r_child p node 2] env 0]] [let bound [r_c_expression q [r_child p node 3] env 0]] [r_c_same q [r_c_typ first] r_k_word at] [r_c_same q [r_c_typ bound] r_k_word at] [set limit [r_c_id bound]] [set counter [r_c_variable q r_k_word]] [r_c_store q counter [r_c_id first]] [r_c_bind q inner name [r_c_pack r_k_word counter 0 - +] at]
+  ]]
+  [let head [r_c_next q 249]] [let header [r_sp_arg head 0]] [r_c_block q header] [let merge [r_c_merge q 246 'compute loop merge differs']] [let end_label [r_sp_arg merge 0]] [let continuation [r_sp_arg merge 1]] [let check [r_c_next q 249]] [r_c_block q [r_sp_arg check 0]]
+  [let test 0] [if counted [[let index [r_c_value q 61 r_k_word [r_c_a1 q counter]]] [set test [r_c_value q 177 r_k_bool [r_c_a2 q [r_c_id index] limit]]]] [[set test [r_c_expression q [r_child p node 1] inner 0]] [r_c_same q [r_c_typ test] r_k_bool at]]]
+  [let remaining [r_c_value q 61 r_k_word [r_c_a1 q [get64 state 48]]]] [let nonzero [r_c_value q 171 r_k_bool [r_c_a2 q [r_c_id remaining] [r_c_integer q 0]]]] [let done [r_c_value q 168 r_k_bool [r_c_a1 q [r_c_id test]]]] [let safe [r_c_value q 166 r_k_bool [r_c_a2 q [r_c_id done] [r_c_id nonzero]]]] [r_c_fault q [r_c_id safe] 4]
+  [let proceed [r_c_value q 167 r_k_bool [r_c_a2 q [r_c_id test] [r_c_id nonzero]]]] [let branch [r_c_next q 250]] [r_c_need q [both [eq [r_sp_argc branch] 3] [both [eq [r_sp_arg branch 0] [r_c_id proceed]] [eq [r_sp_arg branch 2] end_label]]] [get64 state 96] 'compute bounded loop condition differs'] [r_c_block q [r_sp_arg branch 1]]
+  [let reduced [r_c_value q 130 r_k_word [r_c_a2 q [r_c_id remaining] [r_c_integer q 1]]]] [r_c_store q [get64 state 48] [r_c_id reduced]] [let returned [r_c_statements q [r_child p node [select counted 4 2]] inner result [add nesting 1] uniform]] [r_c_release q inner] [if [not returned] [[r_c_exact q 249 [r_c_a1 q continuation]]]] [r_c_block q continuation]
+  [if [ne counter 0] [[let old [r_c_value q 61 r_k_word [r_c_a1 q counter]]] [let advanced [r_c_value q 128 r_k_word [r_c_a2 q [r_c_id old] [r_c_integer q 1]]]] [r_c_store q counter [r_c_id advanced]]]] [r_c_exact q 249 [r_c_a1 q header]] [r_c_block q end_label] [ret]
+ ]]
+ [fn r_c_sync v [q:m p:m node env:m result nesting uniform:b] [
+  [let c [getm q 0]] [let source [getm q 1]] [let state [getm q 3]] [let entry [getm [getm q 4] 0]] [let at [r_node_get p node 8]] [r_arity p node 5]
+  [r_c_need q [both [eq [get64 state 64] [get64 entry 0]] [both [eq nesting 0] [both [not uniform] [gt [get64 entry 32] 0]]]] at 'syncFor outside entry outer sequence'] [let name [r_d_id c p [r_child p node 1]]] [let bound [r_child p node 2]] [let flag_node [r_child p node 3]]
+  [r_c_need q [both [eq [r_map_find c env name] r_none] [both [eq [r_map_find c [getm source 11] name] r_none] [both [eq [r_node_get p bound 0] r_unsigned] [both [gt [r_uint p bound] 0] [both [le [r_uint p bound] [get64 entry 40]] [both [eq [r_node_get p flag_node 0] r_unsigned] [lt [r_uint p flag_node] [get64 entry 32]]]]]]]] at 'syncFor literal bound/index/name differs']
+  [let inside [r_c_value q 176 r_k_bool [r_c_a2 q [r_c_integer q [r_uint p flag_node]] [r_c_integer q [get64 entry 32]]]]] [let safe [r_c_value q 169 r_k_word [r_c_a3 q [r_c_id inside] [r_c_integer q [r_uint p flag_node]] [r_c_integer q 0]]]] [let flag [r_c_emit q 65 [r_c_pointer q 4 2] [r_c_a2 q [get64 state 40] [r_c_id safe]]]]
+  [let counter [r_c_variable q r_k_word]] [r_c_store q counter [r_c_integer q 0]] [let head [r_c_next q 249]] [let header [r_sp_arg head 0]] [r_c_block q header] [r_c_barrier q]
+  [let flag_value [r_c_value q 61 r_k_word [r_c_a1 q flag]]] [let enabled [r_c_value q 171 r_k_bool [r_c_a2 q [r_c_id flag_value] [r_c_integer q 0]]]] [let index [r_c_value q 61 r_k_word [r_c_a1 q counter]]] [let within [r_c_value q 176 r_k_bool [r_c_a2 q [r_c_id index] [r_c_integer q [r_uint p bound]]]]] [let proceed [r_c_value q 167 r_k_bool [r_c_a2 q [r_c_id within] [r_c_id enabled]]]] [r_c_barrier q]
+  [let merge [r_c_merge q 246 'syncFor merge differs']] [let end_label [r_sp_arg merge 0]] [let continuation [r_sp_arg merge 1]] [let branch [r_c_next q 250]] [r_c_need q [both [eq [r_sp_argc branch] 3] [both [eq [r_sp_arg branch 0] [r_c_id proceed]] [eq [r_sp_arg branch 2] end_label]]] [get64 state 96] 'syncFor continuation differs'] [r_c_block q [r_sp_arg branch 1]]
+  [let inner [r_c_owned_clone q env]] [r_c_bind q inner name [r_c_pack r_k_word counter 0 - +] at] [let returned [r_c_statements q [r_child p node 4] inner result [add nesting 1] +]] [r_c_release q inner] [r_c_exact q 249 [r_c_a1 q continuation]] [r_c_block q continuation] [let advanced [r_c_value q 128 r_k_word [r_c_a2 q [r_c_id index] [r_c_integer q 1]]]] [r_c_store q counter [r_c_id advanced]] [r_c_exact q 249 [r_c_a1 q header]] [r_c_block q end_label] [ret]
+ ]]
+ [fn r_c_launch v [q:m p:m node env:m nesting uniform:b] [
+  [let source [getm q 1]] [let c [getm q 0]] [let entry [getm [getm q 4] 0]] [let at [r_node_get p node 8]] [r_arity p node 5]
+  [r_c_need q [both [eq [get64 [getm q 3] 64] [get64 entry 0]] [both [eq nesting 0] [both [not uniform] [ne [get64 entry 56] 0]]]] at 'launch outside direct single entry outer sequence']
+  [let slot [r_map_find c [getm source 22] [r_d_id c p [r_child p node 1]]]] [r_c_need q [ne slot r_none] at 'launch slot undeclared'] [let maximum [getm [r_d_item source 13 slot] 0]] [let dimensions [r_c_own q [r_alloc c 24] 0]]
+  [for axis 0 3 [[let dimension [r_c_expression q [r_child p node [add axis 2]] env 0]] [put64 dimensions [mul axis 8] [r_c_id [r_c_bound q dimension [get64 maximum [mul axis 8]] 8]]]]]
+  [for axis 0 3 [[let pointer [r_c_command_pointer q [add [mul 3 slot] axis]]] [r_c_store q pointer [get64 dimensions [mul axis 8]]]]] [r_c_release q dimensions] [ret]
+ ]]
+ [fn r_c_statements b [q:m body env:m result nesting uniform:b] [
+  [let source [getm q 1]] [let state [getm q 3]] [let active [get64 state 64]] [let p [r_d_function_parser source active]] [r_c_need q [le nesting 128] [r_node_get p body 8] 'compute lexical depth exceeds128'] [r_list p body] [let node [r_node_get p body 32]]
+  [while [ne node 0] [
+   [let at [r_node_get p node 8]] [r_list p node] [let count [r_node_get p node 48]] [r_c_need q [gt count 0] at 'empty compute statement']
+   [if [gt [get64 state 8] 0] [[let previous [r_sp_body_word [getm q 2] [get64 state 0] [sub [get64 state 8] 1]]] [r_c_need q [le [sub previous [r_sp_function_field [getm q 2] [get64 state 0] 24]] 262144] at 'compute preceding function words exceed262144']]] [let op [r_text p [r_child p node 0]]]
+   [if [r_v2_member op 'let set'] [
+    [r_arity p node 3] [let name [r_d_id [getm q 0] p [r_child p node 1]]] [let value [r_c_expression q [r_child p node 2] env 0]] [let typ [r_c_typ value]] [r_c_need q [r_k_scalar typ] at 'compute lexical loan binding forbidden'] [let prior [r_map_find [getm q 0] env name]]
+    [if [r_bytes_equal op 'let'] [[r_c_need q [eq [r_map_find [getm q 0] [getm source 11] name] r_none] at 'compute let shadows constant'] [let variable [r_c_variable q typ]] [r_c_store q variable [r_c_id value]] [r_c_bind q env name [r_c_pack typ variable 0 - -] at]] [
+     [r_c_need q [both [ne prior r_none] [both [not [r_c_immutable prior]] [eq [r_c_typ prior] typ]]] at 'compute set lacks mutable compatible local'] [r_c_store q [r_c_id prior] [r_c_id value]]
+    ]]
+   ] [
+    [if [r_bytes_equal op 'ret'] [
+     [r_c_need q [not uniform] at 'uniform phase body cannot return'] [r_arity p node [select [eq result r_k_void] 1 2]]
+     [if [eq result r_k_void] [[r_c_exact q 253 [r_c_a0 q]]] [[let value [r_c_expression q [r_child p node 1] env 0]] [r_c_same q [r_c_typ value] result at] [r_c_exact q 254 [r_c_a1 q [r_c_id value]]]]]
+     [r_c_need q [eq [r_node_get p node 56] 0] at 'compute statements after terminal return'] [return +]
+    ] [
+     [if [r_bytes_equal op 'if'] [[if [r_c_selection q p node env result nesting uniform] [[return +]]]] [
+      [if [r_v2_member op 'while for'] [[r_c_loop q p node env result nesting uniform [r_bytes_equal op 'for']]] [
+       [if [both [not [r_d_fn_kernel source active]] [r_bytes_equal op 'barrier']] [
+        [r_arity p node 1] [r_c_need q [both [eq active [get64 [getm [getm q 4] 0] 0]] [both [either [eq nesting 0] uniform] [either [not uniform] [eq nesting 1]]]] at 'barrier is outside uniform entry sequence'] [r_c_barrier q]
+       ] [
+        [if [both [not [r_d_fn_kernel source active]] [r_bytes_equal op 'syncFor']] [[r_c_sync q p node env result nesting uniform]] [
+         [if [both [not [r_d_fn_kernel source active]] [r_bytes_equal op 'launch']] [[r_c_launch q p node env nesting uniform]] [[let value [r_c_expression q node env 0]] [r_c_same q [r_c_typ value] r_k_void at]]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]] [set node [r_node_get p node 56]]
+  ]] [return -]
+ ]]
+])

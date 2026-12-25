@@ -1,0 +1,14 @@
+!s2 (name RecoveryComputeCLI decls [
+ [fn r_compute_cli b [c:m command:m] [
+  [let payload [r_bytes_equal command 'device']] [if [not [either payload [r_bytes_equal command 'device-source']]] [[return -]]]
+  [if [ne [os_argc] [select payload 6 5]] [[r_usage c]]]
+  [let raw [r_file_read c [os_arg 2] 20971520]] [let lengths [r_lengths c [os_arg 3]]] [let selected [r_file_read c [os_arg 4] 4194304]] [let parts [r_application_parts c raw lengths]] [let input [r_bound_application_inputs c parts selected]]
+  [r_need c [eq [get64 [getm input 6] 0] 0] r_invalid 0 0 'device command requires !d2 input'] [let bytes nil] [let source nil]
+  [if payload [[set bytes [r_file_read c [os_arg 5] 67108864]] [set source [r_verify_device_payload c [getm input 1] bytes [getm input 3]]]] [[set source [r_device_read c [getm input 1] [getm input 3]]] [r_compute_source source]]]
+  [let fresh [r_file_read c [os_arg 2] 20971520]] [r_compare_bytes c raw fresh 'complete application original source revalidation'] [drop fresh]
+  [let fresh_lengths [r_lengths c [os_arg 3]]] [r_compare_bytes c lengths fresh_lengths 'complete application length table revalidation'] [drop fresh_lengths]
+  [let fresh_player [r_file_read c [os_arg 4] 4194304]] [r_compare_bytes c selected fresh_player 'independently selected runtime revalidation'] [drop fresh_player]
+  [if payload [[let fresh_bytes [r_file_read c [os_arg 5] 67108864]] [r_compare_bytes c bytes fresh_bytes 'complete device payload revalidation'] [drop fresh_bytes]]]
+  [r_device_drop source] [r_application_inputs_drop input] [r_application_parts_drop c parts] [drop raw] [drop lengths] [drop selected] [drop bytes] [r_success c [select payload 'device-payload-correspondence' 'device-source-graph-types'] 0] [return +]
+ ]]
+])

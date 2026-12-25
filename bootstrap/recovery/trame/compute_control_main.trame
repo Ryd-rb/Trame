@@ -1,0 +1,13 @@
+!s2 (name RecoveryComputeControlMain decls [
+ [fn r_cc_family m [index] [[if [eq index 0] [[return 'compute-source']]] [if [eq index 1] [[return 'compute-binary']]] [if [eq index 2] [[return 'compute-application']]] [return 'compute-payload']]]
+ [fn r_cc_invoke v [c:m index] [
+  [if [eq index 0] [[r_control_compute_source c] [ret]]] [if [eq index 1] [[r_control_compute_binary c] [ret]]] [if [eq index 2] [[r_control_compute_application c] [ret]]] [r_test c [eq index 3] 'unknown compute control family'] [r_control_compute_payload c] [ret]
+ ]]
+ [fn main u64 [] [
+  [if [ne [os_argc] 1] [[return 4]]] [let c [r_context 1]] [let caught [r_refs c 1]] [let failures 0]
+  [for index 0 4 [
+   [attempt [r_cc_invoke c index] caught] [if [ne [getm caught 0] nil] [[set failures [add failures 1]] [r_write_text c 2 [r_cc_family index]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_byte c 2 10]]]
+  ]]
+  [r_write_text c 1 'independent compute/source/final-byte contracts; no device execution; failures '] [r_write_nat c 1 failures] [r_write_byte c 1 10] [drop caught] [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]] [return [select [eq failures 0] 0 1]]
+ ]]
+])

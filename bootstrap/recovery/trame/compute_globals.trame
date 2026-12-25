@@ -1,0 +1,90 @@
+!s2 (name RecoveryComputeGlobals decls [
+ [fn r_c_fixed v [q:m id opcode operands:m] [
+  [let owned [r_c_own q operands 0]] [let t [r_sp_type [getm q 2] id]] [let same [both [eq [r_sp_opcode t] opcode] [r_g_operands_equal t 1 operands]]] [r_c_release q operands] [r_c_need q same id 'compute fixed type identity differs'] [r_c_use_type q id] [ret]
+ ]]
+ [fn r_c_global m [q:m opcode] [
+  [let state [getm q 3]] [let module [getm q 2]] [let globals [getm module 3]] [let cursor [get64 state 104]] [r_c_need q [lt cursor [r_refvec_len globals]] 0 'compute global prelude/order differs']
+  [let instruction [r_refvec_get [getm q 0] globals cursor]] [let word [r_words_get [getm q 0] [getm module 9] cursor]] [r_c_need q [eq [r_sp_opcode instruction] opcode] word 'compute global prelude/order differs'] [put64 state 112 word] [put64 state 104 [add cursor 1]] [return instruction]
+ ]]
+ [fn r_c_global_exact v [q:m opcode operands:m] [[let owned [r_c_own q operands 0]] [let instruction [r_c_global q opcode]] [let same [r_g_operands_equal instruction 0 operands]] [r_c_release q operands] [r_c_need q same [get64 [getm q 3] 112] 'compute global prelude/order differs'] [ret]]]
+ [fn r_c_decorate v [q:m opcode operands:m] [
+  [let c [getm q 0]] [let argc [div [len operands] 8]] [let key [r_alloc c [mul [add argc 1] 4]]] [put32 key 0 [or [shl [add argc 1] 16] opcode]]
+  [for index 0 argc [[put32 key [mul [add index 1] 4] [get64 operands [mul index 8]]]]] [drop operands]
+  [if [r_map_insert c [getm q 20] key 1] [[let kept [r_c_keep q key]]] [[drop key]]] [ret]
+ ]]
+ [fn r_c_take_variable u64 [q:m storage_class child] [
+  [let c [getm q 0]] [let state [getm q 3]] [let cursor [get64 state 72]] [let globals [getm q 22]] [r_c_need q [lt cursor [r_refvec_len globals]] 0 'compute required global variable missing']
+  [let instruction [r_refvec_get c globals cursor]] [put64 state 72 [add cursor 1]]
+  [r_c_need q [both [eq [r_sp_argc instruction] 3] [both [eq [r_sp_arg instruction 0] [r_c_pointer q storage_class child]] [eq [r_sp_arg instruction 2] storage_class]]] [r_words_get c [getm q 27] cursor] 'compute global storage/pointee/order differs'] [return [r_sp_arg instruction 1]]
+ ]]
+ [fn r_c_storage_variable u64 [q:m count binding readonly:b] [
+  [let c [getm q 0]] [let module [getm q 2]] [let cursor [get64 [getm q 3] 72]] [r_c_need q [lt cursor [r_refvec_len [getm q 22]]] binding 'compute descriptor missing']
+  [let instruction [r_refvec_get c [getm q 22] cursor]] [let pointer [r_sp_type module [r_sp_arg instruction 0]]]
+  [r_c_need q [both [eq [r_sp_opcode pointer] 32] [both [eq [r_sp_argc pointer] 3] [eq [r_sp_targ pointer 0] 12]]] binding 'compute descriptor pointer differs']
+  [let structure [r_sp_targ pointer 1]] [let st [r_sp_type module structure]] [r_c_need q [both [eq [r_sp_opcode st] 30] [both [eq [r_sp_argc st] 2] [eq [get8 [getm q 23] structure] 0]]] binding 'compute storage block not fresh'] [put8 [getm q 23] structure 1]
+  [let array [r_sp_targ st 0]] [let ar [r_sp_type module array]] [r_c_need q [both [eq [r_sp_opcode ar] 28] [both [eq [r_sp_argc ar] 3] [both [eq [r_sp_targ ar 0] 2] [both [eq [r_sp_targ ar 1] [r_c_integer q count]] [eq [get8 [getm q 24] array] 0]]]]] binding 'compute storage fixed extent differs'] [put8 [getm q 24] array 1]
+  [let id [r_c_take_variable q 12 structure]] [r_c_decorate q 71 [r_c_a3 q array 6 4]] [r_c_decorate q 71 [r_c_a2 q structure 2]] [r_c_decorate q 72 [r_c_a4 q structure 0 35 0]] [if readonly [[r_c_decorate q 72 [r_c_a3 q structure 0 24]]]] [r_c_decorate q 71 [r_c_a3 q id 34 0]] [r_c_decorate q 71 [r_c_a3 q id 33 binding]] [return id]
+ ]]
+ [fn r_c_prepare_globals v [q:m] [
+  [let c [getm q 0]] [let source [getm q 1]] [let module [getm q 2]] [let state [getm q 3]] [let entry [getm q 4]] [let bound [r_sp_bound module]]
+  [for id 1 bound [[if [ne [r_sp_type_or_nil module id] nil] [[let normalized [r_c_normalize q id]]]]]]
+  [r_c_fixed q 1 19 [r_c_a0 q]] [r_c_fixed q 2 21 [r_c_a2 q 32 1]] [r_c_fixed q 3 20 [r_c_a0 q]] [r_c_fixed q 4 23 [r_c_a2 q 2 3]]
+  [let wide [ne [r_sp_type_or_nil module 6] nil]] [if wide [[r_c_fixed q 6 21 [r_c_a2 q 64 1]]] [[r_c_need q [not [r_sp_defined module 6]] 6 'compute ID6 reserved for demanded Int64 type']]]
+  [for id 1 bound [
+   [let literal [r_sp_constant_or_nil module id]] [if [ne literal nil] [
+    [let key [r_c_normalize q [r_sp_arg literal 0]]] [let value [r_sp_literal literal]] [r_c_need q [r_v2_member key 'bool i32 i64'] id 'compute constant must be scalar']
+    [if [r_bytes_equal key 'bool'] [[r_c_need q [le value 1] id 'compute boolean literal width differs']]] [if [r_bytes_equal key 'i32'] [[r_c_need q [le value 0xffffffff] id 'compute i32 literal width differs']]]
+    [let pair [r_c_keep q [r_c_a2 q [r_sp_arg literal 0] value]]] [r_c_need q [r_map_insert c [getm q 10] pair id] id 'compute scalar constant not interned']
+   ]]
+  ]]
+  [r_c_global_exact q 17 [r_c_a1 q 1]] [if wide [[r_c_global_exact q 17 [r_c_a1 q 11]]]]
+  [let import [r_c_global q 11]] [r_c_need q [both [gt [r_sp_argc import] 0] [eq [r_sp_arg import 0] 5]] 0 'compute math import must be ID5'] [let decoded [r_c_own q [r_sp_string c import 1] 3]]
+  [r_c_need q [both [r_bytes_equal [getm decoded 0] 'GLSL.std.450'] [eq [get64 [getm decoded 1] 0] [r_sp_argc import]]] 0 'compute math import differs'] [r_c_release q decoded] [r_c_global_exact q 14 [r_c_a2 q 0 1]]
+  [r_c_need q [gt [r_refvec_len [getm module 6]] 0] 0 'compute entry function absent'] [let exported [r_c_global q 15]]
+  [r_c_need q [both [ge [r_sp_argc exported] 3] [both [eq [r_sp_arg exported 0] 5] [eq [r_sp_arg exported 1] [r_sp_function_field module 0 0]]]] 0 'compute entry execution model/function differs'] [let name [r_c_own q [r_sp_string c exported 2] 3]] [r_c_need q [r_bytes_equal [getm name 0] [getm entry 1]] 0 'compute entry name differs from original']
+  [for index [get64 [getm name 1] 0] [r_sp_argc exported] [[let appended [r_words_push c [getm q 26] [r_sp_arg exported index]]]]] [r_c_release q name]
+  [let dimensions [r_alloc c 40]] [put64 dimensions 0 [r_sp_function_field module 0 0]] [put64 dimensions 8 17] [for axis 0 3 [[put64 dimensions [mul [add axis 2] 8] [get64 [getm entry 0] [mul [add axis 1] 8]]]]] [r_c_global_exact q 16 dimensions]
+  [let globals [getm module 3]]
+  [while [lt [get64 state 104] [r_refvec_len globals]] [
+   [let instruction [r_refvec_get c globals [get64 state 104]]] [let op [r_sp_opcode instruction]] [if [not [either [eq op 71] [eq op 72]]] [[break]]]
+   [r_c_need q [r_map_insert c [getm q 21] instruction 1] [r_words_get c [getm module 9] [get64 state 104]] 'duplicate compute decoration'] [put64 state 104 [add [get64 state 104] 1]]
+  ]]
+  [for index [get64 state 104] [r_refvec_len globals] [
+   [let instruction [r_refvec_get c globals index]] [let op [r_sp_opcode instruction]]
+   [let word [r_words_get c [getm module 9] index]]
+   [if [eq op 59] [[r_refvec_push c [getm q 22] instruction] [let recorded [r_words_push c [getm q 27] word]]] [
+    [if [either [eq op 41] [either [eq op 42] [eq op 43]]] [
+     [let key [r_c_normalize q [r_sp_arg instruction 0]]] [r_c_need q [eq [r_bytes_equal key 'bool'] [ne op 43]] word 'compute literal opcode/type differs']
+     [if [r_bytes_equal key 'i64'] [[r_c_need q [eq [r_sp_argc instruction] 4] word 'compute i64 literal width differs']] [[if [eq op 43] [[r_c_need q [eq [r_sp_argc instruction] 3] word 'compute scalar literal width differs']]]]]
+    ] [[r_c_need q [both [ge op 19] [le op 33]] word 'compute surplus global instruction']]]
+   ]]
+  ]]
+  [for field 2 4 [
+   [let slots [getm entry field]] [for index 0 [r_words_len slots] [
+    [let slot [r_words_get c slots index]] [let length [get64 [getm [r_d_item source 7 slot] 0] 8]] [put64 [getm q 11] [mul slot 8] [r_c_storage_variable q length slot [eq field 2]]]
+   ]]
+  ]]
+  [put64 state 32 [r_c_storage_variable q 897 [r_refvec_len [getm source 7]] -]]
+  [if [gt [get64 [getm entry 0] 32] 0] [
+   [let cursor [get64 state 72]] [r_c_need q [lt cursor [r_refvec_len [getm q 22]]] 0 'compute shared allocation missing'] [let instruction [r_refvec_get c [getm q 22] cursor]] [let pointer [r_sp_type module [r_sp_arg instruction 0]]]
+   [r_c_need q [both [eq [r_sp_opcode pointer] 32] [both [eq [r_sp_argc pointer] 3] [eq [r_sp_targ pointer 0] 4]]] 0 'compute shared pointer differs']
+   [let array [r_sp_type module [r_sp_targ pointer 1]]] [r_c_need q [both [eq [r_sp_opcode array] 28] [both [eq [r_sp_argc array] 3] [both [eq [r_sp_targ array 0] 2] [eq [r_sp_targ array 1] [r_c_integer q [get64 [getm entry 0] 32]]]]]] 0 'shared extent differs'] [put64 state 40 [r_c_take_variable q 4 [r_sp_targ pointer 1]]]
+  ]]
+  [put64 state 48 [r_c_take_variable q 6 2]]
+  [while [lt [get64 state 72] [r_refvec_len [getm q 22]]] [
+   [let instruction [r_refvec_get c [getm q 22] [get64 state 72]]] [let kind 0]
+   [for index 0 [len [getm [getm q 21] 1]] [
+    [let decoration [getm [getm [getm q 21] 1] index]] [if [ne decoration nil] [[if [both [eq [r_sp_opcode decoration] 71] [both [eq [r_sp_argc decoration] 3] [both [eq [r_sp_arg decoration 0] [r_sp_arg instruction 1]] [eq [r_sp_arg decoration 1] 11]]]] [[set kind [r_sp_arg decoration 2]]]]]]
+   ]]
+   [r_c_need q [both [either [eq kind 24] [either [eq kind 26] [either [eq kind 27] [eq kind 28]]]] [eq [get64 [getm q 12] [mul kind 8]] 0]] 0 'compute surplus/duplicate/non-Builtin interface']
+   [let id [r_c_take_variable q 1 4]] [put64 [getm q 12] [mul kind 8] id] [let appended [r_words_push c [getm q 14] kind]] [r_c_decorate q 71 [r_c_a3 q id 11 kind]]
+  ]]
+  [let interface_index 0] [for kind 0 29 [
+   [let id [get64 [getm q 12] [mul kind 8]]] [if [ne id 0] [[r_c_need q [both [lt interface_index [r_words_len [getm q 26]]] [eq [r_words_get c [getm q 26] interface_index] id]] 0 'compute entry interfaces differ'] [set interface_index [add interface_index 1]]]]
+  ]]
+  [r_c_need q [eq interface_index [r_words_len [getm q 26]]] 0 'compute surplus entry interfaces']
+  [r_c_need q [eq [get64 [getm [getm q 20] 0] 0] [get64 [getm [getm q 21] 0] 0]] 0 'compute storage decorations differ']
+  [for index 0 [len [getm [getm q 20] 1]] [[let key [getm [getm [getm q 20] 1] index]] [if [ne key nil] [[r_c_need q [ne [r_map_find c [getm q 21] key] r_none] 0 'compute storage decorations differ']]]]]
+  [let function_words 0] [for index 0 [r_refvec_len [getm module 6]] [[let actual [getm [r_sp_function module index] 0]] [set function_words [add function_words [sub [get64 actual 32] [get64 actual 24]]]]]] [r_c_need q [le function_words 4194304] 0 'compute function word budget exceeded'] [ret]
+ ]]
+])

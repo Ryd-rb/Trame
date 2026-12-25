@@ -1,0 +1,16 @@
+!s2 (name RecoveryControlComputeBinary decls [
+ [fn r_control_compute_binary v [c:m] [
+  [let source [r_dc_read c [r_dc_app] [r_dc_compute] [r_dc_graphics]]] [r_compute_source source] [let plan [r_device_plan source]] [let words [div [len plan] 8]]
+  [r_test c [both [eq [get64 plan 0] 0x314e414c50415254] [both [eq [get64 plan 8] 10] [eq [get64 plan 24] 2]]] 'independent source graph plan signature/version/array count']
+  [r_test c [both [eq [get64 plan 32] 0] [both [eq [get64 plan 48] 1] [both [eq [get64 plan 80] 1] [both [eq [get64 plan 96] 1] [both [eq [get64 plan 112] 1] [both [eq [get64 plan 136] 58] [eq [get64 plan 208] words]]]]]]] 'independent source graph plan header/table bounds'] [drop plan] [r_device_drop source]
+  [let fixture [r_cc_fixture c]] [let binary [getm fixture 0]] [let offsets [getm fixture 1]] [r_cc_modules c binary -]
+  [let wrong [r_bytes_copy c binary 0 [len binary]]] [put32 wrong [add [get64 offsets 0] 12] 896] [r_cc_binary_bad c wrong 'private command/fault extent mutation accepted'] [drop wrong]
+  [let redirected [r_bytes_copy c binary 0 [len binary]]] [put32 redirected [add [get64 offsets 8] 4] 13] [r_cc_binary_bad c redirected 'fuel initializer redirected to private storage accepted'] [drop redirected]
+  [let cold [r_alloc c [add [len binary] 4]]] [let before_end [sub [len binary] 4]] [copy cold 0 binary 0 before_end] [put32 cold before_end 0x000100ff] [copy cold [add before_end 4] binary before_end 4] [r_cc_binary_bad c cold 'extra cold instruction after compute return accepted'] [drop cold]
+  [let capability [r_bytes_copy c binary 0 [len binary]]] [put32 capability 24 11] [r_cc_binary_bad c capability 'changed mandatory Shader capability accepted'] [drop capability]
+  [let entry [r_bytes_copy c binary 0 [len binary]]] [put32 entry 76 0x6e696178] [r_cc_binary_bad c entry 'compute exported entry name substitution accepted'] [drop entry]
+  [let extra [r_refs c 1]] [attempt [r_cc_modules c binary +] extra] [r_test c [ne [getm extra 0] nil] 'surplus compute entry module accepted'] [drop extra]
+  [let missing [r_dc_read c [r_dc_app] [r_dc_compute] [r_dc_graphics]]] [let modules [r_refvec c 0 0]] [let caught [r_refs c 1]] [attempt [r_verify_compute_modules missing modules] caught] [r_test c [ne [getm caught 0] nil] 'missing compute entry module accepted'] [drop caught] [r_refvec_drop modules] [r_device_drop missing]
+  [r_cc_fixture_drop fixture] [ret]
+ ]]
+])

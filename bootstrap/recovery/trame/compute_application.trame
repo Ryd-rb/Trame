@@ -1,0 +1,85 @@
+!s2 (name RecoveryComputeApplication decls [
+ [fn r_c_partition v [c:m parts:m bytes:m lengths:m] [
+  [let count [div [len lengths] 8]] [let cursor 0]
+  [for index 0 count [
+   [let extent [get64 lengths [mul index 8]]] [r_need c [both [gt extent 0] [both [le extent 4194304] [le extent [sub [len bytes] cursor]]]] r_invalid index cursor 'application source partition outside original bytes']
+   [r_refvec_push c parts [r_bytes_copy c bytes cursor extent]] [set cursor [add cursor extent]]
+  ]]
+  [r_need c [eq cursor [len bytes]] r_invalid 0 cursor 'application original source partition leaves trailing bytes'] [ret]
+ ]]
+ [fn r_application_parts_drop v [c:m parts:m] [[if [eq parts nil] [[ret]]] [for index 0 [r_refvec_len parts] [[drop [r_refvec_get c parts index]]]] [r_refvec_drop parts] [ret]]]
+ [fn r_application_parts m [c:m bytes:m lengths:m] [
+  [r_need c [eq [rem [len lengths] 8] 0] r_invalid 0 0 'application length words truncated'] [let count [div [len lengths] 8]] [r_need c [both [ge count 3] [le count 68]] r_invalid 0 0 'application source part count outside3..68']
+  [let parts [r_refvec c count count]] [let caught [r_refs c 1]] [attempt [r_c_partition c parts bytes lengths] caught] [let problem [getm caught 0]] [drop caught] [if [ne problem nil] [[r_application_parts_drop c parts] [raise problem]]] [return parts]
+ ]]
+ [fn r_application_inputs m [c:m] [
+  [let input [r_refs c 9]] [putm input 0 c] [putm input 1 [r_refvec c 4 68]] [putm input 3 [r_bytes_copy c 'main' 0 4]] [putm input 6 [r_alloc c 16]] [putm input 7 [r_words c 4 64]] [putm input 8 [r_words c 4 131070]] [return input]
+ ]]
+ [fn r_application_inputs_drop v [input:m] [
+  [if [eq input nil] [[ret]]] [r_application_parts_drop [getm input 0] [getm input 1]] [drop [getm input 2]] [drop [getm input 3]] [drop [getm input 4]] [drop [getm input 5]] [drop [getm input 6]] [r_buffer_drop [getm input 7]] [r_buffer_drop [getm input 8]] [drop input] [ret]
+ ]]
+ [fn r_c_bound_input v [input:m reader:m parts:m selected_player:m] [
+  [let c [getm input 0]] [let count [r_refvec_len parts]] [let p [getm reader 2]] [let profile [get64 [getm reader 4] 16]]
+  [r_need c [either [eq profile 97] [eq profile 100]] r_invalid 0 0 'application root profile differs'] [let declarations [r_field p [r_root p] 'kernels']] [r_list p declarations] [let kernels [r_node_get p declarations 48]] [let ordinary [add kernels 3]] [let guide [eq count [add ordinary 1]]]
+  [r_need c [both [either [eq count ordinary] guide] [either [not guide] [eq profile 97]]] r_invalid 0 0 'application source count/order differs']
+  [r_compare_bytes c [r_refvec_get c parts [sub count 1]] selected_player 'independently selected frozen runtime']
+  [put64 [getm input 6] 0 [select [eq profile 97] 1 0]]
+  [for index 0 [add kernels 2] [[let raw [r_refvec_get c parts index]] [r_refvec_push c [getm input 1] [r_bytes_copy c raw 0 [len raw]]]]]
+  [if guide [[let raw [r_refvec_get c parts [add kernels 2]]] [putm input 2 [r_bytes_copy c raw 0 [len raw]]]]] [ret]
+ ]]
+ [fn r_bound_application_inputs m [c:m parts:m selected_player:m] [
+  [r_need c [ge [r_refvec_len parts] 4] r_invalid 0 0 'application package lacks runtime source'] [let reader [r_v2_decode c [r_refvec_get c parts 0]]] [let input [r_application_inputs c]] [let caught [r_refs c 1]]
+  [attempt [r_c_bound_input input reader parts selected_player] caught] [let problem [getm caught 0]] [drop caught] [r_v2_drop reader] [if [ne problem nil] [[r_application_inputs_drop input] [raise problem]]] [return input]
+ ]]
+ [fn r_c_branch_inventory v [program:m cpu rows:m] [
+  [let c [getm program 0]]
+  [for function_index 0 cpu [
+   [let function [r_function program function_index]] [for block_index 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function block_index]] [let instructions [getm block 3]] [for index 0 [r_refvec_len instructions] [
+     [let instruction [getm [r_refvec_get c instructions index] 0]] [if [eq [get64 instruction r_ins_opcode] 5] [[r_need c [lt [r_words_len rows] 65535] r_unsupported 0 0 'application CPU branch inventory exceeds65535'] [let appended [r_words_push c rows [get64 instruction r_ins_word]]]]]
+    ]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_application_branch_words m [program:m cpu] [
+  [let c [getm program 0]] [r_need c [le cpu [r_refvec_len [getm program 4]]] r_invalid 0 0 'application CPU scope exceeds source'] [let rows [r_words c 8 65536]] [let caught [r_refs c 1]] [attempt [r_c_branch_inventory program cpu rows] caught] [let problem [getm caught 0]] [drop caught] [if [ne problem nil] [[r_buffer_drop rows] [raise problem]]]
+  [let sorted [r_buffer_finish c rows]] [let count [div [len sorted] 8]] [let scratch [r_alloc c [len sorted]]] [let width 1]
+  [while [lt width count] [
+   [let first 0] [while [lt first count] [
+    [let middle [r_min count [add first width]]] [let past [r_min count [add middle width]]] [let left first] [let right middle]
+    [for position first past [
+     [let take_left [lt left middle]] [if [both take_left [lt right past]] [[set take_left [le [get64 sorted [mul left 8]] [get64 sorted [mul right 8]]]]]]
+     [if take_left [[put64 scratch [mul position 8] [get64 sorted [mul left 8]]] [set left [add left 1]]] [[put64 scratch [mul position 8] [get64 sorted [mul right 8]]] [set right [add right 1]]]]
+    ]] [set first past]
+   ]] [let swap sorted] [set sorted scratch] [set scratch swap] [set width [mul width 2]]
+  ]] [drop scratch] [return sorted]
+ ]]
+ [fn r_c_application_plan m [ordinary:m input:m program:m cpu] [
+  [let mode [get64 [getm input 6] 8]] [let c [getm input 0]]
+  [r_need c [both [eq [rem [len ordinary] 8] 0] [both [ge [len ordinary] 256] [both [ne [getm input 4] nil] [ne [getm input 5] nil]]]] r_internal 0 0 'application feedback plan lacks source bindings'] [r_need c [both [eq [len [getm input 4]] 64] [eq [len [getm input 5]] 64]] r_internal 0 0 'application feedback digest extent differs']
+  [r_need c [both [eq [rem [r_words_len [getm input 7]] 4] 0] [eq [rem [r_words_len [getm input 8]] 2] 0]] r_internal 0 0 'application run/branch row storage is incomplete']
+  [let branches [r_application_branch_words program cpu]] [let count [div [len branches] 8]] [drop branches] [if [eq mode 2] [[r_need c [eq count [div [r_words_len [getm input 8]] 2]] r_invalid 0 0 'feedback branch rows differ from full CPU source inventory']]]
+  [let extent [add [add [len ordinary] 128] [r_buffer_len [getm input 7]]]] [let out [r_alloc c extent]] [copy out 0 ordinary 0 [len ordinary]] [put64 out 216 mode] [put64 out 224 count] [put64 out 232 [div [r_words_len [getm input 7]] 4]] [put64 out 240 [div [len ordinary] 8]]
+  [copy out [len ordinary] [getm input 4] 0 64] [copy out [add [len ordinary] 64] [getm input 5] 0 64] [copy out [add [len ordinary] 128] [getm [getm input 7] 1] 0 [r_buffer_len [getm input 7]]] [put64 out 16 [div extent 8]] [return out]
+ ]]
+ [fn r_application_plan m [ordinary:m input:m program:m cpu] [
+  [if [eq [get64 [getm input 6] 8] 0] [[return ordinary]]] [let caught [r_refs [getm input 0] 1]] [let out [attempt [r_c_application_plan ordinary input program cpu] caught]] [let problem [getm caught 0]] [drop caught] [drop ordinary] [if [ne problem nil] [[raise problem]]] [return out]
+ ]]
+ [fn r_c_payload_take m [c:m bytes:m cursor:m maximum] [
+  [let at [get64 cursor 0]] [r_need c [ge [sub [len bytes] at] 8] r_invalid 0 at 'application payload length truncated'] [let count [get64 bytes at]] [set at [add at 8]] [put64 cursor 0 at]
+  [r_need c [both [le count maximum] [le count [sub [len bytes] at]]] r_invalid 0 at 'application payload member outside complete section'] [let member [slice bytes at count]] [put64 cursor 0 [add at count]] [return member]
+ ]]
+ [fn r_c_payload_check v [q:m bytes:m] [
+  [let source [getm q 1]] [let c [getm q 0]] [r_need c [not [r_d_surface source]] r_invalid 0 0 'device payload requires !d2'] [r_compute_source source] [let cursor [r_c_own q [r_alloc c 8] 0]]
+  [let plan [r_c_own q [r_c_payload_take c bytes cursor 1048576] 0]] [let graphics [r_c_own q [r_c_payload_take c bytes cursor 4194304] 0]] [let shader [r_c_own q [r_decode_spirv c graphics -] 5]] [let reads [r_c_own q [r_g_correspondence c [getm source 17] shader] 0]] [r_c_release q reads] [r_c_release q shader]
+  [let count [add [r_refvec_len [getm source 12]] [select [ne [get64 [getm source 1] 32] 0] 1 0]]] [r_need c [le count 256] r_invalid 0 0 'compute entries plus TrameDraw exceed256'] [let modules [r_c_own q [r_refvec c count count] 4]]
+  [for index 0 count [[r_refvec_push c modules [r_c_own q [r_c_payload_take c bytes cursor 20971520] 0]]]] [r_need c [eq [get64 cursor 0] [len bytes]] r_invalid 0 [get64 cursor 0] 'application payload has trailing or surplus modules'] [r_verify_compute_modules source modules]
+  [let expected [r_c_own q [r_device_plan source] 0]] [r_compare_bytes c plan expected 'original device graph plan'] [ret]
+ ]]
+ [fn r_c_payload v [source:m bytes:m] [
+  [let c [getm source 0]] [let q [r_refs c 26]] [putm q 0 c] [putm q 1 source] [putm q 25 [r_refvec c 8 512]] [let caught [r_refs c 1]] [attempt [r_c_payload_check q bytes] caught] [let problem [getm caught 0]] [drop caught] [r_c_clear q] [drop q] [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+ [fn r_verify_device_payload m [c:m parts:m bytes:m root_stem:m] [
+  [let source [r_device_read c parts root_stem]] [let caught [r_refs c 1]] [attempt [r_c_payload source bytes] caught] [let problem [getm caught 0]] [drop caught] [if [ne problem nil] [[r_device_drop source] [raise problem]]] [return source]
+ ]]
+])

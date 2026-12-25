@@ -1,0 +1,49 @@
+!s2 (name RecoveryControlComputeApplication decls [
+ [fn r_cc_parts_bad v [c:m raw:m lengths:m detail:m] [
+  [let caught [r_refs c 1]] [let parts [attempt [r_application_parts c raw lengths] caught]] [if [ne parts nil] [[r_application_parts_drop c parts]]] [r_test c [ne [getm caught 0] nil] detail] [drop caught] [ret]
+ ]]
+ [fn r_cc_bound_bad v [c:m parts:m selected:m detail:m] [
+  [let caught [r_refs c 1]] [let input [attempt [r_bound_application_inputs c parts selected] caught]] [r_application_inputs_drop input] [r_test c [ne [getm caught 0] nil] detail] [drop caught] [ret]
+ ]]
+ [fn r_cc_branch_program m [c:m] [
+  [let program [r_refs c 5]] [putm program 0 c] [putm program 4 [r_refvec c 2 2]]
+  [for index 0 2 [
+   [let function [r_refs c 7]] [r_refvec_push c [getm program 4] function] [putm function 6 [r_refvec c 1 1]] [let block [r_refs c 4]] [r_refvec_push c [getm function 6] block] [putm block 3 [r_refvec c 2 2]]
+   [for position 0 2 [[let instruction [r_refs c 1]] [r_refvec_push c [getm block 3] instruction] [let fields [r_alloc c 80]] [putm instruction 0 fields] [put64 fields r_ins_opcode [select [both [eq index 1] [eq position 1]] 1 5]] [put64 fields r_ins_word [select [eq index 0] [select [eq position 0] 9 2] 7]]]]
+  ]] [return program]
+ ]]
+ [fn r_cc_branch_drop v [program:m] [
+  [let c [getm program 0]] [for index 0 2 [[let function [r_function program index]] [let block [r_block program function 0]] [for position 0 2 [[let instruction [r_refvec_get c [getm block 3] position]] [drop [getm instruction 0]] [drop instruction]]] [r_refvec_drop [getm block 3]] [drop block] [r_refvec_drop [getm function 6]] [drop function]]] [r_refvec_drop [getm program 4]] [drop program] [ret]
+ ]]
+ [fn r_control_compute_application v [c:m] [
+  [let lengths [r_alloc c 24]] [for index 0 3 [[put64 lengths [mul index 8] 1]]] [let parts [r_application_parts c 'abc' lengths]] [r_test c [both [eq [r_refvec_len parts] 3] [r_bytes_equal [r_refvec_get c parts 2] 'c']] 'exact three-part source slicing'] [r_application_parts_drop c parts]
+  [r_cc_parts_bad c 'abcd' lengths 'application source trailing byte accepted'] [put64 lengths 8 0] [r_cc_parts_bad c 'abc' lengths 'zero original source partition accepted'] [put64 lengths 8 4194305] [r_cc_parts_bad c 'abc' lengths 'source part above4MiB accepted'] [put64 lengths 8 3] [r_cc_parts_bad c 'abc' lengths 'source partition beyond complete original bytes accepted'] [drop lengths]
+  [r_cc_parts_bad c '' '' 'application part count below3 accepted'] [r_cc_parts_bad c '' 'x' 'partial application length word accepted']
+  [let inputs [r_dc_parts c [r_dc_app] [r_dc_compute] [r_dc_graphics]]] [r_refvec_push c inputs 'selected runtime'] [let input [r_bound_application_inputs c inputs 'selected runtime']]
+  [r_test c [both [eq [r_refvec_len [getm input 1]] 3] [both [eq [get64 [getm input 6] 0] 0] [both [eq [getm input 2] nil] [r_bytes_equal [getm input 3] 'main']]]] 'bound application subject/runtime separation'] [r_application_inputs_drop input]
+  [r_cc_bound_bad c inputs 'substituted runtime' 'independently selected runtime substitution accepted'] [r_refvec_push c inputs 'selected runtime'] [r_cc_bound_bad c inputs 'selected runtime' 'device source accepted a guide or surplus part'] [r_refvec_drop inputs]
+  [let original [r_bytes_copy c [r_dc_app] 0 [len [r_dc_app]]]] [let copied_parts [r_dc_parts c original [r_dc_compute] [r_dc_graphics]]] [r_refvec_push c copied_parts 'selected runtime'] [let copied [r_bound_application_inputs c copied_parts 'selected runtime']]
+  [put8 original 0 88] [drop original] [r_refvec_drop copied_parts] [r_test c [r_bytes_equal [r_refvec_get c [getm copied 1] 0] [r_dc_app]] 'application inputs do not own an exact independent copy of original subjects'] [r_application_inputs_drop copied]
+  [let surface [r_refvec c 5 5]] [r_refvec_push c surface [r_dc_surface]] [r_refvec_push c surface [r_dc_cpu]] [r_refvec_push c surface [r_dc_graphics]] [r_refvec_push c surface 'guide'] [r_refvec_push c surface 'selected runtime'] [let bound [r_bound_application_inputs c surface 'selected runtime']]
+  [r_test c [both [ne [get64 [getm bound 6] 0] 0] [both [r_bytes_equal [getm bound 2] 'guide'] [eq [r_refvec_len [getm bound 1]] 3]]] 'surface guide kept outside source subjects and runtime'] [r_application_inputs_drop bound] [r_refvec_drop surface]
+  [let program [r_cc_branch_program c]] [let branches [r_application_branch_words program 2]] [r_test c [both [eq [len branches] 24] [both [eq [get64 branches 0] 2] [both [eq [get64 branches 8] 7] [eq [get64 branches 16] 9]]]] 'complete CPU branch inventory sorted across cold functions'] [drop branches]
+  [let first [r_application_branch_words program 1]] [r_test c [both [eq [len first] 16] [both [eq [get64 first 0] 2] [eq [get64 first 8] 9]]] 'CPU scope excludes runtime branch inventory'] [drop first]
+  [let caught [r_refs c 1]] [let excessive [attempt [r_application_branch_words program 3] caught]] [drop excessive] [r_test c [ne [getm caught 0] nil] 'application CPU scope beyond original functions accepted']
+  [let feedback [r_application_inputs c]] [let ordinary [r_alloc c 256]] [let same [r_application_plan ordinary feedback program 2]] [r_test c [eq same ordinary] 'mode-zero application plan changes ownership/bytes'] [drop same]
+  [putm feedback 4 [r_bytes_copy c '0000000000000000000000000000000000000000000000000000000000000000' 0 64]] [putm feedback 5 [r_bytes_copy c 'ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff' 0 64]] [put64 [getm feedback 6] 8 1]
+  [for index 0 4 [[let appended [r_words_push c [getm feedback 7] [select [eq index 2] 4096 index]]]]]
+  [let training [r_application_plan [r_alloc c 256] feedback program 2]] [r_test c [both [eq [len training] 416] [both [eq [get64 training 16] 52] [both [eq [get64 training 216] 1] [both [eq [get64 training 224] 3] [both [eq [get64 training 232] 1] [eq [get64 training 240] 32]]]]]] 'application training plan append-only word schema'] [r_test c [eq [get8 training 320] 102] 'application sizes digest lost exact bytes'] [r_test c [eq [get64 training 400] 4096] 'application run row lost full u64 values'] [drop training]
+  [put64 [getm feedback 6] 8 2] [let failed_plan [r_alloc c 256]] [let refused [attempt [r_application_plan failed_plan feedback program 2] caught]] [drop refused] [r_test c [ne [getm caught 0] nil] 'feedback with missing branch rows accepted']
+  [for index 0 6 [[let appended [r_words_push c [getm feedback 8] index]]]] [let exact [r_application_plan [r_alloc c 256] feedback program 2]] [r_test c [eq [get64 exact 216] 2] 'feedback mode lost from exact plan'] [drop exact]
+  [r_application_inputs_drop feedback] [r_cc_branch_drop program] [drop caught] [ret]
+ ]]
+ [fn r_cc_payload_bounds v [c:m] [
+  [let cursor [r_alloc c 8]] [let bytes [r_alloc c 11]] [put64 bytes 0 3] [put8 bytes 8 65] [put8 bytes 9 66] [put8 bytes 10 67] [let member [r_c_payload_take c bytes cursor 3]] [r_test c [both [eq [get64 cursor 0] 11] [r_bytes_equal member 'ABC']] 'payload member complete bounded section'] [drop member]
+  [let caught [r_refs c 1]] [let truncated [attempt [r_c_payload_take c bytes cursor 3] caught]] [drop truncated] [r_test c [ne [getm caught 0] nil] 'payload truncated length accepted']
+  [put64 cursor 0 0] [let excessive [attempt [r_c_payload_take c bytes cursor 2] caught]] [drop excessive] [r_test c [ne [getm caught 0] nil] 'payload member above allowed maximum accepted']
+  [put64 cursor 0 0] [put64 bytes 0 4] [let outside [attempt [r_c_payload_take c bytes cursor 4] caught]] [drop outside] [r_test c [ne [getm caught 0] nil] 'payload member beyond complete section accepted']
+  [let parts [r_dc_parts c [r_dc_app] [r_dc_compute] [r_dc_graphics]]] [let missing [attempt [r_verify_device_payload c parts '' 'main'] caught]] [r_device_drop missing] [r_test c [ne [getm caught 0] nil] 'device payload without complete plan accepted'] [r_refvec_drop parts]
+  [let surface [r_dc_parts c [r_dc_surface] [r_dc_cpu] [r_dc_graphics]]] [let wrong_profile [attempt [r_verify_device_payload c surface '' 'main'] caught]] [r_device_drop wrong_profile] [r_test c [ne [getm caught 0] nil] 'device payload accepted surface profile'] [r_refvec_drop surface]
+  [drop bytes] [drop cursor] [drop caught] [ret]
+ ]]
+])

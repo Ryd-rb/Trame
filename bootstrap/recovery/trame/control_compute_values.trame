@@ -1,0 +1,30 @@
+!s2 (name RecoveryControlComputeValues decls [
+ [fn r_cc_u32 v [c:m out:m word] [[r_need c [le word 0xffffffff] r_internal 0 word 'compute control word overflow'] [for byte 0 4 [[r_buffer_byte c out [and [lsr word [mul byte 8]] 255]]]] [ret]]]
+ [fn r_cc_emit v [c:m out:m opcode count a b d e f h j] [
+  [r_cc_u32 c out [or [shl [add count 1] 16] opcode]] [if [gt count 0] [[r_cc_u32 c out a]]] [if [gt count 1] [[r_cc_u32 c out b]]] [if [gt count 2] [[r_cc_u32 c out d]]] [if [gt count 3] [[r_cc_u32 c out e]]] [if [gt count 4] [[r_cc_u32 c out f]]] [if [gt count 5] [[r_cc_u32 c out h]]] [if [gt count 6] [[r_cc_u32 c out j]]] [ret]
+ ]]
+ [fn r_cc_fixture m [c:m] [
+  [let fixture [r_refs c 2]] [putm fixture 1 [r_alloc c 16]] [let out [r_buffer c 512 4096]]
+  [r_cc_u32 c out 0x07230203] [r_cc_u32 c out 0x00010300] [r_cc_u32 c out 0] [r_cc_u32 c out 18] [r_cc_u32 c out 0]
+  [r_cc_emit c out 17 1 1 0 0 0 0 0 0] [r_cc_emit c out 11 5 5 0x4c534c47 0x6474732e 0x3035342e 0 0 0] [r_cc_emit c out 14 2 0 1 0 0 0 0 0] [r_cc_emit c out 15 4 5 16 0x6e69616d 0 0 0 0] [r_cc_emit c out 16 5 16 17 1 1 1 0 0]
+  [r_cc_emit c out 71 3 8 6 4 0 0 0 0] [r_cc_emit c out 71 2 9 2 0 0 0 0 0] [r_cc_emit c out 72 4 9 0 35 0 0 0 0] [r_cc_emit c out 71 3 13 34 0 0 0 0 0] [r_cc_emit c out 71 3 13 33 2 0 0 0 0]
+  [r_cc_emit c out 19 1 1 0 0 0 0 0 0] [r_cc_emit c out 21 3 2 32 1 0 0 0 0] [r_cc_emit c out 20 1 3 0 0 0 0 0 0] [r_cc_emit c out 23 3 4 2 3 0 0 0 0]
+  [put64 [getm fixture 1] 0 [r_buffer_len out]] [r_cc_emit c out 43 3 2 7 897 0 0 0 0] [r_cc_emit c out 28 3 8 2 7 0 0 0 0] [r_cc_emit c out 30 2 9 8 0 0 0 0 0] [r_cc_emit c out 32 3 10 12 9 0 0 0 0] [r_cc_emit c out 32 3 11 6 2 0 0 0 0] [r_cc_emit c out 33 2 12 1 0 0 0 0 0]
+  [r_cc_emit c out 59 3 10 13 12 0 0 0 0] [r_cc_emit c out 59 3 11 14 6 0 0 0 0] [r_cc_emit c out 43 3 2 15 0 0 0 0 0] [r_cc_emit c out 54 4 1 16 0 12 0 0 0] [r_cc_emit c out 248 1 17 0 0 0 0 0 0]
+  [put64 [getm fixture 1] 8 [r_buffer_len out]] [r_cc_emit c out 62 2 14 15 0 0 0 0 0] [r_cc_emit c out 253 0 0 0 0 0 0 0 0] [r_cc_emit c out 56 0 0 0 0 0 0 0 0] [putm fixture 0 [r_buffer_finish c out]] [return fixture]
+ ]]
+ [fn r_cc_fixture_drop v [fixture:m] [[drop [getm fixture 0]] [drop [getm fixture 1]] [drop fixture] [ret]]]
+ [fn r_cc_source v [c:m app:m compute:m] [
+  [let source [r_dc_read c app compute [r_dc_graphics]]] [let caught [r_refs c 1]] [attempt [r_compute_source source] caught] [let problem [getm caught 0]] [drop caught] [r_device_drop source] [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+ [fn r_cc_source_bad v [c:m compute:m detail:m] [
+  [let caught [r_refs c 1]] [attempt [r_cc_source c [r_dc_app] compute] caught] [let problem [getm caught 0]] [drop caught] [r_test c [ne problem nil] detail] [r_test c [eq [get64 [getm problem 0] 0] r_invalid] 'compute source negative returned a non-source failure'] [ret]
+ ]]
+ [fn r_cc_modules v [c:m binary:m extra:b] [
+  [let source [r_dc_read c [r_dc_app] [r_dc_compute] [r_dc_graphics]]] [let modules [r_refvec c 2 2]] [r_refvec_push c modules binary] [if extra [[r_refvec_push c modules binary]]]
+  [let caught [r_refs c 1]] [attempt [r_verify_compute_modules source modules] caught] [let problem [getm caught 0]] [drop caught] [r_refvec_drop modules] [r_device_drop source] [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+ [fn r_cc_binary_bad v [c:m binary:m detail:m] [
+  [let caught [r_refs c 1]] [attempt [r_cc_modules c binary -] caught] [let problem [getm caught 0]] [drop caught] [r_test c [ne problem nil] detail] [r_test c [eq [get64 [getm problem 0] 0] r_invalid] 'compute binary negative returned a non-source failure'] [ret]
+ ]]
+])
