@@ -4,7 +4,15 @@ This is a **partial mathematical proof library**, not proved functions, a
 proved compiler, source equivalence or a release certificate. The existing
 Trame `trame.derivation/1` kernel checks the exact compact goal/problem/
 derivation artifacts. These packages do not modify compiler or checker
-executable sources. Root counts are local mathematical statements, not coverage counts.
+executable sources. Root counts are local mathematical statements, not
+coverage counts.
+
+**Integrated checkpoint through `e2afa7db0af0f6df2e6480ecf9018f63a0ca0570`:**
+**24,989 replayed mathematical statements** (744 prior/local + 24,245
+C0-bound). This is not a percentage, a count of unique theorems, executable
+functions or whole-program site coverage. Aggregate assembly, concrete
+history joins and source/machine gates remain open. No C1, runtime
+qualification, certification or release claim follows.
 
 | Slice | Checked static roots | Scope |
 |---|---:|---|
@@ -80,117 +88,186 @@ this digest is not a protected installation or an emitter-correctness proof.
 Resolve and validate the actual checker and immutable input references for
 any replay.
 
-## Generated components and integrated replay
+## Prior/local generated components
 
-This index covers the tracked integration at
-`8a1219ebcfab8c44a3eee1191680015f1422b95c`, with compiler source subject
-`6080ea2d874b780df47a1633ca994de011b37029`. The independently selected
-components below add **345 replayed mathematical roots** to the 119 static
-roots: **464 local checked mathematical roots**, not 464 distinct program
-behaviors, proved functions or global compiler completion. Component guides'
-"not built/tested by the author" statements describe those authors' work;
-they do not negate the integration owner's subsequent kernel replays.
+The earlier 464-root checkpoint comprises the 119 static roots above plus
+36 opcode, 12 classifier, 72 safe scalar-envelope, 30 memory-helper,
+36 conditional xbytes and 159 mask-decomposition roots. The next five rows
+add 280, giving **744 prior/local mathematical roots**, including named
+premise links; aggregate assembly and source bridges remain open.
+Each linked guide supplies its exact commands, controls and exclusions.
 
-| Component | Independent obligation extraction and controls | Untrusted candidate and controls | Replayed local scope |
-|---|---|---|---|
-| Opcode | [obligations](obligations/README.md) | [opcode_candidate](opcode_candidate/README.md) | 36 opcode statements |
-| Classifiers | [classifier_obligations](classifier_obligations/README.md) | [classifier_candidate](classifier_candidate/README.md) | 12 byte/classifier statements |
-| Scalar envelopes | [scalar_obligations](scalar_obligations/README.md) | [scalar_candidate](scalar_candidate/README.md) | 72 safe cast/shift type-envelope shapes |
-| Memory helpers | [memory_obligations](memory_obligations/README.md) | [memory_candidate](memory_candidate/README.md) | 30 helper arithmetic, effects and frame statements |
-| xbytes | [xbytes_obligations](xbytes_obligations/README.md) | [xbytes_candidate](xbytes_candidate/README.md) | 36 conditional control/memory statements, not full byte-content correctness |
-| Mask decomposition | [mask_obligations](mask_obligations/README.md) | [mask_candidate](mask_candidate/README.md) | 159 lane/range/nonvacuity statements; source operand-to-bit bridge remains open |
+| Independent obligations / public scope | Untrusted constructor | Replayed roots |
+|---|---|---:|
+| [Opcode](obligations/README.md) | [opcode_candidate](opcode_candidate/README.md) | 36 |
+| [Classifiers](classifier_obligations/README.md) | [classifier_candidate](classifier_candidate/README.md) | 12 |
+| [Scalar envelopes](scalar_obligations/README.md) | [scalar_candidate](scalar_candidate/README.md) | 72 |
+| [Memory helpers](memory_obligations/README.md) | [memory_candidate](memory_candidate/README.md) | 30 |
+| [Conditional xbytes](xbytes_obligations/README.md) | [xbytes_candidate](xbytes_candidate/README.md) | 36 |
+| [Mask decomposition](mask_obligations/README.md) | [mask_candidate](mask_candidate/README.md) | 159 |
+| [P39 literal division](division_obligations/README.md) | [division_candidate](division_candidate/README.md) | 32 |
+| [P31 guarded scalars](guard_obligations/README.md) | [guard_candidate](guard_candidate/README.md) | 23 |
+| [P35 arithmetic](arithmetic_obligations/README.md) | [arithmetic_candidate](arithmetic_candidate/README.md) | 10 |
+| [Bit splitting](bit_split_obligations/README.md) | [bit_split_candidate](bit_split_candidate/README.md) | 79 |
+| [Radix chains](radix_chain_obligations/README.md) | [radix_chain_candidate](radix_chain_candidate/README.md) | 136 |
 
-The 72 safe scalar shapes have **559 local site instantiations**; these are
-not 559 additional roots. The other **202 narrowing/shift sites** map to
-**17 generic negative goals** whose type-envelope hypotheses admit a
-countervaluation. Those goals cannot be proved unchanged and are unusable
-as safety evidence for those sites. They are not program counterexamples:
-actual source guards, caller facts and invariants require separate proofs.
-Mask decomposition lemmas do not by themselves close any such source site.
+Scope is narrower than the inventories: the 72 safe scalar shapes have
+559 local instantiations; 17 generic negative goals remain unusable for the
+other 202 narrowing/shift sites. They admit countervaluations under their
+full type envelopes, not established program counterexamples. P31 attempted
+125 guard sites: 13 sites and 23 unique goals checked, 112 unresolved,
+within the broader 761-site scalar inventory. Its contextual proofs do not
+make the original generic negative goals true. P35 replay covers eight
+shards with ten selected shapes, out of 523 shapes over 2,801 sites.
+The [earlier byte generator](generator/README.md) reproduces the existing
+five-root / 1,036-node bytes package and adds no roots to these totals.
 
-The earlier [byte generator](generator/README.md) reproduces the existing
-five-root / 1,036-node bytes candidate; it adds no roots to these totals.
+## Separately selected development C0
 
-### Reproduce from independent goals
+The following 24,245 local mathematical roots are bound to a separately
+selected development C0. Its external `check-bound` observation is
+`check-bound-original-inputs`, **development-pass only**. The source base
+remains `6080ea2d874b780df47a1633ca994de011b37029`.
 
-Use each linked component guide for its exact standalone manifest, commands,
-limits and positive/negative controls; do not substitute a neighboring
-component's procedure or install its local manifest in the repository.
+| Selected artifact | SHA-256 |
+|---|---|
+| compiler.trc | `1345b6e96ea9939645e591467bd791b960eaa0b415ad126abc4d30377727fdff` |
+| C0 code.words | `acf044e3c649ac01bfaa793881152860506bb21120d4b22b51f1b358da991378` |
+| C0 program.exe | `96784fd9eeb4c65a23473a120452d33bafab7f699f71ac85bc5c48019133b641` |
 
-* Authenticate the original subject/semantics closure and independently
-  regenerate/check the selected obligations and complete site inventory.
-  Freeze the exact problem and goal bytes **before** candidate construction.
-  A candidate's supplied goals or success receipt cannot select its own claim.
-* Build in isolated fresh mirrors with the documented manifest-selected
-  closure. Bind startup provenance externally. Every executable, including
-  a controls/tests executable, needs its **own program/profile-specific source
-  packet input pin**, supplied to its `start check`; neither another program's
-  pin nor an executable digest is that input pin. Pack an entry-free library
-  where its guide requires profile 2; do not invent an executable entry.
-* Give the candidate the independently selected exact problem/goals. Preserve
-  those bytes, ordered roles and their actual digests; do not normalize,
-  rebind, weaken hypotheses, omit goals or reuse a result after any change.
-  Require new outputs, complete receipts, successful flush/exit and the
-  guides' independent regeneration, lifecycle and rejection controls.
-* Replay the exact final generated problem, goals and derivation with the
-  separately trusted read-only checker using the command in **Replay** above.
-  Require exit 0 and `format trame.derivation-result/1`, `status checked`,
-  `released ~`. Candidate controls are not inference checking; successful
-  construction or a matching reconstruction is not a proof verdict.
+Arrays are independently selected checked goal arrays; roots are their
+replayed statements, not distinct behaviors or complete source functions.
+Constructor reuse does not merge their problem bindings or open gates.
 
-The integrated replay counts above apply only to the selected mathematical
-judgments. They do not assert that every documented host fault-injection
-control has run, authenticate a new executable, or close source proof gates.
+| Independent obligations / interface | Untrusted constructor | Checked arrays | Replayed roots |
+|---|---|---:|---:|
+| [Selector refinement](selector_refinement/README.md) | [selector_candidate](selector_candidate/README.md) | 36 | 616 |
+| [Transfers](transfer_obligations/README.md) | [transfer_candidate](transfer_candidate/README.md) | 52 | 10,238 |
+| [CALL/RETURN](call_obligations/README.md) | [call_candidate](call_candidate/README.md) | 359 | 5,739 |
+| [Scalar steps](scalar_step_obligations/INTERFACE.md) | [scalar_step_candidate](scalar_step_candidate/README.md) | 127 | 2,028 |
+| [Selector traces](selector_trace_obligations/README.md) | [selector_trace_candidate](selector_trace_candidate/README.md) | 36 | 72 |
+| [Native SELECT](native_select_obligations/README.md) | [native_select_candidate](native_select_candidate/README.md) | 1 | 7 |
+| [Native fuel](native_fuel_obligations/README.md) | [native_fuel_candidate](native_fuel_candidate/README.md) | 1 | 6 |
+| [Conversions](conversion_obligations/INTERFACE.md) | [scalar_step_candidate](scalar_step_candidate/README.md) | 2 | 32 |
+| [Logical steps](logical_step_obligations/README.md) | [scalar_step_candidate](scalar_step_candidate/README.md) | 1 | 11 |
+| [Shift steps](shift_step_obligations/INTERFACE.md) | [scalar_step_candidate](scalar_step_candidate/README.md) | 7 | 102 |
+| [Division steps](division_step_obligations/INTERFACE.md) | [scalar_step_candidate](scalar_step_candidate/README.md) | 2 | 24 |
+| [Memory steps](memory_step_obligations/INTERFACE.md) | [memory_step_candidate](memory_step_candidate/README.md) | 49 | 49 |
+| [Pointer steps](pointer_step_obligations/INTERFACE.md) | [pointer_step_candidate](pointer_step_candidate/README.md) | 2 | 28 |
+| [Scalar traces](scalar_trace_obligations/README.md) | [selector_trace_candidate](selector_trace_candidate/README.md) | 35 | 70 |
+| [CALL pointers](call_pointer_obligations/README.md) | [call_candidate](call_candidate/README.md) | 324 | 5,172 |
+| [Edge pointers](edge_pointer_obligations/README.md) | [transfer_candidate](transfer_candidate/README.md) | 2 | 17 |
+| [Compact simulation](simulation_obligations/INTERFACE.md) | [simulation_candidate](simulation_candidate/README.md) | 1 | 2 |
+| [Native equality](native_equality_obligations/README.md) | [native_equality_candidate](native_equality_candidate/README.md) | 1 | 19 |
+| [Native branches](native_branch_obligations/INTERFACE.md) | [native_branch_candidate](native_branch_candidate/README.md) | 1 | 7 |
+| [Direct-CALL traces](scalar_call_trace_obligations/README.md) | [selector_trace_candidate](selector_trace_candidate/README.md) | 3 | 6 |
 
-## Source inventory and open gates
+### Boundaries that counts do not close
 
-The reconstructed [source-path inventory](source_paths/INTERFACE.md) has
-**219 sites and 75 edges, all open**, in its explicit two-module
-`encoder-scan/1` scope. It retains both branch arms, cold blocks, calls,
-operand origins and transfers; cycle classification is not termination or
-coverage. It must not be extrapolated to the complete `compiler.trc` census:
-**250 modules, 1,990 functions, 9,697 blocks and 41,906 sites including
-terminators**. Neither census nor structural typing discharges a source gate.
+* The 36 selector traces, 35 additional bounded pure scalar functions and
+  three direct-CALL traces (`lex_delimiter`, `wp_review_opt`, `wm_type`)
+  establish **model traces only**. The direct calls do not assume callee
+  results; that does not make them concrete native execution histories.
+* P59 closes only the two compact simulation roots. Both expanded history
+  goal/problem pairs (`history-step` and `history-instantiation`) remain
+  open. Actual history instantiation, family composition and aggregate
+  simulation are not supplied by the compact lemmas.
+* Pointer identity/offset transport and conditional joins do not establish
+  unconditional pointer-frame joins, allocation validity, liveness,
+  ownership, initialized memory or the required permissions.
+* Native inventories include 4,738 IF sites / 9,476 arms, 4,454 EQ sites and
+  1,735 SELECT sites. **Full native Bool-slot canonicality remains open**;
+  checking only a low byte is insufficient. These are boundary inventories,
+  not complete runtime-path or instruction-correctness coverage.
+* P56 inventories 7,309 pointer-bearing arms among 10,761 GO/IF arms;
+  its local roots do not close whole-program pointer state or memory safety.
+* Mask/split/radix arithmetic, helper effects/frames, division witnesses and
+  named premise links still need their actual source-operation, operand,
+  callee, state and machine bridges. Checked conditional hypotheses must be
+  discharged, not inserted as safety guards or treated as established facts.
 
-The inventory's existing open fields mean:
+## Reproduction and controls
 
-* **contract:** bind and prove the actual callee/function semantic contract;
-  equal source contract names are not that proof.
-* **definedness / effects:** prove reached operations' dynamic safety and
-  permitted state changes, including eager operands, memory identity,
-  grants, alignment, initialization and fault alternatives.
-* **transition / observation:** connect actual ordered edge/return operands,
-  successor states and observable payloads to their source semantics.
-* **coverage / termination:** cover every required branch/path and establish
-  progress/termination separately; no cold-code or assumed-unreachable waiver.
+Use the paired guides for exact program names, shard/array selection,
+CLI arguments, bounds and controls. Component manifests belong only in
+isolated fresh build mirrors as `bootstrap/host/tools.trc`; never overwrite
+the repository manifest. Start with externally bound startup provenance
+and independently selected source/product identities.
 
-Typed-denotation, source-to-term and conditional-callee bridges remain
-obligations even after their local arithmetic/functional-model roots replay.
-In particular memory-helper arithmetic witnesses do not establish a complete
-live/granted state (`full-nonvacuity` remains open); mask range proofs do not
-establish existence/uniqueness of the actual operand's bit decomposition,
-AND correspondence or eager definedness. Preserve the component records'
-open/unsupported/noncovered classifications. A scalar `OPEN.proof` entry
-means a selected provable envelope awaiting proof, not a closed program site;
-`OPEN.unprovable` means that envelope is false; `OPEN.unsupported` and
-`OPEN.noncovered` retain obligations untranslated by that slice.
+Common build/check forms, from the selected build mirror, are:
 
-## Still open
+```text
+START build PROGRAM NEW_EXECUTABLE PROGRAM_INPUT_PIN
+START check PROGRAM NEW_EXECUTABLE PROGRAM_INPUT_PIN
+START pack LIBRARY_PROGRAM NEW_PACKET LIBRARY_INPUT_PIN
+```
 
-* Independently generated complete compiler obligations from the exact
-  source, contracts, machine semantics and callers. The static selected goals and
-  partial source-bound extractors do not constitute that complete generator.
-* Checked source-to-term correspondence, including word operations, casts,
-  every block/edge/fault and return/error payload. Pure selector/word
-  theorems do not alone establish an executable function's correctness.
-* Establishing the caller and loop invariants for actual executions,
-  discharging the conditional summaries, complete path partitions,
-  readable initialized source bytes, nonwrapping pointers, alignment,
-  allocation extents, ownership/shares and termination/recovery obligations.
-* End-to-end source/encoding refinement, exact UM16 bytes and first errors,
-  complete accepted/rejected input coverage, objective binding and release
-  authority. The reserved complete 32-bit instruction-packing lemma is not
-  implemented in this library.
+Each executable, including a separate controls/tests program, needs its
+**own program/profile-specific input-packet pin** at build/check. Command,
+verifier and entry-free library profiles are 0, 1 and 2 respectively; a
+profile is not authority. Use the guide's `controls` subcommand or separately
+built controls executable. Pack profile-2 libraries where specified; do not
+invent entries. Program input pins are not executable digests, startup pins
+or another program's pin. Join/admit products before running them.
 
-No open obligation is silently assumed proved or weakened. The library is
-useful only for the exact explicit statements and dependencies it binds.
+From the original frozen source root, follow the extractor's documented
+emit/generate and check/regeneration commands against the independently
+selected original inputs and C0 where required. Preserve the complete site
+inventory, exclusions and open records. Freeze exact problem and goal bytes
+before candidate construction: a candidate does not select its own claims.
+For the externally selected C0, the existing independent interface is:
+
+```text
+recovery-verify check-bound SOURCES LENGTHS ORIGINAL_INPUT PRODUCT
+```
+
+Run the candidate with the guide's exact selected problem/goals, without
+normalization, rebinding, omitted roots or weakened hypotheses. Replay each
+final array/shard using the separately selected read-only checker:
+
+```text
+recovery-verify derivation PROBLEM GOALS DERIVATION
+```
+
+Require exit 0 and exactly
+`!1 (format trame.derivation-result/1 released ~ status checked)`.
+Retain input/tool pins, settings, start/end, exits, diagnostics and exact
+final bytes. Reuse integrated controls/results only for unchanged exact
+inputs/tools; otherwise rerun affected checks and dependents. Include the
+paired guides' binding, lifecycle and kernel-rejection controls. Candidate
+controls are not inference checking, and not every documented host
+fault-injection control is implied by these replay totals. Author-local
+"not tested" statements do not negate later owner-integrated replay, nor
+do later replay counts authorize a new tool, source revision or release.
+
+## Source inventory and remaining gates
+
+The [source-path inventory](source_paths/INTERFACE.md) retains **219 sites
+and 75 edges, all open**, in its two-module `encoder-scan/1` scope. The full
+`compiler.trc` census is **250 modules, 1,990 functions, 9,697 blocks and
+41,906 sites including terminators**. Neither census, exact byte matching,
+structural typing nor the root totals prove source gates:
+
+* **contract:** bind/prove actual function and callee semantics; equal names
+  do not bind semantic artifacts.
+* **definedness/effects:** dynamic safety, eager operands and faults,
+  valid memory, grants and permitted state changes.
+* **transition/observation:** actual ordered argument/return transport,
+  successor states and observable results, including errors.
+* **coverage/termination:** all required paths/arms and well-founded
+  progress, with no cold-code or assumed-unreachable exemption.
+
+Preserve `OPEN.proof`, `OPEN.unprovable`, `OPEN.unsupported` and
+`OPEN.noncovered` as the component-defined inventory classifications, not
+program-completion verdicts. Arithmetic nonvacuity witnesses do not create
+a complete live/granted state; `full-nonvacuity` and source denotation
+bridges remain separate obligations.
+
+Complete independently generated compiler obligations, actual caller/loop
+invariants, source-to-term and target refinement, concrete history joins,
+end-to-end bytes/first-error behavior, objective alignment and protected
+release authority remain open. Startup/compiler, shared host adapters,
+checker implementation and OS remain explicit trust premises. No local
+replay or matching generation removes those premises or proves the whole
+compiler. The reserved complete 32-bit instruction-packing lemma is not
+implemented in this library.
