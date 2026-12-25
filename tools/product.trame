@@ -18,10 +18,12 @@
   ]]
   [fn inv_foreign b [name:m] [
     [let path [t_ascii_lower name]]
-    [let ext [inv_extension path]]
-    [if [and [t_first path 'benchmarks/'] [t_word_in ext '.rs .cc .cpp .h .hpp .s .asm']] [[return -]]]
     [if [inv_retired path] [[return +]]]
-    [return [t_word_in ext '.cs .c .cc .cpp .h .hpp .s .asm .py .pyc .ps1 .psm1 .cmd .bat .sh .ts .tsx .wasm .ll .bc .lib .obj .o .a .dll .so']]
+    [if [t_word_in name '.gitattributes progress/.gitattributes .gitignore KIT-SHA256 design/SHA256SUMS progress/closed-01.tar.br'] [[return -]]]
+    [return [not [t_word_in [inv_extension name] '.trame .trc .json .log .md .txt .tsv']]]
+  ]]
+  [fn inv_archive b [path:m] [
+    [return [t_word_in [inv_extension path] '.um16 .wasm .bin .spv .sqlite .zip']]
   ]]
   [fn inv_evidence b [path:m] [
     [let parts [t_split path 47]]
@@ -142,7 +144,8 @@
     [if [or [t_first bytes '!s1 '] [t_first bytes '!w1 ']] [[ret]]]
     [if [t_first bytes '!s2 '] [
       [let host [or [t_first path 'bootstrap/host/'] [t_first path 'bootstrap/recovery/trame/']]]
-      [d_try [or host [or [t_first path 'bootstrap/verify/'] [t_first path 'tools/']]] 'unexpected structured host source' path]
+      [let reports [or [t_first path 'benchmarks/collections/results/'] [t_eq path 'bootstrap/rivo/x64/tests/disasm.trame']]]
+      [d_try [or reports [or host [or [t_first path 'bootstrap/verify/'] [t_first path 'tools/']]]] 'unexpected structured host source' path]
       [ret]
     ]]
     [let surface [t_first path 'bootstrap/surface/']]
@@ -226,9 +229,9 @@
     [for i 0 [len banned] [[let k [getm banned i]] [d_try [inv_retired k] 'missed dependency' k]]]
     [let allowed [t_split 'source.trame Cargo.toml.txt project/data.json site.wasm node.trc lib.rs.md' 32]]
     [for i 0 [len allowed] [[let k [getm allowed i]] [d_try [not [inv_retired k]] 'refused valid member' k]]]
-    [let extra [t_split 'tools/old.py bootstrap/host/hidden.cs scripts/run.ps1 bootstrap/verify/launch.cpp source/empty.s' 32]]
+    [let extra [t_split 'tools/old.py bootstrap/host/hidden.cs scripts/run.ps1 bootstrap/verify/launch.cpp source/empty.s benchmarks/paired/fast.asm benchmarks/compare.hpp benchmarks/rust.rs benchmark.cc other.lua script.VBS tool.html new.wasm fake.sh source.trame.in' 32]]
     [for i 0 [len extra] [[let k [getm extra i]] [d_try [inv_foreign k] 'missed implementation dependency' k]]]
-    [test_true [not [inv_foreign 'benchmarks/paired/fast.asm']] 'assembly comparison']
+    [test_true [not [inv_foreign 'benchmarks/collections/results/report.trame']] 'Trame comparison']
     [test_true [p_historical [j_json '{"status":"accepted","submission":197}']] 'historical submission']
     [test_true [not [p_historical [j_json '{"status":"review","submission":198}']]] 'new review']
     [test_true [not [p_historical [j_json '{"status":"claimed","submission":197}']]] 'invalid submission state']
@@ -254,15 +257,25 @@
     [d_check [both [gt [len raw] 0] [and [os_utf8 raw] [eq [get8 raw [sub [len raw] 1]] 0]]] 'tracked file listing']
     [let paths [t_split raw 0]]
     [let seen [t_table]]
+    [let archived [t_list]]
     [for i 0 [sub [len paths] 1] [
       [let f [getm paths i]]
       [t_insert seen [t_ascii_lower f] f]
+      [if [inv_archive f] [[t_push archived f] [continue]]]
       [d_try [not [inv_foreign f]] 'remaining dependency file' f]
       [if [t_first f 'tools/'] [
         [let ext [inv_extension f]]
         [if [t_word_in ext '.trame .trc'] [[inv_product f [d_bytes f]]]]
       ]]
     ]]
+    [let names [t_items archived]]
+    [d_check [gt [len names] 0] 'missing historical evidence']
+    [let original [hist_tree hist_legacy names]]
+    [for i 0 [len names] [
+      [let path [getm names i]]
+      [d_identical [t_fetch original path] [d_bytes path] path]
+    ]]
+    [d_pin hist_archive hist_compressed]
   ]]
   [fn inv_project m [] [
     [p_open]
