@@ -1,0 +1,26 @@
+!s2 (name RecoveryClientServices decls [
+ [fn r_client_services m [target:m request bindBase descriptorSize dataRVA] [
+  [let program [getm target 0]] [let c [getm program 0]]
+  [let ordinary [r_fixed_services target dataRVA - +]] [let fixed [r_fixed_new c 0x2000 0x3000]]
+  [r_fixed_at fixed 0x2100]
+  [r_fixed_hex fixed '498db700002100 498dbf00040000 4889f0 48ab 48898680000000 b800000004 48ab 498d8700002104 48ab b808000000 48ab 488d05']
+  [r_fixed_relative fixed bindBase] [r_fixed_hex fixed '48ab b8'] [r_fixed_imm fixed descriptorSize 4]
+  [r_fixed_hex fixed '48ab 31c0 48ab b801000000 48ab 49c7471002000000 498b4720 48898688000000 49c7461801000000 49c74620']
+  [r_fixed_imm fixed descriptorSize 4]
+  [r_fixed_hex fixed '498dbf00002104 b900000004 b001 f3aa'] [r_fixed_os fixed 3]
+  [r_fixed_hex fixed '4889c6 498dbf00002200 b900800000'] [let again [r_fixed_here fixed]]
+  [r_fixed_hex fixed '66ad 66ab 6685c0'] [r_fixed_jcc fixed 0x84 [r_native_entry target [get64 [getm program 6] 0]]]
+  [r_fixed_hex fixed 'ffc9'] [r_fixed_jcc fixed 0x85 again] [r_fixed_jump fixed 0x3100]
+  [r_fixed_at fixed 0x2400] [r_fixed_hex fixed '498db700002100 488b06 4883f81b'] [r_fixed_jcc fixed 0x87 0x3100]
+  [r_fixed_hex fixed '4883f81a'] [r_fixed_jcc fixed 0x84 0x3100]
+  [r_fixed_hex fixed '4c8d1d'] [r_fixed_relative fixed 0x1200]
+  [r_fixed_hex fixed '498b04c3 488d7c2420 4989f3 488d7628 b906000000 f348a5 4c89de 488b4e08 488b5610 4c8b4618 4c8b4e20 ffd0 48894670']
+  [r_fixed_os fixed 14] [r_fixed_hex fixed '48894678'] [r_fixed_jump fixed [r_native_entry target request]]
+  [let extension [getm fixed 2]]
+  [for index 0 [len ordinary] [
+   [let byte [get8 extension index]] [if [eq byte 0] [[continue]]]
+   [r_need c [eq [get8 ordinary index] 0] r_internal 0 index 'client service overlaps ordinary fixed contract'] [put8 ordinary index byte]
+  ]]
+  [drop extension] [drop [getm fixed 1]] [drop [getm fixed 3]] [drop fixed] [return ordinary]
+ ]]
+])

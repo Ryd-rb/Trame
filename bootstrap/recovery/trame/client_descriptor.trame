@@ -1,0 +1,106 @@
+!s2 (name RecoveryClientDescriptor decls [
+ [fn r_client_scalar_units u64 [c:m text:m] [
+  [let cursor 0] [let units 0]
+  [while [lt cursor [len text]] [
+   [let first [get8 text cursor]] [set cursor [add cursor 1]]
+   [if [lt first 128] [[set units [add units 1]] [continue]]]
+   [let remaining 0] [let value 0] [let minimum 0]
+   [if [both [ge first 0xc2] [le first 0xdf]] [[set remaining 1] [set value [and first 31]] [set minimum 128]] [
+    [if [both [ge first 0xe0] [le first 0xef]] [[set remaining 2] [set value [and first 15]] [set minimum 2048]] [
+     [if [both [ge first 0xf0] [le first 0xf4]] [[set remaining 3] [set value [and first 7]] [set minimum 65536]] [
+      [r_fail c r_invalid 0 [sub cursor 1] 'web text is not scalar UTF-8']
+     ]]
+    ]]
+   ]]
+   [r_need c [le remaining [sub [len text] cursor]] r_invalid 0 cursor 'web UTF-8 is truncated']
+   [for index 0 remaining [
+    [let next [get8 text cursor]] [set cursor [add cursor 1]]
+    [r_need c [eq [and next 0xc0] 0x80] r_invalid 0 [sub cursor 1] 'web UTF-8 continuation invalid']
+    [set value [or [shl value 6] [and next 63]]]
+   ]]
+   [r_need c [both [ge value minimum] [both [le value 0x10ffff] [not [both [ge value 0xd800] [le value 0xdfff]]]]] r_invalid 0 cursor 'web UTF-8 is overlong or nonscalar']
+   [set units [add units [select [ge value 65536] 2 1]]]
+  ]]
+  [return units]
+ ]]
+ [fn r_client_service_path v [c:m path:m] [
+  [let units [r_client_scalar_units c path]]
+  [let valid [ge [len path] 7]]
+  [if valid [
+   [let first [get8 path 0]]
+   [set valid [both [either [both [ge first 65] [le first 90]] [both [ge first 97] [le first 122]]] [both [eq [get8 path 1] 58] [eq [get8 path 2] 92]]]]
+  ]]
+  [r_need c valid r_invalid 0 0 'client service path must be an absolute drive-letter Windows path']
+  [r_need c [le units 32766] r_invalid 0 0 'client service path exceeds UTF-16 installation bound']
+  [let begin 3]
+  [for cursor 3 [add [len path] 1] [
+   [if [lt cursor [len path]] [
+    [let byte [get8 path cursor]]
+    [let forbidden [either [lt byte 32] [eq byte 127]]]
+    [set forbidden [either forbidden [either [eq byte 47] [either [eq byte 58] [either [eq byte 34] [eq byte 60]]]]]]
+    [set forbidden [either forbidden [either [eq byte 62] [either [eq byte 124] [either [eq byte 63] [eq byte 42]]]]]]
+    [r_need c [not forbidden] r_invalid 0 cursor 'client service path contains forbidden Windows punctuation/control']
+    [if [ne byte 92] [[continue]]]
+   ]]
+   [let count [sub cursor begin]] [set valid [ne count 0]]
+   [if valid [
+    [let last [get8 path [sub cursor 1]]]
+    [set valid [both [ne last 46] [ne last 32]]]
+    [if [either [both [eq count 1] [eq [get8 path begin] 46]] [both [eq count 2] [both [eq [get8 path begin] 46] [eq [get8 path [add begin 1]] 46]]]] [[set valid -]]
+   ]]
+   [r_need c valid r_invalid 0 begin 'client service path component is empty, relative or not exact']
+   [set begin [add cursor 1]]
+  ]]
+  [let suffix [r_bytes_copy c path [sub [len path] 4] 4]]
+  [for index 0 4 [[let byte [get8 suffix index]] [if [both [ge byte 65] [le byte 90]] [[put8 suffix index [add byte 32]]]]]]
+  [set valid [r_bytes_equal suffix '.exe']] [drop suffix]
+  [r_need c valid r_invalid 0 0 'client service installation path is not an executable'] [ret]
+ ]]
+ [fn r_client_descriptor m [program:m raw:m] [
+  [let c [getm program 0]]
+  [r_need c [both [gt [len raw] 0] [le [len raw] 4194304]] r_invalid 0 0 'client descriptor extent outside bound']
+  [let parser [r_parse_record c raw 0]] [let root [r_root parser]]
+  [let valid [eq [r_node_get parser root 48] 6]]
+  [if valid [
+   [set valid [both [r_bytes_equal [r_text parser [r_child parser root 0]] 'format'] [r_bytes_equal [r_text parser [r_child parser root 2]] 'service']]]
+   [set valid [both valid [both [r_bytes_equal [r_text parser [r_child parser root 4]] 'modules'] [r_bytes_equal [r_text parser [r_child parser root 1]] 'trame.client/1']]]]
+  ]]
+  [r_need c valid r_invalid 0 0 'client descriptor exact ordered field set differs']
+  [let binding [r_refs c 3]] [putm binding 0 [r_alloc c 8]]
+  [let service [r_child parser root 3]]
+  [if [ne [r_node_get parser service 0] r_null] [
+   [r_arity parser service 2] [let path [r_text parser [r_child parser service 0]]] [let digest [r_text parser [r_child parser service 1]]]
+   [r_client_service_path c path]
+   [r_need c [r_digest_spelling digest] r_invalid 0 [r_node_get parser service 8] 'client selected service digest spelling differs']
+   [put64 [getm binding 0] 0 1] [putm binding 1 [r_bytes_copy c path 0 [len path]]] [putm binding 2 [r_bytes_copy c digest 0 [len digest]]]
+  ]]
+  [let modules [r_child parser root 5]] [let begin [r_node_get parser modules 8]] [let count [sub [r_node_get parser modules 16] begin]]
+  [let manifest [r_buffer c [add count 40] 4194368]]
+  [r_buffer_text c manifest '!1 (format trame.sources/1 modules ']
+  [r_buffer_bytes c manifest raw begin count] [r_buffer_byte c manifest 41]
+  [let bytes [r_buffer_finish c manifest]] [r_source_descriptor program bytes] [drop bytes] [r_parser_drop parser] [return binding]
+ ]]
+ [fn r_client_binding_drop v [binding:m] [
+  [for index 0 3 [[drop [getm binding index]]]] [drop binding] [ret]
+ ]]
+ [fn r_client_profile u64 [program:m] [
+  [let c [getm program 0]] [let clients 0] [let requests 0] [let request r_none]
+  [for index 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program index]] [let part [r_function_part function]] [let at [r_function_begin function]]
+   [let inputs [getm function 3]] [let outputs [getm function 4]]
+   [if [r_bytes_equal [getm function 2] 'WinClientV1'] [
+    [set clients [add clients 1]]
+    [r_need c [both [eq index [get64 [getm program 6] 0]] [r_bytes_equal [getm function 1] 'cl_main']] r_invalid part at 'client contract is not the unique original cl_main entry']
+    [r_need c [both [eq [len inputs] 24] [both [eq [get64 inputs 0] 2] [both [eq [get64 inputs 8] 2] [eq [get64 inputs 16] 6]]]] r_invalid part at 'ordered type signature mismatch']
+    [r_need c [both [eq [len outputs] 8] [eq [get64 outputs 0] 5]] r_invalid part at 'ordered type signature mismatch']
+   ]]
+   [if [r_bytes_equal [getm function 2] 'WinRequestV1'] [
+    [set requests [add requests 1]] [set request index]
+    [r_need c [r_bytes_equal [getm function 1] 'cl_request'] r_invalid part at 'request contract names another source function']
+    [r_need c [both [eq [len inputs] 8] [eq [get64 inputs 0] 2]] r_invalid part at 'ordered type signature mismatch']
+    [r_need c [both [eq [len outputs] 8] [eq [get64 outputs 0] 6]] r_invalid part at 'ordered type signature mismatch']
+   ]]
+  ]]
+  [r_need c [both [eq clients 1] [eq requests 1]] r_invalid 0 0 'client and request contracts must each appear exactly once'] [return request]
+ ]]
+])

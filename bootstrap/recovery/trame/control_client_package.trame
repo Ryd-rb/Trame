@@ -1,0 +1,25 @@
+!s2 (name RecoveryControlClientPackage decls [
+ [fn r_control_client_package v [c:m] [
+  [let snapshot [r_cc_snapshot c]] [let files [getm snapshot 2]] [let selected [getm files 9]] [let configured [r_cc_descriptor c [r_cc_source] +]] [let caught [r_refs c 1]]
+  [r_check_client_snapshot c snapshot nil selected]
+  [attempt [r_check_client_snapshot c snapshot nil nil] caught] [r_cc_refused c caught 'unsupported' 'client package selected its own service descriptor']
+  [attempt [r_check_client_snapshot c snapshot nil configured] caught] [r_cc_refused c caught 'divergence' 'client configured versus absent service misbinding accepted']
+  [let originals [r_refs c 3]] [putm originals 0 [getm files 0]] [putm originals 1 [getm files 1]] [putm originals 2 selected]
+  [r_check_client_snapshot c snapshot originals selected]
+  [for index 0 3 [
+   [let slot [select [eq index 2] 9 index]] [let original [getm files slot]] [let changed [r_bytes_copy c original 0 [len original]]] [put8 changed 0 [xor [get8 changed 0] 1]]
+   [putm originals index changed] [attempt [r_check_client_snapshot c snapshot originals selected] caught]
+   [r_cc_refused c caught 'divergence' 'client selected original bytes, partition or descriptor misbinding accepted'] [putm originals index original] [drop changed]
+  ]]
+  [for index 2 9 [
+   [let original [getm files index]] [let changed [r_bytes_copy c original 0 [len original]]] [put8 changed 0 [xor [get8 changed 0] 1]] [putm files index changed]
+   [r_cc_refresh_manifest c snapshot] [attempt [r_check_client_snapshot c snapshot originals selected] caught]
+   [r_cc_refused c caught 'divergence' 'client source-derived member mutation survived a consistently rehashed manifest']
+   [putm files index original] [drop changed] [r_cc_refresh_manifest c snapshot]
+  ]]
+  [let manifest [getm files 10]] [let changed [r_bytes_copy c manifest 0 [len manifest]]] [put8 changed 0 [xor [get8 changed 0] 1]] [putm files 10 changed]
+  [attempt [r_check_client_snapshot c snapshot originals selected] caught] [r_cc_refused c caught 'divergence' 'client canonical manifest mutation accepted']
+  [putm files 10 manifest] [drop changed] [r_check_client_snapshot c snapshot originals selected]
+  [drop originals] [drop configured] [drop caught] [r_cc_snapshot_drop snapshot] [ret]
+ ]]
+])

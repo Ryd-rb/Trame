@@ -1,0 +1,23 @@
+!s2 (name RecoveryClientControlMain decls [
+ [fn r_client_control_name m [index] [
+  [if [eq index 0] [[return 'client-descriptor']]] [if [eq index 1] [[return 'client-profile']]]
+  [if [eq index 2] [[return 'client-target']]] [return 'client-package']
+ ]]
+ [fn r_client_control_invoke v [c:m index] [
+  [if [eq index 0] [[r_control_client_descriptor c] [ret]]] [if [eq index 1] [[r_control_client_profile c] [ret]]]
+  [if [eq index 2] [[r_control_client_target c] [ret]]] [r_control_client_package c] [ret]
+ ]]
+ [fn main u64 [] [
+  [if [ne [os_argc] 1] [[return 4]]] [let c [r_context 1]] [let caught [r_refs c 1]] [let failures 0]
+  [for index 0 4 [
+   [let name [r_client_control_name index]] [attempt [r_client_control_invoke c index] caught]
+   [if [ne [getm caught 0] nil] [
+    [set failures [add failures 1]] [r_write_text c 2 name] [r_write_text c 2 ': ']
+    [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_byte c 2 10]
+   ] [[r_write_text c 1 name] [r_write_text c 1 ' passed\n']]]
+  ]]
+  [r_write_text c 1 'independent client original-source development controls; failures '] [r_write_nat c 1 failures] [r_write_byte c 1 10]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [drop caught] [return [select [eq failures 0] 0 1]]
+ ]]
+])

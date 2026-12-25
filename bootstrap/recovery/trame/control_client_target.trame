@@ -1,0 +1,21 @@
+!s2 (name RecoveryControlClientTarget decls [
+ [fn r_control_client_target v [c:m] [
+  [let program [r_cc_program c]] [let absent [r_cc_descriptor c [r_cc_source] -]] [let product [r_client_product program absent]]
+  [let image [getm product 0]] [let locations [getm product 1]] [let origins [getm program 10]]
+  [r_verify_client_target program absent image locations origins]
+  [r_test c [both [eq [r_pe_get c image 0x86 2] 4] [both [eq [r_pe_get c image 0x114 4] 60] [both [eq [r_pe_get c image 0x16c 4] 232] [both [eq [r_pe_get c image 0x11b8 8] 0x1800] [both [eq [r_pe_get c image 0x12d0 8] 0] [eq [r_pe_get c image 0x12d8 8] 0x1660]]]]]] 'client complete closed import layout']
+  [let bindBase [r_pe_get c image 0x1e4 4]] [let offsets [r_alloc c 24]] [let caught [r_refs c 1]]
+  [put64 offsets 0 [add bindBase [len absent]]] [put64 offsets 8 0x1802] [put64 offsets 16 0x2408]
+  [r_test c [lt [get64 offsets 0] [len image]] 'client control has no immutable bind padding byte']
+  [for index 0 3 [
+   [let changed [r_bytes_copy c image 0 [len image]]] [let at [get64 offsets [mul index 8]]] [put8 changed at [xor [get8 changed at] 1]]
+   [attempt [r_verify_client_target program absent changed locations origins] caught]
+   [r_cc_refused c caught 'divergence' 'client bind tail, cold long import or request adapter mutation accepted'] [drop changed]
+  ]]
+  [let changed [r_bytes_copy c locations 0 [len locations]]] [put8 changed 0 [xor [get8 changed 0] 1]]
+  [attempt [r_verify_client_target program absent image changed origins] caught] [r_cc_refused c caught 'divergence' 'client original occurrence map mutation accepted'] [drop changed]
+  [set changed [r_bytes_copy c origins 0 [len origins]]] [put8 changed 0 [xor [get8 changed 0] 1]]
+  [attempt [r_verify_client_target program absent image locations changed] caught] [r_cc_refused c caught 'divergence' 'client original origin mutation accepted'] [drop changed]
+  [drop caught] [drop offsets] [r_client_product_drop product] [drop absent] [r_cc_program_drop program] [ret]
+ ]]
+])
