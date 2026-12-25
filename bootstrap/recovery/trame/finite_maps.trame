@@ -103,6 +103,10 @@
  [fn r_n_observe v [target:m state:m observer:m pc] [
   [if [eq observer nil] [[ret]]]
   [let metadata [getm observer 0]] [let mode [get64 metadata 0]]
+  [if [eq mode 4] [
+   [if [lt pc [r_n_count target]] [[let added [r_words_push [getm target 0] [getm observer 1] [r_n_get target pc 56]]]]]
+   [ret]
+  ]]
   [if [eq mode 1] [[r_n_observe_packed target state observer pc] [ret]]]
   [if [eq mode 2] [[r_n_observe_leaf target state observer pc] [ret]]]
   [r_need [getm target 0] [eq mode 3] r_internal [get64 metadata 8] pc 'unknown independent native observer mode']

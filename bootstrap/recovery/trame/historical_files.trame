@@ -1,0 +1,67 @@
+!s2 (name RecoveryHistoricalFiles decls [
+ [fn r_historical_tree_path m [index] [
+  [if [eq index 0] [[return '']]] [if [eq index 1] [[return 'design']]] [if [eq index 2] [[return 'design/fixtures']]]
+  [if [eq index 3] [[return 'design/examples']]] [if [eq index 4] [[return 'design/examples/systems']]] [if [eq index 5] [[return 'design/examples/split']]] [return 'examples']
+ ]]
+ [fn r_historical_tree_names m [c:m index] [
+  [let count [select [either [eq index 4] [eq index 6]] 3 2]] [let names [r_refs c count]]
+  [if [eq index 0] [[putm names 0 'design'] [putm names 1 'examples'] [return names]]]
+  [if [eq index 1] [[putm names 0 'fixtures'] [putm names 1 'examples'] [return names]]]
+  [if [eq index 2] [[putm names 0 'lowering.json'] [putm names 1 'proof.json'] [return names]]]
+  [if [eq index 3] [[putm names 0 'systems'] [putm names 1 'split'] [return names]]]
+  [if [eq index 4] [[putm names 0 'put.trame'] [putm names 1 'contract.json'] [putm names 2 'traces.json'] [return names]]]
+  [if [eq index 5] [[putm names 0 'split.trame'] [putm names 1 'contract.json'] [return names]]]
+  [putm names 0 'put.trame'] [putm names 1 'split.trame'] [putm names 2 'split.contract.trc'] [return names]
+ ]]
+ [fn r_historical_tree v [c:m directory:m] [
+  [for index 0 7 [
+   [let relative [r_historical_tree_path index]] [let path [r_path_join c directory relative]]
+   [r_m1_need c [eq [os_kind path] 2] 'historical.tree' 'Historical mirror directory is linked, absent or not plain.']
+   [let names [r_historical_tree_names c index]] [let entries [os_list path [add [len names] 1]]]
+   [r_m1_need c [ne entries nil] 'historical.tree' 'Historical mirror listing exceeds its exact inventory.']
+   [r_m1_need c [eq [len entries] [len names]] 'historical.tree' 'Historical mirror contains missing or unlisted members.']
+   [let seen [r_map c [len names]]]
+   [for ordinal 0 [len entries] [
+    [let name [getm entries ordinal]] [let found -]
+    [for slot 0 [len names] [[if [r_bytes_equal [getm names slot] name] [[set found +] [break]]]]]
+    [r_m1_need c found 'historical.tree' 'Historical mirror contains an unlisted member.']
+    [let added [r_map_insert c seen name ordinal]] [r_m1_need c added 'historical.tree' 'Historical mirror repeats a named member.']
+    [let member [r_path_join c path name]] [let expected [select [r_s_one_of relative 'design design/examples'] 2 [select [eq index 0] 2 1]]]
+    [r_m1_need c [eq [os_kind member] expected] 'historical.tree' 'Historical mirror contains a linked or nonregular member.'] [drop member]
+   ]]
+   [r_map_drop seen] [for ordinal 0 [len entries] [[drop [getm entries ordinal]]]] [drop entries] [drop names] [drop path]
+  ]]
+  [ret]
+ ]]
+ [fn r_historical_kit m [c:m directory:m] [
+  [r_historical_tree c directory] [let kit [r_refs c 3]] [putm kit 0 [os_full directory]] [putm kit 1 [r_refs c 10]] [putm kit 2 [r_refs c 17]]
+  [r_need c [ne [getm kit 0] nil] r_io 0 0 'cannot resolve independently retained historical mirror']
+  [for index 0 7 [
+   [let path [r_path_join c directory [r_historical_tree_path index]]] [let identity [os_identity path]] [drop path]
+   [r_need c [ne identity nil] r_io 0 index 'cannot retain historical directory identity'] [putm [getm kit 2] index identity]
+  ]]
+  [for index 0 10 [
+   [let path [r_path_join c directory [r_historical_pin_path index]]] [let identity [os_identity path]]
+   [r_need c [ne identity nil] r_io 0 index 'cannot retain historical original file identity'] [putm [getm kit 2] [add index 7] identity]
+   [let raw [r_file_read c path 4194304]] [r_historical_fixture_binding c index raw] [putm [getm kit 1] index raw]
+   [r_package_identity c path identity index] [drop path]
+  ]]
+  [return kit]
+ ]]
+ [fn r_historical_kit_revalidate v [c:m kit:m] [
+  [let directory [getm kit 0]] [r_historical_tree c directory]
+  [for index 0 7 [
+   [let path [r_path_join c directory [r_historical_tree_path index]]] [r_package_identity c path [getm [getm kit 2] index] index] [drop path]
+  ]]
+  [for index 0 10 [
+   [let path [r_path_join c directory [r_historical_pin_path index]]] [r_package_identity c path [getm [getm kit 2] [add index 7]] index]
+   [let raw [r_file_read c path 4194304]] [let same [r_bytes_equal [getm [getm kit 1] index] raw]] [drop raw] [drop path]
+   [r_m1_need c same 'historical.changed' 'Historical original mirror changed before output.']
+  ]]
+  [r_historical_tree c directory] [ret]
+ ]]
+ [fn r_historical_kit_drop v [kit:m] [
+  [for index 0 10 [[drop [getm [getm kit 1] index]]]] [for index 0 17 [[drop [getm [getm kit 2] index]]]]
+  [drop [getm kit 0]] [drop [getm kit 1]] [drop [getm kit 2]] [drop kit] [ret]
+ ]]
+])

@@ -1,0 +1,22 @@
+!s2 (name RecoveryHistoricalControlMain decls [
+ [fn r_hc_invoke v [c:m index directory:m vectors:m] [
+  [if [eq index 0] [[r_control_historical_hex c] [ret]]]
+  [if [eq index 1] [[r_control_historical_binding c directory vectors] [ret]]]
+  [r_control_historical_campaign c directory vectors] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [let failures 0] [let completed 0]
+  [if [not [either [eq [os_argc] 3] [eq [os_argc] 4]]] [[return 4]]]
+  [let selected [select [eq [os_argc] 4] [os_arg 3] nil]]
+  [for index 0 3 [
+   [let name [select [eq index 0] 'historical-hex' [select [eq index 1] 'historical-binding' 'historical-campaign']]]
+   [if [both [ne selected nil] [not [r_bytes_equal selected name]]] [[continue]]]
+   [attempt [r_hc_invoke c index [os_arg 1] [os_arg 2]] caught] [set completed [add completed 1]]
+   [set failures [add failures [r_dev_report c name [getm caught 0]]]]
+  ]]
+  [if [eq completed 0] [[return 4]]]
+  [r_write_text c 1 'independent historical public controls; failures '] [r_write_nat c 1 failures] [r_write_text c 1 '; technical only\n']
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [drop caught] [return [select [eq failures 0] 0 1]]
+ ]]
+])

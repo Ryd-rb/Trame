@@ -1,5 +1,25 @@
 # Development trust record
 
+## Historical independent Trame checkpoint (2026-12-25)
+
+The historical continuation uses the earlier independent recovery checker
+and its own controls as its porting contract. The original public
+`examples/put.trame` subject was read to confirm the published contract and
+site/operand layout; it is an input subject, not a producer implementation.
+The translated fixture structure and published diagnostic labels are bound
+as complete input data. Native, progress and UM-S results are recomputed by
+the independent decoders/machines; labels never become verdicts. Native
+instruction-byte fixtures do not exercise graphical image tests. No producer
+body, hidden input or supplied positive checker result was consulted.
+
+The Trame campaign retains all original pin, canonical structure, full-domain
+path/mutant, progress, put-observation and ownership controls. Its additional
+native observer only collects executed instruction offsets into an existing
+bounded word buffer and does not change the replay machine. Exact source,
+transport, semantic results and final artifacts still require integrated
+verification. No compiler, generator, lint, test, replay or benchmark was run
+for this source checkpoint, and no existing C++ result validates the port.
+
 ## Independent original-binding Trame checkpoint (2026-12-25)
 
 The new source-bound transport and controls were authored from the independent

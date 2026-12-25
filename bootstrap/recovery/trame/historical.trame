@@ -1,0 +1,26 @@
+!s2 (name RecoveryHistorical decls [
+ [fn r_historical_run m [c:m directory:m vectors_path:m] [
+  [let kit [r_historical_kit c directory]] [let identity [os_identity vectors_path]]
+  [r_need c [ne identity nil] r_io 0 0 'cannot retain original translated historical input identity']
+  [let raw [r_file_read c vectors_path 4194304]] [let parser [r_historical_vectors c raw]] [let root [r_root parser]]
+  [let original [r_u_source c [getm [getm kit 1] 8]]] [let contract [r_m1_contract c [getm [getm kit 1] 9]]]
+  [let state [r_alloc c 96]] [let record [r_alloc c 137]] [let expected [r_alloc c 24]]
+  [for input 0 65536 [[let count [r_m1_trace c original input state record]] [r_m1_check_trace c contract record expected]]]
+  [drop state] [drop record] [drop expected] [r_u_coverage c original]
+  [r_historical_lowering_runs c original parser [r_m1_field c parser root 'lowering']]
+  [let products [r_historical_product_runs c parser [r_m1_field c parser root 'products']]]
+  [let put [r_historical_put_runs c [getm [getm kit 1] 7] parser [r_m1_field c parser root 'traces']]]
+  [r_historical_kit_revalidate c kit] [r_package_identity c vectors_path identity 0]
+  [let fresh [r_file_read c vectors_path 4194304]] [let same [r_bytes_equal raw fresh]] [drop fresh]
+  [r_m1_need c same 'historical.changed' 'Historical translated input changed before output.'] [r_package_identity c vectors_path identity 0]
+  [let output [r_buffer c 4096 4194304]] [r_buffer_text c output '!1 (domain 65536 format trame.historical-result/1 inputs [']
+  [for index 0 10 [
+   [if [ne index 0] [[r_buffer_byte c output 32]]] [let reference [r_m1_reference c [r_historical_pin_name index] [getm [getm kit 1] index]]]
+   [r_m1_write_artifact c output reference] [r_m1_artifact_drop reference]
+  ]]
+  [r_buffer_text c output '] mutants 12 products '] [r_buffer_nat c output products] [r_buffer_text c output ' put_runs '] [r_buffer_nat c output [get64 put 0]]
+  [r_buffer_text c output ' put_ticks '] [r_buffer_nat c output [get64 put 8]] [r_buffer_text c output ' regions 4 released ~ status checked unpinned_equal_move checked vectors ']
+  [let reference [r_m1_reference c 'vectors' raw]] [r_m1_write_artifact c output reference] [r_m1_artifact_drop reference] [r_buffer_byte c output 41]
+  [r_m1_contract_drop contract] [drop original] [r_parser_drop parser] [drop raw] [drop identity] [drop put] [r_historical_kit_drop kit] [return [r_buffer_finish c output]]
+ ]]
+])

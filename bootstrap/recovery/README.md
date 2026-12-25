@@ -1,5 +1,31 @@
 # Independent development recovery control
 
+## Historical public campaign Trame continuation
+
+The source-only Trame draft now implements `recovery historical KITDIR
+VECTORS.trc`. It retains the original ten pinned public files, the closed
+seven-directory mirror and exact canonical translated vector structure.
+It independently checks all65,536 UM16 inputs against the mathematical
+contract, complete logical paths, four native regions and twelve diagnostic
+mutants, including the unpinned equal x86 move. Four finite fairness products
+are checked with independent witness replay. The original UM-S put subject
+is exercised3,081 times, retaining typed results, branch/effect/site order,
+no-op stores, every byte/initialization mark, caller grant and lifetime.
+Forged results, missing effects, wrong outcomes, widened bounds, fractional
+or missing grants, gaps and stale allocation identities are explicit controls.
+All original files, directory inventories and identities are reread before
+the technical-only result; no public fixture authorizes a live admission.
+
+The separate `historical_control_main` entry accepts `KITDIR VECTORS.trc
+[FAMILY]`; families are `historical-hex`, `historical-binding` and
+`historical-campaign`. Its transports cover malformed hex, noncanonical
+quotes/escapes/suffixes, duplicate fields, changed cold data, changed scalar
+kinds, omitted products and complete-file binding changes. Native code bytes
+are checked as instruction semantics, not graphical image output. No visual
+capture, pixel, coverage-image, visual hash or rendering fixture is created.
+Everything in this continuation remains unbuilt and unexecuted pending the
+lead's complete frozen verification batch.
+
 ## Original-source binding Trame continuation
 
 The source-only replacement now drafts the read-only interface

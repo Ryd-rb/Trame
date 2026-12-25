@@ -1,0 +1,103 @@
+!s2 (name RecoveryHistoricalValues decls [
+ [fn r_historical_pin_path m [index] [
+  [if [eq index 0] [[return 'design/fixtures/lowering.json']]] [if [eq index 1] [[return 'design/fixtures/proof.json']]]
+  [if [eq index 2] [[return 'design/examples/systems/put.trame']]] [if [eq index 3] [[return 'design/examples/systems/contract.json']]]
+  [if [eq index 4] [[return 'design/examples/systems/traces.json']]] [if [eq index 5] [[return 'design/examples/split/split.trame']]]
+  [if [eq index 6] [[return 'design/examples/split/contract.json']]] [if [eq index 7] [[return 'examples/put.trame']]]
+  [if [eq index 8] [[return 'examples/split.trame']]] [return 'examples/split.contract.trc']
+ ]]
+ [fn r_historical_pin_bytes u64 [index] [
+  [if [eq index 0] [[return 2566]]] [if [eq index 1] [[return 2503]]] [if [eq index 2] [[return 728]]] [if [eq index 3] [[return 515]]]
+  [if [eq index 4] [[return 878]]] [if [eq index 5] [[return 456]]] [if [eq index 6] [[return 517]]] [if [eq index 7] [[return 393]]] [if [eq index 8] [[return 84]]] [return 185]
+ ]]
+ [fn r_historical_pin_digest m [index] [
+  [if [eq index 0] [[return 'cccf6bf7e8acff1f71dfff367e043a5a2885f4b89eb91b51d08ba48e900761bf']]]
+  [if [eq index 1] [[return '8d187a3ab49cbaf1e119b3c9799495fc4a3ff096266febe0db66dd7d2b0376d7']]]
+  [if [eq index 2] [[return '76893e312033fff78e7c087ff794cedbb1ecb965be9fb1abc099bd5599fab6b8']]]
+  [if [eq index 3] [[return 'a28f4e24be27bb47d0568678581efbecdb4159e4f62081f3b1e62352a82b6867']]]
+  [if [eq index 4] [[return '08c3f943b3b2ed6295c94a31392337168561cb17f84a86b1c119ff2777bb1686']]]
+  [if [eq index 5] [[return '2978b95dcd7461035b8ed4afe75d200236798e8947f28f0f8420d71626a27581']]]
+  [if [eq index 6] [[return '4e181fb65414cf24d3ae735f85650e4035bd292b3ba67abc2ddeb68ed8e32773']]]
+  [if [eq index 7] [[return '3c218c8be2523d7364e583a196b216dd56c773f591a40c16e8d6cd7362e52f50']]]
+  [if [eq index 8] [[return '0c7b82d7d640ce085d3dc74421703e31178bcf099cd22749159f81cb453d606f']]]
+  [return '8ac4fc2bc1e7e354ea74660193416ab63504687e42cd4b272e14b500d11705ce']
+ ]]
+ [fn r_historical_pin_name m [index] [
+  [if [eq index 0] [[return 'lowering']]] [if [eq index 1] [[return 'proof']]] [if [eq index 2] [[return 'systems-source-json']]]
+  [if [eq index 3] [[return 'systems-contract-json']]] [if [eq index 4] [[return 'systems-traces-json']]] [if [eq index 5] [[return 'split-source-json']]]
+  [if [eq index 6] [[return 'split-contract-json']]] [if [eq index 7] [[return 'put-source']]] [if [eq index 8] [[return 'split-source']]] [return 'split-contract']
+ ]]
+ [fn r_historical_fixture_binding v [c:m index raw:m] [
+  [let digest [r_sha256_hex c raw]] [let same [both [eq [len raw] [r_historical_pin_bytes index]] [r_bytes_equal digest [r_historical_pin_digest index]]]] [drop digest]
+  [r_m1_need c same 'historical.binding' 'Original public fixture bytes differ from their complete reviewed pin.'] [ret]
+ ]]
+ [fn r_historical_translated m [] [
+  [return '!1 (
+   contract (format trame.put-contract/1 name put_contract profile UM-S module Buffer entry put inputs [ptr u64 u8] outputs [u16] buffer (bytes \'2048\' base \'0\' shareIn [\'1\' \'0\'] shareOut [\'1\' \'0\'] initial arbitrary-initialized) cases [[i-below-length \'0\' exactly-one-store-at-i \'5\' \'6\'] [i-at-or-above-length \'1\' no-store ~ \'3\']] services [] externalEvents [])
+   lowering (
+    format trame.lowering-fixture/1 purpose fixture-only
+    program (name split.trame bytes 456 sha256 \'2978b95dcd7461035b8ed4afe75d200236798e8947f28f0f8420d71626a27581\')
+    contract (name contract.json bytes 517 sha256 \'4e181fb65414cf24d3ae735f85650e4035bd292b3ba67abc2ddeb68ed8e32773\')
+    logical [(first 0 last 2048 steps [[0 0] [1 0] [2 2] [3 0] [4 0] [5 4]]) (first 2049 last 65535 steps [[0 0] [1 0] [2 1] [6 0] [7 4]])]
+    regions [
+     (id rv-split profile rv64i/1 image \'930210009392b20063eaa2003386a24093050500130500006f000001130510009305000013060000\' paths [[0 4 8 12 16 20 24] [0 4 8 28 32 36]] ticks [6 5] pins [[8 \'63eaa200\']])
+     (id rv-mask profile rv64i/1 image \'930210009392b20033b3a2009303f3ffb37575003386a2403376760013050300\' paths [[0 4 8 12 16 20 24 28] [0 4 8 12 16 20 24 28]] ticks [6 5] pins [])
+     (id x86-split profile x86-64/1 image \'81ff000800007710b90008000029f989fab800000000eb0fb801000000ba00000000b900000000\' paths [[0 6 8 13 15 17 22] [0 6 24 29 34]] ticks [6 5] pins [[15 \'89fa\']])
+     (id arm-split profile aarch64/1 image \'030081521f00036ba80000546200004be103002a0000805204000014200080520100805202008052\' paths [[0 4 8 12 16 20 24] [0 4 8 28 32 36]] ticks [6 5] pins [[8 a8000054]])]
+    mutants [
+     (id source-ticks region rv-mask ticks [6 6] expect \'ticks 2049\')
+     (id rv-clobber region rv-split patch [0 \'1302\'] expect clobber)
+     (id rv-order region rv-split patch [16 \'1305000093050500\'] expect \'result 1\')
+     (id rv-jump region rv-split patch [24 \'6f00c000\'] expect \'path 0\')
+     (id rv-no-multiply region rv-mask patch [20 \'3386a202\'] expect encoding)
+     (id x86-bad-edge region x86-split patch [7 \'11\'] expect destination)
+     (id x86-equal-move region x86-split patch [15 \'8bd7\'] expect \'pin 15\')
+     (id x86-trailing region x86-split patch [39 c3] expect encoding)
+     (id x86-unknown region x86-split patch [1 fe] expect \'undefined read\')
+     (id arm-unknown region arm-split patch [4 \'1f00046b\'] expect \'undefined read\')
+     (id arm-bad-bound region arm-split patch [0 \'23008152\'] expect \'result 0\')
+     (id arm-pin region arm-split patch [8 a2000054] expect \'pin 8\')])
+   products [
+    (name \'eventual service\' edges [[0 0] [0 1] [1 1]] fair [[1 2]] accept [0] expect closed)
+    (name \'fair starvation\' edges [[0 1] [1 2] [2 1] [1 3] [3 3]] fair [[1 4] [2 4]] accept [1] expect violation)
+    (name \'no fair continuation after request\' edges [[0 0] [0 1] [1 1]] fair [[0]] accept [1] expect vacuous)
+    (name \'blocked waiter\' edges [[0 0] [0 1]] fair [] accept [1] expect deadlock)]
+   traces (format trame.put-vectors/1 actor \'0\' allocation A initialByte a5 successSites [check choose distance locate write success] invalidSites [check choose invalid] vectors [
+    [\'0\' \'0\' [[\'2\' if +] [\'5\' store A \'0\' \'1\' \'00\'] [\'6\' exit \'0\']]]
+    [\'7\' \'165\' [[\'2\' if +] [\'5\' store A \'7\' \'1\' a5] [\'6\' exit \'0\']]]
+    [\'2047\' \'255\' [[\'2\' if +] [\'5\' store A \'2047\' \'1\' ff] [\'6\' exit \'0\']]]
+    [\'2048\' \'17\' [[\'2\' if -] [\'3\' exit \'1\']]]
+    [\'2049\' \'18\' [[\'2\' if -] [\'3\' exit \'1\']]]
+    [\'4097\' \'19\' [[\'2\' if -] [\'3\' exit \'1\']]]
+    [\'9007199254740993\' \'7\' [[\'2\' if -] [\'3\' exit \'1\']]]
+    [\'18446744073709551615\' \'128\' [[\'2\' if -] [\'3\' exit \'1\']]]]))']
+ ]]
+ [fn r_historical_vectors m [c:m raw:m] [
+  [let parser [r_m1_parse c raw]] [r_m1_fields c parser [r_root parser] 'contract lowering products traces']
+  [let canonical [r_canonical_document c parser]] [let same [r_bytes_equal canonical raw]]
+  [r_m1_need c same 'historical.canonical' 'Historical translated input requires exact canonical bytes and no suffix.']
+  [let expected [r_m1_parse c [r_historical_translated]]] [let expected_bytes [r_canonical_document c expected]]
+  [set same [r_bytes_equal canonical expected_bytes]] [drop canonical] [drop expected_bytes] [r_parser_drop expected]
+  [r_m1_need c same 'historical.translation' 'Translated public input differs from its reviewed original fixture structure.'] [return parser]
+ ]]
+ [fn r_historical_hex m [c:m parser:m node] [
+  [r_m1_need c [eq [r_node_get parser node 0] r_string] 'historical.hex' 'Historical hexadecimal bytes require a string.'] [let raw [r_text parser node]]
+  [r_m1_need c [eq [rem [len raw] 2] 0] 'historical.hex' 'Historical hexadecimal string has odd length.']
+  [r_m1_need c [r_lower_hex raw] 'historical.hex' 'Historical hexadecimal string is not lowercase complete bytes.']
+  [let result [r_alloc c [div [len raw] 2]]]
+  [for index 0 [len result] [
+   [let a [get8 raw [mul index 2]]] [let b [get8 raw [add [mul index 2] 1]]]
+   [put8 result index [add [mul [r_hex_value a] 16] [r_hex_value b]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_historical_decimal u64 [c:m parser:m node] [
+  [let text [r_m1_string c parser node]] [let size [len text]]
+  [r_m1_need c [both [ne size 0] [either [eq size 1] [ne [get8 text 0] 48]]] 'historical.decimal' 'Public decimal string is not canonical.'] [let value 0]
+  [for index 0 size [
+   [let byte [get8 text index]] [r_m1_need c [both [ge byte 48] [le byte 57]] 'historical.decimal' 'Public decimal string is not canonical.'] [let digit [sub byte 48]]
+   [r_m1_need c [le value [div [sub r_none digit] 10]] 'historical.decimal' 'Public decimal string exceeds u64.'] [set value [add [mul value 10] digit]]
+  ]]
+  [return value]
+ ]]
+])

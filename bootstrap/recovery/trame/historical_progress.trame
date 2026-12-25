@@ -1,0 +1,24 @@
+!s2 (name RecoveryHistoricalProgress decls [
+ [fn r_historical_product_runs u64 [c:m parser:m products] [
+  [r_m1_list c parser products] [r_m1_need c [eq [r_node_get parser products 48] 4] 'historical.products' 'Public finite-product inventory is incomplete.']
+  [let product [r_node_get parser products 32]] [let index 0]
+  [while [ne product 0] [
+   [let edges [r_m1_field c parser product 'edges']] [r_m1_list c parser edges] [let states 0] [let row [r_node_get parser edges 32]]
+   [while [ne row 0] [
+    [r_m1_list c parser row] [r_m1_need c [eq [r_node_get parser row 48] 2] 'historical.shape' 'Public product edge is not a pair.']
+    [let a [r_m1_number c parser [r_child parser row 0] 65535]] [let b [r_m1_number c parser [r_child parser row 1] 65535]]
+    [set states [r_max states [add [r_max a b] 1]]] [set row [r_node_get parser row 56]]
+   ]]
+   [let output [r_buffer c 2048 4194304]] [r_buffer_text c output '!1 (states '] [r_buffer_nat c output states] [r_buffer_text c output ' edges ']
+   [r_canonical_value c output parser edges 0] [r_buffer_text c output ' initial [0] accepting '] [r_canonical_value c output parser [r_m1_field c parser product 'accept'] 0]
+   [r_buffer_text c output ' terminal [] pending_exit [] unsafe [] require_infinite [']
+   [for state 0 states [[if [ne state 0] [[r_buffer_byte c output 32]]] [r_buffer_nat c output state]]]
+   [r_buffer_text c output '] fairness '] [r_canonical_value c output parser [r_m1_field c parser product 'fair'] 0] [r_buffer_byte c output 41]
+   [let raw [r_buffer_finish c output]] [let translated [r_m1_parse c raw]] [let graph [r_pg_read c translated [r_root translated]]]
+   [let result [r_proof_finite_product c graph]] [let expected [select [eq index 0] r_pg_closed [select [eq index 1] r_pg_infinite [select [eq index 2] r_pg_unrealizable r_pg_deadlock]]]]
+   [r_m1_need c [eq [get64 [getm result 0] 0] expected] 'historical.progress' 'Independent finite-product result differs.'] [r_proof_progress_replay c graph result]
+   [r_pg_result_drop result] [r_pg_drop graph] [r_parser_drop translated] [drop raw] [set product [r_node_get parser product 56]] [set index [add index 1]]
+  ]]
+  [return index]
+ ]]
+])
