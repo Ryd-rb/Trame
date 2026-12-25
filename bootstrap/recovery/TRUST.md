@@ -25,8 +25,18 @@ return time and post execution cost stay separate. The full-only host
 command interprets the supplied original boot_emit source and validates
 the specified output envelope. It does not prove the shared host
 compiler's emitted native semantics. The initial Trame control entry
-contains twelve draft families and is not the retained 33-family campaign.
+contains thirteen draft families and is not the retained 33-family campaign.
 No new Trame source has been compiled, checked or executed.
+
+The revision-2 source port uses the public spelling and arity contract
+with this worker's prior reader as a reference. It retains counted-value
+semantics, function-local syntax widths, explicit imported widths and
+the complete structural migration comparison. Only parsed function
+forms receive legacy parameter flattening. Quoted uses remains a scalar,
+as required by the public rule that quoted words do not become syntax
+heads. CPU/shader/application type and artifact checks are separate
+obligations and are not established by syntax or migration. The new
+revision2 control family remains unbuilt and unexecuted.
 
 The standalone Trame M1 inventory, pair and adversary sources retain the
 existing bounded frames, exact raw bindings, canonical replies and

@@ -1,0 +1,155 @@
+!s2 (name RecoveryRevision2 decls [
+ [fn r_v2_normalized v [reader:m node depth count:m] [
+  [let parser [getm reader 2]]
+  [put64 count 0 [add [get64 count 0] 1]]
+  [if [gt [get64 count 0] 250000] [[r_v2_bad reader [r_node_get parser node 8] 'normalized revision2 values exceed250000']]]
+  [let kind [r_node_get parser node 0]]
+  [if [either [eq kind r_list] [eq kind r_record]] [
+   [set depth [add depth 1]]
+   [if [gt depth 128] [
+    [r_fail [getm reader 0] r_unsupported 0 [r_node_get parser node 8] 'normalized revision2 nesting exceeds128']
+   ]]
+   [let child [r_node_get parser node 32]]
+   [while [ne child 0] [
+    [r_v2_normalized reader child depth count]
+    [set child [r_node_get parser child 56]]
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn r_v2_uses v [reader:m] [
+  [let c [getm reader 0]] [let parser [getm reader 2]]
+  [let keyword [r_v2_take reader]]
+  [while [eq [r_v2_kind reader] 0] [
+   [let token [r_v2_take reader]] [let node [r_v2_token reader token 8]]
+   [let spelling [r_text parser node]] [let colon r_none]
+   [for index 0 [len spelling] [[if [eq [get8 spelling index] 58] [[set colon index] [break]]]]]
+   [if [eq colon r_none] [[r_v2_bad reader [r_v2_token reader token 40] 'expected name:arity signature']]]
+   [let id [r_bytes_copy c spelling 0 colon]]
+   [let first [add colon 1]]
+   [if [not [both [r_identifier id] [r_v2_decimal spelling first [len spelling]]]] [
+    [r_v2_bad reader [r_v2_token reader token 40] 'expected name:arity signature']
+   ]]
+   [if [gt [sub [len spelling] first] 2] [[r_v2_bad reader [r_v2_token reader token 40] 'signature exceeds64 arguments']]]
+   [let count 0]
+   [for index first [len spelling] [[set count [add [mul count 10] [sub [get8 spelling index] 48]]]]]
+   [if [either [gt count 64] [either [ne [r_v2_operation reader id] 0] [r_bytes_equal id 'bits']]] [
+    [r_v2_bad reader [r_v2_token reader token 40] 'reserved, duplicate or oversized signature']
+   ]]
+   [let inserted [r_map_insert c [getm reader 6] id count]]
+   [if [not inserted] [[r_v2_bad reader [r_v2_token reader token 40] 'reserved, duplicate or oversized signature']]]
+  ]]
+  [ret]
+ ]]
+ [fn r_v2_decode m [c:m raw:m] [
+  [let reader [r_v2_reader c raw]] [r_v2_lex reader]
+  [let parser [getm reader 2]] [let fields [getm reader 4]]
+  [if [both [eq [get64 fields 16] 107] [eq [r_v2_kind reader] 0]] [
+   [let node [r_v2_token reader 0 8]]
+   [if [both [eq [r_v2_token reader 0 16] 0] [eq [r_node_get parser node 0] r_string]] [
+    [if [r_bytes_equal [r_text parser node] 'uses'] [[r_v2_uses reader]]]
+   ]]
+  ]]
+  [let root [r_v2_value reader -]]
+  [if [ne [get64 fields 0] [r_v2_tokens reader]] [[r_v2_bad reader [r_v2_position reader] 'expected one complete source value']]]
+  [let imports [getm [getm reader 6] 1]]
+  [for index 0 [len imports] [
+   [let name [getm imports index]]
+   [if [both [ne name nil] [eq [r_map_find c [getm reader 7] name] r_none]] [
+    [r_v2_bad reader 0 'unused imported syntax width']
+   ]]
+  ]]
+  [let count [r_alloc c 8]] [r_v2_normalized reader root 0 count] [drop count]
+  [put64 fields 32 root] [put64 [getm parser 1] 32 root]
+  [return reader]
+ ]]
+ [fn r_v2_syntax m [c:m raw:m] [
+  [let caught [r_refs c 1]] [let reader [attempt [r_v2_decode c raw] caught]]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [
+   [if [both [eq [get64 [getm problem 0] 0] r_unsupported] [not [r_bytes_equal [getm problem 1] 'unresolved']]] [
+    [r_fail c r_invalid [get64 [getm problem 0] 8] [get64 [getm problem 0] 16] 'source exceeds strict revision2 syntax bounds']
+   ]]
+   [raise problem]
+  ]]
+  [return reader]
+ ]]
+ [fn r_v2_drop v [reader:m] [
+  [r_map_drop [getm reader 5]] [r_map_drop [getm reader 7]]
+  [let imports [getm [getm reader 6] 1]]
+  [for index 0 [len imports] [[drop [getm imports index]]]]
+  [r_map_drop [getm reader 6]]
+  [r_parser_drop [getm reader 2]] [r_buffer_drop [getm reader 3]]
+  [drop [getm reader 4]] [drop [getm reader 8]] [drop reader] [ret]
+ ]]
+ [fn r_v2_equal_old b [c:m old:m first reader:m second] [
+  [let current [getm reader 2]]
+  [let first_kind [r_node_get old first 0]] [let second_kind [r_node_get current second 0]]
+  [if [ne first_kind second_kind] [[return -]]]
+  [if [eq first_kind r_string] [[return [r_bytes_equal [r_text old first] [r_text current second]]]]]
+  [if [either [eq first_kind r_unsigned] [eq first_kind r_boolean]] [[return [eq [r_node_get old first 24] [r_node_get current second 24]]]]]
+  [if [eq first_kind r_null] [[return +]]]
+  [let first_count [r_node_get old first 48]] [let second_count [r_node_get current second 48]]
+  [if [ne first_count second_count] [[return -]]]
+  [if [both [eq second_kind r_list] [eq [r_node_get current second 24] 1]] [
+   [r_need c [eq second_count 5] r_internal 0 [r_node_get current second 8] 'normalized revision2 function does not have five fields']
+   [for index 0 2 [
+    [if [not [r_v2_equal_old c old [r_child old first index] reader [r_child current second index]]] [[return -]]]
+   ]]
+   [if [not [r_v2_equal_old c old [r_child old first 3] reader [r_child current second 2]]] [[return -]]]
+   [if [not [r_v2_equal_old c old [r_child old first 4] reader [r_child current second 4]]] [[return -]]]
+   [let flat [r_child old first 2]] [let pairs [r_child current second 3]]
+   [if [ne [r_node_get old flat 0] r_list] [[return -]]]
+   [if [ne [r_node_get old flat 48] [mul [r_node_get current pairs 48] 2]] [[return -]]]
+   [let old_parameter [r_node_get old flat 32]] [let pair [r_node_get current pairs 32]]
+   [while [ne pair 0] [
+    [r_need c [both [eq [r_node_get current pair 0] r_list] [eq [r_node_get current pair 48] 2]] r_internal 0 [r_node_get current pair 8] 'normalized revision2 parameter is not a typed pair']
+    [for index 0 2 [
+     [if [not [r_v2_equal_old c old old_parameter reader [r_child current pair index]]] [[return -]]]
+     [set old_parameter [r_node_get old old_parameter 56]]
+    ]]
+    [set pair [r_node_get current pair 56]]
+   ]]
+   [return +]
+  ]]
+  [if [eq first_kind r_record] [
+   [let key [r_node_get old first 32]]
+   [while [ne key 0] [
+    [let found [r_map_find c [r_node_payload current second] [r_text old key]]]
+    [if [eq found r_none] [[return -]]]
+    [if [not [r_v2_equal_old c old [r_node_get old key 56] reader [r_node_get current found 56]]] [[return -]]]
+    [set key [r_node_get old [r_node_get old key 56] 56]]
+   ]]
+   [return +]
+  ]]
+  [let a [r_node_get old first 32]] [let b [r_node_get current second 32]]
+  [while [ne a 0] [
+   [if [not [r_v2_equal_old c old a reader b]] [[return -]]]
+   [set a [r_node_get old a 56]] [set b [r_node_get current b 56]]
+  ]]
+  [return +]
+ ]]
+ [fn r_source_migration v [c:m old_raw:m new_raw:m] [
+  [if [not [both [ge [len old_raw] 5] [le [len old_raw] 4194304]]] [[r_fail c r_invalid 0 0 'migration requires a strict legacy k1/g1/a1/b1 source header']]]
+  [let profile [get8 old_raw 1]]
+  [let allowed [either [eq profile 107] [either [eq profile 103] [either [eq profile 97] [eq profile 98]]]]]
+  [if [not [both allowed [both [eq [get8 old_raw 0] 33] [both [eq [get8 old_raw 2] 49] [eq [get8 old_raw 3] 32]]]]] [
+   [r_fail c r_invalid 0 0 'migration requires a strict legacy k1/g1/a1/b1 source header']
+  ]]
+  [let prefix [slice old_raw 0 4]]
+  [let original [r_parse_document c old_raw 0 prefix -]] [drop prefix]
+  [let current [r_v2_syntax c new_raw]]
+  [r_need c [eq [get64 [getm current 4] 16] profile] r_invalid 0 0 'migration source profiles differ']
+  [r_need c [r_v2_equal_old c original [r_root original] current [r_root [getm current 2]]] r_divergence 0 0 'migration changed a decoded field, cold value or ordered operand']
+  [r_parser_drop original] [r_v2_drop current] [ret]
+ ]]
+ [fn r_source_v2_files v [c:m path:m strict:b] [
+  [let raw [r_file_read c path 4194304]]
+  [let parsed [select strict [r_v2_syntax c raw] [r_v2_decode c raw]]]
+  [r_v2_drop parsed] [drop raw] [ret]
+ ]]
+ [fn r_migration_files v [c:m old_path:m new_path:m] [
+  [let old_raw [r_file_read c old_path 4194304]] [let new_raw [r_file_read c new_path 4194304]]
+  [r_source_migration c old_raw new_raw] [drop old_raw] [drop new_raw] [ret]
+ ]]
+])

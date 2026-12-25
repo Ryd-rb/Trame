@@ -12,6 +12,18 @@
  ]]
  [fn r_cli_common b [c:m command:m] [
   [let count [os_argc]]
+  [if [r_bytes_equal command 'syntax'] [
+   [if [ne count 3] [[r_usage c]]]
+   [r_source_v2_files c [os_arg 2] +] [r_success c 'revision2-syntax' 0] [return +]
+  ]]
+  [if [r_bytes_equal command 'source-v2'] [
+   [if [ne count 3] [[r_usage c]]]
+   [r_source_v2_files c [os_arg 2] -] [r_success c 'source-v2-syntax' 0] [return +]
+  ]]
+  [if [r_bytes_equal command 'migration'] [
+   [if [ne count 4] [[r_usage c]]]
+   [r_migration_files c [os_arg 2] [os_arg 3]] [r_success c 'exact-source-migration' 0] [return +]
+  ]]
   [if [r_bytes_equal command 'um16'] [
    [if [ne count 4] [[r_usage c]]]
    [r_u_files c [os_arg 2] [os_arg 3]] [r_success c command 0] [return +]

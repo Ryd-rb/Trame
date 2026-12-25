@@ -1,0 +1,284 @@
+!s2 (name RecoveryRevision2Reader decls [
+ [fn r_v2_take u64 [reader:m] [
+  [let fields [getm reader 4]] [let cursor [get64 fields 0]]
+  [if [eq cursor [r_v2_tokens reader]] [[r_v2_bad reader [len [getm reader 1]] 'expected value']]]
+  [put64 fields 0 [add cursor 1]] [return cursor]
+ ]]
+ [fn r_v2_literal u64 [reader:m] [
+  [if [ne [r_v2_kind reader] 0] [[r_v2_bad reader [r_v2_position reader] 'expected scalar']]]
+  [return [r_v2_token reader [r_v2_take reader] 8]]
+ ]]
+ [fn r_v2_node u64 [reader:m kind begin] [
+  [let parser [getm reader 2]] [let node [r_node_new parser kind begin]]
+  [if [eq kind r_record] [[r_node_payload_set parser node [r_map [getm reader 0] 250000]]]]
+  [return node]
+ ]]
+ [fn r_v2_end u64 [reader:m] [
+  [let cursor [get64 [getm reader 4] 0]]
+  [if [eq cursor 0] [[return 4]]]
+  [return [r_v2_token reader [sub cursor 1] 48]]
+ ]]
+ [fn r_v2_marker b [kind] [[return [either [eq kind 3] [either [eq kind 4] [eq kind 5]]]]]]
+ [fn r_v2_continued b [reader:m head] [
+  [let cursor [get64 [getm reader 4] 0]]
+  [if [either [eq cursor 0] [eq cursor [r_v2_tokens reader]]] [[return -]]]
+  [return [both [gt [r_v2_token reader [sub cursor 1] 24] [r_v2_token reader head 24]] [both [eq [r_v2_token reader cursor 32] [r_v2_token reader head 32]] [r_v2_marker [r_v2_kind reader]]]]]
+ ]]
+ [fn r_v2_function u64 [reader:m] [
+  [let parser [getm reader 2]] [let c [getm reader 0]] [let head [r_v2_take reader]]
+  [let function [r_v2_node reader r_list [r_v2_token reader head 40]]]
+  [r_node_put parser function 24 1]
+  [r_node_add parser function [r_v2_token reader head 8]]
+  [let id [r_v2_literal reader]] [let result [r_v2_literal reader]]
+  [let name [r_name parser id]] [let result_name [r_text parser result]]
+  [r_v2_replace reader result [r_v2_type result_name +]]
+  [let parameters [r_v2_node reader r_list [r_v2_token reader head 40]]]
+  [while [eq [r_v2_kind reader] 0] [
+   [let cursor [get64 [getm reader 4] 0]]
+   [if [ne [r_v2_token reader cursor 24] [r_v2_token reader head 24]] [[break]]]
+   [let parameter [r_v2_literal reader]] [let spelling [r_text parser parameter]]
+   [let colon r_none]
+   [for index 0 [len spelling] [
+    [if [eq [get8 spelling index] 58] [
+     [if [ne colon r_none] [[r_v2_bad reader [r_node_get parser parameter 8] 'parameter annotation requires one nonempty type name']]]
+     [set colon index]
+    ]]
+   ]]
+   [let identifier_size [select [eq colon r_none] [len spelling] colon]]
+   [let identifier [r_bytes_copy c spelling 0 identifier_size]]
+   [let type_name 'i32']
+   [if [ne colon r_none] [
+    [if [eq [add colon 1] [len spelling]] [[r_v2_bad reader [r_node_get parser parameter 8] 'parameter annotation requires one nonempty type name']]]
+    [set type_name [r_bytes_copy c spelling [add colon 1] [sub [len spelling] [add colon 1]]]]
+    [if [not [r_identifier type_name]] [[r_v2_bad reader [r_node_get parser parameter 8] 'parameter annotation requires one nonempty type name']]]
+   ]]
+   [r_v2_replace reader parameter identifier]
+   [let checked_name [r_name parser parameter]]
+   [let canonical [r_v2_type type_name -]]
+   [let type_node [r_v2_string reader [r_node_get parser parameter 8] [r_node_get parser parameter 16] canonical]]
+   [if [ne type_name canonical] [[drop type_name]]]
+   [let pair [r_v2_node reader r_list [r_node_get parser parameter 8]]]
+   [r_node_add parser pair parameter] [r_node_add parser pair type_node]
+   [r_node_put parser pair 16 [r_node_get parser parameter 16]]
+   [r_node_add parser parameters pair]
+  ]]
+  [if [either [eq [r_v2_kind reader] 7] [not [r_v2_marker [r_v2_kind reader]]]] [
+   [r_v2_bad reader [r_v2_token reader head 40] 'function body marker required on declaration line']
+  ]]
+  [let cursor [get64 [getm reader 4] 0]]
+  [if [ne [r_v2_token reader cursor 24] [r_v2_token reader head 24]] [[r_v2_bad reader [r_v2_token reader head 40] 'function body marker required on declaration line']]]
+  [let fields [getm reader 4]] [let prior [get64 fields 24]] [put64 fields 24 1]
+  [let statements [r_v2_value reader -]] [put64 fields 24 prior]
+  [if [either [ne [r_map_find c [getm reader 5] name] r_none] [ne [r_map_find c [getm reader 6] name] r_none]] [
+   [r_v2_bad reader [r_node_get parser id 8] 'duplicate or locally redefined function/signature']
+  ]]
+  [let inserted [r_map_insert c [getm reader 5] name [r_node_get parser parameters 48]]]
+  [r_need c inserted r_internal 0 [r_node_get parser id 8] 'revision2 function registration changed']
+  [r_node_put parser parameters 16 [r_node_get parser statements 8]]
+  [r_node_add parser function id] [r_node_add parser function result]
+  [r_node_add parser function parameters] [r_node_add parser function statements]
+  [r_node_put parser function 16 [r_node_get parser statements 16]]
+  [return function]
+ ]]
+ [fn r_v2_row u64 [reader:m] [
+  [let parser [getm reader 2]] [let c [getm reader 0]]
+  [let head [get64 [getm reader 4] 0]]
+  [if [both [eq [r_v2_kind reader] 0] [eq [r_v2_token reader head 16] 0]] [
+   [let value [r_v2_token reader head 8]]
+   [if [both [eq [r_node_get parser value 0] r_string] [r_bytes_equal [r_text parser value] 'fn']] [[return [r_v2_function reader]]]]
+  ]]
+  [let row [r_v2_node reader r_list [r_v2_position reader]]]
+  [let first [r_v2_literal reader]] [let operation 0] [let local r_none] [let imported r_none]
+  [if [eq [r_node_get parser first 0] r_string] [
+   [let name [r_text parser first]]
+   [if [eq [r_v2_token reader head 16] 0] [
+    [set operation [r_v2_operation reader name]]
+    [set local [r_map_find c [getm reader 5] name]]
+   ]]
+   [set imported [r_map_find c [getm reader 6] name]]
+   [if [ne operation 0] [[r_v2_replace reader first [r_v2_canonical_head name]]]]
+  ]]
+  [r_node_add parser row first]
+  [while [not [either [eq [r_v2_kind reader] 7] [either [eq [r_v2_kind reader] 6] [eq [r_v2_kind reader] 2]]]] [
+   [let cursor [get64 [getm reader 4] 0]]
+   [if [not [either [eq [r_v2_token reader cursor 24] [r_v2_token reader head 24]] [r_v2_continued reader head]]] [[break]]]
+   [r_node_add parser row [r_v2_value reader -]]
+  ]]
+  [let count [r_node_get parser row 48]]
+  [if [both [ne operation 0] [ne count operation]] [[r_v2_bad reader [r_v2_token reader head 40] 'row operation arity mismatch']]]
+  [if [both [ne local r_none] [ne count [add local 1]]] [[r_v2_bad reader [r_v2_token reader head 40] 'row call arity mismatch']]]
+  [if [both [ne [get64 [getm reader 4] 24] 0] [ne imported r_none]] [
+   [if [ne count [add imported 1]] [[r_v2_bad reader [r_v2_token reader head 40] 'declared call width mismatch']]]
+   [r_map_set c [getm reader 7] [r_text parser first] 1]
+  ]]
+  [r_node_put parser row 16 [r_v2_end reader]] [return row]
+ ]]
+ [fn r_v2_layout u64 [reader:m marker] [
+  [let parser [getm reader 2]] [let cursor [get64 [getm reader 4] 0]]
+  [let begin [r_v2_token reader marker 40]]
+  [if [eq [r_v2_kind reader] 7] [[r_v2_bad reader begin 'indented nonempty list required on next line']]]
+  [if [either [eq [r_v2_token reader cursor 24] [r_v2_token reader marker 24]] [le [r_v2_token reader cursor 32] [r_v2_token reader marker 32]]] [
+   [r_v2_bad reader begin 'indented nonempty list required on next line']
+  ]]
+  [let indentation [r_v2_token reader cursor 32]]
+  [let list [r_v2_node reader r_list begin]]
+  [while [not [either [eq [r_v2_kind reader] 7] [eq [r_v2_kind reader] 2]]] [
+   [set cursor [get64 [getm reader 4] 0]]
+   [if [lt [r_v2_token reader cursor 32] indentation] [[break]]]
+   [if [ne [r_v2_token reader cursor 32] indentation] [[r_v2_bad reader [r_v2_position reader] 'inconsistent child indentation']]]
+   [let line [r_v2_token reader cursor 24]]
+   [while + [
+    [r_node_add parser list [select [eq [r_v2_token reader marker 0] 4] [r_v2_row reader] [r_v2_value reader -]]]
+    [if [eq [r_v2_kind reader] 6] [
+     [let separator [r_v2_take reader]]
+     [if [either [eq [r_v2_kind reader] 7] [either [eq [r_v2_kind reader] 2] [eq [r_v2_kind reader] 6]]] [
+      [r_v2_bad reader [r_v2_token reader separator 40] 'semicolon lacks following value']
+     ]]
+     [if [ne [r_v2_token reader [get64 [getm reader 4] 0] 24] [r_v2_token reader separator 24]] [
+      [r_v2_bad reader [r_v2_token reader separator 40] 'semicolon lacks following value']
+     ]]
+     [continue]
+    ]]
+    [if [not [either [eq [r_v2_kind reader] 7] [eq [r_v2_kind reader] 2]]] [
+     [if [eq [r_v2_token reader [get64 [getm reader 4] 0] 24] line] [
+      [r_v2_bad reader [r_v2_position reader] 'multiple values on a line require semicolon']
+     ]]
+    ]]
+    [break]
+   ]]
+  ]]
+  [r_node_put parser list 16 [r_v2_end reader]] [return list]
+ ]]
+ [fn r_v2_dotted u64 [reader:m node] [
+  [let c [getm reader 0]] [let parser [getm reader 2]] [let text [r_text parser node]]
+  [let dot r_none]
+  [for index 0 [len text] [
+   [if [eq [get8 text index] 46] [[if [ne dot r_none] [[return node]]] [set dot index]]]
+  ]]
+  [if [eq dot r_none] [[return node]]]
+  [let base [r_bytes_copy c text 0 dot]]
+  [let index [r_bytes_copy c text [add dot 1] [sub [len text] [add dot 1]]]]
+  [if [not [both [r_identifier base] [either [r_identifier index] [r_v2_decimal index 0 [len index]]]]] [
+   [drop base] [drop index] [return node]
+  ]]
+  [let begin [r_node_get parser node 8]] [let past [r_node_get parser node 16]]
+  [let row [r_v2_node reader r_list begin]]
+  [r_v2_replace reader node 'get'] [r_node_add parser row node]
+  [r_node_add parser row [r_v2_string reader begin past base]]
+  [let position [r_v2_string reader [add begin [add dot 1]] past index]]
+  [if [r_v2_decimal index 0 [len index]] [
+   [let value 0]
+   [for at 0 [len index] [
+    [let digit [sub [get8 index at] 48]]
+    [if [gt value [div [sub r_none digit] 10]] [[r_v2_bad reader [add begin [add dot 1]] 'invalid scalar spelling']]]
+    [set value [add [mul value 10] digit]]
+   ]]
+   [r_node_put parser position 0 r_unsigned] [r_node_put parser position 24 value]
+   [r_node_payload_set parser position nil] [drop index]
+  ]]
+  [r_node_add parser row position] [r_node_put parser row 16 past] [return row]
+ ]]
+ [fn r_v2_value u64 [reader:m data_head:b] [
+  [let fields [getm reader 4]] [let depth [get64 fields 8]]
+  [if [eq [r_v2_kind reader] 7] [[r_v2_bad reader [len [getm reader 1]] 'expected value']]]
+  [if [eq depth 128] [[r_v2_bad reader [r_v2_position reader] 'nesting exceeds128']]]
+  [put64 fields 8 [add depth 1]]
+  [let token [r_v2_take reader]] [let kind [r_v2_token reader token 0]]
+  [let parser [getm reader 2]] [let c [getm reader 0]] [let begin [r_v2_token reader token 40]]
+  [let node 0]
+  [if [eq kind 1] [
+   [set node [r_v2_node reader r_record begin]]
+   [while [not [either [eq [r_v2_kind reader] 7] [eq [r_v2_kind reader] 2]]] [
+    [let key [r_v2_literal reader]]
+    [if [ne [r_node_get parser key 0] r_string] [[r_v2_bad reader [r_node_get parser key 8] 'invalid or duplicate decoded map key']]]
+    [let inserted [r_map_insert c [r_node_payload parser node] [r_text parser key] key]]
+    [if [not inserted] [[r_v2_bad reader [r_node_get parser key 8] 'invalid or duplicate decoded map key']]]
+    [r_node_add parser node key] [r_node_add parser node [r_v2_value reader -]]
+   ]]
+   [if [eq [r_v2_kind reader] 7] [[r_v2_bad reader begin 'unclosed map']]]
+   [let closing [r_v2_take reader]] [r_node_put parser node 16 [r_v2_token reader closing 48]]
+  ] [
+   [if [either [eq kind 3] [eq kind 4]] [[set node [r_v2_layout reader token]]] [
+    [if [eq kind 5] [
+     [set node [r_v2_node reader r_list begin]]
+     [let count [r_v2_token reader token 56]]
+     [for index 0 count [[r_node_add parser node [r_v2_value reader [eq index 0]]]]]
+     [r_node_put parser node 16 [select [eq count 0] [r_v2_token reader token 48] [r_v2_end reader]]]
+     [if [both [ne [get64 fields 24] 0] [gt count 0]] [
+      [let first [r_child parser node 0]]
+      [if [eq [r_node_get parser first 0] r_string] [
+       [let name [r_text parser first]] [let width [r_map_find c [getm reader 6] name]]
+       [if [ne width r_none] [
+        [if [ne [r_node_get parser node 48] [add width 1]] [[r_v2_bad reader begin 'explicit imported call width mismatch']]]
+        [r_map_set c [getm reader 7] name 1]
+       ]]
+      ]]
+     ]]
+    ] [
+     [if [ne kind 0] [[r_v2_bad reader begin 'unexpected delimiter where value required']]]
+     [set node [r_v2_token reader token 8]]
+     [if [both [eq [r_v2_token reader token 16] 0] [eq [r_node_get parser node 0] r_string]] [
+      [let profile [get64 fields 16]] [let name [r_text parser node]]
+      [if [both [eq profile 103] [r_v2_member name 'zero one']] [
+       [r_v2_replace reader node [select [r_bytes_equal name 'zero'] 'f0' 'f1']]
+       [set name [r_text parser node]]
+      ]]
+      [let operation [r_v2_operation reader name]]
+      [let cpu [either [eq profile 107] [eq profile 99]]]
+      [let vector [both [eq profile 103] [r_v2_member name 'vec2 vec3 vec4']]]
+      [let dotted -]
+      [if cpu [[for index 0 [len name] [[if [eq [get8 name index] 46] [[set dotted +]]]]]]]
+      [if [either [not data_head] [either [ne operation 0] [either [r_bytes_equal name 'fn'] [either dotted vector]]]]] [
+       [if [r_bytes_equal name 'fn'] [
+        [put64 fields 0 token] [set node [r_v2_function reader]]
+       ] [
+        [let width operation]
+        [if [eq width 0] [
+         [let local [r_map_find c [getm reader 5] name]]
+         [if [ne local r_none] [[set width [add local 1]]]]
+        ]]
+        [if [eq width 0] [
+         [let imported [r_map_find c [getm reader 6] name]]
+         [if [ne imported r_none] [
+          [set width [add imported 1]]
+          [if [ne [get64 fields 24] 0] [[r_map_set c [getm reader 7] name 1]]]
+         ]]
+        ]]
+        [if [ne width 0] [
+         [let expression [r_v2_node reader r_list begin]]
+         [if [ne operation 0] [[r_v2_replace reader node [r_v2_canonical_head name]]]]
+         [r_node_add parser expression node]
+         [for index 0 [sub width 1] [
+          [if [eq [r_v2_kind reader] 7] [[r_v2_bad reader begin 'prefix operand missing before line end']]]
+          [let cursor [get64 fields 0]]
+          [if [not [either [eq [r_v2_token reader cursor 24] [r_v2_token reader token 24]] [r_v2_continued reader token]]] [
+           [r_v2_bad reader begin 'prefix operand missing before line end']
+          ]]
+          [r_node_add parser expression [r_v2_value reader -]]
+         ]]
+         [r_node_put parser expression 16 [r_v2_end reader]] [set node expression]
+        ] [
+         [if [either [both cpu [r_bytes_equal name 'bits']] vector] [
+          [let expression [r_v2_node reader r_list begin]]
+          [if vector [
+           [r_v2_replace reader node [select [r_bytes_equal name 'vec2'] 'f2' [select [r_bytes_equal name 'vec3'] 'f3' 'f4']]]
+          ]]
+          [r_node_add parser expression node]
+          [while [not [either [eq [r_v2_kind reader] 7] [either [eq [r_v2_kind reader] 6] [eq [r_v2_kind reader] 2]]]] [
+           [if [ne [r_v2_token reader [get64 fields 0] 24] [r_v2_token reader token 24]] [[break]]]
+           [r_node_add parser expression [r_v2_value reader -]]
+          ]]
+          [let count [r_node_get parser expression 48]]
+          [if [either [lt count 2] [gt count 33]] [[r_v2_bad reader begin 'final variadic constructor requires1..32 expressions']]]
+          [r_node_put parser expression 16 [r_v2_end reader]] [set node expression]
+         ] [[if dotted [[set node [r_v2_dotted reader node]]]]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [put64 fields 8 depth] [return node]
+ ]]
+])

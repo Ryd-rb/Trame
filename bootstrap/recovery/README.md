@@ -25,7 +25,8 @@ intact until the complete replacement passes. See [TRUST.md](TRUST.md).
 The draft currently covers the closed source bootstrap, bounded event
 comparison, Windows PE checks and finite profiles 1–5. It has not been run.
 Its initial control entry is trame/control_main.trame, with an optional
-family name. Development exercise/trials code is also drafted. The
+family name. It now includes revision2 as its thirteenth draft family.
+Development exercise/trials code is also drafted. The
 remaining commands and control families are still being ported.
 
 The separate Trame inventory, pair and adversary entries are now drafted
@@ -35,6 +36,10 @@ compiler interpreter or native emitter. The additional control entry
 trame/m1_control_main.trame is intended for trame-m1-tests.exe, optionally
 selecting contract, transport, inventory, pair, adversary or helpers.
 These six new families and the service entries remain unbuilt and unrun.
+
+The Trame syntax/source-v2 and migration commands are also drafted.
+Migration compares the entire decoded legacy and revision-2 values,
+including cold fields and ordered operands. It performs no evaluation.
 
 After the first frozen batch, authorized diagnosis also read the original
 public hardware and sparse-minimum library subjects. TRUST.md records those

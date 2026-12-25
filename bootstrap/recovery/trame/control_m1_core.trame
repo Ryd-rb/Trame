@@ -126,6 +126,18 @@
   [put32 oversized 8 4194305]
   [attempt [r_m1_test_frame c oversized [r_adversary_magic] 3 2 r_none] caught]
   [r_m1_test_error c [getm caught 0] 'transport.size' 65536 5]
+  [let large [r_alloc c 131075]] [fill large 0 77 [len large]]
+  [let many [r_refs c 8]]
+  [for index 0 8 [[putm many index [select [eq index 4] large '']]]]
+  [let many_raw [r_service_frame_bytes c many [r_inventory_magic]]]
+  [r_m1_test_frame c many_raw [r_inventory_magic] 8 65536 r_none]
+  [r_m1_test_frame c many_raw [r_inventory_magic] 8 31 r_none]
+  [for index 0 4 [
+   [let at [select [eq index 0] 65535 [select [eq index 1] 65536 [select [eq index 2] 65537 [len many_raw]]]]]
+   [attempt [r_m1_test_frame c many_raw [r_inventory_magic] 8 65536 at] caught]
+   [r_m1_test_error c [getm caught 0] 'checker.io' 65536 6]
+  ]]
+  [drop many_raw] [drop many] [drop large]
   [drop oversized] [drop bad] [drop suffix] [drop raw] [drop frame] [drop caught] [ret]
  ]]
 ])
