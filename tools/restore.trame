@@ -7,8 +7,8 @@
       [t_line [t_three hist_kit ' ' [t_number [len [t_keys all]]]]]
       [return 0]
     ]]
-    [if [and [eq n 3] [or [t_eq op 'export'] [t_eq op 'legacy']]] [
-      [let files [select [t_eq op 'export'] [hist_reference] [hist_tree hist_legacy [t_empty]]]]
+    [if [and [eq n 3] [t_word_in op 'export legacy transition']] [
+      [let files [select [t_eq op 'export'] [hist_reference] [select [t_eq op 'legacy'] [hist_tree hist_legacy [t_empty]] [hist_predecessor]]]]
       [t_line [hist_export files [os_arg 2]]]
       [return 0]
     ]]
@@ -31,7 +31,7 @@
       [t_line [hist_restore [hist_entries] [os_arg 2] [t_args 3 n]]]
       [return 0]
     ]]
-    [raise 'history list | check [--git] | reference | export NEW | legacy NEW | restore NEW TASK/ATTEMPT ...']
+    [raise 'history list | check [--git] | reference | export NEW | legacy NEW | transition NEW | restore NEW TASK/ATTEMPT ...']
   ]]
   [fn main u64 [] [
     [let errors [refs 1]]

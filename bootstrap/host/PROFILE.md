@@ -228,9 +228,10 @@ these external tools.
 
 | Command | Scope |
 |---|---|
-| `history check --git` | Read the compressed archive, validate every claim and checkpoint, compare any materialized runs and reproduce the tar bytes from the original commit. |
+| `history check --git` | Validate the closed claims and checkpoints, compare any materialized runs, reproduce the tar bytes and verify the Windows transition tree. |
 | `history list`, `history reference` | List archived attempts or check frozen reference bytes. |
 | `history restore NEW TASK/ATTEMPT ...`, `history export NEW`, `history legacy NEW` | Restore selected closed attempts, both original reference trees or the predecessor. Require a fresh directory outside any checkout. |
+| `history transition NEW` | Restore the last tested pre-retirement Windows sources from `d256b731` outside any checkout. The command checks all 1,284 files and runs none of them. |
 | `session help`, `session start`, `session brief ID` | List coordination operations, reopen the journal or inspect an order. A provisional reservation has no acceptance authority. |
 | `project kit`, `project inventory`, `project legacy` | Check the original handoff, the current tree or the archived product inventory. |
 | `project sources` | Bind the complete client, embedded digests and compiler manifest. Only `project sources --refresh` updates stale bindings. |

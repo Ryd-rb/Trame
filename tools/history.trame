@@ -2,6 +2,7 @@
   [const hist_closed 'c77b70571fe0645120ca7ef65b09e8eef4db9742']
   [const hist_kit 'c39c94f01613a0123e180cbe77b0e585de894876']
   [const hist_legacy '79a5362874dedf732e85b72ecbc31013fb75aef7']
+  [const hist_transition 'd256b731e7f9cc6537f6160c86b1f401697ec36e']
   [const hist_compressed 'c4ae1b063fa61204a4a29579699431175cfa1ed141c10c70abbcfd7d6bbd6bc1']
   [const hist_tar '1b44f1fc9a847506cce6d95f056ecff25b543f83135b97f1f4dc3ffef14ff9b9']
   [const hist_record 'progress/retirement.json']
@@ -64,7 +65,7 @@
     [return [len raw]]
   ]]
   [fn hist_tree m [revision:m paths:m] [
-    [d_check [or [t_eq revision hist_kit] [or [t_eq revision hist_legacy] [t_eq revision hist_closed]]] 'unknown historical revision']
+    [d_check [or [or [t_eq revision hist_kit] [t_eq revision hist_legacy]] [or [t_eq revision hist_closed] [t_eq revision hist_transition]]] 'unknown historical revision']
     [let args [t_list]]
     [t_extend args [t_split 'ls-tree -r -z --full-tree' 32]]
     [t_push args revision] [t_push args '--']
@@ -94,6 +95,13 @@
       [set i past]
     ]]
     [return result]
+  ]]
+  [fn hist_predecessor m [] [
+    [let tree [hist_tree hist_transition [t_empty]]]
+    [d_check [eq [len [t_keys tree]] 1284] 'incomplete Windows transition tree']
+    [let subject [t_fetch tree 'progress/reviews/wire-110-probes/review-equivalence.py']]
+    [d_check [t_eq [os_git_hash subject] '9b9050075ef691737041aa901c3309653d630b61'] 'original wire review subject changed']
+    [return tree]
   ]]
   [fn hist_files m [root:m prefix:m] [
     [let names [d_files [d_sub root prefix]]]
@@ -283,6 +291,10 @@
     [if git [
       [let bytes [os_git [t_items args] 2000000 nil]]
       [d_check [t_eq [t_hash bytes] hist_tar] 'historical Git bytes or modes changed']
+      [let retained [hist_predecessor]]
+      [let errors [refs 1]]
+      [let rejected [attempt [hist_export retained '.'] errors]]
+      [test_denied errors 'transition output in checkout' nil]
     ]]
   ]]
   [fn hist_destination m [folder:m] [
