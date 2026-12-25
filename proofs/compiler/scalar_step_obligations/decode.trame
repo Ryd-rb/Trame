@@ -1,0 +1,67 @@
+!s2 (name ScalarStepDecode decls [
+ [const ss_manifest_pin '1345b6e96ea9939645e591467bd791b960eaa0b415ad126abc4d30377727fdff']
+ [fn ss_need v [c:m ok:b detail:m] [[r_need c ok r_invalid 0 0 detail] [ret]]]
+ [fn ss_class b [op] [[return [either [both [ge op 8] [le op 15]] [both [ge op 23] [le op 26]]]]]]
+ [fn ss_type b [type] [[return [either [eq type 1] [both [ge type 3] [le type 12]]]]]]
+ [fn ss_supported b [op args:m results:m] [
+  [if [either [eq op 11] [eq op 12]] [[return -]]]
+  [if [ne [len results] 8] [[return -]]]
+  [if [not [ss_type [get64 results 0]]] [[return -]]]
+  [for i 0 [div [len args] 32] [[if [not [ss_type [get64 args [mul i 32]]]] [[return -]]]]]
+  [return +]
+ ]]
+ [fn ss_reader m [c:m bytes:m] [[let r [r_refs c 3]] [putm r 0 c] [putm r 1 bytes] [putm r 2 [r_alloc c 8]] [return r]]]
+ [fn ss_take u64 [reader:m] [
+  [let at [get64 [getm reader 2] 0]] [let x [r_load64 [getm reader 0] [getm reader 1] at]]
+  [put64 [getm reader 2] 0 [add at 8]] [return x]
+ ]]
+ [fn ss_expect v [reader:m expected] [[ss_need [getm reader 0] [eq [ss_take reader] expected] 'TCODE structural field differs'] [ret]]]
+ [fn ss_types m [reader:m] [
+  [let c [getm reader 0]] [let out [r_buffer c 16 2048]]
+  [while + [[let t [ss_take reader]] [if [eq t 0] [[break]]] [ss_need c [le t 12] 'TCODE type tag invalid'] [r_buffer_u64 c out t]]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn ss_value v [reader:m registers:m out:m tag] [
+  [let c [getm reader 0]]
+  [if [ge tag 16] [
+   [let index [sub tag 16]] [ss_need c [lt index [r_words_len registers]] 'TCODE operand refers to unavailable local']
+   [r_buffer_u64 c out [r_words_get c registers index]] [r_buffer_u64 c out index]
+   [r_buffer_u64 c out 0] [r_buffer_u64 c out 0] [ret]
+  ]]
+  [ss_need c [either [eq tag 1] [both [ge tag 3] [le tag 12]]] 'TCODE literal type invalid']
+  [let lo [ss_take reader]] [let hi [select [eq [r_type_width tag] 128] [ss_take reader] 0]]
+  [let scratch [r_alloc c 16]] [r_w_trim scratch 0 lo hi [r_type_width tag]]
+  [r_buffer_u64 c out tag] [r_buffer_u64 c out r_none]
+  [r_buffer_u64 c out [get64 scratch 0]] [r_buffer_u64 c out [get64 scratch 8]] [drop scratch] [ret]
+ ]]
+ [fn ss_values m [reader:m registers:m] [
+  [let c [getm reader 0]] [let out [r_buffer c 64 8192]]
+  [while + [[let tag [ss_take reader]] [if [eq tag 0] [[break]]] [ss_value reader registers out tag]]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn ss_decode_step m [reader:m registers:m source:m] [
+  [let c [getm reader 0]] [let fields [getm source 0]]
+  [ss_need c [eq [get64 [getm reader 2] 0] [mul [get64 fields r_ins_word] 8]] 'TCODE site boundary differs']
+  [let header [ss_take reader]] [let op [and header 255]] [let qualifier [lsr header 8]]
+  [ss_need c [both [eq op [get64 fields r_ins_opcode]] [eq qualifier [get64 fields r_ins_qualifier]]] 'TCODE opcode or qualifier differs']
+  [let decoded [r_refs c 3]] [let info [r_alloc c 24]] [putm decoded 0 info]
+  [put64 info 0 op] [put64 info 8 [r_words_len registers]]
+  [if [ge op 8] [
+   [putm decoded 1 [ss_types reader]] [putm decoded 2 [ss_values reader registers]]
+   [ss_need c [r_bytes_equal [getm decoded 1] [getm source 2]] 'TCODE result types differ']
+   [ss_need c [r_bytes_equal [getm decoded 2] [getm source 3]] 'TCODE operand identity or literal differs']
+   [ss_need c [eq [get64 info 8] [get64 fields r_ins_destination]] 'TCODE destination differs']
+   [for i 0 [div [len [getm decoded 1]] 8] [[let added [r_words_push c registers [get64 [getm decoded 1] [mul i 8]]]]]]
+  ] [
+   [if [eq op 3] [[putm decoded 2 [ss_values reader registers]]] [
+    [ss_need c [either [eq op 4] [eq op 5]] 'TCODE terminal opcode invalid']
+    [if [eq op 5] [[let condition [r_buffer c 32 32]] [ss_value reader registers condition [ss_take reader]] [putm decoded 2 [r_buffer_finish c condition]]]]
+    [for i 0 [r_refvec_len [getm source 4]] [
+     [let target [ss_take reader]] [let args [ss_values reader registers]] [drop args]
+    ]]
+   ]]
+  ]]
+  [return decoded]
+ ]]
+ [fn ss_decoded_drop v [decoded:m] [[drop [getm decoded 0]] [drop [getm decoded 1]] [drop [getm decoded 2]] [drop decoded] [ret]]]
+])
