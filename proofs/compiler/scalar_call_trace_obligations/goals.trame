@@ -1,0 +1,31 @@
+!s2 (name ScalarCallGoals decls [
+ [fn cc_function_impl m [program:m decoded:m fi state:m] [
+  [let c [getm program 0]] [let f [r_function program fi]] [let p [r_p_context c]] [putm state 0 p]
+  [let budget [r_alloc c 16]] [putm state 1 budget] [let d [r_p_list p]] [let h [r_p_list p]]
+  [let n [div [len [getm f 3]] 8]]
+  [for i 0 n [
+   [let t [sr_sort p [get64 [getm f 3] [mul i 8]]]] [r_p_push p d t] [r_p_push p d t]
+   [r_p_push p h [r_p_apply2 p 'eq' [sr_var p n i 0] [sr_var p n i 1]]]
+  ]]
+  [let left [cc_side program decoded fi p budget d 0]] [let right [cc_side program decoded fi p budget d 1]]
+  [r_compare_bytes c [getm left 1] [getm right 1] 'complete caller/callee layout']
+  [let lm [getm left 0]] [let rm [getm right 0]] [r_p_require_sort p [get64 lm 8] [get64 rm 8]]
+  [let goals [st_formulas p fi d h [get64 lm 8] [get64 lm 0] [get64 rm 0]]]
+  [let result [r_refs c 2]] [putm result 0 [r_p_term_bytes p goals]] [putm result 1 [getm left 1]]
+  [r_need c [le [len [getm result 0]] 4194304] r_unsupported 0 0 'scalar trace expansion capacity']
+  [drop lm] [drop rm] [drop [getm right 1]] [drop left] [drop right] [return result]
+ ]]
+ [fn cc_function m [program:m decoded:m fi] [
+  [let c [getm program 0]] [ss_need c [r_bytes_equal [cc_reason c program decoded fi] 'eligible'] 'function outside complete direct-call profile']
+  [let state [r_refs c 2]] [let caught [r_refs c 1]] [let result [attempt [cc_function_impl program decoded fi state] caught]]
+  [let error [getm caught 0]]
+  [if [ne [getm state 0] nil] [[r_p_drop [getm state 0]]]] [drop [getm state 1]] [drop state] [drop caught]
+  [if [ne error nil] [
+   [if [eq [get64 [getm error 0] 0] r_unsupported] [
+    [if [either [r_bytes_equal [getm error 2] 'scalar trace expansion capacity'] [r_bytes_equal [getm error 2] 'selector trace capacity']] [[return nil]]]
+   ]]
+   [raise error]
+  ]]
+  [return result]
+ ]]
+])
