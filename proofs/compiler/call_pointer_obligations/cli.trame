@@ -1,0 +1,24 @@
+!s2 (name CallPointerCLI decls [
+ [fn p57_run m [c:m trace:m] [
+  [p27_need c [eq [os_argc] 5] 0 'usage: call_pointer_obligations selected|check_selected compiler.trc COMPLETE-TCODE01 DIRECTORY']
+  [let action [os_arg 1]]
+  [p27_need c [either [r_bytes_equal action 'selected'] [r_bytes_equal action 'check_selected']] 0 'only actual selected complete target mode is admitted']
+  [return [p57_package c 'selected' [os_arg 2] [os_arg 3] [os_arg 4] [r_bytes_equal action 'check_selected'] trace]]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [let trace [p27_trace c]]
+  [let stats [attempt [p57_run c trace] caught]]
+  [if [ne [getm caught 0] nil] [[return [p27_error_at c [getm caught 0] trace]]]]
+  [r_write_text c 1 '!1 (adapters '] [r_write_nat c 1 [get64 stats 24]]
+  [r_write_text c 1 ' calls '] [r_write_nat c 1 [get64 stats 8]]
+  [r_write_text c 1 ' format trame.call-pointer-generation/1 open_other '] [r_write_nat c 1 [get64 stats 32]]
+  [r_write_text c 1 ' returns '] [r_write_nat c 1 [get64 stats 16]]
+  [r_write_text c 1 ' shards '] [r_write_nat c 1 [get64 stats 40]]
+  [r_write_text c 1 ' sites '] [r_write_nat c 1 [get64 stats 0]]
+  [r_write_text c 1 ' status ']
+  [let action [os_arg 1]]
+  [r_write_text c 1 [select [either [r_bytes_equal action 'check_selected'] [r_bytes_equal action 'check_reconstructed']] 'checked-unresolved' 'generated-unresolved']]
+  [r_write_text c 1 ')\n']
+  [if [ne [os_flush 1] 0] [[return 6]]] [return 0]
+ ]]
+])

@@ -1,0 +1,71 @@
+!s2 (name CallPointerCode decls [
+ [fn p57_code_file v [c:m package:m files:m path:m role:m output:m] [
+  [let bytes [r_file_read c path 4194304]] [let identity [os_identity path]]
+  [p27_need c [ne identity nil] 0 'code file identity unavailable'] [p27_add package role output bytes]
+  [let file [r_refs c 3]] [putm file 0 path] [putm file 1 bytes] [putm file 2 identity] [r_refvec_push c files file] [ret]
+ ]]
+ [fn p57_code m [c:m package:m] [
+  [let files [r_refvec c 0 256]] [let path 'proofs/compiler/call_pointer_obligations/tools.trc']
+  [p57_code_file c package files path 'code-manifest' 'code-manifest.trc']
+  [let raw [getm [r_refvec_get c files 0] 1]] [let parser [r_parse_record c raw 0]] [let root [r_root parser]]
+  [let programs [r_field parser root 'programs']] [let selected 0]
+  [for index 0 [r_node_get parser programs 48] [
+   [let row [r_child parser programs index]]
+   [if [r_bytes_equal [r_text parser [r_child parser row 0]] 'call_pointer_obligations'] [[set selected [r_child parser row 2]]]]
+  ]]
+  [p27_need c [ne selected 0] 0 'pointer program is absent from local code manifest']
+  [let groups [r_field parser root 'groups']] [let proof [r_p_context c]] [let rows [r_p_list proof]] [let ordinal 0]
+  [for index 0 [r_node_get parser selected 48] [
+   [let name [r_text parser [r_child parser selected index]]] [let found 0]
+   [for gi 0 [r_node_get parser groups 48] [
+    [let group [r_child parser groups gi]]
+    [if [r_bytes_equal [r_text parser [r_child parser group 0]] name] [[p27_need c [eq found 0] gi 'duplicate selected code group'] [set found [r_child parser group 2]]]]
+   ]]
+   [p27_need c [ne found 0] index 'missing selected code group']
+   [for fi 0 [r_node_get parser found 48] [
+    [let original [r_text parser [r_child parser found fi]]] [let own_path [r_bytes_copy c original 0 [len original]]]
+    [let role [p27_named c 'code-part-' ordinal '']] [let output [p27_named c 'code-part-' ordinal '.trame']]
+    [p57_code_file c package files own_path role output] [let member [p27_member package role]]
+    [let row [r_p_list proof]] [r_p_push proof row [r_p_text proof original]]
+    [r_p_push proof row [p27_reference_node proof [getm member 3]]] [r_p_push proof row [r_p_text proof output]] [r_p_push proof rows row]
+    [set ordinal [add ordinal 1]]
+   ]]
+  ]]
+  [let record [p27_record proof]] [p27_field proof record 'format' [r_p_text proof 'trame.call-pointer-code/1']]
+  [p27_field proof record 'manifest' [p27_reference_node proof [getm [p27_member package 'code-manifest'] 3]]]
+  [p27_field proof record 'members' rows] [p27_field proof record 'program' [r_p_text proof 'call_pointer_obligations']]
+  [p27_add package 'code-index' 'code-index.trc' [p27_bytes proof record]] [r_p_drop proof] [r_parser_drop parser] [return files]
+ ]]
+ [fn p57_code_check v [c:m files:m] [
+  [for index 0 [r_refvec_len files] [
+   [let file [r_refvec_get c files index]] [let raw [r_file_read c [getm file 0] 4194304]]
+   [r_compare_bytes c [getm file 1] raw 'selected code bytes revalidation'] [drop raw]
+   [let identity [os_identity [getm file 0]]]
+   [p27_need c [both [ne identity nil] [r_bytes_equal identity [getm file 2]]] index 'selected code file identity changed'] [drop identity]
+  ]] [ret]
+ ]]
+ [fn p57_dependencies m [c:m package:m mode:m stats:m schemas] [
+  [let raw [p27_dependencies c mode stats schemas]] [let parser [r_parse_record c raw 0]] [let proof [r_p_context c]]
+  [let record [p27_record proof]]
+  [p27_field proof record 'code' [p27_reference_node proof [getm [p27_member package 'code-index'] 3]]]
+  [p27_field proof record 'format' [r_p_text proof 'trame.call-pointer-dependencies/1']]
+  [p27_field proof record 'model' [r_p_text proof 'allocation-identity-Nat-offset-Word64-expanded/1']]
+  [p27_field proof record 'premises' [r_p_copy_from proof parser [r_root parser] 0]]
+  [p27_field proof record 'scope' [r_p_text proof 'conditional expanded value transport only; no heap physical memory grant termination control or fault claim; all inputs correlated in callee gate']]
+  [let bytes [p27_bytes proof record]] [r_p_drop proof] [r_parser_drop parser] [drop raw] [return bytes]
+ ]]
+ [fn p57_coverage m [c:m package:m bank:m inventory:m mode:m trace:m] [
+  [p27_need c [both [ne [getm inventory 1] nil] [ne [getm inventory 2] nil]] 0 'coverage tables already released']
+  [let coverage_view [r_refs c 1]] [putm coverage_view 0 [getm inventory 2]]
+  [let raw [p27_coverage_parts c package coverage_view inventory mode trace]] [drop coverage_view]
+  [r_p_drop [getm inventory 2]] [putm inventory 2 nil] [drop [getm inventory 1]] [putm inventory 1 nil] [let parser [r_parse_record c raw 0]]
+  [let proof [r_p_context c]] [let record [p27_record proof]] [let root [r_root parser]]
+  [for index 0 [div [r_node_get parser root 48] 2] [
+   [let key [r_text parser [r_child parser root [mul index 2]]]]
+   [if [not [r_bytes_equal key 'format']] [[p27_field proof record key [r_p_copy_from proof parser [r_child parser root [add [mul index 2] 1]] 0]]]]
+  ]]
+  [p27_field proof record 'format' [r_p_text proof 'trame.call-pointer-coverage/2']]
+  [p27_field proof record 'model' [r_p_text proof 'allocation-identity-Nat-offset-Word64-expanded/1']]
+  [let bytes [p27_bytes proof record]] [r_p_drop proof] [r_parser_drop parser] [drop raw] [return bytes]
+ ]]
+])
