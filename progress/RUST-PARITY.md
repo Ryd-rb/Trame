@@ -227,7 +227,12 @@ The public example must **pass verification and refuse publication**.
 The host compiler/emitter, startup identity, OS and adapters remain common
 trust dependencies even with separately written checking algorithms.
 
-### Speed is unknown for the assumed toolchain
+### Runtime measurements before and after cutover
+
+**Post-cutover update:** [99 exploratory rows on Z2 Extreme](../benchmarks/collections/results/self-host-z2/README.md)
+used the migrated Windows x64 compiler. Trame took longer by the paired
+median in every row against Rust, C++ and handwritten assembly. These are
+different workloads and timing boundaries, not a before/after speed ratio.
 
 Do not carry these historical Trame/Rust elapsed-time ratios into the new
 backend. They measured the **temporary checked-Rust lowering**, not the

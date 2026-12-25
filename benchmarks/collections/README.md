@@ -1,5 +1,7 @@
 # Trame and Rust collection performance
 
+**After the cutover:** [99 Windows x64 comparisons with Rust, C++ and handwritten assembly](results/self-host-z2/README.md) use the migrated `tramec-native`. They cover all four current collection clients and selected library kernels, not the historical 512-row suite below.
+
 [Checked record and column workloads on Z2 Extreme](results/z2/README.md) · [30-structure measurements](results/7945hx/README.md#ten-new-collections) · [Raw nanoseconds](results/7945hx/vola.zip) · [Source-machine comparisons](../../bootstrap/native/tests/libraries.rs) · [Measurement decision](../../progress/0005-library-measurement.md)
 
 The combined suite covers 512 workload, size and Rust control combinations. Four recorded builds ran on a Ryzen 9 7945HX. Rust led all 238 comparisons selected for algorithm or storage similarity across the ten new structures. Trame led both extra naive bit-scan cases on every run. The [shift measurements](results/shifts/README.md) and [raw shift samples](results/shifts/samples.trc) retain an earlier comparison.
