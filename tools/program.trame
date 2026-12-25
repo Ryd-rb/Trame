@@ -47,6 +47,18 @@
     [d_save [x_path ctx [getm names 2]] details]
     [return names]
   ]]
+  [fn x_descriptor v [ctx:m name:m parts:m] [
+    [let out [t_buffer]] [t_add out '!1 (format trame.sources/1 modules [']
+    [for i 0 [len parts] [
+      [if [ne i 0] [[t_put out 32]]]
+      [let path [getm parts i]]
+      [d_try [and [t_relative path] [j_bare path]] 'noncanonical module path' path]
+      [let pin [d_hash [x_path ctx path]]]
+      [t_put out 91] [t_add out path] [t_add out ' \''] [t_add out pin] [t_add out '\']']
+    ]]
+    [t_add out '])']
+    [d_save [x_path ctx name] [t_take out]]
+  ]]
   [fn x_extra v [ctx:m dir:m options:m] [
     [if [eq options nil] [[ret]]]
     [if [both [ge [len options] 2] [t_eq [getm options 0] '--job']] [
@@ -103,10 +115,10 @@
     [if app [
       [set namedcall [x_more [t_four 'application-bound' src x_player [getm inputs 2]] [t_one dir]]]
     ]]
-    [x_run ctx [t_cat id '-named'] x_checker namedcall]
+    [x_run ctx [t_cat id '-named'] [x_verifier ctx] namedcall]
     [if [not [or direct named]] [
       [let bound [x_more [t_one 'check-bound'] inputs]]
-      [x_run ctx [t_cat id '-independent'] x_checker [x_more [x_more bound [t_one dir]] runtime]]
+      [x_run ctx [t_cat id '-independent'] [x_verifier ctx] [x_more [x_more bound [t_one dir]] runtime]]
     ]]
     [let hash [d_hash [x_path ctx [d_sub dir 'manifest.trc']]]]
     [x_run ctx [t_cat id '-check'] compiler [t_four 'check' dir '--expect' hash]]
@@ -119,7 +131,7 @@
     [putm replay 5 hash]
     [x_run ctx [t_cat id '-replay'] compiler replay]
     [let repeat [x_more [t_one 'compare-packages'] inputs]]
-    [x_run ctx [t_cat id '-repeat'] x_checker [x_more [x_more repeat [t_pair dir again]] runtime]]
+    [x_run ctx [t_cat id '-repeat'] [x_verifier ctx] [x_more [x_more repeat [t_pair dir again]] runtime]]
     [if native [
       [x_add ctx exe digest]
       [if [ne runexit nil] [

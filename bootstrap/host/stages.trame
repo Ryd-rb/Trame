@@ -9,9 +9,14 @@
     [let scope [d_full root]] [let home [d_full tools]]
     [d_check [and [eq [os_kind scope] 2] [eq [os_kind home] 2]] 'missing stage root or installation']
     [d_pin [t_path home 'launch.exe'] [t_fetch installed 'launch.exe']]
-    [return [t_four scope home installed [t_table]]]
+    [let bound [refs 5]]
+    [putm bound 0 scope] [putm bound 1 home]
+    [putm bound 2 installed] [putm bound 3 [t_table]]
+    [putm bound 4 x_checker]
+    [return bound]
   ]]
   [fn x_path m [ctx:m file:m] [[return [d_sub [getm ctx 0] file]]]]
+  [fn x_verifier m [ctx:m] [[return [getm ctx 4]]]]
   [fn x_installed m [ctx:m name:m] [[return [t_fetch [getm ctx 2] name]]]]
   [fn x_pin m [ctx:m name:m] [[return [t_fetch [getm ctx 3] name]]]]
   [fn x_add v [ctx:m name:m digest:m] [
@@ -67,7 +72,7 @@
     ]]
     [if [ne observe nil] [
       [d_check [t_eq mode 'audit'] 'observer requires an audit']
-      [t_extend call [t_triple '::' [x_pin ctx x_checker] x_checker]]
+      [t_extend call [t_triple '::' [x_pin ctx [x_verifier ctx]] [x_verifier ctx]]]
       [t_extend call observe]
     ]]
     [let stem [x_log ctx label '-launch']]
@@ -117,6 +122,7 @@
     [return table]
   ]]
   [fn x_encode m [ctx:m] [
+    [d_check [t_eq [x_verifier ctx] x_checker] 'only a development scope can be transferred']
     [let fields [t_four [j_s [getm ctx 0]] [j_s [getm ctx 1]] [x_index [getm ctx 2]] [x_index [getm ctx 3]]]]
     [return [j_encode [j_record 'root tools installed staged' fields]]]
   ]]

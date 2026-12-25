@@ -1,0 +1,133 @@
+!s2 (name DeviceContracts decls [
+  [fn v_prefixed m [lines:m prefix:m] [
+    [let found [t_list]]
+    [for i 0 [len lines] [
+      [let line [getm lines i]]
+      [if [t_first line prefix] [[t_push found [slice line [len prefix] [sub [len line] [len prefix]]]]]]
+    ]]
+    [return [t_items found]]
+  ]]
+  [fn v_single_line m [lines:m prefix:m] [
+    [let matches [v_prefixed lines prefix]]
+    [d_try [eq [len matches] 1] 'expected unique line' prefix]
+    [return [getm matches 0]]
+  ]]
+  [fn v_no_line v [lines:m prefix:m] [
+    [d_try [eq [len [v_prefixed lines prefix]] 0] 'unexpected stream entry' prefix]
+  ]]
+  [fn v_has_line b [lines:m prefix:m] [
+    [for i 0 [len lines] [[if [t_first [getm lines i] prefix] [[return +]]]]]
+    [return -]
+  ]]
+  [fn v_digits b [s:m] [
+    [if [eq [len s] 0] [[return -]]]
+    [for i 0 [len s] [[if [not [t_digit [get8 s i]]] [[return -]]]]]
+    [return +]
+  ]]
+  [fn v_retired v [lines:m n] [
+    [let reports [v_prefixed lines 'retired ']]
+    [d_check [eq [len reports] n] 'incomplete retirement']
+    [let submission [v_single_line lines 'submitted=']]
+    [let prefix [t_cat [t_number n] ' retries=']]
+    [d_check [both [t_first submission prefix] [v_digits [t_part submission [len prefix] [len submission]]]] 'incomplete submission']
+    [let state nil]
+    [for i 0 n [
+      [let k [add i 1]]
+      [let sum [mul [div [add k 1] 2] 64]]
+      [let first [t_three '0 0 1 101 ' [t_number k] ' ']]
+      [let tail [t_three ' -1 ' [t_number [rem k 2]] ' 1920 1080 2080 1']]
+      [set state [t_three first [t_number sum] tail]]
+      [d_try [t_eq [getm reports i] [t_three [t_number i] ' ' state]] 'wrong retired state at' [t_number i]]
+    ]]
+    [d_check [t_eq [v_single_line lines 'device report '] state] 'missing final state']
+    [d_check [v_digits [v_single_line lines 'host run through drain us=']] 'missing host duration']
+    [d_check [v_has_line lines [t_three 'host command recording n=' [t_number n] ' ']] 'missing recording duration']
+  ]]
+  [fn v_pipelines v [lines:m n] [
+    [let policy [v_single_line lines 'Vulkan pipeline workers=']]
+    [let fast [select [eq n 33] 'true' 'false']]
+    [let tail [t_cat ' disable_optimization=' fast]]
+    [d_check [both [eq [len policy] [add 1 [len tail]]] [and [t_at policy 1 tail] [t_word_in [slice policy 0 1] '1 2 3']]] 'pipeline configuration']
+    [let kernels [v_words 'init control prefix inspect TrameDraw']]
+    [for i 0 [len kernels] [
+      [let name [getm kernels i]]
+      [let bytes [v_single_line lines [t_three 'Vulkan pipeline ' name ' bytes=']]]
+      [d_try [both [v_digits bytes] [ne [get8 bytes 0] 48]] 'empty pipeline' name]
+      [d_try [v_digits [v_single_line lines [t_three 'Vulkan created ' name ' us=']]] 'missing pipeline creation' name]
+    ]]
+  ]]
+  [fn v_fields m [line:m] [
+    [let fields [v_words line]]
+    [let table [t_table]]
+    [for i 0 [len fields] [
+      [let f [getm fields i]] [let eqpos [t_find f 0 61]]
+      [d_try [and [gt eqpos 0] [lt eqpos [len f]]] 'invalid frame field' f]
+      [for k 0 eqpos [
+        [let c [get8 f k]]
+        [d_try [or [eq c 95] [or [t_lower c] [t_digit c]]] 'invalid frame name' f]
+      ]]
+      [let value [t_part f [add eqpos 1] [len f]]]
+      [d_try [v_digits value] 'invalid frame value' f]
+      [let begin 0]
+      [while [both [lt [add begin 1] [len value]] [eq [get8 value begin] 48]] [[set begin [add begin 1]]]]
+      [set value [t_part value begin [len value]]]
+      [d_try [t_numeric value 0xffffffffffffffff] 'frame value overflow' f]
+      [t_insert table [t_part f 0 eqpos] [t_num [t_unsigned value]]]
+    ]]
+    [return table]
+  ]]
+  [fn v_field u64 [fields:m name:m] [[return [t_read_num [t_fetch fields name]]]]]
+  [fn v_flag v [fields:m name:m value:b] [
+    [d_try [eq [v_field fields name] [select value 1 0]] 'incorrect interval or activity flag' name]
+  ]]
+  [fn v_frames v [lines:m n] [
+    [let rows [v_prefixed lines 'frame_time ']]
+    [d_check [eq [len rows] n] 'frame count']
+    [d_check [v_has_line lines [t_three 'frame_time_summary retained=' [t_number n] ' dropped=0']] 'retention count']
+    [for i 0 n [
+      [let row [v_fields [getm rows i]]]
+      [let hidden [and [eq n 30] [or [eq i 1] [eq i 4]]]]
+      [let visible [and [ne n 31] [not hidden]]]
+      [let previous [gt i 0]]
+      [d_check [eq [v_field row 'index'] i] 'frame index']
+      [v_flag row 'rendered' visible]
+      [v_flag row 'host_submit_interval_valid' previous]
+      [v_flag row 'host_present_return_interval_valid' [and previous visible]]
+      [v_flag row 'host_fence_observed_interval_valid' previous]
+      [let gpu [v_field row 'gpu_available']]
+      [d_check [le gpu 1] 'invalid GPU availability']
+      [v_flag row 'gpu_end_interval_valid' [and previous [ne gpu 0]]]
+      [let draw [v_field row 'gpu_graphics_us']]
+      [d_check [or visible [eq draw 0]] 'graphics work during compute-only step']
+      [d_check [ge [v_field row 'gpu_frame_us'] draw] 'GPU interval order']
+      [d_check [ge [v_field row 'host_attempt_us'] [v_field row 'host_submit_us']] 'host interval order']
+    ]]
+  ]]
+  [fn v_timings v [lines:m n] [
+    [if [ge n 29] [
+      [v_frames lines n]
+      [v_no_line lines 'GPU prefix '] [v_no_line lines 'GPU pass ']
+    ] [
+      [v_no_line lines 'frame_time ']
+    ]]
+    [if [eq n 30] [
+      [let messages [t_triple 'lifecycle rejected missing features, insufficient limits and unavailable memory' 'Vulkan presentation rebuilt for 1919x1080' 'Vulkan presentation rebuilt for 1920x1080']]
+      [for i 0 [len messages] [[d_try [t_has lines [getm messages i]] 'missing lifecycle evidence' [getm messages i]]]]
+    ]]
+    [if [both [eq n 24] [v_has_line lines 'GPU frame execution ']] [
+      [d_check [v_has_line lines 'GPU kernel total init n=1 '] 'missing initialization total']
+      [d_check [v_has_line lines 'GPU kernel total prefix n=24 '] 'missing prefix total']
+      [let samples [v_words [v_single_line lines 'kernel_us prefix 0 ']]]
+      [d_check [eq [len samples] n] 'kernel sample count']
+      [for i 0 n [[d_check [v_digits [getm samples i]] 'kernel sample']]]
+      [v_no_line lines 'GPU prefix '] [v_no_line lines 'kernel_us init ']
+    ]]
+    [if [v_has_line lines 'GPU prefix '] [
+      [let passes [t_triple '00 triangle / plot target=image-0' '01 triangle / composite target=display' '02 triangle / plot target=display']]
+      [for i 0 [len passes] [
+        [let pass [getm passes i]]
+        [d_try [v_has_line lines [t_three 'GPU pass ' pass ' n=']] 'missing GPU pass' pass]
+      ]]
+    ]]
+  ]]
+])
