@@ -1,0 +1,66 @@
+!s2 (name GuardedTraceGoals decls [
+ [fn gg_function_impl m [program:m decoded:m fi order:m state:m] [
+  [let c [getm program 0]] [let function [r_function program fi]] [let p [r_p_context c]] [putm state 0 p]
+  [let budget [r_alloc c 16]] [putm state 1 budget] [let domains [r_p_list p]] [let hypotheses [r_p_list p]]
+  [let inputs [div [len [getm function 3]] 8]]
+  [for i 0 inputs [
+   [let sort [sr_sort p [get64 [getm function 3] [mul i 8]]]] [r_p_push p domains sort] [r_p_push p domains sort]
+   [r_p_push p hypotheses [r_p_apply2 p 'eq' [sr_var p inputs i 0] [sr_var p inputs i 1]]]
+  ]]
+  [let left [gg_side program decoded fi p budget domains order 0]] [let right [gg_side program decoded fi p budget domains order 1]]
+  [r_compare_bytes c [getm left 1] [getm right 1] 'source/target complete trace event layout']
+  [let lm [getm left 0]] [let rm [getm right 0]] [r_p_require_sort p [get64 lm 8] [get64 rm 8]]
+  [let goals [st_formulas p fi domains hypotheses [get64 lm 8] [get64 lm 0] [get64 rm 0]]]
+  [let result [r_refs c 2]] [putm result 0 [r_p_term_bytes p goals]] [putm result 1 [getm left 1]]
+  [r_need c [le [len [getm result 0]] 4194304] r_unsupported 0 0 'scalar trace expansion capacity']
+  [drop lm] [drop rm] [drop [getm right 1]] [drop left] [drop right] [return result]
+ ]]
+ [fn gg_shape m [c:m program:m fi] [
+  [let f [r_function program fi]]
+  [if [not [both [sc_types [getm f 3]] [sc_types [getm f 4]]]] [[return 'open-nonscalar-signature']]]
+  [if [gt [r_refvec_len [getm f 6]] 32] [[return 'open-static-capacity']]]
+  [let sites 0]
+  [for bi 0 [r_refvec_len [getm f 6]] [
+   [let b [r_block program f bi]]
+   [if [not [sc_types [getm b 2]]] [[return 'open-nonscalar-block']]]
+   [if [gt [get64 [getm b 0] r_block_registers] 128] [[return 'open-static-capacity']]]
+   [set sites [add sites [r_refvec_len [getm b 3]]]]
+   [for ii 0 [r_refvec_len [getm b 3]] [
+    [let ins [r_refvec_get c [getm b 3] ii]]
+    [if [not [sc_allowed ins]] [[return 'open-unsupported-operation-or-call']]]
+   ]]
+  ]]
+  [if [gt sites 128] [[return 'open-static-capacity']]]
+  [let order [sc_order c program f]] [if [eq order nil] [[return 'open-cycle']]] [r_buffer_drop order]
+  [return 'eligible']
+ ]]
+ [fn gg_function m [program:m decoded:m fi order:m] [
+  [let c [getm program 0]] [ss_need c [r_bytes_equal [gg_shape c program fi] 'eligible'] 'function outside guarded scalar profile']
+  [let expected [sc_order c program [r_function program fi]]]
+  [ss_need c [both [ne expected nil] [ne order nil]] 'guarded order absent or cyclic']
+  [ss_need c [eq [r_words_len expected] [r_words_len order]] 'guarded order omits blocks']
+  [for i 0 [r_words_len expected] [[ss_need c [eq [r_words_get c expected i] [r_words_get c order i]] 'guarded order changed']]]
+  [r_buffer_drop expected] [let state [r_refs c 2]] [let caught [r_refs c 1]]
+  [let result [attempt [gg_function_impl program decoded fi order state] caught]] [let error [getm caught 0]]
+  [if [ne [getm state 0] nil] [[r_p_drop [getm state 0]]]] [drop [getm state 1]] [drop state] [drop caught]
+  [if [ne error nil] [
+   [if [both [eq [get64 [getm error 0] 0] r_unsupported] [r_bytes_equal [getm error 2] 'scalar trace expansion capacity']] [[return nil]]]
+   [raise error]
+  ]]
+  [return result]
+ ]]
+ [fn gg_reason m [c:m program:m decoded:m fi] [
+  [let reason [gg_shape c program fi]] [if [not [r_bytes_equal reason 'eligible']] [[return reason]]]
+  [let f [r_function program fi]] [if [sc_p37 c f] [[return 'excluded-overlap-p37']]]
+  [ss_need c [r_bytes_equal [cc_reason c program decoded fi] 'excluded-no-call'] 'guarded/P67 profile intersection unexpectedly contains CALL']
+  [if [r_bytes_equal [cg_reason c program f] 'eligible'] [
+   [let order [sc_order c program f]] [let prior [cg_function program decoded fi order]] [r_buffer_drop order]
+   [if [ne prior nil] [[drop [getm prior 0]] [drop [getm prior 1]] [drop prior] [return 'excluded-overlap-p51']]]
+  ]]
+  [if [r_bytes_equal [tt_reason c program decoded fi] 'eligible'] [
+   [let prior [tt_function program decoded fi]]
+   [if [ne prior nil] [[drop [getm prior 0]] [drop [getm prior 1]] [drop prior] [return 'excluded-overlap-p84']]]
+  ]]
+  [return 'eligible']
+ ]]
+])

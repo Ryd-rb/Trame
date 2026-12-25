@@ -1,0 +1,38 @@
+!s2 (name GuardedTraceInputs decls [
+ [const gg_tools 'proofs/compiler/guarded_trace_obligations/tools.trc']
+ [fn gg_input_file v [c:m path:m descriptor:m runtime:m index:m seen:m] [
+  [ss_need c [r_path_relative path] 'unsafe call-trace dependency path']
+  [let fresh [r_map_insert c seen path 1]] [ss_need c fresh 'duplicate call-trace dependency']
+  [let raw [r_file_read c path 4194304]] [ss_text c descriptor ' '] [ss_dependency_row c descriptor path raw]
+  [if [ne [r_buffer_len runtime] 0] [[ss_space c index]]]
+  [ss_text c index '['] [r_atom c index path] [ss_space c index] [ss_num c index [r_buffer_len runtime]]
+  [ss_space c index] [ss_num c index [len raw]] [ss_space c index] [let pin [r_sha256_hex c raw]]
+  [r_atom c index pin] [ss_text c index ']'] [r_buffer_text c runtime raw] [drop raw] [drop pin] [ret]
+ ]]
+ [fn gg_inputs m [c:m] [
+  [let manifest [r_file_read c gg_tools 4194304]] [let parser [r_parse_record c manifest 0]]
+  [ss_need c [r_bytes_equal [r_text parser [r_field parser [r_root parser] 'format']] 'trame.host/1'] 'call-trace tool manifest format']
+  [let descriptor [r_buffer c 2048 4194304]] [let runtime [r_buffer c 4096 16777216]] [let index [r_buffer c 2048 4194304]] [let seen [r_map c 512]]
+  [ss_text c descriptor '!1 (format trame.sources/1 modules ['] [ss_dependency_row c descriptor gg_tools manifest]
+  [let first [r_map_insert c seen gg_tools 1]]
+  [ss_text c index '!1 (files [['] [r_atom c index gg_tools] [ss_text c index ' 0 '] [ss_num c index [len manifest]]
+  [ss_space c index] [let pin [r_sha256_hex c manifest]] [r_atom c index pin] [drop pin] [ss_text c index ']']
+  [r_buffer_text c runtime manifest]
+  [let groups [r_field parser [r_root parser] 'groups']] [let group [r_node_get parser groups 32]]
+  [while [ne group 0] [
+   [let file [r_node_get parser [r_child parser group 2] 32]]
+   [while [ne file 0] [
+    [gg_input_file c [r_text parser file] descriptor runtime index seen] [set file [r_node_get parser file 56]]
+   ]]
+   [set group [r_node_get parser group 56]]
+  ]]
+  [for i 0 4 [[gg_input_file c [sc_extra i] descriptor runtime index seen]]]
+  [gg_input_file c 'proofs/compiler/scalar_trace_obligations/README.md' descriptor runtime index seen]
+  [gg_input_file c 'proofs/compiler/selector_trace_obligations/README.md' descriptor runtime index seen]
+  [gg_input_file c 'proofs/compiler/scalar_call_trace_obligations/README.md' descriptor runtime index seen]
+  [gg_input_file c 'proofs/compiler/total_trace_obligations/README.md' descriptor runtime index seen]
+  [ss_text c descriptor '])'] [ss_text c index '] format trame.guarded-trace-runtime/1)']
+  [let result [r_refs c 3]] [putm result 0 [r_buffer_finish c descriptor]] [putm result 1 [r_buffer_finish c runtime]] [putm result 2 [r_buffer_finish c index]]
+  [r_map_drop seen] [r_parser_drop parser] [drop manifest] [return result]
+ ]]
+])
