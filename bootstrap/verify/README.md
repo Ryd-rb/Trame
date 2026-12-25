@@ -186,6 +186,15 @@ responses, pipe progress and mismatched exit codes. A protected deployment
 still requires the trusted service and immutable installation specified by
 [the original process contract](../../implementation/process/INTERFACE.md).
 
+## Historical controls
+
+Controls stages the ten original public inputs in a separate directory.
+The campaign checks the returned input roles, byte lengths and digests
+against the frozen originals and the separately translated vector record.
+It requires a canonical response, no release, and a diagnostic rejection
+when another value follows the vectors. A successful process exit by
+itself does not establish which originals were replayed.
+
 ## Public M1 exchange
 
 Prepare also needs Git and the local historical objects for commit
@@ -231,7 +240,10 @@ The [procedure controls](driver-cases.trame) call the same original Trame
 definitions on the separate development interpreter. Each case supplies
 typed arguments, explicit grants, initialization patches and a finite
 budget. The harness compares returned values, exact initialized bytes,
-ordered accesses and completed ticks where required. It covers the former
+ordered accesses and completed ticks where required. It checks each
+reply against its fuel grant and sums the number of calls, ticks and
+bytes from the reply files before accepting the interpreter's summary.
+The aggregate reply limit is 128 MiB. It covers the former
 Rust editor regressions, including bounded queues, integer transport,
 player options, service argument layouts and the driver's exact and
 one-short grants. DMA controls use read-only grants for conflicts. They
