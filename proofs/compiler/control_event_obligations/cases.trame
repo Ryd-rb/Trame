@@ -1,0 +1,24 @@
+!s2 (name ControlEventCases decls [
+ [fn ce_cases v [c:m] [
+  [t_need c [eq [os_argc] 1] 'usage: control_event_cases']
+  [for mode 0 6 [
+   [let raw [ce_sequent c mode]] [let p [r_parse_document c raw 0 '' -]] [let root [r_root p]] [r_arity p root 3]
+   [let out [r_buffer c 4096 t_shard_cap]] [r_canonical_value c out p root 0] [let canonical [r_buffer_finish c out]] [r_compare_bytes c raw canonical 'canonical event sequent'] [drop canonical]
+   [if [lt mode 3] [
+    [t_need c [eq [r_node_get p [r_child p root 0] 48] [select [eq mode 0] 11 17]] 'event domain order differs']
+    [t_need c [eq [r_node_get p [r_child p root 1] 48] [select [eq mode 0] 6 10]] 'event premise order differs']
+   ]]
+   [r_parser_drop p]
+  ]]
+  [t_controls c]
+  [let source [t_control_source]] [let lengths [r_alloc c 8]] [put64 lengths 0 [len source]] [let program [r_source_decode c source lengths]] [let frozen [r_refs c 4]] [putm frozen 3 program]
+  [let b [t_bundle c]] [let index [ce_inventory c frozen [getm program 8] b]] [let p [r_parse_record c index 0]]
+  [t_need c [gt [r_node_get p [r_field p [r_root p] 'sites'] 48] 0] 'cold/loop/arg-free inventory absent'] [r_parser_drop p] [drop index]
+  [let bad [r_bytes_copy c [getm program 8] 0 [len [getm program 8]]]] [put64 bad 0 0] [let caught [r_refs c 1]]
+  [let ignored [attempt [ce_inventory c frozen bad b] caught]] [drop ignored] [let error [getm caught 0]]
+  [t_need c [ne error nil] 'altered complete target accepted'] [t_need c [eq [get64 [getm error 0] 0] r_divergence] 'unrelated error counted as corruption refusal']
+  [drop bad] [drop caught] [t_bundle_drop b] [drop frozen] [r_program_drop program] [drop lengths]
+  [r_write_text c 1 '!1 (format trame.control-event-cases/1 status completed)'] [t_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+ [fn main u64 [] [[let c [r_context 0]] [let caught [r_refs c 1]] [attempt [ce_cases c] caught] [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]] [return 0]]]
+])
