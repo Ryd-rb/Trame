@@ -1,0 +1,208 @@
+!s2 (name ScalarEventProofs decls [
+ [fn r_se_replace u64 [p:m t before after depth] [
+  [r_need [getm p 0] [le depth 128] r_unsupported 0 depth 'event structural depth exhausted']
+  [if [r_p_equal p t before] [[return [r_p_copy p after]]]]
+  [if [ne [r_p_kind p t] r_list] [[return [r_p_copy p t]]]]
+  [let result [r_p_list p]]
+  [for k 0 [r_p_count p t] [[r_p_push p result [r_se_replace p [r_p_at p t k] before after [add depth 1]]]]]
+  [return result]
+ ]]
+ [fn r_se_refl u64 [p:m nodes ctx t] [[return [r_rc_emit p nodes ctx 'refl' [r_p_list p] [r_p_list p] [r_p_apply2 p 'eq' t t]]]]]
+ [fn r_se_subst u64 [p:m nodes ctx e i predicate conclusion] [[return [r_rc_emit p nodes ctx 'subst' [r_cg_references p e i] [r_cg_list1 p predicate] conclusion]]]]
+ [fn r_se_sym u64 [p:m nodes ctx e] [
+  [let eq [r_rc_b p nodes e]] [let x [r_p_at p eq 1]] [let y [r_p_at p eq 2]]
+  [let pred [r_p_apply2 p 'eq' [r_rc_v p 0] [r_rc_lift p x 0 1 0]]]
+  [return [r_se_subst p nodes ctx e [r_se_refl p nodes ctx x] pred [r_p_apply2 p 'eq' y x]]]
+ ]]
+ [fn r_se_trans u64 [p:m nodes ctx e f] [
+  [let first [r_rc_b p nodes e]] [let last [r_rc_b p nodes f]]
+  [let pred [r_p_apply2 p 'eq' [r_rc_lift p [r_p_at p first 1] 0 1 0] [r_rc_v p 0]]]
+  [return [r_se_subst p nodes ctx f e pred [r_p_apply2 p 'eq' [r_p_at p first 1] [r_p_at p last 2]]]]
+ ]]
+ [fn r_se_find u64 [p:m nodes pool wanted] [
+  [for k 0 [r_p_count p pool] [
+   [let i [r_p_index p [r_p_at p pool k]]]
+   [if [r_p_equal p [r_rc_b p nodes i] wanted] [[return i]]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_se_add v [p:m nodes ctx pool i depth] [
+  [r_need [getm p 0] [both [le depth 64] [lt [r_p_count p pool] 512]] r_unsupported 0 depth 'event fact budget exhausted']
+  [let b [r_rc_b p nodes i]]
+  [if [ne [r_se_find p nodes pool b] r_none] [[ret]]]
+  [r_p_push p pool [r_p_number p i]]
+  [if [r_p_form p b 'and' 3] [
+   [for side 1 3 [[r_se_add p nodes ctx pool [r_rc_part p nodes ctx i side] [add depth 1]]]]
+  ]]
+  [ret]
+ ]]
+ [fn r_se_known u64 [p:m nodes ctx pool wanted depth] [
+  [if [gt depth 6] [[return r_none]]]
+  [let direct [r_se_find p nodes pool wanted]] [if [ne direct r_none] [[return direct]]]
+  [if [r_p_equal p wanted [r_p_bool p +]] [[return [r_rc_emit p nodes ctx 'eval' [r_p_list p] [r_p_list p] wanted]]]]
+  [if [r_p_form p wanted 'imp' 3] [
+   [if [r_p_equal p [r_p_at p wanted 1] [r_p_bool p -]] [
+    [if [r_p_equal p [r_p_at p wanted 2] [r_p_bool p -]] [[return [r_rc_emit p nodes ctx 'eval' [r_p_list p] [r_p_list p] wanted]]]]
+   ]]
+  ]]
+  [if [r_p_form p wanted 'imp' 3] [
+   [let alias [r_p_at p wanted 1]]
+   [if [both [r_p_form p alias 'eq' 3] [r_p_equal p [r_p_at p wanted 2] [r_p_bool p -]]] [
+    [let opposite [r_p_apply2 p 'eq' [r_p_at p alias 2] [r_p_at p alias 1]]]
+    [let negative [r_se_find p nodes pool [r_p_apply2 p 'imp' opposite [r_p_bool p -]]]]
+    [if [ne negative r_none] [
+     [let child [r_rc_addhyp p ctx alias]]
+     [let carried [r_rc_unary p nodes child 'weak' negative [r_rc_b p nodes negative]]]
+     [let assumption [r_rc_hyp p nodes child [r_p_count p [r_p_at p ctx 1]]]]
+     [let bad [r_rc_apply p nodes child carried [r_se_sym p nodes child assumption]]]
+     [return [r_rc_unary p nodes ctx 'impI' bad wanted]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p wanted 'and' 3] [
+   [let a [r_se_known p nodes ctx pool [r_p_at p wanted 1] [add depth 1]]]
+   [let b [r_se_known p nodes ctx pool [r_p_at p wanted 2] [add depth 1]]]
+   [if [both [ne a r_none] [ne b r_none]] [[return [r_rc_and p nodes ctx a b]]]]
+  ]]
+  [for k 0 [r_p_count p pool] [
+   [let i [r_p_index p [r_p_at p pool k]]] [let eq [r_rc_b p nodes i]]
+   [if [r_p_form p eq 'eq' 3] [
+    [let before [r_p_at p eq 1]] [let after [r_p_at p eq 2]]
+    [let inverse [r_se_replace p wanted after before 0]]
+    [if [not [r_p_equal p inverse wanted]] [
+     [let premise [r_se_find p nodes pool inverse]]
+     [if [ne premise r_none] [
+      [let predicate [r_se_replace p [r_rc_lift p wanted 0 1 0] [r_rc_lift p after 0 1 0] [r_rc_v p 0] 0]]
+      [return [r_se_subst p nodes ctx i premise predicate wanted]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_se_pool u64 [p:m nodes ctx] [
+  [let pool [r_p_list p]] [let h [r_p_at p ctx 1]]
+  [for k 0 [r_p_count p h] [[r_se_add p nodes ctx pool [r_rc_hyp p nodes ctx k] 0]]]
+  [for round 0 4 [
+   [let count [r_p_count p pool]]
+   [for k 0 count [
+    [let i [r_p_index p [r_p_at p pool k]]] [let b [r_rc_b p nodes i]]
+    [if [r_p_form p b 'imp' 3] [
+     [let premise [r_se_known p nodes ctx pool [r_p_at p b 1] 0]]
+     [if [ne premise r_none] [[r_se_add p nodes ctx pool [r_rc_apply p nodes ctx i premise] 0]]]
+    ]]
+   ]]
+   [if [eq count [r_p_count p pool]] [[break]]]
+  ]]
+  [return pool]
+ ]]
+ [fn r_se_congruent u64 [p:m nodes ctx original current equality index] [
+  [let eq [r_rc_b p nodes equality]] [let before [r_p_at p eq 1]] [let after [r_p_at p eq 2]]
+  [let old [r_rc_b p nodes current]] [let rhs [r_p_at p old 2]] [let replaced [r_p_list p]]
+  [for k 0 [r_p_count p rhs] [[r_p_push p replaced [select [eq k index] after [r_p_at p rhs k]]]]]
+  [let body [r_rc_lift p rhs 0 1 0]] [let hole [r_p_list p]]
+  [for k 0 [r_p_count p body] [[r_p_push p hole [select [eq k index] [r_rc_v p 0] [r_p_at p body k]]]]]
+  [let predicate [r_p_apply2 p 'eq' [r_rc_lift p original 0 1 0] hole]]
+  [return [r_se_subst p nodes ctx equality current predicate [r_p_apply2 p 'eq' original replaced]]]
+ ]]
+ [fn r_se_normal u64 [p:m nodes ctx pool term depth] [
+  [r_need [getm p 0] [le depth 48] r_unsupported 0 depth 'event normalization budget exhausted']
+  [let proof [r_se_refl p nodes ctx term]] [let current term]
+  [if [eq [r_p_kind p term] r_list] [
+   [if [gt [r_p_count p term] 0] [
+    [let tag [r_p_string p [r_p_at p term 0]]]
+    [if [not [r_p_one_of tag 'v z n word all some']] [
+     [for k 1 [r_p_count p term] [
+      [let child [r_p_at p current k]]
+      [if [eq [r_p_kind p child] r_list] [
+       [let changed [r_se_normal p nodes ctx pool child [add depth 1]]]
+       [if [not [r_p_equal p [r_p_at p [r_rc_b p nodes changed] 1] [r_p_at p [r_rc_b p nodes changed] 2]]] [
+        [set proof [r_se_congruent p nodes ctx term proof changed k]] [set current [r_p_at p [r_rc_b p nodes proof] 2]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [for rewrite 0 16 [
+   [let step r_none] [let next current]
+   [for k 0 [r_p_count p pool] [
+    [let i [r_p_index p [r_p_at p pool k]]] [let eq [r_rc_b p nodes i]]
+    [if [r_p_form p eq 'eq' 3] [
+     [if [r_p_equal p current [r_p_at p eq 1]] [
+      [if [not [r_p_equal p current [r_p_at p eq 2]]] [[set step i] [set next [r_p_at p eq 2]] [break]]]
+     ]]
+    ]]
+   ]]
+   [if [eq step r_none] [
+    [if [r_p_form p current 'get' 3] [
+     [let tuple [r_p_at p current 1]]
+     [if [r_p_form p tuple 'tuple' [r_p_count p tuple]] [
+      [set next [r_p_at p tuple [add [r_p_index p [r_p_at p current 2]] 1]]]
+      [set step [r_rc_emit p nodes ctx 'proj' [r_p_list p] [r_p_list p] [r_p_apply2 p 'eq' current next]]]
+     ]]
+    ]]
+   ]]
+   [if [eq step r_none] [
+    [if [r_p_form p current 'ite' 4] [
+     [let guard [r_p_at p current 1]] [let premise [r_se_known p nodes ctx pool guard 0]]
+     [if [ne premise r_none] [[set next [r_p_at p current 2]]] [
+      [set premise [r_se_known p nodes ctx pool [r_p_apply2 p 'imp' guard [r_p_bool p -]] 0]]
+      [if [ne premise r_none] [[set next [r_p_at p current 3]]]]
+     ]]
+     [if [ne premise r_none] [[set step [r_rc_unary p nodes ctx 'branch' premise [r_p_apply2 p 'eq' current next]]]]]
+    ]]
+   ]]
+   [if [eq step r_none] [
+    [if [r_p_form p current 'read' 3] [
+     [let update [r_p_at p current 1]] [let key [r_p_at p current 2]]
+     [if [r_p_form p update 'put' 4] [
+      [let keys [r_p_apply2 p 'eq' [r_p_at p update 2] key]]
+      [let premise [r_se_known p nodes ctx pool keys 0]]
+      [if [r_p_equal p [r_p_at p update 2] key] [[set premise [r_se_refl p nodes ctx key]]]]
+      [if [ne premise r_none] [[set next [r_p_at p update 3]]] [
+       [set premise [r_se_known p nodes ctx pool [r_p_apply2 p 'imp' keys [r_p_bool p -]] 0]]
+       [if [ne premise r_none] [[set next [r_p_apply2 p 'read' [r_p_at p update 1] key]]]]
+      ]]
+      [if [ne premise r_none] [[set step [r_rc_unary p nodes ctx 'lookup' premise [r_p_apply2 p 'eq' current next]]]]]
+     ]]
+    ]]
+   ]]
+   [if [eq step r_none] [[break]]]
+   [set proof [r_se_trans p nodes ctx proof step]] [set current next]
+   [let further [r_se_normal p nodes ctx pool current [add depth 1]]]
+   [set proof [r_se_trans p nodes ctx proof further]] [return proof]
+  ]]
+  [return proof]
+ ]]
+ [fn r_se_goal u64 [p:m nodes ctx goal depth] [
+  [r_need [getm p 0] [le depth 64] r_unsupported 0 depth 'event goal depth exhausted']
+  [let pool [r_se_pool p nodes ctx]] [let known [r_se_known p nodes ctx pool goal 0]]
+  [if [ne known r_none] [[return known]]]
+  [if [r_p_form p goal 'all' 3] [
+   [let h [r_p_list p]] [let old [r_p_at p ctx 1]]
+   [for k 0 [r_p_count p old] [[r_p_push p h [r_rc_lift p [r_p_at p old k] 0 1 0]]]]
+   [let child [r_rc_ctx p [r_p_append p [r_p_at p ctx 0] [r_p_at p goal 1]] h]]
+   [let i [r_se_goal p nodes child [r_p_at p goal 2] [add depth 1]]]
+   [if [ne i r_none] [[return [r_rc_unary p nodes ctx 'allI' i goal]]]]
+  ]]
+  [if [r_p_form p goal 'imp' 3] [
+   [let child [r_rc_addhyp p ctx [r_p_at p goal 1]]]
+   [let i [r_se_goal p nodes child [r_p_at p goal 2] [add depth 1]]]
+   [if [ne i r_none] [[return [r_rc_unary p nodes ctx 'impI' i goal]]]]
+  ]]
+  [if [r_p_form p goal 'and' 3] [
+   [let a [r_se_goal p nodes ctx [r_p_at p goal 1] [add depth 1]]]
+   [let b [r_se_goal p nodes ctx [r_p_at p goal 2] [add depth 1]]]
+   [if [both [ne a r_none] [ne b r_none]] [[return [r_rc_and p nodes ctx a b]]]]
+  ]]
+  [if [r_p_form p goal 'eq' 3] [
+   [let a [r_se_normal p nodes ctx pool [r_p_at p goal 1] 0]]
+   [let b [r_se_normal p nodes ctx pool [r_p_at p goal 2] 0]]
+   [if [r_p_equal p [r_p_at p [r_rc_b p nodes a] 2] [r_p_at p [r_rc_b p nodes b] 2]] [
+    [return [r_se_trans p nodes ctx a [r_se_sym p nodes ctx b]]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+])
