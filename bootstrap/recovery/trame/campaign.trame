@@ -1,0 +1,108 @@
+!s2 (name RecoveryCampaign decls [
+ [fn r_generation_compare v [c:m expected:m actual:m generation] [
+  [r_need c [r_bytes_equal [getm expected 0] [getm actual 0]] r_divergence generation 0 'generation target profile differs']
+  [let names [getm expected 1]] [let other_names [getm actual 1]]
+  [r_need c [eq [len names] [len other_names]] r_divergence generation 0 'generation member inventory differs']
+  [let left [getm expected 2]] [let right [getm actual 2]]
+  [for index 0 [add [len names] 1] [
+   [let name 'manifest.trc']
+   [if [lt index [len names]] [
+    [set name [getm names index]]
+    [r_need c [r_bytes_equal name [getm other_names index]] r_divergence generation 0 'generation member missing or contaminated']
+   ]]
+   [let first [getm left index]] [let second [getm right index]]
+   [let common [r_min [len first] [len second]]] [let at common]
+   [if [ne [compare first 0 second 0 common] [cast i64 0]] [
+    [set at 0]
+    [while [both [lt at common] [eq [get8 first at] [get8 second at]]] [[set at [add at 1]]]]
+   ]]
+   [if [either [ne at common] [ne [len first] [len second]]] [
+    [let message [r_buffer c 128 [add [len name] 192]]]
+    [r_buffer_text c message 'generation member '] [r_buffer_text c message name]
+    [r_buffer_text c message ' first differs; baseline bytes '] [r_buffer_nat c message [len first]]
+    [r_buffer_text c message ', supplied bytes '] [r_buffer_nat c message [len second]]
+    [r_fail c r_divergence generation at [r_buffer_finish c message]]
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn r_generation_distinct v [c:m paths:m] [
+  [let identities [r_refs c [len paths]]]
+  [for index 0 [len paths] [
+   [let path [getm paths index]]
+   [r_need c [eq [os_kind path] 2] r_io index 0 'generation path is not a plain ordinary directory']
+   [let identity [os_identity path]]
+   [r_need c [ne identity nil] r_io index 0 'cannot resolve generation directory identity']
+   [for prior 0 index [
+    [r_need c [not [r_bytes_equal identity [getm identities prior]]] r_invalid index 0 'generation folders must be distinct directory identities']
+   ]]
+   [putm identities index identity]
+  ]]
+  [for index 0 [len identities] [[drop [getm identities index]]]]
+  [drop identities] [ret]
+ ]]
+ [fn r_generations_bound u64 [c:m originals:m paths:m windows:b] [
+  [r_need c [both [ge [len paths] 2] [le [len paths] 10]] r_invalid 0 0 'bound generation comparison requires2..10 folders']
+  [r_generation_distinct c paths]
+  [let first [r_package_read c [getm paths 0]]]
+  [if windows [[r_need c [r_bytes_equal [getm first 0] 'windows-x64'] r_invalid 0 0 'compiler generations require the Windows target']]]
+  [r_check_package_snapshot c first originals]
+  [for index 1 [len paths] [
+   [let next [r_package_read c [getm paths index]]]
+   [if windows [[r_need c [r_bytes_equal [getm next 0] 'windows-x64'] r_invalid index 0 'compiler generation target differs']]]
+   [r_check_package_snapshot c next originals]
+   [r_generation_compare c first next index]
+   [r_package_revalidate c next] [r_package_drop next]
+  ]]
+  [r_package_revalidate c first] [r_package_drop first]
+  [r_generation_distinct c paths] [return [len paths]]
+ ]]
+ [fn r_generation_paths m [c:m first past] [
+  [r_need c [both [ge past first] [both [ge [sub past first] 2] [le [sub past first] 10]]] r_invalid 0 0 'generation comparison requires2..10 folders']
+  [let paths [r_refs c [sub past first]]]
+  [for index first past [[putm paths [sub index first] [os_arg index]]]]
+  [return paths]
+ ]]
+ [fn r_generation_originals m [c:m sources:m lengths:m descriptor:m] [
+  [let originals [r_refs c 3]]
+  [putm originals 0 [r_file_read c sources 20971520]]
+  [putm originals 1 [r_file_read c lengths 4194304]]
+  [putm originals 2 [r_file_read c descriptor 4194304]]
+  [return originals]
+ ]]
+ [fn r_generation_originals_drop v [originals:m] [
+  [for index 0 3 [[drop [getm originals index]]]] [drop originals] [ret]
+ ]]
+ [fn r_generation_cli b [c:m command:m] [
+  [let count [os_argc]]
+  [if [r_bytes_equal command 'generations'] [
+   [if [either [lt count 5] [gt count 13]] [[r_usage c]]]
+   [let paths [r_generation_paths c 3 count]]
+   [let frozen [r_read_frozen c [os_arg 2]]]
+   [let total [r_generations_bound c frozen paths +]]
+   [r_program_drop [getm frozen 3]] [r_generation_originals_drop frozen]
+   [drop paths] [r_success c command total] [return +]
+  ]]
+  [if [r_bytes_equal command 'compare-packages'] [
+   [if [both [ne count 7] [ne count 8]] [[r_usage c]]]
+   [if [eq count 8] [[r_fail c r_unsupported 0 0 'player-bound browser package comparison has not yet been ported']]]
+   [let originals [r_generation_originals c [os_arg 2] [os_arg 3] [os_arg 4]]]
+   [let paths [r_generation_paths c 5 7]]
+   [let total [r_generations_bound c originals paths -]]
+   [r_generation_originals_drop originals] [drop paths]
+   [r_success c command total] [return +]
+  ]]
+  [if [r_bytes_equal command 'generations-bound'] [
+   [if [lt count 7] [[r_usage c]]]
+   [if [both [ge count 9] [r_bytes_equal [os_arg [sub count 2]] '--binding']] [
+    [r_fail c r_unsupported 0 0 'player-bound browser generation comparison has not yet been ported']
+   ]]
+   [let paths [r_generation_paths c 5 count]]
+   [let originals [r_generation_originals c [os_arg 2] [os_arg 3] [os_arg 4]]]
+   [let total [r_generations_bound c originals paths -]]
+   [r_generation_originals_drop originals] [drop paths]
+   [r_success c command total] [return +]
+  ]]
+  [return -]
+ ]]
+])

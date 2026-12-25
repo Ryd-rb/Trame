@@ -614,3 +614,46 @@ or enlarged profile was inferred from the reported3.13MB source. The large
 partition control is separately authored whitespace-padded compact source.
 Host storage overhead and whole-block frame allocation remain explicit;
 there is no measured memory or latency claim. All controls remain deferred.
+
+## Trame continuation and generation boundary (2026-12-25)
+
+The continuation retains the independent recovery sources and does not read
+producer implementations or producer-supplied expected verdicts. The source
+port uses the published host PROFILE.md, callbacks.trame, approval.trame and
+probe.trame contracts with the lead's explicit permission. These runtime,
+transport, allocation, hash and callback mechanisms are shared trust inputs;
+they are not a second semantic verifier and cannot authenticate their own
+provenance. Callback verification delegates to the protected host's approved
+Ed25519 implementation; candidate package data never selects a signer or a
+service. A shared writable checkout is not blind or protected-role isolation.
+
+The generation comparison draft checks every package independently against
+retained external source, partition and descriptor bytes, then compares every
+actual package member including the manifest. Equal wrong generations still
+fail the independent semantic check. Directory identities must differ. The
+private snapshot reader retains ordinary-file identities and complete bytes,
+rereads all members and checks the closed directory inventory. These checks
+are not an atomic lock against a concurrently hostile filesystem principal;
+the caller must protect its private directories throughout the operation.
+Unsupported player-bound browser variants fail without a positive result.
+
+The startup interpreter still decodes every supplied original function,
+including cold code. Execution uses fixed register, frame, operand-transfer,
+scalar, result and event arrays. The untraced route retains neither memory
+observations nor per-step output buffers. Its arena and readiness arrays each
+require512MiB; this source-derived storage requirement is not a measured peak.
+The ordinary compiler replay's region2..9 data plus initialization arrays
+require402656768 bytes before parser, IR, sources, checker or descriptor
+storage. Published C3 member lengths supplied to this worker fit the existing
+profile grants, but no peak frame/local count or measured replay rate has
+been supplied.12.65B completed instructions fit the100B fuel grant. A complete
+stream needs at least101.2GB for that many8-byte records, and more for memory
+records. No elapsed-time feasibility, throughput or successful reconstruction
+is inferred from those bounds. A timed/profiled execution remains necessary
+before uncertain runtime optimization. The lead alone coordinates execution.
+
+Generation, verification-refusal and startup-envelope controls use new tiny
+independent public subjects and non-image contracts. No build, test, replay,
+generator, benchmark or producer executable was run during this continuation.
+The historical C++ remains pending full equivalent Trame coverage and exact
+integrated verification.

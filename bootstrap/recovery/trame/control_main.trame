@@ -20,7 +20,10 @@
   [if [eq index 17] [[return 'kernel-correspondence']]]
   [if [eq index 18] [[return 'kernel-package']]]
   [if [eq index 19] [[return 'kernel-vm']]]
-  [return 'kernel-sequences']
+  [if [eq index 20] [[return 'kernel-sequences']]]
+  [if [eq index 21] [[return 'generations']]]
+  [if [eq index 22] [[return 'verify-refusals']]]
+  [return 'boot-host']
  ]]
  [fn r_control_invoke v [c:m index] [
   [if [eq index 0] [[r_control_compact c] [ret]]]
@@ -43,8 +46,11 @@
   [if [eq index 17] [[r_kc_control_match c] [ret]]]
   [if [eq index 18] [[r_kc_control_package c] [ret]]]
   [if [eq index 19] [[r_kvm_control c] [ret]]]
-  [r_test c [eq index 20] 'unknown direct control family']
-  [r_kc_control_sequences c] [ret]
+  [if [eq index 20] [[r_kc_control_sequences c] [ret]]]
+  [if [eq index 21] [[r_control_campaign c] [ret]]]
+  [if [eq index 22] [[r_control_verify_refusals c] [ret]]]
+  [r_test c [eq index 23] 'unknown direct control family']
+  [r_control_host c] [ret]
  ]]
  [fn r_control_report v [c:m family:m problem:m] [
   [let fields [getm problem 0]]
@@ -58,7 +64,7 @@
   [r_need c [either [eq [os_argc] 1] [eq [os_argc] 2]] r_invalid 0 0 'usage: trame-recovery-tests [FAMILY]']
   [let selected [select [eq [os_argc] 2] [os_arg 1] nil]]
   [let failures 0] [let completed 0] [let caught [r_refs c 1]]
-  [for index 0 21 [
+  [for index 0 24 [
    [let name [r_control_name index]]
    [if [either [eq selected nil] [r_bytes_equal selected name]] [
     [attempt [r_control_invoke c index] caught]

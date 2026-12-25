@@ -10,8 +10,27 @@
   [r_need c [eq [os_flush 1] 0] r_io 0 0 'cannot flush recovery result']
   [ret]
  ]]
+ [fn r_verification_command b [command:m] [
+  [if [either [r_bytes_equal command 'check'] [r_bytes_equal command 'check-bound']] [[return +]]]
+  [if [either [r_bytes_equal command 'words'] [r_bytes_equal command 'target']] [[return +]]]
+  [if [either [r_bytes_equal command 'um16'] [r_bytes_equal command 'w1']] [[return +]]]
+  [if [either [r_bytes_equal command 'm2'] [r_bytes_equal command 'compare']] [[return +]]]
+  [if [either [r_bytes_equal command 'source-v2'] [r_bytes_equal command 'syntax']] [[return +]]]
+  [if [either [r_bytes_equal command 'kernel-source'] [r_bytes_equal command 'kernel-correspondence']] [[return +]]]
+  [if [either [r_bytes_equal command 'finite-source'] [r_bytes_equal command 'finite-kernel']] [[return +]]]
+  [if [either [r_bytes_equal command 'generations'] [r_bytes_equal command 'generations-bound']] [[return +]]]
+  [if [either [r_bytes_equal command 'compare-packages'] [r_bytes_equal command 'migration']] [[return +]]]
+  [return -]
+ ]]
+ [fn r_verify_only_command v [c:m command:m] [
+  [r_need c [r_verification_command command] r_unsupported 0 0 'this separately built verification runner admits read-only verification commands only; remaining profiles are not yet ported']
+  [if [r_cli_common c command] [[ret]]]
+  [r_fail c r_unsupported 0 0 'read-only verification command is unavailable in this source-only draft']
+  [ret]
+ ]]
  [fn r_cli_common b [c:m command:m] [
   [let count [os_argc]]
+  [if [r_generation_cli c command] [[return +]]]
   [if [r_bytes_equal command 'kernel-correspondence'] [
    [if [ne count 4] [[r_usage c]]]
    [r_kernel_correspondence_files c [os_arg 2] [os_arg 3]]

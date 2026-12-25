@@ -30,6 +30,26 @@ draft families in total.
 Development exercise/trials code is also drafted. The
 remaining commands and control families are still being ported.
 
+The next source-only slice adds `generations`, `generations-bound` and
+`compare-packages` for the currently supported private package profiles.
+Each package is independently checked against externally retained original
+source/partition/descriptor bytes before any agreement is credited.
+Directory identities must differ. All eleven members, including the complete
+canonical manifest and executable, must agree exactly. Candidate files and
+filesystem identities are reread against retained snapshots; concurrent
+adversarial mutation still requires an externally protected private directory.
+Player-bound browser variants remain explicit unsupported refusals until their
+separate implementation is installed. No repeated wrong product becomes valid
+merely by matching another generation.
+
+The common control entry additionally drafts `generations`, `verify-refusals`
+and `boot-host` (twenty-four families total). The verification-only runner uses
+the same explicit read-only command gate exercised by the refusal controls.
+It does not link the producer, startup-host or raw-trials entry groups.
+The startup controls exercise the exact entry signature, fixed execution
+workspaces and packet output envelope without allocating a512MiB test image.
+These additions remain unbuilt and unexecuted pending the lead's frozen batch.
+
 The separate Trame inventory, pair and adversary entries are now drafted
 with their existing process interfaces and exit classes. They use the
 independent compact, mathematical-contract and UM16 code without the
