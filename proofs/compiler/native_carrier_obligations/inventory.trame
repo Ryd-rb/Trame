@@ -1,0 +1,110 @@
+!s2 (name NativeCarrierInventory decls [
+ [fn nc_extend v [r:m code pair] [
+  [let width [r_type_width code]] [if [either [not [r_type_signed code]] [eq width 128]] [[ret]]]
+  [if [eq pair 0] [
+   [if [eq width 8] [[ns_hex r '480fbec0']]] [if [eq width 16] [[ns_hex r '480fbfc0']]] [if [eq width 32] [[ns_hex r '4898']]] [ns_hex r '4899']
+  ] [
+   [if [eq width 8] [[ns_hex r '480fbec9']]] [if [eq width 16] [[ns_hex r '480fbfc9']]] [if [eq width 32] [[ns_hex r '4863c9']]] [ns_hex r '4989c849c1f83f']
+  ]]
+ ]]
+ [fn nc_seed b [instruction:m] [
+  [let f [getm instruction 0]] [let op [get64 f r_ins_opcode]]
+  [if [not [both [ge op 23] [le op 25]]] [[return -]]]
+  [if [not [both [eq [get64 f r_ins_results] 1] [eq [get64 [getm instruction 2] 0] 1]]] [[return -]]]
+  [let type [r_argument_type instruction 0]] [return [both [ge type 3] [le type 12]]]
+ ]]
+ [fn nc_cc u64 [instruction:m] [
+  [let op [get64 [getm instruction 0] r_ins_opcode]] [if [eq op 24] [[return 0x94]]]
+  [let signed [r_type_signed [r_argument_type instruction 0]]]
+  [return [select [eq op 23] [select signed 0x9c 0x92] [select signed 0x9d 0x93]]]
+ ]]
+ [fn nc_decode_seed m [c:m program:m product:m instruction:m row] [
+  [let meta [getm instruction 0]] [let op [get64 meta r_ins_opcode]] [let map [getm product 6]] [let image [getm product 7]]
+  [let first [nf_le c map [add [mul row 64] 40] 8]] [let past [nf_le c map [add [mul row 64] 48] 8]] [let dest [get64 meta r_ins_destination]] [let args [getm instruction 3]]
+  [if [eq op 24] [[return [ne_decode c image first past [get64 meta r_ins_word] dest args]]]]
+  [nf_guard c image first past [get64 meta r_ins_word]] [let commit [nf_commit c image first past]] [let r [ns_reader c image [add first 14] commit]] [let cuts [new 80]]
+  [ns_hex r '4d8d9e'] [ns_number r 4 [mul [add dest 1] 16]] [ns_hex r '4d3b5f080f87'] [ns_relative r 0x3030]
+  [for i 0 2 [[put64 cuts [mul i 8] [get64 [getm r 2] 0]] [ns_load r args i]]]
+  [put64 cuts 16 [get64 [getm r 2] 0]] [nc_extend r [r_argument_type instruction 0] 0] [nc_extend r [r_argument_type instruction 0] 1]
+  [ns_hex r [select [eq op 23] '4829c84c19c2' '4829c14919d0']]
+  [put64 cuts 24 [get64 [getm r 2] 0]] [ns_hex r '0f'] [ns_number r 1 [nc_cc instruction]] [ns_hex r 'c0']
+  [put64 cuts 32 [get64 [getm r 2] 0]] [ns_hex r '0fb6c0'] [put64 cuts 40 [get64 [getm r 2] 0]] [ns_hex r '31d2']
+  [put64 cuts 48 [get64 [getm r 2] 0]] [ns_hex r '498986'] [ns_number r 4 [mul dest 16]]
+  [put64 cuts 56 [get64 [getm r 2] 0]] [ns_hex r '498996'] [ns_number r 4 [add [mul dest 16] 8]]
+  [ns_need c [eq [get64 [getm r 2] 0] commit] commit 'carrier: incomplete producer or extra bytes'] [put64 cuts 64 commit] [put64 cuts 72 past]
+  [drop [getm r 2]] [drop r] [return cuts]
+ ]]
+ [fn nc_closed b [c:m args:m index known:m] [
+  [let at [mul index 32]] [if [ne [get64 args at] 1] [[return -]]]
+  [let local [get64 args [add at 8]]] [if [eq local r_none] [
+   [ns_need c [both [le [get64 args [add at 16]] 1] [eq [get64 args [add at 24]] 0]] index 'carrier: noncanonical typed Bool literal'] [return +]
+  ]]
+  [ns_need c [lt local [div [len known] 8]] index 'carrier: local outside tracked bank'] [return [ne [get64 known [mul local 8]] 0]]
+ ]]
+ [fn nc_parents v [c:m out:m args:m known:m] [
+  [r_buffer_byte c out 91] [let any -]
+  [for ai 0 [div [len args] 32] [
+   [let at [mul ai 32]] [if [eq [get64 args at] 1] [
+    [if any [[r_buffer_byte c out 32]]] [set any +] [r_buffer_byte c out 91] [r_buffer_nat c out ai] [r_buffer_byte c out 32]
+    [let local [get64 args [add at 8]]] [let closed [nc_closed c args ai known]]
+    [r_buffer_nat c out [select [eq local r_none] 1 [select closed 2 0]]] [r_buffer_byte c out 32]
+    [if [both [ne local r_none] closed] [[r_buffer_nat c out [sub [get64 known [mul local 8]] 1]]] [[r_buffer_byte c out 126]]]
+    [r_buffer_byte c out 93]
+   ]]
+  ]]
+  [r_buffer_byte c out 93]
+ ]]
+ [fn nc_try_pilot v [c:m instructions:m ii row pilot:m] [
+  [if [either [ne [get64 pilot 0] r_none] [lt ii 3]] [[ret]]]
+  [let a [r_refvec_get c instructions [sub ii 3]]] [let b [r_refvec_get c instructions [sub ii 2]]] [let o [r_refvec_get c instructions [sub ii 1]]] [let consumer [r_refvec_get c instructions ii]]
+  [if [not [both [both [nc_seed a] [nc_seed b]] [both [eq [get64 [getm a 0] r_ins_opcode] 24] [eq [get64 [getm b 0] r_ins_opcode] 24]]]] [[ret]]]
+  [if [not [both [eq [get64 [getm o 0] r_ins_opcode] 22] [eq [get64 [getm consumer 0] r_ins_opcode] 5]]] [[ret]]]
+  [let da [get64 [getm a 0] r_ins_destination]] [let db [get64 [getm b 0] r_ins_destination]] [let dc [get64 [getm o 0] r_ins_destination]] [let args [getm o 3]]
+  [if [not [both [eq [len args] 64] [eq [len [getm consumer 3]] 32]]] [[ret]]]
+  [if [not [both [both [eq [get64 args 0] 1] [eq [get64 args 32] 1]] [both [eq [get64 args 8] da] [eq [get64 args 40] db]]]] [[ret]]]
+  [if [ne [get64 [getm consumer 3] 8] dc] [[ret]]]
+  [ns_need c [both [ne da db] [both [ne da dc] [ne db dc]]] row 'carrier: pilot slot alias violates fresh writer window']
+  [put64 pilot 0 [sub row 3]] [put64 pilot 8 [sub row 2]] [put64 pilot 16 [sub row 1]] [put64 pilot 24 row]
+  [put64 pilot 32 da] [put64 pilot 40 db] [put64 pilot 48 dc]
+ ]]
+ [fn nc_inventory m [c:m program:m product:m] [
+  [let out [r_buffer c 4096 67108864]] [r_buffer_text c out 'NCARRY01'] [let pilot [r_alloc c 56]] [put64 pilot 0 r_none]
+  [let row 0] [let seeds 0] [let closedUses 0]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function bi]] [let instructions [getm block 3]] [let known [r_alloc c [mul [get64 [getm block 0] r_block_registers] 8]]]
+    [for ii 0 [r_refvec_len instructions] [
+     [let instruction [r_refvec_get c instructions ii]] [let meta [getm instruction 0]] [let op [get64 meta r_ins_opcode]] [let args [getm instruction 3]] [let dest [get64 meta r_ins_destination]]
+     [let one [r_buffer c 1024 4194304]] [r_buffer_text c one '!1 ['] [r_buffer_nat c one row]
+     [r_buffer_byte c one 32] [r_buffer_nat c one fi] [r_buffer_byte c one 32] [r_buffer_nat c one bi] [r_buffer_byte c one 32] [r_buffer_nat c one ii]
+     [r_buffer_byte c one 32] [r_buffer_nat c one op] [r_buffer_byte c one 32] [r_buffer_nat c one dest] [r_buffer_byte c one 32] [r_buffer_nat c one [get64 meta r_ins_results]]
+     [r_buffer_byte c one 32] [nb_args c one args] [r_buffer_byte c one 32] [nc_parents c one args known] [r_buffer_text c one ' [']
+     [for ei 0 [r_refvec_len [getm instruction 4]] [[if [ne ei 0] [[r_buffer_byte c one 32]]] [let edge [r_refvec_get c [getm instruction 4] ei]] [r_buffer_byte c one 91] [r_buffer_nat c one [get64 [getm edge 0] 0]] [r_buffer_byte c one 32] [nc_parents c one [getm edge 1] known] [r_buffer_byte c one 93]]]
+     [r_buffer_text c one '] '] [let pure [either [both [ge op 8] [le op 26]] [either [eq op 29] [eq op 30]]]]
+     [if [either [eq op 5] [eq op 26]] [[if [nc_closed c args 0 known] [[set closedUses [add closedUses 1]]]]]]
+     [let seed [nc_seed instruction]] [let closed seed] [let cuts nil]
+     [if seed [[set cuts [nc_decode_seed c program product instruction row]] [set seeds [add seeds 1]]]]
+     [if [both [not seed] [both [eq [get64 meta r_ins_results] 1] [eq [get64 [getm instruction 2] 0] 1]]] [
+      [if [either [both [ge op 19] [le op 22]] [either [eq op 24] [eq op 26]]] [
+       [set closed +] [for ai 0 [get64 meta r_ins_arguments] [[if [not [nc_closed c args ai known]] [[set closed -]]]]]
+      ]]
+     ]]
+     [r_buffer_text c one [select pure '+ ' '- ']] [r_buffer_text c one [select closed '+ ' '- ']] [r_buffer_nat c one [select seed [nc_cc instruction] 0]] [r_buffer_byte c one 32]
+     [if [eq cuts nil] [[r_buffer_byte c one 126]] [
+      [r_buffer_byte c one 91] [for ci 0 [div [len cuts] 8] [[if [ne ci 0] [[r_buffer_byte c one 32]]] [r_buffer_nat c one [get64 cuts [mul ci 8]]]]] [r_buffer_byte c one 93] [drop cuts]
+     ]]
+     [r_buffer_byte c one 93] [let bytes [r_buffer_finish c one]] [r_buffer_u64 c out [len bytes]] [r_buffer_text c out bytes] [drop bytes]
+     [nc_try_pilot c instructions ii row pilot]
+     [if [not pure] [[for k 0 [div [len known] 8] [[put64 known [mul k 8] 0]]]]]
+     [for ri 0 [get64 meta r_ins_results] [[put64 known [mul [add dest ri] 8] [select closed [add row 1] 0]]]]
+     [set row [add row 1]]
+    ]]
+    [drop known]
+   ]]
+  ]]
+  [ns_need c [both [eq [mul row 64] [len [getm product 6]]] [both [gt seeds 0] [gt closedUses 0]]] row 'carrier: incomplete or empty source inventory']
+  [ns_need c [ne [get64 pilot 0] r_none] row 'carrier: no exact EQ/EQ/OR/IF pilot; no substitute window']
+  [let result [r_refs c 2]] [putm result 0 [r_buffer_finish c out]] [putm result 1 pilot] [return result]
+ ]]
+])
