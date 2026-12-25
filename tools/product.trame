@@ -19,6 +19,7 @@
   [fn inv_foreign b [name:m] [
     [let path [t_ascii_lower name]]
     [if [inv_retired path] [[return +]]]
+    [if [t_eq name '.github/workflows/languages.yml'] [[return -]]]
     [if [t_word_in name '.gitattributes progress/.gitattributes .gitignore KIT-SHA256 design/SHA256SUMS progress/closed-01.tar.br'] [[return -]]]
     [return [not [t_word_in [inv_extension name] '.trame .trc .json .log .md .txt .tsv']]]
   ]]
@@ -245,6 +246,8 @@
     [let extra [t_split 'tools/old.py bootstrap/host/hidden.cs scripts/run.ps1 bootstrap/verify/launch.cpp source/empty.s benchmarks/paired/fast.asm benchmarks/compare.hpp benchmarks/rust.rs benchmark.cc other.lua script.VBS tool.html new.wasm fake.sh source.trame.in' 32]]
     [for i 0 [len extra] [[let k [getm extra i]] [d_try [inv_foreign k] 'missed implementation dependency' k]]]
     [test_true [not [inv_foreign 'benchmarks/collections/results/report.trame']] 'Trame comparison']
+    [test_true [not [inv_foreign '.github/workflows/languages.yml']] 'README statistics']
+    [test_true [inv_foreign '.github/workflows/other.yml'] 'unlisted workflow']
     [test_true [inv_supplement 'compiler.trc'] 'top-level descriptor']
     [test_true [inv_supplement 'tools/history.trame'] 'maintenance source']
     [test_true [inv_supplement 'progress/provisional/self-host/compiler-01/work/driver.trame'] 'self-host source']

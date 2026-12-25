@@ -4,7 +4,17 @@ Trame is a low-level language for AI-written programs. Its design separates the 
 
 The [development compiler](../progress/provisional/self-host/compiler-01/work/README.md), `tramec`, is written in Trame. It runs on Windows x64 and produces standalone Windows applications, WebAssembly modules and checked CPU code regions. The RV64I, x86-64 and AArch64 regions are not standalone executables.
 
-[Language guide](../COMPACT.md) · [Standard library](../stdlib/README.md) · [Compiler commands](../progress/provisional/self-host/compiler-01/work/COMMANDS.md) · [Development guide](../DEVELOPMENT.md)
+[Language guide](../COMPACT.md) · [Syntax highlighting](../editors/trame/README.md) · [Standard library](../stdlib/README.md) · [Compiler commands](../progress/provisional/self-host/compiler-01/work/COMMANDS.md) · [Development guide](../DEVELOPMENT.md)
+
+## Source languages
+
+<!-- languages:start -->
+🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦
+
+🟦 **Trame 100.0%** · 979 files · 7,956,787 bytes
+<!-- languages:end -->
+
+[Updated on push](workflows/languages.yml) by tracked source bytes, including `.trame`. Compact records, documentation and archives are excluded.
 
 ## A complete program in eight instructions
 

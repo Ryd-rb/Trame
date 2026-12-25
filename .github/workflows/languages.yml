@@ -1,0 +1,73 @@
+name: README language statistics
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency: readme-languages
+
+jobs:
+  update:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6.1.0
+        with:
+          ref: main
+      - name: Count tracked source bytes
+        shell: pwsh
+        run: |
+          [cultureinfo]::CurrentCulture = 'en-US'
+          $tree = git ls-tree -rlz HEAD
+          if ($LASTEXITCODE) { throw 'Cannot read Git tree' }
+          # Include the languages of the retired toolchain if sources return.
+          $languages = [ordered]@{
+            Trame = '🟦','trame'; Rust = '🟧','rs'; JavaScript = '🟨','js','mjs','cjs'
+            'C++' = '🟥','cpp','cc','cxx','hpp'; C = '⬜','c'; 'C#' = '🟪','cs'
+            Python = '🟩','py'; PowerShell = '🟫','ps1'
+          }
+          $extensions = @{}
+          foreach ($language in $languages.Keys) {
+            $color, $suffixes = $languages[$language]
+            foreach ($suffix in $suffixes) { $extensions[$suffix] = $language }
+          }
+          $files = $total = 0L
+          $bytes = @{}
+          foreach ($row in (($tree -join "`n") -split "`0")) {
+            if ($row -cnotmatch '(?s)^100[0-7]{3} blob \w+ +(\d+)\t.*\.([a-z0-9]+)\z') { continue }
+            $size = [long]$Matches[1]
+            $language = $extensions[$Matches[2]]
+            if (!$language) { continue }
+            $bytes[$language] += $size
+            $files++
+            $total += $size
+          }
+          if (!$total) { throw 'No source found' }
+          $bar = ''
+          $used = $position = 0
+          $labels = foreach ($language in $languages.Keys) {
+            $color = $languages[$language][0]
+            $size = $bytes[$language]
+            if (!$size) { continue }
+            $used += $size
+            $end = [int](20 * $used / $total)
+            $bar += $color * ($end - $position)
+            $position = $end
+            '{0} **{1} {2:F1}%**' -f $color, $language, (100 * $size / $total)
+          }
+          $summary = '{0} · {1:N0} files · {2:N0} bytes' -f ($labels -join ' · '), $files, $total
+          $path = '.github/README.md'
+          $text = [IO.File]::ReadAllText($path)
+          $region = '(?s)(?<=<!-- languages:start -->\n).*?(?=\n<!-- languages:end -->)'
+          if ([regex]::Matches($text, $region).Count -ne 1) { throw 'Missing or duplicate language section' }
+          [IO.File]::WriteAllText($path, ($text -replace $region, "$bar`n`n$summary"))
+      - name: Publish only a changed summary
+        shell: bash
+        run: |
+          git diff --quiet -- .github/README.md && exit 0
+          git -c user.name='github-actions[bot]' -c user.email='41898282+github-actions[bot]@users.noreply.github.com' \
+            commit -m 'Refresh Trame source statistics' -- .github/README.md
+          git push origin HEAD:main
