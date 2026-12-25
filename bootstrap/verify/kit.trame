@@ -92,7 +92,9 @@
         [set different [or different [ne [get8 data [add at 8]] ticks]]]
         [set at [add at 9]]
         [for p 0 ticks [
-          [set different [or different [ne [s_word data at] [j_u64 [getm pcs p]]]]]
+          [let pc [j_u64 [getm pcs p]]]
+          [let outcome [select [eq pc 2] [select bad 1 2] [select [eq [add p 1] ticks] 4 0]]]
+          [set different [or different [ne [s_word data at] [or pc [shl outcome 8]]]]]
           [set at [add at 2]]
         ]]
         [if different [[raise [t_cat 'split result or path at ' [t_number k]]]]]

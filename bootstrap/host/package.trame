@@ -1,25 +1,6 @@
 !s2 (name TechnicalPackage decls [
   [const s_verification 'model compiler generator runner checker environment policy job.adversary']
   [const s_required 'objective history intake-log alignment contract independent review challenge-log test-plan source']
-  [const s_stages 'source preopt postopt target binary']
-  [const s_model 'UM16/1']
-  [fn s_steps m [source:m binary:m] [
-    [let names [t_split [t_cat s_stages ' circuit faults'] 32]]
-    [let rows [refs [len names]]]
-    [for i 0 [len names] [
-      [let name [getm names i]]
-      [let exclusion nil] [let pin nil]
-      [if [eq i 5] [[set exclusion [j_s 'UM16 virtual instruction semantics only']]]]
-      [if [eq i 6] [[set exclusion [j_s 'Healthy UM16 model without fault inputs']]]]
-      [if [eq source nil] [
-        [putm rows i [j_a [t_pair [j_s name] exclusion]]]
-      ] [
-        [if [lt i 5] [[set pin [j_pin name [select [eq i 4] binary source]]]]]
-        [putm rows i [j_record 'name artifact exclusion' [t_triple [j_s name] pin exclusion]]]
-      ]]
-    ]]
-    [return [j_a rows]]
-  ]]
   [fn s_machine_plan m [] [
     [let domain [j_a [t_triple [j_n 0] [j_n 65535] [j_n 1]]]]
     [let plan [j_record 'format model domain stages' [t_four [j_s 'trame.test-plan/1'] [j_s s_model] domain [s_steps nil nil]]]]
@@ -131,13 +112,6 @@
       [putm out i [s_object objects role raw]]
     ]]
     [return [j_a out]]
-  ]]
-  [fn s_challenged v [answer:m inputs:m] [
-    [s_equal [j_get answer 'inputs'] [j_a inputs] 'challenger inputs']
-    [s_expect answer 'status' 'checked']
-    [s_format answer 'trame.adversary-result/1']
-    [s_format [j_get answer 'value'] 'trame.challenge-result/1']
-    [d_check [eq [len [j_list answer 'diagnostics']] 0] 'inconclusive challenge']
   ]]
   [fn s_challenges m [objects:m roles:m binary:m evidence:m report:m] [
     [let answer [t_fetch evidence 'challenger']]
