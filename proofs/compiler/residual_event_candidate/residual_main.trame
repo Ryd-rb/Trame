@@ -1,0 +1,38 @@
+!s2 (name ResidualEventCandidateCLI decls [
+ [fn r_re_error v [c:m failure:m] [
+  [if [r_m1_problem failure] [
+   [let fields [getm failure 0]] [let exit [get64 fields 0]] [let input [get64 fields 8]]
+   [r_write_text c 2 '!1 (code '] [r_write_quoted c 2 [getm failure 1]]
+   [r_write_text c 2 ' format trame.proof-generation-error/1 input ']
+   [if [le input 65535] [[r_write_nat c 2 input]] [[r_write_text c 2 '~']]]
+   [r_write_text c 2 ' message '] [r_write_quoted c 2 [getm failure 2]]
+   [r_write_text c 2 ' released ~ status '] [r_write_text c 2 [select [eq exit 5] 'unresolved' 'rejected']]
+   [r_write_text c 2 ')\n'] [r_need c [eq [os_flush 2] 0] r_io 0 0 'diagnostic flush failed']
+   [r_stop exit] [ret]
+  ]]
+  [r_report c failure] [ret]
+ ]]
+ [fn r_re_cli v [c:m state:m] [
+  [r_need c [eq [os_argc] 4] r_invalid 0 0 'usage: residual_event_candidate PROBLEM GOALS NEW_DIRECTORY']
+  [let directory [os_arg 3]] [r_need c [eq [os_kind directory] 0] r_io 0 0 'output must be fresh']
+  [let problem [r_file_read c [os_arg 1] 4194304]] [putm state 0 problem]
+  [let goals [r_file_read c [os_arg 2] 4194304]] [putm state 1 goals]
+  [let result [r_re_package c problem goals]] [putm state 2 result]
+  [let pp [r_path_join c directory 'problem.trc']] [putm state 3 pp]
+  [let gp [r_path_join c directory 'goals.trc']] [putm state 4 gp]
+  [let dp [r_path_join c directory 'derivation.trc']] [putm state 5 dp]
+  [r_fresh_directory c directory]
+  [r_file_write c pp problem] [r_file_write c gp goals] [r_file_write c dp result]
+  [r_write_text c 1 '!1 (derivationBytes '] [r_write_nat c 1 [len result]]
+  [r_write_text c 1 ' format trame.proof-generation/1 released ~ status candidate)\n']
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'candidate receipt flush failed'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let state [r_refs c 6]] [let caught [r_refs c 1]]
+  [attempt [r_re_cli c state] caught]
+  [for index 0 6 [[drop [getm state index]]]] [drop state]
+  [let failure [getm caught 0]] [drop caught]
+  [if [ne failure nil] [[r_re_error c failure]]]
+  [return 0]
+ ]]
+])
