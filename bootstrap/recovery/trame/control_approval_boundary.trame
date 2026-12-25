@@ -1,4 +1,11 @@
 !s2 (name RecoveryControlApprovalBoundary decls [
+ [fn r_dev_probe_call u64 [c:m request:m callbacks:m diagnostic:m capacity written:m fields:m currents:m log:m status] [
+  [let caught [r_refs c 1]]
+  [let result [attempt [os_probe request callbacks diagnostic capacity written fields currents log status] caught]]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_fail_named c r_io 'approval-host' 0 0 problem]]]
+  [return result]
+ ]]
  [fn r_dev_boundary_name m [index] [
   [if [eq index 0] [[return 'backend-unavailable']]] [if [eq index 1] [[return 'signature-invalid']]]
   [if [eq index 2] [[return 'backend-io']]] [if [eq index 3] [[return 'backend-unknown']]]
@@ -16,7 +23,7 @@
   [if [eq index 26] [[return 'empty-approvals']]] [if [eq index 27] [[return 'oversized-record-view']]]
   [if [eq index 28] [[return 'path-nul']]] [if [eq index 29] [[return 'path-surrogate']]]
   [if [eq index 30] [[return 'relative-path']]] [if [eq index 31] [[return 'missing-path-pointer']]]
-  [if [eq index 32] [[return 'missing-callback-table']]] [if [eq index 33] [[return 'short-copied-view']]]
+  [if [eq index 32] [[return 'missing-callback-table']]] [if [eq index 33] [[return 'missing-record-pointer']]]
   [if [eq index 34] [[return 'state-refused']]] [if [eq index 35] [[return 'stale-second-state']]]
   [if [eq index 36] [[return 'withdrawn-third-state']]] [if [eq index 37] [[return 'stale-final-state']]]
   [if [eq index 38] [[return 'rotated-state-domain']]] [return 'withdrawn-second-state']
@@ -146,7 +153,7 @@
   ]]
   [if [eq index 31] [[put64 request 8 0]]]
   [if [eq index 32] [[set callbacks nil]]]
-  [if [eq index 33] [[put64 request 48 [add [get64 request 48] 1]]]]
+  [if [eq index 33] [[put64 request 40 0]]]
   [if [ge index 35] [
    [let success [r_alloc c 48]] [r_dev_probe_script c setup 1 success]
    [if [either [eq index 36] [eq index 39]] [
@@ -172,7 +179,7 @@
   [let capacity [select [eq diagnostic nil] 0 [len diagnostic]]]
   [if [eq index 16] [[put8 diagnostic 0 165]]]
   [let written [select [eq index 20] nil [r_alloc c 8]]]
-  [let result [os_probe request callbacks diagnostic capacity written fields [getm setup 3] [getm setup 4] verify_status]]
+  [let result [r_dev_probe_call c request callbacks diagnostic capacity written fields [getm setup 3] [getm setup 4] verify_status]]
   [r_dev_require c [eq result [r_dev_boundary_status index]] 'actual approval boundary returned the wrong ABI status']
   [if [ne written nil] [[r_dev_require c [gt [get64 written 0] 0] 'approval boundary omitted its required complete diagnostic byte count']]]
   [if [eq index 16] [

@@ -1,6 +1,17 @@
 !s2 (name RecoveryApprovalBridgeControlMain decls [
- [fn r_approval_bridge_close v [state:m] [
-  [if [ne [get64 state 0] 0] [[os_close_probe] [put64 state 0 0]]]
+ [fn r_approval_bridge_open v [c:m dll:m pin:m state:m] [
+  [let caught [r_refs c 1]] [attempt [os_open_probe dll pin] caught]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_fail_named c r_io 'approval-host' 0 0 problem]]]
+  [put64 state 0 1] [ret]
+ ]]
+ [fn r_approval_bridge_close v [c:m state:m] [
+  [if [ne [get64 state 0] 0] [
+   [put64 state 0 0]
+   [let caught [r_refs c 1]] [attempt [os_close_probe] caught]
+   [let problem [getm caught 0]] [drop caught]
+   [if [ne problem nil] [[r_fail_named c r_io 'approval-host' 0 0 problem]]]
+  ]]
   [ret]
  ]]
  [fn r_approval_bridge_control_run u64 [c:m state:m] [
@@ -12,9 +23,9 @@
   [if [ne [getm caught 0] nil] [[raise [getm caught 0]]]]
   [let records [r_dev_approval_records c fixture]]
   [let dll [os_full [os_arg 4]]] [r_need c [ne dll nil] r_io 0 0 'cannot resolve explicitly pinned approval DLL']
-  [os_open_probe dll [os_arg 5]] [put64 state 0 1] [drop dll]
+  [r_approval_bridge_open c dll [os_arg 5] state] [drop dll]
   [let failures [r_approval_boundary_controls c records [getm checked 4] [getm checked 5]]]
-  [r_approval_bridge_close state]
+  [r_approval_bridge_close c state]
   [r_dev_records_drop records] [r_dev_case_drop checked] [r_dev_fixture_drop c fixture]
   [r_dev_inputs_drop c inputs] [drop caught]
   [r_write_text c 1 'independent actual pinned approval adapter controls; no signature validity established; failures ']
@@ -27,7 +38,7 @@
   [let status [attempt [r_approval_bridge_control_run c state] caught]] [let problem [getm caught 0]]
   [if [ne problem nil] [
    [let failed [r_dev_report c 'approval-bridge-controls' problem]]
-   [attempt [r_approval_bridge_close state] caught]
+   [attempt [r_approval_bridge_close c state] caught]
    [if [ne [getm caught 0] nil] [[let close_failed [r_dev_report c 'approval-bridge-close' [getm caught 0]]]]]
    [return 1]
   ]]
