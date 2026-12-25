@@ -92,6 +92,13 @@ impl Buffer {
             std::ptr::copy_nonoverlapping(bytes.as_ptr(), self.mapped, self.size);
         }
     }
+    #[cfg(trame_device)]
+    pub unsafe fn copy_retired(&self) -> Vec<u8> {
+        assert!(!self.mapped.is_null());
+        // SAFETY: the caller has waited for the fence following the complete
+        // transfer and its host dependency. No further commands use this map.
+        unsafe { std::slice::from_raw_parts(self.mapped, self.size).to_vec() }
+    }
     /// The caller has retired the submission that copied into this coherent map.
     pub unsafe fn word(&self, index: usize) -> i32 {
         assert!(!self.mapped.is_null() && index < self.size / 4);

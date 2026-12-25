@@ -1,6 +1,8 @@
 //! Win32 message translation. No device borrows live in the event queue.
 use crate::{Options, plan::*, stats, vulkan::Renderer};
 #[cfg(trame_device)]
+mod feedback;
+#[cfg(trame_device)]
 pub(crate) mod loading;
 const MOUSE: u32 = 65536;
 #[derive(Default)]
@@ -511,6 +513,7 @@ fn device_run(
     let mut retries = 0u32;
     let mut consecutive = 0u32;
     let session_start = probe.then(Instant::now);
+    let mut feedback = feedback::Editor::new(probe);
     let mut pending = false;
     let mut began = Instant::now();
     loop {
@@ -521,6 +524,7 @@ fn device_run(
             if !device.poll(window, &mut memory[EVENTS], probe) {
                 break;
             }
+            feedback.poll(&renderer, &device.events, &mut memory[EVENTS]);
             began = Instant::now();
             if opt.workload {
                 // Three successive packets span exactly 25 ms.
@@ -546,6 +550,7 @@ fn device_run(
                 _ => {}
             }
         }
+        let reviewing = feedback.arm(&mut renderer, size);
         let accepted = if opt.compute_only || size.contains(&0) {
             renderer.advance(memory)?;
             if size.contains(&0) {
@@ -557,6 +562,10 @@ fn device_run(
         };
         if accepted {
             consecutive = 0;
+            if reviewing {
+                feedback.show(renderer.take_feedback()?);
+                device.then = Instant::now();
+            }
             submitted = submitted.wrapping_add(1);
             pending = false;
             if let Some(n) = opt.probe {

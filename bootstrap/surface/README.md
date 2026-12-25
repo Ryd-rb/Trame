@@ -76,3 +76,28 @@ The player accepts `--seed N` and `--windowed`. Use one of these modes for local
 The Rust bootstrap, LLVM, OS bindings, font service, Vulkan implementation and physical CPU/GPU remain outside an end-to-end checked target model. The probes support development on this host. They cannot establish all-path coverage, objective alignment, driver correctness, hardware fault safety or release approval. See [coverage and release](../../design/spec/05-coverage.md).
 
 Authored CPU, GPU, app and build programs use the mandatory [revision 2 source grammar](../source/README.md). Legacy authored source is accepted only by the explicit offline migrator. Typed UM-S and frozen exchange formats retain their own versions.
+
+### Optional local feedback (Windows device development builds)
+
+Pass `--feedback TRUSTED_EDITOR.exe` after the unit name to
+`tools/tramec-device.mjs`. Install that exact editor as
+`Feedback/Review.exe` beside the application. This is a trusted host
+build input, not a path chosen by a Trame program. Without the option,
+a matching editor and display transfer support, the application receives
+no feedback capability. Probes cannot launch the editor or copy a frame.
+
+In an interactive packet, word 13 keeps its controller bit. Bit 1
+advertises feedback. After a pointer down or F8, the program may hold
+its clock and write `-2147483648` to the last report word. Leave word
+zero at zero and keep submitting this state until bit 2 of input word
+13 acknowledges completion or cancellation. Clear the request on
+acknowledgment. Stale requests without a recent gesture are dismissed.
+
+For a matching request the host copies just the application's next
+rendered frame before presentation. It waits for the transfer fence,
+opens the editor and pauses submission until it returns. Standard input:
+ASCII `TRMREP01`, then little-endian 32-bit width, height, format
+(0 BGRA, 1 RGBA), report word count, that many little-endian signed
+report words, then tightly packed four-byte texels, top row first.
+The host does not write the frame to disk. The editor owns consent,
+annotation and any submission. Review those operations manually.

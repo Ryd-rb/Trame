@@ -8,8 +8,15 @@ import {dirname,join,resolve,sep} from 'node:path';
 import {fileURLToPath} from 'node:url';
 
 const [folder,dest,entry='main',...rest]=process.argv.slice(2);
+const feedback=rest.length===2&&rest[0]==='--feedback'?realpathSync(rest[1]):null;
+if(feedback){
+  const s=lstatSync(feedback);
+  assert(s.isFile()&&s.size>0&&s.size<=2*1024*1024&&/\.exe$/i.test(feedback)&&!/[\r\n]/.test(feedback),
+         'Expected a bounded, trusted feedback editor executable');
+  rest.length=0;
+}
 assert(folder && dest && /\.exe$/i.test(dest) && /^[A-Za-z_][A-Za-z_0-9]{0,63}$/.test(entry) && !rest.length,
-       'node tools/tramec-device.mjs APP_DIRECTORY NEW.exe [UNIT]');
+       'node tools/tramec-device.mjs APP_DIRECTORY NEW.exe [UNIT [--feedback TRUSTED_EDITOR.exe]]');
 assert.equal(process.platform,'win32','This device profile requires Win32');
 const app=realpathSync(folder);
 const root=fileURLToPath(new URL('../',import.meta.url));
@@ -28,6 +35,8 @@ const source=identity();
 const target=join(root,'.trame-build','device-player');
 const env={...process.env,TRAME_APP:app,TRAME_SOURCE_ID:source,TRAME_DEVICE:entry,CARGO_INCREMENTAL:'0',CARGO_NET_OFFLINE:'true'};
 for(const k of ['RUSTFLAGS','CARGO_ENCODED_RUSTFLAGS','LLVM_PROFILE_FILE'])delete env[k];
+delete env.TRAME_FEEDBACK;
+if(feedback)env.TRAME_FEEDBACK=feedback;
 const result=spawnSync('cargo',['build','--manifest-path','bootstrap/surface/Cargo.toml','--bin','trame-player',
   '--release','--locked','--offline','--target-dir',target,'--message-format=json-render-diagnostics'],
   {cwd:root,env,encoding:'utf8',windowsHide:true,stdio:['ignore','pipe','inherit'],maxBuffer:16777216});
@@ -38,6 +47,7 @@ const out=build.filter(row=>row.reason==='build-script-executed' && row.package_
 assert.equal(out.length,1,'Missing or ambiguous surface compilation');
 const bin=join(target,'release','trame-player.exe');
 const bytes=readFileSync(bin);
+if(feedback)assert(bytes.includes(readFileSync(feedback)),'Feedback editor binding changed');
 const plan=readFileSync(join(out[0],'plan.rs'),'utf8');
 const modules=['program.spv',...Array.from(plan.matchAll(/\/(compute-[0-9]+\.spv)/g),m=>m[1])];
 assert(modules.length>=2 && new Set(modules).size===modules.length,'Missing or duplicate compute modules');

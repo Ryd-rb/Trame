@@ -33,6 +33,9 @@ struct Surface {
     chain: vk::SwapchainKHR,
     format: vk::Format,
     displays: Vec<Image>,
+    feedback: Option<Buffer>,
+    #[cfg(trame_device)]
+    copyable: bool,
     complete: Vec<vk::Semaphore>,
     textures: Vec<Image>,
     sampler: vk::Sampler,
@@ -58,13 +61,18 @@ impl Surface {
         compute: Option<&Compute>,
     ) -> Result<Self> {
         let d = &g.device;
-        let (chain, format, extent) = g.chain(size)?;
+        let (chain, format, extent, copyable) = g.chain(size)?;
+        #[cfg(not(trame_device))]
+        let _ = copyable;
         let mut s = Self {
             d: d.clone(),
             swap: g.swap.clone(),
             chain,
             format,
             displays: vec![],
+            feedback: None,
+            #[cfg(trame_device)]
+            copyable,
             complete: vec![],
             textures: vec![],
             sampler: vk::Sampler::null(),
@@ -406,6 +414,14 @@ impl Drop for Surface {
     }
 }
 
+#[cfg(trame_device)]
+pub struct FeedbackFrame<'a> {
+    pub size: [u32; 2],
+    pub rgba: bool,
+    pub words: &'a [i32],
+    pub bytes: Vec<u8>,
+}
+
 /// Surface data drops before its owning device. Callers must also ensure the
 /// platform window and its module outlive this renderer.
 pub struct Renderer {
@@ -498,6 +514,65 @@ impl Renderer {
         }
         Ok(shown)
     }
+    #[cfg(trame_device)]
+    pub fn feedback_available(&self) -> bool {
+        self.probe.is_none() && self.current.as_ref().is_some_and(|s| s.copyable)
+    }
+
+    #[cfg(trame_device)]
+    pub fn feedback_requested(&self) -> bool {
+        self.compute
+            .as_ref()
+            .is_some_and(|c| c.report.last() == Some(&i32::MIN))
+    }
+
+    // Only on a feedback gesture. Defer across resize and failed acquires;
+    // a replaced surface owns and drops its unsubmitted staging allocation.
+    #[cfg(trame_device)]
+    pub fn arm_feedback(&mut self, size: [u32; 2]) -> std::result::Result<bool, String> {
+        if self.size != size || size.contains(&0) || self.current.is_none() {
+            return Ok(false);
+        }
+        if !self.feedback_available() {
+            return Err("This display cannot provide an application frame.".into());
+        }
+        let s = self.current.as_mut().unwrap();
+        let extent = s.displays[0].size;
+        let length = u64::from(extent.width) * u64::from(extent.height);
+        if length == 0 || length > 33_554_432 {
+            return Err("Feedback requires a smaller application window.".into());
+        }
+        s.feedback = Some(
+            Buffer::host(
+                &self.gpu,
+                length as usize * 4,
+                vk::BufferUsageFlags::TRANSFER_DST,
+            )
+            .map_err(|e| e.to_string())?,
+        );
+        Ok(true)
+    }
+
+    #[cfg(trame_device)]
+    pub fn take_feedback(&mut self) -> std::result::Result<FeedbackFrame<'_>, String> {
+        let s = self.current.as_mut().unwrap();
+        let extent = s.displays[0].size;
+        let fence = s.slots[(s.next + SLOTS - 1) % SLOTS].fence;
+        // SAFETY: called only for an accepted submission, immediately after
+        // draw, before any slot reuse. The buffer stays owned on wait errors.
+        let bytes = unsafe {
+            s.d.wait_for_fences(&[fence], true, 10_000_000_000)
+                .map_err(|e| e.to_string())?;
+            s.feedback.take().unwrap().copy_retired()
+        };
+        Ok(FeedbackFrame {
+            size: [extent.width, extent.height],
+            rgba: s.format == COLOR,
+            words: &self.compute.as_ref().unwrap().report,
+            bytes,
+        })
+    }
+
     #[cfg(trame_device)]
     pub fn quit_requested(&self) -> bool {
         self.compute.as_ref().is_some_and(|c| c.report[0] != 0)

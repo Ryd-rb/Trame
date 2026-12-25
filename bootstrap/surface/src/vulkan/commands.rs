@@ -99,10 +99,39 @@ impl Recorder<'_> {
             self.d.cmd_set_scissor(self.cmd, 0, &[area]);
         }
     }
-    fn end(&self, img: &Image, display: bool) {
+    fn end(&self, img: &Image, display: bool, feedback: Option<&Buffer>) {
         // SAFETY: exactly one matching begin for this attachment.
         unsafe {
             self.d.cmd_end_rendering(self.cmd);
+        }
+        if let Some(target) = feedback {
+            debug_assert!(display && img.levels == 1);
+            self.barrier(img, 0, 1, COLOR_OUT, SOURCE);
+            let copy = vk::BufferImageCopy::default()
+                .image_subresource(layers(0))
+                .image_extent(img.extent());
+            let host = vk::MemoryBarrier2::default()
+                .src_stage_mask(Stage::ALL_TRANSFER)
+                .src_access_mask(Access::TRANSFER_WRITE)
+                .dst_stage_mask(Stage::HOST)
+                .dst_access_mask(Access::HOST_READ);
+            // SAFETY: the acquired display has transfer-source usage; the
+            // single-use coherent buffer holds the whole tightly packed extent.
+            unsafe {
+                self.d.cmd_copy_image_to_buffer(
+                    self.cmd,
+                    img.handle,
+                    SOURCE,
+                    target.handle,
+                    &[copy],
+                );
+                self.d.cmd_pipeline_barrier2(
+                    self.cmd,
+                    &vk::DependencyInfo::default().memory_barriers(&[host]),
+                );
+            }
+            self.barrier(img, 0, 1, SOURCE, PRESENT);
+            return;
         }
         if img.levels == 1 {
             self.barrier(img, 0, 1, COLOR_OUT, if display { PRESENT } else { SAMPLE });
@@ -208,14 +237,14 @@ impl Surface {
                 }
             }
             if let Some(target) = p.target {
-                rec.end(&self.textures[target], false);
+                rec.end(&self.textures[target], false, None);
             }
             self.last[i] = if p.retain { Some(0) } else { key };
         }
         if !displaying {
             return Err("no base display pass".into());
         }
-        rec.end(display, true);
+        rec.end(display, true, self.feedback.as_ref());
         if let Some(timing) = probe {
             timing.graphics_end(cmd, slot);
         }

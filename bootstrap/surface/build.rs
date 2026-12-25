@@ -86,6 +86,8 @@ fn device(root: &Path, id: &str) {
 fn main() {
     println!("cargo:rustc-check-cfg=cfg(trame_device)");
     println!("cargo:rerun-if-env-changed=TRAME_DEVICE");
+    println!("cargo:rustc-check-cfg=cfg(trame_feedback)");
+    println!("cargo:rerun-if-env-changed=TRAME_FEEDBACK");
     println!("cargo:rustc-check-cfg=cfg(trame_installed_frontend)");
     println!("cargo:rustc-check-cfg=cfg(trame_surface_sample)");
     if env::var_os("TRAME_APP").is_none() {
@@ -112,6 +114,9 @@ fn main() {
         "invalid source path"
     );
     if let Some(id) = env::var_os("TRAME_DEVICE") {
+        if env::var_os("TRAME_FEEDBACK").is_some() {
+            println!("cargo:rustc-cfg=trame_feedback");
+        }
         device(&root, id.to_str().expect("device root name"));
         return;
     }

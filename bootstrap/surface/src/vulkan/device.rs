@@ -382,7 +382,10 @@ impl Gpu {
         }
         Ok(())
     }
-    pub fn chain(&self, size: [u32; 2]) -> Result<(vk::SwapchainKHR, vk::Format, vk::Extent2D)> {
+    pub fn chain(
+        &self,
+        size: [u32; 2],
+    ) -> Result<(vk::SwapchainKHR, vk::Format, vk::Extent2D, bool)> {
         // SAFETY: the previous swapchain (if any) has been drained and
         // destroyed. All parameters use supported modes and extents.
         unsafe {
@@ -429,6 +432,14 @@ impl Gpu {
             .into_iter()
             .find(|&mode| caps.supported_composite_alpha.contains(mode))
             .ok_or("no composite alpha")?;
+            let copyable = cfg!(trame_feedback)
+                && caps
+                    .supported_usage_flags
+                    .contains(vk::ImageUsageFlags::TRANSFER_SRC);
+            let mut usage = vk::ImageUsageFlags::COLOR_ATTACHMENT;
+            if copyable {
+                usage |= vk::ImageUsageFlags::TRANSFER_SRC;
+            }
             let info = vk::SwapchainCreateInfoKHR::default()
                 .surface(surface)
                 .min_image_count(count)
@@ -436,7 +447,7 @@ impl Gpu {
                 .image_color_space(format.color_space)
                 .image_extent(extent)
                 .image_array_layers(1)
-                .image_usage(vk::ImageUsageFlags::COLOR_ATTACHMENT)
+                .image_usage(usage)
                 .image_sharing_mode(vk::SharingMode::EXCLUSIVE)
                 .pre_transform(caps.current_transform)
                 .composite_alpha(alpha)
@@ -446,6 +457,7 @@ impl Gpu {
                 self.swap.create_swapchain(&info, None)?,
                 format.format,
                 extent,
+                copyable,
             ))
         }
     }
