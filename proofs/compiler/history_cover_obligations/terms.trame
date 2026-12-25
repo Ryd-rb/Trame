@@ -1,0 +1,66 @@
+!s2 (name HistoryCoverTerms decls [
+ [fn hc_dec m [c:m p:m] [[return [ss_expr c 'or' p [si_not c p]]]]]
+ [fn hc_domain m [c:m extended:b] [
+  [let original [si_concrete c +]] [let parser [r_parse_document c original 0 '' -]]
+  [let d [hi_bytes c parser [r_child parser [r_root parser] 0]]] [r_parser_drop parser] [drop original]
+  [if [not extended] [[return d]]]
+  [let out [r_buffer c 2048 4194304]] [r_buffer_bytes c out d 0 [sub [len d] 1]] [ss_text c out ' Nat]'] [return [r_buffer_finish c out]]
+ ]]
+ [fn hc_cases m [c:m] [[let rows [r_refvec c 8 8]] [for i 0 7 [[r_refvec_push c rows [si_case c '[v 0]' 1 i]]]] [return rows]]]
+ [fn hc_excludes m [c:m cases:m enabled] [
+  [let negatives [r_refvec c 8 8]]
+  [for j 0 7 [
+   [if [ne j enabled] [
+    [r_refvec_push c negatives [si_not c [r_refvec_get c cases j]]]
+   ]]
+  ]]
+  [return [ss_expr c 'imp' [r_refvec_get c cases enabled] [si_join c 'and' negatives 0 6]]]
+ ]]
+ [fn hc_cover m [c:m source_op target_op] [
+  [let sf [si_family c source_op]] [let tf [si_family c target_op]]
+  [let hypotheses [r_refvec c 8 8]] [let n '[v 0]'] [let ds [si_read c 12 n 1]] [let dt [si_read c 13 n 1]]
+  [let active [ss_expr c 'and' [si_not c ds] [si_not c dt]]]
+  [r_refvec_push c hypotheses [si_within c n 1]]
+  [r_refvec_push c hypotheses [ss_expr c 'eq' ds dt]] [r_refvec_push c hypotheses [hc_dec c ds]]
+  [let kinds [ss_expr c 'and' [si_kind c [si_read c 4 n 1] source_op] [si_kind c [si_read c 5 n 1] target_op]]]
+  [r_refvec_push c hypotheses [ss_expr c 'imp' active kinds]]
+  [let cases [hc_cases c]] [let cover [si_join c 'or' cases 0 7]]
+  [let enabled [ss_expr c 'or' [r_refvec_get c cases sf] [r_refvec_get c cases 6]]]
+  [let exclusive [ss_expr c 'and' [hc_excludes c cases sf] [hc_excludes c cases 6]]]
+  [let b [ss_expr c 'and' cover [ss_expr c 'and' enabled exclusive]]]
+  [return [hi_sequent c [hc_domain c +] hypotheses b]]
+ ]]
+ [fn hc_aux_id m [mode] [
+  [if [eq mode 0] [[return 'history-cover-terminal-decidable']]]
+  [if [eq mode 1] [[return 'history-cover-source-successor-decidable']]]
+  [if [eq mode 2] [[return 'history-cover-target-successor-decidable']]]
+  [require [eq mode 3] 4] [return 'history-cover-initial-decidable']
+ ]]
+ [fn hc_aux m [c:m mode] [
+  [ss_need c [lt mode 4] 'unknown auxiliary history claim']
+  [let hypotheses [r_refvec c 8 8]] [let n '[v 0]'] [let body '+'] [let d [hc_domain c +]]
+  [if [eq mode 3] [
+   [set d [hc_domain c -]] [r_refvec_push c hypotheses [si_initial c]]
+   [set body [ss_expr c 'and' [hc_dec c [si_read c 12 [si_nat c 0] 0]] [hc_dec c [si_read c 13 [si_nat c 0] 0]]]]
+  ] [
+   [r_refvec_push c hypotheses [si_within c n 1]]
+   [if [eq mode 0] [
+    [for side 0 2 [
+     [let event [si_read c [add 4 side] n 1]]
+     [r_refvec_push c hypotheses [hc_dec c [si_get c event 3]]]
+     [r_refvec_push c hypotheses [hc_dec c [si_get c event 4]]]
+    ]]
+    [set body [ss_expr c 'and' [hc_dec c [si_terminal c [si_read c 4 n 1]]] [hc_dec c [si_terminal c [si_read c 5 n 1]]]]]
+   ] [
+    [let side [sub mode 1]] [let done [si_read c [add 12 side] n 1]] [let event [si_read c [add 4 side] n 1]]
+    [let next [si_read c [add 12 side] '[succ [v 0]]' 1]]
+    [r_refvec_push c hypotheses [ss_expr c 'eq' next [ss_expr c 'or' done [si_terminal c event]]]]
+    [r_refvec_push c hypotheses [hc_dec c done]] [r_refvec_push c hypotheses [hc_dec c [si_get c event 3]]]
+    [r_refvec_push c hypotheses [hc_dec c [si_get c event 4]]] [set body [hc_dec c next]]
+   ]]
+  ]]
+  [return [hi_sequent c d hypotheses body]]
+ ]]
+ [fn hc_id m [c:m sop top] [[return [r_concat c [ss_id c 'history-cover-s' sop] [ss_id c '-t' top]]]]]
+ [fn hc_root m [c:m id:m seq:m] [[let out [r_buffer c 2048 4194304]] [ss_text c out '['] [r_atom c out id] [ss_space c out] [ss_text c out seq] [ss_text c out ']'] [return [r_buffer_finish c out]]]]
+])
