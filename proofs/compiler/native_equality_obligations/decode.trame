@@ -1,0 +1,19 @@
+!s2 (name NativeEqualityDecode decls [
+ [fn ne_core v [r:m] [
+  [ns_hex r '4831c8'] [ns_hex r '4c31c2'] [ns_hex r '4809d0']
+  [ns_hex r '0f94c0'] [ns_hex r '0fb6c0'] [ns_hex r '31d2']
+ ]]
+ [fn ne_decode m [c:m image:m first past word destination operands:m] [
+  [nf_guard c image first past word] [let commit [nf_commit c image first past]]
+  [let r [ns_reader c image [add first 14] commit]] [let cuts [new 96]]
+  [ns_hex r '4d8d9e'] [ns_number r 4 [mul [add destination 1] 16]] [ns_hex r '4d3b5f080f87'] [ns_relative r 0x3030]
+  [for i 0 2 [[put64 cuts [mul i 8] [get64 [getm r 2] 0]] [ns_load r operands i]]]
+  [let core [get64 [getm r 2] 0]]
+  [for i 0 6 [[put64 cuts [mul [add i 2] 8] [add core [mul i 3]]]]]
+  [ne_core r] [put64 cuts 64 [get64 [getm r 2] 0]]
+  [ns_hex r '498986'] [ns_number r 4 [mul destination 16]] [put64 cuts 72 [get64 [getm r 2] 0]]
+  [ns_hex r '498996'] [ns_number r 4 [add [mul destination 16] 8]]
+  [ns_need c [eq [get64 [getm r 2] 0] commit] commit 'equality: surplus body bytes or incorrect commit cut']
+  [put64 cuts 80 commit] [put64 cuts 88 past] [drop [getm r 2]] [drop r] [return cuts]
+ ]]
+])
