@@ -1,5 +1,23 @@
 # Development trust record
 
+## Independent original-binding Trame checkpoint (2026-12-25)
+
+The new source-bound transport and controls were authored from the independent
+earlier recovery checker, its own control descriptions and the published host
+contracts. No producer implementation, producer-provided expected verdict,
+hidden input, legacy language compiler, generator or test process was read or
+executed for this checkpoint. Hashes bind exact original input bytes, not a
+verdict or authority. The ordinary filesystem and shared host mechanisms are
+explicit trust inputs; retained reads and identity/inventory revalidation are
+not an atomic defense against an unprotected concurrent writer.
+
+The option vocabulary includes still-pending profiles, which continue to fail
+closed at independent package checking. New source options, partitions,
+normalization and fixed signature controls exercise non-image contracts only.
+No lint, build, test, replay or benchmark was run. Existing C++ evidence does
+not validate this replacement and its files remain pending the lead's final
+complete frozen implementation batch.
+
 This worker owns only bootstrap/recovery. The checker and recovery executable
 are independently written C++17 and depend on MSVC, its standard library and
 the Windows loader/OS. The delivered verification route requires no Rust,

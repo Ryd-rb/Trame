@@ -1,0 +1,31 @@
+!s2 (name RecoveryBindingControlMain decls [
+ [fn r_binding_control_run u64 [c:m] [
+  [r_need c [either [eq [os_argc] 1] [eq [os_argc] 2]] r_invalid 0 0 'usage: trame-binding-tests [source-options|source-inputs]']
+  [let selected [select [eq [os_argc] 2] [os_arg 1] nil]] [let completed 0] [let failures 0] [let caught [r_refs c 1]]
+  [for index 0 2 [
+   [let name [select [eq index 0] 'source-options' 'source-inputs']]
+   [if [either [eq selected nil] [r_bytes_equal selected name]] [
+    [if [eq index 0] [
+     [attempt [r_control_source_bound_options c] caught]
+    ] [
+     [attempt [r_control_source_bound_inputs c] caught]
+    ]]
+    [let problem [getm caught 0]]
+    [if [eq problem nil] [
+     [r_write_text c 1 name] [r_write_text c 1 ' passed\n']
+    ] [
+     [set failures [add failures 1]] [r_write_text c 2 name] [r_write_text c 2 ': ']
+     [r_write_text c 2 [getm problem 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm problem 2]] [r_write_byte c 2 10]
+    ]]
+    [set completed [add completed 1]]
+   ]]
+  ]]
+  [r_need c [ne completed 0] r_invalid 0 0 'unknown original-binding control family']
+  [r_write_text c 1 'completed '] [r_write_nat c 1 completed] [r_write_text c 1 ' original-binding families; failures '] [r_write_nat c 1 failures] [r_write_byte c 1 10]
+  [r_need c [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]] r_io 0 0 'cannot flush binding control diagnostics'] [drop caught] [return failures]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let caught [r_refs c 1]] [let failures [attempt [r_binding_control_run c] caught]]
+  [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]] [return [select [eq failures 0] 0 1]]
+ ]]
+])

@@ -1,0 +1,77 @@
+!s2 (name RecoveryOriginalInputs decls [
+ [fn r_original_path_within b [c:m child:m parent:m] [
+  [let a [os_full child]] [let b [os_full parent]]
+  [r_need c [both [ne a nil] [ne b nil]] r_io 0 0 'cannot resolve independently selected original path']
+  [let first [r_descriptor_path_key c a]] [let second [r_descriptor_path_key c b]] [drop a] [drop b]
+  [let size [len second]]
+  [while [both [gt size 1] [eq [get8 second [sub size 1]] 47]] [[set size [sub size 1]]]]
+  [let result [both [ge [len first] size] [eq [compare first 0 second 0 size] [cast i64 0]]]]
+  [if [both result [gt [len first] size]] [[set result [either [eq [get8 second [sub size 1]] 47] [eq [get8 first size] 47]]]]]
+  [drop first] [drop second] [return result]
+ ]]
+ [fn r_originals_new m [c:m product:m] [
+  [r_need c [eq [os_kind product] 2] r_io 0 0 'original binding requires a plain produced package directory']
+  [let result [r_refs c 5]] [putm result 0 c] [putm result 1 [os_full product]]
+  [r_need c [ne [getm result 1] nil] r_io 0 0 'cannot resolve produced package directory']
+  [putm result 2 [r_refvec c 0 512]] [putm result 3 [r_refvec c 0 512]] [putm result 4 [r_alloc c 8]]
+  [return result]
+ ]]
+ [fn r_original_independent v [originals:m path:m] [
+  [r_need [getm originals 0] [not [r_original_path_within [getm originals 0] path [getm originals 1]]] r_invalid 0 0 'independently selected original cannot come from the produced package'] [ret]
+ ]]
+ [fn r_original_capture m [originals:m path:m maximum] [
+  [let c [getm originals 0]] [r_original_independent originals path]
+  [let files [getm originals 2]] [let total [get64 [getm originals 4] 0]]
+  [r_need c [lt [r_refvec_len files] 512] r_unsupported 0 0 'original binding exceeds512 retained files']
+  [let absolute [os_full path]] [r_need c [ne absolute nil] r_io 0 0 'cannot resolve independently selected original file']
+  [let identity [os_identity absolute]] [r_need c [ne identity nil] r_io 0 0 'cannot retain independently selected original identity']
+  [let raw [r_file_read c absolute maximum]]
+  [r_need c [le [len raw] [sub 67108864 total]] r_unsupported 0 total 'original binding exceeds64MiB retained bytes']
+  [let file [r_refs c 3]] [putm file 0 absolute] [putm file 1 raw] [putm file 2 identity]
+  [r_refvec_push c files file] [put64 [getm originals 4] 0 [add total [len raw]]]
+  [r_package_identity c absolute identity [sub [r_refvec_len files] 1]] [return raw]
+ ]]
+ [fn r_original_directory v [originals:m path:m expected:m] [
+  [let c [getm originals 0]] [r_original_independent originals path] [r_closed_folder c path expected -]
+  [let directory [r_refs c 3]] [let absolute [os_full path]] [let identity [os_identity path]]
+  [r_need c [both [ne absolute nil] [ne identity nil]] r_io 0 0 'cannot retain independent directory identity']
+  [let names [r_refs c [len expected]]] [let folded [r_map c [len expected]]] [let keys [r_refs c [len expected]]]
+  [for index 0 [len expected] [
+   [let name [getm expected index]] [let key [r_descriptor_path_key c name]] [putm keys index key]
+   [let inserted [r_map_insert c folded key index]]
+   [r_need c inserted r_invalid 0 index 'original directory contains case-folded aliases']
+   [putm names index [r_bytes_copy c name 0 [len name]]]
+  ]]
+  [r_map_drop folded] [for index 0 [len keys] [[drop [getm keys index]]]] [drop keys]
+  [putm directory 0 absolute] [putm directory 1 names] [putm directory 2 identity]
+  [r_refvec_push c [getm originals 3] directory] [ret]
+ ]]
+ [fn r_originals_revalidate v [originals:m] [
+  [let c [getm originals 0]] [let files [getm originals 2]]
+  [for index 0 [r_refvec_len files] [
+   [let file [r_refvec_get c files index]] [r_package_identity c [getm file 0] [getm file 2] index]
+   [let raw [r_file_read c [getm file 0] 67108864]]
+   [r_compare_bytes c [getm file 1] raw 'externally selected original/option revalidation'] [drop raw]
+   [r_package_identity c [getm file 0] [getm file 2] index]
+  ]]
+  [let directories [getm originals 3]]
+  [for index 0 [r_refvec_len directories] [
+   [let directory [r_refvec_get c directories index]]
+   [r_package_identity c [getm directory 0] [getm directory 2] index]
+   [r_closed_folder c [getm directory 0] [getm directory 1] -]
+  ]]
+  [ret]
+ ]]
+ [fn r_originals_drop v [originals:m] [
+  [let c [getm originals 0]] [let files [getm originals 2]] [let directories [getm originals 3]]
+  [for index 0 [r_refvec_len files] [
+   [let file [r_refvec_get c files index]] [drop [getm file 0]] [drop [getm file 1]] [drop [getm file 2]] [drop file]
+  ]]
+  [for index 0 [r_refvec_len directories] [
+   [let directory [r_refvec_get c directories index]] [let names [getm directory 1]]
+   [for ordinal 0 [len names] [[drop [getm names ordinal]]]] [drop names]
+   [drop [getm directory 0]] [drop [getm directory 2]] [drop directory]
+  ]]
+  [r_refvec_drop files] [r_refvec_drop directories] [drop [getm originals 1]] [drop [getm originals 4]] [drop originals] [ret]
+ ]]
+])

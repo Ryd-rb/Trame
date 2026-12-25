@@ -1,0 +1,70 @@
+!s2 (name RecoverySourceBinding decls [
+ [fn r_snapshot_file m [c:m snapshot:m name:m] [
+  [let names [getm snapshot 1]]
+  [for index 0 [len names] [[if [r_bytes_equal [getm names index] name] [[return [getm [getm snapshot 2] index]]]]]]
+  [r_fail c r_invalid 0 0 'selected package profile lacks a required bound member'] [return nil]
+ ]]
+ [fn r_source_bound u64 [c:m options:m] [
+  [let target [getm options 0]] [let source [getm options 1]] [let product [getm options 2]] [let originals [r_originals_new c product]]
+  [r_original_independent originals source] [let directory [eq [os_kind source] 2]] [let binding nil]
+  [if directory [
+   [r_need c [r_s_one_of target 'rivo.sys-x64/1 systems/1 rivo.chain/1'] r_invalid 0 0 'source-bound directory is not admitted on selected target']
+   [set binding [r_source_binding_directory originals source target]]
+  ] [
+   [let raw [r_original_capture originals source 4194304]]
+   [if [r_bytes_equal target 'client/1'] [
+    [let parser [r_parse_record c raw 0]] [let root [r_root parser]]
+    [r_need c [both [eq [r_node_get parser root 48] 6] [r_bytes_equal [r_text parser [r_field parser root 'format']] 'trame.client/1']] r_invalid 0 0 'client source-bound requires its independent original descriptor']
+    [let ignored [r_field parser root 'service']] [set binding [r_source_binding_rows originals source raw parser [r_field parser root 'modules']]] [r_parser_drop parser]
+   ] [
+    [if [both [r_bytes_equal target 'windows-x64'] [both [ge [len raw] 3] [eq [compare raw 0 '!1 ' 0 3] [cast i64 0]]]] [
+     [let parser [r_parse_record c raw 0]] [let root [r_root parser]]
+     [r_need c [both [eq [r_node_get parser root 48] 4] [r_bytes_equal [r_text parser [r_field parser root 'format']] 'trame.sources/1']] r_invalid 0 0 'Windows original source manifest format differs']
+     [set binding [r_source_binding_rows originals source raw parser [r_field parser root 'modules']]] [r_parser_drop parser]
+    ] [
+     [set binding [r_source_binding_new c [select [r_bytes_equal target 'web-app/1'] 8388608 4194304]]]
+     [r_source_binding_part c binding raw [select [r_bytes_equal target 'web-app/1'] 8388608 4194304]]
+     [if [r_s_one_of target 'rivo.fragments/1 rivo.chain/1'] [[putm binding 2 [r_source_fixed_descriptor c raw target]]] [[putm binding 2 [r_single_descriptor c target]]]]
+    ]]
+   ]]
+  ]]
+  [if [ne [getm options 6] nil] [
+   [let module [r_original_capture originals [getm options 6] 4194304]] [r_source_binding_part c binding module 8388608]
+   [let descriptor '!1 (format trame.web-source/1 target web-app/1)'] [drop [getm binding 2]] [putm binding 2 [r_bytes_copy c descriptor 0 [len descriptor]]]
+  ]]
+  [if [ne [getm options 5] nil] [
+   [let plan [r_original_capture originals [getm options 5] 4194304]] [drop [getm binding 2]] [putm binding 2 [r_bytes_copy c plan 0 [len plan]]]
+  ] [
+   [if [r_s_one_of target 'rv64i/1 x86-64/1 aarch64/1 rv64-lab/1'] [
+    [let descriptor [r_buffer c 128 256]] [r_buffer_text c descriptor '!1 (base \'0000000000010000\' format ']
+    [r_buffer_text c descriptor [select [r_bytes_equal target 'rv64-lab/1'] 'trame.rv64/1' 'rivo.m2/1']]
+    [r_buffer_text c descriptor ' pins [] profile '] [r_buffer_text c descriptor [select [r_bytes_equal target 'rv64-lab/1'] 'generic' target]] [r_buffer_byte c descriptor 41]
+    [drop [getm binding 2]] [putm binding 2 [r_buffer_finish c descriptor]]
+   ]]
+  ]]
+  [let job '!1 ~']
+  [if [ne [getm options 3] nil] [
+   [set job [r_original_capture originals [getm options 3] 4194304]]
+   [r_need c [not [r_bytes_equal job '!1 ~']] r_invalid 0 0 'explicit null job is not an absent invocation']
+  ]]
+  [let image nil] [if [ne [getm options 4] nil] [[set image [r_original_capture originals [getm options 4] 4194304]]]]
+  [let raw [r_buffer_finish c [getm binding 0]]] [let lengths [r_buffer_finish c [getm binding 1]]]
+  [putm binding 0 raw] [putm binding 1 lengths]
+  [let snapshot [r_package_read c product]]
+  [r_need c [r_bytes_equal [getm snapshot 0] target] r_invalid 0 0 'independently selected target differs from produced profile']
+  [if [r_s_one_of target 'rivo.sys-x64/1 systems/1 rivo.fragments/1 rivo.chain/1'] [
+   [r_compare_bytes c job [r_snapshot_file c snapshot 'job.trc'] 'explicit original job or exact absence']
+   [if [eq [getm options 3] nil] [[r_need c [r_bytes_equal [r_snapshot_file c snapshot 'result.trc'] '!1 ~'] r_invalid 0 0 'absent original job gained a produced invocation']]]
+  ]]
+  [if [ne image nil] [[r_compare_bytes c image [r_snapshot_file c snapshot 'code.bin'] 'exact explicitly supplied predecessor monitored image']]]
+  [r_check_package_snapshot c snapshot binding] [r_package_revalidate c snapshot] [r_originals_revalidate originals]
+  [let count [div [len lengths] 8]] [r_package_drop snapshot] [r_originals_drop originals]
+  [drop raw] [drop lengths] [drop [getm binding 2]] [drop binding] [return count]
+ ]]
+ [fn r_source_bound_command v [c:m] [
+  [let count [os_argc]] [r_need c [both [ge count 5] [eq [rem [sub count 5] 2] 0]] r_invalid 0 0 'usage: source-bound TARGET SOURCE PRODUCT [--job JOB] [--image IMAGE] [--plan PLAN] [--module MODULE]']
+  [let flags [r_refs c [sub count 5]]] [for index 5 count [[putm flags [sub index 5] [os_arg index]]]]
+  [let options [r_source_bound_options c [os_arg 2] [os_arg 3] [os_arg 4] flags]] [let completed [r_source_bound c options]]
+  [drop options] [drop flags] [r_success c 'source-bound' completed] [ret]
+ ]]
+])

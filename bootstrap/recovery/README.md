@@ -1,5 +1,28 @@
 # Independent development recovery control
 
+## Original-source binding Trame continuation
+
+The source-only replacement now drafts the read-only interface
+`recovery source-bound TARGET SOURCE PRODUCT [--job JOB] [--image IMAGE]
+[--plan PLAN] [--module MODULE]`. It retains independently selected original
+bytes, exact partitions, option order and complete descriptors; it does not
+trust a produced package to select its own input. Original paths cannot be
+inside that package. Manifest rows preserve order, pin the entire file and
+reject case-folded or physical aliases. Directory inputs have an exact flat
+inventory. All retained bytes, identities and inventories are revalidated
+before the development summary. As elsewhere, callers must protect the
+private directories from concurrent hostile writers.
+
+The admitted target/option vocabulary is complete, but semantic checking
+still refuses package profiles whose independent Trame port is pending.
+No unsupported profile is promoted by this transport. Fixed-point standalone
+descriptors are derived from independently decoded original names and complete
+sorted contract signatures. The distinct entry `binding_control_main` contains
+the `source-options` and `source-inputs` non-image families, including mixed or
+repeated options, mandatory chain jobs, predecessor ordering, normalized path
+boundaries, exact partition grants and original signature/pin derivation.
+These are unbuilt, unexecuted drafts; the historical checker remains intact.
+
 This C++17 program reads original compact `!s1` source at runtime. It does
 not import the portable VM, a parser, a word emitter, or another checker.
 It requires no Rust, Cargo, Node, LLVM, external library, external helper
