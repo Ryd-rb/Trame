@@ -1,0 +1,29 @@
+!s2 (name SelectorTraceMain decls [
+ [fn st_run v [c:m] [
+  [r_need c [ge [os_argc] 2] r_invalid 0 0 'use emit/check MANIFEST WORDS DIRECTORY or reconstruct/check-reconstruct MANIFEST DIRECTORY']
+  [let command [os_arg 1]]
+  [let selected [either [r_bytes_equal command 'emit'] [r_bytes_equal command 'check']]]
+  [let reconstructing [either [r_bytes_equal command 'reconstruct'] [r_bytes_equal command 'check-reconstruct']]]
+  [r_need c [either selected reconstructing] r_invalid 0 0 'unknown selector trace command']
+  [r_need c [eq [os_argc] [select selected 5 4]] r_invalid 0 0 'wrong selector trace argument count']
+  [let frozen [r_read_frozen c [os_arg 2]]]
+  [let manifest_pin [r_sha256_hex c [getm frozen 2]]]
+  [r_need c [r_bytes_equal manifest_pin '1345b6e96ea9939645e591467bd791b960eaa0b415ad126abc4d30377727fdff'] r_invalid 0 0 'frozen compiler manifest changed']
+  [drop manifest_pin]
+  [let words [getm [getm frozen 3] 8]]
+  [if selected [[set words [r_file_read c [os_arg 3] 4194304]]]]
+  [let directory [os_arg [select selected 4 3]]]
+  [let basis [st_tool_basis c]] [let bundle [st_generate c frozen words selected basis]]
+  [if [either [r_bytes_equal command 'check'] [r_bytes_equal command 'check-reconstruct']] [
+   [sr_check bundle directory]
+  ] [[sr_store bundle directory]]]
+  [r_write_text c 1 'selector trace obligations only; no derivations or release authority\n'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let caught [r_refs c 1]] [attempt [st_run c] caught]
+  [let failure [getm caught 0]] [let status 0]
+  [if [ne failure nil] [[r_report c failure] [set status [r_exit c [get64 [getm failure 0] 0]]]]]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 2]]]
+  [drop caught] [return status]
+ ]]
+])
