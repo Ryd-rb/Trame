@@ -1,0 +1,42 @@
+!s2 (name NativeMoveControls decls [
+ [fn nm_fixture m [c:m] [
+  [let source '!s1 (name Probe entry run decls [[fn run [] [] contract [[entry [] [] [first go [loop [[bool +] [u64 \'1\'] [u64 \'2\']]]]] [loop [[flag bool] [a u64] [b u64]] [] [choose if flag [loop [flag b a]] [finish [a a [u128 \'340282366920938463463374607431768211455\']]]]] [finish [[x u64] [y u64] [z u128]] [] [empty go [exit []]]] [exit [] [] [done ret []]]]]])']
+  [let lengths [r_alloc c 8]] [put64 lengths 0 [len source]] [let program [r_source_decode c source lengths]]
+  [let target [r_native_new program]] [r_native_body target]
+  [let body [r_buffer_finish c [getm target 1]]] [let map [r_buffer_finish c [getm target 2]]]
+  [let image [r_alloc c [add 0x5000 [len body]]]] [copy image 0x5000 body 0 [len body]]
+  [r_pe_put c image 440 4 [add 0x3000 [len body]]] [drop body] [r_native_drop target]
+  [let result [r_refs c 3]] [putm result 0 program] [putm result 1 map] [putm result 2 image] [return result]
+ ]]
+ [fn nm_controls v [c:m] [
+  [let result [nm_fixture c]] [let rows [nm_sites c [getm result 0] [getm result 1] [getm result 2]]]
+  [let raw [r_concat c '!1 [' [r_concat c rows ']']]] [let parser [r_parse_data c raw 0]]
+  [r_arity parser [r_root parser] 4] [r_parser_drop parser] [drop raw] [drop rows]
+  [let memory [r_alloc c 256]]
+  [for pattern 0 2 [
+   [put64 memory 0 11] [put64 memory 8 12] [put64 memory 16 21] [put64 memory 24 22]
+   [let old [r_bytes_copy c memory 0 32]]
+   [for i 0 4 [
+    [let source [select [eq pattern 0] [rem [add i 2] 4] [rem i 2]]]
+    [put64 memory [add 64 [mul i 8]] [get64 memory [mul source 8]]]
+   ]]
+   [for i 0 4 [[put64 memory [mul i 8] [get64 memory [add 64 [mul i 8]]]]]]
+   [for i 0 4 [
+    [let source [select [eq pattern 0] [rem [add i 2] 4] [rem i 2]]]
+    [nf_need c [eq [get64 memory [mul i 8]] [get64 old [mul source 8]]] 'staged permutation/duplicate alias control failed']
+   ]]
+   [nf_need c [eq [get64 memory 128] 0] 'outside-write frame changed'] [drop old]
+  ]]
+  [put64 memory 0 11] [put64 memory 8 12] [put64 memory 16 21] [put64 memory 24 22]
+  [for i 0 4 [[put64 memory [mul i 8] [get64 memory [mul [rem [add i 2] 4] 8]]]]]
+  [nf_need c [ne [get64 memory 16] 11] 'unstaged overlapping swap negative control did not expose clobber']
+  [let before [r_bytes_copy c memory 0 [len memory]]]
+  [for i 0 0 [[put64 memory [mul i 8] 0]]]
+  [nf_need c [r_bytes_equal memory before] 'zero-count profile changed state'] [drop before]
+  [for i 0 16 [[for j [add i 1] 16 [[nf_need c [lt [add 64 [mul i 8]] [add 64 [mul j 8]]] 'stride-eight distinctness control failed']]]]]
+  [let goals [nm_goals c]] [let p [r_parse_data c goals 0]] [r_arity p [r_root p] 8]
+  [for i 0 8 [[let row [r_child p [r_root p] i]] [r_arity p row 2] [r_arity p [r_child p row 1] 3]]]
+  [let canonical [r_canonical_document c p]] [nf_need c [r_bytes_equal goals canonical] 'move goals not canonical']
+  [drop canonical] [r_parser_drop p] [drop goals] [drop memory] [ret]
+ ]]
+])
