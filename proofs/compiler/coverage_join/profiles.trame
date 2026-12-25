@@ -1,0 +1,89 @@
+!s2 (name CoverageJoinProfiles decls [
+ [fn cj_expected m [c:m f:m frozen:m code:m classes:m] [
+  [let i [cj_ordinal f]]
+  [if [eq i 0] [[return [ss_walk c frozen code classes]]]] [if [eq i 1] [[return [cv_walk c frozen code classes]]]]
+  [if [eq i 2] [[return [ls_walk c frozen code classes -]]]] [if [eq i 3] [[return [sh_walk c frozen code classes]]]]
+  [if [eq i 4] [[return [ps_walk c frozen code classes]]]] [if [eq i 5] [[return [dv_walk c frozen code classes]]]]
+  [return [ms_walk c frozen code classes]]
+ ]]
+ [fn cj_class_id m [c:m family classes:m index] [
+  [if [eq family 6] [[return [getm [r_refvec_get c classes index] 1]]]]
+  [let prefix 'scalar-'] [if [eq family 1] [[set prefix 'conversion-']]] [if [eq family 2] [[set prefix 'logical-']]]
+  [if [eq family 3] [[set prefix 'shift-']]] [if [eq family 4] [[set prefix 'pointer-']]] [if [eq family 5] [[set prefix 'division-']]]
+  [return [ss_id c prefix index]]
+ ]]
+ [fn cj_shapes m [c:m family classes:m] [
+  [if [eq family 2] [[return [ls_goals c classes 0 [r_refvec_len classes]]]]]
+  [let out [r_buffer c 2048 16777216]] [ss_text c out '!1 (classes [']
+  [for i 0 [r_refvec_len classes] [
+   [if [ne i 0] [[ss_space c out]]] [ss_text c out '['] [r_atom c out [cj_class_id c family classes i]] [ss_space c out]
+   [let item [r_refvec_get c classes i]]
+   [if [eq family 5] [[ss_text c out item]] [
+    [if [eq family 6] [
+     [let fields [getm item 0]] [ss_num c out [get64 fields 0]] [ss_space c out] [ss_num c out [get64 fields 8]] [ss_space c out] [ss_num c out [r_type_bytes [get64 fields 8]]]
+    ] [[ss_text c out [getm item 5]]]]
+   ]]
+   [ss_text c out ']']
+  ]]
+  [let format 'trame.scalar-step-shapes/1'] [if [eq family 1] [[set format 'trame.conversion-shapes/1']]] [if [eq family 3] [[set format 'trame.shift-step-shapes/1']]]
+  [if [eq family 4] [[set format 'trame.pointer-shapes/1']]] [if [eq family 5] [[set format 'trame.division-shapes/1']]] [if [eq family 6] [[set format 'trame.memory-step-shapes/1']]]
+  [ss_text c out '] format '] [r_atom c out format] [if [eq family 6] [[ss_text c out ' reason-profile derived-ordered-guards status open']]]
+  [ss_text c out ')'] [return [r_buffer_finish c out]]
+ ]]
+ [fn cj_prepare v [c:m f:m frozen:m code:m] [
+  [let i [cj_ordinal f]] [let classes [r_refvec c 16 [select [eq i 6] 32 65536]]]
+  [let expected [cj_expected c f frozen code classes]] [r_compare_bytes c expected [getm f 9] 'exact independently regenerated family inventory'] [drop expected]
+  [let shapes [cj_shapes c i classes]] [r_compare_bytes c shapes [getm f 10] 'exact independently regenerated family shape index'] [drop shapes]
+  [for index 0 [r_refvec_len classes] [
+   [let id [cj_class_id c i classes index]] [let copy [r_bytes_copy c id 0 [len id]]] [let record [r_refs c 3]] [putm record 0 copy] [putm record 1 [r_refvec c 4 128]] [putm record 2 [r_alloc c 24]]
+   [if [eq i 6] [[put64 [getm record 2] 16 [r_type_bytes [get64 [getm [r_refvec_get c classes index] 0] 8]]]]]
+   [let added [r_map_insert c [getm f 11] copy index]] [ss_need c added 'duplicate regenerated class ID'] [r_refvec_push c [getm f 12] record]
+  ]]
+  [for index 0 [r_refvec_len classes] [
+   [let item [r_refvec_get c classes index]]
+   [if [eq i 5] [[drop item]] [
+    [if [eq i 2] [[drop [getm item 0]] [drop item]] [
+     [if [eq i 6] [[drop [getm item 0]] [drop [getm item 1]] [drop item]] [[drop [getm item 0]] [drop [getm item 3]] [drop [getm item 4]] [drop [getm item 5]] [drop item]]]
+    ]]
+   ]]
+  ]]
+  [r_refvec_drop classes] [drop [getm f 10]] [putm f 10 nil]
+  [let needle [select [eq i 5] '(division-sites [' ' sites [']]
+  [put64 [getm f 13] 0 [cj_find c [getm f 9] needle]] [cj_next f] [ret]
+ ]]
+ [fn cj_owner u64 [c:m source:m] [
+  [let fields [getm source 0]] [let op [get64 fields r_ins_opcode]]
+  [if [either [lt op 8] [eq op 33]] [[return r_none]]]
+  [if [either [eq op 11] [eq op 12]] [[return 5]]]
+  [if [both [ge op 16] [le op 18]] [[return 3]]]
+  [if [both [ge op 19] [le op 22]] [[return 2]]]
+  [if [either [eq op 27] [eq op 28]] [[return 4]]]
+  [if [both [ge op 29] [le op 30]] [[return 1]]]
+  [if [either [eq op 31] [eq op 32]] [[return 6]]]
+  [if [eq op 24] [[return [select [eq [get64 [getm source 3] 0] 2] 4 0]]]]
+  [if [eq op 26] [[return [select [eq [get64 [getm source 2] 0] 2] 4 0]]]]
+  [ss_need c [either [both [ge op 8] [le op 15]] [either [eq op 23] [eq op 25]]] 'unrouted nonterminating computation'] [return 0]
+ ]]
+ [fn cj_add_ref v [c:m refs:m id:m] [
+  [for i 0 [r_refvec_len refs] [[if [r_bytes_equal [r_refvec_get c refs i] id] [[ret]]]]]
+  [r_refvec_push c refs id] [ret]
+ ]]
+ [fn cj_refs m [f:m] [
+  [let c [cj_c f]] [let i [cj_ordinal f]] [let p [getm f 14]] [let root [r_root p]] [let refs [r_refvec c 4 128]]
+  [if [eq i 4] [
+   [if [r_bytes_equal [r_text p [r_child p root 15]] 'member'] [
+    [let list [r_child p root 16]] [let node [r_node_get p list 32]] [while [ne node 0] [[r_refvec_push c refs [r_text p node]] [set node [r_node_get p node 56]]]]
+   ]] [return refs]
+  ]]
+  [if [eq i 2] [
+   [let list [r_child p root 13]] [let node [r_node_get p list 32]]
+   [while [ne node 0] [
+    [if [eq [r_node_get p node 0] r_list] [[r_arity p node 2] [cj_add_ref c refs [r_text p [r_child p node 1]]]]]
+    [set node [r_node_get p node 56]]
+   ]] [return refs]
+  ]]
+  [let pos [select [eq i 5] 5 [select [eq i 6] 15 13]]] [let value [r_text p [r_child p root pos]]]
+  [if [ne [r_map_find c [getm f 11] value] r_none] [[r_refvec_push c refs value]]]
+  [return refs]
+ ]]
+])

@@ -1,0 +1,102 @@
+!s2 (name CoverageJoinGoals decls [
+ [fn cj_problem_role m [c:m goal:m] [
+  [if [cj_prefix goal 'join-goals-'] [[return [r_concat c 'join-problem-' [slice goal 11 [sub [len goal] 11]]]]]]
+  [ss_need c [cj_prefix goal 'goals-'] 'unknown goal role'] [return [r_concat c 'problem-' [slice goal 6 [sub [len goal] 6]]]]
+ ]]
+ [fn cj_problem v [f:m goal_role:m problem_role:m] [
+  [let c [cj_c f]] [let bytes [cj_read f problem_role]] [let p [r_parse_data c bytes 0]] [let root [r_root p]] [r_list_node p root]
+  [let n [select [eq [cj_ordinal f] 2] 11 9]] [ss_need c [eq [r_node_get p root 48] [add n 1]] 'problem input role count differs']
+  [for i 0 [add n 1] [
+   [let row [r_child p root i]] [ss_need c [both [eq [r_node_get p row 0] r_record] [eq [r_node_get p row 48] 6]] 'problem artifact fields differ']
+   [let expected 'goals'] [if [lt i n] [[set expected [cj_base_name [cj_ordinal f] i]]]]
+   [ss_need c [r_bytes_equal [r_text p [r_field p row 'name']] expected] 'problem role order differs or goals not last']
+   [let actual_role [select [eq i n] goal_role expected]]
+   [ss_need c [eq [r_uint p [r_field p row 'bytes']] [cj_length f actual_role]] 'problem role length differs']
+   [ss_need c [r_bytes_equal [r_text p [r_field p row 'sha256']] [cj_digest f actual_role]] 'problem role digest differs']
+  ]]
+  [r_parser_drop p] [drop bytes] [ret]
+ ]]
+ [fn cj_largest u64 [f:m] [
+  [let largest 0] [for i 0 [r_refvec_len [getm f 12]] [[let row [r_refvec_get [cj_c f] [getm f 12] i]] [set largest [r_max largest [get64 [getm row 2] 16]]]]]
+  [return largest]
+ ]]
+ [fn cj_goal_key m [c:m adjunct:b id:m] [[return [r_concat c [select adjunct 'J/' 'P/'] id]]]]
+ [fn cj_goal_class u64 [f:m id:m] [
+  [let c [cj_c f]] [let key id]
+  [if [eq [cj_ordinal f] 6] [
+   [ss_need c [cj_prefix id 'memory.'] 'memory root ID profile differs'] [let stop r_none]
+   [for i 7 [len id] [[if [eq [get8 id i] 46] [[set stop i] [break]]]]]
+   [if [eq stop r_none] [
+    [let expected [ss_id c 'memory.offset-distinctness-' [cj_largest f]]]
+    [ss_need c [r_bytes_equal id expected] 'unknown memory companion root'] [return r_none]
+   ]]
+   [set key [slice id 7 [sub stop 7]]]
+  ]]
+  [let class [r_map_find c [getm f 11] key]] [ss_need c [ne class r_none] 'goal ID has no independently regenerated class'] [return class]
+ ]]
+ [fn cj_memory_id m [f:m ordinal] [
+  [let c [cj_c f]] [let left ordinal]
+  [for i 0 [r_refvec_len [getm f 12]] [
+   [let row [r_refvec_get c [getm f 12] i]] [let width [get64 [getm row 2] 16]] [let count [select [ge width 8] [add 2 [mul width 2]] 2]]
+   [if [lt left count] [
+    [let prefix [r_concat c [r_concat c 'memory.' [getm row 0]] '.']]
+    [if [lt left 2] [[return [r_concat c prefix [select [eq left 0] 'defined-fault' 'effects-frame']]]]]
+    [let lane [sub left 2]] [return [r_concat c prefix [ss_id c [select [lt lane width] 'readback-s-' 'readback-t-'] [rem lane width]]]]
+   ]] [set left [sub left count]]
+  ]]
+  [ss_need c [eq left 0] 'extra memory root after companion'] [return [ss_id c 'memory.offset-distinctness-' [cj_largest f]]]
+ ]]
+ [fn cj_goals v [f:m] [
+  [let primary_index 0] [let adjunct_index 0]
+  [let c [cj_c f]] [let p [getm f 4]] [let rows [r_field p [r_root p] 'artifacts']] [let node [r_node_get p rows 32]]
+  [while [ne node 0] [
+   [let role [r_text p [r_child p node 0]]] [let primary [cj_prefix role 'goals-']] [let adjunct [cj_prefix role 'join-goals-']]
+   [if [either primary adjunct] [
+    [ss_need c [either [not adjunct] [eq [cj_ordinal f] 4]] 'unexpected open-join profile']
+    [let problem [cj_problem_role c role]] [cj_problem f role problem]
+    [let raw [cj_read f role]] [r_need c [le [len raw] 4194304] r_unsupported 0 [len raw] 'goal shard exceeds compact parser bound']
+    [let gp [r_parse_data c raw 0]] [let goals [r_root gp]] [r_list_node gp goals]
+    [ss_need c [both [gt [r_node_get gp goals 48] 0] [le [r_node_get gp goals 48] 16]] 'empty or oversized goal shard']
+    [let goal [r_node_get gp goals 32]]
+    [while [ne goal 0] [
+     [r_arity gp goal 2] [let id [r_text gp [r_child gp goal 0]]] [r_arity gp [r_child gp goal 1] 3]
+     [let ordinal [select adjunct adjunct_index primary_index]]
+     [let expected_id nil]
+     [if [eq [cj_ordinal f] 6] [[set expected_id [cj_memory_id f ordinal]]] [
+      [ss_need c [lt ordinal [r_refvec_len [getm f 12]]] 'extra goal after final regenerated class']
+      [set expected_id [getm [r_refvec_get c [getm f 12] ordinal] 0]]
+     ]]
+     [ss_need c [r_bytes_equal id expected_id] 'missing extra or reordered class goal ID']
+     [if adjunct [[set adjunct_index [add adjunct_index 1]]] [[set primary_index [add primary_index 1]]]]
+     [let key [cj_goal_key c adjunct id]] [let fresh [r_map_insert c [getm f 16] key 1]] [ss_need c fresh 'duplicate root ID across goal shards']
+     [let class [cj_goal_class f id]] [let out [r_buffer c 256 2048]] [ss_text c out '['] [r_atom c out id] [ss_space c out] [r_atom c out role] [ss_space c out] [r_atom c out [cj_path f role]]
+     [ss_text c out ' ['] [ss_num c out [cj_length f role]] [ss_space c out] [r_atom c out [cj_digest f role]] [ss_text c out '] ']
+     [r_atom c out problem] [ss_space c out] [r_atom c out [cj_path f problem]] [ss_text c out ' ['] [ss_num c out [cj_length f problem]] [ss_space c out] [r_atom c out [cj_digest f problem]]
+     [ss_text c out [select adjunct '] open-adjunct-record-only statement-and-kernel-unverified]' '] primary-record-only statement-and-kernel-unverified]']]
+     [let link [r_buffer_finish c out]] [r_refvec_push c [getm f 17] link]
+     [if [ne class r_none] [
+      [let record [r_refvec_get c [getm f 12] class]] [r_refvec_push c [getm record 1] link] [let at [select adjunct 8 0]]
+      [put64 [getm record 2] at [add [get64 [getm record 2] at] 1]]
+     ]]
+     [set goal [r_node_get gp goal 56]]
+    ]]
+    [r_parser_drop gp] [drop raw]
+   ]]
+   [set node [r_node_get p node 56]]
+  ]]
+  [for i 0 [r_refvec_len [getm f 12]] [
+   [let row [r_refvec_get c [getm f 12] i]] [let expected 1]
+   [if [eq [cj_ordinal f] 6] [
+    [let width [get64 [getm row 2] 16]] [set expected [select [ge width 8] [add 2 [mul width 2]] 2]]
+    [let prefix [r_concat c [r_concat c 'memory.' [getm row 0]] '.']]
+    [ss_need c [ne [r_map_find c [getm f 16] [cj_goal_key c - [r_concat c prefix 'defined-fault']]] r_none] 'memory defined/fault root missing']
+    [ss_need c [ne [r_map_find c [getm f 16] [cj_goal_key c - [r_concat c prefix 'effects-frame']]] r_none] 'memory effects/frame root missing']
+    [if [ge width 8] [[for side 0 2 [[for byte 0 width [[let suffix [ss_id c [select [eq side 0] 'readback-s-' 'readback-t-'] byte]] [ss_need c [ne [r_map_find c [getm f 16] [cj_goal_key c - [r_concat c prefix suffix]]] r_none] 'memory readback root missing']]]]]]]
+   ]]
+   [ss_need c [eq [get64 [getm row 2] 0] expected] 'class primary root set missing or excessive']
+   [if [eq [cj_ordinal f] 4] [[ss_need c [eq [get64 [getm row 2] 8] 1] 'pointer open-join root missing or excessive']]]
+  ]]
+  [if [eq [cj_ordinal f] 6] [[ss_need c [ne [r_map_find c [getm f 16] [cj_goal_key c - [ss_id c 'memory.offset-distinctness-' [cj_largest f]]]] r_none] 'memory offset companion missing']]]
+  [ret]
+ ]]
+])
