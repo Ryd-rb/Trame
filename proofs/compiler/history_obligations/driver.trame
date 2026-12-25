@@ -1,0 +1,64 @@
+!s2 (name HistoryDriver decls [
+ [const hi_tools 'proofs/compiler/history_obligations/tools.trc']
+ [const hi_guide 'proofs/compiler/history_obligations/INTERFACE.md']
+ [fn hi_dependencies m [c:m root:m] [
+  [let path [r_path_join c root hi_tools]] [let raw [r_file_read c path 4194304]] [drop path] [let parser [r_parse_record c raw 0]]
+  [let groups [r_field parser [r_root parser] 'groups']] [let seen [r_map c 512]] [let out [r_buffer c 2048 4194304]]
+  [ss_text c out '!1 (format trame.sources/1 modules ['] [ss_dependency_row c out hi_tools raw] [let group [r_node_get parser groups 32]]
+  [while [ne group 0] [
+   [r_arity parser group 3] [let paths [r_child parser group 2]] [r_list_node parser paths] [let item [r_node_get parser paths 32]]
+   [while [ne item 0] [[si_dependency_file c out root [r_text parser item] seen] [set item [r_node_get parser item 56]]]]
+   [set group [r_node_get parser group 56]]
+  ]]
+  [si_dependency_file c out root hi_guide seen] [si_dependency_file c out root si_guide seen] [si_dependency_file c out root si_tools seen] [ss_text c out '])'] [r_parser_drop parser] [drop raw]
+  [let keys [getm seen 1]] [for i 0 [len keys] [[drop [getm keys i]]]] [r_map_drop seen] [return [r_buffer_finish c out]]
+ ]]
+ [fn hi_bundle m [c:m frozen:m code:m dependencies:m tool:m] [
+  [let base [si_bundle c frozen code dependencies tool]] [let a [r_refvec c 32 32]]
+  [for i 0 16 [
+   [let row [r_refvec_get c base i]]
+   [if [eq i 15] [
+    [ss_art c a 'p59-manifest' 'p59-manifest.trc' [getm row 2]]
+   ] [
+    [ss_art c a [getm row 0] [getm row 1] [getm row 2]]
+   ]]
+  ]]
+  [let step [si_concrete c +]] [let inst [si_concrete c -]] [let components [hi_components c step inst]]
+  [for i 0 4 [
+   [let role [ss_id c 'goals-' i]] [ss_art c a role [r_concat c role '.trc'] [hi_goal c i [r_refvec_get c components i]]]
+   [set role [ss_id c 'problem-' i]] [ss_art c a role [r_concat c role '.trc'] nil]
+  ]]
+  [let link [r_buffer c 2048 4194304]] [ss_text c link '!1 (closure [']
+  [for j 0 9 [[if [ne j 0] [[ss_space c link]]] [let row [r_refvec_get c base j]] [ss_problem_row c link [getm row 0] [getm row 2]]]]
+  [ss_text c link '] format trame.history-open-link/1 originals [']
+  [for i 0 2 [[if [ne i 0] [[ss_space c link]]] [let row [r_refvec_get c base [add 11 [mul i 2]]]] [ss_problem_row c link [getm row 0] [getm row 2]]]]
+  [ss_text c link '] status open subset-entails-whole -)'] [ss_art c a 'open-link' 'open-link.trc' [r_buffer_finish c link]]
+  [ss_art c a 'component-roles' 'component-roles.trc' nil]
+  [let roles [r_buffer c 2048 4194304]] [ss_text c roles '!1 (format trame.history-roles/1 roles [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c roles]]] [let row [r_refvec_get c a i]] [ss_text c roles '['] [r_atom c roles [getm row 0]] [ss_space c roles] [r_atom c roles [getm row 1]] [ss_text c roles ']']]]
+  [ss_text c roles '])'] [putm [r_refvec_get c a 25] 2 [r_buffer_finish c roles]]
+  [for i 0 4 [
+   [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 [']
+   [for j 0 14 [
+    [let index j] [if [ge j 9] [[set index [select [eq j 9] 15 [select [eq j 10] 25 [select [eq j 11] 24 [select [eq j 12] 11 13]]]]]]]
+    [if [ne j 0] [[ss_space c out]]] [let row [r_refvec_get c a index]] [ss_problem_row c out [getm row 0] [getm row 2]]
+   ]]
+   [ss_space c out] [ss_problem_row c out 'goals' [getm [r_refvec_get c a [add 16 [mul i 2]]] 2]] [ss_text c out ']']
+   [putm [r_refvec_get c a [add 17 [mul i 2]]] 2 [r_buffer_finish c out]]
+  ]]
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 (artifacts [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c out]]] [let row [r_refvec_get c a i]] [ss_text c out '['] [r_atom c out [getm row 0]] [ss_space c out] [ss_text c out [ss_pin c [getm row 2]]] [ss_text c out ']']]]
+  [ss_text c out '] format trame.history-bundle/1 status open)'] [ss_art c a 'manifest' 'manifest.trc' [r_buffer_finish c out]] [return a]
+ ]]
+ [fn hi_cli v [c:m] [
+  [if [both [eq [os_argc] 3] [r_bytes_equal [os_arg 1] 'dependencies']] [[let bytes [hi_dependencies c '']] [r_file_write c [os_arg 2] bytes] [drop bytes] [ret]]]
+  [ss_need c [eq [os_argc] 6] 'usage: history_obligations generate|compare compiler.trc CODE DEPS DIRECTORY']
+  [let generate [r_bytes_equal [os_arg 1] 'generate']] [ss_need c [either generate [r_bytes_equal [os_arg 1] 'compare']] 'unknown simulation command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [let pin [r_sha256_hex c [getm frozen 2]]] [ss_need c [r_bytes_equal pin ss_manifest_pin] 'compiler manifest not frozen original']
+  [let root [r_path_parent c [os_arg 2]]] [let expected [hi_dependencies c root]] [let dependencies [r_file_read c [os_arg 4] 4194304]] [r_compare_bytes c expected dependencies 'exact simulation docs/dependency closure'] [drop expected]
+  [let code [r_file_read c [os_arg 3] 4194304]] [let tool [r_file_read c [os_arg 0] 33554432]] [let artifacts [hi_bundle c frozen code dependencies tool]] [let directory [os_arg 5]]
+  [if generate [[r_fresh_directory c directory]]] [if [not generate] [[let names [os_list directory 32]] [ss_need c [both [ne names nil] [eq [len names] [r_refvec_len artifacts]]] 'simulation directory not closed']]]
+  [for i 0 [r_refvec_len artifacts] [[let row [r_refvec_get c artifacts i]] [let path [r_path_join c directory [getm row 1]]] [if generate [[r_file_write c path [getm row 2]]] [[let actual [r_file_read c path 67108864]] [r_compare_bytes c [getm row 2] actual [getm row 0]] [drop actual]]] [drop path]]]
+  [r_write_text c 1 '!1 (format trame.history-result/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+])

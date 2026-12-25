@@ -1,0 +1,44 @@
+!s2 (name HistoryComponents decls [
+ [fn hi_bytes m [c:m p:m node] [[let out [r_buffer c 2048 4194304]] [r_canonical_value c out p node 0] [return [r_buffer_finish c out]]]]
+ [fn hi_at u64 [p:m node a b] [[return [r_child p [r_child p node a] b]]]]
+ [fn hi_id m [i] [
+  [if [eq i 0] [[return 'history-component.active-update']]]
+  [if [eq i 1] [[return 'history-component.terminal-stutter']]]
+  [if [eq i 2] [[return 'history-component.initial']]]
+  [require [eq i 3] 4] [return 'history-component.induction']
+ ]]
+ [fn hi_sequent m [c:m d:m hypotheses:m b:m] [
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '['] [ss_text c out d] [ss_text c out ' [']
+  [for i 0 [r_refvec_len hypotheses] [[if [ne i 0] [[ss_space c out]]] [ss_text c out [r_refvec_get c hypotheses i]]]]
+  [ss_text c out '] '] [ss_text c out b] [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn hi_components m [c:m step:m inst:m] [
+  [let p [r_parse_document c step 0 '' -]] [let t [r_parse_document c inst 0 '' -]] [let root [r_root p]] [r_arity p root 3] [r_arity t [r_root t] 3]
+  [let d [hi_bytes c p [r_child p root 0]]] [let h [r_child p root 1]] [r_arity p h 11] [r_arity p [r_child p root 0] 17]
+  [r_compare_bytes c d [hi_bytes c t [r_child t [r_root t] 0]] 'P59 original domains differ']
+  [r_compare_bytes c [hi_bytes c p h] [hi_bytes c t [r_child t [r_root t] 1]] 'P59 original hypotheses differ']
+  [let body [r_child p root 2]] [let inner [r_child p body 2]] [let inv_node [hi_at p inner 2 1]]
+  [let pair [hi_at p inner 2 2]] [let next_node [r_child p pair 1]] [let match [hi_bytes c p [r_child p pair 2]]]
+  [let inv [hi_bytes c p inv_node]] [let next [hi_bytes c p next_node]]
+  [let s [hi_bytes c p [hi_at p [r_child p h 1] 2 2]]] [let target [hi_bytes c p [hi_at p [r_child p h 2] 2 2]]]
+  [let dich [hi_bytes c p [hi_at p [r_child p h 4] 2 2]]]
+  [let rnext [hi_bytes c p [r_child p [hi_at p next_node 1 1] 1]]]
+  [let ext [r_buffer c 1024 4194304]] [r_buffer_bytes c ext d 0 [sub [len d] 1]] [ss_text c ext ' Nat]'] [let dn [r_buffer_finish c ext]]
+  [let ds '[read [v 5] [v 0]]'] [let dt '[read [v 4] [v 0]]'] [let conclusion [ss_expr c 'and' next match]]
+  [let results [r_refvec c 4 4]]
+  [for mode 0 4 [
+   [let hyps [r_refvec c 8 8]] [let domains d] [let b conclusion]
+   [if [lt mode 2] [
+    [set domains dn] [r_refvec_push c hyps inv] [r_refvec_push c hyps s] [r_refvec_push c hyps target]
+    [r_refvec_push c hyps [ss_expr c 'and' [select [eq mode 0] [si_not c ds] ds] [select [eq mode 0] [si_not c dt] dt]]]
+    [if [eq mode 0] [[r_refvec_push c hyps [ss_expr c 'and' rnext match]] [r_refvec_push c hyps dich]]]
+   ] [
+    [r_refvec_push c hyps [hi_bytes c p [r_child p h 0]]]
+    [set b [select [eq mode 2] [si_invariant c [si_nat c 0] 0] [ss_expr c 'imp' [hi_bytes c p body] [hi_bytes c t [r_child t [r_root t] 2]]]]]
+   ]]
+   [r_refvec_push c results [hi_sequent c domains hyps b]] [r_refvec_drop hyps]
+  ]]
+  [r_parser_drop p] [r_parser_drop t] [return results]
+ ]]
+ [fn hi_goal m [c:m index sequent:m] [[let out [r_buffer c 2048 4194304]] [ss_text c out '!1 [['] [r_atom c out [hi_id index]] [ss_space c out] [ss_text c out sequent] [ss_text c out ']]'] [return [r_buffer_finish c out]]]]
+])
