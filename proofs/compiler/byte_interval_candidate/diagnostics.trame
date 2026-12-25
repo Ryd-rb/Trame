@@ -1,0 +1,43 @@
+!s2 (name CompilerByteIntervalDiagnostics decls [
+ [fn r_bic_hint u64 [p:m term budget] [
+  [let c [getm p 0]]
+  [if [eq budget 0] [[r_write_text c 2 '...'] [return 0]]]
+  [let remaining [sub budget 1]] [let kind [r_p_kind p term]]
+  [if [eq kind r_string] [
+   [let text [r_p_string p term]]
+   [if [le [len text] 96] [[r_write_quoted c 2 text]] [[r_write_text c 2 '<long-text>']]] [return remaining]
+  ]]
+  [if [eq kind r_unsigned] [[r_write_nat c 2 [r_node_get [getm p 1] term 24]] [return remaining]]]
+  [if [eq kind r_boolean] [[r_write_text c 2 [select [r_p_truth p term +] '+' '-']] [return remaining]]]
+  [if [ne kind r_list] [[r_write_text c 2 '<value>'] [return remaining]]]
+  [r_write_text c 2 '['] [let count [r_p_count p term]]
+  [for index 0 [r_min count 8] [
+   [if [ne index 0] [[r_write_text c 2 ' ']]]
+   [if [eq remaining 0] [[r_write_text c 2 '...'] [break]]]
+   [set remaining [r_bic_hint p [r_p_at p term index] remaining]]
+  ]]
+  [if [gt count 8] [[r_write_text c 2 ' ...']]]
+  [r_write_text c 2 ']'] [return remaining]
+ ]]
+ [fn r_bic_note v [q:m d h conclusion phase:m] [
+  [let p [getm q 0]] [let c [getm p 0]] [let id [getm q 4]]
+  [r_write_text c 2 'byte-interval-context: goal=']
+  [if [eq id nil] [[r_write_text c 2 '~']] [[r_write_quoted c 2 id]]]
+  [r_write_text c 2 ' phase='] [r_write_text c 2 phase]
+  [r_write_text c 2 ' D='] [r_write_nat c 2 [r_p_count p d]]
+  [r_write_text c 2 ' H='] [r_write_nat c 2 [r_p_count p h]]
+  [r_write_text c 2 ' target='] [let remaining [r_bic_hint p conclusion 48]] [r_write_byte c 2 10]
+  [if [ne [os_flush 2] 0] [[r_stop [r_exit c r_io]]]] [ret]
+ ]]
+ [fn r_bic_refuse v [q:m d h conclusion phase:m reason:m] [
+  [r_bic_note q d h conclusion phase]
+  [r_fail [getm [getm q 0] 0] r_unsupported 0 0 reason] [ret]
+ ]]
+ [fn r_bic_report v [c:m failure:m] [
+  [let fields [getm failure 0]] [let exit 0]
+  [if [r_m1_problem failure] [[set exit [get64 fields 0]]] [[set exit [r_exit c [get64 fields 0]]]]]
+  [r_write_text c 2 'byte-interval-candidate: '] [r_write_text c 2 [getm failure 1]]
+  [r_write_text c 2 ': '] [r_write_quoted c 2 [getm failure 2]] [r_write_byte c 2 10]
+  [if [ne [os_flush 2] 0] [[r_stop [r_exit c r_io]]]] [r_stop exit] [ret]
+ ]]
+])
