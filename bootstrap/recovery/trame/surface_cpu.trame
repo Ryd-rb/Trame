@@ -1,0 +1,66 @@
+!s2 (name RecoverySurfaceCPU decls [
+ [fn r_s_symbol u64 [parser:m text:m] [
+  [let node [r_node_new parser r_string 0]] [r_node_payload_set parser node [r_bytes_copy [getm parser 4] text 0 [len text]]] [return node]
+ ]]
+ [fn r_s_node u64 [parser:m kind:u64 at:u64] [
+  [let node [r_node_new parser kind at]]
+  [if [eq kind r_record] [[r_node_payload_set parser node [r_map [getm parser 4] [get64 [getm parser 1] 24]]]]]
+  [return node]
+ ]]
+ [fn r_s_field v [parser:m record:u64 key:m value:u64] [
+  [let name [r_s_symbol parser key]] [let added [r_map_insert [getm parser 4] [r_node_payload parser record] [r_text parser name] name]]
+  [r_need [getm parser 4] added r_internal 0 0 'surface aggregate field repeated'] [r_node_add parser record name] [r_node_add parser record value] [ret]
+ ]]
+ [fn r_s_clone_node u64 [target:m original:m node:u64] [
+  [let kind [r_node_get original node 0]] [let copy_node [r_s_node target kind [r_node_get original node 8]]]
+  [r_node_put target copy_node 16 [r_node_get original node 16]] [r_node_put target copy_node 24 [r_node_get original node 24]]
+  [if [eq kind r_string] [[r_node_payload_set target copy_node [r_bytes_copy [getm target 4] [r_text original node] 0 [len [r_text original node]]]]]]
+  [if [either [eq kind r_list] [eq kind r_record]] [
+   [let child [r_node_get original node 32]]
+   [while [ne child 0] [
+    [let copied [r_s_clone_node target original child]]
+    [if [both [eq kind r_record] [eq [rem [r_node_get target copy_node 48] 2] 0]] [[let added [r_map_insert [getm target 4] [r_node_payload target copy_node] [r_text target copied] copied]]]]
+    [r_node_add target copy_node copied] [set child [r_node_get original child 56]]
+   ]]
+  ]]
+  [return copy_node]
+ ]]
+ [fn r_s_cpu_aggregate v [surface:m] [
+  [let c [getm surface 0]] [let graph [getm surface 1]] [let count [r_refvec_len [getm graph 10]]]
+  [r_need c [both [r_d_surface graph] [gt count 0]] r_invalid 0 0 'surface requires CPU declarations']
+  [let reader [r_v2_reader c '']] [putm surface 3 reader] [put64 [getm reader 4] 16 107]
+  [let parser [getm reader 2]] [let maximum [add 32 [add [mul count 8] [mul [get64 [getm [getm graph 11] 0] 0] 4]]]]
+  [for index 0 [r_refvec_len [getm graph 2]] [[let original [getm [r_refvec_get c [getm graph 2] index] 2]] [set maximum [add maximum [get64 [getm original 1] 16]]]]]
+  [drop [getm parser 2]] [drop [getm parser 3]] [put64 [getm parser 1] 24 maximum]
+  [let chunks [add [div maximum 1024] 1]] [putm parser 2 [r_refs c chunks]] [putm parser 3 [r_refs c chunks]]
+  [let root [r_s_node parser r_record 0]] [put64 [getm parser 1] 32 root] [put64 [getm reader 4] 32 root]
+  [r_s_field parser root 'name' [r_s_symbol parser [getm graph 3]]]
+  [r_s_field parser root 'entry' [r_s_symbol parser [getm [r_d_function graph 0] 1]]]
+  [let constants [r_s_node parser r_record 0]] [r_s_field parser root 'const' constants]
+  [let keys [r_d_sorted_keys graph [getm graph 11]]]
+  [for index 0 [len keys] [
+   [let key [getm keys index]] [let encoded [r_map_find c [getm graph 11] key]] [let typ [and encoded 255]] [let bits32 [lsr encoded 8]] [let value 0]
+   [if [eq typ r_k_bool] [[set value [r_s_node parser r_boolean 0]] [r_node_put parser value 24 bits32]] [
+    [if [le bits32 2147483647] [[set value [r_s_node parser r_unsigned 0]] [r_node_put parser value 24 bits32]] [
+     [set value [r_s_node parser r_list 0]] [r_node_add parser value [r_s_symbol parser 'hex']]
+     [let digits [r_d_keep graph [r_alloc c 8] 0]]
+     [for byte 0 8 [[put8 digits [sub 7 byte] [r_hex_byte [and [lsr bits32 [mul byte 4]] 15]]]]]
+     [r_node_add parser value [r_s_symbol parser digits]] [r_d_temp_drop graph digits]
+    ]]
+   ]]
+   [r_s_field parser constants key value]
+  ]]
+  [r_d_temp_drop graph keys]
+  [let declarations [r_s_node parser r_list 0]] [r_s_field parser root 'decls' declarations]
+  [for index 0 count [
+   [let source [r_d_function graph index]] [let fields [getm source 0]] [let original [r_d_function_parser graph index]]
+   [let declaration [r_s_node parser r_list [get64 fields 24]]]
+   [r_node_add parser declaration [r_s_symbol parser 'fn']] [r_node_add parser declaration [r_s_symbol parser [getm source 1]]]
+   [r_node_add parser declaration [r_s_symbol parser [r_s_type_text [get64 fields 0]]]]
+   [r_node_add parser declaration [r_s_clone_node parser original [get64 fields 40]]]
+   [r_node_add parser declaration [r_s_clone_node parser original [get64 fields 32]]]
+   [r_node_add parser declarations declaration]
+  ]]
+  [r_s_kernel_into surface] [ret]
+ ]]
+])

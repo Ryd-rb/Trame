@@ -1,0 +1,53 @@
+!s2 (name RecoverySurfaceWitness decls [
+ [fn r_s_save_state v [replay:m] [
+  [let c [getm [getm replay 0] 0]] [r_need c [both [eq [getm replay 10] nil] [eq [getm replay 11] nil]] r_internal 0 0 'surface check snapshot already active']
+  [let count [len [getm replay 3]]] [putm replay 10 [r_refs c count]] [putm replay 11 [r_refs c count]]
+  [for slot 0 count [[let a [getm [getm replay 3] slot]] [let b [getm [getm replay 4] slot]]
+   [putm [getm replay 10] slot [r_bytes_copy c a 0 [len a]]] [putm [getm replay 11] slot [r_bytes_copy c b 0 [len b]]]
+  ]] [ret]
+ ]]
+ [fn r_s_restore_state v [replay:m] [
+  [for slot 0 [len [getm replay 3]] [[let a [getm [getm replay 3] slot]] [let b [getm [getm replay 4] slot]]
+   [copy a 0 [getm [getm replay 10] slot] 0 [len a]] [copy b 0 [getm [getm replay 11] slot] 0 [len b]]
+  ]] [r_s_memory_drop [getm replay 10]] [r_s_memory_drop [getm replay 11]] [putm replay 10 nil] [putm replay 11 nil] [ret]
+ ]]
+ [fn r_surface_witness v [replay:m native:m graphics:m] [
+  [let surface [getm replay 0]] [let c [getm surface 0]] [let commands [getm surface 5]]
+  [r_s_observation_number native [len graphics] 4] [r_s_observation_bytes native graphics 0 [len graphics]]
+  [r_s_fresh replay 6221105 0] [r_s_call replay [r_refvec_get c commands 0] 8000000000]
+  [r_need c [eq [get64 [getm replay 6] 8] 0] r_invalid 0 0 'surface init does not return void'] [r_s_emission replay native +]
+  [r_s_save_state replay] [r_s_call replay [r_refvec_get c commands 1] 64000000000]
+  [if [ne [get64 [getm replay 6] 8] 0] [[r_fail_named c r_invalid 'application-check' 0 0 'surface isolated check returned nonzero']]]
+  [r_s_emission replay native +] [r_s_restore_state replay]
+  [for step 0 6 [
+   [if [lt step 4] [
+    [r_s_event_word replay 14 step] [r_s_event_word replay 15 [rem step 3]] [r_s_event_word replay 2 8334]
+    [r_s_call replay [r_refvec_get c commands 2] 4000000000] [r_s_emission replay native +]
+   ] [
+    [if [eq step 4] [[r_s_event_word replay 0 0] [r_s_event_word replay 1 0]] [
+     [r_s_event_word replay 0 1920] [r_s_event_word replay 1 1080] [r_s_event_word replay 4 16] [r_s_event_word replay 12 1]
+     [r_s_event_word replay 16 9] [for offset 17 22 [[r_s_event_word replay offset 0]]]
+    ]]
+   ]]
+   [r_surface_frame replay] [r_s_emission replay native +]
+  ]] [r_s_observation_end native] [ret]
+ ]]
+ [fn r_surface_trials v [replay:m native:m graphics:m] [
+  [let surface [getm replay 0]] [let c [getm surface 0]] [let commands [getm surface 5]] [let workloads [getm surface 7]]
+  [r_s_observation_number native [len graphics] 4] [r_s_observation_bytes native graphics 0 [len graphics]]
+  [for row 0 [div [r_words_len workloads] 4] [
+   [let base [mul row 4]] [let steps [r_words_get c workloads [add base 2]]]
+   [r_s_fresh replay [r_words_get c workloads base] [r_words_get c workloads [add base 1]]]
+   [r_s_call replay [r_refvec_get c commands 0] 8000000000] [r_s_emission replay native +] [let sum_value [cast i64 0]]
+   [for step 0 steps [
+    [r_s_event_word replay 14 step] [r_s_call replay [r_refvec_get c commands 2] 4000000000]
+    [set sum_value [add sum_value [r_k_signed [get64 [getm replay 6] 8]]]]
+    [r_s_emission replay native [either [eq [rem [add step 1] 120] 0] [eq [add step 1] steps]]]
+   ]]
+   [if [ne [bits u64 sum_value] [r_words_get c workloads [add base 3]]] [[r_fail_named c r_invalid 'workload-sum' 0 0 'surface independent benchmark sum differs from project']]]
+   [for index 0 5 [[r_s_event_word replay 2 [select [eq index 0] 0 [select [eq index 1] 1000 [select [eq index 2] 8333 [select [eq index 3] 16667 50000]]]]]
+    [r_surface_frame replay] [r_s_emission replay native +]
+   ]]
+  ]] [r_s_observation_end native] [ret]
+ ]]
+])

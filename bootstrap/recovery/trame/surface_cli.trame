@@ -1,0 +1,46 @@
+!s2 (name RecoverySurfaceCLI decls [
+ [fn r_s_cli_revalidate v [scope:m original:m index:u64 maximum:u64 lengths:b] [
+  [let c [getm scope 0]] [let fresh nil]
+  [if lengths [[set fresh [r_s_own scope [r_lengths c [os_arg index]] 0]]] [[set fresh [r_s_own scope [r_file_read c [os_arg index] maximum] 0]]]]
+  [r_compare_bytes c original fresh 'complete surface external input revalidation'] [r_s_release scope fresh] [ret]
+ ]]
+ [fn r_s_cli_into m [scope:m command:m] [
+  [let c [getm scope 0]] [let payload_command [r_bytes_equal command 'surface']] [let source_command [r_bytes_equal command 'surface-source']]
+  [let correspondence [r_bytes_equal command 'surface-correspondence']] [let predicates [r_bytes_equal command 'surface-predicates']] [let witness [r_bytes_equal command 'surface-witness']]
+  [let expected [select source_command 5 [select [either payload_command [either witness [r_bytes_equal command 'surface-trials']]] 7 6]]]
+  [if [ne [os_argc] expected] [[r_usage c]]]
+  [let raw [r_s_own scope [r_file_read c [os_arg 2] 20971520] 0]] [let lengths [r_s_own scope [r_lengths c [os_arg 3]] 0]] [let player [r_s_own scope [r_file_read c [os_arg 4] 4194304] 0]]
+  [let parts [r_s_own scope [r_application_parts c raw lengths] 18]] [let input [r_s_own scope [r_bound_application_inputs c parts player] 19]]
+  [r_need c [ne [get64 [getm input 6] 0] 0] r_invalid 0 0 'surface command requires !a2 input']
+  [let linked nil] [let extra nil] [let label 'surface-source-graph-types']
+  [if payload_command [
+   [set linked [r_s_own scope [r_file_read c [os_arg 5] 4194304] 0]] [set extra [r_s_own scope [r_file_read c [os_arg 6] 67108864] 0]]
+   [r_verify_surface_payload input linked player extra] [set label 'surface-payload-correspondence']
+  ] [
+   [let surface [r_s_own scope [r_surface_read input] 12]]
+   [if [not source_command] [
+    [set linked [r_s_own scope [r_file_read c [os_arg 5] 4194304] 0]] [let expansion [r_s_own scope [r_surface_expansion surface linked player] 13]] [let program [getm expansion 0]]
+    [if correspondence [[r_prove_surface_predicates surface program nil nil] [set label 'surface-expansion-finite']] [
+     [let observation [r_s_own scope [r_surface_observation c nil] 16]]
+     [if predicates [[r_prove_surface_predicates surface program observation nil] [set label 'surface-native-predicates']] [
+      [set extra [r_s_own scope [r_file_read c [os_arg 6] 4194304] 0]]
+      [let subjects [getm input 1]] [r_verify_graphics c [r_refvec_get c subjects [sub [r_refvec_len subjects] 1]] extra]
+      [let coverage nil] [if witness [[set coverage [r_s_own scope [r_surface_coverage surface] 15]] [r_prove_surface_predicates surface program nil coverage]]]
+      [let replay [r_s_own scope [r_surface_replay surface program coverage] 14]]
+      [if witness [[r_surface_witness replay observation extra] [r_surface_coverage_complete coverage]] [[r_surface_trials replay observation extra]]]
+      [set label command]
+     ]]
+    ]]
+   ]]
+  ]]
+  [r_s_cli_revalidate scope raw 2 20971520 -] [r_s_cli_revalidate scope lengths 3 0 +] [r_s_cli_revalidate scope player 4 4194304 -]
+  [if [ne linked nil] [[r_s_cli_revalidate scope linked 5 4194304 -]]]
+  [if [ne extra nil] [[r_s_cli_revalidate scope extra 6 [select payload_command 67108864 4194304] -]]]
+  [return label]
+ ]]
+ [fn r_surface_cli b [c:m command:m] [
+  [if [not [r_v2_member command 'surface surface-source surface-correspondence surface-predicates surface-witness surface-trials']] [[return -]]]
+  [let scope [r_s_scope c]] [let caught [r_refs c 1]] [let label [attempt [r_s_cli_into scope command] caught]] [let problem [getm caught 0]] [drop caught]
+  [r_s_scope_drop scope] [if [ne problem nil] [[raise problem]]] [r_success c label 0] [return +]
+ ]]
+])

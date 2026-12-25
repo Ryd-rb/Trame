@@ -1,0 +1,9 @@
+!s2 (name RecoveryApplicationControlMain decls [
+ [fn r_ac_name m [index:u64] [[if [eq index 0] [[return 'application-descriptor']]] [if [eq index 1] [[return 'application-player-target']]] [if [eq index 2] [[return 'application-observation']]] [if [eq index 3] [[return 'application-placement']]] [return 'application-feedback-binding']]]
+ [fn r_ac_invoke v [c:m index:u64] [[if [eq index 0] [[r_control_application_descriptor c] [ret]]] [if [eq index 1] [[r_control_application_target c] [ret]]] [if [eq index 2] [[r_control_application_observation c] [ret]]] [if [eq index 3] [[r_control_application_placement c] [ret]]] [r_control_application_feedback c] [ret]]]
+ [fn main u64 [] [
+  [if [ne [os_argc] 1] [[return 4]]] [let c [r_context 1]] [let caught [r_refs c 1]] [let failures 0]
+  [for index 0 5 [[let name [r_ac_name index]] [attempt [r_ac_invoke c index] caught] [if [eq [getm caught 0] nil] [[r_write_text c 1 name] [r_write_text c 1 ' passed\n']] [[set failures [add failures 1]] [r_write_text c 2 name] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_byte c 2 10]]]]]
+  [r_write_text c 1 'independent application original-source development controls; failures '] [r_write_nat c 1 failures] [r_write_byte c 1 10] [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]] [drop caught] [return [select [eq failures 0] 0 1]]
+ ]]
+])

@@ -1,0 +1,18 @@
+!s2 (name RecoveryControlSurfacePayload decls [
+ [fn r_sc_payload_bad v [c:m input:m linked:m bytes:m detail:m] [
+  [let caught [r_refs c 1]] [attempt [r_verify_surface_payload input linked [r_sc_runtime] bytes] caught] [let problem [getm caught 0]] [drop caught]
+  [r_test c [ne problem nil] detail] [r_test c [either [eq [get64 [getm problem 0] 0] r_invalid] [eq [get64 [getm problem 0] 0] r_divergence]] 'surface payload refusal lost input/divergence class'] [ret]
+ ]]
+ [fn r_control_surface_payload v [c:m] [
+  [let input [r_sc_input c [r_dc_surface] [r_dc_cpu] nil]] [let surface [r_surface_read input]] [let linked [r_sc_linked c -]] [let expansion [r_surface_expansion surface linked [r_sc_runtime]]]
+  [r_prove_surface_predicates surface [getm expansion 0] nil nil] [let plan [r_surface_plan surface]] [let shader [r_cc_shader c]] [r_verify_graphics c [r_dc_graphics] shader]
+  [let out [r_buffer c 2048 8388608]] [r_buffer_u64 c out [len plan]] [r_buffer_text c out plan] [r_buffer_u64 c out [len shader]] [r_buffer_text c out shader] [let bytes [r_buffer_finish c out]]
+  [r_verify_surface_payload input linked [r_sc_runtime] bytes]
+  [let changed_plan [r_bytes_copy c bytes 0 [len bytes]]] [put64 changed_plan 16 10] [r_sc_payload_bad c input linked changed_plan 'surface payload accepted altered plan version'] [drop changed_plan]
+  [let truncated [r_bytes_copy c bytes 0 [sub [len bytes] 1]]] [r_sc_payload_bad c input linked truncated 'surface payload accepted truncated final member'] [drop truncated]
+  [let surplus [r_alloc c [add [len bytes] 8]]] [copy surplus 0 bytes 0 [len bytes]] [r_sc_payload_bad c input linked surplus 'surface payload accepted surplus cold module'] [drop surplus]
+  [let excessive [r_alloc c 8]] [put64 excessive 0 1048577] [r_sc_payload_bad c input linked excessive 'surface plan member bound widened'] [drop excessive]
+  [let empty [r_alloc c 0]] [r_sc_payload_bad c input linked empty 'surface payload accepted missing length word'] [drop empty]
+  [drop bytes] [drop shader] [drop plan] [r_surface_expansion_drop expansion] [drop linked] [r_surface_drop surface] [r_application_inputs_drop input] [ret]
+ ]]
+])

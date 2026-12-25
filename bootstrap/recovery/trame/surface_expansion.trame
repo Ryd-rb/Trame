@@ -1,0 +1,43 @@
+!s2 (name RecoverySurfaceExpansion decls [
+ [fn r_surface_expansion_drop v [expansion:m] [
+  [if [eq expansion nil] [[ret]]] [if [ne [getm expansion 0] nil] [[r_program_drop [getm expansion 0]]]]
+  [drop [getm expansion 1]] [drop [getm expansion 2]] [r_s_scope_drop [getm expansion 3]] [drop expansion] [ret]
+ ]]
+ [fn r_s_expand_into v [surface:m expansion:m linked:m player:m] [
+  [let c [getm surface 0]] [let scope [getm expansion 3]] [let kernel [getm surface 2]]
+  [let runtime [r_s_own scope [r_parse_source c player 0] 5]] [let actual [r_s_own scope [r_parse_source c linked 0] 5]]
+  [let runtime_decls [r_field runtime [r_root runtime] 'decls']] [let declarations [r_field actual [r_root actual] 'decls']] [r_list actual declarations]
+  [let count [r_surface_cpu surface]] [r_need c [ge [r_node_get actual declarations 48] count] r_invalid 0 0 'surface CPU declaration prefix missing']
+  [let insertion [add [r_node_get runtime runtime_decls 8] 1]]
+  [r_need c [both [lt insertion [len player]] [eq [get8 player insertion] 10]] r_invalid 0 insertion 'selected runtime declaration suffix must begin with LF']
+  [let expected [r_s_own scope [r_buffer c 1024 8388608] 2]] [let cpu_text [r_s_own scope [r_buffer c 1024 8388608] 2]]
+  [r_buffer_bytes c expected player 0 insertion] [r_buffer_text c cpu_text '!s1 (name '] [r_atom c cpu_text [getm kernel 4]]
+  [r_buffer_text c cpu_text ' entry K_'] [r_buffer_text c cpu_text [getm kernel 5]] [r_buffer_text c cpu_text ' decls [']
+  [let declaration [r_node_get actual declarations 32]]
+  [for index 0 count [
+   [let first [r_node_get actual declaration 8]] [let extent [sub [r_node_get actual declaration 16] first]]
+   [r_buffer_byte c expected 32] [r_buffer_bytes c expected linked first extent]
+   [if [ne index 0] [[r_buffer_byte c cpu_text 32]]] [r_buffer_bytes c cpu_text linked first extent]
+   [set declaration [r_node_get actual declaration 56]]
+  ]]
+  [r_buffer_bytes c expected player insertion [sub [len player] insertion]]
+  [let expected_bytes [r_s_finish scope expected]]
+  [r_compare_bytes c linked expected_bytes 'canonical CPU insertion into frozen runtime'] [r_s_release scope expected_bytes]
+  [r_buffer_text c cpu_text '])'] [putm expansion 1 [r_s_finish scope cpu_text]] [let transferred [r_s_take scope [getm expansion 1]]]
+  [let lengths [r_alloc c 8]] [putm expansion 2 lengths] [put64 lengths 0 [len [getm expansion 1]]]
+  [putm expansion 0 [r_source_decode c [getm expansion 1] lengths]]
+  [r_kc_check kernel [getm expansion 0] 'K_' +] [ret]
+ ]]
+ [fn r_surface_expansion m [surface:m linked:m player:m] [
+  [let c [getm surface 0]] [r_need c [ne player nil] r_unsupported 0 0 'surface correspondence requires independently selected runtime']
+  [let expansion [r_refs c 4]] [putm expansion 3 [r_s_scope c]] [let caught [r_refs c 1]]
+  [attempt [r_s_expand_into surface expansion linked player] caught] [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_surface_expansion_drop expansion] [raise problem]]] [return expansion]
+ ]]
+ [fn r_surface_cpu_check u64 [input:m linked:m player:m] [
+  [let c [getm input 0]] [let surface [r_surface_read input]] [let caught [r_refs c 1]]
+  [let expansion [attempt [r_surface_expansion surface linked player] caught]] [let problem [getm caught 0]] [drop caught]
+  [let count [r_surface_cpu surface]] [r_surface_expansion_drop expansion] [r_surface_drop surface]
+  [if [ne problem nil] [[raise problem]]] [return count]
+ ]]
+])

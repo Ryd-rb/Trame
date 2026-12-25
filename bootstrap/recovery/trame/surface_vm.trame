@@ -1,0 +1,40 @@
+!s2 (name RecoverySurfaceVM decls [
+ [fn r_s_training_branch v [replay:m event:u64] [
+  [if [eq [get64 [getm replay 6] 0] 0] [[ret]]] [let kind [lsr event 56]]
+  [if [not [either [eq kind 1] [eq kind 2]]] [[ret]]]
+  [let c [getm [getm replay 0] 0]] [let words [getm replay 7]] [let word [and event 0x00ffffffffffffff]] [let left 0] [let right [div [len words] 8]]
+  [while [lt left right] [[let middle [add left [div [sub right left] 2]]]
+   [if [lt [get64 words [mul middle 8]] word] [[set left [add middle 1]]] [[set right middle]]]
+  ]]
+  [r_need c [both [lt left [div [len words] 8]] [eq [get64 words [mul left 8]] word]] r_internal 0 word 'surface training branch outside CPU scope']
+  [let position [add [mul left 16] [select [eq kind 1] 0 8]]] [let counts [getm replay 8]] [put64 counts position [add [get64 counts position] 1]] [ret]
+ ]]
+ [fn r_s_vm_run v [replay:m vm:m ordinal:u64 arguments:m] [
+  [let state [getm vm 1]] [let program [getm vm 0]] [let c [getm program 0]]
+  [r_need c [eq [get64 state 96] 0] r_internal 0 0 'interpreter instance cannot be reset'] [put64 state 96 1]
+  [let count [div [len arguments] 16]]
+  [if [either [ne [rem [len arguments] 16] 0] [either [gt count [get64 state 80]] [ge ordinal [r_refvec_len [getm program 4]]]]] [[r_vm_fault vm 4]] [
+   [copy [getm vm 3] 0 arguments 0 [len arguments]] [let entered [r_vm_enter vm ordinal count 0 0]]
+  ]]
+  [while [both [eq [get64 state 0] 0] [ne [get64 state 32] 0]] [
+   [let frame [r_vm_frame vm]] [let frames [getm vm 4]] [let function [r_function program [get64 frames frame]]]
+   [let block [r_block program function [get64 frames [add frame 8]]]] [let pc [get64 frames [add frame 16]]]
+   [if [ge pc [r_refvec_len [getm block 3]]] [[r_vm_fault vm 1] [break]]]
+   [let instruction [r_refvec_get c [getm block 3] pc]] [let metadata [getm instruction 0]] [put64 state 48 [get64 metadata r_ins_word]]
+   [if [eq [get64 state 8] [get64 state 24]] [[r_vm_fault vm 2] [break]]] [r_vm_observation vm instruction 0] [let opcode [get64 metadata r_ins_opcode]]
+   [if [eq opcode 3] [[let returned [r_vm_return vm frame function instruction]] [continue]]]
+   [if [either [eq opcode 4] [eq opcode 5]] [
+    [let arm 0]
+    [if [eq opcode 5] [
+     [if [not [r_vm_evaluate vm [getm instruction 3] frame]] [[break]]]
+     [let low [get64 [getm vm 3] 0]] [let high [get64 [getm vm 3] 8]]
+     [if [either [ne high 0] [gt low 1]] [[r_vm_fault vm 12] [break]]]
+     [set arm [select [eq low 0] 1 0]] [r_vm_observation vm instruction [select [eq low 0] 2 1]]
+    ]]
+    [let edge [r_refvec_get c [getm instruction 4] arm]] [if [not [r_vm_jump vm frame function edge]] [[break]]]
+    [r_vm_commit vm instruction] [r_s_training_branch replay [get64 [getm vm 8] 0]] [continue]
+   ]]
+   [let completed [r_vm_step vm frame instruction]]
+  ]] [r_vm_terminal vm] [ret]
+ ]]
+])

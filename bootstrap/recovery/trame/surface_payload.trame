@@ -1,0 +1,21 @@
+!s2 (name RecoverySurfacePayload decls [
+ [fn r_s_payload_take m [c:m bytes:m cursor:m maximum:u64] [
+  [let at [get64 cursor 0]] [r_need c [ge [sub [len bytes] at] 8] r_invalid 0 at 'surface payload length truncated'] [let count [get64 bytes at]] [set at [add at 8]] [put64 cursor 0 at]
+  [r_need c [both [le count maximum] [le count [sub [len bytes] at]]] r_invalid 0 at 'surface payload member outside section']
+  [let member [slice bytes at count]] [put64 cursor 0 [add at count]] [return member]
+ ]]
+ [fn r_s_payload_check v [scope:m input:m linked:m player:m payload:m] [
+  [let c [getm input 0]] [r_need c [ne [get64 [getm input 6] 0] 0] r_invalid 0 0 'surface payload requires !a2']
+  [let surface [r_s_own scope [r_surface_read input] 12]] [let expansion [r_s_own scope [r_surface_expansion surface linked player] 13]] [let program [getm expansion 0]]
+  [r_prove_surface_predicates surface program nil nil]
+  [let cursor [r_s_own scope [r_alloc c 8] 0]] [let plan [r_s_own scope [r_s_payload_take c payload cursor 1048576] 0]] [let graphics [r_s_own scope [r_s_payload_take c payload cursor 4194304] 0]]
+  [r_need c [eq [get64 cursor 0] [len payload]] r_invalid 0 [get64 cursor 0] 'surface payload has surplus module or bytes']
+  [let subjects [getm input 1]] [r_verify_graphics c [r_refvec_get c subjects [sub [r_refvec_len subjects] 1]] graphics]
+  [let expected [r_s_own scope [r_application_plan [r_surface_plan surface] input program [r_surface_cpu surface]] 0]]
+  [r_compare_bytes c plan expected 'original surface graph/proofs/project and feedback plan'] [ret]
+ ]]
+ [fn r_verify_surface_payload v [input:m linked:m player:m payload:m] [
+  [let c [getm input 0]] [let scope [r_s_scope c]] [let caught [r_refs c 1]] [attempt [r_s_payload_check scope input linked player payload] caught]
+  [let problem [getm caught 0]] [drop caught] [r_s_scope_drop scope] [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+])

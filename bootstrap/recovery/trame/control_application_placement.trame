@@ -1,0 +1,20 @@
+!s2 (name RecoveryControlApplicationPlacement decls [
+ [fn r_ac_placement_source m [c:m] [
+  [let original [r_ac_source]] [let at [r_test_find c original '[fn wp_reply' 0]] [let out [r_buffer c 1024 4096]] [r_buffer_bytes c out original 0 at]
+  [r_buffer_text c out '[fn cpu_first [bool] [u64] CPUFirst [[b [[condition bool]] [] [choose if condition [yes []] [no []]]] [yes [] [] [yes_done ret [[u64 \'1\']]]] [no [] [] [no_done ret [[u64 \'0\']]]]]] [fn cpu_cold [bool] [u64] CPUCold [[b [[condition bool]] [] [choose if condition [yes []] [no []]]] [yes [] [] [yes_done ret [[u64 \'1\']]]] [no [] [] [no_done ret [[u64 \'0\']]]]]] ']
+  [r_buffer_bytes c out original at [sub [len original] at]] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_ac_placement v [q:m] [
+  [let c [getm q 0]] [let raw [r_a_own q [r_ac_placement_source c] 0]] [let program [r_a_decode_program q raw]] [r_player_profile program 2] [let input [r_a_own q [r_application_inputs c] 5]] [let words [r_a_own q [r_application_branch_words program 2] 0]] [r_test c [both [eq [len words] 16] [lt [get64 words 0] [get64 words 8]]] 'application placement omitted sorted cold CPU if inventory']
+  [put64 [getm input 6] 8 1] [let training [r_a_native q input program 2]] [r_test c [eq [get64 [getm training 5] 8] 1] 'training placement mode missing'] [let key [r_a_own q [r_alloc c 8] 0]]
+  [for index 0 2 [[put64 key 0 [get64 words [mul index 8]]] [r_test c [eq [r_map_find c [getm training 6] key] [shl index 1]] 'training branches lost original sorted ordinals']]]
+  [put64 [getm input 6] 8 2] [let caught [r_refs c 1]] [let missing [attempt [r_a_native q input program 2] caught]] [r_ac_refused c caught 'invalid-input' 'feedback placement accepted missing cold branch rows']
+  [r_a_word c [getm input 8] 3] [r_a_word c [getm input 8] 9] [r_a_word c [getm input 8] 5] [r_a_word c [getm input 8] 5] [let feedback [r_a_native q input program 2]]
+  [put64 key 0 [get64 words 0]] [r_test c [eq [r_map_find c [getm feedback 6] key] 1] 'feedback more-frequent false arm not reversed'] [put64 key 0 [get64 words 8]] [r_test c [eq [r_map_find c [getm feedback 6] key] 2] 'feedback equal-frequency cold arm was reversed or reordered']
+  [let payload [r_a_own q [r_alloc c 8] 0]] [let product [r_a_player_product q input program 2 payload]] [r_verify_player_target program 2 [getm product 0] [getm product 1] [getm program 10] payload input]
+  [put64 [getm input 6] 8 0] [attempt [r_verify_player_target program 2 [getm product 0] [getm product 1] [getm program 10] payload input] caught] [r_ac_refused c caught 'divergence' 'feedback native layout accepted as ordinary original CPU layout']
+  [put64 [getm input 6] 8 1] [set product [r_a_player_product q input program 2 payload]] [r_verify_player_target program 2 [getm product 0] [getm product 1] [getm program 10] payload input]
+  [put64 [getm input 6] 8 0] [attempt [r_verify_player_target program 2 [getm product 0] [getm product 1] [getm program 10] payload input] caught] [r_ac_refused c caught 'divergence' 'training counter sites accepted as ordinary original CPU layout'] [drop caught] [ret]
+ ]]
+ [fn r_control_application_placement v [c:m] [[let q [r_a_scope c]] [let caught [r_refs c 1]] [attempt [r_ac_placement q] caught] [r_a_end q caught] [ret]]]
+])

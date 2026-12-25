@@ -5,6 +5,7 @@
   [r_fail c r_invalid 0 0 'selected package profile lacks a required bound member'] [return nil]
  ]]
  [fn r_source_bound u64 [c:m options:m] [
+  [if [r_bytes_equal [getm options 0] 'client/1'] [[return [r_client_source_bound c options]]]]
   [let target [getm options 0]] [let source [getm options 1]] [let product [getm options 2]] [let originals [r_originals_new c product]]
   [r_original_independent originals source] [let directory [eq [os_kind source] 2]] [let binding nil]
   [if directory [
@@ -12,11 +13,6 @@
    [set binding [r_source_binding_directory originals source target]]
   ] [
    [let raw [r_original_capture originals source 4194304]]
-   [if [r_bytes_equal target 'client/1'] [
-    [let parser [r_parse_record c raw 0]] [let root [r_root parser]]
-    [r_need c [both [eq [r_node_get parser root 48] 6] [r_bytes_equal [r_text parser [r_field parser root 'format']] 'trame.client/1']] r_invalid 0 0 'client source-bound requires its independent original descriptor']
-    [let ignored [r_field parser root 'service']] [set binding [r_source_binding_rows originals source raw parser [r_field parser root 'modules']]] [r_parser_drop parser]
-   ] [
     [if [both [r_bytes_equal target 'windows-x64'] [both [ge [len raw] 3] [eq [compare raw 0 '!1 ' 0 3] [cast i64 0]]]] [
      [let parser [r_parse_record c raw 0]] [let root [r_root parser]]
      [r_need c [both [eq [r_node_get parser root 48] 4] [r_bytes_equal [r_text parser [r_field parser root 'format']] 'trame.sources/1']] r_invalid 0 0 'Windows original source manifest format differs']
@@ -26,7 +22,6 @@
      [r_source_binding_part c binding raw [select [r_bytes_equal target 'web-app/1'] 8388608 4194304]]
      [if [r_s_one_of target 'rivo.fragments/1 rivo.chain/1'] [[putm binding 2 [r_source_fixed_descriptor c raw target]]] [[putm binding 2 [r_single_descriptor c target]]]]
     ]]
-   ]]
   ]]
   [if [ne [getm options 6] nil] [
    [let module [r_original_capture originals [getm options 6] 4194304]] [r_source_binding_part c binding module 8388608]

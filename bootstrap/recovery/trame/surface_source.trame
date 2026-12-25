@@ -1,0 +1,87 @@
+!s2 (name RecoverySurfaceSource decls [
+ [fn r_s_command v [surface:m parser:m node:u64 output:u64] [
+  [let c [getm surface 0]] [let graph [getm surface 1]] [let kernel [getm surface 2]] [let kp [getm kernel 2]] [let at [r_node_get parser node 8]]
+  [r_list parser node] [let count [r_node_get parser node 48]]
+  [r_need c [both [ge count 2] [r_bytes_equal [r_text parser [r_child parser node 0]] 'call']] r_invalid 0 at 'surface explicit call required']
+  [let ordinal [r_map_find c [getm kernel 9] [r_d_id c parser [r_child parser node 1]]]]
+  [r_need c [ne ordinal r_none] r_invalid 0 at 'surface call function missing']
+  [let target [getm [r_refvec_get c [getm kernel 10] ordinal] 0]] [let params [get64 target 8]]
+  [r_need c [both [eq [get64 target 0] output] [eq count [add params 2]]] r_invalid 0 at 'surface command signature differs']
+  [let command [r_alloc c [add 48 [mul params 16]]]] [r_refvec_push c [getm surface 5] command]
+  [put64 command 8 ordinal] [put64 command 32 at] [put64 command 40 params] [let loans 0]
+  [for index 0 params [
+   [let typ [r_k_type kernel [r_child kp [r_child kp [get64 target 24] index] 1]]]] [let operand [r_child parser node [add index 2]]] [let value 0]
+   [if [either [eq typ r_k_buffer] [eq typ r_k_view]] [
+    [set value [r_d_array graph parser operand]] [let bit [shl 1 value]]
+    [let mutable [eq [get64 [getm [r_d_item graph 7 value] 0] 0] 0]]
+    [r_need c [both [eq [and loans bit] 0] [either [ne typ r_k_buffer] mutable]] r_invalid 0 at 'surface command loans alias or write immutable input'] [set loans [or loans bit]]
+   ] [
+    [if [eq typ r_k_bool] [
+     [if [eq [r_node_get parser operand 0] r_boolean] [[set value [r_node_get parser operand 24]]] [
+      [let encoded [r_map_find c [getm kernel 7] [r_d_id c parser operand]]]
+      [r_need c [both [ne encoded r_none] [eq [and encoded 255] r_k_bool]] r_invalid 0 at 'surface command bool argument differs'] [set value [lsr encoded 8]]
+     ]]
+    ] [
+     [r_need c [eq typ r_k_word] r_invalid 0 at 'surface void parameter'] [set value [r_s_natural surface parser operand 0 2147483647]]
+    ]]
+   ]]
+   [put64 command [add 48 [mul index 16]] typ] [put64 command [add 56 [mul index 16]] value]
+  ]] [ret]
+ ]]
+ [fn r_s_read_into v [surface:m input:m] [
+  [let c [getm surface 0]] [putm surface 1 [r_device_read c [getm input 1] [getm input 3]]]
+  [let graph [getm surface 1]] [r_need c [r_d_surface graph] r_invalid 0 0 'surface requires !a2 root'] [r_s_cpu_aggregate surface]
+  [let parser [r_d_root_parser graph]] [let root [r_root parser]]
+  [r_s_command surface parser [r_field parser root 'init'] r_k_void]
+  [r_s_command surface parser [r_field parser root 'check'] r_k_word]
+  [r_s_command surface parser [r_field parser root 'bench'] r_k_word]
+  [let loop_node [r_field parser root 'loop']] [r_list parser loop_node] [let row [r_node_get parser loop_node 32]]
+  [while [ne row 0] [
+   [r_list parser row] [r_need c [gt [r_node_get parser row 48] 0] r_invalid 0 [r_node_get parser row 8] 'empty surface loop row']
+   [let op [r_text parser [r_child parser row 0]]]
+   [if [r_bytes_equal op 'call'] [[r_s_command surface parser row r_k_void]] [
+    [if [r_v2_member op 'idle quit'] [
+     [r_arity parser row 2] [let location [r_child parser row 1]] [r_arity parser location 2]
+     [let slot [r_d_array graph parser [r_child parser location 0]]]
+     [let cell [r_s_natural surface parser [r_child parser location 1] 0 [sub [get64 [getm [r_d_item graph 7 slot] 0] 8] 1]]]
+     [let command [r_alloc c 48]] [r_refvec_push c [getm surface 5] command]
+     [put64 command 0 [select [r_bytes_equal op 'idle'] 1 2]] [put64 command 16 slot] [put64 command 24 cell] [put64 command 32 [r_node_get parser row 8]]
+    ]]
+   ]] [set row [r_node_get parser row 56]]
+  ]]
+  [let state_node [r_field parser root 'state']] [r_list parser state_node] [let state_mask 0] [let item [r_node_get parser state_node 32]]
+  [while [ne item 0] [
+   [let slot [r_d_array graph parser item]] [let bit [shl 1 slot]]
+   [r_need c [both [eq [get64 [getm [r_d_item graph 7 slot] 0] 0] 0] [eq [and state_mask bit] 0]] r_invalid 0 [r_node_get parser item 8] 'surface state is repeated or immutable']
+   [set state_mask [or state_mask bit]] [set item [r_node_get parser item 56]]
+  ]]
+  [r_need c [ne state_mask 0] r_invalid 0 0 'surface gameplay state is empty'] [put64 [getm surface 4] 0 state_mask]
+  [let kernel [getm surface 2]] [let kp [getm kernel 2]] [let seen [r_s_own [getm surface 9] [r_alloc c [r_surface_cpu surface]] 0]]
+  [let claims [r_field parser root 'proofs']] [r_list parser claims] [set row [r_node_get parser claims 32]] [let total 0]
+  [while [ne row 0] [
+   [r_list parser row] [let count [r_node_get parser row 48]] [let at [r_node_get parser row 8]]
+   [r_need c [both [ge count 2] [le count 9]] r_invalid 0 at 'surface predicate requires1..8 axes']
+   [let ordinal [r_map_find c [getm kernel 9] [r_d_id c parser [r_child parser row 0]]]]
+   [r_need c [ne ordinal r_none] r_invalid 0 at 'surface predicate absent or duplicate'] [r_need c [eq [get8 seen ordinal] 0] r_invalid 0 at 'surface predicate absent or duplicate'] [put8 seen ordinal 1]
+   [let function [getm [r_refvec_get c [getm kernel 10] ordinal] 0]]
+   [r_need c [both [eq [get64 function 0] r_k_bool] [eq [add [get64 function 8] 1] count]] r_invalid 0 at 'surface predicate signature differs']
+   [let claim [r_alloc c 96]] [r_refvec_push c [getm surface 6] claim] [put64 claim 0 ordinal] [put64 claim 8 [sub count 1]] [let cases 1]
+   [for axis 0 [sub count 1] [
+    [let typ [r_k_type kernel [r_child kp [r_child kp [get64 function 24] axis] 1]]]]
+    [r_need c [eq typ r_k_word] r_invalid 0 at 'surface predicate axis not i32']
+    [let bound [r_s_natural surface parser [r_child parser row [add axis 1]] 1 8388608]]
+    [r_need c [le cases [div 8388608 bound]] r_invalid 0 at 'surface predicate rectangle exceeds8388608']
+    [set cases [mul cases bound]] [put64 claim [add 32 [mul axis 8]] bound]
+   ]]
+   [put64 claim 16 cases] [set total [add total cases]] [r_need c [le total 8388608] r_invalid 0 at 'surface predicate aggregate exceeds8388608'] [set row [r_node_get parser row 56]]
+  ]]
+  [r_s_release [getm surface 9] seen]
+  [r_need c [both [gt [r_refvec_len [getm surface 6]] 0] [le [r_refvec_len [getm surface 6]] 64]] r_invalid 0 0 'surface predicates outside1..64']
+  [if [ne [getm input 2] nil] [[if [ne [len [getm input 2]] 0] [[r_s_project surface [getm input 2] [getm input 3]]]]]]
+  [r_d_temps_clear graph] [ret]
+ ]]
+ [fn r_surface_read m [input:m] [
+  [let surface [r_s_new [getm input 0]]] [let caught [r_refs [getm input 0] 1]] [attempt [r_s_read_into surface input] caught]
+  [let problem [getm caught 0]] [drop caught] [if [ne problem nil] [[r_surface_drop surface] [raise problem]]] [return surface]
+ ]]
+])

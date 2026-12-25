@@ -1,0 +1,86 @@
+!s2 (name RecoverySurfaceValues decls [
+ [fn r_s_scope m [c:m] [[let scope [r_refs c 2]] [putm scope 0 c] [putm scope 1 [r_refvec c 8 250000]] [return scope]]]
+ [fn r_s_own m [scope:m owner:m kind:u64] [
+  [let c [getm scope 0]] [let record [r_refs c 2]] [putm record 0 [r_alloc c 8]] [put64 [getm record 0] 0 kind] [putm record 1 owner]
+  [r_refvec_push c [getm scope 1] record] [return owner]
+ ]]
+ [fn r_s_take u64 [scope:m owner:m] [
+  [let c [getm scope 0]] [let records [getm scope 1]] [let count [r_refvec_len records]]
+  [for back 0 count [
+   [let index [sub [sub count 1] back]] [let record [r_refvec_get c records index]]
+   [if [eq [getm record 1] owner] [
+    [let kind [get64 [getm record 0] 0]] [let last [sub count 1]]
+    [if [ne index last] [[r_refvec_set c records index [r_refvec_get c records last]]]]
+    [putm [getm records 1] last nil] [put64 [getm records 0] 0 last] [drop [getm record 0]] [drop record] [return kind]
+   ]]
+  ]]
+  [r_fail c r_internal 0 0 'surface temporary owner missing'] [return 0]
+ ]]
+ [fn r_s_dispose v [owner:m kind:u64] [
+  [if [eq kind 1] [[r_map_drop owner] [ret]]]
+  [if [eq kind 2] [[r_buffer_drop owner] [ret]]]
+  [if [eq kind 3] [[r_v2_drop owner] [ret]]]
+  [if [eq kind 4] [[r_refvec_drop owner] [ret]]]
+  [if [eq kind 5] [[r_parser_drop owner] [ret]]]
+  [if [eq kind 6] [[r_program_drop owner] [ret]]]
+  [if [eq kind 7] [[r_k_drop owner] [ret]]]
+  [if [eq kind 8] [[r_k_eval_drop owner] [ret]]]
+  [if [eq kind 9] [[r_kvm_workspace_drop owner] [ret]]]
+  [if [eq kind 10] [[r_vm_drop owner] [ret]]]
+  [if [eq kind 11] [[r_event_drop owner] [ret]]]
+  [if [eq kind 12] [[r_surface_drop owner] [ret]]]
+  [if [eq kind 13] [[r_surface_expansion_drop owner] [ret]]]
+  [if [eq kind 14] [[r_surface_replay_drop owner] [ret]]]
+  [if [eq kind 15] [[r_surface_coverage_drop owner] [ret]]]
+  [if [eq kind 16] [[r_surface_observation_drop owner] [ret]]]
+  [if [eq kind 17] [[r_s_eval_drop owner] [ret]]]
+  [if [eq kind 19] [[r_application_inputs_drop owner] [ret]]]
+  [drop owner] [ret]
+ ]]
+ [fn r_s_release v [scope:m owner:m] [[let kind [r_s_take scope owner]] [if [eq kind 18] [[r_application_parts_drop [getm scope 0] owner]] [[r_s_dispose owner kind]]] [ret]]]
+ [fn r_s_finish m [scope:m builder:m] [
+  [let bytes [r_s_own scope [r_bytes_copy [getm scope 0] [getm builder 1] 0 [r_buffer_len builder]] 0]] [r_s_release scope builder] [return bytes]
+ ]]
+ [fn r_s_scope_drop v [scope:m] [
+  [let c [getm scope 0]] [let records [getm scope 1]]
+  [while [gt [r_refvec_len records] 0] [[let record [r_refvec_get c records [sub [r_refvec_len records] 1]]] [r_s_release scope [getm record 1]]]]
+  [r_refvec_drop records] [drop scope] [ret]
+ ]]
+ [fn r_surface_cpu u64 [surface:m] [[return [r_refvec_len [getm [getm surface 2] 10]]]]]
+ [fn r_s_type_text m [typ:u64] [
+  [if [eq typ r_k_word] [[return 'i32']]] [if [eq typ r_k_bool] [[return 'bool']]]
+  [if [eq typ r_k_buffer] [[return 'buf']]] [if [eq typ r_k_view] [[return 'view']]] [return 'void']
+ ]]
+ [fn r_s_new m [c:m] [
+  [let source [r_refs c 10]] [putm source 0 c] [putm source 4 [r_alloc c 8]]
+  [putm source 5 [r_refvec c 4 250000]] [putm source 6 [r_refvec c 4 8388608]] [putm source 7 [r_words c 8 32768]] [putm source 9 [r_s_scope c]] [return source]
+ ]]
+ [fn r_surface_drop v [surface:m] [
+  [if [eq surface nil] [[ret]]] [let c [getm surface 0]] [r_s_scope_drop [getm surface 9]]
+  [if [ne [getm surface 2] nil] [[r_k_drop [getm surface 2]]]]
+  [if [ne [getm surface 3] nil] [[r_v2_drop [getm surface 3]]]]
+  [if [ne [getm surface 8] nil] [[r_v2_drop [getm surface 8]]]]
+  [for field 5 7 [[let rows [getm surface field]] [for index 0 [r_refvec_len rows] [[drop [r_refvec_get c rows index]]]] [r_refvec_drop rows]]]
+  [r_buffer_drop [getm surface 7]] [drop [getm surface 4]] [r_device_drop [getm surface 1]] [drop surface] [ret]
+ ]]
+ [fn r_s_natural u64 [surface:m parser:m node:u64 minimum:u64 maximum:u64] [
+  [let c [getm surface 0]] [let value 0]
+  [if [eq [r_node_get parser node 0] r_unsigned] [[set value [r_uint parser node]]] [
+   [let encoded [r_map_find c [getm [getm surface 2] 7] [r_d_id c parser node]]]
+   [r_need c [both [ne encoded r_none] [both [eq [and encoded 255] r_k_word] [le [lsr encoded 8] 2147483647]]] r_invalid 0 [r_node_get parser node 8] 'surface natural constant missing or negative']
+   [set value [lsr encoded 8]]
+  ]]
+  [r_need c [both [ge value minimum] [le value maximum]] r_invalid 0 [r_node_get parser node 8] 'surface natural outside bound'] [return value]
+ ]]
+ [fn r_s_signed i64 [c:m parser:m node:u64 minimum:i64 maximum:i64] [
+  [let negative -] [let magnitude 0] [let at [r_node_get parser node 8]]
+  [if [eq [r_node_get parser node 0] r_unsigned] [[set magnitude [r_uint parser node]]] [
+   [r_arity parser node 2] [let operand [r_child parser node 1]]
+   [r_need c [both [r_bytes_equal [r_text parser [r_child parser node 0]] 'neg'] [both [eq [r_node_get parser operand 0] r_unsigned] [ne [r_node_get parser operand 24] 0]]] r_invalid 0 at 'project signed value must be canonical, without negative zero']
+   [set magnitude [r_node_get parser operand 24]] [set negative +]
+  ]]
+  [r_need c [le magnitude 0x7fffffffffffffff] r_invalid 0 at 'project signed magnitude exceeds i64']
+  [let value [cast i64 magnitude]] [if negative [[set value [sub [cast i64 0] value]]]]
+  [r_need c [both [ge value minimum] [le value maximum]] r_invalid 0 at 'project signed value outside bound'] [return value]
+ ]]
+])

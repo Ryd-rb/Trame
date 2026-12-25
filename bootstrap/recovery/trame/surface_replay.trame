@@ -1,0 +1,96 @@
+!s2 (name RecoverySurfaceReplay decls [
+ [fn r_s_memory_drop v [memory:m] [[if [eq memory nil] [[ret]]] [for slot 0 [len memory] [[drop [getm memory slot]]]] [drop memory] [ret]]]
+ [fn r_s_replay_init v [replay:m] [
+  [let surface [getm replay 0]] [let c [getm surface 0]] [let graph [getm surface 1]] [let count [r_refvec_len [getm graph 7]]]
+  [putm replay 2 [r_s_eval [getm surface 2] r_none [getm replay 5]]]
+  [putm replay 3 [r_refs c count]] [putm replay 4 [r_refs c count]]
+  [for slot 0 count [[let extent [mul [get64 [getm [r_d_item graph 7 slot] 0] 8] 4]] [putm [getm replay 3] slot [r_alloc c extent]] [putm [getm replay 4] slot [r_alloc c extent]]]] [ret]
+ ]]
+ [fn r_surface_replay m [surface:m program:m coverage:m] [
+  [let c [getm surface 0]] [let replay [r_refs c 12]] [putm replay 0 surface] [putm replay 1 program] [putm replay 5 coverage] [putm replay 6 [r_alloc c 24]]
+  [let caught [r_refs c 1]] [attempt [r_s_replay_init replay] caught] [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_surface_replay_drop replay] [raise problem]]] [return replay]
+ ]]
+ [fn r_surface_replay_drop v [replay:m] [
+  [if [eq replay nil] [[ret]]]
+  [if [ne [getm replay 2] nil] [[r_s_eval_drop [getm replay 2]]]]
+  [r_s_memory_drop [getm replay 3]] [r_s_memory_drop [getm replay 4]] [r_s_memory_drop [getm replay 10]] [r_s_memory_drop [getm replay 11]]
+  [drop [getm replay 6]] [drop [getm replay 7]] [drop [getm replay 8]] [drop replay] [ret]
+ ]]
+ [fn r_s_compare_state v [replay:m] [
+  [let surface [getm replay 0]] [let c [getm surface 0]] [let mask [get64 [getm surface 4] 0]]
+  [for slot 0 [len [getm replay 3]] [
+   [if [ne [and mask [shl 1 slot]] 0] [
+    [let original [getm [getm replay 3] slot]] [let expanded [getm [getm replay 4] slot]]
+    [r_need c [eq [len original] [len expanded]] r_internal slot 0 'surface state extent changed']
+    [if [ne [compare original 0 expanded 0 [len original]] [cast i64 0]] [
+     [for cell 0 [div [len original] 4] [
+      [if [ne [get32 original [mul cell 4]] [get32 expanded [mul cell 4]]] [[r_fail c r_divergence slot cell 'original and serialized gameplay words differ']]]
+     ]]
+    ]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_s_call_into v [replay:m command:m fuel:u64 scope:m] [
+  [let surface [getm replay 0]] [let c [getm surface 0]] [let program [getm replay 1]] [let ordinal [get64 command 8]]
+  [r_need c [eq [get64 command 0] 0] r_internal 0 0 'surface call on flow command']
+  [let sink [r_s_own scope [r_event_sink c 0] 11]] [let vm [r_s_own scope [r_vm_new program sink fuel] 10]] [putm vm 6 nil]
+  [let count [get64 command 40]] [let arguments [r_s_own scope [r_alloc c [mul count 16]] 0]] [let source_arguments [r_s_own scope [r_alloc c [mul count 8]] 0]] [let reads 0] [let writes 0]
+  [for index 0 count [
+   [let typ [get64 command [add 48 [mul index 16]]]] [let value [get64 command [add 56 [mul index 16]]]]
+   [if [either [eq typ r_k_buffer] [eq typ r_k_view]] [[set reads [or reads [shl 1 value]]] [if [eq typ r_k_buffer] [[set writes [or writes [shl 1 value]]]]] [put64 arguments [add [mul index 16] 8] value]] [[put64 arguments [mul index 16] value]]]
+   [put64 source_arguments [mul index 8] [r_k_pack typ value]]
+  ]]
+  [for slot 0 [len [getm replay 4]] [
+   [let bytes [getm [getm replay 4] slot]] [let region_bytes [r_s_own scope [r_bytes_copy c bytes 0 [len bytes]] 0]] [let marks [r_s_own scope [r_alloc c [len bytes]] 0]] [fill marks 0 1 [len marks]]
+   [let readable [ne [and reads [shl 1 slot]] 0]] [let writable [ne [and writes [shl 1 slot]] 0]]
+   [let identity [r_vm_region_add vm region_bytes 4 readable writable [select readable [len bytes] 0] [select writable [len bytes] 0] marks]]
+  ]]
+  [r_s_vm_run replay vm ordinal arguments] [let state [getm vm 1]] [let fault [get64 state 0]] [let word [get64 state 16]] [let completed [get64 state 8]]
+  [if [either [eq fault 2] [eq fault 3]] [[r_fail c r_unsupported ordinal word 'surface CPU replay exhausted fuel/storage']]]
+  [if [ne fault 0] [[r_fail_named c r_invalid 'surface-fault' ordinal word 'serialized CPU replay faults']]]
+  [let target [getm [r_refvec_get c [getm [getm surface 2] 10] ordinal] 0]] [let returned 0]
+  [if [eq [get64 target 0] r_k_void] [[r_need c [eq [get64 state 56] 0] r_invalid 0 0 'surface void command returned values']] [
+   [let okay [eq [get64 state 56] 1]]
+   [if okay [[set okay [both [eq [get64 [getm vm 9] 0] 10] [both [eq [get64 [getm vm 10] 8] 0] [le [get64 [getm vm 10] 0] 0xffffffff]]]]]]
+   [r_need c okay r_invalid 0 0 'surface CPU result is not i32'] [set returned [get64 [getm vm 10] 0]]
+  ]]
+  [for slot 0 [len [getm replay 4]] [[let bytes [getm [getm replay 4] slot]] [let region [r_refvec_get c [getm vm 5] slot]] [copy bytes 0 [getm region 1] 0 [len bytes]]]]
+  [let allowance r_none] [if [lt completed [div r_none 8388608]] [[set allowance [mul [add completed 1] 8388608]]]] [r_k_work_allowance [getm replay 2] allowance]
+  [let original [r_s_invoke [getm replay 2] ordinal source_arguments [getm replay 3]]]
+  [if [ne [r_k_value original] returned] [[r_fail c r_divergence ordinal 0 'original and serialized command returns differ']]]
+  [r_s_compare_state replay] [put64 [getm replay 6] 8 returned] [put64 [getm replay 6] 16 [sub fuel completed]] [ret]
+ ]]
+ [fn r_s_call v [replay:m command:m fuel:u64] [
+  [let c [getm [getm replay 0] 0]] [let scope [r_s_scope c]] [let caught [r_refs c 1]] [attempt [r_s_call_into replay command fuel scope] caught]
+  [let problem [getm caught 0]] [drop caught] [r_s_scope_drop scope] [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+ [fn r_s_event_word v [replay:m offset:u64 value:u64] [
+  [let surface [getm replay 0]] [let c [getm surface 0]] [let slot [get64 [getm [getm surface 1] 1] 8]] [let bytes [getm [getm replay 3] slot]]
+  [r_need c [lt offset [div [len bytes] 4]] r_internal slot offset 'surface event update outside fixed packet']
+  [put32 bytes [mul offset 4] [and value 0xffffffff]] [put32 [getm [getm replay 4] slot] [mul offset 4] [and value 0xffffffff]] [ret]
+ ]]
+ [fn r_s_fresh v [replay:m seed:u64 which:u64] [
+  [for slot 0 [len [getm replay 3]] [[let a [getm [getm replay 3] slot]] [let b [getm [getm replay 4] slot]] [fill a 0 0 [len a]] [fill b 0 0 [len b]]]]
+  [r_s_event_word replay 0 1920] [r_s_event_word replay 1 1080] [r_s_event_word replay 2 8333] [r_s_event_word replay 3 seed]
+  [r_s_event_word replay 11 1] [r_s_event_word replay 15 which] [ret]
+ ]]
+ [fn r_s_emission v [replay:m native:m state:b] [
+  [let fields [getm replay 6]] [r_s_observation_number native [get64 fields 8] 4] [r_s_observation_number native [get64 fields 16] 8]
+  [if state [[let mask [get64 [getm [getm replay 0] 4] 0]]
+   [for slot 0 [len [getm replay 3]] [[if [ne [and mask [shl 1 slot]] 0] [[let bytes [getm [getm replay 3] slot]] [r_s_observation_bytes native bytes 0 [len bytes]]]]]]
+  ]] [ret]
+ ]]
+ [fn r_surface_frame v [replay:m] [
+  [let surface [getm replay 0]] [let c [getm surface 0]] [let commands [getm surface 5]] [let remaining 4000000000]
+  [for index 3 [r_refvec_len commands] [
+   [let command [r_refvec_get c commands index]]
+   [if [eq [get64 command 0] 0] [[r_s_call replay command remaining] [set remaining [get64 [getm replay 6] 16]]] [
+    [let slot [get64 command 16]] [let offset [mul [get64 command 24] 4]] [let a [get32 [getm [getm replay 3] slot] offset]] [let b [get32 [getm [getm replay 4] slot] offset]]
+    [r_need c [eq a b] r_divergence slot [get64 command 24] 'original and serialized flow test differs']
+    [r_surface_observe [getm replay 5] r_none [get64 command 32] [ne a 0]]
+    [if [ne a 0] [[put64 [getm replay 6] 8 [select [eq [get64 command 0] 1] 2 3]] [put64 [getm replay 6] 16 remaining] [ret]]]
+   ]]
+  ]] [put64 [getm replay 6] 8 1] [put64 [getm replay 6] 16 remaining] [ret]
+ ]]
+])

@@ -1,0 +1,52 @@
+!s2 (name RecoverySurfaceObservation decls [
+ [fn r_surface_observation m [c:m source:m] [
+  [let observation [r_refs c 5]] [putm observation 0 c] [putm observation 1 [r_alloc c 56]]
+  [putm observation 2 [r_alloc c 65536]] [putm observation 3 source] [putm observation 4 [r_alloc c 8]]
+  [put64 [getm observation 1] 32 65536] [put64 [getm observation 1] 40 r_none] [return observation]
+ ]]
+ [fn r_surface_observation_drop v [observation:m] [[drop [getm observation 1]] [drop [getm observation 2]] [drop [getm observation 4]] [drop observation] [ret]]]
+ [fn r_s_observation_fill u64 [observation:m] [
+  [let c [getm observation 0]] [let fields [getm observation 1]] [let cursor [get64 fields 8]] [let count [get64 fields 16]]
+  [r_need c [eq [get64 fields 48] 0] r_internal 0 [get64 fields 0] 'native observation cannot resume after failure or completion']
+  [if [lt cursor count] [[return [sub count cursor]]]]
+  [let source [getm observation 3]] [let received 0]
+  [if [eq source nil] [[set received [os_input [getm observation 2] 0 65536]]] [
+   [let position [get64 fields 24]] [let failure_at [get64 fields 40]]
+   [if [eq position failure_at] [[set received r_none]] [
+    [set received [r_min 65536 [r_min [sub [len source] position] [get64 fields 32]]]]
+    [if [ne failure_at r_none] [[set received [r_min received [sub failure_at position]]]]]
+    [copy [getm observation 2] 0 source position received] [put64 fields 24 [add position received]]
+   ]]
+  ]]
+  [if [either [eq received r_none] [gt received 65536]] [[put64 fields 48 1] [r_fail c r_io 0 [get64 fields 0] 'native observation input failed']]]
+  [put64 fields 8 0] [put64 fields 16 received] [return received]
+ ]]
+ [fn r_s_observation_bytes v [observation:m expected:m first:u64 count:u64] [
+  [let c [getm observation 0]] [let fields [getm observation 1]]
+  [r_need c [both [le first [len expected]] [le count [sub [len expected] first]]] r_internal 0 first 'native expected bytes outside owner']
+  [r_need c [le count [sub r_none [get64 fields 0]]] r_unsupported 0 [get64 fields 0] 'native observation position exceeds u64'] [let matched 0]
+  [while [lt matched count] [
+   [let available [r_s_observation_fill observation]]
+   [if [eq available 0] [[put64 fields 48 1] [r_fail c r_divergence 0 [get64 fields 0] 'native observation truncated']]]
+   [let take [r_min available [sub count matched]]] [let cursor [get64 fields 8]] [let bytes [getm observation 2]]
+   [if [eq [compare bytes cursor expected [add first matched] take] [cast i64 0]] [
+    [put64 fields 8 [add cursor take]] [put64 fields 0 [add [get64 fields 0] take]] [set matched [add matched take]]
+   ] [
+    [let same 0] [while [both [lt same take] [eq [get8 bytes [add cursor same]] [get8 expected [add [add first matched] same]]]] [[set same [add same 1]]]]
+    [put64 fields 8 [add cursor [add same 1]]] [put64 fields 0 [add [get64 fields 0] same]] [put64 fields 48 1]
+    [r_fail c r_divergence 0 [get64 fields 0] 'first native observation byte differs']
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_s_observation_number v [observation:m value:u64 width:u64] [
+  [r_need [getm observation 0] [le width 8] r_internal 0 width 'native observation scalar exceeds u64']
+  [put64 [getm observation 4] 0 value] [r_s_observation_bytes observation [getm observation 4] 0 width] [ret]
+ ]]
+ [fn r_s_observation_end v [observation:m] [
+  [let fields [getm observation 1]] [if [ne [r_s_observation_fill observation] 0] [
+   [put64 fields 8 [add [get64 fields 8] 1]] [put64 fields 48 1]
+   [r_fail [getm observation 0] r_divergence 0 [get64 fields 0] 'native observation contains trailing bytes']
+  ]]
+  [put64 fields 48 2] [ret]
+ ]]
+])

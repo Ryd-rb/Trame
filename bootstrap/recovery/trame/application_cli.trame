@@ -1,0 +1,16 @@
+!s2 (name RecoveryApplicationCLI decls [
+ [fn r_a_cli_file m [q:m argument:u64 maximum:u64] [[return [r_a_own q [r_file_read [getm q 0] [os_arg argument] maximum] 0]]]]
+ [fn r_a_cli_run u64 [q:m command:m] [
+  [let c [getm q 0]]
+  [if [r_bytes_equal command 'application-bound'] [[if [ne [os_argc] 6] [[r_usage c]]] [return [r_application_bound c [os_arg 2] [os_arg 3] [os_arg 4] [os_arg 5]]]]]
+  [if [r_bytes_equal command 'application-feedback'] [[if [ne [os_argc] 8] [[r_usage c]]] [return [r_application_feedback c [os_arg 2] [os_arg 3] [os_arg 4] [os_arg 5] [os_arg 6] [os_arg 7]]]]]
+  [let training [r_bytes_equal command 'application-training']] [if [ne [os_argc] [select training 8 9]] [[r_usage c]]]
+  [let sources [r_a_cli_file q 2 20971520]] [let lengths [r_a_cli_file q 3 4194304]]
+  [if training [[let descriptor [r_a_cli_file q 4 4194304]] [let player [r_a_cli_file q 5 4194304]] [let linked [r_a_cli_file q 6 4194304]] [let feedback [r_a_cli_file q 7 4194304]] [return [r_application_training c sources lengths descriptor player linked feedback]]]]
+  [let player [r_a_cli_file q 4 4194304]] [let linked [r_a_cli_file q 5 4194304]] [let image [r_a_cli_file q 6 67108864]] [let locations [r_a_cli_file q 7 16777216]] [let origins [r_a_cli_file q 8 4194304]] [let parts [r_a_own q [r_application_parts c sources lengths] 6]] [let input [r_a_own q [r_bound_application_inputs c parts player] 5]] [r_verify_application_target input linked player image locations origins] [return 0]
+ ]]
+ [fn r_application_cli b [c:m command:m] [
+  [if [not [r_s_one_of command 'application-bound application-training application-target application-feedback']] [[return -]]]
+  [let q [r_a_scope c]] [let caught [r_refs c 1]] [let count [attempt [r_a_cli_run q command] caught]] [r_a_end q caught] [r_success c [select [r_bytes_equal command 'application-target'] 'application-native-correspondence' command] count] [return +]
+ ]]
+])

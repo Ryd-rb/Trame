@@ -1,0 +1,21 @@
+!s2 (name RecoveryControlPackageClient decls [
+ [fn r_control_package_client v [c:m] [
+  [let snapshot [r_cc_snapshot c]] [let files [getm snapshot 2]] [let selected [getm files 9]]
+  [let originals [r_refs c 3]] [putm originals 0 [getm files 0]] [putm originals 1 [getm files 1]] [putm originals 2 selected]
+  [let caught [r_refs c 1]]
+  [r_check_selected_snapshot c snapshot originals selected]
+  [r_check_selected_snapshot c snapshot nil selected]
+  [attempt [r_check_package_snapshot c snapshot originals] caught]
+  [r_cp_refused c caught 'unsupported' 'unselected package entry silently trusted packaged client descriptor']
+  [let configured [r_cc_descriptor c [r_cc_source] +]]
+  [attempt [r_check_selected_snapshot c snapshot originals configured] caught]
+  [r_cp_refused c caught 'divergence' 'selected package entry lost externally chosen service authority'] [drop configured]
+  [let image [getm files 7]] [let changed [r_bytes_copy c image 0 [len image]]]
+  [put8 changed 0 [xor [get8 changed 0] 1]] [putm files 7 changed] [r_cc_refresh_manifest c snapshot]
+  [attempt [r_check_selected_snapshot c snapshot originals selected] caught]
+  [r_test c [ne [getm caught 0] nil] 'self-consistent client manifest bypassed independent target checking']
+  [putm files 7 image] [drop changed] [r_cc_refresh_manifest c snapshot]
+  [r_check_selected_snapshot c snapshot originals selected]
+  [drop originals] [drop caught] [r_cc_snapshot_drop snapshot] [ret]
+ ]]
+])

@@ -1,0 +1,50 @@
+!s2 (name RecoveryApplicationPlayer decls [
+ [fn r_player_profile v [program:m cpu:u64] [
+  [let c [getm program 0]] [let count [r_refvec_len [getm program 4]]] [let entry [get64 [getm program 6] 0]]
+  [r_need c [both [lt cpu count] [both [le cpu 1024] [ge entry cpu]]] r_invalid 0 0 'application CPU/runtime declaration scope invalid'] [let submits 0] [let players 0]
+  [for index 0 count [
+   [let function [r_function program index]] [let at [r_function_begin function]] [let contract [getm function 2]]
+   [if [r_bytes_equal contract 'WinSubmitV1'] [
+    [set submits [add submits 1]] [r_need c [both [eq index cpu] [r_bytes_equal [getm function 1] 'wp_reply']] r_invalid 0 at 'WinSubmitV1 is not first original runtime function']
+    [r_need c [both [eq [len [getm function 3]] 8] [eq [len [getm function 4]] 8]] r_invalid 0 at 'WinSubmitV1 tuple differs'] [r_need c [both [eq [get64 [getm function 3] 0] 2] [eq [get64 [getm function 4] 0] 6]] r_invalid 0 at 'WinSubmitV1 type differs']
+   ]]
+   [if [r_bytes_equal contract 'WinPlayerV1'] [
+    [set players [add players 1]] [r_need c [both [eq index entry] [r_bytes_equal [getm function 1] 'wp_main']] r_invalid 0 at 'WinPlayerV1 is not original runtime entry']
+    [r_need c [both [eq [len [getm function 3]] 24] [eq [len [getm function 4]] 8]] r_invalid 0 at 'WinPlayerV1 tuple differs'] [for arg 0 3 [[r_need c [eq [get64 [getm function 3] [mul arg 8]] 2] r_invalid 0 at 'WinPlayerV1 input type differs']]] [r_need c [eq [get64 [getm function 4] 0] 5] r_invalid 0 at 'WinPlayerV1 result differs']
+   ]]
+   [if [lt index cpu] [
+    [for bi 0 [r_refvec_len [getm function 6]] [
+     [let block [r_block program function bi]]
+     [for ii 0 [r_refvec_len [getm block 3]] [
+      [let ins [r_refvec_get c [getm block 3] ii]]
+      [if [eq [get64 [getm ins 0] r_ins_opcode] 33] [
+       [let callee [get64 [getm ins 0] r_ins_qualifier]] [r_need c [both [lt callee index] [lt callee cpu]] r_invalid 0 [get64 [getm ins 0] r_ins_begin] 'CPU function calls a later definition or runtime service']
+      ]]
+     ]]
+    ]]
+   ]]
+  ]] [r_need c [both [eq submits 1] [eq players 1]] r_invalid 0 0 'application runtime service contracts not unique'] [ret]
+ ]]
+ [fn r_a_symbol_group u64 [c:m bytes:m base:u64 index:u64 library:u64 names:m] [
+  [let at 0] [let slot index] [while [lt at [len names]] [[let begin at] [while [both [lt at [len names]] [ne [get8 names at] 32]] [[set at [add at 1]]]] [let size [sub at begin]] [r_need c [both [le library 6] [both [gt size 0] [le size 62]]] r_internal 0 begin 'player symbol record outside fixed limits']
+   [let row [add base [mul slot 64]]] [r_need c [le [add row 64] [len bytes]] r_internal 0 row 'player service row exceeds storage'] [put8 bytes row library] [copy bytes [add row 1] names begin size] [set slot [add slot 1]] [set at [add at 1]]
+  ]] [return slot]
+ ]]
+ [fn r_player_symbols v [c:m bytes:m base:u64] [
+  [let slot [r_a_symbol_group c bytes base 0 1 'DefWindowProcW']] [set slot [r_a_symbol_group c bytes base slot 4 'vkGetInstanceProcAddr vkGetDeviceProcAddr']]
+  [set slot [r_a_symbol_group c bytes base slot 0 'WriteFile QueryPerformanceCounter QueryPerformanceFrequency GetSystemTimePreciseAsFileTime Sleep GetLastError CreateFileW CloseHandle FlushFileBuffers GetStdHandle CreateDirectoryW CreateMutexW ReleaseMutex GetTickCount64']]
+  [set slot [r_a_symbol_group c bytes base slot 1 'MessageBoxW SetProcessDpiAwarenessContext LoadCursorW RegisterClassW GetSystemMetrics CreateWindowExW ShowWindow DestroyWindow IsIconic GetClientRect PeekMessageW TranslateMessage DispatchMessageW GetActiveWindow GetPointerInfo ScreenToClient GetMessageExtraInfo SetCapture TrackMouseEvent ReleaseCapture UpdateWindow SetWindowTextW InvalidateRect GetDC ReleaseDC']]
+  [set slot [r_a_symbol_group c bytes base slot 2 'CreateCompatibleDC DeleteDC CreateDIBSection SelectObject DeleteObject CreateFontIndirectW SetBkMode SetTextColor GetTextExtentPoint32W TextOutW GdiFlush GetTextMetricsW']]
+  [set slot [r_a_symbol_group c bytes base slot 3 'XInputGetState']] [set slot [r_a_symbol_group c bytes base slot 4 'vkCreateInstance vkEnumerateInstanceLayerProperties vkEnumerateInstanceExtensionProperties']]
+  [set slot [r_a_symbol_group c bytes base slot 5 'vkDestroyInstance vkCreateWin32SurfaceKHR vkDestroySurfaceKHR vkCreateDebugUtilsMessengerEXT vkDestroyDebugUtilsMessengerEXT vkEnumeratePhysicalDevices vkGetPhysicalDeviceProperties vkGetPhysicalDeviceFeatures2 vkGetPhysicalDeviceQueueFamilyProperties vkGetPhysicalDeviceSurfaceSupportKHR vkGetPhysicalDeviceSurfaceCapabilitiesKHR vkGetPhysicalDeviceSurfaceFormatsKHR vkGetPhysicalDeviceFormatProperties vkGetPhysicalDeviceMemoryProperties vkEnumerateDeviceExtensionProperties vkCreateDevice']]
+  [set slot [r_a_symbol_group c bytes base slot 6 'vkDestroyDevice vkGetDeviceQueue vkDeviceWaitIdle vkQueueWaitIdle vkCreateSwapchainKHR vkDestroySwapchainKHR vkGetSwapchainImagesKHR vkAcquireNextImageKHR vkQueuePresentKHR vkQueueSubmit vkCreateImage vkDestroyImage vkGetImageMemoryRequirements vkBindImageMemory vkCreateImageView vkDestroyImageView vkCreateBuffer vkDestroyBuffer vkGetBufferMemoryRequirements vkBindBufferMemory vkAllocateMemory vkFreeMemory vkMapMemory vkUnmapMemory vkCreateSampler vkDestroySampler vkCreateShaderModule vkDestroyShaderModule vkCreatePipelineLayout vkDestroyPipelineLayout vkCreateGraphicsPipelines vkCreateComputePipelines vkDestroyPipeline vkCreateDescriptorSetLayout vkDestroyDescriptorSetLayout vkCreateDescriptorPool vkDestroyDescriptorPool vkAllocateDescriptorSets vkUpdateDescriptorSets vkCreateCommandPool vkDestroyCommandPool vkAllocateCommandBuffers vkFreeCommandBuffers vkResetCommandBuffer vkBeginCommandBuffer vkEndCommandBuffer vkCmdPipelineBarrier2 vkCmdCopyBuffer vkCmdCopyBufferToImage vkCmdFillBuffer vkCmdBlitImage vkCmdBindDescriptorSets vkCmdBindPipeline vkCmdDispatch vkCmdDispatchIndirect vkCmdBeginRendering vkCmdEndRendering vkCmdSetViewport vkCmdSetScissor vkCmdDraw vkCmdDrawIndirect vkCreateFence vkDestroyFence vkWaitForFences vkResetFences vkCreateSemaphore vkDestroySemaphore vkCreateQueryPool vkDestroyQueryPool vkCmdResetQueryPool vkCmdWriteTimestamp2 vkGetQueryPoolResults vkGetShaderInfoAMD vkGetPipelineExecutablePropertiesKHR vkGetPipelineExecutableStatisticsKHR vkGetPipelineExecutableInternalRepresentationsKHR vkResetCommandPool']]
+  [set slot [r_a_symbol_group c bytes base slot 5 'vkGetPhysicalDeviceMemoryProperties2']] [r_need c [eq slot 152] r_internal 0 slot 'normative player symbol count differs'] [ret]
+ ]]
+ [fn r_player_container m [c:m guest_end:u64 payload_size:u64] [
+  [r_need c [both [ge guest_end 0x5000] [both [le guest_end 67108864] [both [ge payload_size 8] [le payload_size 67108864]]]] r_unsupported 0 guest_end 'application complete PE exceeds bounded initialized image']
+  [let text_end [add guest_end 768]] [let base [mul [div [add text_end 4095] 4096] 4096]] [let virtual_size [add 0x6000 payload_size]] [let raw [mul [div [add virtual_size 4095] 4096] 4096]] [let data [add base raw]] [r_need c [le data 67108864] r_unsupported 0 guest_end 'application complete PE exceeds bounded initialized image']
+  [let bytes [r_pe_prefix c text_end -]] [r_pe_put c bytes 0x86 2 4] [r_pe_put c bytes 0xa0 4 [add 0x1000 raw]] [r_pe_put c bytes 0xa4 4 0x1c210000] [r_pe_put c bytes 0xd0 4 [add data 0x1c210000]] [r_pe_put c bytes 0x16c 4 56] [fill bytes 0x1d8 0 80]
+  [r_pe_section c bytes 2 '.app' virtual_size base raw base 0x40000040] [r_pe_section c bytes 3 '.data' 0x1c210000 data 0 0 0xc0000080]
+  [for index 0 6 [[let name 'ExitProcess'] [if [eq index 1] [[set name 'GetStdHandle']]] [if [eq index 2] [[set name 'WriteFile']]] [if [eq index 3] [[set name 'GetCommandLineW']]] [if [eq index 4] [[set name 'LoadLibraryExW']]] [if [eq index 5] [[set name 'GetProcAddress']]] [let at [add 0x1300 [mul index 32]]] [r_pe_put c bytes [add 0x1100 [mul index 8]] 8 at] [r_pe_put c bytes [add 0x1200 [mul index 8]] 8 at] [fill bytes at 0 32] [copy bytes [add at 2] name 0 [len name]]]] [r_pe_put c bytes 0x1d1c 4 guest_end] [return bytes]
+ ]]
+])

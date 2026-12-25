@@ -1,0 +1,60 @@
+!s2 (name RecoveryApplicationValues decls [
+ [fn r_a_scope m [c:m] [[let q [r_refs c 2]] [putm q 0 c] [putm q 1 [r_refvec c 8 262144]] [return q]]]
+ [fn r_a_own m [q:m value:m kind:u64] [
+  [let c [getm q 0]] [let record [r_refs c 2]] [putm record 0 [r_alloc c 8]] [put64 [getm record 0] 0 kind] [putm record 1 value] [r_refvec_push c [getm q 1] record] [return value]
+ ]]
+ [fn r_a_forget v [q:m value:m] [
+  [let c [getm q 0]] [let records [getm q 1]] [let count [r_refvec_len records]]
+  [for back 0 count [[let index [sub [sub count 1] back]] [let record [r_refvec_get c records index]] [if [eq [getm record 1] value] [
+   [let last [sub count 1]] [if [ne index last] [[r_refvec_set c records index [r_refvec_get c records last]]]] [putm [getm records 1] last nil] [put64 [getm records 0] 0 last] [drop [getm record 0]] [drop record] [ret]
+  ]]]] [r_need c - r_internal 0 0 'application owner missing'] [ret]
+ ]]
+ [fn r_a_clear v [q:m] [
+  [let c [getm q 0]] [let records [getm q 1]]
+  [while [gt [r_refvec_len records] 0] [
+   [let record [r_refvec_get c records [sub [r_refvec_len records] 1]]] [let value [getm record 1]] [let kind [get64 [getm record 0] 0]] [r_a_forget q value]
+   [if [eq kind 0] [[drop value]] [
+    [if [eq kind 1] [[r_buffer_drop value]] [
+     [if [eq kind 2] [[r_refvec_drop value]] [
+      [if [eq kind 3] [[r_parser_drop value]] [
+       [if [eq kind 4] [[r_program_drop value]] [
+        [if [eq kind 5] [[r_application_inputs_drop value]] [
+         [if [eq kind 6] [[r_application_parts_drop c value]] [
+          [if [eq kind 7] [[r_map_drop value]] [
+           [if [eq kind 8] [[r_buffer_drop [getm value 1]] [r_buffer_drop [getm value 2]] [r_native_drop value]] [
+            [if [eq kind 9] [[r_device_drop value]] [
+             [if [eq kind 10] [[r_surface_drop value]] [
+              [if [eq kind 11] [[r_package_drop value]] [
+               [if [eq kind 12] [[r_originals_drop value]] [[r_v2_drop value]]]
+              ]]
+             ]]
+            ]]
+           ]]
+          ]]
+         ]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]] [r_refvec_drop records] [drop q] [ret]
+ ]]
+ [fn r_a_end v [q:m caught:m] [[let problem [getm caught 0]] [drop caught] [r_a_clear q] [if [ne problem nil] [[raise problem]]] [ret]]]
+ [fn r_a_finish m [q:m buffer:m] [[let value [r_a_own q [r_bytes_copy [getm q 0] [getm buffer 1] 0 [r_buffer_len buffer]] 0]] [r_a_forget q buffer] [r_buffer_drop buffer] [return value]]]
+ [fn r_a_word v [c:m vector:m value:u64] [[let index [r_words_push c vector value]] [ret]]]
+ [fn r_a_fields v [p:m root:u64 names:m count:u64] [
+  [let c [getm p 4]] [r_need c [both [eq [r_node_get p root 0] r_record] [eq [r_node_get p root 48] [mul count 2]]] r_invalid 0 [r_node_get p root 8] 'application descriptor field set differs']
+  [for index 0 count [[let field [r_field p root [getm names index]]]]] [ret]
+ ]]
+ [fn r_a_field_names m [q:m mode:u64] [
+  [let names [r_a_own q [r_refs [getm q 0] [select [eq mode 2] 5 2]] 0]] [putm names 0 'format'] [putm names 1 [select [eq mode 0] 'unit' 'runs']]
+  [if [eq mode 2] [[putm names 1 'source'] [putm names 2 'sizes'] [putm names 3 'runs'] [putm names 4 'branches']]] [return names]
+ ]]
+ [fn r_a_stem v [c:m stem:m] [
+  [r_need c [both [r_identifier stem] [le [len stem] 64]] r_invalid 0 0 'selected source stem is not an ASCII identifier']
+  [let lower [r_descriptor_path_key c stem]] [let reserved [r_s_one_of lower 'con prn aux nul']]
+  [if [eq [len lower] 4] [[let prefix [slice lower 0 3]] [set reserved [either reserved [both [r_s_one_of prefix 'com lpt'] [both [ge [get8 lower 3] 49] [le [get8 lower 3] 57]]]]] [drop prefix]]]
+  [drop lower] [r_need c [not reserved] r_invalid 0 0 'selected source is a Windows device alias'] [ret]
+ ]]
+])

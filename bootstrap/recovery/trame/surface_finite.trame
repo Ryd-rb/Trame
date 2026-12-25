@@ -1,0 +1,53 @@
+!s2 (name RecoverySurfaceFinite decls [
+ [fn r_s_finite_closure v [surface:m program:m ordinal:u64 visited:m] [
+  [let c [getm surface 0]] [r_need c [lt ordinal [r_surface_cpu surface]] r_invalid 0 0 'surface predicate calls runtime']
+  [if [ne [get8 visited ordinal] 0] [[ret]]] [put8 visited ordinal 1] [let function [r_function program ordinal]] [let at [r_function_begin function]]
+  [for index 0 [div [len [getm function 3]] 8] [[r_need c [ne [get64 [getm function 3] [mul index 8]] 2] r_invalid 0 at 'surface finite closure has pointer signature']]]
+  [for block_index 0 [r_refvec_len [getm function 6]] [
+   [let block [r_block program function block_index]] [r_need c [le [get64 [getm block 0] r_block_registers] 512] r_invalid 0 at 'surface finite block exceeds512 locals']
+   [for index 0 [r_refvec_len [getm block 3]] [
+    [let fields [getm [r_refvec_get c [getm block 3] index] 0]] [let opcode [get64 fields r_ins_opcode]]
+    [r_need c [not [either [eq opcode 31] [eq opcode 32]]] r_invalid 0 [get64 fields r_ins_begin] 'surface finite closure has memory access']
+    [if [eq opcode 33] [[r_s_finite_closure surface program [get64 fields r_ins_qualifier] visited]]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_s_finite_into v [q:m] [
+  [let surface [getm q 0]] [let c [getm surface 0]] [let program [getm q 1]] [let native [getm q 2]] [let scope [getm q 4]] [let kernel [getm surface 2]]
+  [r_kc_check kernel program 'K_' +]
+  [let original [r_s_own scope [r_s_eval kernel 4000000000 [getm q 3]] 17]] [putm q 7 original]
+  [let workspace [r_s_own scope [r_kvm_workspace program] 9]] [putm q 6 workspace] [let total 0]
+  [for claim_index 0 [r_refvec_len [getm surface 6]] [
+   [let claim [r_refvec_get c [getm surface 6] claim_index]] [let ordinal [get64 claim 0]] [let axes [get64 claim 8]] [let cases [get64 claim 16]]
+   [let bounds [r_s_own scope [slice claim 32 [mul axes 8]] 0]] [let source_arguments [r_s_own scope [r_alloc c [mul axes 8]] 0]]
+   [r_need c [eq [r_s_eval_prove original ordinal bounds source_arguments] cases] r_invalid 0 0 'surface original predicate case count differs']
+   [r_s_release scope source_arguments]
+   [let visited [r_s_own scope [r_alloc c [r_surface_cpu surface]] 0]] [r_s_finite_closure surface program ordinal visited] [r_s_release scope visited]
+   [if [ne native nil] [[r_s_observation_number native ordinal 8] [r_s_observation_number native axes 8] [r_s_observation_number native cases 8]]]
+   [let arguments [r_s_own scope [r_alloc c [mul axes 16]] 0]] [let before total]
+   [for sample 0 cases [
+    [let vm [r_kvm_case workspace [sub 1000000000 total]]] [putm q 5 vm] [r_vm_run vm ordinal arguments]
+    [let state [getm vm 1]] [let fault [get64 state 0]] [let word [get64 state 16]] [let completed [get64 state 8]]
+    [let okay [both [eq fault 0] [eq [get64 state 56] 1]]]
+    [if okay [[set okay [both [eq [get64 [getm vm 9] 0] 1] [both [eq [get64 [getm vm 10] 0] 1] [eq [get64 [getm vm 10] 8] 0]]]]]]
+    [r_kvm_consume workspace vm] [putm q 5 nil]
+    [if [either [eq fault 2] [eq fault 3]] [[r_fail c r_unsupported sample word 'surface finite budget exhausted']]]
+    [if [not okay] [[r_fail_named c r_invalid 'predicate-fault' sample word 'surface expanded predicate faults or is false']]]
+    [if [ne native nil] [[r_s_observation_number native 1 4] [r_s_observation_number native completed 8]]]
+    [set total [add total completed]]
+    [for axis 0 axes [[let offset [mul axis 16]] [let next [add [get64 arguments offset] 1]]
+     [if [lt next [get64 bounds [mul axis 8]]] [[put64 arguments offset next] [break]]] [put64 arguments offset 0]
+    ]]
+   ]]
+   [put64 claim 24 [sub total before]] [if [ne native nil] [[r_s_observation_number native [get64 claim 24] 8]]]
+   [r_s_release scope arguments] [r_s_release scope bounds]
+  ]]
+  [if [ne native nil] [[r_s_observation_end native]]] [ret]
+ ]]
+ [fn r_prove_surface_predicates v [surface:m program:m native:m coverage:m] [
+  [let c [getm surface 0]] [let q [r_refs c 8]] [putm q 0 surface] [putm q 1 program] [putm q 2 native] [putm q 3 coverage] [putm q 4 [r_s_scope c]]
+  [let caught [r_refs c 1]] [attempt [r_s_finite_into q] caught] [let problem [getm caught 0]] [drop caught]
+  [if [ne [getm q 5] nil] [[r_kvm_consume [getm q 6] [getm q 5]]]] [r_s_scope_drop [getm q 4]] [drop q]
+  [if [ne problem nil] [[raise problem]]] [ret]
+ ]]
+])

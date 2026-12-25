@@ -1,0 +1,13 @@
+!s2 (name RecoveryControlApplicationObservation decls [
+ [fn r_ac_observe v [observation:m number:u64 width:u64] [[r_a_observation_number observation number width] [r_a_observation_end observation] [ret]]]
+ [fn r_control_application_observation v [c:m] [
+  [let bytes [r_alloc c 2]] [put8 bytes 1 1] [let caught [r_refs c 1]] [let observation [r_a_observation c]] [r_a_observation_memory observation bytes 65536 2 -] [r_a_observation_number observation 0 1] [attempt [r_a_observation_end observation] caught] [r_ac_refused c caught 'divergence' 'native observation trailing byte accepted'] [r_test c [eq [get64 [getm [getm caught 0] 0] 16] 1] 'native observation suffix offset lost'] [r_a_observation_drop observation]
+  [for mode 0 4 [
+   [put8 bytes 1 [select [eq mode 3] 9 1]] [set observation [r_a_observation c]] [r_a_observation_memory observation bytes 65536 2 [eq mode 1]] [attempt [r_ac_observe observation [select [eq mode 2] 256 0x020100] [select [eq mode 2] 2 3]] caught]
+   [if [eq mode 2] [[r_test c [eq [getm caught 0] nil] 'exact two-byte native observation rejected']] [[r_ac_refused c caught [select [eq mode 1] 'io' 'divergence'] 'native observation buffered prefix lost terminal class'] [r_test c [eq [get64 [getm [getm caught 0] 0] 16] [select [eq mode 3] 1 2]] 'native observation buffered prefix lost first mismatch position']]]
+   [r_test c [eq [get64 [getm observation 1] 64] 1] 'native observation read past retained terminal outcome'] [r_a_observation_drop observation]
+  ]]
+  [set observation [r_a_observation c]] [r_a_observation_memory observation 'x' 65536 0 +] [attempt [r_a_observation_number observation 0 1] caught] [r_ac_refused c caught 'io' 'native observation input transport fault classified as source divergence'] [r_test c [eq [get64 [getm [getm caught 0] 0] 16] 0] 'initial observation fault lost offset0'] [r_a_observation_drop observation]
+  [drop bytes] [drop caught] [ret]
+ ]]
+])

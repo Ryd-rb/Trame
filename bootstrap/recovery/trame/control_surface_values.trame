@@ -1,0 +1,51 @@
+!s2 (name RecoveryControlSurfaceValues decls [
+ [fn r_sc_runtime m [] [[return '!s1 (name Runtime entry run decls [\n[fn run [] [] R [[b [] [] [s ret []]]]]])']]]
+ [fn r_sc_declaration m [index:u64 conditional:b] [
+  [if [eq index 0] [[return '[fn K_initialize [] [] K_initialize_contract [[b [] [] [s ret []]]]]']]]
+  [if [eq index 1] [[return [select conditional '[fn K_constant_word [] [i32] K_constant_word_contract [[b [] [] [choose if [bool +] [yes []] [no []]]] [yes [] [] [yes_done ret [[i32 \'0\']]]] [no [] [] [no_done ret [[i32 \'1\']]]]]]' '[fn K_constant_word [] [i32] K_constant_word_contract [[b [] [] [s ret [[i32 \'0\']]]]]]']]]]
+  [return '[fn K_identity [i32] [bool] K_identity_contract [[b [[x i32]] [[s [[ok bool]] [eq] [x x]]] [t ret [ok]]]]]']
+ ]]
+ [fn r_sc_linked m [c:m conditional:b] [
+  [let runtime [r_sc_runtime]] [let insertion [add [r_test_find c runtime '[\n' 0] 1]] [let out [r_buffer c 1024 4096]]
+  [r_buffer_bytes c out runtime 0 insertion]
+  [for index 0 3 [[r_buffer_byte c out 32] [r_buffer_text c out [r_sc_declaration index conditional]]]]
+  [r_buffer_bytes c out runtime insertion [sub [len runtime] insertion]] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_sc_guide m [] [[return '!b2 (name App target windows-x64-vulkan13 entry main sources :3 main C G requires :1 Required build :1 Build play :1 Play notes :1 Notes verify :\n  :4 1 0 1 0\n)']]]
+ [fn r_sc_input m [c:m app:m cpu:m guide:m] [
+  [let full [r_refvec c 5 5]] [r_refvec_push c full app] [r_refvec_push c full cpu] [r_refvec_push c full [r_dc_graphics]]
+  [if [ne guide nil] [[r_refvec_push c full guide]]] [r_refvec_push c full [r_sc_runtime]]
+  [let caught [r_refs c 1]] [let input [attempt [r_bound_application_inputs c full [r_sc_runtime]] caught]] [let problem [getm caught 0]] [drop caught] [r_refvec_drop full]
+  [if [ne problem nil] [[raise problem]]] [return input]
+ ]]
+ [fn r_sc_read_bad v [c:m app:m cpu:m guide:m detail:m] [
+  [let input [r_sc_input c app cpu guide]] [let caught [r_refs c 1]] [let surface [attempt [r_surface_read input] caught]] [let problem [getm caught 0]]
+  [r_surface_drop surface] [r_application_inputs_drop input] [drop caught] [r_test c [ne problem nil] detail]
+  [r_test c [either [eq [get64 [getm problem 0] 0] r_invalid] [eq [get64 [getm problem 0] 0] r_unsupported]] 'surface source refusal class differs'] [ret]
+ ]]
+ [fn r_sc_expansion_bad v [c:m surface:m linked:m runtime:m detail:m] [
+  [let caught [r_refs c 1]] [let expansion [attempt [r_surface_expansion surface linked runtime] caught]] [let problem [getm caught 0]] [drop caught] [r_surface_expansion_drop expansion]
+  [r_test c [ne problem nil] detail] [r_test c [either [eq [get64 [getm problem 0] 0] r_invalid] [eq [get64 [getm problem 0] 0] r_divergence]] 'surface expansion negative did not return input/divergence refusal'] [ret]
+ ]]
+ [fn r_sc_number v [c:m output:m value:u64 width:u64] [[for byte 0 width [[r_buffer_byte c output [and [lsr value [mul byte 8]] 255]]]] [ret]]]
+ [fn r_sc_predicate_bytes m [c:m] [
+  [let out [r_buffer c 64 64]] [r_buffer_u64 c out 2] [r_buffer_u64 c out 1] [r_buffer_u64 c out 2]
+  [for sample 0 2 [[r_sc_number c out 1 4] [r_buffer_u64 c out 2]]] [r_buffer_u64 c out 4] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_sc_emission v [c:m out:m result:u64 fuel:u64] [[r_sc_number c out result 4] [r_buffer_u64 c out fuel] [r_sc_number c out 0 4] [ret]]]
+ [fn r_sc_witness_bytes m [c:m] [
+  [let out [r_buffer c 256 512]] [r_sc_number c out 0 4] [r_sc_emission c out 0 7999999999] [r_sc_emission c out 0 63999999999]
+  [for step 0 6 [[if [lt step 4] [[r_sc_emission c out 0 3999999999]]] [r_sc_emission c out 1 4000000000]]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_sc_configure v [c:m input:m] [
+  [let out [r_buffer c 1024 20971520]] [let sizes [r_buffer c 64 544]] [let subjects [getm input 1]]
+  [for index 0 [r_refvec_len subjects] [[let part [r_refvec_get c subjects index]] [r_buffer_u64 c sizes [len part]] [r_buffer_text c out part]]]
+  [if [ne [getm input 2] nil] [[let guide [getm input 2]] [r_buffer_u64 c sizes [len guide]] [r_buffer_text c out guide]]]
+  [r_buffer_u64 c sizes [len [r_sc_runtime]]] [r_buffer_text c out [r_sc_runtime]]
+  [let raw [r_buffer_finish c out]] [let lengths [r_buffer_finish c sizes]] [drop [getm input 4]] [drop [getm input 5]]
+  [putm input 4 [r_sha256_hex c raw]] [putm input 5 [r_sha256_hex c lengths]] [drop raw] [drop lengths]
+  [put64 [getm input 6] 8 1] [let runs [getm input 7]] [put64 [getm runs 0] 0 0]
+  [let word [r_words_push c runs 4294967295]] [set word [r_words_push c runs 3]] [set word [r_words_push c runs 2]] [set word [r_words_push c runs 0]] [ret]
+ ]]
+])

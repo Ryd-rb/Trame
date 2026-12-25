@@ -1,0 +1,39 @@
+!s2 (name RecoverySurfaceProject decls [
+ [fn r_s_project v [surface:m bytes:m root_stem:m] [
+  [let c [getm surface 0]] [let graph [getm surface 1]] [let scope [getm surface 9]]
+  [let reader [r_v2_decode c bytes]] [putm surface 8 reader] [let parser [getm reader 2]] [let root [r_root parser]]
+  [r_need c [both [eq [get64 [getm reader 4] 16] 98] [both [eq [r_node_get parser root 0] r_record] [eq [r_node_get parser root 48] 18]]] r_invalid 0 0 'project requires exact !b2 nine fields']
+  [r_need c [both [r_bytes_equal [r_d_id c parser [r_field parser root 'name']] [getm graph 3]] [both [r_bytes_equal [r_text parser [r_field parser root 'target']] 'windows-x64-vulkan13'] [r_bytes_equal [r_text parser [r_field parser root 'entry']] 'main']]] r_invalid 0 0 'project application name,target or entry differs']
+  [let expected [r_s_own scope [r_map c 66] 1]] [let actual [r_s_own scope [r_map c 66] 1]]
+  [let added [r_map_insert c expected root_stem 0]] [set added [r_map_insert c expected [getm graph 5] 0]]
+  [for index 0 [r_refvec_len [getm graph 6]] [[set added [r_map_insert c expected [r_refvec_get c [getm graph 6] index] 0]]]]
+  [let sources [r_field parser root 'sources']] [r_list parser sources] [let item [r_node_get parser sources 32]]
+  [while [ne item 0] [
+   [let name [r_d_id c parser item]] [r_need c [r_map_insert c actual name 0] r_invalid 0 [r_node_get parser item 8] 'duplicate project source']
+   [r_need c [ne [r_map_find c expected name] r_none] r_invalid 0 0 'project exact source stem set differs'] [set item [r_node_get parser item 56]]
+  ]]
+  [r_need c [eq [get64 [getm expected 0] 0] [get64 [getm actual 0] 0]] r_invalid 0 0 'project exact source stem set differs'] [r_s_release scope actual] [r_s_release scope expected]
+  [for index 0 4 [
+   [let key [select [eq index 0] 'requires' [select [eq index 1] 'build' [select [eq index 2] 'play' 'notes']]]]
+   [let rows [r_field parser root key]] [r_list parser rows] [let count [r_node_get parser rows 48]]
+   [r_need c [both [gt count 0] [le count [select [eq index 3] 128 64]]] r_invalid 0 0 'project prose row count differs']
+   [set item [r_node_get parser rows 32]] [while [ne item 0] [[let text [r_d_text c parser item 1024]] [set item [r_node_get parser item 56]]]]
+  ]]
+  [let rows [r_field parser root 'verify']] [r_list parser rows] [set item [r_node_get parser rows 32]] [let steps_total 0] [let workloads [getm surface 7]]
+  [while [ne item 0] [
+   [r_arity parser item 4]
+   [let seed [r_s_signed c parser [r_child parser item 0] [bits i64 0xffffffff80000000] [cast i64 2147483647]]]
+   [let which [r_s_signed c parser [r_child parser item 1] [bits i64 0xffffffff80000000] [cast i64 2147483647]]]
+   [let steps [r_s_natural surface parser [r_child parser item 2] 1 4096]]
+   [let sum_value [r_s_signed c parser [r_child parser item 3] [mul [bits i64 0xffffffff80000000] [cast i64 steps]] [mul [cast i64 2147483647] [cast i64 steps]]]]
+   [for prior 0 [div [r_words_len workloads] 4] [
+    [let base [mul prior 4]]
+    [r_need c [not [both [eq [r_words_get c workloads base] [bits u64 seed]] [both [eq [r_words_get c workloads [add base 1]] [bits u64 which]] [eq [r_words_get c workloads [add base 2]] steps]]]] r_invalid 0 [r_node_get parser item 8] 'duplicate project workload triple']
+   ]]
+   [set steps_total [add steps_total steps]] [r_need c [le steps_total 8192] r_invalid 0 [r_node_get parser item 8] 'project aggregate steps exceeds8192']
+   [let word [r_words_push c workloads [bits u64 seed]]] [set word [r_words_push c workloads [bits u64 which]]] [set word [r_words_push c workloads steps]] [set word [r_words_push c workloads [bits u64 sum_value]]]
+   [set item [r_node_get parser item 56]]
+  ]]
+  [r_need c [both [gt [r_words_len workloads] 0] [le [r_words_len workloads] 64]] r_invalid 0 0 'project workloads outside1..16'] [ret]
+ ]]
+])

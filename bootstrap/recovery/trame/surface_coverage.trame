@@ -1,0 +1,63 @@
+!s2 (name RecoverySurfaceCoverage decls [
+ [fn r_s_coverage_site v [coverage:m function_index:u64 at:u64] [
+  [let c [getm [getm coverage 0] 0]] [let key [getm coverage 4]] [put64 key 0 function_index] [put64 key 8 at]
+  [if [ne [r_map_find c [getm coverage 2] key] r_none] [[ret]]]
+  [let owned [r_bytes_copy c key 0 16]] [r_refvec_push c [getm coverage 5] owned]
+  [let rows [getm coverage 3]] [let index [div [r_words_len rows] 3]] [let added [r_map_insert c [getm coverage 2] owned index]]
+  [let word [r_words_push c rows function_index]] [set word [r_words_push c rows at]] [set word [r_words_push c rows 0]] [ret]
+ ]]
+ [fn r_s_coverage_walk v [coverage:m ordinal:u64 node:u64] [
+  [let surface [getm coverage 0]] [let kernel [getm surface 2]] [let parser [getm kernel 2]] [let c [getm surface 0]]
+  [if [ne [r_node_get parser node 0] r_list] [[ret]]]
+  [if [gt [r_node_get parser node 48] 0] [
+   [let head [r_child parser node 0]]
+   [if [eq [r_node_get parser head 0] r_string] [
+    [let op [r_text parser head]] [if [r_v2_member op 'if for while'] [[r_s_coverage_site coverage ordinal [r_node_get parser node 8]]]]
+    [let target [r_map_find c [getm kernel 9] op]] [if [ne target r_none] [[r_s_coverage_dependency coverage target]]]
+   ]]
+  ]]
+  [let child [r_node_get parser node 32]] [while [ne child 0] [[r_s_coverage_walk coverage ordinal child] [set child [r_node_get parser child 56]]]] [ret]
+ ]]
+ [fn r_s_coverage_dependency v [coverage:m ordinal:u64] [
+  [if [ne [get8 [getm coverage 1] ordinal] 0] [[ret]]] [put8 [getm coverage 1] ordinal 1]
+  [let surface [getm coverage 0]] [let function [r_refvec_get [getm surface 0] [getm [getm surface 2] 10] ordinal]]
+  [r_s_coverage_walk coverage ordinal [get64 [getm function 0] 32]] [ret]
+ ]]
+ [fn r_s_coverage_inventory v [coverage:m] [
+  [let surface [getm coverage 0]] [let c [getm surface 0]] [let commands [getm surface 5]]
+  [r_s_coverage_dependency coverage [get64 [r_refvec_get c commands 0] 8]]
+  [for index 3 [r_refvec_len commands] [[let command [r_refvec_get c commands index]]
+   [if [eq [get64 command 0] 0] [[r_s_coverage_dependency coverage [get64 command 8]]] [[r_s_coverage_site coverage r_none [get64 command 32]]]]
+  ]] [ret]
+ ]]
+ [fn r_surface_coverage m [surface:m] [
+  [let c [getm surface 0]] [let coverage [r_refs c 6]] [putm coverage 0 surface] [putm coverage 1 [r_alloc c [r_surface_cpu surface]]]
+  [putm coverage 2 [r_map c 0x0fffffffffffffff]] [putm coverage 3 [r_words c 8 0x1fffffffffffffff]] [putm coverage 4 [r_alloc c 16]] [putm coverage 5 [r_refvec c 8 0x0fffffffffffffff]]
+  [let caught [r_refs c 1]] [attempt [r_s_coverage_inventory coverage] caught] [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_surface_coverage_drop coverage] [raise problem]]] [return coverage]
+ ]]
+ [fn r_surface_coverage_drop v [coverage:m] [
+  [let c [getm [getm coverage 0] 0]] [let keys [getm coverage 5]]
+  [for index 0 [r_refvec_len keys] [[drop [r_refvec_get c keys index]]]] [r_refvec_drop keys]
+  [r_map_drop [getm coverage 2]] [r_buffer_drop [getm coverage 3]] [drop [getm coverage 1]] [drop [getm coverage 4]] [drop coverage] [ret]
+ ]]
+ [fn r_surface_observe v [coverage:m function_index:u64 at:u64 direction:b] [
+  [if [eq coverage nil] [[ret]]] [let c [getm [getm coverage 0] 0]] [let key [getm coverage 4]] [put64 key 0 function_index] [put64 key 8 at]
+  [let index [r_map_find c [getm coverage 2] key]]
+  [if [ne index r_none] [[let rows [getm coverage 3]] [let position [add [mul index 3] 2]] [r_words_set c rows position [or [r_words_get c rows position] [select direction 2 1]]]]]
+  [ret]
+ ]]
+ [fn r_surface_coverage_complete v [coverage:m] [
+  [let c [getm [getm coverage 0] 0]] [let rows [getm coverage 3]] [let selected r_none] [let first_function r_none] [let first_at r_none]
+  [for index 0 [div [r_words_len rows] 3] [
+   [let base [mul index 3]] [let mask [r_words_get c rows [add base 2]]]
+   [if [ne mask 3] [
+    [let ordinal [r_words_get c rows base]] [let at [r_words_get c rows [add base 1]]]
+    [if [either [eq selected r_none] [either [lt ordinal first_function] [both [eq ordinal first_function] [lt at first_at]]]] [[set selected index] [set first_function ordinal] [set first_at at]]]
+   ]]
+  ]]
+  [if [ne selected r_none] [[let mask [r_words_get c rows [add [mul selected 3] 2]]]
+   [r_fail_named c r_unsupported 'coverage-unresolved' first_function first_at [select [eq mask 1] 'live original-source control lacks true observed outcome(s)' [select [eq mask 2] 'live original-source control lacks false observed outcome(s)' 'live original-source control lacks both observed outcome(s)']]]
+  ]] [ret]
+ ]]
+])

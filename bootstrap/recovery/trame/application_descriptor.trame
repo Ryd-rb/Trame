@@ -1,0 +1,51 @@
+!s2 (name RecoveryApplicationDescriptor decls [
+ [fn r_a_descriptor_profile m [p:m] [
+  [let root [r_root p]] [let format [r_text p [r_field p root 'format']]]
+  [if [r_bytes_equal format 'trame.device/1'] [[return 'device/1']]]
+  [if [either [r_bytes_equal format 'trame.training/1'] [r_bytes_equal format 'trame.feedback/1']] [[return 'surface/1']]]
+  [r_need [getm p 4] [r_bytes_equal format 'trame.single/1'] r_invalid 0 0 'selected application descriptor format unknown']
+  [let profile [r_text p [r_field p root 'target']]] [r_need [getm p 4] [either [r_bytes_equal profile 'device/1'] [r_bytes_equal profile 'surface/1']] r_invalid 0 0 'selected descriptor is not an application target'] [return profile]
+ ]]
+ [fn r_a_root m [q:m p:m profile:m] [
+  [let c [getm q 0]] [let root [r_root p]] [let format [r_text p [r_field p root 'format']]]
+  [if [r_bytes_equal format 'trame.device/1'] [
+   [r_a_fields p root [r_a_field_names q 0] 2] [r_need c [r_bytes_equal profile 'device/1'] r_invalid 0 0 'alternate device root used for another target']
+   [let unit [r_field p root 'unit']] [let stem [r_name p unit]] [r_need c [le [len stem] 64] r_invalid 0 [r_node_get p unit 8] 'application identifier exceeds64 bytes'] [r_need c [ne [get8 [getm p 0] [r_node_get p unit 8]] 39] r_invalid 0 [r_node_get p unit 8] 'device unit must be an unquoted ASCII identifier'] [r_a_stem c stem]
+   [let expected [r_a_own q [r_buffer c 128 256] 1]] [r_buffer_text c expected '!1 (format trame.device/1 unit '] [r_buffer_text c expected stem] [r_buffer_byte c expected 41]
+   [r_compare_bytes c [r_a_finish q expected] [getm p 0] 'canonical selected device root descriptor'] [return stem]
+  ]]
+  [if [r_bytes_equal format 'trame.single/1'] [[let expected [r_a_own q [r_buffer c 96 256] 1]] [r_buffer_text c expected '!1 (format trame.single/1 target '] [r_buffer_text c expected profile] [r_buffer_byte c expected 41] [r_compare_bytes c [r_a_finish q expected] [getm p 0] 'canonical standalone input descriptor'] [return 'main']]]
+  [r_need c [both [r_bytes_equal profile 'surface/1'] [either [r_bytes_equal format 'trame.training/1'] [r_bytes_equal format 'trame.feedback/1']]] r_invalid 0 0 'application descriptor format/profile differs'] [return 'main']
+ ]]
+ [fn r_a_configure v [q:m input:m descriptor:m profile:m sources:m lengths:m] [
+  [let c [getm q 0]] [let p [r_a_own q [r_parse_record c descriptor 0] 3]] [let root [r_root p]] [let stem [r_a_root q p profile]] [let selected [r_bytes_copy c stem 0 [len stem]]] [drop [getm input 3]] [putm input 3 selected]
+  [let format [r_text p [r_field p root 'format']]] [let training [r_bytes_equal format 'trame.training/1']] [let feedback [r_bytes_equal format 'trame.feedback/1']]
+  [if [not [either training feedback]] [[ret]]]
+  [r_need c [ne [get64 [getm input 6] 0] 0] r_invalid 0 0 'CPU training requires surface source']
+  [r_need c [both [eq [r_words_len [getm input 7]] 0] [eq [r_words_len [getm input 8]] 0]] r_internal 0 0 'application already configured']
+  [let mode [select training 1 2]] [put64 [getm input 6] 8 mode] [putm input 4 [r_sha256_hex c sources]] [putm input 5 [r_sha256_hex c lengths]] [r_a_fields p root [r_a_field_names q mode] [select training 2 5]]
+  [let out [r_a_own q [r_buffer c 256 4194304] 1]] [r_buffer_text c out '!1 (format '] [r_buffer_text c out format]
+  [if feedback [
+   [for index 0 2 [[let field [select [eq index 0] 'source' 'sizes']] [let node [r_field p root field]] [let digest [r_text p node]]
+    [r_need c [both [eq [get8 [getm p 0] [r_node_get p node 8]] 39] [r_bytes_equal digest [getm input [add index 4]]]] r_invalid 0 [r_node_get p node 8] 'feedback original source/length hash binding differs']
+    [r_buffer_byte c out 32] [r_buffer_text c out field] [r_buffer_text c out ' \''] [r_buffer_text c out digest] [r_buffer_byte c out 39]
+   ]]
+  ]]
+  [r_buffer_text c out ' runs ['] [let runs [r_field p root 'runs']] [r_list_node p runs] [let total 0] [let count [r_node_get p runs 48]] [r_need c [gt count 0] r_invalid 0 0 'application training run list is empty']
+  [let row [r_node_get p runs 32]]
+  [for index 0 count [
+   [r_arity p row [select training 3 4]] [let seed [r_uint p [r_child p row 0]]] [let which [r_uint p [r_child p row 1]]] [let steps [r_uint p [r_child p row 2]]]
+   [r_need c [both [lt index 16] [both [le seed 0xffffffff] [both [le which 0xffffffff] [both [gt steps 0] [both [le steps 4096] [le steps [sub 8192 total]]]]]]] r_invalid 0 [r_node_get p row 8] 'application training workload bound differs'] [set total [add total steps]]
+   [let sum 0] [if feedback [[set sum [r_uint p [r_child p row 3]]] [let signed_sum [bits i64 sum]] [let low [neg [cast i64 [mul 2147483648 steps]]]] [let high [cast i64 [mul 2147483647 steps]]] [r_need c [both [ge signed_sum low] [le signed_sum high]] r_invalid 0 [r_node_get p row 8] 'feedback sum outside signed benchmark bounds']]]
+   [if [ne index 0] [[r_buffer_byte c out 32]]] [r_buffer_byte c out 91] [r_buffer_nat c out seed] [r_buffer_byte c out 32] [r_buffer_nat c out which] [r_buffer_byte c out 32] [r_buffer_nat c out steps] [if feedback [[r_buffer_byte c out 32] [r_buffer_nat c out sum]]] [r_buffer_byte c out 93]
+   [r_a_word c [getm input 7] seed] [r_a_word c [getm input 7] which] [r_a_word c [getm input 7] steps] [r_a_word c [getm input 7] sum] [set row [r_node_get p row 56]]
+  ]] [r_buffer_byte c out 93]
+  [if feedback [
+   [r_buffer_text c out ' branches ['] [let remaining [add [mul 8000000000 count] [mul 4000000000 total]]] [let branches [r_field p root 'branches']] [r_list_node p branches] [let branch_count [r_node_get p branches 48]] [set row [r_node_get p branches 32]]
+   [for index 0 branch_count [[r_arity p row 2] [let yes [r_uint p [r_child p row 0]]] [let no [r_uint p [r_child p row 1]]] [r_need c [both [lt index 65535] [both [le yes remaining] [le no [sub remaining yes]]]] r_invalid 0 [r_node_get p row 8] 'feedback branch count exceeds total logical workload bound'] [set remaining [sub [sub remaining yes] no]]
+    [if [ne index 0] [[r_buffer_byte c out 32]]] [r_buffer_byte c out 91] [r_buffer_nat c out yes] [r_buffer_byte c out 32] [r_buffer_nat c out no] [r_buffer_byte c out 93] [r_a_word c [getm input 8] yes] [r_a_word c [getm input 8] no] [set row [r_node_get p row 56]]
+   ]] [r_buffer_byte c out 93]
+  ]] [r_buffer_byte c out 41] [r_compare_bytes c [r_a_finish q out] descriptor 'canonical full application training/feedback descriptor'] [ret]
+ ]]
+ [fn r_configure_application v [input:m descriptor:m profile:m sources:m lengths:m] [[let q [r_a_scope [getm input 0]]] [let caught [r_refs [getm input 0] 1]] [attempt [r_a_configure q input descriptor profile sources lengths] caught] [r_a_end q caught] [ret]]]
+])

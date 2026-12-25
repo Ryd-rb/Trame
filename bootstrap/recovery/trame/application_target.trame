@@ -1,0 +1,58 @@
+!s2 (name RecoveryApplicationTarget decls [
+ [fn r_a_decode_program m [q:m linked:m] [
+  [let c [getm q 0]] [let lengths [r_a_own q [r_alloc c 8] 0]] [put64 lengths 0 [len linked]] [let program [r_a_own q [r_source_decode c linked lengths] 4]]
+  [for index 0 [r_refvec_len [getm program 4]] [[let function [r_function program index]] [put64 [getm function 0] r_fn_joined [r_function_begin function]] [put64 [getm program 10] [add [mul index 32] 24] [r_function_begin function]]]] [return program]
+ ]]
+ [fn r_a_native m [q:m input:m program:m cpu:u64] [
+  [let c [getm q 0]] [let target [r_a_own q [r_native_new program] 8]] [put64 [getm target 5] 0 cpu]
+  [if [ne input nil] [
+   [let mode [get64 [getm input 6] 8]] [put64 [getm target 5] 8 mode] [if [ne mode 0] [
+    [let words [r_a_own q [r_application_branch_words program cpu] 0]] [let count [div [len words] 8]]
+    [if [eq mode 2] [[r_need c [eq count [div [r_words_len [getm input 8]] 2]] r_invalid 0 0 'feedback branch inventory differs from every original CPU if']]]
+    [let plan [r_a_own q [r_map c [add count 1]] 7]] [putm target 6 plan]
+    [for index 0 count [
+     [let key [r_a_own q [r_alloc c 8] 0]] [put64 key 0 [get64 words [mul index 8]]] [let reverse -]
+     [if [eq mode 2] [[set reverse [gt [r_words_get c [getm input 8] [add [mul index 2] 1]] [r_words_get c [getm input 8] [mul index 2]]]]]]
+     [let inserted [r_map_insert c plan key [or [shl index 1] [select reverse 1 0]]]] [r_need c inserted r_internal 0 index 'application branch word repeats']
+    ]]
+   ]]
+  ]] [r_native_body target] [return target]
+ ]]
+ [fn r_a_player_product m [q:m input:m program:m cpu:u64 payload:m] [
+  [let c [getm q 0]] [r_player_profile program cpu] [let target [r_a_native q input program cpu]] [let body [getm target 1]] [let guest_end [add 0x5000 [r_buffer_len body]]] [let prefix [r_a_own q [r_player_container c guest_end [len payload]] 0]] [let base [mul [div [add guest_end 4863] 4096] 4096]] [let raw [mul [div [add [len payload] 0x6fff] 4096] 4096]] [let data [add base raw]]
+  [let image [r_a_own q [r_alloc c data] 0]] [copy image 0 prefix 0 [len prefix]] [let fixed [r_a_services q target cpu guest_end base [len payload] data]] [copy image 0x2000 fixed 0 [len fixed]] [copy image 0x5000 [getm body 1] 0 [r_buffer_len body]] [let callbacks [r_a_callbacks q guest_end data]] [copy image guest_end callbacks 0 [len callbacks]]
+  [for index 0 cpu [[r_pe_put c image [add base [mul index 4]] 4 [r_native_entry target index]]]] [r_player_symbols c image [add base 0x1000]]
+  [for index 0 5 [
+   [let library 'kernel32.dll'] [if [eq index 1] [[set library 'user32.dll']]] [if [eq index 2] [[set library 'gdi32.dll']]] [if [eq index 3] [[set library 'xinput1_4.dll']]] [if [eq index 4] [[set library 'vulkan-1.dll']]]
+   [for char_index 0 [len library] [[put8 image [add [add base [add 0x5000 [mul index 64]]] [mul char_index 2]] [get8 library char_index]]]]
+  ]]
+  [copy image [add base 0x6000] payload 0 [len payload]] [let locations [r_a_own q [r_bytes_copy c [getm [getm target 2] 1] 0 [r_buffer_len [getm target 2]]] 0]] [let out [r_a_own q [r_refs c 2] 0]] [putm out 0 image] [putm out 1 locations] [return out]
+ ]]
+ [fn r_a_verify_player v [q:m input:m program:m cpu:u64 image:m locations:m origins:m payload:m] [
+  [let c [getm q 0]] [r_compare_bytes c [getm program 10] origins 'original application source origins'] [let product [r_a_player_product q input program cpu payload]] [r_compare_bytes c [getm product 0] image 'complete application PE, scoped CPU/guest sites, callbacks, imports, service table and payload'] [r_compare_bytes c [getm product 1] locations 'complete application native source map'] [ret]
+ ]]
+ [fn r_verify_player_target v [program:m cpu:u64 image:m locations:m origins:m payload:m input:m] [[let q [r_a_scope [getm program 0]]] [let caught [r_refs [getm program 0] 1]] [attempt [r_a_verify_player q input program cpu image locations origins payload] caught] [r_a_end q caught] [ret]]]
+ [fn r_a_application_target m [q:m input:m linked:m selected:m image:m locations:m origins:m] [
+  [let c [getm q 0]] [let surface [ne [get64 [getm input 6] 0] 0]] [let cpu 0]
+  [if surface [[set cpu [r_surface_cpu_check input linked selected]]] [[r_compare_bytes c selected linked 'device exact selected native runtime source']]]
+  [let program [r_a_decode_program q linked]] [r_player_profile program cpu] [let target [r_a_native q input program cpu]] [let guest_end [add 0x5000 [r_buffer_len [getm target 1]]]] [let base [mul [div [add guest_end 4863] 4096] 4096]] [let extent [r_pe_get c image 0x1e0 4]]
+  [r_need c [both [ge extent 0x6000] [both [le base [len image]] [le extent [sub [len image] base]]]] r_invalid 0 base 'application payload virtual extent outside final PE'] [let payload [r_a_own q [slice image [add base 0x6000] [sub extent 0x6000]] 0]]
+  [if surface [[r_verify_surface_payload input linked selected payload]] [[let device [r_a_own q [r_verify_device_payload c [getm input 1] payload [getm input 3]] 9]]]]
+  [r_a_verify_player q input program cpu image locations origins payload] [return program]
+ ]]
+ [fn r_verify_application_target v [input:m linked:m selected:m image:m locations:m origins:m] [[let q [r_a_scope [getm input 0]]] [let caught [r_refs [getm input 0] 1]] [let program [attempt [r_a_application_target q input linked selected image locations origins] caught]] [r_a_end q caught] [ret]]]
+ [fn r_a_check_files v [q:m files:m profile:m selected:m] [
+  [let c [getm q 0]] [r_need c [ne selected nil] r_unsupported 0 0 'application verification requires separately selected complete player source']
+  [r_need c [both [eq [len files] 11] [either [r_bytes_equal profile 'device/1'] [r_bytes_equal profile 'surface/1']]] r_invalid 0 0 'application target/member slot inventory differs']
+  [let parts [r_a_own q [r_application_parts c [getm files 0] [getm files 1]] 6]] [let input [r_a_own q [r_bound_application_inputs c parts selected] 5]]
+  [r_need c [eq [ne [get64 [getm input 6] 0] 0] [r_bytes_equal profile 'surface/1']] r_invalid 0 0 'application package target differs from original root'] [r_configure_application input [getm files 9] profile [getm files 0] [getm files 1]]
+  [let program [r_a_application_target q input [getm files 2] selected [getm files 7] [getm files 6] [getm files 5]]] [r_compare_bytes c [getm program 8] [getm files 3] 'complete native application portable words'] [r_compare_bytes c [getm program 9] [getm files 4] 'native application original sites']
+  [let evidence [r_a_own q [r_alloc c 56] 0]] [for index 0 6 [[let extent [len [getm files [add index 2]]]] [put64 evidence [mul index 8] [select [eq index 1] [div extent 8] extent]]]] [put64 evidence 48 [select [ne [get64 [getm input 6] 0] 0] 11 10]] [r_compare_bytes c evidence [getm files 8] 'application build evidence'] [ret]
+ ]]
+ [fn r_check_application_files v [c:m files:m profile:m selected:m] [[let q [r_a_scope c]] [let caught [r_refs c 1]] [attempt [r_a_check_files q files profile selected] caught] [r_a_end q caught] [ret]]]
+ [fn r_a_training u64 [q:m sources:m lengths:m descriptor:m player:m linked:m feedback:m] [
+  [let c [getm q 0]] [let parts [r_a_own q [r_application_parts c sources lengths] 6]] [let input [r_a_own q [r_bound_application_inputs c parts player] 5]] [let parser [r_a_own q [r_parse_record c descriptor 0] 3]]
+  [r_need c [both [ne [get64 [getm input 6] 0] 0] [r_bytes_equal [r_a_descriptor_profile parser] 'surface/1']] r_invalid 0 0 'application training requires original surface inputs'] [r_configure_application input descriptor 'surface/1' sources lengths] [r_need c [ne [get64 [getm input 6] 8] 0] r_invalid 0 0 'application training descriptor has no selected workloads'] [return [r_surface_training input linked player feedback]]
+ ]]
+ [fn r_application_training u64 [c:m sources:m lengths:m descriptor:m player:m linked:m feedback:m] [[let q [r_a_scope c]] [let caught [r_refs c 1]] [let count [attempt [r_a_training q sources lengths descriptor player linked feedback] caught]] [r_a_end q caught] [return count]]]
+])

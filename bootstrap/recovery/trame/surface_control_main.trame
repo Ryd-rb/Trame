@@ -1,0 +1,26 @@
+!s2 (name RecoverySurfaceControlMain decls [
+ [fn r_surface_control_family m [index:u64] [
+  [if [eq index 0] [[return 'surface-source']]] [if [eq index 1] [[return 'surface-aggregate']]]
+  [if [eq index 2] [[return 'surface-finite']]] [if [eq index 3] [[return 'surface-observation']]]
+  [if [eq index 4] [[return 'surface-replay']]] [if [eq index 5] [[return 'surface-coverage']]]
+  [if [eq index 6] [[return 'surface-training']]] [if [eq index 7] [[return 'surface-payload']]] [return 'surface-trials']
+ ]]
+ [fn r_surface_control_invoke v [c:m index:u64] [
+  [if [eq index 0] [[r_control_surface_source c] [ret]]] [if [eq index 1] [[r_control_surface_aggregate c] [ret]]]
+  [if [eq index 2] [[r_control_surface_finite c] [ret]]] [if [eq index 3] [[r_control_surface_observation c] [ret]]]
+  [if [eq index 4] [[r_control_surface_replay c] [ret]]] [if [eq index 5] [[r_control_surface_coverage c] [ret]]]
+  [if [eq index 6] [[r_control_surface_training c] [ret]]] [if [eq index 7] [[r_control_surface_payload c] [ret]]]
+  [r_test c [eq index 8] 'unknown surface control family'] [r_control_surface_trials c] [ret]
+ ]]
+ [fn main u64 [] [
+  [if [ne [os_argc] 1] [[return 4]]] [let c [r_context 1]] [let caught [r_refs c 1]] [let failures 0]
+  [for index 0 9 [
+   [attempt [r_surface_control_invoke c index] caught]
+   [if [ne [getm caught 0] nil] [[set failures [add failures 1]] [r_write_text c 2 [r_surface_control_family index]] [r_write_text c 2 ': ']
+    [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_byte c 2 10]
+   ]]
+  ]]
+  [r_write_text c 1 'independent surface/source/ordered replay/final-byte contracts; no rendering; failures '] [r_write_nat c 1 failures] [r_write_byte c 1 10]
+  [drop caught] [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]] [return [select [eq failures 0] 0 1]]
+ ]]
+])

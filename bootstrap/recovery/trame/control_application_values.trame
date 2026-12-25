@@ -1,0 +1,15 @@
+!s2 (name RecoveryControlApplicationValues decls [
+ [fn r_ac_source m [] [[return '!s1 (name PublicPlayer entry wp_main decls [[fn wp_reply [ptr] [u64] WinSubmitV1 [[b [[control ptr]] [] [done ret [[u64 \'0\']]]]]] [fn wp_main [ptr ptr ptr] [u32] WinPlayerV1 [[b [[control ptr] [plan ptr] [buffers ptr]] [[service [[reply u64]] [call wp_reply] [control]]] [done ret [[u32 \'0\']]]]]]])']]]
+ [fn r_ac_refused v [c:m caught:m status:m detail:m] [
+  [let problem [getm caught 0]] [r_test c [ne problem nil] detail] [if [ne status nil] [[r_test c [r_bytes_equal [getm problem 1] status] 'application negative diagnostic class differs']]] [ret]
+ ]]
+ [fn r_ac_config m [c:m descriptor:m profile:m surface:b] [
+  [let input [r_application_inputs c]] [put64 [getm input 6] 0 [select surface 1 0]] [let caught [r_refs c 1]] [attempt [r_configure_application input descriptor profile 'abc' 'def'] caught] [let problem [getm caught 0]] [drop caught] [if [ne problem nil] [[r_application_inputs_drop input] [raise problem]]] [return input]
+ ]]
+ [fn r_ac_config_bad v [c:m descriptor:m profile:m surface:b status:m] [
+  [let caught [r_refs c 1]] [let input [attempt [r_ac_config c descriptor profile surface] caught]] [if [ne input nil] [[r_application_inputs_drop input]]] [r_ac_refused c caught status 'malformed, noncanonical or misbound application descriptor accepted'] [drop caught] [ret]
+ ]]
+ [fn r_ac_feedback m [c:m runs:m branches:m] [
+  [let out [r_buffer c 256 4194304]] [let source [r_sha256_hex c 'abc']] [let sizes [r_sha256_hex c 'def']] [r_buffer_text c out '!1 (format trame.feedback/1 source \''] [r_buffer_text c out source] [r_buffer_text c out '\' sizes \''] [r_buffer_text c out sizes] [r_buffer_text c out '\' runs '] [r_buffer_text c out runs] [r_buffer_text c out ' branches '] [r_buffer_text c out branches] [r_buffer_byte c out 41] [drop source] [drop sizes] [return [r_buffer_finish c out]]
+ ]]
+])

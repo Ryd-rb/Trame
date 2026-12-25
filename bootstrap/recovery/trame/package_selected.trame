@@ -1,0 +1,54 @@
+!s2 (name RecoveryPackageSelected decls [
+ [fn r_validate_package_snapshot v [c:m snapshot:m] [
+  [r_need c [ne snapshot nil] r_invalid 0 0 'retained package snapshot missing']
+  [r_need c [ge [len snapshot] 3] r_invalid 0 0 'retained package snapshot incomplete']
+  [let profile [getm snapshot 0]] [let names [getm snapshot 1]] [let files [getm snapshot 2]]
+  [r_need c [both [ne profile nil] [ne files nil]] r_invalid 0 0 'retained package inventory missing']
+  [let expected [r_package_names c profile]]
+  [r_need c [eq [len files] [add [len expected] 1]] r_invalid 0 0 'retained package member inventory differs']
+  [if [ne names nil] [
+   [r_need c [eq [len names] [len expected]] r_invalid 0 0 'retained package member inventory differs']
+   [for index 0 [len expected] [
+    [r_need c [ne [getm names index] nil] r_invalid 0 index 'retained package named member missing']
+    [r_need c [r_bytes_equal [getm names index] [getm expected index]] r_invalid 0 index 'retained package named member differs']
+   ]]
+  ] [
+   [r_need c [eq [len snapshot] 3] r_invalid 0 0 'filesystem package snapshot lacks its retained member names']
+   [r_need c [not [r_bytes_equal profile 'client/1']] r_invalid 0 0 'retained client package member inventory differs']
+  ]]
+  [let total 0]
+  [for index 0 [len files] [
+   [let raw [getm files index]]
+   [r_need c [ne raw nil] r_invalid 0 index 'retained package member missing']
+   [r_need c [le [len raw] [select [eq index 10] 4194304 67108864]] r_unsupported 0 index 'retained package member exceeds byte grant']
+   [r_need c [le [len raw] [sub 268435456 total]] r_unsupported 0 total 'retained package byte pool exceeds 256MiB']
+   [set total [add total [len raw]]]
+  ]]
+  [let parser [r_parse_record c [getm files 10] 0]] [let root [r_root parser]]
+  [r_need c [both [eq [r_node_get parser root 48] 6] [r_bytes_equal [r_text parser [r_field parser root 'format']] 'trame.private/1']] r_invalid 0 0 'retained package profile/manifest differs']
+  [r_need c [r_bytes_equal [r_text parser [r_field parser root 'target']] profile] r_invalid 0 0 'retained package profile/manifest differs']
+  [r_parser_drop parser]
+  [let canonical [r_package_manifest c profile expected files]]
+  [r_compare_bytes c canonical [getm files 10] 'complete canonical package manifest']
+  [drop canonical] [drop expected] [ret]
+ ]]
+ [fn r_check_selected_package v [c:m directory:m originals:m selected:m] [
+  [let snapshot [r_package_read c directory]]
+  [r_check_selected_snapshot c snapshot originals selected]
+  [r_package_revalidate c snapshot] [r_package_drop snapshot] [ret]
+ ]]
+ [fn r_package_check_paths v [c:m directory:m sourcePath:m lengthPath:m descriptorPath:m selectedPath:m] [
+  [let retained [r_originals_new c directory]] [let originals nil] [let selected nil]
+  [if [ne sourcePath nil] [
+   [set originals [r_refs c 3]]
+   [putm originals 0 [r_original_capture retained sourcePath 20971520]]
+   [putm originals 1 [r_original_capture retained lengthPath 4194304]]
+   [putm originals 2 [r_original_capture retained descriptorPath 4194304]]
+  ]]
+  [if [ne selectedPath nil] [[set selected [r_original_capture retained selectedPath 4194304]]]]
+  [r_check_selected_package c directory originals selected]
+  [r_originals_revalidate retained]
+  [if [ne originals nil] [[drop originals]]]
+  [r_originals_drop retained] [ret]
+ ]]
+])

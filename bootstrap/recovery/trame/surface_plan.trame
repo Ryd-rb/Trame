@@ -1,0 +1,32 @@
+!s2 (name RecoverySurfacePlan decls [
+ [fn r_s_plan_into v [surface:m output:m] [
+  [let c [getm surface 0]] [let base [r_s_own [getm surface 9] [r_device_plan [getm surface 1]] 0]]
+  [r_buffer_text c output base] [r_s_release [getm surface 9] base]
+  [put64 [getm output 1] 8 11] [put64 [getm output 1] 128 [get64 [getm surface 4] 0]]
+  [let extension [r_buffer_len output]] [let commands [getm surface 5]] [let claims [getm surface 6]]
+  [r_buffer_u64 c output [r_surface_cpu surface]] [r_buffer_u64 c output [r_refvec_len commands]]
+  [r_buffer_u64 c output [r_refvec_len claims]] [r_buffer_u64 c output [div [r_words_len [getm surface 7]] 4]]
+  [for index 0 4 [[r_buffer_u64 c output 0]]]
+  [put64 [getm output 1] [add extension 32] [div [r_buffer_len output] 8]]
+  [for index 0 [r_refvec_len commands] [
+   [let command [r_refvec_get c commands index]] [let kind [get64 command 0]] [r_buffer_u64 c output kind]
+   [if [ne kind 0] [[r_buffer_u64 c output [get64 command 16]] [r_buffer_u64 c output [get64 command 24]]] [
+    [r_buffer_u64 c output [get64 command 8]] [r_buffer_u64 c output [get64 command 40]]
+    [for argument 0 [get64 command 40] [
+     [let typ [get64 command [add 48 [mul argument 16]]]]
+     [r_buffer_u64 c output [select [eq typ r_k_bool] 1 [select [eq typ r_k_buffer] 2 [select [eq typ r_k_word] 10 13]]]]
+     [r_buffer_u64 c output [get64 command [add 56 [mul argument 16]]]]
+    ]]
+   ]]
+  ]]
+  [put64 [getm output 1] [add extension 40] [div [r_buffer_len output] 8]]
+  [for index 0 [r_refvec_len claims] [[r_buffer_bytes c output [r_refvec_get c claims index] 0 96]]]
+  [put64 [getm output 1] [add extension 48] [div [r_buffer_len output] 8]]
+  [r_buffer_bytes c output [getm [getm surface 7] 1] 0 [r_buffer_len [getm surface 7]]]
+  [put64 [getm output 1] 16 [div [r_buffer_len output] 8]] [ret]
+ ]]
+ [fn r_surface_plan m [surface:m] [
+  [let c [getm surface 0]] [let output [r_buffer c 1024 r_none]] [let caught [r_refs c 1]] [attempt [r_s_plan_into surface output] caught]
+  [let problem [getm caught 0]] [drop caught] [if [ne problem nil] [[r_buffer_drop output] [raise problem]]] [return [r_buffer_finish c output]]
+ ]]
+])

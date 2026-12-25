@@ -42,15 +42,18 @@
   [drop identities] [ret]
  ]]
  [fn r_generations_bound u64 [c:m originals:m paths:m windows:b] [
+  [return [r_generations_selected c originals paths windows nil]]
+ ]]
+ [fn r_generations_selected u64 [c:m originals:m paths:m windows:b selected:m] [
   [r_need c [both [ge [len paths] 2] [le [len paths] 10]] r_invalid 0 0 'bound generation comparison requires2..10 folders']
   [r_generation_distinct c paths]
   [let first [r_package_read c [getm paths 0]]]
   [if windows [[r_need c [r_bytes_equal [getm first 0] 'windows-x64'] r_invalid 0 0 'compiler generations require the Windows target']]]
-  [r_check_package_snapshot c first originals]
+  [r_check_selected_snapshot c first originals selected]
   [for index 1 [len paths] [
    [let next [r_package_read c [getm paths index]]]
    [if windows [[r_need c [r_bytes_equal [getm next 0] 'windows-x64'] r_invalid index 0 'compiler generation target differs']]]
-   [r_check_package_snapshot c next originals]
+   [r_check_selected_snapshot c next originals selected]
    [r_generation_compare c first next index]
    [r_package_revalidate c next] [r_package_drop next]
   ]]
@@ -73,6 +76,27 @@
  [fn r_generation_originals_drop v [originals:m] [
   [for index 0 3 [[drop [getm originals index]]]] [drop originals] [ret]
  ]]
+ [fn r_generation_input_independent v [c:m paths:m inputPath:m] [
+  [if [ne inputPath nil] [
+   [for index 0 [len paths] [
+    [r_need c [not [r_original_path_within c inputPath [getm paths index]]] r_invalid 0 index 'independently selected original cannot come from a generation package']
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn r_generation_bound_paths u64 [c:m paths:m sourcePath:m lengthPath:m descriptorPath:m selectedPath:m] [
+  [r_need c [both [ge [len paths] 2] [le [len paths] 10]] r_invalid 0 0 'bound generation comparison requires2..10 folders']
+  [r_generation_distinct c paths]
+  [r_generation_input_independent c paths sourcePath] [r_generation_input_independent c paths lengthPath]
+  [r_generation_input_independent c paths descriptorPath] [r_generation_input_independent c paths selectedPath]
+  [let retained [r_originals_new c [getm paths 0]]] [let originals [r_refs c 3]]
+  [putm originals 0 [r_original_capture retained sourcePath 20971520]]
+  [putm originals 1 [r_original_capture retained lengthPath 4194304]]
+  [putm originals 2 [r_original_capture retained descriptorPath 4194304]]
+  [let selected nil] [if [ne selectedPath nil] [[set selected [r_original_capture retained selectedPath 4194304]]]]
+  [let total [r_generations_selected c originals paths - selected]]
+  [r_originals_revalidate retained] [drop originals] [r_originals_drop retained] [return total]
+ ]]
  [fn r_generation_cli b [c:m command:m] [
   [let count [os_argc]]
   [if [r_bytes_equal command 'generations'] [
@@ -85,22 +109,20 @@
   ]]
   [if [r_bytes_equal command 'compare-packages'] [
    [if [both [ne count 7] [ne count 8]] [[r_usage c]]]
-   [if [eq count 8] [[r_fail c r_unsupported 0 0 'player-bound browser package comparison has not yet been ported']]]
-   [let originals [r_generation_originals c [os_arg 2] [os_arg 3] [os_arg 4]]]
    [let paths [r_generation_paths c 5 7]]
-   [let total [r_generations_bound c originals paths -]]
-   [r_generation_originals_drop originals] [drop paths]
+   [let selectedPath [select [eq count 8] [os_arg 7] nil]]
+   [let total [r_generation_bound_paths c paths [os_arg 2] [os_arg 3] [os_arg 4] selectedPath]]
+   [drop paths]
    [r_success c command total] [return +]
   ]]
   [if [r_bytes_equal command 'generations-bound'] [
    [if [lt count 7] [[r_usage c]]]
-   [if [both [ge count 9] [r_bytes_equal [os_arg [sub count 2]] '--binding']] [
-    [r_fail c r_unsupported 0 0 'player-bound browser generation comparison has not yet been ported']
-   ]]
-   [let paths [r_generation_paths c 5 count]]
-   [let originals [r_generation_originals c [os_arg 2] [os_arg 3] [os_arg 4]]]
-   [let total [r_generations_bound c originals paths -]]
-   [r_generation_originals_drop originals] [drop paths]
+   [let past count] [let selectedPath nil]
+   [if [r_bytes_equal [os_arg [sub count 2]] '--binding'] [[set past [sub count 2]] [set selectedPath [os_arg [sub count 1]]]]]
+   [for index 5 past [[r_need c [not [r_bytes_equal [os_arg index] '--binding']] r_invalid 0 index 'binding option must follow all generation folders and have one path']]]
+   [let paths [r_generation_paths c 5 past]]
+   [let total [r_generation_bound_paths c paths [os_arg 2] [os_arg 3] [os_arg 4] selectedPath]]
+   [drop paths]
    [r_success c command total] [return +]
   ]]
   [return -]

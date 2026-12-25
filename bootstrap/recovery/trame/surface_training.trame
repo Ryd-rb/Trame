@@ -1,0 +1,49 @@
+!s2 (name RecoverySurfaceTraining decls [
+ [fn r_s_training_into v [replay:m input:m output:m] [
+  [let c [getm input 0]] [let mode [get64 [getm input 6] 8]] [let runs [getm input 7]] [let count [r_words_len runs]]
+  [r_need c [both [ne mode 0] [both [gt count 0] [eq [rem count 4] 0]]] r_invalid 0 0 'surface training requires selected workloads']
+  [drop [getm replay 7]] [putm replay 7 nil] [drop [getm replay 8]] [putm replay 8 nil]
+  [putm replay 7 [r_application_branch_words [getm replay 1] [r_surface_cpu [getm replay 0]]]]
+  [putm replay 8 [r_alloc c [mul [div [len [getm replay 7]] 8] 16]]] [put64 [getm replay 6] 0 1]
+  [let commands [getm [getm replay 0] 5]]
+  [for row 0 [div count 4] [
+   [let base [mul row 4]] [let seed [r_words_get c runs base]] [let which [r_words_get c runs [add base 1]]] [let steps [r_words_get c runs [add base 2]]]
+   [r_s_fresh replay [and seed 0xffffffff] [and which 0xffffffff]] [r_s_call replay [r_refvec_get c commands 0] 8000000000]
+   [r_need c [eq [get64 [getm replay 6] 8] 0] r_invalid row 0 'surface training init did not return void'] [let sum_value [cast i64 0]]
+   [for step 0 steps [[r_s_event_word replay 14 step] [r_s_call replay [r_refvec_get c commands 2] 4000000000] [set sum_value [add sum_value [r_k_signed [get64 [getm replay 6] 8]]]]]]
+   [let sum_bits [bits u64 sum_value]]
+   [if [both [eq mode 2] [ne sum_bits [r_words_get c runs [add base 3]]]] [[r_fail c r_divergence row 0 'tuned workload signed result sum differs from original source']]]
+   [r_buffer_u64 c output seed] [r_buffer_u64 c output which] [r_buffer_u64 c output steps] [r_buffer_u64 c output sum_bits]
+  ]] [ret]
+ ]]
+ [fn r_surface_train m [replay:m input:m] [
+  [let c [getm input 0]] [let output [r_buffer c 128 512]] [let caught [r_refs c 1]] [attempt [r_s_training_into replay input output] caught]
+  [let problem [getm caught 0]] [drop caught] [put64 [getm replay 6] 0 0]
+  [if [ne problem nil] [[r_buffer_drop output] [raise problem]]] [return [r_buffer_finish c output]]
+ ]]
+ [fn r_surface_feedback m [input:m runs:m branches:m] [
+  [let c [getm input 0]] [r_need c [both [eq [rem [len runs] 32] 0] [eq [rem [len branches] 16] 0]] r_internal 0 0 'surface training rows truncated']
+  [let output [r_buffer c 256 4194304]] [r_buffer_text c output '!1 (format trame.feedback/1 source \''] [r_buffer_text c output [getm input 4]]
+  [r_buffer_text c output '\' sizes \''] [r_buffer_text c output [getm input 5]] [r_buffer_text c output '\' runs [']
+  [for row 0 [div [len runs] 32] [
+   [if [ne row 0] [[r_buffer_byte c output 32]]] [r_buffer_byte c output 91]
+   [for column 0 4 [[if [ne column 0] [[r_buffer_byte c output 32]]] [r_buffer_nat c output [get64 runs [add [mul row 32] [mul column 8]]]]]] [r_buffer_byte c output 93]
+  ]] [r_buffer_text c output '] branches [']
+  [for row 0 [div [len branches] 16] [
+   [if [ne row 0] [[r_buffer_byte c output 32]]] [r_buffer_byte c output 91] [r_buffer_nat c output [get64 branches [mul row 16]]]
+   [r_buffer_byte c output 32] [r_buffer_nat c output [get64 branches [add [mul row 16] 8]]] [r_buffer_byte c output 93]
+  ]] [r_buffer_text c output '])'] [return [r_buffer_finish c output]]
+ ]]
+ [fn r_s_training_check u64 [scope:m input:m linked:m player:m feedback:m] [
+  [let c [getm input 0]] [r_need c [ne [get64 [getm input 6] 0] 0] r_invalid 0 0 'surface training requires !a2']
+  [let surface [r_s_own scope [r_surface_read input] 12]] [let expansion [r_s_own scope [r_surface_expansion surface linked player] 13]]
+  [r_prove_surface_predicates surface [getm expansion 0] nil nil]
+  [let replay [r_s_own scope [r_surface_replay surface [getm expansion 0] nil] 14]] [let runs [r_s_own scope [r_surface_train replay input] 0]]
+  [let expected [r_s_own scope [r_surface_feedback input runs [getm replay 8]] 0]]
+  [r_compare_bytes c feedback expected 'complete independently replayed training feedback and exact end'] [return [div [len runs] 32]]
+ ]]
+ [fn r_surface_training u64 [input:m linked:m player:m feedback:m] [
+  [let c [getm input 0]] [let scope [r_s_scope c]] [let caught [r_refs c 1]] [let count [attempt [r_s_training_check scope input linked player feedback] caught]]
+  [let problem [getm caught 0]] [drop caught] [r_s_scope_drop scope] [if [ne problem nil] [[raise problem]]] [return count]
+ ]]
+])
