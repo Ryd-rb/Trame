@@ -1,0 +1,16 @@
+!s2 (name NativeBoolCandidateProcess decls [
+ [fn r_sc_failure v [c:m problem:m] [
+  [let fields [getm problem 0]] [let code 5] [let status 'unresolved']
+  [if [r_m1_problem problem] [
+   [set code [get64 fields 0]] [set status [select [eq code 4] 'invalid-input' 'unresolved']]
+  ] [
+   [let kind [get64 fields 0]] [set code [r_exit c kind]]
+   [set status [select [eq code 4] 'invalid-input' [select [eq code 6] 'io' 'unresolved']]]
+  ]]
+  [r_write_text c 2 '!1 (format trame.native-bool-candidate-error/1 message ']
+  [r_write_quoted c 2 [getm problem 2]] [r_write_text c 2 ' released ~ status ']
+  [r_write_text c 2 status] [r_write_text c 2 ')']
+  [if [ne [os_flush 2] 0] [[r_stop 6]]]
+  [r_stop code] [ret]
+ ]]
+])

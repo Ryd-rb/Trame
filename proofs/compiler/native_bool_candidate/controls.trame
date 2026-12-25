@@ -1,0 +1,156 @@
+!s2 (name NativeBoolCandidateControls decls [
+ [fn r_sc_control_need v [c:m condition:b detail:m] [
+  [r_need c condition r_divergence 0 0 detail] [ret]
+ ]]
+ [fn r_sc_control_problem m [c:m goals:m circular:b] [
+  [let out [r_buffer c 1024 4194304]] [r_buffer_text c out '!1 [']
+  [if circular [
+   [let bad [r_m1_reference c 'derivation' '!1 ()']]
+   [r_m1_write_artifact c out bad] [r_m1_artifact_drop bad] [r_buffer_byte c out 32]
+  ]]
+  [let reference [r_m1_reference c 'goals' goals]]
+  [r_m1_write_artifact c out reference] [r_m1_artifact_drop reference]
+  [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_sc_control_error v [c:m problem:m expected] [
+  [r_sc_control_need c [ne problem nil] 'candidate unexpectedly constructed an unsupported selected shard']
+  [let code [select [r_m1_problem problem] [get64 [getm problem 0] 0] [r_exit c [get64 [getm problem 0] 0]]]]
+  [r_sc_control_need c [eq code expected] 'candidate refusal used the wrong failure class'] [ret]
+ ]]
+ [fn r_sc_control_refuse v [c:m goals:m expected] [
+  [let problem [r_sc_control_problem c goals -]] [let caught [r_refs c 1]]
+  [let package [attempt [r_nb_package c problem goals] caught]]
+  [r_sc_package_drop package] [drop problem]
+  [r_sc_control_error c [getm caught 0] expected] [drop caught] [ret]
+ ]]
+ [fn r_nb_control_pair v [c:m state:m problem:m goals:m] [
+  [let first [r_nb_package c problem goals]] [putm state 0 first]
+  [let second [r_nb_package c problem goals]] [putm state 1 second]
+  [r_sc_control_need c [ne first second] 'native bool calls alias package objects']
+  [for index 0 3 [
+   [r_sc_control_need c [ne [getm first index] [getm second index]] 'native bool calls alias buffers']
+   [r_sc_control_need c [r_bytes_equal [getm first index] [getm second index]] 'native bool construction is nondeterministic']
+  ]]
+  [r_sc_control_need c [both [r_bytes_equal [getm first 0] problem] [r_bytes_equal [getm first 1] goals]] 'native bool candidate changed original inputs']
+  [let raw [getm first 2]]
+  [r_sc_control_need c [both [ne [get8 raw [sub [len raw] 1]] 10] [ne [get8 raw [sub [len raw] 1]] 13]] 'native bool candidate added final newline']
+  [let parsed [r_m1_parse c raw]] [putm state 2 parsed]
+  [let reference [r_m1_artifact c parsed [r_m1_field c parsed [r_root parsed] 'problem']]]
+  [r_m1_bind c reference 'problem' problem] [r_m1_artifact_drop reference]
+  [r_parser_drop parsed] [putm state 2 nil]
+  [for index 0 3 [[put8 [getm second index] 0 0]]]
+  [r_sc_control_need c [both [eq [get8 [getm first 0] 0] 33] [both [eq [get8 [getm first 1] 0] 33] [eq [get8 [getm first 2] 0] 33]]] 'native bool output ownership leaked across calls']
+  [r_sc_package_drop second] [putm state 1 nil]
+  [r_sc_package_drop first] [putm state 0 nil] [ret]
+ ]]
+ [fn r_nb_control_goals m [c:m family variant nonce] [
+  [let q [r_sc_context c]] [let proof [getm q 0]]
+  [let domains [r_p_list proof]] [let hypotheses [r_p_list proof]] [let conclusion r_none]
+  [if [lt family 6] [
+   [set domains [r_nb_d proof 1]]
+   [let canon [r_nb_canon proof [r_cg_variable proof 2] [r_cg_variable proof 1] [r_cg_variable proof 0]]]
+   [if [eq variant 0] [[r_p_push proof hypotheses canon]]]
+   [if [eq variant 1] [[r_p_push proof hypotheses [r_p_apply2 proof 'eq' [r_cg_variable proof 0] [r_nb_word proof '0']]]]]
+   [set conclusion [r_nb_law proof family]]
+  ] [
+   [if [lt family 10] [
+    [set conclusion [r_nb_closed proof [sub family 6]]]
+    [if [eq variant 1] [[set conclusion [r_nb_canon proof [r_p_bool proof +] [r_nb_word proof '1'] [r_nb_word proof '1']]]]]
+   ] [
+    [if [lt family 26] [
+     [set domains [r_nb_d proof 2]] [let a [r_cg_variable proof 5]] [let b [r_cg_variable proof 2]]
+     [r_p_push proof hypotheses [r_nb_canon proof a [r_cg_variable proof 4] [r_cg_variable proof 3]]]
+     [r_p_push proof hypotheses [r_nb_canon proof b [r_cg_variable proof 1] [r_cg_variable proof 0]]]
+     [let bits [rem [sub family 10] 4]] [let bit_a [div bits 2]] [let bit_b [rem bits 2]]
+     [r_p_push proof hypotheses [select [ne bit_a 0] a [r_nb_not proof a]]]
+     [r_p_push proof hypotheses [select [ne bit_b 0] b [r_nb_not proof b]]]
+     [set conclusion [r_nb_binary_goal proof [div [sub family 10] 4]]]
+    ] [
+     [if [lt family 28] [
+      [r_p_push proof domains [r_p_text proof 'Bool']] [let b [r_cg_variable proof 0]] [let truth [eq family 26]]
+      [r_p_push proof hypotheses [select truth b [r_nb_not proof b]]]
+      [set conclusion [r_nb_canon proof b [r_nb_word proof [select truth '1' '0']] [r_nb_word proof '0']]]
+     ] [
+      [if [lt family 30] [
+       [set domains [r_nb_d proof 1]] [let b [r_cg_variable proof 2]]
+       [r_p_push proof hypotheses [r_nb_canon proof b [r_cg_variable proof 1] [r_cg_variable proof 0]]]
+       [r_p_push proof hypotheses [select [eq family 29] b [r_nb_not proof b]]]
+       [set conclusion [r_nb_inv_goal proof]]
+      ] [
+       [if [eq family 30] [
+        [set domains [r_nb_d proof 2]]
+        [r_p_push proof hypotheses [r_nb_canon proof [r_cg_variable proof 5] [r_cg_variable proof 4] [r_cg_variable proof 3]]]
+        [r_p_push proof hypotheses [r_nb_canon proof [r_cg_variable proof 2] [r_cg_variable proof 1] [r_cg_variable proof 0]]]
+        [set conclusion [r_nb_pair_goal proof]]
+       ] [
+        [if [eq family 31] [
+         [set domains [r_nb_d proof 1]] [let word [r_p_apply1 proof 'Word' [r_p_number proof 64]]]
+         [r_p_push proof domains [r_p_apply2 proof 'Map' [r_p_text proof 'Nat'] [r_p_apply2 proof 'Tuple' word word]]]
+         [r_p_push proof domains [r_p_text proof 'Nat']]
+         [r_p_push proof hypotheses [r_nb_canon proof [r_cg_variable proof 4] [r_cg_variable proof 3] [r_cg_variable proof 2]]]
+         [set conclusion [r_nb_copy_goal proof]]
+        ] [
+         [set domains [r_nb_d proof 3]]
+         [for index 0 3 [
+          [let base [mul [sub 2 index] 3]]
+          [r_p_push proof hypotheses [r_nb_canon proof [r_cg_variable proof [add base 2]] [r_cg_variable proof [add base 1]] [r_cg_variable proof base]]]
+         ]]
+         [set conclusion [r_nb_select_goal proof]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [let goals [r_p_list proof]] [let number [r_decimal c nonce]]
+  [let id [r_concat c 'native-bool.control.' number]] [drop number]
+  [r_cg_goal proof goals id [r_cg_sequent proof domains hypotheses conclusion]] [drop id]
+  [let bytes [r_sc_serialize proof goals]] [r_sc_drop q] [return bytes]
+ ]]
+ [fn r_nb_control_run v [c:m state:m] [
+  [r_need c [eq [os_argc] 3] r_invalid 0 0 'usage: native_bool_candidate_controls PROBLEM GOALS']
+  [putm state 3 [r_file_read c [os_arg 1] 4194304]]
+  [putm state 4 [r_file_read c [os_arg 2] 4194304]]
+  [r_nb_control_pair c state [getm state 3] [getm state 4]]
+  [for family 0 33 [
+   [let goals [r_nb_control_goals c family 0 family]] [putm state 6 goals]
+   [let problem [r_sc_control_problem c goals -]] [putm state 5 problem]
+   [r_nb_control_pair c state problem goals]
+   [drop problem] [putm state 5 nil] [drop goals] [putm state 6 nil]
+  ]]
+  [for family 0 8 [
+   [let goals [r_nb_control_goals c family 1 family]] [putm state 6 goals]
+   [r_sc_control_refuse c goals 5] [drop goals] [putm state 6 nil]
+  ]]
+  [let missing [r_nb_control_goals c 1 2 0]] [putm state 6 missing]
+  [r_sc_control_refuse c missing 5] [drop missing] [putm state 6 nil]
+  [r_sc_control_refuse c '!1 [' 4]
+  [let seed 6080]
+  [for index 0 16 [
+   [set seed [rem [add [mul seed 48271] 1] 2147483647]]
+   [let goals [r_nb_control_goals c 8 0 seed]] [putm state 6 goals]
+   [let problem [r_sc_control_problem c goals -]] [putm state 5 problem]
+   [r_nb_control_pair c state problem goals]
+   [let changed [r_concat c goals ' ']] [let caught [r_refs c 1]]
+   [let package [attempt [r_nb_package c problem changed] caught]] [r_sc_package_drop package] [drop changed]
+   [r_sc_control_error c [getm caught 0] 4] [drop caught]
+   [drop problem] [putm state 5 nil] [drop goals] [putm state 6 nil]
+  ]]
+  [let caught [r_refs c 1]]
+  [let package [attempt [r_nb_package c '!1 []' [getm state 4]] caught]] [r_sc_package_drop package]
+  [r_sc_control_error c [getm caught 0] 4] [drop caught]
+  [r_write_text c 1 '!1 (format trame.native-bool-candidate-controls/1 released ~ status passed)']
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'native bool controls stdout flush failed'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let state [r_refs c 7]] [let caught [r_refs c 1]]
+  [attempt [r_nb_control_run c state] caught]
+  [r_sc_package_drop [getm state 0]] [r_sc_package_drop [getm state 1]]
+  [if [ne [getm state 2] nil] [[r_parser_drop [getm state 2]]]]
+  [for index 3 7 [[drop [getm state index]]]] [drop state]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_sc_failure c problem]]]
+  [return 0]
+ ]]
+])
