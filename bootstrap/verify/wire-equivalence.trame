@@ -54,6 +54,10 @@
   ]]
   [fn we_compare v [roles:m name:m bytes:m] [
     [let expected [d_json [we_original name]]]
+    [if [t_eq name 'mutations'] [
+      [d_check [j_field expected 'base' 'examples/split/program.json'] 'historical mutation base changed']
+      [j_set expected 'base' [j_s 'examples/split.trame']]
+    ]]
     [we_bind expected roles]
     [d_try [j_same [we_read bytes] expected] 'compact equivalence' name]
   ]]
@@ -81,10 +85,13 @@
     [let wrong [t_replace [t_fetch roles 'split'] 'const 1 2048' 'const 1 2047']]
     [attempt [we_compare roles 'split' wrong] errors]
     [test_denied errors 'substituted source' 'compact equivalence']
+    [let stale [t_replace [t_fetch roles 'mutations'] 'examples/split.trame' 'examples/split/program.json']]
+    [attempt [we_compare roles 'mutations' stale] errors]
+    [test_denied errors 'stale mutation base' 'compact equivalence']
     [let pin [j_pin 'preopt' wrong]]
     [we_bind pin roles]
     [j_assert_pin pin 'preopt' [t_fetch roles 'split']]
-    [t_line '21 compact public vectors and schema agree after exact reference rebinding.']
+    [t_line '21 compact public vectors and schema agree after exact reference and mutation-base rebinding.']
   ]]
   [fn main u64 [] [
     [let errors [refs 1]]
