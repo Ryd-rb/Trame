@@ -2,7 +2,7 @@
  [fn r_c_partition v [c:m parts:m bytes:m lengths:m] [
   [let count [div [len lengths] 8]] [let cursor 0]
   [for index 0 count [
-   [let extent [get64 lengths [mul index 8]]] [r_need c [both [gt extent 0] [both [le extent 4194304] [le extent [sub [len bytes] cursor]]]] r_invalid index cursor 'application source partition outside original bytes']
+   [let extent [r_load64 c lengths [mul index 8]]] [r_need c [both [gt extent 0] [both [le extent 4194304] [le extent [sub [len bytes] cursor]]]] r_invalid index cursor 'application source partition outside original bytes']
    [r_refvec_push c parts [r_bytes_copy c bytes cursor extent]] [set cursor [add cursor extent]]
   ]]
   [r_need c [eq cursor [len bytes]] r_invalid 0 cursor 'application original source partition leaves trailing bytes'] [ret]
@@ -66,8 +66,8 @@
   [if [eq [get64 [getm input 6] 8] 0] [[return ordinary]]] [let caught [r_refs [getm input 0] 1]] [let out [attempt [r_c_application_plan ordinary input program cpu] caught]] [let problem [getm caught 0]] [drop caught] [drop ordinary] [if [ne problem nil] [[raise problem]]] [return out]
  ]]
  [fn r_c_payload_take m [c:m bytes:m cursor:m maximum] [
-  [let at [get64 cursor 0]] [r_need c [ge [sub [len bytes] at] 8] r_invalid 0 at 'application payload length truncated'] [let count [get64 bytes at]] [set at [add at 8]] [put64 cursor 0 at]
-  [r_need c [both [le count maximum] [le count [sub [len bytes] at]]] r_invalid 0 at 'application payload member outside complete section'] [let member [slice bytes at count]] [put64 cursor 0 [add at count]] [return member]
+  [let at [get64 cursor 0]] [r_need c [both [le at [len bytes]] [ge [sub [len bytes] at] 8]] r_invalid 0 at 'application payload length truncated'] [let count [r_load64 c bytes at]] [set at [add at 8]] [put64 cursor 0 at]
+  [r_need c [both [le count maximum] [le count [sub [len bytes] at]]] r_invalid 0 at 'application payload member outside complete section'] [let member [r_bytes_copy c bytes at count]] [put64 cursor 0 [add at count]] [return member]
  ]]
  [fn r_c_payload_check v [q:m bytes:m] [
   [let source [getm q 1]] [let c [getm q 0]] [r_need c [not [r_d_surface source]] r_invalid 0 0 'device payload requires !d2'] [r_compute_source source] [let cursor [r_c_own q [r_alloc c 8] 0]]

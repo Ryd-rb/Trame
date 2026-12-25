@@ -4,6 +4,9 @@
   [r_test c [both [eq [get64 plan 0] 0x314e414c50415254] [both [eq [get64 plan 8] 10] [eq [get64 plan 24] 2]]] 'independent source graph plan signature/version/array count']
   [r_test c [both [eq [get64 plan 32] 0] [both [eq [get64 plan 48] 1] [both [eq [get64 plan 80] 1] [both [eq [get64 plan 96] 1] [both [eq [get64 plan 112] 1] [both [eq [get64 plan 136] 58] [eq [get64 plan 208] words]]]]]]] 'independent source graph plan header/table bounds'] [drop plan] [r_device_drop source]
   [let fixture [r_cc_fixture c]] [let binary [getm fixture 0]] [let offsets [getm fixture 1]] [r_cc_modules c binary -]
+  [for prefix 1 8 [
+   [let owner [r_alloc c [add prefix [len binary]]]] [copy owner prefix binary 0 [len binary]] [let view [slice owner prefix [len binary]]] [r_cc_modules c view -] [drop view] [drop owner]
+  ]]
   [let wrong [r_bytes_copy c binary 0 [len binary]]] [put32 wrong [add [get64 offsets 0] 12] 896] [r_cc_binary_bad c wrong 'private command/fault extent mutation accepted'] [drop wrong]
   [let redirected [r_bytes_copy c binary 0 [len binary]]] [put32 redirected [add [get64 offsets 8] 4] 13] [r_cc_binary_bad c redirected 'fuel initializer redirected to private storage accepted'] [drop redirected]
   [let cold [r_alloc c [add [len binary] 4]]] [let before_end [sub [len binary] 4]] [copy cold 0 binary 0 before_end] [put32 cold before_end 0x000100ff] [copy cold [add before_end 4] binary before_end 4] [r_cc_binary_bad c cold 'extra cold instruction after compute return accepted'] [drop cold]

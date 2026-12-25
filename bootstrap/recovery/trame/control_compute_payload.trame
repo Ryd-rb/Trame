@@ -29,6 +29,12 @@
   [r_cc_payload_bounds c] [let parts [r_dc_parts c [r_dc_app] [r_dc_compute] [r_dc_graphics]]] [let source [r_device_read c parts 'main']] [r_compute_source source] [let plan [r_device_plan source]] [r_device_drop source]
   [let shader [r_cc_shader c]] [r_verify_graphics c [r_dc_graphics] shader] [let fixture [r_cc_fixture c]] [let binary [getm fixture 0]] [let out [r_buffer c 2048 67108864]]
   [r_buffer_u64 c out [len plan]] [r_buffer_bytes c out plan 0 [len plan]] [r_buffer_u64 c out [len shader]] [r_buffer_bytes c out shader 0 [len shader]] [r_buffer_u64 c out [len binary]] [let compute_offset [r_buffer_len out]] [r_buffer_bytes c out binary 0 [len binary]] [let bytes [r_buffer_finish c out]] [r_cc_payload_verify c parts bytes]
+  [for prefix 1 8 [
+   [let owner [r_alloc c [add prefix [len bytes]]]] [copy owner prefix bytes 0 [len bytes]] [let view [slice owner prefix [len bytes]]] [r_cc_payload_verify c parts view] [drop view] [drop owner]
+   [let malformed [r_buffer c 2048 67108864]] [r_buffer_u64 c malformed prefix] [r_buffer_bytes c malformed plan 0 prefix]
+   [r_buffer_u64 c malformed [len shader]] [r_buffer_bytes c malformed shader 0 [len shader]] [r_buffer_u64 c malformed [len binary]] [r_buffer_bytes c malformed binary 0 [len binary]] [let unaligned_members [r_buffer_finish c malformed]]
+   [r_cc_payload_bad c parts unaligned_members 'unaligned graphics/compute members bypassed exact plan validation'] [drop unaligned_members]
+  ]]
   [let changed_plan [r_bytes_copy c bytes 0 [len bytes]]] [put64 changed_plan 16 11] [r_cc_payload_bad c parts changed_plan 'device payload accepted altered graph plan version'] [drop changed_plan]
   [let changed_compute [r_bytes_copy c bytes 0 [len bytes]]] [put32 changed_compute [add compute_offset [add [get64 [getm fixture 1] 0] 12]] 896] [r_cc_payload_bad c parts changed_compute 'device payload private command extent mutation accepted'] [drop changed_compute]
   [let trailing [r_alloc c [add [len bytes] 1]]] [copy trailing 0 bytes 0 [len bytes]] [r_cc_payload_bad c parts trailing 'device payload trailing byte accepted'] [drop trailing]

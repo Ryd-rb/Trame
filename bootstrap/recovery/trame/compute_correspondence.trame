@@ -81,6 +81,11 @@
  ]]
  [fn r_verify_compute_modules v [source:m modules:m] [
   [let c [getm source 0]] [r_compute_source source] [let count [add [r_refvec_len [getm source 12]] [select [ne [get64 [getm source 1] 32] 0] 1 0]]] [r_need c [eq [r_refvec_len modules] count] r_invalid 0 0 'compute entry module count differs']
-  [for index 0 count [[let module [r_decode_spirv c [r_refvec_get c modules index] +]] [let caught [r_refs c 1]] [attempt [r_compute_correspondence source index module] caught] [let problem [getm caught 0]] [drop caught] [r_spirv_drop module] [if [ne problem nil] [[raise problem]]]]] [ret]
+  [for index 0 count [
+   [let original [r_refvec_get c modules index]] [let extent [len original]] [r_need c [both [ge extent 20] [both [eq [rem extent 4] 0] [le extent 20971520]]] r_invalid 0 0 'SPIR-V complete module extent invalid']
+   [let raw [r_bytes_copy c original 0 extent]] [let caught [r_refs c 1]] [let module [attempt [r_decode_spirv c raw +] caught]] [let problem [getm caught 0]]
+   [if [ne problem nil] [[drop caught] [drop raw] [raise problem]]]
+   [attempt [r_compute_correspondence source index module] caught] [set problem [getm caught 0]] [drop caught] [r_spirv_drop module] [drop raw] [if [ne problem nil] [[raise problem]]]
+  ]] [ret]
  ]]
 ])

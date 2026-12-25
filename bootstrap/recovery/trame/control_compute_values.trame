@@ -18,7 +18,8 @@
   [let source [r_dc_read c app compute [r_dc_graphics]]] [let caught [r_refs c 1]] [attempt [r_compute_source source] caught] [let problem [getm caught 0]] [drop caught] [r_device_drop source] [if [ne problem nil] [[raise problem]]] [ret]
  ]]
  [fn r_cc_source_bad v [c:m compute:m detail:m] [
-  [let caught [r_refs c 1]] [attempt [r_cc_source c [r_dc_app] compute] caught] [let problem [getm caught 0]] [drop caught] [r_test c [ne problem nil] detail] [r_test c [eq [get64 [getm problem 0] 0] r_invalid] 'compute source negative returned a non-source failure'] [ret]
+  [let source [r_dc_read c [r_dc_app] compute [r_dc_graphics]]] [let caught [r_refs c 1]] [attempt [r_compute_source source] caught] [let problem [getm caught 0]] [drop caught] [r_device_drop source]
+  [r_test c [ne problem nil] detail] [r_test c [eq [get64 [getm problem 0] 0] r_invalid] 'compute source negative returned a non-source failure'] [ret]
  ]]
  [fn r_cc_modules v [c:m binary:m extra:b] [
   [let source [r_dc_read c [r_dc_app] [r_dc_compute] [r_dc_graphics]]] [let modules [r_refvec c 2 2]] [r_refvec_push c modules binary] [if extra [[r_refvec_push c modules binary]]]

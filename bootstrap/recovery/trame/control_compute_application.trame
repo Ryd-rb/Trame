@@ -17,6 +17,10 @@
  ]]
  [fn r_control_compute_application v [c:m] [
   [let lengths [r_alloc c 24]] [for index 0 3 [[put64 lengths [mul index 8] 1]]] [let parts [r_application_parts c 'abc' lengths]] [r_test c [both [eq [r_refvec_len parts] 3] [r_bytes_equal [r_refvec_get c parts 2] 'c']] 'exact three-part source slicing'] [r_application_parts_drop c parts]
+  [for prefix 1 8 [
+   [let owner [r_alloc c [add prefix [len lengths]]]] [copy owner prefix lengths 0 [len lengths]] [let view [slice owner prefix [len lengths]]] [let unaligned [r_application_parts c 'abc' view]]
+   [r_test c [r_bytes_equal [r_refvec_get c unaligned 2] 'c'] 'unaligned source length words changed the exact partition'] [r_application_parts_drop c unaligned] [drop view] [drop owner]
+  ]]
   [r_cc_parts_bad c 'abcd' lengths 'application source trailing byte accepted'] [put64 lengths 8 0] [r_cc_parts_bad c 'abc' lengths 'zero original source partition accepted'] [put64 lengths 8 4194305] [r_cc_parts_bad c 'abc' lengths 'source part above4MiB accepted'] [put64 lengths 8 3] [r_cc_parts_bad c 'abc' lengths 'source partition beyond complete original bytes accepted'] [drop lengths]
   [r_cc_parts_bad c '' '' 'application part count below3 accepted'] [r_cc_parts_bad c '' 'x' 'partial application length word accepted']
   [let inputs [r_dc_parts c [r_dc_app] [r_dc_compute] [r_dc_graphics]]] [r_refvec_push c inputs 'selected runtime'] [let input [r_bound_application_inputs c inputs 'selected runtime']]
@@ -42,6 +46,14 @@
   [let caught [r_refs c 1]] [let truncated [attempt [r_c_payload_take c bytes cursor 3] caught]] [drop truncated] [r_test c [ne [getm caught 0] nil] 'payload truncated length accepted']
   [put64 cursor 0 0] [let excessive [attempt [r_c_payload_take c bytes cursor 2] caught]] [drop excessive] [r_test c [ne [getm caught 0] nil] 'payload member above allowed maximum accepted']
   [put64 cursor 0 0] [put64 bytes 0 4] [let outside [attempt [r_c_payload_take c bytes cursor 4] caught]] [drop outside] [r_test c [ne [getm caught 0] nil] 'payload member beyond complete section accepted']
+  [put64 cursor 0 0] [put64 bytes 0 0x100000003] [let wide [attempt [r_c_payload_take c bytes cursor 0x100000003] caught]] [drop wide] [r_test c [ne [getm caught 0] nil] 'payload member length lost its high u64 word']
+  [put64 cursor 0 [add [len bytes] 1]] [let beyond [attempt [r_c_payload_take c bytes cursor 4] caught]] [drop beyond] [r_test c [ne [getm caught 0] nil] 'payload cursor past complete input was not refused']
+  [let stream [r_buffer c 22 22]] [r_buffer_u64 c stream 3] [r_buffer_text c stream 'ABC'] [r_buffer_u64 c stream 3] [r_buffer_text c stream 'DEF'] [let packet [r_buffer_finish c stream]]
+  [for prefix 0 8 [
+   [let owner [r_alloc c [add prefix [len packet]]]] [copy owner prefix packet 0 [len packet]] [let view [slice owner prefix [len packet]]] [put64 cursor 0 0]
+   [let first [r_c_payload_take c view cursor 3]] [let second [r_c_payload_take c view cursor 3]] [r_test c [eq [get64 cursor 0] [len packet]] 'unaligned payload member cursor changed'] [drop view] [drop owner]
+   [r_test c [both [r_bytes_equal first 'ABC'] [r_bytes_equal second 'DEF']] 'payload members did not retain exact independently owned bytes'] [drop first] [drop second]
+  ]] [drop packet]
   [let parts [r_dc_parts c [r_dc_app] [r_dc_compute] [r_dc_graphics]]] [let missing [attempt [r_verify_device_payload c parts '' 'main'] caught]] [r_device_drop missing] [r_test c [ne [getm caught 0] nil] 'device payload without complete plan accepted'] [r_refvec_drop parts]
   [let surface [r_dc_parts c [r_dc_surface] [r_dc_cpu] [r_dc_graphics]]] [let wrong_profile [attempt [r_verify_device_payload c surface '' 'main'] caught]] [r_device_drop wrong_profile] [r_test c [ne [getm caught 0] nil] 'device payload accepted surface profile'] [r_refvec_drop surface]
   [drop bytes] [drop cursor] [drop caught] [ret]
