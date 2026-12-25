@@ -1294,6 +1294,71 @@ C+0x40000 for up to 1024 32-byte records of message and both parameters.
 Queue overflow emits cancel first. Unused fields in a cancel are ignored.
 
 
+### Optional device editor binding (trame.local-review/1)
+
+This is a separate **development export** of an already checked
+`device/1` application. It is not a new spelling for any original
+member. Keep the original program, all 11 members and source-bound
+checks unchanged. Neither the portable compiler nor an application can
+grant this capability. Select an additional trusted editor executable
+by explicit host option only. Pin the whole file; accept lengths N from
+1 through 2097152. The editor must support the local protocol in the
+[surface contract](../../../../../bootstrap/surface/README.md).
+
+The final checker command is
+`application-feedback DIRECTORY PLAYER DESCRIPTOR PRODUCT EDITOR EXPORTED`.
+Require the full `application-bound` check with those first four paths,
+the installed review-capable player and target 10. Use an independently
+selected editor and compare **every** byte of EXPORTED. The unique export
+is the original checked PE with just these changes:
+
+* Let B be its .app file offset, P=B+0x6008, L its original file length,
+  A its original SizeOfImage, R=N rounded up to 4096. Add a fifth,
+  initialized, read-only, non-executable section. Change NumberOfSections
+  at 134 from 4 to 5; increase SizeOfInitializedData at 160 and
+  SizeOfImage at 208 by R. Fill the formerly zero 40 bytes at 552
+  with the section header: name `.review` followed by NUL, LE32 N,
+  A, R, L, twelve zero bytes, LE32 0x40000040. Append the exact N
+  editor bytes at L followed by R-N zeros. No existing RVA moves.
+* Replace zero plan words 30 and 31 by A and N respectively, LE64.
+  Do not admit a player-selected address or use this as a normal product.
+* Extend only the closed call selector bound at 0x2436 (LE32 152 to
+  168) and populate the following previously zero service rows, in
+  the ordinary 64-byte format at B+0x1000 beginning with row 152.
+  All other code, data, holes, padding and existing symbols stay exact.
+
+```text
+6 vkCmdCopyImageToBuffer
+0 GetModuleFileNameW
+0 ReadFile
+0 GetFileSizeEx
+0 CreatePipe
+0 SetHandleInformation
+0 SetNamedPipeHandleState
+0 GetFileType
+0 InitializeProcThreadAttributeList
+0 UpdateProcThreadAttribute
+0 DeleteProcThreadAttributeList
+0 CreateProcessW
+0 WaitForSingleObject
+0 GetExitCodeProcess
+0 GetFileInformationByHandle
+0 GetFinalPathNameByHandleW
+```
+
+Only interactive device play can check a companion or request transfer;
+a missing seal, probe or missing byte match must not enable anything.
+Keep the controller bit of input word 13. Give a pointer begin or F8
+press eight packets including the press to authorize one retired request
+(last report word 0x80000000 and zero quit word). Acknowledge cancellation
+or completion once and require request deassertion before accepting
+another. Copy only on a transfer-capable surface, after successful
+acquisition and at most 33554432 texels. Wait for the submission fence
+before reading coherent memory. Never send or store a frame automatically;
+the locally trusted editor owns consent. Recheck the exact editor with a
+write/delete-denying open through process creation. The editor receives
+only its input pipe and null outputs, not the player or device handles.
+
 ## Scheduled systems
 
 Target 8, `systems/1`, is a private UM-S interpreter and static graph
