@@ -1,0 +1,97 @@
+!s2 (name CallJoinPeer decls [
+ [fn p99_trace m [c:m] [
+  [let base [p27_trace c]] [let trace [r_refs c 5]]
+  [for index 0 3 [[putm trace index [getm base index]]]] [drop base]
+  [putm trace 3 'arguments'] [putm trace 4 'none'] [return trace]
+ ]]
+ [fn p99_phase v [trace:m phase:m peer:m] [
+  [putm trace 3 phase] [putm trace 4 peer] [p27_mark trace phase] [ret]
+ ]]
+ [fn p99_error u64 [c:m problem:m trace:m] [
+  [r_write_text c 2 '!1 (active_peer '] [r_write_quoted c 2 [getm trace 4]]
+  [r_write_text c 2 ' format trame.call-join-error-context/1 phase '] [r_write_quoted c 2 [getm trace 3]]
+  [r_write_text c 2 ')\n'] [return [p27_error_at c problem trace]]
+ ]]
+ [fn p99_ref_equal v [c:m a:m b:m] [
+  [p27_need c [both [eq [get64 [getm a 0] 0] [get64 [getm b 0] 0]] [both [r_bytes_equal [getm a 1] [getm b 1]] [r_bytes_equal [getm a 2] [getm b 2]]]] 0 'peer Artifact differs from actual immutable member'] [ret]
+ ]]
+ [fn p99_bound_member m [c:m peer:m parser:m artifact path] [
+  [let ref [r_m1_artifact c parser artifact]] [let member [p27_member [getm peer 0] [getm ref 1]]]
+  [p99_ref_equal c ref [getm member 3]]
+  [p27_need c [r_bytes_equal [r_text parser path] [getm member 1]] 0 'peer indexed path differs from catalog']
+  [r_m1_artifact_drop ref] [return member]
+ ]]
+ [fn p99_snapshot m [c:m directory:m catalog:m trace:m label:m] [
+  [let parser [r_parse_record c catalog 0]] [let root [r_root parser]]
+  [p27_need c [r_bytes_equal [r_text parser [r_field parser root 'format']] 'trame.call-package/1'] 0 'unsupported original peer catalog']
+  [let rows [r_field parser root 'members']] [r_m1_list c parser rows]
+  [r_need c [le [r_node_get parser rows 48] 4096] r_unsupported 0 0 'peer member cap']
+  [let package [p27_artifacts c]] [let files [r_refvec c 0 4097]]
+  [for index 0 [r_node_get parser rows 48] [
+   [let row [r_child parser rows index]] [r_m1_list c parser row] [p27_need c [eq [r_node_get parser row 48] 2] index 'malformed peer catalog row']
+   [p99_phase trace 'join-snapshot-member' label]
+   [let claim [r_m1_artifact c parser [r_child parser row 0]]] [p27_artifact trace [getm claim 1]]
+   [let role [r_bytes_copy c [getm claim 1] 0 [len [getm claim 1]]]]
+   [let relative [r_text parser [r_child parser row 1]]] [p27_need c [r_path_relative relative] index 'unsafe peer path']
+   [let path [r_bytes_copy c relative 0 [len relative]]] [let full [r_path_join c directory path]]
+   [let raw [r_file_read c full 4194304]] [let identity [os_identity full]] [p27_need c [ne identity nil] index 'peer file identity unavailable']
+   [r_m1_bind c claim role raw]
+   [let digest [r_bytes_copy c [getm claim 2] 0 [len [getm claim 2]]]]
+   [p27_add_verified package role path raw digest]
+   [let file [r_refs c 3]] [putm file 0 full] [putm file 1 raw] [putm file 2 identity] [r_refvec_push c files file]
+   [r_m1_artifact_drop claim]
+  ]]
+  [p27_need c [gt [r_refvec_len files] 0] 0 'empty original peer package']
+  [let full [r_path_join c directory 'package.trc']] [let identity [os_identity full]]
+  [p27_need c [ne identity nil] 0 'peer root identity unavailable']
+  [let reread [r_file_read c full 4194304]] [r_compare_bytes c catalog reread 'original peer catalog remained frozen'] [drop reread]
+  [let file [r_refs c 3]] [putm file 0 full] [putm file 1 catalog] [putm file 2 identity] [r_refvec_push c files file]
+  [let peer [r_refs c 3]] [putm peer 0 package] [putm peer 1 files] [putm peer 2 catalog]
+  [r_parser_drop parser] [return peer]
+ ]]
+ [fn p99_read_peer m [c:m directory:m trace:m label:m] [
+  [p99_phase trace 'join-read-peer-catalog' label]
+  [let full [r_path_join c directory 'package.trc']] [let catalog [r_file_read c full 4194304]] [drop full]
+  [return [p99_snapshot c directory catalog trace label]]
+ ]]
+ [fn p99_recheck m [c:m pointer:b manifest:m code:m parent:m trace:m] [
+  [let label [select pointer 'pointer' 'call']] [p99_phase trace 'independent-regeneration-compare' label]
+  [let directory [r_path_join c parent label]] [let stats nil]
+  [if pointer [[set stats [p57_package c 'selected' manifest code directory + trace]]] [
+   [set stats [p27_package_at c 'selected' manifest code directory + trace]]
+  ]]
+  [drop directory] [return stats]
+ ]]
+ [fn p99_cursor m [c:m peer:m table:m] [
+  [let member [p27_member [getm peer 0] 'coverage']] [let parser [r_parse_record c [getm member 2] 0]]
+  [let parts [r_field parser [r_root parser] table]] [r_m1_list c parser parts]
+  [let cursor [r_refs c 4]] [putm cursor 0 peer] [putm cursor 1 parser]
+  [let state [r_alloc c 32]] [put64 state 24 parts] [putm cursor 2 state] [return cursor]
+ ]]
+ [fn p99_next u64 [c:m cursor:m] [
+  [let state [getm cursor 2]] [let index [get64 state 0]] [let top [getm cursor 1]] [let parts [get64 state 24]]
+  [if [ne [getm cursor 3] nil] [
+   [let parser [getm cursor 3]] [let root [r_root parser]]
+   [if [lt [get64 state 8] [r_node_get parser root 48]] [
+    [let row [r_child parser root [get64 state 8]]] [put64 state 8 [add [get64 state 8] 1]] [put64 state 16 [add [get64 state 16] 1]] [return row]
+   ]]
+   [r_parser_drop parser] [putm cursor 3 nil] [set index [add index 1]] [put64 state 0 index]
+  ]]
+  [if [eq index [r_node_get top parts 48]] [[return 0]]]
+  [p27_need c [lt index [r_node_get top parts 48]] index 'coverage cursor outside index']
+  [let row [r_child top parts index]] [r_m1_list c top row] [p27_need c [eq [r_node_get top row 48] 4] index 'malformed coverage descriptor']
+  [p27_need c [eq [r_m1_number c top [r_child top row 0] 4294967295] [get64 state 16]] index 'coverage gap overlap or reordered fragment']
+  [let member [p99_bound_member c [getm cursor 0] top [r_child top row 2] [r_child top row 3]]]
+  [let parser [r_parse_data c [getm member 2] 0]] [let root [r_root parser]] [r_m1_list c parser root]
+  [let count [r_node_get parser root 48]]
+  [p27_need c [both [gt count 0] [eq count [r_m1_number c top [r_child top row 1] 4294967295]]] index 'empty or truncated coverage fragment']
+  [putm cursor 3 parser] [put64 state 8 1] [put64 state 16 [add [get64 state 16] 1]] [return [r_child parser root 0]]
+ ]]
+ [fn p99_cursor_drop v [cursor:m] [
+  [if [ne [getm cursor 3] nil] [[r_parser_drop [getm cursor 3]]]] [r_parser_drop [getm cursor 1]] [drop [getm cursor 2]] [drop cursor] [ret]
+ ]]
+ [fn p99_coord u64 [p:m cursor:m] [
+  [let list [r_p_list p]] [let s [getm cursor 2]]
+  [p57_num p list [sub [get64 s 16] 1]] [p57_num p list [get64 s 0]] [p57_num p list [sub [get64 s 8] 1]] [return list]
+ ]]
+])

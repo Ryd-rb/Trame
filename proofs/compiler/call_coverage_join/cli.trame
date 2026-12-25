@@ -1,0 +1,22 @@
+!s2 (name CallJoinCLI decls [
+ [fn p99_run m [c:m trace:m] [
+  [p27_need c [ge [os_argc] 2] 0 'usage: call_coverage_join recheck-call|recheck-pointer compiler.trc CODE PEERS | selected|check_selected compiler.trc CODE PEERS JOIN']
+  [let action [os_arg 1]]
+  [if [either [r_bytes_equal action 'recheck-call'] [r_bytes_equal action 'recheck-pointer']] [
+   [p27_need c [eq [os_argc] 5] 0 'recheck requires original manifest complete CODE and peer parent']
+   [return [p99_recheck c [r_bytes_equal action 'recheck-pointer'] [os_arg 2] [os_arg 3] [os_arg 4] trace]]
+  ]]
+  [p27_need c [both [eq [os_argc] 6] [either [r_bytes_equal action 'selected'] [r_bytes_equal action 'check_selected']]] 0 'join requires selected|check_selected manifest CODE peer parent and join directory']
+  [return [p99_package c [os_arg 2] [os_arg 3] [os_arg 4] [os_arg 5] [r_bytes_equal action 'check_selected'] trace]]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let trace [p99_trace c]] [let caught [r_refs c 1]] [let stats [attempt [p99_run c trace] caught]]
+  [if [ne [getm caught 0] nil] [[return [p99_error c [getm caught 0] trace]]]]
+  [r_write_text c 1 '!1 (action '] [r_write_quoted c 1 [os_arg 1]]
+  [r_write_text c 1 ' adapters '] [r_write_nat c 1 [get64 stats 24]] [r_write_text c 1 ' calls '] [r_write_nat c 1 [get64 stats 8]]
+  [r_write_text c 1 ' format trame.call-join-result/1 other_sites '] [r_write_nat c 1 [get64 stats 32]]
+  [r_write_text c 1 ' returns '] [r_write_nat c 1 [get64 stats 16]] [r_write_text c 1 ' sites '] [r_write_nat c 1 [get64 stats 0]]
+  [r_write_text c 1 ' status data-only-regeneration-provenance-open-no-proof-verdict)\n']
+  [if [ne [os_flush 1] 0] [[return 6]]] [return 0]
+ ]]
+])
