@@ -10,6 +10,12 @@ This checkout started with the Trame Astra 6.3 archive at commit `c39c94f`. Its 
 
 See [integer compute and device graphs](bootstrap/gpu/COMPUTE.md) for the `!c2` and `!d2` development profile, its Vulkan example, safety limits and checks.
 
+[TrameVM](design/decisions.md) is the machine family. Its profile names
+retain the original universal machine terminology: [UM16](design/spec/02-um16.md)
+for the finite 16-bit profile and [UM-S](design/spec/03-systems.md) for
+systems programs. These identifiers and the `um.*` wire tags are not
+other implementation languages. Keep them stable for replay.
+
 ## Resume
 
 Follow [Decision 0004](progress/0004-trame-bootstrap.md) and [Decision 0009](progress/0009-self-hosting.md). Read [ASTRA_PROMPT.txt](ASTRA_PROMPT.txt), [the repository rules](AGENTS.override.md), [AGENTS.md](AGENTS.md), [START_HERE.md](START_HERE.md), [the language guide](design/GUIDE.md) and [the session handbook](handbook/SESSION.md). The lead is the sole journal writer. Use the [Trame host tools](bootstrap/host/PROFILE.md) and Git for current coordination. Commands below assume the verified development tools directory is on the path. The coordinator keeps its historical JSON records. Trame inputs and service messages use compact records.

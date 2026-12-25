@@ -84,6 +84,11 @@ recovery session. The reference directory must contain the same
 The current checker compares all ten directories. It never runs the
 prior executables. To run the original transition with its temporary
 predecessor, use the historical checkout linked above.
+Never apply a prior binary digest or step total to changed compiler
+inputs. For a transition that changes those inputs, also build the
+new list with the retained prior toolchain in a new directory. Compare
+only like-for-like generations. Replay the earlier list separately
+against its original products, counts and pins.
 `All` runs through Install. Measure is a separate, explicit
 invocation after competing work has ended. Use the same frozen inputs.
 
@@ -145,6 +150,11 @@ with C0 before becoming the next compiler. Rebuilding the same error still
 fails independent admission. Only the toolchain's local development
 contracts are exercised.
 No image observations, hidden trials or release authority are involved.
+
+The independently checked `systems/1` example binds both the original
+source and the selected job. Replay the six-tick `put` once with
+file events and once over the comparison stream. Both need an exact
+end. Changed, shortened and extended observations must fail.
 
 For the [optional device review export](../surface/README.md#optional-local-feedback-windows-device-development-builds),
 check the ordinary application before binding an explicitly selected
