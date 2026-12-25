@@ -338,6 +338,12 @@
   ]]
   [fn test_storage u64 [] [
     [if [and [eq [os_argc] 4] [t_eq [os_arg 1] 'race']] [[return [test_race_worker [os_arg 2] [os_arg 3]]]]]
+    [if [both [eq [os_argc] 3] [t_eq [os_arg 1] 'projection']] [
+      [let directory [os_full [os_arg 2]]]
+      [test_true [os_mkdir directory] 'fresh projection directory']
+      [test_project directory]
+      [return 0]
+    ]]
     [test_true [eq [os_argc] 6] 'storage NEW SIGNATURE PIN APPROVAL PIN']
     [let base [os_full [os_arg 1]]]
     [test_true [os_mkdir base] 'fresh storage controls directory']
@@ -345,8 +351,6 @@
     [t_line 'storage bindings and concurrent writers passed']
     [test_visibility base]
     [t_line 'storage transitions passed']
-    [test_project base]
-    [t_line 'read-only projection passed']
     [test_signature [os_arg 2] [os_arg 3] [os_arg 4] [os_arg 5]]
     [t_line 'verifier identities and signature controls passed']
     [return 0]

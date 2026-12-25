@@ -1,11 +1,4 @@
 !s2 (name ServiceRecords decls [
-  [fn s_equal v [actual:m expected:m label:m] [
-    [d_try [j_same actual expected] 'different' label]
-  ]]
-  [fn s_expect v [v:m field:m value:m] [
-    [d_try [j_field v field value] 'unexpected' field]
-  ]]
-  [fn s_format v [v:m expected:m] [[s_expect v 'format' expected]]]
   [fn s_id m [item:m key:m] [
     [let name [j_str item key]] [v_validate name]
     [return name]
@@ -13,10 +6,6 @@
   [fn s_ids v [item:m names:m] [
     [let fields [t_split names 32]]
     [for i 0 [len fields] [[let id [s_id item [getm fields i]]]]]
-  ]]
-  [fn s_counter u64 [n floor ceiling] [
-    [d_check [and [ge n floor] [le n ceiling]] 'counter range']
-    [return n]
   ]]
   [fn s_count u64 [item:m field:m floor] [[return [s_counter [j_num item field] floor 2147483647]]]]
   [fn s_limit v [item:m max] [[let n [s_counter [j_u64 item] 0 max]]]]
@@ -29,11 +18,6 @@
   [fn s_binding v [pin:m name:m] [
     [s_pin pin] [s_expect pin 'name' name]
     [d_try [gt [j_num pin 'bytes'] 0] 'empty binding' name]
-  ]]
-  [fn s_exact m [value:m n] [
-    [let raw [j_bytes value n]]
-    [d_check [eq [len raw] n] 'wrong byte length']
-    [return raw]
   ]]
   [fn s_space b [c] [
     [if [or [eq c 32] [and [ge c 9] [le c 13]]] [[return +]]]
@@ -66,39 +50,6 @@
     ]]
     [d_check [gt hi lo] 'nonempty text required']
     [return [t_part s lo hi]]
-  ]]
-  [fn s_copy v [out:m src:m names:m] [
-    [let keys [t_split names 32]]
-    [for i 0 [len keys] [
-      [let k [getm keys i]]
-      [j_put out k [j_get src k]]
-    ]]
-  ]]
-  [fn s_subset m [src:m names:m] [
-    [let out [j_map]]
-    [s_copy out src names]
-    [return out]
-  ]]
-  [fn s_merge v [dest:m source:m] [
-    [let names [t_keys source]]
-    [for i 0 [len names] [
-      [let key [getm names i]]
-      [t_insert dest key [t_lookup source key]]
-    ]]
-  ]]
-  [fn s_clone m [source:m] [
-    [let out [t_table]] [s_merge out source]
-    [return out]
-  ]]
-  [fn s_frame m [value:m] [
-    [let raw [j_encode value]]
-    [return [t_cat [t_dword [len raw]] raw]]
-  ]]
-  [fn s_unframe m [frame:m] [
-    [d_check [and [ge [len frame] 4] [le [len frame] 4194308]] 'frame limit']
-    [let n [get32 frame 0]]
-    [d_check [eq [add n 4] [len frame]] 'missing or trailing frame bytes']
-    [return [j_compact [slice frame 4 n]]]
   ]]
   [fn s_read m [db:m run:m name:m] [
     [return [v_contents [v_copy db run [t_one [v_binding db run name]]] name]]

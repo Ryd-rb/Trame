@@ -105,24 +105,6 @@
     [let response [j_record 'format nonce outcome' [t_triple [j_s 'trame.host-result/1'] [j_s nonce] result]]]
     [return [t_pair [t_num [j_num result 'exit']] [j_encode response]]]
   ]]
-  [fn s_word u64 [stream:m at] [[return [or [get8 stream at] [shl [get8 stream [add at 1]] 8]]]]]
-  [fn s_observation m [stream:m k] [
-    [d_check [le k 65535] 'expected a u16 input']
-    [let at 0]
-    [for i 0 [add k 1] [
-      [d_check [both [le [add at 9] [len stream]] [eq [s_word stream at] i]] 'missing verified input']
-      [let ticks [s_counter [get8 stream [add at 8]] 1 64]]
-      [let past [add [add at 9] [mul 2 ticks]]]
-      [d_check [le past [len stream]] 'incomplete path']
-      [if [eq i k] [
-        [let words [refs 3]]
-        [for j 0 3 [[putm words j [j_n [s_word stream [add at [mul 2 [add j 1]]]]]]]]
-        [return [j_record 'ticks result' [t_pair [j_n ticks] [j_a words]]]]
-      ]]
-      [set at past]
-    ]]
-    [raise 'missing verified input']
-  ]]
   [fn s_explain m [bundle:m endpoint:m] [
     [let subject [t_fetch bundle 'subject']] [let head [j_get subject 'head']]
     [let docs [t_fetch bundle 'roles']] [let binary [j_get subject 'subject']]
