@@ -12,6 +12,16 @@
  ]]
  [fn r_cli_common b [c:m command:m] [
   [let count [os_argc]]
+  [if [r_bytes_equal command 'kernel-source'] [
+   [if [ne count 3] [[r_usage c]]]
+   [r_kernel_source_files c [os_arg 2]] [r_success c 'kernel-source-types' 0] [return +]
+  ]]
+  [if [r_bytes_equal command 'finite-source'] [
+   [if [either [lt count 5] [gt count 12]] [[r_usage c]]]
+   [let bounds [r_finite_bounds c 4]]
+   [let cases [r_finite_source_files c [os_arg 2] [os_arg 3] bounds]] [drop bounds]
+   [r_success c 'finite-original-source' cases] [return +]
+  ]]
   [if [r_bytes_equal command 'syntax'] [
    [if [ne count 3] [[r_usage c]]]
    [r_source_v2_files c [os_arg 2] +] [r_success c 'revision2-syntax' 0] [return +]

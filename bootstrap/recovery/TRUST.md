@@ -25,7 +25,7 @@ return time and post execution cost stay separate. The full-only host
 command interprets the supplied original boot_emit source and validates
 the specified output envelope. It does not prove the shared host
 compiler's emitted native semantics. The initial Trame control entry
-contains thirteen draft families and is not the retained 33-family campaign.
+contains seventeen draft families and is not the retained 33-family campaign.
 No new Trame source has been compiled, checked or executed.
 
 The revision-2 source port uses the public spelling and arity contract
@@ -37,6 +37,19 @@ as required by the public rule that quoted words do not become syntax
 heads. CPU/shader/application type and artifact checks are separate
 obligations and are not established by syntax or migration. The new
 revision2 control family remains unbuilt and unexecuted.
+
+The CPU source port now has separate type checking, replay and finite
+predicate enumeration. All functions and statement arms are checked.
+Evaluation preserves eager ordered operands, signed-word faults,
+lexical scopes, once-only loop bounds, buffer/view typing and common
+region identities. Reusable frame and expression storage replaces
+per-step allocation. Root buffer arguments require an explicitly
+supplied whole initialized word object, including unused arguments.
+Faulted evaluators cannot be reused as successful roots. Source work is
+monotonic across calls and is not the expanded UM-S logical clock.
+Four additional control families cover those distinctions. Structural
+expansion, exact target bytes and kernel package admission remain
+separate pending ports. No new CPU source or control has been run.
 
 The standalone Trame M1 inventory, pair and adversary sources retain the
 existing bounded frames, exact raw bindings, canonical replies and

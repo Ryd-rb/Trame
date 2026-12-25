@@ -12,7 +12,11 @@
   [if [eq index 9] [[return 'transfer']]]
   [if [eq index 10] [[return 'trials']]]
   [if [eq index 11] [[return 'exercise']]]
-  [return 'revision2']
+  [if [eq index 12] [[return 'revision2']]]
+  [if [eq index 13] [[return 'kernel-types']]]
+  [if [eq index 14] [[return 'kernel-values']]]
+  [if [eq index 15] [[return 'kernel-replay']]]
+  [return 'kernel-finite']
  ]]
  [fn r_control_invoke v [c:m index] [
   [if [eq index 0] [[r_control_compact c] [ret]]]
@@ -27,8 +31,12 @@
   [if [eq index 9] [[r_control_transfer c] [ret]]]
   [if [eq index 10] [[r_control_trials c] [ret]]]
   [if [eq index 11] [[r_control_exercise c] [ret]]]
-  [r_test c [eq index 12] 'unknown direct control family']
-  [r_v2_control c] [ret]
+  [if [eq index 12] [[r_v2_control c] [ret]]]
+  [if [eq index 13] [[r_k_control_types c] [ret]]]
+  [if [eq index 14] [[r_k_control_values c] [ret]]]
+  [if [eq index 15] [[r_k_control_runtime c] [ret]]]
+  [r_test c [eq index 16] 'unknown direct control family']
+  [r_k_control_finite c] [ret]
  ]]
  [fn r_control_report v [c:m family:m problem:m] [
   [let fields [getm problem 0]]
@@ -42,7 +50,7 @@
   [r_need c [either [eq [os_argc] 1] [eq [os_argc] 2]] r_invalid 0 0 'usage: trame-recovery-tests [FAMILY]']
   [let selected [select [eq [os_argc] 2] [os_arg 1] nil]]
   [let failures 0] [let completed 0] [let caught [r_refs c 1]]
-  [for index 0 13 [
+  [for index 0 17 [
    [let name [r_control_name index]]
    [if [either [eq selected nil] [r_bytes_equal selected name]] [
     [attempt [r_control_invoke c index] caught]

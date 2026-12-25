@@ -25,7 +25,8 @@ intact until the complete replacement passes. See [TRUST.md](TRUST.md).
 The draft currently covers the closed source bootstrap, bounded event
 comparison, Windows PE checks and finite profiles 1–5. It has not been run.
 Its initial control entry is trame/control_main.trame, with an optional
-family name. It now includes revision2 as its thirteenth draft family.
+family name. It now includes revision2 and four CPU families, seventeen
+draft families in total.
 Development exercise/trials code is also drafted. The
 remaining commands and control families are still being ported.
 
@@ -40,6 +41,10 @@ These six new families and the service entries remain unbuilt and unrun.
 The Trame syntax/source-v2 and migration commands are also drafted.
 Migration compares the entire decoded legacy and revision-2 values,
 including cold fields and ordered operands. It performs no evaluation.
+The kernel-source and finite-source commands now have drafted typed CPU
+checking and bounded source evaluation. Kernel package/expansion
+correspondence remains pending. The added CPU control families are
+kernel-types, kernel-values, kernel-replay and kernel-finite.
 
 After the first frozen batch, authorized diagnosis also read the original
 public hardware and sparse-minimum library subjects. TRUST.md records those
