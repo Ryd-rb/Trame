@@ -1,0 +1,104 @@
+!s2 (name RecoveryScopeInventory decls [
+ [fn r_scope_inventory m [c:m image:m] [
+  [let inventory [r_refs c 7]] [putm inventory 0 image] [putm inventory 1 [r_alloc c 16]]
+  [putm inventory 2 [r_alloc c 1024]] [putm inventory 3 [r_alloc c 2048]]
+  [putm inventory 4 [r_alloc c 1024]] [putm inventory 5 [r_map c 65536]]
+  [putm inventory 6 [r_refvec c 0 65536]]
+  [for index 0 64 [
+   [put64 [getm inventory 2] [add [mul index 16] 8] 65536]
+   [put64 [getm inventory 4] [add [mul index 16] 8] 65536]
+  ]]
+  [for index 0 128 [[put64 [getm inventory 3] [add [mul index 16] 8] 65536]]]
+  [return inventory]
+ ]]
+ [fn r_scope_observe v [c:m inventory:m input trace:m] [
+  [let fields [getm inventory 1]] [let ticks [get8 trace 8]]
+  [put64 fields 0 [add [get64 fields 0] 1]] [put64 fields 8 [r_max ticks [get64 fields 8]]]
+  [for index 0 ticks [
+   [let pc [get8 trace [add 9 [mul index 2]]]] [let outcome [get8 trace [add 10 [mul index 2]]]]
+   [r_m1_observe_count c [getm inventory 2] [mul pc 16] input]
+   [if [either [eq outcome 1] [eq outcome 2]] [
+    [r_m1_observe_count c [getm inventory 3] [mul [add [mul pc 2] [sub outcome 1]] 16] input]
+   ]]
+   [if [eq outcome 4] [[r_m1_observe_count c [getm inventory 4] [mul pc 16] input]]]
+  ]]
+  [let key [slice trace 9 [mul ticks 2]]] [let paths [getm inventory 6]]
+  [let ordinal [r_map_find c [getm inventory 5] key]]
+  [if [eq ordinal r_none] [
+   [set ordinal [r_refvec_len paths]] [let path [r_refs c 2]]
+   [putm path 0 [r_bytes_copy c key 0 [len key]]] [let count [r_alloc c 16]]
+   [put64 count 8 65536] [putm path 1 count]
+   [let inserted [r_map_insert c [getm inventory 5] [getm path 0] ordinal]]
+   [r_need c inserted r_internal 0 input 'scoped path identity changed during insertion']
+   [r_refvec_push c paths path]
+  ]]
+  [r_m1_observe_count c [getm [r_refvec_get c paths ordinal] 1] 0 input]
+  [drop key] [ret]
+ ]]
+ [fn r_scope_complete v [c:m inventory:m] [
+  [r_m1_need c [ne [get64 [getm inventory 1] 0] 0] 'scope.empty' 'Scoped inventory has no actual input witness.']
+  [let image [getm inventory 0]]
+  [for pc 0 [r_u_count image] [
+   [r_m1_need c [ne [get64 [getm inventory 2] [mul pc 16]] 0] 'scope.cold' 'Restricted worker retains a site unreachable inside its exact entry domain.']
+  ]]
+  [for pc 0 [r_u_count image] [
+   [let opcode [get8 image [add 8 [mul pc 4]]]]
+   [if [eq opcode 16] [
+    [for arm 0 2 [
+     [r_m1_need c [ne [get64 [getm inventory 3] [mul [add [mul pc 2] arm] 16]] 0] 'scope.outcome' 'Restricted worker retains an impossible branch outcome inside its exact entry domain.']
+    ]]
+   ]]
+  ]]
+  [for pc 0 [r_u_count image] [
+   [if [eq [get8 image [add 8 [mul pc 4]]] 18] [
+    [r_m1_need c [ne [get64 [getm inventory 4] [mul pc 16]] 0] 'scope.cold' 'Restricted worker retains an unreachable terminal.']
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn r_scope_inventory_write v [c:m out:m inventory:m] [
+  [let image [getm inventory 0]]
+  [r_buffer_text c out '(inputs '] [r_buffer_nat c out [get64 [getm inventory 1] 0]]
+  [r_buffer_text c out ' instructions '] [r_buffer_nat c out [r_u_count image]]
+  [r_buffer_text c out ' maxTicks '] [r_buffer_nat c out [get64 [getm inventory 1] 8]]
+  [r_buffer_text c out ' outcomes ['] [let emitted -]
+  [for pc 0 [r_u_count image] [
+   [if [eq [get8 image [add 8 [mul pc 4]]] 16] [
+    [for arm 0 2 [
+     [if emitted [[r_buffer_byte c out 32]]] [set emitted +]
+     [let offset [mul [add [mul pc 2] arm] 16]]
+     [r_buffer_byte c out 91] [r_buffer_nat c out pc] [r_buffer_byte c out 32]
+     [r_buffer_text c out [select [eq arm 0] 'zero' 'nonzero']] [r_buffer_byte c out 32]
+     [r_buffer_nat c out [get64 [getm inventory 3] offset]] [r_buffer_byte c out 32]
+     [r_m1_first c out [get64 [getm inventory 3] [add offset 8]]] [r_buffer_byte c out 93]
+    ]]
+   ]]
+  ]]
+  [r_buffer_text c out '] paths '] [r_buffer_nat c out [r_refvec_len [getm inventory 6]]]
+  [r_buffer_text c out ' sites [']
+  [for pc 0 [r_u_count image] [
+   [if [ne pc 0] [[r_buffer_byte c out 32]]]
+   [r_buffer_byte c out 91] [r_buffer_nat c out pc] [r_buffer_byte c out 32]
+   [r_buffer_nat c out [get64 [getm inventory 2] [mul pc 16]]] [r_buffer_byte c out 32]
+   [r_m1_first c out [get64 [getm inventory 2] [add [mul pc 16] 8]]] [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_text c out '] terminals ['] [set emitted -]
+  [for pc 0 [r_u_count image] [
+   [if [eq [get8 image [add 8 [mul pc 4]]] 18] [
+    [if emitted [[r_buffer_byte c out 32]]] [set emitted +]
+    [r_buffer_byte c out 91] [r_buffer_nat c out pc] [r_buffer_byte c out 32]
+    [r_buffer_nat c out [get64 [getm inventory 4] [mul pc 16]]] [r_buffer_byte c out 32]
+    [r_m1_first c out [get64 [getm inventory 4] [add [mul pc 16] 8]]] [r_buffer_byte c out 93]
+   ]]
+  ]]
+  [r_buffer_text c out '])'] [ret]
+ ]]
+ [fn r_scope_inventory_drop v [c:m inventory:m] [
+  [r_map_drop [getm inventory 5]] [let paths [getm inventory 6]]
+  [for index 0 [r_refvec_len paths] [
+   [let path [r_refvec_get c paths index]] [drop [getm path 0]] [drop [getm path 1]] [drop path]
+  ]]
+  [r_refvec_drop paths] [for index 1 5 [[drop [getm inventory index]]]]
+  [drop inventory] [ret]
+ ]]
+])

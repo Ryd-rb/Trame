@@ -1,0 +1,31 @@
+!s2 (name RecoverySemanticProcess decls [
+ [fn r_semantic_failure_result m [c:m problem:m format:m input_code:m limit_code:m limit_detail:m] [
+  [let translated [r_m1_translate c problem -]]
+  [if [not [r_m1_problem problem]] [
+   [let kind [get64 [getm problem 0] 0]]
+   [if [both [ne kind r_io] [ne kind r_internal]] [[putm translated 1 input_code]]]
+   [if [r_bytes_equal [getm problem 1] 'unresolved'] [
+    [putm translated 1 limit_code] [putm translated 2 limit_detail] [put64 [getm translated 0] 0 5]
+   ]]
+  ]]
+  [let out [r_buffer c 4096 4194304]]
+  [r_buffer_text c out '!1 (diagnostics ['] [r_m1_finding c out translated]
+  [r_buffer_text c out '] format '] [r_atom c out format]
+  [r_buffer_text c out ' released ~ status ']
+  [r_buffer_text c out [select [eq [get64 [getm translated 0] 0] 4] 'reject' 'unresolved']]
+  [r_buffer_byte c out 41]
+  [let result [r_refs c 2]] [let fields [r_alloc c 8]] [put64 fields 0 [get64 [getm translated 0] 0]]
+  [putm result 0 fields] [putm result 1 [r_buffer_finish c out]] [return result]
+ ]]
+ [fn r_semantic_response v [c:m text:m problem:m format:m input_code:m limit_code:m limit_detail:m] [
+  [if [eq problem nil] [
+   [if [not [r_service_stdout c text +]] [[r_stop 6]]]
+   [drop text] [ret]
+  ]]
+  [let caught [r_refs c 1]]
+  [let failure [attempt [r_semantic_failure_result c problem format input_code limit_code limit_detail] caught]]
+  [if [ne [getm caught 0] nil] [[r_stop 6]]]
+  [if [not [r_service_stdout c [getm failure 1] +]] [[r_stop 6]]]
+  [r_stop [get64 [getm failure 0] 0]] [ret]
+ ]]
+])

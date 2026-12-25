@@ -1203,3 +1203,22 @@ This checkpoint has not been built, linted, tested or replayed. A source audit,
 registration review and coordinated bulk verification are still required.
 Historical C++ remains pending equivalent coverage of the remaining profiles
 and exact integrated artifact checks.
+
+The next source-only slice adds the read-only scope and preview commands.
+Scope keeps a separately parsed private flat capture limit of1000000 u16
+rows/6000005 bytes without changing the ordinary4MiB compact profile. It
+checks the original full domain before scoped composition, exact restricted
+instruction origins, all retained scoped outcomes and both full-domain guard
+arms. Duplicate multiplicity and original capture spelling/order are retained.
+No capture can weaken the original universal claim or authorize a code release.
+Preview verifies only exact reviewed template/substitution transport and
+canonical padded base64 against the complete original module bytes. It still
+requires separate host W1 approval and never renders anything.
+
+Draft dedicated controls: scope_cases takes no arguments; preview_cases takes
+the exact public GENERIC-TEMPLATE path. The common control entry additionally
+contains scope-modes, scope-refusals, scope-capture and preview-codec (twenty-eight
+families total). Preview transport controls use only the generic text/bit
+HTML template and a tiny scalar W1 module, not the frozen color workshop.
+There are no image, raster, pixel, screenshot, visual or rendering tests.
+These additions remain unbuilt/unexecuted pending coordinated verification.

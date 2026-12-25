@@ -694,3 +694,16 @@ complete source audit and the lead's coordinated frozen-input checks; no lint,
 build, test, generator, replay or benchmark was run by this worker. No strict
 producer-blind, isolated-review, crypto-validity, admission or release claim is
 made. The full remaining C++ parity surface is not yet ported.
+
+The scope/preview continuation uses only this worker's prior independent
+scope.hpp, preview.hpp and control sources plus public contracts. Scope first
+establishes full original UM16 semantics and every source path/outcome, then
+checks restricted original mappings and exact membership/fallback composition;
+observations remain sample-unseen findings, not general deletion authority.
+Its private6MB flat capture transport does not widen ordinary compact parsing.
+Preview is a non-rendering text/module transport check. Its controls use only
+the generic text/bit template and scalar W1 subject, no workshop/image bytes or
+image tests. Reviewed template identities remain a public transport allowlist,
+not approval or source correspondence. Both commands revalidate retained input
+bytes and file identities before output; filesystem protection remains external.
+No build, lint, test, replay, generator or benchmark was run for this slice.

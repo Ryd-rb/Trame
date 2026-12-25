@@ -1,0 +1,112 @@
+!s2 (name RecoveryScopeValues decls [
+ [fn r_scope_bad v [c:m cursor] [
+  [let out [r_buffer c 128 256]]
+  [r_buffer_text c out 'Captured-values list has invalid flat compact syntax at byte ']
+  [r_buffer_nat c out cursor] [r_buffer_byte c out 46]
+  [r_m1_reject c 'transport.syntax' [r_buffer_finish c out] 65536] [ret]
+ ]]
+ [fn r_scope_values m [c:m raw:m] [
+  [if [gt [len raw] 6000005] [[r_m1_unresolved c 'scope.limit' 'The private captured-values list exceeds6000005 bytes.']]]
+  [let cursor 3]
+  [if [not [both [ge [len raw] 3] [both [eq [get8 raw 0] 33] [both [eq [get8 raw 1] 49] [eq [get8 raw 2] 32]]]]] [[r_scope_bad c cursor]]]
+  [while [both [lt cursor [len raw]] [r_white [get8 raw cursor]]] [[set cursor [add cursor 1]]]]
+  [if [eq cursor [len raw]] [[r_scope_bad c cursor]]]
+  [let opening [get8 raw cursor]] [set cursor [add cursor 1]]
+  [if [ne opening 91] [[r_scope_bad c cursor]]]
+  [while [both [lt cursor [len raw]] [r_white [get8 raw cursor]]] [[set cursor [add cursor 1]]]]
+  [let out [r_buffer c 4096 2000000]]
+  [while [both [lt cursor [len raw]] [ne [get8 raw cursor] 93]] [
+   [if [eq [r_buffer_len out] 2000000] [[r_m1_unresolved c 'scope.limit' 'Captured input sequence exceeds1000000 rows.']]]
+   [let begin cursor] [let value 0] [let first [get8 raw cursor]]
+   [if [not [both [ge first 48] [le first 57]]] [[r_scope_bad c cursor]]]
+   [while [lt cursor [len raw]] [
+    [let byte [get8 raw cursor]] [if [not [both [ge byte 48] [le byte 57]]] [[break]]]
+    [let digit [sub byte 48]]
+    [if [both [ne cursor begin] [eq first 48]] [[r_scope_bad c cursor]]]
+    [r_m1_need c [le value [div [sub 65535 digit] 10]] 'transport.range' 'Captured word is outside the complete u16 domain.']
+    [set value [add [mul value 10] digit]] [set cursor [add cursor 1]]
+   ]]
+   [r_buffer_byte c out [and value 255]] [r_buffer_byte c out [lsr value 8]]
+   [if [eq cursor [len raw]] [[r_scope_bad c cursor]]]
+   [if [eq [get8 raw cursor] 93] [[break]]]
+   [if [not [r_white [get8 raw cursor]]] [[r_scope_bad c cursor]]]
+   [while [both [lt cursor [len raw]] [r_white [get8 raw cursor]]] [[set cursor [add cursor 1]]]]
+  ]]
+  [if [eq cursor [len raw]] [[r_scope_bad c cursor]]]
+  [let closing [get8 raw cursor]] [set cursor [add cursor 1]]
+  [if [ne closing 93] [[r_scope_bad c cursor]]]
+  [while [both [lt cursor [len raw]] [r_white [get8 raw cursor]]] [[set cursor [add cursor 1]]]]
+  [if [ne cursor [len raw]] [[r_scope_bad c cursor]]]
+  [r_m1_need c [ne [r_buffer_len out] 0] 'scope.empty' 'Captured input sequence must be nonempty.']
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn r_scope_map m [c:m raw:m source:m worker:m] [
+  [let parser [r_m1_parse c raw]] [let root [r_root parser]] [r_m1_list c parser root]
+  [r_m1_need c [eq [r_node_get parser root 48] [r_u_count worker]] 'scope.map' 'Origin map omits or extends actual worker instructions.']
+  [let result [r_alloc c [r_u_count worker]]] [let previous 0]
+  [for index 0 [r_u_count worker] [
+   [let row [r_child parser root index]] [r_m1_list c parser row]
+   [r_m1_need c [eq [r_node_get parser row 48] 2] 'scope.map' 'Worker origin map is not exact ordered [workerPC,originalPC] pairs.']
+   [r_m1_need c [eq [r_m1_number c parser [r_child parser row 0] 63] index] 'scope.map' 'Worker origin map is not exact ordered [workerPC,originalPC] pairs.']
+   [let pc [r_m1_number c parser [r_child parser row 1] 63]]
+   [let ordered [select [eq index 0] [eq pc 0] [gt pc previous]]]
+   [r_m1_need c [both [lt pc [r_u_count source]] ordered] 'scope.map' 'Origin map skips entry or does not preserve strictly increasing original sites.']
+   [put8 result index pc] [set previous pc]
+  ]]
+  [r_parser_drop parser] [return result]
+ ]]
+ [fn r_scope_target u64 [c:m reverse:m original] [
+  [let target [get64 reverse [mul original 8]]]
+  [r_m1_need c [ne target r_none] 'scope.map' 'Restricted control target has no retained original origin.']
+  [return target]
+ ]]
+ [fn r_scope_instructions v [c:m source:m worker:m mapping:m domain:m] [
+  [let reverse [r_alloc c 512]] [for pc 0 64 [[put64 reverse [mul pc 8] r_none]]]
+  [for pc 0 [len mapping] [[put64 reverse [mul [get8 mapping pc] 8] pc]]]
+  [for pc 0 [r_u_count worker] [
+   [let original [get8 mapping pc]] [let at [add 8 [mul original 4]]] [let to [add 8 [mul pc 4]]]
+   [let opcode [get8 source at]] [let actual [get8 worker to]]
+   [r_m1_need c [ne [get64 [getm domain 2] [mul original 16]] 0] 'scope.cold' 'Worker map includes an original instruction never reached inside the captured domain.']
+   [if [eq opcode 16] [
+    [let zero [get64 [getm domain 3] [mul [mul original 2] 16]]]
+    [let nonzero [get64 [getm domain 3] [mul [add [mul original 2] 1] 16]]]
+    [if [both [ne zero 0] [ne nonzero 0]] [
+     [let same [both [eq actual 16] [eq [get8 worker [add to 1]] [get8 source [add at 1]]]]]
+     [set same [both same [eq [r_u_immediate worker pc] [r_scope_target c reverse [r_u_immediate source original]]]]]
+     [set same [both same [both [lt [add pc 1] [len mapping]] [eq [get8 mapping [add pc 1]] [add original 1]]]]]
+     [r_m1_need c same 'scope.map' 'Retained two-arm branch changes its exact predicate or original targets.']
+    ] [
+     [let next [select [ne zero 0] [r_u_immediate source original] [add original 1]]]
+     [let same [both [eq actual 17] [eq [get8 worker [add to 1]] 0]]]
+     [set same [both same [eq [r_u_immediate worker pc] [r_scope_target c reverse next]]]]
+     [r_m1_need c same 'scope.map' 'Single scoped outcome was not folded into its exact one-tick jump.']
+    ]]
+   ] [
+    [if [eq opcode 17] [
+     [let same [both [eq actual 17] [eq [get8 worker [add to 1]] 0]]]
+     [set same [both same [eq [r_u_immediate worker pc] [r_scope_target c reverse [r_u_immediate source original]]]]]
+     [r_m1_need c same 'scope.map' 'Restricted direct jump changes its original target.']
+    ] [
+     [r_m1_need c [eq [compare source at worker to 4] [cast i64 0]] 'scope.identity' 'Restricted worker changes a retained original scalar/return instruction.']
+     [if [ne opcode 18] [
+      [r_m1_need c [both [lt [add pc 1] [len mapping]] [eq [get8 mapping [add pc 1]] [add original 1]]] 'scope.map' 'Retained ordinary step skips an original fallthrough instruction.']
+     ]]
+    ]]
+   ]]
+  ]]
+  [drop reverse] [ret]
+ ]]
+ [fn r_scope_trace v [c:m original:m worker:m mapping:m input] [
+  [if [not [both [eq [compare original 2 worker 2 6] [cast i64 0]] [eq [get8 original 8] [get8 worker 8]]]] [
+   [r_m1_reject c 'scope.correspondence' 'Restricted actual result or logical tick count differs from the original.' input]
+  ]]
+  [for index 0 [get8 original 8] [
+   [let at [add 9 [mul index 2]]] [let source_pc [get8 original at]] [let source_tag [get8 original [add at 1]]]
+   [let target_pc [get8 worker at]] [let target_tag [get8 worker [add at 1]]]
+   [let preserved [either [eq source_tag target_tag] [both [either [eq source_tag 1] [eq source_tag 2]] [eq target_tag 3]]]]
+   [let same [both [lt target_pc [len mapping]] [eq [get8 mapping target_pc] source_pc]]]
+   [if [not [both same preserved]] [[r_m1_reject c 'scope.correspondence' 'Restricted logical instruction/original outcome sequence first differs.' input]]]
+  ]]
+  [ret]
+ ]]
+])

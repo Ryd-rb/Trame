@@ -1,0 +1,22 @@
+!s2 (name RecoveryScopeControlMain decls [
+ [fn r_scope_control_report v [c:m name:m problem:m] [
+  [r_write_text c 2 name] [r_write_text c 2 ': ']
+  [r_write_text c 2 [getm problem 1]] [r_write_text c 2 ': ']
+  [r_write_text c 2 [getm problem 2]] [r_write_byte c 2 10] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]]
+  [if [ne [os_argc] 1] [[return 4]]]
+  [let failures 0]
+  [attempt [r_control_scope_modes c] caught]
+  [if [ne [getm caught 0] nil] [[set failures [add failures 1]] [r_scope_control_report c 'scope-modes' [getm caught 0]]]]
+  [attempt [r_control_scope_refusals c] caught]
+  [if [ne [getm caught 0] nil] [[set failures [add failures 1]] [r_scope_control_report c 'scope-refusals' [getm caught 0]]]]
+  [attempt [r_control_scope_capture c] caught]
+  [if [ne [getm caught 0] nil] [[set failures [add failures 1]] [r_scope_control_report c 'scope-capture' [getm caught 0]]]]
+  [r_write_text c 1 'independent finite scope development controls; failures '] [r_write_nat c 1 failures]
+  [r_write_byte c 1 10]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [return [select [eq failures 0] 0 1]]
+ ]]
+])

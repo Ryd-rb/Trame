@@ -1,0 +1,137 @@
+!s2 (name RecoveryPreview decls [
+ [const r_preview_checked 0x3157454956504d54]
+ [fn r_preview_template m [c:m raw:m] [
+  [let digest [r_sha256_hex c raw]] [let shape [r_alloc c 24]] [let accepted -]
+  [if [both [eq [len raw] 7261] [r_bytes_equal digest '208b78acdc3c78c8d4ca89e4a8701d0b14ee0b04b6761c356cde1204dd171a01']] [
+   [r_m1_need c [eq [compare raw 6247 '@@BYTES@@' 0 9] [cast i64 0]] 'preview.template' 'Reviewed generic template placeholder differs.']
+   [put64 shape 0 6247] [put64 shape 8 6256] [set accepted +]
+  ]]
+  [if [both [eq [len raw] 20369] [r_bytes_equal digest '0cdb689d9610ad4e028b65821325ac6671bc6e9d53fb337ca3b8cf858e94d57d']] [
+   [put64 shape 0 8792] [put64 shape 8 9224] [put64 shape 16 1] [set accepted +]
+  ]]
+  [drop digest]
+  [r_m1_need c accepted 'preview.template' 'Preview template is not one of the exact reviewed public byte identities.']
+  [return shape]
+ ]]
+ [fn r_preview_digit u64 [byte] [
+  [if [both [ge byte 65] [le byte 90]] [[return [sub byte 65]]]]
+  [if [both [ge byte 97] [le byte 122]] [[return [add [sub byte 97] 26]]]]
+  [if [both [ge byte 48] [le byte 57]] [[return [add [sub byte 48] 52]]]]
+  [if [eq byte 43] [[return 62]]] [if [eq byte 47] [[return 63]]]
+  [return r_none]
+ ]]
+ [fn r_preview_emit v [c:m program:m cursor:m byte] [
+  [let index [get64 cursor 0]]
+  [if [not [both [lt index [len program]] [eq [get8 program index] byte]]] [
+   [let out [r_buffer c 128 256]]
+   [r_buffer_text c out 'Embedded module first differs at original byte '] [r_buffer_nat c out index]
+   [r_buffer_byte c out 46] [r_m1_reject c 'preview.module' [r_buffer_finish c out] 65536]
+  ]]
+  [put64 cursor 0 [add index 1]] [ret]
+ ]]
+ [fn r_preview_payload v [c:m html:m begin past program:m] [
+  [if [gt [len program] 4194304] [[r_m1_unresolved c 'preview.limit' 'Preview module exceeds4MiB.']]]
+  [let encoded [mul [div [add [len program] 2] 3] 4]]
+  [let within [both [le begin past] [le past [len html]]]]
+  [r_m1_need c [both within [eq [sub past begin] encoded]] 'preview.length' 'Embedded standard padded base64 has a different exact byte count.']
+  [let cursor [r_alloc c 8]] [let at begin]
+  [while [lt at past] [
+   [let a [r_preview_digit [get8 html at]]] [let b [r_preview_digit [get8 html [add at 1]]]]
+   [r_m1_need c [both [lt a 64] [lt b 64]] 'preview.base64' 'Base64 has an invalid alphabet, early padding or whitespace.']
+   [let last [eq [add at 4] past]]
+   [if [eq [get8 html [add at 2]] 61] [
+    [r_m1_need c [both last [both [eq [get8 html [add at 3]] 61] [eq [and b 15] 0]]] 'preview.base64' 'Base64 double padding or unused bits are not canonical.']
+    [r_preview_emit c program cursor [or [shl a 2] [lsr b 4]]]
+   ] [
+    [let third [r_preview_digit [get8 html [add at 2]]]]
+    [r_m1_need c [lt third 64] 'preview.base64' 'Base64 third digit is outside the standard alphabet.']
+    [if [eq [get8 html [add at 3]] 61] [
+     [r_m1_need c [both last [eq [and third 3] 0]] 'preview.base64' 'Base64 single padding or unused bits are not canonical.']
+     [r_preview_emit c program cursor [or [shl a 2] [lsr b 4]]]
+     [r_preview_emit c program cursor [or [shl [and b 15] 4] [lsr third 2]]]
+    ] [
+     [let fourth [r_preview_digit [get8 html [add at 3]]]]
+     [r_m1_need c [lt fourth 64] 'preview.base64' 'Base64 fourth digit is outside the standard alphabet.']
+     [r_preview_emit c program cursor [or [shl a 2] [lsr b 4]]]
+     [r_preview_emit c program cursor [or [shl [and b 15] 4] [lsr third 2]]]
+     [r_preview_emit c program cursor [or [shl [and third 3] 6] fourth]]
+    ]]
+   ]]
+   [set at [add at 4]]
+  ]]
+  [r_m1_need c [eq [get64 cursor 0] [len program]] 'preview.module' 'Embedded module ends before all original bytes are bound.']
+  [drop cursor] [ret]
+ ]]
+ [fn r_preview_difference v [c:m code:m prefix:m index] [
+  [let out [r_buffer c 128 256]] [r_buffer_text c out prefix] [r_buffer_nat c out index]
+  [r_buffer_byte c out 46] [r_m1_reject c code [r_buffer_finish c out] 65536] [ret]
+ ]]
+ [fn r_verify_preview m [c:m raw_template:m program:m html:m] [
+  [if [gt [len raw_template] 4194304] [[r_m1_unresolved c 'preview.limit' 'Preview template exceeds4MiB.']]]
+  [let shape [r_preview_template c raw_template]]
+  [let magic [both [ge [len program] 8] [both [eq [get8 program 0] 0] [both [eq [get8 program 1] 97] [both [eq [get8 program 2] 115] [eq [get8 program 3] 109]]]]]]
+  [r_m1_need c magic 'preview.wasm' 'Preview requires an actual WebAssembly byte header.']
+  [if [not [both [eq [get8 program 4] 1] [both [eq [get8 program 5] 0] [both [eq [get8 program 6] 0] [eq [get8 program 7] 0]]]]] [
+   [r_m1_unresolved c 'preview.wasm' 'Preview WebAssembly version is outside the approved transport profile.']
+  ]]
+  [if [either [gt [len program] 4194304] [gt [len html] 8388608]] [
+   [r_m1_unresolved c 'preview.limit' 'Preview transport exceeds its4MiB module/8MiB HTML bound.']
+  ]]
+  [let encoded [mul [div [add [len program] 2] 3] 4]]
+  [let begin [get64 shape 0]] [let past [get64 shape 8]]
+  [let wanted [add [sub [len raw_template] [sub past begin]] encoded]]
+  [r_m1_need c [eq [len html] wanted] 'preview.length' 'Whole preview byte length differs from its single exact substitution.']
+  [for index 0 begin [
+   [if [ne [get8 html index] [get8 raw_template index]] [[r_preview_difference c 'preview.prefix' 'Preview prefix first differs at byte ' index]]]
+  ]]
+  [let suffix [add begin encoded]] [r_preview_payload c html begin suffix program]
+  [for index past [len raw_template] [
+   [let position [add suffix [sub index past]]]
+   [if [ne [get8 html position] [get8 raw_template index]] [[r_preview_difference c 'preview.suffix' 'Preview suffix first differs at byte ' position]]]
+  ]]
+  [let facts [r_refs c 4]]
+  [putm facts 0 [r_m1_reference c 'template' raw_template]]
+  [putm facts 1 [r_m1_reference c 'program' program]] [putm facts 2 [r_m1_reference c 'html' html]]
+  [let fields [r_alloc c 16]] [put64 fields 0 [get64 shape 16]] [put64 fields 8 r_preview_checked]
+  [putm facts 3 fields] [drop shape] [return facts]
+ ]]
+ [fn r_preview_result m [c:m facts:m] [
+  [r_need c [eq [get64 [getm facts 3] 8] r_preview_checked] r_internal 0 0 'preview result lacks exact transport checking']
+  [let out [r_buffer c 1024 4194304]]
+  [r_buffer_text c out '!1 (format trame.preview-result/1 html '] [r_m1_write_artifact c out [getm facts 2]]
+  [r_buffer_text c out ' program '] [r_m1_write_artifact c out [getm facts 1]]
+  [r_buffer_text c out ' released ~ requires_source ']
+  [if [ne [get64 [getm facts 3] 0] 0] [[r_atom c out 'examples/rgb565.trame']] [[r_buffer_byte c out 126]]]
+  [r_buffer_text c out ' status checked template '] [r_m1_write_artifact c out [getm facts 0]]
+  [r_buffer_text c out ' w1_approval host-required)'] [return [r_buffer_finish c out]]
+ ]]
+ [fn r_preview_drop v [facts:m] [
+  [for index 0 3 [[r_m1_artifact_drop [getm facts index]]]]
+  [drop [getm facts 3]] [drop facts] [ret]
+ ]]
+ [fn r_preview_cli_impl m [c:m] [
+  [r_m1_need c [eq [os_argc] 5] 'transport.arguments' 'usage: recovery preview TEMPLATE PROGRAM.WASM HTML']
+  [let originals [r_refs c 3]] [let identities [r_refs c 3]]
+  [for index 0 3 [
+   [let path [os_arg [add index 2]]] [let identity [os_identity path]]
+   [r_need c [ne identity nil] r_io 0 index 'cannot bind original preview input identity']
+   [putm identities index identity]
+   [putm originals index [r_file_read c path [select [eq index 2] 8388608 4194304]]]
+  ]]
+  [let checked [r_verify_preview c [getm originals 0] [getm originals 1] [getm originals 2]]]
+  [for index 0 3 [
+   [let path [os_arg [add index 2]]] [let bytes [r_file_read c path [select [eq index 2] 8388608 4194304]]]
+   [let identity [os_identity path]]
+   [r_m1_need c [both [r_bytes_equal bytes [getm originals index]] [both [ne identity nil] [r_bytes_equal identity [getm identities index]]]] 'preview.changed' 'Original template, approved module or HTML changed before result output.']
+   [drop bytes] [drop identity]
+  ]]
+  [let result [r_preview_result c checked]] [r_preview_drop checked]
+  [for index 0 3 [[drop [getm originals index]] [drop [getm identities index]]]]
+  [drop originals] [drop identities] [return result]
+ ]]
+ [fn r_preview_command v [c:m] [
+  [let caught [r_refs c 1]] [let result [attempt [r_preview_cli_impl c] caught]]
+  [r_semantic_response c result [getm caught 0] 'trame.preview-result/1' 'preview.input' 'preview.limit' 'Preview transport memory exhausted.']
+  [drop caught] [ret]
+ ]]
+])

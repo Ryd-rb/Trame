@@ -1,0 +1,22 @@
+!s2 (name RecoveryPreviewControlMain decls [
+ [fn r_preview_control_report v [c:m name:m problem:m] [
+  [r_write_text c 2 name] [r_write_text c 2 ': ']
+  [r_write_text c 2 [getm problem 1]] [r_write_text c 2 ': ']
+  [r_write_text c 2 [getm problem 2]] [r_write_byte c 2 10] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]]
+  [if [ne [os_argc] 2] [[return 4]]]
+  [let failures 0] [attempt [r_control_preview_codec c] caught]
+  [if [ne [getm caught 0] nil] [[set failures [add failures 1]] [r_preview_control_report c 'preview-codec' [getm caught 0]]]]
+  [let original [attempt [r_file_read c [os_arg 1] 4194304] caught]]
+  [if [eq [getm caught 0] nil] [
+   [attempt [r_control_preview_transport c original] caught]
+  ]]
+  [if [ne [getm caught 0] nil] [[set failures [add failures 1]] [r_preview_control_report c 'preview-transport' [getm caught 0]]]]
+  [r_write_text c 1 'independent generic preview byte-transport controls; no rendering; failures ']
+  [r_write_nat c 1 failures] [r_write_byte c 1 10]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [drop original] [return [select [eq failures 0] 0 1]]
+ ]]
+])
