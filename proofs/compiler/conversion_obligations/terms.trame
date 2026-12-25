@@ -1,0 +1,83 @@
+!s2 (name ConversionTerms decls [
+ [fn cv_class b [op] [[return [either [eq op 29] [eq op 30]]]]]
+ [fn cv_supported b [op args:m results:m] [
+  [if [not [cv_class op]] [[return -]]]
+  [if [either [ne [len args] 32] [ne [len results] 8]] [[return -]]]
+  [let input [get64 args 0]] [let output [get64 results 0]]
+  [if [not [both [both [ge input 3] [le input 12]] [both [ge output 3] [le output 12]]]] [[return -]]]
+  [return [either [eq op 29] [eq [r_type_width input] [r_type_width output]]]]
+ ]]
+ [fn cv_math m [c:m opcode args:m side] [
+  [let operand [ss_operand c 1 0 side]]
+  [if [eq opcode 30] [[return [ss_expr c 'uint' operand nil]]]]
+  [return [ss_number c operand [get64 args 0]]]
+ ]]
+ [fn cv_defined m [c:m opcode args:m results:m side] [
+  [if [eq opcode 30] [[return '+']]]
+  [let t [get64 results 0]] [let width [r_type_width t]] [let scratch [r_alloc c 32]]
+  [let minimum '[z \'0\']']
+  [if [r_type_signed t] [
+   [r_w_left scratch 0 1 0 [sub width 1]]
+   [let digits [ss_wide_decimal c [get64 scratch 0] [get64 scratch 8] +]]
+   [set minimum [ss_expr c 'z' digits nil]]
+   [r_w_minus scratch 0 [get64 scratch 0] [get64 scratch 8] 1 0]
+  ] [[r_w_mask scratch 0 width]]]
+  [let digits [ss_wide_decimal c [get64 scratch 0] [get64 scratch 8] -]]
+  [let maximum [ss_expr c 'z' digits nil]] [let expression [cv_math c opcode args side]]
+  [let low [ss_expr c 'le' minimum expression]] [let high [ss_expr c 'le' expression maximum]]
+  [drop scratch] [return [ss_expr c 'and' low high]]
+ ]]
+ [fn cv_result m [c:m opcode args:m results:m side] [
+  [let expression [cv_math c opcode args side]] [let width [r_decimal c [r_type_width [get64 results 0]]]]
+  [return [ss_expr c 'wrap' width expression]]
+ ]]
+ [fn cv_sequent m [c:m source_op source_args:m source_results:m target_op target_args:m target_results:m] [
+  [ss_need c [both [cv_supported source_op source_args source_results] [cv_supported target_op target_args target_results]] 'unsupported conversion goal signature']
+  [ss_need c [eq [get64 source_args 0] [get64 target_args 0]] 'conversion input sorts disagree']
+  [let out [r_buffer c 4096 1048576]] [let n [div [len source_args] 32]]
+  [ss_need c [both [eq n [div [len target_args] 32]] [r_bytes_equal source_results target_results]] 'conversion step signature disagreement']
+  [r_buffer_text c out '[[']
+  [for side 0 2 [
+   [let args [select [eq side 0] source_args target_args]]
+   [for i 0 n [[if [either [ne side 0] [ne i 0]] [[r_buffer_byte c out 32]]] [r_buffer_text c out [ss_sort c [get64 args [mul i 32]]]]]]
+  ]]
+  [let sort [ss_sort c [get64 source_results 0]]]
+  [r_buffer_text c out ' [Map Nat '] [r_buffer_text c out sort] [r_buffer_text c out '] [Map Nat ']
+  [r_buffer_text c out sort] [r_buffer_text c out '] Nat Nat] [']
+  [for i 0 n [
+   [if [ne i 0] [[r_buffer_byte c out 32]]]
+   [r_buffer_text c out [ss_expr c 'eq' [ss_operand c n i 0] [ss_operand c n i 1]]]
+  ]]
+  [for side 0 2 [
+   [let args [select [eq side 0] source_args target_args]]
+   [for i 0 n [
+    [let at [mul i 32]] [let local [get64 args [add at 8]]]
+    [if [eq local r_none] [
+     [r_buffer_byte c out 32] [r_buffer_text c out [ss_expr c 'eq' [ss_operand c n i side] [ss_literal c args i]]]
+    ] [
+     [for j 0 i [
+      [if [eq local [get64 args [add [mul j 32] 8]]] [
+       [r_buffer_byte c out 32] [r_buffer_text c out [ss_expr c 'eq' [ss_operand c n i side] [ss_operand c n j side]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [r_buffer_text c out ' [eq [v 3] [v 2]]] ']
+  [let sd [cv_defined c source_op source_args source_results 0]] [let td [cv_defined c target_op target_args target_results 1]]
+  [let sv [cv_result c source_op source_args source_results 0]] [let tv [cv_result c target_op target_args target_results 1]]
+  [let destination '[v 0]'] [let index '[v 1]']
+  [let source_tail [r_concat c destination ' ']] [set source_tail [r_concat c source_tail sv]]
+  [let target_tail [r_concat c destination ' ']] [set target_tail [r_concat c target_tail tv]]
+  [let sp [ss_expr c 'put' '[v 3]' source_tail]] [let tp [ss_expr c 'put' '[v 2]' target_tail]]
+  [let defined [ss_expr c 'eq' sd td]]
+  [let faults [ss_expr c 'eq' [ss_expr c 'imp' sd '-'] [ss_expr c 'imp' td '-']]]
+  [let value [ss_expr c 'imp' [ss_expr c 'and' sd td] [ss_expr c 'eq' sv tv]]]
+  [let frame [ss_expr c 'imp' sd [ss_expr c 'eq' sp tp]]]
+  [let unchanged_s [ss_expr c 'eq' [ss_expr c 'read' sp index] [ss_expr c 'read' '[v 3]' index]]]
+  [let unchanged_t [ss_expr c 'eq' [ss_expr c 'read' tp index] [ss_expr c 'read' '[v 2]' index]]]
+  [let preservation [ss_expr c 'imp' [ss_expr c 'and' sd [ss_expr c 'imp' [ss_expr c 'eq' index destination] '-']] [ss_expr c 'and' unchanged_s unchanged_t]]]
+  [let body [ss_expr c 'and' defined [ss_expr c 'and' faults [ss_expr c 'and' value [ss_expr c 'and' frame preservation]]]]]
+  [r_buffer_text c out body] [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+])
