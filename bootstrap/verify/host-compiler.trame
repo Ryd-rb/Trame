@@ -23,8 +23,10 @@
         [raise 'host compiler rejection']
       ]]
       [test_true [eq [seed_state host_LENGTH] 0] 'partial output on compiler error']
+      [test_true [eq [seed_state host_ERROR] reason] 'lost host diagnostic']
     ] [
       [if [ne failure nil] [[raise [t_cat 'host compile error ' failure]]]]
+      [test_true [eq [seed_state host_ERROR] 0] 'diagnostic on successful host build']
       [test_true [eq bytes [seed_state host_LENGTH]] 'host output size']
       [let data [slice seed_tape [seed_state host_IMAGE] bytes]]
       [test_true [eq [get16 data 0] 0x5a4d] 'DOS marker']
