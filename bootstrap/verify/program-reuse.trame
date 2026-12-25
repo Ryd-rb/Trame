@@ -26,6 +26,7 @@
   ]]
   [fn v_programs_later_label b [label:m] [
     [if [t_word_in label 'cross-bootstrap install-identity install-client Device-identity Device-clock-admit Device-scan-admit Measure-identity Measure-clock-admit Measure-scan-admit clock-probe clock-profile scan-profile'] [[return +]]]
+    [if [t_word_in label 'fresh-feedback fresh-transport reject-review-editor reject-review-plain reject-review-service reject-template reject-truncated'] [[return +]]]
     [let counts [v_words '1 2 7 24 29 30 31 33']]
     [for i 0 [len counts] [
       [if [t_eq label [t_cat 'device-' [getm counts i]]] [[return +]]]
@@ -46,9 +47,13 @@
       [let leaf [slice relative 5 [sub [len relative] 5]]]
       [let dot [t_find leaf 0 46]]
       [let suffix [slice leaf dot [sub [len leaf] dot]]]
-      [if [not [t_word_in suffix '.log .out .err .reader.err .start .end .stdout .stderr']] [[return -]]]
       [let label [slice leaf 0 dot]]
-      [if [t_last label '-launch'] [[set label [slice label 0 [sub [len label] 7]]]]]
+      [if [t_last label '-launch'] [
+        [if [not [t_word_in suffix '.start .end .stdout .stderr']] [[return -]]]
+        [set label [slice label 0 [sub [len label] 7]]]
+      ] [
+        [if [not [t_word_in suffix '.log .out .err']] [[return -]]]
+      ]]
       [return [v_programs_later_label label]]
     ]]
     [return -]
@@ -230,6 +235,17 @@
     [attempt [v_programs_match good v_bad_pin] errors]
     [test_denied errors 'changed Programs evidence' 'dependency or evidence changed']
     [test_true [v_programs_later 'logs/install-client-launch.end' 1] 'separate installation log']
+    [let installs [v_words 'fresh-feedback fresh-transport reject-review-editor reject-review-plain reject-review-service reject-template reject-truncated']]
+    [for i 0 [len installs] [
+      [let stage [getm installs i]]
+      [test_true [v_programs_later [t_three 'logs/' stage '.log'] 1] 'separate export check']
+      [test_true [v_programs_later [t_three 'logs/' stage '-launch.end'] 1] 'separate export launch']
+      [test_true [v_programs_later [t_cat 'tmp/' stage] 2] 'separate export scratch']
+      [test_true [v_programs_later [t_three 'tmp/' stage '-launch'] 2] 'separate export launch scratch']
+    ]]
+    [test_true [not [v_programs_later 'logs/fresh-feedback-more.log' 1]] 'retain other exports']
+    [test_true [not [v_programs_later 'logs/fresh-feedback.end' 1]] 'retain non-launch end']
+    [test_true [not [v_programs_later 'logs/reject-template-launch.out' 1]] 'retain non-stage output']
     [test_true [v_programs_later 'tmp/Device-identity-launch' 2] 'separate device temporary scope']
     [test_true [not [v_programs_later 'logs/Programs-identity-launch.end' 1]] 'Programs identity retained']
     [test_true [not [v_programs_later 'logs/device-controls.err' 1]] 'application controls retained']
