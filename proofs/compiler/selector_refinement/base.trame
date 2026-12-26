@@ -1,0 +1,62 @@
+!s2 (name SelectorRefinementBase decls [
+ [const sr_register_limit 128]
+ [const sr_step_limit 64]
+ [fn sr_scalar b [code] [[return [either [eq code 1] [both [ge code 3] [le code 12]]]]]]
+ [fn sr_sort u64 [p:m code] [
+  [require [sr_scalar code] 4]
+  [if [eq code 1] [[return [r_p_text p 'Bool']]]]
+  [return [r_p_apply1 p 'Word' [r_p_number p [r_type_width code]]]]
+ ]]
+ [fn sr_var u64 [p:m count register side] [
+  [require [both [lt register count] [le side 1]] 4]
+  [return [r_p_apply1 p 'v' [r_p_number p [sub [sub [mul count 2] 1] [add [mul register 2] side]]]]]
+ ]]
+ [fn sr_decimal m [c:m low high] [
+  [let scratch [r_alloc c 32]] [let digits [r_alloc c 39]] [let used 0]
+  [while + [
+   [r_w_divide scratch 0 low high 10 0]
+   [put8 digits used [add 48 [get64 scratch 16]]] [set used [add used 1]]
+   [set low [get64 scratch 0]] [set high [get64 scratch 8]]
+   [if [both [eq low 0] [eq high 0]] [[break]]]
+  ]]
+  [let result [r_alloc c used]]
+  [for i 0 used [[put8 result i [get8 digits [sub [sub used 1] i]]]]]
+  [drop scratch] [drop digits] [return result]
+ ]]
+ [fn sr_literal u64 [p:m code low high] [
+  [let c [getm p 0]] [require [sr_scalar code] 4]
+  [if [eq code 1] [
+   [r_need c [both [le low 1] [eq high 0]] r_invalid 0 0 'noncanonical word boolean']
+   [return [r_p_bool p [ne low 0]]]
+  ]]
+  [let scratch [r_alloc c 16]] [r_w_trim scratch 0 low high [r_type_width code]]
+  [let decimal [sr_decimal c [get64 scratch 0] [get64 scratch 8]]]
+  [let result [r_p_apply2 p 'word' [r_p_number p [r_type_width code]] [r_p_text p decimal]]]
+  [drop decimal] [drop scratch] [return result]
+ ]]
+ [fn sr_id m [c:m fi tag:m ordinal] [
+  [let out [r_buffer c 48 128]] [r_buffer_byte c out 102] [r_buffer_nat c out fi]
+  [r_buffer_byte c out 46] [r_buffer_text c out tag] [r_buffer_nat c out ordinal]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn sr_goal v [p:m goals fi tag:m ordinal domains hypotheses left right] [
+  [let c [getm p 0]] [let id [sr_id c fi tag ordinal]]
+  [let sequent [r_p_list p]] [r_p_push p sequent domains] [r_p_push p sequent hypotheses]
+  [r_p_push p sequent [r_p_apply2 p 'eq' left right]]
+  [let typed [r_p_sequent p sequent]]
+  [let goal [r_p_list p]] [r_p_push p goal [r_p_text p id]] [r_p_push p goal sequent]
+  [r_p_push p goals goal] [drop id] [ret]
+ ]]
+ [fn sr_canonical m [c:m bytes:m] [
+  [let parser [r_parse_data c bytes 0]] [let result [r_canonical_document c parser]]
+  [r_parser_drop parser] [return result]
+ ]]
+ [fn sr_reference v [c:m out:m role:m bytes:m] [
+  [let reference [r_m1_reference c role bytes]] [r_m1_write_artifact c out reference]
+  [r_m1_artifact_drop reference] [ret]
+ ]]
+ [fn sr_filename m [c:m fi suffix:m] [
+  [let out [r_buffer c 64 128]] [r_buffer_byte c out 102] [r_buffer_nat c out fi]
+  [r_buffer_text c out suffix] [return [r_buffer_finish c out]]
+ ]]
+])

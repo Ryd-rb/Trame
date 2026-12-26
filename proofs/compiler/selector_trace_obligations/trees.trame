@@ -1,0 +1,61 @@
+!s2 (name SelectorTraceTrees decls [
+ [fn st_use v [p:m budget:m depth] [
+  [r_need [getm p 0] [both [le depth 40] [lt [get64 budget 0] 20000]] r_unsupported 0 0 'selector trace capacity']
+  [put64 budget 0 [add [get64 budget 0] 1]] [ret]
+ ]]
+ [fn st_size v [p:m node budget:m depth] [
+  [st_use p budget depth]
+  [if [eq [r_p_kind p node] r_list] [
+   [for i 0 [r_p_count p node] [[st_size p [r_p_at p node i] budget [add depth 1]]]]
+  ]]
+  [ret]
+ ]]
+ [fn st_substitute u64 [p:m node env:m count side budget:m depth build:b] [
+  [st_use p budget depth]
+  [if [r_p_form p node 'v' 2] [
+   [let index [r_p_index p [r_p_at p node 1]]]
+   [r_need [getm p 0] [lt index [mul count 2]] r_invalid 0 index 'trace variable outside original registers']
+   [let ordinal [sub [sub [mul count 2] 1] index]]
+   [r_need [getm p 0] [eq [rem ordinal 2] side] r_invalid 0 index 'trace lost separate source/target variables']
+   [let replacement [get64 env [mul [div ordinal 2] 8]]]
+   [r_need [getm p 0] [ne replacement 0] r_invalid 0 index 'trace substitution uses undefined register']
+   [st_size p replacement budget depth]
+   [if build [[return [r_p_copy p replacement]]]] [return 0]
+  ]]
+  [if [ne [r_p_kind p node] r_list] [
+   [if build [[return [r_p_copy p node]]]] [return 0]
+  ]]
+  [let result 0] [if build [[set result [r_p_list p]]]]
+  [for i 0 [r_p_count p node] [
+   [let child [st_substitute p [r_p_at p node i] env count side budget [add depth 1] build]]
+   [if build [[r_p_push p result child]]]
+  ]]
+  [return result]
+ ]]
+ [fn st_inline u64 [p:m node env:m count side total:m] [
+  [let measured [st_substitute p node env count side total 0 -]]
+  [let scratch [r_alloc [getm p 0] 8]]
+  [let result [st_substitute p node env count side scratch 0 +]] [drop scratch] [return result]
+ ]]
+ [fn st_goal v [p:m goals fi tag:m domains hypotheses body] [
+  [let c [getm p 0]] [let out [r_buffer c 48 128]]
+  [r_buffer_byte c out 102] [r_buffer_nat c out fi] [r_buffer_byte c out 46] [r_buffer_text c out tag]
+  [let name [r_buffer_finish c out]] [let sequent [r_p_list p]]
+  [r_p_push p sequent domains] [r_p_push p sequent hypotheses] [r_p_push p sequent body]
+  [let typed [r_p_sequent p sequent]] [let goal [r_p_list p]]
+  [r_p_push p goal [r_p_text p name]] [r_p_push p goal sequent] [r_p_push p goals goal]
+  [drop name] [ret]
+ ]]
+ [fn st_formulas u64 [p:m fi domains hypotheses trace_type left right] [
+  [let goals [r_p_list p]] [let zero [r_p_apply1 p 'v' [r_p_number p 0]]]
+  [let one [r_p_apply1 p 'v' [r_p_number p 1]]]
+  [let l1 [r_p_lift p left 0 1]] [let r1 [r_p_lift p right 0 1]]
+  [let common [r_p_apply2 p 'and' [r_p_apply2 p 'eq' zero l1] [r_p_apply2 p 'eq' zero r1]]]
+  [st_goal p goals fi 'total' domains hypotheses [r_p_apply2 p 'some' trace_type common]]
+  [let l2 [r_p_lift p left 0 2]] [let r2 [r_p_lift p right 0 2]]
+  [let premise [r_p_apply2 p 'and' [r_p_apply2 p 'eq' one l2] [r_p_apply2 p 'eq' zero r2]]]
+  [let implication [r_p_apply2 p 'imp' premise [r_p_apply2 p 'eq' one zero]]]
+  [st_goal p goals fi 'unique' domains hypotheses [r_p_apply2 p 'all' trace_type [r_p_apply2 p 'all' trace_type implication]]]
+  [return goals]
+ ]]
+])
