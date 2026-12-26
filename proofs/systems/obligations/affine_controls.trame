@@ -1,0 +1,67 @@
+!s2 (name ArithmeticAffineControls decls [
+ [fn a2_control_state m [c:m source:m contract:m] [[let s [a2_new c]] [a2_decode s source contract] [return s]]]
+ [fn a2_control v [c:m source:m contract:m expected] [
+  [let s [a2_control_state c source contract]] [let files [ao_outputs s]] [let actual [select [ne [getm s 13] nil] 7 [select [either [ne [get64 [getm s 6] 24] 0] [ne [get64 [getm s 6] 40] 0]] 5 0]]]
+  [r_need c [eq actual expected] r_internal 0 actual 'arithmetic/2 control: safe/refuted/unresolved classification mismatch'] [ao_state_drop s files] [ret]
+ ]]
+ [fn a2_control_work v [c:m source:m contract:m] [[let s [a2_control_state c source contract]] [let files [ao_outputs s]] [ao_state_drop s files] [ret]]]
+ [fn a2_refusal v [c:m source:m contract:m expected] [
+  [let caught [r_refs c 1]] [attempt [a2_control_work c source contract] caught] [r_need c [both [ne [getm caught 0] nil] [eq [ao_problem_exit c [getm caught 0]] expected]] r_internal 0 expected 'arithmetic/2 control: malformed/unsupported input not refused correctly'] [drop caught] [ret]
+ ]]
+ [fn a2_control_source m [c:m types:m results:m bindings:m instructions:m returned:m] [
+  [let out [r_buffer c 1024 8192]] [r_buffer_text c out '!s1 (name A2Control entry f decls [[fn f '] [r_buffer_text c out types] [r_buffer_byte c out 32] [r_buffer_text c out results]
+  [r_buffer_text c out ' f_contract [[entry '] [r_buffer_text c out bindings] [r_buffer_byte c out 32] [r_buffer_text c out instructions] [r_buffer_text c out ' [finish ret '] [r_buffer_text c out returned] [r_buffer_text c out ']]]]])'] [return [r_buffer_finish c out]]
+ ]]
+ [fn a2_control_contract m [c:m inputs:m outputs:m] [
+  [let out [r_buffer c 256 8192]] [r_buffer_text c out '!1 (format trame.arithmetic/2 functions [[f f_contract '] [r_buffer_text c out inputs] [r_buffer_byte c out 32] [r_buffer_text c out outputs] [r_buffer_text c out ']])'] [return [r_buffer_finish c out]]
+ ]]
+ [fn a2_case v [c:m types:m results:m bindings:m instructions:m returned:m inputs:m outputs:m expected] [
+  [let source [a2_control_source c types results bindings instructions returned]] [let contract [a2_control_contract c inputs outputs]] [a2_control c source contract expected] [drop source] [drop contract] [ret]
+ ]]
+ [fn a2_grid v [c:m] [
+  [let source [a2_control_source c '[u8]' '[u8]' '[[x u8]]' '[[mask [[m u8]] [and] [x [u8 \'15\']]] [toggle [[r u8]] [xor] [m [u8 \'3\']]]]' '[r]']]
+  [for n 0 256 [
+   [let out [r_buffer c 256 1024]] [r_buffer_text c out '!1 (format trame.arithmetic/2 functions [[f f_contract [[\''] [r_buffer_nat c out n] [r_buffer_text c out '\' \''] [r_buffer_nat c out n] [r_buffer_text c out '\']] [[affine \''] [r_buffer_nat c out [xor [and n 15] 3]] [r_buffer_text c out '\' [\'0\']]]]])']
+   [let contract [r_buffer_finish c out]] [a2_control c source contract 0] [drop contract]
+  ]] [drop source] [ret]
+ ]]
+ [fn a2_predicate_control v [c:m] [
+  [let source '!s1 (name A2Predicate entry g decls [ [fn f [u8] [bool] f_contract [ [entry [[x u8]] [[cmp [[b bool]] [lt] [x [u8 \'5\']]]] [done ret [b]]] ]] [fn g [u8 u8] [u8] g_contract [ [entry [[dummy u8] [actual u8]] [[invoke [[b bool]] [call f] [actual]]] [choose if b [yes [dummy]] [no [dummy]]]] [yes [[v u8]] [[increase [[r u8]] [add] [v [u8 \'250\']]]] [yes_done ret [r]]] [no [[v u8]] [] [no_done ret [v]]] ]] ])']
+  [let contract '!1 (format trame.arithmetic/2 functions [[f f_contract [~] [~]] [g g_contract [~ ~] [~]]])'] [let s [a2_control_state c source contract]] [a2_collect s]
+  [let value [getm [getm [getm [getm s 16] 0] 0] 0]] [r_need c [both [eq [get64 [getm [getm value 0] 2] 8] 0] [eq [getm [getm value 0] 3] nil]] r_internal 0 0 'arithmetic/2 control: callee comparison provenance escaped its local scope']
+  [r_need c [ne [get64 [getm s 6] 24] 0] r_internal 0 0 'arithmetic/2 control: caller arithmetic was refined by callee-local operand indices']
+  [let files [ao_outputs s]] [r_need c [ne [getm s 13] nil] r_internal 0 0 'arithmetic/2 control: original caller overflow was not reproduced'] [ao_state_drop s files] [ret]
+ ]]
+ [fn a2_empty_control v [c:m] [
+  [let source [a2_control_source c '[]' '[]' '[]' '[]' '[]']] [let contract [a2_control_contract c '[]' '[]']] [let s [a2_control_state c source contract]] [let files [ao_outputs s]]
+  [r_need c [both [gt [get64 [getm s 6] 0] 0] [both [eq [getm s 13] nil] [both [eq [get64 [getm s 6] 24] 0] [eq [get64 [getm s 6] 40] 0]]]] r_internal 0 0 'arithmetic/2 control: pure empty return lacks a goal or concrete full-site evidence']
+  [ao_state_drop s files] [drop source] [drop contract] [ret]
+ ]]
+ [fn a2_controls u64 [c:m] [
+  [a2_case c '[u64]' '[u64]' '[[x u64]]' '[[cancel [[r u64]] [sub] [x x]]]' '[r]' '[~]' '[[affine \'0\' [\'0\']]]' 0]
+  [a2_case c '[i64]' '[i64]' '[[x i64]]' '[[cancel [[r i64]] [sub] [x x]]]' '[r]' '[~]' '[[affine \'0\' [\'0\']]]' 0]
+  [a2_case c '[u128]' '[u128]' '[[x u128]]' '[[cancel [[r u128]] [sub] [x x]]]' '[r]' '[~]' '[[affine \'0\' [\'0\']]]' 0]
+  [a2_case c '[i128]' '[i128]' '[[x i128]]' '[[cancel [[r i128]] [sub] [x x]]]' '[r]' '[~]' '[[affine \'0\' [\'0\']]]' 0]
+  [a2_case c '[u32 u32]' '[u32]' '[[x u32] [y u32]]' '[[sum [[s u32]] [add] [x y]] [remove [[r u32]] [sub] [s x]]]' '[r]' '[[\'0\' \'100\'] [\'0\' \'200\']]' '[[affine \'0\' [\'0\' \'1\']]]' 0]
+  [a2_case c '[u64 u64]' '[u64]' '[[x u64] [one u64]]' '[[product [[r u64]] [mul] [x one]]]' '[r]' '[~ [\'1\' \'1\']]' '[[affine \'0\' [\'1\' \'0\']]]' 0]
+  [a2_case c '[u64]' '[u64]' '[[x u64]]' '[[cancel [[r u64]] [sub] [x x]]]' '[r]' '[~]' '[[affine \'1\' [\'0\']]]' 7]
+  [a2_case c '[i64]' '[i64]' '[[x i64]]' '[[up [[u i64]] [add] [x [i64 \'1\']]] [down [[r i64]] [sub] [u [i64 \'1\']]]]' '[r]' '[~]' '[[affine \'0\' [\'1\']]]' 7]
+  [a2_case c '[u64]' '[u8]' '[[x u64]]' '[[mask [[m u64]] [and] [x [u64 \'255\']]] [narrow [[r u8]] [cast u8] [m]]]' '[r]' '[~]' '[~]' 0]
+  [a2_case c '[i64]' '[u8]' '[[x i64]]' '[[mask [[m i64]] [and] [x [i64 \'255\']]] [narrow [[r u8]] [cast u8] [m]]]' '[r]' '[~]' '[~]' 0]
+  [a2_case c '[u8]' '[u64]' '[[x u8]]' '[[widen [[w u64]] [cast u64] [x]] [invert [[r u64]] [inv] [w]]]' '[r]' '[~]' '[[\'18446744073709551360\' \'18446744073709551615\']]' 0]
+  [a2_case c '[u8]' '[u64]' '[[x u8]]' '[[widen [[w u64]] [cast u64] [x]] [shift [[r u64]] [shl] [w [u8 \'8\']]]]' '[r]' '[~]' '[[\'0\' \'65280\']]' 0]
+  [a2_case c '[u64]' '[u8]' '[[x u64]]' '[[mask [[m u64]] [and] [x [u64 \'255\']]] [narrow [[n u8]] [cast u8] [m]] [shift [[r u8]] [shl] [n [u8 \'1\']]]]' '[r]' '[~]' '[[\'0\' \'254\']]' 0]
+  [a2_case c '[u32 u32]' '[u32]' '[[x u32] [count u32]]' '[[mask [[m u32]] [and] [count [u32 \'31\']]] [narrow [[n u8]] [cast u8] [m]] [shift [[r u32]] [shl] [x n]]]' '[r]' '[~ ~]' '[~]' 0]
+  [a2_case c '[u32 u8]' '[u32]' '[[x u32] [count u8]]' '[[shift [[r u32]] [shl] [x count]]]' '[r]' '[~ ~]' '[~]' 7]
+  [a2_case c '[i64]' '[i64]' '[[x i64]]' '[[shift [[r i64]] [asr] [x [u8 \'8\']]]]' '[r]' '[[\'-256\' \'-1\']]' '[[affine \'-1\' [\'0\']]]' 0]
+  [a2_case c '[u64]' '[i64]' '[[x u64]]' '[[mark [[m u64]] [or] [x [u64 \'9223372036854775808\']]] [reinterpret [[r i64]] [bits i64] [m]]]' '[r]' '[~]' '[[\'-9223372036854775808\' \'-1\']]' 0]
+  [a2_case c '[u64]' '[u8]' '[[x u64]]' '[[mask [[m u64]] [and] [x [u64 \'65280\']]] [shift [[s u64]] [lsr] [m [u8 \'8\']]] [narrow [[r u8]] [cast u8] [s]]]' '[r]' '[~]' '[~]' 0]
+  [let moved '!s1 (name A2Moved entry g decls [ [fn g [i64 i64] [i64] g_contract [ [entry [[x i64] [y i64]] [[invoke [[r i64]] [call f] [y x]]] [done ret [r]]] ]] [fn f [i64 i64] [i64] f_contract [ [entry [[a i64] [b i64]] [] [move go [moved [b a]]]] [moved [[right i64] [left i64]] [[subtract [[r i64]] [sub] [left right]]] [done ret [r]]] ]] ])']
+  [let mc '!1 (format trame.arithmetic/2 functions [ [g g_contract [[\'-100\' \'-50\'] [\'50\' \'100\']] [[affine \'0\' [\'-1\' \'1\']]]] [f f_contract [[\'50\' \'100\'] [\'-100\' \'-50\']] [[affine \'0\' [\'1\' \'-1\']]]] ])'] [a2_control c moved mc 0]
+  [let source [a2_control_source c '[u8]' '[u8]' '[[x u8]]' '[[same [[r u8]] [sub] [x x]]]' '[r]']]
+  [let bad [a2_control_contract c '[~]' '[[affine \'01\' [\'0\']]]']] [a2_refusal c source bad 4] [drop bad]
+  [set bad [a2_control_contract c '[~]' '[[affine \'0\' []]]']] [a2_refusal c source bad 4] [drop bad] [drop source]
+  [a2_predicate_control c] [a2_empty_control c] [a2_grid c] [drop moved] [drop mc]
+  [r_write_text c 1 '!1 (format trame.arithmetic-controls/2 profile affine-knownbits-20261226-1 released ~ completed 24 exhaustiveInputs 256 status CHECKED)'] [return 0]
+ ]]
+])

@@ -1,0 +1,74 @@
+!s2 (name ArithmeticAffineWitnesses decls [
+ [fn a2_concrete_return b [s:m fi result:m entry:m] [
+  [let contract [getm [getm s 3] fi]] [if [not [ao_concrete_tuple s result [getm contract 1]]] [[return -]]]
+  [let f [r_function [getm s 2] fi]] [let inputtypes [getm f 3]] [let outputtypes [getm f 4]] [let formulas [getm [getm s 15] fi]]
+  [if [ne [len inputtypes] 0] [[ao_need s [eq [len entry] [mul [div [len inputtypes] 8] 16]] 'arithmetic/2: VM frame lost its original entry tuple']]]
+  [for i 0 [len formulas] [
+   [let formula [getm formulas i]] [if [ne formula nil] [
+    [let expected [ao_copy s [getm formula 0]]]
+    [for j 0 [div [len inputtypes] 8] [
+     [let input [ao_from_bits s [get64 entry [mul j 16]] [get64 entry [add [mul j 16] 8]] [get64 inputtypes [mul j 8]]]] [let term [ao_mul s [getm formula [add j 1]] input]] [let next [ao_add s expected term -]] [drop expected] [drop input] [drop term] [set expected next]
+    ]]
+    [let actual [ao_from_bits s [get64 result [mul i 16]] [get64 result [add [mul i 16] 8]] [get64 outputtypes [mul i 8]]]] [let valid [ao_eq s actual expected]] [drop actual] [drop expected] [if [not valid] [[return -]]]
+   ]]
+  ]] [return +]
+ ]]
+ [fn a2_replay_witness v [s:m fi arguments:m] [
+  [let c [getm s 0]] [let program [getm s 2]] [let sink [r_event_sink c 0]] [let vm [r_vm_new program sink 65536]]
+  [let trace [r_buffer c 128 2048]] [let entries [r_refs c 33]] [putm entries 0 [r_bytes_copy c arguments 0 [len arguments]]] [r_vm_start vm fi arguments]
+  [let state [getm vm 1]] [let bad -] [let lastins nil] [let lastcurrent fi]
+  [while [both [eq [get64 state 0] 0] [ne [get64 state 32] 0]] [
+   [if [ge [get64 [getm s 6] 16] 262144] [[r_vm_fault vm 2] [break]]]
+   [put64 [getm s 6] 16 [add [get64 [getm s 6] 16] 1]]
+   [let frame [r_vm_frame vm]] [let frames [getm vm 4]] [let current [get64 frames frame]] [let function [r_function program current]]
+   [let block [r_block program function [get64 frames [add frame 8]]]] [let pc [get64 frames [add frame 16]]]
+   [if [ge pc [r_refvec_len [getm block 3]]] [[r_vm_fault vm 1] [break]]]
+   [let ins [r_refvec_get c [getm block 3] pc]] [let meta [getm ins 0]] [let op [get64 meta r_ins_opcode]] [let word [get64 meta r_ins_word]]
+   [set lastins ins] [set lastcurrent current] [put64 state 48 word] [if [eq [get64 state 8] [get64 state 24]] [[r_vm_fault vm 2] [break]]]
+   [r_vm_observation vm ins 0]
+   [if [eq op 3] [
+    [if [not [r_vm_evaluate vm [getm ins 3] frame]] [[break]]]
+    [if [not [a2_concrete_return s current [getm vm 3] [getm entries [sub [get64 state 32] 1]]]] [
+     [ao_refutation s fi current ins arguments vm 'affine-return-contract' trace] [set bad +] [break]
+    ]]
+    [let entryIndex [sub [get64 state 32] 1]] [let returned [r_vm_return vm frame function ins]] [if returned [[drop [getm entries entryIndex]] [putm entries entryIndex nil]]]
+    [if returned [[put8 [getm s 11] word [or [get8 [getm s 11] word] 1]]]] [continue]
+   ]]
+   [if [either [eq op 4] [eq op 5]] [
+    [let arm 0]
+    [if [eq op 5] [
+     [if [not [r_vm_evaluate vm [getm ins 3] frame]] [[break]]]
+     [let low [get64 [getm vm 3] 0]] [let high [get64 [getm vm 3] 8]]
+     [if [either [ne high 0] [gt low 1]] [[r_vm_fault vm 12] [break]]]
+     [set arm [select [eq low 0] 1 0]] [r_vm_observation vm ins [select [eq arm 0] 1 2]]
+    ]]
+    [if [eq [get64 state 32] 1] [[r_buffer_u64 c trace word] [r_buffer_u64 c trace arm]]]
+    [let edge [r_refvec_get c [getm ins 4] arm]] [if [not [r_vm_jump vm frame function edge]] [[break]]]
+    [r_vm_commit vm ins]
+    [let flag [select [eq op 5] [select [eq arm 0] 3 5] 1]] [put8 [getm s 11] word [or [get8 [getm s 11] word] flag]] [continue]
+   ]]
+   [if [eq op 33] [
+    [if [not [r_vm_evaluate vm [getm ins 3] frame]] [[break]]]
+    [if [not [ao_concrete_tuple s [getm vm 3] [getm [getm [getm s 3] [get64 meta r_ins_qualifier]] 0]]] [
+     [ao_refutation s fi current ins arguments vm 'call-precondition' trace] [set bad +] [break]
+    ]]
+    [let nextIndex [get64 state 32]] [if [ge nextIndex 33] [[r_vm_fault vm 2] [break]]]
+    [let callee [r_function program [get64 meta r_ins_qualifier]]] [let bytes [mul [div [len [getm callee 3]] 8] 16]] [drop [getm entries nextIndex]] [putm entries nextIndex [r_bytes_copy c [getm vm 3] 0 bytes]]
+   ]]
+   [let completed [r_vm_step vm frame ins]]
+   [if completed [[put8 [getm s 11] word [or [get8 [getm s 11] word] 1]]]]
+  ]]
+  [let fault [get64 state 0]]
+  [if [either [eq fault 10] [either [eq fault 11] [eq fault 12]]] [[ao_refutation s fi lastcurrent lastins arguments vm 'arithmetic-fault' trace] [set bad +]]]
+  [if [both [eq fault 0] [not bad]] [
+   [let paths [getm s 7]]
+   [for pi 0 [r_refvec_len paths] [
+    [let path [r_refvec_get c paths pi]]
+    [if [both [eq [get64 [getm path 0] 0] fi] [r_bytes_equal [getm path 1] [slice [getm trace 1] 0 [r_buffer_len trace]]]] [
+     [if [eq [getm path 2] nil] [[putm path 2 [r_bytes_copy c arguments 0 [len arguments]]] [put64 [getm path 0] 16 [get64 state 8]]]]
+    ]]
+   ]]
+  ]]
+  [for i 0 33 [[drop [getm entries i]]]] [drop entries] [r_buffer_drop trace] [r_vm_drop vm] [r_event_drop sink] [ret]
+ ]]
+])

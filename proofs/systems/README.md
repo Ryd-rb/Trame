@@ -9,6 +9,8 @@ These programs check **application contracts**, not the compiler's own
   Read [the trusted transfer semantics](obligations/CONTRACT.md). A
   successful claim covers every declared input interval of every function,
   not just the selected entry call. Partial witnesses are not a proof.
+  The opt-in [affine profile](#exact-results-across-calls) also checks
+  equations over original parameters and uses known bits for word bounds.
 * [Countdown loops](loops/) add exact affine results, checked intermediate
   expressions, a decreasing rank and a bound on logical work. The checker
   recovers the entry, header, body and return from the typed control flow.
@@ -69,12 +71,14 @@ the checked commands together as `NAME.exe`.
 
 ```text
 systems_obligations controls
+systems_obligations controls2
 systems_memory controls
 systems_induction controls
 systems_controls FRESH
 recovery-verify derivation FRESH/problem.trc FRESH/goals.trc FRESH/derivation.trc
 math_build windows-x64 SOURCE CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
 math_tests claims CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
+math_tests affine CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests tamper CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests reuse CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests parallel CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
@@ -112,8 +116,10 @@ the stated mathematics only, 7 a reproduced `REFUTED` witness in
 inconclusive obligations (5), I/O (6), missing output or any abnormal
 termination leave delivery blocked. An error is never a counterexample.
 In particular, [boundary](cases/boundary.trame) has a real u64 overflow;
-[open](cases/open.trame) subtracts a value from itself, but separate
-operand intervals lose the correlation. It is not refuted.
+[open](cases/open.trame) subtracts a value from itself. The original
+[interval contract](cases/open.trc) loses that correlation and remains
+unresolved. Changing just its profile to `trame.arithmetic/2` lets the
+checker prove the result is zero for every i64.
 
 `OLD_DIR` is an untrusted source of proof inputs, never verdicts or code.
 The dependency record must match byte for byte, including originals, job,
@@ -136,6 +142,42 @@ private directory; the checks, inputs, logs and proofs stay outside the
 eleven-member product. `released ~` means no publication authority. Independent
 target reconstruction is not a universal proof of compiler correctness.
 No Rust speed, energy, broad safety or release claim follows from these tests.
+
+## Exact results across calls
+
+Select [`trame.arithmetic/2`](obligations/AFFINE.md) in the contract, using
+the same build command. For this profile use the development kit pinned in
+[checkpoint 71](../../progress/provisional/self-host/compiler-01/checkpoint-0071.json).
+An output such as `[affine '11' ['7' '3']]` requires exactly
+`11 + 7·input₀ + 3·input₁`, in mathematical integers. The inputs here
+are the original function arguments, even after reordering block arguments.
+The checker analyzes the callee body first. Every intermediate must fit
+its machine type; a later cancellation cannot justify earlier overflow.
+
+* [Tariff](cases/tariff.trame) subtracts two [quotes](cases/tariff.trc)
+  for the same freight. The booking fee and weight charge cancel, so the
+  surcharge is exactly `3·stops` and cannot underflow. Independent result
+  intervals would lose the shared weight. The console call returns 51.
+  Changing the weight coefficient from 7 to 8 preserves that result but
+  violates the helper contract. The changed program needs a new proof.
+* [Balances](cases/balances.trame) returns a signed sum and difference.
+  Recovering twice the second input needs both coordinates in the correct
+  order. The [contract](cases/balances.trc) also covers a cold function
+  that cancels a debit or credit on both sides of zero.
+* [Window](cases/window.trame) masks the shift count to 0..63, extracts
+  a field, and narrows only after masking it to 0..255. Its
+  [contract](cases/window.trc) is a range guarantee, not an equation
+  for every extracted bit. The word transfer rules are installed checker
+  semantics, not general bit-vector inference in the stock kernel.
+
+The [regressions](affine_tests.trame) include two ways to get a false
+bound: retaining eight-bit masks after widening before a shift, and
+interpreting a returned comparison as if the callee and caller used the
+same local registers. In the latter case the caller tests `x` but
+narrows `y`. Visiting both branches with `y = 0` would miss the fault.
+For each refutation the tests also check the kind of violation, the
+function where it happened and the failing operation. In particular,
+a bad return equation and a machine fault are distinct failures.
 
 ## Development evidence
 
