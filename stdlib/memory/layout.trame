@@ -1,0 +1,77 @@
+!s1 (name Layout entry layout_extend decls [
+  [fn layout_power [u64] [bool] layout_power_contract [
+    [entry [[a u64]] [
+      [positive [[some bool]] [lt] [[u64 '0'] a]]
+      [mask [[m u64]] [subw] [a [u64 '1']]]
+      [clear [[v u64]] [and] [a m]]
+      [single [[one bool]] [eq] [v [u64 '0']]]
+      [alignment [[ok bool]] [and] [some one]]
+    ] [done ret [ok]]]
+  ]]
+  [fn layout_pad [u64 u64] [u16 u64] layout_pad_contract [
+    [entry [[size u64] [a u64]] [
+      [alignment [[ok bool]] [call layout_power] [a]]
+    ] [guard if ok [pad [size a]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0']]]]
+    [pad [[size u64] [a u64]] [
+      [mask [[m u64]] [sub] [a [u64 '1']]]
+      [clear [[bits u64]] [inv] [m]]
+      [increase [[v u64]] [addw] [size m]]
+      [align [[end u64]] [and] [v bits]]
+      [wrapped [[large bool]] [lt] [end size]]
+      [status [[s u16]] [select] [large [u16 '4'] [u16 '0']]]
+    ] [done ret [s end]]]
+  ]]
+  [fn layout_place [u64 u64 u64] [u16 u64 u64] layout_place_contract [
+    [entry [[used u64] [size u64] [a u64]] [
+      [pad [[s u16] [at u64]] [call layout_pad] [used a]]
+      [aligned [[ok bool]] [eq] [s [u16 '0']]]
+    ] [guard if ok [place [at size]] [fail [s]]]]
+    [place [[at u64] [size u64]] [
+      [increase [[end u64]] [addw] [at size]]
+      [fits [[valid bool]] [le] [at end]]
+    ] [extent if valid [finish [at end]] [fail [[u16 '4']]]]]
+    [finish [[at u64] [end u64]] [] [done ret [[u16 '0'] at end]]]
+    [fail [[s u16]] [] [refuse ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn layout_extend [u64 u64 u64 u64] [u16 u64 u64 u64] layout_extend_contract [
+    [entry [[size u64] [a u64] [field u64] [b u64]] [
+      [alignment [[ok bool]] [call layout_power] [a]]
+    ] [guard if ok [append [size a field b]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [append [[size u64] [a u64] [field u64] [b u64]] [
+      [place [[s u16] [at u64] [total u64]] [call layout_place] [size field b]]
+      [larger [[more bool]] [lt] [a b]]
+      [maximum [[align u64]] [select] [more b a]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+      [result [[required u64]] [select] [ok align [u64 '0']]]
+    ] [done ret [s at total required]]]
+  ]]
+  [fn layout_repeat [u64 u64 u64] [u16 u64 u64] layout_repeat_contract [
+    [entry [[size u64] [a u64] [count u64]] [
+      [pad [[s u16] [stride u64]] [call layout_pad] [size a]]
+      [aligned [[ok bool]] [eq] [s [u16 '0']]]
+    ] [guard if ok [repeat [stride count]] [fail [s]]]]
+    [repeat [[stride u64] [count u64]] [
+      [width [[x u128]] [cast u128] [stride]]
+      [rows [[n u128]] [cast u128] [count]]
+      [product [[bytes u128]] [mul] [x n]]
+      [fits [[ok bool]] [le] [bytes [u128 '18446744073709551615']]]
+    ] [extent if ok [finish [stride bytes]] [fail [[u16 '4']]]]]
+    [finish [[stride u64] [bytes u128]] [
+      [narrow [[total u64]] [cast u64] [bytes]]
+    ] [done ret [[u16 '0'] stride total]]]
+    [fail [[s u16]] [] [refuse ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn reserve_bytes [u64 u64 u64 u64] [u16 u64 u64] reserve_bytes_contract [
+    [entry [[cap u64] [used u64] [size u64] [a u64]] [
+      [cursor [[ok bool]] [le] [used cap]]
+    ] [guard if ok [append [cap used size a]] [fail [[u16 '3']]]]]
+    [append [[cap u64] [used u64] [size u64] [a u64]] [
+      [place [[s u16] [at u64] [end u64]] [call layout_place] [used size a]]
+      [capacity [[fits bool]] [le] [end cap]]
+    ] [space if fits [finish [s at end]] [fail [[u16 '2']]]]]
+    [finish [[s u16] [at u64] [end u64]] [] [done ret [s at end]]]
+    [fail [[s u16]] [] [refuse ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+])

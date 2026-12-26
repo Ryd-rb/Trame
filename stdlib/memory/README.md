@@ -2,6 +2,8 @@
 
 Two [independently selectable](../SELECTION.md) UM-S modules. No imports, allocation, alignment above one, trailing terminator, word-sized overread or text assumptions. Addresses are `ptr`. Lengths, offsets, capacities and counts are `u64` in bytes. Byte values `x` are `u8`. All intervals are half-open. Supply ordinary live allocations, readable initialized source bytes and exclusive destination write rights. A length parameter cannot prove ownership or extent.
 
+For planning alignment, sizes and index ranges before access, see [layouts and views](LAYOUT.md).
+
 ## [Storage](bytes.trame)
 
 | Call → u16 status | Action |
