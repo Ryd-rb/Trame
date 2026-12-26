@@ -1,0 +1,105 @@
+!s1 (name StablePairs entry stable_sort_pairs_u64 decls [
+  [fn stable_at [ptr u64] [ptr] stable_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '4']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [locate [[q ptr]] [off] [p d]]
+    ] [done ret [q]]]
+  ]]
+  [fn stable_put [ptr u64 ptr u64] [] stable_put_contract [
+    [entry [[src ptr] [key u64] [dst ptr] [k u64]] [
+      [source [[a ptr]] [off] [src [i128 '8']]]
+      [value [[payload u64]] [load u64] [a]]
+      [target [[b ptr]] [call stable_at] [dst k]]
+      [second [[c ptr]] [off] [b [i128 '8']]]
+      [store_key [] [store u64] [b key]]
+      [store_value [] [store u64] [c payload]]
+    ] [done ret []]]
+  ]]
+  [fn stable_tail [ptr ptr u64 u64 u64] [] stable_tail_contract [
+    [loop [[src ptr] [dst ptr] [i u64] [end u64] [k u64]] [
+      [source [[a ptr]] [call stable_at] [src i]]
+      [read [[x u64]] [load u64] [a]]
+      [copy [] [call stable_put] [a x dst k]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [increment [[z u64]] [add] [k [u64 '1']]]
+      [remaining [[more bool]] [lt] [j end]]
+    ] [again if more [loop [src dst j end z]] [finish []]]]
+    [finish [] [] [done ret []]]
+  ]]
+  [fn stable_merge [ptr ptr u64 u64 u64] [] stable_merge_contract [
+    [entry [[src ptr] [dst ptr] [lo u64] [mid u64] [end u64]] []
+      [start go [loop [src dst lo mid mid end lo]]]]
+    [loop [[src ptr] [dst ptr] [i u64] [mid u64] [j u64] [end u64] [k u64]] [
+      [empty_left [[left_done bool]] [eq] [i mid]]
+    ] [check_left if left_done [tail [src dst j end k]] [right [src dst i mid j end k]]]]
+    [right [[src ptr] [dst ptr] [i u64] [mid u64] [j u64] [end u64] [k u64]] [
+      [empty_right [[right_done bool]] [eq] [j end]]
+    ] [check_right if right_done [tail [src dst i mid k]] [compare [src dst i mid j end k]]]]
+    [compare [[src ptr] [dst ptr] [i u64] [mid u64] [j u64] [end u64] [k u64]] [
+      [left_at [[a ptr]] [call stable_at] [src i]]
+      [right_at [[b ptr]] [call stable_at] [src j]]
+      [read_left [[x u64]] [load u64] [a]]
+      [read_right [[y u64]] [load u64] [b]]
+      [in_order [[first bool]] [le] [x y]]
+      [left_next [[ii u64]] [add] [i [u64 '1']]]
+      [right_next [[jj u64]] [add] [j [u64 '1']]]
+    ] [pick if first [copy [src dst ii mid j end k a x]] [copy [src dst i mid jj end k b y]]]]
+    [copy [[src ptr] [dst ptr] [i u64] [mid u64] [j u64] [end u64] [k u64] [a ptr] [x u64]] [
+      [output [] [call stable_put] [a x dst k]]
+      [increment [[z u64]] [add] [k [u64 '1']]]
+    ] [again go [loop [src dst i mid j end z]]]]
+    [tail [[src ptr] [dst ptr] [i u64] [end u64] [k u64]] [
+      [rest [] [call stable_tail] [src dst i end k]]
+    ] [done ret []]]
+  ]]
+  [fn stable_sort_pairs_u64 [ptr u64 u64 ptr u64] [u16] stable_sort_pairs_u64_contract [
+    [entry [[p ptr] [capacity u64] [n u64] [scratch ptr] [slots u64]] [
+      [prefix [[size bool]] [le] [n capacity]]
+      [storage [[fits bool]] [le] [capacity [u64 '1152921504606846975']]]
+      [buffer [[room bool]] [le] [slots [u64 '1152921504606846975']]]
+      [array [[valid bool]] [and] [size fits]]
+      [shape [[ok bool]] [and] [valid room]]
+    ] [guard if ok [length [p n scratch slots]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3']]]]
+    [length [[p ptr] [n u64] [scratch ptr] [slots u64]] [
+      [short [[tiny bool]] [lt] [n [u64 '2']]]
+    ] [trivial if tiny [finish []] [space [p n scratch slots]]]]
+    [space [[p ptr] [n u64] [scratch ptr] [slots u64]] [
+      [available [[enough bool]] [le] [n slots]]
+    ] [check if enough [first [p n scratch]] [small []]]]
+    [small [] [] [refuse ret [[u16 '2']]]]
+    [first [[p ptr] [n u64] [scratch ptr]] [
+      [initial [[x u64]] [load u64] [p]]
+    ] [scan go [ordered [p n scratch [u64 '1'] x]]]]
+    [ordered [[p ptr] [n u64] [scratch ptr] [i u64] [last u64]] [
+      [source [[a ptr]] [call stable_at] [p i]]
+      [read [[x u64]] [load u64] [a]]
+      [inversion [[less bool]] [lt] [x last]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+    ] [test if less [runs [p scratch n [u64 '1'] [u64 '0'] [bool +]]] [advance [p n scratch j x]]]]
+    [advance [[p ptr] [n u64] [scratch ptr] [j u64] [x u64]] [
+      [remaining [[more bool]] [lt] [j n]]
+    ] [continue if more [ordered [p n scratch j x]] [finish []]]]
+    [runs [[src ptr] [dst ptr] [n u64] [width u64] [lo u64] [to_scratch bool]] [
+      [next [[a u64]] [add] [lo width]]
+      [has_right [[right bool]] [lt] [a n]]
+      [middle [[mid u64]] [select] [right a n]]
+      [limit [[b u64]] [add] [mid width]]
+      [full [[fits bool]] [lt] [b n]]
+      [end_index [[end u64]] [select] [fits b n]]
+      [merge [] [call stable_merge] [src dst lo mid end]]
+    ] [repeat if fits [runs [src dst n width end to_scratch]] [pass [src dst n width to_scratch]]]]
+    [pass [[src ptr] [dst ptr] [n u64] [width u64] [to_scratch bool]] [
+      [double [[w u64]] [add] [width width]]
+      [unfinished [[more bool]] [lt] [w n]]
+      [toggle [[swap bool]] [inv] [to_scratch]]
+    ] [another if more [runs [dst src n w [u64 '0'] swap]] [result [src dst n to_scratch]]]]
+    [result [[src ptr] [dst ptr] [n u64] [to_scratch bool]] []
+      [location if to_scratch [restore [dst src n]] [finish []]]]
+    [restore [[scratch ptr] [p ptr] [n u64]] [
+      [move [] [call stable_tail] [scratch p [u64 '0'] n [u64 '0']]]
+    ] [complete go [finish []]]]
+    [finish [] [] [done ret [[u16 '0']]]]
+  ]]
+])

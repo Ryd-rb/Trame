@@ -1,0 +1,73 @@
+!s1 (name Word entry carrying_add decls [
+  [fn carrying_add [u64 u64 bool] [u64 bool] carrying_add_contract [
+    [entry [[a u64] [b u64] [carry bool]] [
+      [add_words [[x u64]] [addw] [a b]]
+      [first [[c bool]] [lt] [x a]]
+      [one [[k u64]] [select] [carry [u64 '1'] [u64 '0']]]
+      [add_bit [[lo u64]] [addw] [x k]]
+      [second [[d bool]] [lt] [lo x]]
+      [combine [[out bool]] [or] [c d]]
+    ] [done ret [lo out]]]
+  ]]
+  [fn borrowing_sub [u64 u64 bool] [u64 bool] borrowing_sub_contract [
+    [entry [[a u64] [b u64] [borrow bool]] [
+      [first [[c bool]] [lt] [a b]]
+      [sub_words [[x u64]] [subw] [a b]]
+      [one [[k u64]] [select] [borrow [u64 '1'] [u64 '0']]]
+      [second [[d bool]] [lt] [x k]]
+      [sub_bit [[lo u64]] [subw] [x k]]
+      [combine [[out bool]] [or] [c d]]
+    ] [done ret [lo out]]]
+  ]]
+  [fn widening_mul [u64 u64] [u64 u64] widening_mul_contract [
+    [entry [[a u64] [b u64]] [
+      [left [[x u128]] [cast u128] [a]]
+      [right [[y u128]] [cast u128] [b]]
+      [product [[p u128]] [mul] [x y]]
+      [mask [[l u128]] [and] [p [u128 '18446744073709551615']]]
+      [upper [[h u128]] [lsr] [p [u8 '64']]]
+      [low_word [[lo u64]] [cast u64] [l]]
+      [high_word [[hi u64]] [cast u64] [h]]
+    ] [done ret [lo hi]]]
+  ]]
+  [fn carrying_mul_add [u64 u64 u64 u64] [u64 u64] carrying_mul_add_contract [
+    [entry [[a u64] [b u64] [c u64] [d u64]] [
+      [left [[x u128]] [cast u128] [a]]
+      [right [[y u128]] [cast u128] [b]]
+      [first [[u u128]] [cast u128] [c]]
+      [second [[v u128]] [cast u128] [d]]
+      [product [[p u128]] [mul] [x y]]
+      [accumulate [[s u128]] [add] [p u]]
+      [carry [[t u128]] [add] [s v]]
+      [mask [[l u128]] [and] [t [u128 '18446744073709551615']]]
+      [upper [[h u128]] [lsr] [t [u8 '64']]]
+      [low_word [[lo u64]] [cast u64] [l]]
+      [high_word [[hi u64]] [cast u64] [h]]
+    ] [done ret [lo hi]]]
+  ]]
+  [fn mul_div_rem [u64 u64 u64] [u64 u64 bool] mul_div_rem_contract [
+    [entry [[a u64] [b u64] [d u64]] [
+      [left [[x u128]] [cast u128] [a]]
+      [right [[y u128]] [cast u128] [b]]
+      [product [[p u128]] [mul] [x y]]
+      [upper [[h u128]] [lsr] [p [u8 '64']]]
+      [divisor [[z u128]] [cast u128] [d]]
+      [valid [[ok bool]] [lt] [h z]]
+      [fits [[short bool]] [eq] [h [u128 '0']]]
+    ] [guard if ok [divide [p d z short]] [bad []]]]
+    [divide [[p u128] [d u64] [z u128] [short bool]] [] [width if short [word [p d]] [wide [p z]]]]
+    [word [[p u128] [d u64]] [
+      [narrow [[x u64]] [cast u64] [p]]
+      [quotient [[q u64]] [div] [x d]]
+      [remainder [[r u64]] [rem] [x d]]
+    ] [small ret [q r [bool +]]]]
+    [wide [[p u128] [d u128]] [
+      [full_quotient [[x u128]] [div] [p d]]
+      [multiple [[m u128]] [mul] [x d]]
+      [residual [[y u128]] [sub] [p m]]
+      [narrow_q [[q u64]] [cast u64] [x]]
+      [narrow_r [[r u64]] [cast u64] [y]]
+    ] [done ret [q r [bool +]]]]
+    [bad [] [] [fail ret [[u64 '0'] [u64 '0'] [bool -]]]]
+  ]]
+])

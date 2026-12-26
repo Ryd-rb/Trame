@@ -1,0 +1,115 @@
+!s1 (name SliceCompare entry compare_slice_u64 decls [
+  [fn cmp_shape [u64 u64] [bool] cmp_shape_contract [
+    [entry [[c u64] [n u64]] [
+      [bound [[ok bool]] [le] [n c]]
+      [bytes [[fits bool]] [le] [c [u64 '2305843009213693951']]]
+      [domain [[valid bool]] [and] [ok fits]]
+    ] [done ret [valid]]]
+  ]]
+  [fn cmp_read [ptr u64] [u64] cmp_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [index [[q ptr]] [off] [p d]]
+      [load_value [[v u64]] [load u64] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn cmp_write [ptr u64 u64] [] cmp_write_contract [
+    [entry [[p ptr] [i u64] [v u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [index [[q ptr]] [off] [p d]]
+      [save [] [store u64] [q v]]
+    ] [done ret []]]
+  ]]
+  [fn compare_slice_u64 [ptr u64 u64 ptr u64 u64] [u16 i64 u64] compare_slice_u64_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64]] [
+      [first [[x bool]] [call cmp_shape] [ca n]]
+      [second [[y bool]] [call cmp_shape] [cb m]]
+      [valid [[ok bool]] [and] [x y]]
+      [test_size [[short bool]] [lt] [n m]]
+      [common [[limit u64]] [select] [short n m]]
+    ] [guard if ok [loop [a n b m limit [u64 '0']]] [invalid []]]]
+    [invalid [] [] [bad ret [[u16 '3'] [i64 '0'] [u64 '0']]]]
+    [loop [[a ptr] [n u64] [b ptr] [m u64] [limit u64] [i u64]] [
+      [test [[more bool]] [lt] [i limit]]
+    ] [step if more [compare [a n b m limit i]] [order [n m i]]]]
+    [compare [[a ptr] [n u64] [b ptr] [m u64] [limit u64] [i u64]] [
+      [read_a [[x u64]] [call cmp_read] [a i]]
+      [read_b [[y u64]] [call cmp_read] [b i]]
+      [match [[eq bool]] [eq] [x y]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+    ] [again if eq [loop [a n b m limit j]] [order [x y i]]]]
+    [order [[x u64] [y u64] [i u64]] [
+      [identity [[same bool]] [eq] [x y]]
+      [before [[less bool]] [lt] [x y]]
+      [sign [[s i64]] [select] [less [i64 '-1'] [i64 '1']]]
+      [value [[v i64]] [select] [same [i64 '0'] s]]
+    ] [done ret [[u16 '0'] v i]]]
+  ]]
+  [fn cmp_affix [ptr u64 u64 ptr u64 u64 bool] [u16 bool] cmp_affix_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64] [suffix bool]] [
+      [first [[x bool]] [call cmp_shape] [ca n]]
+      [second [[y bool]] [call cmp_shape] [cb m]]
+      [valid [[ok bool]] [and] [x y]]
+    ] [guard if ok [size [a n b m suffix]] [invalid []]]]
+    [invalid [] [] [bad ret [[u16 '3'] [bool -]]]]
+    [size [[a ptr] [n u64] [b ptr] [m u64] [suffix bool]] [
+      [fits [[enough bool]] [le] [m n]]
+    ] [bound if enough [offset [a n b m suffix]] [no []]]]
+    [offset [[a ptr] [n u64] [b ptr] [m u64] [suffix bool]] [
+      [tail [[pos u64]] [sub] [n m]]
+      [choose [[start u64]] [select] [suffix pos [u64 '0']]]
+    ] [init go [loop [a start b m [u64 '0']]]]]
+    [loop [[a ptr] [i u64] [b ptr] [m u64] [j u64]] [
+      [complete [[all bool]] [eq] [j m]]
+    ] [check if all [yes []] [compare [a i b m j]]]]
+    [compare [[a ptr] [i u64] [b ptr] [m u64] [j u64]] [
+      [read_a [[x u64]] [call cmp_read] [a i]]
+      [read_b [[y u64]] [call cmp_read] [b j]]
+      [match [[same bool]] [eq] [x y]]
+      [next_a [[ii u64]] [add] [i [u64 '1']]]
+      [next_b [[jj u64]] [add] [j [u64 '1']]]
+    ] [again if same [loop [a ii b m jj]] [no []]]]
+    [no [] [] [different ret [[u16 '0'] [bool -]]]]
+    [yes [] [] [equal ret [[u16 '0'] [bool +]]]]
+  ]]
+  [fn starts_with_u64 [ptr u64 u64 ptr u64 u64] [u16 bool] starts_with_u64_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64]] [
+      [prefix [[s u16] [yes bool]] [call cmp_affix] [a ca n b cb m [bool -]]]
+    ] [done ret [s yes]]]
+  ]]
+  [fn ends_with_u64 [ptr u64 u64 ptr u64 u64] [u16 bool] ends_with_u64_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64]] [
+      [suffix [[s u16] [yes bool]] [call cmp_affix] [a ca n b cb m [bool +]]]
+    ] [done ret [s yes]]]
+  ]]
+  [fn partition_lt_u64 [ptr u64 u64 u64] [u16 u64] partition_lt_u64_contract [
+    [entry [[a ptr] [c u64] [n u64] [pivot u64]] [
+      [shape [[ok bool]] [call cmp_shape] [c n]]
+    ] [guard if ok [loop [a pivot [u64 '0'] n]] [invalid []]]]
+    [invalid [] [] [bad ret [[u16 '3'] [u64 '0']]]]
+    [loop [[a ptr] [pivot u64] [lo u64] [hi u64]] [
+      [nonempty [[any bool]] [lt] [lo hi]]
+    ] [test if any [left [a pivot lo hi]] [finish [lo]]]]
+    [left [[a ptr] [pivot u64] [lo u64] [hi u64]] [
+      [read_left [[x u64]] [call cmp_read] [a lo]]
+      [belongs_left [[small bool]] [lt] [x pivot]]
+      [successor [[i u64]] [add] [lo [u64 '1']]]
+    ] [scan_left if small [loop [a pivot i hi]] [bound [a pivot lo hi x]]]]
+    [bound [[a ptr] [pivot u64] [lo u64] [hi u64] [x u64]] [
+      [previous [[j u64]] [sub] [hi [u64 '1']]]
+      [separate [[more bool]] [lt] [lo j]]
+    ] [check if more [right [a pivot lo j x]] [finish [lo]]]]
+    [right [[a ptr] [pivot u64] [lo u64] [j u64] [x u64]] [
+      [read_right [[y u64]] [call cmp_read] [a j]]
+      [misplaced [[small bool]] [lt] [y pivot]]
+    ] [scan_right if small [swap [a pivot lo j x y]] [bound [a pivot lo j x]]]]
+    [swap [[a ptr] [pivot u64] [lo u64] [j u64] [x u64] [y u64]] [
+      [move_left [] [call cmp_write] [a lo y]]
+      [move_right [] [call cmp_write] [a j x]]
+      [advance [[i u64]] [add] [lo [u64 '1']]]
+    ] [again go [loop [a pivot i j]]]]
+    [finish [[index u64]] [] [done ret [[u16 '0'] index]]]
+  ]]
+])

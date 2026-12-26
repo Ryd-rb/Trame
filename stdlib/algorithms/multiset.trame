@@ -1,0 +1,150 @@
+!s1 (name Multiset entry merge_sorted_u64 decls [
+  [fn bag_shape [u64 u64] [bool] bag_shape_contract [
+    [entry [[c u64] [n u64]] [
+      [bound [[ok bool]] [le] [n c]]
+      [bytes [[fits bool]] [le] [c [u64 '2305843009213693951']]]
+      [domain [[valid bool]] [and] [ok fits]]
+    ] [done ret [valid]]]
+  ]]
+  [fn bag_read [ptr u64] [u64] bag_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [index [[q ptr]] [off] [p d]]
+      [load_value [[v u64]] [load u64] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn bag_write [ptr u64 u64] [] bag_write_contract [
+    [entry [[p ptr] [i u64] [v u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [index [[q ptr]] [off] [p d]]
+      [save [] [store u64] [q v]]
+    ] [done ret []]]
+  ]]
+  [fn bag_walk [ptr u64 ptr u64 ptr bool bool bool bool bool] [u64] bag_walk_contract [
+    [entry [[a ptr] [n u64] [b ptr] [m u64] [dst ptr] [left bool] [right bool] [same bool] [pair bool] [write bool]] []
+      [start go [loop [a n b m dst left right same pair write [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[a ptr] [n u64] [b ptr] [m u64] [dst ptr] [left bool] [right bool] [same bool] [pair bool] [write bool] [i u64] [j u64] [k u64]] [
+      [exhausted_a [[end bool]] [eq] [i n]]
+    ] [test_a if end [tail [b m j dst k right write]] [second [a n b m dst left right same pair write i j k]]]]
+    [second [[a ptr] [n u64] [b ptr] [m u64] [dst ptr] [left bool] [right bool] [same bool] [pair bool] [write bool] [i u64] [j u64] [k u64]] [
+      [exhausted_b [[end bool]] [eq] [j m]]
+    ] [test_b if end [tail [a n i dst k left write]] [compare [a n b m dst left right same pair write i j k]]]]
+    [compare [[a ptr] [n u64] [b ptr] [m u64] [dst ptr] [left bool] [right bool] [same bool] [pair bool] [write bool] [i u64] [j u64] [k u64]] [
+      [read_a [[x u64]] [call bag_read] [a i]]
+      [read_b [[y u64]] [call bag_read] [b j]]
+      [in_order [[first bool]] [le] [x y]]
+      [reversed [[last bool]] [inv] [first]]
+      [tie [[equal bool]] [eq] [x y]]
+      [both [[match bool]] [and] [equal pair]]
+      [take_second [[other bool]] [or] [last match]]
+      [value [[v u64]] [select] [first x y]]
+      [unequal [[side bool]] [select] [first left right]]
+      [policy [[keep bool]] [select] [equal same side]]
+      [emit [[put bool]] [and] [keep write]]
+      [inc_a [[da u64]] [select] [first [u64 '1'] [u64 '0']]]
+      [inc_b [[db u64]] [select] [other [u64 '1'] [u64 '0']]]
+      [inc_k [[dk u64]] [select] [keep [u64 '1'] [u64 '0']]]
+      [next_a [[ii u64]] [add] [i da]]
+      [next_b [[jj u64]] [add] [j db]]
+      [next_k [[kk u64]] [add] [k dk]]
+    ] [decide if put [copy [a n b m dst left right same pair write ii jj kk k v]] [loop [a n b m dst left right same pair write ii jj kk]]]]
+    [copy [[a ptr] [n u64] [b ptr] [m u64] [dst ptr] [left bool] [right bool] [same bool] [pair bool] [write bool] [i u64] [j u64] [k u64] [pos u64] [v u64]] [
+      [store_value [] [call bag_write] [dst pos v]]
+    ] [resume go [loop [a n b m dst left right same pair write i j k]]]]
+    [tail [[p ptr] [n u64] [i u64] [dst ptr] [k u64] [keep bool] [write bool]] [
+      [remaining [[r u64]] [sub] [n i]]
+      [size [[count u64]] [select] [keep r [u64 '0']]]
+      [total [[len u64]] [add] [k count]]
+      [nonempty [[any bool]] [lt] [k len]]
+      [need [[put bool]] [and] [write any]]
+    ] [rest if put [suffix [p i dst k len]] [finish [len]]]]
+    [suffix [[p ptr] [i u64] [dst ptr] [k u64] [len u64]] [
+      [source [[v u64]] [call bag_read] [p i]]
+      [target [] [call bag_write] [dst k v]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+      [next [[z u64]] [add] [k [u64 '1']]]
+      [remaining_tail [[more bool]] [lt] [z len]]
+    ] [again if more [suffix [p j dst z len]] [finish [len]]]]
+    [finish [[size u64]] [] [done ret [size]]]
+  ]]
+  [fn bag_output [ptr u64 u64 ptr u64 u64 ptr u64 bool bool bool bool] [u16 u64] bag_output_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64] [dst ptr] [c u64] [left bool] [right bool] [same bool] [pair bool]] [
+      [first [[x bool]] [call bag_shape] [ca n]]
+      [second [[y bool]] [call bag_shape] [cb m]]
+      [capacity [[z bool]] [le] [c [u64 '2305843009213693951']]]
+      [sources [[src bool]] [and] [x y]]
+      [valid [[ok bool]] [and] [src z]]
+    ] [guard if ok [bound [a n b m dst c left right same pair]] [invalid []]]]
+    [invalid [] [] [bad ret [[u16 '3'] [u64 '0']]]]
+    [bound [[a ptr] [n u64] [b ptr] [m u64] [dst ptr] [c u64] [left bool] [right bool] [same bool] [pair bool]] [
+      [total [[sum u64]] [add] [n m]]
+      [shorter [[first_short bool]] [lt] [n m]]
+      [common [[small u64]] [select] [first_short n m]]
+      [subset [[sub u64]] [select] [left n small]]
+      [maximum [[limit u64]] [select] [right sum sub]]
+      [safe [[enough bool]] [le] [limit c]]
+    ] [fast if enough [copy [a n b m dst left right same pair]] [count [a n b m dst c left right same pair]]]]
+    [count [[a ptr] [n u64] [b ptr] [m u64] [dst ptr] [c u64] [left bool] [right bool] [same bool] [pair bool]] [
+      [length [[need u64]] [call bag_walk] [a n b m dst left right same pair [bool -]]]
+      [fits [[ok bool]] [le] [need c]]
+    ] [check if ok [copy [a n b m dst left right same pair]] [short [need]]]]
+    [short [[need u64]] [] [refuse ret [[u16 '2'] need]]]
+    [copy [[a ptr] [n u64] [b ptr] [m u64] [dst ptr] [left bool] [right bool] [same bool] [pair bool]] [
+      [write [[size u64]] [call bag_walk] [a n b m dst left right same pair [bool +]]]
+    ] [done ret [[u16 '0'] size]]]
+  ]]
+  [fn merge_sorted_u64 [ptr u64 u64 ptr u64 u64 ptr u64] [u16 u64] merge_sorted_u64_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64] [dst ptr] [c u64]] [
+      [combine [[s u16] [k u64]] [call bag_output] [a ca n b cb m dst c [bool +] [bool +] [bool +] [bool -]]]
+    ] [done ret [s k]]]
+  ]]
+  [fn set_union_u64 [ptr u64 u64 ptr u64 u64 ptr u64] [u16 u64] set_union_u64_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64] [dst ptr] [c u64]] [
+      [combine [[s u16] [k u64]] [call bag_output] [a ca n b cb m dst c [bool +] [bool +] [bool +] [bool +]]]
+    ] [done ret [s k]]]
+  ]]
+  [fn set_intersection_u64 [ptr u64 u64 ptr u64 u64 ptr u64] [u16 u64] set_intersection_u64_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64] [dst ptr] [c u64]] [
+      [combine [[s u16] [k u64]] [call bag_output] [a ca n b cb m dst c [bool -] [bool -] [bool +] [bool +]]]
+    ] [done ret [s k]]]
+  ]]
+  [fn set_difference_u64 [ptr u64 u64 ptr u64 u64 ptr u64] [u16 u64] set_difference_u64_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64] [dst ptr] [c u64]] [
+      [combine [[s u16] [k u64]] [call bag_output] [a ca n b cb m dst c [bool +] [bool -] [bool -] [bool +]]]
+    ] [done ret [s k]]]
+  ]]
+  [fn set_symmetric_difference_u64 [ptr u64 u64 ptr u64 u64 ptr u64] [u16 u64] set_symmetric_difference_u64_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64] [dst ptr] [c u64]] [
+      [combine [[s u16] [k u64]] [call bag_output] [a ca n b cb m dst c [bool +] [bool +] [bool -] [bool +]]]
+    ] [done ret [s k]]]
+  ]]
+  [fn includes_sorted_u64 [ptr u64 u64 ptr u64 u64] [u16 bool] includes_sorted_u64_contract [
+    [entry [[a ptr] [ca u64] [n u64] [b ptr] [cb u64] [m u64]] [
+      [first [[x bool]] [call bag_shape] [ca n]]
+      [second [[y bool]] [call bag_shape] [cb m]]
+      [sources [[ok bool]] [and] [x y]]
+    ] [guard if ok [loop [a n b m [u64 '0'] [u64 '0']]] [invalid []]]]
+    [invalid [] [] [bad ret [[u16 '3'] [bool -]]]]
+    [loop [[a ptr] [n u64] [b ptr] [m u64] [i u64] [j u64]] [
+      [complete [[all bool]] [eq] [j m]]
+    ] [test if all [yes []] [bound [a n b m i j]]]]
+    [bound [[a ptr] [n u64] [b ptr] [m u64] [i u64] [j u64]] [
+      [remaining_a [[available u64]] [sub] [n i]]
+      [remaining_b [[needed u64]] [sub] [m j]]
+      [possible [[enough bool]] [le] [needed available]]
+    ] [check if enough [compare [a n b m i j]] [no []]]]
+    [compare [[a ptr] [n u64] [b ptr] [m u64] [i u64] [j u64]] [
+      [read_a [[x u64]] [call bag_read] [a i]]
+      [read_b [[y u64]] [call bag_read] [b j]]
+      [present [[equal bool]] [eq] [x y]]
+      [missing [[past bool]] [lt] [y x]]
+      [consumed [[d u64]] [select] [equal [u64 '1'] [u64 '0']]]
+      [next_a [[ii u64]] [add] [i [u64 '1']]]
+      [next_b [[jj u64]] [add] [j d]]
+    ] [again if past [no []] [loop [a n b m ii jj]]]]
+    [no [] [] [exclude ret [[u16 '0'] [bool -]]]]
+    [yes [] [] [include ret [[u16 '0'] [bool +]]]]
+  ]]
+])

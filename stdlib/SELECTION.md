@@ -1,0 +1,96 @@
+# Selecting library code
+
+There is no automatic standard-library import. A module descriptor names **whole** sources, not a linker request to prune uncited functions. To include a complete module, put its path and SHA-256 before the caller in `trame.sources/1`. For a smaller source use `bin/focus.exe` in the [checked development kit](../bootstrap/verify/INSTALLED.md), or the [checkout build](../benchmarks/tokens/README.md). The installed kit includes its pinned scanner beside the tool, **not** in programs built from the library. Ordinary `--local` and `--block` views are **not** modules.
+
+## Plan, inspect, compose
+
+Use a fresh private directory and byte-preserving stdout redirection. Stop at any nonzero exit; discard partial files. For example, from a staged input tree with the relative paths below:
+
+```text
+focus stdlib/numbers/scalar.trame --plan ceil_div checked_mul checked_add > price.trc
+```
+
+Read the compact `trame.library-plan/1`. It includes the source size and SHA-256, module name, ordered roots, **every** included function signature and contract (body replaced by `~`), every required procedure import and the prospective module size and SHA-256. Here the exact order is `checked_add checked_mul div_rem ceil_div`: `ceil_div` calls `div_rem`. Reject this plan if any dependency is unwanted. Review bodies and preconditions in the pinned source. Keep a trusted copy of the plan outside mutable inputs.
+
+```text
+focus stdlib/numbers/scalar.trame --library price.trc > price.trame
+focus stdlib/numbers/scalar.trame --library price.trc --check price.trame
+```
+
+`--library` takes **one** plan. It recalculates the entire record from the supplied source and roots and requires byte equality before emitting a module. `--check FILE` compares the exact output without printing it; it works with `--plan` too. Changing even an unselected function invalidates the plan. A self-consistent substitute is not authorization: protect the reviewed plan, output identity, scanner and toolchain independently.
+
+1. Copy the unchanged [freight caller](../progress/provisional/self-host/compiler-01/work/cases/native/freight.trame) to `freight.trame`. It explicitly imports the three roots and their contracts.
+2. Use the actual 64 lowercase hex digits for each file below, not the placeholders. For `price.trame` take the plan's **output** pin. Save as `modules.trc` beside the two files.
+3. [Build and independently replay](../bootstrap/verify/INSTALLED.md) the **new** descriptor. The freight result is 77. Inspect `linked.trame`: four library functions and `quote`, with no `isqrt`, unrelated numeric code or implicit provider. The [campaign](../bootstrap/verify/views.trame) also builds the full-module client separately.
+
+```text
+!1 (format trame.sources/1 modules [[price.trame 'OUTPUT_SHA256'] [freight.trame 'CALLER_SHA256']])
+```
+
+## Dependency reasons and hard limits
+
+To trace why a declaration is present, replace `--plan` with `--explain`. The compact `trame.library-report/1` contains the same plan under `plan`, the count of local functions, imported names, and the set of operations. Its `spans` are in original declaration order. Each records `name`, half-open **byte** offsets `start` and `end` in the original file, direct `calls` (including spawns) and `operations` from all steps and terminators. For example, `ceil_div` pulls in `div_rem`, which contributes `div` and `rem`. Offsets exclude separators. The report is for inspection; only a plain plan is accepted by `--library`.
+
+An optional `--limits FILE` is enforced before printing **any** plan, explanation or module. For the freight example, save this as `limits.trc`:
+
+```text
+!1 (format trame.library-limits/1 maxBytes 2048 maxFunctions 4 imports [] exclude [isqrt] operations [add call cast div eq if le mul rem ret select])
+```
+
+```text
+focus stdlib/numbers/scalar.trame --explain ceil_div checked_mul checked_add --limits limits.trc
+focus stdlib/numbers/scalar.trame --plan ceil_div checked_mul checked_add --limits limits.trc > price.trc
+focus stdlib/numbers/scalar.trame --library price.trc --limits limits.trc > price.trame
+```
+
+All fields are required. `maxBytes` caps emitted **source** including its envelope. `maxFunctions` counts local functions including transitive helpers. `imports` and `operations` are allowlists, not requests to include anything. An empty list allows none. `exclude` denies any selected declaration with that name, even a dependency. Each list must contain distinct identifiers. Op names are tags, not types or operands: `load` permits all supported load widths. Excluding `div_rem`, removing `rem`, reducing the function limit to three or exceeding the byte budget causes refusal, never substitution.
+
+Keep the limits file under the same change control as the caller. Limits filter an exact plan without changing its bytes. Supply them again when materializing; a plan alone does **not** bind a policy, an external provider's internals or another module. Apply limits independently to each provider and inspect the combined checked product.
+
+## Compose a whole procedure program
+
+Use `--bundle` when the caller has a single entry and all selected imports have explicit procedure providers. Give **only** the providers you want, dependencies first. The client comes first on the command line but is processed as the final consumer. No path is taken from a plan. Example from the checkout root with the [invoice](../bootstrap/verify/cases/invoice.trame) and [shipment](../progress/provisional/self-host/compiler-01/work/cases/native/freight.trame) clients; save this as `budget.trc`:
+
+```text
+!1 (format trame.library-limits/1 maxBytes 4096 maxFunctions 6 imports [ceil_div checked_add checked_mul quote] exclude [isqrt] operations [add and call cast div eq if le mul rem ret select])
+```
+
+```text
+focus bootstrap/verify/cases/invoice.trame --bundle stdlib/numbers/scalar.trame progress/provisional/self-host/compiler-01/work/cases/native/freight.trame --limits budget.trc > invoice.trc
+focus bootstrap/verify/cases/invoice.trame --compose invoice.trc stdlib/numbers/scalar.trame progress/provisional/self-host/compiler-01/work/cases/native/freight.trame --limits budget.trc > program.trame
+focus bootstrap/verify/cases/invoice.trame --compose invoice.trc stdlib/numbers/scalar.trame progress/provisional/self-host/compiler-01/work/cases/native/freight.trame --limits budget.trc --check program.trame
+```
+
+Stop and inspect `invoice.trc` **before** the second command. The `trame.bundle-plan/1` must list exactly `checked_add checked_mul div_rem ceil_div quote invoice` in output order. There are five bindings: both callers need `checked_mul`; its definition must appear just once. `quote` costs 77 and the checked Windows executable for three shipments returns 231. Export `program.trame` directly as [one source](../bootstrap/verify/INSTALLED.md#checked-exports). The composed module has no imports. In this example `sources.bin` and `linked.trame` must both match the entire reviewed `program.trame`, including separators. This is a new program, not a way to remove checks from an existing executable.
+
+* Each entry in `modules` is a full report for its own projection. Check each `plan.source` against the original input; `plan.output` describes that individual projection, **not** the bundle. Each `bindings` row names a consumer, procedure, contract and provider. The outer `output` pins the composed program. Paths can move; order, contents (including unselected code), and policy bytes cannot.
+* Starting at the client entry, each needed import must resolve to **one** function with that name among the offered providers, with the same contract identifier and an earlier position than its consumer. Process consumers in reverse order to gather all required roots before projecting a provider. Flatten selected functions without changing their bytes, dropping only the resolved import declarations. No fallback search, renaming or inference from a package registry. The normal checker still has to verify types, bodies and behavior.
+* Reject unused providers, duplicate module names, ambiguous offers, backward dependencies and collisions among retained functions. For overlapping libraries, project the desired providers separately first. Up to 64 modules including the client; 4 MiB each for combined inputs, final output and plan. A procedure-only self-contained client can use zero providers.
+* `--limits` is optional. For a bundle it binds the **exact** policy bytes into the outer plan; `--compose` must use the same policy. `imports` permits procedure names crossing module boundaries, even though no imports remain in the output. The other limits apply across the combined program, including the client's own operations. The plan is not signed: keep it and the policy under the caller's control.
+
+## Account for the actual executable
+
+After the checked single-source Windows x64 export, use **a separate binary policy** to bound physical inclusion. Keep the product directory complete. Put the approved 64 lowercase hex digits printed by the successful exporter for its **manifest** in place of `PIN`, not the kit pin, not the program hash and not a value derived from an unverified directory. For the invoice example, save `binary.trc`:
+
+```text
+!1 (format trame.binary-limits/1 manifest 'PIN' maxBytes 32768 maxSiteBytes 8192 maxOtherBytes 24576 functions [[checked_add 2048] [checked_mul 2048] [div_rem 2048] [ceil_div 2048] [quote 2048] [invoice 2048]])
+```
+
+```text
+focus program.trame --account product --limits binary.trc > account.trc
+focus program.trame --account product --limits binary.trc --check account.trc
+```
+
+1. `maxBytes` caps the **entire file** `product/program.exe`. `maxSiteBytes` caps the sum of all [native site intervals](../progress/provisional/self-host/compiler-01/work/TARGET.md#closed-program). `maxOtherBytes` caps everything else, including headers, shared adapters and padding. It is not a measurement of runtime memory.
+2. `functions` is the complete, ordered list of pairs `[name maximumSiteBytes]`, **including** helpers and the main function. Each cap is inclusive. No wildcards or defaults. Obtain names from the reviewed bundle, not from an unverified program. Excess in one function is refused even if the whole program is under budget.
+3. Review the `trame.binary-account/1` record: program, source, policy and manifest identities, number of sites, per-function source size, half-open native file offsets and exact native sizes. Require `siteBytes + otherBytes = program.bytes`. A smaller source need not save file bytes if padding absorbs the difference. Keep the record independently and compare with `--check`. Rebuilds require their own checked manifest authorization.
+4. This mode requires a closed procedure-only program exactly matching both original and linked source. It checks all eleven product members, the source partition, declaration origins, selected closure, ordered site names, code-word tags and contiguous native intervals, starting at offset 0x5000. No extra files or directory entries. Each ordinary member is bounded to 64 MiB (manifest, policies, input and report: 4 MiB). Other layouts and targets require their own accounting rules.
+
+The account is a **budget on an already independently checked export**, not a compiler or instruction verifier. It never executes the product. It cannot authorize a substitute manifest, prove the platform glue or enumerate effects of services outside the binary. Protect the checkout, policy and evidence from concurrent writers; check the executable hash again at the point of use.
+
+## What is and is not selected
+
+* One compact `!s1` procedure library per single-module plan; no wildcard, static data, device, window or pool declarations. Each root must be a distinct local function. The first is the new module entry. A named helper is not automatically a supported public contract.
+* [Source index](../tools/context.trame) and independent record parsing must agree on declaration spans. Starting at the roots, visit direct calls and spawns in **every block**, including cold arms, until no names remain. Each declaration enters the work list once. Keep the original module name, source order and exact bytes from `[` to `]` of each retained declaration. Supply a fresh envelope. Reject duplicate sites and missing block targets in selected functions. No inlining, signature rewriting, branch pruning or dynamic discovery.
+* In a single-module projection, required procedure imports remain imports. Plan each provider separately; for example `bytes/lex.trame` may need `byte_at` from `bytes/scan.trame`. Bind providers before consumers with exact names and contracts. Never combine conflicting names by guessing a provider. No selection grants device access, storage or OS services.
+* This creates source for a **new consumer**, not a proof of equivalence or a way to repair a rejected program. Check original modules independently; compilation, all existing source and proof obligations, permissions, path/branch checks, package verification and replay still apply. The plan is not a target ABI or a guarantee about runtime glue, transitive DLLs, instruction count or binary size. Review those for the actual target separately.

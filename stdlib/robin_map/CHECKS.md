@@ -1,7 +1,9 @@
 # Development checks and paired measurements
 
+Historical comparison at [`38d482a`](https://github.com/Ryd-rb/Trame/tree/38d482a31bf9d7e7791bc1f37767c46226208dfe). Use that revision in a separate checkout for the commands below. The Rust bridge is no longer part of the current build.
+
 The lab build verifies the exact source bytes and module name and registers
-the typed signatures in [checks/src/lib.rs](checks/src/lib.rs). It lowers the
+the typed signatures in [checks/src/lib.rs](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/stdlib/robin_map/checks/src/lib.rs). It lowers the
 guest through the existing checked bootstrap. The registry supplies type
 information only. It cannot grant permissions or prove the invariants in
 [README.md](README.md).
@@ -37,7 +39,7 @@ cargo run --example summary --manifest-path stdlib/robin_map/lab/Cargo.toml --ta
 
 ## What is checked
 
-* [Source tests](checks/tests/model.rs) preserve initialization marks by
+* [Source tests](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/stdlib/robin_map/checks/tests/model.rs) preserve initialization marks by
   cloning the allocation. Each operation runs with a 20,000-step budget,
   an eight-byte offset, restricted grants and two guard words. A BTreeMap
   predicts all returned words. The tests reconstruct the live map, check
@@ -52,7 +54,7 @@ cargo run --example summary --manifest-path stdlib/robin_map/lab/Cargo.toml --ta
   every deletion position in a full cluster, repeated recycling and
   deterministic traces through capacity 64. One test derives required
   branch outcomes directly from the decoded graph.
-* [Native tests](lab/tests/differential.rs) compare ordered sites and
+* [Native tests](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/stdlib/robin_map/lab/tests/differential.rs) compare ordered sites and
   branches, allocation-relative memory accesses, transferred bytes, outputs,
   errors, logical ticks, guards and final memory with the source machine.
   Each case runs traced and untraced. A failed load or store leaves the
@@ -68,7 +70,7 @@ cargo run --example summary --manifest-path stdlib/robin_map/lab/Cargo.toml --ta
 
 ## Workloads
 
-[benchmark.rs](benchmark.rs) supplies 60 cases at two capacities (40 and
+[benchmark.rs](https://github.com/Ryd-rb/Trame/blob/38d482a31bf9d7e7791bc1f37767c46226208dfe/stdlib/robin_map/benchmark.rs) supplies 60 cases at two capacities (40 and
 1,280 slots, 1,280 and 40,960 bytes of guest storage). Each combination of
 25, 50, 80, 95 and 100 percent occupancy and uniform or collision-heavy keys
 has three workloads against two controls. The reported occupancies are exact
