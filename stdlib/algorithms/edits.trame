@@ -1,0 +1,220 @@
+!s1 (name EditScript entry edit_script_u64 decls [
+  [fn es_word [ptr u64] [ptr] es_word_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn es_get [ptr u64] [u64] es_get_contract [
+    [entry [[p ptr] [i u64]] [
+      [address [[addr ptr]] [call es_word] [p i]]
+      [read [[value u64]] [load u64] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn es_put [ptr u64 u64] [] es_put_contract [
+    [entry [[p ptr] [i u64] [value u64]] [
+      [address [[addr ptr]] [call es_word] [p i]]
+      [write [] [store u64] [addr value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn es_byte [ptr u64] [ptr] es_byte_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[offset i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn es_read [ptr u64] [u8] es_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [address [[addr ptr]] [call es_byte] [p i]]
+      [read [[value u8]] [load u8] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn es_write [ptr u64 u8] [] es_write_contract [
+    [entry [[p ptr] [i u64] [value u8]] [
+      [address [[addr ptr]] [call es_byte] [p i]]
+      [write [] [store u8] [addr value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn es_space [u64 u64 u64] [u16 u64 u64 u64] es_space_contract [
+    [entry [[n u64] [m u64] [limit u64]] [
+      [rows [[a bool]] [le] [n [u64 '2305843009213693951']]]
+      [cols [[b bool]] [le] [m [u64 '2305843009213693951']]]
+      [shape [[valid bool]] [and] [a b]]
+    ] [check_entry if valid [measure [n m limit]] [refuse [[u16 '3']]]]]
+    [measure [[n u64] [m u64] [limit u64]] [
+      [wide_rows [[x u128]] [cast u128] [n]]
+      [wide_columns [[y u128]] [cast u128] [m]]
+      [work [[cells u128]] [mul] [x y]]
+      [available [[budget u128]] [cast u128] [limit]]
+      [fits [[ok bool]] [le] [cells budget]]
+    ] [check_measure if ok [storage [n m cells]] [refuse [[u16 '5']]]]]
+    [storage [[n u64] [m u64] [cells u128]] [
+      [ceiling [[padded u128]] [add] [cells [u128 '3']]]
+      [groups [[size u128]] [lsr] [padded [u8 '2']]]
+      [pack [[bytes u64]] [cast u64] [size]]
+      [empty [[none bool]] [eq] [n [u64 '0']]]
+      [line [[words u64]] [select] [none [u64 '0'] m]]
+      [span [[bound u64]] [add] [n m]]
+    ] [return_storage ret [[u16 '0'] words bytes bound]]]
+    [refuse [[code u16]] [] [return_refuse ret [code [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn edit_storage [u64 u64] [u16 u64 u64 u64] edit_storage_contract [
+    [entry [[n u64] [m u64]] [
+      [measure [[code u16] [row u64] [bytes u64] [bound u64]] [call es_space] [n m [u64 '18446744073709551615']]]
+    ] [return_entry ret [code row bytes bound]]]
+  ]]
+  [fn es_choose [u64 u64 u64 u64 u64] [u64 u8] es_choose_contract [
+    [entry [[x u64] [y u64] [diagonal u64] [above u64] [left u64]] [
+      [same [[equal bool]] [eq] [x y]]
+      [fee [[cost u64]] [select] [equal [u64 '0'] [u64 '1']]]
+      [align [[pair u64]] [add] [diagonal cost]]
+      [vertical [[drop bool]] [le] [above left]]
+      [near [[side u64]] [select] [drop above left]]
+      [extend [[gap u64]] [add] [side [u64 '1']]]
+      [prefer [[direct bool]] [le] [pair gap]]
+      [best [[result u64]] [select] [direct pair gap]]
+      [action [[change u8]] [select] [equal [u8 '0'] [u8 '1']]]
+      [move [[shift u8]] [select] [drop [u8 '2'] [u8 '3']]]
+      [pick [[code u8]] [select] [direct change shift]]
+    ] [return_entry ret [result code]]]
+  ]]
+  [fn es_append [ptr u64 u8 u8] [u8] es_append_contract [
+    [entry [[dirs ptr] [index u64] [carry u8] [action u8]] [
+      [slide [[prior u8]] [lsr] [carry [u8 '2']]]
+      [high [[bits u8]] [shl] [action [u8 '6']]]
+      [pack [[byte u8]] [or] [prior bits]]
+      [position [[lane u64]] [and] [index [u64 '3']]]
+      [last [[flush bool]] [eq] [lane [u64 '3']]]
+    ] [check_entry if flush [write [dirs index byte]] [done [byte]]]]
+    [write [[dirs ptr] [index u64] [byte u8]] [
+      [group [[pos u64]] [lsr] [index [u8 '2']]]
+      [save [] [call es_write] [dirs pos byte]]
+    ] [return_write ret [[u8 '0']]]]
+    [done [[byte u8]] [] [return_done ret [byte]]]
+  ]]
+  [fn es_row [u64 ptr u64 ptr ptr u64 u8] [u8] es_row_contract [
+    [entry [[x u64] [b ptr] [m u64] [row ptr] [dirs ptr] [i u64] [carry u8]] [
+      [first [[left u64]] [add] [i [u64 '1']]]
+      [start [[index u64]] [mul] [i m]]
+    ] [to_entry go [loop [x b m row dirs [u64 '0'] i left index carry]]]]
+    [loop [[x u64] [b ptr] [m u64] [row ptr] [dirs ptr] [j u64] [diagonal u64] [left u64] [index u64] [carry u8]] [
+      [test [[more bool]] [lt] [j m]]
+    ] [check_loop if more [step [x b m row dirs j diagonal left index carry]] [done [carry]]]]
+    [step [[x u64] [b ptr] [m u64] [row ptr] [dirs ptr] [j u64] [diagonal u64] [left u64] [index u64] [carry u8]] [
+      [key [[y u64]] [call es_get] [b j]]
+      [old [[above u64]] [call es_get] [row j]]
+      [select [[score u64] [code u8]] [call es_choose] [x y diagonal above left]]
+      [replace [] [call es_put] [row j score]]
+      [record [[next u8]] [call es_append] [dirs index carry code]]
+      [advance [[column u64]] [add] [j [u64 '1']]]
+      [count [[k u64]] [add] [index [u64 '1']]]
+    ] [to_step go [loop [x b m row dirs column above score k next]]]]
+    [done [[carry u8]] [] [return_done ret [carry]]]
+  ]]
+  [fn es_grid [ptr u64 ptr u64 ptr ptr] [] es_grid_contract [
+    [entry [[a ptr] [n u64] [b ptr] [m u64] [row ptr] [dirs ptr]] [] [to_entry go [init [a n b m row dirs [u64 '0']]]]]
+    [init [[a ptr] [n u64] [b ptr] [m u64] [row ptr] [dirs ptr] [j u64]] [
+      [test [[more bool]] [lt] [j m]]
+    ] [check_init if more [fill [a n b m row dirs j]] [loop [a n b m row dirs [u64 '0'] [u8 '0']]]]]
+    [fill [[a ptr] [n u64] [b ptr] [m u64] [row ptr] [dirs ptr] [j u64]] [
+      [advance [[k u64]] [add] [j [u64 '1']]]
+      [initial [] [call es_put] [row j k]]
+    ] [to_fill go [init [a n b m row dirs k]]]]
+    [loop [[a ptr] [n u64] [b ptr] [m u64] [row ptr] [dirs ptr] [i u64] [carry u8]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [a n b m row dirs i carry]] [suffix [n m dirs carry]]]]
+    [step [[a ptr] [n u64] [b ptr] [m u64] [row ptr] [dirs ptr] [i u64] [carry u8]] [
+      [key [[x u64]] [call es_get] [a i]]
+      [advance_row [[next u8]] [call es_row] [x b m row dirs i carry]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [a n b m row dirs j next]]]]
+    [suffix [[n u64] [m u64] [dirs ptr] [carry u8]] [
+      [count [[cells u64]] [mul] [n m]]
+      [remainder [[r u64]] [and] [cells [u64 '3']]]
+      [partial [[tail bool]] [lt] [[u64 '0'] r]]
+    ] [check_suffix if tail [flush [dirs cells r carry]] [done []]]]
+    [flush [[dirs ptr] [cells u64] [r u64] [carry u8]] [
+      [group [[index u64]] [lsr] [cells [u8 '2']]]
+      [missing [[empty u64]] [sub] [[u64 '4'] r]]
+      [width [[bits u64]] [mul] [empty [u64 '2']]]
+      [narrow [[shift u8]] [cast u8] [bits]]
+      [adjust [[byte u8]] [lsr] [carry shift]]
+      [write [] [call es_write] [dirs index byte]]
+    ] [to_flush go [done []]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn es_action [ptr u64 u64 u64] [u8] es_action_contract [
+    [entry [[dirs ptr] [m u64] [i u64] [j u64]] [
+      [left [[empty bool]] [eq] [i [u64 '0']]]
+    ] [check_entry if empty [insert []] [right [dirs m i j]]]]
+    [insert [] [] [return_insert ret [[u8 '3']]]]
+    [right [[dirs ptr] [m u64] [i u64] [j u64]] [
+      [top [[empty bool]] [eq] [j [u64 '0']]]
+    ] [check_right if empty [erase []] [inside [dirs m i j]]]]
+    [erase [] [] [return_erase ret [[u8 '2']]]]
+    [inside [[dirs ptr] [m u64] [i u64] [j u64]] [
+      [previous [[a u64]] [sub] [i [u64 '1']]]
+      [column [[b u64]] [sub] [j [u64 '1']]]
+      [offset [[base u64]] [mul] [a m]]
+      [sum [[index u64]] [add] [base b]]
+      [group [[pos u64]] [lsr] [index [u8 '2']]]
+      [load [[value u8]] [call es_read] [dirs pos]]
+      [field [[lane u64]] [and] [index [u64 '3']]]
+      [shift [[width u64]] [mul] [lane [u64 '2']]]
+      [narrow [[bits u8]] [cast u8] [width]]
+      [move [[part u8]] [lsr] [value bits]]
+      [mask [[action u8]] [and] [part [u8 '3']]]
+    ] [return_inside ret [action]]]
+  ]]
+  [fn es_trace [ptr u64 u64 ptr u64] [u16 u64 u64 u64] es_trace_contract [
+    [entry [[dirs ptr] [n u64] [m u64] [out ptr] [bound u64]] [] [to_entry go [loop [dirs m out bound n m bound [u64 '0']]]]]
+    [loop [[dirs ptr] [m u64] [out ptr] [bound u64] [i u64] [j u64] [end u64] [cost u64]] [
+      [remaining [[total u64]] [add] [i j]]
+      [empty [[done bool]] [eq] [total [u64 '0']]]
+    ] [check_loop if done [finish [bound end cost]] [step [dirs m out bound i j end cost]]]]
+    [step [[dirs ptr] [m u64] [out ptr] [bound u64] [i u64] [j u64] [end u64] [cost u64]] [
+      [decision [[action u8]] [call es_action] [dirs m i j]]
+      [position [[at u64]] [sub] [end [u64 '1']]]
+      [place [] [call es_write] [out at action]]
+      [insert [[add_only bool]] [eq] [action [u8 '3']]]
+      [erase [[drop_only bool]] [eq] [action [u8 '2']]]
+      [consume [[a u64]] [select] [add_only [u64 '0'] [u64 '1']]]
+      [produce [[b u64]] [select] [drop_only [u64 '0'] [u64 '1']]]
+      [previous_row [[row u64]] [sub] [i a]]
+      [previous_col [[col u64]] [sub] [j b]]
+      [keep [[same bool]] [eq] [action [u8 '0']]]
+      [charge [[unit u64]] [select] [same [u64 '0'] [u64 '1']]]
+      [sum [[next u64]] [add] [cost unit]]
+    ] [to_step go [loop [dirs m out bound row col at next]]]]
+    [finish [[bound u64] [end u64] [cost u64]] [
+      [count [[length u64]] [sub] [bound end]]
+    ] [return_finish ret [[u16 '0'] cost end length]]]
+  ]]
+  [fn edit_script_u64 [ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 u64] [u16 u64 u64 u64] edit_script_u64_contract [
+    [entry [[a ptr] [n u64] [b ptr] [m u64] [row ptr] [words u64] [dirs ptr] [bytes u64] [out ptr] [cap u64] [limit u64]] [
+      [dimension [[valid bool]] [le] [words [u64 '2305843009213693951']]]
+    ] [check_entry if valid [plan [a n b m row words dirs bytes out cap limit]] [refuse [[u16 '3']]]]]
+    [plan [[a ptr] [n u64] [b ptr] [m u64] [row ptr] [words u64] [dirs ptr] [bytes u64] [out ptr] [cap u64] [limit u64]] [
+      [measure [[code u16] [w u64] [d u64] [bound u64]] [call es_space] [n m limit]]
+      [status [[ready bool]] [eq] [code [u16 '0']]]
+    ] [check_plan if ready [capacity [a n b m row words dirs bytes out cap w d bound]] [refuse [code]]]]
+    [capacity [[a ptr] [n u64] [b ptr] [m u64] [row ptr] [words u64] [dirs ptr] [bytes u64] [out ptr] [cap u64] [w u64] [d u64] [bound u64]] [
+      [line [[fits bool]] [le] [w words]]
+      [choices [[room bool]] [le] [d bytes]]
+      [scratch [[space bool]] [and] [fits room]]
+      [output [[full bool]] [le] [bound cap]]
+      [all [[enough bool]] [and] [space full]]
+    ] [check_capacity if enough [data [a n b m row dirs out w bound]] [refuse [[u16 '2']]]]]
+    [data [[a ptr] [n u64] [b ptr] [m u64] [row ptr] [dirs ptr] [out ptr] [w u64] [bound u64]] [
+      [empty [[none bool]] [eq] [w [u64 '0']]]
+    ] [check_data if none [trace [dirs n m out bound]] [grid [a n b m row dirs out bound]]]]
+    [grid [[a ptr] [n u64] [b ptr] [m u64] [row ptr] [dirs ptr] [out ptr] [bound u64]] [
+      [fill [] [call es_grid] [a n b m row dirs]]
+    ] [to_grid go [trace [dirs n m out bound]]]]
+    [trace [[dirs ptr] [n u64] [m u64] [out ptr] [bound u64]] [
+      [run [[status u16] [cost u64] [start u64] [length u64]] [call es_trace] [dirs n m out bound]]
+    ] [return_trace ret [status cost start length]]]
+    [refuse [[status u16]] [] [return_refuse ret [status [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+])

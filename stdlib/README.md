@@ -10,6 +10,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Binary fields](binary/README.md) | Big/little-endian integers at widths 1–8 and canonical unsigned LEB128 | [endian](binary/endian.trame), [varint](binary/varint.trame) |
 | [zlib and gzip](compression/FRAMES.md) | Incremental CRC-32 and Adler-32, checksum combination, header inspection, bounded member readers and writers | [checksums](compression/checksum.trame), [pack](compression/pack.trame), [unpack](compression/unpack.trame) |
 | [Raw DEFLATE](compression/README.md) | Stored and fixed-code encoding, stored/fixed/dynamic decoding with bounded output | [deflate](compression/deflate.trame), [inflate](compression/inflate.trame) |
+| [Base32 and chunked codecs](binary/BASE32.md) | Strict Base32 and Base32hex, integral chunk planning for three radices | [Base32](binary/base32.trame) |
 | [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
 | [Byte glob](bytes/GLOB.md) | Validated wildcard and class matching, slash policy, literal quoting, explicit work budget | [glob](bytes/glob.trame) |
 | [Literal patterns and fields](bytes/PATTERN.md) | Linear matching with an explicit overlap policy, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
@@ -68,6 +69,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Test-only shrinking](testing/README.md) | Reproduce and reduce an integer counterexample with an explicit predicate and probe budget | [predicate](testing/probe.trame), [shrink](testing/shrink.trame) |
 | [In-memory peers](protocol/FRAMES.md) | Partial delivery and half-close, explicit deadlines and length-prefixed messages | [peer](io/peer.trame), [frames](protocol/frames.trame) |
 | [Records and tagged unions](memory/AGGREGATE.md) | Declared field positions and padded strides, checked tag widths and common payload offsets | [aggregate](memory/aggregate.trame) |
+| [Reversible patches](algorithms/PATCH.md) | Capture changed words; apply or undo with explicit conflict checks | [patch](algorithms/patch.trame) |
+| [Edit scripts](algorithms/EDITS.md) | Deterministic minimum-cost action witnesses, two scratch bits per comparison plus one row | [script](algorithms/edits.trame) |
 | [Thresholded edit distance](algorithms/BAND.md) | Exact cost within k edits using a compact band and an exact cell budget | [band](algorithms/band.trame) |
 | [Work planning](algorithms/WORK.md) | Balanced and cyclic partitions, fixed reduction trees and compatible task masks | [work](algorithms/work.trame) |
 | [Diagnostics](diagnostics/README.md) | UTF-8/16 and scalar positions, threshold and redaction, bounded JSON event lines | [coordinates](diagnostics/source.trame), [events](diagnostics/event.trame) |
