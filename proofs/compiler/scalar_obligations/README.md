@@ -9,25 +9,33 @@ because this tool is installed again.
 This source-only component requires fresh installation validation.
 No proofs, new kernel rules, producer imports or release authority.
 
-## Current installation binding (P236)
+## Current installation binding (P251)
 
 The independently hashed current `compiler.trc` is 33242 bytes, SHA-256:
 
 ```text
-88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18
+d2ee4b6c172ed333afaa41e7fc5d9e0fd550749c73cbf964fdca4fcc646ce487
 ```
 
 Static byte/hash review matched all 250 ordered manifest rows to installed files
-(3290127 module bytes total). Both declared tool closures were hashed; their local
+(3335868 module bytes total). Both declared tool closures were hashed; their local
 manifests and the four bound systems/typed-format/kernel/compact references retain
-their P218 identities. This Linux product-support refresh establishes no new
+their P218 identities. This stream-support refresh establishes no new
 semantic, ABI, platform-support or proof result for these components.
 
-The main `bootstrap/host/tools.trc` installation identity is 42803 bytes, SHA-256
-`c7e5862785fce1e948abd6baf87cb6a789debe4dab174f21117fc55b0c42a34a`.
+The main `bootstrap/host/tools.trc` installation identity is 42843 bytes, SHA-256
+`24fd070b11b88f2f684dc3b603ef2aaf987f5b94867d47b8ff17945f86c57f42`.
 This is installation context, not either component's standalone build manifest
 or an executable/packet pin. Continue to use the copied local manifest below
 and independently selected current program/profile input pins.
+
+Historical P236 used compiler manifest
+`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`,
+33242 bytes, with a static match of 250 module rows totaling 3290127 module bytes.
+Its Linux product-support installation used main host manifest SHA-256
+`c7e5862785fce1e948abd6baf87cb6a789debe4dab174f21117fc55b0c42a34a`
+(42803 bytes). These identities and disclosures are historical, not validation
+of this stream-support refresh.
 
 Historical P218 used compiler manifest
 `7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`,
