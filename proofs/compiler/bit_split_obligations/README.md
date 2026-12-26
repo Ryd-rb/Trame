@@ -42,13 +42,19 @@ inputs, start/end/stage durations, exits, diagnostics and the final artifacts.
 
 ## Current binding and historical scope
 
-This P196 integration uses the current pin in the shared division `io.trame`;
+This P220 integration uses the current pin in the shared division `io.trame`;
 there is no separate bit-split compiler pin. Static byte review found the
 current `compiler.trc` is 33,242 bytes with SHA256
-`9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc`.
+`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`.
 All 250 positive-length source parts match their listed SHA256 digests and
-total 3,214,196 bytes. This byte audit does not decode or recount operations,
+total 3,221,299 bytes. This byte audit does not decode or recount operations,
 validate width sets, run controls, check proofs or establish source semantics.
+
+The P196 byte audit used manifest SHA256
+`9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc`
+and 3,214,196 source bytes; that identity and any results remain historical.
+Changed compiler/dependency bytes require fresh package bindings and owner
+validation; this metadata update establishes no new decoded or proof result.
 
 The original P47 source revision was
 `6080ea2d874b780df47a1633ca994de011b37029`, with compiler manifest SHA256
@@ -64,7 +70,7 @@ exact final outputs; only the owner handles integration or release decisions.
 
 `bs_frozen` uses the independent `r_read_frozen` through P39's pinned wrapper.
 It requires the installed compiler manifest SHA256
-`9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc`, exactly
+`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`, exactly
 250 positive original part lengths and every source part's actual digest.
 The original concatenated bytes, manifest and original boundaries are retained.
 A changed manifest, source hash, malformed source, unsupported typed construct

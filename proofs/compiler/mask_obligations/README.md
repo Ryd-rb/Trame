@@ -9,7 +9,7 @@ P29 was originally authored against revision
 `6080ea2d874b780df47a1633ca994de011b37029`, whose compiler manifest was
 `1345b6e96ea9939645e591467bd791b960eaa0b415ad126abc4d30377727fdff`.
 That source scope and any results for it are historical, not acceptance of
-the current compiler closure. P194 updates only the selected manifest pin and
+the current compiler closure. P194 updated only the selected manifest pin and
 this guide; the mathematical interpretation and open bridges are unchanged.
 
 ## Public interface and open gates
@@ -26,7 +26,7 @@ refs table belong to the caller. The typed program lifetime remains the caller's
 responsibility. The standalone command runs in one bounded process.
 
 The manifest is fixed to SHA256
-`9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc`.
+`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`.
 `r_read_frozen` checks every original compiler part against that pinned manifest,
 rejects aliases and invalid boundaries, resolves imports and type-checks every
 instruction, including eager operands and cold code. This is structural typing,
@@ -198,9 +198,10 @@ are rewritten. This delivery has not run them.
 
 ## P194 selected-closure integration review
 
-Static local verification matched the current compiler.trc's 33,242 bytes and
-installed SHA256 above, and all 250 ordered source-part hashes: 3,214,196 source
-bytes at this review. These are observations of this selected closure, not
+At P194, static local verification matched compiler.trc's 33,242 bytes and SHA256
+`9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc`,
+and all 250 ordered source-part hashes: 3,214,196 source bytes at that review.
+These are historical observations of that selected closure, not
 hardcoded inventory limits or site/class/goal totals. Every site's eligibility,
 first occurrence and class remains derived by the unchanged typed collector;
 current measured totals and all execution/replay results belong to the owner.
@@ -215,3 +216,18 @@ identities; neither old generated artifacts nor previous proof results transfer
 automatically. No logic, target, typing, eligibility, scope, cap, role or bridge
 is weakened. No builds, tests, Trame/proof execution or Git operations were
 performed by this worker for P194.
+
+## P219 installation metadata refresh
+
+The installed compiler.trc is 33,242 bytes; all 250 ordered part hashes match.
+The 26 installed dependency inputs were also hashed. These byte-identity checks
+are not build, typing, control, proof, coverage or execution results, and provide
+no current site/class/goal totals. Low-mask semantics, first-occurrence order,
+every cast/class and unsupported-site record, eligibility, typing, roles, caps,
+formulas and open bridges are unchanged. Historical P29/P194 disclosures apply
+only to their original inputs.
+
+Rebuild/admit with a new program-specific source-packet pin, then regenerate all
+four outputs against the same frozen repository in a fresh directory, following
+the commands above. Prior outputs and proof results do not transfer to changed
+identities.
