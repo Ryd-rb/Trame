@@ -50,7 +50,9 @@ These programs check **application contracts**, not the compiler's own
   snapshots and proof inputs. Windows and scheduled builds go through
   original-bound recovery, compiler check, replay and a second original-bound
   check. It compares all eleven members. On a cold build it asks the checker
-  for the proof inputs and invokes search. For fresh and reused candidates
+  for the proof inputs and invokes search. After a source edit it can use
+  [steps from a previous proof](#proof-search-after-a-source-edit).
+  For fresh and reused candidates
   it runs the installed derivation kernel and requires fresh reconstruction
   and checking from the originals and complete package. It rechecks retained inputs,
   evidence and product bytes. The two kernel calls use the **same** kernel
@@ -160,7 +162,8 @@ unresolved. Changing just its profile to `trame.arithmetic/2` lets the
 checker prove the result is zero for every i64.
 
 `OLD_DIR` is an untrusted source of proof inputs, never verdicts or code.
-The dependency record must match byte for byte, including originals, job,
+For whole-proof reuse (`reusedProof +`) the dependency record must match
+byte for byte, including originals, job,
 target, tools and installation. With a complete proof and corresponding
 obligations, the driver copies six files into fresh directories and skips
 the discovery passes (`generate` and `propose`). The installed kernel checks
@@ -184,10 +187,43 @@ memory together than sequentially; this is not a speed or memory claim.
 An incomplete proof is a miss. With only a proof shard, the driver regenerates
 the obligations and reuses the candidate only if problem and goals match.
 A selected bad proof or altered scope cannot qualify. An incomplete
-coverage claim stays unresolved even on a hit. This is whole-request
-reuse, not function-level incremental compilation.
+coverage claim stays unresolved even on a hit.
 
-Within one search, the writer indexes the **complete** canonical sequent:
+### Proof search after a source edit
+
+For `source-only` and ordinary `windows-x64`, [edited search](edit.trame)
+can use a previous derivation as a hint when only the source digest
+changes in the dependency record. It compares the contract, checker
+and semantics references and checks the old goals and problem bindings.
+It never reads the old result. Even a complete proof left by an interrupted
+build can only supply a hint. The driver **regenerates** the complete
+new obligations, including caller and coverage requirements. Two cases
+can skip the separate `propose` process:
+
+* If all goal bytes match, copy the derivation body and bind it to the
+  new problem. For example, permuting the arguments of the sort4 sample
+  changes the program but not the proof of all order classes.
+* For a previous derivation and fresh goals of at most 16 KiB each, keep
+  the graph and replace only terminal `eval` steps with empty contexts.
+  Their new conclusions must be true comparisons (`le`, `lt`) of
+  nonnegative integer literals up to 2⁶⁴−1 or conjunctions thereof.
+  Roots must keep their order and identifiers. Shared roots must agree,
+  no changed step may serve as a premise and no two steps may merge.
+  An invoice quantity edit exercises this case.
+
+Otherwise use normal search. A chosen candidate must pass the installed
+kernel and independent original-bound check; rejection does **not** retry
+with a different proof. The executable is rebuilt and replayed as usual.
+`reusedProof -` distinguishes a new proof from whole-proof reuse.
+`logs/edit.trc` records the old source, hint and new candidate digests and
+number of replaced leaves, not a verdict. The [edit regressions](edit_tests.trame)
+also force a merge, split, changed tool, damaged binding, invalid deduction
+and newly reachable division by zero. This is proof discovery reuse, not
+incremental code generation or a claim about elapsed time.
+
+### Proof writer limits
+
+Within one full search, the writer indexes the **complete** canonical sequent:
 ordered domains, ordered hypotheses and conclusion. A lookup compares bytes,
 not just a hash. The current domain/hypothesis prefix can be kept while
 its immutable arena nodes are the same. Extending an induction context
