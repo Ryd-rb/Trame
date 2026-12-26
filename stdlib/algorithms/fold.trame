@@ -1,0 +1,88 @@
+!s1 (name Fold entry mean_u64 decls [
+  [fn fold_shape [u64 u64] [bool] fold_shape_contract [
+    [entry [[c u64] [n u64]] [
+      [capacity [[ok bool]] [le] [c [u64 '2305843009213693951']]]
+      [length [[fits bool]] [le] [n c]]
+      [extent [[valid bool]] [and] [ok fits]]
+    ] [return_entry ret [valid]]]
+  ]]
+  [fn fold_at [ptr u64] [ptr] fold_at_contract [
+    [entry [[base ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [locate [[q ptr]] [off] [base d]]
+    ] [return_entry ret [q]]]
+  ]]
+  [fn mean_u64 [ptr u64 u64] [u16 u64 u64] mean_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [shape [[valid bool]] [call fold_shape] [c n]]
+    ] [check_entry if valid [size [p n]] [fail [[u16 '3']]]]]
+    [size [[p ptr] [n u64]] [
+      [length [[nonempty bool]] [lt] [[u64 '0'] n]]
+    ] [check_size if nonempty [loop [p n [u64 '0'] [u128 '0']]] [fail [[u16 '1']]]]]
+    [fail [[s u16]] [] [return_fail ret [s [u64 '0'] [u64 '0']]]]
+    [loop [[p ptr] [n u64] [i u64] [sum u128]] [
+      [address [[a ptr]] [call fold_at] [p i]]
+      [value [[x u64]] [load u64] [a]]
+      [wide [[u u128]] [cast u128] [x]]
+      [accumulate [[total u128]] [add] [sum u]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [remaining [[more bool]] [lt] [j n]]
+    ] [check_loop if more [loop [p n j total]] [finish [n total]]]]
+    [finish [[n u64] [total u128]] [
+      [extend [[count u128]] [cast u128] [n]]
+      [divide [[q u128]] [div] [total count]]
+      [remainder [[r u128]] [rem] [total count]]
+      [whole [[value u64]] [cast u64] [q]]
+      [part [[fraction u64]] [cast u64] [r]]
+    ] [return_finish ret [[u16 '0'] value fraction]]]
+  ]]
+  [fn checked_product_u64 [ptr u64 u64] [u16 u64] checked_product_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [shape [[valid bool]] [call fold_shape] [c n]]
+    ] [check_entry if valid [loop [p n [u64 '0'] [u64 '1']]] [fail [[u16 '3']]]]]
+    [loop [[p ptr] [n u64] [i u64] [product u64]] [
+      [length [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p n i product]] [done [product]]]]
+    [step [[p ptr] [n u64] [i u64] [product u64]] [
+      [locate [[a ptr]] [call fold_at] [p i]]
+      [value [[x u64]] [load u64] [a]]
+      [wide_left [[left u128]] [cast u128] [product]]
+      [wide_right [[right u128]] [cast u128] [x]]
+      [multiply [[total u128]] [mul] [left right]]
+      [extent [[fits bool]] [le] [total [u128 '18446744073709551615']]]
+    ] [check_step if fits [narrow [p n i total]] [fail [[u16 '4']]]]]
+    [narrow [[p ptr] [n u64] [i u64] [total u128]] [
+      [result [[v u64]] [cast u64] [total]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_narrow go [loop [p n j v]]]]
+    [done [[product u64]] [] [return_done ret [[u16 '0'] product]]]
+    [fail [[s u16]] [] [return_fail ret [s [u64 '0']]]]
+  ]]
+  [fn checked_dot_u64 [ptr u64 ptr u64 u64] [u16 u64] checked_dot_u64_contract [
+    [entry [[p ptr] [c u64] [q ptr] [d u64] [n u64]] [
+      [left [[a bool]] [call fold_shape] [c n]]
+      [right [[b bool]] [call fold_shape] [d n]]
+      [shape [[valid bool]] [and] [a b]]
+    ] [check_entry if valid [loop [p q n [u64 '0'] [u128 '0']]] [fail [[u16 '3']]]]]
+    [loop [[p ptr] [q ptr] [n u64] [i u64] [sum u128]] [
+      [length [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p q n i sum]] [done [sum]]]]
+    [step [[p ptr] [q ptr] [n u64] [i u64] [sum u128]] [
+      [locate_a [[first ptr]] [call fold_at] [p i]]
+      [locate_b [[second ptr]] [call fold_at] [q i]]
+      [read_a [[x u64]] [load u64] [first]]
+      [read_b [[y u64]] [load u64] [second]]
+      [wide_left [[l u128]] [cast u128] [x]]
+      [wide_right [[r u128]] [cast u128] [y]]
+      [multiply [[product u128]] [mul] [l r]]
+      [accumulate [[total u128]] [add] [sum product]]
+      [extent [[fits bool]] [le] [total [u128 '18446744073709551615']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_step if fits [loop [p q n j total]] [fail [[u16 '4']]]]]
+    [done [[sum u128]] [
+      [narrow [[value u64]] [cast u64] [sum]]
+    ] [return_done ret [[u16 '0'] value]]]
+    [fail [[s u16]] [] [return_fail ret [s [u64 '0']]]]
+  ]]
+])

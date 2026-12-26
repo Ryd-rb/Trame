@@ -1,0 +1,103 @@
+!s1 (name ByteFields entry byte_field decls [
+  [fn field_read [ptr u64] [u8] field_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [value [[v u8]] [load u8] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn byte_field [ptr u64 u64 u8] [u16 u64 u64 bool] byte_field_contract [
+    [entry [[p ptr] [n u64] [from u64] [sep u8]] [
+      [offset [[valid bool]] [le] [from n]]
+    ] [guard if valid [loop [p n from sep]] [bad []]]]
+    [loop [[p ptr] [n u64] [i u64] [sep u8]] [
+      [end [[all bool]] [eq] [i n]]
+    ] [test if all [last [n]] [read [p n i sep]]]]
+    [read [[p ptr] [n u64] [i u64] [sep u8]] [
+      [load_byte [[b u8]] [call field_read] [p i]]
+      [match [[hit bool]] [eq] [b sep]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [again if hit [found [i j]] [loop [p n j sep]]]]
+    [found [[i u64] [j u64]] [] [done ret [[u16 '0'] i j [bool +]]]]
+    [last [[n u64]] [] [stop ret [[u16 '0'] n n [bool -]]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [bool -]]]]
+  ]]
+  [fn byte_rfield [ptr u64 u64 u8] [u16 u64 u64 bool] byte_rfield_contract [
+    [entry [[p ptr] [n u64] [to u64] [sep u8]] [
+      [offset [[valid bool]] [le] [to n]]
+    ] [guard if valid [loop [p to sep]] [bad []]]]
+    [loop [[p ptr] [i u64] [sep u8]] [
+      [end [[all bool]] [eq] [i [u64 '0']]]
+    ] [test if all [last []] [read [p i sep]]]]
+    [read [[p ptr] [i u64] [sep u8]] [
+      [previous [[j u64]] [sub] [i [u64 '1']]]
+      [load_byte [[b u8]] [call field_read] [p j]]
+      [match [[hit bool]] [eq] [b sep]]
+    ] [again if hit [found [i j]] [loop [p j sep]]]]
+    [found [[i u64] [j u64]] [] [done ret [[u16 '0'] i j [bool +]]]]
+    [last [] [] [stop ret [[u16 '0'] [u64 '0'] [u64 '0'] [bool -]]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [bool -]]]]
+  ]]
+  [fn byte_line [ptr u64 u64] [u16 u64 u64 bool] byte_line_contract [
+    [entry [[p ptr] [n u64] [from u64]] [
+      [offset [[valid bool]] [le] [from n]]
+    ] [guard if valid [start [p n from]] [bad []]]]
+    [start [[p ptr] [n u64] [from u64]] [
+      [empty [[none bool]] [eq] [from n]]
+    ] [check if none [stop [n]] [loop [p n from]]]]
+    [loop [[p ptr] [n u64] [i u64]] [
+      [load_byte [[b u8]] [call field_read] [p i]]
+      [line_feed [[lf bool]] [eq] [b [u8 '10']]]
+      [carriage_return [[cr bool]] [eq] [b [u8 '13']]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [remaining [[more bool]] [lt] [j n]]
+      [peek [[look bool]] [and] [cr more]]
+      [break [[eol bool]] [or] [lf cr]]
+    ] [test if look [ending [p i j]] [scan [p n i j eol more]]]]
+    [ending [[p ptr] [i u64] [j u64]] [
+      [following [[c u8]] [call field_read] [p j]]
+      [windows [[pair bool]] [eq] [c [u8 '10']]]
+      [extra [[one u64]] [select] [pair [u64 '1'] [u64 '0']]]
+      [skip [[k u64]] [add] [j one]]
+    ] [found go [finish [i k]]]]
+    [scan [[p ptr] [n u64] [i u64] [j u64] [eol bool] [more bool]] [
+      [ordinary [[char bool]] [inv] [eol]]
+      [advance [[keep bool]] [and] [more char]]
+      [boundary [[end u64]] [select] [eol i j]]
+    ] [again if keep [loop [p n j]] [finish [end j]]]]
+    [finish [[i u64] [k u64]] [] [done ret [[u16 '0'] i k [bool +]]]]
+    [stop [[n u64]] [] [absent ret [[u16 '0'] n n [bool -]]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [bool -]]]]
+  ]]
+  [fn field_space [ptr u64] [bool] field_space_contract [
+    [entry [[p ptr] [i u64]] [
+      [read [[x u8]] [call field_read] [p i]]
+      [distance [[d u8]] [subw] [x [u8 '9']]]
+      [control [[a bool]] [lt] [d [u8 '5']]]
+      [blank [[b bool]] [eq] [x [u8 '32']]]
+      [combine [[ok bool]] [or] [a b]]
+    ] [done ret [ok]]]
+  ]]
+  [fn byte_word [ptr u64 u64] [u16 u64 u64 bool] byte_word_contract [
+    [entry [[p ptr] [n u64] [from u64]] [
+      [offset [[valid bool]] [le] [from n]]
+    ] [guard if valid [start [p n from]] [bad []]]]
+    [start [[p ptr] [n u64] [i u64]] [
+      [empty [[none bool]] [eq] [i n]]
+    ] [leading if none [stop [n]] [left [p n i]]]]
+    [left [[p ptr] [n u64] [i u64]] [
+      [skip [[space bool]] [call field_space] [p i]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [test if space [start [p n j]] [word [p n i j]]]]
+    [word [[p ptr] [n u64] [a u64] [i u64]] [
+      [end [[all bool]] [eq] [i n]]
+    ] [remaining if all [finish [a n]] [right [p n a i]]]]
+    [right [[p ptr] [n u64] [a u64] [i u64]] [
+      [break [[space bool]] [call field_space] [p i]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+    ] [again if space [finish [a i]] [word [p n a j]]]]
+    [finish [[a u64] [b u64]] [] [done ret [[u16 '0'] a b [bool +]]]]
+    [stop [[n u64]] [] [absent ret [[u16 '0'] n n [bool -]]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [bool -]]]]
+  ]]
+])

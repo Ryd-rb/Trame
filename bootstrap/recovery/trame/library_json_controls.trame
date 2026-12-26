@@ -1,0 +1,238 @@
+!s2 (name RecoveryLibraryJsonControls decls [
+ [fn r_z_hex4 u64 [input:m n at] [
+  [if [either [gt at n] [lt [sub n at] 4]] [[return r_none]]] [let value 0]
+  [for index at [add at 4] [[let digit [r_library_armour_hex_value [get8 input index]]] [if [eq digit 16] [[return r_none]]] [set value [add [mul value 16] digit]]]] [return value]
+ ]]
+ [fn r_z_string_model v [input:m n i decoded:m scalar:m model:m] [
+  [r_t_result model 3 0 0] [if [gt i n] [[ret]]] [r_t_result model 4 i 0] [if [either [eq i n] [ne [get8 input i] 34]] [[ret]]]
+  [let at [add i 1]] [let size 0]
+  [while [lt at n] [
+   [let start at] [let byte [get8 input at]] [put64 model 8 start]
+   [if [eq byte 34] [[r_t_result model 0 [add at 1] size] [ret]]] [if [lt byte 32] [[ret]]]
+   [if [eq byte 92] [
+    [set at [add at 1]] [if [eq at n] [[ret]]] [set byte [get8 input at]] [set at [add at 1]]
+    [if [eq byte 117] [
+     [let value [r_z_hex4 input n at]] [if [eq value r_none] [[ret]]] [set at [add at 4]]
+     [if [both [ge value 55296] [le value 56319]] [
+      [if [lt [sub n at] 6] [[ret]]] [if [either [ne [get8 input at] 92] [ne [get8 input [add at 1]] 117]] [[ret]]]
+      [let low [r_z_hex4 input n [add at 2]]] [if [either [lt low 56320] [gt low 57343]] [[ret]]]
+      [set value [add 65536 [add [mul [sub value 55296] 1024] [sub low 56320]]]] [set at [add at 6]]
+     ] [[if [both [ge value 56320] [le value 57343]] [[ret]]]]]
+     [let target [slice decoded size 4]] [let width [r_library_codec_utf8_reference target value]] [drop target] [set size [add size width]]
+    ] [
+     [let value r_none] [if [either [eq byte 34] [either [eq byte 92] [eq byte 47]]] [[set value byte]]]
+     [if [eq byte 98] [[set value 8]]] [if [eq byte 102] [[set value 12]]] [if [eq byte 110] [[set value 10]]] [if [eq byte 114] [[set value 13]]] [if [eq byte 116] [[set value 9]]]
+     [if [eq value r_none] [[ret]]] [put8 decoded size value] [set size [add size 1]]
+    ]]
+   ] [
+    [r_u_next8 input n at scalar] [if [ne [get64 scalar 0] 0] [[ret]]] [let end [get64 scalar 16]] [copy decoded size input at [sub end at]] [set size [add size [sub end at]]] [set at end]
+   ]]
+  ]] [put64 model 8 n] [ret]
+ ]]
+ [fn r_z_quote_model v [input:m n output:m scalar:m model:m] [
+  [r_t_result model 3 0 0] [if [gt n 3074457345618258602] [[ret]]] [r_t_result model 4 0 0] [let at 0] [let size 1] [put8 output 0 34]
+  [while [lt at n] [
+   [put64 model 8 at] [r_u_next8 input n at scalar] [if [ne [get64 scalar 0] 0] [[ret]]] [let value [get64 scalar 8]] [let end [get64 scalar 16]]
+   [if [either [eq value 34] [eq value 92]] [[put8 output size 92] [put8 output [add size 1] value] [set size [add size 2]]] [
+    [if [lt value 32] [
+     [let short [select [eq value 8] 98 [select [eq value 9] 116 [select [eq value 10] 110 [select [eq value 12] 102 [select [eq value 13] 114 0]]]]]]
+     [put8 output size 92]
+     [if [ne short 0] [[put8 output [add size 1] short] [set size [add size 2]]] [
+      [put8 output [add size 1] 117] [put8 output [add size 2] 48] [put8 output [add size 3] 48] [put8 output [add size 4] [r_library_armour_hex_digit [div value 16] 0]] [put8 output [add size 5] [r_library_armour_hex_digit [rem value 16] 0]] [set size [add size 6]]
+     ]]
+    ] [[copy output size input at [sub end at]] [set size [add size [sub end at]]]]]
+   ]] [set at end]
+  ]] [put8 output size 34] [r_t_result model 0 n [add size 1]] [ret]
+ ]]
+ [fn r_z_string_case v [s:m p q input:m n decoded:m scalar:m model:m] [
+  [r_z_string_model input n 0 decoded scalar model] [let status [get64 model 0]] [let next [get64 model 8]] [let size [get64 model 16]]
+  [for offset 0 2 [
+   [let first [mul offset 3]] [r_library_codec_load s p nil [add first n] + -] [copy [getm [r_l_region s p] 0] [add first 8] input 0 n] [r_library_range_grant s p first [add first [select [eq status 0] next n]] + -]
+   [r_l_in s 'json_string' 'puu' p [add first n] first 0 0 0 0 0] [r_p_expect s 'suu' status [add first next] size 0 0]
+   [for mode 0 3 [
+    [let capacity [select [eq mode 0] 0 [select [eq mode 1] size r_none]]] [r_library_codec_load s q nil [select [eq status 0] size 0] - +]
+    [let want [select [ne status 0] status [select [lt capacity size] 2 0]]]
+    [r_l_in s 'json_unquote' 'puupu' p [add first n] first q capacity 0 0 0]
+    [r_t_expect s 'suu' want [add first next] size 0 [select [both [eq want 0] [ne size 0]] decoded nil] q 0 [select [eq want 0] size 0]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_z_quote_case v [s:m p q input:m n output:m scalar:m model:m] [
+  [r_z_quote_model input n output scalar model] [let status [get64 model 0]] [let at [get64 model 8]] [let size [get64 model 16]]
+  [for mode 0 3 [
+   [let capacity [select [eq mode 0] [select [eq size 0] 0 [sub size 1]] [select [eq mode 1] size r_none]]]
+   [r_library_codec_load s p input n + -] [r_library_codec_load s q nil [select [eq status 0] size 0] - +]
+   [let want [select [ne status 0] status [select [lt capacity size] 2 0]]]
+   [r_l_in s 'json_quote' 'pupu' p n q capacity 0 0 0 0] [r_t_expect s 'suu' want at size 0 [select [eq want 0] output nil] q 0 [select [eq want 0] size 0]]
+  ]] [ret]
+ ]]
+ [fn r_z_strings v [s:m p q input:m output:m decoded:m scalar:m model:m] [
+  [let c [getm [getm s 0] 0]] [let vectors [r_parse_data c '!1 [\'\' \'x\' \'"\' \'""\' \'"abc"tail\' \'"|""\' \'"||"\' \'"|/"\' \'"|b|f|n|r|t"\' \'"|u0000|u001f|u00aF"\' \'"|uD834|uDD1E"\' \'"|uDBFF|uDFFF"\' \'"|uD800|uDC00"\' \'"|uD800"\' \'"|uDC00"\' \'"|uD800x"\' \'"|uD800|u0041"\' \'"|uD800|uD800"\' \'"|uD800|u"\' \'"|uZZZZ"\' \'"|x"\' \'"|"\' \'"abc\' \'"|u123\' \'"|uD800|uE000"\' \'"|uD800|xDC00"\' \'"|uD800abcdef"\' \'"|uD800|uDC0G"\' \'"|u12G4"\']' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [[let text [r_text vectors [r_child vectors [r_root vectors] vi]]] [r_p_text input text] [r_z_string_case s p q input [len text] decoded scalar model]]]
+  [r_parser_drop vectors]
+  [r_p_text input '"|uD834|uDD1E"'] [for n 0 15 [[r_z_string_case s p q input n decoded scalar model]]]
+  [let escape_text '"|b|f|n|r|t|/||"'] [r_p_text input escape_text] [for n 0 [add [len escape_text] 1] [[r_z_string_case s p q input n decoded scalar model]]]
+  [let values [r_l_list c '!1 [0 1 8 9 10 12 13 31 32 34 47 92 127 128 2047 2048 55295 57344 65279 65535 65536 1114111]']]
+  [for vi 0 22 [
+   [let n [r_library_codec_utf8_reference input [r_l_at values vi]]] [r_z_quote_case s p q input n output scalar model]
+   [let size [get64 model 16]] [r_z_string_case s p q output size decoded scalar model]
+   [put8 input 0 34] [let target [slice input 1 4]] [set n [r_library_codec_utf8_reference target [r_l_at values vi]]] [drop target] [put8 input [add n 1] 34] [r_z_string_case s p q input [add n 2] decoded scalar model]
+  ]] [drop values]
+  [for control 0 32 [[put8 input 0 34] [put8 input 1 control] [put8 input 2 34] [r_z_string_case s p q input 3 decoded scalar model] [put8 input 0 control] [r_z_quote_case s p q input 1 output scalar model]]]
+  [let invalid [r_parse_data c '!1 [[128] [192 128] [224 128] [237 160 128] [244 144 128 128] [245] [226 130] [240 159 0] [239 187]]' 0]]
+  [for vi 0 [r_node_get invalid [r_root invalid] 48] [
+   [let row [r_child invalid [r_root invalid] vi]] [let n [r_node_get invalid row 48]] [for at 0 n [[put8 input at [r_uint invalid [r_child invalid row at]]]]]
+   [r_z_quote_case s p q input n output scalar model] [let at n] [while [gt at 0] [[put8 input at [get8 input [sub at 1]]] [set at [sub at 1]]]] [put8 input 0 34] [put8 input [add n 1] 34] [r_z_string_case s p q input [add n 2] decoded scalar model]
+  ]] [r_parser_drop invalid]
+  [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -]
+  [r_l_in s 'json_string' 'puu' p 0 1 0 0 0 0 0] [r_p_expect s 'suu' 3 0 0 0 0] [r_t_noaccess s]
+  [r_l_in s 'json_unquote' 'puupu' p 0 1 q r_none 0 0 0] [r_t_expect s 'suu' 3 0 0 0 nil q 0 0] [r_t_noaccess s]
+  [for at 0 2 [[r_l_in s 'json_quote' 'pupu' p [select [eq at 0] 3074457345618258603 r_none] q r_none 0 0 0 0] [r_t_expect s 'suu' 3 0 0 0 nil q 0 0] [r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_z_ws b [byte] [[return [either [either [eq byte 9] [eq byte 10]] [either [eq byte 13] [eq byte 32]]]]]]
+ [fn r_z_digit b [byte] [[return [both [ge byte 48] [le byte 57]]]]]
+ [fn r_z_punct u64 [byte] [[return [select [eq byte 91] 1 [select [eq byte 93] 2 [select [eq byte 123] 3 [select [eq byte 125] 4 [select [eq byte 58] 5 [select [eq byte 44] 6 0]]]]]]]]]
+ [fn r_z_token_set v [model:m status kind start end] [[put64 model 0 status] [put64 model 8 kind] [put64 model 16 start] [put64 model 24 end] [ret]]]
+ [fn r_z_token_model v [input:m n i decoded:m scalar:m string:m model:m] [
+  [r_z_token_set model 3 0 0 0] [if [gt i n] [[ret]]] [let at i] [while [both [lt at n] [r_z_ws [get8 input at]]] [[set at [add at 1]]]]
+  [if [eq at n] [[r_z_token_set model 1 0 n n] [ret]]] [let start at] [let byte [get8 input at]] [let kind [r_z_punct byte]]
+  [if [ne kind 0] [[r_z_token_set model 0 kind start [add at 1]] [ret]]] [r_z_token_set model 4 0 start start]
+  [if [eq byte 34] [
+   [r_z_string_model input n at decoded scalar string] [if [ne [get64 string 0] 0] [[put64 model 24 [get64 string 8]] [ret]]] [set at [get64 string 8]] [set kind 7]
+  ] [
+   [let literal [select [eq byte 116] 'true' [select [eq byte 102] 'false' [select [eq byte 110] 'null' nil]]]]
+   [if [ne literal nil] [
+    [set kind [select [eq byte 116] 9 [select [eq byte 102] 10 11]]]
+    [for offset 0 [len literal] [[put64 model 24 at] [if [either [eq at n] [ne [get8 input at] [get8 literal offset]]] [[ret]]] [set at [add at 1]]]]
+   ] [
+    [set kind 8] [if [eq byte 45] [[set at [add at 1]]]] [put64 model 24 at]
+    [if [either [eq at n] [not [r_z_digit [get8 input at]]]] [[ret]]]
+    [if [eq [get8 input at] 48] [
+     [set at [add at 1]] [if [both [lt at n] [r_z_digit [get8 input at]]] [[put64 model 24 at] [ret]]]
+    ] [
+     [while [both [lt at n] [r_z_digit [get8 input at]]] [[set at [add at 1]]]]
+    ]]
+    [if [both [lt at n] [eq [get8 input at] 46]] [[set at [add at 1]] [put64 model 24 at] [if [either [eq at n] [not [r_z_digit [get8 input at]]]] [[ret]]] [while [both [lt at n] [r_z_digit [get8 input at]]] [[set at [add at 1]]]]]]
+    [if [both [lt at n] [either [eq [get8 input at] 69] [eq [get8 input at] 101]]] [
+     [set at [add at 1]] [if [both [lt at n] [either [eq [get8 input at] 43] [eq [get8 input at] 45]]] [[set at [add at 1]]]] [put64 model 24 at]
+     [if [either [eq at n] [not [r_z_digit [get8 input at]]]] [[ret]]] [while [both [lt at n] [r_z_digit [get8 input at]]] [[set at [add at 1]]]]
+    ]]
+   ]]
+  ]]
+  [put64 model 24 at] [if [both [lt at n] [both [not [r_z_ws [get8 input at]]] [eq [r_z_punct [get8 input at]] 0]]] [[ret]]] [r_z_token_set model 0 kind start at] [ret]
+ ]]
+ [fn r_z_token_case v [s:m p input:m n decoded:m scalar:m string:m model:m] [
+  [r_z_token_model input n 0 decoded scalar string model]
+  [for offset 0 2 [
+   [let first [mul offset 3]] [r_library_codec_load s p nil [add first n] + -] [copy [getm [r_l_region s p] 0] [add first 8] input 0 n] [r_library_range_grant s p first [add first n] + -]
+   [r_l_in s 'json_token' 'puu' p [add first n] first 0 0 0 0 0] [r_p_expect s 's8uu' [get64 model 0] [get64 model 8] [add first [get64 model 16]] [add first [get64 model 24]] 0]
+  ]] [ret]
+ ]]
+ [fn r_z_tokens v [s:m p input:m decoded:m scalar:m string:m model:m] [
+  [let c [getm [getm s 0] 0]] [let vectors [r_parse_data c '!1 [\'\' \' \' \'[x\' \']\' \'{\' \'}\' \':\' \',\' \'true\' \'false\' \'null\' \'True\' \'truX\' \'falseX\' \'null0\' \'true[\' \'"a"\' \'"a"x\' \'"|uD800"\' \'0\' \'-0\' \'123456789012345678901234567890\' \'0.1\' \'-12.345e+67\' \'1E-2\' \'00\' \'-01\' \'-\' \'+1\' \'.1\' \'1.\' \'1.e2\' \'1e\' \'1e+\' \'1e-x\' \'0x1\' \'1 2\' \'01,\' \'[\' \'"abc\']' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [[let text [r_text vectors [r_child vectors [r_root vectors] vi]]] [r_p_text input text] [for n 0 [add [len text] 1] [[r_z_token_case s p input n decoded scalar string model]]]]]
+  [r_parser_drop vectors]
+  [for wi 0 4 [[put8 input 0 [select [eq wi 0] 9 [select [eq wi 1] 10 [select [eq wi 2] 13 32]]]] [put8 input 1 48] [put8 input 2 [get8 input 0]] [r_z_token_case s p input 3 decoded scalar string model]]]
+  [for byte 0 256 [[put8 input 0 byte] [r_z_token_case s p input 1 decoded scalar string model]]]
+  [for scenario 0 2 [[r_library_codec_load s p nil 0 - -] [r_l_in s 'json_token' 'puu' p [select [eq scenario 0] 0 r_none] [select [eq scenario 0] 1 r_none] 0 0 0 0 0] [r_p_expect s 's8uu' [select [eq scenario 0] 3 1] 0 [select [eq scenario 0] 0 r_none] [select [eq scenario 0] 0 r_none] 0] [r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_z_document_model v [input:m n cap stack:m decoded:m scalar:m string:m token:m model:m] [
+  [r_t_result model 4 0 0] [let cursor 0] [let depth 0] [let maximum 0] [let finished -]
+  [while + [
+   [r_z_token_model input n cursor decoded scalar string token] [let status [get64 token 0]] [let kind [get64 token 8]] [let start [get64 token 16]] [let end [get64 token 24]]
+   [put64 model 16 maximum] [if [eq status 4] [[put64 model 8 end] [ret]]]
+   [if [eq status 1] [[r_t_result model [select [both [eq depth 0] finished] 0 4] n maximum] [ret]]]
+   [put64 model 8 start] [if [both [eq depth 0] finished] [[ret]]] [let state [select [eq depth 0] 255 [get8 stack [sub depth 1]]]]
+   [let value [either [eq depth 0] [either [either [eq state 0] [eq state 2]] [eq state 5]]]]
+   [if value [
+    [if [both [eq state 0] [eq kind 2]] [[set depth [sub depth 1]] [set cursor end] [continue]]]
+    [if [either [either [eq kind 1] [eq kind 3]] [both [ge kind 7] [le kind 11]]] [
+     [if [eq depth 0] [[set finished +]] [[put8 stack [sub depth 1] [select [eq state 5] 6 1]]]]
+     [if [either [eq kind 1] [eq kind 3]] [
+      [if [eq depth cap] [[r_t_result model 2 start [add depth 1]] [ret]]] [put8 stack depth [select [eq kind 1] 0 3]] [set depth [add depth 1]] [if [gt depth maximum] [[set maximum depth]]]
+     ]] [set cursor end] [continue]
+    ]] [ret]
+   ]]
+   [if [either [eq state 3] [eq state 7]] [
+    [if [eq kind 7] [[put8 stack [sub depth 1] 4] [set cursor end] [continue]]] [if [both [eq state 3] [eq kind 4]] [[set depth [sub depth 1]] [set cursor end] [continue]]] [ret]
+   ]]
+   [if [eq state 4] [[if [ne kind 5] [[ret]]] [put8 stack [sub depth 1] 5] [set cursor end] [continue]]]
+   [if [either [eq state 1] [eq state 6]] [
+    [if [eq kind 6] [[put8 stack [sub depth 1] [select [eq state 1] 2 7]] [set cursor end] [continue]]]
+    [if [eq kind [select [eq state 1] 2 4]] [[set depth [sub depth 1]] [set cursor end] [continue]]] [ret]
+   ]] [ret]
+  ]]
+ ]]
+ [fn r_z_document_observe v [s:m p q input:m n cap stack:m decoded:m scalar:m string:m token:m model:m] [
+  [r_z_document_model input n cap stack decoded scalar string token model] [let allowed [select [eq [get64 model 0] 2] cap [get64 model 16]]]
+  [r_library_codec_load s p input n + -] [r_library_codec_load s q nil allowed + +] [for at 8 [add allowed 8] [[put8 [getm [r_l_region s q] 1] at 0]]]
+  [let before [r_l_snapshot s]] [r_l_in s 'json_validate' 'pupu' p n q cap 0 0 0 0] [r_l_run s] [r_l_tuple s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 0 0]
+  [r_l_need s [both [r_bytes_equal [getm [r_l_region s p] 0] [getm before [mul p 2]]] [r_bytes_equal [getm [r_l_region s p] 1] [getm before [add [mul p 2] 1]]]] 0 'JSON validator changed input']
+  [let region [r_l_region s q]] [for at 0 [len [getm region 0]] [
+   [if [both [ge at 8] [lt at [add allowed 8]]] [[r_l_need s [ne [get8 [getm region 1] at] 0] at 'JSON validator did not initialize a reached stack depth']] [
+    [r_l_need s [both [eq [get8 [getm region 0] at] [get8 [getm before [mul q 2]] at]] [eq [get8 [getm region 1] at] [get8 [getm before [add [mul q 2] 1]] at]]] at 'JSON validator exceeded maximum reached stack depth']
+   ]]
+  ]]
+  [if [eq allowed 0] [[r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'scalar/capacity-zero JSON stored stack']]] [if [eq n 0] [[r_t_noaccess s]]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_z_document_case v [s:m p q input:m n cap stack:m decoded:m scalar:m string:m token:m model:m] [
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_z_document_observe s p q input n cap stack decoded scalar string token model] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_z_documents v [s:m p q input:m stack:m decoded:m scalar:m string:m token:m model:m] [
+  [let c [getm [getm s 0] 0]] [let vectors [r_parse_data c '!1 [\'\' \' \' \'0\' \'true\' \'"x"\' \'[]\' \'{}\' \'[1,2,3]\' \'{"a":1,"a":2}\' \'{"a":[true,null,{"b":"|uD834|uDD1E"}]}\' \'[[[]]]\' \'[{},[]]\' \'[1,]\' \'{"a":1,}\' \'[,1]\' \'{1:2}\' \'{"a" [}\' \'{"a":}\' \'{"a",1}\' \'[true falseX]\' \'{1e:0}\' \'0[\' \'0 1\' \'[]{}\' \'[}\' \'{]\' \']\' \'}\' \'[\' \'{"a":\' \'["|uDC00"]\']' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [[let text [r_text vectors [r_child vectors [r_root vectors] vi]]] [r_p_text input text] [for cap 0 5 [[r_z_document_case s p q input [len text] cap stack decoded scalar string token model]]]]]
+  [r_parser_drop vectors]
+  [put8 input 0 239] [put8 input 1 187] [put8 input 2 191] [put8 input 3 48] [r_z_document_case s p q input 4 0 stack decoded scalar string token model]
+  [put8 input 0 48] [put8 input 1 0] [r_z_document_case s p q input 2 0 stack decoded scalar string token model]
+  [copy input 0 '{"a":[0,{"b":true}]}' 0 20] [for n 0 21 [[for cap 0 4 [[r_z_document_case s p q input n cap stack decoded scalar string token model]]]]]
+  [for depth 1 33 [
+   [let size 0] [for level 0 depth [
+    [if [eq [rem level 2] 0] [[put8 input size 91] [set size [add size 1]]] [[copy input size '{"k":' 0 5] [set size [add size 5]]]]
+   ]]
+   [copy input size 'null' 0 4] [set size [add size 4]] [let level depth] [while [gt level 0] [[set level [sub level 1]] [put8 input size [select [eq [rem level 2] 0] 93 125]] [set size [add size 1]]]]
+   [for mode 0 4 [[let cap [select [eq mode 0] [sub depth 1] [select [eq mode 1] depth [select [eq mode 2] [add depth 1] r_none]]]] [r_z_document_case s p q input size cap stack decoded scalar string token model]]]
+  ]] [ret]
+ ]]
+ [fn r_z_rights v [string:m p q token:m tp json:m jp jq input:m] [
+  [copy input 0 '"abc"' 0 5]
+  [for op 0 5 [[for scenario 0 3 [
+   [let s [select [lt op 3] string [select [eq op 3] token json]]] [let src [select [lt op 3] p [select [eq op 3] tp jp]]]
+   [r_library_codec_load s src input 5 + -] [if [lt op 3] [[r_library_codec_load s q nil 32 - +]]] [if [eq op 4] [[r_library_codec_load s jq nil 0 + +]]]
+   [if [eq scenario 0] [[r_l_access s src - -]]] [if [eq scenario 1] [[for at 8 13 [[put8 [getm [r_l_region s src] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant s src 0 0 + -]]]
+   [if [eq op 0] [[r_l_in s 'json_string' 'puu' src 5 0 0 0 0 0 0]]]
+   [if [eq op 1] [[r_l_in s 'json_unquote' 'puupu' src 5 0 q 32 0 0 0]]]
+   [if [eq op 2] [[r_l_in s 'json_quote' 'pupu' src 5 q 32 0 0 0 0]]]
+   [if [eq op 3] [[r_l_in s 'json_token' 'puu' src 5 0 0 0 0 0 0]]]
+   [if [eq op 4] [[r_l_in s 'json_validate' 'pupu' src 5 jq 0 0 0 0 0]]] [r_library_range_fault s]
+  ]]]]
+  [for op 0 2 [[r_library_codec_load string p input 5 + -] [r_library_codec_load string q nil 32 - -] [r_l_in string [select [eq op 0] 'json_quote' 'json_unquote'] [select [eq op 0] 'pupu' 'puupu'] p 5 [select [eq op 0] q 0] [select [eq op 0] 32 q] [select [eq op 0] 0 32] 0 0 0] [r_library_range_fault string]]]
+  [copy input 0 '[[]]' 0 4] [for scenario 0 3 [
+   [r_library_codec_load json jp input 4 + -] [r_library_codec_load json jq nil 2 + +] [for at 8 10 [[put8 [getm [r_l_region json jq] 1] at 0]]]
+   [if [eq scenario 0] [[r_l_access json jq - +]]] [if [eq scenario 1] [[r_l_access json jq + -]]] [if [eq scenario 2] [[r_library_range_grant json jq 0 0 + +]]]
+   [r_l_in json 'json_validate' 'pupu' jp 4 jq 2 0 0 0 0] [r_library_range_fault json]
+  ]] [ret]
+ ]]
+ [fn r_z_model_controls v [c:m input:m output:m decoded:m stack:m scalar:m sm:m tm:m model:m] [
+  [put8 input 0 0] [r_z_quote_model input 1 output scalar sm]
+  [r_need c [both [eq [get64 sm 16] 8] [both [eq [get8 output 0] 34] [both [eq [get8 output 1] 92] [both [eq [get8 output 2] 117] [eq [get8 output 7] 34]]]]] r_internal 0 0 'independent control quoting anchor differs']
+  [r_p_text input '"|uD834|uDD1E"'] [r_z_string_model input 14 0 decoded scalar sm]
+  [r_need c [both [both [eq [get64 sm 0] 0] [eq [get64 sm 16] 4]] [both [eq [get8 decoded 0] 240] [both [eq [get8 decoded 1] 157] [both [eq [get8 decoded 2] 132] [eq [get8 decoded 3] 158]]]]] r_internal 0 0 'independent surrogate-pair anchor differs']
+  [copy input 0 '-0.5e+2,' 0 8] [r_z_token_model input 8 0 decoded scalar sm tm]
+  [r_need c [both [eq [get64 tm 0] 0] [both [eq [get64 tm 8] 8] [eq [get64 tm 24] 7]]] r_internal 0 0 'independent number boundary anchor differs']
+  [copy input 0 '[[],{}]' 0 7] [r_z_document_model input 7 1 stack decoded scalar sm tm model]
+  [r_need c [both [eq [get64 model 0] 2] [both [eq [get64 model 8] 1] [eq [get64 model 16] 2]]] r_internal 0 0 'independent container capacity anchor differs']
+  [r_z_document_model input 7 2 stack decoded scalar sm tm model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 7] [eq [get64 model 16] 2]]] r_internal 0 0 'independent container state anchor differs'] [ret]
+ ]]
+ [fn r_library_json v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'text/utf8.trame\' \'records/string.trame\' \'records/token.trame\' \'records/json.trame\']']] [r_t_contracts owner]
+  [let utf [r_t_session owner 'text/utf8.trame']] [let string [r_t_session owner 'records/string.trame']] [let token [r_t_session owner 'records/token.trame']] [let json [r_t_session owner 'records/json.trame']]
+  [let up [r_l_words utf 256 + 0]] [let p [r_l_words string 256 + 0]] [let q [r_l_words string 256 + 0]] [let tp [r_l_words token 256 + 0]] [let tq [r_l_words token 256 + 0]] [let jp [r_l_words json 256 + 0]] [let jq [r_l_words json 256 + 0]]
+  [let input [r_alloc c 2048]] [let output [r_alloc c 4096]] [let decoded [r_alloc c 4096]] [let stack [r_alloc c 256]] [let scalar [r_alloc c 24]] [let sm [r_alloc c 24]] [let tm [r_alloc c 32]] [let model [r_alloc c 32]]
+  [r_z_model_controls c input output decoded stack scalar sm tm model] [r_library_codec_utf8 utf up output input] [r_library_codec_utf8 string p output input] [r_library_codec_utf8 token tp output input] [r_library_codec_utf8 json jp output input]
+  [r_z_strings string p q input output decoded scalar sm] [r_z_strings token tp tq input output decoded scalar sm] [r_z_strings json jp jq input output decoded scalar sm]
+  [r_z_tokens token tp input decoded scalar sm tm] [r_z_tokens json jp input decoded scalar sm tm] [r_z_documents json jp jq input stack decoded scalar sm tm model] [r_z_rights string p q token tp json jp jq input]
+  [r_t_report owner 'json-controls'] [drop input] [drop output] [drop decoded] [drop stack] [drop scalar] [drop sm] [drop tm] [drop model] [r_l_drop utf] [r_l_drop string] [r_l_drop token] [r_l_drop json] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

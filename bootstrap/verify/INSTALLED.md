@@ -6,6 +6,92 @@ report, not from the copy you intend to use. Substitute that digest for
 PIN. Choose fresh output and evidence paths outside the installation and
 input directory. Keep the sources and parent directories quiescent.
 
+## Choosing library code
+
+The development kit includes `bin/focus.exe`, `bin/focus-scan.exe` and the
+scanner pin. Verify them against the external installation binding first.
+They run only at build time. No library is linked by default. Choose a
+whole source file from `stdlib` or select named procedures, including
+everything they call. Use a private, fresh output directory, byte-preserving
+stdout redirection and a legal temporary directory. In this example replace
+`KIT` with the absolute installation path:
+
+```text
+KIT\bin\focus.exe KIT\stdlib\numbers\scalar.trame --explain ceil_div
+KIT\bin\focus.exe KIT\stdlib\numbers\scalar.trame --plan ceil_div > price.trc
+KIT\bin\focus.exe KIT\stdlib\numbers\scalar.trame --library price.trc > price.trame
+KIT\bin\focus.exe KIT\stdlib\numbers\scalar.trame --library price.trc --check price.trame
+```
+
+Stop on any error. Inspect and protect the **plan** before producing the
+module. Here it must include exactly `div_rem` and `ceil_div`. Use the
+plan's output SHA-256 for `price.trame` in the descriptor, before the
+caller. Each procedure import needs its own explicit provider. The
+explanation reports byte spans, calls and operation names; it is not the
+plan. These tools do not grant rights or replace checked export and replay.
+
+To require an explicit budget, add `--limits FILE` to each command. For
+this example a limits file could contain:
+
+```text
+!1 (format trame.library-limits/1 maxBytes 2048 maxFunctions 2 imports [] exclude [isqrt] operations [add call div eq if rem ret select])
+```
+
+The caps apply to one projected source, not the executable. Import and
+operation lists allow only the names shown; exclusions also cover helpers.
+These single-library limits apply per invocation. Review the
+final `linked.trame`, the complete product and its evidence separately.
+
+## Whole-program selection
+
+For a procedure-only client with one entry, put the provider files after
+the option in dependency order. For example, if `main.trame` imports
+arithmetic from the scalar module, run:
+
+```text
+KIT\bin\focus.exe main.trame --bundle KIT\stdlib\numbers\scalar.trame > bundle.trc
+KIT\bin\focus.exe main.trame --compose bundle.trc KIT\stdlib\numbers\scalar.trame > program.trame
+KIT\bin\focus.exe main.trame --compose bundle.trc KIT\stdlib\numbers\scalar.trame --check program.trame
+```
+
+Stop on errors and review `bundle.trc` before composing. Verify module
+pins, the complete function list, every binding and the outer output pin.
+Use `program.trame` as a single source for checked export. Each imported
+procedure needs one earlier provider with a matching contract. Unused
+providers and duplicate selected functions are rejected. There are no
+implicit path lookups. A bundle permits at most 64 modules and 4 MiB of
+combined source. Use `--limits FILE` on **both** commands to bind a
+whole-program budget. Its `imports` list must allow the procedure names
+crossing module boundaries. Unlike a single-library plan, a bundle plan
+pins the exact policy bytes. A source budget is not a binary size limit.
+
+## Executable size policy
+
+For a composed procedure program `program.trame`, use the Windows x64
+export below with `--source program.trame --product product`. A separate
+`binary.trc` policy checks the **whole** product after successful export.
+Replace `PIN` here with the trusted manifest SHA-256 from the successful
+export, and the example pairs with *every* function and its byte cap, in
+the order of the reviewed bundle, including entry and helpers:
+
+```text
+!1 (format trame.binary-limits/1 manifest 'PIN' maxBytes 32768 maxSiteBytes 8192 maxOtherBytes 24576 functions [[helper 2048] [main 4096]])
+```
+
+```text
+KIT\bin\focus.exe program.trame --account product --limits binary.trc > account.trc
+KIT\bin\focus.exe program.trame --account product --limits binary.trc --check account.trc
+```
+
+The caps are for the complete executable, all mapped native sites, and
+all other file bytes (including headers, adapters and padding). Function
+caps apply to their mapped sites. Check the report before distribution:
+`siteBytes + otherBytes` must equal `program.bytes`. The eleven product
+members must still match; no extra files. The reviewed source must equal
+the linked program. Limits and report are independently pin-sensitive.
+These file sizes say nothing about process memory. This accounting step
+does not run, verify or approve code in place of checked export.
+
 ## Checked exports
 
 Run the following from a private workspace, using the full path to

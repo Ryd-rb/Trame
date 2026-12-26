@@ -1,0 +1,146 @@
+!s2 (name RecoveryLibraryLayoutControls decls [
+ [fn r_y_alignment b [a] [[return [both [ne a 0] [eq [and a [subw a 1]] 0]]]]]
+ [fn r_y_pad v [wide:m size a] [
+  [r_library_arithmetic_set wide size] [let remnant [rem size a]] [if [ne remnant 0] [[r_library_arithmetic_add wide [sub a remnant]]]] [ret]
+ ]]
+ [fn r_y_layout_case v [s:m size a field b count cap wide:m] [
+  [let status 3] [let offset 0] [let total 0] [let alignment 0] [let valid [r_y_alignment a]]
+  [if valid [[r_y_pad wide size a] [set status [select [eq [get64 wide 8] 0] 0 4]] [if [eq status 0] [[set total [get64 wide 0]]]]]]
+  [r_l_in s 'layout_pad' 'uu' size a 0 0 0 0 0 0] [r_t_expect s 'su' status total 0 0 nil 0 0 0] [r_t_noaccess s]
+  [set status 3] [set total 0]
+  [if [both valid [r_y_alignment b]] [
+   [r_y_pad wide size b] [set offset [get64 wide 0]] [r_library_arithmetic_add wide field] [set status [select [eq [get64 wide 8] 0] 0 4]]
+   [if [eq status 0] [[set total [get64 wide 0]] [set alignment [select [gt a b] a b]]] [[set offset 0]]]
+  ]]
+  [r_l_in s 'layout_extend' 'uuuu' size a field b 0 0 0 0] [r_t_expect s 'suuu' status offset total alignment nil 0 0 0] [r_t_noaccess s]
+  [set status 3] [set offset 0] [set total 0]
+  [if valid [
+   [r_y_pad wide size a] [set status 4]
+   [if [eq [get64 wide 8] 0] [[set offset [get64 wide 0]] [r_library_arithmetic_product wide offset count] [if [eq [get64 wide 8] 0] [[set status 0] [set total [get64 wide 0]]]]]]
+   [if [ne status 0] [[set offset 0]]]
+  ]]
+  [r_l_in s 'layout_repeat' 'uuu' size a count 0 0 0 0 0] [r_t_expect s 'suu' status offset total 0 nil 0 0 0] [r_t_noaccess s]
+  [set status 3] [set offset 0] [set total 0]
+  [if [both valid [le size cap]] [
+   [r_y_pad wide size a] [set offset [get64 wide 0]] [r_library_arithmetic_add wide field]
+   [set status [select [ne [get64 wide 8] 0] 4 [select [gt [get64 wide 0] cap] 2 0]]]
+   [if [eq status 0] [[set total [get64 wide 0]]] [[set offset 0]]]
+  ]]
+  [r_l_in s 'reserve_bytes' 'uuuu' cap size field a 0 0 0 0] [r_t_expect s 'suu' status offset total 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_y_layout v [s:m wide:m] [
+  [let c [getm [getm s 0] 0]] [let fields [r_l_list c '!1 [0 1 2 3 9223372036854775808 18446744073709551615]']]
+  [for bit 0 64 [
+   [let a [shl 1 bit]]
+   [for sizecase 0 6 [
+    [let size [select [eq sizecase 0] 0 [select [eq sizecase 1] 1 [select [eq sizecase 2] [sub a 1] [select [eq sizecase 3] a [select [eq sizecase 4] [add a 1] r_none]]]]]]
+    [for ordinal 0 6 [
+     [let field [r_l_at fields ordinal]] [let count [r_l_at fields [rem [add ordinal 2] 6]]]
+     [for choice 0 3 [[r_y_layout_case s size a field [select [eq choice 0] 1 [select [eq choice 1] a 9223372036854775808]] count [select [eq choice 0] size [select [eq choice 1] 0 r_none]] wide]]]
+    ]]
+   ]]
+  ]]
+  [let invalid [r_l_list c '!1 [0 3 5 9223372036854775809 18446744073709551615]']]
+  [for at 0 5 [[for sizecase 0 2 [[for fieldcase 0 2 [
+   [let size [select [eq sizecase 0] 0 r_none]] [let field [select [eq fieldcase 0] 0 r_none]] [let a [r_l_at invalid at]]
+   [r_y_layout_case s size a field 1 0 0 wide] [r_y_layout_case s size 1 field a r_none r_none wide]
+  ]]]]]] [drop fields] [drop invalid] [ret]
+ ]]
+ [fn r_y_span_model v [n at width count step model:m wide:m] [
+  [r_t_result model 3 0 0] [if [either [gt at n] [either [eq width 0] [lt step width]]] [[ret]]]
+  [if [eq count 0] [[r_t_result model 0 at 0] [ret]]]
+  [r_library_arithmetic_product wide [sub count 1] step] [r_library_arithmetic_add wide at] [r_library_arithmetic_add wide width]
+  [if [either [ne [get64 wide 8] 0] [gt [get64 wide 0] n]] [[put64 model 0 2] [ret]]]
+  [r_t_result model 0 [get64 wide 0] 0] [ret]
+ ]]
+ [fn r_y_span_case v [s:m n at width count step model:m wide:m] [
+  [r_y_span_model n at width count step model wide] [let status [get64 model 0]] [let end [get64 model 8]]
+  [r_l_in s 'stride_span' 'uuuuu' n at width count step 0 0 0] [r_t_expect s 'su' status end 0 0 nil 0 0 0] [r_t_noaccess s]
+  [for mode 0 3 [
+   [let k [select [eq mode 0] 0 [select [eq mode 1] [select [eq count 0] 0 [sub count 1]] count]]]
+   [let wanted status] [let first 0] [let last 0]
+   [if [eq status 0] [[set wanted [select [ge k count] 1 0]] [if [eq wanted 0] [[r_library_arithmetic_product wide k step] [r_library_arithmetic_add wide at] [set first [get64 wide 0]] [set last [add first width]]]]]]
+   [r_l_in s 'stride_element' 'uuuuuu' n at width count step k 0 0] [r_t_expect s 'suu' wanted first last 0 nil 0 0 0] [r_t_noaccess s]
+  ]] [ret]
+ ]]
+ [fn r_y_intersect v [s:m n a ac b bc] [
+  [let status 3] [let first 0] [let size 0]
+  [if [both [le a n] [le b n]] [[set status 2] [if [both [le ac [sub n a]] [le bc [sub n b]]] [
+   [set status 0] [set first [select [gt a b] a b]] [let ae [add a ac]] [let be [add b bc]] [let end [select [lt ae be] ae be]] [if [gt end first] [[set size [sub end first]]]]
+  ]]]]
+  [r_l_in s 'span_intersection' 'uuuuu' n a ac b bc 0 0 0] [r_t_expect s 'suu' status first size 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_y_spans v [s:m model:m wide:m] [
+  [for n 0 5 [[for at 0 [add n 2] [[for width 0 4 [[for count 0 4 [[for step 0 5 [[r_y_span_case s n at width count step model wide]]]]]]]]]]]
+  [for n 0 5 [[for a 0 [add n 2] [[for b 0 [add n 2] [[for ac 0 [add n 2] [[for bc 0 [add n 2] [[r_y_intersect s n a ac b bc]]]]]]]]]]]
+  [let c [getm [getm s 0] 0]] [let edges [r_l_list c '!1 [0 1 2 3 9223372036854775807 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [for ai 0 8 [[for bi 0 8 [[for ci 0 8 [
+   [let a [r_l_at edges ai]] [let b [r_l_at edges bi]] [let k [r_l_at edges ci]]
+   [r_y_span_case s r_none a b k b model wide] [r_y_span_case s a a b k r_none model wide]
+   [r_y_intersect s r_none a b k b] [r_y_intersect s a a b k r_none]
+  ]]]]]] [drop edges] [ret]
+ ]]
+ [fn r_y_endpoint v [n explicit:b bits negative:b result:m] [
+  [put64 result 0 0] [put64 result 8 0]
+  [if [not explicit] [[if negative [[if [eq n 0] [[put64 result 0 1]] [[put64 result 8 [sub n 1]]]]]] [ret]]]
+  [if [ge bits 9223372036854775808] [
+   [let magnitude [subw 0 bits]]
+   [if [gt magnitude n] [[put64 result 0 [select negative 1 0]]] [[put64 result 8 [sub n magnitude]]]]
+  ] [
+   [if negative [[if [eq n 0] [[put64 result 0 1]] [[put64 result 8 [select [lt bits n] bits [sub n 1]]]]]] [[put64 result 8 [select [lt bits n] bits n]]]]
+  ]] [ret]
+ ]]
+ [fn r_y_slice_model v [n has_start:b start has_stop:b stop step model:m a:m b:m] [
+  [r_t_result model 3 0 0] [if [eq step 0] [[ret]]] [put64 model 0 0] [let negative [ge step 9223372036854775808]]
+  [r_y_endpoint n has_start start negative a] [r_y_endpoint n has_stop stop negative b]
+  [if [not has_start] [[put64 a 8 [select negative [select [eq n 0] 0 [sub n 1]] 0]] [put64 a 0 [select [both negative [eq n 0]] 1 0]]]]
+  [if [not has_stop] [[put64 b 8 [select negative 0 n]] [put64 b 0 [select negative 1 0]]]]
+  [let first [get64 a 8]] [let last [get64 b 8]] [let distance 0] [let magnitude [select negative [subw 0 step] step]]
+  [if negative [
+   [if [ne [get64 a 0] 0] [[ret]]] [if [ne [get64 b 0] 0] [[set distance [add first 1]]] [[if [gt first last] [[set distance [sub first last]]]]]]
+  ] [[if [lt first last] [[set distance [sub last first]]]]]]
+  [if [eq distance 0] [[ret]]] [r_t_result model 0 first [add [div [sub distance 1] magnitude] 1]] [ret]
+ ]]
+ [fn r_y_enumerate v [n has_start:b start has_stop:b stop step result:m] [
+  [let backwards [ge step 9223372036854775808]] [let low [bits i64 [select backwards r_none 0]]] [let high [sub [cast i64 n] [cast i64 [select backwards 1 0]]]]
+  [let a [select backwards high [cast i64 0]]] [let b [select backwards low [cast i64 n]]]
+  [if has_start [[set a [bits i64 start]] [if [lt a [cast i64 0]] [[set a [add a [cast i64 n]]]]] [if [lt a low] [[set a low]]] [if [gt a high] [[set a high]]]]]
+  [if has_stop [[set b [bits i64 stop]] [if [lt b [cast i64 0]] [[set b [add b [cast i64 n]]]]] [if [lt b low] [[set b low]]] [if [gt b high] [[set b high]]]]]
+  [let count 0] [let first 0] [let at a] [let magnitude [select backwards [subw 0 step] step]]
+  [while [select backwards [gt at b] [lt at b]] [
+   [if [eq count 0] [[set first [cast u64 at]]]] [set count [add count 1]]
+   [if [gt magnitude n] [[break]]] [set at [add at [bits i64 step]]]
+  ]] [put64 result 0 [select [eq count 0] 0 first]] [put64 result 8 count] [ret]
+ ]]
+ [fn r_y_slice_case v [s:m n has_start:b start has_stop:b stop step model:m a:m b:m wide:m] [
+  [r_y_slice_model n has_start start has_stop stop step model a b] [let status [get64 model 0]] [let first [get64 model 8]] [let count [get64 model 16]]
+  [if [both [le n 5] [ne step 0]] [[r_y_enumerate n has_start start has_stop stop step wide] [r_l_need s [both [eq first [get64 wide 0]] [eq count [get64 wide 8]]] n 'algebraic slice model disagrees with small signed enumeration']]]
+  [r_l_in s 'slice_indices' 'ubibii' n [select has_start 1 0] start [select has_stop 1 0] stop step 0 0] [r_t_expect s 'suu' status first count 0 nil 0 0 0] [r_t_noaccess s]
+  [for mode 0 3 [
+   [let k [select [eq mode 0] 0 [select [eq mode 1] [select [eq count 0] 0 [sub count 1]] count]]]
+   [let wanted status] [let value 0]
+   [if [eq status 0] [[set wanted [select [ge k count] 1 0]] [if [eq wanted 0] [
+    [let negative [ge step 9223372036854775808]] [r_library_arithmetic_product wide k [select negative [subw 0 step] step]]
+    [r_l_need s [eq [get64 wide 8] 0] k 'independent slice index product exceeds word despite normalized bounds']
+    [set value [select negative [sub first [get64 wide 0]] [add first [get64 wide 0]]]]
+   ]]]]
+   [r_l_in s 'slice_index' 'ubibiiu' n [select has_start 1 0] start [select has_stop 1 0] stop step k 0] [r_t_expect s 'su' wanted value 0 0 nil 0 0 0] [r_t_noaccess s]
+  ]] [ret]
+ ]]
+ [fn r_y_slices v [s:m model:m a:m b:m wide:m] [
+  [let c [getm [getm s 0] 0]] [let lengths [r_l_list c '!1 [0 1 2 5 9223372036854775807 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [let endpoints [r_l_list c '!1 [0 1 3 9223372036854775807 9223372036854775808 18446744073709551615]']]
+  [let steps [r_l_list c '!1 [0 1 3 9223372036854775807 9223372036854775808 18446744073709551613 18446744073709551615]']]
+  [for ni 0 8 [[for si 0 6 [[for ei 0 6 [[for di 0 7 [[for flags 0 4 [
+   [r_y_slice_case s [r_l_at lengths ni] [ne [and flags 1] 0] [r_l_at endpoints si] [ne [and flags 2] 0] [r_l_at endpoints ei] [r_l_at steps di] model a b wide]
+  ]]]]]]]]]]
+  [drop lengths] [drop endpoints] [drop steps] [ret]
+ ]]
+ [fn r_library_layout v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'memory/layout.trame\' \'memory/span.trame\' \'algorithms/slice.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let layout [r_t_session owner 'memory/layout.trame']] [let span [r_t_session owner 'memory/span.trame']] [let slices [r_t_session owner 'algorithms/slice.trame']]
+  [let wide [r_alloc c 16]] [let model [r_alloc c 24]] [let a [r_alloc c 16]] [let b [r_alloc c 16]]
+  [r_y_layout layout wide] [r_y_spans span model wide] [r_y_slices slices model a b wide] [r_t_report owner 'layout-controls']
+  [drop wide] [drop model] [drop a] [drop b] [r_l_drop layout] [r_l_drop span] [r_l_drop slices] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

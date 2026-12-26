@@ -1,0 +1,161 @@
+!s1 (name Csv entry csv_field decls [
+  [fn csv_read [ptr u64] [u8] csv_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [read [[v u8]] [load u8] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn csv_write [ptr u64 u8] [] csv_write_contract [
+    [entry [[p ptr] [i u64] [x u8]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [write [] [store u8] [q x]]
+    ] [done ret []]]
+  ]]
+  [fn csv_field [ptr u64 u64 bool] [u16 u64 u64 u64] csv_field_contract [
+    [entry [[p ptr] [n u64] [i u64] [final bool]] [
+      [offset [[valid bool]] [le] [i n]]
+    ] [guard if valid [outer [p n i final [bool +] [bool -] [u64 '0']]] [fail [[u16 '3']]]]]
+    [outer [[p ptr] [n u64] [i u64] [final bool] [first bool] [closed bool] [size u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [test if more [head [p n i final first closed size]] [eof [n final size]]]]
+    [eof [[n u64] [final bool] [size u64]] []
+      [complete if final [finish [n n size]] [fail [[u16 '1']]]]]
+    [head [[p ptr] [n u64] [i u64] [final bool] [first bool] [closed bool] [size u64]] [
+      [octet [[b u8]] [call csv_read] [p i]]
+      [after [[j u64]] [add] [i [u64 '1']]]
+      [comma [[field bool]] [eq] [b [u8 '44']]]
+    ] [split if field [finish [i j size]] [line [p n i j final first closed size b]]]]
+    [line [[p ptr] [n u64] [i u64] [j u64] [final bool] [first bool] [closed bool] [size u64] [b u8]] [
+      [carriage [[cr bool]] [eq] [b [u8 '13']]]
+    ] [record if cr [check_cr [p n i j final size]] [character [p n j final first closed size b]]]]
+    [check_cr [[p ptr] [n u64] [i u64] [j u64] [final bool] [size u64]] [
+      [available [[more bool]] [lt] [j n]]
+    ] [look if more [crlf [p i j size]] [unfinished [final]]]]
+    [crlf [[p ptr] [i u64] [j u64] [size u64]] [
+      [following [[b u8]] [call csv_read] [p j]]
+      [line_feed [[lf bool]] [eq] [b [u8 '10']]]
+      [next [[k u64]] [add] [j [u64 '1']]]
+    ] [pair if lf [finish [i k size]] [fail [[u16 '4']]]]]
+    [character [[p ptr] [n u64] [j u64] [final bool] [first bool] [closed bool] [size u64] [b u8]] [
+      [double_quote [[quote bool]] [eq] [b [u8 '34']]]
+    ] [classify if quote [delimiter [p n j final first closed size]] [plain [p n j final closed size b]]]]
+    [plain [[p ptr] [n u64] [j u64] [final bool] [closed bool] [size u64] [b u8]] [
+      [bare_lf [[lf bool]] [eq] [b [u8 '10']]]
+      [forbid [[bad bool]] [or] [lf closed]]
+      [count [[v u64]] [add] [size [u64 '1']]]
+    ] [legal if bad [fail [[u16 '4']]] [outer [p n j final [bool -] [bool -] v]]]]
+    [delimiter [[p ptr] [n u64] [j u64] [final bool] [first bool] [closed bool] [size u64]] [
+      [permitted [[ok bool]] [or] [first closed]]
+      [literal [[extra u64]] [select] [closed [u64 '1'] [u64 '0']]]
+      [escaped [[v u64]] [add] [size extra]]
+    ] [open if ok [inner [p n j final v]] [fail [[u16 '4']]]]]
+    [inner [[p ptr] [n u64] [i u64] [final bool] [size u64]] [
+      [inside [[more bool]] [lt] [i n]]
+    ] [room if more [body [p n i final size]] [unfinished [final]]]]
+    [body [[p ptr] [n u64] [i u64] [final bool] [size u64]] [
+      [value [[b u8]] [call csv_read] [p i]]
+      [end_quote [[quote bool]] [eq] [b [u8 '34']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [increment [[v u64]] [add] [size [u64 '1']]]
+    ] [close if quote [outer [p n j final [bool -] [bool +] size]] [inner [p n j final v]]]]
+    [unfinished [[final bool]] [
+      [status [[s u16]] [select] [final [u16 '4'] [u16 '1']]]
+    ] [missing go [fail [s]]]]
+    [finish [[end u64] [next u64] [size u64]] [] [done ret [[u16 '0'] end next size]]]
+    [fail [[s u16]] [] [refuse ret [s [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn csv_decode [ptr u64 u64 ptr u64] [u16 u64] csv_decode_contract [
+    [entry [[p ptr] [n u64] [i u64] [q ptr] [c u64]] [
+      [scan [[s u16] [end u64] [next u64] [size u64]] [call csv_field] [p n i [bool +]]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [guard if ok [whole [p n i q c end size]] [fail [s]]]]
+    [whole [[p ptr] [n u64] [i u64] [q ptr] [c u64] [end u64] [size u64]] [
+      [single [[all bool]] [eq] [end n]]
+    ] [only if all [space [p n i q c size]] [fail [[u16 '4']]]]]
+    [space [[p ptr] [n u64] [i u64] [q ptr] [c u64] [size u64]] [
+      [capacity [[fits bool]] [le] [size c]]
+    ] [test if fits [start [p n i q size]] [short [size]]]]
+    [start [[p ptr] [n u64] [i u64] [q ptr] [size u64]] [
+      [length [[len u64]] [sub] [n i]]
+      [delimited [[quoted bool]] [lt] [size len]]
+      [opening [[skip u64]] [select] [quoted [u64 '1'] [u64 '0']]]
+      [first [[j u64]] [add] [i skip]]
+    ] [begin go [loop [p j q size [u64 '0']]]]]
+    [loop [[p ptr] [i u64] [q ptr] [size u64] [j u64]] [
+      [remaining [[more bool]] [lt] [j size]]
+    ] [check if more [copy [p i q size j]] [finish [size]]]]
+    [copy [[p ptr] [i u64] [q ptr] [size u64] [j u64]] [
+      [read [[b u8]] [call csv_read] [p i]]
+      [write [] [call csv_write] [q j b]]
+      [literal [[quote bool]] [eq] [b [u8 '34']]]
+      [width [[w u64]] [select] [quote [u64 '2'] [u64 '1']]]
+      [source [[a u64]] [add] [i w]]
+      [destination [[z u64]] [add] [j [u64 '1']]]
+    ] [again go [loop [p a q size z]]]]
+    [finish [[size u64]] [] [done ret [[u16 '0'] size]]]
+    [short [[size u64]] [] [full ret [[u16 '2'] size]]]
+    [fail [[s u16]] [] [refuse ret [s [u64 '0']]]]
+  ]]
+  [fn csv_size [ptr u64 bool] [u16 u64 bool] csv_size_contract [
+    [entry [[p ptr] [n u64] [force bool]] [
+      [bound [[ok bool]] [le] [n [u64 '9223372036854775806']]]
+    ] [guard if ok [loop [p n [u64 '0'] n force]] [bad []]]]
+    [loop [[p ptr] [n u64] [i u64] [size u64] [quoted bool]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [test if more [scan [p n i size quoted]] [finish [size quoted]]]]
+    [scan [[p ptr] [n u64] [i u64] [size u64] [quoted bool]] [
+      [read [[b u8]] [call csv_read] [p i]]
+      [quote [[dq bool]] [eq] [b [u8 '34']]]
+      [comma [[sep bool]] [eq] [b [u8 '44']]]
+      [carriage [[cr bool]] [eq] [b [u8 '13']]]
+      [line_feed [[lf bool]] [eq] [b [u8 '10']]]
+      [line [[eol bool]] [or] [cr lf]]
+      [field [[mark bool]] [or] [dq sep]]
+      [special [[syntax bool]] [or] [mark eol]]
+      [combine [[required bool]] [or] [quoted syntax]]
+      [escape [[extra u64]] [select] [dq [u64 '1'] [u64 '0']]]
+      [count [[v u64]] [add] [size extra]]
+      [after [[j u64]] [add] [i [u64 '1']]]
+    ] [again go [loop [p n j v required]]]]
+    [finish [[size u64] [quoted bool]] [
+      [wrapper [[extra u64]] [select] [quoted [u64 '2'] [u64 '0']]]
+      [total [[len u64]] [add] [size extra]]
+    ] [done ret [[u16 '0'] len quoted]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0'] [bool -]]]]
+  ]]
+  [fn csv_encode [ptr u64 ptr u64 bool] [u16 u64] csv_encode_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [force bool]] [
+      [measure [[s u16] [size u64] [quoted bool]] [call csv_size] [p n force]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [guard if ok [space [p n q c size quoted]] [bad [s]]]]
+    [space [[p ptr] [n u64] [q ptr] [c u64] [size u64] [quoted bool]] [
+      [capacity [[fits bool]] [le] [size c]]
+    ] [test if fits [ready [p n q size quoted]] [short [size]]]]
+    [ready [[p ptr] [n u64] [q ptr] [size u64] [quoted bool]] []
+      [open if quoted [wrap [p n q size]] [loop [p n q size [u64 '0'] [u64 '0']]]]]
+    [wrap [[p ptr] [n u64] [q ptr] [size u64]] [
+      [last [[end u64]] [sub] [size [u64 '1']]]
+      [opening [] [call csv_write] [q [u64 '0'] [u8 '34']]]
+      [closing [] [call csv_write] [q end [u8 '34']]]
+    ] [start go [loop [p n q size [u64 '0'] [u64 '1']]]]]
+    [loop [[p ptr] [n u64] [q ptr] [size u64] [i u64] [j u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check if more [copy [p n q size i j]] [finish [size]]]]
+    [copy [[p ptr] [n u64] [q ptr] [size u64] [i u64] [j u64]] [
+      [read [[b u8]] [call csv_read] [p i]]
+      [write [] [call csv_write] [q j b]]
+      [literal [[quote bool]] [eq] [b [u8 '34']]]
+      [source [[a u64]] [add] [i [u64 '1']]]
+      [destination [[z u64]] [add] [j [u64 '1']]]
+    ] [double if quote [escape [p n q size a z]] [loop [p n q size a z]]]]
+    [escape [[p ptr] [n u64] [q ptr] [size u64] [i u64] [j u64]] [
+      [repeat [] [call csv_write] [q j [u8 '34']]]
+      [after [[k u64]] [add] [j [u64 '1']]]
+    ] [again go [loop [p n q size i k]]]]
+    [finish [[size u64]] [] [done ret [[u16 '0'] size]]]
+    [short [[size u64]] [] [full ret [[u16 '2'] size]]]
+    [bad [[s u16]] [] [refuse ret [s [u64 '0']]]]
+  ]]
+])

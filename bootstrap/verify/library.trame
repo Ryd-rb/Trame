@@ -26,12 +26,15 @@
     [let file [t_cat id '.trc']]
     [v_descriptor file parts]
     [x_program v_ctx id v_win file parts nil file nil nil nil -]
+    [v_collection_trials id name cost [select [t_eq name 'hash_map'] 1 0]]
+  ]]
+  [fn v_collection_trials v [id:m name:m cost fixed] [
     [let sizes [v_words '1 2 7 32 63 64 65 123 512']]
     [let errors [refs 1]]
     [for i 0 [len sizes] [
       [let n [t_unsigned [getm sizes i]]] [let rounds [select [eq n 1] 128 2]]
       [let bytes [new 4]] [put16 bytes 0 n] [put16 bytes 2 rounds]
-      [let operations [mul rounds [add [mul cost n] [select [t_eq name 'hash_map'] 1 0]]]]
+      [let operations [mul rounds [add [mul cost n] fixed]]]
       [let sum [div [mul [mul rounds n] [add n 1]] 2]]
       [let caseid [t_cat 'n' [t_number n]]]
       [attempt [v_collection_request id caseid bytes '0' operations sum] errors]
@@ -46,6 +49,79 @@
       [attempt [v_collection_request id caseid bytes [getm exits i] 0 0] errors]
       [v_observe [d_sub name caseid] errors]
     ]]
+  ]]
+  [fn v_selected_trial v [name:m modules:m cost fixed] [
+    [let client [t_three 'bootstrap/verify/cases/' name '.trame']]
+    [let parts [x_more modules [t_pair client [v_w 'cases/library/runner.trame']]]]
+    [let id [t_cat 'selected-' name]]
+    [let file [t_cat id '.trc']]
+    [v_descriptor file parts]
+    [x_program v_ctx id v_win file parts nil file nil nil nil -]
+    [v_collection_trials id name cost fixed]
+  ]]
+  [fn v_selected_algorithms v [] [
+    [let bound [v_focus_part 'bounds' 'stdlib/algorithms/bounds.trame' 'equal_range_u64 sorted_until_u64' 'bound_shape bound_read bound_search equal_range_u64 sorted_until_u64']]
+    [v_selected_trial 'algorithms' [t_triple bound 'stdlib/algorithms/sequence.trame' 'stdlib/algorithms/sort.trame'] 1 6]
+  ]]
+  [fn v_selected_codecs v [] [
+    [let network [v_focus_part 'network' 'stdlib/binary/endian.trame' 'read_be write_be' 'endian_shape endian_read read_be endian_write write_be']]
+    [let scalar [v_focus_part 'rune' 'stdlib/text/utf8.trame' 'utf8_next utf8_put' 'utf8_byte utf8_next utf8_width utf8_store utf8_put']]
+    [v_selected_trial 'codecs' [t_four network 'stdlib/binary/varint.trame' scalar 'stdlib/text/integer.trame'] 8 0]
+  ]]
+  [fn v_selected_ranges v [] [
+    [let indices [v_focus_part 'indices' 'stdlib/algorithms/views.trame' 'chunk_at window_at' 'chunk_count chunk_at window_at']]
+    [let matches [v_focus_part 'matches' 'stdlib/bytes/search.trame' 'find_byte count_byte compare_bytes' 'find_byte count_byte compare_bytes']]
+    [v_selected_trial 'ranges' [t_four indices 'stdlib/memory/bytes.trame' matches 'stdlib/algorithms/reduce.trame'] 2 13]
+  ]]
+  [fn v_selected_arithmetic v [] [
+    [v_selected_trial 'arithmetic' [t_four 'stdlib/numbers/word.trame' 'stdlib/numbers/division.trame' 'stdlib/numbers/combinatorics.trame' 'stdlib/numbers/ratio.trame'] 0 19]
+  ]]
+  [fn v_selected_ordered v [] [
+    [v_selected_trial 'ordered' [t_triple 'stdlib/algorithms/multiset.trame' 'stdlib/algorithms/compare.trame' 'stdlib/algorithms/stable.trame'] 0 11]
+  ]]
+  [fn v_selected_armour v [] [
+    [v_selected_trial 'armour' [t_triple 'stdlib/binary/hex.trame' 'stdlib/binary/base64.trame' 'stdlib/text/ascii.trame'] 0 12]
+  ]]
+  [fn v_selected_time v [] [
+    [v_selected_trial 'time' [t_triple 'stdlib/time/civil.trame' 'stdlib/time/clock.trame' 'stdlib/time/duration.trame'] 0 21]
+  ]]
+  [fn v_selected_pattern v [] [
+    [v_selected_trial 'pattern' [t_pair 'stdlib/bytes/pattern.trame' 'stdlib/bytes/fields.trame'] 0 6]
+  ]]
+  [fn v_selected_unicode v [] [
+    [v_selected_trial 'unicode' [v_words 'stdlib/text/utf8.trame stdlib/text/utf16.trame stdlib/text/integer.trame stdlib/text/signed.trame stdlib/text/transcode.trame'] 0 14]
+  ]]
+  [fn v_selected_csv v [] [
+    [let compare [v_focus_part 'record-comparison' 'stdlib/bytes/search.trame' 'compare_bytes' 'compare_bytes']]
+    [v_selected_trial 'csv' [t_triple 'stdlib/text/integer.trame' compare 'stdlib/records/csv.trame'] 0 12]
+  ]]
+  [fn v_selected_identifiers v [] [
+    [let primitives [v_focus_part 'id-hex' 'stdlib/binary/hex.trame' 'hex_read hex_write hex_char hex_value' 'hex_read hex_write hex_char hex_value']]
+    [v_selected_trial 'identifiers' [t_triple primitives 'stdlib/identifiers/uuid.trame' 'stdlib/identifiers/percent.trame'] 0 11]
+  ]]
+  [fn v_selected_layout v [] [
+    [v_selected_trial 'layout' [t_triple 'stdlib/memory/layout.trame' 'stdlib/memory/span.trame' 'stdlib/algorithms/slice.trame'] 0 12]
+  ]]
+  [fn v_selected_sampling v [] [
+    [v_selected_trial 'sampling' [t_triple 'stdlib/random/pcg.trame' 'stdlib/random/sample.trame' 'stdlib/algorithms/reduce.trame'] 0 13]
+  ]]
+  [fn v_selected_statistics v [] [
+    [v_selected_trial 'statistics' [t_triple 'stdlib/algorithms/sort.trame' 'stdlib/algorithms/select.trame' 'stdlib/algorithms/fold.trame'] 0 10]
+  ]]
+  [fn v_selected_paths v [] [
+    [v_selected_trial 'paths' [t_one 'stdlib/filesystem/path.trame'] 0 8]
+  ]]
+  [fn v_selected_addresses v [] [
+    [v_selected_trial 'addresses' [t_triple 'stdlib/identifiers/ipv4.trame' 'stdlib/identifiers/ipv6.trame' 'stdlib/identifiers/network.trame'] 0 13]
+  ]]
+  [fn v_selected_json v [] [
+    [v_selected_trial 'json' [t_four 'stdlib/text/utf8.trame' 'stdlib/records/string.trame' 'stdlib/records/token.trame' 'stdlib/records/json.trame'] 0 9]
+  ]]
+  [fn v_selected_cursor v [] [
+    [v_selected_trial 'cursor' [t_triple 'stdlib/memory/bytes.trame' 'stdlib/io/cursor.trame' 'stdlib/io/stream.trame'] 0 7]
+  ]]
+  [fn v_selected_arguments v [] [
+    [v_selected_trial 'arguments' [t_one 'stdlib/io/arguments.trame'] 0 7]
   ]]
   [fn v_collections v [] [
     [let errors [refs 1]]

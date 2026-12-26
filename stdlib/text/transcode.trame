@@ -1,0 +1,44 @@
+!s1 (name Transcode entry utf8_to_utf16 decls [
+  [import utf8_next procedure utf8_next_contract]
+  [import utf16_put procedure utf16_put_contract]
+  [import utf16_next procedure utf16_next_contract]
+  [import utf8_put procedure utf8_put_contract]
+  [fn utf8_to_utf16 [ptr u64 u64 ptr u64 u64 bool] [u16 u64 u64] utf8_to_utf16_contract [
+    [entry [[p ptr] [n u64] [i u64] [q ptr] [c u64] [j u64] [big bool]] [
+      [input [[src bool]] [le] [i n]]
+      [output [[dst bool]] [le] [j c]]
+      [shape [[ok bool]] [and] [src dst]]
+    ] [guard if ok [loop [p n i q c j big]] [finish [[u16 '3'] i j]]]]
+    [loop [[p ptr] [n u64] [i u64] [q ptr] [c u64] [j u64] [big bool]] [
+      [more [[some bool]] [lt] [i n]]
+    ] [test if some [read [p n i q c j big]] [finish [[u16 '0'] i j]]]]
+    [read [[p ptr] [n u64] [i u64] [q ptr] [c u64] [j u64] [big bool]] [
+      [decode [[s u16] [x u32] [a u64]] [call utf8_next] [p n i]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check if ok [write [p n i q c j big x a]] [finish [s i j]]]]
+    [write [[p ptr] [n u64] [i u64] [q ptr] [c u64] [j u64] [big bool] [x u32] [a u64]] [
+      [encode [[s u16] [b u64]] [call utf16_put] [q c j x big]]
+      [fits [[ok bool]] [eq] [s [u16 '0']]]
+    ] [again if ok [loop [p n a q c b big]] [finish [s i j]]]]
+    [finish [[s u16] [i u64] [j u64]] [] [done ret [s i j]]]
+  ]]
+  [fn utf16_to_utf8 [ptr u64 u64 ptr u64 u64 bool] [u16 u64 u64] utf16_to_utf8_contract [
+    [entry [[p ptr] [n u64] [i u64] [q ptr] [c u64] [j u64] [big bool]] [
+      [input [[src bool]] [le] [i n]]
+      [output [[dst bool]] [le] [j c]]
+      [shape [[ok bool]] [and] [src dst]]
+    ] [guard if ok [loop [p n i q c j big]] [finish [[u16 '3'] i j]]]]
+    [loop [[p ptr] [n u64] [i u64] [q ptr] [c u64] [j u64] [big bool]] [
+      [more [[some bool]] [lt] [i n]]
+    ] [test if some [read [p n i q c j big]] [finish [[u16 '0'] i j]]]]
+    [read [[p ptr] [n u64] [i u64] [q ptr] [c u64] [j u64] [big bool]] [
+      [decode [[s u16] [x u32] [a u64]] [call utf16_next] [p n i big]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check if ok [write [p n i q c j big x a]] [finish [s i j]]]]
+    [write [[p ptr] [n u64] [i u64] [q ptr] [c u64] [j u64] [big bool] [x u32] [a u64]] [
+      [encode [[s u16] [b u64]] [call utf8_put] [q c j x]]
+      [fits [[ok bool]] [eq] [s [u16 '0']]]
+    ] [again if ok [loop [p n a q c b big]] [finish [s i j]]]]
+    [finish [[s u16] [i u64] [j u64]] [] [done ret [s i j]]]
+  ]]
+])

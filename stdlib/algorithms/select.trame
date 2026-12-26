@@ -1,0 +1,197 @@
+!s1 (name Selection entry select_nth_u64 decls [
+  [import sort_u64 procedure sort_u64_contract]
+  [fn rank_shape [u64 u64] [bool] rank_shape_contract [
+    [entry [[c u64] [n u64]] [
+      [capacity [[ok bool]] [le] [c [u64 '2305843009213693951']]]
+      [length [[fits bool]] [le] [n c]]
+      [extent [[valid bool]] [and] [ok fits]]
+    ] [return_entry ret [valid]]]
+  ]]
+  [fn rank_at [ptr u64] [ptr] rank_at_contract [
+    [entry [[base ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [locate [[q ptr]] [off] [base d]]
+    ] [return_entry ret [q]]]
+  ]]
+  [fn rank_pivot [ptr u64] [u64] rank_pivot_contract [
+    [entry [[p ptr] [n u64]] [
+      [half [[m u64]] [lsr] [n [u8 '1']]]
+      [last [[j u64]] [sub] [n [u64 '1']]]
+      [at_end [[a ptr]] [call rank_at] [p j]]
+      [at_middle [[b ptr]] [call rank_at] [p m]]
+      [first [[x u64]] [load u64] [p]]
+      [end [[y u64]] [load u64] [a]]
+      [middle [[z u64]] [load u64] [b]]
+      [ascending [[less bool]] [lt] [x y]]
+      [minimum [[lo u64]] [select] [less x y]]
+      [maximum [[hi u64]] [select] [less y x]]
+      [below [[small bool]] [lt] [z lo]]
+      [above [[big bool]] [lt] [hi z]]
+      [lower [[lower_bound u64]] [select] [small lo z]]
+      [upper [[pivot u64]] [select] [big hi lower_bound]]
+    ] [return_entry ret [pivot]]]
+  ]]
+  [fn rank_swap [ptr u64 ptr u64] [] rank_swap_contract [
+    [entry [[p ptr] [i u64] [a ptr] [value u64]] [
+      [other [[b ptr]] [call rank_at] [p i]]
+      [read [[x u64]] [load u64] [b]]
+      [write_left [] [store u64] [a x]]
+      [write_right [] [store u64] [b value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn rank_partition [ptr u64 u64] [u64 u64] rank_partition_contract [
+    [entry [[p ptr] [n u64] [pivot u64]] [] [to_entry go [scan [p pivot [u64 '0'] [u64 '0'] n]]]]
+    [scan [[p ptr] [pivot u64] [lo u64] [i u64] [hi u64]] [
+      [more [[active bool]] [lt] [i hi]]
+    ] [check_scan if active [probe [p pivot lo i hi]] [done [lo hi]]]]
+    [probe [[p ptr] [pivot u64] [lo u64] [i u64] [hi u64]] [
+      [address [[a ptr]] [call rank_at] [p i]]
+      [key [[x u64]] [load u64] [a]]
+      [before [[smaller bool]] [lt] [x pivot]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+    ] [check_probe if smaller [left [p pivot lo i hi next a x]] [not_small [p pivot lo i hi next a x]]]]
+    [left [[p ptr] [pivot u64] [lo u64] [i u64] [hi u64] [next u64] [a ptr] [x u64]] [
+      [include [[start u64]] [add] [lo [u64 '1']]]
+      [moving [[gap bool]] [lt] [lo i]]
+    ] [check_left if gap [take [p pivot lo hi next a x start]] [scan [p pivot start next hi]]]]
+    [take [[p ptr] [pivot u64] [lo u64] [hi u64] [next u64] [a ptr] [x u64] [start u64]] [
+      [place [] [call rank_swap] [p lo a x]]
+    ] [to_take go [scan [p pivot start next hi]]]]
+    [not_small [[p ptr] [pivot u64] [lo u64] [i u64] [hi u64] [next u64] [a ptr] [x u64]] [
+      [after [[larger bool]] [lt] [pivot x]]
+    ] [check_not_small if larger [right [p pivot lo i hi a x]] [scan [p pivot lo next hi]]]]
+    [right [[p ptr] [pivot u64] [lo u64] [i u64] [hi u64] [a ptr] [x u64]] [
+      [decrease [[stop u64]] [sub] [hi [u64 '1']]]
+      [exclude [] [call rank_swap] [p stop a x]]
+    ] [to_right go [scan [p pivot lo i stop]]]]
+    [done [[lo u64] [hi u64]] [] [return_done ret [lo hi]]]
+  ]]
+  [fn rank_find [ptr u64 u64] [u64] rank_find_contract [
+    [entry [[p ptr] [n u64] [k u64]] [
+      [budget [[limit u64]] [mul] [n [u64 '3']]]
+    ] [to_entry go [seek [p n k limit]]]]
+    [seek [[p ptr] [n u64] [k u64] [limit u64]] [
+      [single [[one bool]] [eq] [n [u64 '1']]]
+    ] [check_seek if one [read [p k]] [bound [p n k limit]]]]
+    [bound [[p ptr] [n u64] [k u64] [limit u64]] [
+      [enough [[room bool]] [le] [n limit]]
+    ] [check_bound if room [divide [p n k limit]] [fallback [p n k]]]]
+    [fallback [[p ptr] [n u64] [k u64]] [
+      [order [[status u16]] [call sort_u64] [p n n]]
+    ] [to_fallback go [read [p k]]]]
+    [read [[p ptr] [k u64]] [
+      [address [[a ptr]] [call rank_at] [p k]]
+      [value [[selected u64]] [load u64] [a]]
+    ] [return_read ret [selected]]]
+    [divide [[p ptr] [n u64] [k u64] [limit u64]] [
+      [choose [[pivot u64]] [call rank_pivot] [p n]]
+      [partition [[lo u64] [hi u64]] [call rank_partition] [p n pivot]]
+      [charge [[remaining u64]] [sub] [limit n]]
+      [before [[left bool]] [lt] [k lo]]
+    ] [check_divide if left [seek [p lo k remaining]] [upper [p n k remaining hi pivot]]]]
+    [upper [[p ptr] [n u64] [k u64] [remaining u64] [hi u64] [pivot u64]] [
+      [equal [[middle bool]] [lt] [k hi]]
+    ] [check_upper if middle [found [pivot]] [suffix [p n k remaining hi]]]]
+    [suffix [[p ptr] [n u64] [k u64] [remaining u64] [hi u64]] [
+      [skip [[q ptr]] [call rank_at] [p hi]]
+      [size [[m u64]] [sub] [n hi]]
+      [relative [[j u64]] [sub] [k hi]]
+    ] [to_suffix go [seek [q m j remaining]]]]
+    [found [[pivot u64]] [] [return_found ret [pivot]]]
+  ]]
+  [fn select_nth_u64 [ptr u64 u64 u64] [u16 u64] select_nth_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64]] [
+      [shape [[valid bool]] [call rank_shape] [c n]]
+    ] [check_entry if valid [bounds [p n k]] [fail [[u16 '3']]]]]
+    [bounds [[p ptr] [n u64] [k u64]] [
+      [rank [[present bool]] [lt] [k n]]
+    ] [check_bounds if present [choose [p n k]] [fail [[u16 '1']]]]]
+    [choose [[p ptr] [n u64] [k u64]] [
+      [selection [[value u64]] [call rank_find] [p n k]]
+    ] [return_choose ret [[u16 '0'] value]]]
+    [fail [[s u16]] [] [return_fail ret [s [u64 '0']]]]
+  ]]
+  [fn partial_sort_u64 [ptr u64 u64 u64] [u16] partial_sort_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64]] [
+      [shape [[valid bool]] [call rank_shape] [c n]]
+    ] [check_entry if valid [bounds [p n k]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3']]]]
+    [bounds [[p ptr] [n u64] [k u64]] [
+      [prefix [[fits bool]] [le] [k n]]
+    ] [check_bounds if fits [size [p n k]] [missing []]]]
+    [missing [] [] [return_missing ret [[u16 '1']]]]
+    [size [[p ptr] [n u64] [k u64]] [
+      [partial [[short bool]] [lt] [k n]]
+      [some [[nonzero bool]] [lt] [[u64 '0'] k]]
+      [select [[needed bool]] [and] [short nonzero]]
+    ] [check_size if needed [split [p n k]] [order [p k]]]]
+    [split [[p ptr] [n u64] [k u64]] [
+      [last [[i u64]] [sub] [k [u64 '1']]]
+      [partition [[x u64]] [call rank_find] [p n i]]
+    ] [to_split go [order [p k]]]]
+    [order [[p ptr] [k u64]] [
+      [sort [[status u16]] [call sort_u64] [p k k]]
+    ] [return_order ret [status]]]
+  ]]
+  [fn rank_next [ptr u64 u64] [u64] rank_next_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [first [[j u64]] [add] [i [u64 '1']]]
+      [address [[a ptr]] [call rank_at] [p j]]
+      [read [[initial u64]] [load u64] [a]]
+    ] [to_entry go [scan [p n j initial]]]]
+    [scan [[p ptr] [n u64] [j u64] [best u64]] [
+      [next [[k u64]] [add] [j [u64 '1']]]
+      [remaining [[more bool]] [lt] [k n]]
+    ] [check_scan if more [probe [p n k best]] [done [best]]]]
+    [probe [[p ptr] [n u64] [k u64] [best u64]] [
+      [position [[b ptr]] [call rank_at] [p k]]
+      [key [[value u64]] [load u64] [b]]
+      [smaller [[less bool]] [lt] [value best]]
+      [minimum [[low u64]] [select] [less value best]]
+    ] [to_probe go [scan [p n k low]]]]
+    [done [[best u64]] [] [return_done ret [best]]]
+  ]]
+  [fn quantile_u64 [ptr u64 u64 u64 u64] [u16 u64 u64] quantile_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [num u64] [den u64]] [
+      [shape [[valid bool]] [call rank_shape] [c n]]
+      [divisor [[nonzero bool]] [lt] [[u64 '0'] den]]
+      [ratio [[fits bool]] [le] [num den]]
+      [fraction [[unit bool]] [and] [nonzero fits]]
+      [check [[ok bool]] [and] [valid unit]]
+    ] [check_entry if ok [size [p n num den]] [fail [[u16 '3']]]]]
+    [size [[p ptr] [n u64] [num u64] [den u64]] [
+      [nonempty [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check_size if any [position [p n num den]] [fail [[u16 '1']]]]]
+    [fail [[status u16]] [] [return_fail ret [status [u64 '0'] [u64 '0']]]]
+    [position [[p ptr] [n u64] [num u64] [den u64]] [
+      [last [[m u64]] [sub] [n [u64 '1']]]
+      [length [[l u128]] [cast u128] [m]]
+      [numerator [[a u128]] [cast u128] [num]]
+      [denominator [[b u128]] [cast u128] [den]]
+      [weighted [[t u128]] [mul] [l a]]
+      [floor [[q u128]] [div] [t b]]
+      [fractional [[r u128]] [rem] [t b]]
+      [narrow [[i u64]] [cast u64] [q]]
+      [lower [[x u64]] [call rank_find] [p n i]]
+      [exact [[whole bool]] [eq] [r [u128 '0']]]
+    ] [check_position if whole [done [x [u64 '0']]] [interpolate [p n i x r b]]]]
+    [interpolate [[p ptr] [n u64] [i u64] [x u64] [r u128] [b u128]] [
+      [upper [[y u64]] [call rank_next] [p n i]]
+      [distance [[d u64]] [sub] [y x]]
+      [extend [[wide u128]] [cast u128] [d]]
+      [increment [[v u128]] [mul] [wide r]]
+      [integral [[h u128]] [div] [v b]]
+      [remainder [[f u128]] [rem] [v b]]
+      [step [[delta u64]] [cast u64] [h]]
+      [combine [[value u64]] [add] [x delta]]
+      [tail [[rem u64]] [cast u64] [f]]
+    ] [to_interpolate go [done [value rem]]]]
+    [done [[value u64] [rem u64]] [] [return_done ret [[u16 '0'] value rem]]]
+  ]]
+  [fn median_u64 [ptr u64 u64] [u16 u64 u64] median_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [middle [[s u16] [x u64] [r u64]] [call quantile_u64] [p c n [u64 '1'] [u64 '2']]]
+    ] [return_entry ret [s x r]]]
+  ]]
+])

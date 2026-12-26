@@ -1,0 +1,80 @@
+!s1 (name SignedRadix entry parse_i64 decls [
+  [import radix_shape procedure radix_shape_contract]
+  [import u64_width procedure u64_width_contract]
+  [import parse_u64 procedure parse_u64_contract]
+  [import format_u64 procedure format_u64_contract]
+  [fn signed_magnitude [i64] [u64 bool] signed_magnitude_contract [
+    [entry [[v i64]] [
+      [negative [[neg bool]] [lt] [v [i64 '0']]]
+      [extend [[x i128]] [cast i128] [v]]
+      [opposite [[y i128]] [sub] [[i128 '0'] x]]
+      [absolute [[z i128]] [select] [neg y x]]
+      [narrow [[m u64]] [cast u64] [z]]
+    ] [done ret [m neg]]]
+  ]]
+  [fn i64_width [u64 i64] [u64] i64_width_contract [
+    [entry [[base u64] [v i64]] [
+      [magnitude [[m u64] [neg bool]] [call signed_magnitude] [v]]
+      [digits [[d u64]] [call u64_width] [base m]]
+      [valid [[ok bool]] [lt] [[u64 '0'] d]]
+      [minus [[sign bool]] [and] [ok neg]]
+      [size [[extra u64]] [select] [sign [u64 '1'] [u64 '0']]]
+      [total [[n u64]] [add] [d extra]]
+    ] [done ret [n]]]
+  ]]
+  [fn parse_i64 [ptr u64 u64 u64] [u16 i64 u64] parse_i64_contract [
+    [entry [[p ptr] [n u64] [i u64] [base u64]] [
+      [shape [[ok bool]] [call radix_shape] [n i base]]
+    ] [guard if ok [space [p n i base]] [fail [[u16 '3'] i]]]]
+    [space [[p ptr] [n u64] [i u64] [base u64]] [
+      [available [[more bool]] [lt] [i n]]
+    ] [size if more [start [p n i base]] [fail [[u16 '1'] i]]]]
+    [start [[p ptr] [n u64] [i u64] [base u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [first [[b u8]] [load u8] [q]]
+      [minus [[neg bool]] [eq] [b [u8 '45']]]
+      [plus [[pos bool]] [eq] [b [u8 '43']]]
+      [prefix [[sign bool]] [or] [neg pos]]
+      [skip [[k u64]] [add] [i [u64 '1']]]
+      [digits [[a u64]] [select] [sign k i]]
+      [parse [[s u16] [m u64] [j u64]] [call parse_u64] [p n a base]]
+      [parsed [[ok bool]] [eq] [s [u16 '0']]]
+    ] [test if ok [range [i j neg m]] [fail [s i]]]]
+    [range [[i u64] [j u64] [neg bool] [m u64]] [
+      [limit [[top u64]] [select] [neg [u64 '9223372036854775808'] [u64 '9223372036854775807']]]
+      [fits [[ok bool]] [le] [m top]]
+    ] [bound if ok [finish [j neg m]] [fail [[u16 '4'] i]]]]
+    [finish [[j u64] [neg bool] [m u64]] [
+      [widen [[x i128]] [cast i128] [m]]
+      [opposite [[y i128]] [sub] [[i128 '0'] x]]
+      [choose [[z i128]] [select] [neg y x]]
+      [signed [[v i64]] [cast i64] [z]]
+    ] [done ret [[u16 '0'] v j]]]
+    [fail [[s u16] [i u64]] [] [refuse ret [s [i64 '0'] i]]]
+  ]]
+  [fn format_i64 [ptr u64 u64 u64 i64] [u16 u64] format_i64_contract [
+    [entry [[p ptr] [c u64] [i u64] [base u64] [v i64]] [
+      [shape [[ok bool]] [call radix_shape] [c i base]]
+    ] [guard if ok [space [p c i base v]] [fail [[u16 '3'] i]]]]
+    [space [[p ptr] [c u64] [i u64] [base u64] [v i64]] [
+      [available [[more bool]] [lt] [i c]]
+    ] [size if more [start [p c i base v]] [fail [[u16 '2'] i]]]]
+    [start [[p ptr] [c u64] [i u64] [base u64] [v i64]] [
+      [magnitude [[m u64] [neg bool]] [call signed_magnitude] [v]]
+      [skip [[k u64]] [add] [i [u64 '1']]]
+      [reserve [[a u64]] [select] [neg k i]]
+      [digits [[s u16] [j u64]] [call format_u64] [p c a base m]]
+      [fits [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check if ok [prefix [p i j neg]] [fail [s i]]]]
+    [prefix [[p ptr] [i u64] [j u64] [neg bool]] []
+      [sign if neg [minus [p i j]] [finish [j]]]]
+    [minus [[p ptr] [i u64] [j u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [store_sign [] [store u8] [q [u8 '45']]]
+    ] [written go [finish [j]]]]
+    [finish [[j u64]] [] [done ret [[u16 '0'] j]]]
+    [fail [[s u16] [i u64]] [] [refuse ret [s i]]]
+  ]]
+])

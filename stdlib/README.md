@@ -1,12 +1,34 @@
 # Trame standard library
 
+[Compare capabilities and pick the next task](ROADMAP.md) · [Find a Rust, C++ or Python name](CROSSWALK.md) · [Select only the functions you need](SELECTION.md)
+
 The implementations are compact UM-S source files. A caller supplies typed inputs, explicit storage and access rights. The algorithms have no hidden allocator. The library is under development. The independent interpreter checks library contracts on concrete inputs. Native clients exercise the same sources through the self-built compiler. Neither route grants release approval.
 
 | Library | Useful operations | Trame source |
 |---|---|---|
 | [Scanning](bytes/README.md) | Bounded reads, horizontal whitespace, line endings, checked decimal and short words | [scan](bytes/scan.trame) |
+| [Binary fields](binary/README.md) | Big/little-endian integers at widths 1–8 and canonical unsigned LEB128 | [endian](binary/endian.trame), [varint](binary/varint.trame) |
+| [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
+| [Literal patterns and fields](bytes/PATTERN.md) | Linear matching with an explicit overlap policy, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
+| [Address values](identifiers/ADDRESS.md) | Strict IPv4 and IPv6, compressed and mapped text, network ranges and common prefixes | [IPv4](identifiers/ipv4.trame), [IPv6](identifiers/ipv6.trame), [prefixes](identifiers/network.trame) |
+| [Identifiers and URI bytes](identifiers/README.md) | UUID text and layout, strict byte escapes and optional plus policy | [UUID](identifiers/uuid.trame), [percent](identifiers/percent.trame) |
+| [Memory streams](io/README.md) | Explicit seek, bounded delimiter scans, exact or partial read/write, zero-filled growth | [cursor](io/cursor.trame), [transfer](io/stream.trame) |
+| [Argument bytes](io/ARGUMENTS.md) | Argument vectors, end-of-options marker, short clusters, long values and explicit assignments | [arguments](io/arguments.trame) |
+| [Lexical paths](filesystem/README.md) | POSIX and Windows anchors, components, extensions, joins and normalization without filesystem access | [paths](filesystem/path.trame) |
+| [JSON](records/JSON.md) | Strict strings, exact token spans, nonrecursive document grammar with caller stack | [string](records/string.trame), [token](records/token.trame), [document](records/json.trame) |
+| [CSV fields](records/README.md) | Borrowed field scan, CRLF boundaries, doubled quotes, exact sizing, encode and decode | [CSV](records/csv.trame) |
+| [Text](text/README.md) | Strict UTF-8 and UTF-16, resumable conversion, signed and unsigned integers in bases 2–36 | [UTF-8](text/utf8.trame), [UTF-16](text/utf16.trame), [convert](text/transcode.trame), [unsigned](text/integer.trame), [signed](text/signed.trame) |
+| [Reproducible sampling](random/README.md) | Explicit PCG streams, jump ahead, bounded draws and resumable shuffle | [generator](random/pcg.trame), [sampling](random/sample.trame) |
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
+| [Exact arithmetic](numbers/ARITHMETIC.md) | Carry and borrow chains, wide multiply/divide, signed rounding, combinations and rational operations | [limbs](numbers/word.trame), [division](numbers/division.trame), [counts](numbers/combinatorics.trame), [ratios](numbers/ratio.trame) |
+| [Calendar and duration](time/README.md) | Gregorian days, ISO week dates, signed Unix time, fixed offsets and checked nanosecond arithmetic | [civil](time/civil.trame), [clock](time/clock.trame), [duration](time/duration.trame) |
 | [Sequences](collections/README.md) | Vectors, stack, FIFO, double-ended queue and priority queue | [vector](collections/vector.trame), [deque](collections/deque.trame), [heap](collections/heap.trame) |
+| [Layout and slicing](memory/LAYOUT.md) | Record and array padding, reservations, strided spans, intersections and signed slices | [layout](memory/layout.trame), [span](memory/span.trame), [slice](algorithms/slice.trame) |
+| [Byte spans](memory/README.md) | Fill, disjoint copy, overlapping move, first/last search, counting and lexicographic comparison | [storage](memory/bytes.trame), [search](bytes/search.trame) |
+| [Ranges and reductions](algorithms/README.md#ranges-and-reductions) | Chunk and window bounds, strict zip, checked sums, differences, extrema indices and progression fill | [views](algorithms/views.trame), [reduce](algorithms/reduce.trame) |
+| [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
+| [Order statistics](algorithms/STATISTICS.md) | Nth selection, smallest k, exact quantiles, median, mean and checked product/dot | [select](algorithms/select.trame), [fold](algorithms/fold.trame) |
+| [Ordered slices](algorithms/ORDERED.md) | Stable key/payload sort, multiset arithmetic, containment, mismatch, prefix/suffix tests and partition | [merge](algorithms/multiset.trame), [compare](algorithms/compare.trame), [pairs](algorithms/stable.trame) |
 | [Ordered collections](collections/README.md) | Sorted set, lower bounds, ordered key/value lookup, packed bitset and set algebra | [set](collections/vector.trame), [map](collections/ordered_map.trame), [bitset](collections/bitset.trame) |
 | [Hash maps](hash/README.md) | Bounded lookup, replacement, deletion and reuse, including collisions | [linear probing](hash/hash_map.trame), [separate chaining](hash/chain_map.trame) |
 | [Trees](trees/README.md) | Range sums, point changes, ordered search, rotations and deletion | [Fenwick](trees/fenwick.trame), [segment](trees/segment_tree.trame), [treap](trees/treap.trame) |

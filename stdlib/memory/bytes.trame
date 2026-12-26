@@ -1,0 +1,104 @@
+!s1 (name ByteStorage entry move_bytes decls [
+  [fn fill_bytes [ptr u64 u64 u64 u8] [u16] fill_bytes_contract [
+    [entry [[p ptr] [c u64] [i u64] [len u64] [x u8]] [
+      [offset [[valid bool]] [le] [i c]]
+    ] [guard if valid [space [p c i len x]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3']]]]
+    [space [[p ptr] [c u64] [i u64] [len u64] [x u8]] [
+      [available [[room u64]] [sub] [c i]]
+      [fit [[ok bool]] [le] [len room]]
+    ] [size if ok [ready [p i len x]] [short []]]]
+    [short [] [] [full ret [[u16 '2']]]]
+    [ready [[p ptr] [i u64] [len u64] [x u8]] [
+      [past [[end u64]] [add] [i len]]
+    ] [start go [loop [p i end x]]]]
+    [loop [[p ptr] [i u64] [end u64] [x u8]] [
+      [remaining [[more bool]] [lt] [i end]]
+    ] [test if more [emit [p i end x]] [finish []]]]
+    [emit [[p ptr] [i u64] [end u64] [x u8]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [write [] [store u8] [q x]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [repeat go [loop [p j end x]]]]
+    [finish [] [] [done ret [[u16 '0']]]]
+  ]]
+  [fn transfer_shape [u64 u64 u64 u64 u64] [u16] transfer_shape_contract [
+    [entry [[c u64] [i u64] [n u64] [j u64] [len u64]] [
+      [dst [[a bool]] [le] [i c]]
+      [src [[b bool]] [le] [j n]]
+      [offsets [[valid bool]] [and] [a b]]
+    ] [guard if valid [size [c i n j len]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3']]]]
+    [size [[c u64] [i u64] [n u64] [j u64] [len u64]] [
+      [source [[input u64]] [sub] [n j]]
+      [target [[room u64]] [sub] [c i]]
+      [readable [[read bool]] [le] [len input]]
+      [writable [[write bool]] [le] [len room]]
+      [space [[out u16]] [select] [write [u16 '0'] [u16 '2']]]
+      [status [[s u16]] [select] [read out [u16 '1']]]
+    ] [done ret [s]]]
+  ]]
+  [fn transfer_forward [ptr u64 ptr u64 u64] [] transfer_forward_contract [
+    [entry [[dst ptr] [i u64] [src ptr] [j u64] [len u64]] [
+      [past [[end u64]] [add] [i len]]
+    ] [start go [loop [dst i src j end]]]]
+    [loop [[dst ptr] [i u64] [src ptr] [j u64] [end u64]] [
+      [target_delta [[d i128]] [cast i128] [i]]
+      [target [[p ptr]] [off] [dst d]]
+      [source_delta [[e i128]] [cast i128] [j]]
+      [source [[q ptr]] [off] [src e]]
+      [read [[x u8]] [load u8] [q]]
+      [write [] [store u8] [p x]]
+      [advance_target [[a u64]] [add] [i [u64 '1']]]
+      [advance_source [[b u64]] [add] [j [u64 '1']]]
+      [remaining [[more bool]] [lt] [a end]]
+    ] [repeat if more [loop [dst a src b end]] [finish []]]]
+    [finish [] [] [done ret []]]
+  ]]
+  [fn copy_bytes [ptr u64 u64 ptr u64 u64 u64] [u16] copy_bytes_contract [
+    [entry [[dst ptr] [c u64] [i u64] [src ptr] [n u64] [j u64] [len u64]] [
+      [shape [[s u16]] [call transfer_shape] [c i n j len]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+      [nonempty [[any bool]] [lt] [[u64 '0'] len]]
+      [transfer [[go_on bool]] [and] [ok any]]
+    ] [guard if go_on [copy [dst i src j len]] [finish [s]]]]
+    [copy [[dst ptr] [i u64] [src ptr] [j u64] [len u64]] [
+      [forward [] [call transfer_forward] [dst i src j len]]
+    ] [pass go [finish [[u16 '0']]]]]
+    [finish [[s u16]] [] [done ret [s]]]
+  ]]
+  [fn move_bytes [ptr u64 u64 u64 u64] [u16] move_bytes_contract [
+    [entry [[p ptr] [c u64] [i u64] [j u64] [len u64]] [
+      [shape [[s u16]] [call transfer_shape] [c i c j len]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+      [nonempty [[any bool]] [lt] [[u64 '0'] len]]
+      [transfer [[needed bool]] [and] [ok any]]
+      [same [[equal bool]] [eq] [i j]]
+      [different [[distinct bool]] [inv] [equal]]
+      [work [[go_on bool]] [and] [needed distinct]]
+    ] [guard if go_on [select_order [p i j len]] [finish [s]]]]
+    [select_order [[p ptr] [i u64] [j u64] [len u64]] [
+      [order [[left bool]] [lt] [i j]]
+    ] [direction if left [copy [p i j len]] [reverse [p i j len]]]]
+    [copy [[p ptr] [i u64] [j u64] [len u64]] [
+      [forward [] [call transfer_forward] [p i p j len]]
+    ] [pass go [finish [[u16 '0']]]]]
+    [reverse [[p ptr] [i u64] [j u64] [len u64]] [
+      [target_end [[a u64]] [add] [i len]]
+      [source_end [[b u64]] [add] [j len]]
+    ] [start go [loop [p i a b]]]]
+    [loop [[p ptr] [i u64] [a u64] [b u64]] [
+      [retreat_target [[u u64]] [sub] [a [u64 '1']]]
+      [retreat_source [[v u64]] [sub] [b [u64 '1']]]
+      [target_delta [[d i128]] [cast i128] [u]]
+      [target [[dst ptr]] [off] [p d]]
+      [source_delta [[e i128]] [cast i128] [v]]
+      [source [[src ptr]] [off] [p e]]
+      [read [[x u8]] [load u8] [src]]
+      [write [] [store u8] [dst x]]
+      [remaining [[more bool]] [lt] [i u]]
+    ] [repeat if more [loop [p i u v]] [finish [[u16 '0']]]]]
+    [finish [[s u16]] [] [done ret [s]]]
+  ]]
+])

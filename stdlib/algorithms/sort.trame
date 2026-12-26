@@ -1,0 +1,108 @@
+!s1 (name Sort entry sort_u64 decls [
+  [fn sort_at [ptr u64] [ptr] sort_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [scale [[bytes u64]] [shl] [i [u8 '3']]]
+      [extend [[d i128]] [cast i128] [bytes]]
+      [locate [[q ptr]] [off] [p d]]
+    ] [done ret [q]]]
+  ]]
+  [fn sort_insert [ptr u64 u64] [] sort_insert_contract [
+    [loop [[p ptr] [n u64] [i u64]] [
+      [source [[a ptr]] [call sort_at] [p i]]
+      [read [[x u64]] [load u64] [a]]
+    ] [start go [seek [p n i i a x]]]]
+    [seek [[p ptr] [n u64] [i u64] [j u64] [hole ptr] [x u64]] [
+      [previous [[k u64]] [sub] [j [u64 '1']]]
+      [address [[b ptr]] [call sort_at] [p k]]
+      [value [[y u64]] [load u64] [b]]
+      [before [[less bool]] [lt] [x y]]
+    ] [compare if less [move [p n i k hole b x y]] [fill [p n i hole x]]]]
+    [move [[p ptr] [n u64] [i u64] [k u64] [hole ptr] [b ptr] [x u64] [y u64]] [
+      [shift [] [store u64] [hole y]]
+      [first [[zero bool]] [eq] [k [u64 '0']]]
+    ] [repeat if zero [fill [p n i b x]] [seek [p n i k b x]]]]
+    [fill [[p ptr] [n u64] [i u64] [hole ptr] [x u64]] [
+      [put [] [store u64] [hole x]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [room [[more bool]] [lt] [j n]]
+    ] [advance if more [loop [p n j]] [end []]]]
+    [end [] [] [done ret []]]
+  ]]
+  [fn sort_sift [ptr u64 u64 u64] [] sort_sift_contract [
+    [loop [[p ptr] [n u64] [i u64] [x u64]] [
+      [twice [[v u64]] [add] [i i]]
+      [first [[l u64]] [add] [v [u64 '1']]]
+      [inside [[child bool]] [lt] [l n]]
+      [target [[hole ptr]] [call sort_at] [p i]]
+    ] [test if child [left [p n hole x l]] [fill [hole x]]]]
+    [left [[p ptr] [n u64] [hole ptr] [x u64] [l u64]] [
+      [locate [[a ptr]] [call sort_at] [p l]]
+      [read [[y u64]] [load u64] [a]]
+      [second [[r u64]] [add] [l [u64 '1']]]
+      [pair [[has bool]] [lt] [r n]]
+    ] [check if has [right [p n hole x l y r]] [chosen [p n hole x l y]]]]
+    [right [[p ptr] [n u64] [hole ptr] [x u64] [l u64] [y u64] [r u64]] [
+      [locate_right [[b ptr]] [call sort_at] [p r]]
+      [read_right [[z u64]] [load u64] [b]]
+      [larger [[greater bool]] [lt] [y z]]
+      [index [[j u64]] [select] [greater r l]]
+      [key [[w u64]] [select] [greater z y]]
+    ] [choose go [chosen [p n hole x j w]]]]
+    [chosen [[p ptr] [n u64] [hole ptr] [x u64] [j u64] [y u64]] [
+      [before [[less bool]] [lt] [x y]]
+    ] [compare if less [move [p n hole x j y]] [fill [hole x]]]]
+    [move [[p ptr] [n u64] [hole ptr] [x u64] [j u64] [y u64]] [
+      [shift [] [store u64] [hole y]]
+    ] [again go [loop [p n j x]]]]
+    [fill [[hole ptr] [x u64]] [
+      [put [] [store u64] [hole x]]
+    ] [done ret []]]
+  ]]
+  [fn sort_u64 [ptr u64 u64] [u16] sort_u64_contract [
+    [entry [[p ptr] [c u64] [n u64]] [
+      [extent [[ok bool]] [le] [c [u64 '2305843009213693951']]]
+      [prefix [[fits bool]] [le] [n c]]
+      [both [[valid bool]] [and] [ok fits]]
+    ] [guard if valid [size [p n]] [bad []]]]
+    [bad [] [] [refuse ret [[u16 '3']]]]
+    [size [[p ptr] [n u64]] [
+      [short [[tiny bool]] [le] [n [u64 '1']]]
+    ] [test if tiny [end []] [first [p n]]]]
+    [first [[p ptr] [n u64]] [
+      [read [[x u64]] [load u64] [p]]
+    ] [start go [scan [p n [u64 '1'] x]]]]
+    [scan [[p ptr] [n u64] [i u64] [prev u64]] [
+      [probe [[a ptr]] [call sort_at] [p i]]
+      [current [[x u64]] [load u64] [a]]
+      [order [[less bool]] [lt] [x prev]]
+    ] [inversion if less [select_sort [p n i]] [advance [p n i x]]]]
+    [advance [[p ptr] [n u64] [i u64] [x u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [room [[more bool]] [lt] [j n]]
+    ] [repeat if more [scan [p n j x]] [end []]]]
+    [select_sort [[p ptr] [n u64] [i u64]] [
+      [threshold [[small bool]] [le] [n [u64 '16']]]
+      [half [[m u64]] [lsr] [n [u8 '1']]]
+    ] [choose if small [insert [p n i]] [heapify [p n m]]]]
+    [insert [[p ptr] [n u64] [i u64]] [
+      [insertion [] [call sort_insert] [p n i]]
+    ] [finish go [end []]]]
+    [heapify [[p ptr] [n u64] [past u64]] [
+      [prior [[i u64]] [sub] [past [u64 '1']]]
+      [locate [[a ptr]] [call sort_at] [p i]]
+      [value [[x u64]] [load u64] [a]]
+      [build [] [call sort_sift] [p n i x]]
+      [root [[zero bool]] [eq] [i [u64 '0']]]
+    ] [built if zero [drain [p n]] [heapify [p n i]]]]
+    [drain [[p ptr] [n u64]] [
+      [last [[i u64]] [sub] [n [u64 '1']]]
+      [target [[a ptr]] [call sort_at] [p i]]
+      [removed [[x u64]] [load u64] [a]]
+      [max [[top u64]] [load u64] [p]]
+      [put [] [store u64] [a top]]
+      [sift [] [call sort_sift] [p i [u64 '0'] x]]
+      [remain [[more bool]] [lt] [[u64 '1'] i]]
+    ] [again if more [drain [p i]] [end []]]]
+    [end [] [] [done ret [[u16 '0']]]]
+  ]]
+])
