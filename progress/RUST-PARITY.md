@@ -26,6 +26,8 @@ bad rows and can be upgraded independently by a second project.
 on Windows and Linux. In parallel, make independently checked incremental
 builds fast for multiple agents. Aim to beat Rust first on **time and cost
 to a verified change**, not on the number of language features.
+The [mathematical verification milestone](#3a-mathematical-verification)
+sets the build speed, safety and runtime targets for that comparison.
 
 [Scorecard](#scorecard) · [Verification and performance](#what-can-actually-be-claimed) · [Roadmap](#roadmap) · [Acceptance workloads](#how-to-decide-when-trame-has-caught-up)
 
@@ -354,6 +356,62 @@ Rust baseline on each claimed build cell, with uncertainty reported, no
 throughput regression and all correctness controls passing. Publish misses
 and full verification latency separately. A failure to meet a budget is
 not permission to skip replay.
+
+### 3a. Mathematical verification
+
+**Goal, not a result:** compile faster than Rust while proving stronger
+safety properties with **zero runtime overhead from verification**.
+Require all three on the same program, contract, target and build. Start
+with incremental edits; qualify clean builds and releases separately.
+
+#### Build the verifier
+
+1. **Prove 32- and 64-bit arithmetic without enumerating inputs.** Start
+   with signed and unsigned UM-S operations and branches. Track ranges and
+   known bits, then try linear arithmetic and symbolic path conditions.
+   Use exact bit-vector reasoning where integer bounds are insufficient.
+   Distinguish checked and wrapping operations; cover overflow, division,
+   shifts, casts and every fault path. Keep exhaustive UM16 replay.
+2. **Extend proofs to memory and loops.** For the [guarded store](../examples/put.trame),
+   prove that every index below 2048 selects a live, writable byte under
+   the buffer contract and that all other indices cause no write. Check
+   the caller's obligations too. Add initialization, ownership transfers,
+   loop invariants and induction, then functional postconditions and
+   termination where required. Treat suggested invariants as untrusted.
+3. **Reuse facts without trusting the optimizer.** Share a typed program
+   graph between proof search and optimization. Remove a guard only after
+   proving it redundant for the full admitted domain. Apply milestone 3's
+   dependency tracking to parallel proof search and certificate reuse.
+   Reprove changed bodies. Reuse caller proofs only if every dependency
+   they relied on remains valid, including any inlined code.
+4. **Check the delivered program independently.** Build on the existing
+   [derivation kernel](../bootstrap/recovery/trame/proof_kernel.trame) and
+   [partial proof library](../proofs/compiler/README.md). The checker
+   must derive all obligations from the bound originals, validate each
+   certificate and verify lowering and optimization against the exact
+   final bytes. A checked counterexample refutes a claim. Reject invalid
+   evidence; missing proofs, unsupported rules and exhausted budgets stay
+   unresolved. Only complete proofs qualify for verified delivery.
+
+#### Acceptance criteria
+
+- **Faster compilation:** use milestone 3's matched workloads and budgets.
+  Measure from edit to verified executable, including proof generation,
+  checking, linking and final replay. Require lower p95 latency than the
+  corresponding pinned Rust executable build. Report check-only results
+  separately. Never skip obligations to meet a timing target.
+- **Stronger safety:** identify the extra property proved beyond the
+  ordinary safe Rust build for each workload, such as absence of bounds
+  failures for all admitted inputs. Compare Rust with verification tools
+  separately. Require refusal of a changed boundary, omitted fault path,
+  stale certificate and incorrect lowering. Report unresolved cases.
+- **Zero runtime overhead:** keep certificates outside the executable.
+  Compare emitted code and loaded data with a matched build using the
+  same optimizations but no proof instrumentation. Require no proof-only
+  instructions, checks, data, allocations or runtime dependencies. Retain
+  all semantically required guards and fallbacks. Measure execution
+  separately under chapter 8; timing noise alone cannot establish zero
+  overhead.
 
 ### 4. Reach native systems breadth — L2, S4–S8, B6–B8, T2–T3
 
