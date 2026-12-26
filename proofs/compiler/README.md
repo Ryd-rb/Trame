@@ -1,0 +1,201 @@
+# Incremental compiler-proof components
+
+This is a **partial mathematical proof library**, not proved functions, a
+proved compiler, source equivalence or a release certificate. The existing
+Trame `trame.derivation/1` kernel checks the exact compact goal/problem/
+derivation artifacts. These packages do not modify compiler or checker
+executable sources. Root counts are static statements, not coverage counts.
+
+## Current integration bindings
+
+These 48 problem/derivation pairs are metadata-resealed for integration base
+`0508d56fd09ea6967264a962400439b776f1d810` and the owner's selected first-slice
+merge `fd157706c8066fa67481db6b161ee1f0fc7bae74`. This is NOT a fresh execution,
+checker replay or release outcome. Original `6080ea2` provenance, all 119 statements,
+goals, IDs, node bodies and role order are preserved. The historical source-pin
+and checked-result descriptions below describe their original authoring/checks;
+they do not authenticate the current input containers or transfer acceptance.
+
+Current exact disk identities (SHA-256):
+
+| Role/path | Bytes | SHA-256 |
+|---|---:|---|
+| `checker-manifest`: `bootstrap/host/tools.trc` | 42581 | `4e42346968a757df2d1f5082a16d119d3f40f55d9882983175408cfde617cccb` |
+| `compiler-sources`: `compiler.trc` | 33242 | `9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc` |
+| `encoder`: `progress/provisional/self-host/encoder-01/work/encoder.trame` | 11334 | `138b3c33953a5248f78f72c7f522c4f274e76cae563cb94bf9fe79a10f5eeb25` |
+| `scanner`: `stdlib/bytes/scan.trame` | 3850 | `025f6d092519a449b96f4b6b85c26ca58e8158ce750827752f6f58b945423972` |
+
+Only existing input roles were rebound: 48 checker-manifest references and 47
+compiler-sources references. The original encoder-only problem has no compiler-
+sources role, and none was added. All other non-transitive role bytes match their
+original references; scanner and encoder are unchanged. Each derivation changes
+only its final problem Artifact, using the exact new problem bytes/count/hash.
+Original transport and trailing-LF conventions remain in place.
+
+Decimal-loop additionally binds the resealed scanner preguard problem
+(1679 bytes, `b91b054edd213c0021daba9ff0dd3bab99492e50b5fb3611f0285e37349d77ab`)
+and derivation
+(1556 bytes, `b608ae267a827c2ea2ae59220d5ed3c5fe6ccf36a455faad5391fcaa1b6a1fcc`).
+Its preguard goal bytes are unchanged. These references remain explicit linked
+input identities, NOT a kernel import or a discharged decimal-loop hypothesis.
+
+All 801 problem role records and all 48 final problem bindings were compared with
+disk identities during resealing; goal bytes and derivation bytes outside that
+final Artifact were preserved. This metadata audit is not kernel validation or
+source-to-term verification. Fresh owner-run role audit, 119-root replay,
+mutations, generator controls and actual checker/build admission remain required.
+No build, test, generator or checker execution is claimed for this reseal.
+
+The five delivered `reject-*.trc` controls (encoder: two; bytes: three) retain
+their historical mutation bodies and provenance. Only their final problem
+Artifacts are rebound to the corresponding current problems, so stale binding
+must not mask the intended linear, enumeration, substitution or root-order
+rejection. Run these controls against the current problem/goals and require the
+documented refusal. Additional documented mutations use PRIVATE copies of the
+current positive attachment, preserving its current problem binding. No new
+rejection outcome is claimed by this metadata reseal.
+
+## Historical authoring scope
+
+| Slice | Checked static roots | Scope |
+|---|---:|---|
+| [encoder](encoder/README.md) | 12 | Packing-adjacent arithmetic, addresses, edge scans, reserve bounds, header and two dispatch cases |
+| [scanner](scanner/README.md) | 5 | Decimal preguard/thresholds and token append bounds |
+| [bytes](bytes/README.md) | 5 | Four exhaustive Word8 theorems and a composed classifier theorem |
+| [steps](steps/README.md) | 26 | Remaining dispatch/mnemonic cases, symbolic unknown fallback, cursor/control/error selectors |
+| [contracts](contracts/README.md) | 16 | Conditional Nat trace induction, abstract map frames, EOF/control and capacity contracts |
+| [byte-access](byte-access/README.md) | 4 | Conditional allocation/read-grant interval, byte/sentinel separation and other-state map frame |
+| [line-ends](line-ends/README.md) | 1 | Connected two-read line-ending model: exact EOF, beyond EOF, LF, CRLF and rejection cursors |
+| [horizontal](horizontal/README.md) | 9 | Accepted-prefix induction, exact cursor/rank bounds, conditional first stop and EOF partition |
+| [decimal-loop](decimal-loop/README.md) | 7 | Guarded prefix invariant, eager append bounds, first failure, finish and EOF contracts |
+| [token-keys](token-keys/README.md) | 8 | Symbolic fold ranges and length/first-difference separation through five bytes, not arbitrary long-token injectivity |
+| [instruction-flow](instruction-flow/README.md) | 4 | Conditional operand/instruction composition, observable returns and contract nonvacuity |
+| [argument-flow](argument-flow/README.md) | 5 | Thirteen-path control partition/disjointness, pack-entry facts, nonvacuity and missing-separator precedence; not packing correctness |
+| [edge-scan](edge-scan/README.md) | 5 | Decoded-word continuation/rank, prefix induction and conditional first edge/fallthrough error or final-ret success |
+| [compile-loop](compile-loop/README.md) | 8 | Joint count/size induction, prefix/store bounds, first-error precedence and exact terminal size under explicit call/control summaries |
+| [word-frame](word-frame/README.md) | 4 | Allocation/alignment arithmetic, functional byte/word update sequences, rereads and header-last frames |
+
+The original **64 roots are unchanged**. The ten additional aggregate packages
+add **55 roots and 3,362 proof nodes**, for **119 static roots** in total.
+All bind source revision `6080ea2d874b780df47a1633ca994de011b37029`.
+Their selected mathematical statements and explicit hypotheses remain the
+scope of each certificate. Changed source, semantics, selected goals, tools
+or artifact bytes require revalidation; prior checks do not transfer by name.
+
+## Historical verification outcomes
+
+Each of the ten additional packages returned exit 0 with
+`format trame.derivation-result/1`, `status checked`, `released ~`.
+The linked scanner `decimal-preguard` dependency also replayed successfully;
+its universal implication closure remains an explicit decimal-loop
+hypothesis, not a kernel cross-file import.
+
+All ten packages rejected their documented linear mutation with
+`proof.lin` and changed-goal bytes with `proof.problem`.
+Instruction-flow additionally rejected both wrong-offset mutations with
+`proof.inference`: **22 negative controls** across these ten packages.
+These outcomes establish the stated derivations and artifact binding, not
+source execution/refinement, complete compiler coverage or release approval.
+
+## Replay
+
+From the repository root, use an independently admitted current read-only
+checker; its program-specific input pin must be obtained and checked separately.
+The old executable/source-closure digests below are historical, not current pins.
+A quick complete attachment replay in PowerShell is:
+
+```powershell
+$ErrorActionPreference = 'Stop'
+$Checker = 'C:\trusted\recovery-verify.exe' # separately admit this exact tool
+$slices = @(
+    'encoder','scanner','bytes','steps','contracts','byte-access','line-ends',
+    'horizontal','decimal-loop','token-keys','instruction-flow','argument-flow',
+    'edge-scan','compile-loop','word-frame'
+)
+$problems = @($slices | ForEach-Object {
+    Get-ChildItem -LiteralPath (Join-Path 'proofs/compiler' $_) -File -Filter '*problem.trc'
+} | Sort-Object FullName)
+if ($problems.Count -ne 48) { throw "Expected 48 attachments; found $($problems.Count)" }
+$expected = '!1 (format trame.derivation-result/1 released ~ status checked)'
+$completed = 0
+foreach ($problem in $problems) {
+    $stem = $problem.FullName.Substring(0, $problem.FullName.Length - 'problem.trc'.Length)
+    $reply = @(& $Checker derivation $problem.FullName ($stem + 'goals.trc') ($stem + 'derivation.trc'))
+    $code = $LASTEXITCODE
+    $reply # retain actual stdout; stderr remains visible
+    if ($code -ne 0 -or $reply.Count -ne 1 -or $reply[0] -cne $expected) {
+        throw "Replay failed or result differed: $($problem.FullName)"
+    }
+    $completed++
+}
+if ($completed -ne 48) { throw "Incomplete replay: $completed of 48" }
+```
+
+This selects all 48 current pairs only from the 15 listed top-level slice folders,
+including decimal-loop's scanner preguard; it does not recurse into future
+generated goal trees. It refuses missing/extra attachments and any result other
+than the exact checked record with exit 0.
+Require the exact checked/released result for EACH invocation as well as exit 0;
+retain stdout/stderr and the actual tool/input identities. Resolve and hash all
+mapped roles independently before application: the replay command does not by
+itself authenticate the source files named by those role IDs.
+
+Use a separately trusted read-only checker selected as `verify` in the
+frozen `bootstrap/host/tools.trc`. From the repository root, older standalone
+packages use their basename-qualified files:
+
+`recovery-verify derivation PACKAGE.problem.trc PACKAGE.goals.trc PACKAGE.derivation.trc`
+
+The encoder, bytes and all ten additional aggregates use this layout;
+replace DIR with the package directory from the table:
+
+`recovery-verify derivation DIR/problem.trc DIR/goals.trc DIR/derivation.trc`
+
+For decimal-loop, also replay its exact linked dependency:
+
+`recovery-verify derivation proofs/compiler/scanner/decimal-preguard.problem.trc proofs/compiler/scanner/decimal-preguard.goals.trc proofs/compiler/scanner/decimal-preguard.derivation.trc`
+
+Require exit 0 and the compact result
+`!1 (format trame.derivation-result/1 released ~ status checked)`.
+Follow each slice guide's exact scratch-copy derivation mutations, leaving
+positive artifacts unchanged. To repeat a goals-binding control, append one
+LF to a scratch copy of goals.trc and supply it with the unchanged problem
+and derivation; require `proof.problem`. The allowed separator still changes
+the bound bytes. A KEEP recommendation, successful process launch or favorable
+sample is insufficient. Verify exact inputs and retain actual results.
+
+The development checker recorded for the original checks has source-input
+closure `876f84240a9a91b2edaba41ecca90bcfe20dfeeae87d7c8aac4cb3ea0be55a53`
+and SHA-256 `c01f2b385dfae083af462e469f91daad364043fbc19bfa3bc22354cc4af9a36e`.
+Its startup/compiler, host adapters and OS remain explicit trust inputs;
+this digest is not a protected installation or an emitter-correctness proof.
+Resolve and validate the actual checker and immutable input references for
+any replay.
+
+## Local candidate generation
+
+The untrusted [byte certificate generator](generator/README.md) constructs
+the existing five-goal / 1,036-node bytes candidate. Its standalone CLI,
+exact-byte baseline comparison and separately trusted read-only checker
+replay are documented there. Generation adds no checked roots or compiler
+correctness/release claim; independent goal selection remains mandatory.
+
+## Still open
+
+* Independently generated complete compiler obligations from the exact
+  source, contracts, machine semantics and callers. These manually selected
+  mathematical goals cannot replace that generator or fix its own scope.
+* Checked source-to-term correspondence, including word operations, casts,
+  every block/edge/fault and return/error payload. Pure selector/word
+  theorems do not alone establish an executable function's correctness.
+* Establishing the caller and loop invariants for actual executions,
+  discharging the conditional summaries, complete path partitions,
+  readable initialized source bytes, nonwrapping pointers, alignment,
+  allocation extents, ownership/shares and termination/recovery obligations.
+* End-to-end source/encoding refinement, exact UM16 bytes and first errors,
+  complete accepted/rejected input coverage, objective binding and release
+  authority. The reserved complete 32-bit instruction-packing lemma is not
+  implemented in this library.
+
+No open obligation is silently assumed proved or weakened. The library is
+useful only for the exact explicit statements and dependencies it binds.
