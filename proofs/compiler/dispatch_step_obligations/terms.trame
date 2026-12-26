@@ -1,0 +1,112 @@
+!s2 (name DispatchStepTerms decls [
+ [fn ds_v m [c:m total slot] [[return [ss_v c [sub [sub total 1] slot]]]]]
+ [fn ds_match m [c:m map:m x:m y:m] [
+  [let rows [r_refvec c 6 6]] [for i 0 6 [[let a [si_get c x i]] [if [eq i 1] [[set a [ss_expr c 'read' map a]]]] [r_refvec_push c rows [ss_expr c 'eq' a [si_get c y i]]]]]
+  [return [si_join c 'and' rows 0 6]]
+ ]]
+ [fn ds_relation m [c:m r:m s:m t:m] [[return [ss_expr c 'read' r [si_pair c s t]]]]]
+ [fn ds_domains m [c:m prefix:m events suffix:m] [
+  [let out [r_buffer c 1024 4194304]] [ss_text c out '['] [ss_text c out prefix]
+  [for i 0 events [[ss_space c out] [ss_text c out si_event]]] [ss_text c out suffix] [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn ds_first m [c:m done:m event:m first:m] [[return [si_ite c done first [si_ite c [si_terminal c event] event first]]]]]
+ [fn ds_id m [i] [
+  [if [eq i 0] [[return 'dispatch-step.initial-done']]] [if [eq i 1] [[return 'dispatch-step.flag-support']]]
+  [if [eq i 2] [[return 'dispatch-step.dispatch-family']]] [if [eq i 3] [[return 'dispatch-step.family-apply']]]
+  [if [eq i 4] [[return 'dispatch-step.active-observation']]] [if [eq i 5] [[return 'dispatch-step.active-paid']]]
+  [if [eq i 6] [[return 'dispatch-step.done-congruence']]] [if [eq i 7] [[return 'dispatch-step.done-support']]]
+  [if [eq i 8] [[return 'dispatch-step.active-first']]] [if [eq i 9] [[return 'dispatch-step.stutter-observation']]]
+  [if [eq i 10] [[return 'dispatch-step.stutter-paid']]] [if [eq i 11] [[return 'dispatch-step.stutter-first']]]
+  [if [eq i 12] [[return 'dispatch-step.stutter-state']]] [if [eq i 13] [[return 'dispatch-step.stutter-match']]]
+  [require [eq i 14] 4] [return 'dispatch-step.prefix-join']
+ ]]
+ [fn ds_sequent m [c:m pairs:m mode] [
+  [ss_need c [lt mode 15] 'unknown dispatch factor'] [let h [r_refvec c 16 32]] [let d '[]'] [let b '+']
+  [if [eq mode 14] [
+   [let s3 [hd_sequent c pairs 3]] [let s4 [hd_sequent c pairs 4]] [let p [r_parse_document c s3 0 '' -]] [let q [r_parse_document c s4 0 '' -]]
+   [set d [hi_bytes c p [r_child p [r_root p] 0]]] [r_compare_bytes c d [hi_bytes c q [r_child q [r_root q] 0]] 'P111 join domains']
+   [let hp [r_child p [r_root p] 1]] [r_arity p hp 15] [r_compare_bytes c [hi_bytes c p hp] [hi_bytes c q [r_child q [r_root q] 1]] 'P111 join original hypotheses']
+   [for i 0 15 [[r_refvec_push c h [hi_bytes c p [r_child p hp i]]]]]
+   [set b [ss_expr c 'imp' [hi_bytes c p [r_child p [r_root p] 2]] [hi_bytes c q [r_child q [r_root q] 2]]]]
+   [let result [hi_sequent c d h b]] [r_parser_drop p] [r_parser_drop q] [drop s3] [drop s4] [return result]
+  ]]
+  [if [eq mode 0] [
+   [set d '[Bool Bool]'] [r_refvec_push c h [ss_expr c 'eq' '[v 1]' '-']] [r_refvec_push c h [ss_expr c 'eq' '[v 0]' '-']]
+   [set b [ss_expr c 'and' [hc_dec c '[v 1]'] [hc_dec c '[v 0]']]]
+  ]]
+  [if [eq mode 1] [
+   [set d '[Bool [Word 8] [Word 8] Bool Bool Bool Bool]'] [let rows [r_refvec c 6 6]]
+   [for side 0 2 [
+    [let raw [ds_v c 7 [add 1 side]]] [let fault [ds_v c 7 [add 3 [mul side 2]]]] [let halt [ds_v c 7 [add 4 [mul side 2]]]]
+    [r_refvec_push c h [ss_expr c 'imp' '[v 6]' [ss_expr c 'eq' fault [hf_fault c raw]]]]
+    [r_refvec_push c h [ss_expr c 'imp' '[v 6]' [ss_expr c 'eq' halt [hf_halt c raw]]]]
+    [r_refvec_push c rows [hc_dec c fault]] [r_refvec_push c rows [hc_dec c halt]] [r_refvec_push c rows [hc_dec c [ss_expr c 'or' fault halt]]]
+   ]]
+   [set b [ss_expr c 'imp' '[v 6]' [si_join c 'and' rows 0 6]]]
+  ]]
+  [if [eq mode 2] [
+   [set d '[Bool Bool Bool Bool Nat Nat [Word 8]]']
+   [let active [ss_expr c 'and' [si_not c '[v 4]'] [si_not c '[v 3]']]] [let guard [ss_expr c 'and' '[v 6]' [ss_expr c 'and' '[v 5]' active]]]
+   [for side 0 2 [[r_refvec_push c h [ss_expr c 'imp' guard [ss_expr c 'eq' [ds_v c 7 [add 4 side]] [hd_lookup c pairs side '[v 0]' 0 [r_refvec_len pairs]]]]]]]
+   [let rows [r_refvec c 6 6]] [for f 0 6 [[r_refvec_push c rows [ss_expr c 'and' [hd_family c '[v 2]' f] [hd_family c '[v 1]' f]]]]]
+   [set b [ss_expr c 'imp' guard [si_join c 'or' rows 0 6]]]
+  ]]
+  [if [eq mode 3] [
+   [let out [r_buffer c 1024 4194304]] [ss_text c out '[Bool Bool Bool Int Int Int Int [Map [Tuple Int Int] Bool] ']
+   [for i 0 2 [[ss_text c out '[Map [Tuple Int '] [ss_text c out si_event] [ss_text c out '] Int] ']]]
+   [ss_text c out '[Map Nat Nat] '] [ss_text c out si_event] [ss_space c out] [ss_text c out si_event] [ss_text c out ']'] [set d [r_buffer_finish c out]]
+   [let q '[v 12]'] [let r '[v 5]'] [let x '[v 1]'] [let y '[v 0]'] [let active [ss_expr c 'and' [si_not c '[v 11]'] [si_not c '[v 10]']]]
+   [let rel [ds_relation c r '[v 9]' '[v 8]']] [let rs [ss_expr c 'eq' '[v 7]' [ss_expr c 'read' '[v 4]' [si_pair c '[v 9]' x]]]]
+   [let rt [ss_expr c 'eq' '[v 6]' [ss_expr c 'read' '[v 3]' [si_pair c '[v 8]' y]]]] [let result [ss_expr c 'and' [ds_relation c r '[v 7]' '[v 6]'] [ds_match c '[v 2]' x y]]]
+   [r_refvec_push c h q] [r_refvec_push c h rel] [r_refvec_push c h rs] [r_refvec_push c h rt] [r_refvec_push c h active]
+   [let families [r_refvec c 6 6]] [for f 0 6 [[r_refvec_push c families [ss_expr c 'and' [hd_family c [si_get c x 0] f] [hd_family c [si_get c y 0] f]]]]]
+   [r_refvec_push c h [si_join c 'or' families 0 6]]
+   [for f 0 6 [
+    [let guards [r_refvec c 5 5]] [r_refvec_push c guards q] [r_refvec_push c guards rel] [r_refvec_push c guards rs] [r_refvec_push c guards rt]
+    [r_refvec_push c guards [ss_expr c 'and' active [r_refvec_get c families f]]]
+    [r_refvec_push c h [ss_expr c 'imp' [si_join c 'and' guards 0 5] result]]
+   ]]
+   [set b result]
+  ]]
+  [if [either [eq mode 4] [eq mode 9]] [
+   [set d [ds_domains c 'Bool Bool Int Int' 2 '']] [let ds '[v 5]'] [let dt '[v 4]'] [let os '[v 3]'] [let ot '[v 2]'] [let x '[v 1]'] [let y '[v 0]']
+   [r_refvec_push c h [ss_expr c 'eq' os ot]]
+   [if [eq mode 4] [[r_refvec_push c h [ss_expr c 'and' [si_not c ds] [si_not c dt]]] [r_refvec_push c h [ss_expr c 'eq' [si_get c x 2] [si_get c y 2]]]] [
+    [r_refvec_push c h ds] [r_refvec_push c h dt]
+   ]]
+   [set b [ss_expr c 'eq' [si_ite c ds os [si_get c x 2]] [si_ite c dt ot [si_get c y 2]]]]
+  ]]
+  [if [either [eq mode 5] [eq mode 10]] [
+   [set d '[Bool Bool Nat Nat]'] [r_refvec_push c h [ss_expr c 'eq' '[v 1]' '[v 0]']]
+   [if [eq mode 5] [[r_refvec_push c h [ss_expr c 'and' [si_not c '[v 3]'] [si_not c '[v 2]']]]] [[r_refvec_push c h '[v 3]'] [r_refvec_push c h '[v 2]']]]
+   [set b [ss_expr c 'eq' [si_ite c '[v 3]' '[v 1]' '[succ [v 1]]'] [si_ite c '[v 2]' '[v 0]' '[succ [v 0]]']]]
+  ]]
+  [if [eq mode 6] [
+   [set d '[Bool Bool Bool Bool Bool Bool]'] [r_refvec_push c h [ss_expr c 'eq' '[v 5]' '[v 4]']] [r_refvec_push c h [ss_expr c 'eq' '[v 3]' '[v 1]']] [r_refvec_push c h [ss_expr c 'eq' '[v 2]' '[v 0]']]
+   [set b [ss_expr c 'eq' [ss_expr c 'or' '[v 5]' [ss_expr c 'or' '[v 3]' '[v 2]']] [ss_expr c 'or' '[v 4]' [ss_expr c 'or' '[v 1]' '[v 0]']]]]
+  ]]
+  [if [eq mode 7] [[set d '[Bool Bool]'] [r_refvec_push c h [hc_dec c '[v 1]']] [r_refvec_push c h [hc_dec c '[v 0]']] [set b [hc_dec c [ss_expr c 'or' '[v 1]' '[v 0]']]]]]
+  [if [either [eq mode 8] [eq mode 11]] [
+   [set d [ds_domains c 'Bool' 2 '']] [let done '[v 2]'] [let event '[v 1]'] [let first '[v 0]'] [let updated [ds_first c done event first]]
+   [if [eq mode 8] [
+    [r_refvec_push c h [si_not c done]]
+    [set b [ss_expr c 'imp' [ss_expr c 'or' done [si_terminal c event]] [ss_expr c 'and' [ss_expr c 'eq' updated event] [si_terminal c event]]]]
+   ] [[r_refvec_push c h done] [set b [ss_expr c 'eq' updated first]]]]
+  ]]
+  [if [eq mode 12] [
+   [set d '[[Map [Tuple Int Int] Bool] Int Int Int Int]'] [r_refvec_push c h [ds_relation c '[v 4]' '[v 3]' '[v 2]']]
+   [r_refvec_push c h [ss_expr c 'eq' '[v 1]' '[v 3]']] [r_refvec_push c h [ss_expr c 'eq' '[v 0]' '[v 2]']]
+   [set b [ds_relation c '[v 4]' '[v 1]' '[v 0]']]
+  ]]
+  [if [eq mode 13] [
+   [set d [ds_domains c '[Map Nat Nat]' 4 '']] [r_refvec_push c h [ss_expr c 'eq' '[v 3]' '[v 1]']] [r_refvec_push c h [ss_expr c 'eq' '[v 2]' '[v 0]']]
+   [r_refvec_push c h [ds_match c '[v 4]' '[v 1]' '[v 0]']] [set b [ds_match c '[v 4]' '[v 3]' '[v 2]']]
+  ]]
+  [return [hi_sequent c d h b]]
+ ]]
+ [fn ds_goal m [c:m pairs:m mode] [
+  [let seq [ds_sequent c pairs mode]] [let p [r_parse_document c seq 0 '' -]] [r_arity p [r_root p] 3]
+  [let canonical [hi_bytes c p [r_root p]]] [r_compare_bytes c seq canonical 'canonical factor D/H/B'] [r_parser_drop p] [drop canonical]
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 ['] [ss_text c out [hc_root c [ds_id mode] seq]] [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+])
