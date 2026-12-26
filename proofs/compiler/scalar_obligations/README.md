@@ -9,20 +9,32 @@ because this tool is installed again.
 This source-only component requires fresh installation validation.
 No proofs, new kernel rules, producer imports or release authority.
 
-## Current installation binding (P218)
+## Current installation binding (P236)
 
 The independently hashed current `compiler.trc` is 33242 bytes, SHA-256:
 
 ```text
-7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7
+88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18
 ```
 
-Static byte/hash review matched all 250 ordered manifest rows to the installed
-module files (3221299 module bytes total); both declared tool closures and the
-four changed recovery files were also hashed. This refresh changes compiler
-pe/startup/invoke/files and recovery file_services/pe/pe_container/
-control_package_legacy. The metadata rebind establishes no semantics, ABI or
-implementation correctness for those changes.
+Static byte/hash review matched all 250 ordered manifest rows to installed files
+(3290127 module bytes total). Both declared tool closures were hashed; their local
+manifests and the four bound systems/typed-format/kernel/compact references retain
+their P218 identities. This Linux product-support refresh establishes no new
+semantic, ABI, platform-support or proof result for these components.
+
+The main `bootstrap/host/tools.trc` installation identity is 42803 bytes, SHA-256
+`c7e5862785fce1e948abd6baf87cb6a789debe4dab174f21117fc55b0c42a34a`.
+This is installation context, not either component's standalone build manifest
+or an executable/packet pin. Continue to use the copied local manifest below
+and independently selected current program/profile input pins.
+
+Historical P218 used compiler manifest
+`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`,
+33242 bytes, with a static match of 250 module rows totaling 3221299 module bytes.
+That refresh changed compiler pe/startup/invoke/files and recovery
+file_services/pe/pe_container/control_package_legacy. Those identities and static
+disclosures remain scoped to P218 and do not validate this installation.
 
 Historical P191 installed manifest identity was
 `9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc`;

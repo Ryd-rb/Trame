@@ -9,9 +9,10 @@ executable sources. Root counts are static statements, not coverage counts.
 ## Current integration bindings
 
 These 48 static problem/derivation pairs are metadata-refreshed for integration
-base `1c4aebb29ced3bb00a447dc2ee8ceb2a85031873`. This updates the earlier reseal
-for base `0508d56fd09ea6967264a962400439b776f1d810` and selected first-slice merge
-`fd157706c8066fa67481db6b161ee1f0fc7bae74`; those identities remain historical.
+base `c3779dfdde8bac38ef7cd89cde3a167e1ae00200`. The earlier refresh for
+`1c4aebb29ced3bb00a447dc2ee8ceb2a85031873` and reseal for base
+`0508d56fd09ea6967264a962400439b776f1d810` with selected first-slice merge
+`fd157706c8066fa67481db6b161ee1f0fc7bae74` remain historical.
 This is NOT a fresh execution, checker replay or release outcome. Original
 `6080ea2` provenance, all 119 statements, goals, IDs, node bodies and role order
 are preserved. Historical source pins and checked-result descriptions below
@@ -22,23 +23,23 @@ Current exact disk identities (SHA-256):
 
 | Role/path | Bytes | SHA-256 |
 |---|---:|---|
-| `checker-manifest`: `bootstrap/host/tools.trc` | 42581 | `4e42346968a757df2d1f5082a16d119d3f40f55d9882983175408cfde617cccb` |
-| `compiler-sources`: `compiler.trc` | 33242 | `7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7` |
+| `checker-manifest`: `bootstrap/host/tools.trc` | 42803 | `c7e5862785fce1e948abd6baf87cb6a789debe4dab174f21117fc55b0c42a34a` |
+| `compiler-sources`: `compiler.trc` | 33242 | `88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18` |
 | `encoder`: `progress/provisional/self-host/encoder-01/work/encoder.trame` | 11334 | `138b3c33953a5248f78f72c7f522c4f274e76cae563cb94bf9fe79a10f5eeb25` |
 | `scanner`: `stdlib/bytes/scan.trame` | 3850 | `025f6d092519a449b96f4b6b85c26ca58e8158ce750827752f6f58b945423972` |
 
-This refresh rebinds the 47 existing compiler-sources references. The original
-encoder-only problem has no compiler-sources role, and none was added; that
-problem/derivation pair is unchanged. All 48 checker-manifest references and
-all other non-transitive role bytes match their prior references; scanner and
-encoder are unchanged. Each changed derivation changes ONLY its final problem
-Artifact to the exact new problem byte count/hash. Original transport and
-trailing-LF conventions remain in place.
+This refresh rebinds all 48 checker-manifest references and the 47 existing
+compiler-sources references. The original encoder-only problem has no compiler-
+sources role, and none was added; its checker-manifest binding DOES change.
+All other non-transitive role bytes match their prior references; scanner and
+encoder source bytes are unchanged. Each derivation changes ONLY its final
+problem Artifact to the exact new problem byte count/hash. Original transport
+and trailing-LF conventions remain in place.
 
 Decimal-loop additionally binds the refreshed scanner preguard problem
-(1679 bytes, `55844b95bac855f79fcf3cf044525253a6fa4afb3551909712382afc7e239c28`)
+(1679 bytes, `123c61116a59a210f6cbd68d3a32106408859e48aa587cdd2dbcf70ffa368d3d`)
 and derivation
-(1558 bytes, `5497c9e9b140347f8f02041f82588a3789376fff190cb3f55d78ac3f69873dc1`).
+(1558 bytes, `02743ea4aea98958d790332730b20ac3084b8425490b230fbeaaee137d2c8406`).
 Its preguard goal bytes are unchanged. These references remain explicit linked
 input identities, NOT a kernel import or a discharged decimal-loop hypothesis.
 
@@ -49,12 +50,9 @@ validation or source-to-term verification. Fresh owner-run role audit, 119-root
 replay, mutations, generator controls and actual checker/build admission remain
 required. No build, test, generator or checker execution is claimed here.
 
-The five delivered `reject-*.trc` controls (encoder: two; bytes: three) retain
-all historical mutation bodies and provenance. The three bytes controls now
-bind the exact refreshed `bytes/problem.trc`; the encoder controls are unchanged
-because their problem is unchanged. Only the bytes controls' final problem
-Artifacts were updated; no negative proof body or goal was altered.
-
+All five delivered `reject-*.trc` controls (encoder: two; bytes: three) now bind
+their exact refreshed problem bytes. ONLY their final problem Artifacts changed;
+all historical negative mutation bodies, goals and provenance are preserved.
 Run all five against their corresponding current problem/goals and require the
 documented linear, enumeration, substitution or root-order refusal. A stale-
 binding refusal must NOT count as the intended negative result. Additional

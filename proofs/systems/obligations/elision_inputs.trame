@@ -1,0 +1,40 @@
+!s2 (name ArithmeticElisionInputs decls [
+ [const el_profile '!1 (format trame.elision-semantics/1 profile trame.elision/1 revision checked-wrap-20261226-1 originalProfiles [trame.arithmetic/1 trame.arithmetic/2] transformation all-checked-add-sub-mul-to-matching-wrap edits bare-opcode-w-insertion integers [8 16 32 64 128] modulo congruent-representatives-distance/1 observations word-kind-values-committed-ticks result non-releasing kernel trame.derivation/1 evidence unique-sequents/1)']
+ [fn el_operation b [operation:m] [[return [either [r_bytes_equal operation 'elide-generate'] [either [r_bytes_equal operation 'elide-check'] [r_bytes_equal operation 'elide-controls']]]]]]
+ [fn el_new m [s:m] [[let e [r_refs [getm s 0] 7]] [putm e 0 s] [putm e 4 [r_refvec [getm s 0] 0 512]] [return e]]]
+ [fn el_need_source v [s:m program:m raw:m] [
+  [let c [getm s 0]] [r_need c [both [ge [len raw] 4] [eq [compare raw 0 '!s1' 0 3] [cast i64 0]]] r_unsupported 0 0 'elision: only original single-module !s1 source is supported']
+  [ao_need s [eq [r_refvec_len [getm program 3]] 1] 'elision: exactly one source module required'] [let entry [r_function program [get64 [getm program 6] 0]]]
+  [ao_need s [eq [len [getm entry 3]] 0] 'elision: selected Windows entry must have no inputs'] [ret]
+ ]]
+ [fn el_revalidate v [e:m] [[let s [getm e 0]] [ao_revalidate s] [if [ne [getm e 3] nil] [[r_package_revalidate [getm s 0] [getm e 3]]]] [ret]]]
+ [fn el_load m [c:m original:m contract:m product:m replacement:m replacementProduct:m runtime:m] [
+  [r_need c [both [not [r_bytes_equal product '-']] [not [r_bytes_equal replacementProduct '-']]] r_unsupported 0 0 'elision: both complete windows-x64 products are mandatory']
+  [let s nil] [if [a2_version c contract] [[set s [a2_load c original contract product runtime]]] [[set s [ao_load c original contract product runtime]]]]
+  [let e [el_new s]] [let raw [getm [r_refvec_get c [getm s 9] 0] 1]] [el_need_source s [getm s 2] raw]
+  [let changed [ao_capture s replacement 'replacement' ao_limit]] [let lengths [r_alloc c 8]] [put64 lengths 0 [len changed]] [putm e 2 lengths] [putm e 1 [r_source_decode c changed lengths]] [el_need_source s [getm e 1] changed]
+  [el_structure e raw changed]
+  [putm e 3 [r_package_read c replacementProduct]] [let options [r_refs c 7]] [putm options 0 'windows-x64'] [putm options 1 replacement] [putm options 2 replacementProduct]
+  [let checked [r_source_bound c options]] [drop options] [el_revalidate e] [return e]
+ ]]
+ [fn el_package_artifacts v [s:m out:m package:m prefix:m] [
+  [let c [getm s 0]] [let names [getm package 1]] [let members [getm package 2]]
+  [for i 0 11 [
+   [let name 'manifest.trc'] [if [lt i 10] [[set name [getm names i]]]] [let role [r_buffer c 64 256]] [r_buffer_text c role prefix]
+   [for j 0 [len name] [[let byte [get8 name j]] [r_buffer_byte c role [select [eq byte 46] 45 byte]]]]
+   [let text [r_buffer_finish c role]] [r_buffer_byte c out 32] [ao_artifact s out text [getm members i]] [drop text]
+  ]] [ret]
+ ]]
+ [fn el_problem m [e:m goals:m scope:m] [
+  [let s [getm e 0]] [let c [getm s 0]] [let out [r_buffer c 8192 ao_limit]] [r_buffer_text c out '!1 ['] [let retained [getm s 9]]
+  [for i 0 [r_refvec_len retained] [[if [gt i 0] [[r_buffer_byte c out 32]]] [let file [r_refvec_get c retained i]] [ao_artifact s out [getm file 3] [getm file 1]]]]
+  [r_buffer_byte c out 32] [ao_artifact s out 'semantics' el_profile] [r_buffer_byte c out 32] [ao_artifact s out 'original-semantics' [select [a2_active s] a2_profile ao_profile]]
+  [r_buffer_byte c out 32] [ao_artifact s out 'original-scope' [getm e 5]] [r_buffer_byte c out 32] [ao_artifact s out 'scope' scope]
+  [el_package_artifacts s out [getm s 10] 'original-target-'] [el_package_artifacts s out [getm e 3] 'replacement-target-']
+  [r_buffer_byte c out 32] [ao_artifact s out 'goals' goals] [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+ [fn el_drop v [e:m files:m] [
+  [let s [getm e 0]] [r_program_drop [getm e 1]] [drop [getm e 2]] [if [ne [getm e 3] nil] [[r_package_drop [getm e 3]]]]
+  [let sites [getm e 4]] [for i 0 [r_refvec_len sites] [[drop [r_refvec_get [getm s 0] sites i]]]] [r_refvec_drop sites] [drop [getm e 5]] [drop [getm e 6]] [drop e] [ao_state_drop s files] [ret]
+ ]]
+])

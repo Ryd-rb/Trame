@@ -1,0 +1,32 @@
+!s1 (name Slots entry main decls [
+  [fn locate [u64] [u32] position [
+    [start [[packet u64]] [
+      [offset [[low u64]] [and] [packet [u64 '63']]]
+      [count [[shift u8]] [cast u8] [low]]
+      [extract [[part u64]] [lsr] [packet shift]]
+      [byte [[value u64]] [and] [[u64 '255'] part]]
+      [convert [[slot u32]] [cast u32] [value]]
+      [next [[end u32]] [add] [slot [u32 '1']]]
+      [scale [[bytes u32]] [mul] [[u32 '4'] end]]
+      [last [[index u32]] [sub] [bytes [u32 '1']]]
+    ] [done ret [index]]]
+  ]]
+  [fn increment [u8] [u8] nibble [
+    [start [[n u8]] [
+      [mul [[sub u8]] [and] [n [u8 '15']]]
+      [step [[add u8]] [add] [sub [u8 '1']]]
+    ] [done ret [add]]]
+  ]]
+  [fn delta [i8 i8] [i16] difference [
+    [start [[a i8] [b i8]] [
+      [first [[x i16]] [cast i16] [a]]
+      [second [[y i16]] [cast i16] [b]]
+      [distance [[d i16]] [sub] [x y]]
+    ] [done ret [d]]]
+  ]]
+  [fn main [] [u32] index [
+    [start [] [
+      [read [[last u32]] [call locate] [[u64 '10760']]]
+    ] [done ret [last]]]
+  ]]
+])

@@ -370,8 +370,10 @@ known-bit bounds, [countdown induction](../proofs/systems/loops/) and a
 single-buffer guarded store to original UM-S inputs and complete target
 packages. On an exact dependency match the driver can skip
 discovery but still reconstructs obligations and rechecks the proof and
-product. It never reuses a verdict. These are not general ownership
-or compiler-correctness proofs. Formal acceptance and the simultaneous
+product. It never reuses a verdict. Opt-in [arithmetic check removal](../proofs/systems/README.md#checked-arithmetic-elision)
+requires the original all-input proof and a separate transfer proof bound
+to both Windows packages. These are not general ownership or
+compiler-correctness proofs. Formal acceptance and the simultaneous
 performance, safety and runtime criteria below remain open.
 
 #### Build the verifier

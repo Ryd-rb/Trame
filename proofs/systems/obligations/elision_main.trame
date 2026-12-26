@@ -1,0 +1,35 @@
+!s2 (name ArithmeticElisionMain decls [
+ [fn el_reply v [e:m files:m operation:m status:m derivation:m] [
+  [let s [getm e 0]] [let c [getm s 0]] [let out [r_buffer c 2048 8192]] [r_buffer_text c out '!1 (format trame.elision-result/1 operation '] [r_atom c out operation]
+  [r_buffer_text c out ' status '] [r_atom c out status] [r_buffer_text c out ' scope windows-x64 released ~ problem '] [ao_artifact s out 'problem' [getm files 2]] [r_buffer_text c out ' goals '] [ao_artifact s out 'goals' [getm files 0]]
+  [r_buffer_text c out ' scopeRecord '] [ao_artifact s out 'scope' [getm files 1]]
+  [for i 0 4 [[r_buffer_text c out [select [eq i 0] ' source ' [select [eq i 1] ' contract ' [select [eq i 2] ' checker ' ' replacement ']]]] [let file [r_refvec_get c [getm s 9] i]] [ao_artifact s out [getm file 3] [getm file 1]]]]
+  [r_buffer_text c out ' derivation '] [if [eq derivation nil] [[r_buffer_byte c out 126]] [[ao_artifact s out 'derivation' derivation]]]
+  [r_buffer_text c out ' sites '] [r_buffer_nat c out [r_refvec_len [getm e 4]]] [r_buffer_byte c out 41] [let raw [r_buffer_finish c out]] [r_write_text c 1 raw] [drop raw] [ret]
+ ]]
+ [fn el_require_derivation v [s:m path:m] [
+  [ao_need s [not [r_bytes_equal path '-']] 'elision: exact derivation must be freshly verified; no prior-verdict or source-only fallback']
+  [ao_need s [ne [os_kind path] 0] 'elision: derivation input is missing; no evidence fallback'] [ret]
+ ]]
+ [fn el_command u64 [c:m operation:m] [
+  [let argc [os_argc]] [if [r_bytes_equal operation 'elide-controls'] [[r_need c [eq argc 2] r_invalid 0 0 'elide-controls takes no arguments'] [return [el_controls c]]]]
+  [let generate [r_bytes_equal operation 'elide-generate']] [r_need c [eq argc [select generate 8 9]] r_invalid 0 0 'usage: elide-generate ORIGINAL CONTRACT ORIGINAL_PRODUCT REPLACEMENT REPLACEMENT_PRODUCT NEW_DIR; elide-check same inputs DIR DERIVATION']
+  [let runtime [os_self]] [let e [el_load c [os_arg 2] [os_arg 3] [os_arg 4] [os_arg 5] [os_arg 6] runtime]] [drop runtime] [let s [getm e 0]] [let files [el_outputs e]]
+  [if generate [[ao_write_outputs s files [os_arg 7]]] [[ao_compare_outputs s files [os_arg 7]]]]
+  [if [ne [getm s 13] nil] [[el_revalidate e] [el_reply e files operation 'REFUTED' nil] [el_drop e files] [return 7]]]
+  [let derivation nil]
+  [if [not generate] [
+   [ao_need s [both [eq [get64 [getm s 6] 24] 0] [eq [get64 [getm s 6] 40] 0]] 'elision: full original arithmetic, exact-result, nonoverflow or coverage examination remains unresolved']
+   [el_require_derivation s [os_arg 8]]
+   [set derivation [ao_capture s [os_arg 8] 'derivation' ao_limit]] [let checked [r_verify_derivation c [getm files 2] [getm files 0] derivation]] [r_derivation_drop checked] [ao_unique_derivation c derivation]
+   [el_revalidate e] [ao_compare_outputs s files [os_arg 7]]
+  ]]
+  [el_revalidate e] [el_reply e files operation [select generate 'OPEN' 'CHECKED'] derivation] [el_drop e files] [return 0]
+ ]]
+ [fn el_diagnostic v [c:m problem:m] [
+  [let fields [getm problem 0]] [let code [ao_problem_exit c problem]] [let part 0] [let offset 0] [if [not [r_m1_problem problem]] [[set part [get64 fields 8]] [set offset [get64 fields 16]]]]
+  [let out [r_buffer c 256 8192]] [r_buffer_text c out '!1 (format trame.elision-result/1 operation '] [r_atom c out [os_arg 1]] [r_buffer_text c out ' scope windows-x64 released ~ status '] [r_buffer_text c out [select [eq code 5] 'UNRESOLVED' 'INVALID']]
+  [r_buffer_text c out ' message '] [r_atom c out [getm problem 2]] [r_buffer_text c out ' part '] [r_buffer_nat c out part] [r_buffer_text c out ' offset '] [r_buffer_nat c out offset] [r_buffer_byte c out 41]
+  [let raw [r_buffer_finish c out]] [r_write_text c 2 raw] [drop raw] [ret]
+ ]]
+])

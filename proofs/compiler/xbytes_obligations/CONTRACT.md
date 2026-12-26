@@ -7,7 +7,7 @@ Subject: `progress/provisional/self-host/compiler-01/work/bytes.trame`,
 `6080ea2d874b780df47a1633ca994de011b37029`. That historical revision is not
 the current whole-checkout identity or proof provenance. The actual current
 `compiler.trc`, SHA256
-`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`,
+`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`,
 selects this exact subject once. Only this folder is mutable for this component.
 The earlier `proofs/compiler/obligations/` is read-only here. Its independent
 source-reader/term/canonical adapters are reused unchanged; no producer
