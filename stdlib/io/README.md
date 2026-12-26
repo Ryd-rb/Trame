@@ -12,6 +12,8 @@ No imports.
 * `cursor_remaining(cap,n,pos) → (s,readable,writable)`. Return max(n−pos,0) and cap−pos, or two zeros on bad metadata.
 * `cursor_until(p,cap,n,pos,delim:u8) → (s,next,seen:bool)`. At or beyond n return 1,pos,false. Otherwise borrow [pos,next) through the first delimiter (seen=true), or up to n if absent. Needs only the scanned bytes readable and initialized. Never reads past the delimiter. Metadata error returns 3,pos,false.
 
+For noncontiguous ranges of one byte buffer see [scatter and gather](VECTORS.md).
+
 ## [Transfer](stream.trame)
 
 Supply [memory operations](../memory/bytes.trame) first. A [selected](../SELECTION.md) read needs `copy_bytes`, resize only `fill_bytes`, and write uses both. Input and output must be disjoint; grant read and initialization for precisely the consumed bytes and write for the produced ones. No destination reads.

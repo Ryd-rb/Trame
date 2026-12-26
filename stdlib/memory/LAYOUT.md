@@ -19,6 +19,8 @@ Start with size 0 and alignment 1. Append three bytes at alignment 1, then five 
 
 For a power of two a, add a−1 then clear the low bits. If the addition wraps, the residue is below a−1: masking gives zero, strictly below the original size. The field end uses a separate carry check; a product of two u64 quantities fits u128 before narrowing. For arbitrary positive multiples use [align_up](../numbers/README.md) instead.
 
+For both ends of a buffer, arbitrary base residues, guarded rewind and prefix checks, see [span and scratch planning](ARENA.md).
+
 ## Bounded byte spans
 
 * `stride_span(n,at,width,count,step) → end` validates the entire view of non-overlapping elements. A start past n, zero width or step below width gives 3 even with zero count. An empty view ends at `at`. Otherwise the exclusive end is `at + (count−1) × step + width`. No padding is required after the last element. An extent beyond n (even beyond u64) gives 2.
