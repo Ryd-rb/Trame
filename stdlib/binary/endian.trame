@@ -1,0 +1,93 @@
+!s1 (name Endian entry read_le decls [
+  [fn endian_shape [u64 u64 u64] [bool] endian_shape_contract [
+    [entry [[n u64] [i u64] [w u64]] [
+      [offset [[index bool]] [le] [i n]]
+      [minimum [[lo bool]] [lt] [[u64 '0'] w]]
+      [maximum [[hi bool]] [le] [w [u64 '8']]]
+      [width [[valid bool]] [and] [lo hi]]
+      [shape [[ok bool]] [and] [index valid]]
+    ] [done ret [ok]]]
+  ]]
+  [fn endian_read [ptr u64 u64 u64 bool] [u16 u64 u64] endian_read_contract [
+    [entry [[p ptr] [n u64] [i u64] [w u64] [le bool]] [
+      [shape [[ok bool]] [call endian_shape] [n i w]]
+    ] [guard if ok [check [p n i w le]] [bad [i]]]]
+    [bad [[i u64]] [] [invalid ret [[u16 '3'] [u64 '0'] i]]]
+    [check [[p ptr] [n u64] [i u64] [w u64] [le bool]] [
+      [available [[room u64]] [sub] [n i]]
+      [fit [[ok bool]] [le] [w room]]
+    ] [size if ok [ready [p i w le]] [short [i]]]]
+    [short [[i u64]] [] [truncated ret [[u16 '1'] [u64 '0'] i]]]
+    [ready [[p ptr] [i u64] [w u64] [le bool]] [
+      [end [[j u64]] [add] [i w]]
+    ] [start go [loop [p i j j le [u64 '0']]]]]
+    [loop [[p ptr] [lo u64] [hi u64] [end u64] [le bool] [v u64]] [
+      [back [[last u64]] [sub] [hi [u64 '1']]]
+      [index [[k u64]] [select] [le last lo]]
+      [extend [[d i128]] [cast i128] [k]]
+      [locate [[q ptr]] [off] [p d]]
+      [read [[b u8]] [load u8] [q]]
+      [digit [[x u64]] [cast u64] [b]]
+      [shift [[h u64]] [shl] [v [u8 '8']]]
+      [merge [[value u64]] [or] [h x]]
+      [front [[first u64]] [add] [lo [u64 '1']]]
+      [next [[more bool]] [lt] [first end]]
+    ] [repeat if more [loop [p first last end le value]] [finish [value end]]]]
+    [finish [[v u64] [j u64]] [] [done ret [[u16 '0'] v j]]]
+  ]]
+  [fn read_le [ptr u64 u64 u64] [u16 u64 u64] read_le_contract [
+    [entry [[p ptr] [n u64] [i u64] [w u64]] [
+      [read [[s u16] [x u64] [j u64]] [call endian_read] [p n i w [bool +]]]
+    ] [done ret [s x j]]]
+  ]]
+  [fn read_be [ptr u64 u64 u64] [u16 u64 u64] read_be_contract [
+    [entry [[p ptr] [n u64] [i u64] [w u64]] [
+      [read [[s u16] [x u64] [j u64]] [call endian_read] [p n i w [bool -]]]
+    ] [done ret [s x j]]]
+  ]]
+  [fn endian_write [ptr u64 u64 u64 u64 bool] [u16 u64] endian_write_contract [
+    [entry [[p ptr] [c u64] [i u64] [w u64] [v u64] [le bool]] [
+      [shape [[ok bool]] [call endian_shape] [c i w]]
+    ] [guard if ok [check [p c i w v le]] [bad [i]]]]
+    [bad [[i u64]] [] [invalid ret [[u16 '3'] i]]]
+    [check [[p ptr] [c u64] [i u64] [w u64] [v u64] [le bool]] [
+      [unused [[bytes u64]] [sub] [[u64 '8'] w]]
+      [scale [[bits u64]] [shl] [bytes [u8 '3']]]
+      [shift_width [[shift u8]] [cast u8] [bits]]
+      [limit [[max u64]] [lsr] [[u64 '18446744073709551615'] shift]]
+      [range [[ok bool]] [le] [v max]]
+    ] [number if ok [space [p c i w v le]] [bad_value [i]]]]
+    [bad_value [[i u64]] [] [overflow ret [[u16 '4'] i]]]
+    [space [[p ptr] [c u64] [i u64] [w u64] [v u64] [le bool]] [
+      [available [[room u64]] [sub] [c i]]
+      [fit [[ok bool]] [le] [w room]]
+    ] [size if ok [ready [p i w v le]] [short [i]]]]
+    [short [[i u64]] [] [full ret [[u16 '2'] i]]]
+    [ready [[p ptr] [i u64] [w u64] [v u64] [le bool]] [
+      [end [[j u64]] [add] [i w]]
+    ] [start go [loop [p i j j le v]]]]
+    [loop [[p ptr] [lo u64] [hi u64] [end u64] [le bool] [v u64]] [
+      [back [[last u64]] [sub] [hi [u64 '1']]]
+      [index [[k u64]] [select] [le lo last]]
+      [extend [[d i128]] [cast i128] [k]]
+      [locate [[q ptr]] [off] [p d]]
+      [digit [[x u64]] [and] [v [u64 '255']]]
+      [narrow [[b u8]] [cast u8] [x]]
+      [write [] [store u8] [q b]]
+      [shift [[value u64]] [lsr] [v [u8 '8']]]
+      [front [[first u64]] [add] [lo [u64 '1']]]
+      [next [[more bool]] [lt] [first end]]
+    ] [repeat if more [loop [p first last end le value]] [finish [end]]]]
+    [finish [[j u64]] [] [done ret [[u16 '0'] j]]]
+  ]]
+  [fn write_le [ptr u64 u64 u64 u64] [u16 u64] write_le_contract [
+    [entry [[p ptr] [c u64] [i u64] [w u64] [v u64]] [
+      [write [[s u16] [j u64]] [call endian_write] [p c i w v [bool +]]]
+    ] [done ret [s j]]]
+  ]]
+  [fn write_be [ptr u64 u64 u64 u64] [u16 u64] write_be_contract [
+    [entry [[p ptr] [c u64] [i u64] [w u64] [v u64]] [
+      [write [[s u16] [j u64]] [call endian_write] [p c i w v [bool -]]]
+    ] [done ret [s j]]]
+  ]]
+])

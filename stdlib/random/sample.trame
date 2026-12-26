@@ -1,0 +1,94 @@
+!s1 (name Sampling entry pcg32_below decls [
+  [import pcg32_next procedure pcg32_next_contract]
+  [fn sample_bound [u64] [bool] sample_bound_contract [
+    [entry [[bound u64]] [
+      [offset [[v u64]] [subw] [bound [u64 '1']]]
+      [range [[ok bool]] [lt] [v [u64 '4294967296']]]
+    ] [done ret [ok]]]
+  ]]
+  [fn sample_map [u32 u64] [u16 u64] sample_map_contract [
+    [entry [[word u32] [bound u64]] [
+      [extend [[x u64]] [cast u64] [word]]
+      [scale [[v u64]] [mul] [x bound]]
+      [high [[h u64]] [lsr] [v [u8 '32']]]
+      [low [[l u64]] [and] [v [u64 '4294967295']]]
+      [possible [[small bool]] [lt] [l bound]]
+    ] [test if small [threshold [bound h l]] [finish [h]]]]
+    [threshold [[bound u64] [h u64] [l u64]] [
+      [excess [[r u64]] [rem] [[u64 '4294967296'] bound]]
+      [biased [[reject bool]] [lt] [l r]]
+    ] [check if reject [retry []] [finish [h]]]]
+    [retry [] [] [rejected ret [[u16 '1'] [u64 '0']]]]
+    [finish [[h u64]] [] [done ret [[u16 '0'] h]]]
+  ]]
+  [fn sample_u32 [u32 u64] [u16 u64] sample_u32_contract [
+    [entry [[word u32] [bound u64]] [
+      [range [[ok bool]] [call sample_bound] [bound]]
+    ] [guard if ok [map [word bound]] [bad []]]]
+    [bad [] [] [invalid ret [[u16 '3'] [u64 '0']]]]
+    [map [[word u32] [bound u64]] [
+      [sample [[s u16] [value u64]] [call sample_map] [word bound]]
+    ] [done ret [s value]]]
+  ]]
+  [fn pcg32_below [u64 u64 u64 u64] [u16 u64 u64 u64] pcg32_below_contract [
+    [entry [[state u64] [stream u64] [bound u64] [limit u64]] [
+      [range [[size bool]] [call sample_bound] [bound]]
+      [selector [[legal bool]] [lt] [stream [u64 '9223372036854775808']]]
+      [shape [[ok bool]] [and] [size legal]]
+    ] [guard if ok [loop [state stream bound limit [u64 '0']]] [bad [state]]]]
+    [bad [[state u64]] [] [invalid ret [[u16 '3'] state [u64 '0'] [u64 '0']]]]
+    [loop [[state u64] [stream u64] [bound u64] [limit u64] [used u64]] [
+      [remaining [[more bool]] [lt] [used limit]]
+    ] [budget if more [draw [state stream bound limit used]] [empty [state used]]]]
+    [empty [[state u64] [used u64]] [] [exhausted ret [[u16 '1'] state [u64 '0'] used]]]
+    [draw [[state u64] [stream u64] [bound u64] [limit u64] [used u64]] [
+      [generate [[status u16] [next u64] [word u32]] [call pcg32_next] [state stream]]
+      [sample [[s u16] [value u64]] [call sample_map] [word bound]]
+      [count [[n u64]] [add] [used [u64 '1']]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [test if ok [finish [next value n]] [loop [next stream bound limit n]]]]
+    [finish [[next u64] [v u64] [n u64]] [] [done ret [[u16 '0'] next v n]]]
+  ]]
+  [fn shuffle_swap [ptr u64 u64] [] shuffle_swap_contract [
+    [entry [[p ptr] [i u64] [j u64]] [
+      [left [[a u64]] [shl] [i [u8 '3']]]
+      [right [[b u64]] [shl] [j [u8 '3']]]
+      [extend_a [[x i128]] [cast i128] [a]]
+      [extend_b [[y i128]] [cast i128] [b]]
+      [locate_a [[q ptr]] [off] [p x]]
+      [locate_b [[r ptr]] [off] [p y]]
+      [first [[v u64]] [load u64] [q]]
+      [second [[w u64]] [load u64] [r]]
+      [write_a [] [store u64] [q w]]
+      [write_b [] [store u64] [r v]]
+    ] [done ret []]]
+  ]]
+  [fn shuffle_u64 [ptr u64 u64 u64 u64 u64] [u16 u64 u64 u64] shuffle_u64_contract [
+    [entry [[p ptr] [cap u64] [remaining u64] [state u64] [stream u64] [limit u64]] [
+      [capacity [[word bool]] [le] [cap [u64 '2305843009213693951']]]
+      [length [[fits bool]] [le] [remaining cap]]
+      [range [[size bool]] [le] [remaining [u64 '4294967296']]]
+      [selector [[legal bool]] [lt] [stream [u64 '9223372036854775808']]]
+      [extent [[span bool]] [and] [word fits]]
+      [distribution [[valid bool]] [and] [size legal]]
+      [shape [[ok bool]] [and] [span valid]]
+    ] [guard if ok [loop [p remaining state stream limit [u64 '0']]] [finish [[u16 '3'] state remaining [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [state u64] [stream u64] [limit u64] [used u64]] [
+      [unfinished [[more bool]] [lt] [[u64 '1'] n]]
+    ] [test if more [draw [p n state stream limit used]] [finish [[u16 '0'] state n used]]]]
+    [draw [[p ptr] [n u64] [state u64] [stream u64] [limit u64] [used u64]] [
+      [budget [[left u64]] [sub] [limit used]]
+      [choose [[s u16] [next u64] [i u64] [cost u64]] [call pcg32_below] [state stream n left]]
+      [count [[total u64]] [add] [used cost]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check if ok [place [p n next stream limit total i]] [finish [s next n total]]]]
+    [place [[p ptr] [n u64] [state u64] [stream u64] [limit u64] [used u64] [i u64]] [
+      [last [[j u64]] [sub] [n [u64 '1']]]
+      [identity [[same bool]] [eq] [i j]]
+    ] [skip if same [loop [p j state stream limit used]] [exchange [p j state stream limit used i]]]]
+    [exchange [[p ptr] [j u64] [state u64] [stream u64] [limit u64] [used u64] [i u64]] [
+      [swap [] [call shuffle_swap] [p i j]]
+    ] [again go [loop [p j state stream limit used]]]]
+    [finish [[s u16] [state u64] [left u64] [used u64]] [] [done ret [s state left used]]]
+  ]]
+])

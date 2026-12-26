@@ -1,0 +1,108 @@
+!s1 (name Radix entry parse_u64 decls [
+  [fn radix_shape [u64 u64 u64] [bool] radix_shape_contract [
+    [entry [[n u64] [i u64] [base u64]] [
+      [offset [[index bool]] [le] [i n]]
+      [minimum [[lo bool]] [le] [[u64 '2'] base]]
+      [maximum [[hi bool]] [le] [base [u64 '36']]]
+      [range [[valid bool]] [and] [lo hi]]
+      [shape [[ok bool]] [and] [index valid]]
+    ] [done ret [ok]]]
+  ]]
+  [fn radix_digit [u8] [u64] radix_digit_contract [
+    [entry [[b u8]] [
+      [number [[n u8]] [subw] [b [u8 '48']]]
+      [decimal [[digit bool]] [lt] [n [u8 '10']]]
+      [fold [[lower u8]] [or] [b [u8 '32']]]
+      [alpha [[a u8]] [subw] [lower [u8 '97']]]
+      [letter [[valid bool]] [lt] [a [u8 '26']]]
+      [weight [[v u8]] [addw] [a [u8 '10']]]
+      [nondigit [[other u8]] [select] [valid v [u8 '36']]]
+      [choose [[value u8]] [select] [digit n other]]
+      [extend [[d u64]] [cast u64] [value]]
+    ] [done ret [d]]]
+  ]]
+  [fn parse_u64 [ptr u64 u64 u64] [u16 u64 u64] parse_u64_contract [
+    [entry [[p ptr] [n u64] [i u64] [base u64]] [
+      [shape [[ok bool]] [call radix_shape] [n i base]]
+    ] [guard if ok [ready [p n i base]] [bad [i]]]]
+    [bad [[i u64]] [] [invalid ret [[u16 '3'] [u64 '0'] i]]]
+    [ready [[p ptr] [n u64] [i u64] [base u64]] [
+      [quotient [[q u64]] [div] [[u64 '18446744073709551615'] base]]
+      [multiple [[m u64]] [mul] [q base]]
+      [remainder [[r u64]] [sub] [[u64 '18446744073709551615'] m]]
+    ] [start go [loop [p n i base q r i [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [base u64] [q u64] [r u64] [k u64] [v u64]] [
+      [available [[more bool]] [lt] [k n]]
+    ] [size if more [read [p n i base q r k v]] [finish [i k v]]]]
+    [read [[p ptr] [n u64] [i u64] [base u64] [q u64] [r u64] [k u64] [v u64]] [
+      [extend [[offset i128]] [cast i128] [k]]
+      [locate [[at ptr]] [off] [p offset]]
+      [load_byte [[b u8]] [load u8] [at]]
+      [decode [[d u64]] [call radix_digit] [b]]
+      [fits [[valid bool]] [lt] [d base]]
+    ] [scan if valid [check [p n i base q r k v d]] [finish [i k v]]]]
+    [check [[p ptr] [n u64] [i u64] [base u64] [q u64] [r u64] [k u64] [v u64] [d u64]] [
+      [below [[safe bool]] [lt] [v q]]
+      [edge [[limit bool]] [eq] [v q]]
+      [last [[digit bool]] [le] [d r]]
+      [at_limit [[fits bool]] [and] [limit digit]]
+      [validate [[ok bool]] [or] [safe fits]]
+    ] [range if ok [merge [p n i base q r k v d]] [large [i]]]]
+    [large [[i u64]] [] [overflow ret [[u16 '4'] [u64 '0'] i]]]
+    [merge [[p ptr] [n u64] [i u64] [base u64] [q u64] [r u64] [k u64] [v u64] [d u64]] [
+      [shift [[h u64]] [mul] [v base]]
+      [append [[x u64]] [add] [h d]]
+      [next [[j u64]] [add] [k [u64 '1']]]
+    ] [repeat go [loop [p n i base q r j x]]]]
+    [finish [[i u64] [j u64] [v u64]] [
+      [empty [[none bool]] [eq] [i j]]
+      [status [[s u16]] [select] [none [u16 '1'] [u16 '0']]]
+    ] [done ret [s v j]]]
+  ]]
+  [fn u64_width [u64 u64] [u64] u64_width_contract [
+    [entry [[base u64] [v u64]] [
+      [radix [[ok bool]] [call radix_shape] [[u64 '0'] [u64 '0'] base]]
+    ] [guard if ok [count [base v [u64 '1']]] [finish [[u64 '0']]]]]
+    [count [[base u64] [rest u64] [width u64]] [
+      [sized [[single bool]] [lt] [rest base]]
+    ] [test if single [finish [width]] [shrink [base rest width]]]]
+    [shrink [[base u64] [rest u64] [width u64]] [
+      [reduce [[q u64]] [div] [rest base]]
+      [next [[w u64]] [add] [width [u64 '1']]]
+    ] [again go [count [base q w]]]]
+    [finish [[w u64]] [] [done ret [w]]]
+  ]]
+  [fn format_u64 [ptr u64 u64 u64 u64] [u16 u64] format_u64_contract [
+    [entry [[p ptr] [c u64] [i u64] [base u64] [v u64]] [
+      [offset [[ok bool]] [le] [i c]]
+    ] [guard if ok [measure [p c i base v]] [bad [i]]]]
+    [bad [[i u64]] [] [invalid ret [[u16 '3'] i]]]
+    [measure [[p ptr] [c u64] [i u64] [base u64] [v u64]] [
+      [digits [[w u64]] [call u64_width] [base v]]
+      [valid [[ok bool]] [lt] [[u64 '0'] w]]
+    ] [test if ok [space [p c i base v w]] [bad [i]]]]
+    [space [[p ptr] [c u64] [i u64] [base u64] [v u64] [width u64]] [
+      [available [[room u64]] [sub] [c i]]
+      [fit [[ok bool]] [le] [width room]]
+    ] [size if ok [ready [p i base v width]] [short [i]]]]
+    [short [[i u64]] [] [full ret [[u16 '2'] i]]]
+    [ready [[p ptr] [i u64] [base u64] [v u64] [width u64]] [
+      [end [[j u64]] [add] [i width]]
+    ] [start go [loop [p base v j j]]]]
+    [loop [[p ptr] [base u64] [v u64] [k u64] [end u64]] [
+      [previous [[j u64]] [sub] [k [u64 '1']]]
+      [extend [[offset i128]] [cast i128] [j]]
+      [locate [[at ptr]] [off] [p offset]]
+      [quotient [[q u64]] [div] [v base]]
+      [multiple [[m u64]] [mul] [q base]]
+      [digit [[d u64]] [sub] [v m]]
+      [decimal [[num bool]] [lt] [d [u64 '10']]]
+      [choose [[delta u64]] [select] [num [u64 '48'] [u64 '87']]]
+      [ascii [[x u64]] [add] [d delta]]
+      [narrow [[b u8]] [cast u8] [x]]
+      [write [] [store u8] [at b]]
+      [last [[stop bool]] [eq] [q [u64 '0']]]
+    ] [repeat if stop [finish [end]] [loop [p base q j end]]]]
+    [finish [[j u64]] [] [done ret [[u16 '0'] j]]]
+  ]]
+])

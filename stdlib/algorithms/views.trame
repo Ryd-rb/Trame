@@ -1,0 +1,65 @@
+!s1 (name Views entry chunk_at decls [
+  [fn chunk_count [u64 u64] [u16 u64] chunk_count_contract [
+    [entry [[n u64] [width u64]] [
+      [positive [[ok bool]] [lt] [[u64 '0'] width]]
+    ] [guard if ok [valid [n width]] [bad []]]]
+    [bad [] [] [refuse ret [[u16 '3'] [u64 '0']]]]
+    [valid [[n u64] [width u64]] [
+      [nonempty [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check if any [count [n width]] [finish [[u64 '0']]]]]
+    [count [[n u64] [width u64]] [
+      [last [[i u64]] [sub] [n [u64 '1']]]
+      [index [[k u64]] [div] [i width]]
+      [length [[total u64]] [add] [k [u64 '1']]]
+    ] [pass go [finish [total]]]]
+    [finish [[count u64]] [] [done ret [[u16 '0'] count]]]
+  ]]
+  [fn chunk_at [u64 u64 u64] [u16 u64 u64] chunk_at_contract [
+    [entry [[n u64] [width u64] [k u64]] [
+      [length [[s u16] [count u64]] [call chunk_count] [n width]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+      [index [[inside bool]] [lt] [k count]]
+      [select_status [[failure u16]] [select] [ok [u16 '1'] s]]
+    ] [check if inside [locate [n width k]] [bad [failure]]]]
+    [bad [[s u16]] [] [refuse ret [s [u64 '0'] [u64 '0']]]]
+    [locate [[n u64] [width u64] [k u64]] [
+      [scale [[i u64]] [mul] [k width]]
+      [suffix [[left u64]] [sub] [n i]]
+      [test [[short bool]] [lt] [left width]]
+      [clamp [[w u64]] [select] [short left width]]
+      [end [[j u64]] [add] [i w]]
+    ] [done ret [[u16 '0'] i j]]]
+  ]]
+  [fn window_at [u64 u64 u64 u64] [u16 u64 u64] window_at_contract [
+    [entry [[n u64] [width u64] [step u64] [k u64]] [
+      [positive [[wide bool]] [lt] [[u64 '0'] width]]
+      [progress [[advance bool]] [lt] [[u64 '0'] step]]
+      [shape [[ok bool]] [and] [wide advance]]
+    ] [guard if ok [valid [n width step k]] [bad []]]]
+    [bad [] [] [refuse ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [valid [[n u64] [width u64] [step u64] [k u64]] [
+      [fit [[any bool]] [le] [width n]]
+    ] [room if any [count [n width step k]] [absent []]]]
+    [count [[n u64] [width u64] [step u64] [k u64]] [
+      [last [[limit u64]] [sub] [n width]]
+      [index [[max u64]] [div] [limit step]]
+      [available [[inside bool]] [le] [k max]]
+    ] [check if inside [locate [width step k]] [absent []]]]
+    [absent [] [] [missing ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+    [locate [[width u64] [step u64] [k u64]] [
+      [scale [[i u64]] [mul] [k step]]
+      [end [[j u64]] [add] [i width]]
+    ] [done ret [[u16 '0'] i j]]]
+  ]]
+  [fn zip_count [u64 u64 bool] [u16 u64] zip_count_contract [
+    [entry [[a u64] [b u64] [strict bool]] [
+      [equal [[same bool]] [eq] [a b]]
+      [loose [[truncate bool]] [inv] [strict]]
+      [valid [[ok bool]] [or] [truncate same]]
+      [order [[less bool]] [lt] [a b]]
+      [minimum [[n u64]] [select] [less a b]]
+      [result [[count u64]] [select] [ok n [u64 '0']]]
+      [status [[s u16]] [select] [ok [u16 '0'] [u16 '1']]]
+    ] [done ret [s count]]]
+  ]]
+])

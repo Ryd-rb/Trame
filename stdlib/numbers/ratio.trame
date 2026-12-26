@@ -1,0 +1,70 @@
+!s1 (name Ratio entry reduce_ratio decls [
+  [fn reduce_ratio [u64 u64] [u64 u64 bool] reduce_ratio_contract [
+    [entry [[a u64] [b u64]] [
+      [zero [[invalid bool]] [eq] [b [u64 '0']]]
+    ] [guard if invalid [bad []] [gcd [a b a b]]]]
+    [bad [] [] [fail ret [[u64 '0'] [u64 '0'] [bool -]]]]
+    [gcd [[a u64] [b u64] [x u64] [y u64]] [
+      [remainder [[r u64]] [rem] [x y]]
+      [exact [[stop bool]] [eq] [r [u64 '0']]]
+    ] [iterate if stop [finish [a b y]] [gcd [a b y r]]]]
+    [finish [[a u64] [b u64] [g u64]] [
+      [numerator [[n u64]] [div] [a g]]
+      [denominator [[d u64]] [div] [b g]]
+    ] [done ret [n d [bool +]]]]
+  ]]
+  [fn compare_ratios [u64 u64 u64 u64] [i64 bool] compare_ratios_contract [
+    [entry [[a u64] [b u64] [c u64] [d u64]] [
+      [left_domain [[l bool]] [eq] [b [u64 '0']]]
+      [right_domain [[r bool]] [eq] [d [u64 '0']]]
+      [invalid [[bad bool]] [or] [l r]]
+    ] [guard if bad [error []] [compare [a b c d]]]]
+    [error [] [] [fail ret [[i64 '0'] [bool -]]]]
+    [compare [[a u64] [b u64] [c u64] [d u64]] [
+      [wide_a [[w u128]] [cast u128] [a]]
+      [wide_b [[x u128]] [cast u128] [b]]
+      [wide_c [[y u128]] [cast u128] [c]]
+      [wide_d [[z u128]] [cast u128] [d]]
+      [left_product [[p u128]] [mul] [w z]]
+      [right_product [[q u128]] [mul] [x y]]
+      [less [[lt bool]] [lt] [p q]]
+      [equal [[eq bool]] [eq] [p q]]
+      [sign [[s i64]] [select] [lt [i64 '-1'] [i64 '1']]]
+      [order [[v i64]] [select] [eq [i64 '0'] s]]
+    ] [done ret [v [bool +]]]]
+  ]]
+  [fn multiply_ratios [u64 u64 u64 u64] [u64 u64 bool] multiply_ratios_contract [
+    [entry [[a u64] [b u64] [c u64] [d u64]] [
+      [first [[x u64] [y u64] [valid_x bool]] [call reduce_ratio] [a b]]
+      [second [[u u64] [v u64] [valid_u bool]] [call reduce_ratio] [c d]]
+      [domain [[valid bool]] [and] [valid_x valid_u]]
+    ] [guard if valid [cross [x y u v]] [bad []]]]
+    [cross [[x u64] [y u64] [u u64] [v u64]] [
+      [left [[a u64] [d u64] [left_ok bool]] [call reduce_ratio] [x v]]
+      [right [[c u64] [b u64] [right_ok bool]] [call reduce_ratio] [u y]]
+      [wide_a [[aa u128]] [cast u128] [a]]
+      [wide_b [[bb u128]] [cast u128] [b]]
+      [wide_c [[cc u128]] [cast u128] [c]]
+      [wide_d [[dd u128]] [cast u128] [d]]
+      [top [[p u128]] [mul] [aa cc]]
+      [bottom [[q u128]] [mul] [bb dd]]
+      [fits_p [[ok_p bool]] [le] [p [u128 '18446744073709551615']]]
+      [fits_q [[ok_q bool]] [le] [q [u128 '18446744073709551615']]]
+      [fits [[ok bool]] [and] [ok_p ok_q]]
+    ] [check if ok [finish [p q]] [bad []]]]
+    [finish [[p u128] [q u128]] [
+      [numerator [[n u64]] [cast u64] [p]]
+      [denominator [[d u64]] [cast u64] [q]]
+    ] [done ret [n d [bool +]]]]
+    [bad [] [] [fail ret [[u64 '0'] [u64 '0'] [bool -]]]]
+  ]]
+  [fn divide_ratios [u64 u64 u64 u64] [u64 u64 bool] divide_ratios_contract [
+    [entry [[a u64] [b u64] [c u64] [d u64]] [
+      [domain [[invalid bool]] [eq] [d [u64 '0']]]
+    ] [guard if invalid [bad []] [reciprocal [a b c d]]]]
+    [reciprocal [[a u64] [b u64] [c u64] [d u64]] [
+      [product [[p u64] [q u64] [ok bool]] [call multiply_ratios] [a b d c]]
+    ] [done ret [p q ok]]]
+    [bad [] [] [fail ret [[u64 '0'] [u64 '0'] [bool -]]]]
+  ]]
+])

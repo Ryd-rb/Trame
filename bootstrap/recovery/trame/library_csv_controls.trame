@@ -1,0 +1,138 @@
+!s2 (name RecoveryLibraryCsvControls decls [
+ [fn r_c_fail v [model:m status] [[put64 model 0 status] [put64 model 8 0] [put64 model 16 0] [put64 model 24 0] [ret]]]
+ [fn r_c_field_model v [input:m n i final:b decoded:m model:m] [
+  [r_c_fail model 4] [if [gt i n] [[put64 model 0 3] [ret]]] [let at i] [let size 0] [let quoted -]
+  [if [lt at n] [[if [eq [get8 input at] 34] [[set quoted +] [set at [add at 1]]]]]]
+  [while [lt at n] [
+   [let byte [get8 input at]]
+   [if quoted [
+    [if [eq byte 34] [
+     [if [both [lt [add at 1] n] [eq [get8 input [add at 1]] 34]] [
+      [put8 decoded size 34] [set size [add size 1]] [set at [add at 2]]
+     ] [[set quoted -] [set at [add at 1]] [break]]]
+    ] [[put8 decoded size byte] [set size [add size 1]] [set at [add at 1]]]]
+   ] [
+    [if [either [eq byte 44] [either [eq byte 13] [eq byte 10]]] [[break]]]
+    [if [eq byte 34] [[ret]]] [put8 decoded size byte] [set size [add size 1]] [set at [add at 1]]
+   ]]
+  ]]
+  [if quoted [[put64 model 0 [select final 4 1]] [ret]]]
+  [let next at]
+  [if [eq at n] [[if [not final] [[put64 model 0 1] [ret]]]] [
+   [let byte [get8 input at]]
+   [if [eq byte 44] [[set next [add at 1]]] [
+    [if [ne byte 13] [[ret]]] [if [eq [add at 1] n] [[put64 model 0 [select final 4 1]] [ret]]]
+    [if [ne [get8 input [add at 1]] 10] [[ret]]] [set next [add at 2]]
+   ]]
+  ]]
+  [put64 model 0 0] [put64 model 8 at] [put64 model 16 next] [put64 model 24 size] [ret]
+ ]]
+ [fn r_c_encode_model u64 [input:m n force:b output:m model:m] [
+  [let quoted force] [let quotes 0]
+  [for at 0 n [[let byte [get8 input at]] [if [either [either [eq byte 44] [eq byte 34]] [either [eq byte 13] [eq byte 10]]] [[set quoted +]]] [if [eq byte 34] [[set quotes [add quotes 1]]]]]]
+  [let size [add n [select quoted [add quotes 2] 0]]] [put64 model 0 size] [put64 model 8 [select quoted 1 0]] [let out 0]
+  [if quoted [[put8 output out 34] [set out [add out 1]]]]
+  [for at 0 n [[let byte [get8 input at]] [put8 output out byte] [set out [add out 1]] [if [both quoted [eq byte 34]] [[put8 output out 34] [set out [add out 1]]]]]]
+  [if quoted [[put8 output out 34]]] [return size]
+ ]]
+ [fn r_c_field_case v [s:m p input:m n i final:b decoded:m model:m] [
+  [r_c_field_model input n i final decoded model] [r_library_codec_load s p input n + -]
+  [r_library_range_grant s p i [select [eq [get64 model 0] 0] [get64 model 16] n] + -]
+  [r_l_in s 'csv_field' 'puub' p n i [select final 1 0] 0 0 0 0]
+  [r_t_expect s 'suuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] nil p 0 0] [ret]
+ ]]
+ [fn r_c_decode_case v [s:m p q input:m n i decoded:m model:m] [
+  [r_c_field_model input n i + decoded model] [let status [get64 model 0]] [let size [get64 model 24]]
+  [if [either [ne status 0] [either [ne [get64 model 8] n] [ne [get64 model 16] n]]] [[set status [select [eq status 3] 3 4]] [set size 0]]]
+  [for mode 0 3 [
+   [let capacity [select [eq mode 0] 0 [select [eq mode 1] size [add size 2]]]] [let want [select [ne status 0] status [select [lt capacity size] 2 0]]]
+   [r_library_codec_load s p input n + -] [r_library_range_grant s p i n + -] [r_library_codec_load s q nil capacity - +]
+   [r_l_in s 'csv_decode' 'puupu' p n i q capacity 0 0 0]
+   [r_t_expect s 'su' want size 0 0 [select [both [eq want 0] [ne size 0]] decoded nil] q 0 [select [eq want 0] size 0]]
+  ]] [ret]
+ ]]
+ [fn r_c_encode_case v [s:m p q input:m n force:b output:m model:m] [
+  [let size [r_c_encode_model input n force output model]] [let quoted [get64 model 8]]
+  [r_library_codec_load s p input n + -] [r_l_in s 'csv_size' 'pub' p n [select force 1 0] 0 0 0 0 0] [r_t_expect s 'sub' 0 size quoted 0 nil p 0 0]
+  [for mode 0 3 [
+   [let capacity [select [eq mode 0] [select [eq size 0] 0 [sub size 1]] [select [eq mode 1] size [add size 2]]]] [let status [select [lt capacity size] 2 0]]
+   [r_library_codec_load s p input n + -] [r_library_codec_load s q nil capacity - +]
+   [r_l_in s 'csv_encode' 'pupub' p n q capacity [select force 1 0] 0 0 0]
+   [r_t_expect s 'su' status size 0 0 [select [both [eq status 0] [ne size 0]] output nil] q 0 [select [eq status 0] size 0]]
+  ]] [ret]
+ ]]
+ [fn r_c_grammar v [s:m p q input:m decoded:m output:m model:m] [
+  [let c [getm [getm s 0] 0]] [let alphabet [r_l_list c '!1 [0 32 34 44 13 10 65 255]']] [let combinations 1]
+  [for n 0 4 [
+   [for code 0 combinations [
+    [let value code] [for at 0 n [[put8 input [add at 3] [r_l_at alphabet [rem value 8]]] [set value [div value 8]]]]
+    [for final 0 2 [[r_c_field_case s p input [add n 3] 3 [ne final 0] decoded model]]]
+    [r_c_decode_case s p q input [add n 3] 3 decoded model]
+    [for at 0 n [[put8 input at [get8 input [add at 3]]]]]
+    [for force 0 2 [[r_c_encode_case s p q input n [ne force 0] output model]]]
+   ]] [set combinations [mul combinations 8]]
+  ]]
+  [for n 0 9 [
+   [for at 0 n [[put8 input at [select [eq [rem at 3] 0] 34 [select [eq [rem at 3] 1] 13 10]]]]]
+   [let size [r_c_encode_model input n + output model]] [copy input 3 output 0 size]
+   [for end 3 [add [add size 3] 1] [[for final 0 2 [[r_c_field_case s p input end 3 [ne final 0] decoded model]]]]]
+   [r_c_decode_case s p q input [add size 3] 3 decoded model]
+   [put8 input [add size 3] 44] [put8 input [add size 4] 255] [r_c_field_case s p input [add size 5] 3 - decoded model]
+   [put8 input [add size 3] 13] [put8 input [add size 4] 10] [put8 input [add size 5] 34] [r_c_field_case s p input [add size 6] 3 - decoded model]
+  ]]
+  [drop alphabet] [ret]
+ ]]
+ [fn r_c_metadata v [s:m p q] [
+  [for scenario 0 3 [
+   [let n [select [eq scenario 0] 0 [select [eq scenario 1] [add 9223372036854775806 1] r_none]]]
+   [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -]
+   [r_l_in s 'csv_field' 'puub' p n [select [eq scenario 0] 1 n] 1 0 0 0 0]
+   [r_t_expect s 'suuu' [select [eq scenario 0] 3 0] [select [eq scenario 0] 0 n] [select [eq scenario 0] 0 n] 0 nil p 0 0] [r_t_noaccess s]
+   [r_l_in s 'csv_decode' 'puupu' p n [select [eq scenario 0] 1 n] q 0 0 0 0] [r_t_expect s 'su' [select [eq scenario 0] 3 0] 0 0 0 nil q 0 0] [r_t_noaccess s]
+   [if [ne scenario 0] [[for force 0 2 [
+    [r_l_in s 'csv_size' 'pub' p n force 0 0 0 0 0] [r_t_expect s 'sub' 3 0 0 0 nil p 0 0] [r_t_noaccess s]
+    [r_l_in s 'csv_encode' 'pupub' p n q r_none force 0 0 0] [r_t_expect s 'su' 3 0 0 0 nil q 0 0] [r_t_noaccess s]
+   ]]]]
+  ]]
+  [for final 0 2 [[r_l_in s 'csv_field' 'puub' p r_none r_none final 0 0 0 0] [r_t_expect s 'suuu' [select [eq final 0] 1 0] [select [eq final 0] 0 r_none] [select [eq final 0] 0 r_none] 0 nil p 0 0] [r_t_noaccess s]]]
+  [ret]
+ ]]
+ [fn r_c_rights v [s:m p q input:m] [
+  [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -]
+  [r_l_in s 'csv_size' 'pub' p 9223372036854775806 0 0 0 0 0 0] [r_library_range_fault s]
+  [r_l_in s 'csv_encode' 'pupub' p 9223372036854775806 q 0 0 0 0 0] [r_library_range_fault s]
+  [put8 input 0 65]
+  [for op 0 4 [[for scenario 0 3 [
+   [r_library_codec_load s p input 1 + -] [r_library_codec_load s q nil 8 - +]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[put8 [getm [r_l_region s p] 1] 8 0]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+   [if [eq op 0] [[r_l_in s 'csv_field' 'puub' p 1 0 1 0 0 0 0]]]
+   [if [eq op 1] [[r_l_in s 'csv_decode' 'puupu' p 1 0 q 8 0 0 0]]]
+   [if [eq op 2] [[r_l_in s 'csv_size' 'pub' p 1 0 0 0 0 0 0]]]
+   [if [eq op 3] [[r_l_in s 'csv_encode' 'pupub' p 1 q 8 0 0 0 0]]]
+   [r_library_range_fault s]
+  ]]]]
+  [for op 0 2 [[for scenario 0 2 [
+   [r_library_codec_load s p input 1 + -] [r_library_codec_load s q nil 8 - +]
+   [if [eq scenario 0] [[r_l_access s q - -]] [[r_library_range_grant s q 0 0 - +]]]
+   [if [eq op 0] [[r_l_in s 'csv_decode' 'puupu' p 1 0 q 8 0 0 0]] [[r_l_in s 'csv_encode' 'pupub' p 1 q 8 0 0 0 0]]]
+   [r_library_range_fault s]
+  ]]]] [ret]
+ ]]
+ [fn r_c_unaligned v [s:m p q input:m output:m decoded:m model:m] [
+  [put8 input 0 0] [put8 input 1 44] [put8 input 2 34] [put8 input 3 13] [put8 input 4 255]
+  [let size [r_c_encode_model input 5 - output model]]
+  [r_library_armour_load s p input 5 1 + -] [r_library_armour_load s q nil size 1 - +]
+  [r_l_in s 'csv_encode' 'pupub' p 5 q size 0 0 0 0] [put64 [getm s 4] 0 9] [put64 [getm s 4] 32 9] [r_t_expect s 'su' 0 size 0 0 output q 1 size]
+  [r_library_armour_load s p output size 1 + -] [r_library_armour_load s q nil 5 1 - +]
+  [r_l_in s 'csv_decode' 'puupu' p size 0 q 5 0 0 0] [put64 [getm s 4] 0 9] [put64 [getm s 4] 48 9] [r_t_expect s 'su' 0 5 0 0 input q 1 5]
+  [copy input 0 'a,,"b"' 0 6] [put8 input 6 13] [put8 input 7 10] [let at 0]
+  [for ordinal 0 3 [[r_c_field_case s p input 8 at - decoded model] [set at [get64 model 16]]]]
+  [r_c_field_case s p input 8 at + decoded model] [ret]
+ ]]
+ [fn r_library_csv v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'records/csv.trame\']']] [r_t_contracts owner] [let s [r_t_session owner 'records/csv.trame']]
+  [let p [r_l_words s 32 + 0]] [let q [r_l_words s 32 + 0]] [let input [r_alloc c 256]] [let decoded [r_alloc c 256]] [let output [r_alloc c 256]] [let model [r_alloc c 32]]
+  [r_c_grammar s p q input decoded output model] [r_c_unaligned s p q input output decoded model] [r_c_metadata s p q] [r_c_rights s p q input] [r_t_report owner 'csv-controls']
+  [drop input] [drop decoded] [drop output] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

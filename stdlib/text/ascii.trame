@@ -1,0 +1,126 @@
+!s1 (name Ascii entry ascii_flags decls [
+  [fn ascii_lower [u8] [u8] ascii_lower_contract [
+    [entry [[c u8]] [
+      [distance [[d u8]] [subw] [c [u8 '65']]]
+      [letter [[ok bool]] [lt] [d [u8 '26']]]
+      [delta [[k u8]] [select] [ok [u8 '32'] [u8 '0']]]
+      [convert [[v u8]] [add] [c k]]
+    ] [done ret [v]]]
+  ]]
+  [fn ascii_upper [u8] [u8] ascii_upper_contract [
+    [entry [[c u8]] [
+      [distance [[d u8]] [subw] [c [u8 '97']]]
+      [letter [[ok bool]] [lt] [d [u8 '26']]]
+      [delta [[k u8]] [select] [ok [u8 '32'] [u8 '0']]]
+      [convert [[v u8]] [sub] [c k]]
+    ] [done ret [v]]]
+  ]]
+  [fn ascii_space [u8] [bool] ascii_space_contract [
+    [entry [[c u8]] [
+      [distance [[d u8]] [subw] [c [u8 '9']]]
+      [tab_to_cr [[line bool]] [lt] [d [u8 '5']]]
+      [blank [[space bool]] [eq] [c [u8 '32']]]
+      [combine [[yes bool]] [or] [line space]]
+    ] [done ret [yes]]]
+  ]]
+  [fn ascii_flags [u8] [u16] ascii_flags_contract [
+    [entry [[c u8]] [
+      [domain [[ascii bool]] [lt] [c [u8 '128']]]
+      [first_lower [[l u8]] [subw] [c [u8 '97']]]
+      [first_upper [[u u8]] [subw] [c [u8 '65']]]
+      [zero [[d u8]] [subw] [c [u8 '48']]]
+      [lower [[lo bool]] [lt] [l [u8 '26']]]
+      [upper [[up bool]] [lt] [u [u8 '26']]]
+      [decimal [[digit bool]] [lt] [d [u8 '10']]]
+      [a_to_f [[hex_lo bool]] [lt] [l [u8 '6']]]
+      [capitals [[hex_up bool]] [lt] [u [u8 '6']]]
+      [letters [[alpha bool]] [or] [hex_lo hex_up]]
+      [hexdigit [[hex bool]] [or] [digit alpha]]
+      [whitespace [[space bool]] [call ascii_space] [c]]
+      [first_printable [[offset u8]] [subw] [c [u8 '32']]]
+      [printable [[print bool]] [lt] [offset [u8 '95']]]
+      [not_print [[other bool]] [inv] [print]]
+      [control [[ctrl bool]] [and] [ascii other]]
+      [class_a [[a u16]] [select] [lo [u16 '1'] [u16 '0']]]
+      [class_b [[b u16]] [select] [up [u16 '2'] [u16 '0']]]
+      [class_c [[cc u16]] [select] [digit [u16 '4'] [u16 '0']]]
+      [class_d [[dd u16]] [select] [hex [u16 '8'] [u16 '0']]]
+      [class_e [[e u16]] [select] [space [u16 '16'] [u16 '0']]]
+      [class_f [[f u16]] [select] [print [u16 '32'] [u16 '0']]]
+      [class_g [[g u16]] [select] [ctrl [u16 '64'] [u16 '0']]]
+      [class_h [[h u16]] [select] [ascii [u16 '128'] [u16 '0']]]
+      [ab [[ab u16]] [or] [a b]]
+      [cd [[cd u16]] [or] [cc dd]]
+      [ef [[ef u16]] [or] [e f]]
+      [gh [[gh u16]] [or] [g h]]
+      [low [[x u16]] [or] [ab cd]]
+      [high [[y u16]] [or] [ef gh]]
+      [mask [[v u16]] [or] [x y]]
+    ] [done ret [v]]]
+  ]]
+  [fn ascii_read [ptr u64] [u8] ascii_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [value [[v u8]] [load u8] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn ascii_trim [ptr u64] [u64 u64] ascii_trim_contract [
+    [entry [[p ptr] [n u64]] []
+      [start go [front [p n [u64 '0']]]]]
+    [front [[p ptr] [n u64] [i u64]] [
+      [test_left [[all bool]] [eq] [i n]]
+    ] [leading if all [finish [n n]] [left [p n i]]]]
+    [left [[p ptr] [n u64] [i u64]] [
+      [read_left [[c u8]] [call ascii_read] [p i]]
+      [blank_left [[space bool]] [call ascii_space] [c]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [advance if space [front [p n j]] [back [p i j n]]]]
+    [back [[p ptr] [i u64] [first u64] [end u64]] [
+      [test_right [[one bool]] [eq] [end first]]
+    ] [trailing if one [finish [i end]] [right [p i first end]]]]
+    [right [[p ptr] [i u64] [first u64] [end u64]] [
+      [previous [[j u64]] [sub] [end [u64 '1']]]
+      [read_right [[c u8]] [call ascii_read] [p j]]
+      [blank_right [[space bool]] [call ascii_space] [c]]
+    ] [retreat if space [back [p i first j]] [finish [i end]]]]
+    [finish [[i u64] [j u64]] [] [done ret [i j]]]
+  ]]
+  [fn ascii_equal_ignore_case [ptr u64 ptr u64] [bool] ascii_equal_ignore_case_contract [
+    [entry [[a ptr] [n u64] [b ptr] [m u64]] [
+      [size [[same bool]] [eq] [n m]]
+    ] [guard if same [loop [a n b [u64 '0']]] [no []]]]
+    [loop [[a ptr] [n u64] [b ptr] [i u64]] [
+      [end [[all bool]] [eq] [i n]]
+    ] [test if all [yes []] [compare [a n b i]]]]
+    [compare [[a ptr] [n u64] [b ptr] [i u64]] [
+      [left [[x u8]] [call ascii_read] [a i]]
+      [right [[y u8]] [call ascii_read] [b i]]
+      [fold_left [[u u8]] [call ascii_lower] [x]]
+      [fold_right [[v u8]] [call ascii_lower] [y]]
+      [match [[eq bool]] [eq] [u v]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [again if eq [loop [a n b j]] [no []]]]
+    [yes [] [] [equal ret [[bool +]]]]
+    [no [] [] [mismatch ret [[bool -]]]]
+  ]]
+  [fn ascii_change_case [ptr u64 bool] [] ascii_change_case_contract [
+    [entry [[p ptr] [n u64] [upper bool]] [
+      [source [[base u8]] [select] [upper [u8 '97'] [u8 '65']]]
+      [nonempty [[any bool]] [lt] [[u64 '0'] n]]
+    ] [test if any [loop [p n base [u64 '0']]] [finish []]]]
+    [loop [[p ptr] [n u64] [base u8] [i u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [read [[c u8]] [load u8] [q]]
+      [distance [[k u8]] [subw] [c base]]
+      [letter [[change bool]] [lt] [k [u8 '26']]]
+      [mask [[flag u8]] [select] [change [u8 '32'] [u8 '0']]]
+      [convert [[v u8]] [xor] [c flag]]
+      [save [] [store u8] [q v]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+      [remaining [[more bool]] [lt] [j n]]
+    ] [again if more [loop [p n base j]] [finish []]]]
+    [finish [] [] [done ret []]]
+  ]]
+])
