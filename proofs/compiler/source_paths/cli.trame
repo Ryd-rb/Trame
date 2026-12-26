@@ -1,0 +1,19 @@
+!s2 (name SourcePathsCli decls [
+ [fn sp_cli v [c:m] [
+  [r_need c [eq [os_argc] 2] r_invalid 0 0 'usage: source_paths compiler.trc']
+  [let manifest_path [os_arg 1]] [let root [r_path_parent c manifest_path]]
+  [let manifest [r_file_read c manifest_path 4194304]]
+  [let encoder_path [r_path_join c root sp_encoder]] [let scanner_path [r_path_join c root sp_scanner]]
+  [let encoder [r_file_read c encoder_path 65536]] [let scanner [r_file_read c scanner_path 65536]]
+  [let inventory [sp_inventory c manifest encoder scanner]]
+  [r_write c 1 inventory 0 [len inventory]]
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'cannot flush source-path inventory']
+  [drop inventory] [drop scanner] [drop encoder] [drop manifest]
+  [drop scanner_path] [drop encoder_path] [drop root] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let caught [r_refs c 1]] [attempt [sp_cli c] caught]
+  [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]]
+  [drop caught] [return 0]
+ ]]
+])

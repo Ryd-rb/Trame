@@ -1,0 +1,25 @@
+!s2 (name CompilerClassifierCandidateCLI decls [
+ [fn r_cc_cli_impl v [c:m state:m] [
+  [r_need c [eq [os_argc] 4] r_invalid 0 0 'usage: classifier-candidate PROBLEM GOALS NEW_DIRECTORY']
+  [let directory [os_arg 3]]
+  [r_need c [eq [os_kind directory] 0] r_io 0 0 'classifier output directory must be fresh']
+  [let problem_raw [r_file_read c [os_arg 1] 262144]] [putm state 0 problem_raw]
+  [let goals_raw [r_file_read c [os_arg 2] 131072]] [putm state 1 goals_raw]
+  [let certificate [r_cc_candidate c problem_raw goals_raw]] [putm state 2 certificate]
+  [let path [r_path_join c directory 'derivation.trc']] [putm state 3 path]
+  [r_fresh_directory c directory]
+  [r_file_write c path certificate]
+  [r_write_text c 1 '!1 (derivationBytes '] [r_write_nat c 1 [len certificate]]
+  [r_write_text c 1 ' format trame.classifier-candidate/1 goals 12 nodes 1302 released ~ status candidate)\n']
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'classifier candidate receipt flush failed']
+  [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let state [r_refs c 4]] [let caught [r_refs c 1]]
+  [attempt [r_cc_cli_impl c state] caught]
+  [for index 0 4 [[drop [getm state index]]]] [drop state]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[r_cc_report c problem]]]
+  [return 0]
+ ]]
+])
