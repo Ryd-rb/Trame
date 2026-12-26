@@ -1382,6 +1382,200 @@
   [r_write_text c 1 'literal RFC vectors and independent stream/nibble models; refusal writes forbidden including identical stores; missing outcomes are not waived; development controls, not proof or release approval\n']
   [drop input] [drop encoded] [drop decoded] [r_l_drop hex] [r_l_drop base64] [r_l_drop ascii] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
  ]]
+ [fn r_library_time_observe v [s:m types:m a b c d] [
+  [r_l_run s] [r_l_tuple s types a b c d 0 0] [r_l_need s [both [eq [get64 [getm s 3] 32] 0] [eq [get64 [getm s 3] 40] 0]] 0 'pure time API accessed memory'] [ret]
+ ]]
+ [fn r_library_time_expect v [s:m types:m a b c d] [
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_library_time_observe s types a b c d] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_library_time_leap b [year] [[return [both [both [ge year 1] [le year 9999]] [both [eq [rem year 4] 0] [either [ne [rem year 100] 0] [eq [rem year 400] 0]]]]]]]
+ [fn r_library_time_month u64 [year month] [
+  [if [either [either [eq year 0] [gt year 9999]] [either [eq month 0] [gt month 12]]] [[return 0]]]
+  [if [eq month 2] [[return [select [r_library_time_leap year] 29 28]]]] [if [either [either [eq month 4] [eq month 6]] [either [eq month 9] [eq month 11]]] [[return 30]]] [return 31]
+ ]]
+ [fn r_library_time_weekday u64 [day] [
+  [let remainder [rem [bits i64 day] [cast i64 7]]] [if [lt remainder [cast i64 0]] [[set remainder [add remainder [cast i64 7]]]]]
+  [return [add [rem [add [bits u64 remainder] 3] 7] 1]]
+ ]]
+ [fn r_library_time_year u64 [table:m ordinal] [
+  [let low 1] [let high 10000] [while [lt [add low 1] high] [[let mid [div [add low high] 2]] [if [le [get64 table [mul mid 8]] ordinal] [[set low mid]] [[set high mid]]]]] [return low]
+ ]]
+ [fn r_library_time_ordinal u64 [table:m year month day] [
+  [let ordinal [get64 table [mul year 8]]] [for at 1 month [[set ordinal [add ordinal [r_library_time_month year at]]]]] [return [add ordinal [sub day 1]]]
+ ]]
+ [fn r_library_time_week1 u64 [table:m year] [
+  [let january4 [add [get64 table [mul year 8]] 3]] [return [sub january4 [sub [r_library_time_weekday [subw january4 719162]] 1]]]
+ ]]
+ [fn r_library_time_iso_model v [table:m day model:m] [
+  [for at 0 4 [[put64 model [mul at 8] 0]]] [let av [bits i64 day]]
+  [if [either [lt av [bits i64 [subw 0 719162]]] [gt av [cast i64 2932896]]] [[ret]]]
+  [let ordinal [bits u64 [add av [cast i64 719162]]]] [let year [r_library_time_year table ordinal]] [let monday [r_library_time_week1 table year]]
+  [if [lt ordinal monday] [
+   [if [eq year 1] [[ret]]] [set year [sub year 1]] [set monday [r_library_time_week1 table year]]
+  ] [
+   [if [ge ordinal [r_library_time_week1 table [add year 1]]] [[set year [add year 1]] [set monday [r_library_time_week1 table year]]]]
+  ]]
+  [if [gt year 9999] [[ret]]] [put64 model 0 year] [put64 model 8 [add [div [sub ordinal monday] 7] 1]] [put64 model 16 [r_library_time_weekday day]] [put64 model 24 1] [ret]
+ ]]
+ [fn r_library_time_iso v [s:m table:m day model:m] [
+  [r_library_time_iso_model table day model] [r_l_in s 'iso_week_date' 'i' day 0 0 0 0 0 0 0] [r_library_time_expect s 'uuub' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24]]
+  [if [ne [get64 model 24] 0] [[r_l_in s 'iso_week_days' 'uuu' [get64 model 0] [get64 model 8] [get64 model 16] 0 0 0 0 0] [r_library_time_expect s 'ib' day 1 0 0]]] [ret]
+ ]]
+ [fn r_library_time_iso_slot v [s:m table:m year week weekday] [
+  [let ok [both [both [ge year 1] [le year 9999]] [both [both [ge weekday 1] [le weekday 7]] [ge week 1]]]] [let day 0]
+  [if ok [
+   [let monday [r_library_time_week1 table year]] [let weeks [div [sub [r_library_time_week1 table [add year 1]] monday] 7]]
+   [if [gt week weeks] [[set ok -]] [[let ordinal [add [add monday [mul [sub week 1] 7]] [sub weekday 1]]] [if [gt ordinal 3652058] [[set ok -]] [[set day [subw ordinal 719162]]]]]]
+  ]]
+  [r_l_in s 'iso_week_days' 'uuu' year week weekday 0 0 0 0 0] [r_library_time_expect s 'ib' day [r_l_b ok] 0 0]
+  [if ok [[r_l_in s 'iso_week_date' 'i' day 0 0 0 0 0 0 0] [r_library_time_expect s 'uuub' year week weekday 1]]] [ret]
+ ]]
+ [fn r_library_time_civil_case v [s:m table:m year month date model:m iso:b] [
+  [let count [r_library_time_month year month]] [let ok [both [ne count 0] [both [ge date 1] [le date count]]]] [let day 0]
+  [if ok [[set day [subw [r_library_time_ordinal table year month date] 719162]]]]
+  [r_l_in s 'civil_days' 'uuu' year month date 0 0 0 0 0] [r_library_time_expect s 'ib' day [r_l_b ok] 0 0]
+  [if ok [[r_l_in s 'civil_from_days' 'i' day 0 0 0 0 0 0 0] [r_library_time_expect s 'uuub' year month date 1] [r_l_in s 'iso_weekday' 'i' day 0 0 0 0 0 0 0] [r_library_time_expect s 'u' [r_library_time_weekday day] 0 0 0] [if iso [[r_library_time_iso s table day model]]]]]
+  [ret]
+ ]]
+ [fn r_library_time_from_case v [s:m table:m day model:m] [
+  [let av [bits i64 day]] [let ok [both [ge av [bits i64 [subw 0 719162]]] [le av [cast i64 2932896]]]] [let year 0] [let month 0] [let date 0]
+  [if ok [
+   [let ordinal [bits u64 [add av [cast i64 719162]]]] [set year [r_library_time_year table ordinal]] [let offset [sub ordinal [get64 table [mul year 8]]]] [set month 1]
+   [while [ge offset [r_library_time_month year month]] [[set offset [sub offset [r_library_time_month year month]]] [set month [add month 1]]]] [set date [add offset 1]]
+  ]]
+  [r_l_in s 'civil_from_days' 'i' day 0 0 0 0 0 0 0] [r_library_time_expect s 'uuub' year month date [r_l_b ok]]
+  [if ok [[r_l_in s 'civil_days' 'uuu' year month date 0 0 0 0 0] [r_library_time_expect s 'ib' day 1 0 0]]]
+  [r_l_in s 'iso_weekday' 'i' day 0 0 0 0 0 0 0] [r_library_time_expect s 'u' [r_library_time_weekday day] 0 0 0] [r_library_time_iso s table day model] [ret]
+ ]]
+ [fn r_library_time_civil v [s:m table:m model:m] [
+  [let c [getm [getm s 0] 0]] [let ordinal 0]
+  [for year 1 10001 [[put64 table [mul year 8] ordinal] [if [lt year 10000] [[set ordinal [add ordinal [select [r_library_time_leap year] 366 365]]]]]]]
+  [r_need c [both [eq [get64 table 15760] 719162] [eq [get64 table 80000] 3652059]] r_internal 0 0 'independent Gregorian year table anchor failed']
+  [for year 1 401 [[r_l_in s 'leap_year' 'u' year 0 0 0 0 0 0 0] [r_library_time_expect s 'b' [r_l_b [r_library_time_leap year]] 0 0 0] [r_l_in s 'leap_year' 'u' [add year 4000] 0 0 0 0 0 0 0] [r_library_time_expect s 'b' [r_l_b [r_library_time_leap [add year 4000]]] 0 0 0]]]
+  [let years [r_l_list c '!1 [1 2 4 99 100 101 399 400 401 799 800 1599 1600 1699 1700 1799 1800 1899 1900 1969 1970 1971 1999 2000 2001 2020 2021 2099 2100 2399 2400 9998 9999]']]
+  [let weeks [r_l_list c '!1 [0 1 2 51 52 53 54 18446744073709551615]']] [let weekdays [r_l_list c '!1 [0 1 4 7 8 18446744073709551615]']]
+  [for at 0 [div [len years] 8] [
+   [let year [r_l_at years at]] [r_l_in s 'leap_year' 'u' year 0 0 0 0 0 0 0] [r_library_time_expect s 'b' [r_l_b [r_library_time_leap year]] 0 0 0]
+   [for month 1 13 [
+    [let count [r_library_time_month year month]] [r_l_in s 'days_in_month' 'uu' year month 0 0 0 0 0 0] [r_library_time_expect s 'ub' count 1 0 0]
+    [r_library_time_civil_case s table year month 1 model -] [r_library_time_civil_case s table year month count model -] [r_library_time_civil_case s table year month 0 model -] [r_library_time_civil_case s table year month [add count 1] model -]
+   ]]
+   [for day 1 8 [[r_library_time_civil_case s table year 1 day model +] [r_library_time_civil_case s table year 12 [add day 24] model +]]]
+   [for w 0 8 [[for d 0 6 [[r_library_time_iso_slot s table year [r_l_at weeks w] [r_l_at weekdays d]]]]]]
+  ]] [drop years] [drop weeks] [drop weekdays]
+  [for weekday 5 8 [[r_library_time_iso_slot s table 9999 52 weekday]]]
+  [for which 0 3 [
+   [let year [select [eq which 0] 0 [select [eq which 1] 10000 r_none]]] [r_l_in s 'leap_year' 'u' year 0 0 0 0 0 0 0] [r_library_time_expect s 'b' 0 0 0 0]
+   [r_l_in s 'days_in_month' 'uu' year 2 0 0 0 0 0 0] [r_library_time_expect s 'ub' 0 0 0 0] [r_library_time_civil_case s table year 1 1 model -] [r_library_time_iso_slot s table year 1 1]
+   [let month [select [eq which 0] 0 [select [eq which 1] 13 r_none]]] [r_l_in s 'days_in_month' 'uu' 2000 month 0 0 0 0 0 0] [r_library_time_expect s 'ub' 0 0 0 0] [r_library_time_civil_case s table 2000 month 1 model -]
+  ]] [r_library_time_civil_case s table 2000 1 r_none model -]
+  [let days [r_l_list c '!1 [9223372036854775808 9223372036854775809 18446744073708832453 18446744073708832454 18446744073709551615 0 1 2932896 2932897 9223372036854775806 9223372036854775807]']]
+  [for at 0 [div [len days] 8] [[r_library_time_from_case s table [r_l_at days at] model]]] [drop days]
+  [for at 0 14 [[for side 0 2 [[let day [select [eq side 0] [addw 9223372036854775808 at] [sub 9223372036854775807 at]]] [r_l_in s 'iso_weekday' 'i' day 0 0 0 0 0 0 0] [r_library_time_expect s 'u' [r_library_time_weekday day] 0 0 0]]]]]
+  [let seed 709]
+  [for at 0 256 [[set seed [r_l_rng seed 1442695040888963407]] [r_library_time_from_case s table [subw [rem seed 3652059] 719162] model] [r_l_in s 'iso_weekday' 'i' seed 0 0 0 0 0 0 0] [r_library_time_expect s 'u' [r_library_time_weekday seed] 0 0 0]]]
+  [ret]
+ ]]
+ [fn r_library_time_wide_add v [a:m b:m] [
+  [let old [get64 a 0]] [let low [addw old [get64 b 0]]] [put64 a 0 low] [put64 a 8 [add [add [get64 a 8] [get64 b 8]] [select [lt low old] 1 0]]] [ret]
+ ]]
+ [fn r_library_time_wide_sub v [a:m b:m] [
+  [let borrow [lt [get64 a 0] [get64 b 0]]] [put64 a 0 [subw [get64 a 0] [get64 b 0]]] [put64 a 8 [subw [subw [get64 a 8] [get64 b 8]] [select borrow 1 0]]] [ret]
+ ]]
+ [fn r_library_time_join v [s:m day second work:m] [
+  [let ok [lt second 86400]] [let result 0] [let negative [ge day 9223372036854775808]]
+  [if ok [
+   [r_library_arithmetic_product [getm work 0] [select negative [subw 0 day] day] 86400]
+   [if negative [[r_library_arithmetic_set [getm work 1] second] [r_library_time_wide_sub [getm work 0] [getm work 1]]] [[r_library_arithmetic_add [getm work 0] second]]]
+   [set ok [both [eq [get64 [getm work 0] 8] 0] [le [get64 [getm work 0] 0] [select negative 9223372036854775808 9223372036854775807]]]]
+   [if ok [[set result [select negative [subw 0 [get64 [getm work 0] 0]] [get64 [getm work 0] 0]]]]]
+  ]]
+  [r_l_in s 'unix_join' 'iu' day second 0 0 0 0 0 0] [r_library_time_expect s 'ib' result [r_l_b ok] 0 0] [ret]
+ ]]
+ [fn r_library_time_hms v [s:m hour minute second] [
+  [let ok [both [lt hour 24] [both [lt minute 60] [lt second 60]]]] [let value [select ok [add [add [mul hour 3600] [mul minute 60]] second] 0]]
+  [r_l_in s 'hms_seconds' 'uuu' hour minute second 0 0 0 0 0] [r_library_time_expect s 'ub' value [r_l_b ok] 0 0]
+  [if ok [[r_l_in s 'hms_from_seconds' 'u' value 0 0 0 0 0 0 0] [r_library_time_expect s 'uuub' hour minute second 1]]] [ret]
+ ]]
+ [fn r_library_time_split v [s:m seconds work:m hms:b] [
+  [let av [bits i64 seconds]] [let day [div av [cast i64 86400]]] [let remainder [rem av [cast i64 86400]]]
+  [if [lt remainder [cast i64 0]] [[set day [sub day [cast i64 1]]] [set remainder [add remainder [cast i64 86400]]]]]
+  [r_l_in s 'unix_split' 'i' seconds 0 0 0 0 0 0 0] [r_library_time_expect s 'iu' [bits u64 day] [bits u64 remainder] 0 0] [r_library_time_join s [bits u64 day] [bits u64 remainder] work]
+  [if hms [[let value [bits u64 remainder]] [r_library_time_hms s [div value 3600] [div [rem value 3600] 60] [rem value 60]]]] [ret]
+ ]]
+ [fn r_library_time_offset v [s:m seconds minutes] [
+  [let av [bits i64 seconds]] [let mv [bits i64 minutes]] [let ok [both [ge mv [bits i64 [subw 0 1439]]] [le mv [cast i64 1439]]]] [let result 0]
+  [if ok [
+   [let delta [mul mv [cast i64 60]]]
+   [if [gt delta [cast i64 0]] [[set ok [le av [sub [bits i64 9223372036854775807] delta]]]] [[if [lt delta [cast i64 0]] [[set ok [ge av [sub [bits i64 9223372036854775808] delta]]]]]]]
+   [if ok [[set result [bits u64 [add av delta]]]]]
+  ]]
+  [r_l_in s 'offset_seconds' 'ii' seconds minutes 0 0 0 0 0 0] [r_library_time_expect s 'ib' result [r_l_b ok] 0 0] [ret]
+ ]]
+ [fn r_library_time_clock v [s:m work:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [9223372036854775808 9223372036854775809 18446744073709465215 18446744073709465216 18446744073709465217 18446744073709551615 0 1 86399 86400 86401 9223372036854775806 9223372036854775807]']]
+  [for at 0 [div [len values] 8] [[r_library_time_split s [r_l_at values at] work +]]] [let seed 383]
+  [for at 0 256 [[set seed [r_l_rng seed 1442695040888963407]] [r_library_time_split s seed work [eq [rem at 4] 0]]]]
+  [let days [r_l_list c '!1 [0 1 106751991167299 106751991167300 106751991167301 106751991167302 9223372036854775808 9223372036854775807]']] [let seconds [r_l_list c '!1 [0 1 30591 30592 30593 55806 55807 55808 86398 86399 86400 18446744073709551615]']]
+  [for sign 0 2 [[for d 0 8 [[for sec 0 12 [[r_library_time_join s [select [eq sign 0] [r_l_at days d] [subw 0 [r_l_at days d]]] [r_l_at seconds sec] work]]]]]]] [drop days] [drop seconds]
+  [let fields [r_l_list c '!1 [0 1 58 59 60 18446744073709551615]']]
+  [for h 0 26 [[for m 0 6 [[for sec 0 6 [[r_library_time_hms s h [r_l_at fields m] [r_l_at fields sec]]]]]]]] [r_library_time_hms s r_none 0 0] [drop fields]
+  [for at 0 3 [[r_l_in s 'hms_from_seconds' 'u' [select [eq at 0] 86400 [select [eq at 1] 86401 r_none]] 0 0 0 0 0 0 0] [r_library_time_expect s 'uuub' 0 0 0 0]]]
+  [let minutes [r_l_list c '!1 [0 1 1439 1440 9223372036854775808 9223372036854775807]']]
+  [for at 0 [div [len values] 8] [[for m 0 6 [[for sign 0 2 [[r_library_time_offset s [r_l_at values at] [select [eq sign 0] [r_l_at minutes m] [subw 0 [r_l_at minutes m]]]]]]]]]]
+  [for off 0 3 [[r_library_time_offset s [addw 9223372036854775808 [add 86339 off]] [subw 0 1439]] [r_library_time_offset s [sub 9223372036854775807 [add 86339 off]] 1439]]]
+  [drop values] [drop minutes] [ret]
+ ]]
+ [fn r_library_time_duration_model v [op a n b m factor work:m model:m] [
+  [put64 model 0 0] [put64 model 8 0] [put64 model 16 0]
+  [if [both [ne op 0] [either [ge n 1000000000] [both [lt op 3] [ge m 1000000000]]]] [[ret]]] [if [both [eq op 4] [eq factor 0]] [[ret]]]
+  [r_library_arithmetic_product [getm work 0] a 1000000000] [r_library_arithmetic_add [getm work 0] n]
+  [if [either [eq op 1] [eq op 2]] [
+   [r_library_arithmetic_product [getm work 1] b 1000000000] [r_library_arithmetic_add [getm work 1] m]
+   [if [eq op 1] [[r_library_time_wide_add [getm work 0] [getm work 1]]] [[if [eq [r_library_arithmetic_order [getm work 0] [getm work 1]] r_none] [[ret]]] [r_library_time_wide_sub [getm work 0] [getm work 1]]]]
+  ]]
+  [if [eq op 3] [
+   [r_library_arithmetic_product [getm work 0] a factor] [r_library_arithmetic_product [getm work 1] n factor] [r_library_arithmetic_set [getm work 2] 1000000000] [r_library_arithmetic_divide [getm work 1] [getm work 2] [getm work 3] [getm work 4]]
+   [r_library_arithmetic_add [getm work 0] [get64 [getm work 3] 0]]
+   [if [eq [get64 [getm work 0] 8] 0] [[put64 model 0 [get64 [getm work 0] 0]] [put64 model 8 [get64 [getm work 4] 0]] [put64 model 16 1]]] [ret]
+  ]]
+  [if [eq op 4] [[r_library_arithmetic_set [getm work 1] factor] [r_library_arithmetic_divide [getm work 0] [getm work 1] [getm work 2] [getm work 3]] [copy [getm work 0] 0 [getm work 2] 0 16]]]
+  [r_library_arithmetic_set [getm work 1] 1000000000] [r_library_arithmetic_divide [getm work 0] [getm work 1] [getm work 2] [getm work 3]]
+  [if [eq [get64 [getm work 2] 8] 0] [[put64 model 0 [get64 [getm work 2] 0]] [put64 model 8 [get64 [getm work 3] 0]] [put64 model 16 1]]] [ret]
+ ]]
+ [fn r_library_time_duration_case v [s:m op a n b m factor work:m model:m] [
+  [r_library_time_duration_model op a n b m factor work model]
+  [if [eq op 0] [[r_l_in s 'duration_normalize' 'uu' a n 0 0 0 0 0 0]] [
+   [if [lt op 3] [[r_l_in s [select [eq op 1] 'duration_add' 'duration_sub'] 'uuuu' a n b m 0 0 0 0]] [[r_l_in s [select [eq op 3] 'duration_mul' 'duration_div'] 'uuu' a n factor 0 0 0 0 0]]]
+  ]]
+  [r_library_time_expect s 'uub' [get64 model 0] [get64 model 8] [get64 model 16] 0] [ret]
+ ]]
+ [fn r_library_time_duration v [s:m work:m model:m] [
+  [let c [getm [getm s 0] 0]] [let seconds [r_l_list c '!1 [0 1 2 4294967295 4294967296 18446744073709551614 18446744073709551615]']] [let nanos [r_l_list c '!1 [0 1 499999999 999999998 999999999 1000000000 18446744073709551615]']] [let factors [r_l_list c '!1 [0 1 2 1000000000 18446744073709551615]']]
+  [for a 0 7 [[for n 0 7 [
+   [let av [r_l_at seconds a]] [let ns [r_l_at nanos n]] [r_library_time_duration_case s 0 av ns 0 0 0 work model]
+   [for f 0 5 [[r_library_time_duration_case s 3 av ns 0 0 [r_l_at factors f] work model] [r_library_time_duration_case s 4 av ns 0 0 [r_l_at factors f] work model]]]
+   [for b 0 7 [[for m 0 7 [[r_library_time_duration_case s 1 av ns [r_l_at seconds b] [r_l_at nanos m] 0 work model] [r_library_time_duration_case s 2 av ns [r_l_at seconds b] [r_l_at nanos m] 0 work model]]]]]
+  ]]]]
+  [let boundary [sub r_none [div r_none 1000000000]]] [for at 0 3 [[r_library_time_duration_case s 0 [add [sub boundary 1] at] r_none 0 0 0 work model]]]
+  [let seed 991]
+  [for at 0 128 [
+   [set seed [r_l_rng seed 1442695040888963407]] [let a seed] [set seed [r_l_rng seed 1442695040888963407]] [let n [rem seed 1000000000]] [set seed [r_l_rng seed 1442695040888963407]] [let b seed] [set seed [r_l_rng seed 1442695040888963407]] [let m [rem seed 1000000000]]
+   [r_library_time_duration_case s 0 a seed 0 0 0 work model] [r_library_time_duration_case s 1 a n b m 0 work model] [r_library_time_duration_case s 2 a n b m 0 work model] [r_library_time_duration_case s 3 a n 0 0 b work model] [r_library_time_duration_case s 4 a n 0 0 b work model]
+  ]] [drop seconds] [drop nanos] [drop factors] [ret]
+ ]]
+ [fn r_library_time v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'time/civil.trame\' \'time/clock.trame\' \'time/duration.trame\']']] [r_a_standalone owner]
+  [let civil [r_l_session owner 'time/civil.trame']] [let clock [r_l_session owner 'time/clock.trame']] [let duration [r_l_session owner 'time/duration.trame']]
+  [let table [r_alloc c 80008]] [let model [r_alloc c 32]] [let work [r_refs c 8]] [for at 0 8 [[putm work at [r_alloc c 16]]]]
+  [r_library_arithmetic_model_controls c work] [r_library_time_civil civil table model] [r_library_time_clock clock work] [r_library_time_duration duration work model]
+  [let totals [getm owner 3]] [r_write_text c 1 'time-controls completed-source-calls '] [r_write_nat c 1 [get64 totals 8]] [r_write_text c 1 ' source-ticks '] [r_write_nat c 1 [get64 totals 0]]
+  [r_write_text c 1 ' conditionals '] [r_write_nat c 1 [get64 totals 16]] [r_write_text c 1 ' observed-outcomes '] [r_write_nat c 1 [get64 totals 24]] [r_write_text c 1 ' source-binding '] [r_write_text c 1 [getm owner 4]] [r_write_text c 1 '\n']
+  [for index 0 3 [[r_write_text c 1 [getm [r_refvec_get c [getm owner 1] index] 0]] [r_a_missing owner index] [r_write_text c 1 '\n']]]
+  [r_write_text c 1 'independent Gregorian table/Jan-4 ISO anchors and exact wide integer duration models; final-result join overflow checked; missing outcomes are not waived; development controls, not proof or release approval\n']
+  [drop table] [drop model] [for at 0 8 [[drop [getm work at]]]] [drop work] [r_l_drop civil] [r_l_drop clock] [r_l_drop duration] [r_library_inputs_drop owner] [ret]
+ ]]
  [fn main u64 [] [
   [if [ne [os_argc] 3] [[return 4]]] [let c [r_context 1]] [let command [os_arg 1]] [let caught [r_refs c 1]] [let known -]
   [if [r_bytes_equal command 'library-suite'] [[set known +] [let report [attempt [r_original_libraries c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[r_library_report_drop report]]]]]
@@ -1392,6 +1586,7 @@
   [if [r_bytes_equal command 'library-arithmetic'] [[set known +] [attempt [r_library_arithmetic c [os_arg 2]] caught]]]
   [if [r_bytes_equal command 'library-ordered'] [[set known +] [attempt [r_library_ordered c [os_arg 2]] caught]]]
   [if [r_bytes_equal command 'library-armour'] [[set known +] [attempt [r_library_armour c [os_arg 2]] caught]]]
+  [if [r_bytes_equal command 'library-time'] [[set known +] [attempt [r_library_time c [os_arg 2]] caught]]]
   [if [not known] [[drop caught] [return 4]]]
   [if [ne [getm caught 0] nil] [
    [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]]

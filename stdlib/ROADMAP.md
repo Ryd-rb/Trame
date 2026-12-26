@@ -71,7 +71,7 @@ Rust separates allocation from its core, but [Cargo features can unify](https://
 | C07 Compression and archives | — | — | zlib, gzip, bz2, lzma, zstd, zipfile, tarfile | Gap → streaming codecs and container indexes with quotas, disallow implicit extraction and path escape |
 | C08 Persistence | file traits | streams, filesystem | sqlite3, dbm, shelve, pickle | Host: SQLite use → typed rows, transactions, tagged safe data, explicit migrations; no executable object decoding by default |
 | C09 Paths | Path, OsString | filesystem::path | pathlib, os.path, ntpath, posixpath | Host: path helpers → pure component cursors, drives/roots, joins and relative checks; no claims about symlinks from text |
-| C10 Time and units | Duration, Instant, SystemTime | [chrono](https://eel.is/c++draft/time), calendars, zones | datetime, time, calendar, zoneinfo | Model: ticks, timer → checked duration, civil days, ISO week/offset, separate pinned timezone data and live clocks |
+| C10 Time and units | Duration, Instant, SystemTime | [chrono](https://eel.is/c++draft/time), calendars, zones | datetime, time, calendar, zoneinfo | Partial: [checked duration, civil days, ISO week dates, Unix seconds and fixed offsets](time/README.md); modeled ticks and timer → formatting, pinned time zone transitions, separate granted clocks |
 | C11 Identifiers and addresses | net address types | — | uuid, ipaddress, urllib.parse | Gap → IP/network parse and format, URI components, percent coding, UUID layout vs generation |
 | C12 Locale and media | Unicode scalar operations | locale, facets | gettext, locale, wave, colorsys | Gap → optional data packs, message catalogs and pure color/unit transforms; keep UI and effects separate |
 
