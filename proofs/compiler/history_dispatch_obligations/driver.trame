@@ -1,0 +1,104 @@
+!s2 (name HistoryDispatchDriver decls [
+ [const hd_tools 'proofs/compiler/history_dispatch_obligations/tools.trc']
+ [const hd_guide 'proofs/compiler/history_dispatch_obligations/INTERFACE.md']
+ [fn hd_dependencies m [c:m root:m] [
+  [let path [r_path_join c root hd_tools]] [let raw [r_file_read c path 4194304]] [drop path] [let parser [r_parse_record c raw 0]]
+  [let groups [r_field parser [r_root parser] 'groups']] [let seen [r_map c 512]] [let out [r_buffer c 2048 4194304]]
+  [ss_text c out '!1 (format trame.sources/1 modules ['] [ss_dependency_row c out hd_tools raw] [let group [r_node_get parser groups 32]]
+  [while [ne group 0] [
+   [r_arity parser group 3] [let paths [r_child parser group 2]] [r_list_node parser paths] [let item [r_node_get parser paths 32]]
+   [while [ne item 0] [[si_dependency_file c out root [r_text parser item] seen] [set item [r_node_get parser item 56]]]]
+   [set group [r_node_get parser group 56]]
+  ]]
+  [si_dependency_file c out root hd_guide seen] [si_dependency_file c out root si_guide seen] [si_dependency_file c out root si_tools seen] [si_dependency_file c out root hi_tools seen] [si_dependency_file c out root hi_guide seen] [si_dependency_file c out root hc_tools seen] [si_dependency_file c out root hc_guide seen] [si_dependency_file c out root hf_tools seen] [si_dependency_file c out root hf_guide seen] [ss_text c out '])'] [r_parser_drop parser] [drop raw]
+  [let keys [getm seen 1]] [for i 0 [len keys] [[drop [getm keys i]]]] [r_map_drop seen] [return [r_buffer_finish c out]]
+ ]]
+ [fn hd_collect m [c:m frozen:m code:m pairs:m] [
+  [let program [getm frozen 3]] [let keys [r_map c 256]] [let out [r_buffer c 4096 67108864]] [let ordinal 0]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function bi]]
+    [for ii 0 [r_refvec_len [getm block 3]] [
+     [let step [r_refvec_get c [getm block 3] ii]] [let meta [getm step 0]] [let word [get64 meta r_ins_word]]
+     [let source [get64 meta r_ins_opcode]] [let target [and [r_load64 c code [mul word 8]] 255]] [let key [hc_id c source target]]
+     [let index [r_map_find c keys key]]
+     [if [eq index r_none] [
+      [set index [r_refvec_len pairs]] [ss_need c [lt index 256] 'paired classes exceed Word8; no truncation']
+      [let fresh [r_map_insert c keys key index]] [let pair [r_alloc c 16]] [put64 pair 0 source] [put64 pair 8 target] [r_refvec_push c pairs pair]
+     ]]
+     [if [ne ordinal 0] [[ss_space c out]]] [ss_text c out '['] [ss_num c out ordinal]
+     [ss_space c out] [ss_num c out [r_function_part function]] [ss_space c out] [ss_num c out fi] [ss_space c out] [ss_num c out bi]
+     [ss_space c out] [ss_num c out [get64 [getm block 0] r_block_ordinal]] [ss_space c out] [ss_num c out ii]
+     [ss_space c out] [ss_num c out word] [ss_space c out] [ss_num c out [get64 meta r_ins_begin]] [ss_space c out] [ss_num c out [get64 meta r_ins_end]]
+     [ss_space c out] [r_atom c out [getm step 1]] [ss_space c out] [ss_num c out source] [ss_space c out] [ss_num c out target] [ss_space c out] [ss_num c out index] [ss_text c out ']']
+     [set ordinal [add ordinal 1]]
+    ]]
+   ]]
+  ]]
+  [let result [r_buffer c 4096 67108864]] [ss_text c result '!1 (format trame.history-dispatch-uses/1 site-count '] [ss_num c result ordinal] [ss_text c result ' uses [']
+  [r_buffer_bytes c result [getm out 1] 0 [r_buffer_len out]] [ss_text c result '])'] [r_buffer_drop out] [r_map_drop keys] [return [r_buffer_finish c result]]
+ ]]
+ [fn hd_table m [c:m pairs:m] [
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 [']
+  [for i 0 [r_refvec_len pairs] [
+   [if [ne i 0] [[ss_space c out]]] [let pair [r_refvec_get c pairs i]] [ss_text c out '['] [ss_num c out i]
+   [ss_space c out] [ss_num c out [get64 pair 0]] [ss_space c out] [ss_num c out [get64 pair 8]] [ss_text c out ']']
+  ]]
+  [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn hd_bundle m [c:m frozen:m code:m dependencies:m tool:m] [
+  [let base [si_bundle c frozen code dependencies tool]] [let a [r_refvec c 40 40]]
+  [for i 0 16 [
+   [let row [r_refvec_get c base i]]
+   [if [eq i 15] [
+    [ss_art c a 'p59-manifest' 'p59-manifest.trc' [getm row 2]]
+   ] [
+    [ss_art c a [getm row 0] [getm row 1] [getm row 2]]
+   ]]
+  ]]
+  [let pairs [r_refvec c 32 256]] [let uses [hd_collect c frozen code pairs]]
+  [ss_art c a 'dispatch-uses' 'dispatch-uses.trc' uses] [ss_art c a 'dispatch-table' 'dispatch-table.trc' [hd_table c pairs]]
+  [let link [r_buffer c 2048 4194304]] [ss_text c link '!1 (composition checked-kernel-dag-only format trame.history-dispatch-link/1 originals [']
+  [for i 0 3 [
+   [if [ne i 0] [[ss_space c link]]] [let index 7] [if [gt i 0] [[set index [add 9 [mul i 2]]]]]
+   [let row [r_refvec_get c base index]] [ss_problem_row c link [getm row 0] [getm row 2]]
+  ]]
+  [ss_text c link '] root-order [history-dispatch-lookup-guards history-dispatch-paired-family history-flag-tag-decidability history-dispatch-strengthened-step history-dispatch-prefix] status open unproved [actual-pc-site-class-linkage legal-index correlated-reachability flag-runtime-encoding ordered-law-instantiation composition global-history])']
+  [ss_art c a 'dispatch-link' 'dispatch-link.trc' [r_buffer_finish c link]] [ss_art c a 'dispatch-roles' 'dispatch-roles.trc' nil]
+  [for mode 0 5 [
+   [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 ['] [let seq [hd_sequent c pairs mode]]
+   [let parser [r_parse_document c seq 0 '' -]] [r_arity parser [r_root parser] 3]
+   [r_compare_bytes c seq [hi_bytes c parser [r_root parser]] 'canonical bounded dispatch sequent'] [r_parser_drop parser]
+   [ss_text c out [hc_root c [hd_id mode] seq]] [ss_text c out ']']
+   [let role [ss_id c 'goals-' mode]] [ss_art c a role [r_concat c role '.trc'] [r_buffer_finish c out]]
+   [set role [ss_id c 'problem-' mode]] [ss_art c a role [r_concat c role '.trc'] nil]
+  ]]
+  [let roles [r_buffer c 2048 4194304]] [ss_text c roles '!1 (format trame.history-dispatch-roles/1 roles [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c roles]]] [let row [r_refvec_get c a i]] [ss_text c roles '['] [r_atom c roles [getm row 0]] [ss_space c roles] [r_atom c roles [getm row 1]] [ss_text c roles ']']]]
+  [ss_text c roles '])'] [putm [r_refvec_get c a 19] 2 [r_buffer_finish c roles]]
+  [for mode 0 5 [
+   [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 [']
+   [for j 0 14 [
+    [let index j] [if [both [ge j 9] [le j 12]] [[set index [add j 7]]]] [if [eq j 13] [[set index 11]]]
+    [if [ne j 0] [[ss_space c out]]] [let row [r_refvec_get c a index]] [ss_problem_row c out [getm row 0] [getm row 2]]
+   ]]
+   [let goal_index [add 20 [mul mode 2]]] [ss_space c out] [ss_problem_row c out 'goals' [getm [r_refvec_get c a goal_index] 2]] [ss_text c out ']']
+   [putm [r_refvec_get c a [add goal_index 1]] 2 [r_buffer_finish c out]]
+  ]]
+  [let manifest [r_buffer c 2048 4194304]] [ss_text c manifest '!1 (artifacts [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c manifest]]] [let row [r_refvec_get c a i]] [ss_text c manifest '['] [r_atom c manifest [getm row 0]] [ss_space c manifest] [ss_text c manifest [ss_pin c [getm row 2]]] [ss_text c manifest ']']]]
+  [ss_text c manifest '] format trame.history-dispatch-bundle/1 status open)'] [ss_art c a 'manifest' 'manifest.trc' [r_buffer_finish c manifest]] [return a]
+ ]]
+ [fn hd_cli v [c:m] [
+  [if [both [eq [os_argc] 3] [r_bytes_equal [os_arg 1] 'dependencies']] [[let bytes [hd_dependencies c '']] [r_file_write c [os_arg 2] bytes] [drop bytes] [ret]]]
+  [ss_need c [eq [os_argc] 6] 'usage: history_dispatch_obligations generate|compare compiler.trc CODE DEPS DIRECTORY']
+  [let generate [r_bytes_equal [os_arg 1] 'generate']] [ss_need c [either generate [r_bytes_equal [os_arg 1] 'compare']] 'unknown simulation command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [let pin [r_sha256_hex c [getm frozen 2]]] [ss_need c [r_bytes_equal pin ss_manifest_pin] 'compiler manifest not frozen original']
+  [let root [r_path_parent c [os_arg 2]]] [let expected [hd_dependencies c root]] [let dependencies [r_file_read c [os_arg 4] 4194304]] [r_compare_bytes c expected dependencies 'exact simulation docs/dependency closure'] [drop expected]
+  [let code [r_file_read c [os_arg 3] 4194304]] [let tool [r_file_read c [os_arg 0] 33554432]] [let artifacts [hd_bundle c frozen code dependencies tool]] [let directory [os_arg 5]]
+  [if generate [[r_fresh_directory c directory]]] [if [not generate] [[let names [os_list directory 40]] [ss_need c [both [ne names nil] [eq [len names] [r_refvec_len artifacts]]] 'simulation directory not closed']]]
+  [for i 0 [r_refvec_len artifacts] [[let row [r_refvec_get c artifacts i]] [let path [r_path_join c directory [getm row 1]]] [if generate [[r_file_write c path [getm row 2]]] [[let actual [r_file_read c path 67108864]] [r_compare_bytes c [getm row 2] actual [getm row 0]] [drop actual]]] [drop path]]]
+  [r_write_text c 1 '!1 (format trame.history-dispatch-result/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+])

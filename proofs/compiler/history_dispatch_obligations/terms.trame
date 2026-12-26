@@ -1,0 +1,98 @@
+!s2 (name HistoryDispatchTerms decls [
+ [fn hd_lift v [c:m out:m p:m node cutoff] [
+  [if [ne [r_node_get p node 0] r_list] [[r_canonical_value c out p node 0] [ret]]]
+  [let count [r_node_get p node 48]] [ss_need c [ne count 0] 'empty expression in dispatch lift'] [let tag [r_text p [r_child p node 0]]]
+  [if [r_bytes_equal tag 'v'] [
+   [r_arity p node 2] [let index [r_uint p [r_child p node 1]]]
+   [if [ge index cutoff] [[ss_need c [le index 4294967292] 'dispatch lift exceeds variable bound'] [set index [add index 3]]]]
+   [ss_text c out [ss_v c index]] [ret]
+  ]]
+  [ss_text c out '[']
+  [for i 0 count [
+   [if [ne i 0] [[ss_space c out]]] [let nested cutoff]
+   [if [both [eq i 2] [either [r_bytes_equal tag 'all'] [r_bytes_equal tag 'some']]] [[set nested [add cutoff 1]]]]
+   [hd_lift c out p [r_child p node i] nested]
+  ]]
+  [ss_text c out ']'] [ret]
+ ]]
+ [fn hd_lift_bytes m [c:m p:m node] [[let out [r_buffer c 2048 4194304]] [hd_lift c out p node 0] [return [r_buffer_finish c out]]]]
+ [fn hd_lookup m [c:m pairs:m side tag:m first past] [
+  [ss_need c [both [lt first past] [le past [r_refvec_len pairs]]] 'invalid lookup interval']
+  [if [eq [add first 1] past] [[let pair [r_refvec_get c pairs first]] [return [si_nat c [get64 pair [mul side 8]]]]]]
+  [let mid [add first [div [sub past first] 2]]] [let literal [ss_expr c 'z' [ss_wide_decimal c mid 0 -] nil]]
+  [let guard [ss_expr c 'lt' [ss_expr c 'uint' tag nil] literal]]
+  [return [si_ite c guard [hd_lookup c pairs side tag first mid] [hd_lookup c pairs side tag mid past]]]
+ ]]
+ [fn hd_guards v [c:m pairs:m tag:m first past rows:m] [
+  [if [eq [add first 1] past] [[ret]]]
+  [let mid [add first [div [sub past first] 2]]]
+  [let guard [ss_expr c 'lt' [ss_expr c 'uint' tag nil] [ss_expr c 'z' [ss_wide_decimal c mid 0 -] nil]]]
+  [r_refvec_push c rows [hc_dec c guard]]
+  [hd_guards c pairs tag first mid rows] [hd_guards c pairs tag mid past rows] [ret]
+ ]]
+ [fn hd_family m [c:m opcode:m family] [
+  [if [eq family 0] [[let z [ss_expr c 'toZ' opcode nil]] [return [ss_expr c 'and' [ss_expr c 'le' '[z \'8\']' z] [ss_expr c 'le' z '[z \'30\']']]]]]
+  [if [eq family 1] [[return [ss_expr c 'eq' opcode [si_nat c 4]]]]]
+  [if [eq family 2] [[return [ss_expr c 'eq' opcode [si_nat c 5]]]]]
+  [if [eq family 3] [[return [ss_expr c 'eq' opcode [si_nat c 3]]]]]
+  [if [eq family 4] [[return [ss_expr c 'eq' opcode [si_nat c 33]]]]]
+  [ss_need c [eq family 5] 'invalid lookup family']
+  [return [ss_expr c 'or' [ss_expr c 'eq' opcode [si_nat c 31]] [ss_expr c 'eq' opcode [si_nat c 32]]]]
+ ]]
+ [fn hd_repr m [c:m side halt:b] [
+  [let event [si_read c [add 4 side] '[v 0]' 4]]
+  [let raw [ss_expr c 'read' [ss_v c [sub 2 side]] '[v 0]']]
+  [let value [select halt [hf_halt c raw] [hf_fault c raw]]]
+  [return [si_all c [ss_expr c 'imp' [si_within c '[v 0]' 4] [ss_expr c 'eq' [si_get c event [select halt 4 3]] value]]]]
+ ]]
+ [fn hd_star m [c:m n:m depth] [
+  [return [ss_expr c 'and' [si_invariant c n depth] [ss_expr c 'and' [hc_dec c [si_read c 12 n depth]] [hc_dec c [si_read c 13 n depth]]]]]
+ ]]
+ [fn hd_id m [mode] [
+  [if [eq mode 0] [[return 'history-dispatch-lookup-guards']]]
+  [if [eq mode 1] [[return 'history-dispatch-paired-family']]]
+  [if [eq mode 2] [[return [hf_id 2]]]]
+  [if [eq mode 3] [[return 'history-dispatch-strengthened-step']]]
+  [require [eq mode 4] 4] [return 'history-dispatch-prefix']
+ ]]
+ [fn hd_sequent m [c:m pairs:m mode] [
+  [ss_need c [both [ne [r_refvec_len pairs] 0] [le [r_refvec_len pairs] 256]] 'dispatch needs1..256 actual paired classes']
+  [ss_need c [lt mode 5] 'unknown dispatch root'] [if [eq mode 2] [[return [hf_sequent c 2]]]]
+  [let h [r_refvec c 16 16]]
+  [if [lt mode 2] [
+   [let rows [r_refvec c 256 256]] [let b '+']
+   [if [eq mode 0] [
+    [hd_guards c pairs '[v 0]' 0 [r_refvec_len pairs] rows]
+    [if [ne [r_refvec_len rows] 0] [[set b [si_join c 'and' rows 0 [r_refvec_len rows]]]]]
+   ] [
+    [let source [hd_lookup c pairs 0 '[v 0]' 0 [r_refvec_len pairs]]]
+    [let target [hd_lookup c pairs 1 '[v 0]' 0 [r_refvec_len pairs]]]
+    [for family 0 6 [[r_refvec_push c rows [ss_expr c 'and' [hd_family c source family] [hd_family c target family]]]]]
+    [set b [si_join c 'or' rows 0 6]]
+   ]]
+   [return [hi_sequent c '[[Word 8]]' h b]]
+  ]]
+  [let original [si_concrete c -]] [let p [r_parse_document c original 0 '' -]] [let root [r_root p]] [r_arity p root 3]
+  [let d0 [hi_bytes c p [r_child p root 0]]] [let old_h [r_child p root 1]] [r_arity p old_h 11] [r_arity p [r_child p root 0] 17]
+  [let out [r_buffer c 2048 4194304]] [r_buffer_bytes c out d0 0 [sub [len d0] 1]]
+  [ss_text c out ' [Map Nat [Word 8]] [Map Nat [Word 8]] [Map Nat [Word 8]]]'] [let d [r_buffer_finish c out]]
+  [for i 0 11 [
+   [if [either [lt i 3] [ge i 5]] [[r_refvec_push c h [hd_lift_bytes c p [r_child p old_h i]]]]]
+  ]]
+  [for side 0 2 [[r_refvec_push c h [hd_repr c side -]] [r_refvec_push c h [hd_repr c side +]]]]
+  [let n '[v 0]'] [let active [ss_expr c 'and' [si_not c [si_read c 12 n 4]] [si_not c [si_read c 13 n 4]]]]
+  [let guard [ss_expr c 'and' [si_within c n 4] [ss_expr c 'and' [si_invariant c n 4] active]]]
+  [let tag [ss_expr c 'read' '[v 3]' n]]
+  [for side 0 2 [
+   [let opcode [si_get c [si_read c [add 4 side] n 4] 0]]
+   [let value [hd_lookup c pairs side tag 0 [r_refvec_len pairs]]]
+   [r_refvec_push c h [si_all c [ss_expr c 'imp' guard [ss_expr c 'eq' opcode value]]]]
+  ]]
+  [let b [hd_lift_bytes c p [r_child p root 2]]]
+  [if [eq mode 3] [
+   [let result [ss_expr c 'and' [hd_star c '[succ [v 0]]' 4] [si_event_relation c [si_read c 4 n 4] [si_read c 5 n 4] 4]]]
+   [set b [si_all c [ss_expr c 'imp' [si_within c n 4] [ss_expr c 'imp' [hd_star c n 4] result]]]]
+  ]]
+  [let seq [hi_sequent c d h b]] [r_parser_drop p] [drop original] [return seq]
+ ]]
+])
