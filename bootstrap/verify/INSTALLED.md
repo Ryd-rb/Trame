@@ -92,6 +92,14 @@ the linked program. Limits and report are independently pin-sensitive.
 These file sizes say nothing about process memory. This accounting step
 does not run, verify or approve code in place of checked export.
 
+To require the ordinary Windows x64 console adapter's direct imports,
+change the format to `trame.binary-limits/2` and add these two fields
+inside the same policy: `dll KERNEL32.dll imports [ExitProcess GetStdHandle WriteFile]`.
+The version 2 report adds the DLL and ordered symbols from the executable.
+Version 1 does not check imports. A forbidden import rejects the product;
+it is not stripped. File adapters and other targets are not supported
+by this policy. Transitive system loads are outside its scope.
+
 ## Checked exports
 
 Run the following from a private workspace, using the full path to

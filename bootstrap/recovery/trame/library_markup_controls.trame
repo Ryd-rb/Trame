@@ -1,0 +1,118 @@
+!s2 (name RecoveryLibraryMarkupControls decls [
+ [fn r_m_char b [x] [[return [either [either [eq x 9] [either [eq x 10] [eq x 13]]] [either [both [ge x 32] [le x 55295]] [either [both [ge x 57344] [le x 65533]] [both [ge x 65536] [le x 1114111]]]]]]]]
+ [fn r_m_reference_model v [input:m n i model:m] [
+  [r_t_result model 3 0 0] [if [gt i n] [[ret]]] [r_t_result model 4 0 i] [if [either [eq i n] [ne [get8 input i] 38]] [[ret]]] [let at [add i 1]] [if [eq at n] [[ret]]]
+  [if [eq [get8 input at] 35] [
+   [set at [add at 1]] [let base 10] [if [both [lt at n] [eq [get8 input at] 120]] [[set base 16] [set at [add at 1]]]] [let first at] [let value 0]
+   [while [lt at n] [
+    [let byte [get8 input at]] [if [eq byte 59] [[if [both [ne at first] [r_m_char value]] [[r_t_result model 0 value [add at 1]]]] [ret]]]
+    [let digit [select [eq base 16] [r_library_armour_hex_value byte] [select [r_z_digit byte] [sub byte 48] 10]]]
+    [if [ge digit base] [[ret]]] [if [gt value [div [sub 1114111 digit] base]] [[ret]]] [set value [add [mul value base] digit]] [set at [add at 1]]
+   ]] [ret]
+  ]]
+  [let first at] [while [both [lt at n] [ne [get8 input at] 59]] [[set at [add at 1]]]] [if [eq at n] [[ret]]]
+  [let name [slice input first [sub at first]]] [let value r_none]
+  [if [r_bytes_equal name 'amp'] [[set value 38]]] [if [r_bytes_equal name 'lt'] [[set value 60]]] [if [r_bytes_equal name 'gt'] [[set value 62]]] [if [r_bytes_equal name 'quot'] [[set value 34]]] [if [r_bytes_equal name 'apos'] [[set value 39]]] [drop name]
+  [if [ne value r_none] [[r_t_result model 0 value [add at 1]]]] [ret]
+ ]]
+ [fn r_m_model v [input:m n escape:b attribute:b output:m scalar:m reference:m model:m] [
+  [r_t_result model 3 0 0] [if [both escape [gt n 3074457345618258602]] [[ret]]] [r_t_result model 4 0 0] [let at 0] [let size 0]
+  [while [lt at n] [
+   [put64 model 8 at] [let byte [get8 input at]]
+   [if [both [not escape] [eq byte 38]] [
+    [r_m_reference_model input n at reference] [if [ne [get64 reference 0] 0] [[ret]]] [let target [slice output size 4]] [let width [r_library_codec_utf8_reference target [get64 reference 8]]] [drop target] [set size [add size width]] [set at [get64 reference 16]] [continue]
+   ]]
+   [if [not escape] [[if [eq byte 60] [[ret]]] [if [both [ge [sub n at] 3] [both [eq byte 93] [both [eq [get8 input [add at 1]] 93] [eq [get8 input [add at 2]] 62]]]] [[ret]]]]]
+   [r_u_next8 input n at scalar] [if [either [ne [get64 scalar 0] 0] [not [r_m_char [get64 scalar 8]]]] [[ret]]] [let x [get64 scalar 8]] [let end [get64 scalar 16]] [let text nil]
+   [if escape [
+    [if [eq x 38] [[set text '&amp;']]] [if [eq x 60] [[set text '&lt;']]] [if [eq x 62] [[set text '&gt;']]] [if [eq x 13] [[set text '&#13;']]]
+    [if attribute [[if [eq x 34] [[set text '&quot;']]] [if [eq x 39] [[set text '&apos;']]] [if [eq x 9] [[set text '&#9;']]] [if [eq x 10] [[set text '&#10;']]]]]
+   ]]
+   [if [eq text nil] [[copy output size input at [sub end at]] [set size [add size [sub end at]]]] [[copy output size text 0 [len text]] [set size [add size [len text]]]]]
+   [set at end]
+  ]] [r_t_result model 0 n size] [ret]
+ ]]
+ [fn r_m_reference v [s:m p input:m n model:m] [
+  [r_m_reference_model input n 0 model] [let status [get64 model 0]] [let x [get64 model 8]] [let next [get64 model 16]]
+  [for offset 0 2 [
+   [let first [mul offset 3]] [r_library_codec_load s p nil [add first n] + -] [copy [getm [r_l_region s p] 0] [add first 8] input 0 n] [r_library_range_grant s p first [add first [select [eq status 0] next n]] [ne n 0] -]
+   [r_l_in s 'xml_reference' 'puu' p [add first n] first 0 0 0 0 0] [r_p_expect s 's4u' status x [add first next] 0 0] [if [eq n 0] [[r_t_noaccess s]]]
+  ]] [ret]
+ ]]
+ [fn r_m_case v [s:m p q input:m n escape:b attribute:b output:m scalar:m reference:m model:m] [
+  [r_m_model input n escape attribute output scalar reference model] [let status [get64 model 0]] [let at [get64 model 8]] [let size [get64 model 16]]
+  [for mode 0 3 [
+   [let capacity [select [eq mode 0] [select [eq size 0] 0 [sub size 1]] [select [eq mode 1] size r_none]]] [let want [select [ne status 0] status [select [lt capacity size] 2 0]]]
+   [r_library_armour_load s p input n 1 [ne n 0] -] [r_library_armour_load s q nil [select [eq status 0] size 0] 1 - +]
+   [r_l_in s [select escape 'xml_escape' 'xml_unescape'] [select escape 'pupub' 'pupu'] p n q capacity [select attribute 1 0] 0 0 0] [put64 [getm s 4] 0 9] [put64 [getm s 4] 32 9]
+   [r_t_expect s 'suu' want at size 0 [select [both [eq want 0] [ne size 0]] output nil] q 1 [select [eq want 0] size 0]]
+  ]] [ret]
+ ]]
+ [fn r_m_bad_prefix v [s:m p q input:m n output:m scalar:m reference:m model:m] [
+  [let at n] [while [gt at 0] [[put8 input at [get8 input [sub at 1]]] [set at [sub at 1]]]] [put8 input 0 65]
+  [r_m_case s p q input [add n 1] + - output scalar reference model] [r_m_case s p q input [add n 1] - - output scalar reference model] [ret]
+ ]]
+ [fn r_m_scalars v [s:m p q input:m output:m decoded:m scalar:m reference:m model:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 8 9 10 11 12 13 14 31 32 34 38 39 60 62 93 127 128 55295 55296 57343 57344 64976 65007 65533 65534 65535 65536 131070 131071 1114111 1114112 4294967295]']]
+  [for vi 0 33 [
+   [let x [r_l_at values vi]] [let valid [r_m_char x]] [r_l_in s 'xml_char' '4' x 0 0 0 0 0 0 0] [r_p_expect s 'b' [r_l_b valid] 0 0 0 0] [r_t_noaccess s]
+   [for basecase 0 2 [[for zeros 0 2 [
+    [put8 input 0 38] [put8 input 1 35] [let at 2] [if [eq basecase 1] [[put8 input at 120] [set at [add at 1]]]] [for zero 0 [mul zeros 40] [[put8 input at 48] [set at [add at 1]]]]
+    [let target [slice input at 32]] [let width [r_library_codec_integer_reference target [select [eq basecase 0] 10 16] x]] [drop target] [set at [add at width]] [put8 input at 59] [copy input [add at 1] 'tail' 0 4] [r_m_reference s p input [add at 5] reference]
+   ]]]]
+   [let width [r_library_codec_utf8_reference input x]] [if [ne width 0] [
+    [r_m_case s p q input width - - decoded scalar reference model]
+    [for attribute 0 2 [
+     [r_m_case s p q input width + [ne attribute 0] output scalar reference model]
+     [if valid [[let encoded [get64 model 16]] [r_m_case s p q output encoded - - decoded scalar reference model] [r_l_need s [both [eq [get64 model 16] width] [r_library_armour_same decoded input width]] x 'independent XML escape/unescape inverse differs']]]
+    ]]
+    [if [not valid] [[r_m_bad_prefix s p q input width decoded scalar reference model]]]
+   ]]
+  ]] [drop values] [ret]
+ ]]
+ [fn r_m_vectors v [s:m p q input:m output:m scalar:m reference:m model:m] [
+  [let c [getm [getm s 0] 0]] [let references [r_parse_data c '!1 [\'&amp;tail\' \'&lt;\' \'&gt;\' \'&quot;\' \'&apos;\' \'&AMP;\' \'&aMp;\' \'&quoT;\' \'&am;\' \'&amp\' \'&#\' \'&#x\' \'&#65\' \'&#x41\' \'&amp!\' \'amp;\' \'x&amp;\' \'&\' \'x\' \'\' \'&#;\' \'&#x;\' \'&#X41;\' \'&#-1;\' \'&# +1;\' \'&#9;\' \'&#10;\' \'&#13;\' \'&#11;\' \'&#xD800;\' \'&#xFFFE;\' \'&#x10000;\' \'&#x10fFfF;\' \'&#x110000;\' \'&#999999999999999999999999;\' \'&#00000000065;\' \'&#65x;\' \'&#xG;\' \'&#xg;\' \'&#x-;\']' 0]]
+  [for vi 0 [r_node_get references [r_root references] 48] [[let text [r_text references [r_child references [r_root references] vi]]] [copy input 0 text 0 [len text]] [r_m_reference s p input [len text] reference]]]
+  [r_parser_drop references]
+  [let vectors [r_parse_data c '!1 [\'\' \'abc\' \'<\' \'>\' \'&\' \'&amp;lt;\' \'&#38;lt;\' \'&amp;amp;\' \'&#93;]>\' \']]&gt;\' \']]>\' \']]\' \'a]]>b\' \'&lt;tag&gt;\' \'a&AMP;b\' \'a<z\' \'&quot;&apos;\']' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [[let text [r_text vectors [r_child vectors [r_root vectors] vi]]] [copy input 0 text 0 [len text]]
+   [r_m_case s p q input [len text] - - output scalar reference model] [for attribute 0 2 [[r_m_case s p q input [len text] + [ne attribute 0] output scalar reference model]]]
+  ]] [r_parser_drop vectors]
+  [put8 input 0 34] [put8 input 1 39] [put8 input 2 9] [put8 input 3 10] [put8 input 4 13] [put8 input 5 38] [put8 input 6 60] [put8 input 7 62] [for attribute 0 2 [[r_m_case s p q input 8 + [ne attribute 0] output scalar reference model]]]
+  [r_m_case s p q input 8 - - output scalar reference model]
+  [let invalid [r_parse_data c '!1 [[128] [192 128] [224 128] [237 160 128] [244 144 128 128] [226 130] [240 159 0]]' 0]]
+  [for vi 0 [r_node_get invalid [r_root invalid] 48] [[let row [r_child invalid [r_root invalid] vi]] [let n [r_node_get invalid row 48]] [for at 0 n [[put8 input at [r_uint invalid [r_child invalid row at]]]]] [r_m_case s p q input n + - output scalar reference model] [r_m_case s p q input n - - output scalar reference model] [r_m_bad_prefix s p q input n output scalar reference model]]]
+  [r_parser_drop invalid]
+  [copy input 0 '&#' 0 2] [for at 2 1002 [[put8 input at 48]]] [copy input 1002 '65;tail' 0 7] [r_m_reference s p input 1009 reference] [r_m_case s p q input 1005 - - output scalar reference model] [ret]
+ ]]
+ [fn r_m_edges v [s:m p q input:m] [
+  [r_l_access s p - -] [r_l_access s q - -]
+  [r_l_in s 'xml_reference' 'puu' p r_none r_none 0 0 0 0 0] [r_p_expect s 's4u' 4 0 r_none 0 0] [r_t_noaccess s]
+  [r_l_in s 'xml_reference' 'puu' p 0 1 0 0 0 0 0] [r_p_expect s 's4u' 3 0 0 0 0] [r_t_noaccess s]
+  [for mode 0 2 [[r_l_in s 'xml_escape' 'pupub' p [select [eq mode 0] 3074457345618258603 r_none] q r_none 0 0 0 0] [r_t_expect s 'suu' 3 0 0 0 nil q 0 0] [r_t_noaccess s]]]
+  [copy input 0 '&amp;' 0 5] [for op 0 3 [[for scenario 0 3 [
+   [r_library_codec_load s p input 5 + -] [r_library_codec_load s q nil 32 - +] [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[for at 8 13 [[put8 [getm [r_l_region s p] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+   [if [eq op 0] [[r_l_in s 'xml_reference' 'puu' p 5 0 0 0 0 0 0]] [[r_l_in s [select [eq op 1] 'xml_escape' 'xml_unescape'] [select [eq op 1] 'pupub' 'pupu'] p 5 q 32 1 0 0 0]]]
+   [r_library_range_fault s]
+  ]]]]
+  [for op 0 2 [[for scenario 0 2 [[r_library_codec_load s p input 5 + -] [r_library_codec_load s q nil 32 - +] [if [eq scenario 0] [[r_l_access s q - -]] [[r_library_range_grant s q 0 0 - +]]]
+   [r_l_in s [select [eq op 0] 'xml_escape' 'xml_unescape'] [select [eq op 0] 'pupub' 'pupu'] p 5 q 32 1 0 0 0] [r_library_range_fault s]
+  ]]]] [ret]
+ ]]
+ [fn r_m_model_controls v [c:m input:m output:m scalar:m reference:m model:m] [
+  [copy input 0 '&#x1F600;' 0 9] [r_m_reference_model input 9 0 reference]
+  [r_need c [both [eq [get64 reference 0] 0] [both [eq [get64 reference 8] 128512] [eq [get64 reference 16] 9]]] r_internal 0 0 'independent XML scalar-reference anchor differs']
+  [copy input 0 '&amp;lt;' 0 8] [r_m_model input 8 - - output scalar reference model]
+  [r_need c [both [eq [get64 model 16] 4] [r_library_armour_same output '&lt;' 4]] r_internal 0 0 'independent one-level expansion anchor differs']
+  [copy input 0 '&#93;]>' 0 7] [r_m_model input 7 - - output scalar reference model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 16] 3] [r_library_armour_same output ']]>' 3]]] r_internal 0 0 'independent escape-boundary anchor differs']
+  [copy input 0 'x]]>' 0 4] [r_m_model input 4 - - output scalar reference model]
+  [r_need c [both [eq [get64 model 0] 4] [eq [get64 model 8] 1]] r_internal 0 0 'independent raw triple error anchor differs'] [ret]
+ ]]
+ [fn r_library_markup v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'text/utf8.trame\' \'records/xml.trame\']']] [r_t_contracts owner] [let utf [r_t_session owner 'text/utf8.trame']] [let xml [r_t_session owner 'records/xml.trame']] [let up [r_l_words utf 32 + 0]] [let p [r_l_words xml 160 + 0]] [let q [r_l_words xml 64 + 0]]
+  [let input [r_alloc c 2048]] [let output [r_alloc c 4096]] [let decoded [r_alloc c 4096]] [let scalar [r_alloc c 24]] [let reference [r_alloc c 24]] [let model [r_alloc c 24]]
+  [r_m_model_controls c input output scalar reference model] [r_library_codec_utf8 utf up output input] [r_library_codec_utf8 xml p output input] [r_m_scalars xml p q input output decoded scalar reference model] [r_m_vectors xml p q input output scalar reference model] [r_m_edges xml p q input] [r_t_report owner 'markup-controls']
+  [drop input] [drop output] [drop decoded] [drop scalar] [drop reference] [drop model] [r_l_drop utf] [r_l_drop xml] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

@@ -27,6 +27,8 @@ focus stdlib/numbers/scalar.trame --library price.trc --check price.trame
 !1 (format trame.sources/1 modules [[price.trame 'OUTPUT_SHA256'] [freight.trame 'CALLER_SHA256']])
 ```
 
+The [catalog caller](../bootstrap/verify/cases/catalog.trame) uses five independent projections. It validates a UTF-8 field, locates its last separator, round-trips a three-byte little-endian length and pairs chunks with a duplicate-key range. Its [build](../bootstrap/verify/library.trame) checks the exact closure of each module before constructing the source list; it needs neither UTF-8 output nor big-endian codecs.
+
 ## Dependency reasons and hard limits
 
 To trace why a declaration is present, replace `--plan` with `--explain`. The compact `trame.library-report/1` contains the same plan under `plan`, the count of local functions, imported names, and the set of operations. Its `spans` are in original declaration order. Each records `name`, half-open **byte** offsets `start` and `end` in the original file, direct `calls` (including spawns) and `operations` from all steps and terminators. For example, `ceil_div` pulls in `div_rem`, which contributes `div` and `rem`. Offsets exclude separators. The report is for inspection; only a plain plan is accepted by `--library`.
@@ -87,6 +89,18 @@ focus program.trame --account product --limits binary.trc --check account.trc
 4. This mode requires a closed procedure-only program exactly matching both original and linked source. It checks all eleven product members, the source partition, declaration origins, selected closure, ordered site names, code-word tags and contiguous native intervals, starting at offset 0x5000. No extra files or directory entries. Each ordinary member is bounded to 64 MiB (manifest, policies, input and report: 4 MiB). Other layouts and targets require their own accounting rules.
 
 The account is a **budget on an already independently checked export**, not a compiler or instruction verifier. It never executes the product. It cannot authorize a substitute manifest, prove the platform glue or enumerate effects of services outside the binary. Protect the checkout, policy and evidence from concurrent writers; check the executable hash again at the point of use.
+
+### Specify the direct Windows imports
+
+For the ordinary Windows x64 console profile, require an exact loader list in addition to the existing budgets. Use the same `--account` command with this successor policy:
+
+```text
+!1 (format trame.binary-limits/2 manifest 'PIN' maxBytes 32768 maxSiteBytes 8192 maxOtherBytes 24576 functions [[checked_add 2048] [checked_mul 2048] [div_rem 2048] [ceil_div 2048] [quote 2048] [invoice 2048]] dll KERNEL32.dll imports [ExitProcess GetStdHandle WriteFile])
+```
+
+The `trame.binary-account/2` result adds `dll` and `imports` read from the pinned executable. Names and order must match exactly. The reader checks the [fixed console layout](../progress/provisional/self-host/compiler-01/work/TARGET.md#closed-program), single descriptor, lookup and address tables, terminators and absence of bound or delayed imports. It does not infer a list from source-level calls. An extra, missing or reordered name fails before output. Version 1 remains the original byte-budget policy without an import check.
+
+The three imports are part of this target's adapter **even for pure arithmetic**. If the application forbids one, reject this build. A policy cannot remove that import, switch on a file service, or grant access. Other adapters, multiple DLLs and other targets are deliberately unsupported here. This checks direct static imports, not operating system forwarding, transitive loads or behavior. It relies on independent verification of the full product under the pinned target contract.
 
 ## What is and is not selected
 
