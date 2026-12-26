@@ -1,0 +1,136 @@
+!s2 (name CompilerFirstFaultITEContexts decls [
+ [fn r_fi_prefix u64 [p:m h count] [
+  [if [eq count [r_p_count p h]] [[return h]]]
+  [let result [r_p_list p]] [for index 0 count [[r_p_push p result [r_p_at p h index]]]] [return result]
+ ]]
+ [fn r_fi_cached u64 [w:m d h conclusion] [
+  [let q [getm w 0]] [r_sel_tick q 1] [let p [getm q 0]]
+  [let key [r_ff_key q d h conclusion]] [let result [r_map_find [getm p 0] [getm q 2] key]] [drop key] [return result]
+ ]]
+ [fn r_fi_extend u64 [w:m d h proof] [
+  [let q [getm w 0]] [let p [getm q 0]] [let claim [r_p_at p [r_p_at p [get64 [getm q 1] 0] proof] 3]]
+  [r_need [getm p 0] [r_p_equal p [r_p_at p claim 0] d] r_internal 0 proof 'ITE fact transport changed its domain']
+  [let current [r_p_at p claim 1]] [let first [r_p_count p current]] [let conclusion [r_p_at p claim 2]]
+  [r_need [getm p 0] [le first [r_p_count p h]] r_internal 0 proof 'ITE fact transport removed a hypothesis']
+  [for index 0 first [[r_need [getm p 0] [r_p_equal p [r_p_at p current index] [r_p_at p h index]] r_internal 0 index 'ITE fact transport changed the exact hypothesis prefix']]]
+  [for index first [r_p_count p h] [
+   [set current [r_p_append p current [r_p_at p h index]]]
+   [set proof [r_fi_emit w 'weak' [r_cg_reference p proof] [r_p_list p] d current conclusion]]
+  ]] [return proof]
+ ]]
+ [fn r_fi_fact u64 [w:m d h conclusion] [
+  [let cache_context [getm w 0]] [r_cr_p_prepare [getm cache_context 0] [get64 [getm cache_context 1] 0]]
+  [let q [getm w 0]] [let p [getm q 0]] [let count [r_p_count p h]] [let cursor [add count 1]]
+  [while [gt cursor 0] [
+   [set cursor [sub cursor 1]] [let prefix [r_fi_prefix p h cursor]]
+   [let proof [r_fi_cached w d prefix conclusion]]
+   [if [ne proof r_none] [[return [r_fi_extend w d h proof]]]]
+  ]]
+  [for index 0 count [
+   [if [not [r_ssc_contains q [r_p_at p h index] conclusion 0]] [[continue]]]
+   [let prefix [r_fi_prefix p h [add index 1]]] [let proof [r_ff_assume w d prefix conclusion]]
+   [r_need [getm p 0] [ne proof r_none] r_internal 0 index 'ITE earliest-prefix hypothesis projection disappeared']
+   [return [r_fi_extend w d h proof]]
+  ]] [return r_none]
+ ]]
+ [fn r_fi_unfold u64 [w:m d h term depth] [
+  [let q [getm w 0]] [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p term 'v' 2] [
+   [let variable [r_sel_unsigned q [r_p_at p term 1]]]
+   [r_need [getm p 0] [lt variable [r_p_count p d]] r_invalid 0 variable 'ITE unfolding variable is outside its exact domain']
+   [let definitions [getm q 5]]
+   [let offset [mul variable 16]] [let index [get64 definitions offset]] [if [eq index r_none] [[return r_none]]]
+   [let equation [r_p_at p h index]] [let proof [r_fi_fact w d h equation]] [if [eq proof r_none] [[return r_none]]]
+   [if [ne [get64 definitions [add offset 8]] 0] [[set proof [r_fi_symmetry w d h proof]]]] [return proof]
+  ]]
+  [if [r_p_form p term 'get' 3] [
+   [let slots [get64 [getm w 1] 32]] [if [eq slots 0] [[return r_none]]]
+   [for index 0 [r_p_count p slots] [
+    [let row [r_p_at p slots index]] [if [not [r_p_equal p term [r_p_at p row 0]]] [[continue]]]
+    [return [r_fi_fact w d h [r_p_apply2 p 'eq' [r_p_at p row 0] [r_p_at p row 1]]]]
+   ]]
+  ]] [return r_none]
+ ]]
+ [fn r_fi_learn v [w:m d h formula proof depth] [
+  [let q [getm w 0]] [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p formula 'and' 3] [
+   [for side 1 3 [
+    [let child [r_p_at p formula side]] [let selected [r_fi_fact w d h child]]
+    [if [eq selected r_none] [[set selected [r_fi_emit w [select [eq side 1] 'andL' 'andR'] [r_cg_reference p proof] [r_p_list p] d h child]]]]
+    [r_fi_learn w d h child selected [add depth 1]]
+   ]] [ret]
+  ]]
+  [let negative -] [let atom formula]
+  [if [r_p_form p formula 'imp' 3] [
+   [if [not [r_p_truth p [r_p_at p formula 2] -]] [[ret]]]
+   [set atom [r_p_at p formula 1]] [set negative +]
+  ]]
+  [if [not [either negative [either [r_p_form p atom 'v' 2] [r_p_form p atom 'get' 3]]]] [[ret]]]
+  [let reduced [r_fi_reduce w d h atom [add depth 1]]] [if [eq reduced r_none] [[ret]]]
+  [let selected [r_p_at p [r_sel_conclusion q reduced] 2]] [if [r_p_equal p atom selected] [[ret]]]
+  [let predicate [r_cg_variable p 0]] [let conclusion selected]
+  [if negative [[set predicate [r_p_apply2 p 'imp' predicate [r_p_bool p -]]] [set conclusion [r_p_apply2 p 'imp' selected [r_p_bool p -]]]]]
+  [let next [r_fi_emit w 'subst' [r_cg_references p reduced proof] [r_cg_list1 p predicate] d h conclusion]]
+  [r_fi_learn w d h conclusion next [add depth 1]] [ret]
+ ]]
+ [fn r_fi_tuple_term b [p:m term] [
+  [if [ne [r_p_kind p term] r_list] [[return -]]]
+  [if [lt [r_p_count p term] 2] [[return -]]]
+  [return [r_p_scalar p [r_p_at p term 0] 'tuple']]
+ ]]
+ [fn r_fi_tuple_plan b [w:m d h left right required:b changes depth] [
+  [let q [getm w 0]] [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_equal p left right] [[return +]]]
+  [if [both [r_fi_tuple_term p left] [r_fi_tuple_term p right]] [
+   [if [ne [r_p_count p left] [r_p_count p right]] [[return -]]]
+   [for index 1 [r_p_count p left] [
+    [if [not [r_fi_tuple_plan w d h [r_p_at p left index] [r_p_at p right index] required changes [add depth 1]]] [[return -]]]
+   ]] [return +]
+  ]]
+  [if [eq [r_p_kind p left] r_boolean] [[return -]]]
+  [if [either [r_p_form p left 'word' 3] [either [r_p_form p left 'z' 2] [r_p_form p left 'n' 2]]] [[return -]]]
+  [for index 0 [r_p_count p changes] [
+   [r_sel_tick q 1]
+   [let row [r_p_at p changes index]] [if [not [r_p_equal p left [r_p_at p row 0]]] [[continue]]]
+   [return [r_p_equal p right [r_p_at p row 1]]]
+  ]]
+  [let proof [r_fi_equal w d h left right required [add depth 1]]] [if [eq proof r_none] [[return -]]]
+  [let row [r_cg_list2 p left right]] [r_p_push p row [r_p_number p proof]] [r_p_push p row [r_p_number p [r_fi_wire_value p left]]]
+  [r_p_push p changes row] [return +]
+ ]]
+ [fn r_fi_tuple_global_impl u64 [w:m d h left right changes depth state:m] [
+  [let q [getm w 0]] [let p [getm q 0]] [let c [getm p 0]] [let count [r_p_count p changes]]
+  [if [eq count 0] [[return r_none]]]
+  [let order [r_alloc c [mul count 8]]] [putm state 0 order]
+  [for index 0 count [[put64 order [mul index 8] index]]]
+  [for index 0 count [
+   [r_sel_tick q 1] [let selected index]
+   [for next [add index 1] count [
+    [r_sel_tick q 1]
+    [let a [r_p_at p changes [get64 order [mul selected 8]]]] [let b [r_p_at p changes [get64 order [mul next 8]]]]
+    [if [gt [r_sel_unsigned q [r_p_at p b 3]] [r_sel_unsigned q [r_p_at p a 3]]] [[set selected next]]]
+   ]]
+   [if [ne selected index] [[let old [get64 order [mul index 8]]] [put64 order [mul index 8] [get64 order [mul selected 8]]] [put64 order [mul selected 8] old]]]
+  ]]
+  [let current left] [let empty [r_p_list p]] [let result [r_fi_emit w 'refl' empty empty d h [r_p_apply2 p 'eq' left left]]]
+  [for index 0 count [
+   [let row [r_p_at p changes [get64 order [mul index 8]]]] [let old [r_p_at p row 0]] [let replacement [r_p_at p row 1]]
+   [let next [r_ff_replace_all q current old replacement 0]] [if [r_p_equal p current next] [[continue]]]
+   [let template [r_ff_replace_all q [r_btc_lift q current 0 1 0] [r_btc_lift q old 0 1 0] [r_cg_variable p 0] 0]]
+   [let predicate [r_p_apply2 p 'eq' [r_btc_lift q left 0 1 0] template]]
+   [let proof [r_sel_unsigned q [r_p_at p row 2]]]
+   [set result [r_fi_emit w 'subst' [r_cg_references p proof result] [r_cg_list1 p predicate] d h [r_p_apply2 p 'eq' left next]]]
+   [set current next]
+  ]]
+  [if [not [r_p_equal p current right]] [[return r_none]]] [return result]
+ ]]
+ [fn r_fi_tuple_global u64 [w:m d h left right required:b depth] [
+  [let q [getm w 0]] [r_sel_depth q depth] [let p [getm q 0]] [let c [getm p 0]]
+  [if [not [both [r_fi_tuple_term p left] [r_fi_tuple_term p right]]] [[return r_none]]]
+  [let changes [r_p_list p]] [if [not [r_fi_tuple_plan w d h left right required changes [add depth 1]]] [[return r_none]]]
+  [let state [r_refs c 1]] [let caught [r_refs c 1]]
+  [let proof [attempt [r_fi_tuple_global_impl w d h left right changes depth state] caught]]
+  [let failure [getm caught 0]] [drop caught] [drop [getm state 0]] [drop state]
+  [if [ne failure nil] [[raise failure]]] [return proof]
+ ]]
+])

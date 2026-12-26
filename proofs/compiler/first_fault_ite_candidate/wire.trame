@@ -1,0 +1,85 @@
+!s2 (name CompilerFirstFaultITEWire decls [
+ [fn r_fi_wire_value u64 [p:m value] [
+  [let bytes [r_sel_serialize p value]] [let count [sub [len bytes] 3]] [drop bytes] [return count]
+ ]]
+ [fn r_fi_wire_digits u64 [value] [
+  [let result 1] [while [ge value 10] [[set value [div value 10]] [set result [add result 1]]]] [return result]
+ ]]
+ [fn r_fi_wire_impl v [w:m problem_raw:m report:b state:m] [
+  [let q [getm w 0]] [let p [getm q 0]] [let c [getm p 0]] [let arena [getm p 1]]
+  [let nodes [get64 [getm q 1] 0]] [let roots [get64 [getm q 1] 8]] [let count [r_p_count p nodes]]
+  [let stats [r_alloc c 104]] [putm state 2 stats] [for index 0 13 [[put64 stats [mul index 8] 0]]]
+  [put64 stats 80 [r_p_count p roots]] [put64 stats 88 count] [put64 stats 96 1]
+  [let marks [r_alloc c [mul count 8]]] [putm state 0 marks]
+  [let remap [r_alloc c [mul count 8]]] [putm state 1 remap]
+  [for index 0 [r_p_count p roots] [
+   [let row [r_p_at p roots index]] [let selected [r_node_get arena [r_p_at p row 1] 24]]
+   [r_need c [lt selected count] r_internal 0 selected 'ITE wire metric root is outside the emitted nodes'] [put64 marks [mul selected 8] 1]
+  ]]
+  [let cursor count]
+  [while [gt cursor 0] [
+   [set cursor [sub cursor 1]] [r_sel_tick q 1] [if [eq [get64 marks [mul cursor 8]] 0] [[continue]]]
+   [let premises [r_p_at p [r_p_at p nodes cursor] 1]]
+   [for ordinal 0 [r_p_count p premises] [
+    [let predecessor [r_node_get arena [r_p_at p premises ordinal] 24]]
+    [r_need c [lt predecessor cursor] r_internal 0 cursor 'ITE wire metric encountered a forward premise'] [put64 marks [mul predecessor 8] 1]
+   ]]
+  ]]
+  [let total [len '!1 (body (nodes [']] [let retained 0]
+  [for index 0 count [
+   [r_sel_tick q 1] [if [eq [get64 marks [mul index 8]] 0] [[continue]]]
+   [put64 remap [mul index 8] retained] [if [ne retained 0] [[set total [add total 1]]]] [set retained [add retained 1]]
+   [let row [r_p_at p nodes index]] [let premises [r_p_at p row 1]] [let claim [r_p_at p row 3]] [let premise_bytes 0]
+   [for ordinal 0 [r_p_count p premises] [
+    [if [ne ordinal 0] [[set premise_bytes [add premise_bytes 1]]]]
+    [let predecessor [r_node_get arena [r_p_at p premises ordinal] 24]]
+    [set premise_bytes [add premise_bytes [r_fi_wire_digits [get64 remap [mul predecessor 8]]]]]
+   ]]
+   [let rule_bytes [r_fi_wire_value p [r_p_at p row 0]]] [let argument_bytes [r_fi_wire_value p [r_p_at p row 2]]]
+   [let domain_bytes [r_fi_wire_value p [r_p_at p claim 0]]] [let hypothesis_bytes [r_fi_wire_value p [r_p_at p claim 1]]]
+   [let conclusion_bytes [r_fi_wire_value p [r_p_at p claim 2]]]
+   [set total [add total [add 11 [add rule_bytes [add premise_bytes [add argument_bytes [add domain_bytes [add hypothesis_bytes conclusion_bytes]]]]]]]]
+   [put64 stats 8 retained] [put64 stats 16 [add [get64 stats 16] domain_bytes]] [put64 stats 24 [add [get64 stats 24] hypothesis_bytes]]
+   [put64 stats 32 [add [get64 stats 32] conclusion_bytes]] [put64 stats 40 [add [get64 stats 40] argument_bytes]] [put64 stats 48 [add [get64 stats 48] rule_bytes]]
+   [put64 stats 56 [r_max [get64 stats 56] domain_bytes]] [put64 stats 64 [r_max [get64 stats 64] hypothesis_bytes]] [put64 stats 72 [r_max [get64 stats 72] conclusion_bytes]]
+   [if [gt total r_sel_work] [[put64 stats 96 0] [break]]]
+  ]]
+  [if [ne [get64 stats 96] 0] [
+   [set total [add total [len '] roots [']]]
+   [for index 0 [r_p_count p roots] [
+    [if [ne index 0] [[set total [add total 1]]]]
+    [let row [r_p_at p roots index]] [let old [r_node_get arena [r_p_at p row 1] 24]]
+    [set total [add total [add 3 [add [r_fi_wire_value p [r_p_at p row 0]] [r_fi_wire_digits [get64 remap [mul old 8]]]]]]]
+   ]]
+   [set total [add total [len ']) format trame.derivation/1 problem ']]]
+   [set total [add total [add 1 [r_fi_wire_value p [r_sel_artifact p 'problem' problem_raw]]]]]
+  ]]
+  [put64 stats 0 total]
+  [if report [
+   [r_write_text c 2 'first-fault-ite-wire:'] [r_ff_profile_number c ' complete=' [get64 stats 96]]
+   [r_ff_profile_number c ' bytesOrLowerBound=' total] [r_ff_profile_number c ' byteGrant=' r_sel_max_bytes]
+   [r_ff_profile_number c ' countedNodes=' [get64 stats 8]] [r_ff_profile_number c ' allNodes=' count] [r_ff_profile_number c ' roots=' [get64 stats 80]]
+   [r_ff_profile_number c ' domainBytes=' [get64 stats 16]] [r_ff_profile_number c ' hypothesisBytes=' [get64 stats 24]]
+   [r_ff_profile_number c ' conclusionBytes=' [get64 stats 32]] [r_ff_profile_number c ' argumentBytes=' [get64 stats 40]]
+   [r_ff_profile_number c ' maxDomainBytes=' [get64 stats 56]] [r_ff_profile_number c ' maxHypothesisBytes=' [get64 stats 64]] [r_ff_profile_number c ' maxConclusionBytes=' [get64 stats 72]]
+   [r_write_byte c 2 10] [if [ne [os_flush 2] 0] [[r_stop [r_exit c r_io]]]]
+  ]] [ret]
+ ]]
+ [fn r_fi_wire_count u64 [w:m problem_raw:m report:b] [
+  [let c [getm [getm [getm w 0] 0] 0]] [let state [r_refs c 3]] [let caught [r_refs c 1]]
+  [attempt [r_fi_wire_impl w problem_raw report state] caught]
+  [let failure [getm caught 0]] [drop caught] [let total 0]
+  [if [eq failure nil] [[set total [get64 [getm state 2] 0]]]]
+  [for index 0 3 [[drop [getm state index]]]] [drop state]
+  [if [ne failure nil] [[raise failure]]] [return total]
+ ]]
+ [fn r_fi_wire_failure v [c:m w:m problem_raw:m] [
+  [let caught [r_refs c 1]] [let counted [attempt [r_fi_wire_count w problem_raw +] caught]]
+  [let failure [getm caught 0]] [drop caught]
+  [if [ne failure nil] [
+   [r_write_text c 2 'first-fault-ite-wire: metricsUnavailable=1'] [r_write_byte c 2 10]
+   [if [ne failure [getm c 3]] [[drop [getm failure 0]] [drop failure]]]
+   [if [ne [os_flush 2] 0] [[r_stop [r_exit c r_io]]]]
+  ]] [ret]
+ ]]
+])

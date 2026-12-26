@@ -1,0 +1,83 @@
+!s2 (name CompilerFirstFaultITEBridges decls [
+ [fn r_fi_dynamic b [p:m old current] [
+  [if [not [r_p_form p old 'and' 3]] [[return -]]]
+  [if [not [r_p_form p current 'ite' 4]] [[return -]]]
+  [return [both [r_p_truth p [r_p_at p current 3] -] [both [r_p_equal p [r_p_at p old 1] [r_p_at p current 1]] [r_p_equal p [r_p_at p old 2] [r_p_at p current 2]]]]]
+ ]]
+ [fn r_fi_lemma u64 [w:m kind] [
+  [let q [getm w 0]] [let p [getm q 0]] [let empty [r_p_list p]] [let a [r_cg_variable p 1]] [let predicate [r_cg_variable p 0]]
+  [let falsity [r_p_bool p -]] [let old [r_p_apply2 p 'and' a predicate]] [let current [r_p_apply3 p 'ite' a predicate falsity]]
+  [let law [r_p_apply2 p 'imp' old current]]
+  [if [ne kind 0] [
+   [let condition a]
+   [if [eq kind 2] [[set condition [r_p_apply2 p 'imp' a falsity]]]]
+   [if [eq kind 3] [[set condition [r_p_apply2 p 'or' a [r_p_apply2 p 'imp' a falsity]]]]]
+   [set law [r_p_apply2 p 'imp' condition [r_p_apply2 p 'imp' current old]]]
+  ]]
+  [let universal [r_p_apply2 p 'all' [r_p_text p 'Bool'] [r_p_apply2 p 'all' [r_p_text p 'Bool'] law]]]
+  [let known [r_fi_fact w empty empty universal]] [if [ne known r_none] [[return known]]]
+  [let proof [r_fi_derive w empty empty universal 0 0 -]]
+  [r_need [getm p 0] [ne proof r_none] r_unsupported 0 kind 'ITE minimal Boolean lemma construction is unavailable; no assumed law'] [return proof]
+ ]]
+ [fn r_fi_instantiate u64 [w:m d h a predicate kind] [
+  [let q [getm w 0]] [let p [getm q 0]] [let proof [r_fi_lemma w kind]] [let universal [r_sel_conclusion q proof]]
+  [let empty [r_p_list p]] [let first [r_btc_open q [r_p_at p universal 2] a 0 0]]
+  [let second [r_btc_open q [r_p_at p first 2] predicate 0 0]]
+  [let exact [r_fi_fact w d h second]] [if [ne exact r_none] [[r_ff_prepare q d h] [return exact]]]
+  [let minimal [r_fi_cached w d empty second]]
+  [if [ne minimal r_none] [[set proof minimal]] [
+   [let lifted [r_fi_cached w d empty universal]]
+   [if [ne lifted r_none] [[set proof lifted]] [
+    [let current_d empty]
+    [for index 0 [r_p_count p d] [
+     [set current_d [r_p_append p current_d [r_p_at p d index]]]
+     [set proof [r_fi_emit w 'lift' [r_cg_reference p proof] empty current_d empty universal]]
+    ]]
+   ]]
+   [set proof [r_fi_emit w 'allE' [r_cg_reference p proof] [r_cg_list1 p a] d empty first]]
+   [set proof [r_fi_emit w 'allE' [r_cg_reference p proof] [r_cg_list1 p predicate] d empty second]]
+  ]]
+  [set proof [r_fi_extend w d h proof]] [r_ff_prepare q d h] [return proof]
+ ]]
+ [fn r_fi_bridge u64 [w:m d h formula depth] [
+  [let q [getm w 0]] [r_sel_depth q depth] [let p [getm q 0]]
+  [if [not [r_p_form p formula 'imp' 3]] [[return r_none]]]
+  [let premise [r_p_at p formula 1]] [let conclusion [r_p_at p formula 2]]
+  [if [r_fi_dynamic p premise conclusion] [
+   [let proof [r_fi_instantiate w d h [r_p_at p premise 1] [r_p_at p premise 2] 0]]
+   [r_need [getm p 0] [r_p_equal p [r_sel_conclusion q proof] formula] r_internal 0 0 'ITE forward instantiation changed its actual operands'] [return proof]
+  ]]
+  [if [r_p_form p conclusion 'imp' 3] [
+   [let current [r_p_at p conclusion 1]] [let old [r_p_at p conclusion 2]]
+   [if [r_fi_dynamic p old current] [
+    [let a [r_p_at p old 1]] [let predicate [r_p_at p old 2]] [let kind r_none]
+    [if [r_p_equal p premise a] [[set kind 1]]]
+    [if [r_p_form p premise 'imp' 3] [[if [both [r_p_equal p [r_p_at p premise 1] a] [r_p_truth p [r_p_at p premise 2] -]] [[set kind 2]]]]]
+    [if [r_p_form p premise 'or' 3] [
+     [let negative [r_p_at p premise 2]]
+     [if [both [r_p_equal p [r_p_at p premise 1] a] [r_p_form p negative 'imp' 3]] [
+      [if [both [r_p_equal p [r_p_at p negative 1] a] [r_p_truth p [r_p_at p negative 2] -]] [[set kind 3]]]
+     ]]
+    ]]
+    [if [ne kind r_none] [
+     [let proof [r_fi_instantiate w d h a predicate kind]]
+     [r_need [getm p 0] [r_p_equal p [r_sel_conclusion q proof] formula] r_internal 0 0 'ITE guarded reverse instantiation changed its actual operands'] [return proof]
+    ]]
+   ]]
+  ]]
+  [if [r_fi_dynamic p conclusion premise] [
+   [let a [r_p_at p conclusion 1]] [let predicate [r_p_at p conclusion 2]]
+   [let fact [r_fi_truth w d h a - [add depth 1]]] [let kind 1]
+   [if [eq fact r_none] [[set fact [r_fi_truth w d h a + [add depth 1]]] [set kind 2]]]
+   [if [eq fact r_none] [
+    [let decision [r_p_apply2 p 'or' a [r_p_apply2 p 'imp' a [r_p_bool p -]]]]
+    [set fact [r_fi_fact w d h decision]] [set kind 3]
+   ]]
+   [if [ne fact r_none] [
+    [let law [r_fi_instantiate w d h a predicate kind]]
+    [return [r_fi_emit w 'impE' [r_cg_references p law fact] [r_p_list p] d h formula]]
+   ]]
+   [r_ff_mark w d h formula 'ite-reverse-needs-actual-activation-decision']
+  ]] [return r_none]
+ ]]
+])
