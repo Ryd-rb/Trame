@@ -47,9 +47,30 @@ All fields are required. `maxBytes` caps emitted **source** including its envelo
 
 Keep the limits file under the same change control as the caller. Limits filter an exact plan without changing its bytes. Supply them again when materializing; a plan alone does **not** bind a policy, an external provider's internals or another module. Apply limits independently to each provider and inspect the combined checked product.
 
+## Compose a whole procedure program
+
+Use `--bundle` when the caller has a single entry and all selected imports have explicit procedure providers. Give **only** the providers you want, dependencies first. The client comes first on the command line but is processed as the final consumer. No path is taken from a plan. Example from the checkout root with the [invoice](../bootstrap/verify/cases/invoice.trame) and [shipment](../progress/provisional/self-host/compiler-01/work/cases/native/freight.trame) clients; save this as `budget.trc`:
+
+```text
+!1 (format trame.library-limits/1 maxBytes 4096 maxFunctions 6 imports [ceil_div checked_add checked_mul quote] exclude [isqrt] operations [add and call cast div eq if le mul rem ret select])
+```
+
+```text
+focus bootstrap/verify/cases/invoice.trame --bundle stdlib/numbers/scalar.trame progress/provisional/self-host/compiler-01/work/cases/native/freight.trame --limits budget.trc > invoice.trc
+focus bootstrap/verify/cases/invoice.trame --compose invoice.trc stdlib/numbers/scalar.trame progress/provisional/self-host/compiler-01/work/cases/native/freight.trame --limits budget.trc > program.trame
+focus bootstrap/verify/cases/invoice.trame --compose invoice.trc stdlib/numbers/scalar.trame progress/provisional/self-host/compiler-01/work/cases/native/freight.trame --limits budget.trc --check program.trame
+```
+
+Stop and inspect `invoice.trc` **before** the second command. The `trame.bundle-plan/1` must list exactly `checked_add checked_mul div_rem ceil_div quote invoice` in output order. There are five bindings: both callers need `checked_mul`; its definition must appear just once. `quote` costs 77 and the checked Windows executable for three shipments returns 231. Export `program.trame` directly as [one source](../bootstrap/verify/INSTALLED.md#checked-exports). The composed module has no imports. In this example `sources.bin` and `linked.trame` must both match the entire reviewed `program.trame`, including separators. This is a new program, not a way to remove checks from an existing executable.
+
+* Each entry in `modules` is a full report for its own projection. Check each `plan.source` against the original input; `plan.output` describes that individual projection, **not** the bundle. Each `bindings` row names a consumer, procedure, contract and provider. The outer `output` pins the composed program. Paths can move; order, contents (including unselected code), and policy bytes cannot.
+* Starting at the client entry, each needed import must resolve to **one** function with that name among the offered providers, with the same contract identifier and an earlier position than its consumer. Process consumers in reverse order to gather all required roots before projecting a provider. Flatten selected functions without changing their bytes, dropping only the resolved import declarations. No fallback search, renaming or inference from a package registry. The normal checker still has to verify types, bodies and behavior.
+* Reject unused providers, duplicate module names, ambiguous offers, backward dependencies and collisions among retained functions. For overlapping libraries, project the desired providers separately first. Up to 64 modules including the client; 4 MiB each for combined inputs, final output and plan. A procedure-only self-contained client can use zero providers.
+* `--limits` is optional. For a bundle it binds the **exact** policy bytes into the outer plan; `--compose` must use the same policy. `imports` permits procedure names crossing module boundaries, even though no imports remain in the output. The other limits apply across the combined program, including the client's own operations. The plan is not signed: keep it and the policy under the caller's control.
+
 ## What is and is not selected
 
-* One compact `!s1` procedure library per plan; no wildcard, static data, device, window or pool declarations. Each root must be a distinct local function. The first is the new module entry. A named helper is not automatically a supported public contract.
+* One compact `!s1` procedure library per single-module plan; no wildcard, static data, device, window or pool declarations. Each root must be a distinct local function. The first is the new module entry. A named helper is not automatically a supported public contract.
 * [Source index](../tools/context.trame) and independent record parsing must agree on declaration spans. Starting at the roots, visit direct calls and spawns in **every block**, including cold arms, until no names remain. Each declaration enters the work list once. Keep the original module name, source order and exact bytes from `[` to `]` of each retained declaration. Supply a fresh envelope. Reject duplicate sites and missing block targets in selected functions. No inlining, signature rewriting, branch pruning or dynamic discovery.
-* Required procedure imports remain imports. Plan each provider separately; for example `bytes/lex.trame` may need `byte_at` from `bytes/scan.trame`. Bind providers before consumers with exact names and contracts. Never combine conflicting names by guessing a provider. No selection grants device access, storage or OS services.
+* In a single-module projection, required procedure imports remain imports. Plan each provider separately; for example `bytes/lex.trame` may need `byte_at` from `bytes/scan.trame`. Bind providers before consumers with exact names and contracts. Never combine conflicting names by guessing a provider. No selection grants device access, storage or OS services.
 * This creates source for a **new consumer**, not a proof of equivalence or a way to repair a rejected program. Check original modules independently; compilation, all existing source and proof obligations, permissions, path/branch checks, package verification and replay still apply. The plan is not a target ABI or a guarantee about runtime glue, transitive DLLs, instruction count or binary size. Review those for the actual target separately.

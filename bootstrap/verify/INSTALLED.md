@@ -39,8 +39,31 @@ this example a limits file could contain:
 
 The caps apply to one projected source, not the executable. Import and
 operation lists allow only the names shown; exclusions also cover helpers.
-Limits are checked per invocation, not stored in the plan. Review the
+These single-library limits apply per invocation. Review the
 final `linked.trame`, the complete product and its evidence separately.
+
+## Whole-program selection
+
+For a procedure-only client with one entry, put the provider files after
+the option in dependency order. For example, if `main.trame` imports
+arithmetic from the scalar module, run:
+
+```text
+KIT\bin\focus.exe main.trame --bundle KIT\stdlib\numbers\scalar.trame > bundle.trc
+KIT\bin\focus.exe main.trame --compose bundle.trc KIT\stdlib\numbers\scalar.trame > program.trame
+KIT\bin\focus.exe main.trame --compose bundle.trc KIT\stdlib\numbers\scalar.trame --check program.trame
+```
+
+Stop on errors and review `bundle.trc` before composing. Verify module
+pins, the complete function list, every binding and the outer output pin.
+Use `program.trame` as a single source for checked export. Each imported
+procedure needs one earlier provider with a matching contract. Unused
+providers and duplicate selected functions are rejected. There are no
+implicit path lookups. A bundle permits at most 64 modules and 4 MiB of
+combined source. Use `--limits FILE` on **both** commands to bind a
+whole-program budget. Its `imports` list must allow the procedure names
+crossing module boundaries. Unlike a single-library plan, a bundle plan
+pins the exact policy bytes. A source budget is not a binary size limit.
 
 ## Checked exports
 

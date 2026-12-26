@@ -1,6 +1,6 @@
 !s2 (name FocusCommand decls [
   [fn cv_main v [] [
-    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN] [--limits FILE]']
+    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN | --bundle [PROVIDER ...] | --compose PLAN [PROVIDER ...]] [--limits FILE]']
     [let names [t_list]] [let check nil] [let local -] [let block -]
     [let library nil] [let limits nil]
     [let i 2]
@@ -10,7 +10,7 @@
       [if [and [not [or local block]] [eq library nil]] [
         [if [t_eq value '--local'] [[set local +] [continue]]]
         [if [t_eq value '--block'] [[set block +] [continue]]]
-        [if [t_word_in value '--plan --explain --library'] [[set library value] [continue]]]
+        [if [t_word_in value '--plan --explain --library --bundle --compose'] [[set library value] [continue]]]
       ]]
       [if [t_eq value '--limits'] [
         [d_check [and [eq limits nil] [lt i [os_argc]]] 'expected one library limits file']
@@ -32,7 +32,17 @@
       [set plan [d_read [getm args 0] 4194304]]
       [set args [j_texts [j_get [j_compact plan] 'roots']]]
     ]]
-    [let bytes [select [eq library nil] [cv_view raw args local block] [cv_library raw args plan limits [t_eq library '--explain']]]]
+    [let bytes nil]
+    [if [both [ne library nil] [t_word_in library '--bundle --compose']] [
+      [if [t_eq library '--compose'] [
+        [d_check [gt [len args] 0] 'expected a bundle plan']
+        [set plan [d_read [getm args 0] 4194304]]
+        [set args [t_between args 1 [len args]]]
+      ]]
+      [set bytes [cv_bundle raw args plan limits]]
+    ] [
+      [set bytes [select [eq library nil] [cv_view raw args local block] [cv_library raw args plan limits [t_eq library '--explain']]]]
+    ]]
     [if [ne check nil] [[d_identical bytes [d_read check 4194304] 'stale or modified context'] [ret]]]
     [t_print bytes]
     [d_check [eq [os_flush 1] 0] 'view output failed']

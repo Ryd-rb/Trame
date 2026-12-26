@@ -29,7 +29,7 @@ Rust separates allocation from its core, but [Cargo features can unify](https://
 
 | ID / job | Rust | C++ | Python | Trame subset → work |
 |---|---|---|---|---|
-| A01 Select a minimal executable | core/alloc/std, cfg | freestanding, headers, modules | imports, optional extensions | Partial: [named closure, pinned plan, dependency reasons, operation/import and source budgets](SELECTION.md) → cross-module and physical product budgets |
+| A01 Select a minimal executable | core/alloc/std, cfg | freestanding, headers, modules | imports, optional extensions | Partial: [named closures and multi-provider bundles](SELECTION.md), pinned plans, operation/import and source budgets → physical product budgets and target profiles |
 | A02 Errors and absence | Option, Result, Error, panic | optional, expected, exception, error_code | exceptions, traceback, sentinel | Partial: status tuples/faults → typed result families, causes, position and cleanup; never conflate refusal with trap |
 | A03 Products and variants | tuples, enum, traits, Any | tuple, pair, variant, any, type traits, concepts | dataclasses, enum, typing, namedtuple | Gap in reusable generic layer → closed sum/product layouts, reflection descriptors, ordered comparisons |
 | A04 Function composition | Fn traits, closures | invoke, bind, function, move_only_function | functools, operator, contextlib | Gap → direct-call policies, folds, partial application, bounded cache with explicit keys |
