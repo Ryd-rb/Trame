@@ -12,7 +12,7 @@
       [putm files i [j_a [t_triple [j_s name] [j_n [len raw]] [j_s [t_hash raw]]]]]
       [drop raw]
     ]]
-    [let expected [j_record 'files format target' [t_triple [j_a files] [j_s [select [xc_scan target] xc_scan_format [select [xc_fold target] xc_fold_format [select [xc_mac target] xc_mac_format [select [xc_wa target] xc_wa_format xc_format]]]]] [j_s target]]]]
+    [let expected [j_record 'files format target' [t_triple [j_a files] [j_s [select [xc_scan target] xc_scan_format [select [xc_fold target] xc_fold_format [select [xc_wasm target] xc_wasm_format [select [xc_mac target] xc_mac_format [select [xc_wa target] xc_wa_format xc_format]]]]]] [j_s target]]]]
     [let bytes [j_encode expected]]
     [d_identical [v_raw [d_sub dir 'manifest.trc']] bytes 'development manifest']
     [return [t_hash bytes]]
@@ -67,6 +67,7 @@
     [d_check [eq [get64 info 48] [xc_n profile 1]] 'wrong native number']
     [d_check [and [ne [len map] 0] [eq [rem [len map] 64] 0]] 'native map shape']
     [let end [select [xc_mac target] 16640 [select [xc_wa target] 8448 [select pe 9472 [select [xc_fold target] 5376 4352]]]]] [let prev 0] [let count [div [len map] 64]]
+    [if [xc_wasm target] [[set end [add 250 [mul 6 count]]]]]
     [let operation [xc_op row]]
     [let faultSite [select [t_eq operation 'recursion'] 3 [select [t_eq operation 'loop'] 4 [select [t_eq operation 'pressure'] 1 0]]]]
     [if [xc_fault row] [[d_check [lt faultSite count] 'missing first fault site']]]
@@ -94,9 +95,11 @@
       ]]
       [set prev pc] [set end stop]
     ]]
-    [if [xc_mac target] [[xc_mach_header raw end map]] [
-      [if [xc_wa target] [[xc_wa_header raw end map]] [
-        [if pe [[xc_win_header raw end]] [[xc_header profile raw end]]]
+    [if [xc_wasm target] [[xc_wasm_header raw end map [xc_pair row]]] [
+      [if [xc_mac target] [[xc_mach_header raw end map]] [
+        [if [xc_wa target] [[xc_wa_header raw end map]] [
+          [if pe [[xc_win_header raw end]] [[xc_header profile raw end]]]
+        ]]
       ]]
     ]]
     [drop raw] [drop map] [drop code]
@@ -105,7 +108,7 @@
     [let label [xc_label profile row]] [let dir [xc_at profile 'products' label]]
     [let target [xc_name profile]]
     [let pin [xc_manifest dir target]]
-    [let tag [t_three [g1 '!1 (format trame.closed/1 id % profile ' [xc_n profile 1]] target [select [xc_wa target] ')' ' mode 365)']]]
+    [let tag [t_three [g1 '!1 (format trame.closed/1 id % profile ' [xc_n profile 1]] target [select [or [xc_wa target] [xc_wasm target]] ')' ' mode 365)']]]
     [d_identical [v_raw [d_sub dir 'target.trc']] tag 'closed target descriptor']
     [let parts [v_words 'sources.bin lengths.bin input.trc']]
     [for i 0 [len parts] [
@@ -150,15 +153,16 @@
     [j_text result 'program' [v_hash [d_sub dir [getm [xc_names [xc_name profile]] 7]]]]
     [j_text result 'map' [v_hash [d_sub dir 'map.bin']]]
     [j_text result 'reference' [t_hash [j_encode reference]]]
-    [j_number result 'status' [xc_status row]]
+    [let full [and [xc_wasm [xc_name profile]] [not [xc_fault row]]]]
+    [j_number result 'status' [select full [xc_n row 5] [xc_status row]]]
     [return result]
   ]]
   [fn xc_inventory m [port] [
-    [d_check [or [eq port 0] [or [eq port 70] [eq port 80]]] 'unknown closed plan']
-    [let mac [eq port 80]] [let arm [ne port 0]]
+    [let wasm [eq port 90]] [let mac [eq port 80]] [let extra [ne port 0]]
+    [d_check [or [not extra] [or [eq port 70] [or mac wasm]]] 'unknown closed plan']
     [let shared [xc_plan]] [let rows [xc_vectors shared]]
-    [let plan [select mac [xc_mac_plan shared] [select arm [xc_wa_plan shared] shared]]]
-    [let profiles [select arm [j_list plan 'profiles'] [xc_profiles shared]]]
+    [let plan [select wasm [xc_wasm_plan shared] [select mac [xc_mac_plan shared] [select extra [xc_wa_plan shared] shared]]]]
+    [let profiles [select extra [j_list plan 'profiles'] [xc_profiles shared]]]
     [let home [xc_home [j_items [getm profiles 0]]]]
     [let refsByName [j_map]] [let names [t_list]] [let repeats [t_list]] [let results [t_list]]
     [for i 0 [len rows] [
@@ -178,15 +182,15 @@
     [d_check_directory [v_p [d_sub home 'repeats']] [t_items repeats]]
     [d_check_directory [v_p 'cross/references'] [j_keys refsByName]]
     [let result [xc_context]]
-    [j_text result 'format' [select mac 'trame.mac-subjects/1' [select arm 'trame.woa-subjects/1' 'trame.cross-subjects/1']]]
-    [j_text result 'plan' [v_original [select mac xc_mac_path [select arm xc_wa_path xc_plan_path]]]]
-    [j_text result 'contract' [v_original [v_w [select mac 'MAC-ARM.md' [select arm 'WINDOWS-ARM.md' 'LINUX.md']]]]]
-    [if arm [
+    [j_text result 'format' [select wasm 'trame.wasm-subjects/1' [select mac 'trame.mac-subjects/1' [select extra 'trame.woa-subjects/1' 'trame.cross-subjects/1']]]]
+    [j_text result 'plan' [v_original [select wasm xc_wasm_path [select mac xc_mac_path [select extra xc_wa_path xc_plan_path]]]]]
+    [j_text result 'contract' [v_original [v_w [select wasm 'WASM-CORE.md' [select mac 'MAC-ARM.md' [select extra 'WINDOWS-ARM.md' 'LINUX.md']]]]]]
+    [if extra [
       [if mac [[j_text result 'leaf' [v_original [v_w 'WINDOWS-ARM.md']]]]]
       [j_text result 'base' [v_original [v_w 'LINUX.md']]]
       [j_text result 'vectors' [v_original xc_plan_path]]
     ]]
-    [j_text result 'features' xc_features] [j_text result 'product' [select mac xc_mac_format [select arm xc_wa_format xc_format]]]
+    [j_text result 'features' xc_features] [j_text result 'product' [select wasm xc_wasm_format [select mac xc_mac_format [select extra xc_wa_format xc_format]]]]
     [j_array result 'profiles' profiles] [j_put result 'cases' [j_get plan 'cases']]
     [j_put result 'generator' [j_get shared 'generator']]
     [j_put result 'references' refsByName] [j_array result 'subjects' [t_items results]]
@@ -209,6 +213,7 @@
     [d_identical [v_raw xc_receipt] [j_encode [xc_inventory 0]] 'private cross campaign receipt']
     [d_identical [v_raw xc_wa_receipt] [j_encode [xc_inventory 70]] 'private Windows ARM64 receipt']
     [d_identical [v_raw xc_mac_receipt] [j_encode [xc_inventory 80]] 'private Apple Silicon receipt']
+    [d_identical [v_raw xc_wasm_receipt] [j_encode [xc_inventory 90]] 'private core module receipt']
   ]]
   [fn xc_one v [row:m profiles:m] [
     [xc_prepare row]
@@ -223,9 +228,10 @@
   [fn xc_group v [] [
     [let plan [xc_plan]] [let wa [j_list [xc_wa_plan plan] 'profiles']]
     [let mac [j_list [xc_mac_plan plan] 'profiles']]
-    [let profiles [x_more [xc_profiles plan] [x_more wa mac]]] [let rows [xc_vectors plan]]
+    [let wasm [j_list [xc_wasm_plan plan] 'profiles']]
+    [let profiles [x_more [xc_profiles plan] [x_more wa [x_more mac wasm]]]] [let rows [xc_vectors plan]]
     [d_mkdir [v_p 'cross']]
-    [let dirs [v_words 'references products replays repeats refused changed woa woa/products woa/replays woa/repeats mac mac/products mac/replays mac/repeats']]
+    [let dirs [v_words 'references products replays repeats refused changed woa woa/products woa/replays woa/repeats mac mac/products mac/replays mac/repeats wasm wasm/products wasm/replays wasm/repeats']]
     [for i 0 [len dirs] [[d_mkdir [v_p [d_sub 'cross' [getm dirs i]]]]]]
     [let errors [refs 1]]
     [attempt [xc_comparator_controls] errors] [v_observe 'cross-comparison' errors]
@@ -241,6 +247,8 @@
     [v_observe 'winarm-inventory' errors]
     [let apple [attempt [xc_inventory 80] errors]]
     [v_observe 'apple-inventory' errors]
+    [let core [attempt [xc_inventory 90] errors]]
+    [v_observe 'wasm-inventory' errors]
     [if [ne result nil] [
       [attempt [xc_harness result] errors] [v_observe 'cross-harness' errors]
     ]]
@@ -278,9 +286,13 @@
       [attempt [xc_leaf_harness result streams scans winarm nil] errors] [v_observe 'winarm-comparison' errors]
       [if [ne apple nil] [
         [attempt [xc_leaf_harness result streams scans winarm apple] errors] [v_observe 'apple-comparison' errors]
+        [if [ne core nil] [
+          [attempt [xc_wasm_harness result streams scans winarm apple core] errors] [v_observe 'wasm-comparison' errors]
+        ]]
       ]]
     ]]
     [if [v_ok] [
+      [v_store xc_wasm_receipt [j_encode core]]
       [v_store xc_mac_receipt [j_encode apple]]
       [v_store xc_wa_receipt [j_encode winarm]]
       [v_store xc_receipt [j_encode result]]

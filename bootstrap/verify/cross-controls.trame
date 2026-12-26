@@ -49,7 +49,17 @@
     [for i 49 54 [[g_plain 'is_fold' [t_number i] [select [and [ge i 50] [le i 52]] '+' '-']]]]
     [for i 63 70 [[g_plain 'is_cross' [t_number i] '-']]]
     [for i 71 80 [[g_plain 'is_cross' [t_number i] '-']]]
-    [g_plain 'is_cross' '81' '-']
+    [for i 81 90 [[g_plain 'is_cross' [t_number i] '-']]]
+    [g_plain 'is_cross' '91' '-']
+    [g_plain 'wc_first' '5' '280']
+    [g_plain 'wc_first' '262144' '1573114']
+    [g_plain 'cross_bounds' '256 256 90' '- 256']
+    [g_plain 'cross_bounds' '67108864 67108864 90' '+ 67108864']
+    [g_plain 'cross_bounds' '67108864 67108863 90' '- 67108864']
+    [g_plain 'cross_bounds' '67108865 67108865 90' '- 67108865']
+    [g_add 'wc_leb' '[ptr 0 0] 5 0 4294967295 5' '5' [t_one [g_exact 5 1 [g_at 0 [t_unhex 'ffffffff0f']]]] nil 10000]
+    [g_add 'wc_leb' '[ptr 0 0] 10 0 9223372036854775808 10' '10' [t_one [g_exact 10 1 [g_at 0 [t_unhex '8080808080808080807f']]]] nil 10000]
+    [g_add 'wc_leb' '[ptr 0 0] 10 0 18446744073709551615 10' '10' [t_one [g_exact 10 1 [g_at 0 [t_unhex 'ffffffffffffffffff7f']]]] nil 10000]
     [g_plain 'ap_bounds' '16640 67108864' '- 0']
     [g_plain 'ap_bounds' '16641 67108864' '- 0']
     [g_plain 'ap_bounds' '16644 33232' '+ 33232']
@@ -155,6 +165,9 @@
     [if [xc_mac target] [
       [set bad [v_words 'mac-arm64-c mac-arm64-c/0 mac-arm64-c/10 mac-arm64-c/1xx mac-arm64-c/1+pa Mac-arm64-c/1 macos-arm64-c/1 aarch64-apple-darwin mac-arm64e-c/1 80']]
     ]]
+    [if [xc_wasm target] [
+      [set bad [v_words 'wasm32-c wasm32-c/0 wasm32-c/10 wasm32-c/1xx wasm32-c/1+simd wasm32-c/1+threads Wasm32-c/1 wasm32-wasi wasm32-unknown-unknown wasm64-c/1 90']]
+    ]]
     [let errors [refs 1]]
     [for i 0 [len bad] [
       [let name [v_label [t_cat label '-target'] i]]
@@ -203,7 +216,7 @@
     [attempt [xc_denied 'entry' profile [g_halve] 5 234 0 'entry-shape'] errors] [v_observe 'entry-params' errors]
     [attempt [xc_denied 'overflow' profile [v_w 'cases/native/overflow.trame'] 5 236 0 'opcode'] errors] [v_observe 'i128-division' errors]
     [let roles [v_words 'WinBuildV1 WinFilesV1 WinClientV1 WinRequestV1 WinPlayerV1 WinSubmitV1']]
-    [if [xc_leaf target] [[set roles [x_more roles [v_words 'FoldBytesV1 ScanBytesV1']]]]]
+    [if [or [xc_leaf target] [xc_wasm target]] [[set roles [x_more roles [v_words 'FoldBytesV1 ScanBytesV1']]]]]
     [for i 0 [len roles] [
       [let service [t_cat [v_label label i] '.trame']]
       [v_mutate src service ' closed ' [t_three ' ' [getm roles i] ' ']]
@@ -267,6 +280,7 @@
     [put32 bytes jump [add 0x14000000 [div [sub target jump] 4]]]
   ]]
   [fn xc_damage v [name:m bytes:m map:m id] [
+    [if [and [eq id 90] [not [t_word_in name 'map id tag lengths']]] [[xc_wasm_damage name bytes map] [ret]]]
     [if [and [eq id 80] [not [t_word_in name 'map id tag lengths']]] [[xc_mach_damage name bytes map] [ret]]]
     [if [and [eq id 70] [not [t_word_in name 'map id tag lengths']]] [[xc_wa_damage name bytes map] [ret]]]
     [if [and [ge id 50] [not [t_word_in name 'map id tag lengths']]] [[xc_fold_damage name bytes id] [ret]]]
@@ -285,7 +299,7 @@
     [if [t_eq name 'tag'] [
       [let at [t_seek bytes 0 ' id ']]
       [d_check [lt at [len bytes]] 'absent tag']
-      [put8 bytes [add at 4] 57] [ret]
+      [put8 bytes [add at 4] [select [eq id 90] 56 57]] [ret]
     ]]
     [if [eq id 41] [[xc_arm_change name bytes map] [ret]]]
     [d_check [eq id 40] 'missing ISA mutation']
@@ -355,7 +369,7 @@
     [let declared [j_list plan 'discovery']]
     [let known [v_words 'windows-x64 um16/1 rv64i/1 x86-64/1 aarch64/1 web-um16/1 rivo.sys-x64/1 kernel/1 systems/1 graphics/1 device/1 surface/1 web-app/1 client/1 rv64-lab/1 rivo.fragments/1 rivo.chain/1']]
     [let leaves [x_more [j_list [xc_wa_plan plan] 'profiles'] [j_list [xc_mac_plan plan] 'profiles']]]
-    [let ports [x_more [j_list [xc_scan_plan] 'profiles'] leaves]]
+    [let ports [x_more [j_list [xc_scan_plan] 'profiles'] [x_more leaves [j_list [xc_wasm_plan plan] 'profiles']]]]
     [let profiles [x_more [xc_profiles plan] [x_more [j_list [xc_fold_plan] 'profiles'] ports]]]
     [let total [add [len known] [len profiles]]]
     [d_check [eq [len declared] total] 'incomplete target catalogue']
@@ -391,7 +405,7 @@
     [v_run 'xc-list' v_compiler [t_pair '--print' 'target-list']]
     [x_silent v_ctx 'xc-list']
     [d_identical [d_line [v_bytes 'xc-list']] [j_encode list] 'implemented targets']
-    [let bad [v_words 'x86-64 windows-x640 windows-x64/1 rivo.fragments/10 client/10 Linux-arm64-c/1 linux-x64-c linux-x64-c/10 linux-arm64-c/10 linux-arm64-c/1xx linux-arm64-c/1+sve x86_64-unknown-linux-gnu 40 41 linux-x64-in/10 linux-arm64-in/10 windows-x64-in/10 linux-arm64-in/1extra windows-x64-in/1+ 50 51 52 linux-x64-io/10 linux-arm64-io/10 windows-x64-io/10 60 61 62 70 win-arm64-c/10 windows-arm64-c/1 aarch64-pc-windows-msvc win-arm64-c/1+ec 80 mac-arm64-c/10 mac-arm64e-c/1 aarch64-apple-darwin']]
+    [let bad [v_words 'x86-64 windows-x640 windows-x64/1 rivo.fragments/10 client/10 Linux-arm64-c/1 linux-x64-c linux-x64-c/10 linux-arm64-c/10 linux-arm64-c/1xx linux-arm64-c/1+sve x86_64-unknown-linux-gnu 40 41 linux-x64-in/10 linux-arm64-in/10 windows-x64-in/10 linux-arm64-in/1extra windows-x64-in/1+ 50 51 52 linux-x64-io/10 linux-arm64-io/10 windows-x64-io/10 60 61 62 70 win-arm64-c/10 windows-arm64-c/1 aarch64-pc-windows-msvc win-arm64-c/1+ec 80 mac-arm64-c/10 mac-arm64e-c/1 aarch64-apple-darwin 90 wasm32-c/10 wasm64-c/1 wasm32-wasip2 wasm32-c/1+simd']]
     [let suffix [new 113]] [fill suffix 0 120 113]
     [set bad [x_more bad [t_pair [t_cat 'windows-x64-in/1' suffix] [t_cat 'linux-arm64-in/1' suffix]]]]
     [for i 0 [len bad] [
@@ -431,8 +445,8 @@
     [let target [xc_name profile]] [let pin [xc_manifest dir target]]
     [let errors [refs 1]]
     [let names [v_words 'machine entry wx overlap lengths branch interior padding data continuation helper instruction map id tag endian syscall']]
-    [if [xc_leaf target] [
-      [let plan [select [xc_mac target] [xc_mac_plan [xc_plan]] [xc_wa_plan [xc_plan]]]]
+    [if [or [xc_leaf target] [xc_wasm target]] [
+      [let plan [select [xc_wasm target] [xc_wasm_plan [xc_plan]] [select [xc_mac target] [xc_mac_plan [xc_plan]] [xc_wa_plan [xc_plan]]]]]
       [set names [j_texts [getm [j_items [getm [j_list plan 'cases'] 8]] 2]]]
     ]]
     [for i 0 [len names] [

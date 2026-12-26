@@ -303,3 +303,37 @@ Use individual `Cross` or `trame.cross-set/5` for `CrossSet`. Version 5
 appends one Apple Silicon L3 request after all 15 version-4 requests.
 Other versions keep their previous order. Missing platform, independent
 and coverage results remain pending.
+
+## Closed Wasm32 core modules
+
+[wasm.trc](wasm.trc) reuses the 48 [closed originals](cross.trc) and
+portable references. Pin `cross/wasm.trc` (trame.wasm-subjects/1).
+Use the sealed positive products under `cross/wasm/products` only. Bind
+all [members](../../progress/provisional/self-host/compiler-01/work/WASM-CORE.md),
+the repeat builds, transfer and fresh replay. Never launch damaged
+modules. Use individual `Cross`, or `trame.cross-set/6` for `CrossSet`:
+the 16 requests of version 5, then wasm32-c/1 L3 and L4 in that order.
+Earlier sets remain separate; no implicit comparison or execution.
+
+Use `trame.wasm-runner/1` and `trame.wasm-observations/1`. Machine
+(binary version) 1, isa wasm32, cpu wasm32-core-v1, ABI empty-imports,
+kernel no-kernel, logical page 65536. Bind the real host, guest, enabled
+features, tool and library pins separately. The whole row has 10 seconds
+and 512 MiB. Keep engine diagnostics outside the module. Use closed row
+fields plus `exports`, kind `invoke` for a completed run, status the
+**full** unsigned run result, module stdout and stderr both 0. Treat
+trap and import errors as non-program outcomes like a launch failure.
+No L5 native Wasm profile.
+
+* L3: wabt-mvp, isolation core-mvp/1. Validate with proposals disabled,
+  run all four exports in order on one fresh instance. Record
+  `exports [run fault word ticks]` using actual returned u32 values.
+* L4: v8-core, isolation core-instance/1. Admit only the same baseline
+  module, check the exact export interface and empty import list.
+  Observe the three getters before execution. Call run and all getters
+  twice on the same instance and require
+  `exports [[0 0 0] [run fault word ticks] [run fault word ticks]]`.
+  This checks the empty-import embedding, not WASI or a browser.
+
+Record engine versions separately. Neither layer is an independent
+instruction proof, native code audit or application approval.
