@@ -1,6 +1,6 @@
 # Algorithms on u64 slices
 
-Each [module](../README.md) stands alone: no imports, recursion, dynamic allocation or caller scratch. Use the whole file or [select](../SELECTION.md) specific operations. Import `NAME procedure NAME_contract`. Names without a public row below are private helpers.
+The modules here stand alone: no imports, recursion, dynamic allocation or caller scratch. For two inputs, separate output, partition or stable key/payload sorting with explicit scratch, see [ordered slices](ORDERED.md). Use the whole file or [select](../SELECTION.md) specific operations. Import `NAME procedure NAME_contract`. Names without a public row below are private helpers.
 
 The first arguments are `p:ptr, c:u64, n:u64`. The caller supplies naturally aligned live u64 storage, capacity `c` **in elements** and an initialized prefix `[0,n)`, with read access and, for mutations, exclusive write access. Storage and grants are obligations, not inferred from `c`. No element past that prefix is accessed. No access for an empty slice. All operations return a leading `u16` status: **0** success, **3** if `n > c` or `c > 2^61−1`. Invalid shape takes precedence. Refusals return only zero/false payloads and perform no reads or writes. A memory fault is not an ordinary refusal.
 

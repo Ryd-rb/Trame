@@ -966,14 +966,228 @@
   [r_write_text c 1 'independent byte-convolution/wide-division, Pascal and full-product ratio models; missing outcomes are not waived; development controls, not proof or release approval\n']
   [drop edges] [for at 0 8 [[drop [getm work at]]]] [drop work] [r_l_drop word] [r_l_drop division] [r_l_drop combinatorics] [r_l_drop ratio] [r_library_inputs_drop owner] [ret]
  ]]
- [fn main u64 [] [
-  [if [ne [os_argc] 3] [[return 4]]] [let c [r_context 1]] [let command [os_arg 1]] [let caught [r_refs c 1]]
-  [if [r_bytes_equal command 'library-suite'] [[let report [attempt [r_original_libraries c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[r_library_report_drop report]]]] [
-   [if [r_bytes_equal command 'library-memory'] [[let owner [attempt [r_library_inputs c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[attempt [r_library_memory_controls owner] caught] [r_library_inputs_drop owner]]]] [
-    [if [r_bytes_equal command 'library-algorithms'] [[attempt [r_library_algorithms c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-codecs'] [[attempt [r_library_codecs c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-ranges'] [[attempt [r_library_ranges c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-arithmetic'] [[attempt [r_library_arithmetic c [os_arg 2]] caught]] [[drop caught] [return 4]]]]]]]]]
+ [fn r_library_ordered_sorted b [model:m n] [
+  [for at 1 n [[if [gt [r_l_at model [sub at 1]] [r_l_at model at]] [[return -]]]]] [return +]
+ ]]
+ [fn r_library_ordered_load v [s:m p q a:m b:m n m] [
+  [r_a_load s p a n] [r_l_access s p [ne n 0] -] [if [ne p q] [[r_a_load s q b m] [r_l_access s q [ne m 0] -]]] [ret]
+ ]]
+ [fn r_library_ordered_multiset_in v [s:m op p ca n q cb m dst capacity] [
+  [if [eq op 5] [[r_l_in s 'includes_sorted_u64' 'puupuu' p ca n q cb m 0 0]] [
+   [r_l_in s [select [eq op 0] 'merge_sorted_u64' [select [eq op 1] 'set_union_u64' [select [eq op 2] 'set_intersection_u64' [select [eq op 3] 'set_difference_u64' 'set_symmetric_difference_u64']]]] 'puupuupu' p ca n q cb m dst capacity]
+  ]] [ret]
+ ]]
+ [fn r_library_ordered_multiset_model u64 [a:m b:m n m op raw:m expected:m] [
+  [let length 0]
+  [for at 0 [add n m] [
+   [let value [select [lt at n] [r_l_at a at] [r_l_at b [sub at n]]]] [let seen -]
+   [for prior 0 at [[if [eq value [select [lt prior n] [r_l_at a prior] [r_l_at b [sub prior n]]]] [[set seen +]]]]]
+   [if [not seen] [
+    [let ac 0] [let bc 0] [for i 0 n [[if [eq [r_l_at a i] value] [[set ac [add ac 1]]]]]] [for i 0 m [[if [eq [r_l_at b i] value] [[set bc [add bc 1]]]]]]
+    [let count [select [eq op 0] [add ac bc] [select [eq op 1] [r_max ac bc] [select [eq op 2] [r_min ac bc] [select [eq op 3] [select [ge ac bc] [sub ac bc] 0] [r_l_abs ac bc]]]]]]
+    [for i 0 count [[put64 raw [mul length 8] value] [set length [add length 1]]]]
+   ]]
+  ]] [r_a_sorted_reference raw length expected] [return length]
+ ]]
+ [fn r_library_ordered_multiset v [s:m p q dst a:m b:m n m raw:m expected:m spare] [
+  [let included +]
+  [for at 0 m [[let value [r_l_at b at]] [let ac 0] [let bc 0] [for i 0 n [[if [eq [r_l_at a i] value] [[set ac [add ac 1]]]]]] [for i 0 m [[if [eq [r_l_at b i] value] [[set bc [add bc 1]]]]]] [if [lt ac bc] [[set included -]]]]]
+  [r_library_ordered_load s p q a b n m] [r_library_ordered_multiset_in s 5 p 65 n q 65 m dst 0] [r_library_range_expect s 'sb' 0 [r_l_b included] 0 nil 0 0 0]
+  [for op 0 5 [
+   [let length [r_library_ordered_multiset_model a b n m op raw expected]]
+   [for short 0 [select [eq length 0] 1 2] [
+    [r_library_ordered_load s p q a b n m] [r_a_load s dst expected length]
+    [for at 8 [add 8 [mul length 8]] [[put8 [getm [r_l_region s dst] 1] at 0]]]
+    [r_l_access s dst - [both [eq short 0] [ne length 0]]]
+    [let capacity [select [eq short 0] [add length spare] [sub length 1]]]
+    [r_library_ordered_multiset_in s op p 65 n q 65 m dst capacity]
+    [r_library_range_expect s 'su' [select [eq short 0] 0 2] length 0 [select [both [eq short 0] [ne length 0]] expected nil] dst 0 [mul length 8]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_library_ordered_compare_in v [s:m op p ca n q cb m pivot] [
+  [if [eq op 3] [[r_l_in s 'partition_lt_u64' 'puuu' p ca n pivot 0 0 0 0]] [
+   [r_l_in s [select [eq op 0] 'compare_slice_u64' [select [eq op 1] 'starts_with_u64' 'ends_with_u64']] 'puupuu' p ca n q cb m 0 0]
+  ]] [ret]
+ ]]
+ [fn r_library_ordered_compare v [s:m p q a:m b:m n m] [
+  [let prefix 0] [let limit [r_min n m]] [while [both [lt prefix limit] [eq [r_l_at a prefix] [r_l_at b prefix]]] [[set prefix [add prefix 1]]]]
+  [let order 0] [if [lt prefix limit] [[set order [select [lt [r_l_at a prefix] [r_l_at b prefix]] r_none 1]]] [[if [ne n m] [[set order [select [lt n m] r_none 1]]]]]]
+  [let starts [ge n m]] [let ends starts]
+  [if starts [[for at 0 m [[if [ne [r_l_at a at] [r_l_at b at]] [[set starts -]]] [if [ne [r_l_at a [add [sub n m] at]] [r_l_at b at]] [[set ends -]]]]]]]
+  [for op 0 3 [[r_library_ordered_load s p q a b n m] [r_library_ordered_compare_in s op p 65 n q 65 m 0] [r_library_range_expect s [select [eq op 0] 'siu' 'sb'] 0 [select [eq op 0] order [r_l_b [select [eq op 1] starts ends]]] [select [eq op 0] prefix 0] nil 0 0 0]]]
+  [ret]
+ ]]
+ [fn r_library_ordered_guards v [s:m before:m p words] [
+  [r_l_tail s before p words] [let region [r_l_region s p]]
+  [for at 0 8 [[r_l_need s [both [eq [get8 [getm region 0] at] [get8 [getm before [mul p 2]] at]] [eq [get8 [getm region 1] at] [get8 [getm before [add [mul p 2] 1]] at]]] at 'ordered front guard/initialization changed']]] [ret]
+ ]]
+ [fn r_library_ordered_partition_run v [s:m p model:m n pivot] [
+  [let boundary 0] [for at 0 n [[if [lt [r_l_at model at] pivot] [[set boundary [add boundary 1]]]]]]
+  [let before [r_l_snapshot s]] [r_l_run s] [r_l_tuple s 'su' 0 boundary 0 0 0 0] [r_library_ordered_guards s before p n]
+  [for other 0 [r_refvec_len [getm s 2]] [[if [ne other p] [[let region [r_l_region s other]] [r_l_need s [both [r_bytes_equal [getm region 0] [getm before [mul other 2]]] [r_bytes_equal [getm region 1] [getm before [add [mul other 2] 1]]]] other 'partition changed an unrelated region']]]]]
+  [for at 0 n [
+   [r_l_need s [eq [lt [r_l_get s p at] pivot] [lt at boundary]] at 'partition predicate boundary differs']
+   [let before_count 0] [let after_count 0] [let value [r_l_at model at]]
+   [for other 0 n [[if [eq [r_l_at model other] value] [[set before_count [add before_count 1]]]] [if [eq [r_l_get s p other] value] [[set after_count [add after_count 1]]]]]]
+   [r_l_need s [eq before_count after_count] at 'partition changed the input multiset']
+  ]]
+  [if [eq n 0] [[r_l_need s [both [eq [get64 [getm s 3] 32] 0] [eq [get64 [getm s 3] 40] 0]] 0 'empty partition accessed memory']]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_library_ordered_partition v [s:m p model:m n pivot] [
+  [r_a_load s p model n] [r_l_access s p [ne n 0] [ne n 0]] [r_library_ordered_compare_in s 3 p 65 n p 65 n pivot]
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_library_ordered_partition_run s p model n pivot] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_library_ordered_stable_model v [keys:m model:m expected:m n] [
+  [for at 0 n [
+   [put64 model [mul at 16] [r_l_at keys at]] [put64 model [add [mul at 16] 8] [add at [select [eq [rem at 4] 0] 1000 [select [eq [rem at 4] 1] 10 [select [eq [rem at 4] 2] 500 100]]]]]
+  ]]
+  [for at 0 n [
+   [let rank 0] [let key [get64 model [mul at 16]]]
+   [for other 0 n [[let candidate [get64 model [mul other 16]]] [if [either [lt candidate key] [both [eq candidate key] [lt other at]]] [[set rank [add rank 1]]]]]]
+   [copy expected [mul rank 16] model [mul at 16] 16]
+  ]] [ret]
+ ]]
+ [fn r_library_ordered_stable_run v [s:m p scratch expected:m n status] [
+  [let before [r_l_snapshot s]] [r_l_run s] [r_l_tuple s 's' status 0 0 0 0 0]
+  [if [either [ne status 0] [lt n 2]] [[r_l_need s [both [eq [get64 [getm s 3] 32] 0] [eq [get64 [getm s 3] 40] 0]] 0 'stable metadata/capacity/trivial gate accessed memory'] [r_l_unchanged s before]] [
+   [r_l_buffer s p expected [mul n 2]] [r_library_ordered_guards s before p [mul n 2]] [r_library_ordered_guards s before scratch [mul n 2]]
+  ]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_library_ordered_stable_expect v [s:m p scratch expected:m n status] [
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_library_ordered_stable_run s p scratch expected n status] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_library_ordered_stable v [s:m p scratch keys:m model:m expected:m n] [
+  [r_library_ordered_stable_model keys model expected n]
+  [for mode 0 3 [
+   [let slots n] [if [eq mode 1] [[set slots [add n 3]]]] [if [eq mode 2] [[set slots [select [eq n 0] 0 [sub n 1]]]]]
+   [let status [select [both [ge n 2] [lt slots n]] 2 0]]
+   [r_a_load s p model [mul n 2]] [r_a_load s scratch model [mul n 2]] [let active [both [eq status 0] [ge n 2]]]
+   [r_l_access s p active active] [r_l_access s scratch active active] [for at 8 [add 8 [mul n 16]] [[put8 [getm [r_l_region s scratch] 1] at 0]]]
+   [r_l_in s 'stable_sort_pairs_u64' 'puupu' p 65 n scratch slots 0 0 0] [r_library_ordered_stable_expect s p scratch expected n status]
+  ]] [ret]
+ ]]
+ [fn r_library_ordered_metadata v [multiset:m p q dst compare:m a b stable:m pairs scratch model:m] [
+  [for scenario 0 11 [
+   [let ca 0x1fffffffffffffff] [let cb ca] [let capacity ca] [let n 0] [let m 0]
+   [if [eq scenario 0] [[set ca 0] [set n 1] [set capacity 0]]] [if [eq scenario 1] [[set ca 0x2000000000000000]]]
+   [if [eq scenario 2] [[set cb 0] [set m 1] [set capacity 0]]] [if [eq scenario 3] [[set cb 0x2000000000000000]]] [if [eq scenario 4] [[set capacity 0x2000000000000000]]]
+   [if [eq scenario 6] [[set ca r_none]]] [if [eq scenario 7] [[set cb r_none]]] [if [eq scenario 8] [[set capacity r_none]]]
+   [if [eq scenario 9] [[set n r_none]]] [if [eq scenario 10] [[set m r_none]]]
+   [let bad_a [either [gt ca 0x1fffffffffffffff] [gt n ca]]] [let bad_b [either [gt cb 0x1fffffffffffffff] [gt m cb]]]
+   [for op 0 6 [
+    [r_library_ordered_load multiset p q model model 0 0] [r_a_load multiset dst model 0] [r_l_access multiset dst - -]
+    [r_library_ordered_multiset_in multiset op p ca n q cb m dst capacity] [let bad [either [either bad_a bad_b] [both [ne op 5] [gt capacity 0x1fffffffffffffff]]]]
+    [r_library_range_expect multiset [select [eq op 5] 'sb' 'su'] [select bad 3 0] [select [both [not bad] [eq op 5]] 1 0] 0 nil 0 0 0]
+    [r_l_need multiset [eq [get64 [getm multiset 3] 32] 0] scenario 'multiset metadata/empty case read memory']
+   ]]
+   [for op 0 4 [
+    [r_library_ordered_load compare a b model model 0 0] [r_library_ordered_compare_in compare op a ca n b cb m 0] [let bad [either bad_a [both [ne op 3] bad_b]]]
+    [r_library_range_expect compare [select [eq op 0] 'siu' [select [eq op 3] 'su' 'sb']] [select bad 3 0] [select [both [not bad] [either [eq op 1] [eq op 2]]] 1 0] 0 nil 0 0 0]
+    [r_l_need compare [eq [get64 [getm compare 3] 32] 0] scenario 'comparison metadata/empty case read memory']
    ]]
   ]]
-  [if [ne [getm caught 0] nil] [[r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [if [either [r_bytes_equal command 'library-algorithms'] [either [r_bytes_equal command 'library-codecs'] [either [r_bytes_equal command 'library-ranges'] [r_bytes_equal command 'library-arithmetic']]]] [[let fields [getm [getm caught 0] 0]] [r_write_text c 2 ' call '] [r_write_nat c 2 [get64 fields 8]] [r_write_text c 2 ' offset '] [r_write_nat c 2 [get64 fields 16]]]] [r_write_text c 2 '\n'] [drop caught] [return 1]]]
+  [for scenario 0 10 [
+   [r_a_load stable pairs model 0] [r_a_load stable scratch model 0] [r_l_access stable pairs - -] [r_l_access stable scratch - -]
+   [let capacity 0x0fffffffffffffff] [let slots capacity] [let n 0]
+   [if [eq scenario 0] [[set capacity 0] [set n 1]]] [if [eq scenario 1] [[set capacity 0x1000000000000000]]] [if [eq scenario 2] [[set slots 0x1000000000000000]]]
+   [if [eq scenario 4] [[set n 1] [set slots 0]]] [if [eq scenario 5] [[set capacity 0] [set slots 0]]]
+   [if [eq scenario 6] [[set capacity r_none]]] [if [eq scenario 7] [[set slots r_none]]] [if [eq scenario 8] [[set n r_none]]]
+   [if [eq scenario 9] [[set capacity 2] [set n 3] [set slots 0]]]
+   [let bad [either [gt n capacity] [either [gt capacity 0x0fffffffffffffff] [gt slots 0x0fffffffffffffff]]]]
+   [r_l_in stable 'stable_sort_pairs_u64' 'puupu' pairs capacity n scratch slots 0 0 0] [r_library_ordered_stable_expect stable pairs scratch model n [select bad 3 0]]
+  ]] [ret]
+ ]]
+ [fn r_library_ordered_rights v [multiset:m p q dst compare:m a b stable:m pairs scratch model:m] [
+  [put64 model 0 1] [put64 model 8 1]
+  [for op 0 6 [[for scenario 0 [select [eq op 5] 8 10] [
+   [r_library_ordered_load multiset p q model model 2 1] [r_a_load multiset dst model 3] [r_l_access multiset dst - +]
+   [for at 8 32 [[put8 [getm [r_l_region multiset dst] 1] at 0]]]
+   [if [eq scenario 0] [[r_l_access multiset p - -]]] [if [eq scenario 1] [[r_l_access multiset q - -]]]
+   [if [eq scenario 2] [[for at 8 24 [[put8 [getm [r_l_region multiset p] 1] at 0]]]]] [if [eq scenario 3] [[put8 [getm [r_l_region multiset q] 1] 8 0]]]
+   [if [eq scenario 4] [[r_a_extent multiset p 0]]] [if [eq scenario 5] [[r_a_extent multiset q 0]]]
+   [if [eq scenario 8] [[r_l_access multiset dst - -]]] [if [eq scenario 9] [[r_a_extent multiset dst 0] [r_l_access multiset dst - +]]]
+   [r_library_ordered_multiset_in multiset op p 65 2 q 65 1 dst 3]
+   [if [eq scenario 6] [[put64 [getm multiset 4] 0 9]]] [if [eq scenario 7] [[put64 [getm multiset 4] 48 9]]] [r_library_range_fault multiset]
+  ]]]]
+  [for op 0 4 [[for scenario 0 [select [eq op 3] 5 8] [
+   [if [eq op 3] [[put64 model 0 3] [put64 model 8 0]] [[put64 model 0 1] [put64 model 8 1]]]
+   [r_library_ordered_load compare a b model model 2 1] [r_l_access compare a + [eq op 3]]
+   [if [eq scenario 0] [[r_l_access compare a - [eq op 3]]]] [if [eq scenario 1] [[for at 8 24 [[put8 [getm [r_l_region compare a] 1] at 0]]]]]
+   [if [eq scenario 2] [[r_a_extent compare a 0]]]
+   [if [both [ne op 3] [eq scenario 4]] [[r_l_access compare b - -]]] [if [both [ne op 3] [eq scenario 5]] [[put8 [getm [r_l_region compare b] 1] 8 0]]]
+   [if [both [ne op 3] [eq scenario 6]] [[r_a_extent compare b 0]]] [if [eq op 3] [[if [eq scenario 4] [[r_l_access compare a + -]]]]]
+   [r_library_ordered_compare_in compare op a 65 2 b 65 1 1] [if [both [ne op 3] [eq scenario 7]] [[put64 [getm compare 4] 48 9]]] [if [eq scenario 3] [[put64 [getm compare 4] 0 9]]] [r_library_range_fault compare]
+  ]]]]
+  [put64 model 0 2] [put64 model 8 77] [put64 model 16 0] [put64 model 24 3] [put64 model 32 1] [put64 model 40 99]
+  [for scenario 0 5 [
+   [r_a_load stable pairs model 6] [r_a_load stable scratch model 6] [r_l_access stable scratch + +]
+   [if [eq scenario 0] [[r_l_access stable pairs - +]]] [if [eq scenario 1] [[r_l_access stable pairs + -]]]
+   [if [eq scenario 2] [[for at 8 56 [[put8 [getm [r_l_region stable pairs] 1] at 0]]]]] [if [eq scenario 3] [[r_a_extent stable pairs 0]]]
+   [r_l_in stable 'stable_sort_pairs_u64' 'puupu' pairs 65 3 scratch 3 0 0 0] [if [eq scenario 4] [[put64 [getm stable 4] 0 9]]] [r_library_range_fault stable]
+  ]] [ret]
+ ]]
+ [fn r_library_ordered v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/multiset.trame\' \'algorithms/compare.trame\' \'algorithms/stable.trame\']']] [r_a_standalone owner] [putm owner 5 [r_alloc c 8]]
+  [let multiset [r_l_session owner 'algorithms/multiset.trame']] [let compare [r_l_session owner 'algorithms/compare.trame']] [let stable [r_l_session owner 'algorithms/stable.trame']]
+  [let p [r_l_words multiset 65 + 0]] [let q [r_l_words multiset 65 + 0]] [let dst [r_l_words multiset 130 - 0]] [let a [r_l_words compare 65 + 0]] [let b [r_l_words compare 65 + 0]] [let pairs [r_l_words stable 130 + 0]] [let scratch [r_l_words stable 130 - 0]]
+  [let model_a [r_alloc c 520]] [let model_b [r_alloc c 520]] [let raw [r_alloc c 1040]] [let expected [r_alloc c 1040]] [let pair_model [r_alloc c 1040]] [let combinations 1]
+  [for n 0 4 [
+   [for code 0 combinations [
+    [r_a_code model_a n code]
+    [if [r_library_ordered_sorted model_a n] [
+     [let others 1]
+     [for m 0 4 [
+      [for other 0 others [[r_a_code model_b m other] [if [r_library_ordered_sorted model_b m] [[r_library_ordered_multiset multiset p q dst model_a model_b n m raw expected [rem [add code other] 2]]]]]]
+      [set others [mul others 4]]
+     ]]
+    ]]
+   ]] [set combinations [mul combinations 4]]
+  ]]
+  [set combinations 1]
+  [for n 0 5 [[for code 0 combinations [
+   [r_a_code model_a n code] [r_library_ordered_stable stable pairs scratch model_a pair_model expected n]
+   [for pivot 0 5 [[r_library_ordered_partition compare a model_a n [select [lt pivot 3] pivot [select [eq pivot 3] 9223372036854775808 r_none]]]]]
+   [if [lt n 3] [[let others 1] [for m 0 3 [[for other 0 others [[r_a_code model_b m other] [r_library_ordered_compare compare a b model_a model_b n m]]] [set others [mul others 4]]]]]]
+  ]] [set combinations [mul combinations 4]]]]
+  [for pattern 0 6 [
+   [for at 0 65 [
+    [let value at] [if [eq pattern 1] [[set value [sub 65 at]]]] [if [eq pattern 2] [[set value [rem at 3]]]]
+    [if [eq pattern 3] [[set value [select [eq [rem at 2] 0] 0 r_none]]]]
+    [if [eq pattern 4] [
+     [set value [shl 1 [rem [mul at 7] 64]]]
+    ]]
+    [if [eq pattern 5] [[set value [rem [mul at 17] 11]]]]
+    [put64 model_a [mul at 8] value] [put64 model_b [mul at 8] [select [lt at 32] value r_none]]
+   ]]
+   [r_library_ordered_stable stable pairs scratch model_a pair_model expected 65] [r_library_ordered_partition compare a model_a 65 9223372036854775808] [r_library_ordered_compare compare a b model_a model_b 65 65]
+   [r_a_sorted_reference model_a 65 raw] [r_a_sorted_reference model_b 65 expected] [copy model_a 0 raw 0 520] [copy model_b 0 expected 0 520]
+   [r_library_ordered_multiset multiset p q dst model_a model_b 65 65 raw expected [rem pattern 2]] [r_library_ordered_multiset multiset p p dst model_a model_a 65 65 raw expected 0] [r_library_ordered_compare compare a a model_a model_a 65 65]
+  ]]
+  [r_library_ordered_metadata multiset p q dst compare a b stable pairs scratch pair_model] [r_library_ordered_rights multiset p q dst compare a b stable pairs scratch pair_model]
+  [let totals [getm owner 3]] [r_write_text c 1 'ordered-controls completed-source-calls '] [r_write_nat c 1 [get64 totals 8]] [r_write_text c 1 ' source-ticks '] [r_write_nat c 1 [get64 totals 0]] [r_write_text c 1 ' expected-memory-faults '] [r_write_nat c 1 [get64 [getm owner 5] 0]]
+  [r_write_text c 1 ' conditionals '] [r_write_nat c 1 [get64 totals 16]] [r_write_text c 1 ' observed-outcomes '] [r_write_nat c 1 [get64 totals 24]] [r_write_text c 1 ' source-binding '] [r_write_text c 1 [getm owner 4]] [r_write_text c 1 '\n']
+  [for index 0 3 [[r_write_text c 1 [getm [r_refvec_get c [getm owner 1] index] 0]] [r_a_missing owner index] [r_write_text c 1 '\n']]]
+  [r_write_text c 1 'partition order is unconstrained within each side; scratch usage/content is unspecified inside its live pairs; missing outcomes are not waived; development controls, not proof or release approval\n']
+  [drop model_a] [drop model_b] [drop raw] [drop expected] [drop pair_model] [r_l_drop multiset] [r_l_drop compare] [r_l_drop stable] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+ [fn main u64 [] [
+  [if [ne [os_argc] 3] [[return 4]]] [let c [r_context 1]] [let command [os_arg 1]] [let caught [r_refs c 1]] [let known -]
+  [if [r_bytes_equal command 'library-suite'] [[set known +] [let report [attempt [r_original_libraries c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[r_library_report_drop report]]]]]
+  [if [r_bytes_equal command 'library-memory'] [[set known +] [let owner [attempt [r_library_inputs c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[attempt [r_library_memory_controls owner] caught] [r_library_inputs_drop owner]]]]]
+  [if [r_bytes_equal command 'library-algorithms'] [[set known +] [attempt [r_library_algorithms c [os_arg 2]] caught]]]
+  [if [r_bytes_equal command 'library-codecs'] [[set known +] [attempt [r_library_codecs c [os_arg 2]] caught]]]
+  [if [r_bytes_equal command 'library-ranges'] [[set known +] [attempt [r_library_ranges c [os_arg 2]] caught]]]
+  [if [r_bytes_equal command 'library-arithmetic'] [[set known +] [attempt [r_library_arithmetic c [os_arg 2]] caught]]]
+  [if [r_bytes_equal command 'library-ordered'] [[set known +] [attempt [r_library_ordered c [os_arg 2]] caught]]]
+  [if [not known] [[drop caught] [return 4]]]
+  [if [ne [getm caught 0] nil] [
+   [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]]
+   [if [both [not [r_bytes_equal command 'library-suite']] [not [r_bytes_equal command 'library-memory']]] [[let fields [getm [getm caught 0] 0]] [r_write_text c 2 ' call '] [r_write_nat c 2 [get64 fields 8]] [r_write_text c 2 ' offset '] [r_write_nat c 2 [get64 fields 16]]]]
+   [r_write_text c 2 '\n'] [drop caught] [return 1]
+  ]]
   [r_write_text c 1 command] [r_write_text c 1 ' passed; development only\n'] [drop caught] [return [select [eq [os_flush 1] 0] 0 6]]
  ]]
 ])
