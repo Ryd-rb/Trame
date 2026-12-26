@@ -23,6 +23,24 @@
  [fn ap_term m [q:m node n depth] [
   [let p [getm q 0]] [let c [getm p 0]] [r_sc_tick q 1]
   [r_need c [le depth 64] r_unsupported 0 depth 'arithmetic term exceeds candidate depth']
+  [if [r_p_form p node 'toZ' 2] [
+   [let natural [r_p_at p node 1]] [let steps 0]
+   [while [r_p_form p natural 'succ' 2] [
+    [r_sc_tick q 1] [set steps [add steps 1]]
+    [r_need c [le [add steps depth] 64] r_unsupported 0 steps 'successor depth exceeds search bound']
+    [set natural [r_p_at p natural 1]]
+   ]]
+   [if [r_p_form p natural 'n' 2] [
+    [set natural [r_p_apply1 p 'z' [r_p_at p natural 1]]]
+   ] [
+    [r_need c [r_p_form p natural 'v' 2] r_unsupported 0 node 'expected a natural literal or variable']
+   ]]
+   [let result [ap_term q natural n [add depth 1]]]
+   [r_need c [not [r_big_negative result n]] r_invalid 0 node 'invalid natural literal']
+   [r_big_small result [add n 1] steps]
+   [r_big_add c result [add n 2] n [add n 1] -] [r_big_copy result n [add n 2]]
+   [return result]
+  ]]
   [if [r_p_form p node 'z' 2] [
    [let literal [r_sc_integer q node]]
    [r_need c [ne literal nil] r_invalid 0 node 'noncanonical integer in arithmetic goal']

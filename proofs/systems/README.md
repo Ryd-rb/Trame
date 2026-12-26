@@ -9,6 +9,12 @@ These programs check **application contracts**, not the compiler's own
   Read [the trusted transfer semantics](obligations/CONTRACT.md). A
   successful claim covers every declared input interval of every function,
   not just the selected entry call. Partial witnesses are not a proof.
+* [Countdown loops](loops/) add exact affine results, checked intermediate
+  expressions, a decreasing rank and a bound on logical work. The checker
+  recovers the entry, header, body and return from the typed control flow.
+  It does not take a suggested invariant as a premise. The proof covers
+  each prefix through the last guard; example traces alone cannot prove
+  termination. This profile does not cover arbitrary loops or recursion.
 * [Guarded store](memory/) checks the original [put](../../examples/put.trame)
   under the [registered contract](../../progress/provisional/systems-ir/typed-02/work/fixtures/contract.trc)
   and a real caller job. It derives both index partitions, object, permission,
@@ -19,7 +25,11 @@ These programs check **application contracts**, not the compiler's own
 * [Search](candidate/generate.trame) is untrusted. It normalizes integer
   differences, selects interval premises with the needed signs, emits
   nonnegative multipliers and exact slack for `lin`, and uses `eval`,
-  `hyp`, `andI`, `refl` and `lookup`. Context-sensitive sequent sharing, compact transport,
+  `hyp`, `andI`, `refl` and `lookup`. For loops it builds the base and
+  successor sequents for `ind`, introduces guards with `impI` and projects
+  facts from conjunctions. The [search](candidate/induct.trame) tries
+  pairs of order facts with unit determinant, using exact signed integers;
+  unsuccessful search leaves an obligation open. Context-sensitive sequent sharing, compact transport,
   number conversion and the command interface reuse the existing
   [scalar producer](../compiler/scalar_candidate/). A candidate contains
   no checker, authority or verdict.
@@ -53,13 +63,14 @@ the checked commands together as `NAME.exe`.
 
 | Manifest | Commands |
 | --- | --- |
-| [obligations/tools.trc](obligations/tools.trc) | `systems_obligations`, `systems_memory` |
+| [obligations/tools.trc](obligations/tools.trc) | `systems_obligations`, `systems_memory`, `systems_induction` |
 | [candidate/manifest.trc](candidate/manifest.trc) | `systems_candidate`, `systems_controls` |
 | [tools.trc](tools.trc) | `math_build`, `math_tests` |
 
 ```text
 systems_obligations controls
 systems_memory controls
+systems_induction controls
 systems_controls FRESH
 recovery-verify derivation FRESH/problem.trc FRESH/goals.trc FRESH/derivation.trc
 math_build windows-x64 SOURCE CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
@@ -67,6 +78,7 @@ math_tests claims CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests tamper CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests reuse CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests parallel CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
+math_tests loops CASES KIT KITPIN BUILDPIN INDUCTIONPIN CANDIDATEPIN NEW_DIR
 math_tests put-job 2047 255 NEW_JOB
 math_build systems/1 PUT CONTRACT KIT KITPIN MEMORYPIN CANDIDATEPIN NEW_DIR NEW_JOB [OLD_DIR]
 math_tests store REPO KIT KITPIN BUILDPIN MEMORYPIN CANDIDATEPIN NEW_DIR
@@ -78,7 +90,13 @@ Use a different nonexistent output directory each time. `CASES` is this
 manifest, driver, obligation checker and search executable as applicable.
 `SOURCE` and `CONTRACT` can be e.g. `invoice.trame` and `invoice.trc`
 from that directory. Use `source-only` instead of `windows-x64` for a typed
-root with parameters or when no target is claimed.
+root with parameters or when no target is claimed. For a `trame.induction/1`
+contract substitute `INDUCTIONPIN` (the checked `systems_induction` digest)
+for `CHECKERPIN`. [scale](cases/scale.trame) computes `7 + 3·units` over
+the full u32 domain and calls it at 11 from the console root.
+[quota](cases/quota.trame) is source-only: its [hint](cases/quota.trc)
+describes the remaining balance as a function of the completed iterations.
+The cap of four trillion withdrawals is a contract, not a test count.
 
 `PUT` names the original guarded store above, `CONTRACT` its registered
 contract, `MEMORYPIN` the checked `systems_memory` digest. `REPO` is the
@@ -112,7 +130,7 @@ No Rust speed, energy, broad safety or release claim follows from these tests.
 
 ## Development evidence
 
-Windows x64, development installation
+Initial arithmetic and store run (`9f8e711`), Windows x64, development installation
 `26a8348bf7ab26fb942b2ed53b033ae7260a1c59833bdccf9a83dc69bab21224`,
 startup `0c617bc3c7f681490e3fa0d754d81915d74412e91f4b44cbe9e37836a6eb0ee5`.
 These identify the run, **not** a source of installation authority. All
@@ -157,3 +175,36 @@ and refused a second writer, an in-flight edit and a timed-out request.
 No compiler or stock kernel sources changed. A protected independent
 acceptance, more general fault and resource semantics, verification of
 optimization, and matched resource-bounded Rust measurements remain open.
+
+### Countdown replay
+
+The [loop checker](loops/) and the extended [proof search](candidate/induct.trame)
+use the existing kernel unchanged. The development installation for this run
+is the [sparse compiler build](../../progress/provisional/self-host/compiler-01/checkpoint-0066.json)
+with the same startup as above. Independently check the installation before use.
+
+| Case | Source sites | Roots | Proof nodes | Exact result | Logical ticks |
+| --- | ---: | ---: | ---: | --- | --- |
+| scale | 10 | 8 | 134 | `7 + 3·n` | `5·n + 4`, plus 3 in the caller |
+| quota | 7 | 4 | 130 | `9000000000000 − 2·n` | `5·n + 4` |
+
+These are universal results under the [scale](cases/scale.trc) and
+[quota](cases/quota.trc) contracts, not timings or claims about all loops.
+The stock kernel checked the prefix inductions; the checker independently
+verified their applicability to these source programs. The console call at
+11 took 62 logical steps in the original VM. The ordinary build, checked
+product and replay matched in all eleven files and the 24,576-byte Windows
+program exited 40. Quota has no native claim.
+
+The loop controls include a complete 256-input u8 cross-check. In a separate
+variant of scale with a byte accumulator, 82 units fit (253), while 83
+caused a checked addition fault. With the quota domain extended, the largest
+input for which `5·n + 4` fits u64 is 3,689,348,814,741,910,322. The next
+input still has a representable signed balance but must not receive a checked
+clock claim.
+
+A second derivation of the prefix theorem
+using an extra true hypothesis puts `ind` below the root. It is valid in the
+stock logic but the stricter profile leaves it unresolved. The difference
+between a valid general proof and the required induction evidence matters:
+checking only for the presence of the rule would not detect this change.

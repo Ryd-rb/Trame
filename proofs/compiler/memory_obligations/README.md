@@ -12,7 +12,16 @@ The generator has no fixed compiler-manifest SHA256 or full-compiler census.
 It checks the two selected modules against the manifest supplied by the current
 source root and retains the actual manifest and listed dependency bytes.
 
-The P193 static integration audit observed these exact current inputs:
+The P220 static byte audit found current `compiler.trc` is 33242 bytes, SHA256
+`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`.
+All 250 listed positive-length parts match their listed SHA256 digests and
+total 3,221,299 bytes. The two selected modules still match the identities in
+the historical P193 table below. This is a byte-identity audit only, not a
+new structural match, typed census, control run, build, proof or semantic result.
+No fixed pin or other memory code is changed; regenerate bindings against the
+current compiler and dependency bytes before independent owner validation.
+
+The P193 static integration audit observed these historical inputs:
 
 | Input | Bytes | SHA256 |
 |---|---:|---|
@@ -20,11 +29,12 @@ The P193 static integration audit observed these exact current inputs:
 | `stdlib/hash/hash_map.trame` | 5922 | `6264f41da1b6a5ec634f524ab5cc2defa0fc0b581265866238fa04d59d4d4ea5` |
 | `progress/provisional/self-host/compiler-01/work/paths.trame` | 36613 | `d32c19b4b6b3ea6155e0a7671f8173c451259e1f941f6bbf68804a198e792844` |
 
-The current manifest has 250 module rows; that count is not a checked census.
-Both selected rows match the actual module hashes. Static inspection found the
-four selected declarations consistent with the maintained structural patterns;
-no controls, generator, build, kernel proof or installed executable was run.
-No claim that the current manifest or all current sources equal the historical
+At P193 the manifest had 250 module rows; that count was not a checked census.
+Both selected rows matched the actual module hashes. Static inspection then
+found the four selected declarations consistent with the maintained structural
+patterns; no controls, generator, build, kernel proof or installed executable
+was run. That historical inspection does not validate current inputs. No claim
+that the current manifest or all current sources equal either historical
 snapshot follows. All memory preconditions and semantic/open gates below remain.
 
 Regenerate and independently validate a package for each intended input snapshot;

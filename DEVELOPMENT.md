@@ -68,6 +68,16 @@ and commit these changes together. This operation cannot approve any
 bytes and is never part of a build. Independent checker pins and
 historical receipts stay under their original authority.
 
+## Optimization research
+
+Read [the retained optimizations](OPTIMIZATIONS.md) on current main before
+each research session. After reviewing a batch, merge duplicates by target
+and add only newly selected ideas checked against source. Update the same
+entry when work enters verification, lands on main, or is dropped. Include
+status changes with the corresponding code change. Keep the index to one
+short screen; keep measurements, rejected alternatives and evidence in the
+linked work or Git history. Do not copy private research sessions into it.
+
 ## Verification scheduling
 
 Follow the [parallel verification rules](AGENTS.override.md). Finish the whole batch including affected callers, embedded sources, refusal cases, device bindings and replay. Freeze the revision before building. Run independent checks with distinct writable targets, logs and temporary paths. Keep one writer for each session. Run no automated image checks.

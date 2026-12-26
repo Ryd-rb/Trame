@@ -1,0 +1,122 @@
+!s2 (name InductionMain decls [
+ [fn li_scope m [s:m] [
+  [let c [getm s 0]] [let out [getm s 5]] [let program [getm s 2]] [let model [getm s 15]] [let meta [getm model 0]]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm f 6]] [
+    [let instructions [getm [r_block program f bi] 3]]
+    [for ii 0 [r_refvec_len instructions] [
+     [let ins [r_refvec_get c instructions ii]] [r_buffer_text c out ' ['] [r_buffer_nat c out fi] [r_buffer_byte c out 32] [r_buffer_nat c out bi] [r_buffer_byte c out 32] [r_buffer_nat c out ii]
+     [r_buffer_byte c out 32] [r_buffer_nat c out [get64 [getm ins 0] r_ins_opcode]] [r_buffer_byte c out 32] [r_buffer_nat c out [get64 [getm ins 0] r_ins_word]] [r_buffer_byte c out 93]
+    ]]
+   ]]
+  ]]
+  [r_buffer_text c out '] affineSites ['] [let records [getm model 7]]
+  [for i 0 [r_refvec_len records] [
+   [let record [r_refvec_get c records i]] [let fields [getm record 0]] [if [gt i 0] [[r_buffer_byte c out 32]]]
+   [r_buffer_byte c out 91] [for j 0 6 [[if [gt j 0] [[r_buffer_byte c out 32]]] [r_buffer_nat c out [get64 fields [mul j 8]]]]]
+   [r_buffer_text c out ' ['] [for j 0 3 [[if [gt j 0] [[r_buffer_byte c out 32]]] [ao_z s out [getm [getm record 1] j]]]] [r_buffer_text c out ']]']
+  ]]
+  [r_buffer_text c out '] model (loopFunction '] [r_buffer_nat c out [get64 meta 0]] [r_buffer_text c out ' header '] [r_buffer_nat c out [get64 meta 24]] [r_buffer_text c out ' body '] [r_buffer_nat c out [get64 meta 32]] [r_buffer_text c out ' exit '] [r_buffer_nat c out [get64 meta 40]]
+  [r_buffer_text c out ' initial '] [ao_z s out [getm model 1]] [r_buffer_text c out ' increment '] [ao_z s out [getm model 2]]
+  [r_buffer_text c out ' input ['] [ao_z s out [getm [getm model 3] 0]] [r_buffer_byte c out 32] [ao_z s out [getm [getm model 3] 1]]
+  [r_buffer_text c out '] hint '] [r_buffer_text c out [select [eq [get64 meta 120] 0] 'inferred' [select [eq [get64 meta 120] 1] 'matched-pending-proof' 'unresolved']]]
+  [r_buffer_text c out ' helperTicks ['] [r_buffer_nat c out [add [get64 meta 80] [get64 meta 88]]] [r_buffer_byte c out 32] [r_buffer_nat c out [add [get64 meta 72] [add [get64 meta 80] [get64 meta 96]]]]
+  [r_buffer_text c out '] consoleExtraTicks '] [if [eq [get64 meta 8] r_none] [[r_buffer_byte c out 126]] [[r_buffer_nat c out [add 2 [get64 meta 112]]]]]
+  [r_buffer_text c out ') universal ind-prefix-schema witnesses ['] [r_buffer_bytes c out [getm [getm s 18] 1] 0 [r_buffer_len [getm s 18]]]
+  [r_buffer_text c out '] scope '] [r_buffer_text c out [select [eq [getm s 10] nil] 'source-only' 'windows-x64']]
+  [r_buffer_text c out ' released ~ unresolved '] [r_buffer_text c out [select [either [ne [get64 [getm s 6] 24] 0] [ne [get64 [getm s 6] 40] 0]] '+' '-']]
+  [r_buffer_text c out ' refuted '] [r_buffer_text c out [select [eq [getm s 13] nil] '-' '+']] [r_buffer_text c out ' counterexample ']
+  [if [eq [getm s 13] nil] [[r_buffer_byte c out 126]] [
+   [let failure [getm s 13]] [r_buffer_byte c out 91] [r_atom c out [getm failure 3]]
+   [for j 0 3 [[r_buffer_byte c out 32] [r_buffer_nat c out [get64 [getm failure 0] [mul j 8]]]]]
+   [r_buffer_byte c out 32] [ao_z s out [getm failure 1]] [r_buffer_byte c out 32] [if [eq [getm failure 2] nil] [[r_buffer_byte c out 126]] [[ao_z s out [getm failure 2]]]] [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_byte c out 41] [return [r_buffer_finish c out]]
+ ]]
+ [fn li_problem m [s:m goals:m scope:m] [
+  [let c [getm s 0]] [let out [r_buffer c 4096 ao_limit]] [r_buffer_text c out '!1 ['] [let files [getm s 9]]
+  [for i 0 [r_refvec_len files] [[if [gt i 0] [[r_buffer_byte c out 32]]] [let file [r_refvec_get c files i]] [ao_artifact s out [getm file 3] [getm file 1]]]]
+  [r_buffer_byte c out 32] [ao_artifact s out 'semantics' li_profile] [r_buffer_byte c out 32] [ao_artifact s out 'scope' scope]
+  [if [ne [getm s 10] nil] [
+   [let package [getm s 10]] [let names [getm package 1]] [let members [getm package 2]]
+   [for i 0 11 [
+    [let name 'manifest.trc'] [if [lt i 10] [[set name [getm names i]]]] [let role [r_buffer c 64 128]] [r_buffer_text c role 'target-']
+    [for j 0 [len name] [[let byte [get8 name j]] [r_buffer_byte c role [select [eq byte 46] 45 byte]]]]
+    [let text [r_buffer_finish c role]] [r_buffer_byte c out 32] [ao_artifact s out text [getm members i]] [drop text]
+   ]]
+  ]]
+  [r_buffer_byte c out 32] [ao_artifact s out 'goals' goals] [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+ [fn li_outputs m [s:m] [
+  [let c [getm s 0]] [li_analyze s] [li_goals s] [li_witnesses s] [ao_revalidate s] [let files [r_refs c 3]]
+  [r_buffer_byte c [getm s 4] 93] [putm files 0 [r_buffer_finish c [getm s 4]]] [putm files 1 [li_scope s]] [putm files 2 [li_problem s [getm files 0] [getm files 1]]]
+  [for i 0 3 [[let p [r_m1_parse c [getm files i]]] [r_parser_drop p]]] [return files]
+ ]]
+ [fn li_name m [i] [[if [eq i 0] [[return 'goals.trc']]] [if [eq i 1] [[return 'scope.trc']]] [return 'problem.trc']]]
+ [fn li_compare v [s:m files:m directory:m] [
+  [let c [getm s 0]] [let names [r_refs c 3]] [for i 0 3 [[putm names i [li_name i]]]] [r_closed_folder c directory names -] [drop names]
+  [for i 0 3 [[let path [r_path_join c directory [li_name i]]] [let raw [r_file_read c path ao_limit]] [r_compare_bytes c [getm files i] raw 'induction: exact independently regenerated output differs'] [drop raw] [drop path]]] [ret]
+ ]]
+ [fn li_write v [s:m files:m directory:m] [
+  [let c [getm s 0]] [r_fresh_directory c directory] [for i 0 3 [[let path [r_path_join c directory [li_name i]]] [r_file_write c path [getm files i]] [drop path]]]
+  [li_compare s files directory] [ao_revalidate s] [ret]
+ ]]
+ [fn li_reply v [s:m files:m operation:m status:m derivation:m] [
+  [let c [getm s 0]] [let out [r_buffer c 2048 8192]] [r_buffer_text c out '!1 (format trame.induction-result/1 operation '] [r_atom c out operation]
+  [r_buffer_text c out ' status '] [r_atom c out status] [r_buffer_text c out ' scope '] [r_buffer_text c out [select [eq [getm s 10] nil] 'source-only' 'windows-x64']]
+  [r_buffer_text c out ' released ~ problem '] [ao_artifact s out 'problem' [getm files 2]] [r_buffer_text c out ' goals '] [ao_artifact s out 'goals' [getm files 0]] [r_buffer_text c out ' scopeRecord '] [ao_artifact s out 'scope' [getm files 1]]
+  [for i 0 3 [[r_buffer_text c out [select [eq i 0] ' source ' [select [eq i 1] ' contract ' ' checker ']]] [let file [r_refvec_get c [getm s 9] i]] [ao_artifact s out [getm file 3] [getm file 1]]]]
+  [r_buffer_text c out ' derivation '] [if [eq derivation nil] [[r_buffer_byte c out 126]] [[ao_artifact s out 'derivation' derivation]]]
+  [r_buffer_byte c out 41] [let raw [r_buffer_finish c out]] [r_write_text c 1 raw] [drop raw] [ret]
+ ]]
+ [fn li_drop v [s:m files:m] [
+  [let c [getm s 0]] [if [ne files nil] [[for i 0 3 [[drop [getm files i]]]] [drop files]]]
+  [let model [getm s 15]] [let records [getm model 7]]
+  [for i 0 [r_refvec_len records] [[let record [r_refvec_get c records i]] [drop [getm record 0]] [mo_drop [getm record 1]] [drop record]]]
+  [r_refvec_drop records] [for i 8 12 [[mo_drop [getm model i]]]] [drop [getm model 0]] [drop [getm model 1]] [drop [getm model 2]] [drop [getm model 5]] [drop [getm model 13]] [drop model]
+  [let table [getm s 3]] [for i 0 [len table] [[let contract [getm table i]] [ao_env_drop [getm contract 0]] [let exact [getm contract 1]] [drop [getm exact 0]] [drop [getm exact 1]] [drop exact] [drop [getm contract 2]] [drop contract]]] [drop table]
+  [r_parser_drop [getm s 16]] [r_program_drop [getm s 2]] [drop [getm s 12]]
+  [let retained [getm s 9]] [for i 0 [r_refvec_len retained] [[let file [r_refvec_get c retained i]] [for j 0 3 [[drop [getm file j]]]] [drop file]]] [r_refvec_drop retained]
+  [if [ne [getm s 10] nil] [[r_package_drop [getm s 10]]]] [if [ne [getm s 13] nil] [[let failure [getm s 13]] [for i 0 4 [[drop [getm failure i]]]] [drop failure]]]
+  [r_refvec_drop [getm s 7]] [r_buffer_drop [getm s 18]] [drop [getm s 14]] [drop [getm s 11]] [drop [getm s 22]] [drop [getm [getm s 1] 3]] [drop [getm s 1]] [drop [getm s 6]] [drop [getm s 8]] [drop s] [ret]
+ ]]
+ [fn li_induction_root v [c:m goals:m raw:m index] [
+  [let gp [r_m1_parse c goals]] [let goal [r_child gp [r_root gp] index]] [r_arity gp goal 2] [let name [r_text gp [r_child gp goal 0]]]
+  [let p [r_m1_parse c raw]] [let body [r_field p [r_root p] 'body']] [let roots [r_field p body 'roots']] [let nodes [r_field p body 'nodes']] [let found -]
+  [for i 0 [r_node_get p roots 48] [
+   [let root [r_child p roots i]]
+   [if [r_bytes_equal [r_text p [r_child p root 0]] name] [
+    [let node [r_child p nodes [r_uint p [r_child p root 1]]]]
+    [r_need c [r_bytes_equal [r_text p [r_child p node 0]] 'ind'] r_unsupported 0 index 'induction: valid alternate proof does not meet the actual-prefix-root ind profile'] [set found +]
+   ]]
+  ]]
+  [r_need c found r_invalid 0 index 'induction: independently checked universal root is missing'] [r_parser_drop p] [r_parser_drop gp] [ret]
+ ]]
+ [fn li_exit u64 [c:m problem:m] [[if [r_m1_problem problem] [[return [get64 [getm problem 0] 0]]]] [return [r_exit c [get64 [getm problem 0] 0]]]]]
+ [fn li_command u64 [c:m] [
+  [let argc [os_argc]] [r_need c [ge argc 2] r_invalid 0 0 'usage: systems_induction generate SOURCE CONTRACT PRODUCT OUTDIR; check SOURCE CONTRACT PRODUCT OUTDIR DERIVATION; controls']
+  [let operation [os_arg 1]] [if [r_bytes_equal operation 'controls'] [[r_need c [eq argc 2] r_invalid 0 0 'induction controls takes no arguments'] [return [li_controls c]]]]
+  [let generate [r_bytes_equal operation 'generate']] [let check [r_bytes_equal operation 'check']] [r_need c [either generate check] r_invalid 0 0 'induction: unknown command'] [r_need c [eq argc [select generate 6 7]] r_invalid 0 0 'induction: wrong argument count']
+  [let image [os_self]] [let s [li_load c [os_arg 2] [os_arg 3] [os_arg 4] image]] [drop image] [let files [li_outputs s]]
+  [if generate [[li_write s files [os_arg 5]]]] [if check [[li_compare s files [os_arg 5]]]]
+  [if [ne [getm s 13] nil] [[ao_revalidate s] [li_reply s files operation 'REFUTED' nil] [li_drop s files] [return 7]]]
+  [let derivation nil]
+  [if check [
+   [ao_need s [both [eq [get64 [getm s 6] 24] 0] [eq [get64 [getm s 6] 40] 0]] 'induction: arithmetic/hint/clock/progress obligations or concrete source coverage unresolved']
+   [ao_need s [both [not [r_bytes_equal [os_arg 6] '-']] [ne [os_kind [os_arg 6]] 0]] 'induction: no derivation supplied; universal result unresolved']
+   [set derivation [ao_capture s [os_arg 6] 'derivation' ao_limit]] [let checked [r_verify_derivation c [getm files 2] [getm files 0] derivation]] [r_derivation_drop checked] [ao_unique_derivation c derivation] [li_induction_root c [getm files 0] derivation 2] [li_compare s files [os_arg 5]]
+  ]]
+  [ao_revalidate s] [li_reply s files operation [select check 'CHECKED' 'OPEN'] derivation] [li_drop s files] [return 0]
+ ]]
+ [fn li_diagnostic v [c:m problem:m] [
+  [let code [li_exit c problem]] [let part 0] [let offset 0] [if [not [r_m1_problem problem]] [[set part [get64 [getm problem 0] 8]] [set offset [get64 [getm problem 0] 16]]]]
+  [let out [r_buffer c 256 8192]] [r_buffer_text c out '!1 (format trame.induction-result/1 released ~ status '] [r_buffer_text c out [select [eq code 5] 'UNRESOLVED' 'INVALID']]
+  [r_buffer_text c out ' message '] [r_atom c out [getm problem 2]] [r_buffer_text c out ' part '] [r_buffer_nat c out part] [r_buffer_text c out ' offset '] [r_buffer_nat c out offset] [r_buffer_byte c out 41]
+  [let raw [r_buffer_finish c out]] [r_write_text c 2 raw] [drop raw] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [let code [attempt [li_command c] caught]] [let problem [getm caught 0]]
+  [if [ne problem nil] [[li_diagnostic c problem] [if [ne [os_flush 2] 0] [[return 6]]] [return [li_exit c problem]]]] [drop caught] [if [ne [os_flush 1] 0] [[return 6]]] [return code]
+ ]]
+])

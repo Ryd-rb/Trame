@@ -1,0 +1,13 @@
+!s1 (name Quota entry debit decls [
+  [fn debit [u64] [i64] content [
+    [initial [[size u64]] [] [begin go [repeat [size [i64 '9000000000000']]]]]
+    [repeat [[n u64] [balance i64]] [
+      [check [[empty bool]] [eq] [n [u64 '0']]]
+    ] [branch if empty [done [balance]] [withdraw [balance n]]]]
+    [done [[left i64]] [] [end ret [left]]]
+    [withdraw [[old i64] [remain u64]] [
+      [charge [[newAmount i64]] [sub] [old [i64 '2']]]
+      [tick [[next u64]] [sub] [remain [u64 '1']]]
+    ] [again go [repeat [next newAmount]]]]
+  ]]
+])

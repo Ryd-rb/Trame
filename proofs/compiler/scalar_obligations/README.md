@@ -1,29 +1,38 @@
 # Independent scalar obligations
 
 P17 originated at source subject base
-`6080ea2d874b780df47a1633ca994de011b37029`. The owner's earlier resolved baseline
+`6080ea2d874b780df47a1633ca994de011b37029`. The earlier resolved baseline
 gate (intervening peer-proof-only changes, unchanged compiler/non-proof inputs)
 applies to that historical installation, not to the current compiler manifest.
 No earlier package pin, shape ID, goal count or replay result transfers merely
-because this tool is installed again. No other checkout was inspected.
-Author execution status: **not built or tested**. Integration owns validation.
+because this tool is installed again.
+This source-only component requires fresh installation validation.
 No proofs, new kernel rules, producer imports or release authority.
 
-## Current installation binding (P191)
+## Current installation binding (P218)
 
-The independently selected current `compiler.trc` is 33242 bytes, SHA-256:
+The independently hashed current `compiler.trc` is 33242 bytes, SHA-256:
 
 ```text
-9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc
+7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7
 ```
 
-This manifest identity was statically checked by the author. The owner separately
-reports that all 250 current parts match; this is not an author execution of the
-typed decoder or a new census result. Current obligation/site/shape totals and
-all current build, controls, package and replay outcomes remain unmeasured here.
+Static byte/hash review matched all 250 ordered manifest rows to the installed
+module files (3221299 module bytes total); both declared tool closures and the
+four changed recovery files were also hashed. This refresh changes compiler
+pe/startup/invoke/files and recovery file_services/pe/pe_container/
+control_package_legacy. The metadata rebind establishes no semantics, ABI or
+implementation correctness for those changes.
+
+Historical P191 installed manifest identity was
+`9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc`;
+its recorded manifest check and 250 matching parts remain scoped to that
+installation. They do not validate this refresh. Current typed obligation/site/
+shape, unsafe, infeasible and no-success counts, builds, controls, packages and
+replay require fresh validation. No prior counts or verdicts transfer.
 The implementation takes the selected manifest pin explicitly at every CLI call;
 it does not hardcode the historical or current manifest identity. Use the current
-pin above as `MANIFEST_SHA256` below, never the historical compiler pin.
+pin above as `MANIFEST_SHA256` below, never a historical compiler pin.
 
 Regenerate both shards and the complete unfiltered site census against the actual
 current typed graph. Keep all unsafe, unsupported and noncovered sites OPEN.

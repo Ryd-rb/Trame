@@ -4,28 +4,36 @@ P31 independent first slice originated at source subject base
 `6080ea2d874b780df47a1633ca994de011b37029`, with historical compiler manifest pin
 `1345b6e96ea9939645e591467bd791b960eaa0b415ad126abc4d30377727fdff`.
 Those historical bindings/results do not establish this installation's results.
-Author status: **not built or tested**. No proofs, new kernel rules, producer
+Fresh installation validation is required. No proofs, new kernel rules, producer
 imports, compiler-source changes or release authority. P17 is read-only; its
 generic negative statements are neither replaced nor made provable here.
 
-## Installed subject (P197)
+## Installed subject (P218)
 
 The enforced current compiler manifest pin in `gd_pin` is:
 
 ```text
-9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc
+7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7
 ```
 
-Static byte/hash review found compiler.trc is 33242 bytes and all 250 ordered
-module rows match their installed files (3214196 module bytes total). The four
-bound systems/typed-format/kernel/compact references are unchanged from the
-historical source base. No subject implementation was inspected for this rebind.
-This is not a typed census, a build/control result or a proof verdict. Current
-site/goal counts, generated packages and all validation/replay remain unmeasured
-by this author. Regenerate from the complete current closure; do not transfer
-historical counts, shape IDs, selected site ordinals, packet pins or results.
-No formula, selection, residual, infeasible/no-success case, resource limit,
-closing rule or authority changes accompany this installed-identity update.
+Static byte/hash review matched the 33242-byte manifest and all 250 ordered
+module rows to installed files (3221299 module bytes total); both declared tool
+closures and the four changed recovery files were also hashed. This refresh
+changes compiler pe/startup/invoke/files and recovery file_services/pe/
+pe_container/control_package_legacy. The metadata rebind establishes no semantics,
+ABI or implementation correctness for those changes.
+
+Historical P197 used manifest
+`9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc`,
+33242 bytes, with a static match of 250 parts totaling 3214196 module bytes and
+unchanged bound systems/typed-format/kernel/compact references relative to the
+historical source base. Those disclosures apply to P197, not this refresh.
+Current typed site/goal, unsafe, infeasible and no-success counts, builds,
+controls, generated packages and replay require fresh validation.
+Regenerate from the complete current closure; do not transfer historical counts,
+shape IDs, selected site ordinals, packet pins or results. The only model edit is
+the installed manifest identity; no formula, scope, selection, residual,
+infeasible/no-success case, resource limit, closing rule or authority is changed.
 
 ## Build and commands
 
@@ -251,7 +259,7 @@ Failures use recovery's raised diagnostics: decode failure needs a disposable
 bounded process because the decoder has no partial-graph destructor. Original
 revalidation is a snapshot check, not a filesystem lock or a compilation proof.
 
-Fourteen controls are authored, not run by this author: deterministic
+Fourteen defined controls require fresh execution: deterministic
 regeneration; stale manifest pin; source-byte mutation; missing partition;
 omitted edge, site, goal and problem member; weakened goal; missing incoming
 case; flipped edge polarity; forbidden forward definition; a real expanded
