@@ -537,3 +537,105 @@ and supplied-CODE correspondence, executable/bootstrap/checker admission, guards
 faults, memory/grants, time, termination, whole-function execution/whole-compiler refinement
 and release remain separate obligations. No shared helper or checked receipt is
 an imported theorem or evidence that these remaining gates are discharged.
+
+## Native SELECT and scalar-family step pairings
+
+These independently selected local obligations use two untrusted constructors;
+no new accepted totals, whole-word execution or compiler-correctness result is
+claimed. Historical `6080ea2` authoring scope is distinct from the current
+compiler subject identified in the candidate guides.
+
+| Layer | Independent obligation guide | Constructor guide |
+|---|---|---|
+| Native SELECT | [Usage](native_select_obligations/README.md), [contract](native_select_obligations/CONTRACT.md) | [native_select_candidate](native_select_candidate/README.md) |
+| Scalar local steps | [Interface](scalar_step_obligations/INTERFACE.md) | [scalar_step_candidate](scalar_step_candidate/README.md) |
+| Conversions | [Interface](conversion_obligations/INTERFACE.md) | [scalar_step_candidate](scalar_step_candidate/README.md) |
+| Logical bit planes | [Guide](logical_step_obligations/README.md) | [scalar_step_candidate](scalar_step_candidate/README.md) |
+| Single-bit shifts | [Interface](shift_step_obligations/INTERFACE.md) | [scalar_step_candidate](scalar_step_candidate/README.md) |
+| Relational DIV/REM | [Interface](division_step_obligations/INTERFACE.md) | [scalar_step_candidate](scalar_step_candidate/README.md) |
+
+Reuse [isolated builds and distinct input pins](#isolated-builds-and-distinct-input-pins)
+and [exact pairing and replay](#exact-pairing-construction-and-independent-replay)
+above. Freeze each local manifest's FULL quoted-path closure and independently
+admit every command/cases/controls program with its own INPUT_PIN. Entry-free
+libraries require their actually registered pack program and a separate library-
+profile pin, not executable `check`; the logical guide specifies
+`START pack logical_steps_library NEW_LIBRARY LIBRARY_INPUT_PIN`. These local
+registrations do not install tools into the protected host manifest. A current
+subject hash is not a program pin, and a binding refresh is not proof acceptance.
+
+Run from the original SUBJECT root, not the build mirror. Closed registration
+must retain every original part, dependency, role and captured tool byte stream;
+recompute actual identities under the admitted current profile. Logical bundles
+also retain their runtime bytes/partition. Do not repair supplied identities or
+replace a subject to force admission. Require exact regeneration and closed
+package membership: missing, renamed, altered or surplus files are failures.
+
+Native SELECT requires the separately admitted complete product directory:
+
+```text
+native_select_obligations controls
+native_select_obligations emit compiler.trc VERIFIED_PRODUCT_DIR NEW_SELECT
+native_select_obligations check compiler.trc VERIFIED_PRODUCT_DIR NEW_SELECT
+```
+
+Its complete words/map/body comparison and all-use inventory do not authenticate
+product provenance, ISA semantics or the full PE/loader. For the other families,
+`CODE` is separately selected COMPLETE raw TCODE01, compared in full with source
+reconstruction and separately decoded, including cold sites. Do not substitute
+reconstructed words as selected-product evidence. Use each row's command names:
+
+| PROGRAM | WRITE | RECHECK | Cases program |
+|---|---|---|---|
+| scalar_steps | generate | compare | scalar_steps_cases |
+| conversion_obligations | emit | check | conversion_obligations_cases |
+| logical_steps | generate | compare | logical_steps_cases |
+| shift_step_obligations | emit | check | shift_step_obligations_cases |
+| division_steps | generate | compare | division_steps_cases |
+
+```text
+PROGRAM dependencies NEW_DEPENDENCIES.trc
+PROGRAM WRITE compiler.trc CODE NEW_DEPENDENCIES.trc NEW_PACKAGE
+PROGRAM RECHECK compiler.trc CODE NEW_DEPENDENCIES.trc NEW_PACKAGE
+```
+
+Run the corresponding cases program and all guide-specific negative controls.
+Each dependency descriptor belongs to that exact program/closure, not a sibling.
+Logical `pilot-generate/pilot-compare` is explicitly reconstruction-only; its
+producer-match gate remains OPEN. It is not a fallback for selected mode. The
+other scalar-family routes above provide no reconstruction-only success mode.
+
+Enumerate EVERY paired `problem-N.trc`/`goals-N.trc` from the generated bound
+roles/manifest in numeric shard order, preserving class/root order and every
+site/lane mapping. Compare against the complete regenerated enumeration, not a
+wildcard sample or a guessed total. Keep all cold, unsupported, literal and alias
+cases; no omitted shard, favorable lane, extra split or filtered root counts as
+completion. Family-specific shard boundaries stay exact. Native SELECT keeps
+its entire `problem.trc`/`goals.trc` and inventory, not one preferred arm/use.
+Keep proof directories OUTSIDE the closed obligation package:
+
+```text
+native_select_candidate_controls SELECT/problem.trc SELECT/goals.trc
+native_select_candidate SELECT/problem.trc SELECT/goals.trc NEW_SELECT_PROOF
+scalar_step_candidate_controls PACKAGE/problem-N.trc PACKAGE/goals-N.trc
+scalar_step_candidate PACKAGE/problem-N.trc PACKAGE/goals-N.trc NEW_STEP_PROOF
+recovery-verify derivation PROOF/problem.trc PROOF/goals.trc PROOF/derivation.trc
+```
+
+Repeat the shared constructor/controls for every exact scalar-family shard and
+independently compare copied problem/goals bytes. Require EACH installed-kernel
+exit 0 and exact `!1 (format trame.derivation-result/1 released ~ status checked)`;
+receipts, matching regeneration and shared helpers are not theorem imports or
+proof verdicts. Recheck originals and run all binding, lifecycle, malformed and
+adversarial controls with their prescribed outcomes. Interrupted, unsupported or
+oversize construction stays unresolved; never weaken goals or bypass limits.
+
+SELECT remains conditional on canonical input representation, eager definedness,
+grants, guard/fuel, hook and ISA-to-model bridges. Scalar/conversion results are
+local definedness/fault predicates and conditional typed-bank facts, not absence
+of faults. Logical/shift planes need all-lane Word/state reassembly and semantic
+application. DIV/REM equates specified relations for arbitrary q/r/result; it does
+NOT prove quotient existence/uniqueness or compute a result. Actual state/operand
+realization, provenance, execution, reachability, timing, complete functions,
+compiler refinement and release remain OPEN. No new build, control or replay
+outcome is claimed by this guide.

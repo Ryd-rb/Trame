@@ -1,0 +1,78 @@
+!s2 (name DivisionRelations decls [
+ [fn dv_class b [op] [[return [either [eq op 11] [eq op 12]]]]]
+ [fn dv_supported b [op args:m results:m] [
+  [if [not [dv_class op]] [[return -]]]
+  [if [either [ne [len args] 64] [ne [len results] 8]] [[return -]]]
+  [let t [get64 args 0]] [return [both [both [ge t 3] [le t 12]] [both [eq t [get64 args 32]] [eq t [get64 results 0]]]]]
+ ]]
+ [fn dv_operand m [c:m i side] [[return [ss_v c [sub 6 [add i [mul side 2]]]]]]]
+ [fn dv_not m [c:m a:m] [[return [ss_expr c 'imp' a '-']]]]
+ [fn dv_ite m [c:m a:m b:m d:m] [[return [ss_expr c 'ite' a [r_concat c b [r_concat c ' ' d]]]]]]
+ [fn dv_bound m [c:m type upper:b] [
+  [let w [r_type_width type]] [let x [r_alloc c 32]]
+  [if [r_type_signed type] [
+   [r_w_left x 0 1 0 [sub w 1]] [if upper [[r_w_minus x 0 [get64 x 0] [get64 x 8] 1 0]]]
+  ] [[if upper [[r_w_mask x 0 w]]]]]
+  [let digits [ss_wide_decimal c [get64 x 0] [get64 x 8] [both [r_type_signed type] [not upper]]]]
+  [let result [ss_expr c 'z' digits nil]] [drop x] [drop digits] [return result]
+ ]]
+ [fn dv_range m [c:m type value:m] [[return [ss_expr c 'and' [ss_expr c 'le' [dv_bound c type -] value] [ss_expr c 'le' value [dv_bound c type +]]]]]]
+ [fn dv_abs m [c:m value:m] [[return [dv_ite c [ss_expr c 'lt' value '[z \'0\']'] [ss_expr c 'sub' '[z \'0\']' value] value]]]]
+ [fn dv_fault m [c:m args:m side overflow:b] [
+  [let t [get64 args 0]] [let n [ss_number c [dv_operand c 0 side] t]] [let d [ss_number c [dv_operand c 1 side] t]]
+  [if [not overflow] [[return [ss_expr c 'eq' d '[z \'0\']']]]]
+  [if [not [r_type_signed t]] [[return '-']]]
+  [return [ss_expr c 'and' [ss_expr c 'eq' n [dv_bound c t -]] [ss_expr c 'eq' d '[z \'-1\']']]]
+ ]]
+ [fn dv_defined m [c:m args:m side] [[return [ss_expr c 'and' [dv_not c [dv_fault c args side -]] [dv_not c [dv_fault c args side +]]]]]]
+ [fn dv_relation m [c:m op args:m results:m side] [
+  [let t [get64 args 0]] [let n [ss_number c [dv_operand c 0 side] t]] [let d [ss_number c [dv_operand c 1 side] t]]
+  [let equation [ss_expr c 'eq' n [ss_expr c 'add' [ss_expr c 'mul' d '[v 2]'] '[v 1]']]]
+  [let small [ss_expr c 'lt' [dv_abs c '[v 1]'] [dv_abs c d]]]
+  [let sign [dv_ite c [ss_expr c 'eq' '[v 1]' '[z \'0\']'] '+' [ss_expr c 'eq' [ss_expr c 'lt' '[v 1]' '[z \'0\']'] [ss_expr c 'lt' n '[z \'0\']']]]]
+  [let width [r_decimal c [r_type_width [get64 results 0]]]]
+  [let output [ss_expr c 'eq' '[v 0]' [ss_expr c 'wrap' width [select [eq op 11] '[v 2]' '[v 1]']]]]
+  [return [ss_expr c 'and' [dv_defined c args side] [ss_expr c 'and' equation [ss_expr c 'and' small [ss_expr c 'and' sign [ss_expr c 'and' [dv_range c t '[v 2]'] [ss_expr c 'and' [dv_range c t '[v 1]'] output]]]]]]]
+ ]]
+ [fn dv_sequent m [c:m sop sa:m sr:m top ta:m tr:m] [
+  [ss_need c [both [dv_supported sop sa sr] [dv_supported top ta tr]] 'division signature unsupported']
+  [let signatures [both [r_bytes_equal sr tr] [eq [get64 sa 0] [get64 ta 0]]]]
+  [ss_need c signatures 'source/target division widths differ']
+  [let out [r_buffer c 4096 1048576]] [ss_text c out '[[']
+  [for side 0 2 [
+   [let args [select [eq side 0] sa ta]]
+   [for i 0 2 [
+    [if [either [ne side 0] [ne i 0]] [[ss_space c out]]]
+    [let sort [ss_sort c [get64 args [mul i 32]]]] [ss_text c out sort]
+   ]]
+  ]]
+  [ss_text c out ' Int Int '] [ss_text c out [ss_sort c [get64 sr 0]]] [ss_text c out '] [']
+  [for i 0 2 [
+   [if [ne i 0] [[ss_space c out]]]
+   [ss_text c out [ss_expr c 'eq' [dv_operand c i 0] [dv_operand c i 1]]]
+  ]]
+  [for side 0 2 [
+   [let args [select [eq side 0] sa ta]]
+   [for i 0 2 [
+    [let local [get64 args [add [mul i 32] 8]]]
+    [if [eq local r_none] [
+     [ss_space c out] [ss_text c out [ss_expr c 'eq' [dv_operand c i side] [ss_literal c args i]]]
+    ] [
+     [for j 0 i [
+      [if [eq local [get64 args [add [mul j 32] 8]]] [
+       [ss_space c out] [ss_text c out [ss_expr c 'eq' [dv_operand c i side] [dv_operand c j side]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [ss_text c out '] ']
+  [let defined [ss_expr c 'eq' [dv_defined c sa 0] [dv_defined c ta 1]]]
+  [let zero [ss_expr c 'eq' [dv_fault c sa 0 -] [dv_fault c ta 1 -]]]
+  [let overflow [ss_expr c 'eq' [dv_fault c sa 0 +] [dv_fault c ta 1 +]]]
+  [let fault [ss_expr c 'eq' [dv_not c [dv_defined c sa 0]] [dv_not c [dv_defined c ta 1]]]]
+  [let relation [ss_expr c 'eq' [dv_relation c sop sa sr 0] [dv_relation c top ta tr 1]]]
+  [let body [ss_expr c 'and' defined [ss_expr c 'and' zero [ss_expr c 'and' overflow [ss_expr c 'and' fault relation]]]]]
+  [ss_text c out body] [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+])

@@ -1,0 +1,44 @@
+!s2 (name NativeSelectGoals decls [
+ [fn ns_bin m [tag:m a:m b:m] [
+  [let prefix [t_three '[' tag ' ']] [let arguments [t_three a ' ' [t_cat b ']']]] [return [t_cat prefix arguments]]
+ ]]
+ [fn ns_ite m [p:m a:m b:m] [
+  [let prefix [t_three '[ite ' p ' ']] [let arguments [t_three a ' ' [t_cat b ']']]] [return [t_cat prefix arguments]]
+ ]]
+ [fn ns_tuple m [a:m b:m] [[return [ns_bin 'tuple' a b]]]]
+ [fn ns_word m [n] [[return [t_three '[word 64 \'' [t_number n] '\']']]]]
+ [fn ns_binding m [p:m c:m] [
+  [return [ns_bin 'or' [ns_bin 'and' [ns_bin 'eq' p '+'] [ns_bin 'eq' c [ns_word 1]]] [ns_bin 'and' [ns_bin 'eq' p '-'] [ns_bin 'eq' c [ns_word 0]]]]]
+ ]]
+ [fn ns_put m [bank:m key:m value:m] [
+  [let prefix [t_three '[put ' bank ' ']] [let arguments [t_three key ' ' [t_cat value ']']]] [return [t_cat prefix arguments]]
+ ]]
+ [fn ns_goal v [c:m out:m id:m domains:m hypotheses:m conclusion:m] [
+  [r_buffer_text c out [t_three '[' id ' [']] [r_buffer_text c out domains] [r_buffer_byte c out 32]
+  [r_buffer_text c out hypotheses] [r_buffer_byte c out 32] [r_buffer_text c out conclusion] [r_buffer_text c out ']] ']
+ ]]
+ [fn ns_goals m [c:m] [
+  [let out [r_buffer c 8192 4194304]] [r_buffer_text c out '!1 [']
+  [let domains '[Bool [Word 64] [Word 64] [Word 64] [Word 64] [Word 64]]']
+  [let binding [ns_binding '[v 5]' '[v 4]']] [let h [t_three '[' binding ']']]
+  [let yes [ns_tuple '[v 3]' '[v 2]']] [let no [ns_tuple '[v 1]' '[v 0]']]
+  [let target [ns_ite [ns_bin 'eq' '[v 4]' [ns_word 0]] no yes]] [let source [ns_ite '[v 5]' yes no]]
+  [ns_goal c out 'select-result' domains h [ns_bin 'eq' target source]]
+  [ns_goal c out 'select-true' domains [t_three '[' binding ' [eq [v 5] +]]'] [ns_bin 'eq' target yes]]
+  [ns_goal c out 'select-false' domains [t_three '[' binding ' [eq [v 5] -]]'] [ns_bin 'eq' target no]]
+  [let bank_domains '[Bool [Word 64] [Word 64] [Word 64] [Word 64] [Word 64] [Map Nat [Tuple [Word 64] [Word 64]]] Nat Nat]']
+  [let bank_binding [ns_binding '[v 8]' '[v 7]']]
+  [let bank_yes [ns_tuple '[v 6]' '[v 5]']] [let bank_no [ns_tuple '[v 4]' '[v 3]']]
+  [let bank_target [ns_ite [ns_bin 'eq' '[v 7]' [ns_word 0]] bank_no bank_yes]] [let bank_source [ns_ite '[v 8]' bank_yes bank_no]]
+  [let updated [ns_put '[v 2]' '[v 1]' bank_target]]
+  [ns_goal c out 'select-bank' bank_domains [t_three '[' bank_binding ']'] [ns_bin 'eq' updated [ns_put '[v 2]' '[v 1]' bank_source]]]
+  [ns_goal c out 'select-frame' bank_domains [t_three '[' bank_binding ' [imp [eq [v 1] [v 0]] -]]'] [ns_bin 'eq' [ns_bin 'read' updated '[v 0]'] '[read [v 2] [v 0]]']]
+  [let wt [ns_tuple [ns_word 1] [ns_word 2]]] [let wf [ns_tuple [ns_word 3] [ns_word 4]]]
+  [for i 0 2 [
+   [let p [select [eq i 0] '+' '-']] [let code [ns_word [select [eq i 0] 1 0]]]
+   [let value [ns_ite [ns_bin 'eq' code [ns_word 0]] wf wt]]
+   [ns_goal c out [select [eq i 0] 'select-witness-true' 'select-witness-false'] '[]' '[]' [ns_bin 'and' [ns_binding p code] [ns_bin 'eq' value [select [eq i 0] wt wf]]]]
+  ]]
+  [r_buffer_byte c out 93] [return [ns_canonical c [r_buffer_finish c out]]]
+ ]]
+])

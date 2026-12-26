@@ -1,0 +1,218 @@
+!s2 (name CompilerNativeSelectBuild decls [
+ [fn r_nsc_collect v [q:m facts d h index depth] [
+  [r_need [getm [getm q 0] 0] [le depth 32] r_unsupported 0 depth 'select fact depth exhausted']
+  [let p [getm q 0]] [r_p_push p facts [r_p_number p index]] [let b [r_nsc_formula q index]]
+  [if [r_p_form p b 'and' 3] [
+   [let l [r_nsc_unary q 'andL' index d h [r_p_at p b 1]]]
+   [let r [r_nsc_unary q 'andR' index d h [r_p_at p b 2]]]
+   [r_nsc_collect q facts d h l [add depth 1]] [r_nsc_collect q facts d h r [add depth 1]]
+  ]] [ret]
+ ]]
+ [fn r_nsc_facts u64 [q:m d h] [
+  [let p [getm q 0]] [let facts [r_p_list p]]
+  [for i 0 [r_p_count p h] [
+   [let k [r_nsc_emit q 'hyp' [r_p_list p] [r_cg_reference p i] d h [r_p_at p h i]]]
+   [r_nsc_collect q facts d h k 0]
+  ]] [return facts]
+ ]]
+ [fn r_nsc_has u64 [q:m facts b] [
+  [let p [getm q 0]]
+  [for i 0 [r_p_count p facts] [
+   [let k [r_p_index p [r_p_at p facts i]]] [if [r_p_equal p [r_nsc_formula q k] b] [[return k]]]
+  ]] [return r_none]
+ ]]
+ [fn r_nsc_refl u64 [q:m d h x] [
+  [let p [getm q 0]] [return [r_nsc_emit q 'refl' [r_p_list p] [r_p_list p] d h [r_p_apply2 p 'eq' x x]]]
+ ]]
+ [fn r_nsc_chain u64 [q:m first second d h] [
+  [let p [getm q 0]] [let a [r_p_at p [r_nsc_formula q first] 1]] [let b [r_p_at p [r_nsc_formula q second] 2]]
+  [let predicate [r_p_apply2 p 'eq' [r_nsc_shift p a 0 0] [r_cg_variable p 0]]]
+  [return [r_nsc_subst q second first predicate d h [r_p_apply2 p 'eq' a b]]]
+ ]]
+ [fn r_nsc_child u64 [p:m term index replacement lift:b] [
+  [let result [r_p_list p]]
+  [for i 0 [r_p_count p term] [
+   [let value [r_p_at p term i]]
+   [if [eq i index] [[set value replacement]] [
+    [if lift [[set value [r_nsc_shift p value 0 0]]]]
+   ]]
+   [r_p_push p result value]
+  ]] [return result]
+ ]]
+ [fn r_nsc_gate u64 [p:m term] [
+  [if [not [r_p_form p term 'eq' 3]] [[return 0]]]
+  [let a [r_p_at p term 1]] [let b [r_p_at p term 2]]
+  [let zero [r_cg_word p 64 0]] [let one [r_cg_word p 64 1]]
+  [let aw [either [r_p_equal p a zero] [r_p_equal p a one]]]
+  [let bw [either [r_p_equal p b zero] [r_p_equal p b one]]]
+  [let booleans [both [eq [r_p_kind p a] r_boolean] [eq [r_p_kind p b] r_boolean]]]
+  [if [not [either [both aw bw] booleans]] [[return 0]]]
+  [return [r_p_bool p [r_p_equal p a b]]]
+ ]]
+ [fn r_nsc_guard u64 [q:m facts d h gate positive:b depth] [
+  [let p [getm q 0]] [let wanted gate]
+  [if [not positive] [[set wanted [r_p_apply2 p 'imp' gate [r_p_bool p -]]]]]
+  [let known [r_nsc_has q facts wanted]] [if [ne known r_none] [[return known]]]
+  [let reduced [r_nsc_reduce q facts d h gate [add depth 1]]]
+  [let normal [r_p_at p [r_nsc_formula q reduced] 2]]
+  [if [not [r_p_equal p normal [r_p_bool p positive]]] [[return r_none]]]
+  [let closed [r_p_bool p +]] [if [not positive] [[set closed [r_p_apply2 p 'imp' normal [r_p_bool p -]]]]]
+  [let literal [r_nsc_emit q 'eval' [r_p_list p] [r_p_list p] d h closed]]
+  [let reverse [r_nsc_sym q reduced d h]] [let predicate [r_cg_variable p 0]]
+  [if [not positive] [[set predicate [r_p_apply2 p 'imp' predicate [r_p_bool p -]]]]]
+  [return [r_nsc_subst q reverse literal predicate d h wanted]]
+ ]]
+ [fn r_nsc_reduce u64 [q:m facts d h term depth] [
+  [r_nsc_tick q] [let p [getm q 0]] [let c [getm p 0]]
+  [r_need c [le depth 48] r_unsupported 0 depth 'select congruence depth exhausted']
+  [for i 0 [r_p_count p facts] [
+   [let k [r_p_index p [r_p_at p facts i]]] [let f [r_nsc_formula q k]]
+   [if [r_p_form p f 'eq' 3] [
+    [if [both [r_p_equal p [r_p_at p f 1] term] [not [r_p_equal p [r_p_at p f 2] term]]] [
+     [let tail [r_nsc_reduce q facts d h [r_p_at p f 2] [add depth 1]]]
+     [return [r_nsc_chain q k tail d h]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p term 'ite' 4] [
+   [let gate [r_p_at p term 1]] [let condition [r_nsc_guard q facts d h gate + [add depth 1]]] [let arm 2]
+   [if [eq condition r_none] [[set condition [r_nsc_guard q facts d h gate - [add depth 1]]] [set arm 3]]]
+   [if [eq condition r_none] [[return [r_nsc_refl q d h term]]]]
+   [let chosen [r_p_at p term arm]]
+   [let selected [r_nsc_unary q 'branch' condition d h [r_p_apply2 p 'eq' term chosen]]]
+   [let tail [r_nsc_reduce q facts d h chosen [add depth 1]]]
+   [return [r_nsc_chain q selected tail d h]]
+  ]]
+  [if [r_p_form p term 'get' 3] [
+   [let tuple [r_p_at p term 1]]
+   [if [both [eq [r_p_kind p tuple] r_list] [gt [r_p_count p tuple] 1]] [
+    [if [r_p_scalar p [r_p_at p tuple 0] 'tuple'] [
+     [let lane [r_p_index p [r_p_at p term 2]]]
+     [r_need c [lt [add lane 1] [r_p_count p tuple]] r_invalid 0 lane 'select tuple lane outside tuple']
+     [let chosen [r_p_at p tuple [add lane 1]]]
+     [let projection [r_nsc_emit q 'proj' [r_p_list p] [r_p_list p] d h [r_p_apply2 p 'eq' term chosen]]]
+     [let tail [r_nsc_reduce q facts d h chosen [add depth 1]]] [return [r_nsc_chain q projection tail d h]]
+    ]]
+   ]]
+  ]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [[return [r_nsc_refl q d h term]]]]
+  [let current term] [let result [r_nsc_refl q d h term]]
+  [if [eq [r_p_kind p term] r_list] [
+   [for i 1 [r_p_count p term] [
+    [let child [r_p_at p current i]]
+    [if [either [eq [r_p_kind p child] r_list] [eq [r_p_kind p child] r_boolean]] [
+     [let change [r_nsc_reduce q facts d h child [add depth 1]]]
+     [let replacement [r_p_at p [r_nsc_formula q change] 2]]
+     [if [not [r_p_equal p child replacement]] [
+      [let predicate [r_p_apply2 p 'eq' [r_nsc_shift p term 0 0] [r_nsc_child p current i [r_cg_variable p 0] +]]]
+      [set current [r_nsc_child p current i replacement -]]
+      [set result [r_nsc_subst q change result predicate d h [r_p_apply2 p 'eq' term current]]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [let gate [r_nsc_gate p current]]
+  [if [ne gate 0] [
+   [let literal [r_nsc_emit q 'eval' [r_p_list p] [r_p_list p] d h [r_p_apply2 p 'eq' current gate]]]
+   [set result [r_nsc_chain q result literal d h]]
+  ]]
+  [return result]
+ ]]
+ [fn r_nsc_witness u64 [q:m d h b depth] [
+  [if [gt depth 32] [[return r_none]]] [let p [getm q 0]]
+  [if [r_p_form p b 'eq' 3] [
+   [if [r_p_equal p [r_p_at p b 1] [r_p_at p b 2]] [[return [r_nsc_refl q d h [r_p_at p b 1]]]]]
+  ]]
+  [if [either [r_p_form p b 'and' 3] [r_p_form p b 'or' 3]] [
+   [let l [r_nsc_witness q d h [r_p_at p b 1] [add depth 1]]]
+   [if [r_p_form p b 'or' 3] [
+    [if [ne l r_none] [[return [r_nsc_unary q 'orL' l d h b]]]]
+    [let r [r_nsc_witness q d h [r_p_at p b 2] [add depth 1]]]
+    [if [ne r r_none] [[return [r_nsc_unary q 'orR' r d h b]]]] [return r_none]
+   ]]
+   [if [eq l r_none] [[return r_none]]]
+   [let r [r_nsc_witness q d h [r_p_at p b 2] [add depth 1]]]
+   [if [eq r r_none] [[return r_none]]] [return [r_nsc_binary q 'andI' l r d h b]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_nsc_prove u64 [q:m d h b depth] [
+  [r_nsc_tick q] [let p [getm q 0]] [let c [getm p 0]] [let empty [r_p_list p]]
+  [r_need c [le depth 48] r_unsupported 0 depth 'select proof depth exhausted']
+  [let facts [r_nsc_facts q d h]] [let known [r_nsc_has q facts b]] [if [ne known r_none] [[return known]]]
+  [let witness [r_nsc_witness q d h b 0]] [if [ne witness r_none] [[return witness]]]
+  [for i 0 [r_p_count p facts] [
+   [let first [r_p_index p [r_p_at p facts i]]] [let a [r_nsc_formula q first]]
+   [if [r_p_form p a 'eq' 3] [
+    [for j [add i 1] [r_p_count p facts] [
+     [let second [r_p_index p [r_p_at p facts j]]] [let z [r_nsc_formula q second]]
+     [if [r_p_form p z 'eq' 3] [
+      [if [r_p_equal p [r_p_at p a 1] [r_p_at p z 1]] [
+       [let mismatch [r_p_apply2 p 'eq' [r_p_at p a 2] [r_p_at p z 2]]]
+       [let gate [r_nsc_gate p mismatch]]
+       [if [both [ne gate 0] [r_p_equal p gate [r_p_bool p -]]] [
+        [let reverse [r_nsc_sym q first d h]] [let conflict [r_nsc_chain q reverse second d h]]
+        [let neg [r_nsc_emit q 'eval' empty empty d h [r_p_apply2 p 'imp' mismatch [r_p_bool p -]]]]
+        [let impossible [r_nsc_binary q 'impE' neg conflict d h [r_p_bool p -]]]
+        [return [r_nsc_unary q 'absurd' impossible d h b]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [for i 0 [r_p_count p facts] [
+   [let k [r_p_index p [r_p_at p facts i]]] [let f [r_nsc_formula q k]]
+   [if [r_p_form p f 'or' 3] [
+    [let l [r_p_at p f 1]] [let r [r_p_at p f 2]]
+    [if [both [eq [r_nsc_has q facts l] r_none] [eq [r_nsc_has q facts r] r_none]] [
+     [let first [r_nsc_prove q d [r_p_append p h l] b [add depth 1]]]
+     [let second [r_nsc_prove q d [r_p_append p h r] b [add depth 1]]]
+     [let ps [r_cg_references p k first]] [r_p_push p ps [r_p_number p second]]
+     [return [r_nsc_emit q 'orE' ps empty d h b]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p b 'and' 3] [
+   [let l [r_nsc_prove q d h [r_p_at p b 1] [add depth 1]]]
+   [let r [r_nsc_prove q d h [r_p_at p b 2] [add depth 1]]]
+   [return [r_nsc_binary q 'andI' l r d h b]]
+  ]]
+  [if [r_p_form p b 'all' 3] [
+   [let child [r_nsc_prove q [r_p_append p d [r_p_at p b 1]] [r_nsc_lift_h p h] [r_p_at p b 2] [add depth 1]]]
+   [return [r_nsc_unary q 'allI' child d h b]]
+  ]]
+  [if [r_p_form p b 'imp' 3] [
+   [if [r_p_equal p [r_p_at p b 2] [r_p_bool p -]] [
+    [let negative [r_nsc_guard q facts d h [r_p_at p b 1] - [add depth 1]]]
+    [if [ne negative r_none] [[return negative]]]
+   ]]
+   [let child [r_nsc_prove q d [r_p_append p h [r_p_at p b 1]] [r_p_at p b 2] [add depth 1]]]
+   [return [r_nsc_unary q 'impI' child d h b]]
+  ]]
+  [if [r_p_form p b 'eq' 3] [
+   [let left [r_p_at p b 1]] [let right [r_p_at p b 2]]
+   [if [r_p_equal p left right] [[return [r_nsc_refl q d h left]]]]
+   [if [r_p_form p left 'read' 3] [
+    [let update [r_p_at p left 1]] [let key [r_p_at p left 2]]
+    [if [r_p_form p update 'put' 4] [
+     [let keys [r_p_apply2 p 'eq' [r_p_at p update 2] key]]
+     [let hit [r_p_equal p right [r_p_at p update 3]]]
+     [let frame [r_p_equal p right [r_p_apply2 p 'read' [r_p_at p update 1] key]]]
+     [if [either hit frame] [
+      [let condition keys] [if [not hit] [[set condition [r_p_apply2 p 'imp' keys [r_p_bool p -]]]]]
+      [let guard [r_nsc_prove q d h condition [add depth 1]]]
+      [return [r_nsc_unary q 'lookup' guard d h b]]
+     ]]
+    ]]
+   ]]
+   [let l [r_nsc_reduce q facts d h left [add depth 1]]]
+   [let r [r_nsc_reduce q facts d h right [add depth 1]]]
+   [if [r_p_equal p [r_p_at p [r_nsc_formula q l] 2] [r_p_at p [r_nsc_formula q r] 2]] [
+    [let reverse [r_nsc_sym q r d h]] [return [r_nsc_chain q l reverse d h]]
+   ]]
+  ]]
+  [let positive [r_nsc_guard q facts d h b + [add depth 1]]] [if [ne positive r_none] [[return positive]]]
+  [r_fail c r_unsupported 0 depth 'unresolved native select candidate: exact goal shape unsupported'] [return 0]
+ ]]
+])
