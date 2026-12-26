@@ -221,6 +221,12 @@
       [let service [t_cat [v_label label i] '.trame']]
       [v_mutate src service ' closed ' [t_three ' ' [getm roles i] ' ']]
       [attempt [xc_denied [getm roles i] profile service 5 233 0 'service-role'] errors] [v_observe service errors]
+      [if [ge i 6] [
+        [let role [getm roles i]]
+        [let unused [t_cat [v_label [t_cat label '-unused'] i] '.trame']]
+        [v_mutate src unused 'decls [' [t_three 'decls [[fn spare [] [u32] ' role ' [[start [] [] [out ret [[u32 \'1\']]]]]] ']]
+        [attempt [xc_denied [t_cat 'unused-' role] profile unused 5 233 0 'service-role'] errors] [v_observe unused errors]
+      ]]
     ]]
   ]]
   [fn xc_x64_change v [name:m bytes:m map:m] [
