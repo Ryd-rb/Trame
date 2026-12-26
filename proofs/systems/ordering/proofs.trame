@@ -1,0 +1,46 @@
+!s2 (name OrderProofs decls [
+ [fn oo_var v [s:m out:m n id] [[r_need [getm s 0] [lt id n] r_internal 0 id 'order: provenance escapes original input tuple'] [r_buffer_text [getm s 0] out '[v '] [r_buffer_nat [getm s 0] out [sub [sub n id] 1]] [r_buffer_byte [getm s 0] out 93] [ret]]]
+ [fn oo_rel v [s:m out:m n left right strict:b] [[r_buffer_text [getm s 0] out [select strict '[lt ' '[le ']] [oo_var s out n left] [r_buffer_byte [getm s 0] out 32] [oo_var s out n right] [r_buffer_byte [getm s 0] out 93] [ret]]]
+ [fn oo_piece v [s:m pieces:m n left right strict:b] [[let out [r_buffer [getm s 0] 64 256]] [oo_rel s out n left right strict] [r_refvec_push [getm s 0] pieces [r_buffer_finish [getm s 0] out]] [ret]]]
+ [fn oo_and_range v [s:m out:m pieces:m first end] [
+  [let c [getm s 0]] [let count [sub end first]] [if [eq count 1] [[r_buffer_text c out [r_refvec_get c pieces first]] [ret]]]
+  [let middle [add first [div count 2]]] [r_buffer_text c out '[and '] [oo_and_range s out pieces first middle] [r_buffer_byte c out 32] [oo_and_range s out pieces middle end] [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn oo_and v [s:m out:m pieces:m] [[r_need [getm s 0] [gt [r_refvec_len pieces] 0] r_internal 0 0 'order: nonempty class conclusion required'] [oo_and_range s out pieces 0 [r_refvec_len pieces]] [ret]]]
+ [fn oo_goal_begin v [s:m fi serial wrapper:b] [
+  [let c [getm s 0]] [let out [getm s 4]] [let count [get64 [getm s 6] 0]] [ao_need s [lt count 512] 'order:512 root budget exhausted'] [if [gt count 0] [[r_buffer_byte c out 32]]] [put64 [getm s 6] 0 [add count 1]]
+  [r_buffer_text c out '[order-f'] [r_buffer_nat c out fi] [if wrapper [[r_buffer_text c out '-entry ']] [[r_buffer_text c out '-class'] [r_buffer_nat c out serial] [r_buffer_byte c out 32]]] [ret]
+ ]]
+ [fn oo_class_goal v [s:m fi serial cl:m] [
+  [let c [getm s 0]] [let out [getm s 4]] [let fields [getm [getm [getm s 3] fi] 0]] [let n [get64 fields 8]] [oo_goal_begin s fi serial -] [r_buffer_text c out '[['] [for i 0 n [[if [gt i 0] [[r_buffer_byte c out 32]]] [r_buffer_text c out 'Int']]] [r_buffer_text c out '] ['] [let premises 0]
+  [for i 1 n [
+   [let left [get64 [getm cl 1] [mul [sub i 1] 8]]] [let right [get64 [getm cl 1] [mul i 8]]] [let tie [eq [get64 [getm cl 0] [mul left 8]] [get64 [getm cl 0] [mul right 8]]]]
+   [if [gt premises 0] [[r_buffer_byte c out 32]]] [oo_rel s out n left right [not tie]] [set premises [add premises 1]] [if tie [[r_buffer_byte c out 32] [oo_rel s out n right left -] [set premises [add premises 1]]]]
+  ]] [r_buffer_text c out '] '] [let pieces [r_refvec c 0 160]] [let facts [getm cl 2]]
+  [for i 0 [r_refvec_len facts] [
+   [let fact [r_refvec_get c facts i]] [let op [get64 fact 8]] [let left [get64 fact 16]] [let right [get64 fact 24]] [let truth [eq [get64 fact 32] 1]]
+   [if [eq op 24] [
+    [if truth [[oo_piece s pieces n left right -] [oo_piece s pieces n right left -]] [
+     [if [lt [get64 [getm cl 0] [mul left 8]] [get64 [getm cl 0] [mul right 8]]] [[oo_piece s pieces n left right +]] [[oo_piece s pieces n right left +]]]
+    ]]
+   ] [
+    [if truth [[oo_piece s pieces n left right [eq op 23]]] [[oo_piece s pieces n right left [eq op 25]]]]
+   ]]
+  ]]
+  [let sorted [eq [get64 fields 0] 0]] [let count [select sorted n 1]]
+  [for i 0 count [[let actual [get64 [getm cl 3] [mul i 8]]] [let wanted [get64 [getm cl 1] [mul [select sorted i [get64 fields 24]] 8]]] [oo_piece s pieces n actual wanted -] [oo_piece s pieces n wanted actual -]]]
+  [if sorted [[for i 1 n [[oo_piece s pieces n [get64 [getm cl 3] [mul [sub i 1] 8]] [get64 [getm cl 3] [mul i 8]] -]]]]]
+  [oo_and s out pieces] [r_buffer_text c out ']]'] [for i 0 [r_refvec_len pieces] [[drop [r_refvec_get c pieces i]]]] [r_refvec_drop pieces] [ret]
+ ]]
+ [fn oo_entry_goal v [s:m fi actual:m] [[let wanted [getm [getm [getm s 3] fi] 1]] [oo_goal_begin s fi 0 +] [let c [getm s 0]] [let out [getm s 4]] [r_buffer_text c out '[[] [] [and [le '] [ao_z s out actual] [r_buffer_byte c out 32] [ao_z s out wanted] [r_buffer_text c out '] [le '] [ao_z s out wanted] [r_buffer_byte c out 32] [ao_z s out actual] [r_buffer_text c out ']]]]'] [if [not [ao_eq s actual wanted]] [[put64 [getm s 6] 24 1]]] [ret]]]
+ [fn oo_class_scope v [s:m fi serial cl:m] [
+  [let c [getm s 0]] [let out [getm s 5]] [let fields [getm [getm [getm s 3] fi] 0]] [let n [get64 fields 8]] [r_buffer_text c out ' ['] [r_buffer_nat c out fi] [r_buffer_byte c out 32] [r_buffer_nat c out serial]
+  [r_buffer_text c out ' ranks ['] [for i 0 n [[if [gt i 0] [[r_buffer_byte c out 32]]] [r_buffer_nat c out [get64 [getm cl 0] [mul i 8]]]]] [r_buffer_text c out '] permutation ['] [for i 0 n [[if [gt i 0] [[r_buffer_byte c out 32]]] [r_buffer_nat c out [get64 [getm cl 1] [mul i 8]]]]]
+  [r_buffer_text c out '] trace ['] [r_buffer_bytes c out [getm [getm cl 4] 1] 0 [r_buffer_len [getm cl 4]]] [r_buffer_text c out '] results ['] [for i 0 [div [len [getm cl 3]] 8] [[if [gt i 0] [[r_buffer_byte c out 32]]] [r_buffer_nat c out [get64 [getm cl 3] [mul i 8]]]]]
+  [r_buffer_text c out '] representative ['] [for i 0 n [[if [gt i 0] [[r_buffer_byte c out 32]]] [let value [ao_small s [get64 [getm cl 0] [mul i 8]]]] [ao_z s out value] [drop value]]] [r_buffer_text c out '] vm ']
+  [let witness [getm cl 7]] [let vmfields [getm witness 0]] [r_buffer_text c out '(fault '] [r_buffer_nat c out [get64 vmfields 0]] [r_buffer_text c out ' ticks '] [r_buffer_nat c out [get64 vmfields 8]] [r_buffer_text c out ' complete '] [r_buffer_text c out [select [eq [get64 vmfields 16] 1] '+' '-']]
+  [r_buffer_text c out ' traceMatch '] [r_buffer_text c out [select [r_bytes_equal [slice [getm [getm cl 6] 1] 0 [r_buffer_len [getm cl 6]]] [getm witness 1]] '+' '-']] [r_buffer_text c out ' values '] [ao_artifact s out 'vm-values' [getm witness 1]]
+  [r_buffer_text c out ' returned ['] [if [eq [get64 vmfields 16] 1] [[for i 0 [div [len [getm witness 2]] 16] [[if [gt i 0] [[r_buffer_byte c out 32]]] [let value [ao_from_bits s [get64 [getm witness 2] [mul i 16]] [get64 [getm witness 2] [add [mul i 16] 8]] [get64 fields 16]]] [ao_z s out value] [drop value]]]]]
+  [r_buffer_text c out '])]'] [ret]
+ ]]
+])

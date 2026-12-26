@@ -214,37 +214,42 @@
   ]]
   [fn fold_role [ptr u64 ptr ptr ptr u64] [u8 u64 u64] fold_role_contract [
     [entry [[p ptr] [n u64] [w ptr] [origins ptr] [code ptr] [id u64]] [
-      [s0 [[yes bool]] [call is_stream] [id]]
-      [s1 [[scan bool]] [call is_scan] [id]]
-    ] [s2 if yes [begin [p n w origins code scan]] [done []]]]
-    [begin [[p ptr] [n u64] [w ptr] [origins ptr] [code ptr] [scan bool]] [
-      [s3 [[root u64]] [call get_word] [code [u64 '1']]]
-      [s4 [[count u64]] [call get_word] [w [u64 '4']]]
-      [s5 [[valid bool]] [lt] [root count]]
-    ] [s6 if valid [next [p n w origins scan root count [u64 '0']]] [bad [origins [u64 '0']]]]]
-    [next [[p ptr] [n u64] [w ptr] [origins ptr] [scan bool] [root u64] [count u64] [i u64]] [
-      [s7 [[more bool]] [lt] [i count]]
-    ] [s8 if more [read [p n w origins scan root count i]] [done []]]]
-    [read [[p ptr] [n u64] [w ptr] [origins ptr] [scan bool] [root u64] [count u64] [i u64]] [
-      [s9 [[tag u128]] [call role_tag] [p n w i]]
-      [s10 [[entry bool]] [eq] [i root]]
-      [s11 [[a bool]] [eq] [tag [u128 '59645617364813516836204358']]]
-      [s12 [[b bool]] [eq] [tag [u128 '59645617364813517003252563']]]
-      [s13 [[selected bool]] [select] [scan b a]]
-      [s14 [[both bool]] [or] [a b]]
-      [s15 [[reserved bool]] [select] [scan both a]]
-      [s16 [[other bool]] [inv] [reserved]]
-      [s17 [[ok bool]] [select] [entry selected other]]
-      [s18 [[j u64]] [add] [i [u64 '1']]]
-    ] [s19 if ok [next [p n w origins scan root count j]] [bad [origins i]]]]
+      [s0 [[stream bool]] [call is_stream] [id]]
+      [s1 [[closed bool]] [eq] [id [u64 '70']]]
+      [s2 [[yes bool]] [or] [stream closed]]
+      [s3 [[scan bool]] [call is_scan] [id]]
+    ] [s4 if yes [begin [p n w origins code scan closed]] [done []]]]
+    [begin [[p ptr] [n u64] [w ptr] [origins ptr] [code ptr] [scan bool] [closed bool]] [
+      [s5 [[root u64]] [call get_word] [code [u64 '1']]]
+      [s6 [[count u64]] [call get_word] [w [u64 '4']]]
+      [s7 [[valid bool]] [lt] [root count]]
+    ] [s8 if valid [next [p n w origins scan closed root count [u64 '0']]] [bad [origins [u64 '0']]]]]
+    [next [[p ptr] [n u64] [w ptr] [origins ptr] [scan bool] [closed bool] [root u64] [count u64] [i u64]] [
+      [s9 [[more bool]] [lt] [i count]]
+    ] [s10 if more [read [p n w origins scan closed root count i]] [done []]]]
+    [read [[p ptr] [n u64] [w ptr] [origins ptr] [scan bool] [closed bool] [root u64] [count u64] [i u64]] [
+      [s11 [[tag u128]] [call role_tag] [p n w i]]
+      [s12 [[entry bool]] [eq] [i root]]
+      [s13 [[a bool]] [eq] [tag [u128 '59645617364813516836204358']]]
+      [s14 [[b bool]] [eq] [tag [u128 '59645617364813517003252563']]]
+      [s15 [[selected bool]] [select] [scan b a]]
+      [s16 [[both bool]] [or] [a b]]
+      [s17 [[strict bool]] [or] [scan closed]]
+      [s18 [[reserved bool]] [select] [strict both a]]
+      [s19 [[other bool]] [inv] [reserved]]
+      [s20 [[must bool]] [inv] [closed]]
+      [s21 [[expect bool]] [and] [must entry]]
+      [s22 [[ok bool]] [select] [expect selected other]]
+      [s23 [[j u64]] [add] [i [u64 '1']]]
+    ] [s24 if ok [next [p n w origins scan closed root count j]] [bad [origins i]]]]
     [bad [[origins ptr] [i u64]] [
-      [s20 [[base u64]] [mul] [i [u64 '4']]]
-      [s21 [[k u64]] [add] [base [u64 '1']]]
-      [s22 [[part u64]] [call get_word] [origins base]]
-      [s23 [[at u64]] [call get_word] [origins k]]
-    ] [s24 ret [[u8 '233'] part at]]]
+      [s25 [[base u64]] [mul] [i [u64 '4']]]
+      [s26 [[k u64]] [add] [base [u64 '1']]]
+      [s27 [[part u64]] [call get_word] [origins base]]
+      [s28 [[at u64]] [call get_word] [origins k]]
+    ] [s29 ret [[u8 '233'] part at]]]
     [done [] [
-    ] [s25 ret [[u8 '0'] [u64 '0'] [u64 '0']]]]
+    ] [s30 ret [[u8 '0'] [u64 '0'] [u64 '0']]]]
   ]]
   [fn count_u32 [ptr u64 u64] [bool] count_u32_contract [
     [entry [[c ptr] [pos u64] [size u64]] [
@@ -729,10 +734,10 @@
       [s6 [[end u64]] [call la_half] [q cap d [u64 '4074766336'] reg last]]
     ] [s7 ret [end]]]
   ]]
-  [fn la_fault [ptr u64 u64 u64] [bool] la_fault_contract [
-    [entry [[q ptr] [cap u64] [at u64] [kind u64]] [
+  [fn la_fault [ptr u64 u64 u64 u64] [bool] la_fault_contract [
+    [entry [[q ptr] [cap u64] [at u64] [kind u64] [terminal u64]] [
       [s0 [[a u64]] [call la_half] [q cap at [u64 '1384120320'] [u64 '0'] kind]]
-      [s1 [[j u64]] [call la_jump] [q cap a [u64 '4304']]]
+      [s1 [[j u64]] [call la_jump] [q cap a terminal]]
       [s2 [[limit u64]] [add] [at [u64 '8']]]
       [s3 [[ok bool]] [eq] [j limit]]
     ] [s4 ret [ok]]]
@@ -751,10 +756,10 @@
       [s9 [[room bool]] [le] [j [u64 '4224']]]
       [s10 [[valid bool]] [and] [exact room]]
       [s11 [[normal u64]] [call xbytes] [q cap [u64 '4224'] [u128 '65610822106516662968635097728'] [u64 '12']]]
-      [s12 [[fuel bool]] [call la_fault] [q cap [u64 '4240'] [u64 '2']]]
-      [s13 [[storage bool]] [call la_fault] [q cap [u64 '4256'] [u64 '3']]]
-      [s14 [[arithmetic bool]] [call la_fault] [q cap [u64 '4272'] [u64 '10']]]
-      [s15 [[shift bool]] [call la_fault] [q cap [u64 '4288'] [u64 '11']]]
+      [s12 [[fuel bool]] [call la_fault] [q cap [u64 '4240'] [u64 '2'] [u64 '4304']]]
+      [s13 [[storage bool]] [call la_fault] [q cap [u64 '4256'] [u64 '3'] [u64 '4304']]]
+      [s14 [[arithmetic bool]] [call la_fault] [q cap [u64 '4272'] [u64 '10'] [u64 '4304']]]
+      [s15 [[shift bool]] [call la_fault] [q cap [u64 '4288'] [u64 '11'] [u64 '4304']]]
       [s16 [[fault u64]] [call xbytes] [q cap [u64 '4304'] [u128 '281796335211162895931161470690501067360'] [u64 '16']]]
       [s17 [[x bool]] [and] [fuel storage]]
       [s18 [[y bool]] [and] [arithmetic shift]]
@@ -762,15 +767,103 @@
       [s20 [[ok bool]] [and] [valid all]]
     ] [s21 ret [ok]]]
   ]]
-  [fn la_operand [ptr u64 u64 ptr u64 u64 u64] [u64] la_operand_contract [
-    [entry [[q ptr] [cap u64] [at u64] [c ptr] [i u64] [tag u64] [reg u64]] [
+  [fn wa_page [u64 u64] [bool u64 u64] wa_page_contract [
+    [entry [[at u64] [target u64]] [
+      [s0 [[bits u64]] [or] [at target]]
+      [s1 [[mis u64]] [and] [bits [u64 '3']]]
+      [s2 [[aligned bool]] [eq] [mis [u64 '0']]]
+      [s3 [[forward bool]] [lt] [at target]]
+      [s4 [[ok bool]] [and] [aligned forward]]
+    ] [s5 if ok [pages [at target]] [bad []]]]
+    [pages [[at u64] [target u64]] [
+      [s6 [[base u64]] [lsr] [at [u8 '12']]]
+      [s7 [[page u64]] [lsr] [target [u8 '12']]]
+      [s8 [[delta u64]] [sub] [page base]]
+      [s9 [[fits bool]] [lt] [delta [u64 '1048576']]]
+    ] [s10 if fits [fields [target delta]] [bad []]]]
+    [fields [[target u64] [delta u64]] [
+      [s11 [[hi u64]] [lsr] [delta [u8 '2']]]
+      [s12 [[lo u64]] [and] [delta [u64 '3']]]
+      [s13 [[a u64]] [shl] [lo [u8 '29']]]
+      [s14 [[b u64]] [shl] [hi [u8 '5']]]
+      [s15 [[c u64]] [or] [a b]]
+      [s16 [[head u64]] [or] [[u64 '2415919115'] c]]
+      [s17 [[d u64]] [and] [target [u64 '4095']]]
+      [s18 [[e u64]] [shl] [d [u8 '10']]]
+      [s19 [[tail u64]] [or] [[u64 '2432696683'] e]]
+    ] [s20 ret [[bool +] head tail]]]
+    [bad [] [
+    ] [s21 ret [[bool -] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn la_resume [ptr u64 u64 u64 u64] [u64] la_resume_contract [
+    [entry [[q ptr] [cap u64] [at u64] [end u64] [bias u64]] [
+      [s0 [[fixed bool]] [eq] [bias [u64 '0']]]
+    ] [s1 if fixed [fixed [q cap at end]] [rel [q cap at end]]]]
+    [fixed [[q ptr] [cap u64] [at u64] [end u64]] [
+      [s2 [[address u64]] [add] [[u64 '4194304'] end]]
+      [s3 [[wrote u64]] [call la_u32] [q cap at [u64 '11'] address]]
+    ] [s4 ret [wrote]]]
+    [rel [[q ptr] [cap u64] [at u64] [end u64]] [
+      [s5 [[ok bool] [page u64] [offset u64]] [call wa_page] [at end]]
+    ] [s6 if ok [emit [q cap at page offset]] [bad []]]]
+    [emit [[q ptr] [cap u64] [at u64] [page u64] [offset u64]] [
+      [s7 [[a u64]] [call xnum] [q cap at page [u64 '4']]]
+      [s8 [[b u64]] [call xnum] [q cap a offset [u64 '4']]]
+    ] [s9 ret [b]]]
+    [bad [] [
+    ] [s10 ret [[u64 '67108865']]]]
+  ]]
+  [fn wa_header [ptr u64 u64] [] wa_header_contract [
+    [entry [[q ptr] [cap u64] [end u64]] [
+      [s0 [] [call xzero] [q cap [u64 '0'] [u64 '8448']]]
+      [s1 [] [call xzero] [q cap end cap]]
+      [s2 [] [call pe_headers] [q cap end cap [u64 '1114112'] [u64 '1']]]
+      [s3 [] [call xplace] [q cap [u64 '132'] [u64 '43620'] [u64 '2']]]
+      [s4 [] [call xplace] [q cap [u64 '288'] [u64 '0'] [u64 '8']]]
+      [s5 [] [call xplace] [q cap [u64 '4096'] [u64 '4352'] [u64 '4']]]
+      [s6 [] [call xplace] [q cap [u64 '4108'] [u64 '19791209304192'] [u64 '8']]]
+      [s7 [[name u64]] [call xbytes] [q cap [u64 '4224'] [u128 '33555418138039480514564474187'] [u64 '12']]]
+      [s8 [] [call pe_import] [q cap [u64 '0'] [u128 '139571411687435031001266245'] [u128 '0']]]
+      [s9 [[workspace u64]] [add] [[u64 '5368709120'] cap]]
+      [s10 [] [call xplace] [q cap [u64 '7144'] workspace [u64 '8']]]
+      [s11 [] [call xplace] [q cap [u64 '7152'] [u64 '5368717440'] [u64 '8']]]
+      [s12 [] [call xplace] [q cap [u64 '7168'] [u64 '51539611648'] [u64 '8']]]
+      [s13 [] [call xplace] [q cap [u64 '7176'] [u64 '44008'] [u64 '2']]]
+      [s14 [] [call xplace] [q cap [u64 '7178'] [u64 '44016'] [u64 '2']]]
+    ] [s15 ret []]]
+  ]]
+  [fn wa_adapter [ptr u64 u64 u64] [bool] wa_adapter_contract [
+    [entry [[q ptr] [cap u64] [end u64] [target u64]] [
+      [s0 [] [call wa_header] [q cap end]]
+      [s1 [[a u64]] [call xbytes] [q cap [u64 '8192'] [u128 '330977857591783517346020363570528640834'] [u64 '16']]]
+      [s2 [[b u64]] [call xbytes] [q cap a [u128 '193070696576464983125459414828294604867'] [u64 '16']]]
+      [s3 [[c u64]] [call xbytes] [q cap b [u128 '279968649826200038621120913644411936395'] [u64 '16']]]
+      [s4 [[d u64]] [call xbytes] [q cap c [u128 '1384120332'] [u64 '4']]]
+      [s5 [[jump u64]] [call la_jump] [q cap d target]]
+      [s6 [[entry bool]] [eq] [jump [u64 '8248']]]
+      [s7 [[normal u64]] [call xbytes] [q cap [u64 '8320'] [u128 '1441151971913367648'] [u64 '8']]]
+      [s8 [[fuel bool]] [call la_fault] [q cap [u64 '8336'] [u64 '2'] [u64 '8400']]]
+      [s9 [[storage bool]] [call la_fault] [q cap [u64 '8352'] [u64 '3'] [u64 '8400']]]
+      [s10 [[arithmetic bool]] [call la_fault] [q cap [u64 '8368'] [u64 '10'] [u64 '8400']]]
+      [s11 [[shift bool]] [call la_fault] [q cap [u64 '8384'] [u64 '11'] [u64 '8400']]]
+      [s12 [[exit u64]] [call xbytes] [q cap [u64 '8400'] [u128 '284615792892949389155412531904618954816'] [u64 '16']]]
+      [s13 [[x bool]] [and] [fuel storage]]
+      [s14 [[y bool]] [and] [arithmetic shift]]
+      [s15 [[all bool]] [and] [x y]]
+      [s16 [[ok bool]] [and] [entry all]]
+    ] [s17 ret [ok]]]
+  ]]
+  [fn la_operand [ptr u64 u64 ptr u64 u64 u64 u64] [u64] la_operand_contract [
+    [entry [[q ptr] [cap u64] [at u64] [c ptr] [i u64] [tag u64] [reg u64] [bias u64]] [
       [s0 [[local bool]] [le] [[u64 '16'] tag]]
-    ] [s1 if local [local [q cap at tag reg]] [literal [q cap at c i reg]]]]
-    [local [[q ptr] [cap u64] [at u64] [tag u64] [reg u64]] [
+    ] [s1 if local [local [q cap at tag reg bias]] [literal [q cap at c i reg]]]]
+    [local [[q ptr] [cap u64] [at u64] [tag u64] [reg u64] [bias u64]] [
       [s2 [[k u64]] [sub] [tag [u64 '16']]]
       [s3 [[disp u64]] [mul] [k [u64 '16']]]
       [s4 [[a u64]] [call la_u32] [q cap at [u64 '10'] disp]]
-      [s5 [[b u64]] [call xbytes] [q cap a [u128 '2332689066'] [u64 '4']]]
+      [abi0 [[leaf bool]] [lt] [[u64 '0'] bias]]
+      [abi2 [[arch1 u128]] [select] [leaf [u128 '2332688522'] [u128 '2332689066']]]
+      [s5 [[b u64]] [call xbytes] [q cap a arch1 [u64 '4']]]
       [s6 [[word u64]] [or] [[u64 '4181721408'] reg]]
       [s7 [[end u64]] [call xnum] [q cap b word [u64 '4']]]
     ] [s8 ret [end]]]
@@ -780,183 +873,209 @@
       [s11 [[end u64]] [call la_literal] [q cap at reg value]]
     ] [s12 ret [end]]]
   ]]
-  [fn la_store [ptr u64 u64 u64 bool] [u64] la_store_contract [
-    [entry [[q ptr] [cap u64] [at u64] [k u64] [staged bool]] [
+  [fn la_store [ptr u64 u64 u64 bool u64] [u64] la_store_contract [
+    [entry [[q ptr] [cap u64] [at u64] [k u64] [staged bool] [bias u64]] [
       [s0 [[bits u64]] [shl] [k [u8 '11']]]
-      [s1 [[low u64]] [select] [staged [u64 '4177527424'] [u64 '4177527456']]]
-      [s2 [[high u64]] [select] [staged [u64 '4177528479'] [u64 '4177528511']]]
+      [abi0 [[leaf bool]] [lt] [[u64 '0'] bias]]
+      [abi2 [[arch1 u64]] [select] [leaf [u64 '4177526880'] [u64 '4177527424']]]
+      [abi4 [[arch3 u64]] [select] [leaf [u64 '4177526912'] [u64 '4177527456']]]
+      [s1 [[low u64]] [select] [staged arch1 arch3]]
+      [abi6 [[arch5 u64]] [select] [leaf [u64 '4177527935'] [u64 '4177528479']]]
+      [abi8 [[arch7 u64]] [select] [leaf [u64 '4177527967'] [u64 '4177528511']]]
+      [s2 [[high u64]] [select] [staged arch5 arch7]]
       [s3 [[x u64]] [or] [low bits]]
       [s4 [[y u64]] [or] [high bits]]
       [s5 [[a u64]] [call xnum] [q cap at x [u64 '4']]]
       [s6 [[end u64]] [call xnum] [q cap a y [u64 '4']]]
     ] [s7 ret [end]]]
   ]]
-  [fn la_stage [ptr u64 u64 ptr u64] [u64 u64] la_stage_contract [
-    [entry [[q ptr] [cap u64] [at u64] [c ptr] [args u64]] [
-    ] [s0 go [next [q cap at c args [u64 '0']]]]]
-    [next [[q ptr] [cap u64] [at u64] [c ptr] [i u64] [k u64]] [
+  [fn la_stage [ptr u64 u64 ptr u64 u64] [u64 u64] la_stage_contract [
+    [entry [[q ptr] [cap u64] [at u64] [c ptr] [args u64] [bias u64]] [
+    ] [s0 go [next [q cap at c args [u64 '0'] bias]]]]
+    [next [[q ptr] [cap u64] [at u64] [c ptr] [i u64] [k u64] [bias u64]] [
       [s1 [[tag u64]] [call get_word] [c i]]
       [s2 [[done bool]] [eq] [tag [u64 '0']]]
-    ] [s3 if done [done [at k]] [move [q cap at c i k tag]]]]
-    [move [[q ptr] [cap u64] [at u64] [c ptr] [i u64] [k u64] [tag u64]] [
-      [s4 [[a u64]] [call la_operand] [q cap at c i tag [u64 '0']]]
-      [s5 [[b u64]] [call la_store] [q cap a k [bool +]]]
+    ] [s3 if done [done [at k]] [move [q cap at c i k tag bias]]]]
+    [move [[q ptr] [cap u64] [at u64] [c ptr] [i u64] [k u64] [tag u64] [bias u64]] [
+      [s4 [[a u64]] [call la_operand] [q cap at c i tag [u64 '0'] bias]]
+      [s5 [[b u64]] [call la_store] [q cap a k [bool +] bias]]
       [s6 [[j u64]] [call nadvance_tag] [i tag]]
       [s7 [[n u64]] [add] [k [u64 '1']]]
-    ] [s8 go [next [q cap b c j n]]]]
+    ] [s8 go [next [q cap b c j n bias]]]]
     [done [[end u64] [count u64]] [
     ] [s9 ret [end count]]]
   ]]
-  [fn la_guard [ptr u64 u64 u64] [u64] la_guard_contract [
-    [entry [[q ptr] [cap u64] [at u64] [cells u64]] [
+  [fn la_guard [ptr u64 u64 u64 u64] [u64] la_guard_contract [
+    [entry [[q ptr] [cap u64] [at u64] [cells u64] [bias u64]] [
       [s0 [[disp u64]] [mul] [cells [u64 '16']]]
       [s1 [[a u64]] [call la_u32] [q cap at [u64 '9'] disp]]
-      [s2 [[b u64]] [call xbytes] [q cap a [u128 '25996742188545031574506767017'] [u64 '12']]]
-      [s3 [[end u64]] [call la_jump] [q cap b [u64 '4256']]]
+      [abi0 [[leaf bool]] [lt] [[u64 '0'] bias]]
+      [abi2 [[arch1 u128]] [select] [leaf [u128 '25996742188540246499902685321'] [u128 '25996742188545031574506767017']]]
+      [s2 [[b u64]] [call xbytes] [q cap a arch1 [u64 '12']]]
+      [abi4 [[handler3 u64]] [add] [[u64 '4256'] bias]]
+      [s3 [[end u64]] [call la_jump] [q cap b handler3]]
     ] [s4 ret [end]]]
   ]]
-  [fn la_finish [ptr u64 u64 u64] [u64] la_finish_contract [
-    [entry [[q ptr] [cap u64] [at u64] [count u64]] [
-    ] [s0 go [next [q cap at count [u64 '0']]]]]
-    [next [[q ptr] [cap u64] [at u64] [count u64] [k u64]] [
+  [fn la_finish [ptr u64 u64 u64 u64] [u64] la_finish_contract [
+    [entry [[q ptr] [cap u64] [at u64] [count u64] [bias u64]] [
+    ] [s0 go [next [q cap at count [u64 '0'] bias]]]]
+    [next [[q ptr] [cap u64] [at u64] [count u64] [k u64] [bias u64]] [
       [s1 [[more bool]] [lt] [k count]]
-    ] [s2 if more [copy [q cap at count k]] [commit [q cap at]]]]
-    [copy [[q ptr] [cap u64] [at u64] [count u64] [k u64]] [
+    ] [s2 if more [copy [q cap at count k bias]] [commit [q cap at bias]]]]
+    [copy [[q ptr] [cap u64] [at u64] [count u64] [k u64] [bias u64]] [
       [s3 [[bits u64]] [shl] [k [u8 '11']]]
-      [s4 [[load u64]] [or] [[u64 '4181721728'] bits]]
+      [abi0 [[leaf bool]] [lt] [[u64 '0'] bias]]
+      [abi2 [[arch1 u64]] [select] [leaf [u64 '4181721184'] [u64 '4181721728']]]
+      [s4 [[load u64]] [or] [arch1 bits]]
       [s5 [[a u64]] [call xnum] [q cap at load [u64 '4']]]
-      [s6 [[b u64]] [call la_store] [q cap a k [bool -]]]
+      [s6 [[b u64]] [call la_store] [q cap a k [bool -] bias]]
       [s7 [[next u64]] [add] [k [u64 '1']]]
-    ] [s8 go [next [q cap b count next]]]]
-    [commit [[q ptr] [cap u64] [at u64]] [
-      [s9 [[end u64]] [call xbytes] [q cap at [u128 '3506439993'] [u64 '4']]]
+    ] [s8 go [next [q cap b count next bias]]]]
+    [commit [[q ptr] [cap u64] [at u64] [bias u64]] [
+      [abi3 [[leaf bool]] [lt] [[u64 '0'] bias]]
+      [abi5 [[arch4 u128]] [select] [leaf [u128 '3506439432'] [u128 '3506439993']]]
+      [s9 [[end u64]] [call xbytes] [q cap at arch4 [u64 '4']]]
     ] [s10 ret [end]]]
   ]]
-  [fn la_commit [ptr u64 u64 u64] [u64] la_commit_contract [
-    [entry [[q ptr] [cap u64] [pos u64] [cells u64]] [
+  [fn la_commit [ptr u64 u64 u64 u64] [u64] la_commit_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [cells u64] [bias u64]] [
       [s0 [[empty bool]] [eq] [cells [u64 '0']]]
-    ] [s1 if empty [finish [q cap pos cells]] [check [q cap pos cells]]]]
-    [check [[q ptr] [cap u64] [pos u64] [cells u64]] [
-      [s2 [[at u64]] [call la_guard] [q cap pos cells]]
-    ] [s3 go [finish [q cap at cells]]]]
-    [finish [[q ptr] [cap u64] [at u64] [cells u64]] [
-      [s4 [[end u64]] [call la_finish] [q cap at cells]]
+    ] [s1 if empty [finish [q cap pos cells bias]] [check [q cap pos cells bias]]]]
+    [check [[q ptr] [cap u64] [pos u64] [cells u64] [bias u64]] [
+      [s2 [[at u64]] [call la_guard] [q cap pos cells bias]]
+    ] [s3 go [finish [q cap at cells bias]]]]
+    [finish [[q ptr] [cap u64] [at u64] [cells u64] [bias u64]] [
+      [s4 [[end u64]] [call la_finish] [q cap at cells bias]]
     ] [s5 ret [end]]]
   ]]
-  [fn la_edge [ptr u64 u64 ptr ptr ptr u64] [u64] la_edge_contract [
-    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [edge u64]] [
+  [fn la_edge [ptr u64 u64 ptr ptr ptr u64 u64] [u64] la_edge_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [edge u64] [bias u64]] [
       [s0 [[block u64]] [call get_word] [c edge]]
       [s1 [[args u64]] [add] [edge [u64 '1']]]
-      [s2 [[a u64] [k u64]] [call la_stage] [q cap pos c args]]
-      [s3 [[b u64]] [call la_commit] [q cap a k]]
+      [s2 [[a u64] [k u64]] [call la_stage] [q cap pos c args bias]]
+      [s3 [[b u64]] [call la_commit] [q cap a k bias]]
       [s4 [[target u64]] [call xblock_rva] [w map cap block]]
       [s5 [[end u64]] [call la_jump] [q cap b target]]
     ] [s6 ret [end]]]
   ]]
-  [fn la_transfer [ptr u64 u64 ptr ptr ptr u64 u64 u64] [u64 u64] la_transfer_contract [
-    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
+  [fn la_transfer [ptr u64 u64 ptr ptr ptr u64 u64 u64 u64] [u64 u64] la_transfer_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64] [bias u64]] [
       [s0 [[branch bool]] [eq] [op [u64 '5']]]
-    ] [s1 if branch [branch [q cap pos c w map pc args]] [other [q cap pos c w map pc op args]]]]
-    [branch [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [args u64]] [
+    ] [s1 if branch [branch [q cap pos c w map pc args bias]] [other [q cap pos c w map pc op args bias]]]]
+    [branch [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [args u64] [bias u64]] [
       [s2 [[test u64]] [add] [pc [u64 '1']]]
       [s3 [[tag u64]] [call get_word] [c test]]
       [s4 [[second u64]] [call nget] [w [u64 '10'] pc]]
-      [s5 [[a u64]] [call la_operand] [q cap pos c test tag [u64 '0']]]
+      [s5 [[a u64]] [call la_operand] [q cap pos c test tag [u64 '0'] bias]]
       [s6 [[field u64]] [call xbytes] [q cap a [u128 '6052838182402129951'] [u64 '8']]]
       [s7 [[yes u64]] [add] [field [u64 '4']]]
-      [s8 [[no u64]] [call la_edge] [q cap yes c w map args]]
+      [s8 [[no u64]] [call la_edge] [q cap yes c w map args bias]]
       [s9 [[jump u64]] [call la_jump] [q cap field no]]
       [s10 [[ok bool]] [eq] [jump yes]]
-    ] [s11 if ok [second [q cap no c w map second]] [bad []]]]
-    [second [[q ptr] [cap u64] [no u64] [c ptr] [w ptr] [map ptr] [second u64]] [
-      [s12 [[end u64]] [call la_edge] [q cap no c w map second]]
+    ] [s11 if ok [second [q cap no c w map second bias]] [bad []]]]
+    [second [[q ptr] [cap u64] [no u64] [c ptr] [w ptr] [map ptr] [second u64] [bias u64]] [
+      [s12 [[end u64]] [call la_edge] [q cap no c w map second bias]]
     ] [s13 ret [end no]]]
-    [other [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
+    [other [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64] [bias u64]] [
       [s14 [[jump bool]] [eq] [op [u64 '4']]]
-    ] [s15 if jump [jump [q cap pos c w map args]] [function [q cap pos c w map pc op args]]]]
-    [jump [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [args u64]] [
-      [s16 [[end u64]] [call la_edge] [q cap pos c w map args]]
+    ] [s15 if jump [jump [q cap pos c w map args bias]] [function [q cap pos c w map pc op args bias]]]]
+    [jump [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [args u64] [bias u64]] [
+      [s16 [[end u64]] [call la_edge] [q cap pos c w map args bias]]
     ] [s17 ret [end [u64 '0']]]]
-    [function [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
-      [s18 [[a u64] [count u64]] [call la_stage] [q cap pos c args]]
+    [function [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64] [bias u64]] [
+      [s18 [[a u64] [count u64]] [call la_stage] [q cap pos c args bias]]
       [s19 [[call bool]] [eq] [op [u64 '33']]]
-    ] [s20 if call [call [q cap a c w map pc count]] [return [q cap a count]]]]
-    [call [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [count u64]] [
+    ] [s20 if call [call [q cap a c w map pc count bias]] [return [q cap a count bias]]]]
+    [call [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [count u64] [bias u64]] [
       [s21 [[raw u64]] [call get_word] [c pc]]
       [s22 [[f u64]] [lsr] [raw [u8 '8']]]
       [s23 [[target u64]] [call elf_entry] [w map cap f]]
       [s24 [[locals u64]] [call nget] [w [u64 '7'] pc]]
       [s25 [[disp u64]] [mul] [locals [u64 '16']]]
-      [s26 [[a u64]] [call xbytes] [q cap pos [u128 '6052838190892974847'] [u64 '8']]]
-      [s27 [[b u64]] [call la_jump] [q cap a [u64 '4256']]]
+      [abi0 [[leaf bool]] [lt] [[u64 '0'] bias]]
+      [abi2 [[arch1 u128]] [select] [leaf [u128 '6052838190891860191'] [u128 '6052838190892974847']]]
+      [s26 [[a u64]] [call xbytes] [q cap pos arch1 [u64 '8']]]
+      [abi4 [[handler3 u64]] [add] [[u64 '4256'] bias]]
+      [s27 [[b u64]] [call la_jump] [q cap a handler3]]
       [s28 [[total u64]] [add] [locals count]]
-      [s29 [[field u64]] [call la_guard] [q cap b total]]
+      [s29 [[field u64]] [call la_guard] [q cap b total bias]]
       [s30 [[start u64]] [add] [field [u64 '8']]]
-      [s31 [[d u64]] [call xbytes] [q cap start [u128 '10448424766959267573'] [u64 '8']]]
+      [abi6 [[arch5 u128]] [select] [leaf [u128 '10448422357482613956'] [u128 '10448424766959267573']]]
+      [s31 [[d u64]] [call xbytes] [q cap start arch5 [u64 '8']]]
       [s32 [[e u64]] [call la_u32] [q cap d [u64 '10'] disp]]
-      [s33 [[g u64]] [call xbytes] [q cap e [u128 '2332689077'] [u64 '4']]]
-      [s34 [[h u64]] [call la_finish] [q cap g count]]
+      [abi8 [[arch7 u128]] [select] [leaf [u128 '2332688516'] [u128 '2332689077']]]
+      [s33 [[g u64]] [call xbytes] [q cap e arch7 [u64 '4']]]
+      [s34 [[h u64]] [call la_finish] [q cap g count bias]]
       [s35 [[end u64]] [call la_jump] [q cap h target]]
-      [s36 [[address u64]] [add] [[u64 '4194304'] end]]
-      [s37 [[wrote u64]] [call la_u32] [q cap field [u64 '11'] address]]
+      [s37 [[wrote u64]] [call la_resume] [q cap field end bias]]
       [s38 [[ok bool]] [eq] [wrote start]]
     ] [s39 if ok [done [end]] [bad []]]]
-    [return [[q ptr] [cap u64] [pos u64] [count u64]] [
-      [s40 [[a u64]] [call la_commit] [q cap pos count]]
-      [s41 [[end u64]] [call xbytes] [q cap a [u128 '66267275307625611581508829943'] [u64 '12']]]
+    [return [[q ptr] [cap u64] [pos u64] [count u64] [bias u64]] [
+      [s40 [[a u64]] [call la_commit] [q cap pos count bias]]
+      [abi9 [[leaf bool]] [lt] [[u64 '0'] bias]]
+      [abi11 [[arch10 u128]] [select] [leaf [u128 '66267275307625609172032176326'] [u128 '66267275307625611581508829943']]]
+      [s41 [[end u64]] [call xbytes] [q cap a arch10 [u64 '12']]]
     ] [s42 go [done [end]]]]
     [done [[end u64]] [
     ] [s43 ret [end [u64 '0']]]]
     [bad [] [
     ] [s44 ret [[u64 '67108865'] [u64 '0']]]]
   ]]
-  [fn la_scalar [ptr u64 u64 u64] [u64] la_scalar_contract [
-    [entry [[q ptr] [cap u64] [at u64] [op u64]] [
+  [fn la_scalar [ptr u64 u64 u64 u64] [u64] la_scalar_contract [
+    [entry [[q ptr] [cap u64] [at u64] [op u64] [bias u64]] [
       [s0 [[sum bool]] [eq] [op [u64 '8']]]
       [s1 [[sub bool]] [eq] [op [u64 '9']]]
       [s2 [[math bool]] [or] [sum sub]]
-    ] [s3 if math [math [q cap at sum]] [other [q cap at op]]]]
-    [math [[q ptr] [cap u64] [at u64] [sum bool]] [
+    ] [s3 if math [math [q cap at sum bias]] [other [q cap at op bias]]]]
+    [math [[q ptr] [cap u64] [at u64] [sum bool] [bias u64]] [
       [s4 [[bits u128]] [select] [sum [u128 '6052838187670241280'] [u128 '6052838186596499456']]]
       [s5 [[a u64]] [call xbytes] [q cap at bits [u64 '8']]]
-      [s6 [[end u64]] [call la_jump] [q cap a [u64 '4272']]]
+      [abi1 [[handler0 u64]] [add] [[u64 '4272'] bias]]
+      [s6 [[end u64]] [call la_jump] [q cap a handler0]]
     ] [s7 ret [end]]]
-    [other [[q ptr] [cap u64] [at u64] [op u64]] [
+    [other [[q ptr] [cap u64] [at u64] [op u64] [bias u64]] [
       [s8 [[shift bool]] [eq] [op [u64 '17']]]
-    ] [s9 if shift [shift [q cap at]] [compare [q cap at]]]]
-    [shift [[q ptr] [cap u64] [at u64]] [
+    ] [s9 if shift [shift [q cap at bias]] [compare [q cap at]]]]
+    [shift [[q ptr] [cap u64] [at u64] [bias u64]] [
       [s10 [[a u64]] [call xbytes] [q cap at [u128 '6052838188844613695'] [u64 '8']]]
-      [s11 [[b u64]] [call la_jump] [q cap a [u64 '4288']]]
+      [abi3 [[handler2 u64]] [add] [[u64 '4288'] bias]]
+      [s11 [[b u64]] [call la_jump] [q cap a handler2]]
       [s12 [[end u64]] [call xbytes] [q cap b [u128 '448865280'] [u64 '4']]]
     ] [s13 ret [end]]]
     [compare [[q ptr] [cap u64] [at u64]] [
       [s14 [[end u64]] [call xbytes] [q cap at [u128 '1918295813251989535'] [u64 '8']]]
     ] [s15 ret [end]]]
   ]]
-  [fn la_site [ptr u64 u64 ptr ptr ptr u64 u64] [u64 u64] la_site_contract [
-    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64]] [
-      [s0 [[a u64]] [call la_u32] [q cap pos [u64 '26'] pc]]
-      [s1 [[b u64]] [call xbytes] [q cap a [u128 '6052838182402130751'] [u64 '8']]]
-      [s2 [[start u64]] [call la_jump] [q cap b [u64 '4240']]]
+  [fn la_site [ptr u64 u64 ptr ptr ptr u64 u64 u64] [u64 u64] la_site_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [bias u64]] [
+      [abi0 [[leaf bool]] [lt] [[u64 '0'] bias]]
+      [abi2 [[arch1 u64]] [select] [leaf [u64 '12'] [u64 '26']]]
+      [s0 [[a u64]] [call la_u32] [q cap pos arch1 pc]]
+      [abi4 [[arch3 u128]] [select] [leaf [u128 '6052838182402130207'] [u128 '6052838182402130751']]]
+      [s1 [[b u64]] [call xbytes] [q cap a arch3 [u64 '8']]]
+      [abi6 [[handler5 u64]] [add] [[u64 '4240'] bias]]
+      [s2 [[start u64]] [call la_jump] [q cap b handler5]]
       [s3 [[args u64]] [call nget] [w [u64 '9'] pc]]
       [s4 [[term bool]] [le] [op [u64 '5']]]
       [s5 [[call bool]] [eq] [op [u64 '33']]]
       [s6 [[transfer bool]] [or] [term call]]
-    ] [s7 if transfer [transfer [q cap start c w map pc op args]] [scalar [q cap start c w pc op args]]]]
-    [transfer [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
-      [s8 [[end u64] [arm u64]] [call la_transfer] [q cap pos c w map pc op args]]
+    ] [s7 if transfer [transfer [q cap start c w map pc op args bias]] [scalar [q cap start c w pc op args bias]]]]
+    [transfer [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64] [bias u64]] [
+      [s8 [[end u64] [arm u64]] [call la_transfer] [q cap pos c w map pc op args bias]]
     ] [s9 ret [end arm]]]
-    [scalar [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [pc u64] [op u64] [args u64]] [
+    [scalar [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [pc u64] [op u64] [args u64] [bias u64]] [
       [s10 [[locals u64]] [call nget] [w [u64 '7'] pc]]
       [s11 [[next u64]] [add] [locals [u64 '1']]]
-      [s12 [[a u64]] [call la_guard] [q cap pos next]]
+      [s12 [[a u64]] [call la_guard] [q cap pos next bias]]
       [s13 [[left u64]] [call get_word] [c args]]
       [s14 [[second u64]] [call nadvance_tag] [args left]]
       [s15 [[right u64]] [call get_word] [c second]]
-      [s16 [[b u64]] [call la_operand] [q cap a c args left [u64 '0']]]
-      [s17 [[d u64]] [call la_operand] [q cap b c second right [u64 '1']]]
-      [s18 [[e u64]] [call la_scalar] [q cap d op]]
-      [s19 [[end u64]] [call xbytes] [q cap e [u128 '15060045098160979232'] [u64 '8']]]
+      [s16 [[b u64]] [call la_operand] [q cap a c args left [u64 '0'] bias]]
+      [s17 [[d u64]] [call la_operand] [q cap b c second right [u64 '1'] bias]]
+      [s18 [[e u64]] [call la_scalar] [q cap d op bias]]
+      [abi7 [[leaf bool]] [lt] [[u64 '0'] bias]]
+      [abi9 [[arch8 u128]] [select] [leaf [u128 '15060042688684326176'] [u128 '15060045098160979232']]]
+      [s19 [[end u64]] [call xbytes] [q cap e arch8 [u64 '8']]]
     ] [s20 ret [end [u64 '0']]]]
   ]]
   [fn cross_site [ptr u64 u64 ptr ptr ptr u64 u64 u64] [u64 u64] cross_site_contract [
@@ -975,10 +1094,13 @@
     [other [[q ptr] [cap u64] [at u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [id u64]] [
       [s10 [[a bool]] [eq] [id [u64 '41']]]
       [s11 [[s bool]] [eq] [id [u64 '51']]]
-      [s12 [[ok bool]] [or] [a s]]
-    ] [s13 if ok [aarch64 [q cap at c w map pc op]] [bad []]]]
-    [aarch64 [[q ptr] [cap u64] [at u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64]] [
-      [s14 [[end u64] [arm u64]] [call la_site] [q cap at c w map pc op]]
+      [s12 [[linux bool]] [or] [a s]]
+      [ab0 [[pe bool]] [eq] [id [u64 '70']]]
+      [ab1 [[ok bool]] [or] [linux pe]]
+      [ab2 [[bias u64]] [select] [pe [u64 '4096'] [u64 '0']]]
+    ] [s13 if ok [aarch64 [q cap at c w map pc op bias]] [bad []]]]
+    [aarch64 [[q ptr] [cap u64] [at u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [bias u64]] [
+      [s14 [[end u64] [arm u64]] [call la_site] [q cap at c w map pc op bias]]
     ] [s15 ret [end arm]]]
     [bad [] [
     ] [s16 ret [[u64 '67108865'] [u64 '0']]]]
@@ -1331,6 +1453,12 @@
   ]]
   [fn cross_adapter [ptr u64 u64 u64 u64] [bool] cross_adapter_contract [
     [entry [[q ptr] [data u64] [end u64] [target u64] [id u64]] [
+      [wa0 [[wa bool]] [eq] [id [u64 '70']]]
+    ] [wa1 if wa [armpe [q data end target]] [other [q data end target id]]]]
+    [armpe [[q ptr] [data u64] [end u64] [target u64]] [
+      [wa2 [[ok bool]] [call wa_adapter] [q data end target]]
+    ] [wa3 ret [ok]]]
+    [other [[q ptr] [data u64] [end u64] [target u64] [id u64]] [
       [s0 [[closed bool]] [le] [id [u64 '41']]]
     ] [s1 if closed [closed [q data end target id]] [streams [q data end target id]]]]
     [closed [[q ptr] [data u64] [end u64] [target u64] [id u64]] [
@@ -1373,7 +1501,9 @@
       [baseA [[abi u64]] [call stream_machine] [id]]
       [base1 [[pe bool]] [eq] [abi [u64 '52']]]
       [base2 [[first u64]] [select] [pe [u64 '9472'] [u64 '5376']]]
-      [base3 [[start u64]] [select] [stream first [u64 '4352']]]
+      [wa0 [[peArm bool]] [eq] [id [u64 '70']]]
+      [wa1 [[closed u64]] [select] [peArm [u64 '8448'] [u64 '4352']]]
+      [base3 [[start u64]] [select] [stream first closed]]
     ] [s3 go [next [c w map q cap id limit measure [u64 '0'] start]]]]
     [next [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [id u64] [limit u64] [measure bool] [k u64] [pos u64]] [
       [s4 [[more bool]] [lt] [k limit]]

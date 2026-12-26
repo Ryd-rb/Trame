@@ -1,0 +1,73 @@
+!s2 (name OrderSearch decls [
+ [fn ap_link b [p:m node] [
+  [if [not [ap_order p node]] [[return -]]]
+  [return [both [r_p_form p [r_p_at p node 1] 'v' 2] [r_p_form p [r_p_at p node 2] 'v' 2]]]
+ ]]
+ [fn ap_chains b [q:m hypotheses] [
+  [let p [getm q 0]] [let count [r_p_count p hypotheses]] [let linked -]
+  [for i 0 count [
+   [r_sc_tick q 1]
+   [let edge [r_p_at p hypotheses i]]
+   [if [not [ap_link p edge]] [[return -]]]
+   [if [not [r_p_equal p [r_p_at p edge 1] [r_p_at p edge 2]]] [[set linked +]]]
+  ]]
+  [return linked]
+ ]]
+ [fn ap_end u64 [p:m edge operand n] [
+  [let i [r_p_index p [r_p_at p [r_p_at p edge operand] 1]]]
+  [r_need [getm p 0] [lt i n] r_invalid 0 i 'free variable in order relation']
+  [return i]
+ ]]
+ [fn ap_cell u64 [n from to] [[return [mul 16 [add [mul from n] to]]]]]
+ [fn ap_connect v [q:m matrix:m n from to weight first] [
+  [let slot [ap_cell n from to]]
+  [if [le weight [get64 matrix slot]] [[ret]]]
+  [r_need [getm [getm q 0] 0] [or [ne from to] [eq weight 1]] r_unsupported 0 from 'strict cycle in order premises']
+  [put64 matrix slot weight] [put64 matrix [add slot 8] first] [ret]
+ ]]
+ [fn ap_closure m [q:m hypotheses n] [
+  [let p [getm q 0]] [let c [getm p 0]]
+  [r_sc_tick q [mul n [mul n n]]]
+  [let matrix [r_alloc c [mul 16 [mul n n]]]]
+  [for i 0 n [[put64 matrix [ap_cell n i i] 1]]]
+  [for h 0 [r_p_count p hypotheses] [
+   [let edge [r_p_at p hypotheses h]]
+   [let from [ap_end p edge 1 n]] [let to [ap_end p edge 2 n]]
+   [ap_connect q matrix n from to [select [r_p_form p edge 'lt' 3] 2 1] h]
+  ]]
+  [for k 0 n [
+   [for i 0 n [
+    [let start [ap_cell n i k]] [let left [get64 matrix start]]
+    [if [eq left 0] [[continue]]]
+    [for j 0 n [
+     [let right [get64 matrix [ap_cell n k j]]]
+     [if [ne right 0] [[ap_connect q matrix n i j [add [sub left 1] right] [get64 matrix [add start 8]]]]]
+    ]]
+   ]]
+  ]]
+  [return matrix]
+ ]]
+ [fn ap_chain u64 [q:m domains hypotheses goal matrix:m] [
+  [let p [getm q 0]] [let n [r_p_count p domains]]
+  [if [not [ap_link p goal]] [[return r_none]]]
+  [let from [ap_end p goal 1 n]] [let to [ap_end p goal 2 n]]
+  [let need [select [r_p_form p goal 'lt' 3] 2 1]]
+  [if [lt [get64 matrix [ap_cell n from to]] need] [[return r_none]]]
+  [let refsList [r_p_list p]] [let args [r_p_list p]] [let strength 1]
+  [for step 0 n [
+   [if [eq from to] [[break]]]
+   [r_sc_tick q 1]
+   [let index [get64 matrix [add [ap_cell n from to] 8]]]
+   [let edge [r_p_at p hypotheses index]]
+   [if [r_p_equal p goal edge] [[return [r_sc_hyp q domains hypotheses index]]]]
+   [if [r_p_form p edge 'lt' 3] [[set strength [add strength 1]]]]
+   [r_p_push p refsList [r_p_number p [r_sc_hyp q domains hypotheses index]]]
+   [r_p_push p args [r_p_text p '1']]
+   [set from [ap_end p edge 2 n]]
+  ]]
+  [if [or [ne from to] [lt strength need]] [[return r_none]]]
+  [let slack [r_decimal [getm p 0] [sub strength need]]]
+  [r_p_push p args [r_p_text p slack]] [drop slack]
+  [return [r_sc_emit q 'lin' refsList args domains hypotheses goal]]
+ ]]
+])

@@ -1,0 +1,36 @@
+!s1 (name Quartet entry main decls [
+  [fn sort4 [u64 u64 u64 u64] [u64 u64 u64 u64] ascending [
+    [start [[a u64] [b u64] [c u64] [d u64]] [
+      [first [[ab bool]] [le] [a b]]
+      [aLow [[u u64]] [select] [ab a b]]
+      [aHigh [[v u64]] [select] [ab b a]]
+      [second [[cd bool]] [lt] [c d]]
+      [cLow [[w u64]] [select] [cd c d]]
+      [cHigh [[x u64]] [select] [cd d c]]
+    ] [transpose go [merge [u w v x]]]]
+    [merge [[a u64] [b u64] [c u64] [d u64]] [
+      [lows [[ab bool]] [lt] [a b]]
+      [minimum [[lo u64]] [select] [ab a b]]
+      [next [[left u64]] [select] [ab b a]]
+      [highs [[cd bool]] [le] [c d]]
+      [prior [[right u64]] [select] [cd c d]]
+      [maximum [[hi u64]] [select] [cd d c]]
+      [inside [[smaller bool]] [lt] [left right]]
+      [earlier [[second u64]] [select] [smaller left right]]
+      [later [[third u64]] [select] [smaller right left]]
+    ] [report ret [lo second third hi]]]
+  ]]
+  [fn main [] [u32] sample [
+    [start [] [
+      [sort [[a u64] [b u64] [c u64] [d u64]] [call sort4] [[u64 '18446744073709551615'] [u64 '7'] [u64 '9223372036854775808'] [u64 '0']]]
+      [first [[p bool]] [eq] [a [u64 '0']]]
+      [second [[q bool]] [eq] [b [u64 '7']]]
+      [third [[r bool]] [eq] [c [u64 '9223372036854775808']]]
+      [fourth [[s bool]] [eq] [d [u64 '18446744073709551615']]]
+      [aCode [[one u32]] [select] [p [u32 '42'] [u32 '1']]]
+      [bCode [[two u32]] [select] [q one [u32 '2']]]
+      [cCode [[three u32]] [select] [r two [u32 '3']]]
+      [dCode [[answer u32]] [select] [s three [u32 '4']]]
+    ] [finish ret [answer]]]
+  ]]
+])

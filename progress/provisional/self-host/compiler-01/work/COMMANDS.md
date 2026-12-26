@@ -78,6 +78,7 @@ different tool installation and keeps its original reader and pins.
 
 | Historical producer or script | Trame entry | Required campaign examples |
 | --- | --- | --- |
+| [Closed Windows ARM64](WINDOWS-ARM.md) | `win-arm64-c/1` for closed scalar programs. PE32+ leaf, ExitProcess only. | [Private campaign](../../../../../bootstrap/verify/woa.trc); ARM64 PE simulation, platform and independent gates are distinct. |
 | [Snapshot index](SCAN.md) | `linux-x64-io/1`, `linux-arm64-io/1`, `windows-x64-io/1`: bounded byte scan and sorted flat file grants. | [Workloads](../../../../../bootstrap/verify/scans.trc); two clients, UTF-8, typed errors, raw prefixes. |
 | [Bounded stdin](STREAM.md) | `linux-x64-in/1`, `linux-arm64-in/1`, `windows-x64-in/1`: one borrowed byte stream, mode and decimal output. | [Workloads](../../../../../bootstrap/verify/streams.trc); ordered library, limits, refusals and raw output. |
 | [Closed Linux development](LINUX.md) | `linux-x64-c/1` or `linux-arm64-c/1` for one scalar module or an ordered descriptor. No installed product or independent verdict. | [Private producer group and explicit observations](../../../../../bootstrap/verify/CROSS.md); choose, bounds, faults, mutations and replays. |

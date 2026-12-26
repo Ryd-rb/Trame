@@ -1,0 +1,66 @@
+!s2 (name OrderInputs decls [
+ [const oo_limit 4194304]
+ [const oo_profile '!1 (format trame.order-semantics/1 profile trame.order/1 revision weak-orders-20261226-1 domain full-typed-integer signedUnsignedWidths [8 16 32 64] abstraction complete-ordered-partitions provenance original-inputs kernel trame.derivation/1 evidence unique-sequents/1 result non-releasing)']
+ [fn oo_new m [c:m] [
+  [let s [r_refs c 20]] [putm s 0 c] [let math [r_refs c 4]] [putm math 0 c] [putm math 3 [r_alloc c [mul 4 r_big_stride]]] [putm s 1 math]
+  [putm s 9 [r_refvec c 0 8]] [putm s 6 [r_alloc c 64]] [putm s 8 [r_alloc c 32]] [putm s 16 [r_alloc c 8]] [put64 [getm s 16] 0 r_none]
+  [putm s 4 [r_buffer c 4096 oo_limit]] [r_buffer_text c [getm s 4] '!1 ['] [putm s 5 [r_buffer c 8192 oo_limit]] [r_buffer_text c [getm s 5] '!1 (format trame.order-scope/1 profile weak-orders-20261226-1 sites [']
+  [putm s 19 [r_refvec c 0 128]] [return s]
+ ]]
+ [fn oo_integer b [type] [[return [either [both [ge type 3] [le type 6]] [both [ge type 8] [le type 11]]]]]]
+ [fn oo_string v [c:m p:m node] [[r_need c [both [eq [r_node_get p node 0] r_string] [eq [r_node_get p node 24] 1]] r_invalid 0 0 'order: fixed result must be canonical quoted decimal'] [ret]]]
+ [fn oo_contracts v [s:m raw:m] [
+  [let c [getm s 0]] [let program [getm s 2]] [let p [r_parse_record c raw 0]] [let root [r_root p]] [r_m1_fields c p root 'format functions']
+  [r_need c [r_bytes_equal [r_text p [r_field p root 'format']] 'trame.order/1'] r_invalid 0 0 'order: expected trame.order/1 contract'] [let rows [r_field p root 'functions']] [r_list_node p rows]
+  [let count [r_refvec_len [getm program 4]]] [ao_need s [both [gt count 0] [le count 32]] 'order: function budget is1..32'] [r_need c [eq [r_node_get p rows 48] count] r_invalid 0 0 'order: every function must be contracted in actual source order']
+  [putm s 3 [r_refs c count]] [putm s 15 [r_alloc c count]] [let orderCount 0]
+  [for fi 0 count [
+   [let f [r_function program fi]] [let row [r_child p rows fi]] [r_arity p row 3] [r_need c [both [r_bytes_equal [r_text p [r_child p row 0]] [getm f 1]] [r_bytes_equal [r_text p [r_child p row 1]] [getm f 2]]] r_invalid 0 fi 'order: function/contract name or order differs']
+   [let rule [r_child p row 2]] [let info [r_refs c 2]] [let fields [r_alloc c 32]] [putm info 0 fields] [putm [getm s 3] fi info] [let inputs [getm f 3]] [let outputs [getm f 4]] [let n [div [len inputs] 8]] [put64 fields 8 n]
+   [let kind r_none] [if [eq [r_node_get p rule 0] r_string] [[r_need c [r_bytes_equal [r_text p rule] 'sorted'] r_invalid 0 fi 'order: unknown order claim'] [set kind 0]] [
+    [r_arity p rule 2] [let tag [r_text p [r_child p rule 0]]] [if [r_bytes_equal tag 'rank'] [[set kind 1] [put64 fields 24 [r_uint p [r_child p rule 1]]]] [
+     [r_need c [r_bytes_equal tag 'constant'] r_invalid 0 fi 'order: unknown rank/constant claim'] [set kind 2] [oo_string c p [r_child p rule 1]] [putm info 1 [ao_parse s [r_text p [r_child p rule 1]]]]
+    ]]
+   ]] [put64 fields 0 kind]
+   [if [eq kind 2] [
+    [r_need c [both [eq n 0] [both [eq [len outputs] 8] [eq [get64 outputs 0] 5]]] r_invalid 0 fi 'order: constant wrapper must be []->[u32]'] [r_need c [both [eq [get64 [getm s 16] 0] r_none] [eq fi [get64 [getm program 6] 0]]] r_invalid 0 fi 'order: only the unique no-input entry may have a constant claim'] [put64 [getm s 16] 0 fi]
+    [let full [ao_full s 5]] [r_need c [both [ao_le s [getm full 0] [getm info 1]] [ao_le s [getm info 1] [getm full 1]]] r_invalid 0 fi 'order: fixed u32 claim escapes its type'] [ao_drop full] [put64 fields 16 5]
+   ] [
+    [ao_need s [both [ge n 2] [le n 4]] 'order: supported input arity is2..4'] [let type [get64 inputs 0]] [ao_need s [oo_integer type] 'order: integer widths through64 only'] [put64 fields 16 type]
+    [for i 0 n [[r_need c [eq [get64 inputs [mul i 8]] type] r_invalid 0 fi 'order: all inputs must share one integer type']]]
+    [r_need c [eq [div [len outputs] 8] [select [eq kind 0] n 1]] r_invalid 0 fi 'order: output arity differs from sorted/rank claim'] [for i 0 [div [len outputs] 8] [[r_need c [eq [get64 outputs [mul i 8]] type] r_invalid 0 fi 'order: outputs must have the exact input type']]]
+    [if [eq kind 1] [[r_need c [lt [get64 fields 24] n] r_invalid 0 fi 'order: rank is outside the original input tuple']]] [set orderCount [add orderCount 1]]
+   ]]
+  ]] [ao_need s [gt orderCount 0] 'order: at least one order function is required'] [r_parser_drop p] [ret]
+ ]]
+ [fn oo_graph v [s:m fi bi marks:m depth] [
+  [ao_need s [lt depth 64] 'order: CFG depth budget exhausted'] [ao_need s [ne [get8 marks bi] 1] 'order: cyclic CFG is outside the acyclic profile'] [if [eq [get8 marks bi] 2] [[ret]]] [put8 marks bi 1]
+  [let f [r_function [getm s 2] fi]] [let block [r_block [getm s 2] f bi]] [let instructions [getm block 3]] [let term [r_refvec_get [getm s 0] instructions [sub [r_refvec_len instructions] 1]]]
+  [for arm 0 [r_refvec_len [getm term 4]] [[let edge [r_refvec_get [getm s 0] [getm term 4] arm]] [oo_graph s fi [get64 [getm edge 0] 0] marks [add depth 1]]]] [put8 marks bi 2] [ret]
+ ]]
+ [fn oo_static v [s:m] [
+  [let c [getm s 0]] [let program [getm s 2]] [let total 0] [ao_need s [eq [r_refvec_len [getm program 3]] 1] 'order: one original module only'] [let module [r_refvec_get c [getm program 3] 0]] [let p [getm module 1]] [let decls [r_field p [r_root p] 'decls']]
+  [r_need c [eq [r_node_get p decls 48] [r_refvec_len [getm program 4]]] r_unsupported 0 0 'order: no imports, statics or extra declarations'] [for i 0 [r_node_get p decls 48] [[ao_need s [r_bytes_equal [r_text p [r_child p [r_child p decls i] 0]] 'fn'] 'order: every declaration must be a defined pure function']]]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]] [let fields [getm [getm [getm s 3] fi] 0]] [let wrapper [eq [get64 fields 0] 2]] [let blocks [r_refvec_len [getm f 6]]] [ao_need s [le blocks 64] 'order:64 block budget exhausted'] [if wrapper [[ao_need s [eq blocks 1] 'order: wrapper must be one block']]]
+   [let marks [r_alloc c blocks]] [for bi 0 blocks [[oo_graph s fi bi marks 0]]] [drop marks]
+   [for bi 0 blocks [
+    [let block [r_block program f bi]] [ao_need s [le [get64 [getm block 0] r_block_registers] 256] 'order:256 local budget exhausted'] [let inputs2 [getm block 2]] [for i 0 [div [len inputs2] 8] [[let t [get64 inputs2 [mul i 8]]] [ao_need s [either [eq t 1] [both [oo_integer t] [either wrapper [eq t [get64 fields 16]]]]] 'order: block parameter type is outside the input-provenance profile']]] [let instructions [getm block 3]]
+    [for ii 0 [r_refvec_len instructions] [
+     [set total [add total 1]] [ao_need s [le total 8192] 'order:8192 instruction budget exhausted'] [let ins [r_refvec_get c instructions ii]] [let meta [getm ins 0]] [let op [get64 meta r_ins_opcode]]
+     [let allowed [either [both [ge op 23] [le op 26]] [either [eq op 3] [both [not wrapper] [either [eq op 4] [eq op 5]]]]]] [if wrapper [[set allowed [either allowed [eq op 33]]]]] [ao_need s allowed 'order: only comparison/select/transfers or wrapper direct calls supported']
+     [if [eq op 33] [[let callee [get64 meta r_ins_qualifier]] [ao_need s [ne [get64 [getm [getm [getm s 3] callee] 0] 0] 2] 'order: wrapper may call only checked order functions, not itself']]]
+     [if [both [ge op 23] [le op 25]] [[let type [r_argument_type ins 0]] [ao_need s [either [oo_integer type] [both wrapper [both [eq op 24] [eq type 1]]]] 'order: comparisons require input-derived words']]]
+     [let args [getm ins 3]] [for i 0 [div [len args] 32] [[let type [get64 args [mul i 32]]] [ao_need s [either [oo_integer type] [eq type 1]] 'order: unsupported scalar type'] [if [not wrapper] [[ao_need s [ne [get64 args [add [mul i 32] 8]] r_none] 'order: scalar constants forbidden in order functions']]]]]
+     [for arm 0 [r_refvec_len [getm ins 4]] [[let edge [r_refvec_get c [getm ins 4] arm]] [let args2 [getm edge 1]] [for i 0 [div [len args2] 32] [[ao_need s [ne [get64 args2 [add [mul i 32] 8]] r_none] 'order: scalar constants forbidden on edges']]]]]
+     [let out [getm s 5]] [r_buffer_text c out ' ['] [r_buffer_nat c out fi] [r_buffer_byte c out 32] [r_buffer_nat c out bi] [r_buffer_byte c out 32] [r_buffer_nat c out ii] [r_buffer_byte c out 32] [r_buffer_nat c out [get64 meta r_ins_word]] [r_buffer_byte c out 32] [r_buffer_nat c out op] [r_buffer_byte c out 93]
+    ]]
+   ]]
+  ]] [putm s 11 [r_alloc c [div [len [getm program 8]] 8]]] [ret]
+ ]]
+ [fn oo_decode v [s:m source:m contract:m] [[let c [getm s 0]] [ao_need s [both [ge [len source] 4] [eq [compare source 0 '!s1' 0 3] [cast i64 0]]] 'order: original !s1 source required'] [let lengths [r_alloc c 8]] [put64 lengths 0 [len source]] [putm s 12 lengths] [putm s 2 [r_source_decode c source lengths]] [oo_contracts s contract] [oo_static s] [ret]]]
+ [fn oo_load m [c:m source:m contract:m product:m runtime:m] [
+  [let s [oo_new c]] [let raw [ao_capture s source 'source' oo_limit]] [let spec [ao_capture s contract 'contract' oo_limit]] [oo_decode s raw spec] [let image [ao_capture s runtime 'checker-runtime' 134217728]]
+  [if [not [r_bytes_equal product '-']] [[ao_need s [ne [get64 [getm s 16] 0] r_none] 'order: native package needs the closed constant wrapper entry'] [putm s 10 [r_package_read c product]] [let options [r_refs c 7]] [putm options 0 'windows-x64'] [putm options 1 source] [putm options 2 product] [let checked [r_source_bound c options]] [drop options] [r_package_revalidate c [getm s 10]]]] [ao_revalidate s] [return s]
+ ]]
+])
