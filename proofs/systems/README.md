@@ -277,6 +277,12 @@ proof. Run `handoff-parallel` separately: it compares simultaneous edits
 against clean builds, changes a live job during a build and retries from
 the interrupted directory.
 
+For either kind of edit, the driver hashes the prior derivation before
+replacing an equal-length problem binding in its private read buffer.
+A different length requires fresh storage. The files in the prior build
+are never edited. The driver drops these file buffers before running the
+kernel or falling back to full search, including on malformed hints.
+
 ### Proof writer limits
 
 Within one full search, the writer indexes the **complete** canonical sequent:

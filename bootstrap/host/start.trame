@@ -39,6 +39,7 @@
   [const host_MEM 3]
   [const host_METHODS 16]
   [const host_MODULES 45]
+  [const host_NAME_MASK 68]
   [const host_NAMES 15]
   [const host_OFFSET 4]
   [const host_OUTARGS 26]
@@ -413,7 +414,7 @@
       [set hash [mulw [xor hash [seed_rb [add p i]]] 16777619]]
       [set i [add i 1]]
     ]]
-    [return [add [seed_state host_NAMES] [mul [and hash 131071] 8]]]
+    [return [add [seed_state host_NAMES] [mul [and hash [seed_state host_NAME_MASK]] 8]]]
   ]]
   [fn seed_lookup u64 [t] [
     [let at [seed_rq [seed_find_key t]]]
@@ -2032,6 +2033,13 @@
     [seed_section [add h 320] key_2e_data data extent 0 0xc0000080]
     [ret]
   ]]
+  [fn seed_name_buckets u64 [used] [
+    [let buckets 256]
+    [while [and [lt buckets 131072] [lt [mul buckets 16] used]] [
+      [set buckets [mul buckets 2]]
+    ]]
+    [return buckets]
+  ]]
   [fn seed_boot_emit u64 [used cap] [
     [let small [eq cap 0x6000000]]
     [seed_require_seed [and [and [and [ge used 4096] [le used 0x2000000]] [eq [and used 7] 0]] [or small [eq cap 0x20000000]]] 80]
@@ -2049,7 +2057,9 @@
     [seed_set host_TOP used]
     [seed_set host_PC 4096]
     [seed_set host_RC 16]
-    [seed_set host_NAMES [seed_reserve 0x100000]]
+    [let buckets [seed_name_buckets used]]
+    [seed_set host_NAME_MASK [sub buckets 1]]
+    [seed_set host_NAMES [seed_reserve [mul buckets 8]]]
     [seed_set host_LOCALS [seed_reserve [mul 512 24]]]
     [seed_read_packet used]
     [seed_methods]

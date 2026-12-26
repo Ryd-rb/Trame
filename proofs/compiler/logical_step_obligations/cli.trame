@@ -1,0 +1,37 @@
+!s2 (name LogicalStepCLI decls [
+ [fn ls_files v [c:m artifacts:m directory:m generate:b] [
+  [if generate [[r_fresh_directory c directory]]]
+  [let names [r_refs c [r_refvec_len artifacts]]]
+  [for i 0 [r_refvec_len artifacts] [
+   [let row [r_refvec_get c artifacts i]] [putm names i [getm row 1]]
+   [let path [r_path_join c directory [getm row 1]]]
+   [if generate [[r_file_write c path [getm row 2]]]]
+   [let actual [r_file_read c path 67108864]] [r_compare_bytes c [getm row 2] actual [getm row 0]] [drop actual] [drop path]
+  ]]
+  [let entries [os_list directory 16384]] [ss_need c [both [ne entries nil] [eq [len entries] [len names]]] 'logical bundle directory is not closed']
+  [let expected [r_map c [len names]]]
+  [for i 0 [len names] [[let added [r_map_insert c expected [getm names i] 1]]]]
+  [for i 0 [len entries] [[ss_need c [ne [r_map_find c expected [getm entries i]] r_none] 'logical bundle contains extra or renamed member']]]
+  [ret]
+ ]]
+ [fn ls_cli v [c:m] [
+  [if [both [eq [os_argc] 3] [r_bytes_equal [os_arg 1] 'dependencies']] [[ls_make_dependencies c [os_arg 2]] [ret]]]
+  [ss_need c [ge [os_argc] 2] 'logical_steps requires command'] [let mode [os_arg 1]]
+  [let pilot [either [r_bytes_equal mode 'pilot-generate'] [r_bytes_equal mode 'pilot-compare']]]
+  [let generate [either [r_bytes_equal mode 'generate'] [r_bytes_equal mode 'pilot-generate']]]
+  [ss_need c [either pilot [either generate [r_bytes_equal mode 'compare']]] 'unknown logical step command']
+  [ss_need c [eq [os_argc] [select pilot 5 6]] 'logical_steps generate|compare MANIFEST CODE DEPENDENCIES DIRECTORY; pilot-* MANIFEST DEPENDENCIES DIRECTORY']
+  [let frozen [r_read_frozen c [os_arg 2]]] [let root [r_path_parent c [os_arg 2]]]
+  [let dependencies [r_file_read c [os_arg [select pilot 3 4]] 4194304]] [let runtime [ls_capture c root dependencies]]
+  [let code [getm [getm frozen 3] 8]] [if [not pilot] [[set code [r_file_read c [os_arg 3] 4194304]]]]
+  [let tool [r_file_read c [os_arg 0] 33554432]]
+  [let artifacts [ls_bundle c frozen code dependencies tool runtime pilot]]
+  [ls_files c artifacts [os_arg [select pilot 4 5]] generate]
+  [r_write_text c 1 '!1 (format trame.logical-step-result/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'stdout flush failed'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let caught [r_refs c 1]] [attempt [ls_cli c] caught]
+  [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]] [return 2]]]
+  [return 0]
+ ]]
+])

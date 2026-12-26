@@ -6,8 +6,24 @@
   [import xpatch procedure xpatch_contract]
   [import win_root procedure win_root_contract]
   [import win_api procedure win_api_contract]
-  [fn win_pure [ptr u64 u64] [bool] win_pure_contract [
-    [entry [[q ptr] [cap u64] [entry u64]] [
+  [fn native_reset [ptr u64 u64 bool] [u64] native_reset_contract [
+    [entry [[q ptr] [cap u64] [r u64] [linux bool]] [
+    ] [s0 if linux [linux [q cap r]] [windows [q cap r]]]]
+    [linux [[q ptr] [cap u64] [r u64]] [
+      [s1 [[begin u64]] [call xbytes] [q cap r [u128 '3716237983192405344195153225'] [u64 '12']]]
+      [s2 [[end u64]] [call xbytes] [q cap begin [u128 '999624263309232540285575405527631034'] [u64 '15']]]
+      [s3 [[next u64]] [call xbranch] [q cap end [u64 '34063'] [u64 '12080']]]
+    ] [s4 ret [next]]]
+    [windows [[q ptr] [cap u64] [r u64]] [
+      [decommit0 [[decommit0 u64]] [call xbytes] [q cap r [u128 '3716237982904174968040295753'] [u64 '12']]]
+      [decommit1 [[decommit1 u64]] [call xbytes] [q cap decommit0 [u128 '1073788993'] [u64 '6']]]
+      [decommit2 [[decommit2 u64]] [call win_api] [q cap decommit1 [u64 '18']]]
+      [decommit3 [[decommit3 u64]] [call xbytes] [q cap decommit2 [u128 '49285'] [u64 '2']]]
+      [decommit4 [[s u64]] [call xbranch] [q cap decommit3 [u64 '33807'] [u64 '12080']]]
+    ] [s5 ret [s]]]
+  ]]
+  [fn native_pure [ptr u64 u64 bool] [bool] native_pure_contract [
+    [entry [[q ptr] [cap u64] [entry u64] [linux bool]] [
       [s0 [[a u64]] [call xbytes] [q cap [u64 '11264'] [u128 '302231526540447891950409'] [u64 '11']]]
       [s1 [[b u64]] [call xbranch] [q cap a [u64 '34575'] [u64 '12064']]]
       [s2 [[c u64]] [call xbytes] [q cap b [u128 '18517254964667321161'] [u64 '11']]]
@@ -25,11 +41,7 @@
       [s14 [[o u64]] [call xbytes] [q cap n [u128 '255466197738059066833201971132576008521'] [u64 '16']]]
       [s15 [[p u64]] [call xbytes] [q cap o [u128 '1296608530566212357823367497'] [u64 '14']]]
       [s16 [[r u64]] [call xbytes] [q cap p [u128 '91694332867912752038035310409'] [u64 '13']]]
-      [decommit0 [[decommit0 u64]] [call xbytes] [q cap r [u128 '3716237982904174968040295753'] [u64 '12']]]
-      [decommit1 [[decommit1 u64]] [call xbytes] [q cap decommit0 [u128 '1073788993'] [u64 '6']]]
-      [decommit2 [[decommit2 u64]] [call win_api] [q cap decommit1 [u64 '18']]]
-      [decommit3 [[decommit3 u64]] [call xbytes] [q cap decommit2 [u128 '49285'] [u64 '2']]]
-      [decommit4 [[s u64]] [call xbranch] [q cap decommit3 [u64 '33807'] [u64 '12080']]]
+      [decommit [[s u64]] [call native_reset] [q cap r linux]]
       [s18 [[t u64]] [call xbytes] [q cap s [u128 '1168957201585146982534477'] [u64 '10']]]
       [s19 [[loop u64]] [call xbytes] [q cap t [u128 '950104525490416264908105'] [u64 '10']]]
       [s20 [[u u64]] [call xbytes] [q cap loop [u128 '655657634660559884961616281649'] [u64 '13']]]
@@ -77,15 +89,15 @@
       [s20 [[ok bool]] [le] [end [u64 '13312']]]
     ] [s21 ret [ok]]]
   ]]
-  [fn win_invoke [ptr u64 u64 bool] [bool] win_invoke_contract [
-    [entry [[q ptr] [cap u64] [entry u64] [files bool]] [
-    ] [s0 if files [files [q cap entry]] [console [q cap]]]]
+  [fn native_invoke [ptr u64 u64 bool bool] [bool] native_invoke_contract [
+    [entry [[q ptr] [cap u64] [entry u64] [files bool] [linux bool]] [
+    ] [s0 if files [files [q cap entry linux]] [console [q cap]]]]
     [console [[q ptr] [cap u64]] [
       [s1 [[a u64]] [call xbytes] [q cap [u64 '12544'] [u128 '1465'] [u64 '5']]]
       [s2 [[b u64]] [call xbranch] [q cap a [u64 '233'] [u64 '12048']]]
     ] [s3 ret [[bool +]]]]
-    [files [[q ptr] [cap u64] [entry u64]] [
-      [s4 [[pure bool]] [call win_pure] [q cap entry]]
+    [files [[q ptr] [cap u64] [entry u64] [linux bool]] [
+      [s4 [[pure bool]] [call native_pure] [q cap entry linux]]
       [s5 [[finish bool]] [call win_finish] [q cap]]
       [s6 [[valid bool]] [and] [pure finish]]
       [s7 [[a u64]] [call xbytes] [q cap [u64 '12544'] [u128 '679444545'] [u64 '5']]]
@@ -107,5 +119,10 @@
       [s23 [[ok bool]] [le] [end [u64 '12800']]]
       [s24 [[result bool]] [and] [valid ok]]
     ] [s25 ret [result]]]
+  ]]
+  [fn win_invoke [ptr u64 u64 bool] [bool] win_invoke_contract [
+    [entry [[q ptr] [cap u64] [entry u64] [files bool]] [
+      [s0 [[ok bool]] [call native_invoke] [q cap entry files [bool -]]]
+    ] [s1 ret [ok]]]
   ]]
 ])

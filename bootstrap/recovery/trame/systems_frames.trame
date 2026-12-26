@@ -13,8 +13,9 @@
   [let cost [r_s_tuple_bytes machine arguments]]
   [r_need c [le cost [div [sub [get64 limits 8] [get64 state 16]] 2]] r_unsupported function 0 'systems active value byte capacity exhausted']
   [let root [both [eq [get64 [getm task 0] 0] 0] [eq [r_refvec_len frames] 0]]]
-  [let frame [r_refs c 3]] [let fields [r_alloc c 64]] [let id [get64 state 8]] [put64 state 8 [add id 1]]
+  [let frame [r_refs c 3]] [let fields [r_alloc c 80]] [let id [get64 state 8]] [put64 state 8 [add id 1]]
   [put64 fields 0 id] [put64 fields 8 function] [put64 fields 32 count] [put64 fields 48 cost] [put64 fields 56 cost]
+  [put64 fields r_s_stack_head r_none] [put64 fields r_s_stack_tail r_none]
   [putm frame 0 fields] [let locals [r_buffer c [len arguments] [mul [get64 limits 32] 24]]]
   [r_buffer_bytes c locals arguments 0 [len arguments]] [putm frame 1 locals] [putm frame 2 [r_bytes_copy c arguments 0 [len arguments]]]
   [let policy [r_s_policy machine function]]
@@ -106,13 +107,16 @@
    [if [ne task_id 0] [[set to_kind r_sh_completion] [set to task_id]]]
   ]]
   [let memory [getm machine 3]] [let objects [getm memory 2]]
-  [for allocation 0 [r_refvec_len objects] [
+  [let cursor [get64 fields r_s_stack_head]]
+  [while [ne cursor r_none] [
+   [let allocation cursor]
    [let object [r_refvec_get c objects allocation]] [let metadata [getm object 0]]
-   [if [both [ne [get64 metadata 24] 0] [both [eq [get64 metadata 0] r_so_stack] [eq [get64 metadata 40] id]]] [
+   [if [ne [get64 metadata 24] 0] [
     [if [r_s_frame_reference machine allocation id returned] [[r_s_fault c 'lifetime' allocation 0 'frame allocation reference escapes return']]]
     [if [ne [getm machine 13] nil] [[let effect [r_s_effect machine [or r_s_stack r_s_free] allocation 0 [len [getm object 1]] r_none 0]]]]
     [r_s_retire memory allocation r_sh_frame id]
    ]]
+   [set cursor [get64 metadata r_s_stack_next]]
   ]]
   [let policy [r_s_policy machine [get64 fields 8]]]
   [if root [
