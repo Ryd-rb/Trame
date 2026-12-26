@@ -1,0 +1,28 @@
+!s1 (name Balances entry recover decls [
+  [fn combine [i32 i32] [i64 i64] pair [
+    [start [[left i32] [right i32]] [
+      [first [[a i64]] [cast i64] [left]]
+      [second [[b i64]] [cast i64] [right]]
+      [net [[delta i64]] [sub] [a b]]
+      [total [[sum i64]] [add] [a b]]
+    ] [move go [report [sum delta]]]]
+    [report [[first i64] [second i64]] [] [done ret [first second]]]
+  ]]
+  [fn cancel [i64] [i64] zero [
+    [start [[value i64]] [
+      [test [[negative bool]] [lt] [value [i64 '0']]]
+    ] [choose if negative [debit [value]] [credit [value]]]]
+    [debit [[x i64]] [
+      [reverseDebit [[balance i64]] [sub] [x x]]
+    ] [settle ret [balance]]]
+    [credit [[y i64]] [
+      [reverse [[balance i64]] [sub] [y y]]
+    ] [close ret [balance]]]
+  ]]
+  [fn recover [i32 i32] [i64] twice [
+    [start [[left i32] [right i32]] [
+      [read [[sum i64] [delta i64]] [call combine] [left right]]
+      [rebuild [[answer i64]] [sub] [sum delta]]
+    ] [done ret [answer]]]
+  ]]
+])

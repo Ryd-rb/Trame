@@ -1,0 +1,73 @@
+!s2 (name ArithmeticAffineGoals decls [
+ [fn a2_write_expression v [s:m out:m e:m shift] [
+  [let c [getm s 0]] [let opened 0] [let n [sub [len e] 1]]
+  [for i 0 n [
+   [let coefficient [getm e [add i 1]]] [if [ne [r_big_used coefficient 0] 0] [
+    [r_buffer_text c out '[add [mul '] [ao_z s out coefficient] [r_buffer_text c out ' [v '] [r_buffer_nat c out [add shift [sub [sub n i] 1]]] [r_buffer_text c out ']] '] [set opened [add opened 1]]
+   ]]
+  ]] [ao_z s out [getm e 0]] [for i 0 opened [[r_buffer_byte c out 93]]] [ret]
+ ]]
+ [fn a2_write_variable v [s:m out:m index] [[r_buffer_text [getm s 0] out '[v '] [r_buffer_nat [getm s 0] out index] [r_buffer_byte [getm s 0] out 93] [ret]]]
+ [fn a2_context v [s:m out:m domains:m extra:m] [
+  [let c [getm s 0]] [let shift [select [eq extra nil] 0 1]] [let n [len domains]] [r_buffer_text c out '[[']
+  [for i 0 [add n shift] [[if [gt i 0] [[r_buffer_byte c out 32]]] [r_buffer_text c out 'Int']]] [r_buffer_text c out '] [']
+  [for i 0 n [
+   [if [gt i 0] [[r_buffer_byte c out 32]]] [let range [getm domains i]] [let index [add shift [sub [sub n i] 1]]]
+   [r_buffer_text c out '[le '] [ao_z s out [getm range 0]] [r_buffer_byte c out 32] [a2_write_variable s out index] [r_buffer_text c out '] [le '] [a2_write_variable s out index] [r_buffer_byte c out 32] [ao_z s out [getm range 1]] [r_buffer_byte c out 93]
+  ]]
+  [if [ne extra nil] [[if [gt n 0] [[r_buffer_byte c out 32]]] [ao_local_bounds s out extra '[v 0]']]] [r_buffer_text c out '] '] [ret]
+ ]]
+ [fn a2_equality v [s:m out:m left:m right:m shift] [
+  [let c [getm s 0]] [r_buffer_text c out '[and [le '] [a2_write_expression s out left shift] [r_buffer_byte c out 32] [a2_write_expression s out right shift]
+  [r_buffer_text c out '] [le '] [a2_write_expression s out right shift] [r_buffer_byte c out 32] [a2_write_expression s out left shift] [r_buffer_text c out ']]'] [ret]
+ ]]
+ [fn a2_bound_goal v [s:m e:m range:m domains:m kind:m] [
+  [ao_goal_begin s kind] [let c [getm s 0]] [let out [getm s 4]] [a2_context s out domains nil] [r_buffer_text c out '[and [le '] [ao_z s out [getm range 0]]
+  [r_buffer_byte c out 32] [a2_write_expression s out e 0] [r_buffer_text c out '] [le '] [a2_write_expression s out e 0] [r_buffer_byte c out 32] [ao_z s out [getm range 1]] [r_buffer_text c out ']]]'] [ao_goal_end s] [ret]
+ ]]
+ [fn a2_transfer_goal v [s:m op a:m b:m result:m domains:m] [
+  [let c [getm s 0]] [let source [r_buffer c 256 32768]] [r_buffer_byte c source 91] [r_buffer_text c source [select [eq op 8] 'add' [select [eq op 9] 'sub' 'mul']]] [r_buffer_byte c source 32]
+  [a2_write_expression s source a 0] [r_buffer_byte c source 32] [a2_write_expression s source b 0] [r_buffer_byte c source 93] [let raw [r_buffer_finish c source]]
+  [ao_goal_begin s 'affine-source-transfer'] [let out [getm s 4]] [a2_context s out domains nil] [r_buffer_text c out '[and [le '] [r_buffer_text c out raw] [r_buffer_byte c out 32] [a2_write_expression s out result 0]
+  [r_buffer_text c out '] [le '] [a2_write_expression s out result 0] [r_buffer_byte c out 32] [r_buffer_text c out raw] [r_buffer_text c out ']]]'] [ao_goal_end s] [drop raw] [ret]
+ ]]
+ [fn a2_call_goal v [s:m formula:m arguments:m result:m domains:m] [
+  [let c [getm s 0]] [let out [getm s 4]] [let source [r_buffer c 256 32768]] [let count 0]
+  [for i 0 [len arguments] [[let coefficient [getm formula [add i 1]]] [if [ne [r_big_used coefficient 0] 0] [
+   [r_buffer_text c source '[add [mul '] [ao_z s source coefficient] [r_buffer_byte c source 32] [a2_write_expression s source [getm [getm arguments i] 1] 0] [r_buffer_text c source '] '] [set count [add count 1]]
+  ]]]]
+  [ao_z s source [getm formula 0]] [for i 0 count [[r_buffer_byte c source 93]]] [let raw [r_buffer_finish c source]]
+  [ao_goal_begin s 'affine-derived-call-substitution'] [a2_context s out domains nil] [r_buffer_text c out '[and [le '] [r_buffer_text c out raw] [r_buffer_byte c out 32] [a2_write_expression s out result 0]
+  [r_buffer_text c out '] [le '] [a2_write_expression s out result 0] [r_buffer_byte c out 32] [r_buffer_text c out raw] [r_buffer_text c out ']]]'] [ao_goal_end s] [drop raw] [ret]
+ ]]
+ [fn a2_return_goal b [s:m actual:m expected:m domains:m] [
+  [let c [getm s 0]] [let out [getm s 4]] [let expression [getm actual 1]] [ao_goal_begin s 'affine-exact-return'] [let valid -]
+  [if [ne expression nil] [
+   [a2_context s out domains nil] [a2_equality s out expression expected 0] [r_buffer_byte c out 93]
+   [let difference [a2_sum s expression expected +]] [let bound [a2_expression_range s difference domains 12]] [let zero [ao_small s 0]]
+   [set valid [both [ao_eq s [getm bound 0] zero] [ao_eq s [getm bound 1] zero]]] [drop zero] [ao_drop bound] [a2_expression_drop difference]
+  ] [
+   [a2_context s out domains [getm actual 0]] [r_buffer_text c out '[and [le [v 0] '] [a2_write_expression s out expected 1] [r_buffer_text c out '] [le '] [a2_write_expression s out expected 1] [r_buffer_text c out ' [v 0]]]]']
+  ]]
+  [ao_goal_end s] [if [not valid] [[put64 [getm s 6] 24 1]]] [return valid]
+ ]]
+ [fn a2_word_goal v [s:m bits:m type] [
+  [a2_require_bits s bits type]
+  [let width [get64 bits 16]] [let mask [a2_word_mask width]] [let sign [shl 1 [sub width 1]]] [let fixed [or [get64 bits 0] [get64 bits 8]]]
+  [if [both [r_type_signed type] [eq [and fixed sign] 0]] [[ret]]]
+  [let bound [a2_bits_range s bits type]] [let free [r_p_word_integer [getm s 1] [xor mask fixed] 0]] [let zero [ao_small s 0]] [let c [getm s 0]] [let out [getm s 4]]
+  [ao_goal_begin s 'known-bits-integer-decomposition'] [r_buffer_text c out '[[Int] [[le [z \'0\'] [v 0]] [le [v 0] '] [ao_z s out free] [r_buffer_text c out ']] [and [le ']
+  [ao_z s out [getm bound 0]] [r_buffer_text c out ' [add '] [ao_z s out [getm bound 0]] [r_buffer_text c out ' [v 0]]] [le [add '] [ao_z s out [getm bound 0]] [r_buffer_text c out ' [v 0]] '] [ao_z s out [getm bound 1]] [r_buffer_text c out ']]]'] [ao_goal_end s]
+  [let full [ao_full s type]] [ao_enclose s bound full 'known-bits-type-fit'] [ao_drop full] [ao_drop bound] [drop free] [drop zero] [ret]
+ ]]
+ [fn a2_site v [s:m ins:m value:m] [
+  [if [eq value nil] [[ao_site s ins nil] [ret]]] [ao_site s ins [getm value 0]] [let c [getm s 0]] [let out [getm s 5]] [let loc [getm s 8]]
+  [r_buffer_text c out ' [affine-site'] [for i 0 4 [[r_buffer_byte c out 32] [r_buffer_nat c out [get64 loc [mul i 8]]]]] [r_buffer_byte c out 32]
+  [let expression [getm value 1]] [if [eq expression nil] [[r_buffer_byte c out 126]] [
+   [r_buffer_byte c out 91] [for i 0 [len expression] [[if [gt i 0] [[r_buffer_byte c out 32]]] [ao_z s out [getm expression i]]]] [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_byte c out 32] [let bits [getm value 2]] [if [eq bits nil] [[r_buffer_byte c out 126]] [
+   [r_buffer_byte c out 91] [for i 0 3 [[if [gt i 0] [[r_buffer_byte c out 32]]] [r_buffer_nat c out [get64 bits [mul i 8]]]]] [r_buffer_byte c out 93]
+  ]] [r_buffer_byte c out 93] [ret]
+ ]]
+])

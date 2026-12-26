@@ -1,0 +1,27 @@
+!s1 (name Tariff entry main decls [
+  [fn quote [u32 u32] [u64] charge [
+    [start [[units u32] [stops u32]] [
+      [widenUnits [[u u64]] [cast u64] [units]]
+      [widenStops [[s u64]] [cast u64] [stops]]
+    ] [prepare go [price [s u]]]]
+    [price [[count u64] [weight u64]] [
+      [freight [[goods u64]] [mul] [weight [u64 '7']]]
+      [delivery [[travel u64]] [mul] [[u64 '3'] count]]
+      [combine [[subtotal u64]] [add] [travel goods]]
+      [booking [[total u64]] [add] [subtotal [u64 '11']]]
+    ] [done ret [total]]]
+  ]]
+  [fn surcharge [u32 u32] [u64] delivery [
+    [start [[units u32] [stops u32]] [
+      [bill [[gross u64]] [call quote] [units stops]]
+      [base [[net u64]] [call quote] [units [u32 '0']]]
+      [difference [[extra u64]] [sub] [gross net]]
+    ] [done ret [extra]]]
+  ]]
+  [fn main [] [u32] receipt [
+    [start [] [
+      [bill [[price u64]] [call surcharge] [[u32 '4294967295'] [u32 '17']]]
+      [narrow [[amount u32]] [cast u32] [price]]
+    ] [done ret [amount]]]
+  ]]
+])

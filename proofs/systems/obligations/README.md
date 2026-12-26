@@ -129,3 +129,11 @@ The application checker additionally rejects duplicate canonical proof
 sequents after successful stock checking (16,384 nodes, 8 MiB canonical pool).
 This is evidence canonicality: reachable duplicate proofs remain logically valid
 in the unchanged stock protocol, but are invalid evidence for these profiles.
+
+## Opt-in successor
+
+The separately versioned [affine/known-bit profile](AFFINE.md) accepts
+`trame.arithmetic/2` with exact original-input affine results. It retains the
+same generate/check arguments and result envelope; `controls2` exercises its
+independent checker controls. The original `/1` profile and `controls` remain
+unchanged. See that profile for its trusted lemmas, limits and independent-admission boundaries.

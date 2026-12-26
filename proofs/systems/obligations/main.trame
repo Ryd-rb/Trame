@@ -1,10 +1,16 @@
 !s2 (name ArithmeticMain decls [
  [fn ao_outputs m [s:m] [
+  [if [a2_active s] [[return [a2_outputs s]]]]
   [let c [getm s 0]] [ao_collect s] [ao_witnesses s] [ao_revalidate s]
   [let files [r_refs c 3]] [r_buffer_byte c [getm s 4] 93] [putm files 0 [r_buffer_finish c [getm s 4]]]
   [putm files 1 [ao_scope s]] [putm files 2 [ao_problem s [getm files 0] [getm files 1]]]
   [for i 0 3 [[let parsed [r_m1_parse c [getm files i]]] [r_parser_drop parsed]]]
   [return files]
+ ]]
+ [fn a2_outputs m [s:m] [
+  [let c [getm s 0]] [a2_collect s] [ao_witnesses s] [ao_revalidate s] [let files [r_refs c 3]]
+  [r_buffer_byte c [getm s 4] 93] [putm files 0 [r_buffer_finish c [getm s 4]]] [putm files 1 [ao_scope s]] [putm files 2 [a2_problem s [getm files 0] [getm files 1]]]
+  [for i 0 3 [[let p [r_m1_parse c [getm files i]]] [r_parser_drop p]]] [return files]
  ]]
  [fn ao_output_name m [index] [
   [if [eq index 0] [[return 'goals.trc']]] [if [eq index 1] [[return 'scope.trc']]] [return 'problem.trc']
@@ -40,10 +46,11 @@
   [let argc [os_argc]] [r_need c [ge argc 2] r_invalid 0 0 'usage: systems_obligations generate SOURCE CONTRACT PRODUCT OUTDIR; or check SOURCE CONTRACT PRODUCT OUTDIR DERIVATION; or controls']
   [let operation [os_arg 1]]
   [if [r_bytes_equal operation 'controls'] [[r_need c [eq argc 2] r_invalid 0 0 'controls takes no arguments'] [return [ao_controls c]]]]
+  [if [r_bytes_equal operation 'controls2'] [[r_need c [eq argc 2] r_invalid 0 0 'controls2 takes no arguments'] [return [a2_controls c]]]]
   [let generate [r_bytes_equal operation 'generate']] [let check [r_bytes_equal operation 'check']]
   [r_need c [either generate check] r_invalid 0 0 'arithmetic: unknown command']
   [r_need c [eq argc [select generate 6 7]] r_invalid 0 0 'arithmetic: wrong command argument count']
-  [let executable [os_self]] [let s [ao_load c [os_arg 2] [os_arg 3] [os_arg 4] executable]] [drop executable] [let files [ao_outputs s]]
+  [let executable [os_self]] [let s nil] [if [a2_version c [os_arg 3]] [[set s [a2_load c [os_arg 2] [os_arg 3] [os_arg 4] executable]]] [[set s [ao_load c [os_arg 2] [os_arg 3] [os_arg 4] executable]]]] [drop executable] [let files [ao_outputs s]]
   [if generate [[ao_write_outputs s files [os_arg 5]]]]
   [if check [[ao_compare_outputs s files [os_arg 5]]]]
   [if [ne [getm s 13] nil] [[ao_revalidate s] [ao_reply s files operation 'REFUTED' nil] [ao_state_drop s files] [return 7]]]
@@ -59,6 +66,7 @@
   [ao_state_drop s files] [return 0]
  ]]
  [fn ao_state_drop v [s:m files:m] [
+  [if [a2_active s] [[a2_extra_drop s]]]
   [let c [getm s 0]]
   [if [ne files nil] [[for i 0 [len files] [[drop [getm files i]]]] [drop files]]]
   [r_program_drop [getm s 2]] [drop [getm s 12]]

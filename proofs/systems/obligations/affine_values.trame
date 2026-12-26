@@ -1,0 +1,98 @@
+!s2 (name ArithmeticAffineValues decls [
+ [fn a2_expression m [s:m n constant:m] [[let out [r_refs [getm s 0] [add n 1]]] [putm out 0 constant] [for i 1 [add n 1] [[putm out i [ao_small s 0]]]] [return out]]]
+ [fn a2_expression_drop v [e:m] [[if [ne e nil] [[for i 0 [len e] [[drop [getm e i]]]] [drop e]]] [ret]]]
+ [fn a2_expression_copy m [s:m e:m] [[if [eq e nil] [[return nil]]] [let out [r_refs [getm s 0] [len e]]] [for i 0 [len e] [[putm out i [ao_copy s [getm e i]]]]] [return out]]]
+ [fn a2_unit m [s:m n index] [[let out [a2_expression s n [ao_small s 0]]] [drop [getm out [add index 1]]] [putm out [add index 1] [ao_small s 1]] [return out]]]
+ [fn a2_constant b [e:m] [[if [eq e nil] [[return -]]] [for i 1 [len e] [[if [ne [r_big_used [getm e i] 0] 0] [[return -]]]]] [return +]]]
+ [fn a2_same b [s:m a:m b:m] [[if [either [eq a nil] [eq b nil]] [[return -]]] [if [ne [len a] [len b]] [[return -]]] [for i 0 [len a] [[if [not [ao_eq s [getm a i] [getm b i]]] [[return -]]]]] [return +]]]
+ [fn a2_sum m [s:m a:m b:m minus:b] [[if [either [eq a nil] [eq b nil]] [[return nil]]] [ao_need s [eq [len a] [len b]] 'arithmetic/2: affine dimension differs'] [let out [r_refs [getm s 0] [len a]]] [for i 0 [len a] [[putm out i [ao_add s [getm a i] [getm b i] minus]]]] [return out]]]
+ [fn a2_scale m [s:m e:m factor:m] [[if [eq e nil] [[return nil]]] [let out [r_refs [getm s 0] [len e]]] [for i 0 [len e] [[putm out i [ao_mul s [getm e i] factor]]]] [return out]]]
+ [fn a2_normalize v [s:m e:m domains:m] [
+  [if [eq e nil] [[ret]]] [ao_need s [eq [len e] [add [len domains] 1]] 'arithmetic/2: expression not over original input tuple']
+  [for i 0 [len domains] [[let domain [getm domains i]] [if [ao_single s domain] [
+   [let term [ao_mul s [getm e [add i 1]] [getm domain 0]]] [let constant [ao_add s [getm e 0] term -]] [drop term] [drop [getm e 0]] [putm e 0 constant]
+   [drop [getm e [add i 1]]] [putm e [add i 1] [ao_small s 0]]
+  ]]]] [ret]
+ ]]
+ [fn a2_expression_range m [s:m e:m domains:m type] [
+  [if [eq e nil] [[return [ao_full s type]]]] [let low [ao_copy s [getm e 0]]] [let high [ao_copy s [getm e 0]]] [let zero [ao_small s 0]]
+  [for i 0 [len domains] [
+   [let coefficient [getm e [add i 1]]] [let domain [getm domains i]] [let negative [not [ao_le s zero coefficient]]]
+   [let lo [ao_mul s coefficient [getm domain [select negative 1 0]]]] [let hi [ao_mul s coefficient [getm domain [select negative 0 1]]]]
+   [let nextlo [ao_add s low lo -]] [let nexthi [ao_add s high hi -]] [drop low] [drop high] [drop lo] [drop hi] [set low nextlo] [set high nexthi]
+  ]] [drop zero] [return [ao_range s type low high]]
+ ]]
+ [fn a2_substitute m [s:m e:m arguments:m domains:m] [
+  [if [eq e nil] [[return nil]]] [ao_need s [eq [len e] [add [len arguments] 1]] 'arithmetic/2: callee formula/actual arity differs'] [let out [a2_expression s [len domains] [ao_copy s [getm e 0]]]]
+  [for i 0 [len arguments] [
+   [let factor [getm e [add i 1]]] [if [ne [r_big_used factor 0] 0] [
+    [let actual [getm [getm arguments i] 1]] [if [eq actual nil] [[a2_expression_drop out] [return nil]]]
+    [let term [a2_scale s actual factor]] [let next [a2_sum s out term -]] [a2_expression_drop term] [a2_expression_drop out] [set out next]
+   ]]
+  ]] [a2_normalize s out domains] [return out]
+ ]]
+ [fn a2_retype m [s:m range:m type] [[let out [ao_clone s range]] [put64 [getm out 2] 0 type] [return out]]]
+ [fn a2_clear_predicate v [range:m] [[put64 [getm range 2] 8 0] [putm range 3 nil] [ret]]]
+ [fn a2_require_bits v [s:m bits:m type] [[if [ne bits nil] [[let width [get64 bits 16]] [r_need [getm s 0] [both [both [ge width 1] [le width 64]] [eq width [r_type_width type]]] r_internal 0 width 'arithmetic/2: representation metadata width differs from declared type']]] [ret]]]
+ [fn a2_word_mask u64 [width] [[let mask 18446744073709551615] [if [lt width 64] [[set mask [sub [shl 1 width] 1]]]] [return mask]]]
+ [fn a2_bits m [s:m range:m] [
+  [let c [getm s 0]] [let type [get64 [getm range 2] 0]] [let width [r_type_width type]] [if [gt width 64] [[return nil]]] [let full [ao_full s type]] [let fits [both [ao_le s [getm full 0] [getm range 0]] [ao_le s [getm range 1] [getm full 1]]]] [ao_drop full] [if [not fits] [[return nil]]]
+  [let out [r_alloc c 24]] [put64 out 16 width] [let zero [ao_small s 0]] [let minusone [ao_parse s '-1']]
+  [let ordered [either [ao_le s zero [getm range 0]] [ao_le s [getm range 1] minusone]]] [drop zero] [drop minusone] [if [not ordered] [[return out]]]
+  [let raw [r_alloc c 32]] [r_p_residue [getm s 1] [getm range 0] width [slice raw 0 16]] [r_p_residue [getm s 1] [getm range 1] width [slice raw 16 16]]
+  [let low [get64 raw 0]] [let high [get64 raw 16]] [let changing [xor low high]] [let shift 1]
+  [while [lt shift 64] [[set changing [or changing [lsr changing shift]]] [set shift [mul shift 2]]]]
+  [let mask [a2_word_mask width]] [let stable [and mask [xor changing 18446744073709551615]]]
+  [put64 out 0 [and stable [xor low 18446744073709551615]]] [put64 out 8 [and stable low]] [drop raw] [return out]
+ ]]
+ [fn a2_bits_copy m [s:m bits:m] [[if [eq bits nil] [[return nil]]] [return [r_bytes_copy [getm s 0] bits 0 24]]]]
+ [fn a2_bits_range m [s:m bits:m type] [
+  [a2_require_bits s bits type]
+  [let width [get64 bits 16]] [let mask [a2_word_mask width]] [let zero [get64 bits 0]] [let one [get64 bits 8]] [let sign [shl 1 [sub width 1]]]
+  [r_need [getm s 0] [both [eq [and zero one] 0] [eq [and [or zero one] mask] [or zero one]]] r_internal 0 width 'arithmetic/2: inconsistent known-bit state']
+  [if [both [r_type_signed type] [eq [and [or zero one] sign] 0]] [[return [ao_full s type]]]]
+  [let low [r_p_word_integer [getm s 1] one 0]] [let free [r_p_word_integer [getm s 1] [xor mask [or zero one]] 0]]
+  [if [both [r_type_signed type] [ne [and one sign] 0]] [[let power [r_p_power [getm s 1] width]] [let signed [ao_add s low power +]] [drop power] [drop low] [set low signed]]]
+  [let high [ao_add s low free -]] [drop free] [return [ao_range s type low high]]
+ ]]
+ [fn a2_value m [s:m range:m expression:m] [[let value [r_refs [getm s 0] 3]] [putm value 0 range] [putm value 1 expression] [putm value 2 [a2_bits s range]] [return value]]]
+ [fn a2_value_drop v [value:m] [[if [ne value nil] [[ao_drop [getm value 0]] [a2_expression_drop [getm value 1]] [drop [getm value 2]] [drop value]]] [ret]]]
+ [fn a2_value_copy m [s:m value:m] [[if [eq value nil] [[return nil]]] [a2_require_bits s [getm value 2] [get64 [getm [getm value 0] 2] 0]] [let out [r_refs [getm s 0] 3]] [putm out 0 [ao_clone s [getm value 0]]] [putm out 1 [a2_expression_copy s [getm value 1]]] [putm out 2 [a2_bits_copy s [getm value 2]]] [return out]]]
+ [fn a2_environment_drop v [env:m] [[for i 0 [len env] [[a2_value_drop [getm env i]]]] [drop env] [ret]]]
+ [fn a2_environment_copy m [s:m env:m] [[let out [r_refs [getm s 0] [len env]]] [for i 0 [len env] [[putm out i [a2_value_copy s [getm env i]]]]] [return out]]]
+ [fn a2_operand m [s:m args:m index env:m domains:m] [
+  [let local [get64 args [add [mul index 32] 8]]] [let out nil]
+  [if [eq local r_none] [[let range [ao_operand s args index nil]] [set out [a2_value s range [a2_expression s [len domains] [ao_copy s [getm range 0]]]]]] [
+   [ao_need s [both [lt local [len env]] [ne [getm env local] nil]] 'arithmetic/2: original local unavailable'] [set out [a2_value_copy s [getm env local]]]
+  ]]
+  [a2_normalize s [getm out 1] domains]
+  [if [both [eq [getm out 1] nil] [ao_single s [getm out 0]]] [[putm out 1 [a2_expression s [len domains] [ao_copy s [getm [getm out 0] 0]]]]]] [return out]
+ ]]
+ [fn a2_word_refine v [s:m value:m op a:m b:m domains:m] [
+  [if [not [either [both [ge op 16] [le op 18]] [both [ge op 19] [le op 22]]]] [[ret]]]
+  [let left [getm a 2]] [a2_require_bits s left [get64 [getm [getm a 0] 2] 0]] [if [eq left nil] [[ret]]] [let width [get64 left 16]] [let mask [a2_word_mask width]] [let zeros [get64 left 0]] [let ones [get64 left 8]] [let usable +]
+  [if [both [ge op 16] [le op 18]] [
+   [let count [getm b 0]] [let zero [ao_small s 0]] [let limit [ao_small s width]] [set usable [both [ao_single s count] [both [ao_le s zero [getm count 0]] [not [ao_le s limit [getm count 1]]]]]] [drop zero] [drop limit]
+   [if usable [
+    [let raw [r_alloc [getm s 0] 16]] [r_p_residue [getm s 1] [getm count 0] 8 raw] [let n [get64 raw 0]] [drop raw]
+    [if [eq op 16] [[let fill 0] [if [gt n 0] [[set fill [sub [shl 1 n] 1]]]] [set zeros [and mask [or [shl zeros n] fill]]] [set ones [and mask [shl ones n]]]] [
+     [let fill [xor mask [lsr mask n]]] [let sign [shl 1 [sub width 1]]] [let zeroSign [ne [and zeros sign] 0]] [let oneSign [ne [and ones sign] 0]]
+     [set zeros [lsr zeros n]] [set ones [lsr ones n]]
+     [if [either [eq op 17] zeroSign] [[set zeros [or zeros fill]]]] [if [both [eq op 18] oneSign] [[set ones [or ones fill]]]]
+    ]]
+   ]]
+  ] [
+   [if [eq op 20] [[let swapped zeros] [set zeros ones] [set ones swapped]] [
+    [let right [getm b 2]] [a2_require_bits s right [get64 [getm [getm b 0] 2] 0]] [if [eq right nil] [[ret]]] [r_need [getm s 0] [eq [get64 right 16] width] r_internal 0 width 'arithmetic/2: word operand widths differ'] [let rz [get64 right 0]] [let ro [get64 right 8]]
+    [if [eq op 19] [[set zeros [or zeros rz]] [set ones [and ones ro]]]]
+    [if [eq op 22] [[set zeros [and zeros rz]] [set ones [or ones ro]]]]
+    [if [eq op 21] [[let nextzero [or [and zeros rz] [and ones ro]]] [set ones [or [and zeros ro] [and ones rz]]] [set zeros nextzero]]]
+   ]]
+  ]]
+  [if usable [
+   [let bits [r_alloc [getm s 0] 24]] [put64 bits 0 zeros] [put64 bits 8 ones] [put64 bits 16 width] [let range [getm value 0]] [let type [get64 [getm range 2] 0]] [let bound [a2_bits_range s bits type]]
+   [a2_word_goal s bits type] [ao_need s [ao_intersect s range [getm bound 0] [getm bound 1]] 'arithmetic/2: word transfer/range disagreement'] [ao_drop bound] [drop [getm value 2]] [putm value 2 bits]
+   [if [ao_single s range] [[a2_expression_drop [getm value 1]] [putm value 1 [a2_expression s [len domains] [ao_copy s [getm range 0]]]]]]
+  ]] [ret]
+ ]]
+])

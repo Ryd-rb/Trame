@@ -1,0 +1,149 @@
+!s2 (name ArithmeticAffinePaths decls [
+ [fn a2_fit v [s:m value:m type kind:m] [
+  [let range [getm value 0]] [let full [ao_full s type]] [ao_enclose s range full kind]
+  [if [not [both [ao_le s [getm full 0] [getm range 0]] [ao_le s [getm range 1] [getm full 1]]]] [
+   [ao_drop range] [putm value 0 [ao_clone s full]] [a2_expression_drop [getm value 1]] [putm value 1 nil] [drop [getm value 2]] [putm value 2 [a2_bits s [getm value 0]]]
+  ]] [ao_drop full] [ret]
+ ]]
+ [fn a2_step v [s:m ins:m env:m domains:m] [
+  [let c [getm s 0]] [let meta [getm ins 0]] [let op [get64 meta r_ins_opcode]] [let args [getm ins 3]] [let target [get64 meta r_ins_destination]]
+  [if [eq op 33] [
+   [let callee [get64 meta r_ins_qualifier]] [let contract [getm [getm s 3] callee]] [let inputs [getm contract 0]] [let actuals [r_refs c [len inputs]]]
+   [for i 0 [len inputs] [[let actual [a2_operand s args i env domains]] [putm actuals i actual] [ao_enclose s [getm actual 0] [getm inputs i] 'call-precondition']]]
+   [let summary [getm [getm s 16] callee]] [ao_need s [ne summary nil] 'arithmetic/2: callee body not analyzed before caller']
+   [if [ne [get64 [getm summary 1] 8] 0] [[put64 [getm s 6] 24 1]]]
+   [let outputs [getm summary 0]]
+   [for i 0 [len outputs] [
+    [let derived [getm outputs i]] [let type [get64 [getm [getm derived 0] 2] 0]] [let expression [a2_substitute s [getm derived 1] actuals domains]] [let range nil]
+    [if [eq expression nil] [[set range [ao_clone s [getm derived 0]]]] [
+     [set range [a2_expression_range s expression domains type]] [a2_call_goal s [getm derived 1] actuals expression domains] [a2_bound_goal s expression range domains 'affine-call-result-bounds']
+    ]]
+    [a2_clear_predicate range] [let value [a2_value s range expression]] [a2_fit s value type 'derived-call-result-fit'] [putm env [add target i] value] [a2_site s ins value]
+   ]]
+   [if [eq [len outputs] 0] [[a2_site s ins nil]]] [a2_environment_drop actuals] [ret]
+  ]]
+  [ao_need s [both [ge op 8] [le op 30]] 'arithmetic/2: memory/pointer/effect operation unsupported'] [ao_need s [not [either [eq op 27] [eq op 28]]] 'arithmetic/2: pointers require resource profile']
+  [let a [a2_operand s args 0 env domains]] [let b nil] [if [ge [get64 meta r_ins_arguments] 2] [[set b [a2_operand s args 1 env domains]]]] [let value nil]
+  [let type [get64 [getm [getm a 0] 2] 0]]
+  [if [eq op 26] [
+   [let other [a2_operand s args 2 env domains]] [let condition [getm a 0]]
+   [if [ao_single s condition] [[let zero [ao_small s 0]] [if [ao_eq s [getm condition 0] zero] [[set value [a2_value_copy s other]]] [[set value [a2_value_copy s b]]]] [drop zero]] [
+    [let expression nil] [if [a2_same s [getm b 1] [getm other 1]] [[set expression [a2_expression_copy s [getm b 1]]]]]
+    [set value [a2_value s [ao_join s [getm b 0] [getm other 0]] expression]]
+   ]] [a2_value_drop other]
+  ] [
+   [if [either [eq op 29] [eq op 30]] [
+    [let targettype [get64 meta r_ins_qualifier]] [let full [ao_full s targettype]] [let source [getm a 0]] [let fits [both [ao_le s [getm full 0] [getm source 0]] [ao_le s [getm source 1] [getm full 1]]]]
+    [if [eq op 29] [
+     [ao_enclose s source full 'checked-cast'] [if fits [[set value [a2_value s [a2_retype s source targettype] [a2_expression_copy s [getm a 1]]]]] [[set value [a2_value s [ao_clone s full] nil]]]]
+    ] [
+     [if [either [eq type targettype] fits] [[set value [a2_value s [a2_retype s source targettype] [a2_expression_copy s [getm a 1]]]]] [[set value [a2_value s [ao_clone s full] nil]]]]
+     [if [ao_single s source] [[a2_value_drop value] [set value [a2_value s [ao_exact s op type source nil targettype] nil]]]]
+     [if [ne [getm a 2] nil] [
+      [let bits [a2_bits_copy s [getm a 2]]] [let bound [a2_bits_range s bits targettype]] [ao_need s [ao_intersect s [getm value 0] [getm bound 0] [getm bound 1]] 'arithmetic/2: representation transfer/range disagreement']
+      [a2_word_goal s bits targettype] [ao_drop bound] [drop [getm value 2]] [putm value 2 bits]
+     ]]
+    ]] [ao_drop full]
+   ] [
+    [let ea [getm a 1]] [let eb nil] [if [ne b nil] [[set eb [getm b 1]]]] [let expression nil]
+    [if [either [eq op 8] [eq op 9]] [[set expression [a2_sum s ea eb [eq op 9]]]]]
+    [if [eq op 10] [[if [a2_constant ea] [[set expression [a2_scale s eb [getm ea 0]]]] [[if [a2_constant eb] [[set expression [a2_scale s ea [getm eb 0]]]]]]]]]
+    [if [ne expression nil] [
+     [a2_normalize s expression domains] [let range [a2_expression_range s expression domains type]] [a2_transfer_goal s op ea eb expression domains] [a2_bound_goal s expression range domains 'affine-correlated-bounds']
+     [set value [a2_value s range expression]] [a2_fit s value type 'no-overflow']
+    ] [
+     [let second nil] [if [ne b nil] [[set second [getm b 0]]]] [set value [a2_value s [ao_binary s op [getm a 0] second] nil]] [a2_word_refine s value op a b domains]
+     [if [both [both [ge op 23] [le op 25]] [a2_same s ea eb]] [
+      [ao_drop [getm value 0]] [putm value 0 [ao_range s 1 [ao_small s [select [eq op 23] 0 1]] [ao_small s [select [eq op 23] 0 1]]]]
+      [ao_goal_begin s 'affine-reflexive-comparison'] [a2_context s [getm s 4] domains nil] [a2_equality s [getm s 4] ea eb 0] [r_buffer_byte c [getm s 4] 93] [ao_goal_end s]
+     ]]
+    ]]
+   ]]
+  ]]
+  [let range [getm value 0]] [if [both [eq [getm value 1] nil] [ao_single s range]] [[putm value 1 [a2_expression s [len domains] [ao_copy s [getm range 0]]]]]]
+  [if [both [ge op 23] [le op 25]] [[put64 [getm range 2] 8 op] [putm range 3 args]]]
+  [putm env target value] [a2_site s ins value] [a2_value_drop a] [a2_value_drop b] [ret]
+ ]]
+ [fn a2_unit_index u64 [s:m e:m] [
+  [if [eq e nil] [[return r_none]]] [if [ne [r_big_used [getm e 0] 0] 0] [[return r_none]]] [let index r_none] [let one [ao_small s 1]]
+  [for i 1 [len e] [[if [ne [r_big_used [getm e i] 0] 0] [[if [either [ne index r_none] [not [ao_eq s [getm e i] one]]] [[drop one] [return r_none]]] [set index [sub i 1]]]]]] [drop one] [return index]
+ ]]
+ [fn a2_refine b [s:m branch:m domains:m args:m truth:b] [
+  [let c [getm s 0]] [let condition [a2_operand s args 0 branch domains]] [let ranges [r_refs c [len branch]]]
+  [for i 0 [len branch] [[if [ne [getm branch i] nil] [[putm ranges i [ao_clone s [getm [getm branch i] 0]]]]]]]
+  [let valid [ao_refine s ranges [getm condition 0] truth]] [let local [get64 args 8]]
+  [if [ne local r_none] [[ao_drop [getm ranges local]] [putm ranges local [ao_clone s [getm condition 0]]]]]
+  [for i 0 [len branch] [[let value [getm branch i]] [if [ne value nil] [[ao_drop [getm value 0]] [putm value 0 [getm ranges i]] [let root [a2_unit_index s [getm value 1]]]
+   [if [ne root r_none] [[set valid [both valid [ao_intersect s [getm domains root] [getm [getm value 0] 0] [getm [getm value 0] 1]]]]]]
+  ]]]] [drop ranges] [a2_value_drop condition]
+  [if valid [
+   [for i 0 [len branch] [
+    [let value [getm branch i]]
+    [if [both [ne value nil] [ne [getm value 1] nil]] [
+     [let bound [a2_expression_range s [getm value 1] domains [get64 [getm [getm value 0] 2] 0]]]
+     [set valid [both valid [ao_intersect s [getm value 0] [getm bound 0] [getm bound 1]]]] [ao_drop bound]
+    ]]
+   ]]
+  ]]
+  [return valid]
+ ]]
+ [fn a2_merge_return v [s:m fi values:m] [
+  [let summary [getm [getm s 16] fi]] [let results [getm summary 0]] [let fields [getm summary 1]] [let first [eq [get64 fields 0] 0]]
+  [for i 0 [len values] [
+   [let actual [getm values i]] [if first [[let copy [a2_value_copy s actual]] [a2_clear_predicate [getm copy 0]] [putm results i copy]] [
+    [let previous [getm results i]] [let joined [ao_join s [getm previous 0] [getm actual 0]]] [ao_drop [getm previous 0]] [putm previous 0 joined]
+    [if [not [a2_same s [getm previous 1] [getm actual 1]]] [[a2_expression_drop [getm previous 1]] [putm previous 1 nil]]]
+    [let oldbits [getm previous 2]] [let bits [getm actual 2]] [a2_require_bits s oldbits [get64 [getm joined 2] 0]] [a2_require_bits s bits [get64 [getm [getm actual 0] 2] 0]] [if [both [ne oldbits nil] [ne bits nil]] [[put64 oldbits 0 [and [get64 oldbits 0] [get64 bits 0]]] [put64 oldbits 8 [and [get64 oldbits 8] [get64 bits 8]]]] [[drop oldbits] [putm previous 2 nil]]]
+   ]]
+  ]] [put64 fields 0 [add [get64 fields 0] 1]] [ret]
+ ]]
+ [fn a2_walk v [s:m fi bi parameters:m domains:m trace:m visited:m depth] [
+  [ao_need s [lt depth 64] 'arithmetic/2: CFG depth budget exhausted'] [ao_need s [eq [get8 visited bi] 0] 'arithmetic/2: CFG cycle needs an induction profile'] [put8 visited bi 1]
+  [let c [getm s 0]] [let f [r_function [getm s 2] fi]] [let block [r_block [getm s 2] f bi]] [let env [r_refs c [get64 [getm block 0] r_block_registers]]]
+  [for i 0 [len parameters] [[let value [a2_value_copy s [getm parameters i]]] [put64 [getm [getm value 0] 2] 8 0] [putm [getm value 0] 3 nil] [putm env i value]]]
+  [let loc [getm s 8]] [put64 loc 0 fi] [put64 loc 8 bi] [let instructions [getm block 3]] [let count [r_refvec_len instructions]]
+  [for ii 0 [sub count 1] [[put64 loc 16 ii] [a2_step s [r_refvec_get c instructions ii] env domains]]]
+  [put64 loc 16 [sub count 1]] [let term [r_refvec_get c instructions [sub count 1]]] [let op [get64 [getm term 0] r_ins_opcode]] [a2_site s term nil]
+  [if [eq op 3] [
+   [let outputs [getm [getm [getm s 3] fi] 1]] [let expected [getm [getm s 15] fi]] [let values [r_refs c [len outputs]]] [let fields [getm [getm [getm s 16] fi] 1]]
+   [for i 0 [len outputs] [[let actual [a2_operand s [getm term 3] i env domains]] [putm values i actual]
+    [if [eq [getm expected i] nil] [[ao_enclose s [getm actual 0] [getm outputs i] 'return-contract']] [
+     [if [not [a2_return_goal s actual [getm expected i] domains]] [[put8 fields [add 16 i] 0]]]
+    ]]
+   ]]
+   [if [eq [len outputs] 0] [[ao_true s 'return-empty']]] [a2_merge_return s fi values] [a2_environment_drop values] [ao_path_record s fi trace]
+  ] [
+   [ao_need s [either [eq op 4] [eq op 5]] 'arithmetic/2: unsupported terminator']
+   [for arm 0 [get64 [getm term 0] r_ins_edges] [
+    [let branch [a2_environment_copy s env]] [let refined [ao_env_clone s domains]] [let valid +] [if [eq op 5] [[set valid [a2_refine s branch refined [getm term 3] [eq arm 0]]]]]
+    [if valid [
+     [let edge [r_refvec_get c [getm term 4] arm]] [let next [r_refs c [div [len [getm edge 1]] 32]]] [for i 0 [len next] [[putm next i [a2_operand s [getm edge 1] i branch refined]]]]
+     [let ledger [r_buffer c [add [len trace] 16] [add [len trace] 16]]] [r_buffer_text c ledger trace] [r_buffer_u64 c ledger [get64 [getm term 0] r_ins_word]] [r_buffer_u64 c ledger arm] [let nexttrace [r_buffer_finish c ledger]]
+     [let path [get64 [getm s 6] 8]] [ao_need s [lt path 512] 'arithmetic/2:512 branch-prefix budget exhausted'] [put64 [getm s 6] 8 [add path 1]] [put64 loc 24 path]
+     [a2_walk s fi [get64 [getm edge 0] 0] next refined nexttrace visited [add depth 1]] [drop nexttrace] [a2_environment_drop next]
+    ]] [a2_environment_drop branch] [ao_env_drop refined] [put64 loc 0 fi] [put64 loc 8 bi] [put64 loc 16 [sub count 1]]
+   ]]
+  ]] [a2_environment_drop env] [put8 visited bi 0] [ret]
+ ]]
+ [fn a2_analyze_function v [s:m fi depth] [
+  [ao_need s [le depth 32] 'arithmetic/2: call depth budget exhausted'] [let marks [getm s 17]] [ao_need s [ne [get8 marks fi] 1] 'arithmetic/2: recursive contracts require induction'] [if [eq [get8 marks fi] 2] [[ret]]] [put8 marks fi 1]
+  [let c [getm s 0]] [let f [r_function [getm s 2] fi]] [let blocks [r_refvec_len [getm f 6]]] [ao_need s [le blocks 64] 'arithmetic/2:64 block budget exhausted']
+  [for bi 0 blocks [[let block [r_block [getm s 2] f bi]] [ao_need s [le [get64 [getm block 0] r_block_registers] 256] 'arithmetic/2:256 local budget exhausted'] [let instructions [getm block 3]]
+   [for ii 0 [r_refvec_len instructions] [[let ins [r_refvec_get c instructions ii]] [if [eq [get64 [getm ins 0] r_ins_opcode] 33] [[a2_analyze_function s [get64 [getm ins 0] r_ins_qualifier] [add depth 1]]]]]]
+  ]]
+  [let outputs [getm [getm [getm s 3] fi] 1]] [let summary [r_refs c 2]] [putm summary 0 [r_refs c [len outputs]]] [putm summary 1 [r_alloc c 24]] [putm [getm s 16] fi summary]
+  [for i 0 [len outputs] [[put8 [getm summary 1] [add 16 i] 1]]]
+  [let earlier [get64 [getm s 6] 24]] [put64 [getm s 6] 24 0] [let inputs [getm [getm [getm s 3] fi] 0]] [let parameters [r_refs c [len inputs]]] [let domains [ao_env_clone s inputs]]
+  [let loc [getm s 8]] [put64 loc 0 fi] [put64 loc 8 0] [put64 loc 16 0] [let path [get64 [getm s 6] 8]] [ao_need s [lt path 512] 'arithmetic/2:512 branch-prefix budget exhausted'] [put64 [getm s 6] 8 [add path 1]] [put64 loc 24 path]
+  [for i 0 [len inputs] [[let range [getm inputs i]] [ao_order_goal s [getm range 0] [getm range 1] - 'input-nonempty'] [putm parameters i [a2_value s [ao_clone s range] [a2_unit s [len inputs] i]]]]]
+  [let visited [r_alloc c blocks]] [a2_walk s fi 0 parameters domains '' visited 0] [drop visited] [a2_environment_drop parameters] [ao_env_drop domains]
+  [let fields [getm summary 1]] [if [eq [get64 fields 0] 0] [[put64 [getm s 6] 24 1]]]
+  [let open [get64 [getm s 6] 24]] [put64 fields 8 open] [let expected [getm [getm s 15] fi]] [let values [getm summary 0]]
+  [for i 0 [len outputs] [
+   [if [ne open 0] [[a2_value_drop [getm values i]] [putm values i [a2_value s [ao_full s [get64 [getm [getm outputs i] 2] 0]] nil]]] [
+    [if [ne [getm expected i] nil] [[ao_need s [eq [get8 fields [add 16 i]] 1] 'arithmetic/2: unproved affine return cannot become a call summary'] [let value [getm values i]] [a2_expression_drop [getm value 1]] [putm value 1 [a2_expression_copy s [getm expected i]]] [a2_normalize s [getm value 1] inputs]]]
+   ]]
+  ]] [put64 [getm s 6] 24 [or earlier open]] [put8 marks fi 2] [ret]
+ ]]
+ [fn a2_collect v [s:m] [[for fi 0 [r_refvec_len [getm [getm s 2] 4]] [[a2_analyze_function s fi 0]]] [ret]]]
+])

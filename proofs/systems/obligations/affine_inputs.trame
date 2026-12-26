@@ -1,0 +1,76 @@
+!s2 (name ArithmeticAffineInputs decls [
+ [const a2_profile '!1 (format trame.arithmetic-semantics/2 revision affine-knownbits-20261226-1 integers [8 16 32 64 128] mode acyclic-source-and-derived-summaries affine original-entry-inputs wordLemmas known-bit-decomposition/1 result non-releasing kernel trame.derivation/1 evidence unique-sequents/1)']
+ [fn a2_active b [s:m] [[return [eq [len s] 18]]]]
+ [fn a2_version b [c:m path:m] [
+  [let raw [r_file_read c path ao_limit]] [let p [r_parse_record c raw 0]] [let version [r_bytes_equal [r_text p [r_field p [r_root p] 'format']] 'trame.arithmetic/2']]
+  [r_parser_drop p] [drop raw] [return version]
+ ]]
+ [fn a2_new m [c:m] [
+  [let s [r_refs c 18]] [putm s 0 c] [let math [r_refs c 4]] [putm math 0 c] [putm math 3 [r_alloc c [mul 4 r_big_stride]]] [putm s 1 math]
+  [putm s 9 [r_refvec c 0 8]] [putm s 6 [r_alloc c 64]] [putm s 8 [r_alloc c 48]] [putm s 7 [r_refvec c 0 256]]
+  [putm s 4 [r_buffer c 4096 ao_limit]] [r_buffer_text c [getm s 4] '!1 [']
+  [putm s 5 [r_buffer c 4096 ao_limit]] [r_buffer_text c [getm s 5] '!1 (format trame.arithmetic-scope/2 profile affine-knownbits-20261226-1 paths ['] [return s]
+ ]]
+ [fn a2_string v [c:m p:m node] [[r_need c [both [eq [r_node_get p node 0] r_string] [eq [r_node_get p node 24] 1]] r_invalid 0 0 'arithmetic/2: affine coefficients must be canonical quoted decimal Strings'] [ret]]]
+ [fn a2_contracts v [s:m raw:m] [
+  [let c [getm s 0]] [let program [getm s 2]] [let p [r_parse_record c raw 0]] [let root [r_root p]]
+  [r_need c [both [eq [r_node_get p root 48] 4] [r_bytes_equal [r_text p [r_field p root 'format']] 'trame.arithmetic/2']] r_invalid 0 0 'arithmetic/2: expected closed successor contract']
+  [let rows [r_field p root 'functions']] [r_list_node p rows] [let count [r_refvec_len [getm program 4]]]
+  [ao_need s [both [gt count 0] [le count 32]] 'arithmetic/2: function budget is1..32'] [r_need c [eq [r_node_get p rows 48] count] r_invalid 0 0 'arithmetic/2: contracts must cover every function in source order']
+  [putm s 3 [r_refs c count]] [putm s 15 [r_refs c count]] [putm s 16 [r_refs c count]] [putm s 17 [r_alloc c count]]
+  [for fi 0 count [
+   [let f [r_function program fi]] [let row [r_child p rows fi]] [r_arity p row 4]
+   [r_need c [both [r_bytes_equal [r_text p [r_child p row 0]] [getm f 1]] [r_bytes_equal [r_text p [r_child p row 1]] [getm f 2]]] r_invalid 0 fi 'arithmetic/2: function/contract identity or order differs']
+   [let tuple [r_refs c 2]] [putm [getm s 3] fi tuple] [let n [div [len [getm f 3]] 8]] [let results [div [len [getm f 4]] 8]]
+   [ao_need s [both [le n 8] [le results 8]] 'arithmetic/2: at most8 original inputs/results supported'] [let formulas [r_refs c results]] [putm [getm s 15] fi formulas]
+   [for side 0 2 [
+    [let types [getm f [add side 3]]] [let values [r_child p row [add side 2]]] [r_list_node p values] [let arity [div [len types] 8]]
+    [r_need c [eq [r_node_get p values 48] arity] r_invalid 0 fi 'arithmetic/2: ordered range/result tuple arity differs'] [let ranges [r_refs c arity]] [putm tuple side ranges]
+    [for i 0 arity [
+     [let node [r_child p values i]] [let type [get64 types [mul i 8]]] [let affine -]
+     [if [both [eq side 1] [ne [r_node_get p node 0] r_null]] [[r_list_node p node] [set affine [eq [r_node_get p node 48] 3]]]]
+     [if affine [
+      [r_need c [r_bytes_equal [r_text p [r_child p node 0]] 'affine'] r_invalid 0 fi 'arithmetic/2: three-part result must be affine'] [a2_string c p [r_child p node 1]]
+      [let coefficients [r_child p node 2]] [r_list_node p coefficients] [r_need c [eq [r_node_get p coefficients 48] n] r_invalid 0 fi 'arithmetic/2: affine coefficients must cover original input tuple in order']
+      [let expression [a2_expression s n [ao_parse s [r_text p [r_child p node 1]]]]] [putm formulas i expression]
+      [for j 0 n [[a2_string c p [r_child p coefficients j]] [drop [getm expression [add j 1]]] [putm expression [add j 1] [ao_parse s [r_text p [r_child p coefficients j]]]]]]
+      [putm ranges i [ao_full s type]]
+     ] [[putm ranges i [ao_contract_range s p node type]]]]
+    ]]
+   ]]
+  ]] [r_parser_drop p] [ret]
+ ]]
+ [fn a2_decode v [s:m source:m contract:m] [
+  [let c [getm s 0]] [let lengths [r_alloc c 8]] [put64 lengths 0 [len source]] [putm s 12 lengths] [let program [r_source_decode c source lengths]] [putm s 2 program]
+  [let module [r_refvec_get c [getm program 3] 0]] [let p [getm module 1]] [let decls [r_field p [r_root p] 'decls']]
+  [for i 0 [r_node_get p decls 48] [[ao_need s [r_bytes_equal [r_text p [r_child p [r_child p decls i] 0]] 'fn'] 'arithmetic/2: statics/imports/effects require another profile']]]
+  [a2_contracts s contract] [ret]
+ ]]
+ [fn a2_load m [c:m source:m contract:m product:m runtime:m] [
+  [let s [a2_new c]] [let raw [ao_capture s source 'source' ao_limit]] [let specification [ao_capture s contract 'contract' ao_limit]] [a2_decode s raw specification]
+  [let image [ao_capture s runtime 'checker-runtime' 134217728]]
+  [if [not [r_bytes_equal product '-']] [
+   [let entry [r_function [getm s 2] [get64 [getm [getm s 2] 6] 0]]] [ao_need s [eq [len [getm entry 3]] 0] 'arithmetic/2: windows console entry must have no arguments']
+   [let options [r_refs c 7]] [putm options 0 'windows-x64'] [putm options 1 source] [putm options 2 product] [putm s 10 [r_package_read c product]]
+   [let checked [r_source_bound c options]] [drop options] [r_package_revalidate c [getm s 10]]
+  ]] [ao_revalidate s] [return s]
+ ]]
+ [fn a2_problem m [s:m goals:m scope:m] [
+  [let c [getm s 0]] [let out [r_buffer c 4096 ao_limit]] [r_buffer_text c out '!1 ['] [let files [getm s 9]]
+  [for i 0 [r_refvec_len files] [[if [gt i 0] [[r_buffer_byte c out 32]]] [let file [r_refvec_get c files i]] [ao_artifact s out [getm file 3] [getm file 1]]]]
+  [r_buffer_byte c out 32] [ao_artifact s out 'semantics' a2_profile] [r_buffer_byte c out 32] [ao_artifact s out 'scope' scope]
+  [if [ne [getm s 10] nil] [
+   [let package [getm s 10]] [let names [getm package 1]] [let members [getm package 2]]
+   [for i 0 11 [[let name 'manifest.trc'] [if [lt i 10] [[set name [getm names i]]]] [let role [r_buffer c 64 128]] [r_buffer_text c role 'target-']
+    [for j 0 [len name] [[let byte [get8 name j]] [r_buffer_byte c role [select [eq byte 46] 45 byte]]]] [let text [r_buffer_finish c role]] [r_buffer_byte c out 32] [ao_artifact s out text [getm members i]] [drop text]
+   ]]
+  ]] [r_buffer_byte c out 32] [ao_artifact s out 'goals' goals] [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+ [fn a2_extra_drop v [s:m] [
+  [let expected [getm s 15]] [let summaries [getm s 16]]
+  [for fi 0 [len expected] [
+   [let formulas [getm expected fi]] [for i 0 [len formulas] [[a2_expression_drop [getm formulas i]]]] [drop formulas]
+   [let summary [getm summaries fi]] [if [ne summary nil] [[a2_environment_drop [getm summary 0]] [drop [getm summary 1]] [drop summary]]]
+  ]] [drop expected] [drop summaries] [drop [getm s 17]] [ret]
+ ]]
+])
