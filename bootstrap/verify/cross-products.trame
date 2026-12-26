@@ -65,7 +65,7 @@
     [d_check [and [ne [len map] 0] [eq [rem [len map] 64] 0]] 'Linux map shape']
     [let end 4352] [let prev 0] [let count [div [len map] 64]]
     [let operation [xc_op row]]
-    [let faultSite [select [t_eq operation 'recursion'] 3 [select [t_eq operation 'loop'] 4 0]]]
+    [let faultSite [select [t_eq operation 'recursion'] 3 [select [t_eq operation 'loop'] 4 [select [t_eq operation 'pressure'] 1 0]]]]
     [if [xc_fault row] [[d_check [lt faultSite count] 'missing first fault site']]]
     [for i 0 count [
       [let at [mul i 64]] [let pc [get64 map at]]
@@ -85,6 +85,9 @@
         [let sequence [g_w '17 3 5 33 3']]
         [d_check [and [eq count 5] [eq part [select [lt i 2] 0 1]]] 'ordered module sites']
         [d_check [eq op [get64 sequence [mul i 8]]] 'choose call and return inventory']
+      ]]
+      [if [eq [xc_n profile 2] 183] [
+        [d_check [eq [and [or [or start stop] arm] 3] 0] 'unaligned A64 site']
       ]]
       [set prev pc] [set end stop]
     ]]

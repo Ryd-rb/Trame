@@ -3,10 +3,35 @@
   [const xc_format 'trame.elf/1']
   [const xc_features 'closed-scalar/1']
   [const xc_x64 'linux-x64-c/1']
+  [const xc_arm64 'linux-arm64-c/1']
   [fn xc_program m [body:m] [
     [return [t_three '!s1 (name Public entry run decls [[fn run [] [u32] closed [' body ']]])']]
   ]]
+  [fn xc_pressure m [depth width] [
+    [d_check [and [eq depth 254] [or [eq width 4] [eq width 5]]] 'unexpected register case']
+    [let values [t_buffer]] [let cells [t_buffer]]
+    [for i 1 256 [
+      [t_add values [g1 ' [u32 \'%\']' i]] [t_add cells [g1 ' [x% u32]' i]]
+    ]]
+    [let tail [select [eq width 4] '' ' [u32 \'0\']']]
+    [let more [select [eq width 4] '' ' [f u32]']]
+    [let out [t_buffer]]
+    [t_add out '!s1 (name Pressure entry run decls [[fn grow [u64] [u32] grow_c [']
+    [t_add out '[entry [[n u64]] [[s0 [[live bool]] [lt] [[u64 \'0\'] n]]] [s1 if live [body [n']
+    [t_add out [t_take values]]
+    [t_add out ']] [stop [[u32 \'1\'] [u32 \'2\'] [u32 \'3\'] [u32 \'42\']']
+    [t_add out tail] [t_add out ']]]] [body [[n u64]'] [t_add out [t_take cells]]
+    [t_add out '] [[s2 [[j u64]] [sub] [n [u64 \'1\']]] [s3 [[z u32]] [add] [x1 x255]] [s4 [[r u32]] [call grow] [j]]] [s5 ret [r]]] ']
+    [t_add out '[stop [[a u32] [b u32] [c u32] [d u32]'] [t_add out more] [t_add out '] [] [s6 ret [d]]]]] ']
+    [t_add out [g1 '[fn run [] [u32] closed [[start [] [[enter [[v u32]] [call grow] [[u64 \'%\']]]] [out ret [v]]]]]])' depth]]
+    [return [t_take out]]
+  ]]
   [fn xc_public m [op:m a b] [
+    [if [t_eq op 'no-result'] [
+      [return [t_cat '!s1 (name Void entry run decls [[fn empty [] [] empty_c [[entry [] [] [done ret []]]]] '
+        '[fn run [] [u32] closed [[entry [] [[sum [[x u32]] [add] [[u32 \'2\'] [u32 \'3\']]] [invoke [] [call empty] []]] [out ret [x]]]]]])']]
+    ]]
+    [if [t_eq op 'pressure'] [[return [xc_pressure a b]]]]
     [if [t_eq op 'literal'] [[return [xc_program [g1 '[start [] [] [out ret [[u32 \'%\']]]]' a]]]]]
     [if [t_eq op 'recursion'] [
       [let src [v_frozen [v_w 'cases/native/recurse.trame']]]
@@ -113,8 +138,9 @@
   [fn xc_status u64 [row:m] [[return [select [xc_fault row] 5 [and [xc_n row 5] 255]]]]]
   [fn xc_profiles m [plan:m] [
     [let profiles [j_list plan 'profiles']]
-    [d_check [eq [len profiles] 1] 'incomplete Linux selection']
+    [d_check [eq [len profiles] 2] 'incomplete Linux selection']
     [s_equal [getm profiles 0] [j_compact '!1 [linux-x64-c/1 40 62 x86-64 qemu-x86_64 linux-x86_64]'] 'Linux x64 revision']
+    [s_equal [getm profiles 1] [j_compact '!1 [linux-arm64-c/1 41 183 aarch64 qemu-aarch64 qemu-system-aarch64]'] 'Linux AArch64 revision']
     [s_equal [j_get plan 'limits'] [j_compact '!1 [4096 65536 256 65536 256 67108864 10 512 0]'] 'Linux limits']
     [s_equal [j_get plan 'layers'] [j_compact '!1 [build original replay portable L1 L2 L3 L4 L5 independent coverage]'] 'Linux evidence layers']
     [s_equal [j_get plan 'observations'] [j_compact '!1 [commits arms calls returns fuel faults result]'] 'logical observations']

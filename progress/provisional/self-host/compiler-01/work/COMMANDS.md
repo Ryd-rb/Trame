@@ -46,7 +46,7 @@ different tool installation and keeps its original reader and pins.
 
 | Historical producer or script | Trame entry | Required campaign examples |
 | --- | --- | --- |
-| [Closed Linux development](LINUX.md) | `linux-x64-c/1` for one scalar module or an ordered descriptor. No installed product or independent verdict. | [Private producer group and explicit observations](../../../../../bootstrap/verify/CROSS.md); choose, bounds, faults, mutations and replays. |
+| [Closed Linux development](LINUX.md) | `linux-x64-c/1` or `linux-arm64-c/1` for one scalar module or an ordered descriptor. No installed product or independent verdict. | [Private producer group and explicit observations](../../../../../bootstrap/verify/CROSS.md); choose, bounds, faults, mutations and replays. |
 | Native bootstrap, driver, portable scalar VM | `windows-x64` for a single closed program or ordered modules. The pure compiler is [build_exe](driver.trame). | Full compiler, calendar, wide pairs, freight, recursion limit, overflow, forward or duplicated dependencies and tampered files. |
 | UM16 encoder, UM16 oracle and observation tools | `um16/1`, `encode-um16 SOURCE`, `run-um16 SOURCE K`, `observe SOURCE` or `observe IMAGE --binary` | All instructions, split, invalid registers and targets, hidden invalid steps, wrong image and complete result, tick and edge streams. |
 | Front, optimizer, native selectors, packers and driver | `rv64i/1`, `x86-64/1`, `aarch64/1` with optional `--plan PLAN` | Re-evaluate the original and selected region for every u16 input. Accept exact pins and reject changed bits. Check the original whenever search finds no admissible improvement. |

@@ -5,7 +5,7 @@
 This group is private development evidence. No independent Linux verifier,
 full instruction model, release, installer, service export or native host
 claim is selected. Normal build and replay do **not** execute an ELF.
-Current producer: `linux-x64-c/1` (40), experimental. Do not select the
+Both `linux-x64-c/1` (40) and `linux-arm64-c/1` (41) are experimental. Do not select the
 finite `x86-64/1` region to make a process.
 
 ## Inputs and coverage
@@ -34,7 +34,12 @@ a new campaign. Never copy a path-bound success marker between hosts.
   fuel, frames, register cells, tuple cells, file bytes, seconds, MiB
   and output bytes. Raw interpreter grants exercise exact and short
   payload and indexing capacities, complete initialization, range and
-  alignment boundaries. The machine limits are not CLI switches.
+  alignment boundaries. For register pressure each recursive call
+  adds 258 live cells after a 256-value transfer. At depth 254 the last
+  jump needs four more cells (65,536 exactly) or five (fault 3 before
+  commit). Check one operand too many on the raw tuple path. AArch64
+  includes signed branch endpoints in both directions, unaligned jumps,
+  and a continuation into an instruction. The machine limits are not CLI switches.
 * C02/C07/C18: unsupported, ambiguous, aliased and substituted inputs,
   service and opcode refusals, unused code, names and numeric tags.
   Check the intended diagnostic and absence of publication.
@@ -82,13 +87,17 @@ campaign Cross --session NAME --programs-pin PIN --target linux-x64-c/1 --layer 
   (`closed-scalar/1`), engine, isa, cpu, abi (`linux-le64`), machine,
   page, kernel, isolation, environment, adapter, runtime, seconds,
   memoryMiB and outputBytes. Engine and ISA are exactly those of the
-  plan. Constrain the CPU contract to `x86-64-v1`; record the actual
+  plan. Constrain the CPU contract to `x86-64-v1` or `armv8-a`; record the actual
   CPU, enabled features, kernel/OS, loader, virtualization, exact
   invocations, grants and timebase in the retained environment file.
   Environment, adapter and runtime are external pins to those records
   or tools. L3 uses user-emulation, L4 full-system, linux-vm or
   linux-hardware, L5 native on linux-hardware only. A VM may satisfy
-  a named loader control, never physical qualification.
+  a named loader control, never physical qualification. Select a pinned
+  baseline QEMU user CPU (qemu64 or cortex-a53); for the platform
+  layer use a matching x64 Linux VM or AArch64 full-system guest
+  with 4096-byte pages. Check EM_AARCH64, LE and A64 baseline support.
+  A shared translation engine is not an independent implementation.
 * `trame.cross-observations/1`: format, ticket, target, layer, identity
   (campaign), subjects (receipt SHA-256), runner (platform SHA-256)
   and rows. Each row repeats name, target, input, manifest, program and
@@ -99,6 +108,34 @@ campaign Cross --session NAME --programs-pin PIN --target linux-x64-c/1 --layer 
   if no complete record is possible. Only a normal exit within bounds
   with no output is comparable. Fault 5 and successful 5, or 0 and
   256, cannot be distinguished at this layer.
+
+When collecting both L3 and L4 on **every** planned profile, avoid
+simultaneously rereading the same frozen campaign. In a quiescent
+checkout use:
+
+```text
+campaign CrossSet --session NAME --programs-pin PIN --set DATA --set-pin SHA
+```
+
+DATA is one canonical compact record (at most 4 MiB) with
+`format trame.cross-set/1` and `requests`. Each array row is
+`[TARGET LAYER TICKET RUNNER-SHA OBS-SHA RUNNER OBS]`; embed the two
+records as values. Each digest still covers the **entire** canonical
+individual record including its `!1 ` prefix. Pin those and the outer
+record externally. Include L3 then L4 in plan order for each profile;
+tickets must be distinct. No paths, runner launch, optional rows or
+fallback are accepted inside the record. One exact Programs recheck
+applies to the whole read-only operation. Reconcile all responses against
+that inventory before printing any results. For an individual target,
+a missing runner, a single retry, or L5, keep using separate Cross commands
+and account for all outstanding obligations.
+
+A successful Cross comparison first prints a compact `trame.cross-result/1`
+line. It binds the Programs, subjects, runner and observations pins, ticket,
+selected target, single layer and exact number of rows. The build, replay and
+portable fields refer only to producer checks on these rows. Other layers
+are PENDING in this invocation, even if observed separately. No partial
+or negative run prints a success record.
 
 This read-only comparison writes no marker. No external status counts as
 a logical witness. Retain separate build, replay, L1, L2, L3, L4, L5,

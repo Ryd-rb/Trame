@@ -11,6 +11,7 @@ with the selected compiler inputs.
 ## Selection and original binding
 
 * `build SOURCE --target linux-x64-c/1 --out NEW` (tag 40, machine 62).
+  Or `build SOURCE --target linux-arm64-c/1 --out NEW` (tag 41, machine 183).
   No options or aliases. Commands 17–33 are not build tags. Development
   extensions are outside the client selection; legacy names and numeric
   identities, the finite region profiles and WinBuildV1 are unchanged.
@@ -28,6 +29,7 @@ with the selected compiler inputs.
   The manifest uses the existing exact file-row encoding over the first
   eleven members, then `] format trame.elf/1 target PROFILE)`. No newline.
   Target record: `!1 (format trame.closed/1 id 40 profile linux-x64-c/1 mode 365)`.
+  Or `!1 (format trame.closed/1 id 41 profile linux-arm64-c/1 mode 365)`.
   Mode means 0555 on the receiving evaluator, not Windows permissions.
   No target substitution. Unknown versions, counts, IDs, extra fields,
   mismatched profile, spelling, length, order or byte must fail.
@@ -43,6 +45,30 @@ with the selected compiler inputs.
   TCODE word PC, original module (zero based), original byte start and
   exclusive end, opcode, file start, exclusive end, false-arm start or 0.
   Each field LE u64. No host paths, times, random values or mutable pins.
+
+## Reproduce the ordered input
+
+The [Programs group](../../../../../bootstrap/verify/CROSS.md) creates
+`recovery/xc-choose.trc` from the exact public [halve](cases/native/halve.trame)
+and [choose](cases/native/choose.trame) bytes. To try the development
+compiler manually, work in a **separate** empty directory. Copy those
+two files there unchanged, preserving their paths relative to the repo
+root. Create `choose.trc` there with the following ASCII line (no BOM or
+final newline), checking both SHA-256 values first. Never edit a campaign
+session to try another build.
+
+```text
+!1 (format trame.sources/1 modules [[progress/provisional/self-host/compiler-01/work/cases/native/halve.trame '560ad6a350ee81eddaaffba91c8afa6b5ee00de9cf01a50f9ddceb100ed16c57'] [progress/provisional/self-host/compiler-01/work/cases/native/choose.trame '9b54d5898cbad11a4ed1ab8cb360960fbc93a6f90a0a45625677f90b34131d0d']])
+```
+
+```text
+tramec-native build choose.trc --target linux-x64-c/1 --out intel
+tramec-native build choose.trc --target linux-arm64-c/1 --out arm
+```
+
+Keep each reported manifest pin with its target and original files. Use the
+`check` and `replay` commands above with that pin and fresh replay paths.
+Only an explicitly admitted evaluator may run a sealed product.
 
 ## Limits and semantics
 
@@ -125,6 +151,39 @@ SUB RAX,RCX then JC integer; CMP ECX,32 then JAE shift before SHR EAX,CL;
 CMP RAX,RCX then SETB AL and MOVZX EAX,AL. Zero high halves.
 All live flags are defined at their point of use; other incoming state
 must be proved irrelevant, not assumed zero.
+
+### linux-arm64-c/1
+
+AArch64 little-endian, Armv8.0-A A64 base integer instructions, **4 KiB
+pages only**, EM_AARCH64. Pin [Arm DDI 0602 (2024-12)](https://developer.arm.com/documentation/ddi0602/2024-12/),
+[AAELF64 and AAPCS64 2025Q1](https://github.com/ARM-software/abi-aa/releases/tag/2025Q1)
+and the Linux v6.12 generic UAPI. No extensions, veneers, literal pools,
+external ABI calls or platform-specific registers. Leave X18, X29, X30
+and the 16-byte aligned process SP untouched. X19=G, X20=X, X21=V,
+X22=register bound, X23=F, X24=G+0x4000 (frame bound), X25=fuel,
+X26=current PC. Initialize the fault, bound and synthetic root frame
+explicitly. X0 and X1 hold zero-extended low halves; X9 is an exclusive
+end, X10 a local address and X11 a continuation. Every W write clears
+bits 32–63. High halves in memory are zero; loads need only the low half.
+Little-endian aligned 64-bit LDR/STR and STP/LDP, ADD/SUB (X), no native
+stack spills. MOVZ and MOVK use two W instructions for addresses, PC
+and offsets, four X instructions for values; no unreachable high bits.
+The file and workspace limits keep every address below 2³².
+
+Every instruction and branch target is four-byte aligned. Direct B uses
+(target − address of B) / 4 in signed imm26 (−2²⁷ to 2²⁷−4 bytes).
+Conditional transfers use B.cond +8 to skip one B. Only consume freshly
+defined flags. Test X25 against zero before any effects; commit by
+subtracting one. Stage in X, guard X21 + 16×count ≤ X22 (add live
+locals to count on calls), then copy with scaled offsets ≤4088. For
+calls first require F < X24, store V and absolute continuation at F,
+advance F and V and branch directly. Pop, restore and BR X11 on return.
+Transfers never depend on the caller's link register. ADD uses ADDS W
+and faults on carry; SUB uses SUBS X and faults on borrow. LSR uses
+LSRV W only after checking the count <32. LT uses CMP X and CSET W,LO.
+Scalar writes use STP X0,XZR at [X9,−16]. Success loads the low byte
+with LDRB W0,[X20]. Faults store the kind (STR W0,[X19]) and select
+W0=5. Exit via W8=93, SVC #0. No continuation after termination.
 
 ## Evidence boundary
 
