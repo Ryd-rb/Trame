@@ -1,0 +1,27 @@
+!s2 (name NativeLexCases decls [
+ [fn nl_cases v [c:m] [
+  [ns_need c [eq [os_argc] 3] 0 'usage: native_lex_cases compiler.trc PRODUCT']
+  [for i 0 13 [
+   [let seq [nl_goal i]] [let p [r_parse_document c seq 0 '' -]] [let root [r_root p]] [r_arity p root 3]
+   [let h [r_child p root 1]] [r_list_node p h]
+   [ns_need c [eq [r_node_get p h 48] [select [eq i 11] 2 [select [both [ge i 5] [le i 10]] 1 0]]] i 'lex: result seeded with extra hypotheses']
+   [let out [r_buffer c 4096 131072]] [r_canonical_value c out p root 0] [r_compare_bytes c seq [r_buffer_finish c out] 'canonical lex sequent'] [r_parser_drop p]
+  ]]
+  [let deps [nl_dependencies c]] [let result [nl_generate c [os_arg 1] [os_arg 2] deps]]
+  [let frozen [r_read_frozen c [os_arg 1]]] [let program [getm frozen 3]] [let product [r_refs c 11]]
+  [for i 0 11 [[let path [r_path_join c [os_arg 2] [ne_product_name i]]] [putm product i [r_file_read c path [select [eq i 7] 67108864 [select [either [eq i 1] [eq i 5]] 33554432 [select [eq i 6] 16777216 4194304]]]]] [drop path]]]
+  [r_check_pe program [getm product 6] [getm product 7]] [r_compare_bytes c [getm result 0] [nl_attach c program product] 'repeat exact cut attachment']
+  [let p [r_parse_record c [getm result 0] 0]] [let rows [r_field p [r_root p] 'cuts']]
+  [for i 0 6 [
+   [let row [r_child p rows i]] [let cuts [r_child p row 10]] [let at [r_uint p [r_child p cuts [select [lt i 3] 3 [select [eq i 5] 5 0]]]]]
+   [let offset [add at [select [eq i 5] 0 1]]] [let saved [get8 [getm product 7] offset]] [put8 [getm product 7] offset [xor saved 1]]
+   [let caught [r_refs c 1]] [let bad [attempt [nl_attach c program product] caught]] [drop bad] [put8 [getm product 7] offset saved]
+   [let e [getm caught 0]] [ns_need c [ne e nil] i 'lex: changed comparison/logic/return bytes accepted']
+   [ns_need c [eq [get64 [getm e 0] 0] r_invalid] i 'lex: unrelated resource/internal error counted as refusal'] [drop caught]
+  ]]
+  [r_parser_drop p] [for i 0 30 [[drop [getm result i]]]] [drop result] [drop deps]
+  [for i 0 11 [[drop [getm product i]]]] [drop product] [r_program_drop program] [for i 0 3 [[drop [getm frozen i]]]] [drop frozen]
+  [r_write_text c 1 '!1 (format trame.native-lex-cases/1 status completed)'] [ns_need c [eq [os_flush 1] 0] 0 'flush failed'] [ret]
+ ]]
+ [fn main u64 [] [[let c [r_context 1]] [let caught [r_refs c 1]] [attempt [nl_cases c] caught] [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]] [return 0]]]
+])
