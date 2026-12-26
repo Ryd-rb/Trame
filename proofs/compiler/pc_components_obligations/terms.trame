@@ -1,0 +1,99 @@
+!s2 (name PCComponentsTerms decls [
+ [const pco_count 13]
+ [const pco_domain '[Bool Bool Nat Nat Nat Nat [Word 8] [Word 8] [Word 8] [Word 8]]']
+ [fn pco_v m [c:m index] [[return [ss_v c [sub 9 index]]]]]
+ [fn pco_returning m [c:m side] [
+  [return [hp_and c [si_not c [hf_fault c [pco_v c [add 8 side]]]] [hp_and c [hp_eq c [pco_v c [add 2 side]] [si_nat c 3]] [hp_eq c [pco_v c [add 4 side]] [si_nat c 0]]]]]
+ ]]
+ [fn pco_terminal m [c:m side] [
+  [let raw [pco_v c [add 8 side]]]
+  [return [hp_or c [hf_fault c raw] [hp_or c [hf_halt c raw] [pco_returning c side]]]]
+ ]]
+ [fn pco_guard m [c:m side kind] [
+  [ss_need c [both [lt side 2] [lt kind 8]] 'unknown scalar guard side/kind'] [let done [pco_v c side]]
+  [if [eq kind 0] [[return done]]]
+  [if [eq kind 1] [[return [hp_and c [si_not c done] [pco_terminal c side]]]]]
+  [let op [pco_v c [add 2 side]]] [let branch [hf_eqtag c [pco_v c [add 6 side]] 1]] [let condition [hp_eq c op [si_nat c 3]]]
+  [if [eq kind 3] [[set condition [hp_eq c op [si_nat c 33]]]]]
+  [if [eq kind 4] [[set condition [hp_eq c op [si_nat c 4]]]]]
+  [if [eq kind 5] [[set condition [hp_and c [hp_eq c op [si_nat c 5]] branch]]]]
+  [if [eq kind 6] [[set condition [hp_and c [hp_eq c op [si_nat c 5]] [si_not c branch]]]]]
+  [if [eq kind 7] [[set condition [hp_and c [ps_other c op] [si_not c [hp_eq c op [si_nat c 33]]]]]]]
+  [return [hp_and c [hp_and c [si_not c done] [si_not c [pco_terminal c side]]] condition]]
+ ]]
+ [fn pco_h m [c:m] [
+  [let h [r_refvec c 4 4]]
+  [for index 0 3 [[r_refvec_push c h [hp_eq c [pco_v c [mul index 2]] [pco_v c [add [mul index 2] 1]]]]]]
+  [let coupling [r_refvec c 3 3]]
+  [r_refvec_push c coupling [hp_eq c [hf_fault c [pco_v c 8]] [hf_fault c [pco_v c 9]]]]
+  [r_refvec_push c coupling [hp_eq c [hf_halt c [pco_v c 8]] [hf_halt c [pco_v c 9]]]]
+  [r_refvec_push c coupling [hp_imp c [hp_eq c [pco_v c 2] [si_nat c 5]] [hp_eq c [hf_eqtag c [pco_v c 6] 1] [hf_eqtag c [pco_v c 7] 1]]]]
+  [r_refvec_push c h [hp_imp c [si_not c [pco_v c 0]] [si_join c 'and' coupling 0 3]]] [return h]
+ ]]
+ [fn pco_transfer m [c:m] [
+  [let rows [r_refvec c 8 8]] [for kind 0 8 [[r_refvec_push c rows [hp_imp c [pco_guard c 0 kind] [pco_guard c 1 kind]]]]]
+  [return [hi_sequent c pco_domain [pco_h c] [si_join c 'and' rows 0 8]]]
+ ]]
+ [fn pco_pure v [c:m p:m node] [
+  [if [ne [r_node_get p node 0] r_list] [
+   [let kind [r_node_get p node 0]] [ss_need c [eq kind r_boolean] 'guard formula contains non-Boolean atom'] [ret]
+  ]]
+  [let count [r_node_get p node 48]] [ss_need c [ne count 0] 'empty scalar guard formula'] [let tag [r_text p [r_child p node 0]]]
+  [if [r_bytes_equal tag 'v'] [[r_arity p node 2] [ss_need c [lt [r_uint p [r_child p node 1]] 10] 'scalar guard variable outside D'] [ret]]]
+  [if [r_bytes_equal tag 'n'] [[r_arity p node 2] [let literal [r_text p [r_child p node 1]]] [ss_need c [either [r_bytes_equal literal '0'] [either [r_bytes_equal literal '3'] [either [r_bytes_equal literal '4'] [either [r_bytes_equal literal '5'] [r_bytes_equal literal '33']]]]] 'unexpected guard Nat literal'] [ret]]]
+  [if [r_bytes_equal tag 'word'] [
+   [r_arity p node 3] [ss_need c [eq [r_uint p [r_child p node 1]] 8] 'guard Word width changed'] [let literal [r_text p [r_child p node 2]]]
+   [ss_need c [either [r_bytes_equal literal '1'] [either [r_bytes_equal literal '2'] [r_bytes_equal literal '3']]] 'unexpected guard Word literal'] [ret]
+  ]]
+  [ss_need c [either [r_bytes_equal tag 'eq'] [either [r_bytes_equal tag 'and'] [either [r_bytes_equal tag 'or'] [r_bytes_equal tag 'imp']]]] 'State/Next/map/outcome/binder or other term in scalar guard']
+  [r_arity p node 3] [pco_pure c p [r_child p node 1]] [pco_pure c p [r_child p node 2]] [ret]
+ ]]
+ [fn pco_slice m [c:m p:m raw:m node] [
+  [let first [r_node_get p node 8]] [let past [r_node_get p node 16]] [ss_need c [both [le first past] [le past [len raw]]] 'parent subtree byte interval invalid']
+  [return [r_bytes_copy c raw first [sub past first]]]
+ ]]
+ [fn pco_collect v [c:m p:m raw:m node first past path:m leaves:m paths:m] [
+  [ss_need c [lt first past] 'empty positive conjunction interval']
+  [if [eq [add first 1] past] [[r_refvec_push c leaves [pco_slice c p raw node]] [r_refvec_push c paths path] [ret]]]
+  [r_arity p node 3] [r_compare_bytes c 'and' [r_text p [r_child p node 0]] 'only positive original conjunction-list edges may split']
+  [let middle [add first [div [sub past first] 2]]]
+  [pco_collect c p raw [r_child p node 1] first middle [r_concat c path '0'] leaves paths]
+  [pco_collect c p raw [r_child p node 2] middle past [r_concat c path '1'] leaves paths] [ret]
+ ]]
+ [fn pco_split m [c:m raw:m] [
+  [ss_need c [le [len raw] 4194304] 'parent goals record over ordinary cap'] [let p [r_parse_data c raw 0]] [r_arity p [r_root p] 1]
+  [let named [r_child p [r_root p] 0]] [r_arity p named 2] [r_compare_bytes c [ps_id 0] [r_text p [r_child p named 0]] 'exact original P138 s0 identity']
+  [let seq [r_child p named 1]] [r_arity p seq 3] [r_arity p [r_child p seq 0] 15] [r_arity p [r_child p seq 1] 12]
+  [let m [r_refs c 6]] [for i 0 3 [[putm m i [pco_slice c p raw [r_child p seq i]]]]]
+  [putm m 3 [r_refvec c 11 11]] [putm m 4 [r_refvec c 11 11]] [putm m 5 [pco_slice c p raw seq]]
+  [pco_collect c p raw [r_child p seq 2] 0 11 '' [getm m 3] [getm m 4]]
+  [r_compare_bytes c [getm m 2] [si_join c 'and' [getm m 3] 0 11] 'exact byte-only recomposition of original InvNext']
+  [for i 0 3 [[r_compare_bytes c [getm m i] [hi_bytes c p [r_child p seq i]] 'original canonical raw subtree bytes']]]
+  [r_parser_drop p] [return m]
+ ]]
+ [fn pco_validate_leaves v [c:m original:m leaves:m paths:m] [
+  [ss_need c [both [eq [r_refvec_len leaves] 11] [eq [r_refvec_len paths] 11]] 'missing/extra InvNext leaf/path']
+  [let raw [getm original 2]] [let p [r_parse_document c raw 0 '' -]] [let actual_leaves [r_refvec c 11 11]] [let actual_paths [r_refvec c 11 11]]
+  [pco_collect c p raw [r_root p] 0 11 '' actual_leaves actual_paths] [r_parser_drop p]
+  [for i 0 11 [
+   [r_compare_bytes c [r_refvec_get c actual_leaves i] [r_refvec_get c leaves i] 'exact original leaf, no law extraction or order change']
+   [r_compare_bytes c [r_refvec_get c actual_paths i] [r_refvec_get c paths i] 'exact original positive conjunction path']
+  ]]
+  [r_compare_bytes c [getm original 2] [si_join c 'and' leaves 0 11] 'original B restoration'] [ret]
+ ]]
+ [fn pco_id m [c:m mode] [
+  [if [eq mode 0] [[return 'pc-components-guard-transfer']]]
+  [if [lt mode 12] [[return [ss_id c 'pc-components-invnext-' [sub mode 1]]]]]
+  [require [eq mode 12] 4] [return 'pc-components-invnext-compose']
+ ]]
+ [fn pco_restore m [c:m split:m conclusion:m] [
+  [return [r_concat c '[' [r_concat c [getm split 0] [r_concat c ' ' [r_concat c [getm split 1] [r_concat c ' ' [r_concat c conclusion ']']]]]]]]
+ ]]
+ [fn pco_sequent m [c:m split:m mode] [
+  [ss_need c [lt mode pco_count] 'unknown PC component root'] [if [eq mode 0] [[return [pco_transfer c]]]]
+  [let b [getm split 2]]
+  [if [lt mode 12] [[set b [r_refvec_get c [getm split 3] [sub mode 1]]]] [
+   [let i 11] [while [gt i 0] [[set i [sub i 1]] [set b [hp_imp c [r_refvec_get c [getm split 3] i] b]]]]
+  ]] [return [pco_restore c split b]]
+ ]]
+])
