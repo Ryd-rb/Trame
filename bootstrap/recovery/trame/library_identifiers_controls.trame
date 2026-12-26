@@ -1,0 +1,161 @@
+!s2 (name RecoveryLibraryIdentifiersControls decls [
+ [fn r_i_uuid_encode v [output:m hi lo upper] [
+  [for at 0 36 [[put8 output at 45]]]
+  [for digit 0 32 [
+   [let value [and [lsr [select [lt digit 16] hi lo] [mul [sub 15 [rem digit 16]] 4]] 15]]
+   [let pos [add digit [add [select [ge digit 8] 1 0] [add [select [ge digit 12] 1 0] [add [select [ge digit 16] 1 0] [select [ge digit 20] 1 0]]]]]]
+   [put8 output pos [r_library_armour_hex_digit value upper]]
+  ]] [ret]
+ ]]
+ [fn r_i_uuid_model v [input:m n model:m] [
+  [r_t_result model 1 0 0] [if [ne n 36] [[ret]]] [let hi 0] [let lo 0] [let digits 0]
+  [for at 0 36 [
+   [if [either [either [eq at 8] [eq at 13]] [either [eq at 18] [eq at 23]]] [[if [ne [get8 input at] 45] [[ret]]]] [
+    [let d [r_library_armour_hex_value [get8 input at]]] [if [eq d 16] [[ret]]]
+    [if [lt digits 16] [[set hi [add [mul hi 16] d]]] [[set lo [add [mul lo 16] d]]]] [set digits [add digits 1]]
+   ]]
+  ]] [r_t_result model 0 hi lo] [ret]
+ ]]
+ [fn r_i_uuid_read v [s:m p input:m n model:m] [
+  [r_i_uuid_model input n model] [r_library_codec_load s p input [select [eq n 36] n 0] [eq n 36] -]
+  [r_l_in s 'uuid_read' 'pu' p n 0 0 0 0 0 0] [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil p 0 0]
+  [if [ne n 36] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_i_uuid_value v [s:m p q output:m input:m model:m hi lo] [
+  [r_l_in s 'uuid_layout' 'uu' hi lo 0 0 0 0 0 0]
+  [let variant [select [lt lo 9223372036854775808] 0 [select [lt lo 13835058055282163712] 1 [select [lt lo 16140901064495857664] 2 3]]]]
+  [r_t_expect s '88' [rem [div hi 4096] 16] variant 0 0 nil q 0 0] [r_t_noaccess s]
+  [for upper 0 2 [
+   [r_i_uuid_encode output hi lo upper]
+   [for mode 0 4 [
+    [let capacity [select [eq mode 0] 0 [select [eq mode 1] 35 [select [eq mode 2] 36 r_none]]]]
+    [r_library_codec_load s q nil [select [lt mode 2] 0 36] - [ge mode 2]] [r_l_in s 'uuid_write' 'puuub' q capacity hi lo upper 0 0 0]
+    [r_t_expect s 'su' [select [lt mode 2] 2 0] 36 0 0 [select [lt mode 2] nil output] q 0 [select [lt mode 2] 0 36]] [r_t_noread s]
+   ]]
+   [copy input 0 output 0 36] [r_i_uuid_read s p input 36 model]
+  ]] [ret]
+ ]]
+ [fn r_i_uuid v [s:m p q input:m output:m model:m] [
+  [r_i_uuid_value s p q output input model 0 0] [r_i_uuid_value s p q output input model r_none r_none]
+  [for bit 0 64 [[r_i_uuid_value s p q output input model [shl 1 bit] 0] [r_i_uuid_value s p q output input model 0 [shl 1 bit]]]]
+  [for version 0 16 [[for top 0 8 [[r_i_uuid_value s p q output input model [add 0x123456789abc0000 [mul version 4096]] [add [shl top 61] 0x0123456789abcdef]]]]]]
+  [let alphabet [r_l_list [getm [getm s 0] 0] '!1 [0 32 43 45 47 48 57 58 65 70 71 97 102 103 255]']]
+  [for at 0 36 [[for ordinal 0 15 [
+   [let byte [r_l_at alphabet ordinal]]
+   [r_i_uuid_encode input 0x0123456789abcdef 0xfedcba9876543210 0] [put8 input at byte] [r_i_uuid_read s p input 36 model]
+  ]]]]
+  [drop alphabet]
+  [for n 0 39 [[r_i_uuid_read s p input n model]]] [r_i_uuid_read s p input r_none model] [ret]
+ ]]
+ [fn r_i_safe b [byte] [[return [either [either [both [ge byte 65] [le byte 90]] [both [ge byte 97] [le byte 122]]] [either [both [ge byte 48] [le byte 57]] [either [either [eq byte 45] [eq byte 46]] [either [eq byte 95] [eq byte 126]]]]]]]]
+ [fn r_i_percent_encode u64 [input:m n plus:b output:m] [
+  [let size 0] [for at 0 n [
+   [let byte [get8 input at]]
+   [if [either [r_i_safe byte] [both plus [eq byte 32]]] [[put8 output size [select [eq byte 32] 43 byte]] [set size [add size 1]]] [
+    [put8 output size 37] [put8 output [add size 1] [r_library_armour_hex_digit [div byte 16] 1]] [put8 output [add size 2] [r_library_armour_hex_digit [rem byte 16] 1]] [set size [add size 3]]
+   ]]
+  ]] [return size]
+ ]]
+ [fn r_i_percent_decode u64 [input:m n plus:b output:m] [
+  [let at 0] [let size 0] [while [lt at n] [
+   [let byte [get8 input at]]
+   [if [eq byte 37] [
+    [if [lt [sub n at] 3] [[return r_none]]] [let hi [r_library_armour_hex_value [get8 input [add at 1]]]] [let lo [r_library_armour_hex_value [get8 input [add at 2]]]]
+    [if [either [eq hi 16] [eq lo 16]] [[return r_none]]] [set byte [add [mul hi 16] lo]] [set at [add at 3]]
+   ] [[if [both plus [eq byte 43]] [[set byte 32]]] [set at [add at 1]]]]
+   [put8 output size byte] [set size [add size 1]]
+  ]] [return size]
+ ]]
+ [fn r_i_percent_case v [s:m p q input:m n plus:b encode:b output:m] [
+  [let needed 0] [if encode [[set needed [r_i_percent_encode input n plus output]]] [[set needed [r_i_percent_decode input n plus output]]]]
+  [let valid [ne needed r_none]] [let size [select valid needed 0]]
+  [if encode [[r_library_codec_load s p input n + -] [r_l_in s 'percent_size' 'pub' p n [select plus 1 0] 0 0 0 0 0] [r_t_expect s 'su' 0 size 0 0 nil p 0 0]]]
+  [for mode 0 4 [
+   [let capacity [select [eq mode 0] 0 [select [eq mode 1] [select [eq size 0] 0 [sub size 1]] [select [eq mode 2] size r_none]]]]
+   [let status [select [not valid] 1 [select [lt capacity size] 2 0]]]
+   [r_library_codec_load s p input n + -] [r_library_codec_load s q nil [select [eq status 0] size 0] - [eq status 0]]
+   [r_l_in s [select encode 'percent_encode' 'percent_decode'] 'pupub' p n q capacity [select plus 1 0] 0 0 0]
+   [r_t_expect s 'su' status size 0 0 [select [both [eq status 0] [ne size 0]] output nil] q 0 [select [eq status 0] size 0]]
+  ]] [ret]
+ ]]
+ [fn r_i_percent v [s:m p q input:m output:m decoded:m] [
+  [for plus 0 2 [
+   [r_i_percent_case s p q input 0 [ne plus 0] + output] [r_i_percent_case s p q input 0 [ne plus 0] - output]
+   [for byte 0 256 [
+    [put8 input 0 byte] [r_i_percent_case s p q input 1 [ne plus 0] + output]
+    [let size [r_i_percent_encode input 1 [ne plus 0] output]] [copy input 0 output 0 size] [r_i_percent_case s p q input size [ne plus 0] - decoded]
+    [put8 input 0 byte] [r_i_percent_case s p q input 1 [ne plus 0] - decoded]
+    [for position 1 3 [[put8 input 0 37] [put8 input 1 48] [put8 input 2 48] [put8 input position byte] [r_i_percent_case s p q input 3 [ne plus 0] - decoded]]]
+   ]]
+   [for byte 0 256 [[put8 input byte byte]]] [r_i_percent_case s p q input 256 [ne plus 0] + output]
+   [let size [r_i_percent_encode input 256 [ne plus 0] output]] [copy input 0 output 0 size] [r_i_percent_case s p q input size [ne plus 0] - decoded]
+   [let vectors [r_parse_data [getm [getm s 0] 0] '!1 [\'%\' \'%0\' \'%00\' \'%7f\' \'%ff\' \'%FF\' \'%2f\' \'%41\' \'%252F\' \'%25%32%46\' \'%2B+\' \'a%20b\' \'a%0\' \'a%GG\' \'a%0Z\' \'+++/~_.-\']' 0]]
+   [for at 0 [r_node_get vectors [r_root vectors] 48] [[let text [r_text vectors [r_child vectors [r_root vectors] at]]] [copy input 0 text 0 [len text]] [r_i_percent_case s p q input [len text] [ne plus 0] - decoded]]]
+   [r_parser_drop vectors]
+  ]]
+  [for scenario 0 2 [[for plus 0 2 [
+   [let n [select [eq scenario 0] 6148914691236517206 r_none]] [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -]
+   [r_l_in s 'percent_size' 'pub' p n plus 0 0 0 0 0] [r_t_expect s 'su' 3 0 0 0 nil p 0 0] [r_t_noaccess s]
+   [r_l_in s 'percent_encode' 'pupub' p n q r_none plus 0 0 0] [r_t_expect s 'su' 3 0 0 0 nil q 0 0] [r_t_noaccess s]
+  ]]]] [ret]
+ ]]
+ [fn r_i_rights v [uuid:m up uq percent:m pp pq input:m] [
+  [r_library_codec_load percent pp nil 0 - -] [r_library_codec_load percent pq nil 0 - -]
+  [r_l_in percent 'percent_size' 'pub' pp 6148914691236517205 0 0 0 0 0 0] [r_library_range_fault percent]
+  [r_l_in percent 'percent_encode' 'pupub' pp 6148914691236517205 pq 0 0 0 0 0] [r_library_range_fault percent]
+  [for op 0 5 [[for scenario 0 3 [
+   [let s [select [lt op 2] uuid percent]] [let p [select [lt op 2] up pp]] [let q [select [lt op 2] uq pq]]
+   [r_i_uuid_encode input 0 0 0] [if [ge op 2] [[put8 input 0 65]]]
+   [let n [select [eq op 0] 36 1]] [r_library_codec_load s p input n + -] [r_library_codec_load s q nil 36 - +]
+   [if [eq op 1] [
+    [if [eq scenario 1] [[r_library_range_grant s q 0 0 - +]] [[r_l_access s q - -]]]
+   ] [
+    [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[put8 [getm [r_l_region s p] 1] 8 0]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+   ]]
+   [if [eq op 0] [[r_l_in s 'uuid_read' 'pu' p n 0 0 0 0 0 0]]]
+   [if [eq op 1] [[r_l_in s 'uuid_write' 'puuub' q 36 0 0 0 0 0 0]]]
+   [if [eq op 2] [[r_l_in s 'percent_size' 'pub' p n 0 0 0 0 0 0]]]
+   [if [eq op 3] [[r_l_in s 'percent_encode' 'pupub' p n q 36 0 0 0 0]]]
+   [if [eq op 4] [[r_l_in s 'percent_decode' 'pupub' p n q 36 0 0 0 0]]]
+   [r_library_range_fault s]
+  ]]]]
+  [for op 0 2 [[for scenario 0 2 [
+   [put8 input 0 65] [r_library_codec_load percent pp input 1 + -] [r_library_codec_load percent pq nil 8 - +]
+   [if [eq scenario 0] [[r_l_access percent pq - -]] [[r_library_range_grant percent pq 0 0 - +]]]
+   [r_l_in percent [select [eq op 0] 'percent_encode' 'percent_decode'] 'pupub' pp 1 pq 8 0 0 0 0] [r_library_range_fault percent]
+  ]]]] [ret]
+ ]]
+ [fn r_i_hex_controls v [s:m p q input:m output:m decoded:m] [
+  [for upper 0 2 [
+   [r_library_armour_roundtrip s p q 0 input 0 output decoded upper 0]
+   [for at 0 256 [[put8 input at at]]] [r_library_armour_roundtrip s p q 0 input 256 output decoded upper 0]
+  ]]
+  [for byte 0 256 [[put8 input 0 byte] [put8 input 1 48] [r_library_armour_decode_case s p q 0 input 2 decoded 0 0]]]
+  [for n 0 4 [[for at 0 n [[put8 input at 48]]] [r_library_armour_decode_case s p q 0 input n decoded 0 0]]]
+  [let sizes [r_l_list [getm [getm s 0] 0] '!1 [0 1 9223372036854775807 9223372036854775808 18446744073709551615]']]
+  [for at 0 5 [[r_library_armour_size s p q 0 [r_l_at sizes at] 0]]] [drop sizes] [ret]
+ ]]
+ [fn r_i_unaligned v [uuid:m up uq percent:m pp pq input:m output:m model:m] [
+  [r_i_uuid_encode input 0x0123456789abcdef 0xfedcba9876543210 1]
+  [r_library_armour_load uuid up input 36 1 + -] [r_l_in uuid 'uuid_read' 'pu' up 36 0 0 0 0 0 0] [put64 [getm uuid 4] 0 9]
+  [r_t_expect uuid 'suu' 0 0x0123456789abcdef 0xfedcba9876543210 0 nil up 0 0]
+  [r_library_armour_load uuid uq nil 36 1 - +] [r_l_in uuid 'uuid_write' 'puuub' uq 36 0x0123456789abcdef 0xfedcba9876543210 1 0 0 0] [put64 [getm uuid 4] 0 9]
+  [r_t_expect uuid 'su' 0 36 0 0 input uq 1 36]
+  [for plus 0 2 [
+   [put8 input 0 0] [put8 input 1 32] [put8 input 2 43] [put8 input 3 255] [let size [r_i_percent_encode input 4 [ne plus 0] output]]
+   [r_library_armour_load percent pp input 4 1 + -] [r_library_armour_load percent pq nil size 1 - +]
+   [r_l_in percent 'percent_encode' 'pupub' pp 4 pq size plus 0 0 0] [put64 [getm percent 4] 0 9] [put64 [getm percent 4] 32 9] [r_t_expect percent 'su' 0 size 0 0 output pq 1 size]
+   [r_library_armour_load percent pp output size 1 + -] [r_library_armour_load percent pq nil 4 1 - +]
+   [r_l_in percent 'percent_decode' 'pupub' pp size pq 4 plus 0 0 0] [put64 [getm percent 4] 0 9] [put64 [getm percent 4] 32 9] [r_t_expect percent 'su' 0 4 0 0 input pq 1 4]
+  ]] [ret]
+ ]]
+ [fn r_library_identifiers v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'binary/hex.trame\' \'identifiers/uuid.trame\' \'identifiers/percent.trame\']']] [r_t_contracts owner]
+  [let hex [r_t_session owner 'binary/hex.trame']] [let uuid [r_t_session owner 'identifiers/uuid.trame']] [let percent [r_t_session owner 'identifiers/percent.trame']]
+  [let hp [r_l_words hex 128 + 0]] [let hq [r_l_words hex 128 + 0]] [let up [r_l_words uuid 128 + 0]] [let uq [r_l_words uuid 128 + 0]] [let pp [r_l_words percent 128 + 0]] [let pq [r_l_words percent 128 + 0]]
+  [let input [r_alloc c 1024]] [let output [r_alloc c 1024]] [let decoded [r_alloc c 1024]] [let model [r_alloc c 24]]
+  [r_i_hex_controls hex hp hq input output decoded] [r_i_hex_controls uuid up uq input output decoded] [r_i_hex_controls percent pp pq input output decoded]
+  [r_i_uuid uuid up uq input output model] [r_i_percent percent pp pq input output decoded] [r_i_unaligned uuid up uq percent pp pq input output model] [r_i_rights uuid up uq percent pp pq input]
+  [r_t_report owner 'identifiers-controls'] [drop input] [drop output] [drop decoded] [drop model] [r_l_drop hex] [r_l_drop uuid] [r_l_drop percent] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

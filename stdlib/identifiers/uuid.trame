@@ -1,0 +1,90 @@
+!s1 (name Uuid entry uuid_read decls [
+  [import hex_read procedure hex_read_contract]
+  [import hex_write procedure hex_write_contract]
+  [import hex_value procedure hex_value_contract]
+  [import hex_char procedure hex_char_contract]
+  [fn uuid_layout [u64 u64] [u8 u8] uuid_layout_contract [
+    [entry [[hi u64] [lo u64]] [
+      [extract [[x u64]] [lsr] [hi [u8 '12']]]
+      [mask [[v u64]] [and] [x [u64 '15']]]
+      [nibble [[version u8]] [cast u8] [v]]
+      [prefix [[p u64]] [lsr] [lo [u8 '61']]]
+      [first [[ncs bool]] [lt] [p [u64 '4']]]
+      [second [[standard bool]] [lt] [p [u64 '6']]]
+      [third [[reserved bool]] [eq] [p [u64 '6']]]
+      [tail [[last u8]] [select] [reserved [u8 '2'] [u8 '3']]]
+      [middle [[rest u8]] [select] [standard [u8 '1'] last]]
+      [class [[variant u8]] [select] [ncs [u8 '0'] rest]]
+    ] [done ret [version variant]]]
+  ]]
+  [fn uuid_dash [u64] [bool] uuid_dash_contract [
+    [entry [[i u64]] [
+      [first [[a bool]] [eq] [i [u64 '8']]]
+      [second [[b bool]] [eq] [i [u64 '13']]]
+      [third [[c bool]] [eq] [i [u64 '18']]]
+      [fourth [[d bool]] [eq] [i [u64 '23']]]
+      [left [[l bool]] [or] [a b]]
+      [right [[r bool]] [or] [c d]]
+      [check [[dash bool]] [or] [l r]]
+    ] [done ret [dash]]]
+  ]]
+  [fn uuid_read [ptr u64] [u16 u64 u64] uuid_read_contract [
+    [entry [[p ptr] [n u64]] [
+      [length [[ok bool]] [eq] [n [u64 '36']]]
+    ] [guard if ok [loop [p [u64 '0'] [u128 '0']]] [bad []]]]
+    [loop [[p ptr] [i u64] [word u128]] [
+      [read [[c u8]] [call hex_read] [p i]]
+      [position [[dash bool]] [call uuid_dash] [i]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [kind if dash [separator [p j word c]] [digit [p j word c]]]]
+    [separator [[p ptr] [j u64] [word u128] [c u8]] [
+      [hyphen [[ok bool]] [eq] [c [u8 '45']]]
+    ] [mark if ok [loop [p j word]] [bad []]]]
+    [digit [[p ptr] [j u64] [word u128] [c u8]] [
+      [decode [[v u8]] [call hex_value] [c]]
+      [range [[ok bool]] [lt] [v [u8 '16']]]
+    ] [valid if ok [append [p j word v]] [bad []]]]
+    [append [[p ptr] [j u64] [word u128] [v u8]] [
+      [extend [[d u128]] [cast u128] [v]]
+      [shift [[h u128]] [shl] [word [u8 '4']]]
+      [join [[x u128]] [or] [h d]]
+      [remaining [[more bool]] [lt] [j [u64 '36']]]
+    ] [again if more [loop [p j x]] [finish [x]]]]
+    [finish [[x u128]] [
+      [upper [[h u128]] [lsr] [x [u8 '64']]]
+      [lower [[l u128]] [and] [x [u128 '18446744073709551615']]]
+      [high [[hi u64]] [cast u64] [h]]
+      [low [[lo u64]] [cast u64] [l]]
+    ] [done ret [[u16 '0'] hi lo]]]
+    [bad [] [] [malformed ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn uuid_write [ptr u64 u64 u64 bool] [u16 u64] uuid_write_contract [
+    [entry [[q ptr] [c u64] [hi u64] [lo u64] [upper bool]] [
+      [capacity [[ok bool]] [le] [[u64 '36'] c]]
+    ] [guard if ok [start [q hi lo upper]] [short []]]]
+    [short [] [] [full ret [[u16 '2'] [u64 '36']]]]
+    [start [[q ptr] [hi u64] [lo u64] [upper bool]] [
+      [high [[h u128]] [cast u128] [hi]]
+      [low [[l u128]] [cast u128] [lo]]
+      [left [[bits u128]] [shl] [h [u8 '64']]]
+      [join [[word u128]] [or] [bits l]]
+      [alphabet [[base u8]] [select] [upper [u8 '55'] [u8 '87']]]
+    ] [begin go [loop [q [u64 '0'] word base]]]]
+    [loop [[q ptr] [i u64] [word u128] [base u8]] [
+      [position [[dash bool]] [call uuid_dash] [i]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [kind if dash [separator [q i j word base]] [digit [q i j word base]]]]
+    [separator [[q ptr] [i u64] [j u64] [word u128] [base u8]] [
+      [hyphen [] [call hex_write] [q i [u8 '45']]]
+    ] [cont go [loop [q j word base]]]]
+    [digit [[q ptr] [i u64] [j u64] [word u128] [base u8]] [
+      [top [[v u128]] [lsr] [word [u8 '124']]]
+      [narrow [[d u8]] [cast u8] [v]]
+      [encode [[b u8]] [call hex_char] [d base]]
+      [write [] [call hex_write] [q i b]]
+      [shift [[x u128]] [shl] [word [u8 '4']]]
+      [remaining [[more bool]] [lt] [j [u64 '36']]]
+    ] [again if more [loop [q j x base]] [finish []]]]
+    [finish [] [] [done ret [[u16 '0'] [u64 '36']]]]
+  ]]
+])

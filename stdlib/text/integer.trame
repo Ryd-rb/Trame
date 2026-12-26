@@ -59,18 +59,28 @@
       [status [[s u16]] [select] [none [u16 '1'] [u16 '0']]]
     ] [done ret [s v j]]]
   ]]
-  [fn format_u64 [ptr u64 u64 u64 u64] [u16 u64] format_u64_contract [
-    [entry [[p ptr] [c u64] [i u64] [base u64] [v u64]] [
-      [shape [[ok bool]] [call radix_shape] [c i base]]
-    ] [guard if ok [count [p c i base v v [u64 '1']]] [bad [i]]]]
-    [bad [[i u64]] [] [invalid ret [[u16 '3'] i]]]
-    [count [[p ptr] [c u64] [i u64] [base u64] [v u64] [rest u64] [width u64]] [
+  [fn u64_width [u64 u64] [u64] u64_width_contract [
+    [entry [[base u64] [v u64]] [
+      [radix [[ok bool]] [call radix_shape] [[u64 '0'] [u64 '0'] base]]
+    ] [guard if ok [count [base v [u64 '1']]] [finish [[u64 '0']]]]]
+    [count [[base u64] [rest u64] [width u64]] [
       [sized [[single bool]] [lt] [rest base]]
-    ] [test if single [space [p c i base v width]] [shrink [p c i base v rest width]]]]
-    [shrink [[p ptr] [c u64] [i u64] [base u64] [v u64] [rest u64] [width u64]] [
+    ] [test if single [finish [width]] [shrink [base rest width]]]]
+    [shrink [[base u64] [rest u64] [width u64]] [
       [reduce [[q u64]] [div] [rest base]]
       [next [[w u64]] [add] [width [u64 '1']]]
-    ] [again go [count [p c i base v q w]]]]
+    ] [again go [count [base q w]]]]
+    [finish [[w u64]] [] [done ret [w]]]
+  ]]
+  [fn format_u64 [ptr u64 u64 u64 u64] [u16 u64] format_u64_contract [
+    [entry [[p ptr] [c u64] [i u64] [base u64] [v u64]] [
+      [offset [[ok bool]] [le] [i c]]
+    ] [guard if ok [measure [p c i base v]] [bad [i]]]]
+    [bad [[i u64]] [] [invalid ret [[u16 '3'] i]]]
+    [measure [[p ptr] [c u64] [i u64] [base u64] [v u64]] [
+      [digits [[w u64]] [call u64_width] [base v]]
+      [valid [[ok bool]] [lt] [[u64 '0'] w]]
+    ] [test if ok [space [p c i base v w]] [bad [i]]]]
     [space [[p ptr] [c u64] [i u64] [base u64] [v u64] [width u64]] [
       [available [[room u64]] [sub] [c i]]
       [fit [[ok bool]] [le] [width room]]

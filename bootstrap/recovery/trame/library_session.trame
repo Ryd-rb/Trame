@@ -62,6 +62,15 @@
  [fn r_l_run v [session:m] [
   [let owner [getm session 0]] [let c [getm owner 0]] [let program [getm session 1]] [let state [getm session 3]] [let name [getm session 7]] [let function_index r_none]
   [for index 0 [r_refvec_len [getm program 4]] [[if [r_bytes_equal [getm [r_function program index] 1] name] [[r_l_need session [eq function_index r_none] index 'ambiguous original public library API'] [set function_index index]]]]]
+  [if [both [eq function_index r_none] [gt [len session] 10]] [
+   [let aliases [getm session 10]] [r_l_need session [ne aliases nil] 0 'provider alias dispatch lacks explicit table']
+   [let provider [r_map_find c aliases name]]
+   [if [ne provider r_none] [
+    [r_l_need session [lt provider [r_refvec_len [getm program 4]]] provider 'provider dispatch index is outside decoded source']
+    [let b [r_buffer c 128 1048576]] [r_buffer_text c b name] [r_buffer_text c b '_contract'] [let contract [r_buffer_finish c b]]
+    [r_l_need session [r_bytes_equal [getm [r_function program provider] 2] contract] provider 'provider dispatch contract does not match requested original name'] [drop contract] [set function_index provider]
+   ]]
+  ]]
   [r_l_need session [ne function_index r_none] 0 'original library lacks public API'] [let function [r_function program function_index]] [let inputs [getm function 3]] [let count [get64 state 16]]
   [r_l_need session [eq [len inputs] [mul count 8]] 0 'library input arity differs'] [for index 0 count [[r_l_need session [eq [get64 inputs [mul index 8]] [get64 [getm session 5] [mul index 8]]] index 'library input type differs']]]
   [put64 state 32 0] [put64 state 40 0]
@@ -124,6 +133,7 @@
  [fn r_l_e v [session:m types:m a b c d] [[r_l_expect session types a b c d 0 0 +] [ret]]]
  [fn r_l_buffer v [session:m identity model:m count] [[for index 0 count [[r_l_need session [eq [r_l_get session identity index] [get64 model [mul index 8]]] index 'logical word first differs']]] [ret]]]
  [fn r_l_drop v [session:m] [
+  [if [gt [len session] 10] [[r_map_drop [getm session 10]]]]
   [for index 0 [r_refvec_len [getm session 2]] [[let region [r_l_region session index]] [drop [getm [getm region 3] 0]] [drop [getm region 3]] [drop [getm region 0]] [drop [getm region 1]] [drop [getm region 2]] [drop region]]]
   [r_refvec_drop [getm session 2]] [for index 0 2 [[let retained [getm [getm session 8] index]] [if [ne retained nil] [[r_l_need session [eq [get64 [getm retained [sub [len retained] 1]] 0] 0] 0 'library snapshot owner remains live at session close'] [r_l_snapshot_free retained]]]]]
   [r_refvec_drop [getm session 9]] [drop [getm session 8]] [drop [getm session 3]] [drop [getm session 4]] [drop [getm session 5]] [drop [getm session 6]] [drop session] [ret]
