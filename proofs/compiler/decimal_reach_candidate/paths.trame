@@ -1,0 +1,60 @@
+!s2 (name CompilerDecimalReachPaths decls [
+ [fn r_drc_inside_term u64 [q:m term depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]]
+  [if [ne [r_p_kind proof term] r_list] [[return r_none]]]
+  [if [r_p_form proof term 'all' 3] [[return r_none]]]
+  [if [r_p_form proof term 'ite' 4] [
+   [let condition [r_p_at proof term 1]]
+   [if [r_p_form proof condition 'lt' 3] [
+    [if [both [r_p_form proof [r_p_at proof condition 1] 'uint' 2] [r_p_form proof [r_p_at proof condition 2] 'uint' 2]] [[return condition]]]
+   ]]
+  ]]
+  [for index 1 [r_p_count proof term] [
+   [let result [r_drc_inside_term q [r_p_at proof term index] [add depth 1]]]
+   [if [ne result r_none] [[return result]]]
+  ]] [return r_none]
+ ]]
+ [fn r_drc_repr_pair u64 [q:m facts value] [
+  [let proof [getm q 0]]
+  [for index 0 [r_p_count proof facts] [
+   [let node [r_sel_unsigned q [r_p_at proof facts index]]] [let equation [r_sel_conclusion q node]]
+   [if [not [r_p_form proof equation 'eq' 3]] [[continue]]]
+   [let source [r_p_at proof equation 1]]
+   [if [both [r_p_form proof source 'toZ' 2] [r_p_equal proof [r_p_at proof equation 2] value]] [[return [r_cg_list2 proof [r_p_number proof node] [r_p_at proof source 1]]]]]
+  ]] [return r_none]
+ ]]
+ [fn r_drc_inside_split u64 [q:m domains hypotheses facts conclusion depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let candidates [r_cg_list1 proof conclusion]]
+  [for index 0 [r_p_count proof facts] [[r_p_push proof candidates [r_sel_conclusion q [r_sel_unsigned q [r_p_at proof facts index]]]]]]
+  [for index 0 [r_p_count proof candidates] [
+   [let condition [r_drc_inside_term q [r_p_at proof candidates index] 0]] [if [eq condition r_none] [[continue]]]
+   [if [ne [r_nmc_fact q facts condition] r_none] [[continue]]]
+   [let negative [r_p_apply2 proof 'imp' condition [r_p_bool proof -]]]
+   [if [ne [r_nmc_fact q facts negative] r_none] [[continue]]]
+   [let l [r_drc_repr_pair q facts [r_p_at proof condition 1]]] [let r [r_drc_repr_pair q facts [r_p_at proof condition 2]]]
+   [if [either [eq l r_none] [eq r r_none]] [[continue]]]
+   [let lp [r_sel_unsigned q [r_p_at proof l 0]]] [let rp [r_sel_unsigned q [r_p_at proof r 0]]]
+   [let split [r_drc_order_decision q domains hypotheses [r_p_at proof condition 1] [r_p_at proof condition 2] [r_p_at proof l 1] [r_p_at proof r 1] lp rp]]
+   [let left [r_drc_derive q domains [r_nmc_append q hypotheses condition] conclusion [add depth 1]]]
+   [let right [r_drc_derive q domains [r_nmc_append q hypotheses negative] conclusion [add depth 1]]]
+   [let cases [r_cg_references proof split left]] [r_p_push proof cases [r_p_number proof right]]
+   [return [r_sel_emit q 'orE' cases empty domains hypotheses conclusion]]
+  ]] [return r_none]
+ ]]
+ [fn r_drc_fallback u64 [q:m domains hypotheses conclusion facts] [
+  [let proof [getm q 0]] [let c [getm proof 0]]
+  [r_need c [not [r_p_truth proof conclusion -]] r_unsupported 0 0 'decimal contradiction unresolved; false is never an eval candidate']
+  [let caught [r_refs c 1]]
+  [let result [attempt [r_ncc_prove q domains hypotheses conclusion] caught]]
+  [let failure [getm caught 0]] [drop caught]
+  [if [ne failure nil] [
+   [r_write_text c 2 'decimal-reach-candidate context: phase supported-leaf-fallback facts ']
+   [r_write_nat c 2 [r_p_count proof facts]] [r_write_text c 2 ' constructionNodes ']
+   [r_write_nat c 2 [r_p_count proof [get64 [getm q 1] 0]]] [r_write_text c 2 ' workRemaining ']
+   [r_write_nat c 2 [get64 [getm q 1] 16]] [r_write_byte c 2 10]
+   [r_need c [eq [os_flush 2] 0] r_io 0 0 'decimal fallback diagnostic flush failed']
+   [raise failure]
+  ]] [return result]
+ ]]
+])

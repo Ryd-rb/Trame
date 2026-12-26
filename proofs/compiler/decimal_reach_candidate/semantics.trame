@@ -1,0 +1,129 @@
+!s2 (name CompilerDecimalReachSemantics decls [
+ [fn r_drc_add v [q:m facts node] [[r_nmc_add q facts node] [ret]]]
+ [fn r_drc_collect v [q:m domains hypotheses facts node depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [r_drc_add q facts node]
+  [let term [r_sel_conclusion q node]]
+  [if [r_p_form proof term 'and' 3] [
+   [for side 1 3 [
+    [let child [r_sel_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference proof node] [r_p_list proof] domains hypotheses [r_p_at proof term side]]]
+    [r_drc_collect q domains hypotheses facts child [add depth 1]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_drc_constant u64 [q:m term] [
+  [let proof [getm q 0]]
+  [if [r_p_form proof term 'uint' 2] [
+   [let word [r_p_at proof term 1]]
+   [if [r_p_form proof word 'word' 3] [[return [r_p_apply1 proof 'z' [r_p_at proof word 2]]]]]
+  ]]
+  [if [r_p_form proof term 'sint' 2] [
+   [let word [r_p_at proof term 1]]
+   [if [r_p_form proof word 'word' 3] [
+    [let text [r_p_string proof [r_p_at proof word 2]]]
+    [if [both [eq [r_sel_unsigned q [r_p_at proof word 1]] 128] [r_bytes_equal text '170141183460469231731687303715884105728']] [[return [r_p_apply2 proof 'sub' [r_cg_integer proof 0] [r_p_apply1 proof 'z' [r_p_at proof word 2]]]]]]
+    [if [both [eq [r_sel_unsigned q [r_p_at proof word 1]] 128] [r_bytes_equal text '170141183460469231731687303715884105727']] [[return [r_p_apply1 proof 'z' [r_p_at proof word 2]]]]]
+   ]]
+  ]] [return r_none]
+ ]]
+ [fn r_drc_normal_impl u64 [q:m domains hypotheses facts term depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]] [let identity [r_sel_refl q domains hypotheses term]]
+  [if [either [ne [r_p_kind proof term] r_list] [either [r_p_form proof term 'v' 2] [either [r_p_form proof term 'z' 2] [either [r_p_form proof term 'n' 2] [either [r_p_form proof term 'word' 3] [r_p_form proof term 'all' 3]]]]]] [[return identity]]]
+  [let constant [r_drc_constant q term]]
+  [if [ne constant r_none] [[return [r_sel_emit q 'eval' empty empty domains hypotheses [r_p_apply2 proof 'eq' term constant]]]]]
+  [if [r_p_form proof term 'read' 3] [
+   [let index [r_p_at proof term 2]]
+   [if [either [r_p_form proof index 'succ' 2] [r_p_equal proof index [r_p_apply1 proof 'n' [r_p_text proof '0']]]] [
+    [for ordinal 0 [r_p_count proof facts] [
+     [let node [r_sel_unsigned q [r_p_at proof facts ordinal]]] [let equation [r_sel_conclusion q node]]
+     [if [not [r_p_form proof equation 'eq' 3]] [[continue]]]
+     [if [both [r_p_equal proof [r_p_at proof equation 1] term] [not [r_msc_has q [r_p_at proof equation 2] term 0 0]]] [
+      [return [r_sel_transitive q domains hypotheses node [r_drc_normal q domains hypotheses facts [r_p_at proof equation 2] [add depth 1]]]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form proof term 'uint' 2] [
+   [if [r_p_form proof [r_p_at proof term 1] 'wrap' 3] [
+    [for index 0 [r_p_count proof facts] [
+     [let node [r_sel_unsigned q [r_p_at proof facts index]]] [let equation [r_sel_conclusion q node]]
+     [if [r_p_form proof equation 'eq' 3] [
+      [if [both [r_p_equal proof [r_p_at proof equation 1] term] [not [r_msc_has q [r_p_at proof equation 2] term 0 0]]] [
+       [return [r_sel_transitive q domains hypotheses node [r_drc_normal q domains hypotheses facts [r_p_at proof equation 2] [add depth 1]]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form proof term 'ite' 4] [
+   [let guard [r_p_at proof term 1]] [let selected [r_drc_guard q domains hypotheses facts guard [add depth 1]]]
+   [let positive +]
+   [if [eq selected r_none] [[set positive -] [set selected [r_nmc_fact q facts [r_p_apply2 proof 'imp' guard [r_p_bool proof -]]]]]]
+   [if [ne selected r_none] [
+    [let value [r_p_at proof term [select positive 2 3]]]
+    [let branch [r_sel_emit q 'branch' [r_cg_reference proof selected] empty domains hypotheses [r_p_apply2 proof 'eq' term value]]]
+    [return [r_sel_transitive q domains hypotheses branch [r_drc_normal q domains hypotheses facts value [add depth 1]]]]
+   ]]
+  ]]
+  [let current term] [let result identity] [let first 1] [let count [r_p_count proof term]]
+  [if [r_p_form proof term 'wrap' 3] [[set first 2]]]
+  [if [r_p_form proof term 'get' 3] [[set count 2]]]
+  [for index first count [
+   [let child [r_p_at proof current index]] [let normal [r_drc_normal q domains hypotheses facts child [add depth 1]]]
+   [let value [r_p_at proof [r_sel_conclusion q normal] 2]]
+   [if [not [r_p_equal proof child value]] [
+    [let formula [r_p_apply2 proof 'eq' [r_drc_shift q term 0 0] [r_sel_replace q [r_drc_shift q current 0 0] index [r_cg_variable proof 0]]]]
+    [set current [r_sel_replace q current index value]]
+    [set result [r_sel_emit q 'subst' [r_cg_references proof normal result] [r_cg_list1 proof formula] domains hypotheses [r_p_apply2 proof 'eq' term current]]]
+   ]]
+  ]] [return result]
+ ]]
+ [fn r_drc_linear_facts u64 [q:m domains hypotheses facts conclusion] [
+  [let proof [getm q 0]] [let orders [r_p_list proof]] [let goal [r_nfc_form [getm proof 0]]]
+  [if [not [r_p_truth proof conclusion -]] [[drop goal] [set goal [r_nfc_order q conclusion]]]]
+  [for index 0 [r_p_count proof facts] [
+   [let node [r_sel_unsigned q [r_p_at proof facts index]]] [let formula [r_sel_conclusion q node]]
+   [if [not [either [r_p_form proof formula 'le' 3] [r_p_form proof formula 'lt' 3]]] [[continue]]]
+   [let include [r_p_truth proof conclusion -]] [let source [r_nfc_order q formula]]
+   [for a 0 [get64 source 8] [
+    [for b 0 [get64 goal 8] [
+     [if [r_p_equal proof [get64 source [add 16 [mul a 16]]] [get64 goal [add 16 [mul b 16]]]] [[set include +]]]
+    ]]
+   ]] [drop source]
+   [if include [
+    [if [ge [r_p_count proof orders] 16] [[drop goal] [return r_none]]]
+    [r_p_push proof orders [r_p_number proof node]]
+   ]]
+  ]] [drop goal]
+  [let simple [r_nfc_linear q domains hypotheses conclusion orders]] [if [ne simple r_none] [[return simple]]]
+  [let count [r_p_count proof orders]]
+  [for index 0 count [
+   [let node [r_sel_unsigned q [r_p_at proof orders index]]] [let order [r_sel_conclusion q node]]
+   [let lower [r_p_apply2 proof 'mul' [r_cg_integer proof 10] [r_p_at proof order 1]]]
+   [if [r_p_form proof order 'lt' 3] [[set lower [r_p_apply2 proof 'add' lower [r_cg_integer proof 10]]]]]
+   [let upper [r_p_apply2 proof 'mul' [r_cg_integer proof 10] [r_p_at proof order 2]]]
+   [let scaled [r_sel_emit q 'lin' [r_cg_reference proof node] [r_cg_list2 proof [r_p_text proof '10'] [r_p_text proof '0']] domains hypotheses [r_p_apply2 proof 'le' lower upper]]]
+   [r_p_push proof orders [r_p_number proof scaled]]
+  ]] [return [r_nfc_linear q domains hypotheses conclusion orders]]
+ ]]
+ [fn r_drc_guard u64 [q:m domains hypotheses facts goal depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [let known [r_nmc_fact q facts goal]] [if [ne known r_none] [[return known]]]
+  [let given [r_ssc_assume q domains hypotheses goal]] [if [ne given r_none] [[return given]]]
+  [if [r_p_truth proof goal +] [[return [r_sel_emit q 'eval' empty empty domains hypotheses goal]]]]
+  [if [r_p_form proof goal 'and' 3] [
+   [let a [r_drc_guard q domains hypotheses facts [r_p_at proof goal 1] [add depth 1]]] [if [eq a r_none] [[return r_none]]]
+   [let b [r_drc_guard q domains hypotheses facts [r_p_at proof goal 2] [add depth 1]]] [if [eq b r_none] [[return r_none]]]
+   [return [r_sel_emit q 'andI' [r_cg_references proof a b] empty domains hypotheses goal]]
+  ]]
+  [let normal [r_drc_normal q domains hypotheses facts goal [add depth 1]]]
+  [let value [r_p_at proof [r_sel_conclusion q normal] 2]]
+  [if [not [r_p_equal proof value goal]] [
+   [let body [r_drc_guard q domains hypotheses facts value [add depth 1]]] [if [eq body r_none] [[return r_none]]]
+   [return [r_ncc_restore q domains hypotheses normal body goal]]
+  ]]
+  [if [either [r_p_truth proof goal -] [either [r_p_form proof goal 'le' 3] [r_p_form proof goal 'lt' 3]]] [[return [r_drc_linear_facts q domains hypotheses facts goal]]]]
+  [if [r_p_form proof goal 'eq' 3] [
+   [if [r_p_equal proof [r_p_at proof goal 1] [r_p_at proof goal 2]] [[return [r_sel_refl q domains hypotheses [r_p_at proof goal 1]]]]]
+  ]] [return r_none]
+ ]]
+])

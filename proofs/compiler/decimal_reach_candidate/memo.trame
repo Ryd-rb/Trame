@@ -1,0 +1,27 @@
+!s2 (name CompilerDecimalReachMemo decls [
+ [fn r_drc_memo_find u64 [q:m key:m] [[return [r_map_find [getm [getm q 0] 0] [getm q 2] key]]]]
+ [fn r_drc_memo_keep v [q:m key:m value] [
+  [let c [getm [getm q 0] 0]] [r_refvec_push c [getm q 3] key]
+  [let added [r_map_insert c [getm q 2] key value]]
+  [r_need c added r_internal 0 0 'decimal memo key changed within immutable context'] [ret]
+ ]]
+ [fn r_drc_shift u64 [q:m term cutoff depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]]
+  [let record [r_cg_list2 proof [r_p_text proof 'decimal-shift'] [r_p_number proof cutoff]]]
+  [r_p_push proof record [r_p_number proof depth]] [r_p_push proof record term]
+  [let key [r_sel_serialize proof record]] [let cached [r_drc_memo_find q key]]
+  [if [ne cached r_none] [[drop key] [return [r_p_copy proof cached]]]]
+  [let result [r_ssc_shift q term cutoff depth]]
+  [r_drc_memo_keep q key result] [return [r_p_copy proof result]]
+ ]]
+ [fn r_drc_normal u64 [q:m domains hypotheses facts term depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]]
+  [if [gt depth 1] [[return [r_drc_normal_impl q domains hypotheses facts term depth]]]]
+  [let record [r_cg_list2 proof [r_p_text proof 'decimal-normal'] [r_p_number proof depth]]]
+  [r_p_push proof record domains] [r_p_push proof record hypotheses] [r_p_push proof record facts] [r_p_push proof record term]
+  [let key [r_sel_serialize proof record]] [let cached [r_drc_memo_find q key]]
+  [if [ne cached r_none] [[drop key] [return cached]]]
+  [let result [r_drc_normal_impl q domains hypotheses facts term depth]]
+  [r_drc_memo_keep q key result] [return result]
+ ]]
+])

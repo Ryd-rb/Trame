@@ -1,0 +1,79 @@
+!s2 (name CompilerDecimalReachReducedContext decls [
+ [fn r_drc_range b [q:m formula value upper] [
+  [let proof [getm q 0]]
+  [return [r_p_equal proof formula [r_p_apply2 proof 'and' [r_p_apply2 proof 'le' [r_cg_integer proof 0] value] [r_p_apply2 proof 'le' value upper]]]]
+ ]]
+ [fn r_drc_narrow u64 [q:m domains hypotheses conclusion depth] [
+  [r_sel_depth q depth] [let proof [getm q 0]] [let empty [r_p_list proof]]
+  [if [not [r_p_form proof conclusion 'imp' 3]] [[return r_none]]]
+  [let premise [r_p_at proof conclusion 1]]
+  [if [not [r_p_form proof premise 'lt' 3]] [[return r_none]]]
+  [let digit [r_p_at proof premise 1]] [if [not [r_p_form proof digit 'uint' 2]] [[return r_none]]]
+  [let cast [r_p_at proof digit 1]] [if [not [r_p_form proof cast 'wrap' 3]] [[return r_none]]]
+  [if [ne [r_sel_unsigned q [r_p_at proof cast 1]] 16] [[return r_none]]]
+  [let condition [r_drc_inside_term q premise 0]] [if [eq condition r_none] [[return r_none]]]
+  [let cursor [r_p_at proof condition 1]] [let end [r_p_at proof condition 2]]
+  [let maximum [r_p_apply1 proof 'z' [r_p_text proof '18446744073709551615']]]
+  [let small r_none] [let cursor_domain r_none] [let end_domain r_none]
+  [for index 0 [r_p_count proof hypotheses] [
+   [let formula [r_p_at proof hypotheses index]]
+   [if [r_drc_range q formula cursor maximum] [[set cursor_domain index]]]
+   [if [r_drc_range q formula end maximum] [[set end_domain index]]]
+   [if [r_p_form proof formula 'and' 3] [
+    [let bound [r_p_at proof formula 2]]
+    [if [r_p_form proof bound 'le' 3] [
+     [let value [r_p_at proof bound 1]]
+     [if [both [r_drc_range q formula value [r_cg_integer proof 65535]] [r_msc_has q conclusion value 0 0]] [[set small index]]]
+    ]]
+   ]]
+  ]]
+  [if [either [eq small r_none] [either [eq cursor_domain r_none] [eq end_domain r_none]]] [[return r_none]]]
+  [let cursor_word [r_p_at proof cursor 1]] [let map r_none]
+  [if [r_p_form proof cursor_word 'read' 3] [[set map [r_p_at proof cursor_word 1]]]]
+  [let subset [r_p_list proof]] [let selected [r_p_list proof]]
+  [for index 0 [r_p_count proof hypotheses] [
+   [let formula [r_p_at proof hypotheses index]]
+   [let keep [either [eq index small] [either [eq index cursor_domain] [eq index end_domain]]]]
+   [if [r_p_form proof formula 'all' 3] [
+    [if [r_p_scalar proof [r_p_at proof formula 1] 'Int'] [[set keep +]]]
+    [if [both [ne map r_none] [r_p_scalar proof [r_p_at proof formula 1] 'Nat']] [
+     [let body [r_p_at proof formula 2]]
+     [if [r_p_form proof body 'imp' 3] [
+      [let equation [r_p_at proof body 2]]
+      [if [r_p_form proof equation 'eq' 3] [
+       [let right [r_p_at proof equation 2]]
+       [if [r_p_form proof right 'uint' 2] [
+        [let cell [r_p_at proof right 1]]
+        [if [r_p_form proof cell 'read' 3] [
+         [if [r_p_equal proof [r_p_at proof cell 1] [r_drc_shift q map 0 0]] [[set keep +]]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [if [r_p_form proof formula 'eq' 3] [
+    [let left [r_p_at proof formula 1]] [let right [r_p_at proof formula 2]]
+    [if [r_p_form proof left 'toZ' 2] [[if [either [r_p_equal proof right cursor] [r_p_equal proof right end]] [[set keep +]]]]]
+   ]]
+   [if [either [r_p_form proof formula 'le' 3] [r_p_form proof formula 'lt' 3]] [
+    [if [both [r_p_form proof [r_p_at proof formula 1] 'toZ' 2] [r_p_form proof [r_p_at proof formula 2] 'toZ' 2]] [[set keep +]]]
+   ]]
+   [if keep [[r_p_push proof subset formula] [r_p_push proof selected [r_p_number proof index]]]]
+  ]]
+  [if [eq [r_p_count proof subset] [r_p_count proof hypotheses]] [[return r_none]]]
+  [let result [r_drc_derive q domains subset conclusion [add depth 1]]]
+  [let remaining [r_p_count proof subset]]
+  [while [gt remaining 0] [
+   [set remaining [sub remaining 1]] [let prefix [r_p_list proof]]
+   [for index 0 remaining [[r_p_push proof prefix [r_p_at proof subset index]]]]
+   [set result [r_sel_emit q 'impI' [r_cg_reference proof result] empty domains prefix [r_p_apply2 proof 'imp' [r_p_at proof subset remaining] [r_sel_conclusion q result]]]]
+  ]]
+  [set result [r_msc_weaken q domains hypotheses result]]
+  [for index 0 [r_p_count proof selected] [
+   [let ordinal [r_sel_unsigned q [r_p_at proof selected index]]]
+   [let supplied [r_sel_emit q 'hyp' empty [r_cg_reference proof ordinal] domains hypotheses [r_p_at proof hypotheses ordinal]]]
+   [set result [r_sel_emit q 'impE' [r_cg_references proof result supplied] empty domains hypotheses [r_p_at proof [r_sel_conclusion q result] 2]]]
+  ]] [return result]
+ ]]
+])
