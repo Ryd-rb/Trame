@@ -272,14 +272,263 @@
   ]]
   [r_a_report owner] [drop model] [drop expected] [r_l_drop bounds] [r_l_drop sequence] [r_l_drop sorter] [r_library_inputs_drop owner] [ret]
  ]]
+ [fn r_library_codec_in v [s:m op p n i option value] [
+  [if [eq op 0] [[r_l_in s 'read_le' 'puuu' p n i option 0 0 0 0]]]
+  [if [eq op 1] [[r_l_in s 'read_be' 'puuu' p n i option 0 0 0 0]]]
+  [if [eq op 2] [[r_l_in s 'write_le' 'puuuu' p n i option value 0 0 0]]]
+  [if [eq op 3] [[r_l_in s 'write_be' 'puuuu' p n i option value 0 0 0]]]
+  [if [eq op 4] [[r_l_in s 'read_uvarint' 'puu' p n i 0 0 0 0 0]]]
+  [if [eq op 5] [[r_l_in s 'write_uvarint' 'puuu' p n i value 0 0 0 0]]]
+  [if [eq op 6] [[r_l_in s 'utf8_next' 'puu' p n i 0 0 0 0 0]]]
+  [if [eq op 7] [[r_l_in s 'utf8_put' 'puu4' p n i value 0 0 0 0]]]
+  [if [eq op 8] [[r_l_in s 'utf8_width' '4' value 0 0 0 0 0 0 0]]]
+  [if [eq op 9] [[r_l_in s 'validate_utf8' 'pu' p n 0 0 0 0 0 0]]]
+  [if [eq op 10] [[r_l_in s 'parse_u64' 'puuu' p n i option 0 0 0 0]]]
+  [if [eq op 11] [[r_l_in s 'format_u64' 'puuuu' p n i option value 0 0 0]]]
+  [ret]
+ ]]
+ [fn r_library_codec_load v [s:m p input:m n readable:b writable:b] [
+  [let region [r_l_region s p]] [let bytes [getm region 0]] [let marks [getm region 1]] [let grant [getm region 2]]
+  [r_l_need s [le n [sub [len bytes] 16]] n 'codec fixture exceeds caller capacity']
+  [for at 0 [len bytes] [[put8 bytes at 165] [put8 marks at 1]]]
+  [if [ne input nil] [[copy bytes 8 input 0 n]]]
+  [put64 grant 0 8] [put64 grant 8 [add n 8]] [put64 grant 32 1] [put64 [getm [getm region 3] 0] 0 1] [r_l_access s p readable writable] [ret]
+ ]]
+ [fn r_library_codec_diagnostic v [s:m] [
+  [let owner [getm s 0]] [let c [getm owner 0]]
+  [r_write_text c 2 'codec-case '] [r_write_text c 2 [getm [r_refvec_get c [getm owner 1] [get64 [getm s 3] 0]] 0]] [r_write_text c 2 '/'] [r_write_text c 2 [getm s 7]] [r_write_text c 2 ' args']
+  [for at 0 [get64 [getm s 3] 16] [[r_write_text c 2 ' '] [r_write_nat c 2 [get64 [getm s 4] [mul at 16]]]]] [r_write_text c 2 '\n'] [ret]
+ ]]
+ [fn r_library_codec_observe v [s:m p op status value next output:m first count] [
+  [let before [r_l_snapshot s]] [r_l_run s]
+  [if [eq op 8] [[r_l_tuple s 'u' value 0 0 0 0 0]] [
+   [if [either [either [eq op 2] [eq op 3]] [either [eq op 5] [either [eq op 7] [eq op 11]]]] [[r_l_tuple s 'su' status next 0 0 0 0]] [[r_l_tuple s [select [eq op 6] 's4u' 'suu'] status value next 0 0 0]]]
+  ]]
+  [if [eq output nil] [[r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'codec read/refusal issued a store, including an identical write'] [r_l_unchanged s before]] [
+   [let region [r_l_region s p]] [let bytes [getm region 0]] [let marks [getm region 1]]
+   [for at 0 [len bytes] [
+    [if [both [ge at [add first 8]] [lt at [add [add first 8] count]]] [
+     [r_l_need s [both [eq [get8 bytes at] [get8 output [sub at [add first 8]]]] [ne [get8 marks at] 0]] at 'codec output byte or initialization differs']
+    ] [
+     [r_l_need s [both [eq [get8 bytes at] [get8 [getm before [mul p 2]] at]] [eq [get8 marks at] [get8 [getm before [add [mul p 2] 1]] at]]] at 'codec changed untouched prefix/tail/guard or initialization']
+    ]]
+   ]]
+  ]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_library_codec_expect v [s:m p op status value next output:m first count] [
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_library_codec_observe s p op status value next output first count] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_library_codec_read v [s:m p op input:m n i option status value next] [
+  [r_library_codec_load s p input n + -] [r_library_codec_in s op p n i option 0] [r_library_codec_expect s p op status value next nil 0 0] [ret]
+ ]]
+ [fn r_library_codec_write v [s:m p op encoded:m width option value] [
+  [for offset 0 2 [
+   [let first [mul offset 3]]
+   [for spare 0 2 [
+    [r_library_codec_load s p nil [add first width] - +] [put64 [getm [r_l_region s p] 2] 0 [add first 8]]
+    [r_library_codec_in s op p [add [add first width] [mul spare 2]] first option value]
+    [r_library_codec_expect s p op 0 0 [add first width] encoded first width]
+   ]]
+   [for available 0 width [
+    [r_library_codec_load s p nil [add first available] - -] [r_library_codec_in s op p [add first available] first option value]
+    [r_library_codec_expect s p op 2 0 first nil 0 0]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_library_codec_reject v [s:m p op n i option value status] [
+  [r_library_codec_load s p nil 0 - -] [r_library_codec_in s op p n i option value] [r_library_codec_expect s p op status 0 i nil 0 0]
+  [r_l_need s [eq [get64 [getm s 3] 32] 0] 0 'codec metadata/value/capacity refusal read inaccessible memory'] [ret]
+ ]]
+ [fn r_library_codec_endian v [s:m p encoded:m input:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 127 128 255 256 65535 65536 9223372036854775807 9223372036854775808 18446744073709551615]']]
+  [for width 1 9 [
+   [let mask [select [eq width 8] r_none [sub [shl 1 [mul width 8]] 1]]]
+   [for ordinal 0 14 [
+    [let value 0]
+    [if [lt ordinal 11] [[set value [r_l_at values ordinal]]] [[set value [select [eq ordinal 11] mask [select [eq ordinal 12] [and 0x0123456789abcdef mask] [select [eq width 8] 0xfedcba9876543210 [add mask 1]]]]]]]
+    [let fits [le value mask]]
+    [for order 0 2 [
+     [if fits [
+      [for digit 0 width [[put8 encoded [select [eq order 0] digit [sub [sub width 1] digit]] [and [lsr value [mul digit 8]] 255]]]]
+      [r_library_codec_write s p [add order 2] encoded width width value]
+      [for offset 0 2 [
+       [let first [mul offset 3]] [copy input first encoded 0 width]
+       [r_library_codec_read s p order input [add first width] first width 0 value [add first width]]
+       [for cut 0 width [[r_library_codec_read s p order input [add first cut] first width 1 0 first]]]
+      ]]
+     ] [[r_library_codec_reject s p [add order 2] 0 0 width value 4]]]
+    ]]
+   ]]
+  ]] [drop values]
+  [for order 0 2 [
+   [for invalid 0 3 [[let width [select [eq invalid 0] 0 [select [eq invalid 1] 9 r_none]]] [r_library_codec_reject s p order 0 0 width 0 3] [r_library_codec_reject s p [add order 2] 0 0 width r_none 3]]]
+   [r_library_codec_reject s p order 0 1 1 0 3] [r_library_codec_reject s p [add order 2] 0 1 1 0 3]
+   [r_library_codec_reject s p order r_none r_none 1 0 1] [r_library_codec_reject s p [add order 2] r_none r_none 1 0 2]
+  ]] [ret]
+ ]]
+ [fn r_library_codec_varint_reference u64 [encoded:m value] [
+  [let remaining value] [let count 0]
+  [while + [[let quotient [div remaining 128]] [put8 encoded count [add [rem remaining 128] [select [ne quotient 0] 128 0]]] [set count [add count 1]] [if [eq quotient 0] [[break]]] [set remaining quotient]]]
+  [return count]
+ ]]
+ [fn r_library_codec_varint_value v [s:m p encoded:m input:m value] [
+  [let width [r_library_codec_varint_reference encoded value]] [r_library_codec_write s p 5 encoded width 0 value]
+  [copy input 3 encoded 0 width] [r_library_codec_read s p 4 input [add width 3] 3 0 0 value [add width 3]]
+  [for cut 0 width [[r_library_codec_read s p 4 input [add cut 3] 3 0 1 0 3]]]
+  [if [lt width 10] [[put8 input [add width 2] [add [get8 input [add width 2]] 128]] [put8 input [add width 3] 0] [r_library_codec_read s p 4 input [add width 4] 3 0 4 0 3]]]
+  [ret]
+ ]]
+ [fn r_library_codec_varint v [s:m p encoded:m input:m] [
+  [for value 0 257 [[r_library_codec_varint_value s p encoded input value]]]
+  [for group 1 10 [[let power [shl 1 [mul group 7]]] [r_library_codec_varint_value s p encoded input [sub power 1]] [r_library_codec_varint_value s p encoded input power] [r_library_codec_varint_value s p encoded input [add power 1]]]]
+  [r_library_codec_varint_value s p encoded input r_none]
+  [for last 0 256 [
+   [for at 0 9 [[put8 input at 128]]] [put8 input 9 last]
+   [r_library_codec_read s p 4 input 10 0 0 [select [eq last 1] 0 4] [select [eq last 1] 9223372036854775808 0] [select [eq last 1] 10 0]]
+  ]]
+  [for byte 0 256 [[put8 input 0 byte] [r_library_codec_read s p 4 input 1 0 0 [select [lt byte 128] 0 1] [select [lt byte 128] byte 0] [select [lt byte 128] 1 0]]]]
+  [let stream [r_l_list [getm [getm s 0] 0] '!1 [0 127 128 16383 16384 18446744073709551615]']] [let cursor 0]
+  [for at 0 6 [[let width [r_library_codec_varint_reference encoded [r_l_at stream at]]] [copy input cursor encoded 0 width] [set cursor [add cursor width]]]]
+  [let next 0]
+  [for at 0 6 [[let width [r_library_codec_varint_reference encoded [r_l_at stream at]]] [r_library_codec_read s p 4 input cursor next 0 0 [r_l_at stream at] [add next width]] [set next [add next width]]]] [drop stream]
+  [r_library_codec_reject s p 4 0 1 0 0 3] [r_library_codec_reject s p 5 0 1 0 0 3]
+  [r_library_codec_reject s p 4 r_none r_none 0 0 1] [r_library_codec_reject s p 5 r_none r_none 0 0 2] [ret]
+ ]]
+ [fn r_library_codec_utf8_reference u64 [encoded:m scalar] [
+  [if [either [gt scalar 1114111] [both [ge scalar 55296] [le scalar 57343]]] [[return 0]]]
+  [let width [select [lt scalar 128] 1 [select [lt scalar 2048] 2 [select [lt scalar 65536] 3 4]]]]
+  [if [eq width 1] [[put8 encoded 0 scalar]] [
+   [let remaining scalar] [let index width]
+   [while [gt index 1] [[set index [sub index 1]] [put8 encoded index [add 128 [rem remaining 64]]] [set remaining [div remaining 64]]]]
+   [put8 encoded 0 [add [select [eq width 2] 192 [select [eq width 3] 224 240]] remaining]]
+  ]] [return width]
+ ]]
+ [fn r_library_codec_utf8_vector v [s:m p input:m text:m status] [
+  [let words [r_l_list [getm [getm s 0] 0] text]] [let count [div [len words] 8]] [put8 input 0 90]
+  [for at 0 count [[put8 input [add at 1] [r_l_at words at]]]]
+  [r_library_codec_read s p 6 input [add count 1] 1 0 status 0 1]
+  [r_library_codec_read s p 9 input [add count 1] 0 0 status 1 1] [drop words] [ret]
+ ]]
+ [fn r_library_codec_utf8 v [s:m p encoded:m input:m] [
+  [let c [getm [getm s 0] 0]] [let scalars [r_l_list c '!1 [0 1 127 128 2047 2048 55295 57344 64976 65007 65279 65533 65534 65535 65536 131070 262143 262144 524287 524288 786431 786432 1048575 1114110 1114111 55296 57343 1114112 4294967295]']]
+  [for ordinal 0 29 [
+   [let scalar [r_l_at scalars ordinal]] [let width [r_library_codec_utf8_reference encoded scalar]]
+   [r_library_codec_load s p nil 0 - -] [r_library_codec_in s 8 p 0 0 0 scalar] [r_library_codec_expect s p 8 0 width 0 nil 0 0]
+   [if [eq width 0] [[r_library_codec_reject s p 7 0 0 0 scalar 4]] [
+    [r_library_codec_write s p 7 encoded width 0 scalar] [put8 input 0 90] [copy input 1 encoded 0 width]
+    [r_library_codec_read s p 6 input [add width 1] 1 0 0 scalar [add width 1]]
+    [r_library_codec_read s p 9 input [add width 1] 0 0 0 [add width 1] 2]
+    [for cut 0 width [
+     [r_library_codec_read s p 6 input [add cut 1] 1 0 1 0 1]
+     [r_library_codec_read s p 9 input [add cut 1] 0 0 [select [eq cut 0] 0 1] 1 1]
+    ]]
+    [put8 input [add width 1] 128] [r_library_codec_read s p 9 input [add width 2] 0 0 4 [add width 1] 2]
+   ]]
+  ]]
+  [let cursor 0] [let count 0]
+  [for ordinal 0 29 [
+   [let width [r_library_codec_utf8_reference encoded [r_l_at scalars ordinal]]]
+   [if [ne width 0] [[copy input cursor encoded 0 width] [set cursor [add cursor width]] [set count [add count 1]]]]
+  ]] [drop scalars]
+  [r_library_codec_read s p 9 input cursor 0 0 0 cursor count]
+  [r_library_codec_read s p 9 input [sub cursor 1] 0 0 1 [sub cursor 4] [sub count 1]]
+  [put8 input cursor 128] [r_library_codec_read s p 9 input [add cursor 1] 0 0 4 cursor count]
+  [for byte 0 256 [
+   [put8 input 0 byte] [let status [select [lt byte 128] 0 [select [both [ge byte 194] [le byte 244]] 1 4]]]
+   [r_library_codec_read s p 6 input 1 0 0 status [select [eq status 0] byte 0] [select [eq status 0] 1 0]]
+  ]]
+  [let leads [r_l_list c '!1 [194 223 224 237 240 244]']]
+  [for index 0 6 [
+   [let lead [r_l_at leads index]]
+   [for second 0 256 [
+    [put8 input 0 lead] [put8 input 1 second]
+    [let low [select [eq lead 224] 160 [select [eq lead 240] 144 128]]] [let high [select [eq lead 237] 159 [select [eq lead 244] 143 191]]]
+    [let valid [both [ge second low] [le second high]]] [let complete [lt lead 224]] [let status [select valid [select complete 0 1] 4]]
+    [let scalar [select [both valid complete] [add [mul [sub lead 192] 64] [sub second 128]] 0]]
+    [r_library_codec_read s p 6 input 2 0 0 status scalar [select [eq status 0] 2 0]]
+   ]]
+  ]] [drop leads]
+  [r_library_codec_utf8_vector s p input '!1 [224 128]' 4] [r_library_codec_utf8_vector s p input '!1 [237 160]' 4]
+  [r_library_codec_utf8_vector s p input '!1 [240 128]' 4] [r_library_codec_utf8_vector s p input '!1 [244 144]' 4]
+  [r_library_codec_utf8_vector s p input '!1 [226 40 161]' 4] [r_library_codec_utf8_vector s p input '!1 [226 130 65]' 4]
+  [r_library_codec_utf8_vector s p input '!1 [226 40]' 4] [r_library_codec_utf8_vector s p input '!1 [240 159 65]' 4]
+  [r_library_codec_utf8_vector s p input '!1 [240 159 65 128]' 4] [r_library_codec_utf8_vector s p input '!1 [240 159 146 65]' 4]
+  [r_library_codec_utf8_vector s p input '!1 [240 159 146]' 1] [r_library_codec_utf8_vector s p input '!1 [226 130]' 1]
+  [r_library_codec_read s p 9 input 0 0 0 0 0 0]
+  [r_library_codec_reject s p 6 0 1 0 0 3] [r_library_codec_reject s p 7 0 1 0 0 3]
+  [r_library_codec_reject s p 6 r_none r_none 0 0 1] [r_library_codec_reject s p 7 r_none r_none 0 0 2] [ret]
+ ]]
+ [fn r_library_codec_digit u64 [byte] [
+  [if [both [ge byte 48] [le byte 57]] [[return [sub byte 48]]]] [if [both [ge byte 65] [le byte 90]] [[return [add [sub byte 65] 10]]]]
+  [if [both [ge byte 97] [le byte 122]] [[return [add [sub byte 97] 10]]]] [return 36]
+ ]]
+ [fn r_library_codec_integer_reference u64 [encoded:m base value] [
+  [let remaining value] [let width 1] [while [ge remaining base] [[set remaining [div remaining base]] [set width [add width 1]]]]
+  [set remaining value] [let at width]
+  [while [gt at 0] [[set at [sub at 1]] [let digit [rem remaining base]] [put8 encoded at [add digit [select [lt digit 10] 48 87]]] [set remaining [div remaining base]]]] [return width]
+ ]]
+ [fn r_library_codec_integer v [s:m p encoded:m input:m] [
+  [for base 2 37 [
+   [for ordinal 0 10 [
+    [let value [select [eq ordinal 0] 0 [select [eq ordinal 1] 1 [select [eq ordinal 2] [sub base 1] [select [eq ordinal 3] base [select [eq ordinal 4] [add base 1] [select [eq ordinal 5] 255 [select [eq ordinal 6] 256 [select [eq ordinal 7] 9223372036854775807 [select [eq ordinal 8] 9223372036854775808 r_none]]]]]]]]]]
+    [let width [r_library_codec_integer_reference encoded base value]] [r_library_codec_write s p 11 encoded width base value]
+    [copy input 3 encoded 0 width] [put8 input [add width 3] 33]
+    [r_library_codec_read s p 10 input [add width 4] 3 base 0 value [add width 3]]
+    [put8 input 0 48] [put8 input 1 48] [put8 input 2 48]
+    [for at 3 [add width 3] [[if [ge [get8 input at] 97] [[put8 input at [sub [get8 input at] 32]]]]]]
+    [r_library_codec_read s p 10 input [add width 4] 0 base 0 value [add width 3]]
+    [if [eq value r_none] [[put8 input [add width 3] 48] [r_library_codec_read s p 10 input [add width 4] 3 base 4 0 3]]]
+   ]]
+   [r_library_codec_reject s p 10 0 0 base 0 1]
+  ]]
+  [for selected 0 4 [
+   [let base [select [eq selected 0] 2 [select [eq selected 1] 10 [select [eq selected 2] 16 36]]]]
+   [for byte 0 256 [[put8 input 0 byte] [let digit [r_library_codec_digit byte]] [let valid [lt digit base]] [r_library_codec_read s p 10 input 1 0 base [select valid 0 1] [select valid digit 0] [select valid 1 0]]]]
+  ]]
+  [copy input 0 '0x10' 0 4] [r_library_codec_read s p 10 input 4 0 16 0 0 1]
+  [copy input 0 '123xyz' 0 6] [r_library_codec_read s p 10 input 6 0 10 0 123 3]
+  [copy input 0 ' +1' 0 3] [r_library_codec_read s p 10 input 3 0 10 1 0 0]
+  [for invalid 0 4 [[let base [select [eq invalid 0] 0 [select [eq invalid 1] 1 [select [eq invalid 2] 37 r_none]]]] [r_library_codec_reject s p 10 0 0 base 0 3] [r_library_codec_reject s p 11 0 0 base r_none 3]]]
+  [r_library_codec_reject s p 10 0 1 10 0 3] [r_library_codec_reject s p 11 0 1 10 0 3]
+  [r_library_codec_reject s p 10 r_none r_none 10 0 1] [r_library_codec_reject s p 11 r_none r_none 10 0 2] [ret]
+ ]]
+ [fn r_library_codec_rights v [s:m p op input:m encoded:m] [
+  [let writer [either [either [eq op 2] [eq op 3]] [either [eq op 5] [either [eq op 7] [eq op 11]]]]]
+  [let option [select [ge op 10] 10 1]] [put8 input 0 49] [put8 encoded 0 [select [eq op 11] 49 1]]
+  [for scenario 0 [select writer 1 3] [
+   [r_library_codec_load s p input 1 [select writer + [ne scenario 0]] -]
+   [if [eq scenario 1] [[put8 [getm [r_l_region s p] 1] 8 0]]]
+   [if [eq scenario 2] [[put64 [getm [r_l_region s p] 2] 8 8] [r_l_access s p + -]]]
+   [r_library_codec_in s op p 1 0 option 1]
+   [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_l_fault_control s 'codec accepted absent rights, uninitialized input, or unavailable extent'] caught]
+   [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught]
+  ]]
+  [if writer [[r_library_codec_load s p nil 1 - +] [put8 [getm [r_l_region s p] 1] 8 0] [r_library_codec_in s op p 1 0 option 1] [r_library_codec_expect s p op 0 0 1 encoded 0 1]]]
+  [ret]
+ ]]
+ [fn r_library_codecs v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'binary/endian.trame\' \'binary/varint.trame\' \'text/utf8.trame\' \'text/integer.trame\']']] [r_a_standalone owner]
+  [let endian [r_l_session owner 'binary/endian.trame']] [let varint [r_l_session owner 'binary/varint.trame']] [let utf8 [r_l_session owner 'text/utf8.trame']] [let integer [r_l_session owner 'text/integer.trame']]
+  [let a [r_l_words endian 16 + 0]] [let b [r_l_words varint 16 + 0]] [let d [r_l_words utf8 16 + 0]] [let e [r_l_words integer 16 + 0]] [let encoded [r_alloc c 128]] [let input [r_alloc c 128]]
+  [r_library_codec_endian endian a encoded input] [r_library_codec_varint varint b encoded input] [r_library_codec_utf8 utf8 d encoded input] [r_library_codec_integer integer e encoded input]
+  [for op 0 12 [
+   [if [ne op 8] [[let s [select [lt op 4] endian [select [lt op 6] varint [select [lt op 10] utf8 integer]]]] [let p [select [lt op 4] a [select [lt op 6] b [select [lt op 10] d e]]]] [r_library_codec_rights s p op input encoded]]]
+  ]]
+  [let totals [getm owner 3]] [r_write_text c 1 'codec-controls completed-source-calls '] [r_write_nat c 1 [get64 totals 8]] [r_write_text c 1 ' source-ticks '] [r_write_nat c 1 [get64 totals 0]]
+  [r_write_text c 1 ' conditionals '] [r_write_nat c 1 [get64 totals 16]] [r_write_text c 1 ' observed-outcomes '] [r_write_nat c 1 [get64 totals 24]] [r_write_text c 1 ' source-binding '] [r_write_text c 1 [getm owner 4]] [r_write_text c 1 '\n']
+  [for index 0 4 [[r_write_text c 1 [getm [r_refvec_get c [getm owner 1] index] 0]] [r_a_missing owner index] [r_write_text c 1 '\n']]]
+  [r_write_text c 1 '23 expected memory faults; outcomes exclude faulting calls, missing outcomes are not waived; development controls, not proof or release approval\n']
+  [drop encoded] [drop input] [r_l_drop endian] [r_l_drop varint] [r_l_drop utf8] [r_l_drop integer] [r_library_inputs_drop owner] [ret]
+ ]]
  [fn main u64 [] [
   [if [ne [os_argc] 3] [[return 4]]] [let c [r_context 1]] [let command [os_arg 1]] [let caught [r_refs c 1]]
   [if [r_bytes_equal command 'library-suite'] [[let report [attempt [r_original_libraries c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[r_library_report_drop report]]]] [
    [if [r_bytes_equal command 'library-memory'] [[let owner [attempt [r_library_inputs c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[attempt [r_library_memory_controls owner] caught] [r_library_inputs_drop owner]]]] [
-    [if [r_bytes_equal command 'library-algorithms'] [[attempt [r_library_algorithms c [os_arg 2]] caught]] [[drop caught] [return 4]]]
+    [if [r_bytes_equal command 'library-algorithms'] [[attempt [r_library_algorithms c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-codecs'] [[attempt [r_library_codecs c [os_arg 2]] caught]] [[drop caught] [return 4]]]]]
    ]]
   ]]
-  [if [ne [getm caught 0] nil] [[r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [if [r_bytes_equal command 'library-algorithms'] [[let fields [getm [getm caught 0] 0]] [r_write_text c 2 ' call '] [r_write_nat c 2 [get64 fields 8]] [r_write_text c 2 ' offset '] [r_write_nat c 2 [get64 fields 16]]]] [r_write_text c 2 '\n'] [drop caught] [return 1]]]
+  [if [ne [getm caught 0] nil] [[r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [if [either [r_bytes_equal command 'library-algorithms'] [r_bytes_equal command 'library-codecs']] [[let fields [getm [getm caught 0] 0]] [r_write_text c 2 ' call '] [r_write_nat c 2 [get64 fields 8]] [r_write_text c 2 ' offset '] [r_write_nat c 2 [get64 fields 16]]]] [r_write_text c 2 '\n'] [drop caught] [return 1]]]
   [r_write_text c 1 command] [r_write_text c 1 ' passed; development only\n'] [drop caught] [return [select [eq [os_flush 1] 0] 0 6]]
  ]]
 ])

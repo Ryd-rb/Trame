@@ -62,9 +62,9 @@ Rust separates allocation from its core, but [Cargo features can unify](https://
 
 | ID / job | Rust | C++ | Python | Trame baseline → work |
 |---|---|---|---|---|
-| C01 Bytes and codecs | ascii, byte slices, from_*_bytes | byte, bit, spanstream | bytes, struct, binascii, codecs | Partial: [scanner](bytes/README.md) → byte search, ASCII classes/case, endian fields, canonical varints, hex/base-N |
-| C02 Unicode and strings | str, char, String, OsStr, CStr | string, string_view, char_traits, text_encoding (26) | str, unicodedata, string, textwrap | Partial: compact tokens only → strict UTF-8 scalar decode/encode, valid prefix, UTF-16, borrowed splits, optional normalization/grapheme tables |
-| C03 Parse and format | FromStr, [fmt](https://doc.rust-lang.org/std/fmt/) | charconv, format, print | int, format, repr, pprint | Partial: decimal16 → checked bases 2–36, signed limits, widths, no-write sizing, schema-guided messages |
+| C01 Bytes and codecs | ascii, byte slices, from_*_bytes | byte, bit, spanstream | bytes, struct, binascii, codecs | Partial: [scanner](bytes/README.md), [endian fields and canonical varints](binary/README.md) → byte search, ASCII classes/case, hex/base-N |
+| C02 Unicode and strings | str, char, String, OsStr, CStr | string, string_view, char_traits, text_encoding (26) | str, unicodedata, string, textwrap | Partial: [strict UTF-8 scalar I/O and valid prefix](text/README.md) → UTF-16, borrowed splits, optional normalization/grapheme tables |
+| C03 Parse and format | FromStr, [fmt](https://doc.rust-lang.org/std/fmt/) | charconv, format, print | int, format, repr, pprint | Partial: decimal16, [checked u64 bases 2–36](text/README.md) → signed limits, widths, no-write sizing, schema-guided messages |
 | C04 Search and matching | str patterns | regex, searchers | re, fnmatch, glob, difflib | Gap → literal search, bounded automata, explicit Unicode and work limits; glob traversal separate |
 | C05 Structured records | — | — | json, csv, tomllib, configparser, plistlib | Host: compact/JSON → public bounded tokenizer, CSV, JSON, config, schemas, strict duplicate and nesting rules |
 | C06 Markup and messages | — | — | html, xml, email, MIME, codecs | Gap → escaping, entity limits, incremental event readers, multipart, no implicit fetch |

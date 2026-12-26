@@ -7,6 +7,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | Library | Useful operations | Trame source |
 |---|---|---|
 | [Scanning](bytes/README.md) | Bounded reads, horizontal whitespace, line endings, checked decimal and short words | [scan](bytes/scan.trame) |
+| [Binary fields](binary/README.md) | Big/little-endian integers at widths 1–8 and canonical unsigned LEB128 | [endian](binary/endian.trame), [varint](binary/varint.trame) |
+| [Text](text/README.md) | Strict UTF-8 scalar input/output, validation and checked unsigned ASCII integers in bases 2–36 | [UTF-8](text/utf8.trame), [integers](text/integer.trame) |
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
 | [Sequences](collections/README.md) | Vectors, stack, FIFO, double-ended queue and priority queue | [vector](collections/vector.trame), [deque](collections/deque.trame), [heap](collections/heap.trame) |
 | [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
