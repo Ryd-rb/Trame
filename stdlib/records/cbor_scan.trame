@@ -1,0 +1,111 @@
+!s1 (name CborScan entry cbor_skip decls [
+  [import cbor_token procedure cbor_token_contract]
+  [fn cbf_frame [ptr u64] [ptr] cbf_frame_contract [
+    [entry [[w ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '24']]]
+      [locate [[addr ptr]] [off] [w offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn cbf_open [ptr u64 u8 u64] [] cbf_open_contract [
+    [entry [[w ptr] [depth u64] [major u8] [count u64]] [
+      [position [[frame ptr]] [call cbf_frame] [w depth]]
+      [state [[mode ptr]] [off] [frame [i128 '8']]]
+      [map [[keys bool]] [eq] [major [u8 '5']]]
+      [phase [[value u64]] [select] [keys [u64 '1'] [u64 '0']]]
+      [set_size [] [store u64] [frame count]]
+      [set_mode [] [store u64] [mode value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn cbf_key [ptr u64 u8 u64] [bool bool] cbf_key_contract [
+    [entry [[w ptr] [depth u64] [major u8] [arg u64]] [
+      [previous [[index u64]] [sub] [depth [u64 '1']]]
+      [position [[frame ptr]] [call cbf_frame] [w index]]
+      [state [[mode ptr]] [off] [frame [i128 '8']]]
+      [read [[phase u64]] [load u64] [mode]]
+      [parity [[bit u64]] [and] [phase [u64 '1']]]
+      [check [[key bool]] [eq] [bit [u64 '1']]]
+    ] [check_entry if key [type [frame mode phase major arg]] [value []]]]
+    [type [[frame ptr] [mode ptr] [phase u64] [major u8] [arg u64]] [
+      [unsigned [[allowed bool]] [eq] [major [u8 '0']]]
+    ] [check_type if allowed [order [frame mode phase arg]] [bad []]]]
+    [order [[frame ptr] [mode ptr] [phase u64] [arg u64]] [
+      [prior [[addr ptr]] [off] [frame [i128 '16']]]
+      [first [[initial bool]] [eq] [phase [u64 '1']]]
+    ] [check_order if initial [accept [mode addr arg]] [compare [mode addr arg]]]]
+    [compare [[mode ptr] [addr ptr] [arg u64]] [
+      [load [[prior u64]] [load u64] [addr]]
+      [greater [[valid bool]] [lt] [prior arg]]
+    ] [check_compare if valid [accept [mode addr arg]] [bad []]]]
+    [accept [[mode ptr] [addr ptr] [arg u64]] [
+      [remember [] [store u64] [addr arg]]
+      [transition [] [store u64] [mode [u64 '2']]]
+    ] [return_accept ret [[bool +] [bool +]]]]
+    [value [] [] [return_value ret [[bool +] [bool -]]]]
+    [bad [] [] [return_bad ret [[bool -] [bool -]]]]
+  ]]
+  [fn cbf_finish [ptr u64] [u64] cbf_finish_contract [
+    [entry [[w ptr] [depth u64]] [] [to_entry go [loop [w depth]]]]
+    [loop [[w ptr] [depth u64]] [
+      [inside [[nested bool]] [lt] [[u64 '0'] depth]]
+    ] [check_loop if nested [complete [w depth]] [done []]]]
+    [complete [[w ptr] [depth u64]] [
+      [previous [[index u64]] [sub] [depth [u64 '1']]]
+      [position [[frame ptr]] [call cbf_frame] [w index]]
+      [remaining [[pending u64]] [load u64] [frame]]
+      [account [[next u64]] [sub] [pending [u64 '1']]]
+      [check [[more bool]] [lt] [[u64 '0'] next]]
+    ] [check_complete if more [continue [frame depth next]] [loop [w index]]]]
+    [continue [[frame ptr] [depth u64] [next u64]] [
+      [state [[mode ptr]] [off] [frame [i128 '8']]]
+      [read [[phase u64]] [load u64] [mode]]
+      [array [[sequence bool]] [eq] [phase [u64 '0']]]
+      [change [[updated u64]] [select] [sequence [u64 '0'] [u64 '3']]]
+      [transition [] [store u64] [mode updated]]
+      [decrement [] [store u64] [frame next]]
+    ] [return_continue ret [depth]]]
+    [done [] [] [return_done ret [[u64 '0']]]]
+  ]]
+  [fn cbor_skip [ptr u64 u64 ptr u64 u64] [u16 u64 u64] cbor_skip_contract [
+    [entry [[p ptr] [n u64] [i u64] [w ptr] [d u64] [budget u64]] [
+      [index [[position bool]] [le] [i n]]
+      [extent [[capacity bool]] [le] [d [u64 '768614336404564650']]]
+      [shape [[valid bool]] [and] [position capacity]]
+    ] [check_entry if valid [loop [p n i w d [u64 '0'] budget [u64 '0']]] [error [[u16 '3']]]]]
+    [loop [[p ptr] [n u64] [i u64] [w ptr] [d u64] [depth u64] [budget u64] [count u64]] [
+      [remaining [[more bool]] [lt] [count budget]]
+    ] [check_loop if more [read [p n i w d depth budget count]] [error [[u16 '5']]]]]
+    [read [[p ptr] [n u64] [i u64] [w ptr] [d u64] [depth u64] [budget u64] [count u64]] [
+      [scan [[s u16] [major u8] [arg u64] [body u64] [end u64]] [call cbor_token] [p n i]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+      [increment [[next u64]] [add] [count [u64 '1']]]
+    ] [check_read if ok [context [p n end w d depth budget next major arg]] [error [s]]]]
+    [context [[p ptr] [n u64] [end u64] [w ptr] [d u64] [depth u64] [budget u64] [count u64] [major u8] [arg u64]] [
+      [inside [[nested bool]] [lt] [[u64 '0'] depth]]
+    ] [check_context if nested [key [p n end w d depth budget count major arg]] [item [p n end w d depth budget count major arg]]]]
+    [key [[p ptr] [n u64] [end u64] [w ptr] [d u64] [depth u64] [budget u64] [count u64] [major u8] [arg u64]] [
+      [index_valid [[valid bool] [key bool]] [call cbf_key] [w depth major arg]]
+    ] [check_key if valid [dispatch [p n end w d depth budget count major arg key]] [error [[u16 '4']]]]]
+    [dispatch [[p ptr] [n u64] [end u64] [w ptr] [d u64] [depth u64] [budget u64] [count u64] [major u8] [arg u64] [key bool]] [] [check_dispatch if key [loop [p n end w d depth budget count]] [item [p n end w d depth budget count major arg]]]]
+    [item [[p ptr] [n u64] [end u64] [w ptr] [d u64] [depth u64] [budget u64] [count u64] [major u8] [arg u64]] [
+      [sequence [[array bool]] [eq] [major [u8 '4']]]
+      [dictionary [[map bool]] [eq] [major [u8 '5']]]
+      [container [[branch bool]] [or] [array map]]
+      [nonempty [[work bool]] [lt] [[u64 '0'] arg]]
+      [children [[push bool]] [and] [branch work]]
+    ] [check_item if push [capacity [p n end w d depth budget count major arg]] [finish [p n end w d depth budget count]]]]
+    [capacity [[p ptr] [n u64] [end u64] [w ptr] [d u64] [depth u64] [budget u64] [count u64] [major u8] [arg u64]] [
+      [space [[fits bool]] [lt] [depth d]]
+    ] [check_capacity if fits [push [p n end w d depth budget count major arg]] [error [[u16 '2']]]]]
+    [push [[p ptr] [n u64] [end u64] [w ptr] [d u64] [depth u64] [budget u64] [count u64] [major u8] [arg u64]] [
+      [open [] [call cbf_open] [w depth major arg]]
+      [deeper [[level u64]] [add] [depth [u64 '1']]]
+    ] [to_push go [loop [p n end w d level budget count]]]]
+    [finish [[p ptr] [n u64] [end u64] [w ptr] [d u64] [depth u64] [budget u64] [count u64]] [
+      [unwind [[level u64]] [call cbf_finish] [w depth]]
+      [ancestor [[another bool]] [lt] [[u64 '0'] level]]
+    ] [check_finish if another [loop [p n end w d level budget count]] [done [end count]]]]
+    [done [[end u64] [count u64]] [] [return_done ret [[u16 '0'] end count]]]
+    [error [[s u16]] [] [return_error ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+])
