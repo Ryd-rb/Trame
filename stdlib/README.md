@@ -16,6 +16,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [URI references](identifiers/URI.md) | Borrowed components, checked authorities, port conversion and query fields | [URI](identifiers/uri.trame) |
 | [Address values](identifiers/ADDRESS.md) | Strict IPv4 and IPv6, compressed and mapped text, network ranges and common prefixes | [IPv4](identifiers/ipv4.trame), [IPv6](identifiers/ipv6.trame), [prefixes](identifiers/network.trame) |
 | [Identifiers and URI bytes](identifiers/README.md) | UUID text and layout, strict byte escapes and optional plus policy | [UUID](identifiers/uuid.trame), [percent](identifiers/percent.trame) |
+| [INI configuration](records/INI.md) | Borrowed fields, full syntax check and first, last or unique value lookup | [INI](records/ini.trame) |
+| [Short transfers](io/PROGRESS.md) | Resumable reads and writes, interruption budget, partial data with terminal events | [memory port](io/memory_port.trame), [progress](io/progress.trame) |
 | [Memory streams](io/README.md) | Explicit seek, bounded delimiter scans, exact or partial read/write, zero-filled growth | [cursor](io/cursor.trame), [transfer](io/stream.trame) |
 | [Argument bytes](io/ARGUMENTS.md) | Argument vectors, end-of-options marker, short clusters, long values and explicit assignments | [arguments](io/arguments.trame) |
 | [Lexical paths](filesystem/README.md) | POSIX and Windows anchors, components, extensions, joins and normalization without filesystem access | [paths](filesystem/path.trame) |
