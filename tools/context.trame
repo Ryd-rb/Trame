@@ -87,6 +87,30 @@
     ]]
     [return out]
   ]]
+  [fn cv_suggest m [bytes functions imports:m ops:m reports:m] [
+    [let rows [t_list]]
+    [for i 0 [len reports] [
+      [let report [getm reports i]] [let plan [j_get report 'plan']]
+      [let decls [j_list plan 'decls']] [let spans [j_list report 'spans']]
+      [for k 0 [len decls] [
+        [let decl [j_items [getm decls k]]]
+        [if [t_eq [cv_text decl 0] 'import'] [[continue]]]
+        [let span [getm spans k]]
+        [let row [refs 5]]
+        [putm row 0 [j_get plan 'module']] [putm row 1 [getm decl 1]]
+        [putm row 2 [j_n [sub [j_num span 'end'] [j_num span 'start']]]]
+        [putm row 3 [j_get span 'calls']] [putm row 4 [j_get span 'operations']]
+        [t_push rows [j_a row]]
+      ]]
+    ]]
+    [d_check [eq [t_size rows] functions] 'inconsistent procedure report']
+    [let out [j_map]]
+    [j_text out 'format' 'trame.library-limits/2']
+    [j_number out 'maxBytes' bytes] [j_number out 'maxFunctions' functions]
+    [j_put out 'imports' [j_strings imports]] [j_array out 'exclude' [t_empty]]
+    [j_put out 'operations' [j_strings ops]] [j_array out 'procedures' [t_items rows]]
+    [return [j_encode out]]
+  ]]
   [fn cv_procedure_limits v [rules:m functions reports:m] [
     [d_check [eq [len rules] functions] 'wrong procedure rule count']
     [let pos 0]
@@ -201,9 +225,14 @@
     ]]
     [return [t_pair result record]]
   ]]
-  [fn cv_library m [source:m roots:m plan:m limits:m explain:b] [
-    [let projection [cv_projection source [cv_source source] roots limits explain]]
-    [let actual [j_encode [getm projection 1]]]
+  [fn cv_library m [source:m roots:m plan:m limits:m explain:b suggest:b] [
+    [let projection [cv_projection source [cv_source source] roots limits [or explain suggest]]]
+    [let report [getm projection 1]]
+    [if suggest [
+      [let imports [j_texts [j_get report 'imports']]] [let ops [j_texts [j_get report 'operations']]]
+      [return [cv_suggest [len [getm projection 0]] [j_num report 'functions'] imports ops [t_one report]]]
+    ]]
+    [let actual [j_encode report]]
     [if [eq plan nil] [[return actual]]]
     [d_identical actual plan 'stale or modified library plan']
     [return [getm projection 0]]
@@ -246,7 +275,7 @@
       [t_push bindings [j_record 'consumer name contract provider' edge]]
     ]]
   ]]
-  [fn cv_bundle m [client:m paths:m plan:m limits:m] [
+  [fn cv_bundle m [client:m paths:m plan:m limits:m suggest:b] [
     [let n [len paths]]
     [d_check [lt n 64] 'bundle exceeds 64 modules']
     [let count [add n 1]]
@@ -305,6 +334,7 @@
     [j_put record 'output' [j_pin 'output' result]]
     [let actual [j_encode record]]
     [d_check [le [len actual] 4194304] 'bundle plan exceeds 4 MiB']
+    [if suggest [[return [cv_suggest [len result] [len names] imports codes reports]]]]
     [if [eq plan nil] [[return actual]]]
     [d_identical actual plan 'stale or modified bundle plan']
     [return result]

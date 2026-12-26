@@ -75,6 +75,21 @@ Each row is `[Module function maxSourceBytes [calls ...] [operations ...]]`. Req
 
 Use the same file with `--limits rules.trc` at planning, emission and checking. A bundle plan binds this file's bytes. A single-source plan does **not**: a policy rechecks that projection without changing its bytes. For the single-source freight example, use the four Numbers rows and no other rows with the earlier global limits. No declaration may silently inherit another function's rule.
 
+### Start from the measured closure
+
+For a larger selection, ask for a **draft** of the version 2 limits instead of typing the dependency tables. These commands do not produce a plan or program:
+
+```text
+focus stdlib/numbers/scalar.trame --plan ceil_div checked_mul checked_add --suggest-limits > candidate.trc
+focus stdlib/numbers/scalar.trame --plan ceil_div checked_mul checked_add --suggest-limits --check candidate.trc
+```
+
+The same flag works with `--bundle` and the usual ordered providers. It returns a canonical `trame.library-limits/2` record with the measured output size and function count, present imports, operation sets and one rule per emitted function. Each rule uses its exact original span size and direct calls. There is no inferred denylist: `exclude` starts empty. For the scalar example the maximum source size starts at **1626 bytes**, not the more generous 2048 in the example above.
+
+Review **before** using it. A suggestion describes what the input requests, not what it deserves. Remove unwanted dependencies by changing the requested roots, code or providers; set explicit denials and budgets; then pass the reviewed file with `--limits` to planning and emission. Keep it separate from later drafts. `--check` here only detects a changed suggestion: a same-size edit with the same operation and dependency sets may leave it unchanged. Keep verifying the source pins, exact plan and final bytes.
+
+The flag cannot be repeated, combined with `--limits`, or used with other modes. Planning and enforcement never discover or refresh a policy implicitly.
+
 ## Compose a whole procedure program
 
 Use `--bundle` when the caller has a single entry and all selected imports have explicit procedure providers. Give **only** the providers you want, dependencies first. The client comes first on the command line but is processed as the final consumer. No path is taken from a plan. Example from the checkout root with the [invoice](../bootstrap/verify/cases/invoice.trame) and [shipment](../progress/provisional/self-host/compiler-01/work/cases/native/freight.trame) clients; save this as `budget.trc`:

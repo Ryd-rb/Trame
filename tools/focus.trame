@@ -188,9 +188,9 @@
     [return result]
   ]]
   [fn cv_main v [] [
-    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN | --bundle [PROVIDER ...] | --compose PLAN [PROVIDER ...] | --account PRODUCT] [--limits FILE]']
+    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN | --bundle [PROVIDER ...] | --compose PLAN [PROVIDER ...] | --account PRODUCT] [--limits FILE | --suggest-limits]']
     [let names [t_list]] [let check nil] [let local -] [let block -]
-    [let library nil] [let limits nil]
+    [let library nil] [let limits nil] [let suggest -]
     [let i 2]
     [while [lt i [os_argc]] [
       [let value [os_arg i]]
@@ -199,6 +199,10 @@
         [if [t_eq value '--local'] [[set local +] [continue]]]
         [if [t_eq value '--block'] [[set block +] [continue]]]
         [if [t_word_in value '--plan --explain --library --bundle --compose --account'] [[set library value] [continue]]]
+      ]]
+      [if [t_eq value '--suggest-limits'] [
+        [d_check [not suggest] 'repeated limit suggestion']
+        [set suggest +] [continue]
       ]]
       [if [t_eq value '--limits'] [
         [d_check [and [eq limits nil] [lt i [os_argc]]] 'expected one library limits file']
@@ -210,6 +214,10 @@
       ]]
       [d_try [not [t_first value '-']] 'duplicate or unknown option' value]
       [t_push names value]
+    ]]
+    [if suggest [
+      [d_check [both [ne library nil] [t_word_in library '--plan --bundle']] 'suggestions require --plan or --bundle']
+      [d_check [eq limits nil] 'suggestions cannot replace supplied limits']
     ]]
     [d_check [or [eq limits nil] [ne library nil]] 'limits require a library command']
     [let raw [d_read [os_arg 1] 4194304]]
@@ -227,12 +235,12 @@
         [set plan [d_read [getm args 0] 4194304]]
         [set args [t_between args 1 [len args]]]
       ]]
-      [set bytes [cv_bundle raw args plan limits]]
+      [set bytes [cv_bundle raw args plan limits suggest]]
     ] [
       [if [both [ne library nil] [t_eq library '--account']] [
         [set bytes [cv_account raw args limits]]
       ] [
-        [set bytes [select [eq library nil] [cv_view raw args local block] [cv_library raw args plan limits [t_eq library '--explain']]]]
+        [set bytes [select [eq library nil] [cv_view raw args local block] [cv_library raw args plan limits [t_eq library '--explain'] suggest]]]
       ]]
     ]]
     [if [ne check nil] [[d_identical bytes [d_read check 4194304] 'stale or modified context'] [ret]]]
