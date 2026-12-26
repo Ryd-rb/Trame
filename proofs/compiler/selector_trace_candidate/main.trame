@@ -1,0 +1,22 @@
+!s2 (name SelectorTraceCLI decls [
+ [fn r_st_cli v [c:m state:m] [
+  [r_need c [eq [os_argc] 4] r_invalid 0 0 'usage: selector_trace_candidate PROBLEM GOALS NEW_DIRECTORY']
+  [let directory [os_arg 3]] [r_need c [eq [os_kind directory] 0] r_io 0 0 'selector trace destination must be fresh']
+  [let problem [r_file_read c [os_arg 1] 262144]] [putm state 0 problem]
+  [let goals [r_file_read c [os_arg 2] 4194304]] [putm state 1 goals]
+  [let certificate [r_st_candidate c problem goals]] [putm state 2 certificate]
+  [let path [r_path_join c directory 'derivation.trc']] [putm state 3 path]
+  [let problem_path [r_path_join c directory 'problem.trc']] [putm state 4 problem_path]
+  [let goals_path [r_path_join c directory 'goals.trc']] [putm state 5 goals_path]
+  [r_fresh_directory c directory]
+  [r_file_write c problem_path problem] [r_file_write c goals_path goals] [r_file_write c path certificate]
+  [r_write_text c 1 '!1 (derivationBytes '] [r_write_nat c 1 [len certificate]]
+  [r_write_text c 1 ' format trame.selector-trace-candidate/1 released ~ status candidate)\n']
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'selector trace receipt flush failed'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let state [r_refs c 6]] [let caught [r_refs c 1]] [attempt [r_st_cli c state] caught]
+  [for i 0 6 [[drop [getm state i]]]] [drop state]
+  [let error [getm caught 0]] [drop caught] [if [ne error nil] [[r_st_report c error]]] [return 0]
+ ]]
+])

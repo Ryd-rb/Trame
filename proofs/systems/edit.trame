@@ -62,22 +62,46 @@
   [let pin [j_encode [j_pin 'problem' problem]]]
   [return [t_three ']) format trame.derivation/1 problem ' [t_part pin 3 [len pin]] ')']]
  ]]
- [fn mi_hint m [ctx:m old:m dependencies:m] [
+ [fn mi_job b [a:m b:m before:m] [
+  [let original [getm a 3]] [let job [getm b 3]]
+  [if [not [both [j_field job 'name' 'job'] [j_field original 'sha256' before]]] [[return -]]]
+  [let target -]
+  [for i 0 [len b] [
+   [let prior [getm a i]] [let current [getm b i]] [let name [j_str current 'name']]
+   [if [not [j_field prior 'name' name]] [[return -]]]
+   [if [t_eq name 'target-job-trc'] [
+    [if [not [both [j_field prior 'sha256' before] [eq [j_num prior 'bytes'] [j_num original 'bytes']]]] [[return -]]]
+    [if [not [both [j_field current 'sha256' [j_str job 'sha256']] [eq [j_num current 'bytes'] [j_num job 'bytes']]]] [[return -]]]
+    [set target +]
+   ] [
+    [if [not [t_word_in name 'job scope target-result-trc target-events-bin target-build-bin target-manifest-trc']] [
+     [if [not [j_same prior current]] [[return -]]]
+    ]]
+   ]]
+  ]]
+  [return target]
+ ]]
+ [fn mi_hint m [ctx:m old:m dependencies:m scheduled:b] [
   [if [either [ne [os_kind old] 2] [ne [os_kind [d_sub old 'dependencies.trc']] 1]] [[return nil]]]
   [let key [d_read [d_sub old 'dependencies.trc'] 4096]]
-  [let before [j_str [j_canonical key] 'source']] [let now [j_compact dependencies]]
-  [if [either [not [t_pin before]] [j_field now 'source' before]] [[return nil]]]
-  [j_set now 'source' [j_s before]]
+  [let input [select scheduled 'job' 'source']]
+  [let before [j_str [j_canonical key] input]] [let now [j_compact dependencies]]
+  [if [either [not [t_pin before]] [j_field now input before]] [[return nil]]]
+  [j_set now input [j_s before]]
   [if [not [t_eq key [j_encode now]]] [[return nil]]]
   [if [not [math_complete old 'proof']] [[return nil]]]
   [let prior [d_read [d_sub old 'proof/problem.trc'] 16384]]
   [let problem [d_read [x_path ctx 'obligations/problem.trc'] 16384]]
   [let a [j_items [j_compact prior]]] [let b [j_items [j_compact problem]]]
   [if [or [lt [len a] 6] [ne [len a] [len b]]] [[return nil]]]
-  [if [not [both [j_field [getm a 0] 'name' 'source'] [j_field [getm a 0] 'sha256' before]]] [[return nil]]]
-  [let stable [t_triple 'contract' 'checker-runtime' 'semantics']]
-  [for i 1 4 [
-   [if [not [both [j_field [getm a i] 'name' [getm stable [sub i 1]]] [j_same [getm a i] [getm b i]]]] [[return nil]]]
+  [if scheduled [
+   [if [not [mi_job a b before]] [[return nil]]]
+  ] [
+   [if [not [both [j_field [getm a 0] 'name' 'source'] [j_field [getm a 0] 'sha256' before]]] [[return nil]]]
+   [let stable [t_triple 'contract' 'checker-runtime' 'semantics']]
+   [for i 1 4 [
+    [if [not [both [j_field [getm a i] 'name' [getm stable [sub i 1]]] [j_same [getm a i] [getm b i]]]] [[return nil]]]
+   ]]
   ]]
   [let previous [d_read [d_sub old 'proof/goals.trc'] 4194304]]
   [j_assert_pin [getm a [sub [len a] 1]] 'goals' previous]
@@ -92,15 +116,16 @@
    [let bytes [new size]] [copy bytes 0 raw 0 prefix] [copy bytes prefix tail 0 [len tail]]
    [set patch [t_pair bytes [j_n 0]]]
   ] [
+   [if scheduled [[return nil]]]
    [set patch [mi_patch raw goals problem]] [if [eq patch nil] [[return nil]]]
   ]]
-  [let trace [j_map]] [j_text trace 'format' 'trame.math-search/1']
-  [j_text trace 'hint' [t_hash raw]] [j_text trace 'priorSource' before]
+  [let trace [j_map]] [j_text trace 'format' [select scheduled 'trame.math-job-search/1' 'trame.math-search/1']]
+  [j_text trace 'hint' [t_hash raw]] [j_text trace [select scheduled 'priorJob' 'priorSource'] before]
   [j_put trace 'changedLeaves' [getm patch 1]] [j_text trace 'candidate' [t_hash [getm patch 0]]]
   [return [t_four problem goals [getm patch 0] trace]]
  ]]
- [fn mi_search b [ctx:m old:m dependencies:m] [
-  [let errors [refs 1]] [let hint [attempt [mi_hint ctx old dependencies] errors]]
+ [fn mi_search b [ctx:m old:m dependencies:m scheduled:b] [
+  [let errors [refs 1]] [let hint [attempt [mi_hint ctx old dependencies scheduled] errors]]
   [if [either [ne [getm errors 0] nil] [eq hint nil]] [[return -]]]
   [let dir [x_path ctx 'proof']] [d_mkdir dir] [let names [math_shard 'proof']]
   [for i 0 3 [[d_save [d_sub dir [getm names i]] [getm hint i]]]]

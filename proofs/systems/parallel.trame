@@ -1,15 +1,23 @@
 !s2 (name MathParallelCases decls [
- [fn mt_start m [label:m dir:m source:m old:m timeout] [
+ [fn mt_launch m [label:m args:m timeout] [
   [let tmp [d_sub mt_root [t_cat label '-tmp']]] [d_mkdir tmp]
-  [let args [mt_request dir 'windows-x64' source [mt_case 'invoice' '.trc'] old nil]]
   [return [os_job [d_sub mt_home 'math_build.exe'] [os_arg 5] args mt_root [d_sub mt_root label] timeout tmp + nil]]
+ ]]
+ [fn mt_invoice m [dir:m source:m old:m] [
+  [return [mt_request dir 'windows-x64' source [mt_case 'invoice' '.trc'] old nil]]
+ ]]
+ [fn mt_start m [label:m dir:m source:m old:m timeout] [
+  [return [mt_launch label [mt_invoice dir source old] timeout]]
  ]]
  [fn mt_pair b [a:m b:m first:m second:m old:m shared:b] [
   [let names [t_pair [t_leaf a] [select shared 'competing' [t_leaf b]]]]
-  [let dirs [t_pair a b]] [let sources [t_pair first second]]
+  [return [mt_requests names [mt_invoice a first old] [mt_invoice b second old] shared]]
+ ]]
+ [fn mt_requests b [names:m first:m second:m shared:b] [
+  [let requests [t_pair first second]]
   [let errors [refs 1]] [let children [refs 2]] [let codes [new 16]] [let fault nil]
   [for i 0 2 [
-   [let child [attempt [mt_start [getm names i] [getm dirs i] [getm sources i] old 360000] errors]]
+   [let child [attempt [mt_launch [getm names i] [getm requests i] 360000] errors]]
    [if [ne [getm errors 0] nil] [[set fault [getm errors 0]]] [[putm children i child]]]
   ]]
   [for i 0 2 [
@@ -35,7 +43,8 @@
   [let result [d_canonical [d_sub dir 'result.trc']]]
   [d_check [and [j_field result 'mathematics' 'PROVEN'] [eq [j_get result 'released'] nil]] 'concurrent build incomplete']
   [d_check [eq hit [j_flag result 'reusedProof']] 'unexpected concurrent reuse']
-  [x_match_members [d_sub dir 'products/arithmetic'] [d_sub clean 'products/arithmetic']]
+  [let product [select [eq [os_kind [d_sub clean 'inputs/job.trc']] 1] 'products/store' 'products/arithmetic']]
+  [x_match_members [d_sub dir product] [d_sub clean product]]
   [let names [t_triple 'proof' 'obligations' 'inputs']]
   [for i 0 [len names] [
    [let name [getm names i]] [let a [d_sub dir name]] [let b [d_sub clean name]]
@@ -49,8 +58,8 @@
   [d_compare [d_sub dir 'dependencies.trc'] [d_sub clean 'dependencies.trc']]
   [if [not hit] [[d_compare [d_sub dir 'result.trc'] [d_sub clean 'result.trc']]]]
  ]]
- [fn mt_change v [dir:m source:m edited:m child:m] [
-  [let marker [d_sub dir 'logs/arithmetic-build-launch.start']]
+ [fn mt_change v [dir:m source:m edited:m child:m id:m] [
+  [let marker [d_sub dir [t_three 'logs/' id '-build-launch.start']]]
   [while [ne [os_kind marker] 1] [
    [d_check [not [os_finished child]] 'missed in-progress edit window']
    [os_pause 2]
@@ -96,7 +105,7 @@
   [let live [d_sub mt_root 'live.trame']] [d_clone source live nil]
   [let dir [d_sub mt_root 'interrupted']]
   [let child [mt_start 'mutating' dir live seed 360000]]
-  [let errors [refs 1]] [attempt [mt_change dir live edited child] errors]
+  [let errors [refs 1]] [attempt [mt_change dir live edited child 'arithmetic'] errors]
   [let status [os_join child]]
   [if [ne [getm errors 0] nil] [[raise [getm errors 0]]]]
   [d_check [and [eq status 5] [eq [os_kind [d_sub dir 'result.trc']] 0]] 'concurrent edit yielded a build receipt']
@@ -114,5 +123,31 @@
   [d_check [eq [os_kind [d_sub cancelled 'result.trc']] 0] 'deadline produced a positive receipt']
   [let again [mt_build 'after-timeout' 'windows-x64' live spec cancelled 0 -]]
   [mt_fresh_match again clean -]
+ ]]
+ [fn mt_parallel_jobs v [] [
+  [let source [mt_case 'exchange' '.trame']] [let spec [mt_case 'exchange' '.trc']]
+  [let seed [mh_checked 'seed' source spec nil 29 202 0]]
+  [let bytes [mt_edit 'bytes.job.trc' [d_sub seed 'inputs/job.trc'] 'a5b6c7d8' '00ff00ff']]
+  [let first [mt_invoke 'bytes-clean' 'systems/1' source spec nil 0 - bytes]]
+  [let second [mh_checked 'order-clean' source spec nil 29 202 9]]
+  [let order [d_sub second 'inputs/job.trc']]
+  [let a [d_sub mt_root 'bytes']] [let b [d_sub mt_root 'order']]
+  [let done [mt_requests [t_pair 'bytes' 'order'] [mt_request a 'systems/1' source spec seed bytes] [mt_request b 'systems/1' source spec seed order] -]]
+  [mt_direct 'bytes' a 'store'] [mt_direct 'order' b 'store']
+  [mt_job_hint a seed] [mt_job_hint b seed]
+  [mt_fresh_match a first -] [mt_fresh_match b second -]
+  [mh_events a bytes 8 29 202 0] [mh_events b order 8 29 202 9]
+  [let live [d_sub mt_root 'live.job.trc']] [d_clone bytes live nil]
+  [let dir [d_sub mt_root 'interrupted']]
+  [let child [mt_launch 'mutating' [mt_request dir 'systems/1' source spec seed live] 360000]]
+  [let errors [refs 1]] [attempt [mt_change dir live order child 'store'] errors]
+  [let status [os_join child]]
+  [if [ne [getm errors 0] nil] [[raise [getm errors 0]]]]
+  [d_check [and [eq status 5] [eq [os_kind [d_sub dir 'result.trc']] 0]] 'concurrent job edit yielded a receipt']
+  [let why [d_bytes [d_sub mt_root 'mutating.stderr']]]
+  [d_check [lt [t_seek why 0 'changed input'] [len why]] 'missed concurrent job edit']
+  [d_compare bytes [d_sub dir 'inputs/job.trc']] [mt_job_hint dir seed]
+  [let retry [mt_invoke 'retry' 'systems/1' source spec dir 0 - live]]
+  [mt_job_hint retry dir] [mt_fresh_match retry second -]
  ]]
 ])

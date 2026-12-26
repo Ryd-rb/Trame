@@ -14,14 +14,14 @@
   [let c [getm machine 0]] [let groups [r_reader_uleb reader]] [r_need c [le groups 1] r_invalid 0 [r_reader_at reader] 'W2 locals require zero or one group']
   [let extra 0] [if [ne groups 0] [[set extra [r_reader_uleb reader]] [r_need c [ne extra 0] r_invalid 0 [r_reader_at reader] 'W2 empty local group is noncanonical'] [r_reader_expect reader 0x7f]]]
   [r_need c [le [add extra inputs] 65536] r_unsupported 0 [r_reader_at reader] 'W2 function locals exceed65536']
-  [let out [r_refs c 2]] [let h [r_alloc c 24]] [put64 h 0 inputs] [put64 h 8 outputs] [put64 h 16 extra] [putm out 0 h]
-  [let code [r_buffer c 480 48000000]] [let open [r_alloc c 2040]] [let depth 0] [let ended -] [let record [r_alloc c 48]]
+  [let out [r_refs c 2]] [let h [r_alloc c 24]] [put64 h 0 inputs] [put64 h 8 outputs] [put32 h 16 extra] [putm out 0 h]
+  [let code [r_buffer c 480 48000000]] [let open [r_alloc c 2040]] [let depth 0] [let peak 0] [let ended -] [let record [r_alloc c 48]]
   [while [lt [r_reader_at reader] [r_reader_end reader]] [
    [r_need c [lt [get64 decoded 0] 1000000] r_unsupported 0 [r_reader_at reader] 'W2 decoded instruction pool exhausted'] [put64 decoded 0 [add [get64 decoded 0] 1]]
    [let at [div [r_buffer_len code] 48]] [let byte_at [r_reader_at reader]] [let opcode [r_reader_byte reader]]
    [put64 record 0 opcode] [put64 record 8 0] [put64 record 16 0] [put64 record 24 r_none] [put64 record 32 r_none] [put64 record 40 byte_at]
    [if [either [eq opcode 3] [eq opcode 4]] [
-    [r_reader_expect reader 0x40] [r_need c [lt depth 255] r_unsupported 0 byte_at 'W2 decoded control nesting exhausted'] [put64 open [mul depth 8] at] [set depth [add depth 1]]
+    [r_reader_expect reader 0x40] [r_need c [lt depth 255] r_unsupported 0 byte_at 'W2 decoded control nesting exhausted'] [put64 open [mul depth 8] at] [set depth [add depth 1]] [set peak [r_max peak depth]]
    ] [
     [if [eq opcode 5] [
      [r_need c [gt depth 0] r_invalid 0 byte_at 'W2 unmatched/duplicate else'] [let start [get64 open [mul [sub depth 1] 8]]]
@@ -48,7 +48,7 @@
    ]] [r_buffer_text c code record]
   ]]
   [r_reader_finish reader] [r_need c [both ended [eq depth 0]] r_invalid 0 [r_reader_end reader] 'W2 unclosed function/control']
-  [putm out 1 [r_buffer_finish c code]] [drop record] [drop open] [return out]
+  [put32 h 20 [mul 32 [add peak 1]]] [putm out 1 [r_buffer_finish c code]] [drop record] [drop open] [return out]
  ]]
  [fn r_web_vm m [c:m bytes:m fuel] [
   [r_need c [both [le [len bytes] 4194304] [both [gt fuel 0] [le fuel 1000000000]]] r_unsupported 0 0 'W2 private image/fuel bound exceeded']

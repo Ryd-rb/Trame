@@ -3,10 +3,19 @@
   [d_check [eq [os_kind [d_sub dir 'logs/edit.trc']] 0] 'unexpected proof hint']
   [d_check [j_field [d_record [d_sub dir 'logs/propose.out']] 'status' 'candidate'] 'missing fresh search']
  ]]
- [fn mt_hint v [dir:m seed:m count] [
+ [fn mt_hint v [dir:m seed:m count] [[mt_hint_for dir seed count -]]]
+ [fn mt_job_hint v [dir:m seed:m] [
+  [mt_hint_for dir seed 0 +]
+  [d_compare [d_sub dir 'proof/goals.trc'] [d_sub seed 'proof/goals.trc']]
+  [d_compare [d_sub dir 'inputs/job.trc'] [d_sub dir 'products/store/job.trc']]
+ ]]
+ [fn mt_hint_for v [dir:m seed:m count scheduled:b] [
   [let logs [d_sub dir 'logs']] [let trace [d_canonical [d_sub logs 'edit.trc']]]
-  [d_check [and [j_field trace 'format' 'trame.math-search/1'] [eq [j_num trace 'changedLeaves'] count]] 'wrong changed-source search']
-  [d_pin [d_sub seed 'inputs/source.trame'] [j_str trace 'priorSource']]
+  [let format [select scheduled 'trame.math-job-search/1' 'trame.math-search/1']]
+  [d_check [and [j_field trace 'format' format] [eq [j_num trace 'changedLeaves'] count]] 'wrong changed-input search']
+  [let input [select scheduled 'inputs/job.trc' 'inputs/source.trame']]
+  [d_pin [d_sub seed input] [j_str trace [select scheduled 'priorJob' 'priorSource']]]
+  [d_check [not [t_eq [d_hash [d_sub dir input]] [d_hash [d_sub seed input]]]] 'hint for unchanged input']
   [d_pin [d_sub seed 'proof/derivation.trc'] [j_str trace 'hint']]
   [d_pin [d_sub dir 'proof/derivation.trc'] [j_str trace 'candidate']]
   [d_check [not [t_eq [j_str trace 'hint'] [j_str trace 'candidate']]] 'old derivation was not rebound']

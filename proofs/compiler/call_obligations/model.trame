@@ -1,0 +1,180 @@
+!s2 (name CallObligationsModel decls [
+ [fn p27_bytes m [proof:m node] [
+  [let c [getm proof 0]] [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 ']
+  [r_canonical_value c out [getm proof 1] node 0] [return [r_buffer_finish c out]]
+ ]]
+ [fn p27_sort u64 [proof:m code] [
+  [if [eq code 1] [[return [r_p_text proof 'Bool']]]]
+  [if [eq code 2] [[return [r_p_text proof 'Nat']]]]
+  [return [r_p_apply1 proof 'Word' [r_p_number proof [r_type_width code]]]]
+ ]]
+ [fn p27_var u64 [proof:m total slot] [
+  [p27_need [getm proof 0] [lt slot total] slot 'logic binding outside D']
+  [return [r_p_apply1 proof 'v' [r_p_number proof [sub [sub total 1] slot]]]]
+ ]]
+ [fn p27_u128 m [c:m low high] [
+  [let limbs [r_alloc c 32]] [put64 limbs 0 [and low 0xffffffff]] [put64 limbs 8 [lsr low 32]]
+  [put64 limbs 16 [and high 0xffffffff]] [put64 limbs 24 [lsr high 32]]
+  [let digits [r_alloc c 40]] [let used 0]
+  [while + [
+   [let carry 0] [let left 4] [let nonzero -]
+   [while [ne left 0] [
+    [set left [sub left 1]] [let value [add [shl carry 32] [get64 limbs [mul left 8]]]]
+    [let quotient [div value 10]] [set carry [rem value 10]] [put64 limbs [mul left 8] quotient]
+    [set nonzero [either nonzero [ne quotient 0]]]
+   ]]
+   [put8 digits used [add 48 carry]] [set used [add used 1]] [if [not nonzero] [[break]]]
+  ]]
+  [let out [r_alloc c used]]
+  [for index 0 used [[put8 out index [get8 digits [sub [sub used 1] index]]]]]
+  [drop digits] [drop limbs] [return out]
+ ]]
+ [fn p27_literal u64 [proof:m values:m offset] [
+  [let code [get64 values offset]] [let low [get64 values [add offset 16]]] [let high [get64 values [add offset 24]]]
+  [if [eq code 1] [[return [r_p_bool proof [ne low 0]]]]]
+  [p27_need [getm proof 0] [ne code 2] offset 'no pointer literals in closed source']
+  [let width [r_type_width code]]
+  [if [lt width 64] [[set low [and low [sub [shl 1 width] 1]]]]]
+  [if [lt width 128] [[set high 0]]]
+  [let decimal [p27_u128 [getm proof 0] low high]]
+  [let result [r_p_apply2 proof 'word' [r_p_number proof width] [r_p_text proof decimal]]]
+  [drop decimal] [return result]
+ ]]
+ [fn p27_used_index u64 [used:m local] [
+  [for index 0 [div [r_buffer_len used] 16] [
+   [if [eq [get64 [getm used 1] [mul index 16]] local] [[return index]]]
+  ]] [return r_none]
+ ]]
+ [fn p27_gather v [c:m used:m values:m adapter:b destination results] [
+  [for index 0 [div [len values] 32] [
+   [let offset [mul index 32]] [let local [get64 values [add offset 8]]] [let code [get64 values offset]]
+   [if [eq local r_none] [[continue]]]
+   [if [both adapter [ge local destination]] [
+    [p27_need c [lt local [add destination results]] local 'adapter return reads non-result late local'] [continue]
+   ]]
+   [let found [p27_used_index used local]]
+   [if [eq found r_none] [
+    [r_buffer_u64 c used local] [r_buffer_u64 c used code]
+   ] [
+    [p27_need c [eq [get64 [getm used 1] [add [mul found 16] 8]] code] local 'stale typed local in transport model']
+   ]]
+  ]] [ret]
+ ]]
+ [fn p27_target_result u64 [proof:m total locals results index] [
+  [p27_need [getm proof 0] [lt index results] index 'target result projection outside decoded tuple']
+  [let tuple [r_p_list proof]] [r_p_push proof tuple [r_p_text proof 'tuple']]
+  [for at 0 results [[r_p_push proof tuple [p27_var proof total [add [add [mul locals 2] results] at]]]]]
+  [return [r_p_apply2 proof 'get' tuple [r_p_number proof index]]]
+ ]]
+ [fn p27_expression u64 [proof:m values:m offset used:m total side adapter:b destination results] [
+  [let local [get64 values [add offset 8]]]
+  [if [eq local r_none] [[return [p27_literal proof values offset]]]]
+  [let m [div [r_buffer_len used] 16]] [let slot 0]
+  [if [both adapter [ge local destination]] [
+   [p27_need [getm proof 0] [lt local [add destination results]] local 'adapter result index escapes call']
+   [if [eq side 1] [[return [p27_target_result proof total m results [sub local destination]]]]]
+   [set slot [add [mul m 2] [sub local destination]]]
+  ] [
+   [let found [p27_used_index used local]]
+   [p27_need [getm proof 0] [ne found r_none] local 'missing canonical local binding']
+   [set slot [add [mul side m] found]]
+  ]]
+  [return [p27_var proof total slot]]
+ ]]
+ [fn p27_conjoin u64 [proof:m items first count] [
+  [if [eq count 0] [[return [r_p_bool proof +]]]]
+  [if [eq count 1] [[return [r_p_copy proof [r_p_at proof items first]]]]]
+  [let left [div count 2]]
+  [return [r_p_apply2 proof 'and' [p27_conjoin proof items first left] [p27_conjoin proof items [add first left] [sub count left]]]]
+ ]]
+ [fn p27_ordered u64 [proof:m source:m target:m used:m total adapter:b source_destination target_destination results] [
+  [p27_need [getm proof 0] [eq [len source] [len target]] 0 'model ordered arity differs']
+  [let items [r_p_list proof]]
+  [for index 0 [div [len source] 32] [
+   [let offset [mul index 32]]
+   [p27_need [getm proof 0] [eq [get64 source offset] [get64 target offset]] index 'model ordered type differs']
+   [let a [p27_expression proof source offset used total 0 adapter source_destination results]]
+   [let b [p27_expression proof target offset used total 1 adapter target_destination results]]
+   [r_p_push proof items [r_p_apply2 proof 'eq' a b]]
+  ]]
+  [return [p27_conjoin proof items 0 [r_p_count proof items]]]
+ ]]
+ [fn p27_model u64 [proof:m kind source:m target:m source_return:m target_return:m] [
+  [let c [getm proof 0]] [let adapter [eq kind 2]] [let call [ne kind 1]]
+  [p27_need c [le kind 2] kind 'unknown transport model class']
+  [p27_need c [eq [get64 [getm source 0] r_ins_opcode] [select call 33 3]] kind 'wrong source opcode for transport class']
+  [p27_match c source target]
+  [if adapter [
+   [p27_need c [eq [get64 [getm source_return 0] r_ins_opcode] 3] kind 'adapter lacks immediate RETURN']
+   [p27_match c source_return target_return]
+  ]]
+  [let result_types [getm source 2]] [let k [select call [div [len result_types] 8] 0]]
+  [let destination [get64 [getm source 0] r_ins_destination]]
+  [let target_destination [get64 [getm target 0] r_ins_destination]]
+  [p27_need c [r_bytes_equal result_types [getm target 2]] 0 'model result types differ']
+  [let used [r_buffer c 64 16384]]
+  [p27_gather c used [getm source 3] - 0 0] [p27_gather c used [getm target 3] - 0 0]
+  [if adapter [
+   [p27_gather c used [getm source_return 3] + destination k]
+   [p27_gather c used [getm target_return 3] + [get64 [getm target 0] r_ins_destination] k]
+  ]]
+  [let m [div [r_buffer_len used] 16]] [let total [mul [add m k] 2]]
+  [let domains [r_p_list proof]] [let hypotheses [r_p_list proof]]
+  [for side 0 2 [
+   [for index 0 m [[r_p_push proof domains [p27_sort proof [get64 [getm used 1] [add [mul index 16] 8]]]]]]
+  ]]
+  [for side 0 2 [
+   [let types [select [eq side 0] result_types [getm target 2]]]
+   [for index 0 k [[r_p_push proof domains [p27_sort proof [get64 types [mul index 8]]]]]]
+  ]]
+  [for index 0 m [
+   [r_p_push proof hypotheses [r_p_apply2 proof 'eq' [p27_var proof total index] [p27_var proof total [add m index]]]]
+  ]]
+  [let arguments [p27_ordered proof [getm source 3] [getm target 3] used total - 0 0 0]]
+  [let conclusion arguments]
+  [if call [
+   [let result_items [r_p_list proof]]
+   [for index 0 k [
+    [r_p_push proof result_items [r_p_apply2 proof 'eq' [p27_var proof total [add [mul m 2] index]] [p27_var proof total [add [add [mul m 2] k] index]]]]
+   ]]
+   [let result_equal [p27_conjoin proof result_items 0 k]]
+   [r_p_push proof hypotheses [r_p_apply2 proof 'imp' arguments result_equal]]
+   [let transfers [r_p_list proof]]
+   [for index 0 k [
+    [r_p_push proof transfers [r_p_apply2 proof 'eq' [p27_var proof total [add [mul m 2] index]] [p27_target_result proof total m k index]]]
+   ]]
+   [let returned [p27_conjoin proof transfers 0 k]]
+   [if adapter [
+    [set returned [p27_ordered proof [getm source_return 3] [getm target_return 3] used total + destination target_destination k]]
+   ]]
+   [set conclusion [r_p_apply2 proof 'and' arguments returned]]
+  ]]
+  [let sequent [r_p_list proof]] [r_p_push proof sequent domains] [r_p_push proof sequent hypotheses]
+  [r_p_push proof sequent conclusion] [r_buffer_drop used]
+  [return [r_p_sequent proof sequent]]
+ ]]
+ [fn p27_bank m [c:m] [
+  [let bank [r_refs c 4]] [let proof [r_p_context c]] [putm bank 0 proof]
+  [putm bank 1 [r_alloc c 8]] [put64 [getm bank 1] 0 [r_p_list proof]]
+  [putm bank 2 [r_map c 131072]] [putm bank 3 [r_refvec c 0 131072]] [return bank]
+ ]]
+ [fn p27_goal_name m [c:m index] [
+  [let out [r_buffer c 32 64]] [r_buffer_text c out 'transport-'] [r_buffer_nat c out index]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn p27_intern_at u64 [bank:m proof:m sequent trace:m] [
+  [let owner [getm bank 0]] [let c [getm proof 0]]
+  [p27_mark trace 'schema-serialize'] [let bytes [p27_bytes proof sequent]]
+  [p27_mark trace 'schema-intern']
+  [let found [r_map_find c [getm bank 2] bytes]]
+  [if [ne found r_none] [[drop bytes] [return found]]]
+  [let index [r_refvec_len [getm bank 3]]] [let inserted [r_map_insert c [getm bank 2] bytes index]]
+  [p27_need c inserted index 'duplicate schema insertion'] [r_refvec_push c [getm bank 3] bytes]
+  [let row [r_p_list owner]] [let name [p27_goal_name c index]] [r_p_push owner row [r_p_text owner name]] [drop name]
+  [let copied [r_p_copy_from owner [getm proof 1] sequent 0]]
+  [r_p_push owner row copied] [r_p_push owner [get64 [getm bank 1] 0] row] [return index]
+ ]]
+ [fn p27_intern u64 [bank:m proof:m sequent] [
+  [return [p27_intern_at bank proof sequent [p27_trace [getm proof 0]]]]
+ ]]
+])

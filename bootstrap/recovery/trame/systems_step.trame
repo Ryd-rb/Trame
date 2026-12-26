@@ -38,7 +38,7 @@
     [put64 [getm event 0] 32 [select [eq arm 0] 1 0]]
    ]]
    [let edge [r_refvec_get c [getm instruction 5] arm]] [let values [r_s_evaluate machine [getm edge 1] frame]]
-   [r_s_event_values machine event values] [drop values] [r_s_jump machine frame edge ''] [set transferred +]
+   [drop [getm event 4]] [putm event 4 values] [r_s_jump machine frame edge values] [set transferred +]
   ] [
    [if [r_bytes_equal op 'try_alloc'] [
     [let service [get64 fields 40]] [let pool [getm [getm [getm machine 1] 4] service]]
@@ -47,10 +47,10 @@
     [let id [r_s_allocation machine service [get64 arguments 8] [get64 arguments 32] owner success]]
     [let prefix_out [r_buffer c 24 24]] [r_s_value c prefix_out [select success 2 4] [select success 0 [get64 choice 48]] [select success id 0]]
     [let prefix [r_buffer_finish c prefix_out]] [let edge [r_refvec_get c [getm instruction 5] [select success 0 1]]]
-    [let explicit [r_s_evaluate machine [getm edge 1] frame]] [let values [r_concat c prefix explicit]] [drop explicit]
-    [r_s_event_values machine event values] [drop values]
+    [let explicit [r_s_evaluate machine [getm edge 1] frame]] [let values [r_concat c prefix explicit]] [drop explicit] [drop prefix]
+    [drop [getm event 4]] [putm event 4 values]
     [if success [[let effect [r_s_effect machine r_s_allocate id 0 [get64 arguments 8] service 0]]]]
-    [r_s_jump machine frame edge prefix] [drop prefix] [put64 [getm event 0] 32 [select success 1 0]] [set transferred +]
+    [r_s_jump machine frame edge values] [put64 [getm event 0] 32 [select success 1 0]] [set transferred +]
    ] [
     [if [r_bytes_equal op 'ret'] [
      [r_s_event_values machine event arguments] [r_s_finish_task machine task frame arguments clock] [set transferred +]

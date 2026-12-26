@@ -1,0 +1,28 @@
+!s2 (name CallObligationsCLI decls [
+ [fn p27_run m [c:m trace:m] [
+  [let count [os_argc]]
+  [p27_need c [either [eq count 4] [eq count 5]] 0 'usage: call_obligations selected|check_selected MANIFEST COMPLETE-TCODE01 DIRECTORY | reconstructed|check_reconstructed MANIFEST DIRECTORY']
+  [let action [os_arg 1]] [let selected [either [r_bytes_equal action 'selected'] [r_bytes_equal action 'check_selected']]]
+  [let check [either [r_bytes_equal action 'check_selected'] [r_bytes_equal action 'check_reconstructed']]]
+  [let reconstructed [either [r_bytes_equal action 'reconstructed'] [r_bytes_equal action 'check_reconstructed']]]
+  [p27_need c [both [either selected reconstructed] [eq count [select selected 5 4]]] 0 'mode and argument count differ']
+  [let mode [select selected 'selected' 'reconstructed']]
+  [return [p27_package_at c mode [os_arg 2] [select selected [os_arg 3] nil] [os_arg [sub count 1]] check trace]]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [let trace [p27_trace c]]
+  [let stats [attempt [p27_run c trace] caught]]
+  [if [ne [getm caught 0] nil] [[return [p27_error_at c [getm caught 0] trace]]]]
+  [r_write_text c 1 '!1 (adapters '] [r_write_nat c 1 [get64 stats 24]]
+  [r_write_text c 1 ' calls '] [r_write_nat c 1 [get64 stats 8]]
+  [r_write_text c 1 ' format trame.call-generation/1 open_other '] [r_write_nat c 1 [get64 stats 32]]
+  [r_write_text c 1 ' returns '] [r_write_nat c 1 [get64 stats 16]]
+  [r_write_text c 1 ' shards '] [r_write_nat c 1 [get64 stats 40]]
+  [r_write_text c 1 ' sites '] [r_write_nat c 1 [get64 stats 0]]
+  [r_write_text c 1 ' status ']
+  [let action [os_arg 1]]
+  [r_write_text c 1 [select [either [r_bytes_equal action 'check_selected'] [r_bytes_equal action 'check_reconstructed']] 'checked-unresolved' 'generated-unresolved']]
+  [r_write_text c 1 ')\n']
+  [if [ne [os_flush 1] 0] [[return 6]]] [return 0]
+ ]]
+])

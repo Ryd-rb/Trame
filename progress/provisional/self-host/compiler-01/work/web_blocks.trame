@@ -136,7 +136,7 @@
       [s16 [[end u64]] [call xbytes] [q [u64 '4194304'] no [u128 '11'] [u64 '1']]]
     ] [s17 ret [end]]]
   ]]
-  [fn wm_lower [ptr u64 ptr ptr ptr u64 u64] [u64] wm_lower_contract [
+  [fn wm_lower [ptr u64 ptr ptr ptr u64 u64] [u64 u64 bool] wm_lower_contract [
     [entry [[q ptr] [pos u64] [a ptr] [g ptr] [h ptr] [index u64] [used u64]] [
       [s0 [[meta ptr]] [call front_site] [h index]]
       [s1 [[at u64]] [call get_word] [meta [u64 '7']]]
@@ -147,10 +147,10 @@
       [s6 [[pc u64]] [call get_word] [a [u64 '53']]]
       [s7 [[term bool]] [eq] [op [u64 '0']]]
       [s8 [[call bool]] [eq] [op [u64 '28']]]
-    ] [s9 if term [term [q pos h c at pc]] [step [q pos a row c at used results op call]]]]
-    [term [[q ptr] [pos u64] [h ptr] [c ptr] [at u64] [pc u64]] [
+    ] [s9 if term [term [q pos h c at pc results]] [step [q pos a row c at used results op call]]]]
+    [term [[q ptr] [pos u64] [h ptr] [c ptr] [at u64] [pc u64] [results u64]] [
       [s10 [[end u64]] [call wm_term] [q pos h c at pc]]
-    ] [s11 ret [end]]]
+    ] [s11 ret [end results [bool +]]]]
     [step [[q ptr] [pos u64] [a ptr] [row ptr] [c ptr] [at u64] [used u64] [results u64] [op u64] [call bool]] [
     ] [s12 if call [call [q pos a row c at used results]] [instruction [q pos a row c at used results op]]]]
     [call [[q ptr] [pos u64] [a ptr] [row ptr] [c ptr] [at u64] [used u64] [results u64]] [
@@ -176,7 +176,7 @@
     ] [s29 go [set [q after used results]]]]
     [set [[q ptr] [pos u64] [used u64] [results u64]] [
       [s30 [[end u64]] [call wm_set] [q pos used results]]
-    ] [s31 ret [end]]]
+    ] [s31 ret [end results [bool -]]]]
   ]]
   [fn wm_body [ptr ptr ptr ptr ptr u64] [u64] wm_body_contract [
     [entry [[q ptr] [a ptr] [g ptr] [h ptr] [map ptr] [f u64]] [
@@ -234,12 +234,8 @@
       [s47 [[ins22 u64]] [call xbytes] [q [u64 '4194304'] ins21 [u128 '65'] [u64 '1']]]
       [s48 [[ins23 u64]] [call wasm_leb_cap] [q [u64 '4194304'] ins22 fuel [bool +]]]
       [s49 [[before u64]] [call xbytes] [q [u64 '4194304'] ins23 [u128 '15317301872033832'] [u64 '9']]]
-      [s50 [[after u64]] [call wm_lower] [q before a g h i used]]
+      [s50 [[after u64] [n u64] [term bool]] [call wm_lower] [q before a g h i used]]
       [s51 [] [call bw_span] [map i pos after start]]
-      [s52 [[row ptr]] [call us_row] [g i]]
-      [s53 [[op u64]] [call get_word] [row [u64 '1']]]
-      [s54 [[n u64]] [call get_word] [row [u64 '4']]]
-      [s55 [[term bool]] [eq] [op [u64 '0']]]
       [s56 [[values u64]] [add] [used n]]
       [s57 [[j u64]] [add] [i [u64 '1']]]
     ] [s58 if term [close [q a g h map start fuel limit j after]] [next [q a g h map start fuel limit j after values]]]]
