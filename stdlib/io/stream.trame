@@ -1,0 +1,77 @@
+!s1 (name MemoryStream entry cursor_read decls [
+  [import copy_bytes procedure copy_bytes_contract]
+  [import fill_bytes procedure fill_bytes_contract]
+  [fn stream_count [u64 u64 bool] [u64 bool] stream_count_contract [
+    [entry [[available u64] [request u64] [exact bool]] [
+      [short [[insufficient bool]] [lt] [available request]]
+      [empty [[none bool]] [eq] [available [u64 '0']]]
+      [mandatory [[full bool]] [or] [exact none]]
+      [refusal [[stop bool]] [and] [insufficient full]]
+      [choose [[count u64]] [select] [insufficient available request]]
+    ] [return_entry ret [count stop]]]
+  ]]
+  [fn cursor_read [ptr u64 u64 u64 ptr u64 bool] [u16 u64 u64] cursor_read_contract [
+    [entry [[p ptr] [cap u64] [n u64] [pos u64] [dst ptr] [request u64] [exact bool]] [
+      [size [[legal bool]] [le] [n cap]]
+      [offset [[inside bool]] [le] [pos cap]]
+      [shape [[valid bool]] [and] [legal inside]]
+    ] [check_entry if valid [extent [p n pos dst request exact]] [unchanged [[u16 '3'] pos]]]]
+    [extent [[p ptr] [n u64] [pos u64] [dst ptr] [request u64] [exact bool]] [
+      [available [[more bool]] [lt] [pos n]]
+      [start [[i u64]] [select] [more pos n]]
+      [remaining [[left u64]] [sub] [n i]]
+      [transfer [[count u64] [stop bool]] [call stream_count] [left request exact]]
+    ] [check_extent if stop [unchanged [[u16 '1'] pos]] [copy [p n pos dst request i count]]]]
+    [copy [[p ptr] [n u64] [pos u64] [dst ptr] [request u64] [i u64] [count u64]] [
+      [read [[s u16]] [call copy_bytes] [dst request [u64 '0'] p n i count]]
+      [advance [[next u64]] [add] [pos count]]
+    ] [return_copy ret [s next count]]]
+    [unchanged [[status u16] [pos u64]] [] [return_unchanged ret [status pos [u64 '0']]]]
+  ]]
+  [fn cursor_write [ptr u64 u64 u64 ptr u64 bool] [u16 u64 u64 u64] cursor_write_contract [
+    [entry [[p ptr] [cap u64] [n u64] [pos u64] [src ptr] [request u64] [exact bool]] [
+      [size [[legal bool]] [le] [n cap]]
+      [offset [[inside bool]] [le] [pos cap]]
+      [shape [[valid bool]] [and] [legal inside]]
+    ] [check_entry if valid [extent [p cap n pos src request exact]] [unchanged [[u16 '3'] n pos]]]]
+    [extent [[p ptr] [cap u64] [n u64] [pos u64] [src ptr] [request u64] [exact bool]] [
+      [remaining [[room u64]] [sub] [cap pos]]
+      [transfer [[count u64] [stop bool]] [call stream_count] [room request exact]]
+    ] [check_extent if stop [unchanged [[u16 '2'] n pos]] [plan [p cap n pos src request count]]]]
+    [plan [[p ptr] [cap u64] [n u64] [pos u64] [src ptr] [request u64] [count u64]] [
+      [nonempty [[work bool]] [lt] [[u64 '0'] count]]
+    ] [check_plan if work [gap [p cap n pos src request count]] [unchanged [[u16 '0'] n pos]]]]
+    [gap [[p ptr] [cap u64] [n u64] [pos u64] [src ptr] [request u64] [count u64]] [
+      [hole [[between bool]] [lt] [n pos]]
+    ] [check_gap if between [fill [p cap n pos src request count]] [copy [p cap n pos src request count]]]]
+    [fill [[p ptr] [cap u64] [n u64] [pos u64] [src ptr] [request u64] [count u64]] [
+      [pad [[bytes u64]] [sub] [pos n]]
+      [initialize [[ok u16]] [call fill_bytes] [p cap n bytes [u8 '0']]]
+    ] [to_fill go [copy [p cap n pos src request count]]]]
+    [copy [[p ptr] [cap u64] [n u64] [pos u64] [src ptr] [request u64] [count u64]] [
+      [store [[s u16]] [call copy_bytes] [p cap pos src request [u64 '0'] count]]
+      [advance [[next u64]] [add] [pos count]]
+      [extend [[larger bool]] [lt] [n next]]
+      [length [[end u64]] [select] [larger next n]]
+    ] [return_copy ret [s end next count]]]
+    [unchanged [[status u16] [n u64] [pos u64]] [] [return_unchanged ret [status n pos [u64 '0']]]]
+  ]]
+  [fn cursor_resize [ptr u64 u64 u64] [u16 u64] cursor_resize_contract [
+    [entry [[p ptr] [cap u64] [n u64] [size u64]] [
+      [length [[valid bool]] [le] [n cap]]
+    ] [check_entry if valid [test [p cap n size]] [invalid [n]]]]
+    [invalid [[n u64]] [] [return_invalid ret [[u16 '3'] n]]]
+    [test [[p ptr] [cap u64] [n u64] [size u64]] [
+      [capacity [[fits bool]] [le] [size cap]]
+    ] [check_test if fits [resize [p cap n size]] [short [n]]]]
+    [short [[n u64]] [] [return_short ret [[u16 '2'] n]]]
+    [resize [[p ptr] [cap u64] [n u64] [size u64]] [
+      [grow [[more bool]] [lt] [n size]]
+    ] [check_resize if more [extend [p cap n size]] [keep [size]]]]
+    [keep [[size u64]] [] [return_keep ret [[u16 '0'] size]]]
+    [extend [[p ptr] [cap u64] [n u64] [size u64]] [
+      [extra [[length u64]] [sub] [size n]]
+      [zero [[s u16]] [call fill_bytes] [p cap n length [u8 '0']]]
+    ] [return_extend ret [s size]]]
+  ]]
+])

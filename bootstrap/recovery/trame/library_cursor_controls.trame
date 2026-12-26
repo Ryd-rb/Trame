@@ -1,0 +1,131 @@
+!s2 (name RecoveryLibraryCursorControls decls [
+ [fn r_v_shape b [cap n pos] [[return [both [le n cap] [le pos cap]]]]]
+ [fn r_v_seek v [s:m cap n pos origin delta] [
+  [let status 3] [let next pos]
+  [if [both [r_v_shape cap n pos] [le origin 2]] [
+   [set status 1] [let base [select [eq origin 0] 0 [select [eq origin 1] pos n]]]
+   [if [ge delta 9223372036854775808] [
+    [let magnitude [subw 0 delta]] [if [le magnitude base] [[set status 0] [set next [sub base magnitude]]]]
+   ] [
+    [if [le delta [sub cap base]] [[set status 0] [set next [add base delta]]]]
+   ]]
+  ]]
+  [r_l_in s 'cursor_seek' 'uuu8i' cap n pos origin delta 0 0 0] [r_p_expect s 'su' status next 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_v_positions v [s:m] [
+  [let c [getm [getm s 0] 0]] [let caps [r_l_list c '!1 [0 1 2 8 9223372036854775807 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [let deltas [r_l_list c '!1 [0 1 2 9223372036854775807 9223372036854775808 9223372036854775809 18446744073709551614 18446744073709551615]']]
+  [for ci 0 8 [[for ni 0 4 [[for pi 0 4 [
+   [let cap [r_l_at caps ci]] [let n [select [eq ni 0] 0 [select [eq ni 1] [div cap 2] [select [eq ni 2] cap [select [eq cap r_none] r_none [add cap 1]]]]]]
+   [let pos [select [eq pi 0] 0 [select [eq pi 1] [div cap 2] [select [eq pi 2] cap [select [eq cap r_none] r_none [add cap 1]]]]]]
+   [let valid [r_v_shape cap n pos]] [r_l_in s 'cursor_remaining' 'uuu' cap n pos 0 0 0 0 0] [r_p_expect s 'suu' [select valid 0 3] [select [both valid [lt pos n]] [sub n pos] 0] [select valid [sub cap pos] 0] 0 0] [r_t_noaccess s]
+   [for origin 0 4 [[for di 0 8 [[r_v_seek s cap n pos origin [r_l_at deltas di]]]]]]
+  ]]]]]] [r_v_seek s r_none 0 r_none 255 0] [drop caps] [drop deltas] [ret]
+ ]]
+ [fn r_v_until v [s:m p input:m cap n pos delim] [
+  [let status 3] [let next pos] [let seen 0]
+  [if [r_v_shape cap n pos] [[set status [select [ge pos n] 1 0]] [if [lt pos n] [[set next n] [for at pos n [[if [eq [get8 input at] delim] [[set next [add at 1]] [set seen 1] [break]]]]]]]]]
+  [r_library_codec_load s p input cap + -] [r_library_range_grant s p [select [eq status 0] pos 0] [select [eq status 0] next 0] [eq status 0] -]
+  [r_l_in s 'cursor_until' 'puuu8' p cap n pos delim 0 0 0] [r_p_expect s 'sub' status next seen 0 0] [if [ne status 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_v_read_case v [s:m p q input:m cap n pos request exact:b] [
+  [let status 3] [let count 0] [let next pos]
+  [if [r_v_shape cap n pos] [
+   [let available [select [lt pos n] [sub n pos] 0]] [set status [select [both [gt request available] [either exact [eq available 0]]] 1 0]]
+   [if [eq status 0] [[set count [select [lt request available] request available]] [set next [add pos count]]]]
+  ]]
+  [r_library_codec_load s p input cap + -] [r_library_range_grant s p [select [ne count 0] pos 0] [select [ne count 0] [add pos count] 0] [ne count 0] -] [r_library_codec_load s q nil count - +]
+  [r_l_in s 'cursor_read' 'puuupub' p cap n pos q request [select exact 1 0] 0]
+  [let expected [select [eq count 0] nil [slice input pos count]]] [r_t_expect s 'suu' status next count 0 expected q 0 count] [if [ne expected nil] [[drop expected]]] [if [eq count 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_v_write_model v [cap n pos request exact:b source:m output:m model:m] [
+  [put64 model 0 3] [put64 model 8 n] [put64 model 16 pos] [put64 model 24 0] [put64 model 32 pos] [put64 model 40 0]
+  [if [not [r_v_shape cap n pos]] [[ret]]] [let available [sub cap pos]] [put64 model 0 2]
+  [if [both [gt request available] [either exact [eq available 0]]] [[ret]]] [put64 model 0 0] [let count [select [lt request available] request available]]
+  [if [eq count 0] [[ret]]] [let first [select [gt pos n] n pos]] [let gap [sub pos first]] [for at 0 gap [[put8 output at 0]]] [copy output gap source 0 count]
+  [put64 model 8 [select [gt [add pos count] n] [add pos count] n]] [put64 model 16 [add pos count]] [put64 model 24 count] [put64 model 32 first] [put64 model 40 [add gap count]] [ret]
+ ]]
+ [fn r_v_write_case v [s:m p q input:m source:m output:m cap n pos request exact:b model:m] [
+  [r_v_write_model cap n pos request exact source output model] [let count [get64 model 24]] [r_library_codec_load s p input cap - +] [r_library_codec_load s q source count [ne count 0] -]
+  [r_l_in s 'cursor_write' 'puuupub' p cap n pos q request [select exact 1 0] 0]
+  [r_t_expect s 'suuu' [get64 model 0] [get64 model 8] [get64 model 16] count [select [eq count 0] nil output] p [get64 model 32] [get64 model 40]] [if [eq count 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_v_resize_case v [s:m p input:m output:m cap n size] [
+  [let status [select [gt n cap] 3 [select [gt size cap] 2 0]]] [let count [select [both [eq status 0] [gt size n]] [sub size n] 0]]
+  [r_library_codec_load s p input cap - +] [for at 0 count [[put8 output at 0]]] [r_l_in s 'cursor_resize' 'puuu' p cap n size 0 0 0 0]
+  [r_t_expect s 'su' status [select [eq status 0] size n] 0 0 [select [eq count 0] nil output] p n count] [if [eq count 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_v_streams v [s:m p q input:m source:m output:m model:m] [
+  [let c [getm [getm s 0] 0]] [let caps [r_l_list c '!1 [0 1 4 8]']] [for at 0 128 [[put8 input at [add 65 [rem at 26]]] [put8 source at [rem [add [mul at 31] 167] 256]]]]
+  [for ci 0 4 [[let cap [r_l_at caps ci]] [for n 0 [add cap 2] [[for pos 0 [add cap 2] [[for mode 0 5 [[for exact 0 2 [
+   [let request [select [eq mode 0] 0 [select [eq mode 1] 1 [select [eq mode 2] cap [select [eq mode 3] [add cap 1] r_none]]]]]
+   [r_v_read_case s p q input cap n pos request [ne exact 0]] [r_v_write_case s p q input source output cap n pos request [ne exact 0] model]
+  ]]]]]]]]]]
+  [for ci 0 4 [[let cap [r_l_at caps ci]] [for n 0 [add cap 2] [[for size 0 [add cap 2] [[r_v_resize_case s p input output cap n size]]]]]]]
+  [for scenario 0 3 [
+   [let cap [select [eq scenario 0] 0 r_none]] [let n [select [eq scenario 0] 1 [select [eq scenario 1] r_none 0]]] [let pos [select [eq scenario 0] r_none cap]]
+   [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -]
+   [r_l_in s 'cursor_read' 'puuupub' p cap n pos q [select [eq scenario 0] 0 1] 1 0] [r_t_expect s 'suu' [select [eq scenario 0] 3 1] pos 0 0 nil q 0 0] [r_t_noaccess s]
+   [r_l_in s 'cursor_write' 'puuupub' p cap n pos q [select [eq scenario 0] 0 1] 1 0] [r_t_expect s 'suuu' [select [eq scenario 0] 3 2] n pos 0 nil p 0 0] [r_t_noaccess s]
+  ]]
+  [r_l_in s 'cursor_read' 'puuupub' p r_none 0 r_none q 0 1 0] [r_t_expect s 'suu' 0 r_none 0 0 nil q 0 0] [r_t_noaccess s]
+  [r_l_in s 'cursor_write' 'puuupub' p r_none 0 r_none q 0 1 0] [r_t_expect s 'suuu' 0 0 r_none 0 nil p 0 0] [r_t_noaccess s]
+  [r_l_in s 'cursor_resize' 'puuu' p r_none r_none 0 0 0 0 0] [r_t_expect s 'su' 0 0 0 0 nil p 0 0] [r_t_noaccess s]
+  [drop caps] [ret]
+ ]]
+ [fn r_v_provider v [s:m p q input:m source:m expected:m] [
+  [for at 0 128 [[put8 input at [rem [add [mul at 73] 19] 256]] [put8 source at [rem [add [mul at 31] 167] 256]]]]
+  [for op 0 3 [[for scenario 0 8 [
+   [let c [select [ge scenario 6] 0 5]] [let i [select [eq scenario 1] 5 [select [eq scenario 2] 6 [select [eq scenario 4] 4 [select [eq scenario 0] 1 0]]]]]
+   [let j [select [eq scenario 1] 5 [select [eq scenario 3] 6 [select [eq scenario 5] 4 [select [eq scenario 0] 2 0]]]]]
+   [let count [select [either [eq scenario 1] [eq scenario 6]] 0 [select [eq scenario 0] 3 [select [either [eq scenario 4] [eq scenario 5]] 2 1]]]]
+   [r_library_range_bytes_case s p q op c c i j count input source expected]
+  ]]]]
+  [for op 0 3 [[for direction 0 3 [[r_library_range_bytes_case s p q op 128 128 [select [eq direction 0] 3 5] [select [eq direction 1] 3 5] 65 input source expected]]]]]
+  [for op 0 3 [
+   [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -] [r_library_range_bytes_in s op p r_none r_none q r_none r_none 0] [r_t_expect s 's' 0 0 0 0 nil p 0 0] [r_t_noaccess s]
+   [r_library_range_bytes_in s op p r_none r_none q r_none r_none 1] [r_t_expect s 's' [select [eq op 0] 2 1] 0 0 0 nil p 0 0] [r_t_noaccess s]
+  ]] [ret]
+ ]]
+ [fn r_v_trace v [s:m p q input:m source:m output:m model:m] [
+  [copy input 0 'XY123456' 0 8] [copy source 0 'abcdef' 0 6] [r_v_write_case s p q input source output 8 2 4 6 - model]
+  [copy output 0 'XY' 0 2] [put8 output 2 0] [put8 output 3 0] [copy output 4 'abcd' 0 4]
+  [r_library_range_grant s p 0 8 + -] [r_library_codec_load s q nil 8 - +] [r_l_in s 'cursor_read' 'puuupub' p 8 8 0 q 8 1 0] [r_t_expect s 'suu' 0 8 8 0 output q 0 8]
+  [r_l_access s p - -] [r_l_access s q - -] [r_l_in s 'cursor_read' 'puuupub' p 8 8 8 q 1 0 0] [r_t_expect s 'suu' 1 8 0 0 nil q 0 0] [r_t_noaccess s]
+  [r_l_in s 'cursor_resize' 'puuu' p 8 8 4 0 0 0 0] [r_t_expect s 'su' 0 4 0 0 nil p 0 0] [r_t_noaccess s]
+  [put8 source 0 0] [put8 source 1 0] [r_l_access s p - +] [r_l_in s 'cursor_resize' 'puuu' p 8 4 6 0 0 0 0] [r_t_expect s 'su' 0 6 0 0 source p 4 2]
+  [r_library_armour_load s p input 4 1 + -] [r_library_armour_load s q nil 4 1 - +] [r_l_in s 'cursor_read' 'puuupub' p 4 4 0 q 4 1 0] [put64 [getm s 4] 0 9] [put64 [getm s 4] 64 9] [r_t_expect s 'suu' 0 4 4 0 input q 1 4] [ret]
+ ]]
+ [fn r_v_rights v [cursor:m cp stream:m p q input:m source:m] [
+  [copy input 0 'abcde' 0 5] [copy source 0 'VWXYZ' 0 5]
+  [for op 0 4 [[for scenario 0 [select [eq op 3] 2 [select [eq op 0] 3 [select [eq op 2] 6 5]]] [
+   [let s [select [eq op 0] cursor stream]] [let dst [select [eq op 0] cp p]]
+   [r_library_codec_load s dst input 5 [lt op 2] [ge op 2]] [if [ne op 0] [[r_library_codec_load s q source 5 [eq op 2] [eq op 1]]]]
+   [let target [select [both [ne op 0] [ge scenario 3]] q dst]]
+   [if [eq scenario 0] [[r_l_access s target - -]]]
+   [if [eq scenario 1] [
+    [if [lt op 2] [[for at 8 13 [[put8 [getm [r_l_region s target] 1] at 0]]]] [[r_l_access s target + -]]]
+   ]]
+   [if [eq scenario 2] [[r_library_range_grant s target 0 0 [lt op 2] [ge op 2]]]]
+   [if [eq scenario 3] [[r_l_access s target - -]]]
+   [if [eq scenario 4] [[r_library_range_grant s target 0 0 [eq op 2] [eq op 1]]]]
+   [if [eq scenario 5] [[for at 8 13 [[put8 [getm [r_l_region s target] 1] at 0]]]]]
+   [if [eq op 0] [[r_l_in s 'cursor_until' 'puuu8' dst 5 5 0 99 0 0 0]]]
+   [if [eq op 1] [[r_l_in s 'cursor_read' 'puuupub' p 5 5 0 q 2 1 0]]]
+   [if [eq op 2] [[r_l_in s 'cursor_write' 'puuupub' p 5 1 3 q 1 1 0]]]
+   [if [eq op 3] [[r_l_in s 'cursor_resize' 'puuu' p 5 1 4 0 0 0 0]]] [r_library_range_fault s]
+  ]]]] [ret]
+ ]]
+ [fn r_library_cursor v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'memory/bytes.trame\' \'io/cursor.trame\' \'io/stream.trame\']']] [r_t_contracts owner]
+  [let bytes [r_t_session owner 'memory/bytes.trame']] [let cursor [r_t_session owner 'io/cursor.trame']] [let stream [r_t_session owner 'io/stream.trame']]
+  [let bp [r_l_words bytes 32 + 0]] [let bq [r_l_words bytes 32 + 0]] [let cp [r_l_words cursor 32 + 0]] [let p [r_l_words stream 32 + 0]] [let q [r_l_words stream 32 + 0]]
+  [let input [r_alloc c 256]] [let source [r_alloc c 256]] [let output [r_alloc c 256]] [let model [r_alloc c 48]]
+  [r_v_provider bytes bp bq input source output] [r_v_provider stream p q input source output] [r_v_positions cursor]
+  [for at 0 8 [[put8 input at [select [eq at 1] 0 [select [eq at 3] 255 [add at 97]]]]]]
+  [for n 0 9 [[for pos 0 10 [[for di 0 4 [[r_v_until cursor cp input 8 n pos [select [eq di 0] 0 [select [eq di 1] 97 [select [eq di 2] 255 100]]]]]]]]]]
+  [r_v_until cursor cp input 8 9 0 0] [r_l_access cursor cp - -] [r_l_in cursor 'cursor_until' 'puuu8' cp r_none r_none r_none 0 0 0 0] [r_p_expect cursor 'sub' 1 r_none 0 0 0] [r_t_noaccess cursor]
+  [r_v_streams stream p q input source output model] [r_v_trace stream p q input source output model] [r_v_rights cursor cp stream p q input source] [r_t_report owner 'cursor-controls']
+  [drop input] [drop source] [drop output] [drop model] [r_l_drop bytes] [r_l_drop cursor] [r_l_drop stream] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

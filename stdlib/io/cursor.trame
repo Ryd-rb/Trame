@@ -1,0 +1,66 @@
+!s1 (name Cursor entry cursor_seek decls [
+  [fn cursor_extent [u64 u64 u64] [bool] cursor_extent_contract [
+    [entry [[cap u64] [n u64] [pos u64]] [
+      [size [[legal bool]] [le] [n cap]]
+      [offset [[inside bool]] [le] [pos cap]]
+      [shape [[ok bool]] [and] [legal inside]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn cursor_seek [u64 u64 u64 u8 i64] [u16 u64] cursor_seek_contract [
+    [entry [[cap u64] [n u64] [pos u64] [origin u8] [delta i64]] [
+      [shape [[valid bool]] [call cursor_extent] [cap n pos]]
+      [from [[known bool]] [le] [origin [u8 '2']]]
+      [metadata [[ok bool]] [and] [valid known]]
+    ] [check_entry if ok [shift [cap n pos origin delta]] [invalid [pos]]]]
+    [invalid [[pos u64]] [] [return_invalid ret [[u16 '3'] pos]]]
+    [shift [[cap u64] [n u64] [pos u64] [origin u8] [delta i64]] [
+      [relative [[here bool]] [eq] [origin [u8 '1']]]
+      [end [[last bool]] [eq] [origin [u8 '2']]]
+      [absolute [[start u64]] [select] [here pos [u64 '0']]]
+      [anchor [[base u64]] [select] [last n start]]
+      [source [[x i128]] [cast i128] [base]]
+      [distance [[d i128]] [cast i128] [delta]]
+      [bound [[high i128]] [cast i128] [cap]]
+      [move [[target i128]] [add] [x d]]
+      [lower [[above bool]] [le] [[i128 '0'] target]]
+      [upper [[below bool]] [le] [target high]]
+      [range [[fits bool]] [and] [above below]]
+    ] [check_shift if fits [success [target]] [outside [pos]]]]
+    [success [[target i128]] [
+      [narrow [[next u64]] [cast u64] [target]]
+    ] [return_success ret [[u16 '0'] next]]]
+    [outside [[pos u64]] [] [return_outside ret [[u16 '1'] pos]]]
+  ]]
+  [fn cursor_remaining [u64 u64 u64] [u16 u64 u64] cursor_remaining_contract [
+    [entry [[cap u64] [n u64] [pos u64]] [
+      [shape [[valid bool]] [call cursor_extent] [cap n pos]]
+    ] [check_entry if valid [measure [cap n pos]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [measure [[cap u64] [n u64] [pos u64]] [
+      [available [[more bool]] [lt] [pos n]]
+      [start [[i u64]] [select] [more pos n]]
+      [readable [[left u64]] [sub] [n i]]
+      [writable [[room u64]] [sub] [cap pos]]
+    ] [return_measure ret [[u16 '0'] left room]]]
+  ]]
+  [fn cursor_until [ptr u64 u64 u64 u8] [u16 u64 bool] cursor_until_contract [
+    [entry [[p ptr] [cap u64] [n u64] [pos u64] [delim u8]] [
+      [shape [[valid bool]] [call cursor_extent] [cap n pos]]
+    ] [check_entry if valid [range [p n pos delim]] [invalid [pos]]]]
+    [invalid [[pos u64]] [] [return_invalid ret [[u16 '3'] pos [bool -]]]]
+    [range [[p ptr] [n u64] [pos u64] [delim u8]] [
+      [available [[data bool]] [lt] [pos n]]
+    ] [check_range if data [scan [p n pos delim]] [empty [pos]]]]
+    [empty [[pos u64]] [] [return_empty ret [[u16 '1'] pos [bool -]]]]
+    [scan [[p ptr] [n u64] [i u64] [delim u8]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [read [[x u8]] [load u8] [q]]
+      [match [[found bool]] [eq] [x delim]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+      [end [[final bool]] [eq] [next n]]
+      [stop [[done bool]] [or] [found final]]
+    ] [check_scan if done [finish [next found]] [scan [p n next delim]]]]
+    [finish [[next u64] [found bool]] [] [return_finish ret [[u16 '0'] next found]]]
+  ]]
+])
