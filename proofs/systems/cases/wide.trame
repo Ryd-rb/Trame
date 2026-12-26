@@ -1,0 +1,24 @@
+!s1 (name Wide entry main decls [
+  [fn wide [u64 u64] [u128] scale [
+    [start [[units u64] [cost u64]] [
+      [extendUnits [[x u128]] [cast u128] [units]]
+      [extendCost [[y u128]] [cast u128] [cost]]
+      [multiply [[price u128]] [mul] [x y]]
+    ] [charged ret [price]]]
+  ]]
+  [fn wrap [] [i32] modular [
+    [start [] [
+      [advance [[next i32]] [addw] [[i32 '2147483647'] [i32 '1']]]
+    ] [done ret [next]]]
+  ]]
+  [fn main [] [u32] verify [
+    [start [] [
+      [callWide [[product u128]] [call wide] [[u64 '18446744073709551615'] [u64 '18446744073709551615']]]
+      [checkWide [[big bool]] [eq] [product [u128 '340282366920938463426481119284349108225']]]
+      [callWrap [[answer i32]] [call wrap] []]
+      [checkWrap [[small bool]] [eq] [answer [i32 '-2147483648']]]
+      [accept [[both bool]] [and] [big small]]
+      [report [[status u32]] [select] [both [u32 '0'] [u32 '1']]]
+    ] [final ret [status]]]
+  ]]
+])

@@ -1,0 +1,104 @@
+!s2 (name MemoryPaths decls [
+ [fn mo_path_drop v [path:m] [
+  [ao_env_drop [getm path 0]] [mo_expressions_drop [getm path 1]] [drop [getm path 2]] [drop [getm path 3]]
+  [mo_expressions_drop [getm path 4]] [ao_env_drop [getm path 5]] [drop path] [ret]
+ ]]
+ [fn mo_path_copy m [s:m path:m] [
+  [let c [getm s 0]] [let out [r_refs c 6]] [putm out 0 [ao_env_clone s [getm path 0]]]
+  [let expressions [getm path 1]] [let copied [r_refs c [len expressions]]] [for i 0 [len expressions] [[putm copied i [mo_copy s [getm expressions i]]]]]
+  [putm out 1 copied] [putm out 2 [r_bytes_copy c [getm path 2] 0 [len [getm path 2]]]] [putm out 3 [r_bytes_copy c [getm path 3] 0 24]]
+  [let store [r_refs c 2]] [for i 0 2 [[putm store i [mo_copy s [getm [getm path 4] i]]]]]
+  [putm out 4 store] [putm out 5 [ao_env_clone s [getm path 5]]] [return out]
+ ]]
+ [fn mo_scalar_expression m [s:m ins:m env:m expressions:m] [
+  [let meta [getm ins 0]] [let op [get64 meta r_ins_opcode]] [let args [getm ins 3]] [let a [mo_operand s args 0 expressions]] [let b nil]
+  [if [ge [get64 meta r_ins_arguments] 2] [[set b [mo_operand s args 1 expressions]]]] [let out nil]
+  [if [either [eq op 8] [eq op 9]] [[set out [mo_sum s a b [eq op 9]]]]]
+  [if [eq op 10] [
+   [if [mo_is_constant s a] [[set out [mo_scale s b [getm a 2]]]] [[if [mo_is_constant s b] [[set out [mo_scale s a [getm b 2]]]]]]]
+  ]]
+  [if [eq op 29] [[set out [mo_copy s a]]]]
+  [if [both [eq op 30] [eq [get64 meta r_ins_qualifier] [r_argument_type ins 0]]] [[set out [mo_copy s a]]]]
+  [if [eq op 26] [
+   [let condition [ao_operand s args 0 env]] [let other [mo_operand s args 2 expressions]]
+   [if [ao_single s condition] [
+    [let zero [ao_small s 0]] [set out [mo_copy s [select [ao_eq s [getm condition 0] zero] other b]]] [drop zero]
+   ] [[if [mo_equal s b other] [[set out [mo_copy s b]]]]]]
+   [ao_drop condition] [mo_drop other]
+  ]]
+  [mo_drop a] [mo_drop b] [return out]
+ ]]
+ [fn mo_step v [s:m path:m ins:m] [
+  [let c [getm s 0]] [let env [getm path 0]] [let expressions [getm path 1]] [let meta [getm ins 0]] [let state [getm path 3]]
+  [let op [get64 meta r_ins_opcode]] [let args [getm ins 3]] [let target [get64 meta r_ins_destination]]
+  [put64 state 0 [add [get64 state 0] 1]]
+  [if [eq op 32] [
+   [let pointer [ao_operand s args 0 env]] [mo_bound_pointer s pointer +]
+   [let store [getm path 4]] [mo_drop [getm store 0]] [mo_drop [getm store 1]]
+   [putm store 0 [mo_operand s args 0 expressions]] [putm store 1 [mo_operand s args 1 expressions]]
+   [put64 state 8 [add [get64 state 8] 1]] [put64 state 16 [get64 state 0]] [ao_site s ins pointer] [ao_drop pointer] [ret]
+  ]]
+  [if [either [eq op 27] [eq op 28]] [
+   [let pointer [ao_operand s args 0 env]] [let e [mo_operand s args 0 expressions]] [let result nil]
+   [if [eq op 27] [
+    [let distance [ao_operand s args 1 env]] [let de [mo_operand s args 1 expressions]]
+    [set result [ao_range s 2 [ao_add s [getm pointer 0] [getm distance 0] -] [ao_add s [getm pointer 1] [getm distance 1] -]]]
+    [ao_linear s 8 pointer distance result] [mo_bound_pointer s result -]
+    [let combined [mo_sum s e de -]] [mo_drop e] [set e combined] [mo_drop de] [ao_drop distance]
+   ] [
+    [set result [ao_clone s pointer]] [put64 [getm result 2] 0 6] [mo_bound_pointer s pointer -]
+   ]]
+   [putm env target result] [putm expressions target e] [ao_site s ins result] [ao_drop pointer] [ret]
+  ]]
+  [let e [mo_scalar_expression s ins env expressions]] [ao_step s ins env]
+  [let result [getm env target]]
+  [if [both [eq e nil] [ao_single s result]] [[set e [mo_constant s [getm result 0]]]]]
+  [putm expressions target e] [ret]
+ ]]
+ [fn mo_walk v [s:m bi path:m visited:m depth] [
+  [ao_need s [lt depth 16] 'memory: CFG depth budget exhausted'] [ao_need s [eq [get8 visited bi] 0] 'memory: loops require a separate inductive memory contract'] [put8 visited bi 1]
+  [let c [getm s 0]] [let program [getm s 2]] [let function [r_function program 0]] [let block [r_block program function bi]]
+  [let loc [getm s 8]] [put64 loc 0 0] [put64 loc 8 bi] [let instructions [getm block 3]] [let count [r_refvec_len instructions]]
+  [for ii 0 [sub count 1] [[put64 loc 16 ii] [mo_step s path [r_refvec_get c instructions ii]]]]
+  [put64 loc 16 [sub count 1]] [let term [r_refvec_get c instructions [sub count 1]]] [let op [get64 [getm term 0] r_ins_opcode]] [let state [getm path 3]]
+  [put64 state 0 [add [get64 state 0] 1]] [ao_site s term nil]
+  [if [eq op 3] [
+   [let result [ao_operand s [getm term 3] 0 [getm path 0]]] [mo_terminal s path result] [ao_drop result]
+  ] [
+   [ao_need s [either [eq op 4] [eq op 5]] 'memory: only go/if/ret control is supported']
+   [for arm 0 [get64 [getm term 0] r_ins_edges] [
+    [let branch [mo_path_copy s path]] [let valid +]
+    [if [eq op 5] [
+     [let condition [ao_operand s [getm term 3] 0 [getm branch 0]]]
+     [set valid [mo_domain_refine s [getm branch 0] [getm branch 1] [getm branch 5] condition [eq arm 0]]]
+     [let local [get64 [getm term 3] 8]] [if [ne local r_none] [[ao_drop [getm [getm branch 0] local]] [putm [getm branch 0] local [ao_clone s condition]]]] [ao_drop condition]
+    ]]
+    [if valid [
+     [let edge [r_refvec_get c [getm term 4] arm]] [let target [get64 [getm edge 0] 0]] [let arguments [getm edge 1]] [let nextblock [r_block program function target]]
+     [let env [r_refs c [get64 [getm nextblock 0] r_block_registers]]] [let expressions [r_refs c [len env]]]
+     [for i 0 [div [len arguments] 32] [
+      [let value [ao_operand s arguments i [getm branch 0]]] [put64 [getm value 2] 8 0] [putm value 3 nil] [putm env i value]
+      [putm expressions i [mo_operand s arguments i [getm branch 1]]]
+     ]]
+     [ao_env_drop [getm branch 0]] [mo_expressions_drop [getm branch 1]] [putm branch 0 env] [putm branch 1 expressions]
+     [let trace [r_buffer c [add [len [getm branch 2]] 16] 512]] [r_buffer_text c trace [getm branch 2]]
+     [r_buffer_u64 c trace [get64 [getm term 0] r_ins_word]] [r_buffer_u64 c trace arm] [drop [getm branch 2]] [putm branch 2 [r_buffer_finish c trace]]
+     [let id [get64 [getm s 6] 8]] [ao_need s [lt id 128] 'memory:128 branch-prefix budget exhausted'] [put64 [getm s 6] 8 [add id 1]] [put64 loc 24 id]
+     [mo_walk s target branch visited [add depth 1]]
+    ]]
+    [mo_path_drop branch] [put64 loc 0 0] [put64 loc 8 bi] [put64 loc 16 [sub count 1]]
+   ]]
+  ]]
+  [put8 visited bi 0] [ret]
+ ]]
+ [fn mo_collect v [s:m] [
+  [let c [getm s 0]] [let function [r_function [getm s 2] 0]] [let first [r_block [getm s 2] function 0]]
+  [let path [r_refs c 6]] [let env [r_refs c [get64 [getm first 0] r_block_registers]]] [let expressions [r_refs c [len env]]]
+  [putm env 0 [ao_range s 2 [ao_small s 0] [ao_small s 0]]] [putm env 1 [ao_full s 6]] [putm env 2 [ao_full s 3]]
+  [let zero [ao_small s 0]] [putm expressions 0 [mo_constant s zero]] [drop zero] [putm expressions 1 [mo_unit s 0]] [putm expressions 2 [mo_unit s 1]]
+  [let domains [r_refs c 2]] [putm domains 0 [ao_clone s [getm env 1]]] [putm domains 1 [ao_clone s [getm env 2]]]
+  [putm path 0 env] [putm path 1 expressions] [putm path 2 [r_alloc c 0]] [putm path 3 [r_alloc c 24]] [putm path 4 [r_refs c 2]] [putm path 5 domains]
+  [let visited [r_alloc c [r_refvec_len [getm function 6]]]] [put64 [getm s 6] 8 1] [mo_walk s 0 path visited 0]
+  [drop visited] [mo_path_drop path] [ret]
+ ]]
+])
