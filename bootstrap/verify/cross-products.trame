@@ -203,15 +203,16 @@
       [let row [getm rows i]]
       [attempt [xc_one row profiles] errors] [v_observe [xc_program_name row] errors]
     ]]
+    [let result [attempt [xc_inventory] errors]]
+    [v_observe 'cross-inventory' errors]
+    [if [ne result nil] [
+      [attempt [xc_harness result] errors] [v_observe 'cross-harness' errors]
+    ]]
     [for k 0 [len profiles] [
       [let profile [j_items [getm profiles k]]]
       [attempt [xc_refusals profile] errors] [v_observe [xc_name profile] errors]
       [attempt [xc_changes profile [getm rows 0]] errors] [v_observe [xc_name profile] errors]
     ]]
-    [if [v_ok] [
-      [let result [xc_inventory]]
-      [xc_harness result]
-      [v_store xc_receipt [j_encode result]]
-    ]]
+    [if [v_ok] [[v_store xc_receipt [j_encode result]]]]
   ]]
 ])

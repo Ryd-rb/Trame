@@ -85,7 +85,11 @@
       [let result [xc_demo_results inventory target ticket pin]]
       [xc_reconcile inventory target 'L3' ticket runner pin result]
       [let controls [v_words 'empty unknown omitted duplicate identity ticket subjects runner layer target input program manifest reference before after wrong-row status output isa engine cpu abi features page launch signal timeout interrupted truncated incompatible']]
-      [for k 0 [len controls] [[xc_bad_return inventory runner pin result [getm controls k]]]]
+      [for k 0 [len controls] [
+        [let kind [getm controls k]]
+        [attempt [xc_bad_return inventory runner pin result kind] errors]
+        [v_observe [t_cat 'cross-harness-' kind] errors]
+      ]]
       [attempt [xc_reconcile inventory 'windows-x64' 'L3' ticket runner pin result] errors]
       [test_denied errors 'runner-selection' 'unplanned runner target']
       [attempt [xc_reconcile inventory target 'L2' ticket runner pin result] errors]

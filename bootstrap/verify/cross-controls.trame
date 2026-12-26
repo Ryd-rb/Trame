@@ -154,17 +154,17 @@
     [let callEnd [get64 map 240]]
     [if [t_eq name 'continuation'] [
       [let field [sub callEnd 42]]
-      [d_check [and [eq [get8 bytes [sub field 1]] 29] [eq [get32 bytes field] 38]] 'missing x64 continuation']
-      [put32 bytes field 39] [ret]
+      [d_check [and [eq [get8 bytes [sub field 1]] 29] [eq [v_le bytes field 4] 38]] 'missing x64 continuation']
+      [copy bytes field [t_dword 39] 0 4] [ret]
     ]]
     [if [t_eq name 'helper'] [
-      [d_check [eq [get32 bytes 4273] 10] 'missing integer helper']
-      [put32 bytes 4273 11] [ret]
+      [d_check [eq [v_le bytes 4273 4] 10] 'missing integer helper']
+      [copy bytes 4273 [t_dword 11] 0 4] [ret]
     ]]
     [if [t_eq name 'instruction'] [[v_flip bytes 4352] [ret]]]
     [d_check [eq [get8 bytes [sub branch 5]] 233] 'missing x64 direct jump']
     [let field [sub branch 4]]
-    [let destination [add branch [get32 bytes field]]]
+    [let destination [add branch [v_le bytes field 4]]]
     [d_check [eq destination [get64 map 232]] 'unexpected true-arm destination']
     [if [t_eq name 'branch'] [[set destination branch]] [
       [if [t_eq name 'interior'] [[set destination [add destination 1]]] [
@@ -174,7 +174,7 @@
         ]]
       ]]
     ]]
-    [put32 bytes field [sub destination branch]]
+    [copy bytes field [t_dword [sub destination branch]] 0 4]
   ]]
   [fn xc_damage v [name:m bytes:m map:m id] [
     [if [t_eq name 'machine'] [[v_flip bytes 18] [ret]]]
