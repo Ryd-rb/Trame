@@ -1,0 +1,113 @@
+!s2 (name WideMemoryTerms decls [
+ [fn wm_seq m [c:m d:m h:m b:m] [[let out [r_buffer c 4096 131072]] [ss_text c out '['] [ss_text c out d] [ss_text c out ' ['] [ss_text c out [me_join c h]] [ss_text c out '] '] [ss_text c out b] [ss_text c out ']'] [return [r_buffer_finish c out]]]]
+ [fn wm_model m [c:m op type extra] [
+  [ss_need c [either [eq extra 0] [eq extra 11]] 'unsupported context extension']
+  [let width [r_type_bytes type]] [ss_need c [either [eq width 2] [either [eq width 4] [eq width 8]]] 'unsupported wide width']
+  [let base [add 24 [select [eq op 32] [mul width 2] 0]]] [let total [add base extra]]
+  [let result [r_refs c 12]] [let info [r_alloc c 32]] [putm result 11 info]
+  [put64 info 0 op] [put64 info 8 type] [put64 info 16 total] [put64 info 24 width]
+  [let pair [ms_sequents c op type op type]] [let raw [r_concat c '!1 ' [getm pair 0]]] [let p [r_parse_data c raw 0]] [let root [r_root p]]
+  [let domain [r_child p root 0]] [let out [r_buffer c 512 131072]]
+  [let d [ms_control_node c p domain]]
+  [if [eq extra 0] [[ss_text c out d]] [
+   [r_buffer_bytes c out d 0 [sub [len d] 1]] [ss_text c out ' Nat Nat Int Int Bool Bool [Tuple Nat Nat Int Bool Bool Nat] [Tuple Nat Nat Int Bool Bool Nat] Nat Nat [Map Nat Nat]]']
+  ]]
+  [putm result 0 [r_buffer_finish c out]] [let h [r_refvec c 32 64]] [putm result 1 h] [let old [r_child p root 1]]
+  [for i 0 [r_node_get p old 48] [
+   [if [eq extra 0] [[r_refvec_push c h [ms_control_node c p [r_child p old i]]]] [
+    [let text [r_buffer c 256 131072]] [me_lift c text p [r_child p old i] 0] [r_refvec_push c h [r_buffer_finish c text]]
+   ]]
+  ]]
+  [if [eq extra 11] [
+   [for i 0 3 [[r_refvec_push c h [me_eq c [ms_v c total [add base [mul i 2]]] [ms_v c total [add [add base [mul i 2]] 1]]]]]]
+   [r_refvec_push c h [me_not c [ms_v c total [add base 4]]]] [r_refvec_push c h [me_not c [ms_v c total [add base 5]]]]
+   [r_refvec_push c h [me_eq c [ss_expr c 'read' [ms_v c total [add base 10]] [ms_v c total [add base 8]]] [ms_v c total [add base 9]]]]
+  ]]
+  [for side 0 2 [
+   [let cs [ms_conditions c op type side total]] [putm result [add 2 side] cs]
+   [putm result [add 4 side] [ms_all c cs 0 [r_refvec_len cs]]]
+   [putm result [add 6 side] [ms_updates c op type side total]] [putm result [add 8 side] [ms_reason c cs]]
+  ]]
+  [r_parser_drop p] [return result]
+ ]]
+ [fn wm_post m [c:m model:m side map] [
+  [let total [get64 [getm model 11] 16]] [let slot [add [mul side 11] [select [eq map 2] 10 [add 6 map]]]]
+  [return [ms_ite c [getm model [add 4 side]] [getm [getm model [add 6 side]] map] [ms_v c total slot]]]
+ ]]
+ [fn wm_input m [c:m model:m side i] [
+  [let info [getm model 11]] [let total [get64 info 16]] [let width [get64 info 24]]
+  [return [select [eq [get64 info 0] 31] [ms_read c total side 6 i] [ms_v c total [add [add 24 [mul side width]] i]]]]
+ ]]
+ [fn wm_byte m [c:m model:m side i] [
+  [let info [getm model 11]] [let total [get64 info 16]] [let load [eq [get64 info 0] 31]]
+  [return [ss_expr c 'read' [wm_post c model side [select load 2 0]] [ms_index c total [select load 23 [mul side 11]] i]]]
+ ]]
+ [fn wm_packet m [c:m model:m side inputs:b] [
+  [let bytes [r_refvec c 8 8]]
+  [for i 0 [get64 [getm model 11] 24] [[r_refvec_push c bytes [select inputs [wm_input c model side i] [wm_byte c model side i]]]]]
+  [return [ms_tuple c [me_join c bytes]]]
+ ]]
+ [fn wm_contribution m [c:m byte:m i] [[return [ss_expr c 'mul' [ms_z c [shl 1 [mul i 8]]] [ss_expr c 'uint' byte nil]]]]]
+ [fn wm_le m [c:m packet:m width] [
+  [let sum [ms_z c 0]]
+  [for i 0 width [
+   [set sum [ss_expr c 'add' sum [wm_contribution c [me_get c packet i] i]]]
+  ]] [return sum]
+ ]]
+ [fn wm_sum m [c:m model:m side inputs:b] [
+  [let sum [ms_z c 0]]
+  [for i 0 [get64 [getm model 11] 24] [[set sum [ss_expr c 'add' sum [wm_contribution c [select inputs [wm_input c model side i] [wm_byte c model side i]] i]]]]]
+  [return sum]
+ ]]
+ [fn wm_payload m [c:m model:m side] [
+  [return [ms_ite c [getm model [add 4 side]] [wm_sum c model side -] [ss_expr c 'sub' [ms_z c 0] [getm model [add 8 side]]]]]
+ ]]
+ [fn wm_actual m [c:m model:m kind index] [
+  [ss_need c [le kind 2] 'unsupported actual root kind']
+  [let h [r_refvec c 32 64]] [let pre [getm model 1]] [for i 0 [r_refvec_len pre] [[r_refvec_push c h [r_refvec_get c pre i]]]]
+  [r_refvec_push c h [select [eq kind 2] [me_not c [getm model 4]] [getm model 4]]]
+  [let checks [r_refvec c 16 32]] [let info [getm model 11]] [let width [get64 info 24]] [let total [get64 info 16]]
+  [if [eq kind 1] [[r_refvec_push c checks [getm model 5]]]]
+  [if [eq kind 2] [
+   [r_refvec_push c checks [me_not c [getm model 5]]]
+   [for side 0 2 [
+    [for map 0 3 [[r_refvec_push c checks [me_eq c [wm_post c model side map] [ms_v c total [add [mul side 11] [select [eq map 2] 10 [add 6 map]]]]]]]]
+    [r_refvec_push c checks [me_eq c [wm_payload c model side] [ss_expr c 'sub' [ms_z c 0] [getm model [add 8 side]]]]]
+   ]]
+  ] [
+   [for side 0 2 [
+    [let packet [wm_packet c model side -]] [let inputs [wm_packet c model side +]]
+    [if [eq kind 0] [
+     [ss_need c [lt index width] 'byte position outside width'] [let observed [me_get c packet index]] [let original [wm_input c model side index]]
+     [r_refvec_push c checks [me_eq c observed original]]
+     [r_refvec_push c checks [me_eq c [wm_contribution c observed index] [wm_contribution c original index]]]
+     [if [eq [get64 info 0] 32] [[r_refvec_push c checks [me_eq c [ss_expr c 'read' [wm_post c model side 1] [ms_index c total [mul side 11] index]] '+']]]]
+    ] [
+     [r_refvec_push c checks [me_eq c [wm_sum c model side -] [wm_sum c model side +]]]
+    ]]
+   ]]
+   [if [eq kind 1] [
+    [r_refvec_push c checks [me_eq c [wm_packet c model 0 -] [wm_packet c model 1 -]]]
+    [r_refvec_push c checks [me_eq c [wm_payload c model 0] [wm_payload c model 1]]]
+   ]]
+  ]]
+  [return [wm_seq c [getm model 0] h [ms_all c checks 0 [r_refvec_len checks]]]]
+ ]]
+ [fn wm_shape m [c:m model:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 ['] [ss_text c out [getm model 0]] [ss_text c out ' ['] [ss_text c out [me_join c [getm model 1]]] [ss_text c out ']']
+  [for side 0 2 [[ss_text c out ' ['] [ss_text c out [me_join c [getm model [add 2 side]]]] [ss_text c out ']'] [for map 0 3 [[ss_space c out] [ss_text c out [getm [getm model [add 6 side]] map]]]]]]
+  [for byte 0 [get64 [getm model 11] 24] [[ss_space c out] [ss_text c out [wm_actual c model 0 byte]]]]
+  [for kind 1 3 [[ss_space c out] [ss_text c out [wm_actual c model kind 0]]]]
+  [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn wm_cut m [c:m k] [
+  [let total [add k 2]] [let d [r_buffer c 256 131072]] [ss_text c d '['] [let h [r_refvec c 64 128]]
+  [for i 0 [add k 1] [
+   [if [ne i 0] [[ss_space c d]]] [ss_text c d 'Bool']
+   [r_refvec_push c h [select [eq i k] [me_not c [ms_v c total i]] [ms_v c total i]]]
+  ]]
+  [ss_text c d ' Int]'] [let term '[v 0]'] [let at [add k 1]]
+  [while [gt at 0] [[set at [sub at 1]] [set term [ms_ite c [ms_v c total at] term [ms_z c [add at 1]]]]]]
+  [return [wm_seq c [r_buffer_finish c d] h [me_eq c term [ms_z c [add k 1]]]]]
+ ]]
+])
