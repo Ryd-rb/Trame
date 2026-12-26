@@ -1,0 +1,159 @@
+!s2 (name RecoveryLibraryShrinkControls decls [
+ [fn r_sh_pred u64 [context:m x] [
+  [if [lt x [get64 context 0]] [[return 2]]]
+  [return [select [both [ge x [get64 context 8]] [eq [and x [get64 context 16]] [get64 context 16]]] 1 0]]
+ ]]
+ [fn r_sh_call u64 [context:m x trace:m model:m] [
+  [let calls [get64 model 16]] [put64 trace [mul calls 8] x] [put64 model 16 [add calls 1]]
+  [let read [select [lt x [get64 context 0]] 8 24]] [if [gt read [get64 model 24]] [[put64 model 24 read]]]
+  [return [r_sh_pred context x]]
+ ]]
+ [fn r_sh_zero v [model:m] [[for at 0 4 [[put64 model [mul at 8] 0]]] [put64 model 0 2] [ret]]]
+ [fn r_sh_start b [context:m seed budget trace:m model:m] [
+  [r_sh_zero model] [if [eq budget 0] [[return -]]]
+  [let verdict [r_sh_call context seed trace model]]
+  [if [gt verdict 1] [[put64 model 0 3] [return -]]]
+  [if [eq verdict 0] [[put64 model 0 1] [return -]]]
+  [put64 model 8 seed] [return +]
+ ]]
+ [fn r_sh_boundary v [context:m seed budget trace:m model:m] [
+  [if [not [r_sh_start context seed budget trace model]] [[ret]]]
+  [let low 0] [let high seed]
+  [while [lt low high] [
+   [if [ge [get64 model 16] budget] [[put64 model 8 high] [ret]]]
+   [let midpoint [add low [div [sub high low] 2]]] [let verdict [r_sh_call context midpoint trace model]]
+   [if [gt verdict 1] [[put64 model 0 3] [put64 model 8 0] [ret]]]
+   [if [eq verdict 1] [[set high midpoint] [put64 model 8 high]] [[set low [add midpoint 1]]]]
+  ]] [put64 model 0 0] [put64 model 8 high] [ret]
+ ]]
+ [fn r_sh_bits v [context:m seed budget trace:m model:m] [
+  [if [not [r_sh_start context seed budget trace model]] [[ret]]]
+  [let best seed] [let bit 64]
+  [while [ne bit 0] [
+   [set bit [sub bit 1]] [let mask [shl 1 bit]]
+   [if [eq [and best mask] 0] [[continue]]]
+   [if [ge [get64 model 16] budget] [[put64 model 8 best] [ret]]]
+   [let candidate [xor best mask]] [let verdict [r_sh_call context candidate trace model]]
+   [if [gt verdict 1] [[put64 model 0 3] [put64 model 8 0] [ret]]]
+   [if [eq verdict 1] [[set best candidate] [put64 model 8 best] [set bit 64]]]
+  ]] [put64 model 0 0] [put64 model 8 best] [ret]
+ ]]
+ [fn r_sh_probe_case v [s:m p context:m x] [
+  [let verdict [r_sh_pred context x]] [let count [select [lt x [get64 context 0]] 1 3]]
+  [r_a_load s p context count] [r_library_range_grant s p 0 [mul count 8] + -]
+  [r_l_in s 'failure_probe_u64' 'pu' p x 0 0 0 0 0 0]
+  [r_t_expect s 's' verdict 0 0 0 nil 0 0 0] [ret]
+ ]]
+ [fn r_sh_properties v [c:m context:m bits:b seed budget model:m] [
+  [let status [get64 model 0]] [let best [get64 model 8]] [let calls [get64 model 16]]
+  [r_need c [both [le calls budget] [le calls [select bits 2081 65]]] r_internal seed budget 'independent shrink call charge exceeds public bound']
+  [if [either [eq status 0] [both [eq status 2] [ne calls 0]]] [
+   [r_need c [eq [r_sh_pred context best] 1] r_internal seed budget 'independent shrink retained an unconfirmed candidate']
+  ]]
+  [if [eq status 0] [
+   [if bits [
+    [for bit 0 64 [
+     [let mask [shl 1 bit]]
+     [if [ne [and best mask] 0] [[r_need c [eq [r_sh_pred context [xor best mask]] 0] r_internal seed bit 'independent bit shrink result still has a removable failure bit']]]
+    ]]
+   ] [
+    [if [both [eq [get64 context 0] 0] [eq [get64 context 16] 0]] [
+     [r_need c [eq best [get64 context 8]] r_internal seed budget 'independent monotone boundary failed exact threshold minimality']
+    ]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_sh_case v [s:m p context:m seed budget bits:b trace:m model:m] [
+  [if bits [[r_sh_bits context seed budget trace model]] [[r_sh_boundary context seed budget trace model]]]
+  [r_sh_properties [getm [getm s 0] 0] context bits seed budget model]
+  [let read [get64 model 24]] [r_a_load s p context [div read 8]] [r_library_range_grant s p 0 read [ne read 0] -]
+  [r_l_in s [select bits 'shrink_bits_u64' 'failure_boundary_u64'] 'puu' p seed budget 0 0 0 0 0]
+  [r_t_expect s 'suu' [get64 model 0] [get64 model 8] [get64 model 16] 0 nil 0 0 0]
+  [if [eq read 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_sh_protocol v [s:m p context:m seed bits:b trace:m model:m] [
+  [if bits [[r_sh_bits context seed r_none trace model]] [[r_sh_boundary context seed r_none trace model]]]
+  [let calls [get64 model 16]]
+  [if [le calls 20] [
+   [for budget 0 [add calls 2] [[r_sh_case s p context seed budget bits trace model]]]
+  ] [
+   [r_sh_case s p context seed 0 bits trace model] [r_sh_case s p context seed 1 bits trace model]
+   [r_sh_case s p context seed [sub calls 1] bits trace model] [r_sh_case s p context seed calls bits trace model]
+   [r_sh_case s p context seed [add calls 1] bits trace model]
+  ]]
+  [r_sh_case s p context seed r_none bits trace model]
+  [if [eq [get64 model 0] 0] [[let best [get64 model 8]] [r_sh_case s p context best r_none bits trace model]]]
+  [ret]
+ ]]
+ [fn r_sh_probes v [s:m p context:m] [
+  [for floor 0 3 [[for threshold 0 5 [[for mask 0 4 [
+   [put64 context 0 floor] [put64 context 8 threshold] [put64 context 16 mask]
+   [for x 0 8 [[r_sh_probe_case s p context x]]]
+  ]]]]]]
+  [put64 context 0 r_none] [put64 context 8 r_none] [put64 context 16 r_none]
+  [r_sh_probe_case s p context [sub r_none 1]] [r_sh_probe_case s p context r_none]
+  [put64 context 0 0] [put64 context 8 9223372036854775808] [put64 context 16 9223372036854775808]
+  [r_sh_probe_case s p context 9223372036854775807] [r_sh_probe_case s p context 9223372036854775808] [r_sh_probe_case s p context r_none] [ret]
+ ]]
+ [fn r_sh_searches v [s:m p context:m trace:m model:m] [
+  [let c [getm [getm s 0] 0]] [let vectors [r_parse_data c '!1 [[0 0 0 0] [0 0 0 15] [0 1 0 15] [0 7 0 15] [0 15 0 15] [0 16 0 15] [0 0 1 15] [0 4 2 10] [1 0 0 1] [1 1 1 3] [8 0 0 7] [5 8 2 15] [0 0 9223372036854775808 18446744073709551615] [0 9223372036854775808 0 18446744073709551615] [0 18446744073709551615 0 18446744073709551615] [0 0 18446744069414584320 18446744073709551615]]' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [
+   [let row [r_child vectors [r_root vectors] vi]]
+   [for at 0 3 [[put64 context [mul at 8] [r_uint vectors [r_child vectors row at]]]]]
+   [let seed [r_uint vectors [r_child vectors row 3]]]
+   [r_sh_protocol s p context seed - trace model] [r_sh_protocol s p context seed + trace model]
+  ]] [r_parser_drop vectors] [ret]
+ ]]
+ [fn r_sh_faults v [probe:m pp shrink:m sp context:m] [
+  [put64 context 0 0] [put64 context 8 0] [put64 context 16 0]
+  [for op 0 3 [[for mode 0 5 [
+   [let s [select [eq op 0] probe shrink]] [let p [select [eq op 0] pp sp]]
+   [r_a_load s p context 3] [r_library_range_grant s p 0 24 + -]
+   [if [eq mode 0] [[r_l_access s p - -]]] [if [eq mode 1] [[put8 [getm [r_l_region s p] 1] 8 0]]]
+   [if [eq mode 2] [[put8 [getm [r_l_region s p] 1] 24 0]]] [if [eq mode 3] [[r_library_range_grant s p 0 16 + -]]]
+   [if [eq op 0] [[r_l_in s 'failure_probe_u64' 'pu' p 1 0 0 0 0 0 0]] [[r_l_in s [select [eq op 1] 'failure_boundary_u64' 'shrink_bits_u64'] 'puu' p 1 1 0 0 0 0 0]]]
+   [if [eq mode 4] [[put64 [getm s 4] 0 9]]]
+   [r_library_range_fault s]
+  ]]]]
+  [put64 context 0 0] [put64 context 8 r_none] [put64 context 16 0]
+  [r_a_load probe pp context 3] [r_library_range_grant probe pp 0 16 + -]
+  [r_l_in probe 'failure_probe_u64' 'pu' pp 0 0 0 0 0 0 0] [r_library_range_fault probe] [ret]
+ ]]
+ [fn r_sh_structure v [owner:m] [
+  [let c [getm owner 0]]
+  [for index 0 2 [
+   [let parser [getm [r_refvec_get c [getm owner 1] index] 2]] [let imports 0] [let functions 0]
+   [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+   [while [ne row 0] [
+    [let tag [r_text parser [r_child parser row 0]]]
+    [r_need c [either [r_bytes_equal tag 'fn'] [both [eq index 1] [r_bytes_equal tag 'import']]] r_divergence index [r_node_get parser row 8] 'shrink provider is not closed scalar code']
+    [if [r_bytes_equal tag 'fn'] [
+     [set functions [add functions 1]]
+     [if [eq index 0] [[r_need c [r_bytes_equal [r_name parser [r_child parser row 1]] 'failure_probe_u64'] r_divergence index [r_node_get parser row 8] 'standalone failure provider exposes a different procedure']]]
+    ]]
+    [if [r_bytes_equal tag 'import'] [
+     [r_need c [both [eq imports 0] [r_bytes_equal [r_name parser [r_child parser row 1]] 'failure_probe_u64']] r_divergence index [r_node_get parser row 8] 'shrink import differs from exact failure predicate API'] [set imports 1]
+    ]]
+    [set row [r_node_get parser row 56]]
+   ]]
+   [r_need c [both [eq imports [select [eq index 1] 1 0]] [either [ne index 0] [eq functions 1]]] r_divergence index 0 'shrink exact provider shape differs']
+  ]] [ret]
+ ]]
+ [fn r_sh_model_controls v [c:m context:m trace:m model:m] [
+  [put64 context 0 0] [put64 context 8 4] [put64 context 16 2] [r_sh_boundary context 10 r_none trace model]
+  [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] 10]] r_internal 0 0 'independent nonmonotone boundary protocol was replaced by a global-minimum claim']
+  [put64 context 8 0] [put64 context 16 0] [r_sh_bits context 1 2 trace model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 0] [eq [get64 model 16] 2]]] r_internal 0 0 'independent finish-at-exact-budget anchor differs']
+  [put64 context 0 1] [r_sh_bits context 1 2 trace model]
+  [r_need c [both [eq [get64 model 0] 3] [both [eq [get64 model 8] 0] [eq [get64 model 16] 2]]] r_internal 0 0 'independent late-unclassified anchor differs'] [ret]
+ ]]
+ [fn r_library_shrink v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'testing/probe.trame\' \'testing/shrink.trame\']']] [r_t_contracts owner] [r_sh_structure owner]
+  [let probe [r_t_session owner 'testing/probe.trame']] [let pp [r_l_words probe 3 + 0]]
+  [let s [r_t_session owner 'testing/shrink.trame']] [let p [r_l_words s 3 + 0]]
+  [let context [r_alloc c 24]] [let trace [r_alloc c 16648]] [let model [r_alloc c 32]]
+  [r_sh_model_controls c context trace model] [r_sh_probes probe pp context] [r_sh_probes s p context]
+  [r_sh_searches s p context trace model] [r_sh_faults probe pp s p context]
+  [r_t_report owner 'shrink-controls'] [drop context] [drop trace] [drop model] [r_l_drop probe] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

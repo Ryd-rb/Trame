@@ -1,0 +1,43 @@
+!s1 (name Frames entry frame_peek decls [
+  [import read_be procedure read_be_contract]
+  [import write_be procedure write_be_contract]
+  [fn frame_peek [ptr u64 u64 bool] [u16 u64 u64] frame_peek_contract [
+    [entry [[p ptr] [n u64] [limit u64] [eof bool]] [
+      [prefix [[s u16] [len u64] [at u64]] [call read_be] [p n [u64 '0'] [u64 '4']]]
+      [ready [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [bounded [n limit eof len at]] [header [n eof]]]]
+    [header [[n u64] [eof bool]] [
+      [missing [[more u64]] [sub] [[u64 '4'] n]]
+      [empty [[zero bool]] [eq] [n [u64 '0']]]
+      [at_end [[reason u16]] [select] [zero [u16 '1'] [u16 '4']]]
+      [result [[code u16]] [select] [eof reason [u16 '2']]]
+      [retry [[need u64]] [select] [eof [u64 '0'] more]]
+    ] [return_header ret [code [u64 '0'] need]]]
+    [bounded [[n u64] [limit u64] [eof bool] [len u64] [at u64]] [
+      [budget [[safe bool]] [le] [len limit]]
+    ] [check_bounded if safe [size [n eof len at]] [reject []]]]
+    [reject [] [] [return_reject ret [[u16 '5'] [u64 '0'] [u64 '0']]]]
+    [size [[n u64] [eof bool] [len u64] [at u64]] [
+      [total [[end u64]] [add] [at len]]
+      [available [[full bool]] [le] [end n]]
+    ] [check_size if full [accept [end]] [payload [n eof end]]]]
+    [accept [[end u64]] [] [return_accept ret [[u16 '0'] end [u64 '0']]]]
+    [payload [[n u64] [eof bool] [end u64]] [
+      [left [[missing u64]] [sub] [end n]]
+      [status [[reason u16]] [select] [eof [u16 '4'] [u16 '2']]]
+      [resume [[need u64]] [select] [eof [u64 '0'] missing]]
+    ] [return_payload ret [reason [u64 '0'] need]]]
+  ]]
+  [fn frame_prefix [ptr u64 u64 u64] [u16 u64] frame_prefix_contract [
+    [entry [[q ptr] [c u64] [n u64] [limit u64]] [
+      [width [[fits bool]] [le] [n [u64 '4294967295']]]
+    ] [check_entry if fits [quota [q c n limit]] [refuse [[u16 '4']]]]]
+    [refuse [[status u16]] [] [return_refuse ret [status [u64 '0']]]]
+    [quota [[q ptr] [c u64] [n u64] [limit u64]] [
+      [budget [[safe bool]] [le] [n limit]]
+    ] [check_quota if safe [emit [q c n]] [refuse [[u16 '5']]]]]
+    [emit [[q ptr] [c u64] [n u64]] [
+      [header [[status u16] [end u64]] [call write_be] [q c [u64 '0'] [u64 '4'] n]]
+    ] [return_emit ret [status end]]]
+  ]]
+])

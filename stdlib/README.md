@@ -46,6 +46,9 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
 | [Indirect order](algorithms/INDIRECT.md) | Stable row indices, top k, rank, selection, validation and keyed lookup | [indirect](algorithms/indirect.trame) |
 | [Strided matrices](algorithms/MATRIX.md) | Validate views, transpose, broadcast, reverse axes and multiply by a vector with a checked prefix | [matrix](algorithms/matrix.trame) |
+| [Test-only shrinking](testing/README.md) | Reproduce and reduce an integer counterexample with an explicit predicate and probe budget | [predicate](testing/probe.trame), [shrink](testing/shrink.trame) |
+| [In-memory peers](protocol/FRAMES.md) | Partial delivery and half-close, explicit deadlines and length-prefixed messages | [peer](io/peer.trame), [frames](protocol/frames.trame) |
+| [Records and tagged unions](memory/AGGREGATE.md) | Declared field positions and padded strides, checked tag widths and common payload offsets | [aggregate](memory/aggregate.trame) |
 | [Thresholded edit distance](algorithms/BAND.md) | Exact cost within k edits using a compact band and an exact cell budget | [band](algorithms/band.trame) |
 | [Work planning](algorithms/WORK.md) | Balanced and cyclic partitions, fixed reduction trees and compatible task masks | [work](algorithms/work.trame) |
 | [Diagnostics](diagnostics/README.md) | UTF-8/16 and scalar positions, threshold and redaction, bounded JSON event lines | [coordinates](diagnostics/source.trame), [events](diagnostics/event.trame) |

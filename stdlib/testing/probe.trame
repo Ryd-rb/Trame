@@ -1,0 +1,20 @@
+!s1 (name FailureProbe entry failure_probe_u64 decls [
+  [fn failure_probe_u64 [ptr u64] [u16] failure_probe_u64_contract [
+    [entry [[p ptr] [x u64]] [
+      [first [[floor u64]] [load u64] [p]]
+      [domain [[valid bool]] [le] [floor x]]
+    ] [check_entry if valid [evaluate [p x]] [unknown []]]]
+    [unknown [] [] [return_unknown ret [[u16 '2']]]]
+    [evaluate [[p ptr] [x u64]] [
+      [start [[a ptr]] [off] [p [i128 '8']]]
+      [required [[b ptr]] [off] [p [i128 '16']]]
+      [limit [[threshold u64]] [load u64] [a]]
+      [flags [[mask u64]] [load u64] [b]]
+      [window [[large bool]] [le] [threshold x]]
+      [matches [[found u64]] [and] [x mask]]
+      [complete [[all bool]] [eq] [found mask]]
+      [failed [[bad bool]] [and] [large all]]
+      [verdict [[state u16]] [select] [bad [u16 '1'] [u16 '0']]]
+    ] [return_evaluate ret [state]]]
+  ]]
+])
