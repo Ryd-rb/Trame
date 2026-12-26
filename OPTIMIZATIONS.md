@@ -4,7 +4,7 @@ Skip repeats unless a target or case is missing. [Tasks](OPTIMIZATION_QUEUE.md) 
 
 **On main**
 - Bootstrap: packet-sized symbol buckets, capped at the original 131,072 entries.
-- [Project builds](bootstrap/verify/INSTALLED.md#incremental-project-builds): shared snapshots, site edits, checked reuse and separate small-build slots.
+- [Project builds](bootstrap/verify/INSTALLED.md#incremental-project-builds): shared snapshots, interleaved site edits, checked reuse and separate small-build slots.
 - Windows x64: demand-paged WinFilesV1 workspace and lazy mark reset.
 - Rivo: opcode-directed folds and identities; M2 ranking by bytes and ticks; x86 cut markers written only over emitted spans.
 - Recovery: reusable VM transfers, fixed-width operations and straight-line cursor reuse in `r_vm_resume` (not `rf_run`).

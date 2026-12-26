@@ -73,9 +73,14 @@ straight into the new, private attempt directory. A partial write there
 forces a new attempt; a complete write alone never makes a job ready.
 Client-visible publication still requires a checked, non-replacing move.
 
-The worker indexes earlier products by the ordered module paths, not as
-evidence of identity. It binds source identities to the same validated
-member bytes before using them. For small inputs (1 MiB source, 4 MiB per member,
+To find a previous build across interleaved requests, the worker groups
+inputs by ordered module paths and a digest per module. It hashes the first
+16 KiB of each module after skipping up to 20 decimal digits immediately
+after each single quote. This byte pattern is only a hint. It chooses the
+most recent earlier ready product in the group; an unrelated match can
+cost a full build. The cache key still binds the entire pinned input and
+installation. The worker validates the earlier product against its source
+before using it. For small inputs (1 MiB source, 4 MiB per member,
 at most 16 operand edits), it can re-emit one unsigned literal in a
 scalar return, call or binary site. It checks operand layout in TCODE
 and in the mapped native range. If a mapped site carries the supported
