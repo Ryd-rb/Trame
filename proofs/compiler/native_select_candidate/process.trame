@@ -1,0 +1,22 @@
+!s2 (name CompilerNativeSelectProcess decls [
+ [fn r_nsc_revalidate v [c:m state:m] [
+  [for i 0 2 [
+   [let path [os_arg [add i 1]]] [let identity [os_identity path]] [let raw [r_file_read c path 4194304]]
+   [let same [both [ne identity nil] [both [r_bytes_equal identity [getm state [add i 2]]] [r_bytes_equal raw [getm state i]]]]]
+   [drop identity] [drop raw] [r_need c same r_io 0 i 'native-select received input identity or bytes changed']
+  ]] [ret]
+ ]]
+ [fn r_nsc_failure v [c:m problem:m] [
+  [let fields [getm problem 0]] [let code 5] [let status 'unresolved']
+  [if [r_m1_problem problem] [
+   [set code [get64 fields 0]] [set status [select [eq code 4] 'invalid-input' [select [eq code 6] 'io' 'unresolved']]]
+  ] [
+   [set code [r_exit c [get64 fields 0]]]
+   [set status [select [eq code 4] 'invalid-input' [select [eq code 6] 'io' 'unresolved']]]
+  ]]
+  [r_write_text c 2 '!1 (format trame.proof-generation-error/1 message ']
+  [r_write_quoted c 2 [getm problem 2]] [r_write_text c 2 ' released ~ status ']
+  [r_write_text c 2 status] [r_write_text c 2 ')\n']
+  [if [ne [os_flush 2] 0] [[r_stop 6]]] [r_stop code] [ret]
+ ]]
+])

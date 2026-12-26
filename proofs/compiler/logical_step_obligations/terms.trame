@@ -1,0 +1,86 @@
+!s2 (name LogicalStepTerms decls [
+ [fn ls_class b [op] [[return [both [ge op 19] [le op 22]]]]]
+ [fn ls_boolean v [c:m op args:m results:m] [
+  [ss_need c [ls_class op] 'logical opcode outside AND INV XOR OR']
+  [ss_need c [both [eq [len results] 8] [eq [get64 results 0] 1]] 'logical destination plane must be Bool']
+  [let n [select [eq op 20] 1 2]] [ss_need c [eq [len args] [mul n 32]] 'logical operand arity differs']
+  [for i 0 n [
+   [let at [mul i 32]] [ss_need c [eq [get64 args at] 1] 'logical plane hypothesis must be Bool']
+   [if [eq [get64 args [add at 8]] r_none] [
+    [ss_need c [both [le [get64 args [add at 16]] 1] [eq [get64 args [add at 24]] 0]] 'logical literal is not Boolean']
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn ls_plane m [c:m args:m lane] [
+  [let out [r_alloc c [len args]]]
+  [for i 0 [div [len args] 32] [
+   [let at [mul i 32]] [let type [get64 args at]]
+   [ss_need c [ss_type type] 'unsupported logical operand type']
+   [ss_need c [lt lane [r_type_width type]] 'logical lane outside exact width']
+   [if [both [eq type 1] [eq [get64 args [add at 8]] r_none]] [[ss_need c [both [le [get64 args [add at 16]] 1] [eq [get64 args [add at 24]] 0]] 'source Bool literal is not canonical']]]
+   [put64 out at 1] [put64 out [add at 8] [get64 args [add at 8]]]
+   [if [eq [get64 args [add at 8]] r_none] [
+    [put64 out [add at 16] [select [r_w_bit [get64 args [add at 16]] [get64 args [add at 24]] lane] 1 0]]
+   ]]
+  ]]
+  [return out]
+ ]]
+ [fn ls_value m [c:m op args:m side] [
+  [let n [div [len args] 32]] [let a [ss_operand c n 0 side]]
+  [if [eq op 20] [[return [ss_expr c 'imp' a '-']]]]
+  [let b [ss_operand c n 1 side]]
+  [if [eq op 19] [[return [ss_expr c 'and' a b]]]]
+  [if [eq op 22] [[return [ss_expr c 'or' a b]]]]
+  [ss_need c [eq op 21] 'unknown logical opcode']
+  [return [ss_expr c 'imp' [ss_expr c 'eq' a b] '-']]
+ ]]
+ [fn ls_sequent m [c:m source_op source_args:m source_results:m target_op target_args:m target_results:m] [
+  [ls_boolean c source_op source_args source_results] [ls_boolean c target_op target_args target_results]
+  [let out [r_buffer c 4096 1048576]] [let n [div [len source_args] 32]]
+  [ss_need c [both [eq n [div [len target_args] 32]] [r_bytes_equal source_results target_results]] 'scalar step signature disagreement']
+  [r_buffer_text c out '[[']
+  [for side 0 2 [
+   [let args [select [eq side 0] source_args target_args]]
+   [for i 0 n [[if [either [ne side 0] [ne i 0]] [[r_buffer_byte c out 32]]] [r_buffer_text c out [ss_sort c [get64 args [mul i 32]]]]]]
+  ]]
+  [let sort [ss_sort c [get64 source_results 0]]]
+  [r_buffer_text c out ' [Map Nat '] [r_buffer_text c out sort] [r_buffer_text c out '] [Map Nat ']
+  [r_buffer_text c out sort] [r_buffer_text c out '] Nat Nat] [']
+  [for i 0 n [
+   [if [ne i 0] [[r_buffer_byte c out 32]]]
+   [r_buffer_text c out [ss_expr c 'eq' [ss_operand c n i 0] [ss_operand c n i 1]]]
+  ]]
+  [for side 0 2 [
+   [let args [select [eq side 0] source_args target_args]]
+   [for i 0 n [
+    [let at [mul i 32]] [let local [get64 args [add at 8]]]
+    [if [eq local r_none] [
+     [r_buffer_byte c out 32] [r_buffer_text c out [ss_expr c 'eq' [ss_operand c n i side] [ss_literal c args i]]]
+    ] [
+     [for j 0 i [
+      [if [eq local [get64 args [add [mul j 32] 8]]] [
+       [r_buffer_byte c out 32] [r_buffer_text c out [ss_expr c 'eq' [ss_operand c n i side] [ss_operand c n j side]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [r_buffer_text c out ' [eq [v 3] [v 2]]] ']
+  [let sd '+'] [let td '+']
+  [let sv [ls_value c source_op source_args 0]] [let tv [ls_value c target_op target_args 1]]
+  [let destination '[v 0]'] [let index '[v 1]']
+  [let source_tail [r_concat c destination ' ']] [set source_tail [r_concat c source_tail sv]]
+  [let target_tail [r_concat c destination ' ']] [set target_tail [r_concat c target_tail tv]]
+  [let sp [ss_expr c 'put' '[v 3]' source_tail]] [let tp [ss_expr c 'put' '[v 2]' target_tail]]
+  [let defined [ss_expr c 'eq' sd td]]
+  [let faults [ss_expr c 'eq' [ss_expr c 'imp' sd '-'] [ss_expr c 'imp' td '-']]]
+  [let value [ss_expr c 'imp' [ss_expr c 'and' sd td] [ss_expr c 'eq' sv tv]]]
+  [let frame [ss_expr c 'imp' sd [ss_expr c 'eq' sp tp]]]
+  [let unchanged_s [ss_expr c 'eq' [ss_expr c 'read' sp index] [ss_expr c 'read' '[v 3]' index]]]
+  [let unchanged_t [ss_expr c 'eq' [ss_expr c 'read' tp index] [ss_expr c 'read' '[v 2]' index]]]
+  [let preservation [ss_expr c 'imp' [ss_expr c 'and' sd [ss_expr c 'imp' [ss_expr c 'eq' index destination] '-']] [ss_expr c 'and' unchanged_s unchanged_t]]]
+  [let body [ss_expr c 'and' defined [ss_expr c 'and' faults [ss_expr c 'and' value [ss_expr c 'and' frame preservation]]]]]
+  [r_buffer_text c out body] [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+])

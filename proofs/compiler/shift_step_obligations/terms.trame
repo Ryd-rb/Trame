@@ -1,0 +1,56 @@
+!s2 (name ShiftStepTerms decls [
+ [fn sh_class b [op] [[return [both [ge op 16] [le op 18]]]]]
+ [fn sh_supported b [op args:m results:m] [
+  [if [not [sh_class op]] [[return -]]]
+  [if [either [ne [len args] 64] [ne [len results] 8]] [[return -]]]
+  [let t [get64 args 0]]
+  [return [both [both [both [ge t 3] [le t 12]] [both [eq [get64 args 32] 3] [eq [get64 results 0] t]]] [either [ne op 18] [r_type_signed t]]]]
+ ]]
+ [fn sh_z m [c:m n] [[let d [ss_wide_decimal c n 0 -]] [let x [ss_expr c 'z' d nil]] [drop d] [return x]]]
+ [fn sh_count m [c:m side] [[return [ss_expr c 'uint' [select [eq side 0] '[v 7]' '[v 5]'] nil]]]]
+ [fn sh_defined m [c:m args:m side] [[return [ss_expr c 'lt' [sh_count c side] [sh_z c [r_type_width [get64 args 0]]]]]]]
+ [fn sh_result m [c:m op args:m side] [
+  [let plane [select [eq side 0] '[v 8]' '[v 6]']] [let count [sh_count c side]] [let i '[v 4]']
+  [let width [r_type_width [get64 args 0]]] [let at [ss_expr c 'add' i count]] [let guard [ss_expr c 'lt' at [sh_z c width]]]
+  [let yes [ss_expr c 'read' plane at]] [let no '-']
+  [if [eq op 16] [
+   [set guard [ss_expr c 'lt' i count]] [set yes '-'] [set no [ss_expr c 'read' plane [ss_expr c 'sub' i count]]]
+  ]]
+  [if [eq op 18] [[set no [ss_expr c 'read' plane [sh_z c [sub width 1]]]]]]
+  [let tail [r_concat c yes ' ']] [set tail [r_concat c tail no]] [return [ss_expr c 'ite' guard tail]]
+ ]]
+ [fn sh_body m [c:m sd:m td:m sv:m tv:m] [
+  [let st [r_concat c '[v 0] ' sv]] [let tt [r_concat c '[v 0] ' tv]]
+  [let sp [ss_expr c 'put' '[v 3]' st]] [let tp [ss_expr c 'put' '[v 2]' tt]]
+  [let defined [ss_expr c 'eq' sd td]] [let faults [ss_expr c 'eq' [ss_expr c 'imp' sd '-'] [ss_expr c 'imp' td '-']]]
+  [let value [ss_expr c 'imp' [ss_expr c 'and' sd td] [ss_expr c 'eq' sv tv]]]
+  [let frame [ss_expr c 'imp' sd [ss_expr c 'eq' sp tp]]]
+  [let us [ss_expr c 'eq' [ss_expr c 'read' sp '[v 1]'] '[read [v 3] [v 1]]']]
+  [let ut [ss_expr c 'eq' [ss_expr c 'read' tp '[v 1]'] '[read [v 2] [v 1]]']]
+  [let preserve [ss_expr c 'imp' [ss_expr c 'and' sd '[imp [eq [v 1] [v 0]] -]'] [ss_expr c 'and' us ut]]]
+  [return [ss_expr c 'and' defined [ss_expr c 'and' faults [ss_expr c 'and' value [ss_expr c 'and' frame preserve]]]]]
+ ]]
+ [fn sh_sequent m [c:m source_op source_args:m source_results:m target_op target_args:m target_results:m] [
+  [ss_need c [both [sh_supported source_op source_args source_results] [sh_supported target_op target_args target_results]] 'unsupported shift goal signature']
+  [ss_need c [r_bytes_equal source_results target_results] 'shift result sorts differ']
+  [let out [r_buffer c 2048 1048576]]
+  [ss_text c out '[[[Map Int Bool] [Word 8] [Map Int Bool] [Word 8] Int [Map Nat Bool] [Map Nat Bool] Nat Nat] [[eq [v 8] [v 6]] [eq [v 7] [v 5]]']
+  [for side 0 2 [
+   [let args [select [eq side 0] source_args target_args]]
+   [if [eq [get64 args 40] r_none] [
+    [ss_space c out] [ss_text c out [ss_expr c 'eq' [select [eq side 0] '[v 7]' '[v 5]'] [ss_literal c args 1]]]
+   ]]
+  ]]
+  [ss_text c out ' [le [z \'0\'] [v 4]] ']
+  [ss_text c out [ss_expr c 'lt' '[v 4]' [sh_z c [r_type_width [get64 source_args 0]]]]]
+  [ss_text c out ' [eq [v 3] [v 2]]] ']
+  [ss_text c out [sh_body c [sh_defined c source_args 0] [sh_defined c target_args 1] [sh_result c source_op source_args 0] [sh_result c target_op target_args 1]]]
+  [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn sh_shape m [c:m source_op target_op args:m results:m] [
+  [let out [r_buffer c 128 1024]] [ss_text c out '['] [ss_num c out source_op] [ss_space c out] [ss_num c out target_op]
+  [ss_space c out] [ss_num c out [get64 results 0]] [ss_space c out] [ss_num c out [r_type_width [get64 args 0]]]
+  [ss_space c out] [if [eq [get64 args 40] r_none] [[ss_num c out [get64 args 48]] [ss_space c out] [ss_num c out [get64 args 56]]] [[ss_text c out '~']]]
+  [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+])

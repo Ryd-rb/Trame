@@ -92,8 +92,9 @@
   [if [either [eq previous nil] [ne [os_kind previous] 2]] [[return -]]]
   [let key [d_sub previous 'dependencies.trc']]
   [if [ne [os_kind key] 1] [[return -]]]
-  [if [not [t_eq [d_read key 4194304] dependencies]] [[return -]]]
-  [return [math_complete previous 'proof']]
+  [let bytes [d_read key 4194304]]
+  [let match [t_eq bytes dependencies]] [drop bytes]
+  [return [both match [math_complete previous 'proof']]]
  ]]
  [fn math_matches b [previous:m evidence:m] [
   [let names [t_pair 'problem.trc' 'goals.trc']]
