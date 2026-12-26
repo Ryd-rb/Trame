@@ -56,6 +56,8 @@ trame-export.exe --source input/split.trame --target web-um16/1 --product split-
 
 The exporter checks the original input and replays the product before writing `split-web/program.wasm`. Keep `split-checks` separately. This is a development build, not a release authorization.
 
+For simultaneous Windows x64 scalar builds, use the [top-level `tramec.exe`](../bootstrap/verify/INSTALLED.md#incremental-project-builds). Share a private queue and the external installation pin, but give each caller a fresh output directory. This is a development path, not checked delivery.
+
 The local compiler, `bin/tramec-native.exe`, needs no Rust, Cargo, Node.js or external linker, but calling it directly bypasses the isolated launcher. The separate `bin/tramec.exe` client requires a protected service.
 
 ## Rebuild the compiler
