@@ -3,6 +3,7 @@
 Skip repeats unless a target or case is missing. [Tasks](OPTIMIZATION_QUEUE.md) · [Upkeep](DEVELOPMENT.md#optimization-research)
 
 **On main**
+- Bootstrap: packet-sized symbol buckets, capped at the original 131,072 entries.
 - Windows x64: demand-paged WinFilesV1 workspace and lazy mark reset.
 - Rivo: opcode-directed folds and identities; M2 ranking by bytes and ticks; x86 cut markers written only over emitted spans.
 - Recovery: reusable VM transfers and fixed-width operations. UM-S: staged edge tuple reuse, bounded frame storage, permission range lookup and per-frame stack retirement.
@@ -14,9 +15,6 @@ Skip repeats unless a target or case is missing. [Tasks](OPTIMIZATION_QUEUE.md) 
 - Scalar forwarding, fused rotates, compare/branch and addressing; parallel tuple moves, identity removal, compact literals.
 - Checked inlining, invariant call reuse, repeatable writes, counted accumulations, SIMD bits/scans/bounds, deque spans, heap sifts, hash probes, power-of-two masks and AVL paths.
 - Project builds: shared source snapshots, checked product reuse and memory-aware worker limits.
-
-**In progress**
-- Bootstrap: size symbol buckets to input.
 
 **Queued**
 - x64: short displacements, fall-through branches, narrow arithmetic and division, live-slot reuse, leaf frames.
