@@ -1,0 +1,119 @@
+!s2 (name CallEntryNormalizationCandidates decls [
+ [fn r_ca_same_literal_sort b [p:m a b] [
+  [if [both [eq [r_p_kind p a] r_boolean] [eq [r_p_kind p b] r_boolean]] [[return +]]]
+  [if [both [r_p_form p a 'z' 2] [r_p_form p b 'z' 2]] [[return +]]]
+  [if [both [r_p_form p a 'n' 2] [r_p_form p b 'n' 2]] [[return +]]]
+  [if [both [r_p_form p a 'word' 3] [r_p_form p b 'word' 3]] [
+   [return [r_p_equal p [r_p_at p a 1] [r_p_at p b 1]]]
+  ]]
+  [return -]
+ ]]
+ [fn r_ca_closed_bit u64 [q:m d h term] [
+  [let p [getm q 0]] [let e [r_p_list p]] [let known -] [let value -]
+  [if [r_p_form p term 'eq' 3] [
+   [let a [r_p_at p term 1]] [let b [r_p_at p term 2]]
+   [if [r_ca_same_literal_sort p a b] [[set known +] [set value [r_p_equal p a b]]]]
+  ]]
+  [let conjunction [r_p_form p term 'and' 3]] [let disjunction [r_p_form p term 'or' 3]] [let implication [r_p_form p term 'imp' 3]]
+  [if [either conjunction [either disjunction implication]] [
+   [let first [r_p_at p term 1]] [let second [r_p_at p term 2]]
+   [if [both [eq [r_p_kind p first] r_boolean] [eq [r_p_kind p second] r_boolean]] [
+    [let a_truth [r_p_truth p first +]] [let b_truth [r_p_truth p second +]] [set known +]
+    [set value [select conjunction [both a_truth b_truth] [select disjunction [either a_truth b_truth] [either [not a_truth] b_truth]]]]
+   ]]
+  ]]
+  [if [not known] [[return r_none]]]
+  [return [r_sc_emit q 'eval' e e d h [r_p_apply2 p 'eq' term [r_p_bool p value]]]]
+ ]]
+ [fn r_ca_scalar_key b [p:m term] [
+  [return [either [r_p_form p term 'v' 2] [r_ca_literal p term]]]
+ ]]
+ [fn r_ca_reduce u64 [q:m d h term depth] [
+  [let p [getm q 0]] [let e [r_p_list p]]
+  [if [r_p_form p term 'get' 3] [
+   [let tuple [r_p_at p term 1]]
+   [if [both [eq [r_p_kind p tuple] r_list] [gt [r_p_count p tuple] 1]] [
+    [if [r_p_scalar p [r_p_at p tuple 0] 'tuple'] [
+     [let field [r_p_index p [r_p_at p term 2]]]
+     [r_need [getm p 0] [lt field [sub [r_p_count p tuple] 1]] r_unsupported 0 field 'call-entry tuple projection exceeds constructed tuple']
+     [return [r_sc_emit q 'proj' e e d h [r_p_apply2 p 'eq' term [r_p_at p tuple [add field 1]]]]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p term 'read' 3] [
+   [let map [r_p_at p term 1]] [let query [r_p_at p term 2]]
+   [if [r_p_form p map 'put' 4] [
+    [let key [r_p_at p map 2]]
+    [if [both [r_ca_scalar_key p key] [r_ca_scalar_key p query]] [
+     [let test [r_p_apply2 p 'eq' key query]]
+     [let same [r_ca_prove q d h test [add depth 1]]]
+     [if [ne same r_none] [
+      [return [r_sc_emit q 'lookup' [r_cg_reference p same] e d h [r_p_apply2 p 'eq' term [r_p_at p map 3]]]]
+     ]]
+     [let different [r_ca_prove q d h [r_ca_not p test] [add depth 1]]]
+     [if [ne different r_none] [
+      [return [r_sc_emit q 'lookup' [r_cg_reference p different] e d h [r_p_apply2 p 'eq' term [r_p_apply2 p 'read' [r_p_at p map 1] query]]]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p term 'ite' 4] [
+   [let guard [r_p_at p term 1]] [let positive [r_ca_prove q d h guard [add depth 1]]]
+   [if [ne positive r_none] [[return [r_sc_emit q 'branch' [r_cg_reference p positive] e d h [r_p_apply2 p 'eq' term [r_p_at p term 2]]]]]]
+   [let negative [r_ca_prove q d h [r_ca_not p guard] [add depth 1]]]
+   [if [ne negative r_none] [[return [r_sc_emit q 'branch' [r_cg_reference p negative] e d h [r_p_apply2 p 'eq' term [r_p_at p term 3]]]]]]
+  ]]
+  [return [r_ca_closed_bit q d h term]]
+ ]]
+ [fn r_ca_norm_impl u64 [q:m d h term depth] [
+  [let p [getm q 0]]
+  [let alias [r_ca_alias q d h term]]
+  [if [ne alias r_none] [
+   [let rest [r_ca_norm q d h [r_ca_rhs q alias] [add depth 1]]]
+   [return [r_ca_trans q d h alias rest]]
+  ]]
+  [let immediate [r_ca_reduce q d h term depth]]
+  [if [ne immediate r_none] [
+   [let tail [r_ca_norm q d h [r_ca_rhs q immediate] [add depth 1]]]
+   [return [r_ca_trans q d h immediate tail]]
+  ]]
+  [let chain [r_ca_refl q d h term]] [let current term]
+  [if [eq [r_p_kind p term] r_list] [
+   [let scalar [either [r_p_form p term 'v' 2] [r_ca_literal p term]]]
+   [let binder [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]]]
+   [if [not [either scalar binder]] [
+    [for position 1 [r_p_count p term] [
+     [let child [r_p_at p current position]]
+     [if [eq [r_p_kind p child] r_list] [
+      [let normalized [r_ca_norm q d h child [add depth 1]]]
+      [if [not [r_p_equal p child [r_ca_rhs q normalized]]] [
+       [let congruent [r_ca_congr q d h current position normalized]]
+       [set chain [r_ca_trans q d h chain congruent]] [set current [r_ca_rhs q congruent]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [not [r_p_equal p term current]] [
+   [let reduction [r_ca_reduce q d h current [add depth 1]]]
+   [if [ne reduction r_none] [
+    [set chain [r_ca_trans q d h chain reduction]]
+    [let remaining [r_ca_norm q d h [r_ca_rhs q reduction] [add depth 1]]]
+    [set chain [r_ca_trans q d h chain remaining]]
+   ]]
+  ]]
+  [return chain]
+ ]]
+ [fn r_ca_norm u64 [q:m d h term depth] [
+  [let p [getm q 0]] [r_sc_tick q 1]
+  [r_need [getm p 0] [le depth 96] r_unsupported 0 depth 'call-entry constructor normalization depth exhausted']
+  [let key [r_sc_serialize p [r_cg_sequent p d h term]]]
+  [let cached [r_map_find [getm p 0] [getm q 6] key]]
+  [if [ne cached r_none] [[drop key] [return cached]]]
+  [let caught [r_refs [getm p 0] 1]]
+  [let answer [attempt [r_ca_norm_impl q d h term depth] caught]]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[drop key] [raise problem]]]
+  [r_ca_cache_put q 6 key answer] [return answer]
+ ]]
+])

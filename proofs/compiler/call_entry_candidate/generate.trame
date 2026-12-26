@@ -1,0 +1,85 @@
+!s2 (name CallEntryDerivationConstructor decls [
+ [fn r_ca_immediate u64 [q:m d h conclusion] [
+  [let p [getm q 0]] [let e [r_p_list p]]
+  [let given [r_ca_find q d h conclusion]] [if [ne given r_none] [[return given]]]
+  [if [r_p_truth p conclusion +] [[return [r_sc_emit q 'eval' e e d h conclusion]]]]
+  [if [r_p_form p conclusion 'eq' 3] [
+   [if [r_p_equal p [r_p_at p conclusion 1] [r_p_at p conclusion 2]] [[return [r_ca_refl q d h [r_p_at p conclusion 1]]]]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_ca_from_context u64 [q:m d h conclusion depth] [
+  [let p [getm q 0]] [let e [r_p_list p]] [let atoms [r_ca_context_atoms q d h]]
+  [for index 0 [r_p_count p atoms] [
+   [let node [r_p_index p [r_p_at p atoms index]]] [let formula [r_ca_result q node]]
+   [let eligible [either [r_p_truth p conclusion -] [either [r_p_form p formula 'eq' 3] [either [r_p_form p formula 'lt' 3] [r_p_form p formula 'le' 3]]]]]
+   [if [r_p_form p formula 'imp' 3] [
+    [let consequent [r_p_at p formula 2]]
+    [if [not [r_p_truth p consequent -]] [
+     [let reduced [r_ca_norm q d h consequent [add depth 1]]]
+     [if [r_p_equal p [r_ca_rhs q reduced] conclusion] [
+      [let condition [r_ca_prove q d h [r_p_at p formula 1] [add depth 1]]]
+      [if [ne condition r_none] [
+       [let applied [r_sc_emit q 'impE' [r_cg_references p node condition] e d h consequent]]
+       [return [r_ca_bool_transport q d h reduced applied -]]
+      ]]
+     ]]
+    ] [
+     [if [r_p_truth p conclusion -] [
+      [set eligible +]
+      [let reduced_condition [r_ca_norm q d h [r_p_at p formula 1] [add depth 1]]]
+      [let short_condition [r_ca_immediate q d h [r_ca_rhs q reduced_condition]]]
+      [if [ne short_condition r_none] [
+       [let original_condition [r_ca_bool_transport q d h reduced_condition short_condition +]]
+       [return [r_sc_emit q 'impE' [r_cg_references p node original_condition] e d h conclusion]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [if eligible [
+    [let normalized [r_ca_norm q d h formula [add depth 1]]]
+    [if [r_p_equal p [r_ca_rhs q normalized] conclusion] [[return [r_ca_bool_transport q d h normalized node -]]]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_ca_prove u64 [q:m d h conclusion depth] [
+  [let p [getm q 0]] [let e [r_p_list p]] [r_sc_tick q 1]
+  [r_need [getm p 0] [le depth 96] r_unsupported 0 depth 'call-entry constructor proof depth exhausted']
+  [let cached [r_sc_cached q d h conclusion]] [if [ne cached r_none] [[return cached]]]
+  [let direct [r_ca_find q d h conclusion]] [if [ne direct r_none] [[return direct]]]
+  [if [r_p_truth p conclusion +] [[return [r_sc_emit q 'eval' e e d h conclusion]]]]
+  [if [r_p_form p conclusion 'eq' 3] [
+   [if [r_p_equal p [r_p_at p conclusion 1] [r_p_at p conclusion 2]] [[return [r_ca_refl q d h [r_p_at p conclusion 1]]]]]
+  ]]
+  [if [r_p_form p conclusion 'and' 3] [
+   [let left [r_ca_prove q d h [r_p_at p conclusion 1] [add depth 1]]]
+   [if [eq left r_none] [[return r_none]]]
+   [let right [r_ca_prove q d h [r_p_at p conclusion 2] [add depth 1]]]
+   [if [eq right r_none] [[return r_none]]]
+   [return [r_sc_emit q 'andI' [r_cg_references p left right] e d h conclusion]]
+  ]]
+  [if [r_p_form p conclusion 'imp' 3] [
+   [let context [r_p_append p h [r_p_at p conclusion 1]]]
+   [let body [r_ca_prove q d context [r_p_at p conclusion 2] [add depth 1]]]
+   [if [eq body r_none] [[return r_none]]]
+   [return [r_sc_emit q 'impI' [r_cg_reference p body] e d h conclusion]]
+  ]]
+  [if [r_p_form p conclusion 'or' 3] [
+   [let first [r_ca_prove q d h [r_p_at p conclusion 1] [add depth 1]]]
+   [if [ne first r_none] [[return [r_sc_emit q 'orL' [r_cg_reference p first] e d h conclusion]]]]
+   [let second [r_ca_prove q d h [r_p_at p conclusion 2] [add depth 1]]]
+   [if [ne second r_none] [[return [r_sc_emit q 'orR' [r_cg_reference p second] e d h conclusion]]]]
+   [return r_none]
+  ]]
+  [let normal [r_ca_norm q d h conclusion [add depth 1]]] [let reduced [r_ca_rhs q normal]]
+  [if [not [r_p_equal p conclusion reduced]] [
+   [let finished [r_ca_prove q d h reduced [add depth 1]]]
+   [if [ne finished r_none] [[return [r_ca_bool_transport q d h normal finished +]]]]
+   [return r_none]
+  ]]
+  [let arithmetic [r_ca_linear q d h conclusion depth]] [if [ne arithmetic r_none] [[return arithmetic]]]
+  [return [r_ca_from_context q d h conclusion depth]]
+ ]]
+ [fn r_sc_prove u64 [q:m domains hypotheses conclusion] [[return [r_ca_prove q domains hypotheses conclusion 0]]]]
+])

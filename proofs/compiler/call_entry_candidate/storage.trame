@@ -1,0 +1,27 @@
+!s2 (name CallEntryCandidateStorage decls [
+ [fn r_ca_context m [c:m] [
+  [let q [r_refs c 8]] [putm q 0 [r_p_context c]]
+  [let fields [r_alloc c 32]] [putm q 1 fields]
+  [put64 fields 0 [r_p_list [getm q 0]]] [put64 fields 8 [r_p_list [getm q 0]]]
+  [put64 fields 16 r_sc_work]
+  [for pair 0 3 [
+   [putm q [add 2 [mul pair 2]] [r_map c r_sc_max_nodes]]
+   [putm q [add 3 [mul pair 2]] [r_refvec c 0 r_sc_max_nodes]]
+  ]]
+  [return q]
+ ]]
+ [fn r_ca_drop v [q:m] [
+  [if [eq q nil] [[ret]]]
+  [let c [getm [getm q 0] 0]]
+  [for pair 1 3 [
+   [let keys [getm q [add 3 [mul pair 2]]]]
+   [for index 0 [r_refvec_len keys] [[drop [r_refvec_get c keys index]]]]
+   [r_refvec_drop keys] [r_map_drop [getm q [add 2 [mul pair 2]]]]
+  ]]
+  [r_sc_drop q] [ret]
+ ]]
+ [fn r_ca_cache_put v [q:m slot key:m value] [
+  [let c [getm [getm q 0] 0]] [r_refvec_push c [getm q [add slot 1]] key]
+  [r_need c [r_map_insert c [getm q slot] key value] r_internal 0 value 'call-entry cache insertion changed'] [ret]
+ ]]
+])

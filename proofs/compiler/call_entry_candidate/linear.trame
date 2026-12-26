@@ -1,0 +1,97 @@
+!s2 (name CallEntryLinearCandidates decls [
+ [fn r_ca_coeff i64 [v:m at] [[return [bits i64 [get64 v [mul at 8]]]]]]
+ [fn r_ca_coeff_add v [v:m at amount:i64] [
+  [put64 v [mul at 8] [bits u64 [add [r_ca_coeff v at] amount]]] [ret]
+ ]]
+ [fn r_ca_zero_vector m [c:m] [
+  [let out [r_alloc c 520]] [for index 0 65 [[put64 out [mul index 8] 0]]] [return out]
+ ]]
+ [fn r_ca_small_integer b [p:m term out:m factor:i64] [
+  [if [not [r_p_form p term 'z' 2]] [[return -]]]
+  [let text [r_p_string p [r_p_at p term 1]]] [let negative -] [let first 0]
+  [if [eq [len text] 0] [[return -]]]
+  [if [eq [get8 text 0] 45] [[set negative +] [set first 1]]]
+  [if [eq first [len text]] [[return -]]]
+  [let magnitude 0]
+  [for index first [len text] [
+   [let byte [get8 text index]]
+   [if [either [lt byte 48] [gt byte 57]] [[return -]]]
+   [set magnitude [add [mul magnitude 10] [sub byte 48]]]
+   [if [gt magnitude 1000000] [[return -]]]
+  ]]
+  [let value [cast i64 magnitude]] [if negative [[set value [sub [cast i64 0] value]]]]
+  [r_ca_coeff_add out 64 [mul factor value]] [return +]
+ ]]
+ [fn r_ca_affine b [p:m term out:m factor:i64 depth] [
+  [if [gt depth 32] [[return -]]]
+  [if [r_p_form p term 'v' 2] [
+   [let index [r_p_index p [r_p_at p term 1]]]
+   [if [ge index 64] [[return -]]] [r_ca_coeff_add out index factor] [return +]
+  ]]
+  [if [r_p_form p term 'z' 2] [[return [r_ca_small_integer p term out factor]]]]
+  [let plus [r_p_form p term 'add' 3]] [let minus [r_p_form p term 'sub' 3]]
+  [if [either plus minus] [
+   [if [not [r_ca_affine p [r_p_at p term 1] out factor [add depth 1]]] [[return -]]]
+   [return [r_ca_affine p [r_p_at p term 2] out [select minus [sub [cast i64 0] factor] factor] [add depth 1]]]
+  ]]
+  [return -]
+ ]]
+ [fn r_ca_order_vector b [p:m term out:m] [
+  [let strict [r_p_form p term 'lt' 3]]
+  [if [not [either strict [r_p_form p term 'le' 3]]] [[return -]]]
+  [if [not [r_ca_affine p [r_p_at p term 2] out [cast i64 1] 0]] [[return -]]]
+  [if [not [r_ca_affine p [r_p_at p term 1] out [bits i64 r_none] 0]] [[return -]]]
+  [if strict [[r_ca_coeff_add out 64 [bits i64 r_none]]]] [return +]
+ ]]
+ [fn r_ca_same_coefficients b [a:m b:m] [
+  [for index 0 64 [[if [ne [get64 a [mul index 8]] [get64 b [mul index 8]]] [[return -]]]]]
+  [return +]
+ ]]
+ [fn r_ca_constant_vector b [a:m] [
+  [for index 0 64 [[if [ne [get64 a [mul index 8]] 0] [[return -]]]]]
+  [return +]
+ ]]
+ [fn r_ca_linear_impl u64 [q:m d h conclusion depth state:m] [
+  [let p [getm q 0]] [let c [getm p 0]] [let e [r_p_list p]]
+  [let target [r_ca_zero_vector c]] [putm state 0 target] [let is_false [r_p_truth p conclusion -]]
+  [if [not is_false] [
+   [if [not [r_ca_order_vector p conclusion target]] [[return r_none]]]
+   [if [both [r_ca_constant_vector target] [ge [r_ca_coeff target 64] [cast i64 0]]] [
+    [let closed_slack [r_cg_decimal_text p [bits u64 [r_ca_coeff target 64]]]]
+    [return [r_sc_emit q 'lin' e [r_cg_list1 p closed_slack] d h conclusion]]
+   ]]
+  ]]
+  [let atoms [r_ca_context_atoms q d h]]
+  [let answer r_none]
+  [for index 0 [r_p_count p atoms] [
+   [if [eq answer r_none] [
+    [let premise [r_p_index p [r_p_at p atoms index]]] [let formula [r_ca_result q premise]]
+    [if [either [r_p_form p formula 'lt' 3] [r_p_form p formula 'le' 3]] [
+     [let equality [r_ca_norm q d h formula [add depth 1]]] [let normalized [r_ca_rhs q equality]]
+     [let vector [r_ca_zero_vector c]] [putm state 1 vector]
+     [if [r_ca_order_vector p normalized vector] [
+      [let fits -] [let slack [cast i64 0]]
+      [if is_false [
+       [set fits [both [r_ca_constant_vector vector] [lt [r_ca_coeff vector 64] [cast i64 0]]]]
+      ] [
+       [set slack [sub [r_ca_coeff target 64] [r_ca_coeff vector 64]]]
+       [set fits [both [r_ca_same_coefficients target vector] [ge slack [cast i64 0]]]]
+      ]]
+      [if fits [
+       [let support [r_ca_bool_transport q d h equality premise -]]
+       [set answer [r_sc_emit q 'lin' [r_cg_reference p support] [r_cg_list2 p [r_p_text p '1'] [r_cg_decimal_text p [bits u64 slack]]] d h conclusion]]
+      ]]
+     ]]
+     [drop vector] [putm state 1 nil]
+    ]]
+   ]]
+  ]]
+  [return answer]
+ ]]
+ [fn r_ca_linear u64 [q:m d h conclusion depth] [
+  [let c [getm [getm q 0] 0]] [let state [r_refs c 2]] [let caught [r_refs c 1]]
+  [let answer [attempt [r_ca_linear_impl q d h conclusion depth state] caught]]
+  [drop [getm state 0]] [drop [getm state 1]] [drop state]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[raise problem]]] [return answer]
+ ]]])
