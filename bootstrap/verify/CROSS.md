@@ -276,3 +276,30 @@ Use individual `Cross` for one selected environment. For `CrossSet`,
 `trame.cross-set/4` appends the single Windows ARM64 L3 request after
 all 14 version-3 requests. Prior selections remain separate. A missing
 platform is not a request to substitute another ISA, ELF, or x64 emulation.
+
+## Apple Silicon closed products
+
+[mac.trc](mac.trc) reuses the 48 [closed originals](cross.trc) and
+their portable references. Pin `cross/mac.trc` (trame.mac-subjects/1).
+Retain only authorized, sealed positive products for simulation and
+execution, from `cross/mac/products`. Bind every [member](../../progress/provisional/self-host/compiler-01/work/MAC-ARM.md),
+the two first-generation repeats, transport and fresh replay. Never
+execute mutated controls. No SDK, key or platform security exception.
+
+Use `trame.mac-runner/1`, `trame.mac-observations/1` and the same closed
+observer fields. Machine 16777228, aarch64, armv8-a, ABI macos-arm64,
+**16384** byte VM pages. For L3 admit a closed Mach-O main simulator
+only: engine unicorn-mac-leaf, kernel no-kernel, isolation mach-leaf/1.
+Verify the exact header, signature, zero fill, permissions and slide.
+No host loader calls. Model dyld's call with a protected return gate;
+require direct return with SP, FP, LR and all preserved state intact.
+Use the same extra simulation tuples as Windows ARM64 L3, in this plan's
+base order. Cover all three invocations in the same 10 second / 512 MiB
+budget. Do not infer macOS execution from a simulated main. Real L4
+requires matching macOS (macos-arm64, macos-os or macos-hardware),
+L5 a native physical run (native, macos-hardware).
+
+Use individual `Cross` or `trame.cross-set/5` for `CrossSet`. Version 5
+appends one Apple Silicon L3 request after all 15 version-4 requests.
+Other versions keep their previous order. Missing platform, independent
+and coverage results remain pending.
