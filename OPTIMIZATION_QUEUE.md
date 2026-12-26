@@ -4,11 +4,10 @@
 
 ## In progress
 
-- **Rivo reducer** — Dispatch [`reduce`](bootstrap/rivo/opt/modules/rewrite.trame) by opcode instead of evaluating every operation. Profile [`fact_alu`](progress/provisional/self-host/compiler-01/work/facts.trame); check both outputs, rule precedence, shifts and unknown opcodes.
+- **UM-S edge storage** — Reuse frame capacity in [`r_s_jump`](bootstrap/recovery/trame/systems_frames.trame) after staging the full tuple. Count allocations on loops; verify swaps, prefixes, type checks and resource limits.
 
 ## Ready
 
-- **UM-S edge storage** — Reuse frame capacity in [`r_s_jump`](bootstrap/recovery/trame/systems_frames.trame) after staging the full tuple. Count allocations on loops; verify swaps, prefixes, type checks and resource limits.
 - **Wasm row metadata** — Share row, opcode and result count between [`wm_body` and `wm_lower`](progress/provisional/self-host/compiler-01/work/web_blocks.trame). Verify identical bytes, spans, terminators and result accounting.
 - **UM-S permissions** — Find the first intersecting [permission segment](bootstrap/recovery/trame/systems_resources.trame) instead of scanning the entire sorted partition. Test gaps, exact shares, zero-width accesses and first-fault order.
 - **WebVM labels** — Size [per-call control storage](bootstrap/recovery/trame/web_vm_execute.trame) from [decoded nesting](bootstrap/recovery/trame/web_vm_decode.trame) plus the function label rather than always reserving 8 KiB. Check recursion and depth refusals.
