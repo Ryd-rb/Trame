@@ -1,0 +1,76 @@
+!s2 (name MemoryApplicationOpen decls [
+ [fn ma_bytes m [c:m p:m node] [[return [r_bytes_copy c [getm p 0] [r_node_get p node 8] [sub [r_node_get p node 16] [r_node_get p node 8]]]]]]
+ [fn ma_seq m [c:m d:m h:m b:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '['] [ss_text c out d] [ss_space c out] [ss_text c out h] [ss_space c out] [ss_text c out b] [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn ma_list m [c:m items:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '[']
+  [for i 0 [r_refvec_len items] [[if [ne i 0] [[ss_space c out]]] [ss_text c out [r_refvec_get c items i]]]]
+  [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn ma_and m [c:m items:m first past] [
+  [if [eq first past] [[return '+']]] [if [eq [add first 1] past] [[return [r_refvec_get c items first]]]]
+  [let mid [add first [div [sub past first] 2]]] [let a [ma_and c items first mid]] [let b [ma_and c items mid past]]
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '[and '] [ss_text c out a] [ss_space c out] [ss_text c out b] [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn ma_tick v [c:m work:m depth] [
+  [ss_need c [lt depth 128] 'application opening exceeds depth128']
+  [let n [get64 work 0]] [ss_need c [lt n 8000000] 'application opening exceeds8M visits'] [put64 work 0 [add n 1]] [ret]
+ ]]
+ [fn ma_variable u64 [c:m p:m node] [
+  [if [ne [r_node_get p node 0] r_list] [[return r_none]]]
+  [if [eq [r_node_get p node 48] 0] [[return r_none]]]
+  [let head [r_child p node 0]] [if [ne [r_node_get p head 0] r_string] [[return r_none]]]
+  [let name [r_text p head]]
+  [ss_need c [not [either [r_bytes_equal name 'all'] [r_bytes_equal name 'some']]] 'binder is outside this exact finite opening profile']
+  [if [not [r_bytes_equal name 'v']] [[return r_none]]]
+  [r_arity p node 2] [let index [r_uint p [r_child p node 1]]] [ss_need c [lt index 19] 'free variable outside19-slot envelope'] [return index]
+ ]]
+ [fn ma_write_open v [c:m out:m p:m node terms:m work:m depth] [
+  [ma_tick c work depth] [let index [ma_variable c p node]]
+  [if [ne index r_none] [[ss_text c out [r_refvec_get c terms [sub 18 index]]] [ret]]]
+  [if [ne [r_node_get p node 0] r_list] [[ss_text c out [ma_bytes c p node]] [ret]]]
+  [ss_text c out '[']
+  [for i 0 [r_node_get p node 48] [[if [ne i 0] [[ss_space c out]]] [ma_write_open c out p [r_child p node i] terms work [add depth 1]]]]
+  [ss_text c out ']'] [ret]
+ ]]
+ [fn ma_check_open v [c:m p:m node q:m actual terms:m work:m depth] [
+  [ma_tick c work depth] [let index [ma_variable c p node]]
+  [if [ne index r_none] [[r_compare_bytes c [r_refvec_get c terms [sub 18 index]] [ma_bytes c q actual] 'exact simultaneous substitution image'] [ret]]]
+  [ss_need c [eq [r_node_get p node 0] [r_node_get q actual 0]] 'opened term kind changed']
+  [if [ne [r_node_get p node 0] r_list] [[r_compare_bytes c [ma_bytes c p node] [ma_bytes c q actual] 'opening literal preserved'] [ret]]]
+  [let count [r_node_get p node 48]] [r_arity q actual count]
+  [for i 0 count [[ma_check_open c p [r_child p node i] q [r_child q actual i] terms work [add depth 1]]]] [ret]
+ ]]
+ [fn ma_open m [c:m p:m node terms:m] [
+  [ss_need c [eq [r_refvec_len terms] 19] 'opening must bind every envelope slot']
+  [let out [r_buffer c 4096 4194304]] [let work [r_alloc c 8]] [ma_write_open c out p node terms work 0]
+  [let result [r_buffer_finish c out]] [let q [r_parse_data c [r_concat c '!1 ' result] 0]] [put64 work 0 0]
+  [ma_check_open c p node q [r_root q] terms work 0] [r_parser_drop q] [drop work] [return result]
+ ]]
+ [fn ma_hypotheses m [c:m p:m h outcome:m] [
+  [let parts [r_refvec c 32 128]]
+  [for i 0 [r_node_get p h 48] [[r_refvec_push c parts [ma_bytes c p [r_child p h i]]]]]
+  [r_refvec_push c parts outcome] [return [ma_list c parts]]
+ ]]
+ [fn ma_add_goal u64 [c:m goals:m id:m seq:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 [['] [r_atom c out id] [ss_space c out] [ss_text c out seq] [ss_text c out ']]']
+  [let ordinal [r_refvec_len goals]] [let role [ss_id c 'goals-' ordinal]] [ss_art c goals role [r_concat c role '.trc'] [r_buffer_finish c out]] [return ordinal]
+ ]]
+ [fn ma_check_goals v [c:m goals:m] [
+  [let ids [r_map c 256]] [ss_need c [gt [r_refvec_len goals] 0] 'empty application root selection']
+  [for i 0 [r_refvec_len goals] [
+   [let row [r_refvec_get c goals i]] [let role [ss_id c 'goals-' i]]
+   [ss_need c [both [r_bytes_equal [getm row 0] role] [r_bytes_equal [getm row 1] [r_concat c role '.trc']]] 'singleton role/path/order differs']
+   [let raw [getm row 2]] [let p [r_parse_data c raw 0]] [ss_need c [le [get64 [getm p 1] 16] 8000000] 'singleton exceeds8M parsed nodes'] [r_arity p [r_root p] 1] [let claim [r_child p [r_root p] 0]] [r_arity p claim 2] [r_arity p [r_child p claim 1] 3]
+   [let name [r_text p [r_child p claim 0]]] [ss_need c [ma_id_ok name] 'invalid logical root ID']
+   [ss_need c [r_map_insert c ids [r_bytes_copy c name 0 [len name]] 1] 'duplicate logical root ID']
+   [r_compare_bytes c raw [r_canonical_document c p] 'canonical exact application goals'] [r_parser_drop p]
+  ]] [r_map_drop ids] [ret]
+ ]]
+ [fn ma_id_ok b [name:m] [
+  [if [eq [len name] 0] [[return -]]] [if [either [lt [get8 name 0] 97] [gt [get8 name 0] 122]] [[return -]]]
+  [for i 0 [len name] [[let b [get8 name i]] [if [not [either [both [ge b 97] [le b 122]] [either [both [ge b 48] [le b 57]] [either [eq b 46] [either [eq b 95] [eq b 45]]]]]] [[return -]]]]]
+  [return +]
+ ]]
+])

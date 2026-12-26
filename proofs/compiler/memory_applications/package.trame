@@ -1,0 +1,75 @@
+!s2 (name MemoryApplicationPackage decls [
+ [fn ma_inputs v [c:m arts:m snaps:m] [
+  [me_capture c arts snaps 'host-manifest' 'proofs/compiler/memory_applications/tools.trc' 4194304]
+  [let p [r_parse_record c [getm [r_refvec_get c arts 0] 2] 0]] [let groups [r_field p [r_root p] 'groups']] [let seen [r_map c 512]] [let ordinal 0]
+  [for i 0 [r_node_get p groups 48] [
+   [let paths [r_child p [r_child p groups i] 2]]
+   [for j 0 [r_node_get p paths 48] [
+    [let path [r_text p [r_child p paths j]]] [ss_need c [both [r_path_relative path] [r_map_insert c seen path 1]] 'unsafe or repeated selected source']
+    [me_capture c arts snaps [ss_id c 'helper-' ordinal] [r_bytes_copy c path 0 [len path]] 4194304] [set ordinal [add ordinal 1]]
+   ]]
+  ]]
+  [let extra [r_parse_data c '!1 [proofs/compiler/memory_applications/INTERFACE.md proofs/compiler/memory_applications/scope.trc proofs/compiler/wide_memory_obligations/INTERFACE.md proofs/compiler/memory_event_obligations/INTERFACE.md proofs/compiler/memory_step_obligations/INTERFACE.md proofs/compiler/scalar_step_obligations/INTERFACE.md proofs/compiler/simulation_obligations/INTERFACE.md bootstrap/host/tools.trc bootstrap/host/PROFILE.md design/spec/03-systems.md design/spec/12-proof-kernel.md design/spec/13-systems-format.md progress/0001-compact.md]' 0]]
+  [for i 0 [r_node_get extra [r_root extra] 48] [
+   [let path [r_text extra [r_child extra [r_root extra] i]]] [me_capture c arts snaps [ss_id c 'contract-' i] [r_bytes_copy c path 0 [len path]] 4194304]
+  ]]
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (files [']
+  [for i 0 [r_refvec_len snaps] [
+   [if [ne i 0] [[ss_space c out]]] [let snap [r_refvec_get c snaps i]] [ss_text c out '['] [r_atom c out [getm snap 4]] [ss_space c out] [r_atom c out [getm snap 0]] [ss_space c out] [ss_text c out [ss_pin c [getm snap 2]]] [ss_text c out ']']
+  ]]
+  [ss_text c out '] format trame.memory-application-dependencies/1)'] [ss_art c arts 'dependencies' 'dependencies.trc' [r_buffer_finish c out]]
+  [r_map_drop seen] [r_parser_drop p] [r_parser_drop extra] [ret]
+ ]]
+ [fn ma_bundle v [c:m frozen:m code:m arts:m] [
+  [let classes [r_refvec c 16 32]] [let sites [ms_walk c frozen code classes]] [ss_need c [le [len sites] 4194304] 'complete memory sites exceed ordinary cap'] [ss_art c arts 'p52-sites' 'p52-sites.trc' sites]
+  [ss_art c arts 'inventory' 'inventory.trc' [wm_inventory c frozen code arts]]
+  [let goals [r_refvec c 64 256]] [let selected [r_refs c 2]] [let minimum 16] [let links [r_buffer c 4096 4194304]]
+  [ss_text c links '!1 (classes [']
+  [for i 0 [r_refvec_len classes] [
+   [let class [r_refvec_get c classes i]] [let info [getm class 0]] [let op [get64 info 0]] [let type [get64 info 8]] [let width [r_type_bytes type]]
+   [if [gt width 1] [[set minimum [r_min minimum width]]]]
+   [let reference [ss_id c 'p52-reference-' i]] [ss_art c arts reference [r_concat c reference '.trc'] [me_reference c op type [get64 info 16] [get64 info 24]]]
+   [if [ne i 0] [[ss_space c links]]] [ss_text c links '['] [r_atom c links [getm class 1]] [ss_space c links] [r_atom c links reference]
+   [for j 0 4 [[ss_space c links] [ss_num c links [get64 info [mul j 8]]]]]
+   [if [eq width 2] [
+    [let which [sub op 31]] [ss_need c [lt which 2] 'selected class is not LOAD/STORE']
+    [if [eq [getm selected which] nil] [[putm selected which [ma_operation c arts goals op type]]] [
+     [let old [getm selected which]] [let model [wm_model c op type 0]]
+     [r_compare_bytes c [getm old 0] [wm_shape c model] 'exact every-use-site typed shape binding']
+     [r_compare_bytes c [getm old 1] [wm_cut_application c model] 'exact typed original cut residual equality']
+     [r_compare_bytes c [getm old 2] [wm_event_application c op type] 'exact typed original event residual equality']
+    ]]
+    [ss_space c links] [r_atom c links [ma_role op]] [ss_text c links ' actual-application-and-assembly-roots-open]']
+   ] [[ss_text c links ' ~ residual-width-open]']]]
+  ]]
+  [ss_need c [both [eq minimum 2] [both [ne [getm selected 0] nil] [ne [getm selected 1] nil]]] 'smallest actual width2 must contain both LOAD and STORE']
+  [ma_check_goals c goals]
+  [ss_text c links '] format trame.memory-applications/1 goals [']
+  [for i 0 [r_refvec_len goals] [
+   [if [ne i 0] [[ss_space c links]]] [let row [r_refvec_get c goals i]] [ss_text c links '['] [ss_num c links i] [ss_space c links] [r_atom c links [getm row 0]] [ss_space c links] [r_atom c links [getm row 1]] [ss_space c links] [ss_text c links [ss_pin c [getm row 2]]] [ss_text c links ']']
+  ]]
+  [ss_text c links '] reference-origin regenerated-independent-p142 status open)'] [let index [r_buffer_finish c links]] [ma_check_index c index goals]
+  [ss_art c arts 'application-index' 'application-index.trc' index] [me_finalize c arts goals] [ret]
+ ]]
+ [fn ma_cli v [c:m] [
+  [if [both [eq [os_argc] 2] [r_bytes_equal [os_arg 1] 'cases']] [[ma_cases c] [ret]]]
+  [ss_need c [both [eq [os_argc] 5] [either [r_bytes_equal [os_arg 1] 'generate'] [r_bytes_equal [os_arg 1] 'compare']]] 'usage: memory_applications generate|compare compiler.trc CODE DIRECTORY; cases']
+  [let arts [r_refvec c 64 1024]] [let snaps [r_refvec c 64 1024]] [ma_inputs c arts snaps]
+  [let frozen [r_read_frozen c [os_arg 2]]] [let pin [r_sha256_hex c [getm frozen 2]]] [ss_need c [r_bytes_equal pin ss_manifest_pin] 'original compiler manifest pin mismatch'] [drop pin]
+  [ss_art c arts 'originals' 'originals.bin' [getm frozen 0]] [ss_art c arts 'partition' 'partition.bin' [getm frozen 1]] [ss_art c arts 'compiler-manifest' 'compiler.trc' [getm frozen 2]]
+  [me_capture c arts snaps 'code' [os_arg 3] 4194304] [let code [getm [r_refvec_get c arts [sub [r_refvec_len arts] 1]] 2]] [me_capture c arts snaps 'generator' [os_arg 0] 33554432]
+  [ma_bundle c frozen code arts] [let again [r_read_frozen c [os_arg 2]]]
+  [for i 0 3 [[r_compare_bytes c [getm frozen i] [getm again i] 'unchanged originals and partition before output']]]
+  [for i 0 [r_refvec_len snaps] [
+   [let snap [r_refvec_get c snaps i]] [let id [os_identity [getm snap 0]]] [let raw [r_file_read c [getm snap 0] [get64 [getm snap 3] 0]]]
+   [ss_need c [both [r_bytes_equal raw [getm snap 2]] [both [ne id nil] [r_bytes_equal id [getm snap 1]]]] 'bound input changed before output'] [drop raw] [drop id]
+  ]]
+  [let emit [r_bytes_equal [os_arg 1] 'generate']] [let directory [os_arg 4]]
+  [if emit [[r_fresh_directory c directory]] [[let names [os_list directory 1024]] [ss_need c [both [ne names nil] [eq [len names] [r_refvec_len arts]]] 'application directory not closed'] [drop names]]]
+  [for i 0 [r_refvec_len arts] [
+   [let row [r_refvec_get c arts i]] [let path [r_path_join c directory [getm row 1]]]
+   [if emit [[r_file_write c path [getm row 2]]] [[let raw [r_file_read c path 33554432]] [r_compare_bytes c [getm row 2] raw [getm row 0]] [drop raw]]] [drop path]
+  ]]
+  [r_write_text c 1 '!1 (format trame.memory-application-result/1 status open)'] [ret]
+ ]]
+])
