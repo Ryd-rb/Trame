@@ -1,6 +1,6 @@
 # Cross-compilation for tramec
 
-**Design proposal 1 · producer baseline [0508d56](https://github.com/Ryd-rb/Trame/tree/0508d56fd09ea6967264a962400439b776f1d810) · no change to accepted profiles or release authority.**
+**Design proposal 2 · producer baseline [0508d56](https://github.com/Ryd-rb/Trame/tree/0508d56fd09ea6967264a962400439b776f1d810) · no change to accepted profiles or release authority.**
 
 Build a Linux x86-64 executable on the existing Windows x64 development host.
 Then build the same program for Linux AArch64. The first port tests whether
@@ -13,6 +13,12 @@ The first useful result is small and observable: compile the existing
 runner and observe **42**. Also distinguish a successful return of 5 from
 a checked fault that exits with 5. Neither the file header nor the exit
 status by itself proves correct translation.
+
+**Every backend includes its tests from the first change.** Build the
+[verification strategy](#verification-strategy-per-target) with the x64
+port, reuse it for ARM64, and require it for every new profile or feature.
+Missing hardware need not block compiler work. Missing evidence always
+blocks the claim that needs it.
 
 This is a product roadmap, not a replacement for the [milestone order](../design/implementation.md),
 [target contract](../design/spec/06-targets.md) or [package protocol](../design/spec/18-packages.md).
@@ -121,9 +127,9 @@ Proposed development commands, **not available at this baseline**:
 ```text
 tramec-native --print host
 tramec-native --print target-list
-tramec-native --print target-info --target linux-x64-closed/1
-tramec-native build choose.trc --target linux-x64-closed/1 --out linux64
-tramec-native build choose.trc --target linux-arm64-closed/1 --out linuxarm
+tramec-native --print target-info --target linux-x64-c/1
+tramec-native build choose.trc --target linux-x64-c/1 --out linux64
+tramec-native build choose.trc --target linux-arm64-c/1 --out linuxarm
 ```
 
 `choose.trc` denotes a fresh ordered source descriptor for the existing
@@ -132,6 +138,15 @@ Keep existing `build SOURCE --target PROFILE --out NEW`, omission behavior,
 status codes and historical readers unchanged. Introduce discovery only
 after dispatch and refusal tests exist. Expose it through the protected
 client only under separately verified policy.
+
+Here `c` means **closed**, not libc or a C ABI. These 13- and 15-byte
+names supersede the unimplemented long names in proposal 1. The current
+[target table](provisional/self-host/compiler-01/work/profiles_module.trame)
+uses a single u128 (16 bytes). Do not truncate names or accept either
+long spelling as a prefix alias. Check exact length, spelling, both
+lookup directions, unknown sentinel and every numeric range dispatch.
+Long Rust triples require a future length-aware interface; do not silently
+widen existing records.
 
 - **Host** names the environment running this compiler. **Target** names
   the requested product. Cross-building never runs it. A run requires a
@@ -224,16 +239,32 @@ or procedures needed by Linux. Trace direct callers in `cpu.trame`,
 changing a shared signature. Do not route all products through the finite
 selector or force web/device products through a native file writer.
 
-## 5. First executable: linux-x64-closed/1
+## 5. First executable: linux-x64-c/1
 
 **Scope.** Little-endian baseline x86-64 Linux, 64-bit addresses, 4 KiB
 page model, one thread, no interpreter, libc, dynamic linking, TLS, FFI,
 unwinding, arguments, file services, time, networking or device access.
 Use only a closed scalar entry `[] → [u32]`. Accept one module or an ordered
-linked program. Initially support the explicitly inventoried integer,
-boolean, branch, tuple transfer and internal call/return operations needed
-by the acceptance cases. Reject any other operation, effect, entry or
-service role before writing. No source-specific special cases.
+linked program. Freeze this initial source subset for **both A and B**;
+check the entire linked program before writing. No source-specific cases.
+
+| Admitted form | Minimum controls |
+|---|---|
+| Typed literals and locals: bool, u8, u32, u64 | False/true, zero, one, highest bit and maximum for each integer width |
+| Checked `add` on u32, checked `sub` and unsigned `lt` on u64 | Maximum plus zero/one, zero minus zero/one, less/equal/greater |
+| `lsr` on u32 with u8 count | 0, 1, 31, 32 and 255; out-of-range counts fault before commit |
+| `go`, boolean `if`, simultaneous typed block arguments | Both arms, same destination, swapped arguments and empty transfers |
+| Linked internal direct calls, recursion and typed returns | Ordered import, arguments, result tuples, continuation, last admissible frame and one too many |
+
+Use the [arithmetic and call semantics](../design/spec/03-systems.md) and
+the current portable reader's declared type and tuple bounds. Fix the
+numeric limits, fault order, initial fuel and workspace in the profile
+contract; do not add a caller-controlled override. Exercise small fuel
+boundaries in the model or an explicitly separate test configuration;
+never credit them as hits in a differently configured final executable.
+All other forms, service roles and effects must be refused. In particular,
+signed i128 division is not an implicit A/B dependency. Expanding the
+accepted set later requires a new profile revision and matching tests.
 
 **Container.** Start with a fixed-address development executable, not
 position-independent code. Use the [ELF loading specification](https://gabi.xinuos.com/elf/07-pheader.html)
@@ -299,7 +330,7 @@ reader must not silently upgrade an old manifest.
 
 ## 6. Second ISA and subsequent portability work
 
-**linux-arm64-closed/1.** Keep the same source subset, logical events,
+**linux-arm64-c/1.** Keep the same source subset, logical events,
 entry shape and terminal policy. Reuse ELF field writing and checked range
 arithmetic, not x64 displacements, page assumptions or instruction templates.
 Use little-endian AArch64, `EM_AARCH64`, an explicitly selected page model
@@ -367,6 +398,186 @@ decisions. Do not assign the producer to build its own independent checker.
    or release from cross-build, producer replay, successful execution,
    independent development checking or tier assignment.
 
+### Verification strategy per target
+
+Before implementing an architecture, OS, ABI, runtime or feature extension,
+define its **test plan in the existing campaign**, not just in a document.
+Key each row by profile revision, feature set, product kind and case ID.
+Declare the portable input, allowed observations, required layers, runner
+requirements, comparison rule, limits and negative controls. Derive
+obligations from the reviewed contract, never from whichever tools are
+installed. Freeze the plan before execution. A device model, a function
+region, a module and a process require different plans.
+
+| Layer | What to implement and exercise | What it cannot establish |
+|---|---|---|
+| L1 · Final bytes | Independently parse the entire product, reconstruct loader mappings, decode instructions and check layout, branch boundaries, relocations, register/stack rules, permissions and feature restrictions. Reject malformed, substituted and unsupported forms. | Correct execution from valid syntax alone |
+| L2 · Instruction semantics | An independent Trame model executes the decoded subset from the stated initial conditions. Check arithmetic, control, memory, effects, faults, progress and terminal state against portable semantics. Account for all generated paths and helper code. | Behavior of an unmodeled instruction, loader or physical device |
+| L3 · External execution | Run the exact admitted payload through a pinned user-mode emulator, module engine or device simulator. Compare only observations the runner actually exposes. | Full guest kernel, real device, or invisible logical events |
+| L4 · Platform integration | Boot a matching guest kernel and loader or exercise the specified board/platform model. Check startup, mappings, supported services, errors and shutdown. Test libraries and self-hosting only when in scope. | Physical timing, energy, cache effects or absent peripherals |
+| L5 · Native qualification | Use a compatible local or separately authorized remote target. Record CPU, features, OS, virtualization, hardware and driver details. Re-run the same public workload and target-specific controls. | Other hardware revisions, untested environments or universal correctness |
+
+L1 and L2 are required for every independently verified implementation.
+For L2, cover only an explicitly specified instruction subset, but cover
+**all** forms emitted within it. Model unknown incoming registers, flags,
+padding and partial writes; establish initialization or noninterference.
+Vary incoming scratch values and flags in regression runs; never assume
+zero-filled emulator state proves that a register was written before use.
+Bind instruction and helper transitions to original sites, including fault
+order. Use exhaustive finite checks where required and independently
+replayable symbolic or bit-vector proofs where appropriate. For example,
+check both the exact result and pre-commit overflow fault of a checked u32
+addition for all operand pairs under stated assumptions. Record the domain,
+assumptions, proof obligations and unresolved cases. Sampling is not proof.
+The [existing proof library](../proofs/compiler/README.md) is not evidence
+for an ISA translation without a checked link to that translation. Follow
+the [mathematical verification goal](RUST-PARITY.md#3a-mathematical-verification):
+keep proof data and test instrumentation outside the delivered program.
+Never remove a required guard to meet a timing or coverage goal.
+
+For each claim specify L3–L5 applicability **before** running. Exercise
+emulation where a faithful model exists. Require matching platform evidence
+for loader, service or board claims and native evidence for native claims.
+An actual target run can cover a platform obligation if it exercises that
+obligation; it does not create an emulator result. For a virtual module,
+qualify the named engine and interface, not the engine's unseen machine
+code. Keep physical-device qualification separate from native execution in
+a VM. No emulator timing, host CPU counters or hosted VM measurements count
+as physical target performance evidence.
+
+#### Runner selection
+
+These are candidates to validate, not installed prerequisites or a promise
+of support. Pin the exact tool build and check machine, CPU extensions,
+endianness, ABI, kernel, page model and any guest libraries or firmware.
+Use a baseline configuration as well as requested optional features so a
+permissive emulator does not hide an accidental instruction requirement.
+
+| Target group | First execution route | Additional qualification |
+|---|---|---|
+| Linux x86-64 on this Windows x64 host | An available [WSL2](https://learn.microsoft.com/en-us/windows/wsl/compare-versions) Linux VM or pinned Linux guest; optional x64 user emulator | Report the guest kernel and native ISA separately; WSL2 is not bare metal |
+| Linux AArch64, Arm32, RV64, i686 | [QEMU user mode](https://www.qemu.org/docs/master/user/main.html) in Linux, e.g. explicit `qemu-aarch64` for the ARM64 ELF | [Full-system QEMU](https://www.qemu.org/docs/master/system/targets.html) with the matching guest and loader, then a native runner |
+| PowerPC32/64, s390x, LoongArch64, MIPS, SPARC, M68k | Check availability of a matching QEMU user or machine model per variant | Exercise endian order, alignment and ABI negatives; never infer support for a related variant |
+| Thumb, RV32, embedded Arm, Xtensa, AVR, MSP430 | Matching QEMU, [Renode](https://renode.io/) or specialized board simulator if available | Reset, memory map, peripherals, interrupts and fault handoff on the named board |
+| Hexagon, C-SKY, LoongArch32 | Confirm a matching specialized simulator or use independent models only | Explicitly pending execution where no suitable runner exists |
+| Wasm32/64 and WASI | Pinned compatible engine such as [Wasmtime](https://docs.wasmtime.dev/); verify exact proposal and import support | Distinguish core module, component, WASI and browser behavior; no browser automation |
+| eBPF | Matching kernel VM and program-type-specific verifier | Test only the declared helper set and allowed effects; kernel acceptance is not semantic equivalence |
+| PTX and AMDGPU | Independently check the admitted kernel model and compare with a portable integer computation | Matching physical GPU and driver for dispatch, synchronization, tails and results; no inference from virtual code to final device instructions |
+| Windows, Apple and mobile platforms | Authorized matching OS runner or simulator for that exact product type | Real loader, ABI, packaging and lifecycle; a Linux run of the same ISA is not a substitute |
+
+User-mode QEMU translates system calls through the host kernel. It cannot
+alone validate the guest kernel's ELF loader, threading or memory ordering.
+Treat system emulation and user emulation using the same engine as related
+evidence, not two independent checkers. Record whether execution used
+translation or native virtualization. [Hosted runners](https://docs.github.com/en/actions/reference/runners/github-hosted-runners)
+may supply native ISA coverage without owning a machine. Tool installation,
+VM provisioning, external transfers, CI changes, paid services and remote
+execution require separate authorization. No automatic fallback or upload.
+
+**Execution boundary.** Follow the [recovery trust rules](../bootstrap/recovery/TRUST.md).
+The checking process never launches candidate code. Use a separate,
+authorized private evaluator with a fresh work area, read-only verified
+inputs, only modeled effects, no inherited credentials or ambient network
+access, and explicit time, memory and output limits. An emulator alone
+is not isolation. Require the selected runner's admission checks before
+launch; inability to enforce isolation or validate identities blocks the run.
+Bind the payload and all loader inputs at the point of use; prevent changes
+between checking and execution. Preserve receipts outside candidate control.
+Do not install, export or publish an experimental product.
+
+#### Differential campaign
+
+1. **Select common semantics.** Start with C03–C06. Use the same immutable
+   ordered sources and inputs on every applicable target. Bind any
+   target-specific wrapper separately. Where a mode has no arguments,
+   vary inputs through separately bound closed programs, not a hidden
+   runtime channel. Keep profile-specific ABI tests separate. Do not
+   equate a UM16 region with a scalar executable.
+2. **Establish the reference.** Obtain the portable semantics independently
+   of the backend. Compare each target to this reference, then compare
+   shared logical observations across targets. No majority vote, x64
+   oracle or agreement between generations can overrule the specification.
+3. **Build once per subject.** Freeze each candidate and its maps. Verify
+   the original binding before each run and after any transfer. A repeat
+   build is a separate determinism control, never a replacement for the
+   subject. Run only authorized, admitted positive and modeled-fault cases
+   in isolated, bounded environments. Never launch damaged artifacts.
+4. **Compare by layer.** L2 checks logical events and the full result.
+   At L3–L5 compare only contract-defined external effects, exit kind,
+   status and output. For example, 256 and 0 both exit 0 on Linux; a
+   successful 5 and a fault can both exit 5. Record a signal, timeout,
+   launch failure, interrupted runner or truncated stream distinctly.
+   Never convert an infrastructure error into an expected program fault.
+5. **Expand with the backend.** Add each new opcode, width, addressing
+   form, fixup, ABI rule, helper, service and optional feature to the
+   inventory with positive, boundary and refusal cases. Exercise signed
+   and unsigned limits, carry, shifts, division, transfer aliasing, nested
+   calls, register preservation, stack limits, alignment, endianness and
+   memory initialization as applicable. Add floating point and concurrency
+   only under defined semantics. Use deterministic generated public cases
+   with recorded generator version, seed, bounds and original failing input.
+   Never replace required exhaustive domains or coverage obligations.
+6. **Test the harness.** Include a valid control beside each deliberate
+   mismatch. Exercise C09 and C13–C16 below. Require the intended failure
+   reason. Retain the first divergence and smallest reproducer alongside
+   the original. Disagreement blocks the affected claim even if other
+   layers pass. Diagnose before changing code, expectations or platform
+   assumptions.
+
+For example, the A inventory for C03 includes both bindings (descriptor
+and original modules), the portable computation, exact ELF, L1 decode,
+L2 selected arm/call/result, L3 status 42 on a compatible emulator when
+available, L4 status 42 through the Linux loader, and L5 execution on the
+named native ISA. C17 is a separate **negative** coverage control on that
+same subject. B repeats the rows with a new machine identity. If only a
+Windows host and no approved Linux runner are available, record the
+unexecuted Linux rows as PENDING and keep testing the comparator and
+refusals offline. Never report these controls as a Linux execution.
+
+Implement a shared Trame campaign driver and narrow runner adapters through
+their authorized owners. Reuse existing scheduling, source binding and
+replay. External engines are optional test tools, never compiler, build or
+checker dependencies. Keep a model-only route usable offline. The normal
+build never launches its output. Explicitly select a profile or the frozen
+set of implemented profiles; an empty selection or silently skipped row
+cannot pass. No new public compiler CLI is required to start testing.
+
+#### Evidence and decision rules
+
+For each planned row retain subject, source, tool, reference, model and
+runner identities, settings, limits, invocation, timings, exit kind,
+observations, diagnostics and evidence location. Keep a compact summary
+with separate build, replay, L1–L5, independent verdict and release fields.
+Use versioned compact records and existing evidence storage. Never infer
+an independent verdict from producer-generated fields.
+
+| Result | Meaning |
+|---|---|
+| PASS | All specified checks for this exact row completed with matching evidence |
+| FAIL | Observed mismatch, invalid subject, unexpected acceptance or wrong refusal |
+| PENDING | Missing owner, dependency, runner, unresolved proof, interrupted or incomplete evidence; give blocker and next action |
+| N/A | Not an obligation for this product under the reviewed plan; state why. Missing equipment is not N/A |
+
+Reconcile returned rows against the frozen inventory. Reject duplicates,
+unknown rows, stale evidence and identity mismatches. Missing rows remain
+pending. Any required FAIL blocks success; otherwise a required PENDING
+blocks success. Keep failures even when a rerun succeeds. A missing
+optional layer never acquires a PASS. Do not promote a profile based on
+a narrower row. Report producer progress separately from qualification.
+
+**Coverage is a distinct gate.** Follow [chapter 05](../design/spec/05-coverage.md).
+The public `choose` entry branches on a literal true. C03 is a private
+development execution control, not a coverage-complete program. Its false
+arm has no admissible witness. Test refusal of the full-coverage claim
+separately: a checked impossibility rejects it; without a proof or a hit
+it remains unresolved. Later optimization, an alternate source, or
+entering a helper directly cannot credit that edge. Add a separate straight-line
+return as a positive source control. Independently inventory its generated
+guards and fault exits too. Never pool hits across subjects. Where the
+closed profile leaves impossible generated branches, withhold qualification;
+address them at their originating stage under the same semantics, then
+recheck dependents. Do not waive guards, faults or observation requirements.
+
 ### Acceptance matrix
 
 These are engineering checks on public inputs, not independent review
@@ -379,7 +590,7 @@ answers or a replacement for work-order acceptance. Extend the existing
 | C02 | Unknown, duplicate, malformed, incompatible, wrong-kind or unavailable target/feature | Stable refusal before publication; no fallback, stale output or protected export |
 | C03 | [halve](provisional/self-host/compiler-01/work/cases/native/halve.trame) then [choose](provisional/self-host/compiler-01/work/cases/native/choose.trame), as in [grants](../bootstrap/verify/grants.trame) | Resolve import, preserve selected arm and call, logical u32 and process status 42 on both Linux profiles |
 | C04 | Single-module returns 0, 5, 255, 256 and maximum u32 | Exact logical values; statuses 0, 5, 255, 0 and 255; no false faults |
-| C05 | [Overflow](provisional/self-host/compiler-01/work/cases/native/overflow.trame), [recursion](provisional/self-host/compiler-01/work/cases/native/recurse.trame), fuel and shift boundaries | Match portable fault class, first failing site, commits and fuel; fault status 5 is not a successful 5 |
+| C05 | Checked u32 maximum + 1, [recursion](provisional/self-host/compiler-01/work/cases/native/recurse.trame), fuel and shift boundaries | Match portable fault class, first failing site, commits and fuel; fault status 5 is not a successful 5. Preserve Windows [i128 overflow](provisional/self-host/compiler-01/work/cases/native/overflow.trame); A/B reject that unsupported division before emission |
 | C06 | Same-destination arms, swapped tuple arguments, nested calls, widths through 128 bits | Match arm identity, simultaneous staging, extension, limits and result; unsupported forms explicitly refused until admitted |
 | C07 | Missing or reordered dependencies, invalid unused code, unsupported service, conflicting exact pin | Specific refusal with original location, no silently stripped operation |
 | C08 | Exact capacity and one short; alignment overflow, branch range endpoints and workspace overlap | Valid boundary succeeds; invalid boundary fails without out-of-bounds or partially accepted output |
@@ -387,6 +598,21 @@ answers or a replacement for work-order acceptance. Extend the existing
 | C10 | Fresh repeat builds in isolated paths and replay after transfer | Same deterministic payload for the same frozen inputs; changed target or runtime cannot reuse prior verdict |
 | C11 | Cross-build with no runner; runner mismatch; missing independent authority | No implicit execution or verified status; record exactly which stages remain unavailable |
 | C12 | Legacy finite, web, monitored systems, bootstrap, client and installed routes affected through shared inputs | Preserve route-specific replay and refusal behavior; no new publication authority |
+| C13 | Omitted, duplicate, stale, wrong-target or substituted runner result; empty selection | Reject false completion, identify the affected row and preserve any missing obligation |
+| C14 | Same OS status but different full result, arm, tick or fault; injected wrong result in the comparison path | External status alone cannot pass L2; the harness detects the first divergent logical event |
+| C15 | Wrong CPU feature set, wrong guest ABI, launch failure, signal, timeout or truncated observation | Distinguish incompatibility or infrastructure failure from a program result; no fallback or false PASS |
+| C16 | Repeat a seeded case, replay after transfer, add a new emitted instruction without model coverage | Reproduce the same inputs, bind exact output, reject changed bytes and block unmodeled instructions |
+| C17 | C03 literal-true branch versus a separate straight-line return | No false coverage credit, including after optimization; keep development execution and full coverage verdicts distinct |
+| C18 | Round-trip every target name and ID through command, descriptor, manifest and replay; test overlong, near-prefix and wrong-tag requests | Preserve legacy identities, reject truncation and cross-profile substitutions before dispatch or execution |
+
+For C06 include cyclic transfers and mixed-width high halves. For C08
+exercise the last valid frame and fuel tick, one beyond, and fault-before-
+commit. For C09 redirect a transfer into an instruction interior, padding
+or data, forge a continuation, and substitute a fault helper. Exercise
+the independent byte checks without running those malformed variants.
+For every negative control, distinguish the expected refusal from the
+test outcome: PASS means **the specified rejection was observed**. A
+missing checker, an unrelated error or a crash cannot satisfy the control.
 
 ### Support tiers
 
@@ -400,7 +626,7 @@ must remain named as a subset.
 | Planned | Roadmap only; not selectable |
 | Experimental / 3 | Development emission and documented limits; no implied verification |
 | Build-tested / 2 | Continuously rebuilt with deterministic replay and refusal controls; execution and independent status explicit |
-| Qualified / 1 | Continuous target execution, complete applicable independent checks, final replay and maintained environment for the named scope |
+| Qualified / 1 | Continuous execution on the named platform (native ISA for native targets), complete applicable independent checks, final replay and maintained environment for the named scope |
 | Qualified / 1 + host | All of the above plus continuously tested native compiler, tools, bootstrap and installation |
 
 Missing required evidence suspends the affected claim. Retain the prior
@@ -415,10 +641,10 @@ these rows into a succession of speculative refactors.
 
 | Batch | Deliverable | Exit condition |
 |---|---|---|
-| A — first cross-build | Target lookup and refusals, preserved Windows path, closed x64 Linux emitter, adapter, product, replay and checks | Actual standalone two-module ELF and single-module controls, with C01–C12 as applicable; distinguish producer completion from independent and runner gates |
-| B — second ISA | AArch64 scalar lowering and Linux adapter using the same product boundary | Same acceptance matrix on ARM64 plus instruction-range and ABI controls; compare logical behavior, not x64 bytes |
-| C — usable programs | Versioned Linux services, library subset, real CLI, discovery and host qualification work | Windows/Linux workload and service negatives; name the precise supported combinations |
-| D — platform breadth | Windows ARM64, Apple Silicon, general Wasm, then remaining backlog | Each profile gets a contract, execution environment, independent path and support row before promotion |
+| A — first cross-build | Target lookup and refusals, preserved Windows path, closed x64 Linux emitter, adapter, product, replay, differential driver and Linux runner interface | Standalone two-module ELF and single-module controls; exercise C01–C18 as applicable and report all five layers, including pending checks |
+| B — second ISA | AArch64 lowering, Linux adapter, CPU/ABI controls and runner plan | Reuse A's driver and common cases; compare both targets to the reference, exercise range and feature limits and rerun affected x64 cases |
+| C — usable programs | Versioned Linux services, library subset, real CLI, discovery and host qualification work | Add Windows/Linux workload and service negatives with each service; test each host claim independently |
+| D — platform breadth | Windows ARM64, Apple Silicon, general Wasm, then remaining backlog | Each port includes test inventory, refusal cases, differential checks, runner interface, independent handoff and evidence row in the same batch |
 
 **Start A with the smallest vertical path.** Inspect the current shell
 dispatch, descriptor and replay readers, `win_common`, `native_pe` and
@@ -429,6 +655,56 @@ target selection, ELF adapter and regressions together. Avoid a registry
 of future backends, global file moves or wholesale IR redesign. If Linux
 execution or independent checking is blocked, finish the local producer
 and handoff; report that gate as pending, not passed.
+
+**Integration checklist for A.** Recheck these boundaries at the actual
+base; names describe the design baseline, not a license to edit every file.
+
+- **Producer:** follow `paths.trame`, `profiles_module.trame`,
+  `descriptor.trame`, `shell.trame` and `package.trame` through build,
+  check and replay. Explicitly admit the ordered `trame.sources/1` input
+  for the new profiles as well as a single source. Bind original
+  descriptor bytes, ordered module names, contents, lengths, pins, entry
+  and imports. Specify exact new product members and limits before coding
+  their readers. Reject extra options, repeated paths, stale pins, reordered
+  lengths and attempts to relabel an existing product.
+- **Campaign owner:** [program.trame](../tools/program.trame) constructs
+  descriptors and runs source-bound, check-bound and replay checks.
+  Its native path assumes `program.exe` and Windows execution. Do not
+  simply add Linux to `x_products`, loosen the eleven-member comparison,
+  or broaden [installed module selection](../tools/installation.trame).
+  Add a dedicated development group and receipt with exact target-specific
+  membership. Bind its inputs in [selection](../bootstrap/verify/inputs.trame)
+  and validate receipts in [Programs](../bootstrap/verify/programs.trame),
+  [scheduling](../bootstrap/verify/schedule.trame) and
+  [recheck](../bootstrap/verify/program-reuse.trame). Keep candidate payloads
+  out of Windows group exports and protected service scopes. Separate
+  private candidate generation from explicit runner selection. Preserve
+  every Windows check. Where the new checker is unavailable, exercise
+  producer-only checks separately; never stub out the campaign verifier
+  or report the gated run as passed.
+- **Independent owner only:** separately admit the target in source-bound
+  [options](../bootstrap/recovery/trame/source_bound_values.trame),
+  bind ordered originals (currently Windows-specific in
+  [source_binding.trame](../bootstrap/recovery/trame/source_binding.trame)),
+  reconstruct [package](../bootstrap/recovery/trame/package.trame)
+  membership and both original and replay bindings, then independently
+  decode ELF, instructions, helpers and logical steps. A PE template check
+  is not an ELF checker. A reviewer of this proposal or a shared-workspace
+  helper is not the independent authority.
+- **Lead:** preserve [campaign dependencies](../bootstrap/verify/README.md):
+  Prepare before Controls and Recovery, checked generations before
+  Programs, and all required predecessors before Install. Retain transition
+  checks when sources change. No new installation/export capability is
+  part of A. If source pins change, review every affected embedding,
+  application, proof binding and checker dependency with its owner.
+
+**Ready to advance.** Require implemented positive and negative cases,
+reviewed profile limits, reproducible producer checks, a complete row
+inventory and explicit dispositions for failures and blockers. A blocker
+may leave a prototype experimental; proceed only with independent work
+that does not assume the blocked result. Do not mark the batch qualified
+or the work order accepted to clear a dependency. Keep the known-good
+route intact. Reapply these rules per architecture, not once per ISA family.
 
 **Verification procedure.** Follow [current development instructions](../DEVELOPMENT.md)
 and [reconstruction prerequisites](../bootstrap/verify/README.md), not
@@ -453,31 +729,46 @@ a specific blocker, not permission to bypass a gate.
 ## Persistent session prompt
 
 ```text
-Resume in the Trame repository root. Implement batch A
-of progress/CROSS-COMPILATION.md, then proceed to B when its dependencies
-are ready. This is an implementation request, not another design review.
+Resume in the Trame repository root. Implement progress/CROSS-COMPILATION.md
+proposal 2, starting with the first unfinished authorized batch. This is
+an implementation request, not another design review.
 First read AGENTS.md, AGENTS.override.md, START_HERE.md and DEVELOPMENT.md.
-Use the current Trame coordination tools and journal; verify the actual
-base, owners, active edits, reservations and tool availability. Preserve
-unrelated work. Do not take over an active writer's files or change the
-frozen design, checker, review evidence or release permissions.
+Read the proposal in full. Use current Trame coordination tools and the
+journal. Check local and upstream revisions, active writers, reservations,
+dependencies, trusted tools and available runners. Isolate work and resolve
+ownership before editing. Preserve unrelated work, frozen design, old
+profiles, Windows behavior, WinBuildV1, replay and review authority.
 
-Start with the existing ordered halve + choose case. Trace the development
-build, shell, native lowering, adapters and replay. Implement the smallest
-Trame-only path from the Windows x64 host to linux-x64-closed/1: a real
-standalone Linux ELF64 program returning 42, not a wrapped finite region.
-Preserve windows-x64, WinBuildV1, old tags and replay. Add the contract,
-refusals, fault/return distinction, product binding and applicable C01–C12
-regressions in the same batch. Do not claim GNU, musl or host support.
+For A, trace the ordered halve + choose case from command and descriptor
+through native lowering, packaging, check and replay. Implement a Trame-only
+Windows x64 to linux-x64-c/1 standalone ELF64 returning 42, not a wrapped
+region. Use the section 5 operation matrix and section 8 integration
+checklist. Build the differential campaign, private development group and
+explicit Linux runner interface in A. For B reuse them for
+linux-arm64-c/1. Continue C and D as dependencies and authority permit.
 
-Finish independent edits before verification. Freeze inputs, use the repo
-campaign and isolated checks, collect failures, batch fixes and replay the
-exact integrated outputs. Keep producer, independent checker, actual Linux
-execution and release claims separate. If a runner or independent owner is
-missing, complete authorized producer work and record the precise missing
-evidence. Never invent results or use a retired toolchain. Follow owner
-rules for evidence, cleanup, focused commits, normal push and upstream
-verification. Report what actually works, what remains blocked and the
-next concrete step. Continue authorized work without waiting for routine
-engineering decisions.
+For EVERY target and feature implement tests alongside the backend, never
+as a later phase. Freeze a per-profile inventory covering C01–C18 as
+applicable, new operations and ABI boundaries, negative cases and harness
+failures. Follow section 7: final-byte checks, independent instruction
+semantics, external execution, full platform tests and native qualification.
+Compare each target to portable semantics, not x64 or majority vote.
+Keep logical results separate from observable process status. Test the
+successful 5 versus fault 5 collision and the choose coverage refusal.
+Do not use another binary, test or architecture to fill an evidence gap.
+
+Keep the checker and its verdicts under independent ownership. Supply only
+the authorized contract, public vectors and sealed subjects. Use available
+approved runners only; no provisioning, uploads, remote runs or new CI
+without permission. No automated visual checks. Missing tools, owner,
+proof or hardware mean PENDING, not PASS or N/A. Continue unblocked work.
+
+Finish independent edits and regressions before testing. Freeze complete
+inputs. Use the current repo campaign, isolated checks and logs, join all
+jobs, diagnose failures, batch fixes and replay exact final artifacts.
+Report each profile's build, replay, L1–L5 and independent status with
+evidence, blockers and next action. Never claim native performance from
+emulation or release from tests. Follow repo rules for checkpoints,
+cleanup, focused commits, normal push and upstream verification. Continue
+authorized work without waiting for routine engineering decisions.
 ```
