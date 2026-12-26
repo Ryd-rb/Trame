@@ -108,6 +108,20 @@ KIT\bin\focus.exe program.trame --account product --limits binary.trc > account.
 KIT\bin\focus.exe program.trame --account product --limits binary.trc --check account.trc
 ```
 
+For a checked ordinary Windows x64 console product, you can first draft
+the version 2 policy with exact observed byte counts and the fixed direct
+imports. Use the trusted export manifest pin, not a local guess:
+
+```text
+KIT\bin\focus.exe program.trame --suggest-binary product PIN > observed.trc
+KIT\bin\focus.exe program.trame --suggest-binary product PIN --check observed.trc
+```
+
+Review this baseline against your own ceilings and required imports before
+saving an approved policy. Never automatically replace the old limits with
+new measurements. The draft's `--check` only confirms its bytes. Use the
+separate `--account` command with your approved limits to enforce them.
+
 The caps are for the complete executable, all mapped native sites, and
 all other file bytes (including headers, adapters and padding). Function
 caps apply to their mapped sites. Check the report before distribution:
