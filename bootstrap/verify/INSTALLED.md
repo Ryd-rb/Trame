@@ -65,6 +65,16 @@ whole-program budget. Its `imports` list must allow the procedure names
 crossing module boundaries. Unlike a single-library plan, a bundle plan
 pins the exact policy bytes. A source budget is not a binary size limit.
 
+For per-function rules, change the source policy format to
+`trame.library-limits/2` and add a required `procedures` list.
+Each row is `[Module function maxSourceBytes [callees ...] [operations ...]]`.
+Give exactly one row per emitted definition (not import) in output order.
+The byte cap covers the original declaration, including brackets. Require
+distinct direct call and spawn names in first-seen order across all blocks.
+The operation allowlist includes terminators and applies only to that
+function. All global limits still apply. Read `spans` in the projection
+or bundle report to review these details.
+
 ## Executable size policy
 
 For a composed procedure program `program.trame`, use the Windows x64

@@ -49,6 +49,32 @@ All fields are required. `maxBytes` caps emitted **source** including its envelo
 
 Keep the limits file under the same change control as the caller. Limits filter an exact plan without changing its bytes. Supply them again when materializing; a plan alone does **not** bind a policy, an external provider's internals or another module. Apply limits independently to each provider and inspect the combined checked product.
 
+### Pin the provider, calls and budget of each function
+
+A global allowlist does not distinguish an ordinary arithmetic helper from its caller. Use `trame.library-limits/2` when you also need an **exact ordered roster** and separate constraints for each emitted function. Version 1 remains valid without the new field. Both versions use the same commands and output formats.
+
+Save this as `rules.trc` for the invoice bundle below. These caps match the current declaration sizes exactly; even whitespace inside the declaration counts.
+
+```text
+!1 (format trame.library-limits/2 maxBytes 4096 maxFunctions 6 imports [ceil_div checked_add checked_mul quote] exclude [isqrt] operations [add and call cast div eq if le mul rem ret select] procedures [
+  [Numbers checked_add 413 [] [add cast if le ret]]
+  [Numbers checked_mul 417 [] [cast if le mul ret]]
+  [Numbers div_rem 340 [] [div eq if rem ret]]
+  [Numbers ceil_div 404 [div_rem] [add call eq if ret select]]
+  [Shipment quote 490 [ceil_div checked_mul checked_add] [and call cast ret select]]
+  [Invoice invoice 427 [quote checked_mul] [and call cast eq ret select]]
+])
+```
+
+Each row is `[Module function maxSourceBytes [calls ...] [operations ...]]`. Require exactly one row for each function in final declaration order, providers before the caller. For a single source, list only retained **definitions** in original order. An import is not a definition. All global caps, exclusions and allowlists still apply.
+
+* The case-sensitive module and function name must match. A path, alias or ordinal is not a module identity. Names do not authenticate a source: independently bind the reviewed source and plan pins as usual.
+* The inclusive byte cap is for the original function, from its opening bracket through its closing bracket. Compute it as `end − start` in the corresponding report. It excludes the enclosing module, separators, imports and compiled bytes. Keep the global source and final executable caps too.
+* List the **distinct direct** call and spawn names in first appearance order across every block, without transitive dependencies. For example, `invoice` needs `quote` and `checked_mul` but not `div_rem`. The latter still needs its own row.
+* The local operation list is an allowlist of distinct identifiers. Include terminators. Giving `mul` to `checked_mul` does not permit it in `invoice`. A broader list is not a requirement to use every operation. This does not distinguish types, literal operands, call counts or runtime behavior.
+
+Use the same file with `--limits rules.trc` at planning, emission and checking. A bundle plan binds this file's bytes. A single-source plan does **not**: a policy rechecks that projection without changing its bytes. For the single-source freight example, use the four Numbers rows and no other rows with the earlier global limits. No declaration may silently inherit another function's rule.
+
 ## Compose a whole procedure program
 
 Use `--bundle` when the caller has a single entry and all selected imports have explicit procedure providers. Give **only** the providers you want, dependencies first. The client comes first on the command line but is processed as the final consumer. No path is taken from a plan. Example from the checkout root with the [invoice](../bootstrap/verify/cases/invoice.trame) and [shipment](../progress/provisional/self-host/compiler-01/work/cases/native/freight.trame) clients; save this as `budget.trc`:
