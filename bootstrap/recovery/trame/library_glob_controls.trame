@@ -1,0 +1,244 @@
+!s2 (name RecoveryLibraryGlobControls decls [
+ [fn r_gb_cost v [m n model:m] [
+  [r_t_result model 3 0 0] [if [either [eq m r_none] [eq n r_none]] [[ret]]]
+  [let a [add m 1]] [let b [add n 1]] [if [gt a [div r_none b]] [[ret]]]
+  [r_t_result model 0 [mul a b] 0] [ret]
+ ]]
+ [fn r_gb_atom v [pattern:m m at model:m] [
+  [r_t_result model 0 0 at] [if [ge at m] [[ret]]] [let byte [get8 pattern at]]
+  [if [either [eq byte 45] [eq byte 93]] [[ret]]]
+  [if [eq byte 92] [
+   [if [ge [add at 1] m] [[ret]]] [r_t_result model 1 [get8 pattern [add at 1]] [add at 2]]
+  ] [[r_t_result model 1 byte [add at 1]]]]
+  [ret]
+ ]]
+ [fn r_gb_class v [pattern:m m start members:m atom:m model:m] [
+  [r_t_result model 0 start 0] [for byte 0 256 [[put8 members byte 0]]]
+  [let at [add start 1]] [let negate -] [if [both [lt at m] [eq [get8 pattern at] 33]] [[set negate +] [set at [add at 1]]]]
+  [let items 0]
+  [while [lt at m] [
+   [if [eq [get8 pattern at] 93] [
+    [if [eq items 0] [[ret]]] [r_t_result model 1 [add at 1] [r_l_b negate]] [ret]
+   ]]
+   [r_gb_atom pattern m at atom] [if [eq [get64 atom 0] 0] [[ret]]]
+   [let low [get64 atom 8]] [set at [get64 atom 16]] [let high low]
+   [if [both [lt at m] [eq [get8 pattern at] 45]] [
+    [r_gb_atom pattern m [add at 1] atom] [if [eq [get64 atom 0] 0] [[ret]]] [set high [get64 atom 8]] [set at [get64 atom 16]]
+    [if [gt low high] [[ret]]]
+   ]]
+   [for byte low [add high 1] [[put8 members byte 1]]] [set items [add items 1]]
+  ]] [ret]
+ ]]
+ [fn r_gb_parse v [pattern:m m tokens:m atom:m temporary:m model:m] [
+  [r_t_result model 1 m 0] [let at 0] [let count 0]
+  [while [lt at m] [
+   [let start at] [let byte [get8 pattern at]] [let offset [mul count 264]] [let kind 0] [let literal byte] [set at [add at 1]]
+   [if [eq byte 92] [
+    [if [eq at m] [[r_t_result model 0 start count] [ret]]] [set literal [get8 pattern at]] [set at [add at 1]]
+   ]]
+   [if [eq byte 63] [[set kind 1]]] [if [eq byte 42] [[set kind 2]]]
+   [if [eq byte 91] [
+    [let members [slice tokens [add offset 8] 256]] [r_gb_class pattern m start members atom temporary] [drop members]
+    [if [eq [get64 temporary 0] 0] [[r_t_result model 0 start count] [ret]]]
+    [set kind [add 3 [get64 temporary 16]]] [set at [get64 temporary 8]]
+   ]]
+   [put64 tokens offset kind] [if [eq kind 0] [[put8 tokens [add offset 8] literal]]]
+   [set count [add count 1]]
+  ]] [put64 model 16 count] [ret]
+ ]]
+ [fn r_gb_dp b [tokens:m count input:m n path:b rows:m] [
+  [let previous [slice rows 0 [add n 1]]] [let current [slice rows 2049 [add n 1]]]
+  [for at 0 [add n 1] [[put8 previous at 0]]] [put8 previous 0 1]
+  [for token 0 count [
+   [let offset [mul token 264]] [let kind [get64 tokens offset]]
+   [put8 current 0 [select [eq kind 2] [get8 previous 0] 0]]
+   [for at 1 [add n 1] [
+    [let byte [get8 input [sub at 1]]] [let wildcard [not [both path [eq byte 47]]]] [let matched -]
+    [if [eq kind 0] [[set matched [eq [get8 tokens [add offset 8]] byte]]]]
+    [if [eq kind 1] [[set matched wildcard]]]
+    [if [ge kind 3] [[set matched [both wildcard [select [eq kind 3] [ne [get8 tokens [add [add offset 8] byte]] 0] [eq [get8 tokens [add [add offset 8] byte]] 0]]]]]]
+    [let value [both [ne [get8 previous [sub at 1]] 0] matched]]
+    [if [eq kind 2] [[set value [either [ne [get8 previous at] 0] [both [ne [get8 current [sub at 1]] 0] wildcard]]]]]
+    [put8 current at [r_l_b value]]
+   ]]
+   [let swap previous] [set previous current] [set current swap]
+  ]]
+  [let matched [ne [get8 previous n] 0]] [drop previous] [drop current] [return matched]
+ ]]
+ [fn r_gb_model v [pattern:m m input:m n path:b budget tokens:m rows:m atom:m temporary:m model:m] [
+  [r_gb_cost m n model] [if [ne [get64 model 0] 0] [[put64 model 8 0] [ret]]]
+  [if [gt [get64 model 8] budget] [[r_t_result model 2 0 0] [ret]]]
+  [r_gb_parse pattern m tokens atom temporary model] [if [eq [get64 model 0] 0] [[r_t_result model 4 0 0] [ret]]]
+  [let count [get64 model 16]] [let matched [r_gb_dp tokens count input n path rows]] [r_t_result model 0 [r_l_b matched] 0] [ret]
+ ]]
+ [fn r_gb_validate v [s:m pattern_pointer pattern:m m tokens:m atom:m temporary:m model:m] [
+  [r_gb_parse pattern m tokens atom temporary model] [r_library_codec_load s pattern_pointer pattern m [ne m 0] -]
+  [r_l_in s 'glob_validate' 'pu' pattern_pointer m 0 0 0 0 0 0] [r_t_expect s 'bu' [get64 model 0] [get64 model 8] 0 0 nil pattern_pointer 0 0]
+  [if [eq m 0] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_gb_match_case v [s:m pattern_pointer input_pointer pattern:m m input:m n path:b budget tokens:m rows:m atom:m temporary:m model:m alias:b] [
+  [r_gb_model pattern m input n path budget tokens rows atom temporary model] [let status [get64 model 0]]
+  [r_library_codec_load s pattern_pointer pattern m [both [either [eq status 0] [eq status 4]] [ne m 0]] -]
+  [r_library_codec_load s input_pointer input n [both [eq status 0] [ne n 0]] -]
+  [r_l_in s 'glob_match' 'pupubu' pattern_pointer m [select alias pattern_pointer input_pointer] n [r_l_b path] budget 0 0]
+  [r_t_expect s 'sb' status [get64 model 8] 0 0 nil pattern_pointer 0 0]
+  [if [either [eq status 2] [eq status 3]] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_gb_pair v [s:m pattern_pointer input_pointer pattern:m m input:m n budgets:b tokens:m rows:m atom:m temporary:m model:m] [
+  [r_gb_validate s pattern_pointer pattern m tokens atom temporary model] [r_gb_cost m n model] [let cost [get64 model 8]]
+  [for path_case 0 2 [
+   [r_gb_match_case s pattern_pointer input_pointer pattern m input n [ne path_case 0] cost tokens rows atom temporary model -]
+   [if budgets [
+    [r_gb_match_case s pattern_pointer input_pointer pattern m input n [ne path_case 0] [sub cost 1] tokens rows atom temporary model -]
+    [r_gb_match_case s pattern_pointer input_pointer pattern m input n [ne path_case 0] r_none tokens rows atom temporary model -]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_gb_costs v [s:m pattern_pointer input_pointer model:m] [
+  [let c [getm [getm s 0] 0]] [let edges [r_l_list c '!1 [0 1 2 4294967294 4294967295 4294967296 9223372036854775806 9223372036854775807 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [for mi 0 11 [[for ni 0 11 [
+   [let m [r_l_at edges mi]] [let n [r_l_at edges ni]] [r_gb_cost m n model] [let status [get64 model 0]] [let cost [get64 model 8]]
+   [r_l_in s 'glob_cost' 'uu' m n 0 0 0 0 0 0] [r_t_expect s 'su' status cost 0 0 nil pattern_pointer 0 0] [r_t_noaccess s]
+   [if [either [ne status 0] [gt cost 1]] [
+    [r_l_access s pattern_pointer - -] [r_l_access s input_pointer - -]
+    [let budget r_none] [if [eq status 0] [[set budget [sub cost 1]]]]
+    [r_l_in s 'glob_match' 'pupubu' pattern_pointer m input_pointer n 1 budget 0 0]
+    [r_t_expect s 'sb' [select [eq status 0] 2 3] 0 0 0 nil pattern_pointer 0 0] [r_t_noaccess s]
+   ]]
+  ]]]] [drop edges] [ret]
+ ]]
+ [fn r_gb_quote_model u64 [input:m n output:m] [
+  [let at 0] [for index 0 n [
+   [let byte [get8 input index]] [if [either [either [eq byte 42] [eq byte 63]] [either [eq byte 91] [eq byte 92]]] [[put8 output at 92] [set at [add at 1]]]]
+   [put8 output at byte] [set at [add at 1]]
+  ]] [return at]
+ ]]
+ [fn r_gb_quote_case v [s:m pattern_pointer input_pointer output_pointer input:m n pattern:m tokens:m rows:m atom:m temporary:m model:m] [
+  [let required [r_gb_quote_model input n pattern]]
+  [let one_short 0] [if [ne required 0] [[set one_short [sub required 1]]]]
+  [for capacity_case 0 4 [
+   [let capacity [select [eq capacity_case 0] 0 [select [eq capacity_case 1] one_short [select [eq capacity_case 2] required r_none]]]]
+   [let short [lt capacity required]] [r_library_codec_load s input_pointer input n [ne n 0] -] [r_library_codec_load s output_pointer nil [select short 0 required] - [not short]]
+   [r_l_in s 'glob_quote' 'pupu' input_pointer n output_pointer capacity 0 0 0 0]
+   [r_t_expect s 'su' [select short 2 0] required 0 0 [select short nil pattern] output_pointer 0 [select short 0 required]]
+   [if [eq n 0] [[r_t_noaccess s]]]
+  ]]
+  [r_gb_pair s pattern_pointer input_pointer pattern required input n - tokens rows atom temporary model] [ret]
+ ]]
+ [fn r_gb_vectors v [s:m pattern_pointer input_pointer pattern:m input:m tokens:m rows:m atom:m temporary:m model:m] [
+  [let c [getm [getm s 0] 0]] [let patterns [r_parse_data c '!1 [\'\' \'a\' \'b\' \'?\' \'*\' \'**\' \'***\' \'a*\' \'*a\' \'*a*\' \'a?\' \'?a\' \'??\' \'a*b\' \'a**b\' \'*a*b*c\' \'*a*b*a\' \'a*b*c*d\' \'a*b?c\' \'*ab*ab\' \'*a?b*ab\' \'a/**/b\' \'*/a\' \'a/*\' \'/\' \'\\\\/\' \'\\\\\\\\\' \'\\\\*\' \'\\\\?\' \'\\\\[\' \']\' \'a\\\\\' \'[\' \'[]\' \'[!]\' \'[-]\' \'[a-]\' \'[b-a]\' \'[a-b-c]\' \'[a-bc-d]\' \'[!!]\' \'[\\\\-\\\\]]\' \'[[]\' \'[a-z]\' \'[!a-z]\' \'[^]\' \'[^a]\' \'[!?*]\' \'[\\\\/]\' \'[!/]\' \'[a/]\' \'[/-a]\' \'[\\\\--0]\' \'[\\\\]-a]\' \'[a-\\\\]]\' \'[\\\\\\\\]\' \'[a\\\\\' \'[[a]\' \'[]a]\' \'\\\\[a]\' \'a\\\\b\' \'\\\\a\' \'\\\\\\\\\\\\\' \'?/?\' \'*/*\' \'**/a\' \'a*b*c*d*e*f*g*h\']' 0]] [let inputs [r_parse_data c '!1 [\'\' \'a\' \'b\' \'ab\' \'aa\' \'aaa\' \'aba\' \'abab\' \'abc\' \'/\' \'a/b\' \'a//b\' \'a/x/b\' \'a/x/y/b\' \'.\' \'[\' \']\' \'!\' \'?\' \'*\' \'-\' \'\\\\\' \'abacaba\' \'abcdefgh\' \'axbyczdwexfygzh\']' 0]]
+  [for pi 0 [r_node_get patterns [r_root patterns] 48] [
+   [let pat [r_text patterns [r_child patterns [r_root patterns] pi]]] [copy pattern 0 pat 0 [len pat]]
+   [for ni 0 [r_node_get inputs [r_root inputs] 48] [
+    [let text [r_text inputs [r_child inputs [r_root inputs] ni]]] [copy input 0 text 0 [len text]]
+    [r_gb_pair s pattern_pointer input_pointer pattern [len pat] input [len text] [eq [rem ni 11] 0] tokens rows atom temporary model]
+   ]]
+  ]] [r_parser_drop patterns] [r_parser_drop inputs] [ret]
+ ]]
+ [fn r_gb_enumerate v [s:m pattern_pointer input_pointer pattern:m input:m tokens:m rows:m atom:m temporary:m model:m] [
+  [let pattern_count 1]
+  [for m 0 4 [
+   [for pc 0 pattern_count [
+    [let code pc] [for at 0 m [[put8 pattern at [select [eq [rem code 3] 0] 97 [select [eq [rem code 3] 1] 63 42]]] [set code [div code 3]]]]
+    [let input_count 1]
+    [for n 0 4 [
+     [for nc 0 input_count [
+      [let text_code nc] [for at 0 n [[put8 input at [select [eq [rem text_code 3] 0] 97 [select [eq [rem text_code 3] 1] 98 47]]] [set text_code [div text_code 3]]]]
+      [r_gb_pair s pattern_pointer input_pointer pattern m input n - tokens rows atom temporary model]
+     ]]
+     [set input_count [mul input_count 3]]
+    ]]
+   ]]
+   [set pattern_count [mul pattern_count 3]]
+  ]] [ret]
+ ]]
+ [fn r_gb_class_atom u64 [pattern:m at byte] [
+  [let next at]
+  [if [either [either [eq byte 45] [eq byte 93]] [either [eq byte 92] [eq byte 33]]] [[put8 pattern next 92] [set next [add next 1]]]]
+  [put8 pattern next byte] [return [add next 1]]
+ ]]
+ [fn r_gb_bytes v [s:m pattern_pointer input_pointer pattern:m input:m tokens:m rows:m atom:m temporary:m model:m] [
+  [for byte 0 256 [
+   [put8 input 0 byte] [let m 0]
+   [if [either [either [eq byte 42] [eq byte 63]] [either [eq byte 91] [eq byte 92]]] [[put8 pattern 0 92] [set m 1]]]
+   [put8 pattern m byte] [set m [add m 1]] [r_gb_pair s pattern_pointer input_pointer pattern m input 1 - tokens rows atom temporary model]
+   [put8 pattern 0 63] [r_gb_pair s pattern_pointer input_pointer pattern 1 input 1 - tokens rows atom temporary model]
+   [put8 pattern 0 42] [r_gb_pair s pattern_pointer input_pointer pattern 1 input 1 - tokens rows atom temporary model]
+   [put8 pattern 0 91] [set m [r_gb_class_atom pattern 1 byte]] [put8 pattern m 93] [set m [add m 1]]
+   [r_gb_pair s pattern_pointer input_pointer pattern m input 1 - tokens rows atom temporary model]
+  ]]
+  [let c [getm [getm s 0] 0]] [let edges [r_l_list c '!1 [0 47 93 128 255]']]
+  [for li 0 5 [[for hi 0 5 [[for neg 0 2 [
+   [let low [r_l_at edges li]] [let high [r_l_at edges hi]] [put8 pattern 0 91] [let m 1]
+   [if [ne neg 0] [[put8 pattern m 33] [set m [add m 1]]]]
+   [set m [r_gb_class_atom pattern m low]] [put8 pattern m 45] [set m [r_gb_class_atom pattern [add m 1] high]] [put8 pattern m 93] [set m [add m 1]]
+   [r_gb_pair s pattern_pointer input_pointer pattern m input 0 - tokens rows atom temporary model]
+   [for vi 0 7 [
+    [let byte [select [lt vi 5] [r_l_at edges [rem vi 5]] [select [eq vi 5] low high]]]
+    [put8 input 0 byte] [r_gb_pair s pattern_pointer input_pointer pattern m input 1 - tokens rows atom temporary model]
+   ]]
+  ]]]]]] [drop edges] [ret]
+ ]]
+ [fn r_gb_quotes v [s:m pattern_pointer input_pointer output_pointer pattern:m input:m tokens:m rows:m atom:m temporary:m model:m] [
+  [for ncase 0 5 [
+   [let n [select [eq ncase 0] 0 [select [eq ncase 1] 1 [select [eq ncase 2] 4 [select [eq ncase 3] 31 256]]]]]
+   [for at 0 n [[put8 input at [select [eq ncase 4] at [select [eq [rem at 5] 0] 42 [select [eq [rem at 5] 1] 63 [select [eq [rem at 5] 2] 91 [select [eq [rem at 5] 3] 92 47]]]]]]]]
+   [r_gb_quote_case s pattern_pointer input_pointer output_pointer input n pattern tokens rows atom temporary model]
+  ]]
+  [for bad 0 2 [
+   [r_l_access s input_pointer - -] [r_l_access s output_pointer - -]
+   [r_l_in s 'glob_quote' 'pupu' input_pointer [select [eq bad 0] 9223372036854775808 r_none] output_pointer r_none 0 0 0 0]
+   [r_t_expect s 'su' 3 0 0 0 nil output_pointer 0 0] [r_t_noaccess s]
+  ]]
+  [copy pattern 0 'a?' 0 2] [for path_case 0 2 [[r_gb_match_case s pattern_pointer input_pointer pattern 2 pattern 2 [ne path_case 0] 9 tokens rows atom temporary model +]]]
+  [ret]
+ ]]
+ [fn r_gb_faults v [s:m pattern_pointer input_pointer output_pointer pattern:m input:m] [
+  [put8 pattern 0 97] [put8 input 0 97]
+  [for operation 0 3 [[for scenario 0 3 [
+   [r_library_codec_load s pattern_pointer pattern 1 + -] [r_library_codec_load s input_pointer input 1 + -] [r_library_codec_load s output_pointer nil 4 - +]
+   [let pointer [select [eq operation 2] input_pointer pattern_pointer]]
+   [if [eq scenario 0] [[r_l_access s pointer - -]]] [if [eq scenario 1] [[put8 [getm [r_l_region s pointer] 1] 8 0]]] [if [eq scenario 2] [[r_library_range_grant s pointer 0 0 + -]]]
+   [if [eq operation 0] [[r_l_in s 'glob_validate' 'pu' pattern_pointer 1 0 0 0 0 0 0]]]
+   [if [eq operation 1] [[r_l_in s 'glob_match' 'pupubu' pattern_pointer 1 input_pointer 1 0 4 0 0]]]
+   [if [eq operation 2] [[r_l_in s 'glob_quote' 'pupu' input_pointer 1 output_pointer 4 0 0 0 0]]]
+   [r_library_range_fault s]
+  ]]]]
+  [for scenario 0 3 [
+   [r_library_codec_load s pattern_pointer pattern 1 + -] [r_library_codec_load s input_pointer input 1 + -]
+   [if [eq scenario 0] [[r_l_access s input_pointer - -]]] [if [eq scenario 1] [[put8 [getm [r_l_region s input_pointer] 1] 8 0]]] [if [eq scenario 2] [[r_library_range_grant s input_pointer 0 0 + -]]]
+   [r_l_in s 'glob_match' 'pupubu' pattern_pointer 1 input_pointer 1 0 4 0 0] [r_library_range_fault s]
+  ]]
+  [for scenario 0 2 [
+   [r_library_codec_load s input_pointer input 1 + -] [r_library_codec_load s output_pointer nil 1 - +]
+   [if [eq scenario 0] [[r_l_access s output_pointer - -]] [[r_library_range_grant s output_pointer 0 0 - +]]]
+   [r_l_in s 'glob_quote' 'pupu' input_pointer 1 output_pointer 1 0 0 0 0] [r_library_range_fault s]
+  ]] [ret]
+ ]]
+ [fn r_gb_missing_atom v [s:m pattern_pointer input_pointer pattern:m input:m tokens:m rows:m atom:m temporary:m model:m] [
+  [let c [getm [getm s 0] 0]] [let cases [r_parse_data c '!1 [[91 92] [91 97 92] [91 97 45 92] [91 33] [91 97 45]]' 0]]
+  [for index 0 [r_node_get cases [r_root cases] 48] [
+   [let row [r_child cases [r_root cases] index]] [let m [r_node_get cases row 48]]
+   [for at 0 m [[put8 pattern at [r_uint cases [r_child cases row at]]]]]
+   [put8 input 0 97]
+   [r_gb_pair s pattern_pointer input_pointer pattern m input 0 + tokens rows atom temporary model]
+   [r_gb_pair s pattern_pointer input_pointer pattern m input 1 + tokens rows atom temporary model]
+  ]] [r_parser_drop cases] [ret]
+ ]]
+ [fn r_gb_model_controls v [c:m pattern:m input:m tokens:m rows:m atom:m temporary:m model:m] [
+  [copy pattern 0 'a*b?c' 0 5] [copy input 0 'axxbxc' 0 6] [r_gb_model pattern 5 input 6 - 42 tokens rows atom temporary model]
+  [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] 1]] r_internal 0 0 'independent anchored glob DP anchor differs']
+  [copy pattern 0 '*' 0 1] [copy input 0 'a/b' 0 3] [r_gb_model pattern 1 input 3 + 8 tokens rows atom temporary model]
+  [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] 0]] r_internal 0 0 'independent glob path anchor differs'] [ret]
+ ]]
+ [fn r_library_glob v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'bytes/glob.trame\']']] [r_t_contracts owner] [r_a_standalone owner] [let s [r_t_session owner 'bytes/glob.trame']]
+  [let pattern_pointer [r_l_words s 256 + 0]] [let input_pointer [r_l_words s 256 + 0]] [let output_pointer [r_l_words s 512 - 0]]
+  [let pattern [r_alloc c 4096]] [let input [r_alloc c 4096]] [let tokens [r_alloc c 540672]] [let rows [r_alloc c 4098]] [let atom [r_alloc c 24]] [let temporary [r_alloc c 24]] [let model [r_alloc c 24]]
+  [r_gb_model_controls c pattern input tokens rows atom temporary model] [r_gb_costs s pattern_pointer input_pointer model]
+  [r_gb_vectors s pattern_pointer input_pointer pattern input tokens rows atom temporary model] [r_gb_enumerate s pattern_pointer input_pointer pattern input tokens rows atom temporary model]
+  [r_gb_missing_atom s pattern_pointer input_pointer pattern input tokens rows atom temporary model]
+  [r_gb_bytes s pattern_pointer input_pointer pattern input tokens rows atom temporary model] [r_gb_quotes s pattern_pointer input_pointer output_pointer pattern input tokens rows atom temporary model] [r_gb_faults s pattern_pointer input_pointer output_pointer pattern input]
+  [r_t_report owner 'glob-controls'] [drop pattern] [drop input] [drop tokens] [drop rows] [drop atom] [drop temporary] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

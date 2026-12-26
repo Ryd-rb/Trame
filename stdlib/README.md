@@ -11,6 +11,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [zlib and gzip](compression/FRAMES.md) | Incremental CRC-32 and Adler-32, checksum combination, header inspection, bounded member readers and writers | [checksums](compression/checksum.trame), [pack](compression/pack.trame), [unpack](compression/unpack.trame) |
 | [Raw DEFLATE](compression/README.md) | Stored and fixed-code encoding, stored/fixed/dynamic decoding with bounded output | [deflate](compression/deflate.trame), [inflate](compression/inflate.trame) |
 | [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
+| [Byte glob](bytes/GLOB.md) | Validated wildcard and class matching, slash policy, literal quoting, explicit work budget | [glob](bytes/glob.trame) |
 | [Literal patterns and fields](bytes/PATTERN.md) | Linear matching with an explicit overlap policy, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
 | [URI references](identifiers/URI.md) | Borrowed components, checked authorities, port conversion and query fields | [URI](identifiers/uri.trame) |
 | [Address values](identifiers/ADDRESS.md) | Strict IPv4 and IPv6, compressed and mapped text, network ranges and common prefixes | [IPv4](identifiers/ipv4.trame), [IPv6](identifiers/ipv6.trame), [prefixes](identifiers/network.trame) |
@@ -21,6 +22,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [XML text](records/XML.md) | XML characters, text and attribute escaping, single-level references | [XML](records/xml.trame) |
 | [JSON](records/JSON.md) | Strict strings, exact token spans, nonrecursive document grammar with caller stack | [string](records/string.trame), [token](records/token.trame), [document](records/json.trame) |
 | [CSV fields](records/README.md) | Borrowed field scan, CRLF boundaries, doubled quotes, exact sizing, encode and decode | [CSV](records/csv.trame) |
+| [Scalar spans](text/RUNES.md) | UTF-8 fields, whitespace, slicing, trimming, padding and scalar reversal | [runes](text/runes.trame) |
 | [Text](text/README.md) | Strict UTF-8 and UTF-16, resumable conversion, signed and unsigned integers in bases 2–36 | [UTF-8](text/utf8.trame), [UTF-16](text/utf16.trame), [convert](text/transcode.trame), [unsigned](text/integer.trame), [signed](text/signed.trame) |
 | [Reproducible sampling](random/README.md) | Explicit PCG streams, jump ahead, bounded draws and resumable shuffle | [generator](random/pcg.trame), [sampling](random/sample.trame) |
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
