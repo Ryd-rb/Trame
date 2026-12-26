@@ -133,7 +133,7 @@
     [if [t_eq layer 'L3'] [[return values]]]
     [return [j_a [t_triple [j_compact '!1 [0 0 0]'] values values]]]
   ]]
-  [fn xc_wasm_harness v [closed:m streams:m scans:m winarm:m apple:m core:m] [
+  [fn xc_wasm_harness m [closed:m streams:m scans:m winarm:m apple:m core:m] [
     [let ticket [t_hash 'control-only:wasm32-c/1:L3']]
     [let profile [xc_selected core xc_wasm_name]]
     [let runner [xc_demo_runner profile ticket]] [let pin [t_hash [j_encode runner]]]
@@ -199,6 +199,7 @@
       [let pending [v_words 'L1 L2 L5 coverage independent release']]
       [for k 0 [len pending] [[s_expect summary [getm pending k] 'PENDING']]]
     ]]
+    [let retained [j_clone data]]
     [let items [j_list data 'requests']] [putm items 17 [getm items 16]]
     [let mixed [attempt [xc_modules closed streams scans winarm apple core data bound] errors]]
     [test_denied errors 'same engine' 'wrong runner set order']
@@ -215,5 +216,6 @@
     [test_denied errors 'module pooling' 'cannot pool evidence']
     [attempt [xc_obligation choose [v_words 'entry unmodeled'] choose [t_one 'entry']] errors]
     [test_denied errors 'unknown form' 'PENDING obligation unmodeled']
+    [return [j_list retained 'requests']]
   ]]
 ])

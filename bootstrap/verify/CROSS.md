@@ -347,3 +347,45 @@ sites, the shared Windows x64 body and map, fresh check, replay and C0
 repeat. Reject foreign, missing, duplicate and malformed roles, closed
 selection and stale binding. Collection recomputes `cross/host.trc`.
 A matching probe is not a native self-build or an independent verdict.
+
+## Closed WASI command components
+
+[wasip2.trc](wasip2.trc) selects the same 48 closed references. Pin
+`cross/wasip2.trc` (trame.wasi-subjects/1). Keep command products under
+`cross/wasip2/products` separate from core products. Verify all
+[members](../../progress/provisional/self-host/compiler-01/work/WASI.md),
+repeats and replay after transfer. Run only sealed positives and modeled
+faults. Use individual `Cross`, or `trame.cross-set/7` with the 18
+version-6 requests followed by wasm32-p2-c/1 L3 and L4 respectively.
+
+Use `trame.wasi-runner/1` and `trame.wasi-observations/1`. Machine 13,
+isa wasm32, cpu wasm32-core-v1, ABI wasi-cli-0.2.0, kernel no-kernel,
+page 65536. The extra runner field `grants` must be `none`. Reject any
+component imports. Use the same time and memory limits as the core
+profile. Stdout and stderr are both empty. Bind the exact runtime,
+adapter, empty grants, validation and environment. Keep traps, diagnostic
+output, signals, incompatible interfaces and host failures distinct
+from a completed command.
+
+* L3: wasmtime-component, component/1. Kind invoke. With an empty linker,
+  instantiate a fresh component and call the versioned command export.
+  Use the closed row plus `exports`, recording [[0 0 0] [discriminant
+  value fault word ticks] [discriminant value fault word ticks]] per
+  [contract](../../progress/provisional/self-host/compiler-01/work/WASI.md#exports).
+  Status is the first discriminant.
+* L4: wasmtime-command, command-host/1. Kind exit. Use the closed row,
+  no exports, actual CLI exit 0 or 1. Require confirmation of the
+  command dispatch and clean engine termination. Never substitute the
+  discriminant observed in L3 for a measured exit.
+
+For the version 51.0.0 development adapters, bind the engine and its
+dependencies separately from the producer. The
+[component binding](https://github.com/bytecodealliance/wasmtime-py/blob/8202959f035a131d208b81ef1809e7c6347eee3c/wasmtime/component/_types.py#L659-L711)
+distinguishes the two unit cases with a tag. Follow the
+[command host](https://github.com/bytecodealliance/wasmtime/blob/32656dc4873fcec5c8662aa937bd01acda3b2e85/src/commands/run.rs#L817-L829)
+through its result handling, not a generic core function invocation.
+Keep cache and parallel compilation off, no inherited environment or
+directories for the component, and record the engine diagnostics.
+
+These check two interfaces, not two independent engines. Neither
+confers independent checking, native qualification or release.
