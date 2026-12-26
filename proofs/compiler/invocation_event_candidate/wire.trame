@@ -1,0 +1,98 @@
+!s2 (name InvocationWireSizeDiagnostics decls [
+ [fn r_iec_wire_add u64 [state:m a b] [
+  [r_need [getm state 0] [le a [sub r_none b]] r_unsupported 0 a 'diagnostic wire-size overflow'] [return [add a b]]
+ ]]
+ [fn r_iec_wire_atom u64 [state:m bytes:m] [
+  [let budget [getm state 3]] [let work [get64 budget 0]]
+  [r_need [getm state 0] [le [len bytes] [div work 2]] r_unsupported 0 [len bytes] 'diagnostic wire-size string work exhausted']
+  [put64 budget 0 [sub work [mul [len bytes] 2]]]
+  [let bare [gt [len bytes] 0]]
+  [if bare [
+   [set bare [r_initial [get8 bytes 0]]]
+   [for index 1 [len bytes] [[if [not [r_continued [get8 bytes index]]] [[set bare -]]]]]
+  ]]
+  [if bare [[return [len bytes]]]] [let size 2]
+  [for index 0 [len bytes] [
+   [let byte [get8 bytes index]] [let cost 1]
+   [if [either [eq byte 39] [either [eq byte 92] [either [eq byte 10] [either [eq byte 13] [eq byte 9]]]]] [[set cost 2]] [
+    [if [either [lt byte 32] [eq byte 127]] [[set cost [select [ge byte 16] 6 5]]]]
+   ]]
+   [set size [r_iec_wire_add state size cost]]
+  ]] [return size]
+ ]]
+ [fn r_iec_wire_count u64 [state:m parser:m node depth] [
+  [let c [getm state 0]] [let budget [getm state 3]] [let work [get64 budget 0]]
+  [r_need c [gt work 0] r_unsupported 0 node 'diagnostic wire-size work exhausted'] [put64 budget 0 [sub work 1]]
+  [let kind [r_node_get parser node 0]]
+  [if [eq kind r_string] [[return [r_iec_wire_atom state [r_node_payload parser node]]]]]
+  [if [eq kind r_unsigned] [
+   [let unsigned_value [r_node_get parser node 24]] [let digits 1]
+   [while [ge unsigned_value 10] [[set unsigned_value [div unsigned_value 10]] [set digits [add digits 1]]]] [return digits]
+  ]]
+  [if [either [eq kind r_boolean] [eq kind r_null]] [[return 1]]]
+  [r_need c [lt depth 128] r_unsupported 0 node 'diagnostic wire-size depth exhausted']
+  [r_need c [either [eq kind r_list] [eq kind r_record]] r_unsupported 0 node 'diagnostic wire-size unknown value']
+  [r_need c [le node [div [sub r_none depth] 128]] r_unsupported 0 node 'diagnostic memo identity overflow']
+  [let identity [add [mul node 128] depth]]
+  [let key [r_decimal c identity]] [putm state 4 key]
+  [let found [r_map_find c [getm state 1] key]] [drop key] [putm state 4 nil]
+  [if [ne found r_none] [[return found]]]
+  [let count [r_node_get parser node 48]] [let size 2]
+  [if [eq kind r_record] [[r_need c [eq [rem count 2] 0] r_unsupported 0 node 'diagnostic record has odd field count']]]
+  [if [gt count 0] [[set size [r_iec_wire_add state size [sub count 1]]]]]
+  [let child [r_node_get parser node 32]]
+  [for index 0 count [
+   [r_need c [ne child 0] r_unsupported 0 node 'diagnostic child chain is shorter than count']
+   [if [both [eq kind r_record] [eq [rem index 2] 0]] [[r_need c [eq [r_node_get parser child 0] r_string] r_unsupported 0 node 'diagnostic record key is not a string']]]
+   [set size [r_iec_wire_add state size [r_iec_wire_count state parser child [add depth 1]]]]
+   [set child [r_node_get parser child 56]]
+  ]]
+  [r_need c [eq child 0] r_unsupported 0 node 'diagnostic child chain is longer than count']
+  [if [both [lt [r_refvec_len [getm state 2]] 65536] [ne size r_none]] [
+   [let retained_key [r_decimal c identity]] [putm state 4 retained_key]
+   [r_refvec_push c [getm state 2] retained_key] [putm state 4 nil]
+   [let inserted [r_map_insert c [getm state 1] retained_key size]]
+   [r_need c inserted r_internal 0 node 'diagnostic memo unexpectedly duplicates a container']
+  ]] [return size]
+ ]]
+ [fn r_iec_wire_size u64 [q:m term] [
+  [let p [getm q 0]] [let c [getm p 0]] [let state [r_refs c 5]] [putm state 0 c]
+  [let caught [r_refs c 1]]
+  [let value [attempt [r_iec_wire_impl q term state] caught]]
+  [let failure [getm caught 0]] [drop caught]
+  [if [ne [getm state 2] nil] [
+   [let keys [getm state 2]]
+   [for index 0 [r_refvec_len keys] [[drop [r_refvec_get c keys index]]]] [r_refvec_drop keys]
+  ]]
+  [if [ne [getm state 1] nil] [[r_map_drop [getm state 1]]]]
+  [drop [getm state 3]] [drop [getm state 4]] [drop state]
+  [if [ne failure nil] [[raise failure]]] [return value]
+ ]]
+ [fn r_iec_wire_impl u64 [q:m term state:m] [
+  [let p [getm q 0]] [let c [getm p 0]]
+  [putm state 1 [r_map c 65536]] [putm state 2 [r_refvec c 0 65536]]
+  [putm state 3 [r_alloc c 8]] [put64 [getm state 3] 0 2000000]
+  [return [r_iec_wire_count state [getm p 1] term 0]]
+ ]]
+ [fn r_iec_pack_mark v [q:m phase:m term actual] [
+  [let p [getm q 0]] [let c [getm p 0]]
+  [r_write_text c 2 'invocation-event packaging phase='] [r_write_text c 2 phase]
+  [r_iec_diag_field c 'arenaNodes' [get64 [getm [getm p 1] 1] 16]]
+  [r_iec_diag_field c 'proofNodes' [r_p_count p [get64 [getm q 1] 0]]]
+  [r_iec_diag_field c 'selectorWorkLeft' [get64 [getm q 1] 16]]
+  [if [ne term 0] [
+   [let caught [r_refs c 1]] [let size [attempt [r_iec_wire_size q term] caught]]
+   [let failure [getm caught 0]] [drop caught]
+   [if [both [ne failure nil] [eq failure [getm c 3]]] [[raise failure]]]
+   [if [eq failure nil] [
+    [r_iec_diag_field c 'valueWireBytes' size]
+    [if [le size [sub r_none 3]] [[r_iec_diag_field c 'documentWireBytes' [add size 3]]] [[r_write_text c 2 ' documentWireBytes=overflow']]]
+   ] [
+    [if [ne failure [getm c 3]] [[drop [getm failure 0]] [drop failure]]]
+    [r_write_text c 2 ' wireBytes=unavailable']
+   ]]
+  ]]
+  [if [gt actual 0] [[r_iec_diag_field c 'actualSerializedBytes' actual]]]
+  [r_write_byte c 2 10] [r_need c [eq [os_flush 2] 0] r_io 0 0 'packaging diagnostic flush failed'] [ret]
+ ]]
+])
