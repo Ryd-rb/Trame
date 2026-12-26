@@ -1,0 +1,63 @@
+!s2 (name ArithmeticCommand decls [
+ [fn ao_argument u64 [c:m text:m] [
+  [r_need c [both [gt [len text] 0] [le [len text] 10]] r_invalid 0 0 'shard index is not a bounded canonical decimal']
+  [r_need c [either [eq [len text] 1] [ne [get8 text 0] 48]] r_invalid 0 0 'shard index has leading zeros']
+  [let value 0]
+  [for i 0 [len text] [
+   [let byte [get8 text i]] [r_need c [both [ge byte 48] [le byte 57]] r_invalid 0 i 'shard index contains a nondigit']
+   [set value [add [mul value 10] [sub byte 48]]]
+   [r_need c [le value 65536] r_invalid 0 i 'shard index exceeds the catalog bound']
+  ]]
+  [return value]
+ ]]
+ [fn ao_result v [c:m status:m stats:m first nodes controls] [
+  [r_write_text c 1 '!1 (arithmetic-sites '] [r_write_nat c 1 [get64 stats 0]]
+  [r_write_text c 1 ' controls '] [r_write_nat c 1 controls]
+  [r_write_text c 1 ' count '] [r_write_nat c 1 [get64 stats 24]] [r_write_text c 1 ' excluded-division-sites ']
+  [r_write_nat c 1 [get64 stats 16]] [r_write_text c 1 ' first '] [r_write_nat c 1 first]
+  [r_write_text c 1 ' format trame.arithmetic-result/1 function-safety unproved nodes '] [r_write_nat c 1 nodes]
+  [r_write_text c 1 ' released ~ semantic-bridges unproved shape-count '] [r_write_nat c 1 [get64 stats 8]]
+  [r_write_text c 1 ' status '] [r_write_text c 1 status] [r_write_text c 1 ')\n'] [ret]
+ ]]
+ [fn ao_command u64 [c:m] [
+  [r_need c [eq [os_argc] 6] r_invalid 0 0 'usage: arithmetic_obligations generate|compare|check|controls compiler.trc OUT FIRST COUNT']
+  [let mode [os_arg 1]] [let make [r_bytes_equal mode 'generate']] [let compare_only [r_bytes_equal mode 'compare']]
+  [let controls [r_bytes_equal mode 'controls']]
+  [r_need c [either make [either compare_only [either controls [r_bytes_equal mode 'check']]]] r_invalid 0 0 'unknown arithmetic command']
+  [let manifest [os_arg 2]] [let destination [os_arg 3]] [let first [ao_argument c [os_arg 4]]] [let count [ao_argument c [os_arg 5]]]
+  [let bundle [ao_prepare c manifest [os_arg 0] first count [not make]]] [let nodes 0]
+  [if make [
+   [r_fresh_directory c destination]
+   [for index 0 9 [
+    [let path [r_path_join c destination [ao_filename index]]] [let raw [getm [getm bundle 1] index]]
+    [r_file_write c path raw] [let written [r_file_read c path 4194304]] [ao_equal c raw written 'generated arithmetic file reread differs']
+    [drop written] [drop path]
+   ]]
+   [ao_members c destination -] [ao_revalidate [getm bundle 0]]
+   [ao_result c 'generated-unproved' [getm bundle 2] first 0 0]
+  ] [
+   [let selected [ao_compare_bundle c bundle destination [not compare_only]]]
+   [if [not compare_only] [[set nodes [select controls [ao_controls c bundle selected] [ao_verify_candidate c bundle selected]]]]]
+   [ao_revalidate [getm bundle 0]] [ao_revalidate selected] [ao_members c destination [not compare_only]]
+   [ao_result c [select compare_only 'regenerated-unproved' 'local-shard-checked'] [getm bundle 2] first nodes [select controls 14 0]]
+   [ao_inputs_drop selected]
+  ]]
+  [ao_bundle_drop bundle] [return 0]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [r_refs c 1]] [let code [attempt [ao_command c] caught]]
+  [let problem [getm caught 0]]
+  [if [ne problem nil] [
+   [if [r_m1_problem problem] [
+    [set code [get64 [getm problem 0] 0]]
+    [r_write_text c 2 '!1 (code '] [r_write_quoted c 2 [getm problem 1]]
+    [r_write_text c 2 ' format trame.arithmetic-failure/1 message '] [r_write_quoted c 2 [getm problem 2]]
+    [r_write_text c 2 ' released ~ status '] [r_write_text c 2 [select [eq code 4] 'reject' 'unresolved']] [r_write_text c 2 ')\n']
+   ] [
+    [r_report c problem]
+   ]]
+  ]]
+  [if [not [both [eq [os_flush 1] 0] [eq [os_flush 2] 0]]] [[return 6]]]
+  [drop caught] [return code]
+ ]]
+])

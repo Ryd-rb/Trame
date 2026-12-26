@@ -1,0 +1,93 @@
+!s2 (name GuardObligationExpressions decls [
+ [fn gd_root m [state:m bank bi local type definition instruction:m] [
+  [let c [getm state 0]] [let roots [getm state 3]] [let key [gd_key c bank local]] [let map [getm state 4]]
+  [let found [r_map_find c map key]]
+  [if [ne found r_none] [
+   [let fields [getm [r_refvec_get c roots found] 0]] [r_need c [eq [get64 fields 24] type] r_internal 0 local 'one source local acquired different scalar sorts']
+   [drop key] [return [gd_projection state found]]
+  ]]
+  [if [ge [r_refvec_len roots] gd_root_limit] [[drop key] [gd_open state 'root-variable-capacity']]]
+  [if [not [r_type_scalar type]] [[drop key] [gd_open state 'non-scalar-relevant-value']]]
+  [let fields [r_alloc c 56]] [put64 fields 0 bank] [put64 fields 8 bi] [put64 fields 16 local] [put64 fields 24 type] [put64 fields 32 definition]
+  [if [eq definition r_none] [
+   [let block [r_block [getm state 1] [getm state 2] bi]] [let parser [getm [getm state 2] 5]] [let node [get64 [getm block 0] r_block_node]]
+   [put64 fields 40 [r_node_get parser node 8]] [put64 fields 48 [r_node_get parser node 16]]
+  ] [[put64 fields 40 [get64 [getm instruction 0] r_ins_begin]] [put64 fields 48 [get64 [getm instruction 0] r_ins_end]]]]
+  [let row [r_refs c 2]] [putm row 0 fields] [putm row 1 key] [set found [r_refvec_len roots]]
+  [let added [r_map_insert c map key found]] [r_refvec_push c roots row] [return [gd_projection state found]]
+ ]]
+ [fn gd_operand m [state:m bank bi limit operands:m at depth] [
+  [gd_tick state] [if [gt depth 24] [[gd_open state 'def-use-depth-capacity']]]
+  [let c [getm state 0]] [let type [get64 operands at]] [let local [get64 operands [add at 8]]]
+  [if [ne local r_none] [[return [gd_local state bank bi limit local type [add depth 1]]]]]
+  [if [eq type 1] [[return [gd_copy c [select [eq [get64 operands [add at 16]] 0] '-' '+']]]]]
+  [if [not [r_type_scalar type]] [[gd_open state 'non-scalar-relevant-literal']]]
+  [let digits [so_literal_decimal c operands at]] [let out [gd_z state digits]] [drop digits] [return out]
+ ]]
+ [fn gd_local m [state:m bank bi limit local type depth] [
+  [gd_tick state] [if [gt depth 24] [[gd_open state 'def-use-depth-capacity']]]
+  [let c [getm state 0]] [let block [r_block [getm state 1] [getm state 2] bi]] [let parameters [getm block 2]]
+  [if [lt local [div [len parameters] 8]] [
+   [r_need c [eq type [get64 parameters [mul local 8]]] r_internal 0 local 'block parameter type differs from operand']
+   [return [gd_root state bank bi local type r_none nil]]
+  ]]
+  [let instructions [getm block 3]] [let definition r_none]
+  [for index 0 limit [
+   [gd_tick state] [let instruction [r_refvec_get c instructions index]] [let h [getm instruction 0]] [let first [get64 h r_ins_destination]]
+   [if [ge local first] [[if [lt [sub local first] [get64 h r_ins_results]] [[set definition index] [break]]]]]
+  ]]
+  [r_need c [ne definition r_none] r_internal 0 local 'local definition is not before its use']
+  [let instruction [r_refvec_get c instructions definition]] [let h [getm instruction 0]] [let opcode [get64 h r_ins_opcode]] [let operands [getm instruction 3]]
+  [r_need c [eq type [get64 [getm instruction 2] [mul [sub local [get64 h r_ins_destination]] 8]]] r_internal 0 local 'result type differs from operand']
+  [gd_trace state bank bi local definition instruction]
+  [if [eq opcode 29] [[return [gd_operand state bank bi definition operands 0 [add depth 1]]]]]
+  [if [eq opcode 26] [
+   [put64 [getm state 7] 16 [add [get64 [getm state 7] 16] 1]]
+   [let condition [gd_operand state bank bi definition operands 0 [add depth 1]]]
+   [let yes [gd_operand state bank bi definition operands 32 [add depth 1]]] [let no [gd_operand state bank bi definition operands 64 [add depth 1]]]
+   [return [gd_choose state condition yes no]]
+  ]]
+  [if [both [both [ge opcode 23] [le opcode 25]] [r_type_scalar [r_argument_type instruction 0]]] [
+   [put64 [getm state 7] 8 [add [get64 [getm state 7] 8] 1]]
+   [let a [gd_operand state bank bi definition operands 0 [add depth 1]]] [let z [gd_operand state bank bi definition operands 32 [add depth 1]]]
+   [let tag 'eq'] [if [eq opcode 23] [[set tag 'lt']]] [if [eq opcode 25] [[set tag 'le']]] [return [gd_pair state tag a z]]
+  ]]
+  [if [both [eq type 1] [both [ge opcode 19] [le opcode 22]]] [
+   [let a [gd_operand state bank bi definition operands 0 [add depth 1]]]
+   [if [eq opcode 20] [[return [gd_not state a]]]]
+   [let z [gd_operand state bank bi definition operands 32 [add depth 1]]]
+   [if [eq opcode 21] [[return [gd_not state [gd_pair state 'eq' a z]]]]]
+   [return [gd_pair state [select [eq opcode 19] 'and' 'or'] a z]]
+  ]]
+  [return [gd_root state bank bi local type definition instruction]]
+ ]]
+ [fn gd_tuple m [state:m] [
+  [let c [getm state 0]] [let roots [getm state 3]]
+  [if [eq [r_refvec_len roots] 0] [[return nil]]]
+  [let out [r_buffer c 128 1024]] [r_buffer_text c out '[Tuple']
+  [for index 0 [r_refvec_len roots] [[r_buffer_byte c out 32] [r_buffer_text c out [select [eq [get64 [getm [r_refvec_get c roots index] 0] 24] 1] 'Bool' 'Int']]]]
+  [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+ [fn gd_ranges m [state:m] [
+  [let c [getm state 0]] [let roots [getm state 3]] [let ranges [r_refvec c 0 128]]
+  [for index 0 [r_refvec_len roots] [
+   [let type [get64 [getm [r_refvec_get c roots index] 0] 24]] [if [eq type 1] [[continue]]]
+   [r_refvec_push c ranges [gd_pair state 'le' [gd_z state [so_minimum c type]] [gd_projection state index]]]
+   [r_refvec_push c ranges [gd_pair state 'le' [gd_projection state index] [gd_z state [so_maximum c type]]]]
+  ]]
+  [return ranges]
+ ]]
+ [fn gd_sequent m [state:m tuple:m ranges:m conclusion:m existential:b] [
+  [let c [getm state 0]] [let out [r_buffer c 1024 [add gd_term_limit 32768]]]
+  [if existential [
+   [r_buffer_text c out '[[] [] ']
+   [if [ne tuple nil] [[r_buffer_text c out '[some '] [r_buffer_text c out tuple] [r_buffer_byte c out 32]]]
+   [r_buffer_text c out conclusion] [if [ne tuple nil] [[r_buffer_byte c out 93]]]
+  ] [
+   [r_buffer_text c out '[['] [if [ne tuple nil] [[r_buffer_text c out tuple]]] [r_buffer_text c out '] [']
+   [for index 0 [r_refvec_len ranges] [[if [ne index 0] [[r_buffer_byte c out 32]]] [r_buffer_text c out [r_refvec_get c ranges index]]]]
+   [r_buffer_text c out '] '] [r_buffer_text c out conclusion]
+  ]]
+  [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+])

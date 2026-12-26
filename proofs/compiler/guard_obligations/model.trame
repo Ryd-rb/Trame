@@ -1,0 +1,75 @@
+!s2 (name GuardObligationModel decls [
+ [const gd_file_count 8]
+ [const gd_root_limit 64]
+ [const gd_ingress_limit 16]
+ [const gd_shape_limit 4096]
+ [const gd_term_limit 65536]
+ [fn gd_pin m [] [[return '9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc']]]
+ [fn gd_copy m [c:m text:m] [[return [r_bytes_copy c text 0 [len text]]]]]
+ [fn gd_open v [state:m reason:m] [[r_fail_named [getm state 0] r_unsupported 'site-open' [r_function_part [getm state 2]] 0 reason] [ret]]]
+ [fn gd_tick v [state:m] [
+  [let work [getm state 7]] [if [eq [get64 work 0] 0] [[gd_open state 'expression-work-capacity']]]
+  [put64 work 0 [sub [get64 work 0] 1]] [ret]
+ ]]
+ [fn gd_context m [c:m program:m function:m] [
+  [let state [r_refs c 10]] [putm state 0 c] [putm state 1 program] [putm state 2 function]
+  [putm state 3 [r_refvec c 0 gd_root_limit]] [putm state 4 [r_map c gd_root_limit]]
+  [putm state 5 [r_refvec c 0 256]] [putm state 6 [r_map c 256]]
+  [let work [r_alloc c 24]] [put64 work 0 100000] [putm state 7 work] [putm state 8 [r_refvec c 0 gd_ingress_limit]] [putm state 9 [r_refvec c 0 [add gd_ingress_limit 1]]] [return state]
+ ]]
+ [fn gd_context_drop v [state:m] [
+  [let c [getm state 0]] [r_map_drop [getm state 4]] [r_map_drop [getm state 6]]
+  [for slot 3 6 [
+   [if [eq slot 4] [[continue]]]
+   [let vector [getm state slot]]
+   [for index 0 [r_refvec_len vector] [[let row [r_refvec_get c vector index]] [drop [getm row 0]] [drop [getm row 1]] [drop row]]]
+   [r_refvec_drop vector]
+  ]]
+  [gd_terms_drop c [getm state 8]] [gd_terms_drop c [getm state 9]] [drop [getm state 7]] [drop state] [ret]
+ ]]
+ [fn gd_projection m [state:m index] [
+  [let c [getm state 0]] [let out [r_buffer c 32 64]] [r_buffer_text c out '[get [v 0] '] [r_buffer_nat c out index] [r_buffer_byte c out 93]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn gd_form m [state:m tag:m children:m] [
+  [let c [getm state 0]] [let total [add 2 [len tag]]]
+  [for index 0 [len children] [[let n [len [getm children index]]] [if [gt n [sub gd_term_limit [r_min gd_term_limit total]]] [[gd_open state 'formula-byte-capacity']]] [set total [add total [add n 1]]]]]
+  [if [gt total gd_term_limit] [[gd_open state 'formula-byte-capacity']]]
+  [let out [r_buffer c total total]] [r_buffer_byte c out 91] [r_buffer_text c out tag]
+  [for index 0 [len children] [[r_buffer_byte c out 32] [r_buffer_text c out [getm children index]]]]
+  [r_buffer_byte c out 93] [return [r_buffer_finish c out]]
+ ]]
+ [fn gd_pair m [state:m tag:m a:m z:m] [
+  [let c [getm state 0]] [let children [r_refs c 2]] [putm children 0 a] [putm children 1 z]
+  [let out [gd_form state tag children]] [drop children] [drop a] [drop z] [return out]
+ ]]
+ [fn gd_not m [state:m value:m] [[return [gd_pair state 'imp' value [gd_copy [getm state 0] '-']]]]]
+ [fn gd_choose m [state:m condition:m yes:m no:m] [
+  [let children [r_refs [getm state 0] 3]] [putm children 0 condition] [putm children 1 yes] [putm children 2 no]
+  [let out [gd_form state 'ite' children]] [drop children] [drop condition] [drop yes] [drop no] [return out]
+ ]]
+ [fn gd_fold_range m [state:m tag:m values:m first count] [
+  [let c [getm state 0]]
+  [if [eq count 0] [[return [gd_copy c [select [r_bytes_equal tag 'and'] '+' '-']]]]]
+  [if [eq count 1] [[return [gd_copy c [r_refvec_get c values first]]]]]
+  [let half [div count 2]] [let a [gd_fold_range state tag values first half]] [let z [gd_fold_range state tag values [add first half] [sub count half]]]
+  [return [gd_pair state tag a z]]
+ ]]
+ [fn gd_terms_drop v [c:m values:m] [[for index 0 [r_refvec_len values] [[drop [r_refvec_get c values index]]]] [r_refvec_drop values] [ret]]]
+ [fn gd_z m [state:m text:m] [
+  [let c [getm state 0]] [let out [r_buffer c 64 128]] [so_z c out text] [return [r_buffer_finish c out]]
+ ]]
+ [fn gd_key m [c:m bank local] [
+  [let out [r_buffer c 32 96]] [r_buffer_text c out 'bank-'] [r_buffer_nat c out bank] [r_buffer_text c out '-local-'] [r_buffer_nat c out local]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn gd_trace v [state:m bank bi local ii instruction:m] [
+  [let c [getm state 0]] [let key [gd_key c bank local]] [let map [getm state 6]]
+  [if [ne [r_map_find c map key] r_none] [[drop key] [ret]]]
+  [let traces [getm state 5]] [if [eq [r_refvec_len traces] 256] [[drop key] [gd_open state 'def-use-trace-capacity']]]
+  [let row [r_refs c 2]] [let fields [r_alloc c 56]] [let ins [getm instruction 0]]
+  [put64 fields 0 bank] [put64 fields 8 bi] [put64 fields 16 local] [put64 fields 24 ii]
+  [put64 fields 32 [get64 ins r_ins_begin]] [put64 fields 40 [get64 ins r_ins_end]] [put64 fields 48 [get64 ins r_ins_opcode]]
+  [let added [r_map_insert c map key [r_refvec_len traces]]] [putm row 0 fields] [putm row 1 key] [r_refvec_push c traces row] [ret]
+ ]]
+])

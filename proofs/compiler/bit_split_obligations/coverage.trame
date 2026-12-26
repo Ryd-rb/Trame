@@ -1,0 +1,111 @@
+!s2 (name BitSplitCoverage decls [
+ [fn bs_selected b [op] [[return [both [ge op 16] [le op 22]]]]]
+ [fn bs_operation m [op] [
+  [if [eq op 16] [[return 'shl']]] [if [eq op 17] [[return 'lsr']]]
+  [if [eq op 18] [[return 'asr']]] [if [eq op 19] [[return 'and']]]
+  [if [eq op 20] [[return 'inv']]] [if [eq op 21] [[return 'xor']]] [return 'or']
+ ]]
+ [fn bs_integer b [code] [[return [both [ge code 3] [le code 12]]]]]
+ [fn bs_mask u64 [low high width] [
+  [let count 0] [let ended -]
+  [for j 0 width [
+   [if [r_w_bit low high j] [
+    [if ended [[return 0]]] [set count [add count 1]]
+   ] [[set ended +]]]
+  ]]
+  [return count]
+ ]]
+ [fn bs_scan m [c:m program:m] [
+  [let result [r_refs c 5]]
+  [for j 1 5 [[putm result j [r_alloc c 129]]]]
+  [let tree [getm result 1]] [let used [getm result 2]]
+  [let masks [getm result 3]] [let operations [getm result 4]]
+  [bs_add_width c tree 1]
+  [let out [r_buffer c 4096 4194304]] [r_buffer_text c out '!1 ['] [let ordinal 0]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm f 6]] [
+    [let block [r_block program f bi]] [let steps [getm block 3]]
+    [for si 0 [r_refvec_len steps] [
+     [let ins [r_refvec_get c steps si]] [let meta [getm ins 0]] [let op [get64 meta r_ins_opcode]]
+     [if [not [bs_selected op]] [[continue]]]
+     [let args [getm ins 3]] [let count [div [len args] 32]]
+     [let code [r_argument_type ins 0]] [let width 0] [let status 'unsupported-open']
+     [if [eq code 1] [[set status 'bool-open']]]
+     [if [bs_integer code] [
+      [set status 'integer-math-open'] [set width [r_type_width code]] [put8 operations width 1]
+     ]]
+     [for j 0 count [
+      [let t [r_argument_type ins j]]
+      [if [bs_integer t] [
+       [let w [r_type_width t]] [put8 used w 1] [bs_add_width c tree w]
+      ]]
+     ]]
+     [let output_type [get64 [getm ins 2] 0]]
+     [if [bs_integer output_type] [
+      [let w [r_type_width output_type]] [put8 used w 1] [bs_add_width c tree w]
+     ]]
+     [if [ne ordinal 0] [[r_buffer_byte c out 32]]]
+     [r_buffer_text c out '(block '] [r_atom c out [getm block 1]]
+     [r_buffer_text c out ' function '] [r_atom c out [getm f 1]]
+     [r_buffer_text c out ' low-mask-bits [']
+     [for j 0 count [
+      [let offset [mul j 32]] [let bits 0]
+      [if [both [eq op 19] [both [bs_integer code] [eq [get64 args [add offset 8]] r_none]]] [
+       [set bits [bs_mask [get64 args [add offset 16]] [get64 args [add offset 24]] width]]
+       [if [gt bits 0] [[put8 masks bits 1] [bs_add_width c tree bits]]]
+      ]]
+      [if [ne j 0] [[r_buffer_byte c out 32]]] [r_buffer_nat c out bits]
+     ]]
+     [r_buffer_text c out '] operands '] [dv_operands c out args]
+     [r_buffer_text c out ' operation '] [r_atom c out [bs_operation op]]
+     [r_buffer_text c out ' ordinal '] [r_buffer_nat c out ordinal]
+     [r_buffer_text c out ' part '] [r_buffer_nat c out [r_function_part f]]
+     [r_buffer_text c out ' result ['] [r_buffer_nat c out [get64 meta r_ins_destination]]
+     [r_buffer_byte c out 32] [r_buffer_nat c out output_type]
+     [r_buffer_text c out '] site '] [r_atom c out [getm ins 1]]
+     [r_buffer_text c out ' span ['] [r_buffer_nat c out [get64 meta r_ins_begin]]
+     [r_buffer_byte c out 32] [r_buffer_nat c out [get64 meta r_ins_end]]
+     [r_buffer_text c out '] status '] [r_atom c out status]
+     [r_buffer_text c out ' width '] [r_buffer_nat c out width] [r_buffer_byte c out 41]
+     [set ordinal [add ordinal 1]]
+    ]]
+   ]]
+  ]]
+  [r_buffer_byte c out 93] [putm result 0 [dv_canon c [r_buffer_finish c out]]]
+  [return result]
+ ]]
+ [fn bs_set_text v [c:m out:m set:m] [
+  [r_buffer_byte c out 91] [let first +]
+  [for w 1 129 [
+   [if [ne [get8 set w] 0] [
+    [if [not first] [[r_buffer_byte c out 32]]] [r_buffer_nat c out w] [set first -]
+   ]]
+  ]]
+  [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn bs_widths m [c:m scan:m] [
+  [let out [r_buffer c 4096 4194304]]
+  [r_buffer_text c out '!1 (format trame.bit-split-widths/1 integer-widths ']
+  [bs_set_text c out [getm scan 2]] [r_buffer_text c out ' low-mask-widths ']
+  [bs_set_text c out [getm scan 3]] [r_buffer_text c out ' operation-widths ']
+  [bs_set_text c out [getm scan 4]] [r_buffer_text c out ' split-widths ']
+  [bs_set_text c out [getm scan 1]] [r_buffer_text c out ' status unresolved trees [']
+  [let first +]
+  [for w 1 129 [
+   [if [eq [get8 [getm scan 1] w] 0] [[continue]]]
+   [if [not first] [[r_buffer_byte c out 32]]] [set first -]
+   [r_buffer_byte c out 91] [r_buffer_nat c out w] [r_buffer_byte c out 32]
+   [if [eq w 1] [[r_buffer_text c out '[] [split.bit]']]]
+   [if [gt w 1] [
+    [let low [div w 2]] [r_buffer_byte c out 91] [r_buffer_nat c out low]
+    [r_buffer_byte c out 32] [r_buffer_nat c out [sub w low]] [r_buffer_text c out '] [']
+    [r_atom c out [bs_id c w 'exist']] [r_buffer_byte c out 32]
+    [r_atom c out [bs_id c w 'unique']] [r_buffer_byte c out 32]
+    [r_atom c out [bs_id c w 'join']] [r_buffer_byte c out 93]
+   ]]
+   [r_buffer_byte c out 93]
+  ]]
+  [r_buffer_text c out '])'] [return [dv_canon c [r_buffer_finish c out]]]
+ ]]
+])

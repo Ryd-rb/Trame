@@ -1,0 +1,123 @@
+!s2 (name CompilerGuardCandidateWitness decls [
+ [fn r_gc_bool_formula b [q:m sort formula depth] [
+  [let proof [getm q 0]] [r_sc_tick q 1]
+  [if [gt depth 128] [[return -]]]
+  [if [eq [r_p_kind proof formula] r_boolean] [[return +]]]
+  [if [ne [r_gc_projection q sort formula 'Bool'] r_none] [[return +]]]
+  [if [either [r_p_form proof formula 'le' 3] [r_p_form proof formula 'lt' 3]] [
+   [return [both [r_gc_numeric q sort [r_p_at proof formula 1]] [r_gc_numeric q sort [r_p_at proof formula 2]]]]
+  ]]
+  [if [r_p_form proof formula 'eq' 3] [
+   [let left [r_p_at proof formula 1]] [let right [r_p_at proof formula 2]]
+   [if [both [r_gc_numeric q sort left] [r_gc_numeric q sort right]] [[return +]]]
+   [return [both [r_gc_bool_formula q sort left [add depth 1]] [r_gc_bool_formula q sort right [add depth 1]]]]
+  ]]
+  [if [either [r_p_form proof formula 'and' 3] [r_p_form proof formula 'or' 3]] [
+   [return [both [r_gc_bool_formula q sort [r_p_at proof formula 1] [add depth 1]] [r_gc_bool_formula q sort [r_p_at proof formula 2] [add depth 1]]]]
+  ]]
+  [if [r_gc_negated proof formula] [[return [r_gc_bool_formula q sort [r_p_at proof formula 1] [add depth 1]]]]]
+  [return -]
+ ]]
+ [fn r_gc_not u64 [proof:m formula] [
+  [return [r_p_apply2 proof 'imp' formula [r_p_bool proof -]]]
+ ]]
+ [fn r_gc_model_expand u64 [q:m sort formula] [
+  [let proof [getm q 0]] [let inner formula] [let negative -]
+  [if [r_gc_negated proof formula] [[set inner [r_p_at proof formula 1]] [set negative +]]]
+  [if negative [
+   [if [r_gc_negated proof inner] [[return [r_p_at proof inner 1]]]]
+   [if [either [r_p_form proof inner 'and' 3] [r_p_form proof inner 'or' 3]] [
+    [let tag [select [r_p_form proof inner 'and' 3] 'or' 'and']]
+    [return [r_p_apply2 proof tag [r_gc_not proof [r_p_at proof inner 1]] [r_gc_not proof [r_p_at proof inner 2]]]]
+   ]]
+  ]]
+  [if [r_p_form proof inner 'eq' 3] [
+   [let left [r_p_at proof inner 1]] [let right [r_p_at proof inner 2]]
+   [if [both [r_gc_numeric q sort left] [r_gc_numeric q sort right]] [
+    [if [not negative] [[return r_none]]]
+    [return [r_p_apply2 proof 'or' [r_p_apply2 proof 'lt' left right] [r_p_apply2 proof 'lt' right left]]]
+   ]]
+   [if [not [both [r_gc_bool_formula q sort left 0] [r_gc_bool_formula q sort right 0]]] [[return r_none]]]
+   [let a [r_p_apply2 proof 'and' left [select negative [r_gc_not proof right] right]]]
+   [let b [r_p_apply2 proof 'and' [r_gc_not proof left] [select negative right [r_gc_not proof right]]]]
+   [return [r_p_apply2 proof 'or' a b]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_gc_model_tuple u64 [q:m graph:m] [
+  [let proof [getm q 0]] [let count [get64 [getm graph 0] 0]] [let sort [get64 [getm graph 0] 8]]
+  [let result [r_p_list proof]] [r_p_push proof result [r_p_text proof 'tuple']]
+  [for index 0 count [
+   [if [r_p_scalar proof [r_p_at proof sort [add index 1]] 'Int'] [
+    [let decimal [r_gc_decimal q [getm [getm graph 1] index]]]
+    [r_p_push proof result [r_p_apply1 proof 'z' [r_p_text proof decimal]]] [drop decimal]
+   ] [
+    [let root [r_gc_bool_root graph index]] [let value [get64 [getm graph 8] [mul root 8]]]
+    [r_p_push proof result [r_p_bool proof [eq value 1]]]
+   ]]
+  ]]
+  [return result]
+ ]]
+ [fn r_gc_model_leaf u64 [q:m sort leaves:m attempts:m] [
+  [let proof [getm q 0]] [let c [getm proof 0]]
+  [let count [get64 attempts 0]] [if [ge count r_gc_max_cases] [[return r_none]]]
+  [put64 attempts 0 [add count 1]]
+  [let facts [r_refvec c 0 r_gc_max_facts]]
+  [for index 0 [r_words_len leaves] [
+   [let entry [r_alloc c 32]] [put64 entry 0 [r_words_get c leaves index]] [put64 entry 8 r_none]
+   [r_refvec_push c facts entry]
+  ]]
+  [let graph [r_gc_graph_build q sort facts +]] [let result r_none]
+  [if [ne graph nil] [
+   [if [r_gc_graph_solve q graph] [[set result [r_gc_model_tuple q graph]]]]
+   [r_gc_graph_drop q graph]
+  ]]
+  [r_gc_facts_drop q facts] [return result]
+ ]]
+ [fn r_gc_model_walk u64 [q:m sort pending:m leaves:m attempts:m depth] [
+  [let proof [getm q 0]] [let c [getm proof 0]] [r_sc_tick q 1]
+  [if [gt depth 1024] [[return r_none]]]
+  [let old_pending [r_buffer_len pending]] [let old_leaves [r_buffer_len leaves]]
+  [if [eq old_pending 0] [[return [r_gc_model_leaf q sort leaves attempts]]]]
+  [if [ge [get64 attempts 0] r_gc_max_cases] [[return r_none]]]
+  [let formula [r_words_get c pending [sub [r_words_len pending] 1]]]
+  [put64 [getm pending 0] 0 [sub old_pending 8]]
+  [let result r_none] [let ignored 0]
+  [if [r_p_form proof formula 'and' 3] [
+   [set ignored [r_words_push c pending [r_p_at proof formula 2]]]
+   [set ignored [r_words_push c pending [r_p_at proof formula 1]]]
+   [set result [r_gc_model_walk q sort pending leaves attempts [add depth 1]]]
+  ] [
+   [if [r_p_form proof formula 'or' 3] [
+    [set ignored [r_words_push c pending [r_p_at proof formula 1]]]
+    [set result [r_gc_model_walk q sort pending leaves attempts [add depth 1]]]
+    [if [eq result r_none] [
+     [put64 [getm pending 0] 0 [sub old_pending 8]] [put64 [getm leaves 0] 0 old_leaves]
+     [set ignored [r_words_push c pending [r_p_at proof formula 2]]]
+     [set result [r_gc_model_walk q sort pending leaves attempts [add depth 1]]]
+    ]]
+   ] [
+    [let expanded [r_gc_model_expand q sort formula]]
+    [if [ne expanded r_none] [
+     [set ignored [r_words_push c pending expanded]]
+    ] [
+     [set ignored [r_words_push c leaves formula]]
+    ]]
+    [set result [r_gc_model_walk q sort pending leaves attempts [add depth 1]]]
+   ]]
+  ]]
+  [put64 [getm pending 1] [sub old_pending 8] formula]
+  [put64 [getm pending 0] 0 old_pending] [put64 [getm leaves 0] 0 old_leaves]
+  [return result]
+ ]]
+ [fn r_gc_witness u64 [q:m sort body] [
+  [let proof [getm q 0]] [let c [getm proof 0]]
+  [let type_bounds [r_cg_list1 proof [r_p_at proof body 1]]]
+  [if [not [r_gc_type_hypotheses q sort type_bounds]] [[return r_none]]]
+  [if [not [r_gc_bool_formula q sort body 0]] [[return r_none]]]
+  [let pending [r_words c 8 r_gc_max_facts]] [let leaves [r_words c 8 r_gc_max_facts]]
+  [let attempts [r_alloc c 8]] [let ignored [r_words_push c pending body]]
+  [let result [r_gc_model_walk q sort pending leaves attempts 0]]
+  [r_buffer_drop pending] [r_buffer_drop leaves] [drop attempts] [return result]
+ ]]
+])

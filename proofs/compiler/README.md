@@ -313,3 +313,80 @@ receipts are not acceptance. Run all guides' negative, binding and lifecycle
 controls with their prescribed outcomes. Successful local replay leaves every
 listed source, caller and semantic bridge open. These instructions claim no
 unrun build, control or replay outcome.
+
+## Division, guard, arithmetic and radix-split layers
+
+These are separate generated mathematical obligations and untrusted proof
+constructors, not new accepted totals or a whole-compiler certificate.
+
+| Layer | Obligation guide | Constructor guide | Scope |
+|---|---|---|---|
+| Division | [Guide](division_obligations/README.md) | [Guide](division_candidate/README.md) | Nat quotient/remainder existence, uniqueness and fit for positive unsigned literal divisors; signed, dynamic and zero-divisor cases remain open. |
+| Guard entailment | [Guide](guard_obligations/README.md) | [Guide](guard_candidate/README.md) | One-hop ingress guards, parameter transport and per-case feasibility for scalar definedness; not multi-hop invariants or earlier eager safety. |
+| Checked arithmetic | [Guide](arithmetic_obligations/README.md) | [Guide](arithmetic_candidate/README.md) | Conditional add/sub/mul range obligations; supported interval/alias proofs do not establish successful prefixes or full-H nonvacuity. |
+| Radix splitting | [Guide](bit_split_obligations/README.md) | [Guide](bit_split_candidate/README.md) | Bounded Nat split existence, uniqueness, joining and final bit leaf; not source Word/bitwise/shift semantics. |
+
+Use the guides' current binding requirements, not historical `6080ea2` pins or
+old inventories/results. Build each command and its controls from its exact
+local manifest-selected closure in a separate private scratch tree; copy that
+manifest only to scratch `bootstrap/host/tools.trc`, never the protected original.
+Independently admit startup, each program/profile-specific INPUT_PIN and the
+CURRENT read-only verifier. A manifest hash, executable hash or another command's
+pin is not an input pin; entry-free libraries retain their separate pack profile.
+Run obligation generation/checks against the intended original source root.
+No binding refresh or validation outcome is asserted by this index.
+
+Preserve each selected goal stream's order. Division keeps its existence/uniqueness
+pairs and supplied fit roots. Bit splitting keeps increasing-width
+existence/uniqueness/join triplets and the final bit leaf. Shared helper code or
+another package's checked receipt is NOT a named theorem import: every required
+helper derivation must be present in the submitted DAG under its exact context.
+For guards, use `generate/check` for the global package or `site/check-site` for
+an ordinal derived from the actual inventory, never a hardcoded favorite site.
+A site shard retains the join and EVERY incoming case's feasibility goal,
+including complementary, cold and same-destination alternatives.
+
+All four candidate CLIs take a fresh **directory**, not an output-file argument.
+After independently generating/checking the corresponding source package:
+
+```text
+division_candidate DIV/problem.trc DIV/goals.trc NEW_DIV_PROOF
+guard_candidate GUARD_SITE/problem.trc GUARD_SITE/goals.trc NEW_GUARD_PROOF
+bit_split_candidate SPLIT/problem.trc SPLIT/goals.trc NEW_SPLIT_PROOF
+recovery-verify derivation PROOF/problem.trc PROOF/goals.trc PROOF/derivation.trc
+```
+
+Run the verifier separately for each exact candidate directory. Arithmetic has
+an additional shard workflow; use the SAME admitted obligation executable and
+unchanged `FIRST COUNT` throughout. The interval is contiguous shape order, not
+a site list or permission to omit an unsupported member:
+
+```text
+arithmetic_obligations generate compiler.trc NEW_ARITH_SHARD FIRST COUNT
+arithmetic_obligations compare compiler.trc NEW_ARITH_SHARD FIRST COUNT
+arithmetic_candidate NEW_ARITH_SHARD/problem.trc NEW_ARITH_SHARD/goals.trc NEW_ARITH_PROOF
+```
+
+First compare `NEW_ARITH_PROOF`'s problem/goals BYTE-FOR-BYTE with the shard's
+originals. Only then copy its actual `derivation.trc` into the still-fresh shard
+at the absent `NEW_ARITH_SHARD/derivation.trc`; do not copy/replace the problem,
+goals or any other file. This single-file addition enables the obligation tool's
+exact ten-file `check/controls` route, distinct from the constructor's new-dir
+output. Retain all original inventory/catalog/selection records, then run:
+
+```text
+arithmetic_obligations check compiler.trc NEW_ARITH_SHARD FIRST COUNT
+arithmetic_obligations controls compiler.trc NEW_ARITH_SHARD FIRST COUNT
+recovery-verify derivation NEW_ARITH_SHARD/problem.trc NEW_ARITH_SHARD/goals.trc NEW_ARITH_SHARD/derivation.trc
+```
+
+Require exit 0 and the exact installed-checker result
+`!1 (format trame.derivation-result/1 released ~ status checked)` for every replay,
+plus all guides' binding, negative and lifecycle controls. `inspect` hints,
+constructor receipts and one shard's success do not discharge other shapes/sites.
+Unsupported or unproved selections stay unresolved, not filtered successes.
+Word/Nat and signed interpretation, actual division/bitwise effects, recursive
+whole-word assembly, source/edge instantiation, prefix/caller validity, memory,
+faults and complete execution/refinement remain separate gates. Later guards
+cannot protect earlier eager operations. No unperformed build, control or replay
+is claimed here.

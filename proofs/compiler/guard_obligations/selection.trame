@@ -1,0 +1,59 @@
+!s2 (name GuardObligationSelection decls [
+ [fn gd_ordinal u64 [c:m text:m] [
+  [r_need c [both [gt [len text] 0] [le [len text] 10]] r_invalid 0 0 'site ordinal must be canonical unsigned decimal']
+  [if [gt [len text] 1] [[r_need c [ne [get8 text 0] 48] r_invalid 0 0 'site ordinal has a leading zero']]]
+  [let value 0]
+  [for index 0 [len text] [[let byte [get8 text index]] [r_need c [both [ge byte 48] [le byte 57]] r_invalid 0 0 'site ordinal is not unsigned decimal'] [set value [add [mul value 10] [sub byte 48]]]]]
+  [r_need c [lt value 131072] r_invalid 0 value 'site ordinal exceeds guard source bound'] [return value]
+ ]]
+ [fn gd_subject_row v [c:m out:m role:m logical:m offset raw:m] [
+  [let digest [r_sha256_hex c raw]] [r_buffer_byte c out 91] [r_atom c out role] [r_buffer_byte c out 32] [r_atom c out logical]
+  [r_buffer_byte c out 32] [r_buffer_nat c out offset] [r_buffer_byte c out 32] [r_buffer_nat c out [len raw]] [r_buffer_byte c out 32] [r_atom c out digest] [r_buffer_byte c out 93] [drop digest] [ret]
+ ]]
+ [fn gd_select_package m [c:m full:m ordinal] [
+  [let sites [r_parse_record c [getm full 4] 0]] [let rows [r_field sites [r_root sites] 'sites']]
+  [r_need c [lt ordinal [r_node_get sites rows 48]] r_invalid 0 ordinal 'selected guard site is absent'] [let site [r_child sites rows ordinal]]
+  [r_need c [r_bytes_equal [r_text sites [r_child sites site 7]] 'OPEN.entailment'] r_invalid 0 ordinal 'selected site has no supported guard entailment']
+  [let wanted [r_map c [add gd_ingress_limit 1]]] [let wanted_count 0] [let added [r_map_insert c wanted [r_text sites [r_child sites site 9]] 0]] [set wanted_count [add wanted_count 1]]
+  [let ingresses [r_child sites site 10]] [let ingress [r_node_get sites ingresses 32]]
+  [while [ne ingress 0] [
+   [set added [r_map_insert c wanted [r_text sites [r_child sites ingress 1]] 0]] [if added [[set wanted_count [add wanted_count 1]]]] [set ingress [r_node_get sites ingress 56]]
+  ]]
+  [let all_goals [r_parse_data c [getm full 5] 0]] [let goal [r_node_get all_goals [r_root all_goals] 32]] [let selected [r_buffer c 4096 so_record_limit]] [let emitted 0]
+  [r_buffer_text c selected '!1 [']
+  [while [ne goal 0] [
+   [if [ne [r_map_find c wanted [r_text all_goals [r_child all_goals goal 0]]] r_none] [
+    [if [ne emitted 0] [[r_buffer_byte c selected 32]]] [r_canonical_value c selected all_goals goal 0] [set emitted [add emitted 1]]
+   ]] [set goal [r_node_get all_goals goal 56]]
+  ]]
+  [r_need c [eq emitted wanted_count] r_internal 0 ordinal 'selected site is missing a joined or ingress nonvacuity goal'] [r_buffer_byte c selected 93]
+  [r_map_drop wanted] [r_parser_drop all_goals] [r_parser_drop sites]
+  [let result [r_refs c gd_file_count]] [putm result 5 [r_buffer_finish c selected]]
+  [for index 2 5 [[putm result index [gd_copy c [getm full index]]]]]
+  [let selection [r_buffer c 128 256]] [r_buffer_text c selection '!1 (format trame.guard-selection/1 site '] [r_buffer_nat c selection ordinal] [r_buffer_byte c selection 41] [let scope [r_buffer_finish c selection]]
+  [let blob [r_buffer c 4096 so_input_limit]] [r_buffer_text c blob [getm full 0]] [let scope_offset [r_buffer_len blob]] [r_buffer_text c blob scope] [let goals_offset [r_buffer_len blob]] [r_buffer_text c blob [getm full 5]] [putm result 0 [r_buffer_finish c blob]]
+  [let original_subjects [r_parse_record c [getm full 1] 0]] [let original_rows [r_field original_subjects [r_root original_subjects] 'inputs']] [let row [r_node_get original_subjects original_rows 32]]
+  [let subjects [r_buffer c 4096 so_record_limit]] [r_buffer_text c subjects '!1 (format trame.guard-subjects/1 inputs ['] [let count 0]
+  [while [ne row 0] [
+   [if [ne count 0] [[r_buffer_byte c subjects 32]]] [r_canonical_value c subjects original_subjects row 0] [set count [add count 1]] [set row [r_node_get original_subjects row 56]]
+  ]]
+  [r_buffer_byte c subjects 32] [gd_subject_row c subjects 'selected-scope' 'derived/selection.trc' scope_offset scope]
+  [r_buffer_byte c subjects 32] [gd_subject_row c subjects 'all-guard-goals' 'derived/all-goals.trc' goals_offset [getm full 5]]
+  [r_buffer_text c subjects '] scope trame.guard-definedness/1)'] [putm result 1 [r_buffer_finish c subjects]] [r_parser_drop original_subjects]
+  [let original_problem [r_parse_data c [getm full 6] 0]] [let original_inputs [r_root original_problem]] [let originals [r_node_get original_problem original_inputs 48]]
+  [r_need c [ge originals 5] r_internal 0 0 'global guard problem lacks its complete generated input tail']
+  [let problem [r_buffer c 4096 so_record_limit]] [r_buffer_text c problem '!1 ['] [let item [r_node_get original_problem original_inputs 32]]
+  [for index 0 [sub originals 5] [
+   [if [ne index 0] [[r_buffer_byte c problem 32]]] [r_canonical_value c problem original_problem item 0] [set item [r_node_get original_problem item 56]]
+  ]]
+  [r_buffer_byte c problem 32] [so_artifact c problem 'selected-scope' scope] [r_buffer_byte c problem 32] [so_artifact c problem 'all-guard-goals' [getm full 5]]
+  [let roles [r_refs c 7]] [putm roles 0 'inputs'] [putm roles 1 'subjects'] [putm roles 2 'parts'] [putm roles 3 'edges'] [putm roles 4 'sites'] [putm roles 5 'goals'] [putm roles 6 'proof-problem']
+  [for index 1 6 [[r_buffer_byte c problem 32] [so_artifact c problem [getm roles index] [getm result index]]]] [r_buffer_byte c problem 93] [putm result 6 [r_buffer_finish c problem]] [r_parser_drop original_problem] [drop scope]
+  [let names [gd_names c]] [let manifest [r_buffer c 2048 so_record_limit]] [r_buffer_text c manifest '!1 (files [']
+  [for index 0 7 [
+   [if [ne index 0] [[r_buffer_byte c manifest 32]]] [r_buffer_byte c manifest 91] [r_atom c manifest [getm names index]] [r_buffer_byte c manifest 32]
+   [so_artifact c manifest [getm roles index] [getm result index]] [r_buffer_byte c manifest 93]
+  ]]
+  [r_buffer_text c manifest '] format trame.guard-obligations/1 scope selected-immediate-ingress/1 status OPEN)'] [putm result 7 [r_buffer_finish c manifest]] [drop names] [drop roles] [return result]
+ ]]
+])
