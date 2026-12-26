@@ -1,8 +1,8 @@
 !s2 (name FocusCommand decls [
   [fn cv_main v [] [
-    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --library PLAN]']
+    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN] [--limits FILE]']
     [let names [t_list]] [let check nil] [let local -] [let block -]
-    [let library nil]
+    [let library nil] [let limits nil]
     [let i 2]
     [while [lt i [os_argc]] [
       [let value [os_arg i]]
@@ -10,7 +10,11 @@
       [if [and [not [or local block]] [eq library nil]] [
         [if [t_eq value '--local'] [[set local +] [continue]]]
         [if [t_eq value '--block'] [[set block +] [continue]]]
-        [if [t_word_in value '--plan --library'] [[set library value] [continue]]]
+        [if [t_word_in value '--plan --explain --library'] [[set library value] [continue]]]
+      ]]
+      [if [t_eq value '--limits'] [
+        [d_check [and [eq limits nil] [lt i [os_argc]]] 'expected one library limits file']
+        [set limits [d_read [os_arg i] 4194304]] [set i [add i 1]] [continue]
       ]]
       [if [and [eq check nil] [t_eq value '--check']] [
         [d_check [lt i [os_argc]] 'missing context path']
@@ -19,6 +23,7 @@
       [d_try [not [t_first value '-']] 'duplicate or unknown option' value]
       [t_push names value]
     ]]
+    [d_check [or [eq limits nil] [ne library nil]] 'limits require a library command']
     [let raw [d_read [os_arg 1] 4194304]]
     [let args [t_items names]]
     [let plan nil]
@@ -27,7 +32,7 @@
       [set plan [d_read [getm args 0] 4194304]]
       [set args [j_texts [j_get [j_compact plan] 'roots']]]
     ]]
-    [let bytes [select [eq library nil] [cv_view raw args local block] [cv_library raw args plan]]]
+    [let bytes [select [eq library nil] [cv_view raw args local block] [cv_library raw args plan limits [t_eq library '--explain']]]]
     [if [ne check nil] [[d_identical bytes [d_read check 4194304] 'stale or modified context'] [ret]]]
     [t_print bytes]
     [d_check [eq [os_flush 1] 0] 'view output failed']

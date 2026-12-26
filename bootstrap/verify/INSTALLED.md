@@ -6,6 +6,42 @@ report, not from the copy you intend to use. Substitute that digest for
 PIN. Choose fresh output and evidence paths outside the installation and
 input directory. Keep the sources and parent directories quiescent.
 
+## Choosing library code
+
+The development kit includes `bin/focus.exe`, `bin/focus-scan.exe` and the
+scanner pin. Verify them against the external installation binding first.
+They run only at build time. No library is linked by default. Choose a
+whole source file from `stdlib` or select named procedures, including
+everything they call. Use a private, fresh output directory, byte-preserving
+stdout redirection and a legal temporary directory. In this example replace
+`KIT` with the absolute installation path:
+
+```text
+KIT\bin\focus.exe KIT\stdlib\numbers\scalar.trame --explain ceil_div
+KIT\bin\focus.exe KIT\stdlib\numbers\scalar.trame --plan ceil_div > price.trc
+KIT\bin\focus.exe KIT\stdlib\numbers\scalar.trame --library price.trc > price.trame
+KIT\bin\focus.exe KIT\stdlib\numbers\scalar.trame --library price.trc --check price.trame
+```
+
+Stop on any error. Inspect and protect the **plan** before producing the
+module. Here it must include exactly `div_rem` and `ceil_div`. Use the
+plan's output SHA-256 for `price.trame` in the descriptor, before the
+caller. Each procedure import needs its own explicit provider. The
+explanation reports byte spans, calls and operation names; it is not the
+plan. These tools do not grant rights or replace checked export and replay.
+
+To require an explicit budget, add `--limits FILE` to each command. For
+this example a limits file could contain:
+
+```text
+!1 (format trame.library-limits/1 maxBytes 2048 maxFunctions 2 imports [] exclude [isqrt] operations [add call div eq if rem ret select])
+```
+
+The caps apply to one projected source, not the executable. Import and
+operation lists allow only the names shown; exclusions also cover helpers.
+Limits are checked per invocation, not stored in the plan. Review the
+final `linked.trame`, the complete product and its evidence separately.
+
 ## Checked exports
 
 Run the following from a private workspace, using the full path to

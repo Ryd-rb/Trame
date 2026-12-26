@@ -2,6 +2,11 @@
   [fn os_index m [source:m flow:b] [
     [let base [t_parent [os_self]]]
     [let tool [t_path base 'focus-scan\\program.exe']]
+    [let flat [t_path base 'focus-scan.exe']]
+    [if [ne [os_kind flat] 0] [
+      [d_check [and [eq [os_kind flat] 1] [eq [os_kind tool] 0]] 'ambiguous or irregular focus scanner']
+      [set tool flat]
+    ]]
     [let pin [d_read [t_path base 'focus-scan.sha256'] 64]]
     [d_check [t_pin pin] 'no pinned scanner installed with the focus tools']
     [let temp [os_env 'TEMP']]
