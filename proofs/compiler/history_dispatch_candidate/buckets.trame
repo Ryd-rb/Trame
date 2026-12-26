@@ -1,0 +1,55 @@
+!s2 (name HistoryDispatchRetainedBuckets decls [
+ [const r_hd_bucket_count 7]
+ [const r_hd_bucket_base 32768]
+ [const r_hd_bucket_stride 48]
+ [const r_hd_bucket_bytes 33112]
+ [fn r_hd_node_count u64 [q:m] [[return [r_p_count [getm q 0] [get64 [getm q 1] 0]]]]]
+ [fn r_hd_bucket v [q:m first bucket] [
+  [let data [getm q 4]] [if [eq data nil] [[ret]]]
+  [r_need [getm [getm q 0] 0] [lt bucket r_hd_bucket_count] r_unsupported 0 bucket 'retained-wire bucket is outside its fixed partition']
+  [for index first [r_hd_node_count q] [
+   [let tag [get8 data index]] [if [eq tag 0] [[put8 data index bucket]]]
+  ]] [ret]
+ ]]
+ [fn r_hd_bucket_add v [data:m row bytes domain hypotheses body arguments] [
+  [put64 data row [add [get64 data row] 1]] [put64 data [add row 8] [add [get64 data [add row 8]] bytes]]
+  [put64 data [add row 16] [add [get64 data [add row 16]] hypotheses]] [put64 data [add row 24] [add [get64 data [add row 24]] body]]
+  [put64 data [add row 32] [add [get64 data [add row 32]] domain]] [put64 data [add row 40] [add [get64 data [add row 40]] arguments]] [ret]
+ ]]
+ [fn r_hd_bucket_measure v [q:m index bytes domain hypotheses body arguments] [
+  [let data [getm q 4]] [let tag [get8 data index]] [let bucket tag]
+  [r_need [getm [getm q 0] 0] [lt bucket r_hd_bucket_count] r_unsupported 0 bucket 'retained-wire node has an invalid provenance bucket']
+  [r_hd_bucket_add data [add r_hd_bucket_base [mul bucket r_hd_bucket_stride]] bytes domain hypotheses body arguments]
+  [ret]
+ ]]
+ [fn r_hd_bucket_sum u64 [data:m column] [
+  [let total 0]
+  [for bucket 0 r_hd_bucket_count [
+   [let row [add r_hd_bucket_base [mul bucket r_hd_bucket_stride]]]
+   [set total [add total [get64 data [add row [mul column 8]]]]]
+  ]] [return total]
+ ]]
+ [fn r_hd_bucket_verify v [q:m metrics:m] [
+  [let data [getm q 4]] [let c [getm [getm q 0] 0]] [let expected [get64 metrics 0]]
+  [for column 0 6 [
+   [let total [r_hd_bucket_sum data column]]
+   [if [eq column 0] [[set expected [get64 metrics 0]]]] [if [eq column 1] [[set expected [get64 metrics 8]]]]
+   [if [eq column 2] [[set expected [get64 metrics 24]]]] [if [eq column 3] [[set expected [get64 metrics 32]]]]
+   [if [eq column 4] [[set expected [get64 metrics 16]]]] [if [eq column 5] [[set expected [get64 metrics 40]]]]
+   [r_need c [eq total expected] r_unsupported 0 column 'retained-wire bucket partition does not equal the original total']
+  ]] [put64 data 33104 1] [ret]
+ ]]
+ [fn r_hd_bucket_report v [c:m out:m data:m] [
+  [if [eq data nil] [[ret]]] [r_hd_trace_pair c out 'partition_verified=' [get64 data 33104]] [r_buffer_text c out 'partition_totals=[']
+  [for column 0 6 [
+   [let total [r_hd_bucket_sum data column]]
+   [if [ne column 0] [[r_buffer_byte c out 32]]] [r_buffer_nat c out total]
+  ]] [r_buffer_text c out '] buckets=[']
+  [for bucket 0 r_hd_bucket_count [
+   [if [ne bucket 0] [[r_buffer_byte c out 32]]] [r_buffer_byte c out 91] [r_buffer_nat c out bucket]
+   [for column 0 6 [[r_buffer_byte c out 32] [r_buffer_nat c out [get64 data [add [add r_hd_bucket_base [mul bucket r_hd_bucket_stride]] [mul column 8]]]]]]
+   [r_buffer_byte c out 93]
+  ]] [r_buffer_text c out '] '] [ret]
+ ]]
+ [fn r_hd_drop v [q:m] [[if [ne q nil] [[drop [getm q 4]] [putm q 4 nil]]] [r_sel_drop q] [ret]]]
+])

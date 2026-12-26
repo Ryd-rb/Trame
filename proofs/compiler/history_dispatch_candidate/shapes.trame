@@ -1,0 +1,64 @@
+!s2 (name HistoryDispatchShapes decls [
+ [fn r_hd_cases u64 [p:m] [
+  [let leaves [r_p_list p]]
+  [for index 0 7 [[r_p_push p leaves [r_hd_raise_tags p [r_hc_case p index] 1]]]]
+  [return [r_hd_fold p 'or' leaves 0 7]]
+ ]]
+ [fn r_hd_dich u64 [p:m] [
+  [return [r_hd_raise_tags p [r_hc_terminal_b p] 1]]
+ ]]
+ [fn r_hd_common u64 [p:m shape side_s side_t] [
+  [let invariant [r_p_at p shape 1]] [let relation [r_p_at p [r_p_at p [r_p_at p invariant 1] 1] 1]]
+  [let source_step [r_p_at p [r_p_at p side_s 1] 1]] [let target_step [r_p_at p [r_p_at p side_t 1] 1]]
+  [return [r_p_apply2 p 'and' [r_p_apply2 p 'and' [r_p_at p shape 0] relation] [r_p_apply2 p 'and' source_step target_step]]]
+ ]]
+ [fn r_hd_outcome u64 [p:m shape] [
+  [let next [r_p_at p shape 2]] [let relation [r_p_at p [r_p_at p [r_p_at p next 1] 1] 1]]
+  [let preservation [r_p_apply2 p 'and' relation [r_p_at p shape 3]]]
+  [let active [r_hd_raise_tags p [r_hc_active p] 1]]
+  [let done [r_hd_raise_tags p [r_hc_case p 6] 1]]
+  [return [r_p_apply2 p 'or' [r_p_apply2 p 'and' active preservation] done]]
+ ]]
+ [fn r_hd_original_shape u64 [p:m conclusion is_step:b] [
+  [if [not is_step] [[return [r_h_inst_shape p conclusion]]]]
+  [let star [r_h_step_shape p conclusion]]
+  [let result [r_cg_list2 p [r_p_at p star 0] [r_p_at p [r_p_at p star 1] 1]]]
+  [r_p_push p result [r_p_at p [r_p_at p star 2] 1]] [r_p_push p result [r_p_at p star 3]] [return result]
+ ]]
+ [fn r_hd_star u64 [p:m invariant] [
+  [let source [r_hc_read p 8 [r_cg_variable p 0]]] [let target [r_hc_read p 7 [r_cg_variable p 0]]]
+  [return [r_p_apply2 p 'and' invariant [r_p_apply2 p 'and' [r_hc_dec p source] [r_hc_dec p target]]]]
+ ]]
+ [fn r_hd_star_shape u64 [p:m shape] [
+  [let inv [r_hd_star p [r_p_at p shape 1]]]
+  [let result [r_cg_list2 p [r_p_at p shape 0] inv]]
+  [r_p_push p result [r_h_at_next p inv]] [r_p_push p result [r_p_at p shape 3]] [return result]
+ ]]
+ [fn r_hd_local_side u64 [p:m hypotheses index] [
+  [let law [r_p_at p hypotheses index]] [r_p_shape p law 'all' 3]
+  [let body [r_p_at p law 2]] [r_p_shape p body 'imp' 3] [return [r_p_at p body 2]]
+ ]]
+ [fn r_hd_update_closed u64 [q:m domains hypotheses shape] [
+  [r_hd_trace_begin q 5 domains hypotheses]
+  [r_hd_stage q 400] [let p [getm q 0]] [let empty [r_p_list p]]
+  [let old_d [r_h_prefix_h p domains 17]] [let old_h [r_p_list p]]
+  [for index 0 3 [[r_hd_trace_add q 184 3] [r_p_push p old_h [r_hd_lower_tags p [r_p_at p hypotheses index] 0]]]]
+  [r_hd_trace_add q 184 3] [let old_lt [r_hd_lower_tags p [r_p_at p shape 0] 1]]
+  [let leaves [r_p_list p]] [for index 0 7 [[r_p_push p leaves [r_hc_case p index]]]]
+  [let coverage [r_hc_fold p 'or' leaves 0 7]]
+  [r_p_push p old_h [r_p_apply2 p 'all' [r_p_text p 'Nat'] [r_p_apply2 p 'imp' old_lt coverage]]]
+  [r_p_push p old_h [r_p_apply2 p 'all' [r_p_text p 'Nat'] [r_p_apply2 p 'imp' old_lt [r_hc_terminal_b p]]]]
+  [for index 3 9 [[r_hd_trace_add q 184 3] [r_p_push p old_h [r_hd_lower_tags p [r_p_at p hypotheses index] 0]]]]
+  [let old_shape [r_p_list p]] [for index 0 4 [[r_hd_trace_add q 184 3] [r_p_push p old_shape [r_hd_lower_tags p [r_p_at p shape index] 1]]]]
+  [r_hd_trace_add q 216 1] [let components [r_h_local_components p old_d old_h old_shape]]
+  [let local [r_p_at p [r_p_at p components 0] 1]] [let local_d [r_p_at p local 0]] [let ah [r_p_at p local 1]]
+  [r_hd_trace_add q 184 3] [let outcome [r_hd_lower_tags p [r_hd_outcome p shape] 1]]
+  [let raw [r_h_update_lemma q local_d components [r_p_at p ah 5] outcome]]
+  [let all [r_sim_generalize q old_d empty [r_p_text p 'Nat'] [r_sel_conclusion q raw] raw]]
+  [let growing old_d]
+  [for index 17 20 [
+   [r_hd_trace_add q 216 1] [set growing [r_tc_append p growing [r_p_at p domains index]]]
+   [set all [r_hd_trace_emit q 'lift' [r_cg_reference p all] [r_p_list p] growing empty [r_tc_shift p [r_sel_conclusion q all] 0 0]]]
+  ]] [r_hd_trace_end q 5] [return all]
+ ]]
+])

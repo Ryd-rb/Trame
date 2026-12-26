@@ -1,0 +1,71 @@
+!s2 (name HistoryDispatchHelperABI decls [
+ [fn r_hc_stage v [q:m phase] [[put64 [getm q 5] 8 phase] [ret]]]
+ [fn r_hd_stage v [q:m phase] [[put64 [getm q 5] 56 phase] [r_hd_trace_sample q r_none r_none] [ret]]]
+ [fn r_hc_miss u64 [q:m domains hypotheses target depth] [
+  [let fields [getm q 5]]
+  [if [ge depth [get64 fields 40]] [
+   [put64 fields 16 target] [put64 fields 24 domains] [put64 fields 32 hypotheses]
+   [put64 fields 40 depth] [put64 fields 48 [get64 fields 8]]
+  ]] [return r_none]
+ ]]
+ [fn r_hc_pair_tokens u64 [p:m hypotheses] [
+  [r_need [getm p 0] [eq [r_p_count p hypotheses] 4] r_unsupported 0 0 'P95 pair-only helper requires its separate four-premise ABI']
+  [let guarded [r_p_at p hypotheses 3]] [r_p_shape p guarded 'imp' 3]
+  [let literals [r_p_at p guarded 2]] [r_p_shape p literals 'and' 3]
+  [let a [r_p_at p literals 1]] [let b [r_p_at p literals 2]] [r_p_shape p a 'eq' 3] [r_p_shape p b 'eq' 3]
+  [return [r_cg_list2 p [r_p_at p a 2] [r_p_at p b 2]]]
+ ]]
+ [fn r_hd_nat u64 [p:m value] [
+  [let text [r_decimal [getm p 0] value]] [let result [r_hc_nat p text]] [drop text] [return result]
+ ]]
+ [fn r_hd_integer u64 [p:m value] [
+  [let text [r_decimal [getm p 0] value]] [let result [r_p_apply1 p 'z' [r_p_text p text]]] [drop text] [return result]
+ ]]
+ [fn r_hd_lower_tags u64 [p:m term binder] [
+  [let result term] [for index 0 3 [[set result [r_tc_lower p result binder 0]]]] [return result]
+ ]]
+ [fn r_hd_raise_tags u64 [p:m term binder] [
+  [let result term] [for index 0 3 [[set result [r_tc_shift p result binder 0]]]] [return result]
+ ]]
+ [fn r_hd_close_domains u64 [q:m domains proof] [
+  [let p [getm q 0]] [let remaining [r_p_count p domains]] [let empty [r_p_list p]]
+  [while [gt remaining 0] [
+   [set remaining [sub remaining 1]]
+   [set proof [r_sim_generalize q [r_h_prefix_h p domains remaining] empty [r_p_at p domains remaining] [r_sel_conclusion q proof] proof]]
+  ]] [return proof]
+ ]]
+ [fn r_hd_lift_closed u64 [q:m domains proof] [
+  [let p [getm q 0]] [let context [r_p_list p]] [let empty [r_p_list p]]
+  [for index 0 [r_p_count p domains] [
+   [r_hd_trace_add q 216 1] [set context [r_tc_append p context [r_p_at p domains index]]]
+   [set proof [r_hd_trace_emit q 'lift' [r_cg_reference p proof] [r_p_list p] context empty [r_sel_conclusion q proof]]]
+  ]] [return proof]
+ ]]
+ [fn r_hd_specialize u64 [q:m domains closed witnesses] [
+  [let p [getm q 0]] [let empty [r_p_list p]] [let proof [r_hd_lift_closed q domains closed]]
+  [for index 0 [r_p_count p witnesses] [[set proof [r_hd_trace_instantiate q domains empty proof [r_p_at p witnesses index]]]]]
+  [return proof]
+ ]]
+ [fn r_hd_fold u64 [p:m tag:m terms first count] [
+  [r_need [getm p 0] [both [gt count 0] [le count 256]] r_unsupported 0 count 'dispatch fold exceeds its Word8 capacity']
+  [if [eq count 1] [[return [r_p_at p terms first]]]] [let middle [div count 2]]
+  [return [r_p_apply2 p tag [r_hd_fold p tag terms first middle] [r_hd_fold p tag terms [add first middle] [sub count middle]]]]
+ ]]
+ [fn r_hd_last u64 [p:m tree] [
+  [let result tree] [while [r_p_form p result 'or' 3] [[set result [r_p_at p result 2]]]] [return result]
+ ]]
+ [fn r_hd_apply u64 [q:m domains hypotheses closed arguments:m] [
+  [r_hd_trace_add q 200 1] [r_hd_trace_begin q 69 domains hypotheses]
+  [let p [getm q 0]] [let c [getm p 0]] [let cursor [r_sel_conclusion q closed]]
+  [for index 0 [r_words_len arguments] [
+   [r_hc_check q domains hypotheses cursor [r_p_form p cursor 'imp' 3] 'constructed helper cut has more arguments than exact curried premises']
+   [let proof [r_words_get c arguments index]]
+   [if [not [r_p_equal p [r_sel_conclusion q proof] [r_p_at p cursor 1]]] [
+    [let ordinal [r_decimal c index]] [let detail [r_concat c 'constructed helper cut mismatches exact curried premise at ordinal ' ordinal]] [drop ordinal]
+    [r_hc_fail q domains hypotheses cursor index detail]
+   ]]
+   [set cursor [r_p_at p cursor 2]]
+  ]]
+  [let result [r_h_closed_apply q domains hypotheses closed arguments]] [r_hd_trace_end q 69] [return result]
+ ]]
+])
