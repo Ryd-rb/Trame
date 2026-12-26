@@ -7,6 +7,76 @@
 Owner: compiler lead. Base: `1174183`. Queued after the Trame-only cutover, not yet measured.
 Next: fix equivalent Rust and Trame workloads, toolchain versions, build profiles, memory and latency budgets and concurrent request counts. Compare isolated clean, no-op and edited builds, including shared-codebase contention. Require faster compilation, low peak process-tree memory, and correct incremental outputs matching clean builds for each caller’s inputs, with no cross-request state leaks or lost verification.
 
+### Incremental build queue · 26 December 2026
+
+**First target:** 32 agents editing one project without waiting for a project-wide build
+lock. The queue belongs in `tramec`: callers must not need a separate script,
+manual lock or background service to coordinate local builds. Count requests,
+not processes; run only work that fits the shared CPU, memory and I/O budget.
+These are tasks, not measured results or a change to the [verification rules](../DEVELOPMENT.md#verification-scheduling).
+
+The installed project compiler should start a local worker on demand, accept
+additional requests while it runs, and exit after an idle period. Test 1,000
+queued requests independently of the 32 simultaneous clients. Bound active
+jobs and memory by resources, not the number of tickets. Test the final
+request racing with idle shutdown and recovery of claims after a crash.
+
+The [installed project compiler](../bootstrap/verify/INSTALLED.md#incremental-project-builds)
+shares work for Windows x64 scalar development. Each queue coordinates
+one installation and user trust boundary, not arbitrary tools or cold
+campaigns. The [worker budget](../bootstrap/host/PROFILE.md) separates
+small edits from larger builds. Independent verification still covers the
+whole result. These are implementation limits, not Rust timing results.
+
+Base: `c481193`. Compiler lead owns integration, IB02, IB04 and IB07. **Priority:
+queue correctness and performance fixes before new features.** IB01 has a
+frozen integer, collection and fan-out trace; measurements are pending.
+IB03 can use the same cases. Target **finer incremental compilation than
+stock rustc**. A whole module, function or executable cache is insufficient.
+Track changed typed operands and regenerated sites inside a function, retained
+sites, conservative fallbacks and independently repeated checks. Compare to
+warm incremental Rust on the same edits. A smaller emission unit alone is
+not evidence of fewer total checks, lower latency or less memory.
+Use separate checkouts or immutable overlays, not concurrent edits of one file.
+
+| ID | After | Writer and task | Acceptance test |
+|---|---|---|---|
+| IB01 | — | Measurement: freeze a matched Rust/Trame edit trace and record the clean baseline. | Account for queue, compilation, checking, replay, I/O and peak process-tree memory separately. Keep every failure. |
+| IB02 | IB01 | Inputs: snapshot the ordered source list, generated and embedded bytes, options and grants per request. Put outputs, temporary files, diagnostics and logs in private request roots. | Edit, rename or delete a source during a build. Get the exact original snapshot or an explicit retry, never mixed bytes. Two worktrees with the same paths but different contents remain isolated. |
+| IB03 | IB01 | Language: specify separately identifiable module interfaces and bodies. Include types, layout, contracts, effects, ownership, imports and exported constants. | Change one private body, then a public contract. Explain why each consumer was retained or invalidated. Reject missing or ambiguous dependencies. |
+| IB04 | IB01 | Compiler scheduler: admit work against a shared resource budget across campaigns, including child jobs. Let short checks progress beside full builds. | Queue 32 requests under memory pressure. No starvation, orphan children, resource-limit violations or project-wide lock during compilation. Recover reservations after worker exit. |
+| IB05 | IB02, IB03 | Compiler: track dependency edges for parsing, binding, proof inputs, lowering, inlining, code generation and linking. Compute the invalidation set before enabling reuse. | A leaf edit spares unrelated modules. Include callers that consumed a body, a layout or a constant. Cover cycles, deletion, module reorder, target and compiler changes. Rebuild conservatively on unknown inputs. |
+| IB06 | IB02, IB04 | Artifact store: coalesce identical work within the same authority scope. Use immutable, versioned entries and atomic publication per key. | 32 identical requests produce one successful computation, not 32. Distinct keys can overlap. Cancel a waiter, then lose the writer mid-publish: no partial read, stale writer overwrite or lost wakeup. |
+| IB07 | IB05, IB06 | Code generation: reuse unchanged module results and relink in canonical order, rebuilding affected offsets, origins, source maps and bindings. | Randomize completion order. Clean and incremental builds agree byte for byte, including embedded consumers, faults and diagnostic order. |
+| IB08 | IB05, IB06 | Independent checker: reconstruct dependencies separately, bind proof inputs to the exact snapshot and recheck final products. | Reject a stale proof, a substituted module and a corrupt entry. Invalidate proof-only edits without assuming all code changed. Never reuse an acceptance or release decision. |
+| IB09 | IB06 | Storage: bound shared disk and resident memory, isolate private roles and retire only unreferenced owned entries. | Exercise eviction with active readers, out-of-space, interrupted cleanup and restart. Preserve live inputs, unknown paths and evidence. |
+| IB10 | IB07, IB08, IB09 | Compiler integration: expose check, build, test and “why rebuilt?” on one graph. Stage manifest updates privately; one integrator reconciles against the current base. | Merge independent edits in both orders. Detect same-file conflicts and stale bases. No lost source pins, edits to another request's checkout or reuse of its grants. |
+| IB11 | IB10 | Independent measurement: repeat the frozen trace and compare every request with a clean build of its own snapshot. | Meet the gates below per workload and concurrency level. Publish misses as well as wins; retain the complete cold campaign. |
+
+**First experiment.** Use an integer kernel, a collection library and a fan-out
+graph with a shared dependency; add the file-indexing CLI when ready. Run
+**1, 4, 8, 16 and 32** requests with identical, disjoint and conflicting edits.
+Include cold, warm no-op, leaf, shared interface, generated input, proof-only,
+target switch, failure and cancellation. Compare isolated and shared storage at
+equal budgets. Separate check-only, debug, optimized and verified delivery.
+Do not compare a warm hit with a cold Rust build.
+
+**Gates.** Require zero stale results, missed invalidations or cross-request
+leaks. Key reuse by exact relevant bytes, dependencies, toolchain, schema,
+target, profile, settings and authority, not path or timestamp. Keep profiling
+outside timing. Report p50/p95 latency, first diagnostic, throughput, queue and
+lock wait, duplicate work, peak commit, cache residency and disk growth.
+Preregister memory ceilings after a pilot. Apply [the edit-loop exit criteria](RUST-PARITY.md)
+per claimed cell: lower p95 and peak memory than pinned Rust, uncertainty shown,
+no throughput regression, unchanged guarantees. Report verified delivery
+separately. A fast edit check never replaces independent final replay.
+
+Start from the [source refresh logic](../tools/bindings.trame),
+[compiler input path](provisional/self-host/compiler-01/work/snapshot.trame),
+[existing scheduler](../bootstrap/verify/schedule.trame) and
+[unchanged-evidence checks](../bootstrap/verify/README.md).
+Keep the current formats replayable; version any changed contract.
+
 ## Migration findings
 
 This note tracks ZUNO findings for the [self-hosting plan](0009-self-hosting.md). Paths refer to Trame at `1deb006` and the evolving draft identified in each review. Findings are source-level unless a verification result is explicitly recorded.
