@@ -389,3 +389,25 @@ directories for the component, and record the engine diagnostics.
 
 These check two interfaces, not two independent engines. Neither
 confers independent checking, native qualification or release.
+
+## Dynamic musl startup
+
+[musl.trc](musl.trc) binds both [closed Linux musl products](../../progress/provisional/self-host/compiler-01/work/MUSL.md)
+and their distinct runtime pins. Keep the 96 subjects in
+`cross/musl/products` and the receipt `cross/musl.trc` (trame.musl-subjects/1).
+Use the same 48 closed inputs per target, independent of the static
+receipts. Pin, transfer, verify the original binding and replay all twelve
+members again. No malformed or substituted image goes to an evaluator.
+
+Select an individual Cross request or `trame.cross-set/8`: all 20 version-7
+requests followed by Intel L3/L4 and Arm L3/L4 in that order. Use the
+closed Linux row shape and engine, ISA, kernel, page, isolation, limit
+and process outcome rules. Use trame.musl-runner/1, trame.musl-observations/1
+and abi musl-1.2.4. The extra runner fields are `loader` (interpreter
+basename), `libc` (digest of that same file), `sysroot` (SHA-256 of the
+absolute interpreter path, one ASCII space and the lowercase file digest,
+no newline) and `process` (empty-env). Check the exact PT_INTERP and compare bytes 736–767 of the payload with
+the pinned interpreter digest before admitting it. There is one runtime file in this
+target dependency closure. Keep engine, host dependencies, payload, OS and
+supervisor identities separately bound. No user-mode runs can stand in for
+the matching kernel, interpreter and startup callback under that kernel.
