@@ -91,9 +91,9 @@ A matching name can conceal a different answer. These examples decide which beha
 | C06 Markup and messages | — | — | html, xml, email, MIME, codecs | Gap → escaping, entity limits, incremental event readers, multipart, no implicit fetch |
 | C07 Compression and archives | — | — | zlib, gzip, bz2, lzma, zstd, zipfile, tarfile | Gap → streaming codecs and container indexes with quotas, disallow implicit extraction and path escape |
 | C08 Persistence | file traits | streams, filesystem | sqlite3, dbm, shelve, pickle | Host: SQLite use → typed rows, transactions, tagged safe data, explicit migrations; no executable object decoding by default |
-| C09 Paths | Path, OsString | filesystem::path | pathlib, os.path, ntpath, posixpath | Host: path helpers → pure component cursors, drives/roots, joins and relative checks; no claims about symlinks from text |
+| C09 Paths | Path, OsString | filesystem::path | pathlib, os.path, ntpath, posixpath | Partial: [component cursors, drives/roots, normalization, joins and relative checks](filesystem/README.md) → relative differences and typed platform encodings; no claims about symlinks from text |
 | C10 Time and units | Duration, Instant, SystemTime | [chrono](https://eel.is/c++draft/time), calendars, zones | datetime, time, calendar, zoneinfo | Partial: [checked duration, civil days, ISO week dates, Unix seconds and fixed offsets](time/README.md); modeled ticks and timer → formatting, pinned time zone transitions, separate granted clocks |
-| C11 Identifiers and addresses | net address types | — | uuid, ipaddress, urllib.parse | Partial: [UUID text and layout, percent coding](identifiers/README.md) → IP/network parse and format, URI components, explicit UUID generation |
+| C11 Identifiers and addresses | net address types | — | uuid, ipaddress, urllib.parse | Partial: [UUID text and layout, percent coding](identifiers/README.md), [IP literals and network ranges](identifiers/ADDRESS.md) → URI components, explicit UUID generation |
 | C12 Locale and media | Unicode scalar operations | locale, facets | gettext, locale, wave, colorsys | Gap → optional data packs, message catalogs and pure color/unit transforms; keep UI and effects separate |
 
 ### Explicit services, tooling and execution

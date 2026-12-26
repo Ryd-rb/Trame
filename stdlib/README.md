@@ -10,7 +10,9 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Binary fields](binary/README.md) | Big/little-endian integers at widths 1–8 and canonical unsigned LEB128 | [endian](binary/endian.trame), [varint](binary/varint.trame) |
 | [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
 | [Literal patterns and fields](bytes/PATTERN.md) | Linear matching with an explicit overlap policy, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
+| [Address values](identifiers/ADDRESS.md) | Strict IPv4 and IPv6, compressed and mapped text, network ranges and common prefixes | [IPv4](identifiers/ipv4.trame), [IPv6](identifiers/ipv6.trame), [prefixes](identifiers/network.trame) |
 | [Identifiers and URI bytes](identifiers/README.md) | UUID text and layout, strict byte escapes and optional plus policy | [UUID](identifiers/uuid.trame), [percent](identifiers/percent.trame) |
+| [Lexical paths](filesystem/README.md) | POSIX and Windows anchors, components, extensions, joins and normalization without filesystem access | [paths](filesystem/path.trame) |
 | [CSV fields](records/README.md) | Borrowed field scan, CRLF boundaries, doubled quotes, exact sizing, encode and decode | [CSV](records/csv.trame) |
 | [Text](text/README.md) | Strict UTF-8 and UTF-16, resumable conversion, signed and unsigned integers in bases 2–36 | [UTF-8](text/utf8.trame), [UTF-16](text/utf16.trame), [convert](text/transcode.trame), [unsigned](text/integer.trame), [signed](text/signed.trame) |
 | [Reproducible sampling](random/README.md) | Explicit PCG streams, jump ahead, bounded draws and resumable shuffle | [generator](random/pcg.trame), [sampling](random/sample.trame) |

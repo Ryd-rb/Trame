@@ -1,0 +1,186 @@
+!s2 (name RecoveryLibraryAddressesControls decls [
+ [fn r_ip4_model v [input:m n model:m] [
+  [r_t_result model 4 0 0] [if [either [lt n 7] [gt n 15]] [[ret]]] [let at 0] [let addr 0]
+  [for field 0 4 [
+   [let first at] [let value 0] [while [lt at n] [
+    [let byte [get8 input at]] [if [either [lt byte 48] [gt byte 57]] [[break]]]
+    [set value [add [mul value 10] [sub byte 48]]] [set at [add at 1]] [if [gt value 255] [[ret]]]
+   ]]
+   [if [either [eq first at] [both [gt [sub at first] 1] [eq [get8 input first] 48]]] [[ret]]] [set addr [add [mul addr 256] value]]
+   [if [lt field 3] [[if [either [eq at n] [ne [get8 input at] 46]] [[ret]]] [set at [add at 1]]]]
+  ]] [if [ne at n] [[ret]]] [r_t_result model 0 addr 0] [ret]
+ ]]
+ [fn r_ip4_format u64 [output:m addr] [
+  [let size 0] [for field 0 4 [
+   [if [gt field 0] [[put8 output size 46] [set size [add size 1]]]] [let byte [and [lsr addr [mul [sub 3 field] 8]] 255]]
+   [if [ge byte 100] [[put8 output size [add 48 [div byte 100]]] [set size [add size 1]]]]
+   [if [ge byte 10] [[put8 output size [add 48 [rem [div byte 10] 10]]] [set size [add size 1]]]] [put8 output size [add 48 [rem byte 10]]] [set size [add size 1]]
+  ]] [return size]
+ ]]
+ [fn r_ip6_model v [input:m n fields:m scratch:m model:m] [
+  [r_t_result model 4 0 0] [if [either [lt n 2] [gt n 45]] [[ret]]] [for at 0 8 [[put64 fields [mul at 8] 0]]]
+  [let at 0] [let count 0] [let gap r_none]
+  [if [eq [get8 input 0] 58] [[if [ne [get8 input 1] 58] [[ret]]] [set gap 0] [set at 2]]]
+  [while [lt at n] [
+   [let first at] [let dot -] [while [both [lt at n] [ne [get8 input at] 58]] [[if [eq [get8 input at] 46] [[set dot +]]] [set at [add at 1]]]]
+   [let size [sub at first]] [if [eq size 0] [[ret]]]
+   [if dot [
+    [if [either [ne at n] [gt count 6]] [[ret]]] [let tail [slice input first size]] [r_ip4_model tail size scratch] [drop tail] [if [ne [get64 scratch 0] 0] [[ret]]]
+    [put64 fields [mul count 8] [div [get64 scratch 8] 65536]] [put64 fields [mul [add count 1] 8] [rem [get64 scratch 8] 65536]] [set count [add count 2]] [break]
+   ] [
+    [if [either [gt size 4] [eq count 8]] [[ret]]] [let value 0] [for index first at [[let digit [r_library_armour_hex_value [get8 input index]]] [if [eq digit 16] [[ret]]] [set value [add [mul value 16] digit]]]] [put64 fields [mul count 8] value] [set count [add count 1]]
+   ]]
+   [if [eq at n] [[break]]] [set at [add at 1]] [if [eq at n] [[ret]]]
+   [if [eq [get8 input at] 58] [[if [ne gap r_none] [[ret]]] [set gap count] [set at [add at 1]]]]
+  ]]
+  [if [eq gap r_none] [[if [ne count 8] [[ret]]]] [
+   [if [ge count 8] [[ret]]] [let missing [sub 8 count]] [let end count]
+   [while [gt end gap] [[set end [sub end 1]] [put64 fields [mul [add end missing] 8] [r_l_at fields end]]]] [for index gap [add gap missing] [[put64 fields [mul index 8] 0]]]
+  ]]
+  [let hi 0] [let lo 0] [for index 0 4 [[set hi [add [mul hi 65536] [r_l_at fields index]]] [set lo [add [mul lo 65536] [r_l_at fields [add index 4]]]]]] [r_t_result model 0 hi lo] [ret]
+ ]]
+ [fn r_ip_fields v [fields:m hi lo] [[for at 0 8 [[put64 fields [mul at 8] [and [lsr [select [lt at 4] hi lo] [mul [sub 3 [rem at 4]] 16]] 65535]]]] [ret]]]
+ [fn r_ip_join_fields v [fields:m model:m] [[let hi 0] [let lo 0] [for at 0 4 [[set hi [add [mul hi 65536] [r_l_at fields at]]] [set lo [add [mul lo 65536] [r_l_at fields [add at 4]]]]]] [r_t_result model 0 hi lo] [ret]]]
+ [fn r_ip_hex u64 [output:m at value full:b upper:b] [
+  [let first -] [for index 0 4 [[let digit [and [lsr value [mul [sub 3 index] 4]] 15]] [if [either [either full first] [either [ne digit 0] [eq index 3]]] [[put8 output at [r_library_armour_hex_digit digit [select upper 1 0]]] [set at [add at 1]] [set first +]]]]] [return at]
+ ]]
+ [fn r_ip6_format u64 [output:m hi lo fields:m] [
+  [if [both [eq hi 0] [eq [lsr lo 32] 65535]] [[copy output 0 '::ffff:' 0 7] [let tail [slice output 7 15]] [let size [r_ip4_format tail [and lo 4294967295]]] [drop tail] [return [add 7 size]]]]
+  [r_ip_fields fields hi lo] [let best 0] [let start r_none] [let at 0]
+  [while [lt at 8] [
+   [if [ne [r_l_at fields at] 0] [[set at [add at 1]] [continue]]] [let first at] [while [both [lt at 8] [eq [r_l_at fields at] 0]] [[set at [add at 1]]]]
+   [let size [sub at first]] [if [both [ge size 2] [gt size best]] [[set best size] [set start first]]]
+  ]]
+  [let size 0] [set at 0] [while [lt at 8] [
+   [if [eq at start] [[put8 output size 58] [put8 output [add size 1] 58] [set size [add size 2]] [set at [add at best]] [continue]]]
+   [if [both [gt size 0] [ne [get8 output [sub size 1]] 58]] [[put8 output size 58] [set size [add size 1]]]] [set size [r_ip_hex output size [r_l_at fields at] - -]] [set at [add at 1]]
+  ]] [return size]
+ ]]
+ [fn r_ip6_plain u64 [output:m hi lo fields:m embedded:b] [
+  [r_ip_fields fields hi lo] [let size 0] [for at 0 [select embedded 6 8] [[if [gt at 0] [[put8 output size 58] [set size [add size 1]]]] [set size [r_ip_hex output size [r_l_at fields at] [not embedded] +]]]]
+  [if embedded [[put8 output size 58] [set size [add size 1]] [let tail [slice output size 15]] [let added [r_ip4_format tail [and lo 4294967295]]] [drop tail] [set size [add size added]]]] [return size]
+ ]]
+ [fn r_ip_read v [s:m p six:b input:m n fields:m scratch:m model:m] [
+  [if six [[r_ip6_model input n fields scratch model]] [[r_ip4_model input n model]]]
+  [let shape [select six [both [ge n 2] [le n 45]] [both [ge n 7] [le n 15]]]]
+  [r_library_armour_load s p input [select shape n 0] 1 shape -] [r_l_in s [select six 'ipv6_read' 'ipv4_read'] 'pu' p n 0 0 0 0 0 0] [put64 [getm s 4] 0 9]
+  [r_p_expect s [select six 'suu' 's4'] [get64 model 0] [get64 model 8] [get64 model 16] 0 0] [if [not shape] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_ip_write v [s:m q six:b hi lo output:m fields:m] [
+  [let size [select six [r_ip6_format output hi lo fields] [r_ip4_format output lo]]]
+  [for mode 0 4 [
+   [let capacity [select [eq mode 0] 0 [select [eq mode 1] [sub size 1] [select [eq mode 2] size r_none]]]]
+   [r_library_armour_load s q nil [select [lt capacity size] 0 size] 1 - +]
+   [if six [[r_l_in s 'ipv6_write' 'puuu' q capacity hi lo 0 0 0 0]] [[r_l_in s 'ipv4_write' 'pu4' q capacity lo 0 0 0 0 0]]]
+   [put64 [getm s 4] 0 9] [r_t_expect s 'su' [select [lt capacity size] 2 0] size 0 0 [select [lt capacity size] nil output] q 1 [select [lt capacity size] 0 size]] [r_t_noread s]
+  ]] [ret]
+ ]]
+ [fn r_ip4_cases v [s:m p q input:m output:m fields:m scratch:m model:m] [
+  [let c [getm [getm s 0] 0]] [let octets [r_l_list c '!1 [0 1 9 10 99 100 254 255]']]
+  [for position 0 4 [[for vi 0 8 [
+   [let shift [mul position 8]] [let mask [shl 255 shift]] [let addr [or [and 0x0102ff00 [xor mask r_none]] [shl [r_l_at octets vi] shift]]] [r_ip_write s q - 0 addr output fields] [let size [r_ip4_format input addr]] [r_ip_read s p - input size fields scratch model]
+  ]]]]
+  [let vectors [r_parse_data c '!1 [\'0.0.0.0\' \'255.255.255.255\' \'192.0.2.1\' \'1.2.3.4\' \'01.2.3.4\' \'1.02.3.4\' \'1.2.03.4\' \'1.2.3.04\' \'256.1.1.1\' \'1.2.3\' \'1.2.3.4.5\' \'1..3.4\' \'.1.2.3.4\' \'1.2.3.4.\' \'+1.2.3.4\' \'-1.2.3.4\' \' 1.2.3.4\' \'1.2.3.4 \' \'0x1.2.3.4\']' 0]]
+  [for at 0 [r_node_get vectors [r_root vectors] 48] [[let text [r_text vectors [r_child vectors [r_root vectors] at]]] [copy input 0 text 0 [len text]] [r_ip_read s p - input [len text] fields scratch model]]]
+  [r_parser_drop vectors]
+  [for position 0 2 [[for byte 0 256 [[copy input 0 '1.2.3.4' 0 7] [put8 input [select [eq position 0] 0 1] byte] [r_ip_read s p - input 7 fields scratch model]]]]]
+  [copy input 0 '1.2.3.4' 0 7] [put8 input 7 0] [r_ip_read s p - input 8 fields scratch model]
+  [for at 0 4 [[r_ip_read s p - input [select [eq at 0] 0 [select [eq at 1] 6 [select [eq at 2] 16 r_none]]] fields scratch model]]] [drop octets] [ret]
+ ]]
+ [fn r_ip6_value v [s:m p q hi lo input:m output:m fields:m scratch:m model:m] [
+  [r_ip_write s q + hi lo output fields] [let size [r_ip6_format input hi lo fields]] [r_ip_read s p + input size fields scratch model]
+  [for embedded 0 2 [[set size [r_ip6_plain input hi lo fields [ne embedded 0]]] [r_ip_read s p + input size fields scratch model]]]
+  [ret]
+ ]]
+ [fn r_ip6_cases v [s:m p q input:m output:m fields:m scratch:m model:m] [
+  [for mask 0 256 [
+   [for at 0 8 [[put64 fields [mul at 8] [select [ne [and mask [shl 1 at]] 0] 0 [select [eq [rem at 3] 0] 1 [select [eq [rem at 3] 1] 65535 256]]]]]]
+   [r_ip_join_fields fields model] [let hi [get64 model 8]] [let lo [get64 model 16]] [r_ip6_value s p q hi lo input output fields scratch model]
+  ]]
+  [for addr 0 5 [[let low [select [eq addr 0] 0 [select [eq addr 1] 1 [select [eq addr 2] 0xc0000201 [select [eq addr 3] 4294967295 0x01020304]]]]]
+   [r_ip6_value s p q 0 [add 281470681743360 low] input output fields scratch model] [r_ip6_value s p q 0 low input output fields scratch model]
+  ]]
+  [let c [getm [getm s 0] 0]] [let vectors [r_parse_data c '!1 [\'::\' \'::1\' \'2001:DB8::8:800:200C:417A\' \'::ffff:192.0.2.1\' \'::192.0.2.1\' \'1:2:3:4:5:6:192.0.2.1\' \'1:2:3:4:5::192.0.2.1\' \'\' \':\' \':::\' \'1:\' \':1\' \'1:::2\' \'1::2::3\' \'1:2:3:4:5:6:7\' \'1:2:3:4:5:6:7:8:9\' \'1:2:3:4:5:6::192.0.2.1\' \'12345::\' \'g::\' \'[::1]\' \'[::1]:80\' \'::1%lo\' \'::1/128\' \' ::1\' \'::1 \' \'::ffff:01.2.3.4\' \'::ffff:1.2.3.256\' \'1.2.3.4\' \'1.2.3.4::\' \'::1.2.3\' \'::1.2.3.4:5\']' 0]]
+  [for at 0 [r_node_get vectors [r_root vectors] 48] [[let text [r_text vectors [r_child vectors [r_root vectors] at]]] [copy input 0 text 0 [len text]] [r_ip_read s p + input [len text] fields scratch model]]]
+  [r_parser_drop vectors]
+  [for byte 0 256 [[copy input 0 '1:2:3:4:5:6:7:8' 0 15] [put8 input 0 byte] [r_ip_read s p + input 15 fields scratch model]]]
+  [copy input 0 '1:2:3:4:5:6:7:8' 0 15] [put8 input 15 0] [r_ip_read s p + input 16 fields scratch model]
+  [for at 0 4 [[r_ip_read s p + input [select [eq at 0] 0 [select [eq at 1] 1 [select [eq at 2] 46 r_none]]] fields scratch model]]] [ret]
+ ]]
+ [fn r_ip_range_model v [hi lo prefix result:m] [
+  [for half 0 2 [[let first 0] [let last 0] [for bit 0 64 [
+   [let retained [lt [add [mul half 64] bit] prefix]] [let value [and [lsr [select [eq half 0] hi lo] [sub 63 bit]] 1]]
+   [set first [add [mul first 2] [select retained value 0]]] [set last [add [mul last 2] [select retained value 1]]]
+  ]] [put64 result [mul half 8] first] [put64 result [add [mul half 8] 16] last]]] [ret]
+ ]]
+ [fn r_ip_network v [s:m result:m] [
+  [for sample 0 6 [
+   [let hi [select [eq sample 0] 0 [select [eq sample 1] r_none [select [eq sample 2] 9223372036854775808 [select [eq sample 3] 1 [select [eq sample 4] 0x0123456789abcdef 0]]]]]]
+   [let lo [select [eq sample 0] 0 [select [eq sample 1] r_none [select [eq sample 2] 1 [select [eq sample 3] 9223372036854775808 [select [eq sample 4] 0xfedcba9876543210 281473902969345]]]]]]
+   [for prefix 0 131 [
+    [let bits [select [eq prefix 130] 255 prefix]] [let valid [le bits 128]] [for at 0 4 [[put64 result [mul at 8] 0]]] [if valid [[r_ip_range_model hi lo bits result]]]
+    [r_l_in s 'ipv6_range' 'uu8' hi lo bits 0 0 0 0 0] [r_p_expect s 'suuuu' [select valid 0 3] [get64 result 0] [get64 result 8] [get64 result 16] [get64 result 24]] [r_t_noaccess s]
+    [if [either [le bits 33] [eq bits 255]] [
+     [let addr [and lo 4294967295]] [let first 0] [let last 0] [let valid4 [le bits 32]]
+     [if valid4 [[for bit 0 32 [[let value [and [lsr addr [sub 31 bit]] 1]] [set first [add [mul first 2] [select [lt bit bits] value 0]]] [set last [add [mul last 2] [select [lt bit bits] value 1]]]]]]]
+     [r_l_in s 'ipv4_range' '48' addr bits 0 0 0 0 0 0] [r_p_expect s 's44' [select valid4 0 3] first last 0 0] [r_t_noaccess s]
+    ]]
+   ]]
+   [let addr [and lo 4294967295]] [r_l_in s 'ipv4_mapped' '4' addr 0 0 0 0 0 0 0] [r_p_expect s 'uu' 0 [add 281470681743360 addr] 0 0 0] [r_t_noaccess s]
+   [r_l_in s 'ipv4_unmap' 'uu' hi lo 0 0 0 0 0 0] [let mapped [both [eq hi 0] [eq [lsr lo 32] 65535]]] [r_p_expect s 's4' [select mapped 0 1] [select mapped addr 0] 0 0 0] [r_t_noaccess s]
+   [r_l_in s 'ipv4_unmap' 'uu' 0 [add 281470681743360 addr] 0 0 0 0 0 0] [r_p_expect s 's4' 0 addr 0 0 0] [r_t_noaccess s]
+  ]]
+  [for prefix 0 129 [
+   [let hi 0x0123456789abcdef] [let lo 0xfedcba9876543210] [let bh hi] [let bl lo]
+   [if [lt prefix 64] [
+    [set bh [xor hi [shl 1 [sub 63 prefix]]]]
+   ] [
+    [if [lt prefix 128] [[set bl [xor lo [shl 1 [sub 127 prefix]]]]]]
+   ]]
+   [r_l_in s 'ipv6_common' 'uuuu' hi lo bh bl 0 0 0 0] [r_p_expect s '8' prefix 0 0 0 0] [r_t_noaccess s]
+   [if [le prefix 32] [
+    [let addr 0x12345678] [let other [select [eq prefix 32] addr [xor addr [shl 1 [sub 31 prefix]]]]]
+    [r_l_in s 'ipv4_common' '44' addr other 0 0 0 0 0 0] [r_p_expect s '8' prefix 0 0 0 0] [r_t_noaccess s]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_ip_rights v [four:m fp fq six:m sp sq input:m] [
+  [for version 0 2 [[for writing 0 2 [[for scenario 0 [select [eq writing 0] 3 2] [
+   [let s [select [eq version 0] four six]] [let p [select [eq version 0] fp sp]] [let q [select [eq version 0] fq sq]] [let n [select [eq version 0] 7 2]]
+   [copy input 0 [select [eq version 0] '1.2.3.4' '::'] 0 n] [r_library_codec_load s p input n + -] [r_library_codec_load s q nil 64 - +] [let target [select [eq writing 0] p q]]
+   [if [eq scenario 0] [[r_l_access s target - -]]]
+   [if [eq scenario 1] [
+    [if [eq writing 0] [
+     [for at 8 [add n 8] [[put8 [getm [r_l_region s target] 1] at 0]]]
+    ] [
+     [r_library_range_grant s target 0 0 - +]
+    ]]
+   ]]
+   [if [eq scenario 2] [[r_library_range_grant s target 0 0 + -]]]
+   [if [eq writing 0] [
+    [r_l_in s [select [eq version 0] 'ipv4_read' 'ipv6_read'] 'pu' p n 0 0 0 0 0 0]
+   ] [
+    [if [eq version 0] [[r_l_in s 'ipv4_write' 'pu4' q 64 0 0 0 0 0 0]] [[r_l_in s 'ipv6_write' 'puuu' q 64 0 0 0 0 0 0]]]
+   ]]
+   [r_library_range_fault s]
+  ]]]]]] [ret]
+ ]]
+ [fn r_ip_model_controls v [c:m input:m output:m fields:m scratch:m model:m] [
+  [let size [r_ip4_format output 0xc0000201]] [r_need c [both [eq size 9] [r_library_armour_same output '192.0.2.1' 9]] r_internal 0 0 'independent IPv4 formatting anchor differs']
+  [r_ip4_model output size model] [r_need c [both [eq [get64 model 0] 0] [eq [get64 model 8] 0xc0000201]] r_internal 0 0 'independent IPv4 parsing anchor differs']
+  [set size [r_ip6_format output 0 1 fields]] [r_need c [both [eq size 3] [r_library_armour_same output '::1' 3]] r_internal 0 0 'independent IPv6 compression anchor differs']
+  [set size [r_ip6_format output 0 0x0000ffffc0000201 fields]] [r_need c [both [eq size 16] [r_library_armour_same output '::ffff:192.0.2.1' 16]] r_internal 0 0 'independent mapped formatting anchor differs']
+  [set size [r_ip6_format output 0 0xc0000201 fields]] [r_need c [both [eq size 10] [r_library_armour_same output '::c000:201' 10]] r_internal 0 0 'independent compatible formatting anchor differs']
+  [set size [r_ip6_format output 0x2001000000000001 65537 fields]] [r_need c [both [eq size 15] [r_library_armour_same output '2001::1:0:0:1:1' 15]] r_internal 0 0 'independent first-longest tie anchor differs']
+  [copy input 0 '2001:db8::8:800:200c:417a' 0 25] [r_ip6_model input 25 fields scratch model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 8] 0x20010db800000000] [eq [get64 model 16] 0x00080800200c417a]]] r_internal 0 0 'independent RFC parsing anchor differs'] [ret]
+ ]]
+ [fn r_library_addresses v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'identifiers/ipv4.trame\' \'identifiers/ipv6.trame\' \'identifiers/network.trame\']']] [r_t_contracts owner]
+  [let four [r_t_session owner 'identifiers/ipv4.trame']] [let six [r_t_session owner 'identifiers/ipv6.trame']] [let network [r_t_session owner 'identifiers/network.trame']]
+  [let fp [r_l_words four 32 + 0]] [let fq [r_l_words four 32 + 0]] [let sp [r_l_words six 32 + 0]] [let sq [r_l_words six 32 + 0]]
+  [let input [r_alloc c 256]] [let output [r_alloc c 256]] [let fields [r_alloc c 64]] [let scratch [r_alloc c 24]] [let model [r_alloc c 24]] [let range [r_alloc c 32]]
+  [r_ip_model_controls c input output fields scratch model] [r_ip4_cases four fp fq input output fields scratch model] [r_ip4_cases six sp sq input output fields scratch model] [r_ip6_cases six sp sq input output fields scratch model] [r_ip_network network range] [r_ip_rights four fp fq six sp sq input]
+  [r_t_report owner 'addresses-controls'] [drop input] [drop output] [drop fields] [drop scratch] [drop model] [drop range] [r_l_drop four] [r_l_drop six] [r_l_drop network] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

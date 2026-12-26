@@ -1,0 +1,267 @@
+!s1 (name Ipv6 entry ipv6_read decls [
+  [import ipv4_read procedure ipv4_read_contract]
+  [import ipv4_write procedure ipv4_write_contract]
+  [fn v6_read [ptr u64] [u8] v6_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn v6_write [ptr u64 u8] [] v6_write_contract [
+    [entry [[p ptr] [i u64] [x u8]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [put [] [store u8] [q x]]
+    ] [return_entry ret []]]
+  ]]
+  [fn v6_digit [u8] [u8 bool] v6_digit_contract [
+    [entry [[ch u8]] [
+      [number [[d u8]] [subw] [ch [u8 '48']]]
+      [decimal [[digit bool]] [lt] [d [u8 '10']]]
+      [fold [[low u8]] [or] [ch [u8 '32']]]
+      [index [[a u8]] [subw] [low [u8 '97']]]
+      [alpha [[letter bool]] [lt] [a [u8 '6']]]
+      [offset [[h u8]] [addw] [a [u8 '10']]]
+      [value [[v u8]] [select] [digit d h]]
+      [accept [[ok bool]] [or] [digit letter]]
+    ] [return_entry ret [v ok]]]
+  ]]
+  [fn v6_item [ptr u64 u64] [bool u64 u8 u128] v6_item_contract [
+    [entry [[p ptr] [n u64] [start u64]] [] [to_entry go [scan [p n start start [u128 '0']]]]]
+    [scan [[p ptr] [n u64] [start u64] [i u64] [value u128]] [
+      [more [[inside bool]] [lt] [i n]]
+    ] [check_scan if inside [read [p n start i value]] [field [start i value]]]]
+    [read [[p ptr] [n u64] [start u64] [i u64] [value u128]] [
+      [load [[ch u8]] [call v6_read] [p i]]
+      [separator [[colon bool]] [eq] [ch [u8 '58']]]
+    ] [check_read if colon [field [start i value]] [classify [p n start i value ch]]]]
+    [classify [[p ptr] [n u64] [start u64] [i u64] [value u128] [ch u8]] [
+      [decimal [[dot bool]] [eq] [ch [u8 '46']]]
+    ] [check_classify if dot [mixed [p n start]] [digit [p n start i value ch]]]]
+    [mixed [[p ptr] [n u64] [start u64]] [
+      [extend [[d i128]] [cast i128] [start]]
+      [locate [[q ptr]] [off] [p d]]
+      [length [[size u64]] [sub] [n start]]
+      [tail [[s u16] [address u32]] [call ipv4_read] [q size]]
+      [valid [[parsed bool]] [eq] [s [u16 '0']]]
+      [wide [[pair u128]] [cast u128] [address]]
+    ] [return_mixed ret [parsed n [u8 '2'] pair]]]
+    [digit [[p ptr] [n u64] [start u64] [i u64] [value u128] [ch u8]] [
+      [decode [[x u8] [hex bool]] [call v6_digit] [ch]]
+      [used [[width u64]] [sub] [i start]]
+      [room [[legal bool]] [lt] [width [u64 '4']]]
+      [check [[accept bool]] [and] [legal hex]]
+    ] [check_digit if accept [append [p n start i value x]] [invalid []]]]
+    [append [[p ptr] [n u64] [start u64] [i u64] [value u128] [x u8]] [
+      [high [[prefix u128]] [shl] [value [u8 '4']]]
+      [nibble [[bits u128]] [cast u128] [x]]
+      [combine [[next u128]] [or] [prefix bits]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_append go [scan [p n start j next]]]]
+    [field [[start u64] [i u64] [value u128]] [
+      [nonempty [[any bool]] [lt] [start i]]
+    ] [return_field ret [any i [u8 '1'] value]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0'] [u8 '0'] [u128 '0']]]]
+  ]]
+  [fn ipv6_read [ptr u64] [u16 u64 u64] ipv6_read_contract [
+    [entry [[p ptr] [n u64]] [
+      [length [[len u64]] [subw] [n [u64 '2']]]
+      [range [[valid bool]] [le] [len [u64 '43']]]
+    ] [check_entry if valid [first [p n]] [invalid []]]]
+    [first [[p ptr] [n u64]] [
+      [initial [[ch u8]] [call v6_read] [p [u64 '0']]]
+      [leading [[colon bool]] [eq] [ch [u8 '58']]]
+    ] [check_first if colon [prefix [p n]] [fields [p n [u64 '0'] [u8 '0'] [u8 '9'] [u128 '0']]]]]
+    [prefix [[p ptr] [n u64]] [
+      [second [[y u8]] [call v6_read] [p [u64 '1']]]
+      [compress [[pair bool]] [eq] [y [u8 '58']]]
+    ] [check_prefix if pair [leading_gap [p n]] [invalid []]]]
+    [leading_gap [[p ptr] [n u64]] [
+      [only [[empty bool]] [eq] [n [u64 '2']]]
+    ] [check_leading_gap if empty [done [[u128 '0']]] [fields [p n [u64 '2'] [u8 '0'] [u8 '0'] [u128 '0']]]]]
+    [fields [[p ptr] [n u64] [i u64] [count u8] [gap u8] [bits u128]] [
+      [parse [[ok bool] [end u64] [width u8] [field u128]] [call v6_item] [p n i]]
+      [total [[words u8]] [add] [count width]]
+      [maximum [[fits bool]] [le] [words [u8 '8']]]
+      [accepted [[take bool]] [and] [ok fits]]
+    ] [check_fields if take [pack [p n end words gap bits width field]] [invalid []]]]
+    [pack [[p ptr] [n u64] [end u64] [words u8] [gap u8] [bits u128] [width u8] [field u128]] [
+      [scale [[shift u8]] [mul] [width [u8 '16']]]
+      [slide [[head u128]] [shl] [bits shift]]
+      [join [[value u128]] [or] [head field]]
+      [last [[complete bool]] [eq] [end n]]
+    ] [check_pack if complete [finish [words gap value]] [delimiter [p n end words gap value]]]]
+    [delimiter [[p ptr] [n u64] [end u64] [words u8] [gap u8] [value u128]] [
+      [skip [[next u64]] [add] [end [u64 '1']]]
+      [trailing [[extra bool]] [lt] [next n]]
+    ] [check_delimiter if extra [look [p n next words gap value]] [invalid []]]]
+    [look [[p ptr] [n u64] [next u64] [words u8] [gap u8] [value u128]] [
+      [probe [[c u8]] [call v6_read] [p next]]
+      [again [[double bool]] [eq] [c [u8 '58']]]
+    ] [check_look if double [check_gap [p n next words gap value]] [fields [p n next words gap value]]]]
+    [check_gap [[p ptr] [n u64] [next u64] [words u8] [gap u8] [value u128]] [
+      [unused [[free bool]] [eq] [gap [u8 '9']]]
+    ] [check_check_gap if free [mark [p n next words value]] [invalid []]]]
+    [mark [[p ptr] [n u64] [next u64] [words u8] [value u128]] [
+      [after [[at u64]] [add] [next [u64 '1']]]
+      [terminal [[final bool]] [eq] [at n]]
+    ] [check_mark if final [finish [words words value]] [fields [p n at words words value]]]]
+    [finish [[words u8] [gap u8] [value u128]] [
+      [plain [[full bool]] [eq] [gap [u8 '9']]]
+    ] [check_finish if full [explicit [words value]] [compressed [words gap value]]]]
+    [explicit [[words u8] [value u128]] [
+      [enough [[exact bool]] [eq] [words [u8 '8']]]
+    ] [check_explicit if exact [done [value]] [invalid []]]]
+    [compressed [[words u8] [gap u8] [value u128]] [
+      [room [[available bool]] [lt] [words [u8 '8']]]
+    ] [check_compressed if available [expand [words gap value]] [invalid []]]]
+    [expand [[words u8] [gap u8] [value u128]] [
+      [suffix [[tail u8]] [sub] [words gap]]
+      [extra [[absent u8]] [sub] [[u8 '8'] words]]
+      [low_bits [[k u8]] [mul] [tail [u8 '16']]]
+      [missing [[d u8]] [mul] [absent [u8 '16']]]
+      [unit [[bit u128]] [shl] [[u128 '1'] k]]
+      [mask [[low u128]] [sub] [bit [u128 '1']]]
+      [opposite [[high u128]] [inv] [low]]
+      [lower [[b u128]] [and] [value low]]
+      [upper [[a u128]] [and] [value high]]
+      [raise [[left u128]] [shl] [a d]]
+      [insert [[combined u128]] [or] [left b]]
+    ] [to_expand go [done [combined]]]]
+    [done [[value u128]] [
+      [most [[top u128]] [lsr] [value [u8 '64']]]
+      [least [[bottom u128]] [and] [value [u128 '18446744073709551615']]]
+      [high_word [[hi u64]] [cast u64] [top]]
+      [low_word [[lo u64]] [cast u64] [bottom]]
+    ] [return_done ret [[u16 '0'] hi lo]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn v6_group [u128 u64] [u64] v6_group_contract [
+    [entry [[bits u128] [i u64]] [
+      [index [[pos u64]] [sub] [[u64 '7'] i]]
+      [scale [[width u64]] [mul] [pos [u64 '16']]]
+      [narrow [[shift u8]] [cast u8] [width]]
+      [right [[low u128]] [lsr] [bits shift]]
+      [mask [[part u128]] [and] [low [u128 '65535']]]
+      [word [[x u64]] [cast u64] [part]]
+    ] [return_entry ret [x]]]
+  ]]
+  [fn v6_longest [u128] [u64 u64] v6_longest_contract [
+    [entry [[bits u128]] [] [to_entry go [loop [bits [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[bits u128] [i u64] [run u64] [best u64] [from u64]] [
+      [group [[word u64]] [call v6_group] [bits i]]
+      [zero [[clear bool]] [eq] [word [u64 '0']]]
+      [extend [[one u64]] [add] [run [u64 '1']]]
+      [length [[n u64]] [select] [clear one [u64 '0']]]
+      [better [[longer bool]] [lt] [best n]]
+      [largest [[max u64]] [select] [longer n best]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [offset [[at u64]] [sub] [j n]]
+      [first [[start u64]] [select] [longer at from]]
+      [more [[again bool]] [lt] [j [u64 '8']]]
+    ] [check_loop if again [loop [bits j n max start]] [done [max start]]]]
+    [done [[max u64] [start u64]] [
+      [pair [[use bool]] [le] [[u64 '2'] max]]
+      [end [[stop u64]] [add] [start max]]
+      [begin [[a u64]] [select] [use start [u64 '8']]]
+      [after [[b u64]] [select] [use stop [u64 '8']]]
+    ] [return_done ret [a b]]]
+  ]]
+  [fn v6_emit [ptr bool u64 u8] [u64] v6_emit_contract [
+    [entry [[p ptr] [store bool] [i u64] [x u8]] [] [check_entry if store [put [p i x]] [finish [i]]]]
+    [put [[p ptr] [i u64] [x u8]] [
+      [save [] [call v6_write] [p i x]]
+    ] [to_put go [finish [i]]]]
+    [finish [[i u64]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [return_finish ret [j]]]
+  ]]
+  [fn v6_hex [ptr bool u64 u64] [u64] v6_hex_contract [
+    [entry [[p ptr] [store bool] [at u64] [word u64]] [
+      [two [[pair bool]] [le] [[u64 '16'] word]]
+      [three [[triple bool]] [le] [[u64 '256'] word]]
+      [four [[all bool]] [le] [[u64 '4096'] word]]
+      [short [[lo u8]] [select] [pair [u8 '4'] [u8 '0']]]
+      [long [[hi u8]] [select] [all [u8 '12'] [u8 '8']]]
+      [initial [[top u8]] [select] [triple hi lo]]
+    ] [to_entry go [emit [p store at word top]]]]
+    [emit [[p ptr] [store bool] [at u64] [word u64] [shift u8]] [
+      [right [[v u64]] [lsr] [word shift]]
+      [mask [[x u64]] [and] [v [u64 '15']]]
+      [decimal [[digit bool]] [lt] [x [u64 '10']]]
+      [base [[bias u64]] [select] [digit [u64 '48'] [u64 '87']]]
+      [ascii [[ch u64]] [add] [bias x]]
+      [narrow [[c u8]] [cast u8] [ch]]
+      [output [[next u64]] [call v6_emit] [p store at c]]
+      [last [[done bool]] [eq] [shift [u8 '0']]]
+    ] [check_emit if done [finish [next]] [lower [p store next word shift]]]]
+    [lower [[p ptr] [store bool] [next u64] [word u64] [shift u8]] [
+      [decrease [[k u8]] [sub] [shift [u8 '4']]]
+    ] [to_lower go [emit [p store next word k]]]]
+    [finish [[next u64]] [] [return_finish ret [next]]]
+  ]]
+  [fn v6_render [ptr bool u128 u64 u64] [u64] v6_render_contract [
+    [entry [[p ptr] [store bool] [bits u128] [start u64] [end u64]] [] [to_entry go [loop [p store bits start end [u64 '0'] [u64 '0'] [bool -]]]]]
+    [loop [[p ptr] [store bool] [bits u128] [start u64] [end u64] [i u64] [at u64] [sep bool]] [
+      [more [[active bool]] [lt] [i [u64 '8']]]
+    ] [check_loop if active [gap [p store bits start end i at sep]] [done [at]]]]
+    [gap [[p ptr] [store bool] [bits u128] [start u64] [end u64] [i u64] [at u64] [sep bool]] [
+      [compress [[zero bool]] [eq] [i start]]
+    ] [check_gap if zero [shorten [p store bits start end at]] [group [p store bits start end i at sep]]]]
+    [shorten [[p ptr] [store bool] [bits u128] [start u64] [end u64] [at u64]] [
+      [colon [[a u64]] [call v6_emit] [p store at [u8 '58']]]
+      [again [[b u64]] [call v6_emit] [p store a [u8 '58']]]
+    ] [to_shorten go [loop [p store bits start end end b [bool -]]]]]
+    [group [[p ptr] [store bool] [bits u128] [start u64] [end u64] [i u64] [at u64] [sep bool]] [] [check_group if sep [separator [p store bits start end i at]] [field [p store bits start end i at]]]]
+    [separator [[p ptr] [store bool] [bits u128] [start u64] [end u64] [i u64] [at u64]] [
+      [split [[pos u64]] [call v6_emit] [p store at [u8 '58']]]
+    ] [to_separator go [field [p store bits start end i pos]]]]
+    [field [[p ptr] [store bool] [bits u128] [start u64] [end u64] [i u64] [pos u64]] [
+      [value [[x u64]] [call v6_group] [bits i]]
+      [hex [[next u64]] [call v6_hex] [p store pos x]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_field go [loop [p store bits start end j next [bool +]]]]]
+    [done [[at u64]] [] [return_done ret [at]]]
+  ]]
+  [fn ipv6_write [ptr u64 u64 u64] [u16 u64] ipv6_write_contract [
+    [entry [[p ptr] [c u64] [hi u64] [lo u64]] [
+      [prefix [[tag u64]] [lsr] [lo [u8 '32']]]
+      [clear [[zero bool]] [eq] [hi [u64 '0']]]
+      [marker [[ff bool]] [eq] [tag [u64 '65535']]]
+      [special [[mapped bool]] [and] [zero ff]]
+    ] [check_entry if mapped [measure_mapped [p c lo]] [measure [p c hi lo]]]]
+    [measure_mapped [[p ptr] [c u64] [lo u64]] [
+      [mask [[low u64]] [and] [lo [u64 '4294967295']]]
+      [convert [[ip u32]] [cast u32] [low]]
+      [query [[s u16] [tail u64]] [call ipv4_write] [p [u64 '0'] ip]]
+      [total [[size u64]] [add] [[u64 '7'] tail]]
+      [space [[room bool]] [le] [size c]]
+    ] [check_measure_mapped if room [dotted [p c ip size]] [short [size]]]]
+    [dotted [[p ptr] [c u64] [ip u32] [size u64]] [
+      [colon_1 [] [call v6_write] [p [u64 '0'] [u8 '58']]]
+      [colon_2 [] [call v6_write] [p [u64 '1'] [u8 '58']]]
+      [letter_1 [] [call v6_write] [p [u64 '2'] [u8 '102']]]
+      [letter_2 [] [call v6_write] [p [u64 '3'] [u8 '102']]]
+      [letter_3 [] [call v6_write] [p [u64 '4'] [u8 '102']]]
+      [letter_4 [] [call v6_write] [p [u64 '5'] [u8 '102']]]
+      [colon_3 [] [call v6_write] [p [u64 '6'] [u8 '58']]]
+      [locate [[q ptr]] [off] [p [i128 '7']]]
+      [remaining [[cap u64]] [sub] [c [u64 '7']]]
+      [ipv4 [[status u16] [bytes u64]] [call ipv4_write] [q cap ip]]
+    ] [return_dotted ret [status size]]]
+    [measure [[p ptr] [c u64] [hi u64] [lo u64]] [
+      [upper [[a u128]] [cast u128] [hi]]
+      [lower [[b u128]] [cast u128] [lo]]
+      [left [[top u128]] [shl] [a [u8 '64']]]
+      [combine [[bits u128]] [or] [top b]]
+      [run [[start u64] [end u64]] [call v6_longest] [bits]]
+      [count [[needed u64]] [call v6_render] [p [bool -] bits start end]]
+      [capacity [[fits bool]] [le] [needed c]]
+    ] [check_measure if fits [write [p bits start end]] [short [needed]]]]
+    [write [[p ptr] [bits u128] [start u64] [end u64]] [
+      [render [[length u64]] [call v6_render] [p [bool +] bits start end]]
+    ] [return_write ret [[u16 '0'] length]]]
+    [short [[needed u64]] [] [return_short ret [[u16 '2'] needed]]]
+  ]]
+])
