@@ -1,0 +1,77 @@
+!s2 (name WordEmissionSource decls [
+ [fn we_original m [c:m cap:m fi bi ii] [[let p [getm cap 0]] [return [r_refvec_get c [getm [r_block p [r_function p fi] bi] 3] ii]]]]
+ [fn we_ins m [c:m cap:m side fi bi ii] [
+  [if [eq side 0] [[return [we_original c cap fi bi ii]]]]
+  [return [r_refvec_get c [r_refvec_get c [r_refvec_get c [getm cap 1] fi] bi] ii]]
+ ]]
+ [fn we_op u64 [ins:m side] [[return [get64 [getm ins 0] [select [eq side 0] r_ins_opcode 0]]]]]
+ [fn we_qual u64 [ins:m side] [[return [get64 [getm ins 0] [select [eq side 0] r_ins_qualifier 16]]]]]
+ [fn we_dest u64 [ins:m side] [[return [get64 [getm ins 0] [select [eq side 0] r_ins_destination 8]]]]]
+ [fn we_args m [ins:m side] [[return [getm ins [select [eq side 0] 3 2]]]]]
+ [fn we_types m [ins:m side] [[return [getm ins [select [eq side 0] 2 1]]]]]
+ [fn we_edges m [ins:m side] [[return [getm ins [select [eq side 0] 4 3]]]]]
+ [fn we_edge m [c:m ins:m side which] [[return [getm [r_refvec_get c [we_edges ins side] which] 1]]]]
+ [fn we_fid u64 [cap:m which] [[return [get64 [getm cap 3] [mul which 8]]]]]
+ [fn we_find u64 [c:m program:m name:m] [[let found [r_map_find c [getm program 5] name]] [ss_need c [ne found r_none] 'word emission function absent'] [return found]]]
+ [fn we_site m [c:m cap:m which bi ii] [[return [ms_z c [get64 [getm [we_original c cap [we_fid cap which] bi ii] 0] r_ins_word]]]]]
+ [fn we_call m [c:m cap:m side fi bi ii callee:m] [
+  [let ins [we_ins c cap side fi bi ii]] [ss_need c [both [eq [we_op ins side] 33] [eq [we_qual ins side] [we_find c [getm cap 0] callee]]] 'word emission callee or qualifier differs'] [return ins]
+ ]]
+ [fn we_layout v [c:m cap:m which shape:m path:m] [
+  [let p [getm cap 0]] [let f [r_function p [we_fid cap which]]] [let part [r_function_part f]]
+  [let manifest [r_parse_record c [getm cap 4] 0]] [let modules [r_field manifest [r_root manifest] 'modules']]
+  [let row [r_child manifest modules part]] [r_compare_bytes c path [r_text manifest [r_child manifest row 0]] 'word emission original module membership'] [r_parser_drop manifest]
+  [let expected [r_parse_data c shape 0]] [ss_need c [eq [r_refvec_len [getm f 6]] [r_node_get expected [r_root expected] 48]] 'word emission unaccounted cold block']
+  [for bi 0 [r_refvec_len [getm f 6]] [
+   [let b [r_block p f bi]] [let e [r_child expected [r_root expected] bi]] [let steps [get64 [getm b 0] r_block_steps]]
+   [ss_need c [eq steps [r_node_get expected [r_child expected e 0] 24]] 'word emission unaccounted body instruction']
+   [ss_need c [eq [we_op [we_original c cap [we_fid cap which] bi steps] 0] [r_node_get expected [r_child expected e 1] 24]] 'word emission terminal class differs']
+  ]]
+  [r_parser_drop expected] [ret]
+ ]]
+ [fn we_dump_args v [c:m out:m args:m] [[if [eq args nil] [[ss_text c out '[]']] [[ss_args c out args]]] [ret]]]
+ [fn we_capture m [c:m frozen:m code:m] [
+  [ss_need c [r_bytes_equal [r_sha256_hex c [getm frozen 2]] ss_manifest_pin] 'word emission manifest is not frozen compiler.trc']
+  [let cap [r_refs c 5]] [putm cap 0 [getm frozen 3]] [putm cap 1 [cg_decode c frozen code]] [putm cap 3 [r_alloc c 40]] [putm cap 4 [getm frozen 2]]
+  [let names [r_parse_data c '!1 [code_type code_push code_types set_word slot]' 0]]
+  [for j 0 5 [[put64 [getm cap 3] [mul j 8] [we_find c [getm cap 0] [r_text names [r_child names [r_root names] j]]]]]]
+  [r_parser_drop names]
+  [we_layout c cap 0 '!1 [[24 3]]' 'progress/provisional/self-host/encoder-01/work/emitter.trame']
+  [we_layout c cap 1 '!1 [[2 5] [1 3] [0 3]]' 'progress/provisional/self-host/encoder-01/work/emitter.trame']
+  [we_layout c cap 2 '!1 [[0 4] [1 5] [4 5] [1 4] [1 3] [0 3]]' 'progress/provisional/self-host/encoder-01/work/emitter.trame']
+  [we_layout c cap 3 '!1 [[2 3]]' 'stdlib/hash/hash_map.trame'] [we_layout c cap 4 '!1 [[3 3]]' 'stdlib/hash/hash_map.trame']
+  [let p [getm cap 0]] [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (format trame.word-emission-sites/1 functions ['] [let count 0]
+  [for fi 0 [r_refvec_len [getm p 4]] [
+   [let selected -] [for j 0 5 [[if [eq fi [we_fid cap j]] [[set selected +]]]]]
+   [if selected [
+    [let f [r_function p fi]] [let parser [getm f 5]] [if [ne count 0] [[ss_space c out]]] [set count [add count 1]]
+    [ss_text c out '['] [ss_num c out fi] [ss_space c out] [ss_num c out [r_function_part f]] [ss_space c out] [ss_span c out parser [get64 [getm f 0] r_fn_declaration]]
+    [ss_space c out] [r_canonical_value c out parser [get64 [getm f 0] r_fn_declaration] 0] [ss_text c out ' [']
+    [for bi 0 [r_refvec_len [getm f 6]] [
+     [let b [r_block p f bi]] [if [ne bi 0] [[ss_space c out]]] [ss_text c out '['] [ss_num c out bi] [ss_space c out] [ss_num c out [get64 [getm b 0] r_block_ordinal]] [ss_text c out ' [']
+     [for ii 0 [r_refvec_len [getm b 3]] [
+      [if [ne ii 0] [[ss_space c out]]] [let original [we_original c cap fi bi ii]] [let h [getm original 0]]
+      [ss_text c out '['] [ss_num c out ii] [for field 3 6 [[ss_space c out] [ss_num c out [get64 h [mul field 8]]]]]
+      [ss_text c out ' [']
+      [for side 0 2 [
+       [if [ne side 0] [[ss_space c out]]] [let ins [we_ins c cap side fi bi ii]] [ss_text c out '['] [ss_num c out [we_op ins side]] [ss_space c out] [ss_num c out [we_qual ins side]]
+       [ss_space c out] [ss_num c out [we_dest ins side]] [ss_space c out] [we_dump_args c out [we_args ins side]] [ss_text c out ' ['] [let types [we_types ins side]]
+       [if [ne types nil] [
+        [for ti 0 [div [len types] 8] [[if [ne ti 0] [[ss_space c out]]] [ss_num c out [get64 types [mul ti 8]]]]]
+       ]]
+       [ss_text c out '] [']
+       [for ei 0 [r_refvec_len [we_edges ins side]] [
+        [if [ne ei 0] [[ss_space c out]]] [let edge [r_refvec_get c [we_edges ins side] ei]] [ss_text c out '['] [ss_num c out ei] [ss_space c out] [ss_num c out [get64 [getm edge 0] 0]] [ss_space c out] [ss_args c out [getm edge 1]] [ss_text c out ']']
+       ]]
+       [ss_text c out ']]']
+      ]]
+      [ss_text c out ']]']
+     ]]
+     [ss_text c out ']]']
+    ]]
+    [ss_text c out ']]']
+   ]]
+  ]]
+  [ss_need c [eq count 5] 'word emission subject inventory not closed'] [ss_text c out '] other-functions open status open)'] [putm cap 2 [r_buffer_finish c out]] [return cap]
+ ]]
+])

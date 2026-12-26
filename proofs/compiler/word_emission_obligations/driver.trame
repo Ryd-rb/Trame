@@ -1,0 +1,75 @@
+!s2 (name WordEmissionDriver decls [
+ [const we_tools 'proofs/compiler/word_emission_obligations/tools.trc']
+ [const we_tools_shape '!1 (format trame.host/1 groups [[system host [bootstrap/host/memory.trame bootstrap/host/io.trame bootstrap/host/files.trame bootstrap/host/output.trame bootstrap/host/digest.trame]] [entry host [bootstrap/host/entry.trame]] [independent source [bootstrap/recovery/trame/core.trame bootstrap/recovery/trame/containers.trame bootstrap/recovery/trame/compact.trame bootstrap/recovery/trame/canonical.trame bootstrap/recovery/trame/wide.trame bootstrap/recovery/trame/files.trame bootstrap/recovery/trame/program.trame bootstrap/recovery/trame/source.trame bootstrap/recovery/trame/words.trame bootstrap/recovery/trame/source_files.trame]] [scalar_step_library source [proofs/compiler/scalar_step_obligations/decode.trame proofs/compiler/scalar_step_obligations/terms.trame proofs/compiler/scalar_step_obligations/driver.trame]] [scalar_cfg_decode source [proofs/compiler/scalar_trace_obligations/decode.trame]] [memory_conditions source [proofs/compiler/memory_step_obligations/terms.trame]] [word_emission_core source [proofs/compiler/word_emission_obligations/source.trame proofs/compiler/word_emission_obligations/terms.trame proofs/compiler/word_emission_obligations/push.trame proofs/compiler/word_emission_obligations/model.trame proofs/compiler/word_emission_obligations/goals.trame proofs/compiler/word_emission_obligations/driver.trame]] [word_emission_cli source [proofs/compiler/word_emission_obligations/cli.trame]] [word_emission_controls source [proofs/compiler/word_emission_obligations/controls.trame]]] programs [[word_emission_library library [system independent scalar_step_library scalar_cfg_decode memory_conditions word_emission_core]] [word_emission_obligations command [system entry independent scalar_step_library scalar_cfg_decode memory_conditions word_emission_core word_emission_cli]] [word_emission_cases command [system entry independent scalar_step_library scalar_cfg_decode memory_conditions word_emission_core word_emission_controls]]])']
+ [fn we_extra m [i] [
+  [if [eq i 0] [[return 'design/spec/03-systems.md']]] [if [eq i 1] [[return 'design/spec/12-proof-kernel.md']]] [if [eq i 2] [[return 'design/spec/13-systems-format.md']]]
+  [if [eq i 3] [[return 'progress/0001-compact.md']]] [if [eq i 4] [[return 'proofs/compiler/scalar_step_obligations/INTERFACE.md']]]
+  [if [eq i 5] [[return 'proofs/compiler/scalar_trace_obligations/README.md']]] [if [eq i 6] [[return 'proofs/compiler/memory_step_obligations/INTERFACE.md']]]
+  [if [eq i 7] [[return 'progress/provisional/self-host/encoder-01/work/INTERFACE.md']]] [require [eq i 8] 4] [return 'proofs/compiler/word_emission_obligations/INTERFACE.md']
+ ]]
+ [fn we_dep v [c:m out:m seen:m path:m] [
+  [ss_need c [r_path_relative path] 'word emission unsafe dependency path'] [let raw [r_file_read c path 4194304]] [let identity [os_identity path]] [ss_need c [ne identity nil] 'word emission dependency identity unavailable']
+  [let added [r_map_insert c seen identity 1]] [ss_need c added 'word emission aliased dependency inputs']
+  [ss_text c out '['] [r_atom c out path] [ss_space c out] [ss_num c out [len raw]] [ss_space c out] [r_atom c out [r_sha256_hex c raw]] [ss_space c out] [r_atom c out raw] [ss_text c out ']'] [drop raw] [ret]
+ ]]
+ [fn we_dependencies m [c:m] [
+  [let raw [r_file_read c we_tools 4194304]] [let p [r_parse_record c raw 0]] [r_compare_bytes c we_tools_shape [r_canonical_document c p] 'word emission admitted manifest closure']
+  [let out [r_buffer c 2048 4194304]] [let seen [r_map c 512]] [ss_text c out '!1 (files ['] [we_dep c out seen we_tools]
+  [let groups [r_field p [r_root p] 'groups']] [let group [r_node_get p groups 32]]
+  [while [ne group 0] [
+   [let paths [r_child p group 2]] [let item [r_node_get p paths 32]]
+   [while [ne item 0] [[ss_space c out] [we_dep c out seen [r_text p item]] [set item [r_node_get p item 56]]]]
+   [set group [r_node_get p group 56]]
+  ]]
+  [for i 0 9 [[ss_space c out] [we_dep c out seen [we_extra i]]]] [ss_text c out '] format trame.word-emission-dependencies/1)'] [r_parser_drop p] [drop raw] [return [r_buffer_finish c out]]
+ ]]
+ [fn we_scope m [c:m roots:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (alphabet ['] [let grammar [we_vocab c]]
+  [for i 0 12 [
+   [if [ne i 0] [[ss_space c out]]] [let node [r_child grammar [r_root grammar] i]] [ss_text c out '['] [r_atom c out [r_text grammar node]] [ss_space c out] [ss_text c out [we_key c [r_text grammar node]]] [ss_space c out] [ss_num c out [r_type_code grammar node]] [ss_text c out ']']
+  ]]
+  [ss_text c out '] format trame.word-emission-scope/1 roots [']
+  [for i 0 [r_refvec_len roots] [
+   [if [ne i 0] [[ss_space c out]]] [let row [r_refvec_get c roots i]] [let p [r_parse_data c [r_concat c '!1 ' [getm row 1]] 0]]
+   [ss_text c out '['] [r_atom c out [getm row 0]] [ss_space c out] [ss_num c out [r_node_get p [r_child p [r_root p] 0] 48]] [ss_space c out] [ss_num c out [r_node_get p [r_child p [r_root p] 1] 48]] [ss_text c out ' open]'] [r_parser_drop p]
+  ]]
+  [ss_text c out '] status open subjects [code_type code_push code_types set_word slot] unproved [type-classification-coverage frame-joins numeric-readbacks word-cell-byte-projection parser-realization callback-frame arbitrary-source-admission operational-history coverage termination whole-program instruction-native-correctness])'] [r_parser_drop grammar] [return [r_buffer_finish c out]]
+ ]]
+ [fn we_bundle m [c:m frozen:m code:m deps:m tool:m] [
+  [let caught [r_refs c 1]] [let cap [attempt [we_capture c frozen code] caught]] [we_boundary c caught 'typed-capture']
+  [let roots [attempt [we_roots c cap] caught]] [we_boundary c caught 'roots'] [let a [r_refvec c 128 128]]
+  [ss_art c a 'originals' 'originals.bin' [getm frozen 0]] [ss_art c a 'partition' 'partition.bin' [getm frozen 1]] [ss_art c a 'compiler-manifest' 'compiler.trc' [getm frozen 2]]
+  [ss_art c a 'dependencies' 'dependencies.trc' deps] [ss_art c a 'generator' 'generator.bin' tool] [ss_art c a 'code' 'code.bin' code] [ss_art c a 'sites' 'sites.trc' [getm cap 2]]
+  [ss_art c a 'shapes' 'scope.trc' [we_scope c roots]] [ss_art c a 'roles' 'roles.trc' nil]
+  [for shard 0 58 [
+   [let row [r_refvec_get c roots shard]] [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 [['] [r_atom c out [getm row 0]] [ss_space c out] [ss_text c out [getm row 1]] [ss_text c out ']]']
+   [let id [ss_id c 'goals-' shard]] [ss_art c a id [r_concat c id '.trc'] [r_buffer_finish c out]] [let problem [ss_id c 'problem-' shard]] [ss_art c a problem [r_concat c problem '.trc'] nil]
+  ]]
+  [let roles [r_buffer c 2048 1048576]] [ss_text c roles '!1 (format trame.word-emission-roles/1 roles [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c roles]]] [let row [r_refvec_get c a i]] [ss_text c roles '['] [r_atom c roles [getm row 0]] [ss_space c roles] [r_atom c roles [getm row 1]] [ss_text c roles ']']]]
+  [ss_text c roles '])'] [putm [r_refvec_get c a 8] 2 [r_buffer_finish c roles]] [let prefix [ss_problem_prefix c a]]
+  [for i 0 58 [[let at [add 9 [mul i 2]]] [putm [r_refvec_get c a [add at 1]] 2 [ss_problem_with_prefix c prefix [getm [r_refvec_get c a at] 2]]]]]
+  [let manifest [r_buffer c 2048 1048576]] [ss_text c manifest '!1 (artifacts [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c manifest]]] [let row [r_refvec_get c a i]] [ss_text c manifest '['] [r_atom c manifest [getm row 0]] [ss_space c manifest] [ss_text c manifest [ss_pin c [getm row 2]]] [ss_text c manifest ']']]]
+  [ss_text c manifest '] format trame.word-emission-bundle/1 status open unproved [type-classification-coverage frame-joins numeric-readbacks word-cell-byte-projection parser-realization callback-frame arbitrary-source-admission operational-history coverage termination whole-program instruction-native-correctness])']
+  [ss_art c a 'manifest' 'manifest.trc' [r_buffer_finish c manifest]] [ss_need c [eq [r_refvec_len a] 126] 'word emission complete package count differs'] [return a]
+ ]]
+ [fn we_revalidate v [c:m frozen:m code:m deps:m tool:m manifest_path:m code_path:m] [
+  [let again [r_read_frozen c manifest_path]] [for i 0 3 [[r_compare_bytes c [getm frozen i] [getm again i] 'word emission original input snapshot']]]
+  [r_compare_bytes c code [r_file_read c code_path 4194304] 'word emission CODE snapshot'] [r_compare_bytes c deps [we_dependencies c] 'word emission dependency snapshot'] [r_compare_bytes c tool [r_file_read c [os_arg 0] 33554432] 'word emission tool snapshot'] [ret]
+ ]]
+ [fn we_cli v [c:m] [
+  [ss_need c [eq [os_argc] 5] 'usage: word_emission_obligations generate|compare compiler.trc CODE DIRECTORY'] [let generate [r_bytes_equal [os_arg 1] 'generate']]
+  [ss_need c [either generate [r_bytes_equal [os_arg 1] 'compare']] 'unknown word emission command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [let code [r_file_read c [os_arg 3] 4194304]] [let deps [we_dependencies c]] [let tool [r_file_read c [os_arg 0] 33554432]]
+  [let a [we_bundle c frozen code deps tool]] [let directory [os_arg 4]] [we_revalidate c frozen code deps tool [os_arg 2] [os_arg 3]] [if generate [[r_fresh_directory c directory]]]
+  [for pass 0 2 [
+   [if [either [not generate] [eq pass 1]] [[let names [os_list directory 128]] [ss_need c [ne names nil] 'word emission cannot list output directory'] [ss_need c [eq [len names] [r_refvec_len a]] 'word emission directory is not closed']]]
+   [for i 0 [r_refvec_len a] [
+    [let row [r_refvec_get c a i]] [let path [r_path_join c directory [getm row 1]]]
+    [if [both generate [eq pass 0]] [[r_file_write c path [getm row 2]]] [[r_compare_bytes c [getm row 2] [r_file_read c path 33554432] [getm row 0]]]]
+   ]]
+  ]]
+  [we_revalidate c frozen code deps tool [os_arg 2] [os_arg 3]] [r_write_text c 1 '!1 (format trame.word-emission-result/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'word emission stdout flush failed'] [ret]
+ ]]
+])
