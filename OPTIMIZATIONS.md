@@ -1,6 +1,6 @@
 # Retained Trame optimizations
 
-Skip repeats unless you find a missed case or a new target.
+Skip repeats unless you find a missed case or target. [Upkeep](DEVELOPMENT.md#optimization-research).
 
 **On main:** WinFilesV1 demand-paged workspace and lazy mark reset; Rivo M2 rewrite selection by bytes and ticks.
 
@@ -10,4 +10,7 @@ Skip repeats unless you find a missed case or a new target.
 - Checked inlining, invariant call reuse, repeatable writes and counted accumulations.
 - SIMD bits, scans and bounds; deque spans, heap sifts, hash probes, power-of-two masks and AVL paths.
 
-**Selected ideas:** narrow arithmetic and division, short displacements, live-slot reuse, leaf frames, unreachable functions and smaller PE alignment.
+**Selected ideas:**
+- x64: narrow arithmetic and division, short displacements, live-slot reuse, leaf frames, omit jumps to the next block.
+- Size: unreachable functions, smaller PE alignment, per-service WinFiles imports.
+- UM-S interpreter: reuse edge transfer buffers.
