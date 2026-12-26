@@ -1,0 +1,78 @@
+!s2 (name CompilerContractTerms decls [
+ [const cc_count 14]
+ [const cc_domain '[[Word 8] [Word 64] [Word 64] [Word 64] [Word 8] [Word 64]]']
+ [fn cc_zero m [c:m term:m] [[return [hp_eq c term [cc_word c 8 0 0]]]]]
+ [fn cc_profile_fact m [c:m profile:m result:m requested:m writes:m phase] [
+  [let rows [r_refvec c 4 4]] [r_refvec_push c rows [hp_eq c [si_get c profile 0] result]] [r_refvec_push c rows [hp_eq c [si_get c profile 1] requested]]
+  [r_refvec_push c rows [hp_eq c [si_get c profile 2] writes]] [r_refvec_push c rows [hp_eq c [si_get c profile 3] [si_nat c phase]]]
+  [return [si_join c 'and' rows 0 4]]
+ ]]
+ [fn cc_claim m [c:m profile:m mode] [
+  [let common [cc_zero c '[v 5]']] [let native [cc_zero c '[v 1]']] [let no_writes '[tuple [n \'0\'] [n \'0\'] [n \'0\'] [word 64 \'0\'] [word 64 \'0\']]']
+  [if [eq mode 0] [[return [hp_imp c [si_not c common] [cc_profile_fact c profile '[tuple [v 5] [v 4] [v 3]]' '-' no_writes 0]]]]]
+  [if [eq mode 1] [[return [hp_imp c [hp_and c common [si_not c native]] [cc_profile_fact c profile '[tuple [v 1] [v 2] [v 0]]' '+' no_writes 1]]]]]
+  [if [eq mode 2] [[return [hp_imp c [hp_and c common native] [cc_profile_fact c profile '[tuple [word 8 \'0\'] [v 2] [v 0]]' '+' '[tuple [n \'2\'] [n \'5\'] [n \'6\'] [v 0] [word 64 \'1\']]' 2]]]]]
+  [if [eq mode 3] [
+   [let success [cc_zero c [si_get c [si_get c profile 0] 0]]] [let both [hp_and c common native]]
+   [return [hp_and c [hp_imp c success both] [hp_imp c both success]]]
+  ]]
+  [ss_need c [eq mode 4] 'unknown driver claim']
+  [let partition [hp_or c [si_not c common] [hp_or c [hp_and c common [si_not c native]] [hp_and c common native]]]]
+  [let phase [si_get c profile 3]] [let cases [hp_or c [hp_eq c phase [si_nat c 0]] [hp_or c [hp_eq c phase [si_nat c 1]] [hp_eq c phase [si_nat c 2]]]]]
+  [return [hp_and c partition cases]]
+ ]]
+ [fn cc_replace_node v [c:m out:m p:m node values:m] [
+  [if [ne [r_node_get p node 0] r_list] [[r_canonical_value c out p node 0] [ret]]]
+  [let n [r_node_get p node 48]] [ss_need c [ne n 0] 'empty cut expression'] [let tag [r_text p [r_child p node 0]]]
+  [if [r_bytes_equal tag 'v'] [[r_arity p node 2] [let index [r_uint p [r_child p node 1]]] [ss_need c [lt index 6] 'cut expression variable outside D'] [ss_text c out [r_refvec_get c values [sub 5 index]]] [ret]]]
+  [ss_need c [not [either [r_bytes_equal tag 'all'] [r_bytes_equal tag 'some']]] 'driver cut expression unexpectedly binds a variable']
+  [ss_text c out '['] [for i 0 n [[if [ne i 0] [[ss_space c out]]] [cc_replace_node c out p [r_child p node i] values]]]
+  [ss_text c out ']'] [ret]
+ ]]
+ [fn cc_replace m [c:m expression:m values:m] [
+  [ss_need c [eq [r_refvec_len values] 6] 'witness cut arity'] [let p [r_parse_document c expression 0 '' -]] [let out [r_buffer c 2048 4194304]]
+  [cc_replace_node c out p [r_root p] values] [r_parser_drop p] [return [r_buffer_finish c out]]
+ ]]
+ [fn cc_witness_values m [c:m kind] [
+  [let result [r_refvec c 6 6]] [let sc 7] [let part 4] [let maps 5] [let sp 7]
+  [if [eq kind 1] [[set sc 0]]]
+  [if [eq kind 2] [[set part 2] [set maps 3]]]
+  [if [eq kind 3] [[set sc 0] [set sp 9]]]
+  [if [eq kind 4] [[set sc 0] [set sp 0]]]
+  [r_refvec_push c result [cc_word c 8 sc 0]] [r_refvec_push c result [cc_word c 64 part 0]] [r_refvec_push c result [cc_word c 64 maps 0]]
+  [r_refvec_push c result [cc_word c 64 4 0]] [r_refvec_push c result [cc_word c 8 sp 0]] [r_refvec_push c result [cc_word c 64 5 0]] [return result]
+ ]]
+ [fn cc_witness m [c:m profiles:m kind] [
+  [let rows [r_refvec c 4 4]]
+  [for side 0 2 [
+   [let profile [r_refvec_get c profiles side]]
+   [if [eq kind 0] [
+    [let a [cc_replace c profile [cc_witness_values c 0]]] [let b [cc_replace c profile [cc_witness_values c 1]]]
+    [r_refvec_push c rows [hp_and c [hp_eq c [si_get c a 0] [si_get c b 0]] [si_not c [hp_eq c [si_get c a 1] [si_get c b 1]]]]]
+   ] [
+    [if [eq kind 1] [
+     [let a [cc_replace c profile [cc_witness_values c 2]]] [let b [cc_replace c profile [cc_witness_values c 3]]]
+     [r_refvec_push c rows [si_not c [hp_eq c [si_get c a 0] [si_get c b 0]]]]
+    ] [
+     [let claim [cc_claim c profile 2]] [r_refvec_push c rows [cc_replace c claim [cc_witness_values c 4]]]
+     [r_refvec_push c rows [hp_and c [cc_zero c [cc_word c 8 0 0]] [cc_zero c [cc_word c 8 0 0]]]]
+    ]]
+   ]]
+  ]] [return [si_join c 'and' rows 0 [r_refvec_len rows]]]
+ ]]
+ [fn cc_id m [c:m mode] [
+  [if [lt mode 10] [
+   [let side 'source-'] [if [ge mode 5] [[set side 'code-']]] [let claim [rem mode 5]] [let name 'first-failure']
+   [if [eq claim 1] [[set name 'native-failure']]] [if [eq claim 2] [[set name 'success']]] [if [eq claim 3] [[set name 'success-iff']]] [if [eq claim 4] [[set name 'coverage']]]
+   [return [r_concat c 'compiler-driver-' [r_concat c side name]]]
+  ]]
+  [if [eq mode 10] [[return 'compiler-driver-witness-equal-returns']]] [if [eq mode 11] [[return 'compiler-driver-witness-unequal-returns']]]
+  [if [eq mode 12] [[return 'compiler-driver-witness-success']]] [require [eq mode 13] 4] [return 'compiler-driver-word8-zero-decides']
+ ]]
+ [fn cc_sequent m [c:m profiles:m mode] [
+  [ss_need c [lt mode cc_count] 'unknown compiler contract root'] [let h [r_refvec c 0 0]]
+  [if [lt mode 10] [[return [hi_sequent c cc_domain h [cc_claim c [r_refvec_get c profiles [div mode 5]] [rem mode 5]]]]]]
+  [if [lt mode 13] [[return [hi_sequent c '[]' h [cc_witness c profiles [sub mode 10]]]]]]
+  [let zero [cc_zero c '[v 0]']] [return [hi_sequent c '[[Word 8]]' h [hp_or c zero [si_not c zero]]]]
+ ]]
+])

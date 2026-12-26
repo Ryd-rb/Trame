@@ -1,0 +1,131 @@
+!s2 (name CompilerContractExtract decls [
+ [fn cc_word m [c:m width low high] [[return [ss_expr c 'word' [ss_nat c width] [ss_wide_decimal c low high -]]]]]
+ [fn cc_find u64 [c:m program:m name:m] [
+  [let value [r_map_find c [getm program 5] name]] [ss_need c [ne value r_none] 'missing frozen compiler interface function'] [return value]
+ ]]
+ [fn cc_row m [c:m model:m fi bi ii] [
+  [let rows [getm model 1]]
+  [for index 0 [r_refvec_len rows] [
+   [let row [r_refvec_get c rows index]] [let info [getm row 0]]
+   [if [both [eq [get64 info 8] fi] [both [eq [get64 info 16] bi] [eq [get64 info 24] ii]]] [[return row]]]
+  ]] [ss_need c - 'missing original/actual driver row'] [return nil]
+ ]]
+ [fn cc_arguments m [c:m row:m side] [
+  [if [eq side 0] [[return [getm [getm row 1] 3]]]] [return [getm [getm row 2] 2]]
+ ]]
+ [fn cc_value m [c:m args:m index env:m] [
+  [let at [mul index 32]] [ss_need c [le [add at 32] [len args]] 'driver operand missing'] [let type [get64 args at]] [let local [get64 args [add at 8]]]
+  [if [ne local r_none] [[return [r_refvec_get c env local]]]]
+  [ss_need c [both [ge type 3] [le type 12]] 'driver literal outside integer profile']
+  [return [cc_word c [r_type_width type] [get64 args [add at 16]] [get64 args [add at 24]]]]
+ ]]
+ [fn cc_values m [c:m args:m env:m] [
+  [ss_need c [eq [rem [len args] 32] 0] 'driver argument vector malformed'] [let values [r_refvec c 20 256]]
+  [for i 0 [div [len args] 32] [[r_refvec_push c values [cc_value c args i env]]]] [return values]
+ ]]
+ [fn cc_same v [c:m actual:m expected:m] [
+  [ss_need c [eq [r_refvec_len actual] [r_refvec_len expected]] 'driver ordered call arity changed']
+  [for i 0 [r_refvec_len actual] [[r_compare_bytes c [r_refvec_get c expected i] [r_refvec_get c actual i] 'driver exact operand correlation']]] [ret]
+ ]]
+ [fn cc_clone m [c:m values:m] [
+  [let result [r_refvec c [r_refvec_len values] 256]] [for i 0 [r_refvec_len values] [[r_refvec_push c result [r_refvec_get c values i]]]] [return result]
+ ]]
+ [fn cc_stage_name m [stage] [
+  [if [eq stage 0] [[return 'win_common']]] [if [either [eq stage 1] [eq stage 2]] [[return 'get_word']]]
+  [if [eq stage 3] [[return 'native_roles']]] [if [eq stage 4] [[return 'native_pe']]] [require [lt stage 7] 4] [return 'set_word']
+ ]]
+ [fn cc_inputs m [c:m] [
+  [let result [r_refvec c 20 20]] [for i 0 20 [[r_refvec_push c result [ss_id c 'entry-' i]]]] [r_refvec_set c result 3 '[v 2]'] [return result]
+ ]]
+ [fn cc_expected m [c:m stage input:m] [
+  [let v [r_refvec c 20 20]]
+  [if [eq stage 0] [[for i 0 16 [[r_refvec_push c v [r_refvec_get c input i]]]] [r_refvec_push c v [r_refvec_get c input 18]] [r_refvec_push c v [r_refvec_get c input 19]] [return v]]]
+  [if [either [eq stage 1] [eq stage 2]] [
+   [r_refvec_push c v [r_refvec_get c input 18]] [r_refvec_push c v [cc_word c 64 [sub stage 1] 0]] [return v]
+  ]]
+  [if [eq stage 3] [
+   [r_refvec_push c v [r_refvec_get c input 6]] [r_refvec_push c v 'cut-size'] [r_refvec_push c v [r_refvec_get c input 4]] [return v]
+  ]]
+  [if [eq stage 4] [
+   [r_refvec_push c v [r_refvec_get c input 8]] [r_refvec_push c v 'cut-words'] [r_refvec_push c v [r_refvec_get c input 4]] [r_refvec_push c v [r_refvec_get c input 5]]
+   [r_refvec_push c v [r_refvec_get c input 14]] [r_refvec_push c v '[v 3]'] [r_refvec_push c v [r_refvec_get c input 16]] [r_refvec_push c v [r_refvec_get c input 17]]
+   [r_refvec_push c v 'cut-builder'] [r_refvec_push c v 'cut-shell'] [return v]
+  ]]
+  [ss_need c [either [eq stage 5] [eq stage 6]] 'extra driver call']
+  [r_refvec_push c v [r_refvec_get c input 18]] [r_refvec_push c v [cc_word c 64 stage 0]]
+  [r_refvec_push c v [select [eq stage 5] '[v 0]' [cc_word c 64 1 0]]] [return v]
+ ]]
+ [fn cc_results m [c:m stage] [
+  [let v [r_refvec c 3 3]]
+  [if [eq stage 0] [[r_refvec_push c v '[v 5]'] [r_refvec_push c v '[v 4]'] [r_refvec_push c v '[v 3]']]]
+  [if [eq stage 1] [[r_refvec_push c v 'cut-size']]] [if [eq stage 2] [[r_refvec_push c v 'cut-words']]]
+  [if [eq stage 3] [[r_refvec_push c v 'cut-builder'] [r_refvec_push c v 'cut-shell']]]
+  [if [eq stage 4] [[r_refvec_push c v '[v 1]'] [r_refvec_push c v '[v 0]']]] [return v]
+ ]]
+ [fn cc_target_block u64 [c:m model:m fi id] [
+  [let rows [getm model 1]]
+  [for i 0 [r_refvec_len rows] [
+   [let info [getm [r_refvec_get c rows i] 0]]
+   [if [both [eq [get64 info 8] fi] [both [eq [get64 info 104] id] [eq [get64 info 24] 0]]] [[return [get64 info 16]]]]
+  ]] [ss_need c - 'actual driver edge does not resolve'] [return 0]
+ ]]
+ [fn cc_follow m [c:m model:m fi row:m side arm env:m stage depth seen:m input:m] [
+  [let args nil] [let bi 0]
+  [if [eq side 0] [
+   [let edge [r_refvec_get c [getm [getm row 1] 4] arm]] [set args [getm edge 1]] [set bi [get64 [getm edge 0] 0]]
+  ] [
+   [set args [getm [getm row 4] arm]] [set bi [cc_target_block c model fi [get64 [getm row 3] [mul arm 8]]]]
+  ]]
+  [return [cc_walk c model fi bi side [cc_values c args env] stage [add depth 1] seen input]]
+ ]]
+ [fn cc_walk m [c:m model:m fi bi side parameters:m initial_stage depth seen:m input:m] [
+  [ss_need c [lt depth 8] 'driver cycle or unsupported control depth'] [let program [getm [getm model 0] 3]] [let f [r_function program fi]] [let block [r_block program f bi]]
+  [ss_need c [eq [r_refvec_len parameters] [div [len [getm block 2]] 8]] 'driver parameter transfer arity'] [let env [cc_clone c parameters]] [let stage initial_stage]
+  [for ii 0 [r_refvec_len [getm block 3]] [
+   [let row [cc_row c model fi bi ii]] [let info [getm row 0]] [let site [get64 info 0]] [put8 seen site 1]
+   [let instruction [select [eq side 0] [getm row 1] [getm row 2]]] [let op [get64 info [select [eq side 0] 32 40]]]
+   [let args [cc_arguments c row side]]
+   [if [eq op 33] [
+    [ss_need c [lt stage 7] 'extra driver call after success writes'] [let callee [get64 info [select [eq side 0] 48 56]]]
+    [r_compare_bytes c [cc_stage_name stage] [getm [r_function program callee] 1] 'independently selected driver callee']
+    [cc_same c [cc_values c args env] [cc_expected c stage input]] [let results [cc_results c stage]]
+    [let types [getm instruction [select [eq side 0] 2 1]]] [ss_need c [eq [r_refvec_len results] [div [len types] 8]] 'driver helper result count']
+    [let dest [select [eq side 0] [get64 [getm instruction 0] r_ins_destination] [get64 [getm instruction 0] 8]]]
+    [ss_need c [eq dest [r_refvec_len env]] 'driver destination correlation changed']
+    [for j 0 [r_refvec_len results] [[r_refvec_push c env [r_refvec_get c results j]]]] [set stage [add stage 1]]
+   ] [
+    [if [eq op 24] [
+     [ss_need c [eq [len args] 64] 'driver EQ arity changed'] [let dest [select [eq side 0] [get64 [getm instruction 0] r_ins_destination] [get64 [getm instruction 0] 8]]]
+     [ss_need c [both [eq [get64 args 0] 3] [eq [get64 args 32] 3]] 'driver EQ must compare actual Word8 values']
+     [ss_need c [eq dest [r_refvec_len env]] 'driver comparison destination changed']
+     [r_refvec_push c env [hp_eq c [cc_value c args 0 env] [cc_value c args 1 env]]]
+    ] [
+     [if [eq op 5] [
+      [let condition [cc_value c [select [eq side 0] args [getm row 5]] 0 env]]
+      [let yes [cc_follow c model fi row side 0 env stage depth seen input]] [let no [cc_follow c model fi row side 1 env stage depth seen input]]
+      [return [si_ite c condition yes no]]
+     ] [
+      [if [eq op 4] [[return [cc_follow c model fi row side 0 env stage depth seen input]]]]
+      [ss_need c [eq op 3] 'driver opcode outside exact cut profile'] [ss_need c [eq [len args] 96] 'driver return arity changed']
+      [ss_need c [either [eq stage 1] [either [eq stage 5] [eq stage 7]]] 'driver returns at unsupported cut']
+      [let result [hp_tuple c [cc_values c args env]]] [let writes '[tuple [n \'0\'] [n \'0\'] [n \'0\'] [word 64 \'0\'] [word 64 \'0\']]']
+      [if [eq stage 7] [[set writes '[tuple [n \'2\'] [n \'5\'] [n \'6\'] [v 0] [word 64 \'1\']]']]]
+      [let fields [r_refvec c 4 4]] [r_refvec_push c fields result] [r_refvec_push c fields [select [ge stage 5] '+' '-']] [r_refvec_push c fields writes]
+      [r_refvec_push c fields [si_nat c [select [eq stage 1] 0 [select [eq stage 5] 1 2]]]] [return [hp_tuple c fields]]
+     ]]
+    ]]
+   ]]
+  ]] [ss_need c - 'driver block has no supported terminal'] [return nil]
+ ]]
+ [fn cc_lift_driver m [c:m model:m side] [
+  [ss_need c [lt side 2] 'unknown driver side'] [let program [getm [getm model 0] 3]] [let fi [cc_find c program 'build_exe']] [let f [r_function program fi]]
+  [ss_need c [eq [len [getm f 3]] 160] 'driver input signature changed'] [ss_need c [eq [len [getm f 4]] 24] 'driver output signature changed']
+  [for i 0 20 [[ss_need c [eq [get64 [getm f 3] [mul i 8]] [select [eq [rem i 2] 0] 2 6]] 'driver input type changed']]]
+  [for i 0 3 [[ss_need c [eq [get64 [getm f 4] [mul i 8]] [select [eq i 0] 3 6]] 'driver result type changed']]]
+  [let seen [r_alloc c [r_refvec_len [getm model 1]]]] [let input [cc_inputs c]] [let result [cc_walk c model fi 0 side input 0 0 seen input]]
+  [for i 0 [r_refvec_len [getm model 1]] [
+   [let info [getm [r_refvec_get c [getm model 1] i] 0]]
+   [if [eq [get64 info 8] fi] [[ss_need c [eq [get8 seen i] 1] 'driver cold block or operation omitted']]]
+  ]] [drop seen] [return result]
+ ]]
+])

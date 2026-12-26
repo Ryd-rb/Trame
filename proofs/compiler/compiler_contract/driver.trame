@@ -1,0 +1,162 @@
+!s2 (name CompilerContractDriver decls [
+ [const cc_tools 'proofs/compiler/compiler_contract/tools.trc']
+ [const cc_guide 'proofs/compiler/compiler_contract/INTERFACE.md']
+ [const cc_docs '!1 [design/spec/02-um16.md design/spec/03-systems.md design/spec/12-proof-kernel.md design/spec/13-systems-format.md design/spec/18-packages.md design/memory-proposal.md progress/0001-compact.md bootstrap/host/PROFILE.md bootstrap/recovery/TRUST.md proofs/compiler/scalar_step_obligations/INTERFACE.md proofs/compiler/simulation_obligations/INTERFACE.md proofs/compiler/history_pc_obligations/INTERFACE.md proofs/compiler/pc_step_obligations/INTERFACE.md proofs/compiler/native_select_obligations/CONTRACT.md proofs/compiler/native_equality_obligations/CONTRACT.md]']
+ [fn cc_product_name m [i] [
+  [if [eq i 0] [[return 'sources.bin']]] [if [eq i 1] [[return 'lengths.bin']]] [if [eq i 2] [[return 'linked.trame']]] [if [eq i 3] [[return 'code.words']]]
+  [if [eq i 4] [[return 'sites.tsv']]] [if [eq i 5] [[return 'origins.bin']]] [if [eq i 6] [[return 'map.bin']]] [if [eq i 7] [[return 'program.exe']]]
+  [if [eq i 8] [[return 'build.bin']]] [if [eq i 9] [[return 'input.trc']]] [require [eq i 10] 4] [return 'manifest.trc']
+ ]]
+ [fn cc_dependencies m [c:m root:m] [
+  [let path [r_path_join c root cc_tools]] [let raw [r_file_read c path 4194304]] [drop path] [let p [r_parse_record c raw 0]]
+  [let seen [r_map c 512]] [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 (format trame.compiler-contract-sources/1 modules ['] [hp_dependency_file c out root cc_tools seen]
+  [let groups [r_field p [r_root p] 'groups']]
+  [for i 0 [r_node_get p groups 48] [
+   [let files [r_child p [r_child p groups i] 2]] [r_list_node p files]
+   [for j 0 [r_node_get p files 48] [[hp_dependency_file c out root [r_text p [r_child p files j]] seen]]]
+  ]]
+  [hp_dependency_file c out root cc_guide seen] [let docs [r_parse_data c cc_docs 0]]
+  [for i 0 [r_node_get docs [r_root docs] 48] [[hp_dependency_file c out root [r_text docs [r_child docs [r_root docs] i]] seen]]]
+  [ss_text c out '])'] [r_parser_drop docs] [r_parser_drop p] [drop raw]
+  [let keys [getm seen 1]] [for i 0 [len keys] [[drop [getm keys i]]]] [r_map_drop seen] [return [r_buffer_finish c out]]
+ ]]
+ [fn cc_read_product m [c:m frozen:m directory:m] [
+  [let product [r_refs c 11]] [let total 0]
+  [for i 0 11 [
+   [let path [r_path_join c directory [cc_product_name i]]] [let cap [select [eq i 6] 16777216 [select [eq i 7] 67108864 [select [either [eq i 1] [eq i 5]] 33554432 4194304]]]]
+   [let raw [r_file_read c path cap]] [drop path] [set total [add total [len raw]]] [ss_need c [le total 268435456] 'complete product exceeds aggregate cap'] [putm product i raw]
+  ]]
+  [let program [getm frozen 3]] [r_compare_bytes c [getm frozen 0] [getm product 0] 'all complete frozen original sources'] [r_compare_bytes c [getm frozen 1] [getm product 1] 'all original source part boundaries']
+  [for i 2 6 [[r_compare_bytes c [getm program [add i 5]] [getm product i] [cc_product_name i]]]]
+  [r_check_pe program [getm product 6] [getm product 7]] [return product]
+ ]]
+ [fn cc_selected b [name:m] [
+  [return [either [r_bytes_equal name 'build_exe'] [either [r_bytes_equal name 'file_step'] [either [r_bytes_equal name 'command_line'] [either [r_bytes_equal name 'target_id'] [either [r_bytes_equal name 'native_abi'] [either [r_bytes_equal name 'native_pe'] [either [r_bytes_equal name 'win_start'] [either [r_bytes_equal name 'win_invoke'] [either [r_bytes_equal name 'win_files'] [either [r_bytes_equal name 'pe_layout'] [either [r_bytes_equal name 'load_snapshot'] [r_bytes_equal name 'make_package']]]]]]]]]]]]]
+ ]]
+ [fn cc_exposures m [c:m program:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (declarations ['] [let printed 0]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]] [let module [r_refvec_get c [getm program 3] [r_function_part f]]]
+   [if [either [cc_selected [getm module 3]] [either [r_bytes_equal [getm f 1] 'set_word'] [r_bytes_equal [getm f 1] 'win_common']]] [
+    [if [ne printed 0] [[ss_space c out]]] [set printed [add printed 1]] [ss_text c out '['] [ss_num c out fi] [ss_space c out]
+    [r_canonical_value c out [getm f 5] [get64 [getm f 0] r_fn_declaration] 0] [ss_text c out ']']
+   ]]
+  ]] [ss_need c [ne printed 0] 'no compiler interfaces exposed'] [ss_text c out '] format trame.compiler-contract-exposures/1 status open)'] [return [r_buffer_finish c out]]
+ ]]
+ [fn cc_catalog m [c:m program:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (format trame.compiler-contract-catalog/1 functions [']
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [if [ne fi 0] [[ss_space c out]]] [let f [r_function program fi]] [let info [getm f 0]] [ss_text c out '['] [ss_num c out fi]
+   [ss_space c out] [ss_num c out [r_function_part f]] [ss_space c out] [ss_num c out [r_function_begin f]] [ss_space c out] [ss_num c out [get64 info r_fn_end]]
+   [ss_space c out] [r_atom c out [getm f 1]] [ss_space c out] [r_atom c out [getm f 2]] [ss_space c out] [si_words c out [getm f 3]] [ss_space c out] [si_words c out [getm f 4]] [ss_text c out ']']
+  ]] [ss_text c out '] modules [']
+  [for part 0 [r_refvec_len [getm program 3]] [
+   [if [ne part 0] [[ss_space c out]]] [let module [r_refvec_get c [getm program 3] part]] [let p [getm module 1]] [ss_text c out '['] [ss_num c out part]
+   [ss_space c out] [r_atom c out [getm module 2]] [ss_space c out] [r_atom c out [getm module 3]] [ss_text c out ' ['] [let printed 0]
+   [let declarations [r_field p [r_root p] 'decls']]
+   [for j 0 [r_node_get p declarations 48] [
+    [let node [r_child p declarations j]]
+    [if [r_bytes_equal [r_text p [r_child p node 0]] 'import'] [[if [ne printed 0] [[ss_space c out]]] [set printed [add printed 1]] [r_canonical_value c out p node 0]]]
+   ]] [ss_text c out ']]']
+  ]] [ss_text c out '] status open)'] [return [r_buffer_finish c out]]
+ ]]
+ [fn cc_cstring m [c:m bytes:m first] [
+  [let past first] [while [both [lt past [len bytes]] [lt [sub past first] 128]] [
+   [let byte [get8 bytes past]] [if [eq byte 0] [[return [r_bytes_copy c bytes first [sub past first]]]]]
+   [ss_need c [both [ge byte 32] [le byte 126]] 'PE import name outside supported ASCII scope'] [set past [add past 1]]
+  ]] [ss_need c - 'PE import string not bounded and terminated'] [return nil]
+ ]]
+ [fn cc_native_entry u64 [c:m map:m word] [
+  [ss_need c [eq [rem [len map] 64] 0] 'native map row extent differs'] [let found r_none]
+  [for at 0 [div [len map] 64] [
+   [let offset [mul at 64]] [if [eq [r_pe_get c map offset 8] word] [
+    [ss_need c [eq found r_none] 'duplicate native role entry word'] [set found [r_pe_get c map [add offset 40] 8]]
+   ]]
+  ]] [ss_need c [ne found r_none] 'native role entry word not mapped'] [return found]
+ ]]
+ [fn cc_imports m [c:m image:m program:m model:m map:m] [
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 (entry-rva '] [ss_num c out [r_pe_get c image 168 4]] [ss_text c out ' format trame.compiler-contract-native-exposure/1 imports [']
+  [let table [r_pe_get c image 0x1000 4]] [let iat [r_pe_get c image 0x1010 4]] [let count 0] [let terminated -]
+  [for i 0 128 [
+   [let pointer [r_pe_get c image [add table [mul i 8]] 8]] [if [eq pointer 0] [[set terminated +] [break]]]
+   [ss_need c [both [ge pointer 4096] [lt pointer 8190]] 'PE import name RVA outside exact supported profile']
+   [let name [cc_cstring c image [add pointer 2]]] [if [ne i 0] [[ss_space c out]]] [ss_text c out '['] [ss_num c out i]
+   [ss_space c out] [ss_num c out [add iat [mul i 8]]] [ss_space c out] [ss_num c out pointer] [ss_space c out] [r_atom c out name] [ss_text c out ']'] [drop name] [set count [add count 1]]
+  ]] [ss_need c [both terminated [ne count 0]] 'PE import table incomplete'] [ss_text c out '] roles ['] [let printed 0]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]] [let tag [getm f 2]]
+   [if [either [r_bytes_equal tag 'WinBuildV1'] [r_bytes_equal tag 'WinFilesV1']] [
+    [if [ne printed 0] [[ss_space c out]]] [set printed [add printed 1]] [ss_text c out '['] [ss_num c out fi] [ss_space c out] [r_atom c out [getm f 1]] [ss_space c out] [r_atom c out tag]
+    [let word [get64 [getm [cc_row c model fi 0 0] 0] 64]] [ss_space c out] [ss_num c out word] [ss_space c out] [ss_num c out [cc_native_entry c map word]] [ss_text c out ']']
+   ]]
+  ]] [ss_text c out '] status open unproved [pe-loader isa abi startup-services fault-and-hook actual-entry-ownership product-provenance])'] [return [r_buffer_finish c out]]
+ ]]
+ [fn cc_profile_bytes m [c:m profiles:m] [
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 (format trame.compiler-driver-cut-expressions/1 profiles [']
+  [for side 0 2 [[if [ne side 0] [[ss_space c out]]] [ss_text c out [r_refvec_get c profiles side]]]]
+  [ss_text c out '] status open)'] [return [r_buffer_finish c out]]
+ ]]
+ [fn cc_helper_cuts m [c:m model:m first past] [
+  [let program [getm [getm model 0] 3]] [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 ['] [let printed 0]
+  [ss_need c [both [le first past] [le past [r_refvec_len [getm model 1]]]] 'invalid helper cut interval']
+  [for i first past [
+   [let row [r_refvec_get c [getm model 1] i]] [let info [getm row 0]]
+   [if [eq [get64 info 32] 33] [
+    [if [ne printed 0] [[ss_space c out]]] [set printed [add printed 1]] [ss_text c out '['] [ss_num c out i]
+    [for field 1 4 [[ss_space c out] [ss_num c out [get64 info [mul field 8]]]]]
+    [ss_space c out] [ss_num c out [get64 info 64]] [ss_space c out] [ss_num c out [get64 info 48]] [ss_space c out] [ss_num c out [get64 info 56]]
+    [ss_space c out] [r_atom c out [getm [r_function program [get64 info 48]] 1]] [ss_space c out] [si_words c out [getm [getm row 1] 2]]
+    [ss_space c out] [si_args c out [getm [getm row 1] 3]] [ss_space c out] [si_args c out [getm [getm row 2] 2]]
+    [ss_text c out ' [normal-return-cut-open fault-open halt-open exhaustion-open divergence-open service-error-open grants-and-effects-open]]']
+   ]]
+  ]] [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn cc_bundle m [c:m frozen:m product:m deps:m tool:m] [
+  [let inventory [si_inventory c frozen [getm product 3]]] [let model [hp_model c frozen [getm product 3]]] [let program [getm frozen 3]] [let profiles [r_refvec c 2 2]]
+  [for side 0 2 [[r_refvec_push c profiles [cc_lift_driver c model side]]]] [let a [r_refvec c 128 128]]
+  [ss_art c a 'compiler-manifest' 'compiler.trc' [getm frozen 2]] [ss_art c a 'originals' 'originals.bin' [getm frozen 0]] [ss_art c a 'partition' 'partition.bin' [getm frozen 1]]
+  [for i 0 11 [[ss_art c a [ss_id c 'product-' i] [r_concat c [ss_id c 'product-' i] '.bin'] [getm product i]]]]
+  [ss_art c a 'dependencies' 'dependencies.trc' deps] [ss_art c a 'generator' 'generator.bin' tool]
+  [ss_art c a 'catalog' 'catalog.trc' [cc_catalog c program]] [ss_art c a 'exposures' 'exposures.trc' [cc_exposures c program]] [ss_art c a 'native-exposure' 'native-exposure.trc' [cc_imports c [getm product 7] program model [getm product 6]]]
+  [ss_art c a 'driver-cuts' 'driver-cuts.trc' [cc_profile_bytes c profiles]]
+  [let count [r_refvec_len [getm model 1]]] [let chunks [div [add count 4095] 4096]]
+  [for chunk 0 chunks [
+   [let role [ss_id c 'paired-sites-' chunk]] [let first [mul chunk 4096]] [let past [r_min count [add first 4096]]]
+   [ss_art c a role [r_concat c role '.trc'] [hp_data c model - first past]]
+   [set role [ss_id c 'helper-cuts-' chunk]] [ss_art c a role [r_concat c role '.trc'] [cc_helper_cuts c model first past]]
+  ]]
+  [ss_art c a 'open-boundary' 'open-boundary.trc' '!1 (claims [[A c0-process-refines-frozen-source-and-explicit-adapters open] [B arbitrary-input-command-and-translation-correctness open]] driver-cut normal-helper-returns-only format trame.compiler-contract-boundary/1 helper-outcomes [normal-return fault halt exhaustion divergence service-error] noncredit [return-origin-not-helper-semantics write-requests-not-durable-publication byte-binding-not-native-execution valid-output-not-refinement registration-not-inference] open [contract-meanings input-domain target-contracts source-to-code-execution code-to-native-execution pe-loader abi pointers-grants-aliases initialization framing helper-effects service-nondeterminism faults-exits fuel-charge-hook commit-recovery progress bootstrapping provenance] status open)']
+  [let roles_index [r_refvec_len a]] [ss_art c a 'roles' 'roles.trc' nil] [let common [r_refvec_len a]]
+  [for mode 0 cc_count [
+   [let sequence [cc_sequent c profiles mode]] [let p [r_parse_document c sequence 0 '' -]] [r_arity p [r_root p] 3] [r_compare_bytes c sequence [hi_bytes c p [r_root p]] 'canonical compiler contract sequent'] [r_parser_drop p]
+   [let role [ss_id c 'goals-' mode]] [ss_art c a role [r_concat c role '.trc'] [r_concat c '!1 [' [r_concat c [hc_root c [cc_id c mode] sequence] ']']]]
+   [set role [ss_id c 'problem-' mode]] [ss_art c a role [r_concat c role '.trc'] nil]
+  ]]
+  [let roles [r_buffer c 2048 4194304]] [ss_text c roles '!1 (format trame.compiler-contract-roles/1 roles [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c roles]]] [let row [r_refvec_get c a i]] [ss_text c roles '['] [r_atom c roles [getm row 0]] [ss_space c roles] [r_atom c roles [getm row 1]] [ss_text c roles ']']]] [ss_text c roles '])'] [putm [r_refvec_get c a roles_index] 2 [r_buffer_finish c roles]]
+  [let prefix [r_buffer c 2048 4194304]] [ss_text c prefix '!1 [']
+  [for i 0 common [[if [ne i 0] [[ss_space c prefix]]] [let row [r_refvec_get c a i]] [ss_problem_row c prefix [getm row 0] [getm row 2]]]] [let immutable [r_buffer_finish c prefix]]
+  [for mode 0 cc_count [
+   [let goal_index [add common [mul mode 2]]] [let out [r_buffer c 2048 4194304]] [ss_text c out immutable] [ss_space c out] [ss_problem_row c out 'goals' [getm [r_refvec_get c a goal_index] 2]] [ss_text c out ']']
+   [putm [r_refvec_get c a [add goal_index 1]] 2 [r_buffer_finish c out]]
+  ]] [drop immutable]
+  [let manifest [r_buffer c 2048 4194304]] [ss_text c manifest '!1 (artifacts [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c manifest]]] [let row [r_refvec_get c a i]] [ss_text c manifest '['] [r_atom c manifest [getm row 0]] [ss_space c manifest] [ss_text c manifest [ss_pin c [getm row 2]]] [ss_text c manifest ']']]]
+  [ss_text c manifest '] format trame.compiler-contract-bundle/1 released ~ status open)'] [ss_art c a 'manifest' 'manifest.trc' [r_buffer_finish c manifest]] [hp_validate_artifacts c a] [drop inventory] [return a]
+ ]]
+ [fn cc_cli v [c:m] [
+  [if [both [eq [os_argc] 3] [r_bytes_equal [os_arg 1] 'dependencies']] [[let deps [cc_dependencies c '']] [r_file_write c [os_arg 2] deps] [drop deps] [ret]]]
+  [ss_need c [eq [os_argc] 5] 'usage: compiler_contract generate|compare compiler.trc VERIFIED_C0_PRODUCT_DIR DIRECTORY']
+  [let emit [r_bytes_equal [os_arg 1] 'generate']] [ss_need c [either emit [r_bytes_equal [os_arg 1] 'compare']] 'unknown compiler contract command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [r_compare_bytes c ss_manifest_pin [r_sha256_hex c [getm frozen 2]] 'exact frozen compiler manifest']
+  [let root [r_path_parent c [os_arg 2]]] [let deps [cc_dependencies c root]] [let product [cc_read_product c frozen [os_arg 3]]] [let tool [r_file_read c [os_arg 0] 33554432]]
+  [let a [cc_bundle c frozen product deps tool]] [let directory [os_arg 4]] [if emit [[r_fresh_directory c directory]]]
+  [if [not emit] [[let names [os_list directory 128]] [ss_need c [both [ne names nil] [eq [len names] [r_refvec_len a]]] 'compiler contract output is not closed']]]
+  [for i 0 [r_refvec_len a] [
+   [let row [r_refvec_get c a i]] [let path [r_path_join c directory [getm row 1]]]
+   [if emit [[r_file_write c path [getm row 2]]] [[let raw [r_file_read c path 67108864]] [r_compare_bytes c [getm row 2] raw [getm row 0]] [drop raw]]] [drop path]
+  ]]
+  [r_compare_bytes c deps [cc_dependencies c root] 'compiler contract dependencies after output']
+  [r_write_text c 1 '!1 (format trame.compiler-contract-result/1 released ~ status open)'] [ss_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+])
