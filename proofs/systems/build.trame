@@ -51,7 +51,7 @@
   ] [
    [math_artifact result 'derivation' 'derivation' [x_path ctx math_proof]]
   ]]
-  [d_check_directory [x_path ctx math_evidence] [t_triple 'goals.trc' 'problem.trc' 'scope.trc']]
+  [d_check_directory [x_path ctx math_evidence] [math_shard math_evidence]]
   [math_artifact result 'source' 'source' source]
   [math_artifact result 'contract' 'contract' contract]
   [if memory [[math_artifact result 'job' 'job' job]]]
@@ -76,32 +76,41 @@
   [d_clone file copy [t_fetch frozen file]]
   [return copy]
  ]]
- [fn math_reuse b [ctx:m previous:m dependencies:m] [
-  [if [eq previous nil] [[return -]]]
-  [if [ne [os_kind previous] 2] [[return -]]]
+ [fn math_shard m [folder:m] [
+  [return [t_triple 'problem.trc' 'goals.trc' [select [t_eq folder 'proof'] 'derivation.trc' 'scope.trc']]]
+ ]]
+ [fn math_complete b [previous:m folder:m] [
+  [let dir [d_sub previous folder]] [if [ne [os_kind dir] 2] [[return -]]]
+  [let names [math_shard folder]]
+  [for i 0 [len names] [[if [ne [os_kind [d_sub dir [getm names i]]] 1] [[return -]]]]]
+  [return +]
+ ]]
+ [fn math_prior b [previous:m dependencies:m] [
+  [if [either [eq previous nil] [ne [os_kind previous] 2]] [[return -]]]
   [let key [d_sub previous 'dependencies.trc']]
   [if [ne [os_kind key] 1] [[return -]]]
   [if [not [t_eq [d_read key 4194304] dependencies]] [[return -]]]
-  [let old [d_sub previous 'proof']]
-  [if [ne [os_kind old] 2] [[return -]]]
-  [let copies [t_triple 'problem.trc' 'goals.trc' 'derivation.trc']]
-  [for i 0 3 [
-   [let name [getm copies i]] [let file [d_sub old name]]
-   [if [ne [os_kind file] 1] [[return -]]]
-   [if [lt i 2] [
-    [let prior [d_read file 4194304]]
-    [let fresh [d_read [x_path ctx [d_sub math_evidence name]] 4194304]]
-    [let same [t_eq prior fresh]] [drop prior] [drop fresh]
-    [if [not same] [[return -]]]
-   ]]
-  ]]
-  [d_mkdir [x_path ctx 'proof']]
-  [for i 0 3 [
-   [let name [getm copies i]]
-   [let bytes [d_read [d_sub old name] 4194304]]
-   [d_save [x_path ctx [d_sub 'proof' name]] bytes] [drop bytes]
+  [return [math_complete previous 'proof']]
+ ]]
+ [fn math_matches b [previous:m evidence:m] [
+  [let names [t_pair 'problem.trc' 'goals.trc']]
+  [for i 0 2 [
+   [let name [getm names i]]
+   [let prior [d_read [d_sub [d_sub previous 'proof'] name] 4194304]]
+   [let other [d_read [d_sub evidence name] 4194304]]
+   [let same [t_eq prior other]] [drop prior] [drop other]
+   [if [not same] [[return -]]]
   ]]
   [return +]
+ ]]
+ [fn math_copy v [ctx:m previous:m folder:m] [
+  [let from [d_sub previous folder]] [let to [x_path ctx folder]] [d_mkdir to]
+  [let names [math_shard folder]]
+  [for i 0 [len names] [
+   [let name [getm names i]]
+   [let bytes [d_read [d_sub from name] 4194304]]
+   [d_save [d_sub to name] bytes] [drop bytes]
+  ]]
  ]]
  [fn math_propose u64 [ctx:m reuse:b] [
   [let problem 'obligations/problem.trc'] [let goals 'obligations/goals.trc']
@@ -118,7 +127,7 @@
     [d_check [eq [len raw] [j_num reply [getm fields i]]] 'candidate receipt length differs'] [drop raw]
    ]]
   ]]
-  [d_check_directory [x_path ctx 'proof'] [t_triple 'problem.trc' 'goals.trc' 'derivation.trc']]
+  [d_check_directory [x_path ctx 'proof'] [math_shard 'proof']]
   [d_compare [x_path ctx problem] [x_path ctx 'proof/problem.trc']]
   [d_compare [x_path ctx goals] [x_path ctx 'proof/goals.trc']]
   [let kernel [math_stage ctx 'kernel' [x_verifier ctx] [t_four 'derivation' problem goals math_proof] '0 4 5 6']]
@@ -183,7 +192,14 @@
    [x_program ctx [math_name job] target source nil options nil nil x_compiler nil +]
    [set saved [d_index [x_path ctx [math_product job]]]]
   ]]
-  [let code [math_checker ctx 'generate' source contract target job]]
+  [let prior [math_prior old deps]]
+  [let cached [both prior [both [math_complete old math_evidence] [math_matches old [d_sub old math_evidence]]]]]
+  [let code 0]
+  [if cached [
+   [math_copy ctx old math_evidence]
+  ] [
+   [set code [math_checker ctx 'generate' source contract target job]]
+  ]]
   [let inventory nil]
   [if [or [eq code 0] [eq code 7]] [[set inventory [d_index [x_path ctx math_evidence]]]]]
   [let reuse -]
@@ -192,11 +208,14 @@
    [d_check [eq again 7] 'refutation did not reproduce']
   ]]
   [if [eq code 0] [
-   [set reuse [math_reuse ctx old deps]]
+   [set reuse [both prior [math_matches old [x_path ctx math_evidence]]]]
+   [d_check [either [not cached] reuse] 'proof shard changed during copying']
+   [if reuse [[math_copy ctx old 'proof']]]
    [set code [math_propose ctx reuse]]
    [if [eq code 0] [
     [let proof [d_index [x_path ctx 'proof']]]
     [set code [math_checker ctx 'check' source contract target job]]
+    [d_check [ne code 7] 'refutation without independent reproduction']
     [d_check_index [x_path ctx 'proof'] proof]
    ]]
   ]]

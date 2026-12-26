@@ -367,8 +367,9 @@ with incremental edits; qualify clean builds and releases separately.
 **Development path:** [Application proofs](../proofs/systems/README.md)
 bind scalar interval contracts, [affine countdown loops](../proofs/systems/loops/)
 and a single-buffer guarded-store profile to original UM-S inputs and
-complete target packages. The driver reuses
-matching proof candidates, not verdicts. These are not general ownership
+complete target packages. On an exact dependency match the driver can skip
+discovery but still reconstructs obligations and rechecks the proof and
+product. It never reuses a verdict. These are not general ownership
 or compiler-correctness proofs. Formal acceptance and the simultaneous
 performance, safety and runtime criteria below remain open.
 
