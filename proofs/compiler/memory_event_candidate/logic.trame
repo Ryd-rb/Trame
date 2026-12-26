@@ -1,0 +1,237 @@
+!s2 (name MemoryEventDemandFacts decls [
+ [fn r_me_same_node b [q:m a b] [
+  [if [eq a b] [[return +]]]
+  [if [either [eq a 0] [eq b 0]] [[return -]]]
+  [let p [getm q 0]] [if [ne [r_p_kind p a] [r_p_kind p b]] [[return -]]]
+  [if [eq [r_p_kind p a] r_list] [[if [ne [r_p_count p a] [r_p_count p b]] [[return -]]]]]
+  [return [r_p_equal p a b]]
+ ]]
+ [fn r_me_memo_get u64 [q:m kind d h a b] [
+  [let t [getm q 4]] [if [eq t nil] [[return r_none]]] [if [eq [getm t 5] nil] [[return r_none]]]
+  [let data [getm t 5]] [let cursor [get64 [getm t 0] 232]]
+  [while [gt cursor 0] [
+   [set cursor [sub cursor 1]] [r_sel_tick q 1] [let at [mul cursor 48]]
+   [if [ne [get64 data at] kind] [[continue]]]
+   [if [not [r_me_same_node q [get64 data [add at 8]] d]] [[continue]]]
+   [if [not [r_me_same_node q [get64 data [add at 16]] h]] [[continue]]]
+   [if [not [r_me_same_node q [get64 data [add at 24]] a]] [[continue]]]
+   [if [not [r_me_same_node q [get64 data [add at 32]] b]] [[continue]]]
+   [return [get64 data [add at 40]]]
+  ]] [return r_none]
+ ]]
+ [fn r_me_memo_put v [q:m kind d h a b result] [
+  [let t [getm q 4]] [if [either [eq t nil] [eq result r_none]] [[ret]]]
+  [let f [getm t 0]] [let count [get64 f 232]]
+  [if [ge count r_sel_max_nodes] [[ret]]]
+  [if [eq [getm t 5] nil] [[putm t 5 [r_alloc [getm [getm q 0] 0] [mul r_sel_max_nodes 48]]]]]
+  [let data [getm t 5]] [let at [mul count 48]]
+  [put64 data at kind] [put64 data [add at 8] d] [put64 data [add at 16] h]
+  [put64 data [add at 24] a] [put64 data [add at 32] b] [put64 data [add at 40] result]
+  [put64 f 232 [add count 1]] [ret]
+ ]]
+ [fn r_me_add_fact v [q:m d h facts node depth] [
+  [r_sel_depth q depth] [let p [getm q 0]] [let b [r_sel_conclusion q node]]
+  [if [ne [r_gc_known q facts b] r_none] [[ret]]]
+  [r_p_push p facts [r_p_number p node]]
+  [if [r_p_form p b 'and' 3] [
+   [for side 1 3 [
+    [let child [r_sel_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference p node] [r_p_list p] d h [r_p_at p b side]]]
+    [r_me_add_fact q d h facts child [add depth 1]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_me_facts u64 [q:m d h] [
+  [let cached [r_me_memo_get q 0 d h 0 0]] [if [ne cached r_none] [[return cached]]]
+  [r_me_diag_mark q 'facts.seed' d h 0 r_none 1]
+  [let p [getm q 0]] [let facts [r_p_list p]]
+  [for i 0 [r_p_count p h] [
+   [r_me_diag_mark q 'facts.hypothesis' d h [r_p_at p h i] r_none 1]
+   [let node [r_sel_emit q 'hyp' [r_p_list p] [r_cg_reference p i] d h [r_p_at p h i]]]
+   [r_me_add_fact q d h facts node 0]
+  ]]
+  [r_me_memo_put q 0 d h 0 0 facts] [return facts]
+ ]]
+ [fn r_me_eq_fact u64 [q:m d h facts a b] [
+  [let p [getm q 0]]
+  [for i 0 [r_p_count p facts] [
+   [r_sel_tick q 1] [let node [r_p_index p [r_p_at p facts i]]] [let f [r_sel_conclusion q node]]
+   [if [not [r_p_form p f 'eq' 3]] [[continue]]]
+   [let x [r_p_at p f 1]] [let y [r_p_at p f 2]]
+   [if [both [r_me_same_node q x a] [r_me_same_node q y b]] [[return node]]]
+   [if [both [r_me_same_node q y a] [r_me_same_node q x b]] [[return [r_sel_symmetry q d h node]]]]
+  ]] [return r_none]
+ ]]
+ [fn r_me_var u64 [q:m d h facts term depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [let cached [r_me_memo_get q 6 d h term 0]] [if [ne cached r_none] [[return cached]]]
+  [let current term] [let result r_none]
+  [for pass 0 [r_p_count p d] [
+   [let next r_none] [let replacement current] [let index [r_sel_unsigned q [r_p_at p current 1]]]
+   [for i 0 [r_p_count p facts] [
+    [r_sel_tick q 1] [let node [r_p_index p [r_p_at p facts i]]] [let f [r_sel_conclusion q node]]
+    [if [not [r_p_form p f 'eq' 3]] [[continue]]]
+    [let a [r_p_at p f 1]] [let b [r_p_at p f 2]]
+    [if [not [both [r_p_form p a 'v' 2] [r_p_form p b 'v' 2]]] [[continue]]]
+    [let ai [r_sel_unsigned q [r_p_at p a 1]]] [let bi [r_sel_unsigned q [r_p_at p b 1]]]
+    [if [both [eq ai index] [gt bi index]] [[set next node] [set replacement b] [break]]]
+    [if [both [eq bi index] [gt ai index]] [[set next [r_sel_symmetry q d h node]] [set replacement a] [break]]]
+   ]]
+   [if [eq next r_none] [[break]]]
+   [if [eq result r_none] [
+    [set result next]
+   ] [
+    [set result [r_sel_transitive q d h result next]]
+   ]]
+   [set current replacement]
+  ]]
+  [r_me_memo_put q 6 d h term 0 result] [return result]
+ ]]
+ [fn r_me_congruence u64 [q:m d h original current result equation position] [
+  [let p [getm q 0]] [let right [r_p_at p [r_sel_conclusion q equation] 2]]
+  [if [eq result r_none] [[set result [r_sel_refl q d h original]]]]
+  [let changed [r_sel_replace q current position right]]
+  [let hole [r_sel_replace q [r_ssc_shift q current 0 0] position [r_cg_variable p 0]]]
+  [let predicate [r_p_apply2 p 'eq' [r_ssc_shift q original 0 0] hole]]
+  [return [r_sel_emit q 'subst' [r_cg_references p equation result] [r_cg_list1 p predicate] d h [r_p_apply2 p 'eq' original changed]]]
+ ]]
+ [fn r_me_known u64 [q:m d h facts b depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [let cached [r_me_memo_get q 2 d h b 0]] [if [ne cached r_none] [[return cached]]]
+  [let result [r_gc_known q facts b]]
+  [if [eq result r_none] [
+   [if [r_p_truth p b +] [[set result [r_sel_emit q 'eval' [r_p_list p] [r_p_list p] d h b]]]]
+  ]]
+  [if [both [eq result r_none] [r_p_form p b 'and' 3]] [
+   [let l [r_me_known q d h facts [r_p_at p b 1] [add depth 1]]]
+   [if [ne l r_none] [
+    [let r [r_me_known q d h facts [r_p_at p b 2] [add depth 1]]]
+    [if [ne r r_none] [[set result [r_sel_emit q 'andI' [r_cg_references p l r] [r_p_list p] d h b]]]]
+   ]]
+  ]]
+  [if [both [eq result r_none] [r_p_form p b 'or' 3]] [
+   [let l [r_me_known q d h facts [r_p_at p b 1] [add depth 1]]]
+   [if [ne l r_none] [
+    [set result [r_sel_emit q 'orL' [r_cg_reference p l] [r_p_list p] d h b]]
+   ] [
+    [let r [r_me_known q d h facts [r_p_at p b 2] [add depth 1]]]
+    [if [ne r r_none] [[set result [r_sel_emit q 'orR' [r_cg_reference p r] [r_p_list p] d h b]]]]
+   ]]
+  ]]
+  [if [both [eq result r_none] [either [r_p_form p b 'get' 3] [r_p_form p b 'ite' 4]]] [
+   [let change [r_me_normal q d h facts b [add depth 1]]]
+   [if [ne change r_none] [
+    [let normal [r_p_at p [r_sel_conclusion q change] 2]]
+    [let proof [r_me_known q d h facts normal [add depth 1]]]
+    [if [ne proof r_none] [[set result [r_sel_emit q 'subst' [r_cg_references p [r_sel_symmetry q d h change] proof] [r_cg_list1 p [r_cg_variable p 0]] d h b]]]]
+   ]]
+  ]]
+  [if [eq result r_none] [
+   [let atom [either [r_p_form p b 'v' 2] [either [r_p_form p b 'read' 3] [either [r_p_form p b 'le' 3] [either [r_p_form p b 'lt' 3] [either [r_p_form p b 'eq' 3] [r_p_form p b 'imp' 3]]]]]]]
+   [if atom [
+    [for i 0 [r_p_count p facts] [
+     [r_sel_tick q 1] [let node [r_p_index p [r_p_at p facts i]]] [let f [r_sel_conclusion q node]]
+     [if [ne [r_p_kind p f] [r_p_kind p b]] [[continue]]]
+     [if [eq [r_p_kind p b] r_list] [
+      [if [either [ne [r_p_count p f] [r_p_count p b]] [not [r_p_equal p [r_p_at p f 0] [r_p_at p b 0]]]] [[continue]]]
+     ]]
+     [let equality [r_me_equal q d h facts f b [add depth 1]]]
+     [if [ne equality r_none] [
+      [set result [r_sel_emit q 'subst' [r_cg_references p equality node] [r_cg_list1 p [r_cg_variable p 0]] d h b]] [break]
+     ]]
+    ]]
+   ]]
+  ]]
+  [r_me_memo_put q 2 d h b 0 result] [return result]
+ ]]
+ [fn r_me_refute u64 [q:m d h facts b depth] [
+  [r_sel_depth q depth] [let p [getm q 0]] [let empty [r_p_list p]] [let no [r_p_bool p -]]
+  [let cached [r_me_memo_get q 3 d h b 0]] [if [ne cached r_none] [[return cached]]]
+  [r_me_diag_mark q 'refute.dominant' d h b depth 3]
+  [let negative [r_p_apply2 p 'imp' b no]] [let result [r_me_known q d h facts negative [add depth 1]]]
+  [if [both [eq result r_none] [r_p_truth p b -]] [[set result [r_sel_emit q 'eval' empty empty d h negative]]]]
+  [if [both [eq result r_none] [r_p_form p b 'and' 3]] [
+   [let side 1] [let child [r_me_refute q d h facts [r_p_at p b 1] [add depth 1]]]
+   [if [eq child r_none] [[set side 2] [set child [r_me_refute q d h facts [r_p_at p b 2] [add depth 1]]]]]
+   [if [ne child r_none] [
+    [let local [r_p_copy p h]] [r_p_push p local b]
+    [let carried [r_sel_emit q 'weak' [r_cg_reference p child] empty d local [r_sel_conclusion q child]]]
+    [let assumed [r_sel_emit q 'hyp' empty [r_cg_reference p [r_p_count p h]] d local b]]
+    [let part [r_sel_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference p assumed] empty d local [r_p_at p b side]]]
+    [let bad [r_sel_emit q 'impE' [r_cg_references p carried part] empty d local no]]
+    [set result [r_sel_emit q 'impI' [r_cg_reference p bad] empty d h negative]]
+   ]]
+  ]]
+  [if [both [eq result r_none] [r_p_form p b 'imp' 3]] [
+   [if [r_p_truth p [r_p_at p b 2] -] [
+    [let positive [r_me_known q d h facts [r_p_at p b 1] [add depth 1]]]
+    [if [ne positive r_none] [
+     [let local [r_p_copy p h]] [r_p_push p local b]
+     [let carried [r_sel_emit q 'weak' [r_cg_reference p positive] empty d local [r_sel_conclusion q positive]]]
+     [let assumed [r_sel_emit q 'hyp' empty [r_cg_reference p [r_p_count p h]] d local b]]
+     [let bad [r_sel_emit q 'impE' [r_cg_references p assumed carried] empty d local no]]
+     [set result [r_sel_emit q 'impI' [r_cg_reference p bad] empty d h negative]]
+    ]]
+   ]]
+  ]]
+  [if [both [eq result r_none] [r_p_form p b 'or' 3]] [
+   [let left [r_me_refute q d h facts [r_p_at p b 1] [add depth 1]]]
+   [if [ne left r_none] [
+    [let right [r_me_refute q d h facts [r_p_at p b 2] [add depth 1]]]
+    [if [ne right r_none] [
+     [let local [r_p_copy p h]] [r_p_push p local b]
+     [let disjunction [r_sel_emit q 'hyp' empty [r_cg_reference p [r_p_count p h]] d local b]]
+     [let branches [r_p_list p]]
+     [for side 1 3 [
+      [let node [select [eq side 1] left right]] [let arm [r_p_at p b side]]
+      [let carried [r_sel_emit q 'weak' [r_cg_reference p node] empty d local [r_sel_conclusion q node]]]
+      [let branch [r_p_copy p local]] [r_p_push p branch arm]
+      [set carried [r_sel_emit q 'weak' [r_cg_reference p carried] empty d branch [r_sel_conclusion q carried]]]
+      [let assumed [r_sel_emit q 'hyp' empty [r_cg_reference p [r_p_count p local]] d branch arm]]
+      [let bad [r_sel_emit q 'impE' [r_cg_references p carried assumed] empty d branch no]]
+      [r_p_push p branches [r_p_number p bad]]
+     ]]
+     [let ps [r_cg_reference p disjunction]] [r_p_push p ps [r_p_at p branches 0]] [r_p_push p ps [r_p_at p branches 1]]
+     [let bad [r_sel_emit q 'orE' ps empty d local no]]
+     [set result [r_sel_emit q 'impI' [r_cg_reference p bad] empty d h negative]]
+    ]]
+   ]]
+  ]]
+  [if [both [eq result r_none] [either [r_p_form p b 'get' 3] [r_p_form p b 'ite' 4]]] [
+   [let change [r_me_normal q d h facts b [add depth 1]]]
+   [if [ne change r_none] [
+    [let child [r_me_refute q d h facts [r_p_at p [r_sel_conclusion q change] 2] [add depth 1]]]
+    [if [ne child r_none] [
+     [let predicate [r_p_apply2 p 'imp' [r_cg_variable p 0] no]]
+     [set result [r_sel_emit q 'subst' [r_cg_references p [r_sel_symmetry q d h change] child] [r_cg_list1 p predicate] d h negative]]
+    ]]
+   ]]
+  ]]
+  [r_me_memo_put q 3 d h b 0 result]
+  [r_me_memo_put q 2 d h negative 0 result] [return result]
+ ]]
+ [fn r_me_false u64 [q:m d h facts depth] [
+  [r_sel_depth q depth] [let p [getm q 0]] [let no [r_p_bool p -]]
+  [let cached [r_me_memo_get q 4 d h 0 0]] [if [ne cached r_none] [[return cached]]]
+  [r_me_diag_mark q 'false.structural' d h no depth 3]
+  [let result [r_gc_known q facts no]]
+  [for i 0 [r_p_count p facts] [
+   [if [ne result r_none] [[break]]] [r_sel_tick q 1]
+   [let node [r_p_index p [r_p_at p facts i]]] [let f [r_sel_conclusion q node]]
+   [if [r_p_form p f 'imp' 3] [
+    [if [r_p_truth p [r_p_at p f 2] -] [
+     [let positive [r_me_known q d h facts [r_p_at p f 1] [add depth 1]]]
+     [if [ne positive r_none] [[set result [r_sel_emit q 'impE' [r_cg_references p node positive] [r_p_list p] d h no]]]]
+    ]]
+   ]]
+  ]]
+  [for i 0 [r_p_count p facts] [
+   [if [ne result r_none] [[break]]] [r_sel_tick q 1]
+   [let node [r_p_index p [r_p_at p facts i]]] [let f [r_sel_conclusion q node]]
+   [if [either [r_p_form p f 'or' 3] [either [r_p_form p f 'get' 3] [r_p_form p f 'ite' 4]]] [
+    [let negative [r_me_refute q d h facts f [add depth 1]]]
+    [if [ne negative r_none] [[set result [r_sel_emit q 'impE' [r_cg_references p negative node] [r_p_list p] d h no]]]]
+   ]]
+  ]]
+  [r_me_memo_put q 4 d h 0 0 result] [return result]
+ ]]
+])

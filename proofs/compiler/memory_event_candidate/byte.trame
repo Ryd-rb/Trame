@@ -1,0 +1,72 @@
+!s2 (name MemoryEventByteFoundation decls [
+ [fn r_me_byte_formula u64 [p:m byte] [
+  [let value [r_p_apply1 p 'uint' byte]]
+  [let range [r_p_apply2 p 'and' [r_p_apply2 p 'le' [r_cg_integer p 0] value] [r_p_apply2 p 'le' value [r_cg_integer p 255]]]]
+  [let inverse [r_p_apply2 p 'eq' [r_p_apply2 p 'wrap' [r_p_number p 8] value] byte]]
+  [return [r_p_apply2 p 'and' range inverse]]
+ ]]
+ [fn r_me_byte_all u64 [q:m d h] [
+  [r_me_diag_mark q 'byte.formula' d h 0 r_none 4]
+  [let p [getm q 0]] [let empty [r_p_list p]]
+  [let universal [r_p_apply2 p 'all' [r_cg_word_sort p 8] [r_me_byte_formula p [r_cg_variable p 0]]]]
+  [r_me_diag_mark q 'byte.cache.context' d h universal r_none 4]
+  [let known [r_sel_cached q d h universal]] [r_me_diag_set q 152 known]
+  [if [ne known r_none] [[return known]]]
+  [let foundation [r_sel_cached q empty empty universal]]
+  [if [eq foundation r_none] [
+   [let ps [r_p_list p]]
+   [for value 0 256 [
+    [r_me_diag_set q 168 value] [r_me_diag_mark q 'byte.enum.literal' d h 0 r_none 4]
+    [let node [r_sel_emit q 'eval' empty empty empty empty [r_me_byte_formula p [r_cg_word p 8 value]]]]
+    [r_p_push p ps [r_p_number p node]] [r_me_diag_set q 168 [add value 1]]
+   ]]
+   [r_me_diag_mark q 'byte.enum.close' d h universal r_none 4]
+   [set foundation [r_sel_emit q 'enum' ps empty empty empty universal]]
+  ]]
+  [r_me_diag_set q 144 foundation]
+  [let result foundation] [let domain empty] [let hypotheses empty] [let current universal]
+  [for i 0 [r_p_count p d] [
+   [r_me_diag_mark q 'byte.lift.domain' domain hypotheses current r_none 4]
+   [set domain [r_p_copy p domain]] [r_p_push p domain [r_p_at p d i]]
+   [set current [r_ssc_shift q current 0 0]]
+   [set result [r_sel_emit q 'lift' [r_cg_reference p result] empty domain hypotheses current]]
+  ]]
+  [for i 0 [r_p_count p h] [
+   [r_me_diag_mark q 'byte.weaken.context' domain hypotheses current r_none 4]
+   [set hypotheses [r_p_copy p hypotheses]] [r_p_push p hypotheses [r_p_at p h i]]
+   [set result [r_sel_emit q 'weak' [r_cg_reference p result] empty domain hypotheses current]]
+  ]]
+  [r_me_diag_set q 160 result] [r_me_diag_mark q 'byte.lift.require' d h current r_none 4]
+  [r_need [getm p 0] [both [r_p_equal p domain d] [both [r_p_equal p hypotheses h] [r_p_equal p current universal]]] r_internal 0 foundation 'byte foundation explicit context lift differs']
+  [return result]
+ ]]
+ [fn r_me_byte_instance u64 [q:m d h byte] [
+  [r_me_diag_mark q 'byte.type' d h byte r_none 4]
+  [let p [getm q 0]] [let sort [r_ssc_sort q d byte 0]]
+  [r_need [getm p 0] [r_p_equal p sort [r_cg_word_sort p 8]] r_unsupported 0 byte 'byte foundation requires actual Word8 expression']
+  [let universal [r_me_byte_all q d h]]
+  [r_me_diag_mark q 'byte.instantiate' d h byte r_none 4]
+  [return [r_sel_emit q 'allE' [r_cg_reference p universal] [r_cg_list1 p byte] d h [r_me_byte_formula p byte]]]
+ ]]
+ [fn r_me_byte_goal u64 [q:m d h b] [
+  [r_me_diag_mark q 'byte.goal' d h b r_none 4]
+  [let p [getm q 0]] [let byte 0] [let side 0]
+  [if [r_p_form p b 'le' 3] [
+   [let a [r_p_at p b 1]] [let z [r_p_at p b 2]]
+   [if [both [r_p_equal p a [r_cg_integer p 0]] [r_p_form p z 'uint' 2]] [[set byte [r_p_at p z 1]] [set side 1]]]
+   [if [both [r_p_form p a 'uint' 2] [r_p_equal p z [r_cg_integer p 255]]] [[set byte [r_p_at p a 1]] [set side 2]]]
+  ]]
+  [if [r_p_form p b 'eq' 3] [
+   [let a [r_p_at p b 1]] [let z [r_p_at p b 2]]
+   [if [r_p_form p a 'wrap' 3] [
+    [if [both [r_p_equal p [r_p_at p a 1] [r_p_number p 8]] [r_p_equal p [r_p_at p a 2] [r_p_apply1 p 'uint' z]]] [[set byte z] [set side 3]]]
+   ]]
+  ]]
+  [if [eq side 0] [[return r_none]]]
+  [let node [r_me_byte_instance q d h byte]] [let empty [r_p_list p]]
+  [if [eq side 3] [[return [r_sel_emit q 'andR' [r_cg_reference p node] empty d h b]]]]
+  [let range [r_p_at p [r_sel_conclusion q node] 1]]
+  [let pair [r_sel_emit q 'andL' [r_cg_reference p node] empty d h range]]
+  [return [r_sel_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference p pair] empty d h b]]
+ ]]
+])
