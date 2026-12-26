@@ -65,6 +65,33 @@ whole-program budget. Its `imports` list must allow the procedure names
 crossing module boundaries. Unlike a single-library plan, a bundle plan
 pins the exact policy bytes. A source budget is not a binary size limit.
 
+## Executable size policy
+
+For a composed procedure program `program.trame`, use the Windows x64
+export below with `--source program.trame --product product`. A separate
+`binary.trc` policy checks the **whole** product after successful export.
+Replace `PIN` here with the trusted manifest SHA-256 from the successful
+export, and the example pairs with *every* function and its byte cap, in
+the order of the reviewed bundle, including entry and helpers:
+
+```text
+!1 (format trame.binary-limits/1 manifest 'PIN' maxBytes 32768 maxSiteBytes 8192 maxOtherBytes 24576 functions [[helper 2048] [main 4096]])
+```
+
+```text
+KIT\bin\focus.exe program.trame --account product --limits binary.trc > account.trc
+KIT\bin\focus.exe program.trame --account product --limits binary.trc --check account.trc
+```
+
+The caps are for the complete executable, all mapped native sites, and
+all other file bytes (including headers, adapters and padding). Function
+caps apply to their mapped sites. Check the report before distribution:
+`siteBytes + otherBytes` must equal `program.bytes`. The eleven product
+members must still match; no extra files. The reviewed source must equal
+the linked program. Limits and report are independently pin-sensitive.
+These file sizes say nothing about process memory. This accounting step
+does not run, verify or approve code in place of checked export.
+
 ## Checked exports
 
 Run the following from a private workspace, using the full path to

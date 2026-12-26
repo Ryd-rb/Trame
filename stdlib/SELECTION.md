@@ -68,6 +68,26 @@ Stop and inspect `invoice.trc` **before** the second command. The `trame.bundle-
 * Reject unused providers, duplicate module names, ambiguous offers, backward dependencies and collisions among retained functions. For overlapping libraries, project the desired providers separately first. Up to 64 modules including the client; 4 MiB each for combined inputs, final output and plan. A procedure-only self-contained client can use zero providers.
 * `--limits` is optional. For a bundle it binds the **exact** policy bytes into the outer plan; `--compose` must use the same policy. `imports` permits procedure names crossing module boundaries, even though no imports remain in the output. The other limits apply across the combined program, including the client's own operations. The plan is not signed: keep it and the policy under the caller's control.
 
+## Account for the actual executable
+
+After the checked single-source Windows x64 export, use **a separate binary policy** to bound physical inclusion. Keep the product directory complete. Put the approved 64 lowercase hex digits printed by the successful exporter for its **manifest** in place of `PIN`, not the kit pin, not the program hash and not a value derived from an unverified directory. For the invoice example, save `binary.trc`:
+
+```text
+!1 (format trame.binary-limits/1 manifest 'PIN' maxBytes 32768 maxSiteBytes 8192 maxOtherBytes 24576 functions [[checked_add 2048] [checked_mul 2048] [div_rem 2048] [ceil_div 2048] [quote 2048] [invoice 2048]])
+```
+
+```text
+focus program.trame --account product --limits binary.trc > account.trc
+focus program.trame --account product --limits binary.trc --check account.trc
+```
+
+1. `maxBytes` caps the **entire file** `product/program.exe`. `maxSiteBytes` caps the sum of all [native site intervals](../progress/provisional/self-host/compiler-01/work/TARGET.md#closed-program). `maxOtherBytes` caps everything else, including headers, shared adapters and padding. It is not a measurement of runtime memory.
+2. `functions` is the complete, ordered list of pairs `[name maximumSiteBytes]`, **including** helpers and the main function. Each cap is inclusive. No wildcards or defaults. Obtain names from the reviewed bundle, not from an unverified program. Excess in one function is refused even if the whole program is under budget.
+3. Review the `trame.binary-account/1` record: program, source, policy and manifest identities, number of sites, per-function source size, half-open native file offsets and exact native sizes. Require `siteBytes + otherBytes = program.bytes`. A smaller source need not save file bytes if padding absorbs the difference. Keep the record independently and compare with `--check`. Rebuilds require their own checked manifest authorization.
+4. This mode requires a closed procedure-only program exactly matching both original and linked source. It checks all eleven product members, the source partition, declaration origins, selected closure, ordered site names, code-word tags and contiguous native intervals, starting at offset 0x5000. No extra files or directory entries. Each ordinary member is bounded to 64 MiB (manifest, policies, input and report: 4 MiB). Other layouts and targets require their own accounting rules.
+
+The account is a **budget on an already independently checked export**, not a compiler or instruction verifier. It never executes the product. It cannot authorize a substitute manifest, prove the platform glue or enumerate effects of services outside the binary. Protect the checkout, policy and evidence from concurrent writers; check the executable hash again at the point of use.
+
 ## What is and is not selected
 
 * One compact `!s1` procedure library per single-module plan; no wildcard, static data, device, window or pool declarations. Each root must be a distinct local function. The first is the new module entry. A named helper is not automatically a supported public contract.
