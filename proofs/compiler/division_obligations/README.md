@@ -41,13 +41,17 @@ settings, frozen identities, start/end/stage durations, exits and failures.
 
 ## Current binding and historical scope
 
-This P220 integration rebinds only the shared manifest pin and updates these
+This P238 integration rebinds only the shared manifest pin and updates these
 instructions. Static byte review found the current `compiler.trc` is 33,242
 bytes with SHA256
-`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`.
-All 250 listed parts are positive-length, total 3,221,299 bytes, and match their
+`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`.
+All 250 listed parts are positive-length, total 3,290,127 bytes, and match their
 listed SHA256 digests. This is a byte-identity audit, not a decoded census,
 build, control run, kernel replay or semantic equivalence result.
+
+The P220 byte audit used manifest SHA256
+`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`
+and 3,221,299 source bytes; that identity and any results remain historical.
 
 The P196 byte audit used manifest SHA256
 `9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc`
@@ -68,7 +72,7 @@ The owner alone performs validation, integration and release decisions.
 ## Frozen source inventory
 
 `dv_frozen` independently pins the installed `compiler.trc` to
-`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`, then uses
+`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`, then uses
 existing independent `r_read_frozen`. It compares the reread manifest bytes,
 checks every module's actual digest, preserves original part byte boundaries,
 and obtains the independently decoded and typed original program. No candidate

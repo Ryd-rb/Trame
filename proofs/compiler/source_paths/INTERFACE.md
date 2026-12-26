@@ -28,13 +28,13 @@ compiler. Module names must be `Um16Encoder` and `Scan` respectively. Entry
 names and every declaration, block, Site, operand and edge come from parsing,
 not an expected inventory or coverage total.
 
-### Current installation identity (P217 static refresh)
+### Current installation identity (static refresh)
 
 Locally recomputed SHA-256 identities and byte counts at this review:
 
 ```text
 compiler.trc 33242
-7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7
+88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18
 progress/provisional/self-host/encoder-01/work/encoder.trame 11334
 138b3c33953a5248f78f72c7f522c4f274e76cae563cb94bf9fe79a10f5eeb25
 stdlib/bytes/scan.trame 3850
@@ -43,8 +43,11 @@ stdlib/bytes/scan.trame 3850
 
 P188 previously recorded the same-length manifest identity
 `9cc4c62a0b46d5117d639b7fbed75329addbb27064a29fe1e9f092584335cefc`.
-P217 recomputed the current identity above; the two selected subject identities
-are unchanged. Neither review establishes new verification results.
+P217 subsequently recorded the same-length manifest identity
+`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`.
+This refresh recomputed the current identity above; the two selected subject
+identities remain unchanged. These metadata reviews establish no new verification
+results.
 
 These are installation metadata, NOT new compiled pins or admission rules.
 The current manifest's two selected rows match the actual subject hashes above.

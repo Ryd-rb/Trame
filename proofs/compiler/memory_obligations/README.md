@@ -12,14 +12,18 @@ The generator has no fixed compiler-manifest SHA256 or full-compiler census.
 It checks the two selected modules against the manifest supplied by the current
 source root and retains the actual manifest and listed dependency bytes.
 
-The P220 static byte audit found current `compiler.trc` is 33242 bytes, SHA256
-`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`.
+The P238 static byte audit found current `compiler.trc` is 33242 bytes, SHA256
+`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`.
 All 250 listed positive-length parts match their listed SHA256 digests and
-total 3,221,299 bytes. The two selected modules still match the identities in
+total 3,290,127 bytes. The two selected modules still match the identities in
 the historical P193 table below. This is a byte-identity audit only, not a
 new structural match, typed census, control run, build, proof or semantic result.
 No fixed pin or other memory code is changed; regenerate bindings against the
 current compiler and dependency bytes before independent owner validation.
+
+The P220 byte audit used manifest SHA256
+`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`
+and 3,221,299 source bytes; that identity and any results remain historical.
 
 The P193 static integration audit observed these historical inputs:
 
@@ -34,7 +38,7 @@ Both selected rows matched the actual module hashes. Static inspection then
 found the four selected declarations consistent with the maintained structural
 patterns; no controls, generator, build, kernel proof or installed executable
 was run. That historical inspection does not validate current inputs. No claim
-that the current manifest or all current sources equal either historical
+that the current manifest or all current sources equal a historical
 snapshot follows. All memory preconditions and semantic/open gates below remain.
 
 Regenerate and independently validate a package for each intended input snapshot;
