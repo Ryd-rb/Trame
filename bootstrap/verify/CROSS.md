@@ -158,6 +158,10 @@ service export or protected target.
   20 exact workloads per profile. Keep the 12 members under
   `cross/fold/products/LABEL`. Only these admitted files can be
   runner inputs, never the deliberately damaged copies in `cross/changed`.
+* C07 distinguishes a dropped callee (source code 46 at the original
+  update site, before contract checks) from an unused unresolved import
+  (59) and a present procedure with the wrong contract (60). All three
+  must identify the original module and publish nothing.
 * The separate `cross/streams.trc` receipt binds every product,
   reference, case and workload. Use its own externally supplied SHA.
   The reference reconstructs independent portable trials on original
