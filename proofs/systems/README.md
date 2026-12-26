@@ -38,8 +38,9 @@ These programs check **application contracts**, not the compiler's own
   number conversion and the command interface reuse the existing
   [scalar producer](../compiler/scalar_candidate/). A candidate contains
   no checker, authority or verdict.
-* [The driver](build.trame) uses the ordinary installation, launcher and
-  [program replay](../../tools/program.trame). It copies a pinned request to
+* [The driver](build.trame) uses the ordinary installation and launcher.
+  Its [direct replay](direct.trame) schedules the direct-source subset of
+  the [program protocol](../../tools/program.trame). It copies a pinned request to
   a fresh private directory and checks for changes to the originals,
   snapshots and proof inputs. Windows and scheduled builds go through
   original-bound recovery, compiler check, replay and a second original-bound
@@ -136,7 +137,19 @@ the discovery passes (`generate` and `propose`). The installed kernel checks
 this candidate. Even if that succeeds, the independent checker must derive
 the scope, problem and goals again from the current inputs, compare their
 exact bytes and check the proof. Neither step counts an old result as evidence.
-Package construction, checking, replay and final comparisons are unchanged.
+Package construction, checking, replay and final comparisons are all required.
+
+After building a product, the driver pins its complete file set. Two jobs
+can now read that product at once: the first mathematical pass and the
+ordinary sequence of source-bound check, compiler check, replay and
+source-bound check of the replay. On a complete hit the first math pass
+is fresh checking after kernel replay, not discovery. If the cached proof
+fails in the kernel, the product still goes through ordinary replay.
+The same schedule applies separately to the replacement in an elision build.
+Each audit has its own output, temporary directory and launcher log.
+The driver joins both jobs even on replay failure. A successful math
+response alone never qualifies the product. The two jobs may use more
+memory together than sequentially; this is not a speed or memory claim.
 
 An incomplete proof is a miss. With only a proof shard, the driver regenerates
 the obligations and reuses the candidate only if problem and goals match.
@@ -275,8 +288,12 @@ damaged map proof controls distinguish violation from invalid evidence.
 An unreachable branch leaves checking unresolved even with a kernel-valid
 certificate. A reachable duplicate node accepted by the stock kernel is
 rejected here as redundant evidence, not reported as a false theorem.
-The concurrency tests compared unchanged/edited requests to clean products
-and refused a second writer, an in-flight edit and a timed-out request.
+The concurrency tests compare unchanged/edited requests to clean products
+and require refusal of a second writer, an in-flight edit and a timed-out
+request. They also occupy the replay destination on cold and warm builds:
+even a fresh positive checker response must not yield a receipt. Reuse
+controls include a real proof from a different body with a forged cache
+key, and a damaged native proof that must fail in the kernel.
 
 No compiler or stock kernel sources changed. A protected independent
 acceptance, more general fault and resource semantics, verification of
