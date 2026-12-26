@@ -298,6 +298,15 @@ and 4 MiB per file. A failed search or exhausted budget cannot produce a
 partial answer. The kernel and application checker still check the full
 derivation independently of this index.
 
+For closed comparisons and interval premises, the writer computes
+`right − left` (minus one more for strict order). When the operands
+are two integer literals or a literal and a variable, there is at most
+one nonzero variable coefficient, +1 or −1. `ap_interval` returns the
+variable index and sign as a key (or `r_none` for a constant). Callers
+consume the constant in slot zero of the exact-integer workspace before
+reusing it. Search still charges for two full rows.
+Compound terms and variable pairs still use full affine rows.
+
 The package is under `products/arithmetic`, `products/reduced` (opt-in elision)
 or `products/store`. Never deliver the
 private directory; the checks, inputs, logs and proofs stay outside the

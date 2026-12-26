@@ -5,23 +5,15 @@
   [for h 0 [r_p_count p hypotheses] [
    [let fact [r_p_at p hypotheses h]]
    [r_need c [ap_order p fact] r_unsupported 0 h 'expected integer interval hypothesis']
-   [let row [ap_difference q fact n]] [let key r_none]
-   [for i 0 n [
-    [if [ne [r_big_used row i] 0] [
-     [let unit [both [eq [r_big_used row i] 1] [eq [r_big_limb row i 0] 1]]]
-     [r_need c [both unit [eq key r_none]] r_unsupported 0 h 'non-interval premise requires a different search']
-     [set key [add [mul 2 i] [select [r_big_negative row i] 1 0]]]
-    ]]
-   ]]
+   [let key [ap_interval q fact n h]] [let pool [getm p 3]]
    [if [eq key r_none] [
-    [r_need c [not [r_big_negative row n]] r_unsupported 0 h 'contradictory constant hypothesis']
+    [r_need c [not [r_big_negative pool 0]] r_unsupported 0 h 'contradictory constant hypothesis']
    ] [
-    [copy bounds [mul scratch r_big_stride] row [mul n r_big_stride] r_big_stride]
+    [copy bounds [mul scratch r_big_stride] pool 0 r_big_stride]
     [if [either [eq [get64 which [mul key 8]] r_none] [lt [r_big_order bounds scratch key] [cast i64 0]]] [
      [r_big_copy bounds key scratch] [put64 which [mul key 8] h]
     ]]
    ]]
-   [drop row]
   ]]
   [for i 0 n [
    [let k [mul 2 i]]
