@@ -1,0 +1,150 @@
+!s2 (name ConcreteValuesTerms decls [
+ [fn r_cv_value_goal b [q:m term used depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p term 'v' 2] [
+   [let variable [r_cr_u_variable q term]] [return [both [ge variable 14] [lt variable 21]]]
+  ]]
+  [if [ne [r_p_kind p term] r_list] [[return [ne [r_p_kind p term] r_record]]]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [[return -]]]
+  [if [r_p_form p term 'get' 3] [
+   [let subject [r_cr_u_variable q [r_p_at p term 1]]] [let slot [r_p_at p term 2]]
+   [if [lt subject 14] [
+    [if [not [either [eq subject 7] [eq subject 0]]] [[return -]]]
+    [if [ne [r_p_kind p slot] r_unsigned] [[return -]]]
+    [let field [r_node_get [getm p 1] slot 24]]
+    [if [not [either [eq field 8] [eq field 9]]] [[return -]]]
+    [if [not [r_cr_sl_has q used subject]] [[r_p_push p used [r_p_number p subject]]]] [return +]
+   ]]
+  ]]
+  [for index 0 [r_p_count p term] [[if [not [r_cv_value_goal q [r_p_at p term index] used [add depth 1]]] [[return -]]]]]
+  [return +]
+ ]]
+ [fn r_cv_rows_initial u64 [q:m bank] [
+  [let p [getm q 0]] [let result [r_p_list p]] [let seen [r_p_list p]] [let current bank] [let depth 0]
+  [while [r_p_form p current 'put' 4] [
+   [r_sel_depth q depth] [set depth [add depth 1]]
+   [let key [r_p_at p current 2]] [let cell [r_p_at p current 3]]
+   [if [not [both [r_cr_st_nat q key] [r_p_form p cell 'tuple' 4]]] [[return 0]]]
+   [let tag [r_p_at p cell 1]] [if [not [r_cr_st_tag q tag]] [[return 0]]]
+   [let found -]
+   [for index 0 [r_p_count p seen] [[if [r_p_equal p key [r_p_at p seen index]] [[set found +] [break]]]]]
+   [if [not found] [
+    [r_p_push p seen key]
+    [if [not [r_cr_st_tag_zero q tag]] [[r_p_push p result [r_cg_list2 p key cell]]]]
+   ]]
+   [set current [r_p_at p current 1]]
+  ]]
+  [if [eq [r_cr_u_variable q current] r_none] [[return 0]]] [return result]
+ ]]
+ [fn r_cv_cell_template u64 [q:m state rows term depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p term 'v' 2] [
+   [let variable [r_cr_u_variable q term]]
+   [if [either [lt variable 14] [ge variable 21]] [[return 0]]] [return term]
+  ]]
+  [if [ne [r_p_kind p term] r_list] [
+   [if [eq [r_p_kind p term] r_record] [[return 0]]] [return term]
+  ]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [[return 0]]]
+  [if [r_p_form p term 'get' 3] [
+   [let cell [r_p_at p term 1]] [let slot [r_p_at p term 2]]
+   [if [both [r_p_form p cell 'read' 3] [r_p_equal p [r_p_at p cell 1] [r_cr_st_get q state 1]]] [
+    [if [ne [r_p_kind p slot] r_unsigned] [[return 0]]]
+    [let field [r_node_get [getm p 1] slot 24]] [if [ge field 3] [[return 0]]]
+    [let key [r_p_at p cell 2]]
+    [for index 0 [r_p_count p rows] [
+     [let row [r_p_at p rows index]]
+     [if [r_p_equal p key [r_p_at p row 0]] [[return [r_p_at p [r_p_at p row 1] [add field 1]]]]]
+    ]] [return 0]
+   ]]
+  ]]
+  [let result [r_p_list p]]
+  [for index 0 [r_p_count p term] [
+   [let value [r_cv_cell_template q state rows [r_p_at p term index] [add depth 1]]]
+   [if [eq value 0] [[return 0]]] [r_p_push p result value]
+  ]] [return result]
+ ]]
+ [fn r_cv_rows_next u64 [q:m previous state selected stage] [
+  [let p [getm q 0]] [let bank [r_p_at p selected 2]]
+  [if [eq stage 6] [
+   [if [r_p_equal p bank [r_cr_st_get q state 1]] [[return previous]]] [return 0]
+  ]]
+  [if [not [r_p_form p bank 'put' 4]] [[return 0]]]
+  [if [not [r_p_equal p [r_p_at p bank 1] [r_cr_st_get q state 1]]] [[return 0]]]
+  [let key [r_p_at p bank 2]] [let cell [r_cv_cell_template q state previous [r_p_at p bank 3] 0]]
+  [if [eq cell 0] [[return 0]]]
+  [if [not [both [r_cr_st_nat q key] [r_p_form p cell 'tuple' 4]]] [[return 0]]]
+  [let result [r_p_list p]]
+  [for index 0 [r_p_count p previous] [
+   [let row [r_p_at p previous index]]
+   [if [not [r_p_equal p [r_p_at p row 0] key]] [[r_p_push p result row]]]
+  ]] [r_p_push p result [r_cg_list2 p key cell]] [return result]
+ ]]
+ [fn r_cv_live_cells u64 [q:m definitions base stage rows] [
+  [let p [getm q 0]] [let result [r_p_list p]]
+  [for index 0 [r_p_count p rows] [
+   [let row [r_p_at p rows index]] [let key [r_p_at p row 0]] [let needed -]
+   [for next [add stage 1] 7 [
+    [let before [r_p_at p [r_p_at p definitions [add base [sub next 1]]] 1]]
+    [let rhs [r_p_at p [r_p_at p definitions [add base next]] 2]]
+    [let fuel [r_p_at p rhs 3]] [let choice [r_p_at p fuel 2]]
+    [let ready [r_p_at p [r_p_at p choice 1] 2]]
+    [let probe [r_p_apply2 p 'read' [r_cr_st_get q before 1] key]]
+    [if [r_cr_st_mentions q ready probe 0] [[set needed +] [break]]]
+   ]]
+   [if needed [[r_p_push p result row]]]
+  ]] [return result]
+ ]]
+ [fn r_cv_summary u64 [q:m control state rows output defined stage] [
+  [let p [getm q 0]] [let controls [r_p_list p]] [r_cr_u_flat q [r_p_at p control 1] controls 0]
+  [r_need [getm p 0] [eq [r_p_count p controls] 7] r_internal 0 control 'live-cell control template lost its seven field facts']
+  [let facts [r_p_list p]]
+  [for index 0 7 [
+   [if [either [eq index 1] [eq index 6]] [[continue]]]
+   [r_p_push p facts [r_p_at p controls index]]
+  ]]
+  [for index 0 [r_p_count p rows] [
+   [let row [r_p_at p rows index]] [let cell [r_p_apply2 p 'read' [r_cr_st_get q state 1] [r_p_at p row 0]]]
+   [r_p_push p facts [r_p_apply2 p 'eq' cell [r_p_at p row 1]]]
+  ]]
+  [if [eq stage 6] [
+   [r_p_push p facts [r_p_apply2 p 'eq' [r_cr_st_get q state 8] output]]
+   [r_p_push p facts [r_p_apply2 p 'eq' [r_cr_st_get q state 9] defined]]
+  ]]
+  [return [r_cr_u_balance q facts 0 [r_p_count p facts] 0]]
+ ]]
+ [fn r_cv_plan u64 [q:m domains hypotheses goal] [
+  [let p [getm q 0]] [let count [r_p_count p hypotheses]]
+  [if [ne [r_p_count p domains] 21] [[return r_none]]]
+  [if [not [either [eq count 2] [eq count 4]]] [[return r_none]]]
+  [let used [r_p_list p]]
+  [if [not [r_cv_value_goal q goal used 0]] [[return r_none]]]
+  [if [eq [r_p_count p used] 0] [[return r_none]]]
+  [let base [r_cr_prefix p hypotheses 2]]
+  [let source [r_cr_st_get q [r_cg_variable p 7] 0]] [let target [r_cr_st_get q [r_cg_variable p 0] 0]]
+  [let observation [r_p_apply2 p 'and' [r_p_apply2 p 'eq' source source] [r_p_apply2 p 'eq' target target]]]
+  [let control [r_cr_st_plan q domains base observation]]
+  [if [eq control r_none] [[return r_none]]] [if [eq control 0] [[return 0]]]
+  [let definitions [r_p_at p control 0]] [let old [r_p_at p control 1]] [let summaries [r_p_list p]]
+  [for side 0 2 [
+   [let offset [mul side 7]] [let initial [r_p_at p definitions offset]] [let tuple [r_p_at p initial 2]]
+   [let rows [r_cv_rows_initial q [r_p_at p tuple 2]]] [if [eq rows 0] [[return 0]]]
+   [let live [r_cv_live_cells q definitions offset 0 rows]]
+   [r_p_push p summaries [r_cv_summary q [r_p_at p old offset] [r_p_at p initial 1] live 0 0 0]]
+   [for stage 1 7 [
+    [let before [r_p_at p [r_p_at p definitions [add offset [sub stage 1]]] 1]]
+    [let current [r_p_at p definitions [add offset stage]]]
+    [let selected [r_cr_st_success q [r_p_at p current 2]]] [if [eq selected 0] [[return 0]]]
+    [let output 0] [let defined 0]
+    [if [eq stage 6] [
+     [set output [r_cv_cell_template q before rows [r_p_at p selected 9] 0]]
+     [if [eq output 0] [[return 0]]] [set defined [r_p_at p selected 10]]
+    ]]
+    [set rows [r_cv_rows_next q rows before selected stage]] [if [eq rows 0] [[return 0]]]
+    [set live [r_cv_live_cells q definitions offset stage rows]]
+    [r_p_push p summaries [r_cv_summary q [r_p_at p old [add offset stage]] [r_p_at p current 1] live output defined stage]]
+   ]]
+  ]]
+  [let plan [r_cg_list2 p definitions summaries]] [r_p_push p plan [r_p_number p 6]] [return plan]
+ ]]
+])
