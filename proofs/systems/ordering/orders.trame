@@ -1,0 +1,64 @@
+!s2 (name OrderClasses decls [
+ [fn oo_class m [s:m fi ranks:m] [
+  [let c [getm s 0]] [let fields [getm [getm [getm s 3] fi] 0]] [let n [get64 fields 8]] [let out [r_refs c 8]] [putm out 0 [r_bytes_copy c ranks 0 [mul n 8]]] [let perm [r_alloc c [mul n 8]]] [putm out 1 perm]
+  [for i 0 n [[put64 perm [mul i 8] i]]] [for i 0 n [[for j [add i 1] n [[let a [get64 perm [mul i 8]]] [let b [get64 perm [mul j 8]]] [let ar [get64 ranks [mul a 8]]] [let br [get64 ranks [mul b 8]]] [if [either [gt ar br] [both [eq ar br] [gt a b]]] [[put64 perm [mul i 8] b] [put64 perm [mul j 8] a]]]]]]]
+  [putm out 2 [r_refvec c 0 64]] [putm out 3 [r_alloc c [mul [select [eq [get64 fields 0] 0] n 1] 8]]] [putm out 4 [r_buffer c 1024 oo_limit]] [putm out 6 [r_buffer c 1024 oo_limit]]
+  [let args [r_alloc c [mul n 16]]] [putm out 5 args] [for i 0 n [[put64 args [mul i 16] [get64 ranks [mul i 8]]] [put64 args [add [mul i 16] 8] 0]]] [return out]
+ ]]
+ [fn oo_class_drop v [s:m cl:m] [[for i 0 2 [[drop [getm cl i]]]] [let facts [getm cl 2]] [for i 0 [r_refvec_len facts] [[drop [r_refvec_get [getm s 0] facts i]]]] [r_refvec_drop facts] [drop [getm cl 3]] [r_buffer_drop [getm cl 4]] [drop [getm cl 5]] [r_buffer_drop [getm cl 6]] [if [ne [getm cl 7] nil] [[let witness [getm cl 7]] [for i 0 3 [[drop [getm witness i]]]] [drop witness]]] [drop cl] [ret]]]
+ [fn oo_operand v [s:m args:m index env:m out:m] [
+  [let local [get64 args [add [mul index 32] 8]]] [ao_need s [both [ne local r_none] [lt local [div [len env] 32]]] 'order: unavailable original-input-derived operand'] [let at [mul local 32]] [r_need [getm s 0] [ne [get64 env at] 0] r_internal 0 local 'order: symbolic local is undefined'] [copy out 0 env at 32] [ret]
+ ]]
+ [fn oo_value_record v [s:m cl:m word count values:m] [
+  [let c [getm s 0]] [let out [getm cl 6]] [r_buffer_u64 c out word] [r_buffer_u64 c out count]
+  [for i 0 count [[let at [mul i 32]] [let value [get64 values [add at 8]]] [if [eq [get64 values at] 1] [[set value [get64 [getm cl 0] [mul value 8]]]]] [r_buffer_u64 c out value] [r_buffer_u64 c out 0]]] [ret]
+ ]]
+ [fn oo_symbolic v [s:m fi cl:m] [
+  [let c [getm s 0]] [let program [getm s 2]] [let f [r_function program fi]] [let fields [getm [getm [getm s 3] fi] 0]] [let n [get64 fields 8]] [let type [get64 fields 16]] [let parameters [r_alloc c [mul n 32]]]
+  [for i 0 n [[put64 parameters [mul i 32] 1] [put64 parameters [add [mul i 32] 8] i] [put64 parameters [add [mul i 32] 16] type]]] [let bi 0] [let done -] [let steps 0] [let visited [r_alloc c [r_refvec_len [getm f 6]]]] [let temp [r_alloc c 96]]
+  [while [not done] [
+   [ao_need s [eq [get8 visited bi] 0] 'order: class encountered a cycle'] [put8 visited bi 1] [let block [r_block program f bi]] [let env [r_alloc c [mul [get64 [getm block 0] r_block_registers] 32]]] [copy env 0 parameters 0 [len parameters]] [drop parameters] [set parameters nil]
+   [let instructions [getm block 3]] [let nextBlock r_none]
+   [for ii 0 [r_refvec_len instructions] [
+    [set steps [add steps 1]] [ao_need s [le steps 4096] 'order:4096 symbolic steps/class exhausted'] [let ins [r_refvec_get c instructions ii]] [let meta [getm ins 0]] [let op [get64 meta r_ins_opcode]] [let word [get64 meta r_ins_word]] [let args [getm ins 3]] [let trace [getm cl 4]] [r_buffer_text c trace ' ['] [r_buffer_nat c trace word] [r_buffer_byte c trace 32] [r_buffer_nat c trace op]
+    [if [both [ge op 23] [le op 26]] [
+     [oo_operand s args 0 env temp] [oo_operand s args 1 env [slice temp 32 32]] [let target [mul [get64 meta r_ins_destination] 32]]
+     [if [eq op 26] [
+      [oo_operand s args 2 env [slice temp 64 32]] [r_need c [both [eq [get64 temp 0] 2] [le [get64 temp 8] 1]] r_internal 0 word 'order: select condition is not a classified Boolean'] [let at [select [eq [get64 temp 8] 1] 32 64]] [copy env target temp at 32]
+      [r_buffer_byte c trace 32] [r_buffer_nat c trace [get64 temp 8]] [r_buffer_byte c trace 32] [r_buffer_nat c trace [get64 env target]] [r_buffer_byte c trace 32] [r_buffer_nat c trace [get64 env [add target 8]]]
+     ] [
+      [r_need c [both [eq [get64 temp 0] 1] [eq [get64 temp 32] 1]] r_internal 0 word 'order: comparison is not between original-input identities'] [let left [get64 temp 8]] [let right [get64 temp 40]] [let a [get64 [getm cl 0] [mul left 8]]] [let b [get64 [getm cl 0] [mul right 8]]] [let truth [select [eq op 23] [lt a b] [select [eq op 24] [eq a b] [le a b]]]]
+      [put64 env target 2] [put64 env [add target 8] [select truth 1 0]] [put64 env [add target 16] 1] [let facts [getm cl 2]] [ao_need s [lt [r_refvec_len facts] 64] 'order:64 comparison facts/class exhausted'] [let fact [r_alloc c 40]] [put64 fact 0 word] [put64 fact 8 op] [put64 fact 16 left] [put64 fact 24 right] [put64 fact 32 [select truth 1 0]] [r_refvec_push c facts fact]
+      [r_buffer_byte c trace 32] [r_buffer_nat c trace left] [r_buffer_byte c trace 32] [r_buffer_nat c trace right] [r_buffer_byte c trace 32] [r_buffer_nat c trace [select truth 1 0]]
+     ]] [oo_value_record s cl word 1 [slice env target 32]]
+    ] [
+     [if [eq op 3] [
+      [let count [get64 meta r_ins_arguments]] [let values [r_alloc c [mul count 32]]] [r_buffer_text c trace ' [']
+      [for i 0 count [[oo_operand s args i env [slice values [mul i 32] 32]] [r_need c [eq [get64 values [mul i 32]] 1] r_internal 0 word 'order: result lost original input provenance'] [let id [get64 values [add [mul i 32] 8]]] [put64 [getm cl 3] [mul i 8] id] [if [gt i 0] [[r_buffer_byte c trace 32]]] [r_buffer_nat c trace id]]]
+      [r_buffer_byte c trace 93] [oo_value_record s cl word count values] [drop values] [set done +]
+     ] [
+      [let arm 0] [if [eq op 5] [[oo_operand s args 0 env temp] [r_need c [both [eq [get64 temp 0] 2] [le [get64 temp 8] 1]] r_internal 0 word 'order: if condition lost comparison value'] [set arm [select [eq [get64 temp 8] 1] 0 1]]]]
+      [let edge [r_refvec_get c [getm ins 4] arm]] [set nextBlock [get64 [getm edge 0] 0]] [let moved [getm edge 1]] [let count [div [len moved] 32]] [set parameters [r_alloc c [mul count 32]]] [r_buffer_byte c trace 32] [r_buffer_nat c trace arm] [r_buffer_byte c trace 32] [r_buffer_nat c trace nextBlock] [r_buffer_text c trace ' [']
+      [for i 0 count [[oo_operand s moved i env [slice parameters [mul i 32] 32]] [if [gt i 0] [[r_buffer_byte c trace 32]]] [r_buffer_byte c trace 91] [for j 0 3 [[if [gt j 0] [[r_buffer_byte c trace 32]]] [r_buffer_nat c trace [get64 parameters [add [mul i 32] [mul j 8]]]]]] [r_buffer_byte c trace 93]]]
+      [r_buffer_byte c trace 93] [oo_value_record s cl word 0 temp]
+     ]]
+    ]] [r_buffer_byte c trace 93]
+   ]] [drop env] [if [not done] [[ao_need s [ne nextBlock r_none] 'order: class did not reach return or transfer'] [set bi nextBlock]]]
+  ]] [drop parameters] [drop temp] [drop visited] [ret]
+ ]]
+ [fn oo_claim b [s:m fi cl:m] [
+  [let fields [getm [getm [getm s 3] fi] 0]] [let n [get64 fields 8]] [let sorted [eq [get64 fields 0] 0]] [let count [select sorted n 1]]
+  [for i 0 count [[let actual [get64 [getm cl 3] [mul i 8]]] [let wanted [get64 [getm cl 1] [mul [select sorted i [get64 fields 24]] 8]]] [if [ne [get64 [getm cl 0] [mul actual 8]] [get64 [getm cl 0] [mul wanted 8]]] [[return -]]]]] [return +]
+ ]]
+ [fn oo_enumerate v [s:m fi] [
+  [let c [getm s 0]] [let fields [getm [getm [getm s 3] fi] 0]] [let n [get64 fields 8]] [let bound 1] [for i 0 n [[set bound [mul bound n]]]] [let serial 0] [let good +]
+  [for encoded 0 bound [
+   [let ranks [r_alloc c [mul n 8]]] [let used [r_alloc c n]] [let value encoded] [let maximum 0]
+   [for i 0 n [[let rank [rem value n]] [set value [div value n]] [put64 ranks [mul i 8] rank] [put8 used rank 1] [if [gt rank maximum] [[set maximum rank]]]]]
+   [let valid +] [for rank 0 [add maximum 1] [[if [eq [get8 used rank] 0] [[set valid -]]]]]
+   [if valid [[let cl [oo_class s fi ranks]] [oo_symbolic s fi cl] [if [not [oo_claim s fi cl]] [[put64 [getm s 6] 24 1] [set good -]]] [oo_class_goal s fi serial cl] [oo_class_vm s fi serial cl] [oo_class_scope s fi serial cl] [oo_class_drop s cl] [set serial [add serial 1]]]]
+   [drop used] [drop ranks]
+  ]]
+  [r_need c [eq serial [select [eq n 2] 3 [select [eq n 3] 13 75]]] r_internal 0 n 'order: complete weak-order partition count differs'] [put8 [getm s 15] fi [select good 1 0]] [ret]
+ ]]
+])

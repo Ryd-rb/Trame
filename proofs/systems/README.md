@@ -20,6 +20,10 @@ These programs check **application contracts**, not the compiler's own
   It does not take a suggested invariant as a premise. The proof covers
   each prefix through the last guard; example traces alone cannot prove
   termination. This profile does not cover arbitrary loops or recursion.
+* [Order statistics](ordering/) check comparison programs over two to four
+  words, including ties. Their result is either a specified rank or the
+  entire sorted multiset. The checker derives the order classes from the
+  original input positions, not the candidate's list of roots.
 * [Guarded store](memory/) checks the original [put](../../examples/put.trame)
   under the [registered contract](../../progress/provisional/systems-ir/typed-02/work/fixtures/contract.trc)
   and a real caller job. It derives both index partitions, object, permission,
@@ -69,7 +73,7 @@ the checked commands together as `NAME.exe`.
 
 | Manifest | Commands |
 | --- | --- |
-| [obligations/tools.trc](obligations/tools.trc) | `systems_obligations`, `systems_memory`, `systems_induction` |
+| [obligations/tools.trc](obligations/tools.trc) | `systems_obligations`, `systems_memory`, `systems_induction`, `systems_order` |
 | [candidate/manifest.trc](candidate/manifest.trc) | `systems_candidate`, `systems_controls` |
 | [tools.trc](tools.trc) | `math_build`, `math_tests` |
 
@@ -79,6 +83,7 @@ systems_obligations controls2
 systems_obligations elide-controls
 systems_memory controls
 systems_induction controls
+systems_order controls
 systems_controls FRESH
 recovery-verify derivation FRESH/problem.trc FRESH/goals.trc FRESH/derivation.trc
 math_build windows-x64 SOURCE CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
@@ -91,6 +96,7 @@ math_tests tamper CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests reuse CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests parallel CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests loops CASES KIT KITPIN BUILDPIN INDUCTIONPIN CANDIDATEPIN NEW_DIR
+math_tests order CASES KIT KITPIN BUILDPIN ORDERPIN CANDIDATEPIN NEW_DIR
 math_tests put-job 2047 255 NEW_JOB
 math_build systems/1 PUT CONTRACT KIT KITPIN MEMORYPIN CANDIDATEPIN NEW_DIR NEW_JOB [OLD_DIR]
 math_tests store REPO KIT KITPIN BUILDPIN MEMORYPIN CANDIDATEPIN NEW_DIR
@@ -109,6 +115,29 @@ the full u32 domain and calls it at 11 from the console root.
 [quota](cases/quota.trame) is source-only: its [hint](cases/quota.trc)
 describes the remaining balance as a function of the completed iterations.
 The cap of four trillion withdrawals is a contract, not a test count.
+
+For `trame.order/1` substitute `ORDERPIN`, the checked `systems_order`
+digest. [Median](cases/median.trame) branches on two signed 64-bit inputs
+and inserts a third; its [contract](cases/median.trc) selects rank 1
+(zero-based). A second function sorts signed 32-bit pairs and on equality
+returns two copies of the same input. [Quartet](cases/quartet.trame)
+uses five comparisons and a simultaneous rearrangement to sort four
+unsigned 64-bit inputs. Its [contract](cases/quartet.trc) rules out
+dropping an element even if the remaining values are in order.
+
+The [order search](candidate/order.trame) builds a directed graph from
+integer order hypotheses. Each strict edge contributes a unit gap;
+nonstrict edges contribute zero. A matrix entry holds one plus the
+strongest known gap (zero means no path) and the first hypothesis on
+the path. A strict cycle stops search. For each required relation, search
+offers an actual chain of hypotheses with unit multipliers and the exact
+surplus gap as slack. Self-comparisons alone still use the affine solver.
+The kernel checks the resulting `lin` and hypothesis steps, not the graph.
+The [order tests](order_tests.trame) drop one class and regenerate a
+real proof of the smaller problem: even after the kernel checks it, the
+complete checker must refuse it. A separate control returns a sorted
+tuple with the wrong multiplicities only when the two smallest inputs
+tie. It must yield a concrete counterexample despite passing the sample.
 
 `PUT` names the original guarded store above, `CONTRACT` its registered
 contract, `MEMORYPIN` the checked `systems_memory` digest. `REPO` is the
