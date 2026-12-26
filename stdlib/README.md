@@ -35,6 +35,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Sequences](collections/README.md) | Vectors, stack, FIFO, double-ended queue and priority queue | [vector](collections/vector.trame), [deque](collections/deque.trame), [heap](collections/heap.trame) |
 | [Layout and slicing](memory/LAYOUT.md) | Record and array padding, reservations, strided spans, intersections and signed slices | [layout](memory/layout.trame), [span](memory/span.trame), [slice](algorithms/slice.trame) |
 | [Byte spans](memory/README.md) | Fill, disjoint copy, overlapping move, first/last search, counting and lexicographic comparison | [storage](memory/bytes.trame), [search](bytes/search.trame) |
+| [Packed graph algorithms](algorithms/DENSE.md) | Reachability, strong components, ready sets and deterministic schedules | [dense](algorithms/dense.trame) |
 | [Traversal](algorithms/ITERATE.md) | Chain and Cartesian positions, enumeration, zip longest, groups and positional combinations | [iterate](algorithms/iterate.trame) |
 | [Direct-call policies](algorithms/WALK.md) | Resumable map/filter, stable compaction and early-stop folds with replaceable providers | [walk](algorithms/walk.trame), [policies](algorithms/policy.trame) |
 | [Ranges and reductions](algorithms/README.md#ranges-and-reductions) | Chunk and window bounds, strict zip, checked sums, differences, extrema indices and progression fill | [views](algorithms/views.trame), [reduce](algorithms/reduce.trame) |

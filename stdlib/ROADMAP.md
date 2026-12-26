@@ -76,7 +76,7 @@ A matching name can conceal a different answer. These examples decide which beha
 | B02 Maps and sets | BTreeMap/Set, HashMap/Set, Entry | map/set, multi, unordered, flat, node handles | dict, set, frozenset, frozendict, defaultdict, OrderedDict | Partial: many trees/maps → consistent iteration/ranges, entry, split/join, immutable and multikey, load policy |
 | B03 Counting and priority | BinaryHeap | stack, queue, priority_queue | Counter, ChainMap, heapq | Partial: heap, indexed heap, monotone queue → heapify/meld, top-k, counted bags, layered lookup |
 | B04 Succinct indexes | slices, collections | bitset, vector<bool> | int bit operations, bisect | Partial: rank/select, bitset, radix, sparse minima, interval tree → range iteration, packed serialization, checked rebuild |
-| B05 Graphs | — | — | graphlib.TopologicalSorter | Partial: [CSR, connectivity](graphs/README.md), [paths](paths/README.md), rollback → SCC, spanning forest, DAG scheduling, deterministic witnesses |
+| B05 Graphs | — | — | graphlib.TopologicalSorter | Partial: [CSR, connectivity](graphs/README.md), [paths](paths/README.md), rollback, [strong components and DAG scheduling over packed graphs](algorithms/DENSE.md) → spanning forest, sparse graphs and deterministic witnesses |
 | B06 Structured updates | iterators, ownership moves | extract/merge, stable nodes | copy, collections, shelve | Partial: rollback DSU → bounded change sets, apply/invert, versioned snapshots, conflict checks |
 
 ### Bytes, text, data and local computation
