@@ -1,0 +1,306 @@
+!s2 (name CompilerXbytesCandidateBuild decls [
+ [fn r_xbc_fact_add v [q:m facts d h index split:b] [
+  [let p [getm q 0]] [let b [r_xbc_formula q index]]
+  [r_need [getm p 0] [lt [r_p_count p facts] 256] r_unsupported 0 0 'xbytes candidate fact budget exhausted']
+  [r_p_push p facts [r_p_number p index]]
+  [if [r_p_form p b 'and' 3] [
+   [let l [r_xbc_unary q 'andL' index d h [r_p_at p b 1]]]
+   [let r [r_xbc_unary q 'andR' index d h [r_p_at p b 2]]]
+   [r_xbc_fact_add q facts d h l -] [r_xbc_fact_add q facts d h r -] [ret]
+  ]]
+  [if [both [r_p_form p b 'eq' 3] [r_xbc_int p d [r_p_at p b 1]]] [
+   [let a [r_p_at p b 1]] [let z [r_p_at p b 2]] [let empty [r_p_list p]]
+   [let identity [r_p_apply2 p 'le' a a]]
+   [let same [r_xbc_emit q 'lin' empty [r_cg_list1 p [r_p_text p '0']] d h identity]]
+   [let lower [r_xbc_subst q index same [r_p_apply2 p 'le' [r_xbc_shift p a 0 0] [r_cg_variable p 0]] d h [r_p_apply2 p 'le' a z]]]
+   [let upper [r_xbc_subst q index same [r_p_apply2 p 'le' [r_cg_variable p 0] [r_xbc_shift p a 0 0]] d h [r_p_apply2 p 'le' z a]]]
+   [r_p_push p facts [r_p_number p lower]] [r_p_push p facts [r_p_number p upper]]
+  ]]
+  [if [both split [r_p_form p b 'all' 3]] [
+   [if [r_p_scalar p [r_p_at p b 1] 'Nat'] [
+    [let zero [r_p_apply1 p 'n' [r_p_text p '0']]]
+    [let instance [r_xbc_open p [r_p_at p b 2] zero 0 0]]
+    [let first [r_xbc_emit q 'allE' [r_cg_reference p index] [r_cg_list1 p zero] d h instance]]
+    [r_xbc_fact_add q facts d h first -]
+    [for i 0 [r_p_count p d] [
+     [if [r_p_scalar p [r_p_at p d i] 'Nat'] [
+      [let variable [r_cg_variable p [sub [sub [r_p_count p d] 1] i]]]
+      [let body [r_xbc_open p [r_p_at p b 2] variable 0 0]]
+      [let result [r_xbc_emit q 'allE' [r_cg_reference p index] [r_cg_list1 p variable] d h body]]
+      [r_xbc_fact_add q facts d h result -]
+     ]]
+    ]]
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn r_xbc_facts u64 [q:m d h] [
+  [let p [getm q 0]] [let facts [r_p_list p]]
+  [for i 0 [r_p_count p h] [
+   [let index [r_xbc_emit q 'hyp' [r_p_list p] [r_cg_reference p i] d h [r_p_at p h i]]]
+   [r_xbc_fact_add q facts d h index +]
+  ]]
+  [return facts]
+ ]]
+ [fn r_xbc_lin_try u64 [q:m target:m forms:m source_ids:m selected:m weights:m d h b contradiction:b] [
+  [let p [getm q 0]] [let count [div [len selected] 8]] [let sources [r_refs [getm p 0] count]]
+  [for i 0 count [[putm sources i [getm forms [get64 selected [mul i 8]]]]]]
+  [let slack [r_xbc_slack q target sources weights contradiction]] [drop sources]
+  [if [eq slack nil] [[return r_none]]]
+  [let ps [r_p_list p]] [let args [r_p_list p]]
+  [for i 0 count [
+   [r_p_push p ps [r_p_number p [get64 source_ids [mul [get64 selected [mul i 8]] 8]]]]
+   [r_p_push p args [r_cg_decimal_text p [get64 weights [mul i 8]]]]
+  ]]
+  [let decimal [r_xbc_decimal q slack]] [drop slack] [r_p_push p args [r_p_text p decimal]] [drop decimal]
+  [return [r_xbc_emit q 'lin' ps args d h b]]
+ ]]
+ [fn r_xbc_linear u64 [q:m facts d h b] [
+  [let p [getm q 0]] [let c [getm p 0]] [let contradiction [r_p_equal p b [r_p_bool p -]]]
+  [let target [r_xbc_vec q]]
+  [if [not contradiction] [[r_xbc_vec_drop target] [set target [r_xbc_order q b]]]]
+  [let forms [r_refs c 64]] [let source_ids [r_alloc c 512]] [let count 0]
+  [for i 0 [r_p_count p facts] [
+   [let index [r_p_index p [r_p_at p facts i]]] [let formula [r_xbc_formula q index]]
+   [if [either [r_p_form p formula 'le' 3] [r_p_form p formula 'lt' 3]] [
+    [r_need c [lt count 64] r_unsupported 0 count 'xbytes candidate order budget exhausted']
+    [putm forms count [r_xbc_order q formula]] [put64 source_ids [mul count 8] index] [set count [add count 1]]
+   ]]
+  ]]
+  [let selected [r_alloc c 0]] [let weights [r_alloc c 0]]
+  [let result [r_xbc_lin_try q target forms source_ids selected weights d h b contradiction]] [drop selected] [drop weights]
+  [let small [r_alloc c 80]]
+  [for a 0 8 [[put64 small [mul a 8] [add a 1]]]] [put64 small 64 9] [put64 small 72 16]
+  [set selected [r_alloc c 8]] [set weights [r_alloc c 8]]
+  [for i 0 count [
+   [if [ne result r_none] [[break]]] [put64 selected 0 i]
+   [for a 0 10 [
+    [if [ne result r_none] [[break]]] [put64 weights 0 [get64 small [mul a 8]]]
+    [set result [r_xbc_lin_try q target forms source_ids selected weights d h b contradiction]]
+   ]]
+  ]]
+  [drop selected] [drop weights] [set selected [r_alloc c 16]] [set weights [r_alloc c 16]]
+  [for i 0 count [
+   [if [ne result r_none] [[break]]] [put64 selected 0 i]
+   [for j [add i 1] count [
+    [if [ne result r_none] [[break]]] [put64 selected 8 j]
+    [for a 0 10 [
+     [if [ne result r_none] [[break]]] [put64 weights 0 [get64 small [mul a 8]]]
+     [for z 0 10 [
+      [if [ne result r_none] [[break]]] [put64 weights 8 [get64 small [mul z 8]]]
+      [set result [r_xbc_lin_try q target forms source_ids selected weights d h b contradiction]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [drop selected] [drop weights] [set selected [r_alloc c 24]] [set weights [r_alloc c 24]]
+  [put64 weights 0 1] [put64 weights 8 1] [put64 weights 16 1]
+  [for i 0 count [
+   [if [ne result r_none] [[break]]] [put64 selected 0 i]
+   [for j [add i 1] count [
+    [if [ne result r_none] [[break]]] [put64 selected 8 j]
+    [for k [add j 1] count [
+     [if [ne result r_none] [[break]]] [put64 selected 16 k]
+     [set result [r_xbc_lin_try q target forms source_ids selected weights d h b contradiction]]
+    ]]
+   ]]
+  ]]
+  [drop selected] [drop weights] [set selected [r_alloc c 32]] [set weights [r_alloc c 32]]
+  [for a 0 4 [[put64 weights [mul a 8] 1]]]
+  [for i 0 count [
+   [if [ne result r_none] [[break]]] [put64 selected 0 i]
+   [for j [add i 1] count [
+    [if [ne result r_none] [[break]]] [put64 selected 8 j]
+    [for k [add j 1] count [
+     [if [ne result r_none] [[break]]] [put64 selected 16 k]
+     [for l [add k 1] count [
+      [if [ne result r_none] [[break]]] [put64 selected 24 l]
+      [set result [r_xbc_lin_try q target forms source_ids selected weights d h b contradiction]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [drop small] [drop selected] [drop weights]
+  [for i 0 count [[r_xbc_vec_drop [getm forms i]]]] [drop forms] [drop source_ids] [r_xbc_vec_drop target]
+  [return result]
+ ]]
+ [fn r_xbc_logic u64 [q:m facts d h b depth] [
+  [r_xbc_tick q] [if [gt depth 24] [[return r_none]]] [let p [getm q 0]]
+  [for i 0 [r_p_count p facts] [
+   [let index [r_p_index p [r_p_at p facts i]]] [if [r_p_equal p [r_xbc_formula q index] b] [[return index]]]
+  ]]
+  [if [either [r_p_form p b 'and' 3] [r_p_form p b 'or' 3]] [
+   [let first [r_xbc_logic q facts d h [r_p_at p b 1] [add depth 1]]]
+   [if [r_p_form p b 'or' 3] [
+    [if [ne first r_none] [[return [r_xbc_unary q 'orL' first d h b]]]]
+    [let second [r_xbc_logic q facts d h [r_p_at p b 2] [add depth 1]]]
+    [if [ne second r_none] [[return [r_xbc_unary q 'orR' second d h b]]]] [return r_none]
+   ]]
+   [if [eq first r_none] [[return r_none]]]
+   [let second [r_xbc_logic q facts d h [r_p_at p b 2] [add depth 1]]]
+   [if [eq second r_none] [[return r_none]]] [return [r_xbc_binary q 'andI' first second d h b]]
+  ]]
+  [if [r_p_equal p b [r_p_bool p -]] [
+   [for i 0 [r_p_count p facts] [
+    [let index [r_p_index p [r_p_at p facts i]]] [let f [r_xbc_formula q index]]
+    [if [r_p_form p f 'imp' 3] [
+     [if [r_p_equal p [r_p_at p f 2] b] [
+      [let premise [r_xbc_logic q facts d h [r_p_at p f 1] [add depth 1]]]
+      [if [ne premise r_none] [[return [r_xbc_binary q 'impE' index premise d h b]]]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_xbc_pick u64 [q:m facts b depth] [
+  [if [gt depth 24] [[return 0]]] [let p [getm q 0]]
+  [if [eq [r_p_kind p b] r_boolean] [[return 0]]]
+  [let composite [either [r_p_form p b 'and' 3] [either [r_p_form p b 'or' 3] [r_p_form p b 'imp' 3]]]]
+  [if composite [
+   [let first [r_xbc_pick q facts [r_p_at p b 1] [add depth 1]]] [if [ne first 0] [[return first]]]
+   [return [r_xbc_pick q facts [r_p_at p b 2] [add depth 1]]]
+  ]]
+  [if [either [r_p_form p b 'all' 3] [r_p_form p b 'some' 3]] [[return 0]]]
+  [let negative [r_p_apply2 p 'imp' b [r_p_bool p -]]]
+  [for i 0 [r_p_count p facts] [
+   [let f [r_xbc_formula q [r_p_index p [r_p_at p facts i]]]]
+   [if [either [r_p_equal p f b] [r_p_equal p f negative]] [[return 0]]]
+  ]]
+  [return b]
+ ]]
+ [fn r_xbc_prove u64 [q:m d h b depth] [
+  [r_xbc_tick q] [let p [getm q 0]] [let c [getm p 0]]
+  [r_need c [le depth 48] r_unsupported 0 depth 'xbytes candidate recursive construction exhausted']
+  [let facts [r_xbc_facts q d h]] [let empty [r_p_list p]]
+  [for i 0 [r_p_count p facts] [
+   [let index [r_p_index p [r_p_at p facts i]]]
+   [if [r_p_equal p [r_xbc_formula q index] b] [[return index]]]
+  ]]
+  [for i 0 [r_p_count p facts] [
+   [let index [r_p_index p [r_p_at p facts i]]] [let f [r_xbc_formula q index]]
+   [if [r_p_form p f 'all' 3] [
+    [let quantified_sort [r_p_at p f 1]]
+    [if [not [either [r_p_scalar p quantified_sort 'Int'] [r_p_scalar p quantified_sort 'Nat']]] [[continue]]]
+    [let body [r_p_at p f 2]] [let pattern body] [let conditional [r_p_form p body 'imp' 3]]
+    [if conditional [[set pattern [r_p_at p body 2]]]]
+    [let state [r_alloc c 16]] [let matches [r_xbc_match p pattern b state 0]]
+    [if [both matches [eq [get64 state 0] 0]] [
+     [if [r_p_scalar p [r_p_at p f 1] 'Int'] [[put64 state 0 1] [put64 state 8 [r_cg_integer p 0]]]]
+     [if [r_p_scalar p [r_p_at p f 1] 'Nat'] [[put64 state 0 1] [put64 state 8 [r_p_apply1 p 'n' [r_p_text p '0']]]]]
+    ]]
+    [if [both matches [ne [get64 state 0] 0]] [
+     [let witness [get64 state 8]] [drop state]
+     [let opened [r_xbc_open p body witness 0 0]]
+     [let instance [r_xbc_emit q 'allE' [r_cg_reference p index] [r_cg_list1 p witness] d h opened]]
+     [if [not conditional] [[return instance]]]
+     [let antecedent [r_xbc_prove q d h [r_p_at p opened 1] [add depth 1]]]
+     [return [r_xbc_binary q 'impE' instance antecedent d h b]]
+    ]]
+    [drop state]
+   ]]
+  ]]
+  [let logical [r_xbc_logic q facts d h b 0]] [if [ne logical r_none] [[return logical]]]
+  [if [both [r_xbc_closed p b 0] [eq [r_xbc_truth q b 0] 1]] [[return [r_xbc_emit q 'eval' empty empty d h b]]]]
+  [if [r_p_form p b 'and' 3] [
+   [let first [r_xbc_prove q d h [r_p_at p b 1] [add depth 1]]]
+   [let second [r_xbc_prove q d h [r_p_at p b 2] [add depth 1]]]
+   [return [r_xbc_binary q 'andI' first second d h b]]
+  ]]
+  [if [r_p_form p b 'imp' 3] [
+   [let child [r_xbc_prove q d [r_p_append p h [r_p_at p b 1]] [r_p_at p b 2] [add depth 1]]]
+   [return [r_xbc_unary q 'impI' child d h b]]
+  ]]
+  [if [r_p_form p b 'all' 3] [
+   [let sort [r_p_at p b 1]] [let domain [r_p_append p d sort]] [let lifted_h [r_xbc_lift_h p h]] [let body [r_p_at p b 2]]
+   [if [r_p_scalar p sort 'Nat'] [
+    [let zero [r_p_apply1 p 'n' [r_p_text p '0']]]
+    [let first [r_xbc_prove q d h [r_xbc_open p body zero 0 0] [add depth 1]]]
+    [let lifted [r_xbc_shift p b 0 0]] [let successor [r_p_apply1 p 'succ' [r_cg_variable p 0]]]
+    [let step [r_xbc_open p [r_p_at p lifted 2] successor 0 0]]
+    [let second [r_xbc_prove q domain [r_p_append p lifted_h body] step [add depth 1]]]
+    [return [r_xbc_binary q 'ind' first second d h b]]
+   ]]
+   [let child [r_xbc_prove q domain lifted_h body [add depth 1]]]
+   [return [r_xbc_unary q 'allI' child d h b]]
+  ]]
+  [if [r_p_form p b 'eq' 3] [
+   [let left [r_p_at p b 1]] [let right [r_p_at p b 2]]
+   [if [r_p_equal p left right] [[return [r_xbc_emit q 'refl' empty empty d h b]]]]
+   [if [r_p_form p left 'ite' 4] [
+    [let guard [r_p_at p left 1]]
+    [if [r_p_equal p right [r_p_at p left 3]] [[set guard [r_p_apply2 p 'imp' guard [r_p_bool p -]]]] [
+     [r_need c [r_p_equal p right [r_p_at p left 2]] r_unsupported 0 depth 'xbytes selection target does not name an arm']
+    ]]
+    [let child [r_xbc_prove q d h guard [add depth 1]]]
+    [return [r_xbc_unary q 'branch' child d h b]]
+   ]]
+   [if [r_p_form p left 'read' 3] [
+    [let update [r_p_at p left 1]] [let key [r_p_at p left 2]]
+    [if [r_p_form p update 'put' 4] [
+     [let keys [r_p_apply2 p 'eq' [r_p_at p update 2] key]]
+     [let hit [either [r_p_equal p right [r_p_at p update 3]] [r_p_equal p [r_p_at p update 2] key]]]
+     [let middle [select hit [r_p_at p update 3] [r_p_apply2 p 'read' [r_p_at p update 1] key]]]
+     [let guard [select hit keys [r_p_apply2 p 'imp' keys [r_p_bool p -]]]]
+     [let child [r_xbc_prove q d h guard [add depth 1]]]
+     [let frame [r_xbc_unary q 'lookup' child d h [r_p_apply2 p 'eq' left middle]]]
+     [if [r_p_equal p middle right] [[return frame]]]
+     [let tail [r_xbc_prove q d h [r_p_apply2 p 'eq' middle right] [add depth 1]]]
+     [let predicate [r_p_apply2 p 'eq' [r_xbc_shift p left 0 0] [r_cg_variable p 0]]]
+     [return [r_xbc_subst q tail frame predicate d h b]]
+    ]]
+   ]]
+   [for i 0 [r_p_count p facts] [
+    [let index [r_p_index p [r_p_at p facts i]]] [let formula [r_xbc_formula q index]]
+    [if [r_p_form p formula 'eq' 3] [
+     [let before [r_p_at p formula 1]] [let after [r_p_at p formula 2]]
+     [if [both [r_p_form p before 'read' 3] [not [r_p_equal p before after]]] [
+      [let abstract [r_xbc_abstract p left before 0]] [let changed [r_xbc_open p abstract after 0 0]]
+      [if [not [r_p_equal p changed left]] [
+       [let child [r_xbc_prove q d h [r_p_apply2 p 'eq' changed right] [add depth 1]]]
+       [let reverse [r_xbc_sym q index d h]]
+       [let predicate [r_p_apply2 p 'eq' abstract [r_xbc_shift p right 0 0]]]
+       [return [r_xbc_subst q reverse child predicate d h b]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [let is_false [r_p_equal p b [r_p_bool p -]]]
+  [if [either is_false [either [r_p_form p b 'le' 3] [r_p_form p b 'lt' 3]]] [
+   [let result [r_xbc_linear q facts d h b]] [if [ne result r_none] [[return result]]]
+  ]]
+  [if is_false [
+   [for i 0 [r_p_count p facts] [
+    [let index [r_p_index p [r_p_at p facts i]]] [let f [r_xbc_formula q index]]
+    [if [r_p_form p f 'imp' 3] [
+     [if [r_p_equal p [r_p_at p f 2] b] [
+      [for j 0 [r_p_count p facts] [
+       [let arg [r_p_index p [r_p_at p facts j]]]
+       [if [r_p_equal p [r_xbc_formula q arg] [r_p_at p f 1]] [[return [r_xbc_binary q 'impE' index arg d h b]]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if is_false [
+   [for i 0 [r_p_count p facts] [
+    [let index [r_p_index p [r_p_at p facts i]]] [let f [r_xbc_formula q index]]
+    [if [r_p_form p f 'imp' 3] [
+     [if [r_p_equal p [r_p_at p f 2] b] [
+      [let atom [r_xbc_pick q facts [r_p_at p f 1] 0]]
+      [if [ne atom 0] [
+       [let negative [r_p_apply2 p 'imp' atom b]]
+       [let first [r_xbc_prove q d [r_p_append p h atom] b [add depth 1]]]
+       [let not_atom [r_xbc_unary q 'impI' first d h negative]]
+       [let second [r_xbc_prove q d [r_p_append p h negative] b [add depth 1]]]
+       [let not_not [r_xbc_unary q 'impI' second d h [r_p_apply2 p 'imp' negative b]]]
+       [return [r_xbc_binary q 'impE' not_not not_atom d h b]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [r_fail c r_unsupported 0 depth 'unresolved xbytes candidate: no construction for this exact sequent'] [return 0]
+ ]]
+])

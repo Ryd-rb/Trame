@@ -255,3 +255,61 @@ prescribed outcome. Candidate receipts are not acceptance. Kernel replay must re
 `!1 (format trame.derivation-result/1 released ~ status checked)` for the supplied
 attachment; inventory output remains open regardless. These are replay
 instructions, not claims that this integration's checks have run.
+
+## Generated envelopes and helper proof layers
+
+These independently generated obligation packages and untrusted constructors
+remain separate from the historical checked counts above. No new checked total,
+current compiler census or execution result is asserted here.
+
+| Layer | Independent obligations | Candidate constructor | Exact boundary |
+|---|---|---|---|
+| Safe scalar envelopes | [Guide](scalar_obligations/README.md) | [Guide](scalar_candidate/README.md) | Cast/shift definedness over source-type envelopes; unsafe, unsupported and noncovered sites remain in the open inventory. |
+| `xbytes` | [Guide](xbytes_obligations/README.md) | [Guide](xbytes_candidate/README.md) | Conditional control, bounds and functional memory facts; not a byte-content or full-function certificate. |
+| Memory helpers | [Guide](memory_obligations/README.md) | [Guide](memory_candidate/README.md) | Conditional `slot`, `byte_ptr`, `get_word` and `set_word` arithmetic, intervals, rights and byte/init frames. |
+| Mask decomposition | [Guide](mask_obligations/README.md) | [Guide](mask_candidate/README.md) | Word8-coded lane bounds, weighted-sum ranges and nonvacuity; not decomposition of the actual source operand. |
+
+The guides distinguish their historical `6080ea2` authoring scope from their
+current input-binding policies and documented metadata integration changes.
+Regenerate against the intended current source root and audit every retained
+reference, source/site mapping and open/scope record. Old pins, filenames,
+counts and verdicts do not transfer. Each pair keeps its own assumptions:
+`xbytes` still needs eager `pos+n` definedness and its mask/cast/content bridge,
+without an `n<=16` shortcut. Memory facts do not construct a caller's live
+allocation, conserved ledger, Word64 codec or actual execution. Every mask-
+matched source site remains open until full-operand bit existence/uniqueness,
+typed-AND/value correspondence, signed interpretation and earlier eager work
+are established. A mask range theorem alone does not close another package's
+cast or payload gate. No source-equivalence or whole-compiler claim follows.
+
+Follow each guide's exact local `tools.trc` or `manifest.trc`: copy only its
+selected relative source closure into its own fresh private build tree, with
+the local manifest at scratch `bootstrap/host/tools.trc` only. Do not install
+these tools into the protected manifest. Independently admit startup and the
+CURRENT read-only verifier, outside the producer closure. Build/check every
+command and control with its own independently bound, program-specific INPUT_PIN;
+keep entry-free library/profile pins distinct, and do not substitute a compiler-
+manifest hash, executable hash or historical pin. Run obligation emitters/checks
+against the original source root, not the substituted build mirror.
+
+After independent package generation/checking, retain all inventory/open/scope
+files and pass the exact selected problem/goals to the matching constructor.
+The labels below denote actual fresh paths and separately admitted executables;
+`SCALAR` means its proof-pending shard, not a filtered substitute for the census.
+
+```text
+scalar_candidate SCALAR/problem.trc SCALAR/goals.trc NEW_SCALAR_PROOF
+xbytes_candidate XBYTES/problem.trc XBYTES/goals.trc NEW_XBYTES_PROOF
+memory_candidate generate MEMORY/problem.trc MEMORY/goals.trc NEW_MEMORY_PROOF
+mask_candidate MASK/problem.trc MASK/goals.trc NEW_MASK_PROOF
+
+recovery-verify derivation NEW_PROOF/problem.trc NEW_PROOF/goals.trc NEW_PROOF/derivation.trc
+```
+
+Run that last command separately for each exact candidate directory with the
+current admitted verifier. Require exit 0 AND
+`!1 (format trame.derivation-result/1 released ~ status checked)`; construction
+receipts are not acceptance. Run all guides' negative, binding and lifecycle
+controls with their prescribed outcomes. Successful local replay leaves every
+listed source, caller and semantic bridge open. These instructions claim no
+unrun build, control or replay outcome.

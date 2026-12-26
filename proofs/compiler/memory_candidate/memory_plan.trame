@@ -1,0 +1,368 @@
+!s2 (name CompilerMemoryCandidatePlan decls [
+ [fn r_mc_contains b [proof:m tree wanted depth] [
+  [if [gt depth 64] [[return -]]]
+  [if [r_p_equal proof tree wanted] [[return +]]]
+  [if [not [r_p_form proof tree 'and' 3]] [[return -]]]
+  [return [either [r_mc_contains proof [r_p_at proof tree 1] wanted [add depth 1]] [r_mc_contains proof [r_p_at proof tree 2] wanted [add depth 1]]]]
+ ]]
+ [fn r_mc_fact_index u64 [proof:m hypotheses wanted] [
+  [for index 0 [r_p_count proof hypotheses] [
+   [if [r_mc_contains proof [r_p_at proof hypotheses index] wanted 0] [[return index]]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_mc_extract u64 [proof:m nodes domains hypotheses premise tree wanted depth] [
+  [if [r_p_equal proof tree wanted] [[return premise]]]
+  [r_need [getm proof 0] [le depth 64] r_unsupported 0 depth 'candidate conjunction search exhausted']
+  [let left [r_p_at proof tree 1]] [let right [r_p_at proof tree 2]]
+  [if [r_mc_contains proof left wanted 0] [
+   [let next [r_mc_unary proof nodes 'andL' premise domains hypotheses left]]
+   [return [r_mc_extract proof nodes domains hypotheses next left wanted [add depth 1]]]
+  ]]
+  [let next [r_mc_unary proof nodes 'andR' premise domains hypotheses right]]
+  [return [r_mc_extract proof nodes domains hypotheses next right wanted [add depth 1]]]
+ ]]
+ [fn r_mc_fact u64 [proof:m nodes domains hypotheses wanted] [
+  [let index [r_mc_fact_index proof hypotheses wanted]]
+  [r_need [getm proof 0] [ne index r_none] r_unsupported 0 0 'candidate recipe lacks a required premise']
+  [let premise [r_mc_hyp proof nodes domains hypotheses index]]
+  [return [r_mc_extract proof nodes domains hypotheses premise [r_p_at proof hypotheses index] wanted 0]]
+ ]]
+ [fn r_mc_prove u64 [proof:m nodes domains hypotheses conclusion depth] [
+  [let c [getm proof 0]]
+  [r_need c [both [le depth 64] [lt [r_p_count proof nodes] 16384]] r_unsupported 0 depth 'candidate construction budget exhausted']
+  [if [ne [r_mc_fact_index proof hypotheses conclusion] r_none] [
+   [return [r_mc_fact proof nodes domains hypotheses conclusion]]
+  ]]
+  [if [r_p_equal proof conclusion [r_p_bool proof +]] [
+   [return [r_mc_emit proof nodes 'eval' [r_p_list proof] [r_p_list proof] domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'some' 3] [
+   [r_need c [both [eq [r_p_count proof domains] 0] [r_p_scalar proof [r_p_at proof conclusion 1] 'Int']] r_unsupported 0 0 'unsupported existential construction']
+   [let opened [r_mc_open_zero proof [r_p_at proof conclusion 2] 0 0]]
+   [let premise [r_mc_emit proof nodes 'eval' [r_p_list proof] [r_p_list proof] domains hypotheses opened]]
+   [return [r_mc_emit proof nodes 'someI' [r_cg_reference proof premise] [r_cg_list1 proof [r_cg_integer proof 0]] domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'all' 3] [
+   [let next_domains [r_p_append proof domains [r_p_at proof conclusion 1]]]
+   [let next_hypotheses [r_mc_hypotheses_lift proof hypotheses]]
+   [let premise [r_mc_prove proof nodes next_domains next_hypotheses [r_p_at proof conclusion 2] [add depth 1]]]
+   [return [r_mc_unary proof nodes 'allI' premise domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'imp' 3] [
+   [let next_hypotheses [r_p_append proof hypotheses [r_p_at proof conclusion 1]]]
+   [let premise [r_mc_prove proof nodes domains next_hypotheses [r_p_at proof conclusion 2] [add depth 1]]]
+   [return [r_mc_unary proof nodes 'impI' premise domains hypotheses conclusion]]
+  ]]
+  [for index 0 [r_p_count proof hypotheses] [
+   [let equality [r_p_at proof hypotheses index]]
+   [if [r_p_form proof equality 'eq' 3] [
+    [let before [r_p_at proof equality 1]] [let after [r_p_at proof equality 2]]
+    [let rewritten [r_mc_replace proof conclusion before after 0]]
+    [if [ne [r_mc_fact_index proof hypotheses rewritten] r_none] [
+     [let premise [r_mc_fact proof nodes domains hypotheses rewritten]]
+     [let e [r_mc_hyp proof nodes domains hypotheses index]]
+     [let identity [r_mc_emit proof nodes 'refl' [r_p_list proof] [r_p_list proof] domains hypotheses [r_p_apply2 proof 'eq' before before]]]
+     [let symmetric_predicate [r_p_apply2 proof 'eq' [r_cg_variable proof 0] [r_mc_term_lift proof before 0 0]]]
+     [let symmetric [r_mc_subst proof nodes e identity symmetric_predicate domains hypotheses [r_p_apply2 proof 'eq' after before]]]
+     [let predicate [r_mc_replace proof [r_mc_term_lift proof conclusion 0 0] [r_mc_term_lift proof before 0 0] [r_cg_variable proof 0] 0]]
+     [return [r_mc_subst proof nodes symmetric premise predicate domains hypotheses conclusion]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form proof conclusion 'and' 3] [
+   [let first [r_mc_prove proof nodes domains hypotheses [r_p_at proof conclusion 1] [add depth 1]]]
+   [let second [r_mc_prove proof nodes domains hypotheses [r_p_at proof conclusion 2] [add depth 1]]]
+   [return [r_mc_binary proof nodes 'andI' first second domains hypotheses conclusion]]
+  ]]
+  [if [r_p_form proof conclusion 'le' 3] [
+   [let left [r_p_at proof conclusion 1]] [let right [r_p_at proof conclusion 2]]
+   [if [eq [r_p_count proof domains] 4] [
+    [if [gt [r_p_count proof hypotheses] 2] [
+     [let pair [r_p_at proof hypotheses 2]]
+     [if [r_p_form proof pair 'and' 3] [
+      [let premise [r_mc_hyp proof nodes domains hypotheses 2]]
+      [let rule 'andL'] [let arm 1]
+      [if [r_p_equal proof left [r_cg_variable proof 1]] [[set rule 'andR'] [set arm 2]]]
+      [let order [r_mc_unary proof nodes rule premise domains hypotheses [r_p_at proof pair arm]]]
+      [return [r_mc_linear proof nodes [r_cg_reference proof order] [r_cg_list2 proof [r_p_text proof '1'] [r_p_text proof '0']] domains hypotheses conclusion]]
+     ]]
+    ]]
+   ]]
+   [let has_fit -]
+   [if [eq [r_p_count proof domains] 4] [
+    [if [gt [r_p_count proof hypotheses] 2] [[set has_fit [r_p_form proof [r_p_at proof hypotheses 2] 'le' 3]]]]
+   ]]
+   [if [r_p_equal proof right [r_p_apply1 proof 'z' [r_p_text proof '170141183460469231731687303715884105727']]] [
+    [let assumption [r_p_apply2 proof 'le' left [r_cg_integer proof 18446744073709551615]]]
+    [let premise [r_mc_fact proof nodes domains hypotheses assumption]]
+    [let coefficients [r_cg_list2 proof [r_p_text proof '1'] [r_p_text proof '170141183460469231713240559642174554112']]]
+    [return [r_mc_linear proof nodes [r_cg_reference proof premise] coefficients domains hypotheses conclusion]]
+   ]]
+   [if has_fit [
+    [let base [r_cg_variable proof 2]] [let end [r_cg_variable proof 1]]
+    [let offset [r_p_apply2 proof 'mul' [r_cg_integer proof 8] [r_p_apply1 proof 'uint' [r_cg_variable proof 0]]]]
+    [let pointer [r_p_apply2 proof 'add' base offset]]
+    [let at [r_p_form proof left 'add' 3]]
+    [if [r_p_equal proof right [r_cg_integer proof 18446744073709551615]] [
+     [let assumption [r_p_apply2 proof 'le' end right]]
+     [let upper [r_mc_prove proof nodes domains hypotheses [r_p_apply2 proof 'le' left end] [add depth 1]]]
+     [let bound [r_mc_fact proof nodes domains hypotheses assumption]]
+     [let coefficients [r_cg_list2 proof [r_p_text proof '1'] [r_p_text proof '1']]] [r_p_push proof coefficients [r_p_text proof '0']]
+     [return [r_mc_linear proof nodes [r_cg_references proof upper bound] coefficients domains hypotheses conclusion]]
+    ]]
+    [if [both [r_p_equal proof left [r_cg_integer proof 0]] [r_p_form proof right 'add' 3]] [
+     [set offset [r_p_at proof right 2]]
+     [let lower_base [r_mc_fact proof nodes domains hypotheses [r_p_apply2 proof 'le' [r_cg_integer proof 0] base]]]
+     [let lower_input [r_mc_fact proof nodes domains hypotheses [r_p_apply2 proof 'le' [r_cg_integer proof 0] [r_p_apply1 proof 'uint' [r_cg_variable proof 0]]]]]
+     [let scale [r_p_at proof offset 1]]
+     [let coefficients [r_cg_list2 proof [r_p_text proof '1'] [r_p_at proof scale 1]]] [r_p_push proof coefficients [r_p_text proof '0']]
+     [return [r_mc_linear proof nodes [r_cg_references proof lower_base lower_input] coefficients domains hypotheses conclusion]]
+    ]]
+    [if [r_p_equal proof right end] [
+     [let needed left] [let width 0]
+     [if [both at [r_p_form proof [r_p_at proof left 1] 'add' 3]] [[set needed [r_p_at proof left 1]] [set width 8]]]
+     [r_need c [r_p_form proof needed 'add' 3] r_unsupported 0 0 'unsupported pointer bound form']
+     [set offset [r_p_at proof needed 2]]
+     [let reserve [r_p_at proof hypotheses 2]]
+     [let premise [r_mc_hyp proof nodes domains hypotheses 2]]
+     [let coefficients [r_cg_list2 proof [r_p_text proof '1'] [r_p_text proof [select [eq width 8] '0' [r_p_string proof [r_p_at proof [r_p_at proof [r_p_at proof reserve 1] 2] 1]]]]]]
+     [return [r_mc_linear proof nodes [r_cg_reference proof premise] coefficients domains hypotheses conclusion]]
+    ]]
+   ]]
+   [if [both [eq [r_p_count proof domains] 1] [r_p_form proof [r_p_at proof domains 0] 'Tuple' 9]] [
+    [let sum left] [let lower -]
+    [if [r_p_equal proof left [r_cg_integer proof 0]] [[set sum right] [set lower +]]]
+    [if [r_p_form proof sum 'add' 3] [
+     [let premises [r_p_list proof]] [let coefficients [r_p_list proof]]
+     [let cursor sum]
+     [for reverse_lane 0 8 [
+      [let product [r_p_at proof cursor 2]] [let input [r_p_at proof product 1]] [let weight [r_p_at proof product 2]]
+      [let assumption [r_p_apply2 proof 'le' [r_cg_integer proof 0] input]]
+      [if [not lower] [[set assumption [r_p_apply2 proof 'le' input [r_cg_integer proof 255]]]]]
+      [let premise [r_mc_fact proof nodes domains hypotheses assumption]]
+      [r_p_push proof premises [r_p_number proof premise]] [r_p_push proof coefficients [r_p_at proof weight 1]]
+      [set cursor [r_p_at proof cursor 1]]
+     ]]
+     [r_p_push proof coefficients [r_p_text proof '0']]
+     [return [r_mc_linear proof nodes premises coefficients domains hypotheses conclusion]]
+    ]]
+   ]]
+   [if has_fit [
+    [let input [r_p_apply1 proof 'uint' [r_cg_variable proof 0]]]
+    [let eight [r_p_apply2 proof 'mul' [r_cg_integer proof 8] input]]
+    [if [both [r_p_equal proof left eight] [r_p_equal proof right [r_cg_integer proof 18446744073709551608]]] [
+     [let fit [r_mc_hyp proof nodes domains hypotheses 2]]
+     [let end_bound [r_mc_fact proof nodes domains hypotheses [r_p_apply2 proof 'le' [r_cg_variable proof 1] [r_cg_integer proof 18446744073709551615]]]]
+     [let base_bound [r_mc_fact proof nodes domains hypotheses [r_p_apply2 proof 'le' [r_cg_integer proof 0] [r_cg_variable proof 2]]]]
+     [let premises [r_cg_references proof fit end_bound]] [r_p_push proof premises [r_p_number proof base_bound]]
+     [let coefficients [r_cg_list2 proof [r_p_text proof '1'] [r_p_text proof '1']]]
+     [r_p_push proof coefficients [r_p_text proof '1']] [r_p_push proof coefficients [r_p_text proof '1']]
+     [return [r_mc_linear proof nodes premises coefficients domains hypotheses conclusion]]
+    ]]
+    [if [r_p_equal proof left eight] [
+     [let premise [r_mc_hyp proof nodes domains hypotheses 2]]
+     [return [r_mc_linear proof nodes [r_cg_reference proof premise] [r_cg_list2 proof [r_p_text proof '1'] [r_p_text proof '8']] domains hypotheses conclusion]]
+    ]]
+   ]]
+   [let product left] [let lower -]
+   [if [r_p_equal proof left [r_cg_integer proof 0]] [[set product right] [set lower +]]]
+   [if [r_p_form proof product 'mul' 3] [
+    [let input [r_p_at proof product 1]] [let factor [r_p_at proof product 2]]
+    [if [r_p_equal proof input [r_cg_integer proof 8]] [[set input factor] [set factor [r_cg_integer proof 8]]]]
+    [if [both [r_p_equal proof factor [r_cg_integer proof 8]] [either lower [r_p_equal proof right [r_cg_integer proof 18446744073709551615]]]] [
+     [let assumption [r_p_apply2 proof 'le' [r_cg_integer proof 0] input]]
+     [let slack '0']
+     [if [not lower] [
+      [r_need c [r_p_equal proof right [r_cg_integer proof 18446744073709551615]] r_unsupported 0 0 'unsupported eight-byte upper-bound recipe']
+      [set assumption [r_p_apply2 proof 'le' input [r_cg_integer proof 2305843009213693951]]]
+      [set slack '7']
+     ]]
+     [let premise [r_mc_fact proof nodes domains hypotheses assumption]]
+     [let coefficients [r_cg_list2 proof [r_p_text proof '8'] [r_p_text proof slack]]]
+     [return [r_mc_linear proof nodes [r_cg_reference proof premise] coefficients domains hypotheses conclusion]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form proof conclusion 'eq' 3] [
+   [let left [r_p_at proof conclusion 1]] [let right [r_p_at proof conclusion 2]]
+   [if [r_p_form proof left 'get' 3] [
+    [let tuple [r_p_at proof left 1]]
+    [if [r_p_form proof tuple 'tuple' [r_p_count proof tuple]] [
+     [return [r_mc_emit proof nodes 'proj' [r_p_list proof] [r_p_list proof] domains hypotheses conclusion]]
+    ]]
+   ]]
+   [if [r_p_equal proof left right] [
+    [return [r_mc_emit proof nodes 'refl' [r_p_list proof] [r_p_list proof] domains hypotheses conclusion]]
+   ]]
+   [if [r_p_form proof left 'read' 3] [
+    [let update [r_p_at proof left 1]] [let key [r_p_at proof left 2]]
+    [if [r_p_form proof update 'put' 4] [
+     [let keys [r_p_apply2 proof 'eq' [r_p_at proof update 2] key]]
+     [if [r_p_equal proof [r_p_at proof update 2] key] [
+      [let premise [r_mc_prove proof nodes domains hypotheses keys [add depth 1]]]
+      [return [r_mc_unary proof nodes 'lookup' premise domains hypotheses conclusion]]
+     ]]
+     [let old [r_p_apply2 proof 'read' [r_p_at proof update 1] key]]
+     [let guard [r_p_apply2 proof 'imp' keys [r_p_bool proof -]]]
+     [let premise [r_mc_prove proof nodes domains hypotheses guard [add depth 1]]]
+     [let frame_formula [r_p_apply2 proof 'eq' left old]]
+     [let frame [r_mc_unary proof nodes 'lookup' premise domains hypotheses frame_formula]]
+     [let inner [r_mc_prove proof nodes domains hypotheses [r_p_apply2 proof 'eq' old right] [add depth 1]]]
+     [let predicate [r_p_apply2 proof 'eq' [r_mc_term_lift proof left 0 0] [r_cg_variable proof 0]]]
+     [return [r_mc_subst proof nodes inner frame predicate domains hypotheses conclusion]]
+    ]]
+   ]]
+   [if [r_p_form proof left 'ite' 4] [
+    [let guard [r_p_at proof left 1]]
+    [if [r_p_equal proof right [r_p_at proof left 3]] [
+     [set guard [r_p_apply2 proof 'imp' guard [r_p_bool proof -]]]
+    ] [
+     [r_need c [r_p_equal proof right [r_p_at proof left 2]] r_unsupported 0 0 'candidate selection has unsupported result']
+    ]]
+    [let premise [r_mc_prove proof nodes domains hypotheses guard [add depth 1]]]
+    [return [r_mc_unary proof nodes 'branch' premise domains hypotheses conclusion]]
+   ]]
+  ]]
+  [if [r_p_equal proof conclusion [r_p_bool proof -]] [
+   [for index 0 [r_p_count proof hypotheses] [
+    [let alias [r_p_at proof hypotheses index]]
+    [if [r_p_form proof alias 'eq' 3] [
+     [let first [r_p_at proof alias 1]] [let second [r_p_at proof alias 2]]
+     [let reverse [r_p_apply2 proof 'eq' second first]]
+     [let forbidden [r_p_apply2 proof 'imp' reverse [r_p_bool proof -]]]
+     [if [ne [r_mc_fact_index proof hypotheses forbidden] r_none] [
+      [let e [r_mc_hyp proof nodes domains hypotheses index]]
+      [let identity [r_p_apply2 proof 'eq' first first]]
+      [let reflexive [r_mc_emit proof nodes 'refl' [r_p_list proof] [r_p_list proof] domains hypotheses identity]]
+      [let predicate [r_p_apply2 proof 'eq' [r_cg_variable proof 0] [r_mc_term_lift proof first 0 0]]]
+      [let symmetric [r_mc_subst proof nodes e reflexive predicate domains hypotheses reverse]]
+      [let negative [r_mc_fact proof nodes domains hypotheses forbidden]]
+      [return [r_mc_binary proof nodes 'impE' negative symmetric domains hypotheses conclusion]]
+     ]]
+     [if [both [r_p_form proof first 'tuple' 3] [r_p_form proof second 'tuple' 3]] [
+      [let fa [r_p_at proof first 2]] [let sa [r_p_at proof second 2]]
+      [if [both [r_p_form proof fa 'add' 3] [r_p_form proof sa 'add' 3]] [
+       [if [r_p_equal proof [r_p_at proof fa 1] [r_p_at proof sa 1]] [
+        [let fi 8] [let si 8]
+        [for lane 0 8 [
+         [if [r_p_equal proof [r_p_at proof fa 2] [r_cg_integer proof lane]] [[set fi lane]]]
+         [if [r_p_equal proof [r_p_at proof sa 2] [r_cg_integer proof lane]] [[set si lane]]]
+        ]]
+        [if [both [both [lt fi 8] [lt si 8]] [ne fi si]] [
+         [let equality [r_mc_hyp proof nodes domains hypotheses index]]
+         [let fg [r_p_apply2 proof 'get' first [r_p_number proof 1]]]
+         [let sg [r_p_apply2 proof 'get' second [r_p_number proof 1]]]
+         [let refl_formula [r_p_apply2 proof 'eq' fg fg]]
+         [let reflexive [r_mc_emit proof nodes 'refl' [r_p_list proof] [r_p_list proof] domains hypotheses refl_formula]]
+         [let get_bound [r_p_apply2 proof 'get' [r_cg_variable proof 0] [r_p_number proof 1]]]
+         [let predicate [r_p_apply2 proof 'eq' [r_mc_term_lift proof fg 0 0] get_bound]]
+         [let gets [r_mc_subst proof nodes equality reflexive predicate domains hypotheses [r_p_apply2 proof 'eq' fg sg]]]
+         [let fp [r_mc_emit proof nodes 'proj' [r_p_list proof] [r_p_list proof] domains hypotheses [r_p_apply2 proof 'eq' fg fa]]]
+         [set predicate [r_p_apply2 proof 'eq' [r_cg_variable proof 0] [r_mc_term_lift proof sg 0 0]]]
+         [let coords [r_mc_subst proof nodes fp gets predicate domains hypotheses [r_p_apply2 proof 'eq' fa sg]]]
+         [let sp [r_mc_emit proof nodes 'proj' [r_p_list proof] [r_p_list proof] domains hypotheses [r_p_apply2 proof 'eq' sg sa]]]
+         [set predicate [r_p_apply2 proof 'eq' [r_mc_term_lift proof fa 0 0] [r_cg_variable proof 0]]]
+         [set coords [r_mc_subst proof nodes sp coords predicate domains hypotheses [r_p_apply2 proof 'eq' fa sa]]]
+         [let low fa] [let high sa] [let distance 0]
+         [if [lt fi si] [[set distance [sub si fi]]] [
+          [set low sa] [set high fa] [set distance [sub fi si]]
+         ]]
+         [let order [r_mc_linear proof nodes [r_p_list proof] [r_cg_list1 proof [r_cg_decimal_text proof [sub distance 1]]] domains hypotheses [r_p_apply2 proof 'lt' low high]]]
+         [set predicate [r_p_apply2 proof 'lt' [r_cg_variable proof 0] [r_mc_term_lift proof sa 0 0]]]
+         [if [gt fi si] [[set predicate [r_p_apply2 proof 'lt' [r_mc_term_lift proof sa 0 0] [r_cg_variable proof 0]]]]]
+         [let impossible [r_mc_subst proof nodes coords order predicate domains hypotheses [r_p_apply2 proof 'lt' sa sa]]]
+         [return [r_mc_linear proof nodes [r_cg_reference proof impossible] [r_cg_list2 proof [r_p_text proof '1'] [r_p_text proof '0']] domains hypotheses conclusion]]
+        ]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [for index 0 [r_p_count proof hypotheses] [
+    [let order [r_p_at proof hypotheses index]]
+    [if [r_p_form proof order 'le' 3] [
+     [let left [r_p_at proof order 1]] [let right [r_p_at proof order 2]]
+     [if [r_p_form proof left 'add' 3] [
+      [if [both [r_p_equal proof [r_p_at proof left 1] right] [r_p_equal proof [r_p_at proof left 2] [r_cg_integer proof 8]]] [
+       [let premise [r_mc_hyp proof nodes domains hypotheses index]]
+       [let coefficients [r_cg_list2 proof [r_p_text proof '1'] [r_p_text proof '0']]]
+       [return [r_mc_linear proof nodes [r_cg_reference proof premise] coefficients domains hypotheses conclusion]]
+      ]]
+     ]]
+    ]]
+   ]]
+   [for index 0 [r_p_count proof hypotheses] [
+    [let alias [r_p_at proof hypotheses index]]
+    [if [r_p_form proof alias 'eq' 3] [
+     [let first [r_p_at proof alias 1]] [let second [r_p_at proof alias 2]]
+     [let order [r_p_apply2 proof 'lt' first second]] [let reverse -]
+     [if [eq [r_mc_fact_index proof hypotheses order] r_none] [
+      [set order [r_p_apply2 proof 'lt' second first]] [set reverse +]
+     ]]
+     [if [ne [r_mc_fact_index proof hypotheses order] r_none] [
+      [let equality [r_mc_hyp proof nodes domains hypotheses index]]
+      [let premise [r_mc_fact proof nodes domains hypotheses order]]
+      [let bound [r_cg_variable proof 0]] [let shifted [r_mc_term_lift proof second 0 0]]
+      [let predicate [r_p_apply2 proof 'lt' bound shifted]]
+      [if reverse [[set predicate [r_p_apply2 proof 'lt' shifted bound]]]]
+      [let impossible [r_p_apply2 proof 'lt' second second]]
+      [let replaced [r_mc_subst proof nodes equality premise predicate domains hypotheses impossible]]
+      [let coefficients [r_cg_list2 proof [r_p_text proof '1'] [r_p_text proof '0']]]
+      [return [r_mc_linear proof nodes [r_cg_reference proof replaced] coefficients domains hypotheses conclusion]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form proof conclusion 'lt' 3] [
+   [let lower [r_p_apply2 proof 'lt' [r_cg_integer proof 2305843009213693951] [r_p_apply1 proof 'uint' [r_cg_variable proof 0]]]]
+   [if [ne [r_mc_fact_index proof hypotheses lower] r_none] [
+    [let premise [r_mc_fact proof nodes domains hypotheses lower]]
+    [return [r_mc_linear proof nodes [r_cg_reference proof premise] [r_cg_list2 proof [r_p_text proof '8'] [r_p_text proof '0']] domains hypotheses conclusion]]
+   ]]
+  ]]
+  [if [r_p_form proof conclusion 'le' 3] [
+   [for index 0 [r_p_count proof hypotheses] [
+    [let equality [r_p_at proof hypotheses index]]
+    [if [r_p_form proof equality 'eq' 3] [
+     [let before [r_p_at proof equality 1]] [let after [r_p_at proof equality 2]]
+     [let rewritten [r_mc_replace proof conclusion before after 0]]
+     [let zero [r_mc_linear proof nodes [r_p_list proof] [r_cg_list1 proof [r_p_text proof '0']] domains hypotheses rewritten]]
+     [let e [r_mc_hyp proof nodes domains hypotheses index]]
+     [let identity [r_mc_emit proof nodes 'refl' [r_p_list proof] [r_p_list proof] domains hypotheses [r_p_apply2 proof 'eq' before before]]]
+     [let predicate [r_p_apply2 proof 'eq' [r_cg_variable proof 0] [r_mc_term_lift proof before 0 0]]]
+     [let symmetric [r_mc_subst proof nodes e identity predicate domains hypotheses [r_p_apply2 proof 'eq' after before]]]
+     [set predicate [r_mc_replace proof [r_mc_term_lift proof conclusion 0 0] [r_mc_term_lift proof before 0 0] [r_cg_variable proof 0] 0]]
+     [return [r_mc_subst proof nodes symmetric zero predicate domains hypotheses conclusion]]
+    ]]
+   ]]
+  ]]
+  [r_fail c r_unsupported 0 depth 'unresolved candidate: no installed construction recipe for this exact goal']
+  [return 0]
+ ]]
+ [fn r_mc_build u64 [proof:m goals] [
+  [r_p_list_need proof goals]
+  [let c [getm proof 0]] [let count [r_p_count proof goals]]
+  [r_need c [both [gt count 0] [le count 4096]] r_unsupported 0 count 'candidate goal count outside construction budget']
+  [let nodes [r_p_list proof]] [let roots [r_p_list proof]]
+  [for index 0 count [
+   [let goal [r_p_at proof goals index]] [r_p_list_need proof goal]
+   [r_need c [eq [r_p_count proof goal] 2] r_invalid 0 index 'expected an exact id/sequent pair']
+   [let claim [r_p_at proof goal 1]] [r_p_list_need proof claim]
+   [r_need c [eq [r_p_count proof claim] 3] r_invalid 0 index 'expected an exact D/H/B sequent']
+   [let domains [r_p_at proof claim 0]] [let hypotheses [r_p_at proof claim 1]]
+   [r_p_list_need proof domains] [r_p_list_need proof hypotheses]
+   [let caught [r_refs c 1]]
+   [let root [attempt [r_mc_prove proof nodes domains hypotheses [r_p_at proof claim 2] 0] caught]]
+   [let failure [getm caught 0]] [drop caught]
+   [if [ne failure nil] [
+    [if [not [r_m1_problem failure]] [[put64 [getm failure 0] 8 index]]]
+    [raise failure]
+   ]]
+   [r_cg_root proof roots [r_p_string proof [r_p_at proof goal 0]] root]
+  ]]
+  [let body [r_cg_record proof]]
+  [r_cg_field proof body 'nodes' nodes] [r_cg_field proof body 'roots' roots]
+  [return body]
+ ]]
+])
