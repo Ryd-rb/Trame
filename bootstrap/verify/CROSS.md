@@ -236,3 +236,43 @@ the three subjects pins distinct, never reuse tickets, and bind the
 whole set before matching. Versions 1 and 2 do not consume scan rows.
 Individual `Cross` can still reconcile a smaller explicit selection.
 Missing environments remain pending. No new release or installation.
+
+## Windows ARM64 closed products
+
+[woa.trc](woa.trc) reuses the 48 [closed workloads](cross.trc),
+their ordered source descriptors and portable observations. Retain the
+external pin of `cross/woa.trc` (trame.woa-subjects/1). Positive
+products only from `cross/woa/products` with that exact inventory;
+verify all twelve [members](../../progress/provisional/self-host/compiler-01/work/WINDOWS-ARM.md),
+including program.exe, fresh replay after transfer and the two
+first-generation repeats. Resealed changes to the platform register,
+stack, unwind, DIR64, import, instructions and other fields are **not**
+runner inputs. Keep each missing layer pending.
+
+Use the closed observer fields with `trame.woa-runner/1`,
+`trame.woa-observations/1`, machine 43620, aarch64, armv8-a, ABI
+windows-arm64. At L3 only, admit a confined **PE leaf simulator** with
+engine unicorn-pe-leaf, kernel no-kernel and isolation pe32-leaf/1.
+Verify the exact loader subset and every host simulator input. Enforce
+section protections, relocate the preferred addresses, vary incoming
+registers and flags and check preservation. Model only a nonreturning
+ExitProcess import; never forward a system call or service to the host.
+Require the same process status on all runs. The extra `simulation` array
+in each L3 row contains, in order, for each plan base:
+
+```text
+[base return full-u32 high-half ticks 0]
+[base fault kind 0 ticks first-fault-word]
+```
+
+Use exactly one alternative per base. Compare every field, including
+the zero high half and the two status-5 cases. The allowance of 10 seconds
+and 512 MiB covers the whole row. A model run is not Windows. L4 needs
+matching Windows on Arm (`windows-aarch64`, windows-os or windows-hardware),
+L5 a native physical run (`native`, windows-hardware); report real
+kernel and exit behavior there, not simulator state.
+
+Use individual `Cross` for one selected environment. For `CrossSet`,
+`trame.cross-set/4` appends the single Windows ARM64 L3 request after
+all 14 version-3 requests. Prior selections remain separate. A missing
+platform is not a request to substitute another ISA, ELF, or x64 emulation.
