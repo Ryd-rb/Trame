@@ -1,0 +1,44 @@
+!s1 (name DefaultPolicies entry walk_project_u64 decls [
+  [fn walk_project_u64 [ptr u64 u64] [u16 u64 bool] walk_project_u64_contract [
+    [entry [[context ptr] [index u64] [value u64]] [
+      [upper [[b ptr]] [off] [context [i128 '8']]]
+      [lower [[lo u64]] [load u64] [context]]
+      [limit [[hi u64]] [load u64] [b]]
+      [ordered [[valid bool]] [le] [lo hi]]
+    ] [check_entry if valid [test [context value lo hi]] [refuse [[u16 '3']]]]]
+    [test [[context ptr] [value u64] [lo u64] [hi u64]] [
+      [start [[after bool]] [le] [lo value]]
+      [end [[before bool]] [le] [value hi]]
+      [keep [[inside bool]] [and] [after before]]
+    ] [check_test if inside [transform [context value]] [skip []]]]
+    [skip [] [] [return_skip ret [[u16 '0'] [u64 '0'] [bool -]]]]
+    [transform [[context ptr] [value u64]] [
+      [factor_at [[a ptr]] [off] [context [i128 '16']]]
+      [term_at [[b ptr]] [off] [context [i128 '24']]]
+      [multiplier [[scale u64]] [load u64] [a]]
+      [offset [[shift u64]] [load u64] [b]]
+      [raw [[x u128]] [cast u128] [value]]
+      [factor [[k u128]] [cast u128] [scale]]
+      [constant [[d u128]] [cast u128] [shift]]
+      [multiply [[y u128]] [mul] [x k]]
+      [translate [[z u128]] [add] [y d]]
+      [width [[fits bool]] [le] [z [u128 '18446744073709551615']]]
+    ] [check_transform if fits [emit [z]] [refuse [[u16 '4']]]]]
+    [emit [[z u128]] [
+      [narrow [[result u64]] [cast u64] [z]]
+    ] [return_emit ret [[u16 '0'] result [bool +]]]]
+    [refuse [[detail u16]] [] [return_refuse ret [detail [u64 '0'] [bool -]]]]
+  ]]
+  [fn walk_reduce_u64 [ptr u64 u64 u64] [u16 u64 bool] walk_reduce_u64_contract [
+    [entry [[context ptr] [index u64] [value u64] [acc u64]] [
+      [room [[left u64]] [sub] [[u64 '18446744073709551615'] acc]]
+      [valid [[fits bool]] [le] [value left]]
+    ] [check_entry if fits [sum [context value acc]] [overflow []]]]
+    [sum [[context ptr] [value u64] [acc u64]] [
+      [read [[target u64]] [load u64] [context]]
+      [add_value [[next u64]] [add] [acc value]]
+      [continue [[more bool]] [lt] [next target]]
+    ] [return_sum ret [[u16 '0'] next more]]]
+    [overflow [] [] [return_overflow ret [[u16 '4'] [u64 '0'] [bool -]]]]
+  ]]
+])
