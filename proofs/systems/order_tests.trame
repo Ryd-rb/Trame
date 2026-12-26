@@ -17,7 +17,7 @@
   ]]
   [d_check linked 'missing transitive order argument']
  ]]
- [fn mt_incomplete_order v [dir:m source:m contract:m] [
+ [fn mt_incomplete v [dir:m source:m contract:m label:m job:m] [
   [let fake [d_sub mt_root 'subset']]
   [let prior [d_sub dir 'obligations']] [let out [d_sub fake 'obligations']]
   [d_clone [d_sub dir 'dependencies.trc'] [d_sub fake 'dependencies.trc'] nil]
@@ -32,7 +32,7 @@
   [let input [d_sub out 'problem.trc']] [let list [d_sub out 'goals.trc']]
   [d_save input [j_encode problem]] [d_save list bytes]
   [mt_stage 'subset-candidate' 'systems_candidate.exe' [os_arg 7] [t_triple input list [d_sub fake 'proof']] 0 -]
-  [let refused [mt_build 'omitted-class' 'windows-x64' source contract fake 4 +]]
+  [let refused [mt_invoke label [select [eq job nil] 'windows-x64' 'systems/1'] source contract fake 4 + job]]
   [d_check [j_field [d_record [d_sub refused 'logs/kernel.out']] 'status' 'checked'] 'subset did not have a real proof']
   [d_check [j_field [d_record [d_sub refused 'logs/check.err']] 'status' 'INVALID'] 'checker trusted an incomplete inventory']
  ]]
@@ -59,7 +59,7 @@
   [mt_warm warm]
   [x_match_members [d_sub median 'products/arithmetic'] [d_sub warm 'products/arithmetic']]
   [d_compare [d_sub median 'proof/derivation.trc'] [d_sub warm 'proof/derivation.trc']]
-  [mt_incomplete_order median source terms]
+  [mt_incomplete median source terms 'omitted-class' nil]
   [let min [mt_edit 'minimum.trc' terms '[rank 1]' '[rank 0]']]
   [let rank [mt_build 'wrong-rank' 'windows-x64' source min median 7 -]]
   [let invalid [mt_edit 'outside.trc' terms '[rank 1]' '[rank 3]']]
