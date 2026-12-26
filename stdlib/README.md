@@ -46,6 +46,9 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
 | [Indirect order](algorithms/INDIRECT.md) | Stable row indices, top k, rank, selection, validation and keyed lookup | [indirect](algorithms/indirect.trame) |
 | [Strided matrices](algorithms/MATRIX.md) | Validate views, transpose, broadcast, reverse axes and multiply by a vector with a checked prefix | [matrix](algorithms/matrix.trame) |
+| [Modern Hangul](text/HANGUL.md) | Split syllables, combine jamo and compose pairs without tables | [hangul](text/hangul.trame) |
+| [Grapheme boundaries](text/CLUSTER.md) | Unicode 17 extended rules over explicit property bytes, with streaming state | [cluster](text/cluster.trame) |
+| [Signed fractions](numbers/FRACTION.md) | Exact arithmetic with cancellation before final range checks | [fraction](numbers/fraction.trame) |
 | [Transfer preflight](devices/LOANS.md) | Check initialized ranges, loan conflicts, ticket order, cancellation and transferred prefixes | [loans](devices/loans.trame) |
 | [Compute sizing](devices/DISPATCH.md) | Check resource requirements and partition u64 domains into bounded direct launches | [dispatch](devices/dispatch.trame) |
 | [Procedure signatures](interfaces/SIGNATURE.md) | Inspect scalar types and named imports without loading code | [signature](interfaces/signature.trame) |
