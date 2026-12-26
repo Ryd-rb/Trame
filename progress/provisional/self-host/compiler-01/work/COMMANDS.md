@@ -54,8 +54,8 @@ tramec-native --print target-info --target linux-arm64-c/1
   product kind, feature baseline, runtime, limitation and available
   service class. These short labels summarize [TARGET.md](TARGET.md),
   [LINUX.md](LINUX.md) and [STREAM.md](STREAM.md); they are not user-selectable options.
-  `toolchain development` means the Windows development compiler runs
-  on this host. `none` makes no hosting claim. `checker external`
+  `toolchain development` identifies a development compiler profile
+  on Windows x64 or [Linux x64](LINUX-HOST.md), not a qualified installation. `none` makes no hosting claim. `checker external`
   requires the applicable separate route for the product and scope;
   it is not a verdict, full-coverage claim or promise that it is
   installed. `unavailable` means no independent route is selected.
@@ -83,6 +83,7 @@ different tool installation and keeps its original reader and pins.
 | [Closed Wasm32](WASM-CORE.md) | `wasm32-c/1` for core modules with no imports and fixed private memory. | [Private campaign](../../../../../bootstrap/verify/wasm.trc); not WASI, W1 or W2. |
 | [Snapshot index](SCAN.md) | `linux-x64-io/1`, `linux-arm64-io/1`, `windows-x64-io/1`: bounded byte scan and sorted flat file grants. | [Workloads](../../../../../bootstrap/verify/scans.trc); two clients, UTF-8, typed errors, raw prefixes. |
 | [Bounded stdin](STREAM.md) | `linux-x64-in/1`, `linux-arm64-in/1`, `windows-x64-in/1`: one borrowed byte stream, mode and decimal output. | [Workloads](../../../../../bootstrap/verify/streams.trc); ordered library, limits, refusals and raw output. |
+| [Linux x64 compiler host](LINUX-HOST.md) | `linux-x64-host/1` for explicitly granted file-service programs, including the native development compiler. | [Private probe](../../../../../bootstrap/verify/CROSS.md); use only an isolated working directory. |
 | [Closed Linux development](LINUX.md) | `linux-x64-c/1` or `linux-arm64-c/1` for one scalar module or an ordered descriptor. No installed product or independent verdict. | [Private producer group and explicit observations](../../../../../bootstrap/verify/CROSS.md); choose, bounds, faults, mutations and replays. |
 | Native bootstrap, driver, portable scalar VM | `windows-x64` for a single closed program or ordered modules. The pure compiler is [build_exe](driver.trame). | Full compiler, calendar, wide pairs, freight, recursion limit, overflow, forward or duplicated dependencies and tampered files. |
 | UM16 encoder, UM16 oracle and observation tools | `um16/1`, `encode-um16 SOURCE`, `run-um16 SOURCE K`, `observe SOURCE` or `observe IMAGE --binary` | All instructions, split, invalid registers and targets, hidden invalid steps, wrong image and complete result, tick and edge streams. |

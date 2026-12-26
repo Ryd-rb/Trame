@@ -36,6 +36,9 @@
   [import pe_headers procedure pe_headers_contract]
   [import pe_imports procedure pe_imports_contract]
   [import pe_import procedure pe_import_contract]
+  [import native_text procedure native_text_contract]
+  [import native_abi procedure native_abi_contract]
+  [import lh_adapter procedure lh_adapter_contract]
   [fn win_common [ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64] [u8 u64 u64] win_common_contract [
     [entry [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [cap u64] [joined ptr] [lim u64] [code ptr] [cw u64] [sites ptr] [sc u64] [origins ptr] [oc u64] [map ptr] [mc u64] [info ptr] [ic u64]] [
       [s0 [[room bool]] [le] [[u64 '56'] ic]]
@@ -2186,7 +2189,10 @@
   ]]
   [fn cross_process [ptr u64 ptr u64 ptr u64 ptr ptr u64 u64 u64] [u8 u64 u64] cross_process_contract [
     [entry [[c ptr] [words u64] [w ptr] [cap u64] [map ptr] [maps u64] [origins ptr] [q ptr] [length u64] [count u64] [id u64]] [
-      [s0 [[known bool]] [call is_cross] [id]]
+      [s0 [[supported bool]] [call is_cross] [id]]
+      [lh0 [[host bool]] [eq] [id [u64 '110']]]
+      [lh1 [[plain bool]] [inv] [host]]
+      [lh2 [[known bool]] [and] [supported plain]]
     ] [s1 if known [index [c words w cap map maps origins q length count id]] [fail [[u8 '231'] count id]]]]
     [index [[c ptr] [words u64] [w ptr] [cap u64] [map ptr] [maps u64] [origins ptr] [q ptr] [length u64] [count u64] [id u64]] [
       [s2 [[s u8] [at u64]] [call native_index] [c words w cap map maps]]
@@ -2211,6 +2217,150 @@
     [fail [[s u8] [part u64] [at u64]] [
     ] [s13 ret [s part at]]]
   ]]
+  [fn lh_declarations [ptr u64 ptr u64] [bool u64 u64 u64 u64] lh_declarations_contract [
+    [entry [[p ptr] [n u64] [w ptr] [root u64]] [
+      [s0 [[count u64]] [call get_word] [w [u64 '4']]]
+      [s1 [[valid bool]] [lt] [root count]]
+    ] [s2 if valid [next [p n w root count [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]] [bad [[u64 '0']]]]]
+    [next [[p ptr] [n u64] [w ptr] [root u64] [count u64] [i u64] [service u64] [player u64] [submit u64]] [
+      [s3 [[more bool]] [lt] [i count]]
+    ] [s4 if more [read [p n w root count i service player submit]] [finish [root service player submit]]]]
+    [read [[p ptr] [n u64] [w ptr] [root u64] [count u64] [i u64] [service u64] [player u64] [submit u64]] [
+      [s5 [[tag u128]] [call role_tag] [p n w i]]
+      [s6 [[entry bool]] [eq] [i root]]
+      [s7 [[build bool]] [eq] [tag [u128 '232989613925605261076823']]]
+      [s8 [[plain bool]] [inv] [build]]
+      [s9 [[bound bool]] [select] [entry build plain]]
+      [s10 [[files bool]] [eq] [tag [u128 '232990692822438055405911']]]
+      [s11 [[client bool]] [eq] [tag [u128 '59645636455836399885510999']]]
+      [s12 [[request bool]] [eq] [tag [u128 '15269283024931222082076698967']]]
+      [s13 [[screen bool]] [eq] [tag [u128 '59645598919450609784351063']]]
+      [s14 [[reply bool]] [eq] [tag [u128 '59645636097792571851303255']]]
+      [s15 [[fold bool]] [eq] [tag [u128 '59645617364813516836204358']]]
+      [s16 [[scan bool]] [eq] [tag [u128 '59645617364813517003252563']]]
+      [s17 [[a bool]] [or] [client request]]
+      [s18 [[b bool]] [or] [fold scan]]
+      [s19 [[denied bool]] [or] [a b]]
+      [s20 [[clear bool]] [inv] [denied]]
+      [s21 [[unique bool]] [and] [bound clear]]
+      [s22 [[x bool]] [lt] [[u64 '0'] service]]
+      [s23 [[y bool]] [lt] [[u64 '0'] player]]
+      [s24 [[z bool]] [lt] [[u64 '0'] submit]]
+      [s25 [[d bool]] [and] [files x]]
+      [s26 [[e bool]] [and] [screen y]]
+      [s27 [[f bool]] [and] [reply z]]
+      [s28 [[dup bool]] [or] [d e]]
+      [s29 [[seen bool]] [or] [dup f]]
+      [s30 [[fresh bool]] [inv] [seen]]
+      [s31 [[ok bool]] [and] [fresh unique]]
+      [s32 [[j u64]] [add] [i [u64 '1']]]
+      [s33 [[u u64]] [select] [files j service]]
+      [s34 [[v u64]] [select] [screen j player]]
+      [s35 [[r u64]] [select] [reply j submit]]
+    ] [s36 if ok [next [p n w root count j u v r]] [bad [i]]]]
+    [finish [[root u64] [service u64] [player u64] [submit u64]] [
+      [s37 [[present bool]] [lt] [[u64 '0'] service]]
+      [s38 [[main bool]] [lt] [[u64 '0'] player]]
+      [s39 [[peer bool]] [lt] [[u64 '0'] submit]]
+      [s40 [[absent bool]] [inv] [peer]]
+      [s41 [[pair bool]] [select] [main peer absent]]
+      [s42 [[ok bool]] [and] [present pair]]
+      [s43 [[a u64]] [subw] [player [u64 '1']]]
+      [s44 [[b u64]] [subw] [submit [u64 '1']]]
+      [s45 [[i u64]] [select] [main a b]]
+      [s46 [[j u64]] [select] [pair root i]]
+    ] [s47 ret [ok j service player submit]]]
+    [bad [[i u64]] [
+    ] [s48 ret [[bool -] i [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn lh_inert [ptr ptr u64 u64 u64] [bool] lh_inert_contract [
+    [entry [[c ptr] [w ptr] [ordinal u64] [size u64] [result u64]] [
+      [s0 [[f u64]] [sub] [ordinal [u64 '1']]]
+      [s1 [[start u64]] [call nget] [w [u64 '0'] f]]
+    ] [s2 go [arg [c start size result]]]]
+    [arg [[c ptr] [pos u64] [left u64] [result u64]] [
+      [s3 [[word u64]] [call get_word] [c pos]]
+      [s4 [[inputs bool]] [lt] [[u64 '0'] left]]
+      [s5 [[v u64]] [select] [inputs [u64 '2'] [u64 '0']]]
+      [s6 [[ok bool]] [eq] [word v]]
+      [s7 [[next u64]] [add] [pos [u64 '1']]]
+    ] [s8 if ok [step [c next left result inputs]] [bad []]]]
+    [step [[c ptr] [next u64] [left u64] [result u64] [inputs bool]] [
+      [s9 [[remaining u64]] [subw] [left [u64 '1']]]
+    ] [s10 if inputs [arg [c next remaining result]] [output [c next result]]]]
+    [output [[c ptr] [pos u64] [result u64]] [
+      [s11 [[v u64]] [call get_word] [c pos]]
+      [s12 [[ok bool]] [eq] [v result]]
+      [s13 [[j u64]] [add] [pos [u64 '1']]]
+    ] [s14 if ok [check [c j]] [bad []]]]
+    [check [[c ptr] [j u64]] [
+      [s15 [[end u64]] [call get_word] [c j]]
+      [s16 [[ok bool]] [eq] [end [u64 '0']]]
+    ] [s17 ret [ok]]]
+    [bad [] [
+    ] [s18 ret [[bool -]]]]
+  ]]
+  [fn lh_build [ptr u64 ptr u64 ptr ptr u64 ptr ptr u64 u64] [u8 u64 u64] lh_build_contract [
+    [entry [[p ptr] [n u64] [c ptr] [words u64] [w ptr] [map ptr] [maps u64] [origins ptr] [q ptr] [cap u64] [count u64]] [
+      [s0 [[root u64]] [call get_word] [c [u64 '1']]]
+      [s1 [[ok bool] [at u64] [service u64] [player u64] [submit u64]] [call lh_declarations] [p n w root]]
+    ] [s2 if ok [index [c words w map maps origins q cap count root service player submit]] [deny [origins at]]]]
+    [index [[c ptr] [words u64] [w ptr] [map ptr] [maps u64] [origins ptr] [q ptr] [cap u64] [count u64] [root u64] [service u64] [player u64] [submit u64]] [
+      [s3 [[s u8] [at u64]] [call native_index] [c words w [u64 '12583104'] map maps]]
+      [s4 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s5 if ok [shapes [c words w map origins q cap count root service player submit]] [fail [s count at]]]]
+    [shapes [[c ptr] [words u64] [w ptr] [map ptr] [origins ptr] [q ptr] [cap u64] [count u64] [root u64] [service u64] [player u64] [submit u64]] [
+      [s6 [[s u8] [at u64]] [call native_shapes] [c words w map]]
+      [s7 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s8 if ok [tags [c w map origins q cap count root service player submit]] [fail [s count at]]]]
+    [tags [[c ptr] [w ptr] [map ptr] [origins ptr] [q ptr] [cap u64] [count u64] [root u64] [service u64] [player u64] [submit u64]] [
+      [s9 [[none bool]] [eq] [player [u64 '0']]]
+    ] [s10 if none [abi [c w map origins q cap count root service]] [inert [c w map origins q cap count root service player submit]]]]
+    [inert [[c ptr] [w ptr] [map ptr] [origins ptr] [q ptr] [cap u64] [count u64] [root u64] [service u64] [player u64] [submit u64]] [
+      [s11 [[a bool]] [call lh_inert] [c w player [u64 '3'] [u64 '5']]]
+      [s12 [[b bool]] [call lh_inert] [c w submit [u64 '1'] [u64 '6']]]
+      [s13 [[ok bool]] [and] [a b]]
+      [s14 [[which u64]] [select] [a submit player]]
+      [s15 [[at u64]] [sub] [which [u64 '1']]]
+    ] [s16 if ok [abi [c w map origins q cap count root service]] [deny [origins at]]]]
+    [abi [[c ptr] [w ptr] [map ptr] [origins ptr] [q ptr] [cap u64] [count u64] [root u64] [service u64]] [
+      [s17 [[builder u64]] [add] [root [u64 '1']]]
+      [s18 [[s u8] [value u64]] [call native_abi] [c w builder service]]
+      [s19 [[ok bool]] [eq] [s [u8 '0']]]
+      [s20 [[f u64]] [sub] [service [u64 '1']]]
+      [s21 [[start u64]] [call nget] [w [u64 '0'] f]]
+      [s22 [[bad_service bool]] [eq] [start value]]
+      [s23 [[bad u64]] [select] [bad_service f root]]
+    ] [s24 if ok [measure [c w map q cap count root service]] [deny [origins bad]]]]
+    [measure [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [count u64] [root u64] [service u64]] [
+      [s25 [[s u8] [end u64]] [call native_text] [c w map q [u64 '0']]]
+      [s26 [[room bool] [file u64]] [call elf_bounds] [end cap]]
+      [s27 [[body bool]] [lt] [[u64 '20480'] end]]
+      [s28 [[fits bool]] [and] [room body]]
+      [s29 [[success bool]] [eq] [s [u8 '0']]]
+      [s30 [[ok bool]] [and] [fits success]]
+    ] [s31 if ok [emit [c w map q file end count root service]] [fail [[u8 '76'] count file]]]]
+    [emit [[c ptr] [w ptr] [map ptr] [q ptr] [file u64] [end u64] [count u64] [root u64] [service u64]] [
+      [s32 [] [call elf_header] [q file end [u64 '62']]]
+      [s33 [[ok bool]] [call lh_adapter] [w map q file root service]]
+    ] [s34 if ok [write [c w map q file end count]] [fail [[u8 '77'] count [u64 '0']]]]]
+    [write [[c ptr] [w ptr] [map ptr] [q ptr] [file u64] [end u64] [count u64]] [
+      [s35 [[s u8] [actual u64]] [call native_text] [c w map q file]]
+      [s36 [[ok bool]] [eq] [s [u8 '0']]]
+      [s37 [[same bool]] [eq] [end actual]]
+      [s38 [[valid bool]] [and] [ok same]]
+    ] [s39 if valid [success [count file]] [fail [[u8 '74'] count actual]]]]
+    [success [[count u64] [file u64]] [
+    ] [s40 ret [[u8 '0'] count file]]]
+    [deny [[origins ptr] [i u64]] [
+      [s41 [[k u64]] [mul] [i [u64 '4']]]
+      [s42 [[j u64]] [add] [k [u64 '1']]]
+      [s43 [[part u64]] [call get_word] [origins k]]
+      [s44 [[at u64]] [call get_word] [origins j]]
+    ] [s45 ret [[u8 '233'] part at]]]
+    [fail [[s u8] [part u64] [at u64]] [
+    ] [s46 ret [s part at]]]
+  ]]
   [fn build_cross [ptr u64 ptr u64 ptr ptr ptr ptr ptr ptr ptr u64 ptr u64] [u8 u64 u64] build_cross_contract [
     [entry [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [ec u64] [info ptr] [id u64]] [
       [s0 [[known bool]] [call is_cross] [id]]
@@ -2225,6 +2375,13 @@
     [roles [[count u64] [w ptr] [joined ptr] [code ptr] [origins ptr] [map ptr] [maps u64] [exe ptr] [ec u64] [info ptr] [id u64]] [
       [s5 [[size u64]] [call get_word] [info [u64 '0']]]
       [s6 [[words u64]] [call get_word] [info [u64 '1']]]
+      [lh0 [[host bool]] [eq] [id [u64 '110']]]
+    ] [lh1 if host [host [count w joined size code words origins map maps exe ec info id]] [portable [count w joined size code words origins map maps exe ec info id]]]]
+    [host [[count u64] [w ptr] [joined ptr] [size u64] [code ptr] [words u64] [origins ptr] [map ptr] [maps u64] [exe ptr] [ec u64] [info ptr] [id u64]] [
+      [lh2 [[s u8] [part u64] [length u64]] [call lh_build] [joined size code words w map maps origins exe ec count]]
+      [lh3 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [lh4 if ok [publish [count info length id]] [fail [s part length]]]]
+    [portable [[count u64] [w ptr] [joined ptr] [size u64] [code ptr] [words u64] [origins ptr] [map ptr] [maps u64] [exe ptr] [ec u64] [info ptr] [id u64]] [
       [s7 [[s u8] [part u64] [at u64]] [call cross_roles] [joined size w origins]]
       [s8 [[ok bool]] [eq] [s [u8 '0']]]
     ] [s9 if ok [service [count w joined size code words origins map maps exe ec info id]] [fail [s part at]]]]

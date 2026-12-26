@@ -3,7 +3,7 @@
 [Plan](cross.trc) · [producer contract](../../progress/provisional/self-host/compiler-01/work/LINUX.md) · [qualification gates](../../progress/CROSS-COMPILATION.md#7-evidence-failure-behavior-and-qualification)
 
 This group is private development evidence. No independent Linux verifier,
-full instruction model, release, installer, service export or native host
+full instruction model, release, installer, service export or qualified host
 claim is selected. Normal build and replay do **not** execute an ELF.
 Both `linux-x64-c/1` (40) and `linux-arm64-c/1` (41) are experimental. Do not select the
 finite `x86-64/1` region to make a process.
@@ -337,3 +337,13 @@ No L5 native Wasm profile.
 
 Record engine versions separately. Neither layer is an independent
 instruction proof, native code audit or application approval.
+
+## Native Linux x64 host probe
+
+[Host ABI](../../progress/provisional/self-host/compiler-01/work/LINUX-HOST.md)
+(110) is separate from the closed-application receipts. Check target
+discovery, named originals, exact ELF headers and zero padding, return
+sites, the shared Windows x64 body and map, fresh check, replay and C0
+repeat. Reject foreign, missing, duplicate and malformed roles, closed
+selection and stale binding. Collection recomputes `cross/host.trc`.
+A matching probe is not a native self-build or an independent verdict.

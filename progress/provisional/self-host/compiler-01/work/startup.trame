@@ -53,6 +53,26 @@
       [bound [[ok bool]] [le] [end [u64 '18656']]]
     ] [done ret [ok]]]
   ]]
+  [fn native_loans [ptr u64 u64] [u64] native_loans_contract [
+    [entry [[q ptr] [cap u64] [pos u64]] [
+      [s13 [[a u64]] [call xbytes] [q cap pos [u128 '1936716'] [u64 '3']]]
+      [s14 [[b u64]] [call xrel] [q cap a [u64 '6144']]]
+      [s15 [[loop u64]] [call xbytes] [q cap b [u128 '234691583798723710281'] [u64 '12']]]
+      [s16 [[c u64]] [call xbytes] [q cap loop [u128 '22139141943879025730977466220251969'] [u64 '15']]]
+      [s17 [[d u64]] [call xbytes] [q cap c [u128 '42908331825785121783281973096721224'] [u64 '15']]]
+      [s18 [[e u64]] [call xbytes] [q cap d [u128 '14555370952592042824'] [u64 '8']]]
+      [s19 [[f u64]] [call xbranch] [q cap e [u64 '34063'] loop]]
+    ] [s20 ret [f]]]
+  ]]
+  [fn native_service [ptr u64 u64] [bool] native_service_contract [
+    [entry [[q ptr] [cap u64] [shell u64]] [
+      [s30 [[args u64]] [call xbytes] [q cap [u64 '9216'] [u128 '62266893296453060790224129357'] [u64 '12']]]
+      [s31 [[n u64]] [call xbytes] [q cap args [u128 '1027959003032049757566764892209'] [u64 '13']]]
+      [s32 [[o u64]] [call xbranch] [q cap n [u64 '34063'] args]]
+      [s33 [[last u64]] [call win_root] [q cap o shell [u64 '9728']]]
+      [s34 [[room bool]] [le] [last [u64 '9728']]]
+    ] [s35 ret [room]]]
+  ]]
   [fn win_setup [ptr u64 u64 u64 u64] [bool] win_setup_contract [
     [entry [[q ptr] [cap u64] [file u64] [entry u64] [shell u64]] [
       [s0 [[a u64]] [call xbytes] [q cap [u64 '8192'] [u128 '139467756347335432859618122690280707411'] [u64 '16']]]
@@ -92,13 +112,7 @@
       [s11 [[ok bool]] [le] [end [u64 '9216']]]
     ] [s12 ret [ok]]]
     [files [[q ptr] [cap u64] [pos u64] [shell u64]] [
-      [s13 [[a u64]] [call xbytes] [q cap pos [u128 '1936716'] [u64 '3']]]
-      [s14 [[b u64]] [call xrel] [q cap a [u64 '6144']]]
-      [s15 [[loop u64]] [call xbytes] [q cap b [u128 '234691583798723710281'] [u64 '12']]]
-      [s16 [[c u64]] [call xbytes] [q cap loop [u128 '22139141943879025730977466220251969'] [u64 '15']]]
-      [s17 [[d u64]] [call xbytes] [q cap c [u128 '42908331825785121783281973096721224'] [u64 '15']]]
-      [s18 [[e u64]] [call xbytes] [q cap d [u128 '14555370952592042824'] [u64 '8']]]
-      [s19 [[f u64]] [call xbranch] [q cap e [u64 '34063'] loop]]
+      [s13 [[f u64]] [call native_loans] [q cap pos]]
       [touch0 [[touch0 u64]] [call xbytes] [q cap f [u128 '907598255170635461805897'] [u64 '10']]]
       [touch1 [[touch1 u64]] [call xbytes] [q cap touch0 [u128 '2614530003022086018495830001985'] [u64 '14']]]
       [touch2 [[h u64]] [call xbytes] [q cap touch1 [u128 '2624433523336369088251533166913'] [u64 '14']]]
@@ -110,15 +124,11 @@
       [s27 [[m u64]] [call xbranch] [q cap l [u64 '34063'] cmd]]
       [s28 [[end u64]] [call xbranch] [q cap m [u64 '233'] [u64 '12064']]]
       [s29 [[safe bool]] [le] [end [u64 '9216']]]
-      [s30 [[args u64]] [call xbytes] [q cap [u64 '9216'] [u128 '62266893296453060790224129357'] [u64 '12']]]
-      [s31 [[n u64]] [call xbytes] [q cap args [u128 '1027959003032049757566764892209'] [u64 '13']]]
-      [s32 [[o u64]] [call xbranch] [q cap n [u64 '34063'] args]]
-      [s33 [[last u64]] [call win_root] [q cap o shell [u64 '9728']]]
-      [s34 [[room bool]] [le] [last [u64 '9728']]]
+      [s30 [[room bool]] [call native_service] [q cap shell]]
       [s35 [[ok bool]] [and] [safe room]]
     ] [s36 ret [ok]]]
   ]]
-  [fn win_events [ptr u64] [bool] win_events_contract [
+  [fn native_trace [ptr u64] [u64 u64] native_trace_contract [
     [entry [[q ptr] [cap u64]] [
       [s0 [[a u64]] [call xbytes] [q cap [u64 '16384'] [u128 '88269048931404065896868555839537992'] [u64 '16']]]
       [s1 [[flush u64]] [call xbytes] [q cap a [u128 '9515824537673922945'] [u64 '8']]]
@@ -133,6 +143,11 @@
       [s10 [[done u64]] [call xbytes] [q cap g [u128 '10304303477541170992943003568453'] [u64 '13']]]
       [s11 [[h u64]] [add] [done [u64 '4']]]
       [s12 [] [call xpatch] [q cap flush h]]
+    ] [s13 ret [done h]]]
+  ]]
+  [fn win_events [ptr u64] [bool] win_events_contract [
+    [entry [[q ptr] [cap u64]] [
+      [s0 [[done u64] [h u64]] [call native_trace] [q cap]]
       [s13 [[i u64]] [call xbytes] [q cap h [u128 '63991419142404948758928749515852712777'] [u64 '16']]]
       [s14 [[j u64]] [call xbytes] [q cap i [u128 '138047440712'] [u64 '9']]]
       [s15 [[k u64]] [call win_api] [q cap j [u64 '2']]]
@@ -150,6 +165,21 @@
       [s27 [[ok bool]] [le] [end [u64 '20480']]]
     ] [s28 ret [ok]]]
   ]]
+  [fn native_faults [ptr u64 bool] [bool] native_faults_contract [
+    [entry [[q ptr] [cap u64] [valid bool]] [
+    ] [s0 go [fault [q cap valid [u64 '1']]]]]
+    [fault [[q ptr] [cap u64] [valid bool] [i u64]] [
+      [s16 [[k u64]] [mul] [i [u64 '16']]]
+      [s17 [[pos u64]] [add] [k [u64 '12288']]]
+      [s18 [[a u64]] [call xbytes] [q cap pos [u128 '184'] [u64 '1']]]
+      [s19 [[b u64]] [call xnum] [q cap a i [u64 '4']]]
+      [s20 [[c u64]] [call xbranch] [q cap b [u64 '233'] [u64 '12544']]]
+      [s21 [[j u64]] [add] [i [u64 '1']]]
+      [s22 [[more bool]] [le] [j [u64 '12']]]
+    ] [s23 if more [fault [q cap valid j]] [done [valid]]]]
+    [done [[valid bool]] [
+    ] [s24 ret [valid]]]
+  ]]
   [fn win_start [ptr u64 u64 u64 u64 bool] [bool] win_start_contract [
     [entry [[q ptr] [cap u64] [file u64] [entry u64] [shell u64] [void bool]] [
       [s0 [[setup bool]] [call win_setup] [q cap file entry shell]]
@@ -163,23 +193,15 @@
       [s7 [[len u64]] [select] [void [u64 '2'] [u64 '4']]]
       [s8 [[a u64]] [call xnum] [q cap [u64 '12032'] code len]]
       [s9 [[b u64]] [call xbranch] [q cap a [u64 '233'] [u64 '12048']]]
-    ] [s10 go [fault [q cap valid [u64 '1']]]]]
+    ] [s10 go [emit [q cap valid]]]]
     [files [[q ptr] [cap u64] [valid bool]] [
       [s11 [[d u64]] [call xbytes] [q cap [u64 '12064'] [u128 '697'] [u64 '5']]]
       [s12 [[e u64]] [call xbranch] [q cap d [u64 '233'] [u64 '12048']]]
       [s13 [[f u64]] [call xbytes] [q cap [u64 '12080'] [u128 '1721'] [u64 '5']]]
       [s14 [[g u64]] [call xbranch] [q cap f [u64 '233'] [u64 '12048']]]
-    ] [s15 go [fault [q cap valid [u64 '1']]]]]
-    [fault [[q ptr] [cap u64] [valid bool] [i u64]] [
-      [s16 [[k u64]] [mul] [i [u64 '16']]]
-      [s17 [[pos u64]] [add] [k [u64 '12288']]]
-      [s18 [[a u64]] [call xbytes] [q cap pos [u128 '184'] [u64 '1']]]
-      [s19 [[b u64]] [call xnum] [q cap a i [u64 '4']]]
-      [s20 [[c u64]] [call xbranch] [q cap b [u64 '233'] [u64 '12544']]]
-      [s21 [[j u64]] [add] [i [u64 '1']]]
-      [s22 [[more bool]] [le] [j [u64 '12']]]
-    ] [s23 if more [fault [q cap valid j]] [done [valid]]]]
-    [done [[valid bool]] [
-    ] [s24 ret [valid]]]
+    ] [s15 go [emit [q cap valid]]]]
+    [emit [[q ptr] [cap u64] [valid bool]] [
+      [s16 [[ok bool]] [call native_faults] [q cap valid]]
+    ] [s17 ret [ok]]]
   ]]
 ])

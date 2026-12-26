@@ -158,7 +158,12 @@
     ] [s75 if m [apple []] [core [id]]]]
     [core [[id u64]] [
       [wc0 [[w bool]] [eq] [id [u64 '90']]]
-    ] [wc1 if w [coreInfo []] [bad []]]]
+    ] [wc1 if w [coreInfo []] [service [id]]]]
+    [service [[id u64]] [
+      [lh0 [[host bool]] [eq] [id [u64 '110']]]
+    ] [lh1 if host [fileInfo []] [bad []]]]
+    [fileInfo [] [
+    ] [lh2 ret [[u128 '224250981477'] [u128 '912405979489486911608'] [u128 '139505428113619966885783916'] [u128 '30175192339935080'] [u128 '2128683900659483047779']]]]
     [coreInfo [] [
     ] [wc2 ret [[u128 '122613688867407260430852471'] [u128 '1003201043222969298277794242060663'] [u128 '9147277294079709736363990478181'] [u128 '2174354458870730267815748901497955'] [u128 '1701736302']]]]
     [apple [] [
@@ -197,7 +202,9 @@
       [s7 [[win bool]] [eq] [id [u64 '0']]]
       [s8 [[dev bool]] [call is_cross] [id]]
       [s9 [[checker u128]] [select] [dev [u128 '122613338162248478347062901'] [u128 '7809644666444609637']]]
-      [s10 [[tool u128]] [select] [win [u128 '140756726395489548779283812'] [u128 '1701736302']]]
+      [lh0 [[host bool]] [eq] [id [u64 '110']]]
+      [lh1 [[compiler bool]] [or] [win host]]
+      [s10 [[tool u128]] [select] [compiler [u128 '140756726395489548779283812'] [u128 '1701736302']]]
       [s11 [[a u64]] [call text_put] [out [u64 '0'] [u128 '10041816797697741203684995361']]]
       [s12 [[b u64]] [call text_put] [out a checker]]
       [s13 [[c u64]] [call text_put] [out b [u128 '153244413054593131701792']]]
@@ -266,7 +273,8 @@
       [s7 [[name u128]] [call target_label] [id]]
       [s8 [[a u64]] [call text_put] [out pos sep]]
       [s9 [[b u64]] [call text_put] [out a name]]
-      [s10 [[last bool]] [eq] [id [u64 '90']]]
+      [s10 [[last bool]] [eq] [id [u64 '110']]]
+      [lh0 [[host bool]] [eq] [id [u64 '90']]]
       [wc0 [[wasm bool]] [eq] [id [u64 '80']]]
       [s11 [[apple bool]] [eq] [id [u64 '70']]]
       [s12 [[winarm bool]] [eq] [id [u64 '62']]]
@@ -279,7 +287,8 @@
       [s19 [[x u64]] [select] [jump [u64 '40'] r]]
       [s20 [[w u64]] [select] [winarm [u64 '70'] x]]
       [s21 [[m u64]] [select] [apple [u64 '80'] w]]
-      [wc1 [[j u64]] [select] [wasm [u64 '90'] m]]
+      [wc1 [[module u64]] [select] [wasm [u64 '90'] m]]
+      [lh1 [[j u64]] [select] [host [u64 '110'] module]]
     ] [s22 if last [done [ctl out b]] [next [ctl out b j]]]]
     [done [[ctl ptr] [out ptr] [pos u64]] [
       [s23 [[length u64]] [call text_put] [out pos [u128 '665949']]]
@@ -307,7 +316,10 @@
       [s10 [[a u64]] [call text_put] [out [u64 '0'] [u128 '39235217960344544291598625']]]
       [s11 [[b u64]] [call text_put] [out a [u128 '2550523335375141897636524683892']]]
       [s12 [[c u64]] [call text_put] [out b [u128 '2334391181807415920']]]
-      [s13 [[d u128]] [call target_text] [[u64 '0']]]
+      [s13 [[windows u128]] [call target_text] [[u64 '0']]]
+      [lh0 [[runtime u64]] [call get_word] [ctl [u64 '8191']]]
+      [lh1 [[linux bool]] [eq] [runtime [u64 '110']]]
+      [lh2 [[d u128]] [select] [linux [u128 '65378571651043505250052062520108018028'] windows]]
       [s14 [[e u64]] [call text_put] [out c d]]
       [s15 [[length u64]] [call text_put] [out e [u128 '2601']]]
       [s16 [[r u64] [s u64] [t u64] [u u64]] [call target_response] [ctl [u64 '0'] length]]
@@ -433,7 +445,9 @@
     [apple [[ctl ptr] [file ptr] [n u64]] [
       [s27 [[match bool]] [call dev_matches] [ctl file n [u64 '80']]]
       [wc0 [[wasm bool]] [call dev_matches] [ctl file n [u64 '90']]]
-      [wc1 [[extra u64]] [select] [wasm [u64 '90'] [u64 '255']]]
+      [lh0 [[host bool]] [call dev_matches] [ctl file n [u64 '110']]]
+      [lh1 [[rest u64]] [select] [host [u64 '110'] [u64 '255']]]
+      [wc1 [[extra u64]] [select] [wasm [u64 '90'] rest]]
       [s28 [[id u64]] [select] [match [u64 '80'] extra]]
     ] [s29 ret [id]]]
   ]]
