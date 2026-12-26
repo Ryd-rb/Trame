@@ -1,0 +1,74 @@
+!s2 (name PCGuardedCases decls [
+ [fn pg_bad_parent v [c:m parent:m role:m damaged:m] [
+  [let row [pco_find c parent role]] [let old [getm row 2]] [putm row 2 damaged] [let caught [r_refs c 1]] [let ignored [attempt [pg_extract c parent] caught]] [putm row 2 old]
+  [ss_need c [ne [getm caught 0] nil] 'changed/malformed parent goal accepted'] [ret]
+ ]]
+ [fn pg_bad_goal v [c:m model:m k raw:m] [
+  [let caught [r_refs c 1]] [attempt [pg_check c model k raw] caught] [ss_need c [ne [getm caught 0] nil] 'weakened/changed guarded goal accepted'] [ret]
+ ]]
+ [fn pg_case_terms v [c:m parent:m] [
+  [let model [pg_extract c parent]] [let split [getm model 0]] [let ids [r_map c 16]]
+  [for k 0 8 [
+   [ss_need c [r_map_insert c ids [pg_id c k] k] 'duplicate guarded ID'] [let seq [pg_sequent c model k]] [pg_check c model k seq]
+   [let bits [r_refvec_get c [getm model 4] k]] [ss_need c [eq [len bits] 3] 'cover path depth changed']
+   [for j 0 3 [[ss_need c [eq [get8 bits j] [add 48 [and [lsr k [sub 2 j]] 1]]] 'cover path order changed']]]
+   [pg_bad_goal c model k [pco_restore c split [getm split 2]]]
+   [pg_bad_goal c model k [pco_restore c split [hp_imp c [r_refvec_get c [getm model 1] k] [r_refvec_get c [getm split 3] 10]]]]
+  ]] [r_map_drop ids]
+  [let h [getm split 1]] [let changed_h [r_concat c [r_bytes_copy c h 0 [sub [len h] 1]] ' +]']]
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '['] [ss_text c out [getm split 0]] [ss_space c out] [ss_text c out changed_h] [ss_space c out]
+  [ss_text c out [hp_imp c [r_refvec_get c [getm model 1] 0] [getm split 2]]] [ss_text c out ']'] [pg_bad_goal c model 0 [r_buffer_finish c out]]
+  [let guards [getm model 1]] [let old [r_refvec_get c guards 0]] [r_refvec_set c guards 0 [r_refvec_get c guards 1]]
+  [let caught [r_refs c 1]] [let ignored [attempt [pg_sequent c model 0] caught]] [r_refvec_set c guards 0 old] [ss_need c [ne [getm caught 0] nil] 'swapped cached guard accepted']
+  [pg_bad_parent c parent 'goals-3' [getm [pco_find c parent 'goals-4'] 2]]
+  [pg_bad_parent c parent 'goals-3' '!1 []'] [pg_bad_parent c parent 'goals-14' '!1 [[wrong [[] [] +]]]']
+  [let duplicated [r_refvec c 8 8]] [for k 0 8 [[r_refvec_push c duplicated [r_refvec_get c [getm model 3] [select [eq k 7] 6 k]]]]]
+  [let cover_seq [pco_restore c split [si_join c 'or' duplicated 0 8]]]
+  [let bad_cover [r_concat c '!1 [' [r_concat c [hc_root c [ps_id 14] cover_seq] ']']]]
+  [pg_bad_parent c parent 'goals-14' bad_cover]
+  [let reduction [ps_reduction c [ps_inputs c] 0]] [let reduced [pco_restore c split reduction]] [pg_bad_goal c model 0 reduced]
+  [let target [ps_inputs c]]
+  [for pair 0 4 [
+   [let index [add 1 [mul pair 2]]] [let saved [r_refvec_get c target index]] [r_refvec_set c target index [r_refvec_get c target [add index 1]]] [r_refvec_set c target [add index 1] saved]
+  ]]
+  [pg_bad_goal c model 5 [pco_restore c split [hp_imp c [ps_guard c target 5] [getm split 2]]]]
+  [pg_bad_goal c model 0 [pco_restore c split [hp_imp c [r_refvec_get c [getm model 1] 0] '[all Nat [eq [v 16] [v 16]]]']]]
+  [let unknown [r_refs c 1]] [let extra [attempt [pg_sequent c model 8] unknown]] [ss_need c [ne [getm unknown 0] nil] 'ninth case accepted']
+  [for k 0 8 [[pg_check c model k [pg_sequent c model k]]]] [ret]
+ ]]
+ [fn pg_problem_check v [c:m a:m parent:m k raw:m] [
+  [let p [r_parse_data c raw 0]] [let root [r_root p]] [r_arity p root 118]
+  [for i 0 117 [
+   [let row nil] [let role nil]
+   [if [lt i 111] [[set row [r_refvec_get c parent i]] [set role [r_concat c 'p138-' [getm row 0]]]] [
+    [set row [r_refvec_get c a [sub i 111]]] [set role [getm row 0]]
+   ]]
+   [let out [r_buffer c 128 4194304]] [ss_problem_row c out role [getm row 2]] [r_compare_bytes c [r_buffer_finish c out] [hi_bytes c p [r_child p root i]] 'independently recomputed ordered reference']
+  ]]
+  [let out [r_buffer c 128 4194304]] [ss_problem_row c out 'goals' [getm [r_refvec_get c a [add 6 [mul k 2]]] 2]]
+  [r_compare_bytes c [r_buffer_finish c out] [hi_bytes c p [r_child p root 117]] 'exact goals last'] [r_compare_bytes c raw [r_canonical_document c p] 'canonical bare problem'] [r_parser_drop p] [ret]
+ ]]
+ [fn pg_cases v [c:m] [
+  [ss_need c [either [eq [os_argc] 1] [eq [os_argc] 3]] 'usage: pc_guarded_cases OR pc_guarded_cases CODE P138_DIR']
+  [let frozen [r_read_frozen c 'compiler.trc']] [r_compare_bytes c ss_manifest_pin [r_sha256_hex c [getm frozen 2]] 'original frozen compiler manifest'] [let code [getm [getm frozen 3] 8]]
+  [if [eq [os_argc] 3] [[set code [r_file_read c [os_arg 1] 4194304]]]] [let model [hp_model c frozen code]] [let parent [r_refvec c 16 16]]
+  [for k 0 20 [
+   [if [either [eq k 0] [either [eq k 14] [both [ge k 3] [le k 10]]]] [
+    [let role [ss_id c 'goals-' k]] [ss_art c parent role [r_concat c role '.trc'] [r_concat c '!1 [' [r_concat c [hc_root c [ps_id k] [ps_sequent c model k]] ']']]]
+   ]]
+  ]] [pg_case_terms c parent]
+  [let truncated [r_bytes_copy c code 0 [sub [len code] 8]]] [let eof [r_refs c 1]] [let bad [attempt [hp_model c frozen truncated] eof]] [ss_need c [ne [getm eof 0] nil] 'incomplete CODE accepted']
+  [if [eq [os_argc] 3] [
+   [let full [pco_parent_read c frozen code '' [os_arg 2]]] [pg_case_terms c full] [let a [pg_bundle c full [pg_dependencies c ''] 'public-inert-control-tool']]
+   [ss_need c [eq [r_refvec_len a] 23] 'guarded own artifact count']
+   [for k 0 8 [
+    [let gi [add 6 [mul k 2]]] [let goals [getm [r_refvec_get c a gi] 2]] [let p [r_parse_data c goals 0]] [r_arity p [r_root p] 1]
+    [let pair [r_child p [r_root p] 0]] [r_arity p pair 2] [r_compare_bytes c [pg_id c k] [r_text p [r_child p pair 0]] 'exact singleton ID'] [r_parser_drop p]
+    [let raw [getm [r_refvec_get c a [add gi 1]] 2]] [pg_problem_check c a full k raw]
+    [let damaged [r_bytes_copy c raw 0 [len raw]]] [put8 damaged [sub [len damaged] 1] 41] [let caught [r_refs c 1]] [attempt [pg_problem_check c a full k damaged] caught] [ss_need c [ne [getm caught 0] nil] 'malformed problem accepted']
+   ]]
+  ]]
+  [r_write_text c 1 '!1 (format trame.pc-guarded-cases/1 original-parent-s0 open status completed)'] [ss_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+ [fn main u64 [] [[let c [r_context 0]] [let caught [r_refs c 1]] [attempt [pg_cases c] caught] [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]] [return 0]]]
+])
