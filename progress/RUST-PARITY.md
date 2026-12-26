@@ -366,8 +366,10 @@ with incremental edits; qualify clean builds and releases separately.
 
 **Development path:** [Application proofs](../proofs/systems/README.md)
 bind scalar intervals, [exact affine results across calls](../proofs/systems/README.md#exact-results-across-calls),
-known-bit bounds, [countdown induction](../proofs/systems/loops/) and a
-single-buffer guarded store to original UM-S inputs and complete target
+known-bit bounds, [countdown induction](../proofs/systems/loops/),
+[rank and sorted-multiset contracts](../proofs/systems/ordering/) for
+two to four input words, and a single-buffer guarded store to original
+UM-S inputs and complete target
 packages. On an exact dependency match the driver can skip
 discovery but still reconstructs obligations and rechecks the proof and
 product. It never reuses a verdict. Opt-in [arithmetic check removal](../proofs/systems/README.md#checked-arithmetic-elision)

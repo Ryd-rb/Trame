@@ -204,7 +204,8 @@
  ]]
  [fn mt_check v [label:m source:m contract:m product:m obligations:m proof:m expected] [
   [let args [x_more [t_four 'check' source contract product] [t_pair obligations proof]]]
-  [mt_stage label 'systems_obligations.exe' [os_arg 6] args expected -]
+  [let checker [select [t_eq [os_arg 1] 'order'] 'systems_order.exe' 'systems_obligations.exe']]
+  [mt_stage label checker [os_arg 6] args expected -]
   [if [ne expected 0] [
    [let diag [d_record [d_sub mt_root [t_cat label '.stderr']]]]
    [d_try [j_field diag 'status' [select [eq expected 4] 'INVALID' 'UNRESOLVED']] 'incorrect evidence refusal class' label]
@@ -273,8 +274,8 @@
  ]]
  [fn mt_run v [] [
   [if [both [ge [os_argc] 2] [t_eq [os_arg 1] 'put-job']] [[mt_job_cli] [ret]]]
-  [d_check [eq [os_argc] 9] 'usage: math_tests claims|reuse|tamper|parallel|store|store-reject|loops|affine|elision|elision-reject CASES_OR_REPO KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR']
-  [let mode [os_arg 1]] [d_check [t_word_in mode 'claims reuse tamper parallel store store-reject loops affine elision elision-reject'] 'unknown math test group']
+  [d_check [eq [os_argc] 9] 'usage: math_tests claims|reuse|tamper|parallel|store|store-reject|loops|order|affine|elision|elision-reject CASES_OR_REPO KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR']
+  [let mode [os_arg 1]] [d_check [t_word_in mode 'claims reuse tamper parallel store store-reject loops order affine elision elision-reject'] 'unknown math test group']
   [set mt_home [t_parent [os_self]]] [set mt_cases [d_full [os_arg 2]]]
   [set mt_kit [d_full [os_arg 3]]] [set mt_root [d_full [os_arg 8]]]
   [x_outside mt_kit mt_root]
@@ -286,6 +287,7 @@
   [if [t_eq mode 'reuse'] [[mt_reuse]]]
   [if [t_eq mode 'parallel'] [[mt_parallel]]]
   [if [t_eq mode 'loops'] [[mt_loops]]]
+  [if [t_eq mode 'order'] [[mt_order]]]
   [if [t_eq mode 'affine'] [[mt_affine]]]
   [if [t_eq mode 'elision'] [[mt_elision]]]
   [if [t_eq mode 'elision-reject'] [[mt_elision_reject]]]

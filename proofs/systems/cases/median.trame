@@ -1,0 +1,36 @@
+!s1 (name Samples entry main decls [
+  [fn median [i64 i64 i64] [i64] middle [
+    [start [[first i64] [second i64] [third i64]] [
+      [compare [[backwards bool]] [lt] [second first]]
+    ] [orient if backwards [insert [second first third]] [insert [first second third]]]]
+    [insert [[low i64] [high i64] [sample i64]] [
+      [upper [[above bool]] [lt] [high sample]]
+      [cap [[capped i64]] [select] [above high sample]]
+      [lower [[below bool]] [le] [capped low]]
+      [floor [[result i64]] [select] [below low capped]]
+    ] [done ret [result]]]
+  ]]
+  [fn pair [i32 i32] [i32 i32] ordered [
+    [start [[x i32] [y i32]] [
+      [tie [[same bool]] [eq] [x y]]
+    ] [match if same [equal [x]] [different [x y]]]]
+    [equal [[only i32]] [] [repeat ret [only only]]]
+    [different [[a i32] [b i32]] [
+      [order [[before bool]] [lt] [a b]]
+      [left [[smaller i32]] [select] [before a b]]
+      [right [[larger i32]] [select] [before b a]]
+    ] [both ret [smaller larger]]]
+  ]]
+  [fn main [] [u32] expected [
+    [start [] [
+      [read [[sample i64]] [call median] [[i64 '9223372036854775807'] [i64 '-9223372036854775808'] [i64 '37']]]
+      [repeat [[lo i32] [hi i32]] [call pair] [[i32 '-2147483648'] [i32 '-2147483648']]]
+      [low [[left bool]] [eq] [lo [i32 '-2147483648']]]
+      [high [[right bool]] [eq] [hi lo]]
+      [test [[correct bool]] [eq] [sample [i64 '37']]]
+      [medianCode [[one u32]] [select] [correct [u32 '37'] [u32 '1']]]
+      [leftCode [[two u32]] [select] [left one [u32 '2']]]
+      [rightCode [[answer u32]] [select] [right two [u32 '3']]]
+    ] [done ret [answer]]]
+  ]]
+])

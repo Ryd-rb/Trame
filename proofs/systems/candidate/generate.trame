@@ -70,7 +70,10 @@
    [let empty [r_p_list p]]
    [return [r_sc_emit q 'eval' empty empty domains hypotheses conclusion]]
   ]]
-  [if [ap_order p conclusion] [[return [ap_lin q domains hypotheses conclusion bounds which]]]]
+  [if [ap_order p conclusion] [
+   [if [eq which nil] [[return [ap_chain q domains hypotheses conclusion bounds]]]]
+   [return [ap_lin q domains hypotheses conclusion bounds which]]
+  ]]
   [if [not [r_p_form p conclusion 'and' 3]] [[return r_none]]]
   [let a [ap_solve q domains hypotheses [r_p_at p conclusion 1] bounds which [add depth 1]]]
   [if [eq a r_none] [[return r_none]]]
@@ -114,8 +117,13 @@
   [if [r_p_form p conclusion 'all' 3] [[return [ai_goal q domains hypotheses conclusion 0]]]]
   [if [both [gt n 0] [r_p_scalar p [r_p_at p domains 0] 'Nat']] [[return [ai_goal q domains hypotheses conclusion 0]]]]
   [for i 0 n [[if [not [r_p_scalar p [r_p_at p domains i] 'Int']] [[return [ap_map q domains hypotheses conclusion]]]]]]
-  [let bounds [ap_vector q [mul 2 n]]] [let which [r_alloc c [mul 16 n]]]
-  [ap_bounds q hypotheses n bounds which]
+  [let bounds nil] [let which nil]
+  [if [both [gt n 0] [ap_chains q hypotheses]] [
+   [set bounds [ap_closure q hypotheses n]]
+  ] [
+   [set bounds [ap_vector q [mul 2 n]]] [set which [r_alloc c [mul 16 n]]]
+   [ap_bounds q hypotheses n bounds which]
+  ]]
   [let result [ap_solve q domains hypotheses conclusion bounds which 0]]
   [drop bounds] [drop which] [return result]
  ]]
