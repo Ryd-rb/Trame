@@ -1,0 +1,171 @@
+!s1 (name Unpack entry gzip_read decls [
+  [import read_le procedure read_le_contract]
+  [import read_be procedure read_be_contract]
+  [import crc32_update procedure crc32_update_contract]
+  [import adler32_update procedure adler32_update_contract]
+  [import inflate_limited procedure inflate_limited_contract]
+  [fn gz_extra [ptr u64 u64] [bool u64] gz_extra_contract [
+    [entry [[p ptr] [n u64] [flags u64]] [
+      [mask [[field u64]] [and] [flags [u64 '4']]]
+      [presence [[absent bool]] [eq] [field [u64 '0']]]
+    ] [check_entry if absent [plain []] [length [p n]]]]
+    [plain [] [] [return_plain ret [[bool +] [u64 '10']]]]
+    [length [[p ptr] [n u64]] [
+      [read [[s u16] [len u64] [next u64]] [call read_le] [p n [u64 '10'] [u64 '2']]]
+      [size [[full bool]] [eq] [s [u16 '0']]]
+      [end [[stop u64]] [add] [next len]]
+      [room [[fits bool]] [le] [stop n]]
+      [ready [[ok bool]] [and] [full fits]]
+    ] [return_length ret [ok stop]]]
+  ]]
+  [fn gz_text [ptr u64 u64 u64 u64] [bool u64] gz_text_contract [
+    [entry [[p ptr] [n u64] [i u64] [flags u64] [bit u64]] [
+      [mask [[field u64]] [and] [flags bit]]
+      [presence [[absent bool]] [eq] [field [u64 '0']]]
+    ] [check_entry if absent [done [i]] [scan [p n i]]]]
+    [scan [[p ptr] [n u64] [i u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_scan if more [byte [p n i]] [missing []]]]
+    [byte [[p ptr] [n u64] [i u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[src ptr]] [off] [p d]]
+      [read [[x u8]] [load u8] [src]]
+      [terminator [[zero bool]] [eq] [x [u8 '0']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_byte if zero [done [j]] [scan [p n j]]]]
+    [done [[i u64]] [] [return_done ret [[bool +] i]]]
+    [missing [] [] [return_missing ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn gzip_header [ptr u64] [u16 u64 u32 u8] gzip_header_contract [
+    [entry [[p ptr] [n u64]] [
+      [legal [[length bool]] [le] [n [u64 '2305843009213693951']]]
+    ] [check_entry if length [minimum [p n]] [error [[u16 '3']]]]]
+    [minimum [[p ptr] [n u64]] [
+      [room [[full bool]] [le] [[u64 '10'] n]]
+    ] [check_minimum if full [fixed [p n]] [error [[u16 '4']]]]]
+    [fixed [[p ptr] [n u64]] [
+      [prefix [[s u16] [x u64] [j u64]] [call read_le] [p n [u64 '0'] [u64 '4']]]
+      [fields [[method u64]] [and] [x [u64 '16777215']]]
+      [magic [[right bool]] [eq] [method [u64 '559903']]]
+      [options [[flags u64]] [lsr] [x [u8 '24']]]
+      [reserved [[defined bool]] [lt] [flags [u64 '32']]]
+      [accept [[ok bool]] [and] [right defined]]
+    ] [check_fixed if ok [extra [p n flags]] [error [[u16 '4']]]]]
+    [extra [[p ptr] [n u64] [flags u64]] [
+      [field [[valid bool] [at u64]] [call gz_extra] [p n flags]]
+    ] [check_extra if valid [name [p n at flags]] [error [[u16 '4']]]]]
+    [name [[p ptr] [n u64] [i u64] [flags u64]] [
+      [skip_name [[found bool] [next u64]] [call gz_text] [p n i flags [u64 '8']]]
+    ] [check_name if found [comment [p n next flags]] [error [[u16 '4']]]]]
+    [comment [[p ptr] [n u64] [i u64] [flags u64]] [
+      [skip_comment [[found bool] [next u64]] [call gz_text] [p n i flags [u64 '16']]]
+    ] [check_comment if found [check [p n next flags]] [error [[u16 '4']]]]]
+    [check [[p ptr] [n u64] [i u64] [flags u64]] [
+      [mask [[field u64]] [and] [flags [u64 '2']]]
+      [present [[needed bool]] [eq] [field [u64 '2']]]
+    ] [check_check if needed [crc [p n i flags]] [done [p n i flags]]]]
+    [crc [[p ptr] [n u64] [i u64] [flags u64]] [
+      [read [[s u16] [expected u64] [next u64]] [call read_le] [p n i [u64 '2']]]
+      [complete [[full bool]] [eq] [s [u16 '0']]]
+    ] [check_crc if full [verify [p n i flags expected next]] [error [[u16 '4']]]]]
+    [verify [[p ptr] [n u64] [i u64] [flags u64] [expected u64] [next u64]] [
+      [checksum [[value u32]] [call crc32_update] [[u32 '0'] p i]]
+      [extend [[wide u64]] [cast u64] [value]]
+      [low [[actual u64]] [and] [wide [u64 '65535']]]
+      [match [[same bool]] [eq] [actual expected]]
+    ] [check_verify if same [done [p n next flags]] [error [[u16 '6']]]]]
+    [done [[p ptr] [n u64] [start u64] [flags u64]] [
+      [date [[s u16] [mtime u64] [next u64]] [call read_le] [p n [u64 '4'] [u64 '4']]]
+      [timestamp [[t u32]] [cast u32] [mtime]]
+      [options_byte [[bits u8]] [cast u8] [flags]]
+    ] [return_done ret [s start t bits]]]
+    [error [[s u16]] [] [return_error ret [s [u64 '0'] [u32 '0'] [u8 '0']]]]
+  ]]
+  [fn zlib_header [ptr u64] [u16 u64 u8] zlib_header_contract [
+    [entry [[p ptr] [n u64]] [
+      [legal [[length bool]] [le] [n [u64 '2305843009213693951']]]
+    ] [check_entry if length [header [p n]] [error [[u16 '3']]]]]
+    [header [[p ptr] [n u64]] [
+      [prefix [[s u16] [value u64] [next u64]] [call read_be] [p n [u64 '0'] [u64 '2']]]
+      [complete [[full bool]] [eq] [s [u16 '0']]]
+      [high [[cmf u64]] [lsr] [value [u8 '8']]]
+      [low [[method u64]] [and] [cmf [u64 '15']]]
+      [supported [[deflate bool]] [eq] [method [u64 '8']]]
+      [info [[scale u64]] [lsr] [cmf [u8 '4']]]
+      [bounded [[small bool]] [le] [scale [u64 '7']]]
+      [code [[check u64]] [rem] [value [u64 '31']]]
+      [divisible [[passed bool]] [eq] [check [u64 '0']]]
+      [form [[format bool]] [and] [deflate small]]
+      [header_ok [[checked bool]] [and] [full passed]]
+      [legal_header [[valid bool]] [and] [format checked]]
+    ] [check_header if valid [dictionary [scale value]] [error [[u16 '4']]]]]
+    [dictionary [[scale u64] [value u64]] [
+      [mask [[flag u64]] [and] [value [u64 '32']]]
+      [supported_flags [[ok bool]] [eq] [flag [u64 '0']]]
+    ] [check_dictionary if ok [success [scale value]] [error [[u16 '5']]]]]
+    [success [[scale u64] [value u64]] [
+      [narrow [[bits u8]] [cast u8] [scale]]
+      [extent [[window u64]] [shl] [[u64 '256'] bits]]
+      [options [[flags u64]] [and] [value [u64 '255']]]
+      [mode [[flevel u64]] [lsr] [flags [u8 '6']]]
+      [level [[hint u8]] [cast u8] [flevel]]
+    ] [return_success ret [[u16 '0'] window hint]]]
+    [error [[s u16]] [] [return_error ret [s [u64 '0'] [u8 '0']]]]
+  ]]
+  [fn unpack_body [ptr u64 ptr u64 ptr u64 u16 u64 u64] [u16 u64 u64] unpack_body_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [work ptr] [sc u64] [h u16] [start u64] [window u64]] [
+      [ready [[valid bool]] [eq] [h [u16 '0']]]
+    ] [check_entry if valid [body [p n q c work sc start window]] [error [h]]]]
+    [body [[p ptr] [n u64] [q ptr] [c u64] [work ptr] [sc u64] [start u64] [window u64]] [
+      [offset [[d i128]] [cast i128] [start]]
+      [locate [[src ptr]] [off] [p d]]
+      [available [[len u64]] [sub] [n start]]
+      [decode [[s u16] [used u64] [written u64]] [call inflate_limited] [src len q c work sc window]]
+      [success [[ok bool]] [eq] [s [u16 '0']]]
+      [end [[stop u64]] [add] [start used]]
+      [position [[at u64]] [select] [ok stop [u64 '0']]]
+    ] [return_body ret [s at written]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn zlib_read [ptr u64 ptr u64 ptr u64] [u16 u64 u64] zlib_read_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [work ptr] [sc u64]] [
+      [header [[h u16] [window u64] [level u8]] [call zlib_header] [p n]]
+      [decode [[s u16] [at u64] [len u64]] [call unpack_body] [p n q c work sc h [u64 '2'] window]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [tail [p n q at len]] [error [s len]]]]
+    [tail [[p ptr] [n u64] [q ptr] [at u64] [len u64]] [
+      [trailer [[t u16] [expected u64] [next u64]] [call read_be] [p n at [u64 '4']]]
+      [complete [[full bool]] [eq] [t [u16 '0']]]
+    ] [check_tail if full [check [q len expected next]] [error [[u16 '4'] len]]]]
+    [check [[q ptr] [len u64] [expected u64] [next u64]] [
+      [checksum [[a u16] [value u32]] [call adler32_update] [[u32 '1'] q len]]
+      [extend [[actual u64]] [cast u64] [value]]
+      [match [[same bool]] [eq] [actual expected]]
+    ] [check_check if same [done [a next len]] [error [[u16 '6'] len]]]]
+    [done [[a u16] [next u64] [len u64]] [] [return_done ret [a next len]]]
+    [error [[status u16] [len u64]] [] [return_error ret [status [u64 '0'] len]]]
+  ]]
+  [fn gzip_read [ptr u64 ptr u64 ptr u64] [u16 u64 u64] gzip_read_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [work ptr] [sc u64]] [
+      [header [[h u16] [start u64] [mtime u32] [flags u8]] [call gzip_header] [p n]]
+      [decode [[s u16] [at u64] [len u64]] [call unpack_body] [p n q c work sc h start [u64 '32768']]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [tail [p n q at len]] [error [s len]]]]
+    [tail [[p ptr] [n u64] [q ptr] [at u64] [len u64]] [
+      [trailer [[t u16] [word u64] [next u64]] [call read_le] [p n at [u64 '8']]]
+      [complete [[full bool]] [eq] [t [u16 '0']]]
+    ] [check_tail if full [check [q len word next]] [error [[u16 '4'] len]]]]
+    [check [[q ptr] [len u64] [word u64] [next u64]] [
+      [size [[declared u64]] [lsr] [word [u8 '32']]]
+      [low [[count u64]] [and] [len [u64 '4294967295']]]
+      [correct [[length bool]] [eq] [declared count]]
+      [checksum [[value u32]] [call crc32_update] [[u32 '0'] q len]]
+      [extend [[actual u64]] [cast u64] [value]]
+      [first [[expected u64]] [and] [word [u64 '4294967295']]]
+      [match [[same bool]] [eq] [actual expected]]
+      [verified [[valid bool]] [and] [length same]]
+    ] [check_check if valid [done [next len]] [error [[u16 '6'] len]]]]
+    [done [[next u64] [len u64]] [] [return_done ret [[u16 '0'] next len]]]
+    [error [[status u16] [len u64]] [] [return_error ret [status [u64 '0'] len]]]
+  ]]
+])

@@ -1,0 +1,558 @@
+!s1 (name Inflate entry inflate_raw decls [
+  [fn inf_read [ptr u64] [u8] inf_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [read [[value u8]] [load u8] [q]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn inf_write [ptr u64 u8] [] inf_write_contract [
+    [entry [[p ptr] [i u64] [x u8]] [
+      [extend [[offset i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p offset]]
+      [put [] [store u8] [q x]]
+    ] [return_entry ret []]]
+  ]]
+  [fn inf_reverse [u64 u8] [u64] inf_reverse_contract [
+    [entry [[x u64] [width u8]] [
+      [odd [[a u64]] [and] [x [u64 '21845']]]
+      [even [[b u64]] [and] [x [u64 '43690']]]
+      [shift1 [[c u64]] [shl] [a [u8 '1']]]
+      [drop1 [[d u64]] [lsr] [b [u8 '1']]]
+      [pairs [[ab u64]] [or] [c d]]
+      [first [[e u64]] [and] [ab [u64 '13107']]]
+      [second [[f u64]] [and] [ab [u64 '52428']]]
+      [shift2 [[g u64]] [shl] [e [u8 '2']]]
+      [drop2 [[h u64]] [lsr] [f [u8 '2']]]
+      [quads [[cd u64]] [or] [g h]]
+      [low [[j u64]] [and] [cd [u64 '3855']]]
+      [high [[k u64]] [and] [cd [u64 '61680']]]
+      [shift4 [[l u64]] [shl] [j [u8 '4']]]
+      [drop4 [[m u64]] [lsr] [k [u8 '4']]]
+      [nibbles [[ef u64]] [or] [l m]]
+      [mask [[r u64]] [and] [ef [u64 '255']]]
+      [shift8 [[t u64]] [shl] [r [u8 '8']]]
+      [drop8 [[u u64]] [lsr] [ef [u8 '8']]]
+      [bytes [[value u64]] [or] [t u]]
+      [unused [[skip u8]] [sub] [[u8 '16'] width]]
+      [reverse [[out u64]] [lsr] [value skip]]
+    ] [return_entry ret [out]]]
+  ]]
+  [fn inf_word [ptr u64] [u64] inf_word_contract [
+    [entry [[p ptr] [i u64]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [first [[a u8]] [call inf_read] [p i]]
+      [second [[b u8]] [call inf_read] [p j]]
+      [left [[lo u64]] [cast u64] [a]]
+      [right [[y u64]] [cast u64] [b]]
+      [shift [[hi u64]] [shl] [y [u8 '8']]]
+      [join [[v u64]] [or] [lo hi]]
+    ] [return_entry ret [v]]]
+  ]]
+  [fn inf_put_word [ptr u64 u64] [] inf_put_word_contract [
+    [entry [[p ptr] [i u64] [v u64]] [
+      [low [[x u64]] [and] [v [u64 '255']]]
+      [high [[y u64]] [lsr] [v [u8 '8']]]
+      [narrow [[a u8]] [cast u8] [x]]
+      [narrow_b [[b u8]] [cast u8] [y]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [first [] [call inf_write] [p i a]]
+      [second [] [call inf_write] [p j b]]
+    ] [return_entry ret []]]
+  ]]
+  [fn inf_bits [ptr u64 u64 u8] [bool u64 u64] inf_bits_contract [
+    [entry [[p ptr] [bits u64] [i u64] [width u8]] [
+      [left [[room u64]] [sub] [bits i]]
+      [extend [[count u64]] [cast u64] [width]]
+      [enough [[fits bool]] [le] [count room]]
+    ] [check_entry if fits [begin [p i width count]] [truncated []]]]
+    [truncated [] [] [return_truncated ret [[bool -] [u64 '0'] [u64 '0']]]]
+    [begin [[p ptr] [i u64] [width u8] [count u64]] [
+      [stop [[end u64]] [add] [i count]]
+    ] [to_begin go [loop [p i end width [u64 '0'] [u8 '0']]]]]
+    [loop [[p ptr] [i u64] [end u64] [width u8] [value u64] [used u8]] [
+      [pending [[more bool]] [lt] [used width]]
+    ] [check_loop if more [byte [p i end width value used]] [done [value end]]]]
+    [byte [[p ptr] [i u64] [end u64] [width u8] [value u64] [used u8]] [
+      [position [[at u64]] [lsr] [i [u8 '3']]]
+      [raw [[b u8]] [call inf_read] [p at]]
+      [low [[rem u64]] [and] [i [u64 '7']]]
+      [offset [[shift u8]] [cast u8] [rem]]
+      [align [[a u8]] [lsr] [b shift]]
+      [available [[space u8]] [sub] [[u8 '8'] shift]]
+      [needed [[left u8]] [sub] [width used]]
+      [fits [[short bool]] [le] [left space]]
+      [amount [[k u8]] [select] [short left space]]
+      [extend_raw [[y u64]] [cast u64] [a]]
+      [unit [[power u64]] [shl] [[u64 '1'] k]]
+      [mask [[m u64]] [sub] [power [u64 '1']]]
+      [crop [[part u64]] [and] [y m]]
+      [scale [[high u64]] [shl] [part used]]
+      [append [[out u64]] [or] [high value]]
+      [consume [[next u8]] [add] [used k]]
+      [increment [[skip u64]] [cast u64] [k]]
+      [advance [[j u64]] [add] [i skip]]
+    ] [to_byte go [loop [p j end width out next]]]]
+    [done [[value u64] [end u64]] [] [return_done ret [[bool +] value end]]]
+  ]]
+  [fn inf_field [u64 u64] [u64] inf_field_contract [
+    [entry [[base u64] [index u64]] [
+      [pair [[bytes u64]] [mul] [index [u64 '2']]]
+      [locate [[addr u64]] [add] [base bytes]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn inf_histogram [ptr u64 u64 u64] [] inf_histogram_contract [
+    [entry [[w ptr] [start u64] [count u64] [base u64]] [] [to_entry go [clear [w start count base [u64 '0']]]]]
+    [clear [[w ptr] [start u64] [count u64] [base u64] [k u64]] [
+      [position [[pos u64]] [call inf_field] [base k]]
+      [zero [] [call inf_put_word] [w pos [u64 '0']]]
+      [advance [[next u64]] [add] [k [u64 '1']]]
+      [again [[any bool]] [lt] [next [u64 '16']]]
+    ] [check_clear if any [clear [w start count base next]] [loop [w start count base [u64 '0']]]]]
+    [loop [[w ptr] [start u64] [count u64] [base u64] [i u64]] [
+      [at [[j u64]] [add] [start i]]
+      [read [[x u8]] [call inf_read] [w j]]
+      [width [[len u64]] [cast u64] [x]]
+      [index [[ptr u64]] [call inf_field] [base len]]
+      [lookup [[current u64]] [call inf_word] [w ptr]]
+      [increment [[updated u64]] [add] [current [u64 '1']]]
+      [store [] [call inf_put_word] [w ptr updated]]
+      [step [[after u64]] [add] [i [u64 '1']]]
+      [remaining [[more bool]] [lt] [after count]]
+    ] [check_loop if more [loop [w start count base after]] [done []]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn inf_offsets [ptr u64 u8] [bool] inf_offsets_contract [
+    [entry [[w ptr] [base u64] [kind u8]] [] [to_entry go [level [w base kind [u64 '1'] [u64 '1'] [u64 '0']]]]]
+    [level [[w ptr] [base u64] [kind u8] [len u64] [left u64] [index u64]] [
+      [position [[at u64]] [call inf_field] [base len]]
+      [count [[codes u64]] [call inf_word] [w at]]
+      [double [[slots u64]] [mul] [left [u64 '2']]]
+      [check [[fits bool]] [le] [codes slots]]
+    ] [check_level if fits [extend [w base kind len index codes slots]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[bool -]]]]
+    [extend [[w ptr] [base u64] [kind u8] [len u64] [index u64] [codes u64] [slots u64]] [
+      [offset [[pos u64]] [call inf_field] [[u64 '320'] len]]
+      [store [] [call inf_put_word] [w pos index]]
+      [used [[total u64]] [add] [index codes]]
+      [unused [[room u64]] [sub] [slots codes]]
+      [next [[depth u64]] [add] [len [u64 '1']]]
+      [remain [[more bool]] [lt] [depth [u64 '16']]]
+    ] [check_extend if more [level [w base kind depth room total]] [finish [w base kind total room]]]]
+    [finish [[w ptr] [base u64] [kind u8] [total u64] [room u64]] [
+      [first [[i u64]] [add] [base [u64 '2']]]
+      [length_one [[n u64]] [call inf_word] [w i]]
+      [full [[complete bool]] [eq] [room [u64 '0']]]
+      [sole [[one bool]] [eq] [total [u64 '1']]]
+      [single [[short bool]] [eq] [n [u64 '1']]]
+      [singleton [[only bool]] [and] [one short]]
+      [data [[regular bool]] [lt] [[u8 '0'] kind]]
+      [allow [[unary bool]] [and] [regular only]]
+      [distance [[dist bool]] [eq] [kind [u8 '2']]]
+      [empty [[empty bool]] [eq] [total [u64 '0']]]
+      [absent [[none bool]] [and] [dist empty]]
+      [permit [[special bool]] [or] [unary none]]
+      [valid [[accepted bool]] [or] [complete special]]
+    ] [return_finish ret [accepted]]]
+  ]]
+  [fn inf_sort [ptr u64 u64 u64] [] inf_sort_contract [
+    [entry [[w ptr] [start u64] [count u64] [base u64]] [
+      [symbols [[values u64]] [add] [base [u64 '32']]]
+    ] [to_entry go [scan [w start count values [u64 '0']]]]]
+    [scan [[w ptr] [start u64] [count u64] [values u64] [i u64]] [
+      [at [[j u64]] [add] [start i]]
+      [read [[x u8]] [call inf_read] [w j]]
+      [coded [[used bool]] [lt] [[u8 '0'] x]]
+    ] [check_scan if used [append [w start count values i x]] [next [w start count values i]]]]
+    [append [[w ptr] [start u64] [count u64] [values u64] [i u64] [x u8]] [
+      [width [[len u64]] [cast u64] [x]]
+      [offset [[pos u64]] [call inf_field] [[u64 '320'] len]]
+      [index [[slot u64]] [call inf_word] [w pos]]
+      [locate [[dest u64]] [call inf_field] [values slot]]
+      [place [] [call inf_put_word] [w dest i]]
+      [after [[k u64]] [add] [slot [u64 '1']]]
+      [consume [] [call inf_put_word] [w pos k]]
+    ] [to_append go [next [w start count values i]]]]
+    [next [[w ptr] [start u64] [count u64] [values u64] [i u64]] [
+      [advance [[after u64]] [add] [i [u64 '1']]]
+      [remain [[more bool]] [lt] [after count]]
+    ] [check_next if more [scan [w start count values after]] [done []]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn inf_table [ptr u64 u64 u64 u8] [bool] inf_table_contract [
+    [entry [[w ptr] [start u64] [count u64] [base u64] [kind u8]] [
+      [count_lengths [] [call inf_histogram] [w start count base]]
+      [validate [[ok bool]] [call inf_offsets] [w base kind]]
+    ] [check_entry if ok [build [w start count base]] [invalid []]]]
+    [build [[w ptr] [start u64] [count u64] [base u64]] [
+      [order [] [call inf_sort] [w start count base]]
+    ] [return_build ret [[bool +]]]]
+    [invalid [] [] [return_invalid ret [[bool -]]]]
+  ]]
+  [fn inf_symbol [ptr u64 u64 ptr u64] [bool u64 u64] inf_symbol_contract [
+    [entry [[p ptr] [bits u64] [i u64] [w ptr] [base u64]] [] [to_entry go [loop [p bits i w base [u64 '1'] [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [bits u64] [i u64] [w ptr] [base u64] [depth u64] [code u64] [index u64]] [
+      [read [[ok bool] [bit u64] [next u64]] [call inf_bits] [p bits i [u8 '1']]]
+    ] [check_loop if ok [step [p bits next w base depth code index bit]] [invalid []]]]
+    [step [[p ptr] [bits u64] [next u64] [w ptr] [base u64] [depth u64] [code u64] [index u64] [bit u64]] [
+      [double [[hi u64]] [mul] [code [u64 '2']]]
+      [extend [[x u64]] [add] [hi bit]]
+      [position [[pos u64]] [call inf_field] [base depth]]
+      [lookup [[count u64]] [call inf_word] [w pos]]
+      [match [[found bool]] [lt] [x count]]
+    ] [check_step if found [fetch [w base index x next]] [miss [p bits next w base depth index x count]]]]
+    [fetch [[w ptr] [base u64] [index u64] [x u64] [next u64]] [
+      [symbols [[begin u64]] [add] [base [u64 '32']]]
+      [number [[slot u64]] [add] [index x]]
+      [locate [[addr u64]] [call inf_field] [begin slot]]
+      [symbol [[value u64]] [call inf_word] [w addr]]
+    ] [return_fetch ret [[bool +] value next]]]
+    [miss [[p ptr] [bits u64] [next u64] [w ptr] [base u64] [depth u64] [index u64] [x u64] [count u64]] [
+      [remove [[rest u64]] [sub] [x count]]
+      [advance [[after u64]] [add] [index count]]
+      [descend [[len u64]] [add] [depth [u64 '1']]]
+      [remain [[more bool]] [le] [len [u64 '15']]]
+    ] [check_miss if more [loop [p bits next w base len rest after]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn inf_fixed [ptr u64 u64] [bool u64 u64] inf_fixed_contract [
+    [entry [[p ptr] [bits u64] [i u64]] [
+      [prefix [[ok bool] [raw u64] [next u64]] [call inf_bits] [p bits i [u8 '7']]]
+    ] [check_entry if ok [head [p bits next raw]] [invalid []]]]
+    [head [[p ptr] [bits u64] [next u64] [raw u64]] [
+      [order [[high u64]] [call inf_reverse] [raw [u8 '7']]]
+      [seven [[small bool]] [lt] [high [u64 '24']]]
+    ] [check_head if small [short [next high]] [suffix [p bits next high]]]]
+    [short [[next u64] [high u64]] [
+      [range [[symbol u64]] [add] [high [u64 '256']]]
+    ] [return_short ret [[bool +] symbol next]]]
+    [suffix [[p ptr] [bits u64] [next u64] [high u64]] [
+      [long [[wide bool]] [le] [[u64 '100'] high]]
+      [width [[k u8]] [select] [wide [u8 '2'] [u8 '1']]]
+      [read [[full bool] [extra u64] [end u64]] [call inf_bits] [p bits next k]]
+    ] [check_suffix if full [tail [high wide k extra end]] [invalid []]]]
+    [tail [[high u64] [wide bool] [k u8] [extra u64] [end u64]] [
+      [shift [[x u64]] [shl] [high k]]
+      [reverse [[y u64]] [call inf_reverse] [extra k]]
+      [combine [[code u64]] [add] [x y]]
+    ] [check_tail if wide [nine [code end]] [eight [code end]]]]
+    [nine [[code u64] [end u64]] [
+      [decode_9 [[value u64]] [sub] [code [u64 '256']]]
+    ] [return_nine ret [[bool +] value end]]]
+    [eight [[code u64] [end u64]] [
+      [literal [[low bool]] [lt] [code [u64 '192']]]
+      [offset [[diff u64]] [select] [low [u64 '0'] [u64 '136']]]
+      [reduce [[v u64]] [sub] [code [u64 '48']]]
+      [decode_8 [[out u64]] [add] [v diff]]
+    ] [return_eight ret [[bool +] out end]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn inf_literal [ptr u64 u64 ptr bool] [bool u64 u64] inf_literal_contract [
+    [entry [[p ptr] [bits u64] [i u64] [w ptr] [dynamic bool]] [] [check_entry if dynamic [tree [p bits i w]] [fixed [p bits i]]]]
+    [tree [[p ptr] [bits u64] [i u64] [w ptr]] [
+      [read [[ok bool] [sym u64] [j u64]] [call inf_symbol] [p bits i w [u64 '352']]]
+    ] [return_tree ret [ok sym j]]]
+    [fixed [[p ptr] [bits u64] [i u64]] [
+      [direct [[legal bool] [s u64] [k u64]] [call inf_fixed] [p bits i]]
+    ] [return_fixed ret [legal s k]]]
+  ]]
+  [fn inf_distance_code [ptr u64 u64 ptr bool] [bool u64 u64] inf_distance_code_contract [
+    [entry [[p ptr] [bits u64] [i u64] [w ptr] [dynamic bool]] [] [check_entry if dynamic [tree [p bits i w]] [fixed [p bits i]]]]
+    [tree [[p ptr] [bits u64] [i u64] [w ptr]] [
+      [read [[ok bool] [sym u64] [j u64]] [call inf_symbol] [p bits i w [u64 '960']]]
+    ] [return_tree ret [ok sym j]]]
+    [fixed [[p ptr] [bits u64] [i u64]] [
+      [direct [[legal bool] [raw u64] [k u64]] [call inf_bits] [p bits i [u8 '5']]]
+      [reverse [[s u64]] [call inf_reverse] [raw [u8 '5']]]
+    ] [return_fixed ret [legal s k]]]
+  ]]
+  [fn inf_fill [ptr u64 u64 u8] [] inf_fill_contract [
+    [loop [[w ptr] [i u64] [stop u64] [x u8]] [
+      [write [] [call inf_write] [w i x]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [remain [[more bool]] [lt] [j stop]]
+    ] [check_loop if more [loop [w j stop x]] [done []]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn inf_order [u64] [u64] inf_order_contract [
+    [entry [[i u64]] [
+      [first [[repeat bool]] [lt] [i [u64 '3']]]
+      [initial [[code u64]] [add] [[u64 '16'] i]]
+      [zero [[center bool]] [eq] [i [u64 '3']]]
+      [half [[pair u64]] [div] [i [u64 '2']]]
+      [parity [[low u64]] [and] [i [u64 '1']]]
+      [test [[even bool]] [eq] [low [u64 '0']]]
+      [up [[plus u64]] [add] [[u64 '6'] pair]]
+      [down [[minus u64]] [sub] [[u64 '9'] pair]]
+      [choose [[other u64]] [select] [even plus minus]]
+      [skip [[literal u64]] [select] [center [u64 '0'] other]]
+      [special [[value u64]] [select] [repeat code literal]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn inf_alphabet [ptr u64 u64 ptr u64] [bool u64] inf_alphabet_contract [
+    [entry [[p ptr] [bits u64] [i u64] [w ptr] [count u64]] [
+      [clear [] [call inf_fill] [w [u64 '0'] [u64 '19'] [u8 '0']]]
+    ] [to_entry go [loop [p bits i w count [u64 '0']]]]]
+    [loop [[p ptr] [bits u64] [i u64] [w ptr] [count u64] [index u64]] [
+      [read [[ok bool] [v u64] [next u64]] [call inf_bits] [p bits i [u8 '3']]]
+    ] [check_loop if ok [put [p bits next w count index v]] [invalid []]]]
+    [put [[p ptr] [bits u64] [next u64] [w ptr] [count u64] [index u64] [v u64]] [
+      [position [[pos u64]] [call inf_order] [index]]
+      [length [[x u8]] [cast u8] [v]]
+      [store [] [call inf_write] [w pos x]]
+      [step [[j u64]] [add] [index [u64 '1']]]
+      [remaining [[more bool]] [lt] [j count]]
+    ] [check_put if more [loop [p bits next w count j]] [finish [w next]]]]
+    [finish [[w ptr] [next u64]] [
+      [build [[complete bool]] [call inf_table] [w [u64 '0'] [u64 '19'] [u64 '352'] [u8 '0']]]
+    ] [return_finish ret [complete next]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn inf_lengths [ptr u64 u64 ptr u64] [bool u64] inf_lengths_contract [
+    [entry [[p ptr] [bits u64] [i u64] [w ptr] [count u64]] [] [to_entry go [loop [p bits i w count [u64 '0'] [u8 '0']]]]]
+    [loop [[p ptr] [bits u64] [i u64] [w ptr] [count u64] [at u64] [last u8]] [
+      [remaining [[more bool]] [lt] [at count]]
+    ] [check_loop if more [code [p bits i w count at last]] [done [i]]]]
+    [code [[p ptr] [bits u64] [i u64] [w ptr] [count u64] [at u64] [last u8]] [
+      [parse [[ok bool] [sym u64] [j u64]] [call inf_symbol] [p bits i w [u64 '352']]]
+    ] [check_code if ok [classify [p bits j w count at last sym]] [invalid []]]]
+    [classify [[p ptr] [bits u64] [j u64] [w ptr] [count u64] [at u64] [last u8] [sym u64]] [
+      [direct [[normal bool]] [lt] [sym [u64 '16']]]
+    ] [check_classify if normal [write [p bits j w count at sym]] [repeated [p bits j w count at last sym]]]]
+    [write [[p ptr] [bits u64] [j u64] [w ptr] [count u64] [at u64] [sym u64]] [
+      [narrow [[x u8]] [cast u8] [sym]]
+      [store [] [call inf_write] [w at x]]
+      [advance [[next u64]] [add] [at [u64 '1']]]
+    ] [to_write go [loop [p bits j w count next x]]]]
+    [repeated [[p ptr] [bits u64] [j u64] [w ptr] [count u64] [at u64] [last u8] [sym u64]] [
+      [again [[duplicate bool]] [eq] [sym [u64 '16']]]
+      [beginning [[first bool]] [eq] [at [u64 '0']]]
+      [missing [[absent bool]] [and] [duplicate first]]
+    ] [check_repeated if absent [invalid []] [extend [p bits j w count at last sym duplicate]]]]
+    [extend [[p ptr] [bits u64] [j u64] [w ptr] [count u64] [at u64] [last u8] [sym u64] [duplicate bool]] [
+      [long [[many bool]] [eq] [sym [u64 '18']]]
+      [zero [[field u8]] [select] [many [u8 '7'] [u8 '3']]]
+      [width [[width u8]] [select] [duplicate [u8 '2'] field]]
+      [payload [[value u8]] [select] [duplicate last [u8 '0']]]
+      [extra [[valid bool] [v u64] [k u64]] [call inf_bits] [p bits j width]]
+      [starting [[base u64]] [select] [many [u64 '11'] [u64 '3']]]
+      [amount [[run u64]] [add] [base v]]
+      [limit [[stop u64]] [add] [at run]]
+      [room [[fits bool]] [le] [stop count]]
+      [allowed [[accepted bool]] [and] [valid fits]]
+    ] [check_extend if accepted [fill [p bits k w count at stop value]] [invalid []]]]
+    [fill [[p ptr] [bits u64] [k u64] [w ptr] [count u64] [at u64] [stop u64] [value u8]] [
+      [repeat [] [call inf_fill] [w at stop value]]
+    ] [to_fill go [loop [p bits k w count stop value]]]]
+    [done [[i u64]] [] [return_done ret [[bool +] i]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn inf_dynamic [ptr u64 u64 ptr] [bool u64] inf_dynamic_contract [
+    [entry [[p ptr] [bits u64] [i u64] [w ptr]] [
+      [read [[ok bool] [header u64] [j u64]] [call inf_bits] [p bits i [u8 '14']]]
+      [literal [[hlit u64]] [and] [header [u64 '31']]]
+      [amount [[nl u64]] [add] [hlit [u64 '257']]]
+      [limit [[fits bool]] [le] [nl [u64 '286']]]
+      [legal [[accepted bool]] [and] [ok fits]]
+    ] [check_entry if accepted [lengths [p bits j w nl header]] [invalid []]]]
+    [lengths [[p ptr] [bits u64] [j u64] [w ptr] [nl u64] [header u64]] [
+      [offset [[a u64]] [lsr] [header [u8 '5']]]
+      [distance [[hdist u64]] [and] [a [u64 '31']]]
+      [codes [[nd u64]] [add] [hdist [u64 '1']]]
+      [top [[hclen u64]] [lsr] [header [u8 '10']]]
+      [alphabet [[nc u64]] [add] [hclen [u64 '4']]]
+      [parse [[valid bool] [k u64]] [call inf_alphabet] [p bits j w nc]]
+    ] [check_lengths if valid [expand [p bits k w nl nd]] [invalid []]]]
+    [expand [[p ptr] [bits u64] [k u64] [w ptr] [nl u64] [nd u64]] [
+      [total [[count u64]] [add] [nl nd]]
+      [decode [[complete bool] [after u64]] [call inf_lengths] [p bits k w count]]
+    ] [check_expand if complete [verify [w nl nd after]] [invalid []]]]
+    [verify [[w ptr] [nl u64] [nd u64] [after u64]] [
+      [terminator [[len u8]] [call inf_read] [w [u64 '256']]]
+      [end_marker [[present bool]] [lt] [[u8 '0'] len]]
+      [ltree [[l bool]] [call inf_table] [w [u64 '0'] nl [u64 '352'] [u8 '1']]]
+      [dtree [[d bool]] [call inf_table] [w nl nd [u64 '960'] [u8 '2']]]
+      [prefix [[a bool]] [and] [present l]]
+      [success [[good bool]] [and] [a d]]
+    ] [return_verify ret [good after]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn inf_extend [ptr u64 u64 u64 u64 u64] [bool u64 u64] inf_extend_contract [
+    [entry [[p ptr] [bits u64] [i u64] [code u64] [stride u64] [base u64]] [
+      [group [[g u64]] [div] [code stride]]
+      [simple [[direct bool]] [lt] [g [u64 '2']]]
+      [guard [[width u64]] [select] [direct [u64 '1'] g]]
+      [adjust [[e u64]] [sub] [width [u64 '1']]]
+      [narrow [[extra u8]] [cast u8] [e]]
+      [position [[slot u64]] [rem] [code stride]]
+      [head [[leading u64]] [add] [stride slot]]
+      [digit [[prefix u64]] [select] [direct code leading]]
+      [scale [[high u64]] [shl] [prefix extra]]
+      [minimum [[start u64]] [add] [base high]]
+      [decode [[ok bool] [low u64] [next u64]] [call inf_bits] [p bits i extra]]
+      [sum [[result u64]] [add] [start low]]
+    ] [return_entry ret [ok result next]]]
+  ]]
+  [fn inf_pair [ptr u64 u64 ptr bool u64] [bool u64 u64 u64] inf_pair_contract [
+    [entry [[p ptr] [bits u64] [i u64] [w ptr] [dynamic bool] [sym u64]] [
+      [supported [[small bool]] [lt] [sym [u64 '285']]]
+    ] [check_entry if small [length [p bits i w dynamic sym]] [last [p bits i w dynamic sym]]]]
+    [last [[p ptr] [bits u64] [i u64] [w ptr] [dynamic bool] [sym u64]] [
+      [special [[longest bool]] [eq] [sym [u64 '285']]]
+    ] [check_last if longest [distance [p bits i w dynamic [u64 '258']]] [invalid []]]]
+    [length [[p ptr] [bits u64] [i u64] [w ptr] [dynamic bool] [sym u64]] [
+      [index [[code u64]] [sub] [sym [u64 '257']]]
+      [payload [[ok bool] [len u64] [j u64]] [call inf_extend] [p bits i code [u64 '4'] [u64 '3']]]
+    ] [check_length if ok [distance [p bits j w dynamic len]] [invalid []]]]
+    [distance [[p ptr] [bits u64] [i u64] [w ptr] [dynamic bool] [len u64]] [
+      [read [[valid bool] [d u64] [k u64]] [call inf_distance_code] [p bits i w dynamic]]
+      [usable [[named bool]] [lt] [d [u64 '30']]]
+      [both [[legal bool]] [and] [valid named]]
+    ] [check_distance if legal [offset [p bits k len d]] [invalid []]]]
+    [offset [[p ptr] [bits u64] [k u64] [len u64] [d u64]] [
+      [value [[full bool] [back u64] [end u64]] [call inf_extend] [p bits k d [u64 '2'] [u64 '1']]]
+    ] [return_offset ret [full len back end]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn inf_transfer [ptr u64 ptr u64 u64] [] inf_transfer_contract [
+    [loop [[p ptr] [i u64] [q ptr] [at u64] [stop u64]] [
+      [more [[any bool]] [lt] [at stop]]
+    ] [check_loop if any [copy [p i q at stop]] [done []]]]
+    [copy [[p ptr] [i u64] [q ptr] [at u64] [stop u64]] [
+      [load [[b u8]] [call inf_read] [p i]]
+      [save [] [call inf_write] [q at b]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [increment [[next u64]] [add] [at [u64 '1']]]
+    ] [to_copy go [loop [p j q next stop]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn inf_body [ptr u64 u64 ptr u64 u64 ptr bool u64] [u16 u64 u64] inf_body_contract [
+    [loop [[p ptr] [bits u64] [i u64] [q ptr] [c u64] [at u64] [w ptr] [dynamic bool] [window u64]] [
+      [symbol [[ok bool] [x u64] [j u64]] [call inf_literal] [p bits i w dynamic]]
+    ] [check_loop if ok [dispatch [p bits j q c at w dynamic x window]] [invalid [at]]]]
+    [dispatch [[p ptr] [bits u64] [j u64] [q ptr] [c u64] [at u64] [w ptr] [dynamic bool] [x u64] [window u64]] [
+      [literal [[byte bool]] [lt] [x [u64 '256']]]
+    ] [check_dispatch if byte [capacity [p bits j q c at w dynamic x window]] [marker [p bits j q c at w dynamic x window]]]]
+    [capacity [[p ptr] [bits u64] [j u64] [q ptr] [c u64] [at u64] [w ptr] [dynamic bool] [x u64] [window u64]] [
+      [available [[room bool]] [lt] [at c]]
+    ] [check_capacity if room [store [p bits j q c at w dynamic x window]] [short [at]]]]
+    [store [[p ptr] [bits u64] [j u64] [q ptr] [c u64] [at u64] [w ptr] [dynamic bool] [x u64] [window u64]] [
+      [narrow [[b u8]] [cast u8] [x]]
+      [put [] [call inf_write] [q at b]]
+      [advance [[next u64]] [add] [at [u64 '1']]]
+    ] [to_store go [loop [p bits j q c next w dynamic window]]]]
+    [marker [[p ptr] [bits u64] [j u64] [q ptr] [c u64] [at u64] [w ptr] [dynamic bool] [x u64] [window u64]] [
+      [eob [[end bool]] [eq] [x [u64 '256']]]
+    ] [check_marker if end [done [j at]] [pair [p bits j q c at w dynamic x window]]]]
+    [pair [[p ptr] [bits u64] [j u64] [q ptr] [c u64] [at u64] [w ptr] [dynamic bool] [x u64] [window u64]] [
+      [parse [[valid bool] [len u64] [d u64] [k u64]] [call inf_pair] [p bits j w dynamic x]]
+      [history [[seen bool]] [le] [d at]]
+      [limit [[allowed bool]] [le] [d window]]
+      [within [[available bool]] [and] [seen allowed]]
+      [check [[safe bool]] [and] [available valid]]
+    ] [check_pair if safe [space [p bits k q c at w dynamic len d window]] [invalid [at]]]]
+    [space [[p ptr] [bits u64] [k u64] [q ptr] [c u64] [at u64] [w ptr] [dynamic bool] [len u64] [d u64] [window u64]] [
+      [room [[left u64]] [sub] [c at]]
+      [size [[fits bool]] [le] [len left]]
+    ] [check_space if fits [repeat [p bits k q c at w dynamic len d window]] [short [at]]]]
+    [repeat [[p ptr] [bits u64] [k u64] [q ptr] [c u64] [at u64] [w ptr] [dynamic bool] [len u64] [d u64] [window u64]] [
+      [source [[start u64]] [sub] [at d]]
+      [finish [[stop u64]] [add] [at len]]
+      [copy [] [call inf_transfer] [q start q at stop]]
+    ] [to_repeat go [loop [p bits k q c stop w dynamic window]]]]
+    [done [[j u64] [at u64]] [] [return_done ret [[u16 '0'] j at]]]
+    [short [[at u64]] [] [return_short ret [[u16 '2'] [u64 '0'] at]]]
+    [invalid [[at u64]] [] [return_invalid ret [[u16 '4'] [u64 '0'] at]]]
+  ]]
+  [fn inf_stored [ptr u64 u64 ptr u64 u64] [u16 u64 u64] inf_stored_contract [
+    [entry [[p ptr] [bits u64] [i u64] [q ptr] [c u64] [at u64]] [
+      [aligned [[ceiling u64]] [add] [i [u64 '7']]]
+      [round [[start u64]] [lsr] [ceiling [u8 '3']]]
+      [end [[n u64]] [lsr] [bits [u8 '3']]]
+      [remaining [[left u64]] [sub] [n start]]
+      [size [[header bool]] [le] [[u64 '4'] left]]
+    ] [check_entry if header [check [p n start q c at]] [invalid [at]]]]
+    [check [[p ptr] [n u64] [start u64] [q ptr] [c u64] [at u64]] [
+      [inverse [[pos u64]] [add] [start [u64 '2']]]
+      [data [[begin u64]] [add] [start [u64 '4']]]
+      [length [[count u64]] [call inf_word] [p start]]
+      [other [[complement u64]] [call inf_word] [p pos]]
+      [sum [[total u64]] [add] [count complement]]
+      [pair [[ok bool]] [eq] [total [u64 '65535']]]
+      [limit [[stop u64]] [add] [begin count]]
+      [complete [[payload bool]] [le] [stop n]]
+      [syntax [[valid bool]] [and] [ok payload]]
+    ] [check_check if valid [room [p begin q c at count stop]] [invalid [at]]]]
+    [room [[p ptr] [begin u64] [q ptr] [c u64] [at u64] [count u64] [stop u64]] [
+      [available [[space u64]] [sub] [c at]]
+      [fits [[enough bool]] [le] [count space]]
+    ] [check_room if enough [copy [p begin q at count stop]] [short [at]]]]
+    [copy [[p ptr] [begin u64] [q ptr] [at u64] [count u64] [stop u64]] [
+      [result [[written u64]] [add] [at count]]
+      [transfer [] [call inf_transfer] [p begin q at written]]
+      [position [[next u64]] [shl] [stop [u8 '3']]]
+    ] [return_copy ret [[u16 '0'] next written]]]
+    [short [[at u64]] [] [return_short ret [[u16 '2'] [u64 '0'] at]]]
+    [invalid [[at u64]] [] [return_invalid ret [[u16 '4'] [u64 '0'] at]]]
+  ]]
+  [fn inf_block [ptr u64 u64 ptr u64 u64 ptr u64 u64 u64] [u16 u64 u64] inf_block_contract [
+    [entry [[p ptr] [bits u64] [i u64] [q ptr] [c u64] [at u64] [w ptr] [sc u64] [type u64] [window u64]] [
+      [verbatim [[stored bool]] [eq] [type [u64 '0']]]
+    ] [check_entry if stored [plain [p bits i q c at]] [codes [p bits i q c at w sc type window]]]]
+    [plain [[p ptr] [bits u64] [i u64] [q ptr] [c u64] [at u64]] [
+      [data [[s u16] [j u64] [count u64]] [call inf_stored] [p bits i q c at]]
+    ] [return_plain ret [s j count]]]
+    [codes [[p ptr] [bits u64] [i u64] [q ptr] [c u64] [at u64] [w ptr] [sc u64] [type u64] [window u64]] [
+      [standard [[fixed bool]] [eq] [type [u64 '1']]]
+    ] [check_codes if fixed [decode [p bits i q c at w [bool -] window]] [table [p bits i q c at w sc type window]]]]
+    [table [[p ptr] [bits u64] [i u64] [q ptr] [c u64] [at u64] [w ptr] [sc u64] [type u64] [window u64]] [
+      [adaptive [[dynamic bool]] [eq] [type [u64 '2']]]
+    ] [check_table if dynamic [workspace [p bits i q c at w sc window]] [malformed [at]]]]
+    [workspace [[p ptr] [bits u64] [i u64] [q ptr] [c u64] [at u64] [w ptr] [sc u64] [window u64]] [
+      [minimum [[fits bool]] [le] [[u64 '1056'] sc]]
+    ] [check_workspace if fits [prepare [p bits i q c at w window]] [short [at]]]]
+    [prepare [[p ptr] [bits u64] [i u64] [q ptr] [c u64] [at u64] [w ptr] [window u64]] [
+      [parse [[valid bool] [start u64]] [call inf_dynamic] [p bits i w]]
+    ] [check_prepare if valid [decode [p bits start q c at w [bool +] window]] [malformed [at]]]]
+    [decode [[p ptr] [bits u64] [i u64] [q ptr] [c u64] [at u64] [w ptr] [dynamic bool] [window u64]] [
+      [expand [[status u16] [next u64] [written u64]] [call inf_body] [p bits i q c at w dynamic window]]
+    ] [return_decode ret [status next written]]]
+    [malformed [[at u64]] [] [return_malformed ret [[u16 '4'] [u64 '0'] at]]]
+    [short [[at u64]] [] [return_short ret [[u16 '1'] [u64 '0'] at]]]
+  ]]
+  [fn inflate_limited [ptr u64 ptr u64 ptr u64 u64] [u16 u64 u64] inflate_limited_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [work ptr] [sc u64] [window u64]] [
+      [size [[legal bool]] [le] [n [u64 '2305843009213693951']]]
+      [positive [[yes bool]] [lt] [[u64 '0'] window]]
+      [maximum [[fits bool]] [le] [window [u64 '32768']]]
+      [scope [[ok bool]] [and] [yes fits]]
+      [shape [[valid bool]] [and] [legal ok]]
+    ] [check_entry if valid [begin [p n q c work sc window]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [begin [[p ptr] [n u64] [q ptr] [c u64] [work ptr] [sc u64] [window u64]] [
+      [extent [[bits u64]] [shl] [n [u8 '3']]]
+    ] [to_begin go [header [p bits [u64 '0'] q c [u64 '0'] work sc window]]]]
+    [header [[p ptr] [bits u64] [i u64] [q ptr] [c u64] [at u64] [work ptr] [sc u64] [window u64]] [
+      [read [[ok bool] [x u64] [j u64]] [call inf_bits] [p bits i [u8 '3']]]
+    ] [check_header if ok [block [p bits j q c at work sc x window]] [malformed [at]]]]
+    [block [[p ptr] [bits u64] [j u64] [q ptr] [c u64] [at u64] [work ptr] [sc u64] [x u64] [window u64]] [
+      [kind [[type u64]] [lsr] [x [u8 '1']]]
+      [low [[flag u64]] [and] [x [u64 '1']]]
+      [final [[last bool]] [eq] [flag [u64 '1']]]
+      [expand [[s u16] [next u64] [written u64]] [call inf_block] [p bits j q c at work sc type window]]
+      [accepted [[done bool]] [eq] [s [u16 '0']]]
+    ] [check_block if done [continue_block [p bits next q c written work sc last window]] [failure [s written]]]]
+    [continue_block [[p ptr] [bits u64] [next u64] [q ptr] [c u64] [written u64] [work ptr] [sc u64] [last bool] [window u64]] [] [check_continue_block if last [success [next written]] [header [p bits next q c written work sc window]]]]
+    [success [[next u64] [written u64]] [
+      [ceiling [[aligned u64]] [add] [next [u64 '7']]]
+      [bytes [[used u64]] [lsr] [aligned [u8 '3']]]
+    ] [return_success ret [[u16 '0'] used written]]]
+    [malformed [[at u64]] [] [return_malformed ret [[u16 '4'] [u64 '0'] at]]]
+    [failure [[s u16] [written u64]] [] [return_failure ret [s [u64 '0'] written]]]
+  ]]
+  [fn inflate_raw [ptr u64 ptr u64 ptr u64] [u16 u64 u64] inflate_raw_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [work ptr] [sc u64]] [
+      [expand [[s u16] [used u64] [written u64]] [call inflate_limited] [p n q c work sc [u64 '32768']]]
+    ] [return_entry ret [s used written]]]
+  ]]
+])

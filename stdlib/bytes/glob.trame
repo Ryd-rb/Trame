@@ -1,0 +1,246 @@
+!s1 (name ByteGlob entry glob_match decls [
+  [fn glob_cost [u64 u64] [u16 u64] glob_cost_contract [
+    [entry [[m u64] [n u64]] [
+      [widen [[a u128]] [cast u128] [m]]
+      [extend [[b u128]] [cast u128] [n]]
+      [area [[ab u128]] [mul] [a b]]
+      [width [[x u128]] [add] [ab a]]
+      [height [[y u128]] [add] [x b]]
+      [permit [[ok bool]] [lt] [y [u128 '18446744073709551615']]]
+    ] [check_entry if ok [fit [y]] [overflow []]]]
+    [fit [[y u128]] [
+      [final [[value u128]] [add] [y [u128 '1']]]
+      [narrow [[cost u64]] [cast u64] [value]]
+    ] [return_fit ret [[u16 '0'] cost]]]
+    [overflow [] [] [return_overflow ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn gl_at [ptr u64] [u8] gl_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[d i128]] [cast i128] [i]]
+      [locate [[src ptr]] [off] [p d]]
+      [read [[b u8]] [load u8] [src]]
+    ] [return_entry ret [b]]]
+  ]]
+  [fn gl_atom [ptr u64 u64] [u64 u8] gl_atom_contract [
+    [entry [[pat ptr] [i u64] [m u64]] [
+      [inside [[some bool]] [lt] [i m]]
+    ] [check_entry if some [read [pat i m]] [invalid []]]]
+    [read [[pat ptr] [i u64] [m u64]] [
+      [atom [[b u8]] [call gl_at] [pat i]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [escape [[quoted bool]] [eq] [b [u8 '92']]]
+    ] [check_read if quoted [quote [pat j m]] [plain [b j]]]]
+    [quote [[pat ptr] [i u64] [m u64]] [
+      [exists [[valid bool]] [lt] [i m]]
+    ] [check_quote if valid [literal [pat i]] [invalid []]]]
+    [literal [[pat ptr] [i u64]] [
+      [read_byte [[b u8]] [call gl_at] [pat i]]
+      [end [[j u64]] [add] [i [u64 '1']]]
+    ] [return_literal ret [j b]]]
+    [plain [[b u8] [j u64]] [
+      [dash [[range bool]] [eq] [b [u8 '45']]]
+      [end_marker [[close bool]] [eq] [b [u8 '93']]]
+      [reserved [[bad bool]] [or] [close range]]
+      [select_position [[pos u64]] [select] [bad [u64 '0'] j]]
+    ] [return_plain ret [pos b]]]
+    [invalid [] [] [return_invalid ret [[u64 '0'] [u8 '0']]]]
+  ]]
+  [fn gl_class [ptr u64 u64 u8] [u64 bool] gl_class_contract [
+    [entry [[pat ptr] [m u64] [i u64] [value u8]] [
+      [any [[room bool]] [lt] [i m]]
+    ] [check_entry if room [flags [pat m i value]] [invalid []]]]
+    [flags [[pat ptr] [m u64] [i u64] [value u8]] [
+      [head [[b u8]] [call gl_at] [pat i]]
+      [bang [[neg bool]] [eq] [b [u8 '33']]]
+      [step [[j u64]] [add] [i [u64 '1']]]
+      [skip [[first u64]] [select] [neg j i]]
+    ] [to_flags go [item [pat m first value neg [bool -]]]]]
+    [item [[pat ptr] [m u64] [i u64] [value u8] [neg bool] [hit bool]] [
+      [atom [[j u64] [lo u8]] [call gl_atom] [pat i m]]
+      [valid [[good bool]] [lt] [[u64 '0'] j]]
+      [has_next [[room bool]] [lt] [j m]]
+      [complete [[ready bool]] [and] [good room]]
+    ] [check_item if ready [kind [pat m j value neg hit lo]] [invalid []]]]
+    [kind [[pat ptr] [m u64] [j u64] [value u8] [neg bool] [hit bool] [lo u8]] [
+      [peek [[b u8]] [call gl_at] [pat j]]
+      [hyphen [[range bool]] [eq] [b [u8 '45']]]
+    ] [check_kind if range [upper [pat m j value neg hit lo]] [match [pat m j value neg hit lo lo]]]]
+    [upper [[pat ptr] [m u64] [j u64] [value u8] [neg bool] [hit bool] [lo u8]] [
+      [advance [[k u64]] [add] [j [u64 '1']]]
+      [second [[end u64] [hi u8]] [call gl_atom] [pat k m]]
+      [proper [[ordered bool]] [le] [lo hi]]
+      [legal [[good bool]] [lt] [[u64 '0'] end]]
+      [next_byte [[rest bool]] [lt] [end m]]
+      [bounds [[whole bool]] [and] [good rest]]
+      [range_ok [[valid bool]] [and] [ordered whole]]
+    ] [check_upper if valid [match [pat m end value neg hit lo hi]] [invalid []]]]
+    [match [[pat ptr] [m u64] [end u64] [value u8] [neg bool] [hit bool] [lo u8] [hi u8]] [
+      [min [[low bool]] [le] [lo value]]
+      [max [[high bool]] [le] [value hi]]
+      [found [[inside bool]] [and] [low high]]
+      [include [[has bool]] [or] [inside hit]]
+      [read [[b u8]] [call gl_at] [pat end]]
+      [close [[last bool]] [eq] [b [u8 '93']]]
+    ] [check_match if last [done [end neg has]] [item [pat m end value neg has]]]]
+    [done [[end u64] [neg bool] [has bool]] [
+      [after [[j u64]] [add] [end [u64 '1']]]
+      [result [[yes bool]] [xor] [neg has]]
+    ] [return_done ret [j yes]]]
+    [invalid [] [] [return_invalid ret [[u64 '0'] [bool -]]]]
+  ]]
+  [fn gl_free [u8 bool] [bool] gl_free_contract [
+    [entry [[value u8] [path bool]] [
+      [slash [[separator bool]] [eq] [value [u8 '47']]]
+      [block [[restricted bool]] [and] [separator path]]
+      [allow [[ok bool]] [eq] [restricted [bool -]]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn gl_token [ptr u64 u64 u8 bool] [u64 bool] gl_token_contract [
+    [entry [[pat ptr] [m u64] [i u64] [value u8] [path bool]] [
+      [head [[b u8]] [call gl_at] [pat i]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [escape [[quoted bool]] [eq] [b [u8 '92']]]
+    ] [check_entry if quoted [quote [pat m j value]] [plain [pat m j value path b]]]]
+    [quote [[pat ptr] [m u64] [j u64] [value u8]] [
+      [available [[valid bool]] [lt] [j m]]
+    ] [check_quote if valid [escaped [pat j value]] [invalid []]]]
+    [escaped [[pat ptr] [j u64] [value u8]] [
+      [read [[b u8]] [call gl_at] [pat j]]
+      [skip [[k u64]] [add] [j [u64 '1']]]
+      [literal [[same bool]] [eq] [b value]]
+    ] [return_escaped ret [k same]]]
+    [invalid [] [] [return_invalid ret [[u64 '0'] [bool -]]]]
+    [plain [[pat ptr] [m u64] [j u64] [value u8] [path bool] [b u8]] [
+      [open [[bracket bool]] [eq] [b [u8 '91']]]
+      [wildcard [[allowed bool]] [call gl_free] [value path]]
+    ] [check_plain if bracket [group [pat m j value allowed]] [single [b j value allowed]]]]
+    [group [[pat ptr] [m u64] [j u64] [value u8] [allowed bool]] [
+      [class [[end u64] [selected bool]] [call gl_class] [pat m j value]]
+      [respect [[member bool]] [and] [selected allowed]]
+    ] [return_group ret [end member]]]
+    [single [[b u8] [j u64] [value u8] [allowed bool]] [
+      [question [[any bool]] [eq] [b [u8 '63']]]
+      [equal [[same bool]] [eq] [b value]]
+      [result [[hit bool]] [select] [any allowed same]]
+    ] [return_single ret [j hit]]]
+  ]]
+  [fn glob_validate [ptr u64] [bool u64] glob_validate_contract [
+    [entry [[pat ptr] [m u64]] [] [to_entry go [loop [pat m [u64 '0']]]]]
+    [loop [[pat ptr] [m u64] [i u64]] [
+      [pending [[more bool]] [lt] [i m]]
+    ] [check_loop if more [token [pat m i]] [done [m]]]]
+    [token [[pat ptr] [m u64] [i u64]] [
+      [parse [[j u64] [ignored bool]] [call gl_token] [pat m i [u8 '0'] [bool -]]]
+      [legal [[ok bool]] [lt] [[u64 '0'] j]]
+    ] [check_token if ok [loop [pat m j]] [bad [i]]]]
+    [bad [[i u64]] [] [return_bad ret [[bool -] i]]]
+    [done [[m u64]] [] [return_done ret [[bool +] m]]]
+  ]]
+  [fn gl_run [ptr u64 ptr u64 bool] [bool] gl_run_contract [
+    [entry [[pat ptr] [m u64] [p ptr] [n u64] [path bool]] [] [to_entry go [loop [pat m p n path [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[pat ptr] [m u64] [p ptr] [n u64] [path bool] [i u64] [j u64] [resume u64] [cursor u64]] [
+      [remaining [[token bool]] [lt] [i m]]
+    ] [check_loop if token [head [pat m p n path i j resume cursor]] [finish [pat m p n path j resume cursor]]]]
+    [finish [[pat ptr] [m u64] [p ptr] [n u64] [path bool] [j u64] [resume u64] [cursor u64]] [
+      [exact [[done bool]] [eq] [j n]]
+    ] [check_finish if done [success []] [retry [pat m p n path resume cursor]]]]
+    [head [[pat ptr] [m u64] [p ptr] [n u64] [path bool] [i u64] [j u64] [resume u64] [cursor u64]] [
+      [peek [[b u8]] [call gl_at] [pat i]]
+      [wild [[star bool]] [eq] [b [u8 '42']]]
+    ] [check_head if star [remember [pat m p n path i j]] [need [pat m p n path i j resume cursor]]]]
+    [remember [[pat ptr] [m u64] [p ptr] [n u64] [path bool] [i u64] [j u64]] [
+      [suffix [[next u64]] [add] [i [u64 '1']]]
+    ] [to_remember go [loop [pat m p n path next j next j]]]]
+    [need [[pat ptr] [m u64] [p ptr] [n u64] [path bool] [i u64] [j u64] [resume u64] [cursor u64]] [
+      [input [[available bool]] [lt] [j n]]
+    ] [check_need if available [test [pat m p n path i j resume cursor]] [fail []]]]
+    [test [[pat ptr] [m u64] [p ptr] [n u64] [path bool] [i u64] [j u64] [resume u64] [cursor u64]] [
+      [byte [[x u8]] [call gl_at] [p j]]
+      [compare [[k u64] [hit bool]] [call gl_token] [pat m i x path]]
+      [consume [[next u64]] [add] [j [u64 '1']]]
+    ] [check_test if hit [loop [pat m p n path k next resume cursor]] [retry [pat m p n path resume cursor]]]]
+    [retry [[pat ptr] [m u64] [p ptr] [n u64] [path bool] [resume u64] [cursor u64]] [
+      [wildcard [[active bool]] [lt] [[u64 '0'] resume]]
+      [room [[remaining bool]] [lt] [cursor n]]
+      [possible [[more bool]] [and] [active remaining]]
+    ] [check_retry if more [extend [pat m p n path resume cursor]] [fail []]]]
+    [extend [[pat ptr] [m u64] [p ptr] [n u64] [path bool] [resume u64] [cursor u64]] [
+      [prior [[value u8]] [call gl_at] [p cursor]]
+      [separator [[ok bool]] [call gl_free] [value path]]
+      [widen [[k u64]] [add] [cursor [u64 '1']]]
+    ] [check_extend if ok [loop [pat m p n path resume k resume k]] [fail []]]]
+    [success [] [] [return_success ret [[bool +]]]]
+    [fail [] [] [return_fail ret [[bool -]]]]
+  ]]
+  [fn glob_match [ptr u64 ptr u64 bool u64] [u16 bool] glob_match_contract [
+    [entry [[pat ptr] [m u64] [p ptr] [n u64] [path bool] [budget u64]] [
+      [work [[s u16] [cost u64]] [call glob_cost] [m n]]
+      [shape [[legal bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if legal [check [pat m p n path cost budget]] [invalid [[u16 '3']]]]]
+    [check [[pat ptr] [m u64] [p ptr] [n u64] [path bool] [cost u64] [budget u64]] [
+      [limit [[ok bool]] [le] [cost budget]]
+    ] [check_check if ok [validate [pat m p n path]] [invalid [[u16 '2']]]]]
+    [validate [[pat ptr] [m u64] [p ptr] [n u64] [path bool]] [
+      [parse [[valid bool] [at u64]] [call glob_validate] [pat m]]
+    ] [check_validate if valid [run [pat m p n path]] [invalid [[u16 '4']]]]]
+    [run [[pat ptr] [m u64] [p ptr] [n u64] [path bool]] [
+      [match [[hit bool]] [call gl_run] [pat m p n path]]
+    ] [return_run ret [[u16 '0'] hit]]]
+    [invalid [[s u16]] [] [return_invalid ret [s [bool -]]]]
+  ]]
+  [fn gl_meta [u8] [bool] gl_meta_contract [
+    [entry [[b u8]] [
+      [many [[star bool]] [eq] [b [u8 '42']]]
+      [one [[any bool]] [eq] [b [u8 '63']]]
+      [open [[group bool]] [eq] [b [u8 '91']]]
+      [quote [[escape bool]] [eq] [b [u8 '92']]]
+      [wild [[wildcard bool]] [or] [star any]]
+      [first [[introducer bool]] [or] [group escape]]
+      [special [[result bool]] [or] [wildcard introducer]]
+    ] [return_entry ret [result]]]
+  ]]
+  [fn gl_put [ptr u64 u8] [] gl_put_contract [
+    [entry [[q ptr] [i u64] [b u8]] [
+      [widen [[d i128]] [cast i128] [i]]
+      [locate [[dst ptr]] [off] [q d]]
+      [write [] [store u8] [dst b]]
+    ] [return_entry ret []]]
+  ]]
+  [fn glob_quote [ptr u64 ptr u64] [u16 u64] glob_quote_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64]] [
+      [bounded [[legal bool]] [le] [n [u64 '9223372036854775807']]]
+    ] [check_entry if legal [size [p n q c [u64 '0'] n]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0']]]]
+    [size [[p ptr] [n u64] [q ptr] [c u64] [i u64] [total u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_size if more [count [p n q c i total]] [capacity [p n q c total]]]]
+    [count [[p ptr] [n u64] [q ptr] [c u64] [i u64] [total u64]] [
+      [read [[b u8]] [call gl_at] [p i]]
+      [classify [[meta bool]] [call gl_meta] [b]]
+      [extra [[delta u64]] [select] [meta [u64 '1'] [u64 '0']]]
+      [include [[used u64]] [add] [total delta]]
+      [step [[next u64]] [add] [i [u64 '1']]]
+    ] [to_count go [size [p n q c next used]]]]
+    [capacity [[p ptr] [n u64] [q ptr] [c u64] [total u64]] [
+      [room [[ok bool]] [le] [total c]]
+    ] [check_capacity if ok [emit [p n q [u64 '0'] [u64 '0']]] [short [total]]]]
+    [short [[total u64]] [] [return_short ret [[u16 '2'] total]]]
+    [emit [[p ptr] [n u64] [q ptr] [i u64] [out u64]] [
+      [available [[more bool]] [lt] [i n]]
+    ] [check_emit if more [byte [p n q i out]] [done [out]]]]
+    [byte [[p ptr] [n u64] [q ptr] [i u64] [out u64]] [
+      [get [[b u8]] [call gl_at] [p i]]
+      [special [[escape bool]] [call gl_meta] [b]]
+    ] [check_byte if escape [prefix [p n q i out b]] [copy [p n q i out b]]]]
+    [prefix [[p ptr] [n u64] [q ptr] [i u64] [out u64] [b u8]] [
+      [quote [] [call gl_put] [q out [u8 '92']]]
+      [skip [[next u64]] [add] [out [u64 '1']]]
+    ] [to_prefix go [copy [p n q i next b]]]]
+    [copy [[p ptr] [n u64] [q ptr] [i u64] [out u64] [b u8]] [
+      [write [] [call gl_put] [q out b]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+      [extend [[k u64]] [add] [out [u64 '1']]]
+    ] [to_copy go [emit [p n q next k]]]]
+    [done [[out u64]] [] [return_done ret [[u16 '0'] out]]]
+  ]]
+])

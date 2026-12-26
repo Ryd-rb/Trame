@@ -1,0 +1,232 @@
+!s1 (name DenseAlgorithms entry dense_reach decls [
+  [fn dg_bit [u64] [u64] dg_bit_contract [
+    [entry [[i u64]] [
+      [narrow [[k u8]] [cast u8] [i]]
+      [one [[value u64]] [shl] [[u64 '1'] k]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn dg_mask [u64] [u64] dg_mask_contract [
+    [entry [[n u64]] [
+      [narrow [[k u8]] [cast u8] [n]]
+      [size [[bound u128]] [shl] [[u128 '1'] k]]
+      [ones [[wide u128]] [sub] [bound [u128 '1']]]
+      [bits [[mask u64]] [cast u64] [wide]]
+    ] [return_entry ret [mask]]]
+  ]]
+  [fn dg_at [ptr u64] [ptr] dg_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[bytes i128]] [mul] [index [i128 '8']]]
+      [locate [[q ptr]] [off] [p bytes]]
+    ] [return_entry ret [q]]]
+  ]]
+  [fn dg_row [ptr u64] [u64] dg_row_contract [
+    [entry [[p ptr] [i u64]] [
+      [locate [[src ptr]] [call dg_at] [p i]]
+      [read [[value u64]] [load u64] [src]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn dg_rows [ptr u64 u64] [bool] dg_rows_contract [
+    [entry [[p ptr] [n u64] [mask u64]] [] [to_entry go [scan [p n mask [u64 '0']]]]]
+    [scan [[p ptr] [n u64] [mask u64] [i u64]] [
+      [remain [[more bool]] [lt] [i n]]
+    ] [check_scan if more [row [p n mask i]] [done []]]]
+    [row [[p ptr] [n u64] [mask u64] [i u64]] [
+      [read [[edges u64]] [call dg_row] [p i]]
+      [within [[ok bool]] [le] [edges mask]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+    ] [check_row if ok [scan [p n mask j]] [invalid []]]]
+    [done [] [] [return_done ret [[bool +]]]]
+    [invalid [] [] [return_invalid ret [[bool -]]]]
+  ]]
+  [fn dg_shape [ptr u64 u64] [bool u64] dg_shape_contract [
+    [entry [[p ptr] [n u64] [seeds u64]] [
+      [size [[fit bool]] [le] [n [u64 '64']]]
+    ] [check_entry if fit [check [p n seeds]] [bad []]]]
+    [check [[p ptr] [n u64] [seeds u64]] [
+      [all [[mask u64]] [call dg_mask] [n]]
+      [legal [[valid bool]] [le] [seeds mask]]
+    ] [check_check if valid [rows [p n mask]] [bad []]]]
+    [rows [[p ptr] [n u64] [mask u64]] [
+      [content [[ok bool]] [call dg_rows] [p n mask]]
+    ] [return_rows ret [ok mask]]]
+    [bad [] [] [return_bad ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn dg_expand [ptr u64 u64 bool] [u64] dg_expand_contract [
+    [entry [[p ptr] [n u64] [frontier u64] [reverse bool]] [] [to_entry go [scan [p n frontier reverse [u64 '0'] [u64 '0']]]]]
+    [scan [[p ptr] [n u64] [frontier u64] [reverse bool] [i u64] [reached u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_scan if more [step [p n frontier reverse i reached]] [done [reached]]]]
+    [step [[p ptr] [n u64] [frontier u64] [reverse bool] [i u64] [reached u64]] [
+      [edges [[row u64]] [call dg_row] [p i]]
+      [vertex [[bit u64]] [call dg_bit] [i]]
+      [from [[test u64]] [select] [reverse row bit]]
+      [to [[addend u64]] [select] [reverse bit row]]
+      [intersect [[common u64]] [and] [frontier test]]
+      [touch [[hit bool]] [lt] [[u64 '0'] common]]
+      [gain [[add_bits u64]] [select] [hit addend [u64 '0']]]
+      [include [[next u64]] [or] [reached add_bits]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [scan [p n frontier reverse j next]]]]
+    [done [[reached u64]] [] [return_done ret [reached]]]
+  ]]
+  [fn dg_first [u64] [u64 u64] dg_first_contract [
+    [entry [[bits u64]] [
+      [populated [[any bool]] [lt] [[u64 '0'] bits]]
+    ] [check_entry if any [isolate [bits]] [empty []]]]
+    [empty [] [] [return_empty ret [[u64 '64'] [u64 '0']]]]
+    [isolate [[bits u64]] [
+      [decrement [[previous u64]] [sub] [bits [u64 '1']]]
+      [remove [[cleared u64]] [and] [previous bits]]
+      [lowest [[bit u64]] [xor] [bits cleared]]
+      [test_0 [[p0 u64]] [and] [bit [u64 '12297829382473034410']]]
+      [match_0 [[b0 bool]] [lt] [[u64 '0'] p0]]
+      [part_0 [[i0 u64]] [select] [b0 [u64 '1'] [u64 '0']]]
+      [test_1 [[p1 u64]] [and] [bit [u64 '14757395258967641292']]]
+      [match_1 [[b1 bool]] [lt] [[u64 '0'] p1]]
+      [part_1 [[i1 u64]] [select] [b1 [u64 '2'] [u64 '0']]]
+      [join_1 [[z1 u64]] [or] [i0 i1]]
+      [test_2 [[p2 u64]] [and] [bit [u64 '17361641481138401520']]]
+      [match_2 [[b2 bool]] [lt] [[u64 '0'] p2]]
+      [part_2 [[i2 u64]] [select] [b2 [u64 '4'] [u64 '0']]]
+      [join_2 [[z2 u64]] [or] [z1 i2]]
+      [test_3 [[p3 u64]] [and] [bit [u64 '18374966859414961920']]]
+      [match_3 [[b3 bool]] [lt] [[u64 '0'] p3]]
+      [part_3 [[i3 u64]] [select] [b3 [u64 '8'] [u64 '0']]]
+      [join_3 [[z3 u64]] [or] [z2 i3]]
+      [test_4 [[p4 u64]] [and] [bit [u64 '18446462603027742720']]]
+      [match_4 [[b4 bool]] [lt] [[u64 '0'] p4]]
+      [part_4 [[i4 u64]] [select] [b4 [u64 '16'] [u64 '0']]]
+      [join_4 [[z4 u64]] [or] [z3 i4]]
+      [test_5 [[p5 u64]] [and] [bit [u64 '18446744069414584320']]]
+      [match_5 [[b5 bool]] [lt] [[u64 '0'] p5]]
+      [part_5 [[i5 u64]] [select] [b5 [u64 '32'] [u64 '0']]]
+      [join_5 [[z5 u64]] [or] [z4 i5]]
+    ] [return_isolate ret [z5 bit]]]
+  ]]
+  [fn dg_forward [ptr u64] [u64] dg_forward_contract [
+    [entry [[p ptr] [seeds u64]] [] [to_entry go [loop [p seeds seeds]]]]
+    [loop [[p ptr] [reached u64] [todo u64]] [
+      [extract [[i u64] [bit u64]] [call dg_first] [todo]]
+      [pending [[more bool]] [lt] [i [u64 '64']]]
+    ] [check_loop if more [walk [p reached todo i bit]] [done [reached]]]]
+    [walk [[p ptr] [reached u64] [todo u64] [i u64] [bit u64]] [
+      [edges [[row u64]] [call dg_row] [p i]]
+      [include [[total u64]] [or] [reached row]]
+      [unseen [[add_bits u64]] [xor] [total reached]]
+      [remove [[rest u64]] [xor] [todo bit]]
+      [schedule [[next u64]] [or] [rest add_bits]]
+    ] [to_walk go [loop [p total next]]]]
+    [done [[reached u64]] [] [return_done ret [reached]]]
+  ]]
+  [fn dg_reverse [ptr u64 u64 u64] [u64] dg_reverse_contract [
+    [entry [[p ptr] [n u64] [seeds u64] [allowed u64]] [] [to_entry go [loop [p n seeds allowed seeds]]]]
+    [loop [[p ptr] [n u64] [reached u64] [allowed u64] [frontier u64]] [
+      [pending [[more bool]] [lt] [[u64 '0'] frontier]]
+    ] [check_loop if more [walk [p n reached allowed frontier]] [done [reached]]]]
+    [walk [[p ptr] [n u64] [reached u64] [allowed u64] [frontier u64]] [
+      [expand [[next u64]] [call dg_expand] [p n frontier [bool +]]]
+      [restrict [[inside u64]] [and] [next allowed]]
+      [include [[total u64]] [or] [reached inside]]
+      [unseen [[add_bits u64]] [xor] [total reached]]
+    ] [to_walk go [loop [p n total allowed add_bits]]]]
+    [done [[reached u64]] [] [return_done ret [reached]]]
+  ]]
+  [fn dense_reach [ptr u64 u64 bool] [u16 u64] dense_reach_contract [
+    [entry [[p ptr] [n u64] [seeds u64] [reverse bool]] [
+      [shape [[valid bool] [all u64]] [call dg_shape] [p n seeds]]
+    ] [check_entry if valid [run [p n seeds reverse all]] [bad []]]]
+    [run [[p ptr] [n u64] [seeds u64] [reverse bool] [all u64]] [] [check_run if reverse [back [p n seeds all]] [out [p seeds]]]]
+    [back [[p ptr] [n u64] [seeds u64] [all u64]] [
+      [traverse [[reached u64]] [call dg_reverse] [p n seeds all]]
+    ] [return_back ret [[u16 '0'] reached]]]
+    [out [[p ptr] [seeds u64]] [
+      [descend [[reached u64]] [call dg_forward] [p seeds]]
+    ] [return_out ret [[u16 '0'] reached]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn dg_mutual [ptr u64 u64] [u64] dg_mutual_contract [
+    [entry [[p ptr] [n u64] [bit u64]] [
+      [forward [[out u64]] [call dg_forward] [p bit]]
+      [backward [[back u64]] [call dg_reverse] [p n bit out]]
+    ] [return_entry ret [back]]]
+  ]]
+  [fn dense_strong [ptr u64 u64] [u16 u64] dense_strong_contract [
+    [entry [[p ptr] [n u64] [v u64]] [
+      [shape [[legal bool]] [le] [n [u64 '64']]]
+    ] [check_entry if legal [check [p n v]] [bad [[u16 '3']]]]]
+    [check [[p ptr] [n u64] [v u64]] [
+      [index [[valid bool]] [lt] [v n]]
+    ] [check_check if valid [rows [p n v]] [bad [[u16 '1']]]]]
+    [rows [[p ptr] [n u64] [v u64]] [
+      [all [[mask u64]] [call dg_mask] [n]]
+      [input [[ok bool]] [call dg_rows] [p n mask]]
+    ] [check_rows if ok [run [p n v]] [bad [[u16 '3']]]]]
+    [run [[p ptr] [n u64] [v u64]] [
+      [vertex [[bit u64]] [call dg_bit] [v]]
+      [component [[reached u64]] [call dg_mutual] [p n bit]]
+    ] [return_run ret [[u16 '0'] reached]]]
+    [bad [[status u16]] [] [return_bad ret [status [u64 '0']]]]
+  ]]
+  [fn dense_components [ptr u64] [u16 u64 u64] dense_components_contract [
+    [entry [[p ptr] [n u64]] [
+      [shape [[valid bool] [all u64]] [call dg_shape] [p n [u64 '0']]]
+    ] [check_entry if valid [loop [p n all [u64 '0'] [u64 '0']]] [bad []]]]
+    [loop [[p ptr] [n u64] [remaining u64] [count u64] [leaders u64]] [
+      [first [[i u64] [bit u64]] [call dg_first] [remaining]]
+      [pending [[more bool]] [lt] [i [u64 '64']]]
+    ] [check_loop if more [select [p n remaining count leaders bit]] [done [count leaders]]]]
+    [select [[p ptr] [n u64] [remaining u64] [count u64] [leaders u64] [bit u64]] [
+      [component [[reached u64]] [call dg_mutual] [p n bit]]
+      [remove [[rest u64]] [xor] [remaining reached]]
+      [representative [[next u64]] [or] [leaders bit]]
+      [increase [[total u64]] [add] [count [u64 '1']]]
+    ] [to_select go [loop [p n rest total next]]]]
+    [done [[count u64] [leaders u64]] [] [return_done ret [[u16 '0'] count leaders]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn dg_ready [ptr u64 u64] [u64] dg_ready_contract [
+    [entry [[p ptr] [n u64] [remaining u64]] [
+      [targets [[incoming u64]] [call dg_expand] [p n remaining [bool -]]]
+      [exclude [[blocked u64]] [and] [incoming remaining]]
+      [independent [[free u64]] [xor] [blocked remaining]]
+    ] [return_entry ret [free]]]
+  ]]
+  [fn dense_ready [ptr u64 u64] [u16 u64] dense_ready_contract [
+    [entry [[p ptr] [n u64] [done u64]] [
+      [shape [[legal bool] [all u64]] [call dg_shape] [p n done]]
+    ] [check_entry if legal [select [p n done all]] [bad []]]]
+    [select [[p ptr] [n u64] [done u64] [all u64]] [
+      [exclude [[remaining u64]] [xor] [all done]]
+      [sources [[ready u64]] [call dg_ready] [p n remaining]]
+    ] [return_select ret [[u16 '0'] ready]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn dense_schedule [ptr u64 ptr u64] [u16 u64 u64] dense_schedule_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64]] [
+      [vertices [[graph bool]] [le] [n [u64 '64']]]
+      [words [[storage bool]] [le] [c [u64 '2305843009213693951']]]
+      [bounds [[legal bool]] [and] [graph storage]]
+    ] [check_entry if legal [capacity [p n q c]] [fail [[u16 '3']]]]]
+    [capacity [[p ptr] [n u64] [q ptr] [c u64]] [
+      [space [[enough bool]] [le] [n c]]
+    ] [check_capacity if enough [rows [p n q]] [fail [[u16 '2']]]]]
+    [rows [[p ptr] [n u64] [q ptr]] [
+      [universe [[mask u64]] [call dg_mask] [n]]
+      [input [[valid bool]] [call dg_rows] [p n mask]]
+    ] [check_rows if valid [loop [p n q mask [u64 '0']]] [fail [[u16 '3']]]]]
+    [loop [[p ptr] [n u64] [q ptr] [remaining u64] [count u64]] [
+      [leaves [[ready u64]] [call dg_ready] [p n remaining]]
+      [work [[some bool]] [lt] [[u64 '0'] ready]]
+    ] [check_loop if some [emit [p n q remaining count ready]] [done [count remaining]]]]
+    [emit [[p ptr] [n u64] [q ptr] [remaining u64] [count u64] [ready u64]] [
+      [smallest [[i u64] [bit u64]] [call dg_first] [ready]]
+      [locate [[dest ptr]] [call dg_at] [q count]]
+      [write [] [store u64] [dest i]]
+      [remove [[rest u64]] [xor] [remaining bit]]
+      [increase [[total u64]] [add] [count [u64 '1']]]
+    ] [to_emit go [loop [p n q rest total]]]]
+    [done [[count u64] [blocked u64]] [] [return_done ret [[u16 '0'] count blocked]]]
+    [fail [[s u16]] [] [return_fail ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+])

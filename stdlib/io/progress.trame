@@ -1,0 +1,82 @@
+!s1 (name IOProgress entry read_progress decls [
+  [import pull_bytes procedure pull_bytes_contract]
+  [import push_bytes procedure push_bytes_contract]
+  [fn io_decide [u64 u64 u16] [u16 u64] io_decide_contract [
+    [entry [[remaining u64] [count u64] [event u16]] [
+      [requested [[any bool]] [lt] [[u64 '0'] remaining]]
+      [within [[fits bool]] [le] [count remaining]]
+      [legal [[valid bool]] [and] [any fits]]
+    ] [check_entry if valid [classify [remaining count event]] [fail []]]]
+    [classify [[remaining u64] [count u64] [event u16]] [
+      [positive [[progress bool]] [lt] [[u64 '0'] count]]
+      [finished [[exact bool]] [eq] [count remaining]]
+      [end [[boundary bool]] [eq] [event [u16 '1']]]
+      [signal [[again bool]] [eq] [event [u16 '2']]]
+      [pending [[blocked bool]] [eq] [event [u16 '3']]]
+      [stop [[cancelled bool]] [eq] [event [u16 '4']]]
+      [failed [[error bool]] [le] [[u16 '5'] event]]
+      [retry [[resume bool]] [or] [progress again]]
+      [normal [[state u16]] [select] [resume [u16 '2'] [u16 '7']]]
+      [pause [[wait u16]] [select] [blocked [u16 '5'] state]]
+      [partial [[more u16]] [select] [boundary [u16 '1'] wait]]
+      [complete [[ready u16]] [select] [exact [u16 '0'] more]]
+      [interrupt [[outcome u16]] [select] [cancelled [u16 '6'] ready]]
+      [status [[status u16]] [select] [error [u16 '4'] outcome]]
+    ] [return_classify ret [status count]]]
+    [fail [] [] [return_fail ret [[u16 '8'] [u64 '0']]]]
+  ]]
+  [fn read_progress [ptr u64 u64 ptr u64 u64 u64] [u16 u64 u64 u16] read_progress_contract [
+    [entry [[port ptr] [extent u64] [pos u64] [data ptr] [request u64] [limit u64] [budget u64]] [
+      [position [[valid bool]] [le] [pos extent]]
+      [headroom [[room u64]] [sub] [[u64 '18446744073709551615'] pos]]
+      [bounded [[fits bool]] [le] [request room]]
+      [shape [[legal bool]] [and] [valid fits]]
+    ] [check_entry if legal [check [port extent pos data request limit budget]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [u16 '0']]]]
+    [check [[port ptr] [extent u64] [pos u64] [data ptr] [request u64] [limit u64] [budget u64]] [
+      [empty [[none bool]] [eq] [request [u64 '0']]]
+    ] [check_check if none [finish [[u16 '0'] [u64 '0'] [u64 '0'] [u16 '0']]] [loop [port extent pos data request limit budget [u64 '0'] [u64 '0'] [u16 '0']]]]]
+    [loop [[port ptr] [extent u64] [pos u64] [data ptr] [request u64] [limit u64] [budget u64] [done u64] [calls u64] [last u16]] [
+      [allowed [[issue bool]] [lt] [calls budget]]
+    ] [check_loop if issue [transfer [port extent pos data request limit budget done calls]] [finish [[u16 '2'] done calls last]]]]
+    [transfer [[port ptr] [extent u64] [pos u64] [data ptr] [request u64] [limit u64] [budget u64] [done u64] [calls u64]] [
+      [cursor [[at u64]] [add] [pos done]]
+      [index [[d i128]] [cast i128] [done]]
+      [locate [[ptr_data ptr]] [off] [data d]]
+      [pending [[remaining u64]] [sub] [request done]]
+      [send [[count u64] [event u16]] [call pull_bytes] [port extent at ptr_data remaining limit]]
+      [classify [[s u16] [take u64]] [call io_decide] [remaining count event]]
+      [progress [[moved u64]] [add] [done take]]
+      [advance [[attempts u64]] [add] [calls [u64 '1']]]
+      [continue [[again bool]] [eq] [s [u16 '2']]]
+    ] [check_transfer if again [loop [port extent pos data request limit budget moved attempts event]] [finish [s moved attempts event]]]]
+    [finish [[s u16] [done u64] [calls u64] [last u16]] [] [return_finish ret [s done calls last]]]
+  ]]
+  [fn write_progress [ptr u64 u64 ptr u64 u64 u64] [u16 u64 u64 u16] write_progress_contract [
+    [entry [[port ptr] [extent u64] [pos u64] [data ptr] [request u64] [limit u64] [budget u64]] [
+      [position [[valid bool]] [le] [pos extent]]
+      [headroom [[room u64]] [sub] [[u64 '18446744073709551615'] pos]]
+      [bounded [[fits bool]] [le] [request room]]
+      [shape [[legal bool]] [and] [valid fits]]
+    ] [check_entry if legal [check [port extent pos data request limit budget]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0'] [u64 '0'] [u16 '0']]]]
+    [check [[port ptr] [extent u64] [pos u64] [data ptr] [request u64] [limit u64] [budget u64]] [
+      [empty [[none bool]] [eq] [request [u64 '0']]]
+    ] [check_check if none [finish [[u16 '0'] [u64 '0'] [u64 '0'] [u16 '0']]] [loop [port extent pos data request limit budget [u64 '0'] [u64 '0'] [u16 '0']]]]]
+    [loop [[port ptr] [extent u64] [pos u64] [data ptr] [request u64] [limit u64] [budget u64] [done u64] [calls u64] [last u16]] [
+      [allowed [[issue bool]] [lt] [calls budget]]
+    ] [check_loop if issue [transfer [port extent pos data request limit budget done calls]] [finish [[u16 '2'] done calls last]]]]
+    [transfer [[port ptr] [extent u64] [pos u64] [data ptr] [request u64] [limit u64] [budget u64] [done u64] [calls u64]] [
+      [cursor [[at u64]] [add] [pos done]]
+      [index [[d i128]] [cast i128] [done]]
+      [locate [[ptr_data ptr]] [off] [data d]]
+      [pending [[remaining u64]] [sub] [request done]]
+      [send [[count u64] [event u16]] [call push_bytes] [port extent at ptr_data remaining limit]]
+      [classify [[s u16] [take u64]] [call io_decide] [remaining count event]]
+      [progress [[moved u64]] [add] [done take]]
+      [advance [[attempts u64]] [add] [calls [u64 '1']]]
+      [continue [[again bool]] [eq] [s [u16 '2']]]
+    ] [check_transfer if again [loop [port extent pos data request limit budget moved attempts event]] [finish [s moved attempts event]]]]
+    [finish [[s u16] [done u64] [calls u64] [last u16]] [] [return_finish ret [s done calls last]]]
+  ]]
+])

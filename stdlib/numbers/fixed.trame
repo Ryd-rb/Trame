@@ -1,0 +1,338 @@
+!s1 (name Fixed entry fixed_rescale decls [
+  [fn fx_power [u8] [i128] fx_power_contract [
+    [entry [[scale u8]] [] [to_entry go [loop [scale [i128 '1']]]]]
+    [loop [[left u8] [value i128]] [
+      [done [[end bool]] [eq] [left [u8 '0']]]
+    ] [check_loop if end [finish [value]] [next [left value]]]]
+    [next [[left u8] [value i128]] [
+      [ten [[product i128]] [mul] [value [i128 '10']]]
+      [reduce [[k u8]] [sub] [left [u8 '1']]]
+    ] [to_next go [loop [k product]]]]
+    [finish [[value i128]] [] [return_finish ret [value]]]
+  ]]
+  [fn fx_abs [i128] [i128] fx_abs_contract [
+    [entry [[value i128]] [
+      [negative [[sign bool]] [lt] [value [i128 '0']]]
+      [negate [[inverse i128]] [sub] [[i128 '0'] value]]
+      [absolute [[amount i128]] [select] [sign inverse value]]
+    ] [return_entry ret [amount]]]
+  ]]
+  [fn fx_increment [i128 i128 i128 bool u8] [bool] fx_increment_contract [
+    [entry [[q i128] [r i128] [d i128] [negative bool] [mode u8]] [
+      [discard [[any bool]] [lt] [[i128 '0'] r]]
+      [twice [[twice i128]] [mul] [r [i128 '2']]]
+      [large [[above bool]] [lt] [d twice]]
+      [tie [[half bool]] [eq] [twice d]]
+      [parity [[lo i128]] [rem] [q [i128 '2']]]
+      [odd [[odd bool]] [eq] [lo [i128 '1']]]
+      [away_from_zero [[up bool]] [eq] [mode [u8 '1']]]
+      [banker [[even bool]] [eq] [mode [u8 '0']]]
+      [banker_odd [[balanced bool]] [and] [even odd]]
+      [nearest_tie [[increase bool]] [or] [up balanced]]
+      [on_tie [[hit bool]] [and] [half increase]]
+      [nearest [[larger bool]] [or] [above hit]]
+      [half_modes [[low bool]] [le] [mode [u8 '1']]]
+      [toward_tie [[down bool]] [eq] [mode [u8 '6']]]
+      [near [[closest bool]] [or] [low down]]
+      [by_proximity [[round bool]] [and] [closest larger]]
+      [floor [[lower bool]] [eq] [mode [u8 '3']]]
+      [ceil [[higher bool]] [eq] [mode [u8 '4']]]
+      [side [[directed bool]] [select] [negative lower higher]]
+      [away [[outward bool]] [eq] [mode [u8 '5']]]
+      [decimal [[fifth i128]] [rem] [q [i128 '5']]]
+      [multiple [[digit bool]] [eq] [fifth [i128 '0']]]
+      [if_05 [[trigger bool]] [eq] [mode [u8 '7']]]
+      [cash [[special bool]] [and] [digit trigger]]
+      [always [[greater bool]] [or] [directed outward]]
+      [scale [[rule bool]] [or] [greater special]]
+      [choose [[increment bool]] [or] [rule round]]
+      [valid [[result bool]] [and] [any increment]]
+    ] [return_entry ret [result]]]
+  ]]
+  [fn fx_finish [i128 i128 i128 bool u8] [u16 i64 bool] fx_finish_contract [
+    [entry [[q i128] [r i128] [d i128] [negative bool] [mode u8]] [
+      [inexact [[lost bool]] [lt] [[i128 '0'] r]]
+      [strict [[exact bool]] [eq] [mode [u8 '8']]]
+      [refuse [[bad bool]] [and] [exact lost]]
+    ] [check_entry if bad [invalid [[u16 '5']]] [round [q r d negative mode lost]]]]
+    [round [[q i128] [r i128] [d i128] [negative bool] [mode u8] [lost bool]] [
+      [choose [[more bool]] [call fx_increment] [q r d negative mode]]
+      [adjust [[delta i128]] [select] [more [i128 '1'] [i128 '0']]]
+      [magnitude [[value i128]] [add] [q delta]]
+      [negative_value [[minus i128]] [sub] [[i128 '0'] value]]
+      [sign [[signed i128]] [select] [negative minus value]]
+      [minimum [[lo bool]] [le] [[i128 '-9223372036854775808'] signed]]
+      [maximum [[hi bool]] [le] [signed [i128 '9223372036854775807']]]
+      [fits [[ok bool]] [and] [lo hi]]
+    ] [check_round if ok [success [signed lost]] [invalid [[u16 '4']]]]]
+    [success [[value i128] [lost bool]] [
+      [reduce [[result i64]] [cast i64] [value]]
+    ] [return_success ret [[u16 '0'] result lost]]]
+    [invalid [[s u16]] [] [return_invalid ret [s [i64 '0'] [bool -]]]]
+  ]]
+  [fn fx_ratio [i128 i128 u8] [u16 i64 bool] fx_ratio_contract [
+    [entry [[top i128] [bottom i128] [mode u8]] [
+      [zero [[missing bool]] [eq] [bottom [i128 '0']]]
+    ] [check_entry if missing [bad []] [divide [top bottom mode]]]]
+    [bad [] [] [return_bad ret [[u16 '1'] [i64 '0'] [bool -]]]]
+    [divide [[top i128] [bottom i128] [mode u8]] [
+      [first [[left bool]] [lt] [top [i128 '0']]]
+      [second [[right bool]] [lt] [bottom [i128 '0']]]
+      [sign [[negative bool]] [xor] [left right]]
+      [numerator [[n i128]] [call fx_abs] [top]]
+      [denominator [[d i128]] [call fx_abs] [bottom]]
+      [quotient [[q i128]] [div] [n d]]
+      [remainder [[r i128]] [rem] [n d]]
+      [finish [[s u16] [value i64] [lost bool]] [call fx_finish] [q r d negative mode]]
+    ] [return_divide ret [s value lost]]]
+  ]]
+  [fn fx_valid [u8 u8] [bool] fx_valid_contract [
+    [entry [[scale u8] [mode u8]] [
+      [places [[valid bool]] [le] [scale [u8 '18']]]
+      [policy [[known bool]] [le] [mode [u8 '8']]]
+      [both [[ok bool]] [and] [valid known]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn mul_div_i64 [i64 i64 i64 u8] [u16 i64 bool] mul_div_i64_contract [
+    [entry [[a i64] [b i64] [divisor i64] [mode u8]] [
+      [policy [[valid bool]] [le] [mode [u8 '8']]]
+    ] [check_entry if valid [calculate [a b divisor mode]] [invalid []]]]
+    [calculate [[a i64] [b i64] [divisor i64] [mode u8]] [
+      [left [[x i128]] [cast i128] [a]]
+      [right [[y i128]] [cast i128] [b]]
+      [denominator [[d i128]] [cast i128] [divisor]]
+      [multiply [[n i128]] [mul] [x y]]
+      [divide [[s u16] [value i64] [lost bool]] [call fx_ratio] [n d mode]]
+    ] [return_calculate ret [s value lost]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [i64 '0'] [bool -]]]]
+  ]]
+  [fn fixed_rescale [i64 u8 u8 u8] [u16 i64 bool] fixed_rescale_contract [
+    [entry [[value i64] [from u8] [to u8] [mode u8]] [
+      [source [[legal bool]] [le] [from [u8 '18']]]
+      [target [[allowed bool]] [call fx_valid] [to mode]]
+      [check [[valid bool]] [and] [legal allowed]]
+    ] [check_entry if valid [calculate [value from to mode]] [invalid []]]]
+    [calculate [[value i64] [from u8] [to u8] [mode u8]] [
+      [widen [[x i128]] [cast i128] [value]]
+      [factor [[k i128]] [call fx_power] [to]]
+      [denominator [[d i128]] [call fx_power] [from]]
+      [multiply [[n i128]] [mul] [x k]]
+      [divide [[s u16] [result i64] [lost bool]] [call fx_ratio] [n d mode]]
+    ] [return_calculate ret [s result lost]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [i64 '0'] [bool -]]]]
+  ]]
+  [fn fixed_multiply [i64 i64 u8 u8] [u16 i64 bool] fixed_multiply_contract [
+    [entry [[a i64] [b i64] [scale u8] [mode u8]] [
+      [shape [[valid bool]] [call fx_valid] [scale mode]]
+    ] [check_entry if valid [calculate [a b scale mode]] [invalid []]]]
+    [calculate [[a i64] [b i64] [scale u8] [mode u8]] [
+      [left [[x i128]] [cast i128] [a]]
+      [right [[y i128]] [cast i128] [b]]
+      [denominator [[d i128]] [call fx_power] [scale]]
+      [multiply [[n i128]] [mul] [x y]]
+      [divide [[s u16] [result i64] [lost bool]] [call fx_ratio] [n d mode]]
+    ] [return_calculate ret [s result lost]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [i64 '0'] [bool -]]]]
+  ]]
+  [fn fixed_divide [i64 i64 u8 u8] [u16 i64 bool] fixed_divide_contract [
+    [entry [[a i64] [b i64] [scale u8] [mode u8]] [
+      [shape [[valid bool]] [call fx_valid] [scale mode]]
+    ] [check_entry if valid [calculate [a b scale mode]] [invalid []]]]
+    [calculate [[a i64] [b i64] [scale u8] [mode u8]] [
+      [left [[x i128]] [cast i128] [a]]
+      [right [[d i128]] [cast i128] [b]]
+      [factor [[k i128]] [call fx_power] [scale]]
+      [multiply [[n i128]] [mul] [x k]]
+      [divide [[s u16] [result i64] [lost bool]] [call fx_ratio] [n d mode]]
+    ] [return_calculate ret [s result lost]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [i64 '0'] [bool -]]]]
+  ]]
+  [fn fx_byte [ptr u64] [u8] fx_byte_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[d i128]] [cast i128] [i]]
+      [locate [[src ptr]] [off] [p d]]
+      [read [[b u8]] [load u8] [src]]
+    ] [return_entry ret [b]]]
+  ]]
+  [fn fx_digit [u8] [bool i128] fx_digit_contract [
+    [entry [[b u8]] [
+      [extend [[x i128]] [cast i128] [b]]
+      [offset [[value i128]] [sub] [x [i128 '48']]]
+      [low [[a bool]] [le] [[i128 '0'] value]]
+      [high [[z bool]] [le] [value [i128 '9']]]
+      [range [[digit bool]] [and] [a z]]
+    ] [return_entry ret [digit value]]]
+  ]]
+  [fn fx_append [i128 i128] [i128] fx_append_contract [
+    [entry [[a i128] [digit i128]] [
+      [shift [[x i128]] [mul] [a [i128 '10']]]
+      [extend [[y i128]] [add] [x digit]]
+      [overflow [[large bool]] [lt] [[i128 '9223372036854775808'] y]]
+      [saturate [[v i128]] [select] [large [i128 '9223372036854775809'] y]]
+    ] [return_entry ret [v]]]
+  ]]
+  [fn fx_tail [ptr u64 u64 u8 i128] [bool i128 i128] fx_tail_contract [
+    [entry [[p ptr] [n u64] [start u64] [scale u8] [value i128]] [
+      [all [[full bool]] [lt] [start n]]
+    ] [check_entry if full [loop [p n start scale value [i128 '20']]] [syntax []]]]
+    [loop [[p ptr] [n u64] [i u64] [places u8] [a i128] [tail i128]] [
+      [read [[b u8]] [call fx_byte] [p i]]
+      [classify [[ok bool] [x i128]] [call fx_digit] [b]]
+    ] [check_loop if ok [digit [p n i places a tail x]] [syntax []]]]
+    [digit [[p ptr] [n u64] [i u64] [places u8] [a i128] [tail i128] [x i128]] [
+      [retain [[keep bool]] [lt] [[u8 '0'] places]]
+    ] [check_digit if keep [append [p n i places a tail x]] [discard [p n i places a tail x]]]]
+    [append [[p ptr] [n u64] [i u64] [places u8] [a i128] [tail i128] [x i128]] [
+      [include [[y i128]] [call fx_append] [a x]]
+      [consume [[k u8]] [sub] [places [u8 '1']]]
+    ] [to_append go [next [p n i k y tail]]]]
+    [discard [[p ptr] [n u64] [i u64] [places u8] [a i128] [tail i128] [x i128]] [
+      [initial [[first bool]] [eq] [tail [i128 '20']]]
+      [leading [[twice i128]] [mul] [x [i128 '2']]]
+      [nonzero [[changed bool]] [lt] [[i128 '0'] x]]
+      [bit [[sticky i128]] [select] [changed [i128 '1'] [i128 '0']]]
+      [combine [[lower i128]] [or] [tail sticky]]
+      [remainder [[r i128]] [select] [first twice lower]]
+    ] [to_discard go [next [p n i places a r]]]]
+    [next [[p ptr] [n u64] [i u64] [places u8] [value i128] [tail i128]] [
+      [step [[j u64]] [add] [i [u64 '1']]]
+      [remain [[more bool]] [lt] [j n]]
+    ] [check_next if more [loop [p n j places value tail]] [done [value places tail]]]]
+    [done [[value i128] [places u8] [tail i128]] [
+      [scale [[k i128]] [call fx_power] [places]]
+      [pad [[q i128]] [mul] [value k]]
+      [exact [[none bool]] [eq] [tail [i128 '20']]]
+      [result [[r i128]] [select] [none [i128 '0'] tail]]
+    ] [return_done ret [[bool +] q r]]]
+    [syntax [] [] [return_syntax ret [[bool -] [i128 '0'] [i128 '0']]]]
+  ]]
+  [fn fixed_read [ptr u64 u8 u8] [u16 i64 bool] fixed_read_contract [
+    [entry [[p ptr] [n u64] [scale u8] [mode u8]] [
+      [shape [[legal bool]] [call fx_valid] [scale mode]]
+    ] [check_entry if legal [begin [p n scale mode]] [invalid [[u16 '3']]]]]
+    [begin [[p ptr] [n u64] [scale u8] [mode u8]] [
+      [present [[any bool]] [lt] [[u64 '0'] n]]
+    ] [check_begin if any [prefix [p n scale mode]] [invalid [[u16 '6']]]]]
+    [prefix [[p ptr] [n u64] [scale u8] [mode u8]] [
+      [first [[b u8]] [call fx_byte] [p [u64 '0']]]
+      [plus [[positive bool]] [eq] [b [u8 '43']]]
+      [minus [[negative bool]] [eq] [b [u8 '45']]]
+      [sign [[marked bool]] [or] [positive negative]]
+      [position [[start u64]] [select] [marked [u64 '1'] [u64 '0']]]
+      [available [[full bool]] [lt] [start n]]
+    ] [check_prefix if full [loop [p n scale mode negative start start [i128 '0']]] [invalid [[u16 '6']]]]]
+    [loop [[p ptr] [n u64] [scale u8] [mode u8] [negative bool] [start u64] [i u64] [value i128]] [
+      [read [[b u8]] [call fx_byte] [p i]]
+      [classify [[digit bool] [x i128]] [call fx_digit] [b]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_loop if digit [append [p n scale mode negative start j value x]] [point [p n scale mode negative start i j value b]]]]
+    [append [[p ptr] [n u64] [scale u8] [mode u8] [negative bool] [start u64] [j u64] [value i128] [x i128]] [
+      [extend [[y i128]] [call fx_append] [value x]]
+      [pending [[more bool]] [lt] [j n]]
+    ] [check_append if more [loop [p n scale mode negative start j y]] [integer [y scale negative mode]]]]
+    [integer [[value i128] [scale u8] [negative bool] [mode u8]] [
+      [factor [[k i128]] [call fx_power] [scale]]
+      [pad [[q i128]] [mul] [value k]]
+    ] [to_integer go [finish [q [i128 '0'] negative mode]]]]
+    [point [[p ptr] [n u64] [scale u8] [mode u8] [negative bool] [start u64] [i u64] [j u64] [value i128] [b u8]] [
+      [prior [[whole bool]] [lt] [start i]]
+      [separator [[dot bool]] [eq] [b [u8 '46']]]
+      [decimal [[legal bool]] [and] [whole dot]]
+    ] [check_point if legal [fraction [p n j scale value negative mode]] [invalid [[u16 '6']]]]]
+    [fraction [[p ptr] [n u64] [j u64] [scale u8] [value i128] [negative bool] [mode u8]] [
+      [parse [[ok bool] [q i128] [r i128]] [call fx_tail] [p n j scale value]]
+    ] [check_fraction if ok [finish [q r negative mode]] [invalid [[u16 '6']]]]]
+    [finish [[q i128] [r i128] [negative bool] [mode u8]] [
+      [round [[s u16] [out i64] [lost bool]] [call fx_finish] [q r [i128 '20'] negative mode]]
+    ] [return_finish ret [s out lost]]]
+    [invalid [[s u16]] [] [return_invalid ret [s [i64 '0'] [bool -]]]]
+  ]]
+  [fn fx_trim [u64 u64] [u64 u64] fx_trim_contract [
+    [loop [[x u64] [places u64]] [
+      [fraction [[some bool]] [lt] [[u64 '0'] places]]
+      [last [[rem u64]] [rem] [x [u64 '10']]]
+      [trailing [[zero bool]] [eq] [rem [u64 '0']]]
+      [strip [[remove bool]] [and] [some zero]]
+    ] [check_loop if remove [reduce [x places]] [done [x places]]]]
+    [reduce [[x u64] [places u64]] [
+      [divide [[value u64]] [div] [x [u64 '10']]]
+      [decrement [[scale u64]] [sub] [places [u64 '1']]]
+    ] [to_reduce go [loop [value scale]]]]
+    [done [[x u64] [places u64]] [] [return_done ret [x places]]]
+  ]]
+  [fn fx_digits [u64] [u64] fx_digits_contract [
+    [entry [[x u64]] [] [to_entry go [count [x [u64 '1']]]]]
+    [count [[x u64] [k u64]] [
+      [pending [[more bool]] [le] [[u64 '10'] x]]
+    ] [check_count if more [step [x k]] [done [k]]]]
+    [step [[x u64] [k u64]] [
+      [shift [[rest u64]] [div] [x [u64 '10']]]
+      [advance [[next u64]] [add] [k [u64 '1']]]
+    ] [to_step go [count [rest next]]]]
+    [done [[k u64]] [] [return_done ret [k]]]
+  ]]
+  [fn fx_store [ptr u64 u8] [] fx_store_contract [
+    [entry [[q ptr] [i u64] [b u8]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[dst ptr]] [off] [q d]]
+      [store [] [store u8] [dst b]]
+    ] [return_entry ret []]]
+  ]]
+  [fn fx_emit [ptr u64 u64 u64 bool u64] [] fx_emit_contract [
+    [entry [[q ptr] [size u64] [x u64] [places u64] [negative bool] [digits u64]] [] [to_entry go [loop [q size x places negative digits [u64 '0']]]]]
+    [loop [[q ptr] [at u64] [x u64] [places u64] [negative bool] [digits u64] [i u64]] [
+      [last [[j u64]] [sub] [at [u64 '1']]]
+      [low [[digit u64]] [rem] [x [u64 '10']]]
+      [high [[next u64]] [div] [x [u64 '10']]]
+      [ascii [[n u64]] [add] [digit [u64 '48']]]
+      [byte [[b u8]] [cast u8] [n]]
+      [write [] [call fx_store] [q j b]]
+      [advance [[k u64]] [add] [i [u64 '1']]]
+      [separator [[dot bool]] [eq] [k places]]
+    ] [check_loop if dot [point [q j next places negative digits k]] [more [q j next places negative digits k]]]]
+    [point [[q ptr] [at u64] [x u64] [places u64] [negative bool] [digits u64] [i u64]] [
+      [previous [[j u64]] [sub] [at [u64 '1']]]
+      [punctuation [] [call fx_store] [q j [u8 '46']]]
+    ] [to_point go [more [q j x places negative digits i]]]]
+    [more [[q ptr] [at u64] [x u64] [places u64] [negative bool] [digits u64] [i u64]] [
+      [remaining [[again bool]] [lt] [i digits]]
+    ] [check_more if again [loop [q at x places negative digits i]] [sign [q negative]]]]
+    [sign [[q ptr] [negative bool]] [] [check_sign if negative [minus [q]] [done []]]]
+    [minus [[q ptr]] [
+      [prefix [] [call fx_store] [q [u64 '0'] [u8 '45']]]
+    ] [to_minus go [done []]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn fixed_write [ptr u64 i64 u8 bool] [u16 u64] fixed_write_contract [
+    [entry [[q ptr] [c u64] [value i64] [scale u8] [trim bool]] [
+      [valid [[shape bool]] [le] [scale [u8 '18']]]
+    ] [check_entry if shape [begin [q c value scale trim]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u64 '0']]]]
+    [begin [[q ptr] [c u64] [value i64] [scale u8] [trim bool]] [
+      [widen [[raw i128]] [cast i128] [value]]
+      [sign [[negative bool]] [lt] [raw [i128 '0']]]
+      [absolute [[a i128]] [call fx_abs] [raw]]
+      [narrow [[x u64]] [cast u64] [a]]
+      [precision [[places u64]] [cast u64] [scale]]
+    ] [check_begin if trim [strip [q c x places negative]] [measure [q c x places negative]]]]
+    [strip [[q ptr] [c u64] [x u64] [places u64] [negative bool]] [
+      [reduce [[v u64] [k u64]] [call fx_trim] [x places]]
+    ] [to_strip go [measure [q c v k negative]]]]
+    [measure [[q ptr] [c u64] [x u64] [places u64] [negative bool]] [
+      [decimal [[width u64]] [call fx_digits] [x]]
+      [fraction [[more bool]] [le] [width places]]
+      [minimum [[least u64]] [add] [places [u64 '1']]]
+      [size [[digits u64]] [select] [more least width]]
+      [prefix [[sign u64]] [select] [negative [u64 '1'] [u64 '0']]]
+      [dot [[punct bool]] [lt] [[u64 '0'] places]]
+      [separator [[extra u64]] [select] [punct [u64 '1'] [u64 '0']]]
+      [signed_size [[total u64]] [add] [digits sign]]
+      [length [[amount u64]] [add] [total extra]]
+      [capacity [[ready bool]] [le] [amount c]]
+    ] [check_measure if ready [write [q amount x places negative digits]] [short [amount]]]]
+    [short [[amount u64]] [] [return_short ret [[u16 '2'] amount]]]
+    [write [[q ptr] [amount u64] [x u64] [places u64] [negative bool] [digits u64]] [
+      [output [] [call fx_emit] [q amount x places negative digits]]
+    ] [return_write ret [[u16 '0'] amount]]]
+  ]]
+])

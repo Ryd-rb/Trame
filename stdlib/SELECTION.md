@@ -27,6 +27,8 @@ focus stdlib/numbers/scalar.trame --library price.trc --check price.trame
 !1 (format trame.sources/1 modules [[price.trame 'OUTPUT_SHA256'] [freight.trame 'CALLER_SHA256']])
 ```
 
+The [catalog caller](../bootstrap/verify/cases/catalog.trame) uses five independent projections. It validates a UTF-8 field, locates its last separator, round-trips a three-byte little-endian length and pairs chunks with a duplicate-key range. Its [build](../bootstrap/verify/library.trame) checks the exact closure of each module before constructing the source list; it needs neither UTF-8 output nor big-endian codecs.
+
 ## Dependency reasons and hard limits
 
 To trace why a declaration is present, replace `--plan` with `--explain`. The compact `trame.library-report/1` contains the same plan under `plan`, the count of local functions, imported names, and the set of operations. Its `spans` are in original declaration order. Each records `name`, half-open **byte** offsets `start` and `end` in the original file, direct `calls` (including spawns) and `operations` from all steps and terminators. For example, `ceil_div` pulls in `div_rem`, which contributes `div` and `rem`. Offsets exclude separators. The report is for inspection; only a plain plan is accepted by `--library`.
@@ -46,6 +48,32 @@ focus stdlib/numbers/scalar.trame --library price.trc --limits limits.trc > pric
 All fields are required. `maxBytes` caps emitted **source** including its envelope. `maxFunctions` counts local functions including transitive helpers. `imports` and `operations` are allowlists, not requests to include anything. An empty list allows none. `exclude` denies any selected declaration with that name, even a dependency. Each list must contain distinct identifiers. Op names are tags, not types or operands: `load` permits all supported load widths. Excluding `div_rem`, removing `rem`, reducing the function limit to three or exceeding the byte budget causes refusal, never substitution.
 
 Keep the limits file under the same change control as the caller. Limits filter an exact plan without changing its bytes. Supply them again when materializing; a plan alone does **not** bind a policy, an external provider's internals or another module. Apply limits independently to each provider and inspect the combined checked product.
+
+### Pin the provider, calls and budget of each function
+
+A global allowlist does not distinguish an ordinary arithmetic helper from its caller. Use `trame.library-limits/2` when you also need an **exact ordered roster** and separate constraints for each emitted function. Version 1 remains valid without the new field. Both versions use the same commands and output formats.
+
+Save this as `rules.trc` for the invoice bundle below. These caps match the current declaration sizes exactly; even whitespace inside the declaration counts.
+
+```text
+!1 (format trame.library-limits/2 maxBytes 4096 maxFunctions 6 imports [ceil_div checked_add checked_mul quote] exclude [isqrt] operations [add and call cast div eq if le mul rem ret select] procedures [
+  [Numbers checked_add 413 [] [add cast if le ret]]
+  [Numbers checked_mul 417 [] [cast if le mul ret]]
+  [Numbers div_rem 340 [] [div eq if rem ret]]
+  [Numbers ceil_div 404 [div_rem] [add call eq if ret select]]
+  [Shipment quote 490 [ceil_div checked_mul checked_add] [and call cast ret select]]
+  [Invoice invoice 427 [quote checked_mul] [and call cast eq ret select]]
+])
+```
+
+Each row is `[Module function maxSourceBytes [calls ...] [operations ...]]`. Require exactly one row for each function in final declaration order, providers before the caller. For a single source, list only retained **definitions** in original order. An import is not a definition. All global caps, exclusions and allowlists still apply.
+
+* The case-sensitive module and function name must match. A path, alias or ordinal is not a module identity. Names do not authenticate a source: independently bind the reviewed source and plan pins as usual.
+* The inclusive byte cap is for the original function, from its opening bracket through its closing bracket. Compute it as `end − start` in the corresponding report. It excludes the enclosing module, separators, imports and compiled bytes. Keep the global source and final executable caps too.
+* List the **distinct direct** call and spawn names in first appearance order across every block, without transitive dependencies. For example, `invoice` needs `quote` and `checked_mul` but not `div_rem`. The latter still needs its own row.
+* The local operation list is an allowlist of distinct identifiers. Include terminators. Giving `mul` to `checked_mul` does not permit it in `invoice`. A broader list is not a requirement to use every operation. This does not distinguish types, literal operands, call counts or runtime behavior.
+
+Use the same file with `--limits rules.trc` at planning, emission and checking. A bundle plan binds this file's bytes. A single-source plan does **not**: a policy rechecks that projection without changing its bytes. For the single-source freight example, use the four Numbers rows and no other rows with the earlier global limits. No declaration may silently inherit another function's rule.
 
 ## Compose a whole procedure program
 
@@ -87,6 +115,18 @@ focus program.trame --account product --limits binary.trc --check account.trc
 4. This mode requires a closed procedure-only program exactly matching both original and linked source. It checks all eleven product members, the source partition, declaration origins, selected closure, ordered site names, code-word tags and contiguous native intervals, starting at offset 0x5000. No extra files or directory entries. Each ordinary member is bounded to 64 MiB (manifest, policies, input and report: 4 MiB). Other layouts and targets require their own accounting rules.
 
 The account is a **budget on an already independently checked export**, not a compiler or instruction verifier. It never executes the product. It cannot authorize a substitute manifest, prove the platform glue or enumerate effects of services outside the binary. Protect the checkout, policy and evidence from concurrent writers; check the executable hash again at the point of use.
+
+### Specify the direct Windows imports
+
+For the ordinary Windows x64 console profile, require an exact loader list in addition to the existing budgets. Use the same `--account` command with this successor policy:
+
+```text
+!1 (format trame.binary-limits/2 manifest 'PIN' maxBytes 32768 maxSiteBytes 8192 maxOtherBytes 24576 functions [[checked_add 2048] [checked_mul 2048] [div_rem 2048] [ceil_div 2048] [quote 2048] [invoice 2048]] dll KERNEL32.dll imports [ExitProcess GetStdHandle WriteFile])
+```
+
+The `trame.binary-account/2` result adds `dll` and `imports` read from the pinned executable. Names and order must match exactly. The reader checks the [fixed console layout](../progress/provisional/self-host/compiler-01/work/TARGET.md#closed-program), single descriptor, lookup and address tables, terminators and absence of bound or delayed imports. It does not infer a list from source-level calls. An extra, missing or reordered name fails before output. Version 1 remains the original byte-budget policy without an import check.
+
+The three imports are part of this target's adapter **even for pure arithmetic**. If the application forbids one, reject this build. A policy cannot remove that import, switch on a file service, or grant access. Other adapters, multiple DLLs and other targets are deliberately unsupported here. This checks direct static imports, not operating system forwarding, transitive loads or behavior. It relies on independent verification of the full product under the pinned target contract.
 
 ## What is and is not selected
 

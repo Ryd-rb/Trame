@@ -79,24 +79,57 @@
     [for i 0 [len codes] [[cv_note allops [getm codes i]]]]
     [return [j_record 'name calls operations' [t_triple [getm row 1] [j_strings direct] [j_strings codes]]]]
   ]]
-  [fn cv_set m [limits:m key:m] [
+  [fn cv_allow m [names:m] [
     [let out [t_table]]
-    [let names [j_list limits key]]
     [for i 0 [len names] [
       [let name [cv_name [getm names i]]]
       [t_insert out name name]
     ]]
     [return out]
   ]]
-  [fn cv_limits v [raw:m bytes functions names:m imports:m ops:m] [
+  [fn cv_procedure_limits v [rules:m functions reports:m] [
+    [d_check [eq [len rules] functions] 'wrong procedure rule count']
+    [let pos 0]
+    [for i 0 [len reports] [
+      [let report [getm reports i]] [let plan [j_get report 'plan']]
+      [let module [j_str plan 'module']]
+      [let decls [j_list plan 'decls']] [let spans [j_list report 'spans']]
+      [for k 0 [len decls] [
+        [let decl [j_items [getm decls k]]]
+        [if [t_eq [cv_text decl 0] 'import'] [[continue]]]
+        [let name [cv_id decl 1]] [let span [getm spans k]]
+        [let rule [j_items [cv_get rules pos]]]
+        [d_check [eq [len rule] 5] 'expected procedure limit tuple']
+        [d_try [t_eq [cv_id rule 0] module] 'unapproved provider for' name]
+        [d_try [t_eq [cv_id rule 1] name] 'unapproved procedure or order' name]
+        [let bytes [sub [j_num span 'end'] [j_num span 'start']]]
+        [d_try [le bytes [j_u64 [getm rule 2]]] 'procedure source byte limit' name]
+        [let calls [j_texts [j_get span 'calls']]]
+        [d_try [t_element_eq calls [j_texts [getm rule 3]]] 'unapproved direct dependencies for' name]
+        [let ops [cv_allow [j_items [getm rule 4]]]]
+        [let actual [j_texts [j_get span 'operations']]]
+        [for j 0 [len actual] [
+          [d_try [t_contains_key ops [getm actual j]] 'unapproved operation in' [t_three name ': ' [getm actual j]]]
+        ]]
+        [set pos [add pos 1]]
+      ]]
+    ]]
+    [d_check [eq pos functions] 'incomplete procedure rules']
+  ]]
+  [fn cv_limits v [raw:m bytes functions names:m imports:m ops:m reports:m] [
     [let limits [j_compact raw]]
-    [j_fields limits 'format maxBytes maxFunctions imports exclude operations']
-    [d_check [j_field limits 'format' 'trame.library-limits/1'] 'library limits format']
+    [if [j_field limits 'format' 'trame.library-limits/2'] [
+      [j_fields limits 'format maxBytes maxFunctions imports exclude operations procedures']
+      [cv_procedure_limits [j_list limits 'procedures'] functions reports]
+    ] [
+      [j_fields limits 'format maxBytes maxFunctions imports exclude operations']
+      [d_check [j_field limits 'format' 'trame.library-limits/1'] 'library limits format']
+    ]]
     [d_check [le bytes [j_num limits 'maxBytes']] 'library source byte limit']
     [d_check [le functions [j_num limits 'maxFunctions']] 'library function limit']
-    [let exclude [cv_set limits 'exclude']]
-    [let allowed [cv_set limits 'imports']]
-    [let codes [cv_set limits 'operations']]
+    [let exclude [cv_allow [j_list limits 'exclude']]]
+    [let allowed [cv_allow [j_list limits 'imports']]]
+    [let codes [cv_allow [j_list limits 'operations']]]
     [for i 0 [len names] [[d_try [not [t_contains_key exclude [getm names i]]] 'excluded declaration' [getm names i]]]]
     [for i 0 [len imports] [[d_try [t_contains_key allowed [getm imports i]] 'unapproved import' [getm imports i]]]]
     [for i 0 [len ops] [[d_try [t_contains_key codes [getm ops i]] 'unapproved operation' [getm ops i]]]]
@@ -136,7 +169,7 @@
       [let start [get64 index at]] [let end [get64 index [add at 8]]]
       [t_add body '\n '] [t_add body [slice source start [sub end start]]]
       [t_push kept [cv_stub decl]]
-      [if explain [
+      [if [either explain [ne limits nil]] [
         [let span [t_fetch details [cv_id [j_items decl] 1]]]
         [j_number span 'start' start] [j_number span 'end' end]
         [t_push spans span]
@@ -155,8 +188,7 @@
     [j_put record 'output' [j_pin 'output' result]]
     [let imports [t_order [t_items external]]] [let ops [t_order [t_keys allops]]]
     [let functions [sub [len declarations] [len imports]]]
-    [if [ne limits nil] [[cv_limits limits [len result] functions [t_keys selected] imports ops]]]
-    [if explain [
+    [if [either explain [ne limits nil]] [
       [let report [j_map]]
       [j_text report 'format' 'trame.library-report/1']
       [j_put report 'plan' record]
@@ -164,7 +196,8 @@
       [j_number report 'functions' functions]
       [j_put report 'imports' [j_strings imports]]
       [j_put report 'operations' [j_strings ops]]
-      [return [t_pair result report]]
+      [if [ne limits nil] [[cv_limits limits [len result] functions [t_keys selected] imports ops [t_one report]]]]
+      [if explain [[return [t_pair result report]]]]
     ]]
     [return [t_pair result record]]
   ]]
@@ -262,7 +295,7 @@
     [let result [t_take body]]
     [d_check [le [len result] 4194304] 'bundle output exceeds 4 MiB']
     [let names [t_keys functions]] [let imports [t_order [t_keys edges]]] [let codes [t_order [t_keys ops]]]
-    [if [ne limits nil] [[cv_limits limits [len result] [len names] names imports codes]]]
+    [if [ne limits nil] [[cv_limits limits [len result] [len names] names imports codes reports]]]
     [let record [j_map]]
     [j_text record 'format' 'trame.bundle-plan/1']
     [j_array record 'modules' reports] [j_array record 'bindings' [t_items bindings]]

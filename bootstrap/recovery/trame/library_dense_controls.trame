@@ -1,0 +1,183 @@
+!s2 (name RecoveryLibraryDenseControls decls [
+ [fn r_dn_mask u64 [n] [[if [eq n 64] [[return r_none]]] [return [sub [shl 1 n] 1]]]]
+ [fn r_dn_valid b [rows:m n] [
+  [if [gt n 64] [[return -]]] [let forbidden [xor [r_dn_mask n] r_none]]
+  [for u 0 n [[if [ne [and [r_l_at rows u] forbidden] 0] [[return -]]]]] [return +]
+ ]]
+ [fn r_dn_closure v [rows:m n closure:m] [
+  [for u 0 n [[put64 closure [mul u 8] [or [r_l_at rows u] [shl 1 u]]]]]
+  [for middle 0 n [[for u 0 n [
+   [if [ne [and [r_l_at closure u] [shl 1 middle]] 0] [[put64 closure [mul u 8] [or [r_l_at closure u] [r_l_at closure middle]]]]]
+  ]]]] [ret]
+ ]]
+ [fn r_dn_reach u64 [closure:m n seeds reverse:b] [
+  [let result 0] [for u 0 n [
+   [if reverse [
+    [if [ne [and [r_l_at closure u] seeds] 0] [[set result [or result [shl 1 u]]]]]
+   ] [
+    [if [ne [and seeds [shl 1 u]] 0] [[set result [or result [r_l_at closure u]]]]]
+   ]]
+  ]] [return result]
+ ]]
+ [fn r_dn_strong u64 [closure:m n vertex] [
+  [return [and [r_l_at closure vertex] [r_dn_reach closure n [shl 1 vertex] +]]]
+ ]]
+ [fn r_dn_ready u64 [rows:m n done] [
+  [let remaining [and [r_dn_mask n] [xor done r_none]]] [let incoming 0]
+  [for u 0 n [[if [ne [and remaining [shl 1 u]] 0] [[set incoming [or incoming [r_l_at rows u]]]]]]]
+  [return [and remaining [xor incoming r_none]]]
+ ]]
+ [fn r_dn_model v [rows:m n op seed reverse:b capacity closure:m output:m model:m] [
+  [r_t_result model 3 0 0] [if [gt n 64] [[ret]]]
+  [if [eq op 4] [
+   [if [gt capacity 2305843009213693951] [[ret]]] [if [lt capacity n] [[put64 model 0 2] [ret]]]
+  ]]
+  [if [eq op 1] [[if [ge seed n] [[put64 model 0 1] [ret]]]]]
+  [if [either [eq op 0] [eq op 3]] [[if [ne [and seed [xor [r_dn_mask n] r_none]] 0] [[ret]]]]]
+  [if [not [r_dn_valid rows n]] [[ret]]] [put64 model 0 0]
+  [if [eq op 0] [[put64 model 8 [r_dn_reach closure n seed reverse]]]]
+  [if [eq op 1] [[put64 model 8 [r_dn_strong closure n seed]]]]
+  [if [eq op 2] [
+   [let marked 0] [let representatives 0] [let count 0]
+   [for u 0 n [[if [eq [and marked [shl 1 u]] 0] [
+    [set count [add count 1]] [set representatives [or representatives [shl 1 u]]] [set marked [or marked [r_dn_strong closure n u]]]
+   ]]]]
+   [put64 model 8 count] [put64 model 16 representatives]
+  ]]
+  [if [eq op 3] [[put64 model 8 [r_dn_ready rows n seed]]]]
+  [if [eq op 4] [
+   [let done 0] [let written 0]
+   [while + [
+    [let ready [r_dn_ready rows n done]] [if [eq ready 0] [[break]]] [let vertex 0]
+    [while [eq [and ready [shl 1 vertex]] 0] [[set vertex [add vertex 1]]]]
+    [put64 output [mul written 8] vertex] [set written [add written 1]] [set done [or done [shl 1 vertex]]]
+   ]]
+   [put64 model 8 written] [put64 model 16 [and [r_dn_mask n] [xor done r_none]]]
+  ]] [ret]
+ ]]
+ [fn r_dn_case v [s:m p q rows:m n op seed reverse:b capacity closure:m output:m model:m] [
+  [r_dn_model rows n op seed reverse capacity closure output model]
+  [let preflight [gt n 64]]
+  [if [both [not preflight] [eq op 4]] [[set preflight [either [gt capacity 2305843009213693951] [lt capacity n]]]]]
+  [if [both [not preflight] [eq op 1]] [[set preflight [ge seed n]]]]
+  [if [both [not preflight] [either [eq op 0] [eq op 3]]] [[set preflight [ne [and seed [xor [r_dn_mask n] r_none]] 0]]]]
+  [r_a_load s p rows [select preflight 0 n]] [r_l_access s p [both [not preflight] [ne n 0]] -]
+  [let written 0] [if [both [eq op 4] [eq [get64 model 0] 0]] [[set written [get64 model 8]]]]
+  [r_a_load s q rows 0] [r_library_range_grant s q 0 [mul written 8] - [ne written 0]]
+  [for at 8 [add [mul written 8] 8] [[put8 [getm [r_l_region s q] 1] at 0]]]
+  [if [eq op 0] [[r_l_in s 'dense_reach' 'puub' p n seed [r_l_b reverse] 0 0 0 0]]]
+  [if [eq op 1] [[r_l_in s 'dense_strong' 'puu' p n seed 0 0 0 0 0]]]
+  [if [eq op 2] [[r_l_in s 'dense_components' 'pu' p n 0 0 0 0 0 0]]]
+  [if [eq op 3] [[r_l_in s 'dense_ready' 'puu' p n seed 0 0 0 0 0]]]
+  [if [eq op 4] [[r_l_in s 'dense_schedule' 'pupu' p n q capacity 0 0 0 0]]]
+  [r_t_expect s [select [either [eq op 2] [eq op 4]] 'suu' 'su'] [get64 model 0] [get64 model 8] [get64 model 16] 0 [select [both [eq op 4] [ne written 0]] output nil] q 0 [mul written 8]]
+  [if [either preflight [eq n 0]] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_dn_exhaustive v [s:m p q rows:m closure:m output:m model:m] [
+  [let graph_count 1]
+  [for n 0 4 [
+   [if [ne n 0] [[set graph_count [shl 1 [mul n n]]]]]
+   [let allowed [r_dn_mask n]]
+   [for code 0 graph_count [
+    [for u 0 n [[let row 0] [for v 0 n [[if [ne [and code [shl 1 [add [mul u n] v]]] 0] [[set row [or row [shl 1 v]]]]]]] [put64 rows [mul u 8] row]]]
+    [r_dn_closure rows n closure]
+    [for seeds 0 [add allowed 1] [[for reverse_case 0 2 [[r_dn_case s p q rows n 0 seeds [ne reverse_case 0] n closure output model]]]]]
+    [for v 0 [add n 1] [[r_dn_case s p q rows n 1 v - n closure output model]]]
+    [r_dn_case s p q rows n 2 0 - n closure output model]
+    [for done 0 [add allowed 1] [[r_dn_case s p q rows n 3 done - n closure output model]]]
+    [r_dn_case s p q rows n 4 0 - n closure output model]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_dn_target v [s:m p q rows:m n schedule:b closure:m output:m model:m] [
+  [r_dn_closure rows n closure] [let allowed [r_dn_mask n]] [let last [shl 1 [sub n 1]]]
+  [for pattern 0 5 [
+   [let seed [select [eq pattern 0] 0 [select [eq pattern 1] 1 [select [eq pattern 2] last [select [eq pattern 3] [or 1 last] allowed]]]]]
+   [r_dn_case s p q rows n 0 seed - n closure output model] [r_dn_case s p q rows n 0 seed + n closure output model]
+   [r_dn_case s p q rows n 3 seed - n closure output model]
+  ]]
+  [r_dn_case s p q rows n 1 0 - n closure output model] [r_dn_case s p q rows n 1 [sub n 1] - n closure output model] [r_dn_case s p q rows n 1 n - n closure output model]
+  [r_dn_case s p q rows n 2 0 - n closure output model]
+  [r_dn_case s p q rows n 4 0 - [sub n 1] closure output model]
+  [if schedule [
+   [r_dn_case s p q rows n 4 0 - n closure output model] [r_dn_case s p q rows n 4 0 - 2305843009213693951 closure output model]
+  ]] [ret]
+ ]]
+ [fn r_dn_targets v [s:m p q rows:m closure:m output:m model:m] [
+  [for u 0 4 [[put64 rows [mul u 8] 0]]] [put64 rows 0 4] [put64 rows 8 4] [put64 rows 16 8]
+  [r_dn_target s p q rows 4 + closure output model]
+  [put64 rows 0 2] [put64 rows 8 5] [put64 rows 16 0] [put64 rows 24 0]
+  [r_dn_target s p q rows 4 + closure output model]
+  [put64 rows 0 3] [put64 rows 8 0] [put64 rows 16 0] [put64 rows 24 8]
+  [r_dn_target s p q rows 4 + closure output model]
+  [for u 0 8 [[put64 rows [mul u 8] [select [lt u 7] [shl 1 [add u 1]] 0]]]]
+  [r_dn_target s p q rows 8 + closure output model]
+  [for u 0 8 [[put64 rows [mul u 8] 255]]] [r_dn_target s p q rows 8 + closure output model]
+  [for size_case 0 2 [
+   [let n [select [eq size_case 0] 63 64]] [let allowed [r_dn_mask n]]
+   [for u 0 n [[put64 rows [mul u 8] 0]]] [r_dn_target s p q rows n - closure output model]
+   [for u 0 n [[put64 rows [mul u 8] allowed]]] [r_dn_target s p q rows n + closure output model]
+   [for u 0 n [[put64 rows [mul u 8] [select [lt [add u 1] n] [shl 1 [rem [add u 1] 64]] 0]]]]
+   [r_dn_target s p q rows n - closure output model]
+   [for u 0 n [[put64 rows [mul u 8] [select [lt [add u 1] n] [shl 1 u] 0]]]]
+   [r_dn_target s p q rows n + closure output model]
+  ]] [ret]
+ ]]
+ [fn r_dn_invalid v [s:m p q rows:m closure:m output:m model:m] [
+  [for u 0 64 [[put64 rows [mul u 8] 0]]]
+  [for op 0 5 [
+   [r_dn_case s p q rows 65 op 65 - 0 closure output model] [r_dn_case s p q rows r_none op r_none + r_none closure output model]
+  ]]
+  [r_dn_case s p q rows 0 0 1 - 0 closure output model] [r_dn_case s p q rows 0 3 1 - 0 closure output model]
+  [r_dn_case s p q rows 1 0 2 + 1 closure output model] [r_dn_case s p q rows 1 3 2 - 1 closure output model]
+  [r_dn_case s p q rows 0 4 0 - 2305843009213693952 closure output model]
+  [r_dn_case s p q rows 4 4 0 - r_none closure output model]
+  [for ncase 0 2 [
+   [let n [select [eq ncase 0] 4 63]] [let allowed [r_dn_mask n]] [for u 0 n [[put64 rows [mul u 8] 0]]]
+   [put64 rows [mul [sub n 1] 8] 9223372036854775808]
+   [r_dn_case s p q rows n 0 0 - n closure output model] [r_dn_case s p q rows n 0 0 + n closure output model]
+   [r_dn_case s p q rows n 1 0 - n closure output model] [r_dn_case s p q rows n 1 n - n closure output model]
+   [r_dn_case s p q rows n 2 0 - n closure output model] [r_dn_case s p q rows n 3 allowed - n closure output model]
+   [r_dn_case s p q rows n 4 0 - [sub n 1] closure output model] [r_dn_case s p q rows n 4 0 - n closure output model]
+   [r_dn_case s p q rows n 0 9223372036854775808 - n closure output model] [r_dn_case s p q rows n 3 9223372036854775808 - n closure output model]
+  ]] [ret]
+ ]]
+ [fn r_dn_faults v [s:m p q rows:m] [
+  [for u 0 4 [[put64 rows [mul u 8] 0]]]
+  [for op 0 5 [[for scenario 0 3 [
+   [r_a_load s p rows 4] [r_l_access s p + -] [r_a_load s q rows 0] [r_l_access s q - +]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[for at 32 40 [[put8 [getm [r_l_region s p] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+   [if [eq op 0] [[r_l_in s 'dense_reach' 'puub' p 4 0 0 0 0 0 0]]]
+   [if [eq op 1] [[r_l_in s 'dense_strong' 'puu' p 4 0 0 0 0 0 0]]]
+   [if [eq op 2] [[r_l_in s 'dense_components' 'pu' p 4 0 0 0 0 0 0]]]
+   [if [eq op 3] [[r_l_in s 'dense_ready' 'puu' p 4 15 0 0 0 0 0]]]
+   [if [eq op 4] [[r_l_in s 'dense_schedule' 'pupu' p 4 q 4 0 0 0 0]]]
+   [r_library_range_fault s]
+  ]]]]
+  [for scenario 0 2 [
+   [r_a_load s p rows 4] [r_l_access s p + -] [r_a_load s q rows 0]
+   [if [eq scenario 0] [[r_l_access s q + -]] [[r_library_range_grant s q 0 0 - +]]]
+   [r_l_in s 'dense_schedule' 'pupu' p 4 q 4 0 0 0 0] [r_library_range_fault s]
+  ]] [ret]
+ ]]
+ [fn r_dn_alignment v [s:m p] [
+  [r_library_codec_load s p nil 9 + -]
+  [for at 9 17 [[put8 [getm [r_l_region s p] 0] at 0]]]
+  [r_library_range_grant s p 1 9 + -]
+  [r_l_in s 'dense_reach' 'puub' p 1 1 0 0 0 0 0] [put64 [getm s 4] 0 9]
+  [r_library_range_fault s] [ret]
+ ]]
+ [fn r_dn_model_controls v [c:m rows:m closure:m output:m model:m] [
+  [put64 rows 0 2] [put64 rows 8 5] [put64 rows 16 0] [put64 rows 24 0] [r_dn_closure rows 4 closure]
+  [r_need c [both [eq [r_dn_strong closure 4 0] 3] [eq [r_dn_reach closure 4 1 -] 7]] r_internal 0 0 'independent dense closure anchor differs']
+  [r_dn_model rows 4 4 0 - 4 closure output model]
+  [r_need c [both [eq [get64 model 8] 1] [both [eq [get64 output 0] 3] [eq [get64 model 16] 7]]] r_internal 0 0 'independent dense blocked-tail schedule anchor differs'] [ret]
+ ]]
+ [fn r_library_dense v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/dense.trame\']']] [r_t_contracts owner] [r_a_standalone owner] [let s [r_t_session owner 'algorithms/dense.trame']]
+  [let p [r_l_words s 64 + 0]] [let q [r_l_words s 64 - 0]] [let rows [r_alloc c 512]] [let closure [r_alloc c 512]] [let output [r_alloc c 512]] [let model [r_alloc c 24]]
+  [r_dn_model_controls c rows closure output model] [r_dn_exhaustive s p q rows closure output model]
+  [r_dn_targets s p q rows closure output model] [r_dn_invalid s p q rows closure output model] [r_dn_faults s p q rows] [r_dn_alignment s p]
+  [r_t_report owner 'dense-controls'] [drop rows] [drop closure] [drop output] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])
