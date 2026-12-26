@@ -1,0 +1,60 @@
+!s2 (name DispatchApplicationDriver decls [
+ [const da_tools 'proofs/compiler/dispatch_applications/tools.trc']
+ [const da_tools_pin '6c6d80f3b31d2e332f63b7fc768c8e41054214a8992e2521b2576b2fa955a5d5']
+ [const da_factor_tools 'proofs/compiler/dispatch_step_obligations/tools.trc']
+ [const da_factor_pin '722a3e2ea2c6c404afdb3a06765186f700fd721ed1c22e621551e114576bd2af']
+ [fn da_dependencies m [c:m root:m] [
+  [let path [r_path_join c root da_tools]] [let raw [r_file_read c path 4194304]] [drop path] [let hash [r_sha256_hex c raw]]
+  [ss_need c [r_bytes_equal hash da_tools_pin] 'P177 local manifest changed'] [drop hash]
+  [set path [r_path_join c root da_factor_tools]] [let factor [r_file_read c path 4194304]] [drop path] [set hash [r_sha256_hex c factor]]
+  [ss_need c [r_bytes_equal hash da_factor_pin] 'P177 P140 public tool selection changed'] [drop hash] [drop factor]
+  [let p [r_parse_record c raw 0]] [let groups [r_field p [r_root p] 'groups']] [let seen [r_map c 512]] [let out [r_buffer c 4096 4194304]]
+  [ss_text c out '!1 (format trame.sources/1 modules ['] [ss_dependency_row c out da_tools raw]
+  [for gi 0 [r_node_get p groups 48] [
+   [let group [r_child p groups gi]] [r_arity p group 3] [let paths [r_child p group 2]]
+   [for pi 0 [r_node_get p paths 48] [[si_dependency_file c out root [r_text p [r_child p paths pi]] seen]]]
+  ]]
+  [let docs [r_parse_data c '!1 [proofs/compiler/dispatch_applications/INTERFACE.md proofs/compiler/dispatch_step_obligations/tools.trc proofs/compiler/dispatch_step_obligations/INTERFACE.md proofs/compiler/history_dispatch_obligations/tools.trc proofs/compiler/history_dispatch_obligations/INTERFACE.md proofs/compiler/simulation_obligations/tools.trc proofs/compiler/simulation_obligations/INTERFACE.md proofs/compiler/history_obligations/tools.trc proofs/compiler/history_obligations/INTERFACE.md proofs/compiler/history_cover_obligations/tools.trc proofs/compiler/history_cover_obligations/INTERFACE.md proofs/compiler/history_flag_obligations/tools.trc proofs/compiler/history_flag_obligations/INTERFACE.md bootstrap/host/tools.trc bootstrap/host/PROFILE.md design/spec/03-systems.md design/spec/12-proof-kernel.md design/spec/13-systems-format.md progress/0001-compact.md]' 0]]
+  [for i 0 [r_node_get docs [r_root docs] 48] [[si_dependency_file c out root [r_text docs [r_child docs [r_root docs] i]] seen]]]
+  [ss_text c out '])'] [let keys [getm seen 1]] [for i 0 [len keys] [[drop [getm keys i]]]] [r_map_drop seen]
+  [r_parser_drop docs] [r_parser_drop p] [drop raw] [return [r_buffer_finish c out]]
+ ]]
+ [fn da_members v [c:m names:m artifacts:m] [
+  [let count [r_refvec_len artifacts]] [ss_need c [le count 64] 'P177 closed collection exceeds original bound']
+  [ss_need c [ne names nil] 'P177 directory member list unavailable']
+  [ss_need c [eq [len names] count] 'P177 directory is not the exact closed member set'] [let seen [r_alloc c count]]
+  [for i 0 count [
+   [let found r_none] [for j 0 count [[let row [r_refvec_get c artifacts j]] [if [r_bytes_equal [getm names i] [getm row 1]] [[set found j]]]]]
+   [ss_need c [ne found r_none] 'P177 unknown or case-changed member'] [ss_need c [eq [get8 seen found] 0] 'P177 duplicate member'] [put8 seen found 1]
+  ]]
+  [drop seen] [ret]
+ ]]
+ [fn da_closed v [c:m directory:m artifacts:m] [
+  [let names [os_list directory 64]] [da_members c names artifacts] [drop names] [ret]
+ ]]
+ [fn da_compare v [c:m directory:m artifacts:m maximum] [
+  [da_closed c directory artifacts]
+  [for i 0 [r_refvec_len artifacts] [
+   [let row [r_refvec_get c artifacts i]] [let path [r_path_join c directory [getm row 1]]] [let bytes [r_file_read c path maximum]]
+   [r_compare_bytes c [getm row 2] bytes [getm row 0]] [drop bytes] [drop path]
+  ]]
+  [ret]
+ ]]
+ [fn da_prepare m [c:m frozen:m code:m old_deps:m retained:m directory:m] [
+  [let parent [hd_bundle c frozen code old_deps retained]] [da_compare c directory parent 67108864]
+  [let pairs [r_refvec c 32 256]] [let uses [hd_collect c frozen code pairs]]
+  [r_compare_bytes c uses [getm [r_refvec_get c parent 16] 2] 'P177 every original/cold P111 use retained'] [drop uses]
+  [let table [hd_table c pairs]] [r_compare_bytes c table [getm [r_refvec_get c parent 17] 2] 'P177 separate ordered opcode columns'] [drop table]
+  [let result [r_refs c 2]] [putm result 0 parent] [putm result 1 pairs] [return result]
+ ]]
+ [fn da_store v [c:m directory:m artifacts:m generate:b] [
+  [if generate [
+   [r_fresh_directory c directory]
+   [for i 0 [r_refvec_len artifacts] [
+    [let row [r_refvec_get c artifacts i]] [let path [r_path_join c directory [getm row 1]]]
+    [r_file_write c path [getm row 2]] [drop path]
+   ]]
+  ]]
+  [da_compare c directory artifacts 4194304] [ret]
+ ]]
+])

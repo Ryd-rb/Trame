@@ -1,0 +1,25 @@
+!s2 (name DispatchApplicationCLI decls [
+ [fn da_cli v [c:m] [
+  [if [both [eq [os_argc] 3] [r_bytes_equal [os_arg 1] 'dependencies']] [
+   [let bytes [da_dependencies c '']] [r_file_write c [os_arg 2] bytes] [drop bytes] [ret]
+  ]]
+  [ss_need c [eq [os_argc] 9] 'usage: dispatch_applications generate|compare compiler.trc CODE P111_DEPS RETAINED_P111_EXE P111_DIR OWN_DEPS OUTDIR']
+  [let generate [r_bytes_equal [os_arg 1] 'generate']] [ss_need c [either generate [r_bytes_equal [os_arg 1] 'compare']] 'P177 unknown command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [let hash [r_sha256_hex c [getm frozen 2]]]
+  [ss_need c [r_bytes_equal hash ss_manifest_pin] 'P177 compiler manifest is not frozen original'] [drop hash]
+  [let root [r_path_parent c [os_arg 2]]] [let old_deps [r_file_read c [os_arg 4] 4194304]] [let expected [hd_dependencies c root]]
+  [r_compare_bytes c expected old_deps 'P177 retained exact P111 dependency closure'] [drop expected]
+  [let dependencies [r_file_read c [os_arg 7] 4194304]] [set expected [da_dependencies c root]]
+  [r_compare_bytes c expected dependencies 'P177 exact application dependency closure'] [drop expected]
+  [let code [r_file_read c [os_arg 3] 4194304]] [let retained [r_file_read c [os_arg 5] 33554432]]
+  [let subjects [da_prepare c frozen code old_deps retained [os_arg 6]]]
+  [let executable [r_file_read c [os_arg 0] 33554432]]
+  [let artifacts [da_bundle c [getm subjects 0] [getm subjects 1] dependencies executable]]
+  [da_store c [os_arg 8] artifacts generate] [r_write_text c 1 '!1 (complete - format trame.dispatch-application-result/1 status open)']
+  [ss_need c [eq [os_flush 1] 0] 'P177 output flush failed'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let caught [r_refs c 1]] [attempt [da_cli c] caught]
+  [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]] [return 2]]] [return 0]
+ ]]
+])

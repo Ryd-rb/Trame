@@ -1,0 +1,81 @@
+!s2 (name DispatchApplicationPackage decls [
+ [fn da_alnum b [x] [
+  [return [either [both [ge x 97] [le x 122]] [both [ge x 48] [le x 57]]]]
+ ]]
+ [fn da_parent_role m [c:m row:m] [
+  [let role [r_concat c 'p111-' [getm row 0]]] [ss_need c [both [gt [len role] 0] [le [len role] 96]] 'P177 parent role length changed']
+  [ss_need c [both [da_alnum [get8 role 0]] [da_alnum [get8 role [sub [len role] 1]]]] 'P177 parent role endpoint changed']
+  [for i 0 [len role] [[ss_need c [either [da_alnum [get8 role i]] [eq [get8 role i] 45]] 'P177 parent role is not a kernel role ID']]]
+  [ss_need c [r_path_relative [getm row 1]] 'P177 unsafe original parent member path'] [return role]
+ ]]
+ [fn da_parent_index m [c:m parent:m] [
+  [ss_need c [eq [r_refvec_len parent] 31] 'P177 original P111 artifact count changed'] [let out [r_buffer c 2048 4194304]]
+  [ss_text c out '!1 (format trame.dispatch-application-parents/1 members [']
+  [for i 0 31 [
+   [if [ne i 0] [[ss_space c out]]] [let row [r_refvec_get c parent i]] [ss_text c out '[']
+   [r_atom c out [da_parent_role c row]] [ss_space c out] [r_atom c out [r_concat c 'p111/' [getm row 1]]]
+   [ss_space c out] [ss_text c out [ss_pin c [getm row 2]]] [ss_text c out ']']
+  ]]
+  [ss_text c out '] original-s3 open original-s4 open status open)'] [return [r_buffer_finish c out]]
+ ]]
+ [fn da_factors m [c:m pairs:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 [']
+  [for i 0 15 [
+   [let bytes [ds_goal c pairs i]] [let p [r_parse_data c bytes 0]] [r_arity p [r_root p] 1]
+   [if [ne i 0] [[ss_space c out]]] [r_canonical_value c out p [r_child p [r_root p] 0] 0]
+   [r_parser_drop p] [drop bytes]
+  ]]
+  [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+ [fn da_link m [c:m parent:m] [
+  [let out [r_buffer c 2048 4194304]]
+  [ss_text c out '!1 (assembly [[active 1 6 7 8] [stutter 2 3 4 5] [case-cover 0] [initial 9]] composition checked-kernel-dag-only format trame.dispatch-application-link/1 gates [all-ten-applications exact-original-s3 exact-original-s4 guarded-two-table-family specialize-both-side-laws next-history-cell-transport first-terminal-paid-observation original-prefix-join finite-binder-and-context-checks actual-runtime-and-class-correlation source-code-and-generator-provenance machine-coverage-and-production] parents [']
+  [for i 0 2 [[if [ne i 0] [[ss_space c out]]] [let row [r_refvec_get c parent [add 26 [mul i 2]]]] [ss_problem_row c out [da_parent_role c row] [getm row 2]]]]
+  [ss_text c out '] root-order ['] [for i 0 10 [[if [ne i 0] [[ss_space c out]]] [r_atom c out [da_id i]]]]
+  [ss_text c out '] status open)'] [return [r_buffer_finish c out]]
+ ]]
+ [fn da_bundle m [c:m parent:m pairs:m dependencies:m executable:m] [
+  [ss_need c [eq [r_refvec_len parent] 31] 'P177 requires complete original P111 artifact frame']
+  [r_need c [both [le [len dependencies] 4194304] [le [len executable] 33554432]] r_unsupported 0 0 'P177 dependency/program capacity']
+  [let frame [da_frame c pairs]]
+  [r_compare_bytes c [da_goal_parent c frame 0] [getm [r_refvec_get c parent 26] 2] 'P177 exact retained original s3 goal']
+  [r_compare_bytes c [da_goal_parent c frame 1] [getm [r_refvec_get c parent 28] 2] 'P177 exact retained original s4 goal']
+  [let artifacts [r_refvec c 26 26]]
+  [ss_art c artifacts 'application-roles' 'roles.trc' nil] [ss_art c artifacts 'application-link' 'link.trc' [da_link c parent]]
+  [ss_art c artifacts 'application-frames' 'frames.trc' [getm frame 7]] [ss_art c artifacts 'public-factors' 'factors.trc' [da_factors c pairs]]
+  [ss_art c artifacts 'parent-index' 'parents.trc' [da_parent_index c parent]]
+  [for mode 0 10 [
+   [let role [ss_id c 'goals-' mode]] [ss_art c artifacts role [r_concat c role '.trc'] [da_goal c frame mode]]
+   [set role [ss_id c 'problem-' mode]] [ss_art c artifacts role [r_concat c role '.trc'] nil]
+  ]]
+  [let roles [r_buffer c 4096 4194304]] [ss_text c roles '!1 (format trame.dispatch-application-roles/1 roles [']
+  [for i 0 31 [
+   [if [ne i 0] [[ss_space c roles]]] [let row [r_refvec_get c parent i]] [ss_text c roles '[']
+   [r_atom c roles [da_parent_role c row]] [ss_space c roles] [r_atom c roles [r_concat c 'p111/' [getm row 1]]] [ss_text c roles ']']
+  ]]
+  [ss_text c roles ' [application-dependencies inputs/dependencies.trc] [application-generator inputs/dispatch_applications.exe]']
+  [for i 0 [r_refvec_len artifacts] [
+   [let row [r_refvec_get c artifacts i]] [ss_text c roles ' ['] [r_atom c roles [getm row 0]] [ss_space c roles] [r_atom c roles [getm row 1]] [ss_text c roles ']']
+  ]]
+  [ss_text c roles ' [manifest manifest.trc]])'] [putm [r_refvec_get c artifacts 0] 2 [r_buffer_finish c roles]]
+  [for mode 0 10 [
+   [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 [']
+   [for i 0 31 [[if [ne i 0] [[ss_space c out]]] [let row [r_refvec_get c parent i]] [ss_problem_row c out [da_parent_role c row] [getm row 2]]]]
+   [ss_space c out] [ss_problem_row c out 'application-dependencies' dependencies] [ss_space c out] [ss_problem_row c out 'application-generator' executable]
+   [for i 0 5 [[ss_space c out] [let row [r_refvec_get c artifacts i]] [ss_problem_row c out [getm row 0] [getm row 2]]]]
+   [ss_space c out] [ss_problem_row c out 'goals' [getm [r_refvec_get c artifacts [add 5 [mul mode 2]]] 2]] [ss_text c out ']']
+   [putm [r_refvec_get c artifacts [add 6 [mul mode 2]]] 2 [r_buffer_finish c out]]
+  ]]
+  [let manifest [r_buffer c 4096 4194304]] [ss_text c manifest '!1 (artifacts [']
+  [for i 0 [r_refvec_len artifacts] [
+   [if [ne i 0] [[ss_space c manifest]]] [let row [r_refvec_get c artifacts i]] [ss_text c manifest '[']
+   [r_atom c manifest [getm row 0]] [ss_space c manifest] [ss_text c manifest [ss_pin c [getm row 2]]] [ss_text c manifest ']']
+  ]]
+  [ss_text c manifest '] format trame.dispatch-application-bundle/1 status open)']
+  [ss_art c artifacts 'manifest' 'manifest.trc' [r_buffer_finish c manifest]] [return artifacts]
+ ]]
+ [fn da_goal_parent m [c:m frame:m which] [
+  [ss_need c [le which 1] 'P177 unknown retained parent'] [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 [']
+  [ss_text c out [hc_root c [hd_id [add which 3]] [getm frame [add which 5]]]] [ss_text c out ']'] [return [r_buffer_finish c out]]
+ ]]
+])
