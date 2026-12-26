@@ -199,3 +199,59 @@ correctness/release claim; independent goal selection remains mandatory.
 
 No open obligation is silently assumed proved or weakened. The library is
 useful only for the exact explicit statements and dependencies it binds.
+
+## Source-linked proofs
+
+These components generate new obligations separately from the 119 historical
+first-slice roots above; no additional checked-root count is claimed here.
+
+| Component | Purpose |
+|---|---|
+| [Opcode obligations](obligations/README.md), [contract](obligations/CONTRACT.md) | 36 source-bound opcode statements, including double-negated refinement, known/unknown cases, coverage and witnesses. |
+| [Opcode candidate](opcode_candidate/README.md) | Untrusted derivation constructor consuming the exact independent problem/goals. |
+| [Classifier obligations](classifier_obligations/README.md) | 12 selected scanner widening, ASCII/EOF and capacity-gate statements with source linkage. |
+| [Classifier candidate](classifier_candidate/README.md) | Untrusted constructor for those 12 statements, not an obligation selector or checker. |
+| [Source-path inventory](source_paths/INTERFACE.md) | Encoder/scanner inventory with `status open`; not a certificate or discharged coverage. |
+
+The guides' `6080ea2` references identify the unchanged scanner/encoder authoring
+snapshot, not the whole input closure at the owner-selected integration base
+`a615d29`. Recompute actual input identities; apply metadata reseals only where
+the respective owner's guide documents them. This index asserts no new reseal,
+execution or validation result. A local kernel proof is not source equivalence,
+whole-compiler correctness or release authority; the opcode refinement is
+explicitly double-negated and the fixed classifier interpretation retains its
+source/semantics and caller/loop/memory application obligations.
+
+These tools are standalone, not installed in the protected host manifest. Follow
+each linked guide: copy its EXACT manifest-selected relative source closure to a
+fresh private build tree, and its local manifest only to that tree's
+`bootstrap/host/tools.trc`. Never replace the original repository manifest.
+Independently admit startup and checker; build/check each command and its controls
+with its own independently bound, program-specific INPUT_PIN, not an executable
+hash, Git HEAD or another program's pin. Stale pins require owner review, not
+silent substitution.
+
+Using separately admitted executable paths, run emitters against the ORIGINAL
+source repository (not the substituted build mirror). Replace the labels below
+with actual paths; outputs must be fresh as required by the component guide.
+`recovery-verify` denotes the independently admitted installed read-only checker.
+
+```text
+obligations emit OPCODE_GOALS OPCODE_PROBLEM
+obligations compare OPCODE_GOALS OPCODE_PROBLEM
+opcode_candidate OPCODE_PROBLEM OPCODE_GOALS NEW_OPCODE_PROOF_DIR
+recovery-verify derivation OPCODE_PROBLEM OPCODE_GOALS NEW_OPCODE_PROOF_DIR/derivation.trc
+
+classifier_obligations emit ORIGINAL_REPO NEW_CLASSIFIER_INPUT_DIR
+classifier_candidate NEW_CLASSIFIER_INPUT_DIR/problem.trc NEW_CLASSIFIER_INPUT_DIR/goals.trc NEW_CLASSIFIER_PROOF_DIR
+recovery-verify derivation NEW_CLASSIFIER_INPUT_DIR/problem.trc NEW_CLASSIFIER_INPUT_DIR/goals.trc NEW_CLASSIFIER_PROOF_DIR/derivation.trc
+
+source_paths ORIGINAL_REPO/compiler.trc
+```
+
+Require exit 0 and the complete documented receipt for every positive command,
+exact source/problem/goals binding, and each linked negative/lifecycle control's
+prescribed outcome. Candidate receipts are not acceptance. Kernel replay must return exit 0 AND the exact record
+`!1 (format trame.derivation-result/1 released ~ status checked)` for the supplied
+attachment; inventory output remains open regardless. These are replay
+instructions, not claims that this integration's checks have run.

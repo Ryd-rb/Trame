@@ -1,0 +1,36 @@
+!s2 (name OpcodeObligationMain decls [
+ [fn o_run u64 [c:m] [
+  [let count [os_argc]]
+  [if [lt count 2] [[t_fail 'obligations emit|compare GOALS_FILE PROBLEM_FILE | controls' 2]]]
+  [let mode [os_arg 1]]
+  [let controls [both [eq count 2] [t_eq mode 'controls']]]
+  [let emitting [both [eq count 4] [t_eq mode 'emit']]]
+  [let comparing [both [eq count 4] [t_eq mode 'compare']]]
+  [if [not [either controls [either emitting comparing]]] [[t_fail 'obligations emit|compare GOALS_FILE PROBLEM_FILE | controls' 2]]]
+  [let inputs [o_snapshot c]] [let generated [o_generate c inputs]]
+  [if controls [[o_controls c inputs generated] [return [select [eq [os_flush 1] 0] 0 6]]]]
+  [let goals_path [os_arg 2]] [let problem_path [os_arg 3]]
+  [o_need c [not [t_eq goals_path problem_path]] 0 'output paths must be distinct']
+  [if comparing [
+   [let saved [t_pair [o_read c goals_path] [o_read c problem_path]]]
+   [o_need c [o_pair_equal saved generated] 0 'binding: supplied goals/problem differ from independently regenerated exact bytes']
+  ] [
+   [r_need c [both [eq [os_kind goals_path] 0] [eq [os_kind problem_path] 0]] r_io 0 0 'emit requires two new ordinary paths']
+   [r_need c [os_create goals_path [getm generated 0]] r_io 0 0 'goals creation failed']
+   [r_need c [os_create problem_path [getm generated 1]] r_io 0 0 'problem creation failed; preceding goals alone are not a completed pair']
+   [let saved [t_pair [o_read c goals_path] [o_read c problem_path]]]
+   [r_need c [o_pair_equal saved generated] r_io 0 0 'emitted pair readback differs']
+  ]]
+  [let receipt [r_buffer c 1024 4096]] [r_buffer_text c receipt '!1 (format trame.opcode-obligations/1 status ']
+  [r_buffer_text c receipt [select comparing 'matched' 'generated']]
+  [r_buffer_text c receipt ' goals '] [r_buffer_text c receipt [o_reference [o_input 'goals' [getm generated 0]]]]
+  [r_buffer_text c receipt ' problem '] [r_buffer_text c receipt [o_reference [o_input 'problem' [getm generated 1]]]]
+  [r_buffer_text c receipt ' released ~)'] [t_print [o_canonical c [r_buffer_finish c receipt]]]
+  [return [select [eq [os_flush 1] 0] 0 6]]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [refs 1]] [let code [attempt [o_run c] caught]]
+  [let problem [getm caught 0]] [if [ne problem nil] [[r_report c problem]]]
+  [return code]
+ ]]
+])
