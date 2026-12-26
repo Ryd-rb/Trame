@@ -114,7 +114,7 @@ A matching name can conceal a different answer. These examples decide which beha
 | D12 Applications | — for GUI | — for GUI | tkinter, turtle | Partial: separate Web/surface profiles → event, layout, accessibility, lifecycle and resource contracts; manual visuals only |
 | D13 Test and profile | test harness, assertions, time | assertions, chrono, diagnostics | unittest, doctest, mock, pdb, profiling, timeit | Host: campaign and recovery → public deterministic test DSL, shrink/replay, allocation and cost budgets; build-only |
 | D14 Program services | modules, macros, type metadata | constexpr, traits, reflection (26) | ast, tokenize, inspect, dis, importlib, sys, code, types | Host: source maps, compiler → read-only typed introspection, parsing and explicit plugin contracts; no ambient eval |
-| D15 Packages and resources | Cargo outside std | build tools outside library | venv, ensurepip, zipapp, importlib.resources | Partial: ordered pins → offline version resolution, lock and license manifest, reproducible table packs, no installer in applications |
+| D15 Packages and resources | Cargo outside std | build tools outside library | venv, ensurepip, zipapp, importlib.resources | Partial: ordered pins, [offline SemVer ordering and ranges](packages/README.md) → dependency graph resolution, lock and license manifest, reproducible table packs, no installer in applications |
 
 ## Implementation order and gates
 
