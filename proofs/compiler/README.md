@@ -390,3 +390,144 @@ whole-word assembly, source/edge instantiation, prefix/caller validity, memory,
 faults and complete execution/refinement remain separate gates. Later guards
 cannot protect earlier eager operations. No unperformed build, control or replay
 is claimed here.
+
+## Selector, transfer and CALL obligation/candidate pairings
+
+Use each independent obligation package with its corresponding **untrusted**
+candidate constructor; these interfaces are not interchangeable:
+
+| Independent obligations | Candidate constructor | Complete input shard pair |
+|---|---|---|
+| [selector_refinement](selector_refinement/README.md) | [selector_candidate](selector_candidate/README.md) | `fN.problem.trc`, `fN.goals.trc` |
+| [transfer_obligations](transfer_obligations/README.md) | [transfer_candidate](transfer_candidate/README.md) | `problem-N.trc`, `goal-shard-N.trc` |
+| [call_obligations](call_obligations/README.md) | [call_candidate](call_candidate/README.md) | `problem-N.trc`, `goals-N.trc` |
+| [selector_trace_obligations](selector_trace_obligations/README.md) | [selector_trace_candidate](selector_trace_candidate/README.md) | `fN.problem.trc`, `fN.goals.trc` |
+
+Read the linked public guides for the CURRENT admitted closure and limits.
+Historical revision pins, counts and outcomes there or above do not authenticate
+this integration. A stale dependency binding must stop for owner review, not an
+automatic refresh, relaxed check or reconstruction fallback.
+
+### Isolated builds and distinct input pins
+
+For EACH package, stage only its local manifest's exact selected relative source
+closure into fresh private build scratch. Put that manifest at **scratch only**
+`bootstrap/host/tools.trc`, preserving single-quoted host-manifest paths. Never
+replace the original repository's or an installation's host manifest. From that
+scratch root, use the separately admitted startup executable, not a shell alias:
+
+```text
+start.exe build PROGRAM NEW_EXE INPUT_PIN_PROGRAM
+start.exe check PROGRAM NEW_EXE INPUT_PIN_PROGRAM
+```
+
+Substitute each table entry's program ID and build its controls separately.
+Obligation control IDs are `selector_refinement_cases`, `transfer_cases`,
+`call_obligations_cases`, and `selector_trace_cases`; these take no arguments.
+Candidate control IDs are the corresponding candidate name plus `_controls`;
+these take `PROBLEM GOALS`. Every executable/control program needs its OWN
+independently reviewed, current, ordered input-packet SHA-256. `INPUT_PIN_PROGRAM`
+is neither an executable digest, compiler/theorem-input pin nor transfer's
+`DEPENDENCIES_PIN`. Library packets, if used, have their own profile-2 input pins;
+`start check` checks executables, not packed library files. Check each exit and
+retain exact tool/source/product identities and receipts; none is proof replay.
+
+### Complete selected CODE versus reconstruction-only evidence
+
+Run obligation commands from the ORIGINAL subject repository, not the scratch
+mirror with its replacement manifest. The program IDs below stand for the
+owner-built executable paths. Output directories must be new. `COMPLETE_CODE`
+is a separately retained complete little-endian TCODE01 stream, not a fragment,
+trace, PE image, proof directory or producer-supplied result equation:
+
+```text
+selector_refinement emit compiler.trc COMPLETE_CODE NEW_SELECTOR
+selector_refinement check compiler.trc COMPLETE_CODE NEW_SELECTOR
+transfer_obligations diagnose DEPENDENCIES_PIN selected-product COMPLETE_CODE
+transfer_obligations emit DEPENDENCIES_PIN selected-product COMPLETE_CODE NEW_TRANSFER
+transfer_obligations check DEPENDENCIES_PIN selected-product COMPLETE_CODE NEW_TRANSFER
+call_obligations selected compiler.trc COMPLETE_CODE NEW_CALL
+call_obligations check_selected compiler.trc COMPLETE_CODE NEW_CALL
+selector_trace_obligations emit compiler.trc COMPLETE_CODE NEW_TRACE
+selector_trace_obligations check compiler.trc COMPLETE_CODE NEW_TRACE
+```
+
+Each supplied stream must match independent whole-stream reconstruction exactly;
+that match does NOT authenticate its external origin. Transfer additionally
+requires the independently retained SHA-256 of its CURRENT `dependencies.trc`,
+not a build pin. Its explicit `KIND` is mandatory: the commands above use
+`selected-product`; use that label only for an externally selected actual product.
+It remains caller-declared and origin-unverified.
+
+Reconstruction-only routes retain the open producer-match gate:
+
+```text
+selector_refinement reconstruct compiler.trc NEW_SELECTOR_RECON
+selector_refinement check-reconstruct compiler.trc NEW_SELECTOR_RECON
+call_obligations reconstructed compiler.trc NEW_CALL_RECON
+call_obligations check_reconstructed compiler.trc NEW_CALL_RECON
+selector_trace_obligations reconstruct compiler.trc NEW_TRACE_RECON
+selector_trace_obligations check-reconstruct compiler.trc NEW_TRACE_RECON
+```
+
+For transfer, replace `selected-product` with `reconstruction-only` in its three
+commands above; a COMPLETE_CODE argument is STILL required and checked. There is
+no implicit evidence kind or automatic fallback. Do not relabel reconstruction as
+product evidence. Evidence-kind changes change bound problem identities.
+
+### Exact pairing, construction and independent replay
+
+Take N and the actual file pairs from each obligation package's own inventory:
+selector/trace `inventory.trc`, transfer `inventory.trc` in recorded numeric order,
+and CALL `shards.trc`. Preserve the entire open/eligible/cold-site inventory and
+every listed shard/root in order; one successful shard is not coverage of siblings.
+Do not choose favorite functions, prune unsupported roots or split an assigned
+shard to fit a constructor's limits. Keep candidate outputs OUTSIDE the closed
+obligation package, under a private stable parent with no concurrent writer.
+
+For every complete assigned pair, run its candidate controls with the same first
+two arguments, then construct a fresh candidate directory:
+
+```text
+selector_candidate_controls SELECTOR/fN.problem.trc SELECTOR/fN.goals.trc
+selector_candidate SELECTOR/fN.problem.trc SELECTOR/fN.goals.trc NEW_SELECTOR_PROOF
+transfer_candidate_controls TRANSFER/problem-N.trc TRANSFER/goal-shard-N.trc
+transfer_candidate TRANSFER/problem-N.trc TRANSFER/goal-shard-N.trc NEW_TRANSFER_PROOF
+call_candidate_controls CALL/problem-N.trc CALL/goals-N.trc
+call_candidate CALL/problem-N.trc CALL/goals-N.trc NEW_CALL_PROOF
+selector_trace_candidate_controls TRACE/fN.problem.trc TRACE/fN.goals.trc
+selector_trace_candidate TRACE/fN.problem.trc TRACE/fN.goals.trc NEW_TRACE_PROOF
+```
+
+The calling convention is always `PROBLEM GOALS NEW_DIRECTORY`, not an output-file
+argument. Constructors must preserve received problem/goals bytes and all IDs,
+D/H/B and root order; their `derivation.trc` binds the complete received problem.
+Independently compare both copied subject files with the originals. The final
+problem member must bind the exact goals under role `goals`, not a physical path.
+Candidate/control success is construction data, not a checker verdict.
+
+Regenerate/check the original obligation package before and after replay. For
+EACH candidate directory, use the separately admitted checker, not one obtained
+from a candidate manifest:
+
+```text
+recovery-verify derivation PROOF/problem.trc PROOF/goals.trc PROOF/derivation.trc
+```
+
+Require exit 0 and the installed result `format trame.derivation-result/1`,
+`status checked`, `released ~`, plus the linked guides' binding, negative and
+lifecycle controls. Preserve original bytes, inventories, actual receipts and
+failure diagnostics. Failed/partial writes or exhausted budgets are unresolved,
+not accepted prefixes or permission to change goals. No build, control or replay
+outcome is claimed by this guide.
+
+These remain local conditional/expression results: selector refinement retains
+its defining hypotheses; selector trace is pure extensional value/trace agreement,
+not current-bank execution or operational events. Transfer still needs scalar/
+Bool representation, pointer and reachability bridges. CALL's callee-contract
+implication and machine-value/tuple-projection interpretation remain OPEN; Nat
+pointer tokens are not addresses. Inventory completeness, actual source-to-term
+and supplied-CODE correspondence, executable/bootstrap/checker admission, guards,
+faults, memory/grants, time, termination, whole-function execution/whole-compiler refinement
+and release remain separate obligations. No shared helper or checked receipt is
+an imported theorem or evidence that these remaining gates are discharged.
