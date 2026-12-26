@@ -1,0 +1,167 @@
+!s2 (name CallObligationsTarget decls [
+ [fn p27_decimal m [c:m n] [
+  [let out [r_buffer c 24 24]] [r_buffer_nat c out n] [return [r_buffer_finish c out]]
+ ]]
+ [fn p27_need v [c:m yes:b at text:m] [[r_need c yes r_invalid 0 at text] [ret]]]
+ [fn p27_take u64 [target:m] [
+  [let c [getm target 0]] [let bytes [getm target 1]] [let state [getm target 2]] [let at [get64 state 0]]
+  [p27_need c [le [add at 8] [len bytes]] at 'truncated TCODE01 field']
+  [put64 state 0 [add at 8]] [return [get64 bytes at]]
+ ]]
+ [fn p27_peek u64 [target:m] [
+  [let at [get64 [getm target 2] 0]] [let bytes [getm target 1]]
+  [p27_need [getm target 0] [le [add at 8] [len bytes]] at 'missing TCODE01 delimiter']
+  [return [get64 bytes at]]
+ ]]
+ [fn p27_types m [target:m] [
+  [let c [getm target 0]] [let out [r_buffer c 64 2048]] [let count 0]
+  [while + [
+   [let code [p27_take target]] [if [eq code 0] [[break]]]
+   [p27_need c [le code 12] [get64 [getm target 2] 0] 'invalid target type tuple']
+   [r_need c [lt count 256] r_unsupported 0 [get64 [getm target 2] 0] 'target type tuple exceeds bound']
+   [r_buffer_u64 c out code] [set count [add count 1]]
+  ]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn p27_value v [target:m locals:m out:m] [
+  [let c [getm target 0]] [let at [get64 [getm target 2] 0]] [let tag [p27_take target]]
+  [if [ge tag 16] [
+   [let local [sub tag 16]]
+   [p27_need c [lt local [div [r_buffer_len locals] 8]] at 'target references unavailable local']
+   [r_buffer_u64 c out [get64 [getm locals 1] [mul local 8]]] [r_buffer_u64 c out local]
+   [r_buffer_u64 c out 0] [r_buffer_u64 c out 0] [ret]
+  ]]
+  [p27_need c [both [ne tag 0] [both [ne tag 2] [le tag 12]]] at 'invalid target literal type']
+  [let low [p27_take target]] [let high 0]
+  [if [eq tag 1] [[p27_need c [le low 1] at 'invalid target Boolean']]]
+  [if [both [ne tag 1] [eq [r_type_width tag] 128]] [[set high [p27_take target]]]]
+  [r_buffer_u64 c out tag] [r_buffer_u64 c out r_none]
+  [r_buffer_u64 c out low] [r_buffer_u64 c out high] [ret]
+ ]]
+ [fn p27_values m [target:m locals:m] [
+  [let c [getm target 0]] [let out [r_buffer c 64 8192]] [let count 0]
+  [while [ne [p27_peek target] 0] [
+   [r_need c [lt count 256] r_unsupported 0 [get64 [getm target 2] 0] 'target value tuple exceeds bound']
+   [p27_value target locals out] [set count [add count 1]]
+  ]]
+  [let end [p27_take target]] [return [r_buffer_finish c out]]
+ ]]
+ [fn p27_signature v [c:m values:m types:m at] [
+  [p27_need c [eq [div [len values] 32] [div [len types] 8]] at 'target ordered arity mismatch']
+  [for index 0 [div [len types] 8] [
+   [p27_need c [eq [get64 values [mul index 32]] [get64 types [mul index 8]]] at 'target ordered type mismatch']
+  ]] [ret]
+ ]]
+ [fn p27_instruction m [target:m locals:m] [
+  [let c [getm target 0]] [let at [div [get64 [getm target 2] 0] 8]]
+  [let encoded [p27_take target]] [let opcode [and encoded 255]] [let qualifier [lsr encoded 8]]
+  [p27_need c [either [both [ge opcode 3] [le opcode 5]] [both [ge opcode 8] [le opcode 33]]] at 'invalid target operation']
+  [if [lt opcode 29] [[p27_need c [eq qualifier 0] at 'unexpected target operation qualifier']]]
+  [let instruction [r_refs c 5]] [let meta [r_alloc c 80]] [putm instruction 0 meta]
+  [put64 meta r_ins_opcode opcode] [put64 meta r_ins_qualifier qualifier] [put64 meta r_ins_word at]
+  [put64 meta r_ins_destination [div [r_buffer_len locals] 8]]
+  [putm instruction 4 [r_refvec c 0 2]]
+  [let types [r_alloc c 0]] [let args [r_alloc c 0]]
+  [if [ge opcode 8] [
+   [drop types] [set types [p27_types target]] [drop args] [set args [p27_values target locals]]
+  ] [
+   [if [eq opcode 3] [[drop args] [set args [p27_values target locals]]] [
+    [if [eq opcode 5] [
+     [let condition [r_buffer c 32 32]] [p27_value target locals condition]
+     [drop args] [set args [r_buffer_finish c condition]]
+     [p27_need c [eq [get64 args 0] 1] at 'target IF condition is not bool']
+    ]]
+    [for ei 0 [select [eq opcode 4] 1 2] [
+     [let edge [r_refs c 2]] [let edge_meta [r_alloc c 8]] [put64 edge_meta 0 [p27_take target]]
+     [putm edge 0 edge_meta] [putm edge 1 [p27_values target locals]]
+     [r_refvec_push c [getm instruction 4] edge]
+    ]]
+   ]]
+  ]]
+  [putm instruction 2 types] [putm instruction 3 args]
+  [put64 meta r_ins_results [div [len types] 8]] [put64 meta r_ins_arguments [div [len args] 32]]
+  [r_buffer_text c locals types]
+  [let key [p27_decimal c at]] [let inserted [r_map_insert c [getm target 4] key [r_refvec_len [getm target 5]]]]
+  [p27_need c inserted at 'duplicate target instruction word']
+  [r_refvec_push c [getm target 5] instruction] [return instruction]
+ ]]
+ [fn p27_target m [c:m bytes:m] [
+  [r_need c [le [len bytes] 4194304] r_unsupported 0 [len bytes] 'complete target exceeds4MiB bound']
+  [p27_need c [both [ge [len bytes] 24] [eq [rem [len bytes] 8] 0]] 0 'invalid complete target length']
+  [let target [r_refs c 6]] [putm target 0 c] [putm target 1 bytes] [putm target 2 [r_alloc c 16]]
+  [putm target 3 [r_refvec c 0 131072]] [putm target 4 [r_map c 524288]] [putm target 5 [r_refvec c 0 524288]]
+  [p27_need c [eq [p27_take target] 0x00313045444f4354] 0 'invalid TCODE01 header']
+  [put64 [getm target 2] 8 [p27_take target]] [let block_count 0]
+  [while [ne [p27_peek target] 0] [
+   [let encoded [p27_take target]] [let fi [r_refvec_len [getm target 3]]]
+   [p27_need c [eq encoded [or 1 [shl fi 8]]] fi 'target function identity/order mismatch']
+   [let function [r_refs c 4]] [putm function 0 [r_alloc c 8]] [put64 [getm function 0] 0 fi]
+   [putm function 1 [p27_types target]] [putm function 2 [p27_types target]]
+   [putm function 3 [r_refvec c 0 524288]] [r_refvec_push c [getm target 3] function]
+   [while [eq [and [p27_peek target] 255] 2] [
+    [let header [p27_take target]]
+    [p27_need c [eq header [or 2 [shl block_count 8]]] block_count 'target block identity/order mismatch']
+    [let block [r_refs c 4]] [let meta [r_alloc c 8]] [put64 meta 0 block_count] [putm block 0 meta]
+    [set block_count [add block_count 1]] [putm block 1 [p27_types target]]
+    [let locals [r_buffer c 64 524288]] [r_buffer_text c locals [getm block 1]]
+    [putm block 3 [r_refvec c 0 524288]] [let terminal -]
+    [while [not terminal] [
+     [let instruction [p27_instruction target locals]] [r_refvec_push c [getm block 3] instruction]
+     [set terminal [lt [get64 [getm instruction 0] r_ins_opcode] 8]]
+     [if [eq [get64 [getm instruction 0] r_ins_opcode] 3] [
+      [p27_signature c [getm instruction 3] [getm function 2] [get64 [getm instruction 0] r_ins_word]]
+     ]]
+    ]]
+    [putm block 2 [r_buffer_finish c locals]] [r_refvec_push c [getm function 3] block]
+   ]]
+   [p27_need c [ne [r_refvec_len [getm function 3]] 0] fi 'target function lacks block']
+   [let first [r_refvec_get c [getm function 3] 0]]
+   [p27_need c [r_bytes_equal [getm first 1] [getm function 1]] fi 'target entry signature mismatch']
+  ]]
+  [let end [p27_take target]]
+  [p27_need c [eq [get64 [getm target 2] 0] [len bytes]] [get64 [getm target 2] 0] 'target has trailing or missing data']
+  [p27_need c [lt [get64 [getm target 2] 8] [r_refvec_len [getm target 3]]] 1 'target entry function absent']
+  [for index 0 [r_refvec_len [getm target 5]] [
+   [let instruction [r_refvec_get c [getm target 5] index]] [let meta [getm instruction 0]]
+   [if [eq [get64 meta r_ins_opcode] 33] [
+    [let callee [get64 meta r_ins_qualifier]] [let at [get64 meta r_ins_word]]
+    [p27_need c [lt callee [r_refvec_len [getm target 3]]] at 'target callee is absent']
+    [let function [r_refvec_get c [getm target 3] callee]]
+    [p27_signature c [getm instruction 3] [getm function 1] at]
+    [p27_need c [r_bytes_equal [getm instruction 2] [getm function 2]] at 'target result signature mismatch']
+   ]]
+   [for ei 0 [r_refvec_len [getm instruction 4]] [
+    [let edge [r_refvec_get c [getm instruction 4] ei]]
+    [p27_need c [lt [get64 [getm edge 0] 0] block_count] [get64 meta r_ins_word] 'target edge block absent']
+   ]]
+  ]]
+  [return target]
+ ]]
+ [fn p27_target_site m [target:m word] [
+  [let c [getm target 0]] [let key [p27_decimal c word]] [let found [r_map_find c [getm target 4] key]] [drop key]
+  [p27_need c [ne found r_none] word 'source site missing from target']
+  [return [r_refvec_get c [getm target 5] found]]
+ ]]
+ [fn p27_match_values v [c:m source:m target:m at] [
+  [p27_need c [eq [len source] [len target]] at 'transport operand count mismatch']
+  [let scratch [r_alloc c 16]]
+  [for index 0 [div [len source] 32] [
+   [let offset [mul index 32]] [let code [get64 source offset]] [let local [get64 source [add offset 8]]]
+   [p27_need c [both [eq code [get64 target offset]] [eq local [get64 target [add offset 8]]]] at 'transport operand order/type/local mismatch']
+   [if [eq local r_none] [
+    [r_w_extended scratch 0 [get64 source [add offset 16]] [get64 source [add offset 24]] code]
+    [let high [select [eq [r_type_width code] 128] [get64 scratch 8] 0]]
+    [p27_need c [both [eq [get64 scratch 0] [get64 target [add offset 16]]] [eq high [get64 target [add offset 24]]]] at 'transport literal mismatch']
+   ]]
+  ]] [drop scratch] [ret]
+ ]]
+ [fn p27_match v [c:m source:m target:m] [
+  [let a [getm source 0]] [let b [getm target 0]] [let at [get64 a r_ins_word]]
+  [p27_need c [both [eq [get64 a r_ins_opcode] [get64 b r_ins_opcode]] [eq [get64 a r_ins_qualifier] [get64 b r_ins_qualifier]]] at 'transport opcode/callee/qualifier mismatch']
+  [p27_need c [r_bytes_equal [getm source 2] [getm target 2]] at 'transport ordered result types mismatch']
+  [if [ge [get64 a r_ins_opcode] 8] [
+   [p27_need c [eq [get64 a r_ins_destination] [get64 b r_ins_destination]] at 'transport stale result destination']
+  ]]
+  [p27_match_values c [getm source 3] [getm target 3] at] [ret]
+ ]]
+])

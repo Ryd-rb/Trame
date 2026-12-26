@@ -1,0 +1,129 @@
+!s2 (name TransferDecode decls [
+ [fn t_reader m [c:m raw:m] [
+  [t_need c [both [ge [len raw] 24] [both [le [len raw] 4194304] [eq [rem [len raw] 8] 0]]] 'target is not a bounded complete word stream']
+  [let r [r_refs c 3]] [putm r 0 c] [putm r 1 raw] [putm r 2 [r_alloc c 8]] [return r]
+ ]]
+ [fn t_word u64 [r:m] [
+  [let at [get64 [getm r 2] 0]]
+  [r_need [getm r 0] [le 8 [sub [len [getm r 1]] at]] r_invalid 0 at 'truncated target field']
+  [let v [get64 [getm r 1] at]] [put64 [getm r 2] 0 [add at 8]] [return v]
+ ]]
+ [fn t_types m [r:m] [
+  [let c [getm r 0]] [let out [r_buffer c 64 2048]] [let n 0]
+  [while + [
+   [let code [t_word r]] [if [eq code 0] [[break]]]
+   [t_need c [both [le code 12] [lt n 256]] 'invalid target type tuple']
+   [r_buffer_u64 c out code] [set n [add n 1]]
+  ]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn t_value v [r:m token locals:m out:m] [
+  [let c [getm r 0]]
+  [if [ge token 16] [
+   [let local [sub token 16]]
+   [t_need c [lt local [div [r_buffer_len locals] 8]] 'target local is unavailable at instruction']
+   [r_buffer_u64 c out [get64 [getm locals 1] [mul local 8]]]
+   [r_buffer_u64 c out local] [r_buffer_u64 c out 0] [r_buffer_u64 c out 0] [ret]
+  ]]
+  [t_need c [both [ne token 0] [both [ne token 2] [le token 12]]] 'invalid target literal type']
+  [let low [t_word r]] [let high 0]
+  [if [eq token 1] [[t_need c [le low 1] 'target Boolean is not canonical']]]
+  [if [eq [r_type_width token] 128] [[set high [t_word r]]] [
+   [if [both [r_type_signed token] [ne [and low 0x8000000000000000] 0]] [[set high r_none]]]
+  ]]
+  [let canonical [r_alloc c 16]] [r_w_extended canonical 0 low high token]
+  [t_need c [both [eq low [get64 canonical 0]] [eq high [get64 canonical 8]]] 'target literal has invalid width or sign extension']
+  [drop canonical]
+  [r_buffer_u64 c out token] [r_buffer_u64 c out r_none]
+  [r_buffer_u64 c out low] [r_buffer_u64 c out high] [ret]
+ ]]
+ [fn t_values m [r:m locals:m] [
+  [let c [getm r 0]] [let out [r_buffer c 64 8192]] [let n 0]
+  [while + [
+   [let token [t_word r]] [if [eq token 0] [[break]]]
+   [t_need c [lt n 256] 'target value tuple exceeds bound']
+   [t_value r token locals out] [set n [add n 1]]
+  ]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn t_one m [r:m locals:m] [
+  [let out [r_buffer [getm r 0] 32 32]] [t_value r [t_word r] locals out]
+  [return [r_buffer_finish [getm r 0] out]]
+ ]]
+ [fn t_decode m [program:m raw:m] [
+  [let c [getm program 0]] [let r [t_reader c raw]]
+  [t_need c [eq [t_word r] 0x00313045444f4354] 'target TCODE01 magic differs']
+  [t_need c [eq [t_word r] [get64 [getm program 6] 0]] 'target entry function differs']
+  [let blocks [r_refvec c 0 131072]]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]]
+   [t_need c [eq [t_word r] [or 1 [shl fi 8]]] 'target function header or order differs']
+   [let inputs [t_types r]] [let outputs [t_types r]]
+   [t_need c [both [r_bytes_equal inputs [getm f 3]] [r_bytes_equal outputs [getm f 4]]] 'target function signature differs']
+   [drop inputs] [drop outputs]
+   [for bi 0 [r_refvec_len [getm f 6]] [
+    [let source [r_block program f bi]] [let ordinal [r_refvec_len blocks]]
+    [let header [div [get64 [getm r 2] 0] 8]] [let tag [t_word r]]
+    [t_need c [both [eq [and tag 255] 2] [eq [lsr tag 8] ordinal]] 'target block header or ordinal differs']
+    [t_need c [eq ordinal [get64 [getm source 0] r_block_ordinal]] 'source and target block order differs']
+    [let types [t_types r]]
+    [t_need c [r_bytes_equal types [getm source 2]] 'target block parameter types differ']
+    [let b [r_refs c 5]] [let meta [r_alloc c 64]] [putm b 0 meta]
+    [put64 meta 0 ordinal] [put64 meta 8 fi] [put64 meta 16 bi] [put64 meta 24 header]
+    [putm b 1 types] [putm b 4 [r_refvec c 0 2]] [r_refvec_push c blocks b]
+    [let locals [r_buffer c 64 524288]] [r_buffer_bytes c locals types 0 [len types]]
+    [let instructions [getm source 3]]
+    [for ii 0 [r_refvec_len instructions] [
+     [let ins [r_refvec_get c instructions ii]] [let sm [getm ins 0]]
+     [let at [div [get64 [getm r 2] 0] 8]] [let opword [t_word r]] [let opcode [and opword 255]]
+     [t_need c [both [eq at [get64 sm r_ins_word]] [both [eq opcode [get64 sm r_ins_opcode]] [eq [lsr opword 8] [get64 sm r_ins_qualifier]]]] 'target instruction location, opcode or qualifier differs']
+     [if [ge opcode 8] [
+      [t_need c [both [le opcode 33] [lt ii [get64 [getm source 0] r_block_steps]]] 'target contains unsupported or misplaced instruction']
+      [let results [t_types r]] [let arguments [t_values r locals]]
+      [t_need c [r_bytes_equal results [getm ins 2]] 'target result types differ']
+      [r_buffer_bytes c locals results 0 [len results]] [drop results] [drop arguments]
+     ] [
+      [t_need c [both [ge opcode 3] [both [le opcode 5] [eq ii [get64 [getm source 0] r_block_steps]]]] 'target terminator is invalid or misplaced']
+      [put64 meta 32 at] [put64 meta 40 opcode]
+      [if [eq opcode 3] [[putm b 3 [t_values r locals]]] [
+       [if [eq opcode 5] [
+        [putm b 3 [t_one r locals]]
+        [t_need c [eq [get64 [getm b 3] 0] 1] 'target IF guard is not bool']
+       ] [[putm b 3 [r_alloc c 0]]]]
+       [for ei 0 [select [eq opcode 5] 2 1] [
+        [let edge [r_refs c 2]] [let em [r_alloc c 8]] [put64 em 0 [t_word r]]
+        [putm edge 0 em] [putm edge 1 [t_values r locals]] [r_refvec_push c [getm b 4] edge]
+       ]]
+      ]]
+      [put64 meta 48 [div [get64 [getm r 2] 0] 8]]
+     ]]
+    ]]
+    [putm b 2 [r_buffer_finish c locals]]
+    [t_need c [eq [div [len [getm b 2]] 8] [get64 [getm source 0] r_block_registers]] 'target local binding count differs']
+   ]]
+  ]]
+  [t_need c [eq [t_word r] 0] 'target final sentinel is missing']
+  [t_need c [eq [get64 [getm r 2] 0] [len raw]] 'target has trailing words or extra blocks']
+  [for i 0 [r_refvec_len blocks] [
+   [let b [r_refvec_get c blocks i]]
+   [for ei 0 [r_refvec_len [getm b 4]] [
+    [let edge [r_refvec_get c [getm b 4] ei]] [let target [get64 [getm edge 0] 0]]
+    [t_need c [lt target [r_refvec_len blocks]] 'target edge has no actual destination block']
+    [let dest [r_refvec_get c blocks target]] [let args [getm edge 1]] [let types [getm dest 1]]
+    [t_need c [eq [get64 [getm b 0] 8] [get64 [getm dest 0] 8]] 'target edge escapes its function']
+    [t_need c [eq [div [len args] 32] [div [len types] 8]] 'target edge arity differs from actual target block']
+    [for ai 0 [div [len types] 8] [
+     [t_need c [eq [get64 args [mul ai 32]] [get64 types [mul ai 8]]] 'target edge type order differs from actual block']
+    ]]
+   ]]
+  ]]
+  [drop [getm r 2]] [drop r] [return blocks]
+ ]]
+ [fn t_decoded_drop v [c:m blocks:m] [
+  [for i 0 [r_refvec_len blocks] [
+   [let b [r_refvec_get c blocks i]]
+   [t_edges_drop c [getm b 4]] [drop [getm b 3]] [drop [getm b 2]] [drop [getm b 1]] [drop [getm b 0]] [drop b]
+  ]]
+  [r_refvec_drop blocks] [ret]
+ ]]
+])
