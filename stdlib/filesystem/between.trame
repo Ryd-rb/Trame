@@ -1,0 +1,182 @@
+!s1 (name Between entry path_delta decls [
+  [fn pd_read [ptr u64] [u8] pd_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[d i128]] [cast i128] [i]]
+      [index [[q ptr]] [off] [p d]]
+      [read [[c u8]] [load u8] [q]]
+    ] [return_entry ret [c]]]
+  ]]
+  [fn pd_write [ptr u64 u8] [] pd_write_contract [
+    [entry [[p ptr] [i u64] [c u8]] [
+      [widen [[d i128]] [cast i128] [i]]
+      [index [[q ptr]] [off] [p d]]
+      [write [] [store u8] [q c]]
+    ] [return_entry ret []]]
+  ]]
+  [fn pd_separator [u8 bool] [bool] pd_separator_contract [
+    [entry [[c u8] [windows bool]] [
+      [slash [[a bool]] [eq] [c [u8 '47']]]
+      [backslash [[b bool]] [eq] [c [u8 '92']]]
+      [alternate [[use bool]] [and] [windows b]]
+      [any [[yes bool]] [or] [a use]]
+    ] [return_entry ret [yes]]]
+  ]]
+  [fn pd_component [u64 bool] [bool] pd_component_contract [
+    [entry [[length u64] [dots bool]] [
+      [empty [[none bool]] [eq] [length [u64 '0']]]
+      [one_or_two [[short bool]] [le] [length [u64 '2']]]
+      [relative [[special bool]] [and] [dots short]]
+      [invalid [[bad bool]] [or] [none special]]
+      [valid [[ok bool]] [eq] [bad [bool -]]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn pd_shape [ptr u64 bool] [bool u64] pd_shape_contract [
+    [entry [[p ptr] [n u64] [windows bool]] [
+      [empty [[zero bool]] [eq] [n [u64 '0']]]
+    ] [check_entry if zero [root []] [scan [p n windows [u64 '0'] [u64 '0'] [bool +] [u64 '1']]]]]
+    [root [] [] [return_root ret [[bool +] [u64 '0']]]]
+    [scan [[p ptr] [n u64] [windows bool] [i u64] [length u64] [dots bool] [count u64]] [
+      [end [[more bool]] [lt] [i n]]
+    ] [check_scan if more [next [p n windows i length dots count]] [finish [length dots count]]]]
+    [finish [[length u64] [dots bool] [count u64]] [
+      [last [[valid bool]] [call pd_component] [length dots]]
+    ] [return_finish ret [valid count]]]
+    [next [[p ptr] [n u64] [windows bool] [i u64] [length u64] [dots bool] [count u64]] [
+      [read [[c u8]] [call pd_read] [p i]]
+      [zero [[nul bool]] [eq] [c [u8 '0']]]
+      [colon [[colon bool]] [eq] [c [u8 '58']]]
+      [drive [[forbidden bool]] [and] [windows colon]]
+      [reject [[invalid bool]] [or] [nul forbidden]]
+    ] [check_next if invalid [fail []] [classify [p n windows i length dots count c]]]]
+    [classify [[p ptr] [n u64] [windows bool] [i u64] [length u64] [dots bool] [count u64] [c u8]] [
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [kind [[separator bool]] [call pd_separator] [c windows]]
+    ] [check_classify if separator [boundary [p n windows j length dots count]] [append [p n windows j length dots count c]]]]
+    [boundary [[p ptr] [n u64] [windows bool] [i u64] [length u64] [dots bool] [count u64]] [
+      [part [[valid bool]] [call pd_component] [length dots]]
+      [increase [[total u64]] [add] [count [u64 '1']]]
+    ] [check_boundary if valid [scan [p n windows i [u64 '0'] [bool +] total]] [fail []]]]
+    [append [[p ptr] [n u64] [windows bool] [i u64] [length u64] [dots bool] [count u64] [c u8]] [
+      [dot [[period bool]] [eq] [c [u8 '46']]]
+      [all [[same bool]] [and] [dots period]]
+      [include [[k u64]] [add] [length [u64 '1']]]
+    ] [to_append go [scan [p n windows i k same count]]]]
+    [fail [] [] [return_fail ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn pd_unit [ptr u64 u64 bool] [u8] pd_unit_contract [
+    [entry [[p ptr] [n u64] [i u64] [windows bool]] [
+      [edge [[last bool]] [eq] [i n]]
+    ] [check_entry if last [sentinel []] [read [p i windows]]]]
+    [sentinel [] [] [return_sentinel ret [[u8 '47']]]]
+    [read [[p ptr] [i u64] [windows bool]] [
+      [take [[c u8]] [call pd_read] [p i]]
+      [split [[sep bool]] [call pd_separator] [c windows]]
+      [fold [[b u8]] [select] [sep [u8 '47'] c]]
+    ] [return_read ret [b]]]
+  ]]
+  [fn pd_common [ptr u64 ptr u64 bool] [u64 u64] pd_common_contract [
+    [entry [[a ptr] [n u64] [b ptr] [m u64] [w bool]] [
+      [left [[empty_a bool]] [eq] [n [u64 '0']]]
+      [right [[empty_b bool]] [eq] [m [u64 '0']]]
+      [first [[root bool]] [or] [empty_a empty_b]]
+    ] [check_entry if root [finish [[u64 '0'] [u64 '0']]] [step [a n b m w [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [step [[a ptr] [n u64] [b ptr] [m u64] [w bool] [i u64] [count u64] [start u64]] [
+      [base [[x u8]] [call pd_unit] [a n i w]]
+      [target [[y u8]] [call pd_unit] [b m i w]]
+      [compare [[same bool]] [eq] [x y]]
+    ] [check_step if same [match [a n b m w i count start x]] [finish [count start]]]]
+    [match [[a ptr] [n u64] [b ptr] [m u64] [w bool] [i u64] [count u64] [start u64] [x u8]] [
+      [left_end [[end_a bool]] [eq] [i n]]
+      [right_end [[end_b bool]] [eq] [i m]]
+      [end [[stop bool]] [or] [end_a end_b]]
+      [split [[sep bool]] [eq] [x [u8 '47']]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [limit [[offset u64]] [select] [end_b m j]]
+      [suffix [[next_start u64]] [select] [sep offset start]]
+      [include [[addend u64]] [select] [sep [u64 '1'] [u64 '0']]]
+      [prefix [[total u64]] [add] [count addend]]
+    ] [check_match if stop [finish [total next_start]] [step [a n b m w j total next_start]]]]
+    [finish [[same u64] [start u64]] [] [return_finish ret [same start]]]
+  ]]
+  [fn path_delta [ptr u64 ptr u64 bool] [u16 u64 u64 u64 u64] path_delta_contract [
+    [entry [[a ptr] [n u64] [b ptr] [m u64] [w bool]] [
+      [extend_n [[left u128]] [cast u128] [n]]
+      [extend_m [[right u128]] [cast u128] [m]]
+      [climbs [[up_limit u128]] [mul] [left [u128 '3']]]
+      [sum [[total u128]] [add] [up_limit right]]
+      [fit [[ok bool]] [lt] [total [u128 '18446744073709551615']]]
+    ] [check_entry if ok [shape [a n b m w]] [reject [[u16 '3']]]]]
+    [shape [[a ptr] [n u64] [b ptr] [m u64] [w bool]] [
+      [base [[first bool] [count u64]] [call pd_shape] [a n w]]
+      [target [[other bool] [parts u64]] [call pd_shape] [b m w]]
+      [valid [[legal bool]] [and] [first other]]
+    ] [check_shape if legal [measure [a n b m w count]] [reject [[u16 '4']]]]]
+    [reject [[code u16]] [] [return_reject ret [code [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [measure [[a ptr] [n u64] [b ptr] [m u64] [w bool] [count u64]] [
+      [compare [[same u64] [start u64]] [call pd_common] [a n b m w]]
+      [parents [[up u64]] [sub] [count same]]
+      [target_size [[suffix u64]] [sub] [m start]]
+      [parent_size [[bytes u64]] [mul] [up [u64 '3']]]
+      [gross [[length u64]] [add] [bytes suffix]]
+      [empty [[identical bool]] [eq] [length [u64 '0']]]
+      [self [[minimum u64]] [select] [identical [u64 '2'] length]]
+      [trim [[last bool]] [eq] [start m]]
+      [drop [[adjust u64]] [select] [last [u64 '1'] [u64 '0']]]
+      [exact [[required u64]] [sub] [minimum adjust]]
+    ] [return_measure ret [[u16 '0'] same up start required]]]
+  ]]
+  [fn pd_parents [ptr u64 u64 u8] [u64] pd_parents_contract [
+    [entry [[dst ptr] [count u64] [size u64] [sep u8]] [] [to_entry go [repeat [dst count size sep [u64 '0']]]]]
+    [repeat [[dst ptr] [remain u64] [size u64] [sep u8] [at u64]] [
+      [empty [[done bool]] [eq] [remain [u64 '0']]]
+    ] [check_repeat if done [finish [at]] [climb [dst remain size sep at]]]]
+    [climb [[dst ptr] [remain u64] [size u64] [sep u8] [at u64]] [
+      [first [] [call pd_write] [dst at [u8 '46']]]
+      [next [[j u64]] [add] [at [u64 '1']]]
+      [second [] [call pd_write] [dst j [u8 '46']]]
+      [end [[k u64]] [add] [j [u64 '1']]]
+      [more [[yes bool]] [lt] [k size]]
+    ] [check_climb if yes [split [dst remain size sep k]] [finish [k]]]]
+    [split [[dst ptr] [remain u64] [size u64] [sep u8] [at u64]] [
+      [slash [] [call pd_write] [dst at sep]]
+      [advance [[i u64]] [add] [at [u64 '1']]]
+      [consume [[rest u64]] [sub] [remain [u64 '1']]]
+    ] [to_split go [repeat [dst rest size sep i]]]]
+    [finish [[at u64]] [] [return_finish ret [at]]]
+  ]]
+  [fn path_between [ptr u64 ptr u64 bool ptr u64] [u16 u64] path_between_contract [
+    [entry [[a ptr] [n u64] [b ptr] [m u64] [w bool] [dst ptr] [cap u64]] [
+      [layout [[status u16] [same u64] [up u64] [start u64] [size u64]] [call path_delta] [a n b m w]]
+      [valid [[ok bool]] [eq] [status [u16 '0']]]
+      [short [[small bool]] [lt] [cap size]]
+      [space [[code u16]] [select] [small [u16 '2'] [u16 '0']]]
+      [priority [[state u16]] [select] [ok code status]]
+      [allow [[ready bool]] [eq] [state [u16 '0']]]
+    ] [check_entry if ready [begin [b m w dst up start size]] [reject [state size]]]]
+    [reject [[code u16] [size u64]] [] [return_reject ret [code size]]]
+    [begin [[b ptr] [m u64] [w bool] [dst ptr] [up u64] [start u64] [size u64]] [
+      [empty [[none bool]] [eq] [up [u64 '0']]]
+      [last [[end bool]] [eq] [start m]]
+      [identity [[current bool]] [and] [none end]]
+    ] [check_begin if current [dot [dst]] [parents [b m w dst up start size]]]]
+    [dot [[dst ptr]] [
+      [self [] [call pd_write] [dst [u64 '0'] [u8 '46']]]
+    ] [return_dot ret [[u16 '0'] [u64 '1']]]]
+    [parents [[b ptr] [m u64] [w bool] [dst ptr] [up u64] [start u64] [size u64]] [
+      [native [[sep u8]] [select] [w [u8 '92'] [u8 '47']]]
+      [climb [[position u64]] [call pd_parents] [dst up size sep]]
+    ] [to_parents go [tail [b m w dst start position sep size]]]]
+    [tail [[b ptr] [m u64] [w bool] [dst ptr] [i u64] [at u64] [sep u8] [size u64]] [
+      [remain [[more bool]] [lt] [i m]]
+    ] [check_tail if more [output [b m w dst i at sep size]] [finish [size]]]]
+    [output [[b ptr] [m u64] [w bool] [dst ptr] [i u64] [at u64] [sep u8] [size u64]] [
+      [take [[c u8]] [call pd_read] [b i]]
+      [class [[split bool]] [call pd_separator] [c w]]
+      [normalize [[value u8]] [select] [split sep c]]
+      [write [] [call pd_write] [dst at value]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [next [[k u64]] [add] [at [u64 '1']]]
+    ] [to_output go [tail [b m w dst j k sep size]]]]
+    [finish [[size u64]] [] [return_finish ret [[u16 '0'] size]]]
+  ]]
+])

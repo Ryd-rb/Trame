@@ -46,6 +46,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
 | [Indirect order](algorithms/INDIRECT.md) | Stable row indices, top k, rank, selection, validation and keyed lookup | [indirect](algorithms/indirect.trame) |
 | [Strided matrices](algorithms/MATRIX.md) | Validate views, transpose, broadcast, reverse axes and multiply by a vector with a checked prefix | [matrix](algorithms/matrix.trame) |
+| [Relative paths](filesystem/BETWEEN.md) | Common directory prefixes, parent climbs and exact output sizing | [between](filesystem/between.trame) |
+| [File planning](filesystem/FILES.md) | Mode parsing, required grants, transfer ranges and conditional publication decisions, no OS access | [files](filesystem/files.trame) |
 | [Floating-point storage](numbers/WIDTHS.md) | Direct binary64 ↔ binary16/32 and bfloat16 ↔ binary32 bit conversions | [widths](numbers/widths.trame) |
 | [Square roots](numbers/ROOTS.md) | Integer remainder rounding for binary32 and binary64 | [roots](numbers/roots.trame) |
 | [Binary64 arithmetic](numbers/DOUBLE.md) | Round-to-nearest addition, subtraction, multiplication and division with explicit result flags | [double](numbers/double.trame) |
