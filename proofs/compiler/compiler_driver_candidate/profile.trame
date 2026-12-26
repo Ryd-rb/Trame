@@ -1,0 +1,49 @@
+!s2 (name CompilerDriverProfile decls [
+ [fn r_cd_profile m [c:m] [
+  [let fields [r_alloc c 168]] [for index 0 21 [[put64 fields [mul index 8] 0]]]
+  [put64 fields 24 r_none] [return fields]
+ ]]
+ [fn r_cd_stage v [profile:m stage goal] [
+  [if [ne profile nil] [[put64 profile 16 stage] [put64 profile 24 goal]]]
+  [ret]
+ ]]
+ [fn r_cd_snapshot v [profile:m state:m failed:b] [
+  [if [eq profile nil] [[ret]]]
+  [put64 profile 144 [select failed 1 0]] [let q [getm state 3]]
+  [if [ne q nil] [
+   [let p [getm q 0]] [let c [getm p 0]] [let arena [getm p 1]]
+   [let nodes [get64 [getm arena 1] 16]]
+   [put64 profile 48 [r_p_count p [get64 [getm q 1] 0]]]
+   [put64 profile 56 [sub r_sc_work [get64 [getm q 1] 16]]]
+   [put64 profile 64 nodes] [put64 profile 120 [r_max nodes [get64 profile 120]]]
+   [let region_bytes 0] [let regions [getm arena 2]]
+   [for region 0 [len regions] [
+    [let storage [getm regions region]] [if [ne storage nil] [[set region_bytes [add region_bytes [len storage]]]]]
+   ]]
+   [put64 profile 72 region_bytes] [put64 profile 128 [r_max region_bytes [get64 profile 128]]]
+   [let keys_bytes 0]
+   [for cache 0 3 [
+    [let keys [getm q [add 3 [mul cache 2]]]]
+    [for key_index 0 [r_refvec_len keys] [[set keys_bytes [add keys_bytes [len [r_refvec_get c keys key_index]]]]]]
+   ]]
+   [put64 profile 80 keys_bytes] [put64 profile 136 [r_max keys_bytes [get64 profile 136]]]
+  ]]
+  [let package [getm state 5]]
+  [if [ne package nil] [[if [ne [getm package 2] nil] [[put64 profile 88 [len [getm package 2]]]]]]]
+  [ret]
+ ]]
+ [fn r_cd_buffers v [profile:m state:m] [
+  [for package_index 0 2 [
+   [let package [getm state package_index]] [let bytes 0]
+   [if [ne package nil] [[for field 0 3 [[if [ne [getm package field] nil] [[set bytes [add bytes [len [getm package field]]]]]]]]]]
+   [put64 profile [add 96 [mul package_index 8]] bytes]
+  ]]
+  [if [ne [getm state 2] nil] [[put64 profile 112 [get64 [getm [getm state 2] 1] 16]]]]
+  [ret]
+ ]]
+ [fn r_cd_profile_write v [c:m profile:m] [
+  [r_write_text c 2 '!1 (columns [case phase packageStage goal callsStarted callsSucceeded proofNodes workUsed arenaNodes nodeRegionBytes retainedKeyBytes retainedDerivationBytes firstPackageBytes secondPackageBytes evidenceParserNodes peakArenaNodes peakNodeRegionBytes peakKeyBytes lastFactoryFailed inputBytes completedPairs] format trame.compiler-driver-profile/1 released ~ values [']
+  [for index 0 21 [[if [ne index 0] [[r_write_byte c 2 32]]] [r_write_nat c 2 [get64 profile [mul index 8]]]]]
+  [r_write_text c 2 '])'] [r_write_byte c 2 10] [ret]
+ ]]
+])

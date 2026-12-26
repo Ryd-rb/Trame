@@ -1,0 +1,86 @@
+!s2 (name CompilerDriverNormalization decls [
+ [fn r_cd_closed_bit u64 [q:m d h term] [
+  [let p [getm q 0]] [let e [r_p_list p]] [let known -] [let value -]
+  [if [r_p_form p term 'eq' 3] [
+   [let a [r_p_at p term 1]] [let b [r_p_at p term 2]]
+   [if [r_cd_literal_pair p a b 0] [[set known +] [set value [r_p_equal p a b]]]]
+  ]]
+  [let conjunction [r_p_form p term 'and' 3]] [let disjunction [r_p_form p term 'or' 3]] [let implication [r_p_form p term 'imp' 3]]
+  [if [either conjunction [either disjunction implication]] [
+   [let left [r_p_at p term 1]] [let right [r_p_at p term 2]]
+   [if [both [eq [r_p_kind p left] r_boolean] [eq [r_p_kind p right] r_boolean]] [
+    [let a_truth [r_p_truth p left +]] [let b_truth [r_p_truth p right +]] [set known +]
+    [set value [select conjunction [both a_truth b_truth] [select disjunction [either a_truth b_truth] [either [not a_truth] b_truth]]]]
+   ]]
+  ]]
+  [if [not known] [[return r_none]]]
+  [return [r_sc_emit q 'eval' e e d h [r_p_apply2 p 'eq' term [r_p_bool p value]]]]
+ ]]
+ [fn r_cd_reduce u64 [q:m d h term] [
+  [let p [getm q 0]] [let e [r_p_list p]]
+  [if [r_p_form p term 'get' 3] [
+   [let tuple [r_p_at p term 1]]
+   [if [both [eq [r_p_kind p tuple] r_list] [gt [r_p_count p tuple] 1]] [
+    [if [r_p_scalar p [r_p_at p tuple 0] 'tuple'] [
+     [let field [r_p_index p [r_p_at p term 2]]]
+     [r_need [getm p 0] [lt field [sub [r_p_count p tuple] 1]] r_unsupported 0 field 'compiler-driver constructed tuple projection is unsupported']
+     [return [r_sc_emit q 'proj' e e d h [r_p_apply2 p 'eq' term [r_p_at p tuple [add field 1]]]]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p term 'ite' 4] [
+   [let guard [r_p_at p term 1]] [let positive [r_ca_find q d h guard]]
+   [if [r_p_truth p guard +] [[set positive [r_sc_emit q 'eval' e e d h guard]]]]
+   [if [ne positive r_none] [
+    [return [r_sc_emit q 'branch' [r_cg_reference p positive] e d h [r_p_apply2 p 'eq' term [r_p_at p term 2]]]]
+   ]]
+   [let negative [r_ca_find q d h [r_ca_not p guard]]]
+   [if [r_p_truth p guard -] [[set negative [r_sc_emit q 'eval' e e d h [r_ca_not p guard]]]]]
+   [if [ne negative r_none] [
+    [return [r_sc_emit q 'branch' [r_cg_reference p negative] e d h [r_p_apply2 p 'eq' term [r_p_at p term 3]]]]
+   ]]
+  ]]
+  [return [r_cd_closed_bit q d h term]]
+ ]]
+ [fn r_cd_norm_impl u64 [q:m d h term depth] [
+  [let p [getm q 0]] [let immediate [r_cd_reduce q d h term]]
+  [if [ne immediate r_none] [
+   [return [r_ca_trans q d h immediate [r_cd_norm q d h [r_ca_rhs q immediate] [add depth 1]]]]
+  ]]
+  [let chain [r_ca_refl q d h term]] [let current term]
+  [if [eq [r_p_kind p term] r_list] [
+   [if [not [either [r_p_form p term 'v' 2] [r_ca_literal p term]]] [
+    [for position 1 [r_p_count p term] [
+     [let child [r_p_at p current position]]
+     [if [eq [r_p_kind p child] r_list] [
+      [let normalized [r_cd_norm q d h child [add depth 1]]]
+      [if [not [r_p_equal p child [r_ca_rhs q normalized]]] [
+       [let changed [r_ca_congr q d h current position normalized]]
+       [set chain [r_ca_trans q d h chain changed]] [set current [r_ca_rhs q changed]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [not [r_p_equal p term current]] [
+   [let reduction [r_cd_reduce q d h current]]
+   [if [ne reduction r_none] [
+    [set chain [r_ca_trans q d h chain reduction]]
+    [set chain [r_ca_trans q d h chain [r_cd_norm q d h [r_ca_rhs q reduction] [add depth 1]]]]
+   ]]
+  ]]
+  [return chain]
+ ]]
+ [fn r_cd_norm u64 [q:m d h term depth] [
+  [let p [getm q 0]] [r_sc_tick q 1]
+  [r_need [getm p 0] [le depth 96] r_unsupported 0 depth 'compiler-driver normalization depth exhausted']
+  [let key [r_sc_serialize p [r_cg_sequent p d h term]]]
+  [let cached [r_map_find [getm p 0] [getm q 6] key]]
+  [if [ne cached r_none] [[drop key] [return cached]]]
+  [let caught [r_refs [getm p 0] 1]]
+  [let answer [attempt [r_cd_norm_impl q d h term depth] caught]]
+  [let problem [getm caught 0]] [drop caught]
+  [if [ne problem nil] [[drop key] [raise problem]]]
+  [r_ca_cache_put q 6 key answer] [return answer]
+ ]]
+])

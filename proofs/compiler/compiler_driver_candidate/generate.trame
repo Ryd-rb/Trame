@@ -1,0 +1,96 @@
+!s2 (name CompilerDriverProofs decls [
+ [fn r_cd_false u64 [q:m d h] [
+  [let p [getm q 0]] [let e [r_p_list p]] [let atoms [r_ca_context_atoms q d h]] [let facts [r_p_list p]]
+  [for index 0 [r_p_count p atoms] [
+   [let node [r_p_index p [r_p_at p atoms index]]] [let formula [r_ca_result q node]]
+   [let equality [r_cd_norm q d h formula 0]]
+   [let normalized [r_ca_bool_transport q d h equality node -]]
+   [if [r_p_truth p [r_ca_result q normalized] -] [[return normalized]]]
+   [r_p_push p facts [r_p_number p normalized]]
+  ]]
+  [for negative 0 [r_p_count p facts] [
+   [let implication [r_p_index p [r_p_at p facts negative]]] [let term [r_ca_result q implication]]
+   [if [r_p_form p term 'imp' 3] [
+    [if [r_p_truth p [r_p_at p term 2] -] [
+     [for positive 0 [r_p_count p facts] [
+      [let premise [r_p_index p [r_p_at p facts positive]]]
+      [if [r_p_equal p [r_ca_result q premise] [r_p_at p term 1]] [
+       [return [r_sc_emit q 'impE' [r_cg_references p implication premise] e d h [r_p_bool p -]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_cd_given u64 [q:m d h wanted] [
+  [let p [getm q 0]] [let atoms [r_ca_context_atoms q d h]]
+  [for index 0 [r_p_count p atoms] [
+   [let node [r_p_index p [r_p_at p atoms index]]]
+   [let normalized [r_cd_norm q d h [r_ca_result q node] 0]]
+   [if [r_p_equal p [r_ca_rhs q normalized] wanted] [[return [r_ca_bool_transport q d h normalized node -]]]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_cd_prove u64 [q:m d h conclusion depth] [
+  [let p [getm q 0]] [let e [r_p_list p]] [r_sc_tick q 1]
+  [r_need [getm p 0] [le depth 96] r_unsupported 0 depth 'compiler-driver proof depth exhausted']
+  [let cached [r_sc_cached q d h conclusion]] [if [ne cached r_none] [[return cached]]]
+  [let direct [r_ca_find q d h conclusion]] [if [ne direct r_none] [[return direct]]]
+  [if [r_p_truth p conclusion +] [[return [r_sc_emit q 'eval' e e d h conclusion]]]]
+  [if [r_p_form p conclusion 'eq' 3] [
+   [if [r_p_equal p [r_p_at p conclusion 1] [r_p_at p conclusion 2]] [[return [r_ca_refl q d h [r_p_at p conclusion 1]]]]]
+  ]]
+  [let contradiction [r_cd_false q d h]]
+  [if [ne contradiction r_none] [[return [r_sc_emit q 'absurd' [r_cg_reference p contradiction] e d h conclusion]]]]
+  [let normal [r_cd_norm q d h conclusion 0]] [let reduced [r_ca_rhs q normal]]
+  [if [not [r_p_equal p conclusion reduced]] [
+   [let simplified [r_cd_prove q d h reduced [add depth 1]]]
+   [if [eq simplified r_none] [[return r_none]]]
+   [return [r_ca_bool_transport q d h normal simplified +]]
+  ]]
+  [if [r_p_form p conclusion 'and' 3] [
+   [let left [r_cd_prove q d h [r_p_at p conclusion 1] [add depth 1]]]
+   [if [eq left r_none] [[return r_none]]]
+   [let right [r_cd_prove q d h [r_p_at p conclusion 2] [add depth 1]]]
+   [if [eq right r_none] [[return r_none]]]
+   [return [r_sc_emit q 'andI' [r_cg_references p left right] e d h conclusion]]
+  ]]
+  [if [r_p_form p conclusion 'imp' 3] [
+   [let context [r_p_append p h [r_p_at p conclusion 1]]]
+   [let body [r_cd_prove q d context [r_p_at p conclusion 2] [add depth 1]]]
+   [if [eq body r_none] [[return r_none]]]
+   [return [r_sc_emit q 'impI' [r_cg_reference p body] e d h conclusion]]
+  ]]
+  [if [r_p_form p conclusion 'or' 3] [
+   [let first [r_cd_prove q d h [r_p_at p conclusion 1] [add depth 1]]]
+   [if [ne first r_none] [[return [r_sc_emit q 'orL' [r_cg_reference p first] e d h conclusion]]]]
+   [let second [r_cd_prove q d h [r_p_at p conclusion 2] [add depth 1]]]
+   [if [ne second r_none] [[return [r_sc_emit q 'orR' [r_cg_reference p second] e d h conclusion]]]]
+   [return r_none]
+  ]]
+  [return [r_cd_given q d h conclusion]]
+ ]]
+ [fn r_cd_cases u64 [q:m d h conclusion guards next] [
+  [let p [getm q 0]] [let e [r_p_list p]]
+  [if [eq next [r_p_count p guards]] [[return [r_cd_prove q d h conclusion 0]]]]
+  [let guard [r_p_at p guards next]] [let decision [r_cd_decide q d h guard]]
+  [let left [r_cd_cases q d [r_p_append p h guard] conclusion guards [add next 1]]]
+  [if [eq left r_none] [[return r_none]]]
+  [let right [r_cd_cases q d [r_p_append p h [r_ca_not p guard]] conclusion guards [add next 1]]]
+  [if [eq right r_none] [[return r_none]]]
+  [let premises [r_cg_references p decision left]] [r_p_push p premises [r_p_number p right]]
+  [return [r_sc_emit q 'orE' premises e d h conclusion]]
+ ]]
+ [fn r_cd_construct u64 [q:m d h conclusion] [
+  [let p [getm q 0]] [let guards [r_p_list p]]
+  [r_cd_collect q d conclusion guards 0]
+  [r_need [getm p 0] [le [r_p_count p guards] 2] r_unsupported 0 0 'compiler-driver supports at most two actual Word8 zero-test operands']
+  [for index 0 [r_p_count p guards] [
+   [let guard [r_p_at p guards index]]
+   [if [r_p_equal p conclusion [r_cd_dec p guard]] [[return [r_cd_decide q d h guard]]]]
+  ]]
+  [return [r_cd_cases q d h conclusion guards 0]]
+ ]]
+ [fn r_sc_prove u64 [q:m d h conclusion] [[return [r_cd_construct q d h conclusion]]]]
+])

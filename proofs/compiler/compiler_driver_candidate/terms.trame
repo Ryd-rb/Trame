@@ -1,0 +1,67 @@
+!s2 (name CompilerDriverTerms decls [
+ [fn r_cd_zero u64 [p:m] [[return [r_cg_word p 8 0]]]]
+ [fn r_cd_guard u64 [p:m value] [[return [r_p_apply2 p 'eq' value [r_cd_zero p]]]]]
+ [fn r_cd_dec u64 [p:m guard] [[return [r_p_apply2 p 'or' guard [r_ca_not p guard]]]]]
+ [fn r_cd_word8 b [p:m sort] [[return [r_p_equal p sort [r_cg_word_sort p 8]]]]]
+ [fn r_cd_word_variable b [p:m d term] [
+  [if [not [r_p_form p term 'v' 2]] [[return -]]]
+  [let index [r_p_index p [r_p_at p term 1]]] [let count [r_p_count p d]]
+  [if [ge index count] [[return -]]]
+  [return [r_cd_word8 p [r_p_at p d [sub [sub count 1] index]]]]
+ ]]
+ [fn r_cd_guard_shape b [p:m d term] [
+  [if [not [r_p_form p term 'eq' 3]] [[return -]]]
+  [return [both [r_cd_word_variable p d [r_p_at p term 1]] [r_p_equal p [r_p_at p term 2] [r_cd_zero p]]]]
+ ]]
+ [fn r_cd_collect v [q:m d term guards depth] [
+  [let p [getm q 0]] [r_sc_tick q 1]
+  [r_need [getm p 0] [le depth 96] r_unsupported 0 depth 'compiler-driver syntax traversal bound exhausted']
+  [if [r_cd_guard_shape p d term] [
+   [let found -]
+   [for index 0 [r_p_count p guards] [[if [r_p_equal p term [r_p_at p guards index]] [[set found +]]]]]
+   [if [not found] [[r_p_push p guards term]]]
+  ]]
+  [if [ne [r_p_kind p term] r_list] [[ret]]]
+  [r_need [getm p 0] [gt [r_p_count p term] 0] r_unsupported 0 depth 'compiler-driver empty expression is unsupported']
+  [let head [r_p_at p term 0]]
+  [r_need [getm p 0] [eq [r_p_kind p head] r_string] r_unsupported 0 depth 'compiler-driver expression head is unsupported']
+  [r_need [getm p 0] [r_p_one_of [r_p_string p head] 'v n z word eq ite tuple get and or imp'] r_unsupported 0 depth 'compiler-driver expression operator is unsupported']
+  [if [r_p_form p term 'v' 2] [
+   [r_need [getm p 0] [lt [r_p_index p [r_p_at p term 1]] [r_p_count p d]] r_unsupported 0 depth 'compiler-driver selected variable escapes its exact domain']
+  ]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [
+   [r_fail [getm p 0] r_unsupported 0 depth 'compiler-driver selected formulas must be binder-free']
+  ]]
+  [for child 1 [r_p_count p term] [[r_cd_collect q d [r_p_at p term child] guards [add depth 1]]]] [ret]
+ ]]
+ [fn r_cd_domains b [p:m d] [
+  [if [eq [r_p_count p d] 0] [[return +]]]
+  [if [eq [r_p_count p d] 1] [[return [r_cd_word8 p [r_p_at p d 0]]]]]
+  [if [ne [r_p_count p d] 6] [[return -]]]
+  [for index 0 6 [
+   [let expected [r_cg_word_sort p [select [either [eq index 0] [eq index 4]] 8 64]]]
+   [if [not [r_p_equal p [r_p_at p d index] expected]] [[return -]]]
+  ]]
+  [return +]
+ ]]
+ [fn r_cd_literal_tree b [p:m term depth] [
+  [if [gt depth 32] [[return -]]]
+  [if [r_ca_literal p term] [[return +]]]
+  [if [ne [r_p_kind p term] r_list] [[return -]]]
+  [if [le [r_p_count p term] 1] [[return -]]]
+  [if [not [r_p_scalar p [r_p_at p term 0] 'tuple']] [[return -]]]
+  [for index 1 [r_p_count p term] [[if [not [r_cd_literal_tree p [r_p_at p term index] [add depth 1]]] [[return -]]]]]
+  [return +]
+ ]]
+ [fn r_cd_literal_pair b [p:m a b depth] [
+  [if [gt depth 32] [[return -]]]
+  [if [both [eq [r_p_kind p a] r_boolean] [eq [r_p_kind p b] r_boolean]] [[return +]]]
+  [if [both [r_p_form p a 'n' 2] [r_p_form p b 'n' 2]] [[return +]]]
+  [if [both [r_p_form p a 'z' 2] [r_p_form p b 'z' 2]] [[return +]]]
+  [if [both [r_p_form p a 'word' 3] [r_p_form p b 'word' 3]] [[return [r_p_equal p [r_p_at p a 1] [r_p_at p b 1]]]]]
+  [if [not [both [r_cd_literal_tree p a depth] [r_cd_literal_tree p b depth]]] [[return -]]]
+  [if [ne [r_p_count p a] [r_p_count p b]] [[return -]]]
+  [for field 1 [r_p_count p a] [[if [not [r_cd_literal_pair p [r_p_at p a field] [r_p_at p b field] [add depth 1]]] [[return -]]]]]
+  [return +]
+ ]]
+])

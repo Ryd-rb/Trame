@@ -1,0 +1,30 @@
+!s2 (name CompilerDriverWordDecisions decls [
+ [fn r_cd_decision_all u64 [p:m] [
+  [return [r_p_apply2 p 'all' [r_cg_word_sort p 8] [r_cd_dec p [r_cd_guard p [r_cg_variable p 0]]]]]
+ ]]
+ [fn r_cd_enum u64 [q:m] [
+  [let p [getm q 0]] [let e [r_p_list p]] [let universal [r_cd_decision_all p]]
+  [let cached [r_sc_cached q e e universal]] [if [ne cached r_none] [[return cached]]]
+  [let premises [r_p_list p]]
+  [for byte 0 256 [
+   [let formula [r_cd_dec p [r_cd_guard p [r_cg_word p 8 byte]]]]
+   [r_p_push p premises [r_p_number p [r_sc_emit q 'eval' e e e e formula]]]
+  ]]
+  [return [r_sc_emit q 'enum' premises e e e universal]]
+ ]]
+ [fn r_cd_decide u64 [q:m d h guard] [
+  [let p [getm q 0]] [let c [getm p 0]] [let e [r_p_list p]]
+  [r_need c [r_cd_guard_shape p d guard] r_unsupported 0 0 'compiler-driver decision requires an actual Word8 variable zero test']
+  [let theorem [r_cd_decision_all p]] [let node [r_cd_enum q]] [let prefix [r_p_list p]]
+  [for domain 0 [r_p_count p d] [
+   [set prefix [r_p_append p prefix [r_p_at p d domain]]]
+   [set node [r_sc_emit q 'lift' [r_cg_reference p node] e prefix e theorem]]
+  ]]
+  [let context [r_p_list p]]
+  [for hyp 0 [r_p_count p h] [
+   [set context [r_p_append p context [r_p_at p h hyp]]]
+   [set node [r_sc_emit q 'weak' [r_cg_reference p node] e d context theorem]]
+  ]]
+  [return [r_sc_emit q 'allE' [r_cg_reference p node] [r_cg_list1 p [r_p_at p guard 1]] d h [r_cd_dec p guard]]]
+ ]]
+])

@@ -1,0 +1,49 @@
+!s2 (name CompilerDriverCandidateCLI decls [
+ [fn r_cd_revalidate v [c:m state:m] [
+  [for index 0 2 [
+   [let path [os_arg [add index 1]]] [let identity [os_identity path]] [let bytes [r_file_read c path 4194304]]
+   [let exact [both [ne identity nil] [both [r_bytes_equal identity [getm state [add index 2]]] [r_bytes_equal bytes [getm state index]]]]]
+   [drop identity] [drop bytes] [r_need c exact r_io 0 index 'compiler-driver original input identity or bytes changed']
+  ]]
+  [ret]
+ ]]
+ [fn r_cd_cli v [c:m state:m] [
+  [r_need c [eq [os_argc] 4] r_invalid 0 0 'usage: compiler_driver_candidate PROBLEM GOALS NEW_DIRECTORY']
+  [let profile [getm state 8]] [put64 profile 8 10]
+  [let directory [os_arg 3]] [r_need c [eq [os_kind directory] 0] r_io 0 0 'compiler-driver output directory must be fresh']
+  [for index 0 2 [
+   [let path [os_arg [add index 1]]] [let identity [os_identity path]]
+   [r_need c [ne identity nil] r_io 0 index 'cannot retain compiler-driver input identity']
+   [putm state [add index 2] identity] [putm state index [r_file_read c path 4194304]]
+  ]]
+  [put64 profile 152 [add [len [getm state 0]] [len [getm state 1]]]] [put64 profile 8 20]
+  [let package [r_cd_package_profiled c [getm state 0] [getm state 1] profile]] [putm state 4 package]
+  [r_cd_revalidate c state]
+  [putm state 5 [r_path_join c directory 'problem.trc']] [putm state 6 [r_path_join c directory 'goals.trc']]
+  [putm state 7 [r_path_join c directory 'derivation.trc']]
+  [put64 profile 8 30] [r_fresh_directory c directory]
+  [for output 0 3 [
+   [let field [rem [add output 1] 3]] [r_file_write c [getm state [add field 5]] [getm package field]]
+  ]]
+  [put64 profile 8 40]
+  [for replay 0 3 [
+   [let actual [r_file_read c [getm state [add replay 5]] 4194304]] [let same [r_bytes_equal actual [getm package replay]]] [drop actual]
+   [r_need c same r_io 0 replay 'compiler-driver written bytes differ from construction']
+  ]]
+  [r_cd_revalidate c state]
+  [r_write_text c 1 '!1 (derivationBytes '] [r_write_nat c 1 [len [getm package 2]]]
+  [r_write_text c 1 ' format trame.proof-generation/1 goalBytes '] [r_write_nat c 1 [len [getm package 1]]]
+  [r_write_text c 1 ' problemBytes '] [r_write_nat c 1 [len [getm package 0]]]
+  [r_write_text c 1 ' released ~ status candidate)']
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'compiler-driver candidate stdout flush failed'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let state [r_refs c 9]] [let caught [r_refs c 1]]
+  [let profile [r_cd_profile c]] [putm state 8 profile]
+  [attempt [r_cd_cli c state] caught] [let problem [getm caught 0]] [drop caught]
+  [r_sc_package_drop [getm state 4]] [for index 0 4 [[drop [getm state index]]]]
+  [for path_index 5 8 [[drop [getm state path_index]]]] [drop state]
+  [if [ne problem nil] [[r_cd_profile_write c profile] [drop profile] [r_cd_failure c problem]]]
+  [drop profile] [return 0]
+ ]]
+])
