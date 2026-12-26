@@ -1,5 +1,7 @@
 # Trame and Rust collection performance
 
+**[Sparse Windows x64 file adapter](results/sparse-z2/README.md):** across 99 matched cases Trame's median peak working set fell from 71.52 to 3.43 MiB, versus 5.38 MiB for the Rust control. Rust remained faster in every case. The measurements include the respective drivers.
+
 **After the cutover:** [99 Windows x64 comparisons with Rust, C++ and handwritten assembly](results/self-host-z2/README.md) use the migrated `tramec-native`. They cover all four current collection clients and selected library kernels, not the historical 512-row suite below.
 
 [Checked record and column workloads on Z2 Extreme](results/z2/README.md) · [30-structure measurements](results/7945hx/README.md#ten-new-collections) · [Raw nanoseconds](results/7945hx/vola.zip) · [Source-machine comparisons](../../bootstrap/native/tests/libraries.rs) · [Measurement decision](../../progress/0005-library-measurement.md)

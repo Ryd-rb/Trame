@@ -1,0 +1,120 @@
+!s2 (name ArithmeticSearch decls [
+ [fn ap_bounds v [q:m hypotheses n bounds:m which:m] [
+  [let p [getm q 0]] [let c [getm p 0]] [let scratch [mul n 2]]
+  [for k 0 scratch [[put64 which [mul k 8] r_none]]]
+  [for h 0 [r_p_count p hypotheses] [
+   [let fact [r_p_at p hypotheses h]]
+   [r_need c [ap_order p fact] r_unsupported 0 h 'expected integer interval hypothesis']
+   [let row [ap_difference q fact n]] [let key r_none]
+   [for i 0 n [
+    [if [ne [r_big_used row i] 0] [
+     [let unit [both [eq [r_big_used row i] 1] [eq [r_big_limb row i 0] 1]]]
+     [r_need c [both unit [eq key r_none]] r_unsupported 0 h 'non-interval premise requires a different search']
+     [set key [add [mul 2 i] [select [r_big_negative row i] 1 0]]]
+    ]]
+   ]]
+   [if [eq key r_none] [
+    [r_need c [not [r_big_negative row n]] r_unsupported 0 h 'contradictory constant hypothesis']
+   ] [
+    [copy bounds [mul scratch r_big_stride] row [mul n r_big_stride] r_big_stride]
+    [if [either [eq [get64 which [mul key 8]] r_none] [lt [r_big_order bounds scratch key] [cast i64 0]]] [
+     [r_big_copy bounds key scratch] [put64 which [mul key 8] h]
+    ]]
+   ]]
+   [drop row]
+  ]]
+  [for i 0 n [
+   [let k [mul 2 i]]
+   [if [both [ne [get64 which [mul k 8]] r_none] [ne [get64 which [mul [add k 1] 8]] r_none]] [
+    [r_big_add c bounds scratch k [add k 1] -]
+    [r_need c [not [r_big_negative bounds scratch]] r_unsupported 0 i 'empty integer interval']
+   ]]
+  ]]
+  [ret]
+ ]]
+ [fn ap_argument v [q:m args row:m i] [
+  [let p [getm q 0]] [let magnitude [r_bytes_copy [getm p 0] row [mul i r_big_stride] r_big_stride]]
+  [put64 magnitude 8 0] [let decimal [r_sc_big_text q magnitude]] [drop magnitude]
+  [r_p_push p args [r_p_text p decimal]] [drop decimal] [ret]
+ ]]
+ [fn ap_lin u64 [q:m domains hypotheses conclusion bounds:m which:m] [
+  [let p [getm q 0]] [let c [getm p 0]] [let n [r_p_count p domains]]
+  [let row [ap_difference q conclusion n]]
+  [let premises [r_p_list p]] [let args [r_p_list p]]
+  [let first [add n 1]] [let second [add n 2]]
+  [for i 0 n [
+   [if [eq [r_big_used row i] 0] [[continue]]]
+   [let k [add [mul i 2] [select [r_big_negative row i] 1 0]]]
+   [let h [get64 which [mul k 8]]]
+   [r_need c [ne h r_none] r_unsupported 0 i 'missing bound for nonzero coefficient']
+   [if [r_p_equal p [r_p_at p hypotheses h] conclusion] [[drop row] [return [r_sc_hyp q domains hypotheses h]]]]
+   [put64 row [add [mul i r_big_stride] 8] 0]
+   [copy row [mul first r_big_stride] bounds [mul k r_big_stride] r_big_stride]
+   [r_sc_tick q [mul [r_big_used row first] [r_big_used row i]]]
+   [r_big_product c row second i first]
+   [r_big_add c row first n second +] [r_big_copy row n first]
+   [r_p_push p premises [r_p_number p [r_sc_hyp q domains hypotheses h]]]
+   [ap_argument q args row i]
+  ]]
+  [if [r_big_negative row n] [[drop row] [return r_none]]]
+  [ap_argument q args row n] [drop row]
+  [return [r_sc_emit q 'lin' premises args domains hypotheses conclusion]]
+ ]]
+ [fn ap_solve u64 [q:m domains hypotheses conclusion bounds:m which:m depth] [
+  [let p [getm q 0]]
+  [if [gt depth 64] [[return r_none]]]
+  [let cached [r_sc_cached q domains hypotheses conclusion]]
+  [if [ne cached r_none] [[return cached]]]
+  [if [eq [r_p_count p domains] 0] [
+   [if [not [ap_ground q conclusion depth]] [[return r_none]]]
+   [let empty [r_p_list p]]
+   [return [r_sc_emit q 'eval' empty empty domains hypotheses conclusion]]
+  ]]
+  [if [ap_order p conclusion] [[return [ap_lin q domains hypotheses conclusion bounds which]]]]
+  [if [not [r_p_form p conclusion 'and' 3]] [[return r_none]]]
+  [let a [ap_solve q domains hypotheses [r_p_at p conclusion 1] bounds which [add depth 1]]]
+  [if [eq a r_none] [[return r_none]]]
+  [let b [ap_solve q domains hypotheses [r_p_at p conclusion 2] bounds which [add depth 1]]]
+  [if [eq b r_none] [[return r_none]]]
+  [return [r_sc_emit q 'andI' [r_cg_references p a b] [r_p_list p] domains hypotheses conclusion]]
+ ]]
+ [fn ap_identical u64 [q:m domains hypotheses term] [
+  [let p [getm q 0]] [let eqn [r_p_apply2 p 'eq' term term]] [let empty [r_p_list p]]
+  [return [r_sc_emit q 'refl' empty empty domains hypotheses eqn]]
+ ]]
+ [fn ap_map u64 [q:m domains hypotheses conclusion] [
+  [let p [getm q 0]]
+  [for i 0 [r_p_count p hypotheses] [
+   [if [r_p_equal p [r_p_at p hypotheses i] conclusion] [[return [r_sc_hyp q domains hypotheses i]]]]
+  ]]
+  [if [not [r_p_form p conclusion 'eq' 3]] [[return r_none]]]
+  [let left [r_p_at p conclusion 1]] [let right [r_p_at p conclusion 2]]
+  [if [r_p_equal p left right] [[return [ap_identical q domains hypotheses left]]]]
+  [if [not [r_p_form p left 'read' 3]] [[return r_none]]]
+  [let base [r_p_at p left 1]] [let key [r_p_at p left 2]]
+  [if [not [r_p_form p base 'put' 4]] [[return r_none]]]
+  [let written [r_p_at p base 2]] [let reason r_none]
+  [if [r_p_equal p written key] [
+   [if [not [r_p_equal p right [r_p_at p base 3]]] [[return r_none]]]
+   [set reason [ap_identical q domains hypotheses key]]
+  ] [
+   [let before [r_p_apply2 p 'read' [r_p_at p base 1] key]]
+   [if [not [r_p_equal p right before]] [[return r_none]]]
+   [let distinct [r_p_apply2 p 'imp' [r_p_apply2 p 'eq' written key] [r_p_bool p -]]]
+   [for i 0 [r_p_count p hypotheses] [
+    [if [r_p_equal p distinct [r_p_at p hypotheses i]] [[set reason [r_sc_hyp q domains hypotheses i]] [break]]]
+   ]]
+  ]]
+  [if [eq reason r_none] [[return r_none]]]
+  [return [r_sc_emit q 'lookup' [r_cg_reference p reason] [r_p_list p] domains hypotheses conclusion]]
+ ]]
+ [fn r_sc_prove u64 [q:m domains hypotheses conclusion] [
+  [let p [getm q 0]] [let c [getm p 0]] [let n [r_p_count p domains]]
+  [if [gt n 32] [[return r_none]]]
+  [for i 0 n [[if [not [r_p_scalar p [r_p_at p domains i] 'Int']] [[return [ap_map q domains hypotheses conclusion]]]]]]
+  [let bounds [ap_vector q [mul 2 n]]] [let which [r_alloc c [mul 16 n]]]
+  [ap_bounds q hypotheses n bounds which]
+  [let result [ap_solve q domains hypotheses conclusion bounds which 0]]
+  [drop bounds] [drop which] [return result]
+ ]]
+])

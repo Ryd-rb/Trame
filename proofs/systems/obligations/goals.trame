@@ -1,0 +1,55 @@
+!s2 (name ArithmeticGoals decls [
+ [fn ao_z v [s:m out:m value:m] [
+  [let c [getm s 0]] [let text [ao_decimal s value]] [r_buffer_text c out '[z '] [r_atom c out text] [r_buffer_byte c out 93] [drop text] [ret]
+ ]]
+ [fn ao_goal_begin v [s:m kind:m] [
+  [let c [getm s 0]] [let out [getm s 4]] [let state [getm s 6]] [let loc [getm s 8]] [let n [get64 state 0]]
+  [ao_need s [lt n 512] 'arithmetic:512 goal budget exhausted']
+  [if [ne n 0] [[r_buffer_byte c out 32]]]
+  [r_buffer_text c out '[arithmetic-f'] [r_buffer_nat c out [get64 loc 0]] [r_buffer_text c out '-b'] [r_buffer_nat c out [get64 loc 8]]
+  [r_buffer_text c out '-s'] [r_buffer_nat c out [get64 loc 16]] [r_buffer_text c out '-p'] [r_buffer_nat c out [get64 loc 24]]
+  [r_buffer_byte c out 45] [r_buffer_text c out kind] [r_buffer_byte c out 45] [r_buffer_nat c out n] [r_buffer_byte c out 32]
+  [put64 state 0 [add n 1]] [ret]
+ ]]
+ [fn ao_goal_end v [s:m] [[r_buffer_byte [getm s 0] [getm s 4] 93] [ret]]]
+ [fn ao_true v [s:m kind:m] [
+  [ao_goal_begin s kind] [r_buffer_text [getm s 0] [getm s 4] '[[] [] +]'] [ao_goal_end s] [ret]
+ ]]
+ [fn ao_enclose v [s:m actual:m wanted:m kind:m] [
+  [let c [getm s 0]] [let out [getm s 4]] [ao_goal_begin s kind]
+  [r_buffer_text c out '[[] [] [and [le '] [ao_z s out [getm wanted 0]] [r_buffer_byte c out 32] [ao_z s out [getm actual 0]]
+  [r_buffer_text c out '] [le '] [ao_z s out [getm actual 1]] [r_buffer_byte c out 32] [ao_z s out [getm wanted 1]] [r_buffer_text c out ']]]'] [ao_goal_end s]
+  [if [not [both [ao_le s [getm wanted 0] [getm actual 0]] [ao_le s [getm actual 1] [getm wanted 1]]]] [[put64 [getm s 6] 24 1]]]
+  [ret]
+ ]]
+ [fn ao_order_goal v [s:m a:m b:m strict:b kind:m] [
+  [let c [getm s 0]] [let out [getm s 4]] [ao_goal_begin s kind]
+  [r_buffer_text c out [select strict '[[] [] [lt ' '[[] [] [le ']] [ao_z s out a] [r_buffer_byte c out 32] [ao_z s out b] [r_buffer_text c out ']]'] [ao_goal_end s]
+  [if [select strict [ao_le s b a] [not [ao_le s a b]]] [[put64 [getm s 6] 24 1]]] [ret]
+ ]]
+ [fn ao_local_bounds v [s:m out:m r:m variable:m] [
+  [let c [getm s 0]] [r_buffer_text c out '[le '] [ao_z s out [getm r 0]] [r_buffer_byte c out 32] [r_buffer_text c out variable]
+  [r_buffer_text c out '] [le '] [r_buffer_text c out variable] [r_buffer_byte c out 32] [ao_z s out [getm r 1]] [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn ao_linear v [s:m op a:m b:m result:m] [
+  [let c [getm s 0]] [let out [getm s 4]] [ao_goal_begin s 'transition']
+  [r_buffer_text c out '[[Int Int] ['] [ao_local_bounds s out a '[v 1]'] [r_buffer_byte c out 32] [ao_local_bounds s out b '[v 0]']
+  [let expression [r_buffer c 128 4096]] [r_buffer_byte c expression 91]
+  [r_buffer_text c expression [select [eq op 8] 'add' [select [eq op 9] 'sub' 'mul']]]
+  [r_buffer_byte c expression 32]
+  [if [both [eq op 10] [ao_single s a]] [[ao_z s expression [getm a 0]]] [[r_buffer_text c expression '[v 1]']]]
+  [r_buffer_byte c expression 32]
+  [if [both [eq op 10] [ao_single s b]] [[ao_z s expression [getm b 0]]] [[r_buffer_text c expression '[v 0]']]]
+  [r_buffer_byte c expression 93] [let expr [r_buffer_finish c expression]]
+  [r_buffer_text c out '] [and [le '] [ao_z s out [getm result 0]] [r_buffer_byte c out 32] [r_buffer_text c out expr]
+  [r_buffer_text c out '] [le '] [r_buffer_text c out expr] [r_buffer_byte c out 32] [ao_z s out [getm result 1]] [r_buffer_text c out ']]]']
+  [drop expr] [ao_goal_end s] [ret]
+ ]]
+ [fn ao_site v [s:m instruction:m result:m] [
+  [let c [getm s 0]] [let out [getm s 5]] [let loc [getm s 8]]
+  [r_buffer_text c out ' [site'] [for i 0 4 [[r_buffer_byte c out 32] [r_buffer_nat c out [get64 loc [mul i 8]]]]]
+  [r_buffer_byte c out 32] [r_buffer_nat c out [get64 [getm instruction 0] r_ins_opcode]]
+  [if [ne result nil] [[r_buffer_text c out ' ['] [ao_z s out [getm result 0]] [r_buffer_byte c out 32] [ao_z s out [getm result 1]] [r_buffer_byte c out 93]]]
+  [r_buffer_byte c out 93] [ret]
+ ]]
+])
