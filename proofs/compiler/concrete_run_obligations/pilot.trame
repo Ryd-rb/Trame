@@ -1,0 +1,93 @@
+!s2 (name ConcreteRunPilot decls [
+ [fn cr_expect_arg v [c:m args:m i code local value] [
+  [let at [mul i 32]]
+  [p27_need c [both [eq [get64 args at] code] [eq [get64 args [add at 8]] local]] i 'concrete-run: changed typed operand/local origin']
+  [p27_need c [both [eq [get64 args [add at 16]] value] [eq [get64 args [add at 24]] 0]] i 'concrete-run: changed literal or stale operand bits'] [ret]
+ ]]
+ [fn cr_profile v [c:m instructions:m] [
+  [p27_need c [eq [r_refvec_len instructions] 6] 0 'concrete-run: pilot must contain exactly five operations and RETURN']
+  [let expected [r_parse_data c '!1 [[site119 25 0 1114111] [site120 23 0 55296] [site121 23 57343 0] [site122 22 2 3] [site123 19 1 4] [site9 3 5 0]]' 0]]
+  [for i 0 6 [
+   [let ins [r_refvec_get c instructions i]] [let meta [getm ins 0]] [let row [r_child expected [r_root expected] i]] [let op [r_node_get expected [r_child expected row 1] 24]]
+   [p27_need c [both [eq [get64 meta r_ins_opcode] op] [eq [get64 meta r_ins_qualifier] 0]] i 'concrete-run: changed opcode/qualifier']
+   [p27_need c [r_bytes_equal [getm ins 1] [r_text expected [r_child expected row 0]]] i 'concrete-run: changed site/order']
+   [p27_need c [eq [r_refvec_len [getm ins 4]] 0] i 'concrete-run: pilot unexpectedly has an edge']
+   [let args [getm ins 3]] [let a [r_node_get expected [r_child expected row 2] 24]] [let b [r_node_get expected [r_child expected row 3] 24]]
+   [if [lt i 5] [
+    [p27_need c [both [eq [len [getm ins 2]] 8] [eq [get64 [getm ins 2] 0] 1]] i 'concrete-run: changed Bool result type']
+    [p27_need c [both [eq [get64 meta r_ins_destination] [add i 1]] [eq [len args] 64]] i 'concrete-run: changed result slot/arity']
+    [if [lt i 3] [
+     [if [eq i 2] [[cr_expect_arg c args 0 5 r_none a] [cr_expect_arg c args 1 5 0 0]] [[cr_expect_arg c args 0 5 0 0] [cr_expect_arg c args 1 5 r_none b]]]
+    ] [[cr_expect_arg c args 0 1 a 0] [cr_expect_arg c args 1 1 b 0]]]
+   ] [
+    [p27_need c [both [eq [len [getm ins 2]] 0] [eq [len args] 32]] i 'concrete-run: changed ordered RETURN type/arity'] [cr_expect_arg c args 0 1 5 0]
+   ]]
+  ]]
+  [r_parser_drop expected] [ret]
+ ]]
+ [fn cr_past u64 [c:m target:m ins:m] [
+  [let cursor [r_refs c 6]] [putm cursor 0 c] [putm cursor 1 [getm target 1]] [putm cursor 2 [r_alloc c 16]]
+  [let meta [getm ins 0]] [let first [get64 meta r_ins_word]] [put64 [getm cursor 2] 0 [mul first 8]]
+  [let op [p27_take cursor]] [p27_need c [eq op [get64 meta r_ins_opcode]] first 'concrete-run: raw instruction opcode differs']
+  [if [ge op 8] [
+   [for i 0 [div [len [getm ins 2]] 8] [[p27_need c [eq [p27_take cursor] [get64 [getm ins 2] [mul i 8]]] first 'concrete-run: raw result type differs']]]
+   [p27_need c [eq [p27_take cursor] 0] first 'concrete-run: missing raw result terminator']
+  ]]
+  [let args [getm ins 3]]
+  [for i 0 [div [len args] 32] [
+   [let at [mul i 32]] [let local [get64 args [add at 8]]] [let tag [p27_take cursor]]
+   [if [ne local r_none] [[p27_need c [eq tag [add local 16]] first 'concrete-run: raw local index differs']] [
+    [p27_need c [eq tag [get64 args at]] first 'concrete-run: raw literal type differs'] [p27_need c [eq [p27_take cursor] [get64 args [add at 16]]] first 'concrete-run: raw literal differs']
+   ]]
+  ]]
+  [p27_need c [eq [p27_take cursor] 0] first 'concrete-run: missing raw argument terminator'] [return [div [get64 [getm cursor 2] 0] 8]]
+ ]]
+ [fn cr_pick m [c:m program:m target:m] [
+  [let pilot [r_refs c 4]] [putm pilot 0 [r_refvec c 0 6]] [putm pilot 1 [r_refvec c 0 6]] [putm pilot 2 [r_alloc c 192]]
+  [let p [r_p_context c]] [let record [p27_record p]] [let rows [r_p_list p]] [let found 0] [let ordinal 0] [let blocks 0] [let selected r_none]
+  [let fc [r_refvec_len [getm program 4]]] [p27_need c [eq fc [r_refvec_len [getm target 3]]] 0 'concrete-run: function coverage differs']
+  [p27_need c [eq [get64 [getm program 6] 0] [get64 [getm target 2] 8]] 0 'concrete-run: selected entry differs']
+  [for fi 0 fc [
+   [let f [r_function program fi]] [let t [r_refvec_get c [getm target 3] fi]] [let module [r_refvec_get c [getm program 3] [r_function_part f]]]
+   [let chosen [both [r_bytes_equal [getm f 1] 'lex_scalar'] [r_bytes_equal [getm module 2] 'CompactLex']]]
+   [p27_need c [both [r_bytes_equal [getm f 3] [getm t 1]] [r_bytes_equal [getm f 4] [getm t 2]]] fi 'concrete-run: ordered function signature differs']
+   [p27_need c [eq [r_refvec_len [getm f 6]] [r_refvec_len [getm t 3]]] fi 'concrete-run: block coverage differs']
+   [if chosen [
+    [set found [add found 1]] [set selected fi]
+    [p27_need c [eq [r_refvec_len [getm f 6]] 1] fi 'concrete-run: pilot no longer single block']
+    [p27_need c [both [eq [len [getm f 3]] 8] [eq [get64 [getm f 3] 0] 5]] fi 'concrete-run: pilot input must be u32']
+    [p27_need c [both [eq [len [getm f 4]] 8] [eq [get64 [getm f 4] 0] 1]] fi 'concrete-run: pilot output must be Bool']
+    [p27_need c [r_bytes_equal [getm f 2] 'lex_scalar_contract'] fi 'concrete-run: pilot contract identifier differs']
+    [p27_field p record 'part' [r_p_number p [r_function_part f]]] [p27_field p record 'begin' [r_p_number p [r_function_begin f]]]
+    [p27_field p record 'end' [r_p_number p [get64 [getm f 0] r_fn_end]]]
+   ]]
+   [for bi 0 [r_refvec_len [getm f 6]] [
+    [let block [r_block program f bi]] [let tb [r_refvec_get c [getm t 3] bi]] [let local_types [p57_source_locals c block]]
+    [p27_need c [both [eq [get64 [getm block 0] r_block_ordinal] [get64 [getm tb 0] 0]] [r_bytes_equal [getm block 2] [getm tb 1]]] bi 'concrete-run: block identity/signature differs']
+    [p27_need c [r_bytes_equal local_types [getm tb 2]] bi 'concrete-run: complete typed local prefixes differ'] [drop local_types] [set blocks [add blocks 1]]
+    [let steps [getm block 3]] [let ts [getm tb 3]] [p27_need c [eq [r_refvec_len steps] [r_refvec_len ts]] bi 'concrete-run: missing/extra cold or live instruction']
+    [if chosen [[cr_profile c steps]]]
+    [for ii 0 [r_refvec_len steps] [
+     [let a [r_refvec_get c steps ii]] [let b [r_refvec_get c ts ii]] [let am [getm a 0]] [let bm [getm b 0]]
+     [p27_need c [eq [get64 am r_ins_word] [get64 bm r_ins_word]] ordinal 'concrete-run: changed target word placement'] [p27_match c a b]
+     [if chosen [
+      [let past [cr_past c target b]] [let at [mul ii 32]] [put64 [getm pilot 2] at ordinal] [put64 [getm pilot 2] [add at 8] [get64 bm r_ins_word]] [put64 [getm pilot 2] [add at 16] past] [put64 [getm pilot 2] [add at 24] [get64 bm r_ins_opcode]]
+      [if [lt ii 5] [[p27_need c [eq past [get64 [getm [r_refvec_get c ts [add ii 1]] 0] r_ins_word]] ii 'concrete-run: pilot instruction gap/overlap']]]
+      [r_refvec_push c [getm pilot 0] a] [r_refvec_push c [getm pilot 1] b]
+      [let row [r_p_list p]] [p57_num p row ordinal] [p57_num p row fi] [p57_num p row bi] [p57_num p row ii] [p57_text p row [getm a 1]]
+      [p57_num p row [get64 am r_ins_begin]] [p57_num p row [get64 am r_ins_end]] [p57_num p row [get64 bm r_ins_word]] [p57_num p row past] [p57_num p row [get64 bm r_ins_opcode]]
+      [p57_num p row [get64 am r_ins_destination]] [p57_num p row [get64 bm r_ins_destination]] [p57_take p row [p57_numbers p [getm a 2]]] [p57_take p row [p57_numbers p [getm b 2]]]
+      [p57_take p row [p57_operands p [getm a 3]]] [p57_take p row [p57_operands p [getm b 3]]] [p57_take p rows row]
+     ]]
+     [set ordinal [add ordinal 1]]
+    ]]
+   ]]
+  ]]
+  [p27_need c [both [eq found 1] [eq [r_refvec_len [getm pilot 0]] 6]] found 'concrete-run: missing/ambiguous/incomplete selected pilot']
+  [p27_need c [eq ordinal [r_refvec_len [getm target 5]]] ordinal 'concrete-run: full selected target site census differs']
+  [p27_field p record 'format' [r_p_text p 'trame.concrete-run-pilot/1']] [p27_field p record 'function' [r_p_number p selected]]
+  [p27_field p record 'all-functions' [r_p_number p fc]] [p27_field p record 'all-blocks' [r_p_number p blocks]] [p27_field p record 'all-sites' [r_p_number p ordinal]]
+  [p27_field p record 'rows' rows] [p27_field p record 'scope' [r_p_text p 'only these six lex_scalar sites; all other sites decoded and byte-bound but receive no proof credit']]
+  [putm pilot 3 [p27_bytes p record]] [r_p_drop p] [return pilot]
+ ]]
+])
