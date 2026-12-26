@@ -1,0 +1,128 @@
+!s1 (name Chance entry sample_u64 decls [
+  [fn sample_u64 [u64 u64] [u16 u64] sample_u64_contract [
+    [entry [[word u64] [bound u64]] [
+      [shape [[ok bool]] [lt] [[u64 '0'] bound]]
+    ] [check_entry if ok [multiply [word bound]] [refuse [[u16 '3']]]]]
+    [refuse [[status u16]] [] [return_refuse ret [status [u64 '0']]]]
+    [multiply [[word u64] [bound u64]] [
+      [wide_word [[x u128]] [cast u128] [word]]
+      [wide_bound [[y u128]] [cast u128] [bound]]
+      [product [[both u128]] [mul] [x y]]
+      [bottom [[lo u128]] [and] [both [u128 '18446744073709551615']]]
+      [top [[hi u128]] [lsr] [both [u8 '64']]]
+      [lower [[low u64]] [cast u64] [lo]]
+      [upper [[high u64]] [cast u64] [hi]]
+      [candidate [[small bool]] [lt] [low bound]]
+    ] [check_multiply if small [check [bound low high]] [accept [high]]]]
+    [check [[bound u64] [low u64] [high u64]] [
+      [complement [[rest u64]] [subw] [[u64 '0'] bound]]
+      [cut [[threshold u64]] [rem] [rest bound]]
+      [good [[keep bool]] [le] [threshold low]]
+    ] [check_check if keep [accept [high]] [refuse [[u16 '1']]]]]
+    [accept [[value u64]] [] [return_accept ret [[u16 '0'] value]]]
+  ]]
+  [fn sample_range_u64 [u64 u64 u64] [u16 u64] sample_range_u64_contract [
+    [entry [[word u64] [lo u64] [hi u64]] [
+      [shape [[ok bool]] [le] [lo hi]]
+    ] [check_entry if ok [extent [word lo hi]] [bad []]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+    [extent [[word u64] [lo u64] [hi u64]] [
+      [distance [[span u64]] [sub] [hi lo]]
+      [size [[width u64]] [addw] [span [u64 '1']]]
+      [all [[entire bool]] [eq] [width [u64 '0']]]
+    ] [check_extent if entire [full [word]] [draw [word lo width]]]]
+    [full [[word u64]] [] [return_full ret [[u16 '0'] word]]]
+    [draw [[word u64] [lo u64] [width u64]] [
+      [pick [[s u16] [offset u64]] [call sample_u64] [word width]]
+      [position [[value u64]] [add] [lo offset]]
+      [success [[accepted bool]] [eq] [s [u16 '0']]]
+      [result [[result u64]] [select] [accepted value [u64 '0']]]
+    ] [return_draw ret [s result]]]
+  ]]
+  [fn bernoulli_u64 [u64 u64 u64] [u16 bool] bernoulli_u64_contract [
+    [entry [[word u64] [wins u64] [total u64]] [
+      [positive [[valid bool]] [lt] [[u64 '0'] total]]
+      [bounded [[fits bool]] [le] [wins total]]
+      [shape [[ok bool]] [and] [valid fits]]
+    ] [check_entry if ok [possible [word wins total]] [bad []]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [bool -]]]]
+    [possible [[word u64] [wins u64] [total u64]] [
+      [always [[sure bool]] [eq] [wins total]]
+      [never [[none bool]] [eq] [wins [u64 '0']]]
+      [fixed [[exact bool]] [or] [sure none]]
+    ] [check_possible if exact [decided [sure]] [draw [word wins total]]]]
+    [decided [[chosen bool]] [] [return_decided ret [[u16 '0'] chosen]]]
+    [draw [[word u64] [wins u64] [total u64]] [
+      [pick [[s u16] [index u64]] [call sample_u64] [word total]]
+      [success [[accepted bool]] [eq] [s [u16 '0']]]
+      [within [[selected bool]] [lt] [index wins]]
+      [result [[chosen bool]] [and] [accepted selected]]
+    ] [return_draw ret [s chosen]]]
+  ]]
+  [fn reservoir_slot [u64 u64 u64] [u16 bool u64] reservoir_slot_contract [
+    [entry [[word u64] [i u64] [k u64]] [
+      [empty [[none bool]] [eq] [k [u64 '0']]]
+    ] [check_entry if none [skip []] [initial [word i k]]]]
+    [skip [] [] [return_skip ret [[u16 '0'] [bool -] [u64 '0']]]]
+    [initial [[word u64] [i u64] [k u64]] [
+      [early [[fill bool]] [lt] [i k]]
+    ] [check_initial if fill [prefix [i]] [draw [word i k]]]]
+    [prefix [[i u64]] [] [return_prefix ret [[u16 '0'] [bool +] i]]]
+    [draw [[word u64] [i u64] [k u64]] [
+      [pick [[s u16] [index u64]] [call sample_range_u64] [word [u64 '0'] i]]
+      [success [[accepted bool]] [eq] [s [u16 '0']]]
+      [within [[selected bool]] [lt] [index k]]
+      [result [[chosen bool]] [and] [accepted selected]]
+      [position [[slot u64]] [select] [chosen index [u64 '0']]]
+    ] [return_draw ret [s chosen slot]]]
+  ]]
+  [fn wt_read [ptr u64] [u64] wt_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[offset i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p offset]]
+      [read [[weight u64]] [load u64] [addr]]
+    ] [return_entry ret [weight]]]
+  ]]
+  [fn weight_total_u64 [ptr u64] [u16 u64] weight_total_u64_contract [
+    [entry [[p ptr] [n u64]] [
+      [length [[nonempty bool]] [lt] [[u64 '0'] n]]
+      [capacity [[fits bool]] [le] [n [u64 '2305843009213693951']]]
+      [metadata [[ok bool]] [and] [nonempty fits]]
+    ] [check_entry if ok [scan [p n [u64 '0'] [u64 '0']]] [refuse [[u16 '3']]]]]
+    [refuse [[code u16]] [] [return_refuse ret [code [u64 '0']]]]
+    [scan [[p ptr] [n u64] [i u64] [sum u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_scan if more [next [p n i sum]] [finish [sum]]]]
+    [next [[p ptr] [n u64] [i u64] [sum u64]] [
+      [get [[weight u64]] [call wt_read] [p i]]
+      [add_weight [[total u64]] [addw] [sum weight]]
+      [bounded [[valid bool]] [le] [sum total]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_next if valid [scan [p n j total]] [refuse [[u16 '4']]]]]
+    [finish [[sum u64]] [
+      [some [[positive bool]] [lt] [[u64 '0'] sum]]
+      [status [[s u16]] [select] [positive [u16 '0'] [u16 '3']]]
+    ] [return_finish ret [s sum]]]
+  ]]
+  [fn weighted_pick_u64 [ptr u64 u64] [u16 u64] weighted_pick_u64_contract [
+    [entry [[p ptr] [n u64] [word u64]] [
+      [measure [[s u16] [total u64]] [call weight_total_u64] [p n]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [draw [p total word]] [refuse [s]]]]
+    [refuse [[code u16]] [] [return_refuse ret [code [u64 '0']]]]
+    [draw [[p ptr] [total u64] [word u64]] [
+      [pick [[s u16] [slot u64]] [call sample_u64] [word total]]
+      [accepted [[keep bool]] [eq] [s [u16 '0']]]
+    ] [check_draw if keep [scan [p [u64 '0'] slot]] [refuse [s]]]]
+    [scan [[p ptr] [i u64] [left u64]] [
+      [get [[weight u64]] [call wt_read] [p i]]
+      [inside [[found bool]] [lt] [left weight]]
+    ] [check_scan if found [done [i]] [next [p i left weight]]]]
+    [next [[p ptr] [i u64] [left u64] [weight u64]] [
+      [later [[delta u64]] [sub] [left weight]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_next go [scan [p j delta]]]]
+    [done [[i u64]] [] [return_done ret [[u16 '0'] i]]]
+  ]]
+])
