@@ -18,6 +18,8 @@ The first arguments are `p:ptr, c:u64, n:u64`. The caller supplies naturally ali
 
 All index/length payloads are u64. The first three require nondecreasing input. They **do not** scan to validate it: call `sorted_until_u64` first if needed. Example: for `[1,3,3,9]`, query 3 gives `(0,1,3)` and query 5 gives `(0,3,3)`. For `[2,2,1,2]`, unique leaves `[2,1,2]`, not `[2,1]`.
 
+For order statistics, exact quantiles and checked products, see [selection and folds](STATISTICS.md).
+
 ## Bounds and verification
 
 * Bisection halves `[lo,hi)`, selecting the first failure of `< x` or `≤ x`. `lo + hi` fits under the capacity guard. The second boundary starts at the first; no `x + 1` overflow. O(log(n+1)) work. The fourth operation is a linear check.
