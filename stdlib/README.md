@@ -9,6 +9,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Scanning](bytes/README.md) | Bounded reads, horizontal whitespace, line endings, checked decimal and short words | [scan](bytes/scan.trame) |
 | [Binary fields](binary/README.md) | Big/little-endian integers at widths 1–8 and canonical unsigned LEB128 | [endian](binary/endian.trame), [varint](binary/varint.trame) |
 | [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
+| [Literal patterns and fields](bytes/PATTERN.md) | Linear matching with an explicit overlap policy, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
 | [Text](text/README.md) | Strict UTF-8 scalar input/output, validation and checked unsigned ASCII integers in bases 2–36 | [UTF-8](text/utf8.trame), [integers](text/integer.trame) |
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
 | [Exact arithmetic](numbers/ARITHMETIC.md) | Carry and borrow chains, wide multiply/divide, signed rounding, combinations and rational operations | [limbs](numbers/word.trame), [division](numbers/division.trame), [counts](numbers/combinatorics.trame), [ratios](numbers/ratio.trame) |

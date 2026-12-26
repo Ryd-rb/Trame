@@ -1576,6 +1576,191 @@
   [r_write_text c 1 'independent Gregorian table/Jan-4 ISO anchors and exact wide integer duration models; final-result join overflow checked; missing outcomes are not waived; development controls, not proof or release approval\n']
   [drop table] [drop model] [for at 0 8 [[drop [getm work at]]]] [drop work] [r_l_drop civil] [r_l_drop clock] [r_l_drop duration] [r_library_inputs_drop owner] [ret]
  ]]
+ [fn r_library_pattern_observe v [s:m types:m a b c d scratch words mutable:b no_access:b] [
+  [let before [r_l_snapshot s]] [r_l_run s] [r_l_tuple s types a b c d 0 0]
+  [if mutable [
+   [for identity 0 [r_refvec_len [getm s 2]] [
+    [if [eq identity scratch] [[r_library_ordered_guards s before identity words]] [
+     [let region [r_l_region s identity]] [r_l_need s [both [r_bytes_equal [getm region 0] [getm before [mul identity 2]]] [r_bytes_equal [getm region 1] [getm before [add [mul identity 2] 1]]]] identity 'pattern modified immutable input, guards, or initialization']
+    ]]
+   ]]
+  ] [[r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'pattern/cursor refusal or readonly operation stored, including an identical write'] [r_l_unchanged s before]]]
+  [if no_access [[r_l_need s [both [eq [get64 [getm s 3] 32] 0] [eq [get64 [getm s 3] 40] 0]] 0 'pattern/cursor metadata, empty, too-long, or capacity gate accessed memory']]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_library_pattern_expect v [s:m types:m a b c d scratch words mutable:b no_access:b] [
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_library_pattern_observe s types a b c d scratch words mutable no_access] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_library_pattern_model b [hay:m n from needle:m m capacity overlap:b model:m] [
+  [for at 0 4 [[put64 model [mul at 8] 0]]]
+  [if [either [gt from n] [gt capacity 0x1fffffffffffffff]] [[put64 model 0 3] [return -]]]
+  [if [eq m 0] [
+   [if [eq [sub n from] r_none] [[put64 model 0 4]] [[put64 model 8 from] [put64 model 16 n] [put64 model 24 [add [sub n from] 1]]]] [return -]
+  ]]
+  [if [gt m [sub n from]] [[put64 model 8 n] [put64 model 16 n] [return -]]]
+  [if [lt capacity m] [[put64 model 0 2] [return -]]]
+  [put64 model 8 n] [put64 model 16 n] [let at from]
+  [while [le m [sub n at]] [
+   [let same +] [for j 0 m [[if [ne [get8 hay [add at j]] [get8 needle j]] [[set same -] [break]]]]]
+   [if same [[if [eq [get64 model 24] 0] [[put64 model 8 at]]] [put64 model 16 at] [put64 model 24 [add [get64 model 24] 1]] [set at [add at [select overlap 1 m]]]] [[set at [add at 1]]]]
+  ]] [return +]
+ ]]
+ [fn r_library_pattern_match v [s:m p q scratch hay:m n from needle:m m capacity overlap:b alias scratch_model:m model:m] [
+  [let active [r_library_pattern_model hay n from needle m capacity overlap model]] [let base [select overlap 1 0]] [let needle_id [select [eq alias r_none] q p]]
+  [r_a_load s scratch scratch_model [select active m 0]] [r_l_access s scratch active active]
+  [for at 8 [add 8 [mul [select active m 0] 8]] [[put8 [getm [r_l_region s scratch] 1] at 0]]]
+  [if active [
+   [r_library_armour_load s p hay n base + -] [r_library_codec_load s q nil 0 - -]
+   [if [eq alias r_none] [
+    [r_library_range_grant s p [add base from] [add base n] + -] [for at 0 from [[put8 [getm [r_l_region s p] 1] [add [add base at] 8] 0]]]
+    [r_library_armour_load s q needle m base + -]
+   ] [
+    [r_library_range_grant s p [add base [r_min from alias]] [add base n] + -]
+    [for at 0 n [[if [both [lt at from] [either [lt at alias] [ge at [add alias m]]]] [[put8 [getm [r_l_region s p] 1] [add [add base at] 8] 0]]]]]
+   ]]
+  ] [[r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -]]]
+  [r_l_in s 'match_bytes' 'puupupub' p n from needle_id m scratch capacity [r_l_b overlap]]
+  [put64 [getm s 4] 0 [add base 8]] [put64 [getm s 4] 48 [add [add base 8] [select [eq alias r_none] 0 alias]]]
+  [r_library_pattern_expect s 'suuu' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] scratch [select active m 0] active [not active]] [ret]
+ ]]
+ [fn r_library_pattern_white b [byte] [[return [either [eq byte 32] [both [ge byte 9] [le byte 13]]]]]]
+ [fn r_library_pattern_field_model v [input:m n cursor sep op model:m] [
+  [for at 0 4 [[put64 model [mul at 8] 0]]] [if [gt cursor n] [[put64 model 0 3] [ret]]]
+  [if [eq op 0] [
+   [let at cursor] [while [both [lt at n] [ne [get8 input at] sep]] [[set at [add at 1]]]] [put64 model 8 at] [put64 model 16 [select [lt at n] [add at 1] n]] [put64 model 24 [select [lt at n] 1 0]]
+  ]]
+  [if [eq op 1] [
+   [let at cursor]
+   [while [gt at 0] [
+    [set at [sub at 1]]
+    [if [eq [get8 input at] sep] [[put64 model 8 [add at 1]] [put64 model 16 at] [put64 model 24 1] [break]]]
+   ]]
+  ]]
+  [if [eq op 2] [
+   [let end cursor]
+   [while [both [lt end n] [both [ne [get8 input end] 13] [ne [get8 input end] 10]]] [
+    [set end [add end 1]]
+   ]]
+   [let next end]
+   [if [lt end n] [
+    [set next [add end 1]]
+    [if [both [eq [get8 input end] 13] [both [lt next n] [eq [get8 input next] 10]]] [[set next [add next 1]]]]
+   ]]
+   [put64 model 8 end] [put64 model 16 next] [put64 model 24 [select [lt cursor n] 1 0]]
+  ]]
+  [if [eq op 3] [
+   [let start cursor] [while [both [lt start n] [r_library_pattern_white [get8 input start]]] [[set start [add start 1]]]] [let end start]
+   [while [both [lt end n] [not [r_library_pattern_white [get8 input end]]]] [[set end [add end 1]]]] [put64 model 8 start] [put64 model 16 end] [put64 model 24 [select [lt start n] 1 0]]
+  ]] [ret]
+ ]]
+ [fn r_library_pattern_field_in v [s:m p n cursor sep op] [
+  [if [lt op 2] [[r_l_in s [select [eq op 0] 'byte_field' 'byte_rfield'] 'puu8' p n cursor sep 0 0 0 0]] [[r_l_in s [select [eq op 2] 'byte_line' 'byte_word'] 'puu' p n cursor 0 0 0 0 0]]] [ret]
+ ]]
+ [fn r_library_pattern_field_case v [s:m p input:m n cursor sep op model:m] [
+  [r_library_pattern_field_model input n cursor sep op model] [let empty [either [gt cursor n] [select [eq op 1] [eq cursor 0] [eq cursor n]]]] [let base [select empty 0 [rem cursor 2]]]
+  [if empty [[r_library_codec_load s p nil 0 - -]] [
+   [r_library_armour_load s p input n base + -]
+   [if [eq op 1] [[r_library_range_grant s p base [add base cursor] + -] [for at cursor n [[put8 [getm [r_l_region s p] 1] [add [add base at] 8] 0]]]] [
+    [r_library_range_grant s p [add base cursor] [add base n] + -] [for at 0 cursor [[put8 [getm [r_l_region s p] 1] [add [add base at] 8] 0]]]
+   ]]
+  ]]
+  [r_library_pattern_field_in s p n cursor sep op] [put64 [getm s 4] 0 [add base 8]]
+  [r_library_pattern_expect s 'suub' [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] 0 0 - empty] [ret]
+ ]]
+ [fn r_library_pattern_trace v [s:m p input:m n sep op model:m] [
+  [let cursor [select [eq op 1] n 0]] [let finished -]
+  [for turn 0 [add n 2] [
+   [r_library_pattern_field_case s p input n cursor sep op model]
+   [if [eq [r_l_value s 3] 0] [[set finished +] [break]]] [set cursor [r_l_value s 2]]
+  ]] [r_l_need s finished cursor 'stateful byte cursor failed to terminate'] [ret]
+ ]]
+ [fn r_library_pattern_binary v [input:m n code] [
+  [for at 0 n [[put8 input at [select [eq [and [lsr code at] 1] 0] 0 97]]]] [ret]
+ ]]
+ [fn r_library_pattern_matches v [s:m p q scratch hay:m needle:m scratch_model:m model:m] [
+  [let combinations 1]
+  [for n 0 5 [
+   [for code 0 combinations [
+    [r_library_pattern_binary hay n code] [let other_count 1]
+    [for m 0 4 [
+     [for other 0 other_count [
+      [r_library_pattern_binary needle m other]
+      [for from 0 [add n 2] [[for overlap 0 2 [[r_library_pattern_match s p q scratch hay n from needle m m [ne overlap 0] r_none scratch_model model]]]]]
+      [if [both [ne m 0] [le m n]] [[r_library_pattern_match s p q scratch hay n 0 needle m [sub m 1] + r_none scratch_model model]]]
+     ]] [set other_count [mul other_count 2]]
+    ]]
+   ]] [set combinations [mul combinations 2]]
+  ]]
+  [for pattern 0 6 [
+   [for at 0 128 [[put8 hay at [select [eq pattern 0] 97 [select [eq pattern 1] [select [eq [rem at 2] 0] 97 98] [select [eq pattern 2] [select [eq at 127] 98 97] [select [eq pattern 3] [select [eq [rem at 3] 0] 0 [select [eq [rem at 3] 1] 255 128]] 97]]]]]]]
+   [let m [select [eq pattern 0] 63 [select [eq pattern 1] 7 [select [eq pattern 2] 32 [select [eq pattern 3] 3 [select [eq pattern 4] 128 0]]]]]]
+   [for at 0 m [[put8 needle at [select [eq pattern 1] [select [eq [rem at 2] 0] 97 98] [select [eq pattern 2] [select [eq at 31] 98 97] [select [eq pattern 3] [select [eq [rem at 3] 0] 255 [select [eq [rem at 3] 1] 128 0]] 97]]]]]]
+   [for which 0 4 [[let from [select [eq which 0] 0 [select [eq which 1] 1 [select [eq which 2] 16 128]]]] [for overlap 0 2 [[r_library_pattern_match s p q scratch hay 128 from needle m m [ne overlap 0] r_none scratch_model model] [r_library_pattern_match s p q scratch hay 128 from needle m 0x1fffffffffffffff [ne overlap 0] r_none scratch_model model]]]]]
+  ]]
+  [for at 0 128 [[put8 hay at [select [eq [rem at 2] 0] 97 98]]]] [copy needle 0 hay 2 7]
+  [for overlap 0 2 [[r_library_pattern_match s p q scratch hay 128 16 needle 7 7 [ne overlap 0] 2 scratch_model model] [copy needle 0 hay 0 63] [r_library_pattern_match s p q scratch hay 128 64 needle 63 63 [ne overlap 0] 0 scratch_model model] [copy needle 0 hay 2 7]]]
+  [let maxima [r_l_list [getm [getm s 0] 0] '!1 [0 1 18446744073709551614 18446744073709551615]']]
+  [for at 0 4 [[for cap 0 3 [
+   [let n [r_l_at maxima at]] [let capacity [select [eq cap 0] 0 [select [eq cap 1] 0x1fffffffffffffff r_none]]]
+   [r_library_pattern_match s p q scratch hay n 0 needle 0 capacity + r_none scratch_model model] [r_library_pattern_match s p q scratch hay n n needle 0 capacity - r_none scratch_model model]
+   [r_library_pattern_match s p q scratch hay n n needle 1 capacity + r_none scratch_model model]
+   [if [lt n r_none] [[r_library_pattern_match s p q scratch hay n [add n 1] needle 0 capacity + r_none scratch_model model]]]
+  ]]]] [drop maxima]
+  [r_library_pattern_match s p q scratch hay r_none 1 needle 0 0 + r_none scratch_model model] [r_library_pattern_match s p q scratch hay r_none [sub r_none 1] needle 0 0x1fffffffffffffff - r_none scratch_model model]
+  [r_library_pattern_match s p q scratch hay r_none 0 needle r_none 0x1fffffffffffffff + r_none scratch_model model] [r_library_pattern_match s p q scratch hay r_none 1 needle r_none 0 + r_none scratch_model model]
+  [r_library_pattern_match s p q scratch hay 3 0 needle 1 0x2000000000000000 + r_none scratch_model model] [ret]
+ ]]
+ [fn r_library_pattern_fields v [s:m p input:m model:m] [
+  [let combinations 1]
+  [for n 0 4 [
+   [for code 0 combinations [
+    [let remaining code] [for at 0 n [[let digit [rem remaining 4]] [put8 input at [select [eq digit 0] 0 [select [eq digit 1] 10 [select [eq digit 2] 13 97]]]] [set remaining [div remaining 4]]]]
+    [for cursor 0 [add n 2] [
+     [for which 0 4 [[let sep [select [eq which 0] 0 [select [eq which 1] 97 [select [eq which 2] 10 255]]]] [r_library_pattern_field_case s p input n cursor sep 0 model] [r_library_pattern_field_case s p input n cursor sep 1 model]]]
+     [r_library_pattern_field_case s p input n cursor 0 2 model] [r_library_pattern_field_case s p input n cursor 0 3 model]
+    ]]
+   ]] [set combinations [mul combinations 4]]
+  ]]
+  [for byte 0 256 [
+   [put8 input 0 byte] [for op 0 2 [[r_library_pattern_field_case s p input 1 0 byte op model] [r_library_pattern_field_case s p input 1 1 byte op model] [r_library_pattern_field_case s p input 1 [select [eq op 1] 1 0] [xor byte 1] op model]]]
+   [r_library_pattern_field_case s p input 1 0 0 2 model] [r_library_pattern_field_case s p input 1 0 0 3 model]
+  ]]
+  [let data [r_l_list [getm [getm s 0] 0] '!1 [0 97 0 98 0 10 13 10 32 11 12 255 97 32 13 97 13]']]
+  [for at 0 17 [[put8 input at [r_l_at data at]]]] [drop data] [let separators [r_l_list [getm [getm s 0] 0] '!1 [0 10 13 32 97 255]']]
+  [for at 0 6 [[for op 0 2 [[r_library_pattern_trace s p input 17 [r_l_at separators at] op model]]]]] [drop separators]
+  [r_library_pattern_trace s p input 17 0 2 model] [r_library_pattern_trace s p input 17 0 3 model]
+  [for op 0 4 [
+   [r_library_pattern_field_case s p input r_none [select [eq op 1] 0 r_none] 0 op model]
+   [r_library_pattern_field_case s p input 0 r_none 0 op model] [r_library_pattern_field_case s p input [sub r_none 1] r_none 0 op model]
+  ]] [ret]
+ ]]
+ [fn r_library_pattern_rights v [matcher:m p q scratch fields:m fp hay:m needle:m scratch_model:m] [
+  [put8 hay 0 1] [put8 hay 1 2] [put8 hay 2 1] [put8 hay 3 2] [put8 needle 0 1] [put8 needle 1 2]
+  [for scenario 0 6 [
+   [r_library_codec_load matcher p hay 4 + -] [r_library_codec_load matcher q needle 2 + -] [r_a_load matcher scratch scratch_model 2]
+   [if [eq scenario 0] [[r_l_access matcher p - -]]] [if [eq scenario 1] [[r_l_access matcher q - -]]]
+   [if [eq scenario 2] [[for at 8 12 [[put8 [getm [r_l_region matcher p] 1] at 0]]]]] [if [eq scenario 3] [[for at 8 10 [[put8 [getm [r_l_region matcher q] 1] at 0]]]]]
+   [if [eq scenario 4] [[r_library_range_grant matcher p 0 0 + -]]] [if [eq scenario 5] [[r_library_range_grant matcher q 0 0 + -]]]
+   [r_l_in matcher 'match_bytes' 'puupupub' p 4 0 q 2 scratch 2 1] [r_library_range_fault matcher]
+  ]]
+  [for op 0 4 [[for scenario 0 3 [
+   [put8 hay 0 [select [eq op 3] 32 97]] [put8 hay 1 [select [lt op 2] 0 [select [eq op 2] 13 97]]] [put8 hay 2 [select [eq op 3] 32 [select [eq op 2] 10 98]]]
+   [r_library_codec_load fields fp hay 3 + -] [if [eq scenario 0] [[r_l_access fields fp - -]]] [if [eq scenario 1] [[for at 8 11 [[put8 [getm [r_l_region fields fp] 1] at 0]]]]] [if [eq scenario 2] [[r_library_range_grant fields fp 0 0 + -]]]
+   [r_library_pattern_field_in fields fp 3 [select [eq op 1] 3 0] 0 op] [r_library_range_fault fields]
+  ]]]] [ret]
+ ]]
+ [fn r_library_pattern v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'bytes/pattern.trame\' \'bytes/fields.trame\']']] [r_a_standalone owner] [putm owner 5 [r_alloc c 8]]
+  [let matcher [r_l_session owner 'bytes/pattern.trame']] [let fields [r_l_session owner 'bytes/fields.trame']]
+  [let p [r_l_words matcher 32 + 0]] [let q [r_l_words matcher 32 + 0]] [let scratch [r_l_words matcher 128 - 0]] [let fp [r_l_words fields 32 + 0]]
+  [let hay [r_alloc c 256]] [let needle [r_alloc c 256]] [let scratch_model [r_alloc c 1024]] [let model [r_alloc c 32]]
+  [r_library_pattern_matches matcher p q scratch hay needle scratch_model model] [r_library_pattern_fields fields fp hay model] [r_library_pattern_rights matcher p q scratch fields fp hay needle scratch_model]
+  [let totals [getm owner 3]] [r_write_text c 1 'pattern-controls completed-source-calls '] [r_write_nat c 1 [get64 totals 8]] [r_write_text c 1 ' source-ticks '] [r_write_nat c 1 [get64 totals 0]] [r_write_text c 1 ' expected-memory-faults '] [r_write_nat c 1 [get64 [getm owner 5] 0]]
+  [r_write_text c 1 ' conditionals '] [r_write_nat c 1 [get64 totals 16]] [r_write_text c 1 ' observed-outcomes '] [r_write_nat c 1 [get64 totals 24]] [r_write_text c 1 ' source-binding '] [r_write_text c 1 [getm owner 4]] [r_write_text c 1 '\n']
+  [for index 0 2 [[r_write_text c 1 [getm [r_refvec_get c [getm owner 1] index] 0]] [r_a_missing owner index] [r_write_text c 1 '\n']]]
+  [r_write_text c 1 'independent brute matching and cursor scans; scratch use optional inside first m words; stateful traces and byte-only slice grants; missing outcomes are not waived; development controls, not proof or release approval\n']
+  [drop hay] [drop needle] [drop scratch_model] [drop model] [r_l_drop matcher] [r_l_drop fields] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
  [fn main u64 [] [
   [if [ne [os_argc] 3] [[return 4]]] [let c [r_context 1]] [let command [os_arg 1]] [let caught [r_refs c 1]] [let known -]
   [if [r_bytes_equal command 'library-suite'] [[set known +] [let report [attempt [r_original_libraries c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[r_library_report_drop report]]]]]
@@ -1587,6 +1772,7 @@
   [if [r_bytes_equal command 'library-ordered'] [[set known +] [attempt [r_library_ordered c [os_arg 2]] caught]]]
   [if [r_bytes_equal command 'library-armour'] [[set known +] [attempt [r_library_armour c [os_arg 2]] caught]]]
   [if [r_bytes_equal command 'library-time'] [[set known +] [attempt [r_library_time c [os_arg 2]] caught]]]
+  [if [r_bytes_equal command 'library-pattern'] [[set known +] [attempt [r_library_pattern c [os_arg 2]] caught]]]
   [if [not known] [[drop caught] [return 4]]]
   [if [ne [getm caught 0] nil] [
    [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]]
