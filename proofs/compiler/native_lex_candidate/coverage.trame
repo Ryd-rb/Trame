@@ -1,0 +1,133 @@
+!s2 (name NativeLexCoverage decls [
+ [fn r_nl_region u64 [proof:m x region] [
+  [let lower [r_cg_integer proof 55296]] [let upper [r_cg_integer proof 57343]] [let maximum [r_cg_integer proof 1114111]]
+  [if [eq region 0] [[return [r_p_apply2 proof 'lt' x lower]]]]
+  [if [eq region 1] [[return [r_p_apply2 proof 'and' [r_p_apply2 proof 'le' lower x] [r_p_apply2 proof 'le' x upper]]]]]
+  [if [eq region 2] [[return [r_p_apply2 proof 'and' [r_p_apply2 proof 'lt' upper x] [r_p_apply2 proof 'le' x maximum]]]]]
+  [return [r_p_apply2 proof 'lt' maximum x]]
+ ]]
+ [fn r_nl_cover u64 [proof:m x] [
+  [return [r_p_apply2 proof 'or' [r_p_apply2 proof 'or' [r_nl_region proof x 0] [r_nl_region proof x 1]] [r_p_apply2 proof 'or' [r_nl_region proof x 2] [r_nl_region proof x 3]]]]
+ ]]
+ [fn r_nl_decision u64 [proof:m x index] [
+  [let threshold [r_cg_integer proof [select [eq index 0] 55296 [select [eq index 1] 57343 1114111]]]]
+  [if [eq index 0] [[return [r_p_apply2 proof 'or' [r_p_apply2 proof 'lt' x threshold] [r_p_apply2 proof 'le' threshold x]]]]]
+  [return [r_p_apply2 proof 'or' [r_p_apply2 proof 'le' x threshold] [r_p_apply2 proof 'lt' threshold x]]]
+ ]]
+ [fn r_nl_gate u64 [proof:m x] [
+  [return [r_p_apply2 proof 'and' [r_nl_decision proof x 0] [r_p_apply2 proof 'and' [r_nl_decision proof x 1] [r_nl_decision proof x 2]]]]
+ ]]
+ [fn r_nl_gate_goal u64 [proof:m] [[return [r_p_apply2 proof 'imp' [r_nl_gate proof [r_cg_variable proof 0]] [r_nl_cover proof [r_cg_variable proof 0]]]]]]
+ [fn r_nl_gate_case u64 [q:m domains hypotheses region] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let x [r_cg_variable proof 0]] [let part [r_nl_region proof x region]] [let result r_none]
+  [if [either [eq region 0] [eq region 3]] [
+   [set result [r_sc_hyp q domains hypotheses [select [eq region 0] 1 3]]]
+  ] [
+   [set result [r_sc_emit q 'andI' [r_cg_references proof [r_sc_hyp q domains hypotheses region] [r_sc_hyp q domains hypotheses [add region 1]]] empty domains hypotheses part]]
+  ]]
+  [let cover [r_nl_cover proof x]] [let branch [r_p_at proof cover [select [lt region 2] 1 2]]]
+  [let nested [r_sc_emit q [select [eq [rem region 2] 0] 'orL' 'orR'] [r_cg_reference proof result] empty domains hypotheses branch]]
+  [return [r_sc_emit q [select [lt region 2] 'orL' 'orR'] [r_cg_reference proof nested] empty domains hypotheses cover]]
+ ]]
+ [fn r_nl_gate_split u64 [q:m domains hypotheses stage] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let gate [r_nl_gate proof [r_cg_variable proof 0]]]
+  [let original [r_sc_hyp q domains hypotheses 0]] [let selected r_none]
+  [if [eq stage 0] [
+   [set selected [r_sc_emit q 'andL' [r_cg_reference proof original] empty domains hypotheses [r_p_at proof gate 1]]]
+  ] [
+   [let right [r_p_at proof gate 2]] [let second [r_sc_emit q 'andR' [r_cg_reference proof original] empty domains hypotheses right]]
+   [set selected [r_sc_emit q [select [eq stage 1] 'andL' 'andR'] [r_cg_reference proof second] empty domains hypotheses [r_p_at proof right [select [eq stage 1] 1 2]]]]
+  ]]
+  [let decision [r_nl_decision proof [r_cg_variable proof 0] stage]]
+  [let left [r_nl_gate_case q domains [r_p_append proof hypotheses [r_p_at proof decision 1]] stage]]
+  [let right_h [r_p_append proof hypotheses [r_p_at proof decision 2]]] [let right_proof r_none]
+  [if [eq stage 2] [[set right_proof [r_nl_gate_case q domains right_h 3]]] [[set right_proof [r_nl_gate_split q domains right_h [add stage 1]]]]]
+  [let premises [r_cg_references proof selected left]] [r_p_push proof premises [r_p_number proof right_proof]]
+  [return [r_sc_emit q 'orE' premises empty domains hypotheses [r_nl_cover proof [r_cg_variable proof 0]]]]
+ ]]
+ [fn r_nl_gate_body u64 [q:m] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let d [r_cg_list1 proof [r_p_text proof 'Int']]] [let goal [r_nl_gate_goal proof]]
+  [let cached [r_sc_cached q d empty goal]] [if [ne cached r_none] [[return cached]]]
+  [let h [r_cg_list1 proof [r_p_at proof goal 1]]]
+  [let proof_body [r_nl_gate_split q d h 0]]
+  [return [r_sc_emit q 'impI' [r_cg_reference proof proof_body] empty d empty goal]]
+ ]]
+ [fn r_nl_gate_closed u64 [q:m] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let body [r_nl_gate_body q]]
+  [return [r_sc_emit q 'allI' [r_cg_reference proof body] empty empty empty [r_p_apply2 proof 'all' [r_p_text proof 'Int'] [r_nl_gate_goal proof]]]]
+ ]]
+ [fn r_nl_nat_decision u64 [q:m domains hypotheses index] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let n [r_cg_variable proof 0]]
+  [let threshold [r_nl_nat proof [select [eq index 0] 55296 [select [eq index 1] 57343 1114111]]]]
+  [let m [select [eq index 0] n threshold]] [let k [select [eq index 0] threshold n]]
+  [let instance [r_nl_total_at q domains hypotheses m k]] [let original [r_nl_order proof m k]]
+  [let goal [r_nl_decision proof [r_p_apply1 proof 'toZ' n] index]] [let branches [r_p_list proof]]
+  [for side 1 3 [
+   [let h [r_p_append proof hypotheses [r_p_at proof original side]]]
+   [let target_side [select [eq index 0] side [sub 3 side]]]
+   [let fact [r_sc_hyp q domains h [r_p_count proof hypotheses]]]
+   [let order [r_sc_emit q 'lin' [r_cg_reference proof fact] [r_cg_list2 proof [r_p_text proof '1'] [r_p_text proof '0']] domains h [r_p_at proof goal target_side]]]
+   [r_p_push proof branches [r_p_number proof [r_sc_emit q [select [eq target_side 1] 'orL' 'orR'] [r_cg_reference proof order] empty domains h goal]]]
+  ]]
+  [let premises [r_cg_references proof instance [r_p_index proof [r_p_at proof branches 0]]]] [r_p_push proof premises [r_p_at proof branches 1]]
+  [return [r_sc_emit q 'orE' premises empty domains hypotheses goal]]
+ ]]
+ [fn r_nl_nat_cover_body u64 [q:m] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let d [r_cg_list1 proof [r_p_text proof 'Nat']]] [let x [r_p_apply1 proof 'toZ' [r_cg_variable proof 0]]]
+  [let goal [r_nl_cover proof x]] [let cached [r_sc_cached q d empty goal]] [if [ne cached r_none] [[return cached]]]
+  [let p0 [r_nl_nat_decision q d empty 0]] [let p1 [r_nl_nat_decision q d empty 1]] [let p2 [r_nl_nat_decision q d empty 2]]
+  [let gate [r_nl_gate proof x]]
+  [let pair [r_sc_emit q 'andI' [r_cg_references proof p1 p2] empty d empty [r_p_at proof gate 2]]]
+  [let decisions [r_sc_emit q 'andI' [r_cg_references proof p0 pair] empty d empty gate]]
+  [let closed [r_nl_gate_closed q]] [let universal [r_p_apply2 proof 'all' [r_p_text proof 'Int'] [r_nl_gate_goal proof]]]
+  [let lifted [r_nl_lift_closed q d empty closed universal]]
+  [let implication [r_p_apply2 proof 'imp' gate goal]]
+  [let instance [r_sc_emit q 'allE' [r_cg_reference proof lifted] [r_cg_list1 proof x] d empty implication]]
+  [return [r_sc_emit q 'impE' [r_cg_references proof instance decisions] empty d empty goal]]
+ ]]
+ [fn r_nl_nat_cover_closed u64 [q:m] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let body [r_nl_nat_cover_body q]]
+  [return [r_sc_emit q 'allI' [r_cg_reference proof body] empty empty empty [r_p_apply2 proof 'all' [r_p_text proof 'Nat'] [r_nl_cover proof [r_p_apply1 proof 'toZ' [r_cg_variable proof 0]]]]]]
+ ]]
+ [fn r_nl_entry_domains u64 [proof:m] [
+  [let pair [r_p_apply2 proof 'Tuple' [r_cg_word_sort proof 64] [r_cg_word_sort proof 64]]]
+  [let bank [r_p_apply2 proof 'Map' [r_p_text proof 'Nat'] pair]]
+  [let d [r_cg_list2 proof [r_cg_word_sort proof 32] [r_cg_word_sort proof 64]]]
+  [r_p_push proof d bank] [r_p_push proof d bank] [r_p_push proof d [r_p_text proof 'Nat']] [return d]
+ ]]
+ [fn r_nl_entry_h u64 [proof:m] [
+  [let x [r_p_apply1 proof 'uint' [r_cg_variable proof 4]]]
+  [return [r_cg_list2 proof [r_p_apply2 proof 'eq' [r_p_apply1 proof 'uint' [r_cg_variable proof 3]] x] [r_p_apply2 proof 'eq' [r_p_apply1 proof 'toZ' [r_cg_variable proof 0]] x]]]
+ ]]
+ [fn r_nl_entry_cover u64 [q:m domains hypotheses] [
+  [let proof [getm q 0]] [let empty [r_p_list proof]] [let closed [r_nl_nat_cover_closed q]]
+  [let universal [r_p_apply2 proof 'all' [r_p_text proof 'Nat'] [r_nl_cover proof [r_p_apply1 proof 'toZ' [r_cg_variable proof 0]]]]]
+  [let lifted [r_nl_lift_closed q domains hypotheses closed universal]]
+  [let numeric [r_sc_emit q 'allE' [r_cg_reference proof lifted] [r_cg_list1 proof [r_cg_variable proof 0]] domains hypotheses [r_nl_cover proof [r_p_apply1 proof 'toZ' [r_cg_variable proof 0]]]]]
+  [let equality [r_sc_hyp q domains hypotheses 1]]
+  [return [r_sc_emit q 'subst' [r_cg_references proof equality numeric] [r_cg_list1 proof [r_nl_cover proof [r_cg_variable proof 0]]] domains hypotheses [r_nl_cover proof [r_p_apply1 proof 'uint' [r_cg_variable proof 4]]]]]
+ ]]
+ [fn r_nl_prove_foundation u64 [q:m domains hypotheses conclusion] [
+  [let proof [getm q 0]] [let empty_h [eq [r_p_count proof hypotheses] 0]]
+  [if empty_h [
+   [if [eq [r_p_count proof domains] 0] [
+    [if [r_p_equal proof conclusion [r_nl_nonnegative_goal proof]] [[return [r_nl_nonnegative q]]]]
+    [if [r_p_equal proof conclusion [r_nl_total_goal proof]] [[return [r_nl_total q]]]]
+    [let nat_goal [r_p_apply2 proof 'all' [r_p_text proof 'Nat'] [r_nl_cover proof [r_p_apply1 proof 'toZ' [r_cg_variable proof 0]]]]]
+    [if [r_p_equal proof conclusion nat_goal] [[return [r_nl_nat_cover_closed q]]]]
+   ]]
+   [if [r_p_equal proof domains [r_cg_list1 proof [r_p_text proof 'Int']]] [
+    [if [r_p_equal proof conclusion [r_nl_gate_goal proof]] [[return [r_nl_gate_body q]]]]
+   ]]
+   [if [r_p_equal proof domains [r_cg_list1 proof [r_p_text proof 'Nat']]] [
+    [if [r_p_equal proof conclusion [r_nl_cover proof [r_p_apply1 proof 'toZ' [r_cg_variable proof 0]]]] [[return [r_nl_nat_cover_body q]]]]
+   ]]
+  ]]
+  [if [r_p_equal proof domains [r_nl_entry_domains proof]] [
+   [if [r_p_equal proof hypotheses [r_nl_entry_h proof]] [
+    [if [r_p_equal proof conclusion [r_nl_cover proof [r_p_apply1 proof 'uint' [r_cg_variable proof 4]]]] [[return [r_nl_entry_cover q domains hypotheses]]]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+])

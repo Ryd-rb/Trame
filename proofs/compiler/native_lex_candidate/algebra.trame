@@ -1,0 +1,144 @@
+!s2 (name NativeLexProofAlgebra decls [
+ [fn r_nx_lift u64 [proof:m term depth] [
+  [if [r_p_form proof term 'v' 2] [
+   [let index [r_p_index proof [r_p_at proof term 1]]]
+   [return [r_cg_variable proof [add index [select [ge index depth] 1 0]]]]
+  ]]
+  [if [ne [r_p_kind proof term] r_list] [[return term]]]
+  [let binder [either [r_p_form proof term 'all' 3] [r_p_form proof term 'some' 3]]]
+  [let result [r_p_list proof]]
+  [for at 0 [r_p_count proof term] [[r_p_push proof result [r_nx_lift proof [r_p_at proof term at] [add depth [select [both binder [eq at 2]] 1 0]]]]]]
+  [return result]
+ ]]
+ [fn r_nx_replace u64 [proof:m term old replacement depth] [
+  [if [r_p_equal proof term old] [[return replacement]]]
+  [if [ne [r_p_kind proof term] r_list] [[return term]]]
+  [let binder [either [r_p_form proof term 'all' 3] [r_p_form proof term 'some' 3]]]
+  [let result [r_p_list proof]]
+  [for at 0 [r_p_count proof term] [
+   [let a old] [let b replacement]
+   [if [both binder [eq at 2]] [[set a [r_nx_lift proof old 0]] [set b [r_nx_lift proof replacement 0]]]]
+   [r_p_push proof result [r_nx_replace proof [r_p_at proof term at] a b [add depth 1]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_nx_prefix u64 [p:m h count] [[let result [r_p_list p]] [for at 0 count [[r_p_push p result [r_p_at p h at]]]] [return result]]]
+ [fn r_nx_formula u64 [q:m node] [[let proof [getm q 0]] [return [r_p_at proof [r_p_at proof [r_p_at proof [get64 [getm q 1] 0] node] 3] 2]]]]
+ [fn r_nx_refl u64 [q:m d h term] [[let p [getm q 0]] [let e [r_p_list p]] [return [r_sc_emit q 'refl' e e d h [r_p_apply2 p 'eq' term term]]]]]
+ [fn r_nx_sym u64 [q:m d h node] [
+  [let p [getm q 0]] [let f [r_nx_formula q node]] [let x [r_p_at p f 1]] [let y [r_p_at p f 2]]
+  [let template [r_p_apply2 p 'eq' [r_cg_variable p 0] [r_nx_lift p x 0]]]
+  [return [r_sc_emit q 'subst' [r_cg_references p node [r_nx_refl q d h x]] [r_cg_list1 p template] d h [r_p_apply2 p 'eq' y x]]]
+ ]]
+ [fn r_nx_trans u64 [q:m d h first second] [
+  [let p [getm q 0]] [let a [r_nx_formula q first]] [let b [r_nx_formula q second]]
+  [let template [r_p_apply2 p 'eq' [r_nx_lift p [r_p_at p a 1] 0] [r_cg_variable p 0]]]
+  [return [r_sc_emit q 'subst' [r_cg_references p second first] [r_cg_list1 p template] d h [r_p_apply2 p 'eq' [r_p_at p a 1] [r_p_at p b 2]]]]
+ ]]
+ [fn r_nx_rewrite u64 [q:m d h term equality] [
+  [let p [getm q 0]] [let f [r_nx_formula q equality]] [let old [r_p_at p f 1]] [let new [r_p_at p f 2]]
+  [let after [r_nx_replace p term old new 0]]
+  [if [r_p_equal p term after] [[return [r_nx_refl q d h term]]]]
+  [let hole [r_nx_replace p [r_nx_lift p term 0] [r_nx_lift p old 0] [r_cg_variable p 0] 0]]
+  [let predicate [r_p_apply2 p 'eq' [r_nx_lift p term 0] hole]]
+  [return [r_sc_emit q 'subst' [r_cg_references p equality [r_nx_refl q d h term]] [r_cg_list1 p predicate] d h [r_p_apply2 p 'eq' term after]]]
+ ]]
+ [fn r_nx_transport u64 [q:m d h equality node] [
+  [let p [getm q 0]] [let f [r_nx_formula q equality]]
+  [let predicate [r_nx_replace p [r_nx_lift p [r_nx_formula q node] 0] [r_nx_lift p [r_p_at p f 1] 0] [r_cg_variable p 0] 0]]
+  [let after [r_nx_replace p [r_nx_formula q node] [r_p_at p f 1] [r_p_at p f 2] 0]]
+  [return [r_sc_emit q 'subst' [r_cg_references p equality node] [r_cg_list1 p predicate] d h after]]
+ ]]
+ [fn r_nx_weaken u64 [q:m d h node] [
+  [let p [getm q 0]] [let old [r_p_at p [r_p_at p [get64 [getm q 1] 0] node] 3]]
+  [let hs [r_p_copy p [r_p_at p old 1]]] [let result node]
+  [for at [r_p_count p hs] [r_p_count p h] [[r_p_push p hs [r_p_at p h at]] [set result [r_sc_emit q 'weak' [r_cg_reference p result] [r_p_list p] d hs [r_nx_formula q result]]]]]
+  [return result]
+ ]]
+ [fn r_nx_reduce u64 [q:m d h term facts depth] [
+  [let p [getm q 0]] [r_sc_tick q 1]
+  [r_need [getm p 0] [le depth 128] r_unsupported 0 depth 'native lex reduction depth exhausted']
+  [for at 0 [r_p_count p facts] [
+   [let node [r_p_index p [r_p_at p facts at]]] [let eqn [r_nx_formula q node]]
+   [if [r_p_equal p term [r_p_at p eqn 1]] [[return node]]]
+  ]]
+  [let literal [either [r_p_form p term 'v' 2] [either [r_p_form p term 'z' 2] [either [r_p_form p term 'n' 2] [r_p_form p term 'word' 3]]]]]
+  [if literal [[return [r_nx_refl q d h term]]]]
+  [let result [r_nx_refl q d h term]] [let current term]
+  [if [eq [r_p_kind p term] r_list] [
+   [let binder [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]]]
+   [r_need [getm p 0] [not binder] r_internal 0 depth 'native lex term reducer does not enter binders']
+   [for at 1 [r_p_count p term] [
+    [let static [either [both [r_p_form p term 'get' 3] [eq at 2]] [both [r_p_form p term 'wrap' 3] [eq at 1]]]]
+    [if [not static] [
+     [let child [r_p_at p current at]] [let reduced [r_nx_reduce q d h child facts [add depth 1]]]
+     [let next [r_nx_rewrite q d h current reduced]] [set result [r_nx_trans q d h result next]] [set current [r_p_at p [r_nx_formula q next] 2]]
+    ]]
+   ]]
+   [if [r_p_form p current 'get' 3] [
+    [let product [r_p_at p current 1]]
+    [if [both [eq [r_p_kind p product] r_list] [r_bytes_equal [r_p_string p [r_p_at p product 0]] 'tuple']] [
+     [let selected [r_p_at p product [add [r_p_index p [r_p_at p current 2]] 1]]]
+     [let projected [r_sc_emit q 'proj' [r_p_list p] [r_p_list p] d h [r_p_apply2 p 'eq' current selected]]]
+     [set result [r_nx_trans q d h result projected]] [set current selected]
+    ]]
+   ]]
+   [if [r_p_form p current 'uint' 2] [
+    [let word [r_p_at p current 1]]
+    [if [r_p_form p word 'word' 3] [
+     [let integer [r_p_apply1 p 'z' [r_p_at p word 2]]]
+     [let evaluated [r_sc_emit q 'eval' [r_p_list p] [r_p_list p] d h [r_p_apply2 p 'eq' current integer]]]
+     [set result [r_nx_trans q d h result evaluated]] [set current integer]
+    ]]
+   ]]
+  ]]
+  [for at 0 [r_p_count p facts] [
+   [let node [r_p_index p [r_p_at p facts at]]] [let eqn [r_nx_formula q node]]
+   [if [r_p_equal p current [r_p_at p eqn 1]] [[return [r_nx_trans q d h result node]]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_nx_join u64 [q:m d h nodes start count] [
+  [let p [getm q 0]] [if [eq count 1] [[return [r_p_index p [r_p_at p nodes start]]]]]
+  [let half [div count 2]] [let left [r_nx_join q d h nodes start half]] [let right [r_nx_join q d h nodes [add start half] [sub count half]]]
+  [return [r_sc_emit q 'andI' [r_cg_references p left right] [r_p_list p] d h [r_p_apply2 p 'and' [r_nx_formula q left] [r_nx_formula q right]]]]
+ ]]
+ [fn r_nx_leaves v [q:m d h node result] [
+  [let p [getm q 0]] [let f [r_nx_formula q node]]
+  [if [r_p_form p f 'and' 3] [
+   [for side 1 3 [[let child [r_sc_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference p node] [r_p_list p] d h [r_p_at p f side]]] [r_nx_leaves q d h child result]]]
+  ] [[r_p_push p result [r_p_number p node]]]] [ret]
+ ]]
+ [fn r_nx_open u64 [p:m term replacement depth] [
+  [if [r_p_form p term 'v' 2] [
+   [let variable_index [r_p_index p [r_p_at p term 1]]]
+   [if [eq variable_index depth] [[let opened replacement] [for shift 0 depth [[set opened [r_nx_lift p opened 0]]]] [return opened]]]
+   [return [r_cg_variable p [sub variable_index [select [gt variable_index depth] 1 0]]]]
+  ]]
+  [if [ne [r_p_kind p term] r_list] [[return term]]]
+  [let binder [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]]] [let result [r_p_list p]]
+  [for index 0 [r_p_count p term] [[r_p_push p result [r_nx_open p [r_p_at p term index] replacement [add depth [select [both binder [eq index 2]] 1 0]]]]]]
+  [return result]
+ ]]
+ [fn r_nx_discharge u64 [q:m d local_h node] [
+  [let p [getm q 0]] [let result node] [let count [r_p_count p local_h]]
+  [while [gt count 0] [
+   [set count [sub count 1]]
+   [let implication [r_p_apply2 p 'imp' [r_p_at p local_h count] [r_nx_formula q result]]]
+   [set result [r_sc_emit q 'impI' [r_cg_reference p result] [r_p_list p] d [r_nx_prefix p local_h count] implication]]
+  ]] [return result]
+ ]]
+ [fn r_nx_cut_apply u64 [q:m d h local_h node actual] [
+  [let p [getm q 0]] [let theorem [r_nx_discharge q d local_h node]] [let result [r_nx_weaken q d h theorem]]
+  [for index 0 [r_p_count p actual] [
+   [let implication [r_nx_formula q result]]
+   [set result [r_sc_emit q 'impE' [r_cg_references p result [r_p_index p [r_p_at p actual index]]] [r_p_list p] d h [r_p_at p implication 2]]]
+  ]] [return result]
+ ]]
+ [fn r_nx_nth u64 [q:m d h node count index] [
+  [if [eq count 1] [[return node]]]
+  [let p [getm q 0]] [let half [div count 2]] [let left [lt index half]] [let side [select left 1 2]]
+  [let next [r_sc_emit q [select left 'andL' 'andR'] [r_cg_reference p node] [r_p_list p] d h [r_p_at p [r_nx_formula q node] side]]]
+  [return [r_nx_nth q d h next [select left half [sub count half]] [select left index [sub index half]]]]
+ ]]
+])

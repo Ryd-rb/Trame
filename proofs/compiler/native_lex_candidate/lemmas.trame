@@ -1,0 +1,48 @@
+!s2 (name NativeLexBooleanCuts decls [
+ [fn r_nx_boolean_body u64 [p:m positive:b full:b] [
+  [let b [r_cg_variable p 1]] [let pair [r_cg_variable p 0]]
+  [let truth [select positive b [r_nx_not p b]]] [let equality [r_p_apply2 p 'eq' pair [r_nx_pair p [r_nx_w p [select positive 1 0]] [r_nx_w p 0]]]]
+  [let result [r_nx_canon p b pair]]
+  [if full [
+   [let parts [r_p_list p]] [r_p_push p parts result]
+   [r_p_push p parts [r_p_apply2 p 'eq' [r_nx_get p pair 0] [r_nx_norm p b]]]
+   [r_p_push p parts [r_p_apply2 p 'eq' [r_nx_get p pair 1] [r_nx_w p 0]]]
+   [let test [r_nx_not p [r_p_apply2 p 'eq' [r_nx_get p pair 0] [r_nx_w p 0]]]]
+   [r_p_push p parts [r_p_apply2 p 'and' [r_p_apply2 p 'imp' b test] [r_p_apply2 p 'imp' test b]]]
+   [set result [r_nx_and p parts 0 4]]
+  ]]
+  [return [r_p_apply2 p 'imp' truth [r_p_apply2 p 'imp' equality result]]]
+ ]]
+ [fn r_nx_boolean_goal u64 [p:m positive:b full:b] [
+  [return [r_p_apply2 p 'all' [r_p_text p 'Bool'] [r_p_apply2 p 'all' [r_nx_pair_sort p] [r_nx_boolean_body p positive full]]]]
+ ]]
+ [fn r_nx_boolean_lemma u64 [q:m positive:b full:b] [
+  [let p [getm q 0]] [let empty [r_p_list p]] [let goal [r_nx_boolean_goal p positive full]]
+  [let cached [r_sc_cached q empty empty goal]] [if [ne cached r_none] [[return cached]]]
+  [let d [r_cg_list2 p [r_p_text p 'Bool'] [r_nx_pair_sort p]]] [let body [r_nx_boolean_body p positive full]]
+  [let h [r_cg_list2 p [r_p_at p body 1] [r_p_at p [r_p_at p body 2] 1]]]
+  [let b [r_cg_variable p 1]] [let pair [r_cg_variable p 0]] [let truth [r_sc_hyp q d h 0]] [let equality [r_sc_hyp q d h 1]]
+  [let canon [r_nx_canon_proof q d h b truth equality positive]] [let result canon]
+  [if full [
+   [let nodes [r_cg_reference p canon]] [let low [r_nx_lane q d h equality 0]] [let high [r_nx_lane q d h equality 1]]
+   [let chosen [r_sc_emit q 'branch' [r_cg_reference p truth] empty d h [r_p_apply2 p 'eq' [r_nx_norm p b] [r_nx_w p [select positive 1 0]]]]]
+   [r_p_push p nodes [r_p_number p [r_nx_trans q d h low [r_nx_sym q d h chosen]]]]
+   [r_p_push p nodes [r_p_number p high]] [r_p_push p nodes [r_p_number p [r_nx_agreement q d h b truth low positive]]]
+   [set result [r_nx_join q d h nodes 0 4]]
+  ]]
+  [set result [r_nx_discharge q d h result]]
+  [let partial [r_p_at p goal 2]] [let one_d [r_cg_list1 p [r_p_text p 'Bool']]]
+  [let generalized [r_sc_emit q 'allI' [r_cg_reference p result] empty one_d empty partial]]
+  [return [r_sc_emit q 'allI' [r_cg_reference p generalized] empty empty empty goal]]
+ ]]
+ [fn r_nx_boolean_at u64 [q:m d h predicate truth pair_equality positive:b full:b] [
+  [let p [getm q 0]] [let empty [r_p_list p]] [let goal [r_nx_boolean_goal p positive full]]
+  [let closed [r_nx_boolean_lemma q positive full]] [let result [r_nl_lift_closed q d h closed goal]]
+  [let first [r_nx_open p [r_p_at p goal 2] predicate 0]]
+  [set result [r_sc_emit q 'allE' [r_cg_reference p result] [r_cg_list1 p predicate] d h first]]
+  [let pair [r_p_at p [r_nx_formula q pair_equality] 1]] [let second [r_nx_open p [r_p_at p first 2] pair 0]]
+  [set result [r_sc_emit q 'allE' [r_cg_reference p result] [r_cg_list1 p pair] d h second]]
+  [set result [r_sc_emit q 'impE' [r_cg_references p result truth] empty d h [r_p_at p second 2]]]
+  [return [r_sc_emit q 'impE' [r_cg_references p result pair_equality] empty d h [r_p_at p [r_p_at p second 2] 2]]]
+ ]]
+])
