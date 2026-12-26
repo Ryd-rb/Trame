@@ -207,3 +207,32 @@ service export or protected target.
   substitutions, wrong loader and any mixed version. An incomplete
   set is not a partial success; use individual invocations and report
   missing rows explicitly. Version 1 remains closed-only.
+
+## Bounded scans and directory grants
+
+The [scan plan](scans.trc) and [protocol](../../progress/provisional/self-host/compiler-01/work/SCAN.md)
+add three builds and 32 workloads per profile (60, 61, 62) to the same
+private group. Keep `cross/pipe/products`, `cross/pipe/repeats`,
+`cross/pipe/replays` and `cross/pipe/references` separate from fold outputs.
+Retain the external pin of `cross/scans.trc`. Changed text library under
+an old three-module descriptor, wrong intermediate contract, wrong role,
+unused unsupported operation, missing declared or called target, and
+swapped or substituted evidence must all fail before admission.
+
+Use the same stream observer fields with `trame.scan-runner/1`,
+`trame.scan-observations/1`, feature `byte-scan/1` and 45067 output
+bytes maximum. Include prefixes on errors; do not strip LF or decode
+the file data. The reference trace hashes consecutive 72-byte rows
+of LE u64 fields: symbol, five next-state values, action, completed ticks,
+fault. For the fault controls state remains zero and the action is
+256 (none); neither is committed. Check every unique original call,
+all six results and high halves, and reconstruct order with multiplicity.
+The application language services do not grant directory access to
+the runner. Only pass the sealed snapshot and declared arguments.
+
+`CrossSet` version `trame.cross-set/3` requires all nine version 2
+environments followed by 60 L3, 60 L4, 61 L3, 61 L4 and 62 L4. Keep
+the three subjects pins distinct, never reuse tickets, and bind the
+whole set before matching. Versions 1 and 2 do not consume scan rows.
+Individual `Cross` can still reconcile a smaller explicit selection.
+Missing environments remain pending. No new release or installation.

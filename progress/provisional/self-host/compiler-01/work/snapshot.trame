@@ -134,11 +134,26 @@
     ] [s60 ret [[u128 '224250981477'] [u128 '27352793269236321'] [u128 '134688467523433048205846892'] [u128 '33177973700240643213593702246'] [u128 '1852487983594627955042']]]]
     [winfold [[id u64]] [
       [s61 [[w bool]] [eq] [id [u64 '52']]]
-    ] [s62 if w [sw []] [bad []]]]
+    ] [s62 if w [sw []] [scan [id]]]]
     [sw [] [
     ] [s63 ret [[u128 '478959294013780014228848'] [u128 '912405979489486911608'] [u128 '134688467523432746450839927'] [u128 '33177973700240643213593702246'] [u128 '1852487983594627955042']]]]
+    [scan [[id u64]] [
+      [s64 [[i bool]] [eq] [id [u64 '60']]]
+    ] [s65 if i [ix []] [armio [id]]]]
+    [ix [] [
+    ] [s66 ret [[u128 '224250981477'] [u128 '912405979489486911608'] [u128 '134688467523433048205846892'] [u128 '33177973700240643213760750451'] [u128 '2036159427391236897122']]]]
+    [armio [[id u64]] [
+      [s67 [[j bool]] [eq] [id [u64 '61']]]
+    ] [s68 if j [ia []] [winio [id]]]]
+    [ia [] [
+    ] [s69 ret [[u128 '224250981477'] [u128 '27352793269236321'] [u128 '134688467523433048205846892'] [u128 '33177973700240643213760750451'] [u128 '2036159427391236897122']]]]
+    [winio [[id u64]] [
+      [s70 [[k bool]] [eq] [id [u64 '62']]]
+    ] [s71 if k [iw []] [bad []]]]
+    [iw [] [
+    ] [s72 ret [[u128 '478959294013780014228848'] [u128 '912405979489486911608'] [u128 '134688467523432746450839927'] [u128 '33177973700240643213760750451'] [u128 '2036159427391236897122']]]]
     [bad [] [
-    ] [s64 ret [[u128 '0'] [u128 '0'] [u128 '0'] [u128 '0'] [u128 '0']]]]
+    ] [s73 ret [[u128 '0'] [u128 '0'] [u128 '0'] [u128 '0'] [u128 '0']]]]
   ]]
   [fn target_label [u64] [u128] target_label_contract [
     [entry [[id u64]] [
@@ -236,17 +251,19 @@
       [s7 [[name u128]] [call target_label] [id]]
       [s8 [[a u64]] [call text_put] [out pos sep]]
       [s9 [[b u64]] [call text_put] [out a name]]
-      [s10 [[last bool]] [eq] [id [u64 '52']]]
+      [s10 [[last bool]] [eq] [id [u64 '62']]]
       [s11 [[streams bool]] [eq] [id [u64 '41']]]
-      [s12 [[jump bool]] [eq] [id [u64 '16']]]
-      [s13 [[k u64]] [add] [id [u64 '1']]]
-      [s14 [[p u64]] [select] [streams [u64 '50'] k]]
-      [s15 [[j u64]] [select] [jump [u64 '40'] p]]
-    ] [s16 if last [done [ctl out b]] [next [ctl out b j]]]]
+      [s12 [[scans bool]] [eq] [id [u64 '52']]]
+      [s13 [[jump bool]] [eq] [id [u64 '16']]]
+      [s14 [[k u64]] [add] [id [u64 '1']]]
+      [s15 [[p u64]] [select] [streams [u64 '50'] k]]
+      [s16 [[r u64]] [select] [scans [u64 '60'] p]]
+      [s17 [[j u64]] [select] [jump [u64 '40'] r]]
+    ] [s18 if last [done [ctl out b]] [next [ctl out b j]]]]
     [done [[ctl ptr] [out ptr] [pos u64]] [
-      [s17 [[length u64]] [call text_put] [out pos [u128 '665949']]]
-      [s18 [[a u64] [b u64] [c u64] [d u64]] [call target_response] [ctl [u64 '0'] length]]
-    ] [s19 ret [a b c d]]]
+      [s19 [[length u64]] [call text_put] [out pos [u128 '665949']]]
+      [s20 [[a u64] [b u64] [c u64] [d u64]] [call target_response] [ctl [u64 '0'] length]]
+    ] [s21 ret [a b c d]]]
   ]]
   [fn dev_usage [ptr] [u64 u64 u64 u64] dev_usage_contract [
     [entry [[ctl ptr]] [
@@ -369,8 +386,23 @@
     ] [s11 ret [[u64 '51']]]]
     [win [[ctl ptr] [file ptr] [n u64]] [
       [s12 [[w bool]] [call dev_matches] [ctl file n [u64 '52']]]
-      [s13 [[id u64]] [select] [w [u64 '52'] [u64 '255']]]
-    ] [s14 ret [id]]]
+    ] [s13 if w [sw []] [scan [ctl file n]]]]
+    [sw [] [
+    ] [s14 ret [[u64 '52']]]]
+    [scan [[ctl ptr] [file ptr] [n u64]] [
+      [s15 [[a bool]] [call dev_matches] [ctl file n [u64 '60']]]
+    ] [s16 if a [ix []] [ioarm [ctl file n]]]]
+    [ix [] [
+    ] [s17 ret [[u64 '60']]]]
+    [ioarm [[ctl ptr] [file ptr] [n u64]] [
+      [s18 [[a bool]] [call dev_matches] [ctl file n [u64 '61']]]
+    ] [s19 if a [ia []] [iowin [ctl file n]]]]
+    [ia [] [
+    ] [s20 ret [[u64 '61']]]]
+    [iowin [[ctl ptr] [file ptr] [n u64]] [
+      [s21 [[w bool]] [call dev_matches] [ctl file n [u64 '62']]]
+      [s22 [[id u64]] [select] [w [u64 '62'] [u64 '255']]]
+    ] [s23 ret [id]]]
   ]]
   [fn elf_distinct [ptr u64 u64 u64 u64] [bool] elf_distinct_contract [
     [entry [[p ptr] [a u64] [b u64] [x u64] [y u64]] [

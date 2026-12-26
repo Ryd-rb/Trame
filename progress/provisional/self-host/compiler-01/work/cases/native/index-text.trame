@@ -1,0 +1,95 @@
+!s1 (name IndexText entry next_utf decls [
+  [fn next_utf [u32 u32] [u32 u32] TextUnitV1 [
+    [entry [[phase u32] [byte u32]] [
+      [s0 [[head bool]] [lt] [phase [u32 '5']]]
+    ] [s1 if head [lead [byte]] [more [phase byte]]]]
+    [lead [[b u32]] [
+      [s2 [[ascii bool]] [lt] [b [u32 '128']]]
+    ] [s3 if ascii [ready []] [low [b]]]]
+    [low [[b u32]] [
+      [s4 [[short bool]] [lt] [b [u32 '194']]]
+    ] [s5 if short [broken []] [pair [b]]]]
+    [pair [[b u32]] [
+      [s6 [[two bool]] [lt] [b [u32 '224']]]
+    ] [s7 if two [one []] [zero [b]]]]
+    [zero [[b u32]] [
+      [s8 [[e0 bool]] [lt] [b [u32 '225']]]
+    ] [s9 if e0 [threeLow []] [triple [b]]]]
+    [triple [[b u32]] [
+      [s10 [[plain bool]] [lt] [b [u32 '237']]]
+    ] [s11 if plain [two []] [surrogate [b]]]]
+    [surrogate [[b u32]] [
+      [s12 [[ed bool]] [lt] [b [u32 '238']]]
+    ] [s13 if ed [threeHigh []] [top [b]]]]
+    [top [[b u32]] [
+      [s14 [[rest bool]] [lt] [b [u32 '240']]]
+    ] [s15 if rest [two []] [floor [b]]]]
+    [floor [[b u32]] [
+      [s16 [[f0 bool]] [lt] [b [u32 '241']]]
+    ] [s17 if f0 [fourLow []] [quad [b]]]]
+    [quad [[b u32]] [
+      [s18 [[four bool]] [lt] [b [u32 '244']]]
+    ] [s19 if four [three []] [last [b]]]]
+    [last [[b u32]] [
+      [s20 [[f4 bool]] [lt] [b [u32 '245']]]
+    ] [s21 if f4 [fourHigh []] [broken []]]]
+    [ready [] [
+    ] [s22 ret [[u32 '4'] [u32 '1']]]]
+    [one [] [
+    ] [s23 ret [[u32 '5'] [u32 '1']]]]
+    [two [] [
+    ] [s24 ret [[u32 '6'] [u32 '1']]]]
+    [three [] [
+    ] [s25 ret [[u32 '7'] [u32 '1']]]]
+    [threeLow [] [
+    ] [s26 ret [[u32 '8'] [u32 '1']]]]
+    [threeHigh [] [
+    ] [s27 ret [[u32 '9'] [u32 '1']]]]
+    [fourLow [] [
+    ] [s28 ret [[u32 '10'] [u32 '1']]]]
+    [fourHigh [] [
+    ] [s29 ret [[u32 '11'] [u32 '1']]]]
+    [more [[p u32] [b u32]] [
+      [s30 [[small bool]] [lt] [b [u32 '128']]]
+    ] [s31 if small [broken []] [upper [p b]]]]
+    [upper [[p u32] [b u32]] [
+      [s32 [[tail bool]] [lt] [b [u32 '192']]]
+    ] [s33 if tail [continuation [p b]] [broken []]]]
+    [continuation [[p u32] [b u32]] [
+      [s34 [[plain bool]] [lt] [p [u32 '8']]]
+    ] [s35 if plain [consume [p]] [narrow [p b]]]]
+    [consume [[p u32]] [
+      [s36 [[next u32]] [sub] [p [u32 '1']]]
+    ] [s37 ret [next [u32 '0']]]]
+    [narrow [[p u32] [b u32]] [
+      [s38 [[low bool]] [lt] [p [u32 '9']]]
+    ] [s39 if low [e0 [b]] [middle [p b]]]]
+    [e0 [[b u32]] [
+      [s40 [[over bool]] [lt] [b [u32 '160']]]
+    ] [s41 if over [broken []] [shorter []]]]
+    [middle [[p u32] [b u32]] [
+      [s42 [[high bool]] [lt] [p [u32 '10']]]
+    ] [s43 if high [ed [b]] [long [p b]]]]
+    [ed [[b u32]] [
+      [s44 [[valid bool]] [lt] [b [u32 '160']]]
+    ] [s45 if valid [shorter []] [broken []]]]
+    [long [[p u32] [b u32]] [
+      [s46 [[low bool]] [lt] [p [u32 '11']]]
+    ] [s47 if low [f0 [b]] [max [p b]]]]
+    [f0 [[b u32]] [
+      [s48 [[over bool]] [lt] [b [u32 '144']]]
+    ] [s49 if over [broken []] [longer []]]]
+    [max [[p u32] [b u32]] [
+      [s50 [[high bool]] [lt] [p [u32 '12']]]
+    ] [s51 if high [f4 [b]] [broken []]]]
+    [f4 [[b u32]] [
+      [s52 [[valid bool]] [lt] [b [u32 '144']]]
+    ] [s53 if valid [longer []] [broken []]]]
+    [shorter [] [
+    ] [s54 ret [[u32 '5'] [u32 '0']]]]
+    [longer [] [
+    ] [s55 ret [[u32 '6'] [u32 '0']]]]
+    [broken [] [
+    ] [s56 ret [[u32 '12'] [u32 '0']]]]
+  ]]
+])

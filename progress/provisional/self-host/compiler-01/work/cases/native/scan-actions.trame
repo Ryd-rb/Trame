@@ -1,0 +1,39 @@
+!s1 (name ScanActions entry step decls [
+  [fn step [u32 u32 u32 u32 u32 u32 u32] [u32 u32 u32 u32 u32 u32] ScanBytesV1 [
+    [entry [[phase u32] [left u32] [count u32] [key u32] [previous u32] [byte u32] [mode u32]] [
+      [s0 [[first bool]] [lt] [byte [u32 '1']]]
+    ] [s1 if first [send [[u32 '0']]] [second [byte]]]]
+    [second [[b u32]] [
+      [s2 [[high bool]] [lt] [b [u32 '2']]]
+    ] [s3 if high [send [[u32 '255']]] [third [b]]]]
+    [third [[b u32]] [
+      [s4 [[skip bool]] [lt] [b [u32 '3']]]
+    ] [s5 if skip [send [[u32 '256']]] [fourth [b]]]]
+    [fourth [[b u32]] [
+      [s6 [[zero bool]] [lt] [b [u32 '4']]]
+    ] [s7 if zero [send [[u32 '258']]] [fifth [b]]]]
+    [fifth [[b u32]] [
+      [s8 [[limit bool]] [lt] [b [u32 '5']]]
+    ] [s9 if limit [send [[u32 '4294967279']]] [sixth [b]]]]
+    [sixth [[b u32]] [
+      [s10 [[low bool]] [lt] [b [u32 '6']]]
+    ] [s11 if low [send [[u32 '4294967280']]] [seventh [b]]]]
+    [seventh [[b u32]] [
+      [s12 [[max bool]] [lt] [b [u32 '7']]]
+    ] [s13 if max [send [[u32 '4294967295']]] [stop [b]]]]
+    [stop [[b u32]] [
+      [s14 [[denied bool]] [lt] [b [u32 '8']]]
+    ] [s15 if denied [send [[u32 '257']]] [fault [b]]]]
+    [fault [[b u32]] [
+      [s16 [[underflow bool]] [lt] [b [u32 '9']]]
+    ] [s17 if underflow [overflow []] [loop [b]]]]
+    [overflow [] [
+      [s18 [[bad u32]] [sub] [[u32 '0'] [u32 '1']]]
+    ] [s19 go [send [bad]]]]
+    [loop [[b u32]] [
+      [s20 [[spin bool]] [lt] [b [u32 '10']]]
+    ] [s21 if spin [loop [b]] [send [[u32 '256']]]]]
+    [send [[value u32]] [
+    ] [s22 ret [[u32 '0'] [u32 '0'] [u32 '0'] [u32 '0'] [u32 '0'] value]]]
+  ]]
+])

@@ -1,0 +1,120 @@
+!s1 (name IndexFlat entry flat_index decls [
+  [import next_utf procedure TextUnitV1]
+  [fn append_letter [u32 u32] [u32] append_letter_contract [
+    [entry [[key u32] [digit u32]] [
+      [s0 [[two u32]] [add] [key key]]
+      [s1 [[four u32]] [add] [two two]]
+      [s2 [[eight u32]] [add] [four four]]
+      [s3 [[sixteen u32]] [add] [eight eight]]
+      [s4 [[base u32]] [add] [sixteen sixteen]]
+      [s5 [[next u32]] [add] [base digit]]
+    ] [s6 ret [next]]]
+  ]]
+  [fn flat_index [u32 u32 u32 u32 u32 u32 u32] [u32 u32 u32 u32 u32 u32] FlatIndexV1 [
+    [entry [[phase u32] [left u32] [count u32] [key u32] [previous u32] [byte u32] [mode u32]] [
+      [s0 [[data bool]] [lt] [byte [u32 '256']]]
+    ] [s1 if data [part [phase left count key previous byte mode]] [eof [phase previous]]]]
+    [eof [[phase u32] [previous u32]] [
+      [s2 [[done bool]] [lt] [phase [u32 '1']]]
+    ] [s3 if done [idle [previous [u32 '256']]] [invalid [previous]]]]
+    [part [[p u32] [n u32] [total u32] [key u32] [last u32] [b u32] [mode u32]] [
+      [s4 [[inName bool]] [lt] [p [u32 '2']]]
+    ] [s5 if inName [namepart [n key last b]] [measured [p n total last b mode]]]]
+    [namepart [[n u32] [key u32] [last u32] [b u32]] [
+      [s6 [[early bool]] [lt] [b [u32 '9']]]
+    ] [s7 if early [invalid [last]] [check [n key last b]]]]
+    [check [[n u32] [key u32] [last u32] [b u32]] [
+      [s8 [[tab bool]] [lt] [b [u32 '10']]]
+    ] [s9 if tab [delimiter [n key last]] [start [n key last b]]]]
+    [start [[n u32] [key u32] [last u32] [b u32]] [
+      [s10 [[low bool]] [lt] [b [u32 '97']]]
+    ] [s11 if low [invalid [last]] [endletter [n key last b]]]]
+    [endletter [[n u32] [key u32] [last u32] [b u32]] [
+      [s12 [[ok bool]] [lt] [b [u32 '123']]]
+    ] [s13 if ok [room [n key last b]] [invalid [last]]]]
+    [room [[n u32] [key u32] [last u32] [b u32]] [
+      [s14 [[space bool]] [lt] [n [u32 '6']]]
+    ] [s15 if space [letter [n key last b]] [invalid [last]]]]
+    [letter [[n u32] [key u32] [last u32] [b u32]] [
+      [s16 [[digit u32]] [sub] [b [u32 '96']]]
+      [s17 [[next u32]] [call append_letter] [key digit]]
+      [s18 [[more u32]] [add] [n [u32 '1']]]
+    ] [s19 ret [[u32 '1'] more [u32 '0'] next last b]]]
+    [delimiter [[n u32] [key u32] [last u32]] [
+      [s20 [[empty bool]] [lt] [n [u32 '1']]]
+    ] [s21 if empty [invalid [last]] [pad [n key last]]]]
+    [pad [[n u32] [key u32] [last u32]] [
+      [s22 [[need bool]] [lt] [n [u32 '6']]]
+    ] [s23 if need [zero [n key last]] [ordered [key last]]]]
+    [zero [[n u32] [key u32] [last u32]] [
+      [s24 [[next u32]] [call append_letter] [key [u32 '0']]]
+      [s25 [[more u32]] [add] [n [u32 '1']]]
+    ] [s26 go [pad [more next last]]]]
+    [ordered [[key u32] [last u32]] [
+      [s27 [[strict bool]] [lt] [last key]]
+    ] [s28 if strict [header [key]] [invalid [last]]]]
+    [header [[key u32]] [
+    ] [s29 ret [[u32 '2'] [u32 '0'] [u32 '0'] [u32 '0'] key [u32 '9']]]]
+    [measured [[p u32] [n u32] [total u32] [last u32] [b u32] [mode u32]] [
+      [s30 [[first bool]] [lt] [p [u32 '3']]]
+    ] [s31 if first [lo [last b]] [rest [p n total last b mode]]]]
+    [lo [[last u32] [b u32]] [
+    ] [s32 ret [[u32 '3'] b [u32 '0'] [u32 '0'] last [u32 '256']]]]
+    [rest [[p u32] [n u32] [total u32] [last u32] [b u32] [mode u32]] [
+      [s33 [[second bool]] [lt] [p [u32 '4']]]
+    ] [s34 if second [hi [n last b]] [body [p n total last b mode]]]]
+    [hi [[n u32] [last u32] [b u32]] [
+      [s35 [[two u32]] [add] [b b]]
+      [s36 [[four u32]] [add] [two two]]
+      [s37 [[eight u32]] [add] [four four]]
+      [s38 [[hi u32]] [call append_letter] [eight n]]
+      [s39 [[none bool]] [lt] [hi [u32 '1']]]
+    ] [s40 if none [idle [last [u32 '258']]] [grant [last hi]]]]
+    [grant [[last u32] [size u32]] [
+      [s41 [[fits bool]] [lt] [size [u32 '4097']]]
+    ] [s42 if fits [file [last size]] [marker [last size]]]]
+    [file [[last u32] [size u32]] [
+    ] [s43 ret [[u32 '4'] size [u32 '0'] [u32 '0'] last [u32 '256']]]]
+    [marker [[last u32] [size u32]] [
+      [s44 [[low bool]] [lt] [size [u32 '65280']]]
+    ] [s45 if low [invalid [last]] [policy [last size]]]]
+    [policy [[last u32] [size u32]] [
+      [s46 [[denied bool]] [lt] [size [u32 '65281']]]
+    ] [s47 if denied [idle [last [u32 '4294967281']]] [resource [last size]]]]
+    [resource [[last u32] [size u32]] [
+      [s48 [[exhausted bool]] [lt] [size [u32 '65282']]]
+    ] [s49 if exhausted [idle [last [u32 '4294967283']]] [invalid [last]]]]
+    [body [[p u32] [n u32] [total u32] [last u32] [b u32] [mode u32]] [
+      [s50 [[next u32] [head u32]] [call next_utf] [p b]]
+      [s51 [[remaining u32]] [sub] [n [u32 '1']]]
+      [s52 [[lines bool]] [lt] [mode [u32 '1']]]
+    ] [s53 if lines [newline [next remaining total last b]] [units [next remaining total last mode head]]]]
+    [newline [[p u32] [n u32] [total u32] [last u32] [b u32]] [
+      [s54 [[low bool]] [lt] [b [u32 '10']]]
+    ] [s55 if low [term [p n total last]] [line [p n total last b]]]]
+    [line [[p u32] [n u32] [total u32] [last u32] [b u32]] [
+      [s56 [[lf bool]] [lt] [b [u32 '11']]]
+    ] [s57 if lf [increase [p n total last [u32 '1']]] [term [p n total last]]]]
+    [units [[p u32] [n u32] [total u32] [last u32] [mode u32] [head u32]] [
+      [s58 [[bytes bool]] [lt] [mode [u32 '2']]]
+    ] [s59 if bytes [increase [p n total last [u32 '1']]] [increase [p n total last head]]]]
+    [increase [[p u32] [n u32] [total u32] [last u32] [step u32]] [
+      [s60 [[more u32]] [add] [total step]]
+    ] [s61 go [term [p n more last]]]]
+    [term [[p u32] [n u32] [total u32] [last u32]] [
+      [s62 [[done bool]] [lt] [n [u32 '1']]]
+    ] [s63 if done [report [p total last]] [carry [p n total last]]]]
+    [carry [[p u32] [n u32] [total u32] [last u32]] [
+    ] [s64 ret [p n total [u32 '0'] last [u32 '256']]]]
+    [report [[p u32] [total u32] [last u32]] [
+      [s65 [[valid bool]] [lt] [p [u32 '5']]]
+    ] [s66 if valid [number [total last]] [idle [last [u32 '4294967282']]]]]
+    [number [[total u32] [last u32]] [
+      [s67 [[item u32]] [add] [total [u32 '258']]]
+    ] [s68 go [idle [last item]]]]
+    [invalid [[last u32]] [
+    ] [s69 go [idle [last [u32 '257']]]]]
+    [idle [[last u32] [item u32]] [
+    ] [s70 ret [[u32 '0'] [u32 '0'] [u32 '0'] [u32 '0'] last item]]]
+  ]]
+])

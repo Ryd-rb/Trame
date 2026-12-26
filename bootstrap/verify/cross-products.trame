@@ -12,7 +12,7 @@
       [putm files i [j_a [t_triple [j_s name] [j_n [len raw]] [j_s [t_hash raw]]]]]
       [drop raw]
     ]]
-    [let expected [j_record 'files format target' [t_triple [j_a files] [j_s [select [xc_fold target] xc_fold_format xc_format]] [j_s target]]]]
+    [let expected [j_record 'files format target' [t_triple [j_a files] [j_s [select [xc_scan target] xc_scan_format [select [xc_fold target] xc_fold_format xc_format]]] [j_s target]]]]
     [let bytes [j_encode expected]]
     [d_identical [v_raw [d_sub dir 'manifest.trc']] bytes 'development manifest']
     [return [t_hash bytes]]
@@ -190,7 +190,8 @@
     [return result]
   ]]
   [fn xc_collect v [] [
-    [d_identical [v_raw xc_fold_receipt] [j_encode [xc_fold_inventory -]] 'private stream campaign receipt']
+    [d_identical [v_raw xc_fold_receipt] [j_encode [xc_fold_inventory - -]] 'private stream campaign receipt']
+    [d_identical [v_raw xc_scan_receipt] [j_encode [xc_fold_inventory - +]] 'private scan campaign receipt']
     [d_identical [v_raw xc_receipt] [j_encode [xc_inventory]] 'private cross campaign receipt']
   ]]
   [fn xc_one v [row:m profiles:m] [
@@ -211,7 +212,7 @@
     [let errors [refs 1]]
     [attempt [xc_comparator_controls] errors] [v_observe 'cross-comparison' errors]
     [attempt [xc_queries plan] errors] [v_observe 'cross-discovery' errors]
-    [attempt [xc_limits [x_more profiles [j_list [xc_fold_plan] 'profiles']]] errors] [v_observe 'cross-bounds' errors]
+    [attempt [xc_limits [x_more profiles [x_more [j_list [xc_fold_plan] 'profiles'] [j_list [xc_scan_plan] 'profiles']]]] errors] [v_observe 'cross-bounds' errors]
     [for i 0 [len rows] [
       [let row [getm rows i]]
       [attempt [xc_one row profiles] errors] [v_observe [xc_program_name row] errors]
@@ -226,7 +227,7 @@
       [attempt [xc_refusals profile] errors] [v_observe [xc_name profile] errors]
       [attempt [xc_changes profile [getm rows 0]] errors] [v_observe [xc_name profile] errors]
     ]]
-    [let streams [attempt [xc_fold_inventory +] errors]]
+    [let streams [attempt [xc_fold_inventory + -] errors]]
     [v_observe 'fold-products' errors]
     [if [ne streams nil] [
       [if [ne result nil] [
@@ -238,9 +239,23 @@
         [attempt [xc_fold_refusals spec] errors] [v_observe [xc_name spec] errors]
       ]]
     ]]
+    [attempt [xc_grant_denials] errors] [v_observe 'grant-issuer' errors]
+    [let scans [attempt [xc_fold_inventory + +] errors]]
+    [v_observe 'scan-products' errors]
+    [if [ne scans nil] [
+      [if [and [ne result nil] [ne streams nil]] [
+        [attempt [xc_scan_harness result streams scans] errors] [v_observe 'scan-comparison' errors]
+      ]]
+      [let pipes [j_list scans 'profiles']]
+      [for k 0 [len pipes] [
+        [let spec [j_items [getm pipes k]]]
+        [attempt [xc_fold_refusals spec] errors] [v_observe [xc_name spec] errors]
+      ]]
+    ]]
     [if [v_ok] [
       [v_store xc_receipt [j_encode result]]
       [v_store xc_fold_receipt [j_encode streams]]
+      [v_store xc_scan_receipt [j_encode scans]]
     ]]
   ]]
 ])
