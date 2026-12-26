@@ -23,33 +23,33 @@ Rust separates allocation from its core, but [Cargo features can unify](https://
 
 ## Capability matrix and task list
 
-**Trame column** starts at the baseline above. **Partial** means the named subset only. **Host/model** identifies reusable ideas, not a public API. **Gap** means no general equivalent identified in the audited public library. A dash in a comparator means no close standard counterpart relied on here, not impossibility. Each ID is a work item; execution order and delivered subsets follow the tables.
+**Trame column** includes the initial work below; the audit count above stays pinned to its original revision. **Partial** means the named subset only. **Host/model** identifies reusable ideas, not a public API. **Gap** means no general equivalent identified in the audited public library. A dash in a comparator means no close standard counterpart relied on here, not impossibility. Each ID is a work item; execution order and delivered subsets follow the tables.
 
 ### Values, memory and reusable algorithms
 
-| ID / job | Rust | C++ | Python | Trame baseline → work |
+| ID / job | Rust | C++ | Python | Trame subset → work |
 |---|---|---|---|---|
 | A01 Select a minimal executable | core/alloc/std, cfg | freestanding, headers, modules | imports, optional extensions | Partial: explicit module list → named closure, pinned plan, dependency reasons, byte/import budget |
 | A02 Errors and absence | Option, Result, Error, panic | optional, expected, exception, error_code | exceptions, traceback, sentinel | Partial: status tuples/faults → typed result families, causes, position and cleanup; never conflate refusal with trap |
 | A03 Products and variants | tuples, enum, traits, Any | tuple, pair, variant, any, type traits, concepts | dataclasses, enum, typing, namedtuple | Gap in reusable generic layer → closed sum/product layouts, reflection descriptors, ordered comparisons |
 | A04 Function composition | Fn traits, closures | invoke, bind, function, move_only_function | functools, operator, contextlib | Gap → direct-call policies, folds, partial application, bounded cache with explicit keys |
 | A05 Views and lifetimes | slices, borrow, Cow, Pin | span, string_view, mdspan, reference_wrapper | memoryview, array, slice | Partial: ptr/length, grants → checked subviews, stride/layout, disjoint splits, lifetime and overlap witnesses |
-| A06 Memory operations | ptr, mem, MaybeUninit | uninitialized algorithms, align, endian, bit_cast | bytearray, buffer protocol | Partial: typed loads/stores → copy/move/fill, compare, initialization ranges, checked size/alignment |
+| A06 Memory operations | ptr, mem, MaybeUninit | uninitialized algorithms, align, endian, bit_cast | bytearray, buffer protocol | Partial: [byte fill, disjoint copy, overlapping move, compare](memory/README.md) → typed strides, initialization ranges, checked size/alignment |
 | A07 Ownership and allocation | Box, Rc, Arc, Weak, Cell | RAII, smart pointers, allocators, pmr | gc, weakref, context managers | Model: regions, explicit rights → caller arenas, fixed pools, reversible reservations, owned/shared tiers, teardown |
 | A08 Integer and bit primitives | checked/wrapping/saturating, bytes | bit, numeric_limits, gcd, midpoint, ratio | int, math, operator | Partial: [numbers](numbers/README.md) → floor/Euclidean pairs, combinations, carry/borrow, endian conversion, widths |
 | A09 Floating point and exact numbers | f32/f64 methods | cmath, complex, cfenv, numbers | arbitrary int, Decimal, Fraction, complex, math, cmath | Gap → exact ratios/fixed point first; separately specify rounding, NaNs, exceptions, subnormals, transcendental accuracy |
 | A10 Random sampling | explicit external engine choice for distributions | engines, distributions, shuffle, sample | random, statistics | Gap → versioned reproducible state, split streams, unbiased ranges and shuffles; keep OS entropy separate |
-| A11 Traversal | Iterator, DoubleEndedIterator, windows | iterators, [ranges](https://eel.is/c++draft/ranges), generator | [itertools](https://docs.python.org/3.15/library/itertools.html), generators | Gap → bounded cursors, chunks/windows, chain, enumerate, zip strict/longest, group, map/filter, take/drop |
-| A12 Lookup | partition_point, binary_search | [lower/upper/equal_range](https://eel.is/c++draft/alg.sorting) | [bisect](https://docs.python.org/3.15/library/bisect.html) | Partial: vector lower bound → duplicate range, sorted prefix, reverse/key variants |
-| A13 Reordering | reverse, rotate, dedup | [rotate](https://eel.is/c++draft/alg.rotate), [unique](https://eel.is/c++draft/alg.unique), [permutation](https://eel.is/c++draft/alg.permutation.generators) | reversed, groupby, permutations | Gap → in-place reversal/rotation, run dedup, lexicographic steps; distinguish positional generation from next distinct ordering |
-| A14 Sorting and selection | stable/unstable sort, nth | sort, stable_sort, partial_sort, nth_element | sorted, list.sort, heapq | Gap → bounded worst-case in-place order, stable scratch sort, top-k, partial order, key/index sort |
-| A15 Scans and reductions | fold, scan, sum, product | [numeric operations](https://eel.is/c++draft/numeric.ops), iota | sum, prod, accumulate, reduce | Partial: indexed sums → extrema with tie rules, prefix/difference, dot, checked sums/products, deterministic reductions |
+| A11 Traversal | Iterator, DoubleEndedIterator, windows | iterators, [ranges](https://eel.is/c++draft/ranges), generator | [itertools](https://docs.python.org/3.15/library/itertools.html), generators | Partial: [chunks, stepped windows and zip bounds](algorithms/README.md#ranges-and-reductions) → bounded cursors, chain, enumerate, zip longest, group, map/filter, take/drop |
+| A12 Lookup | partition_point, binary_search | [lower/upper/equal_range](https://eel.is/c++draft/alg.sorting) | [bisect](https://docs.python.org/3.15/library/bisect.html) | Partial: [duplicate range and sorted prefix](algorithms/README.md) → reverse/key variants |
+| A13 Reordering | reverse, rotate, dedup | [rotate](https://eel.is/c++draft/alg.rotate), [unique](https://eel.is/c++draft/alg.unique), [permutation](https://eel.is/c++draft/alg.permutation.generators) | reversed, groupby, permutations | Partial: [in-place reversal/rotation, run dedup, next distinct ordering](algorithms/README.md) → positional permutations, filtered compact and shuffle |
+| A14 Sorting and selection | stable/unstable sort, nth | sort, stable_sort, partial_sort, nth_element | sorted, list.sort, heapq | Partial: [bounded worst-case in-place sort](algorithms/README.md) → stable scratch sort, top-k, partial order, key/index sort |
+| A15 Scans and reductions | fold, scan, sum, product | [numeric operations](https://eel.is/c++draft/numeric.ops), iota | sum, prod, accumulate, reduce | Partial: indexed sums, [checked sum, extrema, prefix/inverse and iota](algorithms/README.md#ranges-and-reductions) → dot, checked products, deterministic parallel reductions |
 | A16 Sequence algebra | split, starts_with, find | partition, merge, includes, set operations | membership, difflib, heapq.merge | Partial: bitset algebra → sorted multiset merge/intersection/difference, subsequences, partition and mismatch |
 | A17 Statistics and arrays | iterators, slices | valarray, mdspan, SIMD/linalg (26) | [statistics](https://docs.python.org/3.15/library/statistics.html), array | Gap → histograms, exact median/quantiles, moments, strided matrices; explicit arithmetic policy, no silent reassociation |
 
 ### Collections and graph workloads
 
-| ID / job | Rust | C++ | Python | Trame baseline → work |
+| ID / job | Rust | C++ | Python | Trame subset → work |
 |---|---|---|---|---|
 | B01 Sequences | Vec, VecDeque, LinkedList | array, vector, deque, list, forward_list, inplace_vector (26) | list, tuple, deque, array | Partial: [bounded](collections/README.md) → spans, drain/splice, ordered erase vs swap-remove, growable adapter, stable handles |
 | B02 Maps and sets | BTreeMap/Set, HashMap/Set, Entry | map/set, multi, unordered, flat, node handles | dict, set, frozenset, frozendict, defaultdict, OrderedDict | Partial: many trees/maps → consistent iteration/ranges, entry, split/join, immutable and multikey, load policy |
@@ -60,9 +60,9 @@ Rust separates allocation from its core, but [Cargo features can unify](https://
 
 ### Bytes, text, data and local computation
 
-| ID / job | Rust | C++ | Python | Trame baseline → work |
+| ID / job | Rust | C++ | Python | Trame subset → work |
 |---|---|---|---|---|
-| C01 Bytes and codecs | ascii, byte slices, from_*_bytes | byte, bit, spanstream | bytes, struct, binascii, codecs | Partial: [scanner](bytes/README.md), [endian fields and canonical varints](binary/README.md) → byte search, ASCII classes/case, hex/base-N |
+| C01 Bytes and codecs | ascii, byte slices, from_*_bytes | byte, bit, spanstream | bytes, struct, binascii, codecs | Partial: [scanner](bytes/README.md), [search](memory/README.md), [endian fields and canonical varints](binary/README.md) → ASCII classes/case, hex/base-N |
 | C02 Unicode and strings | str, char, String, OsStr, CStr | string, string_view, char_traits, text_encoding (26) | str, unicodedata, string, textwrap | Partial: [strict UTF-8 scalar I/O and valid prefix](text/README.md) → UTF-16, borrowed splits, optional normalization/grapheme tables |
 | C03 Parse and format | FromStr, [fmt](https://doc.rust-lang.org/std/fmt/) | charconv, format, print | int, format, repr, pprint | Partial: decimal16, [checked u64 bases 2–36](text/README.md) → signed limits, widths, no-write sizing, schema-guided messages |
 | C04 Search and matching | str patterns | regex, searchers | re, fnmatch, glob, difflib | Gap → literal search, bounded automata, explicit Unicode and work limits; glob traversal separate |
@@ -77,7 +77,7 @@ Rust separates allocation from its core, but [Cargo features can unify](https://
 
 ### Explicit services, tooling and execution
 
-| ID / job | Rust | C++ | Python | Trame baseline → work |
+| ID / job | Rust | C++ | Python | Trame subset → work |
 |---|---|---|---|---|
 | D01 Streams | Read, Write, Seek, BufRead | streambuf, fstream, spanstream, syncstream | io, fileinput, mmap | Host: WinFiles → memory cursor first, then short IO, flush, seek, scatter/gather, bounded pipes, mapped lifetimes |
 | D02 Files and directories | fs, metadata, File | filesystem, C file layer | os, pathlib, tempfile, shutil, filecmp, stat | Host: tools → root-relative handles, directory iterators, link policy, atomic replace, cleanup |

@@ -521,14 +521,278 @@
   [r_write_text c 1 '23 expected memory faults; outcomes exclude faulting calls, missing outcomes are not waived; development controls, not proof or release approval\n']
   [drop encoded] [drop input] [r_l_drop endian] [r_l_drop varint] [r_l_drop utf8] [r_l_drop integer] [r_library_inputs_drop owner] [ret]
  ]]
+ [fn r_library_range_observe v [s:m types:m a b c output:m identity first count] [
+  [let before [r_l_snapshot s]] [r_l_run s] [r_l_tuple s types a b c 0 0 0]
+  [if [eq output nil] [[r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'range read/refusal/no-op issued a store'] [r_l_unchanged s before]] [
+   [for region_id 0 [r_refvec_len [getm s 2]] [
+    [let region [r_l_region s region_id]] [let bytes [getm region 0]] [let marks [getm region 1]]
+    [for at 0 [len bytes] [
+     [if [both [eq identity region_id] [both [ge at [add first 8]] [lt at [add [add first 8] count]]]] [
+      [r_l_need s [both [eq [get8 bytes at] [get8 output [sub at [add first 8]]]] [ne [get8 marks at] 0]] at 'range output value or initialization differs']
+     ] [
+      [r_l_need s [both [eq [get8 bytes at] [get8 [getm before [mul region_id 2]] at]] [eq [get8 marks at] [get8 [getm before [add [mul region_id 2] 1]] at]]] at 'range source/guard/untouched bytes or initialization changed']
+     ]]
+    ]]
+   ]]
+  ]] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_library_range_expect v [s:m types:m a b c output:m identity first count] [
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_library_range_observe s types a b c output identity first count] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_library_range_fault v [s:m] [
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_l_fault_control s 'range accepted absent rights, initialization, alignment, or actual extent'] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught]
+  [let count [getm [getm s 0] 5]] [put64 count 0 [add [get64 count 0] 1]] [ret]
+ ]]
+ [fn r_library_range_chunk v [s:m n width ordinal] [
+  [let count 0] [let status 3] [if [ne width 0] [[set count [add [div n width] [select [ne [rem n width] 0] 1 0]]] [set status 0]]]
+  [r_l_in s 'chunk_count' 'uu' n width 0 0 0 0 0 0] [r_library_range_expect s 'su' status count 0 nil 0 0 0]
+  [let first 0] [let end 0]
+  [if [eq status 0] [[if [ge ordinal count] [[set status 1]] [[set first [mul ordinal width]] [set end [add first [r_min width [sub n first]]]]]]]]
+  [r_l_in s 'chunk_at' 'uuu' n width ordinal 0 0 0 0 0] [r_library_range_expect s 'suu' status first end nil 0 0 0] [ret]
+ ]]
+ [fn r_library_range_window v [s:m n width step ordinal] [
+  [let status 3] [let first 0] [let end 0]
+  [if [both [ne width 0] [ne step 0]] [
+   [set status 1] [if [both [le width n] [le ordinal [div [sub n width] step]]] [[set first [mul step ordinal]] [set end [add first width]] [set status 0]]]
+  ]]
+  [r_l_in s 'window_at' 'uuuu' n width step ordinal 0 0 0 0] [r_library_range_expect s 'suu' status first end nil 0 0 0] [ret]
+ ]]
+ [fn r_library_range_views v [s:m] [
+  [for n 0 9 [[for width 0 10 [[for ordinal 0 11 [[r_library_range_chunk s n width ordinal] [for step 0 6 [[r_library_range_window s n width step ordinal]]]]]]]]]
+  [let edges [r_l_list [getm [getm s 0] 0] '!1 [0 1 2 63 64 65 9223372036854775807 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [for a 0 10 [[for b 0 10 [
+   [let n [r_l_at edges a]] [let width [r_l_at edges b]]
+   [for at 0 10 [[r_library_range_chunk s n width [r_l_at edges at]] [r_library_range_window s n width [r_l_at edges [rem [add at 3] 10]] [r_l_at edges at]]]]
+   [if [both [ne n 0] [ne width 0]] [[let count [add [div n width] [select [ne [rem n width] 0] 1 0]]] [r_library_range_chunk s n width [sub count 1]] [r_library_range_chunk s n width count]]]
+   [let step [r_l_at edges [rem [add a b] 10]]]
+   [if [both [both [ne width 0] [ne step 0]] [le width n]] [[let last [div [sub n width] step]] [r_library_range_window s n width step last] [r_library_range_window s n width step [add last 1]]]]
+   [for strict 0 2 [[r_l_in s 'zip_count' 'uub' n width strict 0 0 0 0 0] [let refused [both [ne strict 0] [ne n width]]] [r_library_range_expect s 'su' [select refused 1 0] [select refused 0 [r_min n width]] 0 nil 0 0 0]]]
+  ]]]]
+  [r_library_range_window s r_none 1 r_none 1] [r_library_range_window s r_none 1 1 [sub r_none 1]] [drop edges] [ret]
+ ]]
+ [fn r_library_range_grant v [s:m p first end readable:b writable:b] [
+  [put64 [getm [r_l_region s p] 2] 0 [add first 8]] [put64 [getm [r_l_region s p] 2] 8 [add end 8]] [r_l_access s p readable writable] [ret]
+ ]]
+ [fn r_library_range_bytes_in v [s:m op p c i q n j count] [
+  [if [eq op 0] [[r_l_in s 'fill_bytes' 'puuu8' p c i count 173 0 0 0]]]
+  [if [eq op 1] [[r_l_in s 'copy_bytes' 'puupuuu' p c i q n j count 0]]]
+  [if [eq op 2] [[r_l_in s 'move_bytes' 'puuuu' p c i j count 0 0 0]]]
+  [ret]
+ ]]
+ [fn r_library_range_bytes_case v [s:m p q op c n i j count input:m source:m expected:m] [
+  [let status 0]
+  [if [either [gt i c] [both [ne op 0] [gt j n]]] [[set status 3]] [
+   [if [both [ne op 0] [gt count [sub n j]]] [[set status 1]] [[if [gt count [sub c i]] [[set status 2]]]]]
+  ]]
+  [let effect [both [eq status 0] [both [ne count 0] [not [both [eq op 2] [eq i j]]]]]]
+  [r_library_codec_load s p input c [both effect [eq op 2]] [both effect [eq op 2]]]
+  [if [ne q p] [[r_library_codec_load s q source n [both effect [eq op 1]] -]]]
+  [if effect [
+   [if [eq op 0] [[for at 0 count [[put8 expected at 173]]]] [[copy expected 0 [select [eq op 2] input source] j count]]]
+   [if [ne op 2] [[r_library_range_grant s p i [add i count] - +]]]
+   [if [eq op 1] [[r_library_range_grant s q j [add j count] + -]]]
+   [for at i [add i count] [[if [either [ne op 2] [either [lt at j] [ge at [add j count]]]] [[put8 [getm [r_l_region s p] 1] [add at 8] 0]]]]]
+  ]]
+  [r_library_range_bytes_in s op p c i q n j count] [r_library_range_expect s 's' status 0 0 [select effect expected nil] p i [select effect count 0]]
+  [if [not effect] [[r_l_need s [eq [get64 [getm s 3] 32] 0] 0 'range metadata refusal or empty/equal move read memory']]] [ret]
+ ]]
+ [fn r_library_range_bytes v [s:m p q input:m source:m expected:m] [
+  [for at 0 128 [[put8 input at [rem [add [mul at 73] 19] 256]] [put8 source at [rem [add [mul at 31] 167] 256]]]]
+  [for c 0 6 [[for i 0 [add c 2] [[for count 0 7 [[r_library_range_bytes_case s p q 0 c 0 i 0 count input source expected]]]]]]]
+  [for c 0 5 [[for n 0 5 [[for i 0 [add c 2] [[for j 0 [add n 2] [[for count 0 7 [[r_library_range_bytes_case s p q 1 c n i j count input source expected]]]]]]]]]]]
+  [for c 0 6 [[for i 0 [add c 2] [[for j 0 [add c 2] [[for count 0 7 [[r_library_range_bytes_case s p q 2 c c i j count input source expected]]]]]]]]]
+  [for value 0 256 [
+   [r_library_codec_load s p nil 1 - +] [put8 [getm [r_l_region s p] 1] 8 0] [put8 expected 0 value]
+   [r_l_in s 'fill_bytes' 'puuu8' p 1 0 1 value 0 0 0] [r_library_range_expect s 's' 0 0 0 expected p 0 1]
+  ]]
+  [let lengths [r_l_list [getm [getm s 0] 0] '!1 [16 17 31 32 63 64 65]']]
+  [for at 0 7 [
+   [let count [r_l_at lengths at]] [r_library_range_bytes_case s p q 0 128 0 3 0 count input source expected] [r_library_range_bytes_case s p q 1 128 128 3 5 count input source expected]
+   [r_library_range_bytes_case s p q 2 128 128 3 5 count input source expected] [r_library_range_bytes_case s p q 2 128 128 5 3 count input source expected] [r_library_range_bytes_case s p q 2 128 128 3 3 count input source expected]
+  ]] [drop lengths]
+  [for direction 0 2 [
+   [let i [select [eq direction 0] 0 3]] [let j [select [eq direction 0] 3 0]] [r_library_codec_load s p input 6 + +] [copy expected 0 input j 2]
+   [r_library_range_bytes_in s 1 p 6 i p 6 j 2] [r_library_range_expect s 's' 0 0 0 expected p i 2]
+  ]]
+  [for op 0 3 [
+   [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -]
+   [r_library_range_bytes_in s op p r_none r_none q r_none r_none 0] [r_library_range_expect s 's' 0 0 0 nil 0 0 0]
+   [r_library_range_bytes_in s op p r_none r_none q r_none r_none 1] [r_library_range_expect s 's' [select [eq op 0] 2 1] 0 0 nil 0 0 0]
+   [r_library_range_bytes_in s op p 0 1 q 0 1 r_none] [r_library_range_expect s 's' 3 0 0 nil 0 0 0]
+  ]]
+  [for scenario 0 10 [
+   [let op [select [either [eq scenario 0] [eq scenario 8]] 0 [select [either [lt scenario 4] [eq scenario 7]] 1 2]]]
+   [r_library_codec_load s p input 3 + +] [r_library_codec_load s q source 3 + -]
+   [if [either [eq scenario 0] [eq scenario 2]] [[r_l_access s p + -]]]
+   [if [eq scenario 1] [[r_l_access s q - -]]]
+   [if [eq scenario 3] [[put8 [getm [r_l_region s q] 1] 8 0]]]
+   [if [eq scenario 4] [[r_l_access s p - +]]]
+   [if [eq scenario 5] [[r_l_access s p + -]]]
+   [if [eq scenario 6] [[put8 [getm [r_l_region s p] 1] 8 0]]]
+   [if [eq scenario 7] [[r_library_range_grant s q 0 0 + -]]]
+   [if [ge scenario 8] [[r_library_range_grant s p 0 0 + +]]]
+   [r_library_range_bytes_in s op p 3 [select [eq op 2] 1 0] q 3 0 2] [r_library_range_fault s]
+  ]] [ret]
+ ]]
+ [fn r_library_range_byte_model v [input:m n code] [
+  [let remaining code] [let at n]
+  [while [gt at 0] [[set at [sub at 1]] [let digit [rem remaining 4]] [put8 input at [select [eq digit 0] 0 [select [eq digit 1] 127 [select [eq digit 2] 128 255]]]] [set remaining [div remaining 4]]]] [ret]
+ ]]
+ [fn r_library_range_search_case v [s:m p input:m n i x] [
+  [let first n] [let last n] [let count 0] [let status [select [gt i n] 3 0]]
+  [if [eq status 0] [
+   [for at i n [
+    [if [eq [get8 input at] x] [[if [eq first n] [[set first at]]] [set last at] [set count [add count 1]]]]
+   ]]
+  ]]
+  [for op 0 3 [
+   [r_library_codec_load s p input n [both [eq status 0] [lt i n]] -]
+   [if [eq status 0] [[r_library_range_grant s p i n [lt i n] -] [for at 8 [add i 8] [[put8 [getm [r_l_region s p] 1] at 0]]]]]
+   [r_l_in s [select [eq op 0] 'find_byte' [select [eq op 1] 'rfind_byte' 'count_byte']] 'puu8' p n i x 0 0 0 0]
+   [r_library_range_expect s 'su' status [select [ne status 0] 0 [select [eq op 0] first [select [eq op 1] last count]]] 0 nil 0 0 0]
+  ]] [ret]
+ ]]
+ [fn r_library_range_compare v [s:m p q input:m source:m n m] [
+  [let prefix 0] [let limit [r_min n m]] [while [both [lt prefix limit] [eq [get8 input prefix] [get8 source prefix]]] [[set prefix [add prefix 1]]]]
+  [let order 0]
+  [if [lt prefix limit] [[set order [select [lt [get8 input prefix] [get8 source prefix]] r_none 1]]] [
+   [if [ne n m] [[set order [select [lt n m] r_none 1]]]]
+  ]]
+  [r_library_codec_load s p input n [ne n 0] -] [r_library_codec_load s q source m [ne m 0] -] [r_l_in s 'compare_bytes' 'pupu' p n q m 0 0 0 0]
+  [r_library_range_expect s 'iu' order prefix 0 nil 0 0 0] [ret]
+ ]]
+ [fn r_library_range_search v [s:m p q input:m source:m] [
+  [let combinations 1]
+  [for n 0 4 [
+   [for code 0 combinations [
+    [r_library_range_byte_model input n code]
+    [for i 0 [add n 2] [[for query 0 5 [[let x [select [eq query 0] 0 [select [eq query 1] 127 [select [eq query 2] 128 [select [eq query 3] 255 1]]]]] [r_library_range_search_case s p input n i x]]]]]
+    [let other_count 1]
+    [for m 0 4 [[for other 0 other_count [[r_library_range_byte_model source m other] [r_library_range_compare s p q input source n m]]] [set other_count [mul other_count 4]]]]
+   ]] [set combinations [mul combinations 4]]
+  ]]
+  [for at 0 32 [[put8 input at [select [eq [rem at 4] 0] 0 [select [eq [rem at 4] 1] 127 [select [eq [rem at 4] 2] 128 255]]]]]]
+  [for i 0 33 [[r_library_range_search_case s p input 32 i 128]]]
+  [copy source 0 input 0 32] [r_library_range_compare s p q input source 32 32] [r_library_range_compare s p q input source 32 31] [r_library_range_compare s p q input source 31 32]
+  [put8 source 31 0] [r_library_range_compare s p q input source 32 32]
+  [for op 0 3 [
+   [r_library_codec_load s p nil 0 - -] [r_l_in s [select [eq op 0] 'find_byte' [select [eq op 1] 'rfind_byte' 'count_byte']] 'puu8' p r_none r_none 255 0 0 0 0]
+   [r_library_range_expect s 'su' 0 [select [eq op 2] 0 r_none] 0 nil 0 0 0]
+   [r_l_in s [select [eq op 0] 'find_byte' [select [eq op 1] 'rfind_byte' 'count_byte']] 'puu8' p [sub r_none 1] r_none 255 0 0 0 0] [r_library_range_expect s 'su' 3 0 0 nil 0 0 0]
+  ]]
+  [for direction 0 2 [
+   [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -] [r_l_in s 'compare_bytes' 'pupu' p [select [eq direction 0] r_none 0] q [select [eq direction 0] 0 r_none] 0 0 0 0]
+   [r_library_range_expect s 'iu' [select [eq direction 0] 1 r_none] 0 0 nil 0 0 0]
+  ]]
+  [put8 input 0 0] [put8 input 1 127] [put8 input 2 128]
+  [for direction 0 2 [
+   [r_library_codec_load s p input 3 + -] [let match [select [eq direction 0] 0 2]] [r_library_range_grant s p match [add match 1] + -]
+   [for at 0 3 [[if [ne at match] [[put8 [getm [r_l_region s p] 1] [add at 8] 0]]]]]
+   [r_l_in s [select [eq direction 0] 'find_byte' 'rfind_byte'] 'puu8' p 3 0 [get8 input match] 0 0 0 0]
+   [r_library_range_expect s 'su' 0 match 0 nil 0 0 0]
+  ]]
+  [for op 0 3 [
+   [r_library_codec_load s p input 3 + -] [put8 [getm [r_l_region s p] 1] [select [eq op 1] 8 10] 0]
+   [r_l_in s [select [eq op 0] 'find_byte' [select [eq op 1] 'rfind_byte' 'count_byte']] 'puu8' p 3 0 1 0 0 0 0] [r_library_range_fault s]
+  ]]
+  [for op 0 4 [[for scenario 0 [select [eq op 3] 6 3] [
+   [r_library_codec_load s p input 3 + -] [r_library_codec_load s q input 3 + -]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[put8 [getm [r_l_region s p] 1] [select [eq op 1] 10 8] 0]]] [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]]
+   [if [eq scenario 3] [[r_l_access s q - -]]] [if [eq scenario 4] [[put8 [getm [r_l_region s q] 1] 8 0]]] [if [eq scenario 5] [[r_library_range_grant s q 0 0 + -]]]
+   [if [eq op 3] [[r_l_in s 'compare_bytes' 'pupu' p 3 q 3 0 0 0 0]] [[r_l_in s [select [eq op 0] 'find_byte' [select [eq op 1] 'rfind_byte' 'count_byte']] 'puu8' p 3 0 128 0 0 0 0]]]
+   [r_library_range_fault s]
+  ]]]] [ret]
+ ]]
+ [fn r_library_range_reduce_in v [s:m op p capacity n start step] [
+  [if [eq op 0] [[r_l_in s 'checked_sum_u64' 'puu' p capacity n 0 0 0 0 0]]]
+  [if [eq op 1] [[r_l_in s 'prefix_sum_u64' 'puu' p capacity n 0 0 0 0 0]]]
+  [if [eq op 2] [[r_l_in s 'difference_u64' 'puu' p capacity n 0 0 0 0 0]]]
+  [if [eq op 3] [[r_l_in s 'minmax_index_u64' 'puu' p capacity n 0 0 0 0 0]]]
+  [if [eq op 4] [[r_l_in s 'iota_u64' 'puuuu' p capacity n start step 0 0 0]]]
+  [ret]
+ ]]
+ [fn r_library_range_reduce_case v [s:m p model:m expected:m n] [
+  [let total 0] [let overflow -] [let descending -] [let minimum 0] [let maximum 0]
+  [for at 0 n [
+   [let value [r_l_at model at]]
+   [if [not overflow] [[if [gt value [sub r_none total]] [[set overflow +]] [[set total [add total value]] [put64 expected [mul at 8] total]]]]]
+   [if [gt at 0] [[if [lt value [r_l_at model [sub at 1]]] [[set descending +]]]]]
+   [if [lt value [r_l_at model minimum]] [[set minimum at]]] [if [gt value [r_l_at model maximum]] [[set maximum at]]]
+  ]]
+  [r_a_load s p model n] [r_l_access s p [ne n 0] -] [r_library_range_reduce_in s 0 p 65 n 0 0] [r_library_range_expect s 'su' [select overflow 4 0] [select overflow 0 total] 0 nil 0 0 0]
+  [r_a_load s p model n] [r_l_access s p [ne n 0] [both [not overflow] [ne n 0]]] [r_library_range_reduce_in s 1 p 65 n 0 0]
+  [r_library_range_expect s 'su' [select overflow 4 0] [select overflow 0 total] 0 [select overflow nil expected] p 0 [mul n 8]]
+  [if [not overflow] [[r_library_range_reduce_in s 2 p 65 n 0 0] [r_library_range_expect s 's' 0 0 0 model p 0 [mul n 8]]]]
+  [for at 0 n [[put64 expected [mul at 8] [select [eq at 0] [r_l_at model at] [select descending 0 [sub [r_l_at model at] [r_l_at model [sub at 1]]]]]]]]
+  [r_a_load s p model n] [r_l_access s p [ne n 0] [both [not descending] [ne n 0]]] [r_library_range_reduce_in s 2 p 65 n 0 0]
+  [r_library_range_expect s 's' [select descending 4 0] 0 0 [select descending nil expected] p 0 [mul n 8]]
+  [if [not descending] [[r_library_range_reduce_in s 1 p 65 n 0 0] [r_library_range_expect s 'su' 0 [select [eq n 0] 0 [r_l_at model [sub n 1]]] 0 model p 0 [mul n 8]]]]
+  [r_a_load s p model n] [r_l_access s p [ne n 0] -] [r_library_range_reduce_in s 3 p 65 n 0 0] [r_library_range_expect s 'suu' [select [eq n 0] 1 0] minimum maximum nil 0 0 0] [ret]
+ ]]
+ [fn r_library_range_iota v [s:m p model:m expected:m n start step] [
+  [let value start] [let overflow -]
+  [for at 0 n [
+   [if [not overflow] [
+    [put64 expected [mul at 8] value]
+    [if [lt [add at 1] n] [[if [gt step [sub r_none value]] [[set overflow +]] [[set value [add value step]]]]]]
+   ]]
+  ]]
+  [r_a_load s p model n] [r_l_access s p - [both [not overflow] [ne n 0]]]
+  [for at 8 [add 8 [mul n 8]] [[put8 [getm [r_l_region s p] 1] at 0]]]
+  [r_library_range_reduce_in s 4 p 65 n start step] [r_library_range_expect s 's' [select overflow 4 0] 0 0 [select overflow nil expected] p 0 [mul n 8]]
+  [r_l_need s [eq [get64 [getm s 3] 32] 0] 0 'iota read its caller output'] [ret]
+ ]]
+ [fn r_library_range_reduce v [s:m p model:m expected:m] [
+  [let combinations 1]
+  [for n 0 5 [[for code 0 combinations [[r_a_code model n code] [r_library_range_reduce_case s p model expected n]]] [set combinations [mul combinations 4]]]]
+  [for pattern 0 5 [
+   [for at 0 65 [[put64 model [mul at 8] [select [eq pattern 0] at [select [eq pattern 1] [select [eq at 64] r_none 0] [select [eq pattern 2] [select [eq at 64] r_none 1] [select [eq pattern 3] [select [eq at 0] r_none 0] [select [eq at 64] 0 at]]]]]]]]
+   [r_library_range_reduce_case s p model expected 65]
+  ]]
+  [let edges [r_l_list [getm [getm s 0] 0] '!1 [0 1 2 9223372036854775807 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [for n 0 6 [[for a 0 7 [[for b 0 7 [[r_library_range_iota s p model expected n [r_l_at edges a] [r_l_at edges b]]]]]]]]
+  [r_library_range_iota s p model expected 65 0 1] [r_library_range_iota s p model expected 65 [sub r_none 64] 1] [r_library_range_iota s p model expected 65 [sub r_none 63] 1] [drop edges]
+  [for op 0 5 [[for scenario 0 5 [
+   [r_a_load s p model 0] [r_l_access s p - -]
+   [let capacity [select [eq scenario 0] 0 [select [eq scenario 1] 2 [select [eq scenario 2] 0x2000000000000000 [select [eq scenario 3] 0x1fffffffffffffff r_none]]]]]
+   [let n [select [eq scenario 0] 1 [select [eq scenario 1] 3 [select [eq scenario 4] r_none 0]]]] [let status [select [eq scenario 3] [select [eq op 3] 1 0] 3]]
+   [r_library_range_reduce_in s op p capacity n r_none r_none] [r_library_range_expect s [select [eq op 3] 'suu' [select [lt op 2] 'su' 's']] status 0 0 nil 0 0 0]
+   [r_l_need s [eq [get64 [getm s 3] 32] 0] 0 'reduction metadata/empty path accessed caller memory']
+  ]]]]
+  [put64 model 0 1] [put64 model 8 2]
+  [for op 0 5 [[for scenario 0 [select [eq op 4] 3 [select [either [eq op 1] [eq op 2]] 5 4]] [
+   [r_a_load s p model 2]
+   [if [eq op 4] [
+    [if [eq scenario 0] [[r_l_access s p + -]]] [if [eq scenario 1] [[r_a_extent s p 1]]]
+   ] [
+    [if [eq scenario 0] [[r_l_access s p - +]]] [if [eq scenario 1] [[put8 [getm [r_l_region s p] 1] 8 0]]]
+    [if [eq scenario 2] [[r_a_extent s p 1]]] [if [eq scenario 4] [[r_l_access s p + -]]]
+   ]]
+   [r_library_range_reduce_in s op p 2 2 1 1] [if [eq scenario [select [eq op 4] 2 3]] [[put64 [getm s 4] 0 9]]] [r_library_range_fault s]
+  ]]]] [ret]
+ ]]
+ [fn r_library_ranges v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/views.trame\' \'memory/bytes.trame\' \'bytes/search.trame\' \'algorithms/reduce.trame\']']] [r_a_standalone owner] [putm owner 5 [r_alloc c 8]]
+  [let views [r_l_session owner 'algorithms/views.trame']] [let bytes [r_l_session owner 'memory/bytes.trame']] [let search [r_l_session owner 'bytes/search.trame']] [let reduce [r_l_session owner 'algorithms/reduce.trame']]
+  [let p [r_l_words bytes 16 + 0]] [let q [r_l_words bytes 16 + 0]] [let a [r_l_words search 16 + 0]] [let b [r_l_words search 16 + 0]] [let r [r_l_words reduce 65 + 0]]
+  [let input [r_alloc c 520]] [let source [r_alloc c 128]] [let expected [r_alloc c 520]]
+  [r_library_range_views views] [r_library_range_bytes bytes p q input source expected] [r_library_range_search search a b input source] [r_library_range_reduce reduce r input expected]
+  [let totals [getm owner 3]] [r_write_text c 1 'range-controls completed-source-calls '] [r_write_nat c 1 [get64 totals 8]] [r_write_text c 1 ' source-ticks '] [r_write_nat c 1 [get64 totals 0]] [r_write_text c 1 ' expected-memory-faults '] [r_write_nat c 1 [get64 [getm owner 5] 0]]
+  [r_write_text c 1 ' conditionals '] [r_write_nat c 1 [get64 totals 16]] [r_write_text c 1 ' observed-outcomes '] [r_write_nat c 1 [get64 totals 24]] [r_write_text c 1 ' source-binding '] [r_write_text c 1 [getm owner 4]] [r_write_text c 1 '\n']
+  [for index 0 4 [[r_write_text c 1 [getm [r_refvec_get c [getm owner 1] index] 0]] [r_a_missing owner index] [r_write_text c 1 '\n']]]
+  [r_write_text c 1 'outcomes exclude faulting calls, missing outcomes are not waived; development controls, not proof or release approval\n']
+  [drop input] [drop source] [drop expected] [r_l_drop views] [r_l_drop bytes] [r_l_drop search] [r_l_drop reduce] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
  [fn main u64 [] [
   [if [ne [os_argc] 3] [[return 4]]] [let c [r_context 1]] [let command [os_arg 1]] [let caught [r_refs c 1]]
   [if [r_bytes_equal command 'library-suite'] [[let report [attempt [r_original_libraries c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[r_library_report_drop report]]]] [
    [if [r_bytes_equal command 'library-memory'] [[let owner [attempt [r_library_inputs c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[attempt [r_library_memory_controls owner] caught] [r_library_inputs_drop owner]]]] [
-    [if [r_bytes_equal command 'library-algorithms'] [[attempt [r_library_algorithms c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-codecs'] [[attempt [r_library_codecs c [os_arg 2]] caught]] [[drop caught] [return 4]]]]]
+    [if [r_bytes_equal command 'library-algorithms'] [[attempt [r_library_algorithms c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-codecs'] [[attempt [r_library_codecs c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-ranges'] [[attempt [r_library_ranges c [os_arg 2]] caught]] [[drop caught] [return 4]]]]]]]
    ]]
   ]]
-  [if [ne [getm caught 0] nil] [[r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [if [either [r_bytes_equal command 'library-algorithms'] [r_bytes_equal command 'library-codecs']] [[let fields [getm [getm caught 0] 0]] [r_write_text c 2 ' call '] [r_write_nat c 2 [get64 fields 8]] [r_write_text c 2 ' offset '] [r_write_nat c 2 [get64 fields 16]]]] [r_write_text c 2 '\n'] [drop caught] [return 1]]]
+  [if [ne [getm caught 0] nil] [[r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [if [either [r_bytes_equal command 'library-algorithms'] [either [r_bytes_equal command 'library-codecs'] [r_bytes_equal command 'library-ranges']]] [[let fields [getm [getm caught 0] 0]] [r_write_text c 2 ' call '] [r_write_nat c 2 [get64 fields 8]] [r_write_text c 2 ' offset '] [r_write_nat c 2 [get64 fields 16]]]] [r_write_text c 2 '\n'] [drop caught] [return 1]]]
   [r_write_text c 1 command] [r_write_text c 1 ' passed; development only\n'] [drop caught] [return [select [eq [os_flush 1] 0] 0 6]]
  ]]
 ])
