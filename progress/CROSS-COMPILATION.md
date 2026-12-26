@@ -1,6 +1,6 @@
 # Cross-compilation for tramec
 
-**Design proposal 2 · producer baseline [0508d56](https://github.com/Ryd-rb/Trame/tree/0508d56fd09ea6967264a962400439b776f1d810) · no change to accepted profiles or release authority.**
+**Design proposal 3 · producer baseline [0508d56](https://github.com/Ryd-rb/Trame/tree/0508d56fd09ea6967264a962400439b776f1d810) · no change to accepted profiles or release authority.**
 
 Build a Linux x86-64 executable on the existing Windows x64 development host.
 Then build the same program for Linux AArch64. The first port tests whether
@@ -18,7 +18,8 @@ status by itself proves correct translation.
 [verification strategy](#verification-strategy-per-target) with the x64
 port, reuse it for ARM64, and require it for every new profile or feature.
 Missing hardware need not block compiler work. Missing evidence always
-blocks the claim that needs it.
+blocks the claim that needs it. Use the [batch workflow](#9-fast-batch-workflow)
+for every iteration; it preserves the checks in sections 7 and 8.
 
 This is a product roadmap, not a replacement for the [milestone order](../design/implementation.md),
 [target contract](../design/spec/06-targets.md) or [package protocol](../design/spec/18-packages.md).
@@ -726,18 +727,141 @@ the tested revision, outstanding gates, concrete next action and evidence
 locations. A missing tool, independently supplied pin, owner or runner is
 a specific blocker, not permission to bypass a gate.
 
+## 9. Fast batch workflow
+
+Optimize **time to an independently checked change**, not the number of
+workers or the time to the first successful build. Use the existing
+Trame campaign. The cross-target group is work to implement in A, not an
+existing command. Do not start a parallel build system or a second ledger.
+
+### Start or resume once
+
+1. Compare the recorded base, current Git state, owner, journal, reservations
+   and running jobs. Rejoin owned work before scheduling anything again.
+   Never write into a live session. An isolated checkout protects files,
+   not ownership or the machine's memory budget. Confirm any overlapping
+   handoff before touching shared files. Reuse unchanged reading and
+   decisions; on resume inspect changed inputs, failures and the next step.
+2. Locate the externally bound startup and driver together, authorized
+   `session` and `project` tools, original vocabulary, Git history, DLLs and
+   validator per [reconstruction](../bootstrap/verify/README.md). Use exact
+   executable paths, not shell aliases. A new worktree does not inherit
+   ignored tools. Pass the approved vocabulary path explicitly. Never run
+   an arbitrary binary found by search or derive trust from a local digest.
+3. Check independent ownership and runner availability **once per changed
+   environment**. Defer guest boot until an admitted case needs it. A needs
+   no emulator to design or emit; Linux execution needs an authorized Linux
+   evaluator. B can add explicit QEMU user mode inside Linux before a
+   full guest is available. Do not block either emitter on later platforms.
+   Report a missing prerequisite once with its impact and resumption trigger.
+
+### Design, implement and challenge one change
+
+Keep a short change map in the task's existing evidence: changed contract
+field → source and consumers → emitted product → checks invalidated. For
+new profiles review the operation matrix, product membership, original
+bindings, independent interface and runner observations together **before**
+editing shared dispatch. For extensions, review just the changed contract
+and affected callers. Resolve routine decisions in place, not in new plans.
+
+Implement the narrow end-to-end change and its tests together. Reuse the
+common cases, driver and receipt comparison from A. Add target-specific
+cases only where behavior, an ABI or a failure mode differs. Do not copy
+backends to make a one-off demo. Keep required legacy cases intact.
+
+Use two short adversarial passes, not repeated whole-tree reviews:
+
+- **Interface pass:** try to break the proposed change with a wrong profile,
+  stale source, unsupported opcode, hidden Windows dependency or missing
+  capability. Settle the boundary before it has many callers.
+- **Pre-freeze pass:** trace one positive subject and one deliberate refusal
+  through the actual diff, including embedded inputs, replays and receipt
+  collection. Look for an untested consumer, silent skip or false PASS.
+  Batch corrections. Revisit only changed assumptions and unresolved issues.
+
+The lead can do both passes. If authorized, use at most one read-only
+helper at a time for a specific risk, with a focused diff and relevant
+contracts. No helper on the critical path for routine decisions. This is
+development review, never a substitute for independent checking.
+
+### Freeze once and schedule by dependency
+
+Review producer lists and refresh affected bindings together, then freeze
+the whole [selected input set](../bootstrap/verify/inputs.trame), including
+recursive selections. New files under selected directories can invalidate
+a run. Do not edit frozen files, refresh pins, switch revisions or clean
+outputs while jobs are active. Review diagnostics and unaffected contracts
+read-only while checks run. Record failures as they arrive; join every job.
+
+| Stage | Fast path without dropping obligations |
+|---|---|
+| Reconstruction | Use one fresh campaign for the integrated inputs, not one per opcode, case, runner or ISA. Choose `All` **or** the documented stages, not both for the same evidence. Use staged execution for diagnosis and distinct capacity caps. |
+| Prepare → Recovery / Controls | Prepare once. Respect the [driver's](../tools/verify.trame) bounded overlap, serial compiler generations and single-writer rules. Do not launch competing top-level campaigns to force concurrency. |
+| Programs | After checked generations, stage originals once. In the new private group put C18, C03 and the C04/C05 status collision early to expose dispatch, binding and semantic breaks. Run every other required case, including C09 and C13–C17. Independent failures must not hide one another. |
+| Per subject | Keep build, original binding, independent checks and replay together. Build once per distinct frozen subject **per required route**, then share the sealed read-only payload across eligible runner rows. Never merge independent generations, repeats, source controls or replay obligations. |
+| Runner work | Group by identical pinned environment. Amortize emulator/VM startup only with proven reset between cases. Each case gets fresh state, private paths, limits, exact identity and a separate receipt. Otherwise use a fresh evaluator. Keep external candidate execution outside the checker. |
+| Final | Validate the entire expected inventory and receipts. Install only after all prerequisites pass. Preserve final replay, transition checks and separately authorized device gates. Isolate performance runs from checks and builds. |
+
+Use [existing capacity limits](../bootstrap/verify/schedule.trame), not
+CPU count alone. Read current physical and commit headroom and the driver's
+actual width. `All` caps at four jobs. Standalone `Programs` permits eight
+but also limits by half the logical CPUs and 768 MiB per worker after a
+1.5 GiB reserve. Two Programs workers need at least 3 GiB available;
+two reconstruction workers need 7 GiB physical, two tool builds about
+7.9 GiB. These are scheduling thresholds, not guarantees. Account for
+VMs and other sessions in the same budget. Under pressure serialize heavy
+jobs or defer them if even one cannot safely fit. Preserve mandatory
+single-thread runs. No nested independent pools multiplying the cap.
+
+### Retry the cause, not the whole queue
+
+| Finding | Next action |
+|---|---|
+| Emitter, compiler list, shared runtime or bootstrap changed | Recompute affected bindings and rebuild the changed chain, generated products and consumers in a fresh session. Never carry old generation verdicts forward. |
+| Test, adapter or campaign changed | Check actual selections and embeddings. Rerun affected configurations and dependents. A test file in the frozen selection is a changed input, not a free retry. |
+| Runner unavailable or interrupted | Keep the row pending. When available, revalidate eligibility, original subject and environment before a fresh isolated attempt. Do not rebuild an unchanged candidate just because a guest was unavailable, unless a required fresh check or missing evidence demands it. |
+| Mismatch or unexpected acceptance | Preserve the first divergence, original input and failed receipt. Separate producer, binding, checker, runner and comparison faults. Diagnose with evidence; batch independent fixes before refreezing. No retry-until-green. |
+| Unchanged retained evidence | Use [Recheck](../DEVELOPMENT.md#rechecking-an-unchanged-recovery) with exactly one externally retained recovery or Programs pin, matching scope, checkout, tools, session and intact outputs. Not an execution or a substitute for a required fresh campaign. |
+
+Before cleanup retain required evidence and note which reuse expires when
+paths or build outputs disappear. Do not retain regenerable outputs just
+to enable a cache hit. If identity or completeness is uncertain, recheck
+from the earliest affected dependency. Never manufacture a pass marker.
+
+At each batch boundary derive wall time, queue delay, longest dependent
+chain, actual concurrency, first actionable failure and repeated work
+where supported by existing stage/job records. Mark unavailable quantities
+explicitly; without a ready timestamp do not infer queue delay from launch
+time. Never sum overlapping durations as wall time. Compare like-for-like
+frozen workloads. Optimize the largest measured
+avoidable delay next; require profiler/debugger evidence for uncertain
+runtime changes. Record the result or regression, not a predicted speedup.
+Checkpoint only the current base, owner, remaining gates, evidence links
+and next concrete action under the existing retention rules.
+
 ## Persistent session prompt
 
 ```text
 Resume in the Trame repository root. Implement progress/CROSS-COMPILATION.md
-proposal 2, starting with the first unfinished authorized batch. This is
+proposal 3, starting with the first unfinished authorized batch. This is
 an implementation request, not another design review.
 First read AGENTS.md, AGENTS.override.md, START_HERE.md and DEVELOPMENT.md.
-Read the proposal in full. Use current Trame coordination tools and the
+Read the proposal in full on entry. Use current Trame coordination tools and the
 journal. Check local and upstream revisions, active writers, reservations,
 dependencies, trusted tools and available runners. Isolate work and resolve
 ownership before editing. Preserve unrelated work, frozen design, old
 profiles, Windows behavior, WinBuildV1, replay and review authority.
+
+Use section 9 for every batch. Resume from verified evidence rather than
+replanning. Map changed inputs to consumers once. Challenge the interface
+early and the integrated diff before freeze. Separate development review
+from formal independence. Implement all related changes and tests together.
+Use one admitted compiler chain per frozen input set, the existing bounded
+scheduler and explicit runner adapters. Prioritize likely integration
+failures, then complete every required check. Do not duplicate cold builds
+per target, start competing campaigns or infer capacity from cores alone.
+Reuse evidence only where explicitly permitted. Measure critical-path time
+and repeated work; optimize observed delays, never by dropping guarantees.
 
 For A, trace the ordered halve + choose case from command and descriptor
 through native lowering, packaging, check and replay. Implement a Trame-only
