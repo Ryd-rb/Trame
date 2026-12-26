@@ -1,0 +1,191 @@
+!s2 (name RecoveryLibraryHttpControls decls [
+ [fn r_hx_zero v [model:m status read_end] [[for at 0 6 [[put64 model [mul at 8] 0]]] [put64 model 0 status] [put64 model 40 read_end] [ret]]]
+ [fn r_hx_white b [byte] [[return [either [eq byte 32] [eq byte 9]]]]]
+ [fn r_hx_token b [byte] [
+  [if [either [either [both [ge byte 48] [le byte 57]] [both [ge byte 65] [le byte 90]]] [both [ge byte 97] [le byte 122]]] [[return +]]]
+  [if [either [eq byte 39] [eq byte 96]] [[return +]]]
+  [let punct '!#$%&*+-.^_|~'] [for at 0 [len punct] [[if [eq byte [get8 punct at]] [[return +]]]]] [return -]
+ ]]
+ [fn r_hx_line v [input:m n i limit line:m] [
+  [r_hx_zero line 3 i] [if [either [gt i n] [gt i limit]] [[ret]]] [let at i]
+  [while + [
+   [if [eq at limit] [[put64 line 0 5] [ret]]] [if [eq at n] [[put64 line 0 1] [ret]]]
+   [let byte [get8 input at]] [set at [add at 1]] [put64 line 40 at]
+   [if [eq byte 13] [
+    [if [eq at limit] [[put64 line 0 5] [ret]]] [if [eq at n] [[put64 line 0 1] [ret]]]
+    [let next [get8 input at]] [set at [add at 1]] [put64 line 40 at]
+    [if [ne next 10] [[put64 line 0 4] [ret]]]
+    [put64 line 0 0] [put64 line 8 [sub at 2]] [put64 line 16 at] [ret]
+   ]]
+   [if [either [both [lt byte 32] [ne byte 9]] [gt byte 126]] [[put64 line 0 4] [ret]]]
+  ]] [ret]
+ ]]
+ [fn r_hx_request_line v [input:m n i limit line:m model:m] [
+  [r_hx_line input n i limit line] [r_hx_zero model [get64 line 0] [get64 line 40]] [if [ne [get64 line 0] 0] [[ret]]]
+  [put64 model 0 4] [let cr [get64 line 8]] [let at i]
+  [while [both [lt at cr] [r_hx_token [get8 input at]]] [[set at [add at 1]]]]
+  [if [either [eq at i] [either [eq at cr] [ne [get8 input at] 32]]] [[ret]]] [let method_end at]
+  [set at [add at 1]] [let target at]
+  [while [both [lt at cr] [both [ge [get8 input at] 33] [le [get8 input at] 126]]] [[set at [add at 1]]]]
+  [if [either [eq at target] [either [eq at cr] [ne [get8 input at] 32]]] [[ret]]] [let target_end at]
+  [set at [add at 1]] [if [ne [sub cr at] 8] [[ret]]]
+  [for byte 0 8 [[if [ne [get8 input [add at byte]] [get8 'HTTP/1.1' byte]] [[ret]]]]]
+  [put64 model 0 0] [put64 model 8 method_end] [put64 model 16 target_end] [put64 model 24 [get64 line 16]] [ret]
+ ]]
+ [fn r_hx_field v [input:m n i limit line:m model:m] [
+  [r_hx_line input n i limit line] [r_hx_zero model [get64 line 0] [get64 line 40]] [if [ne [get64 line 0] 0] [[ret]]]
+  [let cr [get64 line 8]]
+  [if [eq i cr] [[put64 model 8 i] [put64 model 16 i] [put64 model 24 i] [put64 model 32 [get64 line 16]] [ret]]]
+  [put64 model 0 4] [let at i]
+  [while [both [lt at cr] [r_hx_token [get8 input at]]] [[set at [add at 1]]]]
+  [if [either [eq at i] [either [eq at cr] [ne [get8 input at] 58]]] [[ret]]]
+  [let name_end at] [set at [add at 1]]
+  [while [both [lt at cr] [r_hx_white [get8 input at]]] [[set at [add at 1]]]]
+  [let end cr] [while [both [gt end at] [r_hx_white [get8 input [sub end 1]]]] [[set end [sub end 1]]]]
+  [put64 model 0 0] [put64 model 8 name_end] [put64 model 16 at] [put64 model 24 end] [put64 model 32 [get64 line 16]] [ret]
+ ]]
+ [fn r_hx_name b [input:m first end name:m] [
+  [if [ne [sub end first] [len name]] [[return -]]]
+  [for at 0 [len name] [
+   [let byte [get8 input [add first at]]] [if [both [ge byte 65] [le byte 90]] [[set byte [add byte 32]]]]
+   [if [ne byte [get8 name at]] [[return -]]]
+  ]] [return +]
+ ]]
+ [fn r_hx_head v [input:m n i limit fields bytes full:b line:m field:m model:m] [
+  [r_hx_request_line input n i limit line model] [if [ne [get64 model 0] 0] [[ret]]]
+  [let at [get64 model 24]] [let count 0] [let length 0] [let host -] [let have_length -]
+  [while + [
+   [r_hx_field input n at limit line field] [r_hx_zero model [get64 field 0] [get64 field 40]]
+   [if [ne [get64 field 0] 0] [[ret]]]
+   [let next [get64 field 32]]
+   [if [eq [get64 field 8] at] [
+    [if [not host] [[put64 model 0 4] [ret]]]
+    [if [both full [gt length [sub n next]]] [[put64 model 0 1] [ret]]]
+    [put64 model 8 next] [put64 model 16 [select full [add next length] length]] [put64 model 24 count] [ret]
+   ]]
+   [if [ge count fields] [[put64 model 0 5] [ret]]] [set count [add count 1]]
+   [let begin [get64 field 16]] [let end [get64 field 24]] [let name_end [get64 field 8]]
+   [if [r_hx_name input at name_end 'host'] [
+    [if [either host [eq begin end]] [[put64 model 0 4] [ret]]]
+    [for byte begin end [[if [either [r_hx_white [get8 input byte]] [eq [get8 input byte] 44]] [[put64 model 0 4] [ret]]]]]
+    [set host +]
+   ]]
+   [if [r_hx_name input at name_end 'content-length'] [
+    [if [either have_length [eq begin end]] [[put64 model 0 4] [ret]]]
+    [for byte begin end [
+     [let digit [get8 input byte]]
+     [if [either [lt digit 48] [gt digit 57]] [[put64 model 0 4] [ret]]] [set digit [sub digit 48]]
+     [if [gt length [div [sub r_none digit] 10]] [[put64 model 0 4] [ret]]]
+     [set length [add [mul length 10] digit]]
+    ]]
+    [if [gt length bytes] [[put64 model 0 5] [ret]]] [set have_length +]
+   ]]
+   [if [r_hx_name input at name_end 'transfer-encoding'] [[put64 model 0 6] [ret]]]
+   [set at next]
+  ]] [ret]
+ ]]
+ [fn r_hx_observe v [s:m op model:m] [
+  [let before [r_l_snapshot s]] [r_l_run s]
+  [r_l_tuple s [select [eq op 1] 'suuuu' 'suuu'] [get64 model 0] [get64 model 8] [get64 model 16] [get64 model 24] [select [eq op 1] [get64 model 32] 0] 0]
+  [r_l_need s [eq [get64 [getm s 3] 40] 0] 0 'HTTP framing wrote caller input'] [r_l_unchanged s before] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_hx_case v [s:m p input:m actual n i limit fields bytes op line:m field:m model:m] [
+  [if [eq op 0] [[r_hx_request_line input n i limit line model]] [
+   [if [eq op 1] [[r_hx_field input n i limit line model]] [[r_hx_head input n i limit fields bytes [eq op 3] line field model]]]
+  ]]
+  [let metadata [either [gt i n] [gt i limit]]] [let end [get64 model 40]]
+  [r_library_codec_load s p input actual [both [not metadata] [gt end i]] -]
+  [r_library_range_grant s p [select [both [not metadata] [gt end i]] i 0] [select [both [not metadata] [gt end i]] end 0] [both [not metadata] [gt end i]] -]
+  [if [eq op 0] [[r_l_in s 'http_request_line' 'puuu' p n i limit 0 0 0 0]]]
+  [if [eq op 1] [[r_l_in s 'http_field' 'puuu' p n i limit 0 0 0 0]]]
+  [if [ge op 2] [[r_l_in s [select [eq op 2] 'http_request_head' 'http_request'] 'puuuuu' p n i limit fields bytes 0 0]]]
+  [let caught [r_refs [getm [getm s 0] 0] 1]] [attempt [r_hx_observe s op model] caught]
+  [if [ne [getm caught 0] nil] [[r_library_codec_diagnostic s] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught]
+  [if [either metadata [eq i end]] [[r_t_noaccess s]]] [ret]
+ ]]
+ [fn r_hx_lines v [s:m p input:m line:m field:m model:m] [
+  [let c [getm [getm s 0] 0]] [let vectors [r_parse_data c '!1 [ \'GET / HTTP/1.1\\r\\n\' \'POST /a?b#c HTTP/1.1\\r\\n\' \'M-SEARCH * HTTP/1.1\\r\\n\' \'! / HTTP/1.1\\r\\n\' \'GET / HTTP/1.0\\r\\n\' \'GET / http/1.1\\r\\n\' \'GET / HTTP/1.1x\\r\\n\' \'GET  / HTTP/1.1\\r\\n\' \' GET / HTTP/1.1\\r\\n\' \'GET\\t/ HTTP/1.1\\r\\n\' \'GET  HTTP/1.1\\r\\n\' \'GET /x\\t HTTP/1.1\\r\\n\' \'GET / HTTP/1.1\\n\' \'GET / HTTP/1.1\\rX\' \'\\r\\n\' \'Host: x\\r\\n\' \'hOsT:\\t x \\t\\r\\n\' \'X:\\r\\n\' \'X: \\t \\r\\n\' \'X: a:b:c\\r\\n\' \'X : v\\r\\n\' \':v\\r\\n\' \' X:v\\r\\n\' \'X\\t:v\\r\\n\' \'X:v\\n\' \'X:v\\rX\' \'X:v\\r\' \'X:v\' \'\' ]' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [
+   [let text [r_text vectors [r_child vectors [r_root vectors] vi]]] [let length [len text]] [copy input 3 text 0 length]
+   [for op 0 2 [
+    [for end 3 [add [add length 3] 1] [
+     [r_hx_case s p input [add length 3] end 3 r_none r_none r_none op line field model]
+     [r_hx_case s p input [add length 3] [add length 3] 3 end r_none r_none op line field model]
+    ]]
+    [r_hx_case s p input [add length 3] [add length 3] [add length 4] r_none 0 0 op line field model]
+    [r_hx_case s p input [add length 3] [add length 3] 3 2 0 0 op line field model]
+   ]]
+  ]] [r_parser_drop vectors]
+  [for byte 0 256 [
+   [copy input 0 'X:v\r\n' 0 5] [put8 input 2 byte] [r_hx_case s p input 5 5 0 5 0 0 1 line field model]
+   [copy input 0 'X:v\r\n' 0 5] [put8 input 0 byte] [r_hx_case s p input 5 5 0 5 0 0 1 line field model]
+   [copy input 0 'G / HTTP/1.1\r\n' 0 14] [put8 input 0 byte] [r_hx_case s p input 14 14 0 14 0 0 0 line field model]
+  ]] [ret]
+ ]]
+ [fn r_hx_heads v [s:m p input:m line:m field:m model:m] [
+  [let c [getm [getm s 0] 0]] [let vectors [r_parse_data c '!1 [ \'GET / HTTP/1.1\\r\\nHost:x\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nContent-Length:3\\r\\n\\r\\nabcTAIL\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nContent-Length:0003\\r\\nX-a:b\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x y\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x,y\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nHOST:y\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nContent-Length:\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nContent-Length:+1\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nContent-Length:1,1\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nContent-Length:1 1\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nContent-Length:18446744073709551615\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nContent-Length:18446744073709551616\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nContent-Length:1\\r\\nContent-Length:1\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nTransfer-Encoding:chunked\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nTransfer-Encoding:\\r\\nHost:x\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nBad Field:x\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nX:a\\r\\nHost:x\\r\\n\\r\\n\' \'GET / HTTP/1.1\\r\\nHost:x\\r\\nX:\\t\\r\\n\\r\\nBODY\' ]' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [
+   [let text [r_text vectors [r_child vectors [r_root vectors] vi]]] [let length [len text]] [copy input 3 text 0 length]
+   [for op 2 4 [
+    [r_hx_case s p input [add length 3] [add length 3] 3 r_none r_none r_none op line field model]
+    [for end 3 [add [add length 3] 1] [[r_hx_case s p input [add length 3] end 3 r_none r_none r_none op line field model]]]
+    [for quota 0 4 [[r_hx_case s p input [add length 3] [add length 3] 3 r_none quota r_none op line field model]]]
+    [for bytes 0 5 [[r_hx_case s p input [add length 3] [add length 3] 3 r_none r_none bytes op line field model]]]
+    [r_hx_head input [add length 3] 3 r_none r_none r_none [eq op 3] line field model]
+    [if [eq [get64 model 0] 0] [
+     [let body [get64 model 8]]
+     [r_hx_case s p input [add length 3] [add length 3] 3 body r_none r_none op line field model]
+     [r_hx_case s p input [add length 3] [add length 3] 3 [sub body 1] r_none r_none op line field model]
+    ]]
+   ]]
+  ]] [r_parser_drop vectors]
+  [let huge 'GET / HTTP/1.1\r\nHost:x\r\nContent-Length:18446744073709551615\r\n\r\n'] [copy input 0 huge 0 [len huge]]
+  [r_hx_case s p input [len huge] r_none 0 r_none r_none r_none 2 line field model]
+  [r_hx_case s p input [len huge] r_none 0 r_none r_none r_none 3 line field model] [ret]
+ ]]
+ [fn r_hx_edges v [s:m p input:m line:m field:m model:m] [
+  [let c [getm [getm s 0] 0]] [let vectors [r_parse_data c '!1 [\'A\\r\\n\' \'GET\\r\\n\' \'Host\\r\\n\' \'GET /HTTP/1.1\\r\\n\' \'GET / \\r\\n\' \'GET/\\r\\n\' \'A:\\r\\n\' \'A / HTTP/1.1\\r\\n\']' 0]]
+  [for vi 0 [r_node_get vectors [r_root vectors] 48] [
+   [let text [r_text vectors [r_child vectors [r_root vectors] vi]]] [let n [len text]] [copy input 0 text 0 n]
+   [for op 0 2 [
+    [r_hx_case s p input n n 0 r_none r_none r_none op line field model]
+    [for stop 0 [add n 1] [[r_hx_case s p input n stop 0 n r_none r_none op line field model]]]
+   ]]
+  ]] [r_parser_drop vectors] [ret]
+ ]]
+ [fn r_hx_metadata v [s:m p input:m line:m field:m model:m] [
+  [for op 0 4 [
+   [r_hx_case s p input 0 r_none r_none r_none 0 0 op line field model]
+   [r_hx_case s p input 0 r_none r_none [sub r_none 1] r_none r_none op line field model]
+   [r_hx_case s p input 0 7 7 r_none r_none r_none op line field model]
+   [r_hx_case s p input 0 0 0 0 0 0 op line field model]
+   [r_hx_case s p input 0 0 1 r_none r_none r_none op line field model]
+  ]] [ret]
+ ]]
+ [fn r_hx_model_controls v [c:m input:m line:m field:m model:m] [
+  [let request 'GET / HTTP/1.1\r\nHost:x\r\nContent-Length:3\r\n\r\nabc'] [copy input 0 request 0 [len request]]
+  [r_hx_head input [len request] 0 r_none 2 3 - line field model]
+  [r_need c [both [eq [get64 model 0] 0] [both [eq [get64 model 16] 3] [both [eq [get64 model 24] 2] [eq [get64 model 8] [sub [len request] 3]]]]] r_internal 0 0 'independent HTTP head anchor differs']
+  [r_hx_head input [sub [len request] 1] 0 r_none 2 3 + line field model]
+  [r_need c [both [eq [get64 model 0] 1] [both [eq [get64 model 8] 0] [eq [get64 model 16] 0]]] r_internal 0 0 'independent HTTP incomplete-body refusal anchor differs']
+  [r_hx_line input 0 0 0 line] [r_need c [eq [get64 line 0] 5] r_internal 0 0 'independent HTTP quota-before-availability anchor differs'] [ret]
+ ]]
+ [fn r_hx_faults v [s:m p input:m] [
+  [copy input 0 'GET / HTTP/1.1\r\nHost:x\r\n\r\n' 0 26]
+  [for op 0 4 [[for mode 0 3 [
+   [r_library_codec_load s p input 26 + -]
+   [if [eq mode 0] [[r_l_access s p - -]]] [if [eq mode 1] [[put8 [getm [r_l_region s p] 1] 8 0]]] [if [eq mode 2] [[r_library_range_grant s p 0 0 + -]]]
+   [if [eq op 0] [[r_l_in s 'http_request_line' 'puuu' p 26 0 26 0 0 0 0]]]
+   [if [eq op 1] [[r_l_in s 'http_field' 'puuu' p 26 0 26 0 0 0 0]]]
+   [if [ge op 2] [[r_l_in s [select [eq op 2] 'http_request_head' 'http_request'] 'puuuuu' p 26 0 26 3 3 0 0]]]
+   [r_library_range_fault s]
+  ]]]] [ret]
+ ]]
+ [fn r_library_http v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'protocol/http.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'protocol/http.trame']] [let p [r_l_words s 256 + 0]]
+  [let input [r_alloc c 2048]] [let line [r_alloc c 48]] [let field [r_alloc c 48]] [let model [r_alloc c 48]]
+  [r_hx_model_controls c input line field model] [r_hx_lines s p input line field model] [r_hx_heads s p input line field model] [r_hx_edges s p input line field model] [r_hx_metadata s p input line field model] [r_hx_faults s p input]
+  [r_t_report owner 'http-controls'] [drop input] [drop line] [drop field] [drop model] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])
