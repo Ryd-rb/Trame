@@ -36,6 +36,70 @@ linker, SDK header or runtime library enters this mapping. `build` and
 product independently. Keep expected hashes outside the installation.
 A match says nothing on its own about the correctness of a translation.
 
+The installed top-level [project compiler](../verify/INSTALLED.md#incremental-project-builds)
+adds a development-only host closure. It uses the system SQLite interface
+in a private local directory. Its two backend programs are fixed by the
+installation, not by requests. The worker verifies their digests on open,
+keeps non-write-shared, non-delete-shared read handles until shutdown and
+checks the volume and file identity at each launch. Each child has its own
+job, logs and scratch directory. The private command context is reclaimed
+between work batches; only byte results cross back to the caller.
+
+The version 3 store is private to the installation pin. The scheduler
+keeps 512 MiB free before reserving work against the smaller of physical
+and commit headroom. It admits at most half the logical processors (one
+minimum), capped at eight jobs and 64 claims per command scope.
+A snapshot of at most 16 KiB reserves 64 MiB. Count the single source or
+the pinned list plus every module occurrence. Each small compile and check
+runs with a 64 MiB Windows Job commit limit, set and read back before
+starting its one process. Larger builds keep the 512 MiB reservation.
+
+Within each class the oldest request goes first. A new group starts with
+the oldest eligible request, then alternates classes when both fit. If
+the normal class cannot fit even on its own, small builds may pass it.
+When a normal build can fit but needs the last small builds to finish,
+admission can pause to leave it room. No slot is freed between compilation
+and checking. Resource limits do not turn refusals into cache hits.
+
+The worker holds an exclusive writer lease, not a transaction, while
+compilation runs. It relinquishes the lease inside the final empty-queue
+transaction so a racing submitter either has a reader or starts one.
+Interrupted attempts are not products. File I/O exit 6 from the native
+compiler permits a fresh attempt, up to three attempts total including
+interrupted claims. Full compilation refusals other than that I/O exit
+are final. A rejected site proposal gets a fresh full build, never a
+retry of the proposal or a waiver of verification. Proposal bytes go
+straight into the new, private attempt directory. A partial write there
+forces a new attempt; a complete write alone never makes a job ready.
+Client-visible publication still requires a checked, non-replacing move.
+
+The worker indexes earlier products by the ordered module paths, not as
+evidence of identity. It binds source identities to the same validated
+member bytes before using them. For small inputs (1 MiB source, 4 MiB per member,
+at most 16 operand edits), it can re-emit one unsigned literal in a
+scalar return, call or binary site. It checks operand layout in TCODE
+and in the mapped native range. If a mapped site carries the supported
+[scalar-tail guard](../../tools/build-delta.trame), the proposer also walks
+its dependent operands in emission order, including forwarded lanes. It updates
+the corresponding immediate there only at the same encoded width.
+The site report counts changed source operands and dependent tail copies
+separately. It updates declarations, map positions,
+partition lengths, linked source and evidence when a literal changes
+length. A different shape, unknown operation or unsupported encoding
+uses a full build. A proposed product is private until a separate,
+unchanged checker reconstructs the complete program from the new input.
+The source-site count describes generation only, not verifier work.
+
+This closure is absent from the protected service client,
+raw compiler, verifier and checked export tool.
+
+Batch commits cover at most 16 snapshots; the group also ends after the
+first request that brings the command heap charge to 2 MiB. No snapshot
+read or child launch holds a write transaction. Each ticket has separate
+cancellation state. After the last cancellation the claim remains pending
+until its worker has joined that attempt, or the next owner recovers it.
+Termination is scoped to the current attempt's child job, never a PID.
+
 A packet occupies the prefix of a zero-filled 512 MiB arena. Its first
 two little-endian u64 words count the modules and select command (0),
 verifier (1) or library (2). The verification-only executable selects
@@ -136,8 +200,11 @@ have no such channel. The compiler checks the module, expression,
 parameter, frame, text, read-only and arena bounds before publication.
 
 [launch.trame](launch.trame) pins the executable by a retained read
-handle, starts it suspended with a restricted environment, passes
-three handles and assigns the job before resuming. Audit runs retain
+handle and starts it suspended with a restricted environment. Both host
+launch paths pass three standard handles and bind the kill-on-close job
+at process creation (Windows 10 or later, process attribute 0x2000d).
+There is no gap between creation and job assignment if a worker dies
+before resuming the child. Failure to attach the job is a launch failure. Audit runs retain
 actual loader events, process lineage, exit status, timeout and
 complete pipe comparison. Only the bound protocol fixture can start
 as a second process under its parent. Device runs admit driver loads.
