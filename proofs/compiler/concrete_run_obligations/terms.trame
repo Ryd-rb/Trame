@@ -1,0 +1,237 @@
+!s2 (name ConcreteRunTerms decls [
+ [fn cr_n u64 [p:m n] [[let t [p27_decimal [getm p 0] n]] [let x [r_p_apply1 p 'n' [r_p_text p t]]] [drop t] [return x]]]
+ [fn cr_get u64 [p:m x i] [[return [r_p_apply2 p 'get' x [r_p_number p i]]]]]
+ [fn cr_eq u64 [p:m a b] [[return [r_p_apply2 p 'eq' a b]]]]
+ [fn cr_not u64 [p:m a] [[return [r_p_apply2 p 'imp' a [r_p_bool p -]]]]]
+ [fn cr_and u64 [p:m a b] [[return [r_p_apply2 p 'and' a b]]]]
+ [fn cr_or u64 [p:m a b] [[return [r_p_apply2 p 'or' a b]]]]
+ [fn cr_same u64 [p:m a b] [[return [cr_and p [r_p_apply2 p 'imp' a b] [r_p_apply2 p 'imp' b a]]]]]
+ [fn cr_ite u64 [p:m b x y] [[return [r_p_apply3 p 'ite' b x y]]]]
+ [fn cr_word u64 [p:m n] [[let t [p27_decimal [getm p 0] n]] [let x [r_p_apply2 p 'word' [r_p_number p 32] [r_p_text p t]]] [drop t] [return x]]]
+ [fn cr_value_sort u64 [p:m] [
+  [let x [r_p_list p]] [r_p_push p x [r_p_text p 'Tuple']] [r_p_push p x [r_p_text p 'Nat']] [r_p_push p x [r_p_apply1 p 'Word' [r_p_number p 32]]] [r_p_push p x [r_p_text p 'Bool']] [return x]
+ ]]
+ [fn cr_bank_sort u64 [p:m] [[return [r_p_apply2 p 'Map' [r_p_text p 'Nat'] [cr_value_sort p]]]]]
+ [fn cr_event_sort u64 [p:m] [
+  [let x [r_p_list p]] [r_p_push p x [r_p_text p 'Tuple']]
+  [r_p_push p x [r_p_text p 'Nat']] [r_p_push p x [r_p_text p 'Nat']] [r_p_push p x [r_p_text p 'Int']]
+  [r_p_push p x [r_p_text p 'Bool']] [r_p_push p x [r_p_text p 'Bool']] [r_p_push p x [r_p_text p 'Nat']] [return x]
+ ]]
+ [fn cr_history_sort u64 [p:m] [[return [r_p_apply2 p 'Map' [r_p_text p 'Nat'] [cr_event_sort p]]]]]
+ [fn cr_state_sort u64 [p:m] [
+  [let x [r_p_list p]] [r_p_push p x [r_p_text p 'Tuple']] [r_p_push p x [r_p_text p 'Nat']] [r_p_push p x [cr_bank_sort p]] [r_p_push p x [cr_history_sort p]]
+  [r_p_push p x [r_p_text p 'Nat']] [r_p_push p x [r_p_text p 'Int']] [for i 0 5 [[r_p_push p x [r_p_text p 'Bool']]]] [return x]
+ ]]
+ [fn cr_domains u64 [p:m states extra:b] [
+  [let d [r_p_list p]] [r_p_push p d [r_p_apply1 p 'Word' [r_p_number p 32]]] [r_p_push p d [cr_bank_sort p]] [r_p_push p d [cr_bank_sort p]]
+  [r_p_push p d [cr_history_sort p]] [r_p_push p d [cr_history_sort p]] [r_p_push p d [r_p_apply2 p 'Map' [r_p_text p 'Nat'] [r_p_text p 'Nat']]] [r_p_push p d [r_p_text p 'Int']]
+  [for i 0 states [[r_p_push p d [cr_state_sort p]]]] [if extra [[r_p_push p d [r_p_text p 'Nat']]]] [return d]
+ ]]
+ [fn cr_val u64 [p:m tag w b] [
+  [let x [r_p_list p]] [r_p_push p x [r_p_text p 'tuple']] [r_p_push p x [cr_n p tag]] [r_p_push p x w] [r_p_push p x b] [return x]
+ ]]
+ [fn cr_state u64 [p:m pc bank history count fuel fault returned stopped output defined] [
+  [let x [r_p_list p]] [r_p_push p x [r_p_text p 'tuple']] [r_p_push p x pc] [r_p_push p x bank] [r_p_push p x history] [r_p_push p x count] [r_p_push p x fuel]
+  [r_p_push p x fault] [r_p_push p x returned] [r_p_push p x stopped] [r_p_push p x output] [r_p_push p x defined] [return x]
+ ]]
+ [fn cr_pc u64 [p:m pilot:m side i] [[return [cr_n p [get64 [getm pilot 2] [add [mul i 32] [mul side 8]]]]]]]
+ [fn cr_ins m [c:m pilot:m side i] [[return [r_refvec_get c [getm pilot side] i]]]]
+ [fn cr_init u64 [p:m pilot:m total side] [
+  [let bank [p27_var p total [add 1 side]]] [let x [p27_var p total 0]]
+  [set bank [r_p_apply3 p 'put' bank [cr_n p 0] [cr_val p 1 x [r_p_bool p -]]]]
+  [for i 1 6 [[set bank [r_p_apply3 p 'put' bank [cr_n p i] [cr_val p 0 [cr_word p 0] [r_p_bool p -]]]]]]
+  [return [cr_state p [cr_pc p pilot side 0] bank [p27_var p total [add 3 side]] [rb_nat p 0] [p27_var p total 6] [r_p_bool p -] [r_p_bool p -] [r_p_bool p -] [r_p_bool p -] [r_p_bool p -]]]
+ ]]
+ [fn cr_arg u64 [p:m bank args:m i] [
+  [let at [mul i 32]] [let code [get64 args at]] [let local [get64 args [add at 8]]]
+  [if [ne local r_none] [[return [cr_get p [r_p_apply2 p 'read' bank [cr_n p local]] [select [eq code 1] 2 1]]]]]
+  [if [eq code 1] [[return [r_p_bool p [ne [get64 args [add at 16]] 0]]]]]
+  [return [cr_word p [get64 args [add at 16]]]]
+ ]]
+ [fn cr_ready u64 [p:m bank args:m] [
+  [let out [r_p_bool p +]] [let left [div [len args] 32]]
+  [while [ne left 0] [
+   [set left [sub left 1]] [let at [mul left 32]] [let local [get64 args [add at 8]]]
+   [if [ne local r_none] [[let tag [select [eq [get64 args at] 1] 2 1]] [set out [cr_and p [cr_eq p [cr_get p [r_p_apply2 p 'read' bank [cr_n p local]] 0] [cr_n p tag]] out]]]]
+  ]] [return out]
+ ]]
+ [fn cr_result u64 [p:m instruction:m bank] [
+  [let op [get64 [getm instruction 0] r_ins_opcode]] [let args [getm instruction 3]] [let a [cr_arg p bank args 0]]
+  [if [eq op 3] [[return a]]]
+  [let b [cr_arg p bank args 1]]
+  [if [eq op 19] [[return [cr_and p a b]]]] [if [eq op 22] [[return [cr_or p a b]]]]
+  [p27_need [getm p 0] [either [eq op 23] [eq op 25]] op 'concrete-run: unsupported scalar transition']
+  [return [r_p_apply2 p [select [eq op 23] 'lt' 'le'] [r_p_apply1 p 'uint' a] [r_p_apply1 p 'uint' b]]]
+ ]]
+ [fn cr_event u64 [p:m op site payload fault returned count] [
+  [let x [r_p_list p]] [r_p_push p x [r_p_text p 'tuple']] [r_p_push p x [cr_n p op]] [r_p_push p x site] [r_p_push p x payload]
+  [r_p_push p x fault] [r_p_push p x returned] [r_p_push p x [r_p_apply1 p 'succ' count]] [return x]
+ ]]
+ [fn cr_terminal u64 [p:m s] [[return [cr_or p [cr_get p s 5] [cr_or p [cr_get p s 6] [cr_get p s 7]]]]]]
+ [fn cr_activated u64 [p:m pilot:m side i s] [
+  [let ins [cr_ins [getm p 0] pilot side i]]
+  [return [cr_and p [cr_not p [cr_terminal p s]] [cr_and p [r_p_apply2 p 'lt' [rb_z p 0] [cr_get p s 4]] [cr_and p [cr_eq p [cr_get p s 0] [cr_pc p pilot side i]] [cr_ready p [cr_get p s 1] [getm ins 3]]]]]]
+ ]]
+ [fn cr_step u64 [p:m pilot:m side i s] [
+  [let ins [cr_ins [getm p 0] pilot side i]] [let meta [getm ins 0]] [let op [get64 meta r_ins_opcode]] [let bank [cr_get p s 1]] [let count [cr_get p s 3]]
+  [let result [cr_result p ins bank]] [let ret [eq op 3]] [let pc [cr_pc p pilot side [select ret i [add i 1]]]]
+  [let updated bank] [if [not ret] [[set updated [r_p_apply3 p 'put' bank [cr_n p [get64 meta r_ins_destination]] [cr_val p 2 [cr_word p 0] result]]]]]
+  [let payload [cr_ite p result [rb_z p 1] [rb_z p 0]]] [let event [cr_event p op [cr_pc p pilot side i] payload [r_p_bool p -] [r_p_bool p ret] count]]
+  [let fuel [r_p_apply2 p 'sub' [cr_get p s 4] [rb_z p 1]]]
+  [let normal [cr_state p pc updated [r_p_apply3 p 'put' [cr_get p s 2] count event] [r_p_apply1 p 'succ' count] fuel [r_p_bool p -] [r_p_bool p ret] [r_p_bool p -] [select ret result [cr_get p s 8]] [select ret [r_p_bool p +] [cr_get p s 9]]]]
+  [let pc_ok [cr_eq p [cr_get p s 0] [cr_pc p pilot side i]]] [let tags [cr_ready p bank [getm ins 3]]]
+  [let bad_payload [cr_ite p pc_ok [r_p_apply1 p 'z' [r_p_text p '-2']] [r_p_apply1 p 'z' [r_p_text p '-1']]]]
+  [let bad_event [cr_event p op [cr_get p s 0] bad_payload [r_p_bool p +] [r_p_bool p -] count]]
+  [let bad [cr_state p [cr_get p s 0] bank [r_p_apply3 p 'put' [cr_get p s 2] count bad_event] [r_p_apply1 p 'succ' count] fuel [r_p_bool p +] [r_p_bool p -] [r_p_bool p -] [cr_get p s 8] [cr_get p s 9]]]
+  [let stopped [cr_state p [cr_get p s 0] bank [cr_get p s 2] count [cr_get p s 4] [cr_get p s 5] [cr_get p s 6] [r_p_bool p +] [cr_get p s 8] [cr_get p s 9]]]
+  [return [cr_ite p [cr_terminal p s] s [cr_ite p [r_p_apply2 p 'lt' [rb_z p 0] [cr_get p s 4]] [cr_ite p [cr_and p pc_ok tags] normal bad] stopped]]]
+ ]]
+ [fn cr_sv u64 [p:m total first side i] [[return [p27_var p total [add first [add [mul side 7] i]]]]]]
+ [fn cr_defs u64 [p:m pilot:m total first] [
+  [let rows [r_p_list p]]
+  [for side 0 2 [
+   [r_p_push p rows [cr_eq p [cr_sv p total first side 0] [cr_init p pilot total side]]]
+   [for i 0 6 [[r_p_push p rows [cr_eq p [cr_sv p total first side [add i 1]] [cr_step p pilot side i [cr_sv p total first side i]]]]]]
+  ]]
+  [return [p27_conjoin p rows 0 14]]
+ ]]
+ [fn cr_predicate u64 [p:m word] [
+  [let x [r_p_apply1 p 'uint' word]]
+  [return [cr_and p [r_p_apply2 p 'le' x [rb_z p 1114111]] [cr_or p [r_p_apply2 p 'lt' x [rb_z p 55296]] [r_p_apply2 p 'lt' [rb_z p 57343] x]]]]
+ ]]
+ [fn cr_map u64 [p:m pilot:m total] [
+  [let out [p27_var p total 5]]
+  [for i 0 6 [[set out [r_p_apply3 p 'put' out [cr_pc p pilot 0 i] [cr_pc p pilot 1 i]]]]]
+  [return out]
+ ]]
+ [fn cr_match u64 [p:m pilot:m total a b] [
+  [let rows [r_p_list p]]
+  [for i 0 6 [[let x [cr_get p a i]] [if [eq i 1] [[set x [r_p_apply2 p 'read' [cr_map p pilot total] x]]]] [r_p_push p rows [cr_eq p x [cr_get p b i]]]]]
+  [return [p27_conjoin p rows 0 6]]
+ ]]
+ [fn cr_remaining u64 [p:m total i] [
+  [let x [p27_var p total 6]] [for j 0 i [[set x [r_p_apply2 p 'sub' x [rb_z p 1]]]]] [return x]
+ ]]
+ [fn cr_witness u64 [i] [
+  [if [eq i 0] [[return 0]]] [if [eq i 1] [[return 55295]]] [if [eq i 2] [[return 55296]]] [if [eq i 3] [[return 57343]]]
+  [if [eq i 4] [[return 57344]]] [if [eq i 5] [[return 1114111]]] [if [eq i 6] [[return 1114112]]] [return 4294967295]
+ ]]
+ [fn cr_expected b [i] [[return [either [lt i 2] [either [eq i 4] [eq i 5]]]]]]
+ [fn cr_emit v [c:m sink:m name:m p:m d h b] [[rb_goal c sink name p d h b] [ret]]]
+ [fn cr_one v [c:m sink:m pilot:m kind i] [
+  [p27_need c [ne kind 10] kind 'concrete-run: duplicate history form is outside the root contract']
+  [let p [r_p_context c]] [let extra [both [ge kind 7] [le kind 10]]] [let states [select [eq kind 0] 0 [select [eq kind 1] 28 14]]]
+  [let d [cr_domains p states extra]] [let total [r_p_count p d]] [let h [r_p_list p]] [let rows [r_p_list p]] [let b 0] [let name '']
+  [if [eq kind 0] [
+   [set b [cr_defs p pilot 21 7]] [for j 0 14 [[set b [r_p_apply2 p 'some' [cr_state_sort p] b]]]] [set name 'run-exists']
+  ] [
+   [r_p_push p h [cr_defs p pilot total 7]]
+   [if [eq kind 1] [
+    [r_p_push p h [cr_defs p pilot total 21]] [for j 0 14 [[r_p_push p rows [cr_eq p [p27_var p total [add 7 j]] [p27_var p total [add 21 j]]]]]] [set name 'run-unique']
+   ] [
+    [if [eq kind 11] [[r_p_push p h [cr_eq p [p27_var p total 6] [rb_z p i]]]] [
+     [r_p_push p h [r_p_apply2 p 'le' [rb_z p 6] [p27_var p total 6]]]
+    ]]
+    [if [eq kind 13] [[r_p_push p h [cr_eq p [p27_var p total 0] [cr_word p [cr_witness i]]]] [r_p_push p h [cr_eq p [p27_var p total 6] [rb_z p 6]]]]]
+    [if [eq kind 2] [
+     [for side 0 2 [
+      [let s [cr_sv p total 7 side i]]
+      [r_p_push p rows [cr_eq p [cr_get p s 0] [cr_pc p pilot side [select [eq i 6] 5 i]]]]
+      [r_p_push p rows [cr_eq p [cr_get p s 3] [rb_nat p i]]] [r_p_push p rows [cr_eq p [cr_get p s 4] [cr_remaining p total i]]]
+      [for field 5 10 [[if [ne field 8] [[r_p_push p rows [cr_eq p [cr_get p s field] [r_p_bool p [both [eq i 6] [either [eq field 6] [eq field 9]]]]]]]]]]
+     ]] [set name [p27_named c 'prefix-' i '']]
+    ]]
+    [if [eq kind 3] [
+     [for side 0 2 [[r_p_push p rows [cr_activated p pilot side i [cr_sv p total 7 side i]]]]]
+     [set name [p27_named c 'ready-' i '']]
+    ]]
+    [if [eq kind 4] [
+     [let a [r_p_apply2 p 'read' [cr_get p [cr_sv p total 7 0 6] 2] [rb_nat p i]]]
+     [let bb [r_p_apply2 p 'read' [cr_get p [cr_sv p total 7 1 6] 2] [rb_nat p i]]]
+     [r_p_push p rows [cr_match p pilot total a bb]]
+     [for side 0 2 [
+      [let s [cr_sv p total 7 side i]] [let ins [cr_ins c pilot side i]] [let r [cr_result p ins [cr_get p s 1]]]
+      [let e [cr_event p [get64 [getm ins 0] r_ins_opcode] [cr_pc p pilot side i] [cr_ite p r [rb_z p 1] [rb_z p 0]] [r_p_bool p -] [r_p_bool p [eq i 5]] [rb_nat p i]]]
+      [r_p_push p rows [cr_eq p [select [eq side 0] a bb] e]]
+     ]] [set name [p27_named c 'event-' i '']]
+    ]]
+    [if [eq kind 5] [
+     [let a [cr_get p [cr_sv p total 7 0 6] 8]] [let bb [cr_get p [cr_sv p total 7 1 6] 8]]
+     [r_p_push p rows [cr_eq p [r_p_apply1 p 'tuple' a] [r_p_apply1 p 'tuple' bb]]]
+     [for side 0 2 [[r_p_push p rows [cr_get p [cr_sv p total 7 side 6] 9]]]] [set name 'ordered-output']
+    ]]
+    [if [eq kind 6] [[r_p_push p rows [cr_same p [cr_get p [cr_sv p total 7 0 6] 8] [cr_predicate p [p27_var p total 0]]]] [set name 'unicode-contract']]]
+    [if extra [
+     [let key [p27_var p total 21]] [let outside [r_p_bool p +]] [let history [ge kind 9]] [let old [either [eq kind 8] [eq kind 10]]]
+     [let first [select [both [not history] [not old]] 1 0]] [let left 6]
+     [while [gt left first] [[set left [sub left 1]] [set outside [cr_and p [cr_not p [cr_eq p key [select history [rb_nat p left] [cr_n p left]]]] outside]]]]
+     [r_p_push p h outside]
+     [for side 0 2 [
+      [let final [cr_sv p total 7 side 6]] [let initial [cr_sv p total 7 side 0]] [let field [select history 2 1]]
+      [let before [select old [p27_var p total [add [select history 3 1] side]] [cr_get p initial field]]]
+      [r_p_push p rows [cr_eq p [r_p_apply2 p 'read' [cr_get p final field] key] [r_p_apply2 p 'read' before key]]]
+     ]]
+     [let labels [r_parse_data c '!1 [bank-initial bank-older history-initial history-older]' 0]]
+     [set name [r_bytes_copy c [r_text labels [r_child labels [r_root labels] [sub kind 7]]] 0 [len [r_text labels [r_child labels [r_root labels] [sub kind 7]]]]]] [r_parser_drop labels]
+    ]]
+    [if [eq kind 11] [
+     [for side 0 2 [
+      [let final [cr_sv p total 7 side 6]] [let prefix [cr_sv p total 7 side i]]
+      [r_p_push p rows [cr_eq p [cr_get p final 0] [cr_pc p pilot side i]]] [r_p_push p rows [cr_eq p [cr_get p final 3] [rb_nat p i]]]
+      [r_p_push p rows [cr_eq p [cr_get p final 4] [rb_z p 0]]]
+      [r_p_push p rows [cr_eq p [cr_get p final 1] [cr_get p prefix 1]]] [r_p_push p rows [cr_eq p [cr_get p final 2] [cr_get p prefix 2]]]
+      [r_p_push p rows [cr_not p [cr_get p final 5]]] [r_p_push p rows [cr_not p [cr_get p final 6]]] [r_p_push p rows [cr_get p final 7]] [r_p_push p rows [cr_not p [cr_get p final 9]]]
+     ]] [set name [p27_named c 'fuel-' i '']]
+    ]]
+    [if [eq kind 12] [
+     [for side 0 2 [[let s [cr_sv p total 7 side 6]] [r_p_push p rows [cr_eq p [cr_step p pilot side 5 s] s]]]] [set name 'returned-freeze']
+    ]]
+    [if [eq kind 13] [
+     [for side 0 2 [[r_p_push p rows [cr_eq p [cr_get p [cr_sv p total 7 side 6] 8] [r_p_bool p [cr_expected i]]]]]] [set name [p27_named c 'witness-run-' i '']]
+    ]]
+   ]]
+  ]]
+  [if [ne [r_p_count p rows] 0] [[set b [p27_conjoin p rows 0 [r_p_count p rows]]]]]
+  [p27_need c [both [ne b 0] [gt [len name] 0]] kind 'concrete-run: unknown root'] [cr_emit c sink name p d h b] [ret]
+ ]]
+ [fn cr_complete v [c:m sink:m pilot:m low:b m] [
+  [let p [r_p_context c]] [let rows [r_p_list p]] [r_p_push p rows [cr_defs p pilot 21 7]] [let horizon [select low m 6]]
+  [for side 0 2 [
+   [let s [cr_sv p 21 7 side 6]]
+   [r_p_push p rows [cr_not p [cr_get p s 5]]] [r_p_push p rows [select low [cr_not p [cr_get p s 6]] [cr_get p s 6]]]
+   [r_p_push p rows [select low [cr_get p s 7] [cr_not p [cr_get p s 7]]]] [r_p_push p rows [select low [cr_not p [cr_get p s 9]] [cr_get p s 9]]]
+   [r_p_push p rows [cr_eq p [cr_get p s 0] [cr_pc p pilot side [select low m 5]]]] [r_p_push p rows [cr_eq p [cr_get p s 3] [rb_nat p horizon]]]
+   [r_p_push p rows [cr_eq p [cr_get p s 4] [select low [rb_z p 0] [cr_remaining p 21 6]]]]
+   [if low [
+    [let prefix [cr_sv p 21 7 side m]] [r_p_push p rows [cr_eq p [cr_get p s 1] [cr_get p prefix 1]]] [r_p_push p rows [cr_eq p [cr_get p s 2] [cr_get p prefix 2]]]
+   ]]
+   [for i 0 horizon [[r_p_push p rows [cr_activated p pilot side i [cr_sv p 21 7 side i]]]]]
+  ]]
+  [for i 0 horizon [
+   [r_p_push p rows [cr_match p pilot 21 [r_p_apply2 p 'read' [cr_get p [cr_sv p 21 7 0 6] 2] [rb_nat p i]] [r_p_apply2 p 'read' [cr_get p [cr_sv p 21 7 1 6] 2] [rb_nat p i]]]]
+  ]]
+  [if [not low] [
+   [let a [cr_get p [cr_sv p 21 7 0 6] 8]] [let bb [cr_get p [cr_sv p 21 7 1 6] 8]]
+   [r_p_push p rows [cr_eq p [r_p_apply1 p 'tuple' a] [r_p_apply1 p 'tuple' bb]]] [r_p_push p rows [cr_same p a [cr_predicate p [p27_var p 21 0]]]]
+  ]]
+  [let b [p27_conjoin p rows 0 [r_p_count p rows]]] [for j 0 14 [[set b [r_p_apply2 p 'some' [cr_state_sort p] b]]]]
+  [let d [cr_domains p 0 -]] [let h [r_p_list p]] [let fuel [p27_var p 7 6]]
+  [r_p_push p h [select low [cr_eq p fuel [rb_z p m]] [r_p_apply2 p 'le' [rb_z p 6] fuel]]]
+  [cr_emit c sink [select low [p27_named c 'fuel-complete-' m ''] 'run-complete'] p d h b] [ret]
+ ]]
+ [fn cr_goal_set m [c:m pilot:m] [
+  [let sink [rb_goal_sink c]] [cr_one c sink pilot 0 0] [cr_one c sink pilot 1 0]
+  [for i 0 7 [[cr_one c sink pilot 2 i]]] [for i 0 6 [[cr_one c sink pilot 3 i]]] [for i 0 6 [[cr_one c sink pilot 4 i]]]
+  [for kind 5 10 [[cr_one c sink pilot kind 0]]] [for i 0 6 [[cr_one c sink pilot 11 i]]] [cr_one c sink pilot 12 0]
+  [for i 0 8 [
+   [let p [r_p_context c]] [let b [cr_predicate p [cr_word p [cr_witness i]]]] [if [not [cr_expected i]] [[set b [cr_not p b]]]]
+   [cr_emit c sink [p27_named c 'witness-predicate-' i ''] p [r_p_list p] [r_p_list p] b]
+  ]]
+  [for i 0 8 [[cr_one c sink pilot 13 i]]]
+  [cr_complete c sink pilot - 0] [for i 0 6 [[cr_complete c sink pilot + i]]]
+  [if [ne [get64 [getm sink 3] 8] 0] [[rb_goal_part_finish c sink]]]
+  [let out [getm sink 0]] [r_buffer_byte c out 93] [let all [r_buffer_finish c out]] [let total [get64 [getm sink 3] 0]]
+  [p27_need c [eq total 56] total 'concrete-run: incomplete mandatory root set'] [rb_join c all [getm sink 2] total]
+  [let result [r_refs c 3]] [putm result 0 all] [putm result 1 [getm sink 2]] [putm result 2 [getm sink 3]] [return result]
+ ]]
+])
