@@ -1,6 +1,6 @@
 # Cross-compilation for tramec
 
-**Design proposal 3 · producer baseline [0508d56](https://github.com/Ryd-rb/Trame/tree/0508d56fd09ea6967264a962400439b776f1d810) · no change to accepted profiles or release authority.**
+**Design proposal 3.1 · producer baseline [0508d56](https://github.com/Ryd-rb/Trame/tree/0508d56fd09ea6967264a962400439b776f1d810) · no change to accepted profiles or release authority.**
 
 Build a Linux x86-64 executable on the existing Windows x64 development host.
 Then build the same program for Linux AArch64. The first port tests whether
@@ -813,6 +813,58 @@ VMs and other sessions in the same budget. Under pressure serialize heavy
 jobs or defer them if even one cannot safely fit. Preserve mandatory
 single-thread runs. No nested independent pools multiplying the cap.
 
+### Optional dedicated verification host
+
+Use this route only with explicit owner authorization for the named host.
+The host-specific launch instruction sets permissions; this repository
+does not. Keep connection details, local paths and inventory private.
+
+1. **Place work by total time.** Keep one source writer and coordinator.
+   Prefer moving the whole expensive Windows campaign to a faster,
+   admitted Windows x64 host over splitting its path-bound stages.
+   Keep interactive design, diff review and triage local while the host
+   verifies the frozen revision. If only a Linux runner is needed, send
+   just the authorized sealed inputs to that separate evaluator instead.
+   Do not start a matching local campaign just to keep the CPU busy.
+2. **Prepare once, only as needed.** Check live capacity, competing work,
+   controller ownership, disk headroom, exact tools, dependencies and
+   permissions before staging. Provision only missing prerequisites for
+   the next useful gate. A full campaign needs full Git history, the
+   bound Windows startup/driver pair, vocabulary, signature library,
+   history tools, SQLite and a compatible SPIR-V validator. Check resolved
+   versions and identities **on the host**. WSL2 or an equivalent Linux
+   guest can cover A's Linux loader; add QEMU user mode for B. Neither
+   an Android emulator nor the host GPU substitutes for that environment.
+   Do not boot a guest during heavy reconstruction unless actually needed.
+3. **Stage by identity.** Maintain a private full-history checkout and
+   transfer only missing Git objects and explicitly approved inputs.
+   Include every relevant uncommitted input in an exact, reviewed snapshot
+   or wait for its owner. No dirty-tree mirroring, private trial material,
+   credentials or unrelated artifacts. Verify revision, selected file
+   membership, executable and dependency bindings after transfer. Use
+   separate fresh session, output and temp roots; rechecks stay on their
+   originating host and checkout. Never put a producer and independent
+   authority into the same writable environment.
+4. **Schedule and recover.** Follow the named host's resource controller,
+   lease, bounded execution, checkpoint and recovery procedure. Use finite
+   jobs, stable IDs, durable status and one budget for all workers, guests
+   and concurrent users. Start from measured capacity. Compare useful
+   concurrency settings on representative work only when safe; retain
+   the fastest reliable width, not the highest permitted value. On loss
+   of contact reconcile process identity and outputs before any retry.
+   Before a permitted restart, drain owned work, protect unrelated work,
+   persist checkpoints and verify the recovery path. Afterward verify
+   readiness, tools, inputs and leases again. Never reboot in a loop.
+5. **Account for the round trip.** Bind returned evidence to the exact
+   subject, host and case IDs; verify the transfer and locally reconcile
+   missing, duplicate and failed rows before success or cleanup. Measure
+   from freeze to verified result, including queuing, staging, execution,
+   replay, retrieval and retries. Use existing comparable timings first.
+   Count setup and maintenance against expected savings across upcoming
+   batches. A bounded pilot may resolve uncertainty. If a route only adds
+   cost, stop using it; if it is the only way to close a gate, compare it
+   with the actual alternative, not a local run that skips that gate.
+
 ### Retry the cause, not the whole queue
 
 | Finding | Next action |
@@ -843,7 +895,7 @@ and next concrete action under the existing retention rules.
 
 ```text
 Resume in the Trame repository root. Implement progress/CROSS-COMPILATION.md
-proposal 3, starting with the first unfinished authorized batch. This is
+proposal 3.1, starting with the first unfinished authorized batch. This is
 an implementation request, not another design review.
 First read AGENTS.md, AGENTS.override.md, START_HERE.md and DEVELOPMENT.md.
 Read the proposal in full on entry. Use current Trame coordination tools and the
@@ -862,6 +914,14 @@ failures, then complete every required check. Do not duplicate cold builds
 per target, start competing campaigns or infer capacity from cores alone.
 Reuse evidence only where explicitly permitted. Measure critical-path time
 and repeated work; optimize observed delays, never by dropping guarantees.
+
+Apply the owner's explicit host permissions from the launch message.
+When a dedicated host is authorized, use section 9's host procedure.
+Check live capacity and required tools first. Prefer one fast host for
+the whole admitted Windows campaign and a separate isolated Linux runner.
+Overlap authorized host preparation with independent implementation,
+never tests on unfinished inputs. Optimize total time to verified evidence,
+including setup and transfers. No cross-host reuse of path-bound receipts.
 
 For A, trace the ordered halve + choose case from command and descriptor
 through native lowering, packaging, check and replay. Implement a Trame-only
