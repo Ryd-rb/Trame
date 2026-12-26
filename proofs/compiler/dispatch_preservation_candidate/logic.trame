@@ -1,0 +1,192 @@
+!s2 (name DispatchPreservationLogic decls [
+ [fn dpc_simplify u64 [q:m d h term depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p term 'ite' 4] [
+   [let guard [r_p_at p term 1]] [let yes [dpc_try q d h guard [add depth 1]]]
+   [if [ne yes r_none] [[return [dpc_simplify q d h [r_p_at p term 2] [add depth 1]]]]]
+   [let no [dpc_try q d h [r_p_apply2 p 'imp' guard [r_p_bool p -]] [add depth 1]]]
+   [if [ne no r_none] [[return [dpc_simplify q d h [r_p_at p term 3] [add depth 1]]]]]
+  ]]
+  [if [not [r_tc_constructor p term]] [[return term]]]
+  [let begin 1] [let past [r_p_count p term]] [let current term]
+  [if [r_p_form p term 'get' 3] [[set past 2]]]
+  [if [r_p_form p term 'wrap' 3] [[set begin 2]]]
+  [for i begin past [
+   [let before [r_p_at p current i]] [let after [dpc_simplify q d h before [add depth 1]]]
+   [if [not [r_p_equal p before after]] [[set current [r_tc_rebuild p current i after 0]]]]
+  ]] [return current]
+ ]]
+ [fn dpc_bool_tree u64 [q:m d h tree target depth] [
+  [r_sel_depth q depth] [let p [getm q 0]] [let empty [r_p_list p]]
+  [if [r_p_form p tree 'and' 3] [
+   [let first [dpc_bool_tree q d h [r_p_at p tree 1] target [add depth 1]]] [if [ne first r_none] [[return first]]]
+   [return [dpc_bool_tree q d h [r_p_at p tree 2] target [add depth 1]]]
+  ]]
+  [if [r_p_form p tree 'eq' 3] [
+   [for side 1 3 [
+    [if [not [r_p_equal p [r_p_at p tree side] target]] [[continue]]]
+    [let other [r_p_at p tree [sub 3 side]]] [if [r_p_equal p target other] [[continue]]]
+    [let premise [dpc_try q d h other [add depth 1]]] [if [eq premise r_none] [[continue]]]
+    [let equation [dpc_given q d h tree]]
+    [if [eq side 1] [[set equation [r_tc_symmetric p [get64 [getm q 1] 0] d h target other equation]]]]
+    [return [r_sel_emit q 'subst' [r_cg_references p equation premise] [r_cg_list1 p [r_cg_variable p 0]] d h target]]
+   ]]
+  ]] [return r_none]
+ ]]
+ [fn dpc_false_tree u64 [q:m d h tree depth] [
+  [r_sel_depth q depth] [let p [getm q 0]] [let empty [r_p_list p]]
+  [if [r_p_form p tree 'and' 3] [
+   [let first [dpc_false_tree q d h [r_p_at p tree 1] [add depth 1]]] [if [ne first r_none] [[return first]]]
+   [return [dpc_false_tree q d h [r_p_at p tree 2] [add depth 1]]]
+  ]]
+  [if [r_p_form p tree 'imp' 3] [
+   [if [r_p_truth p [r_p_at p tree 2] -] [
+    [let antecedent [dpc_try q d h [r_p_at p tree 1] [add depth 1]]]
+    [if [ne antecedent r_none] [[return [dpc_apply q d h [dpc_given q d h tree] antecedent]]]]
+   ]]
+  ]]
+  [if [r_p_form p tree 'eq' 3] [
+   [for side 1 3 [
+    [if [not [r_p_truth p [r_p_at p tree side] -]] [[continue]]]
+    [let other [r_p_at p tree [sub 3 side]]] [let antecedent [dpc_try q d h other [add depth 1]]]
+    [if [eq antecedent r_none] [[continue]]] [let equation [dpc_given q d h tree]]
+    [if [eq side 1] [[set equation [r_tc_symmetric p [get64 [getm q 1] 0] d h [r_p_bool p -] other equation]]]]
+    [return [r_sel_emit q 'subst' [r_cg_references p equation antecedent] [r_cg_list1 p [r_cg_variable p 0]] d h [r_p_bool p -]]]
+   ]]
+  ]] [return r_none]
+ ]]
+ [fn dpc_transport_tree u64 [q:m d h tree target depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p tree 'and' 3] [
+   [let first [dpc_transport_tree q d h [r_p_at p tree 1] target [add depth 1]]] [if [ne first r_none] [[return first]]]
+   [return [dpc_transport_tree q d h [r_p_at p tree 2] target [add depth 1]]]
+  ]]
+  [if [r_p_form p tree 'read' 3] [
+   [if [r_p_form p target 'read' 3] [
+    [let caught [r_refs [getm p 0] 1]]
+    [let equality [attempt [dpc_equal q d h tree target [add depth 1]] caught]]
+    [let failure [getm caught 0]] [drop caught]
+    [if [eq failure nil] [[return [r_sel_emit q 'subst' [r_cg_references p equality [dpc_given q d h tree]] [r_cg_list1 p [r_cg_variable p 0]] d h target]]]]
+    [dsc_discard_alternative q failure]
+   ]]
+  ]] [return r_none]
+ ]]
+ [fn dpc_contra_leaf u64 [q:m d h term depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p term 'and' 3] [
+   [let left [dpc_contra_leaf q d h [r_p_at p term 1] [add depth 1]]] [if [ne left r_none] [[return left]]]
+   [return [dpc_contra_leaf q d h [r_p_at p term 2] [add depth 1]]]
+  ]]
+  [if [r_p_form p term 'imp' 3] [
+   [if [r_p_truth p [r_p_at p term 2] -] [
+    [let premise [dpc_given q d h [r_p_at p term 1]]]
+    [if [ne premise r_none] [[return [dpc_apply q d h [dpc_given q d h term] premise]]]]
+   ]]
+  ]] [return r_none]
+ ]]
+ [fn dpc_direct_false u64 [q:m d h] [
+  [let p [getm q 0]] [let empty [r_p_list p]] [let no [r_p_bool p -]]
+  [let known [dpc_given q d h no]] [if [ne known r_none] [[return known]]]
+  [for i 0 [r_p_count p h] [
+   [let term [r_p_at p h i]] [let leaf [dpc_contra_leaf q d h term 0]] [if [ne leaf r_none] [[return leaf]]]
+   [if [not [r_p_form p term 'or' 3]] [[continue]]]
+   [let a [r_p_at p term 1]] [let z [r_p_at p term 2]]
+   [let na [dpc_given q d h [dpc_not p a]]] [let nz [dpc_given q d h [dpc_not p z]]]
+   [if [either [eq na r_none] [eq nz r_none]] [[continue]]]
+   [let refs [r_cg_reference p [dpc_given q d h term]]]
+   [for side 0 2 [
+    [let arm [select [eq side 0] a z]] [let local [r_tc_append p h arm]]
+    [let neg [dpc_weak q [select [eq side 0] na nz] d h local]]
+    [let positive [r_sel_emit q 'hyp' empty [r_cg_reference p [r_p_count p h]] d local arm]]
+    [r_p_push p refs [r_p_number p [dpc_apply q d local neg positive]]]
+   ]] [return [r_sel_emit q 'orE' refs empty d h no]]
+  ]] [return r_none]
+ ]]
+ [fn dpc_prove u64 [q:m d h b depth] [
+  [let p [getm q 0]] [let data [getm q 5]] [let count [get64 data 128]]
+  [for i 0 count [
+   [let scan_at [add 256 [mul i 24]]]
+   [if [both [r_p_equal p d [get64 data scan_at]] [both [r_p_equal p h [get64 data [add scan_at 8]]] [r_p_equal p b [get64 data [add scan_at 16]]]]] [
+    [r_fail [getm p 0] r_unsupported 0 b 'local proof search cycle refused without adding a premise']
+   ]]
+  ]]
+  [r_sel_depth q count]
+  [let frame_at [add 256 [mul count 24]]] [put64 data frame_at d] [put64 data [add frame_at 8] h] [put64 data [add frame_at 16] b] [put64 data 128 [add count 1]]
+  [let caught [r_refs [getm p 0] 1]] [let result [attempt [dpc_prove_inner q d h b depth] caught]]
+  [let failure [getm caught 0]] [drop caught] [put64 data 128 count]
+  [if [ne failure nil] [[raise failure]]] [return result]
+ ]]
+ [fn dpc_prove_inner u64 [q:m d h b depth] [
+  [r_sel_depth q depth] [r_stc_stage q 61 b depth] [let p [getm q 0]] [let c [getm p 0]] [let empty [r_p_list p]]
+  [let known [dpc_given q d h b]] [if [eq known r_none] [[if [not [r_p_truth p b -]] [[set known [dpc_known q d h b depth]]]]]] [if [ne known r_none] [[return known]]]
+  [let direct_false [dpc_direct_false q d h]]
+  [if [ne direct_false r_none] [
+   [if [r_p_truth p b -] [[return direct_false]]]
+   [return [r_sel_emit q 'absurd' [r_cg_reference p direct_false] empty d h b]]
+  ]]
+  [if [r_p_truth p b +] [[return [r_sel_emit q 'eval' empty empty d h b]]]]
+  [if [r_p_form p b 'and' 3] [
+   [let left [dpc_prove q d h [r_p_at p b 1] [add depth 1]]] [let right [dpc_prove q d h [r_p_at p b 2] [add depth 1]]]
+   [return [r_sel_emit q 'andI' [r_cg_references p left right] empty d h b]]
+  ]]
+  [if [r_p_form p b 'imp' 3] [
+   [let local [r_tc_append p h [r_p_at p b 1]]] [let result [dpc_prove q d local [r_p_at p b 2] [add depth 1]]]
+   [return [r_sel_emit q 'impI' [r_cg_reference p result] empty d h b]]
+  ]]
+  [if [r_p_form p b 'eq' 3] [[return [dpc_equal q d h [r_p_at p b 1] [r_p_at p b 2] depth]]]]
+  [let normal [dpc_simplify q d h b [add depth 1]]]
+  [if [not [r_p_equal p normal b]] [
+   [let equality [dpc_equal q d h b normal [add depth 1]]] [let premise [dpc_prove q d h normal [add depth 1]]]
+   [let reverse [r_tc_symmetric p [get64 [getm q 1] 0] d h b normal equality]]
+   [return [r_sel_emit q 'subst' [r_cg_references p reverse premise] [r_cg_list1 p [r_cg_variable p 0]] d h b]]
+  ]]
+  [for i 0 [r_p_count p h] [
+   [let boolean [dpc_bool_tree q d h [r_p_at p h i] b [add depth 1]]] [if [ne boolean r_none] [[return boolean]]]
+  ]]
+  [if [r_p_form p b 'or' 3] [
+   [let left [dpc_try q d h [r_p_at p b 1] [add depth 1]]]
+   [if [ne left r_none] [[return [r_sel_emit q 'orL' [r_cg_reference p left] empty d h b]]]]
+   [let right [dpc_try q d h [r_p_at p b 2] [add depth 1]]]
+   [if [ne right r_none] [[return [r_sel_emit q 'orR' [r_cg_reference p right] empty d h b]]]]
+  ]]
+  [if [r_p_truth p b -] [
+   [for i 0 [r_p_count p h] [
+    [let partition [r_p_at p h i]] [if [not [r_p_form p partition 'or' 3]] [[continue]]]
+    [let a [r_p_at p partition 1]] [let z [r_p_at p partition 2]]
+    [let na [dpc_given q d h [dpc_not p a]]] [let nz [dpc_given q d h [dpc_not p z]]]
+    [if [either [eq na r_none] [eq nz r_none]] [[continue]]]
+    [let refs [r_cg_reference p [dpc_given q d h partition]]]
+    [for side 0 2 [
+     [let arm [select [eq side 0] a z]] [let local [r_tc_append p h arm]]
+     [let neg [dpc_weak q [select [eq side 0] na nz] d h local]]
+     [let positive [r_sel_emit q 'hyp' empty [r_cg_reference p [r_p_count p h]] d local arm]]
+     [r_p_push p refs [r_p_number p [dpc_apply q d local neg positive]]]
+    ]]
+    [return [r_sel_emit q 'orE' refs empty d h b]]
+   ]]
+   [for i 0 [r_p_count p h] [
+    [let contradiction [dpc_false_tree q d h [r_p_at p h i] [add depth 1]]] [if [ne contradiction r_none] [[return contradiction]]]
+   ]]
+  ]]
+  [if [r_p_form p b 'read' 3] [
+   [for i 0 [r_p_count p h] [
+    [let transported [dpc_transport_tree q d h [r_p_at p h i] b [add depth 1]]] [if [ne transported r_none] [[return transported]]]
+   ]]
+  ]]
+  [if [not [r_p_truth p b -]] [
+   [let contradiction [dpc_try q d h [r_p_bool p -] [add depth 1]]]
+   [if [ne contradiction r_none] [[return [r_sel_emit q 'absurd' [r_cg_reference p contradiction] empty d h b]]]]
+  ]]
+  [for i 0 [r_p_count p h] [
+   [let partition [r_p_at p h i]] [if [not [r_p_form p partition 'or' 3]] [[continue]]]
+   [let a [r_p_at p partition 1]] [let z [r_p_at p partition 2]]
+   [if [either [r_tc_available p h a] [r_tc_available p h z]] [[continue]]]
+   [let left [dpc_try q d [r_tc_append p h a] b [add depth 1]]] [if [eq left r_none] [[continue]]]
+   [let right [dpc_try q d [r_tc_append p h z] b [add depth 1]]] [if [eq right r_none] [[continue]]]
+   [let premise [r_sel_emit q 'hyp' empty [r_cg_reference p i] d h partition]]
+   [let refs [r_cg_references p premise left]] [r_p_push p refs [r_p_number p right]]
+   [return [r_sel_emit q 'orE' refs empty d h b]]
+  ]]
+  [r_fail c r_unsupported 0 b 'exact local history composition has an unresolved premise or constructive branch'] [return 0]
+ ]]
+])

@@ -1,0 +1,190 @@
+!s2 (name DispatchPreservationCuts decls [
+ [fn dpc_prefix u64 [p:m items count] [
+  [let result [r_p_list p]] [for i 0 count [[r_p_push p result [r_p_at p items i]]]] [return result]
+ ]]
+ [fn dpc_weak u64 [q:m node d from to] [
+  [let p [getm q 0]] [let empty [r_p_list p]] [let h from] [let result node]
+  [r_need [getm p 0] [le [r_p_count p from] [r_p_count p to]] r_unsupported 0 to 'local cut cannot remove an assumption by weakening']
+  [for i 0 [r_p_count p from] [[r_need [getm p 0] [r_p_equal p [r_p_at p from i] [r_p_at p to i]] r_unsupported 0 to 'local cut weakening must preserve the exact hypothesis prefix']]]
+  [for i [r_p_count p from] [r_p_count p to] [
+   [set h [r_tc_append p h [r_p_at p to i]]]
+   [set result [r_sel_emit q 'weak' [r_cg_reference p result] empty d h [r_sel_conclusion q result]]]
+  ]] [return result]
+ ]]
+ [fn dpc_discharge u64 [q:m d h node] [
+  [let p [getm q 0]] [let empty [r_p_list p]] [let result node] [let count [r_p_count p h]]
+  [while [gt count 0] [
+   [set count [sub count 1]]
+   [let b [r_p_apply2 p 'imp' [r_p_at p h count] [r_sel_conclusion q result]]]
+   [set result [r_sel_emit q 'impI' [r_cg_reference p result] empty d [dpc_prefix p h count] b]]
+  ]] [return result]
+ ]]
+ [fn dpc_close u64 [q:m d h node] [
+  [let p [getm q 0]] [let empty [r_p_list p]] [let result [dpc_discharge q d h node]] [let count [r_p_count p d]]
+  [while [gt count 0] [
+   [set count [sub count 1]] [let b [r_p_apply2 p 'all' [r_p_at p d count] [r_sel_conclusion q result]]]
+   [set result [r_sel_emit q 'allI' [r_cg_reference p result] empty [dpc_prefix p d count] empty b]]
+  ]] [return result]
+ ]]
+ [fn dpc_apply u64 [q:m d h rule premise] [
+  [let p [getm q 0]] [let b [r_sel_conclusion q rule]]
+  [r_need [getm p 0] [both [r_p_form p b 'imp' 3] [r_p_equal p [r_p_at p b 1] [r_sel_conclusion q premise]]] r_unsupported 0 b 'local cut application does not have the exact antecedent']
+  [return [r_sel_emit q 'impE' [r_cg_references p rule premise] [r_p_list p] d h [r_p_at p b 2]]]
+ ]]
+ [fn dpc_all u64 [q:m d h rule witness] [
+  [let p [getm q 0]] [let b [r_sel_conclusion q rule]]
+  [r_need [getm p 0] [r_p_form p b 'all' 3] r_unsupported 0 b 'local cut specialization needs its exact universal binder']
+  [return [r_sel_emit q 'allE' [r_cg_reference p rule] [r_cg_list1 p witness] d h [r_tc_open p [r_p_at p b 2] witness 0 0]]]
+ ]]
+ [fn dpc_instantiate u64 [q:m closed d h witnesses] [
+  [let p [getm q 0]] [let empty [r_p_list p]] [let result [dsc_import q closed d empty]]
+  [for i 0 [r_p_count p witnesses] [[set result [dpc_all q d empty result [r_p_at p witnesses i]]]]]
+  [return [dpc_weak q result d empty h]]
+ ]]
+ [fn dpc_given u64 [q:m d h b] [[return [dsc_prefix_given q d h b]]]]
+ [fn dpc_try u64 [q:m d h b depth] [
+  [let p [getm q 0]] [let caught [r_refs [getm p 0] 1]]
+  [let result [attempt [dpc_prove q d h b depth] caught]] [let failure [getm caught 0]] [drop caught]
+  [if [eq failure nil] [[return result]]]
+  [dsc_discard_alternative q failure] [return r_none]
+ ]]
+ [fn dpc_find u64 [q:m d h fact b depth] [
+  [r_sel_depth q depth] [let p [getm q 0]] [let formula [r_sel_conclusion q fact]] [let empty [r_p_list p]]
+  [if [r_p_equal p formula b] [[return fact]]]
+  [if [r_p_form p formula 'and' 3] [
+   [for side 1 3 [
+    [let child [r_p_at p formula side]]
+    [if [dpc_may p child b 0] [
+     [let projected [r_sel_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference p fact] empty d h child]]
+     [let found [dpc_find q d h projected b [add depth 1]]] [if [ne found r_none] [[return found]]]
+    ]]
+   ]] [return r_none]
+  ]]
+  [if [r_p_form p formula 'imp' 3] [
+   [if [dpc_blocked p h [r_p_at p formula 1] 0] [[return r_none]]]
+   [if [dpc_may p [r_p_at p formula 2] b 0] [
+    [let guard [dpc_try q d h [r_p_at p formula 1] [add depth 1]]]
+    [if [ne guard r_none] [[return [dpc_find q d h [dpc_apply q d h fact guard] b [add depth 1]]]]]
+   ]]
+  ]] [return r_none]
+ ]]
+ [fn dpc_blocked b [p:m h guard depth] [
+  [if [gt depth 40] [[return -]]] [if [r_tc_available p h guard] [[return -]]]
+  [if [r_tc_available p h [r_p_apply2 p 'imp' guard [r_p_bool p -]]] [[return +]]]
+  [if [r_p_form p guard 'and' 3] [[return [either [dpc_blocked p h [r_p_at p guard 1] [add depth 1]] [dpc_blocked p h [r_p_at p guard 2] [add depth 1]]]]]]
+  [if [r_p_form p guard 'imp' 3] [
+   [if [r_p_truth p [r_p_at p guard 2] -] [[return [r_tc_available p h [r_p_at p guard 1]]]]]
+  ]] [return -]
+ ]]
+ [fn dpc_may b [p:m fact target depth] [
+  [if [gt depth 40] [[return -]]] [if [r_p_equal p fact target] [[return +]]]
+  [if [r_p_form p fact 'and' 3] [[return [either [dpc_may p [r_p_at p fact 1] target [add depth 1]] [dpc_may p [r_p_at p fact 2] target [add depth 1]]]]]]
+  [if [r_p_form p fact 'imp' 3] [[return [dpc_may p [r_p_at p fact 2] target [add depth 1]]]]] [return -]
+ ]]
+ [fn dpc_known u64 [q:m d h b depth] [
+  [let p [getm q 0]] [let known [dpc_given q d h b]] [if [ne known r_none] [[return known]]]
+  [for i 0 [r_p_count p h] [
+   [let term [r_p_at p h i]] [if [not [dpc_may p term b 0]] [[continue]]]
+   [let supplied [r_sel_emit q 'hyp' [r_p_list p] [r_cg_reference p i] d h term]]
+   [let found [dpc_find q d h supplied b [add depth 1]]] [if [ne found r_none] [[return found]]]
+  ]] [return r_none]
+ ]]
+ [fn dpc_eq_leaf u64 [q:m d h tree a depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p tree 'and' 3] [
+   [let first [dpc_eq_leaf q d h [r_p_at p tree 1] a [add depth 1]]] [if [ne first r_none] [[return first]]]
+   [return [dpc_eq_leaf q d h [r_p_at p tree 2] a [add depth 1]]]
+  ]]
+  [if [r_p_form p tree 'imp' 3] [[return [dpc_eq_leaf q d h [r_p_at p tree 2] a [add depth 1]]]]]
+  [if [r_p_form p tree 'eq' 3] [
+   [if [r_p_equal p [r_p_at p tree 1] a] [[return [dpc_known q d h tree [add depth 1]]]]]
+  ]] [return r_none]
+ ]]
+ [fn dpc_equation u64 [q:m d h a] [
+  [let p [getm q 0]]
+  [for i 0 [r_p_count p h] [
+   [let result [dpc_eq_leaf q d h [r_p_at p h i] a 0]] [if [ne result r_none] [[return result]]]
+  ]] [return r_none]
+ ]]
+ [fn dpc_reduce u64 [q:m d h a depth] [
+  [r_sel_depth q depth] [let p [getm q 0]] [let empty [r_p_list p]]
+  [if [r_p_form p a 'ite' 4] [
+   [let guard [r_p_at p a 1]] [let proof [dpc_try q d h guard [add depth 1]]] [let side 2]
+   [if [eq proof r_none] [[set side 3] [set proof [dpc_try q d h [r_p_apply2 p 'imp' guard [r_p_bool p -]] [add depth 1]]]]]
+   [if [ne proof r_none] [[return [r_sel_emit q 'branch' [r_cg_reference p proof] empty d h [r_p_apply2 p 'eq' a [r_p_at p a side]]]]]]
+  ]]
+  [let direct [r_tc_reduction p [get64 [getm q 1] 0] d h a depth]]
+  [if [ne direct 0] [[return [r_node_get [getm p 1] [r_p_at p direct 1] 24]]]]
+  [if [r_tc_constructor p a] [
+   [let begin 1] [let past [r_p_count p a]]
+   [if [r_p_form p a 'get' 3] [[set past 2]]]
+   [if [r_p_form p a 'wrap' 3] [[set begin 2]]]
+   [for i begin past [
+    [let before [r_p_at p a i]] [let equation [dpc_equation q d h before]]
+    [if [eq equation r_none] [[set equation [dpc_reduce q d h before [add depth 1]]]]]
+    [if [eq equation r_none] [[continue]]]
+    [let after [r_p_at p [r_sel_conclusion q equation] 2]] [if [r_p_equal p before after] [[continue]]]
+    [let next [r_tc_rebuild p a i after 0]]
+    [let predicate [r_p_apply2 p 'eq' [r_tc_shift p a 0 0] [r_tc_rebuild p a i [r_cg_variable p 0] 1]]]
+    [return [r_sel_emit q 'subst' [r_cg_references p equation [r_sel_refl q d h a]] [r_cg_list1 p predicate] d h [r_p_apply2 p 'eq' a next]]]
+   ]]
+  ]] [return r_none]
+ ]]
+ [fn dpc_equal u64 [q:m d h a b depth] [
+  [r_sel_depth q depth] [r_stc_stage q 62 a depth] [let p [getm q 0]] [let nodes [get64 [getm q 1] 0]]
+  [if [r_p_equal p a b] [[return [r_sel_refl q d h a]]]]
+  [let given [dpc_known q d h [r_p_apply2 p 'eq' a b] depth]] [if [ne given r_none] [[return given]]]
+  [let reverse [dpc_known q d h [r_p_apply2 p 'eq' b a] depth]]
+  [if [ne reverse r_none] [[return [r_tc_symmetric p nodes d h b a reverse]]]]
+  [if [both [either [r_p_form p a 'read' 3] [r_p_form p a 'tuple' [r_p_count p a]]] [both [eq [r_p_count p a] [r_p_count p b]] [r_tc_constructor p b]]] [
+   [if [r_p_equal p [r_p_at p a 0] [r_p_at p b 0]] [
+    [let caught [r_refs [getm p 0] 1]] [let congruent [attempt [dpc_congruent q d h a b depth] caught]]
+    [let failure [getm caught 0]] [drop caught] [if [eq failure nil] [[return congruent]]]
+    [dsc_discard_alternative q failure]
+   ]]
+  ]]
+  [let first [dpc_equation q d h a]] [let second [dpc_equation q d h b]]
+  [if [ne first r_none] [
+   [let middle [r_p_at p [r_sel_conclusion q first] 2]]
+   [if [not [r_p_equal p a middle]] [
+    [let tail [dpc_equal q d h middle b [add depth 1]]]
+    [return [r_tc_transitive p nodes d h a middle b first tail]]
+   ]]
+  ]]
+  [if [ne second r_none] [
+   [let middle [r_p_at p [r_sel_conclusion q second] 2]]
+   [if [not [r_p_equal p b middle]] [
+    [let prefix [dpc_equal q d h a middle [add depth 1]]]
+    [let symmetric [r_tc_symmetric p nodes d h b middle second]]
+    [return [r_tc_transitive p nodes d h a middle b prefix symmetric]]
+   ]]
+  ]]
+  [let step [dpc_reduce q d h a depth]]
+  [if [ne step r_none] [
+   [let middle [r_p_at p [r_sel_conclusion q step] 2]] [let tail [dpc_equal q d h middle b [add depth 1]]]
+   [return [r_tc_transitive p nodes d h a middle b step tail]]
+  ]]
+  [set step [dpc_reduce q d h b depth]]
+  [if [ne step r_none] [
+   [let middle [r_p_at p [r_sel_conclusion q step] 2]] [let prefix [dpc_equal q d h a middle [add depth 1]]]
+   [let symmetric [r_tc_symmetric p nodes d h b middle step]]
+   [return [r_tc_transitive p nodes d h a middle b prefix symmetric]]
+  ]]
+  [return [dpc_congruent q d h a b depth]]
+ ]]
+ [fn dpc_congruent u64 [q:m d h a b depth] [
+  [let p [getm q 0]]
+  [r_need [getm p 0] [both [r_tc_constructor p a] [r_tc_constructor p b]] r_unsupported 0 a 'history local equality has no available relation or exact computed reduction']
+  [r_need [getm p 0] [both [eq [r_p_count p a] [r_p_count p b]] [r_p_equal p [r_p_at p a 0] [r_p_at p b 0]]] r_unsupported 0 a 'history local equality constructors differ']
+  [let current a] [let result [r_sel_refl q d h a]] [let past [r_p_count p a]]
+  [if [r_p_form p a 'get' 3] [[r_need [getm p 0] [r_p_equal p [r_p_at p a 2] [r_p_at p b 2]] r_unsupported 0 a 'history projection field mismatch'] [set past 2]]]
+  [for i 1 past [
+   [let before [r_p_at p current i]] [let after [r_p_at p b i]] [if [r_p_equal p before after] [[continue]]]
+   [let child [dpc_equal q d h before after [add depth 1]]]
+   [let next [r_tc_rebuild p current i after 0]]
+   [let predicate [r_p_apply2 p 'eq' [r_tc_shift p a 0 0] [r_tc_rebuild p current i [r_cg_variable p 0] 1]]]
+   [set result [r_sel_emit q 'subst' [r_cg_references p child result] [r_cg_list1 p predicate] d h [r_p_apply2 p 'eq' a next]]]
+   [set current next]
+  ]] [return result]
+ ]]
+])
