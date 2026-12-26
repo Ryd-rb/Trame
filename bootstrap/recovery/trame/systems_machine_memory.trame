@@ -8,7 +8,7 @@
    [if [eq [get64 fields 16] 0] [[r_s_fault c 'environment' 0 0 'pool failure outside selected model']]] [return r_none]
   ]]
   [if [gt size [sub [get64 fields 0] [get64 fields 8]]] [[r_s_fault c 'environment' 0 0 'pool success exceeds selected capacity']]]
-  [let id [r_s_create [getm machine 3] size alignment r_sh_frame owner r_so_heap service r_none -]]
+  [let id [r_s_create [getm machine 3] size alignment r_sh_frame owner r_so_heap service nil -]]
   [put64 fields 8 [add [get64 fields 8] size]] [return id]
  ]]
  [fn r_s_step_memory b [machine:m frame:m instruction:m arguments:m output:m choice:m] [
@@ -19,7 +19,7 @@
    [r_s_value c output 2 0 id] [return +]
   ]]
   [if [r_bytes_equal op 'stack'] [
-   [let size [get64 arguments 8]] [let id [r_s_create memory size [get64 fields 32] r_sh_frame owner r_so_stack r_none owner -]]
+   [let size [get64 arguments 8]] [let id [r_s_create memory size [get64 fields 32] r_sh_frame owner r_so_stack r_none frame -]]
    [r_s_value c output 2 0 id] [let effect [r_s_effect machine [or r_s_stack r_s_allocate] id 0 size r_none 0]] [return +]
   ]]
   [if [r_bytes_equal op 'alloc'] [

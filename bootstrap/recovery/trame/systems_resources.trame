@@ -1,5 +1,6 @@
 !s2 (name RecoverySystemsResources decls [
  [const r_so_initial 0] [const r_so_static 1] [const r_so_stack 2] [const r_so_heap 3] [const r_so_window 4]
+ [const r_s_stack_head 64] [const r_s_stack_tail 72] [const r_s_stack_next 40]
  [fn r_s_resources m [c:m bytes count segments nodes] [
   [let memory [r_refs c 3]] [let fields [r_alloc c 48]] [putm memory 0 c] [putm memory 1 fields]
   [put64 fields 8 bytes] [put64 fields 16 count] [put64 fields 24 segments] [put64 fields 32 nodes]
@@ -17,7 +18,7 @@
   [let shares [r_buffer c 40 [mul [get64 [getm memory 1] 32] 40]]] [putm segment 1 shares]
   [r_s_holder_set c shares owner_kind owner 1 0 0] [return segment]
  ]]
- [fn r_s_create u64 [memory:m size alignment owner_kind owner kind service frame allow_empty:b] [
+ [fn r_s_create u64 [memory:m size alignment owner_kind owner kind service frame:m allow_empty:b] [
   [let c [getm memory 0]] [let state [getm memory 1]] [let objects [getm memory 2]]
   [if [either [both [eq size 0] [not allow_empty]] [either [eq alignment 0] [ne [and alignment [sub alignment 1]] 0]]] [
    [r_s_fault c 'storage' 0 0 'systems allocation length/alignment invalid']
@@ -26,10 +27,15 @@
   [r_need c valid r_unsupported 0 0 'systems object/byte/permission node capacity exhausted']
   [let object [r_refs c 4]] [let fields [r_alloc c 88]] [let id [r_refvec_len objects]]
   [put64 fields 0 kind] [put64 fields 8 id] [put64 fields 16 alignment] [put64 fields 24 1]
-  [put64 fields 32 service] [put64 fields 40 frame] [put64 fields 48 owner_kind] [put64 fields 56 owner] [put64 fields 64 1]
+  [put64 fields 32 service] [put64 fields r_s_stack_next r_none] [put64 fields 48 owner_kind] [put64 fields 56 owner] [put64 fields 64 1]
   [putm object 0 fields] [putm object 1 [r_alloc c size]] [putm object 2 [r_alloc c size]]
   [let segments [r_refvec c 1 [get64 state 24]]] [putm object 3 segments]
   [r_refvec_push c segments [r_s_segment memory 0 size owner_kind owner]] [r_refvec_push c objects object]
+  [if [eq kind r_so_stack] [
+   [let stack [getm frame 0]] [let tail [get64 stack r_s_stack_tail]]
+   [if [eq tail r_none] [[put64 stack r_s_stack_head id]] [[put64 [getm [r_refvec_get c objects tail] 0] r_s_stack_next id]]]
+   [put64 stack r_s_stack_tail id]
+  ]]
   [put64 state 0 [add [get64 state 0] size]] [put64 state 40 [add [get64 state 40] 2]] [return id]
  ]]
  [fn r_s_split v [memory:m object:m at] [
