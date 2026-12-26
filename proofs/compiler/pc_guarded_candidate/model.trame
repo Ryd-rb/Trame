@@ -1,0 +1,73 @@
+!s2 (name PCGuardedModel decls [
+ [fn r_pg_state_sort u64 [p:m] [
+  [let d [r_cg_list2 p [r_p_text p 'Tuple'] [r_p_text p 'Nat']]] [r_p_push p d [r_p_text p 'Nat']] [r_p_push p d [r_cmc_frame_map p]] [r_p_push p d [r_p_text p 'Bool']]
+  [r_p_push p d [r_p_apply3 p 'Tuple' [r_p_text p 'Bool'] [r_p_text p 'Bool'] [r_p_text p 'Bool']]] [r_p_push p d [r_p_text p 'Nat']]
+  [r_p_push p d [r_p_apply2 p 'Tuple' [r_p_text p 'Nat'] [r_p_text p 'Nat']]] [r_p_push p d [r_p_text p 'Nat']] [return d]
+ ]]
+ [fn r_pg_cell_sort u64 [p:m] [[let d [r_cg_list1 p [r_p_text p 'Tuple']]] [for k 0 8 [[r_p_push p d [r_p_text p 'Nat']]]] [return d]]]
+ [fn r_pg_domains u64 [p:m] [
+  [let d [r_cg_list2 p [r_cmc_address_sort p] [r_pg_state_sort p]]] [r_p_push p d [r_pg_state_sort p]] [r_p_push p d [r_pg_cell_sort p]] [r_p_push p d [r_pg_cell_sort p]]
+  [for k 0 4 [[r_p_push p d [r_ps_word_sort p]]]] [for k 0 4 [[r_p_push p d [r_p_text p 'Nat']]]] [r_p_push p d [r_pg_state_sort p]] [r_p_push p d [r_pg_state_sort p]] [return d]
+ ]]
+ [fn r_pg_inv u64 [p:m a s t limit] [
+  [let terms [r_cg_list2 p [r_cmc_legal p [r_pt_get p s 0] limit] [r_hpc_eq p [r_pt_get p t 0] [r_ps_read p a [r_pt_get p s 0]]]]]
+  [for field 1 8 [[if [ne field 2] [[r_p_push p terms [r_hpc_eq p [r_pt_get p s field] [r_pt_get p t field]]]]]]]
+  [r_p_push p terms [r_ps_dec p [r_pt_get p s 3]]] [r_p_push p terms [r_ps_dec p [r_pt_get p t 3]]]
+  [r_p_push p terms [r_cmc_stack p a [r_pt_get p s 2] [r_pt_get p t 2] [r_pt_get p s 1] limit]] [return [r_ps_join p terms 0 11 +]]
+ ]]
+ [fn r_pg_call u64 [p:m s cell] [[return [r_cmc_case p s cell [r_p_bool p -] [r_p_bool p -] [r_p_bool p -] [r_p_bool p -] 3]]]]
+ [fn r_pg_next u64 [p:m s cell b r q j] [
+  [let op [r_pt_get p cell 0]] [let next [r_cmc_case p s cell b r q j 7]]
+  [let kinds [r_cg_list2 p [r_p_number p 5] [r_p_number p 4]]] [r_p_push p kinds [r_p_number p 3]] [r_p_push p kinds [r_p_number p 2]]
+  [let literals [r_cg_list2 p [r_hpc_nat p '5'] [r_hpc_nat p '4']]] [r_p_push p literals [r_hpc_nat p '33']] [r_p_push p literals [r_hpc_nat p '3']]
+  [for k 0 4 [[set next [r_p_apply3 p 'ite' [r_hpc_eq p op [r_p_at p literals k]] [r_cmc_case p s cell b r q j [r_cmc_ref p kinds k]] next]]]]
+  [set next [r_p_apply3 p 'ite' [r_pt_terminal p op [r_pt_get p s 1] r] [r_cmc_case p s cell b r q j 1] next]]
+  [return [r_p_apply3 p 'ite' [r_pt_get p s 3] s next]]
+ ]]
+ [fn r_pg_edge u64 [p:m a cs ct field limit] [[return [r_p_apply2 p 'and' [r_cmc_legal p [r_pt_get p cs field] limit] [r_hpc_eq p [r_ps_read p a [r_pt_get p cs field]] [r_pt_get p ct field]]]]]]
+ [fn r_pg_guard u64 [p:m target:b] [
+  [let s [r_rc_v p [select target 12 13]]] [let cs [r_rc_v p [select target 10 11]]]
+  [return [r_p_at p [r_ps_guards p [r_pt_get p s 3] [r_pt_get p cs 0] [r_pt_get p s 1] [r_rc_v p [select target 8 9]] [r_rc_v p [select target 6 7]]] 3]]
+ ]]
+ [fn r_pg_hypotheses u64 [p:m limit] [
+  [let a [r_rc_v p 14]] [let s [r_rc_v p 13]] [let t [r_rc_v p 12]] [let cs [r_rc_v p 11]] [let ct [r_rc_v p 10]] [let op [r_pt_get p cs 0]]
+  [let h [r_cg_list2 p [r_pg_inv p a s t limit] [r_hpc_eq p op [r_pt_get p ct 0]]]]
+  [let other [r_p_apply2 p 'and' [r_ps_not p [r_hpc_eq p op [r_hpc_nat p '3']]] [r_p_apply2 p 'and' [r_ps_not p [r_hpc_eq p op [r_hpc_nat p '4']]] [r_ps_not p [r_hpc_eq p op [r_hpc_nat p '5']]]]]]
+  [r_p_push p h [r_p_apply2 p 'imp' other [r_pg_edge p a cs ct 1 limit]]]
+  [for k 2 5 [[r_p_push p h [r_p_apply2 p 'imp' [r_hpc_eq p op [r_hpc_nat p [select [eq k 2] '4' '5']]] [r_pg_edge p a cs ct k limit]]]]]
+  [r_p_push p h [r_p_apply2 p 'imp' [r_hpc_eq p op [r_hpc_nat p '33']] [r_p_apply2 p 'and' [r_pg_edge p a cs ct 5 limit] [r_p_apply2 p 'and' [r_hpc_eq p [r_pt_get p cs 6] [r_pt_get p ct 6]] [r_hpc_eq p [r_pt_get p cs 7] [r_pt_get p ct 7]]]]]]
+  [for side 0 2 [
+   [let target [eq side 1]] [let state [r_rc_v p [select target 12 13]]] [let cell [r_rc_v p [select target 10 11]]]
+   [let b [r_rc_v p [select target 8 9]]] [let r [r_rc_v p [select target 6 7]]] [let q [r_rc_v p [select target 4 5]]] [let j [r_rc_v p [select target 2 3]]]
+   [r_p_push p h [r_hpc_eq p [r_rc_v p [select target 0 1]] [r_pg_next p state cell b r q j]]]
+  ]]
+  [for side 0 2 [
+   [let target [eq side 1]] [let state [r_rc_v p [select target 12 13]]] [let cell [r_rc_v p [select target 10 11]]] [let raw [r_rc_v p [select target 6 7]]]
+   [let nonzero [r_ps_not p [r_hpc_eq p [r_pt_get p state 1] [r_hpc_nat p '0']]]]
+   [let guard [r_p_apply2 p 'and' [r_ps_not p [r_pt_get p state 3]] [r_p_apply2 p 'and' [r_ps_not p [r_pt_terminal p [r_pt_get p cell 0] [r_pt_get p state 1] raw]] [r_p_apply2 p 'and' [r_hpc_eq p [r_pt_get p cell 0] [r_hpc_nat p '3']] nonzero]]]]
+   [r_p_push p h [r_p_apply2 p 'imp' guard [r_hpc_eq p [r_hpc_succ p [r_rc_v p [select target 2 3]]] [r_pt_get p state 1]]]]
+  ]]
+  [let coupling [r_cg_list2 p [r_hpc_eq p [r_ps_flag p [r_rc_v p 7] -] [r_ps_flag p [r_rc_v p 6] -]] [r_hpc_eq p [r_ps_flag p [r_rc_v p 7] +] [r_ps_flag p [r_rc_v p 6] +]]]]
+  [r_p_push p coupling [r_p_apply2 p 'imp' [r_hpc_eq p op [r_hpc_nat p '5']] [r_hpc_eq p [r_hpc_eq p [r_rc_v p 9] [r_ps_word p '1']] [r_hpc_eq p [r_rc_v p 8] [r_ps_word p '1']]]]]
+  [r_p_push p coupling [r_p_apply2 p 'imp' [r_pt_returning p op [r_pt_get p s 1] [r_rc_v p 7]] [r_hpc_eq p [r_rc_v p 5] [r_rc_v p 4]]]]
+  [r_p_push p h [r_p_apply2 p 'imp' [r_ps_not p [r_pt_get p s 3]] [r_ps_join p coupling 0 4 +]]] [return h]
+ ]]
+ [fn r_pg_ids u64 [p:m] [
+  [let ids [r_cg_list2 p [r_p_text p 'pc-guarded-preservation-stutter'] [r_p_text p 'pc-guarded-preservation-terminal']]]
+  [r_p_push p ids [r_p_text p 'pc-guarded-preservation-internal-return']] [r_p_push p ids [r_p_text p 'pc-guarded-preservation-call']]
+  [r_p_push p ids [r_p_text p 'pc-guarded-preservation-go']] [r_p_push p ids [r_p_text p 'pc-guarded-preservation-if-true']] [r_p_push p ids [r_p_text p 'pc-guarded-preservation-if-false']] [r_p_push p ids [r_p_text p 'pc-guarded-preservation-ordinary']] [return ids]
+ ]]
+ [fn r_pg_guards u64 [p:m target:b] [[let s [r_rc_v p [select target 12 13]]] [let c [r_rc_v p [select target 10 11]]] [return [r_ps_guards p [r_pt_get p s 3] [r_pt_get p c 0] [r_pt_get p s 1] [r_rc_v p [select target 8 9]] [r_rc_v p [select target 6 7]]]]]]
+ [fn r_pg_kind u64 [p:m claim] [
+  [let body [r_p_at p claim 2]] [r_need [getm p 0] [r_p_form p body 'imp' 3] r_unsupported 0 0 'pc-guarded/input: guarded full invariant required']
+  [let guards [r_pg_guards p -]] [for k 0 8 [[if [r_p_equal p [r_p_at p body 1] [r_p_at p guards k]] [[return k]]]]]
+  [r_need [getm p 0] - r_unsupported 0 0 'pc-guarded/input: exact original source guard differs'] [return 0]
+ ]]
+ [fn r_pg_match u64 [p:m claim] [
+  [r_need [getm p 0] [both [r_p_equal p [r_p_at p claim 0] [r_pg_domains p]] [eq [r_p_count p [r_p_at p claim 1]] 12]] r_unsupported 0 3 'pc-guarded/input: exact original domains and twelve hypotheses required']
+  [let limit [r_cmc_limit p [r_p_at p [r_p_at p claim 1] 0]]]
+  [r_need [getm p 0] [r_p_equal p [r_p_at p claim 1] [r_pg_hypotheses p limit]] r_unsupported 0 3 'pc-guarded/input: unchanged original hypotheses differ']
+  [let target [r_p_apply2 p 'imp' [r_p_at p [r_pg_guards p -] [r_pg_kind p claim]] [r_pg_inv p [r_rc_v p 14] [r_rc_v p 1] [r_rc_v p 0] limit]]]
+  [r_need [getm p 0] [r_p_equal p [r_p_at p claim 2] target] r_unsupported 0 3 'pc-guarded/input: only an exact complete original guarded preservation singleton is supported'] [return limit]
+ ]]
+])

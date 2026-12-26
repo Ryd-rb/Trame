@@ -1,0 +1,25 @@
+!s2 (name PCGuardedDiagnostics decls [
+ [fn r_pg_profile v [c:m d:m] [
+  [let serial [get64 d 8]] [let phase [get64 d 0]] [if [gt serial 0] [[set phase [get64 d [add 16 [mul [rem [sub serial 1] 8] 48]]]]]]
+  [r_write_text c 2 '!1 (arenaValues '] [r_cmc_optional c [get64 d 432]] [r_write_text c 2 ' constructedNodes '] [r_cmc_optional c [get64 d 440]]
+  [r_write_text c 2 ' format trame.pc-guarded-generation-profile/1 partialBytes '] [r_write_nat c 2 [get64 d 424]] [r_write_text c 2 ' phase '] [r_write_nat c 2 phase]
+  [r_write_text c 2 ' released ~ retainedNodes '] [r_cmc_optional c [get64 d 408]] [r_write_text c 2 ' wires '] [r_cmc_optional c [get64 d 416]]
+  [r_write_text c 2 ' ring ['] [let count [select [lt serial 8] serial 8]]
+  [for k 0 count [
+   [if [gt k 0] [[r_write_text c 2 ' ']]] [let at [add 16 [mul [rem [add [sub serial count] k] 8] 48]]] [r_write_text c 2 '[']
+   [for field 0 6 [[if [gt field 0] [[r_write_text c 2 ' ']]] [r_write_nat c 2 [get64 d [add at [mul field 8]]]]]] [r_write_text c 2 ']']
+  ]] [r_write_text c 2 '] samples '] [r_write_nat c 2 serial]
+  [r_cmc_account_profile c d] [r_write_text c 2 ' status diagnostic)\n'] [r_need c [eq [os_flush 2] 0] r_io 0 0 'profile flush failed'] [ret]
+ ]]
+ [fn r_pg_error v [c:m failure:m d:m] [
+  [r_pg_profile c d] [let phase [get64 d 0]] [let serial [get64 d 8]] [if [gt serial 0] [[set phase [get64 d [add 16 [mul [rem [sub serial 1] 8] 48]]]]]]
+  [if [r_m1_problem failure] [
+   [let fields [getm failure 0]] [let exit [get64 fields 0]] [let input [get64 fields 8]]
+   [r_write_text c 2 '!1 (code '] [r_write_quoted c 2 [getm failure 1]] [r_write_text c 2 ' format trame.proof-generation-error/1 input ']
+   [if [le input 65535] [[r_write_nat c 2 input]] [[r_write_text c 2 '~']]] [r_write_text c 2 ' message '] [r_write_quoted c 2 [getm failure 2]]
+   [r_write_text c 2 ' phase '] [r_write_nat c 2 phase] [r_write_text c 2 ' released ~ status '] [r_write_text c 2 [select [eq exit 5] 'unresolved' 'rejected']]
+   [r_write_text c 2 ')\n'] [r_need c [eq [os_flush 2] 0] r_io 0 0 'diagnostic flush failed'] [r_stop exit] [ret]
+  ]]
+  [r_report c failure] [ret]
+ ]]
+])

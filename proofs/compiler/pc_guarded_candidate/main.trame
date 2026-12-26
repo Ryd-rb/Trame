@@ -1,0 +1,17 @@
+!s2 (name PCGuardedCandidateCLI decls [
+ [fn r_pg_cli v [c:m state:m] [
+  [r_need c [eq [os_argc] 4] r_invalid 0 0 'usage: pc_guarded_candidate PROBLEM GOALS NEW_OUT']
+  [let directory [os_arg 3]] [r_need c [eq [os_kind directory] 0] r_io 0 0 'output must be fresh']
+  [let problem [r_file_read c [os_arg 1] 4194304]] [putm state 0 problem] [let goals [r_file_read c [os_arg 2] 4194304]] [putm state 1 goals]
+  [let result [r_pg_package c problem goals [getm state 6]]] [putm state 2 result]
+  [let pp [r_path_join c directory 'problem.trc']] [putm state 3 pp] [let gp [r_path_join c directory 'goals.trc']] [putm state 4 gp] [let dp [r_path_join c directory 'derivation.trc']] [putm state 5 dp]
+  [r_fresh_directory c directory] [r_file_write c pp problem] [r_file_write c gp goals] [r_file_write c dp result]
+  [r_pg_profile c [getm state 6]] [r_write_text c 1 '!1 (derivationBytes '] [r_write_nat c 1 [len result]] [r_write_text c 1 ' format trame.proof-generation/1 released ~ status candidate)\n']
+  [r_need c [eq [os_flush 1] 0] r_io 0 0 'candidate receipt flush failed'] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [let state [r_refs c 7]] [putm state 6 [r_cmc_diagnostics c]] [let caught [r_refs c 1]] [attempt [r_pg_cli c state] caught]
+  [for k 0 6 [[drop [getm state k]]]] [let failure [getm caught 0]] [drop caught] [let d [getm state 6]] [drop state]
+  [if [ne failure nil] [[r_pg_error c failure d]]] [drop d] [return 0]
+ ]]
+])
