@@ -26,7 +26,7 @@ refs table belong to the caller. The typed program lifetime remains the caller's
 responsibility. The standalone command runs in one bounded process.
 
 The manifest is fixed to SHA256
-`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`.
+`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`.
 `r_read_frozen` checks every original compiler part against that pinned manifest,
 rejects aliases and invalid boundaries, resolves imports and type-checks every
 instruction, including eager operands and cold code. This is structural typing,
@@ -219,8 +219,10 @@ performed by this worker for P194.
 
 ## P219 installation metadata refresh
 
-The installed compiler.trc is 33,242 bytes; all 250 ordered part hashes match.
-The 26 installed dependency inputs were also hashed. These byte-identity checks
+At P219, compiler.trc was 33,242 bytes with SHA256
+`7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`;
+all 250 ordered part hashes matched. The 26 installed dependency inputs were
+also hashed. Those historical byte-identity checks
 are not build, typing, control, proof, coverage or execution results, and provide
 no current site/class/goal totals. Low-mask semantics, first-occurrence order,
 every cast/class and unsupported-site record, eligibility, typing, roles, caps,
@@ -231,3 +233,16 @@ Rebuild/admit with a new program-specific source-packet pin, then regenerate all
 four outputs against the same frozen repository in a fresh directory, following
 the commands above. Prior outputs and proof results do not transfer to changed
 identities.
+
+## Current installation (P237)
+
+The installed compiler pin above identifies 33,242 bytes and 250 ordered parts
+totaling 3,290,127 source bytes; all part hashes match. The original host manifest
+is now 42,803 bytes and remains dynamically hashed under the existing dep-21
+role. No formula, eligibility, first-occurrence order, class/cast coverage,
+unsupported-site record, premise, cap, ABI or open bridge changes. These are
+byte identities, not new build, control, proof or execution results.
+
+Rebuild/admit and regenerate all four outputs using the commands above with a
+fresh program-specific source-packet pin and output directory. P29/P194/P219
+observations and prior outputs/results remain scoped to their original inputs.
