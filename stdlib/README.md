@@ -1,5 +1,7 @@
 # Trame standard library
 
+[Compare capabilities and pick the next task](ROADMAP.md) · [Select only the functions you need](SELECTION.md)
+
 The implementations are compact UM-S source files. A caller supplies typed inputs, explicit storage and access rights. The algorithms have no hidden allocator. The library is under development. The independent interpreter checks library contracts on concrete inputs. Native clients exercise the same sources through the self-built compiler. Neither route grants release approval.
 
 | Library | Useful operations | Trame source |
@@ -7,6 +9,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Scanning](bytes/README.md) | Bounded reads, horizontal whitespace, line endings, checked decimal and short words | [scan](bytes/scan.trame) |
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
 | [Sequences](collections/README.md) | Vectors, stack, FIFO, double-ended queue and priority queue | [vector](collections/vector.trame), [deque](collections/deque.trame), [heap](collections/heap.trame) |
+| [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
 | [Ordered collections](collections/README.md) | Sorted set, lower bounds, ordered key/value lookup, packed bitset and set algebra | [set](collections/vector.trame), [map](collections/ordered_map.trame), [bitset](collections/bitset.trame) |
 | [Hash maps](hash/README.md) | Bounded lookup, replacement, deletion and reuse, including collisions | [linear probing](hash/hash_map.trame), [separate chaining](hash/chain_map.trame) |
 | [Trees](trees/README.md) | Range sums, point changes, ordered search, rotations and deletion | [Fenwick](trees/fenwick.trame), [segment](trees/segment_tree.trame), [treap](trees/treap.trame) |

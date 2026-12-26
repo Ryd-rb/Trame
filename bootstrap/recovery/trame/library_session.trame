@@ -3,7 +3,7 @@
   [if [not condition] [[let owner [getm session 0]] [r_fail_named [getm owner 0] r_divergence 'library-divergence' [get64 [getm owner 3] 8] offset message]]] [ret]
  ]]
  [fn r_l_session m [owner:m path:m] [
-  [let c [getm owner 0]] [let index r_none] [for ordinal 0 33 [[if [r_bytes_equal path [getm [r_refvec_get c [getm owner 1] ordinal] 0]] [[set index ordinal]]]]]
+  [let c [getm owner 0]] [let index r_none] [for ordinal 0 [r_refvec_len [getm owner 1]] [[if [r_bytes_equal path [getm [r_refvec_get c [getm owner 1] ordinal] 0]] [[set index ordinal]]]]]
   [r_need c [ne index r_none] r_invalid 0 0 'library is outside independently selected inventory']
   [let session [r_refs c 10]] [putm session 0 owner] [putm session 1 [r_library_program owner index]] [putm session 2 [r_refvec c 0 4096]] [putm session 3 [r_alloc c 80]] [put64 [getm session 3] 0 index]
   [putm session 4 [r_alloc c 4096]] [putm session 5 [r_alloc c 2048]] [putm session 6 [r_alloc c 6144]] [putm session 8 [r_refs c 2]] [putm session 9 [r_refvec c 0 4096]] [return session]

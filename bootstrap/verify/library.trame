@@ -26,12 +26,15 @@
     [let file [t_cat id '.trc']]
     [v_descriptor file parts]
     [x_program v_ctx id v_win file parts nil file nil nil nil -]
+    [v_collection_trials id name cost [select [t_eq name 'hash_map'] 1 0]]
+  ]]
+  [fn v_collection_trials v [id:m name:m cost fixed] [
     [let sizes [v_words '1 2 7 32 63 64 65 123 512']]
     [let errors [refs 1]]
     [for i 0 [len sizes] [
       [let n [t_unsigned [getm sizes i]]] [let rounds [select [eq n 1] 128 2]]
       [let bytes [new 4]] [put16 bytes 0 n] [put16 bytes 2 rounds]
-      [let operations [mul rounds [add [mul cost n] [select [t_eq name 'hash_map'] 1 0]]]]
+      [let operations [mul rounds [add [mul cost n] fixed]]]
       [let sum [div [mul [mul rounds n] [add n 1]] 2]]
       [let caseid [t_cat 'n' [t_number n]]]
       [attempt [v_collection_request id caseid bytes '0' operations sum] errors]
@@ -46,6 +49,15 @@
       [attempt [v_collection_request id caseid bytes [getm exits i] 0 0] errors]
       [v_observe [d_sub name caseid] errors]
     ]]
+  ]]
+  [fn v_selected_algorithms v [] [
+    [let bound [v_focus_part 'bounds' 'stdlib/algorithms/bounds.trame' 'equal_range_u64 sorted_until_u64' 'bound_shape bound_read bound_search equal_range_u64 sorted_until_u64']]
+    [let parts [t_four bound 'stdlib/algorithms/sequence.trame' 'stdlib/algorithms/sort.trame' 'bootstrap/verify/cases/algorithms.trame']]
+    [set parts [x_more parts [t_one [v_w 'cases/library/runner.trame']]]]
+    [let file 'selected-algorithms.trc']
+    [v_descriptor file parts]
+    [x_program v_ctx 'selected-algorithms' v_win file parts nil file nil nil nil -]
+    [v_collection_trials 'selected-algorithms' 'algorithms' 1 6]
   ]]
   [fn v_collections v [] [
     [let errors [refs 1]]

@@ -1,10 +1,285 @@
 !s2 (name RecoveryLibraryControlMain decls [
+ [fn r_a_input v [session:m operation p capacity count value] [
+  [if [eq operation 0] [[r_l_in session 'lower_bound_u64' 'puuu' p capacity count value 0 0 0 0]]]
+  [if [eq operation 1] [[r_l_in session 'upper_bound_u64' 'puuu' p capacity count value 0 0 0 0]]]
+  [if [eq operation 2] [[r_l_in session 'equal_range_u64' 'puuu' p capacity count value 0 0 0 0]]]
+  [if [eq operation 3] [[r_l_in session 'sorted_until_u64' 'puu' p capacity count 0 0 0 0 0]]]
+  [if [eq operation 4] [[r_l_in session 'reverse_u64' 'puu' p capacity count 0 0 0 0 0]]]
+  [if [eq operation 5] [[r_l_in session 'rotate_left_u64' 'puuu' p capacity count value 0 0 0 0]]]
+  [if [eq operation 6] [[r_l_in session 'unique_u64' 'puu' p capacity count 0 0 0 0 0]]]
+  [if [eq operation 7] [[r_l_in session 'next_permutation_u64' 'puu' p capacity count 0 0 0 0 0]]]
+  [if [eq operation 8] [[r_l_in session 'sort_u64' 'puu' p capacity count 0 0 0 0 0]]]
+  [ret]
+ ]]
+ [fn r_a_diagnostic v [session:m] [
+  [let owner [getm session 0]] [let c [getm owner 0]] [let state [getm session 3]]
+  [r_write_text c 2 'algorithm-case '] [r_write_text c 2 [getm [r_refvec_get c [getm owner 1] [get64 state 0]] 0]] [r_write_text c 2 '/'] [r_write_text c 2 [getm session 7]]
+  [r_write_text c 2 ' capacity '] [r_write_nat c 2 [get64 [getm session 4] 16]] [r_write_text c 2 ' length '] [r_write_nat c 2 [get64 [getm session 4] 32]]
+  [if [gt [get64 state 16] 3] [[r_write_text c 2 ' key/distance '] [r_write_nat c 2 [get64 [getm session 4] 48]]]] [r_write_text c 2 '\n'] [ret]
+ ]]
+ [fn r_a_tuple v [session:m operation status a b] [
+  [if [eq operation 2] [[r_l_e session 'suu' status a b 0]] [
+   [if [eq operation 7] [[r_l_e session 'sb' status a 0 0]] [
+    [if [either [lt operation 4] [eq operation 6]] [[r_l_e session 'su' status a 0 0]] [[r_l_e session 's' status 0 0 0]]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_a_expect v [session:m operation status a b] [
+  [let caught [r_refs [getm [getm session 0] 0] 1]] [attempt [r_a_tuple session operation status a b] caught]
+  [if [ne [getm caught 0] nil] [[r_a_diagnostic session] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_a_fault v [session:m message:m] [
+  [let caught [r_refs [getm [getm session 0] 0] 1]] [attempt [r_l_fault_control session message] caught]
+  [if [ne [getm caught 0] nil] [[r_a_diagnostic session] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_a_extent v [session:m p count] [
+  [let region [r_l_region session p]] [let grant [getm region 2]] [let end [mul [add count 1] 8]]
+  [r_l_need session [le [add end 8] [len [getm region 0]]] count 'algorithm fixture extent exceeds its physical caller buffer']
+  [put64 grant 8 end] [r_l_access session p + +] [ret]
+ ]]
+ [fn r_a_load v [session:m p model:m count] [
+  [let allocated [sub [div [len [getm [r_l_region session p] 0]] 8] 2]] [r_a_extent session p allocated]
+  [for index 0 allocated [[r_l_put session p index 0xd0c0b0a090807060]]]
+  [for index 0 count [[r_l_put session p index [r_l_at model index]]]]
+  [r_a_extent session p count] [ret]
+ ]]
+ [fn r_a_check_values v [session:m before:m p count expected:m length readonly:b] [
+  [r_l_buffer session p expected length] [r_l_tail session before p count]
+  [if readonly [[r_l_need session [eq [get64 [getm session 3] 40] 0] 0 'read-only algorithm issued a store'] [r_l_unchanged session before]]]
+  [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_a_check v [session:m before:m p count expected:m length readonly:b] [
+  [let caught [r_refs [getm [getm session 0] 0] 1]] [attempt [r_a_check_values session before p count expected length readonly] caught]
+  [if [ne [getm caught 0] nil] [[r_a_diagnostic session] [let problem [getm caught 0]] [drop caught] [raise problem]]] [drop caught] [ret]
+ ]]
+ [fn r_a_sorted_reference v [model:m count expected:m] [
+  [for index 0 count [
+   [let value [r_l_at model index]] [let rank 0]
+   [for other 0 count [[if [either [lt [r_l_at model other] value] [both [eq [r_l_at model other] value] [lt other index]]] [[set rank [add rank 1]]]]]]
+   [put64 expected [mul rank 8] value]
+  ]] [ret]
+ ]]
+ [fn r_library_algorithm_word u64 [digit] [[return [select [eq digit 3] r_none digit]]]]
+ [fn r_a_code v [model:m count code] [
+  [let remaining code] [let index count]
+  [while [gt index 0] [[set index [sub index 1]] [put64 model [mul index 8] [r_library_algorithm_word [rem remaining 4]]] [set remaining [div remaining 4]]]] [ret]
+ ]]
+ [fn r_a_next_reference b [model:m count expected:m] [
+  [let code 0] [let combinations 1]
+  [for index 0 count [[let value [r_l_at model index]] [set code [add [mul code 4] [select [eq value r_none] 3 value]]] [set combinations [mul combinations 4]]]]
+  [for pass 0 2 [
+   [let first [select [eq pass 0] [add code 1] 0]] [let end [select [eq pass 0] combinations [add code 1]]]
+   [for candidate first end [
+    [r_a_code expected count candidate] [let same +]
+    [for digit 0 4 [
+     [let before 0] [let after 0] [let value [r_library_algorithm_word digit]]
+     [for index 0 count [[if [eq [r_l_at model index] value] [[set before [add before 1]]]] [if [eq [r_l_at expected index] value] [[set after [add after 1]]]]]]
+     [if [ne before after] [[set same -]]]
+    ]]
+    [if same [[return [eq pass 0]]]]
+   ]]
+  ]] [return -]
+ ]]
+ [fn r_a_bounds v [session:m p model:m count capacity expected:m] [
+  [let inversion count]
+  [for index 1 count [[if [gt [r_l_at model [sub index 1]] [r_l_at model index]] [[set inversion index] [break]]]]]
+  [r_a_load session p model count] [r_l_access session p + -] [let before [r_l_snapshot session]]
+  [r_a_input session 3 p capacity count 0] [r_a_expect session 3 0 inversion 0] [r_a_check session before p count model count +]
+  [if [ne inversion count] [[ret]]]
+  [for query 0 9 [
+   [let value [select [lt query 4] query [select [eq query 4] 0x8000000000000000 [select [eq query 5] 18446744073709551614 r_none]]]]
+   [if [both [ge query 7] [gt count 0]] [[set value [r_l_at model [select [eq query 7] [div count 2] [sub count 1]]]]]]
+   [let lower 0] [let upper 0]
+   [for index 0 count [[if [lt [r_l_at model index] value] [[set lower [add lower 1]]]] [if [le [r_l_at model index] value] [[set upper [add upper 1]]]]]]
+   [for operation 0 3 [
+    [set before [r_l_snapshot session]] [r_a_input session operation p capacity count value]
+    [r_a_expect session operation 0 [select [eq operation 1] upper lower] [select [eq operation 2] upper 0]]
+    [r_a_check session before p count model count +]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_a_sequence v [session:m p model:m count capacity expected:m small:b] [
+  [r_a_load session p model count] [let before [r_l_snapshot session]]
+  [for index 0 count [[put64 expected [mul index 8] [r_l_at model [sub [sub count 1] index]]]]]
+  [r_a_input session 4 p capacity count 0] [r_a_expect session 4 0 0 0] [r_a_check session before p count expected count -]
+  [set before [r_l_snapshot session]] [r_a_input session 4 p capacity count 0] [r_a_expect session 4 0 0 0] [r_a_check session before p count model count -]
+  [for distance 0 [add count 1] [
+   [r_a_load session p model count] [set before [r_l_snapshot session]]
+   [for index 0 count [[put64 expected [mul index 8] [r_l_at model [rem [add index distance] count]]]]]
+   [r_a_input session 5 p capacity count distance] [r_a_expect session 5 0 0 0] [r_a_check session before p count expected count -]
+   [set before [r_l_snapshot session]] [r_a_input session 5 p capacity count [sub count distance]] [r_a_expect session 5 0 0 0] [r_a_check session before p count model count -]
+  ]]
+  [r_a_load session p model count] [set before [r_l_snapshot session]]
+  [r_a_input session 5 p capacity count [add count 1]] [r_a_expect session 5 1 0 0] [r_a_check session before p count model count +]
+  [set before [r_l_snapshot session]] [r_a_input session 5 p capacity count r_none] [r_a_expect session 5 1 0 0] [r_a_check session before p count model count +]
+  [let unique 0]
+  [for index 0 count [[if [either [eq index 0] [ne [r_l_at model index] [r_l_at model [sub index 1]]]] [[put64 expected [mul unique 8] [r_l_at model index]] [set unique [add unique 1]]]]]]
+  [set before [r_l_snapshot session]] [r_a_input session 6 p capacity count 0] [r_a_expect session 6 0 unique 0] [r_a_check session before p count expected unique -]
+  [set before [r_l_snapshot session]] [r_a_input session 6 p capacity unique 0] [r_a_expect session 6 0 unique 0] [r_a_check session before p unique expected unique -]
+  [if small [
+   [r_a_load session p model count] [set before [r_l_snapshot session]] [let advanced [r_a_next_reference model count expected]]
+   [r_a_input session 7 p capacity count 0] [r_a_expect session 7 0 [select advanced 1 0] 0] [r_a_check session before p count expected count -]
+  ]]
+  [ret]
+ ]]
+ [fn r_a_sort v [session:m p model:m count capacity expected:m] [
+  [r_a_sorted_reference model count expected] [r_a_load session p model count] [let before [r_l_snapshot session]]
+  [r_a_input session 8 p capacity count 0] [r_a_expect session 8 0 0 0] [r_a_check session before p count expected count -]
+  [set before [r_l_snapshot session]] [r_a_input session 8 p capacity count 0] [r_a_expect session 8 0 0 0] [r_a_check session before p count expected count -]
+  [ret]
+ ]]
+ [fn r_a_rejections v [session:m p operation model:m] [
+  [for scenario 0 7 [
+   [r_a_load session p model 3] [r_l_access session p - -]
+   [let capacity [select [eq scenario 0] 0 [select [eq scenario 1] 2 [select [eq scenario 2] 0x2000000000000000 [select [eq scenario 3] r_none [select [eq scenario 4] 0 [select [eq scenario 5] 0x1fffffffffffffff 0x2000000000000000]]]]]]]
+   [let count [select [eq scenario 0] 1 [select [eq scenario 1] 3 [select [eq scenario 2] 0 [select [eq scenario 3] 3 [select [eq scenario 4] r_none [select [eq scenario 5] 0 1]]]]]]]
+   [let before [r_l_snapshot session]] [r_a_input session operation p capacity count [select [eq operation 5] r_none 1]]
+   [let status [select [eq scenario 5] [select [eq operation 5] 1 0] 3]] [r_a_expect session operation status 0 0]
+   [r_l_need session [both [eq [get64 [getm session 3] 32] 0] [eq [get64 [getm session 3] 40] 0]] scenario 'descriptor/empty algorithm touched caller memory']
+   [r_l_unchanged session before] [r_l_snapshot_drop before]
+  ]]
+  [r_a_load session p model 0] [r_l_access session p - -] [let before [r_l_snapshot session]]
+  [r_a_input session operation p 0 0 0] [r_a_expect session operation 0 0 0]
+  [r_l_need session [both [eq [get64 [getm session 3] 32] 0] [eq [get64 [getm session 3] 40] 0]] 0 'zero-capacity empty algorithm touched caller memory']
+  [r_l_unchanged session before] [r_l_snapshot_drop before] [ret]
+ ]]
+ [fn r_a_permissions v [session:m p operation model:m] [
+  [for scenario 0 5 [
+   [r_a_load session p model 3]
+   [if [eq scenario 0] [[r_l_access session p - -]]]
+   [if [eq scenario 1] [[let region [r_l_region session p]] [for byte 8 32 [[put8 [getm region 1] byte 0]]]]]
+   [if [eq scenario 2] [[r_a_extent session p 1]]]
+   [if [eq scenario 3] [[r_l_access session p + -]]]
+   [if [eq scenario 4] [[r_l_access session p - +]]]
+   [r_a_input session operation p 3 3 1]
+   [if [eq scenario 2] [[r_l_access session p + +]]]
+   [if [eq scenario 3] [
+    [if [lt operation 4] [[let before [r_l_snapshot session]] [r_a_expect session operation 0 [select [eq operation 1] 3 1] [select [eq operation 2] 3 0]] [r_a_check session before p 3 model 3 +]] [[r_a_fault session 'mutating algorithm accepted denied caller write grant']]]
+   ] [
+    [r_a_fault session 'algorithm accepted absent read grant, uninitialized input, or truncated extent']
+   ]]
+  ]]
+  [r_a_load session p model 3] [r_a_input session operation p 3 3 1] [put64 [getm session 4] 0 9]
+  [r_a_fault session 'algorithm accepted misaligned u64 caller pointer'] [ret]
+ ]]
+ [fn r_a_long_permutations v [session:m p model:m expected:m] [
+  [for pattern 0 4 [
+   [for index 0 12 [
+    [put64 model [mul index 8] [select [eq pattern 0] index [select [eq pattern 1] [sub 12 index] [select [eq pattern 2] 7 [select [lt index 6] 0 r_none]]]]]
+   ]]
+   [r_a_sorted_reference model 12 expected]
+   [if [eq pattern 0] [[put64 expected 80 11] [put64 expected 88 10]]]
+   [if [eq pattern 3] [[put64 expected 40 r_none] [put64 expected 48 0]]]
+   [r_a_load session p model 12] [let before [r_l_snapshot session]] [r_a_input session 7 p 12 12 0]
+   [r_a_expect session 7 0 [select [either [eq pattern 0] [eq pattern 3]] 1 0] 0] [r_a_check session before p 12 expected 12 -]
+  ]] [ret]
+ ]]
+ [fn r_a_cycle v [session:m p model:m expected:m] [
+  [put64 model 0 0] [put64 model 8 1] [put64 model 16 2] [put64 model 24 r_none] [r_a_load session p model 4]
+  [for turn 0 24 [
+   [let advanced [r_a_next_reference model 4 expected]] [let before [r_l_snapshot session]]
+   [r_a_input session 7 p 12 4 0] [r_a_expect session 7 0 [select advanced 1 0] 0] [r_a_check session before p 4 expected 4 -]
+   [r_l_need session [eq advanced [lt turn 23]] turn 'distinct-four permutation cycle length differs'] [copy model 0 expected 0 32]
+  ]] [ret]
+ ]]
+ [fn r_a_large v [bounds:m p sorter:m q model:m expected:m] [
+  [let lengths [r_l_list [getm [getm bounds 0] 0] '!1 [16 17 31 32 63 64 65 257]']]
+  [for ordinal 0 8 [
+   [let count [r_l_at lengths ordinal]]
+   [for pattern 0 4 [
+    [for index 0 count [
+     [let ascending [select [ge index [sub count 2]] r_none [div index 3]]]
+     [let scrambled [select [eq [rem index 13] 0] r_none [rem [add [mul index 73] 19] 17]]]
+     [put64 model [mul index 8] [select [eq pattern 0] ascending [select [eq pattern 1] scrambled [select [eq pattern 2] index [div [sub [sub count 1] index] 3]]]]]
+    ]]
+    [if [eq pattern 2] [[put64 model [mul [sub count 2] 8] [sub count 1]] [put64 model [mul [sub count 1] 8] [sub count 2]]]]
+    [r_a_bounds bounds p model count 257 expected] [r_a_sort sorter q model count 257 expected]
+   ]]
+  ]] [drop lengths] [ret]
+ ]]
+ [fn r_a_missing v [owner:m index] [
+  [let c [getm owner 0]] [let item [getm [getm owner 2] index]] [let program [getm item 0]] [let observed [getm item 3]] [let missing -]
+  [r_write_text c 1 ' missing']
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let function [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm function 6]] [
+    [let block [r_block program function bi]]
+    [for ii 0 [r_refvec_len [getm block 3]] [
+     [let fields [getm [r_refvec_get c [getm block 3] ii] 0]]
+     [if [eq [get64 fields r_ins_opcode] 5] [
+      [let word [get64 fields r_ins_word]] [let mask [and [get8 observed word] 6]]
+      [if [ne mask 6] [[set missing +] [r_write_text c 1 ' '] [r_write_text c 1 [getm function 1]] [r_write_text c 1 '@'] [r_write_nat c 1 word] [r_write_text c 1 ':'] [r_write_text c 1 [select [eq mask 0] 'TF' [select [eq mask 2] 'F' 'T']]]]]
+     ]]
+    ]]
+   ]]
+  ]] [if [not missing] [[r_write_text c 1 ' none']]] [ret]
+ ]]
+ [fn r_a_report v [owner:m] [
+  [let c [getm owner 0]] [let totals [getm owner 3]]
+  [r_write_text c 1 'algorithm-controls completed-source-calls '] [r_write_nat c 1 [get64 totals 8]] [r_write_text c 1 ' source-ticks '] [r_write_nat c 1 [get64 totals 0]]
+  [r_write_text c 1 ' conditionals '] [r_write_nat c 1 [get64 totals 16]] [r_write_text c 1 ' observed-outcomes '] [r_write_nat c 1 [get64 totals 24]]
+  [r_write_text c 1 ' unobserved-outcomes '] [r_write_nat c 1 [sub [mul [get64 totals 16] 2] [get64 totals 24]]]
+  [r_write_text c 1 ' source-binding '] [r_write_text c 1 [getm owner 4]] [r_write_text c 1 '\n']
+  [for index 0 [r_refvec_len [getm owner 1]] [
+   [let item [getm [getm owner 2] index]] [let observed [getm item 3]] [let outcomes 0]
+   [for word 0 [len observed] [[if [ne [and [get8 observed word] 2] 0] [[set outcomes [add outcomes 1]]]] [if [ne [and [get8 observed word] 4] 0] [[set outcomes [add outcomes 1]]]]]]
+   [r_write_text c 1 [getm [r_refvec_get c [getm owner 1] index] 0]] [r_write_text c 1 ' observed-outcomes '] [r_write_nat c 1 outcomes] [r_a_missing owner index] [r_write_text c 1 '\n']
+  ]]
+  [r_write_text c 1 'exhaustive arrays length 0..4 over {0,1,2,U64_MAX}; bounds/sort lengths 16,17,31,32,63,64,65,257; 50 expected memory faults; outcomes exclude faulting calls, missing outcomes are not waived; development controls, not proof or release approval\n'] [ret]
+ ]]
+ [fn r_a_standalone v [owner:m] [
+  [let c [getm owner 0]]
+  [for index 0 [r_refvec_len [getm owner 1]] [
+   [let parser [getm [r_refvec_get c [getm owner 1] index] 2]] [let row [r_node_get parser [r_field parser [r_root parser] 'decls'] 32]]
+   [while [ne row 0] [
+    [r_need c [r_bytes_equal [r_text parser [r_child parser row 0]] 'fn'] r_divergence index [r_node_get parser row 8] 'standalone algorithm module imports another module']
+    [let buffer [r_buffer c 128 1048576]] [r_buffer_text c buffer [r_name parser [r_child parser row 1]]] [r_buffer_text c buffer '_contract'] [let expected [r_buffer_finish c buffer]]
+    [r_need c [r_bytes_equal expected [r_name parser [r_child parser row 4]]] r_divergence index [r_node_get parser row 8] 'algorithm function contract does not match NAME_contract']
+    [drop expected] [set row [r_node_get parser row 56]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_library_algorithms v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'algorithms/bounds.trame\' \'algorithms/sequence.trame\' \'algorithms/sort.trame\']']]
+  [r_a_standalone owner]
+  [let bounds [r_l_session owner 'algorithms/bounds.trame']] [let sequence [r_l_session owner 'algorithms/sequence.trame']] [let sorter [r_l_session owner 'algorithms/sort.trame']]
+  [let p [r_l_words bounds 257 + 0]] [let q [r_l_words sequence 12 + 0]] [let r [r_l_words sorter 257 + 0]]
+  [let model [r_alloc c 2056]] [let expected [r_alloc c 2056]] [let combinations 1]
+  [for count 0 5 [
+   [for code 0 combinations [
+    [r_a_code model count code] [let capacity [select [eq [rem code 2] 0] count 12]]
+    [r_a_bounds bounds p model count capacity expected] [r_a_sequence sequence q model count capacity expected +] [r_a_sort sorter r model count capacity expected]
+   ]] [set combinations [mul combinations 4]]
+  ]]
+  [for pattern 0 8 [
+   [let count [select [lt pattern 4] 9 12]]
+   [for index 0 count [
+    [let value [select [eq pattern 0] index [select [eq pattern 1] [sub count index] [select [eq pattern 2] 7 [select [eq pattern 3] [div index 3] [select [eq pattern 4] [select [eq [rem index 2] 0] 0 r_none] [select [eq pattern 5] [shl 1 [rem [mul index 7] 64]] [select [eq pattern 6] [sub r_none index] [rem [mul index 5] 7]]]]]]]]]
+    [put64 model [mul index 8] value]
+   ]]
+   [r_a_bounds bounds p model count 12 expected] [r_a_sequence sequence q model count 12 expected -] [r_a_sort sorter r model count 12 expected]
+  ]]
+  [r_a_large bounds p sorter r model expected] [r_a_long_permutations sequence q model expected] [r_a_cycle sequence q model expected]
+  [put64 model 0 0] [put64 model 8 1] [put64 model 16 2]
+  [for operation 0 9 [
+   [let session [select [lt operation 4] bounds [select [lt operation 8] sequence sorter]]] [let identity [select [lt operation 4] p [select [lt operation 8] q r]]]
+   [r_a_rejections session identity operation model]
+  ]]
+  [for operation 0 9 [
+   [let session [select [lt operation 4] bounds [select [lt operation 8] sequence sorter]]] [let identity [select [lt operation 4] p [select [lt operation 8] q r]]]
+   [if [lt operation 3] [[put64 model 0 0] [put64 model 8 1] [put64 model 16 1]] [[put64 model 0 2] [put64 model 8 [select [eq operation 6] 2 1]] [put64 model 16 1]]]
+   [r_a_permissions session identity operation model]
+  ]]
+  [r_a_report owner] [drop model] [drop expected] [r_l_drop bounds] [r_l_drop sequence] [r_l_drop sorter] [r_library_inputs_drop owner] [ret]
+ ]]
  [fn main u64 [] [
   [if [ne [os_argc] 3] [[return 4]]] [let c [r_context 1]] [let command [os_arg 1]] [let caught [r_refs c 1]]
   [if [r_bytes_equal command 'library-suite'] [[let report [attempt [r_original_libraries c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[r_library_report_drop report]]]] [
-   [if [r_bytes_equal command 'library-memory'] [[let owner [attempt [r_library_inputs c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[attempt [r_library_memory_controls owner] caught] [r_library_inputs_drop owner]]]] [[drop caught] [return 4]]]
+   [if [r_bytes_equal command 'library-memory'] [[let owner [attempt [r_library_inputs c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[attempt [r_library_memory_controls owner] caught] [r_library_inputs_drop owner]]]] [
+    [if [r_bytes_equal command 'library-algorithms'] [[attempt [r_library_algorithms c [os_arg 2]] caught]] [[drop caught] [return 4]]]
+   ]]
   ]]
-  [if [ne [getm caught 0] nil] [[r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [r_write_text c 2 '\n'] [drop caught] [return 1]]]
+  [if [ne [getm caught 0] nil] [[r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [if [r_bytes_equal command 'library-algorithms'] [[let fields [getm [getm caught 0] 0]] [r_write_text c 2 ' call '] [r_write_nat c 2 [get64 fields 8]] [r_write_text c 2 ' offset '] [r_write_nat c 2 [get64 fields 16]]]] [r_write_text c 2 '\n'] [drop caught] [return 1]]]
   [r_write_text c 1 command] [r_write_text c 1 ' passed; development only\n'] [drop caught] [return [select [eq [os_flush 1] 0] 0 6]]
  ]]
 ])
