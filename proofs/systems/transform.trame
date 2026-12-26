@@ -1,0 +1,44 @@
+!s2 (name ProposedArithmeticElision decls [
+ [fn mr_open v [p:m] [[j_gap p] [j_expect p 91] [j_gap p]]]
+ [fn mr_close v [p:m] [[j_gap p] [j_expect p 93] [j_gap p]]]
+ [fn mr_skip v [p:m count] [
+  [for i 0 count [[j_gap p] [let field [j_read p - 1]]]]
+  [j_gap p]
+ ]]
+ [fn mr_propose m [source:m] [
+  [let bytes [d_bytes source]]
+  [d_check [and [le [len bytes] 4194304] [t_first bytes '!s1']] 'expected one bounded systems source']
+  [let p [t_pair bytes [t_num 3]]] [j_gap p] [j_expect p 40] [j_gap p]
+  [let out [t_buffer]] [let copied 0] [let changes 0]
+  [while [not [j_consume p 41]] [
+   [let key [j_read_name p -]] [j_gap p]
+   [if [not [t_eq key 'decls']] [[mr_skip p 1] [continue]]]
+   [mr_open p]
+   [while [not [j_consume p 93]] [
+    [mr_open p] [d_check [t_eq [j_read_name p -] 'fn'] 'not a pure declaration']
+    [mr_skip p 4] [mr_open p]
+    [while [not [j_consume p 93]] [
+     [mr_open p] [mr_skip p 2] [mr_open p]
+     [while [not [j_consume p 93]] [
+      [mr_open p] [mr_skip p 2] [mr_open p]
+      [let begin [j_pos p]] [let op [j_read_name p -]] [let end [j_pos p]]
+      [if [t_word_in op 'add sub mul'] [
+       [d_check [t_eq op [slice bytes begin [sub end begin]]] 'escaped arithmetic op']
+       [t_add out [slice bytes copied [sub end copied]]] [t_put out 119]
+       [set copied end] [set changes [add changes 1]]
+      ]]
+      [j_gap p] [while [not [j_consume p 93]] [[mr_skip p 1]]]
+      [mr_skip p 1] [mr_close p]
+     ]]
+     [mr_skip p 1] [mr_close p]
+    ]]
+    [mr_close p]
+   ]]
+   [j_gap p]
+  ]]
+  [j_gap p] [d_check [eq [j_pos p] [len bytes]] 'trailing source']
+  [t_add out [slice bytes copied [sub [len bytes] copied]]]
+  [let result [t_take out]] [d_check [le [len result] 4194304] 'replacement exceeds source budget']
+  [return [t_pair result [t_num changes]]]
+ ]]
+])

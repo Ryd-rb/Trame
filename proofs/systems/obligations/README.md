@@ -137,3 +137,12 @@ The separately versioned [affine/known-bit profile](AFFINE.md) accepts
 same generate/check arguments and result envelope; `controls2` exercises its
 independent checker controls. The original `/1` profile and `controls` remain
 unchanged. See that profile for its trusted lemmas, limits and independent-admission boundaries.
+
+## Exact checked-arithmetic elision
+
+The opt-in [elision profile](ELISION.md) verifies one exact all-site checked-to-
+wrapping source correspondence plus both original-bound Windows packages.
+`elide-generate`, `elide-check` and `elide-controls` do not alter the established
+arithmetic schemas, run the target, generate an optimizer result or grant
+release authority. See that profile for the modulo-law TCB and full-original
+proof, stability, coverage and native-package requirements.

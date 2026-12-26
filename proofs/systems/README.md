@@ -11,6 +11,9 @@ These programs check **application contracts**, not the compiler's own
   not just the selected entry call. Partial witnesses are not a proof.
   The opt-in [affine profile](#exact-results-across-calls) also checks
   equations over original parameters and uses known bits for word bounds.
+* [Checked arithmetic elision](#checked-arithmetic-elision) uses those
+  proofs to replace redundant overflow checks. It is an opt-in source
+  transformation with exact replay of **both** Windows packages.
 * [Countdown loops](loops/) add exact affine results, checked intermediate
   expressions, a decreasing rank and a bound on logical work. The checker
   recovers the entry, header, body and return from the typed control flow.
@@ -72,13 +75,17 @@ the checked commands together as `NAME.exe`.
 ```text
 systems_obligations controls
 systems_obligations controls2
+systems_obligations elide-controls
 systems_memory controls
 systems_induction controls
 systems_controls FRESH
 recovery-verify derivation FRESH/problem.trc FRESH/goals.trc FRESH/derivation.trc
 math_build windows-x64 SOURCE CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
+math_build windows-x64-elide SOURCE CONTRACT KIT KITPIN CHECKERPIN CANDIDATEPIN NEW_DIR [OLD_DIR]
 math_tests claims CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests affine CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
+math_tests elision CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
+math_tests elision-reject CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests tamper CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests reuse CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
 math_tests parallel CASES KIT KITPIN BUILDPIN CHECKERPIN CANDIDATEPIN NEW_DIR
@@ -137,7 +144,8 @@ A selected bad proof or altered scope cannot qualify. An incomplete
 coverage claim stays unresolved even on a hit. This is whole-request
 reuse, not function-level incremental compilation.
 
-The package is under `products/arithmetic` or `products/store`. Never deliver the
+The package is under `products/arithmetic`, `products/reduced` (opt-in elision)
+or `products/store`. Never deliver the
 private directory; the checks, inputs, logs and proofs stay outside the
 eleven-member product. `released ~` means no publication authority. Independent
 target reconstruction is not a universal proof of compiler correctness.
@@ -178,6 +186,53 @@ narrows `y`. Visiting both branches with `y = 0` would miss the fault.
 For each refutation the tests also check the kind of violation, the
 function where it happened and the failing operation. In particular,
 a bad return equation and a machine fault are distinct failures.
+
+## Checked arithmetic elision
+
+Use `windows-x64-elide` for a single pure `!s1` module with a closed
+Windows entry and an arithmetic `/1` or `/2` contract. The [driver](build.trame)
+first builds and replays the **original** and requires its entire proof,
+including caller obligations and both outcomes of every branch. Only then
+does the untrusted [rewriter](transform.trame) propose one edit per checked
+`add`, `sub` or `mul`: append `w` to the bare opcode. It leaves existing
+wrapping operations, casts, division, shifts, branches and even whitespace
+untouched. No applicable site means no optimization claim (exit 5).
+
+For example, [Slots](cases/slots.trame) extracts a byte at a variable
+bit offset, then computes the last byte of a four-byte slot. Masking
+establishes both the shift range and the bound `3 ≤ index ≤ 1023`
+for **every** u64 packet. Its [contract](cases/slots.trc) also covers
+two routines not called by the entry. The identifier `add` in
+`[done ret [add]]` is a value, not an instruction to rewrite.
+
+[Final checking](elide.trame) builds and replays the replacement, then
+requires a separate [transfer check](obligations/ELISION.md).
+The checker derives the sites from the original, compares both decoded
+programs, binds both products and regenerates the entire original analysis.
+The new proof keeps every original goal and adds a bound at each changed
+site. A fitting mathematical result and its wrapping representative are
+congruent modulo 2^W. Their difference lies strictly between −2^W and
+2^W, so they are equal. The transfer from the actual typed operations
+and the modulo law are installed semantics; the existing kernel checks the
+submitted integer derivations, not an implementation of x64 or the OS.
+An internal helper's assumption is valid only on its declared domain,
+with all calls checked. The result is not an export for arbitrary callers.
+
+On success `trame.math-elision/1` names the **reduced** executable and
+manifest. Top-level proof fields and `reusedProof` refer to the original.
+The `transform` record pins the original target, replacement source and
+second proof. A prior build can supply only the original proof under
+matching dependencies, never the transformation, verdict or executable.
+From the completed private root, with the same verified tools, recheck:
+
+```text
+recovery-verify derivation elision/obligations/problem.trc elision/obligations/goals.trc elision/proof/derivation.trc
+systems_obligations elide-check inputs/source.trame inputs/contract.trc products/arithmetic elision/replacement.trame products/reduced elision/obligations elision/proof/derivation.trc
+```
+
+The [regressions](elision_tests.trame) also compare logical instruction
+words, site names and mapped native spans. The optimization does not apply
+to the store or loop profiles. Never run or publish a partial product.
 
 ## Development evidence
 
@@ -225,7 +280,7 @@ and refused a second writer, an in-flight edit and a timed-out request.
 
 No compiler or stock kernel sources changed. A protected independent
 acceptance, more general fault and resource semantics, verification of
-optimization, and matched resource-bounded Rust measurements remain open.
+general optimizations, and matched resource-bounded Rust measurements remain open.
 
 ### Countdown replay
 

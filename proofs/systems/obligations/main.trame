@@ -45,6 +45,7 @@
  [fn ao_command u64 [c:m] [
   [let argc [os_argc]] [r_need c [ge argc 2] r_invalid 0 0 'usage: systems_obligations generate SOURCE CONTRACT PRODUCT OUTDIR; or check SOURCE CONTRACT PRODUCT OUTDIR DERIVATION; or controls']
   [let operation [os_arg 1]]
+  [if [el_operation operation] [[return [el_command c operation]]]]
   [if [r_bytes_equal operation 'controls'] [[r_need c [eq argc 2] r_invalid 0 0 'controls takes no arguments'] [return [ao_controls c]]]]
   [if [r_bytes_equal operation 'controls2'] [[r_need c [eq argc 2] r_invalid 0 0 'controls2 takes no arguments'] [return [a2_controls c]]]]
   [let generate [r_bytes_equal operation 'generate']] [let check [r_bytes_equal operation 'check']]
@@ -92,6 +93,7 @@
   [return [r_exit c [get64 [getm problem 0] 0]]]
  ]]
  [fn ao_diagnostic v [c:m problem:m] [
+  [if [ge [os_argc] 2] [[if [el_operation [os_arg 1]] [[el_diagnostic c problem] [ret]]]]]
   [let fields [getm problem 0]] [let code [ao_problem_exit c problem]] [let part 0] [let offset 0] [if [not [r_m1_problem problem]] [[set part [get64 fields 8]] [set offset [get64 fields 16]]]] [let out [r_buffer c 256 8192]]
   [r_buffer_text c out '!1 (format trame.arithmetic-result/1 released ~ status ']
   [r_buffer_text c out [select [eq code 5] 'UNRESOLVED' 'INVALID']]

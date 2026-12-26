@@ -1,0 +1,116 @@
+!s2 (name ArithmeticElisionCheck decls [
+ [fn el_opcode_name m [op] [[if [eq op 8] [[return 'add']]] [if [eq op 9] [[return 'sub']]] [return 'mul']]]
+ [fn el_sites v [e:m raw:m] [
+  [let s [getm e 0]] [let c [getm s 0]] [let program [getm s 2]] [let sites [getm e 4]] [let instructionsSeen 0]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]] [let p [getm f 5]] [ao_need s [le [r_refvec_len [getm f 6]] 64] 'elision:64 block budget exhausted']
+   [for bi 0 [r_refvec_len [getm f 6]] [
+    [let block [r_block program f bi]] [let instructions [getm block 3]] [ao_need s [le [get64 [getm block 0] r_block_registers] 256] 'elision:256 local budget exhausted']
+    [for ii 0 [r_refvec_len instructions] [
+     [set instructionsSeen [add instructionsSeen 1]] [ao_need s [le instructionsSeen 8192] 'elision:8192 instruction correspondence budget exhausted']
+     [let ins [r_refvec_get c instructions ii]] [let meta [getm ins 0]] [let op [get64 meta r_ins_opcode]]
+     [if [both [ge op 8] [le op 10]] [
+      [ao_need s [lt [r_refvec_len sites] 512] 'elision:512 rewritten site budget exhausted'] [r_need c [lt ii [get64 [getm block 0] r_block_steps]] r_internal 0 ii 'elision: checked arithmetic is not an actual source step']
+      [let step [r_child p [r_child p [get64 [getm block 0] r_block_node] 2] ii]] [let operation [r_child p step 2]] [r_arity p operation 1] [let atom [r_child p operation 0]]
+      [let begin [r_node_get p atom 8]] [let end [r_node_get p atom 16]] [r_need c [both [le begin end] [le end [len raw]]] r_internal 0 begin 'elision: opcode span escapes authenticated source']
+      [ao_need s [both [eq [sub end begin] 3] [eq [compare raw begin [el_opcode_name op] 0 3] [cast i64 0]]] 'elision: selected opcode must be a bare unescaped add/sub/mul atom']
+      [if [gt [r_refvec_len sites] 0] [[let prior [r_refvec_get c sites [sub [r_refvec_len sites] 1]]] [r_need c [lt [get64 prior 56] begin] r_internal 0 begin 'elision: derived site spans are not unique and source ordered']]]
+      [r_need c [eq [len [getm ins 2]] 8] r_internal 0 ii 'elision: checked operation must have exactly one typed result'] [let type [get64 [getm ins 2] 0]] [ao_need s [both [ge type 3] [le type 12]] 'elision: checked operation requires a machine integer result']
+      [let site [r_alloc c 80]] [put64 site 0 fi] [put64 site 8 bi] [put64 site 16 ii] [put64 site 24 [get64 meta r_ins_word]] [put64 site 32 op] [put64 site 40 type]
+      [put64 site 48 begin] [put64 site 56 end] [put64 site 64 [get64 meta r_ins_begin]] [put64 site 72 [get64 meta r_ins_end]] [r_refvec_push c sites site]
+     ]]
+    ]]
+   ]]
+  ]] [ao_need s [gt [r_refvec_len sites] 0] 'elision: at least one checked arithmetic instruction must be replaced'] [ret]
+ ]]
+ [fn el_expected m [e:m raw:m] [
+  [let s [getm e 0]] [let c [getm s 0]] [let sites [getm e 4]] [let count [r_refvec_len sites]] [ao_need s [le count [sub ao_limit [len raw]]] 'elision: replacement source byte budget exhausted']
+  [let out [r_buffer c [add [len raw] count] ao_limit]] [let cursor 0]
+  [for i 0 count [[let site [r_refvec_get c sites i]] [let end [get64 site 56]] [r_buffer_bytes c out raw cursor [sub end cursor]] [r_buffer_byte c out 119] [set cursor end]]]
+  [r_buffer_bytes c out raw cursor [sub [len raw] cursor]] [return [r_buffer_finish c out]]
+ ]]
+ [fn el_offset u64 [e:m original] [
+  [let s [getm e 0]] [let sites [getm e 4]] [let result original]
+  [for i 0 [r_refvec_len sites] [[if [le [get64 [r_refvec_get [getm s 0] sites i] 56] original] [[set result [add result 1]]]]]] [return result]
+ ]]
+ [fn el_cfg v [e:m] [
+  [let s [getm e 0]] [let c [getm s 0]] [let before [getm s 2]] [let after [getm e 1]]
+  [r_need c [eq [r_refvec_len [getm before 4]] [r_refvec_len [getm after 4]]] r_invalid 0 0 'elision: function count changed'] [r_compare_bytes c [getm before 6] [getm after 6] 'elision: source entry or logical block count changed']
+  [r_need c [eq [len [getm before 8]] [len [getm after 8]]] r_invalid 0 0 'elision: logical word count changed']
+  [for fi 0 [r_refvec_len [getm before 4]] [
+   [let a [r_function before fi]] [let b [r_function after fi]]
+   [for field 1 5 [[r_compare_bytes c [getm a field] [getm b field] 'elision: function name, contract or ordered type signature changed']]]
+   [for field 0 6 [
+    [let at [mul field 8]] [let original [get64 [getm a 0] at]] [let wanted original]
+    [if [either [eq at r_fn_begin] [eq at r_fn_end]] [[set wanted [el_offset e original]]]]
+    [if [eq at r_fn_joined] [[let begin [get64 [getm a 0] r_fn_begin]] [set wanted [add original [sub [el_offset e begin] begin]]]]]
+    [r_need c [eq wanted [get64 [getm b 0] at]] r_invalid 0 fi 'elision: function location or ordinal changed beyond allowed displacement']
+   ]]
+   [r_need c [eq [r_refvec_len [getm a 6]] [r_refvec_len [getm b 6]]] r_invalid 0 fi 'elision: block count changed']
+   [for bi 0 [r_refvec_len [getm a 6]] [
+    [let ab [r_block before a bi]] [let bb [r_block after b bi]]
+    [for field 0 3 [[r_compare_bytes c [getm ab field] [getm bb field] 'elision: block identity, ordinal, binding order or local shape changed']]]
+    [let ai [getm ab 3]] [let bi2 [getm bb 3]] [r_need c [eq [r_refvec_len ai] [r_refvec_len bi2]] r_invalid 0 bi 'elision: instruction count changed']
+    [for ii 0 [r_refvec_len ai] [
+     [let x [r_refvec_get c ai ii]] [let y [r_refvec_get c bi2 ii]] [let xm [getm x 0]] [let ym [getm y 0]] [let op [get64 xm r_ins_opcode]]
+     [for field 0 10 [
+      [let at [mul field 8]] [let wanted [get64 xm at]]
+      [if [eq at r_ins_opcode] [[if [both [ge op 8] [le op 10]] [[set wanted [add op 5]]]]]]
+      [if [either [eq at r_ins_begin] [eq at r_ins_end]] [[set wanted [el_offset e wanted]]]]
+      [r_need c [eq wanted [get64 ym at]] r_invalid 0 [get64 xm r_ins_word] 'elision: instruction metadata, type count, word index or location differs']
+     ]]
+     [for field 1 4 [[r_compare_bytes c [getm x field] [getm y field] 'elision: site identity, result types, operands or returns changed']]]
+     [let xe [getm x 4]] [let ye [getm y 4]] [r_need c [eq [r_refvec_len xe] [r_refvec_len ye]] r_invalid 0 ii 'elision: branch edge count changed']
+     [for arm 0 [r_refvec_len xe] [[let left [r_refvec_get c xe arm]] [let right [r_refvec_get c ye arm]] [for field 0 2 [[r_compare_bytes c [getm left field] [getm right field] 'elision: branch target or simultaneous argument tuple changed']]]]]
+    ]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn el_binary v [e:m] [
+  [let s [getm e 0]] [let c [getm s 0]] [let original [getm s 2]] [let replacement [getm e 1]] [let code [getm original 8]] [let changed [getm replacement 8]]
+  [r_need c [both [eq [len code] [len changed]] [eq [rem [len code] 8] 0]] r_invalid 0 0 'elision: TCODE01 span length differs'] [let expected [r_bytes_copy c code 0 [len code]]] [let sites [getm e 4]] [let prior r_none]
+  [for i 0 [r_refvec_len sites] [
+   [let site [r_refvec_get c sites i]] [let word [get64 site 24]] [r_need c [lt word [div [len code] 8]] r_invalid 0 word 'elision: derived site word escapes TCODE01']
+   [if [ne prior r_none] [[r_need c [lt prior word] r_invalid 0 word 'elision: derived site word indices are not unique and ordered']]] [set prior word]
+   [let at [mul word 8]] [r_need c [eq [get8 code at] [get64 site 32]] r_invalid 0 word 'elision: source instruction opcode does not match its exact code word'] [put8 expected at [add [get64 site 32] 5]]
+  ]]
+  [r_compare_bytes c expected changed 'elision: TCODE01 differs outside the associated low opcode bytes'] [drop expected] [r_compare_bytes c [getm original 9] [getm replacement 9] 'elision: exact source site stream or logical word mappings changed']
+  [let before [getm original 10]] [let after [getm replacement 10]] [r_need c [both [eq [len before] [len after]] [eq [len before] [mul [r_refvec_len [getm original 4]] 32]]] r_invalid 0 0 'elision: original-function origin stream shape differs']
+  [set expected [r_bytes_copy c before 0 [len before]]]
+  [for fi 0 [r_refvec_len [getm original 4]] [
+   [let at [mul fi 32]] [let begin [get64 before [add at 8]]] [put64 expected [add at 8] [el_offset e begin]] [put64 expected [add at 16] [el_offset e [get64 before [add at 16]]]]
+   [put64 expected [add at 24] [add [get64 before [add at 24]] [sub [el_offset e begin] begin]]]
+  ]] [r_compare_bytes c expected after 'elision: raw origin stream changed outside allowed byte displacement'] [drop expected] [ret]
+ ]]
+ [fn el_structure v [e:m original:m replacement:m] [
+  [el_sites e original] [let expected [el_expected e original]] [putm e 6 expected] [r_compare_bytes [getm [getm e 0] 0] expected replacement 'elision: replacement is not exactly one w insertion at every and only selected opcode'] [el_cfg e] [el_binary e] [ret]
+ ]]
+ [fn el_site_goals v [e:m] [
+  [let s [getm e 0]] [let c [getm s 0]] [let out [getm s 4]] [let sites [getm e 4]] [let loc [getm s 8]]
+  [for i 0 [r_refvec_len sites] [
+   [let site [r_refvec_get c sites i]] [let type [get64 site 40]] [let full [ao_full s type]] [let width [r_type_width type]] [let modulus [r_p_power [getm s 1] width]] [let negative [ao_copy s modulus]] [put64 negative 8 1]
+   [for j 0 3 [[put64 loc [mul j 8] [get64 site [mul j 8]]]]] [put64 loc 24 0] [ao_goal_begin s 'elision-residue-distance']
+   [r_buffer_text c out '[[Int Int] ['] [ao_local_bounds s out full '[v 1]'] [r_buffer_byte c out 32] [ao_local_bounds s out full '[v 0]']
+   [r_buffer_text c out '] [and [lt '] [ao_z s out negative] [r_buffer_text c out ' [sub [v 1] [v 0]]] [lt [sub [v 1] [v 0]] '] [ao_z s out modulus] [r_buffer_text c out ']]]'] [ao_goal_end s]
+   [ao_drop full] [drop modulus] [drop negative]
+  ]] [ret]
+ ]]
+ [fn el_scope m [e:m] [
+  [let s [getm e 0]] [let c [getm s 0]] [let out [r_buffer c 8192 ao_limit]] [r_buffer_text c out '!1 (format trame.elision-scope/1 revision checked-wrap-20261226-1 originalScope ']
+  [let original [getm e 5]] [r_buffer_bytes c out original 3 [sub [len original] 3]] [r_buffer_text c out ' sites ['] [let sites [getm e 4]]
+  [for i 0 [r_refvec_len sites] [
+   [let site [r_refvec_get c sites i]] [if [gt i 0] [[r_buffer_byte c out 32]]] [r_buffer_byte c out 91]
+   [for field 0 6 [[if [gt field 0] [[r_buffer_byte c out 32]]] [r_buffer_nat c out [get64 site [mul field 8]]]]]
+   [r_buffer_byte c out 32] [r_buffer_nat c out [add [get64 site 32] 5]] [r_buffer_text c out ' ['] [r_buffer_nat c out [get64 site 48]] [r_buffer_byte c out 32] [r_buffer_nat c out [get64 site 56]]
+   [r_buffer_text c out '] ['] [r_buffer_nat c out [get64 site 64]] [r_buffer_byte c out 32] [r_buffer_nat c out [get64 site 72]] [r_buffer_text c out '] ['] [r_buffer_nat c out [el_offset e [get64 site 64]]] [r_buffer_byte c out 32] [r_buffer_nat c out [el_offset e [get64 site 72]]]
+   [r_buffer_text c out '] ['] [let full [ao_full s [get64 site 40]]] [ao_z s out [getm full 0]] [r_buffer_byte c out 32] [ao_z s out [getm full 1]] [r_buffer_text c out ']]'] [ao_drop full]
+  ]]
+  [r_buffer_text c out '] scope windows-x64 released ~ unresolved '] [r_buffer_text c out [select [either [ne [get64 [getm s 6] 24] 0] [ne [get64 [getm s 6] 40] 0]] '+' '-']]
+  [r_buffer_text c out ' refuted '] [r_buffer_text c out [select [eq [getm s 13] nil] '-' '+']] [r_buffer_byte c out 41] [return [r_buffer_finish c out]]
+ ]]
+ [fn el_outputs m [e:m] [
+  [let s [getm e 0]] [let c [getm s 0]] [if [a2_active s] [[a2_collect s]] [[ao_collect s]]]
+  [ao_witnesses s] [el_revalidate e] [putm e 5 [ao_scope s]] [el_site_goals e] [let files [r_refs c 3]] [r_buffer_byte c [getm s 4] 93] [putm files 0 [r_buffer_finish c [getm s 4]]]
+  [putm files 1 [el_scope e]] [putm files 2 [el_problem e [getm files 0] [getm files 1]]] [for i 0 3 [[let p [r_m1_parse c [getm files i]]] [r_parser_drop p]]] [return files]
+ ]]
+])
