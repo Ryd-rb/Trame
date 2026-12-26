@@ -1,16 +1,19 @@
-# Retained Trame optimizations
+# Trame optimizations
 
-Skip repeats unless you find a missed case or target. [Upkeep](DEVELOPMENT.md#optimization-research).
+Skip repeats unless a target or case is missing. [Tasks](OPTIMIZATION_QUEUE.md) · [Upkeep](DEVELOPMENT.md#optimization-research)
 
-**On main:** WinFilesV1 demand-paged workspace and lazy mark reset; Rivo M2 rewrite selection by bytes and ticks.
+**On main**
+- Windows x64: demand-paged WinFilesV1 workspace and lazy mark reset.
+- Rivo: M2 rewrite ranking by bytes and ticks. Recovery: reusable VM edge storage and direct fixed-width operations.
+- Replay: predecoded math terms and RV spans; streamed application proofs; one frozen cross-target inventory.
 
-**Windows x64 in verification:**
-- Shared bounds, alignment, initialization, frame and fuel checks across guarded regions and loops.
-- Scalar forwarding, fused rotates, compare/branch and address operations; parallel tuple moves, identity removal, compact literals.
-- Checked inlining, invariant call reuse, repeatable writes and counted accumulations.
-- SIMD bits, scans and bounds; deque spans, heap sifts, hash probes, power-of-two masks and AVL paths.
+**In verification, not on main**
+- Windows x64: shared bounds, alignment, initialization, frame and fuel checks; guarded loops.
+- Scalar forwarding, fused rotates, compare/branch and addressing; parallel tuple moves, identity removal, compact literals.
+- Checked inlining, invariant call reuse, repeatable writes, counted accumulations, SIMD bits/scans/bounds, deque spans, heap sifts, hash probes, power-of-two masks and AVL paths.
+- Project builds: shared source snapshots, checked product reuse and memory-aware worker limits.
 
-**Selected ideas:**
-- x64: narrow arithmetic and division, short displacements, live-slot reuse, leaf frames, omit jumps to the next block.
-- Size: unreachable functions, smaller PE alignment, per-service WinFiles imports.
-- UM-S interpreter: reuse edge transfer buffers.
+**Queued**
+- Rivo opcode-directed reduction; M2 x86 cut-marker reset; UM-S edge storage reuse; input-sized bootstrap symbol table.
+- x64: short displacements, fall-through branches, narrow arithmetic and division, live-slot reuse, leaf frames.
+- Size: selective WinFiles imports, smaller PE file alignment, unreachable function bodies.
