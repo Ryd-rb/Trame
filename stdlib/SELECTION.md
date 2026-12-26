@@ -49,6 +49,21 @@ All fields are required. `maxBytes` caps emitted **source** including its envelo
 
 Keep the limits file under the same change control as the caller. Limits filter an exact plan without changing its bytes. Supply them again when materializing; a plan alone does **not** bind a policy, an external provider's internals or another module. Apply limits independently to each provider and inspect the combined checked product.
 
+### Why is a function here?
+
+Add `--why NAME` to a `--plan` or `--bundle` command for one shortest dependency path. This is a separate **report**, not a plan to emit. For example:
+
+```text
+focus stdlib/numbers/scalar.trame --plan ceil_div checked_mul checked_add --why div_rem
+focus bootstrap/verify/cases/invoice.trame --bundle stdlib/numbers/scalar.trame progress/provisional/self-host/compiler-01/work/cases/native/freight.trame --why checked_mul
+```
+
+The first selects `div_rem` because `ceil_div` calls it. The invoice uses `checked_mul` **directly** and through `quote`; the shorter direct path wins. For the invoice's `div_rem` the route is `invoice → quote → ceil_div → div_rem`. Removing one route might leave others. Inspect the complete reports before changing code or providers.
+
+The compact `trame.library-reason/1` contains a pin of the matching plan bytes, an optional pin of the exact limits file, and `steps` in root-to-target order. Each step is `[module name kind start end]` in the **original module's source bytes**, with an exclusive end. A single-source path may end at an unresolved `import`. A bundle follows each crossing to the selected provider's definition. The root itself has a one-step path. Ties follow root list order, then direct call or spawn order in the declarations. This is a static path through the selected source, not a dynamic trace.
+
+An unselected name is refused. Limits still apply to the **entire** selection before printing anything, not just the requested path. Check a saved report with `--check` and the same inputs. Do not mix `--why` with `--suggest-limits`.
+
 ### Pin the provider, calls and budget of each function
 
 A global allowlist does not distinguish an ordinary arithmetic helper from its caller. Use `trame.library-limits/2` when you also need an **exact ordered roster** and separate constraints for each emitted function. Version 1 remains valid without the new field. Both versions use the same commands and output formats.
@@ -75,6 +90,21 @@ Each row is `[Module function maxSourceBytes [calls ...] [operations ...]]`. Req
 
 Use the same file with `--limits rules.trc` at planning, emission and checking. A bundle plan binds this file's bytes. A single-source plan does **not**: a policy rechecks that projection without changing its bytes. For the single-source freight example, use the four Numbers rows and no other rows with the earlier global limits. No declaration may silently inherit another function's rule.
 
+### Start from the measured closure
+
+For a larger selection, ask for a **draft** of the version 2 limits instead of typing the dependency tables. These commands do not produce a plan or program:
+
+```text
+focus stdlib/numbers/scalar.trame --plan ceil_div checked_mul checked_add --suggest-limits > candidate.trc
+focus stdlib/numbers/scalar.trame --plan ceil_div checked_mul checked_add --suggest-limits --check candidate.trc
+```
+
+The same flag works with `--bundle` and the usual ordered providers. It returns a canonical `trame.library-limits/2` record with the measured output size and function count, present imports, operation sets and one rule per emitted function. Each rule uses its exact original span size and direct calls. There is no inferred denylist: `exclude` starts empty. For the scalar example the maximum source size starts at **1626 bytes**, not the more generous 2048 in the example above.
+
+Review **before** using it. A suggestion describes what the input requests, not what it deserves. Remove unwanted dependencies by changing the requested roots, code or providers; set explicit denials and budgets; then pass the reviewed file with `--limits` to planning and emission. Keep it separate from later drafts. `--check` here only detects a changed suggestion: a same-size edit with the same operation and dependency sets may leave it unchanged. Keep verifying the source pins, exact plan and final bytes.
+
+The flag cannot be repeated, combined with `--limits`, or used with other modes. Planning and enforcement never discover or refresh a policy implicitly.
+
 ## Compose a whole procedure program
 
 Use `--bundle` when the caller has a single entry and all selected imports have explicit procedure providers. Give **only** the providers you want, dependencies first. The client comes first on the command line but is processed as the final consumer. No path is taken from a plan. Example from the checkout root with the [invoice](../bootstrap/verify/cases/invoice.trame) and [shipment](../progress/provisional/self-host/compiler-01/work/cases/native/freight.trame) clients; save this as `budget.trc`:
@@ -95,6 +125,34 @@ Stop and inspect `invoice.trc` **before** the second command. The `trame.bundle-
 * Starting at the client entry, each needed import must resolve to **one** function with that name among the offered providers, with the same contract identifier and an earlier position than its consumer. Process consumers in reverse order to gather all required roots before projecting a provider. Flatten selected functions without changing their bytes, dropping only the resolved import declarations. No fallback search, renaming or inference from a package registry. The normal checker still has to verify types, bodies and behavior.
 * Reject unused providers, duplicate module names, ambiguous offers, backward dependencies and collisions among retained functions. For overlapping libraries, project the desired providers separately first. Up to 64 modules including the client; 4 MiB each for combined inputs, final output and plan. A procedure-only self-contained client can use zero providers.
 * `--limits` is optional. For a bundle it binds the **exact** policy bytes into the outer plan; `--compose` must use the same policy. `imports` permits procedure names crossing module boundaries, even though no imports remain in the output. The other limits apply across the combined program, including the client's own operations. The plan is not signed: keep it and the policy under the caller's control.
+
+### Select one operation across modules
+
+To use just [read_progress](io/PROGRESS.md) with the in-memory reader, **first** make it the entry of a one-root projection. **Then** bind just the providers it imports. From a staged input tree:
+
+```text
+focus stdlib/io/progress.trame --plan read_progress > read.trc
+focus stdlib/io/progress.trame --library read.trc > reader.trame
+focus stdlib/io/progress.trame --library read.trc --check reader.trame
+focus reader.trame --bundle stdlib/memory/bytes.trame stdlib/io/memory_port.trame > memory.trc
+focus reader.trame --compose memory.trc stdlib/memory/bytes.trame stdlib/io/memory_port.trame > memory.trame
+focus reader.trame --compose memory.trc stdlib/memory/bytes.trame stdlib/io/memory_port.trame --check memory.trame
+```
+
+The projection has `read_progress`, `io_decide` and an import for `pull_bytes`. The bound version replaces the import with the reader, `copy_bytes` and three internal helpers (`mp_window`, `transfer_shape`, `transfer_forward`). They are dependencies, not public entry points. There is no `push_bytes`, `write_progress` or `fill_bytes`. To switch readers, change the explicitly supplied provider inputs and regenerate the bundle plan. This is library code for your caller, **not** a standalone process entry.
+
+Source examples from the installed development tools at `02b19a0b`. The denominator is all function definitions or total source bytes in the original module **plus the actual providers needed for that operation**. The numerator is the final composition, including the new source envelope.
+
+| Root | Functions selected / available | Source bytes selected / available |
+|---|---:|---:|
+| [glob_cost](bytes/GLOB.md) | 1 / 12 | 676 / 12,976 |
+| [parse_u64](text/README.md) | 3 / 5 | 2,934 / 5,152 |
+| [read_progress](io/PROGRESS.md) | 7 / 11 | 7,392 / 13,055 |
+| [gzip_header](compression/FRAMES.md) | 8 / 20 | 7,728 / 18,853 |
+| [json_string](records/JSON.md) | 10 / 19 | 11,844 / 21,909 |
+| [sort_u64](algorithms/README.md) | 4 / 4 | 4,729 / 4,736 |
+
+The last row drops no function: whitespace and the envelope can change byte counts by themselves. In a separate projection for each of the 237 new public procedures at that revision, 231 dropped at least one function and six required all of them. The check compared each emitted body and order with the declarations reached by following calls, spawns and named providers. These are **source** results. Measure a real consumer's executable separately.
 
 ## Account for the actual executable
 

@@ -1,0 +1,228 @@
+!s1 (name Resolve entry uri_resolve decls [
+  [import uri_reference procedure uri_reference_contract]
+  [fn uz_at [ptr u64] [ptr] uz_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[offset i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p offset]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn uz_read [ptr u64] [u8] uz_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [locate [[addr ptr]] [call uz_at] [p i]]
+      [load [[ch u8]] [load u8] [addr]]
+    ] [return_entry ret [ch]]]
+  ]]
+  [fn uz_write [ptr u64 u8] [] uz_write_contract [
+    [entry [[p ptr] [i u64] [ch u8]] [
+      [locate [[addr ptr]] [call uz_at] [p i]]
+      [write [] [store u8] [addr ch]]
+    ] [return_entry ret []]]
+  ]]
+  [fn uz_append [ptr u64 u64 ptr u64] [u64] uz_append_contract [
+    [entry [[p ptr] [i u64] [end u64] [q ptr] [at u64]] [] [to_entry go [loop [p i end q at]]]]
+    [loop [[p ptr] [i u64] [end u64] [q ptr] [at u64]] [
+      [nonempty [[more bool]] [lt] [i end]]
+    ] [check_loop if more [step [p i end q at]] [done [at]]]]
+    [step [[p ptr] [i u64] [end u64] [q ptr] [at u64]] [
+      [read [[ch u8]] [call uz_read] [p i]]
+      [write [] [call uz_write] [q at ch]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+      [grow [[j u64]] [add] [at [u64 '1']]]
+    ] [to_step go [loop [p next end q j]]]]
+    [done [[size u64]] [] [return_done ret [size]]]
+  ]]
+  [fn uz_stop [ptr u64 u64] [u64] uz_stop_contract [
+    [entry [[p ptr] [i u64] [n u64]] [] [to_entry go [loop [p i n]]]]
+    [loop [[p ptr] [i u64] [n u64]] [
+      [nonempty [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p i n]] [done [i]]]]
+    [step [[p ptr] [i u64] [n u64]] [
+      [read [[ch u8]] [call uz_read] [p i]]
+      [slash [[stop bool]] [eq] [ch [u8 '47']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_step if stop [done [i]] [loop [p j n]]]]
+    [done [[end u64]] [] [return_done ret [end]]]
+  ]]
+  [fn uz_cut [ptr u64 u64 bool] [u64] uz_cut_contract [
+    [entry [[p ptr] [start u64] [end u64] [keep bool]] [] [to_entry go [loop [p start end keep]]]]
+    [loop [[p ptr] [start u64] [end u64] [keep bool]] [
+      [nonempty [[more bool]] [lt] [start end]]
+    ] [check_loop if more [step [p start end keep]] [done [start]]]]
+    [step [[p ptr] [start u64] [end u64] [keep bool]] [
+      [decrement [[i u64]] [sub] [end [u64 '1']]]
+      [read [[ch u8]] [call uz_read] [p i]]
+      [separator [[found bool]] [eq] [ch [u8 '47']]]
+      [cut [[at u64]] [select] [keep end i]]
+    ] [check_step if found [done [at]] [loop [p start i keep]]]]
+    [done [[at u64]] [] [return_done ret [at]]]
+  ]]
+  [fn uz_fragment [ptr u64 u64] [u8] uz_fragment_contract [
+    [entry [[p ptr] [first u64] [end u64]] [
+      [length [[size u64]] [sub] [end first]]
+      [single [[one bool]] [eq] [size [u64 '1']]]
+      [double [[pair bool]] [eq] [size [u64 '2']]]
+      [maybe [[check bool]] [or] [one pair]]
+    ] [check_entry if check [test [p first pair]] [ordinary []]]]
+    [test [[p ptr] [first u64] [pair bool]] [
+      [read [[ch u8]] [call uz_read] [p first]]
+      [punctuation [[dot bool]] [eq] [ch [u8 '46']]]
+    ] [check_test if dot [kind [p first pair]] [ordinary []]]]
+    [kind [[p ptr] [first u64] [pair bool]] [] [check_kind if pair [second [p first]] [self []]]]
+    [second [[p ptr] [first u64]] [
+      [advance [[next u64]] [add] [first [u64 '1']]]
+      [read_next [[ch u8]] [call uz_read] [p next]]
+      [again [[dot bool]] [eq] [ch [u8 '46']]]
+      [which [[kind u8]] [select] [dot [u8 '2'] [u8 '0']]]
+    ] [return_second ret [kind]]]
+    [self [] [] [return_self ret [[u8 '1']]]]
+    [ordinary [] [] [return_ordinary ret [[u8 '0']]]]
+  ]]
+  [fn uri_remove_dots [ptr u64] [u64] uri_remove_dots_contract [
+    [entry [[p ptr] [n u64]] [] [to_entry go [loop [p n [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [i u64] [at u64]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p n i at]] [done [at]]]]
+    [step [[p ptr] [n u64] [i u64] [at u64]] [
+      [head [[ch u8]] [call uz_read] [p i]]
+      [separator [[slash bool]] [eq] [ch [u8 '47']]]
+      [skip [[delta u64]] [select] [slash [u64 '1'] [u64 '0']]]
+      [advance [[start u64]] [add] [i delta]]
+      [segment [[end u64]] [call uz_stop] [p start n]]
+      [kind [[dots u8]] [call uz_fragment] [p start end]]
+      [literal [[ordinary bool]] [eq] [dots [u8 '0']]]
+    ] [check_step if ordinary [move [p n i at end]] [special [p n at end slash dots]]]]
+    [move [[p ptr] [n u64] [i u64] [at u64] [end u64]] [
+      [copy [[size u64]] [call uz_append] [p i end p at]]
+    ] [to_move go [loop [p n end size]]]]
+    [special [[p ptr] [n u64] [at u64] [end u64] [slash bool] [dots u8]] [
+      [suffix [[rest bool]] [lt] [end n]]
+    ] [check_special if slash [absolute [p n at end dots rest]] [leading [p n at end rest]]]]
+    [leading [[p ptr] [n u64] [at u64] [end u64] [rest bool]] [
+      [consume [[delta u64]] [select] [rest [u64 '1'] [u64 '0']]]
+      [next [[after u64]] [add] [end delta]]
+    ] [to_leading go [loop [p n after at]]]]
+    [absolute [[p ptr] [n u64] [at u64] [end u64] [dots u8] [rest bool]] [
+      [double [[parent bool]] [eq] [dots [u8 '2']]]
+    ] [check_absolute if parent [pop [p n at end rest]] [resume [p n at end rest]]]]
+    [pop [[p ptr] [n u64] [at u64] [end u64] [rest bool]] [
+      [remove [[kept u64]] [call uz_cut] [p [u64 '0'] at [bool -]]]
+    ] [to_pop go [resume [p n kept end rest]]]]
+    [resume [[p ptr] [n u64] [at u64] [end u64] [rest bool]] [] [check_resume if rest [loop [p n end at]] [trailing [p at]]]]
+    [trailing [[p ptr] [at u64]] [
+      [slash [] [call uz_write] [p at [u8 '47']]]
+      [size [[out u64]] [add] [at [u64 '1']]]
+    ] [return_trailing ret [out]]]
+    [done [[length u64]] [] [return_done ret [length]]]
+  ]]
+  [fn uz_join [ptr u64 u64 bool ptr ptr] [u64] uz_join_contract [
+    [entry [[p ptr] [path u64] [stop u64] [auth bool] [r ptr] [w ptr]] [
+      [read [[first u8]] [call uz_read] [r [u64 '0']]]
+      [root [[absolute bool]] [eq] [first [u8 '47']]]
+    ] [check_entry if absolute [copy [p path w]] [relative [p path stop auth w]]]]
+    [relative [[p ptr] [path u64] [stop u64] [auth bool] [w ptr]] [
+      [length [[empty bool]] [eq] [path stop]]
+      [insert [[special bool]] [and] [auth empty]]
+    ] [check_relative if special [slash [p path w]] [directory [p path stop w]]]]
+    [slash [[p ptr] [path u64] [w ptr]] [
+      [prefix [[size u64]] [call uz_append] [p [u64 '0'] path w [u64 '0']]]
+      [separator [] [call uz_write] [w size [u8 '47']]]
+      [grow [[next u64]] [add] [size [u64 '1']]]
+    ] [return_slash ret [next]]]
+    [directory [[p ptr] [path u64] [stop u64] [w ptr]] [
+      [parent [[end u64]] [call uz_cut] [p path stop [bool +]]]
+    ] [to_directory go [copy [p end w]]]]
+    [copy [[p ptr] [length u64] [w ptr]] [
+      [bytes [[size u64]] [call uz_append] [p [u64 '0'] length w [u64 '0']]]
+    ] [return_copy ret [size]]]
+  ]]
+  [fn uz_spelling [ptr u64 bool] [bool] uz_spelling_contract [
+    [entry [[w ptr] [n u64] [auth bool]] [
+      [length [[long bool]] [le] [[u64 '2'] n]]
+      [none [[absent bool]] [eq] [auth [bool -]]]
+      [test [[checked bool]] [and] [absent long]]
+    ] [check_entry if checked [read [w]] [valid []]]]
+    [read [[w ptr]] [
+      [first [[a u8]] [call uz_read] [w [u64 '0']]]
+      [second [[b u8]] [call uz_read] [w [u64 '1']]]
+      [left [[x bool]] [eq] [a [u8 '47']]]
+      [right [[y bool]] [eq] [b [u8 '47']]]
+      [ambiguous [[both bool]] [and] [x y]]
+      [inverse [[ok bool]] [eq] [both [bool -]]]
+    ] [return_read ret [ok]]]
+    [valid [] [] [return_valid ret [[bool +]]]]
+  ]]
+  [fn uz_merge [ptr u64 u64 u64 u64 ptr u64 u64 u64 u64 u64 ptr] [bool u64] uz_merge_contract [
+    [entry [[p ptr] [n u64] [ba u64] [bp u64] [bq u64] [r ptr] [m u64] [ra u64] [rp u64] [rq u64] [stop u64] [w ptr]] [
+      [complete [[own bool]] [lt] [[u64 '0'] rp]]
+    ] [check_entry if own [replace [p ba r ra rp stop m w]] [inherited [p n ba bp bq r m rq stop w]]]]
+    [replace [[p ptr] [ba u64] [r ptr] [ra u64] [rp u64] [stop u64] [m u64] [w ptr]] [
+      [relative [[inherit bool]] [eq] [ra [u64 '0']]]
+      [base [[keep u64]] [select] [inherit ba [u64 '0']]]
+      [authority [[auth bool]] [lt] [ra rp]]
+      [header [[size u64]] [call uz_append] [p [u64 '0'] keep w [u64 '0']]]
+      [path [[path_start u64]] [add] [size rp]]
+    ] [to_replace go [incoming [r m stop w size path_start auth]]]]
+    [inherited [[p ptr] [n u64] [ba u64] [bp u64] [bq u64] [r ptr] [m u64] [rq u64] [stop u64] [w ptr]] [
+      [pathless [[empty bool]] [eq] [stop [u64 '0']]]
+    ] [check_inherited if empty [same [p n bq r m rq w]] [join [p ba bp bq r m stop w]]]]
+    [same [[p ptr] [n u64] [bq u64] [r ptr] [m u64] [rq u64] [w ptr]] [
+      [query [[new bool]] [lt] [rq m]]
+      [keep [[take u64]] [select] [new bq n]]
+      [prefix [[size u64]] [call uz_append] [p [u64 '0'] take w [u64 '0']]]
+      [after [[total u64]] [call uz_append] [r [u64 '0'] m w size]]
+    ] [return_same ret [[bool +] total]]]
+    [join [[p ptr] [ba u64] [bp u64] [bq u64] [r ptr] [m u64] [stop u64] [w ptr]] [
+      [exists [[auth bool]] [lt] [ba bp]]
+      [prepare [[size u64]] [call uz_join] [p bp bq auth r w]]
+    ] [to_join go [incoming [r m stop w size bp auth]]]]
+    [incoming [[r ptr] [m u64] [stop u64] [w ptr] [base u64] [path u64] [auth bool]] [
+      [append [[end u64]] [call uz_append] [r [u64 '0'] stop w base]]
+      [locate [[src ptr]] [call uz_at] [w path]]
+      [raw [[length u64]] [sub] [end path]]
+      [normalize [[clean u64]] [call uri_remove_dots] [src length]]
+      [spelling [[valid bool]] [call uz_spelling] [src clean auth]]
+    ] [check_incoming if valid [suffix [r m stop w path clean]] [invalid []]]]
+    [suffix [[r ptr] [m u64] [stop u64] [w ptr] [path u64] [clean u64]] [
+      [position [[at u64]] [add] [path clean]]
+      [finish [[total u64]] [call uz_append] [r stop m w at]]
+    ] [return_suffix ret [[bool +] total]]]
+    [invalid [] [] [return_invalid ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn uri_resolve [ptr u64 ptr u64 ptr u64 ptr u64] [u16 u64 u64] uri_resolve_contract [
+    [entry [[p ptr] [n u64] [r ptr] [m u64] [q ptr] [c u64] [w ptr] [d u64]] [
+      [base [[a u128]] [cast u128] [n]]
+      [reference [[b u128]] [cast u128] [m]]
+      [combined [[total u128]] [add] [a b]]
+      [separator [[size u128]] [add] [total [u128 '1']]]
+      [bounds [[representable bool]] [le] [size [u128 '18446744073709551615']]]
+    ] [check_entry if representable [space [p n r m q c w d size]] [fail [[u16 '3'] [u64 '0'] [u64 '0']]]]]
+    [space [[p ptr] [n u64] [r ptr] [m u64] [q ptr] [c u64] [w ptr] [d u64] [size u128]] [
+      [narrow [[work u64]] [cast u64] [size]]
+      [grant [[enough bool]] [le] [work d]]
+    ] [check_space if enough [original [p n r m q c w work]] [fail [[u16 '2'] [u64 '0'] work]]]]
+    [original [[p ptr] [n u64] [r ptr] [m u64] [q ptr] [c u64] [w ptr] [work u64]] [
+      [parse [[s u16] [ba u64] [bp u64] [bq u64] [bf u64]] [call uri_reference] [p n]]
+      [ok [[valid bool]] [eq] [s [u16 '0']]]
+      [has_scheme [[scheme bool]] [lt] [[u64 '0'] ba]]
+      [no_fragment [[clean bool]] [eq] [bf n]]
+      [syntax [[absolute bool]] [and] [scheme clean]]
+      [ready [[usable bool]] [and] [valid absolute]]
+    ] [check_original if usable [incoming [p n ba bp bq r m q c w work]] [fail [[u16 '4'] [u64 '0'] work]]]]
+    [incoming [[p ptr] [n u64] [ba u64] [bp u64] [bq u64] [r ptr] [m u64] [q ptr] [c u64] [w ptr] [work u64]] [
+      [parse_relative [[s u16] [ra u64] [rp u64] [rq u64] [rf u64]] [call uri_reference] [r m]]
+      [syntax_ok [[valid bool]] [eq] [s [u16 '0']]]
+      [first [[lower bool]] [lt] [rq rf]]
+      [end [[stop u64]] [select] [lower rq rf]]
+    ] [check_incoming if valid [build [p n ba bp bq r m ra rp rq stop q c w work]] [fail [[u16 '4'] [u64 '0'] work]]]]
+    [build [[p ptr] [n u64] [ba u64] [bp u64] [bq u64] [r ptr] [m u64] [ra u64] [rp u64] [rq u64] [stop u64] [q ptr] [c u64] [w ptr] [work u64]] [
+      [merge [[valid bool] [length u64]] [call uz_merge] [p n ba bp bq r m ra rp rq stop w]]
+    ] [check_build if valid [output [q c w work length]] [fail [[u16 '4'] [u64 '0'] work]]]]
+    [output [[q ptr] [c u64] [w ptr] [work u64] [length u64]] [
+      [capacity [[fits bool]] [le] [length c]]
+    ] [check_output if fits [commit [q w work length]] [fail [[u16 '2'] length work]]]]
+    [commit [[q ptr] [w ptr] [work u64] [length u64]] [
+      [copy [[written u64]] [call uz_append] [w [u64 '0'] length q [u64 '0']]]
+    ] [return_commit ret [[u16 '0'] written work]]]
+    [fail [[s u16] [n u64] [work u64]] [] [return_fail ret [s n work]]]
+  ]]
+])

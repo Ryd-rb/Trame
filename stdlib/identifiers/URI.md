@@ -1,6 +1,6 @@
 # URI references as borrowed byte ranges
 
-[Generic RFC 3986 grammar](https://www.rfc-editor.org/rfc/rfc3986.html#appendix-A), **not** a browser URL parser. No scheme-specific policy, resolution, normalization, decoding, network access, DNS or allocation. In particular a generic authority can be empty, its host can be arbitrary registered-name text and its port can be empty or out of range. Apply the relevant application's rules separately.
+[Generic RFC 3986 grammar](https://www.rfc-editor.org/rfc/rfc3986.html#appendix-A), **not** a browser URL parser. Parsing does not resolve, normalize, decode, allocate or perform network access. [Resolution](#resolving-against-a-base) is a separate choice. In particular a generic authority can be empty, its host can be arbitrary registered-name text and its port can be empty or out of range. Apply the relevant application's rules separately.
 
 Supply [IPv4](ipv4.trame), [IPv6](ipv6.trame), [URI](uri.trame) in order, or [select](../SELECTION.md) just the calls needed. The query cursor and port conversion require neither address parser. Import `NAME procedure NAME_contract`. All sizes and offsets are u64 bytes. Input [0,n) is initialized, readable, never modified. Grant and initialization violations are faults. Work is linear with constant scratch. Status (u16) 0 means success, 4 malformed with zero payloads.
 
@@ -28,3 +28,31 @@ ASCII only. A scheme starts with a letter, followed by letters, digits or `+.-`.
 Example: `w+1://me@[::1]:00443/a%2Fb?z=&q=a=b#tag` gives (0,4,20,26,35). In the authority `me@[::1]:00443`, the host occupies [3,8). The port converts to 443. Split the query into `z` with an empty value and `q` with value `a=b`.
 
 [Native caller](../../bootstrap/verify/cases/uri.trame) · [independent controls](../../bootstrap/recovery/trame/library_uri_controls.trame) (`library-uri stdlib`).
+
+### Resolving against a base
+
+The optional [resolver](resolve.trame) imports `uri_reference`. Place it **after** the three parsers, or [project](../SELECTION.md) just the raw path helper without parsers. This is a byte transformation. It performs no I/O and does not decide which scheme, authority or location an application may use.
+
+`uri_remove_dots(p,n) → length:u64` compacts one initialized read/write **path**, in place, by the [RFC 3986 dot-segment rules](https://www.rfc-editor.org/rfc/rfc3986.html#section-5.2.4). The prefix of that length is the answer. The remaining bytes up to n are unspecified. Empty input needs no access. Literal single- and double-dot segments have special meaning; `%2e`, `...` and empty segments are not decoded or collapsed. This raw helper does not split a query or a fragment. Pass only the path slice of a parsed URI. Processing a full reference here could change other components.
+
+`uri_resolve(p,n,r,m,q,c,w,d) → (s:u16,length:u64,work:u64)` uses [strict reference transformation](https://www.rfc-editor.org/rfc/rfc3986.html#section-5.2). Inputs p,n (absolute base **without** a fragment) and r,m (reference) are read-only and may overlap. Supply two disjoint buffers, separate from inputs: q,c is write-only output, w,d uninitialized read/write workspace. Lengths and capacities are u64 bytes.
+
+1. Compute work = n+m+1 without wrap. Reject overflow with (3,0,0), then d < work with (2,0,work), before access.
+2. Reject invalid base before reading r; reject malformed reference. Return (4,0,work). The same status applies if the normalized path would begin with `//` **without an authority**: [such a spelling](https://www.rfc-editor.org/rfc/rfc3986.html#section-3) would introduce one. A present but empty authority is different.
+3. For c below the exact length return (2,length,work). The length of a successful absolute reference is always positive. Thus c=0 can query the required output size. Never write q on refusal.
+4. On success (0,length,work), write exactly the result bytes to q, no terminator or tail writes. Only the first work scratch bytes may be used. Treat their contents as unspecified after validation.
+
+For base `http://a/b/c/d;p?q`:
+
+| Reference | Result |
+|---|---|
+| empty | `http://a/b/c/d;p?q` |
+| `?#` | `http://a/b/c/d;p?#` |
+| `../g?y#s` | `http://a/b/g?y#s` |
+| `http:g` | `http:g` (explicit scheme wins) |
+| `//b` | `http://b` (authority replacement) |
+| `g?x/../y` | `http://a/b/c/g?x/../y` |
+
+An empty relative path without an authority inherits the base path **as supplied** and keeps its query only if no new query is present. Otherwise merge or replace the path, then remove dot segments. Only the reference contributes a fragment. The extra workspace byte allows a slash between an authority with empty path and a relative path. The path cursor only compacts leftward; a backward scan that pops a segment discards the scanned bytes. Total work is linear, with constant extra space beyond the supplied buffers.
+
+[Native composition](../../bootstrap/verify/cases/resolve.trame) · [independent controls](../../bootstrap/recovery/trame/library_resolve_controls.trame) (`library-resolve stdlib`).

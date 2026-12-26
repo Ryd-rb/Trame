@@ -1,0 +1,144 @@
+!s1 (name Vectors entry gather_bytes decls [
+  [import copy_bytes procedure copy_bytes_contract]
+  [fn iv_word [ptr u64] [u64] iv_word_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[off8 i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p off8]]
+      [read [[x u64]] [load u64] [addr]]
+    ] [return_entry ret [x]]]
+  ]]
+  [fn vector_extent [ptr ptr u64 u64 u64 bool] [u16 u64] vector_extent_contract [
+    [entry [[offsets ptr] [lengths ptr] [c u64] [n u64] [extent u64] [ordered bool]] [
+      [live [[bounded bool]] [le] [n c]]
+      [words [[fit bool]] [le] [c [u64 '2305843009213693951']]]
+      [metadata [[ok bool]] [and] [bounded fit]]
+    ] [check_entry if ok [scan [offsets lengths n extent ordered [u64 '0'] [u64 '0'] [u64 '0']]] [refuse [[u16 '3']]]]]
+    [scan [[offsets ptr] [lengths ptr] [n u64] [extent u64] [ordered bool] [i u64] [total u64] [prev u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_scan if more [at [offsets lengths n extent ordered i total prev]] [finish [total]]]]
+    [at [[offsets ptr] [lengths ptr] [n u64] [extent u64] [ordered bool] [i u64] [total u64] [prev u64]] [
+      [address [[a u64]] [call iv_word] [offsets i]]
+      [valid [[inside bool]] [le] [a extent]]
+    ] [check_at if inside [space [offsets lengths n extent ordered i total prev a]] [refuse [[u16 '3']]]]]
+    [space [[offsets ptr] [lengths ptr] [n u64] [extent u64] [ordered bool] [i u64] [total u64] [prev u64] [a u64]] [
+      [width [[x u64]] [call iv_word] [lengths i]]
+      [available [[room u64]] [sub] [extent a]]
+      [within [[fits bool]] [le] [x room]]
+    ] [check_space if fits [order [offsets lengths n extent ordered i total prev a x]] [refuse [[u16 '2']]]]]
+    [order [[offsets ptr] [lengths ptr] [n u64] [extent u64] [ordered bool] [i u64] [total u64] [prev u64] [a u64] [x u64]] [
+      [first [[early bool]] [lt] [a prev]]
+      [nonempty [[any bool]] [lt] [[u64 '0'] x]]
+      [active [[check bool]] [and] [ordered any]]
+      [inversion [[wrong bool]] [and] [check early]]
+    ] [check_order if wrong [refuse [[u16 '4']]] [sum [offsets lengths n extent ordered i total prev a x any]]]]
+    [sum [[offsets ptr] [lengths ptr] [n u64] [extent u64] [ordered bool] [i u64] [total u64] [prev u64] [a u64] [x u64] [any bool]] [
+      [end [[limit u64]] [add] [a x]]
+      [save [[last u64]] [select] [any limit prev]]
+      [accumulate [[next u64]] [addw] [total x]]
+      [wrapped [[overflow bool]] [lt] [next total]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_sum if overflow [refuse [[u16 '5']]] [scan [offsets lengths n extent ordered j next last]]]]
+    [finish [[total u64]] [] [return_finish ret [[u16 '0'] total]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0']]]]
+  ]]
+  [fn vector_position [ptr ptr u64 u64 u64 bool u64] [u16 u64 u64] vector_position_contract [
+    [entry [[offsets ptr] [lengths ptr] [c u64] [n u64] [extent u64] [ordered bool] [skip u64]] [
+      [validate [[s u16] [total u64]] [call vector_extent] [offsets lengths c n extent ordered]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [seek [lengths n skip total]] [refuse [s]]]]
+    [seek [[lengths ptr] [n u64] [skip u64] [total u64]] [
+      [inside [[within bool]] [le] [skip total]]
+    ] [check_seek if within [locate [lengths n skip total]] [refuse [[u16 '1']]]]]
+    [locate [[lengths ptr] [n u64] [skip u64] [total u64]] [
+      [at_end [[end bool]] [eq] [skip total]]
+    ] [check_locate if end [found [n [u64 '0']]] [walk [lengths [u64 '0'] skip]]]]
+    [walk [[lengths ptr] [i u64] [skip u64]] [
+      [length [[size u64]] [call iv_word] [lengths i]]
+      [past [[inside bool]] [lt] [skip size]]
+    ] [check_walk if inside [found [i skip]] [advance [lengths i skip size]]]]
+    [advance [[lengths ptr] [i u64] [skip u64] [size u64]] [
+      [remaining [[rest u64]] [sub] [skip size]]
+      [step [[j u64]] [add] [i [u64 '1']]]
+    ] [to_advance go [walk [lengths j rest]]]]
+    [found [[i u64] [offset u64]] [] [return_found ret [[u16 '0'] i offset]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn iv_count [ptr ptr u64 u64 u64 bool u64 u64 bool] [u16 u64] iv_count_contract [
+    [entry [[offsets ptr] [lengths ptr] [c u64] [n u64] [extent u64] [ordered bool] [skip u64] [request u64] [exact bool]] [
+      [validate [[s u16] [total u64]] [call vector_extent] [offsets lengths c n extent ordered]]
+      [validated [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [position [skip total request exact ordered]] [refuse [s]]]]
+    [position [[skip u64] [total u64] [request u64] [exact bool] [ordered bool]] [
+      [ready [[valid bool]] [le] [skip total]]
+    ] [check_position if valid [room [skip total request exact ordered]] [refuse [[u16 '1']]]]]
+    [room [[skip u64] [total u64] [request u64] [exact bool] [ordered bool]] [
+      [space [[available u64]] [sub] [total skip]]
+      [enough [[short bool]] [lt] [available request]]
+      [empty [[none bool]] [eq] [available [u64 '0']]]
+      [fixed [[all bool]] [or] [exact none]]
+      [deny [[refused bool]] [and] [short all]]
+      [amount [[count u64]] [select] [short available request]]
+      [direction [[error u16]] [select] [ordered [u16 '2'] [u16 '1']]]
+    ] [check_room if refused [refuse [error]] [done [count]]]]
+    [refuse [[u u16]] [] [return_refuse ret [u [u64 '0']]]]
+    [done [[n u64]] [] [return_done ret [[u16 '0'] n]]]
+  ]]
+  [fn iv_piece [ptr ptr u64 u64 u64] [u64 u64 u64] iv_piece_contract [
+    [entry [[offsets ptr] [lengths ptr] [i u64] [skip u64] [remaining u64]] [
+      [begin [[a u64]] [call iv_word] [offsets i]]
+      [size [[x u64]] [call iv_word] [lengths i]]
+      [inside [[some bool]] [lt] [skip x]]
+      [before [[ignored u64]] [select] [some skip x]]
+      [position [[pos u64]] [add] [a ignored]]
+      [pending [[rest u64]] [sub] [skip ignored]]
+      [space [[room u64]] [sub] [x ignored]]
+      [less [[part bool]] [lt] [room remaining]]
+      [amount [[count u64]] [select] [part room remaining]]
+    ] [return_entry ret [pos count rest]]]
+  ]]
+  [fn gather_bytes [ptr ptr u64 u64 ptr u64 u64 ptr u64 bool] [u16 u64 u64] gather_bytes_contract [
+    [entry [[offsets ptr] [lengths ptr] [c u64] [n u64] [data ptr] [extent u64] [skip u64] [flat ptr] [request u64] [exact bool]] [
+      [validate [[s u16] [count u64]] [call iv_count] [offsets lengths c n extent [bool -] skip request exact]]
+      [checked [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [begin [offsets lengths data extent skip flat count]] [refuse [s]]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0']]]]
+    [begin [[offsets ptr] [lengths ptr] [data ptr] [extent u64] [skip u64] [flat ptr] [count u64]] [
+      [advance [[next u64]] [add] [skip count]]
+    ] [to_begin go [loop [offsets lengths data extent skip flat count next [u64 '0'] [u64 '0'] [u16 '0']]]]]
+    [loop [[offsets ptr] [lengths ptr] [data ptr] [extent u64] [skip u64] [flat ptr] [count u64] [next u64] [i u64] [done u64] [status u16]] [
+      [pending [[more bool]] [lt] [done count]]
+    ] [check_loop if more [step [offsets lengths data extent skip flat count next i done status]] [finish [status count next]]]]
+    [step [[offsets ptr] [lengths ptr] [data ptr] [extent u64] [skip u64] [flat ptr] [count u64] [next u64] [i u64] [done u64] [status u16]] [
+      [need [[left u64]] [sub] [count done]]
+      [locate [[pos u64] [take u64] [rest u64]] [call iv_piece] [offsets lengths i skip left]]
+      [copy [[result u16]] [call copy_bytes] [flat count done data extent pos take]]
+      [record [[code u16]] [or] [status result]]
+      [progress [[moved u64]] [add] [done take]]
+      [index [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [offsets lengths data extent rest flat count next j moved code]]]]
+    [finish [[status u16] [count u64] [next u64]] [] [return_finish ret [status count next]]]
+  ]]
+  [fn scatter_bytes [ptr ptr u64 u64 ptr u64 u64 ptr u64 bool] [u16 u64 u64] scatter_bytes_contract [
+    [entry [[offsets ptr] [lengths ptr] [c u64] [n u64] [data ptr] [extent u64] [skip u64] [flat ptr] [request u64] [exact bool]] [
+      [validate [[s u16] [count u64]] [call iv_count] [offsets lengths c n extent [bool +] skip request exact]]
+      [checked [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [begin [offsets lengths data extent skip flat count]] [refuse [s]]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0']]]]
+    [begin [[offsets ptr] [lengths ptr] [data ptr] [extent u64] [skip u64] [flat ptr] [count u64]] [
+      [advance [[next u64]] [add] [skip count]]
+    ] [to_begin go [loop [offsets lengths data extent skip flat count next [u64 '0'] [u64 '0'] [u16 '0']]]]]
+    [loop [[offsets ptr] [lengths ptr] [data ptr] [extent u64] [skip u64] [flat ptr] [count u64] [next u64] [i u64] [done u64] [status u16]] [
+      [pending [[more bool]] [lt] [done count]]
+    ] [check_loop if more [step [offsets lengths data extent skip flat count next i done status]] [finish [status count next]]]]
+    [step [[offsets ptr] [lengths ptr] [data ptr] [extent u64] [skip u64] [flat ptr] [count u64] [next u64] [i u64] [done u64] [status u16]] [
+      [need [[left u64]] [sub] [count done]]
+      [locate [[pos u64] [take u64] [rest u64]] [call iv_piece] [offsets lengths i skip left]]
+      [copy [[result u16]] [call copy_bytes] [data extent pos flat count done take]]
+      [record [[code u16]] [or] [status result]]
+      [progress [[moved u64]] [add] [done take]]
+      [index [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [offsets lengths data extent rest flat count next j moved code]]]]
+    [finish [[status u16] [count u64] [next u64]] [] [return_finish ret [status count next]]]
+  ]]
+])

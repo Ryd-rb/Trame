@@ -1,0 +1,129 @@
+!s1 (name Arena entry arena_plan decls [
+  [fn ap_end [u64 u64 u64] [u16 u64] ap_end_contract [
+    [entry [[n u64] [at u64] [size u64]] [
+      [within [[good bool]] [le] [at n]]
+    ] [check_entry if good [check [n at size]] [bad []]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+    [check [[n u64] [at u64] [size u64]] [
+      [space [[room u64]] [sub] [n at]]
+      [fit [[enough bool]] [le] [size room]]
+    ] [check_check if enough [whole [at size]] [short []]]]
+    [short [] [] [return_short ret [[u16 '2'] [u64 '0']]]]
+    [whole [[at u64] [size u64]] [
+      [exclusive [[end u64]] [add] [at size]]
+    ] [return_whole ret [[u16 '0'] end]]]
+  ]]
+  [fn span_split [u64 u64 u64 u64] [u16 u64 u64] span_split_contract [
+    [entry [[n u64] [at u64] [len u64] [k u64]] [
+      [bounds [[s u16] [end u64]] [call ap_end] [n at len]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [cut [at len k end]] [refused [s]]]]
+    [cut [[at u64] [len u64] [k u64] [end u64]] [
+      [split [[good bool]] [le] [k len]]
+    ] [check_cut if good [both [at k end]] [refused [[u16 '1']]]]]
+    [refused [[s u16]] [] [return_refused ret [s [u64 '0'] [u64 '0']]]]
+    [both [[at u64] [k u64] [end u64]] [
+      [place [[mid u64]] [add] [at k]]
+    ] [return_both ret [[u16 '0'] mid end]]]
+  ]]
+  [fn span_pair [u64 u64 u64 u64 u64] [u16 u64 u64] span_pair_contract [
+    [entry [[n u64] [a u64] [x u64] [b u64] [y u64]] [
+      [first [[s u16] [ax u64]] [call ap_end] [n a x]]
+      [second [[t u16] [by u64]] [call ap_end] [n b y]]
+      [higher [[more bool]] [lt] [s t]]
+      [priority [[u u16]] [select] [more t s]]
+      [ready [[ok bool]] [eq] [u [u16 '0']]]
+    ] [check_entry if ok [disjoint [a ax b by]] [refused [u]]]]
+    [disjoint [[a u64] [ax u64] [b u64] [by u64]] [
+      [right [[later bool]] [lt] [a b]]
+      [begin [[lo u64]] [select] [later b a]]
+      [earlier [[left bool]] [lt] [ax by]]
+      [finish [[hi u64]] [select] [left ax by]]
+      [inside [[shared bool]] [lt] [lo hi]]
+    ] [check_disjoint if shared [refused [[u16 '4']]] [both [ax by]]]]
+    [refused [[s u16]] [] [return_refused ret [s [u64 '0'] [u64 '0']]]]
+    [both [[ax u64] [by u64]] [] [return_both ret [[u16 '0'] ax by]]]
+  ]]
+  [fn span_prefix [u64 u64 u64 u64 bool] [u16 u64 u64] span_prefix_contract [
+    [entry [[n u64] [used u64] [at u64] [size u64] [write bool]] [
+      [extent [[good bool]] [le] [used n]]
+    ] [check_entry if good [range [n used at size write]] [refused [[u16 '3']]]]]
+    [range [[n u64] [used u64] [at u64] [size u64] [write bool]] [
+      [bounds [[s u16] [end u64]] [call ap_end] [n at size]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_range if ok [access [used at size end write]] [refused [s]]]]
+    [access [[used u64] [at u64] [size u64] [end u64] [write bool]] [
+      [needs [[limit u64]] [select] [write at end]]
+      [inside [[live bool]] [le] [limit used]]
+      [zero [[empty bool]] [eq] [size [u64 '0']]]
+      [admit [[allowed bool]] [or] [empty live]]
+      [beyond [[larger bool]] [lt] [used end]]
+      [advance [[grow bool]] [and] [larger write]]
+      [movement [[newend u64]] [select] [grow end used]]
+      [size_rule [[next u64]] [select] [empty used newend]]
+    ] [check_access if allowed [accepted [end next]] [refused [[u16 '1']]]]]
+    [refused [[s u16]] [] [return_refused ret [s [u64 '0'] [u64 '0']]]]
+    [accepted [[end u64] [next u64]] [] [return_accepted ret [[u16 '0'] end next]]]
+  ]]
+  [fn ap_free [u64 u64 u64] [bool] ap_free_contract [
+    [entry [[cap u64] [lo u64] [hi u64]] [
+      [ordered [[sorted bool]] [le] [lo hi]]
+      [bounded [[fits bool]] [le] [hi cap]]
+      [shape [[valid bool]] [and] [sorted fits]]
+    ] [return_entry ret [valid]]]
+  ]]
+  [fn arena_plan [u64 u64 u64 u64 u64 u64 bool] [u16 u64 u64 u64] arena_plan_contract [
+    [entry [[cap u64] [lo u64] [hi u64] [base u64] [size u64] [align u64] [tail bool]] [
+      [shape [[valid bool]] [call ap_free] [cap lo hi]]
+      [mask [[bits u64]] [subw] [align [u64 '1']]]
+      [lsb [[lower u64]] [and] [align bits]]
+      [single [[power bool]] [eq] [lower [u64 '0']]]
+      [positive [[any bool]] [lt] [[u64 '0'] align]]
+      [allowed [[boundary bool]] [and] [power any]]
+      [validate [[ok bool]] [and] [valid boundary]]
+    ] [check_entry if ok [fit [lo hi base size bits tail]] [bad []]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [fit [[lo u64] [hi u64] [base u64] [size u64] [bits u64] [tail bool]] [
+      [available [[room u64]] [sub] [hi lo]]
+      [within [[fits bool]] [le] [size room]]
+    ] [check_fit if fits [align [lo hi base size bits tail]] [short []]]]
+    [align [[lo u64] [hi u64] [base u64] [size u64] [bits u64] [tail bool]] [
+      [last [[end u64]] [sub] [hi size]]
+      [spare [[slack u64]] [sub] [end lo]]
+      [left [[start u64]] [addw] [base lo]]
+      [padding [[front u64]] [subw] [[u64 '0'] start]]
+      [right [[back u64]] [addw] [base end]]
+      [direction [[residue u64]] [select] [tail back front]]
+      [spacing [[skip u64]] [and] [residue bits]]
+      [enough [[space bool]] [le] [skip slack]]
+    ] [check_align if space [place [lo hi size end skip tail]] [short []]]]
+    [short [] [] [return_short ret [[u16 '2'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [place [[lo u64] [hi u64] [size u64] [end u64] [skip u64] [tail bool]] [
+      [forward [[f u64]] [add] [lo skip]]
+      [backward [[b u64]] [sub] [end skip]]
+      [choose [[start u64]] [select] [tail b f]]
+      [consume [[after u64]] [add] [f size]]
+      [low [[next_lo u64]] [select] [tail lo after]]
+      [high [[next_hi u64]] [select] [tail b hi]]
+    ] [return_place ret [[u16 '0'] start next_lo next_hi]]]
+  ]]
+  [fn arena_restore [u64 u64 u64 u64 u64 u64 u64] [u16 u64 u64] arena_restore_contract [
+    [entry [[cap u64] [lo u64] [hi u64] [seen_lo u64] [seen_hi u64] [old_lo u64] [old_hi u64]] [
+      [current [[valid bool]] [call ap_free] [cap lo hi]]
+      [below [[bound bool]] [le] [old_hi cap]]
+      [child [[ordered bool]] [call ap_free] [old_hi seen_lo seen_hi]]
+      [above [[lower bool]] [le] [old_lo seen_lo]]
+      [outside [[parent bool]] [and] [bound lower]]
+      [inside [[chain bool]] [and] [parent ordered]]
+      [shape [[ok bool]] [and] [valid chain]]
+    ] [check_entry if ok [check [lo hi seen_lo seen_hi old_lo old_hi]] [bad []]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0'] [u64 '0']]]]
+    [check [[lo u64] [hi u64] [seen_lo u64] [seen_hi u64] [old_lo u64] [old_hi u64]] [
+      [left [[a bool]] [eq] [lo seen_lo]]
+      [right [[b bool]] [eq] [hi seen_hi]]
+      [compare [[exact bool]] [and] [a b]]
+    ] [check_check if exact [restore [old_lo old_hi]] [stale []]]]
+    [stale [] [] [return_stale ret [[u16 '1'] [u64 '0'] [u64 '0']]]]
+    [restore [[old_lo u64] [old_hi u64]] [] [return_restore ret [[u16 '0'] old_lo old_hi]]]
+  ]]
+])

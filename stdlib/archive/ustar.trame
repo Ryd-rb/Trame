@@ -1,0 +1,341 @@
+!s1 (name Ustar entry tar_next decls [
+  [fn ta_at [ptr u64] [ptr] ta_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p index]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn ta_read [ptr u64] [u8] ta_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [locate [[addr ptr]] [call ta_at] [p i]]
+      [byte [[value u8]] [load u8] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn ta_component [u64 bool] [bool] ta_component_contract [
+    [entry [[length u64] [dots bool]] [
+      [present [[valid bool]] [lt] [[u64 '0'] length]]
+      [long [[normal bool]] [lt] [[u64 '2'] length]]
+      [letter [[other bool]] [eq] [dots [bool -]]]
+      [accept [[name bool]] [or] [normal other]]
+      [both [[good bool]] [and] [valid name]]
+    ] [return_entry ret [good]]]
+  ]]
+  [fn ta_relative [ptr u64 bool] [bool] ta_relative_contract [
+    [entry [[p ptr] [n u64] [trailing bool]] [] [to_entry go [loop [p n trailing [u64 '0'] [u64 '0'] [bool +]]]]]
+    [loop [[p ptr] [n u64] [trailing bool] [i u64] [count u64] [dots bool]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [p n trailing i count dots]] [done [count dots]]]]
+    [step [[p ptr] [n u64] [trailing bool] [i u64] [count u64] [dots bool]] [
+      [character [[ch u8]] [call ta_read] [p i]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [separator [[slash bool]] [eq] [ch [u8 '47']]]
+    ] [check_step if slash [part [p n trailing j count dots]] [normal [p n trailing j count dots ch]]]]
+    [part [[p ptr] [n u64] [trailing bool] [j u64] [count u64] [dots bool]] [
+      [validate [[good bool]] [call ta_component] [count dots]]
+    ] [check_part if good [after [p n trailing j]] [bad []]]]
+    [after [[p ptr] [n u64] [trailing bool] [j u64]] [
+      [check [[end bool]] [eq] [j n]]
+    ] [check_after if end [final [trailing]] [loop [p n trailing j [u64 '0'] [bool +]]]]]
+    [normal [[p ptr] [n u64] [trailing bool] [j u64] [count u64] [dots bool] [ch u8]] [
+      [lower [[lo bool]] [le] [[u8 '32'] ch]]
+      [upper [[hi bool]] [lt] [ch [u8 '127']]]
+      [printable [[ascii bool]] [and] [lo hi]]
+      [colon [[a bool]] [eq] [ch [u8 '58']]]
+      [backslash [[b bool]] [eq] [ch [u8 '92']]]
+      [forbid [[blocked bool]] [or] [a b]]
+      [other [[allowed bool]] [eq] [blocked [bool -]]]
+      [valid [[good bool]] [and] [ascii allowed]]
+      [period [[dot bool]] [eq] [ch [u8 '46']]]
+      [only [[pure bool]] [and] [dots dot]]
+      [grow [[next u64]] [add] [count [u64 '1']]]
+    ] [check_normal if good [loop [p n trailing j next pure]] [bad []]]]
+    [done [[count u64] [dots bool]] [
+      [last [[ok bool]] [call ta_component] [count dots]]
+    ] [return_done ret [ok]]]
+    [final [[trailing bool]] [] [return_final ret [trailing]]]
+    [bad [] [] [return_bad ret [[bool -]]]]
+  ]]
+  [fn ta_fields [ptr u64 ptr u64 bool] [bool] ta_fields_contract [
+    [entry [[p ptr] [k u64] [r ptr] [h u64] [dir bool]] [
+      [name [[valid bool]] [call ta_relative] [p k dir]]
+      [has_prefix [[prefix bool]] [lt] [[u64 '0'] h]]
+    ] [check_entry if prefix [check [r h valid]] [done [valid]]]]
+    [check [[r ptr] [h u64] [valid bool]] [
+      [prefix [[ok bool]] [call ta_relative] [r h [bool -]]]
+      [both [[accepted bool]] [and] [valid ok]]
+    ] [return_check ret [accepted]]]
+    [done [[valid bool]] [] [return_done ret [valid]]]
+  ]]
+  [fn ta_sum [ptr] [u64 bool] ta_sum_contract [
+    [entry [[p ptr]] [] [to_entry go [loop [p [u64 '0'] [u64 '0'] [u8 '0']]]]]
+    [loop [[p ptr] [i u64] [sum u64] [bits u8]] [
+      [more [[pending bool]] [lt] [i [u64 '512']]]
+    ] [check_loop if pending [step [p i sum bits]] [done [sum bits]]]]
+    [step [[p ptr] [i u64] [sum u64] [bits u8]] [
+      [read [[octet u8]] [call ta_read] [p i]]
+      [lower [[lo bool]] [le] [[u64 '148'] i]]
+      [upper [[hi bool]] [lt] [i [u64 '156']]]
+      [checksum [[ignore bool]] [and] [lo hi]]
+      [replace [[ch u8]] [select] [ignore [u8 '32'] octet]]
+      [amount [[x u64]] [cast u64] [ch]]
+      [increment [[updated u64]] [add] [sum x]]
+      [combine [[any u8]] [or] [bits octet]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p j updated any]]]]
+    [done [[sum u64] [bits u8]] [
+      [empty [[zero bool]] [eq] [bits [u8 '0']]]
+    ] [return_done ret [sum zero]]]
+  ]]
+  [fn ta_length [ptr u64] [u64] ta_length_contract [
+    [entry [[p ptr] [width u64]] [] [to_entry go [loop [p width]]]]
+    [loop [[p ptr] [n u64]] [
+      [present [[more bool]] [lt] [[u64 '0'] n]]
+    ] [check_loop if more [read [p n]] [empty []]]]
+    [read [[p ptr] [n u64]] [
+      [index [[i u64]] [sub] [n [u64 '1']]]
+      [value [[ch u8]] [call ta_read] [p i]]
+      [padding [[zero bool]] [eq] [ch [u8 '0']]]
+    ] [check_read if zero [loop [p i]] [done [n]]]]
+    [empty [] [] [return_empty ret [[u64 '0']]]]
+    [done [[n u64]] [] [return_done ret [n]]]
+  ]]
+  [fn ta_octal [ptr u64 u64] [bool u64] ta_octal_contract [
+    [entry [[p ptr] [i u64] [end u64]] [] [to_entry go [loop [p i end [u64 '0']]]]]
+    [loop [[p ptr] [i u64] [end u64] [value u64]] [
+      [pending [[more bool]] [lt] [i end]]
+    ] [check_loop if more [read [p i end value]] [done [p i value]]]]
+    [read [[p ptr] [i u64] [end u64] [value u64]] [
+      [character [[ch u8]] [call ta_read] [p i]]
+      [lower [[lo bool]] [le] [[u8 '48'] ch]]
+      [upper [[hi bool]] [le] [ch [u8 '55']]]
+      [octal [[digit bool]] [and] [lo hi]]
+    ] [check_read if digit [step [p i end value ch]] [bad []]]]
+    [step [[p ptr] [i u64] [end u64] [value u64] [ch u8]] [
+      [raw [[octet u64]] [cast u64] [ch]]
+      [decode [[part u64]] [sub] [octet [u64 '48']]]
+      [shift [[prefix u64]] [shl] [value [u8 '3']]]
+      [append [[updated u64]] [or] [prefix part]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p j end updated]]]]
+    [done [[p ptr] [i u64] [value u64]] [
+      [terminal [[ch u8]] [call ta_read] [p i]]
+      [check [[zero bool]] [eq] [ch [u8 '0']]]
+    ] [return_done ret [zero value]]]
+    [bad [] [] [return_bad ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn ta_ident [ptr] [bool] ta_ident_contract [
+    [entry [[p ptr]] [
+      [byte0 [[a0 u8]] [call ta_read] [p [u64 '257']]]
+      [magic0 [[m0 bool]] [eq] [a0 [u8 '117']]]
+      [byte1 [[a1 u8]] [call ta_read] [p [u64 '258']]]
+      [magic1 [[m1 bool]] [eq] [a1 [u8 '115']]]
+      [byte2 [[a2 u8]] [call ta_read] [p [u64 '259']]]
+      [magic2 [[m2 bool]] [eq] [a2 [u8 '116']]]
+      [byte3 [[a3 u8]] [call ta_read] [p [u64 '260']]]
+      [magic3 [[m3 bool]] [eq] [a3 [u8 '97']]]
+      [byte4 [[a4 u8]] [call ta_read] [p [u64 '261']]]
+      [magic4 [[m4 bool]] [eq] [a4 [u8 '114']]]
+      [byte5 [[a5 u8]] [call ta_read] [p [u64 '262']]]
+      [magic5 [[m5 bool]] [eq] [a5 [u8 '0']]]
+      [byte6 [[a6 u8]] [call ta_read] [p [u64 '263']]]
+      [magic6 [[m6 bool]] [eq] [a6 [u8 '48']]]
+      [byte7 [[a7 u8]] [call ta_read] [p [u64 '264']]]
+      [magic7 [[m7 bool]] [eq] [a7 [u8 '48']]]
+      [pair0 [[p0 bool]] [and] [m0 m1]]
+      [pair1 [[p1 bool]] [and] [m2 m3]]
+      [pair2 [[p2 bool]] [and] [m4 m5]]
+      [pair3 [[p3 bool]] [and] [m6 m7]]
+      [quartet0 [[q0 bool]] [and] [p0 p1]]
+      [quartet1 [[q1 bool]] [and] [p2 p3]]
+      [both [[ok bool]] [and] [q0 q1]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn ta_shape [ptr u64] [bool bool u64] ta_shape_contract [
+    [entry [[p ptr] [sum u64]] [
+      [magic [[signature bool]] [call ta_ident] [p]]
+      [read [[ch u8]] [call ta_read] [p [u64 '156']]]
+      [legacy [[empty bool]] [eq] [ch [u8 '0']]]
+      [regular [[normal bool]] [eq] [ch [u8 '48']]]
+      [file [[reg bool]] [or] [empty normal]]
+      [directory [[dir bool]] [eq] [ch [u8 '53']]]
+      [type [[kind bool]] [or] [reg dir]]
+      [profile [[format bool]] [and] [signature kind]]
+      [checksum [[ok bool] [declared u64]] [call ta_octal] [p [u64 '148'] [u64 '154']]]
+      [compare [[match bool]] [eq] [declared sum]]
+      [correct [[agrees bool]] [and] [ok match]]
+      [space [[pad u8]] [call ta_read] [p [u64 '155']]]
+      [terminal [[end bool]] [eq] [pad [u8 '32']]]
+      [sum_valid [[verified bool]] [and] [agrees end]]
+      [checked [[header bool]] [and] [format verified]]
+      [size [[valid bool] [length u64]] [call ta_octal] [p [u64 '124'] [u64 '135']]]
+      [zero [[none bool]] [eq] [length [u64 '0']]]
+      [allowed [[possible bool]] [or] [reg none]]
+      [extent [[shape bool]] [and] [valid possible]]
+      [accept [[good bool]] [and] [header shape]]
+    ] [return_entry ret [good dir length]]]
+  ]]
+  [fn tar_next [ptr u64 u64] [u16 u8 u64 u64 u64 u64] tar_next_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [bounds [[valid bool]] [le] [i n]]
+    ] [check_entry if valid [limit [p n i]] [error [[u16 '3']]]]]
+    [limit [[p ptr] [n u64] [i u64]] [
+      [remaining [[available u64]] [sub] [n i]]
+      [room [[complete bool]] [le] [[u64 '512'] available]]
+    ] [check_limit if complete [read [p n i]] [error [[u16 '1']]]]]
+    [read [[p ptr] [n u64] [i u64]] [
+      [header [[addr ptr]] [call ta_at] [p i]]
+      [inspect [[sum u64] [zero bool]] [call ta_sum] [addr]]
+      [advance [[body u64]] [add] [i [u64 '512']]]
+      [balance [[remaining u64]] [sub] [n body]]
+    ] [check_read if zero [marker [p body remaining]] [parse [addr sum body remaining]]]]
+    [marker [[p ptr] [body u64] [remaining u64]] [
+      [space [[enough bool]] [le] [[u64 '512'] remaining]]
+    ] [check_marker if enough [check [p body]] [error [[u16 '1']]]]]
+    [check [[p ptr] [body u64]] [
+      [locate [[second ptr]] [call ta_at] [p body]]
+      [scan [[unused u64] [empty bool]] [call ta_sum] [second]]
+      [after [[end u64]] [add] [body [u64 '512']]]
+    ] [check_check if empty [stop [end]] [error [[u16 '4']]]]]
+    [stop [[end u64]] [] [return_stop ret [[u16 '0'] [u8 '0'] end [u64 '0'] [u64 '0'] [u64 '0']]]]
+    [parse [[p ptr] [sum u64] [body u64] [remaining u64]] [
+      [shape [[ok bool] [dir bool] [size u64]] [call ta_shape] [p sum]]
+    ] [check_parse if ok [names [p dir size body remaining]] [error [[u16 '4']]]]]
+    [names [[p ptr] [dir bool] [size u64] [body u64] [remaining u64]] [
+      [prefix [[r ptr]] [call ta_at] [p [u64 '345']]]
+      [name_length [[k u64]] [call ta_length] [p [u64 '100']]]
+      [prefix_length [[h u64]] [call ta_length] [r [u64 '155']]]
+      [components [[valid bool]] [call ta_fields] [p k r h dir]]
+    ] [check_names if valid [extent [dir size body remaining k h]] [error [[u16 '4']]]]]
+    [extent [[dir bool] [size u64] [body u64] [remaining u64] [k u64] [h u64]] [
+      [ceil [[bias u64]] [add] [size [u64 '511']]]
+      [align [[padded u64]] [and] [bias [u64 '18446744073709551104']]]
+      [fits [[room bool]] [le] [padded remaining]]
+    ] [check_extent if room [accept [dir size body padded k h]] [error [[u16 '1']]]]]
+    [accept [[dir bool] [size u64] [body u64] [padded u64] [k u64] [h u64]] [
+      [kind [[type u8]] [select] [dir [u8 '2'] [u8 '1']]]
+      [end [[next u64]] [add] [body padded]]
+    ] [return_accept ret [[u16 '0'] type next size k h]]]
+    [error [[status u16]] [] [return_error ret [status [u8 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn tar_inventory [ptr u64 u64 u64] [u16 u64 u64 u64] tar_inventory_contract [
+    [entry [[p ptr] [n u64] [entries u64] [bytes u64]] [] [to_entry go [loop [p n entries bytes [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[p ptr] [n u64] [entries u64] [bytes u64] [i u64] [count u64] [total u64]] [
+      [member [[s u16] [kind u8] [next u64] [size u64] [k u64] [h u64]] [call tar_next] [p n i]]
+      [result [[good bool]] [eq] [s [u16 '0']]]
+    ] [check_loop if good [check [p n entries bytes next count total kind size]] [error [s]]]]
+    [check [[p ptr] [n u64] [entries u64] [bytes u64] [next u64] [count u64] [total u64] [kind u8] [size u64]] [
+      [marker [[complete bool]] [eq] [kind [u8 '0']]]
+    ] [check_check if complete [done [next count total]] [quota [p n entries bytes next count total size]]]]
+    [quota [[p ptr] [n u64] [entries u64] [bytes u64] [next u64] [count u64] [total u64] [size u64]] [
+      [capacity [[space bool]] [lt] [count entries]]
+      [remaining [[leftover u64]] [sub] [bytes total]]
+      [room [[fits bool]] [le] [size leftover]]
+      [both [[allowed bool]] [and] [space fits]]
+    ] [check_quota if allowed [advance [p n entries bytes next count total size]] [error [[u16 '5']]]]]
+    [advance [[p ptr] [n u64] [entries u64] [bytes u64] [next u64] [count u64] [total u64] [size u64]] [
+      [increment [[members u64]] [add] [count [u64 '1']]]
+      [sum [[updated u64]] [add] [total size]]
+    ] [to_advance go [loop [p n entries bytes next members updated]]]]
+    [done [[next u64] [count u64] [total u64]] [] [return_done ret [[u16 '0'] next count total]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn ta_put [ptr u64 u8] [] ta_put_contract [
+    [entry [[p ptr] [i u64] [ch u8]] [
+      [locate [[addr ptr]] [call ta_at] [p i]]
+      [byte [] [store u8] [addr ch]]
+    ] [return_entry ret []]]
+  ]]
+  [fn ta_clear [ptr] [] ta_clear_contract [
+    [entry [[q ptr]] [] [to_entry go [loop [q [u64 '0']]]]]
+    [loop [[q ptr] [i u64]] [
+      [pending [[more bool]] [lt] [i [u64 '512']]]
+    ] [check_loop if more [step [q i]] [done []]]]
+    [step [[q ptr] [i u64]] [
+      [write [] [call ta_put] [q i [u8 '0']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [q j]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn ta_copy [ptr u64 ptr u64] [] ta_copy_contract [
+    [entry [[q ptr] [start u64] [p ptr] [n u64]] [] [to_entry go [loop [q start p n [u64 '0']]]]]
+    [loop [[q ptr] [start u64] [p ptr] [n u64] [i u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_loop if more [step [q start p n i]] [done []]]]
+    [step [[q ptr] [start u64] [p ptr] [n u64] [i u64]] [
+      [read [[ch u8]] [call ta_read] [p i]]
+      [position [[dest u64]] [add] [start i]]
+      [write [] [call ta_put] [q dest ch]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [q start p n j]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn ta_digits [ptr u64 u64 u64] [] ta_digits_contract [
+    [entry [[q ptr] [i u64] [end u64] [value u64]] [] [to_entry go [loop [q i end value]]]]
+    [loop [[q ptr] [i u64] [end u64] [value u64]] [
+      [pending [[more bool]] [lt] [i end]]
+    ] [check_loop if more [step [q i end value]] [done []]]]
+    [step [[q ptr] [i u64] [end u64] [value u64]] [
+      [mask [[digit u64]] [and] [value [u64 '7']]]
+      [encode [[ascii u64]] [or] [digit [u64 '48']]]
+      [octet [[ch u8]] [cast u8] [ascii]]
+      [previous [[j u64]] [sub] [end [u64 '1']]]
+      [write [] [call ta_put] [q j ch]]
+      [shift [[next u64]] [lsr] [value [u8 '3']]]
+    ] [to_step go [loop [q i j next]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn ta_write [ptr u64 ptr u64 bool u64 u64 ptr] [] ta_write_contract [
+    [entry [[p ptr] [k u64] [r ptr] [h u64] [dir bool] [size u64] [mtime u64] [q ptr]] [
+      [clear [] [call ta_clear] [q]]
+      [name [] [call ta_copy] [q [u64 '0'] p k]]
+      [prefix [] [call ta_copy] [q [u64 '345'] r h]]
+      [permission [[mode u64]] [select] [dir [u64 '493'] [u64 '420']]]
+      [access [] [call ta_digits] [q [u64 '100'] [u64 '107'] mode]]
+      [owner [] [call ta_digits] [q [u64 '108'] [u64 '115'] [u64 '0']]]
+      [group [] [call ta_digits] [q [u64 '116'] [u64 '123'] [u64 '0']]]
+      [length [] [call ta_digits] [q [u64 '124'] [u64 '135'] size]]
+      [timestamp [] [call ta_digits] [q [u64 '136'] [u64 '147'] mtime]]
+      [space [] [call ta_put] [q [u64 '155'] [u8 '32']]]
+      [kind [[type u8]] [select] [dir [u8 '53'] [u8 '48']]]
+      [write_kind [] [call ta_put] [q [u64 '156'] type]]
+      [magic0 [] [call ta_put] [q [u64 '257'] [u8 '117']]]
+      [magic1 [] [call ta_put] [q [u64 '258'] [u8 '115']]]
+      [magic2 [] [call ta_put] [q [u64 '259'] [u8 '116']]]
+      [magic3 [] [call ta_put] [q [u64 '260'] [u8 '97']]]
+      [magic4 [] [call ta_put] [q [u64 '261'] [u8 '114']]]
+      [magic5 [] [call ta_put] [q [u64 '262'] [u8 '0']]]
+      [magic6 [] [call ta_put] [q [u64 '263'] [u8 '48']]]
+      [magic7 [] [call ta_put] [q [u64 '264'] [u8 '48']]]
+      [checksum [[sum u64] [unused bool]] [call ta_sum] [q]]
+      [insert [] [call ta_digits] [q [u64 '148'] [u64 '154'] sum]]
+    ] [return_entry ret []]]
+  ]]
+  [fn tar_header [ptr u64 ptr u64 bool u64 u64 ptr u64] [u16 u64] tar_header_contract [
+    [entry [[p ptr] [k u64] [r ptr] [h u64] [dir bool] [size u64] [mtime u64] [q ptr] [c u64]] [
+      [name_nonempty [[low bool]] [lt] [[u64 '0'] k]]
+      [name_limit [[high bool]] [le] [k [u64 '100']]]
+      [prefix_limit [[prefix bool]] [le] [h [u64 '155']]]
+      [name [[valid bool]] [and] [low high]]
+      [text [[fields bool]] [and] [valid prefix]]
+      [size_limit [[length bool]] [le] [size [u64 '8589934591']]]
+      [time_limit [[time bool]] [le] [mtime [u64 '8589934591']]]
+      [numeric [[values bool]] [and] [length time]]
+      [empty [[zero bool]] [eq] [size [u64 '0']]]
+      [file [[regular bool]] [eq] [dir [bool -]]]
+      [size_rule [[possible bool]] [or] [zero regular]]
+      [payload [[meta bool]] [and] [values possible]]
+      [validate [[shape bool]] [and] [fields meta]]
+    ] [check_entry if shape [capacity [p k r h dir size mtime q c]] [reject [[u16 '3']]]]]
+    [capacity [[p ptr] [k u64] [r ptr] [h u64] [dir bool] [size u64] [mtime u64] [q ptr] [c u64]] [
+      [space [[enough bool]] [le] [[u64 '512'] c]]
+    ] [check_capacity if enough [check [p k r h dir size mtime q]] [short []]]]
+    [check [[p ptr] [k u64] [r ptr] [h u64] [dir bool] [size u64] [mtime u64] [q ptr]] [
+      [path [[accepted bool]] [call ta_fields] [p k r h dir]]
+    ] [check_check if accepted [write [p k r h dir size mtime q]] [reject [[u16 '4']]]]]
+    [write [[p ptr] [k u64] [r ptr] [h u64] [dir bool] [size u64] [mtime u64] [q ptr]] [
+      [record [] [call ta_write] [p k r h dir size mtime q]]
+    ] [return_write ret [[u16 '0'] [u64 '512']]]]
+    [short [] [] [return_short ret [[u16 '2'] [u64 '512']]]]
+    [reject [[status u16]] [] [return_reject ret [status [u64 '0']]]]
+  ]]
+])

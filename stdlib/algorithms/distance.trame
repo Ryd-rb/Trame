@@ -1,0 +1,189 @@
+!s1 (name SequenceDistance entry lcs_length_u64 decls [
+  [fn dq_wordptr [ptr u64] [ptr] dq_wordptr_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[index i128]] [cast i128] [i]]
+      [scale [[bytes i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p bytes]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn dq_read [ptr u64] [u64] dq_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [locate [[addr ptr]] [call dq_wordptr] [p i]]
+      [read [[value u64]] [load u64] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn dq_write [ptr u64 u64] [] dq_write_contract [
+    [entry [[q ptr] [i u64] [value u64]] [
+      [locate [[addr ptr]] [call dq_wordptr] [q i]]
+      [save [] [store u64] [addr value]]
+    ] [return_entry ret []]]
+  ]]
+  [fn dq_lengths [u64 u64 u64] [bool] dq_lengths_contract [
+    [entry [[n u64] [m u64] [d u64]] [
+      [first [[a bool]] [le] [n [u64 '2305843009213693951']]]
+      [second [[b bool]] [le] [m [u64 '2305843009213693951']]]
+      [capacity [[c bool]] [le] [d [u64 '2305843009213693951']]]
+      [inputs [[input bool]] [and] [a b]]
+      [all [[valid bool]] [and] [input c]]
+    ] [return_entry ret [valid]]]
+  ]]
+  [fn dq_shape [u64 u64 u64 u64] [u16 u64 u64] dq_shape_contract [
+    [entry [[n u64] [m u64] [d u64] [limit u64]] [
+      [sizes [[valid bool]] [call dq_lengths] [n m d]]
+    ] [check_entry if valid [space [n m d limit]] [error [[u16 '3']]]]]
+    [space [[n u64] [m u64] [d u64] [limit u64]] [
+      [compare [[shorter bool]] [lt] [n m]]
+      [less [[width u64]] [select] [shorter n m]]
+      [greater [[height u64]] [select] [shorter m n]]
+      [capacity [[fits bool]] [le] [width d]]
+    ] [check_space if fits [budget [width height limit]] [error [[u16 '2']]]]]
+    [budget [[width u64] [height u64] [limit u64]] [
+      [rows [[rows u128]] [cast u128] [height]]
+      [columns [[cols u128]] [cast u128] [width]]
+      [size [[cells u128]] [mul] [rows cols]]
+      [grant [[allowed u128]] [cast u128] [limit]]
+      [check [[ok bool]] [le] [cells allowed]]
+    ] [check_budget if ok [done [width height]] [error [[u16 '5']]]]]
+    [done [[width u64] [height u64]] [] [return_done ret [[u16 '0'] width height]]]
+    [error [[s u16]] [] [return_error ret [s [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn dq_init [ptr u64 bool] [] dq_init_contract [
+    [entry [[q ptr] [width u64] [distances bool]] [] [to_entry go [loop [q width distances [u64 '0']]]]]
+    [loop [[q ptr] [width u64] [distances bool] [i u64]] [
+      [remaining [[more bool]] [lt] [i width]]
+    ] [check_loop if more [cell [q width distances i]] [done []]]]
+    [cell [[q ptr] [width u64] [distances bool] [i u64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [initial [[value u64]] [select] [distances j [u64 '0']]]
+      [save [] [call dq_write] [q i value]]
+    ] [to_cell go [loop [q width distances j]]]]
+    [done [] [] [return_done ret []]]
+  ]]
+  [fn dq_lcs_length_row [u64 ptr u64 ptr] [u64] dq_lcs_length_row_contract [
+    [entry [[x u64] [b ptr] [width u64] [q ptr]] [] [to_entry go [loop [x b width q [u64 '0'] [u64 '0'] [u64 '0']]]]]
+    [loop [[x u64] [b ptr] [width u64] [q ptr] [j u64] [prior u64] [left u64]] [
+      [remaining [[more bool]] [lt] [j width]]
+    ] [check_loop if more [step [x b width q j prior left]] [done [left]]]]
+    [step [[x u64] [b ptr] [width u64] [q ptr] [j u64] [prior u64] [left u64]] [
+      [upper [[above u64]] [call dq_read] [q j]]
+      [column [[y u64]] [call dq_read] [b j]]
+      [match [[same bool]] [eq] [x y]]
+      [increment [[added u64]] [add] [prior [u64 '1']]]
+      [larger [[greater bool]] [lt] [left above]]
+      [maximum [[skip u64]] [select] [greater above left]]
+      [choose [[cell u64]] [select] [same added skip]]
+      [store [] [call dq_write] [q j cell]]
+      [advance [[k u64]] [add] [j [u64 '1']]]
+    ] [to_step go [loop [x b width q k above cell]]]]
+    [done [[result u64]] [] [return_done ret [result]]]
+  ]]
+  [fn lcs_length_u64 [ptr u64 ptr u64 ptr u64 u64] [u16 u64] lcs_length_u64_contract [
+    [entry [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [d u64] [limit u64]] [
+      [input [[s u16] [width u64] [height u64]] [call dq_shape] [n m d limit]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [needed [p n b width height q]] [error [s]]]]
+    [needed [[p ptr] [n u64] [b ptr] [width u64] [height u64] [q ptr]] [
+      [nonempty [[work bool]] [lt] [[u64 '0'] width]]
+    ] [check_needed if work [start [p n b width height q]] [done [[u64 '0']]]]]
+    [start [[p ptr] [n u64] [b ptr] [width u64] [height u64] [q ptr]] [
+      [initial [] [call dq_init] [q width [bool -]]]
+      [swap [[shorter bool]] [lt] [n height]]
+    ] [check_start if shorter [rows [b p width height q [u64 '0'] [u64 '0']]] [rows [p b width height q [u64 '0'] [u64 '0']]]]]
+    [rows [[p ptr] [b ptr] [width u64] [height u64] [q ptr] [i u64] [best u64]] [
+      [remaining [[more bool]] [lt] [i height]]
+    ] [check_rows if more [step [p b width height q i]] [done [best]]]]
+    [step [[p ptr] [b ptr] [width u64] [height u64] [q ptr] [i u64]] [
+      [read [[x u64]] [call dq_read] [p i]]
+      [line [[result u64]] [call dq_lcs_length_row] [x b width q]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [rows [p b width height q j result]]]]
+    [done [[value u64]] [] [return_done ret [[u16 '0'] value]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0']]]]
+  ]]
+  [fn dq_common_run_row [u64 ptr u64 ptr u64] [u64] dq_common_run_row_contract [
+    [entry [[x u64] [b ptr] [width u64] [q ptr] [best u64]] [] [to_entry go [loop [x b width q [u64 '0'] [u64 '0'] [u64 '0'] best]]]]
+    [loop [[x u64] [b ptr] [width u64] [q ptr] [j u64] [prior u64] [left u64] [best u64]] [
+      [remaining [[more bool]] [lt] [j width]]
+    ] [check_loop if more [step [x b width q j prior left best]] [done [best]]]]
+    [step [[x u64] [b ptr] [width u64] [q ptr] [j u64] [prior u64] [left u64] [best u64]] [
+      [upper [[above u64]] [call dq_read] [q j]]
+      [column [[y u64]] [call dq_read] [b j]]
+      [match [[same bool]] [eq] [x y]]
+      [increment [[added u64]] [add] [prior [u64 '1']]]
+      [choose [[cell u64]] [select] [same added [u64 '0']]]
+      [compare [[larger bool]] [lt] [best cell]]
+      [remember [[next u64]] [select] [larger cell best]]
+      [store [] [call dq_write] [q j cell]]
+      [advance [[k u64]] [add] [j [u64 '1']]]
+    ] [to_step go [loop [x b width q k above cell next]]]]
+    [done [[result u64]] [] [return_done ret [result]]]
+  ]]
+  [fn common_run_u64 [ptr u64 ptr u64 ptr u64 u64] [u16 u64] common_run_u64_contract [
+    [entry [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [d u64] [limit u64]] [
+      [input [[s u16] [width u64] [height u64]] [call dq_shape] [n m d limit]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [needed [p n b width height q]] [error [s]]]]
+    [needed [[p ptr] [n u64] [b ptr] [width u64] [height u64] [q ptr]] [
+      [nonempty [[work bool]] [lt] [[u64 '0'] width]]
+    ] [check_needed if work [start [p n b width height q]] [done [[u64 '0']]]]]
+    [start [[p ptr] [n u64] [b ptr] [width u64] [height u64] [q ptr]] [
+      [initial [] [call dq_init] [q width [bool -]]]
+      [swap [[shorter bool]] [lt] [n height]]
+    ] [check_start if shorter [rows [b p width height q [u64 '0'] [u64 '0']]] [rows [p b width height q [u64 '0'] [u64 '0']]]]]
+    [rows [[p ptr] [b ptr] [width u64] [height u64] [q ptr] [i u64] [best u64]] [
+      [remaining [[more bool]] [lt] [i height]]
+    ] [check_rows if more [step [p b width height q i best]] [done [best]]]]
+    [step [[p ptr] [b ptr] [width u64] [height u64] [q ptr] [i u64] [best u64]] [
+      [read [[x u64]] [call dq_read] [p i]]
+      [line [[result u64]] [call dq_common_run_row] [x b width q best]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [rows [p b width height q j result]]]]
+    [done [[value u64]] [] [return_done ret [[u16 '0'] value]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0']]]]
+  ]]
+  [fn dq_edit_distance_row [u64 ptr u64 ptr u64] [u64] dq_edit_distance_row_contract [
+    [entry [[x u64] [b ptr] [width u64] [q ptr] [row u64]] [
+      [start [[cost u64]] [add] [row [u64 '1']]]
+    ] [to_entry go [loop [x b width q [u64 '0'] row cost]]]]
+    [loop [[x u64] [b ptr] [width u64] [q ptr] [j u64] [prior u64] [left u64]] [
+      [remaining [[more bool]] [lt] [j width]]
+    ] [check_loop if more [step [x b width q j prior left]] [done [left]]]]
+    [step [[x u64] [b ptr] [width u64] [q ptr] [j u64] [prior u64] [left u64]] [
+      [upper [[above u64]] [call dq_read] [q j]]
+      [column [[y u64]] [call dq_read] [b j]]
+      [match [[same bool]] [eq] [x y]]
+      [lower [[first bool]] [lt] [prior above]]
+      [smaller [[ab u64]] [select] [first prior above]]
+      [least [[second bool]] [lt] [ab left]]
+      [shortest [[least u64]] [select] [second ab left]]
+      [cost [[plus u64]] [add] [least [u64 '1']]]
+      [choose [[cell u64]] [select] [same prior plus]]
+      [store [] [call dq_write] [q j cell]]
+      [advance [[k u64]] [add] [j [u64 '1']]]
+    ] [to_step go [loop [x b width q k above cell]]]]
+    [done [[result u64]] [] [return_done ret [result]]]
+  ]]
+  [fn edit_distance_u64 [ptr u64 ptr u64 ptr u64 u64] [u16 u64] edit_distance_u64_contract [
+    [entry [[p ptr] [n u64] [b ptr] [m u64] [q ptr] [d u64] [limit u64]] [
+      [input [[s u16] [width u64] [height u64]] [call dq_shape] [n m d limit]]
+      [valid [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [needed [p n b width height q]] [error [s]]]]
+    [needed [[p ptr] [n u64] [b ptr] [width u64] [height u64] [q ptr]] [
+      [nonempty [[work bool]] [lt] [[u64 '0'] width]]
+    ] [check_needed if work [start [p n b width height q]] [done [height]]]]
+    [start [[p ptr] [n u64] [b ptr] [width u64] [height u64] [q ptr]] [
+      [initial [] [call dq_init] [q width [bool +]]]
+      [swap [[shorter bool]] [lt] [n height]]
+    ] [check_start if shorter [rows [b p width height q [u64 '0'] [u64 '0']]] [rows [p b width height q [u64 '0'] [u64 '0']]]]]
+    [rows [[p ptr] [b ptr] [width u64] [height u64] [q ptr] [i u64] [best u64]] [
+      [remaining [[more bool]] [lt] [i height]]
+    ] [check_rows if more [step [p b width height q i]] [done [best]]]]
+    [step [[p ptr] [b ptr] [width u64] [height u64] [q ptr] [i u64]] [
+      [read [[x u64]] [call dq_read] [p i]]
+      [line [[result u64]] [call dq_edit_distance_row] [x b width q i]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [rows [p b width height q j result]]]]
+    [done [[value u64]] [] [return_done ret [[u16 '0'] value]]]
+    [error [[status u16]] [] [return_error ret [status [u64 '0']]]]
+  ]]
+])

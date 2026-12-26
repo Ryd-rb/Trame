@@ -75,6 +75,21 @@ The operation allowlist includes terminators and applies only to that
 function. All global limits still apply. Read `spans` in the projection
 or bundle report to review these details.
 
+With `--plan` or `--bundle`, request a separate report **instead of**
+a plan. For the scalar example:
+
+```text
+KIT\bin\focus.exe KIT\stdlib\numbers\scalar.trame --plan ceil_div --why div_rem
+KIT\bin\focus.exe KIT\stdlib\numbers\scalar.trame --plan ceil_div --suggest-limits
+```
+
+`--why NAME` shows one shortest path from a root to a selected declaration,
+with original byte offsets. It enforces any supplied limits on the entire
+selection. `--suggest-limits` drafts a version 2 policy from the actual
+selection. Do not mix these modes or combine a suggestion with supplied
+limits. Review the draft independently before using it: it includes every
+dependency already present. Both reports support `--check FILE`.
+
 ## Executable size policy
 
 For a composed procedure program `program.trame`, use the Windows x64
