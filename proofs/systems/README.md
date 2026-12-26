@@ -38,10 +38,10 @@ These programs check **application contracts**, not the compiler's own
   a fresh private directory and checks for changes to the originals,
   snapshots and proof inputs. Windows and scheduled builds go through
   original-bound recovery, compiler check, replay and a second original-bound
-  check. It compares all eleven members. It then asks the separate checker
-  for the proof inputs, invokes search, checks the certificate with the
-  installed derivation kernel, and requires fresh reconstruction and checking
-  from the originals and complete package. It rechecks retained inputs,
+  check. It compares all eleven members. On a cold build it asks the checker
+  for the proof inputs and invokes search. For fresh and reused candidates
+  it runs the installed derivation kernel and requires fresh reconstruction
+  and checking from the originals and complete package. It rechecks retained inputs,
   evidence and product bytes. The two kernel calls use the **same** kernel
   implementation. Compiler, startup, OS and hardware are shared assumptions;
   independent checking code is not an independent installation or approval.
@@ -115,12 +115,21 @@ In particular, [boundary](cases/boundary.trame) has a real u64 overflow;
 [open](cases/open.trame) subtracts a value from itself, but separate
 operand intervals lose the correlation. It is not refuted.
 
-`OLD_DIR` can save **search** only. The driver requires matching dependency
-bytes (originals, target, tool and installation identities), regenerated
-problem and goals, then repeats the kernel, independent obligation check and
-final package checks. It ignores old verdicts. A missing shard is a miss;
-a selected but corrupt certificate cannot qualify. This is intentionally
-conservative whole-request reuse, not function-level incremental compilation.
+`OLD_DIR` is an untrusted source of proof inputs, never verdicts or code.
+The dependency record must match byte for byte, including originals, job,
+target, tools and installation. With a complete proof and corresponding
+obligations, the driver copies six files into fresh directories and skips
+the discovery passes (`generate` and `propose`). The installed kernel checks
+this candidate. Even if that succeeds, the independent checker must derive
+the scope, problem and goals again from the current inputs, compare their
+exact bytes and check the proof. Neither step counts an old result as evidence.
+Package construction, checking, replay and final comparisons are unchanged.
+
+An incomplete proof is a miss. With only a proof shard, the driver regenerates
+the obligations and reuses the candidate only if problem and goals match.
+A selected bad proof or altered scope cannot qualify. An incomplete
+coverage claim stays unresolved even on a hit. This is whole-request
+reuse, not function-level incremental compilation.
 
 The package is under `products/arithmetic` or `products/store`. Never deliver the
 private directory; the checks, inputs, logs and proofs stay outside the
