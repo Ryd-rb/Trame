@@ -9,7 +9,6 @@
   [import xnum procedure xnum_contract]
   [import xbranch procedure xbranch_contract]
   [import map_span procedure map_span_contract]
-  [import site_byte procedure site_byte_contract]
   [fn m2_rr [u64 u64 u64 u64] [u64 u64] m2_rr_contract [
     [entry [[k u64] [w u64] [d u64] [s u64]] [
       [s0 [[a bool]] [eq] [k [u64 '2']]]
@@ -70,8 +69,8 @@
   ]]
   [fn m2_emit [ptr ptr u64 u64 u64 u64 u64 u64] [u64] m2_emit_contract [
     [entry [[dst ptr] [cuts ptr] [pos u64] [k u64] [w u64] [d u64] [s u64] [imm u64]] [
-      [s0 [[j u64]] [call site_byte] [cuts [u64 '65536'] pos [u8 '1']]]
-      [s1 [[bits u64] [n u64]] [call m2_form] [k w d s imm]]
+      [s0 [[bits u64] [n u64]] [call m2_form] [k w d s imm]]
+      [s1 [[j u64]] [call xnum] [cuts [u64 '65536'] pos [u64 '1'] n]]
       [s2 [[end u64]] [call xnum] [dst [u64 '65536'] pos bits n]]
     ] [s3 ret [end]]]
   ]]
@@ -97,10 +96,11 @@
       [s15 [[ctrl bool]] [or] [z jmp]]
     ] [s16 if ctrl [branch [tape labels dst cuts pos j imm z]] [alu [tape labels dst cuts pos j k w d s imm]]]]
     [branch [[tape ptr] [labels ptr] [dst ptr] [cuts ptr] [pos u64] [j u64] [imm u64] [z bool]] [
-      [s17 [[first u64]] [call site_byte] [cuts [u64 '65536'] pos [u8 '1']]]
       [s18 [[code u64]] [select] [z [u64 '33807'] [u64 '233']]]
       [s19 [[target u64]] [call get_word] [labels imm]]
       [s20 [[end u64]] [call xbranch] [dst [u64 '65536'] pos code target]]
+      [width [[len u64]] [sub] [end pos]]
+      [mark [[first u64]] [call xnum] [cuts [u64 '65536'] pos [u64 '1'] len]]
     ] [s21 go [next [tape labels dst cuts end j]]]]
     [alu [[tape ptr] [labels ptr] [dst ptr] [cuts ptr] [pos u64] [j u64] [k u64] [w u64] [d u64] [s u64] [imm u64]] [
       [s22 [[end u64]] [call m2_emit] [dst cuts pos k w d s imm]]

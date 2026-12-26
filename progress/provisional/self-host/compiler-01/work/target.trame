@@ -5,7 +5,6 @@
   [import x86_leaf procedure x86_leaf_contract]
   [import arm_emit procedure arm_emit_contract]
   [import plan_gate procedure plan_gate_contract]
-  [import xzero procedure xzero_contract]
   [import byte_ptr procedure byte_ptr_contract]
   [fn m2_lower [ptr u64 u64 ptr ptr ptr ptr bool bool] [u64 u64] m2_lower_contract [
     [entry [[raw ptr] [n u64] [target u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [packed bool] [pinned bool]] [
@@ -24,19 +23,16 @@
     [intel [[raw ptr] [image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [packed bool] [pinned bool]] [
     ] [s9 if packed [packed [image n tape map dst cuts]] [guard [raw image n tape map dst cuts pinned]]]]
     [guard [[raw ptr] [image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [pinned bool]] [
-      [s10 [] [call xzero] [cuts [u64 '65536'] [u64 '0'] [u64 '65536']]]
       [s11 [[size u64] [bytes u64]] [call x86_guard] [image n tape map dst cuts]]
       [s12 [[guard bool]] [lt] [[u64 '0'] size]]
     ] [s13 if guard [done [size bytes]] [alternative [raw image n tape map dst cuts pinned]]]]
     [alternative [[raw ptr] [image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr] [pinned bool]] [
     ] [s14 if pinned [packed [image n tape map dst cuts]] [leaf [raw image n tape map dst cuts]]]]
     [leaf [[raw ptr] [image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr]] [
-      [s15 [] [call xzero] [cuts [u64 '65536'] [u64 '0'] [u64 '65536']]]
       [s16 [[size u64] [bytes u64]] [call x86_leaf] [raw n tape map dst cuts]]
       [s17 [[ok bool]] [lt] [[u64 '0'] size]]
     ] [s18 if ok [done [size bytes]] [packed [image n tape map dst cuts]]]]
     [packed [[image ptr] [n u64] [tape ptr] [map ptr] [dst ptr] [cuts ptr]] [
-      [s19 [] [call xzero] [cuts [u64 '65536'] [u64 '0'] [u64 '65536']]]
       [s20 [[size u64] [bytes u64]] [call x86_packed] [image n tape map dst cuts]]
     ] [s21 ret [size bytes]]]
     [done [[size u64] [bytes u64]] [

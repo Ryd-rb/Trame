@@ -56,6 +56,14 @@
     [let errors [refs 1]]
     [attempt [v_stale_region id 'stale' target plan pin code] errors]
     [v_observe [t_cat id '-stale'] errors]
+    [if [t_eq id 'x86-64'] [
+      [let retry 'inputs/x86-64-packed.trc']
+      [let setup '4189f841b900000000']
+      [v_mutate plan retry pin setup]
+      [x_program v_ctx 'x86-64-packed' target v_split nil [t_pair '--plan' retry] retry nil nil nil -]
+      [attempt [v_stale_region id 'guard-cut' target retry setup [t_part [t_unhex setup] 0 6]] errors]
+      [v_observe 'guard-cut' errors]
+    ]]
     [if [t_eq id 'rv64i'] [
       [attempt [v_stale_region id 'winner-only' target plan pin [v_raw [d_sub dir 'code.bin']]] errors]
       [v_observe 'winner-only' errors]
