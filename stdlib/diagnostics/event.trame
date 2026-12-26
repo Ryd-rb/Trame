@@ -1,0 +1,78 @@
+!s1 (name DiagnosticEvent entry diagnostic_event decls [
+  [import u64_width procedure u64_width_contract]
+  [import format_u64 procedure format_u64_contract]
+  [import json_quote procedure json_quote_contract]
+  [fn dj_at [ptr u64] [ptr] dj_at_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[offset i128]] [cast i128] [i]]
+      [address [[q ptr]] [off] [p offset]]
+    ] [return_entry ret [q]]]
+  ]]
+  [fn dj_byte [ptr u64 u8] [] dj_byte_contract [
+    [entry [[p ptr] [i u64] [byte u8]] [
+      [position [[addr ptr]] [call dj_at] [p i]]
+      [save [] [store u8] [addr byte]]
+    ] [return_entry ret []]]
+  ]]
+  [fn dj_text [bool ptr u64 ptr u64] [u16 u64] dj_text_contract [
+    [entry [[redact bool] [p ptr] [n u64] [q ptr] [c u64]] [] [check_entry if redact [hidden [q c]] [raw [p n q c]]]]
+    [hidden [[q ptr] [c u64]] [
+      [space [[fits bool]] [le] [[u64 '4'] c]]
+    ] [check_hidden if fits [write [q]] [short []]]]
+    [short [] [] [return_short ret [[u16 '2'] [u64 '4']]]]
+    [write [[q ptr]] [
+      [first [] [call dj_byte] [q [u64 '0'] [u8 '110']]]
+      [second [] [call dj_byte] [q [u64 '1'] [u8 '117']]]
+      [third [] [call dj_byte] [q [u64 '2'] [u8 '108']]]
+      [fourth [] [call dj_byte] [q [u64 '3'] [u8 '108']]]
+    ] [return_write ret [[u16 '0'] [u64 '4']]]]
+    [raw [[p ptr] [n u64] [q ptr] [c u64]] [
+      [bound [[valid bool]] [le] [n [u64 '3074457345618258599']]]
+    ] [check_raw if valid [encode [p n q c]] [refuse []]]]
+    [encode [[p ptr] [n u64] [q ptr] [c u64]] [
+      [string [[s u16] [at u64] [len u64]] [call json_quote] [p n q c]]
+    ] [return_encode ret [s len]]]
+    [refuse [] [] [return_refuse ret [[u16 '3'] [u64 '0']]]]
+  ]]
+  [fn diagnostic_event [u8 u8 u32 bool ptr u64 ptr u64] [u16 u64] diagnostic_event_contract [
+    [entry [[level u8] [threshold u8] [code u32] [redact bool] [p ptr] [n u64] [q ptr] [c u64]] [
+      [severity [[legal bool]] [le] [level [u8 '5']]]
+      [setting [[valid bool]] [le] [threshold [u8 '6']]]
+      [policy [[ok bool]] [and] [legal valid]]
+    ] [check_entry if ok [filter [level threshold code redact p n q c]] [reject [[u16 '3']]]]]
+    [filter [[level u8] [threshold u8] [code u32] [redact bool] [p ptr] [n u64] [q ptr] [c u64]] [
+      [enabled [[keep bool]] [le] [threshold level]]
+    ] [check_filter if keep [size [level code redact p n q c]] [reject [[u16 '0']]]]]
+    [size [[level u8] [code u32] [redact bool] [p ptr] [n u64] [q ptr] [c u64]] [
+      [integer [[value u64]] [cast u64] [code]]
+      [count [[digits u64]] [call u64_width] [[u64 '10'] value]]
+      [base [[fixed u64]] [add] [digits [u64 '6']]]
+      [space [[room bool]] [le] [fixed c]]
+      [span [[cap u64]] [select] [room c fixed]]
+      [available [[budget u64]] [sub] [cap fixed]]
+      [payload [[prefix u64]] [sub] [fixed [u64 '2']]]
+      [begin [[i u64]] [select] [room prefix [u64 '0']]]
+      [address [[dest ptr]] [call dj_at] [q i]]
+      [field [[s u16] [len u64]] [call dj_text] [redact p n dest budget]]
+      [length [[bytes u64]] [add] [fixed len]]
+      [good [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_size if ok [write [level value q bytes]] [failure [s bytes]]]]
+    [write [[level u8] [value u64] [q ptr] [bytes u64]] [
+      [ascii [[ch u8]] [add] [level [u8 '48']]]
+      [bracket [] [call dj_byte] [q [u64 '0'] [u8 '91']]]
+      [number [] [call dj_byte] [q [u64 '1'] ch]]
+      [first_comma [] [call dj_byte] [q [u64 '2'] [u8 '44']]]
+      [print [[t u16] [end u64]] [call format_u64] [q bytes [u64 '3'] [u64 '10'] value]]
+      [comma [] [call dj_byte] [q end [u8 '44']]]
+      [right [[pos u64]] [sub] [bytes [u64 '2']]]
+      [close [] [call dj_byte] [q pos [u8 '93']]]
+      [last [[final u64]] [sub] [bytes [u64 '1']]]
+      [newline [] [call dj_byte] [q final [u8 '10']]]
+    ] [return_write ret [t bytes]]]
+    [failure [[s u16] [bytes u64]] [
+      [size [[short bool]] [eq] [s [u16 '2']]]
+      [required [[need u64]] [select] [short bytes [u64 '0']]]
+    ] [return_failure ret [s need]]]
+    [reject [[s u16]] [] [return_reject ret [s [u64 '0']]]]
+  ]]
+])
