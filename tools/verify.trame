@@ -1,6 +1,6 @@
 !s2 (name VerifySelfHost decls [
   [global v_owned_log b]
-  [const v_modes 'All Prepare Controls Recovery Recheck Compare Programs Install Device Measure']
+  [const v_modes 'All Prepare Controls Recovery Recheck Cross Compare Programs Install Device Measure']
   [const v_vocab_pin '446a9538cb6c348e3516120d7c08b09f57c36495e2acfffe59a5bf8b0cfb1a2d']
   [fn v_options m [argv:m] [
     [d_check [gt [len argv] 0] 'campaign MODE --session NAME [--jobs N]']
@@ -10,6 +10,9 @@
     [let names '--session --jobs']
     [if prep [[set names [t_cat names ' --start-pin --signature-library --validator --vocabulary']]]]
     [if [t_eq mode 'Recheck'] [[set names [t_cat names ' --recovery-pin --programs-pin']]]]
+    [if [t_eq mode 'Cross'] [
+      [set names '--session --programs-pin --target --layer --ticket --runner --runner-pin --observations --observations-pin']
+    ]]
     [if [t_eq mode 'Compare'] [[set names [t_cat names ' --reference']]]]
     [let args [x_flags [t_between argv 1 [len argv]] names '']]
     [let session [t_fetch args '--session']]
@@ -21,6 +24,7 @@
     [if [t_eq mode 'Recheck'] [
       [d_check [ne [t_contains_key args '--programs-pin'] [t_contains_key args '--recovery-pin']] 'Recheck requires exactly one of --recovery-pin or --programs-pin']
     ]]
+    [if [t_eq mode 'Cross'] [[d_check [eq [len [t_keys args]] 9] 'explicit runner and observation bindings required']]]
     [let jobs [t_lookup args '--jobs']]
     [if [ne jobs nil] [
       [let limits [select [t_eq mode 'Programs'] '1 2 3 4 5 6 7 8' '1 2 3 4']]
@@ -149,6 +153,10 @@
     [let args [v_options [t_args 1 [os_argc]]]]
     [set v_mode [os_arg 1]]
     [v_select_paths args]
+    [if [t_eq v_mode 'Cross'] [
+      [set v_mode 'Recheck'] [v_load] [set v_owned_log -]
+      [xc_read args] [ret]
+    ]]
     [let preparing [t_word_in v_mode 'Prepare All']]
     [if preparing [[v_prepare args]] [[v_load]]]
     [if [t_eq v_mode 'Recheck'] [

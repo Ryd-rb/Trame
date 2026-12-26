@@ -30,6 +30,10 @@
   [import build_stage procedure build_stage_contract]
   [import stage_load_code procedure stage_load_code_contract]
   [import mg_file procedure mg_file_contract]
+  [import dev_path procedure dev_path_contract]
+  [import last_asset procedure last_asset_contract]
+  [import is_elf procedure is_elf_contract]
+  [import build_elf procedure build_elf_contract]
   [fn private_status [u64] [u64] private_status_contract [
     [entry [[code u64]] [
       [s0 [[a bool]] [eq] [code [u64 '13']]]
@@ -83,7 +87,11 @@
       [st2 [[stage bool]] [le] [code [u64 '228']]]
       [st3 [[incomplete bool]] [and] [closed stage]]
       [st4 [[unknown bool]] [or] [previous_mode incomplete]]
-      [s13 [[exit u64]] [select] [unknown [u64 '5'] [u64 '4']]]
+      [cross0 [[low bool]] [le] [[u64 '233'] code]]
+      [cross1 [[high bool]] [le] [code [u64 '238']]]
+      [cross2 [[elf bool]] [and] [low high]]
+      [cross3 [[resource_limit bool]] [or] [unknown elf]]
+      [cross4 [[exit u64]] [select] [resource_limit [u64 '5'] [u64 '4']]]
     ] [s14 ret [exit]]]
   ]]
   [fn publish_private [ptr] [u64 u64 u64 u64] publish_private_contract [
@@ -145,13 +153,14 @@
       [s7 [[ok bool]] [and] [same complete]]
     ] [s8 if ok [next [ctl info index]] [changed [ctl index at]]]]
     [next [[ctl ptr] [info ptr] [index u64]] [
-      [s9 [[last bool]] [eq] [index [u64 '10']]]
+      [bound0 [[limit u64]] [call last_asset] [ctl]]
+      [bound1 [[last bool]] [eq] [index limit]]
       [s10 [[skip bool]] [eq] [index [u64 '8']]]
       [s11 [[j u64]] [add] [index [u64 '1']]]
       [s12 [[k u64]] [select] [skip [u64 '10'] j]]
     ] [s13 if last [complete [ctl info]] [read [ctl k]]]]
     [read [[ctl ptr] [k u64]] [
-      [s14 [] [call product_path] [ctl [bool -] k]]
+      [s14 [] [call dev_path] [ctl [bool -] k]]
       [s15 [] [call set_word] [ctl [u64 '13'] k]]
     ] [s16 ret [[u64 '1'] [u64 '67108864'] [u64 '0'] [u64 '0']]]]
     [complete [[ctl ptr] [info ptr]] [
@@ -171,11 +180,12 @@
   [fn write_asset [ptr ptr] [u64 u64 u64 u64] write_asset_contract [
     [entry [[ctl ptr] [info ptr]] [
       [s0 [[i u64]] [call get_word] [ctl [u64 '13']]]
-      [s1 [[more bool]] [lt] [i [u64 '11']]]
+      [bound0 [[limit u64]] [call last_asset] [ctl]]
+      [bound1 [[more bool]] [le] [i limit]]
     ] [s2 if more [file [ctl info i]] [rename [ctl]]]]
     [file [[ctl ptr] [info ptr] [i u64]] [
       [s3 [[region u64] [offset u64] [bytes u64]] [call asset] [ctl info i]]
-      [s4 [] [call product_path] [ctl [bool +] i]]
+      [s4 [] [call dev_path] [ctl [bool +] i]]
       [s5 [[j u64]] [add] [i [u64 '1']]]
       [s6 [] [call set_word] [ctl [u64 '13'] j]]
     ] [s7 ret [[u64 '2'] region offset bytes]]]
@@ -307,6 +317,12 @@
       [s16 [[s u8] [part u64] [value u64]] [call build_kernel] [src n scratch joined code sites origins map exe info file target]]
     ] [s17 go [result [src sizes joined code sites origins map exe info ctl s part value]]]]
     [backend [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr] [n u64] [count u64] [trace u64] [target u64] [phase u64] [win bool]] [
+      [linux0 [[elf bool]] [call is_elf] [target]]
+    ] [linux1 if elf [closed [src sizes scratch joined code sites origins map exe info ctl n count target]] [legacy [src sizes scratch joined code sites origins map exe info ctl file n count trace target phase win]]]]
+    [closed [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [n u64] [count u64] [target u64]] [
+      [elf0 [[s u8] [part u64] [value u64]] [call build_elf] [src n sizes count scratch joined code sites origins map exe [u64 '67108864'] info target]]
+    ] [elf1 go [result [src sizes joined code sites origins map exe info ctl s part value]]]]
+    [legacy [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [file ptr] [n u64] [count u64] [trace u64] [target u64] [phase u64] [win bool]] [
       [s18 [[lab bool]] [eq] [target [u64 '14']]]
     ] [s19 if lab [rv [src sizes scratch joined code sites origins map exe info ctl n]] [early [src sizes scratch joined code sites origins map exe info ctl file n count trace target phase win]]]]
     [rv [[src ptr] [sizes ptr] [scratch ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [n u64]] [

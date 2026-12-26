@@ -16,6 +16,7 @@
   [import text_match procedure text_match_contract]
   [import client_head procedure client_head_contract]
   [import tp_head procedure tp_head_contract]
+  [import is_elf procedure is_elf_contract]
   [fn web_descriptor [ptr] [] web_descriptor_contract [
     [entry [[ctl ptr]] [
       [s0 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
@@ -58,7 +59,9 @@
   [fn build_input [ptr] [] build_input_contract [
     [entry [[ctl ptr]] [
       [s0 [[id u64]] [call get_word] [ctl [u64 '7']]]
-      [s1 [[win bool]] [eq] [id [u64 '0']]]
+      [closed0 [[native bool]] [eq] [id [u64 '0']]]
+      [closed1 [[elf bool]] [call is_elf] [id]]
+      [closed2 [[win bool]] [or] [native elf]]
     ] [s2 if win [win [ctl]] [finite [ctl id]]]]
     [finite [[ctl ptr] [id u64]] [
       [lab1 [[lab bool]] [eq] [id [u64 '14']]]

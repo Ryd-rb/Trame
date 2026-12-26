@@ -30,7 +30,7 @@
   [const v_app_groups 'clock scan training']
   [fn v_groups m [] [
     [let jobs [t_list]]
-    [t_extend jobs [v_words 'training stages join-original join-optimized split scan clock views']]
+    [t_extend jobs [v_words 'training cross stages join-original join-optimized split scan clock views']]
     [t_extend jobs [v_words v_client_groups]]
     [t_extend jobs [v_words 'small large double-original scale-original double-optimized scale-optimized other']]
     [t_extend jobs [v_words 'wide-terms direct-terms repair-terms synthesis term-limits']]
@@ -57,6 +57,7 @@
     [return [t_three 'products/' id '/program.exe']]
   ]]
   [fn v_group_body v [unit:m] [
+    [if [t_eq unit 'cross'] [[xc_group] [ret]]]
     [let errors [refs 1]]
     [if [t_eq unit 'native'] [
       [attempt [v_natives] errors]
@@ -167,6 +168,7 @@
     [j_fields receipt 'unit identity tools products']
     [d_check [and [j_field receipt 'unit' unit] [and [j_field receipt 'identity' identity] [j_field receipt 'tools' pin]]] 'program group receipt mismatch']
     [let returned [x_pins [j_get receipt 'products']]]
+    [if [t_eq unit 'cross'] [[xc_collect]]]
     [let expected [v_words [v_group_exports unit]]]
     [d_check [eq [len expected] [len [t_keys returned]]] 'program group product count']
     [for i 0 [len expected] [

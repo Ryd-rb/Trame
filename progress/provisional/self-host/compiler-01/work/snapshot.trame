@@ -20,6 +20,115 @@
   [import batch_root procedure batch_root_contract]
   [import byte_at procedure byte_at_contract]
   [import report procedure report_contract]
+  [import is_elf procedure is_elf_contract]
+  [import elf_id procedure elf_id_contract]
+  [import elf_record procedure elf_record_contract]
+  [import byte_equal procedure byte_equal_contract]
+  [import command_key procedure command_key_contract]
+  [import command_spans procedure command_spans_contract]
+  [import dev_path procedure dev_path_contract]
+  [fn dev_command [ptr] [bool] dev_command_contract [
+    [entry [[ctl ptr]] [
+      [s0 [[old bool]] [call command_line] [ctl]]
+    ] [s1 if old [done [[bool +]]] [extra [ctl]]]]
+    [extra [[ctl ptr]] [
+      [s2 [[argc u64]] [call command_spans] [ctl]]
+      [s3 [[arity bool]] [eq] [argc [u64 '7']]]
+    ] [s4 if arity [build [ctl]] [done [[bool -]]]]]
+    [build [[ctl ptr]] [
+      [s5 [[op u128]] [call command_key] [ctl [u64 '1']]]
+      [s6 [[option u128]] [call command_key] [ctl [u64 '3']]]
+      [s7 [[name u128]] [call command_key] [ctl [u64 '4']]]
+      [s8 [[out u128]] [call command_key] [ctl [u64 '5']]]
+      [s9 [[id u64]] [call elf_id] [name]]
+      [s10 [[a bool]] [eq] [op [u128 '431315580258']]]
+      [s11 [[b bool]] [eq] [option [u128 '8387223622006353197']]]
+      [s12 [[c bool]] [call is_elf] [id]]
+      [s13 [[d bool]] [eq] [out [u128 '500186426669']]]
+      [s14 [[x bool]] [and] [a b]]
+      [s15 [[y bool]] [and] [c d]]
+      [s16 [[ok bool]] [and] [x y]]
+    ] [s17 if ok [save [ctl id]] [done [[bool -]]]]]
+    [save [[ctl ptr] [id u64]] [
+      [build0 [] [call set_word] [ctl [u64 '5'] [u64 '0']]]
+      [build1 [] [call set_word] [ctl [u64 '6'] [u64 '0']]]
+      [build2 [] [call set_word] [ctl [u64 '7'] id]]
+      [build3 [] [call set_word] [ctl [u64 '8'] [u64 '0']]]
+      [build4 [] [call set_word] [ctl [u64 '16'] [u64 '6']]]
+      [build5 [] [call set_word] [ctl [u64 '18'] [u64 '0']]]
+    ] [s19 ret [[bool +]]]]
+    [done [[ok bool]] [
+    ] [s20 ret [ok]]]
+  ]]
+  [fn elf_matches [ptr ptr u64 u64] [bool] elf_matches_contract [
+    [entry [[ctl ptr] [file ptr] [n u64] [id u64]] [
+      [s0 [[p ptr]] [call byte_ptr] [ctl [u64 '24576']]]
+      [s1 [[end u64]] [call elf_record] [ctl id]]
+      [s2 [[same bool]] [eq] [end n]]
+    ] [s3 if same [compare [file p n]] [bad []]]]
+    [compare [[file ptr] [p ptr] [n u64]] [
+      [s4 [[ok bool]] [call byte_equal] [file p n]]
+    ] [s5 ret [ok]]]
+    [bad [] [
+    ] [s6 ret [[bool -]]]]
+  ]]
+  [fn elf_profile [ptr ptr u64] [u64] elf_profile_contract [
+    [entry [[ctl ptr] [file ptr] [n u64]] [
+      [s0 [[x bool]] [call elf_matches] [ctl file n [u64 '40']]]
+      [s1 [[id u64]] [select] [x [u64 '40'] [u64 '255']]]
+    ] [s2 ret [id]]]
+  ]]
+  [fn elf_distinct [ptr u64 u64 u64 u64] [bool] elf_distinct_contract [
+    [entry [[p ptr] [a u64] [b u64] [x u64] [y u64]] [
+      [s0 [[n u64]] [sub] [b a]]
+      [s1 [[m u64]] [sub] [y x]]
+      [s2 [[same bool]] [eq] [n m]]
+    ] [s3 if same [next [p a b x]] [fresh []]]]
+    [next [[p ptr] [a u64] [b u64] [x u64]] [
+      [s4 [[more bool]] [lt] [a b]]
+    ] [s5 if more [read [p a b x]] [duplicate []]]]
+    [read [[p ptr] [a u64] [b u64] [x u64]] [
+      [s6 [[l u16]] [call byte_at] [p b a]]
+      [s7 [[r u16]] [call byte_at] [p b x]]
+      [s8 [[u u16]] [or] [l [u16 '32']]]
+      [s9 [[v u16]] [or] [r [u16 '32']]]
+      [s10 [[same bool]] [eq] [u v]]
+      [s11 [[j u64]] [add] [a [u64 '1']]]
+      [s12 [[k u64]] [add] [x [u64 '1']]]
+    ] [s13 if same [next [p j b k]] [fresh []]]]
+    [fresh [] [
+    ] [s14 ret [[bool +]]]]
+    [duplicate [] [
+    ] [s15 ret [[bool -]]]]
+  ]]
+  [fn dev_module [ptr ptr u64 u64 u64] [bool] dev_module_contract [
+    [entry [[ctl ptr] [p ptr] [a u64] [b u64] [part u64]] [
+      [s0 [[ok bool]] [call module_path] [ctl p a b]]
+      [s1 [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [s2 [[elf bool]] [call is_elf] [id]]
+      [s3 [[test bool]] [and] [ok elf]]
+    ] [s4 if test [start [ctl p a b part]] [done [ok]]]]
+    [start [[ctl ptr] [p ptr] [a u64] [b u64] [part u64]] [
+      [s5 [[delta u64]] [mul] [part [u64 '2']]]
+      [s6 [[end u64]] [add] [delta [u64 '6400']]]
+    ] [s7 go [next [ctl p a b [u64 '6400'] end]]]]
+    [next [[ctl ptr] [p ptr] [a u64] [b u64] [i u64] [end u64]] [
+      [s8 [[more bool]] [lt] [i end]]
+      [s9 [[j u64]] [add] [i [u64 '1']]]
+    ] [s10 if more [read [ctl p a b i j end]] [save [ctl a b i j]]]]
+    [read [[ctl ptr] [p ptr] [a u64] [b u64] [i u64] [j u64] [end u64]] [
+      [s11 [[x u64]] [call get_word] [ctl i]]
+      [s12 [[y u64]] [call get_word] [ctl j]]
+      [s13 [[fresh bool]] [call elf_distinct] [p a b x y]]
+      [s14 [[k u64]] [add] [j [u64 '1']]]
+    ] [s15 if fresh [next [ctl p a b k end]] [done [[bool -]]]]]
+    [save [[ctl ptr] [a u64] [b u64] [i u64] [j u64]] [
+      [s16 [] [call set_word] [ctl i a]]
+      [s17 [] [call set_word] [ctl j b]]
+    ] [s18 ret [[bool +]]]]
+    [done [[ok bool]] [
+    ] [s19 ret [ok]]]
+  ]]
   [fn pin_expected [ptr] [bool] pin_expected_contract [
     [entry [[ctl ptr]] [
       [s0 [[slot u64]] [call get_word] [ctl [u64 '17']]]
@@ -48,7 +157,7 @@
   ]]
   [fn start_files [ptr] [u64 u64 u64 u64] start_files_contract [
     [entry [[ctl ptr]] [
-      [s0 [[ok bool]] [call command_line] [ctl]]
+      [s0 [[ok bool]] [call dev_command] [ctl]]
     ] [s1 if ok [begin [ctl]] [usage [ctl]]]]
     [begin [[ctl ptr]] [
       [s2 [[mode u64]] [call get_word] [ctl [u64 '5']]]
@@ -79,7 +188,10 @@
       [inspect [[inspect bool]] [or] [dir app]]
       [ordinary [[ordinary u64]] [select] [dir [u64 '20'] [u64 '1']]]
       [select_phase [[base_phase u64]] [select] [app [u64 '30'] ordinary]]
-      [legacy [[legacy bool]] [le] [[u64 '17'] target]]
+      [legacy0 [[other bool]] [le] [[u64 '17'] target]]
+      [legacy1 [[elf bool]] [call is_elf] [target]]
+      [legacy2 [[bounded bool]] [inv] [elf]]
+      [legacy3 [[legacy bool]] [and] [other bounded]]
       [migrate [[phase u64]] [select] [legacy [u64 '42'] base_phase]]
       [select_request [[action u64]] [select] [inspect [u64 '8'] [u64 '1']]]
       [s7 [] [call set_word] [ctl [u64 '4'] phase]]
@@ -126,7 +238,7 @@
       [s9 [[room bool]] [lt] [part [u64 '256']]]
     ] [s10 if room [name [ctl p part next a b hash]] [fail [ctl [u64 '5'] [u64 '82'] part [u64 '256']]]]]
     [name [[ctl ptr] [p ptr] [part u64] [next u64] [a u64] [b u64] [hash u64]] [
-      [s11 [[ok bool]] [call module_path] [ctl p a b]]
+      [s11 [[ok bool]] [call dev_module] [ctl p a b part]]
     ] [s12 if ok [read [ctl next hash]] [fail [ctl [u64 '4'] [u64 '83'] part a]]]]
     [read [[ctl ptr] [next u64] [hash u64]] [
       [s13 [] [call set_word] [ctl [u64 '11'] next]]
@@ -176,9 +288,11 @@
     ] [s1 if manifest [manifest [ctl file n]] [single [ctl src sizes file n]]]]
     [manifest [[ctl ptr] [file ptr] [n u64]] [
       [s2 [[target u64]] [call get_word] [ctl [u64 '7']]]
-      [s3 [[native bool]] [eq] [target [u64 '0']]]
-      [client_id [[client bool]] [eq] [target [u64 '13']]]
-      [module_profile [[win bool]] [or] [native client]]
+      [module0 [[native bool]] [eq] [target [u64 '0']]]
+      [module1 [[client bool]] [eq] [target [u64 '13']]]
+      [module2 [[old bool]] [or] [native client]]
+      [module3 [[elf bool]] [call is_elf] [target]]
+      [module4 [[win bool]] [or] [old elf]]
     ] [s4 if win [modules [ctl file n]] [fail [ctl [u64 '0']]]]]
     [modules [[ctl ptr] [file ptr] [n u64]] [
       [s5 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
@@ -216,6 +330,10 @@
       [s0 [[p ptr]] [call byte_ptr] [ctl [u64 '131072']]]
       [s1 [[n u64]] [call get_word] [ctl [u64 '10']]]
       [s2 [[parts u64]] [call get_word] [ctl [u64 '9']]]
+      [bound0 [[prior u64]] [call get_word] [ctl [u64 '7']]]
+      [bound1 [[elf bool]] [call is_elf] [prior]]
+    ] [classify if elf [windows [src sizes ctl p n parts]] [previous [src sizes ctl p n parts]]]]
+    [previous [[src ptr] [sizes ptr] [ctl ptr] [p ptr] [n u64] [parts u64]] [
       [s3 [[target u64]] [call input_profile] [ctl p n]]
       [s4 [[valid bool]] [lt] [target [u64 '255']]]
     ] [s5 if valid [known [src sizes ctl p n parts target]] [bundle [ctl]]]]
@@ -266,7 +384,7 @@
       [s21 [[ok bool]] [and] [bound valid]]
     ] [s22 if ok [pin [src sizes ctl p n parts k offset j a b hash]] [fail []]]]
     [pin [[src ptr] [sizes ptr] [ctl ptr] [p ptr] [n u64] [parts u64] [k u64] [offset u64] [j u64] [a u64] [b u64] [hash u64]] [
-      [s23 [[path bool]] [call module_path] [ctl p a b]]
+      [s23 [[path bool]] [call dev_module] [ctl p a b k]]
       [s24 [[size u64]] [call get_word] [sizes k]]
       [s25 [[module ptr]] [call byte_ptr] [src offset]]
       [s26 [[digest bool]] [call pin_part] [ctl module size p hash]]
@@ -285,10 +403,24 @@
     ] [s1 if list [directory [ctl count]] [data [ctl src sizes file phase count]]]]
     [directory [[ctl ptr] [count u64]] [
       [s2 [[exact bool]] [eq] [count [u64 '11']]]
-    ] [s3 if exact [read [ctl [u64 '8'] [u64 '0'] [u64 '4194304']]] [fail [ctl [u64 '85'] count]]]]
+    ] [s3 if exact [read [ctl [u64 '8'] [u64 '0'] [u64 '4194304']]] [extended [ctl count]]]]
+    [extended [[ctl ptr] [count u64]] [
+      [count0 [[exact bool]] [eq] [count [u64 '12']]]
+    ] [cross_count if exact [external [ctl]] [fail [ctl [u64 '85'] count]]]]
+    [external [[ctl ptr]] [
+      [slot0 [[slot u64]] [call get_word] [ctl [u64 '17']]]
+      [slot1 [[missing bool]] [eq] [slot [u64 '0']]]
+    ] [cross_pin if missing [fail [ctl [u64 '86'] [u64 '0']]] [read [ctl [u64 '14'] [u64 '13'] [u64 '256']]]]]
     [data [[ctl ptr] [src ptr] [sizes ptr] [file ptr] [phase u64] [count u64]] [
       [s4 [[source bool]] [eq] [phase [u64 '8']]]
-    ] [s5 if source [source [ctl src file count]] [kind [ctl src sizes file phase count]]]]
+      [new [[descriptor bool]] [eq] [phase [u64 '14']]]
+    ] [select if descriptor [target [ctl file count]] [previous [ctl src sizes file phase count source]]]]
+    [target [[ctl ptr] [file ptr] [count u64]] [
+      [select0 [[id u64]] [call elf_profile] [ctl file count]]
+      [select1 [[ok bool]] [call is_elf] [id]]
+      [select2 [] [call set_word] [ctl [u64 '7'] id]]
+    ] [selected if ok [read [ctl [u64 '8'] [u64 '0'] [u64 '4194304']]] [fail [ctl [u64 '232'] count]]]]
+    [previous [[ctl ptr] [src ptr] [sizes ptr] [file ptr] [phase u64] [count u64] [source bool]] [] [s5 if source [source [ctl src file count]] [kind [ctl src sizes file phase count]]]]
     [kind [[ctl ptr] [src ptr] [sizes ptr] [file ptr] [phase u64] [count u64]] [
       [bundle0 [[bundle bool]] [eq] [phase [u64 '13']]]
     ] [bundle1 if bundle [tag [ctl file count]] [metadata [ctl src sizes file phase count]]]]
@@ -344,7 +476,7 @@
     ] [s30 ret [a b c d]]]
     [read [[ctl ptr] [stage u64] [index u64] [limit u64]] [
       [s31 [] [call set_word] [ctl [u64 '4'] stage]]
-      [s32 [] [call product_path] [ctl [bool -] index]]
+      [s32 [] [call dev_path] [ctl [bool -] index]]
     ] [s33 ret [[u64 '1'] limit [u64 '0'] [u64 '0']]]]
     [fail [[ctl ptr] [code u64] [value u64]] [
       [s34 [[a u64] [b u64] [c u64] [d u64]] [call report] [ctl [u64 '4'] code [u64 '0'] value]]

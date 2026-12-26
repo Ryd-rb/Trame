@@ -9,6 +9,10 @@
   [import sha256_hex procedure sha256_hex_contract]
   [import copy_range procedure copy_range_contract]
   [import target_text procedure target_text_contract]
+  [import product_path procedure product_path_contract]
+  [import path_copy procedure path_copy_contract]
+  [import wide_string procedure wide_string_contract]
+  [import char_write procedure char_write_contract]
   [fn text_put [ptr u64 u128] [u64] text_put_contract [
     [entry [[p ptr] [pos u64] [value u128]] [
     ] [s0 go [next [p pos value]]]]
@@ -40,12 +44,92 @@
       [s5 [[end u64]] [call text_put] [p b q]]
     ] [s6 ret [end]]]
   ]]
+  [fn is_elf [u64] [bool] is_elf_contract [
+    [entry [[target u64]] [
+      [s0 [[ok bool]] [eq] [target [u64 '40']]]
+    ] [s1 ret [ok]]]
+  ]]
+  [fn elf_id [u128] [u64] elf_id_contract [
+    [entry [[key u128]] [
+      [s0 [[x bool]] [eq] [key [u128 '3896845655786344966639588370796']]]
+      [s1 [[t u64]] [select] [x [u64 '40'] [u64 '255']]]
+    ] [s2 ret [t]]]
+  ]]
+  [fn elf_text [u64] [u128] elf_text_contract [
+    [entry [[id u64]] [
+      [s0 [[x bool]] [eq] [id [u64 '40']]]
+      [s1 [[t u128]] [select] [x [u128 '3896845655786344966639588370796'] [u128 '0']]]
+    ] [s2 ret [t]]]
+  ]]
+  [fn last_asset [ptr] [u64] last_asset_contract [
+    [entry [[ctl ptr]] [
+      [s0 [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [s1 [[elf bool]] [call is_elf] [id]]
+      [s2 [[last u64]] [select] [elf [u64 '11'] [u64 '10']]]
+    ] [s3 ret [last]]]
+  ]]
+  [fn elf_record [ptr u64] [u64] elf_record_contract [
+    [entry [[ctl ptr] [id u64]] [
+      [s0 [[p ptr]] [call byte_ptr] [ctl [u64 '24576']]]
+      [s1 [[name u128]] [call elf_text] [id]]
+      [s2 [[a u64]] [call text_put] [p [u64 '0'] [u128 '39235217960344544291598625']]]
+      [s3 [[b u64]] [call text_put] [p a [u128 '997592865364719734484113914163828']]]
+      [s4 [[c u64]] [call text_put] [p b [u128 '543451424']]]
+      [s5 [[d u64]] [call text_uint] [p c id]]
+      [s6 [[e u64]] [call text_put] [p d [u128 '597604142542698475552']]]
+      [s7 [[f u64]] [call text_put] [p e name]]
+      [s8 [[end u64]] [call text_put] [p f [u128 '194598608734483769158944']]]
+    ] [s9 ret [end]]]
+  ]]
+  [fn dev_name [ptr u64] [u128] dev_name_contract [
+    [entry [[ctl ptr] [i u64]] [
+      [s0 [[base u128]] [call file_name] [ctl i]]
+      [s1 [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [s2 [[elf bool]] [call is_elf] [id]]
+      [s3 [[program bool]] [eq] [i [u64 '7']]]
+      [s4 [[descriptor bool]] [eq] [i [u64 '10']]]
+      [s5 [[manifest bool]] [eq] [i [u64 '11']]]
+      [s6 [[early bool]] [eq] [i [u64 '13']]]
+      [s7 [[p u128]] [select] [program [u128 '30787916450984560'] base]]
+      [s8 [[q u128]] [select] [descriptor [u128 '469625582385233969439092'] p]]
+      [s9 [[r u128]] [select] [manifest [u128 '30777382167202631820405268845'] q]]
+      [s10 [[s u128]] [select] [elf r base]]
+      [s11 [[out u128]] [select] [early [u128 '469625582385233969439092'] s]]
+    ] [s12 ret [out]]]
+  ]]
+  [fn dev_path [ptr bool u64] [] dev_path_contract [
+    [entry [[ctl ptr] [output bool] [i u64]] [
+      [s0 [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [s1 [[elf bool]] [call is_elf] [id]]
+      [s2 [[descriptor bool]] [eq] [i [u64 '13']]]
+      [s3 [[read bool]] [or] [elf descriptor]]
+      [s4 [[member bool]] [eq] [i [u64 '12']]]
+    ] [s5 if member [legacy [ctl output i]] [select [ctl output i read]]]]
+    [select [[ctl ptr] [output bool] [i u64] [read bool]] [
+    ] [s6 if read [build [ctl output i]] [legacy [ctl output i]]]]
+    [legacy [[ctl ptr] [output bool] [i u64]] [
+      [s7 [] [call product_path] [ctl output i]]
+    ] [s8 ret []]]
+    [build [[ctl ptr] [output bool] [i u64]] [
+      [s9 [[p ptr]] [call byte_ptr] [ctl [u64 '4096']]]
+      [s10 [[dest u64]] [call get_word] [ctl [u64 '16']]]
+      [s11 [[arg u64]] [select] [output dest [u64 '2']]]
+      [s12 [[pos u64]] [call path_copy] [ctl p arg [bool -]]]
+      [s13 [[pending u128]] [select] [output [u128 '7453010313414537262'] [u128 '0']]]
+      [s14 [[end u64]] [call wide_string] [p pos pending]]
+      [s15 [] [call char_write] [p end [u16 '92']]]
+      [s16 [[start u64]] [add] [end [u64 '1']]]
+      [s17 [[name u128]] [call dev_name] [ctl i]]
+      [s18 [[last u64]] [call wide_string] [p start name]]
+    ] [s19 ret []]]
+  ]]
   [fn asset [ptr ptr u64] [u64 u64 u64] asset_contract [
     [entry [[ctl ptr] [info ptr] [i u64]] [
       [s0 [[src bool]] [eq] [i [u64 '0']]]
       [s1 [[sizes bool]] [eq] [i [u64 '1']]]
       [s2 [[input bool]] [eq] [i [u64 '9']]]
-      [s3 [[product bool]] [eq] [i [u64 '10']]]
+      [prod0 [[last u64]] [call last_asset] [ctl]]
+      [prod1 [[product bool]] [eq] [i last]]
       [s4 [[header bool]] [or] [src sizes]]
       [s5 [[tail bool]] [or] [input product]]
     ] [s6 if header [header [ctl i sizes]] [other [ctl info i tail product]]]]
@@ -56,7 +140,13 @@
       [s10 [[n u64]] [mul] [count units]]
     ] [s11 ret [i [u64 '0'] n]]]
     [other [[ctl ptr] [info ptr] [i u64] [tail bool] [product bool]] [
-    ] [s12 if tail [tail [ctl product]] [body [ctl info i]]]]
+      [record [[extra bool]] [eq] [i [u64 '10']]]
+    ] [s12 if tail [tail [ctl product]] [special [ctl info i extra]]]]
+    [special [[ctl ptr] [info ptr] [i u64] [extra bool]] [] [choose if extra [record [ctl]] [body [ctl info i]]]]
+    [record [[ctl ptr]] [
+      [target0 [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [target1 [[end u64]] [call elf_record] [ctl id]]
+    ] [recorded ret [[u64 '10'] [u64 '24576'] end]]]
     [tail [[ctl ptr] [product bool]] [
       [s13 [[field u64]] [select] [product [u64 '14'] [u64 '10']]]
       [s14 [[offset u64]] [select] [product [u64 '32768'] [u64 '131072']]]
@@ -76,7 +166,9 @@
       [binding [[client bool]] [eq] [target [u64 '13']]]
       [windows [[windows bool]] [or] [native client]]
       [s21 [[code bool]] [eq] [i [u64 '3']]]
-      [s22 [[words bool]] [and] [code windows]]
+      [units0 [[elf bool]] [call is_elf] [target]]
+      [units1 [[portable bool]] [or] [windows elf]]
+      [units2 [[words bool]] [and] [code portable]]
       [s23 [[build bool]] [eq] [i [u64 '8']]]
       [s24 [[units u64]] [select] [words [u64 '8'] [u64 '1']]]
       [s25 [[bytes u64]] [mul] [v units]]
@@ -118,7 +210,7 @@
     [row [[ctl ptr] [hex ptr] [out ptr] [n u64] [i u64] [pos u64]] [
       [s6 [[first bool]] [eq] [i [u64 '0']]]
       [s7 [[prefix u128]] [select] [first [u128 '91'] [u128 '23328']]]
-      [s8 [[name u128]] [call file_name] [ctl i]]
+      [s8 [[name u128]] [call dev_name] [ctl i]]
       [s9 [[a u64]] [call text_put] [out pos prefix]]
       [s10 [[b u64]] [call text_put] [out a name]]
       [s11 [[c u64]] [call site_byte] [out [u64 '4096'] b [u8 '32']]]
@@ -143,15 +235,21 @@
       [s7 [[j u64]] [add] [i [u64 '1']]]
     ] [s8 if ok [advance [src sizes joined code sites origins map exe info ctl j end]] [fail []]]]
     [advance [[src ptr] [sizes ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [info ptr] [ctl ptr] [j u64] [end u64]] [
-      [s9 [[more bool]] [lt] [j [u64 '10']]]
+      [last0 [[last u64]] [call last_asset] [ctl]]
+      [last1 [[more bool]] [lt] [j last]]
     ] [s10 if more [next [src sizes joined code sites origins map exe info ctl j end]] [close [ctl end]]]]
     [close [[ctl ptr] [pos u64]] [
       [s11 [[out ptr]] [call byte_ptr] [ctl [u64 '32768']]]
       [s12 [[a u64]] [call text_put] [out pos [u128 '598681914678108889181']]]
-      [s13 [[b u64]] [call text_put] [out a [u128 '255383857382078251183912079417504372']]]
+      [elf0 [[profile u64]] [call get_word] [ctl [u64 '7']]]
+      [elf1 [[elf bool]] [call is_elf] [profile]]
+      [elf2 [[format u128]] [select] [elf [u128 '59461205764407363165581940'] [u128 '255383857382078251183912079417504372']]]
+      [elf3 [[b u64]] [call text_put] [out a format]]
       [s14 [[c u64]] [call text_put] [out b [u128 '2338605601487156256']]]
       [s15 [[id u64]] [call get_word] [ctl [u64 '7']]]
-      [s16 [[target u128]] [call target_text] [id]]
+      [name0 [[historical u128]] [call target_text] [id]]
+      [name1 [[linux u128]] [call elf_text] [id]]
+      [name2 [[target u128]] [select] [elf linux historical]]
       [s17 [[d u64]] [call text_put] [out c target]]
       [s18 [[end u64]] [call text_put] [out d [u128 '41']]]
       [s19 [] [call set_word] [ctl [u64 '14'] end]]
@@ -162,6 +260,26 @@
     ] [s24 ret [ok]]]
     [fail [] [
     ] [s25 ret [[bool -]]]]
+  ]]
+  [fn elf_reason [u64] [u128] elf_reason_contract [
+    [entry [[code u64]] [
+      [s0 [[a bool]] [eq] [code [u64 '233']]]
+      [s1 [[b bool]] [eq] [code [u64 '234']]]
+      [s2 [[c bool]] [eq] [code [u64 '235']]]
+      [s3 [[d bool]] [eq] [code [u64 '236']]]
+      [s4 [[e bool]] [eq] [code [u64 '237']]]
+      [s5 [[f bool]] [eq] [code [u64 '238']]]
+      [s6 [[u bool]] [eq] [code [u64 '86']]]
+      [s7 [[v bool]] [eq] [code [u64 '87']]]
+      [s8 [[r0 u128]] [select] [a [u128 '31389076269353784834543215987'] [u128 '111477796466547']]]
+      [s9 [[r1 u128]] [select] [b [u128 '122632209687743498636521061'] r0]]
+      [s10 [[r2 u128]] [select] [c [u128 '1701869940'] r1]]
+      [s11 [[r3 u128]] [select] [d [u128 '111482039922799'] r2]]
+      [s12 [[r4 u128]] [select] [e [u128 '8751735851445150051'] r3]]
+      [s13 [[r5 u128]] [select] [f [u128 '128047730221420'] r4]]
+      [s14 [[r6 u128]] [select] [u [u128 '29113321536776546'] r5]]
+      [s15 [[field u128]] [select] [v [u128 '125779768599917'] r6]]
+    ] [s16 ret [field]]]
   ]]
   [fn report [ptr u64 u64 u64 u64] [u64 u64 u64 u64] report_contract [
     [entry [[ctl ptr] [status u64] [reason u64] [part u64] [value u64]] [
@@ -177,6 +295,21 @@
       [s8 [[c u64]] [call text_put] [out b [u128 '35684357793056']]]
       [s9 [[d u64]] [call text_uint] [out c status]]
       [s10 [[e u64]] [call text_put] [out d [u128 '2338601229211362848']]]
+      [error0 [[id u64]] [call get_word] [ctl [u64 '7']]]
+      [error1 [[elf bool]] [call is_elf] [id]]
+      [error2 [[failed bool]] [lt] [[u64 '0'] status]]
+      [error3 [[extra bool]] [and] [elf failed]]
+    ] [extended if extra [diagnosis [out e part value id reason]] [standard [ctl out e part value status]]]]
+    [diagnosis [[out ptr] [pos u64] [part u64] [value u64] [id u64] [reason u64]] [
+      [err0 [[name u128]] [call elf_text] [id]]
+      [err1 [[field u128]] [call elf_reason] [reason]]
+      [err2 [[a u64]] [call text_put] [out pos [u128 '997595336333537168971207201092212']]]
+      [err3 [[b u64]] [call text_put] [out a [u128 '2338605601487156256']]]
+      [err4 [[c u64]] [call text_put] [out b name]]
+      [err5 [[d u64]] [call text_put] [out c [u128 '9117615975392800']]]
+      [err6 [[e u64]] [call text_put] [out d field]]
+    ] [explain go [end [out e part value]]]]
+    [standard [[ctl ptr] [out ptr] [e u64] [part u64] [value u64] [status u64]] [
       [s11 [[f u64]] [call text_put] [out e [u128 '3896856782552879485166274310772']]]
       [s12 [[ok bool]] [eq] [status [u64 '0']]]
     ] [s13 if ok [digest [ctl out f part value]] [end [out f part value]]]]

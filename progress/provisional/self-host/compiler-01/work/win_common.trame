@@ -5,6 +5,27 @@
   [import source_map procedure source_map_contract]
   [import store_entry procedure store_entry_contract]
   [import set_word procedure set_word_contract]
+  [import is_elf procedure is_elf_contract]
+  [import byte_ptr procedure byte_ptr_contract]
+  [import batch_root procedure batch_root_contract]
+  [import check_headers procedure check_headers_contract]
+  [import get_word procedure get_word_contract]
+  [import role_tag procedure role_tag_contract]
+  [import native_index procedure native_index_contract]
+  [import native_shapes procedure native_shapes_contract]
+  [import nget procedure nget_contract]
+  [import ntypes procedure ntypes_contract]
+  [import xnum procedure xnum_contract]
+  [import xbytes procedure xbytes_contract]
+  [import xzero procedure xzero_contract]
+  [import xplace procedure xplace_contract]
+  [import xpatch procedure xpatch_contract]
+  [import xbranch procedure xbranch_contract]
+  [import xblock_rva procedure xblock_rva_contract]
+  [import xoperand procedure xoperand_contract]
+  [import xinputs procedure xinputs_contract]
+  [import xsave procedure xsave_contract]
+  [import xstage procedure xstage_contract]
   [fn win_common [ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64 ptr u64] [u8 u64 u64] win_common_contract [
     [entry [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [cap u64] [joined ptr] [lim u64] [code ptr] [cw u64] [sites ptr] [sc u64] [origins ptr] [oc u64] [map ptr] [mc u64] [info ptr] [ic u64]] [
       [s0 [[room bool]] [le] [[u64 '56'] ic]]
@@ -31,5 +52,605 @@
     ] [s16 ret [[u8 '0'] count maps]]]
     [fail [[s u8] [part u64] [value u64]] [
     ] [s17 ret [s part value]]]
+  ]]
+  [fn elf_source_error [ptr u64 ptr u64 ptr u8 u64 u64] [u8 u64 u64] elf_source_error_contract [
+    [entry [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [s u8] [part u64] [offset u64]] [
+      [s0 [[source bool]] [lt] [s [u8 '56']]]
+      [s1 [[joined bool]] [eq] [part count]]
+      [s2 [[locate bool]] [and] [source joined]]
+    ] [s3 if locate [root [src n sizes count w s offset]] [fail [s part offset]]]]
+    [root [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [s u8] [offset u64]] [
+      [s4 [[r u8] [base u64] [len u64]] [call batch_root] [sizes count n]]
+      [s5 [[valid bool]] [eq] [r [u8 '0']]]
+    ] [s6 if valid [prefix [src sizes count w s offset base len]] [fail [s count offset]]]]
+    [prefix [[src ptr] [sizes ptr] [count u64] [w ptr] [s u8] [offset u64] [base u64] [len u64]] [
+      [s7 [[p ptr]] [call byte_ptr] [src base]]
+      [s8 [[r u8] [decls u64]] [call check_headers] [p len w [u64 '12583104']]]
+      [s9 [[ok bool]] [eq] [r [u8 '0']]]
+      [s10 [[some bool]] [lt] [[u64 '0'] decls]]
+      [s11 [[valid bool]] [and] [ok some]]
+    ] [s12 if valid [start [src sizes count w s offset]] [fail [s count offset]]]]
+    [start [[src ptr] [sizes ptr] [count u64] [w ptr] [s u8] [offset u64]] [
+      [s13 [[base u64]] [call get_word] [w [u64 '3']]]
+      [s14 [[i u64]] [add] [base [u64 '2']]]
+      [s15 [[prefix u64]] [call get_word] [w i]]
+      [s16 [[last u64]] [sub] [count [u64 '1']]]
+      [s17 [[body bool]] [le] [prefix offset]]
+    ] [s18 if body [module [src sizes count w s offset prefix [u64 '0'] [u64 '0'] prefix]] [fail [s last offset]]]]
+    [module [[src ptr] [sizes ptr] [count u64] [w ptr] [s u8] [offset u64] [prefix u64] [i u64] [base u64] [pos u64]] [
+      [s19 [[more bool]] [lt] [i count]]
+    ] [s20 if more [read [src sizes count w s offset prefix i base pos]] [fail [s count offset]]]]
+    [read [[src ptr] [sizes ptr] [count u64] [w ptr] [s u8] [offset u64] [prefix u64] [i u64] [base u64] [pos u64]] [
+      [s21 [[p ptr]] [call byte_ptr] [src base]]
+      [s22 [[n u64]] [call get_word] [sizes i]]
+      [s23 [[r u8] [decls u64]] [call check_headers] [p n w [u64 '12583104']]]
+      [s24 [[ok bool]] [eq] [r [u8 '0']]]
+      [s25 [[next u64]] [add] [base n]]
+    ] [s26 if ok [open [src sizes count w s offset prefix i next pos decls]] [fail [s count offset]]]]
+    [open [[src ptr] [sizes ptr] [count u64] [w ptr] [s u8] [offset u64] [prefix u64] [i u64] [base u64] [pos u64] [decls u64]] [
+      [s27 [[start u64]] [call get_word] [w [u64 '3']]]
+    ] [s28 go [list [src sizes count w s offset prefix i base pos start decls]]]]
+    [list [[src ptr] [sizes ptr] [count u64] [w ptr] [s u8] [offset u64] [prefix u64] [i u64] [base u64] [pos u64] [k u64] [left u64]] [
+      [s29 [[more bool]] [lt] [[u64 '0'] left]]
+      [s30 [[j u64]] [add] [i [u64 '1']]]
+    ] [s31 if more [decl [src sizes count w s offset prefix i base pos k left]] [module [src sizes count w s offset prefix j base pos]]]]
+    [decl [[src ptr] [sizes ptr] [count u64] [w ptr] [s u8] [offset u64] [prefix u64] [i u64] [base u64] [pos u64] [k u64] [left u64]] [
+      [s32 [[kind u64]] [call get_word] [w k]]
+      [s33 [[imp bool]] [eq] [kind [u64 '2']]]
+      [s34 [[lo u64]] [add] [k [u64 '2']]]
+      [s35 [[hi u64]] [add] [k [u64 '3']]]
+      [s36 [[a u64]] [call get_word] [w lo]]
+      [s37 [[b u64]] [call get_word] [w hi]]
+      [s38 [[len u64]] [sub] [b a]]
+      [s39 [[first bool]] [eq] [pos prefix]]
+      [s40 [[gap u64]] [select] [first [u64 '0'] [u64 '1']]]
+      [s41 [[start u64]] [add] [pos gap]]
+      [s42 [[end u64]] [add] [start len]]
+      [s43 [[next u64]] [select] [imp pos end]]
+      [s44 [[j u64]] [add] [k [u64 '4']]]
+      [s45 [[n u64]] [sub] [left [u64 '1']]]
+      [s46 [[past bool]] [lt] [offset next]]
+    ] [s47 if past [found [s i a start offset]] [list [src sizes count w s offset prefix i base next j n]]]]
+    [found [[s u8] [i u64] [a u64] [start u64] [offset u64]] [
+      [s48 [[inside bool]] [le] [start offset]]
+      [s49 [[low u64]] [select] [inside offset start]]
+      [s50 [[distance u64]] [sub] [low start]]
+      [s51 [[where u64]] [add] [a distance]]
+    ] [s52 ret [s i where]]]
+    [fail [[s u8] [part u64] [offset u64]] [
+    ] [s53 ret [s part offset]]]
+  ]]
+  [fn elf_location [ptr u64 u8] [u8 u64 u64] elf_location_contract [
+    [entry [[rows ptr] [i u64] [reason u8]] [
+      [s0 [[a u64]] [add] [i [u64 '1']]]
+      [s1 [[b u64]] [add] [i [u64 '2']]]
+      [s2 [[part u64]] [call get_word] [rows a]]
+      [s3 [[byte u64]] [call get_word] [rows b]]
+    ] [s4 ret [reason part byte]]]
+  ]]
+  [fn elf_roles [ptr u64 ptr ptr] [u8 u64 u64] elf_roles_contract [
+    [entry [[p ptr] [n u64] [w ptr] [origins ptr]] [
+      [s0 [[count u64]] [call get_word] [w [u64 '4']]]
+    ] [s1 go [next [p n w origins count [u64 '0']]]]]
+    [next [[p ptr] [n u64] [w ptr] [origins ptr] [count u64] [i u64]] [
+      [s2 [[more bool]] [lt] [i count]]
+    ] [s3 if more [read [p n w origins count i]] [done []]]]
+    [read [[p ptr] [n u64] [w ptr] [origins ptr] [count u64] [i u64]] [
+      [s4 [[t u128]] [call role_tag] [p n w i]]
+      [s5 [[a bool]] [eq] [t [u128 '232989613925605261076823']]]
+      [s6 [[b bool]] [eq] [t [u128 '232990692822438055405911']]]
+      [s7 [[c bool]] [eq] [t [u128 '59645636455836399885510999']]]
+      [s8 [[d bool]] [eq] [t [u128 '15269283024931222082076698967']]]
+      [s9 [[e bool]] [eq] [t [u128 '59645598919450609784351063']]]
+      [s10 [[f bool]] [eq] [t [u128 '59645636097792571851303255']]]
+      [s11 [[x bool]] [or] [a b]]
+      [s12 [[y bool]] [or] [c d]]
+      [s13 [[z bool]] [or] [e f]]
+      [s14 [[xy bool]] [or] [x y]]
+      [s15 [[deny bool]] [or] [xy z]]
+      [s16 [[j u64]] [add] [i [u64 '1']]]
+    ] [s17 if deny [bad [origins i]] [next [p n w origins count j]]]]
+    [bad [[origins ptr] [i u64]] [
+      [s18 [[k u64]] [mul] [i [u64 '4']]]
+      [s19 [[j u64]] [add] [k [u64 '1']]]
+      [s20 [[part u64]] [call get_word] [origins k]]
+      [s21 [[at u64]] [call get_word] [origins j]]
+    ] [s22 ret [[u8 '233'] part at]]]
+    [done [] [
+    ] [s23 ret [[u8 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn elf_types [ptr u64] [bool] elf_types_contract [
+    [entry [[c ptr] [i u64]] [
+      [s0 [[t u64]] [call get_word] [c i]]
+      [s1 [[end bool]] [eq] [t [u64 '0']]]
+    ] [s2 if end [done [[bool +]]] [type [c i t]]]]
+    [type [[c ptr] [i u64] [t u64]] [
+      [s3 [[a bool]] [eq] [t [u64 '1']]]
+      [s4 [[b bool]] [eq] [t [u64 '3']]]
+      [s5 [[x bool]] [eq] [t [u64 '5']]]
+      [s6 [[y bool]] [eq] [t [u64 '6']]]
+      [s7 [[small bool]] [or] [a b]]
+      [s8 [[large bool]] [or] [x y]]
+      [s9 [[ok bool]] [or] [small large]]
+      [s10 [[j u64]] [add] [i [u64 '1']]]
+    ] [s11 if ok [entry [c j]] [done [[bool -]]]]]
+    [done [[ok bool]] [
+    ] [s12 ret [ok]]]
+  ]]
+  [fn elf_op [ptr ptr u64 u64] [bool] elf_op_contract [
+    [entry [[c ptr] [w ptr] [pc u64] [op u64]] [
+      [s0 [[term bool]] [le] [op [u64 '5']]]
+      [s1 [[call bool]] [eq] [op [u64 '33']]]
+      [s2 [[transfer bool]] [or] [term call]]
+    ] [s3 if transfer [done [[bool +]]] [scalar [c w pc op]]]]
+    [scalar [[c ptr] [w ptr] [pc u64] [op u64]] [
+      [s4 [[args u64]] [call nget] [w [u64 '9'] pc]]
+      [s5 [[ty u64]] [call nget] [w [u64 '6'] args]]
+      [s6 [[narrow bool]] [eq] [ty [u64 '5']]]
+      [s7 [[wide bool]] [eq] [ty [u64 '6']]]
+      [s8 [[a bool]] [eq] [op [u64 '8']]]
+      [s9 [[b bool]] [eq] [op [u64 '17']]]
+      [s10 [[d bool]] [eq] [op [u64 '9']]]
+      [s11 [[e bool]] [eq] [op [u64 '23']]]
+      [s12 [[ab bool]] [or] [a b]]
+      [s13 [[de bool]] [or] [d e]]
+      [s14 [[x bool]] [and] [narrow ab]]
+      [s15 [[y bool]] [and] [wide de]]
+      [s16 [[ok bool]] [or] [x y]]
+    ] [s17 ret [ok]]]
+    [done [[ok bool]] [
+    ] [s18 ret [ok]]]
+  ]]
+  [fn elf_subset [ptr ptr ptr ptr] [u8 u64 u64] elf_subset_contract [
+    [entry [[c ptr] [w ptr] [map ptr] [origins ptr]] [
+      [s0 [[n u64]] [call get_word] [w [u64 '0']]]
+      [s1 [[count u64]] [call get_word] [w [u64 '1']]]
+      [s2 [[root u64]] [call get_word] [w [u64 '4']]]
+    ] [s3 go [functions [c w map origins n count root [u64 '0']]]]]
+    [functions [[c ptr] [w ptr] [map ptr] [origins ptr] [n u64] [count u64] [root u64] [i u64]] [
+      [s4 [[more bool]] [lt] [i count]]
+    ] [s5 if more [function [c w map origins n count root i]] [body [c w map]]]]
+    [function [[c ptr] [w ptr] [map ptr] [origins ptr] [n u64] [count u64] [root u64] [i u64]] [
+      [s6 [[a u64]] [call nget] [w [u64 '0'] i]]
+      [s7 [[b u64]] [call ntypes] [c n a]]
+      [s8 [[j u64]] [add] [i [u64 '1']]]
+      [s9 [[entry bool]] [eq] [i root]]
+    ] [s10 if entry [root [c w map origins n count root i j a b]] [internal [c w map origins n count root i j a b]]]]
+    [root [[c ptr] [w ptr] [map ptr] [origins ptr] [n u64] [count u64] [root u64] [i u64] [j u64] [a u64] [b u64]] [
+      [s11 [[empty u64]] [call get_word] [c a]]
+      [s12 [[first u64]] [call get_word] [c b]]
+      [s13 [[next u64]] [add] [b [u64 '1']]]
+      [s14 [[last u64]] [call get_word] [c next]]
+      [s15 [[x bool]] [eq] [empty [u64 '0']]]
+      [s16 [[y bool]] [eq] [first [u64 '5']]]
+      [s17 [[z bool]] [eq] [last [u64 '0']]]
+      [s18 [[p bool]] [and] [x y]]
+      [s19 [[ok bool]] [and] [p z]]
+    ] [s20 if ok [functions [c w map origins n count root j]] [bad [origins i [u8 '234']]]]]
+    [internal [[c ptr] [w ptr] [map ptr] [origins ptr] [n u64] [count u64] [root u64] [i u64] [j u64] [a u64] [b u64]] [
+      [s21 [[inputs bool]] [call elf_types] [c a]]
+      [s22 [[outputs bool]] [call elf_types] [c b]]
+      [s23 [[ok bool]] [and] [inputs outputs]]
+    ] [s24 if ok [functions [c w map origins n count root j]] [bad [origins i [u8 '235']]]]]
+    [bad [[origins ptr] [i u64] [reason u8]] [
+      [s25 [[base u64]] [mul] [i [u64 '4']]]
+      [s26 [[k u64]] [add] [base [u64 '1']]]
+      [s27 [[part u64]] [call get_word] [origins base]]
+      [s28 [[at u64]] [call get_word] [origins k]]
+    ] [s29 ret [reason part at]]]
+    [body [[c ptr] [w ptr] [map ptr]] [
+      [s30 [[blocks u64]] [call get_word] [w [u64 '2']]]
+    ] [s31 go [block [c w map blocks [u64 '0']]]]]
+    [block [[c ptr] [w ptr] [map ptr] [blocks u64] [i u64]] [
+      [s32 [[more bool]] [lt] [i blocks]]
+    ] [s33 if more [params [c w map blocks i]] [begin [c w map]]]]
+    [params [[c ptr] [w ptr] [map ptr] [blocks u64] [i u64]] [
+      [s34 [[a u64]] [call nget] [w [u64 '1'] i]]
+      [s35 [[ok bool]] [call elf_types] [c a]]
+      [s36 [[j u64]] [add] [i [u64 '1']]]
+    ] [s37 if ok [block [c w map blocks j]] [type [w map i]]]]
+    [type [[w ptr] [map ptr] [i u64]] [
+      [s38 [[row u64]] [call nget] [w [u64 '3'] i]]
+      [s39 [[k u64]] [mul] [row [u64 '8']]]
+    ] [s40 go [unsupported [map k [u8 '235']]]]]
+    [begin [[c ptr] [w ptr] [map ptr]] [
+      [s41 [[rows u64]] [call get_word] [w [u64 '3']]]
+      [s42 [[limit u64]] [mul] [rows [u64 '8']]]
+    ] [s43 go [next [c w map limit [u64 '0']]]]]
+    [next [[c ptr] [w ptr] [map ptr] [limit u64] [k u64]] [
+      [s44 [[more bool]] [lt] [k limit]]
+    ] [s45 if more [site [c w map limit k]] [done []]]]
+    [site [[c ptr] [w ptr] [map ptr] [limit u64] [k u64]] [
+      [s46 [[field u64]] [add] [k [u64 '4']]]
+      [s47 [[pc u64]] [call get_word] [map k]]
+      [s48 [[op u64]] [call get_word] [map field]]
+      [s49 [[ok bool]] [call elf_op] [c w pc op]]
+      [s50 [[j u64]] [add] [k [u64 '8']]]
+    ] [s51 if ok [next [c w map limit j]] [unsupported [map k [u8 '236']]]]]
+    [unsupported [[map ptr] [k u64] [reason u8]] [
+      [s52 [[s u8] [part u64] [at u64]] [call elf_location] [map k reason]]
+    ] [s53 ret [s part at]]]
+    [done [] [
+    ] [s54 ret [[u8 '0'] [u64 '0'] [u64 '0']]]]
+  ]]
+  [fn elf_bounds [u64 u64] [bool u64] elf_bounds_contract [
+    [entry [[end u64] [cap u64]] [
+      [s0 [[nonempty bool]] [lt] [[u64 '4352'] end]]
+      [s1 [[within bool]] [le] [end [u64 '67108864']]]
+      [s2 [[ok bool]] [and] [nonempty within]]
+    ] [s3 if ok [align [end cap]] [fail []]]]
+    [align [[end u64] [cap u64]] [
+      [s4 [[top u64]] [add] [end [u64 '4095']]]
+      [s5 [[data u64]] [and] [top [u64 '18446744073709547520']]]
+      [s6 [[fits bool]] [le] [data cap]]
+      [s7 [[aligned bool]] [le] [end data]]
+      [s8 [[valid bool]] [and] [fits aligned]]
+    ] [s9 ret [valid data]]]
+    [fail [] [
+    ] [s10 ret [[bool -] [u64 '0']]]]
+  ]]
+  [fn elf_load [ptr u64 u64 u64 u64 u64 u64] [] elf_load_contract [
+    [entry [[q ptr] [cap u64] [at u64] [flags u64] [start u64] [file u64] [memory u64]] [
+      [s0 [[address u64]] [add] [start [u64 '4194304']]]
+      [s1 [[a u64]] [call xnum] [q cap at [u64 '1'] [u64 '4']]]
+      [s2 [[b u64]] [call xnum] [q cap a flags [u64 '4']]]
+      [s3 [[c u64]] [call xnum] [q cap b start [u64 '8']]]
+      [s4 [[d u64]] [call xnum] [q cap c address [u64 '8']]]
+      [s5 [[e u64]] [call xnum] [q cap d address [u64 '8']]]
+      [s6 [[f u64]] [call xnum] [q cap e file [u64 '8']]]
+      [s7 [[g u64]] [call xnum] [q cap f memory [u64 '8']]]
+      [s8 [[h u64]] [call xnum] [q cap g [u64 '4096'] [u64 '8']]]
+    ] [s9 ret []]]
+  ]]
+  [fn elf_header [ptr u64 u64 u64] [] elf_header_contract [
+    [entry [[q ptr] [data u64] [end u64] [machine u64]] [
+      [s0 [] [call xzero] [q data [u64 '0'] [u64 '4352']]]
+      [s1 [] [call xzero] [q data end data]]
+      [s2 [[a u64]] [call xbytes] [q data [u64 '0'] [u128 '282584257676671'] [u64 '8']]]
+      [s3 [] [call xplace] [q data [u64 '16'] [u64 '2'] [u64 '2']]]
+      [s4 [] [call xplace] [q data [u64 '18'] machine [u64 '2']]]
+      [s5 [] [call xplace] [q data [u64 '20'] [u64 '1'] [u64 '4']]]
+      [s6 [] [call xplace] [q data [u64 '24'] [u64 '4198400'] [u64 '8']]]
+      [s7 [] [call xplace] [q data [u64 '32'] [u64 '64'] [u64 '8']]]
+      [s8 [[b u64]] [call xbytes] [q data [u64 '52'] [u128 '17183539264'] [u64 '6']]]
+      [s9 [[size u64]] [sub] [end [u64 '4096']]]
+      [s10 [] [call elf_load] [q data [u64 '64'] [u64 '4'] [u64 '0'] [u64 '4096'] [u64 '4096']]]
+      [s11 [] [call elf_load] [q data [u64 '120'] [u64 '5'] [u64 '4096'] size size]]
+      [s12 [] [call elf_load] [q data [u64 '176'] [u64 '6'] data [u64 '0'] [u64 '1114112']]]
+      [s13 [[stack u64]] [call xbytes] [q data [u64 '232'] [u128 '27455186257'] [u64 '8']]]
+      [s14 [] [call xplace] [q data [u64 '280'] [u64 '16'] [u64 '8']]]
+    ] [s15 ret []]]
+  ]]
+  [fn elf_entry [ptr ptr u64 u64] [u64] elf_entry_contract [
+    [entry [[w ptr] [map ptr] [cap u64] [fnid u64]] [
+      [s0 [[b u64]] [call nget] [w [u64 '4'] fnid]]
+      [s1 [[target u64]] [call xblock_rva] [w map cap b]]
+    ] [s2 ret [target]]]
+  ]]
+  [fn lx_reach [u64 u64] [bool] lx_reach_contract [
+    [entry [[next u64] [target u64]] [
+      [s0 [[up bool]] [le] [next target]]
+    ] [s1 if up [after [next target]] [before [next target]]]]
+    [after [[next u64] [target u64]] [
+      [s2 [[delta u64]] [sub] [target next]]
+      [s3 [[ok bool]] [le] [delta [u64 '2147483647']]]
+    ] [s4 ret [ok]]]
+    [before [[next u64] [target u64]] [
+      [s5 [[delta u64]] [sub] [next target]]
+      [s6 [[ok bool]] [le] [delta [u64 '2147483648']]]
+    ] [s7 ret [ok]]]
+  ]]
+  [fn lx_jump [ptr u64 u64 u64 u64] [u64] lx_jump_contract [
+    [entry [[q ptr] [cap u64] [at u64] [op u64] [target u64]] [
+      [s0 [[long bool]] [lt] [[u64 '255'] op]]
+      [s1 [[size u64]] [select] [long [u64 '6'] [u64 '5']]]
+      [s2 [[next u64]] [add] [at size]]
+      [s3 [[measure bool]] [eq] [cap [u64 '0']]]
+    ] [s4 if measure [done [next]] [check [q cap at op target next]]]]
+    [check [[q ptr] [cap u64] [at u64] [op u64] [target u64] [next u64]] [
+      [s5 [[range bool]] [call lx_reach] [next target]]
+      [s6 [[lo bool]] [le] [[u64 '4096'] target]]
+      [s7 [[hi bool]] [lt] [target cap]]
+      [s8 [[inside bool]] [and] [lo hi]]
+      [s9 [[ok bool]] [and] [range inside]]
+    ] [s10 if ok [emit [q cap at op target]] [bad []]]]
+    [emit [[q ptr] [cap u64] [at u64] [op u64] [target u64]] [
+      [s11 [[end u64]] [call xbranch] [q cap at op target]]
+    ] [s12 ret [end]]]
+    [done [[next u64]] [
+    ] [s13 ret [next]]]
+    [bad [] [
+    ] [s14 ret [[u64 '67108865']]]]
+  ]]
+  [fn lx_fault [ptr u64 u64 u64] [bool] lx_fault_contract [
+    [entry [[q ptr] [cap u64] [at u64] [code u64]] [
+      [s0 [[a u64]] [call xbytes] [q cap at [u128 '191'] [u64 '1']]]
+      [s1 [[b u64]] [call xnum] [q cap a code [u64 '4']]]
+      [s2 [[j u64]] [call lx_jump] [q cap b [u64 '233'] [u64 '4304']]]
+      [s3 [[limit u64]] [add] [at [u64 '10']]]
+      [s4 [[ok bool]] [eq] [j limit]]
+    ] [s5 ret [ok]]]
+  ]]
+  [fn lx_adapter [ptr u64 u64] [bool] lx_adapter_contract [
+    [entry [[q ptr] [cap u64] [target u64]] [
+      [s0 [[a u64]] [call xbytes] [q cap [u64 '4096'] [u128 '1032670460'] [u64 '4']]]
+      [s1 [] [call xpatch] [q cap a cap]]
+      [s2 [[b u64]] [call xbytes] [q cap [u64 '4104'] [u128 '11005261517027415313701838983275331633'] [u64 '16']]]
+      [s3 [[c u64]] [call xbytes] [q cap b [u128 '79229029313870052010035744077'] [u64 '14']]]
+      [s4 [[d u64]] [call xbytes] [q cap c [u128 '153442524312449984740147133967469901'] [u64 '15']]]
+      [s5 [] [call xpatch] [q cap d [u64 '4224']]]
+      [s6 [[e u64]] [add] [d [u64 '4']]]
+      [s7 [[f u64]] [call xbytes] [q cap e [u128 '73407184711266848865479592269'] [u64 '12']]]
+      [s8 [[j u64]] [call lx_jump] [q cap f [u64 '233'] target]]
+      [s9 [[limit u64]] [add] [f [u64 '5']]]
+      [s10 [[reached bool]] [eq] [j limit]]
+      [s11 [[room bool]] [le] [j [u64 '4224']]]
+      [s12 [[valid bool]] [and] [reached room]]
+      [s13 [[normal u64]] [call xbytes] [q cap [u64 '4224'] [u128 '6115464595382951531612993'] [u64 '11']]]
+      [s14 [[fuel bool]] [call lx_fault] [q cap [u64 '4240'] [u64 '2']]]
+      [s15 [[storage bool]] [call lx_fault] [q cap [u64 '4256'] [u64 '3']]]
+      [s16 [[arithmetic bool]] [call lx_fault] [q cap [u64 '4272'] [u64 '10']]]
+      [s17 [[shift bool]] [call lx_fault] [q cap [u64 '4288'] [u64 '11']]]
+      [s18 [[fault u64]] [call xbytes] [q cap [u64 '4304'] [u128 '26265720437015649388893456369158465'] [u64 '15']]]
+      [s19 [[x bool]] [and] [fuel storage]]
+      [s20 [[y bool]] [and] [arithmetic shift]]
+      [s21 [[all bool]] [and] [x y]]
+      [s22 [[ok bool]] [and] [valid all]]
+    ] [s23 ret [ok]]]
+  ]]
+  [fn lx_guard [ptr u64 u64 u64] [u64] lx_guard_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [count u64]] [
+      [s0 [[disp u64]] [mul] [count [u64 '16']]]
+      [s1 [[a u64]] [call xbytes] [q cap pos [u128 '10390861'] [u64 '3']]]
+      [s2 [[b u64]] [call xnum] [q cap a disp [u64 '4']]]
+      [s3 [[c u64]] [call xbytes] [q cap b [u128 '140458829'] [u64 '4']]]
+      [s4 [[end u64]] [call lx_jump] [q cap c [u64 '34575'] [u64 '4256']]]
+    ] [s5 ret [end]]]
+  ]]
+  [fn lx_finish [ptr u64 u64 u64] [u64] lx_finish_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [cells u64]] [
+      [s0 [[empty bool]] [eq] [cells [u64 '0']]]
+    ] [s1 if empty [commit [q cap pos]] [copy [q cap pos cells]]]]
+    [copy [[q ptr] [cap u64] [at u64] [cells u64]] [
+      [s2 [[words u64]] [mul] [cells [u64 '2']]]
+      [s3 [[a u64]] [call xbytes] [q cap at [u128 '52345039764752716'] [u64 '7']]]
+      [s4 [[b u64]] [call xnum] [q cap a words [u64 '4']]]
+      [s5 [[c u64]] [call xbytes] [q cap b [u128 '10832115'] [u64 '3']]]
+    ] [s6 go [commit [q cap c]]]]
+    [commit [[q ptr] [cap u64] [pos u64]] [
+      [s7 [[end u64]] [call xbytes] [q cap pos [u128 '13369160'] [u64 '3']]]
+    ] [s8 ret [end]]]
+  ]]
+  [fn lx_commit [ptr u64 u64 u64] [u64] lx_commit_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [cells u64]] [
+      [s0 [[empty bool]] [eq] [cells [u64 '0']]]
+    ] [s1 if empty [finish [q cap pos cells]] [check [q cap pos cells]]]]
+    [check [[q ptr] [cap u64] [pos u64] [cells u64]] [
+      [s2 [[at u64]] [call lx_guard] [q cap pos cells]]
+    ] [s3 go [finish [q cap at cells]]]]
+    [finish [[q ptr] [cap u64] [at u64] [cells u64]] [
+      [s4 [[end u64]] [call lx_finish] [q cap at cells]]
+    ] [s5 ret [end]]]
+  ]]
+  [fn lx_edge [ptr u64 u64 ptr ptr ptr u64] [u64] lx_edge_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [edge u64]] [
+      [s0 [[block u64]] [call get_word] [c edge]]
+      [s1 [[args u64]] [add] [edge [u64 '1']]]
+      [s2 [[a u64] [k u64]] [call xstage] [q cap pos c args]]
+      [s3 [[b u64]] [call lx_commit] [q cap a k]]
+      [s4 [[target u64]] [call xblock_rva] [w map cap block]]
+      [s5 [[end u64]] [call lx_jump] [q cap b [u64 '233'] target]]
+    ] [s6 ret [end]]]
+  ]]
+  [fn lx_transfer [ptr u64 u64 ptr ptr ptr u64 u64 u64] [u64 u64] lx_transfer_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
+      [s0 [[branch bool]] [eq] [op [u64 '5']]]
+    ] [s1 if branch [branch [q cap pos c w map pc args]] [other [q cap pos c w map pc op args]]]]
+    [branch [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [args u64]] [
+      [s2 [[test u64]] [add] [pc [u64 '1']]]
+      [s3 [[second u64]] [call nget] [w [u64 '10'] pc]]
+      [s4 [[a u64]] [call xoperand] [q cap pos c test [u64 '0']]]
+      [s5 [[r u64]] [call xbytes] [q cap a [u128 '567199958344'] [u64 '5']]]
+      [s6 [[yes u64]] [add] [r [u64 '4']]]
+      [s7 [[no u64]] [call lx_edge] [q cap yes c w map args]]
+      [s8 [] [call xpatch] [q cap r no]]
+      [s9 [[end u64]] [call lx_edge] [q cap no c w map second]]
+    ] [s10 ret [end no]]]
+    [other [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
+      [s11 [[jump bool]] [eq] [op [u64 '4']]]
+    ] [s12 if jump [jump [q cap pos c w map args]] [function [q cap pos c w map pc op args]]]]
+    [jump [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [args u64]] [
+      [s13 [[end u64]] [call lx_edge] [q cap pos c w map args]]
+    ] [s14 ret [end [u64 '0']]]]
+    [function [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
+      [s15 [[a u64] [count u64]] [call xstage] [q cap pos c args]]
+      [s16 [[call bool]] [eq] [op [u64 '33']]]
+    ] [s17 if call [call [q cap a c w map pc count]] [return [q cap a count]]]]
+    [call [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [count u64]] [
+      [s18 [[raw u64]] [call get_word] [c pc]]
+      [s19 [[f u64]] [lsr] [raw [u8 '8']]]
+      [s20 [[target u64]] [call elf_entry] [w map cap f]]
+      [s21 [[locals u64]] [call nget] [w [u64 '7'] pc]]
+      [s22 [[disp u64]] [mul] [locals [u64 '16']]]
+      [s23 [[a u64]] [call xbytes] [q cap pos [u128 '1039977639078539200269645'] [u64 '10']]]
+      [s24 [[b u64]] [call lx_jump] [q cap a [u64 '33551'] [u64 '4256']]]
+      [s25 [[total u64]] [add] [locals count]]
+      [s26 [[checked u64]] [call lx_guard] [q cap b total]]
+      [s27 [[r u64]] [call xbytes] [q cap checked [u128 '8318132489062733'] [u64 '7']]]
+      [s28 [[d u64]] [add] [r [u64 '4']]]
+      [s29 [[e u64]] [call xbytes] [q cap d [u128 '61434328417418007387198753101'] [u64 '12']]]
+      [s30 [[g u64]] [call xnum] [q cap e disp [u64 '4']]]
+      [s31 [[h u64]] [call lx_finish] [q cap g count]]
+      [s32 [[end u64]] [call lx_jump] [q cap h [u64 '233'] target]]
+      [s33 [] [call xpatch] [q cap r end]]
+    ] [s34 ret [end [u64 '0']]]]
+    [return [[q ptr] [cap u64] [pos u64] [count u64]] [
+      [s35 [[a u64]] [call lx_commit] [q cap pos count]]
+      [s36 [[end u64]] [call xbytes] [q cap a [u128 '645088858454744945937831723849'] [u64 '13']]]
+    ] [s37 ret [end [u64 '0']]]]
+  ]]
+  [fn lx_scalar [ptr u64 u64 u64] [u64] lx_scalar_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [op u64]] [
+      [s0 [[sum bool]] [eq] [op [u64 '8']]]
+      [s1 [[sub bool]] [eq] [op [u64 '9']]]
+      [s2 [[math bool]] [or] [sum sub]]
+    ] [s3 if math [math [q cap pos sum]] [other [q cap pos op]]]]
+    [math [[q ptr] [cap u64] [pos u64] [sum bool]] [
+      [s4 [[bits u128]] [select] [sum [u128 '51201'] [u128 '13117768']]]
+      [s5 [[size u64]] [select] [sum [u64 '2'] [u64 '3']]]
+      [s6 [[a u64]] [call xbytes] [q cap pos bits size]]
+      [s7 [[end u64]] [call lx_jump] [q cap a [u64 '33295'] [u64 '4272']]]
+    ] [s8 ret [end]]]
+    [other [[q ptr] [cap u64] [pos u64] [op u64]] [
+      [s9 [[shift bool]] [eq] [op [u64 '17']]]
+    ] [s10 if shift [shift [q cap pos]] [compare [q cap pos]]]]
+    [shift [[q ptr] [cap u64] [pos u64]] [
+      [s11 [[a u64]] [call xbytes] [q cap pos [u128 '2161027'] [u64 '3']]]
+      [s12 [[b u64]] [call lx_jump] [q cap a [u64 '33551'] [u64 '4288']]]
+      [s13 [[end u64]] [call xbytes] [q cap b [u128 '59603'] [u64 '2']]]
+    ] [s14 ret [end]]]
+    [compare [[q ptr] [cap u64] [pos u64]] [
+      [s15 [[end u64]] [call xbytes] [q cap pos [u128 '3554893778125349992776'] [u64 '9']]]
+    ] [s16 ret [end]]]
+  ]]
+  [fn lx_site [ptr u64 u64 ptr ptr ptr u64 u64] [u64 u64] lx_site_contract [
+    [entry [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64]] [
+      [s0 [[a u64]] [call xbytes] [q cap pos [u128 '189'] [u64 '1']]]
+      [s1 [[b u64]] [call xnum] [q cap a pc [u64 '4']]]
+      [s2 [[d u64]] [call xbytes] [q cap b [u128 '14386504'] [u64 '3']]]
+      [s3 [[start u64]] [call lx_jump] [q cap d [u64 '33807'] [u64 '4240']]]
+      [s4 [[args u64]] [call nget] [w [u64 '9'] pc]]
+      [s5 [[term bool]] [le] [op [u64 '5']]]
+      [s6 [[call bool]] [eq] [op [u64 '33']]]
+      [s7 [[transfer bool]] [or] [term call]]
+    ] [s8 if transfer [transfer [q cap start c w map pc op args]] [scalar [q cap start c w pc op args]]]]
+    [transfer [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [map ptr] [pc u64] [op u64] [args u64]] [
+      [s9 [[end u64] [arm u64]] [call lx_transfer] [q cap pos c w map pc op args]]
+    ] [s10 ret [end arm]]]
+    [scalar [[q ptr] [cap u64] [pos u64] [c ptr] [w ptr] [pc u64] [op u64] [args u64]] [
+      [s11 [[locals u64]] [call nget] [w [u64 '7'] pc]]
+      [s12 [[next u64]] [add] [locals [u64 '1']]]
+      [s13 [[a u64]] [call lx_guard] [q cap pos next]]
+      [s14 [[b u64]] [call xinputs] [q cap a c args]]
+      [s15 [[d u64]] [call lx_scalar] [q cap b op]]
+      [s16 [[e u64]] [call xsave] [q cap d locals [bool -]]]
+      [s17 [[end u64]] [call lx_commit] [q cap e [u64 '0']]]
+    ] [s18 ret [end [u64 '0']]]]
+  ]]
+  [fn elf_layout [ptr ptr ptr ptr u64 u64] [u8 u64] elf_layout_contract [
+    [entry [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [id u64]] [
+      [s0 [[rows u64]] [call get_word] [w [u64 '3']]]
+      [s1 [[limit u64]] [mul] [rows [u64 '8']]]
+      [s2 [[measure bool]] [eq] [cap [u64 '0']]]
+    ] [s3 go [next [c w map q cap id limit measure [u64 '0'] [u64 '4352']]]]]
+    [next [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [id u64] [limit u64] [measure bool] [k u64] [pos u64]] [
+      [s4 [[more bool]] [lt] [k limit]]
+    ] [s5 if more [site [c w map q cap id limit measure k pos]] [done [pos]]]]
+    [site [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [id u64] [limit u64] [measure bool] [k u64] [pos u64]] [
+      [s6 [[field u64]] [add] [k [u64 '4']]]
+      [s7 [[pc u64]] [call get_word] [map k]]
+      [s8 [[op u64]] [call get_word] [map field]]
+      [s9 [[j u64]] [add] [k [u64 '8']]]
+      [s10 [[end u64] [arm u64]] [call lx_site] [q cap pos c w map pc op]]
+      [s11 [[grows bool]] [lt] [pos end]]
+      [s12 [[fits bool]] [le] [end [u64 '67108864']]]
+      [s13 [[ok bool]] [and] [grows fits]]
+    ] [s14 if ok [compare [c w map q cap id limit measure j pos field pc op end arm]] [full [end]]]]
+    [compare [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [id u64] [limit u64] [measure bool] [j u64] [pos u64] [field u64] [pc u64] [op u64] [end u64] [arm u64]] [
+    ] [s15 if measure [record [c w map q id limit j field op pos end arm]] [check [c w map q cap id limit j field pc pos end arm]]]]
+    [record [[c ptr] [w ptr] [map ptr] [q ptr] [id u64] [limit u64] [j u64] [field u64] [op u64] [pos u64] [end u64] [arm u64]] [
+      [s16 [] [call store_entry] [map field op pos end arm]]
+    ] [s17 go [next [c w map q [u64 '0'] id limit [bool +] j end]]]]
+    [check [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [id u64] [limit u64] [j u64] [field u64] [pc u64] [pos u64] [end u64] [arm u64]] [
+      [s18 [[lo u64]] [add] [field [u64 '1']]]
+      [s19 [[hi u64]] [add] [field [u64 '2']]]
+      [s20 [[split u64]] [add] [field [u64 '3']]]
+      [s21 [[x u64]] [call get_word] [map lo]]
+      [s22 [[y u64]] [call get_word] [map hi]]
+      [s23 [[z u64]] [call get_word] [map split]]
+      [s24 [[a bool]] [eq] [pos x]]
+      [s25 [[b bool]] [eq] [end y]]
+      [s26 [[d bool]] [eq] [arm z]]
+      [s27 [[pair bool]] [and] [a b]]
+      [s28 [[ok bool]] [and] [pair d]]
+    ] [s29 if ok [next [c w map q cap id limit [bool -] j end]] [bad [pc]]]]
+    [done [[end u64]] [
+    ] [s30 ret [[u8 '0'] end]]]
+    [full [[need u64]] [
+    ] [s31 ret [[u8 '237'] need]]]
+    [bad [[pc u64]] [
+    ] [s32 ret [[u8 '238'] pc]]]
+  ]]
+  [fn elf_seal [ptr ptr ptr ptr u64 u64] [u8 u64] elf_seal_contract [
+    [entry [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [id u64]] [
+      [s0 [[s u8] [end u64]] [call elf_layout] [c w map q [u64 '0'] id]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s2 if ok [layout [c w map q cap id end]] [fail [s end]]]]
+    [layout [[c ptr] [w ptr] [map ptr] [q ptr] [cap u64] [id u64] [end u64]] [
+      [s3 [[ok bool] [data u64]] [call elf_bounds] [end cap]]
+    ] [s4 if ok [adapter [c w map q id end data]] [fail [[u8 '237'] data]]]]
+    [adapter [[c ptr] [w ptr] [map ptr] [q ptr] [id u64] [end u64] [data u64]] [
+      [s5 [[root u64]] [call get_word] [w [u64 '4']]]
+      [s6 [[target u64]] [call elf_entry] [w map data root]]
+      [s7 [] [call elf_header] [q data end [u64 '62']]]
+      [s8 [[ok bool]] [call lx_adapter] [q data target]]
+    ] [s9 if ok [write [c w map q id end data]] [fail [[u8 '238'] target]]]]
+    [write [[c ptr] [w ptr] [map ptr] [q ptr] [id u64] [end u64] [data u64]] [
+      [s10 [[s u8] [actual u64]] [call elf_layout] [c w map q data id]]
+      [s11 [[ok bool]] [eq] [s [u8 '0']]]
+      [s12 [[same bool]] [eq] [actual end]]
+      [s13 [[sealed bool]] [and] [ok same]]
+    ] [s14 if sealed [success [data]] [fail [[u8 '238'] actual]]]]
+    [success [[data u64]] [
+    ] [s15 ret [[u8 '0'] data]]]
+    [fail [[s u8] [at u64]] [
+    ] [s16 ret [s at]]]
+  ]]
+  [fn elf_process [ptr u64 ptr u64 ptr u64 ptr ptr u64 u64 u64] [u8 u64 u64] elf_process_contract [
+    [entry [[c ptr] [words u64] [w ptr] [cap u64] [map ptr] [maps u64] [origins ptr] [q ptr] [length u64] [count u64] [id u64]] [
+      [s0 [[s u8] [at u64]] [call native_index] [c words w cap map maps]]
+      [s1 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s2 if ok [validate [c words w map origins q length count id]] [fail [s count at]]]]
+    [validate [[c ptr] [words u64] [w ptr] [map ptr] [origins ptr] [q ptr] [length u64] [count u64] [id u64]] [
+      [s3 [[s u8] [at u64]] [call native_shapes] [c words w map]]
+      [s4 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s5 if ok [subset [c w map origins q length count id]] [fail [s count at]]]]
+    [subset [[c ptr] [w ptr] [map ptr] [origins ptr] [q ptr] [length u64] [count u64] [id u64]] [
+      [s6 [[s u8] [part u64] [at u64]] [call elf_subset] [c w map origins]]
+      [s7 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s8 if ok [seal [c w map q length count id]] [fail [s part at]]]]
+    [seal [[c ptr] [w ptr] [map ptr] [q ptr] [length u64] [count u64] [id u64]] [
+      [s9 [[s u8] [value u64]] [call elf_seal] [c w map q length id]]
+    ] [s10 ret [s count value]]]
+    [fail [[s u8] [part u64] [at u64]] [
+    ] [s11 ret [s part at]]]
+  ]]
+  [fn build_elf [ptr u64 ptr u64 ptr ptr ptr ptr ptr ptr ptr u64 ptr u64] [u8 u64 u64] build_elf_contract [
+    [entry [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [ec u64] [info ptr] [id u64]] [
+      [s0 [[known bool]] [call is_elf] [id]]
+    ] [s1 if known [source [src n sizes count w joined code sites origins map exe ec info id]] [fail [[u8 '231'] count id]]]]
+    [source [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [joined ptr] [code ptr] [sites ptr] [origins ptr] [map ptr] [exe ptr] [ec u64] [info ptr] [id u64]] [
+      [s2 [[s u8] [part u64] [maps u64]] [call win_common] [src n sizes count w [u64 '12583104'] joined [u64 '4194304'] code [u64 '524288'] sites [u64 '4194304'] origins [u64 '4194304'] map [u64 '16777216'] info [u64 '256']]]
+      [s3 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s4 if ok [roles [count w joined code origins map maps exe ec info id]] [error [src n sizes count w s part maps]]]]
+    [error [[src ptr] [n u64] [sizes ptr] [count u64] [w ptr] [s u8] [part u64] [maps u64]] [
+      [origin0 [[reason u8] [index u64] [at u64]] [call elf_source_error] [src n sizes count w s part maps]]
+    ] [origin1 ret [reason index at]]]
+    [roles [[count u64] [w ptr] [joined ptr] [code ptr] [origins ptr] [map ptr] [maps u64] [exe ptr] [ec u64] [info ptr] [id u64]] [
+      [s5 [[size u64]] [call get_word] [info [u64 '0']]]
+      [s6 [[words u64]] [call get_word] [info [u64 '1']]]
+      [s7 [[s u8] [part u64] [at u64]] [call elf_roles] [joined size w origins]]
+      [s8 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s9 if ok [lower [count w code words origins map maps exe ec info id]] [fail [s part at]]]]
+    [lower [[count u64] [w ptr] [code ptr] [words u64] [origins ptr] [map ptr] [maps u64] [exe ptr] [ec u64] [info ptr] [id u64]] [
+      [s10 [[s u8] [part u64] [length u64]] [call elf_process] [code words w [u64 '12583104'] map maps origins exe ec count id]]
+      [s11 [[ok bool]] [eq] [s [u8 '0']]]
+    ] [s12 if ok [publish [count info length id]] [fail [s part length]]]]
+    [publish [[count u64] [info ptr] [length u64] [id u64]] [
+      [s13 [] [call set_word] [info [u64 '5'] length]]
+      [s14 [] [call set_word] [info [u64 '6'] id]]
+    ] [s15 ret [[u8 '0'] count length]]]
+    [fail [[s u8] [part u64] [value u64]] [
+    ] [s16 ret [s part value]]]
   ]]
 ])

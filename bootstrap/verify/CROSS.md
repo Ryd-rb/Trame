@@ -1,0 +1,108 @@
+# Cross-product development checks
+
+[Plan](cross.trc) · [producer contract](../../progress/provisional/self-host/compiler-01/work/LINUX.md) · [qualification gates](../../progress/CROSS-COMPILATION.md#7-evidence-failure-behavior-and-qualification)
+
+This group is private development evidence. No independent Linux verifier,
+full instruction model, release, installer, service export or native host
+claim is selected. Normal build and replay do **not** execute an ELF.
+Current producer: `linux-x64-c/1` (40), experimental. Do not select the
+finite `x86-64/1` region to make a process.
+
+## Inputs and coverage
+
+Use [the normal campaign](README.md) with an externally pinned startup
+and a rebuilt and checked driver. Programs selects the entire nonempty
+frozen set. The `cross` group runs after the checked generations, uses C2
+for builds, checks and fresh replays, and repeats choose and seed-0
+using C0. There are no group exports. Group collection and the Programs
+pin independently reread the expected receipt, originals, portable results,
+member lists and all deterministic bytes. Recheck also binds the negative
+cases, logs, staged tree and complete dependencies. A changed input requires
+a new campaign. Never copy a path-bound success marker between hosts.
+
+* C01/C12 still run through the Windows, grants, collections, regions,
+  finite, systems, web, recovery, history, client and installation routes.
+  Keep [transition replay](README.md) separate when inputs change.
+* C03–C06/C08: ordered parts, original lengths, names, imports, contracts,
+  entry, constants, swaps, both arms, nested calls, widths, first failing
+  TCODE word, exact tick/one beyond, last frame/one beyond, integer and
+  shift boundaries. Each row is a separately bound closed program; the
+  recovery interpreter runs the original sources, not producer words.
+  The trial reference checks the full typed result and tick count or
+  the first fault and its tick. It is not a trace of the target or L2.
+  All profiles share that reference. Limits in the plan are page bytes,
+  fuel, frames, register cells, tuple cells, file bytes, seconds, MiB
+  and output bytes. Raw interpreter grants exercise exact and short
+  payload and indexing capacities, complete initialization, range and
+  alignment boundaries. The machine limits are not CLI switches.
+* C02/C07/C18: unsupported, ambiguous, aliased and substituted inputs,
+  service and opcode refusals, unused code, names and numeric tags.
+  Check the intended diagnostic and absence of publication.
+* C09/C10/C16: constrain the producer header, map and all twelve members,
+  reseal deliberate substitutions and require the expected refusal.
+  Keep malformed copies in `cross/changed`, never runnable. Public seeded
+  u32 pairs use two successive steps of (1664525 x + 1013904223) mod
+  2^32, starting at 419. Keep the original program and input on failure.
+  Recheck exact identities after any transfer; repeat compilation never
+  replaces a prior subject. Independent decoding of **both** original
+  and replay and the malformed cases remains an independent obligation.
+* C11/C13–C17: exercise the comparison path with in-memory controls only.
+  Reject omission, duplication, stale context, different platform or
+  payload, incomplete streams, wrong result, fuel, branch or first fault,
+  unmodeled instructions and cross-subject coverage. Constant-true
+  choose has no false-arm witness. Refuse completion even when the OS
+  reports 42. A separate straight-line source does not cover its guards.
+
+## Explicit external adapter
+
+Use only an authorized, isolated evaluator. The producer's read-only
+handoff is `recovery/cross/subjects.trc` under the session. Select exactly
+one frozen target and one permitted layer. Each subject lists the label
+under `recovery/cross/products/`. Transfer only these positive and
+modeled-fault products in plan order. Verify the pinned receipt, all
+twelve names, original binding, file sizes and digests before staging.
+Use the exact `program` with mode 0555 and no arguments, stdin or
+writable resources. Verify bytes on both sides of execution. Never use
+the changed directory, separate builds or damaged payloads. Retain the
+invocation, environment, tool identities, clocks, raw results and failed
+attempts outside the campaign. Preserve the originals for replay after
+transport. A missing or unsuitable evaluator leaves its rows PENDING.
+
+The external tool or VM is not a compiler dependency. The Trame
+[observation adapter](cross-observations.trame) reads two canonical
+compact records (4 MiB each at most). Pins and the unique per-run
+ticket are caller-held lowercase SHA-256 values, not approvals. After
+Programs, compare with the same bound driver and private session:
+
+```text
+campaign Cross --session NAME --programs-pin PIN --target linux-x64-c/1 --layer L3 --ticket TICKET --runner PLATFORM --runner-pin PLATFORM-SHA --observations OBS --observations-pin OBS-SHA
+```
+
+* `trame.cross-runner/1`: format, ticket, layer, target, features
+  (`closed-scalar/1`), engine, isa, cpu, abi (`linux-le64`), machine,
+  page, kernel, isolation, environment, adapter, runtime, seconds,
+  memoryMiB and outputBytes. Engine and ISA are exactly those of the
+  plan. Constrain the CPU contract to `x86-64-v1`; record the actual
+  CPU, enabled features, kernel/OS, loader, virtualization, exact
+  invocations, grants and timebase in the retained environment file.
+  Environment, adapter and runtime are external pins to those records
+  or tools. L3 uses user-emulation, L4 full-system, linux-vm or
+  linux-hardware, L5 native on linux-hardware only. A VM may satisfy
+  a named loader control, never physical qualification.
+* `trame.cross-observations/1`: format, ticket, target, layer, identity
+  (campaign), subjects (receipt SHA-256), runner (platform SHA-256)
+  and rows. Each row repeats name, target, input, manifest, program and
+  reference from its exact subject; before/after pin the actual program.
+  Report kind (`exit`, `signal`, `launch`, `timeout`, `interrupted`,
+  `truncated` or `incompatible`), numeric status, stdout and stderr
+  byte counts and monotone startNs/endNs. Preserve error details even
+  if no complete record is possible. Only a normal exit within bounds
+  with no output is comparable. Fault 5 and successful 5, or 0 and
+  256, cannot be distinguished at this layer.
+
+This read-only comparison writes no marker. No external status counts as
+a logical witness. Retain separate build, replay, L1, L2, L3, L4, L5,
+coverage, independent verdict and release dispositions per revision.
+Only the independent owner may admit sources, reconstruct all generated
+paths and helpers, model uninitialized state, and issue a verdict. Do
+not send that owner producer internals or expected decisions.

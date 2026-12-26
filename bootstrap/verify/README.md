@@ -177,6 +177,10 @@ Player trials exercise gesture expiry, one-shot acknowledgment, probe
 exclusion and byte comparison, not image transfer. Leave actual review
 and consent to the person running a supporting application.
 
+The [cross campaign](CROSS.md) is a private producer group. It has no
+Windows executable exports. Explicit external observations are separate
+read-only comparisons, never substitutes for the independent checker.
+
 ## Protected client controls
 
 Programs also builds the service-free client, one client with an
