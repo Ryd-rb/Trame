@@ -34,6 +34,38 @@ and `install.trc`. Keep the expected digest outside the installation.
 The [installed guide](../../../../../bootstrap/verify/INSTALLED.md)
 describes the checked export and its fresh paths.
 
+## Development discovery
+
+The development compiler answers these exact queries with one compact
+Trame record plus LF. No input files, execution, installation, protected
+client, profile overrides, fallback or service permission.
+
+```text
+tramec-native --print host
+tramec-native --print target-list
+tramec-native --print target-info --target linux-arm64-c/1
+```
+
+* `trame.host/1` identifies this compiler's execution profile, not the
+  OS of an optional runner. `trame.targets/1` gives only implemented
+  **build** spellings in increasing numeric order. Subcommands and
+  export-only names are not build profiles.
+* `trame.target/1` pairs the exact spelling and permanent ID with a
+  product kind, feature baseline, runtime, limitation and available
+  service class. These short labels summarize [TARGET.md](TARGET.md),
+  [LINUX.md](LINUX.md) and [STREAM.md](STREAM.md); they are not user-selectable options.
+  `toolchain development` means the Windows development compiler runs
+  on this host. `none` makes no hosting claim. `checker external`
+  requires the applicable separate route for the product and scope;
+  it is not a verdict, full-coverage claim or promise that it is
+  installed. `unavailable` means no independent route is selected.
+* An unknown target in an otherwise valid info query returns status 2
+  and `trame.query/1` with the failing argument (including argv[0]),
+  field, UTF-16 length and at most the first 128 original code units.
+  The lookup never uses a truncated spelling. Wrong options or arity
+  use the existing usage refusal. See the [complete selection and
+  regressions](../../../../../bootstrap/verify/cross.trc).
+
 ## Development commands
 
 Use `build SOURCE --target PROFILE --out NEW`, retain the independent
@@ -46,6 +78,7 @@ different tool installation and keeps its original reader and pins.
 
 | Historical producer or script | Trame entry | Required campaign examples |
 | --- | --- | --- |
+| [Bounded stdin](STREAM.md) | `linux-x64-in/1`, `linux-arm64-in/1`, `windows-x64-in/1`: one borrowed byte stream, mode and decimal output. | [Workloads](../../../../../bootstrap/verify/streams.trc); ordered library, limits, refusals and raw output. |
 | [Closed Linux development](LINUX.md) | `linux-x64-c/1` or `linux-arm64-c/1` for one scalar module or an ordered descriptor. No installed product or independent verdict. | [Private producer group and explicit observations](../../../../../bootstrap/verify/CROSS.md); choose, bounds, faults, mutations and replays. |
 | Native bootstrap, driver, portable scalar VM | `windows-x64` for a single closed program or ordered modules. The pure compiler is [build_exe](driver.trame). | Full compiler, calendar, wide pairs, freight, recursion limit, overflow, forward or duplicated dependencies and tampered files. |
 | UM16 encoder, UM16 oracle and observation tools | `um16/1`, `encode-um16 SOURCE`, `run-um16 SOURCE K`, `observe SOURCE` or `observe IMAGE --binary` | All instructions, split, invalid registers and targets, hidden invalid steps, wrong image and complete result, tick and edge streams. |

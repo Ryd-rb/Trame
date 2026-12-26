@@ -72,9 +72,13 @@
   ]]
   [fn xc_plan m [] [
     [let plan [j_compact [v_frozen xc_plan_path]]]
-    [j_fields plan 'format product features profiles limits layers observations external generator cases vectors']
+    [j_fields plan 'format product features profiles limits layers observations external generator discovery cases vectors']
     [s_format plan 'trame.cross/1']
     [s_expect plan 'product' xc_format] [s_expect plan 'features' xc_features]
+    [xc_acceptance plan]
+    [return plan]
+  ]]
+  [fn xc_acceptance v [plan:m] [
     [let cases [j_list plan 'cases']]
     [d_check [eq [len cases] 18] 'incomplete cross acceptance plan']
     [for i 0 18 [
@@ -83,7 +87,6 @@
       [d_check [and [eq [len row] 3] [t_eq [j_string [getm row 0]] tag]] 'cross acceptance order']
       [d_try [gt [len [j_items [getm row 2]]] 0] 'empty acceptance row' tag]
     ]]
-    [return plan]
   ]]
   [fn xc_vectors m [plan:m] [
     [let out [t_list]] [let seen [t_table]] [let source [j_list plan 'vectors']]
@@ -179,12 +182,14 @@
     [v_exit label x_recovery [t_four 'trials' descriptor file [d_sub 'cross/references' [xc_name row]]] [select [xc_fault row] '2' '0']]
   ]]
   [fn xc_original m [row:m] [
-    [let parts [xc_parts row]]
+    [return [xc_check_original [xc_parts row] [xc_descriptor row] [xc_binding row] [xc_pair row] [select [xc_pair row] nil row]]]
+  ]]
+  [fn xc_check_original m [parts:m file:m root:m many:b generated:m] [
     [let data [t_buffer]] [let lengths [new [mul 8 [len parts]]]]
     [let descriptor [t_buffer]] [t_add descriptor '!1 (format trame.sources/1 modules [']
     [for i 0 [len parts] [
       [let name [getm parts i]]
-      [let bytes [select [xc_pair row] [v_frozen name] [xc_public [xc_op row] [xc_n row 2] [xc_n row 3]]]]
+      [let bytes [select [eq generated nil] [v_frozen name] [xc_public [xc_op generated] [xc_n generated 2] [xc_n generated 3]]]]
       [let digest [t_hash bytes]]
       [d_pin [v_p name] digest]
       [if [ne i 0] [[t_put descriptor 32]]]
@@ -194,10 +199,9 @@
     ]]
     [t_add descriptor '])']
     [let declared [t_take descriptor]]
-    [d_identical [v_raw [xc_descriptor row]] declared 'portable original descriptor']
-    [let input [select [xc_pair row] declared '!1 (format trame.single/1)']]
+    [d_identical [v_raw file] declared 'portable original descriptor']
+    [let input [select many declared '!1 (format trame.single/1)']]
     [let raw [t_take data]]
-    [let root [xc_binding row]]
     [d_check_directory [v_p root] [v_words 'sources.bin lengths.bin input.trc']]
     [d_identical [v_raw [d_sub root 'sources.bin']] raw 'ordered original sources']
     [d_identical [v_raw [d_sub root 'lengths.bin']] lengths 'ordered original lengths']

@@ -143,3 +143,63 @@ coverage, independent verdict and release dispositions per revision.
 Only the independent owner may admit sources, reconstruct all generated
 paths and helpers, model uninitialized state, and issue a verdict. Do
 not send that owner producer internals or expected decisions.
+
+## Bounded stdin workloads
+
+The [stream plan](streams.trc) extends the same private group; it does
+not change the closed subject set. See the [complete service contract and example](../../progress/provisional/self-host/compiler-01/work/STREAM.md).
+Use the same fresh session and campaign dependencies. All versions
+remain experimental. No new installer, execution mode in the compiler,
+service export or protected target.
+
+* Each profile (50 Linux x64, 51 Linux ARM64, 52 Windows x64) has
+  three builds, fresh replays and C0 repeats: a two-module indexer,
+  a boundary program and a transfer loop. Build once per subject; run
+  20 exact workloads per profile. Keep the 12 members under
+  `cross/fold/products/LABEL`. Only these admitted files can be
+  runner inputs, never the deliberately damaged copies in `cross/changed`.
+* The separate `cross/streams.trc` receipt binds every product,
+  reference, case and workload. Use its own externally supplied SHA.
+  The reference reconstructs independent portable trials on original
+  modules. Within **one** workload, identical pure (state, symbol, mode)
+  calls with fresh identical bounds need only one trial; reconstruct
+  and check every ordered transition. The trace pin covers consecutive
+  40-byte rows of five little-endian u64 values (state, symbol, next
+  state, ticks, fault). On fault keep the prior state and first word.
+  A command or grant refusal can require zero callbacks, not a forged
+  trial. Model prefix consumption, partial writes and impossible
+  completions separately from the external effects. Do not infer the
+  actual kernel's segmentation, short write or any internal event
+  from the final bytes.
+* At L3 use the same pinned QEMU Linux models. L4 requires a matching
+  Linux VM/kernel or full-system guest as above, or the real Windows
+  x64 loader, ABI and explicit standard handles. For this PE no L3
+  emulator is selected. Require isolation, verified read-only payloads,
+  no ambient network or credentials, bounded grants and a fresh private
+  directory. Give exactly the argument tokens (excluding executable),
+  raw stdin bytes and grant in the reference named by the subject.
+  `full` supplies both streams, `unreadable` denies reading stdin and
+  `unwritable` denies writing stdout. No other I/O. Verify identities
+  before and after transfer and launch. Do not reinterpret a failed
+  launch or an output-limit kill as an expected refusal.
+* Individual `Cross` uses the same arguments but a stream target
+  selects only that receipt. The two outer records use
+  `trame.fold-runner/1` and `trame.fold-observations/1`. Retain the
+  closed runner fields with features `byte-fold/1`, outputBytes 11,
+  machine/engine from the stream plan, and for PE use
+  `windows-le64`, `x86-64-v1`, `windows-os` or `windows-hardware`.
+  Only the hardware isolation label may support physical qualification.
+  Each result row adds `argv` (array of strings), `stdin` (SHA-256 of
+  raw input), `grant` and `output` (lowercase hexadecimal raw stdout,
+  empty string if none). The numeric stdout and stderr byte counts
+  remain mandatory. Never use CRLF rewriting. A closed runner or
+  receipt cannot be relabeled as one with stream capabilities.
+* For a single recheck covering all available platform observations use
+  the exact same `CrossSet` arguments with `trame.cross-set/2`:
+  four closed rows in version 1 order, then 50 L3, 50 L4, 51 L3,
+  51 L4 and 52 L4. Nine separate non-reusable tickets, platform and
+  result pins plus both subjects pins. Reject omission, repetition,
+  changed grants, arguments or output, false time/status, semantic
+  substitutions, wrong loader and any mixed version. An incomplete
+  set is not a partial success; use individual invocations and report
+  missing rows explicitly. Version 1 remains closed-only.
