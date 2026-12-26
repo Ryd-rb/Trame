@@ -376,8 +376,10 @@ of one protocol. On an exact dependency match the driver can skip
 discovery but still reconstructs obligations and rechecks the proof and
 product. After a [source edit](../proofs/systems/README.md#proof-search-after-a-source-edit)
 it can rebind an unchanged derivation body or replace isolated literal
-bounds in a small proof. The new obligations, proof and product still
-require full checks. It never reuses a verdict. Opt-in [arithmetic check removal](../proofs/systems/README.md#checked-arithmetic-elision)
+bounds in a small proof. For a [changed scheduled job](../proofs/systems/README.md#proof-search-after-a-job-edit)
+it can rebind the body only if the fresh goals match exactly. The new
+obligations, proof and product still require full checks. It never reuses
+a verdict. Opt-in [arithmetic check removal](../proofs/systems/README.md#checked-arithmetic-elision)
 requires the original all-input proof and a separate transfer proof bound
 to both Windows packages. These are not general ownership or
 compiler-correctness proofs. Formal acceptance and the simultaneous

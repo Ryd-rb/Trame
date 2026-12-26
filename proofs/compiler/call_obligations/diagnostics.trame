@@ -1,0 +1,21 @@
+!s2 (name CallObligationsDiagnostics decls [
+ [fn p27_trace m [c:m] [
+  [let trace [r_refs c 3]] [putm trace 0 'arguments'] [let fields [r_alloc c 72]]
+  [for index 0 4 [[put64 fields [mul index 8] r_none]]]
+  [put64 fields 64 r_none] [putm trace 1 fields] [return trace]
+ ]]
+ [fn p27_mark v [trace:m stage:m] [[putm trace 0 stage] [putm trace 2 nil] [ret]]]
+ [fn p27_artifact v [trace:m role:m] [[putm trace 2 role] [ret]]]
+ [fn p27_position v [trace:m function block site word part] [
+  [let fields [getm trace 1]] [put64 fields 0 function] [put64 fields 8 block]
+  [put64 fields 16 site] [put64 fields 24 word] [put64 fields 64 part] [ret]
+ ]]
+ [fn p27_counts v [trace:m stats:m schemas] [
+  [let fields [getm trace 1]] [put64 fields 32 [get64 stats 0]]
+  [put64 fields 40 [get64 stats 8]] [put64 fields 48 [get64 stats 16]] [put64 fields 56 schemas] [ret]
+ ]]
+ [fn p27_diag_number v [c:m out:m value] [
+  [if [eq value r_none] [[r_buffer_byte c out 126]] [[r_buffer_nat c out value]]]
+  [ret]
+ ]]
+])

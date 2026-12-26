@@ -1,0 +1,32 @@
+!s2 (name CallObligationsCLICommon decls [
+ [fn p27_error_at u64 [c:m problem:m trace:m] [
+  [let m1 [r_m1_problem problem]] [let code 5] [let status 'unresolved']
+  [if m1 [[set code [get64 [getm problem 0] 0]]] [
+   [set code [r_exit c [get64 [getm problem 0] 0]]]
+  ]]
+  [if [eq code 4] [[set status 'rejected']]]
+  [let fields [getm trace 1]] [let offset r_none] [let part r_none]
+  [if [not m1] [[set offset [get64 [getm problem 0] 16]] [set part [get64 [getm problem 0] 8]]]]
+  [let out [r_buffer c 256 4194304]] [r_buffer_text c out '!1 (artifact ']
+  [if [eq [getm trace 2] nil] [[r_buffer_byte c out 126]] [[r_atom c out [getm trace 2]]]]
+  [r_buffer_text c out ' block ']
+  [p27_diag_number c out [get64 fields 8]] [r_buffer_text c out ' calls '] [r_buffer_nat c out [get64 fields 40]]
+  [r_buffer_text c out ' diagnostic_offset '] [p27_diag_number c out offset]
+  [r_buffer_text c out ' diagnostic_part '] [p27_diag_number c out part]
+  [r_buffer_text c out ' format trame.call-diagnostic/1 function '] [p27_diag_number c out [get64 fields 0]]
+  [r_buffer_text c out ' message '] [r_atom c out [getm problem 2]]
+  [r_buffer_text c out ' returns '] [r_buffer_nat c out [get64 fields 48]]
+  [r_buffer_text c out ' schemas '] [r_buffer_nat c out [get64 fields 56]]
+  [r_buffer_text c out ' site '] [p27_diag_number c out [get64 fields 16]]
+  [r_buffer_text c out ' sites '] [r_buffer_nat c out [get64 fields 32]]
+  [r_buffer_text c out ' source_part '] [p27_diag_number c out [get64 fields 64]]
+  [r_buffer_text c out ' stage '] [r_atom c out [getm trace 0]]
+  [r_buffer_text c out ' status '] [r_atom c out status]
+  [r_buffer_text c out ' target_word '] [p27_diag_number c out [get64 fields 24]] [r_buffer_byte c out 41]
+  [let bytes [r_buffer_finish c out]] [r_write_text c 2 bytes] [r_write_byte c 2 10] [drop bytes]
+  [if [ne [os_flush 2] 0] [[return 6]]] [return code]
+ ]]
+ [fn p27_error u64 [c:m problem:m] [
+  [let trace [p27_trace c]] [p27_mark trace 'unspecified'] [return [p27_error_at c problem trace]]
+ ]]
+])

@@ -56,14 +56,24 @@
   [if [either [gt offset size] [gt width [sub size offset]]] [[r_s_fault c 'bounds' allocation offset 'systems access outside allocation']]]
   [if [eq width 0] [[ret]]]
   [let end [add offset width]] [let covered offset] [let segments [getm object 3]] [let share [r_alloc c 24]]
-  [for index 0 [r_refvec_len segments] [
+  [let count [r_refvec_len segments]] [let first 0]
+  [if [both [ne offset 0] [gt count 1]] [
+   [let limit count]
+   [while [lt first limit] [
+    [let middle [add first [div [sub limit first] 2]]]
+    [if [le [get64 [getm [r_refvec_get c segments middle] 0] 8] offset] [[set first [add middle 1]]] [[set limit middle]]]
+   ]]
+  ]]
+  [for index first count [
    [let segment [r_refvec_get c segments index]] [let fields [getm segment 0]]
-   [if [both [gt [get64 fields 8] offset] [lt [get64 fields 0] end]] [
+   [if [ge [get64 fields 0] end] [[break]]]
+   [if [gt [get64 fields 8] offset] [
     [if [gt [get64 fields 0] covered] [[r_s_fault c 'grant' allocation covered 'systems permission partition has gap']]]
     [r_s_holder_read [getm segment 1] owner_kind owner share]
     [let whole [both [eq [get64 share 0] 1] [both [eq [get64 share 8] 0] [eq [get64 share 16] 0]]]]
     [if [either [r_w_zero [get64 share 0] [get64 share 8]] [both write [not whole]]] [[r_s_fault c 'grant' allocation offset 'systems access lacks exact byte shares']]]
     [set covered [r_max covered [r_min [get64 fields 8] end]]]
+    [if [eq covered end] [[break]]]
    ]]
   ]]
   [drop share] [if [ne covered end] [[r_s_fault c 'grant' allocation offset 'systems permission partition incomplete']]]

@@ -64,6 +64,8 @@ These programs check **application contracts**, not the compiler's own
   check. It compares all eleven members. On a cold build it asks the checker
   for the proof inputs and invokes search. After a source edit it can use
   [steps from a previous proof](#proof-search-after-a-source-edit).
+  A [different scheduled job](#proof-search-after-a-job-edit) can also
+  use the previous steps if its complete goals match.
   For fresh and reused candidates
   it runs the installed derivation kernel and requires fresh reconstruction
   and checking from the originals and complete package. It rechecks retained inputs,
@@ -121,6 +123,7 @@ math_tests handoff-job SPEC 0 255 0 NEW_JOB
 math_build systems/1 EXCHANGE SPEC KIT KITPIN HANDOFFPIN CANDIDATEPIN NEW_DIR NEW_JOB [OLD_DIR]
 math_tests handoff CASES KIT KITPIN BUILDPIN HANDOFFPIN CANDIDATEPIN NEW_DIR
 math_tests handoff-reject CASES KIT KITPIN BUILDPIN HANDOFFPIN CANDIDATEPIN NEW_DIR
+math_tests handoff-parallel CASES KIT KITPIN BUILDPIN HANDOFFPIN CANDIDATEPIN NEW_DIR
 ```
 
 Use a different nonexistent output directory each time. `CASES` is this
@@ -251,6 +254,28 @@ number of replaced leaves, not a verdict. The [edit regressions](edit_tests.tram
 also force a merge, split, changed tool, damaged binding, invalid deduction
 and newly reachable division by zero. This is proof discovery reuse, not
 incremental code generation or a claim about elapsed time.
+
+### Proof search after a job edit
+
+For `systems/1`, changing only the job in the dependency record always
+invalidates the old problem. The driver rebuilds the package and asks
+the independent checker to derive all obligations for the new caller,
+data and schedule. If the goal bytes match, it can bind the old proof
+body to the **new** problem instead of running `propose`. It never edits
+proof steps for this case. Both job references must match their respective
+bindings. Apart from those, only the scope, result, events, build record
+and manifest may differ in the problem. A change to source, contract,
+semantics, tools, installation or any other dependency prevents this hint.
+
+The new candidate is not a cache hit (`reusedProof -`).
+`logs/edit.trc` uses `trame.math-job-search/1` with the prior job digest
+instead of the prior source and zero replaced leaves. Kernel rejection
+blocks the build. Success still requires the independent original-bound
+check and full product replay. Tests cross the guarded store boundary,
+change the handoff schedule, broaden caller permissions and corrupt a
+proof. Run `handoff-parallel` separately: it compares simultaneous edits
+against clean builds, changes a live job during a build and retries from
+the interrupted directory.
 
 ### Proof writer limits
 

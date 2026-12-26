@@ -1,0 +1,126 @@
+!s2 (name TransferLogic decls [
+ [fn t_record_shape v [c:m out:m operands:m] [
+  [r_buffer_byte c out 91]
+  [for i 0 [div [len operands] 32] [
+   [if [ne i 0] [[r_buffer_byte c out 32]]]
+   [if [eq [get64 operands [mul i 32]] 2] [[r_buffer_text c out '[2]']] [
+    [t_record_operand c out operands [mul i 32]]
+   ]]
+  ]]
+  [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn t_var u64 [p:m depth] [[return [r_p_apply1 p 'v' [r_p_number p depth]]]]]
+ [fn t_n u64 [p:m n] [
+  [let text [t_nat [getm p 0] n]] [let out [r_p_apply1 p 'n' [r_p_text p text]]]
+  [drop text] [return out]
+ ]]
+ [fn t_w u64 [p:m low high] [
+  [let text [t_u128 [getm p 0] low high]]
+  [let out [r_p_apply2 p 'word' [r_p_number p 128] [r_p_text p text]]]
+  [drop text] [return out]
+ ]]
+ [fn t_map u64 [p:m] [
+  [return [r_p_apply2 p 'Map' [r_p_text p 'Nat'] [r_p_apply1 p 'Word' [r_p_number p 128]]]]
+ ]]
+ [fn t_value_term u64 [p:m operands:m index env] [
+  [let at [mul index 32]] [let local [get64 operands [add at 8]]]
+  [if [eq local r_none] [[return [t_w p [get64 operands [add at 16]] [get64 operands [add at 24]]]]]]
+  [return [r_p_apply2 p 'read' env [t_n p local]]]
+ ]]
+ [fn t_source_guard u64 [p:m pair:m env] [
+  [return [r_p_apply2 p 'eq' [t_value_term p [getm pair 1] 0 env] [t_w p 1 0]]]
+ ]]
+ [fn t_target_guard u64 [p:m pair:m env] [
+  [let zero [r_p_apply2 p 'eq' [t_value_term p [getm pair 2] 0 env] [t_w p 0 0]]]
+  [return [r_p_apply2 p 'imp' zero [r_p_bool p -]]]
+ ]]
+ [fn t_canonical_guard u64 [p:m pair:m env] [
+  [let value [t_value_term p [getm pair 1] 0 env]]
+  [return [r_p_apply2 p 'or' [r_p_apply2 p 'eq' value [t_w p 0 0]] [r_p_apply2 p 'eq' value [t_w p 1 0]]]]
+ ]]
+ [fn t_agree u64 [p:m source target] [
+  [if [r_p_equal p source target] [[return [r_p_bool p +]]]]
+  [return [r_p_apply2 p 'eq' source target]]
+ ]]
+ [fn t_payload u64 [p:m edge:m env] [
+  [let args [getm edge 1]] [let out [r_p_list p]] [r_p_push p out [r_p_text p 'tuple']]
+  [r_p_push p out [t_n p [div [len args] 32]]]
+  [for i 0 [div [len args] 32] [
+   [let code [get64 args [mul i 32]]]
+   [if [eq code 2] [[continue]]]
+   [let item [r_p_apply2 p 'tuple' [t_n p i] [t_n p code]]]
+   [r_p_push p item [t_value_term p args i env]] [r_p_push p out item]
+  ]]
+  [return out]
+ ]]
+ [fn t_payload_agree u64 [p:m pair:m ei source_env target_env] [
+  [let c [getm p 0]]
+  [let left [r_refvec_get c [getm pair 3] ei]] [let right [r_refvec_get c [getm pair 4] ei]]
+  [return [t_agree p [t_payload p left source_env] [t_payload p right target_env]]]
+ ]]
+ [fn t_goal_row v [p:m out:m id:m checked] [
+  [r_buffer_byte [getm p 0] out 91] [r_atom [getm p 0] out id] [r_buffer_byte [getm p 0] out 32]
+  [r_canonical_value [getm p 0] out [getm p 1] checked 0] [r_buffer_byte [getm p 0] out 93] [ret]
+ ]]
+ [fn t_goal v [p:m out:m id:m domains hypotheses conclusion] [
+  [let seq [r_p_list p]] [r_p_push p seq domains] [r_p_push p seq hypotheses] [r_p_push p seq conclusion]
+  [let checked [r_p_sequent p seq]] [let c [getm p 0]] [let cap [t_pool_row_cap out]]
+  [let row [r_buffer c [r_min 4096 cap] cap]] [let caught [r_refs c 1]]
+  [attempt [t_goal_row p row id checked] caught] [let error [getm caught 0]] [drop caught]
+  [if [ne error nil] [[t_diagnostic_buffer c 'goal-row' id 0 row] [raise error]]]
+  [let raw [r_buffer_finish c row]] [t_pool_append out raw id] [drop raw] [ret]
+ ]]
+ [fn t_main_goal v [c:m pair:m stem:m out:m] [
+  [let p [r_p_context c]] [let d [r_p_list p]] [let h [r_p_list p]]
+  [r_p_push p d [t_map p]] [r_p_push p d [t_map p]]
+  [let s [t_var p 1]] [let t [t_var p 0]] [r_p_push p h [r_p_apply2 p 'eq' s t]]
+  [let b [t_payload_agree p pair 0 s t]]
+  [if [eq [get64 [getm pair 0] 0] 5] [
+   [let sg [t_source_guard p pair s]] [let tg [t_target_guard p pair t]]
+   [r_p_push p h [t_canonical_guard p pair s]]
+   [let se [getm pair 3]] [let te [getm pair 4]]
+   [let sl [r_p_apply3 p 'ite' sg [t_n p [get64 [getm [r_refvec_get c se 0] 0] 0]] [t_n p [get64 [getm [r_refvec_get c se 1] 0] 0]]]]
+   [let tl [r_p_apply3 p 'ite' tg [t_n p [get64 [getm [r_refvec_get c te 0] 0] 0]] [t_n p [get64 [getm [r_refvec_get c te 1] 0] 0]]]]
+   [let yes [r_p_apply2 p 'imp' sg b]]
+   [let no [r_p_apply2 p 'imp' [r_p_apply2 p 'imp' sg [r_p_bool p -]] [t_payload_agree p pair 1 s t]]]
+   [set b [r_p_apply2 p 'and' [t_agree p sg tg] [r_p_apply2 p 'and' [t_agree p sl tl] [r_p_apply2 p 'and' yes no]]]]
+  ]]
+  [if [eq [get64 [getm pair 0] 0] 4] [
+   [let se [r_refvec_get c [getm pair 3] 0]] [let te [r_refvec_get c [getm pair 4] 0]]
+   [let destination [t_agree p [t_n p [get64 [getm se 0] 0]] [t_n p [get64 [getm te 0] 0]]]]
+   [set b [r_p_apply2 p 'and' destination b]]
+  ]]
+  [let id [r_concat c stem '.step']] [t_goal p out id d h b] [drop id] [r_p_drop p] [ret]
+ ]]
+ [fn t_nv_goal b [c:m pair:m stem:m out:m outcome] [
+  [let p [r_p_context c]] [let d [r_p_list p]] [r_p_push p d [t_map p]]
+  [let h [r_p_list p]] [let w [t_var p 1]] [let target [t_var p 0]]
+  [let guard [getm pair 1]] [let branch [eq [get64 [getm pair 0] 0] 5]]
+  [if branch [
+   [let local [get64 guard 8]]
+   [if [eq local r_none] [
+    [let actual [select [eq [get64 guard 16] 1] 0 1]]
+    [if [ne actual outcome] [[r_p_drop p] [return -]]]
+   ] [
+    [set w [r_p_apply3 p 'put' w [t_n p local] [t_w p [select [eq outcome 0] 1 0] 0]]]
+   ]]
+  ]]
+  [let b [r_p_apply2 p 'eq' w target]]
+  [if branch [
+   [let selected [r_p_apply2 p 'eq' [t_source_guard p pair w] [r_p_bool p [eq outcome 0]]]]
+   [set b [r_p_apply2 p 'and' b [r_p_apply2 p 'and' [t_canonical_guard p pair w] selected]]]
+  ]]
+  [set b [r_p_apply2 p 'some' [t_map p] b]]
+  [let suffix [select branch [select [eq outcome 0] '.nv-true' '.nv-false'] '.nv']]
+  [let id [r_concat c stem suffix]] [t_goal p out id d h b] [drop id] [r_p_drop p] [return +]
+ ]]
+ [fn t_schema_goals u64 [c:m pair:m digest:m goals:m] [
+  [let stem [r_concat c 'transfer.' digest]] [t_main_goal c pair stem goals]
+  [let count 1] [let yes [t_nv_goal c pair stem goals 0]]
+  [if yes [[set count [add count 1]]]]
+  [if [eq [get64 [getm pair 0] 0] 5] [
+   [let no [t_nv_goal c pair stem goals 1]] [if no [[set count [add count 1]]]]
+  ]]
+  [drop stem] [return count]
+ ]]
+])
