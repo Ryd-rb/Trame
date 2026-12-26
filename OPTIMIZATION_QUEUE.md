@@ -4,17 +4,17 @@
 
 ## In progress
 
-- **WebVM labels** — Size [per-call control storage](bootstrap/recovery/trame/web_vm_execute.trame) from [decoded nesting](bootstrap/recovery/trame/web_vm_decode.trame) plus the function label rather than always reserving 8 KiB. Check recursion and depth refusals.
+- **M2 x86 cut markers** — Avoid repeated 64 KiB clears in [`m2_lower`](progress/provisional/self-host/compiler-01/work/target.trame). Compare touched spans against packed bits; test stale cuts through guard, leaf and packed retries. Measure tape allocation separately.
 
 ## Awaiting integration
 
+- **WebVM labels** — Size [per-call control storage](bootstrap/recovery/trame/web_vm_execute.trame) from [decoded nesting](bootstrap/recovery/trame/web_vm_decode.trame) plus the function label rather than always reserving 8 KiB. Check recursion and depth refusals.
 - **UM-S permissions** — Find the first intersecting [permission segment](bootstrap/recovery/trame/systems_resources.trame) instead of scanning the entire sorted partition. Test gaps, exact shares, zero-width accesses and first-fault order.
 - **Wasm row metadata** — Share row, opcode and result count between [`wm_body` and `wm_lower`](progress/provisional/self-host/compiler-01/work/web_blocks.trame). Verify identical bytes, spans, terminators and result accounting.
 - **UM-S edge storage** — Reuse frame capacity in [`r_s_jump`](bootstrap/recovery/trame/systems_frames.trame) after staging the full tuple. Count allocations on loops; verify swaps, prefixes, type checks and resource limits.
 
 ## Ready
 
-- **M2 x86 cut markers** — Avoid repeated 64 KiB clears in [`m2_lower`](progress/provisional/self-host/compiler-01/work/target.trame). Compare touched spans against packed bits; test stale cuts through guard, leaf and packed retries. Measure tape allocation separately.
 - **UM-S stack retirement** — Index frame-owned allocations so [`r_s_finish_task`](bootstrap/recovery/trame/systems_frames.trame) need not visit unrelated objects. Preserve retirement order, escape checks, effects and early frees.
 - **Bootstrap symbol buckets** — Size [`host_NAMES`](bootstrap/host/start.trame) to the input instead of reserving 1 MiB unconditionally. Check collision chains, duplicate names, malformed inputs and deterministic bootstrap replay.
 
