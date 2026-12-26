@@ -111,6 +111,8 @@
  [fn r_sc_prove u64 [q:m domains hypotheses conclusion] [
   [let p [getm q 0]] [let c [getm p 0]] [let n [r_p_count p domains]]
   [if [gt n 32] [[return r_none]]]
+  [if [r_p_form p conclusion 'all' 3] [[return [ai_goal q domains hypotheses conclusion 0]]]]
+  [if [both [gt n 0] [r_p_scalar p [r_p_at p domains 0] 'Nat']] [[return [ai_goal q domains hypotheses conclusion 0]]]]
   [for i 0 n [[if [not [r_p_scalar p [r_p_at p domains i] 'Int']] [[return [ap_map q domains hypotheses conclusion]]]]]]
   [let bounds [ap_vector q [mul 2 n]]] [let which [r_alloc c [mul 16 n]]]
   [ap_bounds q hypotheses n bounds which]

@@ -1,0 +1,104 @@
+!s2 (name InductionReplay decls [
+ [fn li_result m [s:m fi n:m] [
+  [let e [getm [getm [getm s 3] fi] 1]] [let product [ao_mul s [getm e 1] n]] [let out [ao_add s [getm e 0] product -]] [drop product] [return out]
+ ]]
+ [fn li_refute v [s:m fi n:m ticks site actual:m reason:m] [
+  [if [ne [getm s 13] nil] [[ret]]] [let c [getm s 0]] [let record [r_refs c 4]] [let fields [r_alloc c 24]] [put64 fields 0 fi] [put64 fields 8 ticks] [put64 fields 16 site]
+  [putm record 0 fields] [putm record 1 [ao_copy s n]] [putm record 2 [select [eq actual nil] nil [ao_copy s actual]]] [putm record 3 [r_bytes_copy c reason 0 [len reason]]]
+  [putm s 13 record] [put64 [getm s 6] 32 1] [ret]
+ ]]
+ [fn li_admitted b [s:m n:m] [[let range [getm [getm s 15] 3]] [return [both [ao_le s [getm range 0] n] [ao_le s n [getm range 1]]]]]]
+ [fn li_expected_ticks m [s:m fi n:m] [
+  [let meta [getm [getm s 15] 0]] [let period [ao_small s [add [get64 meta 80] [get64 meta 88]]]] [let product [ao_mul s period n]] [drop period]
+  [let extra [add [get64 meta 72] [add [get64 meta 80] [get64 meta 96]]]]
+  [if [eq fi [get64 meta 8]] [[set extra [add extra [add 2 [get64 meta 112]]]]]]
+  [let offset [ao_small s extra]] [let out [ao_add s product offset -]] [drop offset] [drop product] [return out]
+ ]]
+ [fn li_case v [s:m fi n:m report:b] [
+  [let c [getm s 0]] [let program [getm s 2]] [let model [getm s 15]] [let meta [getm model 0]] [let loopfn [get64 meta 0]]
+  [let sink [r_event_sink c 0]] [let vm [r_vm_new program sink 65536]] [let arguments [r_alloc c [select [eq fi loopfn] 16 0]]]
+  [if [eq fi loopfn] [[r_p_residue [getm s 1] n [r_type_width [get64 meta 56]] arguments]]]
+  [r_vm_start vm fi arguments] [let state [getm vm 1]] [let actualn [ao_copy s n]] [let body 0] [let exits 0] [let stopped -]
+  [while [both [eq [get64 state 0] 0] [both [ne [get64 state 32] 0] [not stopped]]] [
+   [let frame [r_vm_frame vm]] [let frames [getm vm 4]] [let current [get64 frames frame]] [let f [r_function program current]]
+   [let blockid [get64 frames [add frame 8]]] [let block [r_block program f blockid]] [let pc [get64 frames [add frame 16]]]
+   [if [ge pc [r_refvec_len [getm block 3]]] [[r_vm_fault vm 1] [break]]]
+   [let ins [r_refvec_get c [getm block 3] pc]] [let im [getm ins 0]] [let op [get64 im r_ins_opcode]] [let word [get64 im r_ins_word]] [put64 state 48 word]
+   [if [eq [get64 state 8] [get64 state 24]] [[r_vm_fault vm 2] [break]]] [r_vm_observation vm ins 0]
+   [if [eq op 3] [
+    [if [not [r_vm_evaluate vm [getm ins 3] frame]] [[break]]]
+    [let type [get64 [getm f 4] 0]] [let value [ao_from_bits s [get64 [getm vm 3] 0] [get64 [getm vm 3] 8] type]]
+    [let expected [li_result s current [select [eq current loopfn] actualn n]]]
+    [if [not [ao_eq s value expected]] [[li_refute s fi n [get64 state 8] word value 'exact-result-contract'] [set stopped +]]]
+    [drop expected] [drop value] [if stopped [[break]]]
+    [let returned [r_vm_return vm frame f ins]] [if returned [[put8 [getm s 11] word [or [get8 [getm s 11] word] 1]]]] [continue]
+   ]]
+   [if [either [eq op 4] [eq op 5]] [
+    [let arm 0] [let flag 1]
+    [if [eq op 5] [
+     [if [not [r_vm_evaluate vm [getm ins 3] frame]] [[break]]]
+     [let low [get64 [getm vm 3] 0]] [let high [get64 [getm vm 3] 8]] [if [either [ne high 0] [gt low 1]] [[r_vm_fault vm 12] [break]]]
+     [set arm [select [eq low 0] 1 0]] [set flag [select [eq arm 0] 3 5]] [r_vm_observation vm ins [select [eq arm 0] 1 2]]
+     [if [both [eq current loopfn] [eq blockid [get64 meta 24]]] [[if [eq arm [get64 meta 48]] [[set body [add body 1]]] [[set exits [add exits 1]]]]]]
+    ]]
+    [let edge [r_refvec_get c [getm ins 4] arm]] [if [not [r_vm_jump vm frame f edge]] [[break]]] [r_vm_commit vm ins]
+    [put8 [getm s 11] word [or [get8 [getm s 11] word] flag]] [continue]
+   ]]
+   [if [eq op 33] [
+    [if [not [r_vm_evaluate vm [getm ins 3] frame]] [[break]]]
+    [let value [ao_from_bits s [get64 [getm vm 3] 0] [get64 [getm vm 3] 8] [get64 meta 56]]]
+    [drop actualn] [set actualn value]
+    [if [not [li_admitted s actualn]] [[li_refute s fi n [get64 state 8] word actualn 'actual-call-precondition'] [set stopped +] [break]]]
+   ]]
+   [let complete [r_vm_step vm frame ins]] [if complete [[put8 [getm s 11] word [or [get8 [getm s 11] word] 1]]]]
+  ]]
+  [let fault [get64 state 0]]
+  [if [either [eq fault 10] [either [eq fault 11] [eq fault 12]]] [[li_refute s fi n [get64 state 8] [get64 state 48] nil 'actual-original-arithmetic-fault']]]
+  [let successful [both [eq fault 0] [both [not stopped] [eq [get64 state 32] 0]]]]
+  [if successful [
+   [let expectedticks [li_expected_ticks s fi actualn]] [let actualticks [ao_small s [get64 state 8]]] [let iterations [ao_small s body]]
+   [if [not [both [ao_eq s expectedticks actualticks] [both [ao_eq s iterations actualn] [eq exits 1]]]] [[put64 [getm s 6] 40 1] [set successful -]]]
+   [drop expectedticks] [drop actualticks] [drop iterations]
+  ]]
+  [if [both [not successful] [eq [getm s 13] nil]] [[put64 [getm s 6] 40 1]]]
+  [if report [
+   [let out [getm s 18]] [r_buffer_text c out ' ['] [r_buffer_nat c out fi] [r_buffer_byte c out 32] [ao_z s out n]
+   [r_buffer_byte c out 32] [r_buffer_nat c out [get64 state 8]] [r_buffer_byte c out 32] [r_buffer_nat c out body] [r_buffer_byte c out 32] [r_buffer_nat c out exits]
+   [r_buffer_byte c out 32] [r_buffer_text c out [select successful 'complete' 'unresolved']] [r_buffer_byte c out 93]
+  ]]
+  [put64 [getm s 22] 0 [get64 state 8]] [put64 [getm s 22] 8 body] [put64 [getm s 22] 16 exits] [put64 [getm s 22] 24 [select successful 1 0]] [drop actualn] [drop arguments] [r_vm_drop vm] [r_event_drop sink] [ret]
+ ]]
+ [fn li_function_covered b [s:m fi] [
+  [let c [getm s 0]] [let f [r_function [getm s 2] fi]]
+  [for bi 0 [r_refvec_len [getm f 6]] [
+   [let instructions [getm [r_block [getm s 2] f bi] 3]]
+   [for ii 0 [r_refvec_len instructions] [
+    [let ins [r_refvec_get c instructions ii]] [let expected [select [eq [get64 [getm ins 0] r_ins_opcode] 5] 7 1]]
+    [if [ne [and [get8 [getm s 11] [get64 [getm ins 0] r_ins_word]] expected] expected] [[return -]]]
+   ]]
+  ]]
+  [return +]
+ ]]
+ [fn li_witnesses v [s:m] [
+  [let c [getm s 0]] [let program [getm s 2]] [let model [getm s 15]] [let meta [getm model 0]]
+  [putm s 11 [r_alloc c [div [len [getm program 8]] 8]]] [let values [r_refvec c 0 8]] [let range [getm model 3]]
+  [for i 0 3 [[let n [ao_small s i]] [if [li_admitted s n] [[r_refvec_push c values n]] [[drop n]]]]]
+  [for i 0 2 [[r_refvec_push c values [ao_copy s [getm range i]]]]]
+  [for i 0 [r_refvec_len values] [
+   [if [both [eq [getm s 13] nil] [either [ne [get64 [getm s 6] 24] 0] [not [li_function_covered s [get64 meta 0]]]]] [[li_case s [get64 meta 0] [r_refvec_get c values i] +]]]
+  ]]
+  [if [both [ne [get64 meta 8] r_none] [eq [getm s 13] nil]] [[li_case s [get64 meta 8] [getm model 5] +]]]
+  [for i 0 [r_refvec_len values] [[drop [r_refvec_get c values i]]]] [r_refvec_drop values]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]]
+   [for bi 0 [r_refvec_len [getm f 6]] [
+    [let instructions [getm [r_block program f bi] 3]]
+    [for ii 0 [r_refvec_len instructions] [
+     [let ins [r_refvec_get c instructions ii]] [let expected [select [eq [get64 [getm ins 0] r_ins_opcode] 5] 7 1]]
+     [if [ne [and [get8 [getm s 11] [get64 [getm ins 0] r_ins_word]] expected] expected] [[put64 [getm s 6] 40 1]]]
+    ]]
+   ]]
+  ]]
+  [ret]
+ ]]
+])

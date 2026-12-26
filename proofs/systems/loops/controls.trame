@@ -1,0 +1,73 @@
+!s2 (name InductionControls decls [
+ [const li_template '!s1 (name AffineLoop entry main decls [ [fn count [COUNTER] [ACC] count_contract [ [entry [[n COUNTER]] [] [enter go [loop [n [ACC \'INITIAL\']]]]] [loop [[k COUNTER] [a ACC]] [[guard [[p bool]] [lt] [[COUNTER \'0\'] k]]] [branch if p [body [k a]] [exit [a]]]] [body [[k COUNTER] [a ACC]] [ [boost [[b ACC]] [add] [a [ACC \'BOOST\']]] [settle [[next ACC]] [sub] [b [ACC \'DROP\']]] [down [[rest COUNTER]] [sub] [k [COUNTER \'1\']]] ] [again go [loop [rest next]]]] [exit [[r ACC]] [] [finish ret [r]]] ]] [fn main [] [u32] main_contract [ [start [] [[invoke [[r ACC]] [call count] [[COUNTER \'2\']]] [convert [[u u32]] [cast u32] [r]]] [done ret [u]]] ]] ])']
+ [fn li_replace m [c:m raw:m needle:m replacement:m] [
+  [r_need c [ne [len needle] 0] r_internal 0 0 'empty control substitution'] [let out [r_buffer c [len raw] ao_limit]] [let at 0]
+  [while [lt at [len raw]] [
+   [if [both [le [len needle] [sub [len raw] at]] [eq [compare raw at needle 0 [len needle]] [cast i64 0]]] [[r_buffer_text c out replacement] [set at [add at [len needle]]]] [[r_buffer_byte c out [get8 raw at]] [set at [add at 1]]]]
+  ]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn li_control_source m [c:m counter:m accumulator:m initial:m boost:m settle:m] [
+  [let a [li_replace c li_template 'COUNTER' counter]] [let b [li_replace c a 'ACC' accumulator]] [drop a]
+  [set a [li_replace c b 'INITIAL' initial]] [drop b] [set b [li_replace c a 'BOOST' boost]] [drop a]
+  [set a [li_replace c b 'DROP' settle]] [drop b] [return a]
+ ]]
+ [fn li_control_contract m [c:m ranges:m initial:m coefficient:m mainResult:m hint] [
+  [let out [r_buffer c 1024 4096]] [r_buffer_text c out '!1 (format trame.induction/1 functions [[count count_contract '] [r_buffer_text c out ranges]
+  [r_buffer_text c out ' [[linear '] [r_buffer_byte c out 39] [r_buffer_text c out initial] [r_buffer_byte c out 39] [r_buffer_text c out ' [[0 '] [r_buffer_byte c out 39] [r_buffer_text c out coefficient] [r_buffer_byte c out 39] [r_buffer_text c out ']]]] ']
+  [if [eq hint 0] [[r_buffer_byte c out 126]] [
+   [r_buffer_text c out '(header loop counter k accumulator a invariant [eq a [add [z '] [r_buffer_byte c out 39] [r_buffer_text c out initial] [r_buffer_byte c out 39]
+   [r_buffer_text c out '] [mul [z '] [r_buffer_byte c out 39] [r_buffer_text c out [select [eq hint 2] '9' coefficient]] [r_buffer_byte c out 39]
+   [r_buffer_text c out '] [sub [input 0] k]]]] rank '] [r_buffer_text c out [select [eq hint 3] 'a' 'k']] [r_buffer_byte c out 41]
+  ]]
+  [r_buffer_text c out '] [main main_contract [] [[linear '] [r_buffer_byte c out 39] [r_buffer_text c out mainResult] [r_buffer_byte c out 39] [r_buffer_text c out ' []]] ~]])'] [return [r_buffer_finish c out]]
+ ]]
+ [fn li_control v [c:m source:m contract:m expected] [
+  [let s [li_new c]] [li_decode s source contract] [let files [li_outputs s]]
+  [let actual [select [ne [getm s 13] nil] 7 [select [either [ne [get64 [getm s 6] 24] 0] [ne [get64 [getm s 6] 40] 0]] 5 0]]]
+  [r_need c [eq actual expected] r_internal 0 actual 'induction control: safe/refuted/unresolved classification mismatch'] [li_drop s files] [ret]
+ ]]
+ [fn li_refusal_work v [c:m source:m contract:m] [[let s [li_new c]] [li_decode s source contract] [let files [li_outputs s]] [li_drop s files] [ret]]]
+ [fn li_refusal v [c:m source:m contract:m expected] [
+  [let caught [r_refs c 1]] [attempt [li_refusal_work c source contract] caught]
+  [r_need c [both [ne [getm caught 0] nil] [eq [li_exit c [getm caught 0]] expected]] r_internal 0 0 'induction control: malformed/unsupported case was not refused correctly'] [drop caught] [ret]
+ ]]
+ [fn li_kernel_control v [c:m mode] [
+  [let s [r_refs c 1]] [putm s 0 c] [let goals '!1 [[natural-induction [[] [] [all Nat [le [z \'0\'] [toZ [v 0]]]]]]]' ]
+  [let out [r_buffer c 256 1024]] [r_buffer_text c out '!1 ['] [ao_artifact s out 'goals' goals] [r_buffer_byte c out 93] [let problem [r_buffer_finish c out]]
+  [let body '(nodes [ [eval [] [] [[] [] [le [z \'0\'] [toZ [n \'0\']]]]] [hyp [] [0] [[Nat] [[le [z \'0\'] [toZ [v 0]]]] [le [z \'0\'] [toZ [v 0]]]]] [lin [1] [\'1\' \'1\'] [[Nat] [[le [z \'0\'] [toZ [v 0]]]] [le [z \'0\'] [toZ [succ [v 0]]]]]] [ind [0 2] [] [[] [] [all Nat [le [z \'0\'] [toZ [v 0]]]]]] ] roots [[natural-induction 3]])']
+  [let changed nil] [if [eq mode 1] [[set changed [li_replace c body '[toZ [n \'0\']]' '[z \'-1\']']]]]
+  [if [eq mode 2] [[set changed [li_replace c body '[toZ [succ [v 0]]]' '[toZ [v 0]]']]]]
+  [let cert [r_buffer c 2048 8192]] [r_buffer_text c cert '!1 (format trame.derivation/1 problem '] [ao_artifact s cert 'problem' problem] [r_buffer_text c cert ' body ']
+  [r_buffer_text c cert [select [eq changed nil] body changed]] [r_buffer_byte c cert 41] [let raw [r_buffer_finish c cert]] [let caught [r_refs c 1]]
+  [let checked [attempt [r_verify_derivation c problem goals raw] caught]]
+  [r_need c [eq [eq [getm caught 0] nil] [eq mode 0]] r_internal 0 mode 'induction kernel control: true ind/base/successor rule handling differs']
+  [if [ne checked nil] [[r_derivation_drop checked] [ao_unique_derivation c raw] [li_induction_root c goals raw 0]]]
+  [if [ne [getm caught 0] nil] [[r_need c [eq [li_exit c [getm caught 0]] 4] r_internal 0 mode 'bad induction evidence was not invalid']]]
+  [drop caught] [drop changed] [drop raw] [drop problem] [drop s] [ret]
+ ]]
+ [fn li_grid v [c:m source:m contract:m] [
+  [let s [li_new c]] [li_decode s source contract] [li_analyze s] [let program [getm s 2]] [putm s 11 [r_alloc c [div [len [getm program 8]] 8]]]
+  [let fi [get64 [getm [getm s 15] 0] 0]]
+  [for n 0 256 [
+   [let value [ao_small s n]] [li_case s fi value -] [drop value] [let observed [getm s 22]]
+   [r_need c [both [eq [getm s 13] nil] [both [eq [get64 observed 0] [add [mul 6 n] 4]] [both [eq [get64 observed 8] n] [both [eq [get64 observed 16] 1] [eq [get64 observed 24] 1]]]]] r_internal 0 n 'exhaustive u8 original loop result/ticks/progress/exit differs from independent 3+2n,6n+4 reference']
+  ]]
+  [r_buffer_drop [getm s 4]] [r_buffer_drop [getm s 5]] [let files [r_refs c 3]] [li_drop s files] [ret]
+ ]]
+ [fn li_controls u64 [c:m] [
+  [let source [li_control_source c 'u8' 'u16' '3' '4' '2']] [let contract [li_control_contract c '[~]' '3' '2' '7' 0]]
+  [li_control c source contract 0] [li_grid c source contract]
+  [let hint [li_control_contract c '[~]' '3' '2' '7' 1]] [li_control c source hint 0] [drop hint]
+  [set hint [li_control_contract c '[~]' '3' '2' '7' 2]] [li_control c source hint 5] [drop hint]
+  [set hint [li_control_contract c '[~]' '3' '2' '7' 3]] [li_refusal c source hint 4] [drop hint]
+  [let edge [li_control_contract c '[[\'1\' \'2\']]' '3' '2' '7' 0]] [li_control c source edge 0] [drop edge]
+  [let wrong [li_control_contract c '[~]' '3' '3' '7' 0]] [li_control c source wrong 7] [drop wrong]
+  [let narrow [li_control_source c 'u8' 'u8' '251' '4' '2']] [let nr [li_control_contract c '[[\'0\' \'2\']]' '251' '2' '255' 0]] [li_control c narrow nr 7] [drop narrow] [drop nr]
+  [let negative [li_control_source c 'u8' 'i16' '5' '0' '1']] [let nc [li_control_contract c '[~]' '5' '-1' '3' 0]] [li_control c negative nc 0] [drop negative] [drop nc]
+  [let swapped [li_replace c source '[body [k a]] [exit [a]]' '[exit [a]] [body [k a]]']] [li_control c swapped contract 7] [drop swapped]
+  [let stride [li_replace c source '[k [u8 \'1\']]' '[k [u8 \'2\']]']] [li_refusal c stride contract 5] [drop stride]
+  [li_kernel_control c 0] [li_kernel_control c 1] [li_kernel_control c 2]
+  [drop source] [drop contract] [r_write_text c 1 '!1 (format trame.induction-controls/1 released ~ completed 14 exhaustiveInputs 256 status CHECKED)'] [return 0]
+ ]]
+])

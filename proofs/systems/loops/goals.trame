@@ -1,0 +1,177 @@
+!s2 (name InductionGoals decls [
+ [fn li_n v [s:m out:m has_t:b] [[r_buffer_text [getm s 0] out [select has_t '[toZ [v 1]]' '[toZ [v 0]]']] [ret]]]
+ [fn li_t v [s:m out:m next:b] [[r_buffer_text [getm s 0] out [select next '[toZ [succ [v 0]]]' '[toZ [v 0]]']] [ret]]]
+ [fn li_component v [s:m out:m kind has_t:b next:b] [
+  [let c [getm s 0]] [let model [getm s 15]] [let meta [getm model 0]]
+  [if [eq kind 0] [
+   [if has_t [[r_buffer_text c out '[sub '] [li_n s out +] [r_buffer_byte c out 32] [li_t s out next] [r_buffer_byte c out 93]] [[li_n s out -]]] [ret]
+  ]]
+  [if [eq kind 1] [
+   [if has_t [[r_buffer_text c out '[add '] [ao_z s out [getm model 1]] [r_buffer_text c out ' [mul '] [ao_z s out [getm model 2]] [r_buffer_byte c out 32] [li_t s out next] [r_buffer_text c out ']]']] [[r_buffer_text c out '[z \'0\']']]] [ret]
+  ]]
+  [if [either [eq kind 2] [eq kind 3]] [
+   [let initial [ao_small s [add [get64 meta 72] [select [eq kind 3] [add [get64 meta 80] [get64 meta 96]] 0]]]]
+   [let period [ao_small s [add [get64 meta 80] [get64 meta 88]]]]
+   [r_buffer_text c out '[add '] [ao_z s out initial] [r_buffer_text c out ' [mul '] [ao_z s out period] [r_buffer_byte c out 32] [li_t s out next] [r_buffer_text c out ']]'] [drop initial] [drop period] [ret]
+  ]]
+  [if [eq kind 4] [
+   [r_buffer_text c out '[add '] [ao_z s out [getm [getm model 4] 0]] [r_buffer_text c out ' [mul '] [ao_z s out [getm [getm model 4] 1]] [r_buffer_byte c out 32] [li_n s out has_t] [r_buffer_text c out ']]'] [ret]
+  ]]
+  [if [eq kind 6] [
+   [r_buffer_text c out '[add '] [ao_z s out [getm model 1]] [r_buffer_text c out ' [mul '] [ao_z s out [getm model 2]] [r_buffer_byte c out 32] [li_n s out has_t] [r_buffer_text c out ']]'] [ret]
+  ]]
+  [if [eq kind 7] [
+   [r_buffer_text c out '[add '] [ao_z s out [getm model 1]] [r_buffer_text c out ' [mul '] [ao_z s out [getm model 2]] [r_buffer_text c out ' [sub ']
+   [li_n s out has_t] [r_buffer_byte c out 32] [li_component s out 0 has_t next] [r_buffer_text c out ']]]'] [ret]
+  ]]
+  [r_buffer_text c out '[z \'0\']'] [ret]
+ ]]
+ [fn li_weight v [s:m out:m coefficient:m kind has_t:b next:b] [
+  [if [eq [r_big_used coefficient 0] 0] [[r_buffer_text [getm s 0] out '[z \'0\']'] [ret]]]
+  [let one [ao_small s 1]] [let unit [ao_eq s coefficient one]] [drop one]
+  [if unit [[li_component s out kind has_t next] [ret]]]
+  [r_buffer_text [getm s 0] out '[mul '] [ao_z s out coefficient] [r_buffer_byte [getm s 0] out 32] [li_component s out kind has_t next] [r_buffer_byte [getm s 0] out 93] [ret]
+ ]]
+ [fn li_expression v [s:m out:m e:m phase has_t:b next:b] [
+  [let c [getm s 0]] [r_buffer_text c out '[add [add '] [li_weight s out [getm e 0] 0 has_t next] [r_buffer_byte c out 32]
+  [li_weight s out [getm e 1] [select [eq phase 0] 5 1] has_t next] [r_buffer_text c out '] '] [ao_z s out [getm e 2]] [r_buffer_byte c out 93] [ret]
+ ]]
+ [fn li_piece m [s:m] [[return [r_buffer [getm s 0] 256 32768]]]]
+ [fn li_push v [s:m pieces:m out:m] [[r_refvec_push [getm s 0] pieces [r_buffer_finish [getm s 0] out]] [ret]]]
+ [fn li_and v [s:m out:m pieces:m] [
+  [let c [getm s 0]] [let n [r_refvec_len pieces]] [if [eq n 0] [[r_buffer_byte c out 43] [ret]]]
+  [for i 0 n [[if [gt i 0] [[r_buffer_byte c out 32]]] [if [lt [add i 1] n] [[r_buffer_text c out '[and ']]] [r_buffer_text c out [r_refvec_get c pieces i]]]]
+  [for i 1 n [[r_buffer_byte c out 93]]] [ret]
+ ]]
+ [fn li_pieces_drop v [s:m pieces:m] [[for i 0 [r_refvec_len pieces] [[drop [r_refvec_get [getm s 0] pieces i]]]] [r_refvec_drop pieces] [ret]]]
+ [fn li_bound_piece v [s:m pieces:m kind value:m lower:b has_t:b] [
+  [let c [getm s 0]] [let out [li_piece s]] [r_buffer_text c out '[le ']
+  [if lower [[ao_z s out value] [r_buffer_byte c out 32] [li_component s out kind has_t -]] [[li_component s out kind has_t -] [r_buffer_byte c out 32] [ao_z s out value]]]
+  [r_buffer_byte c out 93] [li_push s pieces out] [ret]
+ ]]
+ [fn li_fit_record v [s:m pieces:m record:m has_t:b] [
+  [let c [getm s 0]] [let fields [getm record 0]] [let type [get64 fields 24]] [let lower [ao_bound s type -]] [let upper [ao_bound s type +]]
+  [for side 0 2 [
+   [let out [li_piece s]] [r_buffer_text c out '[le ']
+   [if [eq side 0] [[ao_z s out lower] [r_buffer_byte c out 32] [li_expression s out [getm record 1] [get64 fields 0] has_t -]] [[li_expression s out [getm record 1] [get64 fields 0] has_t -] [r_buffer_byte c out 32] [ao_z s out upper]]]
+   [r_buffer_byte c out 93] [li_push s pieces out]
+  ]]
+  [drop lower] [drop upper] [ret]
+ ]]
+ [fn li_body_pieces m [s:m] [
+  [let c [getm s 0]] [let model [getm s 15]] [let meta [getm model 0]] [let pieces [r_refvec c 0 64]] [let out [li_piece s]]
+  [if [eq [get64 meta 104] 1] [[r_buffer_text c out '[lt [z \'0\'] '] [li_component s out 0 + -]] [[r_buffer_text c out '[le '] [li_component s out 0 + -] [r_buffer_text c out ' [z \'0\']']]]
+  [r_buffer_byte c out 93] [li_push s pieces out]
+  [let records [getm model 7]] [for i 0 [r_refvec_len records] [[let record [r_refvec_get c records i]] [if [eq [get64 [getm record 0] 0] 1] [[li_fit_record s pieces record +]]]]]
+  [for which 0 2 [[for side 0 2 [
+   [let item [li_piece s]] [r_buffer_text c item '[le ']
+   [if [eq side 0] [[li_expression s item [getm model [add which 10]] 1 + -] [r_buffer_byte c item 32] [li_component s item which + +]] [[li_component s item which + +] [r_buffer_byte c item 32] [li_expression s item [getm model [add which 10]] 1 + -]]]
+   [r_buffer_byte c item 93] [li_push s pieces item]
+  ]]]]
+  [set out [li_piece s]] [r_buffer_text c out '[lt '] [li_component s out 0 + +] [r_buffer_byte c out 32] [li_component s out 0 + -] [r_buffer_byte c out 93] [li_push s pieces out]
+  [set out [li_piece s]] [r_buffer_text c out '[le [z \'0\'] '] [li_component s out 0 + +] [r_buffer_byte c out 93] [li_push s pieces out]
+  [set out [li_piece s]] [r_buffer_text c out '[le '] [li_t s out +] [r_buffer_byte c out 32] [li_n s out +] [r_buffer_byte c out 93] [li_push s pieces out]
+  [return pieces]
+ ]]
+ [fn li_exit_pieces m [s:m] [
+  [let c [getm s 0]] [let model [getm s 15]] [let meta [getm model 0]] [let pieces [r_refvec c 0 16]] [let out [li_piece s]]
+  [if [eq [get64 meta 104] 1] [[r_buffer_text c out '[le '] [li_component s out 0 + -] [r_buffer_text c out ' [z \'0\']']] [[r_buffer_text c out '[lt [z \'0\'] '] [li_component s out 0 + -]]]
+  [r_buffer_byte c out 93] [li_push s pieces out]
+  [for side 0 2 [
+   [set out [li_piece s]] [r_buffer_text c out '[le ']
+   [li_component s out [select [eq side 0] 1 4] + -] [r_buffer_byte c out 32] [li_component s out [select [eq side 0] 4 1] + -]
+   [r_buffer_byte c out 93] [li_push s pieces out]
+  ]]
+  [return pieces]
+ ]]
+ [fn li_predicate v [s:m out:m] [
+  [let c [getm s 0]] [let model [getm s 15]] [let meta [getm model 0]] [let pieces [r_refvec c 0 16]]
+  [let zero [ao_small s 0]] [let countermax [ao_bound s [get64 meta 56] +]] [let accmin [ao_bound s [get64 meta 64] -]] [let accmax [ao_bound s [get64 meta 64] +]] [let clockmax [ao_bound s 6 +]]
+  [li_bound_piece s pieces 0 zero + +] [li_bound_piece s pieces 0 countermax - +] [li_bound_piece s pieces 1 accmin + +] [li_bound_piece s pieces 1 accmax - +]
+  [li_bound_piece s pieces 2 zero + +] [li_bound_piece s pieces 3 clockmax - +]
+  [for side 0 2 [
+   [let equality [li_piece s]] [r_buffer_text c equality '[le ']
+   [li_component s equality [select [eq side 0] 1 7] + -] [r_buffer_byte c equality 32] [li_component s equality [select [eq side 0] 7 1] + -]
+   [r_buffer_byte c equality 93] [li_push s pieces equality]
+  ]]
+  [let body [li_body_pieces s]] [let exit [li_exit_pieces s]] [let item [li_piece s]]
+  [r_buffer_text c item '[imp [lt '] [li_t s item -] [r_buffer_byte c item 32] [li_n s item +] [r_buffer_text c item '] '] [li_and s item body] [r_buffer_byte c item 93] [li_push s pieces item]
+  [set item [li_piece s]] [r_buffer_text c item '[imp [le '] [li_n s item +] [r_buffer_byte c item 32] [li_t s item -] [r_buffer_text c item '] '] [li_and s item exit] [r_buffer_byte c item 93] [li_push s pieces item]
+  [r_buffer_text c out '[and [le [z \'0\'] '] [li_t s out -] [r_buffer_text c out '] [imp [le '] [li_t s out -] [r_buffer_byte c out 32] [li_n s out +] [r_buffer_text c out '] ']
+  [li_and s out pieces] [r_buffer_text c out ']]']
+  [li_pieces_drop s pieces] [li_pieces_drop s body] [li_pieces_drop s exit] [drop zero] [drop countermax] [drop accmin] [drop accmax] [drop clockmax] [ret]
+ ]]
+ [fn li_context v [s:m out:m] [
+  [let c [getm s 0]] [let range [getm [getm s 15] 3]]
+  [r_buffer_text c out '[[Nat] [[le '] [ao_z s out [getm range 0]] [r_buffer_text c out ' [toZ [v 0]]] [le [toZ [v 0]] '] [ao_z s out [getm range 1]] [r_buffer_text c out ']] '] [ret]
+ ]]
+ [fn li_initial_goal v [s:m] [
+  [let c [getm s 0]] [let model [getm s 15]] [let pieces [r_refvec c 0 32]] [let records [getm model 7]]
+  [for i 0 [r_refvec_len records] [[let record [r_refvec_get c records i]] [if [eq [get64 [getm record 0] 0] 0] [[li_fit_record s pieces record -]]]]]
+  [for which 0 2 [
+   [for side 0 2 [
+    [let item [li_piece s]] [r_buffer_text c item '[le ']
+    [if [eq side 0] [
+     [li_expression s item [getm model [add which 8]] 0 - -] [r_buffer_byte c item 32]
+     [if [eq which 0] [[li_n s item -]] [[ao_z s item [getm model 1]]]]
+    ] [
+     [if [eq which 0] [[li_n s item -]] [[ao_z s item [getm model 1]]]] [r_buffer_byte c item 32]
+     [li_expression s item [getm model [add which 8]] 0 - -]
+    ]] [r_buffer_byte c item 93] [li_push s pieces item]
+   ]]
+  ]]
+  [ao_goal_begin s 'induction-source-initialization'] [li_context s [getm s 4]] [li_and s [getm s 4] pieces] [r_buffer_byte c [getm s 4] 93] [ao_goal_end s] [li_pieces_drop s pieces] [ret]
+ ]]
+ [fn li_evaluate m [s:m e:m counter:m accumulator:m] [
+  [let a [ao_mul s [getm e 0] counter]] [let b [ao_mul s [getm e 1] accumulator]] [let sum [ao_add s a b -]] [let out [ao_add s sum [getm e 2] -]] [drop a] [drop b] [drop sum] [return out]
+ ]]
+ [fn li_value_fits v [s:m value:m type] [
+  [let lower [ao_bound s type -]] [let upper [ao_bound s type +]]
+  [if [not [both [ao_le s lower value] [ao_le s value upper]]] [[put64 [getm s 6] 24 1]]] [drop lower] [drop upper] [ret]
+ ]]
+ [fn li_predict v [s:m] [
+  [let c [getm s 0]] [let model [getm s 15]] [let meta [getm model 0]] [let range [getm model 3]] [let zero [ao_small s 0]] [let one [ao_small s 1]] [let records [getm model 7]]
+  [for ri 0 [r_refvec_len records] [
+   [let record [r_refvec_get c records ri]] [let fields [getm record 0]] [let phase [get64 fields 0]]
+   [for endpoint 0 2 [
+    [let n [ao_copy s [getm range endpoint]]]
+    [if [both [eq phase 1] [not [ao_le s one n]]] [[drop n] [set n [ao_small s 1]]]]
+    [if [ao_le s n [getm range 1]] [
+     [for tail 0 [select [eq phase 0] 1 2] [
+      [let t [ao_small s 0]] [if [eq tail 1] [[drop t] [set t [ao_add s n one +]]]]
+      [let k [ao_add s n t +]] [let ct [ao_mul s [getm model 2] t]] [let a [ao_add s [getm model 1] ct -]] [drop ct]
+      [let value [li_evaluate s [getm record 1] [select [eq phase 0] n k] [select [eq phase 0] zero a]]]
+      [li_value_fits s value [get64 fields 24]] [drop value] [drop t] [drop k] [drop a]
+     ]]
+    ]]
+    [drop n]
+   ]]
+  ]]
+  [for endpoint 0 2 [
+   [let n [getm range endpoint]] [let product [ao_mul s [getm model 2] n]] [let actual [ao_add s [getm model 1] product -]] [drop product] [li_value_fits s actual [get64 meta 64]]
+   [let predicted [ao_mul s [getm [getm model 4] 1] n]] [let expected [ao_add s [getm [getm model 4] 0] predicted -]] [drop predicted]
+   [if [not [ao_eq s actual expected]] [[put64 [getm s 6] 24 1]]] [drop actual] [drop expected]
+  ]]
+  [let period [ao_small s [add [get64 meta 80] [get64 meta 88]]]] [let count [ao_mul s period [getm range 1]]] [drop period]
+  [let constant [ao_small s [add [get64 meta 72] [add [get64 meta 80] [get64 meta 96]]]]] [let ticks [ao_add s count constant -]] [li_value_fits s ticks 6] [drop count] [drop constant] [drop ticks]
+  [drop zero] [drop one] [ret]
+ ]]
+ [fn li_goals v [s:m] [
+  [let c [getm s 0]] [let model [getm s 15]] [let meta [getm model 0]] [let loc [getm s 8]] [put64 loc 0 [get64 meta 0]] [put64 loc 8 [get64 meta 24]]
+  [li_predict s] [let range [getm model 3]] [ao_order_goal s [getm range 0] [getm range 1] - 'induction-nonempty-input']
+  [li_initial_goal s]
+  [ao_goal_begin s 'induction-all-source-prefixes'] [li_context s [getm s 4]] [r_buffer_text c [getm s 4] '[all Nat '] [li_predicate s [getm s 4]] [r_buffer_text c [getm s 4] ']]'] [ao_goal_end s]
+  [ao_goal_begin s 'induction-exact-exit-result'] [li_context s [getm s 4]] [r_buffer_text c [getm s 4] '[and [le ']
+  [li_component s [getm s 4] 6 - -] [r_buffer_byte c [getm s 4] 32] [li_component s [getm s 4] 4 - -] [r_buffer_text c [getm s 4] '] [le ']
+  [li_component s [getm s 4] 4 - -] [r_buffer_byte c [getm s 4] 32] [li_component s [getm s 4] 6 - -] [r_buffer_text c [getm s 4] ']]]'] [ao_goal_end s]
+  [if [eq [get64 meta 120] 2] [[ao_goal_begin s 'induction-unproved-hint'] [r_buffer_text c [getm s 4] '[[] [] -]'] [ao_goal_end s]]]
+  [if [ne [get64 meta 8] r_none] [
+   [put64 loc 0 [get64 meta 8]] [put64 loc 8 0]
+   [let arg [ao_range s [get64 meta 56] [ao_copy s [getm model 5]] [ao_copy s [getm model 5]]]] [ao_enclose s arg range 'induction-caller-precondition'] [ao_drop arg]
+   [let returned [ao_range s 5 [ao_copy s [getm model 13]] [ao_copy s [getm model 13]]]] [let u32 [ao_full s 5]] [ao_enclose s returned u32 'induction-console-u32-fit'] [ao_drop u32]
+   [let total [li_expected_ticks s [get64 meta 8] [getm model 5]]] [let clockmax [ao_bound s 6 +]] [ao_order_goal s total clockmax - 'induction-console-clock-bound'] [drop total] [drop clockmax]
+   [let expected [ao_range s 5 [ao_copy s [getm model 6]] [ao_copy s [getm model 6]]]] [ao_enclose s returned expected 'induction-console-exact-result'] [ao_drop returned] [ao_drop expected]
+  ]]
+  [ret]
+ ]]
+])
