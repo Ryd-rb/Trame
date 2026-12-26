@@ -785,14 +785,195 @@
   [r_write_text c 1 'outcomes exclude faulting calls, missing outcomes are not waived; development controls, not proof or release approval\n']
   [drop input] [drop source] [drop expected] [r_l_drop views] [r_l_drop bytes] [r_l_drop search] [r_l_drop reduce] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
  ]]
+ [fn r_library_arithmetic_zero v [wide:m] [[put64 wide 0 0] [put64 wide 8 0] [ret]]]
+ [fn r_library_arithmetic_set v [wide:m value] [[put64 wide 0 value] [put64 wide 8 0] [ret]]]
+ [fn r_library_arithmetic_zero_q b [wide:m] [[return [both [eq [get64 wide 0] 0] [eq [get64 wide 8] 0]]]]]
+ [fn r_library_arithmetic_order u64 [a:m b:m] [
+  [if [ne [get64 a 8] [get64 b 8]] [[return [select [lt [get64 a 8] [get64 b 8]] r_none 1]]]]
+  [return [select [eq [get64 a 0] [get64 b 0]] 0 [select [lt [get64 a 0] [get64 b 0]] r_none 1]]]
+ ]]
+ [fn r_library_arithmetic_product v [out:m a b] [
+  [r_library_arithmetic_zero out]
+  [for i 0 8 [
+   [let carry 0] [let av [and [lsr a [mul i 8]] 255]]
+   [for j 0 8 [[let total [add [add [get8 out [add i j]] [mul av [and [lsr b [mul j 8]] 255]]] carry]] [put8 out [add i j] [rem total 256]] [set carry [div total 256]]]]
+   [put8 out [add i 8] carry]
+  ]] [ret]
+ ]]
+ [fn r_library_arithmetic_add v [wide:m value] [
+  [let old [get64 wide 0]] [let low [addw old value]] [put64 wide 0 low] [put64 wide 8 [add [get64 wide 8] [select [lt low old] 1 0]]] [ret]
+ ]]
+ [fn r_library_arithmetic_divide v [num:m den:m quotient:m remainder:m] [
+  [r_library_arithmetic_zero quotient] [r_library_arithmetic_zero remainder] [let bit 128]
+  [while [gt bit 0] [
+   [set bit [sub bit 1]] [let half [select [ge bit 64] 8 0]] [let shift [rem bit 64]] [let low [get64 remainder 0]]
+   [put64 remainder 0 [or [addw low low] [and [lsr [get64 num half] shift] 1]]] [put64 remainder 8 [or [mulw [get64 remainder 8] 2] [lsr low 63]]]
+   [if [ne [r_library_arithmetic_order remainder den] r_none] [
+    [let borrow [lt [get64 remainder 0] [get64 den 0]]] [put64 remainder 0 [subw [get64 remainder 0] [get64 den 0]]]
+    [put64 remainder 8 [subw [subw [get64 remainder 8] [get64 den 8]] [select borrow 1 0]]] [put64 quotient half [or [get64 quotient half] [shl 1 shift]]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_library_arithmetic_model_controls v [c:m work:m] [
+  [let p [getm work 0]] [let d [getm work 1]] [let q [getm work 2]] [let r [getm work 3]]
+  [r_library_arithmetic_product p r_none r_none] [r_need c [both [eq [get64 p 0] 1] [eq [get64 p 8] [sub r_none 1]]] r_internal 0 0 'independent base-256 product identity failed']
+  [r_library_arithmetic_add p r_none] [r_library_arithmetic_add p r_none] [r_library_arithmetic_set d r_none] [r_library_arithmetic_divide p d q r]
+  [r_need c [both [both [eq [get64 p 0] r_none] [eq [get64 p 8] r_none]] [both [both [eq [get64 q 0] 1] [eq [get64 q 8] 1]] [r_library_arithmetic_zero_q r]]] r_internal 0 0 'independent 128-bit carry/division identity failed']
+  [put64 d 0 0] [put64 d 8 1] [r_library_arithmetic_divide p d q r]
+  [r_need c [both [both [eq [get64 q 0] r_none] [eq [get64 q 8] 0]] [both [eq [get64 r 0] r_none] [eq [get64 r 8] 0]]] r_internal 0 0 'independent wide-divisor identity failed'] [ret]
+ ]]
+ [fn r_library_arithmetic_mul_div v [s:m a b d work:m] [
+  [let p [getm work 0]] [let den [getm work 1]] [let q [getm work 2]] [let r [getm work 3]] [let ok [ne d 0]]
+  [r_library_arithmetic_product p a b] [r_library_arithmetic_zero q] [r_library_arithmetic_zero r]
+  [if ok [[r_library_arithmetic_set den d] [r_library_arithmetic_divide p den q r] [set ok [eq [get64 q 8] 0]]]]
+  [r_l_in s 'mul_div_rem' 'uuu' a b d 0 0 0 0 0] [r_library_range_expect s 'uub' [select ok [get64 q 0] 0] [select ok [get64 r 0] 0] [r_l_b ok] nil 0 0 0] [ret]
+ ]]
+ [fn r_library_arithmetic_word_case v [s:m a b c d work:m] [
+  [let p [getm work 0]]
+  [for carry 0 2 [
+   [r_library_arithmetic_set p a] [r_library_arithmetic_add p b] [r_library_arithmetic_add p carry]
+   [r_l_in s 'carrying_add' 'uub' a b carry 0 0 0 0 0] [r_library_range_expect s 'ub' [get64 p 0] [get64 p 8] 0 nil 0 0 0]
+   [let borrow [either [lt a b] [both [eq a b] [ne carry 0]]]] [r_l_in s 'borrowing_sub' 'uub' a b carry 0 0 0 0 0] [r_library_range_expect s 'ub' [subw [subw a b] carry] [r_l_b borrow] 0 nil 0 0 0]
+  ]]
+  [r_library_arithmetic_product p a b] [r_l_in s 'widening_mul' 'uu' a b 0 0 0 0 0 0] [r_library_range_expect s 'uu' [get64 p 0] [get64 p 8] 0 nil 0 0 0]
+  [r_library_arithmetic_add p c] [r_library_arithmetic_add p d] [r_l_in s 'carrying_mul_add' 'uuuu' a b c d 0 0 0 0] [r_library_range_expect s 'uu' [get64 p 0] [get64 p 8] 0 nil 0 0 0]
+  [r_library_arithmetic_mul_div s a b d work] [ret]
+ ]]
+ [fn r_library_arithmetic_word v [s:m edges:m work:m] [
+  [for a 0 17 [[for b 0 17 [[r_library_arithmetic_word_case s a b [rem [add [mul a 3] b] 17] [rem [add a [mul b 2]] 17] work]]]]]
+  [for ai 0 16 [[for bi 0 16 [
+   [let a [r_l_at edges ai]] [let b [r_l_at edges bi]] [r_library_arithmetic_word_case s a b [r_l_at edges [rem [add ai bi] 16]] [r_l_at edges [rem [add [mul ai 3] bi] 16]] work]
+   [r_library_arithmetic_mul_div s a b 0 work] [r_library_arithmetic_mul_div s a b 1 work] [r_library_arithmetic_mul_div s a b 2 work] [r_library_arithmetic_mul_div s a b a work] [r_library_arithmetic_mul_div s a b b work] [r_library_arithmetic_mul_div s a b r_none work]
+  ]]]]
+  [r_library_arithmetic_word_case s r_none r_none r_none r_none work]
+  [let seed 317]
+  [for at 0 100 [[set seed [r_l_rng seed 1442695040888963407]] [let a seed] [set seed [r_l_rng seed 1442695040888963407]] [let b seed] [set seed [r_l_rng seed 1442695040888963407]] [let c seed] [set seed [r_l_rng seed 1442695040888963407]] [r_library_arithmetic_word_case s a b c seed work]]]
+  [ret]
+ ]]
+ [fn r_library_arithmetic_division_case v [s:m a b] [
+  [let av [bits i64 a]] [let bv [bits i64 b]] [let ok [both [ne b 0] [not [both [eq a 9223372036854775808] [eq b r_none]]]]]
+  [for mode 0 3 [
+   [let q [cast i64 0]] [let r [cast i64 0]]
+   [if ok [
+    [set q [div av bv]] [set r [rem av bv]]
+    [if [ne r [cast i64 0]] [
+     [let negative [ne [lt av [cast i64 0]] [lt bv [cast i64 0]]]]
+     [if [both [eq mode 0] negative] [[set q [sub q [cast i64 1]]] [set r [add r bv]]]]
+     [if [both [eq mode 1] [not negative]] [[set q [add q [cast i64 1]]] [set r [sub r bv]]]]
+     [if [both [eq mode 2] [lt r [cast i64 0]]] [[if [gt bv [cast i64 0]] [[set q [sub q [cast i64 1]]] [set r [add r bv]]] [[set q [add q [cast i64 1]]] [set r [sub r bv]]]]]]
+    ]]
+   ]]
+   [r_l_in s [select [eq mode 0] 'floor_div_rem' [select [eq mode 1] 'ceil_div_rem' 'euclidean_div_rem']] 'ii' a b 0 0 0 0 0 0]
+   [r_library_range_expect s 'iib' [bits u64 q] [bits u64 r] [r_l_b ok] nil 0 0 0]
+  ]] [ret]
+ ]]
+ [fn r_library_arithmetic_division v [s:m] [
+  [for a 0 25 [[for b 0 25 [[r_library_arithmetic_division_case s [subw a 12] [subw b 12]]]]]]
+  [let edges [r_l_list [getm [getm s 0] 0] '!1 [9223372036854775808 9223372036854775809 18446744069414584320 18446744073709551613 18446744073709551614 18446744073709551615 0 1 2 3 4294967296 9223372036854775806 9223372036854775807]']]
+  [for a 0 13 [[for b 0 13 [[r_library_arithmetic_division_case s [r_l_at edges a] [r_l_at edges b]]]]]] [drop edges] [ret]
+ ]]
+ [fn r_library_arithmetic_permutations v [s:m n k] [
+  [let value 1] [let ok +]
+  [if [gt k n] [[set value 0]] [
+   [if [ge k 21] [[set ok -] [set value 0]] [
+    [for i 0 k [[let factor [sub n i]] [if [gt value [div r_none factor]] [[set value 0] [set ok -] [break]]] [set value [mul value factor]]]]
+   ]]
+  ]]
+  [r_l_in s 'permutations' 'uu' n k 0 0 0 0 0 0] [r_library_range_expect s 'ub' value [r_l_b ok] 0 nil 0 0 0] [ret]
+ ]]
+ [fn r_library_arithmetic_binomial v [s:m n k work:m] [
+  [let value 1] [let ok +]
+  [if [gt k n] [[set value 0]] [
+   [let width [r_min k [sub n k]]]
+   [if [ge width 64] [[set value 0] [set ok -]] [
+    [for i 1 [add width 1] [
+     [r_library_arithmetic_product [getm work 0] value [add [sub n i] 1]] [r_library_arithmetic_set [getm work 1] i] [r_library_arithmetic_divide [getm work 0] [getm work 1] [getm work 2] [getm work 3]]
+     [if [ne [get64 [getm work 2] 8] 0] [[set value 0] [set ok -] [break]]] [set value [get64 [getm work 2] 0]]
+    ]]
+   ]]
+  ]]
+  [r_l_in s 'binomial' 'uu' n k 0 0 0 0 0 0] [r_library_range_expect s 'ub' value [r_l_b ok] 0 nil 0 0 0] [ret]
+ ]]
+ [fn r_library_arithmetic_combinatorics v [s:m work:m] [
+  [let c [getm [getm s 0] 0]] [let row [r_alloc c 664]] [let overflow [r_alloc c 83]] [put64 row 0 1]
+  [for n 0 81 [
+   [let k n]
+   [while [gt k 0] [
+    [let a [get64 row [mul k 8]]] [let b [get64 row [mul [sub k 1] 8]]] [let bad [either [either [ne [get8 overflow k] 0] [ne [get8 overflow [sub k 1]] 0]] [gt a [sub r_none b]]]]
+    [put8 overflow k [r_l_b bad]] [put64 row [mul k 8] [select bad 0 [add a b]]] [set k [sub k 1]]
+   ]]
+   [for count 0 [add n 3] [
+    [r_l_in s 'binomial' 'uu' n count 0 0 0 0 0 0] [r_library_range_expect s 'ub' [select [gt count n] 0 [get64 row [mul count 8]]] [select [gt count n] 1 [select [eq [get8 overflow count] 0] 1 0]] 0 nil 0 0 0]
+    [r_library_arithmetic_permutations s n count]
+   ]]
+  ]] [drop row] [drop overflow]
+  [let large [r_l_list c '!1 [0 1 2 20 21 34 35 66 67 68 80 127 128 4294967295 4294967296 6074000999 6074001000 6074001001 18446744073709551614 18446744073709551615]']]
+  [let small [r_l_list c '!1 [0 1 2 3 20 21 32 33 34 63 64]']]
+  [for at 0 20 [
+   [let n [r_l_at large at]]
+   [for which 0 16 [
+    [let k 0]
+    [if [lt which 11] [[set k [r_l_at small which]]]]
+    [if [eq which 11] [[set k [div n 2]]]] [if [eq which 12] [[set k [select [eq n 0] 0 [sub n 1]]]]]
+    [if [eq which 13] [[set k n]]] [if [eq which 14] [[set k [select [eq n r_none] r_none [add n 1]]]]]
+    [if [eq which 15] [[set k [select [lt n 2] 0 [sub n 2]]]]]
+    [r_library_arithmetic_binomial s n k work] [r_library_arithmetic_permutations s n k]
+   ]]
+   [r_library_arithmetic_binomial s n r_none work] [r_library_arithmetic_permutations s n r_none]
+  ]] [drop small] [drop large] [ret]
+ ]]
+ [fn r_library_arithmetic_ratio_reduce v [s:m a b] [
+  [let x a] [let y b] [while [ne y 0] [[let rest [rem x y]] [set x y] [set y rest]]]
+  [let ok [ne b 0]] [r_l_in s 'reduce_ratio' 'uu' a b 0 0 0 0 0 0] [r_library_range_expect s 'uub' [select ok [div a x] 0] [select ok [div b x] 0] [r_l_b ok] nil 0 0 0] [ret]
+ ]]
+ [fn r_library_arithmetic_ratio_case v [s:m a b c d work:m] [
+  [let p [getm work 0]] [let den [getm work 1]] [let ga [getm work 2]] [let gb [getm work 3]] [let quotient [getm work 4]] [let remainder [getm work 5]] [let num_out [getm work 6]] [let den_out [getm work 7]]
+  [let valid [both [ne b 0] [ne d 0]]] [let order 0]
+  [if valid [[r_library_arithmetic_product p a d] [r_library_arithmetic_product den c b] [set order [r_library_arithmetic_order p den]]]]
+  [r_l_in s 'compare_ratios' 'uuuu' a b c d 0 0 0 0] [r_library_range_expect s 'ib' order [r_l_b valid] 0 nil 0 0 0]
+  [for divide 0 2 [
+   [let ok [both valid [either [eq divide 0] [ne c 0]]]] [let numerator 0] [let denominator 0]
+   [if ok [
+    [r_library_arithmetic_product p a [select [eq divide 0] c d]] [r_library_arithmetic_product den b [select [eq divide 0] d c]] [copy ga 0 p 0 16] [copy gb 0 den 0 16]
+    [while [not [r_library_arithmetic_zero_q gb]] [[r_library_arithmetic_divide ga gb quotient remainder] [copy ga 0 gb 0 16] [copy gb 0 remainder 0 16]]]
+    [r_library_arithmetic_divide p ga num_out remainder] [r_library_arithmetic_divide den ga den_out remainder]
+    [set ok [both [eq [get64 num_out 8] 0] [eq [get64 den_out 8] 0]]] [if ok [[set numerator [get64 num_out 0]] [set denominator [get64 den_out 0]]]]
+   ]]
+   [r_l_in s [select [eq divide 0] 'multiply_ratios' 'divide_ratios'] 'uuuu' a b c d 0 0 0 0] [r_library_range_expect s 'uub' numerator denominator [r_l_b ok] nil 0 0 0]
+  ]] [ret]
+ ]]
+ [fn r_library_arithmetic_ratios v [s:m work:m] [
+  [for a 0 6 [[for b 0 6 [[r_library_arithmetic_ratio_reduce s a b] [for c 0 6 [[for d 0 6 [[r_library_arithmetic_ratio_case s a b c d work]]]]]]]]]
+  [let edges [r_l_list [getm [getm s 0] 0] '!1 [0 1 2 3 4294967295 4294967296 4294967297 9223372036854775807 9223372036854775808 18446744073709551614 18446744073709551615]']]
+  [for ai 0 11 [[for bi 0 11 [
+   [let a [r_l_at edges ai]] [let b [r_l_at edges bi]] [r_library_arithmetic_ratio_reduce s a b]
+   [r_library_arithmetic_ratio_case s a b a b work] [r_library_arithmetic_ratio_case s a b b a work] [r_library_arithmetic_ratio_case s a b r_none r_none work]
+   [r_library_arithmetic_ratio_case s a b [sub r_none 1] r_none work] [r_library_arithmetic_ratio_case s a b 2 3 work] [r_library_arithmetic_ratio_case s a b r_none 1 work]
+  ]]]] [drop edges]
+  [r_library_arithmetic_ratio_case s r_none [sub r_none 1] [sub r_none 1] r_none work] [r_library_arithmetic_ratio_case s r_none 2 2 r_none work]
+  [r_library_arithmetic_ratio_case s r_none [sub r_none 1] [sub r_none 1] 1 work] [r_library_arithmetic_ratio_case s r_none 1 r_none 2 work] [r_library_arithmetic_ratio_case s 1 r_none 2 r_none work]
+  [r_library_arithmetic_ratio_case s r_none [sub r_none 1] [sub r_none 1] [sub r_none 2] work] [r_library_arithmetic_ratio_case s [sub r_none 1] [sub r_none 2] r_none [sub r_none 1] work] [ret]
+ ]]
+ [fn r_library_arithmetic v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/word.trame\' \'numbers/division.trame\' \'numbers/combinatorics.trame\' \'numbers/ratio.trame\']']] [r_a_standalone owner]
+  [let word [r_l_session owner 'numbers/word.trame']] [let division [r_l_session owner 'numbers/division.trame']] [let combinatorics [r_l_session owner 'numbers/combinatorics.trame']] [let ratio [r_l_session owner 'numbers/ratio.trame']]
+  [let work [r_refs c 8]] [for at 0 8 [[putm work at [r_alloc c 16]]]]
+  [let edges [r_l_list c '!1 [0 1 2 3 255 256 65535 65536 4294967295 4294967296 4294967297 9223372036854775807 9223372036854775808 18446744073709551613 18446744073709551614 18446744073709551615]']]
+  [r_library_arithmetic_model_controls c work] [r_library_arithmetic_word word edges work] [r_library_arithmetic_division division] [r_library_arithmetic_combinatorics combinatorics work] [r_library_arithmetic_ratios ratio work]
+  [let totals [getm owner 3]] [r_write_text c 1 'arithmetic-controls completed-source-calls '] [r_write_nat c 1 [get64 totals 8]] [r_write_text c 1 ' source-ticks '] [r_write_nat c 1 [get64 totals 0]]
+  [r_write_text c 1 ' conditionals '] [r_write_nat c 1 [get64 totals 16]] [r_write_text c 1 ' observed-outcomes '] [r_write_nat c 1 [get64 totals 24]] [r_write_text c 1 ' source-binding '] [r_write_text c 1 [getm owner 4]] [r_write_text c 1 '\n']
+  [for index 0 4 [[r_write_text c 1 [getm [r_refvec_get c [getm owner 1] index] 0]] [r_a_missing owner index] [r_write_text c 1 '\n']]]
+  [r_write_text c 1 'independent byte-convolution/wide-division, Pascal and full-product ratio models; missing outcomes are not waived; development controls, not proof or release approval\n']
+  [drop edges] [for at 0 8 [[drop [getm work at]]]] [drop work] [r_l_drop word] [r_l_drop division] [r_l_drop combinatorics] [r_l_drop ratio] [r_library_inputs_drop owner] [ret]
+ ]]
  [fn main u64 [] [
   [if [ne [os_argc] 3] [[return 4]]] [let c [r_context 1]] [let command [os_arg 1]] [let caught [r_refs c 1]]
   [if [r_bytes_equal command 'library-suite'] [[let report [attempt [r_original_libraries c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[r_library_report_drop report]]]] [
    [if [r_bytes_equal command 'library-memory'] [[let owner [attempt [r_library_inputs c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[attempt [r_library_memory_controls owner] caught] [r_library_inputs_drop owner]]]] [
-    [if [r_bytes_equal command 'library-algorithms'] [[attempt [r_library_algorithms c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-codecs'] [[attempt [r_library_codecs c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-ranges'] [[attempt [r_library_ranges c [os_arg 2]] caught]] [[drop caught] [return 4]]]]]]]
+    [if [r_bytes_equal command 'library-algorithms'] [[attempt [r_library_algorithms c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-codecs'] [[attempt [r_library_codecs c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-ranges'] [[attempt [r_library_ranges c [os_arg 2]] caught]] [[if [r_bytes_equal command 'library-arithmetic'] [[attempt [r_library_arithmetic c [os_arg 2]] caught]] [[drop caught] [return 4]]]]]]]]]
    ]]
   ]]
-  [if [ne [getm caught 0] nil] [[r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [if [either [r_bytes_equal command 'library-algorithms'] [either [r_bytes_equal command 'library-codecs'] [r_bytes_equal command 'library-ranges']]] [[let fields [getm [getm caught 0] 0]] [r_write_text c 2 ' call '] [r_write_nat c 2 [get64 fields 8]] [r_write_text c 2 ' offset '] [r_write_nat c 2 [get64 fields 16]]]] [r_write_text c 2 '\n'] [drop caught] [return 1]]]
+  [if [ne [getm caught 0] nil] [[r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]] [if [either [r_bytes_equal command 'library-algorithms'] [either [r_bytes_equal command 'library-codecs'] [either [r_bytes_equal command 'library-ranges'] [r_bytes_equal command 'library-arithmetic']]]] [[let fields [getm [getm caught 0] 0]] [r_write_text c 2 ' call '] [r_write_nat c 2 [get64 fields 8]] [r_write_text c 2 ' offset '] [r_write_nat c 2 [get64 fields 16]]]] [r_write_text c 2 '\n'] [drop caught] [return 1]]]
   [r_write_text c 1 command] [r_write_text c 1 ' passed; development only\n'] [drop caught] [return [select [eq [os_flush 1] 0] 0 6]]
  ]]
 ])
