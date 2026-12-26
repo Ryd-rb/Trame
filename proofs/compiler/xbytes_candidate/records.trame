@@ -1,0 +1,91 @@
+!s2 (name CompilerXbytesCandidateRecords decls [
+ [const r_xbc_limit 32768]
+ [fn r_xbc_context m [c:m] [
+  [let q [r_refs c 2]] [putm q 0 [r_p_context c]] [putm q 1 [r_alloc c 32]]
+  [put64 [getm q 1] 0 [r_p_list [getm q 0]]]
+  [put64 [getm q 1] 8 [r_p_list [getm q 0]]]
+  [put64 [getm q 1] 16 2000000] [return q]
+ ]]
+ [fn r_xbc_drop v [q:m] [
+  [if [eq q nil] [[ret]]] [r_p_drop [getm q 0]] [drop [getm q 1]] [drop q] [ret]
+ ]]
+ [fn r_xbc_tick v [q:m] [
+  [let f [getm q 1]] [let remaining [get64 f 16]]
+  [r_need [getm [getm q 0] 0] [gt remaining 0] r_unsupported 0 0 'xbytes candidate construction budget exhausted']
+  [put64 f 16 [sub remaining 1]] [ret]
+ ]]
+ [fn r_xbc_emit u64 [q:m rule:m ps args d h b] [
+  [r_xbc_tick q] [let p [getm q 0]] [let nodes [get64 [getm q 1] 0]]
+  [r_need [getm p 0] [lt [r_p_count p nodes] r_xbc_limit] r_unsupported 0 0 'xbytes candidate node budget exhausted']
+  [return [r_cg_emit p nodes rule ps args [r_cg_sequent p d h b]]]
+ ]]
+ [fn r_xbc_unary u64 [q:m rule:m premise d h b] [
+  [let p [getm q 0]] [return [r_xbc_emit q rule [r_cg_reference p premise] [r_p_list p] d h b]]
+ ]]
+ [fn r_xbc_binary u64 [q:m rule:m first second d h b] [
+  [let p [getm q 0]] [return [r_xbc_emit q rule [r_cg_references p first second] [r_p_list p] d h b]]
+ ]]
+ [fn r_xbc_claim u64 [q:m index] [
+  [let p [getm q 0]] [return [r_p_at p [r_p_at p [get64 [getm q 1] 0] index] 3]]
+ ]]
+ [fn r_xbc_formula u64 [q:m index] [[return [r_p_at [getm q 0] [r_xbc_claim q index] 2]]]]
+ [fn r_xbc_subst u64 [q:m equality premise predicate d h b] [
+  [let p [getm q 0]] [return [r_xbc_emit q 'subst' [r_cg_references p equality premise] [r_cg_list1 p predicate] d h b]]
+ ]]
+ [fn r_xbc_sym u64 [q:m equality d h] [
+  [let p [getm q 0]] [let f [r_xbc_formula q equality]] [let x [r_p_at p f 1]] [let y [r_p_at p f 2]]
+  [let premise [r_xbc_emit q 'refl' [r_p_list p] [r_p_list p] d h [r_p_apply2 p 'eq' x x]]]
+  [let predicate [r_p_apply2 p 'eq' [r_cg_variable p 0] [r_xbc_shift p x 0 0]]]
+  [return [r_xbc_subst q equality premise predicate d h [r_p_apply2 p 'eq' y x]]]
+ ]]
+ [fn r_xbc_serialize_impl v [p:m value state:m] [
+  [let c [getm p 0]] [let output [r_buffer c 4096 4194304]] [putm state 1 output]
+  [r_buffer_text c output '!1 '] [r_canonical_value c output [getm p 1] value 0]
+  [putm state 2 [r_buffer_finish c output]] [putm state 1 nil] [ret]
+ ]]
+ [fn r_xbc_serialize m [p:m value] [
+  [let state [r_refs [getm p 0] 3]] [attempt [r_xbc_serialize_impl p value state] state]
+  [let failure [getm state 0]] [let output [getm state 1]] [let result [getm state 2]]
+  [if [ne output nil] [[r_buffer_drop output]]] [drop state]
+  [if [ne failure nil] [[drop result] [raise failure]]] [return result]
+ ]]
+ [fn r_xbc_artifact u64 [p:m name:m raw:m] [
+  [let value [r_cg_record p]] [let digest [r_sha256_hex [getm p 0] raw]]
+  [r_cg_field p value 'bytes' [r_p_number p [len raw]]]
+  [r_cg_field p value 'name' [r_p_text p name]] [r_cg_field p value 'sha256' [r_p_text p digest]]
+  [drop digest] [return value]
+ ]]
+ [fn r_xbc_prune u64 [q:m] [
+  [let p [getm q 0]] [let c [getm p 0]] [let nodes [get64 [getm q 1] 0]] [let roots [get64 [getm q 1] 8]]
+  [let count [r_p_count p nodes]] [let marks [r_alloc c [mul count 8]]]
+  [for i 0 [r_p_count p roots] [
+   [let k [r_p_index p [r_p_at p [r_p_at p roots i] 1]]] [put64 marks [mul k 8] 1]
+  ]]
+  [let i count]
+  [while [gt i 0] [
+   [set i [sub i 1]]
+   [if [ne [get64 marks [mul i 8]] 0] [
+    [let ps [r_p_at p [r_p_at p nodes i] 1]]
+    [for j 0 [r_p_count p ps] [[put64 marks [mul [r_p_index p [r_p_at p ps j]] 8] 1]]]
+   ]]
+  ]]
+  [let compact [r_p_list p]]
+  [for k 0 count [
+   [if [ne [get64 marks [mul k 8]] 0] [
+    [let old [r_p_at p nodes k]] [let ps [r_p_at p old 1]] [let mapped [r_p_list p]]
+    [for j 0 [r_p_count p ps] [
+     [r_p_push p mapped [r_p_number p [sub [get64 marks [mul [r_p_index p [r_p_at p ps j]] 8]] 1]]]
+    ]]
+    [put64 marks [mul k 8] [add [r_p_count p compact] 1]]
+    [r_p_push p compact [r_cg_step p [r_p_string p [r_p_at p old 0]] mapped [r_p_at p old 2] [r_p_at p old 3]]]
+   ]]
+  ]]
+  [let mapped_roots [r_p_list p]]
+  [for k 0 [r_p_count p roots] [
+   [let old [r_p_at p roots k]]
+   [r_cg_root p mapped_roots [r_p_string p [r_p_at p old 0]] [sub [get64 marks [mul [r_p_index p [r_p_at p old 1]] 8]] 1]]
+  ]]
+  [drop marks] [let body [r_cg_record p]]
+  [r_cg_field p body 'nodes' compact] [r_cg_field p body 'roots' mapped_roots] [return body]
+ ]]
+])

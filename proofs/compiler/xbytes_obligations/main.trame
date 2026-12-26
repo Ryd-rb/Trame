@@ -1,0 +1,34 @@
+!s2 (name XbytesObligationMain decls [
+ [fn xb_saved m [c:m goals:m problem:m scope:m] [
+  [let result [refs 3]] [putm result 0 [xb_read c goals]] [putm result 1 [xb_read c problem]] [putm result 2 [xb_read c scope]] [return result]
+ ]]
+ [fn xb_run u64 [c:m] [
+  [let argc [os_argc]] [if [lt argc 2] [[t_fail 'xbytes-obligations emit|compare GOALS PROBLEM SCOPE | controls' 2]]]
+  [let mode [os_arg 1]] [let controls [both [eq argc 2] [t_eq mode 'controls']]]
+  [let emitting [both [eq argc 5] [t_eq mode 'emit']]] [let comparing [both [eq argc 5] [t_eq mode 'compare']]]
+  [if [not [either controls [either emitting comparing]]] [[t_fail 'xbytes-obligations emit|compare GOALS PROBLEM SCOPE | controls' 2]]]
+  [let inputs [xb_snapshot c]] [let generated [xb_generate c inputs]]
+  [if controls [[xb_controls c inputs generated] [return [select [eq [os_flush 1] 0] 0 6]]]]
+  [let goals [os_arg 2]] [let problem [os_arg 3]] [let scope [os_arg 4]]
+  [o_need c [both [not [t_eq goals problem]] [both [not [t_eq goals scope]] [not [t_eq problem scope]]]] 0 'xbytes: three distinct output paths required']
+  [if comparing [
+   [o_need c [xb_equal [xb_saved c goals problem scope] generated] 0 'xbytes: supplied triple differs from independently regenerated exact bytes']
+  ] [
+   [r_need c [both [eq [os_kind goals] 0] [both [eq [os_kind problem] 0] [eq [os_kind scope] 0]]] r_io 0 0 'xbytes: emit requires three new ordinary paths']
+   [r_need c [os_create scope [getm generated 2]] r_io 0 0 'xbytes: scope creation failed']
+   [r_need c [os_create goals [getm generated 0]] r_io 0 0 'xbytes: goals creation failed; incomplete output is not an accepted triple']
+   [r_need c [os_create problem [getm generated 1]] r_io 0 0 'xbytes: problem creation failed; incomplete output is not an accepted triple']
+   [r_need c [xb_equal [xb_saved c goals problem scope] generated] r_io 0 0 'xbytes: emitted output readback differs']
+  ]]
+  [let b [r_buffer c 1024 4096]] [r_buffer_text c b '!1 (format trame.xbytes-obligations/1 status ']
+  [r_buffer_text c b [select comparing 'matched' 'generated']] [r_buffer_text c b ' scope-status conditional released ~ goals ']
+  [r_buffer_text c b [xb_reference [xb_input 'goals' '' [getm generated 0]]]] [r_buffer_text c b ' problem ']
+  [r_buffer_text c b [xb_reference [xb_input 'problem' '' [getm generated 1]]]] [r_buffer_text c b ' scope ']
+  [r_buffer_text c b [xb_reference [xb_input 'scope' '' [getm generated 2]]]] [r_buffer_byte c b 41]
+  [t_print [o_canonical c [r_buffer_finish c b]]] [return [select [eq [os_flush 1] 0] 0 6]]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 1]] [let caught [refs 1]] [let result [attempt [xb_run c] caught]]
+  [let problem [getm caught 0]] [if [ne problem nil] [[r_report c problem]]] [return result]
+ ]]
+])

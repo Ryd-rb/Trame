@@ -1,0 +1,99 @@
+!s2 (name CompilerMemoryCandidateBuilder decls [
+ [fn r_mc_term_lift u64 [proof:m term cutoff depth] [
+  [r_need [getm proof 0] [le depth 128] r_unsupported 0 depth 'candidate term depth exhausted']
+  [if [ne [r_p_kind proof term] r_list] [[return [r_p_copy proof term]]]]
+  [if [r_p_form proof term 'v' 2] [
+   [let index [r_p_index proof [r_p_at proof term 1]]]
+   [return [r_cg_variable proof [add index [select [ge index cutoff] 1 0]]]]
+  ]]
+  [let result [r_p_list proof]]
+  [let binder [either [r_p_form proof term 'all' 3] [r_p_form proof term 'some' 3]]]
+  [for index 0 [r_p_count proof term] [
+   [let under [add cutoff [select [both binder [eq index 2]] 1 0]]]
+   [r_p_push proof result [r_mc_term_lift proof [r_p_at proof term index] under [add depth 1]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_mc_hypotheses_lift u64 [proof:m hypotheses] [
+  [let result [r_p_list proof]]
+  [for index 0 [r_p_count proof hypotheses] [
+   [r_p_push proof result [r_mc_term_lift proof [r_p_at proof hypotheses index] 0 0]]
+  ]]
+  [return result]
+ ]]
+ [fn r_mc_replace u64 [proof:m term before after depth] [
+  [r_need [getm proof 0] [le depth 128] r_unsupported 0 depth 'candidate replacement depth exhausted']
+  [if [r_p_equal proof term before] [[return [r_p_copy proof after]]]]
+  [if [ne [r_p_kind proof term] r_list] [[return [r_p_copy proof term]]]]
+  [let result [r_p_list proof]]
+  [for index 0 [r_p_count proof term] [
+   [r_p_push proof result [r_mc_replace proof [r_p_at proof term index] before after [add depth 1]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_mc_open_zero u64 [proof:m term cutoff depth] [
+  [r_need [getm proof 0] [le depth 128] r_unsupported 0 depth 'candidate witness depth exhausted']
+  [if [ne [r_p_kind proof term] r_list] [[return [r_p_copy proof term]]]]
+  [if [r_p_form proof term 'v' 2] [
+   [let index [r_p_index proof [r_p_at proof term 1]]]
+   [if [eq index cutoff] [[return [r_cg_integer proof 0]]]]
+   [return [r_cg_variable proof [sub index [select [gt index cutoff] 1 0]]]]
+  ]]
+  [let result [r_p_list proof]]
+  [let binder [either [r_p_form proof term 'all' 3] [r_p_form proof term 'some' 3]]]
+  [for index 0 [r_p_count proof term] [
+   [let under [add cutoff [select [both binder [eq index 2]] 1 0]]]
+   [r_p_push proof result [r_mc_open_zero proof [r_p_at proof term index] under [add depth 1]]]
+  ]]
+  [return result]
+ ]]
+ [fn r_mc_emit u64 [proof:m nodes rule:m premises arguments domains hypotheses conclusion] [
+  [r_need [getm proof 0] [lt [r_p_count proof nodes] 16384] r_unsupported 0 0 'candidate node budget exhausted']
+  [return [r_cg_emit proof nodes rule premises arguments [r_cg_sequent proof domains hypotheses conclusion]]]
+ ]]
+ [fn r_mc_hyp u64 [proof:m nodes domains hypotheses index] [
+  [return [r_mc_emit proof nodes 'hyp' [r_p_list proof] [r_cg_reference proof index] domains hypotheses [r_p_at proof hypotheses index]]]
+ ]]
+ [fn r_mc_unary u64 [proof:m nodes rule:m premise domains hypotheses conclusion] [
+  [return [r_mc_emit proof nodes rule [r_cg_reference proof premise] [r_p_list proof] domains hypotheses conclusion]]
+ ]]
+ [fn r_mc_binary u64 [proof:m nodes rule:m first second domains hypotheses conclusion] [
+  [return [r_mc_emit proof nodes rule [r_cg_references proof first second] [r_p_list proof] domains hypotheses conclusion]]
+ ]]
+ [fn r_mc_subst u64 [proof:m nodes equality premise predicate domains hypotheses conclusion] [
+  [return [r_mc_emit proof nodes 'subst' [r_cg_references proof equality premise] [r_cg_list1 proof predicate] domains hypotheses conclusion]]
+ ]]
+ [fn r_mc_linear u64 [proof:m nodes premises coefficients domains hypotheses conclusion] [
+  [return [r_mc_emit proof nodes 'lin' premises coefficients domains hypotheses conclusion]]
+ ]]
+ [fn r_mc_serialize_impl v [proof:m value state:m] [
+  [let c [getm proof 0]] [let output [r_buffer c 4096 4194304]] [putm state 1 output]
+  [r_buffer_text c output '!1 ']
+  [r_canonical_value c output [getm proof 1] value 0]
+  [putm state 2 [r_buffer_finish c output]] [putm state 1 nil] [ret]
+ ]]
+ [fn r_mc_serialize m [proof:m value] [
+  [let state [r_refs [getm proof 0] 3]]
+  [attempt [r_mc_serialize_impl proof value state] state]
+  [let failure [getm state 0]] [let output [getm state 1]] [let bytes [getm state 2]]
+  [if [ne output nil] [[r_buffer_drop output]]]
+  [drop state]
+  [if [ne failure nil] [[drop bytes] [raise failure]]]
+  [return bytes]
+ ]]
+ [fn r_mc_artifact u64 [proof:m name:m raw:m] [
+  [let c [getm proof 0]] [let digest [r_sha256_hex c raw]]
+  [let record [r_cg_record proof]]
+  [r_cg_field proof record 'bytes' [r_p_number proof [len raw]]]
+  [r_cg_field proof record 'name' [r_p_text proof name]]
+  [r_cg_field proof record 'sha256' [r_p_text proof digest]]
+  [drop digest] [return record]
+ ]]
+ [fn r_mc_attach u64 [proof:m problem_raw:m body] [
+  [let record [r_cg_record proof]]
+  [r_cg_field proof record 'body' body]
+  [r_cg_field proof record 'format' [r_p_text proof 'trame.derivation/1']]
+  [r_cg_field proof record 'problem' [r_mc_artifact proof 'problem' problem_raw]]
+  [return record]
+ ]]
+])
