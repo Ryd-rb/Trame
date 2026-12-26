@@ -1173,6 +1173,215 @@
   [r_write_text c 1 'partition order is unconstrained within each side; scratch usage/content is unspecified inside its live pairs; missing outcomes are not waived; development controls, not proof or release approval\n']
   [drop model_a] [drop model_b] [drop raw] [drop expected] [drop pair_model] [r_l_drop multiset] [r_l_drop compare] [r_l_drop stable] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
  ]]
+ [fn r_library_armour_same b [a:m b:m n] [
+  [for at 0 n [[if [ne [get8 a at] [get8 b at]] [[return -]]]]] [return +]
+ ]]
+ [fn r_library_armour_hex_digit u64 [digit upper] [[return [add digit [select [lt digit 10] 48 [select [ne upper 0] 55 87]]]]]]
+ [fn r_library_armour_hex_value u64 [byte] [
+  [if [both [ge byte 48] [le byte 57]] [[return [sub byte 48]]]] [if [both [ge byte 65] [le byte 70]] [[return [sub byte 55]]]] [if [both [ge byte 97] [le byte 102]] [[return [sub byte 87]]]] [return 16]
+ ]]
+ [fn r_library_armour_hex_encode u64 [input:m n output:m upper] [
+  [for at 0 n [[put8 output [mul at 2] [r_library_armour_hex_digit [div [get8 input at] 16] upper]] [put8 output [add [mul at 2] 1] [r_library_armour_hex_digit [rem [get8 input at] 16] upper]]]] [return [mul n 2]]
+ ]]
+ [fn r_library_armour_hex_decode u64 [input:m n output:m] [
+  [if [ne [rem n 2] 0] [[return r_none]]]
+  [for at 0 [div n 2] [[let hi [r_library_armour_hex_value [get8 input [mul at 2]]]] [let lo [r_library_armour_hex_value [get8 input [add [mul at 2] 1]]]] [if [either [eq hi 16] [eq lo 16]] [[return r_none]]] [put8 output at [add [mul hi 16] lo]]]] [return [div n 2]]
+ ]]
+ [fn r_library_armour_symbol u64 [value url] [
+  [if [lt value 26] [[return [add value 65]]]] [if [lt value 52] [[return [add value 71]]]] [if [lt value 62] [[return [sub value 4]]]]
+  [return [select [eq value 62] [select [ne url 0] 45 43] [select [ne url 0] 95 47]]]
+ ]]
+ [fn r_library_armour_value u64 [byte url] [
+  [if [both [ge byte 65] [le byte 90]] [[return [sub byte 65]]]] [if [both [ge byte 97] [le byte 122]] [[return [sub byte 71]]]] [if [both [ge byte 48] [le byte 57]] [[return [add byte 4]]]]
+  [if [eq byte [select [ne url 0] 45 43]] [[return 62]]] [if [eq byte [select [ne url 0] 95 47]] [[return 63]]] [return 64]
+ ]]
+ [fn r_library_armour_base64_encode u64 [input:m n output:m url pad] [
+  [let value 0] [let bits 0] [let length 0]
+  [for at 0 n [
+   [set value [add [mul value 256] [get8 input at]]] [set bits [add bits 8]]
+   [while [ge bits 6] [
+    [set bits [sub bits 6]] [put8 output length [r_library_armour_symbol [div value [shl 1 bits]] url]] [set length [add length 1]] [set value [rem value [shl 1 bits]]]
+   ]]
+  ]]
+  [if [ne bits 0] [[put8 output length [r_library_armour_symbol [mul value [shl 1 [sub 6 bits]]] url]] [set length [add length 1]]]]
+  [if [ne pad 0] [[while [ne [rem length 4] 0] [[put8 output length 61] [set length [add length 1]]]]]] [return length]
+ ]]
+ [fn r_library_armour_base64_decode u64 [input:m n output:m url pad] [
+  [if [eq n 0] [[return 0]]] [let data n]
+  [if [ne pad 0] [
+   [if [ne [rem n 4] 0] [[return r_none]]]
+   [if [eq [get8 input [sub n 1]] 61] [[set data [sub n 1]] [if [eq [get8 input [sub n 2]] 61] [[set data [sub n 2]]]]]]
+  ] [[if [eq [rem n 4] 1] [[return r_none]]]]]
+  [let length 0] [let value 0] [let bits 0]
+  [for at 0 data [
+   [let symbol [r_library_armour_value [get8 input at] url]] [if [eq symbol 64] [[return r_none]]]
+   [set value [add [mul value 64] symbol]] [set bits [add bits 6]]
+   [if [ge bits 8] [[set bits [sub bits 8]] [put8 output length [div value [shl 1 bits]]] [set length [add length 1]] [set value [rem value [shl 1 bits]]]]]
+  ]]
+  [if [ne value 0] [[return r_none]]] [return length]
+ ]]
+ [fn r_library_armour_in v [s:m kind encode:b p n q capacity flag pad] [
+  [if [eq kind 0] [
+   [if encode [[r_l_in s 'hex_encode' 'pupub' p n q capacity flag 0 0 0]] [[r_l_in s 'hex_decode' 'pupu' p n q capacity 0 0 0 0]]]
+  ] [[r_l_in s [select encode 'base64_encode' 'base64_decode'] 'pupubb' p n q capacity flag pad 0 0]]]
+  [ret]
+ ]]
+ [fn r_library_armour_load v [s:m p input:m n first readable:b writable:b] [
+  [r_library_codec_load s p nil [add n first] readable writable]
+  [if [ne input nil] [[copy [getm [r_l_region s p] 0] [add first 8] input 0 n]]]
+  [r_library_range_grant s p first [add first n] readable writable] [ret]
+ ]]
+ [fn r_library_armour_case v [s:m p q kind encode:b input:m n output:m needed valid:b flag pad] [
+  [let modes [select valid [select [eq needed 0] 2 [select [eq needed 1] 3 4]] 2]]
+  [for mode 0 modes [
+   [let status [select [not valid] 1 [select [lt mode 2] 0 2]]]
+   [let capacity [select [not valid] [select [eq mode 0] 0 r_none] [select [eq mode 0] needed [select [eq mode 1] r_none [select [eq mode 2] [sub needed 1] 0]]]]]
+   [let first [select [both [eq status 0] [eq mode 1]] 1 0]]
+   [r_library_armour_load s p input n first [both [ne n 0] [either [not encode] [eq status 0]]] -]
+   [r_library_armour_load s q nil [select [eq status 0] needed 0] first - [both [eq status 0] [ne needed 0]]]
+   [for at [add 8 first] [add [add 8 first] [select [eq status 0] needed 0]] [[put8 [getm [r_l_region s q] 1] at 0]]]
+   [r_library_armour_in s kind encode p n q capacity flag pad]
+   [put64 [getm s 4] 0 [add first 8]] [put64 [getm s 4] 32 [add first 8]]
+   [r_library_range_expect s 'su' status [select valid needed 0] 0 [select [both [eq status 0] [ne needed 0]] output nil] q first needed]
+   [if [both encode [eq status 2]] [[r_l_need s [eq [get64 [getm s 3] 32] 0] 0 'armour encode short output read source before refusing']]]
+  ]] [ret]
+ ]]
+ [fn r_library_armour_roundtrip v [s:m p q kind input:m n encoded:m decoded:m flag pad] [
+  [let needed [select [eq kind 0] [r_library_armour_hex_encode input n encoded flag] [r_library_armour_base64_encode input n encoded flag pad]]]
+  [let original [select [eq kind 0] [r_library_armour_hex_decode encoded needed decoded] [r_library_armour_base64_decode encoded needed decoded flag pad]]]
+  [r_l_need s [both [eq original n] [r_library_armour_same input decoded n]] n 'independent armour reference inverse identity failed']
+  [r_library_armour_case s p q kind + input n encoded needed + flag pad] [r_library_armour_case s p q kind - encoded needed input n + flag pad] [ret]
+ ]]
+ [fn r_library_armour_decode_case v [s:m p q kind input:m n decoded:m flag pad] [
+  [let needed [select [eq kind 0] [r_library_armour_hex_decode input n decoded] [r_library_armour_base64_decode input n decoded flag pad]]]
+  [r_library_armour_case s p q kind - input n decoded [select [eq needed r_none] 0 needed] [ne needed r_none] flag pad] [ret]
+ ]]
+ [fn r_library_armour_size v [s:m p q kind n pad] [
+  [let length 0] [let status 4]
+  [if [eq kind 0] [[if [le n [div r_none 2]] [[set length [mul n 2]] [set status 0]]]] [
+   [let groups [div n 3]] [let remainder [rem n 3]] [let tail [select [eq remainder 0] 0 [select [ne pad 0] 4 [add remainder 1]]]]
+   [if [le groups [div r_none 4]] [[let full [mul groups 4]] [if [le tail [sub r_none full]] [[set length [add full tail]] [set status 0]]]]]
+  ]]
+  [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -]
+  [if [eq kind 0] [[r_l_in s 'hex_size' 'u' n 0 0 0 0 0 0 0]] [[r_l_in s 'base64_size' 'ub' n pad 0 0 0 0 0 0]]]
+  [r_library_range_expect s 'su' status length 0 nil 0 0 0]
+  [for flag 0 2 [
+   [r_library_armour_in s kind + p n q 0 flag pad] [r_library_range_expect s 'su' [select [eq status 4] 4 [select [eq length 0] 0 2]] length 0 nil 0 0 0]
+   [r_l_need s [eq [get64 [getm s 3] 32] 0] 0 'armour size/capacity preflight accessed source']
+  ]] [ret]
+ ]]
+ [fn r_library_armour_rfc m [n] [
+  [if [eq n 0] [[return '']]] [if [eq n 1] [[return 'Zg==']]] [if [eq n 2] [[return 'Zm8=']]] [if [eq n 3] [[return 'Zm9v']]]
+  [if [eq n 4] [[return 'Zm9vYg==']]] [if [eq n 5] [[return 'Zm9vYmE=']]] [return 'Zm9vYmFy']
+ ]]
+ [fn r_library_armour_codecs v [hex:m hp hq base64:m bp bq input:m encoded:m decoded:m] [
+  [for value 0 256 [
+   [put8 input 0 value] [for upper 0 2 [[r_library_armour_roundtrip hex hp hq 0 input 1 encoded decoded upper 0]]]
+   [for url 0 2 [[for pad 0 2 [[r_library_armour_roundtrip base64 bp bq 1 input 1 encoded decoded url pad]]]]]
+  ]]
+  [for n 2 4 [[for sample 0 32 [
+   [for at 0 n [[put8 input at [rem [add [mul sample [add [mul at 2] 29]] [mul at 83]] 256]]]]
+   [for url 0 2 [[for pad 0 2 [[r_library_armour_roundtrip base64 bp bq 1 input n encoded decoded url pad]]]]]
+  ]]]]
+  [for n 0 7 [
+   [copy input 0 'foobar' 0 n] [for upper 0 2 [[r_library_armour_roundtrip hex hp hq 0 input n encoded decoded upper 0]]]
+   [for url 0 2 [[for pad 0 2 [
+    [let length [r_library_armour_base64_encode input n encoded url pad]] [let literal [r_library_armour_rfc n]] [let wanted [sub [len literal] [select [both [eq pad 0] [ne [rem n 3] 0]] [sub 3 [rem n 3]] 0]]]
+    [r_l_need base64 [both [eq length wanted] [r_library_armour_same encoded literal wanted]] n 'independent base64 model differs from RFC 4648 literal vector']
+    [r_library_armour_roundtrip base64 bp bq 1 input n encoded decoded url pad]
+   ]]]]
+  ]]
+  [put8 input 0 251] [put8 input 1 255] [put8 input 2 255]
+  [for url 0 2 [[let length [r_library_armour_base64_encode input 3 encoded url 1]] [r_l_need base64 [both [eq length 4] [r_library_armour_same encoded [select [eq url 0] '+///' '-___'] 4]] 0 'independent base64 alphabet anchor differs'] [r_library_armour_roundtrip base64 bp bq 1 input 3 encoded decoded url 1]]]
+  [for at 0 256 [[put8 input at at]]] [for upper 0 2 [[r_library_armour_roundtrip hex hp hq 0 input 256 encoded decoded upper 0]]] [for url 0 2 [[for pad 0 2 [[r_library_armour_roundtrip base64 bp bq 1 input 256 encoded decoded url pad]]]]]
+  [for position 0 2 [[for byte 0 256 [[put8 input 0 48] [put8 input 1 48] [put8 input position byte] [r_library_armour_decode_case hex hp hq 0 input 2 decoded 0 0]]]]]
+  [for n 0 6 [[for at 0 n [[put8 input at 48]]] [r_library_armour_decode_case hex hp hq 0 input n decoded 0 0]]]
+  [for url 0 2 [[for pad 0 2 [[for tail 0 64 [
+   [put8 input 0 65] [put8 input 1 [r_library_armour_symbol tail url]] [put8 input 2 61] [put8 input 3 61] [r_library_armour_decode_case base64 bp bq 1 input [select [eq pad 0] 2 4] decoded url pad]
+   [put8 input 0 65] [put8 input 1 65] [put8 input 2 [r_library_armour_symbol tail url]] [put8 input 3 61] [r_library_armour_decode_case base64 bp bq 1 input [select [eq pad 0] 3 4] decoded url pad]
+  ]]]]]]
+  [let junk [r_l_list [getm [getm base64 0] 0] '!1 [0 9 10 11 12 13 32 33 58 61 64 91 96 127 128 255 43 47 45 95]']]
+  [for at 0 20 [[for position 0 4 [[for i 0 4 [[put8 input i 65]]] [put8 input position [r_l_at junk at]] [for url 0 2 [[for pad 0 2 [[r_library_armour_decode_case base64 bp bq 1 input 4 decoded url pad]]]]]]]]] [drop junk]
+  [let vectors [r_parse_data [getm [getm base64 0] 0] '!1 [\'A\' \'AA\' \'AAA\' \'AAAA\' \'AAAAA\' \'AAAAAA\' \'AAAAAAA\' \'A===\' \'====\' \'AA=A\' \'AAA=AAAA\' \'AA==AA==\' \'AA===\' \'+___\' \'-///\' \'AA==\\n\' \'A A=\' \'AA\\r\\n\']' 0]]
+  [for at 0 [r_node_get vectors [r_root vectors] 48] [[let text [r_text vectors [r_child vectors [r_root vectors] at]]] [copy input 0 text 0 [len text]] [for url 0 2 [[for pad 0 2 [[r_library_armour_decode_case base64 bp bq 1 input [len text] decoded url pad]]]]]]] [r_parser_drop vectors]
+  [let sizes [r_l_list [getm [getm hex 0] 0] '!1 [0 1 2 3 4 5 6 7 8 9223372036854775806 9223372036854775807 9223372036854775808 13835058055282163708 13835058055282163709 13835058055282163710 13835058055282163711 13835058055282163712 18446744073709551615]']]
+  [for at 0 18 [[let n [r_l_at sizes at]] [r_library_armour_size hex hp hq 0 n 0] [for pad 0 2 [[r_library_armour_size base64 bp bq 1 n pad]]]]] [drop sizes] [ret]
+ ]]
+ [fn r_library_armour_fold u64 [byte upper] [
+  [if [both [ne upper 0] [both [ge byte 97] [le byte 122]]] [[return [sub byte 32]]]] [if [both [eq upper 0] [both [ge byte 65] [le byte 90]]] [[return [add byte 32]]]] [return byte]
+ ]]
+ [fn r_library_armour_flags u64 [byte] [
+  [let flags 0] [if [both [ge byte 97] [le byte 122]] [[set flags [add flags 1]]]] [if [both [ge byte 65] [le byte 90]] [[set flags [add flags 2]]]]
+  [if [both [ge byte 48] [le byte 57]] [[set flags [add flags 4]]]] [if [lt [r_library_armour_hex_value byte] 16] [[set flags [add flags 8]]]]
+  [if [either [eq byte 32] [both [ge byte 9] [le byte 13]]] [[set flags [add flags 16]]]] [if [both [ge byte 32] [le byte 126]] [[set flags [add flags 32]]]]
+  [if [either [le byte 31] [eq byte 127]] [[set flags [add flags 64]]]] [if [le byte 127] [[set flags [add flags 128]]]] [return flags]
+ ]]
+ [fn r_library_armour_trim v [s:m p input:m n] [
+  [let start 0] [let end n]
+  [while [both [lt start n] [ne [and [r_library_armour_flags [get8 input start]] 16] 0]] [[set start [add start 1]]]]
+  [while [both [gt end start] [ne [and [r_library_armour_flags [get8 input [sub end 1]]] 16] 0]] [[set end [sub end 1]]]]
+  [let first [select [gt n 7] 1 0]] [r_library_armour_load s p input n first [ne n 0] -] [r_l_in s 'ascii_trim' 'pu' p n 0 0 0 0 0 0] [put64 [getm s 4] 0 [add first 8]] [r_library_range_expect s 'uu' start end 0 nil 0 0 0] [ret]
+ ]]
+ [fn r_library_armour_equal v [s:m p q a:m b:m n m expected:b] [
+  [let first [select [both [eq n m] [gt n 1]] 1 0]]
+  [r_library_armour_load s p a [select [eq n m] n 0] first [both [eq n m] [ne n 0]] -] [r_library_armour_load s q b [select [eq n m] m 0] first [both [eq n m] [ne m 0]] -]
+  [r_l_in s 'ascii_equal_ignore_case' 'pupu' p n q m 0 0 0 0] [put64 [getm s 4] 0 [add first 8]] [put64 [getm s 4] 32 [add first 8]] [r_library_range_expect s 'b' [r_l_b expected] 0 0 nil 0 0 0]
+  [if [ne n m] [[r_l_need s [eq [get64 [getm s 3] 32] 0] 0 'unequal ASCII lengths read source']]] [ret]
+ ]]
+ [fn r_library_armour_ascii v [s:m p q input:m other:m expected:m] [
+  [for byte 0 256 [
+   [r_library_codec_load s p nil 0 - -] [r_library_codec_load s q nil 0 - -]
+   [for upper 0 2 [[r_l_in s [select [eq upper 0] 'ascii_lower' 'ascii_upper'] '8' byte 0 0 0 0 0 0 0] [r_library_range_expect s '8' [r_library_armour_fold byte upper] 0 0 nil 0 0 0]]]
+   [r_l_in s 'ascii_flags' '8' byte 0 0 0 0 0 0 0] [r_library_range_expect s 's' [r_library_armour_flags byte] 0 0 nil 0 0 0]
+   [put8 input 0 byte] [r_library_armour_trim s p input 1] [put8 other 0 [r_library_armour_fold byte 0]] [r_library_armour_equal s p q input other 1 1 +] [put8 other 0 [xor byte 1]] [r_library_armour_equal s p q input other 1 1 -]
+  ]]
+  [for at 0 256 [[put8 input at at]]]
+  [r_library_armour_trim s p input 256]
+  [for upper 0 2 [
+   [for at 0 256 [[put8 expected at [r_library_armour_fold [get8 input at] upper]]]] [r_library_armour_load s p input 256 upper + +]
+   [for repeat 0 2 [[r_l_in s 'ascii_change_case' 'pub' p 256 upper 0 0 0 0 0] [put64 [getm s 4] 0 [add upper 8]] [r_library_range_expect s '' 0 0 0 expected p upper 256]]]
+   [r_library_armour_equal s p q input expected 256 256 +]
+   [put8 other 0 0] [copy other 0 expected 0 256] [put8 other 255 254] [r_library_armour_equal s p q input other 256 256 -]
+  ]]
+  [put8 input 0 65] [put8 input 1 0] [put8 input 2 66] [put8 other 0 97] [put8 other 1 0] [put8 other 2 98] [r_library_armour_equal s p q input other 3 3 +] [put8 other 2 99] [r_library_armour_equal s p q input other 3 3 -]
+  [for n 0 7 [[for at 0 n [[put8 input at [select [eq at 5] 32 [add at 9]]]]] [r_library_armour_trim s p input n]]]
+  [put8 input 0 9] [put8 input 1 11] [put8 input 2 0] [put8 input 3 97] [put8 input 4 160] [put8 input 5 32] [put8 input 6 12] [r_library_armour_trim s p input 7]
+  [r_library_armour_equal s p q input other 0 0 +] [r_library_armour_equal s p q input other 0 1 -] [r_library_armour_equal s p q input other 1 0 -] [r_library_armour_equal s p q input other r_none 0 -] [r_library_armour_equal s p q input other 0 r_none -] [r_library_armour_equal s p q input other r_none [sub r_none 1] -]
+  [r_library_codec_load s p nil 0 - -] [r_l_in s 'ascii_change_case' 'pub' p 0 0 0 0 0 0 0] [r_library_range_expect s '' 0 0 0 nil 0 0 0] [ret]
+ ]]
+ [fn r_library_armour_rights v [hex:m hp hq base64:m bp bq ascii:m ap aq input:m expected:m] [
+  [for kind 0 2 [[for encode 0 2 [[for scenario 0 5 [
+   [let s [select [eq kind 0] hex base64]] [let p [select [eq kind 0] hp bp]] [let q [select [eq kind 0] hq bq]] [put8 input 0 255]
+   [let n [select [eq encode 1] 1 [select [eq kind 0] 2 4]]] [let needed [select [eq encode 1] [select [eq kind 0] 2 4] 1]]
+   [if [eq encode 0] [[copy input 0 [select [eq kind 0] '00' 'AA=='] 0 n]]]
+   [r_library_codec_load s p input n + -] [r_library_codec_load s q nil needed - +] [for at 8 [add 8 needed] [[put8 [getm [r_l_region s q] 1] at 0]]]
+   [if [eq scenario 0] [[r_l_access s p - -]]] [if [eq scenario 1] [[for at 8 [add 8 n] [[put8 [getm [r_l_region s p] 1] at 0]]]]]
+   [if [eq scenario 2] [[r_library_range_grant s p 0 0 + -]]] [if [eq scenario 3] [[r_l_access s q - -]]] [if [eq scenario 4] [[r_library_range_grant s q 0 0 - +]]]
+   [r_library_armour_in s kind [ne encode 0] p n q needed 0 1] [r_library_range_fault s]
+  ]]]]]]
+  [for operation 0 3 [[for scenario 0 [select [eq operation 0] 3 [select [eq operation 1] 4 6]] [
+   [put8 input 0 [select [eq operation 0] 32 65]] [put8 input 1 [select [eq operation 0] 65 97]] [put8 input 2 [select [eq operation 0] 32 128]] [put8 expected 0 97]
+   [let n [select [eq operation 2] 1 3]] [r_library_codec_load ascii ap input n + [eq operation 1]] [r_library_codec_load ascii aq expected n + -]
+   [if [eq scenario 0] [[r_l_access ascii ap - [eq operation 1]]]] [if [eq scenario 1] [[for at 8 [add 8 n] [[put8 [getm [r_l_region ascii ap] 1] at 0]]]]]
+   [if [eq scenario 2] [[r_library_range_grant ascii ap 0 0 + [eq operation 1]]]]
+   [if [eq operation 1] [[if [eq scenario 3] [[r_l_access ascii ap + -]]]]]
+   [if [eq operation 2] [[if [eq scenario 3] [[r_l_access ascii aq - -]]] [if [eq scenario 4] [[put8 [getm [r_l_region ascii aq] 1] 8 0]]] [if [eq scenario 5] [[r_library_range_grant ascii aq 0 0 + -]]]]]
+   [if [eq operation 0] [[r_l_in ascii 'ascii_trim' 'pu' ap n 0 0 0 0 0 0]] [[if [eq operation 1] [[r_l_in ascii 'ascii_change_case' 'pub' ap n 0 0 0 0 0 0]] [[r_l_in ascii 'ascii_equal_ignore_case' 'pupu' ap n aq n 0 0 0 0]]]]]
+   [r_library_range_fault ascii]
+  ]]]] [ret]
+ ]]
+ [fn r_library_armour v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'binary/hex.trame\' \'binary/base64.trame\' \'text/ascii.trame\']']] [r_a_standalone owner] [putm owner 5 [r_alloc c 8]]
+  [let hex [r_l_session owner 'binary/hex.trame']] [let base64 [r_l_session owner 'binary/base64.trame']] [let ascii [r_l_session owner 'text/ascii.trame']]
+  [let hp [r_l_words hex 65 + 0]] [let hq [r_l_words hex 65 - 0]] [let bp [r_l_words base64 65 + 0]] [let bq [r_l_words base64 65 - 0]] [let ap [r_l_words ascii 65 + 0]] [let aq [r_l_words ascii 65 + 0]]
+  [let input [r_alloc c 512]] [let encoded [r_alloc c 512]] [let decoded [r_alloc c 512]]
+  [r_library_armour_codecs hex hp hq base64 bp bq input encoded decoded] [r_library_armour_ascii ascii ap aq input encoded decoded] [r_library_armour_rights hex hp hq base64 bp bq ascii ap aq input encoded]
+  [let totals [getm owner 3]] [r_write_text c 1 'armour-controls completed-source-calls '] [r_write_nat c 1 [get64 totals 8]] [r_write_text c 1 ' source-ticks '] [r_write_nat c 1 [get64 totals 0]] [r_write_text c 1 ' expected-memory-faults '] [r_write_nat c 1 [get64 [getm owner 5] 0]]
+  [r_write_text c 1 ' conditionals '] [r_write_nat c 1 [get64 totals 16]] [r_write_text c 1 ' observed-outcomes '] [r_write_nat c 1 [get64 totals 24]] [r_write_text c 1 ' source-binding '] [r_write_text c 1 [getm owner 4]] [r_write_text c 1 '\n']
+  [for index 0 3 [[r_write_text c 1 [getm [r_refvec_get c [getm owner 1] index] 0]] [r_a_missing owner index] [r_write_text c 1 '\n']]]
+  [r_write_text c 1 'literal RFC vectors and independent stream/nibble models; refusal writes forbidden including identical stores; missing outcomes are not waived; development controls, not proof or release approval\n']
+  [drop input] [drop encoded] [drop decoded] [r_l_drop hex] [r_l_drop base64] [r_l_drop ascii] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
  [fn main u64 [] [
   [if [ne [os_argc] 3] [[return 4]]] [let c [r_context 1]] [let command [os_arg 1]] [let caught [r_refs c 1]] [let known -]
   [if [r_bytes_equal command 'library-suite'] [[set known +] [let report [attempt [r_original_libraries c [os_arg 2]] caught]] [if [eq [getm caught 0] nil] [[r_library_report_drop report]]]]]
@@ -1182,6 +1391,7 @@
   [if [r_bytes_equal command 'library-ranges'] [[set known +] [attempt [r_library_ranges c [os_arg 2]] caught]]]
   [if [r_bytes_equal command 'library-arithmetic'] [[set known +] [attempt [r_library_arithmetic c [os_arg 2]] caught]]]
   [if [r_bytes_equal command 'library-ordered'] [[set known +] [attempt [r_library_ordered c [os_arg 2]] caught]]]
+  [if [r_bytes_equal command 'library-armour'] [[set known +] [attempt [r_library_armour c [os_arg 2]] caught]]]
   [if [not known] [[drop caught] [return 4]]]
   [if [ne [getm caught 0] nil] [
    [r_write_text c 2 [getm [getm caught 0] 1]] [r_write_text c 2 ': '] [r_write_text c 2 [getm [getm caught 0] 2]]

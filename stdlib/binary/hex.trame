@@ -1,0 +1,105 @@
+!s1 (name Hex entry hex_encode decls [
+  [fn hex_read [ptr u64] [u8] hex_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [value [[v u8]] [load u8] [q]]
+    ] [done ret [v]]]
+  ]]
+  [fn hex_write [ptr u64 u8] [] hex_write_contract [
+    [entry [[p ptr] [i u64] [v u8]] [
+      [extend [[d i128]] [cast i128] [i]]
+      [locate [[q ptr]] [off] [p d]]
+      [save [] [store u8] [q v]]
+    ] [done ret []]]
+  ]]
+  [fn hex_size [u64] [u16 u64] hex_size_contract [
+    [entry [[n u64]] [
+      [bound [[ok bool]] [le] [n [u64 '9223372036854775807']]]
+      [double [[bytes u64]] [shl] [n [u8 '1']]]
+      [status [[s u16]] [select] [ok [u16 '0'] [u16 '4']]]
+      [length [[len u64]] [select] [ok bytes [u64 '0']]]
+    ] [done ret [s len]]]
+  ]]
+  [fn hex_char [u8 u8] [u8] hex_char_contract [
+    [entry [[v u8] [offset u8]] [
+      [decimal [[digit bool]] [lt] [v [u8 '10']]]
+      [base [[b u8]] [select] [digit [u8 '48'] offset]]
+      [symbol [[c u8]] [add] [b v]]
+    ] [done ret [c]]]
+  ]]
+  [fn hex_encode [ptr u64 ptr u64 bool] [u16 u64] hex_encode_contract [
+    [entry [[src ptr] [n u64] [dst ptr] [c u64] [upper bool]] [
+      [size [[s u16] [len u64]] [call hex_size] [n]]
+      [fits [[ok bool]] [le] [len c]]
+      [nonempty [[any bool]] [lt] [[u64 '0'] len]]
+      [ready [[start bool]] [and] [any ok]]
+      [status [[code u16]] [select] [ok s [u16 '2']]]
+      [alphabet [[base u8]] [select] [upper [u8 '55'] [u8 '87']]]
+    ] [guard if start [loop [src n dst len base [u64 '0']]] [finish [code len]]]]
+    [loop [[src ptr] [n u64] [dst ptr] [len u64] [base u8] [i u64]] [
+      [read [[v u8]] [call hex_read] [src i]]
+      [upper_bits [[hi u8]] [lsr] [v [u8 '4']]]
+      [lower_bits [[lo u8]] [and] [v [u8 '15']]]
+      [first [[x u8]] [call hex_char] [hi base]]
+      [second [[y u8]] [call hex_char] [lo base]]
+      [pair [[a u64]] [shl] [i [u8 '1']]]
+      [right [[b u64]] [add] [a [u64 '1']]]
+      [write_high [] [call hex_write] [dst a x]]
+      [write_low [] [call hex_write] [dst b y]]
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [remaining [[more bool]] [lt] [j n]]
+    ] [again if more [loop [src n dst len base j]] [finish [[u16 '0'] len]]]]
+    [finish [[s u16] [len u64]] [] [done ret [s len]]]
+  ]]
+  [fn hex_value [u8] [u8] hex_value_contract [
+    [entry [[c u8]] [
+      [decimal [[d u8]] [subw] [c [u8 '48']]]
+      [digit [[dec bool]] [lt] [d [u8 '10']]]
+      [fold [[x u8]] [or] [c [u8 '32']]]
+      [letter [[a u8]] [subw] [x [u8 '97']]]
+      [alpha [[valid bool]] [lt] [a [u8 '6']]]
+      [adjust [[b u8]] [addw] [a [u8 '10']]]
+      [nondigit [[v u8]] [select] [valid b [u8 '255']]]
+      [number [[y u8]] [select] [dec d v]]
+    ] [done ret [y]]]
+  ]]
+  [fn hex_decode [ptr u64 ptr u64] [u16 u64] hex_decode_contract [
+    [entry [[src ptr] [n u64] [dst ptr] [c u64]] [
+      [low [[bit u64]] [and] [n [u64 '1']]]
+      [whole [[even bool]] [eq] [bit [u64 '0']]]
+      [size [[len u64]] [lsr] [n [u8 '1']]]
+      [empty [[none bool]] [eq] [n [u64 '0']]]
+    ] [test if none [finish [[u64 '0']]] [shape [src n dst c len even]]]]
+    [shape [[src ptr] [n u64] [dst ptr] [c u64] [len u64] [even bool]] []
+      [guard if even [scan [src n dst c len [u64 '0']]] [bad []]]]
+    [scan [[src ptr] [n u64] [dst ptr] [c u64] [len u64] [i u64]] [
+      [symbol [[x u8]] [call hex_read] [src i]]
+      [value [[d u8]] [call hex_value] [x]]
+      [range [[ok bool]] [lt] [d [u8 '16']]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [valid if ok [next [src n dst c len j]] [bad []]]]
+    [next [[src ptr] [n u64] [dst ptr] [c u64] [len u64] [j u64]] [
+      [more [[left bool]] [lt] [j n]]
+    ] [check if left [scan [src n dst c len j]] [size_check [src dst c len]]]]
+    [size_check [[src ptr] [dst ptr] [c u64] [len u64]] [
+      [capacity [[fits bool]] [le] [len c]]
+    ] [enough if fits [loop [src dst len [u64 '0']]] [short [len]]]]
+    [short [[len u64]] [] [refuse ret [[u16 '2'] len]]]
+    [bad [] [] [invalid ret [[u16 '1'] [u64 '0']]]]
+    [loop [[src ptr] [dst ptr] [len u64] [i u64]] [
+      [pair [[a u64]] [shl] [i [u8 '1']]]
+      [right [[b u64]] [add] [a [u64 '1']]]
+      [first [[x u8]] [call hex_read] [src a]]
+      [second [[y u8]] [call hex_read] [src b]]
+      [high [[hi u8]] [call hex_value] [x]]
+      [low_value [[lo u8]] [call hex_value] [y]]
+      [shift [[h u8]] [shl] [hi [u8 '4']]]
+      [combine [[v u8]] [or] [h lo]]
+      [write [] [call hex_write] [dst i v]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+      [remaining [[more bool]] [lt] [j len]]
+    ] [again if more [loop [src dst len j]] [finish [len]]]]
+    [finish [[len u64]] [] [done ret [[u16 '0'] len]]]
+  ]]
+])

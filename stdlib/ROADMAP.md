@@ -62,7 +62,7 @@ Rust separates allocation from its core, but [Cargo features can unify](https://
 
 | ID / job | Rust | C++ | Python | Trame subset → work |
 |---|---|---|---|---|
-| C01 Bytes and codecs | ascii, byte slices, from_*_bytes | byte, bit, spanstream | bytes, struct, binascii, codecs | Partial: [scanner](bytes/README.md), [search](memory/README.md), [endian fields and canonical varints](binary/README.md) → ASCII classes/case, hex/base-N |
+| C01 Bytes and codecs | ascii, byte slices, from_*_bytes | byte, bit, spanstream | bytes, struct, binascii, codecs | Partial: [scanner](bytes/README.md), [search](memory/README.md), [endian fields and canonical varints](binary/README.md), [ASCII, hex and strict Base64/url](binary/ARMOUR.md) → incremental codecs and additional alphabets |
 | C02 Unicode and strings | str, char, String, OsStr, CStr | string, string_view, char_traits, text_encoding (26) | str, unicodedata, string, textwrap | Partial: [strict UTF-8 scalar I/O and valid prefix](text/README.md) → UTF-16, borrowed splits, optional normalization/grapheme tables |
 | C03 Parse and format | FromStr, [fmt](https://doc.rust-lang.org/std/fmt/) | charconv, format, print | int, format, repr, pprint | Partial: decimal16, [checked u64 bases 2–36](text/README.md) → signed limits, widths, no-write sizing, schema-guided messages |
 | C04 Search and matching | str patterns | regex, searchers | re, fnmatch, glob, difflib | Gap → literal search, bounded automata, explicit Unicode and work limits; glob traversal separate |
