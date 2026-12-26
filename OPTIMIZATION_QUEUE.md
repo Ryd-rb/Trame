@@ -2,10 +2,6 @@
 
 [Retained work](OPTIMIZATIONS.md) · In priority order. Benefits are hypotheses until measured. Keep exact replay, independent checks and refusal behavior; record results in Git, not here.
 
-## In progress
-
-- **Recovery cursor** — Cache function and block lookups across straight-line [interpreter](bootstrap/recovery/trame/interpreter.trame) steps. Profile [monitored originals](bootstrap/recovery/trame/monitor_job.trame); check transfers, canonical PCs, fuel, faults and observations. Compiler replay uses a separate path.
-
 ## After Windows x64 integration
 
 Recheck against the integrated emitter before claiming these. Do not duplicate the active verification work.
