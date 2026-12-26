@@ -1,0 +1,116 @@
+!s2 (name HistoryTableCandidate decls [
+ [fn r_ht_literal u64 [p:m term tag:m maximum] [
+  [if [not [r_p_form p term tag 2]] [[return r_none]]]
+  [let value [r_p_at p term 1]] [if [ne [r_p_kind p value] r_string] [[return r_none]]]
+  [let text [r_p_string p value]] [if [either [eq [len text] 0] [gt [len text] 20]] [[return r_none]]]
+  [if [both [gt [len text] 1] [eq [get8 text 0] 48]] [[return r_none]]]
+  [let result 0]
+  [for index 0 [len text] [
+   [let byte [get8 text index]] [if [either [lt byte 48] [gt byte 57]] [[return r_none]]]
+   [let digit [sub byte 48]] [if [gt digit maximum] [[return r_none]]]
+   [if [gt result [div [sub maximum digit] 10]] [[return r_none]]]
+   [set result [add [mul result 10] digit]]
+  ]] [return result]
+ ]]
+ [fn r_ht_extract_n u64 [p:m h] [
+  [if [ne [r_p_count p h] 2] [[return r_none]]]
+  [let quantified [r_p_at p h 0]] [if [not [r_p_form p quantified 'all' 3]] [[return r_none]]]
+  [let implication [r_p_at p quantified 2]] [if [not [r_p_form p implication 'imp' 3]] [[return r_none]]]
+  [let condition [r_p_at p implication 1]] [if [not [r_p_form p condition 'lt' 3]] [[return r_none]]]
+  [let upper [r_p_at p condition 2]] [if [not [r_p_form p upper 'toZ' 2]] [[return r_none]]]
+  [let n [r_p_at p upper 1]] [if [eq [r_ht_literal p n 'n' 4294967295] r_none] [[return r_none]]]
+  [return n]
+ ]]
+ [fn r_ht_collect_ops b [p:m term result depth] [
+  [if [gt depth 8] [[return -]]]
+  [if [r_p_form p term 'n' 2] [
+   [if [eq [r_ht_literal p term 'n' 4294967295] r_none] [[return -]]]
+   [if [ge [r_p_count p result] 256] [[return -]]]
+   [r_p_push p result term] [return +]
+  ]]
+  [if [not [r_p_form p term 'ite' 4]] [[return -]]]
+  [if [not [r_ht_collect_ops p [r_p_at p term 2] result [add depth 1]]] [[return -]]]
+  [return [r_ht_collect_ops p [r_p_at p term 3] result [add depth 1]]]
+ ]]
+ [fn r_ht_profile_rows b [p:m row source_ops target_ops] [
+  [if [not [r_p_form p row 'all' 3]] [[return -]]]
+  [let implication [r_p_at p row 2]] [if [not [r_p_form p implication 'imp' 3]] [[return -]]]
+  [let clauses [r_p_at p implication 2]] [let source [r_ht_term_nth p clauses 8 1]] [let target [r_ht_term_nth p clauses 8 2]]
+  [if [either [eq source r_none] [eq target r_none]] [[return -]]]
+  [if [not [both [r_p_form p source 'eq' 3] [r_p_form p target 'eq' 3]]] [[return -]]]
+  [if [not [r_ht_collect_ops p [r_p_at p source 2] source_ops 0]] [[return -]]]
+  [return [r_ht_collect_ops p [r_p_at p target 2] target_ops 0]]
+ ]]
+ [fn r_ht_table_prove u64 [q:m d h conclusion n] [
+  [let p [getm q 0]] [let rows [r_cg_variable p 1]] [let histories [r_cg_variable p 0]]
+  [if [not [r_p_equal p h [r_ht_table_h p n]]] [[return r_none]]]
+  [if [r_p_equal p conclusion [r_ht_prefix_goal p n rows histories]] [[return [r_ht_prefix_proof q n]]]]
+  [let row r_none] [let family r_none]
+  [if [r_p_form p conclusion 'imp' 3] [
+   [set row [r_p_at p conclusion 1]] [set family 6]
+   [let source_ops [r_p_list p]] [let target_ops [r_p_list p]]
+   [let plausible [r_ht_profile_rows p row source_ops target_ops]]
+   [if plausible [
+    [let classes [r_p_count p source_ops]]
+    [if [both [gt classes 0] [eq classes [r_p_count p target_ops]]] [
+     [let forward_row [r_ht_coherence p n rows histories classes source_ops target_ops -]] [let forward_final [r_ht_coherence p n rows histories classes source_ops target_ops +]]
+     [if [r_p_equal p conclusion [r_p_apply2 p 'imp' forward_row forward_final]] [[return [r_ht_direction q n classes source_ops target_ops +]]]]
+    ]]
+   ]]
+   [set row [r_p_at p conclusion 2]] [set family 7]
+  ]]
+  [if [r_p_form p conclusion 'and' 3] [
+   [let first [r_p_at p conclusion 1]] [if [r_p_form p first 'imp' 3] [[set row [r_p_at p first 1]] [set family 8]]]
+  ]]
+  [if [eq row r_none] [[return r_none]]]
+  [let sources [r_p_list p]] [let targets [r_p_list p]] [if [not [r_ht_profile_rows p row sources targets]] [[return r_none]]]
+  [let count [r_p_count p sources]] [if [either [eq count 0] [ne count [r_p_count p targets]]] [[return r_none]]]
+  [let expected_row [r_ht_coherence p n rows histories count sources targets -]] [let expected_final [r_ht_coherence p n rows histories count sources targets +]]
+  [if [eq family 7] [
+   [if [r_p_equal p conclusion [r_p_apply2 p 'imp' expected_final expected_row]] [[return [r_ht_direction q n count sources targets -]]]]
+  ]]
+  [if [eq family 8] [
+   [let expected [r_p_apply2 p 'and' [r_p_apply2 p 'imp' expected_row expected_final] [r_p_apply2 p 'imp' expected_final expected_row]]]
+   [if [r_p_equal p conclusion expected] [[return [r_ht_pair q d h [r_ht_direction q n count sources targets +] [r_ht_direction q n count sources targets -]]]]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_ht_prove u64 [q:m d h conclusion] [
+  [let p [getm q 0]]
+  [for kind 0 3 [
+   [let sparse [eq kind 2]] [let word [eq kind 1]]
+   [if [r_p_equal p d [r_ht_stored_domains p sparse word]] [
+    [let n [r_cg_variable p [select sparse 3 2]]] [let indices [r_cg_variable p 2]] [let values [r_cg_variable p 1]] [let history [r_cg_variable p 0]]
+    [if [both [r_p_equal p h [r_ht_stored_h p sparse]] [r_p_equal p conclusion [r_ht_stored p n indices values history sparse]]] [[return [r_ht_stored_proof q sparse word]]]]
+   ]]
+  ]]
+  [let adj_d [r_cg_list2 p [r_p_text p 'Nat'] [r_ht_map_sort p - -]]]
+  [if [r_p_equal p d adj_d] [
+   [let n [r_cg_variable p 1]] [let indices [r_cg_variable p 0]]
+   [if [both [r_p_equal p h [r_cg_list1 p [r_ht_adj p n indices]]] [r_p_equal p conclusion [r_ht_order_goal p n indices -]]] [[return [r_ht_adj_order q]]]]
+  ]]
+  [let entry_d [r_cg_list2 p [r_ht_map_sort p - -] [r_ht_map_sort p - +]]]
+  [if [both [r_p_equal p d entry_d] [r_p_form p conclusion 'eq' 3]] [
+   [let read [r_p_at p conclusion 1]] [let target [r_p_at p conclusion 2]]
+   [if [r_p_form p read 'read' 3] [
+    [let map [r_p_at p read 1]] [let entry [r_p_at p read 2]]
+    [if [r_p_form p map 'read' 3] [
+     [let n [r_p_at p map 2]] [let nn [r_ht_literal p n 'n' 4294967295]] [let ee [r_ht_literal p entry 'n' 4294967295]] [let tt [r_ht_literal p target 'n' 4294967295]]
+     [if [both [ne nn r_none] [both [ne ee r_none] [both [ne tt r_none] [lt ee nn]]]] [
+      [let values [r_p_apply3 p 'put' [r_cg_variable p 1] entry target]] [let expected_h [r_cg_list1 p [r_ht_insert p n [r_cg_variable p 1] values [r_cg_variable p 0] -]]]
+      [let expected [r_ht_eq p [r_ht_read p [r_ht_read p [r_cg_variable p 0] n] entry] target]]
+      [if [both [r_p_equal p h expected_h] [r_p_equal p conclusion expected]] [[return [r_ht_entry_proof q n entry target]]]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_equal p d [r_ht_table_d p]] [
+   [let n [r_ht_extract_n p h]] [if [ne n r_none] [[return [r_ht_table_prove q d h conclusion n]]]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_sc_prove u64 [q:m d h conclusion] [
+  [let result [r_ht_prove q d h conclusion]] [if [eq result r_none] [[return r_none]]]
+  [return [r_nx_prune q result]]
+ ]]
+])

@@ -1,0 +1,100 @@
+!s2 (name HistoryTableTerms decls [
+ [fn r_ht_nat u64 [p:m value] [[return [r_nl_nat p value]]]]
+ [fn r_ht_not u64 [p:m term] [[return [r_p_apply2 p 'imp' term [r_p_bool p -]]]]]
+ [fn r_ht_z u64 [p:m n] [[return [r_p_apply1 p 'toZ' n]]]]
+ [fn r_ht_lt u64 [p:m a b] [[return [r_p_apply2 p 'lt' [r_ht_z p a] [r_ht_z p b]]]]]
+ [fn r_ht_le u64 [p:m a b] [[return [r_p_apply2 p 'le' [r_ht_z p a] [r_ht_z p b]]]]]
+ [fn r_ht_eq u64 [p:m a b] [[return [r_p_apply2 p 'eq' a b]]]]
+ [fn r_ht_read u64 [p:m map key] [[return [r_p_apply2 p 'read' map key]]]]
+ [fn r_ht_succ u64 [p:m n] [[return [r_p_apply1 p 'succ' n]]]]
+ [fn r_ht_all u64 [p:m term] [[return [r_p_apply2 p 'all' [r_p_text p 'Nat'] term]]]]
+ [fn r_ht_shift u64 [p:m term count] [[let result term] [for index 0 count [[set result [r_nx_lift p result 0]]]] [return result]]]
+ [fn r_ht_map_sort u64 [p:m word:b history:b] [
+  [let value [select word [r_cg_word_sort p 8] [r_p_text p 'Nat']]] [let map [r_p_apply2 p 'Map' [r_p_text p 'Nat'] value]]
+  [if history [[return [r_p_apply2 p 'Map' [r_p_text p 'Nat'] map]]]] [return map]
+ ]]
+ [fn r_ht_and u64 [p:m terms start count] [
+  [if [eq count 1] [[return [r_p_at p terms start]]]] [let half [div count 2]]
+  [return [r_p_apply2 p 'and' [r_ht_and p terms start half] [r_ht_and p terms [add start half] [sub count half]]]]
+ ]]
+ [fn r_ht_term_nth u64 [p:m term count index] [
+  [if [eq count 1] [[return term]]]
+  [if [not [r_p_form p term 'and' 3]] [[return r_none]]]
+  [let half [div count 2]] [let left [lt index half]]
+  [return [r_ht_term_nth p [r_p_at p term [select left 1 2]] [select left half [sub count half]] [select left index [sub index half]]]]
+ ]]
+ [fn r_ht_key u64 [p:m indices at sparse:b] [[if sparse [[return [r_ht_read p indices at]]]] [return at]]]
+ [fn r_ht_insert u64 [p:m n indices values history sparse:b] [
+  [let i [r_cg_variable p 0]] [let nn [r_nx_lift p n 0]] [let ii [r_nx_lift p indices 0]] [let vv [r_nx_lift p values 0]] [let hh [r_nx_lift p history 0]]
+  [let equation [r_ht_eq p [r_ht_read p hh [r_ht_succ p i]] [r_p_apply3 p 'put' [r_ht_read p hh i] [r_ht_key p ii i sparse] [r_ht_read p vv i]]]]
+  [return [r_ht_all p [r_p_apply2 p 'imp' [r_ht_lt p i nn] equation]]]
+ ]]
+ [fn r_ht_stored_pred u64 [p:m n indices values history m sparse:b] [
+  [let at [r_cg_variable p 0]] [let mm [r_nx_lift p m 0]] [let nn [r_nx_lift p n 0]]
+  [let ii [r_nx_lift p indices 0]] [let vv [r_nx_lift p values 0]] [let hh [r_nx_lift p history 0]]
+  [let guard [r_p_apply2 p 'and' [r_ht_le p mm nn] [r_ht_lt p at mm]]]
+  [let equality [r_ht_eq p [r_ht_read p [r_ht_read p hh mm] [r_ht_key p ii at sparse]] [r_ht_read p vv at]]]
+  [return [r_ht_all p [r_p_apply2 p 'imp' guard equality]]]
+ ]]
+ [fn r_ht_stored u64 [p:m n indices values history sparse:b] [
+  [return [r_ht_all p [r_ht_stored_pred p [r_nx_lift p n 0] [r_nx_lift p indices 0] [r_nx_lift p values 0] [r_nx_lift p history 0] [r_cg_variable p 0] sparse]]]
+ ]]
+ [fn r_ht_adj u64 [p:m n indices] [
+  [let i [r_cg_variable p 0]] [let nn [r_nx_lift p n 0]] [let ii [r_nx_lift p indices 0]]
+  [return [r_ht_all p [r_p_apply2 p 'imp' [r_ht_lt p [r_ht_succ p i] nn] [r_ht_lt p [r_ht_read p ii i] [r_ht_read p ii [r_ht_succ p i]]]]]]
+ ]]
+ [fn r_ht_order_pred u64 [p:m n indices j] [
+  [let i [r_cg_variable p 0]] [let jj [r_nx_lift p j 0]] [let nn [r_nx_lift p n 0]] [let ii [r_nx_lift p indices 0]]
+  [return [r_ht_all p [r_p_apply2 p 'imp' [r_p_apply2 p 'and' [r_ht_lt p i jj] [r_ht_lt p jj nn]] [r_ht_lt p [r_ht_read p ii i] [r_ht_read p ii jj]]]]]
+ ]]
+ [fn r_ht_order_goal u64 [p:m n indices reverse:b] [
+  [let nn [r_ht_shift p n 2]] [let ii [r_ht_shift p indices 2]] [let i [r_cg_variable p [select reverse 0 1]]] [let j [r_cg_variable p [select reverse 1 0]]]
+  [return [r_ht_all p [r_ht_all p [r_p_apply2 p 'imp' [r_p_apply2 p 'and' [r_ht_lt p i j] [r_ht_lt p j nn]] [r_ht_lt p [r_ht_read p ii i] [r_ht_read p ii j]]]]]]
+ ]]
+ [fn r_ht_stored_domains u64 [p:m sparse:b word:b] [
+  [let result [r_cg_list1 p [r_p_text p 'Nat']]] [if sparse [[r_p_push p result [r_ht_map_sort p - -]]]]
+  [r_p_push p result [r_ht_map_sort p word -]] [r_p_push p result [r_ht_map_sort p word +]] [return result]
+ ]]
+ [fn r_ht_stored_h u64 [p:m sparse:b] [
+  [let n [r_cg_variable p [select sparse 3 2]]] [let i [r_cg_variable p 2]] [let v [r_cg_variable p 1]] [let history [r_cg_variable p 0]]
+  [let result [r_p_list p]] [if sparse [[r_p_push p result [r_ht_adj p n i]]]]
+  [r_p_push p result [r_ht_insert p n i v history sparse]] [return result]
+ ]]
+ [fn r_ht_formula u64 [q:m node] [[return [r_nx_formula q node]]]]
+ [fn r_ht_claim u64 [q:m node] [[let p [getm q 0]] [return [r_p_at p [r_p_at p [get64 [getm q 1] 0] node] 3]]]]
+ [fn r_ht_lift_node u64 [q:m node sort] [
+  [let p [getm q 0]] [let claim [r_ht_claim q node]] [let h [r_p_list p]]
+  [for index 0 [r_p_count p [r_p_at p claim 1]] [[r_p_push p h [r_nx_lift p [r_p_at p [r_p_at p claim 1] index] 0]]]]
+  [return [r_sc_emit q 'lift' [r_cg_reference p node] [r_p_list p] [r_p_append p [r_p_at p claim 0] sort] h [r_nx_lift p [r_p_at p claim 2] 0]]]
+ ]]
+ [fn r_ht_at u64 [q:m d h node term] [
+  [let p [getm q 0]] [let f [r_ht_formula q node]]
+  [return [r_sc_emit q 'allE' [r_cg_reference p node] [r_cg_list1 p term] d h [r_nx_open p [r_p_at p f 2] term 0]]]
+ ]]
+ [fn r_ht_impe u64 [q:m d h implication premise] [
+  [let p [getm q 0]] [return [r_sc_emit q 'impE' [r_cg_references p implication premise] [r_p_list p] d h [r_p_at p [r_ht_formula q implication] 2]]]
+ ]]
+ [fn r_ht_part u64 [q:m d h node side] [
+  [let p [getm q 0]] [return [r_sc_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference p node] [r_p_list p] d h [r_p_at p [r_ht_formula q node] side]]]
+ ]]
+ [fn r_ht_lin1 u64 [q:m d h node slack target] [
+  [let p [getm q 0]] [return [r_sc_emit q 'lin' [r_cg_reference p node] [r_cg_list2 p [r_p_text p '1'] [r_cg_decimal_text p slack]] d h target]]
+ ]]
+ [fn r_ht_lin2 u64 [q:m d h a b slack target] [
+  [let p [getm q 0]] [let arguments [r_cg_list2 p [r_p_text p '1'] [r_p_text p '1']]] [r_p_push p arguments [r_cg_decimal_text p slack]]
+  [return [r_sc_emit q 'lin' [r_cg_references p a b] arguments d h target]]
+ ]]
+ [fn r_ht_pair u64 [q:m d h a b] [
+  [let p [getm q 0]] [return [r_sc_emit q 'andI' [r_cg_references p a b] [r_p_list p] d h [r_p_apply2 p 'and' [r_ht_formula q a] [r_ht_formula q b]]]]
+ ]]
+ [fn r_ht_or u64 [q:m d h node goal side] [
+  [let p [getm q 0]] [return [r_sc_emit q [select [eq side 1] 'orL' 'orR'] [r_cg_reference p node] [r_p_list p] d h goal]]
+ ]]
+ [fn r_ht_ore u64 [q:m d h node left right target] [
+  [let p [getm q 0]] [let refs [r_cg_references p node left]] [r_p_push p refs [r_p_number p right]]
+  [return [r_sc_emit q 'orE' refs [r_p_list p] d h target]]
+ ]]
+ [fn r_ht_imp u64 [q:m d h node antecedent] [
+  [let p [getm q 0]] [return [r_sc_emit q 'impI' [r_cg_reference p node] [r_p_list p] d h [r_p_apply2 p 'imp' antecedent [r_ht_formula q node]]]]
+ ]]
+])

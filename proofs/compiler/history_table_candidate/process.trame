@@ -1,0 +1,24 @@
+!s2 (name HistoryTableCandidateProcess decls [
+ [fn r_ht_failure_profile v [c:m] [
+  [let f [r_nx_prof_fields c]]
+  [r_write_text c 2 '!1 (format trame.history-table-profile/1 stage '] [r_write_nat c 2 [get64 f 0]]
+  [r_write_text c 2 ' nodes '] [r_write_nat c 2 [get64 f 48]] [r_write_text c 2 ' workUsed '] [r_write_nat c 2 [get64 f 56]]
+  [r_write_text c 2 ' lastArenaNodes '] [r_write_nat c 2 [get64 f 80]] [r_write_text c 2 ' peakNodeRegionBytes '] [r_write_nat c 2 [get64 f 104]]
+  [r_write_text c 2 ' retainedDerivationBytes '] [r_write_nat c 2 [get64 f 200]] [r_write_text c 2 ' actualPrefixBytes '] [r_write_nat c 2 [get64 f 184]]
+  [r_write_text c 2 ' released ~)\n'] [ret]
+ ]]
+ [fn r_sc_failure v [c:m problem:m] [
+  [r_ht_failure_profile c] [let fields [getm problem 0]] [let code 5] [let status 'unresolved']
+  [if [r_m1_problem problem] [
+   [set code [get64 fields 0]] [set status [select [eq code 4] 'invalid-input' 'unresolved']]
+  ] [
+   [let kind [get64 fields 0]] [set code [r_exit c kind]]
+   [set status [select [eq code 4] 'invalid-input' [select [eq code 6] 'io' 'unresolved']]]
+  ]]
+  [r_write_text c 2 '!1 (format trame.history-table-candidate-error/1 message ']
+  [r_write_quoted c 2 [getm problem 2]] [r_write_text c 2 ' released ~ status ']
+  [r_write_text c 2 status] [r_write_text c 2 ')']
+  [if [ne [os_flush 2] 0] [[r_stop 6]]]
+  [r_stop code] [ret]
+ ]]
+])
