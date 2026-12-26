@@ -2,6 +2,8 @@
 
 The [traversal module](iterate.trame) imports nothing. [Select](../SELECTION.md) the roots you need: using a range calculation never includes memory access. Import `NAME procedure NAME_contract`. All positions, lengths and numeric values are u64 unless marked. Status `s` is u16. A status of 0 means success.
 
+For ordered choices without replacement, including direct access by rank, see [positional permutations](PERMUTE.md).
+
 ## Integer positions
 
 * `take_after(n,skip,take) → (first,end)` returns [min(n,skip), min(n,skip+take)) with a mathematical sum. It never wraps a cursor.
