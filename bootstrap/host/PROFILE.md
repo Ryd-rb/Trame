@@ -48,6 +48,13 @@ Reserved initial words 2 through 6 hold reason, module, position,
 output offset and byte size during compilation. Never execute an output
 after a fault or diagnostic.
 
+Both emitters size the scratch name table from the validated packet
+length, not the declared module count. Round up to a power of two at
+one eight-byte bucket per 16 packet bytes, capped at 131072 buckets.
+Only the low hash bits select a chain; lookup still compares full names.
+The host compiler controls use four spellings with the same low 17 bits
+(114673) to exercise a chain, a duplicate and a miss.
+
 ## Source
 
 A file is `!s2 (name Module decls [ ... ])`. Names use ASCII letters,

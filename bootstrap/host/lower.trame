@@ -743,7 +743,8 @@
     ] [s11 go [loop1 [mem t p n hash_r8 i_r9]]]]
     [done3 [[mem ptr] [t u64] [p u64] [n u64] [hash u64] [i u64]] [
       [s12 [[v_r10 u64]] [call state] [mem [u64 '15']]]
-      [s13 [[v_r11 u64]] [and] [hash [u64 '131071']]]
+      [mask [[name_mask u64]] [call state] [mem [u64 '68']]]
+      [s13 [[v_r11 u64]] [and] [hash name_mask]]
       [s14 [[v_r12 u64]] [mul] [v_r11 [u64 '8']]]
       [s15 [[v_r13 u64]] [add] [v_r10 v_r12]]
     ] [s16 ret [v_r13]]]
@@ -6327,6 +6328,21 @@
       [s92 [] [call section] [mem v_r58 [u64 '418564367406'] data_r3 extent_r6 [u64 '0'] [u64 '3221225600']]]
     ] [s93 ret []]]
   ]]
+  [fn name_buckets [u64] [u64] name_buckets_contract [
+    [entry [[used u64]] [
+    ] [s0 go [size [used [u64 '256']]]]]
+    [size [[used u64] [buckets u64]] [
+      [s1 [[below_cap bool]] [lt] [buckets [u64 '131072']]]
+      [s2 [[span u64]] [mul] [buckets [u64 '16']]]
+      [s3 [[short bool]] [lt] [span used]]
+      [s4 [[grow bool]] [and] [below_cap short]]
+    ] [s5 if grow [double [used buckets]] [done [buckets]]]]
+    [double [[used u64] [buckets u64]] [
+      [s6 [[next u64]] [mul] [buckets [u64 '2']]]
+    ] [s7 go [size [used next]]]]
+    [done [[buckets u64]] [
+    ] [s8 ret [buckets]]]
+  ]]
   [fn boot_emit [ptr u64 u64] [u64] boot_emit_contract [
     [entry [[mem ptr] [used u64] [cap u64]] [
       [s0 [[small_r1 bool]] [eq] [cap [u64 '100663296']]]
@@ -6384,7 +6400,11 @@
       [s46 [] [call set] [mem [u64 '8'] used]]
       [s47 [] [call set] [mem [u64 '10'] [u64 '4096']]]
       [s48 [] [call set] [mem [u64 '12'] [u64 '16']]]
-      [s49 [[v_r30 u64]] [call reserve] [mem [u64 '1048576']]]
+      [count_names [[buckets u64]] [call name_buckets] [used]]
+      [mask [[name_mask u64]] [sub] [buckets [u64 '1']]]
+      [save_mask [] [call set] [mem [u64 '68'] name_mask]]
+      [name_bytes [[bytes u64]] [mul] [buckets [u64 '8']]]
+      [s49 [[v_r30 u64]] [call reserve] [mem bytes]]
       [s50 [[failed3 bool]] [call seed_failed] [mem]]
     ] [s51 if failed3 [reject []] [resume3 [mem used cap small v_r30]]]]
     [resume3 [[mem ptr] [used u64] [cap u64] [small bool] [v_r30 u64]] [

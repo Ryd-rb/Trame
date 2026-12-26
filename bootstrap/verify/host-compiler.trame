@@ -76,6 +76,13 @@
   ]]
   [fn test_seed v [] [
     [test_envelope]
+    [test_true [eq [seed_name_buckets 8192] 512] 'exact name table boundary']
+    [test_true [eq [seed_name_buckets 8200] 1024] 'next name table boundary']
+    [test_true [eq [seed_name_buckets 33554432] 131072] 'name table cap']
+    [let chain '[fn k10448 u64 [x] [[return x]]][const k11649 1][global k20061 u64]']
+    [test_compile [t_cat chain '[fn main u64 [] [[set k20061 k11649][return [k10448 k20061]]]]'] 0]
+    [test_compile [t_cat chain '[const k10448 2]'] 13]
+    [test_compile [t_cat chain '[fn main u64 [] [[return k21220]]]'] 24]
     [test_compile '[fn main u64 [] [[return [later 0]]]][fn later u64 [x] [[return x]]]' 0]
     [test_compile '[fn main u64 [] [[return 0]]][fn main u64 [] [[return 1]]]' 13]
     [test_compile '[fn main u64 [] [[return [absent]]]]' 55]
