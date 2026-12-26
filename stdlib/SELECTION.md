@@ -186,6 +186,32 @@ The `trame.binary-account/2` result adds `dll` and `imports` read from the pinne
 
 The three imports are part of this target's adapter **even for pure arithmetic**. If the application forbids one, reject this build. A policy cannot remove that import, switch on a file service, or grant access. Other adapters, multiple DLLs and other targets are deliberately unsupported here. This checks direct static imports, not operating system forwarding, transitive loads or behavior. It relies on independent verification of the full product under the pinned target contract.
 
+### Draft the exact binary limits
+
+After a successful Windows x64 console export, you can get the starting values directly from the product. Use the same reviewed source, complete product directory and externally approved **manifest** PIN as for `--account`:
+
+```text
+focus program.trame --suggest-binary product PIN > observed.trc
+focus program.trame --suggest-binary product PIN --check observed.trc
+```
+
+This emits a canonical `trame.binary-limits/2` **draft**, not a pass against your project's size or dependency policy. The tool applies the full account checks, including the fixed console DLL and three direct imports above. It sets each cap to what was measured, with **no headroom**. No arbitrary import list, guessed product identity, unlinked procedure, extra provider or prior policy is accepted here.
+
+Review every name, import and size before accepting a new baseline. Compare the draft with your previous approved ceilings. Do **not** substitute a freshly generated policy at each build; that would accept growth automatically. To keep the same ceilings for a new build, review the new product and update just the old policy's manifest pin. Then use `--account product --limits binary.trc` with that explicit approved policy. Checking a draft with `--check` only checks exact reproducibility, not approval.
+
+Example: for the [invoice program](../bootstrap/verify/cases/invoice.trame) composed at `dd3d923c` and checked with development kit pin `26a8348bf7ab26fb942b2ed53b033ae7260a1c59833bdccf9a83dc69bab21224`, the six measured site spans were:
+
+| Function | Site bytes |
+|---|---:|
+| checked_add | 904 |
+| checked_mul | 975 |
+| div_rem | 848 |
+| ceil_div | 1,004 |
+| quote | 1,064 |
+| invoice | 812 |
+
+The 44 sites used 5,607 bytes, the other regions 23,065 bytes and the complete file 28,672 bytes. Lowering a single function cap can catch growth even when padding hides it at the file level. These are measurements of one build, not fixed properties of a function or its execution time.
+
 ## What is and is not selected
 
 * One compact `!s1` procedure library per single-module plan; no wildcard, static data, device, window or pool declarations. Each root must be a distinct local function. The first is the new module entry. A named helper is not automatically a supported public contract.

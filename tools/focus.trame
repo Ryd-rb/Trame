@@ -187,8 +187,33 @@
     [d_check [le [len result] 4194304] 'binary account exceeds 4 MiB']
     [return result]
   ]]
+  [fn cv_suggest_binary m [source:m args:m] [
+    [d_check [eq [len args] 2] 'expected product directory and approved manifest pin']
+    [let decls [j_list [cv_source source] 'decls']]
+    [let pairs [refs [len decls]]]
+    [for i 0 [len decls] [
+      [let decl [j_items [getm decls i]]]
+      [d_check [t_eq [cv_id decl 0] 'fn'] 'expected closed procedures for binary budgets']
+      [putm pairs i [j_a [t_pair [j_s [cv_id decl 1]] [j_n 67108864]]]]
+    ]]
+    [let limits [j_compact '!1 (format trame.binary-limits/2 maxBytes 67108864 maxSiteBytes 67108864 maxOtherBytes 67108864 dll KERNEL32.dll imports [ExitProcess GetStdHandle WriteFile])']]
+    [j_text limits 'manifest' [getm args 1]]
+    [j_array limits 'functions' pairs]
+    [let report [j_compact [cv_account source [t_one [getm args 0]] [j_encode limits]]]]
+    [let rows [j_list report 'functions']]
+    [for i 0 [len rows] [
+      [let row [getm rows i]]
+      [putm pairs i [j_a [t_pair [j_get row 'name'] [j_get row 'bytes']]]]
+    ]]
+    [j_set limits 'maxBytes' [j_get [j_get report 'program'] 'bytes']]
+    [j_set limits 'maxSiteBytes' [j_get report 'siteBytes']]
+    [j_set limits 'maxOtherBytes' [j_get report 'otherBytes']]
+    [let output [j_encode limits]]
+    [d_check [le [len output] 4194304] 'binary limits exceed 4 MiB']
+    [return output]
+  ]]
   [fn cv_main v [] [
-    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN | --bundle [PROVIDER ...] | --compose PLAN [PROVIDER ...] | --account PRODUCT] [--limits FILE | --suggest-limits] [--why NAME]']
+    [d_check [ge [os_argc] 2] 'focus SOURCE [--check FILE] [[--local] DECL ... | --block FUNCTION LABEL | --plan FN ... | --explain FN ... | --library PLAN | --bundle [PROVIDER ...] | --compose PLAN [PROVIDER ...] | --account PRODUCT | --suggest-binary PRODUCT PIN] [--limits FILE | --suggest-limits] [--why NAME]']
     [let names [t_list]] [let check nil] [let local -] [let block -]
     [let library nil] [let limits nil] [let suggest -] [let why nil]
     [let i 2]
@@ -198,7 +223,7 @@
       [if [and [not [or local block]] [eq library nil]] [
         [if [t_eq value '--local'] [[set local +] [continue]]]
         [if [t_eq value '--block'] [[set block +] [continue]]]
-        [if [t_word_in value '--plan --explain --library --bundle --compose --account'] [[set library value] [continue]]]
+        [if [t_word_in value '--plan --explain --library --bundle --compose --account --suggest-binary'] [[set library value] [continue]]]
       ]]
       [if [t_eq value '--why'] [
         [d_check [and [eq why nil] [lt i [os_argc]]] 'expected one dependency name']
@@ -249,7 +274,12 @@
       [if [both [ne library nil] [t_eq library '--account']] [
         [set bytes [cv_account raw args limits]]
       ] [
-        [set bytes [select [eq library nil] [cv_view raw args local block] [cv_library raw args plan limits [t_eq library '--explain'] suggest why]]]
+        [if [both [ne library nil] [t_eq library '--suggest-binary']] [
+          [d_check [eq limits nil] 'binary suggestions cannot replace supplied limits']
+          [set bytes [cv_suggest_binary raw args]]
+        ] [
+          [set bytes [select [eq library nil] [cv_view raw args local block] [cv_library raw args plan limits [t_eq library '--explain'] suggest why]]]
+        ]]
       ]]
     ]]
     [if [ne check nil] [[d_identical bytes [d_read check 4194304] 'stale or modified context'] [ret]]]

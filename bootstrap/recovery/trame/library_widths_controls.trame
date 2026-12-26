@@ -1,0 +1,152 @@
+!s2 (name RecoveryLibraryWidthsControls decls [
+ [fn r_wd_top u64 [value] [
+  [let top 0] [let rest value] [while [ge rest 2] [[set rest [lsr rest 1]] [set top [add top 1]]]] [return top]
+ ]]
+ [fn r_wd_sign u64 [fraction maximum] [[return [add [add fraction [r_wd_top maximum]] 1]]]]
+ [fn r_wd_exp u64 [bits fraction bias maximum] [
+  [let e [and [lsr bits fraction] maximum]]
+  [return [add [sub [sub 4097 bias] fraction] [select [eq e 0] 0 [sub e 1]]]]
+ ]]
+ [fn r_wd_sig u64 [bits fraction maximum] [
+  [let e [and [lsr bits fraction] maximum]]
+  [return [add [and bits [sub [shl 1 fraction] 1]] [select [eq e 0] 0 [shl 1 fraction]]]]
+ ]]
+ [fn r_wd_encode u64 [sig exponent fraction bias maximum] [
+  [if [eq sig 0] [[return 0]]] [let top [r_wd_top sig]] [let power [add top exponent]]
+  [if [ge power [sub 4097 bias]] [
+   [let raw [sub [add power bias] 4096]] [let rest [sub sig [shl 1 top]]]
+   [if [le top fraction] [[set rest [shl rest [sub fraction top]]]] [[set rest [lsr rest [sub top fraction]]]]]
+   [return [or [shl raw fraction] rest]]
+  ]]
+  [let unit [sub [sub 4097 bias] fraction]]
+  [return [select [ge exponent unit] [shl sig [sub exponent unit]] [lsr sig [sub unit exponent]]]]
+ ]]
+ [fn r_wd_widen u64 [bits sf sb sm df db dm] [
+  [let sign [shl [lsr bits [r_wd_sign sf sm]] [r_wd_sign df dm]]]
+  [let e [and [lsr bits sf] sm]] [let fraction [and bits [sub [shl 1 sf] 1]]]
+  [if [eq e sm] [[return [or sign [or [shl dm df] [shl fraction [sub df sf]]]]]]]
+  [return [or sign [r_wd_encode [r_wd_sig bits sf sm] [r_wd_exp bits sf sb sm] df db dm]]]
+ ]]
+ [fn r_wd_midpoint u64 [lower sf sb sm df db dm] [
+  [let upper [add lower 1]] [let el [r_wd_exp lower df db dm]] [let eu [r_wd_exp upper df db dm]] [let common [r_min el eu]]
+  [let sum [add [shl [r_wd_sig lower df dm] [sub el common]] [shl [r_wd_sig upper df dm] [sub eu common]]]]
+  [return [r_wd_encode sum [sub common 1] sf sb sm]]
+ ]]
+ [fn r_wd_narrow u64 [bits sf sb sm df db dm] [
+  [let sign [shl [lsr bits [r_wd_sign sf sm]] [r_wd_sign df dm]]]
+  [let magnitude [and bits [sub [shl 1 [r_wd_sign sf sm]] 1]]]
+  [let e [and [lsr bits sf] sm]] [let fraction [and bits [sub [shl 1 sf] 1]]] [let infinity [shl dm df]]
+  [if [eq e sm] [
+   [if [eq fraction 0] [[return [or sign infinity]]]]
+   [let payload [lsr fraction [sub sf df]]] [if [eq payload 0] [[set payload 1]]]
+   [return [or sign [or infinity payload]]]
+  ]]
+  [let last [sub infinity 1]] [let last_exp [r_wd_exp last df db dm]]
+  [let overflow [r_wd_encode [sub [shl 1 [add df 2]] 1] [sub last_exp 1] sf sb sm]]
+  [if [ge magnitude overflow] [[return [or sign infinity]]]]
+  [let low 0] [let high infinity]
+  [while [lt low high] [
+   [let middle [add low [div [sub high low] 2]]]
+   [if [le [r_wd_widen middle df db dm sf sb sm] magnitude] [[set low [add middle 1]]] [[set high middle]]]
+  ]]
+  [let lower [sub low 1]] [if [eq lower last] [[return [or sign lower]]]]
+  [let midpoint [r_wd_midpoint lower sf sb sm df db dm]] [let chosen lower]
+  [if [either [gt magnitude midpoint] [both [eq magnitude midpoint] [ne [and lower 1] 0]]] [[set chosen [add lower 1]]]]
+  [return [or sign chosen]]
+ ]]
+ [fn r_wd_expect v [s:m op bits expected] [
+  [let name 'f16_to_f64'] [let input 's'] [let output 'u']
+  [if [eq op 1] [[set name 'f32_to_f64'] [set input '4']]]
+  [if [eq op 2] [[set name 'f64_to_f16'] [set input 'u'] [set output 's']]]
+  [if [eq op 3] [[set name 'f64_to_f32'] [set input 'u'] [set output '4']]]
+  [if [eq op 4] [[set name 'bf16_to_f32'] [set output '4']]]
+  [if [eq op 5] [[set name 'f32_to_bf16'] [set input '4'] [set output 's']]]
+  [r_l_in s name input bits 0 0 0 0 0 0 0]
+  [r_t_expect s output expected 0 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_wd_roundtrips v [s:m] [
+  [for bits 0 65536 [
+   [let half [r_wd_widen bits 10 15 31 52 1023 2047]] [r_wd_expect s 0 bits half]
+   [r_wd_expect s 2 [r_l_value s 0] bits]
+   [let brain [r_wd_widen bits 7 127 255 23 127 255]] [r_wd_expect s 4 bits brain]
+   [r_wd_expect s 5 [r_l_value s 0] bits]
+  ]] [ret]
+ ]]
+ [fn r_wd_f32 v [s:m] [
+  [for e 0 256 [
+   [for fi 0 6 [[for sign 0 2 [
+    [let f [select [eq fi 0] 0 [select [eq fi 1] 1 [select [eq fi 2] 4194303 [select [eq fi 3] 4194304 [select [eq fi 4] 4194305 8388607]]]]]]
+    [let bits [or [shl sign 31] [or [shl e 23] f]]]
+    [r_wd_expect s 1 bits [r_wd_widen bits 23 127 255 52 1023 2047]]
+    [r_wd_expect s 3 [r_l_value s 0] bits]
+    [r_wd_expect s 5 bits [r_wd_narrow bits 23 127 255 7 127 255]]
+   ]]]]
+  ]] [ret]
+ ]]
+ [fn r_wd_f64 v [s:m] [
+  [for e 0 2048 [
+   [let f [select [eq [rem e 5] 0] 0 [select [eq [rem e 5] 1] 1 [select [eq [rem e 5] 2] 2251799813685248 [select [eq [rem e 5] 3] 4503599627370495 2251799813685247]]]]]
+   [for sign 0 2 [
+    [let bits [or [shl sign 63] [or [shl e 52] f]]]
+    [r_wd_expect s 2 bits [r_wd_narrow bits 52 1023 2047 10 15 31]]
+    [r_wd_expect s 3 bits [r_wd_narrow bits 52 1023 2047 23 127 255]]
+   ]]
+  ]]
+  [let bits 7640891576956012809]
+  [for at 0 256 [
+   [set bits [xor bits [shl bits 13]]] [set bits [xor bits [lsr bits 7]]] [set bits [xor bits [shl bits 17]]]
+   [r_wd_expect s 2 bits [r_wd_narrow bits 52 1023 2047 10 15 31]]
+   [r_wd_expect s 3 bits [r_wd_narrow bits 52 1023 2047 23 127 255]]
+  ]]
+  [for bit 0 52 [
+   [let fraction [shl 1 bit]]
+   [for sign 0 2 [
+    [let mark [shl sign 63]]
+    [let probe [or mark fraction]]
+    [r_wd_expect s 2 probe [r_wd_narrow probe 52 1023 2047 10 15 31]]
+    [r_wd_expect s 3 probe [r_wd_narrow probe 52 1023 2047 23 127 255]]
+    [set probe [or mark [or 9218868437227405312 fraction]]]
+    [r_wd_expect s 2 probe [r_wd_narrow probe 52 1023 2047 10 15 31]]
+    [r_wd_expect s 3 probe [r_wd_narrow probe 52 1023 2047 23 127 255]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_wd_ties v [s:m sf sb sm df db dm op] [
+  [let infinity [shl dm df]]
+  [for e 0 dm [
+   [for fi 0 6 [
+    [let f [select [eq fi 0] 0 [select [eq fi 1] 1 [select [eq fi 2] [sub [shl 1 [sub df 1]] 1] [select [eq fi 3] [shl 1 [sub df 1]] [select [eq fi 4] [sub [shl 1 df] 2] [sub [shl 1 df] 1]]]]]]]
+    [let lower [or [shl e df] f]]
+    [if [lt lower [sub infinity 1]] [
+     [let midpoint [r_wd_midpoint lower sf sb sm df db dm]]
+     [for side 0 3 [[for sign 0 2 [
+      [let bits [or [add [sub midpoint 1] side] [shl sign [r_wd_sign sf sm]]]]
+      [let expected [or [select [eq side 0] lower [select [eq side 1] [add lower [and lower 1]] [add lower 1]]] [shl sign [r_wd_sign df dm]]]]
+      [r_wd_expect s op bits expected]
+     ]]]]
+    ]]
+   ]]
+  ]]
+  [let last [sub infinity 1]]
+  [let threshold [r_wd_encode [sub [shl 1 [add df 2]] 1] [sub [r_wd_exp last df db dm] 1] sf sb sm]]
+  [for side 0 3 [[for sign 0 2 [
+   [let bits [or [add [sub threshold 1] side] [shl sign [r_wd_sign sf sm]]]]
+   [r_wd_expect s op bits [or [select [eq side 0] last infinity] [shl sign [r_wd_sign df dm]]]]
+  ]]]] [ret]
+ ]]
+ [fn r_wd_model_controls v [c:m] [
+  [r_need c [eq [r_wd_widen 1 10 15 31 52 1023 2047] 4499096027743125504] r_internal 0 0 'independent half minimum widening anchor differs']
+  [r_need c [eq [r_wd_widen 1 7 127 255 23 127 255] 65536] r_internal 0 0 'independent brain minimum widening anchor differs']
+  [r_need c [eq [r_wd_narrow 4607182418800017408 52 1023 2047 10 15 31] 15360] r_internal 0 0 'independent unit narrowing anchor differs']
+  [r_need c [eq [r_wd_narrow 9218868437227405313 52 1023 2047 10 15 31] 31745] r_internal 0 0 'independent signaling payload transport anchor differs']
+  [r_need c [eq [r_wd_narrow 2139095041 23 127 255 7 127 255] 32641] r_internal 0 0 'independent brain signaling payload transport anchor differs'] [ret]
+ ]]
+ [fn r_library_widths v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/widths.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'numbers/widths.trame']]
+  [r_wd_model_controls c] [r_wd_roundtrips s] [r_wd_f32 s] [r_wd_f64 s]
+  [r_wd_ties s 52 1023 2047 10 15 31 2] [r_wd_ties s 52 1023 2047 23 127 255 3]
+  [r_wd_ties s 23 127 255 7 127 255 5]
+  [r_t_report owner 'widths-controls'] [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])

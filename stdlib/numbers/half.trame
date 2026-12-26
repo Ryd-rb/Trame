@@ -1,0 +1,95 @@
+!s1 (name Half entry f16_to_f32 decls [
+  [fn f16_to_f32 [u16] [u32] f16_to_f32_contract [
+    [entry [[bits u16]] [
+      [wide [[x u32]] [cast u32] [bits]]
+      [sign [[bit u32]] [and] [x [u32 '32768']]]
+      [upper [[sign u32]] [shl] [bit [u8 '16']]]
+      [group [[shifted u32]] [lsr] [x [u8 '10']]]
+      [biased [[e u32]] [and] [shifted [u32 '31']]]
+      [tail [[f u32]] [and] [x [u32 '1023']]]
+      [tiny [[zero bool]] [eq] [e [u32 '0']]]
+    ] [check_entry if zero [small [sign f]] [large [sign e f]]]]
+    [small [[sign u32] [f u32]] [
+      [empty [[exact bool]] [eq] [f [u32 '0']]]
+    ] [check_small if exact [finish [sign]] [normalize [sign [u32 '113'] f]]]]
+    [finish [[value u32]] [] [return_finish ret [value]]]
+    [normalize [[sign u32] [e u32] [f u32]] [
+      [leading [[ready bool]] [le] [[u32 '1024'] f]]
+    ] [check_normalize if ready [fraction [sign e f]] [shift [sign e f]]]]
+    [shift [[sign u32] [e u32] [f u32]] [
+      [less [[next u32]] [sub] [e [u32 '1']]]
+      [double [[mant u32]] [shl] [f [u8 '1']]]
+    ] [to_shift go [normalize [sign next mant]]]]
+    [fraction [[sign u32] [e u32] [f u32]] [
+      [remove [[low u32]] [sub] [f [u32 '1024']]]
+    ] [to_fraction go [combine [sign e low]]]]
+    [large [[sign u32] [e u32] [f u32]] [
+      [special [[last bool]] [eq] [e [u32 '31']]]
+      [normal [[scaled u32]] [add] [e [u32 '112']]]
+      [field [[exp u32]] [select] [last [u32 '255'] scaled]]
+    ] [to_large go [combine [sign exp f]]]]
+    [combine [[sign u32] [e u32] [f u32]] [
+      [exponent [[high u32]] [shl] [e [u8 '23']]]
+      [place [[low u32]] [shl] [f [u8 '13']]]
+      [magnitude [[body u32]] [or] [high low]]
+      [join [[result u32]] [or] [sign body]]
+    ] [return_combine ret [result]]]
+  ]]
+  [fn hf_even [u32 u8] [u32] hf_even_contract [
+    [entry [[significand u32] [shift u8]] [
+      [divide [[value u32]] [lsr] [significand shift]]
+      [restore [[head u32]] [shl] [value shift]]
+      [remainder [[tail u32]] [sub] [significand head]]
+      [denominator [[divisor u32]] [shl] [[u32 '1'] shift]]
+      [middle [[half u32]] [lsr] [divisor [u8 '1']]]
+      [over [[more bool]] [lt] [half tail]]
+      [at [[tie bool]] [eq] [tail half]]
+      [low [[bit u32]] [and] [value [u32 '1']]]
+      [odd [[set bool]] [eq] [bit [u32 '1']]]
+      [round_up [[halfway bool]] [and] [tie set]]
+      [choose [[increment bool]] [or] [more halfway]]
+      [unit [[carry u32]] [select] [increment [u32 '1'] [u32 '0']]]
+      [nearest [[rounded u32]] [add] [value carry]]
+    ] [return_entry ret [rounded]]]
+  ]]
+  [fn f32_to_f16 [u32] [u16] f32_to_f16_contract [
+    [entry [[bits u32]] [
+      [top [[high u32]] [lsr] [bits [u8 '16']]]
+      [sign [[signbit u32]] [and] [high [u32 '32768']]]
+      [shift [[field u32]] [lsr] [bits [u8 '23']]]
+      [biased [[e u32]] [and] [field [u32 '255']]]
+      [tail [[f u32]] [and] [bits [u32 '8388607']]]
+      [maximum [[last bool]] [eq] [e [u32 '255']]]
+    ] [check_entry if last [special [signbit f]] [finite [signbit e f]]]]
+    [special [[sign u32] [f u32]] [
+      [source [[payload bool]] [lt] [[u32 '0'] f]]
+      [retain [[upper u32]] [lsr] [f [u8 '13']]]
+      [truncated [[zero bool]] [eq] [upper [u32 '0']]]
+      [protect [[lost bool]] [and] [payload zero]]
+      [preserve [[part u32]] [select] [lost [u32 '1'] upper]]
+      [assemble [[info u32]] [or] [[u32 '31744'] part]]
+    ] [to_special go [finish [sign info]]]]
+    [finite [[sign u32] [e u32] [f u32]] [
+      [tiny [[under bool]] [lt] [e [u32 '102']]]
+    ] [check_finite if under [finish [sign [u32 '0']]] [range [sign e f]]]]
+    [range [[sign u32] [e u32] [f u32]] [
+      [large [[over bool]] [lt] [[u32 '142'] e]]
+    ] [check_range if over [finish [sign [u32 '31744']]] [narrow [sign e f]]]]
+    [narrow [[sign u32] [e u32] [f u32]] [
+      [implicit [[m u32]] [or] [f [u32 '8388608']]]
+      [normal [[full bool]] [le] [[u32 '113'] e]]
+      [clamp [[scale u32]] [select] [full e [u32 '113']]]
+      [base [[offset u32]] [sub] [scale [u32 '113']]]
+      [exponent [[prefix u32]] [shl] [offset [u8 '10']]]
+      [cap [[top u32]] [select] [full [u32 '113'] e]]
+      [count [[d u32]] [sub] [[u32 '126'] top]]
+      [small [[k u8]] [cast u8] [d]]
+      [round [[mantissa u32]] [call hf_even] [m k]]
+      [sum [[body u32]] [add] [prefix mantissa]]
+    ] [to_narrow go [finish [sign body]]]]
+    [finish [[sign u32] [value u32]] [
+      [join [[raw u32]] [or] [sign value]]
+      [convert [[y u16]] [cast u16] [raw]]
+    ] [return_finish ret [y]]]
+  ]]
+])

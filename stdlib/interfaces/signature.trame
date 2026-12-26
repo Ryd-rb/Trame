@@ -1,0 +1,278 @@
+!s1 (name Signature entry signature_view decls [
+  [fn si_byte [ptr u64] [u8] si_byte_contract [
+    [entry [[p ptr] [i u64]] [
+      [widen [[d i128]] [cast i128] [i]]
+      [locate [[addr ptr]] [off] [p d]]
+      [read [[x u8]] [load u8] [addr]]
+    ] [return_entry ret [x]]]
+  ]]
+  [fn si_range [u64 u64] [bool] si_range_contract [
+    [entry [[n u64] [i u64]] [
+      [fits [[size bool]] [le] [n [u64 '4194304']]]
+      [starts [[cursor bool]] [le] [i n]]
+      [metadata [[ok bool]] [and] [size cursor]]
+    ] [return_entry ret [ok]]]
+  ]]
+  [fn si_word [ptr u64 u64 u64] [u64] si_word_contract [
+    [entry [[p ptr] [n u64] [i u64] [width u64]] [
+      [end [[limit u64]] [add] [i width]]
+      [fits [[ok bool]] [le] [limit n]]
+    ] [check_entry if ok [scan [p limit i [u64 '0']]] [absent []]]]
+    [scan [[p ptr] [limit u64] [i u64] [value u64]] [
+      [more [[another bool]] [lt] [i limit]]
+    ] [check_scan if another [read [p limit i value]] [done [value]]]]
+    [read [[p ptr] [limit u64] [i u64] [value u64]] [
+      [fetch [[x u8]] [call si_byte] [p i]]
+      [zero [[nul bool]] [eq] [x [u8 '0']]]
+    ] [check_read if nul [absent []] [pack [p limit i value x]]]]
+    [pack [[p ptr] [limit u64] [i u64] [value u64] [x u8]] [
+      [widen [[b u64]] [cast u64] [x]]
+      [shift [[high u64]] [mul] [value [u64 '256']]]
+      [combine [[v u64]] [add] [high b]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+    ] [to_pack go [scan [p limit next v]]]]
+    [done [[v u64]] [] [return_done ret [v]]]
+    [absent [] [] [return_absent ret [[u64 '0']]]]
+  ]]
+  [fn si_token [ptr u64 u64] [u16] si_token_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [span [[bytes u64]] [sub] [n i]]
+      [minimum [[enough bool]] [le] [[u64 '2'] bytes]]
+      [maximum [[short bool]] [le] [bytes [u64 '4']]]
+      [length [[fits bool]] [and] [enough short]]
+    ] [check_entry if fits [lookup [p n i bytes]] [missing []]]]
+    [lookup [[p ptr] [n u64] [i u64] [bytes u64]] [
+      [pack [[value u64]] [call si_word] [p n i bytes]]
+      [match_bool [[is_bool bool]] [eq] [value [u64 '1651470188']]]
+      [map_bool [[code_bool u16]] [select] [is_bool [u16 '1'] [u16 '0']]]
+      [match_ptr [[is_ptr bool]] [eq] [value [u64 '7369842']]]
+      [map_ptr [[code_ptr u16]] [select] [is_ptr [u16 '2'] code_bool]]
+      [match_u8 [[is_u8 bool]] [eq] [value [u64 '30008']]]
+      [map_u8 [[code_u8 u16]] [select] [is_u8 [u16 '8'] code_ptr]]
+      [match_i8 [[is_i8 bool]] [eq] [value [u64 '26936']]]
+      [map_i8 [[code_i8 u16]] [select] [is_i8 [u16 '264'] code_u8]]
+      [match_u16 [[is_u16 bool]] [eq] [value [u64 '7680310']]]
+      [map_u16 [[code_u16 u16]] [select] [is_u16 [u16 '16'] code_i8]]
+      [match_i16 [[is_i16 bool]] [eq] [value [u64 '6893878']]]
+      [map_i16 [[code_i16 u16]] [select] [is_i16 [u16 '272'] code_u16]]
+      [match_u32 [[is_u32 bool]] [eq] [value [u64 '7680818']]]
+      [map_u32 [[code_u32 u16]] [select] [is_u32 [u16 '32'] code_i16]]
+      [match_i32 [[is_i32 bool]] [eq] [value [u64 '6894386']]]
+      [map_i32 [[code_i32 u16]] [select] [is_i32 [u16 '288'] code_u32]]
+      [match_u64 [[is_u64 bool]] [eq] [value [u64 '7681588']]]
+      [map_u64 [[code_u64 u16]] [select] [is_u64 [u16 '64'] code_i32]]
+      [match_i64 [[is_i64 bool]] [eq] [value [u64 '6895156']]]
+      [map_i64 [[code_i64 u16]] [select] [is_i64 [u16 '320'] code_u64]]
+      [match_u128 [[is_u128 bool]] [eq] [value [u64 '1966158392']]]
+      [map_u128 [[code_u128 u16]] [select] [is_u128 [u16 '128'] code_i64]]
+      [match_i128 [[is_i128 bool]] [eq] [value [u64 '1764831800']]]
+      [map_i128 [[code_i128 u16]] [select] [is_i128 [u16 '384'] code_u128]]
+    ] [return_lookup ret [code_i128]]]
+    [missing [] [] [return_missing ret [[u16 '0']]]]
+  ]]
+  [fn si_unpack [u16] [u16 u16] si_unpack_contract [
+    [entry [[code u16]] [
+      [numeric [[number bool]] [le] [[u16 '8'] code]]
+      [signed [[negative bool]] [le] [[u16 '256'] code]]
+      [class [[integral u16]] [select] [negative [u16 '4'] [u16 '3']]]
+      [category [[kind u16]] [select] [number integral code]]
+      [value [[width u16]] [and] [code [u16 '255']]]
+      [bits [[size u16]] [select] [number width [u16 '0']]]
+    ] [return_entry ret [kind size]]]
+  ]]
+  [fn scalar_token [ptr u64 u64] [u16 u16 u16] scalar_token_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [metadata [[good bool]] [call si_range] [n i]]
+    ] [check_entry if good [scan [p n i]] [refuse [[u16 '3']]]]]
+    [scan [[p ptr] [n u64] [i u64]] [
+      [parse [[code u16]] [call si_token] [p n i]]
+      [known [[valid bool]] [lt] [[u16 '0'] code]]
+    ] [check_scan if valid [present [code]] [refuse [[u16 '4']]]]]
+    [present [[code u16]] [
+      [decode [[kind u16] [bits u16]] [call si_unpack] [code]]
+    ] [return_present ret [[u16 '0'] kind bits]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u16 '0'] [u16 '0']]]]
+  ]]
+  [fn si_name [ptr u64 u64] [u64] si_name_contract [
+    [entry [[p ptr] [n u64] [begin u64]] [] [to_entry go [scan [p n begin begin]]]]
+    [scan [[p ptr] [n u64] [begin u64] [i u64]] [
+      [more [[available bool]] [lt] [i n]]
+    ] [check_scan if available [read [p n begin i]] [stop [i]]]]
+    [read [[p ptr] [n u64] [begin u64] [i u64]] [
+      [fetch [[x u8]] [call si_byte] [p i]]
+      [lower [[c u8]] [or] [x [u8 '32']]]
+      [a [[from bool]] [le] [[u8 '97'] c]]
+      [z [[to bool]] [le] [c [u8 '122']]]
+      [letter [[alpha bool]] [and] [from to]]
+      [underscore [[line bool]] [eq] [x [u8 '95']]]
+      [initial [[start bool]] [or] [alpha line]]
+      [zero [[lo bool]] [le] [[u8 '48'] x]]
+      [nine [[hi bool]] [le] [x [u8 '57']]]
+      [decimal [[digit bool]] [and] [lo hi]]
+      [continuation [[later bool]] [lt] [begin i]]
+      [allowed [[suffix bool]] [and] [digit later]]
+      [accept [[yes bool]] [or] [start suffix]]
+      [advance [[next u64]] [add] [i [u64 '1']]]
+    ] [check_read if yes [scan [p n begin next]] [stop [i]]]]
+    [stop [[end u64]] [] [return_stop ret [end]]]
+  ]]
+  [fn si_list [ptr u64 u64 u64] [u64 u64 u16] si_list_contract [
+    [entry [[p ptr] [n u64] [i u64] [index u64]] [
+      [prefix [[tag u64]] [call si_word] [p n i [u64 '2']]]
+      [bracket [[left bool]] [eq] [tag [u64 '8283']]]
+      [first [[start u64]] [add] [i [u64 '2']]]
+      [exists [[present bool]] [lt] [start n]]
+      [opened [[ok bool]] [and] [left present]]
+    ] [check_entry if ok [initial [p n start index]] [bad []]]]
+    [initial [[p ptr] [n u64] [start u64] [index u64]] [
+      [peek [[c u8]] [call si_byte] [p start]]
+      [empty [[close bool]] [eq] [c [u8 '93']]]
+      [skip [[next u64]] [add] [start [u64 '1']]]
+    ] [check_initial if close [finish [next [u64 '0'] [u16 '0']]] [scan [p n start start index [u64 '0'] [u16 '0']]]]]
+    [scan [[p ptr] [n u64] [start u64] [i u64] [index u64] [count u64] [choice u16]] [
+      [more [[enough bool]] [lt] [i n]]
+      [length [[bytes u64]] [sub] [i start]]
+      [size [[small bool]] [le] [bytes [u64 '4']]]
+      [valid [[good bool]] [and] [enough small]]
+    ] [check_scan if good [read [p n start i index count choice]] [bad []]]]
+    [read [[p ptr] [n u64] [start u64] [i u64] [index u64] [count u64] [choice u16]] [
+      [fetch [[x u8]] [call si_byte] [p i]]
+      [space [[another bool]] [eq] [x [u8 '32']]]
+      [last [[end bool]] [eq] [x [u8 '93']]]
+      [break [[stop bool]] [or] [another end]]
+      [advance [[after u64]] [add] [i [u64 '1']]]
+    ] [check_read if stop [check [p n start i after index count choice end]] [scan [p n start after index count choice]]]]
+    [check [[p ptr] [n u64] [start u64] [i u64] [after u64] [index u64] [count u64] [choice u16] [end bool]] [
+      [token [[k u16]] [call si_token] [p i start]]
+      [known [[defined bool]] [lt] [[u16 '0'] k]]
+      [wanted [[selected bool]] [eq] [index count]]
+      [remember [[hit u16]] [select] [selected k choice]]
+      [increment [[total u64]] [add] [count [u64 '1']]]
+    ] [check_check if defined [update [p n after index total hit end]] [bad []]]]
+    [update [[p ptr] [n u64] [after u64] [index u64] [total u64] [hit u16] [end bool]] [] [check_update if end [finish [after total hit]] [scan [p n after after index total hit]]]]
+    [finish [[offset u64] [count u64] [selected u16]] [] [return_finish ret [offset count selected]]]
+    [bad [] [] [return_bad ret [[u64 '0'] [u64 '0'] [u16 '0']]]]
+  ]]
+  [fn si_scan [ptr u64 u64 bool u64] [u16 u64 u64 u64 u64 u64 u64 u16] si_scan_contract [
+    [entry [[p ptr] [n u64] [i u64] [output bool] [index u64]] [
+      [metadata [[valid bool]] [call si_range] [n i]]
+    ] [check_entry if valid [start [p n i output index]] [refuse [[u16 '3']]]]]
+    [start [[p ptr] [n u64] [i u64] [output bool] [index u64]] [
+      [prefix [[tag u64]] [call si_word] [p n i [u64 '4']]]
+      [function [[definition bool]] [eq] [tag [u64 '1533439520']]]
+      [skip [[first u64]] [add] [i [u64 '4']]]
+    ] [check_start if definition [name [p n first [bool +] output index]] [other [p n i]]]]
+    [other [[p ptr] [n u64] [i u64]] [
+      [marker [[text u64]] [call si_word] [p n i [u64 '8']]]
+      [import [[external bool]] [eq] [text [u64 '6586916259679597600']]]
+      [next [[begin u64]] [add] [i [u64 '8']]]
+    ] [check_other if external [name [p n begin [bool -] [bool -] [u64 '0']]] [refuse [[u16 '4']]]]]
+    [name [[p ptr] [n u64] [begin u64] [def bool] [output bool] [index u64]] [
+      [label [[end u64]] [call si_name] [p n begin]]
+      [nonempty [[any bool]] [lt] [begin end]]
+    ] [check_name if any [forms [p n begin end def output index]] [refuse [[u16 '4']]]]]
+    [forms [[p ptr] [n u64] [begin u64] [end u64] [def bool] [output bool] [index u64]] [] [check_forms if def [inputs [p n begin end output index]] [procedure [p n begin end]]]]
+    [procedure [[p ptr] [n u64] [begin u64] [end u64]] [
+      [pre [[a u64]] [call si_word] [p n end [u64 '8']]]
+      [shift [[tail u64]] [add] [end [u64 '8']]]
+      [post [[b u64]] [call si_word] [p n tail [u64 '3']]]
+      [first [[head bool]] [eq] [a [u64 '2337494029339812981']]]
+      [last [[suffix bool]] [eq] [b [u64 '7496992']]]
+      [procedure_kind [[proc bool]] [and] [head suffix]]
+      [reference [[ref u64]] [add] [end [u64 '11']]]
+    ] [check_procedure if proc [contract [p n begin end ref [u64 '0'] [u64 '0'] [u16 '0'] [bool -]]] [refuse [[u16 '4']]]]]
+    [inputs [[p ptr] [n u64] [begin u64] [end u64] [output bool] [index u64]] [
+      [parameters [[after u64] [count u64] [selected u16]] [call si_list] [p n end index]]
+      [arguments [[args bool]] [lt] [[u64 '0'] after]]
+    ] [check_inputs if args [outputs [p n begin end output index after count selected]] [refuse [[u16 '4']]]]]
+    [outputs [[p ptr] [n u64] [begin u64] [end u64] [output bool] [index u64] [after u64] [count u64] [selected u16]] [
+      [results [[stop u64] [returns u64] [found u16]] [call si_list] [p n after index]]
+      [return_list [[present bool]] [lt] [[u64 '0'] stop]]
+    ] [check_outputs if present [space [p n begin end output stop count returns selected found]] [refuse [[u16 '4']]]]]
+    [space [[p ptr] [n u64] [begin u64] [end u64] [output bool] [stop u64] [count u64] [returns u64] [selected u16] [found u16]] [
+      [before [[word u64]] [call si_word] [p n stop [u64 '1']]]
+      [separator [[sp bool]] [eq] [word [u64 '32']]]
+      [forward [[ref u64]] [add] [stop [u64 '1']]]
+      [chosen [[code u16]] [select] [output found selected]]
+    ] [check_space if sp [contract [p n begin end ref count returns code [bool +]]] [refuse [[u16 '4']]]]]
+    [contract [[p ptr] [n u64] [begin u64] [end u64] [ref u64] [count u64] [returns u64] [code u16] [def bool]] [
+      [spec [[past u64]] [call si_name] [p n ref]]
+      [named [[has bool]] [lt] [ref past]]
+      [bytes [[size u64]] [select] [def [u64 '3'] [u64 '1']]]
+      [expected [[terminal u64]] [select] [def [u64 '2129501'] [u64 '93']]]
+      [total [[limit u64]] [add] [past size]]
+      [exact [[fits bool]] [eq] [limit n]]
+      [length [[good bool]] [and] [has fits]]
+    ] [check_contract if good [close [p n begin end ref past count returns code size terminal]] [refuse [[u16 '4']]]]]
+    [close [[p ptr] [n u64] [begin u64] [end u64] [ref u64] [past u64] [count u64] [returns u64] [code u16] [size u64] [terminal u64]] [
+      [finish [[value u64]] [call si_word] [p n past size]]
+      [correct [[complete bool]] [eq] [value terminal]]
+    ] [check_close if complete [ready [begin end ref past count returns code]] [refuse [[u16 '4']]]]]
+    [ready [[begin u64] [end u64] [ref u64] [past u64] [count u64] [returns u64] [code u16]] [] [return_ready ret [[u16 '0'] begin end ref past count returns code]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u64 '0'] [u16 '0']]]]
+  ]]
+  [fn signature_view [ptr u64 u64] [u16 bool u64 u64 u64 u64 u64 u64] signature_view_contract [
+    [entry [[p ptr] [n u64] [i u64]] [
+      [parse [[s u16] [begin u64] [end u64] [ref u64] [past u64] [count u64] [returns u64] [code u16]] [call si_scan] [p n i [bool -] [u64 '0']]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+      [imported [[tail u64]] [add] [past [u64 '1']]]
+      [body [[def bool]] [lt] [tail n]]
+      [class [[is_definition bool]] [and] [ok def]]
+    ] [return_entry ret [s is_definition begin end ref past count returns]]]
+  ]]
+  [fn signature_type [ptr u64 u64 bool u64] [u16 u16 u16] signature_type_contract [
+    [entry [[p ptr] [n u64] [i u64] [output bool] [index u64]] [
+      [parse [[s u16] [begin u64] [end u64] [ref u64] [past u64] [count u64] [returns u64] [code u16]] [call si_scan] [p n i output index]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [lookup [code]] [refuse [s]]]]
+    [lookup [[code u16]] [
+      [found [[yes bool]] [lt] [[u16 '0'] code]]
+    ] [check_lookup if yes [decode [code]] [refuse [[u16 '1']]]]]
+    [decode [[code u16]] [
+      [unpack [[kind u16] [bits u16]] [call si_unpack] [code]]
+    ] [return_decode ret [[u16 '0'] kind bits]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u16 '0'] [u16 '0']]]]
+  ]]
+  [fn si_same [ptr u64 u64 ptr u64 u64] [bool] si_same_contract [
+    [entry [[p ptr] [i u64] [end u64] [q ptr] [j u64] [past u64]] [
+      [left [[a u64]] [sub] [end i]]
+      [right [[b u64]] [sub] [past j]]
+      [length [[same bool]] [eq] [a b]]
+    ] [check_entry if same [loop [p i end q j]] [different []]]]
+    [loop [[p ptr] [i u64] [end u64] [q ptr] [j u64]] [
+      [more [[compare bool]] [lt] [i end]]
+    ] [check_loop if compare [fetch [p i end q j]] [equal []]]]
+    [fetch [[p ptr] [i u64] [end u64] [q ptr] [j u64]] [
+      [first [[x u8]] [call si_byte] [p i]]
+      [second [[y u8]] [call si_byte] [q j]]
+      [match [[yes bool]] [eq] [x y]]
+      [next_left [[u u64]] [add] [i [u64 '1']]]
+      [next_right [[v u64]] [add] [j [u64 '1']]]
+    ] [check_fetch if yes [loop [p u end q v]] [different []]]]
+    [equal [] [] [return_equal ret [[bool +]]]]
+    [different [] [] [return_different ret [[bool -]]]]
+  ]]
+  [fn signature_pair [ptr u64 u64 ptr u64 u64] [u16 bool] signature_pair_contract [
+    [entry [[p ptr] [n u64] [i u64] [q ptr] [m u64] [j u64]] [
+      [right [[valid bool]] [call si_range] [m j]]
+    ] [check_entry if valid [first [p n i q m j]] [refuse [[u16 '3']]]]]
+    [first [[p ptr] [n u64] [i u64] [q ptr] [m u64] [j u64]] [
+      [spec [[s u16] [def bool] [a u64] [b u64] [c u64] [d u64] [inputs u64] [outputs u64]] [call signature_view] [p n i]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_first if ok [role [p q m j def a b c d]] [refuse [s]]]]
+    [role [[p ptr] [q ptr] [m u64] [j u64] [def bool] [a u64] [b u64] [c u64] [d u64]] [] [check_role if def [refuse [[u16 '4']]] [second [p q m j a b c d]]]]
+    [second [[p ptr] [q ptr] [m u64] [j u64] [a u64] [b u64] [c u64] [d u64]] [
+      [offer [[t u16] [is_definition bool] [h u64] [k u64] [x u64] [y u64] [ins u64] [outs u64]] [call signature_view] [q m j]]
+      [parsed [[valid bool]] [eq] [t [u16 '0']]]
+      [provider [[good bool]] [and] [valid is_definition]]
+    ] [check_second if good [compare [p q a b c d h k x y]] [refuse [[u16 '4']]]]]
+    [compare [[p ptr] [q ptr] [a u64] [b u64] [c u64] [d u64] [h u64] [k u64] [x u64] [y u64]] [
+      [identifier [[same bool]] [call si_same] [p a b q h k]]
+    ] [check_compare if same [check [p q c d x y]] [mismatch []]]]
+    [check [[p ptr] [q ptr] [c u64] [d u64] [x u64] [y u64]] [
+      [contract [[agrees bool]] [call si_same] [p c d q x y]]
+    ] [return_check ret [[u16 '0'] agrees]]]
+    [mismatch [] [] [return_mismatch ret [[u16 '0'] [bool -]]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [bool -]]]]
+  ]]
+])

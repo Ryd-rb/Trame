@@ -1,0 +1,52 @@
+!s1 (name Peer entry peer_pump decls [
+  [import copy_bytes procedure copy_bytes_contract]
+  [fn deadline_ms [u64 u64 u64] [u16 u64] deadline_ms_contract [
+    [entry [[now u64] [until u64] [cap u64]] [
+      [limit [[valid bool]] [lt] [[u64 '0'] cap]]
+    ] [check_entry if valid [compare [now until cap]] [refuse [[u16 '3']]]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0']]]]
+    [compare [[now u64] [until u64] [cap u64]] [
+      [pending [[live bool]] [lt] [now until]]
+    ] [check_compare if live [round [now until cap]] [refuse [[u16 '1']]]]]
+    [round [[now u64] [until u64] [cap u64]] [
+      [remaining [[delta u64]] [sub] [until now]]
+      [before [[last u64]] [sub] [delta [u64 '1']]]
+      [scale [[ms u64]] [div] [last [u64 '1000000']]]
+      [ceil [[ticks u64]] [add] [ms [u64 '1']]]
+      [shorter [[smaller bool]] [lt] [ticks cap]]
+      [clamp [[count u64]] [select] [smaller ticks cap]]
+    ] [return_round ret [[u16 '0'] count]]]
+  ]]
+  [fn peer_pump [ptr u64 ptr u64 u64 u64 u64 u64] [u16 u64] peer_pump_contract [
+    [entry [[src ptr] [pending u64] [dst ptr] [room u64] [closed u64] [limit u64] [now u64] [until u64]] [
+      [metadata [[valid bool]] [lt] [closed [u64 '4']]]
+    ] [check_entry if valid [reader [src pending dst room closed limit now until]] [refuse [[u16 '3']]]]]
+    [refuse [[status u16]] [] [return_refuse ret [status [u64 '0']]]]
+    [reader [[src ptr] [pending u64] [dst ptr] [room u64] [closed u64] [limit u64] [now u64] [until u64]] [
+      [open [[can bool]] [lt] [closed [u64 '2']]]
+    ] [check_reader if can [sender [src pending dst room closed limit now until]] [refuse [[u16 '4']]]]]
+    [sender [[src ptr] [pending u64] [dst ptr] [room u64] [closed u64] [limit u64] [now u64] [until u64]] [
+      [final [[drained bool]] [eq] [closed [u64 '1']]]
+      [empty [[none bool]] [eq] [pending [u64 '0']]]
+      [end [[done bool]] [and] [drained none]]
+    ] [check_sender if done [refuse [[u16 '1']]] [expiry [src pending dst room limit now until]]]]
+    [expiry [[src ptr] [pending u64] [dst ptr] [room u64] [limit u64] [now u64] [until u64]] [
+      [deadline [[live bool]] [lt] [now until]]
+    ] [check_expiry if live [quota [src pending dst room limit]] [refuse [[u16 '7']]]]]
+    [quota [[src ptr] [pending u64] [dst ptr] [room u64] [limit u64]] [
+      [budget [[work bool]] [lt] [[u64 '0'] limit]]
+    ] [check_quota if work [amount [src pending dst room limit]] [refuse [[u16 '5']]]]]
+    [amount [[src ptr] [pending u64] [dst ptr] [room u64] [limit u64]] [
+      [blocked [[backpressure bool]] [lt] [room pending]]
+      [available [[size u64]] [select] [backpressure room pending]]
+      [capped [[over bool]] [lt] [limit size]]
+      [grant [[take u64]] [select] [over limit size]]
+      [positive [[ready bool]] [lt] [[u64 '0'] take]]
+    ] [check_amount if ready [transfer [src pending dst room take]] [refuse [[u16 '2']]]]]
+    [transfer [[src ptr] [pending u64] [dst ptr] [room u64] [count u64]] [
+      [send [[status u16]] [call copy_bytes] [dst room [u64 '0'] src pending [u64 '0'] count]]
+      [success [[ok bool]] [eq] [status [u16 '0']]]
+      [delivered [[done u64]] [select] [ok count [u64 '0']]]
+    ] [return_transfer ret [status done]]]
+  ]]
+])

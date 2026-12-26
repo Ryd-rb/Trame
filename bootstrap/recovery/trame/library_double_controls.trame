@@ -1,0 +1,193 @@
+!s2 (name RecoveryLibraryDoubleControls decls [
+ [fn r_db_zero v [wide:m] [[for at 0 34 [[put64 wide [mul at 8] 0]]] [ret]]]
+ [fn r_db_build v [wide:m significand shift] [
+  [r_db_zero wide]
+  [for bit 0 53 [
+   [if [ne [and [lsr significand bit] 1] 0] [
+    [let index [add shift bit]] [let byte [div index 8]]
+    [put8 wide byte [or [get8 wide byte] [shl 1 [rem index 8]]]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_db_add v [a:m b:m output:m] [
+  [let carry 0]
+  [for at 0 272 [[let value [add [add [get8 a at] [get8 b at]] carry]] [put8 output at [rem value 256]] [set carry [div value 256]]]]
+  [ret]
+ ]]
+ [fn r_db_sub v [a:m b:m output:m] [
+  [let borrow 0]
+  [for at 0 272 [
+   [let left [get8 a at]] [let right [add [get8 b at] borrow]]
+   [if [ge left right] [[put8 output at [sub left right]] [set borrow 0]] [[put8 output at [sub [add left 256] right]] [set borrow 1]]]
+  ]] [ret]
+ ]]
+ [fn r_db_order u64 [a:m b:m] [
+  [for reverse 0 272 [
+   [let at [sub 271 reverse]] [let left [get8 a at]] [let right [get8 b at]]
+   [if [ne left right] [[return [select [lt left right] 0 2]]]]
+  ]] [return 1]
+ ]]
+ [fn r_db_bits u64 [value] [
+  [let count 0] [let rest value] [while [ne rest 0] [[set rest [lsr rest 1]] [set count [add count 1]]]] [return count]
+ ]]
+ [fn r_db_wide_bits u64 [wide:m] [
+  [for reverse 0 272 [[let at [sub 271 reverse]] [let byte [get8 wide at]] [if [ne byte 0] [[return [add [mul at 8] [r_db_bits byte]]]]]]] [return 0]
+ ]]
+ [fn r_db_product_bits u64 [product:m] [
+  [for reverse 0 16 [[let at [sub 15 reverse]] [let byte [get8 product at]] [if [ne byte 0] [[return [add [mul at 8] [r_db_bits byte]]]]]]] [return 0]
+ ]]
+ [fn r_db_scaled u64 [numerator:m nbits exponent product:m other_exponent] [
+  [let pbits [r_db_product_bits product]]
+  [if [eq nbits 0] [[return [select [eq pbits 0] 1 0]]]] [if [eq pbits 0] [[return 2]]]
+  [let top [add nbits exponent]] [let other_top [add pbits other_exponent]]
+  [if [ne top other_top] [[return [select [lt top other_top] 0 2]]]]
+  [let low [r_min exponent other_exponent]]
+  [for reverse 0 [sub top low] [
+   [let position [sub [sub top reverse] 1]] [let a 0] [let b 0]
+   [if [ge position exponent] [
+    [let index [sub position exponent]] [set a [and [lsr [get8 numerator [div index 8]] [rem index 8]] 1]]
+   ]]
+   [if [ge position other_exponent] [
+    [let index [sub position other_exponent]] [set b [and [lsr [get8 product [div index 8]] [rem index 8]] 1]]
+   ]]
+   [if [ne a b] [[return [select [lt a b] 0 2]]]]
+  ]] [return 1]
+ ]]
+ [fn r_db_sig u64 [bits] [[let e [and [lsr bits 52] 2047]] [return [add [and bits 4503599627370495] [select [eq e 0] 0 4503599627370496]]]]]
+ [fn r_db_exp u64 [bits] [[let e [and [lsr bits 52] 2047]] [return [select [eq e 0] 0 [sub e 1]]]]]
+ [fn r_db_point u64 [numerator:m nbits exponent denominator bits product:m] [
+  [r_library_arithmetic_product product denominator [r_db_sig bits]]
+  [return [r_db_scaled numerator nbits exponent product [add 3022 [r_db_exp bits]]]]
+ ]]
+ [fn r_db_round v [numerator:m denominator exponent negative product:m model:m] [
+  [r_t_result model 0 [shl negative 63] 0] [let nbits [r_db_wide_bits numerator]] [if [eq nbits 0] [[ret]]]
+  [r_library_arithmetic_product product denominator 18014398509481983]
+  [let overflow [r_db_scaled numerator nbits exponent product 5066]]
+  [if [ne overflow 0] [[r_t_result model 20 [or [shl negative 63] 9218868437227405312] 0] [ret]]]
+  [let low 0] [let high 9218868437227405312]
+  [while [lt low high] [
+   [let middle [add low [div [sub high low] 2]]]
+   [if [ne [r_db_point numerator nbits exponent denominator middle product] 0] [[set low [add middle 1]]] [[set high middle]]]
+  ]]
+  [let lower [sub low 1]] [let lower_order [r_db_point numerator nbits exponent denominator lower product]]
+  [if [eq lower_order 1] [[put64 model 8 [or [shl negative 63] lower]] [ret]]]
+  [let chosen lower]
+  [if [ne lower 9218868437227405311] [
+   [let upper [add lower 1]] [let el [add 3022 [r_db_exp lower]]] [let eu [add 3022 [r_db_exp upper]]] [let common [r_min el eu]]
+   [let sum [add [shl [r_db_sig lower] [sub el common]] [shl [r_db_sig upper] [sub eu common]]]]
+   [r_library_arithmetic_product product denominator sum]
+   [let midpoint [r_db_scaled numerator nbits exponent product [sub common 1]]]
+   [if [either [eq midpoint 2] [both [eq midpoint 1] [ne [and lower 1] 0]]] [[set chosen upper]]]
+  ]]
+  [r_t_result model [select [lt chosen 4503599627370496] 24 16] [or [shl negative 63] chosen] 0] [ret]
+ ]]
+ [fn r_db_nan b [bits] [[return [both [eq [and [lsr bits 52] 2047] 2047] [ne [and bits 4503599627370495] 0]]]]]
+ [fn r_db_snan b [bits] [[return [both [r_db_nan bits] [eq [and bits 2251799813685248] 0]]]]]
+ [fn r_db_model v [op x y a:m b:m numerator:m product:m model:m] [
+  [r_t_result model 0 0 0]
+  [if [either [r_db_nan x] [r_db_nan y]] [[r_t_result model [select [either [r_db_snan x] [r_db_snan y]] 1 0] 9221120237041090560 0] [ret]]]
+  [let sa [lsr x 63]] [let sb [lsr y 63]] [if [eq op 1] [[set sb [xor sb 1]]]]
+  [let ma [r_db_sig x]] [let mb [r_db_sig y]] [let ga [r_db_exp x]] [let gb [r_db_exp y]]
+  [let za [eq [and x 9223372036854775807] 0]] [let zb [eq [and y 9223372036854775807] 0]]
+  [let ia [eq [and x 9223372036854775807] 9218868437227405312]] [let ib [eq [and y 9223372036854775807] 9218868437227405312]]
+  [let sign [xor sa sb]] [r_db_zero numerator]
+  [if [lt op 2] [
+   [if [either ia ib] [
+    [if [both [both ia ib] [ne sa sb]] [[r_t_result model 1 9221120237041090560 0] [ret]]]
+    [r_t_result model 0 [or [shl [select ia sa sb] 63] 9218868437227405312] 0] [ret]
+   ]]
+   [r_db_build a ma ga] [r_db_build b mb gb] [let negative 0]
+   [if [eq sa sb] [[r_db_add a b numerator] [set negative sa]] [
+    [let order [r_db_order a b]]
+    [if [eq order 2] [[r_db_sub a b numerator] [set negative sa]]]
+    [if [eq order 0] [[r_db_sub b a numerator] [set negative sb]]]
+   ]]
+   [r_db_round numerator 1 3022 negative product model] [ret]
+  ]]
+  [if [eq op 2] [
+   [if [either [both ia zb] [both ib za]] [[r_t_result model 1 9221120237041090560 0] [ret]]]
+   [if [either ia ib] [[r_t_result model 0 [or [shl sign 63] 9218868437227405312] 0] [ret]]]
+   [if [either za zb] [[r_t_result model 0 [shl sign 63] 0] [ret]]]
+   [r_library_arithmetic_product product ma mb] [copy numerator 0 product 0 16] [r_db_round numerator 1 [add 1948 [add ga gb]] sign product model] [ret]
+  ]]
+  [if [either [both za zb] [both ia ib]] [[r_t_result model 1 9221120237041090560 0] [ret]]]
+  [if ia [[r_t_result model 0 [or [shl sign 63] 9218868437227405312] 0] [ret]]]
+  [if ib [[r_t_result model 0 [shl sign 63] 0] [ret]]]
+  [if zb [[r_t_result model 2 [or [shl sign 63] 9218868437227405312] 0] [ret]]]
+  [if za [[r_t_result model 0 [shl sign 63] 0] [ret]]]
+  [put64 numerator 0 ma] [let exponent [select [ge ga gb] [add 4096 [sub ga gb]] [sub 4096 [sub gb ga]]]]
+  [r_db_round numerator mb exponent sign product model] [ret]
+ ]]
+ [fn r_db_case v [s:m op x y a:m b:m numerator:m product:m model:m] [
+  [r_db_model op x y a b numerator product model]
+  [r_l_in s [select [eq op 0] 'f64_add' [select [eq op 1] 'f64_sub' [select [eq op 2] 'f64_mul' 'f64_div']]] 'uu' x y 0 0 0 0 0 0]
+  [r_t_expect s 'su' [get64 model 0] [get64 model 8] 0 0 nil 0 0 0] [r_t_noaccess s] [ret]
+ ]]
+ [fn r_db_specials v [s:m a:m b:m numerator:m product:m model:m] [
+  [let c [getm [getm s 0] 0]] [let values [r_l_list c '!1 [0 1 4503599627370496 4607182418800017408 9223372036854775808 9223372036854775809 13830554455654793216 9218868437227405311 9218868437227405312 18442240474082181120 9221120237041090560 9218868437227405313]']]
+  [for xi 0 12 [[for yi 0 12 [[for op 0 4 [[r_db_case s op [r_l_at values xi] [r_l_at values yi] a b numerator product model]]]]]]]
+  [drop values] [ret]
+ ]]
+ [fn r_db_edges v [s:m a:m b:m numerator:m product:m model:m] [
+  [let c [getm [getm s 0] 0]] [let pairs [r_parse_data c '!1 [[0 0] [1 4602678819172646912] [4503599627370496 4602678819172646912] [9007199254740991 4602678819172646912] [4607182418800017408 4613937818241073152] [4607182418800017408 4368491638549381120] [4607182418800017409 4368491638549381120] [4607182418800017408 1] [9218868437227405311 8975674057349398528] [9218868437227405311 1] [4503599627370495 4607182418800017406] [4503599627370496 4607182418800017409] [9218868437227405311 4607182418800017409] [1 9218868437227405311] [4503599627370497 4503599627370495] [4607182418800017407 4607182418800017407] [4607182418800017409 4607182418800017409] [4607182418800017409 4607182418800017407]]' 0]]
+  [for pi 0 [r_node_get pairs [r_root pairs] 48] [
+   [let row [r_child pairs [r_root pairs] pi]] [let x [r_uint pairs [r_child pairs row 0]]] [let y [r_uint pairs [r_child pairs row 1]]]
+   [for op 0 4 [[for signs 0 4 [
+    [r_db_case s op [xor x [shl [rem signs 2] 63]] [xor y [shl [div signs 2] 63]] a b numerator product model]
+   ]]]]
+  ]] [r_parser_drop pairs]
+  [let exponents [r_l_list c '!1 [0 1 2 51 52 53 970 971 972 1021 1022 1023 1024 1025 1074 1075 2044 2045 2046]']]
+  [for ei 0 19 [
+   [let e [r_l_at exponents ei]]
+   [let x [or [shl e 52] [select [eq [rem ei 2] 0] 0 4503599627370495]]]
+   [r_db_case s 0 x [xor x 9223372036854775808] a b numerator product model]
+   [r_db_case s 1 x x a b numerator product model]
+   [r_db_case s 2 x 4602678819172646912 a b numerator product model]
+   [r_db_case s 3 x 4613937818241073152 a b numerator product model]
+  ]] [drop exponents]
+  [let nans [r_l_list c '!1 [18444492273895866368 18442240474082181121 18446744073709551615]']]
+  [for at 0 3 [[for op 0 4 [
+   [r_db_case s op [r_l_at nans at] 4607182418800017408 a b numerator product model]
+   [r_db_case s op 4607182418800017408 [r_l_at nans at] a b numerator product model]
+  ]]]] [drop nans] [ret]
+ ]]
+ [fn r_db_samples v [s:m a:m b:m numerator:m product:m model:m] [
+  [let x 7640891576956012809] [let y 13503953896175478587]
+  [for sample 0 96 [
+   [set x [xor x [shl x 13]]] [set x [xor x [lsr x 7]]] [set x [xor x [shl x 17]]]
+   [set y [xor y [lsr y 12]]] [set y [xor y [shl y 25]]] [set y [xor y [lsr y 27]]]
+   [for op 0 4 [[r_db_case s op x y a b numerator product model]]]
+  ]] [ret]
+ ]]
+ [fn r_db_anchor v [c:m op x y flags bits a:m b:m numerator:m product:m model:m] [
+  [r_db_model op x y a b numerator product model]
+  [r_need c [both [eq [get64 model 0] flags] [eq [get64 model 8] bits]] r_internal x y 'independent binary64 exact rational anchor differs'] [ret]
+ ]]
+ [fn r_db_model_controls v [c:m a:m b:m numerator:m product:m model:m] [
+  [r_db_anchor c 0 4607182418800017408 4368491638549381120 16 4607182418800017408 a b numerator product model]
+  [r_db_anchor c 0 4607182418800017409 4368491638549381120 16 4607182418800017410 a b numerator product model]
+  [r_db_anchor c 1 4607182418800017408 4607182418800017408 0 0 a b numerator product model]
+  [r_db_anchor c 1 9223372036854775808 0 0 9223372036854775808 a b numerator product model]
+  [r_db_anchor c 2 1 4602678819172646912 24 0 a b numerator product model]
+  [r_db_anchor c 2 4503599627370496 4602678819172646912 0 2251799813685248 a b numerator product model]
+  [r_db_anchor c 2 9007199254740991 4602678819172646912 16 4503599627370496 a b numerator product model]
+  [r_db_anchor c 3 4607182418800017408 4613937818241073152 16 4599676419421066581 a b numerator product model]
+  [r_db_anchor c 3 9218868437227405312 0 0 9218868437227405312 a b numerator product model]
+  [r_db_anchor c 3 4607182418800017408 0 2 9218868437227405312 a b numerator product model]
+  [r_db_anchor c 3 0 0 1 9221120237041090560 a b numerator product model]
+  [r_db_anchor c 3 4503599627370495 4607182418800017406 0 4503599627370496 a b numerator product model]
+  [r_db_anchor c 2 9223372036854775809 4602678819172646912 24 9223372036854775808 a b numerator product model]
+  [r_db_anchor c 0 9218868437227405311 8975674057349398528 20 9218868437227405312 a b numerator product model]
+  [r_db_anchor c 0 9218868437227405311 1 16 9218868437227405311 a b numerator product model]
+  [ret]
+ ]]
+ [fn r_library_double v [c:m directory:m] [
+  [let owner [r_library_inputs_selected c directory '!1 [\'numbers/double.trame\']']] [r_t_contracts owner] [r_a_standalone owner]
+  [let s [r_t_session owner 'numbers/double.trame']] [let a [r_alloc c 272]] [let b [r_alloc c 272]]
+  [let numerator [r_alloc c 272]] [let product [r_alloc c 16]] [let model [r_alloc c 24]]
+  [r_db_model_controls c a b numerator product model] [r_db_specials s a b numerator product model]
+  [r_db_edges s a b numerator product model] [r_db_samples s a b numerator product model]
+  [r_t_report owner 'double-controls'] [drop a] [drop b] [drop numerator] [drop product] [drop model]
+  [r_l_drop s] [drop [getm owner 5]] [r_library_inputs_drop owner] [ret]
+ ]]
+])
