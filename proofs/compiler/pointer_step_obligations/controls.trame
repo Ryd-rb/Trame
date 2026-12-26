@@ -1,0 +1,68 @@
+!s2 (name PointerStepControls decls [
+ [fn ps_control v [c:m ok:b detail:m] [[r_need c ok r_internal 0 0 detail] [ret]]]
+ [fn ps_node_bytes m [c:m parser:m node] [
+  [let out [r_buffer c 1024 1048576]] [r_canonical_value c out parser node 0] [return [r_buffer_finish c out]]
+ ]]
+ [fn ps_clause u64 [parser:m sequent ordinal] [
+  [let body [r_child parser sequent 2]] [for step 0 ordinal [[set body [r_child parser body 2]]]]
+  [if [eq ordinal 5] [[return body]]] [return [r_child parser body 1]]
+ ]]
+ [fn ps_preservation_control v [c:m current:m original:m] [
+  [let cp [r_parse_data c [r_concat c '!1 ' current] 0]] [let op [r_parse_data c [r_concat c '!1 ' original] 0]] [let cr [r_root cp]] [let old [r_root op]]
+  [for index 0 2 [[ps_control c [r_bytes_equal [ps_node_bytes c cp [r_child cp cr index]] [ps_node_bytes c op [r_child op old index]]] 'branch refactor changed D or H']]]
+  [for ordinal 0 6 [
+   [if [eq ordinal 4] [[continue]]]
+   [ps_control c [r_bytes_equal [ps_node_bytes c cp [ps_clause cp cr ordinal]] [ps_node_bytes c op [ps_clause op old ordinal]]] 'branch refactor changed another clause']
+  ]]
+  [let split [ps_clause cp cr 4]] [let whole [ps_clause op old 4]]
+  [ps_control c [not [r_bytes_equal [ps_node_bytes c cp split] [ps_node_bytes c op whole]]] 'branch obligations did not replace clause5']
+  [let branch_sides [r_child cp split 2]] [let old_reads [r_child op whole 2]]
+  [for side 0 2 [
+   [let cases [r_child cp branch_sides [add side 1]]] [let old_read [r_child op old_reads [add side 1]]]
+   [for arm 1 3 [
+    [let conditional [r_child cp cases arm]] [let consequence [r_child cp conditional 2]]
+    [ps_control c [r_bytes_equal [ps_node_bytes c cp consequence] [ps_node_bytes c op old_read]] 'branch arm removed or changed actual ite read']
+   ]]
+  ]]
+  [r_parser_drop cp] [r_parser_drop op] [ret]
+ ]]
+ [fn main u64 [] [
+  [let c [r_context 0]] [ss_need c [eq [os_argc] 4] 'usage: pointer_steps_cases compiler.trc CODE DEPENDENCIES']
+  [let frozen [r_read_frozen c [os_arg 1]]] [ss_need c [r_bytes_equal [r_sha256_hex c [getm frozen 2]] ss_manifest_pin] 'control source pin differs']
+  [let code [r_file_read c [os_arg 2] 4194304]] [let dependencies [r_file_read c [os_arg 3] 4194304]] [ss_need c [r_bytes_equal dependencies [ps_dependencies c]] 'control dependency bytes differ']
+  [let classes [r_refvec c 16 65536]] [let sites [ps_walk c frozen code classes]] [ps_control c [gt [r_refvec_len classes] 0] 'actual compiler supplies no pointer component classes']
+  [let bundle [ps_bundle c frozen code dependencies [r_file_read c [os_arg 0] 33554432]]]
+  [let repeat [ps_bundle c frozen code dependencies [r_file_read c [os_arg 0] 33554432]]]
+  [ps_control c [eq [r_refvec_len bundle] [r_refvec_len repeat]] 'nondeterministic pointer artifact count']
+  [for i 0 [r_refvec_len bundle] [[ps_control c [r_bytes_equal [getm [r_refvec_get c bundle i] 2] [getm [r_refvec_get c repeat i] 2]] 'nondeterministic pointer bytes']]]
+  [for mutation 0 3 [
+   [let bad [r_bytes_copy c code 0 [len code]]] [let at [select [eq mutation 0] 0 [select [eq mutation 1] [div [len bad] 2] [sub [len bad] 1]]]] [put8 bad at [xor [get8 bad at] 1]]
+   [let caught [r_refs c 1]] [let unused [attempt [ps_walk c frozen bad [r_refvec c 16 65536]] caught]] [ps_control c [ne [getm caught 0] nil] 'altered full code admitted']
+   [ps_control c [eq [get64 [getm [getm caught 0] 0] 0] r_divergence] 'code mutation failed for unrelated reason'] [drop bad]
+  ]]
+  [for i 0 [r_refvec_len classes] [
+   [let row [r_refvec_get c classes i]] [let h [getm row 0]] [let seq [ps_sequent c [get64 h 0] [getm row 1] [getm row 2] [get64 h 8] [getm row 3] [getm row 4] [get64 h 16]]]
+   [let original [ps_join_sequent c [get64 h 0] [getm row 1] [getm row 2] [get64 h 8] [getm row 3] [getm row 4] [get64 h 16]]]
+   [ps_preservation_control c seq original]
+   [let raw [r_concat c '!1 ' seq]] [let parser [r_parse_data c raw 0]] [ps_control c [eq [r_node_get parser [r_root parser] 48] 3] 'pointer sequent omits D/H/B']
+   [let other [r_bytes_copy c [getm row 3] 0 [len [getm row 3]]]] [put64 other [select [eq [get64 h 0] 26] 40 8] r_none]
+   [let caught [r_refs c 1]] [let rejected [attempt [ps_sequent c [get64 h 0] [getm row 1] [getm row 2] [get64 h 8] other [getm row 4] [get64 h 16]] caught]]
+   [ps_control c [ne [getm caught 0] nil] 'changed pointer local identity admitted']
+   [if [eq [get64 [getm row 2] 0] 2] [
+    [let opposite [ps_result c [get64 h 0] [getm row 1] 0 [sub 1 [get64 h 16]]]] [ps_control c [not [r_bytes_equal opposite [ps_result c [get64 h 0] [getm row 1] 0 [get64 h 16]]]] 'pointer identity and offset components collapsed']
+   ]]
+   [r_parser_drop parser] [drop other]
+  ]]
+  [let count [r_refvec_len classes]] [let shards [div [add count 15] 16]]
+  [for shard 0 shards [
+   [let first [ss_shard_begin count shards shard]] [let past [ss_shard_begin count shards [add shard 1]]] [ps_control c [both [ge [sub past first] 1] [le [sub past first] 16]] 'pointer shard outside1..16 roots']
+   [let join_index [add 9 [mul [add shards shard] 2]]]
+   [ps_control c [r_bytes_equal [getm [r_refvec_get c bundle join_index] 2] [ps_join_goals c classes first past]] 'open-join shard is not exact legacy constructor goal bytes']
+   [let goal [getm [r_refvec_get c bundle [add 9 [mul shard 2]]] 2]] [let problem [r_parse_data c [getm [r_refvec_get c bundle [add 10 [mul shard 2]]] 2] 0]] [let last [r_child problem [r_root problem] 9]]
+   [ps_control c [r_bytes_equal [r_text problem [r_field problem last 'name']] 'goals'] 'last role not goals']
+   [ps_control c [r_bytes_equal [r_text problem [r_field problem last 'sha256']] [r_sha256_hex c goal]] 'goal bytes not pinned']
+   [ps_control c [eq [r_node_get problem [r_field problem last 'bytes'] 24] [len goal]] 'goal length not pinned']
+  ]]
+  [r_write_text c 1 '!1 (format trame.pointer-controls/1 status development-pass)'] [ss_need c [eq [os_flush 1] 0] 'control flush failed'] [return 0]
+ ]]
+])

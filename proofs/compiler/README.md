@@ -6,12 +6,12 @@
 > use the NEW unused path below, or substitute a fresh absent path if already used:
 
 ```powershell
-if (Test-Path -LiteralPath 'private/proof-replay-d5b9ef95a') { throw 'Choose a fresh absent path' }
-git worktree add --detach private/proof-replay-d5b9ef95a d5b9ef95afca6bd7455ae4cd1e16bdf62267352f
+if (Test-Path -LiteralPath 'private/proof-replay-5b3b7c366') { throw 'Choose a fresh absent path' }
+git worktree add --detach private/proof-replay-5b3b7c366 5b3b7c366b656016240a865cb12f3c5ca4a84de7
 if ($LASTEXITCODE -ne 0) { throw 'Worktree creation failed' }
-Set-Location -LiteralPath 'private/proof-replay-d5b9ef95a' -ErrorAction Stop
-if ((git rev-parse HEAD) -cne 'd5b9ef95afca6bd7455ae4cd1e16bdf62267352f' -or $LASTEXITCODE -ne 0) { throw 'Wrong proof commit' }
-if ((git rev-parse 'HEAD^{tree}') -cne '4827cd9ad15d0c4fee102b24d2f6c65440728007' -or $LASTEXITCODE -ne 0) { throw 'Wrong proof tree' }
+Set-Location -LiteralPath 'private/proof-replay-5b3b7c366' -ErrorAction Stop
+if ((git rev-parse HEAD) -cne '5b3b7c366b656016240a865cb12f3c5ca4a84de7' -or $LASTEXITCODE -ne 0) { throw 'Wrong proof commit' }
+if ((git rev-parse 'HEAD^{tree}') -cne '74d75c01a38bf307292eb7ff94c996f5f02b5a5f' -or $LASTEXITCODE -ne 0) { throw 'Wrong proof tree' }
 $State = @(git status --porcelain=v1 --untracked-files=all)
 if ($LASTEXITCODE -ne 0 -or $State.Count -ne 0) { throw 'Tracked/untracked drift' }
 Get-FileHash -Algorithm SHA256 -LiteralPath compiler.trc,bootstrap/host/tools.trc -ErrorAction Stop
@@ -661,3 +661,94 @@ NOT prove quotient existence/uniqueness or compute a result. Actual state/operan
 realization, provenance, execution, reachability, timing, complete functions,
 compiler refinement and release remain OPEN. No new build, control or replay
 outcome is claimed by this guide.
+
+## M7: memory and pointer local steps
+
+Pair [memory obligations](memory_step_obligations/INTERFACE.md) with the
+[memory constructor](memory_step_candidate/README.md), and
+[pointer obligations](pointer_step_obligations/INTERFACE.md) with the
+[pointer constructor](pointer_step_candidate/README.md). These use the SAME
+fixed stream-enabled compiler selection as the preceding section, manifest
+SHA-256 `d2ee4b6c172ed333afaa41e7fc5d9e0fd550749c73cbf964fdca4fcc646ce487`;
+this is a subject identity, not a program input pin or moving-HEAD proof credit.
+Reuse the isolated build/admission and exact pairing/replay instructions above.
+Independently build/check each local-manifest-selected command and controls/cases
+with its own input pin; pointer's entry-free `pointer_steps_library` is packed
+with its separate profile-2 pin, never checked as an executable. Do not install
+these manifests into protected wiring or import a checker into a constructor.
+
+From the ORIGINAL subject root, using separately admitted tools, new dependency
+files and absent output directories:
+
+```text
+memory_steps dependencies MEMORY_DEPS.trc
+memory_steps controls
+memory_steps emit compiler.trc COMPLETE_C0_CODE MEMORY_DEPS.trc NEW_MEMORY
+memory_steps check compiler.trc COMPLETE_C0_CODE MEMORY_DEPS.trc NEW_MEMORY
+pointer_steps dependencies POINTER_DEPS.trc
+pointer_steps generate compiler.trc COMPLETE_C0_CODE POINTER_DEPS.trc NEW_POINTER
+pointer_steps compare compiler.trc COMPLETE_C0_CODE POINTER_DEPS.trc NEW_POINTER
+pointer_steps_cases compiler.trc COMPLETE_C0_CODE POINTER_DEPS.trc
+```
+
+Keep the separately selected COMPLETE C0 raw TCODE01, not a fragment, native
+image or substituted reconstruction. Full comparison to independently rebuilt
+words and separate decoding precede selection, including cold instructions and
+excluded-profile rows; neither authenticates C0 provenance. Memory's explicit
+`emit-pilot/check-pilot` relaxes only its class floor, not CODE selection,
+mandatory roots or semantic gates. Preserve actual originals/partitions, tool,
+dependencies, sites/shapes, roles and manifest bytes. Recompute/check every role
+and dependency from its actual bytes, retaining ordered aliases/literals and
+excluded cases. Closed-directory checks must reject extra, missing, renamed or
+changed files; matching regeneration is not independent proof acceptance.
+
+Use the COMPLETE regenerated numeric shard enumeration, not a favorite site or
+a guessed total. Memory keeps each one-root shard in class order: defined-fault,
+effects/frame, every separately bound source then target byte readback for wide
+classes, and the final offset-distinctness companion. Each extracted readback
+retains full D/H and the original success guard; no payload, frame or byte may
+be dropped. Pointer keeps every component and ordinary shard in order, including
+both success/fault preservation arms per side. Retain all `join-problem-K.trc` /
+`join-goals-K.trc` pairs as explicit OPEN unconditional-join obligations; branch
+proofs do not discharge that join, and no arbitrary Boolean split is installed.
+
+For EVERY ordinary paired shard, use its actual bound filenames, then place
+proof output OUTSIDE the closed obligation directory:
+
+```text
+memory_step_candidate_controls MEMORY/problem-N.trc MEMORY/goals-N.trc
+memory_step_candidate MEMORY/problem-N.trc MEMORY/goals-N.trc NEW_MEMORY_PROOF
+pointer_step_candidate_controls POINTER/problem-K.trc POINTER/goals-K.trc
+pointer_step_candidate POINTER/problem-K.trc POINTER/goals-K.trc NEW_POINTER_PROOF
+recovery-verify derivation PROOF/problem.trc PROOF/goals.trc PROOF/derivation.trc
+```
+
+Compare copied problem/goals bytes exactly; require each independently admitted
+kernel replay to exit 0 with exactly
+`!1 (format trame.derivation-result/1 released ~ status checked)`. Run all guides'
+malformed/stale/missing/unsupported, changed-context/key/guard, binding and kernel
+mutation controls, plus repeatability, nonshared ownership, mutation/drop/reuse,
+file/flush/close and resource-failure controls. Preserve required refusal kinds;
+an unrelated failure is not a passing negative. Partial files and constructor
+receipts are not acceptance. Unproved join pairs stay visible, never relabelled
+as checked or silently excluded from scope.
+
+Limits differ: obligation shapes/shards allow up to 16 MiB and individual
+sequents up to 1 MiB, while both constructors cap each received/output record at
+4 MiB, with distinct 32,768 proof/cache-node, 8,000,000 arena-node and work bounds.
+Memory additionally retains its 256-artifact bundle cap and one-root segmentation;
+pointer retains its 1..16-root shard boundaries and separate open-join family.
+Do not aggregate, truncate, split again, widen caps or weaken premises to fit.
+Discard a resource-failed process; bounded lifetime is not a proved recoverable-
+allocation guarantee. A small input can still exceed construction or wire limits.
+
+These are local conditional byte-map or pointer-component/ledger facts, not
+physical LOAD/STORE/OFF execution or safety. Memory's ordered reasons are an
+abstract profile, not proved runtime fault priority; byte/typed-value expansion,
+representation, grants and volatile/device memory remain OPEN. Pointer identity
+is not an address, one-past eligibility is not access permission, and allocation
+validity, provenance, ledger invariants and the unconditional join remain OPEN.
+Actual source/target state realization, eager evaluation, control/fault/hook and
+ISA semantics, reachability, complete functions, compiler refinement and release
+require separate application. No new result, coverage total, build, control or
+replay outcome is claimed here.
