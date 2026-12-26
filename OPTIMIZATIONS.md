@@ -16,6 +16,9 @@ Skip repeats unless a target or case is missing. [Tasks](OPTIMIZATION_QUEUE.md) 
 - Checked inlining, invariant call reuse, repeatable writes, counted accumulations, SIMD bits/scans/bounds, deque spans, heap sifts, hash probes, power-of-two masks and AVL paths.
 - Project builds: shared source snapshots, checked product reuse and memory-aware worker limits.
 
+**In progress**
+- Recovery: cache straight-line interpreter lookups in `r_vm_resume`, not `rf_run`.
+
 **Queued**
 - x64: short displacements, fall-through branches, narrow arithmetic and division, live-slot reuse, leaf frames.
 - Size: selective WinFiles imports, smaller PE file alignment, unreachable function bodies.
