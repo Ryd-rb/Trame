@@ -1,0 +1,37 @@
+!s2 (name HeaderCodecCases decls [
+ [fn hc_test v [c:m ok:b text:m] [[r_need c ok r_internal 0 0 text] [ret]]]
+ [fn hc_reject v [c:m frozen:m bad:m] [
+  [let caught [r_refs c 1]] [let ignored [attempt [ss_walk c frozen bad [r_refvec c 16 65536]] caught]] [hc_test c [ne [getm caught 0] nil] 'modified CODE admitted'] [let kind [get64 [getm [getm caught 0] 0] 0]] [hc_test c [either [eq kind r_invalid] [eq kind r_divergence]] 'mutation caused resource/internal rather than input refusal'] [ret]
+ ]]
+ [fn hc_cases v [c:m] [
+  [ss_need c [eq [os_argc] 3] 'usage: header_codec_cases compiler.trc CODE'] [let frozen [r_read_frozen c [os_arg 1]]] [ss_need c [r_bytes_equal [r_sha256_hex c [getm frozen 2]] ss_manifest_pin] 'cases require frozen compiler'] [let code [r_file_read c [os_arg 2] 4194304]]
+  [let roots [hc_roots c]] [hc_test c [eq [r_refvec_len roots] 77] 'mandatory root inventory changed'] [let seen [r_map c 256]]
+  [for j 0 [r_refvec_len roots] [
+   [let row [r_refvec_get c roots j]] [hc_test c [r_map_insert c seen [getm row 0] j] 'duplicate root ID'] [let p [r_parse_data c [getm row 1] 0]] [r_arity p [r_root p] 1] [let g [r_child p [r_root p] 0]] [r_arity p g 2] [let seq [r_child p g 1]] [r_arity p seq 3]
+   [hc_test c [r_bytes_equal [getm row 1] [r_canonical_document c p]] 'noncanonical goal']
+   [if [ne j 19] [[r_arity p [r_child p seq 1] [select [eq j 24] 2 0]]]]
+   [r_parser_drop p]
+  ]]
+  [let artifacts [hc_bundle c frozen code [hc_dependencies c [r_path_parent c [os_arg 1]]] [r_file_read c [os_arg 0] 33554432]]]
+  [hc_test c [eq [r_refvec_len artifacts] 166] 'closed package inventory changed'] [let base 11]
+  [let capture [getm [r_refvec_get c artifacts 7] 2]] [let p [r_parse_record c capture 0]] [let calls [r_field p [r_root p] 'applications']] [r_arity p calls 6]
+  [for j 0 6 [[let row [r_child p calls j]] [let bad [r_bytes_copy c code 0 [len code]]] [put8 bad [mul [r_uint p [r_child p row 9]] 8] 8] [hc_reject c frozen bad]]]
+  [r_parser_drop p] [let magic_bad [r_bytes_copy c code 0 [len code]]] [put8 magic_bad 0 0] [hc_reject c frozen magic_bad] [hc_reject c frozen [slice code 0 [sub [len code] 8]]]
+  [let program [getm frozen 3]] [let changes 0]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]] [if [not [r_bytes_equal [getm f 1] 'code_pair']] [[continue]]]
+   [let steps [getm [r_block program f 0] 3]]
+   [for j 0 2 [[let ins [r_refvec_get c steps j]] [let bad [r_bytes_copy c code 0 [len code]]] [put8 bad [mul [get64 [getm ins 0] r_ins_word] 8] 8] [hc_reject c frozen bad] [set changes [add changes 1]]]]
+  ]]
+  [hc_test c [eq changes 2] 'actual SHL/OR controls absent']
+  [for j 0 [r_refvec_len roots] [
+   [let at [add base [mul j 2]]] [let goals [getm [r_refvec_get c artifacts at] 2]] [let problem [getm [r_refvec_get c artifacts [add at 1]] 2]] [let pp [r_parse_data c problem 0]] [r_arity pp [r_root pp] [add base 1]]
+   [for k 0 [add base 1] [[let row [r_child pp [r_root pp] k]] [let actual [select [eq k base] goals [getm [r_refvec_get c artifacts k] 2]]] [let name [select [eq k base] 'goals' [getm [r_refvec_get c artifacts k] 0]]]
+    [hc_test c [r_bytes_equal name [r_text pp [r_field pp row 'name']]] 'role order/goals-last differs'] [hc_test c [eq [len actual] [r_uint pp [r_field pp row 'bytes']]] 'role length differs'] [hc_test c [r_bytes_equal [r_sha256_hex c actual] [r_text pp [r_field pp row 'sha256']]] 'role digest differs']
+   ]]
+   [hc_test c [r_bytes_equal problem [r_canonical_document c pp]] 'noncanonical problem'] [r_parser_drop pp]
+  ]]
+  [r_write_text c 1 '!1 (format trame.header-codec-cases/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+ [fn main u64 [] [[let c [r_context 0]] [let caught [r_refs c 1]] [attempt [hc_cases c] caught] [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]] [return 0]]]
+])

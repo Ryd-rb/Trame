@@ -1,0 +1,68 @@
+!s2 (name HeaderCodecIO decls [
+ [const hc_tools 'proofs/compiler/header_codec_obligations/tools.trc']
+ [fn hc_dep v [c:m out:m root:m path:m seen:m] [
+  [ss_need c [r_path_relative path] 'unsafe dependency'] [let full [r_path_join c root path]] [let identity [os_identity full]] [ss_need c [ne identity nil] 'dependency identity absent'] [ss_need c [r_map_insert c seen identity 1] 'duplicate dependency identity']
+  [let bytes [r_file_read c full 4194304]] [ss_space c out] [ss_text c out '['] [r_atom c out path] [ss_space c out] [ss_text c out [ss_pin c bytes]] [ss_text c out ']'] [drop full] [drop bytes] [ret]
+ ]]
+ [fn hc_dependencies m [c:m root:m] [
+  [let raw [r_file_read c [r_path_join c root hc_tools] 4194304]] [let p [r_parse_record c raw 0]] [let out [r_buffer c 2048 4194304]] [let seen [r_map c 512]]
+  [ss_text c out '!1 (format trame.header-codec-sources/1 modules ['] [ss_text c out '['] [r_atom c out hc_tools] [ss_space c out] [ss_text c out [ss_pin c raw]] [ss_text c out ']']
+  [let groups [r_field p [r_root p] 'groups']]
+  [for j 0 [r_node_get p groups 48] [[let paths [r_child p [r_child p groups j] 2]] [for k 0 [r_node_get p paths 48] [[hc_dep c out root [r_text p [r_child p paths k]] seen]]]]]
+  [hc_dep c out root 'proofs/compiler/header_codec_obligations/INTERFACE.md' seen] [hc_dep c out root 'proofs/compiler/word_emission_obligations/INTERFACE.md' seen] [hc_dep c out root 'proofs/compiler/scalar_step_obligations/INTERFACE.md' seen]
+  [hc_dep c out root 'design/spec/03-systems.md' seen] [hc_dep c out root 'design/spec/12-proof-kernel.md' seen] [hc_dep c out root 'bootstrap/host/PROFILE.md' seen] [hc_dep c out root 'progress/0001-compact.md' seen]
+  [ss_text c out '])'] [r_parser_drop p] [drop raw] [return [r_buffer_finish c out]]
+ ]]
+ [fn hc_selected b [name:m] [
+  [return [either [either [r_bytes_equal name 'code_pair'] [r_bytes_equal name 'code_instruction']] [either [either [r_bytes_equal name 'code_lookup'] [r_bytes_equal name 'code_step']] [either [either [r_bytes_equal name 'code_op'] [r_bytes_equal name 'code_site']] [r_bytes_equal name 'code_function']]]]]
+ ]]
+ [fn hc_capture m [c:m frozen:m code:m] [
+  [let program [getm frozen 3]] [let subjects [r_buffer c 4096 4194304]] [let calls [r_buffer c 2048 4194304]] [ss_text c subjects '['] [ss_text c calls '['] [let count 0] [let paired 0] [let instruction 0] [let steps 0] [let all 0]
+  [for fi 0 [r_refvec_len [getm program 4]] [
+   [let f [r_function program fi]] [let p [getm f 5]]
+   [if [hc_selected [getm f 1]] [
+    [if [ne count 0] [[ss_space c subjects]]] [ss_text c subjects '['] [r_atom c subjects [getm f 1]] [ss_space c subjects] [ss_num c subjects [r_function_part f]] [ss_space c subjects] [ss_num c subjects fi] [ss_space c subjects] [ss_num c subjects [r_function_begin f]] [ss_space c subjects]
+    [r_canonical_value c subjects p [get64 [getm f 0] r_fn_declaration] 0] [ss_text c subjects ']'] [set count [add count 1]]
+   ]]
+   [for bi 0 [r_refvec_len [getm f 6]] [
+    [let block [r_block program f bi]]
+    [for ii 0 [r_refvec_len [getm block 3]] [
+     [let ins [r_refvec_get c [getm block 3] ii]] [let meta [getm ins 0]]
+     [if [ne [get64 meta r_ins_opcode] 33] [[continue]]]
+     [let callee [getm [r_function program [get64 meta r_ins_qualifier]] 1]]
+     [if [not [either [r_bytes_equal callee 'code_pair'] [either [r_bytes_equal callee 'code_instruction'] [r_bytes_equal callee 'code_step']]]] [[continue]]]
+     [if [r_bytes_equal callee 'code_pair'] [[set paired [add paired 1]]]] [if [r_bytes_equal callee 'code_instruction'] [[set instruction [add instruction 1]]]] [if [r_bytes_equal callee 'code_step'] [[set steps [add steps 1]]]]
+     [if [ne all 0] [[ss_space c calls]]] [ss_text c calls '['] [r_atom c calls callee] [ss_space c calls] [r_atom c calls [getm f 1]] [ss_space c calls] [ss_num c calls [r_function_part f]] [ss_space c calls] [ss_num c calls fi]
+     [ss_space c calls] [ss_num c calls bi] [ss_space c calls] [ss_num c calls ii] [ss_space c calls] [r_atom c calls [getm ins 1]] [ss_space c calls] [ss_num c calls [get64 meta r_ins_begin]] [ss_space c calls] [ss_num c calls [get64 meta r_ins_end]] [ss_space c calls] [ss_num c calls [get64 meta r_ins_word]]
+     [ss_space c calls] [ss_num c calls [r_load64 c code [mul [get64 meta r_ins_word] 8]]] [ss_space c calls] [ss_args c calls [getm ins 3]] [ss_text c calls ']'] [set all [add all 1]]
+    ]]
+   ]]
+  ]]
+  [ss_need c [both [eq count 7] [both [eq paired 4] [both [eq instruction 1] [eq steps 1]]]] 'header subject/application inventory differs']
+  [ss_text c subjects ']'] [ss_text c calls ']'] [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (applications '] [ss_text c out [r_buffer_finish c calls]] [ss_text c out ' format trame.header-codec-capture/1 subjects '] [ss_text c out [r_buffer_finish c subjects]] [ss_text c out ')'] [return [hc_canon c [r_buffer_finish c out]]]
+ ]]
+ [fn hc_roots m [c:m] [[let roots [r_refvec c 64 256]] [hc_codec_roots c roots] [hc_protocol_roots c roots] [hc_op_roots c roots] [hc_root c roots 'header.low56.bounds' [r_concat c [r_concat c '[' hc_bytes] ']'] '[]' [hc_and c [ss_expr c 'le' [hc_z c 0] [hc_val c '[v 0]' 7]] [ss_expr c 'le' [hc_val c '[v 0]' 7] [hc_z c 72057594037927935]]] 'exact-quotient-field-range'] [return roots]]]
+ [fn hc_bundle m [c:m frozen:m code:m deps:m tool:m] [
+  [let classes [r_refvec c 16 65536]] [let stream [ss_walk c frozen code classes]] [let capture [hc_capture c frozen code]] [let roots [hc_roots c]] [let artifacts [r_refvec c 128 512]]
+  [ss_art c artifacts 'originals' 'originals.bin' [getm frozen 0]] [ss_art c artifacts 'partition' 'partition.bin' [getm frozen 1]] [ss_art c artifacts 'compiler-manifest' 'compiler.trc' [getm frozen 2]] [ss_art c artifacts 'dependencies' 'dependencies.trc' deps] [ss_art c artifacts 'generator' 'generator.bin' tool] [ss_art c artifacts 'code' 'code.bin' code] [ss_art c artifacts 'typed-stream' 'typed-stream.trc' stream] [ss_art c artifacts 'capture' 'capture.trc' capture]
+  [let gates '!1 (applications [[code_instruction target s5 code33 id-from-code-lookup] [code_instruction qualifier s11 code29-through32 type-classification-before-eager-pair-before-known-select] [code_site header s6 opcode2 workspace-id] [code_function start s3 opcode1 function-id] [code_step start s1 code-instruction] [code_site step s13 code-step]] bit-semantics [width64 count-u8-8-valid shift-discards-tag-top-byte OR-overlaps-op-upper56 arbitrary-op-retained low-op8-required-for-concatenation high-tag56-required-for-lossless] gates [[word64-arbitrary-byte-decomposition open] [word64-byte-wrap-roundtrip mandatory-open-root] [actual-SHL-OR-to-bitplanes open] [bitplanes-to-actual-return-word open] [physical-little-endian-store-decoder-load open] [opcode-token-classification-coverage mandatory-open-root] [parser-byte-realization-and-input-mode open] [identifier-normal-vs-ordinary-ok-distinct open] [body-lookup-ordinary-ok-ignored open] [workspace-base-plus-pos-checked-load-order open] [callback-prefix-and-protocol-context-substitution open] [code-type-P160-contract-application open] [code-push-P160-attempt-vs-commit-suppressed-capacity open] [code-types-P160-named-true-normal-and-status61 open] [code-values-ordered-operands-terminator open] [complete-state-framing-and-noninterference open] [function-block-id-high56-bound-not-checked-by-helper open] [decoder-operation-type-owner-count-domains open] [whole-code-step-and-native-translation open]] format trame.header-codec-gates/1 status open)']
+  [ss_art c artifacts 'gates' 'gates.trc' [hc_canon c gates]]
+  [let catalog [r_buffer c 2048 4194304]] [ss_text c catalog '!1 [']
+  [for j 0 [r_refvec_len roots] [[if [ne j 0] [[ss_space c catalog]]] [let row [r_refvec_get c roots j]] [ss_text c catalog '['] [r_atom c catalog [getm row 0]] [ss_space c catalog] [r_atom c catalog [ss_id c 'goals-' j]] [ss_space c catalog] [r_atom c catalog [getm row 2]] [ss_text c catalog ']']]] [ss_text c catalog ']'] [ss_art c artifacts 'catalog' 'catalog.trc' [r_buffer_finish c catalog]]
+  [let roles_at [r_refvec_len artifacts]] [ss_art c artifacts 'roles' 'roles.trc' nil] [let base [r_refvec_len artifacts]]
+  [for j 0 [r_refvec_len roots] [[let id [ss_id c 'goals-' j]] [ss_art c artifacts id [r_concat c id '.trc'] [getm [r_refvec_get c roots j] 1]] [set id [ss_id c 'problem-' j]] [ss_art c artifacts id [r_concat c id '.trc'] nil]]]
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 (format trame.header-codec-roles/1 roles [']
+  [for j 0 [r_refvec_len artifacts] [[if [ne j 0] [[ss_space c out]]] [let row [r_refvec_get c artifacts j]] [ss_text c out '['] [r_atom c out [getm row 0]] [ss_space c out] [r_atom c out [getm row 1]] [ss_text c out ']']]] [ss_text c out '])'] [putm [r_refvec_get c artifacts roles_at] 2 [r_buffer_finish c out]]
+  [let out2 [r_buffer c 2048 4194304]] [ss_text c out2 '!1 ['] [for j 0 base [[if [ne j 0] [[ss_space c out2]]] [let row [r_refvec_get c artifacts j]] [ss_problem_row c out2 [getm row 0] [getm row 2]]]] [let prefix [r_buffer_finish c out2]]
+  [for j 0 [r_refvec_len roots] [[let at [add base [mul j 2]]] [putm [r_refvec_get c artifacts [add at 1]] 2 [ss_problem_with_prefix c prefix [getm [r_refvec_get c artifacts at] 2]]]]]
+  [let seal [r_buffer c 2048 4194304]] [ss_text c seal '!1 (artifacts ['] [for j 0 [r_refvec_len artifacts] [[if [ne j 0] [[ss_space c seal]]] [let row [r_refvec_get c artifacts j]] [ss_text c seal '['] [r_atom c seal [getm row 0]] [ss_space c seal] [ss_text c seal [ss_pin c [getm row 2]]] [ss_text c seal ']']]] [ss_text c seal '] format trame.header-codec-package/1 status open)'] [ss_art c artifacts 'manifest' 'manifest.trc' [r_buffer_finish c seal]] [return artifacts]
+ ]]
+ [fn hc_cli v [c:m] [
+  [if [both [eq [os_argc] 3] [r_bytes_equal [os_arg 1] 'dependencies']] [[r_file_write c [os_arg 2] [hc_dependencies c '']] [ret]]]
+  [ss_need c [eq [os_argc] 6] 'usage: header_codec_obligations generate|compare compiler.trc CODE DEPS DIR'] [let gen [r_bytes_equal [os_arg 1] 'generate']] [ss_need c [either gen [r_bytes_equal [os_arg 1] 'compare']] 'unknown command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [ss_need c [r_bytes_equal [r_sha256_hex c [getm frozen 2]] ss_manifest_pin] 'compiler manifest not frozen'] [let root [r_path_parent c [os_arg 2]]] [let deps [r_file_read c [os_arg 4] 4194304]] [r_compare_bytes c [hc_dependencies c root] deps 'exact header codec dependencies']
+  [let artifacts [hc_bundle c frozen [r_file_read c [os_arg 3] 4194304] deps [r_file_read c [os_arg 0] 33554432]]] [let dir [os_arg 5]] [if gen [[r_fresh_directory c dir]] [[let names [os_list dir 512]] [ss_need c [ne names nil] 'directory absent'] [ss_need c [eq [len names] [r_refvec_len artifacts]] 'directory not closed']]]
+  [for j 0 [r_refvec_len artifacts] [[let row [r_refvec_get c artifacts j]] [let path [r_path_join c dir [getm row 1]]] [if gen [[r_file_write c path [getm row 2]]] [[r_compare_bytes c [getm row 2] [r_file_read c path 67108864] [getm row 0]]]] [drop path]]]
+  [r_compare_bytes c [hc_dependencies c root] deps 'dependencies changed during run'] [r_write_text c 1 '!1 (format trame.header-codec-result/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+])

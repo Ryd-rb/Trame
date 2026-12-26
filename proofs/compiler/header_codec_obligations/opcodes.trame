@@ -1,0 +1,26 @@
+!s2 (name HeaderCodecOpcodes decls [
+ [const hc_names '!1 [add sub mul div rem addw subw mulw shl lsr asr and inv xor or lt eq le select off pos cast bits load store call]']
+ [fn hc_key u64 [text:m] [
+  [require [le [len text] 8] 4] [let key 0] [for j 0 [len text] [[set key [or key [shl [get8 text j] [mul j 8]]]]]] [return key]
+ ]]
+ [fn hc_op_expr m [c:m p:m token:m] [
+  [let value [hc_word c 64 0]]
+  [for j 0 26 [
+   [let key [hc_key [r_text p [r_child p [r_root p] j]]]]
+   [set value [hc_ite c [hc_eq c token [hc_word c 128 key]] [hc_word c 64 [add j 8]] value]]
+  ]]
+  [return value]
+ ]]
+ [fn hc_op_roots v [c:m roots:m] [
+  [let p [r_parse_data c hc_names 0]] [r_arity p [r_root p] 26]
+  [for j 0 26 [
+   [let key [hc_key [r_text p [r_child p [r_root p] j]]]]
+   [hc_root c roots [ss_id c 'header.opcode.known-' [add j 8]] '[]' '[]' [hc_eq c [hc_op_expr c p [hc_word c 128 key]] [hc_word c 64 [add j 8]]] 'closed-packed-identifier-case']
+  ]]
+  [let absent [r_refvec c 32 32]] [for j 0 26 [[let key [hc_key [r_text p [r_child p [r_root p] j]]]] [r_refvec_push c absent [hc_not c [hc_eq c '[v 0]' [hc_word c 128 key]]]]]]
+  [let expr [hc_op_expr c p '[v 0]']]
+  [hc_root c roots 'header.opcode.unknown' '[[Word 128]]' '[]' [ss_expr c 'imp' [hc_join c 'and' absent 0 26] [hc_eq c expr [hc_word c 64 0]]] 'all-other-keys-guarded']
+  [let domain [r_refvec c 32 32]] [r_refvec_push c domain [hc_eq c expr [hc_word c 64 0]]] [for j 0 26 [[r_refvec_push c domain [hc_eq c expr [hc_word c 64 [add j 8]]]]]]
+  [hc_root c roots 'header.opcode.coverage-open' '[[Word 128]]' '[]' [hc_join c 'or' domain 0 27] 'mandatory-open-classification-join'] [r_parser_drop p] [ret]
+ ]]
+])
