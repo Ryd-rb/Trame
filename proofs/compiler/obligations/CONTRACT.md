@@ -9,7 +9,7 @@ compiler, release gate, or general UM-S validator. Its only subject is
 revision `6080ea2d874b780df47a1633ca994de011b37029`. This is the unchanged
 subject-byte origin, not the current whole-checkout identity or proof provenance.
 The selected compiler list now has SHA256
-`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`;
+`d2ee4b6c172ed333afaa41e7fc5d9e0fd550749c73cbf964fdca4fcc646ce487`;
 its unrelated module updates do not broaden this opcode slice. The ordered
 37-row `pins.trc` binds the actual selected host/kernel metadata and transport
 bytes. Rebinding those identities does not change any goal or root context,

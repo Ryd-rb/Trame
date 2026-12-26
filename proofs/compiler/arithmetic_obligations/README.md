@@ -47,7 +47,7 @@ shards without repeating every site. Every shard still binds the entire original
 compiler and the entire inventory/catalog. There is no automatic proof search.
 An unproved/failed shard remains unresolved, not a compiler fault finding.
 
-The P239 integration rebind at `c3779df` is static only: no build, test or proof
+The P254 integration rebind at `f4f25c8` is static only: no build, test or proof
 replay was performed for these installed inputs. The owner must build and check
 both program selections, run generation/comparison, obtain independently supplied
 derivations, then check every selected shard and run controls on the exact final
@@ -68,11 +68,11 @@ under the installed kernel; successful build/check or `compare` is not that repl
 Only root `compiler.trc` is accepted, SHA256:
 
 ```text
-88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18
+d2ee4b6c172ed333afaa41e7fc5d9e0fd550749c73cbf964fdca4fcc646ce487
 ```
 
 This installed manifest is 33,242 bytes and names 250 original parts totaling
-3,290,127 bytes. The P239 read-only closure audit recomputed every member SHA256
+3,335,868 bytes. The P254 read-only closure audit recomputed every member SHA256
 and byte length and found all manifest digests matching. The 36 source files
 selected by the local host manifest were also read and hashed. The selected
 host/recovery sources and five bound specification/decision files are unchanged
@@ -80,9 +80,15 @@ from the original 6080ea2 baseline. These are byte-identity checks, not typed in
 semantic correctness, build admission or kernel replay results. No historical
 shape/site count or checked derivation is carried forward by changing this pin.
 
-The current shared host manifest is 42,803 bytes, SHA256
-`c7e5862785fce1e948abd6baf87cb6a789debe4dab174f21117fc55b0c42a34a`.
+The current shared host manifest is 42,843 bytes, SHA256
+`24fd070b11b88f2f684dc3b603ef2aaf987f5b94867d47b8ff17945f86c57f42`.
 Its changed bytes are independently bound; prior packets/receipts are not reused.
+
+Historical P239 metadata at `c3779df` bound manifest
+`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`
+and 3,290,127 source bytes; its shared host manifest was 42,803 bytes, SHA256
+`c7e5862785fce1e948abd6baf87cb6a789debe4dab174f21117fc55b0c42a34a`.
+That static audit does not validate current inputs.
 
 Historical P221 metadata at `1c4aebb` bound manifest
 `7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`
