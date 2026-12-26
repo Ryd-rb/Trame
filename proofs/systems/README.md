@@ -31,10 +31,22 @@ These programs check **application contracts**, not the compiler's own
   initialized buffer, exclusive grant and supported operations qualify.
   Scheduled replay is for the job; the all-index argument uses symbolic
   transfers and map laws, not an extrapolation from that replay.
+* [Channel handoff](handback/) checks a two-task transfer of exclusive
+  access to part of one object. It tracks the slice in transit, in the
+  child and in its completion until the parent joins. Its all-schedule
+  claim concerns enabled steps of this finite UM-S program, not native
+  threads or arbitrary communication protocols.
 * [Search](candidate/generate.trame) is untrusted. It normalizes integer
   differences, selects interval premises with the needed signs, emits
   nonnegative multipliers and exact slack for `lin`, and uses `eval`,
-  `hyp`, `andI`, `refl` and `lookup`. For loops it builds the base and
+  `hyp`, `andI`, `refl` and `lookup`. For nested writes it reads back
+  through up to 32 updates. Each skipped key needs an exact disequality
+  hypothesis or a checked closed comparison. `subst` composes the
+  individual map steps. For a disjointness goal with two order
+  hypotheses it can conclude **false** only when adding their affine
+  forms cancels all variables and leaves a negative constant. This
+  does not accept a program with an empty input interval.
+  For loops it builds the base and
   successor sequents for `ind`, introduces guards with `impI` and projects
   facts from conjunctions. The [search](candidate/induct.trame) tries
   pairs of order facts with unit determinant, using exact signed integers;
@@ -76,7 +88,7 @@ the checked commands together as `NAME.exe`.
 
 | Manifest | Commands |
 | --- | --- |
-| [obligations/tools.trc](obligations/tools.trc) | `systems_obligations`, `systems_memory`, `systems_induction`, `systems_order` |
+| [obligations/tools.trc](obligations/tools.trc) | `systems_obligations`, `systems_memory`, `systems_handoff`, `systems_induction`, `systems_order` |
 | [candidate/manifest.trc](candidate/manifest.trc) | `systems_candidate`, `systems_controls` |
 | [tools.trc](tools.trc) | `math_build`, `math_tests` |
 
@@ -85,6 +97,7 @@ systems_obligations controls
 systems_obligations controls2
 systems_obligations elide-controls
 systems_memory controls
+systems_handoff controls
 systems_induction controls
 systems_order controls
 systems_controls FRESH
@@ -104,6 +117,10 @@ math_tests put-job 2047 255 NEW_JOB
 math_build systems/1 PUT CONTRACT KIT KITPIN MEMORYPIN CANDIDATEPIN NEW_DIR NEW_JOB [OLD_DIR]
 math_tests store REPO KIT KITPIN BUILDPIN MEMORYPIN CANDIDATEPIN NEW_DIR
 math_tests store-reject REPO KIT KITPIN BUILDPIN MEMORYPIN CANDIDATEPIN NEW_DIR
+math_tests handoff-job SPEC 0 255 0 NEW_JOB
+math_build systems/1 EXCHANGE SPEC KIT KITPIN HANDOFFPIN CANDIDATEPIN NEW_DIR NEW_JOB [OLD_DIR]
+math_tests handoff CASES KIT KITPIN BUILDPIN HANDOFFPIN CANDIDATEPIN NEW_DIR
+math_tests handoff-reject CASES KIT KITPIN BUILDPIN HANDOFFPIN CANDIDATEPIN NEW_DIR
 ```
 
 Use a different nonexistent output directory each time. `CASES` is this
@@ -149,6 +166,20 @@ index 2047 and byte 255. Its product is a scheduled UM-S package, **not**
 a native executable. Run `parallel` only with capacity for two concurrent
 compilers. It races writers, changes a test-owned path during a build,
 interrupts an owned job and compares retries with clean results.
+
+`EXCHANGE` and `SPEC` are [exchange.trame](cases/exchange.trame) and its
+[split contract](cases/exchange.trc). Use the checked `systems_handoff`
+digest for `HANDOFFPIN`. The two bytes and schedule index (0–9) select
+**one** original-bound package under `products/store`. The parent sends
+the first eight bytes of a 16-byte object, writes the second byte argument
+at offset eight and joins. The child writes the first argument at offset
+zero before returning the slice. The parent must return the two loaded
+bytes in argument order; all other bytes and initialization marks survive.
+[Tests](handoff_tests.trame) check every legal interleaving against the
+full event stream, change just the schedule, exercise 2- and 4096-byte
+objects and present a valid proof for an incomplete obligation list.
+Even an equivalent load through a different operand is outside this
+profile. Agreement on that job cannot supply a missing proof.
 
 Read the last driver record and exit together. Exit 0 means `PROVEN` for
 the stated mathematics only, 7 a reproduced `REFUTED` witness in

@@ -368,9 +368,11 @@ with incremental edits; qualify clean builds and releases separately.
 bind scalar intervals, [exact affine results across calls](../proofs/systems/README.md#exact-results-across-calls),
 known-bit bounds, [countdown induction](../proofs/systems/loops/),
 [rank and sorted-multiset contracts](../proofs/systems/ordering/) for
-two to four input words, and a single-buffer guarded store to original
-UM-S inputs and complete target
-packages. On an exact dependency match the driver can skip
+two to four input words, a single-buffer guarded store and a
+[two-task channel handoff](../proofs/systems/handback/) to original
+UM-S inputs and complete target packages. The handoff checks exclusive
+slice access and return through a join for all enabled interleavings
+of one protocol. On an exact dependency match the driver can skip
 discovery but still reconstructs obligations and rechecks the proof and
 product. After a [source edit](../proofs/systems/README.md#proof-search-after-a-source-edit)
 it can rebind an unchanged derivation body or replace isolated literal

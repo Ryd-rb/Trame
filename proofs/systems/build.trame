@@ -3,15 +3,19 @@
  [const math_evidence 'obligations']
  [const math_proof 'proof/derivation.trc']
  [global math_profile m]
- [fn math_select m [contract:m] [
+ [fn math_select m [contract:m scheduled:b] [
   [let format [j_str [d_record contract] 'format']]
+  [if scheduled [
+   [if [t_eq format 'trame.handoff/1'] [[return [t_pair 'bin/systems_handoff.exe' 'trame.handoff-result/1']]]]
+   [return nil]
+  ]]
   [if [t_eq format 'trame.induction/1'] [[return [t_pair 'bin/systems_induction.exe' 'trame.induction-result/1']]]]
   [if [t_eq format 'trame.order/1'] [[return [t_pair 'bin/systems_order.exe' 'trame.order-result/1']]]]
   [return nil]
  ]]
  [fn math_tool m [job:m] [
-  [if [ne job nil] [[return 'bin/systems_memory.exe']]]
   [if [ne math_profile nil] [[return [getm math_profile 0]]]]
+  [if [ne job nil] [[return 'bin/systems_memory.exe']]]
   [return 'bin/systems_obligations.exe']
  ]]
  [fn math_name m [job:m] [[return [select [eq job nil] 'arithmetic' 'store']]]]
@@ -180,8 +184,8 @@
   [let paths [select memory [t_triple source contract job] [t_pair source contract]]] [let frozen [x_inputs paths]]
   [let ctx [x_open_export kit pin root -]]
   [let terms [math_snapshot ctx 'contract.trc' contract frozen]]
-  [if [not [or memory elide]] [
-   [let errors [refs 1]] [let profile [attempt [math_select terms] errors]]
+  [if [not elide] [
+   [let errors [refs 1]] [let profile [attempt [math_select terms memory] errors]]
    [if [eq [getm errors 0] nil] [[set math_profile profile]]]
   ]]
   [math_add ctx [math_tool job] [os_arg 6]] [math_add ctx math_candidate [os_arg 7]]
