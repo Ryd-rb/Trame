@@ -1,0 +1,76 @@
+!s2 (name RowRegistrationDriver decls [
+ [const rr_tools 'proofs/compiler/row_registration_obligations/tools.trc']
+ [const rr_guide 'proofs/compiler/row_registration_obligations/INTERFACE.md']
+ [fn rr_trace_new m [c:m] [[let trace [r_alloc c 64]] [for i 0 8 [[put64 trace [mul i 8] 0]]] [return trace]]]
+ [fn rr_mark v [trace:m stage family group item count pass] [
+  [if [eq trace nil] [[ret]]] [put64 trace 0 stage] [put64 trace 8 family] [put64 trace 16 group] [put64 trace 24 item] [put64 trace 32 count] [put64 trace 40 pass] [ret]
+ ]]
+ [fn rr_trace_dump v [c:m trace:m failed:b] [
+  [if [eq trace nil] [[ret]]] [put64 trace 56 [add [get64 trace 56] 1]]
+  [r_write_text c 2 '!1 (count '] [r_write_nat c 2 [get64 trace 32]] [r_write_text c 2 ' failed '] [if failed [[r_write_text c 2 '+']] [[r_write_text c 2 '-']]]
+  [r_write_text c 2 ' family '] [r_write_nat c 2 [get64 trace 8]] [r_write_text c 2 ' format trame.row-registration-trace/1 group '] [r_write_nat c 2 [get64 trace 16]]
+  [r_write_text c 2 ' item '] [r_write_nat c 2 [get64 trace 24]] [r_write_text c 2 ' pass '] [r_write_nat c 2 [get64 trace 40]] [r_write_text c 2 ' sequence '] [r_write_nat c 2 [get64 trace 56]] [r_write_text c 2 ' stage '] [r_write_nat c 2 [get64 trace 0]] [r_write_text c 2 ')\n']
+  [if [ne [os_flush 2] 0] [[r_stop [r_exit c r_io]]]] [ret]
+ ]]
+ [fn rr_phase v [c:m trace:m stage family group item count pass] [[rr_mark trace stage family group item count pass] [rr_trace_dump c trace -] [ret]]]
+ [fn rr_point v [c:m d:m stage item count emit:b] [
+  [let trace [getm d 19]] [if [eq trace nil] [[ret]]] [put64 trace 0 stage] [put64 trace 24 item] [put64 trace 32 count] [if emit [[rr_trace_dump c trace -]]] [ret]
+ ]]
+ [fn rr_trace_pass u64 [trace:m] [[if [eq trace nil] [[return 0]]] [return [get64 trace 40]]]]
+ [fn rr_pass u64 [d:m fallback] [[let pass [rr_trace_pass [getm d 19]]] [if [eq pass 0] [[return fallback]]] [return pass]]]
+ [fn rr_original_count u64 [c:m frozen:m] [
+  [let program [getm frozen 3]] [let count 0] [for fi 0 [r_refvec_len [getm program 4]] [[let function [r_function program fi]] [for bi 0 [r_refvec_len [getm function 6]] [[set count [add count [r_refvec_len [getm [r_block program function bi] 3]]]]]]]] [return count]
+ ]]
+ [fn rr_artifact_wrappers_drop v [c:m artifacts:m] [
+  [for i 0 [r_refvec_len artifacts] [[drop [r_refvec_get c artifacts i]]]] [rr_vec_drop artifacts] [ret]
+ ]]
+ [fn rr_dependencies m [c:m root:m] [
+  [let path [r_path_join c root rr_tools]] [let bytes [r_file_read c path 4194304]] [drop path] [let parser [r_parse_record c bytes 0]] [let groups [r_field parser [r_root parser] 'groups']]
+  [let out [r_buffer c 2048 4194304]] [let seen [r_map c 512]] [ss_text c out '!1 (format trame.row-registration-sources/1 modules ['] [hp_dependency_file c out root rr_tools seen]
+  [let group [r_node_get parser groups 32]]
+  [while [ne group 0] [[r_arity parser group 3] [let list [r_child parser group 2]] [r_list_node parser list] [let file [r_node_get parser list 32]] [while [ne file 0] [[hp_dependency_file c out root [r_text parser file] seen] [set file [r_node_get parser file 56]]]] [set group [r_node_get parser group 56]]]]
+  [hp_dependency_file c out root rr_guide seen] [r_parser_drop parser] [drop bytes]
+  [let inherited [ht_dependencies c root]] [let p [r_parse_record c inherited 0]] [let modules [r_field p [r_root p] 'modules']] [let row [r_node_get p modules 32]]
+  [while [ne row 0] [[r_arity p row 3] [hp_dependency_file c out root [r_text p [r_child p row 0]] seen] [set row [r_node_get p row 56]]]]
+  [ss_text c out '])'] [r_parser_drop p] [drop inherited] [let keys [getm seen 1]] [for i 0 [len keys] [[drop [getm keys i]]]] [r_map_drop seen] [return [r_buffer_finish c out]]
+ ]]
+ [fn rr_closed v [c:m directory:m expected:m] [
+  [ss_need c [eq [os_kind directory] 2] 'registration member is not an ordinary directory'] [let count [len expected]] [ss_need c [le count 2048] 'directory member grant exhausted']
+  [let actual [os_list directory [r_max 128 count]]] [ss_need c [both [ne actual nil] [eq [len actual] count]] 'registration directory not closed'] [let seen [r_map c [r_max 1 count]]]
+  [for i 0 count [[let name [getm expected i]] [ss_need c [r_path_relative name] 'unsafe expected member'] [let fresh [r_map_insert c seen name 1]] [ss_need c fresh 'duplicate expected member']]]
+  [for i 0 [len actual] [[ss_need c [ne [r_map_find c seen [getm actual i]] r_none] 'unexpected or aliased registration member'] [drop [getm actual i]]]] [drop actual] [r_map_drop seen] [ret]
+ ]]
+ [fn rr_retained m [c:m frozen:m code:m root:m directory:m trace:m] [
+  [let count [rr_original_count c frozen]] [rr_phase c trace 20 1 0 0 count 0]
+  [let expected [hp_dependencies c root]] [let dependencies [ht_load c directory 'dependencies.trc' 4194304]] [r_compare_bytes c expected dependencies 'original P126 sources within P136'] [drop expected]
+  [let tool [ht_load c directory 'generator.bin' 33554432]] [rr_phase c trace 21 1 0 0 count 0] [let p126 [hp_bundle c frozen code dependencies tool]] [rr_phase c trace 22 1 0 0 [r_refvec_len p126] 0]
+  [rr_phase c trace 23 2 0 0 count 0] [let table_expected [ht_dependencies c root]] [let table_dependencies [ht_load c directory 'table-dependencies.trc' 4194304]] [r_compare_bytes c table_expected table_dependencies 'original P136 sources'] [drop table_expected]
+  [let table_tool [ht_load c directory 'table-generator.bin' 33554432]] [rr_phase c trace 24 2 0 0 count 0] [let p136 [ht_bundle c frozen code table_dependencies table_tool p126]] [rr_artifact_wrappers_drop c p126] [rr_phase c trace 25 2 0 0 [r_refvec_len p136] 0]
+  [rr_phase c trace 26 2 0 0 [r_refvec_len p136] 0] [let names [r_refs c [r_refvec_len p136]]] [for i 0 [r_refvec_len p136] [[putm names i [getm [r_refvec_get c p136 i] 1]]]] [rr_closed c directory names] [drop names]
+  [for i 0 [r_refvec_len p136] [[rr_mark trace 27 2 0 i [r_refvec_len p136] 0] [if [eq [rem i 16] 0] [[rr_trace_dump c trace -]]] [let row [r_refvec_get c p136 i]] [let raw [ht_load c directory [getm row 1] 67108864]] [r_compare_bytes c [getm row 2] raw [getm row 0]] [drop raw]]]
+  [return p136]
+ ]]
+ [fn rr_io v [c:m root:m relative:m bytes:m generate:b] [
+  [ss_need c [r_path_relative relative] 'unsafe root-relative output path'] [let path [r_path_join c root relative]]
+  [if generate [[r_file_write c path bytes]] [[let actual [r_file_read c path 67108864]] [r_compare_bytes c bytes actual relative] [drop actual]]]
+  [drop path] [ret]
+ ]]
+ [fn rr_mkdir v [c:m root:m relative:m] [[ss_need c [r_path_relative relative] 'unsafe directory path'] [let path [r_path_join c root relative]] [r_fresh_directory c path] [drop path] [ret]]]
+ [fn rr_match_group v [c:m plan:m group:m] [
+  [for field 0 4 [[ss_need c [eq [get64 [getm plan 0] [mul field 8]] [get64 [getm group 2] [mul field 8]]] 'second-pass group range differs']]]
+  [for slot 0 4 [[let a [getm [getm plan 1] slot]] [let b [getm [getm group 1] slot]] [r_compare_bytes c [getm a 0] [getm b 0] 'second-pass group role'] [r_compare_bytes c [getm a 1] [getm b 1] 'second-pass group path'] [ss_need c [eq [get64 [getm a 2] 0] [get64 [getm b 2] 0]] 'second-pass group byte count'] [r_compare_bytes c [getm a 3] [getm b 3] 'second-pass group digest']]] [ret]
+ ]]
+ [fn rr_group_io v [c:m directory:m group:m generate:b] [
+  [let site [eq [get64 [getm group 2] 0] 1]] [let index [get64 [getm group 2] 8]] [let base 'classes/'] [if site [[set base 'sites/']]]
+  [let leaf [rr_leaf c index]] [let relative [r_concat c base leaf]] [drop leaf]
+  [if generate [[rr_mkdir c directory relative]] [[let path [r_path_join c directory relative]] [let names [r_refs c 4]] [for slot 0 4 [[putm names slot [rr_file_name slot]]]] [rr_closed c path names] [drop names] [drop path]]]
+  [drop relative] [for slot 0 4 [[rr_io c directory [getm [getm [getm group 1] slot] 1] [getm [getm group 0] slot] generate]]]
+  [ret]
+ ]]
+ [fn rr_inputs m [c:m trace:m compiler:m code_path:m deps_path:m peer_path:m tool_path:m] [
+  [rr_phase c trace 10 0 0 0 0 0] [let frozen [r_read_frozen c compiler]] [rr_phase c trace 11 0 0 0 [rr_original_count c frozen] 0] [let hash [r_sha256_hex c [getm frozen 2]]] [ss_need c [r_bytes_equal hash ss_manifest_pin] 'compiler manifest not frozen original'] [drop hash]
+  [let root [r_path_parent c compiler]] [rr_phase c trace 12 0 0 0 0 0] [let expected [rr_dependencies c root]] [let dependencies [r_file_read c deps_path 4194304]] [r_compare_bytes c expected dependencies 'complete registration source/dependency closure'] [drop expected]
+  [rr_phase c trace 14 0 0 0 0 0] [let code [r_file_read c code_path 4194304]] [let retained [rr_retained c frozen code root peer_path trace]] [let tool [r_file_read c tool_path 33554432]] [drop root]
+  [let d [rr_context_traced c frozen code retained trace]] [rr_prepare c d dependencies tool] [return d]
+ ]]
+])

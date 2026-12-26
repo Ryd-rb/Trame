@@ -1,0 +1,182 @@
+!s2 (name RowRegistrationPhases decls [
+ [fn rr_site_groups u64 [d:m] [[return [div [add [rr_count d] 63] 64]]]]
+ [fn rr_windows u64 [d:m] [[return [div [add [rr_site_groups d] 127] 128]]]]
+ [fn rr_window_bounds m [c:m d:m index] [
+  [ss_need c [lt index [rr_windows d]] 'window outside complete deterministic schedule'] [let b [r_alloc c 32]]
+  [put64 b 0 [mul index 128]] [put64 b 8 [r_min [rr_site_groups d] [add [get64 b 0] 128]]]
+  [put64 b 16 [mul [get64 b 0] 64]] [put64 b 24 [r_min [rr_count d] [mul [get64 b 8] 64]]] [return b]
+ ]]
+ [fn rr_budget_add v [c:m d:m amount] [
+  [let used [get64 [getm d 17] 0]] [r_need c [le used 134217728] r_unsupported 0 used 'whole phased packet byte grant already exhausted'] [r_need c [le amount [sub 134217728 used]] r_unsupported 0 used 'whole phased packet byte grant exhausted'] [put64 [getm d 17] 0 [add used amount]] [ret]
+ ]]
+ [fn rr_meta v [c:m bytes:m] [
+  [ss_need c [le [len bytes] 4194304] 'phase metadata exceeds ordinary record grant'] [let parser [r_parse_data c bytes 0]] [let canonical [r_canonical_document c parser]] [r_compare_bytes c bytes canonical 'exact canonical phase metadata'] [drop canonical] [r_parser_drop parser] [ret]
+ ]]
+ [fn rr_phase_parts m [c:m window:b index checked:b] [
+  [let role 'registration-setup'] [let path 'phases/setup.trc']
+  [if checked [[set role 'registration-setup-checked'] [set path 'phases/setup-checked.trc']]]
+  [if window [
+   [let prefix 'registration-window-'] [let file_prefix 'phases/window-'] [if checked [[set prefix 'registration-window-checked-'] [set file_prefix 'phases/window-checked-']]]
+   [set role [ss_id c prefix index]] [let stem [ss_id c file_prefix index]] [set path [r_concat c stem '.trc']] [drop stem]
+  ]]
+  [let result [r_refs c 2]] [putm result 0 role] [putm result 1 path] [return result]
+ ]]
+ [fn rr_phase_parts_drop v [parts:m] [[drop [getm parts 0]] [drop [getm parts 1]] [drop parts] [ret]]]
+ [fn rr_phase_record_pin m [c:m window:b index checked:b bytes:m] [
+  [let parts [rr_phase_parts c window index checked]] [let pin [rr_make_pin c [getm parts 0] [getm parts 1] bytes]] [rr_phase_parts_drop parts] [return pin]
+ ]]
+ [fn rr_phase_row v [c:m out:m plan:m] [
+  [ss_text c out '['] [ss_num c out [get64 [getm plan 0] 8]] [ss_space c out] [ss_num c out [get64 [getm plan 0] 16]] [ss_space c out] [ss_num c out [get64 [getm plan 0] 24]]
+  [for slot 0 4 [[ss_space c out] [rr_pin c out [getm [getm plan 1] slot]]]] [ss_text c out ']'] [ret]
+ ]]
+ [fn rr_plan_classes v [c:m d:m] [
+  [ss_need c [eq [r_refvec_len [getm d 15]] 0] 'class plan must start empty']
+  [for index 0 [div [add [get64 [getm d 5] 8] 7] 8] [[r_refvec_push c [getm d 15] [rr_keep_plan c d [rr_class_group c d index nil] +]]]] [rr_cache_reset d] [ret]
+ ]]
+ [fn rr_setup_bytes m [c:m d:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (class-groups [']
+  [for i 0 [r_refvec_len [getm d 15]] [[if [ne i 0] [[ss_space c out]]] [rr_phase_row c out [r_refvec_get c [getm d 15] i]]]]
+  [ss_text c out '] format trame.row-registration-setup/1 group-width 64 prefix '] [rr_pin c out [r_refvec_get c [getm d 18] 3]] [ss_text c out ' provenance trusted-supervisor-required site-count '] [ss_num c out [rr_count d]]
+  [ss_text c out ' site-groups '] [ss_num c out [rr_site_groups d]] [ss_text c out ' window-count '] [ss_num c out [rr_windows d]] [ss_text c out ' window-groups 128 windows [']
+  [for index 0 [rr_windows d] [[if [ne index 0] [[ss_space c out]]] [let b [rr_window_bounds c d index]] [ss_text c out '['] [ss_num c out index] [for field 0 4 [[ss_space c out] [ss_num c out [get64 b [mul field 8]]]]] [ss_text c out ']'] [drop b]]]
+  [ss_text c out '])'] [let result [r_buffer_finish c out]] [rr_meta c result] [return result]
+ ]]
+ [fn rr_completion m [c:m d:m window:b index checked:m setup:m previous:m] [
+  [let out [r_buffer c 1024 4194304]] [ss_text c out '!1 (checked '] [rr_pin c out checked] [ss_text c out ' format trame.row-registration-phase/1 phase [']
+  [if window [[ss_text c out 'window '] [ss_num c out index]] [[ss_text c out 'setup']]] [ss_text c out '] prefix '] [rr_pin c out [r_refvec_get c [getm d 18] 3]] [ss_text c out ' previous ']
+  [if [eq previous nil] [[ss_text c out '~']] [[rr_pin c out previous]]] [ss_text c out ' provenance trusted-supervisor-required setup '] [rr_pin c out setup] [ss_text c out ' status compared)']
+  [let result [r_buffer_finish c out]] [rr_meta c result] [return result]
+ ]]
+ [fn rr_receipt v [c:m directory:m pin:m bytes:m] [
+  [let path [r_path_join c directory [getm pin 1]]] [let kind [os_kind path]] [ss_need c [either [eq kind 0] [eq kind 1]] 'unsafe phase completion path']
+  [if [eq kind 0] [[r_file_write c path bytes]] [[let raw [r_file_read c path 4194304]] [r_compare_bytes c bytes raw 'existing completion must match fresh comparison'] [drop raw]]] [drop path] [ret]
+ ]]
+ [fn rr_subset v [c:m directory:m expected:m full:b] [
+  [if full [[rr_closed c directory expected] [ret]]]
+  [ss_need c [eq [os_kind directory] 2] 'partial member is not an ordinary directory'] [ss_need c [le [len expected] 2048] 'partial directory grant exhausted']
+  [let actual [os_list directory [r_max 128 [len expected]]]] [ss_need c [both [ne actual nil] [le [len actual] [len expected]]] 'partial directory exceeds fixed schedule'] [let names [r_map c [r_max 1 [len expected]]]]
+  [for i 0 [len expected] [[let fresh [r_map_insert c names [getm expected i] 1]] [ss_need c fresh 'duplicate phase schedule member']]]
+  [for i 0 [len actual] [[ss_need c [ne [r_map_find c names [getm actual i]] r_none] 'unexpected or aliased partial packet member'] [drop [getm actual i]]]] [drop actual] [r_map_drop names] [ret]
+ ]]
+ [fn rr_skeleton v [c:m d:m directory:m full:b published:b] [
+  [let root [r_refs c [select published 7 5]]] [putm root 0 'retained'] [putm root 1 'shared'] [putm root 2 'classes'] [putm root 3 'sites'] [putm root 4 'phases']
+  [if published [[putm root 5 'packet.trc'] [putm root 6 'envelope.trc']]] [rr_closed c directory root] [drop root]
+  [let retained [r_refs c [r_refvec_len [getm d 2]]]] [for i 0 [len retained] [[putm retained i [getm [r_refvec_get c [getm d 2] i] 1]]]] [let path [r_path_join c directory 'retained']] [rr_closed c path retained] [drop path] [drop retained]
+  [let shared [r_refs c 4]] [putm shared 0 'dependencies.trc'] [putm shared 1 'generator.bin'] [putm shared 2 'schema.trc'] [putm shared 3 'prefix.trc'] [set path [r_path_join c directory 'shared']] [rr_closed c path shared] [drop path] [drop shared]
+  [for kind 0 2 [
+   [let count [r_refvec_len [getm d 15]]] [let base 'classes'] [if [eq kind 1] [[set count [rr_site_groups d]] [set base 'sites']]] [let names [r_refs c count]] [for i 0 count [[putm names i [rr_leaf c i]]]]
+   [set path [r_path_join c directory base]] [let exact +] [if [eq kind 1] [[set exact full]]] [rr_subset c path names exact] [drop path] [for i 0 count [[drop [getm names i]]]] [drop names]
+  ]]
+  [let phases [r_refs c [add 2 [mul [rr_windows d] 2]]]] [putm phases 0 'setup.trc'] [putm phases 1 'setup-checked.trc']
+  [for i 0 [rr_windows d] [[for which 0 2 [[let parts [rr_phase_parts c + i [eq which 1]]] [let relative [getm parts 1]] [putm phases [add 2 [add [mul i 2] which]] [r_bytes_copy c relative 7 [sub [len relative] 7]]] [rr_phase_parts_drop parts]]]]]
+  [set path [r_path_join c directory 'phases']] [rr_subset c path phases full] [drop path] [for i 2 [len phases] [[drop [getm phases i]]]] [drop phases] [ret]
+ ]]
+ [fn rr_base_io v [c:m d:m directory:m generate:b] [
+  [for i 0 [r_refvec_len [getm d 2]] [[let row [r_refvec_get c [getm d 2] i]] [let path [r_concat c 'retained/' [getm row 1]]] [rr_io c directory path [getm row 2] generate] [drop path]]]
+  [for i 0 4 [[let row [r_refvec_get c [getm d 12] i]] [rr_io c directory [getm row 1] [getm row 2] generate]]] [ret]
+ ]]
+ [fn rr_classes_io v [c:m d:m directory:m generate:b] [
+  [for i 0 [r_refvec_len [getm d 15]] [
+   [let plan [r_refvec_get c [getm d 15] i]] [let goal [getm plan 2]] [ss_need c [ne goal nil] 'class goal cache absent'] [let copy [r_bytes_copy c goal 0 [len goal]]]
+   [let group [rr_class_group c d i copy]] [rr_match_group c plan group] [rr_group_io c directory group generate] [rr_group_drop group]
+  ]] [rr_cache_reset d] [ret]
+ ]]
+ [fn rr_window_bytes m [c:m d:m index setup:m previous:m] [
+  [let b [rr_window_bounds c d index]] [ss_need c [eq [r_refvec_len [getm d 16]] [get64 b 8]] 'window plan is not the exact ordered prefix']
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (format trame.row-registration-window/1 groups [']
+  [for i [get64 b 0] [get64 b 8] [[if [ne i [get64 b 0]] [[ss_space c out]]] [rr_phase_row c out [r_refvec_get c [getm d 16] i]]]]
+  [ss_text c out '] index '] [ss_num c out index] [ss_text c out ' prefix '] [rr_pin c out [r_refvec_get c [getm d 18] 3]] [ss_text c out ' previous '] [rr_pin c out previous] [ss_text c out ' provenance trusted-supervisor-required range [']
+  [for i 0 4 [[if [ne i 0] [[ss_space c out]]] [ss_num c out [get64 b [mul i 8]]]]] [ss_text c out '] setup '] [rr_pin c out setup] [ss_text c out ' status open)'] [drop b]
+  [let result [r_buffer_finish c out]] [rr_meta c result] [return result]
+ ]]
+ [fn rr_site_directory m [c:m directory:m index] [
+  [ss_need c [lt index 2048] 'site directory index exceeds existing group grant'] [let leaf [rr_leaf c index]] [ss_need c [hp_role_safe leaf] 'unsafe fixed site directory leaf']
+  [let relative [r_concat c 'sites/' leaf]] [drop leaf] [ss_need c [r_path_relative relative] 'unsafe fixed site subdirectory'] [let result [r_path_join c directory relative]] [drop relative] [return result]
+ ]]
+ [fn rr_read_plan m [c:m d:m directory:m index] [
+  [ss_need c [both [lt index [rr_site_groups d]] [eq [r_refvec_len [getm d 16]] index]] 'stored group order or bound differs']
+  [let path [rr_site_directory c directory index]] [let names [r_refs c 4]] [for slot 0 4 [[putm names slot [rr_file_name slot]]]] [rr_closed c path names] [drop names]
+  [let plan [r_refs c 3]] [putm plan 0 [r_alloc c 32]] [put64 [getm plan 0] 0 1] [put64 [getm plan 0] 8 index] [put64 [getm plan 0] 16 [mul index 64]] [put64 [getm plan 0] 24 [r_min [rr_count d] [mul [add index 1] 64]]] [putm plan 1 [r_refs c 4]]
+  [for slot 0 4 [
+   [let bound 4194304] [if [either [eq slot 0] [eq slot 2]] [[set bound 524288]]] [let raw [ht_load c path [rr_file_name slot] bound]]
+   [rr_budget_add c d [len raw]] [putm [getm plan 1] slot [rr_file_pin c + index slot raw]] [drop raw]
+  ]] [drop path] [return plan]
+ ]]
+ [fn rr_read_window m [c:m d:m directory:m index setup:m previous:m phase_pins:m] [
+  [let b [rr_window_bounds c d index]] [rr_point c d 940 index [get64 b 16] +]
+  [for i [get64 b 0] [get64 b 8] [[r_refvec_push c [getm d 16] [rr_read_plan c d directory i]]]] [drop b]
+  [let bytes [rr_window_bytes c d index setup previous]] [let pin [rr_phase_record_pin c + index - bytes]] [rr_io c directory [getm pin 1] bytes -] [rr_budget_add c d [len bytes]] [r_refvec_push c phase_pins pin]
+  [let checked [rr_completion c d + index pin setup previous]] [let checked_pin [rr_phase_record_pin c + index + checked]] [rr_io c directory [getm checked_pin 1] checked -] [rr_budget_add c d [len checked]] [r_refvec_push c phase_pins checked_pin] [drop bytes] [drop checked] [return checked_pin]
+ ]]
+ [fn rr_plan_window v [c:m d:m index] [
+  [let b [rr_window_bounds c d index]] [ss_need c [eq [r_refvec_len [getm d 16]] [get64 b 0]] 'current window does not follow complete checked prefix'] [rr_cache_reset d]
+  [for i [get64 b 0] [get64 b 8] [
+   [let plan [rr_keep_plan c d [rr_site_group c d i [mul i 64]] -]]
+   [r_need c [both [eq [get64 [getm plan 0] 16] [mul i 64]] [eq [get64 [getm plan 0] 24] [r_min [rr_count d] [mul [add i 1] 64]]]] r_unsupported 0 i 'fixed 64-site group exhausted: no truncation or size-driven omission allowed'] [r_refvec_push c [getm d 16] plan]
+  ]] [rr_cache_reset d] [drop b] [ret]
+ ]]
+ [fn rr_window_fresh v [c:m d:m directory:m index] [
+  [let b [rr_window_bounds c d index]]
+  [for i [get64 b 0] [get64 b 8] [[let leaf [rr_leaf c i]] [let relative [r_concat c 'sites/' leaf]] [drop leaf] [let path [r_path_join c directory relative]] [drop relative] [ss_need c [eq [os_kind path] 0] 'window preflight refuses an existing or unsafe group path'] [drop path]]]
+  [for which 0 2 [[let parts [rr_phase_parts c + index [eq which 1]]] [let path [r_path_join c directory [getm parts 1]]] [ss_need c [eq [os_kind path] 0] 'window preflight refuses an existing phase record'] [drop path] [rr_phase_parts_drop parts]]]
+  [drop b] [ret]
+ ]]
+ [fn rr_window_io v [c:m d:m directory:m index generate:b] [
+  [let b [rr_window_bounds c d index]] [rr_phase c [getm d 19] 800 7 index [get64 b 16] [sub [get64 b 8] [get64 b 0]] [select generate 2 3]] [rr_cache_reset d]
+  [for i [get64 b 0] [get64 b 8] [
+   [let plan [r_refvec_get c [getm d 16] i]] [let group [rr_site_group c d i [mul i 64]]] [rr_match_group c plan group] [rr_group_io c directory group generate] [rr_group_drop group] [rr_point c d 708 i [get64 [getm plan 0] 24] +]
+  ]] [rr_cache_reset d] [drop b] [ret]
+ ]]
+ [fn rr_publication m [c:m d:m packet:m phases:m] [
+  [let out [r_buffer c 4096 4194304]] [ss_text c out '!1 (format trame.row-registration-publication/1 packet '] [rr_pin c out packet] [ss_text c out ' payload-before-publication '] [ss_num c out [get64 [getm d 17] 0]] [ss_text c out ' phases [']
+  [for i 0 [r_refvec_len phases] [[if [ne i 0] [[ss_space c out]]] [rr_pin c out [r_refvec_get c phases i]]]] [ss_text c out '] prefix '] [rr_pin c out [r_refvec_get c [getm d 18] 3]] [ss_text c out ' provenance trusted-supervisor-required status open)']
+  [let result [r_buffer_finish c out]] [rr_meta c result] [r_need c [le [len result] [sub 134217728 [get64 [getm d 17] 0]]] r_unsupported 0 [get64 [getm d 17] 0] 'publication exhausts aggregate byte grant'] [return result]
+ ]]
+ [fn rr_outer_pin v [c:m roles:m paths:m pin:m] [
+  [ss_need c [both [hp_role_safe [getm pin 0]] [r_path_relative [getm pin 1]]] 'unsafe outer phase role or path']
+  [ss_need c [not [either [r_bytes_equal [getm pin 0] 'problem'] [either [r_bytes_equal [getm pin 0] 'derivation'] [r_bytes_equal [getm pin 0] 'verdict']]]] 'reserved outer packet role']
+  [let role [r_map_insert c roles [getm pin 0] 1]] [let path [r_map_insert c paths [getm pin 1] 1]] [ss_need c [both role path] 'duplicate outer packet role or actual path'] [ret]
+ ]]
+ [fn rr_outer_unique v [c:m d:m phases:m packet:m] [
+  [let count [add [add [r_refvec_len [getm d 13]] 4] [add [add [r_refvec_len phases] 1] [mul 4 [add [r_refvec_len [getm d 15]] [r_refvec_len [getm d 16]]]]]]]
+  [let roles [r_map c count]] [let paths [r_map c count]]
+  [for i 0 [r_refvec_len [getm d 13]] [[rr_outer_pin c roles paths [r_refvec_get c [getm d 13] i]]]] [for i 0 4 [[rr_outer_pin c roles paths [r_refvec_get c [getm d 18] i]]]]
+  [for kind 0 2 [[let plans [getm d [add 15 kind]]] [for i 0 [r_refvec_len plans] [[let plan [r_refvec_get c plans i]] [for slot 0 4 [[rr_outer_pin c roles paths [getm [getm plan 1] slot]]]]]]]]
+  [for i 0 [r_refvec_len phases] [[rr_outer_pin c roles paths [r_refvec_get c phases i]]]] [rr_outer_pin c roles paths packet] [r_map_drop roles] [r_map_drop paths] [ret]
+ ]]
+ [fn rr_phase_number u64 [c:m text:m] [
+  [ss_need c [both [gt [len text] 0] [le [len text] 20]] 'window must be an unsigned decimal index'] [let value 0]
+  [for i 0 [len text] [[let ch [get8 text i]] [ss_need c [both [ge ch 48] [le ch 57]] 'invalid decimal window index'] [let digit [sub ch 48]] [ss_need c [le value [div [sub r_none digit] 10]] 'window index overflow'] [set value [add [mul value 10] digit]]]] [ss_need c [either [eq [len text] 1] [ne [get8 text 0] 48]] 'noncanonical window index'] [return value]
+ ]]
+ [fn rr_phase_result v [c:m generate:b phase:m window:b index complete:b] [
+  [r_write_text c 1 '!1 (action '] [if generate [[r_write_text c 1 'generate']] [[r_write_text c 1 'compare']]] [r_write_text c 1 ' format trame.row-registration-phase-result/1 phase '] [r_write_text c 1 phase] [r_write_text c 1 ' provenance trusted-supervisor-required status ']
+  [if complete [[r_write_text c 1 'open']] [[r_write_text c 1 'partial']]] [if window [[r_write_text c 1 ' window '] [r_write_nat c 1 index]]] [r_write_text c 1 ')'] [ss_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+ [fn rr_cli v [c:m trace:m] [
+  [if [eq [os_argc] 3] [[if [r_bytes_equal [os_arg 1] 'dependencies'] [[let bytes [rr_dependencies c '']] [r_file_write c [os_arg 2] bytes] [drop bytes] [ret]]]]]
+  [ss_need c [either [eq [os_argc] 8] [eq [os_argc] 9]] 'usage: row_registration_obligations setup|window|finalize generate|compare compiler.trc CODE DEPS P136_DIRECTORY DIRECTORY [WINDOW]']
+  [let setup_command [r_bytes_equal [os_arg 1] 'setup']] [let window_command [r_bytes_equal [os_arg 1] 'window']] [let final_command [r_bytes_equal [os_arg 1] 'finalize']] [ss_need c [either setup_command [either window_command final_command]] 'unknown phased registration command']
+  [ss_need c [eq [os_argc] [select window_command 9 8]] 'phase argument count differs'] [let generate [r_bytes_equal [os_arg 2] 'generate']] [ss_need c [either generate [r_bytes_equal [os_arg 2] 'compare']] 'unknown phase action']
+  [let d [rr_inputs c trace [os_arg 3] [os_arg 4] [os_arg 5] [os_arg 6] [os_arg 0]]] [let directory [os_arg 7]] [rr_plan_classes c d] [rr_point c d 920 0 [rr_windows d] +]
+  [let setup_bytes [rr_setup_bytes c d]] [let setup_pin [rr_phase_record_pin c - 0 - setup_bytes]] [let setup_checked [rr_completion c d - 0 setup_pin setup_pin nil]] [let setup_checked_pin [rr_phase_record_pin c - 0 + setup_checked]]
+  [rr_budget_add c d [len setup_bytes]] [rr_budget_add c d [len setup_checked]]
+  [if setup_command [
+   [if generate [[r_fresh_directory c directory] [rr_mkdir c directory 'retained'] [rr_mkdir c directory 'shared'] [rr_mkdir c directory 'classes'] [rr_mkdir c directory 'sites'] [rr_mkdir c directory 'phases']]]
+   [rr_base_io c d directory generate] [rr_classes_io c d directory generate] [rr_skeleton c d directory - -] [rr_io c directory [getm setup_pin 1] setup_bytes generate]
+   [if [not generate] [[rr_receipt c directory setup_checked_pin setup_checked]]] [rr_phase_result c generate 'setup' - 0 -] [ret]
+  ]]
+  [rr_skeleton c d directory final_command [both final_command [not generate]]] [rr_base_io c d directory -] [rr_classes_io c d directory -] [rr_io c directory [getm setup_pin 1] setup_bytes -] [rr_io c directory [getm setup_checked_pin 1] setup_checked -]
+  [let phase_pins [r_refvec c 34 34]] [r_refvec_push c phase_pins setup_pin] [r_refvec_push c phase_pins setup_checked_pin] [let previous setup_checked_pin] [let window [rr_windows d]]
+  [if window_command [[set window [rr_phase_number c [os_arg 8]]] [ss_need c [lt window [rr_windows d]] 'window outside exact complete schedule']]]
+  [for i 0 window [[set previous [rr_read_window c d directory i setup_pin previous phase_pins]]]]
+  [if window_command [
+   [rr_point c d 930 window [rr_count d] +] [if generate [[rr_window_fresh c d directory window]]] [rr_plan_window c d window] [let bytes [rr_window_bytes c d window setup_pin previous]] [let pin [rr_phase_record_pin c + window - bytes]] [let checked [rr_completion c d + window pin setup_pin previous]] [let checked_pin [rr_phase_record_pin c + window + checked]] [rr_budget_add c d [len bytes]] [rr_budget_add c d [len checked]]
+   [rr_window_io c d directory window generate] [rr_io c directory [getm pin 1] bytes generate] [if [not generate] [[rr_receipt c directory checked_pin checked]]] [rr_skeleton c d directory - -]
+   [rr_phase_result c generate 'window' + window -] [ret]
+  ]]
+  [ss_need c [eq [r_refvec_len [getm d 16]] [rr_site_groups d]] 'final publication requires every original site through EOF'] [rr_point c d 950 [rr_site_groups d] [get64 [getm d 17] 0] +]
+  [let packet [rr_envelope c d]] [rr_meta c packet] [rr_budget_add c d [len packet]] [let packet_pin [rr_make_pin c 'registration-packet' 'packet.trc' packet]] [rr_outer_unique c d phase_pins packet_pin] [let publication [rr_publication c d packet_pin phase_pins]]
+  [rr_io c directory 'packet.trc' packet generate] [rr_io c directory 'envelope.trc' publication generate] [rr_skeleton c d directory + +]
+  [rr_phase_result c generate 'finalize' - 0 [not generate]] [ret]
+ ]]
+])
