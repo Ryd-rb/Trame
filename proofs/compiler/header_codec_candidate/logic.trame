@@ -1,0 +1,224 @@
+!s2 (name HeaderCodecLogic decls [
+ [fn r_hc_bool u64 [p:m b] [
+  [if [eq [r_p_kind p b] r_boolean] [[return b]]]
+  [if [r_p_form p b 'eq' 3] [
+   [let a [r_p_at p b 1]] [let z [r_p_at p b 2]]
+   [if [both [eq [r_p_kind p a] r_boolean] [eq [r_p_kind p z] r_boolean]] [[return [r_p_bool p [r_p_equal p a z]]]]]
+   [if [both [r_p_form p a 'word' 3] [r_p_form p z 'word' 3]] [[return [r_p_bool p [r_p_equal p a z]]]]]
+   [if [both [r_p_form p a 'n' 2] [r_p_form p z 'n' 2]] [[return [r_p_bool p [r_p_equal p a z]]]]]
+   [if [both [r_p_form p a 'z' 2] [r_p_form p z 'z' 2]] [[return [r_p_bool p [r_p_equal p a z]]]]]
+  ]]
+  [if [either [r_p_form p b 'le' 3] [r_p_form p b 'lt' 3]] [
+   [let a [r_p_at p b 1]] [let z [r_p_at p b 2]]
+   [if [both [r_p_form p a 'z' 2] [r_p_form p z 'z' 2]] [
+    [let x [r_p_string p [r_p_at p a 1]]] [let y [r_p_string p [r_p_at p z 1]]]
+    [if [both [ne [get8 x 0] 45] [ne [get8 y 0] 45]] [
+     [let left [r_hc_uint p x 0]] [let right [r_hc_uint p y 0]]
+     [return [r_p_bool p [select [r_p_form p b 'lt' 3] [lt left right] [le left right]]]]
+    ]]
+   ]]
+  ]]
+  [if [either [r_p_form p b 'and' 3] [either [r_p_form p b 'or' 3] [r_p_form p b 'imp' 3]]] [
+   [let a [r_hc_bool p [r_p_at p b 1]]] [let z [r_hc_bool p [r_p_at p b 2]]]
+   [if [both [ne a 0] [ne z 0]] [
+    [let left [r_p_equal p a [r_p_bool p +]]] [let right [r_p_equal p z [r_p_bool p +]]]
+    [if [r_p_form p b 'and' 3] [[return [r_p_bool p [both left right]]]]]
+    [if [r_p_form p b 'or' 3] [[return [r_p_bool p [either left right]]]]]
+    [return [r_p_bool p [either [not left] right]]]
+   ]]
+  ]] [return 0]
+ ]]
+ [fn r_hc_guard u64 [q:m d h facts gate positive:b depth] [
+  [if [gt depth 48] [[return r_none]]] [let p [getm q 0]] [let wanted gate]
+  [if [not positive] [[set wanted [r_hc_false p gate]]]]
+  [if [both positive [r_p_form p gate 'eq' 3]] [[if [r_p_equal p [r_p_at p gate 1] [r_p_at p gate 2]] [[return [r_nsc_refl q d h [r_p_at p gate 1]]]]]]]
+  [let direct [r_nsc_has q facts wanted]] [if [ne direct r_none] [[return direct]]]
+  [if [both positive [r_p_form p gate 'imp' 3]] [
+   [if [r_p_equal p [r_p_at p gate 2] [r_p_bool p -]] [[return [r_hc_guard q d h facts [r_p_at p gate 1] - [add depth 1]]]]]
+  ]]
+  [if [both [not positive] [r_p_form p gate 'imp' 3]] [
+   [if [r_p_equal p [r_p_at p gate 2] [r_p_bool p -]] [
+    [let yes [r_hc_guard q d h facts [r_p_at p gate 1] + [add depth 1]]]
+    [if [ne yes r_none] [
+     [let local [r_p_append p h gate]] [let ng [r_hc_hyp q d local [r_p_count p h]]]
+     [let child [r_nsc_binary q 'impE' ng [r_hc_weak q d local yes] d local [r_p_bool p -]]]
+     [return [r_nsc_unary q 'impI' child d h wanted]]
+    ]]
+   ]]
+  ]]
+  [if [both [not positive] [r_p_form p gate 'and' 3]] [
+   [for side 1 3 [
+    [let no [r_hc_guard q d h facts [r_p_at p gate side] - [add depth 1]]]
+    [if [ne no r_none] [
+     [let local [r_p_append p h gate]] [let joined [r_hc_hyp q d local [r_p_count p h]]]
+     [let yes [r_nsc_unary q [select [eq side 1] 'andL' 'andR'] joined d local [r_p_at p gate side]]]
+     [let child [r_nsc_binary q 'impE' [r_hc_weak q d local no] yes d local [r_p_bool p -]]]
+     [return [r_nsc_unary q 'impI' child d h wanted]]
+    ]]
+   ]]
+  ]]
+  [if [both positive [r_p_form p gate 'and' 3]] [
+   [let a [r_hc_guard q d h facts [r_p_at p gate 1] + [add depth 1]]]
+   [let b [r_hc_guard q d h facts [r_p_at p gate 2] + [add depth 1]]]
+   [if [both [ne a r_none] [ne b r_none]] [[return [r_nsc_binary q 'andI' a b d h gate]]]]
+  ]]
+  [if [both positive [r_p_form p gate 'or' 3]] [
+   [for i 1 3 [
+    [let a [r_hc_guard q d h facts [r_p_at p gate i] + [add depth 1]]]
+    [if [ne a r_none] [[return [r_nsc_unary q [select [eq i 1] 'orL' 'orR'] a d h gate]]]]
+   ]]
+  ]]
+  [let reduced [r_hc_reduce q d h facts gate [add depth 1]]]
+  [let normal [r_p_at p [r_nsc_formula q reduced] 2]] [let literal [r_hc_bool p normal]]
+  [if [both [ne literal 0] [r_p_equal p literal [r_p_bool p positive]]] [
+   [let claim normal] [let predicate [r_cg_variable p 0]]
+   [if [not positive] [[set claim [r_hc_false p normal]] [set predicate [r_hc_false p predicate]]]]
+   [let result [r_nsc_emit q 'eval' [r_p_list p] [r_p_list p] d h claim]]
+   [return [r_nsc_subst q [r_nsc_sym q reduced d h] result predicate d h wanted]]
+  ]]
+  [if [either [r_p_form p gate 'le' 3] [r_p_form p gate 'lt' 3]] [
+   [if positive [[return [r_hc_linear_try q d h facts gate]]]]
+   [let local [r_p_append p h gate]] [let fs [r_nsc_facts q d local]]
+   [let failure [r_hc_linear_try q d local fs [r_p_bool p -]]]
+   [if [ne failure r_none] [[return [r_nsc_unary q 'impI' failure d h wanted]]]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_hc_reduce u64 [q:m d h facts term depth] [
+  [let p [getm q 0]] [r_nsc_tick q]
+  [r_need [getm p 0] [le depth 64] r_unsupported 0 depth 'header codec reduction depth']
+  [for i 0 [r_p_count p facts] [
+   [let n [r_p_index p [r_p_at p facts i]]] [let b [r_nsc_formula q n]]
+   [if [r_p_form p b 'eq' 3] [
+    [let a [r_p_at p b 1]] [let z [r_p_at p b 2]]
+    [if [both [r_p_equal p a term] [not [r_p_equal p z term]]] [
+     [return [r_nsc_chain q n [r_hc_reduce q d h facts z [add depth 1]] d h]]
+    ]]
+   ]]
+  ]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [[return [r_nsc_refl q d h term]]]]
+  [if [r_p_form p term 'ite' 4] [
+   [let gate [r_p_at p term 1]] [let proof [r_hc_guard q d h facts gate + [add depth 1]]] [let arm 2]
+   [if [eq proof r_none] [[set proof [r_hc_guard q d h facts gate - [add depth 1]]] [set arm 3]]]
+   [if [ne proof r_none] [
+    [let value [r_p_at p term arm]] [let chosen [r_nsc_unary q 'branch' proof d h [r_p_apply2 p 'eq' term value]]]
+    [return [r_nsc_chain q chosen [r_hc_reduce q d h facts value [add depth 1]] d h]]
+   ]] [return [r_nsc_refl q d h term]]
+  ]]
+  [let current term] [let result [r_nsc_refl q d h term]]
+  [if [eq [r_p_kind p term] r_list] [
+   [for i 1 [r_p_count p term] [
+    [let child [r_p_at p current i]]
+    [if [either [eq [r_p_kind p child] r_list] [eq [r_p_kind p child] r_boolean]] [
+     [let change [r_hc_reduce q d h facts child [add depth 1]]] [let value [r_p_at p [r_nsc_formula q change] 2]]
+     [if [not [r_p_equal p child value]] [
+      [let predicate [r_p_apply2 p 'eq' [r_nsc_shift p term 0 0] [r_nsc_child p current i [r_cg_variable p 0] +]]]
+      [set current [r_nsc_child p current i value -]] [set result [r_nsc_subst q change result predicate d h [r_p_apply2 p 'eq' term current]]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p current 'get' 3] [
+   [let tuple [r_p_at p current 1]]
+   [if [both [eq [r_p_kind p tuple] r_list] [r_p_scalar p [r_p_at p tuple 0] 'tuple']] [
+    [let lane [r_p_index p [r_p_at p current 2]]]
+    [r_need [getm p 0] [lt [add lane 1] [r_p_count p tuple]] r_invalid 0 lane 'header codec tuple lane']
+    [let value [r_p_at p tuple [add lane 1]]] [let projection [r_nsc_emit q 'proj' [r_p_list p] [r_p_list p] d h [r_p_apply2 p 'eq' current value]]]
+    [return [r_nsc_chain q result projection d h]]
+   ]]
+  ]]
+  [let value 0]
+  [if [either [r_p_form p current 'uint' 2] [r_p_form p current 'toZ' 2]] [
+   [let child [r_p_at p current 1]]
+   [if [r_p_form p child 'word' 3] [[set value [r_p_apply1 p 'z' [r_p_at p child 2]]]]]
+   [if [r_p_form p child 'n' 2] [[set value [r_p_apply1 p 'z' [r_p_at p child 1]]]]]
+  ]]
+  [if [eq value 0] [[set value [r_hc_bool p current]]]]
+  [if [ne value 0] [
+   [let literal [r_nsc_emit q 'eval' [r_p_list p] [r_p_list p] d h [r_p_apply2 p 'eq' current value]]]
+   [set result [r_nsc_chain q result literal d h]]
+  ]] [return result]
+ ]]
+ [fn r_hc_facts u64 [q:m d h] [
+  [let p [getm q 0]] [let memo [get64 [getm q 1] 24]]
+  [for i 0 [r_p_count p memo] [
+   [let row [r_p_at p memo i]]
+   [if [eq [r_p_count p row] 4] [
+    [if [both [r_p_equal p d [r_p_at p row 1]] [r_p_equal p h [r_p_at p row 2]]] [[return [r_p_at p row 3]]]]
+   ]]
+  ]]
+  [let facts [r_nsc_facts q d h]]
+  [for pass 0 2 [
+   [let count [r_p_count p facts]]
+   [for i 0 count [
+    [r_nsc_tick q] [let original [r_p_index p [r_p_at p facts i]]] [let b [r_nsc_formula q original]]
+    [let reduction [r_hc_reduce q d h facts b 0]] [let normal [r_p_at p [r_nsc_formula q reduction] 2]]
+    [if [both [not [r_p_equal p b normal]] [not [r_p_equal p normal [r_p_bool p +]]]] [
+     [if [eq [r_nsc_has q facts normal] r_none] [
+      [let node [r_nsc_subst q reduction original [r_cg_variable p 0] d h normal]] [r_nsc_collect q facts d h node 0]
+     ]]
+    ]]
+   ]]
+  ]]
+  [let row [r_cg_list2 p [r_p_text p 'context'] d]] [r_p_push p row h] [r_p_push p row facts] [r_p_push p memo row]
+  [return facts]
+ ]]
+ [fn r_hc_prove u64 [q:m d h b depth] [
+  [let p [getm q 0]] [r_nsc_tick q] [r_need [getm p 0] [le depth 64] r_unsupported 0 depth 'header codec proof search depth']
+  [if [r_p_form p b 'eq' 3] [[if [r_p_equal p [r_p_at p b 1] [r_p_at p b 2]] [[return [r_nsc_refl q d h [r_p_at p b 1]]]]]]]
+  [let facts [r_hc_facts q d h]] [let known [r_nsc_has q facts b]] [if [ne known r_none] [[return known]]]
+  [if [r_p_equal p b [r_p_bool p +]] [[return [r_nsc_emit q 'eval' [r_p_list p] [r_p_list p] d h b]]]]
+  [let impossible [r_nsc_has q facts [r_p_bool p -]]]
+  [if [ne impossible r_none] [[return [r_nsc_unary q 'absurd' impossible d h b]]]]
+  [if [r_p_form p b 'imp' 3] [
+   [let child [r_hc_prove q d [r_p_append p h [r_p_at p b 1]] [r_p_at p b 2] [add depth 1]]]
+   [if [ne child r_none] [[return [r_nsc_unary q 'impI' child d h b]]]] [return r_none]
+  ]]
+  [if [r_p_form p b 'and' 3] [
+   [let a [r_hc_prove q d h [r_p_at p b 1] [add depth 1]]] [if [eq a r_none] [[return r_none]]]
+   [let z [r_hc_prove q d h [r_p_at p b 2] [add depth 1]]] [if [eq z r_none] [[return r_none]]]
+   [return [r_nsc_binary q 'andI' a z d h b]]
+  ]]
+  [if [r_p_form p b 'all' 3] [
+   [let node [r_hc_prove q [r_p_append p d [r_p_at p b 1]] [r_nsc_lift_h p h] [r_p_at p b 2] [add depth 1]]]
+   [if [ne node r_none] [[return [r_nsc_unary q 'allI' node d h b]]]] [return r_none]
+  ]]
+  [if [r_p_form p b 'or' 3] [
+   [for side 1 3 [
+    [let child [r_hc_prove q d h [r_p_at p b side] [add depth 1]]]
+    [if [ne child r_none] [[return [r_nsc_unary q [select [eq side 1] 'orL' 'orR'] child d h b]]]]
+   ]]
+  ]]
+  [if [r_p_equal p b [r_p_bool p -]] [
+   [for i 0 [r_p_count p facts] [
+    [let neg [r_p_index p [r_p_at p facts i]]] [let f [r_nsc_formula q neg]]
+    [if [both [r_p_form p f 'imp' 3] [r_p_equal p [r_p_at p f 2] b]] [
+     [let yes [r_hc_guard q d h facts [r_p_at p f 1] + [add depth 1]]]
+     [if [ne yes r_none] [[return [r_nsc_binary q 'impE' neg yes d h b]]]]
+    ]]
+   ]]
+   [return [r_hc_linear_try q d h facts b]]
+  ]]
+  [let norm [r_hc_reduce q d h facts b [add depth 1]]] [let normal [r_p_at p [r_nsc_formula q norm] 2]]
+  [if [not [r_p_equal p normal b]] [
+   [let child [r_hc_prove q d h normal [add depth 1]]]
+   [if [ne child r_none] [[return [r_nsc_subst q [r_nsc_sym q norm d h] child [r_cg_variable p 0] d h b]]]]
+  ]]
+  [let literal [r_hc_bool p b]]
+  [if [both [ne literal 0] [r_p_equal p literal [r_p_bool p +]]] [[return [r_nsc_emit q 'eval' [r_p_list p] [r_p_list p] d h b]]]]
+  [let bounded [r_hc_bound_goal q d h b]] [if [ne bounded r_none] [[return bounded]]]
+  [let arithmetic [r_hc_linear_try q d h facts b]] [if [ne arithmetic r_none] [[return arithmetic]]]
+  [for i 0 [r_p_count p facts] [
+   [let node [r_p_index p [r_p_at p facts i]]] [let f [r_nsc_formula q node]]
+   [if [r_p_form p f 'or' 3] [
+    [let a [r_p_at p f 1]] [let z [r_p_at p f 2]]
+    [if [both [eq [r_nsc_has q facts a] r_none] [eq [r_nsc_has q facts z] r_none]] [
+     [let left [r_hc_prove q d [r_p_append p h a] b [add depth 1]]] [if [eq left r_none] [[continue]]]
+     [let right [r_hc_prove q d [r_p_append p h z] b [add depth 1]]] [if [eq right r_none] [[continue]]]
+     [let ps [r_cg_references p node left]] [r_p_push p ps [r_p_number p right]]
+     [return [r_nsc_emit q 'orE' ps [r_p_list p] d h b]]
+    ]]
+   ]]
+  ]] [return r_none]
+ ]]
+])

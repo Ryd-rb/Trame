@@ -1,0 +1,132 @@
+!s2 (name HeaderCodecTerms decls [
+ [fn r_hc_nat u64 [p:m value] [[return [r_p_apply1 p 'n' [r_cg_decimal_text p value]]]]]
+ [fn r_hc_pair u64 [p:m a b] [[return [r_p_apply2 p 'and' [r_p_apply2 p 'le' a b] [r_p_apply2 p 'le' b a]]]]]
+ [fn r_hc_tz u64 [p:m n] [[return [r_p_apply1 p 'toZ' n]]]]
+ [fn r_hc_false u64 [p:m b] [[return [r_p_apply2 p 'imp' b [r_p_bool p -]]]]]
+ [fn r_hc_hyp u64 [q:m d h index] [[let p [getm q 0]] [return [r_nsc_emit q 'hyp' [r_p_list p] [r_cg_reference p index] d h [r_p_at p h index]]]]]
+ [fn r_hc_weak u64 [q:m d h node] [
+  [let p [getm q 0]] [let old [r_p_at p [r_nsc_claim q node] 1]] [let target [r_p_list p]]
+  [for i 0 [r_p_count p h] [
+   [set target [r_p_append p target [r_p_at p h i]]]
+   [if [ge i [r_p_count p old]] [[set node [r_nsc_unary q 'weak' node d target [r_nsc_formula q node]]]]]
+  ]] [return node]
+ ]]
+ [fn r_hc_lift u64 [q:m d h node] [
+  [let p [getm q 0]] [let source [r_p_at p [r_nsc_claim q node] 0]] [let domains [r_p_copy p source]]
+  [let hypotheses [r_p_at p [r_nsc_claim q node] 1]] [let b [r_nsc_formula q node]]
+  [for i [r_p_count p source] [r_p_count p d] [
+   [set domains [r_p_append p domains [r_p_at p d i]]] [set hypotheses [r_nsc_lift_h p hypotheses]] [set b [r_nsc_shift p b 0 0]]
+   [set node [r_nsc_unary q 'lift' node domains hypotheses b]]
+  ]] [return [r_hc_weak q d h node]]
+ ]]
+ [fn r_hc_allE u64 [q:m d h node value] [
+  [let p [getm q 0]] [let f [r_nsc_formula q node]]
+  [return [r_nsc_emit q 'allE' [r_cg_reference p node] [r_cg_list1 p value] d h [r_nsc_open p [r_p_at p f 2] value 0 0]]]
+ ]]
+ [fn r_hc_uint u64 [p:m raw:m first] [
+  [let v 0] [r_need [getm p 0] [lt first [len raw]] r_invalid 0 0 'header codec empty decimal']
+  [for i first [len raw] [
+   [let b [get8 raw i]] [r_need [getm p 0] [both [ge b 48] [le b 57]] r_invalid 0 i 'header codec nondecimal coefficient']
+   [let digit [sub b 48]] [r_need [getm p 0] [le v [div [sub 18446744073709551615 digit] 10]] r_unsupported 0 i 'header codec coefficient exceeds exact u64 constructor arithmetic']
+   [set v [add [mul v 10] digit]]
+  ]] [return v]
+ ]]
+ [fn r_hc_small u64 [p:m term] [[return [r_hc_uint p [r_p_string p [r_p_at p term 1]] 0]]]]
+ [fn r_hc_product u64 [p:m a b] [
+  [if [ne b 0] [[r_need [getm p 0] [le a [div 18446744073709551615 b]] r_unsupported 0 0 'header codec coefficient multiplication bound']]] [return [mul a b]]
+ ]]
+ [fn r_hc_accumulate v [q:m rows term negative:b magnitude] [
+  [if [eq magnitude 0] [[ret]]] [let p [getm q 0]] [r_nsc_tick q]
+  [let row [r_cg_list2 p term [r_p_bool p negative]]] [r_p_push p row [r_cg_decimal_text p magnitude]] [r_p_push p rows row] [ret]
+ ]]
+ [fn r_hc_affine v [q:m rows term negative:b magnitude depth] [
+  [let p [getm q 0]] [r_nsc_tick q] [r_need [getm p 0] [le depth 64] r_unsupported 0 depth 'header codec affine depth']
+  [if [eq magnitude 0] [[ret]]]
+  [if [r_p_form p term 'z' 2] [
+   [let raw [r_p_string p [r_p_at p term 1]]] [let minus [eq [get8 raw 0] 45]]
+   [r_hc_accumulate q rows [r_cg_integer p 0] [ne negative minus] [r_hc_product p magnitude [r_hc_uint p raw [select minus 1 0]]]] [ret]
+  ]]
+  [if [either [r_p_form p term 'add' 3] [r_p_form p term 'sub' 3]] [
+   [r_hc_affine q rows [r_p_at p term 1] negative magnitude [add depth 1]]
+   [r_hc_affine q rows [r_p_at p term 2] [ne negative [r_p_form p term 'sub' 3]] magnitude [add depth 1]] [ret]
+  ]]
+  [if [r_p_form p term 'mul' 3] [
+   [for side 1 3 [
+    [let literal [r_p_at p term side]]
+    [if [r_p_form p literal 'z' 2] [
+     [let raw [r_p_string p [r_p_at p literal 1]]] [let minus [eq [get8 raw 0] 45]]
+     [r_hc_affine q rows [r_p_at p term [sub 3 side]] [ne negative minus] [r_hc_product p magnitude [r_hc_uint p raw [select minus 1 0]]] [add depth 1]] [ret]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p term 'toZ' 2] [
+   [let child [r_p_at p term 1]]
+   [if [r_p_form p child 'n' 2] [[r_hc_accumulate q rows [r_cg_integer p 0] negative [r_hc_product p magnitude [r_hc_small p child]]] [ret]]]
+   [if [r_p_form p child 'succ' 2] [
+    [r_hc_affine q rows [r_hc_tz p [r_p_at p child 1]] negative magnitude [add depth 1]]
+    [r_hc_accumulate q rows [r_cg_integer p 0] negative magnitude] [ret]
+   ]]
+  ]]
+  [r_hc_accumulate q rows term negative magnitude] [ret]
+ ]]
+ [fn r_hc_order_form v [q:m rows b negative:b factor] [
+  [let p [getm q 0]] [r_hc_affine q rows [r_p_at p b 2] negative factor 0]
+  [r_hc_affine q rows [r_p_at p b 1] [not negative] factor 0]
+  [if [r_p_form p b 'lt' 3] [[r_hc_accumulate q rows [r_cg_integer p 0] [not negative] factor]]] [ret]
+ ]]
+ [fn r_hc_residual u64 [q:m rows contradiction:b] [
+  [let p [getm q 0]] [let seen [r_p_list p]] [let constant 0] [let constant_high 0] [let negative -]
+  [r_need [getm p 0] [le [r_p_count p rows] 8000000] r_unsupported 0 0 'header codec residual row budget']
+  [for i 0 [r_p_count p rows] [
+   [let row [r_p_at p rows i]] [let atom [r_p_at p row 0]] [let visited -]
+   [for k 0 [r_p_count p seen] [[if [r_p_equal p atom [r_p_at p seen k]] [[set visited +]]]]]
+   [if visited [[continue]]] [r_p_push p seen atom]
+   [let pos 0] [let pos_high 0] [let neg 0] [let neg_high 0]
+   [for j i [r_p_count p rows] [
+    [let other [r_p_at p rows j]]
+    [if [r_p_equal p atom [r_p_at p other 0]] [
+     [let value [r_hc_uint p [r_p_string p [r_p_at p other 2]] 0]]
+     [if [r_p_equal p [r_p_at p other 1] [r_p_bool p +]] [
+      [let next [addw neg value]] [set neg_high [add neg_high [select [lt next neg] 1 0]]] [set neg next]
+     ] [
+      [let next [addw pos value]] [set pos_high [add pos_high [select [lt next pos] 1 0]]] [set pos next]
+     ]]
+    ]]
+   ]]
+   [if [r_p_equal p atom [r_cg_integer p 0]] [
+    [set negative [either [lt pos_high neg_high] [both [eq pos_high neg_high] [lt pos neg]]]]
+    [let hi [select negative neg_high pos_high]] [let lo [select negative neg pos]]
+    [let other_hi [select negative pos_high neg_high]] [let other_lo [select negative pos neg]]
+    [set constant [subw lo other_lo]] [set constant_high [sub [sub hi other_hi] [select [lt lo other_lo] 1 0]]]
+   ] [
+    [if [either [ne pos_high neg_high] [ne pos neg]] [[return r_none]]]
+   ]]
+  ]]
+  [if contradiction [[return [select [both negative [either [ne constant_high 0] [ne constant 0]]] 0 r_none]]]]
+  [if [either negative [ne constant_high 0]] [[return r_none]]] [return constant]
+ ]]
+ [fn r_hc_lin u64 [q:m d h ps weights b] [
+  [let p [getm q 0]] [return [r_nsc_emit q 'lin' ps weights d h b]]
+ ]]
+ [fn r_hc_linear_try u64 [q:m d h facts b] [
+  [let p [getm q 0]] [let contradiction [r_p_equal p b [r_p_bool p -]]]
+  [if [not [either contradiction [either [r_p_form p b 'le' 3] [r_p_form p b 'lt' 3]]]] [[return r_none]]]
+  [let orders [r_p_list p]]
+  [for i 0 [r_p_count p facts] [
+   [let node [r_p_index p [r_p_at p facts i]]] [let f [r_nsc_formula q node]]
+   [if [either [r_p_form p f 'le' 3] [r_p_form p f 'lt' 3]] [[r_p_push p orders [r_p_number p node]]]]
+  ]]
+  [let count [r_p_count p orders]]
+  [r_need [getm p 0] [le count 64] r_unsupported 0 count 'header codec local order search bound']
+  [for i 0 [add count 1] [
+   [for j i [add count 1] [
+    [let rows [r_p_list p]] [let ps [r_p_list p]] [let weights [r_p_list p]]
+    [if [not contradiction] [[r_hc_order_form q rows b - 1]]]
+    [if [lt i count] [[let n [r_p_index p [r_p_at p orders i]]] [r_hc_order_form q rows [r_nsc_formula q n] [not contradiction] 1] [r_p_push p ps [r_p_number p n]] [r_p_push p weights [r_p_text p '1']]]]
+    [if [both [lt j count] [ne j i]] [[let n [r_p_index p [r_p_at p orders j]]] [r_hc_order_form q rows [r_nsc_formula q n] [not contradiction] 1] [r_p_push p ps [r_p_number p n]] [r_p_push p weights [r_p_text p '1']]]]
+    [let slack [r_hc_residual q rows contradiction]]
+    [if [ne slack r_none] [[r_p_push p weights [r_cg_decimal_text p slack]] [return [r_hc_lin q d h ps weights b]]]]
+   ]]
+  ]] [return r_none]
+ ]]
+])
