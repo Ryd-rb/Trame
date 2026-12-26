@@ -2,9 +2,12 @@
 
 [Retained work](OPTIMIZATIONS.md) · In priority order. Benefits are hypotheses until measured. Keep exact replay, independent checks and refusal behavior; record results in Git, not here.
 
-## Ready
+## In progress
 
 - **Rivo reducer** — Dispatch [`reduce`](bootstrap/rivo/opt/modules/rewrite.trame) by opcode instead of evaluating every operation. Profile [`fact_alu`](progress/provisional/self-host/compiler-01/work/facts.trame); check both outputs, rule precedence, shifts and unknown opcodes.
+
+## Ready
+
 - **UM-S edge storage** — Reuse frame capacity in [`r_s_jump`](bootstrap/recovery/trame/systems_frames.trame) after staging the full tuple. Count allocations on loops; verify swaps, prefixes, type checks and resource limits.
 - **M2 x86 cut markers** — Avoid repeated 64 KiB clears in [`m2_lower`](progress/provisional/self-host/compiler-01/work/target.trame). Compare touched spans against packed bits; test stale cuts through guard, leaf and packed retries. Measure tape allocation separately.
 - **Bootstrap symbol buckets** — Size [`host_NAMES`](bootstrap/host/start.trame) to the input instead of reserving 1 MiB unconditionally. Check collision chains, duplicate names, malformed inputs and deterministic bootstrap replay.

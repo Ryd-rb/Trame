@@ -13,7 +13,10 @@ Skip repeats unless a target or case is missing. [Tasks](OPTIMIZATION_QUEUE.md) 
 - Checked inlining, invariant call reuse, repeatable writes, counted accumulations, SIMD bits/scans/bounds, deque spans, heap sifts, hash probes, power-of-two masks and AVL paths.
 - Project builds: shared source snapshots, checked product reuse and memory-aware worker limits.
 
+**In progress**
+- Rivo: opcode-directed reduction in `reduce`.
+
 **Queued**
-- Rivo opcode-directed reduction; M2 x86 cut-marker reset; UM-S edge storage reuse; input-sized bootstrap symbol table.
+- UM-S edge storage reuse; M2 x86 cut-marker reset; input-sized bootstrap symbol table.
 - x64: short displacements, fall-through branches, narrow arithmetic and division, live-slot reuse, leaf frames.
 - Size: selective WinFiles imports, smaller PE file alignment, unreachable function bodies.
