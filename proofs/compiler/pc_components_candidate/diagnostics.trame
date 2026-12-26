@@ -1,0 +1,49 @@
+!s2 (name PCComponentsDiagnostics decls [
+ [fn r_cmc_diagnostics m [c:m] [
+  [let d [r_alloc c 152424]] [put64 d 0 0] [put64 d 8 0]
+  [put64 d 400 r_none] [put64 d 408 r_none] [put64 d 416 r_none] [put64 d 424 0] [put64 d 432 r_none] [put64 d 440 r_none] [r_cmc_reset d] [return d]
+ ]]
+ [fn r_cmc_capture v [p:m store:m d:m] [
+  [put64 d 432 [get64 [getm [getm p 1] 1] 16]] [put64 d 440 [r_ps_count store]]
+  [let serial [get64 d 8]] [let stage [get64 d 0]] [let depth 0]
+  [if [gt serial 0] [[let at [add 16 [mul [rem [sub serial 1] 8] 48]]] [set stage [get64 d at]] [set depth [get64 d [add at 32]]]]]
+  [r_cmc_stage p store d stage depth [get64 d 424]] [ret]
+ ]]
+ [fn r_cmc_pack m [p:m store:m roots problem:m d:m] [
+  [let c [getm p 0]] [let state [r_refs c 5]] [let caught [r_refs c 1]]
+  [r_cmc_stage p store d 19 0 0]
+  [attempt [r_ps_pack_impl p store roots problem state d] caught]
+  [let bytes 0] [if [ne [getm state 4] nil] [[set bytes [len [getm state 4]]]]] [if [ne [getm state 2] nil] [[set bytes [r_buffer_len [getm state 2]]]]]
+  [put64 d 424 bytes]
+  [if [both [eq [get64 d 0] 21] [ne [getm state 0] nil]] [
+   [let live [getm state 0]] [let count 0] [let wires 0]
+   [for k 0 [r_ps_count store] [[if [ne [get8 live k] 0] [[set count [add count 1]] [set wires [add wires [r_p_count p [r_ps_field store k 1]]]]]]]]
+   [put64 d 408 count] [put64 d 416 wires]
+  ]]
+  [if [ne [getm state 2] nil] [[r_buffer_drop [getm state 2]] [putm state 2 nil]]]
+  [if [both [ne [getm state 0] nil] [both [ne [getm state 1] nil] [ne [getm state 3] nil]]] [
+   [r_cmc_account p store roots problem [getm state 3] [getm state 0] [getm state 1] d]
+  ]]
+
+  [r_cmc_capture p store d]
+  [if [ne [getm state 2] nil] [[r_buffer_drop [getm state 2]]]] [drop [getm state 0]] [drop [getm state 1]] [drop [getm state 3]]
+  [let result [getm state 4]] [drop state] [let failure [getm caught 0]] [drop caught]
+  [if [ne failure nil] [[drop result] [raise failure]]] [return result]
+ ]]
+ [fn r_cmc_optional v [c:m n] [
+  [if [eq n r_none] [[r_write_text c 2 '~']] [[r_write_nat c 2 n]]] [ret]
+ ]]
+ [fn r_cmc_profile v [c:m d:m] [
+  [r_write_text c 2 '!1 (arenaValues '] [r_cmc_optional c [get64 d 432]] [r_write_text c 2 ' constructedNodes '] [r_cmc_optional c [get64 d 440]]
+  [r_write_text c 2 ' format trame.pc-components-generation-profile/1 partialBytes '] [r_write_nat c 2 [get64 d 424]]
+  [r_write_text c 2 ' phase '] [r_write_nat c 2 [get64 d 0]] [r_write_text c 2 ' rank '] [r_cmc_optional c [get64 d 400]]
+  [r_write_text c 2 ' released ~ retainedNodes '] [r_cmc_optional c [get64 d 408]] [r_write_text c 2 ' ring [']
+  [let serial [get64 d 8]] [let count [select [lt serial 8] serial 8]]
+  [for k 0 count [
+   [if [gt k 0] [[r_write_text c 2 ' ']]] [let at [add 16 [mul [rem [add [sub serial count] k] 8] 48]]] [r_write_text c 2 '[']
+   [for field 0 6 [[if [gt field 0] [[r_write_text c 2 ' ']]] [r_write_nat c 2 [get64 d [add at [mul field 8]]]]]] [r_write_text c 2 ']']
+  ]]
+  [r_write_text c 2 '] samples '] [r_write_nat c 2 serial] [r_write_text c 2 ' status diagnostic wires '] [r_cmc_optional c [get64 d 416]] [r_cmc_account_profile c d] [r_write_text c 2 ')\n']
+  [r_need c [eq [os_flush 2] 0] r_io 0 0 'component profile flush failed'] [ret]
+ ]]
+])

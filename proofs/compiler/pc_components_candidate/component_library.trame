@@ -1,0 +1,66 @@
+!s2 (name PCComponentsLibrary decls [
+ [fn r_cmc_cache u64 [p:m] [
+  [let cache [r_p_list p]] [for k 0 11 [[r_p_push p cache [r_p_new p r_null]]]] [return cache]
+ ]]
+ [fn r_cmc_fact u64 [p:m store:m root current cache index] [
+  [r_need [getm p 0] [lt index 11] r_internal 0 index 'pc-components/fact: current leaf outside list']
+  [let value [r_p_at p cache index]] [let proof 0]
+  [if [eq [r_p_kind p value] r_null] [
+   [if [eq [r_p_count p root] 3] [[set proof [r_cmc_view p store root [add 17 index]]]] [[set proof [r_ps_select p store root current 11 index]]]]
+   [r_node_put [getm p 1] value 0 r_unsigned] [r_node_put [getm p 1] value 24 proof]
+  ] [
+   [set proof [r_p_index p value]]
+   [r_need [getm p 0] [lt proof [r_ps_count store]] r_internal 0 index 'pc-components/fact: cached proof outside construction']
+  ]]
+  [return proof]
+ ]]
+ [fn r_cmc_return_dec u64 [p:m store:m library byte] [
+  [let d [r_cg_list2 p [r_p_text p 'Nat'] [r_p_text p 'Nat']]] [r_p_push p d [r_ps_word_sort p]] [let ctx [r_rc_ctx p d [r_p_list p]]]
+  [let nat [r_ps_closed p store ctx [r_cmc_ref p library 3]]] [let bytes [r_ps_closed p store ctx byte]]
+  [let op [r_ps_all p store ctx [r_ps_all p store ctx nat [r_rc_v p 2]] [r_hpc_nat p '3']]]
+  [let depth [r_ps_all p store ctx [r_ps_all p store ctx nat [r_rc_v p 1]] [r_hpc_nat p '0']]]
+  [let status [r_ps_all p store ctx bytes [r_rc_v p 0]]] [let fault [r_ps_part p store ctx [r_ps_part p store ctx status 2] 1]]
+  [return [r_ps_close p store [r_pt_dec_and p store ctx [r_pt_dec_not p store ctx fault] [r_pt_dec_and p store ctx op depth]]]]
+ ]]
+ [fn r_cmc_library u64 [p:m store:m root which limit diagnostic:m] [
+  [r_cmc_stage p store diagnostic 110 which 0]
+  [let empty [r_rc_ctx p [r_p_at p root 0] [r_p_list p]]]
+  [let nat [r_ps_nat_library p store]] [let byte [r_ps_enum_closed p store [r_ps_byte_body p [r_rc_v p 0]]]]
+  [let raw_flags r_none] [let transfer r_none]
+  [if [not [either [eq which 0] [either [eq which 8] [eq which 9]]]] [
+   [set raw_flags [r_cmc_flag_helper p store]] [set transfer [r_cmc_transfer_using p store [r_cmc_transfer_schema p] raw_flags]]
+   [set transfer [r_ps_closed p store empty [r_ps_close p store transfer]]]
+  ]]
+  [let cover [r_ps_closed p store empty [r_cmc_cover_helper p store nat byte]]]
+  [let dispatch [r_ps_closed p store empty [r_cmc_dispatch_helper p store]]]
+  [let flags r_none] [let pop r_none] [let push r_none] [let nonzero r_none] [let decision r_none] [let ite r_none]
+  [if [either [eq which 4] [eq which 5]] [[set flags [r_ps_closed p store empty raw_flags]]]]
+  [if [either [eq which 1] [either [eq which 2] [either [eq which 6] [eq which 10]]]] [
+   [set pop [r_ps_closed p store empty [r_ps_close p store [r_ps_pop p store nat [r_cmc_pop_schema p limit]]]]]
+  ]]
+  [if [either [le which 2] [either [eq which 6] [eq which 10]]] [[set nonzero [r_ps_closed p store empty [r_cmc_nonzero_helper p store]]]]]
+  [if [eq which 10] [[set push [r_ps_closed p store empty [r_ps_close p store [r_ps_push p store nat [r_cmc_push_schema p limit]]]]]]]
+  [if [eq which 5] [[set decision [r_ps_closed p store empty [r_cmc_return_dec p store nat byte]]] [set ite [r_ps_closed p store empty [r_pt_ite_helper p store]]]]]
+  [let result [r_cg_list2 p nat [r_p_number p byte]]] [r_p_push p result [r_p_number p transfer]] [r_p_push p result [r_p_number p cover]] [r_p_push p result [r_p_number p dispatch]]
+  [r_p_push p result [r_p_number p flags]] [r_p_push p result [r_p_number p pop]] [r_p_push p result [r_p_number p push]] [r_p_push p result [r_p_number p nonzero]] [r_p_push p result [r_p_number p decision]] [r_p_push p result [r_p_number p ite]]
+  [return result]
+ ]]
+ [fn r_cmc_root_transfer u64 [p:m store:m root current cache library] [
+  [let done [r_cmc_fact p store root current cache 3]] [let depth [r_cmc_fact p store root current cache 2]]
+  [let condition [r_ps_not p [r_pt_get p [r_rc_v p 13] 3]]] [let ctx [r_rc_addhyp p root condition]]
+  [let data [r_ps_apply p store ctx [r_ps_hyp p store ctx 11] [r_ps_hyp p store ctx 12]]]
+  [let parts [r_p_list p]] [for k 0 3 [[r_p_push p parts [r_p_number p [r_ps_select p store ctx data 4 k]]]]]
+  [let joined [r_pt_join p store ctx parts 0 3]] [let law [r_ps_unary p store root 'impI' joined [r_p_apply2 p 'imp' condition [r_ps_b store joined]]]]
+  [let s [r_rc_v p 13]] [let t [r_rc_v p 12]] [let cs [r_rc_v p 11]] [let ct [r_rc_v p 10]]
+  [let args [r_cg_list2 p [r_pt_get p s 3] [r_pt_get p t 3]]] [r_p_push p args [r_pt_get p cs 0]] [r_p_push p args [r_pt_get p ct 0]] [r_p_push p args [r_pt_get p s 1]] [r_p_push p args [r_pt_get p t 1]]
+  [r_p_push p args [r_rc_v p 9]] [r_p_push p args [r_rc_v p 8]] [r_p_push p args [r_rc_v p 7]] [r_p_push p args [r_rc_v p 6]]
+  [let facts [r_cg_list2 p [r_p_number p done] [r_p_number p [r_ps_hyp p store root 1]]]] [r_p_push p facts [r_p_number p depth]] [r_p_push p facts [r_p_number p law]]
+  [let proof [r_cmc_apply p store root [r_cmc_ref p library 2] args facts]] [let result [r_p_list p]] [r_cmc_flat p store root proof 8 result]
+  [return result]
+ ]]
+ [fn r_cmc_root_cover u64 [p:m store:m root current cache library target:b] [
+  [let s [r_rc_v p [select target 12 13]]] [let cs [r_rc_v p [select target 10 11]]]
+  [let args [r_cg_list2 p [r_pt_get p s 3] [r_pt_get p cs 0]]] [r_p_push p args [r_pt_get p s 1]] [r_p_push p args [r_rc_v p [select target 8 9]]] [r_p_push p args [r_rc_v p [select target 6 7]]]
+  [return [r_cmc_apply p store root [r_cmc_ref p library 3] args [r_cg_list1 p [r_p_number p [r_cmc_fact p store root current cache [select target 9 8]]]]]]
+ ]]
+])

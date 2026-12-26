@@ -1,0 +1,48 @@
+!s2 (name PCComponentsThinViews decls [
+ [fn r_cmc_view u64 [p:m store:m ctx logical] [
+  [if [ne [r_p_count p ctx] 3] [[return [r_ps_hyp p store ctx logical]]]]
+  [let meta [r_p_at p ctx 2]] [let map [r_p_at p meta 0]] [let slot [r_p_at p map logical]]
+  [r_need [getm p 0] [eq [r_p_kind p slot] r_unsigned] r_internal 0 logical 'pc-components/thin: required logical fact not in packet']
+  [return [r_ps_select p store ctx [r_ps_hyp p store ctx 0] [r_p_index p [r_p_at p meta 1]] [r_p_index p slot]]]
+ ]]
+ [fn r_cmc_packet_add v [p:m facts map logical proof] [
+  [let slot [r_p_at p map logical]]
+  [r_need [getm p 0] [eq [r_p_kind p slot] r_null] r_internal 0 logical 'pc-components/thin: duplicate logical packet fact']
+  [r_node_put [getm p 1] slot 0 r_unsigned] [r_node_put [getm p 1] slot 24 [r_p_count p facts]]
+  [r_p_push p facts [r_p_number p proof]] [ret]
+ ]]
+ [fn r_cmc_pop_case b [which kind] [[return [both [eq kind 2] [either [eq which 1] [either [eq which 2] [either [eq which 6] [eq which 10]]]]]]]]
+ [fn r_cmc_current_needed b [which kind index] [
+  [if [eq kind 0] [[return [eq which index]]]]
+  [if [r_cmc_pop_case which kind] [[return [either [eq index 2] [eq index 10]]]]]
+  [if [eq which 3] [[return -]]]
+  [if [eq which 4] [[return [both [eq kind 1] [eq index 2]]]]]
+  [if [eq which 5] [[return [either [eq index 5] [both [eq kind 1] [eq index 2]]]]]]
+  [if [eq which 10] [[return [either [eq index 10] [both [eq kind 3] [eq index 2]]]]]]
+  [if [eq which 1] [[return [both [eq kind 1] [eq index 1]]]]]
+  [return [eq which index]]
+ ]]
+ [fn r_cmc_original_needed b [which kind index] [
+  [if [r_cmc_pop_case which kind] [[return [either [eq index 9] [eq index 10]]]]]
+  [if [both [eq kind 1] [either [eq which 4] [eq which 5]]] [[return [either [eq index 1] [eq index 11]]]]]
+  [if [both [eq kind 3] [eq which 10]] [[return [either [eq index 2] [eq index 6]]]]]
+  [if [eq which 1] [
+   [if [eq kind 3] [[return [eq index 6]]]] [if [eq kind 4] [[return [eq index 3]]]]
+   [if [eq kind 5] [[return [eq index 4]]]] [if [eq kind 6] [[return [eq index 5]]]]
+   [if [eq kind 7] [[return [eq index 2]]]]
+  ]]
+  [return -]
+ ]]
+ [fn r_cmc_source_needed b [which kind] [
+  [return [either [r_cmc_pop_case which kind] [either [both [eq kind 1] [either [eq which 4] [eq which 5]]] [either [both [eq kind 3] [eq which 10]] [both [eq which 1] [ge kind 3]]]]]]
+ ]]
+ [fn r_cmc_exclusions v [p:m store:m ctx pool guard kind] [
+  [if [not [both [ge kind 3] [le kind 6]]] [[ret]]]
+  [let excluded [r_cg_list1 p [r_hpc_nat p '3']]]
+  [if [ge kind 4] [[r_p_push p excluded [r_hpc_nat p '33']]]]
+  [if [ge kind 5] [[r_p_push p excluded [r_hpc_nat p '4']]]]
+  [let op [r_ps_part p store ctx guard 2]] [if [ge kind 5] [[set op [r_ps_part p store ctx op 1]]]]
+  [for k 0 [r_p_count p excluded] [[r_ps_add p store ctx pool [r_cmc_literal_exclusion p store ctx op [r_p_at p excluded k]] 0]]]
+  [ret]
+ ]]
+])

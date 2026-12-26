@@ -1,0 +1,75 @@
+!s2 (name PCComponentsModel decls [
+ [fn r_cmc_frame_sort u64 [p:m] [[return [r_p_apply3 p 'Tuple' [r_p_text p 'Nat'] [r_p_text p 'Nat'] [r_p_text p 'Nat']]]]]
+ [fn r_cmc_frame_map u64 [p:m] [[return [r_p_apply2 p 'Map' [r_p_text p 'Nat'] [r_cmc_frame_sort p]]]]]
+ [fn r_cmc_address_sort u64 [p:m] [[return [r_p_apply2 p 'Map' [r_p_text p 'Nat'] [r_p_text p 'Nat']]]]]
+ [fn r_cmc_legal u64 [p:m pc limit] [[return [r_p_apply2 p 'lt' [r_hpc_z p pc] [r_hpc_z p limit]]]]]
+ [fn r_cmc_frame u64 [p:m a s t limit] [
+  [let parts [r_cg_list2 p [r_cmc_legal p [r_pt_get p s 0] limit] [r_hpc_eq p [r_pt_get p t 0] [r_ps_read p a [r_pt_get p s 0]]]]]
+  [r_p_push p parts [r_hpc_eq p [r_pt_get p s 1] [r_pt_get p t 1]]] [r_p_push p parts [r_hpc_eq p [r_pt_get p s 2] [r_pt_get p t 2]]]
+  [return [r_ps_join p parts 0 4 +]]
+ ]]
+ [fn r_cmc_stack u64 [p:m a s t depth limit] [
+  [let la [r_rc_lift p a 0 1 0]] [let ls [r_rc_lift p s 0 1 0]] [let lt [r_rc_lift p t 0 1 0]]
+  [let ld [r_rc_lift p depth 0 1 0]] [let ln [r_rc_lift p limit 0 1 0]] [let j [r_rc_v p 0]]
+  [let body [r_p_apply2 p 'imp' [r_p_apply2 p 'lt' [r_hpc_z p j] [r_hpc_z p ld]] [r_cmc_frame p la [r_ps_read p ls j] [r_ps_read p lt j] ln]]]
+  [return [r_p_apply2 p 'all' [r_p_text p 'Nat'] body]]
+ ]]
+ [fn r_cmc_leaf u64 [p:m term count index] [
+  [r_need [getm p 0] [lt index count] r_unsupported 0 index 'pc-components/input: leaf outside original conjunction']
+  [while [gt count 1] [
+   [r_need [getm p 0] [r_p_form p term 'and' 3] r_unsupported 0 index 'pc-components/input: original conjunction shape differs']
+   [let left [div count 2]]
+   [if [lt index left] [[set term [r_p_at p term 1]] [set count left]] [[set term [r_p_at p term 2]] [set index [sub index left]] [set count [sub count left]]]]
+  ]]
+  [return term]
+ ]]
+ [fn r_cmc_limit u64 [p:m current] [
+  [let first [r_cmc_leaf p current 11 0]]
+  [r_need [getm p 0] [r_p_form p first 'lt' 3] r_unsupported 0 0 'pc-components/input: missing exact source legality']
+  [let upper [r_p_at p first 2]] [r_need [getm p 0] [r_p_form p upper 'toZ' 2] r_unsupported 0 0 'pc-components/input: source bound not Nat-projected']
+  [let limit [r_p_at p upper 1]] [r_need [getm p 0] [r_p_form p limit 'n' 2] r_unsupported 0 0 'pc-components/input: source bound not literal']
+  [return limit]
+ ]]
+ [fn r_cmc_main u64 [p:m current] [
+  [let body [r_ps_replace p current [r_rc_v p 13] [r_rc_v p 1] 0]]
+  [return [r_ps_replace p body [r_rc_v p 12] [r_rc_v p 0] 0]]
+ ]]
+ [fn r_cmc_clear u64 [p:m] [[return [r_p_apply3 p 'tuple' [r_p_bool p -] [r_p_bool p -] [r_p_bool p -]]]]]
+ [fn r_cmc_state u64 [p:m pc depth stack done exit output restored tick] [
+  [let values [r_cg_list2 p [r_p_text p 'tuple'] pc]] [r_p_push p values depth] [r_p_push p values stack]
+  [r_p_push p values done] [r_p_push p values exit] [r_p_push p values output] [r_p_push p values restored] [r_p_push p values tick]
+  [return values]
+ ]]
+ [fn r_cmc_saved u64 [p:m cell] [[return [r_p_apply3 p 'tuple' [r_pt_get p cell 1] [r_pt_get p cell 6] [r_pt_get p cell 7]]]]]
+ [fn r_cmc_case u64 [p:m s cell branch raw token pop kind] [
+  [if [eq kind 0] [[return s]]]
+  [let depth [r_pt_get p s 1]] [let stack [r_pt_get p s 2]] [let output [r_pt_get p s 5]] [let restored [r_pt_get p s 6]] [let tick [r_hpc_succ p [r_pt_get p s 7]]]
+  [if [eq kind 1] [
+   [let returning [r_pt_returning p [r_pt_get p cell 0] depth raw]]
+   [return [r_cmc_state p [r_pt_get p s 0] depth stack [r_p_bool p +] [r_pt_exit p [r_pt_get p cell 0] depth raw] [r_p_apply3 p 'ite' returning token output] restored tick]]
+  ]]
+  [let pc [r_pt_get p cell 1]]
+  [if [eq kind 2] [
+   [let frame [r_ps_read p stack pop]] [set pc [r_pt_get p frame 0]] [set depth pop]
+   [set restored [r_p_apply2 p 'tuple' [r_pt_get p frame 1] [r_pt_get p frame 2]]]
+  ]]
+  [if [eq kind 3] [[set pc [r_pt_get p cell 5]] [set stack [r_ps_put p stack depth [r_cmc_saved p cell]]] [set depth [r_hpc_succ p depth]]]]
+  [if [eq kind 4] [[set pc [r_pt_get p cell 2]]]]
+  [if [either [eq kind 5] [eq kind 6]] [[set pc [r_p_apply3 p 'ite' [r_hpc_eq p branch [r_ps_word p '1']] [r_pt_get p cell 3] [r_pt_get p cell 4]]]]]
+  [return [r_cmc_state p pc depth stack [r_p_bool p -] [r_cmc_clear p] output restored tick]]
+ ]]
+ [fn r_cmc_path_length u64 [kind] [[if [le kind 4] [[return [add kind 1]]]] [return 6]]]
+ [fn r_cmc_selected u64 [p:m next kind] [
+  [let term next] [let count [r_cmc_path_length kind]]
+  [for k 0 count [
+   [r_need [getm p 0] [r_p_form p term 'ite' 4] r_unsupported 0 kind 'pc-components/model: exact priority tree differs']
+   [set term [r_p_at p term [select [both [eq [add k 1] count] [ne kind 7]] 2 3]]]
+  ]]
+  [return term]
+ ]]
+ [fn r_cmc_branch_data u64 [p:m op bs bt rs rt] [
+  [let values [r_cg_list2 p [r_hpc_eq p [r_ps_flag p rs -] [r_ps_flag p rt -]] [r_hpc_eq p [r_ps_flag p rs +] [r_ps_flag p rt +]]]]
+  [r_p_push p values [r_p_apply2 p 'imp' [r_hpc_eq p op [r_hpc_nat p '5']] [r_hpc_eq p [r_hpc_eq p bs [r_ps_word p '1']] [r_hpc_eq p bt [r_ps_word p '1']]]]]
+  [return [r_ps_join p values 0 3 +]]
+ ]]
+])

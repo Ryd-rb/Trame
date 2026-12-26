@@ -1,0 +1,62 @@
+!s2 (name PCComponentsProofUtilities decls [
+ [fn r_cmc_flat v [p:m store:m ctx proof count output] [
+  [if [eq count 1] [[r_p_push p output [r_p_number p proof]] [ret]]]
+  [let left [div count 2]] [r_cmc_flat p store ctx [r_ps_part p store ctx proof 1] left output]
+  [r_cmc_flat p store ctx [r_ps_part p store ctx proof 2] [sub count left] output] [ret]
+ ]]
+ [fn r_cmc_apply u64 [p:m store:m ctx helper args facts] [
+  [let empty [r_rc_ctx p [r_p_at p ctx 0] [r_p_list p]]] [let proof helper]
+  [for k 0 [r_p_count p args] [[set proof [r_ps_all p store empty proof [r_p_at p args k]]]]]
+  [set proof [r_ps_carry p store ctx proof]]
+  [for k 0 [r_p_count p facts] [
+   [let fact [r_p_index p [r_p_at p facts k]]]
+   [r_need [getm p 0] [r_p_equal p [r_p_at p [r_ps_b store proof] 1] [r_ps_b store fact]] r_internal 0 k 'pc-components/application: exact premise differs']
+   [set proof [r_ps_apply p store ctx proof fact]]
+  ]]
+  [return proof]
+ ]]
+ [fn r_cmc_ref u64 [p:m values index] [[return [r_p_index p [r_p_at p values index]]]]]
+ [fn r_cmc_close_h u64 [p:m store:m proof] [
+  [let ctx [r_ps_ctx p store proof]]
+  [while [gt [r_p_count p [r_p_at p ctx 1]] 0] [
+   [let h [r_p_at p ctx 1]] [let count [r_p_count p h]] [let before [r_p_list p]]
+   [for k 0 [sub count 1] [[r_p_push p before [r_p_at p h k]]]]
+   [set ctx [r_rc_ctx p [r_p_at p ctx 0] before]]
+   [set proof [r_ps_unary p store ctx 'impI' proof [r_p_apply2 p 'imp' [r_p_at p h [sub count 1]] [r_ps_b store proof]]]]
+  ]]
+  [return proof]
+ ]]
+ [fn r_cmc_reduce u64 [p:m store:m ctx equation kind pool diagnostic:m] [
+  [let original [r_ps_b store equation]] [let term [r_p_at p original 2]] [let proof equation]
+  [let count [r_cmc_path_length kind]]
+  [for k 0 count [
+   [r_cmc_stage p store diagnostic [add 230 kind] k 0]
+   [r_need [getm p 0] [r_p_form p term 'ite' 4] r_unsupported 0 kind 'pc-components/reduce: exact priority selection missing']
+   [let yes [both [eq [add k 1] count] [ne kind 7]]]
+   [let wanted [r_p_at p term 1]] [if [not yes] [[set wanted [r_ps_not p wanted]]]]
+   [let guard [r_ps_fact p store ctx pool wanted 0]]
+   [r_need [getm p 0] [ne guard r_none] r_unsupported 0 k 'pc-components/reduce: required actual guard unavailable']
+   [let next [r_p_at p term [select yes 2 3]]]
+   [let selected [r_ps_unary p store ctx 'branch' guard [r_hpc_eq p term next]]]
+   [set proof [r_ps_trans p store ctx proof selected]] [set term next]
+  ]]
+  [return proof]
+ ]]
+ [fn r_cmc_literal_exclusion u64 [p:m store:m ctx op literal] [
+  [let actual [r_p_at p [r_ps_b store op] 2]]
+  [let value [r_ps_emit p store ctx 'eval' [r_p_list p] [r_p_list p] [r_ps_not p [r_hpc_eq p actual literal]]]]
+  [let predicate [r_ps_not p [r_hpc_eq p [r_rc_v p 0] [r_rc_lift p literal 0 1 0]]]]
+  [return [r_ps_subst p store ctx [r_ps_sym p store ctx op] value predicate [r_ps_not p [r_hpc_eq p [r_p_at p [r_ps_b store op] 1] literal]]]]
+ ]]
+ [fn r_cmc_dispatch u64 [p:m store:m root library guards cover cases target] [
+  [let empty [r_rc_ctx p [r_p_at p root 0] [r_p_list p]]] [let proof [r_cmc_ref p library 4]]
+  [for k 0 8 [[set proof [r_ps_all p store empty proof [r_p_at p guards k]]]]]
+  [set proof [r_ps_all p store empty proof target]] [set proof [r_ps_carry p store root proof]] [set proof [r_ps_apply p store root proof cover]]
+  [for k 0 8 [
+   [let fact [r_cmc_ref p cases k]]
+   [r_need [getm p 0] [r_p_equal p [r_p_at p [r_ps_b store proof] 1] [r_ps_b store fact]] r_internal 0 k 'pc-components/dispatch: ordered component implication differs']
+   [set proof [r_ps_apply p store root proof fact]]
+  ]]
+  [return proof]
+ ]]
+])

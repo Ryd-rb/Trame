@@ -1,0 +1,88 @@
+!s2 (name PCComponentsGuardCover decls [
+ [fn r_cmc_dec_or u64 [p:m store:m ctx first second] [
+  [let a [r_p_at p [r_ps_b store first] 1]] [let b [r_p_at p [r_ps_b store second] 1]] [let value [r_p_apply2 p 'or' a b]] [let goal [r_ps_dec p value]] [let count [r_p_count p [r_p_at p ctx 1]]]
+  [let yes [r_rc_addhyp p ctx a]] [let l [r_ps_or p store yes 1 [r_ps_or p store yes 1 [r_ps_hyp p store yes count] value] goal]]
+  [let no [r_rc_addhyp p ctx [r_ps_not p a]]] [let split [r_ps_carry p store no second]]
+  [let positive [r_rc_addhyp p no b]] [let rp [r_ps_or p store positive 1 [r_ps_or p store positive 2 [r_ps_hyp p store positive [add count 1]] value] goal]]
+  [let negative [r_rc_addhyp p no [r_ps_not p b]]] [let test [r_rc_addhyp p negative value]]
+  [let lc [r_rc_addhyp p test a]] [let rc [r_rc_addhyp p test b]]
+  [let lf [r_ps_apply p store lc [r_ps_hyp p store lc count] [r_ps_hyp p store lc [add count 3]]]]
+  [let rf [r_ps_apply p store rc [r_ps_hyp p store rc [add count 1]] [r_ps_hyp p store rc [add count 3]]]]
+  [let bad [r_ps_cases p store test [r_ps_hyp p store test [add count 2]] lf rf [r_p_bool p -]]]
+  [let excluded [r_ps_unary p store negative 'impI' bad [r_ps_not p value]]]
+  [let rn [r_ps_or p store negative 2 excluded goal]] [let r [r_ps_cases p store no split rp rn goal]]
+  [return [r_ps_cases p store ctx first l r goal]]
+ ]]
+ [fn r_cmc_cover_inject u64 [p:m store:m ctx guards first past index proof] [
+  [if [eq [add first 1] past] [[return proof]]]
+  [let mid [add first [div [sub past first] 2]]] [let target [r_ps_join p guards first past -]]
+  [if [lt index mid] [[return [r_ps_or p store ctx 1 [r_cmc_cover_inject p store ctx guards first mid index proof] target]]]]
+  [return [r_ps_or p store ctx 2 [r_cmc_cover_inject p store ctx guards mid past index proof] target]]
+ ]]
+ [fn r_cmc_cover_leaf u64 [p:m store:m ctx guards index] [
+  [let proof 0] [let count [r_p_count p [r_p_at p ctx 1]]]
+  [if [eq index 0] [[set proof [r_ps_hyp p store ctx [sub count 1]]]]]
+  [if [eq index 1] [
+   [let a [r_ps_hyp p store ctx 1]] [let b [r_ps_hyp p store ctx [sub count 1]]]
+   [set proof [r_ps_and p store ctx a b]]
+  ]]
+  [if [ge index 2] [
+   [let active [r_ps_and p store ctx [r_ps_hyp p store ctx 1] [r_ps_hyp p store ctx 2]]] [let payload 0]
+   [if [le index 4] [[set payload [r_ps_hyp p store ctx [sub count 1]]]]]
+   [if [both [ge index 5] [le index 6]] [[set payload [r_ps_and p store ctx [r_ps_hyp p store ctx 6] [r_ps_hyp p store ctx 7]]]]]
+   [if [eq index 7] [
+    [let other [r_ps_and p store ctx [r_ps_hyp p store ctx 3] [r_ps_and p store ctx [r_ps_hyp p store ctx 5] [r_ps_hyp p store ctx 6]]]]
+    [set payload [r_ps_and p store ctx other [r_ps_hyp p store ctx 4]]]
+   ]]
+   [set proof [r_ps_and p store ctx active payload]]
+  ]]
+  [r_need [getm p 0] [r_p_equal p [r_ps_b store proof] [r_p_at p guards index]] r_internal 0 index 'pc-components/cover: exact ordered guard differs']
+  [return [r_cmc_cover_inject p store ctx guards 0 8 index proof]]
+ ]]
+ [fn r_cmc_cover_walk u64 [p:m store:m ctx guards decisions stage] [
+  [let split [r_ps_carry p store ctx [r_cmc_ref p decisions stage]]] [let body [r_ps_b store split]]
+  [let yes [r_rc_addhyp p ctx [r_p_at p body 1]]] [let no [r_rc_addhyp p ctx [r_p_at p body 2]]] [let l 0] [let r 0]
+  [if [eq stage 5] [
+   [set l [r_cmc_cover_walk p store yes guards decisions 6]] [set r [r_cmc_cover_leaf p store no guards 7]]
+  ] [
+   [if [eq stage 6] [
+    [set l [r_cmc_cover_leaf p store yes guards 5]] [set r [r_cmc_cover_leaf p store no guards 6]]
+   ] [
+    [set l [r_cmc_cover_leaf p store yes guards stage]] [set r [r_cmc_cover_walk p store no guards decisions [add stage 1]]]
+   ]]
+  ]]
+  [return [r_ps_cases p store ctx split l r [r_ps_join p guards 0 8 -]]]
+ ]]
+ [fn r_cmc_cover_helper u64 [p:m store:m library byte] [
+  [let d [r_cg_list2 p [r_p_text p 'Bool'] [r_p_text p 'Nat']]] [r_p_push p d [r_p_text p 'Nat']] [r_p_push p d [r_ps_word_sort p]] [r_p_push p d [r_ps_word_sort p]]
+  [let ctx [r_rc_ctx p d [r_cg_list1 p [r_ps_dec p [r_rc_v p 4]]]]]
+  [let guards [r_ps_guards p [r_rc_v p 4] [r_rc_v p 3] [r_rc_v p 2] [r_rc_v p 1] [r_rc_v p 0]]]
+  [let bytes [r_ps_closed p store ctx byte]] [let status [r_ps_all p store ctx bytes [r_rc_v p 0]]]
+  [let flags [r_ps_part p store ctx status 2]] [let fault [r_ps_part p store ctx flags 1]] [let halt [r_ps_part p store ctx flags 2]]
+  [let nat [r_ps_closed p store ctx [r_cmc_ref p library 3]]]
+  [let ret [r_ps_all p store ctx [r_ps_all p store ctx nat [r_rc_v p 3]] [r_hpc_nat p '3']]]
+  [let zero [r_ps_all p store ctx [r_ps_all p store ctx nat [r_rc_v p 2]] [r_hpc_nat p '0']]]
+  [let returning [r_pt_dec_and p store ctx [r_pt_dec_not p store ctx fault] [r_pt_dec_and p store ctx ret zero]]]
+  [let terminal [r_cmc_dec_or p store ctx fault [r_cmc_dec_or p store ctx halt returning]]]
+  [let decisions [r_cg_list2 p [r_p_number p [r_ps_hyp p store ctx 0]] [r_p_number p terminal]]] [r_p_push p decisions [r_p_number p ret]]
+  [let constants [r_cg_list2 p [r_hpc_nat p '33'] [r_hpc_nat p '4']]] [r_p_push p constants [r_hpc_nat p '5']]
+  [for k 0 3 [[r_p_push p decisions [r_p_number p [r_ps_all p store ctx [r_ps_all p store ctx nat [r_rc_v p 3]] [r_p_at p constants k]]]]]]
+  [r_p_push p decisions [r_p_number p [r_ps_part p store ctx [r_ps_all p store ctx bytes [r_rc_v p 1]] 1]]]
+  [return [r_ps_close p store [r_cmc_cover_walk p store ctx guards decisions 0]]]
+ ]]
+ [fn r_cmc_dispatch_walk u64 [p:m store:m ctx cover first past] [
+  [if [eq [add first 1] past] [[return [r_ps_apply p store ctx [r_ps_hyp p store ctx [add first 1]] cover]]]]
+  [let mid [add first [div [sub past first] 2]]] [let b [r_ps_b store cover]] [let count [r_p_count p [r_p_at p ctx 1]]]
+  [let lc [r_rc_addhyp p ctx [r_p_at p b 1]]] [let rc [r_rc_addhyp p ctx [r_p_at p b 2]]]
+  [let l [r_cmc_dispatch_walk p store lc [r_ps_hyp p store lc count] first mid]] [let r [r_cmc_dispatch_walk p store rc [r_ps_hyp p store rc count] mid past]]
+  [return [r_ps_cases p store ctx cover l r [r_rc_v p 0]]]
+ ]]
+ [fn r_cmc_dispatch_helper u64 [p:m store:m] [
+  [let d [r_p_list p]] [for k 0 9 [[r_p_push p d [r_p_text p 'Bool']]]]
+  [let guards [r_p_list p]] [for k 0 8 [[r_p_push p guards [r_rc_v p [sub 8 k]]]]]
+  [let h [r_cg_list1 p [r_ps_join p guards 0 8 -]]]
+  [for k 0 8 [[r_p_push p h [r_p_apply2 p 'imp' [r_p_at p guards k] [r_rc_v p 0]]]]]
+  [let ctx [r_rc_ctx p d h]]
+  [return [r_ps_close p store [r_cmc_dispatch_walk p store ctx [r_ps_hyp p store ctx 0] 0 8]]]
+ ]]
+])
