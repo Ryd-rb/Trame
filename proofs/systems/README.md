@@ -38,10 +38,11 @@ These programs check **application contracts**, not the compiler's own
   successor sequents for `ind`, introduces guards with `impI` and projects
   facts from conjunctions. The [search](candidate/induct.trame) tries
   pairs of order facts with unit determinant, using exact signed integers;
-  unsuccessful search leaves an obligation open. Context-sensitive sequent sharing, compact transport,
-  number conversion and the command interface reuse the existing
-  [scalar producer](../compiler/scalar_candidate/). A candidate contains
-  no checker, authority or verdict.
+  unsuccessful search leaves an obligation open. The
+  [writer](candidate/stream.trame) emits canonical proof nodes directly.
+  It reuses the [scalar producer](../compiler/scalar_candidate/) command
+  interface and number conversion, and the same compact value and artifact
+  encoders. A candidate contains no checker, authority or verdict.
 * [The driver](build.trame) uses the ordinary installation and launcher.
   Its [direct replay](direct.trame) schedules the direct-source subset of
   the [program protocol](../../tools/program.trame). It copies a pinned request to
@@ -185,6 +186,19 @@ the obligations and reuses the candidate only if problem and goals match.
 A selected bad proof or altered scope cannot qualify. An incomplete
 coverage claim stays unresolved even on a hit. This is whole-request
 reuse, not function-level incremental compilation.
+
+Within one search, the writer indexes the **complete** canonical sequent:
+ordered domains, ordered hypotheses and conclusion. A lookup compares bytes,
+not just a hash. The current domain/hypothesis prefix can be kept while
+its immutable arena nodes are the same. Extending an induction context
+creates new nodes. Unique sequents are copied once as keys and appended
+to the private output as steps are found. Every goal still has its own
+ordered root, even if it shares a proof. No node is written to disk until
+the entire search succeeds. The limits remain 512 goals, 32,768 nodes,
+two million search charges, 128 nested containers (including the wrapper)
+and 4 MiB per file. A failed search or exhausted budget cannot produce a
+partial answer. The kernel and application checker still check the full
+derivation independently of this index.
 
 The package is under `products/arithmetic`, `products/reduced` (opt-in elision)
 or `products/store`. Never deliver the
