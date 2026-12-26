@@ -1,0 +1,112 @@
+!s1 (name Binary64 entry f64_decode decls [
+  [fn f64_decode [u64] [bool u16 u16 u64] f64_decode_contract [
+    [entry [[bits u64]] [
+      [negative [[sign bool]] [le] [[u64 '9223372036854775808'] bits]]
+      [upper [[high u64]] [lsr] [bits [u8 '52']]]
+      [biased [[exp u64]] [and] [high [u64 '2047']]]
+      [narrow [[e u16]] [cast u16] [exp]]
+      [tail [[frac u64]] [and] [bits [u64 '4503599627370495']]]
+      [zero [[empty bool]] [eq] [frac [u64 '0']]]
+      [quiet [[quietbit bool]] [le] [[u64 '2251799813685248'] frac]]
+      [nan [[subtype u16]] [select] [quietbit [u16 '5'] [u16 '4']]]
+      [special [[which u16]] [select] [empty [u16 '3'] subtype]]
+      [tiny [[base u16]] [select] [empty [u16 '0'] [u16 '1']]]
+      [small [[first bool]] [eq] [exp [u64 '0']]]
+      [finite [[normal u16]] [select] [first base [u16 '2']]]
+      [large [[last bool]] [eq] [exp [u64 '2047']]]
+      [classify [[kind u16]] [select] [last which normal]]
+    ] [return_entry ret [sign kind e frac]]]
+  ]]
+  [fn f64_pack [bool u16 u64] [u16 u64] f64_pack_contract [
+    [entry [[negative bool] [e u16] [frac u64]] [
+      [exponent [[valid bool]] [le] [e [u16 '2047']]]
+      [fraction [[fits bool]] [lt] [frac [u64 '4503599627370496']]]
+      [legal [[ok bool]] [and] [valid fits]]
+    ] [check_entry if ok [combine [negative e frac]] [bad []]]]
+    [bad [] [] [return_bad ret [[u16 '3'] [u64 '0']]]]
+    [combine [[negative bool] [e u16] [frac u64]] [
+      [sign [[top u64]] [select] [negative [u64 '9223372036854775808'] [u64 '0']]]
+      [widen [[exp u64]] [cast u64] [e]]
+      [place [[field u64]] [shl] [exp [u8 '52']]]
+      [merge [[upper u64]] [or] [field top]]
+      [join [[bits u64]] [or] [upper frac]]
+    ] [return_combine ret [[u16 '0'] bits]]]
+  ]]
+  [fn f64_total_key [u64] [u64] f64_total_key_contract [
+    [entry [[bits u64]] [
+      [negative [[sign bool]] [le] [[u64 '9223372036854775808'] bits]]
+      [flip [[mask u64]] [select] [sign [u64 '18446744073709551615'] [u64 '9223372036854775808']]]
+      [ordered [[key u64]] [xor] [bits mask]]
+    ] [return_entry ret [key]]]
+  ]]
+  [fn bf_point [u64] [bool u64] bf_point_contract [
+    [entry [[bits u64]] [
+      [clear [[mag u64]] [and] [bits [u64 '9223372036854775807']]]
+      [number [[valid bool]] [le] [mag [u64 '9218868437227405312']]]
+      [negative [[sign bool]] [le] [[u64 '9223372036854775808'] bits]]
+      [less [[left u64]] [sub] [[u64 '9223372036854775808'] mag]]
+      [more [[right u64]] [add] [[u64 '9223372036854775808'] mag]]
+      [position [[rank u64]] [select] [sign left right]]
+    ] [return_entry ret [valid rank]]]
+  ]]
+  [fn bf_delta [u64 u64] [u64] bf_delta_contract [
+    [entry [[x u64] [y u64]] [
+      [before [[up bool]] [lt] [x y]]
+      [less [[lo u64]] [select] [up x y]]
+      [greater [[hi u64]] [select] [up y x]]
+      [span [[d u64]] [sub] [hi lo]]
+    ] [return_entry ret [d]]]
+  ]]
+  [fn f64_compare [u64 u64] [u16] f64_compare_contract [
+    [entry [[x u64] [y u64]] [
+      [first [[a bool] [i u64]] [call bf_point] [x]]
+      [second [[b bool] [j u64]] [call bf_point] [y]]
+      [numeric [[ordered bool]] [and] [a b]]
+      [equals [[same bool]] [eq] [i j]]
+      [before [[less bool]] [lt] [i j]]
+      [strict [[relation u16]] [select] [less [u16 '1'] [u16 '2']]]
+      [partial [[which u16]] [select] [same [u16 '0'] relation]]
+      [result [[code u16]] [select] [ordered which [u16 '3']]]
+    ] [return_entry ret [code]]]
+  ]]
+  [fn f64_distance [u64 u64] [u16 u64] f64_distance_contract [
+    [entry [[x u64] [y u64]] [
+      [first [[a bool] [i u64]] [call bf_point] [x]]
+      [second [[b bool] [j u64]] [call bf_point] [y]]
+      [numeric [[ordered bool]] [and] [a b]]
+      [span [[delta u64]] [call bf_delta] [i j]]
+      [result [[s u16]] [select] [ordered [u16 '0'] [u16 '4']]]
+      [amount [[steps u64]] [select] [ordered delta [u64 '0']]]
+    ] [return_entry ret [s steps]]]
+  ]]
+  [fn f64_advance [u64 u64 u64] [u16 u64] f64_advance_contract [
+    [entry [[x u64] [y u64] [k u64]] [
+      [first [[a bool] [i u64]] [call bf_point] [x]]
+      [second [[b bool] [j u64]] [call bf_point] [y]]
+      [numeric [[ordered bool]] [and] [a b]]
+    ] [check_entry if ordered [start [x y k i j]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '4'] [u64 '0']]]]
+    [start [[x u64] [y u64] [k u64] [i u64] [j u64]] [
+      [no_steps [[none bool]] [eq] [k [u64 '0']]]
+    ] [check_start if none [finish [x]] [distance [y k i j]]]]
+    [finish [[result u64]] [] [return_finish ret [[u16 '0'] result]]]
+    [distance [[y u64] [k u64] [i u64] [j u64]] [
+      [span [[d u64]] [call bf_delta] [i j]]
+      [close [[arrived bool]] [le] [d k]]
+    ] [check_distance if arrived [finish [y]] [move [i j k]]]]
+    [move [[i u64] [j u64] [k u64]] [
+      [direction [[up bool]] [lt] [i j]]
+      [gain [[forward u64]] [select] [up k [u64 '0']]]
+      [loss [[back u64]] [select] [up [u64 '0'] k]]
+      [increase [[hi u64]] [add] [i forward]]
+      [decrease [[rank u64]] [sub] [hi back]]
+      [size [[mag u64]] [call bf_delta] [rank [u64 '9223372036854775808']]]
+      [left [[below bool]] [lt] [rank [u64 '9223372036854775808']]]
+      [origin [[zero bool]] [eq] [rank [u64 '9223372036854775808']]]
+      [approach [[negzero bool]] [and] [zero up]]
+      [negative [[sign bool]] [or] [below negzero]]
+      [top [[mask u64]] [select] [sign [u64 '9223372036854775808'] [u64 '0']]]
+      [join [[bits u64]] [or] [mask mag]]
+    ] [return_move ret [[u16 '0'] bits]]]
+  ]]
+])

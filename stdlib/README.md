@@ -46,6 +46,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
 | [Indirect order](algorithms/INDIRECT.md) | Stable row indices, top k, rank, selection, validation and keyed lookup | [indirect](algorithms/indirect.trame) |
 | [Strided matrices](algorithms/MATRIX.md) | Validate views, transpose, broadcast, reverse axes and multiply by a vector with a checked prefix | [matrix](algorithms/matrix.trame) |
+| [Binary32 arithmetic](numbers/REAL.md) | Round-to-nearest addition, subtraction, multiplication and division with explicit result flags | [real](numbers/real.trame) |
+| [Floating-point encodings](numbers/FLOATING.md) | Binary64 fields, ordering and numerical steps, binary16/32 round-to-even conversion | [binary64](numbers/binary64.trame), [half](numbers/half.trame) |
 | [Test-only shrinking](testing/README.md) | Reproduce and reduce an integer counterexample with an explicit predicate and probe budget | [predicate](testing/probe.trame), [shrink](testing/shrink.trame) |
 | [In-memory peers](protocol/FRAMES.md) | Partial delivery and half-close, explicit deadlines and length-prefixed messages | [peer](io/peer.trame), [frames](protocol/frames.trame) |
 | [Records and tagged unions](memory/AGGREGATE.md) | Declared field positions and padded strides, checked tag widths and common payload offsets | [aggregate](memory/aggregate.trame) |
