@@ -46,6 +46,11 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
 | [Indirect order](algorithms/INDIRECT.md) | Stable row indices, top k, rank, selection, validation and keyed lookup | [indirect](algorithms/indirect.trame) |
 | [Strided matrices](algorithms/MATRIX.md) | Validate views, transpose, broadcast, reverse axes and multiply by a vector with a checked prefix | [matrix](algorithms/matrix.trame) |
+| [Transfer preflight](devices/LOANS.md) | Check initialized ranges, loan conflicts, ticket order, cancellation and transferred prefixes | [loans](devices/loans.trame) |
+| [Compute sizing](devices/DISPATCH.md) | Check resource requirements and partition u64 domains into bounded direct launches | [dispatch](devices/dispatch.trame) |
+| [Procedure signatures](interfaces/SIGNATURE.md) | Inspect scalar types and named imports without loading code | [signature](interfaces/signature.trame) |
+| [Machine records](records/COMPACT_SCAN.md) | Bounded inspection of canonical compact values, fields and array children | [compact scanner](records/compact_scan.trame) |
+| [Compact text](records/COMPACT_TEXT.md) | Text tokens, canonical emission and decoded key comparison | [compact text](records/compact_text.trame) |
 | [Relative paths](filesystem/BETWEEN.md) | Common directory prefixes, parent climbs and exact output sizing | [between](filesystem/between.trame) |
 | [File planning](filesystem/FILES.md) | Mode parsing, required grants, transfer ranges and conditional publication decisions, no OS access | [files](filesystem/files.trame) |
 | [Floating-point storage](numbers/WIDTHS.md) | Direct binary64 ↔ binary16/32 and bfloat16 ↔ binary32 bit conversions | [widths](numbers/widths.trame) |
