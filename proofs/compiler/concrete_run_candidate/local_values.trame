@@ -1,0 +1,121 @@
+!s2 (name ConcreteRunCandidateLocalValues decls [
+ [fn r_cr_result u64 [q:m term proof] [
+  [r_cr_profile_bump q 200 1]
+  [let p [getm q 0]]
+  [return [r_cg_list2 p [r_p_number p term] [r_p_number p proof]]]
+ ]]
+ [fn r_cr_value u64 [q:m result] [
+  [let p [getm q 0]] [let node [r_p_at p result 0]]
+  [r_need [getm p 0] [eq [r_p_kind p node] r_unsigned] r_internal 0 result 'concrete reduction reference is not an arena index']
+  [let term [r_node_get [getm p 1] node 24]]
+  [r_need [getm p 0] [both [gt term 0] [le term [get64 [getm [getm p 1] 1] 16]]] r_internal 0 term 'concrete reduction reference is outside its owned arena']
+  [return term]
+ ]]
+ [fn r_cr_query_impl v [q:m domains hypotheses first second equality:b state:m] [
+  [let p [getm q 0]] [let c [getm p 0]] [let arena [getm p 1]]
+  [let output [r_buffer c 4096 r_sel_max_bytes]] [putm state 1 output]
+  [r_buffer_text c output '!1 [']
+  [r_canonical_value c output arena domains 1] [r_buffer_byte c output 32]
+  [r_canonical_value c output arena hypotheses 1] [r_buffer_byte c output 32]
+  [if equality [
+   [r_buffer_text c output '[eq ']
+   [r_canonical_value c output arena first 2] [r_buffer_byte c output 32]
+   [r_canonical_value c output arena second 2] [r_buffer_byte c output 93]
+  ] [
+   [r_canonical_value c output arena first 1]
+  ]]
+  [r_buffer_byte c output 93]
+  [putm state 2 [r_buffer_finish c output]] [putm state 1 nil] [ret]
+ ]]
+ [fn r_cr_query_bytes m [q:m domains hypotheses first second equality:b] [
+  [r_cr_profile_bump q 216 1] [r_cr_profile_op q 10 r_none]
+  [let state [r_refs [getm [getm q 0] 0] 3]]
+  [attempt [r_cr_query_impl q domains hypotheses first second equality state] state]
+  [let failure [getm state 0]] [let output [getm state 1]] [let bytes [getm state 2]]
+  [if [ne output nil] [[r_buffer_drop output]]]
+  [drop state] [if [ne failure nil] [[drop bytes] [raise failure]]]
+  [r_cr_profile_bump q 248 [len bytes]] [return bytes]
+ ]]
+ [fn r_cr_cached u64 [q:m domains hypotheses conclusion] [
+  [let p [getm q 0]] [let key [r_cr_query_bytes q domains hypotheses conclusion 0 -]]
+  [let found [r_map_find [getm p 0] [getm q 2] key]] [drop key] [return found]
+ ]]
+ [fn r_cr_equal_cached u64 [q:m domains hypotheses first second] [
+  [let p [getm q 0]] [let key [r_cr_query_bytes q domains hypotheses first second +]]
+  [let found [r_map_find [getm p 0] [getm q 2] key]] [drop key] [return found]
+ ]]
+ [fn r_cr_equal_leaf b [q:m formula first second depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_form p formula 'and' 3] [
+   [if [r_cr_equal_leaf q [r_p_at p formula 1] first second [add depth 1]] [[return +]]]
+   [return [r_cr_equal_leaf q [r_p_at p formula 2] first second [add depth 1]]]
+  ]]
+  [if [not [r_p_form p formula 'eq' 3]] [[return -]]]
+  [return [both [r_p_equal p [r_p_at p formula 1] first] [r_p_equal p [r_p_at p formula 2] second]]]
+ ]]
+ [fn r_cr_equal_available b [q:m hypotheses first second] [
+  [let p [getm q 0]]
+  [for index 0 [r_p_count p hypotheses] [
+   [if [r_cr_equal_leaf q [r_p_at p hypotheses index] first second 0] [[return +]]]
+  ]] [return -]
+ ]]
+ [fn r_cr_matches b [q:m first second source replacement depth] [
+  [r_cr_profile_bump q 224 1]
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_equal p first source] [[return [r_p_equal p second replacement]]]]
+  [if [either [r_p_form p first 'all' 3] [r_p_form p first 'some' 3]] [[return -]]]
+  [if [not [both [r_tc_constructor p first] [r_tc_constructor p second]]] [[return [r_p_equal p first second]]]]
+  [if [not [both [eq [r_p_count p first] [r_p_count p second]] [r_p_equal p [r_p_at p first 0] [r_p_at p second 0]]]] [[return -]]]
+  [for index 1 [r_p_count p first] [
+   [if [not [r_cr_matches q [r_p_at p first index] [r_p_at p second index] source replacement [add depth 1]]] [[return -]]]
+  ]] [return +]
+ ]]
+ [fn r_cr_find u64 [q:m domains hypotheses known target] [
+  [let p [getm q 0]] [let cached [r_cr_cached q domains hypotheses target]]
+  [if [ne cached r_none] [[return cached]]]
+  [for index 0 [r_p_count p hypotheses] [
+   [let formula [r_p_at p hypotheses index]]
+   [if [r_tc_contains p formula target 0] [
+    [let node [r_sim_emit q 'hyp' [r_p_list p] [r_cg_reference p index] domains hypotheses formula]]
+    [return [r_ha_project q domains hypotheses node target 0]]
+   ]]
+  ]]
+  [for index 0 [r_p_count p known] [
+   [let node [r_node_get [getm p 1] [r_p_at p known index] 24]]
+   [let formula [r_sel_conclusion q node]]
+   [if [not [r_tc_contains p formula target 0]] [[continue]]]
+   [let claim [r_p_at p [r_p_at p [get64 [getm q 1] 0] node] 3]]
+   [r_need [getm p 0] [r_p_equal p [r_p_at p claim 0] domains] r_unsupported 0 node 'active lemma changes domain']
+   [let previous [r_p_at p claim 1]]
+   [r_need [getm p 0] [le [r_p_count p previous] [r_p_count p hypotheses]] r_unsupported 0 node 'active lemma is not in a prefix context']
+   [for slot 0 [r_p_count p previous] [
+    [r_need [getm p 0] [r_p_equal p [r_p_at p previous slot] [r_p_at p hypotheses slot]] r_unsupported 0 slot 'active lemma changes an existing hypothesis']
+   ]]
+   [while [lt [r_p_count p previous] [r_p_count p hypotheses]] [
+    [set previous [r_tc_append p previous [r_p_at p hypotheses [r_p_count p previous]]]]
+    [set node [r_sim_emit q 'weak' [r_cg_reference p node] [r_p_list p] domains previous formula]]
+   ]]
+   [return [r_ha_project q domains hypotheses node target 0]]
+  ]]
+  [r_fail [getm p 0] r_unsupported 0 target 'active construction lacks an actual contextual fact'] [return 0]
+ ]]
+ [fn r_cr_sym u64 [q:m domains hypotheses equality] [
+  [let p [getm q 0]] [let formula [r_sel_conclusion q equality]] [r_p_shape p formula 'eq' 3]
+  [let first [r_p_at p formula 1]] [let second [r_p_at p formula 2]]
+  [let cached [r_cr_equal_cached q domains hypotheses second first]]
+  [if [ne cached r_none] [[return cached]]]
+  [let target [r_p_apply2 p 'eq' second first]]
+  [let identity [r_sel_refl q domains hypotheses first]]
+  [let predicate [r_p_apply2 p 'eq' [r_cg_variable p 0] [r_tc_shift p first 0 0]]]
+  [return [r_sim_substitute q domains hypotheses equality identity predicate target]]
+ ]]
+ [fn r_cr_trans u64 [q:m domains hypotheses first second] [
+  [let p [getm q 0]] [let a [r_sel_conclusion q first]] [let b [r_sel_conclusion q second]]
+  [r_p_shape p a 'eq' 3] [r_p_shape p b 'eq' 3]
+  [r_need [getm p 0] [r_p_equal p [r_p_at p a 2] [r_p_at p b 1]] r_unsupported 0 0 'active equality chain has different middle terms']
+  [let cached [r_cr_equal_cached q domains hypotheses [r_p_at p a 1] [r_p_at p b 2]]]
+  [if [ne cached r_none] [[return cached]]]
+  [let predicate [r_p_apply2 p 'eq' [r_tc_shift p [r_p_at p a 1] 0 0] [r_cg_variable p 0]]]
+  [return [r_sim_substitute q domains hypotheses second first predicate [r_p_apply2 p 'eq' [r_p_at p a 1] [r_p_at p b 2]]]]
+ ]]
+])

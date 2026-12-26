@@ -1,0 +1,56 @@
+!s2 (name ConcreteRunWireSize decls [
+ [fn r_cr_wire_add u64 [q:m first second] [
+  [r_need [getm [getm q 0] 0] [le second [sub r_none first]] r_unsupported 0 second 'canonical wire size exceeds construction integer range']
+  [return [add first second]]
+ ]]
+ [fn r_cr_wire_atom u64 [q:m text:m] [
+  [let p [getm q 0]] [r_p_use p [len text]]
+  [let bare [gt [len text] 0]]
+  [if bare [
+   [set bare [r_initial [get8 text 0]]]
+   [for index 1 [len text] [[if [not [r_continued [get8 text index]]] [[set bare -]]]]]
+  ]]
+  [if bare [[return [len text]]]]
+  [let count 2]
+  [for index 0 [len text] [
+   [let byte [get8 text index]] [let amount 1]
+   [if [either [eq byte 39] [eq byte 92]] [[set amount 2]] [
+    [if [either [eq byte 10] [either [eq byte 13] [eq byte 9]]] [[set amount 2]] [
+     [if [either [lt byte 32] [eq byte 127]] [[set amount [select [ge byte 16] 6 5]]]]
+    ]]
+   ]]
+   [set count [r_cr_wire_add q count amount]]
+  ]] [return count]
+ ]]
+ [fn r_cr_wire_size u64 [q:m node depth] [
+  [let p [getm q 0]] [let c [getm p 0]] [let arena [getm p 1]]
+  [r_p_use p 1] [r_cr_profile_bump q 3344 1]
+  [let kind [r_p_kind p node]]
+  [if [eq kind r_string] [[return [r_cr_wire_atom q [r_p_string p node]]]]]
+  [if [eq kind r_unsigned] [
+   [let rest [r_node_get arena node 24]] [let count 1]
+   [while [ge rest 10] [[r_p_use p 1] [set rest [div rest 10]] [set count [add count 1]]]] [return count]
+  ]]
+  [if [either [eq kind r_boolean] [eq kind r_null]] [[return 1]]]
+  [r_need c [lt depth 128] r_unsupported 0 node 'canonical wire count exceeds128 containers']
+  [r_need c [either [eq kind r_list] [eq kind r_record]] r_internal 0 node 'unknown compact value in canonical wire count']
+  [if [eq kind r_record] [
+   [r_need c [eq [rem [r_p_count p node] 2] 0] r_invalid 0 node 'canonical wire record has an odd field list']
+  ]]
+  [let count 2] [let ordinal 0] [let child [r_node_get arena node 32]]
+  [while [ne child 0] [
+   [if [both [eq kind r_record] [eq [rem ordinal 2] 0]] [
+    [r_need c [eq [r_p_kind p child] r_string] r_invalid 0 child 'canonical wire record key is not a string']
+   ]]
+   [if [gt ordinal 0] [[set count [r_cr_wire_add q count 1]]]]
+   [set count [r_cr_wire_add q count [r_cr_wire_size q child [add depth 1]]]]
+   [set ordinal [add ordinal 1]] [set child [r_node_get arena child 56]]
+  ]]
+  [r_need c [eq ordinal [r_p_count p node]] r_internal 0 node 'canonical wire child chain differs from its stored count']
+  [return count]
+ ]]
+ [fn r_cr_wire_total u64 [q:m node] [
+  [r_cr_profile_op q 15 r_none]
+  [return [r_cr_wire_add q 3 [r_cr_wire_size q node 0]]]
+ ]]
+])

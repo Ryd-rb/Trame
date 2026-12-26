@@ -1,0 +1,54 @@
+!s2 (name ConcreteRunCandidateCuts decls [
+ [fn r_cr_prefix u64 [p:m values count] [
+  [r_need [getm p 0] [le count [r_p_count p values]] r_internal 0 count 'concrete cut prefix is outside its local context']
+  [let result [r_p_list p]]
+  [for index 0 count [[r_p_push p result [r_p_at p values index]]]]
+  [return result]
+ ]]
+ [fn r_cr_discharge u64 [q:m domains local proof] [
+  [let p [getm q 0]] [let hypotheses local] [let node proof]
+  [while [gt [r_p_count p hypotheses] 0] [
+   [r_sel_tick q 1] [let count [r_p_count p hypotheses]]
+   [let antecedent [r_p_at p hypotheses [sub count 1]]]
+   [let prefix [r_cr_prefix p hypotheses [sub count 1]]]
+   [set node [r_sim_intro q domains prefix antecedent [r_sel_conclusion q node] node]]
+   [set hypotheses prefix]
+  ]] [return node]
+ ]]
+ [fn r_cr_equation_cut u64 [q:m domains hypotheses first second left_definition right_definition] [
+  [let p [getm q 0]] [let empty [r_p_list p]]
+  [let left_rhs [r_p_at p left_definition 2]] [let right_rhs [r_p_at p right_definition 2]]
+  [let same [r_p_equal p left_rhs right_rhs]] [let pair 0]
+  [if [not same] [
+   [set pair [r_cr_uniform q domains hypotheses left_rhs right_rhs]]
+   [if [eq pair 0] [[return r_none]]]
+  ]]
+  [r_cr_profile_bump q 232 1]
+  [r_cr_profile_mark q 14 domains hypotheses first 0] [r_cr_profile_op q 11 r_none]
+  [let left [r_cr_find q domains hypotheses empty left_definition]]
+  [let right [r_cr_find q domains hypotheses empty right_definition]]
+  [let premises [r_cg_references p left right]]
+  [let local [r_cg_list2 p left_definition right_definition]]
+  [if [not same] [
+   [let equality [r_p_apply2 p 'eq' [r_p_at p pair 0] [r_p_at p pair 1]]]
+   [let previous [r_cr_congruence q domains hypotheses [r_p_at p pair 0] [r_p_at p pair 1] 0]]
+   [r_p_push p local equality] [r_p_push p premises [r_p_number p previous]]
+  ]]
+  [let a [r_sim_emit q 'hyp' empty [r_cg_reference p 0] domains local left_definition]]
+  [let b [r_sim_emit q 'hyp' empty [r_cg_reference p 1] domains local right_definition]]
+  [let prefix a]
+  [if [not same] [
+   [set prefix [r_cr_uniform_step q domains local left_rhs first right_rhs pair a]]
+  ]]
+  [let reverse [r_cr_sym q domains local b]]
+  [let proof [r_cr_trans q domains local prefix reverse]]
+  [let closed [r_cr_discharge q domains local proof]]
+  [let specialized [r_cr_weaken_fact q domains hypotheses closed]]
+  [for index 0 [r_p_count p premises] [
+   [let fact [r_node_get [getm p 1] [r_p_at p premises index] 24]]
+   [set specialized [r_sim_apply q domains hypotheses specialized fact]]
+  ]]
+  [r_need [getm p 0] [r_p_equal p [r_sel_conclusion q specialized] [r_p_apply2 p 'eq' first second]] r_internal 0 specialized 'concrete local cut changed the demanded state equality']
+  [return specialized]
+ ]]
+])
