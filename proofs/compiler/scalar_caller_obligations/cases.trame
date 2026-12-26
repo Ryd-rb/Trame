@@ -1,0 +1,56 @@
+!s2 (name ScalarCallerCases decls [
+ [fn sc_test v [c:m ok:b text:m] [[r_need c ok r_internal 0 0 text] [ret]]]
+ [fn sc_expect_reject v [c:m frozen:m code:m] [
+  [let caught [r_refs c 1]] [let ignored [attempt [sc_capture c frozen code] caught]] [sc_test c [ne [getm caught 0] nil] 'modified complete CODE admitted']
+  [sc_test c [eq [get64 [getm [getm caught 0] 0] 0] r_invalid] 'refusal was not invalid-input'] [ret]
+ ]]
+ [fn sc_same b [c:m p:m node expected:m] [
+  [let out [r_buffer c 256 4194304]] [r_canonical_value c out p node 0] [let q [r_parse_data c [r_concat c '!1 ' expected] 0]]
+  [let other [r_buffer c 256 4194304]] [r_canonical_value c other q [r_root q] 0] [let same [r_bytes_equal [r_buffer_finish c out] [r_buffer_finish c other]]] [r_parser_drop q] [return same]
+ ]]
+ [fn sc_cases v [c:m] [
+  [ss_need c [eq [os_argc] 3] 'usage: scalar_caller_cases compiler.trc CODE'] [let frozen [r_read_frozen c [os_arg 1]]]
+  [ss_need c [r_bytes_equal [r_sha256_hex c [getm frozen 2]] ss_manifest_pin] 'cases require original frozen compiler'] [let code [r_file_read c [os_arg 2] 4194304]]
+  [let roots [sc_roots c]] [sc_test c [eq [r_refvec_len roots] 29] 'mandatory root inventory changed']
+  [let seen [r_map c 128]]
+  [for j 0 [r_refvec_len roots] [
+   [let row [r_refvec_get c roots j]] [sc_test c [r_map_insert c seen [getm row 0] j] 'duplicate root'] [let p [r_parse_data c [getm row 1] 0]]
+   [r_arity p [r_root p] 1] [let goal [r_child p [r_root p] 0]] [r_arity p goal 2] [let seq [r_child p goal 1]] [r_arity p seq 3]
+   [sc_test c [r_bytes_equal [getm row 1] [r_canonical_document c p]] 'noncanonical goal bytes']
+   [if [eq j 19] [[sc_test c [r_bytes_equal [getm row 0] 'caller.escape.n0'] 'zero-digit finish root missing'] [r_arity p [r_child p seq 0] 0] [r_arity p [r_child p seq 1] 0]]]
+   [if [eq j 28] [[sc_test c [sc_same c p [r_child p seq 0] '[[Word 32] [Word 32]]'] 'escape digit incorrectly cast from Word16']]]
+   [r_parser_drop p]
+  ]]
+  [let capture [sc_capture c frozen code]] [let p [r_parse_record c capture 0]] [let calls [r_field p [r_root p] 'calls']] [r_arity p calls 2]
+  [for j 0 2 [
+   [let row [r_child p calls j]] [sc_test c [r_bytes_equal [r_text p [r_child p row 6]] [select [eq j 0] 'site143' 'site171']] 'real call order changed']
+   [let changed [r_bytes_copy c code 0 [len code]]] [put8 changed [mul [r_uint p [r_child p row 9]] 8] 8] [sc_expect_reject c frozen changed]
+  ]]
+  [let regions [r_field p [r_root p] 'regions']] [let masks 0] [let appends 0] [let returns 0]
+  [for j 0 [r_node_get p regions 48] [
+   [let row [r_child p regions j]] [let name [r_text p [r_child p row 6]]]
+   [if [either [r_bytes_equal name 'site130'] [r_bytes_equal name 'site114']] [[set masks [add masks 1]]]]
+   [if [either [r_bytes_equal name 'site136'] [r_bytes_equal name 'site165']] [
+    [set appends [add appends 1]] [let changed [r_bytes_copy c code 0 [len code]]] [put8 changed [mul [r_uint p [r_child p row 9]] 8] 8] [sc_expect_reject c frozen changed]
+   ]]
+   [if [eq [r_uint p [r_child p row 10]] 3] [[set returns [add returns 1]]]]
+  ]]
+  [sc_test c [both [eq masks 2] [both [eq appends 2] [gt returns 0]]] 'actual masks/appends/return paths missing'] [r_parser_drop p]
+  [let bad [r_bytes_copy c code 0 [len code]]] [put8 bad 0 0] [sc_expect_reject c frozen bad]
+  [sc_expect_reject c frozen [slice code 0 [sub [len code] 8]]]
+  [let caught [r_refs c 1]] [let ignored [attempt [sc_lift c '[all Nat +]' 1] caught]] [sc_test c [ne [getm caught 0] nil] 'binder silently lifted as arithmetic']
+  [let deps [sc_dependencies c [r_path_parent c [os_arg 1]]]] [let artifacts [sc_bundle c frozen code deps [r_file_read c [os_arg 0] 33554432]]]
+  [sc_test c [eq [r_refvec_len artifacts] 70] 'package role count changed'] [let base 11]
+  [for j 0 [r_refvec_len roots] [
+   [let at [add base [mul j 2]]] [let goals [getm [r_refvec_get c artifacts at] 2]] [let problem [getm [r_refvec_get c artifacts [add at 1]] 2]] [let pp [r_parse_data c problem 0]] [r_arity pp [r_root pp] [add base 1]]
+   [for k 0 [add base 1] [
+    [let row [r_child pp [r_root pp] k]] [let actual [select [eq k base] goals [getm [r_refvec_get c artifacts k] 2]]] [let name [select [eq k base] 'goals' [getm [r_refvec_get c artifacts k] 0]]]
+    [sc_test c [r_bytes_equal name [r_text pp [r_field pp row 'name']]] 'problem role order/goals-last differs'] [sc_test c [eq [len actual] [r_uint pp [r_field pp row 'bytes']]] 'problem byte count differs']
+    [sc_test c [r_bytes_equal [r_sha256_hex c actual] [r_text pp [r_field pp row 'sha256']]] 'problem digest differs']
+   ]]
+   [sc_test c [r_bytes_equal problem [r_canonical_document c pp]] 'noncanonical problem'] [r_parser_drop pp]
+  ]]
+  [r_write_text c 1 '!1 (format trame.scalar-caller-cases/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+ [fn main u64 [] [[let c [r_context 0]] [let caught [r_refs c 1]] [attempt [sc_cases c] caught] [if [ne [getm caught 0] nil] [[r_report c [getm caught 0]]]] [return 0]]]
+])
