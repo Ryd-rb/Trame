@@ -1,0 +1,61 @@
+!s2 (name ConcreteEffectsComposition decls [
+ [fn r_ce_clause u64 [q:m definition summary previous guards] [
+  [let p [getm q 0]] [let result [r_p_apply2 p 'imp' guards [r_p_apply2 p 'imp' definition summary]]]
+  [if [ne previous r_none] [[set result [r_p_apply2 p 'imp' previous result]]]] [return result]
+ ]]
+ [fn r_ce_observer_clause u64 [q:m summaries needed guards goal] [
+  [let p [getm q 0]] [let result [r_p_apply2 p 'imp' guards goal]] [let count [r_p_count p needed]]
+  [while [gt count 0] [
+   [set count [sub count 1]] [set result [r_p_apply2 p 'imp' [r_p_at p summaries [r_cr_u_number q needed count]] result]]
+  ]] [return result]
+ ]]
+ [fn r_ce_template u64 [q:m plan hypotheses] [
+  [let p [getm q 0]] [let empty [r_p_list p]] [let domains [r_p_list p]]
+  [for index 0 30 [[r_p_push p domains [r_p_text p 'Bool']]]]
+  [let summaries [r_p_list p]] [let definitions [r_p_list p]] [let clauses [r_p_list p]]
+  [for index 0 14 [
+   [r_p_push p summaries [r_cg_variable p [sub 29 index]]]
+   [r_p_push p definitions [r_cg_variable p [sub 13 index]]]
+  ]]
+  [let guards [r_cg_variable p 15]] [let target [r_cg_variable p 14]] [let needed [r_p_at p plan 3]]
+  [for index 0 14 [
+   [let previous r_none] [if [ne [rem index 7] 0] [[set previous [r_p_at p summaries [sub index 1]]]]]
+   [r_p_push p clauses [r_ce_clause q [r_p_at p definitions index] [r_p_at p summaries index] previous guards]]
+  ]]
+  [let observer [r_ce_observer_clause q summaries needed guards target]] [r_p_push p clauses observer]
+  [let bundle [r_cr_u_balance q clauses 0 15 0]]
+  [let abstract_def [r_cr_u_shape q [r_p_at p hypotheses 0] definitions 0 0]]
+  [r_need [getm p 0] [eq [r_cr_u_number q abstract_def 1] 14] r_internal 0 0 'effect Horn composition lost an original defining equation']
+  [let local [r_cg_list2 p bundle [r_cr_u_number q abstract_def 0]]] [r_p_push p local guards]
+  [r_cr_profile_mark q 44 domains local target 0]
+  [let actual_guards [r_cr_find q domains local empty guards]] [let proofs [r_p_list p]]
+  [for index 0 14 [
+   [let result [r_cr_find q domains local empty [r_p_at p clauses index]]]
+   [if [ne [rem index 7] 0] [[set result [r_sim_apply q domains local result [r_cr_u_number q proofs [sub index 1]]]]]]
+   [set result [r_sim_apply q domains local result actual_guards]]
+   [let equation [r_cr_find q domains local empty [r_p_at p definitions index]]]
+   [set result [r_sim_apply q domains local result equation]]
+   [r_need [getm p 0] [r_p_equal p [r_sel_conclusion q result] [r_p_at p summaries index]] r_internal 0 index 'effect Horn template failed to derive an actual summary head']
+   [r_p_push p proofs [r_p_number p result]]
+  ]]
+  [let result [r_cr_find q domains local empty observer]]
+  [for index 0 [r_p_count p needed] [[set result [r_sim_apply q domains local result [r_cr_u_number q proofs [r_cr_u_number q needed index]]]]]]
+  [set result [r_sim_apply q domains local result actual_guards]]
+  [return [r_cr_u_generalize q domains local result]]
+ ]]
+ [fn r_ce_apply_original u64 [q:m domains hypotheses conditional guards goal] [
+  [let p [getm q 0]] [let empty [r_p_list p]]
+  [let result [r_cr_weaken_fact q domains hypotheses conditional]]
+  [let definition [r_sim_emit q 'hyp' empty [r_cg_reference p 0] domains hypotheses [r_p_at p hypotheses 0]]]
+  [let actual [r_sim_emit q 'hyp' empty [r_cg_reference p 1] domains hypotheses [r_p_at p hypotheses 1]]]
+  [if [eq [r_p_count p hypotheses] 3] [
+   [let outside [r_sim_emit q 'hyp' empty [r_cg_reference p 2] domains hypotheses [r_p_at p hypotheses 2]]]
+   [set actual [r_sim_pair q domains hypotheses actual outside]]
+  ]]
+  [r_need [getm p 0] [r_p_equal p [r_sel_conclusion q actual] guards] r_internal 0 actual 'effect application changed the original guard hypotheses']
+  [set result [r_sim_apply q domains hypotheses result definition]] [set result [r_sim_apply q domains hypotheses result actual]]
+  [let claim [r_p_at p [r_p_at p [get64 [getm q 1] 0] result] 3]]
+  [r_need [getm p 0] [both [r_p_equal p [r_p_at p claim 0] domains] [both [r_p_equal p [r_p_at p claim 1] hypotheses] [r_p_equal p [r_p_at p claim 2] goal]]] r_internal 0 result 'effect final root changed exact original D H B']
+  [return result]
+ ]]
+])

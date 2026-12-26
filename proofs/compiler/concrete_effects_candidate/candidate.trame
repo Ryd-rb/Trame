@@ -1,0 +1,44 @@
+!s2 (name ConcreteEffectsCandidate decls [
+ [fn r_ce_effects u64 [q:m domains hypotheses goal] [
+  [let p [getm q 0]] [let family [r_ce_family q domains hypotheses goal]] [if [eq family r_none] [[return r_none]]]
+  [r_cr_profile_mark q 46 domains hypotheses goal 0]
+  [let plan [r_ce_plan q domains hypotheses family]]
+  [r_need [getm p 0] [ne plan 0] r_unsupported 0 goal 'effect spine needs complete exact profile definitions and current-bank/event bindings']
+  [let empty [r_p_list p]] [let definitions [r_p_at p plan 0]] [let summaries [r_p_at p plan 1]]
+  [let available [r_p_at p plan 2]] [let needed [r_p_at p plan 3]] [let selectors [r_p_at p plan 4]]
+  [let guards [r_p_at p hypotheses 1]]
+  [if [eq [r_p_count p hypotheses] 3] [[set guards [r_p_apply2 p 'and' guards [r_p_at p hypotheses 2]]]]]
+  [let proofs [r_p_list p]]
+  [for index 0 14 [
+   [let equation [r_p_at p definitions index]] [let summary [r_p_at p summaries index]]
+   [let pcs [r_p_at p available [div index 7]]] [let proof r_none]
+   [if [eq [rem index 7] 0] [
+    [set proof [r_ce_initial q domains guards equation summary pcs]]
+   ] [
+    [set proof [r_ce_advance q domains [r_p_at p summaries [sub index 1]] guards equation summary pcs [r_cr_u_number q selectors index]]]
+   ]]
+   [r_p_push p proofs [r_p_number p proof]]
+  ]]
+  [r_p_push p proofs [r_p_number p [r_ce_observer q domains summaries needed guards goal]]]
+  [let bundle [r_cr_u_pair_proofs q domains empty proofs 0 15 0]]
+  [let theorem [r_ce_template q plan hypotheses]] [set theorem [r_cr_u_lift q domains theorem]]
+  [for index 0 14 [[set theorem [r_sim_instantiate q domains empty theorem [r_p_at p summaries index]]]]]
+  [set theorem [r_sim_instantiate q domains empty theorem guards]]
+  [set theorem [r_sim_instantiate q domains empty theorem goal]]
+  [for index 0 14 [[set theorem [r_sim_instantiate q domains empty theorem [r_p_at p definitions index]]]]]
+  [let expected [r_p_apply2 p 'imp' [r_sel_conclusion q bundle] [r_p_apply2 p 'imp' [r_p_at p hypotheses 0] [r_p_apply2 p 'imp' guards goal]]]]
+  [r_need [getm p 0] [r_p_equal p [r_sel_conclusion q theorem] expected] r_internal 0 theorem 'effect composition changed the full definitions guard or original conclusion']
+  [let conditional [r_sim_apply q domains empty theorem bundle]]
+  [r_cr_profile_mark q 45 domains hypotheses goal 0]
+  [return [r_ce_apply_original q domains hypotheses conditional guards goal]]
+ ]]
+ [fn r_ce_prove u64 [q:m domains hypotheses conclusion] [
+  [let p [getm q 0]]
+  [if [both [eq [r_p_count p domains] 7] [both [eq [r_p_count p hypotheses] 1] [r_p_form p conclusion 'some' 3]]] [
+   [r_fail [getm p 0] r_unsupported 0 conclusion 'P161 leaves existential invocation completion explicitly open']
+  ]]
+  [let effects [r_ce_effects q domains hypotheses conclusion]]
+  [if [ne effects r_none] [[return effects]]]
+  [return [r_cv_prove q domains hypotheses conclusion]]
+ ]]
+])
