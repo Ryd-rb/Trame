@@ -1,0 +1,59 @@
+!s2 (name MemoryAffine decls [
+ [fn mo_affine m [s:m variable value:m] [
+  [let e [r_refs [getm s 0] 3]] [putm e 0 [ao_small s [select [eq variable 0] 1 0]]] [putm e 1 [ao_small s [select [eq variable 1] 1 0]]]
+  [putm e 2 [ao_copy s value]] [return e]
+ ]]
+ [fn mo_constant m [s:m value:m] [[return [mo_affine s 2 value]]]]
+ [fn mo_unit m [s:m variable] [[let zero [ao_small s 0]] [let e [mo_affine s variable zero]] [drop zero] [return e]]]
+ [fn mo_copy m [s:m e:m] [
+  [if [eq e nil] [[return nil]]] [let out [r_refs [getm s 0] 3]] [for i 0 3 [[putm out i [ao_copy s [getm e i]]]]] [return out]
+ ]]
+ [fn mo_drop v [e:m] [[if [ne e nil] [[for i 0 3 [[drop [getm e i]]]] [drop e]]] [ret]]]
+ [fn mo_equal b [s:m a:m b:m] [
+  [if [either [eq a nil] [eq b nil]] [[return -]]]
+  [for i 0 3 [[if [not [ao_eq s [getm a i] [getm b i]]] [[return -]]]]] [return +]
+ ]]
+ [fn mo_is_unit b [s:m e:m variable] [[let unit [mo_unit s variable]] [let same [mo_equal s e unit]] [mo_drop unit] [return same]]]
+ [fn mo_is_constant b [s:m e:m] [
+  [if [eq e nil] [[return -]]] [return [both [eq [r_big_used [getm e 0] 0] 0] [eq [r_big_used [getm e 1] 0] 0]]]
+ ]]
+ [fn mo_sum m [s:m a:m b:m minus:b] [
+  [if [either [eq a nil] [eq b nil]] [[return nil]]]
+  [let out [r_refs [getm s 0] 3]] [for i 0 3 [[putm out i [ao_add s [getm a i] [getm b i] minus]]]] [return out]
+ ]]
+ [fn mo_scale m [s:m e:m scalar:m] [
+  [if [eq e nil] [[return nil]]] [let out [r_refs [getm s 0] 3]] [for i 0 3 [[putm out i [ao_mul s [getm e i] scalar]]]] [return out]
+ ]]
+ [fn mo_operand m [s:m args:m index expressions:m] [
+  [let at [mul index 32]] [let local [get64 args [add at 8]]]
+  [if [ne local r_none] [[return [mo_copy s [getm expressions local]]]]]
+  [let literal [ao_operand s args index nil]] [let out [mo_constant s [getm literal 0]]] [ao_drop literal] [return out]
+ ]]
+ [fn mo_expressions_drop v [expressions:m] [[for i 0 [len expressions] [[mo_drop [getm expressions i]]]] [drop expressions] [ret]]]
+ [fn mo_expression_range m [s:m e:m domains:m type] [
+  [let low [ao_copy s [getm e 2]]] [let high [ao_copy s [getm e 2]]] [let zero [ao_small s 0]]
+  [for i 0 2 [
+   [let domain [getm domains i]] [let coefficient [getm e i]] [let negative [not [ao_le s zero coefficient]]]
+   [let lower [ao_mul s coefficient [getm domain [select negative 1 0]]]] [let upper [ao_mul s coefficient [getm domain [select negative 0 1]]]]
+   [let nextlow [ao_add s low lower -]] [let nexthigh [ao_add s high upper -]] [drop low] [drop high] [drop lower] [drop upper] [set low nextlow] [set high nexthigh]
+  ]]
+  [drop zero] [return [ao_range s type low high]]
+ ]]
+ [fn mo_domain_refine b [s:m env:m expressions:m domains:m condition:m truth:b] [
+  [if [not [ao_refine s env condition truth]] [[return -]]]
+  [for local 0 [len env] [
+   [let e [getm expressions local]] [let r [getm env local]]
+   [if [both [ne e nil] [ne r nil]] [
+    [for i 0 2 [[if [mo_is_unit s e i] [[if [not [ao_intersect s [getm domains i] [getm r 0] [getm r 1]]] [[return -]]]]]]]
+   ]]
+  ]]
+  [for local 0 [len env] [
+   [let e [getm expressions local]] [let r [getm env local]]
+   [if [both [ne e nil] [ne r nil]] [
+    [let narrowed [mo_expression_range s e domains [get64 [getm r 2] 0]]]
+    [let valid [ao_intersect s r [getm narrowed 0] [getm narrowed 1]]] [ao_drop narrowed] [if [not valid] [[return -]]]
+   ]]
+  ]]
+  [return +]
+ ]]
+])

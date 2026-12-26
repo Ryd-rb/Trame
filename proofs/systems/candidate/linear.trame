@@ -1,0 +1,80 @@
+!s2 (name ArithmeticForms decls [
+ [fn ap_columns u64 [n] [[return [add n 3]]]]
+ [fn ap_vector m [q:m n] [
+  [r_sc_tick q [ap_columns n]]
+  [return [r_alloc [getm [getm q 0] 0] [mul [ap_columns n] r_big_stride]]]
+ ]]
+ [fn ap_combine v [q:m left:m right:m n product:b minus:b] [
+  [let c [getm [getm q 0] 0]]
+  [let factor [add n 1]] [let temp [add n 2]]
+  [if product [[copy left [mul factor r_big_stride] right [mul n r_big_stride] r_big_stride]]]
+  [for i 0 [add n 1] [
+   [if product [
+    [r_sc_tick q [mul [r_big_used left i] [r_big_used left factor]]]
+    [r_big_product c left temp i factor]
+   ] [
+    [copy left [mul factor r_big_stride] right [mul i r_big_stride] r_big_stride]
+    [r_big_add c left temp i factor minus]
+   ]]
+   [r_big_copy left i temp]
+  ]]
+  [drop right] [ret]
+ ]]
+ [fn ap_term m [q:m node n depth] [
+  [let p [getm q 0]] [let c [getm p 0]] [r_sc_tick q 1]
+  [r_need c [le depth 64] r_unsupported 0 depth 'arithmetic term exceeds candidate depth']
+  [if [r_p_form p node 'z' 2] [
+   [let literal [r_sc_integer q node]]
+   [r_need c [ne literal nil] r_invalid 0 node 'noncanonical integer in arithmetic goal']
+   [let result [ap_vector q n]]
+   [copy result [mul n r_big_stride] literal 0 r_big_stride] [drop literal] [return result]
+  ]]
+  [if [r_p_form p node 'v' 2] [
+   [let index [r_p_index p [r_p_at p node 1]]]
+   [r_need c [lt index n] r_invalid 0 index 'free variable in arithmetic goal']
+   [let result [ap_vector q n]] [r_big_small result index 1] [return result]
+  ]]
+  [let times [r_p_form p node 'mul' 3]] [let minus [r_p_form p node 'sub' 3]]
+  [r_need c [either times [either minus [r_p_form p node 'add' 3]]] r_unsupported 0 node 'expected integer affine term']
+  [let first [r_p_at p node 1]] [let second [r_p_at p node 2]]
+  [if [both times [ne n 0]] [
+   [if [not [r_p_form p second 'z' 2]] [
+    [r_need c [r_p_form p first 'z' 2] r_unsupported 0 node 'symbolic product has no literal factor']
+    [set first second] [set second [r_p_at p node 1]]
+   ]]
+  ]]
+  [let left [ap_term q first n [add depth 1]]]
+  [let right [ap_term q second n [add depth 1]]]
+  [ap_combine q left right n times minus] [return left]
+ ]]
+ [fn ap_difference m [q:m formula n] [
+  [let p [getm q 0]]
+  [let row [ap_term q [r_p_at p formula 2] n 0]]
+  [ap_combine q row [ap_term q [r_p_at p formula 1] n 0] n - +]
+  [if [r_p_form p formula 'lt' 3] [
+   [r_big_small row [add n 1] 1]
+   [r_big_add [getm p 0] row [add n 2] n [add n 1] +]
+   [r_big_copy row n [add n 2]]
+  ]]
+  [return row]
+ ]]
+ [fn ap_order b [p:m formula] [
+  [return [either [r_p_form p formula 'lt' 3] [r_p_form p formula 'le' 3]]]
+ ]]
+ [fn ap_ground b [q:m formula depth] [
+  [let p [getm q 0]] [let c [getm p 0]]
+  [r_need c [le depth 64] r_unsupported 0 depth 'arithmetic formula exceeds candidate depth']
+  [if [eq [r_p_kind p formula] r_boolean] [[return [r_p_truth p formula +]]]]
+  [let equality [r_p_form p formula 'eq' 3]]
+  [if [either equality [ap_order p formula]] [
+   [let row [ap_difference q formula 0]]
+   [let true_case [select equality [eq [r_big_used row 0] 0] [not [r_big_negative row 0]]]]
+   [drop row] [return true_case]
+  ]]
+  [let conj [r_p_form p formula 'and' 3]] [let disj [r_p_form p formula 'or' 3]]
+  [r_need c [either conj [either disj [r_p_form p formula 'imp' 3]]] r_unsupported 0 formula 'unsupported closed arithmetic formula']
+  [let a [ap_ground q [r_p_at p formula 1] [add depth 1]]]
+  [let b [ap_ground q [r_p_at p formula 2] [add depth 1]]]
+  [return [select conj [and a b] [or [select disj a [not a]] b]]]
+ ]]
+])

@@ -11,7 +11,7 @@ The [development compiler](../progress/provisional/self-host/compiler-01/work/RE
 <!-- languages:start -->
 🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦🟦
 
-🟦 **Trame 100.0%** · 1,084 files · 8,806,241 bytes
+🟦 **Trame 100.0%** · 1,112 files · 8,982,449 bytes
 <!-- languages:end -->
 
 [Updated on push](workflows/languages.yml) by tracked source bytes, including `.trame`. Compact records, documentation and archives are excluded.

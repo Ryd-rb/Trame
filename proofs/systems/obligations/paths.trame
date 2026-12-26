@@ -1,0 +1,121 @@
+!s2 (name ArithmeticPaths decls [
+ [fn ao_set_local b [s:m env:m args:m index lo:m hi:m] [
+  [let local [get64 args [add [mul index 32] 8]]]
+  [if [eq local r_none] [[return [ao_le s lo hi]]]]
+  [return [ao_intersect s [getm env local] lo hi]]
+ ]]
+ [fn ao_refine b [s:m env:m condition:m truth:b] [
+  [let zero [ao_small s 0]] [let one [ao_small s 1]] [let value [select truth one zero]]
+  [let valid [ao_intersect s condition value value]]
+  [if [not valid] [[drop zero] [drop one] [return -]]]
+  [let op [get64 [getm condition 2] 8]] [let args [getm condition 3]]
+  [if [eq op 0] [[drop zero] [drop one] [return +]]]
+  [let a [ao_operand s args 0 env]] [let b [ao_operand s args 1 env]]
+  [let al [get64 args 8]] [let bl [get64 args 40]]
+  [if [both [ne al r_none] [eq al bl]] [
+   [set valid [select [eq op 24] truth [select [eq op 23] [not truth] truth]]]
+  ] [
+   [if [eq op 24] [
+    [if truth [
+     [let lo [select [ao_le s [getm a 0] [getm b 0]] [getm b 0] [getm a 0]]]
+     [let hi [select [ao_le s [getm a 1] [getm b 1]] [getm a 1] [getm b 1]]]
+     [set valid [both [ao_set_local s env args 0 lo hi] [ao_set_local s env args 1 lo hi]]]
+    ] [
+     [for side 0 2 [
+      [let fixed [select [eq side 0] a b]] [let other [select [eq side 0] b a]] [let otherindex [select [eq side 0] 1 0]]
+      [if [ao_single s fixed] [
+       [let lo [ao_copy s [getm other 0]]] [let hi [ao_copy s [getm other 1]]]
+       [if [ao_eq s lo [getm fixed 0]] [[let next [ao_add s lo one -]] [drop lo] [set lo next]]]
+       [if [ao_eq s hi [getm fixed 0]] [[let next [ao_add s hi one +]] [drop hi] [set hi next]]]
+       [set valid [both valid [ao_set_local s env args otherindex lo hi]]] [drop lo] [drop hi]
+      ]]
+     ]]
+    ]]
+   ] [
+    [let reverse [not truth]] [let left [select reverse b a]] [let right [select reverse a b]]
+    [let strict [select truth [eq op 23] [eq op 25]]]
+    [let delta [select strict one zero]]
+    [let left_high [ao_add s [getm right 1] delta +]] [let right_low [ao_add s [getm left 0] delta -]]
+    [set valid [both [ao_set_local s env args [select reverse 1 0] [getm left 0] left_high] [ao_set_local s env args [select reverse 0 1] right_low [getm right 1]]]]
+    [drop left_high] [drop right_low]
+   ]]
+  ]]
+  [ao_drop a] [ao_drop b] [drop zero] [drop one] [return valid]
+ ]]
+ [fn ao_graph_visit v [s:m fi marks:m depth] [
+  [ao_need s [le depth 32] 'arithmetic: call depth budget exhausted']
+  [ao_need s [ne [get8 marks fi] 1] 'arithmetic: recursive contracts require induction and stack proof']
+  [if [eq [get8 marks fi] 2] [[ret]]]
+  [put8 marks fi 1] [let c [getm s 0]] [let function [r_function [getm s 2] fi]]
+  [for bi 0 [r_refvec_len [getm function 6]] [
+   [let block [r_block [getm s 2] function bi]]
+   [ao_need s [le [get64 [getm block 0] r_block_registers] 256] 'arithmetic:256 local budget exhausted']
+   [let instructions [getm block 3]]
+   [for ii 0 [r_refvec_len instructions] [[let ins [r_refvec_get c instructions ii]] [if [eq [get64 [getm ins 0] r_ins_opcode] 33] [[ao_graph_visit s [get64 [getm ins 0] r_ins_qualifier] marks [add depth 1]]]]]]
+  ]]
+  [put8 marks fi 2] [ret]
+ ]]
+ [fn ao_path_record v [s:m fi trace:m] [
+  [let c [getm s 0]] [let paths [getm s 7]] [ao_need s [lt [r_refvec_len paths] 256] 'arithmetic:256 complete path budget exhausted']
+  [let record [r_refs c 4]] [let fields [r_alloc c 24]] [put64 fields 0 fi] [put64 fields 8 [get64 [getm s 8] 24]]
+  [putm record 0 fields] [putm record 1 [r_bytes_copy c trace 0 [len trace]]] [r_refvec_push c paths record] [ret]
+ ]]
+ [fn ao_walk v [s:m fi bi parameters:m trace:m visited:m depth] [
+  [ao_need s [lt depth 64] 'arithmetic: CFG depth budget exhausted']
+  [ao_need s [eq [get8 visited bi] 0] 'arithmetic: cycles require an inductive invariant/progress proof']
+  [put8 visited bi 1]
+  [let c [getm s 0]] [let program [getm s 2]] [let function [r_function program fi]] [let block [r_block program function bi]]
+  [let env [r_refs c [get64 [getm block 0] r_block_registers]]]
+  [for i 0 [len parameters] [[let imported [ao_clone s [getm parameters i]]] [put64 [getm imported 2] 8 0] [putm imported 3 nil] [putm env i imported]]]
+  [let loc [getm s 8]] [put64 loc 0 fi] [put64 loc 8 bi]
+  [let instructions [getm block 3]] [let count [r_refvec_len instructions]]
+  [for ii 0 [sub count 1] [
+   [put64 loc 16 ii] [let ins [r_refvec_get c instructions ii]] [ao_step s ins env]
+  ]]
+  [put64 loc 16 [sub count 1]] [let term [r_refvec_get c instructions [sub count 1]]] [let op [get64 [getm term 0] r_ins_opcode]]
+  [ao_site s term nil]
+  [if [eq op 3] [
+   [let outputs [getm [getm [getm s 3] fi] 1]]
+   [for i 0 [len outputs] [[let actual [ao_operand s [getm term 3] i env]] [ao_enclose s actual [getm outputs i] 'return-contract'] [ao_drop actual]]]
+   [if [eq [len outputs] 0] [[ao_true s 'return-empty']]] [ao_path_record s fi trace]
+  ] [
+   [ao_need s [either [eq op 4] [eq op 5]] 'arithmetic: unsupported terminator']
+   [for arm 0 [get64 [getm term 0] r_ins_edges] [
+    [let branch [ao_env_clone s env]] [let valid +]
+    [if [eq op 5] [
+     [let cond [ao_operand s [getm term 3] 0 branch]] [set valid [ao_refine s branch cond [eq arm 0]]]
+     [let local [get64 [getm term 3] 8]]
+     [if [ne local r_none] [[ao_drop [getm branch local]] [putm branch local [ao_clone s cond]]]] [ao_drop cond]
+    ]]
+    [if valid [
+     [let edge [r_refvec_get c [getm term 4] arm]] [let target [get64 [getm edge 0] 0]] [let args [getm edge 1]]
+     [let next [r_refs c [div [len args] 32]]]
+     [for i 0 [len next] [[putm next i [ao_operand s args i branch]]]]
+     [let ledger [r_buffer c [add [len trace] 16] [add [len trace] 16]]] [r_buffer_text c ledger trace]
+     [r_buffer_u64 c ledger [get64 [getm term 0] r_ins_word]] [r_buffer_u64 c ledger arm]
+     [let nexttrace [r_buffer_finish c ledger]]
+     [let path [get64 [getm s 6] 8]] [ao_need s [lt path 512] 'arithmetic:512 branch-prefix budget exhausted'] [put64 [getm s 6] 8 [add path 1]] [put64 loc 24 path]
+     [ao_walk s fi target next nexttrace visited [add depth 1]]
+     [drop nexttrace] [ao_env_drop next]
+    ]]
+    [ao_env_drop branch]
+    [put64 loc 0 fi] [put64 loc 8 bi] [put64 loc 16 [sub count 1]]
+   ]]
+  ]]
+  [ao_env_drop env] [put8 visited bi 0] [ret]
+ ]]
+ [fn ao_collect v [s:m] [
+  [let c [getm s 0]] [let program [getm s 2]] [let functions [r_refvec_len [getm program 4]]] [let marks [r_alloc c functions]]
+  [for fi 0 functions [[ao_graph_visit s fi marks 0]]] [drop marks]
+  [for fi 0 functions [
+   [let function [r_function program fi]] [let blocks [r_refvec_len [getm function 6]]]
+   [ao_need s [le blocks 64] 'arithmetic:64 block budget exhausted']
+   [let visited [r_alloc c blocks]] [let inputs [getm [getm [getm s 3] fi] 0]]
+   [put64 [getm s 8] 0 fi] [put64 [getm s 8] 8 0] [put64 [getm s 8] 16 0]
+   [let path [get64 [getm s 6] 8]] [put64 [getm s 6] 8 [add path 1]] [put64 [getm s 8] 24 path]
+   [for i 0 [len inputs] [[let range [getm inputs i]] [ao_order_goal s [getm range 0] [getm range 1] - 'input-nonempty']]]
+   [ao_walk s fi 0 inputs '' visited 0] [drop visited]
+  ]]
+  [ret]
+ ]]
+])

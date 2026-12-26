@@ -1,0 +1,122 @@
+!s2 (name MemoryReplay decls [
+ [fn mo_site m [s:m name:m] [
+  [let c [getm s 0]] [let function [r_function [getm s 2] 0]]
+  [for bi 0 [r_refvec_len [getm function 6]] [
+   [let instructions [getm [r_block [getm s 2] function bi] 3]]
+   [for ii 0 [r_refvec_len instructions] [[let ins [r_refvec_get c instructions ii]] [if [r_bytes_equal [getm ins 1] name] [[return ins]]]]]
+  ]]
+  [r_fail c r_internal 0 0 'memory: original VM event names an unknown source site'] [return nil]
+ ]]
+ [fn mo_refute v [s:m index value ticks status stores offset byte reason:m site:m] [
+  [if [ne [getm s 13] nil] [[ret]]]
+  [let c [getm s 0]] [let record [r_refs c 3]] [let fields [r_alloc c 56]]
+  [put64 fields 0 index] [put64 fields 8 value] [put64 fields 16 ticks] [put64 fields 24 status] [put64 fields 32 stores] [put64 fields 40 offset] [put64 fields 48 byte]
+  [putm record 0 fields] [putm record 1 [r_bytes_copy c reason 0 [len reason]]] [putm record 2 [r_bytes_copy c site 0 [len site]]]
+  [putm s 13 record] [put64 [getm s 6] 32 1] [ret]
+ ]]
+ [fn mo_variant m [s:m index value] [
+  [let c [getm s 0]] [let raw [getm s 15]] [let parser [getm [getm s 17] 9]] [let args [r_field parser [r_root parser] 'args']]
+  [let begin [r_node_get parser args 8]] [let end [r_node_get parser args 16]] [let out [r_buffer c [add [len raw] 64] ao_limit]]
+  [r_buffer_bytes c out raw 0 begin] [r_buffer_text c out '[[0 1] ['] [r_buffer_nat c out index] [r_buffer_text c out ' 0] ['] [r_buffer_nat c out value]
+  [r_buffer_text c out ' 0]]'] [r_buffer_bytes c out raw end [sub [len raw] end]] [return [r_buffer_finish c out]]
+ ]]
+ [fn mo_case_impl v [s:m raw:m index value selected:b state:m] [
+  [let c [getm s 0]] [let job [r_scheduled_job [getm s 16] raw -]] [putm state 0 job]
+  [let limits [r_s_limits c]] [put64 limits 0 6] [let machine [r_systems_machine [getm job 8] [getm job 3] limits]] [putm state 1 machine] [drop limits]
+  [let ticks [r_systems_run machine [getm job 4] [getm job 5] [getm job 6] [get64 [getm job 0] 8]]]
+  [let returned [getm [r_s_task_at machine 0] 2]] [let status r_none]
+  [if [both [eq [len returned] 24] [both [eq [get64 returned 0] 4] [eq [get64 returned 16] 0]]] [[set status [get64 returned 8]]]]
+  [let success [lt index 2048]] [let expected [select success 0 1]] [let stores 0] [let storetick 0] [let storeoffset r_none] [let storebyte r_none] [let grants 0]
+  [let trace [r_buffer c 128 512]] [putm state 2 trace] [let events [getm machine 12]]
+  [for ei 0 [r_refvec_len events] [
+   [let event [r_refvec_get c events ei]] [let fields [getm event 0]]
+   [r_need c [both [eq [get64 fields 8] 0] [eq [get64 fields 16] 0]] r_internal 0 ei 'memory: unexpected actor/function in single-root witness']
+   [let ins [mo_site s [getm event 1]]] [let word [get64 [getm ins 0] r_ins_word]] [let op [get64 [getm ins 0] r_ins_opcode]] [let flag 1]
+   [if [either [eq op 4] [eq op 5]] [
+    [let arm 0] [if [eq op 5] [[set arm [select [eq [get64 fields 32] 0] 1 0]] [set flag [select [eq arm 0] 3 5]]]]
+    [r_buffer_u64 c trace word] [r_buffer_u64 c trace arm]
+   ]]
+   [put8 [getm s 11] word [or [get8 [getm s 11] word] flag]]
+   [let effects [getm event 3]]
+   [for e 0 [r_refvec_len effects] [
+    [let effect [r_refvec_get c effects e]] [let ef [getm effect 0]] [let kind [get64 ef 0]]
+    [if [eq kind r_s_write] [
+     [set stores [add stores 1]] [set storetick [get64 fields 0]] [set storeoffset [get64 ef 16]] [set storebyte r_none]
+     [if [eq [len [getm effect 2]] 1] [[set storebyte [get8 [getm effect 2] 0]]]]
+     [if [not [both [eq [get64 ef 8] 0] [both [eq [get64 ef 24] 1] [both [eq storeoffset index] [eq storebyte value]]]]] [
+      [mo_refute s index value ticks status stores storeoffset storebyte 'wrong-store-object-offset-width-or-value' [getm event 1]]
+     ]]
+    ] [
+     [if [eq kind r_s_synchronize] [
+      [set grants [add grants 1]]
+      [let valid [both [eq op 3] [both [eq [get64 ef 8] 0] [both [eq [get64 ef 16] 0] [both [eq [get64 ef 24] 2048] [both [eq [get64 ef 56] r_sh_frame] [both [eq [get64 ef 64] 0] [both [eq [get64 ef 72] r_sh_external] [both [eq [get64 ef 80] 0] [both [eq [get64 ef 88] 1] [both [eq [get64 ef 96] 0] [both [eq [get64 ef 104] 0] [eq [get64 ef 112] 0]]]]]]]]]]]]]
+      [if [not valid] [[mo_refute s index value ticks status stores storeoffset storebyte 'wrong-root-grant-restoration' [getm event 1]]]]
+     ] [[mo_refute s index value ticks status stores storeoffset storebyte 'unauthorized-observable-effect' [getm event 1]]]]
+    ]]
+   ]]
+  ]]
+  [if [not [both [eq ticks [select success 6 3]] [both [eq status expected] [both [eq stores [select success 1 0]] [both [eq grants 1] [either [not success] [eq storetick 5]]]]]]] [
+   [mo_refute s index value ticks status stores storeoffset storebyte 'wrong-status-time-or-effect-count' 'return']
+  ]]
+  [let memory [getm machine 3]] [let object [r_s_object memory 0]] [let before [getm [r_refvec_get c [getm job 5] 0] 1]] [let after [getm object 1]]
+  [let om [getm object 0]]
+  [if [not [both [eq [get64 om 0] r_so_initial] [both [eq [get64 om 8] 0] [both [eq [get64 om 16] 1] [both [eq [get64 om 24] 1] [both [eq [get64 om 48] r_sh_external] [both [eq [get64 om 56] 0] [both [eq [get64 om 64] 1] [both [eq [get64 om 72] 0] [eq [get64 om 80] 2048]]]]]]]]]] [
+   [mo_refute s index value ticks status stores storeoffset storebyte 'object-lifetime-alignment-or-metadata-changed' 'heap']
+  ]]
+  [r_s_require_memory memory 0 0 2048 r_sh_external 0 + +]
+  [for at 0 2048 [
+   [let wanted [select [both success [eq at index]] value [get8 before at]]]
+   [if [ne [get8 after at] wanted] [[mo_refute s index value ticks status stores at [get8 after at] 'functional-frame-byte-differs' 'heap']]]
+  ]]
+  [if [eq [getm s 13] nil] [
+   [let paths [getm s 7]]
+   [for pi 0 [r_refvec_len paths] [
+    [let path [r_refvec_get c paths pi]]
+    [if [r_bytes_equal [getm path 1] [slice [getm trace 1] 0 [r_buffer_len trace]]] [
+     [if [eq [getm path 2] nil] [[let witness [r_alloc c 16]] [put64 witness 0 index] [put64 witness 8 value] [putm path 2 witness]]]
+    ]]
+   ]]
+  ]]
+  [let out [getm s 18]] [r_buffer_text c out ' ['] [r_buffer_nat c out index] [r_buffer_byte c out 32] [r_buffer_nat c out value]
+  [r_buffer_text c out [select selected ' selected ' ' boundary ']] [r_buffer_nat c out ticks] [r_buffer_byte c out 32] [r_buffer_nat c out status]
+  [r_buffer_byte c out 32] [r_buffer_nat c out stores] [r_buffer_byte c out 32] [r_buffer_nat c out storetick]
+  [r_buffer_text c out ' [']
+  [for i 0 [div [r_buffer_len trace] 8] [[if [gt i 0] [[r_buffer_byte c out 32]]] [r_buffer_nat c out [get64 [getm trace 1] [mul i 8]]]]]
+  [r_buffer_text c out '] grant-restored]'] [ret]
+ ]]
+ [fn mo_case v [s:m raw:m index value selected:b] [
+  [let c [getm s 0]] [let state [r_refs c 3]] [let caught [r_refs c 1]] [attempt [mo_case_impl s raw index value selected state] caught]
+  [let problem [getm caught 0]]
+  [if [ne problem nil] [
+   [let machine [getm state 1]] [let code [getm problem 1]] [let named [r_s_one_of code 'bounds grant alignment uninitialized identity arithmetic overflow shift cast representation lifetime']]
+   [if [both [ne machine nil] [both [eq [get64 [getm problem 0] 0] r_invalid] named]] [
+    [let site 'fault'] [if [ne [getm machine 13] nil] [[set site [getm [getm machine 13] 1]]]]
+    [mo_refute s index value [get64 [getm machine 4] 0] r_none 0 [get64 [getm problem 0] 16] r_none code site]
+   ] [[put64 [getm s 6] 40 1]]]
+  ]]
+  [if [ne [getm state 2] nil] [[r_buffer_drop [getm state 2]]]]
+  [if [ne [getm state 1] nil] [[r_systems_machine_drop [getm state 1]]]] [if [ne [getm state 0] nil] [[r_scheduled_job_drop [getm state 0]]]]
+  [drop caught] [drop state] [ret]
+ ]]
+ [fn mo_witnesses v [s:m] [
+  [let c [getm s 0]] [let program [getm s 2]] [putm s 11 [r_alloc c [div [len [getm program 8]] 8]]]
+  [let p [getm [getm s 17] 9]] [let args [r_field p [r_root p] 'args']]
+  [let index [r_uint p [r_child p [r_child p args 1] 0]]] [let value [r_uint p [r_child p [r_child p args 2] 0]]]
+  [mo_case s [getm s 15] index value +]
+  [let indices [r_alloc c 48]] [put64 indices 0 0] [put64 indices 8 1] [put64 indices 16 2047] [put64 indices 24 2048] [put64 indices 32 2049] [put64 indices 40 r_none]
+  [for i 0 6 [[for x 0 2 [
+   [if [eq [getm s 13] nil] [[let at [get64 indices [mul i 8]]] [let byte [select [eq x 0] 0 255]] [let raw [mo_variant s at byte]] [mo_case s raw at byte -] [drop raw]]]
+  ]]]]
+  [drop indices]
+  [let paths [getm s 7]] [for i 0 [r_refvec_len paths] [[if [eq [getm [r_refvec_get c paths i] 2] nil] [[put64 [getm s 6] 40 1]]]]]
+  [let function [r_function program 0]]
+  [for bi 0 [r_refvec_len [getm function 6]] [
+   [let instructions [getm [r_block program function bi] 3]]
+   [for ii 0 [r_refvec_len instructions] [
+    [let ins [r_refvec_get c instructions ii]] [let expected [select [eq [get64 [getm ins 0] r_ins_opcode] 5] 7 1]]
+    [if [ne [and [get8 [getm s 11] [get64 [getm ins 0] r_ins_word]] expected] expected] [[put64 [getm s 6] 40 1]]]
+   ]]
+  ]]
+  [ret]
+ ]]
+])

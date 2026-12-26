@@ -1,0 +1,18 @@
+!s1 (name Shift entry main decls [
+  [fn extract [u64 u8] [u64] shifted [
+    [entry [[word u64] [bits u8]] [
+      [valid [[inRange bool]] [lt] [bits [u8 '64']]]
+    ] [ifValid if inRange [shift [word bits]] [outside []]]]
+    [shift [[w u64] [n u8]] [
+      [right [[out u64]] [lsr] [w n]]
+    ] [done ret [out]]]
+    [outside [] [] [none ret [[u64 '0']]]]
+  ]]
+  [fn main [] [u32] test [
+    [entry [] [
+      [high [[value u64]] [call extract] [[u64 '9223372036854775808'] [u8 '63']]]
+      [one [[ok bool]] [eq] [value [u64 '1']]]
+      [result [[status u32]] [select] [ok [u32 '0'] [u32 '2']]]
+    ] [end ret [status]]]
+  ]]
+])

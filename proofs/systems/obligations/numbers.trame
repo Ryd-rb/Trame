@@ -1,0 +1,91 @@
+!s2 (name ArithmeticNumbers decls [
+ [const ao_limit 4194304]
+ [fn ao_need v [s:m ok:b message:m] [[r_need [getm s 0] ok r_unsupported 0 0 message] [ret]]]
+ [fn ao_small m [s:m value] [[return [r_p_big_small [getm s 1] value]]]]
+ [fn ao_copy m [s:m value:m] [[return [r_p_big_copy [getm s 1] value]]]]
+ [fn ao_le b [s:m a:m b:m] [[return [le [r_p_big_order [getm s 1] a b] [cast i64 0]]]]]
+ [fn ao_eq b [s:m a:m b:m] [[return [eq [r_p_big_order [getm s 1] a b] [cast i64 0]]]]]
+ [fn ao_add m [s:m a:m b:m minus:b] [[return [r_p_big_add [getm s 1] a b minus]]]]
+ [fn ao_mul m [s:m a:m b:m] [[return [r_p_big_product [getm s 1] a b]]]]
+ [fn ao_parse m [s:m text:m] [
+  [let c [getm s 0]] [let n [len text]] [let negative [both [gt n 0] [eq [get8 text 0] 45]]] [let first [select negative 1 0]]
+  [r_need c [both [gt n first] [le n 41]] r_invalid 0 0 'arithmetic: range must be a canonical decimal String of at most128 bits']
+  [r_need c [not [both [eq [get8 text first] 48] [either negative [ne [sub n first] 1]]]] r_invalid 0 0 'arithmetic: leading zero or negative zero']
+  [let result [ao_small s 0]] [let ten [ao_small s 10]]
+  [for i first n [
+   [let byte [get8 text i]] [r_need c [both [ge byte 48] [le byte 57]] r_invalid 0 i 'arithmetic: nondecimal range']
+   [let digit [ao_small s [sub byte 48]]] [let product [ao_mul s result ten]] [drop result]
+   [set result [ao_add s product digit -]] [drop product] [drop digit]
+  ]]
+  [drop ten] [if negative [[put64 result 8 1]]] [return result]
+ ]]
+ [fn ao_decimal m [s:m value:m] [
+  [let c [getm s 0]] [let work [ao_copy s value]] [let digits [r_alloc c 1235]] [let used 0]
+  [while [ne [r_big_used work 0] 0] [
+   [let carry 0] [let count [r_big_used work 0]]
+   [while [gt count 0] [
+    [set count [sub count 1]] [let dividend [add [shl carry 32] [r_big_limb work 0 count]]]
+    [r_big_put work 0 count [div dividend 10]] [set carry [rem dividend 10]]
+   ]]
+   [r_big_normalize c work 0] [ao_need s [lt used 1235] 'arithmetic: decimal workspace exhausted']
+   [put8 digits used [add 48 carry]] [set used [add used 1]]
+  ]]
+  [if [eq used 0] [[put8 digits 0 48] [set used 1]]]
+  [let out [r_buffer c 64 1236]] [if [r_big_negative value 0] [[r_buffer_byte c out 45]]]
+  [while [gt used 0] [[set used [sub used 1]] [r_buffer_byte c out [get8 digits used]]]]
+  [drop work] [drop digits] [return [r_buffer_finish c out]]
+ ]]
+ [fn ao_bound m [s:m type upper:b] [
+  [if [eq type 1] [[return [ao_small s [select upper 1 0]]]]]
+  [ao_need s [both [ge type 3] [le type 12]] 'arithmetic: noninteger/nonboolean type unsupported']
+  [let width [r_type_width type]] [let signed [r_type_signed type]]
+  [let power [r_p_power [getm s 1] [select signed [sub width 1] width]]]
+  [if [not upper] [
+   [if signed [[put64 power 8 1] [return power]]]
+   [drop power] [return [ao_small s 0]]
+  ]]
+  [let one [ao_small s 1]] [let result [ao_add s power one +]] [drop power] [drop one] [return result]
+ ]]
+ [fn ao_range m [s:m type lo:m hi:m] [
+  [let c [getm s 0]] [let r [r_refs c 4]] [let meta [r_alloc c 16]] [put64 meta 0 type]
+  [putm r 0 lo] [putm r 1 hi] [putm r 2 meta] [return r]
+ ]]
+ [fn ao_full m [s:m type] [[return [ao_range s type [ao_bound s type -] [ao_bound s type +]]]]]
+ [fn ao_clone m [s:m r:m] [
+  [let result [ao_range s [get64 [getm r 2] 0] [ao_copy s [getm r 0]] [ao_copy s [getm r 1]]]]
+  [put64 [getm result 2] 8 [get64 [getm r 2] 8]] [putm result 3 [getm r 3]] [return result]
+ ]]
+ [fn ao_drop v [r:m] [[if [ne r nil] [[drop [getm r 0]] [drop [getm r 1]] [drop [getm r 2]] [drop r]]] [ret]]]
+ [fn ao_single b [s:m r:m] [[return [ao_eq s [getm r 0] [getm r 1]]]]]
+ [fn ao_valid b [s:m r:m] [[return [ao_le s [getm r 0] [getm r 1]]]]]
+ [fn ao_env_drop v [env:m] [[for i 0 [len env] [[ao_drop [getm env i]]]] [drop env] [ret]]]
+ [fn ao_env_clone m [s:m env:m] [
+  [let out [r_refs [getm s 0] [len env]]]
+  [for i 0 [len env] [[if [ne [getm env i] nil] [[putm out i [ao_clone s [getm env i]]]]]]]
+  [return out]
+ ]]
+ [fn ao_operand m [s:m operands:m index env:m] [
+  [let at [mul index 32]] [let type [get64 operands at]] [let local [get64 operands [add at 8]]]
+  [if [ne local r_none] [
+   [ao_need s [both [lt local [len env]] [ne [getm env local] nil]] 'arithmetic: decoded local unavailable']
+   [return [ao_clone s [getm env local]]]
+  ]]
+  [let value [r_p_word_integer [getm s 1] [get64 operands [add at 16]] [get64 operands [add at 24]]]]
+  [if [r_type_signed type] [
+   [if [r_w_sign [get64 operands [add at 16]] [get64 operands [add at 24]] type] [
+    [let power [r_p_power [getm s 1] [r_type_width type]]] [let signed [ao_add s value power +]] [drop value] [drop power] [set value signed]
+   ]]
+  ]]
+  [return [ao_range s type value [ao_copy s value]]]
+ ]]
+ [fn ao_join m [s:m a:m b:m] [
+  [let lo [select [ao_le s [getm a 0] [getm b 0]] [getm a 0] [getm b 0]]]
+  [let hi [select [ao_le s [getm a 1] [getm b 1]] [getm b 1] [getm a 1]]]
+  [return [ao_range s [get64 [getm a 2] 0] [ao_copy s lo] [ao_copy s hi]]]
+ ]]
+ [fn ao_intersect b [s:m target:m lo:m hi:m] [
+  [if [ao_le s [getm target 0] lo] [[drop [getm target 0]] [putm target 0 [ao_copy s lo]]]]
+  [if [ao_le s hi [getm target 1]] [[drop [getm target 1]] [putm target 1 [ao_copy s hi]]]]
+  [return [ao_valid s target]]
+ ]]
+])

@@ -1,0 +1,41 @@
+!s1 (name Invoice entry main decls [
+  [fn subtotal [u32 u32] [u64] wide [
+    [start [[units u32] [price u32]] [
+      [extendUnits [[x u64]] [cast u64] [units]]
+      [extendPrice [[y u64]] [cast u64] [price]]
+      [charge [[amount u64]] [mul] [x y]]
+    ] [charged ret [amount]]]
+  ]]
+  [fn withFee [u64 u32] [u64] bounded [
+    [start [[amount u64] [fee u32]] [
+      [extend [[cost u64]] [cast u64] [fee]]
+      [sum [[bill u64]] [add] [amount cost]]
+    ] [total ret [bill]]]
+  ]]
+  [fn split [u64 u64] [u64] nonzero [
+    [start [[total u64] [people u64]] [
+      [empty [[none bool]] [eq] [people [u64 '0']]]
+    ] [decide if none [absent []] [divide [total people]]]]
+    [absent [] [] [noShare ret [[u64 '0']]]]
+    [divide [[bill u64] [count u64]] [
+      [rate [[each u64]] [div] [bill count]]
+    ] [share ret [each]]]
+  ]]
+  [fn limit [u64] [u32] saturate [
+    [start [[x u64]] [
+      [fits [[safe bool]] [le] [x [u64 '4294967295']]]
+    ] [decide if safe [small [x]] [large []]]]
+    [small [[amount u64]] [
+      [narrow [[y u32]] [cast u32] [amount]]
+    ] [exact ret [y]]]
+    [large [] [] [clamp ret [[u32 '4294967295']]]]
+  ]]
+  [fn main [] [u32] invoice [
+    [start [] [
+      [items [[amount u64]] [call subtotal] [[u32 '514'] [u32 '3']]]
+      [fee [[total u64]] [call withFee] [amount [u32 '11']]]
+      [bill [[each u64]] [call split] [total [u64 '24']]]
+      [answer [[out u32]] [call limit] [each]]
+    ] [done ret [out]]]
+  ]]
+])
