@@ -169,7 +169,9 @@ length up to the exclusive end of the last site, 0x60000020), and
 .data (next 4K boundary, no raw bytes or file offset, 0xc0000080).
 File length is the RVA of .data. File and section alignment are both
 0x1000. Initialized raw sizes round up to that alignment.
-.data has 0x22000000 bytes for the file service, 0x210000 otherwise.
+.data has 0x1000 bytes for the file service (one workspace base pointer
+and zero padding), 0x210000 otherwise. The sparse file adapter below
+supersedes the eager adapter; replay prior images against their revision.
 The native file service requires the entry contract WinBuildV1 with
 ten (ptr,u64) pairs returning (u8,u64,u64) and a unique WinFilesV1
 contract with twelve ptrs returning four u64s. Both are exact decoded
@@ -194,7 +196,8 @@ Order is ExitProcess, GetStdHandle, WriteFile, GetCommandLineW,
 CreateFileW, ReadFile, GetFileInformationByHandle, GetFileType,
 FlushFileBuffers, CloseHandle, CreateDirectoryW, MoveFileExW,
 FindFirstFileW, FindNextFileW, GetLastError, FindClose. Use the first
-three for no-service console programs and all sixteen for the adapter.
+three for no-service console programs. For the file adapter append
+VirtualAlloc, AddVectoredExceptionHandler and VirtualFree (19 total).
 
 Relocate a single entry VA at 0x1bf0 using the base block
 (0x1000,12,0xabf0,0). Exception table entries are (0x2000,0x4000,0x1d40),
@@ -203,11 +206,14 @@ Relocate a single entry VA at 0x1bf0 using the base block
 At 0x1d60 put 01040100 0462 0000. At 0x1d80 put 21000000 and the
 first exception table entry verbatim. The body shares the adapter frame,
 and the event writer has a separate frame with 56 bytes of stack.
+For files only, directory 3 has size 48: split the event range at
+0x4800 into two entries, both with unwind info 0x1d60. The second
+is the page handler. The chained entry is unchanged.
 
 For the file adapter, 0x1800 contains twelve records
 (u32 data offset, u32 capacity in bytes, u64 alignment) as follows.
 The corresponding marks are at the same offsets plus 0x11000000 in
-.data. Only the first ten objects are visible to the pure entry.
+the workspace G. Only the first ten objects are visible to the pure entry.
 
 | Object | Offset | Capacity | Alignment |
 |---|---:|---:|---:|
@@ -231,13 +237,20 @@ are zero. OS calls are ff15 rel32 to the indexed IAT slot. The Windows
 x64 caller reserves 104 bytes. No register spill is a guest allocation.
 
 At 0x2000 push RBX RBP RSI RDI R12 R13 R14 R15 in order and 4883ec68.
-Load G via 4c8d3d rel32(data), 498d8700001100 49894708 4d8daf00200000,
+For console load G via 4c8d3d rel32(data). For files reserve address
+space only (not commit) through the end of the reset interval, store
+G in R15 and .data and install the handler for the process lifetime:
+31c9 ba0000a721 41b800200000 41b904000000 call VirtualAlloc
+4885c0 JZ 0x2f30 4989c7 488905 rel32(data) b901000000
+488d15 rel32(0x4800) call AddVectoredExceptionHandler 4885c0 JZ 0x2f30.
+Both continue with 498d8700001100 49894708 4d8daf00200000,
 b9f5ffffff call GetStdHandle 49894720. For console, 4d8db700000100 and
 the root transfer below to the entry, returning to 0x2f00. For files,
 4c8d1d rel32(0x1800) 498dbf00040000 b90c000000 then loop
 418b03 4c01f8 48ab 4989c2 418b4304 48ab 498d8200000011 48ab 498b4308
-48ab 4983c310 ffc9 JNZ loop. Set count and initialize control/file
-marks (49c747100c000000 498dbf00002111 b901004204 b001 f3aa).
+48ab 4983c310 ffc9 JNZ loop. Set count and touch the directory-result,
+control and path pages for OS access (49c747100c000000 31c0
+41898700000800 41898700002100 41898700102100 41898700202100).
 Call GetCommandLineW, 4889c6 498dbf00002200 b900800000 then loop
 66ad 66ab 6685c0 JZ 0x2400 ffc9 JNZ loop JMP 0x2f20.
 
@@ -263,6 +276,27 @@ call WriteFile 85c0 JZ failed 8b442430 413b4718 JNE failed
 ExitProcess. The tracing caller commits an end record before the final
 flush. A short write is an I/O failure.
 
+### Sparse workspace (file adapter only)
+
+The single guest thread retains every checked object extent, permission,
+initialization and observation rule. No new guest allocation operation.
+On first CPU access commit only the 4 KiB page needed. Only read/write
+access violations within the reservation qualify. Other exceptions
+continue the search. Newly committed bytes are zero except control/file
+marks, initialized to one over pages [0x11210000,0x15631000); padding
+is unreachable. Precommit checked I/O buffers before the OS uses them.
+Allocation failure exits 6. Process exit releases the reservation.
+
+At 0x4800 use 4883ec38 488b01 8138050000c0 JNE 0x4900 83781802
+JB 0x4900 4883782001 JA 0x4900 488b4828 4881e100f0ffff 4889c8
+482b05 rel32(data) 483d0000a721 JAE 0x4900 4889442420 ba00100000
+then COMMIT (41b800100000 41b904000000 call VirtualAlloc 4885c0
+JZ 0x4920). Continue with 488b542420 4881ea00002111 4881fa00104204
+JAE 0x48e0 48ba0101010101010101 b900020000. Loop: 488910 4883c008
+ffc9 JNZ loop JMP 0x48e0. At 0x48e0 b8ffffffff 4883c438 c3.
+At 0x4900 31c0 4883c438 c3. At 0x4920 b906000000 call ExitProcess.
+In the adapter frame COMMIT instead branches to 0x2f30 on failure.
+
 ## Pure invocation
 
 A service return is (action, first, second, third). Action 6 reads
@@ -280,8 +314,9 @@ is rejected before SCAS by 4885f6 JZ 0x2f20 immediately before
 the mark check. Then 48c1e203 4885d2 JZ 0x2f20, 498bbf30040000
 4889d1 b001 f3ae JNE 0x2f20. Set grants with 4989b708040000
 49899728040000 31c0 49898710040000 49898730040000 49c747100a000000
-41c6472801. Clear marks for the fresh workspace, except for already
-initialized control data, with 498dbf0000a515 b90000020c f3aa.
+41c6472801. Decommit the scratch-through-build mark range on each
+pure invocation so it reads as fresh zeros without touching unused pages:
+498d8f0000a515 ba0000020c 41b800400000 call VirtualFree 85c0 JZ 0x2f30.
 Set V, the destination, descriptor cursor and index with
 4d8db700000100 4c89f7 498db700040000 4531c9. Loop
 31c0 48ab 4c89c8 48ab 488b4608 4183f901 JE words 4183f902 JE words
@@ -328,7 +363,8 @@ fixed by the caller. Open a file only once and consume the retained bytes.
   4889e9 498d9700010000 call GetFileInformationByHandle, require BOOL.
   41f7870001000010040000 JNZ 0x2f30 4183bf2801000001 JNE 0x2f30
   4183bf2001000000 JNE 0x3160 418bb724010000 4881fe00000004 JA 0x3160
-  493b7510 JA 0x3160. 4889e9 498d9700006300 448d4601 4c8d4c2438
+  493b7510 JA 0x3160 JMP 0x3400. At 0x3400 use 498d8f00006300
+  8d5601 COMMIT then 4889e9 498d9700006300 448d4601 4c8d4c2438
   48c744242000000000 call ReadFile, require BOOL. 39742438 JNE 0x2f30
   JMP 0x29c0.
 * Write at 0x2800 uses 498b4510 4883f80c JAE 0x2f20 48c1e005
@@ -339,7 +375,8 @@ fixed by the caller. Open a file only once and consume the retained bytes.
   JE 0x28e0 P ba00000040 4531c0 4531c9 48c744242001000000
   48c744242880000000 48c744243000000000 call CreateFileW, check handle,
   JMP 0x2900. 0x28e0 loads stdout with 498b6f20 JMP 0x2900.
-  0x2900 uses 4889e9 4889f2 4989d8 4c8d4c2438 48c744242000000000
+  0x2900 uses 4885db JZ 0x2940 4889f1 4889da COMMIT JMP 0x2940.
+  0x2940 uses 4889e9 4889f2 4989d8 4c8d4c2438 48c744242000000000
   call WriteFile, require BOOL. 395c2438 JNE 0x2f30 4889de 49837d0005
   JE 0x2a80 4889e9 call FlushFileBuffers, require BOOL, JMP 0x29c0.
   0x29c0 uses 4889e9 call CloseHandle, require BOOL, JMP 0x2a80.
