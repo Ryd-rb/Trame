@@ -1,0 +1,61 @@
+!s1 (name Pack entry gzip_write decls [
+  [import deflate_raw procedure deflate_raw_contract]
+  [import write_le procedure write_le_contract]
+  [import write_be procedure write_be_contract]
+  [import adler32_update procedure adler32_update_contract]
+  [import crc32_update procedure crc32_update_contract]
+  [fn pack_body [ptr u64 ptr u64 u8 u64 u64] [u16 u64 u8 u64] pack_body_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [mode u8] [head u64] [extra u64]] [
+      [space [[enough bool]] [le] [extra c]]
+    ] [check_entry if enough [output [p n q c mode head extra]] [measure [p n q mode extra]]]]
+    [measure [[p ptr] [n u64] [q ptr] [mode u8] [extra u64]] [
+      [probe [[s u16] [need u64] [kind u8]] [call deflate_raw] [p n q [u64 '0'] mode]]
+    ] [to_measure go [finish [s need kind [u64 '0'] extra]]]]
+    [output [[p ptr] [n u64] [q ptr] [c u64] [mode u8] [head u64] [extra u64]] [
+      [space_left [[lim u64]] [sub] [c extra]]
+      [offset [[d i128]] [cast i128] [head]]
+      [position [[dst ptr]] [off] [q d]]
+      [compress [[s u16] [size u64] [kind u8]] [call deflate_raw] [p n dst lim mode]]
+    ] [to_output go [finish [s size kind head extra]]]]
+    [finish [[s u16] [size u64] [kind u8] [head u64] [extra u64]] [
+      [accept [[valid bool]] [lt] [[u64 '0'] size]]
+      [envelope [[all u64]] [add] [size extra]]
+      [length [[bytes u64]] [select] [valid all [u64 '0']]]
+      [suffix [[end u64]] [add] [size head]]
+    ] [return_finish ret [s bytes kind end]]]
+  ]]
+  [fn zlib_write [ptr u64 ptr u64 u8] [u16 u64 u8] zlib_write_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [policy u8]] [
+      [data [[s u16] [size u64] [kind u8] [end u64]] [call pack_body] [p n q c policy [u64 '2'] [u64 '6']]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [wrap [p n q c size kind end]] [refused [s size kind]]]]
+    [refused [[s u16] [size u64] [kind u8]] [] [return_refused ret [s size kind]]]
+    [wrap [[p ptr] [n u64] [q ptr] [c u64] [size u64] [kind u8] [end u64]] [
+      [header [[h u16] [start u64]] [call write_be] [q c [u64 '0'] [u64 '2'] [u64 '30721']]]
+      [checksum [[a u16] [value u32]] [call adler32_update] [[u32 '1'] p n]]
+      [extend [[v u64]] [cast u64] [value]]
+      [trailer [[t u16] [next u64]] [call write_be] [q c end [u64 '4'] v]]
+      [prefix [[both u16]] [or] [h a]]
+      [status [[result u16]] [or] [both t]]
+    ] [return_wrap ret [result size kind]]]
+  ]]
+  [fn gzip_write [ptr u64 ptr u64 u8] [u16 u64 u8] gzip_write_contract [
+    [entry [[p ptr] [n u64] [q ptr] [c u64] [policy u8]] [
+      [data [[s u16] [size u64] [kind u8] [end u64]] [call pack_body] [p n q c policy [u64 '10'] [u64 '18']]]
+      [accepted [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [wrap [p n q c size kind end]] [refused [s size kind]]]]
+    [refused [[s u16] [size u64] [kind u8]] [] [return_refused ret [s size kind]]]
+    [wrap [[p ptr] [n u64] [q ptr] [c u64] [size u64] [kind u8] [end u64]] [
+      [header [[h u16] [at u64]] [call write_le] [q c [u64 '0'] [u64 '8'] [u64 '559903']]]
+      [extra [[x u16] [start u64]] [call write_le] [q c at [u64 '2'] [u64 '65284']]]
+      [checksum [[value u32]] [call crc32_update] [[u32 '0'] p n]]
+      [extend [[v u64]] [cast u64] [value]]
+      [trailer [[t u16] [pos u64]] [call write_le] [q c end [u64 '4'] v]]
+      [low [[k u64]] [and] [n [u64 '4294967295']]]
+      [original [[f u16] [next u64]] [call write_le] [q c pos [u64 '4'] k]]
+      [prefix [[a u16]] [or] [h x]]
+      [suffix [[b u16]] [or] [t f]]
+      [status [[result u16]] [or] [a b]]
+    ] [return_wrap ret [result size kind]]]
+  ]]
+])

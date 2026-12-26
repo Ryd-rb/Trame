@@ -8,6 +8,8 @@ The implementations are compact UM-S source files. A caller supplies typed input
 |---|---|---|
 | [Scanning](bytes/README.md) | Bounded reads, horizontal whitespace, line endings, checked decimal and short words | [scan](bytes/scan.trame) |
 | [Binary fields](binary/README.md) | Big/little-endian integers at widths 1–8 and canonical unsigned LEB128 | [endian](binary/endian.trame), [varint](binary/varint.trame) |
+| [zlib and gzip](compression/FRAMES.md) | Incremental CRC-32 and Adler-32, checksum combination, header inspection, bounded member readers and writers | [checksums](compression/checksum.trame), [pack](compression/pack.trame), [unpack](compression/unpack.trame) |
+| [Raw DEFLATE](compression/README.md) | Stored and fixed-code encoding, stored/fixed/dynamic decoding with bounded output | [deflate](compression/deflate.trame), [inflate](compression/inflate.trame) |
 | [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
 | [Literal patterns and fields](bytes/PATTERN.md) | Linear matching with an explicit overlap policy, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
 | [URI references](identifiers/URI.md) | Borrowed components, checked authorities, port conversion and query fields | [URI](identifiers/uri.trame) |

@@ -1,0 +1,108 @@
+!s1 (name Checksum entry crc32_update decls [
+  [fn cs_crc4 [u32] [u32] cs_crc4_contract [
+    [entry [[x u32]] [
+      [first [[a u32]] [and] [x [u32 '1']]]
+      [second [[b u32]] [and] [x [u32 '2']]]
+      [third [[c u32]] [and] [x [u32 '4']]]
+      [fourth [[d u32]] [and] [x [u32 '8']]]
+      [reduce_a [[m u32]] [mul] [a [u32 '498536548']]]
+      [reduce_b [[n u32]] [mul] [b [u32 '498536548']]]
+      [reduce_c [[r u32]] [mul] [c [u32 '498536548']]]
+      [reduce_d [[s u32]] [mul] [d [u32 '498536548']]]
+      [pair [[ab u32]] [xor] [m n]]
+      [other [[cd u32]] [xor] [r s]]
+      [join [[v u32]] [xor] [ab cd]]
+      [drop [[rest u32]] [lsr] [x [u8 '4']]]
+      [mix [[value u32]] [xor] [rest v]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn crc32_update [u32 ptr u64] [u32] crc32_update_contract [
+    [entry [[prior u32] [p ptr] [n u64]] [
+      [unmask [[x u32]] [xor] [prior [u32 '4294967295']]]
+    ] [to_entry go [loop [p n [u64 '0'] x]]]]
+    [loop [[p ptr] [n u64] [i u64] [state u32]] [
+      [remaining [[more bool]] [lt] [i n]]
+    ] [check_loop if more [byte [p n i state]] [done [state]]]]
+    [byte [[p ptr] [n u64] [i u64] [state u32]] [
+      [offset [[delta i128]] [cast i128] [i]]
+      [locate [[src ptr]] [off] [p delta]]
+      [read [[b u8]] [load u8] [src]]
+      [widen [[a u32]] [cast u32] [b]]
+      [inject [[x u32]] [xor] [state a]]
+      [low [[y u32]] [call cs_crc4] [x]]
+      [high [[z u32]] [call cs_crc4] [y]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_byte go [loop [p n j z]]]]
+    [done [[state u32]] [
+      [invert [[checksum u32]] [xor] [state [u32 '4294967295']]]
+    ] [return_done ret [checksum]]]
+  ]]
+  [fn cs_parts [u32] [bool u64 u64] cs_parts_contract [
+    [entry [[x u32]] [
+      [widen [[v u64]] [cast u64] [x]]
+      [mask [[a u64]] [and] [v [u64 '65535']]]
+      [shift [[b u64]] [lsr] [v [u8 '16']]]
+      [low [[l bool]] [lt] [a [u64 '65521']]]
+      [high [[h bool]] [lt] [b [u64 '65521']]]
+      [valid [[ok bool]] [and] [l h]]
+    ] [return_entry ret [ok a b]]]
+  ]]
+  [fn cs_finish [u64 u64] [u32] cs_finish_contract [
+    [entry [[a u64] [b u64]] [
+      [shift [[v u64]] [shl] [b [u8 '16']]]
+      [merge [[y u64]] [or] [a v]]
+      [narrow [[result u32]] [cast u32] [y]]
+    ] [return_entry ret [result]]]
+  ]]
+  [fn adler32_update [u32 ptr u64] [u16 u32] adler32_update_contract [
+    [entry [[prior u32] [p ptr] [n u64]] [
+      [split [[ok bool] [a u64] [b u64]] [call cs_parts] [prior]]
+    ] [check_entry if ok [block [p n [u64 '0'] a b]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u32 '0']]]]
+    [block [[p ptr] [n u64] [i u64] [a u64] [b u64]] [
+      [pending [[more bool]] [lt] [i n]]
+    ] [check_block if more [begin [p n i a b]] [done [a b]]]]
+    [begin [[p ptr] [n u64] [i u64] [a u64] [b u64]] [
+      [remaining [[left u64]] [sub] [n i]]
+      [limited [[short bool]] [lt] [left [u64 '4096']]]
+      [chunk [[count u64]] [select] [short left [u64 '4096']]]
+      [end [[stop u64]] [add] [i count]]
+    ] [to_begin go [loop [p n i a b stop]]]]
+    [loop [[p ptr] [n u64] [i u64] [a u64] [b u64] [stop u64]] [
+      [offset [[delta i128]] [cast i128] [i]]
+      [locate [[src ptr]] [off] [p delta]]
+      [read [[x u8]] [load u8] [src]]
+      [widen [[y u64]] [cast u64] [x]]
+      [first [[u u64]] [add] [a y]]
+      [second [[v u64]] [add] [b u]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+      [continue [[again bool]] [lt] [j stop]]
+    ] [check_loop if again [loop [p n j u v stop]] [reduce [p n j u v]]]]
+    [reduce [[p ptr] [n u64] [j u64] [u u64] [v u64]] [
+      [low [[a u64]] [rem] [u [u64 '65521']]]
+      [high [[b u64]] [rem] [v [u64 '65521']]]
+    ] [to_reduce go [block [p n j a b]]]]
+    [done [[a u64] [b u64]] [
+      [finish [[checksum u32]] [call cs_finish] [a b]]
+    ] [return_done ret [[u16 '0'] checksum]]]
+  ]]
+  [fn adler32_combine [u32 u32 u64] [u16 u32] adler32_combine_contract [
+    [entry [[left u32] [right u32] [n u64]] [
+      [first [[l bool] [a u64] [b u64]] [call cs_parts] [left]]
+      [last [[r bool] [c u64] [d u64]] [call cs_parts] [right]]
+      [both [[ok bool]] [and] [l r]]
+    ] [check_entry if ok [combine [a b c d n]] [invalid []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3'] [u32 '0']]]]
+    [combine [[a u64] [b u64] [c u64] [d u64] [n u64]] [
+      [debias [[x u64]] [add] [a [u64 '65520']]]
+      [low [[u u64]] [add] [x c]]
+      [size [[k u64]] [rem] [n [u64 '65521']]]
+      [scale [[y u64]] [mul] [x k]]
+      [sum [[z u64]] [add] [b d]]
+      [high [[v u64]] [add] [z y]]
+      [reduce_first [[low u64]] [rem] [u [u64 '65521']]]
+      [reduce_second [[high u64]] [rem] [v [u64 '65521']]]
+      [finish [[checksum u32]] [call cs_finish] [low high]]
+    ] [return_combine ret [[u16 '0'] checksum]]]
+  ]]
+])
