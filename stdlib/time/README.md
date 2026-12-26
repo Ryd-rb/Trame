@@ -3,7 +3,7 @@
 These are three [selectable](../SELECTION.md) arithmetic libraries, not a clock service. No tables, allocation, IO, hidden epoch, locale or time zone state. The formats are deliberately distinct:
 
 * A **civil day** is an i64 count of days since 1970-01-01. Calendar operations cover the proleptic Gregorian years 1 through 9999 inclusive (−719162 through 2932896). Months and days start at 1.
-* A **timestamp** is an i64 count of seconds from that same epoch. Each day is exactly 86400 seconds. A supplied fixed offset does not identify a time zone. No leap seconds, DST guesses or clock readings.
+* A **timestamp** is an i64 count of seconds from that same epoch. Each day is exactly 86400 seconds. A supplied fixed offset does not identify a time zone. No leap seconds, DST guesses or clock readings. Supply a [finite transition schedule](ZONE.md) separately for zone conversions.
 * A **duration** is nonnegative, represented by a pair of u64 values, seconds and nanoseconds. One second is exactly 1,000,000,000 ns.
 
 In the tables all other numbers are u64. A trailing `ok` is bool. On refusal `ok` is false and all associated numeric results are zero. Do not treat a zero timestamp as a refusal.

@@ -32,6 +32,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Numbers](numbers/README.md) | Signed and unsigned checked arithmetic, saturation, rounding, integer roots, rotations, bit fields | [scalar](numbers/scalar.trame), [bits](numbers/bits.trame) |
 | [Fixed point](numbers/FIXED.md) | Signed multiply-divide, exact rescaling, decimal arithmetic and text with nine rounding policies | [fixed](numbers/fixed.trame) |
 | [Exact arithmetic](numbers/ARITHMETIC.md) | Carry and borrow chains, wide multiply/divide, signed rounding, combinations and rational operations | [limbs](numbers/word.trame), [division](numbers/division.trame), [counts](numbers/combinatorics.trame), [ratios](numbers/ratio.trame) |
+| [Zone transitions](time/ZONE.md) | UTC windows, local gaps and folds, ordered batch offsets over a caller-pinned schedule | [zone](time/zone.trame) |
 | [Date and timestamp text](time/STAMP.md) | Gregorian dates, exact nanoseconds, signed offsets and unknown local offsets | [stamp](time/stamp.trame) |
 | [Calendar and duration](time/README.md) | Gregorian days, ISO week dates, signed Unix time, fixed offsets and checked nanosecond arithmetic | [civil](time/civil.trame), [clock](time/clock.trame), [duration](time/duration.trame) |
 | [Sequences](collections/README.md) | Vectors, stack, FIFO, double-ended queue and priority queue | [vector](collections/vector.trame), [deque](collections/deque.trame), [heap](collections/heap.trame) |
@@ -43,6 +44,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Ranges and reductions](algorithms/README.md#ranges-and-reductions) | Chunk and window bounds, strict zip, checked sums, differences, extrema indices and progression fill | [views](algorithms/views.trame), [reduce](algorithms/reduce.trame) |
 | [Slice algorithms](algorithms/README.md) | Equal ranges, sorted prefix, reverse, rotate, adjacent deduplication, next permutation and in-place sort | [bounds](algorithms/bounds.trame), [sequence](algorithms/sequence.trame), [sort](algorithms/sort.trame) |
 | [Indirect order](algorithms/INDIRECT.md) | Stable row indices, top k, rank, selection, validation and keyed lookup | [indirect](algorithms/indirect.trame) |
+| [Strided matrices](algorithms/MATRIX.md) | Validate views, transpose, broadcast, reverse axes and multiply by a vector with a checked prefix | [matrix](algorithms/matrix.trame) |
 | [Order statistics](algorithms/STATISTICS.md) | Nth selection, smallest k, exact quantiles, median, mean and checked product/dot | [select](algorithms/select.trame), [fold](algorithms/fold.trame) |
 | [Sequence matching](algorithms/SEQUENCES.md) | Earliest witnesses, stable partition, common subsequences and runs, budgeted edit distance | [subsequence](algorithms/subsequence.trame), [distance](algorithms/distance.trame) |
 | [Ordered slices](algorithms/ORDERED.md) | Stable key/payload sort, multiset arithmetic, containment, mismatch, prefix/suffix tests and partition | [merge](algorithms/multiset.trame), [compare](algorithms/compare.trame), [pairs](algorithms/stable.trame) |

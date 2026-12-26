@@ -1,0 +1,162 @@
+!s1 (name Zone entry zone_local decls [
+  [fn zn_cell [ptr u64] [ptr] zn_cell_contract [
+    [entry [[p ptr] [i u64]] [
+      [index [[index i128]] [cast i128] [i]]
+      [scale [[bytes i128]] [mul] [index [i128 '8']]]
+      [locate [[addr ptr]] [off] [p bytes]]
+    ] [return_entry ret [addr]]]
+  ]]
+  [fn zn_read [ptr u64] [i64] zn_read_contract [
+    [entry [[p ptr] [i u64]] [
+      [position [[addr ptr]] [call zn_cell] [p i]]
+      [word [[value i64]] [load i64] [addr]]
+    ] [return_entry ret [value]]]
+  ]]
+  [fn zn_status [ptr ptr u64 u64 i64 u64 u64] [u16] zn_status_contract [
+    [entry [[p ptr] [r ptr] [c u64] [n u64] [stop i64] [m u64] [a u64]] [
+      [present [[nonempty bool]] [lt] [[u64 '0'] n]]
+      [live [[room bool]] [le] [n c]]
+      [valid [[used bool]] [and] [nonempty room]]
+      [table [[span bool]] [le] [c [u64 '2305843009213693951']]]
+      [source [[readable bool]] [le] [m [u64 '2305843009213693951']]]
+      [target [[writable bool]] [le] [a [u64 '2305843009213693951']]]
+      [pair [[vectors bool]] [and] [readable writable]]
+      [ranges [[sizes bool]] [and] [span vectors]]
+      [shape [[good bool]] [and] [used sizes]]
+    ] [check_entry if good [capacity [p r n stop m a]] [invalid []]]]
+    [capacity [[p ptr] [r ptr] [n u64] [stop i64] [m u64] [a u64]] [
+      [space [[fits bool]] [le] [m a]]
+    ] [check_capacity if fits [loop [p r n stop]] [short []]]]
+    [loop [[p ptr] [r ptr] [n u64] [upper i64]] [
+      [previous [[i u64]] [sub] [n [u64 '1']]]
+      [start [[lower i64]] [call zn_read] [p i]]
+      [offset [[delta i64]] [call zn_read] [r i]]
+      [order [[increasing bool]] [lt] [lower upper]]
+      [west [[minimum bool]] [le] [[i64 '-89999'] delta]]
+      [east [[maximum bool]] [le] [delta [i64 '93599']]]
+      [bounds [[numeric bool]] [and] [minimum maximum]]
+      [row [[ok bool]] [and] [numeric increasing]]
+    ] [check_loop if ok [step [p r i lower]] [malformed []]]]
+    [step [[p ptr] [r ptr] [i u64] [lower i64]] [
+      [pending [[more bool]] [lt] [[u64 '0'] i]]
+    ] [check_step if more [loop [p r i lower]] [done []]]]
+    [invalid [] [] [return_invalid ret [[u16 '3']]]]
+    [short [] [] [return_short ret [[u16 '2']]]]
+    [malformed [] [] [return_malformed ret [[u16 '4']]]]
+    [done [] [] [return_done ret [[u16 '0']]]]
+  ]]
+  [fn zn_window [i64 i64 i64] [bool] zn_window_contract [
+    [entry [[first i64] [stop i64] [utc i64]] [
+      [lower [[started bool]] [le] [first utc]]
+      [upper [[active bool]] [lt] [utc stop]]
+      [both [[present bool]] [and] [started active]]
+    ] [return_entry ret [present]]]
+  ]]
+  [fn zn_advance [ptr u64 u64 i64] [u64] zn_advance_contract [
+    [entry [[p ptr] [n u64] [i u64] [utc i64]] [] [to_entry go [loop [p n i utc]]]]
+    [loop [[p ptr] [n u64] [i u64] [utc i64]] [
+      [next [[j u64]] [add] [i [u64 '1']]]
+      [pending [[more bool]] [lt] [j n]]
+    ] [check_loop if more [check [p n i utc j]] [done [i]]]]
+    [check [[p ptr] [n u64] [i u64] [utc i64] [j u64]] [
+      [read [[start i64]] [call zn_read] [p j]]
+      [includes [[active bool]] [le] [start utc]]
+    ] [check_check if active [loop [p n j utc]] [done [i]]]]
+    [done [[i u64]] [] [return_done ret [i]]]
+  ]]
+  [fn zone_local [ptr ptr u64 u64 i64 i64] [u16 i64 i64] zone_local_contract [
+    [entry [[p ptr] [r ptr] [c u64] [n u64] [stop i64] [utc i64]] [
+      [table [[status u16]] [call zn_status] [p r c n stop [u64 '0'] [u64 '0']]]
+      [valid [[ok bool]] [eq] [status [u16 '0']]]
+    ] [check_entry if ok [window [p r n stop utc]] [error [status]]]]
+    [window [[p ptr] [r ptr] [n u64] [stop i64] [utc i64]] [
+      [lower [[first i64]] [call zn_read] [p [u64 '0']]]
+      [present [[inside bool]] [call zn_window] [first stop utc]]
+    ] [check_window if inside [locate [p r n utc]] [error [[u16 '1']]]]]
+    [locate [[p ptr] [r ptr] [n u64] [utc i64]] [
+      [find [[i u64]] [call zn_advance] [p n [u64 '0'] utc]]
+      [offset [[delta i64]] [call zn_read] [r i]]
+      [seconds [[t i128]] [cast i128] [utc]]
+      [difference [[z i128]] [cast i128] [delta]]
+      [adjust [[local i128]] [add] [t z]]
+      [minimum [[lo bool]] [le] [[i128 '-9223372036854775808'] local]]
+      [maximum [[hi bool]] [le] [local [i128 '9223372036854775807']]]
+      [fits [[good bool]] [and] [lo hi]]
+    ] [check_locate if good [done [local delta]] [error [[u16 '5']]]]]
+    [done [[local i128] [delta i64]] [
+      [narrow [[value i64]] [cast i64] [local]]
+    ] [return_done ret [[u16 '0'] value delta]]]
+    [error [[s u16]] [] [return_error ret [s [i64 '0'] [i64 '0']]]]
+  ]]
+  [fn zone_candidates [ptr ptr u64 u64 i64 i64] [u16 u64 i64 i64] zone_candidates_contract [
+    [entry [[p ptr] [r ptr] [c u64] [n u64] [stop i64] [local i64]] [
+      [table [[status u16]] [call zn_status] [p r c n stop [u64 '0'] [u64 '0']]]
+      [valid [[ok bool]] [eq] [status [u16 '0']]]
+      [seconds [[t i128]] [cast i128] [local]]
+      [upper [[limit i128]] [cast i128] [stop]]
+    ] [check_entry if ok [loop [p r n limit t [u64 '0'] [i64 '0'] [i64 '0']]] [error [status]]]]
+    [loop [[p ptr] [r ptr] [n u64] [upper i128] [t i128] [count u64] [first i64] [last i64]] [
+      [previous [[i u64]] [sub] [n [u64 '1']]]
+      [read [[start i64]] [call zn_read] [p i]]
+      [offset [[delta i64]] [call zn_read] [r i]]
+      [widen [[lower i128]] [cast i128] [start]]
+      [difference [[z i128]] [cast i128] [delta]]
+      [candidate [[utc i128]] [sub] [t z]]
+      [begun [[lo bool]] [le] [lower utc]]
+      [active [[hi bool]] [lt] [utc upper]]
+      [interval [[match bool]] [and] [lo hi]]
+    ] [check_loop if match [include [p r i lower t count last utc]] [step [p r i lower t count first last]]]]
+    [include [[p ptr] [r ptr] [i u64] [lower i128] [t i128] [count u64] [last i64] [utc i128]] [
+      [narrow [[value i64]] [cast i64] [utc]]
+      [empty [[initial bool]] [eq] [count [u64 '0']]]
+      [latest [[end i64]] [select] [initial value last]]
+      [increment [[next u64]] [add] [count [u64 '1']]]
+    ] [to_include go [step [p r i lower t next value end]]]]
+    [step [[p ptr] [r ptr] [i u64] [lower i128] [t i128] [count u64] [first i64] [last i64]] [
+      [pending [[more bool]] [lt] [[u64 '0'] i]]
+    ] [check_step if more [loop [p r i lower t count first last]] [done [count first last]]]]
+    [done [[count u64] [first i64] [last i64]] [] [return_done ret [[u16 '0'] count first last]]]
+    [error [[s u16]] [] [return_error ret [s [u64 '0'] [i64 '0'] [i64 '0']]]]
+  ]]
+  [fn zn_queries [ptr u64 i64 i64] [u16] zn_queries_contract [
+    [entry [[t ptr] [m u64] [first i64] [stop i64]] [] [to_entry go [loop [t m first stop [u64 '0'] first]]]]
+    [loop [[t ptr] [m u64] [first i64] [stop i64] [i u64] [prior i64]] [
+      [more [[pending bool]] [lt] [i m]]
+    ] [check_loop if pending [read [t m first stop i prior]] [done []]]]
+    [read [[t ptr] [m u64] [first i64] [stop i64] [i u64] [prior i64]] [
+      [time [[utc i64]] [call zn_read] [t i]]
+      [range [[inside bool]] [call zn_window] [first stop utc]]
+    ] [check_read if inside [check [t m first stop i prior utc]] [outside []]]]
+    [check [[t ptr] [m u64] [first i64] [stop i64] [i u64] [prior i64] [utc i64]] [
+      [order [[sorted bool]] [le] [prior utc]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [check_check if sorted [loop [t m first stop j utc]] [inversion []]]]
+    [outside [] [] [return_outside ret [[u16 '1']]]]
+    [inversion [] [] [return_inversion ret [[u16 '6']]]]
+    [done [] [] [return_done ret [[u16 '0']]]]
+  ]]
+  [fn zone_offsets [ptr ptr u64 u64 i64 ptr u64 ptr u64] [u16] zone_offsets_contract [
+    [entry [[p ptr] [r ptr] [c u64] [n u64] [stop i64] [t ptr] [m u64] [q ptr] [a u64]] [
+      [table [[status u16]] [call zn_status] [p r c n stop m a]]
+      [valid [[ok bool]] [eq] [status [u16 '0']]]
+    ] [check_entry if ok [queries [p r n stop t m q]] [error [status]]]]
+    [queries [[p ptr] [r ptr] [n u64] [stop i64] [t ptr] [m u64] [q ptr]] [
+      [start [[first i64]] [call zn_read] [p [u64 '0']]]
+      [verify [[result u16]] [call zn_queries] [t m first stop]]
+      [accept [[good bool]] [eq] [result [u16 '0']]]
+    ] [check_queries if good [loop [p r n t m q [u64 '0'] [u64 '0']]] [error [result]]]]
+    [loop [[p ptr] [r ptr] [n u64] [t ptr] [m u64] [q ptr] [i u64] [cursor u64]] [
+      [pending [[more bool]] [lt] [i m]]
+    ] [check_loop if more [step [p r n t m q i cursor]] [done []]]]
+    [step [[p ptr] [r ptr] [n u64] [t ptr] [m u64] [q ptr] [i u64] [cursor u64]] [
+      [query [[utc i64]] [call zn_read] [t i]]
+      [find [[index u64]] [call zn_advance] [p n cursor utc]]
+      [offset [[seconds i64]] [call zn_read] [r index]]
+      [dest [[addr ptr]] [call zn_cell] [q i]]
+      [write [] [store i64] [addr seconds]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_step go [loop [p r n t m q j index]]]]
+    [done [] [] [return_done ret [[u16 '0']]]]
+    [error [[s u16]] [] [return_error ret [s]]]
+  ]]
+])
