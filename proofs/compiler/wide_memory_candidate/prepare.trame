@@ -1,0 +1,110 @@
+!s2 (name WideMemoryReadbackPreparation decls [
+ [fn r_wmc_separate v [q:m d h separations first second depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [r_p_equal p first second] [[ret]]]
+  [if [not [both [r_xbc_int p d first] [r_xbc_int p d second]]] [[ret]]]
+  [let negative [r_p_apply2 p 'imp' [r_p_apply2 p 'eq' first second] [r_p_bool p -]]]
+  [let existing [r_me_memo_get q 2 d h negative 0]] [if [ne existing r_none] [[ret]]]
+  [r_me_diag_mark q 'wide.key-separation' d h first depth 2]
+  [let node [r_msc_different q d [r_p_list p] first second]]
+  [if [ne node r_none] [
+   [for i 0 [r_p_count p separations] [[if [eq [r_p_index p [r_p_at p separations i]] node] [[ret]]]]]
+   [r_p_push p separations [r_p_number p node]]
+  ]]
+  [ret]
+ ]]
+ [fn r_wmc_read_spine v [q:m d h facts separations map key depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [r_me_diag_mark q 'wide.read-spine' d h map depth 2]
+  [if [r_p_form p map 'put' 4] [
+   [let stored [r_p_at p map 2]]
+   [if [r_p_equal p stored key] [[ret]]]
+   [r_wmc_separate q d h separations stored key [add depth 1]]
+   [r_wmc_read_spine q d h facts separations [r_p_at p map 1] key [add depth 1]] [ret]
+  ]]
+  [if [r_p_form p map 'ite' 4] [
+   [let guard [r_p_at p map 1]]
+   [let positive [r_me_known q d h facts guard [add depth 1]]]
+   [if [ne positive r_none] [[r_wmc_read_spine q d h facts separations [r_p_at p map 2] key [add depth 1]] [ret]]]
+   [let negative [r_me_refute q d h facts guard [add depth 1]]]
+   [if [ne negative r_none] [[r_wmc_read_spine q d h facts separations [r_p_at p map 3] key [add depth 1]] [ret]]]
+   [r_wmc_read_spine q d h facts separations [r_p_at p map 2] key [add depth 1]]
+   [r_wmc_read_spine q d h facts separations [r_p_at p map 3] key [add depth 1]] [ret]
+  ]]
+  [if [r_p_form p map 'get' 3] [
+   [let tuple [r_p_at p map 1]]
+   [if [eq [r_p_kind p tuple] r_list] [
+    [if [gt [r_p_count p tuple] 1] [
+     [if [r_p_scalar p [r_p_at p tuple 0] 'tuple'] [
+      [let at [r_sel_unsigned q [r_p_at p map 2]]]
+      [r_need [getm p 0] [lt [add at 1] [r_p_count p tuple]] r_invalid 0 at 'wide memory preparation projection escapes tuple']
+      [r_wmc_read_spine q d h facts separations [r_p_at p tuple [add at 1]] key [add depth 1]]
+     ]]
+    ]]
+   ]]
+  ]] [ret]
+ ]]
+ [fn r_wmc_prepare v [q:m d h facts separations term depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [if [ne [r_p_kind p term] r_list] [[ret]]]
+  [if [either [r_p_form p term 'all' 3] [r_p_form p term 'some' 3]] [[ret]]]
+  [if [r_p_form p term 'get' 3] [
+   [let tuple [r_p_at p term 1]]
+   [if [eq [r_p_kind p tuple] r_list] [
+    [if [gt [r_p_count p tuple] 1] [
+     [if [r_p_scalar p [r_p_at p tuple 0] 'tuple'] [
+      [let at [r_sel_unsigned q [r_p_at p term 2]]]
+      [r_need [getm p 0] [lt [add at 1] [r_p_count p tuple]] r_invalid 0 at 'wide memory preparation observation escapes tuple']
+      [r_wmc_prepare q d h facts separations [r_p_at p tuple [add at 1]] [add depth 1]] [ret]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p term 'ite' 4] [
+   [let guard [r_p_at p term 1]] [r_wmc_prepare q d h facts separations guard [add depth 1]]
+   [let positive [r_me_known q d h facts guard [add depth 1]]]
+   [if [ne positive r_none] [[r_wmc_prepare q d h facts separations [r_p_at p term 2] [add depth 1]] [ret]]]
+   [let negative [r_me_refute q d h facts guard [add depth 1]]]
+   [if [ne negative r_none] [[r_wmc_prepare q d h facts separations [r_p_at p term 3] [add depth 1]] [ret]]]
+  ]]
+  [if [r_p_form p term 'read' 3] [
+   [r_wmc_read_spine q d h facts separations [r_p_at p term 1] [r_p_at p term 2] [add depth 1]]
+  ]]
+  [for i 1 [r_p_count p term] [
+   [r_wmc_prepare q d h facts separations [r_p_at p term i] [add depth 1]]
+  ]] [ret]
+ ]]
+ [fn r_wmc_separation_seed v [q:m d h node depth] [
+  [r_sel_depth q depth] [let p [getm q 0]]
+  [let row [r_p_at p [get64 [getm q 1] 0] node]] [let claim [r_p_at p row 3]]
+  [r_need [getm p 0] [both [r_p_equal p [r_p_at p claim 0] d] [r_p_equal p [r_p_at p claim 1] h]] r_internal 0 node 'wide transported separation differs from its exact requested context']
+  [let b [r_p_at p claim 2]]
+  [if [r_p_form p b 'and' 3] [
+   [for side 1 3 [
+    [let child [r_sel_emit q [select [eq side 1] 'andL' 'andR'] [r_cg_reference p node] [r_p_list p] d h [r_p_at p b side]]]
+    [r_wmc_separation_seed q d h child [add depth 1]]
+   ]] [ret]
+  ]]
+  [r_need [getm p 0] [r_p_form p b 'imp' 3] r_internal 0 node 'wide transported separation is not a negative equality']
+  [r_need [getm p 0] [both [r_p_form p [r_p_at p b 1] 'eq' 3] [r_p_truth p [r_p_at p b 2] -]] r_internal 0 node 'wide transported separation has an unexpected leaf']
+  [r_me_diag_mark q 'wide.separation-leaf' d h b depth 2]
+  [r_me_memo_put q 2 d h b 0 node] [ret]
+ ]]
+ [fn r_wmc_separation_facts v [q:m d h separations] [
+  [let p [getm q 0]] [let count [r_p_count p separations]]
+  [if [eq count 0] [[ret]]]
+  [r_me_diag_mark q 'wide.separations-close' d h 0 0 2]
+  [let node [r_wmc_conjoin_proofs q d [r_p_list p] separations 0 count 0]]
+  [set node [r_msc_weaken q d h node]]
+  [r_wmc_separation_seed q d h node 0] [ret]
+ ]]
+ [fn r_wmc_prove u64 [q:m d h b] [
+  [let p [getm q 0]] [let facts [r_me_facts q d h]] [let separations [r_p_list p]]
+  [r_wmc_prepare q d h facts separations b 0]
+  [r_wmc_separation_facts q d h separations]
+  [let result [r_wmc_search q d h facts b 0]]
+  [r_me_diag_mark q 'prove.require-result' d h b 0 3]
+  [r_need [getm [getm q 0] 0] [ne result r_none] r_unsupported 0 0 'memory event goal is unresolved by explicit construction; no partial package']
+  [return result]
+ ]]
+])
