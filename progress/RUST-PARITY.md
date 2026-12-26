@@ -372,7 +372,10 @@ two to four input words, and a single-buffer guarded store to original
 UM-S inputs and complete target
 packages. On an exact dependency match the driver can skip
 discovery but still reconstructs obligations and rechecks the proof and
-product. It never reuses a verdict. Opt-in [arithmetic check removal](../proofs/systems/README.md#checked-arithmetic-elision)
+product. After a [source edit](../proofs/systems/README.md#proof-search-after-a-source-edit)
+it can rebind an unchanged derivation body or replace isolated literal
+bounds in a small proof. The new obligations, proof and product still
+require full checks. It never reuses a verdict. Opt-in [arithmetic check removal](../proofs/systems/README.md#checked-arithmetic-elision)
 requires the original all-input proof and a separate transfer proof bound
 to both Windows packages. These are not general ownership or
 compiler-correctness proofs. Formal acceptance and the simultaneous
