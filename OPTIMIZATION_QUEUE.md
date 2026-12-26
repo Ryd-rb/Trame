@@ -2,10 +2,6 @@
 
 [Retained work](OPTIMIZATIONS.md) · In priority order. Benefits are hypotheses until measured. Keep exact replay, independent checks and refusal behavior; record results in Git, not here.
 
-## In progress
-
-- **Bootstrap symbol buckets** — Size [`host_NAMES`](bootstrap/host/start.trame) to the input instead of reserving 1 MiB unconditionally. Check collision chains, duplicate names, malformed inputs and deterministic bootstrap replay.
-
 ## After Windows x64 integration
 
 Recheck against the integrated emitter before claiming these. Do not duplicate the active verification work.
