@@ -1,0 +1,86 @@
+!s2 (name PCStepDriver decls [
+ [const ps_tools 'proofs/compiler/pc_step_obligations/tools.trc']
+ [const ps_guide 'proofs/compiler/pc_step_obligations/INTERFACE.md']
+ [fn ps_dependencies m [c:m root:m] [
+  [let inherited [hp_dependencies c root]] [let path [r_path_join c root ps_tools]] [let raw [r_file_read c path 4194304]] [drop path]
+  [let p [r_parse_record c raw 0]] [let groups [r_field p [r_root p] 'groups']] [let seen [r_map c 512]] [let out [r_buffer c 2048 4194304]]
+  [ss_text c out '!1 (format trame.pc-step-sources/1 inherited '] [ss_text c out [ss_pin c inherited]] [ss_text c out ' modules [']
+  [hp_dependency_file c out root ps_tools seen] [let group [r_node_get p groups 32]]
+  [while [ne group 0] [
+   [r_arity p group 3] [let paths [r_child p group 2]] [r_list_node p paths] [let item [r_node_get p paths 32]]
+   [while [ne item 0] [[hp_dependency_file c out root [r_text p item] seen] [set item [r_node_get p item 56]]]]
+   [set group [r_node_get p group 56]]
+  ]]
+  [hp_dependency_file c out root ps_guide seen] [ss_text c out '])'] [r_parser_drop p] [drop raw] [drop inherited]
+  [let keys [getm seen 1]] [for i 0 [len keys] [[drop [getm keys i]]]] [r_map_drop seen] [return [r_buffer_finish c out]]
+ ]]
+ [fn ps_compare_directory v [c:m a:m directory:m] [
+  [let names [os_list directory 128]] [ss_need c [both [ne names nil] [eq [len names] [r_refvec_len a]]] 'PC step directory not exact closed artifact set']
+  [for i 0 [r_refvec_len a] [
+   [let row [r_refvec_get c a i]] [let path [r_path_join c directory [getm row 1]]] [let actual [r_file_read c path 67108864]]
+   [r_compare_bytes c [getm row 2] actual [getm row 0]] [drop actual] [drop path]
+  ]] [ret]
+ ]]
+ [fn ps_read_p126 m [c:m frozen:m code:m root:m directory:m] [
+  [let expected [hp_dependencies c root]] [let path [r_path_join c directory 'dependencies.trc']] [let supplied [r_file_read c path 4194304]] [drop path]
+  [r_compare_bytes c expected supplied 'P126 exact original dependency record'] [drop supplied]
+  [set path [r_path_join c directory 'generator.bin']] [let snapshot [r_file_read c path 33554432]] [drop path]
+  [let a [hp_bundle c frozen code expected snapshot]] [ps_compare_directory c a directory] [return a]
+ ]]
+ [fn ps_common m [c:m a:m past] [
+  [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 [']
+  [for i 0 past [[if [ne i 0] [[ss_space c out]]] [let row [r_refvec_get c a i]] [ss_problem_row c out [getm row 0] [getm row 2]]]]
+  [return [r_buffer_finish c out]]
+ ]]
+ [fn ps_bundle m [c:m frozen:m code:m inherited:m deps:m tool:m] [
+  [let model [hp_model c frozen code]] [let a [r_refvec c 128 128]]
+  [for i 0 [r_refvec_len inherited] [
+   [let row [r_refvec_get c inherited i]] [ss_art c a [r_concat c 'p126-' [getm row 0]] [r_concat c 'p126-' [getm row 1]] [getm row 2]]
+  ]]
+  [ss_art c a 'dependencies' 'dependencies.trc' deps] [ss_art c a 'generator' 'generator.bin' tool]
+  [let count [get64 [getm model 6] 0]] [let chunks [div [add count 4095] 4096]]
+  [for chunk 0 chunks [
+   [let role [ss_id c 'step-cells-' chunk]] [let first [mul chunk 4096]] [let past [r_min count [add first 4096]]]
+   [ss_art c a role [r_concat c role '.trc'] [ps_cells c model first past]]
+  ]]
+  [let link [r_buffer c 2048 4194304]] [ss_text c link '!1 (format trame.pc-step-link/1 inherited [']
+  [for i 0 [r_refvec_len inherited] [
+   [if [ne i 0] [[ss_space c link]]] [let row [r_refvec_get c a i]] [ss_problem_row c link [getm row 0] [getm row 2]]
+  ]]
+  [ss_text c link '] projections [[2 4 6 8 10 12 14 16] [3 5 7 9 11 13 15 17]] root-order ['] [for mode 0 ps_count [[if [ne mode 0] [[ss_space c link]]] [r_atom c link [ps_id mode]]]]
+  [ss_text c link '] site-bound '] [ss_num c link count] [ss_text c link ' status open unproved [p126-s4 p126-s5 h1-h2-cell-instantiation local-to-history-substitution full-history-induction physical-state-and-event-encoding observation caller validity charge progress])']
+  [ss_art c a 'step-link' 'step-link.trc' [r_buffer_finish c link]] [let roles_index [r_refvec_len a]] [ss_art c a 'step-roles' 'step-roles.trc' nil]
+  [let goals_index [r_refvec_len a]]
+  [for mode 0 ps_count [
+   [let sequence [ps_sequent c model mode]] [let p [r_parse_document c sequence 0 '' -]] [r_arity p [r_root p] 3]
+   [r_compare_bytes c sequence [hi_bytes c p [r_root p]] 'canonical bounded PC step sequent'] [r_parser_drop p]
+   [let role [ss_id c 'goals-' mode]] [let out [r_buffer c 2048 4194304]] [ss_text c out '!1 ['] [ss_text c out [hc_root c [ps_id mode] sequence]] [ss_text c out ']']
+   [ss_art c a role [r_concat c role '.trc'] [r_buffer_finish c out]] [set role [ss_id c 'problem-' mode]] [ss_art c a role [r_concat c role '.trc'] nil]
+  ]]
+  [let roles [r_buffer c 2048 4194304]] [ss_text c roles '!1 (format trame.pc-step-roles/1 roles [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c roles]]] [let row [r_refvec_get c a i]] [ss_text c roles '['] [r_atom c roles [getm row 0]] [ss_space c roles] [r_atom c roles [getm row 1]] [ss_text c roles ']']]]
+  [ss_text c roles '])'] [putm [r_refvec_get c a roles_index] 2 [r_buffer_finish c roles]]
+  [let common [ps_common c a goals_index]]
+  [for mode 0 ps_count [
+   [let out [r_buffer c 2048 4194304]] [ss_text c out common] [ss_space c out] [let goal_index [add goals_index [mul mode 2]]]
+   [ss_problem_row c out 'goals' [getm [r_refvec_get c a goal_index] 2]] [ss_text c out ']'] [putm [r_refvec_get c a [add goal_index 1]] 2 [r_buffer_finish c out]]
+  ]] [drop common]
+  [let manifest [r_buffer c 2048 4194304]] [ss_text c manifest '!1 (artifacts [']
+  [for i 0 [r_refvec_len a] [[if [ne i 0] [[ss_space c manifest]]] [let row [r_refvec_get c a i]] [ss_text c manifest '['] [r_atom c manifest [getm row 0]] [ss_space c manifest] [ss_text c manifest [ss_pin c [getm row 2]]] [ss_text c manifest ']']]]
+  [ss_text c manifest '] format trame.pc-step-bundle/1 status open)'] [ss_art c a 'manifest' 'manifest.trc' [r_buffer_finish c manifest]] [hp_validate_artifacts c a] [return a]
+ ]]
+ [fn ps_cli v [c:m] [
+  [if [both [eq [os_argc] 3] [r_bytes_equal [os_arg 1] 'dependencies']] [[let bytes [ps_dependencies c '']] [r_file_write c [os_arg 2] bytes] [drop bytes] [ret]]]
+  [ss_need c [eq [os_argc] 7] 'usage: pc_step_obligations generate|compare compiler.trc CODE DEPS P126_DIRECTORY DIRECTORY']
+  [let generate [r_bytes_equal [os_arg 1] 'generate']] [ss_need c [either generate [r_bytes_equal [os_arg 1] 'compare']] 'unknown PC step command']
+  [let frozen [r_read_frozen c [os_arg 2]]] [let pin [r_sha256_hex c [getm frozen 2]]] [ss_need c [r_bytes_equal pin ss_manifest_pin] 'compiler manifest not frozen original']
+  [let root [r_path_parent c [os_arg 2]]] [let expected [ps_dependencies c root]] [let deps [r_file_read c [os_arg 4] 4194304]] [r_compare_bytes c expected deps 'exact PC step dependency closure'] [drop expected]
+  [let code [r_file_read c [os_arg 3] 4194304]] [let inherited [ps_read_p126 c frozen code root [os_arg 5]]]
+  [let tool [r_file_read c [os_arg 0] 33554432]] [let a [ps_bundle c frozen code inherited deps tool]] [let directory [os_arg 6]]
+  [if generate [
+   [r_fresh_directory c directory]
+   [for i 0 [r_refvec_len a] [[let row [r_refvec_get c a i]] [let path [r_path_join c directory [getm row 1]]] [r_file_write c path [getm row 2]] [drop path]]]
+  ] [[ps_compare_directory c a directory]]]
+  [r_write_text c 1 '!1 (format trame.pc-step-result/1 status open)'] [ss_need c [eq [os_flush 1] 0] 'flush failed'] [ret]
+ ]]
+])
