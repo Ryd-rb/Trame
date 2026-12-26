@@ -4,10 +4,6 @@
 
 ## In progress
 
-- **UM-S stack retirement** — Index frame-owned allocations so [`r_s_finish_task`](bootstrap/recovery/trame/systems_frames.trame) need not visit unrelated objects. Preserve retirement order, escape checks, effects and early frees.
-
-## Ready
-
 - **Bootstrap symbol buckets** — Size [`host_NAMES`](bootstrap/host/start.trame) to the input instead of reserving 1 MiB unconditionally. Check collision chains, duplicate names, malformed inputs and deterministic bootstrap replay.
 
 ## After Windows x64 integration
