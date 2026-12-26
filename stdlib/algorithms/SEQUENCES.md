@@ -22,6 +22,8 @@ All refusals return zero/false payloads **before access**, including on identica
 
 All three need O(n) work and constant auxiliary space besides the output.
 
+For a maximum edit cost and a compact working row, see [thresholded edit distance](BAND.md).
+
 ## Pairwise comparisons
 
 Each takes `(p,n,b,m,q,d,limit) → (s,answer)`. Supply min(n,m) uninitialized read/write words in q; the used scratch prefix is unspecified afterwards. The **cell budget** limit must cover n×m; check the product in u128 without wrap. The budget counts positions in the comparison grid, not CPU cycles, elapsed time or interpreter steps. When either sequence is empty no memory is needed, even for the nonempty input.
