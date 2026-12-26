@@ -26,7 +26,7 @@ refs table belong to the caller. The typed program lifetime remains the caller's
 responsibility. The standalone command runs in one bounded process.
 
 The manifest is fixed to SHA256
-`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`.
+`d2ee4b6c172ed333afaa41e7fc5d9e0fd550749c73cbf964fdca4fcc646ce487`.
 `r_read_frozen` checks every original compiler part against that pinned manifest,
 rejects aliases and invalid boundaries, resolves imports and type-checks every
 instruction, including eager operands and cold code. This is structural typing,
@@ -234,11 +234,13 @@ four outputs against the same frozen repository in a fresh directory, following
 the commands above. Prior outputs and proof results do not transfer to changed
 identities.
 
-## Current installation (P237)
+## P237 installation metadata refresh
 
-The installed compiler pin above identifies 33,242 bytes and 250 ordered parts
-totaling 3,290,127 source bytes; all part hashes match. The original host manifest
-is now 42,803 bytes and remains dynamically hashed under the existing dep-21
+At P237, compiler.trc had SHA256
+`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`,
+33,242 bytes and 250 ordered parts totaling 3,290,127 source bytes; all part
+hashes matched. The original host manifest was then 42,803 bytes, dynamically
+hashed under the existing dep-21
 role. No formula, eligibility, first-occurrence order, class/cast coverage,
 unsupported-site record, premise, cap, ABI or open bridge changes. These are
 byte identities, not new build, control, proof or execution results.
@@ -246,3 +248,15 @@ byte identities, not new build, control, proof or execution results.
 Rebuild/admit and regenerate all four outputs using the commands above with a
 fresh program-specific source-packet pin and output directory. P29/P194/P219
 observations and prior outputs/results remain scoped to their original inputs.
+
+## Current installation (P252)
+
+The installed compiler pin above identifies 33,242 bytes and 250 ordered parts
+totaling 3,335,868 source bytes; all part hashes match. The original host manifest
+is 42,843 bytes and remains dynamically hashed under dep-21. This metadata-only
+refresh leaves low-mask semantics, all class/cast and unsupported-site coverage,
+first-occurrence order, formulas, premises, eligibility, caps and open bridges
+unchanged. Byte-identity checks are not new build, control, proof or execution
+results. Rebuild/admit and regenerate all four outputs as above with a fresh
+source-packet pin and output directory; earlier disclosures/results remain
+scoped to their historical inputs.

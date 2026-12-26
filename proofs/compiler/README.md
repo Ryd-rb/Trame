@@ -9,8 +9,9 @@ executable sources. Root counts are static statements, not coverage counts.
 ## Current integration bindings
 
 These 48 static problem/derivation pairs are metadata-refreshed for integration
-base `c3779dfdde8bac38ef7cd89cde3a167e1ae00200`. The earlier refresh for
-`1c4aebb29ced3bb00a447dc2ee8ceb2a85031873` and reseal for base
+base `f4f25c8e44304ed4521fa5394ca0b7bdedd0f7c0`. The earlier refreshes for
+`c3779dfdde8bac38ef7cd89cde3a167e1ae00200` and
+`1c4aebb29ced3bb00a447dc2ee8ceb2a85031873`, and reseal for base
 `0508d56fd09ea6967264a962400439b776f1d810` with selected first-slice merge
 `fd157706c8066fa67481db6b161ee1f0fc7bae74` remain historical.
 This is NOT a fresh execution, checker replay or release outcome. Original
@@ -23,8 +24,8 @@ Current exact disk identities (SHA-256):
 
 | Role/path | Bytes | SHA-256 |
 |---|---:|---|
-| `checker-manifest`: `bootstrap/host/tools.trc` | 42803 | `c7e5862785fce1e948abd6baf87cb6a789debe4dab174f21117fc55b0c42a34a` |
-| `compiler-sources`: `compiler.trc` | 33242 | `88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18` |
+| `checker-manifest`: `bootstrap/host/tools.trc` | 42843 | `24fd070b11b88f2f684dc3b603ef2aaf987f5b94867d47b8ff17945f86c57f42` |
+| `compiler-sources`: `compiler.trc` | 33242 | `d2ee4b6c172ed333afaa41e7fc5d9e0fd550749c73cbf964fdca4fcc646ce487` |
 | `encoder`: `progress/provisional/self-host/encoder-01/work/encoder.trame` | 11334 | `138b3c33953a5248f78f72c7f522c4f274e76cae563cb94bf9fe79a10f5eeb25` |
 | `scanner`: `stdlib/bytes/scan.trame` | 3850 | `025f6d092519a449b96f4b6b85c26ca58e8158ce750827752f6f58b945423972` |
 
@@ -37,9 +38,9 @@ problem Artifact to the exact new problem byte count/hash. Original transport
 and trailing-LF conventions remain in place.
 
 Decimal-loop additionally binds the refreshed scanner preguard problem
-(1679 bytes, `123c61116a59a210f6cbd68d3a32106408859e48aa587cdd2dbcf70ffa368d3d`)
+(1679 bytes, `031231c83226710c809dc2c758635b49f54470a2f523aceb6d52311060301315`)
 and derivation
-(1558 bytes, `02743ea4aea98958d790332730b20ac3084b8425490b230fbeaaee137d2c8406`).
+(1558 bytes, `bd5e8dcb7cb290445712fa333c3d3fc3f8f560d21f24896ed29a537e89c82f6a`).
 Its preguard goal bytes are unchanged. These references remain explicit linked
 input identities, NOT a kernel import or a discharged decimal-loop hypothesis.
 

@@ -12,14 +12,18 @@ The generator has no fixed compiler-manifest SHA256 or full-compiler census.
 It checks the two selected modules against the manifest supplied by the current
 source root and retains the actual manifest and listed dependency bytes.
 
-The P238 static byte audit found current `compiler.trc` is 33242 bytes, SHA256
-`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`.
+The P253 static byte audit found current `compiler.trc` is 33242 bytes, SHA256
+`d2ee4b6c172ed333afaa41e7fc5d9e0fd550749c73cbf964fdca4fcc646ce487`.
 All 250 listed positive-length parts match their listed SHA256 digests and
-total 3,290,127 bytes. The two selected modules still match the identities in
+total 3,335,868 bytes. The two selected modules still match the identities in
 the historical P193 table below. This is a byte-identity audit only, not a
 new structural match, typed census, control run, build, proof or semantic result.
 No fixed pin or other memory code is changed; regenerate bindings against the
 current compiler and dependency bytes before independent owner validation.
+
+The P238 byte audit used manifest SHA256
+`88d0bf88f7d8abefd6af469ab0a6b22aeb84bb7d7d8e13be493b437dd1381f18`
+and 3,290,127 source bytes; that identity and any results remain historical.
 
 The P220 byte audit used manifest SHA256
 `7bd298c8aa8db62cbf556b53e48826bdd7ae3f4b8ff0d9bbe5241383db84adf7`
