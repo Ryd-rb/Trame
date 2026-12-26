@@ -13,7 +13,7 @@ The implementations are compact UM-S source files. A caller supplies typed input
 | [Text-safe bytes](binary/ARMOUR.md) | Strict hexadecimal, padded and unpadded Base64 and Base64url, ASCII classes, case and trimming | [hex](binary/hex.trame), [Base64](binary/base64.trame), [ASCII](text/ascii.trame) |
 | [Byte glob](bytes/GLOB.md) | Validated wildcard and class matching, slash policy, literal quoting, explicit work budget | [glob](bytes/glob.trame) |
 | [Literal patterns and fields](bytes/PATTERN.md) | Linear matching with an explicit overlap policy, forward/reverse fields, borrowed words and lines | [pattern](bytes/pattern.trame), [cursors](bytes/fields.trame) |
-| [URI references](identifiers/URI.md) | Borrowed components, checked authorities, port conversion and query fields | [URI](identifiers/uri.trame) |
+| [URI references](identifiers/URI.md) | Borrowed components, checked authorities, port conversion, query fields and reference resolution | [URI](identifiers/uri.trame), [resolve](identifiers/resolve.trame) |
 | [Address values](identifiers/ADDRESS.md) | Strict IPv4 and IPv6, compressed and mapped text, network ranges and common prefixes | [IPv4](identifiers/ipv4.trame), [IPv6](identifiers/ipv6.trame), [prefixes](identifiers/network.trame) |
 | [Identifiers and URI bytes](identifiers/README.md) | UUID text and layout, strict byte escapes and optional plus policy | [UUID](identifiers/uuid.trame), [percent](identifiers/percent.trame) |
 | [INI configuration](records/INI.md) | Borrowed fields, full syntax check and first, last or unique value lookup | [INI](records/ini.trame) |
