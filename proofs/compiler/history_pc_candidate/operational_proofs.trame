@@ -1,0 +1,297 @@
+!s2 (name HistoryPCOperationalProofs decls [
+ [fn r_hpc_mark v [p:m nodes diagnostic:m stage depth] [
+  [let serial [get64 diagnostic 8]] [let at [add 16 [mul [rem serial 8] 40]]]
+  [put64 diagnostic at stage] [put64 diagnostic [add at 8] [r_p_count p nodes]]
+  [put64 diagnostic [add at 16] [get64 [getm [getm p 1] 1] 16]]
+  [put64 diagnostic [add at 24] [sub 100000000 [get64 [getm p 2] 0]]]
+  [put64 diagnostic [add at 32] depth] [put64 diagnostic 8 [add serial 1]] [ret]
+ ]]
+ [fn r_hpc_known u64 [p:m nodes ctx pool wanted depth] [
+  [if [gt depth 16] [[return r_none]]]
+  [let direct [r_se_find p nodes pool wanted]] [if [ne direct r_none] [[return direct]]]
+  [if [r_p_form p wanted 'and' 3] [
+   [let a [r_hpc_known p nodes ctx pool [r_p_at p wanted 1] [add depth 1]]]
+   [if [eq a r_none] [[return r_none]]]
+   [let b [r_hpc_known p nodes ctx pool [r_p_at p wanted 2] [add depth 1]]]
+   [if [ne b r_none] [[return [r_rc_and p nodes ctx a b]]]] [return r_none]
+  ]]
+  [if [r_p_form p wanted 'eq' 3] [
+   [let a [r_p_at p wanted 1]] [let b [r_p_at p wanted 2]]
+   [if [r_p_equal p a b] [[return [r_hpc_refl p nodes ctx a]]]]
+   [let inverse [r_se_find p nodes pool [r_hpc_eq p b a]]]
+   [if [ne inverse r_none] [[return [r_se_sym p nodes ctx inverse]]]]
+  ]]
+  [for k 0 [r_p_count p pool] [
+   [let equality [r_p_index p [r_p_at p pool k]]] [let b [r_rc_b p nodes equality]]
+   [if [r_p_form p b 'eq' 3] [
+    [for side 1 3 [
+     [let target [r_p_at p b side]] [let source [r_p_at p b [sub 3 side]]]
+     [let predicate [r_rc_v p 0]] [let before source] [let matches [r_p_equal p target wanted]]
+     [if [r_p_form p wanted 'imp' 3] [
+      [if [r_p_equal p [r_p_at p wanted 2] [r_p_bool p -]] [
+       [set matches [r_p_equal p target [r_p_at p wanted 1]]]
+       [if matches [
+        [set before [r_p_apply2 p 'imp' source [r_p_bool p -]]]
+        [set predicate [r_p_apply2 p 'imp' [r_rc_v p 0] [r_p_bool p -]]]
+       ]]
+      ]]
+     ]]
+     [if matches [
+      [let premise [r_se_find p nodes pool before]]
+      [if [ne premise r_none] [
+       [let oriented equality] [if [eq side 1] [[set oriented [r_se_sym p nodes ctx equality]]]]
+       [return [r_hpc_subst p nodes ctx oriented premise predicate wanted]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_hpc_activate v [p:m nodes ctx pool theorem witness diagnostic:m] [
+  [let quantified [r_rc_b p nodes theorem]]
+  [let body [r_rc_open p [r_p_at p quantified 2] witness 0 0]]
+  [if [ne [r_se_find p nodes pool body] r_none] [[ret]]]
+  [if [r_p_form p body 'imp' 3] [
+   [let consequence [r_p_at p body 2]]
+   [if [ne [r_se_find p nodes pool consequence] r_none] [[ret]]]
+   [let premise [r_hpc_available p nodes ctx pool [r_p_at p body 1] diagnostic]]
+   [if [eq premise r_none] [[ret]]]
+   [let opened [r_rc_emit p nodes ctx 'allE' [r_cg_reference p theorem] [r_cg_list1 p witness] body]]
+   [r_se_add p nodes ctx pool [r_rc_apply p nodes ctx opened premise] 0] [ret]
+  ]]
+  [r_se_add p nodes ctx pool [r_rc_emit p nodes ctx 'allE' [r_cg_reference p theorem] [r_cg_list1 p witness] body] 0] [ret]
+ ]]
+ [fn r_hpc_forward u64 [p:m nodes ctx diagnostic:m depth] [
+  [r_hpc_mark p nodes diagnostic 30 depth]
+  [let pool [r_p_list p]] [let hypotheses [r_p_at p ctx 1]]
+  [for k 0 [r_p_count p hypotheses] [[r_se_add p nodes ctx pool [r_rc_hyp p nodes ctx k] 0]]]
+  [let size [r_p_count p [r_p_at p ctx 0]]] [let time [r_hpc_nat p '0']]
+  [if [ge size 30] [[set time [r_rc_v p [sub size 30]]]]]
+  [let source [r_p_apply2 p 'read' [r_rc_v p [sub size 20]] time]]
+  [let pc [r_p_apply2 p 'get' source [r_p_number p 0]]]
+  [for round 0 4 [
+   [r_hpc_mark p nodes diagnostic [add 31 round] depth]
+   [let count [r_p_count p pool]]
+   [for k 0 count [
+    [let i [r_p_index p [r_p_at p pool k]]] [let b [r_rc_b p nodes i]]
+    [if [r_p_form p b 'all' 3] [
+     [if [r_p_equal p [r_p_at p b 1] [r_p_text p 'Nat']] [
+      [let witness time]
+      [if [r_p_equal p b [r_p_at p hypotheses 2]] [[set witness pc]]]
+      [if [ge size 31] [
+       [if [not [r_p_equal p b [r_p_at p hypotheses 2]]] [
+        [let global -]
+        [for h 3 8 [[if [r_p_equal p b [r_p_at p hypotheses h]] [[set global +]]]]]
+        [if [not global] [[set witness [r_rc_v p 0]]]]
+       ]]
+      ]]
+      [r_hpc_activate p nodes ctx pool i witness diagnostic]
+     ]]
+    ]]
+    [if [r_p_form p b 'imp' 3] [
+     [if [eq [r_se_find p nodes pool [r_p_at p b 2]] r_none] [
+      [let premise [r_hpc_known p nodes ctx pool [r_p_at p b 1] 0]]
+      [if [ne premise r_none] [[r_se_add p nodes ctx pool [r_rc_apply p nodes ctx i premise] 0]]]
+     ]]
+    ]]
+   ]]
+   [if [eq count [r_p_count p pool]] [[break]]]
+  ]]
+  [return pool]
+ ]]
+ [fn r_hpc_normal u64 [p:m nodes ctx pool term diagnostic:m depth] [
+  [r_hpc_mark p nodes diagnostic 44 depth]
+  [r_need [getm p 0] [le depth 48] r_unsupported 0 depth 'history-pc/normal: normalization depth exhausted']
+  [let proof [r_hpc_refl p nodes ctx term]] [let current term]
+  [for rewrite 0 16 [
+   [let step r_none]
+   [for k 0 [r_p_count p pool] [
+    [let i [r_p_index p [r_p_at p pool k]]] [let b [r_rc_b p nodes i]]
+    [if [r_p_form p b 'eq' 3] [
+     [if [both [r_p_equal p current [r_p_at p b 1]] [not [r_p_equal p current [r_p_at p b 2]]]] [[set step i] [break]]]
+    ]]
+   ]]
+   [if [eq step r_none] [[break]]]
+   [set proof [r_se_trans p nodes ctx proof step]] [set current [r_p_at p [r_rc_b p nodes step] 2]]
+  ]]
+  [if [r_p_form p current 'ite' 4] [
+   [let guard [r_p_at p current 1]] [let premise [r_hpc_known p nodes ctx pool guard 0]] [let side 2]
+   [if [eq premise r_none] [[set side 3] [set premise [r_hpc_known p nodes ctx pool [r_p_apply2 p 'imp' guard [r_p_bool p -]] 0]]]]
+   [if [eq premise r_none] [[return proof]]]
+   [let value [r_p_at p current side]]
+   [let branch [r_rc_unary p nodes ctx 'branch' premise [r_hpc_eq p current value]]]
+   [set proof [r_se_trans p nodes ctx proof branch]]
+   [return [r_se_trans p nodes ctx proof [r_hpc_normal p nodes ctx pool value diagnostic [add depth 1]]]]
+  ]]
+  [if [eq [r_p_kind p current] r_list] [
+   [if [gt [r_p_count p current] 0] [
+    [let tag [r_p_string p [r_p_at p current 0]]]
+    [if [not [r_p_one_of tag 'v z n word all some']] [
+     [for k 1 [r_p_count p current] [
+      [let child [r_p_at p current k]]
+      [if [eq [r_p_kind p child] r_list] [
+       [let changed [r_hpc_normal p nodes ctx pool child diagnostic [add depth 1]]]
+       [if [not [r_p_equal p [r_p_at p [r_rc_b p nodes changed] 1] [r_p_at p [r_rc_b p nodes changed] 2]]] [
+        [set proof [r_se_congruent p nodes ctx term proof changed k]]
+        [set current [r_p_at p [r_rc_b p nodes proof] 2]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p current 'get' 3] [
+   [let tuple [r_p_at p current 1]]
+   [if [r_p_form p tuple 'tuple' [r_p_count p tuple]] [
+    [let value [r_p_at p tuple [add [r_p_index p [r_p_at p current 2]] 1]]]
+    [let projected [r_rc_emit p nodes ctx 'proj' [r_p_list p] [r_p_list p] [r_hpc_eq p current value]]]
+    [return [r_se_trans p nodes ctx proof projected]]
+   ]]
+  ]]
+  [if [not [r_p_equal p term current]] [
+   [return [r_se_trans p nodes ctx proof [r_hpc_normal p nodes ctx pool current diagnostic [add depth 1]]]]
+  ]]
+  [return proof]
+ ]]
+ [fn r_hpc_available u64 [p:m nodes ctx pool wanted diagnostic:m] [
+  [let direct [r_hpc_known p nodes ctx pool wanted 0]] [if [ne direct r_none] [[return direct]]]
+  [if [not [either [r_p_form p wanted 'lt' 3] [r_p_form p wanted 'le' 3]]] [[return r_none]]]
+  [let equality [r_hpc_normal p nodes ctx pool wanted diagnostic 0]]
+  [let normalized [r_p_at p [r_rc_b p nodes equality] 2]]
+  [for k 0 [r_p_count p pool] [
+   [let i [r_p_index p [r_p_at p pool k]]] [let b [r_rc_b p nodes i]]
+   [if [either [r_p_form p b 'lt' 3] [r_p_form p b 'le' 3]] [
+    [let actual [r_hpc_normal p nodes ctx pool b diagnostic 0]]
+    [if [r_p_equal p normalized [r_p_at p [r_rc_b p nodes actual] 2]] [
+     [let proof [r_hpc_subst p nodes ctx actual i [r_rc_v p 0] normalized]]
+     [return [r_hpc_subst p nodes ctx [r_se_sym p nodes ctx equality] proof [r_rc_v p 0] wanted]]
+    ]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_hpc_closed b [p:m term depth] [
+  [if [gt depth 64] [[return -]]]
+  [if [ne [r_p_kind p term] r_list] [[return +]]]
+  [if [eq [r_p_count p term] 0] [[return -]]]
+  [let tag [r_p_string p [r_p_at p term 0]]]
+  [if [not [r_p_one_of tag 'z n word toZ uint sint wrap succ add sub mul le lt eq ite and or imp tuple get']] [[return -]]]
+  [for k 1 [r_p_count p term] [[if [not [r_hpc_closed p [r_p_at p term k] [add depth 1]]] [[return -]]]]]
+  [return +]
+ ]]
+ [fn r_hpc_emptyguard u64 [p:m nodes ctx pool diagnostic:m] [
+  [for k 0 [r_p_count p pool] [
+   [let i [r_p_index p [r_p_at p pool k]]] [let b [r_rc_b p nodes i]]
+   [if [r_p_form p b 'lt' 3] [
+    [let equality [r_hpc_normal p nodes ctx pool b diagnostic 0]]
+    [let normalized [r_p_at p [r_rc_b p nodes equality] 2]]
+    [if [r_p_form p normalized 'lt' 3] [
+     [let a [r_p_at p normalized 1]] [let upper [r_p_at p normalized 2]]
+     [let zero [r_hpc_z p [r_hpc_nat p '0']]]
+     [if [both [r_p_form p a 'toZ' 2] [either [r_p_equal p upper zero] [r_p_equal p upper [r_cg_integer p 0]]]] [
+      [let strict [r_hpc_subst p nodes ctx equality i [r_rc_v p 0] normalized]]
+      [let closed [r_dc_nonnegative p nodes '1' '0' '0' 0 0]]
+      [let nn [r_rc_nn p nodes ctx closed [r_p_at p a 1]]]
+      [return [r_rc_l2 p nodes ctx strict nn '1' '1' [r_p_bool p -]]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_hpc_solve u64 [p:m nodes ctx goal diagnostic:m depth] [
+  [r_hpc_mark p nodes diagnostic 40 depth]
+  [r_need [getm p 0] [both [le depth 64] [le [r_p_count p nodes] 131072]] r_unsupported 0 depth 'history-pc/operational: construction depth or node budget exhausted']
+  [if [r_p_form p goal 'all' 3] [
+   [let child [r_rc_fresh p ctx]]
+   [r_need [getm p 0] [r_p_equal p [r_p_at p goal 1] [r_p_text p 'Nat']] r_unsupported 0 depth 'history-pc/operational: unexpected universal sort']
+   [let i [r_hpc_solve p nodes child [r_p_at p goal 2] diagnostic [add depth 1]]]
+   [if [ne i r_none] [[return [r_rc_unary p nodes ctx 'allI' i goal]]]] [return r_none]
+  ]]
+  [if [r_p_form p goal 'imp' 3] [
+   [let child [r_rc_addhyp p ctx [r_p_at p goal 1]]]
+   [let i [r_hpc_solve p nodes child [r_p_at p goal 2] diagnostic [add depth 1]]]
+   [if [ne i r_none] [[return [r_rc_unary p nodes ctx 'impI' i goal]]]] [return r_none]
+  ]]
+  [if [r_hpc_closed p goal 0] [
+   [return [r_rc_emit p nodes ctx 'eval' [r_p_list p] [r_p_list p] goal]]
+  ]]
+  [let pool [r_hpc_forward p nodes ctx diagnostic depth]]
+  [let known [r_hpc_known p nodes ctx pool goal 0]] [if [ne known r_none] [[return known]]]
+  [let contradiction [r_se_find p nodes pool [r_p_bool p -]]]
+  [if [eq contradiction r_none] [[set contradiction [r_hpc_emptyguard p nodes ctx pool diagnostic]]]]
+  [if [ne contradiction r_none] [[return [r_rc_unary p nodes ctx 'absurd' contradiction goal]]]]
+  [for k 0 [r_p_count p pool] [
+   [let i [r_p_index p [r_p_at p pool k]]] [let b [r_rc_b p nodes i]]
+   [if [r_p_form p b 'or' 3] [
+    [let left [r_hpc_known p nodes ctx pool [r_p_at p b 1] 0]]
+    [let right [r_hpc_known p nodes ctx pool [r_p_at p b 2] 0]]
+    [if [both [eq left r_none] [eq right r_none]] [
+     [r_hpc_mark p nodes diagnostic 41 depth]
+     [let lc [r_rc_addhyp p ctx [r_p_at p b 1]]]
+     [set left [r_hpc_solve p nodes lc goal diagnostic [add depth 1]]]
+     [if [eq left r_none] [[return r_none]]]
+     [let rc [r_rc_addhyp p ctx [r_p_at p b 2]]]
+     [set right [r_hpc_solve p nodes rc goal diagnostic [add depth 1]]]
+     [if [eq right r_none] [[return r_none]]]
+     [return [r_hpc_cases p nodes ctx i left right goal]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p goal 'and' 3] [
+   [let left [r_hpc_solve p nodes ctx [r_p_at p goal 1] diagnostic [add depth 1]]]
+   [if [eq left r_none] [[return r_none]]]
+   [let right [r_hpc_solve p nodes ctx [r_p_at p goal 2] diagnostic [add depth 1]]]
+   [if [eq right r_none] [[return r_none]]]
+   [return [r_rc_and p nodes ctx left right]]
+  ]]
+  [if [r_p_form p goal 'eq' 3] [
+   [r_hpc_mark p nodes diagnostic 42 depth]
+   [let a [r_hpc_normal p nodes ctx pool [r_p_at p goal 1] diagnostic 0]]
+   [let b [r_hpc_normal p nodes ctx pool [r_p_at p goal 2] diagnostic 0]]
+   [if [r_p_equal p [r_p_at p [r_rc_b p nodes a] 2] [r_p_at p [r_rc_b p nodes b] 2]] [[return [r_se_trans p nodes ctx a [r_se_sym p nodes ctx b]]]]]
+  ]]
+  [if [either [either [r_p_form p goal 'lt' 3] [r_p_form p goal 'le' 3]] [r_p_form p goal 'or' 3]] [
+   [r_hpc_mark p nodes diagnostic 43 depth]
+   [let equality [r_hpc_normal p nodes ctx pool goal diagnostic 0]]
+   [let normalized [r_p_at p [r_rc_b p nodes equality] 2]]
+   [let fact [r_hpc_known p nodes ctx pool normalized 0]]
+   [if [both [eq fact r_none] [r_hpc_closed p normalized 0]] [[set fact [r_rc_emit p nodes ctx 'eval' [r_p_list p] [r_p_list p] normalized]]]]
+   [if [ne fact r_none] [
+    [return [r_hpc_subst p nodes ctx [r_se_sym p nodes ctx equality] fact [r_rc_v p 0] goal]]
+   ]]
+  ]]
+    [let leaf 49]
+  [if [r_p_form p goal 'lt' 3] [[set leaf 61]]]
+  [if [r_p_form p goal 'le' 3] [[set leaf 62]]]
+  [if [r_p_form p goal 'eq' 3] [[set leaf 63]]]
+  [if [r_p_form p goal 'or' 3] [[set leaf 64]]]
+  [r_hpc_mark p nodes diagnostic leaf depth] [return r_none]
+ ]]
+ [fn r_hpc_prefix_attempt u64 [p:m nodes ctx target diagnostic:m] [
+  [r_hpc_mark p nodes diagnostic 50 0]
+  [r_need [getm p 0] [r_p_form p target 'and' 3] r_unsupported 0 5 'history-pc/prefix: expected both mandatory clauses']
+  [let prefix [r_p_at p target 1]] [let fetched [r_p_at p target 2]]
+  [r_need [getm p 0] [r_p_form p prefix 'all' 3] r_unsupported 0 5 'history-pc/prefix: expected universal horizon']
+  [let body [r_p_at p prefix 2]]
+  [let initialbody [r_rc_open p body [r_hpc_nat p '0'] 0 0]]
+  [let initial [r_hpc_solve p nodes ctx [r_p_at p initialbody 2] diagnostic 0]]
+  [if [eq initial r_none] [[r_hpc_mark p nodes diagnostic 59 0] [return r_none]]]
+  [let invariant [r_p_at p body 2]] [let guard [r_p_at p body 1]]
+  [let active [r_p_apply2 p 'lt' [r_p_at p guard 1] [r_p_at p guard 2]]]
+  [let next [r_rc_open p [r_rc_lift p invariant 1 1 0] [r_hpc_succ p [r_rc_v p 0]] 0 0]]
+  [let local [r_p_apply2 p 'all' [r_p_text p 'Nat'] [r_p_apply2 p 'imp' active [r_p_apply2 p 'imp' invariant next]]]]
+  [r_hpc_mark p nodes diagnostic 51 0]
+  [let step [r_hpc_solve p nodes ctx local diagnostic 0]]
+  [if [eq step r_none] [[return r_none]]]
+  [let first [r_hpc_prefix p nodes ctx initial step prefix]]
+  [r_hpc_mark p nodes diagnostic 52 0]
+  [let child [r_rc_addhyp p ctx prefix]]
+  [let second [r_hpc_solve p nodes child fetched diagnostic 0]]
+  [if [eq second r_none] [[return r_none]]]
+  [set second [r_rc_unary p nodes ctx 'impI' second [r_p_apply2 p 'imp' prefix fetched]]]
+  [set second [r_rc_apply p nodes ctx second first]]
+  [return [r_rc_and p nodes ctx first second]]
+ ]]
+])

@@ -1,0 +1,29 @@
+!s2 (name HistoryPCCandidateDiagnostics decls [
+ [fn r_hpc_capture v [p:m diagnostic:m] [
+  [if [ne [get64 diagnostic 344] 1] [[ret]]]
+  [let serial [get64 diagnostic 8]] [let stage [get64 diagnostic 0]] [let depth 0]
+  [if [gt serial 0] [
+   [let at [add 16 [mul [rem [sub serial 1] 8] 40]]]
+   [set stage [get64 diagnostic at]] [set depth [get64 diagnostic [add at 32]]]
+  ]]
+  [r_hpc_mark p [get64 diagnostic 336] diagnostic stage depth] [ret]
+ ]]
+ [fn r_hpc_profile v [c:m diagnostic:m] [
+  [r_write_text c 2 '!1 (format trame.history-pc-generation-profile/1 phase ']
+  [r_write_nat c 2 [get64 diagnostic 0]] [r_write_text c 2 ' released ~ ring [']
+  [let serial [get64 diagnostic 8]] [let count [select [lt serial 8] serial 8]]
+  [for k 0 count [
+   [if [gt k 0] [[r_write_text c 2 ' ']]]
+   [let at [add 16 [mul [rem [add [sub serial count] k] 8] 40]]]
+   [r_write_text c 2 '[']
+   [for field 0 5 [
+    [if [gt field 0] [[r_write_text c 2 ' ']]]
+    [r_write_nat c 2 [get64 diagnostic [add at [mul field 8]]]]
+   ]]
+   [r_write_text c 2 ']']
+  ]]
+  [r_write_text c 2 '] samples '] [r_write_nat c 2 serial]
+  [r_write_text c 2 ' status diagnostic)\n']
+  [if [ne [os_flush 2] 0] [[r_stop [r_exit c r_io]]]] [ret]
+ ]]
+])
