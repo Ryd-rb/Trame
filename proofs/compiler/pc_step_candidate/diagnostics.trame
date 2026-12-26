@@ -1,0 +1,31 @@
+!s2 (name PCStepProofDiagnostics decls [
+ [fn r_ps_diagnostics m [c:m] [
+  [let diagnostic [r_alloc c 400]] [put64 diagnostic 0 0] [put64 diagnostic 8 0] [return diagnostic]
+ ]]
+ [fn r_ps_trace v [p:m store:m diagnostic:m stage depth bytes] [
+  [let serial [get64 diagnostic 8]] [let at [add 16 [mul [rem serial 8] 48]]]
+  [put64 diagnostic at stage] [put64 diagnostic [add at 8] [r_ps_count store]]
+  [put64 diagnostic [add at 16] [get64 [getm [getm p 1] 1] 16]]
+  [put64 diagnostic [add at 24] [sub 100000000 [get64 [getm p 2] 0]]]
+  [put64 diagnostic [add at 32] depth] [put64 diagnostic [add at 40] bytes]
+  [put64 diagnostic 8 [add serial 1]] [ret]
+ ]]
+ [fn r_ps_profile v [c:m diagnostic:m] [
+  [r_write_text c 2 '!1 (format trame.pc-step-generation-profile/1 phase ']
+  [r_write_nat c 2 [get64 diagnostic 0]] [r_write_text c 2 ' released ~ ring [']
+  [let serial [get64 diagnostic 8]] [let count [select [lt serial 8] serial 8]]
+  [for k 0 count [
+   [if [gt k 0] [[r_write_text c 2 ' ']]]
+   [let at [add 16 [mul [rem [add [sub serial count] k] 8] 48]]]
+   [r_write_text c 2 '[']
+   [for field 0 6 [
+    [if [gt field 0] [[r_write_text c 2 ' ']]]
+    [r_write_nat c 2 [get64 diagnostic [add at [mul field 8]]]]
+   ]]
+   [r_write_text c 2 ']']
+  ]]
+  [r_write_text c 2 '] samples '] [r_write_nat c 2 serial]
+  [r_write_text c 2 ' status diagnostic)\n']
+  [if [ne [os_flush 2] 0] [[r_stop [r_exit c r_io]]]] [ret]
+ ]]
+])

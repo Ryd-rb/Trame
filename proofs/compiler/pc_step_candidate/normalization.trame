@@ -1,0 +1,206 @@
+!s2 (name PCStepStructuralNormalization decls [
+ [fn r_ps_less b [p:m a b depth] [
+  [r_need [getm p 0] [le depth 128] r_unsupported 0 depth 'pc-step/normal: structural ordering depth exhausted']
+  [if [r_p_equal p a b] [[return -]]]
+  [let ka [r_p_kind p a]] [let kb [r_p_kind p b]]
+  [if [ne ka kb] [[return [lt ka kb]]]]
+  [if [eq ka r_string] [[return [lt [r_bytes_order [r_p_string p a] [r_p_string p b]] [cast i64 0]]]]]
+  [if [either [eq ka r_unsigned] [eq ka r_boolean]] [[return [lt [r_node_get [getm p 1] a 24] [r_node_get [getm p 1] b 24]]]]]
+  [if [eq ka r_null] [[return -]]]
+  [r_need [getm p 0] [eq ka r_list] r_unsupported 0 ka 'pc-step/normal: expected term data']
+  [let na [r_p_count p a]] [let nb [r_p_count p b]]
+  [if [ne na nb] [[return [lt na nb]]]]
+  [for k 0 na [
+   [let x [r_p_at p a k]] [let y [r_p_at p b k]]
+   [if [not [r_p_equal p x y]] [[return [r_ps_less p x y [add depth 1]]]]]
+  ]]
+  [return -]
+ ]]
+ [fn r_ps_orient u64 [p:m store:m ctx i side] [
+  [if [eq side 1] [[return i]]]
+  [return [r_ps_sym p store ctx i]]
+ ]]
+ [fn r_ps_atom u64 [p:m store:m ctx pool term] [
+  [let proof [r_ps_refl p store ctx term]] [let current term]
+  [for round 0 16 [
+   [let best current] [let first r_none] [let second r_none] [let first_side 1] [let second_side 1]
+   [let count [r_p_count p pool]]
+   [for k 0 count [
+    [let i [r_p_index p [r_p_at p pool k]]] [let eq [r_ps_b store i]]
+    [if [r_p_form p eq 'eq' 3] [
+     [let expansion [both [r_p_form p [r_p_at p eq 1] 'v' 2] [r_p_form p [r_p_at p eq 2] 'ite' 4]]]
+     [if [not expansion] [
+     [for side 1 3 [
+      [if [r_p_equal p current [r_p_at p eq side]] [
+       [let other [r_p_at p eq [sub 3 side]]]
+       [if [r_ps_less p other best 0] [[set best other] [set first i] [set first_side side] [set second r_none]]]
+       [for j 0 count [
+        [let next [r_p_index p [r_p_at p pool j]]] [let next_eq [r_ps_b store next]]
+        [if [r_p_form p next_eq 'eq' 3] [
+         [for arm 1 3 [
+          [if [r_p_equal p other [r_p_at p next_eq arm]] [
+           [let last [r_p_at p next_eq [sub 3 arm]]]
+           [if [both [r_ps_literal p last] [r_ps_less p last best 0]] [
+            [set best last] [set first i] [set first_side side] [set second next] [set second_side arm]
+           ]]
+          ]]
+         ]]
+        ]]
+       ]]
+      ]]
+     ]]
+     ]]
+    ]]
+   ]]
+   [if [eq first r_none] [[break]]]
+   [let step [r_ps_orient p store ctx first first_side]]
+   [if [ne second r_none] [[set step [r_ps_trans p store ctx step [r_ps_orient p store ctx second second_side]]]]]
+   [set proof [r_ps_trans p store ctx proof step]] [set current best]
+  ]]
+  [return proof]
+ ]]
+ [fn r_ps_congruent u64 [p:m store:m ctx current equality index] [
+  [let rhs [r_p_at p [r_ps_b store current] 2]] [let eq [r_ps_b store equality]]
+  [let body [r_rc_lift p rhs 0 1 0]] [let predicate_rhs [r_p_list p]] [let changed [r_p_list p]]
+  [for k 0 [r_p_count p rhs] [
+   [r_p_push p predicate_rhs [select [eq k index] [r_rc_v p 0] [r_p_at p body k]]]
+   [r_p_push p changed [select [eq k index] [r_p_at p eq 2] [r_p_at p rhs k]]]
+  ]]
+  [let lhs [r_p_at p [r_ps_b store current] 1]]
+  [let predicate [r_hpc_eq p [r_rc_lift p lhs 0 1 0] predicate_rhs]]
+  [return [r_ps_subst p store ctx equality current predicate [r_hpc_eq p lhs changed]]]
+ ]]
+ [fn r_ps_normal u64 [p:m store:m ctx pool term depth] [
+  [r_need [getm p 0] [le depth 48] r_unsupported 0 depth 'pc-step/normal: normalization depth exhausted']
+  [if [r_ps_closed_term p term 0] [
+   [let literal_pool [r_p_list p]] [let positive [r_ps_fact p store ctx literal_pool term 0]]
+   [let value [r_p_bool p +]] [let supported [ne positive r_none]]
+   [if [not supported] [
+    [let negative [r_ps_fact p store ctx literal_pool [r_ps_not p term] 0]]
+    [set supported [ne negative r_none]] [set value [r_p_bool p -]]
+   ]]
+   [if supported [[return [r_ps_emit p store ctx 'eval' [r_p_list p] [r_p_list p] [r_hpc_eq p term value]]]]]
+  ]]
+  [if [r_p_form p term 'get' 3] [
+   [let tuple [r_p_at p term 1]]
+   [if [r_p_form p tuple 'tuple' [r_p_count p tuple]] [
+    [let selected [r_p_at p tuple [add [r_p_index p [r_p_at p term 2]] 1]]]
+    [let projected [r_ps_emit p store ctx 'proj' [r_p_list p] [r_p_list p] [r_hpc_eq p term selected]]]
+    [return [r_ps_trans p store ctx projected [r_ps_normal p store ctx pool selected [add depth 1]]]]
+   ]]
+  ]]
+  [let transition r_none]
+  [for k 0 [r_p_count p pool] [
+   [let i [r_p_index p [r_p_at p pool k]]] [let b [r_ps_b store i]]
+   [if [r_p_form p b 'eq' 3] [
+    [if [both [r_p_equal p term [r_p_at p b 1]] [r_p_form p [r_p_at p b 1] 'v' 2]] [
+     [if [r_p_form p [r_p_at p b 2] 'ite' 4] [[set transition i] [break]]]
+    ]]
+   ]]
+  ]]
+  [let proof transition] [if [eq proof r_none] [[set proof [r_ps_atom p store ctx pool term]]]]
+  [let current [r_p_at p [r_ps_b store proof] 2]]
+  [if [r_p_form p current 'ite' 4] [
+   [let guard [r_p_at p current 1]] [let premise [r_ps_available p store ctx pool guard [add depth 1]]] [let side 2]
+   [if [eq premise r_none] [[set side 3] [set premise [r_ps_available p store ctx pool [r_p_apply2 p 'imp' guard [r_p_bool p -]] [add depth 1]]]]]
+   [if [eq premise r_none] [[return proof]]]
+   [let selected [r_p_at p current side]]
+   [let branch [r_ps_unary p store ctx 'branch' premise [r_hpc_eq p current selected]]]
+   [set proof [r_ps_trans p store ctx proof branch]]
+   [return [r_ps_trans p store ctx proof [r_ps_normal p store ctx pool selected [add depth 1]]]]
+  ]]
+  [if [eq [r_p_kind p current] r_list] [
+   [if [gt [r_p_count p current] 0] [
+    [let tag [r_p_string p [r_p_at p current 0]]]
+    [if [not [r_p_one_of tag 'v z n word all some']] [
+     [for k 1 [r_p_count p current] [
+      [let child [r_p_at p current k]]
+      [if [eq [r_p_kind p child] r_list] [
+       [let eq [r_ps_normal p store ctx pool child [add depth 1]]]
+       [if [not [r_p_equal p [r_p_at p [r_ps_b store eq] 1] [r_p_at p [r_ps_b store eq] 2]]] [
+        [set proof [r_ps_congruent p store ctx proof eq k]] [set current [r_p_at p [r_ps_b store proof] 2]]
+       ]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p current 'get' 3] [
+   [let tuple [r_p_at p current 1]]
+   [if [r_p_form p tuple 'tuple' [r_p_count p tuple]] [
+    [let value [r_p_at p tuple [add [r_p_index p [r_p_at p current 2]] 1]]]
+    [let eq [r_ps_emit p store ctx 'proj' [r_p_list p] [r_p_list p] [r_hpc_eq p current value]]]
+    [return [r_ps_trans p store ctx proof eq]]
+   ]]
+  ]]
+  [if [r_p_form p current 'read' 3] [
+   [let map [r_p_at p current 1]] [let key [r_p_at p current 2]]
+   [if [r_p_form p map 'put' 4] [
+    [let keys [r_hpc_eq p [r_p_at p map 2] key]]
+    [let premise [r_ps_available p store ctx pool keys [add depth 1]]] [let value [r_p_at p map 3]]
+    [if [eq premise r_none] [
+     [set premise [r_ps_available p store ctx pool [r_p_apply2 p 'imp' keys [r_p_bool p -]] [add depth 1]]]
+     [set value [r_ps_read p [r_p_at p map 1] key]]
+    ]]
+    [if [ne premise r_none] [
+     [let lookup [r_ps_unary p store ctx 'lookup' premise [r_hpc_eq p current value]]]
+     [set proof [r_ps_trans p store ctx proof lookup]]
+     [return [r_ps_trans p store ctx proof [r_ps_normal p store ctx pool value [add depth 1]]]]
+    ]]
+   ]]
+  ]]
+  [if [both [not [r_p_equal p term current]] [r_ps_closed_term p current 0]] [
+   [let literal_pool [r_p_list p]] [let positive [r_ps_fact p store ctx literal_pool current 0]]
+   [let value [r_p_bool p +]] [let supported [ne positive r_none]]
+   [if [not supported] [
+    [let negative [r_ps_fact p store ctx literal_pool [r_ps_not p current] 0]]
+    [set supported [ne negative r_none]] [set value [r_p_bool p -]]
+   ]]
+   [if supported [
+    [let reduced [r_ps_emit p store ctx 'eval' [r_p_list p] [r_p_list p] [r_hpc_eq p current value]]]
+    [return [r_ps_trans p store ctx proof reduced]]
+   ]]
+  ]]
+  [let last [r_ps_atom p store ctx pool current]]
+  [if [not [r_p_equal p [r_p_at p [r_ps_b store last] 1] [r_p_at p [r_ps_b store last] 2]]] [
+   [set proof [r_ps_trans p store ctx proof last]]
+   [return [r_ps_trans p store ctx proof [r_ps_normal p store ctx pool [r_p_at p [r_ps_b store last] 2] [add depth 1]]]]
+  ]]
+  [return proof]
+ ]]
+ [fn r_ps_weight u64 [p:m term depth] [
+  [if [gt depth 32] [[return 129]]]
+  [if [ne [r_p_kind p term] r_list] [[return 1]]]
+  [let total 1]
+  [for k 0 [r_p_count p term] [
+   [set total [add total [r_ps_weight p [r_p_at p term k] [add depth 1]]]]
+   [if [gt total 128] [[return 129]]]
+  ]]
+  [return total]
+ ]]
+ [fn r_ps_available u64 [p:m store:m ctx pool wanted depth] [
+  [if [gt depth 48] [[return r_none]]]
+  [let direct [r_ps_fact p store ctx pool wanted 0]] [if [ne direct r_none] [[return direct]]]
+  [let equality [r_ps_normal p store ctx pool wanted [add depth 1]]]
+  [let normalized [r_p_at p [r_ps_b store equality] 2]]
+  [let fact [r_ps_fact p store ctx pool normalized 0]]
+  [if [ne fact r_none] [[return [r_ps_subst p store ctx [r_ps_sym p store ctx equality] fact [r_rc_v p 0] wanted]]]]
+  [let count [r_p_count p pool]]
+  [for k 0 count [
+   [let i [r_p_index p [r_p_at p pool k]]] [let b [r_ps_b store i]]
+   [let candidate [either [r_p_form p b 'or' 3] [r_p_form p b 'eq' 3]]]
+   [if [r_p_form p b 'imp' 3] [[if [r_p_equal p [r_p_at p b 2] [r_p_bool p -]] [[set candidate +]]]]]
+   [if [both candidate [le [r_ps_weight p b 0] 128]] [
+    [let other [r_ps_normal p store ctx pool b [add depth 1]]]
+    [let value [r_p_at p [r_ps_b store other] 2]]
+    [if [not [r_p_equal p value b]] [
+     [let actual [r_ps_subst p store ctx other i [r_rc_v p 0] value]]
+     [r_ps_add p store ctx pool actual 0]
+    ]]
+   ]]
+  ]]
+  [set fact [r_ps_fact p store ctx pool normalized 0]]
+  [if [ne fact r_none] [[return [r_ps_subst p store ctx [r_ps_sym p store ctx equality] fact [r_rc_v p 0] wanted]]]]
+  [return r_none]
+ ]]
+])

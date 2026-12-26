@@ -1,0 +1,54 @@
+!s2 (name PCStepDecisionConstructions decls [
+ [fn r_ps_word u64 [p:m value:m] [[return [r_p_apply2 p 'word' [r_p_number p 8] [r_p_text p value]]]]]
+ [fn r_ps_word_sort u64 [p:m] [[return [r_cg_list2 p [r_p_text p 'Word'] [r_p_number p 8]]]]]
+ [fn r_ps_not u64 [p:m t] [[return [r_p_apply2 p 'imp' t [r_p_bool p -]]]]]
+ [fn r_ps_dec u64 [p:m t] [[return [r_p_apply2 p 'or' t [r_ps_not p t]]]]]
+ [fn r_ps_flag u64 [p:m tag halt:b] [
+  [return [r_p_apply2 p 'or' [r_hpc_eq p tag [r_ps_word p [select halt '2' '1']]] [r_hpc_eq p tag [r_ps_word p '3']]]]
+ ]]
+ [fn r_ps_byte_body u64 [p:m tag] [
+  [return [r_p_apply2 p 'and' [r_ps_dec p [r_hpc_eq p tag [r_ps_word p '1']]] [r_p_apply2 p 'and' [r_ps_dec p [r_ps_flag p tag -]] [r_ps_dec p [r_ps_flag p tag +]]]]]
+ ]]
+ [fn r_ps_enum_closed u64 [p:m store:m body] [
+  [let empty [r_p_list p]] [let ctx [r_rc_ctx p empty empty]] [let refs [r_p_list p]]
+  [for k 0 256 [
+   [let bytes [r_buffer [getm p 0] 8 8]] [r_buffer_nat [getm p 0] bytes k]
+   [let text [r_buffer_finish [getm p 0] bytes]] [let literal [r_ps_word p text]] [drop text]
+   [let b [r_rc_open p body literal 0 0]]
+   [r_p_push p refs [r_p_number p [r_ps_emit p store ctx 'eval' empty empty b]]]
+  ]]
+  [return [r_ps_emit p store ctx 'enum' refs empty [r_p_apply2 p 'all' [r_ps_word_sort p] body]]]
+ ]]
+ [fn r_ps_carry u64 [p:m store:m ctx i] [
+  [let d [r_ps_field store i 3]] [let h [r_ps_field store i 4]] [let b [r_ps_b store i]]
+  [let td [r_p_at p ctx 0]] [let th [r_p_at p ctx 1]] [let count [r_p_count p d]]
+  [r_need [getm p 0] [le count [r_p_count p td]] r_internal 0 i 'pc-step/carry: cannot remove domains']
+  [for k 0 count [[r_need [getm p 0] [r_p_equal p [r_p_at p d k] [r_p_at p td k]] r_internal 0 i 'pc-step/carry: domain prefix differs']]]
+  [for k count [r_p_count p td] [
+   [set d [r_p_append p d [r_p_at p td k]]] [let lifted [r_p_list p]]
+   [for j 0 [r_p_count p h] [[r_p_push p lifted [r_rc_lift p [r_p_at p h j] 0 1 0]]]]
+   [set h lifted] [set b [r_rc_lift p b 0 1 0]]
+   [set i [r_ps_unary p store [r_rc_ctx p d h] 'lift' i b]]
+  ]]
+  [set count [r_p_count p h]] [r_need [getm p 0] [le count [r_p_count p th]] r_internal 0 i 'pc-step/carry: cannot remove assumptions']
+  [for k 0 count [[r_need [getm p 0] [r_p_equal p [r_p_at p h k] [r_p_at p th k]] r_internal 0 i 'pc-step/carry: assumption prefix differs']]]
+  [for k count [r_p_count p th] [[set h [r_p_append p h [r_p_at p th k]]] [set i [r_ps_unary p store [r_rc_ctx p d h] 'weak' i b]]]]
+  [return i]
+ ]]
+ [fn r_ps_close u64 [p:m store:m i] [
+  [let d [r_ps_field store i 3]] [let h [r_ps_field store i 4]]
+  [while [gt [r_p_count p h] 0] [
+   [let size [r_p_count p h]] [let before [r_p_list p]]
+   [for k 0 [sub size 1] [[r_p_push p before [r_p_at p h k]]]]
+   [let b [r_p_apply2 p 'imp' [r_p_at p h [sub size 1]] [r_ps_b store i]]]
+   [set h before] [set i [r_ps_unary p store [r_rc_ctx p d h] 'impI' i b]]
+  ]]
+  [while [gt [r_p_count p d] 0] [
+   [let size [r_p_count p d]] [let before [r_p_list p]]
+   [for k 0 [sub size 1] [[r_p_push p before [r_p_at p d k]]]]
+   [let b [r_p_apply2 p 'all' [r_p_at p d [sub size 1]] [r_ps_b store i]]]
+   [set d before] [set i [r_ps_unary p store [r_rc_ctx p d h] 'allI' i b]]
+  ]]
+  [return i]
+ ]]
+])

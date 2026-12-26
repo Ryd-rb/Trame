@@ -1,0 +1,71 @@
+!s2 (name PCStepGoalConstructions decls [
+ [fn r_ps_solve u64 [p:m store:m ctx goal pool decisions library diagnostic:m depth] [
+  [r_ps_trace p store diagnostic 40 depth 0]
+  [r_need [getm p 0] [le depth 64] r_unsupported 0 depth 'pc-step/goal: construction depth exhausted']
+  [if [r_p_form p goal 'all' 3] [
+   [r_need [getm p 0] [r_p_equal p [r_p_at p goal 1] [r_p_text p 'Nat']] r_unsupported 0 depth 'pc-step/goal: unexpected universal sort']
+   [let child [r_rc_fresh p ctx]]
+   [let next_decisions [r_p_copy p decisions]]
+   [let tri [r_p_index p [r_p_at p library 1]]]
+   [let split [r_ps_all p store child [r_ps_all p store child [r_ps_closed p store child tri] [r_rc_v p 0]] [r_hpc_nat p '0']]]
+   [r_p_push p next_decisions [r_p_number p split]]
+   [let i [r_ps_solve p store child [r_p_at p goal 2] r_none next_decisions library diagnostic [add depth 1]]]
+   [if [ne i r_none] [[return [r_ps_unary p store ctx 'allI' i goal]]]] [return r_none]
+  ]]
+  [if [r_p_form p goal 'imp' 3] [
+   [let child [r_rc_addhyp p ctx [r_p_at p goal 1]]]
+   [let i [r_ps_solve p store child [r_p_at p goal 2] r_none decisions library diagnostic [add depth 1]]]
+   [if [ne i r_none] [[return [r_ps_unary p store ctx 'impI' i goal]]]] [return r_none]
+  ]]
+  [if [eq pool r_none] [[set pool [r_ps_pool p store ctx]]]]
+  [let known [r_ps_fact p store ctx pool goal 0]] [if [ne known r_none] [[return known]]]
+  [let impossible [r_ps_contradiction p store ctx pool library]]
+  [if [ne impossible r_none] [[return [r_ps_unary p store ctx 'absurd' impossible goal]]]]
+  [if [r_p_form p goal 'and' 3] [
+   [let l [r_ps_solve p store ctx [r_p_at p goal 1] pool decisions library diagnostic [add depth 1]]]
+   [if [eq l r_none] [[return r_none]]]
+   [let r [r_ps_solve p store ctx [r_p_at p goal 2] pool decisions library diagnostic [add depth 1]]]
+   [if [ne r r_none] [[return [r_ps_and p store ctx l r]]]] [return r_none]
+  ]]
+  [if [r_ps_closed_term p goal 0] [
+   [let positive [r_ps_closed_leaf p store ctx goal]] [if [ne positive r_none] [[return positive]]]
+  ]]
+  [set known [r_ps_available p store ctx pool goal 0]] [if [ne known r_none] [[return known]]]
+  [let normalized_goal [r_ps_normal p store ctx pool goal 0]]
+  [let leaf [r_p_at p [r_ps_b store normalized_goal] 2]]
+  [if [r_ps_closed_term p leaf 0] [
+   [let evaluated [r_ps_closed_leaf p store ctx leaf]]
+   [if [ne evaluated r_none] [[return [r_ps_subst p store ctx [r_ps_sym p store ctx normalized_goal] evaluated [r_rc_v p 0] goal]]]]
+  ]]
+  [if [r_p_form p goal 'eq' 3] [
+   [r_ps_trace p store diagnostic 42 depth 0]
+   [let l [r_ps_normal p store ctx pool [r_p_at p goal 1] 0]]
+   [let r [r_ps_normal p store ctx pool [r_p_at p goal 2] 0]]
+   [if [r_p_equal p [r_p_at p [r_ps_b store l] 2] [r_p_at p [r_ps_b store r] 2]] [[return [r_ps_trans p store ctx l [r_ps_sym p store ctx r]]]]]
+  ]]
+  [let contradiction [r_ps_find p store pool [r_p_bool p -]]]
+  [if [ne contradiction r_none] [[return [r_ps_unary p store ctx 'absurd' contradiction goal]]]]
+  [for k 0 [r_p_count p decisions] [
+   [let i [r_ps_carry p store ctx [r_p_index p [r_p_at p decisions k]]]]
+   [if [eq [r_ps_find p store pool [r_ps_b store i]] r_none] [[r_ps_add p store ctx pool i 0]]]
+  ]]
+  [let count [r_p_count p pool]]
+  [for k 0 count [
+   [let i [r_p_index p [r_p_at p pool k]]] [let disj [r_ps_b store i]]
+   [if [r_p_form p disj 'or' 3] [
+    [let l [r_ps_available p store ctx pool [r_p_at p disj 1] 0]]
+    [let r [r_ps_available p store ctx pool [r_p_at p disj 2] 0]]
+    [if [both [eq l r_none] [eq r r_none]] [
+     [r_ps_trace p store diagnostic 43 depth 0]
+     [let lc [r_rc_addhyp p ctx [r_p_at p disj 1]]] [let rc [r_rc_addhyp p ctx [r_p_at p disj 2]]]
+     [set l [r_ps_solve p store lc goal r_none decisions library diagnostic [add depth 1]]]
+     [if [eq l r_none] [[return r_none]]]
+     [set r [r_ps_solve p store rc goal r_none decisions library diagnostic [add depth 1]]]
+     [if [eq r r_none] [[return r_none]]]
+     [return [r_ps_cases p store ctx i l r goal]]
+    ]]
+   ]]
+  ]]
+  [r_ps_trace p store diagnostic 49 depth 0] [return r_none]
+ ]]
+])

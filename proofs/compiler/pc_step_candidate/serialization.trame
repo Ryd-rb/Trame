@@ -1,0 +1,77 @@
+!s2 (name PCStepProofSerialization decls [
+ [fn r_ps_pack_impl v [p:m store:m roots problem:m state:m diagnostic:m] [
+  [let c [getm p 0]] [let count [r_ps_count store]]
+  [put64 diagnostic 0 20] [r_ps_trace p store diagnostic 20 0 0]
+  [let live [r_alloc c count]] [putm state 0 live]
+  [let mapping [r_alloc c [mul count 8]]] [putm state 1 mapping]
+  [for i 0 count [[put8 live i 0]]]
+  [for k 0 [r_p_count p roots] [
+   [let i [r_p_index p [r_p_at p [r_p_at p roots k] 1]]]
+   [r_need c [lt i count] r_internal 0 i 'pc-step/closure: root outside construction'] [put8 live i 1]
+  ]]
+  [for reverse 0 count [
+   [let i [sub [sub count 1] reverse]]
+   [if [ne [get8 live i] 0] [
+    [let pre [r_ps_field store i 1]]
+    [for k 0 [r_p_count p pre] [
+     [let j [r_p_index p [r_p_at p pre k]]]
+     [r_need c [lt j i] r_internal 0 i 'pc-step/closure: forward construction reference'] [put8 live j 1]
+    ]]
+   ]]
+  ]]
+  [let kept 0]
+  [for i 0 count [[if [ne [get8 live i] 0] [[put64 mapping [mul i 8] kept] [set kept [add kept 1]]]]]]
+  [r_need c [le kept 32768] r_unsupported 0 kept 'pc-step/closure: retained-node budget exhausted']
+  [let output [r_buffer c 4096 4194304]] [putm state 2 output]
+  [let digest [r_sha256_hex c problem]] [putm state 3 digest]
+  [put64 diagnostic 0 21]
+  [r_buffer_text c output '!1 (body (nodes ['] [let first +]
+  [for i 0 count [
+   [if [ne [get8 live i] 0] [
+    [if [eq [rem i 32] 0] [[r_ps_trace p store diagnostic 21 0 [r_buffer_len output]]]]
+    [if [not first] [[r_buffer_byte c output 32]]] [set first -]
+    [r_buffer_byte c output 91]
+    [r_canonical_value c output [getm p 1] [r_ps_field store i 0] 4]
+    [r_buffer_text c output ' ['] [let pre [r_ps_field store i 1]]
+    [for k 0 [r_p_count p pre] [
+     [if [gt k 0] [[r_buffer_byte c output 32]]]
+     [r_buffer_nat c output [get64 mapping [mul [r_p_index p [r_p_at p pre k]] 8]]]
+    ]]
+    [r_buffer_text c output '] ']
+    [r_canonical_value c output [getm p 1] [r_ps_field store i 2] 4]
+    [r_buffer_text c output ' [']
+    [for field 3 6 [
+     [if [gt field 3] [[r_buffer_byte c output 32]]]
+     [r_canonical_value c output [getm p 1] [r_ps_field store i field] 5]
+    ]]
+    [r_buffer_text c output ']]']
+   ]]
+  ]]
+  [r_buffer_text c output '] roots [']
+  [for k 0 [r_p_count p roots] [
+   [if [gt k 0] [[r_buffer_byte c output 32]]]
+   [let pair [r_p_at p roots k]] [r_buffer_byte c output 91]
+   [r_canonical_value c output [getm p 1] [r_p_at p pair 0] 4]
+   [r_buffer_byte c output 32]
+   [r_buffer_nat c output [get64 mapping [mul [r_p_index p [r_p_at p pair 1]] 8]]]
+   [r_buffer_byte c output 93]
+  ]]
+  [r_buffer_text c output ']) format trame.derivation/1 problem (bytes ']
+  [r_buffer_nat c output [len problem]] [r_buffer_text c output ' name problem sha256 ']
+  [r_atom c output digest] [r_buffer_text c output '))']
+  [putm state 4 [r_buffer_finish c output]] [putm state 2 nil] [ret]
+ ]]
+ [fn r_ps_pack m [p:m store:m roots problem:m diagnostic:m] [
+  [let c [getm p 0]] [let state [r_refs c 5]] [let caught [r_refs c 1]]
+  [attempt [r_ps_pack_impl p store roots problem state diagnostic] caught]
+  [if [ne [getm caught 0] nil] [
+   [let bytes 0] [if [ne [getm state 2] nil] [[set bytes [r_buffer_len [getm state 2]]]]]
+   [r_ps_trace p store diagnostic [get64 diagnostic 0] 0 bytes]
+  ]]
+  [if [ne [getm state 2] nil] [[r_buffer_drop [getm state 2]]]]
+  [drop [getm state 0]] [drop [getm state 1]] [drop [getm state 3]]
+  [let result [getm state 4]] [drop state] [let failure [getm caught 0]] [drop caught]
+  [if [ne failure nil] [[drop result] [raise failure]]]
+  [return result]
+ ]]
+])

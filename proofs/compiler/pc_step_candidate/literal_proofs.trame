@@ -1,0 +1,105 @@
+!s2 (name PCStepLiteralAndEmptyRangeConstructions decls [
+ [fn r_ps_nat_constant u64 [p:m term depth] [
+  [if [gt depth 16] [[return r_none]]]
+  [if [r_p_form p term 'succ' 2] [
+   [let value [r_ps_nat_constant p [r_p_at p term 1] [add depth 1]]]
+   [if [ge value [sub r_none 1]] [[return r_none]]]
+   [return [add value 1]]
+  ]]
+  [if [not [r_p_form p term 'n' 2]] [[return r_none]]]
+  [let text [r_p_string p [r_p_at p term 1]]] [let value 0]
+  [if [eq [len text] 0] [[return r_none]]]
+  [for k 0 [len text] [
+   [let digit [get8 text k]]
+   [if [either [lt digit 48] [gt digit 57]] [[return r_none]]]
+   [set digit [sub digit 48]] [let maximum [sub r_none 1]]
+   [if [gt value [div maximum 10]] [[return r_none]]]
+   [if [both [eq value [div maximum 10]] [gt digit [rem maximum 10]]] [[return r_none]]]
+   [set value [add [mul value 10] digit]]
+  ]]
+  [return value]
+ ]]
+ [fn r_ps_closed_leaf u64 [p:m store:m ctx goal] [
+  [if [r_p_equal p goal [r_p_bool p -]] [[return r_none]]]
+  [let positive [r_ps_fact p store ctx [r_p_list p] goal 0]]
+  [if [ne positive r_none] [[return positive]]]
+  [if [either [r_p_form p goal 'lt' 3] [r_p_form p goal 'le' 3]] [
+   [let left [r_p_at p goal 1]] [let right [r_p_at p goal 2]]
+   [if [both [r_p_form p left 'toZ' 2] [r_p_form p right 'toZ' 2]] [
+    [let a [r_ps_nat_constant p [r_p_at p left 1] 0]] [let b [r_ps_nat_constant p [r_p_at p right 1] 0]]
+    [if [both [ne a r_none] [ne b r_none]] [
+     [let strict [r_p_form p goal 'lt' 3]]
+     [if [either [lt b a] [both strict [eq a b]]] [[return r_none]]]
+     [let slack [sub [sub b a] [select strict 1 0]]]
+     [let buffer [r_buffer [getm p 0] 32 32]] [r_buffer_nat [getm p 0] buffer slack]
+     [let text [r_buffer_finish [getm p 0] buffer]] [let coefficients [r_cg_list1 p [r_p_text p text]]] [drop text]
+     [return [r_ps_emit p store ctx 'lin' [r_p_list p] coefficients goal]]
+    ]]
+   ]]
+  ]]
+  [if [r_p_form p goal 'eq' 3] [
+   [let successor_zero [r_hpc_succ p [r_hpc_nat p '0']]] [let one [r_hpc_nat p '1']]
+   [if [both [r_p_equal p [r_p_at p goal 1] successor_zero] [r_p_equal p [r_p_at p goal 2] one]] [
+    [return [r_ps_emit p store ctx 'eval' [r_p_list p] [r_p_list p] goal]]
+   ]]
+   [if [both [r_p_equal p [r_p_at p goal 2] successor_zero] [r_p_equal p [r_p_at p goal 1] one]] [
+    [let step [r_ps_emit p store ctx 'eval' [r_p_list p] [r_p_list p] [r_hpc_eq p successor_zero one]]]
+    [return [r_ps_sym p store ctx step]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+ [fn r_ps_contradiction u64 [p:m store:m ctx pool library] [
+  [let direct [r_ps_find p store pool [r_p_bool p -]]] [if [ne direct r_none] [[return direct]]]
+  [let count [r_p_count p pool]]
+  [for k 0 count [
+   [let i [r_p_index p [r_p_at p pool k]]] [let b [r_ps_b store i]]
+   [let guard [r_p_form p b 'or' 3]]
+   [if [r_p_form p b 'imp' 3] [[if [r_p_equal p [r_p_at p b 2] [r_p_bool p -]] [[set guard +]]]]]
+   [if [either guard [le [r_ps_weight p b 0] 128]] [
+    [let equality [r_ps_normal p store ctx pool b 0]]
+    [if [r_p_equal p [r_p_at p [r_ps_b store equality] 2] [r_p_bool p -]] [
+     [return [r_ps_subst p store ctx equality i [r_rc_v p 0] [r_p_bool p -]]]
+    ]]
+   ]]
+  ]]
+  [let zero [r_hpc_z p [r_hpc_nat p '0']]] [let one [r_hpc_z p [r_hpc_nat p '1']]]
+  [let successor_one [r_hpc_z p [r_hpc_succ p [r_hpc_nat p '0']]]]
+  [let normalized [r_p_list p]]
+  [for k 0 [r_p_count p pool] [
+   [let i [r_p_index p [r_p_at p pool k]]] [let b [r_ps_b store i]]
+   [if [r_p_form p b 'lt' 3] [
+    [let eq [r_ps_normal p store ctx pool b 0]] [let term [r_p_at p [r_ps_b store eq] 2]]
+    [if [r_p_form p term 'lt' 3] [
+     [let proof [r_ps_subst p store ctx eq i [r_rc_v p 0] term]]
+     [r_p_push p normalized [r_p_number p proof]]
+     [if [r_p_equal p [r_p_at p term 2] zero] [
+      [let left [r_p_at p term 1]]
+      [if [r_p_form p left 'toZ' 2] [
+       [let nonnegative [r_p_index p [r_p_at p library 0]]]
+       [let nn [r_ps_all p store ctx [r_ps_closed p store ctx nonnegative] [r_p_at p left 1]]]
+       [let coefficients [r_cg_list2 p [r_p_text p '1'] [r_p_text p '1']]] [r_p_push p coefficients [r_p_text p '0']]
+       [return [r_ps_emit p store ctx 'lin' [r_cg_references p proof nn] coefficients [r_p_bool p -]]]
+      ]]
+     ]]
+    ]]
+   ]]
+  ]]
+  [for k 0 [r_p_count p normalized] [
+   [let a [r_p_index p [r_p_at p normalized k]]] [let first [r_ps_b store a]]
+   [for j 0 k [
+    [let b [r_p_index p [r_p_at p normalized j]]] [let second [r_ps_b store b]]
+    [let contradiction [both [r_p_equal p [r_p_at p first 1] [r_p_at p second 2]] [r_p_equal p [r_p_at p first 2] [r_p_at p second 1]]]]
+    [let narrow [both [r_p_equal p [r_p_at p first 1] zero] [either [r_p_equal p [r_p_at p second 2] one] [r_p_equal p [r_p_at p second 2] successor_one]]]]
+    [if [both narrow [r_p_equal p [r_p_at p first 2] [r_p_at p second 1]]] [[set contradiction +]]]
+    [set narrow [both [r_p_equal p [r_p_at p second 1] zero] [either [r_p_equal p [r_p_at p first 2] one] [r_p_equal p [r_p_at p first 2] successor_one]]]]
+    [if [both narrow [r_p_equal p [r_p_at p second 2] [r_p_at p first 1]]] [[set contradiction +]]]
+    [if contradiction [
+     [let coefficients [r_cg_list2 p [r_p_text p '1'] [r_p_text p '1']]] [r_p_push p coefficients [r_p_text p '0']]
+     [return [r_ps_emit p store ctx 'lin' [r_cg_references p a b] coefficients [r_p_bool p -]]]
+    ]]
+   ]]
+  ]]
+  [return r_none]
+ ]]
+])
