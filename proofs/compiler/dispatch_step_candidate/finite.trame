@@ -1,0 +1,83 @@
+!s2 (name DispatchFiniteSupport decls [
+ [fn dsc_free_word u64 [q:m d term found depth] [
+  [r_sel_depth q depth] [let p [getm q 0]] [let outside [sub r_none 1]]
+  [if [r_p_form p term 'v' 2] [
+   [let index [r_sel_unsigned q [r_p_at p term 1]]] [if [ge index [r_p_count p d]] [[return outside]]]
+   [let sort [r_p_at p d [sub [sub [r_p_count p d] index] 1]]]
+   [if [not [r_p_form p sort 'Word' 2]] [[return outside]]]
+   [if [ne [r_sel_unsigned q [r_p_at p sort 1]] 8] [[return outside]]]
+   [if [either [eq found r_none] [eq found index]] [[return index]]] [return outside]
+  ]]
+  [if [eq [r_p_kind p term] r_boolean] [[return found]]]
+  [if [either [r_p_form p term 'z' 2] [either [r_p_form p term 'n' 2] [r_p_form p term 'word' 3]]] [[return found]]]
+  [if [not [r_tc_constructor p term]] [[return outside]]]
+  [let begin 1] [let past [r_p_count p term]] [let result found]
+  [if [r_p_form p term 'wrap' 3] [[set begin 2]]]
+  [if [r_p_form p term 'get' 3] [[set past 2]]]
+  [for index begin past [
+   [set result [dsc_free_word q d [r_p_at p term index] result [add depth 1]]]
+   [if [eq result outside] [[return result]]]
+  ]] [return result]
+ ]]
+ [fn dsc_import u64 [q:m node d h] [
+  [let p [getm q 0]] [let empty [r_p_list p]] [let local [r_p_list p]] [let result node] [let b [r_sel_conclusion q node]]
+  [for index 0 [r_p_count p d] [
+   [set local [r_tc_append p local [r_p_at p d index]]] [set b [r_tc_shift p b 0 0]]
+   [set result [r_sel_emit q 'lift' [r_cg_reference p result] empty local empty b]]
+  ]]
+  [let assumptions [r_p_list p]]
+  [for index 0 [r_p_count p h] [
+   [set assumptions [r_tc_append p assumptions [r_p_at p h index]]]
+   [set result [r_sel_emit q 'weak' [r_cg_reference p result] empty d assumptions b]]
+  ]] [return result]
+ ]]
+ [fn dsc_finite u64 [q:m d h b depth] [
+  [r_sel_depth q depth] [r_stc_stage q 46 b depth] [let p [getm q 0]] [let empty [r_p_list p]] [let normalized b]
+  [for pass 0 [r_p_count p d] [
+   [let changed -]
+   [for index 0 [r_p_count p h] [
+    [let fact [r_p_at p h index]] [let equation fact]
+    [if [r_p_form p fact 'imp' 3] [[set equation [r_p_at p fact 2]]]]
+    [if [not [r_p_form p equation 'eq' 3]] [[continue]]]
+    [for orientation 0 2 [
+     [let variable [r_p_at p equation [select [eq orientation 0] 1 2]]]
+     [let expression [r_p_at p equation [select [eq orientation 0] 2 1]]]
+     [if [not [r_p_form p variable 'v' 2]] [[continue]]]
+     [if [r_p_form p expression 'v' 2] [[continue]]]
+     [if [not [r_msc_has q normalized variable 0 0]] [[continue]]]
+     [if [r_msc_has q expression variable 0 0] [[continue]]]
+     [let evidence [dsc_known q d h equation [add depth 1]]]
+     [if [eq evidence r_none] [[continue]]]
+     [set normalized [r_msc_replace q normalized variable expression 0 0]] [set changed +]
+    ]]
+   ]]
+   [if [not changed] [[break]]]
+  ]]
+  [let word [dsc_free_word q d normalized r_none 0]]
+  [if [eq word [sub r_none 1]] [[return r_none]]]
+  [let proof 0]
+  [if [eq word r_none] [
+   [set proof [r_sel_emit q 'eval' empty empty d h normalized]]
+  ] [
+   [let template [r_msc_replace q normalized [r_cg_variable p word] [r_cg_variable p 0] 0 0]]
+   [let goal [r_p_apply2 p 'all' [r_sel_word_sort q 8] template]]
+   [let closed [r_sel_cached q empty empty goal]]
+   [if [eq closed r_none] [
+    [let refs [r_p_list p]]
+    [for byte 0 256 [
+     [let instance [r_tc_open p template [r_cg_word p 8 byte] 0 0]]
+     [let node [r_sel_emit q 'eval' empty empty empty empty instance]] [r_p_push p refs [r_p_number p node]]
+    ]]
+    [set closed [r_sel_emit q 'enum' refs empty empty empty goal]]
+   ]]
+   [set proof [dsc_import q closed d h]]
+   [let witness [r_cg_variable p word]]
+   [let instance [r_tc_open p [r_p_at p [r_sel_conclusion q proof] 2] witness 0 0]]
+   [r_need [getm p 0] [r_p_equal p instance normalized] r_unsupported 0 b 'finite dispatch support does not instantiate the exact formula']
+   [set proof [r_sel_emit q 'allE' [r_cg_reference p proof] [r_cg_list1 p witness] d h normalized]]
+  ]]
+  [if [r_p_equal p normalized b] [[return proof]]]
+  [let transport [dsc_equal q d h normalized b [add depth 1]]]
+  [return [r_sel_emit q 'subst' [r_cg_references p transport proof] [r_cg_list1 p [r_cg_variable p 0]] d h b]]
+ ]]
+])
