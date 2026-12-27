@@ -1,0 +1,177 @@
+!s1 (name CombinationRanks entry combination_at_u64 decls [
+  [import binomial procedure binomial_contract]
+  [import it_choose_shape procedure it_choose_shape_contract]
+  [import it_at procedure it_at_contract]
+  [import it_fill procedure it_fill_contract]
+  [fn ch_count [u128 u64] [u64 bool] ch_count_contract [
+    [entry [[top u128] [k u64]] [
+      [size [[fit bool]] [le] [top [u128 '18446744073709551615']]]
+    ] [check_entry if fit [calculate [top k]] [large []]]]
+    [calculate [[top u128] [k u64]] [
+      [narrow [[n u64]] [cast u64] [top]]
+      [coefficient [[count u64] [ok bool]] [call binomial] [n k]]
+    ] [return_calculate ret [count ok]]]
+    [large [] [] [return_large ret [[u64 '0'] [bool -]]]]
+  ]]
+  [fn ch_last [u64 u64 bool] [u64] ch_last_contract [
+    [entry [[n u64] [r u64] [repeat bool]] [
+      [reserved [[tail u64]] [select] [repeat [u64 '1'] r]]
+      [limit [[end u64]] [sub] [n tail]]
+    ] [return_entry ret [end]]]
+  ]]
+  [fn ch_block [u64 u64 u64 bool] [u64 bool u128] ch_block_contract [
+    [entry [[n u64] [x u64] [r u64] [repeat bool]] [
+      [remaining [[space u64]] [sub] [n x]]
+      [after [[left u64]] [sub] [space [u64 '1']]]
+      [slots [[rest u64]] [sub] [r [u64 '1']]]
+      [extend [[extra u64]] [select] [repeat rest [u64 '0']]]
+      [widen [[a u128]] [cast u128] [left]]
+      [more [[b u128]] [cast u128] [extra]]
+      [upper [[top u128]] [add] [a b]]
+      [count [[block u64] [ok bool]] [call ch_count] [top rest]]
+    ] [return_entry ret [block ok top]]]
+  ]]
+  [fn ch_side [u64 u128 u64] [u128] ch_side_contract [
+    [entry [[block u64] [top u128] [r u64]] [
+      [weight [[lead u128]] [cast u128] [block]]
+      [increment [[all u128]] [add] [top [u128 '1']]]
+      [product [[v u128]] [mul] [lead all]]
+      [widen [[d u128]] [cast u128] [r]]
+      [total [[result u128]] [div] [v d]]
+    ] [return_entry ret [result]]]
+  ]]
+  [fn ch_tail [u64 u64 u64 bool] [u128] ch_tail_contract [
+    [entry [[n u64] [x u64] [r u64] [repeat bool]] [
+      [choose [[block u64] [ok bool] [top u128]] [call ch_block] [n x r repeat]]
+      [count [[total u128]] [call ch_side] [block top r]]
+    ] [return_entry ret [total]]]
+  ]]
+  [fn ch_gap [u64 u64 u64 u64 bool] [u128] ch_gap_contract [
+    [entry [[n u64] [a u64] [x u64] [r u64] [repeat bool]] [
+      [first [[same bool]] [eq] [a x]]
+    ] [check_entry if same [zero []] [measure [n a x r repeat]]]]
+    [zero [] [] [return_zero ret [[u128 '0']]]]
+    [measure [[n u64] [a u64] [x u64] [r u64] [repeat bool]] [
+      [choices [[lead u64] [fit bool] [top u128]] [call ch_block] [n a r repeat]]
+    ] [check_measure if fit [skip [n x r repeat lead top]] [over []]]]
+    [over [] [] [return_over ret [[u128 '18446744073709551616']]]]
+    [skip [[n u64] [x u64] [r u64] [repeat bool] [lead u64] [top u128]] [
+      [left [[total u128]] [call ch_side] [lead top r]]
+      [right [[tail u128]] [call ch_tail] [n x r repeat]]
+      [distance [[diff u128]] [sub] [total tail]]
+      [bounded [[valid bool]] [le] [diff [u128 '18446744073709551615']]]
+      [saturate [[amount u128]] [select] [valid diff [u128 '18446744073709551616']]]
+    ] [return_skip ret [amount]]]
+  ]]
+  [fn combination_rank_u64 [ptr u64 u64 u64 bool] [u16 u64] combination_rank_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64] [repeat bool]] [
+      [check [[s u16]] [call it_choose_shape] [c n k repeat]]
+      [shape [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [scan [p n k repeat [u64 '0'] [u64 '0'] [u128 '0']]] [refuse [s]]]]
+    [scan [[p ptr] [n u64] [k u64] [repeat bool] [i u64] [a u64] [rank u128]] [
+      [done [[end bool]] [eq] [i k]]
+    ] [check_scan if end [result [rank]] [read [p n k repeat i a rank]]]]
+    [read [[p ptr] [n u64] [k u64] [repeat bool] [i u64] [a u64] [rank u128]] [
+      [slots [[r u64]] [sub] [k i]]
+      [upper [[b u64]] [call ch_last] [n r repeat]]
+      [locate [[q ptr]] [call it_at] [p i]]
+      [load_value [[x u64]] [load u64] [q]]
+      [min [[l bool]] [le] [a x]]
+      [max [[h bool]] [le] [x b]]
+      [valid [[fit bool]] [and] [l h]]
+    ] [check_read if fit [grow [p n k repeat i a rank r x]] [refuse [[u16 '3']]]]]
+    [grow [[p ptr] [n u64] [k u64] [repeat bool] [i u64] [a u64] [rank u128] [r u64] [x u64]] [
+      [measure [[delta u128]] [call ch_gap] [n a x r repeat]]
+      [increase [[total u128]] [add] [rank delta]]
+      [cap [[small bool]] [le] [total [u128 '18446744073709551615']]]
+      [limit [[sum u128]] [select] [small total [u128 '18446744073709551616']]]
+      [after [[next u64]] [add] [x [u64 '1']]]
+      [lower [[first u64]] [select] [repeat x next]]
+      [advance [[j u64]] [add] [i [u64 '1']]]
+    ] [to_grow go [scan [p n k repeat j first sum]]]]
+    [result [[rank u128]] [
+      [bound [[fit bool]] [le] [rank [u128 '18446744073709551615']]]
+    ] [check_result if fit [ready [rank]] [refuse [[u16 '5']]]]]
+    [ready [[rank u128]] [
+      [narrow [[value u64]] [cast u64] [rank]]
+    ] [return_ready ret [[u16 '0'] value]]]
+    [refuse [[s u16]] [] [return_refuse ret [s [u64 '0']]]]
+  ]]
+  [fn ch_pick [u64 u64 u64 bool u64] [u64 u64] ch_pick_contract [
+    [entry [[n u64] [a u64] [r u64] [repeat bool] [rank u64]] [
+      [first [[lead u64] [fit bool] [top u128]] [call ch_block] [n a r repeat]]
+      [beyond [[later bool]] [le] [lead rank]]
+      [advance [[move bool]] [and] [later fit]]
+    ] [check_entry if move [initialize [n a r repeat rank lead top]] [done [a rank]]]]
+    [initialize [[n u64] [a u64] [r u64] [repeat bool] [rank u64] [lead u64] [top u128]] [
+      [left [[total u128]] [call ch_side] [lead top r]]
+      [successor [[lo u64]] [add] [a [u64 '1']]]
+      [limit [[hi u64]] [call ch_last] [n r repeat]]
+      [residue [[rest u64]] [sub] [rank lead]]
+      [ordinal [[target u128]] [cast u128] [rank]]
+    ] [to_initialize go [search [n r repeat target total lo hi rest]]]]
+    [search [[n u64] [r u64] [repeat bool] [target u128] [total u128] [lo u64] [hi u64] [rest u64]] [
+      [done_range [[found bool]] [eq] [lo hi]]
+    ] [check_search if found [done [lo rest]] [midpoint [n r repeat target total lo hi rest]]]]
+    [midpoint [[n u64] [r u64] [repeat bool] [target u128] [total u128] [lo u64] [hi u64] [rest u64]] [
+      [difference [[gap u64]] [sub] [hi lo]]
+      [divide [[half u64]] [lsr] [gap [u8 '1']]]
+      [ceiling [[mid u64]] [sub] [hi half]]
+      [right [[tail u128]] [call ch_tail] [n mid r repeat]]
+      [skip [[prefix u128]] [sub] [total tail]]
+      [fits [[accept bool]] [le] [prefix target]]
+    ] [check_midpoint if accept [lower [n r repeat target total mid hi prefix]] [upper [n r repeat target total lo mid rest]]]]
+    [lower [[n u64] [r u64] [repeat bool] [target u128] [total u128] [mid u64] [hi u64] [prefix u128]] [
+      [remaining [[after u128]] [sub] [target prefix]]
+      [narrow [[residue u64]] [cast u64] [after]]
+    ] [to_lower go [search [n r repeat target total mid hi residue]]]]
+    [upper [[n u64] [r u64] [repeat bool] [target u128] [total u128] [lo u64] [mid u64] [rest u64]] [
+      [smaller [[end u64]] [sub] [mid [u64 '1']]]
+    ] [to_upper go [search [n r repeat target total lo end rest]]]]
+    [done [[x u64] [rest u64]] [] [return_done ret [x rest]]]
+  ]]
+  [fn combination_at_u64 [ptr u64 u64 u64 bool u64] [u16] combination_at_u64_contract [
+    [entry [[p ptr] [c u64] [n u64] [k u64] [repeat bool] [ordinal u64]] [
+      [check [[s u16]] [call it_choose_shape] [c n k repeat]]
+      [shape [[ok bool]] [eq] [s [u16 '0']]]
+    ] [check_entry if ok [validate [p n k repeat ordinal]] [refuse [s]]]]
+    [validate [[p ptr] [n u64] [k u64] [repeat bool] [ordinal u64]] [
+      [first [[zero bool]] [eq] [ordinal [u64 '0']]]
+    ] [check_validate if zero [fill [p k repeat [u64 '0'] [u64 '0']]] [nonzero [p n k repeat ordinal]]]]
+    [nonzero [[p ptr] [n u64] [k u64] [repeat bool] [ordinal u64]] [
+      [empty [[none bool]] [eq] [k [u64 '0']]]
+    ] [check_nonzero if none [refuse [[u16 '1']]] [count [p n k repeat ordinal]]]]
+    [count [[p ptr] [n u64] [k u64] [repeat bool] [ordinal u64]] [
+      [slots [[rest u64]] [sub] [k [u64 '1']]]
+      [extend [[extra u64]] [select] [repeat rest [u64 '0']]]
+      [widen [[a u128]] [cast u128] [n]]
+      [offset [[b u128]] [cast u128] [extra]]
+      [upper [[top u128]] [add] [a b]]
+      [measure [[total u64] [fit bool]] [call ch_count] [top k]]
+      [inside [[before bool]] [lt] [ordinal total]]
+      [permit [[valid bool]] [select] [fit before [bool +]]]
+    ] [check_count if valid [choose [p n k repeat [u64 '0'] [u64 '0'] ordinal]] [refuse [[u16 '1']]]]]
+    [choose [[p ptr] [n u64] [k u64] [repeat bool] [i u64] [a u64] [rank u64]] [
+      [slots_left [[r u64]] [sub] [k i]]
+      [last [[end bool]] [eq] [r [u64 '1']]]
+    ] [check_choose if end [final [p i a rank]] [position [p n k repeat i a rank r]]]]
+    [position [[p ptr] [n u64] [k u64] [repeat bool] [i u64] [a u64] [rank u64] [r u64]] [
+      [pick [[x u64] [rest u64]] [call ch_pick] [n a r repeat rank]]
+      [locate [[q ptr]] [call it_at] [p i]]
+      [save [] [store u64] [q x]]
+      [after [[next u64]] [add] [x [u64 '1']]]
+      [lower [[min u64]] [select] [repeat x next]]
+      [increment [[j u64]] [add] [i [u64 '1']]]
+      [earliest [[zero bool]] [eq] [rest [u64 '0']]]
+    ] [check_position if zero [fill [p k repeat j min]] [choose [p n k repeat j min rest]]]]
+    [fill [[p ptr] [k u64] [repeat bool] [i u64] [a u64]] [
+      [write_suffix [] [call it_fill] [p k repeat i a]]
+    ] [return_fill ret [[u16 '0']]]]
+    [final [[p ptr] [i u64] [a u64] [rank u64]] [
+      [value [[x u64]] [add] [a rank]]
+      [target [[q ptr]] [call it_at] [p i]]
+      [last_value [] [store u64] [q x]]
+    ] [return_final ret [[u16 '0']]]]
+    [refuse [[s u16]] [] [return_refuse ret [s]]]
+  ]]
+])

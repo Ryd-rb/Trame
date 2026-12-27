@@ -22,7 +22,7 @@ Arrays contain initialized, readable, naturally aligned u64 words. Read-only vie
 
 ## Combinations without a container
 
-Use a caller-owned array of k indices with capacity c words and an abstract population of size n. Use distinct positions even if the corresponding values compare equal. With `repeat:bool` false, choices increase strictly; with true they may stay equal.
+For random access or partitioning by ordinal use [combination ranks](CHOICES.md). Use a caller-owned array of k indices with capacity c words and an abstract population of size n. Use distinct positions even if the corresponding values compare equal. With `repeat:bool` false, choices increase strictly; with true they may stay equal.
 
 1. `combination_first_u64(p,c,n,k,repeat) → s` writes 0,1,…,k−1 or k zeros, without reading p.
 2. Consume the current choice. `combination_next_u64(p,c,n,k,repeat) → (s,advanced:bool)` validates every index before any write, then advances in lexicographic order. Stop on false: after the last choice the first is restored. For k=0 there is one empty choice; neither call accesses memory.
